@@ -37,6 +37,7 @@ import { VERB_EFFECTS, VERB_NEXT_ACTIONS, verbMaySubmitGeneration } from "../age
 import { issuesFromToolError, publicToolInputIssues, renderToolInputIssue, safeToolIssue, zodIssuesOfError, type ToolInputIssue } from "./toolInputIssues";
 import { hasCredentialBearingDiagnostic, type CreatorSentence, type LaneToolPublicFailure } from "./laneToolFailureEnvelope";
 import { generationProblemOf, type GenerationProblem } from "../generationProblem";
+import { timelineFailureRecordFrom, type TimelineFailureRecord } from "./timelineFailureRecord";
 import { capabilityProjectionSpecFor, isBlockedAction, safeGenerationProblem, sanitizeCapabilityErrorText, toolFailureAdvice, toolField, type CapabilityRecoveryAction, type CapabilityTargetSurface } from "../agentCapabilities/capabilityErrorProjection";
 
 export {
@@ -127,6 +128,8 @@ export interface LaneToolFailureShape {
   readonly creatorSentence?: CreatorSentence;
   readonly recoveryAction?: CapabilityRecoveryAction;
   readonly targetSurface?: CapabilityTargetSurface;
+  /** 只给我们自己的失败记录：时间轴写入失败时哪种操作、什么原因（闭合词表）。模型与外部客户端不读。 */
+  readonly record?: TimelineFailureRecord;
 }
 
 /** 一个例子塞进拒收信的上限：再长就不是「照着改」，是又一份要读的说明书。 */
@@ -270,6 +273,7 @@ export function safeLaneFailure(input: LaneToolFailureShape): LaneToolFailureSha
   const allowed = input.allowed?.filter(value => !hasCredentialBearingDiagnostic(value))
     .map(value => sanitizeCapabilityErrorText(value, 160)).filter(Boolean);
   const problem = scrubGenerationProblem(input.problem);
+  const record = timelineFailureRecordFrom(input.record);
   const useInstead = toolField(input.useInstead);
   const safeInput: LaneToolFailureShape = {
     ...input,
@@ -288,6 +292,7 @@ export function safeLaneFailure(input: LaneToolFailureShape): LaneToolFailureSha
     ...(input.targetSurface ? { targetSurface: input.targetSurface } : {}),
     ...(problem ? { problem } : {}),
     ...(input.creatorSentence ? { creatorSentence: input.creatorSentence } : {}),
+    ...(record ? { record } : {}),
   };
 }
 
@@ -306,6 +311,7 @@ export function laneToolPublicFailure(input: LaneToolFailureShape): LaneToolPubl
     ...(failure.creatorSentence ? { creatorSentence: failure.creatorSentence } : {}),
     ...(failure.recoveryAction ? { recoveryAction: failure.recoveryAction } : {}),
     ...(failure.targetSurface ? { targetSurface: failure.targetSurface } : {}),
+    ...(failure.record ? { record: failure.record } : {}),
   };
 }
 
@@ -318,8 +324,10 @@ export function laneToolPublicFailure(input: LaneToolFailureShape): LaneToolPubl
  */
 export function laneToolFailureToRpc(input: LaneToolFailureShape): Readonly<Record<string, unknown>> {
   const failure = safeLaneFailure(input);
+  // 对外 MCP 的形状不变：那两格只给本机自己的记录。
+  const { record: _record, ...publicFailure } = laneToolPublicFailure(failure);
   return {
-    ...laneToolPublicFailure(failure),
+    ...publicFailure,
     ...(failure.reason ? { reason: failure.reason } : {}),
     message: failure.message,
     nextAction: failure.nextAction,

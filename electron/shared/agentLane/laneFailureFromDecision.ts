@@ -17,6 +17,7 @@ import { VERB_DECLARATIONS } from "../agentCapabilities/verbDeclarations";
 import { verbMaySubmitGeneration, type VerbEffect, type VerbNextAction } from "../agentCapabilities/verbDeclaration";
 import { safeLaneFailure, scrubGenerationProblem, type LaneToolFailureShape } from "./laneToolContract";
 import { hasCredentialBearingDiagnostic } from "./laneToolFailureEnvelope";
+import { timelineFailureRecordOf } from "./timelineFailureRecord";
 import type { ToolInputIssue } from "./toolInputIssues";
 import { DRAFT_REFUSAL_NEXT_ACTION_EN, GENERATION_INPUT_INVALID_CODE, admissionNextActionEn, isAdmissionRejectionCode } from "../agentCapabilities/admissionRejectionHints";
 import { generationProblemNextActionEn, type GenerationProblem } from "../generationProblem";
@@ -40,6 +41,9 @@ const SUBMISSION_FACETS: ReadonlyMap<string, readonly [VerbEffect, VerbNextActio
 function submissionFacetsOf(toolName: string): readonly [VerbEffect, VerbNextAction] {
   return SUBMISSION_FACETS.get(toolName) ?? ["spend", "user_sees_spend_card"];
 }
+
+/** 这个工具发得出付费提交吗。「别重复付费」这类话只说给发得出的。 */
+export const toolMaySubmitGeneration = (toolName: string): boolean => verbMaySubmitGeneration(...submissionFacetsOf(toolName));
 
 export { isBareCodeMessage } from "../agentCapabilities/capabilityErrorProjection";
 
@@ -74,6 +78,8 @@ export function laneFailureFromDecision(input: {
   problem?: GenerationProblem | undefined;
   /** 领域层结构化诊断（例如时间轴 move_overlap / stale_revision / clip_not_found）。 */
   diagnostics?: readonly CapabilityDiagnosticEntry[] | undefined;
+  /** 这次调用的入参：只用来认出时间轴失败的是哪种操作（固定词），不进任何文字。 */
+  args?: unknown;
 }): LaneToolFailureShape {
   // 「提交结果可能未知」只有在真的可能有一笔到过供应商时才说（铁律 4）。账本说一笔都没有：兜底码按事实读成「没开始」，
   // 回给模型和面板的都是「没发出去、没花钱」。缺席（读不到账本）照旧按可能到过说。
@@ -87,7 +93,7 @@ export function laneFailureFromDecision(input: {
     // 「提交结果可能未知」这句只有在**这个工具发得出提交**时才是真的。判据从动词声明派生
     // （`verbMaySubmitGeneration`），不按工具名手列——手列的那一版正是 2026-09-21 把这句话
     // 发给 `draft_shots` 23 次的原因（见该函数的注释）。
-    generation_execution_failed: verbMaySubmitGeneration(...submissionFacetsOf(input.toolName))
+    generation_execution_failed: toolMaySubmitGeneration(input.toolName)
       ? { preserveNextActionOnStop: true, message: 'The generation action could not be completed; its submission outcome may be unknown.', nextAction: 'Query the same domain-qualified task and reconcile its existing submission. Do not request payment or submit again until its outcome is known.' }
       : { message: `${input.toolName} failed inside Nomi. It cannot submit or spend, so nothing was sent to a provider and nothing was spent.`, nextAction: 'Read the current state with the matching read tool, change what you send, and call this tool again. Do not look for a task to reconcile: this call never created one.' },
     generation_not_started: { message: 'The generation action stopped before anything was submitted; nothing was spent.', nextAction: 'Fix what this result names, then let the user approve again. Do not query for a task: none exists.' },
@@ -149,12 +155,14 @@ export function laneFailureFromDecision(input: {
   });
   // The shared projection already selected the field facts and first legal-value list.
   const { issues, allowed } = projection;
+  const record = timelineFailureRecordOf(input.toolName, input.args, { code: input.code, diagnostics: input.diagnostics });
   return safeLaneFailure({
+    ...(record ? { record } : {}),
     code,
     message: input.advice?.message ?? projection.message,
     nextAction: input.advice?.nextAction
       ?? draftNextAction
-      ?? (input.code && code !== 'capability_execution_failed' && hasCapabilityErrorProjection(code)
+      ?? (input.diagnostics?.length || (input.code && code !== 'capability_execution_failed' && hasCapabilityErrorProjection(code))
         ? projection.nextAction
         : (input.nextAction.trim() || projection.nextAction)),
     ...(input.reason ? { reason: input.reason as LaneToolFailureShape["reason"] } : {}),

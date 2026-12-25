@@ -50,7 +50,7 @@ import { handleMultiShotCanvasLandingOp } from './multiShotCanvasLanding'
 import { isCanvasDocument } from '../../../electron/shared/canvas/externalCanvasWrite'
 import { readTimelineSurface } from '../timeline/agent/timelineFilm'
 import { timelineReadSemanticInputSchema } from '../../../electron/shared/agentCapabilities/timelineRead'
-import { executeTimelineReadTarget, executeTimelineWriteTarget } from '../timeline/agent/timelineCapabilityTarget'
+import { executeTimelineReadTarget, executeTimelineWriteTarget, previewTimelineEditPlan } from '../timeline/agent/timelineCapabilityTarget'
 import { executeAssetReadTarget, executeExportReadTarget } from '../timeline/agent/phase4CapabilityTargets'
 import { executeCanonicalCanvasPlanPatch } from './canonicalCanvasPlanPatch'
 import { projectSavedForReceipt } from './projectSavedForReceipt'
@@ -407,12 +407,11 @@ export async function handleCapabilityApply(op: string, payload: unknown): Promi
       )
     }
     case 'timeline.write': {
-      if (data.operation === 'preview') {
-        const plan = data.plan && typeof data.plan === 'object' && !Array.isArray(data.plan) ? data.plan as Record<string, unknown> : {}
-        return executeTimelineReadTarget({ operation: 'propose_edit_plan', ...plan } as Parameters<typeof executeTimelineReadTarget>[0])
-      }
-      const signal = new AbortController().signal
+      const signal = loaded?.signal ?? new AbortController().signal
       const plan = data.plan && typeof data.plan === 'object' && !Array.isArray(data.plan) ? data.plan as Record<string, unknown> : {}
+      if (data.operation === 'preview') {
+        return previewTimelineEditPlan(plan as Parameters<typeof previewTimelineEditPlan>[0], { projectId: projectId || activeId || '', signal })
+      }
       const input = data.operation === 'undo'
         ? { operation: 'undo_timeline_edit', changeId: data.changeId, expectedRevision: data.expectedRevision, ...(typeof data.reason === 'string' ? { reason: data.reason } : {}) }
         : { operation: 'apply_edit_plan', ...plan }

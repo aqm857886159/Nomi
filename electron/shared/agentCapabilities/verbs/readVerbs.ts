@@ -101,7 +101,7 @@ export function readVerbs(): VerbDeclaration[] {
     name: "look_at_media", contractId: "asset.read", effect: "read", nextAction: "none", internalGroup: "media",
     describe: {
       does: "Search project media or inspect one asset's record, codec, frame usage or waveform.",
-      useWhen: "The user asks whether a kind of footage exists, or you need an asset id for a reference or a timeline edit.",
+      useWhen: "The user asks whether a kind of footage exists, or you need the id of library media. A canvas shot needs no lookup: its id from look_at_canvas goes straight into edit_timeline.",
       notWhen: "It reports container facts only and never describes what is visible or audible. Not for canvas nodes (look_at_canvas) or timeline clips (read_timeline).",
       params: "Give query, kinds and limit to search; give assetId alone to read one asset's record and facts; add startFrame and endFrame to validate a source-frame range; add waveform to read amplitude buckets for a seconds range.",
     },

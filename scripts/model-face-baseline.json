@@ -188,7 +188,7 @@
       "aliasBoundInput": null,
       "alsoCovers": null,
       "contractId": "asset.read",
-      "description": "Search project media or inspect one asset's record, codec, frame usage or waveform. The user asks whether a kind of footage exists, or you need an asset id for a reference or a timeline edit. It reports container facts only and never describes what is visible or audible. Not for canvas nodes (look_at_canvas) or timeline clips (read_timeline). Give query, kinds and limit to search; give assetId alone to read one asset's record and facts; add startFrame and endFrame to validate a source-frame range; add waveform to read amplitude buckets for a seconds range. Nothing changes; it only reads.",
+      "description": "Search project media or inspect one asset's record, codec, frame usage or waveform. The user asks whether a kind of footage exists, or you need the id of library media. A canvas shot needs no lookup: its id from look_at_canvas goes straight into edit_timeline. It reports container facts only and never describes what is visible or audible. Not for canvas nodes (look_at_canvas) or timeline clips (read_timeline). Give query, kinds and limit to search; give assetId alone to read one asset's record and facts; add startFrame and endFrame to validate a source-frame range; add waveform to read amplitude buckets for a seconds range. Nothing changes; it only reads.",
       "effect": "read",
       "effectGroups": null,
       "examples": [
@@ -592,7 +592,7 @@
       "aliasBoundInput": null,
       "alsoCovers": null,
       "contractId": "document.write",
-      "description": "Write prose at the cursor, over the selection or at document end. The user asks you to write, rewrite, tighten or extend script text. Never write a diff, a summary of the change, or a plan to write later. Not for shot prompts (draft_shots). Read the selection first (read_script) unless the user told you exactly what to replace. content is the exact text; where is cursor, selection or end. The change lands in the project as a reversible local edit (in step-by-step approval mode the user confirms it first; otherwise it applies right away). This local edit grants no new spending permission; use the tool result for any generation status.",
+      "description": "Write prose at the cursor, over the selection or at document end. The user asks you to write, rewrite, tighten or extend script text. Never write a diff, a summary of the change, or a plan to write later. Not for shot prompts (draft_shots). Read the selection first (read_script) unless the user told you exactly what to replace. content is the exact text; where is cursor, selection or end. The change lands in the project as a reversible local edit (it applies right away). This local edit grants no new spending permission; use the tool result for any generation status.",
       "effect": "reversible_local",
       "effectGroups": null,
       "examples": [
@@ -982,7 +982,7 @@
       "aliasBoundInput": null,
       "alsoCovers": null,
       "contractId": "canvas.write",
-      "description": "Link existing nodes as references or tidy layout. The user asks to connect, link or tidy. It cannot create shots or any generating node — such a request is rejected and draft_shots is named instead. Not for hand-authored artifacts (make_artifact) or staging and camera references (stage_shot). links[] (fromId, toId, role) connect existing nodes; tidy true re-lays out the canvas (optionally one categoryId). All ids from look_at_canvas. The change lands in the project as a reversible local edit (in step-by-step approval mode the user confirms it first; otherwise it applies right away). This local edit grants no new spending permission; use the tool result for any generation status.",
+      "description": "Link existing nodes as references or tidy layout. The user asks to connect, link or tidy. It cannot create shots or any generating node — such a request is rejected and draft_shots is named instead. Not for hand-authored artifacts (make_artifact) or staging and camera references (stage_shot). links[] (fromId, toId, role) connect existing nodes; tidy true re-lays out the canvas (optionally one categoryId). All ids from look_at_canvas. The change lands in the project as a reversible local edit (it applies right away). This local edit grants no new spending permission; use the tool result for any generation status.",
       "effect": "reversible_local",
       "effectGroups": [
         "canvas-node-creation"
@@ -1074,7 +1074,7 @@
       "aliasBoundInput": null,
       "alsoCovers": null,
       "contractId": "canvas.write",
-      "description": "Add your own SVG, HTML, Markdown, table or text to the canvas. The user wants a chart, table, mood board, comparison sheet or diagram that you can author directly without a generation model. Not for images or video that need a model (draft_shots), not for links or layout (arrange_canvas), not for staging references (stage_shot). fileType, title and content; the content is the whole file. The change lands in the project as a reversible local edit (in step-by-step approval mode the user confirms it first; otherwise it applies right away). This local edit grants no new spending permission; use the tool result for any generation status.",
+      "description": "Add your own SVG, HTML, Markdown, table or text to the canvas. The user wants a chart, table, mood board, comparison sheet or diagram that you can author directly without a generation model. Not for images or video that need a model (draft_shots), not for links or layout (arrange_canvas), not for staging references (stage_shot). fileType, title and content; the content is the whole file. The change lands in the project as a reversible local edit (it applies right away). This local edit grants no new spending permission; use the tool result for any generation status.",
       "effect": "reversible_local",
       "effectGroups": [
         "canvas-node-creation"
@@ -1141,7 +1141,7 @@
       "aliasBoundInput": null,
       "alsoCovers": null,
       "contractId": "canvas.write",
-      "description": "Replace or append node text for free without generation. The user asks you to write or revise the words inside a text node. Not for shot prompts (draft_shots), the script (write_script) or new nodes (make_artifact); never to start generation. nodeId of a text node from look_at_canvas; text is the exact body; mode replace (default) or append. The change lands in the project as a reversible local edit (in step-by-step approval mode the user confirms it first; otherwise it applies right away). This local edit grants no new spending permission; use the tool result for any generation status.",
+      "description": "Replace or append node text for free without generation. The user asks you to write or revise the words inside a text node. Not for shot prompts (draft_shots), the script (write_script) or new nodes (make_artifact); never to start generation. nodeId of a text node from look_at_canvas; text is the exact body; mode replace (default) or append. The change lands in the project as a reversible local edit (it applies right away). This local edit grants no new spending permission; use the tool result for any generation status.",
       "effect": "reversible_local",
       "effectGroups": null,
       "examples": [
@@ -1201,7 +1201,7 @@
       "aliasBoundInput": null,
       "alsoCovers": null,
       "contractId": "director.write",
-      "description": "Build or change a 3D-BOX director plan; Nomi compiles a gray 3D preview with blocking and cameras and attaches it to the shot as reference video. The user describes a scene, blocking or camera coverage, or asks to change part of an existing preview. Not for producing the final shot: once the user approves the preview, that is generate. Not for prompt edits or new shots (draft_shots), links or layout (arrange_canvas), or hand-made artifacts (make_artifact). Create: plan (+ target.shotId). Change: target.directorNodeId, baseRevision and edits from look_at_canvas or the last stage_shot result. The change lands in the project as a reversible local edit (in step-by-step approval mode the user confirms it first; otherwise it applies right away). This local edit grants no new spending permission; use the tool result for any generation status.",
+      "description": "Build or change a 3D-BOX director plan; Nomi compiles a gray 3D preview with blocking and cameras and attaches it to the shot as reference video. The user describes a scene, blocking or camera coverage, or asks to change part of an existing preview. Not for producing the final shot: once the user approves the preview, that is generate. Not for prompt edits or new shots (draft_shots), links or layout (arrange_canvas), or hand-made artifacts (make_artifact). Create: plan (+ target.shotId). Change: target.directorNodeId, baseRevision and edits from look_at_canvas or the last stage_shot result. The change lands in the project as a reversible local edit (it applies right away). This local edit grants no new spending permission; use the tool result for any generation status.",
       "effect": "reversible_local",
       "effectGroups": [
         "canvas-node-creation"
@@ -2064,7 +2064,7 @@
       },
       "alsoCovers": null,
       "contractId": "timeline.write",
-      "description": "Apply one edit at the read revision. Cut, reframe, mix audio, edit text or add transitions. Not without a fresh read_timeline — a stale revision is rejected and resending it cannot succeed. Not for shot content (draft_shots). To revert use undo. Use baseRevision, summary and 1-128 operations: move, remove (media), split, trim, source-window, ripple, transition, clip-audio, clip-framing (patch visual clips), text. Captions, stills and audio follow their shot. Text add uses id, text, style and range. edit/style/time/layout/remove use clipId. Only add/layout take position, scale or fontFamily. Supply at least one for layout. The user sees the plan highlighted with a review card before it applies (in full-auto mode it applies and the result says so). The edit is reversible.",
+      "description": "Apply one edit at the read revision. Put shots on the timeline, cut, reframe, mix audio, edit text or add transitions. Not without a fresh read_timeline — a stale revision is rejected and resending it cannot succeed. Not for shot content (draft_shots). To revert use undo. Use baseRevision, summary and 1-128 operations. place adds shots or assets in play order: pictures at the end, sound at frame 0, or where beforeClipId or startFrame says. replace swaps what a clip shows and keeps its position and length. move takes one of those two. Later clips shift by themselves; captions, stills and audio follow their shot. trim cuts one end and leaves a gap; with ripple:true the later shots follow. text edit takes only the fields that change. The change lands in the project as a reversible local edit (it applies right away). This local edit grants no new spending permission; use the tool result for any generation status.",
       "effect": "reversible_local",
       "effectGroups": null,
       "examples": [
@@ -2073,14 +2073,18 @@
             "baseRevision": "revision-1",
             "operations": [
               {
-                "clipId": "clip-1",
-                "kind": "move",
-                "startFrame": 0
+                "items": [
+                  {
+                    "sourceEndFrame": 90,
+                    "sourceId": "node-4"
+                  }
+                ],
+                "kind": "place"
               }
             ],
-            "summary": "Move the opening clip"
+            "summary": "Add the ending"
           },
-          "when": "Move the opening clip to the start:"
+          "when": "Put the first 3 seconds of a shot at the end:"
         }
       ],
       "execution": {
@@ -2089,7 +2093,7 @@
       "internalGroup": "timeline",
       "mcpTransportFields": null,
       "name": "edit_timeline",
-      "nextAction": "user_sees_review_card",
+      "nextAction": "none",
       "profileReason": "mcpHandwrittenTransport",
       "profiles": [
         "internal"
@@ -2125,7 +2129,7 @@
             "type": "object"
           },
           "d1": {
-            "description": "Targets",
+            "description": "Clips and captions",
             "items": {
               "pattern": "\\S",
               "type": "string"
@@ -2148,6 +2152,105 @@
                 {
                   "additionalProperties": false,
                   "properties": {
+                    "beforeClipId": {
+                      "description": "Insert before",
+                      "pattern": "\\S",
+                      "type": "string"
+                    },
+                    "items": {
+                      "description": "Play order",
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "clipId": {
+                            "description": "New clip",
+                            "pattern": "\\S",
+                            "type": "string"
+                          },
+                          "sourceEndFrame": {
+                            "description": "Source out",
+                            "exclusiveMinimum": 0,
+                            "type": "integer"
+                          },
+                          "sourceId": {
+                            "description": "Shot, shot:version or asset",
+                            "pattern": "\\S",
+                            "type": "string"
+                          },
+                          "sourceStartFrame": {
+                            "description": "Source in",
+                            "minimum": 0,
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "sourceId"
+                        ],
+                        "type": "object"
+                      },
+                      "maxItems": 48,
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "kind": {
+                      "description": "Edit",
+                      "enum": [
+                        "place"
+                      ],
+                      "type": "string"
+                    },
+                    "startFrame": {
+                      "description": "First frame",
+                      "minimum": 0,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "items"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "clipId": {
+                      "description": "Target",
+                      "pattern": "\\S",
+                      "type": "string"
+                    },
+                    "kind": {
+                      "description": "Edit",
+                      "enum": [
+                        "replace"
+                      ],
+                      "type": "string"
+                    },
+                    "sourceId": {
+                      "description": "Shot, shot:version or asset",
+                      "pattern": "\\S",
+                      "type": "string"
+                    },
+                    "sourceStartFrame": {
+                      "description": "Source in",
+                      "minimum": 0,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "clipId"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "beforeClipId": {
+                      "description": "Insert before",
+                      "pattern": "\\S",
+                      "type": "string"
+                    },
                     "clipId": {
                       "description": "Target",
                       "pattern": "\\S",
@@ -2162,20 +2265,13 @@
                     },
                     "startFrame": {
                       "description": "First frame",
-                      "maximum": 9007199254740991,
                       "minimum": 0,
                       "type": "integer"
-                    },
-                    "targetTrackId": {
-                      "description": "Destination",
-                      "pattern": "\\S",
-                      "type": "string"
                     }
                   },
                   "required": [
                     "kind",
-                    "clipId",
-                    "startFrame"
+                    "clipId"
                   ],
                   "type": "object"
                 },
@@ -2237,7 +2333,6 @@
                   "properties": {
                     "atFrame": {
                       "description": "Cut point",
-                      "maximum": 9007199254740991,
                       "minimum": 0,
                       "type": "integer"
                     },
@@ -2275,9 +2370,7 @@
                       "type": "string"
                     },
                     "deltaFrame": {
-                      "description": "Signed shift",
-                      "maximum": 9007199254740991,
-                      "minimum": -9007199254740991,
+                      "description": "Frames to move, minus = earlier",
                       "type": "integer"
                     },
                     "edge": {
@@ -2294,83 +2387,16 @@
                         "trim"
                       ],
                       "type": "string"
+                    },
+                    "ripple": {
+                      "description": "Later shots follow",
+                      "type": "boolean"
                     }
                   },
                   "required": [
                     "kind",
                     "clipId",
                     "edge",
-                    "deltaFrame"
-                  ],
-                  "type": "object"
-                },
-                {
-                  "additionalProperties": false,
-                  "properties": {
-                    "clipId": {
-                      "description": "Target",
-                      "pattern": "\\S",
-                      "type": "string"
-                    },
-                    "kind": {
-                      "description": "Edit",
-                      "enum": [
-                        "source-window"
-                      ],
-                      "type": "string"
-                    },
-                    "sourceEndFrame": {
-                      "description": "Source out",
-                      "maximum": 9007199254740991,
-                      "minimum": 0,
-                      "type": "integer"
-                    },
-                    "sourceStartFrame": {
-                      "description": "Source in",
-                      "maximum": 9007199254740991,
-                      "minimum": 0,
-                      "type": "integer"
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "clipId",
-                    "sourceStartFrame",
-                    "sourceEndFrame"
-                  ],
-                  "type": "object"
-                },
-                {
-                  "additionalProperties": false,
-                  "properties": {
-                    "deltaFrame": {
-                      "description": "Signed shift",
-                      "maximum": 9007199254740991,
-                      "minimum": -9007199254740991,
-                      "type": "integer"
-                    },
-                    "fromFrame": {
-                      "description": "Shift from",
-                      "maximum": 9007199254740991,
-                      "minimum": 0,
-                      "type": "integer"
-                    },
-                    "kind": {
-                      "description": "Edit",
-                      "enum": [
-                        "ripple"
-                      ],
-                      "type": "string"
-                    },
-                    "trackId": {
-                      "description": "Limit to track",
-                      "pattern": "\\S",
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "fromFrame",
                     "deltaFrame"
                   ],
                   "type": "object"
@@ -2388,8 +2414,6 @@
                     "durationFrames": {
                       "description": "Length",
                       "exclusiveMinimum": 0,
-                      "maximum": 9007199254740991,
-                      "minimum": -9007199254740991,
                       "type": "integer"
                     },
                     "fromClipId": {
@@ -2478,7 +2502,6 @@
                     },
                     "endFrame": {
                       "description": "End frame",
-                      "maximum": 9007199254740991,
                       "minimum": 0,
                       "type": "integer"
                     },
@@ -2521,7 +2544,6 @@
                     },
                     "startFrame": {
                       "description": "First frame",
-                      "maximum": 9007199254740991,
                       "minimum": 0,
                       "type": "integer"
                     },
@@ -2565,124 +2587,10 @@
                       "pattern": "\\S",
                       "type": "string"
                     },
-                    "kind": {
-                      "description": "Edit",
-                      "enum": [
-                        "text"
-                      ],
-                      "type": "string"
-                    },
-                    "text": {
-                      "description": "Display text",
-                      "pattern": "\\S",
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "clipId",
-                    "action",
-                    "text"
-                  ],
-                  "type": "object"
-                },
-                {
-                  "additionalProperties": false,
-                  "properties": {
-                    "action": {
-                      "description": "Mode",
-                      "enum": [
-                        "style"
-                      ],
-                      "type": "string"
-                    },
-                    "clipId": {
-                      "description": "Target",
-                      "pattern": "\\S",
-                      "type": "string"
-                    },
-                    "kind": {
-                      "description": "Edit",
-                      "enum": [
-                        "text"
-                      ],
-                      "type": "string"
-                    },
-                    "style": {
-                      "description": "Preset",
-                      "enum": [
-                        "caption",
-                        "title"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "clipId",
-                    "action",
-                    "style"
-                  ],
-                  "type": "object"
-                },
-                {
-                  "additionalProperties": false,
-                  "properties": {
-                    "action": {
-                      "description": "Mode",
-                      "enum": [
-                        "time"
-                      ],
-                      "type": "string"
-                    },
-                    "clipId": {
-                      "description": "Target",
-                      "pattern": "\\S",
-                      "type": "string"
-                    },
                     "endFrame": {
                       "description": "End frame",
-                      "maximum": 9007199254740991,
                       "minimum": 0,
                       "type": "integer"
-                    },
-                    "kind": {
-                      "description": "Edit",
-                      "enum": [
-                        "text"
-                      ],
-                      "type": "string"
-                    },
-                    "startFrame": {
-                      "description": "First frame",
-                      "maximum": 9007199254740991,
-                      "minimum": 0,
-                      "type": "integer"
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "clipId",
-                    "action",
-                    "startFrame",
-                    "endFrame"
-                  ],
-                  "type": "object"
-                },
-                {
-                  "additionalProperties": false,
-                  "properties": {
-                    "action": {
-                      "description": "Mode",
-                      "enum": [
-                        "layout"
-                      ],
-                      "type": "string"
-                    },
-                    "clipId": {
-                      "description": "Target",
-                      "pattern": "\\S",
-                      "type": "string"
                     },
                     "fontFamily": {
                       "description": "Typeface",
@@ -2710,35 +2618,23 @@
                       "maximum": 5,
                       "minimum": 0.2,
                       "type": "number"
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "clipId",
-                    "action"
-                  ],
-                  "type": "object"
-                },
-                {
-                  "additionalProperties": false,
-                  "properties": {
-                    "action": {
-                      "description": "Mode",
+                    },
+                    "startFrame": {
+                      "description": "First frame",
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "style": {
+                      "description": "Preset",
                       "enum": [
-                        "remove"
+                        "caption",
+                        "title"
                       ],
                       "type": "string"
                     },
-                    "clipId": {
-                      "description": "Target",
+                    "text": {
+                      "description": "Display text",
                       "pattern": "\\S",
-                      "type": "string"
-                    },
-                    "kind": {
-                      "description": "Edit",
-                      "enum": [
-                        "text"
-                      ],
                       "type": "string"
                     }
                   },
@@ -2758,13 +2654,11 @@
                       "properties": {
                         "fadeInFrames": {
                           "description": "Fade in",
-                          "maximum": 9007199254740991,
                           "minimum": 0,
                           "type": "integer"
                         },
                         "fadeOutFrames": {
                           "description": "Fade out",
-                          "maximum": 9007199254740991,
                           "minimum": 0,
                           "type": "integer"
                         },
@@ -2877,7 +2771,7 @@
       },
       "alsoCovers": null,
       "contractId": "timeline.write",
-      "description": "Undo your reversible change by returned changeId. The user says undo, go back, or that the last change was wrong. It cannot un-spend money or un-export; those are not undoable and check_job or cancel_job are the verbs there. If a later edit touched the same object, undo is rejected with the conflict reason. changeId from any reversible Agent write; expectedRevision is required only for a timeline change and may be omitted for a canvas change. The change lands in the project as a reversible local edit (in step-by-step approval mode the user confirms it first; otherwise it applies right away). This local edit grants no new spending permission; use the tool result for any generation status.",
+      "description": "Undo your reversible change by returned changeId. The user says undo, go back, or that the last change was wrong. It cannot un-spend money or un-export; those are not undoable and check_job or cancel_job are the verbs there. If a later edit touched the same object, undo is rejected with the conflict reason. changeId from any reversible Agent write; expectedRevision is required only for a timeline change and may be omitted for a canvas change. The change lands in the project as a reversible local edit (it applies right away). This local edit grants no new spending permission; use the tool result for any generation status.",
       "effect": "reversible_local",
       "effectGroups": null,
       "examples": [
@@ -3536,7 +3430,7 @@
       },
       "alsoCovers": null,
       "contractId": "model.onboarding.setup",
-      "description": "Register provider and models from a full card. You have read the provider's API documentation. You do not need an API key or a handle first: the card is checked, and registered, without either. It never proves a model can produce anything: the reply keeps that claim in its unverified list until one real generation has run, which is what try_model is for. It does not delete anything; use remove_model_provider for that. declaration is the whole card as JSON text, provider block included; ask nomi_read for the onboarding kit and it returns the exact schema plus worked examples. Submitting is a full overwrite of the models it names, never a patch. vendorKey targets a connection that already exists; otherwise the connection id is derived from the declared base URL, and name is its display name. The change lands in the project as a reversible local edit (in step-by-step approval mode the user confirms it first; otherwise it applies right away). This local edit grants no new spending permission; use the tool result for any generation status.",
+      "description": "Register provider and models from a full card. You have read the provider's API documentation. You do not need an API key or a handle first: the card is checked, and registered, without either. It never proves a model can produce anything: the reply keeps that claim in its unverified list until one real generation has run, which is what try_model is for. It does not delete anything; use remove_model_provider for that. declaration is the whole card as JSON text, provider block included; ask nomi_read for the onboarding kit and it returns the exact schema plus worked examples. Submitting is a full overwrite of the models it names, never a patch. vendorKey targets a connection that already exists; otherwise the connection id is derived from the declared base URL, and name is its display name. The change lands in the project as a reversible local edit (it applies right away). This local edit grants no new spending permission; use the tool result for any generation status.",
       "effect": "reversible_local",
       "effectGroups": null,
       "examples": [
@@ -3594,7 +3488,7 @@
       },
       "alsoCovers": null,
       "contractId": "model.onboarding.setup",
-      "description": "Save a user-provided key. The user has explicitly given you the key and asked you to put it in, instead of pasting it themselves. Never ask the user for a key they have not offered, never read one out of a file or an environment variable, never print it back and never put it in a message. If the user would rather paste it themselves, use connect_model_provider, which opens Nomi's own page. This call cannot decide where the key is sent: the address comes from the connection, and changing it needs the user on that page. vendorKey is the connection id. apiKey is the key exactly as the provider issued it. The change lands in the project as a reversible local edit (in step-by-step approval mode the user confirms it first; otherwise it applies right away). This local edit grants no new spending permission; use the tool result for any generation status.",
+      "description": "Save a user-provided key. The user has explicitly given you the key and asked you to put it in, instead of pasting it themselves. Never ask the user for a key they have not offered, never read one out of a file or an environment variable, never print it back and never put it in a message. If the user would rather paste it themselves, use connect_model_provider, which opens Nomi's own page. This call cannot decide where the key is sent: the address comes from the connection, and changing it needs the user on that page. vendorKey is the connection id. apiKey is the key exactly as the provider issued it. The change lands in the project as a reversible local edit (it applies right away). This local edit grants no new spending permission; use the tool result for any generation status.",
       "effect": "reversible_local",
       "effectGroups": null,
       "examples": [
@@ -3648,7 +3542,7 @@
       },
       "alsoCovers": null,
       "contractId": "model.onboarding.setup",
-      "description": "Set picker visibility. The user asks to tidy up the model list, or to bring a hidden model back. Hiding is not deleting and frees nothing: to remove a model or a whole connection use remove_model_provider. To add new models use submit_model_declaration. Use management.vendorKey and management.modelKey from nomi_read target=models. visible=false hides them. The change lands in the project as a reversible local edit (in step-by-step approval mode the user confirms it first; otherwise it applies right away). This local edit grants no new spending permission; use the tool result for any generation status.",
+      "description": "Set picker visibility. The user asks to tidy up the model list, or to bring a hidden model back. Hiding is not deleting and frees nothing: to remove a model or a whole connection use remove_model_provider. To add new models use submit_model_declaration. Use management.vendorKey and management.modelKey from nomi_read target=models. visible=false hides them. The change lands in the project as a reversible local edit (it applies right away). This local edit grants no new spending permission; use the tool result for any generation status.",
       "effect": "reversible_local",
       "effectGroups": null,
       "examples": [
@@ -3715,7 +3609,7 @@
       },
       "alsoCovers": null,
       "contractId": "model.onboarding.setup",
-      "description": "Cancel pending setup. The user changes their mind before the declaration is accepted. It leaves an already-saved key and an already-connected provider untouched; to delete those use remove_model_provider. To carry on instead, use submit_model_declaration. setupId comes from connect_model_provider. The change lands in the project as a reversible local edit (in step-by-step approval mode the user confirms it first; otherwise it applies right away). This local edit grants no new spending permission; use the tool result for any generation status.",
+      "description": "Cancel pending setup. The user changes their mind before the declaration is accepted. It leaves an already-saved key and an already-connected provider untouched; to delete those use remove_model_provider. To carry on instead, use submit_model_declaration. setupId comes from connect_model_provider. The change lands in the project as a reversible local edit (it applies right away). This local edit grants no new spending permission; use the tool result for any generation status.",
       "effect": "reversible_local",
       "effectGroups": null,
       "examples": [

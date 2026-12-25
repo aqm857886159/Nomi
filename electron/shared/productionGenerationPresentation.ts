@@ -403,14 +403,13 @@ export function isHandedOverBatchState(value: string): value is HandedOverBatchS
 export type HandedOverBatchProgress = Readonly<{
   state: HandedOverBatchState;
   executionState: "awaiting_user" | "not_started" | "submitted" | "needs_attention" | "partial" | "succeeded";
-  nextAction: "await_user" | "present" | "observe" | "review_in_nomi" | "arrange_storyboard_to_timeline" | "view_output";
+  nextAction: "await_user" | "present" | "observe" | "review_in_nomi" | "place_on_timeline" | "view_output";
   totalShots: number;
   completedShots: readonly HandedOverShotProgress[];
   inFlightShots: readonly HandedOverShotProgress[];
   attentionShots: readonly HandedOverShotProgress[];
   unsubmittedShots: readonly string[];
   readyNodeIds: readonly string[];
-  arrangeCall?: Readonly<{ tool: "nomi_canvas_edit"; operation: "arrange_storyboard_to_timeline"; nodeIds: readonly string[] }>;
   budget: Readonly<{ currency: string; authorized: number | null; actual: number | null; anySpent: boolean }>;
   notice?: string;
 }>;
@@ -599,18 +598,16 @@ export function projectHandedOverBatchProgress(input: Readonly<{
     };
   }
   const readyNodeIds = completedShots.map((shot) => shot.nodeId).filter((id): id is string => Boolean(id));
-  const arrangeReady = readyNodeIds.length > 0;
   return {
     state: "completed",
     executionState: "succeeded",
-    nextAction: arrangeReady ? "arrange_storyboard_to_timeline" : "view_output",
+    nextAction: readyNodeIds.length > 0 ? "place_on_timeline" : "view_output",
     totalShots: includedIds.length,
     completedShots,
     inFlightShots: [],
     attentionShots: [],
     unsubmittedShots: [],
     readyNodeIds,
-    ...(arrangeReady ? { arrangeCall: { tool: "nomi_canvas_edit" as const, operation: "arrange_storyboard_to_timeline" as const, nodeIds: readyNodeIds } } : {}),
     budget,
   };
 }

@@ -151,6 +151,7 @@ export type TimelineWritePort = Readonly<{
     receiptProposalId: string;
     approvalId: string;
     actionHash: string;
+    turnId?: string;
     signal: AbortSignal;
   }>): Promise<unknown>;
 }>;
@@ -198,6 +199,8 @@ type CapabilityExecuteOptions = Readonly<{
     receiptProposalId: string;
     approvalId: string;
     actionHash: string;
+    /** 应用内 Agent 的回合编号（只有时间轴写入用它合并撤销步）；外部客户端没有。 */
+    turnId?: string;
   }>;
 }>;
 
@@ -306,11 +309,12 @@ function proposalApproval(
   const approval = executionOptionsBySignal.get(signal)?.approval;
   if (
     !approval ||
-    Object.keys(approval).some((key) => !["receiptProposalId", "approvalId", "actionHash"].includes(key)) ||
+    Object.keys(approval).some((key) => !["receiptProposalId", "approvalId", "actionHash", "turnId"].includes(key)) ||
     typeof approval.receiptProposalId !== "string" ||
     !approval.receiptProposalId.trim() ||
     typeof approval.approvalId !== "string" ||
     !approval.approvalId.trim() ||
+    (approval.turnId !== undefined && !(typeof approval.turnId === "string" && approval.turnId.trim())) ||
     approval.actionHash !== invocation.actionHash
   ) {
     throw new CapabilityInvocationError("capability_authority_invalid");
@@ -486,6 +490,7 @@ export class CapabilityExecutorRegistry {
             receiptProposalId: approval.receiptProposalId,
             approvalId: approval.approvalId,
             actionHash: approval.actionHash,
+            ...(approval.turnId ? { turnId: approval.turnId } : {}),
             signal,
           });
         });

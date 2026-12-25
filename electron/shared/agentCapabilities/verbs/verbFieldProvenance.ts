@@ -77,7 +77,7 @@ const RAW: Readonly<Record<string, Readonly<Record<string, readonly VerbFieldPro
   edit_timeline: {
     baseRevision: ["from-read:read_timeline.revision"],
     summary: ["model-authored"],
-    operations: ["model-authored", "from-read:read_timeline.clips"],
+    operations: ["model-authored", "from-read:read_timeline.pictures"],
   },
   undo: {
     changeId: ["from-read:edit_timeline.changeId"],

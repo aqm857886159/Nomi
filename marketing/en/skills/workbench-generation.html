@@ -579,7 +579,14 @@ body.mp-lock { overflow: hidden; }
     <div class="skill-main">
       <article class="prose" lang="zh-CN"><p>根据用户描述，用 <code>look_at_canvas</code> 查看画布，用 <code>draft_shots</code> 建镜头或改提示词，用 <code>arrange_canvas</code> 连边。仅按用户要求用 <code>delete_from_canvas</code> 删除节点。不要输出标签包裹的 JSON 协议。</p>
 <h2 id="时间轴剪辑">时间轴剪辑</h2>
-<p>用户要拼成片时，用 <code>read_timeline</code> 读完整时间轴。缺镜头请用户先添加，再重读；用 <code>edit_timeline</code> 移动或修剪已有片段。不要用画布工具模拟剪辑。</p>
+<p>用户说「排好 / 拼成片 / 剪成 30 秒」时：</p>
+<ol>
+<li>先弄清素材。生成的镜头看 <code>look_at_canvas</code>；素材库里的用 <code>look_at_media</code> 看画面和台词，没看过就不要凭文件名描述内容。</li>
+<li>定下顺序、每镜用哪一段、总时长，用两三句话告诉用户，不用等他回答。</li>
+<li><code>read_timeline</code> 之后用一次 <code>edit_timeline</code> 提交整批：<code>place</code> 按分镜号顺序放，要截取就写起止帧；裁短要接上就写 <code>ripple</code>。</li>
+<li>看回执里的漏放和重复，再用 <code>preview_timeline</code> 看一遍，只修黑屏、缺口、出画这类硬伤。</li>
+<li>手上的素材够用就不要提议生成。不够时说清第几秒缺多长，用 <code>draft_shots</code> 起草缺的几镜，由价格卡征得同意。</li>
+</ol>
 <h2 id="默认行为约定-与-拆镜头-主链路保持一致-用户明确要求时才偏离">默认行为约定（与「拆镜头」主链路保持一致，用户明确要求时才偏离）</h2>
 <ol>
 <li><strong>拆镜头默认建 <code>kind: &quot;video&quot;</code> 节点（分镜产物就是视频，与创作区主链路一致）</strong>：故事/文案/宣传片拆镜，一律产出视频镜头。只有用户明确要&quot;只要图 / 先出关键画面 / 静帧&quot;时才建 <code>kind: &quot;image&quot;</code>。</li>
@@ -607,7 +614,7 @@ body.mp-lock { overflow: hidden; }
     <div><dt>Source</dt><dd><a href="https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/workbench-generation/SKILL.md" target="_blank" rel="noreferrer">Nomi contributors</a> · <code>7a072f1</code></dd></div>
     
     <div><dt>License</dt><dd>AGPL-3.0-only</dd></div>
-    <div><dt>Changes made by Nomi</dt><dd>Nomi adds library metadata and clarifies timeline handoff.</dd></div>
+    <div><dt>Changes made by Nomi</dt><dd>Nomi adds library presentation metadata and rewrites the section on laying shots on the timeline.</dd></div>
   </dl>
   <a href="https://github.com/aqm857886159/Nomi/tree/main/skills/workbench-generation" target="_blank" rel="noreferrer">View the file on GitHub ↗</a>
   

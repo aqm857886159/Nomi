@@ -45,9 +45,9 @@ async function fixture(toolName: string, args: Record<string, unknown>, stale = 
   const documentRead = vi.fn<DocumentReadPort['read']>(readDocument)
   const timelineRead = vi.fn<TimelineReadPort['read']>(async ({ input: raw }) => {
     const input = raw as TimelineReadInput
-    if (input.operation === 'inspect_timeline_range') return { ...input, revision: 'deadbeef', tracks: [], textClips: [] }
+    if (input.operation === 'inspect_timeline_range') return { ...input, revision: 'deadbeef', pictures: [], sounds: [], textClips: [] }
     return { operation: 'read_timeline', revision: 'deadbeef', fps: 30, scale: 1, playheadFrame: 0,
-      durationFrames: 0, valid: true, tracks: [], textClips: [], transitions: [] }
+      durationFrames: 0, valid: true, pictures: [], sounds: [], textClips: [], transitions: [] }
   })
   const executor = createMainCapabilityExecutorRegistry({ resolveCanvasReadPort: async () => ({ read: canvasRead }),
     resolveDocumentReadPort: async () => ({ read: documentRead }), resolveTimelineReadPort: async () => ({ read: timelineRead }) })
@@ -68,7 +68,7 @@ async function fixture(toolName: string, args: Record<string, unknown>, stale = 
   const lane = await openLane({ fetch: globalThis.fetch, projectDir: root, model: { kind: 'openai-compatible', providerId: 'fixture', modelId: 'fixture',
     baseURL: http.baseURL, authType: 'api-key', apiKey: 'fixture' }, tools: assembly.tools, toolLifecycle: assembly.toolLifecycle,
     systemPrompt: 'Use the current verified surface.', approval: { hasUserInterface: true,
-      policy: () => ({ mode: 'request' }) } })
+      spendPolicy: () => ({ mode: 'request' }) } })
   cleanups.push(() => lane.close())
   await lane.execute({ kind: 'prompt', text: 'Read the current surface.' })
   const toolPart = lane.projection().parts.find(part => part.kind === 'tool')

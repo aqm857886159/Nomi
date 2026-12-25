@@ -30,6 +30,8 @@ export interface QueuedMessageRecord {
 export interface LiveLaneOperation {
   readonly isRestartRecovery?: boolean;
   id: string;
+  /** 这一轮的编号（发话那条记录）。时间轴用它把同一轮的改动收成一步撤销。 */
+  turnId?: string;
   startedAt: number;
   fromTipId: string | null;
   promptEntryIds: string[];
@@ -54,6 +56,17 @@ export function continuationTurnId(getEntry: LaneSession['getEntry'], fromTipId:
     id = entry.parentId;
   }
   return fromTipId;
+}
+
+export function toolCallArgsInTranscript(entries: ReturnType<LaneSession['activeTranscript']>, toolCallId: string): unknown {
+  for (let index = entries.length - 1; index >= 0; index -= 1) {
+    const entry = entries[index];
+    if (!entry || entry.type !== 'message' || entry.message.role !== 'assistant') continue;
+    for (const block of entry.message.content) {
+      if (block.type === 'toolCall' && block.id === toolCallId) return block.arguments;
+    }
+  }
+  return undefined;
 }
 
 export function interruptedToolCalls(snapshot: LaneSnapshot): {

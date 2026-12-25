@@ -146,7 +146,7 @@ describe.each(["video", "audio"] as const)("probeExportAssets: a %s file that ca
   });
 });
 
-describe("probeExportAssets: ffprobe itself is unavailable", () => {
+describe("probeExportAssets: the media check is unavailable", () => {
   it.each(LOCALES)("reports the capability as unavailable with the reinstall step in %s, without blaming the file", async (locale) => {
     setDesktopLocale(locale);
     vi.mocked(probeMediaMetadata).mockRejectedValue(new MediaProbeError("probe_unavailable", "ffprobe executable could not be resolved"));
@@ -158,6 +158,18 @@ describe("probeExportAssets: ffprobe itself is unavailable", () => {
     expect((error as Error).message).toBe(desktopT("export.probeUnavailable", {}, locale));
     expect((error as Error).message).toContain(NEXT_STEP[locale]);
     expect((error as Error).message).not.toContain("perfectly-fine.mp4");
+  });
+
+  it.each(LOCALES)("reports an unavailable media check on an image-only timeline in %s", async (locale) => {
+    setDesktopLocale(locale);
+    vi.mocked(decodeMediaFile).mockRejectedValueOnce(new MediaProbeError("probe_unavailable", "media reader unavailable"));
+
+    const error = await probeFailure([asset("still", "image", "poster.png")]);
+
+    expect(error).toBeInstanceOf(ExportFailedError);
+    expect(error).toMatchObject({ code: "probe_unavailable", message: desktopT("export.probeUnavailable", {}, locale) });
+    expect(error.message).toContain(NEXT_STEP[locale]);
+    expect(error.message).not.toMatch(/声音|音频|sound|audio/i);
   });
 
   it("uses a different message from a single unreadable file (two failures, two next steps)", () => {
