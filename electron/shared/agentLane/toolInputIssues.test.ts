@@ -26,6 +26,12 @@ describe("closeKeys / closestKey", () => {
   ])("still suggests a unique correction for %s", (written, expected) => {
     expect(closestKey(written, ["durationSec", "aspectRatio"])).toBe(expected);
   });
+
+  it("picks the strictly closer typo and refuses ties", () => {
+    expect(closestKey("aodeId", ["modeId", "modelId"])).toBe("modeId");
+    expect(closestKey("patces", ["patches", "patch"])).toBe("patches");
+    expect(closestKey("moedlId", ["modeId", "modelId"])).toBeUndefined();
+  });
 });
 
 it("lists the preview fields without suggesting a single endpoint for frame", () => {
