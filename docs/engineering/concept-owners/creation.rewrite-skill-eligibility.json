@@ -1,0 +1,26 @@
+{
+  "name": "AI 改写栏可用技能筛选（仅放行明确声明可原地替换的技能）",
+  "subject": "creation.rewrite-skill-eligibility",
+  "lifecycle": "live-interaction",
+  "authority_kind": "decision",
+  "trust_domain": "renderer",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "src/workbench/creation/aiRewrite/rewritePrompt.ts",
+    "symbol": "isWritingSkill"
+  },
+  "write_api": [
+    {
+      "path": "src/workbench/creation/aiRewrite/rewritePrompt.ts",
+      "symbol": "isWritingSkill"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "src/workbench/creation/aiRewrite/aiRewrite.test.ts",
+  "allowed_consumers": [
+    "src/workbench/creation/aiRewrite/AiRewriteBar.tsx"
+  ],
+  "since": "2026-12-25",
+  "notes": "合同 docs/fixes/2026-12-25-rewrite-skill-eligibility.root-cause.json：不再按 origin !== user 或硬编码名单筛选；只认 SKILL.md 显式声明 rewrite-in-place: true。"
+}
