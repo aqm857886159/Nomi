@@ -724,16 +724,17 @@ describe('K3 trusted absence boundary', () => {
     } finally { spy.mockRestore(); }
   });
 
-  it('listRuns isolates a corrupt canvas open index while openCanvasRuns stays fail-closed', () => {
+  it('listRuns stays fail-closed on a corrupt canvas open index while listRunsForRecovery isolates it', () => {
     const created = createRun();
     const openPath = path.join(root, '.nomi', 'canvas-runs', 'open');
     fs.mkdirSync(path.dirname(openPath), { recursive: true });
     fs.writeFileSync(openPath, 'not-a-directory', 'utf8');
     expect(() => openCanvasRuns(root)).toThrow();
-    expect(repository().listRuns('project-1').map((run) => run.runId)).toEqual([created.runId]);
+    expect(() => repository().listRuns('project-1')).toThrow();
+    expect(repository().listRunsForRecovery('project-1').map((run) => run.runId)).toEqual([created.runId]);
   });
 
-  it('listRuns isolates a corrupt open canvas run entry while repository.read stays fail-closed', () => {
+  it('listRuns stays fail-closed on a corrupt open canvas run entry while listRunsForRecovery isolates it', () => {
     const repo = repository();
     const created = createRun();
     const corruptId = 'canvas-corrupt';
@@ -749,5 +750,6 @@ describe('K3 trusted absence boundary', () => {
       payload: { job: { jobId: 'job-good', status: 'submission_unknown' } },
     });
     expect(() => repo.read('project-1', corruptId)).toThrow();
-    expect(repo.listRuns('project-1').map((run) => run.runId).sort()).toEqual([goodId, created.runId].sort());
+    expect(() => repo.listRuns('project-1')).toThrow();
+    expect(repo.listRunsForRecovery('project-1').map((run) => run.runId).sort()).toEqual([goodId, created.runId].sort());
   });

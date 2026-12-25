@@ -136,8 +136,10 @@ export function shotIncluded(shot: Pick<ProductionGenerationShot, "included">): 
  * - 没勾进这一批（`included:false`）；
  * - 从没被批过（一次任务都没有）：调度器只派有任务的镜（`batchScheduleDerivation.needsDispatch`），没被批的镜
  *   不是这一批的活——把它数进来，排队会说「第 1/2」而第 2 镜永远不会来，批次也永远凑不满（付费卡① 第 12 条）；
- * - 这一镜最新那次尝试已经被制作放手（`detached`：画布上删了它的节点、画布接手了它、返工门被拒）。制作不会再派它，
- *   这一批也等不到它的结果。以前它被数成「在跑」，批次永远凑不满完成数，Run 一直停在 running（2026-09-29 #921 彩排）。
+ * - 这一镜的有效尝试（`effectiveJobForShot`）已经被制作放手（`detached`：画布上删了它的节点、画布接手了它、
+ *   或没有先前已出片尝试的返工门被拒）。制作不会再派它，这一批也等不到它的结果。以前它被数成「在跑」，
+ *   批次永远凑不满完成数，Run 一直停在 running（2026-09-29 #921 彩排）。若被拒的是盖在先前 `ready`/`adopted`
+ *   尝试之上的返工门，则 `effectiveJobForShot` 仍返回先前已付出的那次尝试，该镜继续计入批次。
  * 已经交给供应商的那次（在跑 / 已出片）照样算：钱花了，结果要收尾。
  */
 export function shotCountsTowardBatch(run: ProductionRun, shot: Pick<ProductionGenerationShot, "shotId" | "included">): boolean {

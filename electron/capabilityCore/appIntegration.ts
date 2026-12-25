@@ -382,7 +382,7 @@ export async function startCapabilityCore(
         projectId,
         recoverOrphans: (id) => canvasShots.recoverOrphans(id),
         resumeUnfinishedRuns: (id) => generationService.resumeUnfinishedRuns(id),
-        listRuns: (id) => generationService.repository.listRuns(id),
+        listRuns: (id) => generationService.repository.listRunsForRecovery(id),
         readRun: (id, runId) => generationService.repository.read(id, runId),
         withdrawStale: async (id, runs) => {
           const withdrawn = await withdrawStalePresentations({

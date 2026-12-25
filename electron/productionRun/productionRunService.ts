@@ -578,7 +578,9 @@ export function createProductionRunService(deps: ServiceDeps = {}) {
     if (recoveryInFlight.has(safeProjectId)) return
     recoveryInFlight.add(safeProjectId)
     try {
-      const summaries = typeof repository.list === 'function' ? repository.list(safeProjectId) : []
+      const summaries = typeof repository.listRunsForRecovery === 'function'
+        ? repository.listRunsForRecovery(safeProjectId).map((run) => ({ runId: run.runId }))
+        : typeof repository.list === 'function' ? repository.list(safeProjectId) : []
       for (const summary of summaries) {
         let current = repository.read(safeProjectId, summary.runId)
         // 要不要处理只问生命周期 owner：停稳了而手上没有交给供应商的活就跳过。以前这里自己按状态挑、已取消一律跳过——

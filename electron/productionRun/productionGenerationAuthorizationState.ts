@@ -400,6 +400,10 @@ export function applyGenerationAuthorizationGateDecision(input: Readonly<{
   if (input.status !== "approved") return { generationPlan: plan };
   const receiptId = input.receiptId?.trim();
   if (!receiptId) throw new Error("Production receiptId is required");
+  const approvedAttemptByShot = new Map<string, number>();
+  for (const job of envelope.jobs) {
+    approvedAttemptByShot.set(job.shotId, Math.max(approvedAttemptByShot.get(job.shotId) ?? 1, job.attempt));
+  }
   return {
     receiptId,
     generationPlan: {
@@ -407,14 +411,14 @@ export function applyGenerationAuthorizationGateDecision(input: Readonly<{
       ...(plan.shots
         ? {
             shots: plan.shots.map((shot) => {
-              const approvedJob = envelope.jobs.find((job) => job.shotId === shot.shotId);
-              if (!approvedJob) return shot;
+              const approvedAttempt = approvedAttemptByShot.get(shot.shotId);
+              if (approvedAttempt === undefined) return shot;
               const currentAttempt = Number.isInteger(shot.attemptCount) && (shot.attemptCount as number) >= 1
                 ? (shot.attemptCount as number)
                 : 1;
               return {
                 ...shot,
-                attemptCount: Math.max(currentAttempt, approvedJob.attempt),
+                attemptCount: Math.max(currentAttempt, approvedAttempt),
                 approvedReceiptId: receiptId,
                 approvedAt: input.now,
                 updatedAt: input.now,
