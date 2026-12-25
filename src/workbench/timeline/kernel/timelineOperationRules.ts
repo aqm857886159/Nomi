@@ -363,6 +363,14 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
       const duration = clip.endFrame - clip.startFrame
       if (duration < 1) refuse('end_frame_invalid', 'operation.clips', `Clip ${clip.id} has no visible frames`)
       const start = nearestLegalStart(track.clips, duration, startFrame)
+      if (clip.type === 'audio' && start !== startFrame && whenOccupied === 'refuse') {
+        const added = withClipStartFrame(bringIn(clip), startFrame)
+        const free = next.tracks.find((candidate) => candidate.type === 'audio' && candidate.id !== track.id && nearestLegalStart(candidate.clips, duration, startFrame) === startFrame)
+        next = free
+          ? withTrackClips(next, free.id, [...free.clips, added])
+          : { ...next, tracks: [...next.tracks, { id: freeId(new Set([...next.tracks.map((item) => item.id), ...(next.unseen ?? [])]), 'audioTrack'), type: 'audio', label: track.label, clips: [added] }] }
+        continue
+      }
       if (whenOccupied === 'refuse' && start !== startFrame) refuse('place_occupied', 'operation.clips', `Track ${track.id} is occupied at frame ${startFrame}`, start)
       next = withTrackClips(next, track.id, [...track.clips, withClipStartFrame(bringIn(clip), start)])
     }
