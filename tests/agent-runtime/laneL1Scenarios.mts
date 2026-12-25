@@ -50,10 +50,15 @@ const director = (id: string, args: Record<string, unknown>, semantic: { operati
     `User sees: The 3D-BOX preview on the canvas is updating; the user can undo it with Cmd+Z. Nothing was generated and nothing was spent. (changeId=${result.changeId})`,
   ].join('\n') };
 };
-const draftUserSees = (operationId: string) => 'Draft changes are saved in the project. Nothing was generated and nothing was spent. This host did not report whether the draft is on the canvas, so do not state what the canvas shows. Finish after saving edits to existing drafts, including prompt or parameter changes, or a requested draft or plan. Call generate with operationId=' + operationId + ' only if the user explicitly asked to generate the media this turn.';
-/** `add_shots` 建草稿（卡藏着）：返回 durable operation；模型手里拿到的 id，末行按它下一步要填的名字印成 `operationId=`。 */
-const draft = (id: string, args: Record<string, unknown>, operationId: string): L1Call =>
-  domain(id, 'items' in args ? 'update_shots' : 'add_shots', args, { operation: { operationId, state: 'draft', cardHidden: true } }, args, `${draftUserSees(operationId)} (operationId=${operationId})`);
+const draftUserSees = (operationId: string) => 'Draft changes are saved in the project. This edit did not start generation or incur a charge. This host did not report whether the draft is on the canvas, so do not state what the canvas shows. Finish after saving edits to existing drafts, including prompt or parameter changes, or a requested draft or plan. Call generate with operationId=' + operationId + ' only if the user explicitly asked to generate the media this turn.';
+/** `add_shots` / `update_shots` 建草稿（卡藏着）：返回 durable operation；模型手里拿到的 id，末行按它下一步要填的名字印成 `operationId=`。 */
+const draft = (id: string, args: Record<string, unknown>, operationId: string): L1Call => {
+  const result = { operation: { operationId, state: 'draft', cardHidden: true } };
+  return {
+    id, name: 'items' in args ? 'update_shots' : 'add_shots', args, domainArgs: args, domainResult: result,
+    resultText: `Saved draft summary operationId=${operationId}\nUser sees: ${draftUserSees(operationId)} (operationId=${operationId})`,
+  };
+};
 const turn = (prompt: string, ...frames: L1Frame[]): L1Turn => ({ prompt, frames });
 const scenario = (id: string, family: L1Scenario['family'], title: string, turns: L1Turn[],
   extra: Partial<L1Scenario> = {}): L1Scenario => ({ id, family, title, turns, finalDocument: INITIAL_DOCUMENT, ...extra });
