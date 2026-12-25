@@ -74,7 +74,8 @@ for (const screen of LAB_SCREEN_IDS) {
           // Fix only Date: real animation/timers still run, while elapsed narration is deterministic.
           await page.clock.setFixedTime(new Date('2026-09-10T00:00:00Z'))
         }
-        if (screen === 'primitives-surfaces' && state.id === 'ps-28-feedback-dialog') {
+        if ((screen === 'primitives-surfaces' && state.id === 'ps-28-feedback-dialog')
+          || (sample === 'benchmark' && screen === 'agent-panel-v4' && state.id.startsWith('v4-feedback-report-idle'))) {
           // 反馈卡第一行印「这次对话停下了 · 时:分」，取的是当前时间——不固定时钟，这一格每趟都差几十个像素。
           await page.clock.setFixedTime(new Date('2026-09-10T00:00:00Z'))
         }
@@ -93,12 +94,19 @@ for (const screen of LAB_SCREEN_IDS) {
             Math.random = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296 }
           })
         }
-        await page.goto(`/design-lab.html?screen=${screen}&frame=1&state=${state.id}`)
-        await expect.poll(async () => {
+        // 浮条在挂载时按字宽测量。字体落地后用实验室现成的重挂入口，保持语言、尺寸和内容不变。
+        const warm = sample === 'benchmark' && (screen === 'video-node-next' || actionPreview)
+        await page.goto(`/design-lab.html?screen=${screen}&frame=1&state=${state.id}${warm ? '&orphan=1' : ''}`)
+        const settled = () => expect.poll(async () => {
           if (screen === 'process-feedback') await page.clock.runFor(32)
           return page.evaluate(() => window.__designLabReady === true)
         // 比旗自己等图的 8 秒长：图没到齐时，先等到那条写明是哪张的报错。
         }, { intervals: [32], timeout: 12_000 }).toBe(true)
+        await settled()
+        if (warm) {
+          await page.evaluate(locale => window.__designLabSetLocale(locale), /-en(?:-|$)/.test(state.id) ? 'en' : 'zh-CN')
+          await settled()
+        }
         const shot = page.locator(`[data-design-lab-shot="${state.id}"]`)
         if (state.capture !== 'viewport') await expect(shot).toBeVisible()
         if (screen === 'process-feedback') {
@@ -110,7 +118,30 @@ for (const screen of LAB_SCREEN_IDS) {
             await expect(page.locator('[data-process-lab-ready]')).not.toContainText(/前面\s*\d+\s*个/)
           }
         }
-        if (actionPreview) await expect(page.getByRole('dialog').locator('canvas')).toBeVisible()
+        if (actionPreview) {
+          const canvas = page.getByRole('dialog').locator('canvas')
+          await expect(canvas).toBeVisible()
+          // R3F 取父容器的实测宽高。弹窗入场缩放时量到的 392px 会留在 404px 容器里，单看 canvas 自己仍会通过。
+          await expect(page.getByRole('dialog').locator('.animate-spin')).toHaveCount(0)
+          await canvas.evaluate(async node => {
+            const parents = document.getAnimations().filter(a =>
+              a.effect?.target?.contains(node) && Number.isFinite(a.effect.getComputedTiming().endTime))
+            await Promise.allSettled(parents.map(a => a.finished))
+            window.dispatchEvent(new Event('resize'))
+          })
+          await expect.poll(() => canvas.evaluate(node => {
+            const { width, height } = node.parentElement.getBoundingClientRect()
+            const dpr = Math.min(2, Math.max(1, devicePixelRatio))
+            return width > 0 && height > 0 && node.width === Math.floor(width * dpr) && node.height === Math.floor(height * dpr)
+          })).toBe(true)
+        }
+        if (warm && state.id.startsWith('vn-05-clip-preview-')) {
+          const preview = shot.locator('[data-edit-source] video')
+          // 原样张自动播放 1–4 秒。保留真实解码、工具条和胶片，固定在可见的片段起点。
+          await expect.poll(() => preview.evaluate(video => video.readyState >= 2 && !video.paused)).toBe(true)
+          await preview.evaluate(video => { video.pause(); video.currentTime = 1 })
+          await expect.poll(() => preview.evaluate(video => video.paused && !video.seeking && video.readyState >= 2 && video.currentTime === 1)).toBe(true)
+        }
         if (sample === 'benchmark' && screen === 'update-reminder' && /^release-showcase-(zh|en)-(light|dark)$/.test(state.id)) {
           // 等真视频出画再停回第一帧，不能拿未加载的占位图通过。
           const hero = page.locator('[data-showcase-media] video')
