@@ -1,10 +1,10 @@
-# #120 · Linux 全量截图实验
+# Linux 全量截图实验
 
 用 #2321 检验能否看见细微改色，再用同一提交检验误报。只手动触发，不接入合并条件。macOS 仍负责拍板，保留 327 张 PNG 和原有容差。
 
 ## 运行
 
-实验分支推送后，在仓库中执行以下命令。第一条固定到 2026-12-25 核过的 #2321 head，第二条用同一 head 做五轮自比。
+实验分支推送后，在仓库中执行以下命令。第一条固定到 2026-12-25 核过的 #2321 head，第二条用同一 head 做三轮自比。
 
 ```sh
 gh workflow run full-experience-run.yml --ref test/design-lab-linux-sample \
@@ -19,10 +19,16 @@ gh workflow run full-experience-run.yml --ref test/design-lab-linux-sample \
 
 ## 验收
 
-- `Full Experience Run` → `Compare all registered tiles on the same Linux runner`。两端各自构建，使用同一份实验 spec、容器、浏览器和字体。参考图只写临时目录。按注册表核对完整格名，当前是 39 屏 983 格，包含 24 屏待拍板和 9 屏无容差配置的状态。旧 `grid` 只录已有 PNG 的 327 格。
-- 从 `linux-visual-sample` 产物读 `outputs/design-lab/relative.json` 和每轮 `pass-*.json`，差异图在 `test-results/<轮次>/`。#2321 预期有变化，`complete` 且 `mismatch` 表示比完并报红。缺格、跳过、重试后才过或渲染失败都不能作像素结论。
-- `self` 新录一次，再独立跑五次对照。五轮各比 983 格，每轮 `changed` 为空才通过。不复用本机缓存，不排除不稳定格。任一轮有像素差异仍跑完其余轮次，最终报红。
+- `Full Experience Run` → `Compare each tile on the same Linux runner`。4 台机器各先画参考再画候选。两端各自构建，使用同一份实验 spec、容器、浏览器和字体。参考图只写临时目录。各自注册表核对完整格名，当前 39 屏 983 格，另有 39 个注册检查和 2 个加载检查。旧 `grid` 只录已有 PNG 的 327 格。
+- 从四份 `linux-visual-sample-{1..4}` 产物分别读 `outputs/design-lab/relative.json` 和每轮 `pass-*.json`，差异图在 `test-results/<轮次>/`。#2321 预期有变化，`complete` 且 `mismatch` 表示比完并报红。各片 `baseline` 并集应与参考登记表相同，且没有交集。每轮按名称汇总 `changed`、`added`、`removed`，两版确有增删只单列。参考或候选漏跑、超时、跳过、重试或未能成图，保留其余差异，按 `reference.failures` 与 `runs[].failures` 点名报红。结果为 `incomplete` 时不可宣布全量结论。流水线时长取首项开始至末项结束，不能将四片时长相加。
+- `self` 新录一次，再独立跑三次对照。三轮各比 983 格，每轮 `changed` 为空才通过。不复用本机缓存，不排除不稳定格。任一轮有像素差异仍跑完其余轮次，最终报红。
 - Playwright 1.66.0 的 PNG 比较器实测 10×10 纯色图，`rgb(255,255,255)` → `rgb(235,241,246)` 在 `threshold: 0.2` 下即使零像素预算也通过，`0.05` 检出 100 个差异像素，超过保留的 `maxDiffPixels: 40`。同色通过。此项只验证灵敏度，真实误报率看自比。
+
+## 两类动态画面
+
+两次参考录图都在同六格等不到稳定帧。动作弹窗的 `ActionPreview` 每帧向 `THREE.Clock` 取时间。仅在这两格把采样起点和读数固定到同一时刻，实际加载的骨骼、光照和 WebGL 画布都要在场。四格版本亮点的 `MediaFrame` 会自动循环播放 MP4。等视频出画后暂停、定位首帧并核实已经解码。只在手动实验中启用，两侧相同。没有延长等待或新增遮罩。
+
+[Playwright 的分片](https://playwright.dev/docs/test-sharding)默认按文件，这里几百格在同一份 spec 中。按完整格名哈希分给四台机器，增删格子也不移动已有配对。测试页各自隔离，每机两个 worker。用 [GitHub 矩阵](https://docs.github.com/en/actions/using-jobs/using-a-matrix-for-your-jobs) 的 `fail-fast: false`，保证某片有差异不会取消其他片。手动样本模式仍只占一台。
 
 ## 取舍
 

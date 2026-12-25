@@ -604,7 +604,12 @@ test('design lab Linux comparisons are opt-in and keep the comparison reports on
       assert.ok(step.if.includes(`inputs.visual_sample != '${mode}'`))
     }
   }
-  const evidence = job.steps.find(step => step.with?.name === 'linux-visual-sample')
+  assert.equal(job.strategy['fail-fast'], false)
+  assert.match(job.strategy.matrix.part, /inputs\.visual_sample == 'benchmark' \|\| inputs\.visual_sample == 'self'/)
+  assert.match(job.strategy.matrix.part, /&& '\[1,2,3,4\]' \|\| '\[0\]'/)
+  assert.equal(comparison.env.NOMI_LAB_SHARD, '${{ matrix.part }}')
+  const evidence = job.steps.find(step => step.with?.name?.includes('linux-visual-sample-{0}'))
+  assert.match(evidence.with.name, /matrix\.part\) \|\| 'linux-visual-sample'/)
   assert.equal(evidence.if, 'always()')
   assert.match(evidence.with.path, /outputs\/design-lab\//)
   assert.match(evidence.with.path, /test-results\/\*\*\/\*\.png/)

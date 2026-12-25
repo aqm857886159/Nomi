@@ -8,7 +8,7 @@ import { pathToFileURL } from 'node:url'
 import { LAB_SCREEN_IDS, pendingApprovalScreens, readCalibration, readLabStates, REPO_ROOT } from './labStates.mjs'
 import { labChildEnv } from './labServer.mjs'
 import { collectDiffImages, formatLabFailure, triageLabRun } from './failureTriage.mjs'
-import { benchmarkTolerance, currentRunnerIdentity, decideVisualMode, isCiEnvironment, visualVerdict } from './visualMode.mjs'
+import { benchmarkTolerance, currentRunnerIdentity, decideVisualMode, isCiEnvironment, inBenchmarkShard, visualVerdict } from './visualMode.mjs'
 
 export function cacheKey(inputs) {
   return crypto.createHash('sha256').update(JSON.stringify(inputs)).digest('hex')
@@ -27,7 +27,7 @@ export function benchmarkPlan({ head, base, mode, git = gitCommand }) {
     return git(REPO_ROOT, ['rev-parse', '--verify', `${sha}^{commit}`])
   }
   head = resolve(head)
-  if (mode === 'self' && !base) return { head, commit: head, passes: 5 }
+  if (mode === 'self' && !base) return { head, commit: head, passes: 3 }
   if (mode !== 'benchmark') throw new Error('Choose benchmark, or self without compare_base')
   const target = base ? resolve(base) : 'origin/main'
   const commit = git(REPO_ROOT, ['merge-base', head, target])
@@ -80,6 +80,7 @@ export function localConfigSource({ sourceRoot, snapshots, results, report, cali
   })
   return `import base from ${JSON.stringify(pathToFileURL(file('playwright.config.mjs')).href)}\nexport default { ...base,
   testDir: ${JSON.stringify(path.dirname(file('playwright.config.mjs')))},
+  ...(process.env.NOMI_ACTIVE_LAB_PROBE === 'benchmark' && { fullyParallel: true, workers: 2 }),
   globalSetup: ${JSON.stringify(file('labOwnershipSetup.mjs'))},
   snapshotPathTemplate: ${JSON.stringify(path.join(snapshots, '{arg}{ext}'))},
   outputDir: ${JSON.stringify(results)},
@@ -90,8 +91,9 @@ export function localConfigSource({ sourceRoot, snapshots, results, report, cali
 }\n`
 }
 
-export function readRelativeReport(report, { baseline, unstable = [] }) {
+export function readRelativeReport(report, { baseline, unstable = [], benchmark }) {
   if (report.errors?.length) throw new Error(report.errors.map((error) => error.message).join('\n'))
+  const failures = []
   const current = new Set()
   const changed = []
   const added = []
@@ -102,22 +104,42 @@ export function readRelativeReport(report, { baseline, unstable = [] }) {
       const state = /^状态 (\S+) ·/.exec(spec.title)?.[1]
       for (const test of spec.tests ?? []) {
         const result = test.results?.at(-1)
-        if (!result || !['passed', 'failed'].includes(result.status)) throw new Error(`用例未完成：${spec.title}`)
-        const errors = result.errors ?? []
-        if (result.status === 'failed' && !errors.length) throw new Error(`失败没有错误证据：${spec.title}`)
-        if (errors.some((error) => !/Screenshot comparison failed|A snapshot doesn't exist at|\d+ pixels?[\s\S]*?are different|Expected an image \d+px by \d+px, received \d+px by \d+px/.test(error.message ?? ''))) {
-          throw new Error(errors.map((error) => error.message).join('\n'))
+        const name = state && screen ? `${screen}/${state}` : undefined
+        if (name) {
+          if (current.has(name)) throw new Error(`重复登记视觉格：${name}`)
+          current.add(name)
         }
+        const errors = result?.errors ?? []
+        const diff = result?.attachments?.find(attachment => attachment.path?.endsWith('-diff.png'))?.path
+        const pixelsOnly = errors.length && errors.every(error => /Screenshot comparison failed|A snapshot doesn't exist at|\d+ pixels?[\s\S]*?are different|Expected an image \d+px by \d+px, received \d+px by \d+px/.test(error.message ?? ''))
+        if (benchmark && !name && (test.results?.length !== 1 || result?.status !== 'passed')) {
+          failures.push({ name: `${screen}/${spec.title}`, reason: errors[0]?.message?.slice(0, 350) || 'control failure' })
+          continue
+        }
+        if (benchmark && name) {
+          // 基准缺图也照常打开候选格。不能把缺图、重试或渲染错误冒充「新增」或「像素变了」。
+          const fresh = !baselineSet.has(name)
+          if (fresh) added.push(name)
+          if (benchmark.invalid.has(name)) continue
+          const addedImage = fresh && errors.every(error => /A snapshot doesn't exist at/.test(error.message))
+          const visualFailure = result?.status === 'failed' && pixelsOnly && !benchmark.recording && (diff || addedImage)
+          if (test.results?.length !== 1 || (result?.status !== 'passed' && !visualFailure)) {
+            failures.push({ name, reason: errors[0]?.message?.slice(0, 350) || result?.status || 'no result' })
+            continue
+          }
+          if (!fresh && result.status === 'failed') changed.push({ name, diff })
+          continue
+        }
+        if (!result || !['passed', 'failed'].includes(result.status)) throw new Error(`用例未完成：${spec.title}`)
+        if (result.status === 'failed' && !errors.length) throw new Error(`失败没有错误证据：${spec.title}`)
+        if (errors.length && !pixelsOnly) throw new Error(errors.map(error => error.message).join('\n'))
         if (!state) {
           if (result.status !== 'passed') throw new Error(`注册表验证失败：${spec.title}`)
           continue
         }
         if (!screen) throw new Error(`缺屏标识：${spec.title}`)
-        const name = `${screen}/${state}`
-        current.add(name)
         if (!baselineSet.has(name)) added.push(name)
         else if (result.status === 'failed') {
-          const diff = result.attachments?.find((attachment) => attachment.path?.endsWith('-diff.png'))?.path
           if (!diff) throw new Error(`像素未比成：${name}`)
           changed.push({ name, diff })
         }
@@ -131,6 +153,7 @@ export function readRelativeReport(report, { baseline, unstable = [] }) {
   return {
     compared: [...current].filter((name) => baselineSet.has(name)).length,
     changed, added,
+    ...(benchmark && { failures, observed: current }),
     removed: baseline.filter((name) => !current.has(name) && !ignored.has(name)),
     unstable,
   }
@@ -161,14 +184,15 @@ async function render({ sourceRoot, snapshots, results, report, configDir, calib
   let json
   try {
     json = JSON.parse(fs.readFileSync(report, 'utf8'))
-    readRelativeReport(json, { baseline: [] })
+    if (!benchmark) readRelativeReport(json, { baseline: [] })
+    else if (json.errors?.length) throw new Error(json.errors.map(error => error.message).join('\n'))
   } catch (error) {
     const { labOriginFor } = await import(pathToFileURL(path.join(sourceRoot, 'tests/ux/design-lab/labServer.mjs')).href)
     const triage = triageLabRun({ output: result.output, diffImages: collectDiffImages(results), exitCode: result.code || 1 })
     const message = triage.verdict === 'visual' ? '视觉道还存在非像素错误，不能给出变化结论' : formatLabFailure(triage, { resultsDir: results, origin: labOriginFor('visual') })
     throw new Error(`${message}\n${error.message}`, { cause: error })
   }
-  if (update && result.code !== 0) throw new Error(`基准渲染失败（退出码 ${result.code}）`)
+  if (!benchmark && update && result.code !== 0) throw new Error(`基准渲染失败（退出码 ${result.code}）`)
   if (result.code !== 0 && !json.stats?.unexpected) throw new Error('进程失败且没有用例失败证据，渲染未完成')
   return json
 }
@@ -187,13 +211,37 @@ function pruneCache(root, keep) {
   for (const entry of entries.filter((entry) => entry.dir !== keep).slice(3)) fs.rmSync(entry.dir, { recursive: true, force: true })
 }
 
-export function benchmarkPass(json, baseline) {
-  const summary = readRelativeReport(json, { baseline })
-  if (summary.compared !== baseline.length || summary.added.length || summary.removed.length ||
-      json.stats?.flaky || json.stats?.skipped || json.stats?.unexpected !== summary.changed.length) {
-    throw new Error(`Incomplete benchmark: ${summary.compared}/${baseline.length} tiles, +${summary.added.length} -${summary.removed.length}. Check the Playwright report.`)
+export function benchmarkPass(json, baseline, { registered = baseline, captured, invalid = [] } = {}) {
+  const benchmark = { recording: Boolean(captured), invalid: new Set(invalid) }
+  const summary = readRelativeReport(json, { baseline, benchmark })
+  const { failures, observed } = summary
+  const expected = new Set(registered)
+  const images = captured && new Set(captured)
+  const missing = new Set(failures.map(item => item.name))
+  for (const name of expected) {
+    if (!observed.has(name)) failures.push({ name, reason: 'not exercised' })
+    else if (images && !images.has(name) && !missing.has(name)) failures.push({ name, reason: 'reference PNG missing' })
   }
+  for (const name of new Set([...observed, ...(captured ?? [])])) {
+    if (!expected.has(name)) failures.push({ name, reason: 'not registered' })
+  }
+  if (json.stats?.flaky || json.stats?.skipped || !Number.isInteger(json.stats?.unexpected) ||
+      json.stats.unexpected > failures.length + summary.changed.length + summary.added.length + invalid.length) {
+    failures.push({ name: 'Playwright', reason: 'incomplete, skipped, retried or unexplained result' })
+  }
+  // 只有候选注册表确实不再登记的，才是删除。漏跑则点名报错。
+  summary.removed = baseline.filter(name => !expected.has(name))
+  const failed = new Set([...invalid, ...failures.map(item => item.name)])
+  summary.compared = baseline.filter(name => observed.has(name) && expected.has(name) && !failed.has(name)).length
+  delete summary.observed
   return summary
+}
+
+async function registeredTiles(sourceRoot) {
+  const source = pathToFileURL(path.join(sourceRoot, 'tests/ux/design-lab/labStates.mjs'))
+  const { LAB_SCREEN_IDS: ids, readLabStates: states } = await import(source.href)
+  return ids.flatMap(id => states(id).map(state => `${id}/${state.id}`))
+    .filter(name => inBenchmarkShard(name, process.env.NOMI_LAB_SHARD)).sort()
 }
 
 export async function runLocalRelative({ repoRoot, runner, calibration, resultsDir, screen, benchmark }) {
@@ -215,6 +263,7 @@ export async function runLocalRelative({ repoRoot, runner, calibration, resultsD
       return run(sourceRoot)
     })
     const identity = { format: 1, runner, host: os.hostname(), kernel: os.release(), browser: browserVersion, viewport: calibration.viewport, colorScheme: calibration.colorScheme, commit }
+    if (benchmark) fs.rmSync(resultsDir, { recursive: true, force: true })
     const cache = benchmark ? path.join(scratch, 'reference') : path.join(cacheRoot, cacheKey(identity))
     const manifestFile = path.join(cache, 'manifest.json')
     const reused = fs.existsSync(manifestFile)
@@ -229,17 +278,18 @@ export async function runLocalRelative({ repoRoot, runner, calibration, resultsD
       const snapshots = path.join(staging, 'snapshots')
       fs.mkdirSync(snapshots, { recursive: true })
       await withSource(commit, async (sourceRoot) => {
-        const options = { sourceRoot, snapshots, calibration, configDir: scratch, results: path.join(staging, 'test-results'), report: path.join(benchmark ? resultDir : staging, 'render.json'), benchmark }
+        const options = {
+          sourceRoot, snapshots, calibration, configDir: scratch, benchmark,
+          results: benchmark ? path.join(resultsDir, 'reference') : path.join(staging, 'test-results'),
+          report: path.join(benchmark ? resultDir : staging, 'render.json'),
+        }
         const recorded = await render({ ...options, update: true })
         const baseline = snapshotNames(snapshots)
         if (benchmark) {
-          // A filter applied to BOTH revisions must not turn an incomplete experiment green.
-          const registered = LAB_SCREEN_IDS.flatMap(id => readLabStates(id).map(state => `${id}/${state.id}`)).sort()
-          if (baseline.length !== registered.length || registered.some((name, i) => name !== baseline[i])) {
-            throw new Error(`Reference must match all ${registered.length} registered tiles, got ${baseline.length}`)
-          }
-          benchmarkPass(recorded, registered)
-          manifest = { identity, baseline, unstable: [] }
+          // 按被测提交的清单核名。参照格出错仍打开候选，双方都看不到的格也必须报红。
+          const registered = await registeredTiles(sourceRoot)
+          const reference = benchmarkPass(recorded, registered, { captured: baseline })
+          manifest = { identity, baseline: registered, reference }
           return
         }
         const stability = readRelativeReport(await render(options), { baseline })
@@ -251,25 +301,38 @@ export async function runLocalRelative({ repoRoot, runner, calibration, resultsD
       fs.renameSync(staging, cache)
     }
     const snapshots = path.join(cache, 'snapshots')
-    if (!manifest.baseline.length || manifest.baseline.some((name) => !fs.existsSync(path.join(snapshots, `${name}.png`)))) throw new Error(`基准缓存不完整：删除 ${cache} 后重跑`)
+    if (!benchmark && (!manifest.baseline.length || manifest.baseline.some((name) => !fs.existsSync(path.join(snapshots, `${name}.png`))))) throw new Error(`基准缓存不完整：删除 ${cache} 后重跑`)
     if (!benchmark) pruneCache(cacheRoot, cache)
     const baseline = screen ? manifest.baseline.filter((name) => name.startsWith(`${screen}/`)) : manifest.baseline
-    fs.rmSync(resultsDir, { recursive: true, force: true })
+    if (!benchmark) fs.rmSync(resultsDir, { recursive: true, force: true })
     const compare = (sourceRoot, results, report, unstable) => render({
       sourceRoot, snapshots, calibration, configDir: scratch, results, report, unstable, screen, benchmark,
     })
     if (benchmark) {
       const runs = []
+      const reference = manifest.reference
+      const invalid = reference.failures.map(item => item.name)
+      for (const item of reference.failures) console.error(`Reference failed: ${item.name} — ${item.reason}`)
       await withSource(benchmark.head, async (sourceRoot) => {
+        const registered = await registeredTiles(sourceRoot)
         for (let pass = 1; pass <= benchmark.passes; pass++) {
           const json = await compare(sourceRoot, path.join(resultsDir, String(pass)), path.join(resultDir, `pass-${pass}.json`))
-          const run = benchmarkPass(json, baseline)
+          const run = benchmarkPass(json, baseline, { registered, invalid })
+          for (const item of run.failures) console.error(`Pass ${pass} failed: ${item.name} — ${item.reason}`)
           runs.push(run)
           console.log(`${commit} → ${benchmark.head} [${pass}/${benchmark.passes}]: ${run.compared} compared, ${run.changed.length} changed`)
         }
       })
-      const verdict = visualVerdict({ mode: 'linux-relative', pixelsPassed: runs.every(run => !run.changed.length) })
-      const summary = { status: 'complete', verdict: verdict.kind, baseCommit: commit, headCommit: benchmark.head, runner, browser: browserVersion, tolerance: benchmarkTolerance, runs, elapsedMs: Date.now() - started }
+      const incomplete = invalid.length || runs.some(run => run.failures.length)
+      // 两个不同版本允许有意增删，同提交的注册表必须相同。
+      const pixelsPassed = !incomplete && runs.every(run => !run.changed.length &&
+        (commit !== benchmark.head || (!run.added.length && !run.removed.length)))
+      const verdict = visualVerdict({ mode: 'linux-relative', pixelsPassed })
+      const summary = {
+        status: incomplete ? 'incomplete' : 'complete', verdict: incomplete ? 'unmeasured' : verdict.kind,
+        shard: process.env.NOMI_LAB_SHARD, baseCommit: commit, headCommit: benchmark.head, runner, browser: browserVersion,
+        tolerance: benchmarkTolerance, baseline, reference, runs, elapsedMs: Date.now() - started,
+      }
       fs.writeFileSync(resultFile, `${JSON.stringify(summary, null, 2)}\n`)
       return verdict.exitCode
     }

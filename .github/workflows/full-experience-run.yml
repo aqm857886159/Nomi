@@ -66,7 +66,11 @@ jobs:
           if-no-files-found: warn
 
   linux-visual-sample:
-    name: Linux visual sample (${{ inputs.visual_sample }})
+    name: Linux visual sample (${{ inputs.visual_sample }}, ${{ matrix.part }})
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON((inputs.visual_sample == 'benchmark' || inputs.visual_sample == 'self') && '[1,2,3,4]' || '[0]') }}
     if: inputs.visual_sample && inputs.visual_sample != 'off'
     permissions:
       contents: read
@@ -130,11 +134,12 @@ jobs:
           if (!existsSync(chromium.executablePath())) throw Error('Browser does not match installed Playwright')
           console.log(chromium.executablePath())
           JS
-      - name: Compare all registered tiles on the same Linux runner
+      - name: Compare each tile on the same Linux runner
         if: inputs.visual_sample == 'benchmark' || inputs.visual_sample == 'self'
         env:
           NOMI_LAB_HEAD: ${{ inputs.compare_head || github.sha }}
           NOMI_LAB_BASE: ${{ inputs.compare_base }}
+          NOMI_LAB_SHARD: ${{ matrix.part }}
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           node tests/ux/design-lab/localRelative.mjs
@@ -189,7 +194,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: linux-visual-sample
+          name: ${{ matrix.part && format('linux-visual-sample-{0}', matrix.part) || 'linux-visual-sample' }}
           path: |
             artifacts/lab-linux/
             outputs/design-lab/

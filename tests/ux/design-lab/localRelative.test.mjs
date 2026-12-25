@@ -9,7 +9,7 @@ import { PNG } from 'pngjs'
 import { utils } from 'playwright-core/lib/coreBundle'
 import { makeTempDir } from '../../../scripts/_test-temp.mjs'
 import { benchmarkPass, benchmarkPlan, cacheKey, localConfigSource, readRelativeReport, runLocalRelative, withBaselineSource } from './localRelative.mjs'
-import { benchmarkTolerance, decideVisualMode, visualScreen, visualVerdict } from './visualMode.mjs'
+import { benchmarkTolerance, decideVisualMode, inBenchmarkShard, visualScreen, visualVerdict } from './visualMode.mjs'
 import { LAB_SCREEN_IDS, pendingApprovalScreens, readCalibration, readLabStates } from './labStates.mjs'
 
 const inputs = { runner: { platform: 'darwin', arch: 'arm64', osVersion: '26.5' }, host: 'developer', browser: 'Chromium 145', viewport: { width: 1440, height: 1000, deviceScaleFactor: 1 }, colorScheme: 'light', commit: 'abc' }
@@ -90,15 +90,55 @@ describe('Linux benchmark', () => {
     expect(mismatch?.errorMessage).toMatch(/^100 pixels/)
     expect(visualVerdict({ mode: 'linux-relative', pixelsPassed: !mismatch }).exitCode).toBe(1)
   })
-  it('resolves the selected head, rejects a different merge-base, and compares self five times', () => {
+  it('assigns each registered state exactly once and keeps its machine when a different state is removed', () => {
+    const parts = [1, 2, 3, 4]
+    const names = LAB_SCREEN_IDS.flatMap(id => readLabStates(id).map(state => `${id}/${state.id}`))
+    const slices = parts.map(part => names.filter(name => inBenchmarkShard(name, String(part))))
+    expect(slices.flat().sort()).toEqual([...names].sort())
+    expect(slices.every(slice => slice.length > 0 && slice.length < names.length * 0.3)).toBe(true)
+    for (const [index, slice] of slices.entries()) {
+      expect(names.slice(1).reverse().filter(name => inBenchmarkShard(name, parts[index])))
+        .toEqual(slice.filter(name => name !== names[0]).reverse())
+    }
+    expect(() => inBenchmarkShard(names[0], '0')).toThrow(/shard/)
+    expect(inBenchmarkShard(names[0])).toBe(true)
+  })
+  it('resolves the selected head, rejects a different merge-base, and compares self three times', () => {
     const head = 'a'.repeat(40)
     const base = 'b'.repeat(40)
     const git = vi.fn((_root, args) => args[0] === 'merge-base' ? base : args[2].slice(0, 40))
     expect(benchmarkPlan({ head, base, mode: 'benchmark', git })).toEqual({ head, commit: base, passes: 1 })
     expect(git).toHaveBeenCalledWith(expect.anything(), ['merge-base', head, base])
     expect(() => benchmarkPlan({ head, base: 'c'.repeat(40), mode: 'benchmark', git })).toThrow(/merge-base/)
-    expect(benchmarkPlan({ head, mode: 'self', git })).toEqual({ head, commit: head, passes: 5 })
+    expect(benchmarkPlan({ head, mode: 'self', git })).toEqual({ head, commit: head, passes: 3 })
     expect(() => benchmarkPlan({ head: '--help', mode: 'self', git })).toThrow(/SHA/)
+  })
+  it('reports a moving reference and keeps the following real pixel change on the same machine', () => {
+    const baseline = ['settings/one', 'settings/two']
+    const stuck = spec('one', [{ message: 'Screenshot comparison failed: no stable frames' }])
+    const recorded = { ...report([stuck, spec('two')]), stats: { unexpected: 1 } }
+    const reference = benchmarkPass(recorded, baseline, { captured: ['settings/two'] })
+    expect(reference).toMatchObject({ compared: 1, failures: [{ name: 'settings/one' }], added: [], removed: [], changed: [] })
+    const missing = spec('one', [{ message: "A snapshot doesn't exist at one.png" }])
+    const changed = spec('two', [{ message: 'Screenshot comparison failed' }], [{ path: 'two-diff.png' }])
+    const candidate = { ...report([missing, changed]), stats: { unexpected: 2 } }
+    const run = benchmarkPass(candidate, baseline, { invalid: reference.failures.map(item => item.name) })
+    expect(run).toMatchObject({ compared: 1, changed: [{ name: 'settings/two', diff: 'two-diff.png' }], added: [], removed: [] })
+    const failed = benchmarkPass(recorded, baseline)
+    expect(failed).toMatchObject({ compared: 1, failures: [{ name: 'settings/one' }], changed: [] })
+  })
+  it('distinguishes a deleted state from a skipped capture and rejects silent missing PNGs', () => {
+    const baseline = ['settings/one', 'settings/two']
+    const sample = { ...report([spec('one')]), stats: { unexpected: 0 } }
+    expect(benchmarkPass(sample, baseline, { registered: ['settings/one'] })).toMatchObject({ compared: 1, removed: ['settings/two'], failures: [] })
+    const added = spec('new', [{ message: "A snapshot doesn't exist at new.png" }])
+    const updating = { ...report([spec('one'), added]), stats: { unexpected: 1 } }
+    expect(benchmarkPass(updating, baseline, { registered: ['settings/one', 'settings/new'] }))
+      .toMatchObject({ compared: 1, removed: ['settings/two'], added: ['settings/new'], failures: [] })
+    expect(benchmarkPass(sample, baseline).removed).toEqual([])
+    expect(benchmarkPass(sample, baseline, { captured: [] }).failures).toEqual([
+      { name: 'settings/one', reason: 'reference PNG missing' }, { name: 'settings/two', reason: 'not exercised' },
+    ])
   })
   it('only accepts a complete comparison and preserves evidence for every mismatch', () => {
     const baseline = ['settings/one', 'settings/two']
@@ -112,7 +152,7 @@ describe('Linux benchmark', () => {
       { ...clean, ...report([spec('one'), spec('replacement')]) },
       { ...clean, stats: { unexpected: 0, skipped: 1 } },
       { ...clean, stats: { unexpected: 0, flaky: 1 } },
-    ]) expect(() => benchmarkPass(invalid, baseline)).toThrow(/Incomplete benchmark/)
+    ]) expect(benchmarkPass(invalid, baseline).failures.length).toBeGreaterThan(0)
   })
 })
 
@@ -143,7 +183,7 @@ describe('本机相对视觉检查', () => {
   })
   it('只对工作树外同机缓存比，不读写 CI 基线，CLI 才能更新临时基准', () => {
     const code = localConfigSource({ sourceRoot: '/source', snapshots: '/cache/shots', results: '/results', report: '/report.json', calibration: { viewport: inputs.viewport, colorScheme: inputs.colorScheme }, unstable: ['settings/s-02'] })
-    expect(code).toContain('snapshotPathTemplate: "/cache/shots/{arg}{ext}"')
+    expect(code).toContain(`snapshotPathTemplate: ${JSON.stringify(path.join('/cache/shots', '{arg}{ext}'))}`)
     expect(code).toContain('/source/tests/ux/design-lab/playwright.config.mjs')
     expect(code).not.toContain('__baselines__')
     expect(code).not.toContain("updateSnapshots: 'all'")

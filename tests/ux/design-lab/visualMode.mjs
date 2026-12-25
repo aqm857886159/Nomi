@@ -5,10 +5,18 @@
 // 用户本机一跑就是 97 张不符。现在校准单位是**一台机器**：CI 的 macOS 托管机
 // （calibration.json 的 calibratedRunner）。它比对就硬拦；本机改与同机渲染的主分支 merge-base 比；
 // 基线只从 CI 那次运行的产物取回（scripts/design-lab-accept.mjs），本机缓存图不作拍板基线。
+import { createHash } from 'node:crypto'
 import { spawnSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import path from 'node:path'
 import { baselineDirFor, pendingApprovalScreens, readCalibration, readLabStates } from './labStates.mjs'
+
+// 一份 spec 容纳全部格。按完整名称稳定分配，两棵树有增删也不会把同名格分到不同机器。
+export function inBenchmarkShard(name, shard) {
+  if (shard === undefined || shard === '') return true
+  if (!/^[1-4]$/.test(shard)) throw new Error('Expected lab shard 1–4')
+  return 1 + createHash('sha256').update(name).digest()[0] % 4 === Number(shard)
+}
 
 /** 「macOS 26.4.1」与「26.4」视为同一台机器：字体随小版本走，补丁版本不换字体。 */
 export function majorMinor(version) {

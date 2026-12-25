@@ -8,7 +8,7 @@
 // 拍板配置写死 updateSnapshots:'none'。手动实验只在隔离目录生成参考图。
 import fs from 'node:fs'
 import { sampleIds, sampleObservation } from './linuxSample.mjs'
-import { visualScreen } from './visualMode.mjs'
+import { inBenchmarkShard, visualScreen } from './visualMode.mjs'
 import { expect, test } from '@playwright/test'
 import { LAB_SCREEN_IDS } from './labStates.mjs'
 
@@ -17,6 +17,7 @@ if (process.platform === 'darwin') test.use({ launchOptions: { args: ['--use-ang
 // 导演台两屏按真机走查窗口内容区取景（1280×933），格子与真机截图同尺寸才能并排比
 const DIRECTOR_SCREENS = new Set(['director-3dbox', 'director-refine'])
 const sample = process.env.NOMI_ACTIVE_LAB_PROBE
+const shard = sample === 'benchmark' ? process.env.NOMI_LAB_SHARD : undefined
 const requestedScreen = process.env.NOMI_DESIGN_LAB_SCREEN
 
 for (const screen of LAB_SCREEN_IDS) {
@@ -26,7 +27,8 @@ for (const screen of LAB_SCREEN_IDS) {
   const { states, tolerance } = plan
 
   test.describe(`design lab · ${screen}`, () => {
-    test('注册表与活页面一致（这把源码正则还活着的唯一证据）', async ({ page }) => {
+    const checkRegistry = inBenchmarkShard(screen, shard)
+    if (checkRegistry) test('注册表与活页面一致（这把源码正则还活着的唯一证据）', async ({ page }) => {
       if (DIRECTOR_SCREENS.has(screen)) await page.setViewportSize({ width: 1280, height: 933 })
       await page.goto(`/design-lab.html?screen=${screen}&frame=1&state=${states[0].id}`)
       await expect.poll(() => page.evaluate(() => window.__designLabReady === true)).toBe(true)
@@ -35,7 +37,7 @@ for (const screen of LAB_SCREEN_IDS) {
     })
 
     // 画布卡片的图排队加载，轮到之前页面上连 <img> 都没有。旗不等它，截到的就是占位（2026-12-24，pf-fx-final-reveal 差 8314 像素）。
-    if (screen === 'process-feedback') {
+    if (checkRegistry && screen === 'process-feedback') {
       const cell = '/design-lab.html?screen=process-feedback&frame=1&state=pf-fx-final-reveal'
 
       test('画布上的图迟迟没轮到，旗也等到它画出来才举', async ({ page }) => {
@@ -65,6 +67,7 @@ for (const screen of LAB_SCREEN_IDS) {
     }
 
     for (const state of states) {
+      if (!inBenchmarkShard(`${screen}/${state.id}`, shard)) continue
       test(`状态 ${state.id} · ${state.name}`, async ({ page }, testInfo) => {
         if (DIRECTOR_SCREENS.has(screen)) await page.setViewportSize({ width: 1280, height: 933 })
         if (screen === 'storyboard' && state.id === 'sb-row-06-generating') {
@@ -74,6 +77,11 @@ for (const screen of LAB_SCREEN_IDS) {
         if (screen === 'primitives-surfaces' && state.id === 'ps-28-feedback-dialog') {
           // 反馈卡第一行印「这次对话停下了 · 时:分」，取的是当前时间——不固定时钟，这一格每趟都差几十个像素。
           await page.clock.setFixedTime(new Date('2026-09-10T00:00:00Z'))
+        }
+        const actionPreview = sample === 'benchmark' && screen === 'director-crowd' && /^crowd-03-action-picker-(zh|en)$/.test(state.id)
+        if (actionPreview) {
+          // THREE.Clock 的起点和采样均取 performance.now()。只固定这两页的采样时间，保留真实加载、渲染帧和骨骼。
+          await page.addInitScript(() => Object.defineProperty(performance, 'now', { value: () => 0 }))
         }
         const errors = []
         page.on('pageerror', (error) => errors.push(String(error)))
@@ -101,6 +109,14 @@ for (const screen of LAB_SCREEN_IDS) {
             await expect(page.locator('[data-node-id] [data-generation-status]')).not.toContainText('%')
             await expect(page.locator('[data-process-lab-ready]')).not.toContainText(/前面\s*\d+\s*个/)
           }
+        }
+        if (actionPreview) await expect(page.getByRole('dialog').locator('canvas')).toBeVisible()
+        if (sample === 'benchmark' && screen === 'update-reminder' && /^release-showcase-(zh|en)-(light|dark)$/.test(state.id)) {
+          // 等真视频出画再停回第一帧，不能拿未加载的占位图通过。
+          const hero = page.locator('[data-showcase-media] video')
+          await expect(hero).toHaveCSS('opacity', '1')
+          await hero.evaluate(video => { video.pause(); video.currentTime = 0 })
+          await expect.poll(() => hero.evaluate(video => video.paused && !video.seeking && video.readyState >= 2 && video.currentTime === 0)).toBe(true)
         }
         // 格子里的画布节点卡必须以格子内的元素为定位祖先（2026-10-18）：生产里卡在 React Flow 外壳里是 relative；
         // 实验室裸放时会吃到全局的 absolute，去找格子外的祖先、撑出格子，截出来的不是真样子却照样能录成基线
