@@ -137,9 +137,10 @@ function InspectorTimeInput({ frames, fps, ariaLabel, onCommit }: { frames: numb
   )
 }
 
-function TypeIcon({ type }: { type: 'video' | 'image' | 'text' }): JSX.Element {
+function TypeIcon({ type }: { type: 'video' | 'image' | 'audio' | 'text' }): JSX.Element {
   if (type === 'video') return <IconMovie size={16} />
   if (type === 'image') return <IconPhoto size={16} />
+  if (type === 'audio') return <IconMusic size={16} />
   return <IconSubtitles size={16} />
 }
 
@@ -165,14 +166,14 @@ export default function PreviewInspector({ timeline, collapsed, onExpand, onColl
   const setCompositionQuality = useWorkbenchStore((state) => state.setCompositionQuality)
   const clip = React.useMemo(() => timeline.tracks.flatMap((track) => track.clips).find((entry) => selectedIds.includes(entry.id)) ?? null, [selectedIds, timeline])
   const textClip = timeline.textClips.find((entry) => entry.id === selectedTextId) ?? null
-  const objectType: 'video' | 'image' | 'text' | null = textClip ? 'text' : clip?.type === 'video' ? 'video' : clip?.type === 'image' ? 'image' : null
+  const objectType: 'video' | 'image' | 'audio' | 'text' | null = textClip ? 'text' : clip ? clip.type : null
   const framing = resolveClipFraming(clip ?? undefined)
   const audio = resolveClipAudio(clip?.audio, clip ? clip.endFrame - clip.startFrame : 0)
   const fps = timeline.fps || 30
   const target = textClip ?? clip
   const objectName = target ? (clip?.label || textClip?.text || '') : t('timelinePreview.previewInspector.wholeFilm')
   const objectKind = objectType
-    ? t(({ video: 'timelinePreview.previewInspector.types.video', image: 'timelinePreview.previewInspector.types.image', text: 'timelinePreview.previewInspector.types.text' } as const)[objectType])
+    ? t(({ video: 'timelinePreview.previewInspector.types.video', image: 'timelinePreview.previewInspector.types.image', audio: 'timelinePreview.previewInspector.types.audio', text: 'timelinePreview.previewInspector.types.text' } as const)[objectType])
     : t('timelinePreview.previewInspector.project')
   // 「配乐音量」写的是音频轨每一段的 clip.audio.gainDb（合同 §2.3）。上一版这条滑杆是
   // `defaultValue={0}` 且**没有 onChange**：拖得动、什么都不改。空轨时它现在明着禁用并说明
@@ -191,7 +192,7 @@ export default function PreviewInspector({ timeline, collapsed, onExpand, onColl
       {/* 类型色条用**现役轨道色相**：视频 = --workbench-video，字幕 = --workbench-text，
           图片与整片 = --workbench-accent（图片轨的点就是 accent，没有 --workbench-image 这个 token）。 */}
       <div className="flex items-center gap-2 border-b border-[var(--workbench-border)] px-3 py-2" data-testid="preview-inspector-object" data-object-type={objectType ?? 'film'}>
-        <span className={cn('h-6 w-1 rounded-pill', objectType === 'video' ? 'bg-[var(--workbench-video)]' : objectType === 'text' ? 'bg-[var(--workbench-text)]' : 'bg-[var(--workbench-accent)]')} />
+        <span className={cn('h-6 w-1 rounded-pill', objectType === 'video' ? 'bg-[var(--workbench-video)]' : objectType === 'audio' ? 'bg-[var(--workbench-audio)]' : objectType === 'text' ? 'bg-[var(--workbench-text)]' : 'bg-[var(--workbench-accent)]')} />
         {objectType ? <TypeIcon type={objectType} /> : <IconMusic size={16} />}
         {/* 「对象名 + 类型·时长」（合同 §2.3）。整片态的类型写「项目」而不是再写一遍「整片」——
             名字已经是「整片」了，副行重复一次是白噪音；时长给整条时间轴的长度，比一个死词有用。 */}
@@ -208,30 +209,32 @@ export default function PreviewInspector({ timeline, collapsed, onExpand, onColl
         <Section title={t('timelinePreview.previewInspector.groups.text')}><TextClipFields clip={textClip} /></Section>
         <Section title={t('timelinePreview.previewInspector.groups.time')}><Field label={t('timelinePreview.previewInspector.start')}><span className="tabular-nums">{timelineTimecodePrecise(textClip.startFrame, fps)}</span></Field><Field label={t('timelinePreview.previewInspector.duration')}><span className="tabular-nums">{timelineTimecodePrecise(textClip.endFrame - textClip.startFrame, fps)}</span></Field></Section>
       </> : clip ? <>
-        <Section title={t('timelinePreview.previewInspector.groups.display')}>
-          <Field label={t('timelinePreview.previewInspector.fit')}>
-            <NomiSegmented
-              ariaLabel={t('timelinePreview.previewInspector.fit')}
-              density="compact"
-              fit="content"
-              className="gap-0.5 p-0.5"
-              itemClassName="px-2 py-0.5 text-micro"
-              value={framing.fit}
-              options={[
-                { value: 'contain', label: t('timelinePreview.contain') },
-                { value: 'cover', label: t('timelinePreview.cover') },
-              ]}
-              onChange={(value) => setFraming(clip.id, { fit: value as 'contain' | 'cover' })}
-            />
-          </Field>
-          <Field label={t('timelinePreview.previewInspector.scale')}>
-            <TimelineSlider aria-label={t('timelinePreview.previewInspector.scale')} min={0.5} max={3} step={0.05} value={framing.scale} className="w-20" onChange={(scale) => setFraming(clip.id, { scale })} />
-            <span className="w-10 flex-none text-right tabular-nums">{Math.round(framing.scale * 100)}%</span>
-          </Field>
-          <Field label={t('timelinePreview.previewInspector.reset')}>
-            <WorkbenchButton className="h-6 px-2 text-micro" onClick={() => setFraming(clip.id, { fit: 'contain', scale: 1, offsetX: 0, offsetY: 0 })}>{t('timelinePreview.previewInspector.reset')}</WorkbenchButton>
-          </Field>
-        </Section>
+        {clip.type !== 'audio' ? (
+          <Section title={t('timelinePreview.previewInspector.groups.display')}>
+            <Field label={t('timelinePreview.previewInspector.fit')}>
+              <NomiSegmented
+                ariaLabel={t('timelinePreview.previewInspector.fit')}
+                density="compact"
+                fit="content"
+                className="gap-0.5 p-0.5"
+                itemClassName="px-2 py-0.5 text-micro"
+                value={framing.fit}
+                options={[
+                  { value: 'contain', label: t('timelinePreview.contain') },
+                  { value: 'cover', label: t('timelinePreview.cover') },
+                ]}
+                onChange={(value) => setFraming(clip.id, { fit: value as 'contain' | 'cover' })}
+              />
+            </Field>
+            <Field label={t('timelinePreview.previewInspector.scale')}>
+              <TimelineSlider aria-label={t('timelinePreview.previewInspector.scale')} min={0.5} max={3} step={0.05} value={framing.scale} className="w-20" onChange={(scale) => setFraming(clip.id, { scale })} />
+              <span className="w-10 flex-none text-right tabular-nums">{Math.round(framing.scale * 100)}%</span>
+            </Field>
+            <Field label={t('timelinePreview.previewInspector.reset')}>
+              <WorkbenchButton className="h-6 px-2 text-micro" onClick={() => setFraming(clip.id, { fit: 'contain', scale: 1, offsetX: 0, offsetY: 0 })}>{t('timelinePreview.previewInspector.reset')}</WorkbenchButton>
+            </Field>
+          </Section>
+        ) : null}
         <Section title={t('timelinePreview.previewInspector.groups.time')}><Field label={t('timelinePreview.previewInspector.start')}><span className="tabular-nums">{timelineTimecodePrecise(clip.startFrame, fps)}</span></Field><Field label={t('timelinePreview.previewInspector.duration')}><span className="tabular-nums">{timelineTimecodePrecise(clip.endFrame - clip.startFrame, fps)}</span></Field>{clip.type !== 'image' && (clip.offsetStartFrame > 0 || clip.offsetEndFrame > 0) ? <Field label={t('timelinePreview.previewInspector.sourceWindow')}><span className="tabular-nums text-micro" data-inspector-source-window="true">{timelineTimecodePrecise(clip.offsetStartFrame, fps)} – {timelineTimecodePrecise(clip.frameCount - clip.offsetEndFrame, fps)}</span></Field> : null}</Section>
         {clip.type !== 'image' ? (
           <Section title={t('timelinePreview.previewInspector.groups.audio')}>
@@ -263,7 +266,7 @@ export default function PreviewInspector({ timeline, collapsed, onExpand, onColl
             </Field>
           </Section>
         ) : null}
-        <Section title={t('timelinePreview.previewInspector.groups.transition')}><ClipTransitionFields clip={clip} timeline={timeline} /></Section>
+        {clip.type !== 'audio' ? <Section title={t('timelinePreview.previewInspector.groups.transition')}><ClipTransitionFields clip={clip} timeline={timeline} /></Section> : null}
       </> : null}
     </div>
   </aside>
