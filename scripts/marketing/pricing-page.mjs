@@ -31,10 +31,10 @@ const zhCN = {
   crumbs: ['首页', '价格'],
   titleLead: '软件免费，',
   titleEmphasis: '生成费直接付给模型平台。',
-  lede: '我们不加价，也不经手。',
+  lede: '我们不加价，也不经手。APIMart、Kie、火山方舟、魔搭，或你电脑上的 ComfyUI，接哪家都行。',
   examplesTitle: '拍一条大概多少钱',
   calculator: '换模型、换镜头数，自己算',
-  tableTitle: '模型单价',
+  tableTitle: '模型单价，以 APIMart 为例',
   sources: '价格出处',
 }
 
@@ -48,10 +48,10 @@ const english = {
   crumbs: ['Home', 'Pricing'],
   titleLead: 'Nomi is free.',
   titleEmphasis: 'You pay model providers directly.',
-  lede: 'No markup. The money never passes through us.',
+  lede: 'No markup, and the money never passes through us. Connect APIMart, Kie, Volcano Engine, ModelScope, or ComfyUI on your own computer.',
   examplesTitle: 'What one video costs',
   calculator: 'Work out your own video',
-  tableTitle: 'Model prices',
+  tableTitle: 'Model prices on APIMart',
   sources: 'Price sources',
 }
 
@@ -64,10 +64,10 @@ const japanese = {
   },
   crumbs: ['ホーム', '料金'],
   titleLead: 'アプリは無料。', titleEmphasis: '生成料金はモデルの提供元へ直接。',
-  lede: '上乗せも、立て替えもありません。',
+  lede: '上乗せはなく、代金がNomiを通ることもありません。APIMart、Kie、Volcano Engine、ModelScope、自分のPCのComfyUIに接続できます。',
   examplesTitle: '1本作るといくら？',
   calculator: '自分の動画で計算する（英語）',
-  tableTitle: 'モデル別の料金',
+  tableTitle: 'モデル別の料金（APIMartの例）',
   sources: '料金の出典',
 }
 
@@ -126,6 +126,7 @@ ${renderDownloadBand(locale)}`
 
 const pricingCss = `
 .lib-hero .hero-actions { margin-top: 32px; }
+.lib-hero .lede { max-width: none; word-break: keep-all; overflow-wrap: anywhere; }
 .pricing-section { padding-block: 40px 56px; }
 .pricing-section h2 { margin: 0 0 24px; font-size: clamp(26px, 2.8vw, 36px); }
 .price-examples ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-block: 1px solid var(--line); }
