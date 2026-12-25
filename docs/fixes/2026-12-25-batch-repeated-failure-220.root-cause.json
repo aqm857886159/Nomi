@@ -28,7 +28,7 @@
   "invariants": [
     "正常与重启批次都结清每个调用。政策拒绝、普通预检指令和未执行的取消不计次、不清零。入参或准备阶段的领域拒收、执行失败都计入所属批次，重放的安全读遵守相同规则。",
     "同工具任一成功即清零，否则有失败才计一次，每种失败参数每批最多计一次。即使最后一个调用中性结算，同参第 2 批或渐进第 5 批也要给一次提示，模型读到后再调才结束回合。",
-    "用户发话后立即清零连败和警告。旧批仍可逐次结算，打字回答和改口以成功结果交给模型，旧批的失败不得进入新的计数。"
+    "用户发话后立即清零计数器里的连败、参数次数和停用记录（同批此前已发出的提示文本不受回溯修改）。旧批仍可逐次结算，打字回答和改口以成功结果交给模型（受现有 50 KiB 工具输出截断上限约束），旧批的失败不得进入新的计数。"
   ],
   "invariant_owner_layer": {
     "layer": "electron/agentLane/laneRepeatedFailure.mts",
@@ -123,7 +123,7 @@
       "path": "electron/agentLane/laneHost.mts",
       "entry_point": "openLane",
       "disposition": "enforced",
-      "evidence": "gate.answer 接收 ask_user 答案和 gate.settleHold 接收生成改口后都调用 failures.reset。两条路径都保留原调用，下一次请求按原 tool_call_id 收到用户原话。"
+      "evidence": "gate.answer 接收 ask_user 答案和 gate.settleHold 接收生成改口后都调用 failures.reset。两条路径都保留原调用，下一次请求按原 tool_call_id 收到成功回执及用户文本（超出现有 50 KiB 工具输出上限时按既定规则截断）。"
     },
     {
       "path": "electron/agentLane/laneToolInputBoundary.mts",
@@ -168,7 +168,7 @@
     "invariant": "普通和重启调用都归属消息批次。重置只切换计数代次、清空连败和停用记录，保留未结算调用。只有当前代次的批次能提交失败。",
     "failure_mode": "同组结果未齐时不发布警告。旧批回执正常结算，不恢复旧连败。结批将没有执行结果的槽位中性关闭，重复结算已关闭的组仍报错。",
     "exception_policy": "none",
-    "strategy": "复查日回放六镜上轴和旧案起草纠错，预期六条指引、六个片段。检查政策拒绝与同工具错参混批的警告和请求数（同参 3 次、渐进 6 次），重启读执行失败和准备拒收后只发 2 次请求。打字回答和生成改口各在第二次请求收到一条成功回执并保留原话，旧批收尾后同参再错从 1 计起。任一不符重开。",
+    "strategy": "复查日回放六镜上轴和旧案起草纠错，预期六条指引、六个片段。检查政策拒绝与同工具错参混批的警告和请求数（同参 3 次、渐进 6 次），重启读执行失败和准备拒收后只发 2 次请求。打字回答和生成改口各在第二次请求收到一条成功回执并保留文本（50 KiB 工具输出上限内），旧批收尾后同参再错从 1 计起。任一不符重开。",
     "artifacts": [
       "electron/agentLane/laneRepeatedFailure.mts",
       "electron/agentLane/laneTurnBudget.mts",
