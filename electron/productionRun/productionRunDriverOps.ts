@@ -9,7 +9,17 @@ import crypto from 'node:crypto'
 
 import { buildScriptProposal, isPendingScriptAttempt, scriptFailureCommands, scriptRetryDecision } from './productionRunScriptPlanning'
 import { desktopT } from '../i18n'
-import { adoptedGenerationShotNodeIds, buildQaRetryPlans, buildQaStageOutcome, buildQaStagePatch, type QaVerifyResponse } from './productionQaVerdict'
+import {
+  adoptedGenerationShotNodeIds,
+  buildQaRetryJob,
+  buildQaRetryPlans,
+  buildQaRunningStagePatch,
+  buildQaStageOutcome,
+  buildQaStagePatch,
+  buildQaUnavailableStagePatch,
+  formatQaVerdictSummary,
+  type QaVerifyResponse,
+} from './productionQaVerdict'
 import type { ProductionRunRepository } from './productionRunRepository'
 import type { ProductionRun } from './productionRunTypes'
 import { loadPlaybookStageEvidence } from '../skills/skillExecutionEvidence'
@@ -166,30 +176,21 @@ export function createDriverOps(deps: DriverOpsDeps): DriverOps {
     if (verificationFailed && isSemanticMultiShotRun(current)) {
       current = requireRun(projectId, runId)
       current = executeInternal(projectId, runId, current, 'stage.upsert', {
-        stage: stageValue(current, 'qa', { status: 'needs_attention', qaSummary: '审片服务不可用，未继续组装；请重试审片' }),
+        stage: stageValue(current, 'qa', buildQaUnavailableStagePatch()),
       }, `driver-${runId}-qa-attention-${current.revision}`).run
       if (current.status === 'running') {
         current = executeInternal(projectId, runId, current, 'run.status', { status: 'needs_attention', reason: 'failed' }, `driver-${runId}-qa-attention-run-${current.revision}`).run
       }
       return current
     }
-    const outcome = buildQaStageOutcome(response)
+    const outcome = buildQaStageOutcome(response, shotNodeIds)
     current = requireRun(projectId, runId)
     const retryPlans = Array.isArray(response?.verdicts) ? buildQaRetryPlans(current, response.verdicts) : []
-    let verdictIndex = 0
-    for (const event of outcome.events) {
-      const verdict = response?.verdicts?.[verdictIndex]
-      const retry = verdict ? retryPlans.find((plan) => plan.shotNodeId === verdict.shotNodeId) : undefined
-      const retrySuffix = retry
-        ? retry.eligible
-          ? `；已安排定向重滚（第 ${retry.retryCount} 次）：${retry.retryReason}`
-          : `；未重滚（${retry.blockedReason === 'budget_exhausted' ? '重试预算已用尽' : '已达到重试上限'}）`
-        : ''
+    for (const [eventIndex, event] of outcome.events.entries()) {
       // The same shot can be reviewed again after a targeted retry. Include the current
       // revision in this durable command id so a later QA pass cannot replay an old verdict
       // snapshot and then hit a revision conflict while appending the stage summary.
-      current = executeInternal(projectId, runId, current, 'qa.verdict', { summary: `${event.summary}${retrySuffix}` }, `driver-${runId}-qa-verdict-${verdictIndex}-${current.revision}`).run
-      verdictIndex += 1
+      current = executeInternal(projectId, runId, current, 'qa.verdict', { summary: formatQaVerdictSummary(event, retryPlans) }, `driver-${runId}-qa-verdict-${eventIndex}-${current.revision}`).run
     }
     // Persist retry decisions as new jobs. Keeping the original job immutable makes the first
     // result and the targeted retry independently inspectable; the driver re-enters generation
@@ -197,29 +198,7 @@ export function createDriverOps(deps: DriverOpsDeps): DriverOps {
     for (const retry of retryPlans.filter((plan) => plan.eligible)) {
       const parent = current.jobs.find((job) => job.jobId === retry.parentJobId)
       if (!parent || current.jobs.some((job) => job.parentJobId === retry.parentJobId && job.retryCount === retry.retryCount)) continue
-      const retryJob = {
-        ...parent,
-        jobId: `${parent.jobId}:retry-${retry.retryCount}`,
-        status: 'authorized' as const,
-        attempt: retry.nextAttempt,
-        idempotencyKey: `${parent.idempotencyKey}:retry-${retry.retryCount}`,
-        parentJobId: parent.jobId,
-        retryCount: retry.retryCount,
-        retryReason: retry.retryReason,
-        metadata: {
-          ...(parent.metadata || {}),
-          retryCount: retry.retryCount,
-          retryReason: retry.retryReason,
-          retryDirective: retry.retryDirective,
-          parentJobId: parent.jobId,
-        },
-        providerTaskId: undefined,
-        errorCode: undefined,
-        errorMessage: undefined,
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-      }
-      current = executeInternal(projectId, runId, current, 'qa.retry.schedule', { job: retryJob }, `driver-${runId}-qa-retry-${retry.shotNodeId}-${retry.retryCount}`).run
+      current = executeInternal(projectId, runId, current, 'qa.retry.schedule', { job: buildQaRetryJob(parent, retry) }, `driver-${runId}-qa-retry-${retry.shotNodeId}-${retry.retryCount}`).run
     }
     return executeInternal(projectId, runId, current, 'stage.upsert', {
       stage: stageValue(current, 'qa', buildQaStagePatch(outcome, retryPlans)),
@@ -491,7 +470,9 @@ export function createDriverOps(deps: DriverOpsDeps): DriverOps {
       const qaWasCompleted = current.stages.find((stage) => stage.stageId === 'qa')?.status === 'completed'
       if (!qaWasCompleted) {
         current = executeInternal(run.projectId, run.runId, current, 'run.stage', { stageId: 'qa' }, `driver-${run.runId}-stage-qa-start-${current.revision}`).run
-        current = executeInternal(run.projectId, run.runId, current, 'stage.upsert', { stage: stageValue(current, 'qa', { status: 'running', startedAt: new Date().toISOString() }) }, `driver-${run.runId}-stage-qa-running-${current.revision}`).run
+        current = executeInternal(run.projectId, run.runId, current, 'stage.upsert', {
+          stage: stageValue(current, 'qa', buildQaRunningStagePatch()),
+        }, `driver-${run.runId}-stage-qa-running-${current.revision}`).run
         current = await runQaStage(run.projectId, run.runId, current, shotNodeIds)
         if (current.status !== 'running') return
       }
