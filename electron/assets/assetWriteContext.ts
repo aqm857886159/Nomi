@@ -9,6 +9,7 @@ export type AssetWriteContext = Readonly<{
   projectId: string
   root: string
   binding: ProjectBinding
+  signal?: AbortSignal
   assertCurrent(): void
 }>
 
@@ -20,6 +21,7 @@ export async function captureAssetWriteContext(
   projectId: string,
   expected?: ProjectBinding,
   assertInteraction?: () => void,
+  signal?: AbortSignal,
 ): Promise<AssetWriteContext> {
   assertInteraction?.()
   if (expected) { assertProjectAgentBinding(expected); if (expected.projectId !== projectId) stale() }
@@ -39,5 +41,5 @@ export async function captureAssetWriteContext(
     if (!current || current.id !== projectId || current.immutableProjectUuid !== binding.immutableProjectUuid || current.projectGeneration !== binding.projectGeneration) stale()
   }
   assertCurrent()
-  return Object.freeze({ projectId, root, binding, assertCurrent })
+  return Object.freeze({ projectId, root, binding, assertCurrent, signal })
 }

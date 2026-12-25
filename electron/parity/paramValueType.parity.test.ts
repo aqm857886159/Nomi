@@ -554,8 +554,7 @@ describe("旧节点、中转草稿、不设时长、推荐器", () => {
     expect(sent.body["body.duration"]).toBe(String(top!.params.duration));
   });
 
-  it("不误伤：Suno 的文字 style（看着像数字也是文字）、Eleven 的 0–1 数字 style，门里门外原样", () => {
-    // Suno 的音乐方式在这个对拍夹具里默认参数就发不出（主分支同样，和参数无关），这一格核门：声明不被改写、存的值不被改写。
+  it("不误伤：Eleven 的 0–1 数字 style，门里门外原样（Suno v6 基础模式无 style）", () => {
     const styleOf = (prefix: string): [Row, ArchetypeMode, ModelParameterControl] => {
       for (const row of rows.filter((candidate) => candidate.archetype.id.startsWith(prefix))) {
         for (const mode of row.archetype.modes) {
@@ -565,13 +564,10 @@ describe("旧节点、中转草稿、不设时长、推荐器", () => {
       }
       throw new Error(`${prefix} 没有 style`);
     };
-    const [suno, sunoMode, sunoStyle] = styleOf("suno");
-    expect(sunoStyle).toEqual(rawDeclaration(suno, sunoMode.id, "style"));
-    expect(sunoStyle.type).toBe("text");
-    expect(admitParamValue(sunoStyle, "12")).toBe("12");
     const [eleven, elevenMode, elevenStyle] = styleOf("eleven");
     expect(elevenStyle).toEqual(rawDeclaration(eleven, elevenMode.id, "style"));
     expect(admitParamValue(elevenStyle, 0.35)).toBe(0.35);
+    expect(rows.filter((candidate) => candidate.archetype.id.startsWith("suno-v6")).flatMap((row) => row.archetype.modes.flatMap((mode) => mode.params)).some((control) => control.key === "style")).toBe(false);
   });
 
   it("不误伤：每个能发的文字参数填像数字的值，发出去还是那串字", async () => {

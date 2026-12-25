@@ -9,6 +9,7 @@ import { runGenerationNodesByPlan } from '../runner/generationRunWaves'
 import { normalizeStoreSnapshot } from '../store/canvasSnapshotNormalizer'
 import { runGroupGenerate } from './groupGenerate'
 import { confirmAndRunPlan } from './batchPlanPreview'
+import { describeGenerationCost } from '../spend/spendConfirm'
 import { canvasOpenRuns } from '../../api/taskApi'
 import { planCanvasGenerationScope } from '../runner/generationScopeFacts'
 import i18n from '../../../i18n'
@@ -164,6 +165,31 @@ describe('「生成全部」确认卡逐项勾选', () => {
     expect(mocks.confirmGenerationSpend).toHaveBeenCalledTimes(1)
     release(false)
     await vi.waitFor(() => { /* batch is released once the card is answered */ runGroupGenerate(allIds(), batchPlacement({ kind: 'frame', groupId: 'group' })); expect(mocks.confirmGenerationSpend.mock.calls.length).toBeGreaterThanOrEqual(2) })
+  })
+
+  const textCard = (id: string, more: Partial<GenerationCanvasNode> = {}) => ({ ...node(id, 'idle'), kind: 'text', prompt: '', ...more }) as GenerationCanvasNode
+  it.each([
+    ['only typed into', {}, ['picture']],
+    ['has a written request', { prompt: 'make it longer' }, ['words', 'picture']],
+    ['has 「continue」 chosen', { meta: { textGenMode: 'append' } }, ['words', 'picture']],
+  ] as const)('a text card that %s: rows, spend count, price and dispatch all follow the same answer', async (_label, more, joins) => {
+    mocks.nodes = [textCard('words', more as Partial<GenerationCanvasNode>), node('picture', 'idle')]
+    mocks.edges = [refEdge('words', 'picture')]
+    const user = userEdits()
+    expect(runGroupGenerate(allIds(), batchPlacement({ kind: 'frame', groupId: 'group' }))).toBe('started')
+    await vi.waitFor(() => expect(runGenerationNodesByPlan).toHaveBeenCalledOnce())
+    expect(user.seen().map((row) => row.id)).toEqual(joins)
+    const [nodes, opts] = mocks.confirmGenerationSpend.mock.calls[0] as [Array<{ id: string }>, { price: Array<{ rowId: string }> }]
+    expect(nodes.map((candidate) => candidate.id)).toEqual(joins)
+    expect(opts.price.map((line) => line.rowId)).toEqual(joins)
+    expect(vi.mocked(describeGenerationCost).mock.calls.map(([count]) => count)).toEqual([joins.length])
+    expect(dispatchedIds()).toEqual(joins)
+  })
+
+  it('a group of text cards nobody asked to write = empty, the card never opens', () => {
+    mocks.nodes = [textCard('words'), textCard('more words')]
+    expect(runGroupGenerate(allIds(), batchPlacement({ kind: 'frame', groupId: 'group' }))).toBe('empty')
+    expect(mocks.confirmGenerationSpend).not.toHaveBeenCalled()
   })
 
   it('nothing to tick (everything is generating) = empty, the card never opens', async () => {

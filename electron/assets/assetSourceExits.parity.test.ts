@@ -50,6 +50,7 @@ const { importBrowserMedia } = await import("../browser/media/browserViewMedia")
 const { importTikhubShareUrl } = await import("../connectors/tikhubConnectorService");
 const { importProjectAsset } = await import("../capabilityCore/core");
 const { dispatchAssetImport } = await import("../capabilityCore/assetImportRoute");
+const { desktopT } = await import("../desktopStrings");
 const { resolveFfmpegPath } = await import("../export/ffmpegRunner");
 const { registerAssetsIpc } = await import("./assetsIpc");
 registerAssetsIpc((() => () => undefined) as never);
@@ -302,6 +303,17 @@ describe("素材入口对拍：主进程调用方自称的来源也只过一道�
 });
 
 describe("素材入口对拍：外部助手导入（差异④ + 有意差异ⓔⓕ）", () => {
+  it("#165 asset.import keeps the incomplete original and returns the playback warning", async () => {
+    const project = newProject("agent-partial");
+    const file = path.join(path.dirname(mkvPath), "partial.mp4");
+    const bytes = fs.readFileSync(path.join(__dirname, "../../tests/ux/fixtures/real-shot-640x360.mp4")).subarray(0, 67_203);
+    fs.writeFileSync(file, bytes);
+    const receipt = await dispatchAssetImport({ projectId: project.id, path: file });
+    expect(receipt.warning).toBe(desktopT("assets.partialVideo", { name: "partial.mp4" }));
+    const relativePath = decodeURIComponent(new URL(receipt.url).pathname).replace(/^\/[^/]+\//, "");
+    expect(fs.readFileSync(path.join(project.rootPath, relativePath)).equals(bytes)).toBe(true);
+  });
+
   it("MKV 导入后归一成 MP4：回执的类型与大小取落库结果", async () => {
     const project = newProject("agent");
     const receipt = await importProjectAsset({ projectId: project.id, path: mkvPath }) as { url: string; contentType: string; sizeBytes: number; assetId: string; contentHash: string; name: string };

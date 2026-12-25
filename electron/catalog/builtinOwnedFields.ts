@@ -16,14 +16,24 @@ type CuratedContract = Readonly<{ vendorKey: string; models: readonly { modelKey
  *   · 路由：同 (vendorKey, modelKey) 且 id 是我们种的 `seed-` 前缀 → 连带摘（新下架不再手抄 id）；
  *     早年没带 modelKey 的种子路由由表里的 `legacyMappingIds` 精确点名。用户自建路由 id 不带 seed- 前缀，不碰。
  */
-export function pruneRetiredBuiltins(models: Model[], mappings: Mapping[], retired: readonly RetiredModel[]): boolean {
-  const prunable = retired.filter((row) => row.disposition === "prune");
-  const isRetiredModel = (vendorKey: string, modelKey: string | undefined) =>
-    prunable.some((row) => row.vendorKey === vendorKey && row.modelKey === modelKey);
-  const legacyIds = new Set(prunable.flatMap((row) => row.legacyMappingIds ?? []));
+/**
+ * 上游已停用且不走「下架提示 / 迁移」的内置种子行（直接摘除老装机里的行与 `seed-` 路由，不留兼容或后继提示）。
+ * - Kie Suno V5.5 / Sounds V5.5（2026-12-25 核 https://docs.kie.ai/suno-api/generate-music.md 与 generate-sounds.md：V5_5 已停用）。
+ */
+const DISCONTINUED_BUILTIN_ROWS: ReadonlyArray<{ vendorKey: string; modelKey: string }> = [
+  { vendorKey: "kie", modelKey: "suno-v5.5" },
+  { vendorKey: "kie", modelKey: "suno-sounds-v5-5" },
+];
+
+function pruneCatalogRows(
+  models: Model[],
+  mappings: Mapping[],
+  shouldPruneModel: (vendorKey: string, modelKey: string | undefined) => boolean,
+  legacyIds: ReadonlySet<string> = new Set(),
+): boolean {
   let changed = false;
   for (let i = models.length - 1; i >= 0; i -= 1) {
-    if (isRetiredModel(models[i].vendorKey, models[i].modelKey)) {
+    if (shouldPruneModel(models[i].vendorKey, models[i].modelKey)) {
       models.splice(i, 1);
       changed = true;
     }
@@ -33,12 +43,29 @@ export function pruneRetiredBuiltins(models: Model[], mappings: Mapping[], retir
     // 盘上目录只核「是 JSON 对象」（catalogFileAccess.readCatalogFile），老文件 / 手改过的路由可能没有 id——那就不是我们种的，不碰。
     const id: unknown = mapping.id;
     const seeded = typeof id === "string" && id.startsWith("seed-");
-    if ((typeof id === "string" && legacyIds.has(id)) || (seeded && isRetiredModel(mapping.vendorKey, mapping.modelKey))) {
+    if ((typeof id === "string" && legacyIds.has(id)) || (seeded && shouldPruneModel(mapping.vendorKey, mapping.modelKey))) {
       mappings.splice(i, 1);
       changed = true;
     }
   }
   return changed;
+}
+
+export function pruneRetiredBuiltins(models: Model[], mappings: Mapping[], retired: readonly RetiredModel[]): boolean {
+  const prunable = retired.filter((row) => row.disposition === "prune");
+  const isRetiredModel = (vendorKey: string, modelKey: string | undefined) =>
+    prunable.some((row) => row.vendorKey === vendorKey && row.modelKey === modelKey);
+  const legacyIds = new Set(prunable.flatMap((row) => row.legacyMappingIds ?? []));
+  return pruneCatalogRows(models, mappings, isRetiredModel, legacyIds);
+}
+
+/** 直接摘掉已停用内置行的历史落盘模型与 `seed-` 路由（不做迁移，不写入 RETIRED_MODELS）。 */
+export function purgeDiscontinuedBuiltins(models: Model[], mappings: Mapping[]): boolean {
+  return pruneCatalogRows(
+    models,
+    mappings,
+    (vendorKey, modelKey) => DISCONTINUED_BUILTIN_ROWS.some((row) => row.vendorKey === vendorKey && row.modelKey === modelKey),
+  );
 }
 
 /**

@@ -136,7 +136,7 @@ const TOOL_ERROR_HINT: Record<ToolHintCode, { zh: string; en: string; recover: R
   },
   media_not_found: {
     zh: '素材库里没有这个编号', en: 'The media library has nothing with this id',
-    recover: [{ zh: '画布镜头的编号不用在这里查，直接写进 edit_timeline 的 sourceId。要找素材就按名字搜', en: 'A canvas shot needs no lookup here: write its id as sourceId in edit_timeline. To find media, search by name' }],
+    recover: [{ zh: '画布镜头的编号不用在这里查，放上时间轴时直接写进 sourceId。要找素材就按名字搜', en: 'A canvas shot needs no lookup here: write its id as sourceId when you put it on the timeline. To find media, search by name' }],
   },
   project_identity_unavailable: {
     zh: '无法核实项目身份', en: 'The project identity could not be verified',

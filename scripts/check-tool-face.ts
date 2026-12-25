@@ -124,7 +124,7 @@ export function mutualTiebreak(declarations: readonly DeclarationView[]): Findin
     for (const a of members) {
       for (const b of members) {
         if (a === b) continue;
-        if (!new RegExp(`\\b${b.name}\\b`).test(a.describe.notWhen)) {
+        if (!new RegExp(`\\b${b.name}\\b`).test(a.describe.notWhen ?? "")) {
           findings.push({ rule: "mutual-tiebreak", identity: `${group}:${a.name}->${b.name}`, detail: `${a.name} 与 ${b.name} 同在效果组 ${group}，但 ${a.name}.describe.notWhen 没有点名 ${b.name}` });
         }
       }

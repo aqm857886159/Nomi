@@ -12,7 +12,7 @@ describe("verb output provenance", () => {
   });
 
   it("does not borrow a sibling capability branch when the verb declares its own output", () => {
-    const declarations = VERB_DECLARATIONS.map((verb) => verb.name === "edit_timeline"
+    const declarations = VERB_DECLARATIONS.map((verb) => verb.name === "make_artifact"
       ? { ...verb, outputSchema: z.object({ revision: z.string() }) }
       : verb);
     // Signed model face: undo routes by changeId; the old undoToken wording is retired.
@@ -20,7 +20,7 @@ describe("verb output provenance", () => {
   });
 
   it("falls back to the capability only when the verb has no output declaration", () => {
-    expect(() => assertVerbFieldProvenance(VERB_DECLARATIONS.map((verb) => verb.name === "edit_timeline"
+    expect(() => assertVerbFieldProvenance(VERB_DECLARATIONS.map((verb) => verb.name === "make_artifact"
       ? { ...verb, outputSchema: undefined } : verb))).not.toThrow();
   });
 

@@ -105,6 +105,12 @@ const MUTATIONS = [
       "  return { operationId: args.operationId, ...(shot.shotId !== undefined ? { shotId: shot.shotId } : {}) };",
       "  void shot;\n  return { operationId: args.operationId };"],
   ]],
+  // `swap_clip_media` 要求换素材和换起点至少写一样，又没有示例：过去这把尺子一个调用都造不出来，量不到它。
+  ['R3 · 「几项里至少写一项」的动词少转了一项（只填必填过不了它自己的 refine）', [
+    ['electron/shared/timeline/timelineTools.ts',
+      'toOperations: (args, step) => [step({ kind: "replace", ...args }, "")],',
+      'toOperations: ({ sourceStartFrame: _dropped, ...args }, step) => [step({ kind: "replace", ...args }, "")],'],
+  ]],
   ['R2b · 跨字段约束搬回翻译层，靠替模型编造缺省端点（只有两字段组合能暴露）', [
     ['electron/shared/agentCapabilities/verbs/readVerbs.ts',
       '      rangeRefinement("startFrame", "endFrame")(value as Record<string, unknown>, context);\n', ''],
