@@ -1,5 +1,6 @@
 import { markInterruptedSingleShotUnknown } from './singleShotRunLifecycle'
-import crypto from 'node:crypto'
+import fs from 'node:fs'
+import path from 'node:path'
 
 import { createProductionRunRepository, type ProductionRunRepository } from './productionRunRepository'
 import { resolveWorkspaceProjectDir } from '../workspace/workspaceRepository'
@@ -31,12 +32,7 @@ import { retryJobRetrieval } from './productionRetrievalReopen'
 import { renewDispatchConsent } from './productionDispatchConsentEdits'
 import { recoverStoryboardContentHashes } from './productionRunStoryboardHashRecovery'
 import type { ApprovalReceiptAuthority } from '../capabilityCore/approvalReceipt'
-import {
-  localAssetPath,
-  projectRelativePath,
-  storyboardMetadata,
-  writeProjectJson,
-} from './productionRunArtifactHelpers'
+import { buildPlanAttachPayload } from './productionRunArtifactHelpers'
 import type {
   AutomationPolicy,
   CreateProductionRunInput,
@@ -201,15 +197,52 @@ export function createProductionRunService(deps: ServiceDeps = {}) {
     })
   }
 
-  const writeJson = (targetProjectId: string, relativePath: string, value: unknown) =>
-    writeProjectJson(projectRootResolver, targetProjectId, relativePath, value)
+  function writeProjectJson(projectId: string, relativePath: string, value: unknown): void {
+    const root = projectRootResolver(projectId)
+    if (!root || relativePath.startsWith('/') || relativePath.split(/[\\/]+/).includes('..')) throw new Error('Production project artifact root unavailable')
+    const target = path.resolve(root, relativePath)
+    const rootWithSep = `${path.resolve(root)}${path.sep}`
+    if (target !== path.resolve(root) && !target.startsWith(rootWithSep)) throw new Error('Production artifact path escapes project')
+    fs.mkdirSync(path.dirname(target), { recursive: true })
+    fs.writeFileSync(target, `${JSON.stringify(value, null, 2)}\n`, 'utf8')
+  }
 
   function executeInternal(projectId: string, runId: string, current: ProductionRun, type: string, payload: Record<string, unknown>, commandId: string) {
     return repository.execute(projectId, runId, { commandId, expectedRevision: current.revision, type, payload, issuedAt: new Date().toISOString() })
   }
 
-  const resolveRelativePath = (targetProjectId: string, rawPath: unknown, options?: { requireFile?: boolean }) =>
-    projectRelativePath(projectRootResolver, targetProjectId, rawPath, options)
+  function localAssetPath(projectId: string, rawUrl: unknown): string | undefined {
+    if (typeof rawUrl !== 'string' || !rawUrl.startsWith('nomi-local://asset/')) return undefined
+    const rest = rawUrl.slice('nomi-local://asset/'.length).split(/[?#]/, 1)[0]
+    const segments = rest.split('/').filter(Boolean)
+    if (segments.length < 2) return undefined
+    try {
+      const owner = decodeURIComponent(segments[0])
+      const relativePath = segments.slice(1).map((segment) => decodeURIComponent(segment)).join('/')
+      if (owner !== projectId || !relativePath || relativePath.split(/[\\/]+/).includes('..') || relativePath.startsWith('/')) return undefined
+      return relativePath
+    } catch {
+      return undefined
+    }
+  }
+
+  function projectRelativePath(projectId: string, rawPath: unknown, options: { requireFile?: boolean } = {}): string {
+    const relativePath = typeof rawPath === 'string' ? rawPath.trim() : ''
+    const root = projectRootResolver(projectId)
+    if (!root || !relativePath || relativePath.includes('\0') || relativePath.startsWith('/') || relativePath.startsWith('\\') || /^[A-Za-z]:[\\/]/.test(relativePath) || /^[A-Za-z][A-Za-z0-9+.-]*:/.test(relativePath) || relativePath.split(/[\\/]+/).includes('..')) {
+      throw new Error('导出必须返回项目目录内的相对路径')
+    }
+    const target = path.resolve(root, relativePath)
+    const rootPath = path.resolve(root)
+    const rootWithSep = `${rootPath}${path.sep}`
+    if (target !== rootPath && !target.startsWith(rootWithSep)) throw new Error('导出路径不能离开项目目录')
+    if (options.requireFile) {
+      let stat: fs.Stats
+      try { stat = fs.statSync(target) } catch { throw new Error('导出文件不存在') }
+      if (!stat.isFile()) throw new Error('导出结果不是文件')
+    }
+    return relativePath.replace(/\\/g, '/')
+  }
 
   function stageValue(run: ProductionRun, stageId: string, patch: Record<string, unknown>): Record<string, unknown> {
     const stage = run.stages.find((candidate) => candidate.stageId === stageId)
@@ -226,9 +259,9 @@ export function createProductionRunService(deps: ServiceDeps = {}) {
     executeInternal,
     requestRenderer,
     executeProductionExport,
-    writeProjectJson: writeJson,
+    writeProjectJson,
     localAssetPath,
-    projectRelativePath: resolveRelativePath,
+    projectRelativePath,
     stageValue,
     reconcileProviderTask,
     inFlight,
@@ -370,59 +403,19 @@ export function createProductionRunService(deps: ServiceDeps = {}) {
       if (artifact.status !== 'adopted' || (artifact.reviewStatus !== undefined && artifact.reviewStatus !== 'approved')) throw new Error('Approved storyboard artifact required before attach')
       assertStoryboardSourceApproved(current, artifact.artifactId)
       const source = assertStoryboardSourceFresh(projectRootResolver, current, artifact, runCommand.payload)
-      const bindings = Array.isArray(runCommand.payload.bindings) ? runCommand.payload.bindings : []
-      const jobs = bindings.map((value, index) => {
-        if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error(`Invalid storyboard binding ${index}`)
-        const binding = value as Record<string, unknown>
-        const nodeId = typeof binding.nodeId === 'string' ? binding.nodeId.trim() : ''
-        const provider = typeof binding.provider === 'string' ? binding.provider.trim() : ''
-        const model = typeof binding.model === 'string' ? binding.model.trim() : ''
-        const stageId = typeof binding.stageId === 'string' && binding.stageId.trim() ? binding.stageId.trim() : 'generate'
-        if (!nodeId || !provider || !model) throw new Error('Every production shot must have a provider and model before approval')
-        const metadata = storyboardMetadata(binding.metadata ?? binding)
-        return {
-          jobId: `job:${safeRunId}:${nodeId}`,
-          stageId,
-          status: 'authorization_required' as const,
-          attempt: 0,
-          provider,
-          model,
-          idempotencyKey: `production:${safeRunId}:${nodeId}`,
-          nodeId,
-          ...(source.artifactId ? { sourceScriptArtifactId: source.artifactId } : {}),
-          ...(source.version ? { sourceScriptVersion: source.version } : {}),
-          ...(source.hash ? { sourceScriptHash: source.hash } : {}),
-          ...(metadata ? { metadata } : {}),
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString(),
-        }
-      })
-      const maxSpend = current.policy.maxSpend
-      const gate = {
-        gateId: `gate-contract-v${current.planVersion}`,
-        scope: 'budget_envelope' as const,
-        status: 'waiting' as const,
-        planHash: typeof runCommand.payload.planHash === 'string' ? runCommand.payload.planHash : crypto.createHash('sha256').update(JSON.stringify(runCommand.payload.bindings)).digest('hex'),
-        jobIds: jobs.map((job) => job.jobId),
-        title: 'Approve production contract and budget',
-        summary: 'Review shots, models, and the hard spend limit before Nomi submits any paid generation.',
+      const payload = buildPlanAttachPayload({
+        runId: safeRunId,
+        current,
         artifactId,
-        artifactVersion: artifact.version || 1,
-        contract: {
-          specs: { durationSeconds: current.brief?.durationSeconds, shotCount: jobs.length },
-          claims: (current.brief?.sellingPoints || []).map((text, index) => ({ text, evidenceIds: [`brief-${index + 1}`] })),
-          evidence: (current.brief?.sellingPoints || []).map((label, index) => ({ evidenceId: `brief-${index + 1}`, label })),
-          // 取**本 run 的** playbook 名（W4：此前硬编码 'brand.promo'——换任何 playbook 都会在合同里谎报技能名）。
-          skills: [{ name: current.playbook.name, version: current.playbook.version }],
-          ...(maxSpend !== null ? { estimatedCost: { currency: current.budget.currency, minimum: 0, maximum: maxSpend } } : {}),
-        },
-        createdAt: new Date().toISOString(),
-        expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
-      }
+        artifact,
+        source,
+        bindings: runCommand.payload.bindings,
+        planHash: runCommand.payload.planHash,
+      })
       const result = repository.execute(safeProjectId, safeRunId, {
         ...runCommand,
         type: 'plan.attach',
-        payload: { artifactId, jobs, gate },
+        payload,
       })
       return result
     }
@@ -636,7 +629,7 @@ export function createProductionRunService(deps: ServiceDeps = {}) {
     requestRenderer,
     requireRun,
     command,
-    writeProjectJson: writeJson,
+    writeProjectJson,
     runProjection: (run) => runProjection(run, projectRootResolver, previewSecret),
     identifier,
     buildDeepLink: buildProductionDeepLink,

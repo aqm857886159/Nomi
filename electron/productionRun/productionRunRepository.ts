@@ -659,7 +659,7 @@ export function createProductionRunRepository(deps: ProductionRunRepositoryDeps 
         })
       : openCanvasRuns(dir);
     for (const open of openEntries) {
-      let run: ProductionRun | null = null;
+      let run: ProductionRun | null;
       if (isolateCanvasCorruption) {
         try {
           run = read(projectId, open.runId);
