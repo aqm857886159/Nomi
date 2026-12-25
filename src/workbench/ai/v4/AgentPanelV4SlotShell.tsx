@@ -310,7 +310,7 @@ export function SlotContent({ data, body, reject, planCollapsed, onPlanToggle, c
           </summary>
           <div className="mt-1 flex flex-col gap-1">
             <pre className="m-0 max-h-40 overflow-auto whitespace-pre-wrap rounded-nomi-sm bg-nomi-ink-05 px-2 py-1.5 font-nomi-mono text-micro text-nomi-ink-80 [overflow-wrap:anywhere]" data-v4-command-text="true">{data.command.text}</pre>
-            <p className="m-0 text-micro text-nomi-ink-40">{data.command.disclaimer}</p>
+            <p className="m-0 text-micro text-nomi-ink-60">{data.command.disclaimer}</p>
           </div>
         </details>
       ) : null}

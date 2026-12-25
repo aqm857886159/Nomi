@@ -563,10 +563,10 @@ describe('⑤ 介入槽 · 八种内容体', () => {
     const markup = html(el(V4Intervention, { ...NO_HANDLERS,
       data: {
         kind: 'approval-irreversible',
-        title: '运行命令',
+        title: zhAgentResident.toolShell,
         badge: '不可逆',
         summary: '清理构建目录',
-        command: { text: 'rm -rf dist', toggleLabel: '查看命令', disclaimer: '摘要仅供参考；实际执行的以上方命令为准。' },
+        command: { text: 'rm -rf dist', toggleLabel: zhAgentPanelV4.commandShow, disclaimer: zhAgentPanelV4.commandReferenceOnly },
       },
       labels: slotLabels,
     }))
@@ -574,11 +574,11 @@ describe('⑤ 介入槽 · 八种内容体', () => {
     expect(markup).toContain('<details')
     expect(markup).not.toMatch(/data-v4-block="slot-command"[^>]*open/)
     expect(markup).toContain('rm -rf dist')
-    expect(markup).toContain('查看命令')
-    expect(markup).toContain('摘要仅供参考；实际执行的以上方命令为准。')
+    expect(markup).toContain(zhAgentPanelV4.commandShow)
+    expect(markup).toContain(zhAgentPanelV4.commandReferenceOnly)
 
     const followUp = html(el(V4RejectFollowUp, {
-      placeholder: '补一句（可选）',
+      placeholder: zhAgentPanelV4.rejectFollowUpPlaceholder,
       submitLabel: '发送',
       dismissLabel: '关闭',
       onSubmit: () => undefined,
@@ -586,7 +586,7 @@ describe('⑤ 介入槽 · 八种内容体', () => {
     }))
     expect(followUp).toContain('data-v4-block="reject-follow-up"')
     expect(followUp).toContain('data-v4-control="reject-follow-up"')
-    expect(followUp).toContain('补一句（可选）')
+    expect(followUp).toContain(zhAgentPanelV4.rejectFollowUpPlaceholder)
 
     const cards = readFileSync(new URL('./AgentPanelV4Cards.tsx', import.meta.url), 'utf8')
     const spendBar = readFileSync(new URL('./AgentPanelV4SpendBar.tsx', import.meta.url), 'utf8')

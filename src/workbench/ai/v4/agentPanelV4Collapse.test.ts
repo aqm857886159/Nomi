@@ -4,6 +4,7 @@
 // 「创建或修改镜头卡」连续失败 6 次，中间夹着模型的三段自我纠正，最后它放弃工具改口。
 import { describe, expect, it } from 'vitest'
 import { zhAgentPanelV4 } from '../../../i18n/locales/agentPanelV4'
+import { zhAgentResident } from '../../../i18n/locales/agentResident'
 import { collapseV4Flow } from './agentPanelV4Collapse'
 import type { ToolReceipt, V4FlowItem, V4ToolStatus } from './agentPanelV4Types'
 
@@ -100,16 +101,16 @@ describe('③ 同一个工具连着调 N 次 → 一行', () => {
   })
 
   it('被拒绝的工具组不写「全部完成」：区分全拒绝、混拒绝、混失败与已回答', () => {
-    const allDenied = collapseV4Flow([tool('运行命令', 'output-denied'), tool('运行命令', 'output-denied')], t)
+    const allDenied = collapseV4Flow([tool(zhAgentResident.toolShell, 'output-denied'), tool(zhAgentResident.toolShell, 'output-denied')], t)
     const allDeniedGroup = allDenied[0]?.kind === 'process' ? allDenied[0].details?.[0]?.item : undefined
     expect(allDeniedGroup).toMatchObject({ kind: 'tool-group', status: 'output-denied', trailing: 'agentPanelV4.toolGroupAllDenied' })
 
-    const mixedDenied = collapseV4Flow([tool('运行命令', 'output-available'), tool('运行命令', 'output-denied')], t)
+    const mixedDenied = collapseV4Flow([tool(zhAgentResident.toolShell, 'output-available'), tool(zhAgentResident.toolShell, 'output-denied')], t)
     const mixedDeniedGroup = mixedDenied[0]?.kind === 'process' ? mixedDenied[0].details?.[0]?.item : undefined
     expect(mixedDeniedGroup).toMatchObject({ kind: 'tool-group', status: 'output-denied', trailing: 'agentPanelV4.toolGroupSomeDenied(1)' })
     expect(mixedDeniedGroup?.kind === 'tool-group' && mixedDeniedGroup.trailing).not.toBe('agentPanelV4.toolGroupAllDone')
 
-    const mixedErrDenied = collapseV4Flow([tool('运行命令', 'output-error'), tool('运行命令', 'output-denied')], t)
+    const mixedErrDenied = collapseV4Flow([tool(zhAgentResident.toolShell, 'output-error'), tool(zhAgentResident.toolShell, 'output-denied')], t)
     const mixedErrDeniedGroup = mixedErrDenied[0]?.kind === 'process' ? mixedErrDenied[0].details?.[0]?.item : undefined
     expect(mixedErrDeniedGroup).toMatchObject({
       kind: 'tool-group',

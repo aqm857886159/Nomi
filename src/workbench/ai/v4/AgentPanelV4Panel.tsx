@@ -248,6 +248,35 @@ function V4FlowRowImpl({
 
 export const V4FlowRow = React.memo(V4FlowRowImpl)
 
+type RejectFollowUpState = { conversationKey: string | undefined; fromSlot: InterventionData } | null
+
+function resolveSlotWithRejectFollowUp(
+  slot: InterventionData | undefined,
+  slotHandlers: V4InterventionHandlers,
+  rejectFollowUp: RejectFollowUpState,
+  conversationKey: string | undefined,
+  setRejectFollowUp: React.Dispatch<React.SetStateAction<RejectFollowUpState>>,
+) {
+  const { onRejectFollowUp, ...interventionHandlers } = slotHandlers
+  const canOfferRejectFollowUp = Boolean(
+    slot && onRejectFollowUp
+      && slot.kind !== 'spend' && slot.kind !== 'question' && slot.kind !== 'missing-card' && slot.kind !== 'reject-reason',
+  )
+  return {
+    onRejectFollowUp,
+    effectiveSlotHandlers: canOfferRejectFollowUp && slot
+      ? {
+        ...interventionHandlers,
+        onReject: (reason?: string) => {
+          interventionHandlers.onReject?.(reason)
+          if (!reason) setRejectFollowUp({ conversationKey, fromSlot: slot })
+        },
+      }
+      : interventionHandlers,
+    showRejectFollowUp: Boolean(!slot && rejectFollowUp && rejectFollowUp.conversationKey === conversationKey && onRejectFollowUp),
+  }
+}
+
 export function AgentPanelV4Panel({
   flow,
   legacy,
@@ -469,28 +498,13 @@ export function AgentPanelV4Panel({
     if (node.scrollHeight <= node.clientHeight) onScroll()
     return () => node.removeEventListener('scroll', onScroll)
   }, [onLoadOlder, flow, historyIdentity, historyCursor, pageCompletion, scrollRef])
-  const [rejectFollowUp, setRejectFollowUp] = React.useState<{ conversationKey: string | undefined; fromSlot: InterventionData } | null>(null)
+  const [rejectFollowUp, setRejectFollowUp] = React.useState<RejectFollowUpState>(null)
   React.useEffect(() => {
     if (!rejectFollowUp) return
     if (rejectFollowUp.conversationKey !== conversationKey || (slot && slot !== rejectFollowUp.fromSlot)) {
       setRejectFollowUp(null)
     }
   }, [conversationKey, rejectFollowUp, slot])
-  const { onRejectFollowUp, ...interventionHandlers } = slotHandlers
-  const canOfferRejectFollowUp = Boolean(
-    slot && onRejectFollowUp
-      && slot.kind !== 'spend' && slot.kind !== 'question' && slot.kind !== 'missing-card' && slot.kind !== 'reject-reason',
-  )
-  const effectiveSlotHandlers = canOfferRejectFollowUp && slot
-    ? {
-      ...interventionHandlers,
-      onReject: (reason?: string) => {
-        interventionHandlers.onReject?.(reason)
-        if (!reason) setRejectFollowUp({ conversationKey, fromSlot: slot })
-      },
-    }
-    : interventionHandlers
-  const showRejectFollowUp = Boolean(!slot && rejectFollowUp && rejectFollowUp.conversationKey === conversationKey && onRejectFollowUp)
   const onComposerSubmit = composer?.onSubmit
   const submitAndFollow = React.useCallback((choice?: 'primary' | 'secondary') => {
     setRejectFollowUp(null)
@@ -617,45 +631,58 @@ export function AgentPanelV4Panel({
             />
           )}
         </div>
-        {slot ? (
-          <div className="shrink-0 px-2.5 pb-2">
-            <V4Intervention data={slot} spendConfirmRef={spendConfirmButton} labels={labels.intervention} {...(slotBody ? { body: slotBody } : {})} {...(slotWaiting === undefined ? {} : { waiting: slotWaiting })} {...effectiveSlotHandlers} />
-          </div>
-        ) : showRejectFollowUp ? (
-          <div className="shrink-0 px-2.5 pb-2">
-            <V4RejectFollowUp
-              placeholder={t('agentPanelV4.rejectFollowUpPlaceholder')}
-              submitLabel={t('agentPanelV4.askSend')}
-              dismissLabel={t('agentPanelV4.dismissError')}
-              onSubmit={(text) => {
-                setRejectFollowUp(null)
-                onRejectFollowUp?.(text)
-              }}
-              onDismiss={() => setRejectFollowUp(null)}
-            />
-          </div>
-        ) : null}
-        {queue?.length ? (
-          <div className="shrink-0 px-2.5 pb-2">
-            <V4Queue rows={queue} labels={labels.queue} {...queueHandlers} />
-            {queueHint ? <p className="px-1 pt-1 text-micro text-nomi-ink-60">{queueHint}</p> : null}
-          </div>
-        ) : null}
-        <div className={cn('flex shrink-0 flex-col px-2 pb-2.5', errorBanner ? 'gap-1.5' : 'gap-1', !slot && !showRejectFollowUp && !queue?.length && 'pt-1.5')}>
-          <div className="flex items-center justify-end px-1 empty:hidden">
-            <V4ContextRing usage={context} labels={labels.context} />
-          </div>
-          {errorBanner}
-          {composerBanner}
-          <AgentPanelV4Composer
-            panelHeight={height}
-            {...composer}
-            onEmptyEnter={confirmDisplayedSpend}
-            onSubmit={onComposerSubmit ? submitAndFollow : undefined}
-            mode={composer?.mode ?? 'idle'}
-            permission={composer?.permission ?? DEFAULT_PERMISSION_TIER}
-          />
-        </div>
+        {(() => {
+          const { onRejectFollowUp, effectiveSlotHandlers, showRejectFollowUp } = resolveSlotWithRejectFollowUp(
+            slot,
+            slotHandlers,
+            rejectFollowUp,
+            conversationKey,
+            setRejectFollowUp,
+          )
+          return (
+            <>
+              {slot ? (
+                <div className="shrink-0 px-2.5 pb-2">
+                  <V4Intervention data={slot} spendConfirmRef={spendConfirmButton} labels={labels.intervention} {...(slotBody ? { body: slotBody } : {})} {...(slotWaiting === undefined ? {} : { waiting: slotWaiting })} {...effectiveSlotHandlers} />
+                </div>
+              ) : showRejectFollowUp ? (
+                <div className="shrink-0 px-2.5 pb-2">
+                  <V4RejectFollowUp
+                    placeholder={t('agentPanelV4.rejectFollowUpPlaceholder')}
+                    submitLabel={t('agentPanelV4.askSend')}
+                    dismissLabel={t('agentPanelV4.dismissError')}
+                    onSubmit={(text) => {
+                      setRejectFollowUp(null)
+                      onRejectFollowUp?.(text)
+                    }}
+                    onDismiss={() => setRejectFollowUp(null)}
+                  />
+                </div>
+              ) : null}
+              {queue?.length ? (
+                <div className="shrink-0 px-2.5 pb-2">
+                  <V4Queue rows={queue} labels={labels.queue} {...queueHandlers} />
+                  {queueHint ? <p className="px-1 pt-1 text-micro text-nomi-ink-60">{queueHint}</p> : null}
+                </div>
+              ) : null}
+              <div className={cn('flex shrink-0 flex-col px-2 pb-2.5', errorBanner ? 'gap-1.5' : 'gap-1', !slot && !showRejectFollowUp && !queue?.length && 'pt-1.5')}>
+                <div className="flex items-center justify-end px-1 empty:hidden">
+                  <V4ContextRing usage={context} labels={labels.context} />
+                </div>
+                {errorBanner}
+                {composerBanner}
+                <AgentPanelV4Composer
+                  panelHeight={height}
+                  {...composer}
+                  onEmptyEnter={confirmDisplayedSpend}
+                  onSubmit={onComposerSubmit ? submitAndFollow : undefined}
+                  mode={composer?.mode ?? 'idle'}
+                  permission={composer?.permission ?? DEFAULT_PERMISSION_TIER}
+                />
+              </div>
+            </>
+          )
+        })()}
       </section>
     </SpendOfferRowsContext.Provider>
   )
