@@ -19,9 +19,15 @@ import { appendStoryboardSubjects, stableShotId, type AppendedStoryboardSubject 
 import { storyboardReferenceSlot, storyboardSubjectFromCandidate } from '../shared/storyboard/storyboardSubjectAdapter';
 import { GenerationOperationNotFoundError } from '../productionRun/productionRunErrors';
 import type { PlanCandidate } from './executionContract';
-import type { GenerationOperation } from './generationOperationTypes';
 import type { GenerationOperationDraftShot } from './mcpGenerationMultiShot';
 import { refuseArgument, refuseGeneration } from './transportFailure';
+
+type DocumentAuthoringOperation = Readonly<{
+  projectId: string;
+  operationId: string;
+  sourceDocumentId?: string;
+  [key: string]: unknown;
+}>;
 
 type RequestRenderer = (op: string, payload: unknown, timeoutMs: number) => Promise<unknown>;
 type SourceDocument = Readonly<{ documentId: string; revision: number; contentHash: string }>;
@@ -127,7 +133,7 @@ const storyboardSnapshotSchema = z.object({
 
 /** The Run identifies the draft. Only the document owns its current rows, order and clip lengths.
  * Project author fields for display without copying renderer reference URLs into an execution candidate. */
-function projectDocumentPlan(reply: unknown, designId: string, current: GenerationOperation | null) {
+function projectDocumentPlan<TOp extends DocumentAuthoringOperation>(reply: unknown, designId: string, current: TOp | null) {
   const snapshot = storyboardSnapshotSchema.safeParse(reply);
   if (!snapshot.success || snapshot.data.designId !== designId) throw new Error('storyboard_design_read_rejected');
   const { plan, durationSeconds } = snapshot.data;
@@ -156,10 +162,10 @@ function projectDocumentPlan(reply: unknown, designId: string, current: Generati
   };
 }
 
-async function extendStoryboardDesign(
+async function extendStoryboardDesign<TOp extends DocumentAuthoringOperation>(
   request: RequestRenderer,
   input: { projectId: string; documentId: string; designId: string; subjects: ReadonlyArray<PlanAnchor | PlanShot> },
-  current: GenerationOperation,
+  current: TOp,
 ) {
   const reply = await request('storyboard.extend-design', input, STORYBOARD_RENDERER_TIMEOUT_MS) as
     { status?: unknown; designId?: unknown; added?: unknown } | null;
@@ -449,7 +455,7 @@ export function createDocumentPlanAuthoring(deps: { requestRenderer?: RequestRen
       return storyboardSavedFact(designId, plan, initiator === 'user');
     },
 
-    extendDocumentPlan(current: GenerationOperation, shots: readonly GenerationOperationDraftShot[]) {
+    extendDocumentPlan<TOp extends DocumentAuthoringOperation>(current: TOp, shots: readonly GenerationOperationDraftShot[]) {
       const { projectId, sourceDocumentId: documentId, operationId: designId } = current;
       if (!documentId) throw new Error('storyboard_document_required');
       return extendStoryboardDesign(renderer(), {
@@ -460,7 +466,7 @@ export function createDocumentPlanAuthoring(deps: { requestRenderer?: RequestRen
       }, current);
     },
 
-    async previewDocumentPlan(projectId: string, documentId: string, designId: string, current: GenerationOperation | null) {
+    async previewDocumentPlan<TOp extends DocumentAuthoringOperation>(projectId: string, documentId: string, designId: string, current: TOp | null) {
       const reply = await renderer()('storyboard.read-design', { projectId, documentId, designId }, STORYBOARD_RENDERER_TIMEOUT_MS);
       return projectDocumentPlan(reply, designId, current);
     },
@@ -483,12 +489,12 @@ export async function readOperationAllowMissing<T>(
   }
 }
 
-export async function dispatchDocumentAuthoringCapability(args: {
+export async function dispatchDocumentAuthoringCapability<TOp extends DocumentAuthoringOperation>(args: {
   capability: string;
   operationId: string;
-  current: GenerationOperation | null;
+  current: TOp | null;
   resolveDocumentId: () => Promise<string | undefined>;
-  preview: (sourceDocumentId: string) => Promise<ReturnType<typeof projectDocumentPlan>>;
+  preview: (sourceDocumentId: string) => Promise<Record<string, unknown>>;
   present: (sourceDocumentId: string) => Promise<unknown>;
   patch: (sourceDocumentId: string) => Promise<unknown>;
 }): Promise<unknown | undefined> {

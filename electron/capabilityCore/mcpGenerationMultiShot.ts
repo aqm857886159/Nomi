@@ -420,7 +420,7 @@ export function createMultiShotCreateHelpers(deps: MultiShotHelperDeps) {
         ? sharedParameters
         : Object.fromEntries(Object.entries(sharedParameters).filter(([key]) => key !== "duration" && key !== "durationSeconds"));
       const buildShot = (shot: StoryboardShotDraft, index: number, id: string, source: StoryboardSemanticDeps) => {
-        const hasReferences = (shot.references ?? sharedReferences)?.length > 0;
+        const hasReferences = ((shot.references ?? sharedReferences)?.length ?? 0) > 0;
         const requestedTaskKind = typeof params.taskKind === "string" ? params.taskKind.trim() : "";
         const taskKind: GenerationDefaultTaskKind = shot.role === "anchor"
           ? "text_to_image"
