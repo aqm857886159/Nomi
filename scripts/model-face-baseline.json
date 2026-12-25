@@ -90,7 +90,7 @@
       "aliasBoundInput": null,
       "alsoCovers": null,
       "contractId": "timeline.read",
-      "description": "Read timeline metadata and revision, optionally by startFrame and endFrame. Before editing the timeline, and when the user talks about a moment (\"the part around 0:30\" — pass startFrame and endFrame to read only that range). Not for canvas shots that are not on the timeline yet (look_at_canvas). Frames, not seconds: convert with the fps this verb returns. startFrame and endFrame are optional integer frames at the project fps; give both to read one range, neither to read the whole timeline (which is the only call that returns the revision). Nothing changes; it only reads.",
+      "description": "Read timeline metadata and revision, optionally by startFrame and endFrame. Before editing the timeline, and when the user talks about a moment (\"the part around 0:30\" — pass startFrame and endFrame to read only that range). Not for canvas shots that are not on the timeline yet (look_at_canvas). Frames, not seconds: convert with the fps this verb returns. startFrame and endFrame are optional integer frames at the project fps; give both to read one range, neither to read the whole timeline (both return revision). Default framing, audio, position, scale and fontFamily are omitted. Continue with offset=nextOffset, no range. If revision changes, discard pages and restart. Nothing changes; it only reads.",
       "effect": "read",
       "effectGroups": null,
       "examples": [
@@ -125,6 +125,11 @@
           "endFrame": {
             "description": "Exclusive.",
             "minimum": 1,
+            "type": "integer"
+          },
+          "offset": {
+            "description": "Next page offset.",
+            "minimum": 0,
             "type": "integer"
           },
           "startFrame": {

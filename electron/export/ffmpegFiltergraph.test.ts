@@ -307,6 +307,32 @@ describe("compileFfmpegFiltergraph", () => {
     expect(plan.filterComplex).not.toContain("normalize=");
   });
 
+  it("多轨配乐 + 旁白 + 音效并发 → 全部参与 amix 混音", () => {
+    const plan = compileFfmpegFiltergraph({
+      manifest: manifest({
+        profile: { ...profile, audioCodec: "aac", audioMode: "mixdown" },
+        assets: {
+          bgm: { id: "bgm", kind: "audio", absolutePath: "/media/bgm.wav", durationSeconds: 10 },
+          vo: { id: "vo", kind: "audio", absolutePath: "/media/vo.wav", durationSeconds: 4 },
+          sfx: { id: "sfx", kind: "audio", absolutePath: "/media/sfx.wav", durationSeconds: 1 },
+        },
+        timeline: {
+          fps: 30, durationFrames: 300, range: { startFrame: 0, endFrame: 300 },
+          tracks: [
+            { id: "audioTrack", kind: "audio", clips: [{ id: "bgm-1", assetId: "bgm", startFrame: 0, endFrame: 300 }] },
+            { id: "audioTrack-2", kind: "audio", clips: [{ id: "vo-1", assetId: "vo", startFrame: 30, endFrame: 150 }] },
+            { id: "audioTrack-3", kind: "audio", clips: [{ id: "sfx-1", assetId: "sfx", startFrame: 60, endFrame: 90 }] },
+          ],
+        },
+      }),
+    });
+    expect(plan.audioOutputLabel).toBe("[aout]");
+    expect(plan.filterComplex).toContain("adelay=0|0,apad,atrim=end=10[clip_bgm_1_audio0]");
+    expect(plan.filterComplex).toContain("adelay=1000|1000,apad,atrim=end=10[clip_vo_1_audio1]");
+    expect(plan.filterComplex).toContain("adelay=2000|2000,apad,atrim=end=10[clip_sfx_1_audio2]");
+    expect(plan.filterComplex).toContain("amix=inputs=3:duration=longest:dropout_transition=0,volume=3[aout]");
+  });
+
   it("从自带音轨的 video clip 提取源音轨（hasAudio）", () => {
     const plan = compileFfmpegFiltergraph({
       manifest: manifest({

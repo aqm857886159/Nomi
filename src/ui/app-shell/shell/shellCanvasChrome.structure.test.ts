@@ -11,9 +11,11 @@ const source = (relative: string): string => stripComments(readFileSync(fileURLT
 describe('外壳 / 画布底部与拍板稿 Main 板对齐', () => {
   it('加节点条：内容区底部正中的横排，不是左缘竖排', () => {
     const toolbar = source('../../../workbench/generationCanvas/components/CanvasToolbar.tsx')
-    expect(toolbar).toContain('left-1/2')
-    expect(toolbar).toContain('-translate-x-1/2')
-    expect(toolbar).toContain("'bottom-4'")
+    // 居中和贴底是同一档，这一档不许换行（换行只给靠左那档，否则半幅宽里会提前折成两排）
+    const centered = toolbar.match(/'left-1\/2 bottom-4 [^']*'/)?.[0] ?? ''
+    expect(centered).toContain('-translate-x-1/2')
+    expect(centered).not.toContain('flex-wrap')
+    expect(toolbar).not.toMatch(/'absolute [^']*flex-wrap/)
     expect(toolbar).not.toMatch(/top-1\/2 left-4/)
     expect(toolbar).not.toContain('flex-col')
     // 常驻位与「+」的分法仍然来自意图表，不在这里另抄一份

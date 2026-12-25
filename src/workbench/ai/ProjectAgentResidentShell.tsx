@@ -418,11 +418,17 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
    * 监听里把重试那句话填进 composer。异常卡随 v4 接线删掉之后，那个事件就只剩监听方——
    * 一个永远打不开的入口。这里把同一件事改成**直接调用**：动作就长在渲染它的那一行旁边，
    * 没有中间人，也就不会有「监听还在、派发没了」这种半截接线。
-   * 填进 composer 而不是直接重发：重试要花钱，该由用户按下发送。
+   * 有 `turnId` 时直接按原输入重放（与回复气泡上的重试同一个原语；文本回合重放不会绕过
+   * `spendConfirmGrant`）。没有 `turnId` 时退回把上一句填进 composer 并聚焦，交给用户发送。
    */
   const recoverFromFailure = React.useCallback((index: number) => {
-    const previousUser = flow.slice(0, index).reverse().find(row => row.kind === 'user')
+    const target = flow[index]
     actions.clearError()
+    if (target?.kind === 'error' && target.turnId) {
+      void actions.send(t('agentPanelV4.retry'), { retryFromEntryId: target.turnId })
+      return
+    }
+    const previousUser = flow.slice(0, index).reverse().find(row => row.kind === 'user')
     setDraft(previousUser?.kind === 'user' ? previousUser.text : t('agentResident.editPlanPrompt'))
     requestResidentComposerFocus()
   }, [actions, flow, setDraft, t])
@@ -490,7 +496,11 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
             raw={panelFailure.raw}
             identity={panelFailure.identity}
             action={connectionFailure ? t('agentPanelV4.reconnect') : t('agentPanelV4.retry')}
-            onAction={connectionFailure ? () => { void actions.reconnect() } : () => { actions.clearError(); requestResidentComposerFocus() }}
+            onAction={connectionFailure ? () => { void actions.reconnect() } : () => {
+              actions.clearError()
+              if (draft.trim()) submit()
+              else requestResidentComposerFocus()
+            }}
             onDismiss={!connectionFailure ? actions.clearError : undefined}
             onFeedback={(problem, summary) => openAgentPanelFeedback(summary, problem, data.snapshot.active.lane)}
           />
