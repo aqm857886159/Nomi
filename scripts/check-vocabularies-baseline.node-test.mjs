@@ -58,7 +58,6 @@ test('cross-process exact copies stay debt until a neutral runtime contract exis
       'electron/providerAdapter/types.ts::type:AdapterModeState/type-union',
       'src/desktop/onboardingBridgeTypes.ts::type:DesktopAdapterModeResult/property:state/type-union',
     ],
-    ['electron/providerAdapter/types.ts::type:AdapterModelMeta/property:state/type-union'],
     [
       'electron/workspace/workspaceRepository.ts::type:WorkspaceProjectDiagnosticStatus/type-union',
       'src/desktop/bridge.ts::type:DesktopBridge/property:projects/property:diagnose/property:status/type-union',
