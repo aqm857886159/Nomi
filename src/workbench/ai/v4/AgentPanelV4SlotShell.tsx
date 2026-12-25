@@ -250,7 +250,11 @@ export type SlotReject = Readonly<{
 }>
 
 // eslint-disable-next-line react-refresh/only-export-components -- 卡族零件只有这一个家（审批卡和付费条都从外壳取），拆到别的文件就成了第二个家。
-export function useSlotReject(data: InterventionData, onReject?: (reason?: string) => void): SlotReject {
+export function useSlotReject(
+  data: InterventionData,
+  onReject?: (reason?: string) => void,
+  mode: 'two-step' | 'one-click' = 'two-step',
+): SlotReject {
   // 一上来就摆一个输入框，等于要求用户为每一次拒绝写作文。
   const [rejecting, setRejecting] = React.useState(false)
   const [reason, setReason] = React.useState('')
@@ -258,7 +262,7 @@ export function useSlotReject(data: InterventionData, onReject?: (reason?: strin
     open: rejecting || data.kind === 'reject-reason',
     reason,
     setReason,
-    dismiss: () => (data.reasonPlaceholder ? setRejecting(true) : onReject?.()),
+    dismiss: () => (mode === 'two-step' && data.reasonPlaceholder ? setRejecting(true) : onReject?.()),
     cancel: () => { setRejecting(false); setReason('') },
     submit: () => onReject?.(reason.trim() || undefined),
   }
@@ -298,6 +302,18 @@ export function SlotContent({ data, body, reject, planCollapsed, onPlanToggle, c
   return (
     <>
       {data.summary ? <AgentPanelV4Markdown text={data.summary} /> : null}
+      {data.command ? (
+        <details className="group/command" data-v4-block="slot-command">
+          <summary className="flex cursor-pointer list-none items-center gap-1 text-micro text-nomi-ink-60 hover:text-nomi-ink">
+            <IconChevronRight size={12} className="shrink-0 transition-transform group-open/command:rotate-90" aria-hidden="true" />
+            <span>{data.command.toggleLabel}</span>
+          </summary>
+          <div className="mt-1 flex flex-col gap-1">
+            <pre className="m-0 max-h-40 overflow-auto whitespace-pre-wrap rounded-nomi-sm bg-nomi-ink-05 px-2 py-1.5 font-nomi-mono text-micro text-nomi-ink-80 [overflow-wrap:anywhere]" data-v4-command-text="true">{data.command.text}</pre>
+            <p className="m-0 text-micro text-nomi-ink-40">{data.command.disclaimer}</p>
+          </div>
+        </details>
+      ) : null}
       {body ?? (data.params?.length ? (
         <div className="flex flex-wrap gap-1">
           {data.params.map((param) => (
@@ -343,6 +359,36 @@ export function SlotContent({ data, body, reject, planCollapsed, onPlanToggle, c
  * 同一个槽里出现第二种输入写法，改一次圆角就得改两处，而其中一处永远会被忘掉。
  * 所以自由作答那一行**不是新造的样式**——它就是这一件，只多了右端那颗 ↑。
  */
+export function V4RejectFollowUp({
+  placeholder,
+  submitLabel,
+  dismissLabel,
+  onSubmit,
+  onDismiss,
+}: {
+  placeholder: string
+  submitLabel: string
+  dismissLabel: string
+  onSubmit: (text: string) => void
+  onDismiss: () => void
+}): JSX.Element {
+  const [text, setText] = React.useState('')
+  return (
+    <div
+      className="flex items-center gap-1 rounded-nomi border border-nomi-line bg-nomi-paper px-2 py-1.5"
+      data-v4-block="reject-follow-up"
+      onKeyDown={(event) => {
+        if (event.key === 'Escape' && !event.nativeEvent.isComposing) onDismiss()
+      }}
+    >
+      <div className="min-w-0 flex-1">
+        <V4SlotInput value={text} placeholder={placeholder} control="reject-follow-up" onChange={setText} onSubmit={onSubmit} submitLabel={submitLabel} autoFocus />
+      </div>
+      <WorkbenchIconButton size="sm" icon={<IconX size={14} aria-hidden="true" />} label={dismissLabel} onClick={onDismiss} data-v4-control="reject-follow-up-dismiss" />
+    </div>
+  )
+}
+
 function V4SlotInput({
   value,
   placeholder,

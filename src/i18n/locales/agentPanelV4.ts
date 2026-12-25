@@ -210,6 +210,8 @@ export const zhAgentPanelV4 = {
   toolGroupCount: '×{{count}}',
   toolGroupAllFailed: '全部失败',
   toolGroupSomeFailed: '{{count}} 次失败',
+  toolGroupAllDenied: '全部拒绝',
+  toolGroupSomeDenied: '{{count}} 次拒绝',
   toolGroupAllDone: '全部完成',
   processAttempts_one: '尝试了 {{count}} 次',
   processAttempts_other: '尝试了 {{count}} 次',
@@ -313,6 +315,9 @@ export const zhAgentPanelV4 = {
   ready: '就绪',
   queueUntitled: '未命名任务',
   rejectReasonPlaceholder: '拒绝原因（可选）',
+  rejectFollowUpPlaceholder: '补一句（可选）',
+  commandShow: '查看命令',
+  commandReferenceOnly: '摘要仅供参考；实际执行的以上方命令为准。',
   interventionMore: '还有 {{count}} 条待确认',
   // 「本该有一张确认卡，却什么都没画出来」——见 missingInterventionCard.ts 顶部注释。
   missingCard: {
@@ -877,6 +882,8 @@ export const enAgentPanelV4 = {
   toolGroupCount: '×{{count}}',
   toolGroupAllFailed: 'all failed',
   toolGroupSomeFailed: '{{count}} failed',
+  toolGroupAllDenied: 'all declined',
+  toolGroupSomeDenied: '{{count}} declined',
   toolGroupAllDone: 'all done',
   processAttempts_one: 'Tried 1 time',
   processAttempts_other: 'Tried {{count}} times',
@@ -973,6 +980,9 @@ export const enAgentPanelV4 = {
   ready: 'Ready',
   queueUntitled: 'Untitled task',
   rejectReasonPlaceholder: 'Reason for declining (optional)',
+  rejectFollowUpPlaceholder: 'Add a note (optional)',
+  commandShow: 'Show command',
+  commandReferenceOnly: 'Summary is for reference only; the exact command above is what runs.',
   interventionMore: '{{count}} more waiting',
   missingCard: {
     title: 'A confirmation card should be here',

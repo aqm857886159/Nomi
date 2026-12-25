@@ -13,6 +13,7 @@ import { zhAgentResident } from '../../../i18n/locales/agentResident'
 import { zhAgentPanelV4 } from '../../../i18n/locales/agentPanelV4'
 import { zhLibraries } from '../../../i18n/locales/libraries'
 import { V4Intervention, V4Queue } from './AgentPanelV4Cards'
+import { V4RejectFollowUp } from './AgentPanelV4SlotShell'
 import { V4ContextRing } from './AgentPanelV4Context'
 import { V4AssistantMessage, V4Thinking, V4UserBubble } from './AgentPanelV4Message'
 import { V4ErrorBar, V4ToolReceipt } from './AgentPanelV4Receipt'
@@ -556,6 +557,42 @@ describe('⑤ 介入槽 · 八种内容体', () => {
     }))
     expect(markup).toContain('拒绝原因（可选）')
     expect(markup).toContain('确认不要')
+  })
+
+  it('命令确认卡默认折叠原样命令，附声明；一击即拒仅作用于审批卡，付费条保留两步', () => {
+    const markup = html(el(V4Intervention, { ...NO_HANDLERS,
+      data: {
+        kind: 'approval-irreversible',
+        title: '运行命令',
+        badge: '不可逆',
+        summary: '清理构建目录',
+        command: { text: 'rm -rf dist', toggleLabel: '查看命令', disclaimer: '摘要仅供参考；实际执行的以上方命令为准。' },
+      },
+      labels: slotLabels,
+    }))
+    expect(markup).toContain('data-v4-block="slot-command"')
+    expect(markup).toContain('<details')
+    expect(markup).not.toMatch(/data-v4-block="slot-command"[^>]*open/)
+    expect(markup).toContain('rm -rf dist')
+    expect(markup).toContain('查看命令')
+    expect(markup).toContain('摘要仅供参考；实际执行的以上方命令为准。')
+
+    const followUp = html(el(V4RejectFollowUp, {
+      placeholder: '补一句（可选）',
+      submitLabel: '发送',
+      dismissLabel: '关闭',
+      onSubmit: () => undefined,
+      onDismiss: () => undefined,
+    }))
+    expect(followUp).toContain('data-v4-block="reject-follow-up"')
+    expect(followUp).toContain('data-v4-control="reject-follow-up"')
+    expect(followUp).toContain('补一句（可选）')
+
+    const cards = readFileSync(new URL('./AgentPanelV4Cards.tsx', import.meta.url), 'utf8')
+    const spendBar = readFileSync(new URL('./AgentPanelV4SpendBar.tsx', import.meta.url), 'utf8')
+    expect(cards).toContain("useSlotReject(data, onReject, 'one-click')")
+    expect(spendBar).toContain('useSlotReject(data, onReject)')
+    expect(spendBar).not.toContain('one-click')
   })
 })
 

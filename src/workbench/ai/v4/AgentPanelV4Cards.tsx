@@ -90,8 +90,8 @@ export function V4Intervention({
    */
   waiting?: boolean
 }): JSX.Element {
-  // 拒绝原因是**渐进披露**的（`useSlotReject`）：先点「不要」，才出现那一行输入和「确认不要」。
-  const reject = useSlotReject(data, onReject)
+  // 一击即拒（仅审批/命令卡；付费条 V4SpendBar 保留两步确认）。
+  const reject = useSlotReject(data, onReject, 'one-click')
   // 「不再问 →」只在**可撤销**的改动上出现（定稿 §3）：不可逆和花钱的永远逐次问。
   //
   // ⚠️ 作用域：它等价于现役 `approvalScope: 'always'`，即「**这一个能力**以后不用再问」，

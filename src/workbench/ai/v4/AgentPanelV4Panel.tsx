@@ -25,6 +25,7 @@ import { cn } from '../../../utils/cn'
 import { AgentPanelV4Composer, type AgentPanelV4ComposerProps } from './AgentPanelV4Composer'
 import { V4ContextRing } from './AgentPanelV4Context'
 import { V4Intervention, V4Queue } from './AgentPanelV4Cards'
+import { V4RejectFollowUp } from './AgentPanelV4SlotShell'
 import { V4AssistantMessage, V4Thinking, V4UserBubble } from './AgentPanelV4Message'
 import { assistantFaultProblem } from '../lane/laneCommandFailure'
 import { V4ErrorBar, V4Process, V4ReceiptNotice, V4ToolFailureRow, V4ToolGroup, V4ToolReceipt } from './AgentPanelV4Receipt'
@@ -70,6 +71,7 @@ export type V4FlowHandlers = Readonly<{
 export type V4InterventionHandlers = Readonly<{
   onConfirm?: () => void
   onReject?: (reason?: string) => void
+  onRejectFollowUp?: (note: string) => void
   onEscalate?: () => void
   /** 次动作（「改一下」「换模型」「去配置」）。 */
   onAlternate?: () => void
@@ -467,6 +469,28 @@ export function AgentPanelV4Panel({
     if (node.scrollHeight <= node.clientHeight) onScroll()
     return () => node.removeEventListener('scroll', onScroll)
   }, [onLoadOlder, flow, historyIdentity, historyCursor, pageCompletion, scrollRef])
+  const [rejectFollowUp, setRejectFollowUp] = React.useState<{ conversationKey: string | undefined; fromSlot: InterventionData } | null>(null)
+  React.useEffect(() => {
+    if (!rejectFollowUp) return
+    if (rejectFollowUp.conversationKey !== conversationKey || (slot && slot !== rejectFollowUp.fromSlot)) {
+      setRejectFollowUp(null)
+    }
+  }, [conversationKey, rejectFollowUp, slot])
+  const { onRejectFollowUp, ...interventionHandlers } = slotHandlers
+  const canOfferRejectFollowUp = Boolean(
+    slot && onRejectFollowUp
+      && slot.kind !== 'spend' && slot.kind !== 'question' && slot.kind !== 'missing-card' && slot.kind !== 'reject-reason',
+  )
+  const effectiveSlotHandlers = canOfferRejectFollowUp && slot
+    ? {
+      ...interventionHandlers,
+      onReject: (reason?: string) => {
+        interventionHandlers.onReject?.(reason)
+        if (!reason) setRejectFollowUp({ conversationKey, fromSlot: slot })
+      },
+    }
+    : interventionHandlers
+  const showRejectFollowUp = Boolean(!slot && rejectFollowUp && rejectFollowUp.conversationKey === conversationKey && onRejectFollowUp)
   const onComposerSubmit = composer?.onSubmit
   const submitAndFollow = React.useCallback((choice?: 'primary' | 'secondary') => {
     // 发出去的那句永远要看得见：他刚才翻在半路也拉回最新一条，接着跟（拍板 2）。
@@ -594,7 +618,20 @@ export function AgentPanelV4Panel({
         </div>
         {slot ? (
           <div className="shrink-0 px-2.5 pb-2">
-            <V4Intervention data={slot} spendConfirmRef={spendConfirmButton} labels={labels.intervention} {...(slotBody ? { body: slotBody } : {})} {...(slotWaiting === undefined ? {} : { waiting: slotWaiting })} {...slotHandlers} />
+            <V4Intervention data={slot} spendConfirmRef={spendConfirmButton} labels={labels.intervention} {...(slotBody ? { body: slotBody } : {})} {...(slotWaiting === undefined ? {} : { waiting: slotWaiting })} {...effectiveSlotHandlers} />
+          </div>
+        ) : showRejectFollowUp ? (
+          <div className="shrink-0 px-2.5 pb-2">
+            <V4RejectFollowUp
+              placeholder={t('agentPanelV4.rejectFollowUpPlaceholder')}
+              submitLabel={t('agentPanelV4.askSend')}
+              dismissLabel={t('agentPanelV4.dismissError')}
+              onSubmit={(text) => {
+                setRejectFollowUp(null)
+                onRejectFollowUp?.(text)
+              }}
+              onDismiss={() => setRejectFollowUp(null)}
+            />
           </div>
         ) : null}
         {queue?.length ? (
@@ -603,7 +640,7 @@ export function AgentPanelV4Panel({
             {queueHint ? <p className="px-1 pt-1 text-micro text-nomi-ink-60">{queueHint}</p> : null}
           </div>
         ) : null}
-        <div className={cn('flex shrink-0 flex-col px-2 pb-2.5', errorBanner ? 'gap-1.5' : 'gap-1', !slot && !queue?.length && 'pt-1.5')}>
+        <div className={cn('flex shrink-0 flex-col px-2 pb-2.5', errorBanner ? 'gap-1.5' : 'gap-1', !slot && !showRejectFollowUp && !queue?.length && 'pt-1.5')}>
           <div className="flex items-center justify-end px-1 empty:hidden">
             <V4ContextRing usage={context} labels={labels.context} />
           </div>

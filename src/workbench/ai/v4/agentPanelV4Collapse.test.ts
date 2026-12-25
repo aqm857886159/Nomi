@@ -98,6 +98,32 @@ describe('③ 同一个工具连着调 N 次 → 一行', () => {
     expect(group.trailing).toBe('agentPanelV4.toolGroupSomeFailed(1)')
     expect(group.status).toBe('output-available')
   })
+
+  it('被拒绝的工具组不写「全部完成」：区分全拒绝、混拒绝、混失败与已回答', () => {
+    const allDenied = collapseV4Flow([tool('运行命令', 'output-denied'), tool('运行命令', 'output-denied')], t)
+    const allDeniedGroup = allDenied[0]?.kind === 'process' ? allDenied[0].details?.[0]?.item : undefined
+    expect(allDeniedGroup).toMatchObject({ kind: 'tool-group', status: 'output-denied', trailing: 'agentPanelV4.toolGroupAllDenied' })
+
+    const mixedDenied = collapseV4Flow([tool('运行命令', 'output-available'), tool('运行命令', 'output-denied')], t)
+    const mixedDeniedGroup = mixedDenied[0]?.kind === 'process' ? mixedDenied[0].details?.[0]?.item : undefined
+    expect(mixedDeniedGroup).toMatchObject({ kind: 'tool-group', status: 'output-denied', trailing: 'agentPanelV4.toolGroupSomeDenied(1)' })
+    expect(mixedDeniedGroup?.kind === 'tool-group' && mixedDeniedGroup.trailing).not.toBe('agentPanelV4.toolGroupAllDone')
+
+    const mixedErrDenied = collapseV4Flow([tool('运行命令', 'output-error'), tool('运行命令', 'output-denied')], t)
+    const mixedErrDeniedGroup = mixedErrDenied[0]?.kind === 'process' ? mixedErrDenied[0].details?.[0]?.item : undefined
+    expect(mixedErrDeniedGroup).toMatchObject({
+      kind: 'tool-group',
+      status: 'output-denied',
+      trailing: 'agentPanelV4.toolGroupSomeFailed(1) · agentPanelV4.toolGroupSomeDenied(1)',
+    })
+
+    const answered = collapseV4Flow([
+      { kind: 'tool', receipt: { ...receipt('已回答', 'output-denied'), answered: true as const } },
+      { kind: 'tool', receipt: { ...receipt('已回答', 'output-denied'), answered: true as const } },
+    ], t)
+    const answeredGroup = answered[0]?.kind === 'process' ? answered[0].details?.[0]?.item : undefined
+    expect(answeredGroup).toMatchObject({ kind: 'tool-group', trailing: 'agentPanelV4.toolGroupAllDone' })
+  })
 })
 
 describe('② 过程自述折起来，最终回答摊开', () => {

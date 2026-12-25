@@ -23,7 +23,7 @@ import { capabilitySupportsUndo } from '../../../../electron/shared/agentCapabil
 //    它没有「不要」这个出口也成立——反问格本来就只有选项 chip，没有确认/不要（见下 `hasActions`）。
 import type { CapabilityEffectClass } from '../../../../electron/shared/agentCapabilities/capabilityContract'
 import { residentPlanShots, residentProposalParameters } from '../resident/residentExceptionProjections'
-import { readableToolName, readableToolPreview } from '../resident/residentToolDisplay'
+import { isCanvasDeleteToolName, isShellCommandToolName, readableToolName, readableToolPreview } from '../resident/residentToolDisplay'
 import { parseQuestionSheet, type V4QuestionAsk, type V4QuestionOption, type V4QuestionSheet } from './agentPanelV4Question'
 import type { InterventionData, PlanRow, V4InterventionKind } from './agentPanelV4Types'
 import { useTranslation } from 'react-i18next'
@@ -32,7 +32,6 @@ import { selectCanvasNodeById } from '../../generationCanvas/store/canvasNodeGen
 import { formatStoryboardShotLabel, storyboardLabelSource } from '../../generation/list/storyboardLabels'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { resolveStoryboardShotLabel } from '../../../../electron/shared/canvas/storyboardShotLabel'
-import { isCanvasDeleteToolName } from '../resident/residentToolDisplay'
 
 type Translate = (key: string, options?: Record<string, unknown>) => string
 
@@ -199,11 +198,20 @@ export function projectV4Intervention(
   // 可点的 chip——那个槽的出口是确认 / 不要，多一排能点的东西等于多一个说不清的答案。
   const options: readonly V4QuestionOption[] = ask?.options ?? []
   const badge = capabilitySupportsUndo(source.toolName, source.args) && (kind === 'approval-irreversible' || kind === 'approval-reversible') ? labels.reversible : badgeOf(kind, labels)
+  const isCommand = isShellCommandToolName(source.toolName)
+  const command = isCommand
+    ? Object.freeze({
+      text: typeof record.command === 'string' ? record.command : '',
+      toggleLabel: t('agentPanelV4.commandShow'),
+      disclaimer: t('agentPanelV4.commandReferenceOnly'),
+    })
+    : undefined
   const base = {
     kind,
     title: titleOf(kind, source, labels, t),
     ...(badge ? { badge } : {}),
     ...(summaryParts.length ? { summary: summaryParts.join('\n\n') } : {}),
+    ...(command ? { command } : {}),
     ...(params.length ? { params } : {}),
     ...(options.length ? { options } : {}),
     ...(questions ? { questions } : {}),

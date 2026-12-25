@@ -1,4 +1,4 @@
-import { laneExecutionFields, laneToolModelDescription, type LaneToolEffect } from '../shared/agentLane/laneToolContract.js';
+import { isLaneCommand, laneExecutionFields, laneToolModelDescription, type LaneToolEffect } from '../shared/agentLane/laneToolContract.js';
 // Agent lane · **把 pi 自带的 coding 工具原样接进来**，一个执行器都不自研（`pi-coding-agent@1.7.0`）。
 //
 // 1.7.0 起 `pi-agent-core` 的 `AgentTool.execute(id, params, signal, onUpdate)` 与 `pi-coding-agent`
@@ -28,8 +28,8 @@ export const LANE_CODING_TOOL_EFFECTS: Readonly<Record<AnyLaneCodingToolName, La
   ls: 'read',
   edit: 'reversible_local',
   write: 'reversible_local',
-  bash: 'reversible_local',
-  powershell: 'reversible_local',
+  bash: 'irreversible',
+  powershell: 'irreversible',
 };
 
 const SECRET_ENV_NAME = /(^|_)(KEY|TOKEN|SECRET|CREDENTIALS?|PASSWORD|PASSWD|AUTH|APIKEY|SESSION)($|_)|API_?KEY/i;
@@ -252,12 +252,39 @@ function withBashTimeout(operations: LaneBashOperations, ceilingMs: number): Lan
   };
 }
 
+const SHELL_SUMMARY_PARAM = {
+  type: 'string',
+  description: 'Optional brief plain-language summary of what this command does for the confirmation card; never hide side effects, because the verbatim command is always shown for approval.',
+} as const;
+
+function withShellSummaryParam(parameters: object): object {
+  const schema = parameters as { properties?: Record<string, unknown>; [key: string]: unknown };
+  return {
+    ...schema,
+    properties: {
+      ...(schema.properties ?? {}),
+      summary: SHELL_SUMMARY_PARAM,
+    },
+  };
+}
+
+function stripShellSummary(params: unknown): unknown {
+  if (!params || typeof params !== 'object' || Array.isArray(params) || !('summary' in params)) return params;
+  const { summary: _summary, ...rest } = params as Record<string, unknown>;
+  return rest;
+}
+
 function annotatePiTool(tool: PiAgentTool): LaneNativeTool {
   const name = LANE_WINDOWS_CODING_TOOL_NAMES.find((candidate) => candidate === tool.name);
   if (!name) throw new Error(`Lane tool ${tool.name} has no registered effect`);
   const effect = LANE_CODING_TOOL_EFFECTS[name];
+  const isCommand = isLaneCommand(tool.name);
   return {
     ...tool,
+    ...(isCommand ? {
+      parameters: withShellSummaryParam(tool.parameters),
+      execute: (toolCallId, params, signal, onUpdate) => tool.execute(toolCallId, stripShellSummary(params), signal, onUpdate),
+    } : {}),
     description: laneToolModelDescription(tool),
     promptGuidelines: [tool.description, ...(tool.promptGuidelines ?? [])],
     ...laneExecutionFields({ name: tool.name, effect, nextAction: 'none' }),
