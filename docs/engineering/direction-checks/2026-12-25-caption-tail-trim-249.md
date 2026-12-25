@@ -1,7 +1,7 @@
 # #249 方向检查｜镜头尾巴裁短后，原本整条在镜内的字幕仍留在镜内
 
 - 触发：`node scripts/fix-churn.mjs src/workbench/timeline/kernel/timelineFollow.ts` 命中——文件近 14 天 4 个 fix、目录 `src/workbench/timeline/kernel/` 近 14 天 22 个 fix、概念「改时间轴内容与存盘读写」近 14 天 19 个 fix、自写登记 `timeline-edit-operations`（`under-review`，`reviewBy: 2027-01-19`）近 30 天 23 个 fix。
-- 关联问题：`nomi-collab#249`（末镜 `90-180`、字幕 `100-140`，右裁到 `90-120` 后字幕仍拖到 `140`，末尾多出 20 帧空镜和字幕）。
+- 关联问题：`#249`（末镜 `90-180`、字幕 `100-140`，右裁到 `90-120` 后字幕仍拖到 `140`，末尾多出 20 帧空镜和字幕）。
 
 **这一处的全图在哪**　表外（沿用 [2026-12-22 复盘](2026-12-22-timeline-edit-rules-one-home.md) 的时间轴单内核结构）。所有拖边、`trim`（含 `ripple`）、`source-window` 都经 `src/workbench/timeline/kernel/timelineOperationRules.ts:399` 进入 `src/workbench/timeline/kernel/timelineFollow.ts:140` 的 `followShots`，再调用 `fitCaption`。注：当前 `src/workbench/timeline/timelineShortcuts.ts:53,150` 中 `W` 映射到 `remove-right`（按播放头删右侧片段），并非裁剪单段尾巴；本次只按 `#249` 裁定修唯一跟随边界 `fitCaption`。
 
@@ -14,7 +14,7 @@
 | 提交 / bug | 直接原因 | 类 |
 |---|---|---|
 | `252301b0bb`（初版 followShots） | `fitCaption` 在 `caption.startFrame < shot.endFrame` 时直接原样返回，未区分「原本整条在镜内」与「原本就跨镜」 | 归属边界信息丢失 |
-| `nomi-collab#249` | 右裁把 `90-180` 裁到 `90-120`，`100-140` 的字幕尾巴未收回到 `120` | 同上 |
+| `#249` | 右裁把 `90-180` 裁到 `90-120`，`100-140` 的字幕尾巴未收回到 `120` | 同上 |
 | `timelineFollow.test.ts:197,199` | 旧的 `TRIM_RIPPLE` 用例把 `tb 110-160` 漏到 `c 150-250` 视作正常 | 旧断言未锁住镜尾不变量 |
 
 ### 2. 为什么这一类会一直出现
@@ -32,7 +32,7 @@
 
 ### 4. 靶子独立性检查
 
-问题由 Windows 独立实测（`nomi-collab#249`）发现并由协调拍板规则；7 条回归用例直接对应 `#249` 的全部边界（末镜、后有镜头、不足半秒补齐、碰镜首封顶、原字幕短于半秒不拉长、跨镜不动、片尾独立字幕不动），「什么都不做」和「一律裁到镜尾」都会变红。
+问题由 Windows 独立实测（`#249`）发现并由协调拍板规则；7 条回归用例直接对应 `#249` 的全部边界（末镜、后有镜头、不足半秒补齐、碰镜首封顶、原字幕短于半秒不拉长、跨镜不动、片尾独立字幕不动），「什么都不做」和「一律裁到镜尾」都会变红。
 
 ### 5. 这一整块归谁（P0）
 
