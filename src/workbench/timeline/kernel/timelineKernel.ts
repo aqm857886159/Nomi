@@ -91,6 +91,7 @@ export function timelineRevision(timeline: TimelineState): string {
 }
 
 function keepShown<T extends { id: string }>(shown: T[], next: T[]): T[] {
+  if (shown === next) return shown
   const byId = new Map(shown.map((item) => [item.id, item]))
   const kept = next.map((item) => {
     const current = byId.get(item.id)
@@ -120,7 +121,8 @@ export function editTimeline<T extends TimelineState>(timeline: T, operations: r
   const baseline = input.readable ? normalizeKernelTimeline(timeline) : timeline
   let candidate = baseline
   const steps: T[] = []
-  const notes: Notes = { had: new Set(input.readable ? itemsOf(baseline).map(({ id }) => id) : []), yielded: new Map() }
+  const needsHad = operations.some((operation) => operation.kind === 'remove')
+  const notes: Notes = { had: new Set(needsHad && input.readable ? itemsOf(baseline).map(({ id }) => id) : []), yielded: new Map() }
   const refused = (errors: TimelineDiagnostic[]): TimelineEditResult<T> =>
     ({ ok: false, timeline, previewTimeline: candidate, diagnostics: errors, appliedOperationCount: errors[0]?.operationIndex ?? 0, steps, yielded: notes.yielded })
   if (!input.readable) return refused(input.findings.map((finding) => finding.diagnostic))
@@ -144,7 +146,7 @@ export function editTimeline<T extends TimelineState>(timeline: T, operations: r
     }
     if (errors.length > 0) return refused(errors.map((entry) => ({ ...entry, operationIndex })))
     steps.push(candidate)
-    if (operationIndex + 1 < operations.length) itemsOf(candidate).forEach(({ id }) => notes.had.add(id))
+    if (needsHad && operationIndex + 1 < operations.length) itemsOf(candidate).forEach(({ id }) => notes.had.add(id))
   }
   const left = [...overlaps].flatMap(([key, diagnostic]) => known.has(key) ? [diagnostic] : [])
   if (left.length > 0) return refused(left)

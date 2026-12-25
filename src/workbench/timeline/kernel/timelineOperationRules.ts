@@ -182,7 +182,7 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
     const shots = shotsOf(timeline)
     if (ripple && !shots.all.includes(clip)) refuse('trim_ripple_needs_shot', 'operation.ripple', `${clipId} is not a shot of its own, so no later shot follows its length`)
     const image = clip.type === 'image'
-    const captions = timeline.textClips.filter((item) => shotUnder(shots, item) === clip).length
+    const captions = timeline.textClips.filter((item) => item.startFrame >= clip.startFrame && item.startFrame <= clip.endFrame && shotUnder(shots, item) === clip).length
     // 变长多少（负数是变短），停在先碰到的那条边界上。现在的边永远算合法：老项目里已经重叠的片段也能照常裁。
     const wanted = edge === 'left' ? -deltaFrame : deltaFrame
     const least = Math.min(0, Math.max(1, captions) - clip.endFrame + clip.startFrame)
