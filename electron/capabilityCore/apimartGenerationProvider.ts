@@ -374,7 +374,7 @@ export function createCatalogGenerationProvider(options: CatalogGenerationProvid
     built: { method: string; url: string; headers: Record<string, string>; query: Record<string, unknown> },
     body: ProfileRequestBody | undefined,
     context: string,
-    retry?: { idempotencyKey: BoundIdempotencyKey; idempotencyHeader?: string; retryOnIdempotentFailure: true },
+    retry?: { idempotencyKey: BoundIdempotencyKey; idempotencyDeclaration?: HttpOperation["idempotency"]; retryOnIdempotentFailure: true },
   ): Promise<JsonRecord> => {
     try {
       // 方法名大小写由 requestJson 统一归一（与改动前的 toUpperCase 同一结果）。
@@ -490,7 +490,7 @@ export function createCatalogGenerationProvider(options: CatalogGenerationProvid
     // 才是这一刻按真 key 现渲染的。两者分开，正是「批准的是 A、发出去的是 B」的反面。
     const identity = boundIdempotencyKey ? { idempotencyKey: boundIdempotencyKey } : {};
     const payload = await send(selection.vendor, apiKey, built, sealed, `${selection.endpoint} submission`, boundIdempotencyKey ? {
-      idempotencyKey: boundIdempotencyKey, idempotencyHeader: declaration?.header, retryOnIdempotentFailure: true,
+      idempotencyKey: boundIdempotencyKey, idempotencyDeclaration: declaration, retryOnIdempotentFailure: true,
     } : undefined);
     const createMapping = isJsonRecord(selection.mapping.create.response_mapping) ? selection.mapping.create.response_mapping : null;
     const remote = profileAcceptanceIdentity(payload, selection.mapping.create, "").taskId;
