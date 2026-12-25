@@ -10,6 +10,7 @@ import { bundleProduct, openProductPage } from '../../design/productPage.testkit
 const HARNESS = `
 import React from 'react'
 import { createRoot } from 'react-dom/client'
+import { flushSync } from 'react-dom'
 import { Notifications } from '@mantine/notifications'
 import { NomiPreviewHost } from './src/design/previewHost'
 import WorkbenchEditor from './src/workbench/creation/WorkbenchEditor'
@@ -45,7 +46,7 @@ window.stamps = () => Object.fromEntries(store().workbenchDocuments.map((item) =
 window.open = (id) => store().setActiveDocumentId(id)
 window.remove = (id) => store().deleteWorkbenchDocument(id)
 window.addDocument = () => store().addWorkbenchDocument()
-window.typeDemo = async (story) => {
+window.typeDemo = async (story, switchAfter) => {
   const started = Date.now
   let delay = 0
   const seen = []
@@ -54,7 +55,10 @@ window.typeDemo = async (story) => {
     await playTypewriter({
       title: '引导', story, charMs: 15, shouldAbort: () => false,
       setDocument: document => {
+        const changeInstance = switchAfter && seen.at(-1) === switchAfter
+        if (changeInstance) flushSync(window.park)
         store().setWorkbenchDocument(document)
+        if (changeInstance) flushSync(window.show)
         seen.push(docToPlainText(document.contentJson))
         if (seen.at(-1) === '海边') delay = 1200
       },
@@ -271,6 +275,23 @@ describe('写作页：两篇文稿各是各的', () => {
     expect(await bodies()).toEqual({ ...before, [Object.keys(added)[0]]: '' })
     await press(REDO)
     expect(await bodies()).toEqual({ ...before, ...added })
+  })
+
+  it('回放换实例时接住前面已经写出的字，整篇只退一步，用户接写分开退', async () => {
+    const before = await bodies()
+    const story = '路过海边，风刚刚停。'
+    await call(`window.typeDemo(${JSON.stringify(story)}, "路过海边")`)
+    const added = Object.keys(await bodies()).find((id) => !(id in before))!
+    await page.locator(EDITOR).click()
+    await press('End')
+    await page.keyboard.insertText('续')
+    expect((await bodies())[added]).toBe(story + '续')
+    await press(UNDO)
+    expect((await bodies())[added]).toBe(story)
+    await press(UNDO)
+    expect(await bodies()).toEqual({ ...before, [added]: '' })
+    await press(REDO)
+    expect((await bodies())[added]).toBe(story)
   })
 
   it('创作页加载晚于播放时，挂载前留空，第一帧也能撤回', async () => {

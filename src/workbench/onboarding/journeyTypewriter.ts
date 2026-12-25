@@ -16,13 +16,15 @@ function delay(ms: number): Promise<void> {
 }
 
 // 一次播放是一笔外部写入。让编辑器只把这一篇、这一轮的相邻片段并起来。
-const active = new Map<string, { start: number; ready: boolean }>()
+const active = new Map<string, { start: number; ready: boolean; before: WorkbenchDocument['contentJson'] }>()
 export const typewriterStart = (documentId: string): number | undefined => active.get(documentId)?.start
 
-/** 只有这篇空稿的编辑器建好起点，才能送出第一个字。 */
-export function acknowledgeTypewriterDraft(documentId: string): void {
+/** 首次挂载与中途换实例都从同一篇空稿起步，不能把已写出的前缀当作原文。 */
+export function takeTypewriterBaseline(documentId: string): WorkbenchDocument['contentJson'] | undefined {
   const playback = active.get(documentId)
-  if (playback) playback.ready = true
+  if (!playback) return undefined
+  playback.ready = true
+  return playback.before
 }
 
 export async function playTypewriter(options: {
@@ -35,7 +37,7 @@ export async function playTypewriter(options: {
   const { story, title, setDocument, shouldAbort, charMs = CHAR_MS } = options
   if (!story || shouldAbort()) return
   const draft = buildStoryDocument('', title)
-  const playback = { start: draft.updatedAt, ready: false }
+  const playback = { start: draft.updatedAt, ready: false, before: draft.contentJson }
   active.set(draft.id, playback)
   try {
     setDocument(draft)

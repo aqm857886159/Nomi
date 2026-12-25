@@ -46,8 +46,8 @@ export type NomiEditorOwner<V> = {
   wholeWrites?: { followEnd: () => boolean }
   /** 一笔逐字回放的逻辑起点。按键、普通远端写入和其它稿子仍按各自的事务时间计算。 */
   externalWriteStart?: () => number | undefined
-  /** 这个实例已按目标文稿读取初值。异步供稿方可从这里开始送下一帧。 */
-  initialContentRead?: () => void
+  /** 正在回放时的原文。即使实例在中途重建，已播前缀也走下方的外部写入事务。 */
+  replayBaseline?: () => V | undefined
   /** 要让撤销记录活过实例的才给（文稿）。按那一版值的对象记：值换过就认不到；没人再用那个对象，记录跟着回收。 */
   leftUndo?: WeakMap<object, EditorState>
   /** 编辑器没开着时，此刻的值整个换掉过原来的：换之前的那一版。实例出生时补成一个撤销步，退一步就是它。 */
@@ -196,10 +196,11 @@ export function useNomiTiptapEditor<V>(options: NomiTiptapEditorOptions<V>, deps
       ...(onSelectionUpdate === undefined ? {} : { onSelectionUpdate }),
       onBeforeCreate: ({ editor: created }) => {
         ownerRef.current = nextOwnerRef.current
-        const truth = ownerRef.current.getSnapshot()
+        const baseline = ownerRef.current.replayBaseline?.()
+        const truth = baseline ?? ownerRef.current.getSnapshot()
         created.setOptions({ content: codecRef.current.toDoc(truth, created.schema) })
         sync.reset(codecRef.current.keyOf(truth))
-        ownerRef.current.initialContentRead?.()
+        if (baseline !== undefined) return
         const replaced = ownerRef.current.replaced?.()
         const left = ownerRef.current.leftUndo?.get(truth as object)
           ?? (replaced && stateAfterReplacing(created, codecRef.current.toDoc(replaced, created.schema), codecRef.current.toDoc(truth, created.schema)))
