@@ -34,18 +34,18 @@ const RESOLUTION_PRIME: ModelParameterControl = {
   type: "select",
   options: opt(["480P", "720P", "1080P", "4K"]),
   defaultValue: "1080P",
+  // Constraint lives on resolution (same pattern as veo31 enable_gif -> resolution) so HDR remains visible & selectable at default 1080P.
+  optionConstraints: [{ when: { key: "dynamic_range", value: "hdr" }, values: ["4K"] }],
 };
 const DYNAMIC_RANGE_PRIME: ModelParameterControl = {
   key: "dynamic_range",
   label: "动态范围",
   type: "select",
-  options: opt(["sdr", "hdr"]),
-  defaultValue: "sdr",
-  optionConstraints: [
-    { when: { key: "resolution", value: "480P" }, values: ["sdr"] },
-    { when: { key: "resolution", value: "720P" }, values: ["sdr"] },
-    { when: { key: "resolution", value: "1080P" }, values: ["sdr"] },
+  options: [
+    { value: "sdr", label: "SDR" },
+    { value: "hdr", label: "HDR" },
   ],
+  defaultValue: "sdr",
 };
 const DURATION: ModelParameterControl = { key: "duration", label: "时长(秒)", type: "number", options: [], min: 2, max: 45, defaultValue: 5 };
 const AUDIO: ModelParameterControl = { key: "audio", label: "生成音频", type: "boolean", options: [], defaultValue: true };
