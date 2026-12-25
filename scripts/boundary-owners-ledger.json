@@ -1430,6 +1430,26 @@
         "symbol": "generationTimelineHeight"
       },
       "reason": "生成页时间轴改成没拖过就贴着内容高，不再有一个固定的默认高度；由同一个文件里的这个函数按有内容的轨逐行相加，内边距、工具条、标尺和滚动条占位仍算在里面。"
+    },
+    {
+      "contract": "docs/fixes/2026-11-02-generation-lock-exit.root-cause.json",
+      "path": "electron/capabilityCore/appIntegrationCanvasShot.ts",
+      "symbol": "readCanvasOpenRuns",
+      "anchor": {
+        "path": "electron/capabilityCore/canvasShotAdmission.ts",
+        "symbol": "readCanvasAdmissions"
+      },
+      "reason": "画布单镜主进程按运行号合并正在提交和盘上占用，统一供节点准入与再发决策使用。已停住的脚本只进再发确认，不作为未结任务返回。"
+    },
+    {
+      "contract": "docs/fixes/2026-12-08-pr0-restart-retrieval-display-from-run.root-cause.json",
+      "path": "electron/capabilityCore/appIntegrationCanvasShot.ts",
+      "symbol": "readCanvasOpenRuns",
+      "anchor": {
+        "path": "electron/capabilityCore/canvasShotAdmission.ts",
+        "symbol": "readCanvasAdmissions"
+      },
+      "reason": "项目重开和事件同步仍从主进程取每笔运行号与开始时间。读取移到画布单镜准入模块，公开视图过滤只需再发确认的脚本。"
     }
   ],
   "retirements": [

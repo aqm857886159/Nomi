@@ -9,8 +9,10 @@
  * 摇没接住（没有窗口 / 渲染层报错）：盘上「没收尾」标记留着，打开项目时再摇；接住了才删标记。每个进程里一笔只成功摇一次。
  * 渲染层收它走和收自己等到的结局同一本账（按号进这一镜的运行记录），这里不判节点上该显示哪一张。
  */
-import { blockingReason, latestJob } from "./canvasShotResult";
-import { isCanvasRunId, CANVAS_RUN_PREFIX, markCanvasRunSettled } from "../productionRun/canvasShotRunIndex";
+import { blockingReason, latestJob, stalledScriptJob, unretrievedJob } from "./canvasShotResult";
+import type { CanvasReleasePayload } from "../shared/canvas/canvasResendDecide";
+import type { ProductionRunRepository } from "../productionRun/productionRunRepository";
+import { attachedCanvasRunId, canvasRunIdFor, isCanvasRunId, CANVAS_RUN_PREFIX, markCanvasRunSettled } from "../productionRun/canvasShotRunIndex";
 import type { GenerationAuthorizationProjectIdentity } from "../productionRun/prepareProductionGenerationAuthorization";
 import type { ProductionRun } from "../productionRun/productionRunTypes";
 import { jobAwaitsRetrieval } from "../shared/productionShotPhase";
@@ -43,19 +45,21 @@ export function createCanvasShotSettledBell(deps: CanvasShotSettledBellDeps) {
     const id = key(run.projectId, run.runId);
     const nodeId = run.origin.nodeId;
     if (!nodeId || ringing.has(id) || delivered.has(id)) return;
+    const stalled = stalledScriptJob(run);
     let projectRoot: string;
     let notice: CanvasShotSettledNotice;
     try {
       const { lease, projectRoot: root } = deps.identity(run.projectId);
       projectRoot = root;
-      notice = { projectId: run.projectId, immutableProjectUuid: lease.immutableProjectUuid, projectGeneration: lease.projectGeneration, nodeId, runRecordId: run.runId.slice(CANVAS_RUN_PREFIX.length) };
+      notice = { projectId: run.projectId, immutableProjectUuid: lease.immutableProjectUuid, projectGeneration: lease.projectGeneration, nodeId, runRecordId: run.runId.slice(CANVAS_RUN_PREFIX.length),
+        ...(stalled ? { stalledAt: Date.parse(run.createdAt) } : {}) };
     } catch (error) {
       logWarn("production-run", "canvas-shot-settled-bell-skipped", { runId: run.runId }, error);
       return;
     }
     ringing.add(id);
     void deps.notifySettled(notice).then(
-      () => { delivered.add(id); markCanvasRunSettled(projectRoot, run.runId); },
+      () => { delivered.add(id); if (!unretrievedJob(run)) markCanvasRunSettled(projectRoot, run.runId); },
       (error) => logWarn("production-run", "canvas-shot-settled-bell-unanswered", { runId: run.runId }, error),
     ).finally(() => ringing.delete(id));
   }
@@ -82,11 +86,42 @@ export function createCanvasShotSettledBell(deps: CanvasShotSettledBellDeps) {
     },
     /**
      * 盘上还挂着「没收尾」、Run 已经收尾（打开项目 / 放手时读到）：渲染层自己收尾时会先删标记，走到这里的是观察者收的那一笔
-     * 或者上次没摇成的——有结局就摇，接住了才删标记；没有要收的直接删。
+     * 或者上次没摇成的——有结局就摇，接住了才删标记；没拿到结果的付费单仍要保留再发警示。
      */
     settledOutside(projectRoot: string, runId: string, run: ProductionRun | null): void {
       if (hasOutcomeToLand(run) && !delivered.has(key(run.projectId, run.runId))) ring(run);
-      else markCanvasRunSettled(projectRoot, runId);
+      else if (!unretrievedJob(run)) markCanvasRunSettled(projectRoot, runId);
     },
+  };
+}
+
+type ReleaseIndex = Pick<Map<string, unknown>, "has" | "delete">;
+type ReleaseSources = Pick<CanvasShotSettledBellDeps, "identity"> & {
+  repository: () => Pick<ProductionRunRepository, "read">;
+  leases: ReleaseIndex;
+  consents: ReleaseIndex;
+  handOff: (projectId: string, runId: string) => void;
+};
+
+/** 只在准入标记归属明确时结掉放弃的那一笔。一般的放手仍走原来的交接。 */
+export function createCanvasShotRelease({ identity, repository, leases, consents, handOff }: ReleaseSources) {
+  return async function release(input: CanvasReleasePayload): Promise<void> {
+    const click = canvasRunIdFor(input.runRecordId);
+    const direct = leases.has(click) || consents.has(click) || repository().read(input.projectId, click)?.jobs.length;
+    const runId = direct ? click : await attachedCanvasRunId(identity(input.projectId).projectRoot, click);
+    if (input.dismiss) {
+      // 放弃的是这张卡上的这一笔。普通放手、在途、旧卡指向另一笔时都不能免确认。
+      const run = repository().read(input.projectId, runId);
+      const job = run && latestJob(run);
+      if (run && run.origin.nodeId === input.dismiss.nodeId && !blockingReason(run) &&
+          job && jobAwaitsRetrieval(job) && job.providerTaskId === input.dismiss.taskId) {
+        leases.delete(runId);
+        markCanvasRunSettled(identity(input.projectId).projectRoot, runId);
+      }
+      return;
+    }
+    leases.delete(runId);
+    consents.delete(runId);
+    handOff(input.projectId, runId);
   };
 }
