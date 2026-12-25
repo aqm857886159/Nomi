@@ -1,16 +1,16 @@
 [
   {
     "family": "suno-music",
-    "source": "https://docs.apimart.ai/en/api-reference/audios/suno/generation.md",
-    "latest": ["suno-v6", "suno-v6-wild", "suno-v6-mini"],
+    "source": "https://docs.apimart.ai/en/api-reference/audios/music/generation.md",
+    "latest": ["suno-v6", "suno-v6-wild", "suno-v6-mini", "suno-v6.1", "suno-v6.1-wild"],
     "previous": [],
     "retired": ["suno-v5.5"],
     "older": []
   },
   {
     "family": "suno-sounds",
-    "source": "https://docs.apimart.ai/en/api-reference/audios/suno/sounds.md",
-    "latest": ["suno-sounds-v6", "suno-sounds-v6-wild", "suno-sounds-v6-mini"],
+    "source": "https://docs.apimart.ai/en/api-reference/audios/music/sounds.md",
+    "latest": ["suno-sounds-v6", "suno-sounds-v6-wild", "suno-sounds-v6-mini", "suno-sounds-v6.1", "suno-sounds-v6.1-wild"],
     "previous": [],
     "retired": ["suno-sounds-v5.5"],
     "older": []

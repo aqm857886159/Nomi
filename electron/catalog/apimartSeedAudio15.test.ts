@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { priceQueryFromRequest } from "../ai/onboarding/vendorPriceRequest";
 import { quoteFinalRequest } from "../ai/onboarding/vendorPricePreview";
 import { PARAM_TRANSFORMS } from "./paramTranslate";
+import priceSnapshot from "./priceSnapshot.json";
 import { applyBuiltinSeeds } from "./seedBuiltins";
 import { buildProfileHttpRequest } from "./profileHttpRequest";
 import { modelReferenceSelection } from "./modelCatalogListing";
@@ -13,6 +14,7 @@ import { validateModeConstraints } from "../shared/videoCapabilities/crossFieldC
 import type { TaskRequest } from "../taskTypes";
 
 const pricing = JSON.parse(readFileSync(new URL("../../tests/fixtures/apimart/seed-audio-1-5-pricing.json", import.meta.url), "utf8"));
+const snapshotAsOf = priceSnapshot.vendors.apimart.asOf;
 
 function seeded() {
   return applyBuiltinSeeds({ version: 4, vendors: [], models: [], mappings: [], apiKeysByVendor: {} }, "2026-12-14T00:00:00.000Z").state;
@@ -60,7 +62,7 @@ describe("APIMart Seed Audio 1.5", () => {
     expect(text.body.audio_urls).toBeUndefined();
     expect(text.body.image_urls).toBeUndefined();
     expect(text.body.prompt).not.toBeUndefined();
-    expect(text.quote).toMatchObject({ kind: "upper-bound", origin: "snapshot", asOf: "2026-12-14" });
+    expect(text.quote).toMatchObject({ kind: "upper-bound", origin: "snapshot", asOf: snapshotAsOf });
     expect(text.quote && "usd" in text.quote && text.quote.usd).toBeCloseTo(0.9);
     expect(text.quote && "credits" in text.quote && text.quote.credits).toBeCloseTo(9);
   });
@@ -69,7 +71,7 @@ describe("APIMart Seed Audio 1.5", () => {
     const video = rendered("generate", { video_urls: ["https://example.com/clip.mp4"] });
     expect(video.query).toMatchObject({ audioTier: "reference-video", durationSec: 360 });
     expect(video.body.video_urls).toEqual(["https://example.com/clip.mp4"]);
-    expect(video.quote).toMatchObject({ kind: "upper-bound", origin: "snapshot", asOf: "2026-12-14" });
+    expect(video.quote).toMatchObject({ kind: "upper-bound", origin: "snapshot", asOf: snapshotAsOf });
     expect(video.quote && "usd" in video.quote && video.quote.usd).toBeCloseTo(5.4);
     expect(video.quote && "credits" in video.quote && video.quote.credits).toBeCloseTo(54);
     expect(pricing.data.price_per_minute).toBe(0.1875);
@@ -78,13 +80,13 @@ describe("APIMart Seed Audio 1.5", () => {
   it("does not invent a reserve for separation or dubbing", () => {
     const separate = rendered("separate", { audio_urls: ["https://example.com/mix.wav"] }, "speech and music");
     expect(separate.query).toBeNull();
-    expect(separate.quote).toMatchObject({ kind: "unknown", reason: "not-listed", asOf: "2026-12-14" });
+    expect(separate.quote).toMatchObject({ kind: "unknown", reason: "not-listed", asOf: snapshotAsOf });
     expect(separate.body.task_type).toBe("separate");
     expect(separate.body.audio_urls).toEqual(["https://example.com/mix.wav"]);
     expect(separate.body.audio_config).toBeUndefined();
     const dubbed = rendered("dubbing", { video_urls: ["https://example.com/talk.mp4"] }, "");
     expect(dubbed.query).toBeNull();
-    expect(dubbed.quote).toMatchObject({ kind: "unknown", reason: "not-listed", asOf: "2026-12-14" });
+    expect(dubbed.quote).toMatchObject({ kind: "unknown", reason: "not-listed", asOf: snapshotAsOf });
     expect(dubbed.body.prompt).toBeUndefined();
     expect(dubbed.body.dubbing_config).toMatchObject({ target_language: "zh", dialogue_enhancement: "off" });
   });
