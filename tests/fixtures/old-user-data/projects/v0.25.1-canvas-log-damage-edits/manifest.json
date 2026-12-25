@@ -1,0 +1,8 @@
+{
+  "release": "v0.25.1",
+  "sourceCommit": "ee69feca7ea48e292b619eb925a3aeb6141ec044",
+  "generator": "已发标签 v0.25.1 的源码构建，隔离资料目录、模拟钥匙串、不联网的真窗口里走一遍",
+  "steps": "裁剪、旋转、翻转、切四格、拼总览图、在画板里放一张图画几笔；正常退出再打开，改名 0.3 秒后强行退出，重开后再改几次名，正常退出。备份是做这些之前的那一版",
+  "projectId": "project-1798109417620-tzy38l",
+  "folder": "userData/Nomi Projects/canvas-log-damage-edits"
+}

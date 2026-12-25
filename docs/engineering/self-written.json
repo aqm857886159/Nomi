@@ -1991,6 +1991,10 @@
       "reason": "项目工作区：项目身份、清单、迁移的盘上形态"
     },
     {
+      "path": "electron/workspace/canvasLogDamageRepair.ts",
+      "reason": "项目工作区：修补 0.25.0 / 0.25.1 存坏的画布（0.30.0 起删）"
+    },
+    {
       "path": "electron/workspace/legacyProjectMigration.ts",
       "reason": "项目工作区：项目身份、清单、迁移的盘上形态"
     },
@@ -5038,10 +5042,6 @@
       "reason": "按画布镜头身份及出片结果选择可采纳镜头，复用分镜标号"
     },
     {
-      "path": "src/workbench/preview/timelineSubtitleTransitionContract.ts",
-      "reason": "按片段来源还原镜头并验收成片的连续镜头、字幕和显式转场"
-    },
-    {
       "path": "src/workbench/assets/Asset*",
       "reason": "素材库界面：项目素材的浏览、分组、拖入画布"
     },
@@ -5156,6 +5156,10 @@
     {
       "path": "src/workbench/project/documentSessionPort.ts",
       "reason": "项目：分类、封面、备份、创建流程"
+    },
+    {
+      "path": "src/workbench/project/lostTextNotice.ts",
+      "reason": "打开项目时提醒哪几张卡的字被 0.25.0 / 0.25.1 换掉了，弹出走现成的提示件（0.30.0 起删）"
     },
     {
       "path": "src/workbench/project/projectAgentLaneOpen.ts",

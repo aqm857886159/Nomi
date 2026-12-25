@@ -1,0 +1,180 @@
+{
+  "$comment": "打开被 0.25.0 / 0.25.1 改坏过的项目时的那句提醒，和参考区里失效那一格的英文（2026-12-25）。小的可见改动：没走 Claude Design 画布，用生产组件和现成提示件画真图交协调审。0.30.0 起随 src/workbench/project/lostTextNotice.ts 整块删。",
+  "board": "LostTextNotice",
+  "approvedOn": "2026-12-25",
+  "stage": "built",
+  "manifestOnly": true,
+  "approval": {
+    "status": "已拍板",
+    "date": "2026-12-25",
+    "approver": "Mac 协调（小的可见改动由协调自批，2026-12-14 决定）",
+    "quote": "「选 B，改两处：点了不收起，每点一次带到下一张还没补的卡，全补完自己消失，× 随时能关。按钮写『下一张』/『Next card』，定位用画布现成的『定位节点』功能，不新造。只剩一张时也用这两个字，不做变体。」「同意，照你写的走：发送前拦住、用不上的那张不拦。提示件不加第二句也对。」",
+    "canvas": "生产组件真图 11 张（不进仓库）：3 张卡 / 27 张卡名字最长 × 中英 × 常规窗与最窄窗 700×720，另有亮色一张",
+    "source": "PR 正文的「拍板图」与「验收证据」"
+  },
+  "designIntent": "旧版本把卡上的电话、邮箱、网址换成了占位字，原来的字找不回来。创作者不知道有字被换过，带着它去生成就白花钱。打开项目时说一句：几张卡、是哪几张、生成前补上，并能一张一张带过去。丢了的参考图不另外提醒，它在参考区自己就显示加载不出来，点生成时由现成的「参考素材本身有问题」拦在花钱之前。",
+  "priorArt": [
+    {
+      "kind": "same-surface",
+      "product": "剪映",
+      "url": "https://www.capcut.com/help/how-to-fix-export-issues",
+      "absent": "2026-12-25 查了 CapCut 帮助中心（capcut.com/help）里素材丢失、重新链接、导出报错几页：只在导出报错 10006 里写「重新链接导入的素材再导出」，没有「打开项目时发现有内容丢了」那一处的说明和截图。应用内要造一个坏项目才看得到，本线没看（缺口）。"
+    },
+    {
+      "product": "VS Code",
+      "layer": "interaction-ui",
+      "url": "https://code.visualstudio.com/docs/editing/editingevolved",
+      "takeaway": "一个键在当前文件的错误之间循环，到最后一个再回到第一个，说明一直摆着。",
+      "decisionImpact": "改变了按钮：不是「带去第一张」点完就收，而是「下一张」，点一次走一张，走到最后再回到最前面还没补的（lost.next）。",
+      "whatNotCopied": "不要快捷键、问题面板和错误码，创作者只看见一句话和一个按钮。"
+    },
+    {
+      "product": "Adobe Premiere Elements",
+      "layer": "interaction-ui",
+      "url": "https://helpx.adobe.com/premiere-elements/using/offline-files.html",
+      "takeaway": "打开项目发现素材不在了，当场说缺了什么，可以逐个找，也可以先不管照常打开（按搜索摘要，原页对本机返回 403）。",
+      "decisionImpact": "确认了在打开项目时说、点名是哪几张、随时能关；没学它的模态弹窗，项目照常能改（lost.notice）。",
+      "whatNotCopied": "不要弹窗、不要文件路径、不要「离线」这个概念。"
+    }
+  ],
+  "boundarySheet": [
+    {
+      "where": "提醒正文 · 卡很多",
+      "max": "27 张卡（造的项目里全部卡都丢了字；上限是画布上的卡数，没有别的上限）",
+      "source": "src/workbench/project/lostTextNotice.ts（NAMES_SHOWN = 3）",
+      "layout": "只列前 3 个名字，后面写「等 / and more」，张数照实写；其余靠「下一张」一张张带过去",
+      "board": "LostTextNotice",
+      "element": "lost.notice"
+    },
+    {
+      "where": "提醒正文 · 卡名最长",
+      "max": "每个名字 20 个字，超出截断加「…」",
+      "source": "src/workbench/project/lostTextNotice.ts（NAME_CHARS = 20）",
+      "layout": "最窄窗口 700×720 里正文折行，按钮和 × 都在，不出提示件",
+      "board": "LostTextNotice",
+      "element": "lost.notice"
+    },
+    {
+      "where": "参考区失效格 · 英文最长",
+      "max": "40×40 的格子里两行，每行放得下 5 个字母",
+      "source": "src/workbench/assets/AssetTile.tsx",
+      "layout": "「Can't load」折成两行，不切断；原来的「Image unavailable」放不下",
+      "board": "LostTextNotice",
+      "element": "lost.reference-tile"
+    }
+  ],
+  "components": [
+    "src/workbench/project/lostTextNotice.ts"
+  ],
+  "appearsIn": [
+    {
+      "place": "打开任何一个项目之后，窗口角上的提示件（创作 / 生成 / 预览三个页都看得到）",
+      "files": [
+        "src/workbench/project/projectPersistenceService.ts"
+      ],
+      "board": "LostTextNotice",
+      "element": "lost.notice"
+    }
+  ],
+  "functionCensus": [
+    {
+      "censusId": "LT-1",
+      "function": "知道哪几张卡的字被换过",
+      "before": "没有。卡上只见 «redacted»，不点开看不到",
+      "after": "lost.notice",
+      "placement": "direct",
+      "ifRemoved": "带着占位字去生成，钱花了，画面里没有电话或网址"
+    },
+    {
+      "censusId": "LT-2",
+      "function": "走到还没补的那张卡",
+      "before": "没有。只能在画布上一张张翻",
+      "after": "lost.next",
+      "placement": "direct",
+      "ifRemoved": "27 张卡里只看得见 3 个名字，剩下的找不到"
+    },
+    {
+      "censusId": "LT-3",
+      "function": "看出哪几张参考丢了",
+      "before": "有这一格，英文被切断成「unavailabl」",
+      "after": "lost.reference-tile",
+      "placement": "direct",
+      "ifRemoved": "知道发不出去，不知道该换哪张"
+    }
+  ],
+  "priorDecisions": [
+    {
+      "what": "通知先看原地，再看状态，视线之外才用提示件；提示件只带一个真动作",
+      "source": "docs/design/nomi-design-system.md §4.5",
+      "stillValid": "算数：丢了的参考在参考区原地显示，不再弹提醒；丢了的字在卡里面、打开时看不见，才用提示件"
+    },
+    {
+      "what": "提示件点了动作就收起",
+      "source": "src/ui/toast.tsx 现有行为",
+      "stillValid": "算数，默认不变；只有「下一张」这种要连着点的加了 keepOpenOnAction"
+    },
+    {
+      "what": "聊天和提醒只指路，修改回到东西自己的家里做",
+      "source": "docs/design/nomi-design-system.md §1.0",
+      "stillValid": "算数：提醒里不放输入框，带到那张卡上去补"
+    }
+  ],
+  "elements": [
+    {
+      "id": "lost.notice",
+      "region": "窗口角上的提示件",
+      "label": "「3 张卡里的电话、邮箱或网址被旧版本换成了 «redacted»，原来的字找不回来了，生成前请补上：开场文案、镜头 2、镜头 5」；警告色，不自动消失，补好一张张数和名字跟着少，全补完自己消失，× 随时能关",
+      "change": "added",
+      "states": [
+        "max-count",
+        "long-text",
+        "narrow",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/project/lostTextNotice.ts（现成提示件 src/ui/toast.tsx）",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "打开坏项目后提醒说对张数和名字",
+        "补好一张，张数和名字跟着少；全补完提醒自己消失；重开不再提醒",
+        "最窄窗口 700×720 中英两轨，按钮和 × 都看得见"
+      ]
+    },
+    {
+      "id": "lost.next",
+      "region": "提示件里的按钮",
+      "label": "按钮「下一张 / Next card」：点一次带到下一张还没补的卡，提醒不收起；只剩一张也写这两个字",
+      "change": "added",
+      "states": [
+        "zh-en",
+        "narrow",
+        "dark"
+      ],
+      "component": "src/workbench/project/lostTextNotice.ts（定位用现成的 viewNodeInCanvas；不收起用 src/ui/toast.tsx 的 keepOpenOnAction）",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "3 张卡连点三次，依次到三张",
+        "补好第二张再点，不再去第二张",
+        "人在创作页时点它，会切到生成页并带到那张卡"
+      ]
+    },
+    {
+      "id": "lost.reference-tile",
+      "region": "图片 / 视频卡的参考区",
+      "label": "失效的那一格：中文仍是「图已失效」，英文由「Image unavailable」改成「Can't load」",
+      "change": "changed",
+      "states": [
+        "error",
+        "zh-en"
+      ],
+      "component": "src/workbench/assets/AssetTile.tsx（文案在 src/i18n/locales/assetLibrary.ts）",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "两张坏的各占一格，字不切断，能单独删掉再放"
+      ]
+    }
+  ]
+}

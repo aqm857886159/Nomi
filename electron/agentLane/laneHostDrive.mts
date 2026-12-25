@@ -45,7 +45,6 @@ import { wrapTimedExecutableTools } from './lanePhaseTiming.mjs';
 import { createLaneStreamFn, laneErrorAssistant, isLaneNoAnswerTimeout, LANE_NO_ANSWER_MAX_RESENDS } from './laneProviderGuard.mjs';
 import { laneInputIntent, type LaneActiveRunMeta } from './laneInputIntent.mjs';
 import { laneOriginalText } from './laneOriginalInput.mjs';
-import type { createLaneRepeatedFailureTracker } from './laneRepeatedFailure.mjs';
 import type { OpenLaneOptions } from './laneRuntimePort.js';
 import type { LaneSession } from './laneSession.mjs';
 import { checkedExecutableTools, type LaneExecutableTool } from './laneTools.mjs';
@@ -83,7 +82,6 @@ export function createLaneHostDrive(deps: {
   compactionSettings: CompactionSettings;
   retryPolicy: RetryPolicy;
   turn: ReturnType<typeof createLaneTurnBudget>;
-  failures: ReturnType<typeof createLaneRepeatedFailureTracker>;
   toolInput: ReturnType<typeof createLaneToolInputBoundary>;
   gate: ReturnType<typeof createLaneApprovalGate> | undefined;
   toolAccessDenial: (toolName: string) => Promise<string | undefined>;
@@ -104,7 +102,7 @@ export function createLaneHostDrive(deps: {
 }) {
   const {
     laneName, session, sessionId, history, options, model, models, getThinkingLevel,
-    compactionSettings, retryPolicy, turn, failures, toolInput, gate, toolAccessDenial,
+    compactionSettings, retryPolicy, turn, toolInput, gate, toolAccessDenial,
     trace, registeredToolNames, initialPrompt, renderModelIndex, systemPromptForRun,
     pendingSteer, pendingFollowUp, consumedQueueIds,
     appendCustomDuringOrAfterRun, flushDeferredNotes, publish, isClosed, interrupted,
@@ -200,6 +198,7 @@ export function createLaneHostDrive(deps: {
     return drained;
   };
 
+  const refuseTool = (name: string, reason: string) => ({ block: true as const, reason: toolInput.refuse(name, reason) });
   const preflightTool = async (
     toolCallId: string,
     toolName: string,
@@ -209,13 +208,13 @@ export function createLaneHostDrive(deps: {
     const spec = options.tools.find((tool) => tool.name === toolName);
     const contract = spec ? capabilityContractById(modelToolCapabilityId(spec, args)) : undefined;
     const accessDenial = await toolAccessDenial(toolName);
-    if (accessDenial) return { block: true, reason: accessDenial };
+    if (accessDenial) return refuseTool(toolName, accessDenial);
     let forceConfirmation = false;
     if (liveOperation?.isRestartRecovery) {
       const tool = executableTools().find((t) => t.name === toolName);
       forceConfirmation = tool?.executionPolicy.kind === 'paid_or_external';
       if (forceConfirmation && !gate) {
-        return { block: true, reason: 'This action requires fresh user confirmation after restart; cannot auto-spend without an interactive gate.' };
+        return refuseTool(toolName, 'This action requires fresh user confirmation after restart; cannot auto-spend without an interactive gate.');
       }
     }
     const preflightSignal = signal ?? new AbortController().signal;
@@ -231,7 +230,7 @@ export function createLaneHostDrive(deps: {
     const revision = target === 'document' || target === 'timeline' ? consumedContext?.preconditions?.[target] : undefined;
     trace.phase?.approval(toolCallId, args, revision);
     if (gate) {
-      const exhausted = toolName === ASK_USER_VERB_NAME ? failures.exhausted() : undefined;
+      const exhausted = toolName === ASK_USER_VERB_NAME ? turn.batch.exhausted() : undefined;
       const askArgs = exhausted && isRecord(args)
         ? { ...args, askReason: { code: 'retry_exhausted', attempts: exhausted.attempts } }
         : args;
@@ -257,11 +256,11 @@ export function createLaneHostDrive(deps: {
       }
       if (!outcome.allow) {
         if (outcome.decision === 'cancelled' && outcome.cause !== 'restart' && signal?.aborted) {
-          return { block: true, reason: 'Tool execution was cancelled before completion.' };
+          return refuseTool(toolName, 'Tool execution was cancelled before completion.');
         }
         // Explicit feedback is the user's instruction for the next turn.
         const reason = outcome.decision === 'denied' ? outcome.reason : sanitizeCapabilityErrorText(outcome.reason);
-        return { block: true, reason: reason || toolFailureAdvice('gate_denied', {}).message };
+        return refuseTool(toolName, reason || toolFailureAdvice('gate_denied', {}).message);
       }
     }
 
@@ -304,7 +303,7 @@ export function createLaneHostDrive(deps: {
       const preflight = () => preflightTool(id, name, args, signal);
       return await (trace.phase ? trace.phase.observe(id, preflight) : preflight());
     } catch (error) {
-      return { block: true, reason: beforeToolRefusal(error) ?? renderLaneToolFailure(laneFailureOfThrown(name, error, { args })) };
+      return refuseTool(name, beforeToolRefusal(error) ?? renderLaneToolFailure(laneFailureOfThrown(name, error, { args })));
     } finally {
       trace.phase?.approved(id);
     }
@@ -457,7 +456,6 @@ export function createLaneHostDrive(deps: {
     if (event.type === 'tool_execution_end') {
       toolInput.endPreparingCall(event.toolCallId);
       trace.onToolEnd({ runId, toolCallId: event.toolCallId, toolName: event.toolName, isError: event.isError });
-      turn.onToolEnd(event.toolName, event.isError, registeredToolNames);
       if (liveOperation) {
         liveOperation.runningTools = liveOperation.runningTools.filter((t) => t.toolCallId !== event.toolCallId);
         publish();
@@ -468,6 +466,8 @@ export function createLaneHostDrive(deps: {
       if (event.message.role === 'system') return;
       turn.onMessageEnd(runId, event.message);
       if (event.message.role === 'assistant') {
+        // pi emits the complete assistant message before preparing any of its calls.
+        turn.beginToolBatch(event.message.content.filter(part => part.type === 'toolCall'), registeredToolNames);
         trace.onAssistantMessageEnd(runId, event.message);
       }
       let persistedMessage: AgentMessage = event.message;
@@ -484,7 +484,7 @@ export function createLaneHostDrive(deps: {
           // Unknown tools never enter pi's prepare/execute hooks.
           persistedMessage = {
             ...event.message, toolName: toolField(event.message.toolName) || 'unknown',
-            content: [{ type: 'text', text: 'This tool is unavailable. Next: Use a tool from the current tool list.' }],
+            content: [{ type: 'text', text: turn.unknownToolReply() }],
           };
         } else if (failure) {
           persistedMessage = {
@@ -518,6 +518,7 @@ export function createLaneHostDrive(deps: {
       return;
     }
     if (event.type === 'turn_end') {
+      toolInput.finishBatch();
       if (liveOperation) {
         liveOperation.runningTools = [];
       }
@@ -691,10 +692,11 @@ export function createLaneHostDrive(deps: {
 
   let recoveryAbortController: AbortController | null = null;
   if (interrupted.unpairedCalls.length > 0 && interrupted.assistantMessage) {
+    turn.beginToolBatch(interrupted.unpairedCalls, registeredToolNames);
     const controller = new AbortController();
     recoveryAbortController = controller;
     const recoveryPromise = replayInterruptedToolCalls({
-      laneName, session, history, interrupted, executableTools,
+      laneName, session, history, interrupted, executableTools, toolInput,
       runBeforeToolHook, cancelRestored: gate?.cancelRestored, flushDeferredNotes, publish, signal: controller.signal,
       driveOperation: (promptEntryIds, fromTipId) => driveOperation(promptEntryIds, fromTipId, { isRestartRecovery: true }),
     }).finally(() => {

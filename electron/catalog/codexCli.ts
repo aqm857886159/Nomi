@@ -9,7 +9,7 @@ import { contentTypeFromPath } from "../assets/assetPaths";
 import { contentTypeFromMagicBytes, extensionFromContentType } from "../assets/mediaTypes";
 import { mcpClientPlatform, resolveMcpClientHostRoot } from "../shared/mcpClientRegistry";
 import type { ProcessResponse, WriteAsset } from "./processOperation";
-import { materializeAssetToPath, toUrlList } from "./dreaminaInputFiles";
+import { materializeAssets, toUrlList } from "./dreaminaInputFiles";
 
 type CodexFinishedOutput = { code: number; stdout: string; stderr: string };
 type CodexSpawnInvocation = { command: string; args: string[] };
@@ -566,11 +566,7 @@ export async function startCodexImageOperation(input: CodexImageInput): Promise<
   mkdirSync(workDir, { recursive: true });
   const lastMessagePath = path.join(workDir, "last-message.txt");
   const startedAt = Date.now() - 1000;
-  const imagePaths: string[] = [];
-  for (const url of toUrlList(input.referenceImages)) {
-    const { filePath } = await materializeAssetToPath(url, input.projectId, workDir);
-    if (filePath) imagePaths.push(filePath);
-  }
+  const imagePaths = (await materializeAssets(toUrlList(input.referenceImages), workDir)).map((file) => file.filePath);
   const args = [
     "-c", "service_tier='fast'",
     "--enable", "image_generation",

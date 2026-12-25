@@ -21,6 +21,8 @@ import { measureProjectOpenStage, measureProjectOpenStageSync } from './projectO
 import { sweepPersistedAssetDeletions } from '../assets/pendingAssetDeletions'
 import { logRendererError } from '../../desktop/rendererLog'
 import { announceQuarantine } from './projectQuarantineAnnounce'
+import { announceLostText } from './lostTextNotice'
+import { hasUnknownAddress } from '../../../electron/shared/canvas/canvasLogDamage'
 import { useWorkbenchStore } from '../workbenchStore'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 
@@ -189,7 +191,8 @@ export function createWorkbenchProjectPersistenceService(deps: Dependencies): Wo
     guard.assertCurrent()
     // 上次删掉的版本、App 直接退出没来得及删的文件：现在撤销日志是空的，没有哪一步能退回去了。
     // 不挡打开（清扫在后台走），判定读的是刚载入、含事件尾巴的整份项目内容（读不全就全部保留）。
-    if (upgraded.payload.pendingAssetDeletions?.length) {
+    // 画布上还有没补回来的坏地址 = 说不准哪个文件还在用，这次不清扫（0.30.0 起跟着 canvasLogDamage 一起删）。
+    if (upgraded.payload.pendingAssetDeletions?.length && !hasUnknownAddress(useGenerationCanvasStore.getState().nodes)) {
       void sweepPersistedAssetDeletions(upgraded.id, upgraded.payload.pendingAssetDeletions, () => {
         // 还是这个项目开着才存（清扫期间换了项目就不碰下一个项目的盘；那一笔下次打开再扫）。
         if (isGuardCurrent(guard)) useGenerationCanvasStore.getState().commitPersistedChange()
@@ -197,6 +200,7 @@ export function createWorkbenchProjectPersistenceService(deps: Dependencies): Wo
         .catch((error: unknown) => logRendererError('pending-asset-deletion-sweep-failed', error))
     }
     announceQuarantine(upgraded.id) // 打开时有项被隔离（读盘逐项判出来的）→ 提醒一次
+    announceLostText(upgraded.id)
     return upgraded
   }
 

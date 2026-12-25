@@ -1,0 +1,28 @@
+{
+  "name": "Tailwind token 与工作台基础样式及阴影别名唯一主人",
+  "subject": "design.tailwind-tokens",
+  "lifecycle": "live-interaction",
+  "authority_kind": "schema",
+  "trust_domain": "tooling",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "tailwind.config.ts",
+    "symbol": "workbenchBasePlugin"
+  },
+  "write_api": [
+    {
+      "path": "tailwind.config.ts",
+      "symbol": "workbenchBasePlugin"
+    },
+    {
+      "path": "tailwind.config.ts",
+      "symbol": "--workbench-shadow-md"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "scripts/tailwindTokens.test.mjs",
+  "allowed_consumers": [],
+  "since": "2026-12-25",
+  "notes": "合同 docs/fixes/2026-12-25-tailwind-token-consumers.root-cause.json：workbenchBasePlugin 定义运行时字体栈与基础规则，theme.extend.boxShadow 是阴影别名唯一来源；消费者组件不得手写无效 shadow-[var(--...)]。"
+}
