@@ -21,6 +21,7 @@ import {
   listProjects,
   normalizeProjectRecord,
   sanitizeName,
+  saveProject,
 } from "./repository";
 import { findRecentWorkspace } from "../workspace/workspaceRegistry";
 
@@ -82,6 +83,18 @@ describe("legacyProjectDirById（folder rename 自愈）", () => {
     if (prevEnv === undefined) vi.stubEnv("NOMI_PROJECTS_DIR", undefined);
     else vi.stubEnv("NOMI_PROJECTS_DIR", prevEnv);
     fs.rmSync(root, { recursive: true, force: true });
+  });
+
+  it("merges a view into the raw legacy record without filling timestamps or sanitizing names", async () => {
+    const dir = path.join(root, "legacy");
+    fs.mkdirSync(dir);
+    const file = path.join(dir, "project.json");
+    const shots = { zoom: 1, offset: { x: 1, y: 2 } };
+    const cast = { zoom: 0.5, offset: { x: -3, y: 4 } };
+    const raw = { id: "legacy-views", name: "My/Film", version: 1, payload: { categoryViewports: { shots } } };
+    fs.writeFileSync(file, JSON.stringify(raw));
+    await saveProject(raw.id, { viewportsOnly: true, payload: { categoryViewports: { cast } } });
+    expect(JSON.parse(fs.readFileSync(file, "utf8"))).toEqual({ ...raw, payload: { categoryViewports: { shots, cast } } });
   });
 
   it("按根 project.json 找到 legacy 项目目录", () => {

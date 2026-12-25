@@ -261,19 +261,26 @@ async function auditStandardCase(browser, testCase) {
     // 宽屏上演示盖住了宣传片位，整片从演示顶栏那颗按钮打开。
     if (zhFilmOnDisk) {
       await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }))
-      await page.frameLocator('.film-frame > iframe.live-demo').getByRole('button', { name: contentByLocale['zh-CN'].hero.play }).click()
+      const play = page.frameLocator('.film-frame > iframe.live-demo').getByRole('button', { name: contentByLocale['zh-CN'].hero.play })
+      const playProof = await proveProbe(play, 'the live demo offers full film playback')
+      await play.click()
       await page.waitForFunction(() => {
         const video = document.querySelector('.film-video')
         return Boolean(video && !video.paused && video.currentTime > 0.2)
       })
       assert(await page.locator('.film-video').evaluate((video) => !video.muted && video.controls), 'promo film plays with sound and controls once the user starts it')
-      assert((await page.locator('[data-film-play], [data-film-loop]').count()) === 0, 'the play control and the loop step aside once the film is playing')
+      await expectAbsent(page.locator('.film-frame > iframe.live-demo, [data-film-play], [data-film-loop]'), {
+        provenBy: playProof, message: 'the live demo, play control and loop step aside once the film is playing',
+      })
       await page.locator('.film-video').evaluate((video) => video.pause())
     }
 
     const pricingNavLink = page.locator('#nav-links a[href="/pricing"]')
     assert((await pricingNavLink.count()) === 1, 'pricing link lives in the desktop top bar')
-    assert((await page.locator('#nav-links a[href="#community"]').count()) === 0, 'community link moved out of the top bar')
+    await expectAbsent(page.locator('#nav-links a[href="#community"]'), {
+      provenBy: await proveProbe(pricingNavLink, 'desktop top bar contains pricing'),
+      message: 'community link moved out of the top bar',
+    })
     await page.locator('.footer a[href="#community"]').click()
     // 平滑滚动：等二维码真的进了视口，而不是睡一段固定时间。
     // 按页面的实际状态认码卡：群码没过期看群码卡；过期后页面只剩维护者码卡，就看它（不超时、不跳过）。
@@ -337,10 +344,16 @@ async function auditNoJavaScript(browser, pathName, locale, claim) {
   await page.goto(`${baseUrl}${pathName}`, { waitUntil: 'networkidle' })
   const h1 = (await page.locator('h1').textContent()) || ''
   const downloadTriggers = await page.locator('[data-download-nomi][href="#download-options"]').count()
-  const directDownloads = await page.locator('[data-direct-download][href*="/releases/latest/download/"]').count()
-  const releasesListing = await page.locator('a[href="https://github.com/aqm857886159/Nomi/releases/latest"]').count()
-  const heroGithub = await page.locator('[data-github-hero]').count()
-  const heroFilm = await page.locator('[data-open-dialog="launch-film"]').count()
+  const directDownloads = page.locator('[data-direct-download][href*="/releases/latest/download/"]')
+  await expectAbsent(page.locator('a[href="https://github.com/aqm857886159/Nomi/releases/latest"]'), {
+    provenBy: await proveProbe(directDownloads, 'no-JS page contains direct downloads'),
+    message: `${locale}: downloads bypass the Releases listing`,
+  })
+  const heroGithub = page.locator('[data-github-hero]')
+  await expectAbsent(page.locator('[data-open-dialog="launch-film"]'), {
+    provenBy: await proveProbe(heroGithub, 'no-JS hero contains the GitHub link'),
+    message: `${locale}: hero has no script-dependent film dialog trigger`,
+  })
   const posterVisible = await page.locator('.film-frame > img').isVisible()
   const filmPlay = page.locator('.film-frame [data-film-play]')
   const filmHref = (await filmPlay.count()) ? await filmPlay.getAttribute('href') : null
@@ -350,11 +363,11 @@ async function auditNoJavaScript(browser, pathName, locale, claim) {
   const installGuide = (await page.locator('.download-fallback [data-mac-install-guide]').textContent()) || ''
   assert(h1.includes(claim), `${locale}: no-JS H1 remains`)
   assert(
-    downloadTriggers === 3 && directDownloads >= 3 && releasesListing === 0,
+    downloadTriggers === 3 && (await directDownloads.count()) >= 3,
     `${locale}: no-JS direct downloads remain without a Releases detour`,
   )
   const filmOnDisk = locale === 'zh-CN' ? zhFilmOnDisk : onDisk(shared.promoFilm.en)
-  assert(heroGithub === 1 && heroFilm === 0 && posterVisible && (filmOnDisk ? filmHref === shared.promoFilm[locale] : filmHref === null), `${locale}: no-JS hero keeps the GitHub path, the poster, and a plain link to the film when it exists`)
+  assert((await heroGithub.count()) === 1 && posterVisible && (filmOnDisk ? filmHref === shared.promoFilm[locale] : filmHref === null), `${locale}: no-JS hero keeps the GitHub path, the poster, and a plain link to the film when it exists`)
   assert(qrOk && business > 0, `${locale}: no-JS QR cards and project paths remain`)
   assert(
     installGuide.includes('xattr -dr com.apple.quarantine') && /official|官方/.test(installGuide),

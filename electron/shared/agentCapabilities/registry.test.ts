@@ -52,21 +52,16 @@ void missingEffectClassMustFail;
 it("derives fresh storyboard review from operation metadata without making ordinary canvas writes require review", () => {
   for (const operation of ["propose_storyboard_plan", "patch_shots"]) {
     expect(capabilityPlanReviewOf(CANVAS_WRITE_CAPABILITY, { operation }))
-      .toEqual({ requiresPlanReview: true, planReviewAllowsReuse: false });
+      .toEqual({ requiresPlanReview: true });
   }
   // 退役名不是工具：`nomi_storyboard_write` 解析不到契约（不留兼容别名，拍板二.4）。
   expect(resolveCapabilityAlias("nomi_storyboard_write")).toBeUndefined();
   expect(capabilityPlanReviewOf(CANVAS_WRITE_CAPABILITY, { operation: "set_node_prompt" }))
-    .toEqual({ requiresPlanReview: false, planReviewAllowsReuse: true });
-  expect(capabilityPlanReviewOf(TIMELINE_WRITE_CAPABILITY, {}))
-    .toEqual({ requiresPlanReview: true, planReviewAllowsReuse: true });
-  // 真实测试 ④：撤销不是一份要先读的编辑计划；认不出的 operation 仍按整体复审（fail-closed）
-  expect(capabilityPlanReviewOf(TIMELINE_WRITE_CAPABILITY, { operation: "apply_edit_plan" }))
-    .toEqual({ requiresPlanReview: true, planReviewAllowsReuse: true });
-  expect(capabilityPlanReviewOf(TIMELINE_WRITE_CAPABILITY, { operation: "undo_timeline_edit" }))
-    .toEqual({ requiresPlanReview: false, planReviewAllowsReuse: true });
-  expect(capabilityPlanReviewOf(TIMELINE_WRITE_CAPABILITY, { operation: "bogus" }))
-    .toEqual({ requiresPlanReview: true, planReviewAllowsReuse: true });
+    .toEqual({ requiresPlanReview: false });
+  // 时间轴的编辑与撤销都不先问：改完高亮、一键撤得回。
+  for (const operation of ["apply_edit_plan", "undo_timeline_edit"]) {
+    expect(capabilityPlanReviewOf(TIMELINE_WRITE_CAPABILITY, { operation })).toEqual({ requiresPlanReview: false });
+  }
 });
 
 describe("capability contract registry", () => {
@@ -163,7 +158,7 @@ describe("capability contract registry", () => {
       "write_script", "nomi_document_edit", "insert_at_cursor",
       "nomi_export_job", "inspect_export_job", "export_video", "export_timeline",
       "read_timeline", "inspect_timeline_range",
-      "edit_timeline", "nomi_timeline_edit", "apply_edit_plan",
+      "undo", "nomi_timeline_edit", "apply_edit_plan",
       "read_transcript", "nomi_transcript_read", "find_transcript",
       "get_production_run",
       "start_production_run", "revise_production_artifact", "search_library", "query_library",

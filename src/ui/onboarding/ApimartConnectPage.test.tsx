@@ -10,7 +10,9 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { MantineProvider } from '@mantine/core'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import i18n from '../../i18n'
-import { nomiTheme } from '../../theme/nomiTheme'
+import { buildNomiTheme } from '../../theme/nomiTheme'
+import type { VendorReportedBalance } from '../../../electron/shared/contracts/vendorAccountBalance'
+import * as sharedDomains from '../../../electron/shared/vendorDomains'
 import { LibraryOnboardingHeroCard } from '../../workbench/library/LibraryOnboardingHeroCard'
 import { ApimartConnectPage } from './ApimartConnectPage'
 import { ApimartFineprintPopover } from './ApimartFineprintPopover'
@@ -27,7 +29,7 @@ import {
 
 function renderWithTheme(node: React.ReactElement): string {
   return renderToStaticMarkup(
-    <MantineProvider theme={nomiTheme}>
+    <MantineProvider theme={buildNomiTheme()}>
       {node}
     </MantineProvider>,
   )
@@ -43,6 +45,13 @@ describe('T-5 E0+S7b 首屏主卡与连接 APIMart 整窗大页', () => {
   afterEach(async () => {
     vi.unstubAllGlobals()
     await i18n.changeLanguage('zh-CN')
+  })
+
+  it('uses the shared primary and the exact mirror list for website registration', () => {
+    expect(sharedDomains.APIMART_PRIMARY_DOMAIN).toBe('apimart.ai')
+    expect(sharedDomains.APIMART_MIRROR_DOMAINS).toEqual(['apib.ai', 'aiuxu.com', 'aishuch.com'])
+    expect(new URL(APIMART_REGISTER_URL).hostname).toBe(sharedDomains.APIMART_PRIMARY_DOMAIN)
+    expect(APIMART_MIRROR_DOMAINS).toBe(sharedDomains.APIMART_MIRROR_DOMAINS)
   })
 
   it('出站链接与三个官方备用域均保留 Nomi 邀请码，且 1 秒防连点生效', () => {
@@ -279,7 +288,7 @@ describe('S6 · APIMart verification', () => {
     } finally { h.close() }
   })
 
-  const balance = (remainCredits: number | null, unlimited = false) => ({ remainCredits, reportedBalance: null, unlimited })
+  const balance = (remainCredits: number | null, unlimited = false): VendorReportedBalance => ({ remainCredits, reportedBalance: null, unlimited })
   const received = (accountBalance: ReturnType<typeof balance>, keyQuota: ReturnType<typeof balance> | null, checkedKeyId = 'original') => ({
     status: 'received' as const, checkedKeyId, accountBalance, keyQuota,
   })

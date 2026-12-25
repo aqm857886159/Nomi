@@ -1,7 +1,10 @@
-import type { TimelineClip } from '../timelineTypes'
+import type { TimelineClip, TimelineClipType, TimelineState } from '../timelineTypes'
 
-export const TIMELINE_MIN_SCALE = 0.35
 export const TIMELINE_MAX_SCALE = 16
+/** 只防除以零。能缩到多小由片长和面板宽算（minTimelineScale），这里不是下限。 */
+const TIMELINE_SCALE_EPSILON = 0.001
+/** 看全片时片子占面板的份额，右边留一点空，看得出片子到头了。 */
+const TIMELINE_FIT_SHARE = 0.92
 
 export function clampInteger(value: unknown, min: number, max = Number.MAX_SAFE_INTEGER): number {
   const next = typeof value === 'number' ? value : Number(value)
@@ -12,7 +15,17 @@ export function clampInteger(value: unknown, min: number, max = Number.MAX_SAFE_
 export function clampTimelineScale(value: unknown): number {
   const next = typeof value === 'number' ? value : Number(value)
   if (!Number.isFinite(next)) return 1
-  return Math.min(TIMELINE_MAX_SCALE, Math.max(TIMELINE_MIN_SCALE, next))
+  return Math.min(TIMELINE_MAX_SCALE, Math.max(TIMELINE_SCALE_EPSILON, next))
+}
+
+/** 「看全片」：这么长的片子，在这么宽的面板里一屏放得下的缩放。片长或面板宽还不知道时是 1。 */
+export function fitTimelineScale(durationFrame: number, viewportWidth: number): number {
+  return durationFrame > 0 && viewportWidth > 0 ? clampTimelineScale((viewportWidth * TIMELINE_FIT_SHARE) / durationFrame) : 1
+}
+
+/** 能缩到多小：整条片都看得见为止；片子不到一分钟时，仍能缩到看得见一分钟，好往后面摆东西。 */
+export function minTimelineScale(durationFrame: number, viewportWidth: number, fps: number): number {
+  return viewportWidth > 0 ? fitTimelineScale(Math.max(durationFrame, fps * 60), viewportWidth) : TIMELINE_SCALE_EPSILON
 }
 
 export function frameToPixel(frame: number, scale: number): number {
@@ -49,6 +62,10 @@ export const moveTo = <T extends Span>(clip: T, startFrame: number): T =>
   startFrame === clip.startFrame ? clip : withClipStartFrame(clip, startFrame)
 export const lastEndOf = (clips: readonly { endFrame: number }[]) => clips.reduce((end, clip) => Math.max(end, clip.endFrame), 0)
 
+/** 「加到末尾」是第几帧：画面接在最后一个画面后面，图片和视频算同一层；声音接在最后一段声音后面。 */
+export const appendFrame = ({ tracks }: Pick<TimelineState, 'tracks'>, type: TimelineClipType): number =>
+  lastEndOf(tracks.flatMap((track) => (track.type === 'audio') === (type === 'audio') ? track.clips : []))
+
 /** 互相叠着的几段合成一整段（老项目里有）；挨着不算叠着。插入和换次序都按整段算，不会插进一叠中间。 */
 export function blocksOf(clips: readonly Readonly<Span>[]): Span[] {
   const blocks: Span[] = []
@@ -71,50 +88,28 @@ export function insertionFrame(clips: readonly Readonly<Span>[], dropFrame: numb
   return frame - over.startFrame <= over.endFrame - frame ? over.startFrame : over.endFrame
 }
 
-/** Return the closest start that keeps a clip inside a non-overlapping gap. */
-export function nearestLegalStart(
-  others: readonly Readonly<Span>[],
-  length: number,
-  desiredStart: number,
-): number {
-  const desired = Number.isFinite(Number(desiredStart)) ? Math.max(0, Math.floor(Number(desiredStart))) : 0
-  const duration = Math.max(1, Number.isFinite(Number(length)) ? Math.floor(Number(length)) : 1)
-  const ranges: Array<[number, number]> = []
-  let cursor = 0
-  for (const other of [...others].sort((left, right) => left.startFrame - right.startFrame)) {
-    const start = Math.max(cursor, Math.floor(other.startFrame))
-    const end = Math.max(start, Math.floor(other.endFrame))
-    if (start - cursor >= duration) ranges.push([cursor, start - duration])
-    cursor = end
-  }
-  ranges.push([cursor, Number.MAX_SAFE_INTEGER])
-
-  let best = cursor
-  let bestDistance = Number.POSITIVE_INFINITY
-  for (const [low, high] of ranges) {
-    const candidate = Math.min(high, Math.max(low, desired))
-    const distance = Math.abs(candidate - desired)
-    if (distance < bestDistance) {
-      best = candidate
-      bestDistance = distance
-    }
-  }
-  return best
+/** 离想放的地方最近、又放得下这么长的开头。一样近就取靠前的。 */
+export function nearestLegalStart(others: readonly Readonly<Span>[], length: number, desiredStart: number): number {
+  const desired = clampInteger(desiredStart, 0)
+  const duration = clampInteger(length, 1)
+  const blocks = blocksOf(others)
+  return [0, ...blocks.map((block) => block.endFrame)].reduce((best, low, index) => {
+    const high = (blocks[index]?.startFrame ?? Infinity) - duration
+    const start = Math.min(high, Math.max(low, desired))
+    return high >= low && Math.abs(start - desired) < Math.abs(best - desired) ? start : best
+  }, Infinity)
 }
 
-function formatRulerLabel(frame: number, fps: number): string {
-  const totalSeconds = Math.floor(frame / fps)
-  const minutes = Math.floor(totalSeconds / 60)
-  const seconds = totalSeconds % 60
-  return `${minutes}:${String(seconds).padStart(2, '0')}`
-}
+/** 标尺每一档：写时间的大格、不写字的小格，单位秒。 */
+const RULER_STEPS = [[0.5, 0.1], [1, 0.5], [2, 1], [5, 1], [10, 2], [30, 10], [60, 10], [120, 30], [300, 60], [600, 120], [1800, 600]] as const
+/** 大格至少这么宽，写得下 `10:05.50` 还留得出空。 */
+const RULER_LABEL_WIDTH = 84
 
-function resolveTimelineRulerStep(fps: number, scale: number): number {
-  const pixelsPerSecond = frameToPixel(fps, scale)
-  if (pixelsPerSecond < 36) return fps * 10
-  if (pixelsPerSecond < 72) return fps * 5
-  if (pixelsPerSecond < 132) return fps * 2
-  return fps
+/** 这个缩放下标尺用哪一档：写得下时间的最细一档。单位帧，不取整（25 帧的半秒是 12.5 帧）。 */
+export function timelineRulerStep(fps: number, scale: number): { major: number; minor: number } {
+  const pixelsPerSecond = fps * clampTimelineScale(scale)
+  const [major, minor] = RULER_STEPS.find(([seconds]) => seconds * pixelsPerSecond >= RULER_LABEL_WIDTH) ?? RULER_STEPS[RULER_STEPS.length - 1]
+  return { major: major * fps, minor: minor * fps }
 }
 
 export function resolveTimelineRulerEndFrame(params: {
@@ -124,14 +119,4 @@ export function resolveTimelineRulerEndFrame(params: {
 }): number {
   const fps = Math.max(1, params.fps)
   return Math.max(fps * 10, params.durationFrame, params.playheadFrame)
-}
-
-export function buildTimelineRulerTicks(endFrame: number, fps: number, scale: number): Array<{ frame: number; label: string }> {
-  const maxFrame = Math.max(0, endFrame)
-  const step = resolveTimelineRulerStep(fps, scale)
-  const ticks: Array<{ frame: number; label: string }> = []
-  for (let frame = 0; frame <= maxFrame && ticks.length < 360; frame += step) {
-    ticks.push({ frame, label: formatRulerLabel(frame, fps) })
-  }
-  return ticks
 }

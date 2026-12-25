@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import { findAppendFrame } from '../timelineMath'
 import type { TimelineClip } from '../timelineTypes'
-import { insertionFrame } from './timelineGeometry'
+import { appendFrame, insertionFrame } from './timelineGeometry'
 import { editTimeline, type TimelineOperation } from './timelineKernel'
 import { loadTimeline, type KernelTimeline } from './timelineSavedForm'
 
@@ -56,7 +55,7 @@ describe('place：默认滑到最近的空位', () => {
   })
 })
 
-describe('place：位置被占时的另外两种放法', () => {
+describe('place：位置被占时不滑走的两种放法', () => {
   const state = timeline([clip('a', 0, 100), clip('b', 100, 200), clip('c', 260, 300)])
 
   it('refuse：只放指定那一帧，被占就拒绝', () => {
@@ -67,9 +66,10 @@ describe('place：位置被占时的另外两种放法', () => {
     expect(spans(place(state, 300, { whenOccupied: 'refuse' }).timeline).at(-1)).toEqual(['n', 300, 420])
   })
 
-  it('push：后面的只往后推到刚好放得下，彼此间隔不变', () => {
-    expect(spans(place(state, 100, { whenOccupied: 'push' }).timeline)).toEqual([['a', 0, 100], ['n', 100, 220], ['b', 220, 320], ['c', 380, 420]])
-    expect(spans(place(state, 200, { whenOccupied: 'push' }).timeline)).toEqual([['a', 0, 100], ['b', 100, 200], ['n', 200, 320], ['c', 320, 360]])
+  it('插进次序：后面的只往后推到刚好放得下，彼此间隔不变', () => {
+    const insert = (startFrame: number) => editTimeline(state, [{ kind: 'place', sequence: [{ clip: clip('n', 0, 120) }], startFrame }]).timeline
+    expect(spans(insert(100))).toEqual([['a', 0, 100], ['n', 100, 220], ['b', 220, 320], ['c', 380, 420]])
+    expect(spans(insert(200))).toEqual([['a', 0, 100], ['b', 100, 200], ['n', 200, 320], ['c', 320, 360]])
   })
 })
 
@@ -81,9 +81,18 @@ describe('insertionFrame（插在哪一帧）', () => {
   })
 })
 
-describe('findAppendFrame（贴尾追加）', () => {
-  it('等于末尾 clip 的 endFrame；空轨为 0', () => {
-    expect(findAppendFrame(videoTrack(timeline([])))).toBe(0)
-    expect(findAppendFrame(videoTrack(timeline([clip('a', 0, 240), clip('b', 300, 400)])))).toBe(400)
+describe('appendFrame（加到末尾）', () => {
+  const lanes = loadTimeline({ tracks: [
+    { id: 'imageTrack', type: 'image', clips: [{ ...clip('still', 400, 460), type: 'image' }] },
+    { id: 'videoTrack', type: 'video', clips: [clip('a', 0, 240), clip('b', 300, 400)] },
+    { id: 'audioTrack', type: 'audio', clips: [{ ...clip('music', 0, 900), type: 'audio' }] },
+  ] }).timeline
+
+  it('画面不分图片和视频，接在最后一个画面后面；声音接在声音后面', () => {
+    expect((['image', 'video', 'audio'] as const).map((type) => appendFrame(lanes, type))).toEqual([460, 460, 900])
+  })
+
+  it('还没有画面、没有声音：都从第 0 帧起', () => {
+    expect((['image', 'video', 'audio'] as const).map((type) => appendFrame(timeline([]), type))).toEqual([0, 0, 0])
   })
 })

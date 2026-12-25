@@ -1,12 +1,13 @@
 import type { ExportJobEvent, ExportJobSnapshot, ExportJobVerification } from '../../electron/export/exportJobManager'
+import type { FilmSheetReply, FilmSheetRequest } from '../../electron/shared/agentCapabilities/filmSheet'
 import type { DesktopMp4ExportResult } from '../../electron/shared/contracts/exportTypes'
 import type { UpdateEvent, UpdateReminderMemory, UpdateSnapshot } from '../../electron/shared/updateReminder'
 import type { WorkspaceFileListResult } from '../../electron/workspace/workspaceFileIndex'
 import type { WorkspaceSyncInspection } from '../../electron/shared/workspaceSyncContracts'
-import type { ProviderKind } from './providerKind'
 import type { ProjectDeleteIntent } from '../../electron/shared/projectDeleteIntent'
 import type { DesktopMediaBridge, DesktopVideoDepthBridge } from './bridgeMedia'
 import type { DeleteAssetResultOutcome } from '../workbench/assets/deleteAssetResult'
+import type { ExportableManifest } from '../workbench/export/exportTypes'
 import type { DesktopConnectorBridge } from './bridgeConnector'
 import type { McpClientProfile, McpClientUsage, McpInfo, McpInstallResult, McpMigrationResult, McpMigrationState, McpUninstallResult, McpVerifyResult } from './mcpBridgeTypes'
 import type { DesktopSettingsBridge } from './settingsBridge'
@@ -16,6 +17,7 @@ import type { ComfyCandidateTestPayload, ComfyCandidateTestResult } from './comf
 import type { CanvasReadSurfaceBridge } from '../../electron/shared/surfacePortBinding'
 import type { CapabilityApplyOutcome } from '../../electron/shared/capabilityApplyReply'
 import type { CanvasOpenRunEntry } from '../../electron/shared/canvas/canvasResendDecide'
+import type { CanvasRecoveryEvent } from '../../electron/shared/canvas/canvasRecoveryEvent'
 import type { CanvasScopeStamp } from '../../electron/shared/canvas/canvasNodeScopeSnapshot'
 import type { LaneBridge } from '../workbench/ai/lane/laneClient'
 import type { GenerationResolvePlanEnvelope, GenerationResolvePlanRequest } from '../../electron/shared/videoCapabilities/planResolutionContracts'
@@ -23,9 +25,8 @@ import type { UserPromptRestoreSnapshot } from '../../electron/shared/contracts/
 import type { ComfyuiCancelResult } from '../../electron/shared/contracts/comfyuiCancelResult'
 import type { CanvasResendDecidePayload, CanvasResendDecision } from '../../electron/shared/canvas/canvasResendDecide'
 export type { AssetLocalizationEvent } from '../../electron/shared/assets/assetLocalizationEvent'
-export type { ProviderKind }
-export type { DesktopAdapterModeResult, DesktopProviderAdapterRun, DesktopProviderRegistration } from './onboardingBridgeTypes'
-export type { ScreenshotHotkeyStatus, DesktopAssetDto, DesktopAssetFolder, DesktopAssetFoldersState } from './bridgeMedia'
+export type { DesktopAdapterModeResult, DesktopProviderAdapterRun } from './onboardingBridgeTypes'
+export type { ScreenshotHotkeyStatus, DesktopAssetDto, DesktopAssetFoldersState } from './bridgeMedia'
 export type { DesktopDirectorBridge, DesktopDirectorMobileEvent, DesktopDirectorMobileStatus } from './directorBridgeTypes'
 import type { DesktopDirectorBridge } from './directorBridgeTypes'
 
@@ -73,7 +74,7 @@ export type { DesktopMp4ExportResult }
 
 export type DesktopExportJobStartPayload = {
   projectId: string
-  manifest: unknown
+  manifest: ExportableManifest
   outputName?: string
 }
 
@@ -97,17 +98,13 @@ export type {
   DesktopBrowserViewBounds,
   DesktopBrowserAssetOverlayDockMode,
   DesktopBrowserChromeMenuItem,
-  DesktopBrowserChromeMenuResult,
   DesktopBrowserAssetOverlayRect,
   DesktopBrowserAssetOverlayCaptureRequest,
   DesktopBrowserAssetOverlayConfig,
-  DesktopBrowserAssetOverlayState,
   DesktopBrowserViewState,
-  DesktopBrowserResourceCaptureRect,
   DesktopBrowserResourceCaptureEvent,
   DesktopBrowserPromptCaptureEvent,
   DesktopBrowserTextPromptSaveEvent,
-  DesktopBrowserPromptReferenceResult,
 } from './bridgeBrowserTypes'
 import type { DesktopBrowserSurface } from './bridgeBrowserTypes'
 import type { DesktopAssetsSurface } from './bridgeAssetsSurface'
@@ -245,6 +242,9 @@ export type DesktopBridge = DesktopMediaBridge &
     cancel: (jobId: string) => Promise<{ ok: boolean }>
     onEvent: (callback: (event: ExportJobEvent) => void) => () => void
     showInFolder: (payload: { projectId: string; relativePath: string }) => Promise<{ ok: boolean }>
+    /** 看成片：渲染层备料，主进程用导出那份滤镜图画联系表、逐段量素材。 */
+    filmSheet: (request: FilmSheetRequest) => Promise<FilmSheetReply>
+    cancelFilmSheet: (requestId: string) => Promise<void>
   }
   tasks: {
     cancel?: (taskId: string) => Promise<{ ok: boolean }>
@@ -271,10 +271,10 @@ export type DesktopBridge = DesktopMediaBridge &
     comfyuiInterrupt?: (promptId: string) => Promise<ComfyuiCancelResult>
     onComfyuiProgress?: (callback: (event: unknown) => void) => () => void
   }
-  /** S5-a/b 画布事件 → 单写者日志仓库(seq/脱敏/截断在主进程单点);read 供 hydrate 尾部重放与轨迹。 */
+  /** S5-a/b 画布事件 → 单写者日志仓库(seq 与落盘在主进程单点);recoveryTail 供重开项目时接回画布。 */
   events?: {
     append: (projectId: string, events: unknown[]) => Promise<{ ok: boolean; count: number; lastSeq: number }>
-    read: (projectId: string, fromSeq: number) => Promise<{ ok: boolean; events: unknown[] }>
+    recoveryTail: (projectId: string, afterSeq: number) => Promise<CanvasRecoveryEvent[]>
     generationEtaStats?: (projectId: string) => Promise<{ ok: boolean; stats: unknown[] }>
   }
   /** 提示词库:主进程聚合公开仓库提示词(图/视频)+1h 缓存,renderer 取全量后本地过滤。

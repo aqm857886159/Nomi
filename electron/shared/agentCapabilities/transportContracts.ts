@@ -33,6 +33,8 @@ export type RuntimeToolDecision =
     issues?: readonly ToolInputIssue[]
     /** 生成起草期被拒的闭合原因（`generationProblem.ts`）：lane 把它挂进失败信封，面板按它说原因，遥测记它。 */
     problem?: GenerationProblem
+    /** 被拒时那一面现在的样子（时间轴被创作者改过时带），原样交给模型看，省得它再读一次。 */
+    now?: string
     /** Domain-level structured diagnostics (e.g. timeline move_overlap / stale_revision / clip_not_found). */
     diagnostics?: readonly CapabilityDiagnosticEntry[] }
 
@@ -66,11 +68,10 @@ export interface RuntimeUsage {
 
 export type RuntimeFinishReason = 'stop' | 'length' | 'toolUse' | 'error' | 'aborted'
 
-export interface RuntimeErrorFacts {
+export type RuntimeErrorFacts = {
   // `'step-limit'` 曾经在这里。它唯一的产地（`run.mts` 的第三层）已随本次改动删掉，
   // 留着一个没人再铸造的成员，只会让下一个人以为「到上限」是一类失败——而它不是失败，
   // 是一次停在预算边界上的正常收尾。
-  kind: 'http' | 'network' | 'timeout' | 'abort' | 'runtime'
   message: string
   code?: string
   status?: number
@@ -78,7 +79,11 @@ export interface RuntimeErrorFacts {
   url?: string
   /** 响应头之前 / 响应头之后第一段正文之前（模型在想）/ 正文开始之后两段之间。唯一手写处，看门狗与投影都从这里 derive。 */
   timeoutPhase?: 'first-token' | 'idle'
-}
+} & (
+  | { kind: 'http' | 'abort' | 'runtime' }
+  /** 没等到答复：请求到底出没出门，造这份事实的人必须当场说清（见 VendorErrorStructured.neverSent）。 */
+  | { kind: 'network' | 'timeout'; neverSent: boolean }
+)
 
 
 /** Approval correlation carried unchanged through domain adapters and receipt persistence. */
@@ -87,6 +92,3 @@ export type CanvasWriteApprovalAuthority = Readonly<{
   approvalId: string;
   actionHash: string;
 }>;
-
-export const AGENT_TOOL_PROFILES = ["creation", "generation", "storyboard", "timeline", "production"] as const;
-export type AgentToolProfile = (typeof AGENT_TOOL_PROFILES)[number];

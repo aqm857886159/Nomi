@@ -1,5 +1,7 @@
 // 失败动作在界面上「去哪儿」的唯一一份：图标、换个模型（打开某个范围里那颗模型下拉）、去模型接入。
 // 节点卡、分镜镜头行 / 参考卡、任务中心都从这里取，不各写一份 querySelector / CustomEvent。
+import { storedModelName } from '../generationCanvas/nodes/storedModelName'
+import { peekExactCatalogRowLabel } from '../../config/modelCatalogCache'
 import { IconListCheck, IconCode, IconListDetails, IconPhoto, IconRefresh, IconReplace, IconSettings, IconWand } from '@tabler/icons-react'
 import i18n from '../../i18n'
 import { isKnownVendor } from '../../config/knownVendors'
@@ -125,7 +127,7 @@ export function customCallTargetOf(meta: Record<string, unknown> | undefined): C
   if (isKnownVendor(rootVendorKey)) return null
   // 本地运行时两家没有「地址 + Key」形态，长不出兄弟连接（见门岗豁免名单）。
   if (rootVendorKey === 'dreamina' || rootVendorKey === 'codex-local' || isComfyuiVendorKey(vendorKey)) return null
-  return { vendorKey, modelKey, label: modelKey }
+  return { vendorKey, modelKey, label: peekExactCatalogRowLabel(vendorKey, modelKey) || storedModelName([{ meta }], vendorKey, modelKey) || i18n.t('generationCommon.parameters.originalModel') }
 }
 
 /** 「打开脚本」：打开这个模型的自定义调用脚本。 */

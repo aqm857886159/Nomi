@@ -7,12 +7,12 @@
   "fact_kind": "rule",
   "migration_status": "converged",
   "owner": {
-    "path": "scripts/pr-body-criteria.mjs",
+    "path": "scripts/lib/prBodyLines.mjs",
     "symbol": "checkDeferredPromises"
   },
   "write_api": [
     {
-      "path": "scripts/pr-body-criteria.mjs",
+      "path": "scripts/lib/prBodyLines.mjs",
       "symbol": "checkDeferredPromises"
     }
   ],

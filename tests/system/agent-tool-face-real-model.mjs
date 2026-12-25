@@ -43,6 +43,7 @@ const { composeLaneSystemPrompt } = await import('../../electron/agentLane/laneP
 // ── 夹具世界：一个有 6 镜 + 1 张角色卡 + 2 个空节点的项目。形状按契约的结果 schema 走（启动时先 parse，夹具不合法就不许开跑）。
 const { canvasReadResultSchema } = await import('../../electron/shared/agentCapabilities/canvasRead.ts')
 const { timelineReadResultSchema } = await import('../../electron/shared/agentCapabilities/timelineRead.ts')
+const { isTimelineTool } = await import('../../electron/shared/timeline/timelineTools.ts')
 const node = (id, kind, title, prompt, status, x, y, extra = {}) => ({ id, kind, title, prompt, status, position: { x, y }, hasResult: status === 'success', ...extra })
 const shots = [1, 2, 3, 4, 5, 6].map((i) => node(`shot-${i}`, i <= 3 ? 'keyframe' : 'video', `镜头 ${i}`, `第 ${i} 镜：海边小镇的清晨`, i === 4 ? 'running' : 'idle', i * 320, 0, { shotIndex: i }))
 const canvas = canvasReadResultSchema.parse({
@@ -58,7 +59,7 @@ const canvas = canvasReadResultSchema.parse({
 // 「用户刚开一个项目就说做一条片子」这件事，只有在空项目里才成立。
 const emptyCanvas = canvasReadResultSchema.parse({ nodes: [], edges: [], groups: [], selectedNodeIds: [] })
 const script = '海边小镇的清晨。林夏推开窗，风带着咸味。她拿起相机走向码头。渔船正要出海。她按下快门。一天开始了。'
-const timeline = timelineReadResultSchema.parse({ operation: 'read_timeline', revision: 'r1', fps: 30, scale: 1, playheadFrame: 0, durationFrames: 0, valid: true, tracks: [{ id: 'v1', type: 'video', label: 'V1', clips: [] }], textClips: [], transitions: [] })
+const timeline = timelineReadResultSchema.parse({ operation: 'read_timeline', revision: 'r1', fps: 30, scale: 1, playheadFrame: 0, durationFrames: 0, valid: true, pictures: [], sounds: [], textClips: [], transitions: [] })
 const models = [
   { modelId: 'gpt-image-2', kind: 'image', label: 'GPT Image 2', vendorKey: 'openai', modes: [{ modeId: 't2i', label: '文生图', params: [{ key: 'aspect_ratio', type: 'select', options: [{ value: '1:1' }, { value: '16:9' }, { value: '9:16' }] }] }] },
   { modelId: 'kling-2.1', kind: 'video', label: 'Kling 2.1', vendorKey: 'kling', modes: [{ modeId: 't2v', label: '文生视频', params: [{ key: 'duration', type: 'select', options: [{ value: '5' }, { value: '10' }] }] }, { modeId: 'i2v', label: '图生视频', params: [{ key: 'duration', type: 'select', options: [{ value: '5' }, { value: '10' }] }] }] },
@@ -97,15 +98,15 @@ function fakePorts(world = 'default') {
       if (input.operation === 'connect_canvas_edges') return { ...base, operation: input.operation, affectedNodeIds: [], affectedEdgeIds: ['e-1'], connectedCount: (input.edges ?? []).length, skippedEdges: [] }
       return { ...base, operation: input.operation, result: {} }
     } }),
-    ...createTimelineLaneTools({ read: async (input) => input.operation === 'read_timeline' ? timeline : { operation: 'inspect_timeline_range', revision: 'r1', startFrame: input.startFrame, endFrame: input.endFrame, tracks: [], textClips: [] } }),
+    ...createTimelineLaneTools({ read: async (input) => input.operation === 'read_timeline' ? timeline : { operation: 'inspect_timeline_range', revision: 'r1', startFrame: input.startFrame, endFrame: input.endFrame, pictures: [], sounds: [], textClips: [] } }),
     ...createExtendedLaneTools({ execute: async (call) => {
       const a = call.args ?? {}
+      if (isTimelineTool(call.toolName)) return { ok: true, result: { applied: true, revision: 'r2', changeId: 'undo-1' } }
       switch (call.toolName) {
         case 'draft_shots': return { ok: true, result: { operation: { operationId: a.operationId ?? 'op-1', state: 'draft', cardHidden: true, shots: (a.shots ?? []).map((s, i) => ({ shotId: s.shotId ?? `shot-${7 + i}`, candidate: { prompt: s.prompt } })) }, clamps: [] } }
         case 'generate': return { ok: true, result: { operation: { operationId: a.operationId, state: 'draft' }, shots: a.shotIds ?? ['shot-1'], nextAction: 'await_user' } }
         case 'check_job': return { ok: true, result: { operation: { operationId: a.jobId, state: 'submitted', progress: 40, spent: { amount: 0.2, currency: 'CNY' } } } }
         case 'cancel_job': return { ok: true, result: { operation: { operationId: a.jobId, state: 'cancelled' } } }
-        case 'edit_timeline': return { ok: true, result: { applied: true, revision: 'r2', changeId: 'undo-1' } }
         case 'undo': return { ok: true, result: { applied: true, revision: 'r1' } }
         case 'delete_from_canvas': return { ok: true, result: { applied: true, operation: 'delete_canvas_nodes', deletedNodeIds: a.nodeIds ?? [] } }
         case 'export_video': return { ok: true, result: { jobId: 'export-1', status: 'queued' } }

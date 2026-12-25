@@ -43,7 +43,8 @@ try {
   const expandRequest = walk.fixture.expectText({
     label: 'expand follows the Agent-chosen model',
     match: (body) => flattenRequestText(body).includes('扩写成一条'),
-    reply: { type: 'text', text: EXPANDED },
+    // 看到「正在写」以后才放它写完：一口气回完，机器一忙就看不见那一下。
+    reply: { type: 'hold' },
   })
   const rail = canvasAddBar(win)
   await clickOrFail(rail.locator('button[aria-label="添加文字节点"]'), '左缘「添加文字节点」')
@@ -58,6 +59,7 @@ try {
   const runningProof = await proveProbe(running, '进入运行：底部「正在写」')
 
   await recorded(expandRequest.received, 'expand request reached the text model')
+  expandRequest.release({ type: 'text', text: EXPANDED })
   await expect.poll(async () => (await editor.innerText()).trim(), { timeout: stationTimeout({ operations: 3 }), message: '扩写完成：正文变成扩写后的版本' }).toBe(EXPANDED)
   await expectAbsent(running, { provenBy: runningProof, message: '扩写完成后退出运行' }, stationTimeout({ operations: 1 }))
   const models = walk.fixture.requests.map((request) => request.body?.model)

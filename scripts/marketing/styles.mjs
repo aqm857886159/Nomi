@@ -4,6 +4,29 @@
 // 换行规则的唯一主人：下面 body 上那一条 `text-wrap: balance`（会继承，全站文字自动带上）。
 // 不用 pretty：Chromium 的 pretty 对中文只避免末行剩 1 个字，剩 2 个字照样出现（12-13 实测：不加 70 处、全 pretty 41、全 balance 16）；
 // 超过 6 行的段落 Chromium 自动退回普通换行。别在各个选择器上再单独写 text-wrap。
+// 三语页面顶栏有两个语言链接，提早使用同一套紧凑间距。
+const compactNav = `{
+  .site-header .nav, .nav-actions { gap: 8px; }
+  .wordmark { font-size: 20px; }
+  .locale { font-size: 13px; }
+  .nav-actions .button.small { padding: 8px 10px; font-size: 13px; }
+  .menu-toggle { padding: 6px 10px; font-size: 13px; }
+}`
+export const multilingualNavCss = `
+@media (max-width: 480px) ${compactNav}
+@media (max-width: 360px) {
+  .site-header .nav { padding-inline: 10px; }
+  .site-header .nav, .nav-actions { gap: 5px; }
+  .nav-actions .button.small, .menu-toggle { padding-inline: 7px; }
+}
+`
+export const japaneseTypography = `
+:root {
+  --font-serif: "Noto Serif JP", "Hiragino Mincho ProN", "Yu Mincho", serif;
+  --font-ui: Inter, "Hiragino Sans", "Yu Gothic", system-ui, sans-serif;
+}
+`
+
 /** 全站共用：设计 token、排版、按钮、页头、页脚、下载选项、弹窗、页底下载条。 */
 export const baseCss = `
 :root {
@@ -89,13 +112,7 @@ h2 { margin: 10px 0 0; font-size: clamp(32px, 4vw, 56px); line-height: 1.2; }
   .nav-links a { padding: 10px 0; font-size: 16px; }
 }
 @media (max-width: 640px) { .nav-try { display: none; } }
-@media (max-width: 380px) {
-  .site-header .nav, .nav-actions { gap: 8px; }
-  .wordmark { font-size: 20px; }
-  .locale { font-size: 13px; }
-  .nav-actions .button.small { padding: 8px 10px; font-size: 13px; }
-  .menu-toggle { padding: 6px 10px; font-size: 13px; }
-}
+@media (max-width: 380px) ${compactNav}
 
 .block { padding-block: 120px; border-top: 1px solid var(--line-soft); }
 @media (max-width: 760px) { .block { padding-block: 72px; } }

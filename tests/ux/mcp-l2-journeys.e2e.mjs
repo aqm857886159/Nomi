@@ -81,7 +81,7 @@ try {
       // In packaged mode app.isPackaged===true guards the fixture; opt back in
       // with the three-flag escape hatch (NOMI_E2E + NOMI_E2E_PRODUCTION_FIXTURE
       // + NOMI_E2E_PACKAGED_FIXTURE) so the export driver uses the fixture path
-      // instead of assertDraftFilmReady against the renderer timeline state.
+      // instead of reading the open project's timeline.
       ...(mcpRuntime ? { NOMI_E2E_PACKAGED_FIXTURE: '1' } : {}),
       NOMI_E2E_FIXTURE_BASE_URL: provider.origin,
       NOMI_E2E_FIXTURE_API_KEY: 'mcp-l2-loopback-key',
@@ -597,13 +597,11 @@ try {
   check(Boolean(posterBlock), 'C11 视频 artifact MCP content 带可显 poster')
 
   // C12: verify MCP timeline read + semantic timeline edit preview.
-  // Note: nomi_timeline_edit does not expose a video add-clip op (and full ProductionRun timeline artifact
-  // + export gate + ffmpeg.log is covered by production-mcp-journey.e2e.mjs).
+  // Full ProductionRun timeline artifact + export gate + ffmpeg.log is covered by production-mcp-journey.e2e.mjs.
   const timelineRead = await call(mcp, 'nomi_read', { target: 'timeline', projectId: c9ProjectId, leaseHandle: c9Lease })
   const timeline = resultTextJson(timelineRead)
-  const timelineTracks = Array.isArray(timeline.tracks) ? timeline.tracks : []
-  console.log('  C12 timeline summary=', JSON.stringify({ operation: timeline.operation, revision: timeline.revision, tracks: timelineTracks.map((track) => ({ type: track.type, clips: track.clips?.length, clipTypes: (track.clips || []).map((clip) => clip.type) })) }))
-  check(timeline.operation === 'read_timeline' && typeof timeline.revision === 'string', 'C12 nomi_read(target=timeline) 返回真实时间轴修订号')
+  console.log('  C12 timeline summary=', JSON.stringify({ operation: timeline.operation, revision: timeline.revision, pictures: timeline.pictures?.length, sounds: timeline.sounds?.length }))
+  check(timeline.operation === 'read_timeline' && typeof timeline.revision === 'string' && Array.isArray(timeline.pictures), 'C12 nomi_read(target=timeline) 返回真实修订号和画面列表')
   const timelinePreview = await call(mcp, 'nomi_timeline_edit', {
     projectId: c9ProjectId,
     leaseHandle: c9Lease,

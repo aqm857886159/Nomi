@@ -184,7 +184,7 @@ export async function runShotScopeJourney(journey, { walk, paid, brainLabel, exp
    */
   async function observeTurn(label, before) {
     const errorBar = win.locator(`${CANVAS_PANEL} ${ERROR_BAR}`)
-    const running = win.locator(`${CANVAS_PANEL} ${COMPOSER}[data-mode="running"]`)
+    const composers = win.locator(`${CANVAS_PANEL} ${COMPOSER}`)
     const strangers = win.locator(`${CANVAS_PANEL} ${APPROVAL_CARD}:not([data-kind="spend"])`)
     const watchedAt = Date.now()
     let outcome = { kind: 'timeout' }
@@ -196,7 +196,7 @@ export async function runShotScopeJourney(journey, { walk, paid, brainLabel, exp
           outcome = { kind: 'intervention', text: (await strangers.first().getAttribute('data-kind').catch(() => null)) ?? 'unknown' }
           return 'intervention'
         }
-        const idle = (await running.count()) === 0
+        const idle = await composers.evaluateAll((els) => els.length > 0 && els.every((el) => el.dataset.mode !== 'running'))
         const facts = transcriptFacts(readLaneTranscripts(projectRoot))
         if (idle && facts.finals > before.finals && facts.settled) { outcome = { kind: 'settled' }; return 'settled' }
         if (idle && Date.now() - watchedAt > 8_000 && (await errorBar.count())) {

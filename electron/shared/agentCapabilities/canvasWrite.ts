@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { resolveModelHandle, type ModelHandleRow } from "./modelHandle";
+import { resolveModelIdentity, type ModelHandleRow } from "./modelHandle";
 import type { CapabilityContract } from "./capabilityContract";
 import { jsonTolerantArray } from "./jsonArgTolerance";
 import { edgeAdmissionFactsForModels } from "../canvas/edgeAdmission";
@@ -32,17 +32,22 @@ const canvasNodeKindSchema = z.enum([
   "agent-artifact",
 ]);
 
-/** Resolve before creating any node. Persistence still uses the catalog identity. */
-export function plannedNodeIdentity(rows: readonly ModelHandleRow[], model: string) {
-  const hit = resolveModelHandle(rows, model);
-  if (!hit.ok) {
-    const ambiguous = hit.reason === "ambiguous";
+/**
+ * 「写的这个模型名是哪一个」只在这里答：要么就是这一个（回目录里的标准身份），要么不认识（带可选的几个）。
+ * 画布建节点、分镜方案写入口、外部助手落画布都走它；认出近似写法时落盘的是标准名，不是照抄的原字。
+ */
+export function plannedNodeIdentity(rows: readonly ModelHandleRow[], model: string, vendor?: string) {
+  const hit = resolveModelIdentity(rows, { modelId: model, vendor });
+  // 变体线上名是另一个价钱档，这里没有位置记它：不许落成基础款，让写的人点名要哪个。
+  if (!hit.ok || hit.variantId) {
+    const ambiguous = !hit.ok && hit.reason === "ambiguous";
+    const allowedValues = hit.ok ? [hit.handle] : hit.reason === "ambiguous" ? hit.handles : hit.nearest;
     throw Object.assign(new Error("Choose a full model name from nomi_read(target=models)."), {
       code: ambiguous ? "ambiguous_model_vendor" : "unknown_model_identity",
-      details: { allowedValues: ambiguous ? hit.handles : hit.nearest },
+      details: { allowedValues },
     });
   }
-  return { modelKey: hit.row.modelId, ...(hit.row.vendor && { vendor: hit.row.vendor }) };
+  return { modelKey: hit.row.modelId, ...(hit.row.vendor && { vendor: hit.row.vendor }), ...(hit.modeId && { modeId: hit.modeId }) };
 }
 
 export const plannedNodeSchema = z
@@ -251,13 +256,6 @@ const storyboardPatchShotsInputSchema = z
   })
   .strict();
 
-const arrangeStoryboardActionInputSchema = z
-  .object({
-    operation: z.literal("arrange_storyboard_to_timeline"),
-    nodeIds: jsonTolerantArray(z.array(canonicalIdSchema).min(1).max(48)),
-  })
-  .strict();
-
 const stagingReferenceActionInputSchema = z
   .object({
     operation: z.literal("create_staging_reference"),
@@ -339,7 +337,6 @@ const canvasNodeWriteInputUnion = z.discriminatedUnion("operation", [
 const storyboardWriteInputUnion = z.discriminatedUnion("operation", [
   storyboardPlanActionInputSchema,
   storyboardPatchShotsInputSchema,
-  arrangeStoryboardActionInputSchema,
 ]);
 
 const shotReferenceWriteInputUnion = z.discriminatedUnion("operation", [
@@ -415,7 +412,6 @@ const connectCanvasEdgesPiInputSchema = connectCanvasEdgesInputSchema
   });
 const tidyCanvasPiInputSchema = tidyCanvasInputSchema.omit({ operation: true });
 const storyboardPlanActionPiInputSchema = storyboardPlanActionInputSchema.omit({ operation: true });
-const arrangeStoryboardActionPiInputSchema = arrangeStoryboardActionInputSchema.omit({ operation: true });
 const stagingReferenceActionPiInputSchema = stagingReferenceActionInputSchema
   .omit({ operation: true })
   .superRefine((value, context) => {
@@ -463,7 +459,6 @@ const CANVAS_WRITE_OPERATION_ROUTES = Object.freeze({
   tidy_canvas: "live_renderer",
   propose_storyboard_plan: "live_renderer",
   patch_shots: "live_renderer",
-  arrange_storyboard_to_timeline: "live_renderer",
   create_staging_reference: "live_renderer",
   create_camera_move: "live_renderer",
 } as const satisfies Record<CanvasWriteOperation, "headless" | "live_renderer">);
@@ -488,14 +483,12 @@ export function isCanvasWriteLiveRendererOperation(operation: unknown): operatio
 }
 
 /**
- * 对外 MCP 在协议边界先问真人一次的画布写：它们改的是用户的分镜 / 时间轴（可撤，但仍是用户的活）。
+ * 对外 MCP 在协议边界先问真人一次的画布写：它们改的是用户的分镜（可撤，但仍是用户的活）。
  * 客户端能弹表单且 Nomi 开着时，先在聊天里问；问不了就照原样放行（与 patch_shots 同一条规矩）。
- * 时间轴落地（arrange）并入这里，是因为 nomi_timeline_edit 的 apply 本来就要宿主批准——不能让同一件事从画布写绕开它。
  */
 export const CANVAS_WRITE_ELICIT_FIRST_OPERATIONS = Object.freeze([
   "patch_shots",
   "propose_storyboard_plan",
-  "arrange_storyboard_to_timeline",
 ] as const satisfies readonly CanvasWriteOperation[]);
 
 export function isCanvasWriteElicitFirstOperation(operation: unknown): operation is (typeof CANVAS_WRITE_ELICIT_FIRST_OPERATIONS)[number] {
@@ -514,8 +507,6 @@ export function canvasWritePiInputSchemaForAlias(alias: string): z.ZodTypeAny | 
       return tidyCanvasPiInputSchema;
     case "propose_storyboard_plan":
       return storyboardPlanActionPiInputSchema;
-    case "arrange_storyboard_to_timeline":
-      return arrangeStoryboardActionPiInputSchema;
     case "create_staging_reference":
       return stagingReferenceActionPiInputSchema;
     case "create_camera_move":
@@ -615,16 +606,6 @@ export const canvasWriteResultSchema = z.union([
       applied: z.literal(true),
       proposalId: canonicalIdSchema,
       changeId: changeIdSchema,
-      operation: z.literal("arrange_storyboard_to_timeline"),
-      result: z.unknown(),
-      reconciliation: reconciliationSchema,
-    })
-    .strict(),
-  z
-    .object({
-      applied: z.literal(true),
-      proposalId: canonicalIdSchema,
-      changeId: changeIdSchema,
       operation: z.literal("create_staging_reference"),
       result: z.unknown(),
       reconciliation: reconciliationSchema,
@@ -653,7 +634,6 @@ export const CANVAS_WRITE_OPERATION_ALIASES = Object.freeze({
   connectCanvasEdges: "connect_canvas_edges",
   tidyCanvas: "tidy_canvas",
   proposeStoryboardPlan: "propose_storyboard_plan",
-  arrangeStoryboardToTimeline: "arrange_storyboard_to_timeline",
   createStagingReference: "create_staging_reference",
   createCameraMove: "create_camera_move",
 });
@@ -664,7 +644,6 @@ export function canvasWriteOperationForAlias(alias: string): CanvasWriteOperatio
   if (alias === CANVAS_WRITE_OPERATION_ALIASES.connectCanvasEdges) return "connect_canvas_edges";
   if (alias === CANVAS_WRITE_OPERATION_ALIASES.tidyCanvas) return "tidy_canvas";
   if (alias === CANVAS_WRITE_OPERATION_ALIASES.proposeStoryboardPlan) return "propose_storyboard_plan";
-  if (alias === CANVAS_WRITE_OPERATION_ALIASES.arrangeStoryboardToTimeline) return "arrange_storyboard_to_timeline";
   if (alias === CANVAS_WRITE_OPERATION_ALIASES.createStagingReference) return "create_staging_reference";
   if (alias === CANVAS_WRITE_OPERATION_ALIASES.createCameraMove) return "create_camera_move";
   return undefined;
@@ -695,16 +674,12 @@ export const CANVAS_WRITE_CAPABILITY = {
     tidy_canvas: "reversible_local",
     propose_storyboard_plan: "reversible_local",
     patch_shots: "reversible_local",
-    arrange_storyboard_to_timeline: "reversible_local",
     create_staging_reference: "reversible_local",
     create_camera_move: "reversible_local",
     set_node_prompt: "reversible_local",
     set_node_text: "reversible_local",
   }),
-  operationPlanReview: Object.freeze({
-    propose_storyboard_plan: Object.freeze({ allowReuse: false }),
-    patch_shots: Object.freeze({ allowReuse: false }),
-  }),
+  operationPlanReview: Object.freeze(["propose_storyboard_plan", "patch_shots"]),
   execution: {
     port: "canvas",
     availability: "renderer_required",

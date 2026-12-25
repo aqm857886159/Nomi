@@ -17,10 +17,9 @@ import { useAssetPool } from './useAssetPool'
 import { assetTimeValue, mergeAssetRefs, useAllProjectAssets } from './useAllProjectAssets'
 import { assetsForFolderScope, folderCountsForAssets, useAssetFolderInteractions, useAssetFolders } from './useAssetFolders'
 import { filterAssets, type AssetRef } from './assetTypes'
-import { ASSET_LIBRARY_DRAG_MIME, assetLibraryDragText, serializeAssetLibraryDrag } from './assetLibraryDrag'
+import { startAssetLibraryDrag } from './assetLibraryDrag'
 import { importAudioFilesToLibrary } from './importAudioToLibrary'
 import { importLocalMediaFilesToGenerationCanvas } from '../generationCanvas/adapters/assetImportAdapter'
-import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { useWorkbenchStore } from '../workbenchStore'
 import { visibleInsertionPoint } from '../generationCanvas/store/canvasVisibleArea'
 import { confirmDialog, DesignEmptyState, NomiLoadingMark, promptDialog, TooltipProvider, useFloatingOutsideDismiss } from '../../design'
@@ -118,7 +117,7 @@ export function AssetLibraryContent({
   const filterMenuRef = React.useRef<HTMLDivElement | null>(null)
   const [previewAsset, setPreviewAsset] = React.useState<AssetRef | null>(null)
   const [sourceFilter, setSourceFilter] = React.useState<AssetLibrarySourceFilter>('all')
-  const filters = useAssetLibraryFilters()
+  const filters = useAssetLibraryFilters(usageContext)
   const [filterOpen, setFilterOpen] = React.useState(false)
   const [query, setQuery] = React.useState('')
   const [selectedIds, setSelectedIds] = React.useState<Set<string>>(() => new Set())
@@ -267,9 +266,7 @@ export function AssetLibraryContent({
           reportMediaImport(result, report, setRejection)
           // 落点可见性（2026-08-07 飞书反馈「上传传到另一个位置没看到」）：以前是写死 (120, 90) 再请求 fit
           // 把画布挪过去；2026-09-25 起直接落在用户此刻看得见的地方，不挪画布。落不下（整批太大）的部分
-          // 由画布边缘提示告诉用户在哪。选中首个新节点保留——那是「这就是刚导入的」的原地回执。
-          const firstNode = result.created[0]?.node
-          if (firstNode) useGenerationCanvasStore.getState().selectNode(firstNode.id)
+          // 由画布边缘提示告诉用户在哪。选中由导入主人做（整批），这里不再改选中。
         })
         .catch((error) => {
           logRendererError('asset-import-failed', error)
@@ -388,6 +385,7 @@ export function AssetLibraryContent({
           }
           return addAssetToTimelineEnd(local, project).then((added) => {
             if (added) markLibraryUsed('asset', asset.id)
+            else if (isProjectExecutionContextCurrent(project)) report(t('timelineEditor.adoption.failedRecovered'), 'warning')
           })
         })
       })
@@ -425,9 +423,7 @@ export function AssetLibraryContent({
     const payloads = selectedForDrag.map((candidate, index) =>
       assetToDragPayload(candidate, index === 0 ? dragAnchor : undefined),
     )
-    event.dataTransfer.setData(ASSET_LIBRARY_DRAG_MIME, serializeAssetLibraryDrag(payloads))
-    event.dataTransfer.effectAllowed = 'copy'
-    event.dataTransfer.setData('text/plain', assetLibraryDragText(payloads.length, asset.name))
+    startAssetLibraryDrag(event.dataTransfer, payloads, selectedForDrag[0])
   }, [present])
 
   // 落夹 / 删夹 handler 抽在 useAssetFolderInteractions（R9 防巨壳）。

@@ -3,6 +3,7 @@ import { generationNodeRunRecordSchema } from '../model/generationCanvasSchema'
 import { textDocumentDigest } from './textGenerationDocument'
 import { planCanvasGenerationScope } from './generationScopeFacts'
 import { planOfWaves } from './generationScopeTestPlans.testkit'
+import { LocalTaskCancelledError } from './localTaskControl'
 import { projectConnectedTextInputs } from './connectedTextPrompt'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { confirmAndRunNode } from './generationRunController'
@@ -229,11 +230,11 @@ it('planned text manual draft edit must not replace approved connected prompt', 
   const text = useGenerationCanvasStore.getState().addNode({ kind: 'text', prompt: 'text instruction' })
   const image = useGenerationCanvasStore.getState().addNode({ kind: 'image', prompt: 'image instruction' })
   const doc = (text: string): TiptapDocJson => ({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] })
-  useGenerationCanvasStore.getState().updateNode(text.id, { contentJson: doc('original') })
+  useGenerationCanvasStore.getState().writeNodeBody(text.id, doc('original'))
   useGenerationCanvasStore.getState().connectNodes(text.id, image.id, 'reference')
   calls.execute.mockImplementation(async node => [{ id: 'new-' + node.id, type: node.kind, text: 'approved generated output', url: 'nomi-local://asset/a.png', createdAt: 1 }])
   const assertAuthorCurrent = async () => {
-    if (calls.execute.mock.calls.length === 1) useGenerationCanvasStore.getState().updateNode(text.id, { contentJson: doc('MANUAL UNAPPROVED DRAFT') })
+    if (calls.execute.mock.calls.length === 1) useGenerationCanvasStore.getState().writeNodeBody(text.id, doc('MANUAL UNAPPROVED DRAFT'))
   }
   const graph = useGenerationCanvasStore.getState()
   const plan = planCanvasGenerationScope('group', [text.id, image.id], graph)
@@ -248,9 +249,13 @@ it.each(['contentJson', 'textGenMode', 'textGenSelection'] as const)('text %s ch
   await session.open('project-a')
   const text = useGenerationCanvasStore.getState().addNode({ kind: 'text', prompt: 'approved instruction' })
   const doc = (text: string): TiptapDocJson => ({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] })
-  useGenerationCanvasStore.getState().updateNode(text.id, { contentJson: doc('approved content'), meta: { textGenMode: 'rewrite', textGenSelection: 'approved selection' } })
+  const store = useGenerationCanvasStore.getState()
+  const approved = { from: 1, to: 9, text: 'approved' }
+  store.writeNodeBody(text.id, doc('approved content'))
+  store.updateNode(text.id, { meta: { textGenMode: 'rewrite', textGenSelection: approved } })
   calls.confirm.mockImplementation(async () => {
-    useGenerationCanvasStore.getState().updateNode(text.id, field === 'contentJson' ? { contentJson: doc('UNAPPROVED CONTENT') } : { meta: { textGenMode: field === 'textGenMode' ? 'replace' : 'rewrite', textGenSelection: field === 'textGenSelection' ? 'UNAPPROVED SELECTION' : 'approved selection' } })
+    if (field === 'contentJson') store.writeNodeBody(text.id, doc('UNAPPROVED CONTENT'))
+    else store.updateNode(text.id, { meta: { textGenMode: field === 'textGenMode' ? 'replace' : 'rewrite', textGenSelection: field === 'textGenSelection' ? { from: 10, to: 17, text: 'content' } : approved } })
     return true
   })
   calls.execute.mockImplementation(async () => [{ id: 'generated', type: 'text', text: 'output', createdAt: 1 }])
@@ -263,7 +268,8 @@ it.each(['append', 'replace'] as const)('original generateText %s output is seal
   const text = useGenerationCanvasStore.getState().addNode({ kind: 'text', prompt: 'text instruction' })
   const image = useGenerationCanvasStore.getState().addNode({ kind: 'image', prompt: 'image instruction' })
   const doc = (text: string): TiptapDocJson => ({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] })
-  useGenerationCanvasStore.getState().updateNode(text.id, { contentJson: doc('original'), meta: { modelVendor: 'v', modelKey: 'm', textGenMode: mode } })
+  useGenerationCanvasStore.getState().writeNodeBody(text.id, doc('original'))
+  useGenerationCanvasStore.getState().updateNode(text.id, { meta: { modelVendor: 'v', modelKey: 'm', textGenMode: mode } })
   useGenerationCanvasStore.getState().connectNodes(text.id, image.id, 'reference')
   calls.execute.mockImplementation(async (node, context) => {
     if (node.kind === 'text') return generateText(node, { projectTarget: context.projectTarget, runTask: async () => ({ id: 'text-task', kind: 'chat', status: 'succeeded', assets: [], raw: { choices: [{ message: { content: 'generated output' } }] } }) })
@@ -283,14 +289,15 @@ it.each(['append', 'replace'] as const)('manual edits after original generateTex
   const text = useGenerationCanvasStore.getState().addNode({ kind: 'text', prompt: 'text instruction' })
   const image = useGenerationCanvasStore.getState().addNode({ kind: 'image', prompt: 'image instruction' })
   const doc = (text: string): TiptapDocJson => ({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] })
-  useGenerationCanvasStore.getState().updateNode(text.id, { contentJson: doc('original'), meta: { modelVendor: 'v', modelKey: 'm', textGenMode: mode } })
+  useGenerationCanvasStore.getState().writeNodeBody(text.id, doc('original'))
+  useGenerationCanvasStore.getState().updateNode(text.id, { meta: { modelVendor: 'v', modelKey: 'm', textGenMode: mode } })
   useGenerationCanvasStore.getState().connectNodes(text.id, image.id, 'reference')
   calls.execute.mockImplementation(async (node, context) => generateText(node, {
     projectTarget: context.projectTarget,
     runTask: async () => ({ id: 'text-task', kind: 'chat', status: 'succeeded', assets: [], raw: { choices: [{ message: { content: 'generated output' } }] } }),
   }))
   const assertAuthorCurrent = async () => {
-    if (calls.execute.mock.calls.length === 1) useGenerationCanvasStore.getState().updateNode(text.id, { contentJson: doc('UNAPPROVED DRAFT') })
+    if (calls.execute.mock.calls.length === 1) useGenerationCanvasStore.getState().writeNodeBody(text.id, doc('UNAPPROVED DRAFT'))
   }
   await confirmAndRunPlan(planCanvasGenerationScope('group', [text.id, image.id], useGenerationCanvasStore.getState()), {
     placement: selectionPlacement(), initiator: 'user' as const, concurrency: 1, assertCurrent: async () => {}, assertAuthorCurrent,
@@ -301,65 +308,91 @@ it.each(['append', 'replace'] as const)('manual edits after original generateTex
   expect(useGenerationCanvasStore.getState().nodes.find(node => node.id === image.id)?.status).toBe('error')
 })
 
-it('same-wave image admission during original text content delivery accepts legitimate final text', async () => {
+/** 一张文字卡（正文「original」）接着几个要用它的字的节点，框在一起生成；返回每个下游拿到的字和发出的先后。 */
+async function runTogether(card: { prompt?: string; meta?: Record<string, unknown> }, kinds: ReadonlyArray<'image' | 'video'>, write: (options: GenerateTextOptions) => Promise<void> = async () => {}) {
   await session.open('project-a')
-  const text = useGenerationCanvasStore.getState().addNode({ kind: 'text', prompt: 'text instruction' })
-  const image = useGenerationCanvasStore.getState().addNode({ kind: 'image', prompt: 'image instruction' })
-  const doc = (text: string): TiptapDocJson => ({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] })
-  useGenerationCanvasStore.getState().updateNode(text.id, { contentJson: doc('original'), meta: { modelVendor: 'v', modelKey: 'm', textGenMode: 'replace' } })
-  useGenerationCanvasStore.getState().connectNodes(text.id, image.id, 'reference')
-  let release: () => void = () => {}
-  const contentChanged = new Promise<void>(resolve => { release = resolve })
-  const unsubscribe = useGenerationCanvasStore.subscribe(state => { if (JSON.stringify(state.nodes.find(n => n.id === text.id)?.contentJson).includes('generated output')) release() })
-  let guardCount = 0
-  const assertAuthorCurrent = async () => { guardCount += 1; if (guardCount === 2) await contentChanged }
+  const store = useGenerationCanvasStore.getState()
+  const text = store.addNode({ kind: 'text', prompt: card.prompt ?? '', meta: { modelVendor: 'v', modelKey: 'm', ...card.meta } })
+  store.writeNodeBody(text.id, { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'original' }] }] })
+  const after = kinds.map((kind) => store.addNode({ kind, prompt: `${kind} instruction` }))
+  for (const node of after) store.connectNodes(text.id, node.id, 'reference')
+  const sent: string[] = []
+  const received: string[][] = []
   calls.execute.mockImplementation(async (node, context) => {
-    if (node.kind === 'text') return generateText(node, { projectTarget: context.projectTarget, runTask: async () => ({ id: 'text-task', kind: 'chat', status: 'succeeded', assets: [], raw: { choices: [{ message: { content: 'generated output' } }] } }) })
-    return [{ id: 'new-' + node.id, type: 'image', url: 'nomi-local://asset/a.png', createdAt: 1 }]
-  })
-  try {
-    await confirmAndRunPlan(planCanvasGenerationScope('group', [text.id, image.id], useGenerationCanvasStore.getState()), { placement: selectionPlacement(), initiator: 'user' as const, concurrency: 2, assertCurrent: async () => {}, assertAuthorCurrent })
-    expect(calls.execute).toHaveBeenCalledTimes(2)
-  } finally { unsubscribe() }
-})
-
-
-it('same-wave downstream accepts the actual streaming body atomically sealed by its admitted text run', async () => {
-  await session.open('project-a')
-  const text = useGenerationCanvasStore.getState().addNode({ kind: 'text', prompt: 'text instruction', meta: { modelVendor: 'v', modelKey: 'm', textGenMode: 'replace' } })
-  const image = useGenerationCanvasStore.getState().addNode({ kind: 'image', prompt: 'image instruction' })
-  useGenerationCanvasStore.getState().connectNodes(text.id, image.id, 'reference')
-  let releaseDelta!: () => void
-  let releaseImage!: () => void
-  const deltaDelivered = new Promise<void>(resolve => { releaseDelta = resolve })
-  const imageExecuted = new Promise<void>(resolve => { releaseImage = resolve })
-  let guardCount = 0
-  const assertAuthorCurrent = async () => { if (++guardCount === 2) await deltaDelivered }
-  calls.execute.mockImplementation(async (node, context) => {
+    sent.push(node.kind)
     if (node.kind === 'text') return generateText(node, {
-      projectTarget: context.projectTarget,
+      projectTarget: context.projectTarget, onTextDelta: context.onTextDelta,
       runTextStream: async (_vendor, _request, _projectId, options) => {
-        options.onDelta?.('streamed chunk')
-        releaseDelta()
-        await imageExecuted
-        return { id: 'text-task', kind: 'chat', status: 'succeeded', assets: [], raw: { choices: [{ message: { content: 'streamed chunk' } }] } }
+        options.onDelta?.('written ')
+        await write({ projectTarget: context.projectTarget })
+        options.onDelta?.('by the model')
+        return { id: 'text-task', kind: 'chat', status: 'succeeded', assets: [], raw: { choices: [{ message: { content: 'written by the model' } }] } }
       },
     })
-    expect(projectConnectedTextInputs(node, context).map((input) => input.text)).toEqual(['streamed chunk'])
-    releaseImage()
-    return [{ id: 'image-result', type: 'image', url: 'nomi-local://asset/a.png', createdAt: 1 }]
+    received.push(projectConnectedTextInputs(node, context).map((input) => input.text))
+    return [{ id: `result-${node.id}`, type: node.kind, url: 'nomi-local://asset/a.png', createdAt: 1 }]
   })
-  await confirmAndRunPlan(planCanvasGenerationScope('group', [text.id, image.id], useGenerationCanvasStore.getState()), {
-    placement: selectionPlacement(), initiator: 'user' as const, concurrency: 2, assertCurrent: async () => {}, assertAuthorCurrent,
+  const ids = [text.id, ...after.map((node) => node.id)]
+  const plan = planCanvasGenerationScope('group', ids, useGenerationCanvasStore.getState())
+  await confirmAndRunPlan(plan, { placement: selectionPlacement(), initiator: 'user' as const, concurrency: 3 })
+  return { sent, received, statuses: ids.map((id) => useGenerationCanvasStore.getState().nodes.find((node) => node.id === id)?.status ?? 'idle') }
+}
+
+it('the picture and the video wait for the text written in the same batch, then use the finished words', async () => {
+  const run = await runTogether({ meta: { textGenMode: 'replace' } }, ['image', 'video'], () => new Promise((resolve) => { setTimeout(resolve, 20) }))
+  expect(run.sent).toEqual(['text', 'image', 'video'])
+  expect(run.received).toEqual([['written by the model'], ['written by the model']])
+})
+
+it.each([
+  ['a written request', { prompt: 'make it longer' }, 'written by the model'],
+  ['continue chosen without a request', { meta: { textGenMode: 'append' } }, 'original\nwritten by the model'],
+  ['continue chosen together with a request', { prompt: 'make it longer', meta: { textGenMode: 'append' } }, 'original\nwritten by the model'],
+  ['the expand preset', { meta: { textGenPreset: 'expand' } }, 'written by the model'],
+] as const)('a text card asked to write goes first: %s', async (_label, card, words) => {
+  const run = await runTogether(card, ['image'])
+  expect(run.sent).toEqual(['text', 'image'])
+  expect(run.received).toEqual([[words]])
+})
+
+it('generating the group again leaves the words already written alone, and a picture added later uses them', async () => {
+  const run = await runTogether({ prompt: 'make it longer' }, ['image'])
+  const store = useGenerationCanvasStore.getState()
+  const text = store.nodes.find((node) => node.kind === 'text')!
+  const added = store.addNode({ kind: 'image', prompt: 'another picture' })
+  store.connectNodes(text.id, added.id, 'reference')
+  const again = planCanvasGenerationScope('group', useGenerationCanvasStore.getState().nodes.map((node) => node.id), useGenerationCanvasStore.getState())
+  expect(again.rows.map((row) => [row.id, row.state])).toContainEqual([text.id, 'unchecked'])
+  expect(again.members).toEqual([added.id])
+  await confirmAndRunPlan(again, { placement: selectionPlacement(), initiator: 'user' as const, concurrency: 3 })
+  expect(run.sent).toEqual(['text', 'image', 'image'])
+  expect(run.received).toEqual([['written by the model'], ['written by the model']])
+  expect(docToPlainText(useGenerationCanvasStore.getState().nodes.find((node) => node.id === text.id)!.contentJson)).toBe('written by the model')
+})
+
+it('a text card nobody asked to write is left alone: the picture gets what the creator typed and no text model is called', async () => {
+  const run = await runTogether({}, ['image'])
+  expect(run.sent).toEqual(['image'])
+  expect(run.received).toEqual([['original']])
+  expect(run.statuses).toEqual(['idle', 'success'])
+})
+
+it.each(['fails', 'is stopped', 'is not put in because the text was edited'] as const)('nothing is sent with the old words when the writing %s', async (how) => {
+  const run = await runTogether({ meta: { textGenMode: 'replace' } }, ['image', 'video'], async () => {
+    if (how === 'fails') throw new Error('the model refused')
+    if (how === 'is stopped') throw new LocalTaskCancelledError()
+    const text = useGenerationCanvasStore.getState().nodes.find((node) => node.kind === 'text')!
+    useGenerationCanvasStore.getState().writeNodeBody(text.id, { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'typed meanwhile' }] }] })
   })
-  expect(calls.execute).toHaveBeenCalledTimes(2)
+  expect(run.sent).toEqual(['text'])
+  expect(run.statuses).toEqual([how === 'fails' ? 'error' : 'idle', 'idle', 'idle'])
 })
 
 it.each(['append', 'replace'] as const)('failed streamed %s stops until the user submits the current document', async mode => {
   await session.open('project-a')
   const original: TiptapDocJson = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'approved initial document' }] }] }
   const node = useGenerationCanvasStore.getState().addNode({ kind: 'text', prompt: 'approved instruction', meta: { modelVendor: 'v', modelKey: 'm', textGenMode: mode } })
-  useGenerationCanvasStore.getState().updateNode(node.id, { contentJson: original })
+  useGenerationCanvasStore.getState().writeNodeBody(node.id, original)
   const stream = vi.fn<NonNullable<GenerateTextOptions['runTextStream']>>(async (_vendor, _request, _projectId, options) => {
     if (stream.mock.calls.length === 1) {
       options.onDelta?.('failed partial chunk')
@@ -381,7 +414,7 @@ it.each(['append', 'replace'] as const)('failed streamed %s stops until the user
   const failed = useGenerationCanvasStore.getState().nodes.find(candidate => candidate.id === node.id)!
   expect(failed.status).toBe('error')
   const revised: TiptapDocJson = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'revised document' }] }] }
-  useGenerationCanvasStore.getState().updateNode(node.id, { contentJson: revised })
+  useGenerationCanvasStore.getState().writeNodeBody(node.id, revised)
   await confirmAndRunNode(node.id, { initiator: 'user' })
   expect(stream).toHaveBeenCalledTimes(2)
   expect(calls.execute).toHaveBeenCalledTimes(2)
@@ -404,10 +437,10 @@ it.each(['append', 'replace'] as const)('failed streamed %s preserves a manual e
   await session.open('project-a')
   const doc = (text: string): TiptapDocJson => ({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] })
   const node = useGenerationCanvasStore.getState().addNode({ kind: 'text', prompt: 'approved instruction', meta: { modelVendor: 'v', modelKey: 'm', textGenMode: mode } })
-  useGenerationCanvasStore.getState().updateNode(node.id, { contentJson: doc('approved initial document') })
+  useGenerationCanvasStore.getState().writeNodeBody(node.id, doc('approved initial document'))
   const stream = vi.fn<NonNullable<GenerateTextOptions['runTextStream']>>(async (_vendor, _request, _projectId, options) => {
     options.onDelta?.('failed partial chunk')
-    useGenerationCanvasStore.getState().updateNode(node.id, { contentJson: doc('manual user document') })
+    useGenerationCanvasStore.getState().writeNodeBody(node.id, doc('manual user document'))
     throw new TypeError('fetch failed')
   })
   const executor: GenerationNodeExecutor = async (current, context) => generateText(current, {

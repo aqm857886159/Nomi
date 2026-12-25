@@ -403,14 +403,14 @@ export function isHandedOverBatchState(value: string): value is HandedOverBatchS
 export type HandedOverBatchProgress = Readonly<{
   state: HandedOverBatchState;
   executionState: "awaiting_user" | "not_started" | "submitted" | "needs_attention" | "partial" | "succeeded";
-  nextAction: "await_user" | "present" | "observe" | "review_in_nomi" | "arrange_storyboard_to_timeline" | "view_output";
+  nextAction: "await_user" | "present" | "observe" | "review_in_nomi" | "place_on_timeline" | "view_output";
   totalShots: number;
   completedShots: readonly HandedOverShotProgress[];
   inFlightShots: readonly HandedOverShotProgress[];
   attentionShots: readonly HandedOverShotProgress[];
   unsubmittedShots: readonly string[];
+  /** 出好了、还没排上时间轴的镜头。 */
   readyNodeIds: readonly string[];
-  arrangeCall?: Readonly<{ tool: "nomi_canvas_edit"; operation: "arrange_storyboard_to_timeline"; nodeIds: readonly string[] }>;
   budget: Readonly<{ currency: string; authorized: number | null; actual: number | null; anySpent: boolean }>;
   notice?: string;
 }>;
@@ -441,6 +441,8 @@ export function projectHandedOverBatchProgress(input: Readonly<{
   currency?: string;
   readCanvasRun?: (canvasRunId: string) => CanvasRunProgressView | null | undefined;
   canvasRunStatusOf?: (canvasRunId: string) => string | undefined;
+  /** 已经排在时间轴上的镜头；必填，读不到的调用方要自己写明 undefined。 */
+  nodesOnTimeline: (() => ReadonlySet<string>) | undefined;
 }>): HandedOverBatchProgress | undefined {
   const { plan, readCanvasRun, canvasRunStatusOf } = input;
   const currency = input.currency || "CNY";
@@ -598,19 +600,18 @@ export function projectHandedOverBatchProgress(input: Readonly<{
       ...(notice ? { notice } : {}),
     };
   }
-  const readyNodeIds = completedShots.map((shot) => shot.nodeId).filter((id): id is string => Boolean(id));
-  const arrangeReady = readyNodeIds.length > 0;
+  const placed = input.nodesOnTimeline?.();
+  const readyNodeIds = completedShots.flatMap(({ nodeId }) => (nodeId && !placed?.has(nodeId) ? [nodeId] : []));
   return {
     state: "completed",
     executionState: "succeeded",
-    nextAction: arrangeReady ? "arrange_storyboard_to_timeline" : "view_output",
+    nextAction: readyNodeIds.length > 0 ? "place_on_timeline" : "view_output",
     totalShots: includedIds.length,
     completedShots,
     inFlightShots: [],
     attentionShots: [],
     unsubmittedShots: [],
     readyNodeIds,
-    ...(arrangeReady ? { arrangeCall: { tool: "nomi_canvas_edit" as const, operation: "arrange_storyboard_to_timeline" as const, nodeIds: readyNodeIds } } : {}),
     budget,
   };
 }

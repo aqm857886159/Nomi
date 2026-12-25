@@ -47,12 +47,6 @@ function chunk(type, data) {
 }
 
 // A fixed 5x7 glyph mask for "NOMI 24". No font or browser dependency.
-const glyphs = [
-  [17, 25, 25, 21, 19, 19, 17], [14, 17, 17, 17, 17, 17, 14],
-  [17, 27, 21, 21, 17, 17, 17], [31, 4, 4, 4, 4, 4, 31], [],
-  [14, 17, 1, 2, 4, 8, 31], [2, 6, 10, 18, 31, 2, 2],
-]
-
 export function pngFixture(kind) {
   const [w, h] = kind === 'square' ? [128, 128] : [1920, 1080]
   const stride = 4 * w + 1
@@ -64,7 +58,6 @@ export function pngFixture(kind) {
   const green = Buffer.from([0, 255, 0, 255]), blue = Buffer.from([0, 0, 255, 255])
   switch (kind) {
     case 'white-box': rect(480, 1440, 800, 960, white); break
-    case 'black': rect(0, w, 0, h, Buffer.from([0, 0, 0, 255])); break
     case 'square':
       rect(0, 64, 0, h, red)
       rect(64, 128, 0, h, green)
@@ -73,15 +66,6 @@ export function pngFixture(kind) {
       rect(0, 420, 0, h, red)
       rect(420, 1500, 0, h, green)
       rect(1500, w, 0, h, blue)
-      break
-    case 'caption':
-      rect(240, 1680, 780, 980, Buffer.from([16, 16, 16, 255]))
-      glyphs.forEach((rows, i) => rows.forEach((bits, j) => {
-        for (let k = 0; k < 5; k++) {
-          const x = 490 + (i * 7 + k) * 20, y = 810 + j * 20
-          if (bits & (16 >> k)) rect(x, x + 20, y, y + 20, white)
-        }
-      }))
       break
     default: throw new Error('unknown_png_fixture')
   }
@@ -111,18 +95,6 @@ export async function makePhoneFull({ ffmpeg, dir, signal }) {
   await ffmpegRun(ffmpeg, ['-f', 'rawvideo', '-pix_fmt', 'yuvj420p', '-s', '1920x1080', '-r', '24',
     ...colorTags, '-color_range', 'pc', '-i', 'pipe:0', '-c:v', 'libx264', '-crf', '0', '-pix_fmt', 'yuvj420p',
     ...colorTags, '-color_range', 'pc', file], signal, { input: Array(48).fill(phoneFrame()) })
-  return file
-}
-
-export async function makeFrameSource({ ffmpeg, ffprobe, dir, signal }, fps) {
-  assert.ok(fps === 24 || fps === 30)
-  const file = path.join(dir, `source-${fps}.mp4`), gop = String(2 * fps)
-  await ffmpegRun(ffmpeg, ['-stream_loop', '3', '-i', fixture, '-an', '-vf',
-    `trim=end_frame=1440,settb=1/24,setpts=N,fps=${fps},format=yuv420p`, '-c:v', 'libx264',
-    '-preset', 'medium', '-crf', '18', '-g', gop, '-keyint_min', gop, '-sc_threshold', '0', file], signal)
-  const { streams: [v] } = await probeJson(ffprobe, file, ['-count_frames', '-show_streams'], signal)
-  assert.deepEqual([v.codec_name, v.width, v.height, +v.nb_read_frames, v.avg_frame_rate],
-    ['h264', 1920, 1080, 60 * fps, `${fps}/1`])
   return file
 }
 

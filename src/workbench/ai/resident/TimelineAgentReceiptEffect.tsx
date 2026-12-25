@@ -4,22 +4,24 @@ import i18n from '../../../i18n'
 import { showUndoToast } from '../../../utils/showUndoToast'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { timelineContentOf, timelineRevision } from '../../timeline/kernel/timelineKernel'
+import { timelineReceiptOnScreen } from './timelineReceipt'
 
 /**
- * Turns an Agent timeline commit into the same reversible toast the adoption
- * ("AI 拼片") path already uses — same words, same undo affordance, same ⌘Z
+ * When the chat receipt is off screen (panel collapsed, or another conversation
+ * showing), turns an Agent timeline commit into the same reversible toast the adoption
+ * ("按顺序排好镜头") path already uses — same words, same undo affordance, same ⌘Z
  * stack (design contract §2.6). The trigger is the shared undo stack because
  * that is where the commit records its `changeId`, which is what makes the
  * receipt honest: it can prove the entry it offers to revert is still the one
  * on top.
  *
- * The announced token lives at module scope, not in a ref, because this effect
+ * The announced tokens live at module scope, not in a ref, because this effect
  * is mounted by the resident shell and the shell remounts whenever the user
  * collapses or expands Nomi. A per-instance ref would treat the newest entry as
  * unseen on every remount and re-announce an edit the user already approved
  * minutes ago.
  */
-let announcedChangeId: string | null = null
+const announcedChangeIds = new Set<string>()
 let receiptPrimed = false
 
 export function TimelineAgentReceiptEffect(): JSX.Element | null {
@@ -31,11 +33,13 @@ export function TimelineAgentReceiptEffect(): JSX.Element | null {
     // for an edit that happened before this surface existed would be a lie.
     if (!receiptPrimed) {
       receiptPrimed = true
-      announcedChangeId = token
+      if (token) announcedChangeIds.add(token)
       return
     }
-    if (!metadata || !token || token === announcedChangeId) return
-    announcedChangeId = token
+    // 撤销 / 重做会让旧的一步重新回到栈顶，那不是新改动。
+    if (!metadata || !token || announcedChangeIds.has(token)) return
+    announcedChangeIds.add(token)
+    if (timelineReceiptOnScreen(metadata.turnId)) return
     showUndoToast({
       message: i18n.t('agentResident.timelineAppliedReceipt'),
       onUndo: () => useWorkbenchStore.getState().undoTimeline(),

@@ -1,0 +1,73 @@
+{
+  "machine": "darwin arm64 Apple M5 x10 / 24GB",
+  "commit": "83d9ee70d3",
+  "head": "83d9ee70d3a97a891e9a1b2302cfa33cf030396c",
+  "dirty": false,
+  "sourceTree": "dfd86be813a5fbb89dcb430b9c2e672851ad3392",
+  "date": "2026-12-24",
+  "runs": 5,
+  "results": [
+    {
+      "id": "canvas-text-node-typing-while-writing",
+      "machine": "darwin arm64 Apple M5 x10 / 24GB",
+      "metrics": {
+        "response": {
+          "runs": 5,
+          "median": 16.4,
+          "p95": 17.2
+        },
+        "longTasks": {
+          "runs": 5,
+          "median": 0,
+          "p95": 0
+        }
+      },
+      "samples": {
+        "frameGapP95": [
+          11.3,
+          10.8,
+          10.9,
+          10.7,
+          10.8
+        ],
+        "longTasks": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "scriptMs": [
+          893.4,
+          860.6,
+          806.5,
+          804.4,
+          821.9
+        ],
+        "response": [
+          17.3,
+          16.8,
+          16.4,
+          15.6,
+          14.2
+        ],
+        "keyP50Ms": [],
+        "keyMaxMs": [
+          17.9,
+          17.9,
+          17.7,
+          15.9,
+          16.1
+        ],
+        "mainRoundTripMax": [],
+        "mediaRequests": [],
+        "blankCardPct": []
+      },
+      "budget": 50,
+      "verdict": {
+        "status": "no-same-machine-baseline",
+        "note": ""
+      }
+    }
+  ]
+}

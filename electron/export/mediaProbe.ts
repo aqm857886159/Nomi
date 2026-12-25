@@ -14,6 +14,8 @@ export const MEDIA_DECODER_PROTOCOL_WHITELIST = "file,pipe,data";
 export type MediaProbeMetadata = {
   kind: "image" | "video" | "audio" | "unknown";
   durationSeconds?: number;
+  /** 画面自己标的长度。`durationSeconds` 是整个文件的，可能是声音那一条的；没标就没有这一项。 */
+  pictureSeconds?: number;
   width?: number;
   height?: number;
   fps?: number;
@@ -39,12 +41,12 @@ export type BoundedProcessOptions = {
    * stderr 超过 maxStderrBytes 时怎么办。
    * · 省略 / `limit`：当成失控，杀掉（`output_limit`）。探测、解码校验这类短命令的护栏，行为不变。
    * · `tail`：长跑进程的 stderr 是进度流，量随时长线性涨（ffmpeg-static b6.1.1 的 `-progress` 若按 470 字节/秒算，
-   *   128 KB 撑不过 5 分钟）。只留最后 maxStderrBytes 字节做错误信息，**不因输出量杀进程**；
-   *   进度照常交给解析器，超时、取消、stdout 上限照旧。
+   *   128 KB 撑不过 5 分钟）。进度行交给解析器、不留下：片头说的一句抱怨不会被后面几分钟的进度冲掉，
+   *   交回的 stderr 有字就是真说过话。只留最后 maxStderrBytes 字节，**不因输出量杀进程**；超时、取消、stdout 上限照旧。
    */
   stderrMode?: "limit" | "tail";
   input?: Uint8Array;
-  onProgress?: (progress: { outTimeMs?: number; stage?: string }) => void;
+  onProgress?: (progress: { frame?: number; outTimeMs?: number; stage?: string }) => void;
   lowPriority?: boolean;
 };
 
@@ -180,6 +182,7 @@ export async function runBoundedProcess(
     let progressBuffer = "";
     let progressRecordLines: string[] = [];
     let furthestOutTimeMs = 0;
+    let furthestFrame = 0;
     let ticksWithoutProgress = 0;
     let stdoutBytes = 0;
     /** 进程一共写了多少 stderr（limit 模式按它判超限）。 */
@@ -198,6 +201,7 @@ export async function runBoundedProcess(
     const finish = () => {
       if (settled || !closeSeen || cleanupPending > 0) return;
       settled = true;
+      retainWords(progressBuffer);
       clearTimeout(timer);
       if (forceTimer) clearTimeout(forceTimer);
       if (finalTimer) clearTimeout(finalTimer);
@@ -270,16 +274,26 @@ export async function runBoundedProcess(
         retainedStderrBytes -= stderrChunks.shift()!.byteLength;
       }
     };
+    /** tail 模式留下的只有不是进度的行。 */
+    const retainWords = (line: string) => {
+      if (tailStderr && line.trim() && !isFfmpegProgressLine(line)) retainStderr(Buffer.from(`${line}\n`));
+    };
     const emitProgress = (chunk: Buffer) => {
       const { onProgress } = options;
-      if (!onProgress && options.timeoutMode !== "stalled") return;
+      if (!onProgress && options.timeoutMode !== "stalled" && !tailStderr) return;
       progressBuffer += progressDecoder.write(chunk);
       const lines = progressBuffer.split(/\r?\n/);
       progressBuffer = lines.pop() ?? "";
-      if (progressBuffer.length > PROGRESS_PARTIAL_LINE_MAX_CHARS) progressBuffer = "";
+      if (progressBuffer.length > PROGRESS_PARTIAL_LINE_MAX_CHARS) {
+        retainWords(progressBuffer);
+        progressBuffer = "";
+      }
       for (const line of lines) {
         // 混在进度流里的告警行不属于任何一条记录（tail 模式下它们可以刷屏），不进记录、不涨内存。
-        if (!isFfmpegProgressLine(line)) continue;
+        if (!isFfmpegProgressLine(line)) {
+          retainWords(line);
+          continue;
+        }
         const trimmed = line.trim();
         progressRecordLines.push(trimmed);
         if (!trimmed.startsWith("progress=")) {
@@ -289,13 +303,15 @@ export async function runBoundedProcess(
         const parsed = parseFfmpegProgressChunk(progressRecordLines.join("\n"));
         progressRecordLines = [];
         if (parsed.outTimeMs === undefined && parsed.progress === undefined) continue;
-        const { outTimeMs = 0 } = parsed;
-        if (outTimeMs > furthestOutTimeMs) {
-          furthestOutTimeMs = outTimeMs;
+        const { frame = 0, outTimeMs = 0 } = parsed;
+        if (outTimeMs > furthestOutTimeMs || frame > furthestFrame) {
+          furthestOutTimeMs = Math.max(furthestOutTimeMs, outTimeMs);
+          furthestFrame = Math.max(furthestFrame, frame);
           ticksWithoutProgress = 0;
         }
         try {
           onProgress?.({
+            ...(parsed.frame !== undefined ? { frame: parsed.frame } : {}),
             ...(parsed.outTimeMs !== undefined ? { outTimeMs: parsed.outTimeMs } : {}),
             ...(parsed.progress !== undefined ? { stage: parsed.progress } : {}),
           });
@@ -311,7 +327,7 @@ export async function runBoundedProcess(
         stop("output_limit");
         return;
       }
-      retainStderr(chunk);
+      if (!tailStderr) retainStderr(chunk);
       emitProgress(chunk);
     });
     child.stdin?.on("error", () => {
@@ -370,6 +386,7 @@ type FfprobeStream = Record<string, unknown> & {
   channels?: unknown;
   nb_frames?: unknown;
   duration?: unknown;
+  tags?: unknown;
   disposition?: unknown;
 };
 
@@ -421,6 +438,12 @@ function parseDuration(format: unknown, videoStream?: FfprobeStream, audioStream
     if (duration !== undefined) return duration;
   }
   return finitePositiveNumber(videoStream?.duration) ?? finitePositiveNumber(audioStream?.duration);
+}
+
+/** 画面自己标的长度。webm / mkv 不写在 duration 里，写在标签里（时:分:秒）。 */
+function parsePictureDuration(stream: FfprobeStream | undefined): number | undefined {
+  const tag = isRecord(stream?.tags) ? stringValue(stream.tags.DURATION) : undefined;
+  return finitePositiveNumber(stream?.duration) ?? finitePositiveNumber(tag?.split(":").reduce((total, part) => total * 60 + Number(part), 0));
 }
 
 function isStillImage(videoStream: FfprobeStream | undefined, durationSeconds: number | undefined): boolean {
@@ -480,6 +503,8 @@ export function parseFfprobeJson(json: string): MediaProbeMetadata {
 
   const metadata: MediaProbeMetadata = { kind, hasAudio, streamCount: streams.length };
   if (durationSeconds !== undefined && kind !== "image") metadata.durationSeconds = durationSeconds;
+  const pictureSeconds = kind === "video" ? parsePictureDuration(videoStream) : undefined;
+  if (pictureSeconds !== undefined) metadata.pictureSeconds = pictureSeconds;
   if (width !== undefined) metadata.width = width;
   if (height !== undefined) metadata.height = height;
   if (fps !== undefined && kind !== "image") metadata.fps = fps;
@@ -624,8 +649,8 @@ export async function probeMediaBytes(
 export class MediaDecodeError extends Error {
   code: "decode_failed";
 
-  /** timedOut：没来得及读完，不等于文件坏了。 */
-  constructor(readonly timedOut = false) {
+  /** stopped：没读完就停了（到点、组件起不来……），不等于文件坏了。 */
+  constructor(readonly stopped?: string) {
     super("Media decoder rejected the payload");
     this.name = "MediaDecodeError";
     this.code = "decode_failed";
@@ -651,7 +676,7 @@ async function decodeMediaInput(
   inputBytes?: Uint8Array,
 ): Promise<void> {
   const ffmpegPath = resolveFfmpegPath(options.ffmpegPath);
-  if (!ffmpegPath) throw new MediaDecodeError();
+  if (!ffmpegPath) throw new MediaDecodeError("spawn_failed");
   const args = [
     "-hide_banner", "-v", "error", ...(options.lenient ? [] : ["-xerror", "-err_detect", "explode"]),
     "-protocol_whitelist", MEDIA_DECODER_PROTOCOL_WHITELIST, "-i", input,
@@ -672,7 +697,7 @@ async function decodeMediaInput(
     if (result.code !== 0) throw new MediaDecodeError();
   } catch (error) {
     if (error instanceof MediaDecodeError) throw error;
-    throw new MediaDecodeError(error instanceof BoundedProcessError && error.code === "timeout");
+    throw new MediaDecodeError(error instanceof BoundedProcessError ? error.code : undefined);
   }
 }
 

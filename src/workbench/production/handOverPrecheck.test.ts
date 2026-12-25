@@ -103,6 +103,12 @@ describe('handOverPrecheck：依赖波次（画布批量同一份）', () => {
     })
   })
 
+  it('同批里有一段要写的文字接着它：文字给的是提示词，参考不齐照样拦', () => {
+    const words = { id: 't1', kind: 'text', title: 't1', position: { x: 0, y: 0 }, prompt: '写长一点' } as GenerationCanvasNode
+    const shot = video('v1', 'omni', { referenceAudioUrls: ['nomi-local://asset/p/a.mp3'] })
+    expect(codes(['t1', 'v1'], [words, shot], [edge('t1', 'v1')])).toMatchObject({ v1: 'parameter_rejected:reference_combination_invalid' })
+  })
+
   it('批外上游已经出了图：满足，不拦', () => {
     const keyframe = image('k1', { result: { id: 'r', url: 'nomi-local://asset/p/boat.png' } as GenerationCanvasNode['result'] })
     expect(codes(['v1'], [keyframe, video('v1', 'i2v')], [edge('k1', 'v1')])).toEqual({})

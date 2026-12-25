@@ -30,9 +30,7 @@ function overrideLabels(shot: PlanShot, node: GenerationCanvasNode, options: rea
   const modeId = identity('modeId')
   const kind = shot.shotKind === 'image' ? 'image' : 'video'
   const catalog = options.filter(option => !option.kind || option.kind === kind)
-  // The shared lookup may choose another provider when the requested one is gone.
-  const match = vendor ? findModelOptionByIdentifier(catalog, modelKey, vendor) : null
-  const option = match?.vendor === vendor ? match : null
+  const option = vendor ? findModelOptionByIdentifier(catalog, modelKey, vendor) : null
   const mode = resolveShotArchetypeMode(option, modeId)?.mode
   const meta = {
     ...node.meta, modelKey, modelVendor: vendor,

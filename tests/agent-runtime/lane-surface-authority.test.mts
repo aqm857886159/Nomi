@@ -35,7 +35,7 @@ async function callOnce(t: TestContext, options: Readonly<{
     input: { capture: () => contextFor(options.target), activate: () => {}, rewritePayload: payload => payload,
       providerContent: async message => message.content },
     tools: options.tools(async () => { executions++; return { ok: true, text: 'applied' }; }),
-    approval: { hasUserInterface: true, policy: () => ({ mode: 'request' }) },
+    approval: { hasUserInterface: true, spendPolicy: () => ({ mode: 'request' }) },
     toolLifecycle: { prepare: async () => {}, approved: async () => {}, settled: () => {},
       nothingToRevoke: () => options.nothingToRevoke === true },
   });
@@ -105,42 +105,40 @@ for (const [name, generation, exportId] of [
   });
 }
 
-for (const mode of ['request', 'direct'] as const) {
-  for (const probe of [
-    { name: 'bash', args: { command: 'printf executed > sentinel.txt' } },
-    { name: 'write', args: { path: 'sentinel.txt', content: 'executed' } },
-  ]) {
-    test(`locked ${probe.name} returns denial before ${mode} approval without a sandbox`, async t => {
-      const { SandboxManager } = await import('@anthropic-ai/sandbox-runtime');
-      const { writeFile, readFile } = await import('node:fs/promises');
-      const { join } = await import('node:path');
-      t.mock.method(SandboxManager, 'isSupportedPlatform', () => false);
-      const fixture = await createLaneFixture(t, [
-        { type: 'tool', calls: [{ id: 'locked-call', name: probe.name, arguments: probe.args }] },
-        { type: 'text', text: 'Denied.' },
-      ]);
-      const sentinel = join(fixture.projectDir, 'sentinel.txt');
-      await writeFile(sentinel, 'not executed');
-      const lane = await fixture.openLane({ ...fixture.options,
-        tools: [...LANE_MODEL_TOOL_CATALOG, ...LANE_DEFERRED_TOOL_CATALOG].map(spec => bindLaneTool(spec, async () => ({ ok: true, text: 'fixture' }))),
-        native: { settingsRoot: join(fixture.projectDir, 'settings'), skills: [] },
-        approval: { hasUserInterface: true, policy: () => ({ mode }) },
-      });
-      let pendingSeen = false;
-      const unsubscribe = lane.subscribe(projection => {
-        if (projection.pending) {
-          pendingSeen = true;
-          void lane.execute({ kind: 'approval', toolCallId: projection.pending.toolCallId, action: 'deny' });
-        }
-      });
-      fixture.after(unsubscribe);
-      await lane.execute({ kind: 'prompt', text: 'Try the locked project operation.' });
-      assert.equal(pendingSeen, false, 'Missing coding authority must not ask for approval');
-      assert.match(JSON.stringify(fixture.http.requests[1]?.body), /Request coding before accessing project files/);
-      assert.ok(lane.projection().parts.some(part => part.kind === 'tool' && part.toolCall.status === 'failed'));
-      assert.equal(await readFile(sentinel, 'utf8'), 'not executed');
+for (const probe of [
+  { name: 'bash', args: { command: 'printf executed > sentinel.txt' } },
+  { name: 'write', args: { path: 'sentinel.txt', content: 'executed' } },
+]) {
+  test(`locked ${probe.name} returns denial before approval without a sandbox`, async t => {
+    const { SandboxManager } = await import('@anthropic-ai/sandbox-runtime');
+    const { writeFile, readFile } = await import('node:fs/promises');
+    const { join } = await import('node:path');
+    t.mock.method(SandboxManager, 'isSupportedPlatform', () => false);
+    const fixture = await createLaneFixture(t, [
+      { type: 'tool', calls: [{ id: 'locked-call', name: probe.name, arguments: probe.args }] },
+      { type: 'text', text: 'Denied.' },
+    ]);
+    const sentinel = join(fixture.projectDir, 'sentinel.txt');
+    await writeFile(sentinel, 'not executed');
+    const lane = await fixture.openLane({ ...fixture.options,
+      tools: [...LANE_MODEL_TOOL_CATALOG, ...LANE_DEFERRED_TOOL_CATALOG].map(spec => bindLaneTool(spec, async () => ({ ok: true, text: 'fixture' }))),
+      native: { settingsRoot: join(fixture.projectDir, 'settings'), skills: [] },
+      approval: { hasUserInterface: true, spendPolicy: () => ({ mode: 'request' }) },
     });
-  }
+    let pendingSeen = false;
+    const unsubscribe = lane.subscribe(projection => {
+      if (projection.pending) {
+        pendingSeen = true;
+        void lane.execute({ kind: 'approval', toolCallId: projection.pending.toolCallId, action: 'deny' });
+      }
+    });
+    fixture.after(unsubscribe);
+    await lane.execute({ kind: 'prompt', text: 'Try the locked project operation.' });
+    assert.equal(pendingSeen, false, 'Missing coding authority must not ask for approval');
+    assert.match(JSON.stringify(fixture.http.requests[1]?.body), /Request coding before accessing project files/);
+    assert.ok(lane.projection().parts.some(part => part.kind === 'tool' && part.toolCall.status === 'failed'));
+    assert.equal(await readFile(sentinel, 'utf8'), 'not executed');
+  });
 }
 
 // 宿主接线：账本说什么都撤不回时，停任务不出卡、直接执行；别的动词不受这句话影响（闸只改「要问人」那一种结论）。

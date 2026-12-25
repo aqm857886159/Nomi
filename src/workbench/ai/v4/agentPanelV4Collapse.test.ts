@@ -65,6 +65,16 @@ describe('③ 同一个工具连着调 N 次 → 一行', () => {
     expect(flow.map((item) => item.kind)).toEqual(['process', 'assistant'])
   })
 
+  it('时间轴改动那一行留在原处：改了哪几处、撤销和「已撤销」不用展开就看得见', () => {
+    const edit = tool('改时间轴', 'output-available')
+    if (edit.kind !== 'tool') throw new Error('not a tool')
+    const live = { kind: 'tool' as const, receipt: { ...edit.receipt, ownRow: true, undoable: true } }
+    const flow = collapseV4Flow([tool('读时间轴', 'output-available'), live, assistant('改好了')], t)
+    expect(flow.map(item => item.kind)).toEqual(['process', 'tool', 'assistant'])
+    // 没有这一项的旧回执（这次会话之外的）照常收进过程。
+    expect(collapseV4Flow([edit, assistant('改好了')], t).map(item => item.kind)).toEqual(['process', 'assistant'])
+  })
+
   it('不同工具不合并：相邻同名才是一段', () => {
     const flow = collapseV4Flow(
       [tool('读取文稿', 'output-available'), tool('创建或修改镜头卡', 'output-error', '必须是数组'), tool('创建或修改镜头卡', 'output-error', '必须是数组')],
@@ -338,7 +348,7 @@ it('forces running=false on historical and crashed turns when projection.running
   const crashed: V4FlowItem[] = [
     { kind: 'user', text: '历史轮' },
     { kind: 'thinking', label: '思考中', meta: '', streaming: true },
-    tool('edit_timeline', 'input-available'),
+    tool('move_clips', 'input-available'),
     { kind: 'error', reason: zhAgentPanelV4.capErrSurfacePortStaleSummary, failure: { code: 'surface_port_stale', recoveryAction: 'feedback', targetSurface: 'preview' } },
     { kind: 'user', text: '新一轮' },
     { kind: 'thinking', label: '思考中', meta: '', streaming: true },

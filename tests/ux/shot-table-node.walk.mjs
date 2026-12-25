@@ -270,7 +270,9 @@ async function walkTrack(track) {
     await zoomOutBelow(page, await findCanvasBlankPoint(page), 0.4)
     const farCard = host.locator('[data-testid="shot-table-far-card"]')
     await expectVisible(farCard, '远档卡片')
-    await expect(host.locator('[data-shot-table-row]')).toHaveCount(0)
+    await expectAbsent(host.locator('[data-shot-table-row]'), {
+      provenBy: await proveProbe(farCard, '缩远后已显示镜数卡片'), message: '远档不再挂表格行',
+    })
     await expect(farCard).toContainText(uiTextWith(track.locale, 'shotTable.count', { count: rowCount }))
     await farCard.locator('img, .h-5.w-9').first().waitFor({ state: 'visible' }).catch(() => { throw new Error('远档卡片没有关键帧条') })
     await shot(page, dir, '07-far-card')

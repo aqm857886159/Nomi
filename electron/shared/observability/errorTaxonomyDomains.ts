@@ -51,6 +51,8 @@ export const GENERATION = {
   quota: generation('vendor', 'quota', RETRY_FIRST, true),
   'poll-timeout': generation('network', 'pollTimeout', RETRY_FIRST, true),
   network: generation('network', 'network', RETRY_FIRST, true),
+  // 请求出了门（或证明不了没出门）、回复没收全：连接断了、等太久、说到一半停了。
+  'no-complete-reply': generation('network', 'noCompleteReply', RETRY_FIRST, true),
   'model-config': generation('user', 'modelConfig', ACCESS_FIRST, false),
   'model-kind-mismatch': generation('ours', 'modelKindMismatch', { primary: 'fix-model-kind', secondary: 'switch-model', unchangedResend: 'not-offered' }, false),
   'model-not-open': generation('account', 'modelNotOpen', ACCESS_FIRST, true),
@@ -203,6 +205,8 @@ export const LANE_TOOL_OWN_FAILURE_CODE_LIST = [
   "generation_input_invalid",
   // 入参边界：同一工具自上次成功以来连败 3 次后又被调用，这一次没执行、这一轮结束（`laneToolInputBoundary.mts`）。
   "tool_retry_stopped",
+  // 导出被拒：没有任务。为什么由信封里的 `creatorSentence` 说。
+  "export_not_started",
 ] as const;
 
 export type LaneToolOwnFailureCode = (typeof LANE_TOOL_OWN_FAILURE_CODE_LIST)[number];
@@ -263,6 +267,7 @@ const MCP_HINT_CLASSES = {
   generation_input_invalid: 'user',
   asset_not_localized: 'user',
   capability_input_invalid: 'user',
+  media_not_found: 'user',
   renderer_or_provider_unknown: 'unknown',
 } as const
 
@@ -295,6 +300,7 @@ const DOMAIN_PROBLEM_CLASSES = {
     generation_not_started: 'user',
     generation_provider_unavailable: 'vendor',
     generation_input_invalid: 'user',
+    export_not_started: 'user',
   } satisfies Record<LaneToolOwnFailureCode, NomiProblemClass>,
   resolve: {
     [GenerationResolveErrorCode.InputInvalid]: 'user',

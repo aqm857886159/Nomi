@@ -4,7 +4,7 @@ import { captureCanvasReadResult } from './canvasReadResultSeal'
 const deps = vi.hoisted(() => ({ send: vi.fn(), models: vi.fn() }))
 vi.mock('../../ai/agentLoopMode', () => ({ runSingleShotAgent: deps.send }))
 vi.mock('./availableModels', async importOriginal => ({ ...await importOriginal<typeof import('./availableModels')>(), listAvailableModelsForAgent: deps.models }))
-vi.mock('../../../../electron/shared/agentCapabilities/availableModels', () => ({ formatAvailableModelsForPrompt: () => 'available-models' }))
+vi.mock('../../../../electron/shared/agentCapabilities/availableModels', async importOriginal => ({ ...await importOriginal<typeof import('../../../../electron/shared/agentCapabilities/availableModels')>(), formatAvailableModelsForPrompt: () => 'available-models' }))
 import { buildAgentModelEntries } from './availableModels'
 import { runStoryboardPlanner } from './runStoryboardPlanner'
 

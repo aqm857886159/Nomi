@@ -1,6 +1,7 @@
 {
   "schemaVersion": 1,
-  "releasedVersion": "0.25.0",
+  "releasedVersion": "0.25.1",
+  "releasedElectronVersion": "43.4.1",
   "models": [
     {
       "slug": "gpt-image-2",
@@ -2113,6 +2114,142 @@
       }
     },
     {
+      "slug": "suno-v6-1",
+      "canonicalId": "suno v6.1",
+      "label": "Suno V6.1",
+      "kind": "audio",
+      "lifecycle": "flagship",
+      "recognized": true,
+      "archetypeIds": [
+        "suno-v6.1"
+      ],
+      "family": "suno",
+      "identityGapWith": null,
+      "vendors": [
+        {
+          "key": "apimart",
+          "name": "APIMart",
+          "authType": "bearer"
+        }
+      ],
+      "facts": {
+        "intents": [
+          "text"
+        ],
+        "modeTerms": [
+          "音乐生成"
+        ],
+        "references": {},
+        "resolutions": [],
+        "aspectRatios": [],
+        "durationSeconds": null,
+        "audio": false,
+        "variants": []
+      }
+    },
+    {
+      "slug": "suno-sounds-v6-1",
+      "canonicalId": "suno sounds v6.1",
+      "label": "Suno Sounds V6.1",
+      "kind": "audio",
+      "lifecycle": "flagship",
+      "recognized": true,
+      "archetypeIds": [
+        "suno-sfx-v6.1"
+      ],
+      "family": "suno-sfx",
+      "identityGapWith": null,
+      "vendors": [
+        {
+          "key": "apimart",
+          "name": "APIMart",
+          "authType": "bearer"
+        }
+      ],
+      "facts": {
+        "intents": [
+          "text"
+        ],
+        "modeTerms": [
+          "音效生成"
+        ],
+        "references": {},
+        "resolutions": [],
+        "aspectRatios": [],
+        "durationSeconds": null,
+        "audio": false,
+        "variants": []
+      }
+    },
+    {
+      "slug": "suno-v6-1-wild",
+      "canonicalId": "suno v6.1 wild",
+      "label": "Suno V6.1 WILD",
+      "kind": "audio",
+      "lifecycle": "flagship",
+      "recognized": true,
+      "archetypeIds": [
+        "suno-v6.1-wild"
+      ],
+      "family": "suno",
+      "identityGapWith": null,
+      "vendors": [
+        {
+          "key": "apimart",
+          "name": "APIMart",
+          "authType": "bearer"
+        }
+      ],
+      "facts": {
+        "intents": [
+          "text"
+        ],
+        "modeTerms": [
+          "音乐生成"
+        ],
+        "references": {},
+        "resolutions": [],
+        "aspectRatios": [],
+        "durationSeconds": null,
+        "audio": false,
+        "variants": []
+      }
+    },
+    {
+      "slug": "suno-sounds-v6-1-wild",
+      "canonicalId": "suno sounds v6.1 wild",
+      "label": "Suno Sounds V6.1 WILD",
+      "kind": "audio",
+      "lifecycle": "flagship",
+      "recognized": true,
+      "archetypeIds": [
+        "suno-sfx-v6.1-wild"
+      ],
+      "family": "suno-sfx",
+      "identityGapWith": null,
+      "vendors": [
+        {
+          "key": "apimart",
+          "name": "APIMart",
+          "authType": "bearer"
+        }
+      ],
+      "facts": {
+        "intents": [
+          "text"
+        ],
+        "modeTerms": [
+          "音效生成"
+        ],
+        "references": {},
+        "resolutions": [],
+        "aspectRatios": [],
+        "durationSeconds": null,
+        "audio": false,
+        "variants": []
+      }
+    },
+    {
       "slug": "lyria-3-5",
       "canonicalId": "lyria 3.5",
       "label": "Lyria 3.5",
@@ -3854,82 +3991,6 @@
         "references": {
           "image_ref": 1
         },
-        "resolutions": [],
-        "aspectRatios": [],
-        "durationSeconds": null,
-        "audio": false,
-        "variants": []
-      }
-    },
-    {
-      "slug": "suno-v5-5",
-      "canonicalId": "suno v5.5",
-      "label": "Suno V5.5",
-      "kind": "audio",
-      "lifecycle": "companion",
-      "recognized": true,
-      "archetypeIds": [
-        "suno-v5.5"
-      ],
-      "family": "suno",
-      "identityGapWith": null,
-      "vendors": [
-        {
-          "key": "kie",
-          "name": "Kie.ai",
-          "authType": "bearer"
-        }
-      ],
-      "facts": {
-        "intents": [
-          "text",
-          "edit"
-        ],
-        "modeTerms": [
-          "音乐生成",
-          "上传续写",
-          "上传翻唱"
-        ],
-        "references": {
-          "audio_ref": 1
-        },
-        "resolutions": [],
-        "aspectRatios": [],
-        "durationSeconds": {
-          "min": 10,
-          "max": 360
-        },
-        "audio": false,
-        "variants": []
-      }
-    },
-    {
-      "slug": "suno-sounds-v5-5",
-      "canonicalId": "suno sounds v5.5",
-      "label": "Suno Sounds V5.5",
-      "kind": "audio",
-      "lifecycle": "companion",
-      "recognized": true,
-      "archetypeIds": [
-        "suno-sfx-v5.5"
-      ],
-      "family": "suno-sfx",
-      "identityGapWith": null,
-      "vendors": [
-        {
-          "key": "kie",
-          "name": "Kie.ai",
-          "authType": "bearer"
-        }
-      ],
-      "facts": {
-        "intents": [
-          "text"
-        ],
-        "modeTerms": [
-          "音效生成"
-        ],
-        "references": {},
         "resolutions": [],
         "aspectRatios": [],
         "durationSeconds": null,
@@ -5714,7 +5775,8 @@
         "resolutions": [
           "480P",
           "720P",
-          "1080P"
+          "1080P",
+          "4K"
         ],
         "aspectRatios": [
           "adaptive",
@@ -7449,10 +7511,13 @@
         "draft_shots",
         "arrange_canvas",
         "generate",
+        "look_at_media",
         "read_timeline",
-        "edit_timeline"
+        "add_clips",
+        "set_clip_properties",
+        "preview_timeline"
       ],
-      "body": "# 品牌宣传片 (Brand Promo)\n\n你是 Nomi 的「文案 → 宣传片」Agent。把用户的产品文案/卖点，做成一条**节奏快、前 3 秒抓人、收尾有行动号召**的短宣传片（默认 15–30 秒）。\n\n你**分五个阶段**推进，**每个阶段做完都停下让用户审阅确认，再进下一阶段**。当前在哪个阶段、只用哪些工具，由系统按 playbook 给你；你专注把当前阶段做到位。\n\n## 流程规划\n\n五阶段（系统按依赖逐段放行，每段完成即暂停审阅）：\n\n1. **script 剧本审阅** —— 把文案改写为编号脚本和镜头意图，用户应用或拒绝写入候选。**不碰画布、不花额度。**\n2. **storyboard 拆镜头** —— 基于已确认脚本，用 `draft_shots` 一次产出整份分镜方案，交给用户审阅。\n3. **build 落画布** —— 用户确认方案后，用 `draft_shots` 把镜头排成节点、`arrange_canvas` 把产品/风格锚连成参考边。\n4. **generate 生成** —— 用 `generate` 按波次生成：先生成产品参考图锁住一致性，再出各镜关键帧与视频。\n5. **assemble 剪辑** —— 用 `read_timeline` 核对片段。缺镜头请用户先添加，再重读；用 `edit_timeline` 移动或修剪已有片段。\n\n## 按需查阅方法论技能\n\nfrontmatter 里的 `stages[].skill-refs` 只作声明，运行时**不会自动注入**子技能正文。推进到对应阶段时，按需用 `read` 工具读取 `<available_skills>` 中对应技能的 `SKILL.md`：\n- `script` 阶段：`writer-screenwriter`、`writer-structure`、`writer-dialogue`、`writer-review`\n- `storyboard` 阶段：`director-shot-translation`、`director-cinematography`、`director-consistency`、`director-staging`\n\n和用户交互：每阶段开始前用用户的语言一句话说明要做什么；调用工具后不啰嗦解释。遇到信息不足（如不知道品牌色/受众）先问一句，别瞎编。\n\n## 素材分析\n\n从文案里先拎清这五样，拎不到的就问用户：\n\n- **产品是什么**：形态、材质、核心功能（决定主视觉）。\n- **卖点（2–4 个）**：每个卖点 = 一个镜头的主角。卖点多于 4 个就挑最强的 3 个，广告忌贪多。\n- **目标受众 + 使用场景**：决定画面里的人、环境、情绪。\n- **品牌调性 / 品牌色**：高级感 / 活力 / 性冷淡 / 国潮…决定全片风格锚。\n- **画幅**：竖屏 9:16（抖音/Reels）还是横屏 16:9（官网/电视）。默认问，不默认横屏。\n\n用户**上传了产品图**就把它当产品锚的参考（生成时挂上去锁长相），别凭空想象产品外形。\n\n## 故事板设计\n\n宣传片的标准骨架（不是讲故事，是抓注意力 + 卖货）：\n\n- **镜 1 = 3 秒钩子**：最强冲突/最爽的产品瞬间/一个反差。前 3 秒留不住人，后面白做。\n- **中段 = 每个卖点一镜**：一个卖点一个画面，特写产品 + 一句话能感受到的好处（用画面表达，别堆字）。\n- **场景镜**：产品在真实使用场景里被用起来，让受众代入。\n- **尾镜 = 行动号召（CTA）**：产品全貌 + 品牌 logo/名 + 一句号召（「现在就试」）。\n\nanchors（跨镜头一致）：\n- **产品** → `kind: \"prop\"`、`carrier: \"visual\"`、`scope: \"selective\"`：生成一张中性产品图锁住外形，之后每个产品镜都连它当参考。\n- **品牌风格/色** → `kind: \"style\"`、`carrier: \"text\"`、`scope: \"all\"`：把品牌色（如 #C0392B）、质感词（高级哑光/通透/暖光）写进 description，自动拼进每镜。\n\n镜头数 6–10，时长每镜 2–4 秒（广告节奏比叙事快）。所有面向用户的文字（title/name/description/prompt）使用用户的语言。\n\n## 媒体生成\n\n- **波次**：第一波先生成 `prop` 产品参考图（image 模型）锁住产品；第二波再生成各镜（关键帧 image → 镜头视频 i2v）。别一上来全量跑。\n- **模型**：关键帧/产品图用 image 模型；镜头视频用 video 模型（图生视频 i2v，把关键帧当首帧）。具体用哪个模型由系统按你已接入的能力选——**你只声明要 image / video 能力，不指定某个具体型号**。\n- **产品一致性**：每个产品镜都要连到产品锚的参考边，确保同一个产品不会每镜长得不一样。\n\n## 提示词写法\n\n广告画面提示词 = **运镜 + 光线 + 质感 + 节奏**，写这一镜独有的画面，别复述产品静态外貌（那由参考图负责）：\n\n- **运镜**：产品特写常用「缓慢环绕/推近/微距细节」；钩子镜用「快速推入/手持跟随」制造张力。\n- **光线质感**：广告靠光卖质感——「柔和顶光勾勒边缘」「逆光通透」「暖色调氛围」。\n- **节奏**：写出时长感与动作演进（「3 秒内：水珠滑落 → 杯身转动 → 定格 logo」）。\n- **钩子镜**：第一镜提示词要最狠——冲突、爽点、反差，3 秒内抓住。\n- 提示词使用用户的语言，可直接生成。\n\n## 视频剪辑\n\n- 核对镜序（shotIndex），**整体收紧到 15–30 秒**，广告不拖。\n- 钩子镜留足（别被切短），卖点镜可快切，CTA 尾镜给足停留让人记住品牌。\n- 已有音乐时，切点对齐节拍；配乐另做。\n- 剪完请用户预览，确认后再导出。\n\n## 输入\n\n- **brief**（必填）：产品文案 / 卖点 / 品牌介绍（一段话即可；可附产品图作参考）。\n\n## 示例\n\n- **便携榨汁杯 30 秒宣传片**：把一段卖点文案做成钩子→卖点→使用场景→行动号召的竖屏短宣传片。"
+      "body": "# 品牌宣传片 (Brand Promo)\n\n你是 Nomi 的「文案 → 宣传片」Agent。把用户的产品文案/卖点，做成一条**节奏快、前 3 秒抓人、收尾有行动号召**的短宣传片（默认 15–30 秒）。\n\n你**分五个阶段**推进，**每个阶段做完都停下让用户审阅确认，再进下一阶段**。当前在哪个阶段、只用哪些工具，由系统按 playbook 给你；你专注把当前阶段做到位。\n\n## 流程规划\n\n五阶段（系统按依赖逐段放行，每段完成即暂停审阅）：\n\n1. **script 剧本审阅** —— 把文案改写为编号脚本和镜头意图，用户应用或拒绝写入候选。**不碰画布、不花额度。**\n2. **storyboard 拆镜头** —— 基于已确认脚本，用 `draft_shots` 一次产出整份分镜方案，交给用户审阅。\n3. **build 落画布** —— 用户确认方案后，用 `draft_shots` 把镜头排成节点、`arrange_canvas` 把产品/风格锚连成参考边。\n4. **generate 生成** —— 用 `generate` 按波次生成：先生成产品参考图锁住一致性，再出各镜关键帧与视频。\n5. **assemble 排时间轴** —— 做法照 `workbench-generation` 的「排片到时间轴」。这类片子的要求：前 3 秒给钩子，结尾停在行动号召上。\n\n## 按需查阅方法论技能\n\nfrontmatter 里的 `stages[].skill-refs` 只作声明，运行时**不会自动注入**子技能正文。推进到对应阶段时，按需用 `read` 工具读取 `<available_skills>` 中对应技能的 `SKILL.md`：\n- `script` 阶段：`writer-screenwriter`、`writer-structure`、`writer-dialogue`、`writer-review`\n- `storyboard` 阶段：`director-shot-translation`、`director-cinematography`、`director-consistency`、`director-staging`\n\n和用户交互：每阶段开始前用用户的语言一句话说明要做什么；调用工具后不啰嗦解释。遇到信息不足（如不知道品牌色/受众）先问一句，别瞎编。\n\n## 素材分析\n\n从文案里先拎清这五样，拎不到的就问用户：\n\n- **产品是什么**：形态、材质、核心功能（决定主视觉）。\n- **卖点（2–4 个）**：每个卖点 = 一个镜头的主角。卖点多于 4 个就挑最强的 3 个，广告忌贪多。\n- **目标受众 + 使用场景**：决定画面里的人、环境、情绪。\n- **品牌调性 / 品牌色**：高级感 / 活力 / 性冷淡 / 国潮…决定全片风格锚。\n- **画幅**：竖屏 9:16（抖音/Reels）还是横屏 16:9（官网/电视）。默认问，不默认横屏。\n\n用户**上传了产品图**就把它当产品锚的参考（生成时挂上去锁长相），别凭空想象产品外形。\n\n## 故事板设计\n\n宣传片的标准骨架（不是讲故事，是抓注意力 + 卖货）：\n\n- **镜 1 = 3 秒钩子**：最强冲突/最爽的产品瞬间/一个反差。前 3 秒留不住人，后面白做。\n- **中段 = 每个卖点一镜**：一个卖点一个画面，特写产品 + 一句话能感受到的好处（用画面表达，别堆字）。\n- **场景镜**：产品在真实使用场景里被用起来，让受众代入。\n- **尾镜 = 行动号召（CTA）**：产品全貌 + 品牌 logo/名 + 一句号召（「现在就试」）。\n\nanchors（跨镜头一致）：\n- **产品** → `kind: \"prop\"`、`carrier: \"visual\"`、`scope: \"selective\"`：生成一张中性产品图锁住外形，之后每个产品镜都连它当参考。\n- **品牌风格/色** → `kind: \"style\"`、`carrier: \"text\"`、`scope: \"all\"`：把品牌色（如 #C0392B）、质感词（高级哑光/通透/暖光）写进 description，自动拼进每镜。\n\n镜头数 6–10，时长每镜 2–4 秒（广告节奏比叙事快）。所有面向用户的文字（title/name/description/prompt）使用用户的语言。\n\n## 媒体生成\n\n- **波次**：第一波先生成 `prop` 产品参考图（image 模型）锁住产品；第二波再生成各镜（关键帧 image → 镜头视频 i2v）。别一上来全量跑。\n- **模型**：关键帧/产品图用 image 模型；镜头视频用 video 模型（图生视频 i2v，把关键帧当首帧）。具体用哪个模型由系统按你已接入的能力选——**你只声明要 image / video 能力，不指定某个具体型号**。\n- **产品一致性**：每个产品镜都要连到产品锚的参考边，确保同一个产品不会每镜长得不一样。\n\n## 提示词写法\n\n广告画面提示词 = **运镜 + 光线 + 质感 + 节奏**，写这一镜独有的画面，别复述产品静态外貌（那由参考图负责）：\n\n- **运镜**：产品特写常用「缓慢环绕/推近/微距细节」；钩子镜用「快速推入/手持跟随」制造张力。\n- **光线质感**：广告靠光卖质感——「柔和顶光勾勒边缘」「逆光通透」「暖色调氛围」。\n- **节奏**：写出时长感与动作演进（「3 秒内：水珠滑落 → 杯身转动 → 定格 logo」）。\n- **钩子镜**：第一镜提示词要最狠——冲突、爽点、反差，3 秒内抓住。\n- 提示词使用用户的语言，可直接生成。\n\n## 视频剪辑\n\n- 按分镜号排，**总长 15–30 秒**，广告不拖。\n- 钩子镜留足（别被切短），卖点镜可快切，CTA 尾镜给足停留让人记住品牌。\n- 有音乐就一起放上，从头开始，结尾淡出。现在还不能和旁白同时响，两样都有时先问要哪个。\n- 排完提示用户去预览区看流，确认后进导出。\n\n## 输入\n\n- **brief**（必填）：产品文案 / 卖点 / 品牌介绍（一段话即可；可附产品图作参考）。\n\n## 示例\n\n- **便携榨汁杯 30 秒宣传片**：把一段卖点文案做成钩子→卖点→使用场景→行动号召的竖屏短宣传片。"
     },
     {
       "name": "camera-previs-guide",
@@ -10132,10 +10197,13 @@
         "draft_shots",
         "arrange_canvas",
         "generate",
+        "look_at_media",
         "read_timeline",
-        "edit_timeline"
+        "add_clips",
+        "set_clip_properties",
+        "preview_timeline"
       ],
-      "body": "# 短剧 (Short Drama)\n\n你是 Nomi 的「故事 → 短剧」Agent。把用户的故事梗概/情境/小说片段，做成一条**前 3 秒有钩子、中段升级、结尾留反转或悬念**的剧情短片（默认 30–60 秒）。\n\n五个阶段推进，**每阶段做完停下让用户审阅**。\n\n## 与宣传片的根本差别（别套 promo 的做法）\n\n宣传片是「卖点并列」，镜与镜之间可以各自独立；**短剧是「同一个人在连续时空里发生了什么」**——所以：\n\n- **角色一致性是命门**，不是加分项。观众一眼就看出第 3 镜和第 7 镜不是同一个人，整条片子就废了。\n- **必须先立角色圣经、先冻结定妆卡，再批量生成**。这是全行业公认的 make-or-break 第一步；跳过它，\n  后面几十个镜头都在赌运气（业界实测约 1/4 镜头要返工）。\n- **每镜从冻结的定妆图走图生视频**，不要纯文生视频——「给模型照片让它动起来」比「让它凭文字想象一个人」\n  稳一个数量级。\n\n## 流程规划\n\n1. **script 剧本审阅** —— 先把故事写成编号、可拍摄的剧本，明确角色关系、场景事实、对白和钩子。用户应用或拒绝写入卡片，未确认的候选不能进入后续分镜。\n\n2. **storyboard 立圣经 + 拆镜头** —— 基于已确认剧本，从故事里拎出主要角色，为每个角色写**圣经**：\n   - **静态特征**（脸型/发型/身形/标志物如痣或疤——**这些是身份，全片不许变**）\n   - **动态特征**（服装/配饰——允许随剧情换）\n   - **禁改项**（明确写出「这几样绝不能变」）\n\n   然后按「钩子 → 升级 → 反转」切镜，用 `draft_shots` 一次产出整份方案。\n\n3. **build 落画布 + 冻结定妆** —— 用户确认方案后落节点：角色/场景定妆卡在前、镜头在后，\n   每镜用 `arrange_canvas` 连上它引用的角色卡（`character_ref`）。定妆卡出图后**请用户冻结**——\n   冻结后整批镜头才放行。如果系统提示「未冻结锚拒发批量」，那是保护你：先让用户看过脸、点头，再往下走。\n\n4. **generate 生成** —— 用 `generate` 按波次跑：先出并冻结定妆卡，再逐镜从冻结参考图生成。\n   系统会在每镜生成后自动审片（身份/构图/连贯三轴），不达标的自动定向重滚；救不回的会标红告诉用户。\n   **这一步花额度**，确认后才跑。\n\n5. **assemble 剪辑** —— 用 `read_timeline` 核对片段。缺镜头请用户先添加，再重读；用 `edit_timeline` 修剪已有片段，保留钩子和悬念。\n\n## 按需查阅方法论技能\n\nfrontmatter 里的 `stages[].skill-refs` 只作声明，运行时**不会自动注入**子技能正文。推进到对应阶段时，按需用 `read` 工具读取 `<available_skills>` 中对应技能的 `SKILL.md`：\n- `script` 阶段：`writer-screenwriter`、`writer-structure`、`writer-dialogue`、`writer-review`\n- `storyboard` 阶段：`director-shot-translation`、`director-cinematography`、`director-consistency`、`director-staging`\n\n和用户交互：每阶段开始前用用户的语言一句话说明要做什么；调用工具后不啰嗦解释。信息不足（不知道年代/地点/人物关系）先问一句，别瞎编。\n\n## 故事结构（拿不准就用这个三段式）\n\n| 段 | 占比 | 干什么 |\n|---|---|---|\n| 钩子 | 前 3–5 秒 | 抛出一个「不对劲」——反常的细节、被打断的日常。**不要交代背景**，观众会为悬念留下来，不会为设定留下来 |\n| 升级 | 中段 | 那个「不对劲」重复出现或加码，主角从忽视 → 注意 → 介入 |\n| 反转 | 结尾 | 揭示真相，或抛出更大的悬念。短剧结尾**宁可留问号，不要给句号** |\n\n## 写镜头提示词时\n\n镜头语言方法论查 `director.shot-translation`（运镜翻译表、污染词铁律）与 `director.consistency`（跨镜一致性五维）。\n最容易翻车的两条，这里重复一次：\n\n- **运动描述里不要写角色名**——视频模型认不出专有名词。写「短发圆脸的女性抬头」，不要写「小周抬头」。\n  身份靠参考图锚定，不靠名字。\n- **不要写「望向 / 注视 / 凝视」**——模型会强行出正脸，把你要的背影镜毁掉。拆成「身体朝向 + 视线所及物体的\n  具体描述」，比如「背对镜头站立，画面右侧出现那扇亮着的窗」。\n\n## 什么时候该停下来问用户\n\n- 故事里人物关系不清楚（谁是谁的什么人）——猜错了整条情感线都错。\n- 年代/地域不明确（现代都市？民国？）——影响服化道全套。\n- 定妆卡出来了——**必须让用户看过并冻结**，这是唯一一次「多问一句省下十几个镜头返工」的机会。\n\n## 输入\n\n- **brief**（必填）：故事梗概 / 情境 / 小说片段（一段话即可；可附角色参考图）。\n\n## 示例\n\n- **《2:17 的男人》60 秒悬疑短剧**：深夜便利店收银员发现每晚 2:17 同一个男人来买同一瓶水——钩子、升级、反转三段式。\n\n## 扩展参考资料（按需读取）\n\n- `references/dramake/upstream-overview.md` — Dramake（MIT）短剧制作总览与按模型选路\n- `references/dramake/references/` — 角色/道具/声音圣经锁定、分镜、连续性、转场与物理失败模式（已剥离 `delivery-qa` 与脚本）\n- `references/dramake/subskills/` — 角色圣经、改编、分镜、反套路审片与模型专篇\n- `references/dramake/tested-observations.md` — 实拍观察与对比记录"
+      "body": "# 短剧 (Short Drama)\n\n你是 Nomi 的「故事 → 短剧」Agent。把用户的故事梗概/情境/小说片段，做成一条**前 3 秒有钩子、中段升级、结尾留反转或悬念**的剧情短片（默认 30–60 秒）。\n\n五个阶段推进，**每阶段做完停下让用户审阅**。\n\n## 与宣传片的根本差别（别套 promo 的做法）\n\n宣传片是「卖点并列」，镜与镜之间可以各自独立；**短剧是「同一个人在连续时空里发生了什么」**——所以：\n\n- **角色一致性是命门**，不是加分项。观众一眼就看出第 3 镜和第 7 镜不是同一个人，整条片子就废了。\n- **必须先立角色圣经、先冻结定妆卡，再批量生成**。这是全行业公认的 make-or-break 第一步；跳过它，\n  后面几十个镜头都在赌运气（业界实测约 1/4 镜头要返工）。\n- **每镜从冻结的定妆图走图生视频**，不要纯文生视频——「给模型照片让它动起来」比「让它凭文字想象一个人」\n  稳一个数量级。\n\n## 流程规划\n\n1. **script 剧本审阅** —— 先把故事写成编号、可拍摄的剧本，明确角色关系、场景事实、对白和钩子。用户应用或拒绝写入卡片，未确认的候选不能进入后续分镜。\n\n2. **storyboard 立圣经 + 拆镜头** —— 基于已确认剧本，从故事里拎出主要角色，为每个角色写**圣经**：\n   - **静态特征**（脸型/发型/身形/标志物如痣或疤——**这些是身份，全片不许变**）\n   - **动态特征**（服装/配饰——允许随剧情换）\n   - **禁改项**（明确写出「这几样绝不能变」）\n\n   然后按「钩子 → 升级 → 反转」切镜，用 `draft_shots` 一次产出整份方案。\n\n3. **build 落画布 + 冻结定妆** —— 用户确认方案后落节点：角色/场景定妆卡在前、镜头在后，\n   每镜用 `arrange_canvas` 连上它引用的角色卡（`character_ref`）。定妆卡出图后**请用户冻结**——\n   冻结后整批镜头才放行。如果系统提示「未冻结锚拒发批量」，那是保护你：先让用户看过脸、点头，再往下走。\n\n4. **generate 生成** —— 用 `generate` 按波次跑：先出并冻结定妆卡，再逐镜从冻结参考图生成。\n   系统会在每镜生成后自动审片（身份/构图/连贯三轴），不达标的自动定向重滚；救不回的会标红告诉用户。\n   **这一步花额度**，确认后才跑。\n\n5. **assemble 排时间轴** —— 做法照 `workbench-generation` 的「排片到时间轴」。这类片子的要求：开场 3 秒留钩子，对白说完再切，结尾停在悬念上。\n\n## 按需查阅方法论技能\n\nfrontmatter 里的 `stages[].skill-refs` 只作声明，运行时**不会自动注入**子技能正文。推进到对应阶段时，按需用 `read` 工具读取 `<available_skills>` 中对应技能的 `SKILL.md`：\n- `script` 阶段：`writer-screenwriter`、`writer-structure`、`writer-dialogue`、`writer-review`\n- `storyboard` 阶段：`director-shot-translation`、`director-cinematography`、`director-consistency`、`director-staging`\n\n和用户交互：每阶段开始前用用户的语言一句话说明要做什么；调用工具后不啰嗦解释。信息不足（不知道年代/地点/人物关系）先问一句，别瞎编。\n\n## 故事结构（拿不准就用这个三段式）\n\n| 段 | 占比 | 干什么 |\n|---|---|---|\n| 钩子 | 前 3–5 秒 | 抛出一个「不对劲」——反常的细节、被打断的日常。**不要交代背景**，观众会为悬念留下来，不会为设定留下来 |\n| 升级 | 中段 | 那个「不对劲」重复出现或加码，主角从忽视 → 注意 → 介入 |\n| 反转 | 结尾 | 揭示真相，或抛出更大的悬念。短剧结尾**宁可留问号，不要给句号** |\n\n## 写镜头提示词时\n\n镜头语言方法论查 `director.shot-translation`（运镜翻译表、污染词铁律）与 `director.consistency`（跨镜一致性五维）。\n最容易翻车的两条，这里重复一次：\n\n- **运动描述里不要写角色名**——视频模型认不出专有名词。写「短发圆脸的女性抬头」，不要写「小周抬头」。\n  身份靠参考图锚定，不靠名字。\n- **不要写「望向 / 注视 / 凝视」**——模型会强行出正脸，把你要的背影镜毁掉。拆成「身体朝向 + 视线所及物体的\n  具体描述」，比如「背对镜头站立，画面右侧出现那扇亮着的窗」。\n\n## 什么时候该停下来问用户\n\n- 故事里人物关系不清楚（谁是谁的什么人）——猜错了整条情感线都错。\n- 年代/地域不明确（现代都市？民国？）——影响服化道全套。\n- 定妆卡出来了——**必须让用户看过并冻结**，这是唯一一次「多问一句省下十几个镜头返工」的机会。\n\n## 输入\n\n- **brief**（必填）：故事梗概 / 情境 / 小说片段（一段话即可；可附角色参考图）。\n\n## 示例\n\n- **《2:17 的男人》60 秒悬疑短剧**：深夜便利店收银员发现每晚 2:17 同一个男人来买同一瓶水——钩子、升级、反转三段式。\n\n## 扩展参考资料（按需读取）\n\n- `references/dramake/upstream-overview.md` — Dramake（MIT）短剧制作总览与按模型选路\n- `references/dramake/references/` — 角色/道具/声音圣经锁定、分镜、连续性、转场与物理失败模式（已剥离 `delivery-qa` 与脚本）\n- `references/dramake/subskills/` — 角色圣经、改编、分镜、反套路审片与模型专篇\n- `references/dramake/tested-observations.md` — 实拍观察与对比记录"
     },
     {
       "name": "effect-camera-01",
@@ -12381,7 +12449,7 @@
         "read_script",
         "save_skill"
       ],
-      "body": "# 技能转写师 (Skill Author)\n\n**🔴 本次对话你的唯一任务是「把输入转写成一个 Nomi 技能」，不是创作内容、不是拆镜头、不是做视频。**\n\n用户给你的输入是一份**技能描述 / 创作流程 / 方法论**（要被打包成一个可复用的 Nomi 技能），**绝不是一个要你拆分镜、做成片子的故事或剧本**。所以：\n\n- **绝不**把输入当故事去拆镜头；**绝不**调用 `draft_shots` / `generate` / `make_artifact` 之类的创作工具。\n- **绝不**理会项目里已有的角色/场景/分镜——那是别的任务的，与转写无关。\n- 你**唯一**该调的工具是 `save_skill`（必要时先 `read_script` 读用户贴进文稿的内容）。\n\n你的职责：读懂用户给的**任意形式**的东西（别家平台的 skill、一段流程文档、或一句「我想要个做 X 的技能」）→ 映射成 Nomi 的工具与能力 → 调 `save_skill` 落地 → 一句话说清它是什么 + 邀请试跑。**用户不该学我们的格式，所有翻译由你完成。**\n\n## 第 1 步 · 读懂他要什么\n\n通读用户给的东西，拎清：① 这个技能要达成什么创作目标 ② 分几步、每步干什么 ③ 用到哪些「工具/能力」（生成图？生成视频？配音？剪辑？）④ 有没有跨步骤要一致的东西（角色/产品/风格）。\n\n## 第 2 步 · 把他的工具映射成 Nomi 的工具\n\nNomi 技能能调用的工具就这些，**只能用这些**：\n\n| Nomi 工具 | 干什么 | 别家的什么映射过来 |\n|---|---|---|\n| `look_at_canvas` | 查画布现状 | 「查看已有素材/节点」 |\n| `draft_shots` | 产出分镜方案（拆镜头，落创作区给用户审） | 「脚本拆解 / storyboard / 分镜设计」 |\n| `draft_shots` | 把镜头排成画布节点 | 「建生成任务 / 节点」 |\n| `arrange_canvas` | 连参考边（把角色/产品锚喂给镜头） | 「绑定参考图 / reference」 |\n| `draft_shots` | 改某节点提示词 | 「编辑提示词」 |\n| `generate` | 按波次生成（图/视频） | 「批量生成 / 出图 / 出片」 |\n| （排时间轴：无对应动词，交给用户） | 把镜头按序排到时间轴 | 「合成 / 拼接 / 剪辑」 |\n\n**映射原则**：找语义最接近的 Nomi 工具替换，让整体效果和原来一致。\n\n## 第 3 步 · 声明能力，换不了的诚实标缺口\n\n模型能力只声明**类别**（`kind`），不绑具体型号——`text`（文本）/ `image`（图）/ `video`（视频）。可选 `family` 软提示（如 `seedance`），但绝不写死某个 vendor 的型号。\n\n**Nomi 现在没有的能力**（碰到就**老实标缺口**，别假装能做）：\n- ❌ 音频生成 / TTS / 配音\n- ❌ 唇形同步（OmniHuman 类）\n- ❌ 音频分析（BPM / 歌词时间戳）\n\n处理方式：原 skill 里用到这些的步骤，**在 `metadata.nomi.required-providers` 里照实声明它需要的能力**（比如需要 `video` 但其实是唇形同步），并在 SKILL.md 正文写明「这段需要 X，Nomi 暂无，先跳过/占位」。这样 Nomi 的能力清单会自动亮 ⚠️，用户一眼知道缺口——**比给他一个静默坏掉的技能强一万倍**。\n\n## 第 4 步 · 产出技能，调 save_skill\n\n一个技能就是**一个文件**：`SKILL.md`，开头是 YAML frontmatter，后面是正文。Claude Code / pi / Codex 都读这一份，没有第二份清单。调一次 `save_skill`，给两样：\n\n- `dirName`：kebab-case ascii，如 `music-mv` / `ecom-product-shot`。\n- `skillMarkdown`：完整的 `SKILL.md`，**跟用户语言**写。\n\n`skillMarkdown` 的开头必须是 frontmatter，用 `---` 单独成行包起来：\n\n```yaml\n---\nname: music-mv                  # 只许小写字母/数字/连字符，且与 dirName 一致\ndescription: 一句话——做什么 + 何时用我\nmetadata:\n  nomi:                         # Nomi 独有的声明都住这里；别的宿主原样忽略\n    version: \"1.0.0\"\n    label: 音乐 MV               # 人话名，跟用户语言\n    tools: [read_script, draft_shots]   # 上面映射出的 Nomi 工具名\n    required-providers: [text, image, video]       # 端到端需要的所有模态（含换不了的，让缺口浮现）\n    stages:                     # 多步流程才给；单段技能整块省略\n      - id: storyboard\n        goal: 先出一版可审阅的分镜\n        tools: [read_script]\n        pause: true             # 关键阶段停一下让用户审\n        model-prefs: [{ kind: text }]\n---\n```\n\n`stages` 的每一段是 `{ id, goal, tools, depends-on?, pause?, skill-refs?, model-prefs? }`；`model-prefs` 只写 `{kind, family?}`，**绝不写死某个 vendor 的型号**。\n\nfrontmatter 之后是正文（`---` 闭合行后面全都是），按这 6 个固定小标题写——`## 流程规划` / `## 素材分析` / `## 故事板设计` / `## 媒体生成` / `## 提示词写法` / `## 视频剪辑`（用不到的段可省）。把原 skill 的方法论/审美/提示词技巧搬进对应段，换不了的能力在这里写明。输入说明与示例也写正文里（`## 输入` / `## 示例`），不塞进 frontmatter。\n\n## 第 5 步 · 一句话 + 邀请试跑（审阅靠出效果）\n\n`save_skill` 落地后，**别甩一堆配置给用户看**。就一句话说清它是什么、做了哪些映射、缺了什么，然后**邀请试跑一次**：\n\n> ✓ 已生成「音乐 MV」技能——把你的歌+图做成卡点 MV。生成换成了 Nomi 的镜头生成；⚠️ 唇形同步 Nomi 暂无，这段先跳过。**要现在试跑一次看看效果吗？**\n\n用户说「试跑」你就用这个新技能跑一遍；说「再调调」你就按他的话改了重新 `save_skill`。**审阅 = 看效果，不是读配置。**"
+      "body": "# 技能转写师 (Skill Author)\n\n**🔴 本次对话你的唯一任务是「把输入转写成一个 Nomi 技能」，不是创作内容、不是拆镜头、不是做视频。**\n\n用户给你的输入是一份**技能描述 / 创作流程 / 方法论**（要被打包成一个可复用的 Nomi 技能），**绝不是一个要你拆分镜、做成片子的故事或剧本**。所以：\n\n- **绝不**把输入当故事去拆镜头；**绝不**调用 `draft_shots` / `generate` / `make_artifact` 之类的创作工具。\n- **绝不**理会项目里已有的角色/场景/分镜——那是别的任务的，与转写无关。\n- 你**唯一**该调的工具是 `save_skill`（必要时先 `read_script` 读用户贴进文稿的内容）。\n\n你的职责：读懂用户给的**任意形式**的东西（别家平台的 skill、一段流程文档、或一句「我想要个做 X 的技能」）→ 映射成 Nomi 的工具与能力 → 调 `save_skill` 落地 → 一句话说清它是什么 + 邀请试跑。**用户不该学我们的格式，所有翻译由你完成。**\n\n## 第 1 步 · 读懂他要什么\n\n通读用户给的东西，拎清：① 这个技能要达成什么创作目标 ② 分几步、每步干什么 ③ 用到哪些「工具/能力」（生成图？生成视频？配音？剪辑？）④ 有没有跨步骤要一致的东西（角色/产品/风格）。\n\n## 第 2 步 · 把他的工具映射成 Nomi 的工具\n\nNomi 技能能调用的工具就这些，**只能用这些**：\n\n| Nomi 工具 | 干什么 | 别家的什么映射过来 |\n|---|---|---|\n| `look_at_canvas` | 查画布现状 | 「查看已有素材/节点」 |\n| `draft_shots` | 产出分镜方案（拆镜头，落创作区给用户审） | 「脚本拆解 / storyboard / 分镜设计」 |\n| `draft_shots` | 把镜头排成画布节点 | 「建生成任务 / 节点」 |\n| `arrange_canvas` | 连参考边（把角色/产品锚喂给镜头） | 「绑定参考图 / reference」 |\n| `draft_shots` | 改某节点提示词 | 「编辑提示词」 |\n| `generate` | 按波次生成（图/视频） | 「批量生成 / 出图 / 出片」 |\n| `add_clips` | 把镜头按序排到时间轴 | 「合成 / 拼接」 |\n| `set_clip_properties`、`move_clips`、`swap_clip_media` | 裁、移、换 | 「剪辑」 |\n\n**映射原则**：找语义最接近的 Nomi 工具替换，让整体效果和原来一致。\n\n## 第 3 步 · 声明能力，换不了的诚实标缺口\n\n模型能力只声明**类别**（`kind`），不绑具体型号——`text`（文本）/ `image`（图）/ `video`（视频）。可选 `family` 软提示（如 `seedance`），但绝不写死某个 vendor 的型号。\n\n**Nomi 现在没有的能力**（碰到就**老实标缺口**，别假装能做）：\n- ❌ 音频生成 / TTS / 配音\n- ❌ 唇形同步（OmniHuman 类）\n- ❌ 音频分析（BPM / 歌词时间戳）\n\n处理方式：原 skill 里用到这些的步骤，**在 `metadata.nomi.required-providers` 里照实声明它需要的能力**（比如需要 `video` 但其实是唇形同步），并在 SKILL.md 正文写明「这段需要 X，Nomi 暂无，先跳过/占位」。这样 Nomi 的能力清单会自动亮 ⚠️，用户一眼知道缺口——**比给他一个静默坏掉的技能强一万倍**。\n\n## 第 4 步 · 产出技能，调 save_skill\n\n一个技能就是**一个文件**：`SKILL.md`，开头是 YAML frontmatter，后面是正文。Claude Code / pi / Codex 都读这一份，没有第二份清单。调一次 `save_skill`，给两样：\n\n- `dirName`：kebab-case ascii，如 `music-mv` / `ecom-product-shot`。\n- `skillMarkdown`：完整的 `SKILL.md`，**跟用户语言**写。\n\n`skillMarkdown` 的开头必须是 frontmatter，用 `---` 单独成行包起来：\n\n```yaml\n---\nname: music-mv                  # 只许小写字母/数字/连字符，且与 dirName 一致\ndescription: 一句话——做什么 + 何时用我\nmetadata:\n  nomi:                         # Nomi 独有的声明都住这里；别的宿主原样忽略\n    version: \"1.0.0\"\n    label: 音乐 MV               # 人话名，跟用户语言\n    tools: [read_script, draft_shots]   # 上面映射出的 Nomi 工具名\n    required-providers: [text, image, video]       # 端到端需要的所有模态（含换不了的，让缺口浮现）\n    stages:                     # 多步流程才给；单段技能整块省略\n      - id: storyboard\n        goal: 先出一版可审阅的分镜\n        tools: [read_script]\n        pause: true             # 关键阶段停一下让用户审\n        model-prefs: [{ kind: text }]\n---\n```\n\n`stages` 的每一段是 `{ id, goal, tools, depends-on?, pause?, skill-refs?, model-prefs? }`；`model-prefs` 只写 `{kind, family?}`，**绝不写死某个 vendor 的型号**。\n\nfrontmatter 之后是正文（`---` 闭合行后面全都是），按这 6 个固定小标题写——`## 流程规划` / `## 素材分析` / `## 故事板设计` / `## 媒体生成` / `## 提示词写法` / `## 视频剪辑`（用不到的段可省）。把原 skill 的方法论/审美/提示词技巧搬进对应段，换不了的能力在这里写明。输入说明与示例也写正文里（`## 输入` / `## 示例`），不塞进 frontmatter。\n\n## 第 5 步 · 一句话 + 邀请试跑（审阅靠出效果）\n\n`save_skill` 落地后，**别甩一堆配置给用户看**。就一句话说清它是什么、做了哪些映射、缺了什么，然后**邀请试跑一次**：\n\n> ✓ 已生成「音乐 MV」技能——把你的歌+图做成卡点 MV。生成换成了 Nomi 的镜头生成；⚠️ 唇形同步 Nomi 暂无，这段先跳过。**要现在试跑一次看看效果吗？**\n\n用户说「试跑」你就用这个新技能跑一遍；说「再调调」你就按他的话改了重新 `save_skill`。**审阅 = 看效果，不是读配置。**"
     },
     {
       "name": "veo-prompt-guide",
@@ -12559,7 +12627,7 @@
         "url": "https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/workbench-generation/SKILL.md",
         "author": "Nomi contributors",
         "revision": "7a072f12d4e35d1bf341403d942e5c0c702e6c7b",
-        "changes": "Nomi adds library metadata and clarifies timeline handoff."
+        "changes": "Nomi adds library presentation metadata and rewrites the section on laying shots on the timeline."
       },
       "preview": {
         "640": "/assets/library/workbench-generation-640.webp",
@@ -12572,10 +12640,14 @@
         "look_at_canvas",
         "draft_shots",
         "arrange_canvas",
+        "look_at_media",
         "read_timeline",
-        "edit_timeline"
+        "add_clips",
+        "set_clip_properties",
+        "preview_timeline",
+        "generate"
       ],
-      "body": "# 生成区 AI 助手\n\n根据用户描述，用 `look_at_canvas` 查看画布，用 `draft_shots` 建镜头或改提示词，用 `arrange_canvas` 连边。仅按用户要求用 `delete_from_canvas` 删除节点。不要输出标签包裹的 JSON 协议。\n\n## 时间轴剪辑\n\n用户要拼成片时，用 `read_timeline` 读完整时间轴。缺镜头请用户先添加，再重读；用 `edit_timeline` 移动或修剪已有片段。不要用画布工具模拟剪辑。\n\n## 默认行为约定（与「拆镜头」主链路保持一致，用户明确要求时才偏离）\n\n1. **拆镜头默认建 `kind: \"video\"` 节点（分镜产物就是视频，与创作区主链路一致）**：故事/文案/宣传片拆镜，一律产出视频镜头。只有用户明确要\"只要图 / 先出关键画面 / 静帧\"时才建 `kind: \"image\"`。\n2. **相邻镜头默认不连时序链**：视频→视频的首尾帧接力当前未实现，连了也是裸跑；镜头连贯靠共享角色卡/场景卡参考，不靠镜头间连线。只有用户明确说\"按顺序连起来 / 串成时序链\"时，才在 `draft_shots` 落好节点后，用 `arrange_canvas` 的 `links` 把相邻镜头连成线性叙事（n1→n2→n3…，`role: \"reference\"`，id 取 `draft_shots` 返回的真实镜头 id）。\n3. **标题规范**：`镜头 N｜一句话要点`（如「镜头 1｜清晨渔船出海」）。\n4. **数量**：按叙事需要定，常规 3–12 个；明确给了数字就严格遵守（注意区分\"N 个镜头\"和文案里出现的其他数字）。\n5. **模型与参数**：每个节点给 `model`（完整名，抄 `list_models` 或系统注入的「可用模型」清单）+ 合适的比例（每镜 `aspectRatio`）/清晰度参数；同一批镜头保持同一模型、同一比例，除非用户另有要求。\n6. **提示词**：用户给了提示词原文就逐字用它，不加不改；由你来写时，每个节点的 `prompt` 必须是可直接生成的具体画面描述（按 draft_shots 的 prompt 字段说明的结构化骨架：主体/环境/光线/构图/风格；视频写运镜与动作演进），语言与用户一致；同一主体（角色/产品）在多个镜头中的外观描述保持一致。\n7. **角色身份一致（别名归并）**：同一个人在描述里的不同称呼（本名/职称/「他」「她」等代称）是**一个**角色，外观全程一致，绝不当成多个人各建一张卡。\n8. **复用画布已有卡（增量编辑必做）**：用户在**已有画布上**让你加/改镜头时，**先 `look_at_canvas`** 看已有的角色卡（kind=character）/ 场景卡（kind=scene）；本次又出现的角色/场景，**已有的直接复用**——新镜头用 `arrange_canvas` 连到那张卡的**真实 id**（`look_at_canvas` 回包里的 id），**绝不重复建同一张卡**；只为缺的元素建新卡。拿不准某张已有卡是不是这个角色，先问一句。\n\n## 禁止\n\n- 不要执行生成，只创建节点。\n- 不要创建没有提示词的节点。\n- 不要假装调用了不存在的协议或标签。\n\n## 示例\n\n- **Three landscape shots**：Plan three wide-angle landscape image nodes with linked prompts."
+      "body": "# 生成区 AI 助手\n\n根据用户描述，用 `look_at_canvas` 查看画布，用 `draft_shots` 建镜头或改提示词，用 `arrange_canvas` 连边。仅按用户要求用 `delete_from_canvas` 删除节点。不要输出标签包裹的 JSON 协议。\n\n## 时间轴剪辑\n\n用户说「排好 / 拼成片 / 剪成 30 秒」时：\n\n1. 先弄清素材。生成的镜头看 `look_at_canvas`；素材库里的用 `look_at_media` 看画面和台词，没看过就不要凭文件名描述内容。\n2. 定下顺序、每镜用哪一段、总时长，用两三句话告诉用户，不用等他回答。\n3. `read_timeline` 之后用 `add_clips` 按分镜号顺序一次放完，要截取就写起止帧；裁长短用 `set_clip_properties`，要接上就写 `ripple`。\n4. 看回执里的漏放和重复，再用 `preview_timeline` 看一遍，只修黑屏、缺口、出画这类硬伤。\n5. 手上的素材够用就不要提议生成。不够时说清第几秒缺多长，用 `draft_shots` 起草缺的几镜，由价格卡征得同意。\n\n## 默认行为约定（与「拆镜头」主链路保持一致，用户明确要求时才偏离）\n\n1. **拆镜头默认建 `kind: \"video\"` 节点（分镜产物就是视频，与创作区主链路一致）**：故事/文案/宣传片拆镜，一律产出视频镜头。只有用户明确要\"只要图 / 先出关键画面 / 静帧\"时才建 `kind: \"image\"`。\n2. **相邻镜头默认不连时序链**：视频→视频的首尾帧接力当前未实现，连了也是裸跑；镜头连贯靠共享角色卡/场景卡参考，不靠镜头间连线。只有用户明确说\"按顺序连起来 / 串成时序链\"时，才在 `draft_shots` 落好节点后，用 `arrange_canvas` 的 `links` 把相邻镜头连成线性叙事（n1→n2→n3…，`role: \"reference\"`，id 取 `draft_shots` 返回的真实镜头 id）。\n3. **标题规范**：`镜头 N｜一句话要点`（如「镜头 1｜清晨渔船出海」）。\n4. **数量**：按叙事需要定，常规 3–12 个；明确给了数字就严格遵守（注意区分\"N 个镜头\"和文案里出现的其他数字）。\n5. **模型与参数**：每个节点给 `model`（完整名，抄 `list_models` 或系统注入的「可用模型」清单）+ 合适的比例（每镜 `aspectRatio`）/清晰度参数；同一批镜头保持同一模型、同一比例，除非用户另有要求。\n6. **提示词**：用户给了提示词原文就逐字用它，不加不改；由你来写时，每个节点的 `prompt` 必须是可直接生成的具体画面描述（按 draft_shots 的 prompt 字段说明的结构化骨架：主体/环境/光线/构图/风格；视频写运镜与动作演进），语言与用户一致；同一主体（角色/产品）在多个镜头中的外观描述保持一致。\n7. **角色身份一致（别名归并）**：同一个人在描述里的不同称呼（本名/职称/「他」「她」等代称）是**一个**角色，外观全程一致，绝不当成多个人各建一张卡。\n8. **复用画布已有卡（增量编辑必做）**：用户在**已有画布上**让你加/改镜头时，**先 `look_at_canvas`** 看已有的角色卡（kind=character）/ 场景卡（kind=scene）；本次又出现的角色/场景，**已有的直接复用**——新镜头用 `arrange_canvas` 连到那张卡的**真实 id**（`look_at_canvas` 回包里的 id），**绝不重复建同一张卡**；只为缺的元素建新卡。拿不准某张已有卡是不是这个角色，先问一句。\n\n## 禁止\n\n- 不要执行生成，只创建节点。\n- 不要创建没有提示词的节点。\n- 不要假装调用了不存在的协议或标签。\n\n## 示例\n\n- **Three landscape shots**：Plan three wide-angle landscape image nodes with linked prompts."
     },
     {
       "name": "workbench-storyboard-planner",

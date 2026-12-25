@@ -52,14 +52,15 @@ export function getCanvasEventLastSeq(): number {
 }
 
 /** The immutable post-replay snapshot belongs to this opening, even when the same project is reopened. */
-export function beginCanvasEventSession(projectId: string, lastSeq: number) {
+export function beginCanvasEventSession(projectId: string, lastSeq: number, genesis: CanvasProjection): void {
   flushNow()
-  const opened: CanvasEventSession = { projectId, lastSeq: Math.max(0, lastSeq), genesis: null }
-  session = opened
-  return (replayedSeq: number, snapshot: CanvasProjection): void => {
-    opened.lastSeq = Math.max(opened.lastSeq, replayedSeq)
-    opened.genesis = snapshot
-  }
+  session = { projectId, lastSeq: Math.max(0, lastSeq), genesis }
+}
+
+/** 这个项目还没送到主进程的几笔先写下去：同一个项目关了又开，读尾巴时它们得已经在盘上。 */
+export async function settleCanvasEventAppends(projectId: string): Promise<void> {
+  if (buffer?.projectId === projectId) flushNow()
+  await appends.get(projectId)
 }
 
 function flushNow(): void {
@@ -109,6 +110,12 @@ export function captureCanvasEventCursor(projectId: string): () => number | Prom
   }
 }
 
+/** patch 里写 undefined 是「清掉这个字段」；JSON 会把 undefined 整个吞掉，所以日志里写成 null（重放见 null 就删键）。 */
+function withClearedFields(payload: Record<string, unknown>): Record<string, unknown> {
+  const patch = payload.patch as Record<string, unknown>
+  return { ...payload, patch: Object.fromEntries(Object.entries(patch).map(([key, value]) => [key, value ?? null])) }
+}
+
 /**
  * 一次用户手势 = 一个 txnId(undo 的最小单位,§1.1)。
  * 一个 action 调用产生的全部事件经一次 emitCanvasGesture 发出,共享 txnId。
@@ -135,7 +142,7 @@ export function emitCanvasGesture(
       ...(proposalId ? { proposalId } : {}),
       type: event.type,
       // 深拷贝成 plain JSON:杜绝 immer draft/共享引用混进日志(§4.4 纪律)。
-      payload: JSON.parse(JSON.stringify(event.payload)) as Record<string, unknown>,
+      payload: JSON.parse(JSON.stringify(event.type === 'canvas.node.updated' ? withClearedFields(event.payload) : event.payload)) as Record<string, unknown>,
     }),
   )
   const projectId = projectIdProvider()

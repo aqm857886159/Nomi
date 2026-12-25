@@ -1,8 +1,9 @@
 // GEO 生成器：输出根目录 marketing/llms.txt 与 marketing/llms-full.txt（符合 llmstxt.org 规范），
 // 让 AI 搜索爬虫与回答引擎（GPTBot / OAI-SearchBot / ClaudeBot / PerplexityBot 等）直接读取结构化事实、公开网址与最新旗舰模型列表。
 import { PRICE_CHECKED, REFERENCE_ONLY_ROWS, VERIFIED_PRICING_ROWS } from './prices.mjs'
+import { lessonIndex } from './watch-pages.mjs'
 
-export function renderLlmsTxt(siteData, runtimeFacts) {
+export function renderLlmsTxt(siteData, runtimeFacts, detailed = false) {
   const base = String(runtimeFacts.siteUrl).replace(/\/$/, '')
   return `# Nomi
 
@@ -20,6 +21,9 @@ export function renderLlmsTxt(siteData, runtimeFacts) {
 - [Try Nomi Online](${base}/try): Read-only interactive browser demo of the Dusk Memory sample project with 6 walkthrough steps, public APIMart price previews, and zero API calls or charges ([en](${base}/en/try)).
 - [Quickstart](${base}/quickstart): 4-step walkthrough from installation to your first exported MP4 ([en](${base}/en/quickstart)).
 - [Documentation](${base}/docs): Full user guide including MCP integration for Claude Code, Codex, and Cursor ([en](${base}/en/docs)).
+
+## Storyboarding lessons
+${lessonIndex(base, detailed)}
 
 ## Flagship Model Guides & Comparison Hub
 - [Model Comparison Hub](${base}/models/compare): Side-by-side matrix comparing 7 video models and 6 image models across duration, resolution, references, audio, and verified public benchmarks ([en](${base}/en/models/compare)).
@@ -50,7 +54,7 @@ export function renderLlmsFullTxt(siteData, runtimeFacts) {
   const base = String(runtimeFacts.siteUrl).replace(/\/$/, '')
   const verifiedLines = VERIFIED_PRICING_ROWS.map((row) => `- ${row.label.en} (${row.label['zh-CN']}): Official ${row.official} -> APIMart ${row.apimart} (${row.unit}) [checked ${PRICE_CHECKED}]`).join('\n')
   const refLines = REFERENCE_ONLY_ROWS.map((row) => `- ${row.label.en} (${row.label['zh-CN']}): APIMart ${row.apimart} (${row.unit}) [checked ${PRICE_CHECKED}; no matched vendor rate]`).join('\n')
-  return `${renderLlmsTxt(siteData, runtimeFacts)}
+  return `${renderLlmsTxt(siteData, runtimeFacts, true)}
 ## Pricing & Cost Transparency (Checked ${PRICE_CHECKED})
 Nomi itself is free and open source (AGPL-3.0-only) with zero subscription and zero platform surcharge.
 

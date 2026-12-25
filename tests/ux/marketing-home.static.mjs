@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { findPriceMentions, pageText, priceBlockProblems } from '../../scripts/check-site-pricing.mjs'
 import { tagAttributes } from '../../scripts/marketing/html-scan.mjs'
 import { formatExpiry, groupQrExpiredForBuild } from '../../scripts/marketing/community-qr.mjs'
-import { contentByLocale, shared } from '../../scripts/marketing/content.mjs'
+import { contentByLocale, macFloorForElectron, shared } from '../../scripts/marketing/content.mjs'
 import { PRICE_ESTIMATE_LABELS, PRICE_NOTES } from '../../scripts/marketing/prices.mjs'
 import { serifSubset } from '../../scripts/marketing/shell.mjs'
 import { renderHomepage } from '../../scripts/marketing/template.mjs'
@@ -58,16 +58,8 @@ const headers = read('marketing/_headers')
 const readmeEn = read('README.md')
 const readmeZh = read('README.zh-CN.md')
 const readmeJa = read('README.ja.md')
-const packageJson = JSON.parse(read('package.json'))
-const releaseVersion = packageJson.version
-// 官网写的最低 macOS 跟着 Electron 走（Electron docs/breaking-changes.md：38 起要 macOS 12，44 起要 13，已核到 46）。
-// 升 Electron 越过核过的版本就红：先查它去没去掉 macOS 版本，再改这张表、官网的「macOS N+」和第 3 步的 macOS 12 叫法。
-const MAC_FLOOR_BY_ELECTRON = [[44, 13], [38, 12]]
-const ELECTRON_CHECKED_THROUGH = 46
-const electronMajor = Number(/^\D*(\d+)/.exec(packageJson.devDependencies?.electron ?? packageJson.dependencies?.electron ?? '')?.[1])
-expect(electronMajor <= ELECTRON_CHECKED_THROUGH, `Electron ${electronMajor} is past the checked range: re-check its breaking changes for a dropped macOS, then update MAC_FLOOR_BY_ELECTRON and ELECTRON_CHECKED_THROUGH`)
-const macFloor = MAC_FLOOR_BY_ELECTRON.find(([major]) => electronMajor >= major)?.[1]
-expect(macFloor, `Electron ${electronMajor} predates MAC_FLOOR_BY_ELECTRON`)
+const { releasedVersion: releaseVersion, releasedElectronVersion } = JSON.parse(read('marketing/data/site-data.json'))
+const macFloor = macFloorForElectron(releasedElectronVersion)
 // README 仍链 0.22 的片子文件（README 归另一条线管），这个文件留着；官网首页改用宣传片位（片子到了才出播放键）。
 const film = '/assets/video/nomi-0.22-film.mp4'
 const files = [
@@ -180,7 +172,7 @@ for (const [locale, html] of [['zh-CN', zh], ['en', en]]) {
   expect(!/data-demo-canvas|class="demo-/.test(html), 'the hand-built fake canvas is gone')
   expect(html.includes(`href="${locale === 'en' ? '/en/docs' : '/docs'}"`), 'footer links to docs')
   expect(!html.includes('AI 剪辑') && !html.includes('AI editing.'), 'community copy dropped the retired AI-editing narrative')
-  expect(html.includes(`macOS ${macFloor}+`), `macOS minimum version matches what Electron ${electronMajor} requires`)
+  expect(html.includes(`macOS ${macFloor}+`), `macOS minimum version matches what Electron ${releasedElectronVersion} requires`)
   expect(html.includes(`"softwareVersion":"${releaseVersion}"`), 'structured data matches the release version')
   // 语言建议条取代了按浏览器语言自动跳转：提示条在页面里、默认隐藏，由脚本按首选语言显示；任何地方都没有自动跳转。
   expect(html.includes('data-locale-hint') && html.includes('data-locale-hint-close') && /data-locale-hint[^>]*\bhidden\b/.test(html), 'locale hint bar is in the page and hidden by default')
@@ -207,7 +199,7 @@ for (const html of [zhQuickstart, enQuickstart]) {
   expect(html.includes('hreflang="zh-CN" href="https://nomiaqm.com/quickstart"') && html.includes('hreflang="en" href="https://nomiaqm.com/en/quickstart"'), 'quickstart pages point at each other')
   expect(html.includes(`data-latest-version>v${releaseVersion}<`), 'quickstart version matches the release')
   expect(html.includes(`"softwareVersion":"${releaseVersion}"`), 'quickstart structured data matches the release version')
-  expect(html.includes(`macOS ${macFloor}+`), `quickstart states the macOS minimum version Electron ${electronMajor} requires`)
+  expect(html.includes(`macOS ${macFloor}+`), `quickstart states the macOS minimum version Electron ${releasedElectronVersion} requires`)
   expect(!html.includes("if (location.pathname !== '/') return"), 'quickstart does not redirect by browser language')
   expect(!html.includes('data-film-frame') && !html.includes('author-dialog') && !html.includes('.film-frame {') && !html.includes('.price-table {'), 'quickstart carries no homepage-only markup, script, or styles')
   expect(!/<a[^>]+href="https:\/\/github\.com\/aqm857886159\/Nomi\/releases\/latest"/.test(html), 'quickstart never links to the Releases listing for downloads')
@@ -219,23 +211,32 @@ for (const html of [zhQuickstart, enQuickstart]) {
 const macFirstOpen = [
   { locale: 'zh', home: zh, quickstart: zhQuickstart, names: ['隐私与安全性', '仍要打开'], monterey: ['系统偏好设置', '安全性与隐私', '通用'], rightClick: /右键/ },
   { locale: 'en', home: en, quickstart: enQuickstart, names: ['Privacy &amp; Security', 'Open Anyway'], monterey: ['System Preferences', 'Security &amp; Privacy', 'General'], rightClick: /right-click|control-click/i },
+  { locale: 'ja', home: read('marketing/ja/index.html'), quickstart: read('marketing/ja/quickstart.html'), names: ['プライバシーとセキュリティ', 'このまま開く'], monterey: ['システム環境設定', 'セキュリティとプライバシー', '一般'], rightClick: /右クリック/ },
 ]
 for (const { locale, home, quickstart, names, monterey, rightClick } of macFirstOpen) {
+  const requirement = `macOS ${macFloor}${locale === 'ja' ? '以降' : '+'}`
+  for (const [page, html] of Object.entries({ home, quickstart })) {
+    const downloads = [...html.matchAll(/<a [^>]*href="[^"]*\/Nomi-mac-(arm64|intel)\.dmg"[^>]*>([\s\S]*?)<\/a>/g)]
+    for (const arch of ['arm64', 'intel']) {
+      const options = downloads.filter(([, cpu]) => cpu === arch)
+      expect(options.length > 0 && options.every(([, , label]) => label.includes(requirement)), `${locale} ${page} ${arch} downloads must show ${requirement} for Electron ${releasedElectronVersion}`)
+    }
+  }
   const guides = [...home.matchAll(/<section class="mac-install-guide" data-mac-install-guide>([\s\S]*?)<\/section>/g)].map((match) => match[1])
-  const tip = (quickstart.match(/<p class="note"[^>]*>[\s\S]*?<\/p>/g) ?? []).find((item) => names.every((name) => item.includes(name))) ?? ''
+  const tip = quickstart.match(/<li [^>]*id="step-install"[^>]*>([\s\S]*?)<\/li>/)?.[1] ?? ''
   expect(guides.length === 2, `${locale} macOS guide renders in the dialog and the no-JS fallback`)
   for (const [where, text] of [...guides.map((guide) => ['guide', guide]), ['quickstart tip', tip]]) {
     expect(names.every((name) => text.includes(name)), `${locale} ${where} sends a blocked first launch to ${names.join(' → ')}`)
     expect(!rightClick.test(text), `${locale} ${where} does not offer right-click → Open (blocked since macOS 15)`)
   }
   for (const guide of guides) {
-    if (macFloor <= 12) expect(monterey.every((name) => guide.includes(name)), `${locale} guide names the macOS 12 path while Electron ${electronMajor} still supports macOS 12`)
-    else expect(!guide.includes(monterey[0]), `${locale} guide drops the macOS 12 path once Electron ${electronMajor} requires macOS ${macFloor}`)
+    if (macFloor <= 12) expect(monterey.every((name) => guide.includes(name)), `${locale} guide names the macOS 12 path while Electron ${releasedElectronVersion} still supports macOS 12`)
+    else expect(!guide.includes(monterey[0]), `${locale} guide drops the macOS 12 path once Electron ${releasedElectronVersion} requires macOS ${macFloor}`)
   }
 }
 
 for (const html of [zh, en, zhQuickstart, enQuickstart]) {
-  expect((html.match(/hreflang=/g) || []).length === 3, 'three reciprocal hreflang links')
+  expect((html.match(/hreflang=/g) || []).length === 4 && html.includes('hreflang="ja"'), 'four reciprocal hreflang links')
   expect(html.includes('https://www.gnu.org/licenses/agpl-3.0.html'), 'AGPL metadata URL')
   expect(!html.includes('https://www.apache.org/licenses/LICENSE-2.0'), 'no current Apache metadata')
   expect((html.match(/<meta property="og:locale"/g) || []).length === 1, 'one OG locale')
@@ -285,6 +286,7 @@ expect(!sitemap.includes('/quickstart.html') && !sitemap.includes('/handbook.htm
 expect(zh.includes('social-preview-zh.jpg') && zhQuickstart.includes('social-preview-zh.jpg'), 'Chinese social card')
 expect(en.includes('social-preview-en.jpg') && enQuickstart.includes('social-preview-en.jpg'), 'English social card')
 expect(headers.includes('/en/index.html'), 'English HTML cache rule')
+expect(headers.includes('/ja/index.html'), 'Japanese HTML cache rule')
 expect(headers.includes('/assets/video/*') && headers.includes('max-age=3600, must-revalidate'), 'stable media filenames revalidate')
 
 // README：中文保留夸克镜像与转化入口；英文保留社区与团队服务；两边都如实披露签名状态。

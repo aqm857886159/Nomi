@@ -8,6 +8,7 @@ metadata:
     label: "短剧合规与钩子"
     author: "0xsline"
     selectable-in-workbench: true
+    rewrite-in-place: false
     tools: []
     required-providers: [text]
     library:

@@ -7,7 +7,11 @@
 type NomiEventSource = "user" | "agent" | "runtime" | "system";
 
 export type NomiEvent = {
-  v: 1;
+  /**
+   * 2 = 恢复事件（`canvas.*`）：原样写下，重开项目时能一字不差接回画布。
+   * 1 = 给人看的记录：写之前遮过字、截过长。0.25.1 及以前写的 `canvas.*` 也是 1，那些不能再当画布用。
+   */
+  v: 1 | 2;
   /** evt_<随机> —— 产生端铸;全局顺序以 seq 为唯一权威(跨进程 id 不保序)。 */
   id: string;
   /** 单写者(eventLogRepository)append 时统一编号,严格递增。 */
@@ -18,7 +22,7 @@ export type NomiEvent = {
   txnId?: string;
   proposalId?: string;
   type: string;
-  /** 单事件序列化 ≤4KB(写入端断言);超限字段截断,全文落 sidecar 存引用。 */
+  /** 单事件序列化 ≤4KB(写入端断言);超限字段只留开头,全文落 sidecar 存引用。 */
   payload: Record<string, unknown>;
 };
 

@@ -1,4 +1,5 @@
 import type { CanvasPlacementAnchor, PasteViewportBounds } from '../model/canvasPlacement'
+import type { Mappable } from '@tiptap/pm/transform'
 import type { StateCreator } from 'zustand'
 import type { FrameReferenceModeAction } from './canvasFrameReferenceMode'
 import type { CanvasFrameRect } from '../model/canvasFrameBounds'
@@ -22,6 +23,7 @@ import type { CanvasMutationOptions } from './canvasGuards'
 import type { HeldNodeOutcome } from './nodeRunOutcome'
 import type { MediaDimensions } from '../nodes/nodeSizing'
 import type { CanvasDocLike } from '../../../../electron/shared/canvas/externalCanvasWrite'
+import type { CanvasRecoveryEvent } from '../../../../electron/shared/canvas/canvasRecoveryEvent'
 import type { NodeProgressInput, NodeRunRecordInput, NodeRunRecordPatch } from './runRecordHelpers'
 
 export type ConnectionAnchorSide = 'left' | 'right'
@@ -61,9 +63,10 @@ export type CanvasNodeActions = {
   /** Add a batch of nodes with one undo barrier, one persist revision, and one subscriber notification. */
   addNodes: (inputs: readonly CreateNodeInput[]) => GenerationCanvasNode[]
   commitPersistedChange: () => void
-  updateNode: (nodeId: string, patch: Partial<GenerationCanvasNode>, options?: CanvasMutationOptions) => void
+  /** 正文不从这里改（writeNodeBody）。 */
+  updateNode: (nodeId: string, patch: Partial<Omit<GenerationCanvasNode, 'contentJson'>>, options?: CanvasMutationOptions) => void
   /** Apply many user edits with one undo barrier and one persist revision. */
-  updateNodes: (updates: readonly { nodeId: string; patch: Partial<GenerationCanvasNode> }[]) => void
+  updateNodes: (updates: readonly { nodeId: string; patch: Partial<Omit<GenerationCanvasNode, 'contentJson'>> }[]) => void
   updateNodePrompt: (nodeId: string, prompt: string, promptOverridden?: boolean) => void
   /** 版本卡片铺开 / 收起（按节点存进项目，可撤销，同编组折叠）。 */
   /** 铺开 / 收起版本卡片。铺开时带上往哪边铺（点开那一刻量的），收起时清掉。一步撤销。 */
@@ -72,9 +75,10 @@ export type CanvasNodeActions = {
   setNodeMainResult: (nodeId: string, resultIdentity: string, meta?: Record<string, unknown>) => void
   /**
    * 文本节点正文落到 contentJson 的唯一写口：编辑器手改（persist:false，编辑器自己有撤销栈）与 Agent 写入（setNodeText，
-   * undoPoint:true 先打画布撤销点）都经它。不许再有第二处直接写 contentJson。
+   * undoPoint:true 先打画布撤销点）都经它（文本运行写的字随运行结局落，见 nodeRunOutcome）。不许再有第二处直接写 contentJson。
+   * `mapping`：编辑器里改的带上，正在改写的那段跟着挪。
    */
-  writeNodeBody: (nodeId: string, contentJson: TiptapDocJson, options?: CanvasMutationOptions & { undoPoint?: boolean }) => void
+  writeNodeBody: (nodeId: string, contentJson: TiptapDocJson, options?: CanvasMutationOptions & { undoPoint?: boolean; mapping?: Mappable }) => void
   /** 撤销补偿专用：把文本节点正文放回提议之前的样子（null = 之前没有正文）。不是 Agent 写入口：不打撤销点，由提议回执 / 撤销日志负责记账。 */
   restoreNodeBody: (nodeId: string, contentJson: TiptapDocJson | null) => void
   /** Agent 写文本节点正文：replace 覆盖 / append 接在后面；一个画布撤销步；只改正文，不生成、不花钱。 */
@@ -154,14 +158,12 @@ export type CanvasRunActions = {
   /** 收起失败卡：有旧产物 → 回 success（露出下面那条片子），没有 → 回 idle。错误原文仍留在 runs 里。 */
   dismissNodeError: (nodeId: string) => void
   setNodeProgress: (nodeId: string, progress?: NodeProgressInput) => void
-  /** 一次运行的结局（结果 / 定稿之外：开始、乐观的排队中、被拒、进度、状态）：按运行记录号收账，显示从记录算。 */
-  applyRunOutcome: (nodeId: string, outcome: Exclude<import('./nodeRunOutcome').NodeRunOutcome, { kind: 'result' | 'content' }>) => void
+  /** 一次运行的经过和结局（结果之外：开始、乐观的排队中、被拒、进度、正在写的字、状态）：按运行记录号收账，显示从记录算。 */
+  applyRunOutcome: (nodeId: string, outcome: Exclude<import('./nodeRunOutcome').NodeRunOutcome, { kind: 'result' }>) => void
   appendNodeRun: (nodeId: string, run: NodeRunRecordInput) => GenerationNodeRunRecord
   trackNodeRun: (nodeId: string, runId: string, patch: NodeRunRecordPatch) => void
   /** runId = 交出这张图的那次运行（按号结掉它自己的记录）；不带 = 制作投影 / 演示等不属于画布运行的落地。 */
   addNodeResult: (nodeId: string, result: GenerationNodeResult, mediaDimensions?: MediaDimensions, runId?: string) => void
-  /** 文本生成定稿落地（与 addNodeResult 同为落地：不进撤销，撤销 / 重做也不撤掉它）。 */
-  landNodeContent: (nodeId: string, contentJson: TiptapDocJson, runId?: string) => void
   /** 结局到达时节点不在（生成中被删了）：按 nodeId 暂存，任何一扇门把节点带回来时由统一提交口落上去。 */
   holdRunOutcome: (nodeId: string, outcome: HeldNodeOutcome) => void
 }
@@ -177,7 +179,7 @@ export type CanvasDocumentActions = {
   /** 打开项目：硬重置（清选区 / 剪贴板 / 暂存，撤销基线从这里起）。 */
   restoreSnapshot: (snapshot: unknown, projectId?: string) => void
   /** S5-b-1 崩溃恢复:把快照之后落盘的事件尾巴重放回投影(reducer 幂等)。 */
-  applyEventTail: (events: readonly { type: string; payload: Record<string, unknown> }[]) => void
+  applyEventTail: (events: readonly CanvasRecoveryEvent[]) => void
   undo: () => void
   redo: () => void
   /**

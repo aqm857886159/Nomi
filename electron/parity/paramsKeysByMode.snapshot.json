@@ -1,7 +1,7 @@
 {
  "summary": {
-  "samples": 822,
-  "archetypes": 112,
+  "samples": 816,
+  "archetypes": 111,
   "samplesWithLeaks": {
    "canvas": 0,
    "run": 0,
@@ -1576,12 +1576,6 @@
   "seedream|apimart|doubao-seedream-4.5|t2i->edit",
   "seedream|kie|seedream|edit->t2i",
   "seedream|kie|seedream|t2i->edit",
-  "suno-v5.5|kie|suno-v5.5|cover->extend",
-  "suno-v5.5|kie|suno-v5.5|cover->music",
-  "suno-v5.5|kie|suno-v5.5|extend->cover",
-  "suno-v5.5|kie|suno-v5.5|extend->music",
-  "suno-v5.5|kie|suno-v5.5|music->cover",
-  "suno-v5.5|kie|suno-v5.5|music->extend",
   "veo-3.1|apimart|veo3.1-fast|frame->reference",
   "veo-3.1|apimart|veo3.1-fast|frame->t2v",
   "veo-3.1|apimart|veo3.1-fast|reference->frame",
@@ -4982,108 +4976,6 @@
    "canvas": {
     "status": "refused:mode_route_missing",
     "statusWithParams": "refused:mode_route_missing",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   },
-   "run": {
-    "status": "refused:apimart_provider_error",
-    "statusWithParams": "refused:apimart_provider_error",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   }
-  },
-  {
-   "id": "suno-v5.5|kie|suno-v5.5|cover->extend",
-   "canvas": {
-    "status": "refused:PreSendError",
-    "statusWithParams": "refused:PreSendError",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   },
-   "run": {
-    "status": "refused:apimart_provider_error",
-    "statusWithParams": "refused:apimart_provider_error",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   }
-  },
-  {
-   "id": "suno-v5.5|kie|suno-v5.5|cover->music",
-   "canvas": {
-    "status": "refused:PreSendError",
-    "statusWithParams": "refused:PreSendError",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   },
-   "run": {
-    "status": "refused:apimart_provider_error",
-    "statusWithParams": "refused:apimart_provider_error",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   }
-  },
-  {
-   "id": "suno-v5.5|kie|suno-v5.5|extend->cover",
-   "canvas": {
-    "status": "refused:PreSendError",
-    "statusWithParams": "refused:PreSendError",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   },
-   "run": {
-    "status": "refused:apimart_provider_error",
-    "statusWithParams": "refused:apimart_provider_error",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   }
-  },
-  {
-   "id": "suno-v5.5|kie|suno-v5.5|extend->music",
-   "canvas": {
-    "status": "refused:PreSendError",
-    "statusWithParams": "refused:PreSendError",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   },
-   "run": {
-    "status": "refused:apimart_provider_error",
-    "statusWithParams": "refused:apimart_provider_error",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   }
-  },
-  {
-   "id": "suno-v5.5|kie|suno-v5.5|music->cover",
-   "canvas": {
-    "status": "refused:PreSendError",
-    "statusWithParams": "refused:PreSendError",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   },
-   "run": {
-    "status": "refused:apimart_provider_error",
-    "statusWithParams": "refused:apimart_provider_error",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   }
-  },
-  {
-   "id": "suno-v5.5|kie|suno-v5.5|music->extend",
-   "canvas": {
-    "status": "refused:PreSendError",
-    "statusWithParams": "refused:PreSendError",
     "leaks": [],
     "defaultCarried": [],
     "emptyDuration": null

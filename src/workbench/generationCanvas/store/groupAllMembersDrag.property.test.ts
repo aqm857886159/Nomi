@@ -8,6 +8,7 @@ import type { GenerationCanvasNode, NodeGroup } from '../model/generationCanvasT
 import { commitCanvasKeyboardPositions, commitCanvasNodeDragStop } from '../reactFlow/canvasDragWriteback'
 import { toGenerationFlowNode } from '../reactFlow/generationCanvasReactFlowAdapter'
 import { applyBatchNodeMovesWithWholeGroups } from './canvasGroupMoveActions'
+import { throughDisk } from './testSupport/canvasEventDisk'
 import { useGenerationCanvasStore } from './generationCanvasStore'
 
 const canvas = useGenerationCanvasStore.getState
@@ -33,7 +34,7 @@ function open(groups: NodeGroup[], selected: string[], nodes = [
 ]) {
   // Old event tails can contain groups without frameBounds even though loading a snapshot backfills them.
   canvas().restoreSnapshot({ nodes, groups: [], edges: [] })
-  canvas().applyEventTail(groups.map(g => ({ type: 'canvas.group.created', payload: { group: g } })))
+  canvas().applyEventTail(throughDisk(groups.map(g => ({ type: 'canvas.group.created', payload: { group: g } }))))
   canvas().selectNodes(selected)
   events.length = 0
   setCanvasEventSinkForTests(batch => events.push(...batch))

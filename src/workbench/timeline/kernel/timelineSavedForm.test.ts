@@ -165,7 +165,7 @@ describe('读入 — 归一化与清洗', () => {
         { fromClipId: 'c', toClipId: 'd', type: 'fade', durationFrames: 0 },
       ],
     })
-    expect(out.transitions).toEqual([
+    expect(out.transitions?.map(({ unseen: _unseen, ...item }) => item)).toEqual([
       { fromClipId: 'a', toClipId: 'b', type: 'dissolve', durationFrames: 6 },
       { fromClipId: 'b', toClipId: 'c', type: 'cut' },
       { fromClipId: 'c', toClipId: 'd', type: 'fade' },
@@ -325,11 +325,11 @@ describe('改过之后存盘再载入', () => {
         { kind: 'move', clipId: clip.id, startFrame: pick(400) },
         { kind: 'split', clipId: clip.id, atFrame: clip.startFrame + 1 + pick(40) },
         { kind: 'trim', clipId: clip.id, edge: pick(2) ? 'left' : 'right', deltaFrame: pick(41) - 20 },
-        { kind: 'place', clips: [{ clip: fresh, startFrame: pick(400) }], whenOccupied: pick(2) ? 'push' : 'slide' },
+        pick(2) ? { kind: 'place', sequence: [{ clip: fresh }], startFrame: pick(400) } : { kind: 'place', clips: [{ clip: fresh, startFrame: pick(400) }] },
         { kind: 'duplicate', clipId: clip.id },
         { kind: 'shift', clipIds: [clip.id], deltaFrame: pick(41) - 20 },
         { kind: 'text', action: 'add', id: `text-${step}`, text: '字', style: 'caption', startFrame: pick(400), endFrame: 400 + pick(60) },
-        ...(text ? [{ kind: 'text', action: 'time', clipId: text.id, startFrame: pick(400), endFrame: 420 } as const] : []),
+        ...(text ? [{ kind: 'text', action: 'edit', clipId: text.id, startFrame: pick(400), endFrame: 420 } as const] : []),
         ...(clips.length > 6 ? [{ kind: 'remove', clipIds: [clip.id], ripple: Boolean(pick(2)) } as const] : []),
       ]
       const operation = operations[pick(operations.length)]
@@ -348,7 +348,7 @@ describe('改过之后存盘再载入', () => {
       expect(timeline.tracks.map((track) => [...new Set(track.clips.map((item) => item.type))])).toEqual([['image'], ['video'], ['audio']])
     }
     // 每种操作都真的做成过几次，不是一路被拒绝
-    expect([...accepted.keys()].sort()).toEqual(['duplicate', 'move', 'place', 'remove', 'shift', 'split', 'text add', 'text time', 'trim'])
+    expect([...accepted.keys()].sort()).toEqual(['duplicate', 'move', 'place', 'remove', 'shift', 'split', 'text add', 'text edit', 'trim'])
     expect(Math.min(...accepted.values())).toBeGreaterThan(5)
     expect(movesChecked).toBeGreaterThan(20)
   })

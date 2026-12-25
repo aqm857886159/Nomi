@@ -102,13 +102,10 @@ describe('project-scoped export Agent tools', () => {
     expect(foreign.verifyJob).not.toHaveBeenCalled()
   })
 
-  it('rejects stale and empty timelines before creating an export job', async () => {
+  it('rejects a stale timeline before creating an export job', async () => {
     const deps = runtime()
     await expect(applyExportToolCall('export_timeline', { projectId: 'project-1', expectedRevision: 'stale' }, deps)).resolves.toMatchObject({ accepted: false, code: 'stale_revision' })
     expect(deps.startExport).not.toHaveBeenCalled()
-    const empty = createDefaultTimeline()
-    const emptyRuntime = runtime({ readTimeline: () => empty })
-    await expect(applyExportToolCall('export_timeline', { projectId: 'project-1', expectedRevision: timelineRevision(empty) }, emptyRuntime)).resolves.toMatchObject({ accepted: false, code: 'empty_timeline' })
   })
 
   it('素材存不到本机：不开任务，把点名的那句话交给 Agent；还没存完也不说成开始了', async () => {
@@ -117,6 +114,10 @@ describe('project-scoped export Agent tools', () => {
     const refused = await applyExportToolCall('export_timeline', args, named)
     expect(refused).toMatchObject({ accepted: false, code: 'media_unavailable', message: '「镜 03」的视频链接已失效' })
     expect(exportWriteResultSchema.safeParse(refused).success).toBe(true)
+    // 存素材那几十秒里创作者把那段删了：和界面说同一句，不让 Agent 去修一段已经不在的。
+    let now = named.readTimeline()
+    const changed = runtime({ readTimeline: () => now, startExport: vi.fn(async () => { now = createDefaultTimeline(); throw new TimelineMediaError('「镜 03」的视频链接已失效') }) })
+    await expect(applyExportToolCall('export_timeline', args, changed)).resolves.toMatchObject({ accepted: false, message: i18n.t('runtime.export.timelineChanged') })
     const slow = runtime({ startExport: vi.fn(async () => { throw new ExportCancelledError() }) })
     const saving = await applyExportToolCall('export_timeline', args, slow)
     expect(saving).toMatchObject({ accepted: false, code: 'media_saving' })
@@ -124,8 +125,8 @@ describe('project-scoped export Agent tools', () => {
   })
 
   it('主进程说做不出来：开始前给点名的整句；开始后从任务里读到同一种整句，老记录里的原话不外传', async () => {
-    const sentence = '导出没有开始：0:03 处的「a.mp4」读不出来'
-    const deps = runtime({ startExport: vi.fn(async () => { throw new Error(`Error invoking remote method 'nomi:exports:start-job': ExportFailedError: ${sentence}`) }) })
+    const sentence = '视频没有导出：0:03 处的「a.mp4」读不出来'
+    const deps = runtime({ startExport: vi.fn(async () => { throw new Error(`Error invoking remote method 'nomi:exports:start-job': ExportClipError: ${sentence}`) }) })
     const refused = await applyExportToolCall('export_timeline', { projectId: 'project-1', expectedRevision: timelineRevision(deps.readTimeline()) }, deps)
     expect(refused).toMatchObject({ accepted: false, code: 'cannot_export', message: sentence })
     expect(exportWriteResultSchema.safeParse(refused).success).toBe(true)
@@ -134,6 +135,7 @@ describe('project-scoped export Agent tools', () => {
       'inspect_export_job', { jobId: 'job-1', projectId: 'project-1' }, runtime({ getJob: vi.fn(async () => job({ status: 'failed', error })) }),
     ), 'inspect_export_job')
     await expect(read({ name: 'ExportFailedError', code: 'render_failed', message: '导出失败，时间轴没有变' })).resolves.toMatchObject({ failure: { category: 'render_engine', message: '导出失败，时间轴没有变' } })
+    await expect(read({ name: 'ExportClipError', code: 'asset_unreadable', message: sentence })).resolves.toMatchObject({ failure: { message: sentence } })
     await expect(read({ name: 'ExportFailedError', code: 'interrupted', message: '上次没有导完' })).resolves.toMatchObject({ failure: { category: 'interrupted', message: '上次没有导完' } })
     const old = await read({ name: 'Error', message: 'ffmpeg failed on C:/private/a.mp4' })
     expect(old).toMatchObject({ failure: { category: 'render_engine' } })

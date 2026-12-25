@@ -28,7 +28,7 @@ import { useComposerAttachments, COMPOSER_ATTACHMENT_ACCEPT } from './composer/u
 import { useResidentActivityStore } from './residentActivity'
 import { focusEditorAtEnd, requestResidentComposerFocus, useResidentComposerFocusRequest } from './residentComposerFocus'
 import { TimelineAgentReceiptEffect } from './resident/TimelineAgentReceiptEffect'
-import { useTimelinePlanPreview } from './resident/timelineAgentSurface'
+import { useTimelineAgentEditHighlight } from './resident/timelineAgentSurface'
 import type { ResidentSurface } from './resident/residentShellDisplay'
 import { V4ErrorBar } from './v4/AgentPanelV4Receipt'
 import { AgentPanelV4Panel, type V4InterventionHandlers } from './v4/AgentPanelV4Panel'
@@ -110,7 +110,6 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
   const activeSkill = useWorkbenchStore((state) => state.creationActiveSkill)
   const setActiveSkill = useWorkbenchStore((state) => state.setCreationActiveSkill)
   const setStoryboardPlannerLauncher = useWorkbenchStore((state) => state.setStoryboardPlannerLauncher)
-  const timeline = useWorkbenchStore((state) => state.timeline)
 
   const data = useAgentPanelV4Data()
   const { hasTextModel } = useHasTextModel()
@@ -284,19 +283,21 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
     return () => document.removeEventListener('pointerdown', onPointerDown, true)
   }, [popover, slashMenu])
   const attachmentApi = useComposerAttachments({ attachments, setAttachments, settleAttachment: settleProjectAgentAttachment, onError: setReferenceError })
-  const mentions = useAgentReferenceMentions({ projectId: openProjectId,
-    conversationKey: `${openProjectId}:${data.activeThreadId}`, attachments, api:attachmentApi, draft, setDraft, onError:setReferenceError })
+  const conversationId = `${openProjectId}:${data.activeThreadId}`
+  const mentions = useAgentReferenceMentions({ projectId: openProjectId, conversationKey: conversationId, attachments, api:attachmentApi, draft, setDraft, onError:setReferenceError })
+  // 草稿一个项目一份，换对话照旧跟着；身份带上对话，换了对话撤销从头记，退不出别的对话已经发出去的话。
   // 输入框的 owner：store 里此刻的草稿（不是渲染时的 draft），编辑经 mentions.onChange 写回（它顺带删掉被删 @ 的附件），并同步「/」弹层状态。
   const mentionsOnChange = mentions.onChange
   const handleSlashDraftWrite = slashMenu.handleDraftWrite
   const draftOwner = React.useMemo<NomiEditorOwner<string>>(() => ({
+    id: conversationId,
     subscribe: useWorkbenchStore.subscribe,
     getSnapshot: () => useWorkbenchStore.getState().projectAgentDraft,
     write: (next, previous) => {
       mentionsOnChange(next, previous())
       handleSlashDraftWrite(next)
     },
-  }), [handleSlashDraftWrite, mentionsOnChange])
+  }), [conversationId, handleSlashDraftWrite, mentionsOnChange])
   const addInlineReference = mentions.addReference
   const pickReferenceOnCanvas = () => {
     setPopover(null)
@@ -326,12 +327,7 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
       if (asset) addInlineReference(asset)
     } })
   }, [pendingReferencePick, surface, openProjectId, data.activeThreadId, addInlineReference])
-  const timelinePlanPreviewPortal = useTimelinePlanPreview(
-    surface,
-    data.pendingRecords,
-    timeline,
-    t('agentResident.timelinePlanPreview'),
-  )
+  const timelineEditHighlight = useTimelineAgentEditHighlight(surface, t('agentResident.timelineEditHighlight'))
 
   // 常驻 Agent 是分镜启动器的**唯一** owner。桥只在创作面活着，切面时立刻摘掉，
   // 免得一个隐藏的创作坞在之后接到点击。
@@ -559,7 +555,7 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
       }}
     >
       <TimelineAgentReceiptEffect />
-      {timelinePlanPreviewPortal}
+      {timelineEditHighlight}
       {attachmentInput}
       <AgentPanelV4Panel
         conversationKey={conversationKey}
@@ -607,6 +603,7 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
             void actions.send(t('agentPanelV4.continue'), { continueFromEntryId: item.continuationEntryId })
           },
           onUndoTool: actions.undoTool,
+          onShowTool: actions.showTool,
           onErrorAction: recoverFromFailure,
           // 失败面之一（四处共用同一张卡）。那句人话**已经是** Agent 域自己 owner 的产物：
           // `laneFailureText()` 按码取的本地化文案，走投影落到了 `item.reason`。

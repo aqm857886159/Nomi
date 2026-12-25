@@ -17,7 +17,10 @@ if (base) {
     const summary = page.locator('summary')
     await expect(summary).toHaveCount(1)
     await expect(summary).toHaveText('表情 · 12 项')
-    await expect(page.locator('[data-v4-command]:visible')).toHaveCount(0)
+    await expect(summary).toBeVisible()
+    await expectAbsent(page.locator('[data-v4-command]:visible'), {
+      provenBy: await proveProbe(summary, '折叠组显示 12 项摘要'), message: '展开前已显示命令行',
+    })
     await summary.focus()
     await page.keyboard.press('Enter')
     await expect(page.locator('[data-v4-command]:visible')).toHaveCount(12)
@@ -63,9 +66,10 @@ try {
   await pack.scrollIntoViewIfNeeded()
   await expect(pack.locator('[data-library-show-all]')).toContainText('25')
   await page.screenshot({ path: path.join(out, '05-prompt-collapsed.png') })
+  const moreProof = await proveProbe(pack.locator('[data-library-show-all]'), '表情预设组有全部入口')
   await pack.locator('[data-library-show-all]').click()
   await expect(prompts.locator('[data-library-category-menu]')).toContainText('表情预设')
-  await expect(prompts.locator('[data-library-show-all]')).toHaveCount(0)
+  await expectAbsent(prompts.locator('[data-library-show-all]'), { provenBy: moreProof, message: '展开后仍有全部入口' })
   await expect(prompts.locator('[data-prompt-card="builtin-expr-joy-1"]')).toBeVisible()
   await page.screenshot({ path: path.join(out, '06-prompt-expanded.png') })
   await prompts.locator('[data-prompt-card="builtin-expr-joy-1"] button').first().click()

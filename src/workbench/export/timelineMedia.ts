@@ -5,37 +5,40 @@
 import pLimit from 'p-limit'
 import i18n from '../../i18n'
 import { ExportCancelledError } from '../../../electron/shared/contracts/exportTypes'
+import { getDesktopBridge } from '../../desktop/bridge'
 import { hostedAssetUrl } from '../api/assetUploadApi'
-import { storyboardLabelSource, timelineClipDisplayName } from '../generation/list/storyboardLabels'
+import { storyboardLabelSource, timelineClipName } from '../generation/list/storyboardLabels'
 import type { GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
 import { describeMissingMedia, missingMediaReason, saveRemoteMedia, type MissingMediaReason } from '../generationCanvas/runner/resultAssetLocalization'
 import { clipSourceNode } from '../timeline/clipSource'
-import { formatTimelineDropTimecode } from '../timeline/timelineDropFeedback'
+import { fullClipName } from '../timeline/timelineClipFace'
 import { resolveTimelinePlaybackUrls } from '../timeline/timelinePlaybackUrl'
+import { timelineTimecodePrecise } from '../timeline/timelineTimecode'
 import type { TimelineClip, TimelineState } from '../timeline/timelineTypes'
 import { useWorkbenchStore } from '../workbenchStore'
+import type { OnThisComputer } from './exportTypes'
 
 /** 同时下几条：一条片子常有几十段，全放开会把线路和内存占满。 */
 const SAVES_AT_ONCE = 4
 /** 长名字留头留尾：几段一起坏时，「为什么、去哪改」不能被名字挤到看不见；结尾常是编号，不能丢。 */
 const LONG_NAME = /^(.{10}).{3,}(.{6})$/su
 
-declare const onThisComputer: unique symbol
-/** 每段素材都确认在本机的时间轴。只有 saveTimelineMedia 给得出；搭导出清单只收它。 */
-export type LocalTimeline = TimelineState & { readonly [onThisComputer]: true }
+/** 每段素材都确认在本机的时间轴。只有 saveTimelineMedia 给得出；能拿去导出的清单只能从它搭。 */
+export type LocalTimeline = TimelineState & OnThisComputer
 
 /** 有素材到不了本机，这次没有开始。message 就是给创作者看的整句话，界面原样显示。 */
 export class TimelineMediaError extends Error {
   readonly code = 'clip_unavailable'
-  constructor(message: string) {
+  constructor(message: string, readonly diskFull = false) {
     super(message)
     this.name = 'TimelineMediaError'
   }
 }
 
-export async function saveTimelineMedia({ projectId, timeline, generationNodes, signal, onProgress }: {
+export async function saveTimelineMedia({ projectId, timeline, shownIn = timeline, generationNodes, signal, onProgress }: {
   projectId: string
   timeline: TimelineState
+  shownIn?: TimelineState
   generationNodes: readonly GenerationCanvasNode[]
   /** 中止后立刻停；已经在下的那几条在后台下完，下次导出直接用。 */
   signal?: AbortSignal
@@ -46,6 +49,11 @@ export async function saveTimelineMedia({ projectId, timeline, generationNodes, 
   const current = resolveTimelinePlaybackUrls(timeline, generationNodes, new Map())
   const clips = current.tracks.flatMap((track) => track.clips)
   const nodeOf = (clip: TimelineClip) => clipSourceNode(clip, generationNodes)
+  const labels = storyboardLabelSource(designs)
+  const clipNames: Record<string, string> = Object.fromEntries(shownIn.tracks.flatMap((track) => track.clips).map((clip) => {
+    const name = fullClipName(timelineClipName(clip, nodeOf(clip), labels, (key, options) => String(i18n.t(key as never, options as never)))).replace(LONG_NAME, '$1…$2')
+    return [clip.id, i18n.t(name ? 'runtime.export.media.clip' : 'runtime.export.media.at', { name, time: timelineTimecodePrecise(clip.startFrame, shownIn.fps, true) })]
+  }))
   const byUrl = new Map(clips.map((clip) => [clip.url ?? '', clip]))
   const saved = new Map<string, string>()
   const missing = new Map<string, MissingMediaReason>()
@@ -54,8 +62,9 @@ export async function saveTimelineMedia({ projectId, timeline, generationNodes, 
   const settle = async ([url, clip]: [string, TimelineClip]): Promise<void> => {
     if (signal?.aborted) return
     if (!url || url.startsWith('nomi-local:')) {
-      const found = url && await fetch(url, { method: 'HEAD' }).then((response) => response.ok, () => false)
-      if (!found) missing.set(url, 'file-missing')
+      // 和时间轴标「素材找不到」问的是同一个：说不准的（没权限、磁盘没响应）不在这里拦，读不出来时下一步会点名。
+      const gone = url ? await getDesktopBridge()?.assets?.missingFiles?.({ urls: [url] }) : [url]
+      if (gone?.length) missing.set(url, 'file-missing')
       return
     }
     try {
@@ -86,27 +95,31 @@ export async function saveTimelineMedia({ projectId, timeline, generationNodes, 
   if (signal?.aborted) throw new ExportCancelledError()
 
   if (missing.size > 0) {
-    const labels = storyboardLabelSource(designs)
-    const groups = new Map<string, { reason: MissingMediaReason; clip: TimelineClip; onCanvas: boolean; names: Set<string> }>()
-    for (const clip of clips) {
+    // 一个原因只说一遍：好几段一起丢，先后列在同一句里，不是一段一句地重复。
+    const groups = new Map<MissingMediaReason, { names: string[]; kind: TimelineClip['type'] | 'mixed'; onCanvas: boolean | 'mixed' }>()
+    const named = new Set<string>()
+    for (const clip of [...clips].sort((a, b) => a.startFrame - b.startFrame)) {
       const reason = missing.get(clip.url ?? '')
-      if (!reason) continue
-      const node = nodeOf(clip)
-      const key = `${reason} ${clip.type} ${Boolean(node)}`
-      const group = groups.get(key) ?? { reason, clip, onCanvas: Boolean(node), names: new Set<string>() }
-      groups.set(key, group)
-      group.names.add(timelineClipDisplayName(clip, node, labels, (name, options) => String(i18n.t(name as never, options as never)))
-        || i18n.t('runtime.export.media.at', { time: formatTimelineDropTimecode(clip.startFrame, timeline.fps) }))
+      // 一份素材剪成几段只点第一次用到的那段：换掉的是同一个文件。
+      const source = clip.url || clip.id
+      if (!reason || named.has(source)) continue
+      named.add(source)
+      const { type: kind } = clip, onCanvas = Boolean(nodeOf(clip)), before = groups.get(reason)
+      groups.set(reason, {
+        names: [...before?.names ?? [], clipNames[clip.id]],
+        kind: before && before.kind !== kind ? 'mixed' : kind,
+        onCanvas: before && before.onCanvas !== onCanvas ? 'mixed' : onCanvas,
+      })
     }
-    throw new TimelineMediaError([...groups.values()].map(({ reason, clip, onCanvas, names }) => describeMissingMedia(reason, clip.type, {
-      names: [...names].map((name) => i18n.t('runtime.export.media.name', { name: name.replace(LONG_NAME, '$1…$2') })).join(i18n.t('runtime.export.media.separator')),
+    throw new TimelineMediaError([...groups].map(([reason, { names, kind, onCanvas }]) => describeMissingMedia(reason, kind, {
+      names: names.join(i18n.t('runtime.export.media.separator')),
       onCanvas,
-    })).join('\n'))
+    })).join('\n'), [...missing.values()].includes('no-disk-space'))
   }
 
-  if (saved.size === 0) return current as LocalTimeline
   return {
     ...current,
+    clipNames,
     tracks: current.tracks.map((track) => ({
       ...track,
       clips: track.clips.map((clip) => ({ ...clip, url: saved.get(clip.url ?? '') ?? clip.url })),

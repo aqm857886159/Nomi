@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { ASSET_LIBRARY_DRAG_MIME, serializeAssetLibraryDrag, type AssetLibraryDragPayload } from '../../assets/assetLibraryDrag'
 import { WORKSPACE_FILE_DRAG_MIME } from '../../explorer/workspaceFileDrag'
 import { getGenerationNodeDefaultSize, getGenerationNodeFootprintSize } from '../model/generationNodeKinds'
+import { asksToWrite } from '../runner/textGenerationDocument'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import {
   importBrowserAssetsToGenerationCanvas,
@@ -124,7 +125,8 @@ describe('importBrowserAssetsToGenerationCanvas', () => {
     expect(state.nodes.map((node) => node.categoryId)).toEqual(['shots', 'shots', 'shots'])
     expect(state.nodes[0]?.result).toMatchObject({ type: 'image', url: 'nomi-local://project/assets/image.png' })
     expect(state.nodes[1]?.result).toMatchObject({ type: 'video', url: 'nomi-local://project/assets/video.mp4' })
-    expect(state.nodes[2]?.prompt).toBe('雨夜街道\n霓虹反光')
+    expect(state.nodes[2]?.prompt).toBe('')
+    expect(asksToWrite(state.nodes[2]!)).toBe(false)
     expect(state.nodes[2]?.contentJson?.content).toHaveLength(2)
     expect(state.selectedNodeIds).toEqual(result.nodeIds)
   })

@@ -16,14 +16,15 @@ import {
   exportWriteInputForAlias, exportWriteSemanticInputSchema,
 } from "../exportCapabilities";
 import { generationPlanInputSchema } from "../generationPlanSchemas";
-import { verbToTransportCall } from "../../../agentLane/laneVerbTransport";
+import { verbToTransportCall, withTimelineHost, type TimelineVerbCall } from "../../../agentLane/laneVerbTransport";
 import { LIBRARY_SEARCH_ALIASES, librarySearchInputForAlias, librarySearchSemanticInputSchema } from "../librarySearch";
+import { TIMELINE_TOOLS } from "../../timeline/timelineTools";
 import * as projections from "./verbProjections";
 import {
   CANCEL_JOB_HOST_FILL, cancelJobModelSchema, CHECK_JOB_HOST_FILL, checkJobModelSchema,
   DELETE_FROM_CANVAS_HOST_FILL, EXPORT_VIDEO_HOST_FILL, GENERATE_HOST_FILL, generateModelSchema,
   exportVideoModelSchema, objectFieldKeys, READ_SCRIPT_SCOPE_DEFAULT, SEARCH_LIBRARY_HOST_FILL,
-  editTimelineHostFill, editTimelineModelSchema, editTimelinePlanId, readScriptModelSchema,
+  readScriptModelSchema,
   searchLibraryModelSchema, SAVE_SKILL_HOST_FILL, saveSkillModelSchema, startModelSetupModelSchema,
   UNDO_HOST_FILL, undoModelSchema,
 } from "./verbProjections";
@@ -34,6 +35,8 @@ type ProjectionCase = {
   readonly hostSchema: { safeParse: (value: unknown) => { success: boolean } };
   readonly modelSchema: { parse: (value: unknown) => unknown };
   readonly hostFill: Readonly<Record<string, unknown>>;
+  /** 不是定值、由这条对话在调用时补的那些。 */
+  readonly laneFill?: Readonly<Record<string, unknown>>;
   /** 宿主面上**有意不投给模型、也不由我们补**的字段（可选的宿主内部字段）。 */
   readonly hiddenOptional?: readonly string[];
   readonly sample: Record<string, unknown>;
@@ -79,9 +82,11 @@ const CASES: readonly ProjectionCase[] = [
     hostSchema: undoTimelineEditInputBaseSchema.extend({ operation: z.literal("undo_timeline_edit") }) as never,
     modelSchema: undoModelSchema,
     hostFill: UNDO_HOST_FILL,
+    // 版本由宿主在写的那一刻补（`withTimelineHost`）。
+    laneFill: { expectedRevision: "revision-2" },
     hiddenOptional: ["reason"],
-    sample: { changeId: "timeline:v1:undo-1", expectedRevision: "revision-2" },
-    admit: (args) => timelineWriteSemanticInputSchema.parse({ operation: "undo_timeline_edit", ...(args as Record<string, unknown>) }),
+    sample: { changeId: "timeline:v1:undo-1" },
+    admit: (args) => timelineWriteSemanticInputSchema.parse({ operation: "undo_timeline_edit", expectedRevision: "revision-2", ...(args as Record<string, unknown>) }),
   },
   {
     verb: "generate",
@@ -120,13 +125,13 @@ describe.each(CASES)("$verb 的模型面是宿主面的投影，不是第二份 
     // 模型面没有任何宿主面之外的字段——这一条排除「投影里偷偷长出第二份形状」。
     expect(hostKeys).toEqual(expect.arrayContaining([...modelKeys]));
     // 差集恰好就是宿主补的那些，加上具名登记的「藏着且不补」的可选宿主字段。
-    expect([...modelKeys, ...Object.keys(item.hostFill), ...(item.hiddenOptional ?? [])].sort())
+    expect([...modelKeys, ...Object.keys({ ...item.hostFill, ...item.laneFill }), ...(item.hiddenOptional ?? [])].sort())
       .toEqual([...hostKeys].sort());
   });
 
   it("补完重过同一份宿主 schema：那一步由宿主自己那条准入路跑，声明的 fill 与它逐字节相同", () => {
     const modelArgs = item.modelSchema.parse(item.sample) as Record<string, unknown>;
-    expect(item.admit(modelArgs)).toEqual({ ...modelArgs, ...item.hostFill });
+    expect(item.admit(modelArgs)).toEqual({ ...modelArgs, ...item.hostFill, ...item.laneFill });
     // 反向：模型那一半单独喂给宿主 schema 必须过不了，否则被藏起来的字段根本不是宿主自补的，
     // 这条投影就是在藏一个模型本该给的值。
     expect(item.hostSchema.safeParse(modelArgs).success).toBe(false);
@@ -166,24 +171,20 @@ describe("覆盖：每一份声明出来的宿主自补值都被上面那三条�
   });
 });
 
-describe("edit_timeline：fill 里有一个宿主**按这次调用派生**的值（幂等键），不是常量", () => {
-  const modelArgs = editTimelineModelSchema.parse({
-    baseRevision: "revision-1", summary: "Move the opening clip",
-    operations: [{ kind: "move", clipId: "clip-1", startFrame: 0 }],
-  });
-
-  it("模型面 + 宿主自补 = 宿主面，一个不多一个不少", () => {
+describe("改时间轴的工具：模型只写自己那几个字段，其余都由宿主补——有的凭这次调用就够，版本要问那条对话", () => {
+  it.each(Object.values(TIMELINE_TOOLS).map(({ name, schema }) => [name, schema] as const))("%s 的参数里没有宿主补的那几样", (_name, schema) => {
     const hostKeys = objectFieldKeys(timelineWriteSemanticInputSchema.options[0], "timeline apply host");
-    const modelKeys = objectFieldKeys(editTimelineModelSchema, "edit_timeline model face");
-    expect([...modelKeys, ...Object.keys(editTimelineHostFill("call-1"))].sort()).toEqual([...hostKeys].sort());
+    expect(objectFieldKeys(schema, "tool").filter((field) => hostKeys.includes(field))).toEqual([]);
   });
 
-  it("补完重过同一份宿主 schema：声明的 fill 与宿主那条真路逐字节相同", () => {
-    const filled = { planId: editTimelinePlanId("call-1"), ...modelArgs };
-    expect(timelineWriteInputForAlias(TIMELINE_WRITE_ALIASES.applyPlan, filled))
-      .toEqual({ ...modelArgs, ...editTimelineHostFill("call-1") });
-    // 模型那一半单独喂给宿主 schema 必须过不了（缺 planId 与 operation）。
-    expect(timelineWriteSemanticInputSchema.options[0].safeParse(modelArgs).success).toBe(false);
+  it("补完重过同一份宿主 schema，一个字节不变；少了补的那几样过不了", () => {
+    const operations = [{ kind: "move", clipId: "clip-1", startFrame: 0 }];
+    const { args, toolName } = withTimelineHost(verbToTransportCall({ toolCallId: "call-1", toolName: "move_clips", args: { moves: [{ clipId: "clip-1", startFrame: 0 }] } }, [])!.call as TimelineVerbCall,
+      { revision: "revision-1", lastChange: () => "unused" });
+    expect(toolName).toBe(TIMELINE_WRITE_ALIASES.applyPlan);
+    expect(timelineWriteInputForAlias(TIMELINE_WRITE_ALIASES.applyPlan, args)).toEqual({ operation: "apply_edit_plan", ...args });
+    expect(args).toEqual({ planId: "plan-call-1", summary: "move_clips", baseRevision: "revision-1", operations, from: [["moves[0]"]] });
+    expect(timelineWriteSemanticInputSchema.options[0].safeParse({ operation: "apply_edit_plan", operations }).success).toBe(false);
   });
 });
 

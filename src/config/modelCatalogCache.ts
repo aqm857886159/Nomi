@@ -5,7 +5,6 @@ import {
   type ModelCatalogSnapshotDto, type ModelCatalogVendorDto, type ProfileKind,
 } from '../workbench/api/modelCatalogApi'
 import type { ModelOption, NodeKind } from './models'
-import { resolveExecutableImageModelFromOptions, type ResolvedExecutableImageModel } from './modelOptionResolvers'
 import { toCatalogModelOptions } from './modelOptionMappers'
 import {
   deriveCatalogCollectionState, isCatalogKindConfirmedEmpty, normalizeCatalogLoadError, resolveCatalogKind,
@@ -366,18 +365,19 @@ export function peekVendorDisplayName(vendorKey: string): string | undefined {
   return vendorNameMapFrom(snap.vendors).get(vendorKey.trim().toLowerCase())
 }
 
-/**
- * 目录行（含没接供应商、未启用的内置行）上的显示名——「已存模型」胶囊的唯一显示名来源。
- * 不给供应商时按 modelKey 认第一行；认不得（真下架 / 第三方已删）返回 undefined。
- */
-export function peekCatalogRowLabel(vendorKey: string | null | undefined, modelKey: string): string | undefined {
-  const snap = activeSnapshot()
-  if (!snap) return undefined
+/** 已选的模型只认原来的供应商和型号。删了这一家，调用方才会继续查原名。 */
+export function peekExactCatalogRowLabel(vendorKey: string, modelKey: string): string | undefined {
+  const vendor = vendorKey?.trim()
   const key = modelKey.trim()
-  const vendor = (vendorKey || '').trim()
-  const rows = snap.models.filter((row) => row.modelKey === key)
-  const row = rows.find((r) => vendor && r.vendorKey === vendor) ?? rows[0]
-  return row?.labelZh?.trim() || undefined
+  if (!vendor || !key) return undefined
+  return activeSnapshot()?.models.find(row => row.vendorKey === vendor && row.modelKey === key)?.labelZh?.trim() || undefined
+}
+
+/** 旧稿只有型号时显示目录中的名称。此查询不确定供应商，不能用来选择或发送任务。 */
+export function peekCatalogLabelByModelOnly(vendorKey: null | undefined | '', modelKey: string): string | undefined {
+  const key = modelKey.trim()
+  if (vendorKey || !key) return undefined
+  return activeSnapshot()?.models.find(row => row.modelKey === key)?.labelZh?.trim() || undefined
 }
 
 export function peekChannelMappings(): ChannelMappingsSnapshot {
@@ -847,13 +847,4 @@ export async function readCatalogModelByIdentity(
   const source = snap ?? activeSnapshot()
   if (!source) return null
   return source.models.find((row) => row.vendorKey === vendorKey && row.modelKey === modelKey) ?? null
-}
-
-export async function resolveExecutableImageModel(params: {
-  kind: 'image' | 'imageEdit'
-  value: string | null | undefined
-  vendor?: string | null | undefined
-}): Promise<ResolvedExecutableImageModel> {
-  const options = await preloadModelOptions(params.kind)
-  return resolveExecutableImageModelFromOptions(options, params)
 }

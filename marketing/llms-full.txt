@@ -15,6 +15,14 @@
 - [Quickstart](https://nomiaqm.com/quickstart): 4-step walkthrough from installation to your first exported MP4 ([en](https://nomiaqm.com/en/quickstart)).
 - [Documentation](https://nomiaqm.com/docs): Full user guide including MCP integration for Claude Code, Codex, and Cursor ([en](https://nomiaqm.com/en/docs)).
 
+## Storyboarding lessons
+- [How do you make an AI unboxing video with four photos?](https://nomiaqm.com/en/watch/ai-unboxing) · [怎样用四张图做一条连续的 AI 开箱视频？](https://nomiaqm.com/watch/ai-unboxing)
+  Use photo two twice. End the unwrapping shot as the paper comes off. Start the lift on that same picture. Photo three connects the lift to the press of the switch. Pair photos 1 and 2, 2 and 3, then 3 and 4. Give each pair one action. In the edit, keep the frames where the fingers let go of the paper and reach for the lamp.
+- [How do you cut an extra bird out of an AI video?](https://nomiaqm.com/en/watch/sound-bridge) · [AI 视频里多飞来一只鸟，怎么剪走它？](https://nomiaqm.com/watch/sound-bridge)
+  Cut to an existing close-up just before the extra bird appears. Let the last landing sound play over the new shot. In this cut it lands ten frames after the picture changes. In the sound edit, keep three thumps on the wide shot and put one on the close-up. At 24 fps, ten frames take about 0.42 seconds. Adjust by ear for a different movement.
+- [How can a camera angle make a wait feel longer?](https://nomiaqm.com/en/watch/camera-angle) · [AI 短片的等待戏怎么拍？把机位移到桌子侧面](https://nomiaqm.com/watch/camera-angle)
+  Start at the door, then look from the side. The first shot tells us the guest has arrived. The second shows all the empty floor a snail still has to cross. Let the host decide. Carry a plate over and sit on the floor. Watch once with the sound off to see whether the reason for the move is still clear.
+
 ## Flagship Model Guides & Comparison Hub
 - [Model Comparison Hub](https://nomiaqm.com/models/compare): Side-by-side matrix comparing 7 video models and 6 image models across duration, resolution, references, audio, and verified public benchmarks ([en](https://nomiaqm.com/en/models/compare)).
 - [HappyWan](https://nomiaqm.com/models/happywan): Up to 45 s single-pass video with 70 multimodal refs (50 images + 10 videos + 10 audio) and native audio ([en](https://nomiaqm.com/en/models/happywan)).
@@ -32,7 +40,7 @@
 - [Suno V6](https://nomiaqm.com/models/suno-v6): Vocal songs and instrumental underscoring dropped straight onto Nomi's timeline ([en](https://nomiaqm.com/en/models/suno-v6)).
 
 ## Libraries & Source
-- [Model Catalog (131 models indexed)](https://nomiaqm.com/models)
+- [Model Catalog (133 models indexed)](https://nomiaqm.com/models)
 - [Prompt Library](https://nomiaqm.com/prompts)
 - [Agent Skills (SKILL.md)](https://nomiaqm.com/skills)
 - [Full Markdown Reference (llms-full.txt)](https://nomiaqm.com/llms-full.txt)

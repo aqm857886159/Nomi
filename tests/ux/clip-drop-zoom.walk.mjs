@@ -376,12 +376,17 @@ async function runZoom(zoomPercent) {
         const second = await clipByTime(globalClips, 1)
         const selectedBefore = await second.getAttribute('data-selected')
         const sb = await box(second)
-        await win.mouse.move(center(sb).x, center(sb).y)
-        await wait(250)
         const handle = second.locator('.workbench-timeline-clip__handle--right')
         const handleCount = await handle.count()
+        // 指针在哪半边就亮哪边那一个，另一个不亮。
+        const lit = () => second.evaluate((clip) => ['left', 'right'].filter((side) => Number(getComputedStyle(clip.querySelector(`.workbench-timeline-clip__handle--${side}`)).opacity) > 0.99).join())
+        await win.mouse.move(sb.x + sb.width / 4, center(sb).y)
+        await wait(250)
+        const litOnLeft = await lit()
+        await win.mouse.move(sb.x + (sb.width * 3) / 4, center(sb).y)
+        await wait(250)
+        const litOnRight = await lit()
         const hb = handleCount ? await box(handle) : null
-        const opacity = handleCount ? Number(await handle.evaluate((el) => getComputedStyle(el).opacity)) : 0
         if (hb) {
           await win.mouse.move(center(hb).x, center(hb).y)
           await win.mouse.down()
@@ -391,7 +396,7 @@ async function runZoom(zoomPercent) {
           await wait(300)
         }
         const sa = await box(second)
-        record('G1', z, '全局时间轴：未选中片段悬停即显出右手柄并能拉长', selectedBefore === 'false' && Boolean(hb) && opacity > 0.99 && sa.width > sb.width + 10, { selectedBefore, handleCount, opacity, widthBefore: Math.round(sb.width), widthAfter: Math.round(sa.width) })
+        record('G1', z, '全局时间轴：未选中片段悬停即显出靠近那一侧的手柄并能拉长', selectedBefore === 'false' && Boolean(hb) && litOnLeft === 'left' && litOnRight === 'right' && sa.width > sb.width + 10, { selectedBefore, handleCount, litOnLeft, litOnRight, widthBefore: Math.round(sb.width), widthAfter: Math.round(sa.width) })
       }
       if (wanted('O1')) {
         const stage = win.locator('.workbench-preview-player__stage').first()

@@ -72,7 +72,7 @@ export { normalizeCatalogTaskResults, type GenerationNodeResults } from './catal
 
 // 文本 kind(与 catalogTaskResultParse 的 TEXT_TASK_KINDS 同语义):一律走文本流式门(nomi:tasks:text:*)。
 // 画布文本不进 Run、不要授权(generationNodeLedger):走哪扇门只看 kind,不看调用方要不要逐字——
-// 2026-10-21 之前「没给 onTextDelta 就走一次性 nomi:tasks:run」,改写选区因此撞上令牌付费闸、每次都失败。
+// 2026-10-21 之前「没给 onTextDelta 就走一次性 nomi:tasks:run」,那样发的文本会撞上令牌付费闸、每次都失败。
 const TEXT_STREAM_KINDS = new Set<TaskKind>(['chat', 'prompt_refine', 'image_to_prompt'])
 
 // Imported Comfy media inputs are exact keyed parameters. Unique-slot uploads
@@ -475,7 +475,7 @@ async function runCatalogGenerationTaskWithFeedback(
   }
   const { vendor, request } = buildCatalogTaskRequest(executableNode, currentOptions)
 
-  // 文本任务 → 走流式通道:逐 token 回调 onTextDelta(调用方要显示才给;改写选区不给、完成后一次性替换),
+  // 文本任务 → 走流式通道:逐 token 回调 onTextDelta(调用方要显示才给),
   // 终态直接返回(文本无轮询,流 resolve 即 succeeded),不走下面的 runTask + 轮询。runTask 覆盖项
   // (测试注入)优先,保持单测可控。
   if (TEXT_STREAM_KINDS.has(request.kind) && !options.runTask) {

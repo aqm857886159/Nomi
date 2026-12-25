@@ -8,16 +8,29 @@ export type TimelineDiagnostic = {
   message: string
   operationIndex?: number
 }
-/** 这次操作顺带挪动的片段（不是它点名要改的那段）。 */
-export type ShiftedClip = { clipId: string; label: string; trackId: string; fromFrame: number; toFrame: number }
-export type Notes = { diagnostics: TimelineDiagnostic[]; shiftedClips: ShiftedClip[] }
-export const warn = (notes: Notes, code: string, message: string) => { notes.diagnostics.push({ code, severity: 'warning', path: 'operation', message }) }
+/** 做的过程里只有内核知道的几件事。话不在这里写：回执等整批做完再说，见 agent/timelineReceipt.ts。 */
+export type Notes = {
+  /** 这一批里出现过的所有编号。 */
+  had: Set<string>
+  /** 跟着镜头走、却没地方放的：被压短了还是挪开了。 */
+  yielded: Map<string, 'shortened' | 'moved'>
+  /** 这一步放的声音压到了别的声音。整批做完还压着，就拿它当拒绝的理由。 */
+  occupied?: TimelineDiagnostic
+}
 export type TimelineValidationResult = { ok: boolean; diagnostics: TimelineDiagnostic[] }
 
 /** key 说的是「谁出了什么问题」，与它排在第几位无关：改动前后都有的同一个问题不算这次改动造成的。 */
 type Finding = { diagnostic: TimelineDiagnostic; key: string }
 export type TimelineFindings = { findings: Finding[]; readable: boolean }
 type Report = (code: string, path: string, message: string, subject?: string) => void
+
+/** 新编号只从这里发：想要的那个没人用就给它，用了就接着往后数。taken 要连文件里有、这一版看不到的编号一起算上。 */
+export function freeId(taken: ReadonlySet<string>, base: string, joint = '-'): string {
+  if (!taken.has(base)) return base
+  let copy = 2
+  while (taken.has(`${base}${joint}${copy}`)) copy += 1
+  return `${base}${joint}${copy}`
+}
 
 export const isInteger = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value)
 export const isFrame = (value: unknown): value is number => isInteger(value) && value >= 0
@@ -71,7 +84,7 @@ function inspectOverlaps(track: TimelineTrack, trackPath: string, report: Report
   ordered.forEach(({ clip }, position) => {
     for (const next of ordered.slice(position + 1)) {
       if (next.clip.startFrame >= clip.endFrame) break
-      report('clips_overlap', `${trackPath}.clips[${next.index}]`, 'Clips on a track must not overlap', [clip.id, next.clip.id].sort().join(' '))
+      report('clips_overlap', `${trackPath}.clips[${next.index}]`, `${clip.id} (${clip.startFrame}-${clip.endFrame}) and ${next.clip.id} (${next.clip.startFrame}-${next.clip.endFrame}) overlap`, [clip.id, next.clip.id].sort().join(' '))
     }
   })
 }

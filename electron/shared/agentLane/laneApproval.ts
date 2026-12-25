@@ -9,7 +9,7 @@
 //                            │   .pending)        └─► cancelled ──────► lane.abort
 //                            └─► denied-by-policy ► {block:{reason}}
 //
-// **本文件只负责那个分叉**：给定一次调用的契约事实 + 用户当前的档位，它落在
+// **本文件只负责那个分叉**：给定一次调用的契约事实 + 本会话已经答过的授权，它落在
 // `auto-granted` / `awaiting-user` / `denied-by-policy` 三条里的哪一条。等待、超时、
 // 用户答了什么、grant 表怎么变——全在 `electron/agentLane/laneApprovalGate.ts`，
 // 因为那些要一个活着的运行时。拆开的理由和 `laneToolContract.ts` 一样：判据不需要起 App
@@ -24,7 +24,7 @@ import {
   capabilityWorkModeDecision,
   type CapabilityApprovalSubject,
 } from "../agentCapabilities/capabilityApprovalPolicy";
-import type { ProjectAgentApprovalPolicy, ProjectAgentWorkMode } from '../agentCapabilities/capabilityApprovalPolicy';
+import type { ProjectAgentWorkMode } from '../agentCapabilities/capabilityApprovalPolicy';
 
 /** 一次 lane 上的调用，在审批眼里的全部事实。前两个是身份，后四个来自能力契约。 */
 export type LaneApprovalSubject = CapabilityApprovalSubject & Readonly<{
@@ -46,7 +46,6 @@ export type LaneApprovalSubjectResolver = (request: Readonly<{
 }> | undefined;
 
 type LaneApprovalContext = Readonly<{
-  policy: ProjectAgentApprovalPolicy | undefined;
   workMode: ProjectAgentWorkMode | undefined;
   /**
    * 这条 lane 现在有没有一个能问的人。
@@ -90,7 +89,7 @@ export function preflightLaneApproval(
   subject: LaneApprovalSubject,
   context: LaneApprovalContext,
 ): LaneApprovalPreflight {
-  // ① 工作模式先于档位判。`ask` 只放 read，`editSelection` 不放付费/破坏性的活。
+  // ① 工作模式先判。`ask` 只放 read，`editSelection` 不放付费/破坏性的活。
   const workMode = capabilityWorkModeDecision(context.workMode, subject);
   if (!workMode.allowed) {
     return Object.freeze({
@@ -101,9 +100,9 @@ export function preflightLaneApproval(
     });
   }
 
-  // ② 档位 + 硬清单 + 本会话 grant，全部交给两个宿主共用的那一份判据。
+  // ② 硬清单 + 本会话 grant，全部交给两个宿主共用的那一份判据。
   const granted = context.sessionGrants.has(subject.capabilityId);
-  if (capabilityMayReuseSafeApproval(context.policy, subject, granted)) {
+  if (capabilityMayReuseSafeApproval(subject, granted)) {
     return Object.freeze({ state: "auto-granted" as const, grantable: false as const });
   }
 

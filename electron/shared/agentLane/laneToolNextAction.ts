@@ -12,6 +12,7 @@
 //
 // 本文件**一个运行时依赖都没有**（`kind` 是 `import type`，编译后一行不剩）：投影与渲染层都要 import 它，
 // 而投影那一层的文件头写明了为什么它不能拖进 pi/zod（#614 白屏）。
+import type { ChangeKind } from "../agentCapabilities/changeId";
 import type { VerbNextAction } from "../agentCapabilities/modelFacingTools";
 
 /**
@@ -41,6 +42,8 @@ export interface LaneToolNextAction {
   readonly operationId?: string;
   /** 已经在跑的那一笔：`check_job` / `cancel_job` 按这个名字收它（双域，见 `verbs/verbDualDomain.ts`）。 */
   readonly jobId?: string;
+  /** 撤的是哪一面。给面板那一行用（模型多半没点名，参数里看不出来），不写进末行。 */
+  readonly undone?: ChangeKind;
 }
 
 /** 信封 → 模型看到的尾行。**唯一渲染点**，与失败正文的 `Next:` 行同一形状。 */

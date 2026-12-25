@@ -12,6 +12,7 @@
 // 卡摆出来就一直开着——没人按「生成」，零花费。
 import { buildVideoPresentationProbeScript, summarizeVideoProbeResult } from './previewCutOracle.mjs'
 import { timelineTrimHistory } from './timelineTrimHistory.mjs'
+import { seedLongTimeline, TIMELINE_LONG_SCENARIOS, timelineLong } from './timelineLong.mjs'
 import { generationIdle, prepareGenerationIdle } from './generationIdleScenario.mjs'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -33,16 +34,19 @@ export const WORKBENCH_SCENARIOS = Object.freeze([
   'select-shot-table',
   'shot-table-row-height',
   'create-node-burst',
+  'import-drop-45',
   'switch-stages',
   'switch-canvas-list',
   'list-queue-settle',
   ...Object.keys(DOCUMENT_TYPING_SIZES),
   'creation-toolbar-resize',
   'text-node-typing',
+  'text-node-typing-while-writing',
   'creation-ai-rewrite-result',
   'timeline-play',
   'timeline-scrub',
   'timeline-trim-history',
+  ...TIMELINE_LONG_SCENARIOS,
   'pan-while-generating',
   'generation-idle',
   'pan-while-agent-streaming',
@@ -76,6 +80,8 @@ const TYPING_TEXT = 'the rain keeps falling on the night street'
 // 画布文本节点打字：一张写了 60 段（约 3000 字）的文本节点，和规模夹具里的媒体节点同画布。
 const TEXT_NODE_ID = 'perf-text-node'
 const TEXT_NODE_PARAGRAPHS = 60
+// 「模型同时在写」：每 20ms 来一批 4 个字（每秒 50 批），够写半分钟，打完字之前写不完。
+const TEXT_NODE_WRITING = Object.freeze({ type: 'stream', text: '她把票翻到背面，上面多出一行没见过的字。\n\n'.repeat(280), chunkChars: 4, intervalMs: 20 })
 // 写作区 AI 编辑场景：2000 段文稿，选中 180 段（约 8000 字）。
 const REWRITE_DOCUMENT_PARAGRAPHS = 2000
 const REWRITE_SELECTED_PARAGRAPHS = 180
@@ -113,9 +119,20 @@ export async function prepareWorkbenchLaunch(scenario, { fixture, root, repoRoot
     seedLongDocument(fixture, paragraphs, charsPerParagraph)
     return { launch: {}, close: async () => {} }
   }
+  if (TIMELINE_LONG_SCENARIOS.includes(scenario)) {
+    seedLongTimeline(fixture)
+    return { launch: {}, close: async () => {} }
+  }
   if (scenario === 'text-node-typing') {
     seedTextNode(fixture)
     return { launch: {}, close: async () => {} }
+  }
+  if (scenario === 'text-node-typing-while-writing') {
+    seedTextNode(fixture)
+    const settingsDir = path.join(root, 'settings')
+    fs.mkdirSync(settingsDir, { recursive: true })
+    const guard = { mainRequire: [path.join(repoRoot, 'scripts', 'walkthrough-network-guard.cjs')], env: { NOMI_TEST_NETWORK_GUARD: '1' } }
+    return prepareAgentLaunch({ settingsDir, guard, repoRoot, label: 'perf text node', reply: TEXT_NODE_WRITING })
   }
   if (scenario === 'creation-ai-rewrite-result') {
     seedLongDocument(fixture, REWRITE_DOCUMENT_PARAGRAPHS)
@@ -338,17 +355,23 @@ export async function runWorkbenchScenario(page, scenario, ctx) {
   if (scenario === 'select-shot-table') return selectShotTable(page, ctx)
   if (scenario === 'shot-table-row-height') return shotTableRowHeight(page, ctx)
   if (scenario === 'create-node-burst') return createNodeBurst(page, ctx)
+  if (scenario === 'import-drop-45') return importDrop(page, ctx)
   if (scenario === 'switch-stages') return switchStages(page, ctx)
   if (scenario === 'switch-canvas-list') return switchCanvasList(page, ctx)
   if (scenario === 'list-queue-settle') return listQueueSettle(page, ctx)
   if (DOCUMENT_TYPING_SIZES[scenario]) return documentTyping(page, ctx, DOCUMENT_TYPING_SIZES[scenario])
   if (scenario === 'creation-toolbar-resize') return creationToolbarResize(page, ctx)
   if (scenario === 'text-node-typing') return textNodeTyping(page, ctx)
+  if (scenario === 'text-node-typing-while-writing') return textNodeTyping(page, ctx, { whileWriting: true })
   if (scenario === 'creation-ai-rewrite-result') return creationAiRewriteResult(page, ctx)
   if (scenario === 'timeline-play') return timelinePlay(page, ctx)
   if (scenario === 'timeline-trim-history') {
     await ensurePreview(page, ctx)
     return timelineTrimHistory(page, ctx)
+  }
+  if (TIMELINE_LONG_SCENARIOS.includes(scenario)) {
+    await ensurePreview(page, ctx)
+    return timelineLong(page, scenario, ctx)
   }
   if (scenario === 'timeline-scrub') return timelineScrub(page, ctx)
   if (scenario === 'generation-idle') return generationIdle(page, ctx)
@@ -534,6 +557,59 @@ async function createNodeBurst(page, ctx) {
   }, before)
   await clearSelection(page)
   return { raw, responseMs: Math.max(...times), createTimesMs: times, created, path: 'canvas add bar × 5' }
+}
+
+const IMPORT_DROP_FILES = 45
+
+/** 一次拖进 45 张图：松手（drop）→ 第一张新卡出现再过两帧。窗口一直开到 45 张全部落完，长任务按整段数。 */
+async function importDrop(page, ctx) {
+  await clearSelection(page)
+  const before = await page.evaluate(() => (window.__nomiCanvasStore?.getState().nodes ?? []).map((node) => node.id))
+  const stage = await ctx.stageBox(page)
+  const point = { x: stage.x + stage.width / 2, y: stage.y + stage.height / 2 }
+  // 现画 45 张互不相同的图（不带磁盘路径，走和拖入同一条读字节导入）。造文件在计时窗口之外。
+  await page.evaluate(async (total) => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 640
+    canvas.height = 360
+    const paint = canvas.getContext('2d')
+    const files = []
+    for (let index = 0; index < total; index += 1) {
+      paint.fillStyle = `hsl(${(index * 37) % 360} 45% 45%)`
+      paint.fillRect(0, 0, 640, 360)
+      paint.fillStyle = '#fff'
+      paint.font = '96px sans-serif'
+      paint.fillText(`${index + 1}`, 40, 130)
+      const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'))
+      files.push(new File([blob], `perf-drop-${Date.now()}-${index + 1}.png`, { type: 'image/png' }))
+    }
+    window.__nomiPerfDrop = files
+  }, IMPORT_DROP_FILES)
+  const count = await page.evaluate(() => document.querySelectorAll('.react-flow__node').length)
+  await ctx.startWindow(page)
+  await armResponse(page, { trigger: 'drop', predicate: 'nodeCountAbove', arg: count })
+  await page.evaluate(({ x, y }) => {
+    const data = new DataTransfer()
+    for (const file of window.__nomiPerfDrop) data.items.add(file)
+    const hit = document.elementFromPoint(x, y)
+    const init = { bubbles: true, cancelable: true, clientX: x, clientY: y, dataTransfer: data }
+    for (const type of ['dragenter', 'dragover', 'drop']) hit.dispatchEvent(new DragEvent(type, init))
+  }, point)
+  const response = await takeResponse(page)
+  await page.waitForFunction((known) => {
+    const fresh = window.__nomiCanvasStore.getState().nodes.filter((node) => !known.includes(node.id))
+    return fresh.length >= 45 && fresh.every((node) => node.status === 'success')
+  }, before, { timeout: 60_000 })
+  const raw = await ctx.stopWindow(page)
+  const created = await page.evaluate((known) => {
+    const store = window.__nomiCanvasStore
+    const fresh = store.getState().nodes.map((node) => node.id).filter((id) => !known.includes(id))
+    for (const id of fresh) store.getState().deleteNode(id)
+    delete window.__nomiPerfDrop
+    return fresh.length
+  }, before)
+  await clearSelection(page)
+  return { raw, responseMs: response.ms, created, path: 'OS file drop × 45' }
 }
 
 const STAGE_BUTTON = (mode) => `.nomi-stepper__step[data-mode="${mode}"]`
@@ -737,8 +813,9 @@ async function dragDockEdgeAcrossToolbarFit(page, ctx) {
  * 画布文本节点里打字（2026-10-23 用户「文本节点感觉有点卡」）：同一个口径——每一键「keydown → 节点正文改完后再过两帧」，
  * 连打 40 个字符（每 60ms 一个），主数取 p95。光标放进正文用编辑器自己的 focus 命令（适应视图下节点很小，点不准），
  * 之后全是真键盘。
+ * whileWriting：先点「扩写」，新的字一批批长在正文下面，这时候打字。打完点停止：正文只多出打的那几个字，每次采样都一样。
  */
-async function textNodeTyping(page, ctx) {
+async function textNodeTyping(page, ctx, { whileWriting = false } = {}) {
   const selector = `[data-node-id="${TEXT_NODE_ID}"] .ProseMirror`
   const editor = page.locator(selector).first()
   // 适应视图下没选中的卡走轻量渲染（canvasNodeLevelOfDetail：缩放 <0.40，与节点数无关），没有编辑器。
@@ -759,6 +836,13 @@ async function textNodeTyping(page, ctx) {
   await editor.waitFor({ state: 'attached' })
   const paragraphs = await editor.evaluate((element) => element.querySelectorAll(':scope > p').length)
   if (paragraphs < TEXT_NODE_PARAGRAPHS) return { skipped: `文本节点正文只有 ${paragraphs} 段，夹具里的长文本节点没有载入（要 ${TEXT_NODE_PARAGRAPHS} 段）` }
+  const writing = page.locator(`[data-node-id="${TEXT_NODE_ID}"] [data-text-writing]`)
+  const writtenChars = () => writing.evaluate((element) => element.textContent.length)
+  if (whileWriting) {
+    await editor.locator('p:visible').first().click()
+    await page.locator('[data-text-process-box] [data-preset="expand"]').click()
+    await page.waitForFunction((id) => (document.querySelector(`[data-node-id="${id}"] [data-text-writing]`)?.textContent.length ?? 0) > 20, TEXT_NODE_ID)
+  }
   await page.evaluate((query) => document.querySelector(query).editor.commands.focus('end'), selector)
   await sleep(page, 300)
   await page.evaluate((query) => {
@@ -775,10 +859,18 @@ async function textNodeTyping(page, ctx) {
     document.addEventListener('keydown', rec.onKey, true)
     window.__nomiTypingProbe = rec
   }, selector)
+  const writtenBefore = whileWriting ? await writtenChars() : 0
   await ctx.startWindow(page)
   await page.keyboard.type('the rain keeps falling on the night street', { delay: 60 })
   await sleep(page, 200)
   const raw = await ctx.stopWindow(page)
+  if (whileWriting) {
+    // 量的那一段里模型得一直在写：还没写完，而且真的又长出来不少。
+    const grew = (await writing.count()) ? (await writtenChars()) - writtenBefore : 0
+    if (grew < 100) return { skipped: `打字的时候模型只写了 ${grew} 个字，没有同时在写` }
+    await page.locator('[data-text-node-footer="running"] button').first().click()
+    await writing.waitFor({ state: 'detached' })
+  }
   const keys = await page.evaluate(() => {
     const rec = window.__nomiTypingProbe
     rec.mo.disconnect()

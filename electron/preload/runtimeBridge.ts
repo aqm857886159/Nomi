@@ -7,6 +7,7 @@
 import { ipcRenderer } from "electron";
 import { invokeSync, taskEventSubscription } from "./ipcCall";
 import type { CapabilityApplyOutcome } from "../shared/capabilityApplyReply";
+import type { CanvasRecoveryEvent } from "../shared/canvas/canvasRecoveryEvent";
 import type { ProductionRunListChange } from "../shared/contracts/productionRunTypes";
 import type { ComfyuiCancelResult } from "../shared/contracts/comfyuiCancelResult";
 import { LANE_IPC_CHANNELS, type LaneWorkspaceProjection } from '../shared/agentLane/laneContracts';
@@ -124,8 +125,8 @@ export const runtimeBridge = {
         count: number;
         lastSeq: number;
       }>,
-    read: (projectId: string, fromSeq: number) =>
-      ipcRenderer.invoke("nomi:events:read", { projectId, fromSeq }) as Promise<{ ok: boolean; events: unknown[] }>,
+    recoveryTail: (projectId: string, afterSeq: number) =>
+      ipcRenderer.invoke("nomi:events:recovery-tail", { projectId, afterSeq }) as Promise<CanvasRecoveryEvent[]>,
     // 付费确认卡的预计耗时：异步取（以前 sendSync，主进程忙着落地结果时点「生成」会冻住渲染层）。
     generationEtaStats: (projectId: string) =>
       ipcRenderer.invoke("nomi:events:generation-eta-stats", { projectId }) as Promise<{ ok: boolean; stats: unknown[] }>,

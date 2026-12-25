@@ -134,6 +134,10 @@ const TOOL_ERROR_HINT: Record<ToolHintCode, { zh: string; en: string; recover: R
     zh: '当前文稿没有可用的光标或选区', en: 'No cursor or selection is available for this document',
     recover: [{ zh: '不需要指定位置的新内容，用 where="end" 加在文末。需要光标或选区时，请用户在创作页点好光标或选中文字。读取全文用 scope=full', en: 'Use where="end" to add new text that needs no exact position. For a cursor or selection, ask the user to place the cursor or select text on the creation page. Use scope=full to read the document' }],
   },
+  media_not_found: {
+    zh: '素材库里没有这个编号', en: 'The media library has nothing with this id',
+    recover: [{ zh: '画布镜头的编号不用在这里查，放上时间轴时直接写进 sourceId。要找素材就按名字搜', en: 'A canvas shot needs no lookup here: write its id as sourceId when you put it on the timeline. To find media, search by name' }],
+  },
   project_identity_unavailable: {
     zh: '无法核实项目身份', en: 'The project identity could not be verified',
     recover: [{ zh: '用 nomi_read（target=projects）重新查找项目，再用 nomi_session_open 建立会话', en: 'Find the project with nomi_read (target=projects), then open a session with nomi_session_open' }],
@@ -222,15 +226,18 @@ const TOOL_USER_ACTION_HINT: Record<string, { action: string; zh: string; en: st
   lease_revoked: { action: 'reselect_project', zh: '项目连接已撤销，请重新选择当前项目。', en: 'The project connection was revoked; select the current project again.' },
 }
 
+/** 模型名认不出、又没有可选的几个时指的那一步（`nomi_operation_plan` 与方案写入口同一句）。 */
+export const MODEL_NAME_CHECK_HINT = {
+  zh: '用 nomi_read（target=models）核对 model 完整名称',
+  en: 'Check the full model name with nomi_read (target=models)',
+}
+
 export function toolErrorHint(code: string, toolName?: string) {
   if (!isToolHintCode(code)) return undefined
   const hint = TOOL_ERROR_HINT[code]
   // Drafts use the exact name printed in the model list.
   if (code !== 'capability_input_invalid' || toolName !== 'nomi_operation_plan') return hint
-  return { ...hint, recover: [...hint.recover, {
-    zh: '用 nomi_read（target=models）核对 model 完整名称',
-    en: 'Check the full model name with nomi_read (target=models)',
-  }] }
+  return { ...hint, recover: [...hint.recover, MODEL_NAME_CHECK_HINT] }
 }
 
 export function toolUserActionHint(code: string) {

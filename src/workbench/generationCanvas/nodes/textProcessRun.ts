@@ -3,12 +3,14 @@ import i18n from '../../../i18n'
 import { notify } from '../../../ui/notificationPolicy'
 import { projectConnectedTextInputs } from '../runner/connectedTextPrompt'
 import { resolveGenerationReferences } from '../runner/generationReferenceResolver'
-import { docToPlainText } from '../runner/textGenerationDocument'
+import { docToPlainText, planTextRun } from '../runner/textGenerationDocument'
 import type { GenerationCanvasEdge, GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { TEXT_PROCESS_PRESETS, TEXT_PROCESS_PRESET_IDS, type TextProcessPresetId } from '../runner/textProcessPresets'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
+import { isCanvasTextEditingContext } from '../components/useCanvasShortcuts'
 import { startGenerationFromComposer } from './composerRun'
 import { sameFlatRecords, useComposerGraph, useContentStable } from './composerGraphSnapshot'
+import { requestNodePromptFocus } from './nodePromptFocus'
 
 export type PresetBlockReason = 'needImage' | 'needText'
 
@@ -54,6 +56,34 @@ export function presetBlockHint(reason: PresetBlockReason): string {
 }
 
 /**
+ * 创作者自己按下的一次写：发送、预设、空文本节点的「试试」、写失败后的重试，都从这里走。
+ *
+ * 按下的那颗钮马上变灰或收走，键盘会掉到页面上，这时按退格删的就是整张卡。所以按下那一刻就把键盘放进正文，
+ * 从写着到写完，按键都只归正文。他正在要求框里（⌘↵ 发出去的），键盘本来就有地方待，不动。
+ * 是否跟到新字后面，按下时交给正文。听写、表情、右键粘贴不一定有按键，接手后都不再跟。
+ */
+export async function writeFromPress(nodeId: string): Promise<void> {
+  const pressed = useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === nodeId)
+  if (!pressed) return
+  const at = typeof planTextRun(pressed).into === 'object' ? 'caret' : 'end'
+  const touched = new AbortController()
+  const { signal } = touched
+  for (const kind of ['keydown', 'pointerdown', 'beforeinput', 'input', 'compositionstart', 'paste', 'drop']) {
+    window.addEventListener(kind, () => touched.abort(), { capture: true, signal })
+  }
+  try {
+    requestNodePromptFocus(nodeId, at, {
+      signal,
+      fromInstruction: isCanvasTextEditingContext(document.activeElement, document.activeElement),
+      previousRun: pressed.runs?.[0]?.id,
+    })
+    await startGenerationFromComposer(pressed, false)
+  } finally {
+    touched.abort()
+  }
+}
+
+/**
  * 点一个加工预设（扩写 / 看图写描述 / 翻译 / 拆成多条）之后发生的事——加工框与空文本节点的「试试」共用这一条。
  *
  * 做什么：先看有没有东西可加工（看图写描述要有图；其余要有正文 / 一句话 / 连进来的文字），没有就当场说清缺什么，
@@ -67,6 +97,5 @@ export function runTextPreset(nodeId: string, id: TextProcessPresetId, present: 
   const blocked = presetBlockReason(node, state, id)
   if (blocked) return say(i18n.t(blocked === 'needImage' ? 'generationCommon.textProcess.needImage' : 'generationCommon.textProcess.needText'))
   state.updateNode(nodeId, { meta: { ...(node.meta || {}), textGenPreset: id } })
-  const latest = useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === nodeId)
-  if (latest) void startGenerationFromComposer(latest, false).catch((error: unknown) => say(error instanceof Error ? error.message : String(error)))
+  void writeFromPress(nodeId).catch((error: unknown) => say(error instanceof Error ? error.message : String(error)))
 }

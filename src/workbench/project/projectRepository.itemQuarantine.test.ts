@@ -82,6 +82,19 @@ describe('saving with one unsavable item', () => {
     expect(quarantineOfRecord(saved)).toHaveLength(1)
   })
 
+  it('quarantines a corrupt close-time view and leaves the prior project untouched', async () => {
+    const shots = { zoom: 0.8, offset: { x: -60, y: 40 } }
+    fs.writeFileSync(file(), JSON.stringify(record({ ...base, categoryViewports: { shots } })))
+    const { save } = installBridge()
+    const previousRecord = (await readLocalProjectAsync(projectId))!
+    const invalid = { ...base, categoryViewports: { shots: { ...shots, zoom: -1 } } }
+    await saveProjectRecord(projectId, invalid, undefined, { previousRecord, viewportsOnly: true })
+    expect(save).not.toHaveBeenCalled()
+    expect(readDisk().payload.categoryViewports).toEqual({ shots })
+    expect(qbodies()).toHaveLength(1)
+    expect(takeQuarantineNotice(projectId)[0]?.item).toMatchObject({ container: 'categoryViewports', keptPreviousVersion: true })
+  })
+
   it('a project with nothing wrong never touches quarantine', async () => {
     fs.writeFileSync(file(), JSON.stringify(record(base)))
     const { quarantineWrite } = installBridge()
@@ -261,6 +274,26 @@ describe('opening a project that already holds a bad item', () => {
     await saveProjectRecord(projectId, opened!.payload)
     expect(order).toEqual(['quarantine', 'project.json'])
     expect(qbodies().some(b => b.includes('OLD-BAD'))).toBe(true)
+  })
+})
+
+describe('a timeline that is not in the shape this version can read', () => {
+  const clip = { id: 'c1', type: 'video', sourceNodeId: 'n1', label: 'A', startFrame: 0, endFrame: 30, frameCount: 30, offsetStartFrame: 0, offsetEndFrame: 0 }
+  it.each([
+    ['one list is not a list', { version: 1, fps: 30, tracks: { videoTrack: 'OLD-BAD' } }, 'tracks'],
+    ['the whole timeline is not an object', 'OLD-BAD', '(root)'],
+  ])('%s: opens, keeps the raw content in quarantine, says it once, and later saves still work', async (_name, timeline, field) => {
+    fs.writeFileSync(file(), JSON.stringify(record({ ...base, timeline })))
+    installBridge()
+    const opened = await readLocalProjectAsync(projectId)
+    expect(opened).toBeTruthy()
+    expect(qbodies().some(b => b.includes('OLD-BAD'))).toBe(true)
+    expect(takeQuarantineNotice(projectId).map(n => [n.origin, n.item.container, n.item.field])).toEqual([['open', 'timeline', field]])
+    await saveProjectRecord(projectId, opened!.payload)
+    await saveProjectRecord(projectId, { ...opened!.payload, timeline: { ...opened!.payload.timeline, tracks: [{ id: 'videoTrack', type: 'video', clips: [clip] }] } })
+    expect(readDisk().payload.timeline.tracks.flatMap((track: { clips: Array<{ id: string }> }) => track.clips.map(c => c.id))).toEqual(['c1'])
+    expect(takeQuarantineNotice(projectId)).toEqual([])
+    expect(qbodies().filter(b => b.includes('OLD-BAD'))).toHaveLength(1)
   })
 })
 

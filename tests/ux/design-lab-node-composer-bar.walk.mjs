@@ -194,8 +194,10 @@ await walkDesignLabScreen({
     await assertBarRows(page, record, state.id)
     await assertClusterIsSmaller(page, record, state.id)
     // 节点锁已撤掉：浮条和浮框里都不该有 data-node-lock。
-    const lockAnywhere = await page.locator('[data-node-lock]').count()
-    if (lockAnywhere !== 0) record(`${state.id} 节点锁已撤掉，页面上却找到 ${lockAnywhere} 个 data-node-lock`)
+    await expectAbsent(page.locator('[data-node-lock]'), {
+      provenBy: await proveProbe(page.locator('.generation-canvas-v2-node__composer-card'), `${state.id} 浮框已挂载`),
+      message: `${state.id} 节点锁已撤掉，页面上不该有 data-node-lock`,
+    })
     // B 簇在**底栏里**，提示词区右端一件控件都没有。
     // 先证「底栏里确实有簇」，再断言「提示词区一颗都没有」——没有前一句，簇整个没渲染时后一句照样绿。
     await page.locator('[data-node-composer-footer] [data-prompt-tool-cluster="true"]').first().waitFor({ state: 'visible' }).catch(() => {})

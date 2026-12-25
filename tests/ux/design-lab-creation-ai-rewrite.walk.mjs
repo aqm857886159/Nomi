@@ -51,7 +51,10 @@ async function liveJourney(page, record) {
   await pwExpect(popover.locator('button[data-selection-action="storyboard"]')).toBeVisible()
   await pwExpect(popover.locator('button[data-selection-action="image"]')).toBeVisible()
   await pwExpect(popover.locator('button[data-selection-action="video"]')).toBeVisible()
-  await pwExpect(popover.locator('[data-rich-text-action]')).toHaveCount(0)
+  await expectAbsent(popover.locator('[data-rich-text-action]'), {
+    provenBy: await proveProbe(popover.locator('[data-selection-action]'), '选区浮层已有创作操作'),
+    message: '选区浮层不放富文本格式操作',
+  })
   await shot('live-01-selected')
 
   // ② 点 AI 编辑 → 输入框 + 常用改法 + 用户已有的写作 Skill。
