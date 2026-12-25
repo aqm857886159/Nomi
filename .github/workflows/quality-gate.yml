@@ -202,16 +202,41 @@ jobs:
         run: node --test scripts/ci-external-download-cache.node-test.mjs
       # 官网短末行门岗（check:site 的 check-site-orphan-lines）要真浏览器排版。
       - name: Install Chromium for site orphan-line gate
+        id: chromium
         run: bash scripts/ci-install-chromium.sh
         timeout-minutes: 15
+      # 2026-12-25（#307）：四项检查互不依赖，一律 continue-on-error + 末尾汇总，前一项红了后三项照跑。
+      # 前置（FFmpeg 校验、缓存契约、装 Chromium）仍 fail-fast。
       - name: Static contracts, lint, and types
+        id: static-contracts
+        continue-on-error: true
+        if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
         run: pnpm run test:system:contracts
       - name: Autosync publication regression
+        id: docs-autosync
+        continue-on-error: true
+        if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
         run: node --test docs/fixes/docs-autosync.node-test.mjs
       - name: Simulated shallow deploy rebuild
+        id: shallow-site-build
+        continue-on-error: true
+        if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
         run: node scripts/site/check-shallow-site-build.mjs --if-needed
       - name: Retired page 301 baseline check
+        id: retired-page-redirects
+        continue-on-error: true
+        if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
         run: node scripts/site/check-retired-page-redirects.mjs --if-needed
+      - name: Contracts summary
+        if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
+        env:
+          CHAIN_LABEL: Contracts
+          CHAIN: >-
+            static-contracts:${{ steps.static-contracts.outcome }}
+            docs-autosync:${{ steps.docs-autosync.outcome }}
+            shallow-site-build:${{ steps.shallow-site-build.outcome }}
+            retired-page-redirects:${{ steps.retired-page-redirects.outcome }}
+        run: node scripts/summarize-e2e-chain.mjs
 
   # 从 Contracts 里拆出来的并行作业：同一份门岗清单（package.json 的 gates:contracts）里最慢的一道
   # （check:claude-hooks-real-entry，钩子真入口测试整份，约 8 分钟）单独跑，Contracts 用 --except 跳过它。
@@ -414,6 +439,8 @@ jobs:
       # 金路径（2026-09-18 接进 CI）：Agent 拆镜 → 草稿落画布 + 分镜表 → 表里选镜 → Agent 改一镜 → 生成 → 冷重启。
       # 它从 09-15 改成 draft_shots 起就没在任何工作流里跑过（package.json 之外零引用）——改完又是一条没人跑的走查。
       - name: Golden path (Agent storyboard lands on canvas)
+        id: golden
+        continue-on-error: true
         if: needs.scope.outputs.journeys == 'true' && contains(steps.plan.outputs.units, '|golden|')
         run: xvfb-run -a pnpm run test:golden
       - name: Telemetry and update reminder walkthroughs
@@ -430,6 +457,8 @@ jobs:
           exit "$failed"
       # The routing table owns both the walk list and the blocking subset.
       - name: Spending path walkthroughs (blocking subset)
+        id: spend-walks
+        continue-on-error: true
         if: needs.scope.outputs.spend_walks == 'true' && contains(steps.plan.outputs.units, '|spend-walks|')
         run: |
           set -o pipefail
@@ -466,6 +495,8 @@ jobs:
             mcp-elicitation:${{ steps.mcp-elicitation.outcome }}
             real-user-journeys:${{ steps.real-user-journeys.outcome }}
             canvas-critical:${{ steps.canvas-critical.outcome }}
+            golden:${{ steps.golden.outcome }}
+            spend-walks:${{ steps.spend-walks.outcome }}
         run: node scripts/summarize-e2e-chain.mjs
 
       # 走查证据（截图 + output.jsonl）。win-gate.yml 一直有这步，本 job 却没有——
@@ -647,16 +678,32 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       - name: Build selected desktop surfaces once
+        id: build
         run: pnpm run build
+      # 2026-12-25（#307）：core-smoke 与 follow-hand 互不依赖，一律 continue-on-error + 末尾汇总，
+      # 避免前者红了后者不跑；只有构建失败时才不跑。
       - name: Core flow smoke
+        id: core-smoke
+        continue-on-error: true
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: xvfb-run -a pnpm run test:core-smoke -- --fixture ${{ matrix.fixture }}
       # 画布跟手结构断言（与核心冒烟同档，docs/plan/2026-09-25-canvas-follow-hand.md「守住」第 1 条）。
       # 判的是计数不是毫秒（空闲 <video> = 0、同时在播 ≤ 1、悬停离开不留播放器、打字 / 新建节点别的节点重渲 0、
       # 叠放拖出不粘、方向键能挪），Linux 软件渲染上也判得准。它自带 76 节点真实素材画布、与冒烟夹具无关，
       # 所以只在阻断的 empty 那一格跑、复用上面同一次构建（约 +2 分钟，不另起 runner、不重装依赖）。
       - name: Canvas follow-hand structural
-        if: matrix.fixture == 'empty'
+        id: follow-hand
+        continue-on-error: true
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.fixture == 'empty' }}
         run: xvfb-run -a node tests/ux/canvas-follow-hand.perf.mjs --structural
+      - name: Core smoke summary
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        env:
+          CHAIN_LABEL: Core smoke
+          CHAIN: >-
+            core-smoke:${{ steps.core-smoke.outcome }}
+            follow-hand:${{ steps.follow-hand.outcome }}
+        run: node scripts/summarize-e2e-chain.mjs
       - name: Upload walkthrough evidence
         if: always()
         uses: actions/upload-artifact@v7

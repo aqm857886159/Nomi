@@ -332,6 +332,31 @@ test('contracts run for all non-draft profiles and unit alone chooses focused or
   assert.equal(contracts.env.GH_REPO, '${{ github.repository }}')
   assert.equal(contracts.env.NOMI_PR_NUMBER, '${{ github.event.pull_request.number }}')
   assert.equal(contracts.env.GITHUB_EVENT_NAME, '${{ github.event_name }}')
+  // 2026-12-25（#307）：Contracts 里四项互不依赖的检查一律 continue-on-error + 末尾汇总，
+  // 前置（FFmpeg、缓存契约、装 Chromium）仍 fail-fast。
+  const chromium = contracts.steps.find((step) => step.name === 'Install Chromium for site orphan-line gate')
+  assert.equal(chromium?.id, 'chromium')
+  const contractsCheckIf = "${{ !cancelled() && steps.chromium.outcome == 'success' }}"
+  const contractChecks = [
+    ['Static contracts, lint, and types', 'static-contracts'],
+    ['Autosync publication regression', 'docs-autosync'],
+    ['Simulated shallow deploy rebuild', 'shallow-site-build'],
+    ['Retired page 301 baseline check', 'retired-page-redirects'],
+  ]
+  for (const [name, id] of contractChecks) {
+    const step = contracts.steps.find((candidate) => candidate.name === name)
+    assert.equal(step?.id, id, `${name} 必须有 id，汇总步靠它读 outcome`)
+    assert.equal(step['continue-on-error'], true, `${name} 必须 continue-on-error，否则后面的独立检查会被吞掉`)
+    assert.equal(step.if, contractsCheckIf)
+  }
+  const contractsSummary = contracts.steps.find((step) => step.name === 'Contracts summary')
+  assert.equal(contractsSummary?.if, contractsCheckIf)
+  assert.equal(contractsSummary['continue-on-error'], undefined, '汇总步本身不许 continue-on-error——它就是 job 的结论')
+  assert.equal(contractsSummary.env.CHAIN_LABEL, 'Contracts')
+  assert.equal(contractsSummary.run, 'node scripts/summarize-e2e-chain.mjs')
+  for (const [, id] of contractChecks) {
+    assert.match(contractsSummary.env.CHAIN, new RegExp(`${id}:\\$\\{\\{ steps\\.${id}\\.outcome \\}\\}`))
+  }
 
   const unit = workflow.jobs.unit
   assert.equal(unit.needs, 'scope')
@@ -424,6 +449,15 @@ test('Linux walkthrough job builds once and keeps only smoke, journey, and criti
   // 汇总必须**每一步都读到**：漏掉一个 id，那条走查就悄悄失去了决定 job 红绿的能力。
   for (const name of chainSteps) {
     assert.match(summary.env.CHAIN, new RegExp(`${selectedSteps[name].id}:\\$\\{\\{ steps\\.${selectedSteps[name].id}\\.outcome \\}\\}`))
+  }
+  // golden 与 spend-walks 不在本地 8 步 CI_E2E_CHAIN 里，但在 CI 里同样独立、必须 continue-on-error 并进汇总（#307）。
+  for (const [name, id] of [
+    ['Golden path (Agent storyboard lands on canvas)', 'golden'],
+    ['Spending path walkthroughs (blocking subset)', 'spend-walks'],
+  ]) {
+    assert.equal(selectedSteps[name].id, id)
+    assert.equal(selectedSteps[name]['continue-on-error'], true, `${name} 必须 continue-on-error，否则后面几条又被吞掉`)
+    assert.match(summary.env.CHAIN, new RegExp(`${id}:\\$\\{\\{ steps\\.${id}\\.outcome \\}\\}`))
   }
 
   // 本地那条链（pnpm run test:e2e:ci-chain）必须和这个 job **同序同命令**——
@@ -582,7 +616,31 @@ test('core flow smoke follows the shared policy and runs as a two-fixture matrix
   assert.ok(CORE_SMOKE_SCENARIOS.some((scenario) => scenario.script === 'tests/ux/node-params-and-version-pill.walk.mjs'))
   assert.ok(CORE_SMOKE_SCENARIOS.some((scenario) => scenario.script === 'tests/ux/canvas-drag-pan-gestures.walk.mjs'))
 
-  const evidence = smoke.steps.find((step) => step.uses === 'actions/upload-artifact@v7')
+  // 2026-12-25（#307）：core-smoke 与 follow-hand 互不依赖，一律 continue-on-error + 末尾汇总，只有构建失败才不跑。
+  const buildStep = smoke.steps.find((step) => step.name === 'Build selected desktop surfaces once')
+  assert.equal(buildStep?.id, 'build')
+  const buildOkIf = "${{ !cancelled() && steps.build.outcome == 'success' }}"
+  const coreSmokeStep = smoke.steps.find((step) => step.name === 'Core flow smoke')
+  const followHandStep = smoke.steps.find((step) => step.name === 'Canvas follow-hand structural')
+  assert.equal(coreSmokeStep?.id, 'core-smoke')
+  assert.equal(coreSmokeStep['continue-on-error'], true)
+  assert.equal(coreSmokeStep.if, buildOkIf)
+  assert.equal(followHandStep?.id, 'follow-hand')
+  assert.equal(followHandStep['continue-on-error'], true)
+  assert.equal(followHandStep.if, "${{ !cancelled() && steps.build.outcome == 'success' && matrix.fixture == 'empty' }}")
+  const smokeSummaryIndex = smoke.steps.findIndex((step) => step.name === 'Core smoke summary')
+  const evidenceIndex = smoke.steps.findIndex((step) => step.uses === 'actions/upload-artifact@v7')
+  assert.ok(smokeSummaryIndex >= 0 && smokeSummaryIndex < evidenceIndex, 'Core smoke summary 必须排在上传证据之前')
+  const smokeSummary = smoke.steps[smokeSummaryIndex]
+  assert.equal(smokeSummary.if, buildOkIf)
+  assert.equal(smokeSummary['continue-on-error'], undefined, '汇总步本身不许 continue-on-error——它就是 job 的结论')
+  assert.equal(smokeSummary.env.CHAIN_LABEL, 'Core smoke')
+  assert.equal(smokeSummary.run, 'node scripts/summarize-e2e-chain.mjs')
+  for (const id of ['core-smoke', 'follow-hand']) {
+    assert.match(smokeSummary.env.CHAIN, new RegExp(`${id}:\\$\\{\\{ steps\\.${id}\\.outcome \\}\\}`))
+  }
+
+  const evidence = smoke.steps[evidenceIndex]
   assert.equal(evidence.if, 'always()')
   assert.equal(evidence.with.name, 'core-smoke-evidence-${{ matrix.fixture }}')
   assert.match(evidence.with.path, /outputs\/core-smoke\/\*\*/)
