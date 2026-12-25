@@ -325,7 +325,7 @@ export async function runPlanWithToasts(
  * C1 寿命声明：批量计划预览是这个项目画布上的一次待确认动作。
  * `running` 尤其不能留——切过去看到一个「正在跑」而其实什么都没跑。
  */
-export const batchPlanPreviewStoreLifetime = declareStoreLifetime({
+declareStoreLifetime({
   store: 'useBatchPlanPreviewStore',
   fields: { plan: 'project', running: 'project' },
   releaseProject: () => useBatchPlanPreviewStore.setState({ plan: null, running: false }),

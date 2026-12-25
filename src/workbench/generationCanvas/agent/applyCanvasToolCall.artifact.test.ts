@@ -27,7 +27,7 @@ const artifact = (content: string, clientId?: string) => ({
 
 describe('artifact delivery through the real canvas apply boundary', () => {
   it('preserves storage rejection and creates no partial batch', async () => {
-    mocks.upload.mockRejectedValue(new SurfacePortWireError('capability_execution_failed', 'no-disk-space'))
+    mocks.upload.mockRejectedValue(new SurfacePortWireError({ code: 'capability_execution_failed', reason: 'no-disk-space' }))
     await expect(applyCanvasToolCall('create_canvas_nodes', {
       nodes: [{ kind: 'image', clientId: 'image' }, artifact('note', 'note')],
     })).rejects.toMatchObject({ code: 'capability_execution_failed', reason: 'no-disk-space' })

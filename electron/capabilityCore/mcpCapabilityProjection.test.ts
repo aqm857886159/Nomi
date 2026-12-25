@@ -374,7 +374,7 @@ describe("canvas.read MCP wire requires a verified project session lease", () =>
     const readOnly = createMcpCapabilityResolver([CANVAS_READ_MCP_ADAPTER]);
     expect(readOnly.list()[0]!.presentResult(canonical).content).toHaveLength(1);
     const range = { startFrame: 0, endFrame: 1 };
-    const snapshot = { operation: "inspect_timeline_range", revision: "abc", ...range, tracks: [], textClips: [] };
+    const snapshot = { operation: "inspect_timeline_range", revision: "abc", ...range, pictures: [], sounds: [], textClips: [] };
     harness.invoke.mockResolvedValueOnce(snapshot);
     const timeline = await harness.call(3, "tools/call", {
       name: "nomi_read", arguments: { target: "timeline", leaseHandle: "lease-a", ...range },
@@ -387,7 +387,7 @@ describe("canvas.read MCP wire requires a verified project session lease", () =>
     expect(JSON.parse(projected.content[0]!.text)).toEqual(snapshot);
     expect(projected.structuredContent).toEqual(snapshot);
     expect(MCP_CAPABILITY_RESOLVER.resolve("nomi_timeline_edit")!.description).toContain("preview requires plan");
-    expect(MCP_TOOL_RESOLVER.resolve("nomi_read")!.description).toContain("frame alone");
+    expect(MCP_TOOL_RESOLVER.resolve("nomi_read")!.description).toContain("For target=timeline_picture: ");
     const exportDescription = MCP_CAPABILITY_RESOLVER.resolve("nomi_export_job")!.description;
     expect(exportDescription).toMatch(/status.*verify/);
     expect(exportDescription).not.toMatch(/generation/i);

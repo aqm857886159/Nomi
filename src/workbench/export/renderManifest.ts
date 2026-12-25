@@ -1,9 +1,9 @@
 import type { ExportPreset, ExportQuality, ExportResolution } from './exportTypes'
-import type { RendererRenderAsset, RendererRenderManifestRequest } from './exportTypes'
+import type { ExportableManifest, OnThisComputer, RendererRenderAsset, RendererRenderManifestRequest } from './exportTypes'
 import { isDefaultFraming } from '../timeline/clipFraming'
 import { isDefaultClipAudio } from '../timeline/clipAudio'
 import { readTimeline, type ReadAsset, type ReadClip } from '../timeline/kernel/timelineReading'
-import type { LocalTimeline } from './timelineMedia'
+import type { TimelineState } from '../timeline/timelineTypes'
 import type { PreviewAspectRatio } from '../workbenchTypes'
 
 const THIN_TIMELINE_MODEL_WARNING =
@@ -27,14 +27,19 @@ function buildClip(
   }
 }
 
-export function buildRenderManifestRequest(options: {
+type RenderManifestOptions = {
   projectId: string
-  timeline: LocalTimeline
+  timeline: TimelineState
   aspectRatio: PreviewAspectRatio
   resolution: Exclude<ExportResolution, 'source'>
   quality: ExportQuality
   preset: ExportPreset
-}): RendererRenderManifestRequest {
+}
+
+/** 时间轴 → 清单。素材都在本机的时间轴才搭得出能导出的清单；还有没存下来的，搭出来只能拿去看。 */
+export function buildRenderManifestRequest(options: RenderManifestOptions & { timeline: OnThisComputer }): ExportableManifest
+export function buildRenderManifestRequest(options: RenderManifestOptions): RendererRenderManifestRequest
+export function buildRenderManifestRequest(options: RenderManifestOptions & { timeline: Partial<OnThisComputer> }): RendererRenderManifestRequest & Partial<OnThisComputer> {
   const { fps, durationFrames, width, height, assets, ...reading } = readTimeline(options.timeline, options)
   const tracks = reading.tracks
     .filter((track) => track.clips.length > 0)
@@ -76,6 +81,7 @@ export function buildRenderManifestRequest(options: {
       quality: options.quality,
     },
     assets: Object.fromEntries(Object.entries(assets).map(([id, asset]) => [id, buildAsset(asset)])),
+    clipNames: options.timeline.clipNames,
     diagnostics: { warnings },
   }
 }

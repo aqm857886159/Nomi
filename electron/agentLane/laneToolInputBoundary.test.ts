@@ -18,11 +18,13 @@ import { DEFAULT_PROJECT_AGENT_APPROVAL_POLICY } from '../shared/agentCapabiliti
 import { resetSpendFixture, spendWorld } from '../capabilityCore/agentPanelSpendConfirmTestUtils'
 import { laneToolMetaOf, laneToolTextOf, type LaneHandle } from '../shared/agentLane/laneContracts'
 import { LaneDomainFailure } from '../shared/agentLane/laneToolContract'
+import { editTimelineModelSchema } from '../shared/agentCapabilities/verbs/verbProjections'
 import type { GenerationProblemCode } from '../shared/generationProblem'
 import { buildVideoModelCandidates } from '../shared/videoCapabilities'
 import { createExtendedLaneTools } from './laneExtendedTools'
 import { openLane } from './laneHost.mjs'
 import { bindLaneTool, type LaneToolDescriptor, type LaneToolFailureEvent, type OpenLaneOptions } from './laneRuntimePort'
+import { toModelVisibleSchema } from './laneToolSchema.mjs'
 import { verbToTransportCall } from './laneVerbTransport'
 
 const cleanups: Array<() => unknown> = []
@@ -179,7 +181,7 @@ const SAMPLES: ReadonlyArray<readonly [string, unknown, Expect]> = [
     { says: /- shots\.0\.prompt: required, but missing\. a new shot needs a prompt/, code: 'tool_arguments_invalid', path: 'shots.0.prompt' }],
   ['missing-taskKind', { shots: [shot({}, ['taskKind'])] }, { accepted: true, why: '缺 taskKind 由候选模型的模式推出' }],
   ['bad-taskKind', { shots: [shot({ taskKind: 'video' })] },
-    { says: /- shots\.0\.taskKind: value \(received "video"\) is not allowed\. Did you mean "text_to_video"\? Use one of: text_to_image, image_edit, text_to_video, image_to_video\./, code: 'tool_arguments_invalid', path: 'shots.0.taskKind' }],
+    { says: /- shots\.0\.taskKind: value \(received "video"\) is not allowed\. Use one of: text_to_image, image_edit, text_to_video, image_to_video\./, code: 'tool_arguments_invalid', path: 'shots.0.taskKind' }],
   ['model-not-in-catalog', { shots: [shot({ model: 'sora-2@apimart' })] },
     // 以前正文说「没有配置可用的视频模型」——对点名了 sora-2 的调用是误导（2026-11-08 真实轨迹里 39 题 9 次）。
     // 2026-11-15 起名字在 lane 这一侧按这条消息的可用清单查（宿主不再猜）：码与闭合原因和以前宿主那一层同一个
@@ -562,6 +564,23 @@ describe('正对照：做成的工作不被停', () => {
     })
     expect(events.at(-1)).toMatchObject({ toolName: 'draft_shots', code: 'tool_arguments_invalid', attempt: 2, breakerTripped: true })
   }, 60_000)
+})
+
+// 一格参数有好几种填法时，说明只认模型写的那一种：给错的可填值，它会照着再错一次。
+it.each([
+  ['删字幕写成了 text remove', { kind: 'text', action: 'remove', clipId: 'c' }, 'action', 'Use one of: add, edit.'],
+  ['转场写错动作', { kind: 'transition', action: 'add', fromClipId: 'a', toClipId: 'b' }, 'action', 'Use one of: set, remove.'],
+  ['没有这种操作：列出全部', { kind: 'caption', action: 'remove', clipId: 'a' }, 'kind', 'Use one of: place, replace, move, remove, split, trim, transition, text, clip-audio, clip-framing.'],
+  ['多写一格：只列这种操作能填的', { kind: 'move', clipId: 'a', startFrame: 3, targetTrackId: 'v' }, 'targetTrackId', 'Fields allowed here: kind, clipId, beforeClipId, startFrame.'],
+])('%s', (_name, operation, field, says) => {
+  const boundary = createLaneToolInputBoundary({ failures: createLaneRepeatedFailureTracker(), turn: { isOver: () => false, end: () => {} }, specs: [] })
+  const [tool] = boundary.wrap([{ name: 'edit_timeline', parameters: toModelVisibleSchema(editTimelineModelSchema, { toolName: 'edit_timeline' }) }] as never)
+  let text = ''
+  try { (tool as unknown as { prepareArguments(args: unknown): unknown }).prepareArguments({ baseRevision: 'r', summary: 's', operations: [operation] }) } catch (error) { text = String(error) }
+  const lines = text.split('\n').filter((line) => line.includes('operations.0.'))
+  expect(lines).toHaveLength(1)
+  expect(lines[0]).toContain(`operations.0.${field}:`)
+  expect(lines[0]).toContain(says)
 })
 
 it('preserves the caller identity through parsing, preflight, settlement and the retry wall', async () => {

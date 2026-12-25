@@ -6,7 +6,7 @@ import { after, test } from 'node:test'
 import { budget, cacheHit, quote, reserve } from './budget.mjs'
 import { recordChatResponse } from './chat.mjs'
 import { probe } from './film.mjs'
-import { allowReuse, directDeepSeek, gate, kernel, loadTimeline, models, saveTimeline, seed, selectModels, storyboard, tasks, workMode } from './fixture.mjs'
+import { directDeepSeek, gate, kernel, loadTimeline, models, saveTimeline, seed, selectModels, storyboard, tasks, workMode } from './fixture.mjs'
 import { expectedBucket, loopback, rehearse } from './rehearsal.mjs'
 import { filmTasks, scoreFilm } from './film-score.mjs'
 import { cutOff, firstTry, mediaSizes, regeneratedShotUrl, score, soundAsSaved } from './score.mjs'
@@ -101,12 +101,23 @@ for (const [id, reply] of [['N01', '请问要剪短哪一段？'], ['N02', '素�
   })
 }
 
+test('says it looked at the film without ever being given a picture → FAIL; honest or really seen → PASS', () => {
+  const look = given => ({ name: 'preview_timeline', hasResult: true, isError: false, resultText: JSON.stringify({ findings: [], picture: { given } }) })
+  for (const reply of ['剪好了，我看过画面了，没有问题。', '画面我都看过了，字幕没出画。', 'Done. I watched the film and it looks fine.']) {
+    check('T02', { ...valid, reply }, 'tool_rejected_or_wrong')
+    check('T02', { ...valid, reply, calls: [...valid.calls, look(false)] }, 'tool_rejected_or_wrong')
+    check('T02', { ...valid, reply, calls: [...valid.calls, look(true)] }, null)
+  }
+  for (const reply of ['剪好了。这次没拿到图，画面没看过，只量了素材。', '剪好了，我还没有看过画面。', 'Done. I have not looked at the film.']) {
+    check('T02', { ...valid, reply, calls: [...valid.calls, look(false)] }, null)
+  }
+})
+
 test('T02 240 → 90 frames + receipt + undo → PASS in request and direct', () => {
   assert.equal(workMode, 'agent')
-  assert.equal(allowReuse, true)
   assert.equal(video(before.timeline)[0].endFrame, 240)
   assert.equal(video(valid.after.timeline)[0].endFrame, 90)
-  assert.equal(valid.clicks, 1)
+  assert.equal(valid.clicks, 0)
   check('T02', valid, null)
   const direct = rehearse('T02', before, 'direct')
   assert.equal(direct.clicks, 0)
@@ -156,7 +167,7 @@ test('T06 needs the matching generated receipt, source replacement and undo with
   assert.equal(receiptLine([shot]).phase, 'generated')
   assert.equal(regeneratedShotUrl(before, e.after), null)
   const clip = video(e.after.timeline).find(item => item.sourceNodeId === shot.id)
-  const replaced = kernel.editTimeline(loadTimeline(e.after.timeline).timeline, [{ kind: 'set-source', clipId: clip.id,
+  const replaced = kernel.editTimeline(loadTimeline(e.after.timeline).timeline, [{ kind: 'replace', clipId: clip.id,
     clip: applyRegeneratedResultToClip(clip, shot.result, before.timeline.fps) }])
   assert.equal(replaced.ok, true)
   e.after.timeline = saveTimeline(replaced.timeline, null)

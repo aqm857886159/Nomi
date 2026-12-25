@@ -193,3 +193,23 @@ Linux 制品报第 255 行找不到 `kinetic`。在 `8ed1cb0e3` 用走查夹具�
 | Agent gate_denied | `laneTools.mts:222` | 1 | 1 | `{"text":"TypeError: bad state at /Users/fixture/private.json\n    at Object.run (worker.ts:4:2)"}` |
 | MCP spend_blocked | `mcpToolErrorResults.ts:290` | 0 | 1 | `{"text":"✗ Blocked","outcome":{"kind":"error","tool":"nomi_document_read","errorCode":null,"message":"Blocked","recoveryActions":[]}}` |
 | Agent spend_blocked | `laneTools.mts:222` | 1 | 1 | `{"text":"TypeError: bad state at /Users/fixture/private.json\n    at Object.run (worker.ts:4:2)"}` |
+
+## 2026-12-25 · 近似键能否让下一次调用成功
+
+在 `60ff1b515c` 上，外部 `nomi_read(target=timeline_picture)` 和应用内 `preview_timeline` 都把 `frame: 1` 指向 `endFrame`，照做又缺 `startFrame`。原有验收漏掉了建议本身有歧义的情况，`laneToolInputBoundary.test.ts` 甚至要求把 `video` 猜成文生视频。
+
+下表按修后行号列出 `git grep -n closestKey electron src` 的全部直接调用，包含别名 `nearestKeyOf`。同一组输入在修前、修后分别运行。
+
+| 调用点 | 修前 | 修后 |
+|---|---|---|
+| `electron/shared/agentLane/toolInputIssues.ts:158` 未知字段 | `frame` 建议 `endFrame` | 同层列出两端，省略 `nearest` |
+| `electron/shared/agentLane/toolInputIssues.ts:227` Zod 枚举 | `video` 建议 `text_to_video` | 保留可选值，省略建议 |
+| `electron/shared/agentLane/toolInputIssues.ts:375` pi 枚举或常量 | 同一输入选最短项 | 多项匹配时只列合法值 |
+| `electron/shared/agentLane/toolInputIssues.ts:383` pi 联合类型 | 同一输入选最短项 | 保留各分支的可选值，省略建议 |
+| `electron/shared/agentLane/toolInputIssues.ts:569` MCP JSON Schema 枚举或常量 | 同一输入选最短项 | 公开字段保留可选值，省略建议 |
+| `electron/capabilityCore/executionContract.ts:245` 参数准入 | `parameters.frame` 拒收时带 `closestKey=endFrame` | 仍拒收并给 `allowedKeys`，保留原有 `useField` 优先级 |
+| `electron/shared/agentCapabilities/modelHandle.ts:246` 模型名 | 输入 `film` 时依次补入 `film-fast` 和 `film-ultra` 两个完整名字 | 停止补选，保留此前按 ID、日期或同系列选出的名字 |
+
+在 `closestKey` 删除按长度选键的逻辑。折叠用于比较，原始字符串用于判重，因为合法键可能只差分隔符。多项匹配立即停止，只有零匹配才进入编辑距离档。这样既保留唯一修正，也让字段、枚举和模型名遵守同一规则。[回归合同](../../fixes/2026-12-25-ambiguous-tool-key.root-cause.json)记录了对照组和复查日期。
+
+在隔离的 Electron 项目中用真实 MP4 复核中英文两轨。外部走 MCP stdio，应用内由本机脚本模型驱动。两端第一次都列出合法字段，第二次用 `{startFrame: 1, endFrame: 2}` 取回 `shot-1` 第 1 帧，判定均为 `usable`，JPEG 逐字节一致。

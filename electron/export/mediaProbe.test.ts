@@ -63,6 +63,17 @@ describe("parseFfprobeJson", () => {
     });
   });
 
+  it.each([
+    ["the picture's own length, not the file's", { duration: "4.000000" }, 4],
+    ["the length a webm or mkv keeps in a tag", { tags: { DURATION: "00:01:06.500000000" } }, 66.5],
+    ["nothing when the picture does not say", {}, undefined],
+    ["nothing when the tag is not a length", { tags: { DURATION: "N/A" } }, undefined],
+  ])("reads %s", (_case, picture, pictureSeconds) => {
+    const metadata = parseFfprobeJson(JSON.stringify({ streams: [{ codec_type: "video", codec_name: "h264", ...picture }, { codec_type: "audio", codec_name: "aac", duration: "9" }], format: { duration: "9" } }));
+    expect(metadata.durationSeconds).toBe(9);
+    expect(metadata.pictureSeconds).toBe(pictureSeconds);
+  });
+
   it("parses audio-only metadata", () => {
     const metadata = parseFfprobeJson(JSON.stringify({
       streams: [
@@ -320,8 +331,8 @@ describe("bounded media decode", () => {
 
   it("tells running out of time apart from a file that cannot be decoded", async () => {
     const decode = (runProcess: () => Promise<never>) => decodeMediaBytes(Buffer.from("x"), "video", { ffmpegPath: "ffmpeg", runProcess });
-    await expect(decode(() => Promise.reject(new BoundedProcessError("timeout")))).rejects.toMatchObject({ timedOut: true });
-    await expect(decode(() => Promise.reject(new BoundedProcessError("spawn_failed")))).rejects.toMatchObject({ timedOut: false });
+    await expect(decode(() => Promise.reject(new BoundedProcessError("timeout")))).rejects.toMatchObject({ stopped: "timeout" });
+    await expect(decode(() => Promise.reject(new BoundedProcessError("spawn_failed")))).rejects.toMatchObject({ stopped: "spawn_failed" });
   });
 
   it("rejects a media payload that probes successfully but cannot decode a representative frame", async () => {
@@ -419,7 +430,7 @@ describe("runBoundedProcess", () => {
   });
 
   describe("stderr tail mode (long-running progress streams)", () => {
-    // 假 ffmpeg：持续往 stderr 刷 -progress 记录，中间夹警告行（手机片的时间戳警告就是这样刷屏的），
+    // 假 ffmpeg：先说一句要紧的，再持续往 stderr 刷 -progress 记录，中间夹警告行（手机片的时间戳警告就是这样刷屏的），
     // 一共远超 1 MB，最后一条 progress=end 收尾、正常退出。
     const RECORDS = 9_000;
     const floodingProgress = `
@@ -463,7 +474,23 @@ describe("runBoundedProcess", () => {
       expect(stages.at(-1)).toBe("end");
       // 只留尾巴做错误信息：不超过上限，而且是真的尾巴。
       expect(Buffer.byteLength(result.stderr, "utf8")).toBeLessThanOrEqual(MAX_STDERR);
-      expect(result.stderr.endsWith("progress=end\n")).toBe(true);
+      expect(result.stderr).toMatch(/frame 8999\. This is deprecated and will stop working\n$/);
+    });
+
+    it("keeps what was said at the start however much progress follows, and says nothing when nothing was said", async () => {
+      const talk = (words: string) => runBoundedProcess(
+        process.execPath,
+        ["-e", `process.stderr.write(${JSON.stringify(words)} + "frame=1\\nout_time_ms=1000\\nprogress=continue\\n".repeat(20_000) + "progress=end\\n")`],
+        { timeoutMs: 60_000, maxStdoutBytes: 1_024, maxStderrBytes: MAX_STDERR, stderrMode: "tail" },
+      );
+      expect((await talk("[mov,mp4 @ 0x1] stream 0, partial file\n")).stderr).toBe("[mov,mp4 @ 0x1] stream 0, partial file\n");
+      expect((await talk("")).stderr).toBe("");
+    });
+
+    it("keeps the last words even without a line break", async () => {
+      const result = await runBoundedProcess(process.execPath, ["-e", "process.stderr.write('progress=continue\\nConversion failed!')"],
+        { timeoutMs: 10_000, maxStdoutBytes: 1_024, maxStderrBytes: 1_024, stderrMode: "tail" });
+      expect(result.stderr).toBe("Conversion failed!\n");
     });
 
     it("counter-example: the default mode still stops the same flood as output_limit", async () => {

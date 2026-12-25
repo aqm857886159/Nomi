@@ -42,14 +42,13 @@ interface TaskSpec {
   id: string
   prompt: string
   expectedOperation: string
-  /** 画布上已有的分镜节点：patch / arrange 两个任务需要它，模型会先读画布。 */
+  /** 画布上已有的分镜节点：patch 任务需要它，模型会先读画布。 */
   canvasShots: number
 }
 
 const TASKS: readonly TaskSpec[] = [
   { id: 'propose', prompt: `把下面这段故事拆成 3 个镜头的图片分镜表，一个角色锚点。\n\n${SCRIPT}`, expectedOperation: 'propose_storyboard_plan', canvasShots: 0 },
   { id: 'patch', prompt: '画布上已经有一张 3 镜的分镜表。把第 2 镜和第 3 镜改成 4 秒的视频镜头，其它不动。', expectedOperation: 'patch_shots', canvasShots: 3 },
-  { id: 'arrange', prompt: '把画布上现有的分镜镜头按故事顺序排到时间轴上。', expectedOperation: 'arrange_storyboard_to_timeline', canvasShots: 3 },
 ];
 
 interface FirstCall { toolName: string; operation?: string; args: unknown }

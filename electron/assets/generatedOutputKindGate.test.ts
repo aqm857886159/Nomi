@@ -11,7 +11,9 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeEach, describe, expect, expectTypeOf, it, vi } from "vitest";
+import type { RemoteAssetImportPayload } from "./projectAssetStore";
+import type { RemoteLinkOf } from "../shared/contracts/assetImportResult";
 import { resolveFfmpegPath } from "../export/ffmpegRunner";
 import { writeWorkspaceManifest } from "../workspace/workspaceManifest";
 import { matchNomiErrorCode } from "../shared/nomiErrorCodes";
@@ -84,6 +86,9 @@ describe("落盘关口：字节不是任务要的那一类就不收（retrieval-
   });
 
   it("生成产物不说要哪一类：直接拒，不按声明猜", async () => {
+    type Generated = { projectId: string; url: string; kind: "generated"; linkOf: RemoteLinkOf };
+    expectTypeOf<Generated & { expectedKind: "video" }>().toExtend<RemoteAssetImportPayload>();
+    expectTypeOf<Generated>().not.toExtend<RemoteAssetImportPayload>();
     // 主进程里这样写编译不过（RemoteAssetImportPayload）；渲染层经 IPC 来的载荷不过类型系统，关口在运行时同样拒。
     // @ts-expect-error generated output without an expected kind must not compile
     await expect(importRemoteAsset({ projectId: "project-1", url: `data:image/png;base64,${PNG.toString("base64")}`, kind: "generated", expectedKind: null }))

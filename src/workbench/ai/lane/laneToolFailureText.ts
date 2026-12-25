@@ -51,6 +51,7 @@ export const AGENT_TOOL_FAILURE_TEXT_KEY = {
   capability_target_stale: 'agentToolFailure.capability_target_stale',
   capability_unsupported: 'agentToolFailure.capability_unsupported',
   document_position_unavailable: 'agentToolFailure.document_position_unavailable',
+  media_not_found: 'agentToolFailure.media_not_found',
   capability_receipt_unresolved: 'agentToolFailure.capability_receipt_unresolved',
   capability_invocation_unverified: 'agentToolFailure.capability_invocation_unverified',
   capability_authority_invalid: 'agentToolFailure.capability_authority_invalid',
@@ -71,6 +72,7 @@ export const AGENT_TOOL_FAILURE_TEXT_KEY = {
   generation_provider_unavailable: 'agentToolFailure.generation_provider_unavailable',
   generation_input_invalid: 'agentToolFailure.generation_input_invalid',
   tool_retry_stopped: 'agentToolFailure.tool_retry_stopped',
+  export_not_started: 'agentToolFailure.export_not_started',
 } as const
 
 /** 期望类型名 → 本地话。认不出的类型名原样给（它本来就是个短标识符）。 */
@@ -207,6 +209,10 @@ const CAPABILITY_FAILURE_COPY = {
     summaryKey: 'agentPanelV4.capErrTextClipNotFoundSummary',
     hintKey: 'agentPanelV4.capErrTextClipNotFoundHint',
   },
+  media_not_found: {
+    summaryKey: 'agentPanelV4.capErrMediaNotFoundSummary',
+    hintKey: 'agentPanelV4.capErrMediaNotFoundHint',
+  },
   undo_stale_revision: {
     summaryKey: 'agentPanelV4.capErrUndoStaleRevisionSummary',
     hintKey: 'agentPanelV4.capErrUndoStaleRevisionHint',
@@ -330,6 +336,7 @@ function projectedSummaryFor(t: Translate, failure: LaneToolPublicFailure): stri
 
 /** 行尾摘要：一句话，不带结构化细节（展开体才摆细节）。 */
 export function laneToolFailureSummary(t: Translate, failure: LaneToolPublicFailure): string {
+  if (failure.creatorSentence) return failure.creatorSentence
   // 起草被拒、且抛出时就定了原因：说原因（「没有这个模型」「时长要在 4–15 秒之间」），不说「不接受这组参数」。
   const reason = failure.problem ? problemSentence(t, failure.problem) : undefined
   if (reason) return reason
@@ -355,6 +362,7 @@ export function laneToolFailureSummary(t: Translate, failure: LaneToolPublicFail
  * 用户文稿正文、素材路径都可能在参数里）。
  */
 export function laneToolFailureDetail(t: Translate, failure: LaneToolPublicFailure): string {
+  if (failure.creatorSentence) return failure.creatorSentence
   // 有闭合原因时，原因句 + 它自己的那一行就是全部：字段行说的是同一件事，再印一遍只会更长。
   const reason = failure.problem ? problemSentence(t, failure.problem) : undefined
   if (reason && failure.problem) return [reason, ...problemDetailLines(t, failure.problem)].join('\n')
