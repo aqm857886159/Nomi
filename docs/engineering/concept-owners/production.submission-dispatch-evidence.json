@@ -54,6 +54,10 @@
     {
       "path": "electron/outboundDispatchEvidence.ts",
       "symbol": "outsidePaidDispatch"
+    },
+    {
+      "path": "electron/productionRun/paidSubmissionReceipt.ts",
+      "symbol": "definitiveAnsweredFailure"
     }
   ],
   "forbidden_derivations": [],

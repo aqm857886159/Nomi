@@ -66,7 +66,10 @@ function leftovers(root: string): string[] {
   const walk = (dir: string): void => {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
       const file = path.join(dir, entry.name);
-      if (/\.tmp$|\.lock$|^manifest-transaction\.(?:candidate|release|quarantine)-/.test(entry.name)) out.push(path.relative(root, file).replace(/(manifest-transaction\.(?:candidate|release|quarantine)-)[a-f0-9]+/, "$1<nonce>"));
+      if (/\.tmp$|\.lock$|^manifest-transaction\.(?:candidate|release|quarantine)-/.test(entry.name)) {
+        const key = path.relative(root, file).split(path.sep).join("/");
+        out.push(key.replace(/(manifest-transaction\.(?:candidate|release|quarantine)-)[a-f0-9]+/, "$1<nonce>"));
+      }
       if (entry.isDirectory()) walk(file);
     }
   };

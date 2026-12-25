@@ -203,7 +203,8 @@ export async function executeProfileOperation(input: {
     });
   }
   const maxResponseBytes = vendorResponseLimitForKind(input.model.kind);
-  const options = retry ? { maxResponseBytes, ...retry } : { maxResponseBytes };
+  const submit = { maxResponseBytes, paidSubmit: input.stage === "create" };
+  const options = retry ? { ...submit, ...retry } : submit;
   if (input.operation.multipart) return runMultipartProfileOperation(input, (u, h, q, f) => requestMultipart(input.vendor, input.apiKey, u, h, q, f, input.signal, options));
   const uploadCatalog = readCatalog();
   const localized = stageSubmitsReferences(input.stage) ? await localizeForSend(

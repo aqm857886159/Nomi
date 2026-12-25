@@ -296,7 +296,7 @@ export function CustomCallEditor({
   const copyBrief = React.useCallback(async () => {
     if (!target || !bridge) return
     const lastError = test.phase === 'done' && !test.ok
-      ? [test.errorMessage, ...test.transcript.map((e) => e.errorMessage)].filter(Boolean).join('\n')
+      ? [test.errorMessage, ...(test.transcript ?? []).map((e) => e.errorMessage)].filter(Boolean).join('\n')
       : ''
     const instruction = bridge.modelCatalog.customCallAiInstruction?.({
       vendorKey: target.vendorKey,
@@ -567,10 +567,10 @@ export function CustomCallEditor({
                     )}
                   </div>
                 ) : null}
-                {test.transcript.length === 0 ? (
+                {test.transcript?.length === 0 ? (
                   <div className="text-micro text-nomi-ink-40">{t('onboardingProviders.customCall.transcriptEmpty')}</div>
                 ) : (
-                  test.transcript.map((entry, i) => (
+                  test.transcript?.map((entry, i) => (
                     <details key={i} className="text-caption text-nomi-ink-80">
                       <summary className="cursor-pointer select-none truncate text-micro text-nomi-ink-60">
                         {t('onboardingProviders.customCall.transcriptRequest', {
@@ -607,7 +607,7 @@ export function CustomCallEditor({
                   <div className="flex flex-wrap items-center gap-2">
                     <DesignButton
                       variant="filled"
-                      onClick={() => void runAi({ lastError: [test.errorMessage, ...test.transcript.map((e) => e.errorMessage)].filter(Boolean).join('\n') })}
+                      onClick={() => void runAi({ lastError: [test.errorMessage, ...(test.transcript ?? []).map((e) => e.errorMessage)].filter(Boolean).join('\n') })}
                       leftSection={<IconSparkles size={14} stroke={1.8} aria-hidden="true" />}
                     >
                       {t('onboardingProviders.customCall.aiRepair')}

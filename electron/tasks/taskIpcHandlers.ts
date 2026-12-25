@@ -135,10 +135,13 @@ export function registerTaskIpcHandlers(loadRuntimeModule: RuntimeLoader, loadCo
   });
   ipcMain.handle("nomi:tasks:canvas-release", async (event, payload) => {
     assertTrustedSender(event);
-    const raw = (payload || {}) as { projectId?: unknown; runRecordId?: unknown };
+    const raw = (payload || {}) as { projectId?: unknown; runRecordId?: unknown; dismiss?: { nodeId?: unknown; taskId?: unknown } };
     const projectId = str(raw.projectId);
     const runRecordId = str(raw.runRecordId);
-    if (projectId && runRecordId) return (await loadCore()).releaseCanvasShot({ projectId, runRecordId });
+    const nodeId = str(raw.dismiss?.nodeId);
+    const taskId = str(raw.dismiss?.taskId);
+    if (raw.dismiss !== undefined && (!nodeId || !taskId)) return;
+    if (projectId && runRecordId) return (await loadCore()).releaseCanvasShot({ projectId, runRecordId, ...(nodeId && taskId ? { dismiss: { nodeId, taskId } } : {}) });
   });
 
   ipcMain.handle("nomi:tasks:result", (event, payload) => {
