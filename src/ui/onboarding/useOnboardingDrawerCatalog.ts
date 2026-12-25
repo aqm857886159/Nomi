@@ -1,5 +1,7 @@
 import React from 'react'
+import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
+import { confirmDialog } from '../../design'
 import type { Mapping } from '../../../electron/catalog/types'
 import { getDesktopBridge } from '../../desktop/bridge'
 import type { IntegrationHandoff } from '../../desktop/onboardingBridgeTypes'
@@ -476,7 +478,7 @@ export async function executeModelAdaptation({
   refresh: () => void
   reportError: (reason: string, message: string) => void
   setAdaptStartingModel: React.Dispatch<React.SetStateAction<string | null>>
-  t: (key: string) => string
+  t: TFunction
 }): Promise<void> {
   reportError('adaptation', '')
   const alreadyRunning = adapterRuns.find(
