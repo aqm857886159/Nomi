@@ -405,10 +405,11 @@ export function NodeErrorReport({
           return (
             <WorkbenchButton
               size="sm"
+              variant={unknownResult ? 'primary' : 'danger'}
               onClick={actionHandlers[primaryAction]}
               aria-label={label}
               data-board={successorTarget ? 'retired.fail-switch-successor' : undefined}
-              className={cn('shrink-0 whitespace-nowrap text-nomi-paper border-0', unknownResult ? 'bg-nomi-ink hover:bg-nomi-accent' : 'bg-workbench-danger hover:bg-workbench-danger-soft')}
+              className="shrink-0 whitespace-nowrap"
             >
               <PrimaryIcon size={13} stroke={1.6} />
               {label}
