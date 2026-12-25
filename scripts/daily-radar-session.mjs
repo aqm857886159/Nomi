@@ -101,7 +101,9 @@ export function cacheSummary(text, cacheDir) {
     if (groups.root) {
       const prev = index > 0 ? summary[index - 1] : ''
       const prev2 = index > 1 ? summary[index - 2] : ''
-      const interiorQuote = (prev === "'" || prev === '`') && root !== -1 && index > 1 && !/[\s([{"=:,;]/.test(prev2)
+      const insideDoubleQuotes = root > 0 && summary[root - 1] === '"'
+      const interiorQuote = (prev === "'" || prev === '`') && root !== -1
+        && (insideDoubleQuotes || (index > 1 && /[\p{L}\p{N}_`'-]/u.test(prev2)))
       if (!interiorQuote) root = index
       continue
     }

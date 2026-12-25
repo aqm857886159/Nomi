@@ -425,6 +425,7 @@ describe('hook 不许动工作树', () => {
     [String.raw`D:\Artists'\legacy`, String.raw`\daily-radar\report.json`],
     [String.raw`\\NAS\Artists'\legacy`, String.raw`\model-radar\latest.json`],
     ['/volumes/cache`v2`/legacy', '/model-radar/latest.json'],
+    ["/volumes/艺术家'/legacy", '/model-radar/latest.json'],
   ]) {
     test(`旧摘要只替换缓存根 ${root}`, async () => {
       const text = `报告 ${root}${suffix}`
@@ -443,6 +444,22 @@ describe('hook 不许动工作树', () => {
     assert.equal(
       cacheSummary("see /tmp/a '/volumes/x/model-radar/latest.json'", '/different/cache'),
       "see /tmp/a '$NOMI_INTAKE_CACHE/model-radar/latest.json'",
+    )
+    assert.equal(
+      cacheSummary("读取 /tmp/a 失败，详见：'/volumes/x/model-radar/latest.json'", '/different/cache'),
+      "读取 /tmp/a 失败，详见：'$NOMI_INTAKE_CACHE/model-radar/latest.json'",
+    )
+    assert.equal(
+      cacheSummary('读取 /tmp/a 失败，详见：`/volumes/x/model-radar/latest.json`', '/different/cache'),
+      '读取 /tmp/a 失败，详见：`$NOMI_INTAKE_CACHE/model-radar/latest.json`',
+    )
+    assert.equal(
+      cacheSummary(String.raw`读取 /tmp/a 失败，详见：'D:\x\daily-radar\report.json'`, '/different/cache'),
+      String.raw`读取 /tmp/a 失败，详见：'$NOMI_INTAKE_CACHE\daily-radar\report.json'`,
+    )
+    assert.equal(
+      cacheSummary(`报告 "/volumes/Artists '/legacy/model-radar/latest.json"`, '/different/cache'),
+      `报告 "$NOMI_INTAKE_CACHE/model-radar/latest.json"`,
     )
   })
 
