@@ -27,6 +27,7 @@ const SCANNED = [
   'electron/capabilityCore/generationPlanPatch.ts',
   'electron/capabilityCore/mcpGenerationMultiShot.ts',
   'electron/capabilityCore/generationDocumentPlan.ts',
+  'electron/capabilityCore/generationDocumentPlanPatch.ts',
   'electron/capabilityCore/mcpGenerationVideoResolve.ts',
   'electron/capabilityCore/semanticGenerationCandidate.ts',
   'electron/capabilityCore/generationTransportAdapters.ts',
