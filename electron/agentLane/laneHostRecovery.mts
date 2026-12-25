@@ -1,5 +1,5 @@
 import { laneFailureOfThrown, laneToolPublicFailure, renderLaneToolFailure } from '../shared/agentLane/laneToolContract.js';
-import { hasCredentialBearingDiagnostic } from '../shared/agentLane/laneToolFailureEnvelope.js';
+import { hasCredentialBearingDiagnostic, laneToolFailureOf } from '../shared/agentLane/laneToolFailureEnvelope.js';
 // Agent lane · 流式包装、中断工具恢复、失败尝试折叠与工具结算辅助（从 `laneHostDrive.mts` 拆出，单文件 < 300 行）
 import type { AgentMessage, AgentTool } from '@earendil-works/pi-agent-core';
 import type { AssistantMessage, JsonValue } from '@earendil-works/pi-ai';
@@ -228,6 +228,7 @@ export async function replayInterruptedToolCalls(input: {
   history: Awaited<ReturnType<typeof openLaneHistoryPage>>;
   interrupted: ReturnType<typeof interruptedToolCalls>;
   executableTools: () => ReturnType<typeof checkedExecutableTools>;
+  toolInput: Pick<ReturnType<typeof createLaneToolInputBoundary>, 'settle' | 'finishBatch'>;
   cancelRestored?: ReturnType<typeof createLaneApprovalGate>['cancelRestored'];
   runBeforeToolHook: (toolCallId: string, toolName: string, args: unknown, signal?: AbortSignal) => Promise<{ block: true; reason?: string } | undefined>;
   flushDeferredNotes: () => Promise<void>;
@@ -235,9 +236,9 @@ export async function replayInterruptedToolCalls(input: {
   driveOperation: (promptEntryIds: string[], fromTipId: string | null) => Promise<void>;
   signal: AbortSignal;
 }): Promise<void> {
-  const { laneName, session, history, interrupted, executableTools, runBeforeToolHook, flushDeferredNotes, publish, driveOperation, signal } = input;
+  const { laneName, session, history, interrupted, executableTools, toolInput, runBeforeToolHook, flushDeferredNotes, publish, driveOperation, signal } = input;
   const fromTipId = session.getTipId();
-  try {
+  async function replay() {
     for (const call of interrupted.unpairedCalls) {
       if (signal.aborted) break;
       const tool = executableTools().find((t) => t.name === call.name);
@@ -245,7 +246,7 @@ export async function replayInterruptedToolCalls(input: {
       const blocked = replayable ? await runBeforeToolHook(call.id, call.name, call.arguments, signal) : undefined;
       let content: Extract<AgentMessage, { role: 'toolResult' }>['content'];
       let details: unknown = {};
-      let isError = false;
+      let isError: boolean;
       if (signal.aborted) {
         isError = true;
         content = [{ type: 'text', text: 'Tool execution was cancelled before completion. Next: Wait for the user to continue.' }];
@@ -276,6 +277,10 @@ export async function replayInterruptedToolCalls(input: {
           details = { failure: safe === candidate && recorded ? recorded : laneToolPublicFailure(safe) };
           content = [{ type: 'text', text }];
         }
+        // Blocked reads were settled by preflight. Only executed reads bypass pi's afterToolCall.
+        const failure = isError ? laneToolFailureOf(details) : undefined;
+        const { stop } = toolInput.settle(call.name, isError, failure, call.arguments, call.id);
+        if (stop) content = [...content, { type: 'text', text: stop }];
       } else {
         isError = true;
         const reason =
@@ -302,6 +307,10 @@ export async function replayInterruptedToolCalls(input: {
       const persisted = session.getEntry(id);
       if (persisted) history.append(persisted);
     }
+  }
+  try {
+    // Close unexecuted slots even if replay was interrupted. The next drive owns a new batch.
+    await replay().finally(toolInput.finishBatch);
     await flushDeferredNotes();
     publish();
     if (!signal.aborted) {
