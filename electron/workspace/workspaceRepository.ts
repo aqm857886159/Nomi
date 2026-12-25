@@ -471,20 +471,25 @@ export const WORKSPACE_BACKUP_ROTATE_INTERVAL_MS = 5 * 60_000;
 export const WORKSPACE_BACKUP_ROTATE_REVISIONS = 20;
 
 /**
- * 渲染层读出「盘上这份里有这一版认不出的内容」时随记录带来 keepOriginal：第一次覆盖之前把盘上的原字节另存一份。
- * 名字由原因和那部分内容决定，已经留过就不再写。写不成就抛，这次不覆盖项目文件。
+ * 渲染层读出「盘上这份里有这一版认不出的内容」时随记录带来 keepOriginal（按域分列）：
+ * 第一次覆盖之前把盘上的原字节为每个域各另存一份。名字由原因和那部分内容决定，已经留过就不再写。
+ * 写不成就抛，这次不覆盖项目文件。
  */
 async function keepOriginalProjectFile(rootPath: string, record: unknown): Promise<void> {
-  const { keepOriginal } = asRecordInput(record) as { keepOriginal?: { reason: string; content: string } };
-  if (!keepOriginal) return;
-  const contentHash = crypto.createHash("sha256").update(keepOriginal.content).digest("hex").slice(0, 12);
-  const target = workspaceProjectOriginalFile(rootPath, keepOriginal.reason, contentHash);
-  try {
-    if ((await fs.promises.stat(target)).size > 0) return;
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException)?.code !== "ENOENT") throw error;
+  const { keepOriginal } = asRecordInput(record) as { keepOriginal?: ReadonlyArray<{ reason: string; content: string }> };
+  if (!keepOriginal?.length) return;
+  let originalBytes: Buffer | null = null;
+  for (const item of keepOriginal) {
+    const contentHash = crypto.createHash("sha256").update(item.content).digest("hex").slice(0, 12);
+    const target = workspaceProjectOriginalFile(rootPath, item.reason, contentHash);
+    try {
+      if ((await fs.promises.stat(target)).size > 0) continue;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException)?.code !== "ENOENT") throw error;
+    }
+    originalBytes ??= await fs.promises.readFile(workspaceProjectFile(rootPath));
+    await writeJsonBytesAtomicAsync(target, originalBytes);
   }
-  await writeJsonBytesAtomicAsync(target, await fs.promises.readFile(workspaceProjectFile(rootPath)));
 }
 
 export async function saveWorkspaceProject(

@@ -246,7 +246,7 @@ type HeldItem = Readonly<{ item: QuarantinedItem; origin: 'open' | 'save' }>
 export type QuarantineNoticeItem = HeldItem & Readonly<{ relativePath: string }>
 const unstashedByProject = new Map<string, readonly HeldItem[]>()
 /** 打开时盘上有认不出的内容、还没另留原文件的项目：下一次覆盖项目文件时带给主进程，写成了才划掉。 */
-const originalOwedByProject = new Map<string, KeepOriginal>()
+const originalOwedByProject = new Map<string, readonly KeepOriginal[]>()
 const unannouncedByProject = new Map<string, readonly QuarantineNoticeItem[]>()
 /** 本次会话里打开时已经说过的隔离文件（按项目）。只在内存里：关掉 Nomi 再开，同一个带坏项的项目会再说一次。 */
 const announcedOpenThisSession = new Map<string, Set<string>>()
@@ -404,7 +404,7 @@ export async function saveProjectRecord(
     // 顺序：先把被隔离的项另存好，再覆盖项目文件。另存不成就抛（保存失败、盘上不动），那一项不会三处同时消失。
     if (needsQuarantineStash) await stashQuarantineBeforeWrite(id, normalized.quarantined)
     const keepOriginal = originalOwedByProject.get(id)
-    const saved = unwrapIpcResult(await desktop.projects.save(id, { ...contentRecord, ...(expectedBinding ? { expectedBinding } : {}), ...(keepOriginal ? { keepOriginal } : {}) }), 'nomi:projects:save-async') as WorkbenchProjectRecordV1
+    const saved = unwrapIpcResult(await desktop.projects.save(id, { ...contentRecord, ...(expectedBinding ? { expectedBinding } : {}), ...(keepOriginal?.length ? { keepOriginal } : {}) }), 'nomi:projects:save-async') as WorkbenchProjectRecordV1
     if (originalOwedByProject.get(id) === keepOriginal) originalOwedByProject.delete(id)
     rememberQuarantine(saved, normalized.quarantined)
     return saved

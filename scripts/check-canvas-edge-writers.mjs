@@ -33,6 +33,7 @@ export const EDGE_WRITERS = {
   'src/workbench/project/projectCategoryMigration.ts': { why: '加载迁移：重映射已有边的分类，不造新边', mustCall: [] },
   'src/workbench/project/storyboardTableRetirement.ts': { why: '打开项目的迁移：只把退役分镜表节点上的边删掉（过滤），不造新边', mustCall: [] },
   'src/workbench/project/projectV51ToV60Migration.ts': { why: '加载迁移：referenceImageUrls 还原成边，属于旧数据升级，不是用户新建', mustCall: [] },
+  'src/workbench/generationCanvas/store/canvasSavedForm.ts': { why: '存盘序列化层：按文件原样保留未知边并与当前快照合并成待写回 JSON，不向实时画布造新边', mustCall: [] },
 }
 
 /** 自己不直接写 `.edges`、但整条边必须经 appendAdmittedEdges 落地的文件（名单里少一个 = 又多一扇没过闸的门）。 */
