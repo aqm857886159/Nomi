@@ -36,7 +36,8 @@ import { parseArgs } from 'node:util'
 import ffmpegPath from 'ffmpeg-static'
 import { expect } from './_assert.mjs'
 
-import { openPaidWalk } from './_paidRun.mjs'
+import { lockSpendToModels, openPaidWalk } from './_paidRun.mjs'
+import { evaluationMedia, evaluationModels, inspectEvaluationCatalog, requireEvaluationCatalog } from './agent-param-eval-catalog.mjs'
 import { ENV_KEY_VAR, assertNoSecretOnDisk } from './_paidEnvKey.mjs'
 import { startRehearsalStandIn } from './_paidNetwork.mjs'
 import { budget } from '../../evals/agent-editing/budget.mjs'
@@ -134,7 +135,8 @@ let app, win, iso, failure, paid, relay, fakeModel
 try {
   if (DRY_RUN) {
     iso = prepareIsolation(isoDir, { requireCatalog: false })
-    fakeModel = await createAgentRuntimeFixture({ rootDir: repoRoot, settingsDir: iso.settingsDir })
+    fakeModel = await createAgentRuntimeFixture({ rootDir: repoRoot, settingsDir: iso.settingsDir,
+      generationProvider: 'apimart', userDataDir: iso.chromiumDir, appName: 'nomi' })
     fakeModel.respond({ label: 'parameter harness test-stage probe', match: () => true, reply: probeReply })
     ;({ app, win } = await launchNomiApp({ name: 'agent-param-eval', userDataDir: iso.chromiumDir,
       projectsDir: iso.projectsDir, settingsDir: iso.settingsDir, capabilityDir: iso.capabilityDir, hostConfigDir: iso.hostConfigDir,
@@ -143,7 +145,7 @@ try {
   } else {
     fs.mkdirSync(path.join(isoDir, 'user-data'), { recursive: true })
     let launchEnv
-    paid = await openPaidWalk('agent-param-eval-real-model.walk.mjs', 'agent-param-eval', [{ vendorKey, modelKey }], {
+    paid = await openPaidWalk('agent-param-eval-real-model.walk.mjs', 'agent-param-eval', evaluationModels({ vendorKey, modelKey }), {
       // 这份脚本一直用本机保存的账号，壳里有 Key 也不改道。
       env: { ...process.env, [ENV_KEY_VAR]: '' },
       createWalk: (name, options) => { launchEnv = options.env; return createRuntimeWalk(name, { env: launchEnv, profileDir: isoDir }) },
@@ -163,6 +165,11 @@ try {
     await paid.lockToAuthorizedModels(win)
   }
   await dismissSplashIfPresent(win)
+  if (DRY_RUN) await lockSpendToModels(win, evaluationMedia)
+  report.catalog = await inspectEvaluationCatalog(app)
+  persist()
+  requireEvaluationCatalog(report.catalog)
+  console.log('list_models', report.catalog)
   const assetFiles = TASKS.some((task) => task.fixture === 'assets') ? makeAssetFiles() : []
 
   /** 回到项目库，开一个全新的空白项目，返回它的目录（用「新出现的目录」认，不靠位置）。 */
