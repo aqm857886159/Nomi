@@ -54,6 +54,30 @@ export function radarApiKey(raw = ""): string | undefined {
   return /[^\x20-\x7e]/u.test(raw) ? undefined : raw.trim();
 }
 
+// Capture one set for both request headers and every source's output, including offline replays.
+function catalogCredentials() {
+  const apimart = radarApiKey(process.env.APIMART_API_KEY);
+  const higgsfield = radarApiKey(process.env.HIGGSFIELD_API_KEY);
+  const secrets = new Set<string>();
+  for (const key of [apimart, higgsfield]) {
+    if (!key) continue;
+    secrets.add(key);
+    const parts = key.split(":");
+    for (const part of parts) {
+      if (part && (parts.length === 2 || part.length >= 4)) secrets.add(part);
+    }
+  }
+  function assertNoEcho(...values: string[]) {
+    for (const secret of secrets) {
+      if (values.some(value => value.includes(secret))) throw new RadarError("目录回显凭据，已丢弃响应。");
+    }
+  }
+  function assertEntries(entries: RadarEntry[]) {
+    for (const { slug, title, url } of entries) assertNoEcho(slug, title, url);
+  }
+  return { apimart, higgsfield, assertNoEcho, assertEntries };
+}
+
 /** 盯的类别（2026-08-27 用户拍板：生图 + 生视频 + 音频/TTS；不含 3D）。
  *  `text` 是 2026-09-06 补的 LLM 车道——**只走 authenticated /v1/models**，
  *  文档车道的 texts 分区仍不盯（那是端点手册，不是模型目录）。要开新类别只改这里一处。 */
@@ -259,9 +283,8 @@ export async function collectApimart(fetchText: FetchText): Promise<RadarEntry[]
 const APIMART_MODELS_API_URL = "https://api.apimart.ai/v1/models?expand=category&category=chat";
 const HIGGSFIELD_MODELS_API_URL = "https://api.higgsfield.ai/models";
 
-export function resolveApimartApiKey(): string {
-  const fromEnv = radarApiKey(process.env.APIMART_API_KEY);
-  if (fromEnv) return fromEnv;
+export function resolveApimartApiKey({ apimart } = catalogCredentials()): string {
+  if (apimart) return apimart;
   throw new RadarError("APIMART_API_KEY 缺失或无效，请检查环境变量。");
 }
 
@@ -297,9 +320,8 @@ export type VendorAdapter = {
  * 取 Higgsfield 凭据。只从 env 取（`HIGGSFIELD_API_KEY`，形如 `id:secret`）；
  * 拿不到就抛 —— 由 collectVendors 翻译成这条车道「没查成」，**绝不静默当成「没有新模型」**。
  */
-export function resolveHiggsfieldApiKey(): string {
-  const fromEnv = radarApiKey(process.env.HIGGSFIELD_API_KEY);
-  if (fromEnv) return fromEnv;
+export function resolveHiggsfieldApiKey({ higgsfield } = catalogCredentials()): string {
+  if (higgsfield) return higgsfield;
   throw new RadarError("HIGGSFIELD_API_KEY 缺失或无效，请检查环境变量（id:secret）。");
 }
 
@@ -361,13 +383,22 @@ export type VendorFailure = { vendor: string; error: string };
 export async function collectVendors(
   vendors: Record<string, VendorAdapter>,
   fetchText: FetchText,
+  { credentials = catalogCredentials(), minLength = 0 } = {},
 ): Promise<{ entries: Record<string, RadarEntry[]>; failures: VendorFailure[] }> {
   const entries: Record<string, RadarEntry[]> = {};
   const failures: VendorFailure[] = [];
+  const checkedFetch: FetchText = async (url) => {
+    const text = await fetchText(url);
+    credentials.assertNoEcho(text);
+    if (minLength && text.trim().length < minLength) throw new RadarError(`抓到的索引异常短（${text.length} 字节），疑似被拦截。`);
+    return text;
+  };
   for (const [vendor, adapter] of Object.entries(vendors)) {
     try {
-      const current = await adapter.collect(fetchText);
+      const current = await adapter.collect(checkedFetch);
       if (current.length === 0) throw new RadarError("解析出 0 条模型——索引结构可能变了，别当成「没新模型」");
+      // JSON escapes can hide an echo on the wire, even in an entry omitted from the diff.
+      credentials.assertEntries(current);
       entries[vendor] = current;
     } catch (err) {
       failures.push({ vendor, error: err instanceof RadarError ? err.message : "索引读取失败，请检查网络或索引文件。" });
@@ -636,24 +667,21 @@ export function offlineFetcher(dir: string): FetchText {
  *  **不打印、不落盘、不进任何报告**（抓取失败只报告本地提示和 HTTP 状态码）。
  *  **失败必须抛**——collectVendors 会把抛错翻译成该家的显式「没查成」；
  *  静默当成「没有新模型」会让雷达永远绿，是最坏的坏法。 */
-async function fetchIndex(url: string): Promise<string> {
+async function fetchIndex(url: string, credentials: ReturnType<typeof catalogCredentials>): Promise<string> {
   const proxy = process.env.HTTPS_PROXY || process.env.https_proxy || "";
   let dispatcher: unknown;
   if (proxy) {
     const { ProxyAgent } = await import("undici");
     dispatcher = new ProxyAgent(proxy);
   }
-  const apiKey = url === APIMART_MODELS_API_URL ? resolveApimartApiKey()
-    : url === HIGGSFIELD_MODELS_API_URL ? resolveHiggsfieldApiKey() : undefined;
+  const apiKey = url === APIMART_MODELS_API_URL ? resolveApimartApiKey(credentials)
+    : url === HIGGSFIELD_MODELS_API_URL ? resolveHiggsfieldApiKey(credentials) : undefined;
   const headers = apiKey ? { Authorization: `${url === APIMART_MODELS_API_URL ? "Bearer" : "Key"} ${apiKey}` } : undefined;
   const res = await fetch(url, {
     headers, redirect: "error", signal: AbortSignal.timeout(30_000), ...(dispatcher ? { dispatcher } : {}),
   } as RequestInit);
   if (!res.ok) throw new RadarError(`抓取失败，HTTP ${res.status}`);
-  const text = await res.text();
-  if (apiKey && text.includes(apiKey)) throw new RadarError("目录回显凭据，已丢弃响应。");
-  if (text.trim().length < 200) throw new RadarError(`抓到的索引异常短（${text.length} 字节），疑似被拦截。`);
-  return text;
+  return res.text();
 }
 
 // CLI 包在 async 函数里：tsx 走 cjs 输出，顶层 await 不支持。
@@ -664,7 +692,9 @@ async function runModelRadar(): Promise<void> {
   const offlineDir = offlineIdx >= 0 ? args[offlineIdx + 1] : "";
 
   const vendors = offlineDir || args.includes("--with-authenticated-catalogs") ? VENDORS : PUBLIC_INDEXES;
-  const { entries, failures } = await collectVendors(vendors, offlineDir ? offlineFetcher(offlineDir) : fetchIndex);
+  const credentials = catalogCredentials();
+  const fetchText = offlineDir ? offlineFetcher(offlineDir) : (url: string) => fetchIndex(url, credentials);
+  const { entries, failures } = await collectVendors(vendors, fetchText, { credentials, minLength: offlineDir ? 0 : 200 });
   const apimartDocumentationMissing = apimartDocumentationCoverage(entries.apimart ?? [])
     .filter((row) => row.docs.length === 0)
     .map((row) => row.modelKey);
@@ -686,15 +716,26 @@ async function runModelRadar(): Promise<void> {
     const coverage = adapter?.seededKind ? null : coverageByVendor.get(catalogVendorKey) ?? coverageTokens(catalogVendorKey);
     const diff = diffVendor(vendor, current, readSnapshot(vendor), coverage, seeded);
     // 把「缺档案」和「缺协议」分开看的那两列——贴在 added/uncovered 上，不留旧的未注解版本（P1）。
-    diffs.push(
-      annotateDiff(
-        diff,
-        (category) => (hasKnownWire(catalogVendorKey, category, mappings) ? "known" : "unknown"),
-        (slug) => elsewhereVendors(slug, catalogVendorKey, coverageByVendor),
-      ),
+    const annotated = annotateDiff(
+      diff,
+      (category) => (hasKnownWire(catalogVendorKey, category, mappings) ? "known" : "unknown"),
+      (slug) => elsewhereVendors(slug, catalogVendorKey, coverageByVendor),
     );
-    // 没查成的家不在 entries 里，快照自然不动：修好后重跑才有真差异，不会把断档吃成「全下架」。
-    if (updateBaseline) writeSnapshot(vendor, current);
+    // Removed entries come from a previous snapshot. Isolate the source before publishing anything.
+    try {
+      credentials.assertEntries(annotated.removed);
+      credentials.assertNoEcho(JSON.stringify(annotated, null, 2));
+      diffs.push(annotated);
+    } catch (error) {
+      if (!(error instanceof RadarError)) throw error;
+      failures.push({ vendor, error: error.message });
+    }
+  }
+
+  const latest = `${JSON.stringify({ generatedAt: new Date().toISOString(), diffs, failures, apimartDocumentationMissing }, null, 2)}\n`;
+  credentials.assertNoEcho(latest);
+  if (updateBaseline) {
+    for (const { vendor } of diffs) writeSnapshot(vendor, entries[vendor]);
   }
 
   // 类别行只列这条车道真有的类别（LLM 车道只有 text，文档车道没有 text），别印一排恒 0。
@@ -738,7 +779,7 @@ async function runModelRadar(): Promise<void> {
   }
 
   fs.mkdirSync(RESULT_DIR, { recursive: true });
-  fs.writeFileSync(path.join(RESULT_DIR, "latest.json"), `${JSON.stringify({ generatedAt: new Date().toISOString(), diffs, failures, apimartDocumentationMissing }, null, 2)}\n`);
+  fs.writeFileSync(path.join(RESULT_DIR, "latest.json"), latest);
   const totalNew = diffs.reduce((n, d) => n + d.added.length, 0);
   const totalUnlisted = diffs.reduce((n, d) => n + d.unlisted.length, 0);
   const totalUncovered = diffs.reduce((n, d) => n + d.uncovered.length, 0);

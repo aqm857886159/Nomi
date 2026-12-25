@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   annotateDiff,
   annotateEntries,
@@ -358,6 +358,24 @@ describe("供应商级失败隔离 collectVendors（类级不变量：单家失�
     title: "fine",
     url: "https://x.example/fine.md",
   };
+
+  it("原文、各解码字段及短凭据分段都在逐家采集时检查", async () => {
+    vi.stubEnv("APIMART_API_KEY", "catalog-key");
+    vi.stubEnv("HIGGSFIELD_API_KEY", "Q7:W2");
+    try {
+      const { entries, failures } = await collectVendors({
+        raw: { collect: async (fetchText) => { await fetchText("fixture"); return [okEntry]; } },
+        slug: { collect: async () => [okEntry, { ...okEntry, slug: "model-Q7" }] },
+        title: { collect: async () => [{ ...okEntry, title: "name W2" }] },
+        url: { collect: async () => [{ ...okEntry, url: "https://x.example/catalog-key" }] },
+        ok: { collect: async () => [okEntry] },
+      }, async () => "ignored field: catalog-key");
+      expect(entries).toEqual({ ok: [okEntry] });
+      expect(failures).toEqual(["raw", "slug", "title", "url"].map(vendor => ({ vendor, error: "目录回显凭据，已丢弃响应。" })));
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
 
   it("单家抛错 → 该家进 failures，其余照常出结果（2026-08-31 kie 被 apimart 陪葬的回归）", async () => {
     const { entries, failures } = await collectVendors(

@@ -1,4 +1,5 @@
 /** Weekly paid evidence is separate from free list evidence and never mutates the app catalog. */
+import { randomUUID } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -6,7 +7,7 @@ import { buildHttpRequest, appendQueryParams } from '../electron/ai/requestPipel
 import { readNestedRecord } from '../electron/jsonUtils.ts'
 import { BUILTIN_VENDOR_SEEDS, type ProbeDeclaration, type VendorSeed } from '../electron/catalog/builtinVendorSeeds.ts'
 import type { Model } from '../electron/catalog/types.ts'
-import { tryLock, unlock } from './daily-radar-session.mjs'
+import { ownsLock, tryLock, unlock } from './daily-radar-session.mjs'
 import { writeFileAtomicSync } from './lib/atomicFile.mjs'
 import { modelRadarResultDir, radarApiKey, RadarError, seededChatModels } from './model-radar.ts'
 
@@ -28,16 +29,22 @@ export async function probeWeeklyModels(input: {
   apiKey: (vendorKey: string) => string
   previous: readonly LivenessReceipt[]
   receiptPath: string
-  now: string
+  now: string | (() => string)
+  assertLock?: () => void
   authorize: (targets: readonly Target[]) => typeof fetch
 }): Promise<LivenessReceipt[]> {
-  // The ledger outlives temporary changes to the roster. Expire attempts by age alone.
-  const now = Date.parse(input.now)
+  const { now, assertLock } = input
+  const clock = typeof now === 'string' ? () => now : now
+  // A roster change or a backward clock jump cannot expire an attempt.
+  const nowMs = Date.parse(clock())
   const receipts = input.previous.filter(({ checkedAt }) => {
-    const elapsed = now - Date.parse(checkedAt ?? '')
-    return elapsed >= 0 && elapsed < WEEK_MS
+    const checkedMs = Date.parse(checkedAt ?? '')
+    return !Number.isNaN(checkedMs) && nowMs - checkedMs < WEEK_MS
   })
-  const persist = () => writeFileAtomicSync(input.receiptPath, `${JSON.stringify({ generatedAt: input.now, receipts }, null, 2)}\n`)
+  const persist = (generatedAt = clock()) => {
+    assertLock?.()
+    writeFileAtomicSync(input.receiptPath, `${JSON.stringify({ generatedAt, receipts }, null, 2)}\n`)
+  }
   const targets: Target[] = []
   for (const vendor of input.vendors) {
     const declaration = vendor.livenessProbe
@@ -60,10 +67,12 @@ export async function probeWeeklyModels(input: {
       authQueryParam: vendor.authQueryParam || undefined, apiKey, context: { model: modelKey }, operation: declaration.request })
     const url = appendQueryParams(request.url, request.query)
     const body = JSON.stringify(request.body)
-    const receipt: LivenessReceipt = { vendorKey: vendor.key, modelKey, checkedAt: input.now, ok: false }
+    const receipt: LivenessReceipt = { vendorKey: vendor.key, modelKey, checkedAt: clock(), ok: false }
     // Both writes must fail the batch. Once dispatched, even an unknown outcome consumes the week.
     receipts.push({ ...receipt, reason: 'dispatched' })
-    persist()
+    persist(receipt.checkedAt)
+    // A takeover during the checkpoint must abort the batch outside the network catch.
+    assertLock?.()
     try {
       const response = await fetcher(url, {
         method: request.method, headers: request.headers, body, redirect: 'error', signal: AbortSignal.timeout(15_000),
@@ -78,8 +87,9 @@ export async function probeWeeklyModels(input: {
       }
     } catch { receipt.reason = 'network' }
     // Never persist upstream bodies, request headers, or exception messages (they may echo credentials).
+    receipt.checkedAt = clock()
     receipts[receipts.length - 1] = receipt
-    persist()
+    persist(receipt.checkedAt)
   }
   // Missing/invalid keys have no dispatch to checkpoint and can be retried immediately.
   if (!targets.length || !receipts.at(-1)?.checkedAt) persist()
@@ -114,20 +124,23 @@ async function main(): Promise<void> {
   const spendOk = args.length === 1 && args[0] === '--spend-ok'
   const receiptPath = path.join(modelRadarResultDir(), 'liveness.json')
   const lock = `${receiptPath}.lock`
-  if (spendOk && !tryLock(lock)) throw new RadarError('无法独占探活收据，未发送请求。')
+  const token = randomUUID()
+  if (spendOk && !tryLock(lock, token)) throw new RadarError('无法独占探活收据，未发送请求。')
   try {
     const previous = fs.existsSync(receiptPath) ? JSON.parse(fs.readFileSync(receiptPath, 'utf8')).receipts : []
     if (!Array.isArray(previous)) throw new RadarError('探活收据格式错误，未发送请求。')
-    const generatedAt = new Date().toISOString()
     const receipts = await probeWeeklyModels({
-      vendors: BUILTIN_VENDOR_SEEDS, models: seededChatModels, previous, receiptPath, now: generatedAt,
+      vendors: BUILTIN_VENDOR_SEEDS, models: seededChatModels, previous, receiptPath, now: () => new Date().toISOString(),
+      assertLock: () => {
+        if (!ownsLock(lock, token)) throw new RadarError('已失去探活收据锁，本批探活已停止。')
+      },
       authorize: (targets) => authorizeBatch(targets, spendOk),
       apiKey: (key) => process.env[`${key.toUpperCase().replace(/-/g, '_')}_API_KEY`] ?? '',
     })
     const skipped = receipts.filter(row => row.reason === 'credential-missing' || row.reason === 'credential-invalid').length
     console.log(`七日探活收据中 ${receipts.filter((row) => row.ok).length}/${receipts.length} 成功，环境密钥缺失或无效跳过 ${skipped} 个。`)
   } finally {
-    if (spendOk) unlock(lock)
+    if (spendOk) unlock(lock, token)
   }
 }
 

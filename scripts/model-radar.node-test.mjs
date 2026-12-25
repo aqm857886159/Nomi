@@ -74,6 +74,31 @@ test('authenticated inventory stays GET-only and missing environment keys never 
   assert.doesNotMatch(fs.readFileSync(path.join(result.dir, 'latest.json'), 'utf8'), /stub-secret/)
 })
 
+for (const [scenario, echo, apimartKey = 'other-key'] of [
+  ['full credential', String.raw`\u0073tub-id:\u0073tub-secret`],
+  ['id alone', String.raw`\u0073tub-id`],
+  ['secret alone', String.raw`\u0073tub-secret`],
+  ['another catalog key', String.raw`\u006Fther-key`],
+  ['key formed by JSON serialization', String.raw`other\u000akey`, String.raw`other\nkey`],
+]) {
+  test(`escaped Higgsfield title fails only that catalog before any output: ${scenario}`, () => {
+    const catalog = `{"items":[{"slug":"fixture","title":"Example ${echo}"}],"padding":"${'x'.repeat(200)}"}`
+    assert.doesNotMatch(catalog, /stub-secret|stub-id/)
+    assert.ok(!catalog.includes(apimartKey))
+    const result = run('radar:models', {
+      args: ['--with-authenticated-catalogs'],
+      env: { ...keys, APIMART_API_KEY: apimartKey, HIGGSFIELD_CATALOG: catalog },
+    })
+    assert.equal(result.status, 0, result.output)
+    const latest = fs.readFileSync(path.join(result.dir, 'latest.json'), 'utf8')
+    assert.doesNotMatch(result.output + latest, /stub-secret|stub-id/)
+    assert.ok(!(result.output + latest).includes(apimartKey))
+    const { failures, diffs } = JSON.parse(latest)
+    assert.deepEqual(failures, [{ vendor: 'higgsfield', error: '目录回显凭据，已丢弃响应。' }])
+    assert.deepEqual(diffs.map(d => d.vendor), ['kie', 'apimart', 'apimart-llm'])
+  })
+}
+
 function checkDisclosure(text) {
   assert.ok(models.length > 0)
   assert.match(text, new RegExp(`${models.length} 次 POST`))
@@ -111,6 +136,16 @@ test('a second paid run cannot dispatch while another process owns the receipt l
   assert.match(result.output, /收据/)
   assert.deepEqual(result.requests, [])
   assert.equal(fs.readFileSync(lock, 'utf8'), String(process.pid))
+})
+
+test('losing the lock after the dispatch checkpoint stops the POST and keeps the new lock', () => {
+  const result = run('radar:models:probe', { args: ['--spend-ok'], env: { ...keys, REPLACE_LOCK_AFTER_CHECKPOINT: '1' } })
+  assert.deepEqual(result.requests, [])
+  assert.equal(result.status, 1, result.output)
+  assert.match(result.output, /锁/)
+  assert.match(fs.readFileSync(path.join(result.dir, 'liveness.json.lock'), 'utf8'), /^\d+:replacement$/)
+  const { receipts } = JSON.parse(fs.readFileSync(path.join(result.dir, 'liveness.json'), 'utf8'))
+  assert.deepEqual(receipts.map(row => row.reason), ['dispatched'])
 })
 
 test('opt-in discloses before sending just the listed probes and reuses weekly receipts', () => {

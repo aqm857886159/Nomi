@@ -84,6 +84,8 @@ const stamp = (instant) => `${localDate(new Date(instant))} ${localTime(new Date
 function cacheSummary(text, cacheDir) {
   return String(text || '').replaceAll(path.resolve(cacheDir), '$NOMI_INTAKE_CACHE')
     .replace(/(?:[A-Za-z]:)?[\\/](?:Users|home)[\\/][^\\/\r\n]+[\\/](?:Library[\\/]Caches|\.cache|AppData[\\/]Local)[\\/]nomi-intake/g, '$NOMI_INTAKE_CACHE')
+    // Older summaries can predate a custom cache move. Keep relative paths and URLs intact.
+    .replace(/(?<![\w./\\:$-])(?:[A-Za-z]:)?[\\/](?!\s)[^\r\n"'<>|]*?(?=[\\/](?:model-radar|daily-radar)\b)/g, '$NOMI_INTAKE_CACHE')
 }
 
 const tail = (text, cacheDir, { tailLines = TAIL_LINES, tailChars = TAIL_CHARS } = {}) => {
@@ -370,7 +372,7 @@ function lockIsStale(lockFile, now) {
   let pid
   try {
     age = now - fs.statSync(lockFile).mtimeMs
-    pid = Number(fs.readFileSync(lockFile, 'utf8'))
+    pid = Number(fs.readFileSync(lockFile, 'utf8').split(':', 1)[0])
   } catch { return false }
   if (!Number.isInteger(pid) || pid <= 0) return age > LOCK_UNREADABLE_MS
   return !processAlive(pid) || age > LOCK_STALE_MS
@@ -378,10 +380,18 @@ function lockIsStale(lockFile, now) {
 
 export const lockHeld = (lockFile, now = Date.now()) => fs.existsSync(lockFile) && !lockIsStale(lockFile, now)
 
-/** 整台机器同一时刻只让一个后台抓取跑。 */
-export function tryLock(lockFile, now = Date.now()) {
+const lockOwner = (token) => token === undefined ? String(process.pid) : `${process.pid}:${token}`
+
+export function ownsLock(lockFile, ownerToken) {
+  try { return fs.readFileSync(lockFile, 'utf8') === lockOwner(ownerToken) } catch { return false }
+}
+
+/** 字符串令牌区分每轮持锁，保留原来第二参数传毫秒时间的调用。 */
+export function tryLock(lockFile, ownerToken) {
+  const now = typeof ownerToken === 'number' ? ownerToken : Date.now()
+  const owner = lockOwner(typeof ownerToken === 'number' ? undefined : ownerToken)
   const create = () => {
-    try { fs.writeFileSync(lockFile, String(process.pid), { flag: 'wx' }); return true } catch { return false }
+    try { fs.writeFileSync(lockFile, owner, { flag: 'wx' }); return true } catch { return false }
   }
   try { fs.mkdirSync(path.dirname(lockFile), { recursive: true }) } catch { return false }
   if (create()) return true
@@ -397,7 +407,10 @@ export function tryLock(lockFile, now = Date.now()) {
     fs.rmSync(takeover, { force: true })
   }
 }
-export const unlock = (lockFile) => { try { fs.rmSync(lockFile, { force: true }) } catch { /* 无所谓 */ } }
+export function unlock(lockFile, ownerToken) {
+  if (ownerToken !== undefined && !ownsLock(lockFile, ownerToken)) return
+  try { fs.rmSync(lockFile, { force: true }) } catch { /* 已释放 */ }
+}
 
 /** 该不该再抓：一般一天成功一次；带 refreshMs 的（结果当天会变）过了这么久就重查。 */
 function isDue(radar, state, now) {

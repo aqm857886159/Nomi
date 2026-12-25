@@ -28,7 +28,10 @@ fs.renameSync = (source, target) => {
   if (path.basename(target) === 'liveness.json' && process.env.FAIL_AFTER_POSTS === String(posts)) {
     throw new Error(`Cannot write ${target}`)
   }
-  return rename(source, target)
+  rename(source, target)
+  if (path.basename(target) === 'liveness.json' && process.env.REPLACE_LOCK_AFTER_CHECKPOINT && !posts) {
+    fs.writeFileSync(`${target}.lock`, `${process.pid}:replacement`)
+  }
 }
 
 globalThis.fetch = async (url, init = {}) => {
@@ -49,7 +52,7 @@ globalThis.fetch = async (url, init = {}) => {
     'docs.kie.ai': '- Image Models [Fixture](https://docs.kie.ai/market/fixture.md)',
     'docs.apimart.ai': '- [Fixture](https://docs.apimart.ai/en/api-reference/images/fixture/generation.md)',
     'api.apimart.ai': JSON.stringify({ data: [{ id: 'fixture' }], description: 'x'.repeat(200) }),
-    'api.higgsfield.ai': JSON.stringify({ items: [{ slug: 'fixture' }], description: 'x'.repeat(200) }),
+    'api.higgsfield.ai': process.env.HIGGSFIELD_CATALOG ?? JSON.stringify({ items: [{ slug: 'fixture' }], description: 'x'.repeat(200) }),
   }[hostname]
   return new Response(hostname.startsWith('docs.') ? data + '\n' + 'x'.repeat(200) : data)
 }

@@ -401,6 +401,20 @@ describe('hook 不许动工作树', () => {
     assert.doesNotMatch(source, /SNAPSHOT_DIR,\s*"latest\.json"/, 'latest.json 不能再写进仓库')
   })
 
+  test('切换缓存目录后仍隐藏旧摘要里的自定义绝对路径，保留相对路径与链接', async () => {
+    const text = [
+      '结果已写 /custom/old-cache/model-radar/latest.json',
+      String.raw`失败 D:\Old Cache\custom\daily-radar\report.json`,
+      '参考 docs/research/model-radar/kie.json 和 https://example.org/model-radar/help',
+    ].join('\n')
+    const state = { radars: { models: { success: { at: NOW.toISOString(), text } } } }
+    const report = await sessionReport({ root: '/x', now: NOW, state, cacheDir: '/different/cache' })
+    assert.doesNotMatch(report, /old-cache|Old Cache|custom/)
+    assert.ok(report.includes('结果已写 $NOMI_INTAKE_CACHE/model-radar/latest.json'))
+    assert.ok(report.includes(String.raw`失败 $NOMI_INTAKE_CACHE\daily-radar\report.json`))
+    assert.ok(report.includes('参考 docs/research/model-radar/kie.json 和 https://example.org/model-radar/help'))
+  })
+
   test('缓存摘要、失败详情和旧版会话结果只显示相对缓存位置', async () => {
     const cache = tmp('nomi-radar-cache-')
     const env = { NOMI_INTAKE_CACHE: cache }
@@ -425,6 +439,17 @@ describe('hook 不许动工作树', () => {
 
 describe('锁', () => {
   const age = (lock, minutes) => { const at = (Date.now() - minutes * 60_000) / 1000; fs.utimesSync(lock, at, at) }
+
+  test('带令牌的活锁沿用进程存活期限，旧令牌不能释放它', () => {
+    const lock = path.join(tmp('nomi-radar-lock-'), 'probe.lock')
+    assert.equal(tryLock(lock, 'current'), true)
+    age(lock, 10)
+    unlock(lock, 'old')
+    assert.equal(fs.readFileSync(lock, 'utf8'), `${process.pid}:current`)
+    assert.equal(tryLock(lock, 'next'), false)
+    unlock(lock, 'current')
+    assert.equal(fs.existsSync(lock), false)
+  })
 
   test('持有者还活着：抓十分钟也不算过期；进程没了、超过上限、写坏了才接手', () => {
     const dir = tmp('nomi-radar-lock-')

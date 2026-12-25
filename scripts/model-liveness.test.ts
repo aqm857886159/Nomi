@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { makeTempDir } from './_test-temp.mjs'
+import { ownsLock, tryLock, unlock } from './daily-radar-session.mjs'
 import { authorizeBatch, probeWeeklyModels, type LivenessReceipt } from './model-liveness'
 import { APIMART_VENDOR_SEED } from '../electron/catalog/apimartVendor'
 
@@ -94,6 +95,80 @@ describe('weekly vendor-declared liveness', () => {
     expect(snapshots).toEqual([[previous[0], pending('day-7')], [previous[0], done('day-7'), pending('day-8')]])
     expect(receipts).toEqual([previous[0], done('day-7'), done('day-8')])
     expect(readReceipts(receiptPath)).toEqual(receipts)
+  })
+
+  it('keeps a dispatch 604,791 seconds later even if its completion write failed in a slow batch', async () => {
+    const receiptPath = tempReceipt()
+    let ms = Date.parse(now)
+    const clock = () => new Date(ms).toISOString()
+    const fetcher = vi.fn(async () => {
+      ms += 15_000
+      if (fetcher.mock.calls.length === 2) {
+        vi.spyOn(fs, 'renameSync').mockImplementationOnce(() => { throw new Error('completion write failed') })
+      }
+      return success()
+    })
+    const input = {
+      receiptPath, vendors: [APIMART_VENDOR_SEED], now: clock, models: () => [{ modelKey: 'first' }, { modelKey: 'second' }],
+      apiKey: () => 'SENTINEL', authorize: () => fetcher,
+    }
+    await expect(probeWeeklyModels({ ...input, previous: [] })).rejects.toThrow('completion write failed')
+    const previous = readReceipts(receiptPath)
+    const secondDispatch = Date.parse(now) + 15_000
+    ms = secondDispatch + 604_791_000
+    await probeWeeklyModels({ ...input, previous })
+    expect(fetcher).toHaveBeenCalledTimes(2)
+    expect(previous).toMatchObject([
+      { modelKey: 'first', checkedAt: new Date(secondDispatch).toISOString(), ok: true },
+      { modelKey: 'second', checkedAt: new Date(secondDispatch).toISOString(), reason: 'dispatched' },
+    ])
+    expect(readReceipts(receiptPath)).toEqual(previous)
+  })
+
+  it('preserves receipts when the clock jumps backward and still probes new models', async () => {
+    const receiptPath = tempReceipt()
+    const previous = [{ vendorKey: 'apimart', modelKey: 'fresh', checkedAt: now, ok: true }]
+    const fetcher = vi.fn(success)
+    await probeWeeklyModels({
+      receiptPath, vendors: [APIMART_VENDOR_SEED], previous, now: '2026-09-07T23:59:59Z',
+      models: () => [{ modelKey: 'fresh' }, { modelKey: 'new' }], apiKey: () => 'SENTINEL', authorize: () => fetcher,
+    })
+    expect(fetcher).toHaveBeenCalledTimes(1)
+    expect(readReceipts(receiptPath)).toEqual([previous[0], expect.objectContaining({ modelKey: 'new', ok: true })])
+  })
+
+  it('fences a suspended owner after takeover, preserving the newer ledger and one POST per model', async () => {
+    const receiptPath = tempReceipt()
+    const lock = `${receiptPath}.lock`
+    const models = Array.from({ length: 24 }, (_, i) => ({ modelKey: `m${i}` }))
+    const posts: string[] = []
+    let resume!: () => void
+    const pending = new Promise<void>(resolve => { resume = resolve })
+    const run = (token: string, previous: LivenessReceipt[]) => probeWeeklyModels({
+      receiptPath, vendors: [APIMART_VENDOR_SEED], previous, now, models: () => models, apiKey: () => 'SENTINEL',
+      assertLock: () => { if (!ownsLock(lock, token)) throw new Error('lost ownership') },
+      authorize: () => async (_url, init) => {
+        posts.push(JSON.parse(String(init?.body)).model)
+        if (posts.length === 1) await pending
+        return success()
+      },
+    })
+    expect(tryLock(lock, 'original')).toBe(true)
+    const suspended = run('original', [])
+    expect(posts).toEqual(['m0'])
+    const stale = new Date(Date.now() - 40 * 60_000)
+    fs.utimesSync(lock, stale, stale)
+    expect(tryLock(lock, 'successor')).toBe(true)
+    await run('successor', readReceipts(receiptPath))
+    const newer = fs.readFileSync(receiptPath, 'utf8')
+    resume()
+    await expect(suspended).rejects.toThrow('lost ownership')
+    unlock(lock, 'original')
+    expect(ownsLock(lock, 'successor')).toBe(true)
+    expect(posts).toEqual(models.map(model => model.modelKey))
+    expect(fs.readFileSync(receiptPath, 'utf8')).toBe(newer)
+    unlock(lock, 'successor')
+    expect(ownsLock(lock, 'successor')).toBe(false)
   })
 
   it('retains the absent model across a 24 → 23 → 24 roster change without refreshing its timestamp', async () => {
