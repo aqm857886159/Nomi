@@ -2,7 +2,7 @@
 //
 // 根因：导入链路只按 MIME 前缀放行，落盘零 codec 探测——手机 HEVC/H.265、AVI/MPEG 容器等
 // Chromium 解不了的视频进了画布，原生 <video> 静默解码失败（loadedmetadata 永不触发）。
-// ffprobe/ffmpeg 本就打包随附（导出/抽帧在用），导入却一次没碰。此处补上：落盘前探测，
+// ffprobe/ffmpeg 本就打包随附（导出/抽帧在用），导入却一次没碰。此处补上：原件检查完整后再探测，
 // Chromium 播不了的转成 H.264+AAC MP4（顺带提升 vendor 参考上传兼容性——HEVC mov 不少供应商也拒收）。
 //
 // 与导出域的 renderFilm 不是并行版：那是「时间轴 → 成片」；这里是「任意外来视频 → 可预览资产」（保留音轨、无 profile、失败必须回退原样不挡导入）。
@@ -22,10 +22,11 @@ import {
   type MediaProbeMetadata,
 } from "../export/mediaProbe";
 import { registerInflightProbe } from "../inflightProbe";
-import { logWarn } from "../logging/logger";
-import { removeScratchAfterUse, removeScratchAfterUseSync } from "./scratchCleanup";
+import { createUploadStagingDir, removeScratchAfterUse, removeScratchAfterUseSync } from "./scratchCleanup";
 import { playableVideoCodecs } from "./videoPlaybackSupport";
-import { videoSampleFailure } from "./generatedMediaDecode";
+import { inspectMediaDecode } from "./generatedMediaDecode";
+import { readAssetHeader } from "./assetBytes";
+import { resolveContentType } from "./mediaTypes";
 
 // 容器与音频仍按 Chromium 跨平台稳解的安全集判。**视频 codec 不再是常量**：
 // 2026-09-14 起问本机（videoPlaybackSupport，渲染层 MediaSource.isTypeSupported 探测结果）——
@@ -150,10 +151,6 @@ type VideoNormalizeOptions = {
   playableCodecs?: ReadonlySet<string>;
 };
 
-export function isVideoNormalizationCancelled(error: unknown): boolean {
-  return error instanceof BoundedProcessError && error.code === "cancelled";
-}
-
 // 在途的导入转码（连同它用的临时目录），不管从哪扇门进来：界面导入、拷贝文件、懒自愈、Agent 的 asset.import。
 // 退出排空按这张表停进程、等收尾——调用方传没传信号、那个信号接没接到退出，都不影响它被停掉
 // （Agent 那扇门的请求信号过不了回环 RPC 的 JSON，到这里就没了）。
@@ -201,16 +198,18 @@ async function trackImportTranscode<T>(callerSignal: AbortSignal | undefined, wo
 }
 
 /**
- * 导入转码用的系统临时目录：建、用、删整段登记在在途表里，退出排空等它连目录一起删完才算落定。
+ * 导入使用项目同卷暂存，临时预览用系统目录。建、用、删整段登记在在途表里，退出排空等它连目录一起删完才算落定。
  * 产物还要拿去落进项目（读字节 / 拷进项目）的调用方用它，不要自己 mkdtemp——自己建的目录退出时没人等。
  */
 export function withVideoImportScratchDir<T>(
-  prefix: string,
+  location: string | { projectRoot: string },
   signal: AbortSignal | undefined,
   work: (scratchDir: string, signal: AbortSignal) => Promise<T>,
 ): Promise<T> {
   return trackImportTranscode(signal, async (scoped) => {
-    const scratchDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), prefix));
+    const scratchDir = typeof location === "string"
+      ? await fs.promises.mkdtemp(path.join(os.tmpdir(), location))
+      : await createUploadStagingDir(location.projectRoot);
     try {
       return await work(scratchDir, scoped);
     } finally {
@@ -236,16 +235,30 @@ export function transcodeFileToPlayableMp4IfNeeded(
   outputDir = path.dirname(inputPath),
   options: VideoNormalizeOptions = {},
 ): Promise<{ outputPath: string; reason: string } | null> {
-  return trackImportTranscode(options.signal, (signal) => normalizeToPlayableMp4(inputPath, fileName, outputDir, { ...options, signal }));
+  return trackImportTranscode(options.signal, async (signal) => {
+    const source = await inspectVideoForImport(inputPath, fileName, signal);
+    if (source.verdict !== "decodable") return null;
+    return normalizeToPlayableMp4(source, fileName, outputDir, { ...options, signal });
+  });
 }
 
-async function normalizeToPlayableMp4(
-  inputPath: string,
+export async function inspectVideoForImport(inputPath: string, fileName: string, signal: AbortSignal) {
+  const contentType = resolveContentType(fileName, await readAssetHeader(inputPath));
+  const size = (await fs.promises.stat(inputPath)).size;
+  const verdict = await inspectMediaDecode({ kind: "video", stagedPath: inputPath, byteLength: size, contentType, signal });
+  return { ...verdict, inputPath };
+}
+
+/** 导入已在项目暂存件上完成检查，旧资产自愈也须先取得同一种判决。 */
+export async function normalizeToPlayableMp4(
+  source: Extract<Awaited<ReturnType<typeof inspectVideoForImport>>, { verdict: "decodable" }>,
   fileName: string,
   outputDir: string,
   options: VideoNormalizeOptions & { signal: AbortSignal },
 ): Promise<{ outputPath: string; reason: string } | null> {
   const { signal } = options;
+  const { inputPath } = source;
+  signal.throwIfAborted();
   const playableCodecs = options.playableCodecs ?? playableVideoCodecs();
   let reason: string | null;
   let probe: MediaProbeMetadata;
@@ -259,8 +272,6 @@ async function normalizeToPlayableMp4(
     probe = { kind: "video", hasAudio: false };
   }
   if (!reason) return null;
-  // 换封装会重建样本表。若已缺包，保留原片让上传回执指出问题。
-  if (await videoSampleFailure(inputPath, { signal })) return null;
 
   const outputPath = path.join(
     outputDir,
@@ -295,53 +306,15 @@ async function normalizeToPlayableMp4(
     if (result.code !== 0) throw new Error(ffmpegFailureMessage(result.stderr, result.code));
     const stat = fs.statSync(outputPath);
     if (!stat.isFile() || stat.size <= 0) throw new Error("transcoded mp4 is empty");
+    const derivative = await inspectMediaDecode({ kind: "video", stagedPath: outputPath, byteLength: stat.size, contentType: "video/mp4", signal });
+    if (derivative.verdict !== "decodable") throw new Error(`Playback copy verification failed (${derivative.reason})`);
     if (durationMs !== undefined) options.onProgress?.(1);
     return { outputPath, reason };
   } catch (error) {
     // 失败和取消都不留半成品；取消时 runBoundedProcess 已经杀掉整个进程组（拒成 cancelled）。
     // 清理失败（Windows 上被杀毒 / 同步盘短暂占用）只记日志，不改写上面那个错误。
     removeScratchAfterUseSync(outputPath);
+    if (signal.aborted) throw new BoundedProcessError("cancelled");
     throw error;
-  }
-}
-
-export type NormalizedVideoImport = {
-  bytes: Buffer;
-  fileName: string;
-  contentType: string;
-  /** 非 null = 已归一化，值为原因（codec:hevc / container:mkv / audio:ac3 / probe_failed）。 */
-  playbackNormalizedFrom: string | null;
-};
-
-/**
- * 导入字节流的归一化入口（importLocalFile 调）。任何一步失败都回退原字节——绝不挡导入；
- * 真播不了时由渲染侧播放守卫（NodeVideoPlaybackGuard）诚实报错 + 懒自愈兜底。
- * 取消不是失败：沿信号抛出，临时目录照删（退出排空等它删完）。
- */
-export async function ensurePlayableVideoBytes(
-  bytes: Buffer,
-  fileName: string,
-  contentType: string,
-  options: VideoNormalizeOptions = {},
-): Promise<NormalizedVideoImport> {
-  const passthrough: NormalizedVideoImport = { bytes, fileName, contentType, playbackNormalizedFrom: null };
-  try {
-    return await withVideoImportScratchDir("nomi-video-import-", options.signal, async (tempDir, signal) => {
-      const ext = path.extname(String(fileName || "")) || ".bin";
-      const inputPath = path.join(tempDir, `source${ext}`);
-      fs.writeFileSync(inputPath, bytes);
-      const transcoded = await transcodeFileToPlayableMp4IfNeeded(inputPath, fileName, tempDir, { ...options, signal });
-      if (!transcoded) return passthrough;
-      return {
-        bytes: fs.readFileSync(transcoded.outputPath),
-        fileName: playableMp4FileName(fileName),
-        contentType: "video/mp4",
-        playbackNormalizedFrom: transcoded.reason,
-      };
-    });
-  } catch (error) {
-    if (options.signal?.aborted || isVideoNormalizationCancelled(error)) throw error;
-    logWarn("assets", "video-normalize-failed-import-original-bytes", undefined, error);
-    return passthrough;
   }
 }

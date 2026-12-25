@@ -110,15 +110,15 @@ const AUDIO_IN_VIDEO_CONTAINER: Readonly<Record<string, string>> = { "video/mp4"
  * V-1213），一律不收，带 retrieval-download 码（钱已付、任务还在，可找回）。
  */
 async function verifyStagedGeneratedContent(meta: JsonRecord, declaredRaw: string, wanted: LocalizedAssetType, stagedPath: string, header: Buffer, size: number, contentHash: string, signal: AbortSignal): Promise<{ meta: JsonRecord; contentType: string }> {
-  if (isMarkupMasquerade(header)) throw generatedMediaValidationError("markup_masquerade");
+  if (isMarkupMasquerade(header)) throw generatedMediaValidationError("markup_masquerade", wanted);
   const detected = header.byteLength >= 12 && header.subarray(0, 4).toString("ascii") === "glTF"
     ? "model/gltf-binary"
     : contentTypeFromMagicBytes(header);
-  if (!detected) throw generatedMediaValidationError("unknown_bytes");
+  if (!detected) throw generatedMediaValidationError("unknown_bytes", wanted);
   const audioContainer = wanted === "audio" ? AUDIO_IN_VIDEO_CONTAINER[detected] : undefined;
   const detectedKind = generatedMediaKind(detected);
   if (detectedKind !== wanted && !audioContainer) throw generatedMediaKindMismatchError(wanted, detectedKind ?? detected);
-  if (!isCertifiableMediaContentType(detected) && !audioContainer) throw generatedMediaValidationError("unsupported_format");
+  if (!isCertifiableMediaContentType(detected) && !audioContainer) throw generatedMediaValidationError("unsupported_format", wanted);
   const contentType = audioContainer ?? detected;
   const claimed = meta.certificationEvidence && typeof meta.certificationEvidence === "object"
     ? meta.certificationEvidence as Partial<CertificationMediaEvidence>
@@ -130,7 +130,7 @@ async function verifyStagedGeneratedContent(meta: JsonRecord, declaredRaw: strin
     const normalizedDeclared = String(declaredRaw || "").toLowerCase().split(";", 1)[0].trim();
     const declared = !normalizedDeclared || normalizedDeclared === "application/octet-stream" ? detected : normalizedDeclared;
     if (claimed.sha256 !== contentHash || claimed.byteLength !== size || claimed.kind !== wanted
-      || claimed.contentType !== declared) throw generatedMediaValidationError("evidence_mismatch");
+      || claimed.contentType !== declared) throw generatedMediaValidationError("evidence_mismatch", wanted);
     // 认证只抽查首帧，视频仍需解到末尾。GLB 仍做结构校验。
     if (wanted === "image" || wanted === "audio") return { meta: cleanMeta, contentType };
   }

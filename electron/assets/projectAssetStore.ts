@@ -1,5 +1,5 @@
 import { assetIdentityOf, findProjectAssetById } from "./assetReferenceIdentity";
-import { contentHashForFile, isContentAddressedUpload, persistUploadBytes, persistUploadFile, storedAssetRecord } from './uploadContentStore';
+import { contentHashForFile, isContentAddressedUpload, persistUploadBytes, persistUploadFile, storedAssetRecord, type VideoImportOptions } from './uploadContentStore';
 import { captureAssetWriteContext, type AssetWriteContext } from './assetWriteContext';
 import type { ProjectBinding } from '../shared/projectBinding';
 import type { ProjectAgentAttachmentClaim, ProjectAgentAttachmentResolution } from '../shared/workbenchInput'
@@ -18,7 +18,7 @@ import { attachStoredAssetPreview, isStoredAssetPreviewPath, type StoredAssetPre
 import { copyFileWithProgress, type AssetCopyProgress } from "./assetImportProgress";
 import { renameSyncWithRetry, retryOnSharingViolationAsync } from "../jsonFile";
 import { createUploadStagingDirSync, reapAbandonedUploadStaging, removeScratchAfterUse, removeScratchAfterUseSync } from "./scratchCleanup";
-import { collectFilesRecursively, parseDataUrl } from "./assetBytes";
+import { collectFilesRecursively, parseDataUrl, readAssetHeader } from "./assetBytes";
 import {
   assetBucketFromMeta,
   canonicalAssetFileName,
@@ -73,6 +73,7 @@ export function writeAsset(
   contentType: string,
   rawMeta: JsonRecord,
   context?: AssetWriteContext,
+  videoImport?: VideoImportOptions,
 ): unknown {
   // 唯一 sidecar 写入者之一：落盘的 meta（含来源结论）只由 finalizeAssetMeta 出。
   const meta = finalizeAssetMeta(rawMeta);
@@ -80,7 +81,7 @@ export function writeAsset(
   const actualContentType = effectiveContentType(fileName, contentType, bytes);
   validateStructuredAsset(actualContentType, bytes);
   const storageFileName = canonicalAssetFileName(fileName, actualContentType);
-  if (isContentAddressedUpload(meta)) return persistUploadBytes(projectId, bytes, storageFileName, actualContentType, meta, context);
+  if (isContentAddressedUpload(meta)) return persistUploadBytes(projectId, bytes, storageFileName, actualContentType, meta, context, videoImport);
   context?.assertCurrent();
   const { absolutePath } = uniqueAssetPath(projectId, storageFileName, actualContentType, assetBucketFromMeta(meta), context);
   fs.writeFileSync(absolutePath, bytes);
@@ -211,6 +212,7 @@ function publishVerifiedGeneratedAsset(staged: VerifiedStagedAsset, options: { m
 export type CopyAssetFileOptions = {
   /** 拷贝流的字节回调：导入中节点的渐显靠它驱动（没有就走原来的整块 copyFile）。 */
   onCopyProgress?: AssetCopyProgress
+  videoImport?: VideoImportOptions
   /** 与拷贝并行派生的那一帧预览；落盘后由 attachStoredAssetPreview 认领，不重派生。 */
   preparedPreview?: StoredAssetPreview | Promise<StoredAssetPreview | undefined>
 };
@@ -259,16 +261,7 @@ async function copyAssetFileByMeta(
   context.assertCurrent();
   const meta = finalizeAssetMeta(rawMeta);
   // 文件头无条件读：声明对不对要靠字节验，只在 octet-stream 时读等于「只在声明已经认输时才查证」。
-  const header = await (async () => {
-    const handle = await fs.promises.open(sourcePath, "r");
-    try {
-      const buffer = Buffer.alloc(4096);
-      const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
-      return buffer.subarray(0, bytesRead);
-    } finally {
-      await handle.close();
-    }
-  })();
+  const header = await readAssetHeader(sourcePath);
   const actualContentType = effectiveContentType(fileName, contentType, header);
   if (isGeneratedAssetMeta(meta)) {
     // 生成产物：拷进本项目私有暂存、在暂存件上校验、同步原子发布——校验的就是发布的那一份。
@@ -278,7 +271,7 @@ async function copyAssetFileByMeta(
   if (actualContentType === "model/gltf-binary") validateStructuredAsset(actualContentType, await fs.promises.readFile(sourcePath));
   const storageFileName = canonicalAssetFileName(fileName, actualContentType);
   const stored = isContentAddressedUpload(meta)
-    ? await persistUploadFile(projectId, sourcePath, storageFileName, actualContentType, meta, context, options.onCopyProgress)
+    ? await persistUploadFile(projectId, sourcePath, storageFileName, actualContentType, meta, context, options.onCopyProgress, options.videoImport)
     : await copyNativeFileToBucket(context, sourcePath, fileName, storageFileName, actualContentType, meta, options.onCopyProgress);
   // 原生路径拷贝是本地导入 / Finder 粘贴拖入 / MCP import_asset / 跨项目复制的共用门：预览在这里派生一次。
   return attachStoredAssetPreview(stored, await options.preparedPreview);

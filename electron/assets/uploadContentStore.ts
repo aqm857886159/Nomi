@@ -10,7 +10,10 @@ import { copyFileWithProgress, type AssetCopyProgress } from './assetImportProgr
 import { renameSyncOnce, renameWithRetry, retryOnSharingViolation } from '../jsonFile'
 import { createUploadStagingDirSync, reapAbandonedUploadStaging, removeScratchAfterUse } from './scratchCleanup'
 import { reconcileReuse } from './assetSourceEvidence'
-import { inspectMediaDecode } from './generatedMediaDecode'
+import { inspectMediaDecode, type DecodeVerdict } from './generatedMediaDecode'
+import { inspectVideoForImport, normalizeToPlayableMp4, playableMp4FileName, withVideoImportScratchDir } from './videoImportNormalize'
+import { logWarn } from '../logging/logger'
+import { BoundedProcessError } from '../export/mediaProbe'
 import { desktopT } from '../desktopStrings'
 
 export function isContentAddressedUpload(meta: unknown): boolean {
@@ -78,6 +81,8 @@ async function findStoredUpload(context: AssetWriteContext, size: number, hash: 
       try { meta = JSON.parse(await fs.promises.readFile(`${absolutePath}.meta`, 'utf8')) }
       catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT' || error instanceof SyntaxError) continue; throw error }
       if (!isJsonRecord(meta) || !isContentAddressedUpload(meta)) continue
+      // 不同原片能转出相同的 MP4。不能把另一份原件的归属交给这次导入。
+      if (incoming.originalRelativePath !== meta.originalRelativePath) continue
       const cached = meta.contentHashSize === stat.size && meta.contentHashMtime === stat.mtimeMs && meta.contentHashCtime === stat.ctimeMs && typeof meta.contentHash === 'string'
       const candidateHash = cached ? String(meta.contentHash) : await contentHashForFile(absolutePath)
       const afterHash = await fs.promises.stat(absolutePath)
@@ -139,11 +144,13 @@ async function withUploadIdentity(context: AssetWriteContext, hash: string, pers
     return persist()
   }).finally(() => { if (pendingUploads.get(key) === result) pendingUploads.delete(key) })
   pendingUploads.set(key, result)
-  // 字节与原生路径都先保留原件。检查在发布锁外，复用旧素材也要把本次提醒带回界面。
-  const stored = await result
+  return result
+}
+
+async function uploadReceipt(stored: StoredAsset, context: AssetWriteContext, original?: DecodeVerdict) {
   const { absolutePath, size, contentType } = stored.data
   if (!contentType.startsWith('video/')) return stored
-  const verdict = await inspectMediaDecode({ kind: 'video', stagedPath: absolutePath, byteLength: size, contentType, signal: context.signal })
+  const verdict = original ?? await inspectMediaDecode({ kind: 'video', stagedPath: absolutePath, byteLength: size, contentType, signal: context.signal })
   context.assertCurrent()
   if (verdict.verdict === 'decodable') return stored
   const message = verdict.verdict === 'unverified' ? 'assets.unverifiedVideo'
@@ -151,13 +158,80 @@ async function withUploadIdentity(context: AssetWriteContext, hash: string, pers
   return { ...stored, warning: desktopT(message, { name: stored.name }) }
 }
 
-export async function persistUploadBytes(projectId: string, bytes: Buffer, fileName: string, contentType: string, meta: JsonRecord, captured?: AssetWriteContext) {
+export type VideoImportOptions = { onProgress?: (ratio: number) => void }
+
+export async function persistUploadBytes(projectId: string, bytes: Buffer, fileName: string, contentType: string, meta: JsonRecord, captured?: AssetWriteContext, videoImport?: VideoImportOptions) {
   const context = captured ?? await captureAssetWriteContext(projectId)
   context.assertCurrent()
+  if (videoImport) return importVideo(context, bytes, fileName, contentType, meta, videoImport)
   const hash = crypto.createHash('sha256').update(bytes).digest('hex')
-  return withUploadIdentity(context, hash, async () => {
+  const stored = await withUploadIdentity(context, hash, async () => {
     const legacy = await reuseStoredUpload(context, bytes.byteLength, hash, contentType, meta)
     return legacy ?? publish(context, fileName, contentType, meta, hash, target => fs.writeFileSync(target, bytes, { flag: 'wx' }))
+  })
+  return uploadReceipt(stored, context)
+}
+
+async function commitSnapshot(context: AssetWriteContext, snapshot: string, fileName: string, contentType: string, meta: JsonRecord) {
+  const hash = await contentHashForFile(snapshot)
+  const stat = await fs.promises.stat(snapshot)
+  return withUploadIdentity(context, hash, async () => {
+    const legacy = await reuseStoredUpload(context, stat.size, hash, contentType, meta)
+    return legacy ?? publish(context, fileName, contentType, meta, hash, target => {
+      retryOnSharingViolation(() => fs.linkSync(snapshot, target))
+      // 立刻摘掉暂存名，以免延迟改变 ctime 让并发的同内容导入认不出这份。
+      try { fs.unlinkSync(snapshot) } catch { /* 交给暂存目录清理 */ }
+    })
+  })
+}
+
+/** 原件只复制一次。校验、转换和最终发布用同一份私有快照，撤销时不发布半成品。 */
+async function importVideo(
+  context: AssetWriteContext, source: Buffer | string, fileName: string, contentType: string,
+  meta: JsonRecord, options: VideoImportOptions, onCopyProgress?: AssetCopyProgress,
+) {
+  reapAbandonedUploadStaging(context.root)
+  return withVideoImportScratchDir({ projectRoot: context.root }, context.signal, async (directory, signal) => {
+    const snapshot = path.join(directory, 'source')
+    const scoped: AssetWriteContext = {
+      ...context, signal,
+      assertCurrent() {
+        signal.throwIfAborted()
+        context.assertCurrent()
+      },
+    }
+    try {
+      if (typeof source === 'string') await copyFileWithProgress(source, snapshot, onCopyProgress)
+      else await fs.promises.writeFile(snapshot, source, { flag: 'wx', signal })
+      scoped.assertCurrent()
+      const original = await inspectVideoForImport(snapshot, fileName, signal)
+      let playback = null
+      if (original.verdict === 'decodable') {
+        try {
+          playback = await normalizeToPlayableMp4(original, fileName, directory, { signal, onProgress: options.onProgress })
+        } catch (error) {
+          scoped.assertCurrent()
+          logWarn('assets', 'video-normalize-failed-import-original', undefined, error)
+        }
+      }
+      scoped.assertCurrent()
+      const stored = await commitSnapshot(scoped, snapshot, fileName, contentType, meta)
+      let receipt = stored
+      if (playback) {
+        try {
+          receipt = await commitSnapshot(scoped, playback.outputPath, playableMp4FileName(fileName), 'video/mp4', {
+            ...meta, playbackNormalizedFrom: playback.reason, originalRelativePath: stored.data.relativePath,
+          })
+        } catch (error) {
+          scoped.assertCurrent()
+          logWarn('assets', 'video-playback-copy-failed', undefined, error)
+        }
+      }
+      return await uploadReceipt(receipt, scoped, original)
+    } catch (error) {
+      if (signal.aborted) throw new BoundedProcessError('cancelled')
+      throw error
+    }
   })
 }
 
@@ -169,26 +243,18 @@ export async function persistUploadFile(
   meta: JsonRecord,
   captured?: AssetWriteContext,
   onCopyProgress?: AssetCopyProgress,
+  videoImport?: VideoImportOptions,
 ) {
   const context = captured ?? await captureAssetWriteContext(projectId)
   context.assertCurrent()
+  if (videoImport) return importVideo(context, source, fileName, contentType, meta, videoImport, onCopyProgress)
   reapAbandonedUploadStaging(context.root)
   const staging = createUploadStagingDirSync(context.root)
   const snapshot = path.join(staging, 'content')
   try {
     await copyFileWithProgress(source, snapshot, onCopyProgress)
-    const hash = await contentHashForFile(snapshot)
-    const stat = await fs.promises.stat(snapshot)
-    return await withUploadIdentity(context, hash, async () => {
-      const legacy = await reuseStoredUpload(context, stat.size, hash, contentType, meta)
-      return legacy ?? publish(context, fileName, contentType, meta, hash, target => {
-        retryOnSharingViolation(() => fs.linkSync(snapshot, target))
-        // 立刻摘掉暂存里那个名字（链接数变化会改 ctime，拖到后面删会让并发的同内容导入认不出这份）。
-        // 摘不掉不抛：正式文件已经链接好了，抛出去只会让 publish 撤掉 .meta、留下一份没人认领的素材；
-        // 暂存目录在 finally 里还会再删一次。
-        try { fs.unlinkSync(snapshot) } catch { /* 交给暂存目录清理 */ }
-      })
-    })
+    const stored = await commitSnapshot(context, snapshot, fileName, contentType, meta)
+    return await uploadReceipt(stored, context)
   } finally {
     await removeScratchAfterUse(staging)
   }

@@ -33,9 +33,10 @@ function makeTempDir(name: string): string {
   return dir;
 }
 
-type AssetRecord = { data: { url: string; absolutePath: string; contentType: string; playbackNormalizedFrom?: string } };
+type AssetRecord = { warning?: string; data: { originalRelativePath?: string; url: string; absolutePath: string; contentType: string; playbackNormalizedFrom?: string } };
 
 let workspaceId = "";
+let projectRoot = "";
 let aviBytes: Buffer;
 let mp4Bytes: Buffer;
 let mkvBytes: Buffer;
@@ -44,6 +45,7 @@ beforeAll(() => {
   mockedDocumentsRoot = makeTempDir("nomi-video-norm-documents-");
   mockedUserDataRoot = makeTempDir("nomi-video-norm-user-data-");
   const rootPath = makeTempDir("nomi-video-norm-project-");
+  projectRoot = rootPath;
   workspaceId = (createProject({ rootPath, name: "Video Normalize", payload: {} }) as { id: string }).id;
 
   // 夹具：mpeg4-in-AVI（Chromium 铁定播不了）+ h264 MP4（可播对照）。testsrc 1 秒极小片。
@@ -89,6 +91,23 @@ function videoPacketMd5(filePath: string): string {
 }
 
 describe("导入归一化（importLocalFile）", () => {
+  it.each(["bytes", "native"])("review #165 — %s keeps the source linked to its playable MP4", async entry => {
+    const sourcePath = path.join(makeTempDir("nomi-video-original-"), "keep.mkv");
+    fs.writeFileSync(sourcePath, mkvBytes);
+    const asset = await importLocalFile({
+      projectId: workspaceId, fileName: "keep.mkv", contentType: "video/x-matroska",
+      ...(entry === "bytes" ? { bytes: mkvBytes } : { sourcePath }),
+    }, { allowSourcePath: true }) as AssetRecord;
+    expect(asset.warning).toBeUndefined();
+    expect(asset.data.playbackNormalizedFrom).toBe("container:mkv");
+    expect(asset.data.originalRelativePath).toMatch(/^assets\/imported\/.+\.mkv$/);
+    const meta = JSON.parse(fs.readFileSync(asset.data.absolutePath + ".meta", "utf8"));
+    expect(meta.originalRelativePath).toBe(asset.data.originalRelativePath);
+    const original = path.join(projectRoot, asset.data.originalRelativePath!);
+    expect(fs.readFileSync(original).equals(mkvBytes)).toBe(true);
+    expect(videoPacketMd5(asset.data.absolutePath)).toBe(videoPacketMd5(original));
+  });
+
   it("mpeg4 AVI 导入 → 落盘即 h264 MP4，可播（群反馈根治主路径）", async () => {
     const asset = (await importLocalFile({
       projectId: workspaceId,
@@ -167,6 +186,10 @@ describe("导入归一化（importLocalFile）", () => {
 });
 
 describe("懒自愈（ensurePlayableAsset）", () => {
+  beforeAll(() => {
+    const rootPath = makeTempDir("nomi-video-legacy-project-");
+    workspaceId = (createProject({ rootPath, name: "Legacy video", payload: {} }) as { id: string }).id;
+  });
   it("存量播不了的资产 → 转码出新 MP4 资产；已可播 → null（一次收敛）", async () => {
     // 用 octet-stream 绕过导入归一化，模拟「归一化上线前落盘的 HEVC/AVI 存量」。
     const planted = (await importLocalFile({
@@ -176,6 +199,7 @@ describe("懒自愈（ensurePlayableAsset）", () => {
       fileName: "stale.avi",
     })) as AssetRecord;
     expect(planted.data.absolutePath.endsWith("stale.avi")).toBe(true);
+    expect(fs.readFileSync(planted.data.absolutePath).equals(aviBytes)).toBe(true);
 
     const healed = (await ensurePlayableAsset({ url: planted.data.url })) as AssetRecord | null;
     expect(healed).not.toBeNull();

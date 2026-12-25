@@ -13,6 +13,7 @@ import os from "node:os";
 import path from "node:path";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { BoundedProcessError, runBoundedProcess } from "../export/mediaProbe";
 
 const projectRoot = fs.mkdtempSync(path.join(process.env.TEMP || os.tmpdir(), "nomi-retrieval-kind-gate-"));
 const fixture = (name: string) => fs.readFileSync(path.join(__dirname, "../providerAdapter/__fixtures__/certification-media", name));
@@ -33,6 +34,10 @@ vi.mock("../projects/repository", async (importOriginal) => ({
   projectDirById: () => projectRoot,
   resolveProjectRelativePath: (_projectId: string, relativePath: string) => path.join(projectRoot, relativePath),
 }));
+vi.mock("../export/mediaProbe", async (original) => {
+  const actual = await original<typeof import("../export/mediaProbe")>();
+  return { ...actual, runBoundedProcess: vi.fn(actual.runBoundedProcess) };
+});
 vi.mock("../review/reviewTrace", () => ({ scheduleTechnicalReview: vi.fn() }));
 vi.mock("../assets/assetEvents", async (importOriginal) => ({ ...await importOriginal<typeof import("../assets/assetEvents")>(), broadcastAssetLocalizationStarted: vi.fn(async () => {}), broadcastAssetsUpdated: vi.fn() }));
 vi.mock("../runtime", async () => {
@@ -75,7 +80,8 @@ beforeAll(async () => {
     requests.push(`${req.method} ${req.url}`);
     const relayTask = /^\/v1\/video\/generations\/(task_\w+)/.exec(req.url || "")?.[1];
     if (relayTask) {
-      const resultUrl = relayTask === "task_chunked" ? `${base}/files/chunked.mp4`
+      const resultUrl = relayTask === "task_magic" ? `${base}/files/magic.mp4`
+        : relayTask === "task_chunked" ? `${base}/files/chunked.mp4`
         : relayTask === "task_video" ? `${base}/files/out.mp4` : `${base}/files/signed-reference`;
       res.writeHead(200, { "Content-Type": "application/json" });
       res.end(JSON.stringify({ code: "success", message: "", data: { task_id: relayTask, status: "SUCCESS", progress: "100%", result_url: resultUrl } }));
@@ -91,6 +97,13 @@ beforeAll(async () => {
       res.writeHead(200, { "Content-Type": "video/mp4", "Transfer-Encoding": "chunked" });
       res.write(first ? shot.subarray(0, 67_203) : shot);
       res.end();
+      return;
+    }
+    if (req.url === "/files/magic.mp4") {
+      const bytes = Buffer.from(shot);
+      if (requests.filter(line => line === "GET /files/magic.mp4").length === 1) bytes.fill(0, 4, 8);
+      res.writeHead(200, { "Content-Type": "video/mp4" });
+      res.end(bytes);
       return;
     }
     if (req.url === "/files/out.mp4") {
@@ -116,6 +129,22 @@ afterAll(() => {
 });
 
 describe("引擎 A：无状态重建后，无扩展名的回显参考图不进项目", () => {
+  it.each([
+    ["task_magic", "retrieval-download", "unknown_bytes"],
+    ["task_video", "retrieval-timeout", "timeout"],
+  ] as const)("review #165 — %s keeps its paid task ID and diagnostic and recovers via GET", async (taskId, code, reason) => {
+    const job = { taskId, vendor: "relay", taskKind: "image_to_video", modelKey: "doubao-seedance-2-0-fast-260128", projectId: "project-1" } as const;
+    taskCache.delete(taskId);
+    if (reason === "timeout") vi.mocked(runBoundedProcess).mockRejectedValueOnce(new BoundedProcessError("timeout"));
+    const failure = await fetchTaskResult(job).then(() => null, (error: Error) => error);
+    expect(failure).toMatchObject({ reason });
+    expect(matchNomiErrorCode(failure!.message)).toBe(code);
+    expect(landed()).toEqual([]);
+    expect((await fetchTaskResult(job)).result.assets).toMatchObject([{ type: "video" }]);
+    expect(requests.filter(line => line.includes(taskId))).toHaveLength(2);
+    expect(requests.every(line => line.startsWith("GET "))).toBe(true);
+  });
+
   it("#165 no Content-Length: a clean HTTP end with half a video leaves the same task retrievable without a POST", async () => {
     const job = { taskId: "task_chunked", vendor: "relay", taskKind: "image_to_video", modelKey: "doubao-seedance-2-0-fast-260128", projectId: "project-1" } as const;
     taskCache.delete(job.taskId);

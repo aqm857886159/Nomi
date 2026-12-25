@@ -145,7 +145,10 @@ describe('取回没成之后：免费重取片可达（零额度夹具）', () =
     vi.mocked(submitCanvasShotRun).mockClear()
   })
 
-  it('#165 截断视频交还原运行记录，重新取回只查询原任务', async () => {
+  it.each([
+    ['retrieval-download', 'tasks.incompleteVideo'],
+    ['retrieval-timeout', 'tasks.unverifiedVideo'],
+  ] as const)('#165 视频校验失败 %s 交还原运行记录，重新取回只查询原任务', async (code, key) => {
     const id = useGenerationCanvasStore.getState().addNode({
       kind: 'video', prompt: '镜头 1', meta: { modelVendor: 'relay', modelKey: 'doubao-seedance-2-0-fast-260128' },
     }).id
@@ -153,7 +156,7 @@ describe('取回没成之后：免费重取片可达（零额度夹具）', () =
     await runGenerationNodesBatch([id], { target: projectTarget,
       executor: async (node) => {
         useGenerationCanvasStore.getState().setNodeProgress(node.id, { taskId, heartbeat: { phase: 'still-generating' } })
-        throw new Error(tagNomiError('retrieval-download', desktopT('tasks.incompleteVideo')))
+        throw new Error(tagNomiError(code, desktopT(key)))
       },
     }).catch(() => undefined)
     const current = () => useGenerationCanvasStore.getState().nodes.find((node) => node.id === id)

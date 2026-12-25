@@ -1,4 +1,4 @@
-import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
@@ -95,6 +95,74 @@ describe("#165 video completeness", () => {
   };
   const upload = (bytes: Buffer) => writeAsset("project-1", bytes, "shot.mp4", "video/mp4", { kind: "upload" });
   type Receipt = { data: { absolutePath: string }; warning?: string };
+
+  describe("review #165 — actual container boundaries", () => {
+    const fixtures = new Map<string, { bytes: Buffer; cut: number }>();
+    beforeAll(() => {
+      const derive = (name: string, args: string[], lastPacket?: "video" | "audio") => {
+        const file = path.join(projectRoot, name);
+        const result = spawnSync(resolveFfmpegPath(), ["-v", "error", "-y", "-i",
+          path.join(__dirname, "../../tests/ux/fixtures/real-shot-640x360.mp4"), ...args, file], { timeout: 30_000 });
+        if (result.status !== 0) throw new Error(result.stderr.toString());
+        const bytes = fs.readFileSync(file);
+        let cut = Math.floor(bytes.length / 2);
+        if (lastPacket) {
+          const probe = spawnSync(resolveFfprobePath(), ["-v", "error", "-show_entries", "packet=codec_type,pos,size", "-of", "json", file], { encoding: "utf8", timeout: 10_000 });
+          const packets: { codec_type: string; pos: string; size: string }[] = JSON.parse(probe.stdout).packets;
+          const last = packets.sort((a, b) => Number(b.pos) - Number(a.pos))[0]!;
+          expect(last.codec_type).toBe(lastPacket);
+          expect(packets.filter(p => p.codec_type === "video")).toHaveLength(150);
+          cut = Number(last.pos);
+        }
+        fixtures.set(name, { bytes, cut });
+      };
+      derive("av.mp4", ["-f", "lavfi", "-i", "sine=duration=5", "-c:v", "copy", "-c:a", "aac", "-b:a", "112k", "-movflags", "faststart"], "audio");
+      derive("fragments.mp4", ["-c", "copy", "-movflags", "empty_moov+default_base_moof", "-frag_duration", "2000000"], "video");
+      derive("shot.mkv", ["-c", "copy"]);
+      derive("shot.webm", ["-an", "-vf", "scale=160:90", "-c:v", "libvpx", "-threads", "1", "-deadline", "realtime"]);
+    });
+
+    it.each(["av.mp4", "fragments.mp4", "shot.mkv", "shot.webm"])("%s rejects the missing tail and publishes the intact original", async name => {
+      const { bytes, cut } = fixtures.get(name)!;
+      await expect(generated.writeGeneratedAsset(bytes.subarray(0, cut))).rejects.toMatchObject({ reason: "incomplete_video" });
+      expect(listProjectAssets({ projectId: "project-1" }).items).toEqual([]);
+      expect(stagingLeftovers()).toEqual([]);
+      const complete = await generated.writeGeneratedAsset(bytes) as Receipt;
+      expect(fs.readFileSync(complete.data.absolutePath).equals(bytes)).toBe(true);
+    });
+
+    it("rejects a corrupt final AAC packet even with the entire declared payload present", async () => {
+      const { bytes, cut } = fixtures.get("av.mp4")!;
+      const damaged = Buffer.from(bytes);
+      damaged.fill(0, cut);
+      await expect(generated.writeGeneratedAsset(damaged)).rejects.toMatchObject({ reason: "incomplete_video" });
+      expect(listProjectAssets({ projectId: "project-1" }).items).toEqual([]);
+      const result = await upload(damaged) as Receipt;
+      expect(result.warning).toBe(desktopT("assets.partialVideo", { name: "shot.mp4" }));
+    });
+
+    it("rejects even one missing byte of the last audio packet", async () => {
+      const { bytes } = fixtures.get("av.mp4")!;
+      await expect(generated.writeGeneratedAsset(bytes.subarray(0, -1))).rejects.toMatchObject({ reason: "incomplete_video" });
+    });
+
+    it.each(["fragments.mp4", "shot.mkv"])("keeps the exact %s prefix and warning through byte import, native reuse and playback repair", async name => {
+      const { importLocalFile, ensurePlayableAsset } = await import("./localFileImport");
+      const { bytes, cut } = fixtures.get(name)!;
+      const prefix = bytes.subarray(0, cut);
+      const sourcePath = path.join(projectRoot, "short.mkv");
+      fs.writeFileSync(sourcePath, prefix);
+      for (const input of [{ bytes: prefix }, { sourcePath }]) {
+        const asset = await importLocalFile({ projectId: "project-1", fileName: "short.mkv", contentType: "video/x-matroska", ...input },
+          { allowSourcePath: true }) as Receipt & { data: { url: string } };
+        expect(asset.warning).toBe(desktopT("assets.partialVideo", { name: path.basename(asset.data.absolutePath) }));
+        expect(fs.readFileSync(asset.data.absolutePath).equals(prefix)).toBe(true);
+        expect(asset.data).not.toHaveProperty("playbackNormalizedFrom");
+        expect(await ensurePlayableAsset({ url: asset.data.url })).toBeNull();
+      }
+      expect(listProjectAssets({ projectId: "project-1" }).items).toHaveLength(1);
+    });
+  });
 
   it("confirms the fixture's declared and actually decoded frames independently", () => {
     expect(shot.length).toBe(134_406);
@@ -338,7 +406,7 @@ describe("writeAsset canonical media filename", () => {
     // 「声明是图、字节是视频」以前在这里按声明拒；现在关口只认字节对不对得上任务期望，见 generatedOutputKindGate.test.ts。
     ["unknown bytes", Buffer.from("not-media"), "video/mp4", "video", "unknown_bytes"],
   ] as const)("fails closed before persisting generated %s", async (_label, bytes, contentType, wanted, reason) => {
-    await expect(writeGeneratedAsset("project-1", bytes, "output.bin", contentType, { kind: "generated" }, wanted)).rejects.toThrow(reason);
+    await expect(writeGeneratedAsset("project-1", bytes, "output.bin", contentType, { kind: "generated" }, wanted)).rejects.toMatchObject({ reason });
     expect(fs.existsSync(path.join(projectRoot, "assets", "generated"))).toBe(false);
     expect(stagingLeftovers()).toEqual([]);
   });

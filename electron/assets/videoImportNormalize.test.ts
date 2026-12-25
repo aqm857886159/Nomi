@@ -14,6 +14,9 @@ import {
 } from "./videoImportNormalize";
 import { probeMediaMetadata, runBoundedProcess, type BoundedProcessOptions, type MediaProbeMetadata } from "../export/mediaProbe";
 
+// 这里的占位字节只驱动转码参数，原件检查由真实导入集成用例覆盖。
+vi.mock("./generatedMediaDecode", () => ({ inspectMediaDecode: async () => ({ verdict: "decodable", message: "" }) }));
+
 // 进程那一层换成可控的假实现（真 ffmpeg 的全链路在 videoImportNormalize.integration.test.ts）；纯函数照用真的。
 vi.mock("../export/mediaProbe", async (importOriginal) => ({
   ...await importOriginal<typeof import("../export/mediaProbe")>(),

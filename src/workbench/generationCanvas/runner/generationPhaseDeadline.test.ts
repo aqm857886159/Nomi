@@ -5,7 +5,7 @@
 // 把 generationPhaseDeadline 的时限拿掉（awaitWithinPhase 退回裸 await），这里的节点会永远停在 running：必红。
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { GENERATION_PHASE, type GenerationProgressPhase } from '../../observability/narrate'
-import { PROVIDER_MEDIA_RETRIEVAL_MAX_MS } from '../../../../electron/shared/assets/providerMediaRetrievalBudget'
+import { GENERATED_VIDEO_DECODE_MAX_MS, PROVIDER_MEDIA_RETRIEVAL_MAX_MS, VIDEO_PACKET_PROBE_MAX_MS } from '../../../../electron/shared/assets/providerMediaRetrievalBudget'
 import type { DesktopBridge } from '../../../desktop/bridge'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import type { TaskRequestDto, TaskResultDto } from '../../api/taskApi'
@@ -83,7 +83,9 @@ describe('阶段时限表：每个非终态阶段都有出口，而且不比主�
   })
 
   it('「正在存到你电脑上」的时限不短于主进程一次合法下载的最长时间——渲染层绝不比主进程先放弃', () => {
-    expect(GENERATION_PHASE_DEADLINE.finalizing.maxMs).toBeGreaterThan(PROVIDER_MEDIA_RETRIEVAL_MAX_MS)
+    expect(GENERATION_PHASE_DEADLINE.finalizing.maxMs).toBeGreaterThanOrEqual(
+      PROVIDER_MEDIA_RETRIEVAL_MAX_MS + GENERATED_VIDEO_DECODE_MAX_MS + VIDEO_PACKET_PROBE_MAX_MS + 120_000,
+    )
     expect(MEDIA_TRANSFER_STEP_MAX_MS).toBe(GENERATION_PHASE_DEADLINE.finalizing.maxMs)
   })
 

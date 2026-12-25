@@ -13,7 +13,7 @@
 //   ③ 生成运行里每一个等主进程的 await 都经 awaitWithinPhase：阶段到期或用户点停止，立刻不再等。
 //      正在等的那个 IPC 留在后台（主进程侧自己的时限会让它结束），不再有人听它的结果。
 import type { GenerationProgressPhase } from '../../observability/narrate'
-import { PROVIDER_MEDIA_RETRIEVAL_MAX_MS } from '../../../../electron/shared/assets/providerMediaRetrievalBudget'
+import { GENERATED_VIDEO_DECODE_MAX_MS, PROVIDER_MEDIA_RETRIEVAL_MAX_MS, VIDEO_PACKET_PROBE_MAX_MS } from '../../../../electron/shared/assets/providerMediaRetrievalBudget'
 import i18n from '../../../i18n'
 
 const MINUTE_MS = 60_000
@@ -31,10 +31,10 @@ const POLL_TICK_MAX_MS = 5 * MINUTE_MS
 
 /**
  * 可能带着一次媒体传输的一步：主进程一次取回最长多久（shared 取回预算里字节上限那一档，860s），
- * 加上落盘后的字节校验 / 预览派生 / 时长探测（ffmpeg 12s + 60s + 20s，取整 2 分钟）。
+ * 解码与探包各有独立时限。另留两分钟给子进程清理、预览派生和时长探测。
  * 渲染层绝不能比主进程先放弃：先放弃 = 主进程还在正常下载，节点却被判成「可找回」，用户一点重新拉取又从头下一遍。
  */
-export const MEDIA_TRANSFER_STEP_MAX_MS = PROVIDER_MEDIA_RETRIEVAL_MAX_MS + 2 * MINUTE_MS
+export const MEDIA_TRANSFER_STEP_MAX_MS = PROVIDER_MEDIA_RETRIEVAL_MAX_MS + GENERATED_VIDEO_DECODE_MAX_MS + VIDEO_PACKET_PROBE_MAX_MS + 2 * MINUTE_MS
 
 /**
  * 到点怎么收场 = 「钱此刻在哪」：

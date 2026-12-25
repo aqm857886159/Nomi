@@ -75,7 +75,11 @@ describe('进度上报器', () => {
   it('转换格式阶段用转码比例投影到同一条 localization 事件', () => {
     const reporter = createAssetImportProgressReporter({ projectId: 'p1', nodeId: 'n-convert', totalBytes: 1_000 })
     reporter.announce()
+    // 原件先进入暂存，随后才有转换。原件拷贝完成不能吞掉转换进度。
+    reporter.report(1_000, 1_000)
+    reporter.finalize()
     reporter.convert(0.35)
+    reporter.convert(0.1)
     reporter.convert(0.8)
     const payloads = vi.mocked(broadcastAssetImportProgress).mock.calls.map(([payload]) => payload)
     expect(payloads.at(-2)).toMatchObject({ phase: 'converting', copiedBytes: 350, totalBytes: 1_000 })

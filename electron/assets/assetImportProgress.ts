@@ -73,9 +73,9 @@ export function createAssetImportProgressReporter(input: {
       send(ratio);
     },
     convert: (ratio) => {
-      phase = "converting";
       const clamped = Math.max(0, Math.min(1, Number.isFinite(ratio) ? ratio : 0));
-      if (clamped < lastRatio && phase === "converting") return;
+      if (phase === "converting" && clamped < lastRatio) return;
+      phase = "converting";
       send(clamped);
     },
     // 收尾段（W-08）：比例满了但事情没完，那 ~5 秒此前对用户是「100% 还在转」。
