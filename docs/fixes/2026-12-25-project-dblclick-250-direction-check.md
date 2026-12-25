@@ -1,4 +1,4 @@
-# 方向检查：项目库双击重排与重复打开（nomi-collab#250）
+# 方向检查：项目库双击重排与重复打开（#250）
 
 **这一处的全图在哪**：表外（项目库卡片点击 → `NomiStudioApp.openProject` → `hydrateProject` → `surfaceEpoch.commitCanvasRead` / `assertCurrent` → `markLibraryUsed`）。
 
@@ -10,7 +10,7 @@
 
 | 提交 / bug | 直接原因 | 类 |
 |---|---|---|
-| `nomi-collab#250` 双击项目卡误开邻卡 / 竞态 | `ProjectLibraryPage.openProject` 调 `onOpenProject` 后立刻 `markLibraryUsed('project', projectId)`，触发 `nomi-library-usage-changed` 重排卡片；同时 `NomiStudioApp.openProject` 未拦同一项目的重复在飞点击 | 副作用写入早于提交边界 + 入口缺少同身份幂等锁（铁律 ⑫） |
+| `#250` 双击项目卡误开邻卡 / 竞态 | `ProjectLibraryPage.openProject` 调 `onOpenProject` 后立刻 `markLibraryUsed('project', projectId)`，触发 `nomi-library-usage-changed` 重排卡片；同时 `NomiStudioApp.openProject` 未拦同一项目的重复在飞点击 | 副作用写入早于提交边界 + 入口缺少同身份幂等锁（铁律 ⑫） |
 
 ### 2. 为什么这一类会一直出现
 
@@ -36,8 +36,8 @@
 ### 5. 这一整块归谁（P0）
 
 这一整块：项目打开生命周期（点击防重入 + 提交后记录最近使用）
-归谁：我们唯一的主人 `src/workbench/NomiStudioApp.tsx:299`（`hydrateProject` / `openProject`）
-我们哪里绕开了它：`src/workbench/library/ProjectLibraryPage.tsx:266` 在 `onOpenProject` 返回前直接调用了 `markLibraryUsed('project', projectId)`，而 `src/workbench/NomiStudioApp.tsx:374` 缺少同项目在飞锁。
+归谁：我们唯一的主人 `src/workbench/NomiStudioApp.tsx:301`（`hydrateProject` / `openProject`）
+我们哪里绕开了它：`src/workbench/library/ProjectLibraryPage.tsx:266` 在 `onOpenProject` 返回前直接调用了 `markLibraryUsed('project', projectId)`，而 `src/workbench/NomiStudioApp.tsx:381` 缺少同项目在飞锁。
 
 **成熟实现对照（必填）**　**L1** React 异步过渡/单一提交点模式（https://react.dev/reference/react/useRef ）；**L2** VS Code 最近打开工作区在窗口/工作区真正激活后才写入 history，不在列表点击回调提前重排（https://github.com/microsoft/vscode ）；**L3** 按钮防重复提交只在发起动作的唯一主人处维护 in-flight 状态，列表视图只派发意图。这里涉及项目切换的领域语义（`ProjectHydrationEpoch` 顶替与 `useProjectNotificationTarget` 外部跳转），因此收口在 `NomiStudioApp.tsx` 的既有单主人内，不引入额外库或第二份状态。
 
