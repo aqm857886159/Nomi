@@ -35,19 +35,18 @@ export const useAssetImportProgressStore = create<AssetImportProgressState>((set
   byNode: {},
   settled: {},
   report: (nodeId, progress) => set((state) => {
-    // copiedBytes === 0 是一次新导入的开场白（含「重试导入」），它把上一轮的收尾标记抹掉。
-    if (progress.copiedBytes === 0) {
+    // 只有开场事件代表一次新导入。转换从零开始时仍属于同一轮，沿用已有预览。
+    if (progress.phase === 'preparing' && progress.copiedBytes === 0) {
       const settled = { ...state.settled }
       delete settled[nodeId]
       return { settled, byNode: { ...state.byNode, [nodeId]: progress } }
     }
     if (state.settled[nodeId]) return state
     const previous = state.byNode[nodeId]
-    // 进度只许涨：乱序到达的旧字节数不该把已经长出来的马赛克缩回去。
-    if (previous && previous.copiedBytes > progress.copiedBytes) {
-      return { byNode: { ...state.byNode, [nodeId]: { ...progress, copiedBytes: previous.copiedBytes, previewUrl: progress.previewUrl ?? previous.previewUrl } } }
-    }
-    return { byNode: { ...state.byNode, [nodeId]: { ...progress, previewUrl: progress.previewUrl ?? previous?.previewUrl } } }
+    // 只在同一阶段内比较进度。复制和转换的分母不同。
+    const copiedBytes = previous && previous.phase === progress.phase
+      ? Math.max(previous.copiedBytes, progress.copiedBytes) : progress.copiedBytes
+    return { byNode: { ...state.byNode, [nodeId]: { ...progress, copiedBytes, previewUrl: progress.previewUrl ?? previous?.previewUrl } } }
   }),
   clear: (nodeId) => set((state) => {
     const byNode = { ...state.byNode }
