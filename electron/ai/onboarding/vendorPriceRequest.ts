@@ -83,6 +83,7 @@ export const PRICE_UNQUOTABLE_KEYS: Readonly<Record<string, string>> = {
   audio_setting: '声音来源选项，文档未明写是否改价（origin 需带参考视频），仅作粗估',
   output_format: '除已核计费页的模型外未核过各模型输出格式是否改价',
   nsfw_check: '计费文档说不清开启后审核费：只有 false 不调用审核接口（priceQueryFromFinalRequest 里单独放行）；已核模型已按模型登记',
+  enable_gif: 'Veo 3.1 GIF 输出开关（与 1080p/4k 互斥）：只有 false 为官方默认输出（priceQueryFromFinalRequest 里单独放行）',
   return_last_frame: '除已核模型外未核过计费页',
   mode: 'std / pro 档位仅用于匹配公开参考价',
   grounding: '联网检索开关，计费页未核过',
@@ -353,6 +354,7 @@ export function priceQueryFromFinalRequest(final: FinalPriceRequest | SnapshotOn
     || (key === 'source_task_id' && rendered !== null && modelId !== body.model)
     || (key === 'background' && kind === 'image' && body.background === 'auto')
     || (key === 'nsfw_check' && body.nsfw_check === false)
+    || (key === 'enable_gif' && body.enable_gif === false)
   const row = resolvedSnapshot && resolvedSnapshot.models[snapshotModelId(resolvedSnapshot, modelId)]
   const roughOnly = (row?.billing === 'tiered' || row?.billing === 'token') && row.roughEstimate
   if (!rendered && !roughOnly) return { reason: 'not-listed' }

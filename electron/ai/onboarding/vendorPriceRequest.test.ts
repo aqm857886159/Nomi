@@ -137,7 +137,8 @@ describe('image-to-video prices use the final image count and the selected input
   it('honors the published input tier even in isolation from the mode option', () => {
     const fields = { resolution: '720p', image_with_roles: frames }
     expect(price('happywan', fields).quote).toMatchObject({ kind: 'lower-bound' })
-    expect(price('happywan-prime', fields).quote).toMatchObject({ kind: 'rough', basis: 'input-media-assumed' })
+    // 2026-12-25 核对 APIMart 价目：happywan-prime 新增 billing_tiers（4K-HDR / 4K-HDR-input），归一为分档参考价。
+    expect(price('happywan-prime', fields).quote).toMatchObject({ kind: 'rough', basis: 'official-tier' })
   })
 
   it.each(['wan3.0-video', 'wan3.0-video-prime'])('keeps %s frame pricing formal and video references outside the budget', modelKey => {

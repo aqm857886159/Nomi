@@ -450,6 +450,7 @@ export const enModelDisplayText: Readonly<Record<string, string>> = {
   '纯文字生成 3–45 秒视频，带声音': 'Generate a 3–45 second video with audio from text',
   '联网搜索': 'Web search',
   '提交前内容审核': 'Content moderation before submit',
+  'GIF 输出': 'GIF output',
   '源视频 + 提示词改写；可带参考图 / 音频；输出长度跟随源视频': 'Source video + prompt rewrite; reference images / audio allowed; output length follows the source video',
   '源视频（3–20 秒）+ 提示词改写，可带最多 10 张参考图；声音重新生成': 'Source video (3–20 s) + prompt rewrite, up to 10 reference images; audio is regenerated',
   '源视频向前 / 向后延长；比例跟随源视频': 'Extend the source video forward / backward; aspect ratio follows the source video',

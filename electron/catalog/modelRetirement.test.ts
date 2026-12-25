@@ -42,7 +42,7 @@ describe("下架表门岗", () => {
 
   it("反例：curated 里还在的现役行不是下架行（门岗不误伤）", () => {
     expect(retiredModelFor("apimart", "gemini-3.8-flash")).toBeUndefined();
-    expect(retiredModelFor("kie", "suno-v5.5")).toBeUndefined();
+    expect(retiredModelFor("kie", "kling-3.0")).toBeUndefined();
     expect(retiredModelFor("apimart", "gpt-image-2.5-flare")).toBeUndefined();
   });
 });
@@ -75,7 +75,7 @@ describe("2026-12-05 那一批：老装机摘行回放", () => {
       expect(first.state.mappings.find((mp) => mp.id.startsWith("seed-") && mp.vendorKey === row.vendorKey && mp.modelKey === row.modelKey)).toBeUndefined();
     }
     expect(first.state.mappings.find((mp) => mp.id === "user-my-nano-banana")).toBeTruthy();
-    expect(first.state.models.find((m) => m.vendorKey === "kie" && m.modelKey === "suno-v5.5")).toBeTruthy();
+    expect(first.state.models.find((m) => m.vendorKey === "kie" && m.modelKey === "kling-3.0")).toBeTruthy();
     const again = applyBuiltinSeeds(first.state, NOW);
     expect(again.changed).toBe(false);
   });

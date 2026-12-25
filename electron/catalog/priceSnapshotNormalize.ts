@@ -104,6 +104,7 @@ const BASE_RESOLUTIONS: Readonly<Record<string, readonly string[]>> = {
 // 2026-12-20 核对各模型 generation.md。省略字段时的固定规格和开启后尚未核价的开关。
 const REQUEST_RULES: Readonly<Record<string, Pick<SnapshotUnitRow, "defaultResolution" | "defaultDurationSec" | "unquotableFlags">>> = {
   "kling-v4-flash": { defaultResolution: "720p" },
+  "muse-image-ext": { defaultResolution: "1k" },
   "muse-video-ext": { defaultResolution: "720p", defaultDurationSec: 10 },
   "nano-banana-3-ext": { unquotableFlags: ["google_search", "image_search"] },
   "happywan": { unquotableFlags: ["return_last_frame"] },

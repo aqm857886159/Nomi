@@ -81,7 +81,6 @@ import { modelHasPublishedExecution } from "../shared/modelPublication";
 import { operationSelectsArchetypeWireModel, withoutArchetypeWireModel } from "../shared/modelArchetypes/wireModelIdentity";
 import { builtinVendorKeyOfKey } from "../shared/builtinVendorIdentity";
 import { GEMINI_OMNI_11_MAPPINGS, GEMINI_OMNI_11_MODEL_SEED } from "./kieGeminiOmni11";
-import { KIE_SUNO_MUSIC_MAPPINGS, KIE_SUNO_MUSIC_MODEL_SEED, KIE_SUNO_SFX_MAPPING, KIE_SUNO_SFX_MODEL_SEED } from "./kieSunoAudio";
 import { METASO_VENDOR_SEED } from "./metasoVendor";
 import { METASO_VIDEO_MODELS } from "./metasoVideos";
 import { METASO_IMAGE_MODELS } from "./metasoImages";
@@ -131,8 +130,6 @@ const KIE_CURATED_MODELS: CuratedModel[] = [
   // 通用图片放大（Topaz / Recraft，2026-10-06）：浮条「高清」按能力找到它们。
   ...KIE_UPSCALE_MODELS.map((m) => ({ modelKey: m.modelKey, labelZh: m.labelZh, kind: "image" as const, archetypeId: m.archetypeId })),
   { ...GEMINI_OMNI_11_MODEL_SEED, archetypeId: "gemini-omni-1.1" },
-  { ...KIE_SUNO_MUSIC_MODEL_SEED, archetypeId: "suno-v5.5" },
-  { ...KIE_SUNO_SFX_MODEL_SEED, archetypeId: "suno-sfx-v5.5" },
 ];
 
 /** kie 的 curated mapping（单源；create/query/statusMapping = 代码所有，强制对账）。 */
@@ -163,8 +160,6 @@ const KIE_CURATED_MAPPINGS: CuratedMapping[] = [
     })),
   ),
   ...GEMINI_OMNI_11_MAPPINGS,
-  ...KIE_SUNO_MUSIC_MAPPINGS,
-  KIE_SUNO_SFX_MAPPING,
 ];
 
 /** apimart 的 curated 模型 + mapping，从单源 APIMART_IMAGE_MODELS / APIMART_VIDEO_MODELS 派生。 */

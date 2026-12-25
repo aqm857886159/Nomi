@@ -6,6 +6,8 @@ import { applyParamMap } from "./paramTranslate";
 import { modeSlotReach } from "./referenceReachability";
 import { applyHeadlessParamDefaults, taskTemplateParams } from "./taskParams";
 import { modelReferenceSelection } from "./modelCatalogListing";
+import { applyRequestTransformSync } from "../tasks/requestTransforms";
+import { resolveModelArchetype } from "../shared/modelArchetypes";
 import type { ArchetypeMode } from "../shared/modelArchetypes/types";
 
 const REF = "https://assets.example.com/shared-contract";
@@ -101,13 +103,13 @@ describe("APIMart curated video profiles stay aligned across shared planning and
   });
 });
 
-describe("APIMart generation documents checked 2026-12-06", () => {
+describe("APIMart generation documents checked 2026-12-25", () => {
   const profile = (key: string) => candidates.find((candidate) => candidate.modelKey === key)!.archetype;
   const controls = (key: string) => profile(key).modes.find((mode) => mode.id === "t2v")!.params;
 
   it("uses the documented output tiers and audio keys in both Kling request mappings", () => {
     const mode = controls("kling-v3").find((control) => control.key === "mode");
-    expect(mode?.defaultValue).toBe("pro");
+    expect(mode?.defaultValue).toBe("std");
     expect(mode?.options.map(({ value, outputResolution }) => [value, outputResolution])).toEqual([
       ["std", "720p"], ["pro", "1080p"], ["4k", "4K"],
     ]);
@@ -136,5 +138,28 @@ describe("APIMart generation documents checked 2026-12-06", () => {
     const ref = profile("MiniMax-H3").modes.find((mode) => mode.id === "ref")!;
     expect(ref.slots.map(({ inputKey, max }) => [inputKey, max])).toEqual([["image_urls", 9], ["video_urls", 3], ["audio_urls", 3]]);
     expect(ref.slots.find((slot) => slot.kind === "audio_ref")?.requiresAnyOf).toEqual(["image_ref", "video_ref"]);
+  });
+
+  it("gates veo3.1-lite to t2v only and omits forbidden wire keys on lite requests", () => {
+    const model = { modelKey: "veo3.1-fast", vendorKey: "apimart", meta: { archetypeId: "veo-3.1" } };
+    const lite = resolveModelArchetype(model, { variant: { variantId: "lite", modelId: "veo3.1-lite" } })!;
+    expect(lite.modes.map((m) => m.id)).toEqual(["t2v"]);
+    const fast = resolveModelArchetype(model, { variant: { variantId: "fast", modelId: "veo3.1-fast" } })!;
+    expect(fast.modes.map((m) => m.id)).toEqual(["t2v", "reference", "frame"]);
+
+    const liteBody = applyRequestTransformSync("apimart-veo31-contract", {
+      model: "veo3.1-lite", prompt: "hi", generation_type: "frame", image_urls: ["https://example.com/a.png"], official_fallback: true,
+    }) as Record<string, unknown>;
+    expect(liteBody).toEqual({ model: "veo3.1-lite", prompt: "hi" });
+
+    const liteExtBody = applyRequestTransformSync("apimart-veo31-contract", {
+      model: "veo3.1-lite-ext", prompt: "hi", generation_type: "reference", image_urls: ["https://example.com/a.png"], official_fallback: false,
+    }) as Record<string, unknown>;
+    expect(liteExtBody).toEqual({ model: "veo3.1-lite-ext", prompt: "hi" });
+
+    const fastBody = applyRequestTransformSync("apimart-veo31-contract", {
+      model: "veo3.1-fast", prompt: "hi", generation_type: "frame", image_urls: ["https://example.com/a.png"],
+    }) as Record<string, unknown>;
+    expect(fastBody).toMatchObject({ model: "veo3.1-fast", generation_type: "frame", image_urls: ["https://example.com/a.png"] });
   });
 });

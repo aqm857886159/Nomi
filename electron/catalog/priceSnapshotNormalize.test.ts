@@ -56,10 +56,8 @@ describe("normalizeApimartModel", () => {
     expect(tokensPerSecond(1280, 720) * 11.7e-6).toBeCloseTo(0.25272, 8);
     expect(tokensPerSecond(1920, 1080) * 12.8e-6).toBeCloseTo(0.62208, 8);
     expect(tokensPerSecond(3840, 2160) * 5.2e-6).toBeCloseTo(1.01088, 8);
-    // 入仓快照行 = 归一结果（只多一个单行取价日期）。
-    const { quoteSource, ...committed } = priceSnapshot.vendors.apimart.models["seedance-2-6"] as Record<string, unknown>;
-    expect(quoteSource).toMatchObject({ asOf: "2026-12-20" });
-    expect(committed).toEqual(normalized);
+    // 入仓快照行 = 归一结果（2026-12-25 全量刷新后并入顶层 apimart.asOf，不再留单行 quoteSource）。
+    expect(priceSnapshot.vendors.apimart.models["seedance-2-6"]).toEqual(normalized);
   });
   it("a tiered video model that is not doc-verified stays tiered (never guessed into a per-second price)", () => {
     const source = recorded.models["doubao-seedance-2.5"];
@@ -159,7 +157,7 @@ describe("normalizeApimartModel", () => {
     expect(result).toHaveProperty("roughEstimate.defaultTier", defaultTier);
     expect(result).not.toHaveProperty("roughEstimate.unitRates.*");
   });
-  it("matches the default tiers and rates of all 17 token and 13 tiered rows", () => {
+  it("matches the default tiers and rates of all 17 token and 16 tiered rows", () => {
     const rows = parsePriceSnapshot(priceSnapshot).vendors.apimart!.models;
     const defaults: Record<string, [string, number]> = {};
     const counts = { token: 0, tiered: 0 };
@@ -172,7 +170,7 @@ describe("normalizeApimartModel", () => {
       expect(perCall === true, id).toBe(id === "MiniMax-H3-Context-IR" || id === "Omni-Flash-Ext");
       defaults[id] = [defaultTier, unitRates[defaultTier]!];
     }
-    expect(counts).toEqual({ token: 17, tiered: 13 });
+    expect(counts).toEqual({ token: 17, tiered: 16 });
     expect(defaults).toEqual({
       "MiniMax-H3-Context-IR": ["*", 0.1],
       "Omni-Flash-Ext": ["720p-6s", 0.3],
@@ -186,6 +184,7 @@ describe("normalizeApimartModel", () => {
       "gemini-omni-1.2-flash": ["720p", 0.06],
       "gemini-omni-flash-preview": ["720p", 0.088],
       "gpt-image-2-official": ["1:1", 0.00488],
+      "happywan-prime": ["720p", 0.1285712],
       "kling-v2-6": ["std", 0.0368],
       "kling-v2-6-motion-control": ["std", 0.05712],
       "kling-v3": ["std", 0.0672],
@@ -200,7 +199,9 @@ describe("normalizeApimartModel", () => {
       "minimax-h3-image-highspeed": ["1k", 0.04],
       "pixverse-v6": ["720p", 0.032],
       "pixverse-v6-max": ["720p", 0.0391112],
+      "pixverse-v7": ["720p", 0.0568],
       "seedance-2-5-flash": ["720p", 0.14192],
+      "seedance-2-6-flash": ["720p", 0.081216],
       "veo3.1-fast-official": ["720p", 0.064],
       "veo3.1-quality-official": ["720p", 0.16],
       "wan2.6-i2v-flash": ["720p", 0.0168],
