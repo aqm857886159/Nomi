@@ -9,6 +9,7 @@ import type { CanvasShotSettledNotice } from '../../../../electron/shared/canvas
 import { landTaskResults } from './landTaskResults'
 import { readTaskSettlementErrorMeta } from './catalogTaskResultParse'
 import { isNodeSubmitInFlight, trackActiveCanvasRun } from './nodeSubmitInFlight'
+import { hasRecoveryCard, recoveryTaskId } from './retrievalRecovery'
 import { narrateProgress } from '../../observability/narrate'
 import { resolveGenerationReferences } from './generationReferenceResolver'
 import { asTrimmedString, resolveTaskKind, selectedModelKey, selectedVendor } from './catalogTaskResolve'
@@ -39,7 +40,7 @@ function buildRecoverPayload(nodeId: string): { taskId: string; vendor: string; 
   const state = useGenerationCanvasStore.getState()
   const node = state.nodes.find((candidate) => candidate.id === nodeId)
   if (!node) return null
-  const taskId = asTrimmedString(node.runs?.[0]?.taskId) || asTrimmedString(node.progress?.taskId)
+  const taskId = recoveryTaskId(node)
   const vendor = selectedVendor(node)
   if ((!taskId && !node.runs?.[0]?.id) || !vendor) return null
   // 用同一套 reference 解析还原原始 granular kind（image_to_video vs text_to_video…），
@@ -262,13 +263,9 @@ export async function resumeRecoverableProjectTasks(
   const candidates = useGenerationCanvasStore.getState().nodes.filter((node) => {
     if (isNodeSubmitInFlight(node.id) || reconcileNodes.has(node.id)) return false
     const latestRun = node.runs?.[0]
-    if (node.status !== 'recoverable' && latestRun?.status !== 'recoverable') return false
+    if (!hasRecoveryCard(node)) return false
     if (`${node.error || ''} ${latestRun?.error || ''}`.includes('submission-unknown')) return false
-    return Boolean(
-      asTrimmedString(latestRun?.taskId)
-      || asTrimmedString(node.progress?.taskId)
-      || openTaskNodes.has(node.id),
-    )
+    return Boolean(recoveryTaskId(node) || openTaskNodes.has(node.id))
   })
   if (candidates.length === 0) return
   const workerCount = Math.max(1, Math.min(options?.concurrency ?? MAX_AUTO_RESUME_CONCURRENCY, candidates.length))

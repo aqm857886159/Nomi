@@ -38,6 +38,18 @@ beforeEach(async () => {
  vi.spyOn(useSpendConfirmStore.getState(), 'requestConfirm').mockResolvedValue(true)
 })
 afterEach(() => { session.dispose(); vi.restoreAllMocks() })
+it('a saved recovery card without an open marker asks before the next paid click and stays retrievable on decline', async () => {
+ const node = store().addNode({ kind: 'image', prompt: 'saved order' })
+ store().appendNodeRun(node.id, { id: 'legacy', status: 'recoverable', projectId: 'project-a', taskId: 'saved-task' })
+ store().setNodeStatus(node.id, 'recoverable')
+ const before = structuredClone(store().nodes.find(value => value.id === node.id))
+ const request = vi.mocked(useSpendConfirmStore.getState().requestConfirm).mockResolvedValue(false)
+ expect(await confirmAndRunNode(node.id, { initiator: 'user' })).toBe('declined')
+ expect(request).toHaveBeenCalledOnce()
+ expect(calls.execute).not.toHaveBeenCalled()
+ expect(store().nodes.find(value => value.id === node.id)).toEqual(before)
+})
+
 it('F3/F12: opening confirmation changes neither the original runs nor the free recovery state', async () => {
  vi.mocked(useSpendConfirmStore.getState().requestConfirm).mockResolvedValue(false)
  const id = add(); const before = structuredClone(store().nodes.find(node => node.id === id)!)

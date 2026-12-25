@@ -2,7 +2,7 @@ import { canvasRunRecordIdOf, openCanvasRuns } from "../productionRun/canvasShot
 import type { ProductionRunRepository } from "../productionRun/productionRunRepository";
 import type { ProductionRun } from "../productionRun/productionRunTypes";
 import type { CanvasAdmission } from "./canvasResendDecision";
-import { blockingReason, latestJob, stalledScriptJob } from "./canvasShotResult";
+import { blockingReason, latestJob, unretrievedJob } from "./canvasShotResult";
 import { consentedDraft } from "./canvasShotRunApi";
 
 type AdmissionSources = {
@@ -12,7 +12,7 @@ type AdmissionSources = {
   settledOutside: (projectRoot: string, runId: string, run: ProductionRun | null) => void;
 };
 
-/** 画布占用和再发确认从同一次读取取数。已停住的脚本只参与再发判断，不冒充还在跑的任务。 */
+/** 画布占用和再发确认从同一次读取取数。尚未取到的结果只参与再发判断，不列入在途任务。 */
 export function createCanvasAdmissionReader({ identity, repository, nodesInFlight, settledOutside }: AdmissionSources) {
   function readCanvasAdmissions(input: { projectId: string; nodeId?: string }, projectRoot = identity(input.projectId).projectRoot) {
     const { projectId, nodeId } = input;
@@ -29,8 +29,8 @@ export function createCanvasAdmissionReader({ identity, repository, nodesInFligh
       const reason = pending ? "in_flight" : consentedDraft(run) ? null : blockingReason(run);
       if (!reason) {
         if (!consentedDraft(run)) settledOutside(projectRoot, runId, run);
-        const stalled = stalledScriptJob(run);
-        if (stalled && run?.origin.nodeId === nodeId) entries.push({ runId, jobId: stalled.jobId, reason: "script_stalled" });
+        const unretrieved = unretrievedJob(run);
+        if (unretrieved && run?.origin.nodeId === nodeId) entries.push({ runId, jobId: unretrieved.jobId, reason: "unretrieved" });
         continue;
       }
       const job = run ? latestJob(run) : undefined;
@@ -44,7 +44,7 @@ export function createCanvasAdmissionReader({ identity, repository, nodesInFligh
   }
 
   function canvasOpenRuns(input: { projectId: string; nodeId?: string }) {
-    return readCanvasAdmissions(input).filter(entry => entry.reason !== "script_stalled");
+    return readCanvasAdmissions(input).filter(entry => entry.reason !== "unretrieved");
   }
 
   return { readCanvasAdmissions, canvasOpenRuns };

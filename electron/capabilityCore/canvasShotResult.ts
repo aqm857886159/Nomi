@@ -1,5 +1,5 @@
-import { latestJobForShot as latestJob } from '../shared/productionShotJobs'
-import { OUTPUT_RETRIEVAL_FAILED } from '../productionRun/productionRunTypes'
+import { jobEndedAfterProviderAnswer, latestJobForShot as latestJob } from '../shared/productionShotJobs'
+import { jobAwaitsRetrieval } from '../shared/productionShotPhase'
 export { latestJob }
 import { productionJobOpenAs } from '../shared/productionJobOpenAs'
 /** 画布单镜从 Run 账本读出来的那一份结果：最新一笔作业、它的产物、交回渲染层的形状。只读，不写账本。 */
@@ -83,12 +83,16 @@ export function failedResult(job: ProductionJob, kind: string, projectRoot?: str
   };
 }
 
-/** An answered script with no query route is terminal, but repeating it is another paid action.
- * Keep the existing index entry until a confirmed replacement actually reaches submission. */
-export function stalledScriptJob(run: ProductionRun | null): ProductionJob | undefined {
+/** Not running does not mean free to replace. Keep the exact job until pickup or a confirmed replacement. */
+export function unretrievedJob(run: ProductionRun | null): ProductionJob | undefined {
   const job = run && latestJob(run);
-  return job?.status === "needs_attention" && job.errorCode === OUTPUT_RETRIEVAL_FAILED && !job.providerTaskId
-    && job.scriptWritesAnswered === true ? job : undefined;
+  return job && (jobAwaitsRetrieval(job) || jobEndedAfterProviderAnswer(job)) ? job : undefined;
+}
+
+/** Only the original completed-write evidence can identify this terminal script result. */
+export function stalledScriptJob(run: ProductionRun | null): ProductionJob | undefined {
+  const job = unretrievedJob(run);
+  return job && !job.providerTaskId && job.scriptWritesAnswered === true ? job : undefined;
 }
 
 /** 同节点还有一笔没收尾：在路上的说「还在生成」，可能已扣钱、结果不明的说「先去核对」。 */

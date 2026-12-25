@@ -30,7 +30,7 @@ import { logWarn } from "../logging/logger";
 import type { ApprovalReceiptAuthority } from "./approvalReceipt";
 import { canvasProviderId, canvasResult } from "./canvasTransportProvider";
 import type { CanvasTaskResult, CanvasWireRequest } from "./canvasTransportProvider";
-import { blockingReason, failedResult, latestJob, readyArtifacts, readSettledCanvasResult, stalledScriptJob } from "./canvasShotResult";
+import { blockingReason, failedResult, latestJob, readyArtifacts, readSettledCanvasResult, unretrievedJob } from "./canvasShotResult";
 import { createCanvasShotSettledBell, type CanvasShotSettledBellDeps } from "./canvasShotSettledBell";
 import type { CanvasScopeStamp } from "../shared/canvas/canvasNodeScopeSnapshot";
 import { freezeCanvasExecutionContract } from "./executionContract";
@@ -186,11 +186,11 @@ export function createCanvasShotRuns(deps: CanvasShotDeps) {
     const blocked = resend.firstBlocked(open, input, trusted);
     if (blocked) {
       if (blocked.reason === "needs_reconcile") throw coded("production_shot_claimed: needs_reconcile", "production_shot_claimed", "needs_reconcile");
-      if (blocked.reason === "script_stalled") throw coded("node_generation_in_flight: resend_confirmation_required", "node_generation_in_flight", "resend_confirmation_required");
+      if (blocked.reason === "unretrieved") throw coded("node_generation_in_flight: resend_confirmation_required", "node_generation_in_flight", "resend_confirmation_required");
       throw coded(`node_generation_in_flight: ${input.nodeId}`, "node_generation_in_flight", "in_flight");
     }
     for (const entry of open) {
-      if (entry.reason === "script_stalled") continue;
+      if (entry.reason === "unretrieved") continue;
       markCanvasRunSettled(projectRoot, entry.runId);
       leases.delete(entry.runId);
       nodesInFlight.get(`${input.projectId}\u0000${input.nodeId}`)?.delete(entry.runId);
@@ -198,7 +198,7 @@ export function createCanvasShotRuns(deps: CanvasShotDeps) {
     }
     // A denied preview, lost gesture or failed admission must not spend the earlier warning.
     return () => {
-      for (const entry of open) if (entry.reason === "script_stalled") markCanvasRunSettled(projectRoot, entry.runId);
+      for (const entry of open) if (entry.reason === "unretrieved") markCanvasRunSettled(projectRoot, entry.runId);
     };
   }
 
@@ -240,7 +240,7 @@ export function createCanvasShotRuns(deps: CanvasShotDeps) {
       logWarn("production-run", "canvas-shot-settle-failed", { runId }, error);
     }
     const after = repository().read(projectId, runId);
-    if (!blockingReason(after) && !stalledScriptJob(after)) markCanvasRunSettled(projectRoot, runId);
+    if (!blockingReason(after) && !unretrievedJob(after)) markCanvasRunSettled(projectRoot, runId);
     leases.delete(runId);
   }
 
@@ -282,7 +282,7 @@ export function createCanvasShotRuns(deps: CanvasShotDeps) {
         throw coded(`canvas_handover_mismatch: ${runId}`, "canvas_handover_mismatch", "handover_mismatch");
       let selected: readonly GenerationProvider[] | undefined;
       const selectProviders = () => selected ??= deps.providers();
-      const replaceStalled = assertNodeIdle(input, project, runId, Boolean(input.gesture && !consented && !link), selectProviders);
+      const replaceUnretrieved = assertNodeIdle(input, project, runId, Boolean(input.gesture && !consented && !link), selectProviders);
       const pending = nodesInFlight.get(nodeKey) ?? new Set<string>();
       pending.add(runId);
       nodesInFlight.set(nodeKey, pending);
@@ -434,11 +434,11 @@ export function createCanvasShotRuns(deps: CanvasShotDeps) {
         recordSettlement(error);
         wroteBack = true;
         // 明确拒绝 / 确定没发出去 / 答了没落下：已在 Run 里记成确定的失败，这一镜收尾；结果未知：标记留着，这个节点在核对前不许再点。
-        if (stalledScriptJob(after)) replaceStalled();
+        if (unretrievedJob(after)) replaceUnretrieved();
         if (after && !blockingReason(after)) settle(projectId, projectRoot, runId, job);
         throw error;
       }
-      replaceStalled();
+      replaceUnretrieved();
       writeBackHandOver({ projectId, link, canvasRunId: runId, settlement: { outcome: "accepted" }, executeOn, now });
       wroteBack = true;
       const receipt = canvasResult(started.rawReceipt) ?? {
@@ -627,7 +627,7 @@ export function createCanvasShotRuns(deps: CanvasShotDeps) {
     }
     const projectRoot = deps.resolveProjectRoot(projectId);
     const after = repository().read(projectId, runId);
-    if (projectRoot && !consentedDraft(after) && !blockingReason(after) && !stalledScriptJob(after)) markCanvasRunSettled(projectRoot, runId);
+    if (projectRoot && !consentedDraft(after) && !blockingReason(after) && !unretrievedJob(after)) markCanvasRunSettled(projectRoot, runId);
     return Boolean(withdrawn);
   }
   function handOff(projectId: string, runId: string): void {
