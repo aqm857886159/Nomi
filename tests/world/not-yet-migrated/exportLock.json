@@ -146,7 +146,6 @@
     "src/workbench/project/projectRepository.rename.test.ts",
     "src/workbench/project/projectRepository.workspace.test.ts",
     "src/workbench/project/useProjectWindowLifecycle.test.ts",
-    "src/workbench/project/workbenchProjectSession.hydration.test.ts",
     "src/workbench/project/workbenchProjectSession.persistence.test.ts",
     "src/workbench/project/workbenchProjectSession.saveReceipt.test.ts",
     "src/workbench/promptLibrary/useUserPrompts.behavior.test.tsx",

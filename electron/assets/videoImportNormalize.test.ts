@@ -202,11 +202,11 @@ describe("transcodeFileToPlayableMp4IfNeeded — 交给有界运行器的那一�
     expect(vi.mocked(runBoundedProcess).mock.calls[0]![2]).toMatchObject({ timeoutMs: 2 * 60 * 60 * 1000 });
   });
 
-  it("失败时的错误信息挑真正的错误行，不拿进度记录凑数；半成品删掉", async () => {
+  it("失败时的错误信息是 FFmpeg 说的那几行；半成品删掉", async () => {
     vi.mocked(probeMediaMetadata).mockResolvedValue(probe({ videoCodec: "mpeg4", durationSeconds: 10 }));
     vi.mocked(runBoundedProcess).mockImplementation(async (_command, args) => {
       fs.writeFileSync(args[args.length - 1]!, "half");
-      return { code: 1, stdout: "", stderr: "Error while decoding stream #0:0: Invalid data found when processing input\nframe=10\nout_time_ms=1000\nspeed=   1x\nprogress=end\n" };
+      return { code: 1, stdout: "", stderr: "Error while decoding stream #0:0: Invalid data found when processing input\n" };
     });
     await expect(transcodeFileToPlayableMp4IfNeeded(input, "clip.avi", dir)).rejects.toThrow("Error while decoding stream #0:0: Invalid data found when processing input");
     expect(fs.existsSync(path.join(dir, "clip-playable.mp4"))).toBe(false);

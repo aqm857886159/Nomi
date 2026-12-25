@@ -1,15 +1,17 @@
+import type { CategoryViewports } from '../../electron/shared/canvas/canvasViewports'
 import type { LibraryPrompt } from './api/promptLibraryApi'
 import { applyStoryboardPlanProjection } from './creation/storyboard/exec/applyStoryboardPlanProjection'
 import equal from 'fast-deep-equal'
 import { create } from 'zustand'
 import { subscribeWithSelector } from 'zustand/middleware'
+import i18n from '../i18n'
 import { clampAssistantWidth } from './assistantWidthBounds'
 import { commitTimelineEdit, liveTimeline } from './timeline/timelineCommit'
 import { clipsOfNodes, stashDetachedClips, takeDetachedClips, type DetachedClips } from './timeline/timelineDetachedClips'
 import { applyRegeneratedResultToClip } from './generationCanvas/model/buildClipFromGenerationNode'
 import type { GenerationNodeResult } from './generationCanvas/model/generationCanvasTypes'
 import { clampCenter, clampScale, type Vec2 } from './timeline/overlayTransform'
-import { DEFAULT_TEXT_CLIP_SECONDS, defaultTextForStyle } from './timeline/textLayout'
+import { DEFAULT_TEXT_CLIP_SECONDS } from './timeline/textLayout'
 import type { TextFontId } from './timeline/textFonts'
 import { resolveCompositionAspect, type CompositionQuality, type CompositionResolution } from './timeline/composition'
 import type { TimelineClip, TimelineTextStyle, TimelineTransition } from './timeline/timelineTypes'
@@ -48,7 +50,7 @@ export type WorkspaceMode = (typeof WORKSPACE_MODES)[number]
 
 export type PlayheadUpdateSource = 'seek' | 'playback'
 
-type GraphViewport = { zoom: number; offset: { x: number; y: number } }
+export type GraphViewport = CategoryViewports[string] & { automatic?: true }
 
 export type ProjectAgentReference = Readonly<{
   id: string
@@ -473,7 +475,7 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
     const id = String(nodeId || '').trim()
     const operations = (id ? state.timeline.tracks.flatMap(track => track.clips) : []).flatMap((current) => {
       const clip = current.sourceNodeId === id ? applyRegeneratedResultToClip(current, result, state.timeline.fps) : current
-      return clip === current ? [] : [{ kind: 'set-source' as const, clipId: current.id, clip }]
+      return clip === current ? [] : [{ kind: 'replace' as const, clipId: current.id, clip, regenerated: true as const }]
     })
     return commitTimelineEdit(state, operations, { undoable: false }) ?? state
   }),
@@ -544,7 +546,8 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
     set((state) => {
       const start = clampInteger(startFrame, 0)
       const endFrame = start + Math.max(1, Math.round(DEFAULT_TEXT_CLIP_SECONDS * state.timeline.fps))
-      const edit = commitTimelineEdit(state, [{ kind: 'text', action: 'add', id, text: defaultTextForStyle(style), style, startFrame: start, endFrame }])
+      const text = i18n.t(style === 'title' ? 'timelineEditor.defaultTitleText' : 'timelineEditor.defaultSubtitleText')
+      const edit = commitTimelineEdit(state, [{ kind: 'text', action: 'add', id, text, style, startFrame: start, endFrame }])
       return edit ? { ...edit, selectedTextClipId: id, selectedTimelineClipIds: [] } : state
     })
     return id
@@ -552,7 +555,7 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
   updateTimelineTextClip: (id, text) =>
     set(state => commitTimelineEdit(state, [{ kind: 'text', action: 'edit', clipId: id, text }]) ?? state),
   retimeTimelineTextClip: (id, startFrame, endFrame) =>
-    set(state => commitTimelineEdit(state, [{ kind: 'text', action: 'time', clipId: id, startFrame, endFrame }], { whileDragging: true }) ?? state),
+    set(state => commitTimelineEdit(state, [{ kind: 'text', action: 'edit', clipId: id, startFrame, endFrame }], { whileDragging: true }) ?? state),
   removeTimelineTextClip: (id) => set(state => ({
     ...commitTimelineEdit(state, [{ kind: 'text', action: 'remove', clipId: id }]),
     selectedTextClipId: state.selectedTextClipId === id ? '' : state.selectedTextClipId,
@@ -564,10 +567,10 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
   },
   updateTimelineTextClipTransform: (id, { position, scale }) => set(state => {
     const layout = { ...(position ? { position: clampCenter(position) } : {}), ...(scale === undefined ? {} : { scale: clampScale(scale) }) }
-    return commitTimelineEdit(state, [{ kind: 'text', action: 'layout', clipId: id, ...layout }], { whileDragging: true }) ?? state
+    return commitTimelineEdit(state, [{ kind: 'text', action: 'edit', clipId: id, ...layout }], { whileDragging: true }) ?? state
   }),
   updateTimelineTextClipFont: (id, fontFamily) =>
-    set(state => commitTimelineEdit(state, [{ kind: 'text', action: 'layout', clipId: id, fontFamily }]) ?? state),
+    set(state => commitTimelineEdit(state, [{ kind: 'text', action: 'edit', clipId: id, fontFamily }]) ?? state),
   ...createTimelineClipWritesSlice(set, get, store),
 })))
 

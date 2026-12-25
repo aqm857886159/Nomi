@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { emitProductionCanvasSignal, routeProductionCanvasSignal, subscribeProductionCanvasSignals, type ProductionCanvasSignal } from '../../production/productionCanvasSignals'
+import { throughDisk } from './testSupport/canvasEventDisk'
 import { useGenerationCanvasStore } from './generationCanvasStore'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import * as rendererLog from '../../../desktop/rendererLog'
@@ -128,7 +129,7 @@ describe('production canvas history signals', () => {
     const error = vi.spyOn(rendererLog, 'logRendererError').mockImplementation(() => {})
     useGenerationCanvasStore.setState({ projectId: null, nodes: [], edges: [], groups: [] })
     expect(() => useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [makeNode('invalid-load')], edges: [], groups: [] })).toThrow('project identity')
-    expect(() => useGenerationCanvasStore.getState().applyEventTail([{ type: 'canvas.node.added', payload: { node: makeNode('invalid-tail') } }])).toThrow('project identity')
+    expect(() => useGenerationCanvasStore.getState().applyEventTail(throughDisk([{ type: 'canvas.node.added', payload: { node: makeNode('invalid-tail') } }]))).toThrow('project identity')
     expect(useGenerationCanvasStore.getState().nodes).toEqual([])
     expect(error).toHaveBeenCalledWith('generation-canvas-project-identity-required', undefined, expect.objectContaining({ operation: 'load', nodeIds: 'invalid-load' }))
   })

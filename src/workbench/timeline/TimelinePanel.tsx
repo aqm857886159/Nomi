@@ -18,7 +18,7 @@ import { fitTimelineScale, frameToPixel, pixelToFrame, resolveTimelineRulerEndFr
 import { buildSnapPoints, resolveSnap, pixelThresholdToFrames, snapLabel } from './snapping'
 import { notify } from '../../ui/notificationPolicy'
 import { reportAdoptionOutcome } from '../adoption/adoptionReceipt'
-import { dispatchTimelineShortcut, executeTimelinePanelShortcutAction, registerTimelineHistoryShortcut, isTimelineShortcutsHelpKey, type TimelineShortcutAction } from './timelineShortcuts'
+import { dispatchTimelineShortcut, executeTimelinePanelShortcutAction, registerTimelineHistoryShortcut, isTimelineShortcutsHelpKey, isTimelineShortcutEditingTarget, type TimelineShortcutAction } from './timelineShortcuts'
 import { shortcutSurfaceMayHandle } from '../shortcutSurface'
 import { groupTimelineTransitionFeedbackByTrack } from './timelineVisualFeedback'
 import { TimelineContextMenu, type TimelineContextTarget } from './TimelineContextMenu'
@@ -26,6 +26,7 @@ import { TimelineShortcutsDialog } from './TimelineShortcutsDialog'
 import { TimelineToolbar } from './TimelineToolbar'
 import { openTimelineTransitionPicker } from './openTransitionPicker'
 import { useWatchTimelineFiles } from './timelineFiles'
+import { arrangedMessage } from './arrangeableShots'
 
 const WHEEL_ZOOM_FACTOR = 1.24
 
@@ -113,19 +114,14 @@ export default function TimelinePanel({ density = 'compact', regionLabel, showTe
     const { activeStoryboardId } = useWorkbenchStore.getState()
     void import('../generationCanvas/agent/sendStoryboardToTimeline').then(({ arrangeStoryboardToTimeline }) => {
       return arrangeStoryboardToTimeline(activeStoryboardId ? { storyboardDesignId: activeStoryboardId } : {}).then((result) => {
-        if (result.scopeError) {
-          presentFeedback(t('timelineEditor.storyboardScopeRequired'))
-          return
-        }
-        if (result.total === 0) {
-          presentFeedback(t('timelineEditor.noShots'))
+        // 没有可排的时候这一项点不了；点得了却一个都没排上，是那几镜的文件读不出来。
+        if (result.outcome.status === 'nothing_to_adopt') {
+          presentFeedback(t('timelineEditor.adoption.failedRecovered'))
           return
         }
         reportAdoptionOutcome(result.outcome, {
           level: 'inline', present: setFeedback,
-          successMessage: result.sent.length > 0
-            ? t('timelineEditor.arranged', { count: result.sent.length })
-            : undefined,
+          successMessage: result.sent.length > 0 ? arrangedMessage(result.sent.length) : undefined,
         })
       })
     }).catch((error: unknown) => presentFeedback(error instanceof Error ? error.message : t('timelineEditor.adoption.failedRecovered')))
@@ -311,14 +307,19 @@ export default function TimelinePanel({ density = 'compact', regionLabel, showTe
     <section
       ref={panelRef}
       data-shortcut-surface="timeline"
+      tabIndex={-1}
       onFocusCapture={() => useWorkbenchStore.getState().timelineHistory.activate()}
-      onPointerDownCapture={() => {
+      onPointerDownCapture={(event) => {
         setFeedback('')
         useWorkbenchStore.getState().timelineHistory.activate()
+        // 片段和把手会吃掉默认的取焦点，光标就留在聊天输入框里，接着按 ⌘Z 退的是打的字。
+        const { activeElement } = document
+        if (isTimelineShortcutEditingTarget(activeElement) && !event.currentTarget.contains(activeElement)
+          && event.currentTarget.contains(event.target as Node)) event.currentTarget.focus({ preventScroll: true })
       }}
       className={cn(
         'workbench-timeline',
-        'relative min-w-0 min-h-0 h-full grid grid-rows-[auto_minmax(0,1fr)]',
+        'relative min-w-0 min-h-0 h-full grid grid-rows-[auto_minmax(0,1fr)] outline-none',
         'bg-[var(--workbench-surface-solid)] border-t border-nomi-line-soft',
         'shadow-[0_-1px_0_var(--workbench-bevel)] overflow-hidden pb-2',
       )}
@@ -385,7 +386,7 @@ export default function TimelinePanel({ density = 'compact', regionLabel, showTe
         onDrop={() => setIncoming(null)}
       >
         {/* 内容层和最宽的一行一样宽、至少和看得见的一样高：播放头和吸附线一直画到底，标尺和行头钉得住。 */}
-        <div className="relative flex min-h-full w-max min-w-full flex-col">
+        <div className="relative flex min-h-full w-max min-w-full flex-col" data-timeline-content>
           <TimelineRuler contentRef={rulerContentRef} width={rulerWidth} fps={timeline.fps} scale={timeline.scale} onBeginScrub={beginScrub} />
           {/* 吸附辅助线（虚线 + 标签），仅拖动中临时出现 */}
           {snapGuide ? (

@@ -78,6 +78,27 @@ function buildTimeline(projectId, point = '') {
   ], textClips: [], transitions: point === 'trans-orphan' ? [{ fromClipId: 'clip-2', toClipId: 'clip-3', type: 'dissolve', durationFrames: 12 }] : [] }
 }
 
+/** 中断那一刻：留图，说清「预览」那个点上最上面是谁、页面多久才答话、之前被占住过多久。页面不答话也要把这几样写出来。 */
+async function sayWhereItStuck(win, point) {
+  const asked = Date.now()
+  const answer = (work) => Promise.race([work.catch((error) => error.message), new Promise((resolve) => setTimeout(resolve, stationTimeout({ operations: 1 }), '15 秒没答话'))])
+  const seen = await answer(win.evaluate(() => {
+    const button = document.querySelector('nav.nomi-stepper [data-mode="preview"]')
+    const { x, y, width, height } = button?.getBoundingClientRect() ?? {}
+    const top = button && document.elementFromPoint(x + width / 2, y + height / 2)
+    const busy = []
+    new PerformanceObserver((list) => {
+      for (const { startTime, duration } of list.getEntries()) busy.push([Math.round(startTime), Math.round(duration)])
+    }).observe({ type: 'longtask', buffered: true })
+    return new Promise((resolve) => setTimeout(() => {
+      resolve({ onTop: top?.outerHTML.slice(0, 240) ?? null, isPreview: Boolean(button?.contains(top)), now: Math.round(performance.now()), busiest: busy.sort((a, b) => b[1] - a[1]).slice(0, 5) })
+    }, 200))
+  }))
+  const answeredMs = Date.now() - asked
+  await answer(win.screenshot({ path: path.join(SHOT_DIR, `${LOCALE}-${SCHEME}-${point}-stuck.png`) }))
+  console.log(`STUCK ${point} ${JSON.stringify({ answeredMs, seen })}`)
+}
+
 async function withProject(point, body) {
   const projectId = `tldrag-${point}`
   const root = makeTempDir('nomi-tldrag-')
@@ -111,6 +132,9 @@ async function withProject(point, body) {
     await panel.locator('[data-testid="timeline-clip"]').first().waitFor({ state: 'visible' })
     await win.waitForTimeout(600)
     await body(makeKit(win, panel, point))
+  } catch (error) {
+    await sayWhereItStuck(win, point)
+    throw error
   } finally {
     await app.close().catch(() => {})
   }
