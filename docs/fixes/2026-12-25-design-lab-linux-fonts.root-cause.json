@@ -1,0 +1,53 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-25-design-lab-linux-fonts",
+  "problem_type": "Linux 视觉检查的字体安装耗尽整个任务预算",
+  "symptom": "Design Lab (Linux) orphan (3) 停在 Install fonts 超过 15 分钟，没开始量字。",
+  "direct_cause": "安装步骤没有独立超时。前一步 Chromium 安装还把全局 APT 等锁设为 300 秒，下载重试设为 3 次。实际卡在网络还是锁尚未确认。",
+  "class_root": "各工作流直接调用 apt-get，预算只约束整个任务。原工作流测试锁定了命令文本，漏查每次尝试的上限和失败出口。",
+  "affected_population": ["每片 Linux 孤字检查", "手动 Linux 截图实验"],
+  "scope_paths": [".github/workflows/quality-gate.yml", ".github/workflows/full-experience-run.yml", "scripts/ci-install-lab-fonts.sh"],
+  "entry_points": ["design-lab-orphan", "linux-visual-sample"],
+  "external_sources": [
+    {"kind":"official-doc","url":"https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idstepstimeout-minutes","checked_at":"2026-12-25","purpose":"步骤有独立的分钟级超时"}
+  ],
+  "invariants": ["评审者能在两分钟内看到字体就绪或明确失败。首次成功直接继续，首次超时允许重试一次，两次失败禁止用替代字体量字。"],
+  "invariant_owner_layer": {"layer":"scripts/ci-install-lab-fonts.sh","tests":["scripts/check-quality-gate-workflow.node-test.mjs"]},
+  "detected_by": "ci",
+  "recurrence_check_on": "2027-01-25",
+  "doors": [
+    {"kind":"write","path":".github/workflows/quality-gate.yml","symbol":"design-lab-orphan"},
+    {"kind":"write","path":".github/workflows/full-experience-run.yml","symbol":"linux-visual-sample"}
+  ],
+  "door_reduction": {"before":2,"after":2,"why_not":"自动孤字检查和手动定版截图有不同的触发条件和字体版本，安装命令和预算共用。"},
+  "generality_proof": "两个入口都走同一条有限重试路径。每次由执行 apt 的用户计时，覆盖等锁、下载和安装，外层步骤限制总耗时。",
+  "shared_boundaries": [{"path":"scripts/ci-install-lab-fonts.sh","symbol":"install_fonts","responsibility":"限制每次安装的时间和总次数，保留第二次失败码。"}],
+  "same_class_entry_points": [
+    {"path":".github/workflows/quality-gate.yml","entry_point":"design-lab-orphan","disposition":"enforced","evidence":"每个分片都在 Chromium 后安装 Inter 和 Noto CJK。"},
+    {"path":".github/workflows/full-experience-run.yml","entry_point":"linux-visual-sample","disposition":"enforced","evidence":"容器传入固定版本，成功后才检查字体身份。"}
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification":"recurring",
+    "reason":"每次新机器都要重新下载。2026-10-07 Chromium 安装曾卡住 38 分钟，见 scripts/ci-install-chromium.sh。",
+    "same_class_scan":["door-map 只扫 JS/TS。按 fonts-inter 和 fonts-noto-cjk 搜索工作流定位两处安装入口，核对前置脚本写入的 99nomi-ci。"]
+  },
+  "prevention": {
+    "kind":"centralized-boundary",
+    "poka_yoke_tier":"impossible-by-construction",
+    "source_mechanism":"shared-core",
+    "enforcement_path":"scripts/ci-install-lab-fonts.sh",
+    "invariant":"脚本至多发起两次安装，每次 50 秒后终止并留 5 秒强制收尾。",
+    "failure_mode":"第二次仍失败则步骤失败，不能继续量字。",
+    "exception_policy":"none",
+    "strategy":"删除直接安装路径。复查日按两条工作流的 Install fonts 步骤耗时核对，预计超两分钟和带失败继续的次数均为零，否则重开。",
+    "artifacts":["scripts/ci-install-lab-fonts.sh", ".github/workflows/quality-gate.yml", ".github/workflows/full-experience-run.yml"]
+  },
+  "regression_tests":["scripts/check-quality-gate-workflow.node-test.mjs"],
+  "class_regression_tests":["scripts/check-quality-gate-workflow.node-test.mjs"],
+  "legacy_paths":{"status":"removed","removed_paths":[".github/workflows/quality-gate.yml",".github/workflows/full-experience-run.yml"],"rationale":"删除两条无独立时间限制的 apt 安装命令。"},
+  "dependency_lifecycle":{"decision":"not-applicable","rationale":"由工作流和系统自带的 timeout 管理时限，无新增依赖。","exit_criteria":[]},
+  "migration":"一次性 CI 环境，无用户数据迁移。",
+  "residual_risks":["真实慢镜像或包管理器中断可能令两次尝试都失败，需要在 Actions 核对。"],
+  "context":{"kind":"not-context-related"}
+}

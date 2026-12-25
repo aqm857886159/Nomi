@@ -6,6 +6,9 @@
 // （calibration.json 的 calibratedRunner）。它比对就硬拦；本机改与同机渲染的主分支 merge-base 比；
 // 基线只从 CI 那次运行的产物取回（scripts/design-lab-accept.mjs），本机缓存图不作拍板基线。
 import { spawnSync } from 'node:child_process'
+import { existsSync } from 'node:fs'
+import path from 'node:path'
+import { baselineDirFor, pendingApprovalScreens, readCalibration, readLabStates } from './labStates.mjs'
 
 /** 「macOS 26.4.1」与「26.4」视为同一台机器：字体随小版本走，补丁版本不换字体。 */
 export function majorMinor(version) {
@@ -40,16 +43,32 @@ export function describeRunner(identity) {
 
 /**
  * 这一趟视觉道怎么跑：
- * - `skip-platform`：CI 上不是 macOS，不比像素（字体栅格化不同，红的是平台不是设计）；
+ * - `linux-relative`：手动实验在同一台 Linux 上渲染两端，任何像素不符都报红；
+ * - `skip-platform`：常规 CI 上不是 macOS，不比像素（字体栅格化不同，红的是平台不是设计）；
  * - `strict`：CI 上、机器与基准机一致，不符就红；
  * - `runner-drift`：CI 上、机器与基准机不一致（镜像升级或首次登记），照样比对、产出新图，判法同 strict，
  *   只是不符时多说一句「是镜像换了」；
  * - `local-relative`：本机用同机 merge-base 快照比较，变化不阻断，基础设施失败非零；合并以 CI 为准。
  */
-export function decideVisualMode({ identity, calibrated, ci }) {
+export function decideVisualMode({ identity, calibrated, ci, benchmark = false }) {
   if (!ci) return 'local-relative'
+  if (benchmark && identity.platform === 'linux') return 'linux-relative'
   if (identity.platform !== 'darwin') return 'skip-platform'
   return sameRunner(identity, calibrated) ? 'strict' : 'runner-drift'
+}
+
+export const benchmarkTolerance = { threshold: 0.05, maxDiffPixels: 40 }
+
+// 只有同机全量实验为每格现场生成参考图。常规道保留待拍板豁免，旧样本实验仍按已有 PNG 取格。
+export function visualScreen(screen, probe) {
+  if (probe === 'benchmark') return { states: readLabStates(screen), tolerance: benchmarkTolerance }
+  if (!probe && pendingApprovalScreens()[screen]) return null
+  const states = readLabStates(screen).filter(({ id }) =>
+    !probe || existsSync(path.join(baselineDirFor(screen), id + '.png')))
+  if (!states.length) return null
+  const tolerance = readCalibration().screens[screen]?.tolerance
+  if (!tolerance) throw new Error(`calibration.json 里没有 ${screen} 屏的容差声明`)
+  return { states, tolerance }
 }
 
 /**

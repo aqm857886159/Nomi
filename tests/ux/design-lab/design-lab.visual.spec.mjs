@@ -5,34 +5,25 @@
 // 谁改动了 token、间距、控件，这里当场红，并给出 -expected/-actual/-diff 三张图。
 //
 // 基线只从 CI 的 macOS 机器取回：`pnpm run design-lab:accept -- --run <运行号>`（见 visualMode.mjs）。
-// 任何一趟（含 CI）配置里都写死 updateSnapshots:'none'，谁也不能顺手把红洗绿。
+// 拍板配置写死 updateSnapshots:'none'。手动实验只在隔离目录生成参考图。
 import fs from 'node:fs'
 import { sampleIds, sampleObservation } from './linuxSample.mjs'
+import { visualScreen } from './visualMode.mjs'
 import { expect, test } from '@playwright/test'
-import path from 'node:path'
-import { baselineDirFor, LAB_SCREEN_IDS, pendingApprovalScreens, readCalibration, readLabStates } from './labStates.mjs'
+import { LAB_SCREEN_IDS } from './labStates.mjs'
 
 // Match the real macOS GPU backend for WebGL states; software shader compilation can block the page.
 if (process.platform === 'darwin') test.use({ launchOptions: { args: ['--use-angle=metal'] } })
-const calibration = readCalibration()
 // 导演台两屏按真机走查窗口内容区取景（1280×933），格子与真机截图同尺寸才能并排比
 const DIRECTOR_SCREENS = new Set(['director-3dbox', 'director-refine'])
-// 「基线待用户拍板」的屏（calibration.json 的 pendingApprovalScreens）整屏跳过比对：
-// 没人看过的图没有可回归的对象，比它等于把「今天碰巧长这样」钉成「应该长这样」。
-// 拍板后删掉登记，CI 那一趟就会把这屏判成「快照缺失」并产出新图，用 design-lab:accept 取回。
-const pending = pendingApprovalScreens()
 const sample = process.env.NOMI_ACTIVE_LAB_PROBE
 const requestedScreen = process.env.NOMI_DESIGN_LAB_SCREEN
 
 for (const screen of LAB_SCREEN_IDS) {
   if (requestedScreen && screen !== requestedScreen) continue
-  if (!sample && pending[screen]) continue
-  const states = readLabStates(screen).filter(({ id }) =>
-    !sample || fs.existsSync(path.join(baselineDirFor(screen), id + '.png')))
-  if (!states.length) continue
-  // 容差按屏取（见 calibration.json 的 why.perScreenTolerance：大格用比例会宽到放过真实改动）。
-  const tolerance = calibration.screens[screen]?.tolerance
-  if (!tolerance) throw new Error(`calibration.json 里没有 ${screen} 屏的容差声明`)
+  const plan = visualScreen(screen, sample)
+  if (!plan) continue
+  const { states, tolerance } = plan
 
   test.describe(`design lab · ${screen}`, () => {
     test('注册表与活页面一致（这把源码正则还活着的唯一证据）', async ({ page }) => {
@@ -122,7 +113,7 @@ for (const screen of LAB_SCREEN_IDS) {
         }
         // 浮层类形态走 BodyPortal + fixed 定位，根本不在舞台的子树里——按元素截会截出
         // 「浮层没打开」的假证据，所以这一族改截整屏（注册项里显式声明 capture: 'viewport'）。
-        if (sample && sampleIds.includes(state.id)) {
+        if (sample && sample !== 'benchmark' && sampleIds.includes(state.id)) {
           await sampleObservation(state.capture === 'viewport' ? page.locator('body') : shot, state, sample)
         }
         const target = state.capture === 'viewport' ? page : shot
@@ -135,7 +126,7 @@ for (const screen of LAB_SCREEN_IDS) {
         const mask = screen === 'primitives-surfaces' && state.id === 'ps-33-action-dialog' ? [page.getByRole('dialog').locator('div.bg-nomi-ink')] : undefined
         // 遮罩按预览区的底色类名找：预览容器哪天换了类名，遮罩会悄悄一个都遮不到、这一格重新变得每趟不同——先断言遮得到。
         if (mask) await expect(mask[0], `${state.id}：遮罩没找到预览区`).toHaveCount(1)
-        if (!fs.existsSync(testInfo.snapshotPath(screen, `${state.id}.png`))) {
+        if (sample !== 'benchmark' && !fs.existsSync(testInfo.snapshotPath(screen, `${state.id}.png`))) {
           await target.screenshot({ path: testInfo.outputPath(screen, `${state.id}-actual.png`), animations: 'disabled', caret: 'hide', scale: 'css', mask })
         }
         await expect(target).toHaveScreenshot([screen, `${state.id}.png`], mask ? { ...tolerance, mask } : tolerance)

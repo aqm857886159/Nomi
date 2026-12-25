@@ -13,7 +13,15 @@ on:
         type: choice
         required: false
         default: 'off'
-        options: ['off', record, color, spacing, wrap, docs, other, grid]
+        options: ['off', record, color, spacing, wrap, docs, other, grid, benchmark, self]
+      compare_head:
+        description: Same-repository commit SHA for benchmark or self (defaults to the dispatch commit)
+        type: string
+        required: false
+      compare_base:
+        description: Expected merge-base SHA for benchmark (defaults to merge-base with origin/main)
+        type: string
+        required: false
       reference:
         description: Original record run ID for the five controls
         type: string
@@ -64,7 +72,7 @@ jobs:
       contents: read
       actions: read
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: ${{ inputs.visual_sample == 'self' && 300 || inputs.visual_sample == 'benchmark' && 180 || 30 }}
     container:
       image: mcr.microsoft.com/playwright:v1.66.0-noble@sha256:53d5d5e3cd8179ce4918b00797931f5bc2c4ea4963349bef423e6d43628308e9
       options: --shm-size=2gb
@@ -77,6 +85,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+          fetch-depth: ${{ (inputs.visual_sample == 'benchmark' || inputs.visual_sample == 'self') && '0' || '1' }}
       - uses: pnpm/action-setup@v6
         with:
           version: 10.8.1
@@ -90,12 +99,16 @@ jobs:
           set -euo pipefail
           test -d /ms-playwright
           ln -s /ms-playwright "$PLAYWRIGHT_BROWSERS_PATH"
-      - name: Pin fonts and save runtime identity
+      - name: Refresh package index
+        timeout-minutes: 2
+        run: apt-get update -qq
+      - name: Install fonts
+        timeout-minutes: 2
+        run: bash scripts/ci-install-lab-fonts.sh 4.0+ds-1 1:20230817+repack1-3
+      - name: Save runtime identity
         run: |
           set -euo pipefail
           mkdir -p artifacts/lab-linux
-          apt-get update -qq
-          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends fonts-inter=4.0+ds-1 fonts-noto-cjk=1:20230817+repack1-3
           fc-cache -f
           fc-match --format='%{family}' 'Inter' | grep -i Inter
           fc-match --format='%{family}' 'Noto Sans CJK SC' | grep 'Noto Sans CJK SC'
@@ -117,8 +130,16 @@ jobs:
           if (!existsSync(chromium.executablePath())) throw Error('Browser does not match installed Playwright')
           console.log(chromium.executablePath())
           JS
+      - name: Compare all registered tiles on the same Linux runner
+        if: inputs.visual_sample == 'benchmark' || inputs.visual_sample == 'self'
+        env:
+          NOMI_LAB_HEAD: ${{ inputs.compare_head || github.sha }}
+          NOMI_LAB_BASE: ${{ inputs.compare_base }}
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          node tests/ux/design-lab/localRelative.mjs
       - name: Retrieve the original twenty images
-        if: inputs.visual_sample != 'record' && inputs.visual_sample != 'grid'
+        if: inputs.visual_sample != 'record' && inputs.visual_sample != 'grid' && inputs.visual_sample != 'benchmark' && inputs.visual_sample != 'self'
         uses: actions/download-artifact@v4
         with:
           name: linux-reference
@@ -129,6 +150,7 @@ jobs:
         if: inputs.visual_sample == 'docs'
         run: echo 'Linux rendering control.' >> README.md
       - name: Exercise the registered visual states
+        if: inputs.visual_sample != 'benchmark' && inputs.visual_sample != 'self'
         run: |
           set -euo pipefail
           expected=20
@@ -170,5 +192,6 @@ jobs:
           name: linux-visual-sample
           path: |
             artifacts/lab-linux/
+            outputs/design-lab/
             test-results/**/*.png
           if-no-files-found: warn

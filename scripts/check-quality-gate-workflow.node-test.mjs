@@ -583,6 +583,60 @@ test('macOS package is selected independently and retains build, package, and si
   ])
 })
 
+const experience = load(fs.readFileSync(path.join(repoRoot, '.github/workflows/full-experience-run.yml'), 'utf8'))
+
+test('design lab Linux comparisons are opt-in and keep the comparison reports on red', () => {
+  assert.deepEqual(Object.keys(experience.on), ['workflow_dispatch'])
+  const inputs = experience.on.workflow_dispatch.inputs
+  assert.equal(inputs.visual_sample.default, 'off')
+  const job = experience.jobs['linux-visual-sample']
+  const checkout = job.steps.find(step => step.uses?.startsWith('actions/checkout@'))
+  assert.equal(checkout.with['persist-credentials'], false)
+  const comparison = job.steps.find(step => step.run?.includes('node tests/ux/design-lab/localRelative.mjs'))
+  assert.equal(comparison['continue-on-error'], undefined)
+  assert.equal(comparison.env.NOMI_LAB_HEAD, '${{ inputs.compare_head || github.sha }}')
+  assert.equal(comparison.env.NOMI_LAB_BASE, '${{ inputs.compare_base }}')
+  for (const mode of ['benchmark', 'self']) {
+    assert.ok(inputs.visual_sample.options.includes(mode))
+    assert.ok(comparison.if.includes(`inputs.visual_sample == '${mode}'`))
+    assert.ok(checkout.with['fetch-depth'].includes(`inputs.visual_sample == '${mode}'`))
+    for (const step of job.steps.filter(step => step.uses?.startsWith('actions/download-artifact@') || step.run?.includes('linuxSample.config.mjs'))) {
+      assert.ok(step.if.includes(`inputs.visual_sample != '${mode}'`))
+    }
+  }
+  const evidence = job.steps.find(step => step.with?.name === 'linux-visual-sample')
+  assert.equal(evidence.if, 'always()')
+  assert.match(evidence.with.path, /outputs\/design-lab\//)
+  assert.match(evidence.with.path, /test-results\/\*\*\/\*\.png/)
+})
+
+test('design lab font installs have two minutes and retry exactly once on failure', () => {
+  for (const job of [workflow.jobs['design-lab-orphan'], experience.jobs['linux-visual-sample']]) {
+    const fonts = job.steps.find(step => step.name === 'Install fonts')
+    assert.equal(fonts['timeout-minutes'], 2)
+    assert.match(fonts.run, /bash scripts\/ci-install-lab-fonts\.sh/)
+    assert.equal(fonts['continue-on-error'], undefined)
+  }
+  // Never invoke apt. Simulate a success, an interrupted download, and a persistent failure.
+  for (const [first, second, status, attempts] of [[0, 1, 0, 1], [124, 0, 0, 2], [100, 100, 100, 2]]) {
+    const result = spawnSync('bash', ['-c', `
+      PATH=
+      calls=0
+      timeout() {
+        echo "$@"
+        calls=$((calls + 1))
+        if (( calls == 1 )); then return ${first}; fi
+        return ${second}
+      }
+      source scripts/ci-install-lab-fonts.sh
+    `], { cwd: repoRoot, encoding: 'utf8' })
+    assert.equal(result.status, status, result.stderr)
+    const calls = result.stdout.trim().split('\n')
+    assert.equal(calls.length, attempts)
+    for (const call of calls) assert.match(call, /^--kill-after=5s 50s apt-get .*Acquire::Retries=0 .*fonts-inter fonts-noto-cjk$/)
+  }
+})
+
 test('design lab compares pixels on the pinned Mac and measures orphan lines on sharded Linux, without repo writes', () => {
   const lab = workflow.jobs['design-lab-macos']
   assert.equal(lab.name, 'Design Lab (macOS) visual')
@@ -618,7 +672,7 @@ test('design lab compares pixels on the pinned Mac and measures orphan lines on 
   assert.deepEqual(runCommands(orphanLab), [
     'pnpm install --frozen-lockfile',
     'bash scripts/ci-install-chromium.sh',
-    'sudo apt-get install -y --no-install-recommends fonts-inter fonts-noto-cjk',
+    'sudo bash scripts/ci-install-lab-fonts.sh',
     'pnpm run check:design-lab --lane orphan --shard ${{ matrix.shard }}/${{ strategy.job-total }}',
   ])
   assert.equal(orphanLab['timeout-minutes'], 40)

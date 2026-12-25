@@ -23,5 +23,5 @@
   "forbidden_derivations": [],
   "allowed_consumers": [],
   "since": "2026-11-17",
-  "notes": "模式选择统一决定 CI 拍板 PNG 或本机同环境 merge-base；本机比较只由 runLocalRelative 装配隔离源码、缓存与相对报告，缓存不作拍板基线。"
+  "notes": "macOS CI 负责拍板 PNG。本机和手动 Linux 实验共用 runLocalRelative 隔离源码并同机比较。只有手动实验全量比较待拍板格，临时参考图不进入拍板基线。"
 }

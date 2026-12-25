@@ -757,7 +757,8 @@ jobs:
         run: bash scripts/ci-install-chromium.sh
       # 界面首选 Inter、中文走系统黑体；Linux 机器上两样都没有，不装就量成别的字宽。
       - name: Install fonts
-        run: sudo apt-get install -y --no-install-recommends fonts-inter fonts-noto-cjk
+        timeout-minutes: 2
+        run: sudo bash scripts/ci-install-lab-fonts.sh
       - name: Design lab orphan lines
         id: orphan
         run: pnpm run check:design-lab --lane orphan --shard ${{ matrix.shard }}/${{ strategy.job-total }}

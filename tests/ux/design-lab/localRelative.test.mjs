@@ -5,8 +5,12 @@ import os from 'node:os'
 import { pathToFileURL } from 'node:url'
 import { spawnSync } from 'node:child_process'
 import { describe, expect, it, vi } from 'vitest'
+import { PNG } from 'pngjs'
+import { utils } from 'playwright-core/lib/coreBundle'
 import { makeTempDir } from '../../../scripts/_test-temp.mjs'
-import { cacheKey, localConfigSource, readRelativeReport, runLocalRelative, withBaselineSource } from './localRelative.mjs'
+import { benchmarkPass, benchmarkPlan, cacheKey, localConfigSource, readRelativeReport, runLocalRelative, withBaselineSource } from './localRelative.mjs'
+import { benchmarkTolerance, decideVisualMode, visualScreen, visualVerdict } from './visualMode.mjs'
+import { LAB_SCREEN_IDS, pendingApprovalScreens, readCalibration, readLabStates } from './labStates.mjs'
 
 const inputs = { runner: { platform: 'darwin', arch: 'arm64', osVersion: '26.5' }, host: 'developer', browser: 'Chromium 145', viewport: { width: 1440, height: 1000, deviceScaleFactor: 1 }, colorScheme: 'light', commit: 'abc' }
 const spec = (id, errors = [], attachments = []) => ({ title: `状态 ${id} · 示例`, tests: [{ results: [{ status: errors.length ? 'failed' : 'passed', errors, attachments }] }] })
@@ -55,6 +59,62 @@ test.describe('design lab · demo', () => {
   git('update-ref', 'refs/remotes/origin/main', 'HEAD')
   return { root, git, write }
 }
+
+describe('Linux benchmark', () => {
+  it('requires explicit Linux CI opt-in, never changes Mac or local verdicts', () => {
+    const linux = { identity: { platform: 'linux', arch: 'x64' }, ci: true }
+    expect(decideVisualMode(linux)).toBe('skip-platform')
+    expect(decideVisualMode({ ...linux, benchmark: true })).toBe('linux-relative')
+    expect(decideVisualMode({ ...linux, benchmark: true, ci: false })).toBe('local-relative')
+    expect(decideVisualMode({ identity: inputs.runner, calibrated: inputs.runner, ci: true, benchmark: true })).toBe('strict')
+  })
+  it('selects every registered tile, including screens without calibrated PNGs', () => {
+    const pending = pendingApprovalScreens()
+    const calibration = readCalibration()
+    for (const screen of LAB_SCREEN_IDS) {
+      const plan = visualScreen(screen, 'benchmark')
+      expect(plan.states).toEqual(readLabStates(screen))
+      expect(plan.tolerance).toEqual({ threshold: 0.05, maxDiffPixels: 40 })
+      if (pending[screen]) expect(visualScreen(screen)).toBeNull()
+      else expect(visualScreen(screen).tolerance).toEqual(calibration.screens[screen].tolerance)
+    }
+  })
+  it('uses the installed Playwright comparator to catch white → pale blue, while identical pixels pass', () => {
+    const solid = (...rgb) => PNG.sync.write({ width: 10, height: 10, data: Buffer.alloc(400, Buffer.from([...rgb, 255])) })
+    const white = solid(255, 255, 255)
+    const blue = solid(235, 241, 246)
+    const compare = utils.getComparator('image/png')
+    expect(compare(blue, white, { threshold: 0.2, maxDiffPixels: 0 })).toBeNull()
+    expect(compare(white, white, benchmarkTolerance)).toBeNull()
+    const mismatch = compare(blue, white, benchmarkTolerance)
+    expect(mismatch?.errorMessage).toMatch(/^100 pixels/)
+    expect(visualVerdict({ mode: 'linux-relative', pixelsPassed: !mismatch }).exitCode).toBe(1)
+  })
+  it('resolves the selected head, rejects a different merge-base, and compares self five times', () => {
+    const head = 'a'.repeat(40)
+    const base = 'b'.repeat(40)
+    const git = vi.fn((_root, args) => args[0] === 'merge-base' ? base : args[2].slice(0, 40))
+    expect(benchmarkPlan({ head, base, mode: 'benchmark', git })).toEqual({ head, commit: base, passes: 1 })
+    expect(git).toHaveBeenCalledWith(expect.anything(), ['merge-base', head, base])
+    expect(() => benchmarkPlan({ head, base: 'c'.repeat(40), mode: 'benchmark', git })).toThrow(/merge-base/)
+    expect(benchmarkPlan({ head, mode: 'self', git })).toEqual({ head, commit: head, passes: 5 })
+    expect(() => benchmarkPlan({ head: '--help', mode: 'self', git })).toThrow(/SHA/)
+  })
+  it('only accepts a complete comparison and preserves evidence for every mismatch', () => {
+    const baseline = ['settings/one', 'settings/two']
+    const clean = { ...report([spec('one'), spec('two')]), stats: { unexpected: 0 } }
+    const changed = spec('two', [{ message: 'Screenshot comparison failed' }], [{ path: 'two-diff.png' }])
+    expect(benchmarkPass(clean, baseline)).toMatchObject({ compared: 2, changed: [], unstable: [] })
+    expect(benchmarkPass({ ...report([spec('one'), changed]), stats: { unexpected: 1 } }, baseline).changed)
+      .toEqual([{ name: 'settings/two', diff: 'two-diff.png' }])
+    for (const invalid of [
+      { ...clean, ...report([spec('one')]) },
+      { ...clean, ...report([spec('one'), spec('replacement')]) },
+      { ...clean, stats: { unexpected: 0, skipped: 1 } },
+      { ...clean, stats: { unexpected: 0, flaky: 1 } },
+    ]) expect(() => benchmarkPass(invalid, baseline)).toThrow(/Incomplete benchmark/)
+  })
+})
 
 describe('本机相对视觉检查', () => {
   it('真跑一趟：没改就说没变，改了一格就点名那一格；两边各装一份 Playwright 也比得出来', async () => {
