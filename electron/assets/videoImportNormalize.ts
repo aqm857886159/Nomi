@@ -17,7 +17,6 @@ import { resolveFfmpegPath } from "../export/ffmpegRunner";
 import { progressFromOutTime } from "../export/ffmpegProgress";
 import {
   BoundedProcessError,
-  isFfmpegProgressLine,
   probeMediaMetadata,
   runBoundedProcess,
   type MediaProbeMetadata,
@@ -219,9 +218,9 @@ export function withVideoImportScratchDir<T>(
   });
 }
 
-/** ffmpeg 非 0 退出时给日志的一句话：stderr 里混着进度记录，挑最后几行真正的错误。 */
+/** ffmpeg 非 0 退出时给日志的一句话：最后几行。 */
 function ffmpegFailureMessage(stderr: string, code: number | null): string {
-  const lines = stderr.split(/\r?\n/).map((line) => line.trim()).filter((line) => line && !isFfmpegProgressLine(line));
+  const lines = stderr.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
   return lines.slice(-3).join(" ") || `ffmpeg exited with code ${code}`;
 }
 

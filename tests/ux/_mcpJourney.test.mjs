@@ -3,7 +3,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { afterEach, describe, expect, test } from 'vitest'
-import { MCP_COLD_START_BUDGET_MS, makeIsolatedDirs, spawnMcpStdioClient } from './_mcpJourney.mjs'
+import { MCP_COLD_START_BUDGET_MS, makeIsolatedDirs, parseToolResult, spawnMcpStdioClient } from './_mcpJourney.mjs'
 
 // 假服务：每个问都晚 SLOW_MS 才答；FIXTURE_EXIT=1 时一句不说就退出。
 const SLOW_MS = 400
@@ -50,5 +50,21 @@ describe('spawnMcpStdioClient 的超时预算', () => {
   test('进程一句不说就退出：在等的问按「进程退出」失败，不是等到超时', async () => {
     const client = spawnFake({ FIXTURE_EXIT: '1' })
     await expect(client.rpc('initialize', {}, 50)).rejects.toThrow('MCP stdio server exited')
+  })
+})
+
+describe('parseToolResult 从正文里认结果', () => {
+  const textResult = (text, outcome) => ({ content: [{ type: 'text', text }], structuredContent: { nomiOutcome: outcome } })
+
+  test('句子里夹着的调用示例不是结果', () => {
+    const outcome = { executionState: 'succeeded' }
+    const parsed = parseToolResult(textResult('4/4 done\nNext: call a_tool (plan.operations=[{"kind":"place","items":[{"sourceId":"a"}]}]) to arrange these shots', outcome))
+    expect(parsed.json).toBeNull()
+    expect(parsed.outcome).toEqual(outcome)
+  })
+
+  test('整段是 JSON，或者 JSON 另起一行自成一段，照样读出来', () => {
+    expect(parseToolResult(textResult('{"id":"p"}')).json).toEqual({ id: 'p' })
+    expect(parseToolResult(textResult('Artifact a\nContent:\n{\n  "id": "p"\n}\nOpen: nomi://project/p')).json).toEqual({ id: 'p' })
   })
 })

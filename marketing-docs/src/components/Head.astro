@@ -5,6 +5,7 @@
 //   3. 没有站点地图自动生成的 sitemap-index 链接（真正的 sitemap 由根包 build-marketing-sitemap.mjs 统一出）。
 // 另补分享图、robots、theme-color，和官网其它页面一致。
 import { contentByLocale, shared } from '../../../scripts/marketing/content.mjs'
+import { localizedPath, localizedRoutes } from '../../../scripts/marketing/routes.mjs'
 import { buildMetadata } from '../../../scripts/marketing/metadata.mjs'
 
 const { head, lang, entry } = Astro.locals.starlightRoute
@@ -13,29 +14,26 @@ const description = entry.data.description
 
 // 结构化数据：和官网其它页面同一个出处（metadata.mjs 的 buildMetadata），门岗对它的要求一模一样。
 const route = Astro.url.pathname.replace(/\.html$/, '')
-const english = lang === 'en'
-const locale = english ? 'en' : 'zh-CN'
-const zhRoute = english ? route.replace(/^\/en(?=\/|$)/, '') || '/' : route
-const enRoute = english ? route : `/en${route}`
-const homeCrumb = { name: 'Nomi', path: english ? '/en/' : '/' }
-const docsHome = english ? '/en/docs' : '/docs'
+const locale = lang
+const homeCrumb = { name: 'Nomi', path: localizedPath(lang, '/') }
+const docsHome = localizedPath(lang, '/docs')
 const metadata = buildMetadata(locale, {
   path: route,
   htmlLang: locale,
-  ogLocale: english ? 'en_US' : 'zh_CN',
+  ogLocale: contentByLocale[lang].ogLocale,
   meta: { title: entry.data.title, description, imageAlt: contentByLocale[locale].meta.imageAlt },
-  alternates: { 'zh-CN': zhRoute, en: enRoute },
-  breadcrumbs: [homeCrumb, ...(route === docsHome ? [] : [{ name: english ? 'Docs' : '教程', path: docsHome }]), { name: entry.data.title, path: route }],
+  alternates: localizedRoutes(route),
+  breadcrumbs: [homeCrumb, ...(route === docsHome ? [] : [{ name: contentByLocale[lang].footer.docs, path: docsHome }]), { name: entry.data.title, path: route }],
 }, shared)
 const jsonLd = JSON.stringify(metadata.jsonLd).replaceAll("<", String.fromCharCode(92) + "u003c")
 
 const tags = head
-  .filter(({ tag, attrs }) => !(tag === 'link' && attrs?.rel === 'sitemap'))
+  .filter(({ tag, attrs }) => !(tag === 'link' && ['sitemap', 'alternate'].includes(attrs?.rel)))
   .map((item) => {
     const attrs = { ...item.attrs }
-    if (item.tag === 'link' && (attrs.rel === 'canonical' || attrs.rel === 'alternate')) attrs.href = cleanUrl(attrs.href)
+    if (item.tag === 'link' && attrs.rel === 'canonical') attrs.href = cleanUrl(attrs.href)
     if (item.tag === 'meta' && attrs.property === 'og:url') attrs.content = cleanUrl(attrs.content)
-    if (item.tag === 'meta' && attrs.property === 'og:locale') attrs.content = lang === 'en' ? 'en_US' : 'zh_CN'
+    if (item.tag === 'meta' && attrs.property === 'og:locale') attrs.content = contentByLocale[lang].ogLocale
     return { ...item, attrs }
   })
 
@@ -51,5 +49,6 @@ const extra = [
 ---
 
 {tags.map(({ tag: Tag, attrs, content }) => <Tag {...attrs} set:html={content} />)}
+{metadata.alternates.map(({ lang, href }) => <link rel="alternate" hreflang={lang} href={href} />)}
 {extra.map((attrs) => <meta {...attrs} />)}
 <script type="application/ld+json" set:html={jsonLd} />

@@ -10,7 +10,8 @@ vi.mock('../generationCanvas/agent/availableModels', async (importOriginal) => (
 
 import { useWorkbenchStore } from '../workbenchStore'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
-import { applyCanvasToolCall, resetClientIdRegistry } from '../generationCanvas/agent/applyCanvasToolCall'
+import { resetClientIdRegistry } from '../generationCanvas/agent/applyCanvasToolCall'
+import { arrangeStoryboardToTimeline } from '../generationCanvas/agent/sendStoryboardToTimeline'
 import { deriveGenerationList } from '../generation/list/generationListModel'
 import { countArrangeableShots } from '../timeline/arrangeableShots'
 import { DEMO_CANVAS_SPOTLIGHTS } from './demoProject'
@@ -64,7 +65,7 @@ describe('demo project lands on the canvas bound to its storyboard', () => {
     attachDemoImages(map, Object.fromEntries(Object.keys(map).map((clientId) => [clientId, `nomi-local://demo/${clientId}.jpg`])))
     expect(countArrangeableShots(useGenerationCanvasStore.getState(), useWorkbenchStore.getState())).toEqual({ count: 8 })
 
-    await applyCanvasToolCall('arrange_storyboard_to_timeline', {})
+    await arrangeStoryboardToTimeline()
 
     const clips = () => useWorkbenchStore.getState().timeline.tracks.flatMap((track) => track.clips).sort((left, right) => left.startFrame - right.startFrame)
     const arranged = clips()

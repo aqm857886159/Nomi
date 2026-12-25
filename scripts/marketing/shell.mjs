@@ -4,7 +4,10 @@
 import { homepageClientJs } from './client.mjs'
 import { contentByLocale } from './content.mjs'
 import { downloadUrls } from './downloads.mjs'
-import { baseCss } from './styles.mjs'
+import { localizedPath, localizedRoutes } from './routes.mjs'
+import { baseCss, japaneseTypography, multilingualNavCss } from './styles.mjs'
+
+export { localizedPath }
 
 export const escapeText = (value) => String(value)
   .replaceAll('&', '&amp;')
@@ -19,10 +22,15 @@ export const externalAttrs = 'target="_blank" rel="noreferrer"'
 
 export const otherLocale = (locale) => (locale === 'zh-CN' ? 'en' : 'zh-CN')
 
-/** 站内地址按语言加前缀：中文在根，英文在 /en 下（首页是 `/` 与 `/en/`）。 */
-export function localizedPath(locale, pathname) {
-  if (locale === 'zh-CN') return pathname
-  return pathname === '/' ? '/en/' : `/en${pathname}`
+// 同页的其它语言，不能把未发布的译本链接到首页。
+function languageLinks(locale, route, footer = false) {
+  const links = Object.entries(localizedRoutes(route)).filter(([lang]) => lang !== locale)
+  return links.map(([lang, href]) => {
+    const content = contentByLocale[locale]
+    const label = lang === 'ja' ? '日本語' : locale === 'ja' && lang === 'en' ? (footer ? 'English' : 'EN') : (footer ? content.footer.locale : content.nav.locale)
+    const aria = lang === 'ja' ? '日本語に切り替える' : locale === 'ja' && lang === 'en' ? '英語に切り替える' : content.nav.localeLabel
+    return `<a${footer ? '' : ' class="locale"'} href="${escapeAttr(href)}" data-locale-choice="${lang}"${footer ? '' : ` aria-label="${escapeAttr(aria)}"`}>${escapeText(label)}</a>`
+  }).join(' ')
 }
 
 /** 顶栏：六个站内去处（教程站顶栏也读这一份）。GitHub 是站外链接，单独排在最后，不进这张表。`pageKey` 决定哪一项高亮。 */
@@ -118,7 +126,7 @@ function renderNav(content, locale, pageKey, alternateHref, runtimeRepositoryUrl
       <a href="${escapeAttr(runtimeRepositoryUrl)}" ${externalAttrs}>${escapeText(content.nav.github)}</a>
     </div>
     <div class="nav-actions" data-board="topbar.actions">
-      <a class="locale" href="${escapeAttr(alternateHref)}" data-locale-choice="${otherLocale(locale)}" aria-label="${escapeAttr(content.nav.localeLabel)}">${escapeText(content.nav.locale)}</a>
+      ${languageLinks(locale, alternateHref)}
       <a class="button primary small" data-download-nomi href="#download-options">${escapeText(content.nav.download)}</a>
       <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="nav-links">${escapeText(content.nav.menu)}</button>
     </div>
@@ -157,7 +165,7 @@ function renderFooter(content, shared, locale, alternateHref, pageKey) {
     <a href="${escapeAttr(shared.repositoryUrl)}" ${externalAttrs}>${escapeText(content.footer.openSource)}</a>
     <a href="${escapeAttr(shared.licenseUrl)}" ${externalAttrs}>${escapeText(content.footer.license)}</a>
     <a href="${escapeAttr(shared.twitterUrl)}" ${externalAttrs}>X / Twitter</a>
-    <a href="${escapeAttr(alternateHref)}" data-locale-choice="${otherLocale(locale)}">${escapeText(content.footer.locale)}</a>
+    ${languageLinks(locale, alternateHref, true)}
   </div>
 </footer>`
 }
@@ -216,10 +224,10 @@ export function serifSubset(html) {
   return [...chars].sort().join('')
 }
 
-export const serifStylesheet = (text) => `https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@700&display=swap&text=${encodeURIComponent(text)}`
+export const serifStylesheet = (text, locale) => `https://fonts.googleapis.com/css2?family=Noto+Serif+${locale === 'ja' ? 'JP' : 'SC'}:wght@700&display=swap&text=${encodeURIComponent(text)}`
 
-function fontLinks(serifText) {
-  return [serifStylesheet(serifText), UI_FONTS].map((href) => `<link rel="stylesheet" href="${escapeAttr(href)}" media="print" onload="this.media='all'" />
+function fontLinks(serifText, locale) {
+  return [serifStylesheet(serifText, locale), UI_FONTS].map((href) => `<link rel="stylesheet" href="${escapeAttr(href)}" media="print" onload="this.media='all'" />
 <noscript><link rel="stylesheet" href="${escapeAttr(href)}" /></noscript>`).join('\n')
 }
 
@@ -257,10 +265,12 @@ export function renderDocument({
   const home = pageKey === 'home'
   const content = contentByLocale[locale]
   if (!content) throw new Error(`Unknown marketing locale: ${locale}`)
+  const localeCss = (metadata.alternates.some(({ lang }) => lang === 'ja') ? multilingualNavCss : '')
+    + (locale === 'ja' ? japaneseTypography : '')
   const body = `<a class="skip-link" href="#main">${escapeText(content.a11y.skip)}</a>
 ${renderNav(content, locale, pageKey, alternateHref, runtimeFacts.repositoryUrl)}
 ${home ? renderLocaleHint(content, locale, alternateHref) : ''}<main id="main">
-${main}
+${locale === 'ja' ? main.replace(/^[ \t]+$/gm, '') : main}
 </main>
 ${renderFooter(content, runtimeFacts, locale, alternateHref, pageKey)}
 ${renderDialogs(content)}
@@ -275,8 +285,8 @@ ${renderMetadata(metadata)}
 ${home ? `${IMPACT_SITE_VERIFICATION}\n` : ''}${siteIcon}
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-${home ? `<link rel="preload" as="image" href="${escapeAttr(heroPoster)}" fetchpriority="high" />\n` : ''}${fontLinks(serifSubset(body))}
-<style>${css}</style>${extraHead ? `\n${extraHead}` : ''}
+${home ? `<link rel="preload" as="image" href="${escapeAttr(heroPoster)}" fetchpriority="high" />\n` : ''}${fontLinks(serifSubset(body), locale)}
+<style>${css}${localeCss}</style>${extraHead ? `\n${extraHead}` : ''}
 </head>
 <body class="page-${pageKey}">
 ${body}
