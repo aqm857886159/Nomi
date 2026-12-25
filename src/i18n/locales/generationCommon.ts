@@ -271,7 +271,6 @@ export const zhGenerationCommon = {
       },
     },
     audioToTimeline: '音频请拖到时间轴的「音频轨」当配乐',
-    importOverLimit: '超过 8 个，已忽略 {{count}} 个',
     importFailedCount: '{{count}} 个导入失败',
     importFailedAll: '导入没有完成，请再试一次',
     group: {
@@ -2115,7 +2114,6 @@ export const zhGenerationCommon = {
   },
   clipboard: {
     downloading: '下载中',
-    pasteOverLimit: '超过 8 个，已忽略 {{skipped}} 个',
     importFailed_one: '{{count}} 个媒体导入失败',
     importFailed_other: '{{count}} 个媒体导入失败',
     webMediaDownloadFailed: '网页媒体下载失败：该站点可能禁止跨域请求或开启防盗链。请先下载到本地，再复制或拖入画布。',
@@ -2414,7 +2412,6 @@ export const enGenerationCommon = {
       },
     },
     audioToTimeline: 'Drag audio to the timeline Audio track to use it as music',
-    importOverLimit: 'More than 8 files; {{count}} ignored',
     importFailedCount: '{{count}} failed to import',
     importFailedAll: 'The import did not finish. Try again.',
     group: {
@@ -4212,7 +4209,6 @@ export const enGenerationCommon = {
   },
   clipboard: {
     downloading: 'Downloading',
-    pasteOverLimit: 'More than 8 items — {{skipped}} ignored',
     importFailed_one: '{{count}} media item failed to import',
     importFailed_other: '{{count}} media items failed to import',
     webMediaDownloadFailed: 'Web media download failed: the site may block cross-origin requests or hotlinking. Download it locally first, then copy or drag it into the canvas.',
