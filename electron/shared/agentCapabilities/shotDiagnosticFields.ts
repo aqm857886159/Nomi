@@ -1,4 +1,4 @@
-import { builtInParameterKeys } from '../modelArchetypes/entry'
+import { builtInParameterKeys } from '../modelArchetypes'
 import { isShotWrite } from './isShotWrite'
 import { toPublishedJsonSchema } from './modelVisibleJsonSchema'
 import { writeVerbs } from './verbs/writeVerbs'
