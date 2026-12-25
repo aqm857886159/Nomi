@@ -42,6 +42,8 @@ describe('node prompt presets', () => {
     expect(composer).not.toContain('addAssetUrlToNode(node.id, \'image\'')
     expect(composer).toContain('planPromptPickerAppend(before, item.prompt)')
     expect(composer).toContain('computePromptPickerUndoPatch(live.prompt || \'\', live.meta || {}, applied)')
+    const undoBlock = composer.slice(composer.indexOf('showUndoToast('), composer.indexOf('const handleGenerate'))
+    expect(undoBlock).not.toContain('setContent')
   })
 })
 
@@ -144,5 +146,78 @@ describe('prompt picker undo patch', () => {
       aspectRatio: '9:16',
       referenceImageUrls: [ORIG_IMG],
     })
+  })
+
+  it('strips dangling leading or trailing newlines when surrounding text was removed or prepended', () => {
+    const beforePlan = planPromptPickerAppend('A cat', 'Sunset')
+    const afterDeleteBefore = computePromptPickerUndoPatch('\nSunset\nShot on 35mm.', { referenceImageUrls: [NEW_IMG] }, {
+      inserted: 'Sunset',
+      separator: beforePlan.separator,
+      insertedAt: beforePlan.insertedAt,
+      addedImageUrls: [NEW_IMG],
+    })
+    expect(afterDeleteBefore.nextPrompt).toBe('Shot on 35mm.')
+    expect(afterDeleteBefore.patch.prompt).toBe('Shot on 35mm.')
+
+    const emptyPlan = planPromptPickerAppend('', 'Sunset')
+    const prependedLine = computePromptPickerUndoPatch('foo\nSunset', {}, {
+      inserted: 'Sunset',
+      separator: emptyPlan.separator,
+      insertedAt: emptyPlan.insertedAt,
+      addedImageUrls: [],
+    })
+    expect(prependedLine.nextPrompt).toBe('foo')
+    expect(prependedLine.patch).toEqual({ prompt: 'foo' })
+
+    const prependedSpace = computePromptPickerUndoPatch('foo Sunset', {}, {
+      inserted: 'Sunset',
+      separator: emptyPlan.separator,
+      insertedAt: emptyPlan.insertedAt,
+      addedImageUrls: [],
+    })
+    expect(prependedSpace.nextPrompt).toBe('foo Sunset')
+    expect(prependedSpace.patch).toEqual({})
+  })
+
+  it('does not remove a duplicate or substring when the original preset segment was edited', () => {
+    const withBeforePlan = planPromptPickerAppend('A cat', 'Sunset')
+    const editedThenDup = computePromptPickerUndoPatch('A cat\nWarm sunset\nSunset', { referenceImageUrls: [ORIG_IMG, NEW_IMG] }, {
+      inserted: 'Sunset',
+      separator: withBeforePlan.separator,
+      insertedAt: withBeforePlan.insertedAt,
+      addedImageUrls: [NEW_IMG],
+    })
+    expect(editedThenDup.nextPrompt).toBe('A cat\nWarm sunset\nSunset')
+    expect(editedThenDup.patch.prompt).toBeUndefined()
+    expect(readReferenceList(editedThenDup.patch.meta)).toEqual([ORIG_IMG])
+
+    const emptyPlan = planPromptPickerAppend('', 'Sunset')
+    const editedStartThenDup = computePromptPickerUndoPatch('Sunset glow\nSunset', {}, {
+      inserted: 'Sunset',
+      separator: emptyPlan.separator,
+      insertedAt: emptyPlan.insertedAt,
+      addedImageUrls: [],
+    })
+    expect(editedStartThenDup.nextPrompt).toBe('Sunset glow\nSunset')
+    expect(editedStartThenDup.patch).toEqual({})
+
+    const shortPlan = planPromptPickerAppend('A', 'Sunset')
+    const pluralized = computePromptPickerUndoPatch('A\nSunsets', {}, {
+      inserted: 'Sunset',
+      separator: shortPlan.separator,
+      insertedAt: shortPlan.insertedAt,
+      addedImageUrls: [],
+    })
+    expect(pluralized.nextPrompt).toBe('A\nSunsets')
+    expect(pluralized.patch).toEqual({})
+
+    const replaced = computePromptPickerUndoPatch('As', {}, {
+      inserted: 'Sunset',
+      separator: shortPlan.separator,
+      insertedAt: shortPlan.insertedAt,
+      addedImageUrls: [],
+    })
+    expect(replaced.nextPrompt).toBe('As')
+    expect(replaced.patch).toEqual({})
   })
 })

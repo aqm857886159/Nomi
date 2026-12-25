@@ -307,11 +307,8 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
       showUndoToast({ message: t('libraries.gallery.appended'), onUndo: () => {
         const live = latestNode(node.id)
         if (!live) return
-        const { nextPrompt, patch } = computePromptPickerUndoPatch(live.prompt || '', live.meta || {}, applied)
+        const { patch } = computePromptPickerUndoPatch(live.prompt || '', live.meta || {}, applied)
         if (Object.keys(patch).length) updateNode(node.id, patch)
-        if (patch.prompt !== undefined && promptEditor && !promptEditor.isDestroyed) {
-          promptEditor.commands.setContent(promptToContent(nextPrompt, mentionCandidates))
-        }
       } })
     },
     [attachPromptReferences, latestNode, mentionCandidates, node.id, node.prompt, promptEditor, t, updateNode],
