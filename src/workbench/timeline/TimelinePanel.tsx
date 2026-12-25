@@ -111,9 +111,12 @@ export default function TimelinePanel({ density = 'compact', regionLabel, showTe
   /** 把已经出片、还没排上的镜头按镜号接在后面：工具条「更多」、空轨右键都走这里。 */
   const handleArrange = React.useCallback(() => {
     setFeedback('')
-    const { activeStoryboardId } = useWorkbenchStore.getState()
+    const { activeStoryboardId, activeCategoryId } = useWorkbenchStore.getState()
     void import('../generationCanvas/agent/sendStoryboardToTimeline').then(({ arrangeStoryboardToTimeline }) => {
-      return arrangeStoryboardToTimeline(activeStoryboardId ? { storyboardDesignId: activeStoryboardId } : {}).then((result) => {
+      return arrangeStoryboardToTimeline({
+        ...(activeStoryboardId ? { storyboardDesignId: activeStoryboardId } : {}),
+        categoryId: activeCategoryId,
+      }).then((result) => {
         // 没有可排的时候这一项点不了；点得了却一个都没排上，是那几镜的文件读不出来。
         if (result.outcome.status === 'nothing_to_adopt') {
           presentFeedback(t('timelineEditor.adoption.failedRecovered'))

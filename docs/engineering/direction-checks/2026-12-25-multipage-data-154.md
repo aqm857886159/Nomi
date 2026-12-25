@@ -43,3 +43,10 @@
 - `electron/capabilityCore/nodeKindDomain.equivalence.test.ts`（补充 `'cat-6'`、`'scene'`、`'prop'`、`'audio'`）
 - `src/workbench/generationCanvas/store/canvasSavedForm.test.ts`（`categoryId: 'cat-6'` 组框连续保存与重载两次不丢失）
 - `src/workbench/generationCanvas/agent/applyCanvasToolCall.test.ts`（`groupCategoryId` 命中已存在 `'cat-6'` 与不存在 `'does-not-exist'` 回退默认分类）
+
+### 6. 评审跟进：排片作用域与按钮计数收敛（`nomi-collab#154`）
+
+- 根因：`planStoryboardTimeline` 只按 `isShotNumberedNode` 过滤全部节点，未按当前分页（`activeCategoryId`）收口，导致「复制到备选页」让「分镜」页计数/排片从 3 变成 4，切到「第二集」自定义页时也把第一集混进排片。
+- 收敛：在 `storyboardTimelinePlan.ts` 提供唯一共享判据 `resolveStoryboardPageCategoryId` 与 `isStoryboardPageShot`（复用 `shotNumbering.ts` 的 `isShotCategoryId` 与 `isShotNumberedNode`；`cast`/`scene`/`prop`/`audio` 与缺省值统一落回 `'shots'`），按钮计数 `countArrangeableShots` 与排片规划器 `planStoryboardTimeline` 共用同一判据；显式 `nodeIds` 保持不变。
+- `timeline-track-controls`（`status: under-review`, `reviewBy: 2027-01-19`）：本刀仅在 `TimelinePanel.tsx` 的 `handleArrange` 透传 `activeCategoryId` 参数，不扩建轨道控件。现在换不了 `react-timeline-editor` / `OpenCut` / `LTX Desktop` 的原因与 `self-written.json` 一致：画布和剪辑页共用同一轨道，拖入产物需保留采纳回执，候选组件的行和动作模型尚未与这份状态对齐；在 `2027-01-19` 前复查（当受控轨道能回放跨面拖放、标签列滚动、素材落点及快捷键焦点并共用撤销记录时替换）。
+- 新增回归测试：`src/workbench/generationCanvas/agent/storyboardTimelinePlan.test.ts`、`src/workbench/timeline/arrangeableShots.test.ts`（覆盖 copy-to-备选 3 镜非 4、多集只排「第二集」2 镜、单页老项目不变、显式 `nodeIds` 不变）。
