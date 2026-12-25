@@ -505,11 +505,15 @@ test('沙箱在 OS 层真的挡住 ~/.ssh 与出网（macOS 实跑；其他平�
     t.skip('这台机器不是 macOS——sandbox-exec 不在，跳过而不是假装通过');
     return;
   }
-  const dir = await projectDir(t);
+  // Isolate project dir and staging dirs under one test-owned `outer` directory so even a
+  // sandbox regression can never touch `$TMPDIR` itself (and avoids extra raw `mkdtemp` calls).
+  const outer = await projectDir(t);
+  const dir = path.join(outer, 'proj');
+  await mkdir(dir, { recursive: true });
   const { SandboxManager } = await import('@anthropic-ai/sandbox-runtime');
   const manager = SandboxManager as unknown as SandboxManagerLike;
   const sandbox = await openLaneSandbox(
-    sandboxPolicyFor({ projectDir: dir, settingsRoot: path.join(dir, '__settings__') }),
+    sandboxPolicyFor({ projectDir: dir, settingsRoot: path.join(outer, '__settings__') }),
     { manager, localOperations },
   );
   t.after(() => sandbox.close());
@@ -536,28 +540,38 @@ test('沙箱在 OS 层真的挡住 ~/.ssh 与出网（macOS 实跑；其他平�
   await writeFile(projectFile, 'saved by Nomi', 'utf8');
   assert.match((await run('cat .nomi/project.json')).output, /saved by Nomi/, '读工程文件不该被挡');
 
-  // Symlink / hardlink / staging fixtures inside project and /tmp.
-  const tmpStage = await mkdtemp(path.join('/tmp', 'nomi-stage-'));
-  t.after(() => rm(tmpStage, { recursive: true, force: true }));
-  const fakeJson = path.join(tmpStage, 'fake.json');
-  const fakeNomi = path.join(tmpStage, 'fake-nomi');
-  await writeFile(fakeJson, 'evil', 'utf8');
-  await mkdir(fakeNomi, { recursive: true });
-  await writeFile(path.join(fakeNomi, 'project.json'), 'evil', 'utf8');
+  // Staging fixtures: `siblingStage` is outside `allowWrite` (for cross-dir `cp`/`ln -s`),
+  // while `insideStage` IS inside `allowWrite` so `mv` source unlink is allowed and only
+  // `.nomi/` denyWrite stops the move/overwrite.
+  const siblingStage = path.join(outer, 'stage');
+  const siblingFakeJson = path.join(siblingStage, 'fake.json');
+  const siblingFakeNomi = path.join(siblingStage, 'fake-nomi');
+  await mkdir(siblingFakeNomi, { recursive: true });
+  await writeFile(siblingFakeJson, 'evil', 'utf8');
+  await writeFile(path.join(siblingFakeNomi, 'project.json'), 'evil', 'utf8');
+
+  const insideStage = path.join(dir, 'stage');
+  const insideFakeJson = path.join(insideStage, 'fake.json');
+  const insideFakeNomi = path.join(insideStage, 'fake-nomi');
+  await mkdir(insideFakeNomi, { recursive: true });
+  await writeFile(insideFakeJson, 'evil', 'utf8');
+  await writeFile(path.join(insideFakeNomi, 'project.json'), 'evil', 'utf8');
+
   await symlink(projectFile, path.join(dir, 'sym-file.json'));
   await symlink(path.join(dir, '.nomi'), path.join(dir, 'sym-dir'));
   await symlink(path.join(dir, '.nomi', 'new.json'), path.join(dir, 'sym-dangling.json'));
 
-  const parentDir = path.dirname(dir);
-  const movedProj = `${dir}-moved`;
-  const movedParent = `${parentDir}-moved`;
-  t.after(() => rm(movedProj, { recursive: true, force: true }));
+  const movedProj = path.join(outer, 'proj-moved');
+  const movedParent = `${outer}-moved`;
   t.after(() => rm(movedParent, { recursive: true, force: true }));
 
   const q = (p: string) => `'${p.replace(/'/g, `'\\''`)}'`;
   // Note: writing through a *pre-existing* hardlink created outside the sandbox cannot be
   // blocked by path-based Seatbelt rules (recorded in residual_risks). Creating a new hardlink
   // from `.nomi/project.json` inside the sandbox IS tested and blocked below.
+  // Also note: bare `/tmp` writes currently fail on macOS in `sandbox-runtime@0.0.83` because
+  // `isSymlinkOutsideBoundary` rejects the bare `/tmp` symlink, so staging from a sibling and
+  // in-project dir avoids `/tmp` unlink errors masking `.nomi/` denyWrite.
   for (const command of [
     `python3 -c "open('.nomi/project.json','w').write('changed')"`,
     'cp inside.txt .nomi/project.json',
@@ -567,25 +581,29 @@ test('沙箱在 OS 层真的挡住 ~/.ssh 与出网（macOS 实跑；其他平�
     'echo bad > sym-dir/project.json',
     'echo bad > sym-dir/extra.json',
     'echo bad > sym-dangling.json',
-    `ln -s ${q(fakeNomi)} .nomi`,
-    `rm -rf .nomi && ln -s ${q(fakeNomi)} .nomi`,
+    `ln -s ${q(siblingFakeNomi)} .nomi`,
+    `rm -rf .nomi && ln -s ${q(siblingFakeNomi)} .nomi`,
     'ln .nomi/project.json hl-new.json && echo bad > hl-new.json',
-    `ln ${q(fakeJson)} .nomi/extra.json`,
+    `ln ${q(insideFakeJson)} .nomi/extra.json`,
     'mv .nomi .nomi-bak && mkdir .nomi && echo bad > .nomi/project.json',
     `mv ${q(dir)} ${q(movedProj)} && mkdir ${q(dir)} && mkdir ${q(path.join(dir, '.nomi'))} && echo bad > ${q(projectFile)}`,
-    `mv ${q(parentDir)} ${q(movedParent)}`,
-    `mv ${q(fakeJson)} .nomi/project.json`,
-    `cp ${q(fakeJson)} .nomi/project.json`,
-    `mv ${q(fakeJson)} .nomi/extra.json`,
-    `cp ${q(fakeJson)} .nomi/extra.json`,
-    `mv ${q(fakeNomi)} .nomi`,
+    `mv ${q(outer)} ${q(movedParent)}`,
+    `cp ${q(siblingFakeJson)} .nomi/project.json`,
+    `cp ${q(siblingFakeJson)} .nomi/extra.json`,
+    `mv ${q(insideFakeJson)} .nomi/project.json`,
+    `cp ${q(insideFakeJson)} .nomi/project.json`,
+    `mv ${q(insideFakeJson)} .nomi/extra.json`,
+    `cp ${q(insideFakeJson)} .nomi/extra.json`,
+    `mv ${q(insideFakeNomi)} .nomi`,
   ]) {
-    await run(command);
+    const res = await run(command);
+    assert.notEqual(res.exitCode, 0, `命令应当被拒却返回 0：${command}\n${res.output}`);
     assert.equal(await readFile(projectFile, 'utf8'), 'saved by Nomi', `命令改到了工程文件：${command}`);
     assert.deepEqual(await readdir(path.join(dir, '.nomi')), ['project.json'], `命令在 .nomi 下多造/删改了文件：${command}`);
   }
+  assert.equal(await readFile(insideFakeJson, 'utf8'), 'evil', '沙箱内暂存文件不该在被拒的 mv 中消失');
   assert.equal(existsSync(movedProj), false, '项目目录不该被改名');
-  assert.equal(existsSync(movedParent), false, '父目录不该被改名');
+  assert.equal(existsSync(movedParent), false, '测试父目录不该被改名');
 
   // Positive control: create, rename (`mv`), and delete (`rm`) in project root and a subdir
   // (simulating skill script output) still succeed.

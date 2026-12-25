@@ -70,7 +70,7 @@
     "after": 2,
     "why_not": "Two execution surfaces exist by architecture: shell commands run in an OS child process governed by Seatbelt/bubblewrap via sandboxPolicyFor(), while write/edit tools run in-process governed by createLaneCodingPaths(). Both derive the protected path from the single owner workspaceNomiDir()."
   },
-  "generality_proof": "Every agent-lane write to project files enters through either the OS sandbox created from sandboxPolicyFor() or the file operations wrapped by createLaneCodingPaths(). Both enforce denial on the canonical workspaceNomiDir(projectDir) path regardless of command spelling, relative traversal, symlinks, staging via /tmp, or whether .nomi/ already exists.",
+  "generality_proof": "Every agent-lane write to project files enters through either the OS sandbox created from sandboxPolicyFor() or the file operations wrapped by createLaneCodingPaths(). Both enforce denial on the canonical workspaceNomiDir(projectDir) path regardless of command spelling, relative traversal, symlinks, staging from sibling or in-project directories, or whether .nomi/ already exists. (Pre-existing external hardlinks and the upstream bare-/tmp symlink issue in 0.0.83 are explicitly recorded in residual_risks.)",
   "shared_boundaries": [
     {
       "path": "electron/agentLane/laneCodingSandbox.mts",

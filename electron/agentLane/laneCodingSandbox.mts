@@ -98,8 +98,9 @@ export function sandboxPolicyFor(input: {
     // path prefix that Seatbelt compares against (sandbox-runtime@0.0.83 skips
     // realpath on ENOENT, leaving e.g. `/var/...` unmatched under `/private/var/...`).
     projectDir = realpathSync(resolved);
-  } catch {
+  } catch (error) {
     // Directory may not exist yet (e.g. policy unit tests); keep resolved spelling.
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
   }
   return {
     allowWrite: [projectDir, '/tmp'],
