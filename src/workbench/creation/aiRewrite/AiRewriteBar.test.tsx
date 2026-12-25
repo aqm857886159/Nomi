@@ -62,8 +62,9 @@ const press = (target: Element, key: string) => act(async () => {
 })
 
 describe('AiRewriteBar writing skills', () => {
-  it.each([['zh-CN', '编剧技能'], ['en', 'Writing skills']])('offers only opted-in skills in a count-free %s menu', async (locale, title) => {
+  it.each(['zh-CN', 'en'])('keeps legacy user skills and hides opted-out skills in a count-free %s menu', async (locale) => {
     await act(async () => { await i18n.changeLanguage(locale) })
+    const title = i18n.t('creationAi.rewrite.writingSkills', { lng: locale })
     const button = trigger()!
     expect(button?.textContent).toBe(title)
     expect(button.getAttribute('aria-expanded')).toBe('false')
@@ -72,7 +73,7 @@ describe('AiRewriteBar writing skills', () => {
     await press(button, 'ArrowDown')
     const menu = document.querySelector('[role="menu"]')!
     expect(menu.getAttribute('aria-label')).toBe(title)
-    expect(Array.from(menu.querySelectorAll('[role="menuitem"]'), item => item.textContent)).toEqual(['Dialogue', 'My style'])
+    expect(Array.from(menu.querySelectorAll('[role="menuitem"]'), item => item.textContent)).toEqual(['Dialogue', 'My review', 'My style'])
     await press(menu, 'Escape')
     expect(button.getAttribute('aria-expanded')).toBe('false')
     expect(rewrite.session?.status).toBe('menu')
@@ -105,7 +106,7 @@ describe('AiRewriteBar writing skills', () => {
     list.mockReturnValueOnce(new Promise(resolve => { resolveOld = resolve }))
     await act(async () => notifySkillLibraryChanged())
     expect(trigger()).toBeNull()
-    list.mockResolvedValue([skill('Notes', 'user')])
+    list.mockResolvedValue([skill('Notes', 'user', false)])
     await act(async () => notifySkillLibraryChanged())
     await act(async () => resolveOld([skill('Notes', 'user', true)]))
     expect(trigger()).toBeNull()

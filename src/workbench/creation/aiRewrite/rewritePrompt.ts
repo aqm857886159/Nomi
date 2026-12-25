@@ -35,9 +35,10 @@ export function skillBodyText(raw: string): string {
   return (match ? text.slice(match[0].length) : text).trim()
 }
 
-/** 选区会被结果直接替换。内置和自建技能都必须明确声明只返回改写正文。 */
+/** 选区会被结果直接替换。内置技能必须明确声明可就地替换；老用户自建未声明该字段时保持既有行为（显式 false 则退出）。 */
 export function isWritingSkill(skill: SkillListItemDto): boolean {
-  if (skill.rewriteInPlace !== true || skill.isPlaybook || skill.manifestError) return false
+  const optedIn = skill.rewriteInPlace === true || (skill.origin === 'user' && skill.rewriteInPlace === undefined)
+  if (!optedIn || skill.isPlaybook || skill.manifestError) return false
   if (skill.neededProviders.some((kind) => kind !== 'text')) return false
   const applies = skill.curation?.appliesTo
   return !applies || applies.includes('text')

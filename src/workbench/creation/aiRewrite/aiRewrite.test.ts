@@ -613,16 +613,20 @@ describe('给模型的话与写作 Skill', () => {
     neededProviders: [], manifestError: null, origin: 'user', packageVersion: '1', contentHash: 'h', ...patch,
   })
 
-  it.each(['user', 'builtin'] as const)('%s 技能只在明确声明可就地替换时进入改写栏', origin => {
-    const optedIn = { origin, rewriteInPlace: true }
-    expect(isWritingSkill(skill({ origin }))).toBe(false)
-    expect(isWritingSkill(skill({ origin, rewriteInPlace: false }))).toBe(false)
-    expect(isWritingSkill(skill(optedIn))).toBe(true)
-    expect(isWritingSkill(skill({ ...optedIn, neededProviders: ['text'] }))).toBe(true)
-    expect(isWritingSkill(skill({ ...optedIn, isPlaybook: true }))).toBe(false)
-    expect(isWritingSkill(skill({ ...optedIn, neededProviders: ['text', 'image'] }))).toBe(false)
-    expect(isWritingSkill(skill({ ...optedIn, neededProviders: ['video'] }))).toBe(false)
-    expect(isWritingSkill(skill({ ...optedIn, manifestError: 'bad' }))).toBe(false)
+  it('内置技能只在明确声明可就地替换时进入改写栏；用户自建技能未声明时保持既有行为、显式 false 时退出', () => {
+    expect(isWritingSkill(skill({ origin: 'builtin' }))).toBe(false)
+    expect(isWritingSkill(skill({ origin: 'builtin', rewriteInPlace: false }))).toBe(false)
+    expect(isWritingSkill(skill({ origin: 'user' }))).toBe(true)
+    expect(isWritingSkill(skill({ origin: 'user', rewriteInPlace: false }))).toBe(false)
+    for (const origin of ['user', 'builtin'] as const) {
+      const optedIn = { origin, rewriteInPlace: true }
+      expect(isWritingSkill(skill(optedIn))).toBe(true)
+      expect(isWritingSkill(skill({ ...optedIn, neededProviders: ['text'] }))).toBe(true)
+      expect(isWritingSkill(skill({ ...optedIn, isPlaybook: true }))).toBe(false)
+      expect(isWritingSkill(skill({ ...optedIn, neededProviders: ['text', 'image'] }))).toBe(false)
+      expect(isWritingSkill(skill({ ...optedIn, neededProviders: ['video'] }))).toBe(false)
+      expect(isWritingSkill(skill({ ...optedIn, manifestError: 'bad' }))).toBe(false)
+    }
   })
 
   it('提示词带原文、要求，挂了 Skill 就带 Skill 的方法正文（不带 frontmatter）', () => {
