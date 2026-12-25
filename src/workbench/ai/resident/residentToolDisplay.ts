@@ -193,6 +193,16 @@ const BUCKET_NATIVE_VERBS = ['read_timeline', ...Object.keys(TIMELINE_TOOLS), 'u
 /** 测试用：有自己说法的动词名（确切登记 + 桶内原生）。 */
 export const REGISTERED_VERB_DISPLAY_NAMES: readonly string[] = [...Object.keys(VERB_DISPLAY), ...BUCKET_NATIVE_VERBS]
 
+export function isShellCommandToolName(name: string): boolean {
+  return name === 'bash' || name === 'powershell'
+}
+
+function shellCommandSummary(t: Translate, rawArgs?: unknown): string {
+  const record = rawArgs && typeof rawArgs === 'object' && !Array.isArray(rawArgs) ? rawArgs as Record<string, unknown> : {}
+  const supplied = typeof record.summary === 'string' ? record.summary.trim() : ''
+  return supplied || t('agentResident.toolShellFallbackSummary')
+}
+
 export function readableToolName(t: Translate, name: string, rawArgs?: unknown): string {
   const exact = verbDisplay(name)
   if (exact) return t(exact.name)
@@ -201,8 +211,7 @@ export function readableToolName(t: Translate, name: string, rawArgs?: unknown):
   if (name === 'read' || name === 'ls') return t('agentResident.toolFileRead')
   if (name === 'grep' || name === 'find') return t('agentResident.toolFileSearch')
   if (name === 'edit' || name === 'write') return t('agentResident.toolFileWrite')
-  // Shell is an implementation detail; the panel should describe the agent's work, not expose its transport.
-  if (name === 'bash') return t('agentResident.toolGeneric')
+  if (isShellCommandToolName(name)) return t('agentResident.toolShell')
   const normalized = toolIdentity(name, args)
   if (isStoryboardPlanWrite(name, args)) return t('agentResident.toolStoryboardWrite')
   if (normalized.includes('arrange_storyboard_to_timeline')) return t('agentResident.toolTimelineAdd')
@@ -249,6 +258,7 @@ export function readableToolName(t: Translate, name: string, rawArgs?: unknown):
 }
 
 export function readableToolSummary(t: Translate, name: string, rawArgs?: unknown): string {
+  if (isShellCommandToolName(name)) return shellCommandSummary(t, rawArgs)
   const exact = verbDisplay(name)
   if (exact) return t(exact.summary)
   const args = semanticArgsOf(name, rawArgs)
@@ -296,6 +306,7 @@ export function readableToolSummary(t: Translate, name: string, rawArgs?: unknow
  * 认不出的工具至少说清「它要做哪件事、动的是谁」（合同 §2.6：逐条给人话）。
  */
 export function readableToolPreview(t: Translate, name: string, rawArgs?: unknown): string {
+  if (isShellCommandToolName(name)) return shellCommandSummary(t, rawArgs)
   const exact = verbDisplay(name)
   if (exact) return t(exact.summary)
   const args = semanticArgsOf(name, rawArgs)

@@ -155,6 +155,12 @@ export type InterventionData = Readonly<{
   /** 槽头右端的小字（「不可逆」「可撤销」「付费」「≈ ¥0.48」）。 */
   badge?: string
   summary?: string
+  /** 原样待执行的系统命令（默认折叠，点开见全文；与摘要不符时以命令为准）。 */
+  command?: Readonly<{
+    text: string
+    toggleLabel: string
+    disclaimer: string
+  }>
   scope?: string
   params?: readonly string[]
   /**
