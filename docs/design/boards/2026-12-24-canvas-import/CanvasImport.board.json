@@ -3,6 +3,15 @@
   "approvedOn": "2026-12-24",
   "stage": "built",
   "manifestOnly": true,
+  "artboards": [
+    "already-connected-en-light",
+    "already-connected-zh-dark",
+    "batch-dragged-en-light",
+    "batch-dragged-zh-dark",
+    "drop-45-en-light",
+    "drop-45-min-zh-light",
+    "drop-45-zh-dark"
+  ],
   "approval": "协调 12-24 看图同意（改前改后、45 / 100 张排布、整批选中拖开、两句提示）。",
   "visualReview": "协调 12-24 看图同意。preview/ 里是最终代码上重拍的真窗口图，中英、亮暗、最小窗口；素材是仓库里的公开夹具。",
   "sourceBoundary": "Bug 修复的真实界面清单，没有新组件、没有 Claude Design 画布。只列这次变了的：两句提示、批量排布、整批选中。提示条、节点卡、选中框沿用现有样子。",
