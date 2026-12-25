@@ -18,6 +18,10 @@
     {
       "path": "tests/ux/design-lab/localRelative.mjs",
       "symbol": "runLocalRelative"
+    },
+    {
+      "path": "scripts/ci-install-lab-fonts.sh",
+      "symbol": "install_fonts"
     }
   ],
   "forbidden_derivations": [],

@@ -72,7 +72,7 @@ jobs:
       contents: read
       actions: read
     runs-on: ubuntu-24.04
-    timeout-minutes: ${{ inputs.visual_sample == 'self' && 300 || inputs.visual_sample == 'benchmark' && 180 || 30 }}
+    timeout-minutes: 300
     container:
       image: mcr.microsoft.com/playwright:v1.66.0-noble@sha256:53d5d5e3cd8179ce4918b00797931f5bc2c4ea4963349bef423e6d43628308e9
       options: --shm-size=2gb

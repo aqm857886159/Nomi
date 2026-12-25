@@ -1059,7 +1059,7 @@ test('every workflow job that runs a repository script checks out the repository
 // 正文合并档判据从 Quality Gate 的 Contracts 里拆出来：Quality Gate 只在推送时触发，正文改了它不知道，
 // 四类 PR「先开 PR 再派验收」第一次 CI 按构造必红（10-24 → 11-07：94 次 PR 红里 63 次带这一项、46 次只有这一项）。
 // 这里钉死这个检查的形状：正文一改就重判（edited）、只读权限、不装依赖、正文现取不读事件负载、名字与合并前扫描同一份。
-const readPrBodyWorkflow = () => {
+function readPrBodyWorkflow() {
   const text = fs.readFileSync(path.join(repoRoot, PR_BODY_WORKFLOW_FILE), 'utf8')
   return { text, definition: load(text) }
 }
