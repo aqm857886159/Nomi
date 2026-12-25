@@ -153,12 +153,21 @@ describe('3D-BOX produce: 预演参考真的进付费请求，编号指向它', 
   })
 })
 
-it('档案变体只收窄参数，不改变参考槽形状，因此不算换模型', () => {
+it('档案变体只收窄参数与受限方式，不改参考槽形状也不增减视频参考能力，因此不算换模型', () => {
+  const hasVideoRef = (modes: readonly { slots: readonly { kind: string }[] }[]) =>
+    modes.some((mode) => mode.slots.some((slot) => slot.kind === 'video_ref'))
   for (const archetype of MODEL_ARCHETYPES) {
-    const baseShape = archetype.modes.map((mode) => mode.slots)
     for (const variant of archetype.variants ?? []) {
+      const allowed = variant.allowedModeIds
+      const expected = archetype.modes
+        .filter((mode) => !allowed || allowed.includes(mode.id))
+        .map((mode) => ({ id: mode.id, slots: mode.slots }))
       const specialized = rescopeArchetypeVariant(archetype, { variantId: variant.id, modelId: undefined })
-      expect(specialized.modes.map((mode) => mode.slots), `${archetype.id}:${variant.id}`).toEqual(baseShape)
+      expect(
+        specialized.modes.map((mode) => ({ id: mode.id, slots: mode.slots })),
+        `${archetype.id}:${variant.id}`,
+      ).toEqual(expected)
+      expect(hasVideoRef(specialized.modes), `${archetype.id}:${variant.id}:video_ref`).toBe(hasVideoRef(archetype.modes))
     }
   }
 })

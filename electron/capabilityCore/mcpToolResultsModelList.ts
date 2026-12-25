@@ -118,7 +118,8 @@ export function buildModelDetailOutcome(ctx: Ctx, value: Record<string, unknown>
       [slot.label, slot.kind, slot.max != null ? "× " + slot.max : ""].filter(Boolean).join(" · ")));
   }
   for (const variant of variants) {
-    lines.push([variant.id, variant.label, variant.id === value.defaultVariantId ? "★" : ""].filter(Boolean).join(" · "));
+    const modeSuffix = Array.isArray(variant.modeIds) && variant.modeIds.length ? `@${(variant.modeIds as string[]).join("/")}` : "";
+    lines.push([variant.id, variant.label, variant.id === value.defaultVariantId ? "★" : "", modeSuffix].filter(Boolean).join(" · "));
     for (const [mode, changes] of Object.entries(rec(variant.parameterOverridesByMode))) {
       for (const [key, control] of Object.entries(rec(changes))) {
         lines.push(mode + " · " + (control ? controlChoices(control) : key + desktopT("models.unavailableSuffix", {}, ctx.locale)));

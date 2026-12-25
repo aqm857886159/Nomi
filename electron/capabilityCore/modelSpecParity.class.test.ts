@@ -238,12 +238,18 @@ describe("model spec parity across the two model faces", () => {
       for (const variant of detail.variants ?? []) {
         const active = rescopeArchetypeVariant(base, { variantId: variant.id, modelId: undefined });
         for (const mode of detail.modes) {
+          const activeMode = active.modes.find((item) => item.id === mode.modeId);
+          if (variant.modeIds && !variant.modeIds.includes(mode.modeId)) {
+            expect(activeMode, `${row.vendorKey}/${row.modelKey}/${variant.id}/${mode.modeId}`).toBeUndefined();
+            continue;
+          }
+          expect(activeMode, `${row.vendorKey}/${row.modelKey}/${variant.id}/${mode.modeId}`).toBeDefined();
           const declared = Object.fromEntries(mode.params.map((param) => [param.key, param]));
           for (const [key, value] of Object.entries(variant.parameterOverridesByMode?.[mode.modeId] ?? {})) {
             if (value === null) delete declared[key];
             else declared[key] = value;
           }
-          const actual = active.modes.find((item) => item.id === mode.modeId)!.params;
+          const actual = activeMode!.params;
           expect(declared, `${row.vendorKey}/${row.modelKey}/${variant.id}/${mode.modeId}`).toEqual(Object.fromEntries(actual.map((param) => [param.key, param])));
           checked++;
         }
