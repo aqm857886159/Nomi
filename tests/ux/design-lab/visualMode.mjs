@@ -5,7 +5,16 @@
 // 用户本机一跑就是 97 张不符。现在校准单位是**一台机器**：CI 的 macOS 托管机
 // （calibration.json 的 calibratedRunner）。它比对就硬拦；本机改与同机渲染的主分支 merge-base 比；
 // 基线只从 CI 那次运行的产物取回（scripts/design-lab-accept.mjs），本机缓存图不作拍板基线。
+import { createHash } from 'node:crypto'
 import { spawnSync } from 'node:child_process'
+import { pendingApprovalScreens, readCalibration, readLabStates } from './labStates.mjs'
+
+// 一份 spec 容纳全部格。按完整名称稳定分配，两棵树有增删也不会把同名格分到不同机器。
+export function inPairShard(name, shard) {
+  if (shard === undefined || shard === '') return true
+  if (!/^[1-4]$/.test(shard)) throw new Error('Expected lab shard 1–4')
+  return 1 + createHash('sha256').update(name).digest()[0] % 4 === Number(shard)
+}
 
 /** 「macOS 26.4.1」与「26.4」视为同一台机器：字体随小版本走，补丁版本不换字体。 */
 export function majorMinor(version) {
@@ -40,16 +49,30 @@ export function describeRunner(identity) {
 
 /**
  * 这一趟视觉道怎么跑：
- * - `skip-platform`：CI 上不是 macOS，不比像素（字体栅格化不同，红的是平台不是设计）；
+ * - `linux-relative`：同机配对在同一台 Linux 上渲染两端，任何像素不符都报红；
+ * - `skip-platform`：常规 CI 上不是 macOS，不比像素（字体栅格化不同，红的是平台不是设计）；
  * - `strict`：CI 上、机器与基准机一致，不符就红；
  * - `runner-drift`：CI 上、机器与基准机不一致（镜像升级或首次登记），照样比对、产出新图，判法同 strict，
  *   只是不符时多说一句「是镜像换了」；
  * - `local-relative`：本机用同机 merge-base 快照比较，变化不阻断，基础设施失败非零；合并以 CI 为准。
  */
-export function decideVisualMode({ identity, calibrated, ci }) {
+export function decideVisualMode({ identity, calibrated, ci, paired = false }) {
   if (!ci) return 'local-relative'
+  if (paired && identity.platform === 'linux') return 'linux-relative'
   if (identity.platform !== 'darwin') return 'skip-platform'
   return sameRunner(identity, calibrated) ? 'strict' : 'runner-drift'
+}
+
+export const pairTolerance = { threshold: 0.05, maxDiffPixels: 40 }
+
+// 配对时使用当前登记的全部状态，选片单只决定哪些状态需要执行。
+export function visualScreen(screen, paired) {
+  if (paired) return { states: readLabStates(screen), tolerance: pairTolerance }
+  if (pendingApprovalScreens()[screen]) return null
+  const states = readLabStates(screen)
+  const tolerance = readCalibration().screens[screen]?.tolerance
+  if (!tolerance) throw new Error(`calibration.json 里没有 ${screen} 屏的容差声明`)
+  return { states, tolerance }
 }
 
 /**

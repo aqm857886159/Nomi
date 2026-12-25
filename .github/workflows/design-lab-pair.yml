@@ -1,0 +1,191 @@
+name: Design Lab comparison
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths-ignore: ['docs/**/*.md', '*.md']
+  workflow_call:
+    inputs:
+      head:
+        type: string
+        required: true
+      base:
+        type: string
+      mode:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lab-pair-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+env:
+  NOMI_LAB_HEAD: ${{ inputs.head || github.sha }}
+  NOMI_LAB_BASE: ${{ inputs.base || github.event.pull_request.base.sha || '' }}
+  NOMI_LAB_MODE: ${{ inputs.mode || 'paired' }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  select:
+    name: Select tiles and compare small changes
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    container: &browser
+      image: mcr.microsoft.com/playwright:v1.66.0-noble@sha256:53d5d5e3cd8179ce4918b00797931f5bc2c4ea4963349bef423e6d43628308e9
+      options: --shm-size=2gb
+    outputs:
+      parts: ${{ steps.plan.outputs.parts }}
+    steps:
+      - &checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - &pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: 10.8.1
+      - &node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - &cache
+        uses: ./.github/actions/cache-external-downloads
+      - &install
+        name: Install the lockfile
+        run: pnpm install --frozen-lockfile
+      - id: plan
+        name: Resolve both lab graphs
+        run: node tests/ux/design-lab/localRelative.mjs --plan
+      - uses: actions/upload-artifact@v7
+        if: steps.plan.outputs.parts == '4'
+        with:
+          name: lab-selection
+          path: outputs/design-lab/selection.json
+          if-no-files-found: error
+          retention-days: 7
+      - &runtime
+        name: Check the pinned browser and package index
+        if: steps.plan.outputs.parts == '1' || env.NOMI_LAB_SHARD != ''
+        timeout-minutes: 2
+        run: |
+          set -euo pipefail
+          ln -s /ms-playwright "$PLAYWRIGHT_BROWSERS_PATH"
+          node --input-type=module -e "import { chromium } from 'playwright'; import fs from 'node:fs'; fs.accessSync(chromium.executablePath())"
+          apt-get update -qq
+      - &fonts
+        name: Install fonts
+        if: steps.plan.outputs.parts == '1' || env.NOMI_LAB_SHARD != ''
+        timeout-minutes: 2
+        run: |
+          set -euo pipefail
+          bash scripts/ci-install-lab-fonts.sh 4.0+ds-1 1:20230817+repack1-3
+          fc-cache -f
+          fc-match --format='%{family}' Inter | grep -i Inter
+          fc-match --format='%{family}' 'Noto Sans CJK SC' | grep 'Noto Sans CJK SC'
+          sha256sum /proc/sys/kernel/random/boot_id
+          dpkg-query -W fonts-inter fonts-noto-cjk
+      - &capture
+        name: Render the pair on this machine
+        id: capture
+        if: steps.plan.outputs.parts == '1' || env.NOMI_LAB_SHARD != ''
+        run: node tests/ux/design-lab/localRelative.mjs --capture
+      - name: Assemble the review
+        if: steps.plan.outputs.parts == '1'
+        run: node tests/ux/design-lab/relativeReview.mjs
+      - &gallery
+        name: Save ready-to-open review
+        if: always() && hashFiles('outputs/design-lab/index.html') != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: lab-review
+          path: |
+            outputs/design-lab/index.html
+            outputs/design-lab/*-overview.png
+            outputs/design-lab/changes.json
+            outputs/design-lab/selection.json
+            outputs/design-lab/parts/
+          retention-days: 7
+          if-no-files-found: error
+          compression-level: 1
+      - &failure
+        name: Save failed measurement
+        if: failure() && steps.capture.outcome == 'failure'
+        uses: actions/upload-artifact@v7
+        with:
+          name: lab-diagnostics-${{ env.NOMI_LAB_SHARD || 'small' }}
+          path: |
+            outputs/design-lab/
+            test-results/
+          retention-days: 3
+
+  pair:
+    name: Capture part ${{ matrix.part }}
+    needs: select
+    if: needs.select.outputs.parts == '4'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    container: *browser
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    env:
+      NOMI_LAB_SHARD: ${{ matrix.part }}
+    steps:
+      - *checkout
+      - *pnpm
+      - *node
+      - *cache
+      - *install
+      - &download
+        uses: actions/download-artifact@v7
+        with:
+          name: lab-selection
+          path: outputs/design-lab
+      - *runtime
+      - *fonts
+      - *capture
+      - uses: actions/upload-artifact@v7
+        with:
+          name: lab-part-${{ matrix.part }}
+          path: outputs/design-lab/parts/${{ matrix.part }}/
+          if-no-files-found: error
+          retention-days: 3
+          compression-level: 1
+      - *failure
+
+  review:
+    name: Check coverage and assemble the visual review
+    needs: pair
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - *pnpm
+      - *node
+      - *cache
+      - *install
+      - *download
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: lab-part-*
+          path: outputs/design-lab/parts
+      - name: Assemble the review
+        run: |
+          set -euo pipefail
+          cd outputs/design-lab/parts
+          for i in 1 2 3 4; do mv "lab-part-$i" "$i"; done
+          cd ../../..
+          node tests/ux/design-lab/relativeReview.mjs
+      - *gallery
