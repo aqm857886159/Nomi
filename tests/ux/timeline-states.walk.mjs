@@ -308,13 +308,16 @@ async function pickEachState() {
     for (const [number, state, middle] of NARROW_STATES) {
       await strip.locator(`[data-testid="timeline-clip"][data-clip-id="${shotClipId(number)}"]`).click()
       await page.mouse.move(5, 5)
-      // 生成页右边多一颗带字的「收起」，窗口 780 以下的英文写不全镜号，停上去看全名。
-      const roomy = where === 'preview' || width > 780 || !EN
-      await until(`${where} ${width}、${state}：每两样都不叠，图标没压扁，不用横着滚，「重新生成」「看全片」「＋」「更多」整颗露在外面${number <= NUMBERED && roomy ? '，镜号写得全' : ''}`, () => readPanel(strip), (now) => [
+      await until(`${where} ${width}、${state}：每两样都不叠，图标没压扁，不用横着滚，「重新生成」「看全片」「＋」「更多」整颗露在外面${number <= NUMBERED ? '，镜号写得全' : ''}`, () => readPanel(strip), (now) => [
         items(now) === ALWAYS(middle, where) ? '' : items(now), ...crowded(now), ...sliderWrong(now),
         now.said.length === 0 || now.said[0].title.includes(number <= NUMBERED ? shot(number) : LONG_NAME) ? '' : `停上去的名字是「${now.said[0].title}」`,
-        number <= NUMBERED && roomy && now.said[0]?.cut > 1 ? `镜号只剩 ${now.said[0].room} 宽` : '',
+        number <= NUMBERED && (!now.said[0]?.room || now.said[0].cut > 1) ? '镜号没写全' : '',
       ].filter(Boolean))
+      const fits = await strip.locator('[data-toolbar-item="fit"]').evaluate((button) => {
+        const { right, top, height } = button.getBoundingClientRect()
+        return button.contains(document.elementFromPoint(right - 2, top + height / 2))
+      })
+      expect(fits, '看全片按钮右边也要点得到').toBe(true)
       await snapTo(page, `27-${where}-${width}-${state}`)
       const { bar, said } = await readPanel(strip)
       const was = await snap.getAttribute('aria-pressed')
@@ -328,13 +331,13 @@ async function pickEachState() {
   try {
     console.log('\n【名字很长、镜号要全，窗口又窄】')
     await startRunning(page, [['node-5', 46]])
-    for (const width of [1060, 700]) await pick(panel, width, 'preview')
+    for (const width of [1440, 1024, 700]) await pick(panel, width, 'preview')
     await resizeWindow(second, page, 1060)
     await switchWorkspace(page, 'generation', '去生成页')
     await clickOrFail(page.locator('[data-timeline-strip]').first(), '点开时间轴')
     const lower = page.locator('.workbench-generation__timeline .workbench-timeline').first()
     await expectVisible(lower, '生成页下面的时间轴')
-    for (const width of [1060, 700]) await pick(lower, width, 'generation')
+    for (const width of [1440, 1024, 700]) await pick(lower, width, 'generation')
   } catch (error) {
     await snapTo(page, '98-error-narrow').catch(() => {})
     throw error

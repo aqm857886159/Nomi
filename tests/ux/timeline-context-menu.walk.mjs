@@ -34,8 +34,9 @@ const projectsDir = path.join(root, 'projects')
 const capabilityDir = path.join(root, 'capability')
 for (const dir of [userDataDir, settingsDir, projectsDir, capabilityDir]) fs.mkdirSync(dir, { recursive: true })
 
-// 菜单上的 ⌘ 按运行的机器取（夜跑在 Linux 上显示 Ctrl）。
-const MOD = process.platform === 'darwin' ? '⌘' : 'Ctrl'
+// macOS 的键帽直接相连，Windows 和 Linux 用加号连接。
+const mac = process.platform === 'darwin'
+const MOD = mac ? '⌘' : 'Ctrl+'
 const projectId = 'timeline-context-menu-walk'
 const projectRoot = path.join(projectsDir, projectId)
 fs.mkdirSync(path.join(projectRoot, '.nomi'), { recursive: true })
@@ -149,8 +150,7 @@ try {
     { label: '向左裁剪', shortcut: 'Q', danger: false },
     { label: '向右裁剪', shortcut: 'W', danger: false },
     // 2026-09-08 用户裁决 C1：这一项做的是 ⌘D duplicate，而画布上同名的「复制」是 ⌘C 剪贴板，
-    // 同字不同义会让人点错 —— 改叫「创建副本」。⌘ 由 platformModifier derive（C10 修的 bug）：
-    // 期望值也按运行的机器取——以前写死 ⌘D，夜跑（Linux）上产品照规矩显示 CtrlD，这一项必红（run 40035294026）。
+    // 同字不同义会让人点错 —— 改叫「创建副本」。
     { label: '复制', shortcut: `${MOD}C`, danger: false },
     { label: '剪切', shortcut: `${MOD}X`, danger: false },
     { label: '粘贴', shortcut: `${MOD}V`, danger: false },
@@ -158,7 +158,7 @@ try {
     { label: '重新生成这个镜头', shortcut: '', danger: false },
     { label: '静音', shortcut: '', danger: false },
     { label: '删除', shortcut: '⌫', danger: true },
-    { label: '删除，留空当', shortcut: '⇧⌫', danger: true },
+    { label: '删除，留空当', shortcut: mac ? '⇧⌫' : 'Shift+⌫', danger: true },
   ]
   assert(seen.items.length === EXPECTED_CLIP.length, 'clip 菜单项数与迁移前一致', `${seen.items.length}`)
   for (const [index, expected] of EXPECTED_CLIP.entries()) {

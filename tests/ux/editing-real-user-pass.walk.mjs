@@ -448,32 +448,38 @@ try {
   await clipTwo.click({ button: 'right' })
   const menu = win.locator('[role="menu"]').last()
   await expectVisible(menu, '片段右键菜单没打开')
-  const menuText = (await menu.innerText()).replace(/\s+/g, ' ')
-  check('片段右键 11 项全是动词，删除写 ⌫、留空当写 ⇧⌫', /删除 ⌫/.test(menuText) && /删除，留空当 ⇧⌫/.test(menuText), menuText)
+  const mac = process.platform === 'darwin'
+  const keepGapKey = mac ? '⇧⌫' : 'Shift+⌫'
+  const undoKey = mac ? '⌘Z' : 'Ctrl+Z'
+  const menuItems = (await menu.getByRole('menuitem').allInnerTexts()).map((text) => text.trim().replace(/\s+/g, ' '))
+  check(`片段右键 11 项，删除写 ⌫、留空当写 ${keepGapKey}`,
+    menuItems.length === 11 && menuItems.includes(`${uiText('zh-CN', 'timelineEditor.context.delete')} ⌫`)
+      && menuItems.includes(`${uiText('zh-CN', 'timelineEditor.context.deleteKeepGap')} ${keepGapKey}`),
+    menuItems.join(' · '))
   await clickOrFail(menu.getByRole('menuitem', { name: /^删除 ?⌫/ }), '删除第 2 镜')
   await expect.poll(async () => videoClips(await persisted()).length,
     { message: '删除没生效', timeout: DEFAULT_TIMEOUT_MS }).toBe(2)
   const rippled = videoClips(await persisted()).slice().sort((a, b) => a.startFrame - b.startFrame)
   check('删除把后面的镜头前移补空（不是留个洞）', rippled[1].startFrame === rippled[0].endFrame,
     rippled.map((clip) => `${clip.startFrame}-${clip.endFrame}`).join(' '))
-  await win.keyboard.press('Meta+z')
+  await win.keyboard.press('ControlOrMeta+z')
   await expect.poll(async () => videoClips(await persisted()).length,
-    { message: '一次 ⌘Z 没把删除还原', timeout: DEFAULT_TIMEOUT_MS }).toBe(3)
-  check('一次 ⌘Z 就把删除整个还原', true)
+    { message: `一次 ${undoKey} 没把删除还原`, timeout: DEFAULT_TIMEOUT_MS }).toBe(3)
+  check(`一次 ${undoKey} 就把删除整个还原`, true)
 
   // ⇧⌫ 只删这一段、空当留着（和菜单上写的一样）
   await clickOrFail(timelinePanel.locator(`[data-clip-id="${clipB}"]`).first(), '再选中第 2 镜')
   await win.keyboard.press('Shift+Backspace')
   await expect.poll(async () => videoClips(await persisted()).length,
-    { message: '⇧⌫ 没删掉片段', timeout: DEFAULT_TIMEOUT_MS }).toBe(2)
+    { message: `${keepGapKey} 没删掉片段`, timeout: DEFAULT_TIMEOUT_MS }).toBe(2)
   const afterShiftDelete = videoClips(await persisted()).slice().sort((a, b) => a.startFrame - b.startFrame)
-  check('⇧⌫ 删掉这一段、后面的镜头原地不动（留空当）',
+  check(`${keepGapKey} 删掉这一段、后面的镜头原地不动（留空当）`,
     afterShiftDelete[1].startFrame > afterShiftDelete[0].endFrame,
     afterShiftDelete.map((clip) => `${clip.startFrame}-${clip.endFrame}`).join(' '))
-  await win.keyboard.press('Meta+z')
+  await win.keyboard.press('ControlOrMeta+z')
   await expect.poll(async () => videoClips(await persisted()).length, { timeout: DEFAULT_TIMEOUT_MS }).toBe(3)
   await snap('08-context-menu-and-delete')
-  note('右键', '十一项全是动词，读得懂；⌫ 靠拢、⇧⌫ 留空当，和菜单上写的一致。')
+  note('右键', `⌫ 靠拢、${keepGapKey} 留空当，按一次 ${undoKey} 还原。`)
 
   // ══ 第 10 步：轨道空白处右键「从素材库添加…」要真的把左栏切到素材页 ═══════════════════
   // 空着的行不出现，所以在画面那一行的片尾后面右键。
