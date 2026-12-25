@@ -1,3 +1,4 @@
+import type { SpawnOptions } from 'node:child_process'
 import { EventEmitter } from 'node:events'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -17,8 +18,8 @@ vi.mock('node:child_process', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:child_process')>()
   return {
     ...actual,
-    spawn: (bin: string, args: string[], options?: Parameters<typeof actual.spawn>[2]) => {
-      if (!args.includes('-update')) return actual.spawn(bin, args, options)
+    spawn: (bin: string, args: string[], options?: SpawnOptions) => {
+      if (!args.includes('-update')) return options ? actual.spawn(bin, args, options) : actual.spawn(bin, args)
       const child = Object.assign(new EventEmitter(), { stderr: new EventEmitter() })
       mock.finishFfmpeg = () => { fs.writeFileSync(args[args.length - 1], PNG); child.emit('close', 0) }
       mock.spawnSignal = options?.signal
