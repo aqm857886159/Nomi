@@ -32,10 +32,11 @@ export default function PromptSkeletonSegments({
   const shellRef = React.useRef<HTMLDivElement>(null)
   const prompt = React.useSyncExternalStore(promptSource.subscribe, promptSource.getSnapshot, promptSource.getSnapshot)
   const owner = React.useMemo(() => ({
+    id: promptSource.id,
     subscribe: promptSource.subscribe,
     getSnapshot: promptSource.getSnapshot,
     write: (next: string) => onChange({ prompt: next, ranges: [] }),
-  }), [promptSource.subscribe, promptSource.getSnapshot, onChange])
+  }), [promptSource.id, promptSource.subscribe, promptSource.getSnapshot, onChange])
   const menuAnchorRef = React.useRef<HTMLSpanElement>(null)
   const segments = validPromptSkeletonSegments(prompt, profile, ranges)
   // 装饰段是可点元素（role=button），必须带可访问名——返工把旧胶囊按钮的 aria-label 弄丢了，这里补回。

@@ -239,7 +239,7 @@ export const enAssetLibrary = {
   referenceImage: 'Reference image',
   referenceVideo: 'Reference video',
   referenceAudio: 'Reference audio',
-  expiredReference: 'Image unavailable',
+  expiredReference: "Can't load",
   expiredReferenceDetail:
     'This reference image is unavailable because its source file is missing or its link expired: {{url}}. Remove it with “×”, then add it again or regenerate the source node.',
   addReference: 'Add reference',

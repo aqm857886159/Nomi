@@ -118,7 +118,7 @@ describe('AgentPanelV4Panel synchronous bottom follow', () => {
         removeEventListener() {},
       }),
     })
-    const draft = { subscribe: () => () => {}, getSnapshot: () => '', write: () => {} }
+    const draft = { id: 'fixed', subscribe: () => () => {}, getSnapshot: () => '', write: () => {} }
     renderer.render(
       <AgentPanelV4Panel flow={[message('m1', 'line 1')]} context={{}} emptyOverride={<span />} composer={{ draft, onSubmit: vi.fn() }} />,
     )
@@ -150,7 +150,7 @@ describe('AgentPanelV4Panel synchronous bottom follow', () => {
         removeEventListener() {},
       }),
     })
-    const draft = { subscribe: () => () => {}, getSnapshot: () => '', write: () => {} }
+    const draft = { id: 'fixed', subscribe: () => () => {}, getSnapshot: () => '', write: () => {} }
     renderer.render(
       <AgentPanelV4Panel flow={[message('m1', 'initial')]} context={{}} emptyOverride={<span />} composer={{ draft, onSubmit: vi.fn() }} />,
     )
@@ -179,7 +179,7 @@ describe('AgentPanelV4Panel synchronous bottom follow', () => {
           removeEventListener() {},
         }),
       })
-      const draft = { subscribe: () => () => {}, getSnapshot: () => '', write: () => {} }
+      const draft = { id: 'fixed', subscribe: () => () => {}, getSnapshot: () => '', write: () => {} }
       stickMock.state.calculatedTargetScrollTop = 180
       stickMock.scrollEl.scrollHeight = 580
       renderer.render(

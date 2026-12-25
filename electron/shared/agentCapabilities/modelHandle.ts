@@ -23,7 +23,7 @@ import {
   archetypeIdForModel,
   resolveModelArchetype,
 } from "../modelArchetypes";
-import { closestKey, foldKey } from "../agentLane/toolInputIssues";
+import { closeKeys, foldKey } from "../agentLane/toolInputIssues";
 
 /** 查表需要的最少事实。`AgentModelEntry` 天然满足。 */
 export type ModelHandleRow = Readonly<{
@@ -236,18 +236,17 @@ export function nearestModelHandles(rows: readonly ModelHandleRow[], written: st
     return stem.length > 0 && row.modelId.toLowerCase().startsWith(stem + "-");
   });
   const picked = uniqueHandles([...sameId, ...datedSibling, ...sameFamily]).slice(0, NEAREST_MODEL_HANDLE_LIMIT);
-  // 每行两个可比的串：完整名字和模型 id（模型多半只写了 id，或照旧格式写了 `供应商/模型`）。
+  // 每行最多三个可比的串：完整名字、模型 id、旧格式 `供应商/模型`；用同一个 `closeKeys` 一次拿全，按模型去重最多三个。
   const pool = rows.flatMap((row) => {
     const handle = modelHandleOf(row);
     return [{ key: handle, handle }, { key: row.modelId, handle }, ...(row.vendor ? [{ key: `${row.vendor}/${row.modelId}`, handle }] : [])];
-  });
-  let remaining = pool.filter((item) => !picked.includes(item.handle));
-  while (picked.length < NEAREST_MODEL_HANDLE_LIMIT && remaining.length > 0) {
-    const hit = closestKey(written, remaining.map((item) => item.key));
-    const handle = hit === undefined ? undefined : remaining.find((item) => item.key === hit)?.handle;
-    if (!handle) break;
-    picked.push(handle);
-    remaining = remaining.filter((item) => item.handle !== handle);
+  }).filter((item) => !picked.includes(item.handle));
+  const handlesByKey = new Map<string, string[]>();
+  for (const item of pool) {
+    const bucket = handlesByKey.get(item.key);
+    if (bucket) bucket.push(item.handle);
+    else handlesByKey.set(item.key, [item.handle]);
   }
-  return picked;
+  const fuzzy = closeKeys(written, [...handlesByKey.keys()]).flatMap((key) => handlesByKey.get(key) ?? []);
+  return [...new Set([...picked, ...fuzzy])].slice(0, NEAREST_MODEL_HANDLE_LIMIT);
 }

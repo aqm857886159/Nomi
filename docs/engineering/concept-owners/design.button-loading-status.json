@@ -14,6 +14,10 @@
     {
       "path": "src/design/actions.tsx",
       "symbol": "DesignButton"
+    },
+    {
+      "path": "src/design/actions.tsx",
+      "symbol": "WorkbenchButton"
     }
   ],
   "forbidden_derivations": [],

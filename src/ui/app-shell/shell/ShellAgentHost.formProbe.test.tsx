@@ -108,7 +108,7 @@ it.each([true, false])('starts the 500ms review after Mod+J (button in viewport 
     return <AgentPanelV4Panel flow={[]} context={{}} emptyOverride={<span />}
       slot={{ kind: 'spend', title: quote, spendConfirmationId: quote }}
       slotHandlers={{ onConfirm, onPlanToggle: vi.fn(), onCollapsePlan: vi.fn() }}
-      composer={{ draft: { subscribe: () => () => {}, getSnapshot: () => '', write: () => {} } }} />
+      composer={{ draft: { id: 'fixed', subscribe: () => () => {}, getSnapshot: () => '', write: () => {} } }} />
   }
   const pressEnter = () => editor.onKeyDownCapture!({
     key: 'Enter', nativeEvent: {}, preventDefault: vi.fn(), stopPropagation: vi.fn(),

@@ -2,6 +2,7 @@ import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconCheck, IconClock } from '@tabler/icons-react'
 import { DesignButton, DesignCheckbox, DesignTextarea } from '../../design'
+import { WorkbenchButton } from '../../design/actions'
 import { getDesktopBridge } from '../../desktop/bridge'
 import { cn } from '../../utils/cn'
 import { snapshotPerfSummary } from '../../workbench/observability/perfCollector'
@@ -225,14 +226,14 @@ export function FeedbackReportCard({
         <span data-feedback-attaches>
           {t('feedbackReport.attachesLead')} {attachItems.map((item) => t(`feedbackReport.attachItem.${item}`)).join(' · ')}
         </span>
-        <button
-          type="button"
+        <WorkbenchButton
+          variant="text"
+          size="sm"
           data-feedback-view
           onClick={() => setViewing(true)}
-          className="border-0 bg-transparent px-0 text-caption text-nomi-accent underline-offset-2 hover:underline"
         >
           {t('feedbackReport.view')}
-        </button>
+        </WorkbenchButton>
       </div>
 
       {viewing ? (

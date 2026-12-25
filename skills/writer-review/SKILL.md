@@ -4,6 +4,7 @@ description: 剧本审查·导演视角——用视觉叙事/节奏把控/镜头
 metadata:
   nomi:
     selectable-in-workbench: true
+    rewrite-in-place: false
     library:
       kind: skill
       title:
