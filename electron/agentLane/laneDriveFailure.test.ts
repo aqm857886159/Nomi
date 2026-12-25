@@ -4,6 +4,8 @@ import { openLane } from './laneHost.mts'
 import { maybeCompactLaneSession } from './laneContextBudget.mts'
 import { replayInterruptedToolCalls } from './laneHostRecovery.mts'
 import { createLaneHostDrive } from './laneHostDrive.mts'
+import { createLaneRepeatedFailureTracker } from './laneRepeatedFailure.mjs'
+import { createLaneTurnBudget } from './laneTurnBudget.mjs'
 import type { OpenLaneOptions } from './laneRuntimePort'
 
 vi.mock('./laneContextBudget.mjs', async load => ({
@@ -78,9 +80,9 @@ it('does not let late recovery settlement clear a newer active drive', async () 
   const drive = createLaneHostDrive({
     options: options(), executableTools: () => [], getThinkingLevel: () => 'off',
     session: { buildSessionContext: () => ({ messages: [] }), getTipId: () => null },
-    turn: { onRunStart: vi.fn(), drainUnconsumed: () => [] },
+    turn: createLaneTurnBudget(createLaneRepeatedFailureTracker(), undefined), registeredToolNames: new Set(['read_script']),
     trace: { onRunStart: vi.fn(), onRunEnd: vi.fn() }, isClosed: () => false, publish: vi.fn(),
-    flushDeferredNotes: vi.fn(), interrupted: { unpairedCalls: [{}], assistantMessage: {} },
+    flushDeferredNotes: vi.fn(), interrupted: { unpairedCalls: [{ name: 'read_script' }], assistantMessage: {} },
   } as unknown as Parameters<typeof createLaneHostDrive>[0])
   const current = drive.startDrive([], null)
   finish()

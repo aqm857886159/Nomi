@@ -4,6 +4,7 @@ description: 即兴生台词——让角色在设定好的世界里即兴对戏�
 metadata:
   nomi:
     selectable-in-workbench: true
+    rewrite-in-place: false
     library:
       kind: skill
       title:
