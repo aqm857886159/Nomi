@@ -1,0 +1,26 @@
+{
+  "name": "网页试用导览的工作台交互",
+  "subject": "site.web-demo-tour",
+  "lifecycle": "live-interaction",
+  "authority_kind": "writer",
+  "trust_domain": "renderer",
+  "fact_kind": "state-machine",
+  "migration_status": "converged",
+  "owner": {
+    "path": "src/webDemo/mount.ts",
+    "symbol": "mountWebDemo"
+  },
+  "write_api": [
+    {
+      "path": "src/webDemo/mount.ts",
+      "symbol": "mountWebDemo"
+    }
+  ],
+  "forbidden_derivations": [],
+  "allowed_consumers": [
+    "src/webDemo/entry.ts"
+  ],
+  "parity_test": "src/ui/app-shell/shell/agentFormShownVsStored.structure.test.ts",
+  "since": "2026-12-23",
+  "notes": "父页面指令与自动跳转共用 mountWebDemo 安装的导览回调。步骤切换只通过 machineHold 临时展开或收起面板，保留用户偏好。"
+}

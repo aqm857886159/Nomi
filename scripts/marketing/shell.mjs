@@ -126,7 +126,7 @@ function renderNav(content, locale, pageKey, alternateHref, runtimeRepositoryUrl
       <a href="${escapeAttr(runtimeRepositoryUrl)}" ${externalAttrs}>${escapeText(content.nav.github)}</a>
     </div>
     <div class="nav-actions" data-board="topbar.actions">
-      ${languageLinks(locale, alternateHref)}
+      ${languageLinks(locale, alternateHref)}${locale === 'ja' ? '' : `\n      <a class="button quiet small nav-try" data-board="topbar.try-button" href="${escapeAttr(localizedPath(locale, '/try'))}"${pageKey === 'try' ? ' aria-current="page"' : ''}>${escapeText(content.nav.try)}</a>`}
       <a class="button primary small" data-download-nomi href="#download-options">${escapeText(content.nav.download)}</a>
       <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="nav-links">${escapeText(content.nav.menu)}</button>
     </div>

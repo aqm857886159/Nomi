@@ -18,6 +18,7 @@ export const zhCN = {
     pricing: '价格',
     quickstart: '上手',
     github: 'GitHub',
+    try: '在线试玩',
     download: '免费下载',
     menu: '菜单',
     locale: 'EN',

@@ -10,7 +10,7 @@
     "canvas": "https://claude.ai/artifact/SCyFQstsRFsNStpJvDDdfb（版本 1796997017-cc76）；preview/calculator-1440.jpg 与 preview/calculator-390.jpg 为协调本机近似渲染，非画布原图",
     "source": "docs/design/boards/2026-12-11-site-pages/source/Main.dc.html"
   },
-  "designIntent": "全站顶栏统一为「功能 · 模型 · 提示词 · 技能 · 价格 · 上手 · GitHub · EN · 免费下载」，把「社区」从顶栏挪到页脚（不重复），「在线试玩」延后到 /try 同 PR 上线以避免死链。",
+  "designIntent": "全站顶栏统一为「功能 · 模型 · 提示词 · 技能 · 价格 · 上手 · GitHub · EN · 在线试玩 · 免费下载」，把「社区」从顶栏挪到页脚（不重复）；「在线试玩」随 /try 同 PR 上线（zh-CN 链 /try、en 链 /en/try，ja 因暂无 /ja/try 暂不渲染以免跳到未翻译页），<=1180px 收进抽屉、<=640px 隐藏 .nav-try。",
   "priorArt": [
     {
       "kind": "same-surface",
@@ -25,7 +25,7 @@
     {
       "url": "https://higgsfield.ai",
       "takeaway": "Higgsfield 官网顶栏同样把 Pricing 放在一级导航并保持单行不折行，移动端收进抽屉菜单。",
-      "decisionImpact": "确认了 1060px 断点以下收进「菜单 / Menu」按钮的响应式策略，保证中英文桌面与 390px 移动端均不折行不溢出。"
+      "decisionImpact": "确认了 1180px 断点以下（加入「在线试玩」按钮后）收进「菜单 / Menu」抽屉、<=640px 隐藏 .nav-try 的响应式策略，保证中英文桌面与 390px 移动端均不折行不溢出。"
     }
   ],
   "boundarySheet": [
@@ -33,7 +33,7 @@
       "where": "英文顶栏 7 个导航链接 + 语言切换 + 免费下载按钮",
       "max": "英文全量标签（Features · Models · Prompts · Skills · Pricing · Get started · GitHub · 中文 · Free download）",
       "source": "scripts/marketing/content.mjs english.nav 与 scripts/marketing/shell.mjs NAV_ITEMS",
-      "layout": "桌面端 1060px 以上单行排列 white-space: nowrap；<=1060px 收起为「菜单 / Menu」抽屉按钮，390px 仅保留字标、语言切换、免费下载与菜单按钮，零横向溢出。",
+      "layout": "桌面端 1180px 以上单行排列 white-space: nowrap；<=1180px 收起为「菜单 / Menu」抽屉按钮，<=640px 隐藏 .nav-try（ja 页因暂无 /ja/try 不渲染 .nav-try），390px 仅保留字标、语言切换、免费下载与菜单按钮，零横向溢出。",
       "board": "SiteTopbar",
       "element": "topbar.links"
     }
@@ -89,15 +89,15 @@
     {
       "id": "topbar.try-button",
       "label": "样张中的「在线试玩」次按钮",
-      "anchor": "未定",
+      "anchor": "[data-board=\"topbar.try-button\"]",
       "component": "scripts/marketing/shell.mjs (renderNav)",
-      "status": "deferred",
+      "status": "implemented",
       "states": ["hover", "zh-en", "dark"],
       "userDecision": {
         "quote": "样张上的「在线试玩」按钮这次不加：/try 页还没上线，不能出现指向不存在页面的链接；它和 /try 同一个 PR 上（任务书第 4 条）",
         "date": "2026-12-12"
       },
-      "assertions": ["本 PR 不输出指向 /try 的死链按钮"]
+      "assertions": ["与 /try 同 PR 上线，中文链 /try、英文链 /en/try（ja 页因暂无 /ja/try 暂不渲染），<=1180px 折叠主导航，窄屏 <=640px 隐藏防溢出"]
     },
     {
       "id": "topbar.community-in-footer",
@@ -128,7 +128,8 @@
       "function": "样张中的「在线试玩」按钮",
       "before": "无（/try 页尚未上线）",
       "after": "topbar.try-button",
-      "placement": "dropped"
+      "placement": "direct",
+      "ifRemoved": "想先试再下载的访客在顶栏找不到在线试玩入口（/try 与 /en/try）"
     }
   ]
 }

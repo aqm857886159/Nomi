@@ -1,0 +1,120 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-23-web-demo-tour",
+  "problem_type": "自动导览越过工作台交互边界",
+  "symptom": "导览在回放时替用户保存面板偏好，导出监听没有派发方，全局点击截获未分类，推送检查失败。",
+  "direct_cause": "独立 iframe 的挂载函数直接调用三个偏好动作，在 document 捕获点击并自行拼写导出事件。",
+  "class_root": "演示宿主把程序驱动的步骤当成人的选择，并在工作台组件树外另建交互入口。",
+  "affected_population": [
+    "中英文网页试用的六个步骤及其重复切换"
+  ],
+  "scope_paths": [
+    "src/webDemo/mount.ts"
+  ],
+  "entry_points": [
+    "站点父窗口的 go 和 next 指令",
+    "剧本拆分后的自动跳转"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "导览步骤和面板持久化的语义均由仓库内部定义，不依赖第三方版本。",
+  "invariants": [
+    "回放展开对话，其他步骤收起，任何步骤都不写用户偏好。",
+    "导出请求使用预览模块的事件，按钮点击由工作台 React 树捕获。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "src/webDemo/mount.ts",
+    "tests": [
+      "src/ui/app-shell/shell/agentFormShownVsStored.structure.test.ts"
+    ]
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2027-01-06",
+  "doors": [
+    {
+      "kind": "write",
+      "path": "src/webDemo/mount.ts",
+      "symbol": "machineHold"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/ai/pointer/revealNodeFromChat.ts",
+      "symbol": "machineHold"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/ai/ProjectAgentResidentShell.tsx",
+      "symbol": "machineHold"
+    }
+  ],
+  "door_reduction": {
+    "before": 2,
+    "after": 3,
+    "why_not": "挑参考图与指向节点已有各自的临时展示要求，均需保留。导览改用同一个临时展示动作。"
+  },
+  "generality_proof": "所有步骤由 createTour 调用同一回调，打开和收起都经过 machineHold，偏好动作的允许调用者保持原集合。",
+  "shared_boundaries": [
+    {
+      "path": "src/webDemo/mount.ts",
+      "symbol": "mountWebDemo",
+      "responsibility": "给所有导览入口安装同一份临时面板显示规则和导出拦截。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/webDemo/entry.ts",
+      "entry_point": "connectControls",
+      "disposition": "enforced",
+      "evidence": "父页面控制指令都交给 mountWebDemo 返回的同一个 tour。"
+    },
+    {
+      "path": "src/webDemo/mount.ts",
+      "entry_point": "tour.go",
+      "disposition": "enforced",
+      "evidence": "剧本拆分和初始步骤同样通过导览回调控制此刻的面板。"
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "每次从画布切换到回放或返回都会重复写入偏好。",
+    "same_class_scan": [
+      "核对 openAgent、collapseAgent、chooseAgentPlacement 和 machineHold 的所有生产调用方。",
+      "对照 TimelinePreview 和 previewExportRequest 的导出事件。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "src/webDemo/mount.ts",
+    "invariant": "导览只临时改变面板当前显示，不写入用户选择。",
+    "failure_mode": "回放与普通步骤都只调用临时展示接口，该接口只能写视图状态。",
+    "exception_policy": "none",
+    "strategy": "复用 machineHold 的唯一临时展示实现，移除导览对人选动作的调用。",
+    "artifacts": [
+      "src/webDemo/mount.ts"
+    ]
+  },
+  "regression_tests": [
+    "src/ui/app-shell/shell/agentFormShownVsStored.structure.test.ts",
+    "src/webDemo/demo.node-test.mjs"
+  ],
+  "class_regression_tests": [
+    "src/ui/app-shell/shell/agentFormShownVsStored.structure.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "not-applicable",
+    "removed_paths": [],
+    "rationale": "导览尚未发布，无旧入口需要迁移。保留 mount.ts，在原函数内移除了模拟用户选择、全局点击监听与无派发方的导出事件。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "导览使用现有工作台动作和事件，未替换或引入外部依赖。",
+    "exit_criteria": []
+  },
+  "migration": "网页演示只用帧内内存存储，重新加载即重建，无旧数据迁移。",
+  "residual_risks": [
+    "结构检查无法证明浏览器中所有弹层的实际交互。"
+  ],
+  "context": { "kind": "not-context-related" }
+}

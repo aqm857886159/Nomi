@@ -276,6 +276,10 @@
   ],
   "appearsInExcluded": [
     {
+      "file": "src/webDemo/mount.ts",
+      "reason": "网页导览只用 machineHold 临时展开或收起对话，顶栏入口仍由 WorkbenchShell 渲染。"
+    },
+    {
       "file": "src/workbench/timeline/TimelineGenerationFeedback.tsx",
       "reason": "只取品牌加载标 NomiLoadingMark 给时间轴上正在生成的那一段转圈，不是顶栏入口，不算入口真身出现的一处"
     },

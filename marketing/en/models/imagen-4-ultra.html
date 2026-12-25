@@ -102,11 +102,12 @@ h2 { margin: 10px 0 0; font-size: clamp(32px, 4vw, 56px); line-height: 1.2; }
 .nav-links { display: flex; gap: 28px; font-size: 15px; color: var(--ink-2); margin-left: auto; }
 .nav-links a { text-decoration: none; white-space: nowrap; }
 .nav-links a[aria-current="page"] { color: var(--ink); }
-.nav-actions { display: flex; align-items: center; gap: 16px; flex-shrink: 0; }
+.nav-actions { display: flex; align-items: center; gap: 12px; flex-shrink: 0; }
+.nav-try[aria-current="page"] { border-color: var(--ink); color: var(--ink); }
 .locale { font-size: 14px; color: var(--ink-3); text-decoration: none; white-space: nowrap; }
 .menu-toggle { display: none; font-family: var(--font-ui); font-size: 14px; background: none; border: 1px solid var(--line-strong); border-radius: 999px; padding: 8px 14px; color: var(--ink); cursor: pointer; }
-/* 英文导航最宽（七项），要 1060px 才放得下；以下收成「菜单」按钮，中英文用同一个断点。 */
-@media (max-width: 1060px) {
+/* 英文导航最宽（七项 + 在线试玩 + 免费下载），要 1180px 才放得下；以下收成「菜单」按钮，中英文用同一个断点。 */
+@media (max-width: 1180px) {
   .menu-toggle { display: inline-flex; }
   .site-header .nav { position: relative; gap: 12px; padding-block: 16px; }
   .nav-actions { margin-left: auto; gap: 10px; }
@@ -114,6 +115,7 @@ h2 { margin: 10px 0 0; font-size: clamp(32px, 4vw, 56px); line-height: 1.2; }
   .nav-links.open { display: flex; }
   .nav-links a { padding: 10px 0; font-size: 16px; }
 }
+@media (max-width: 640px) { .nav-try { display: none; } }
 @media (max-width: 380px) {
   .site-header .nav, .nav-actions { gap: 8px; }
   .wordmark { font-size: 20px; }
@@ -546,6 +548,7 @@ body.mp-lock { overflow: hidden; }
     </div>
     <div class="nav-actions" data-board="topbar.actions">
       <a class="locale" href="/models/imagen-4-ultra" data-locale-choice="zh-CN" aria-label="Switch to Chinese">中文</a>
+      <a class="button quiet small nav-try" data-board="topbar.try-button" href="/en/try">Try online</a>
       <a class="button primary small" data-download-nomi href="#download-options">Free download</a>
       <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="nav-links">Menu</button>
     </div>

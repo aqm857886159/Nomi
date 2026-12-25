@@ -18,6 +18,7 @@ export function renderLlmsTxt(siteData, runtimeFacts, detailed = false) {
 - [Changelog](${base}/changelog): Reverse-chronological creator release notes for every Nomi desktop build with upgrade guidance and GitHub release links ([en](${base}/en/changelog)).
 - [FAQ (24 Q&As)](${base}/faq): High-intent answers on zero-subscription billing, ComfyUI workflows, MCP clients, local key storage, and explicit unsupported boundaries ([en](${base}/en/faq)).
 - [Nomi vs LibTV](${base}/alternatives/libtv): Side-by-side comparison with LibTV (platforms, storage, pricing structure, models, export, agents, teamwork) with a dated source for every LibTV fact and who each tool suits ([en](${base}/en/alternatives/libtv)).
+- [Try Nomi Online](${base}/try): Read-only interactive browser demo of the Dusk Memory sample project with 6 walkthrough steps, public APIMart price previews, and zero API calls or charges ([en](${base}/en/try)).
 - [Quickstart](${base}/quickstart): 4-step walkthrough from installation to your first exported MP4 ([en](${base}/en/quickstart)).
 - [Documentation](${base}/docs): Full user guide including MCP integration for Claude Code, Codex, and Cursor ([en](${base}/en/docs)).
 

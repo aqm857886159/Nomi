@@ -11,6 +11,7 @@
 - [Changelog](https://nomiaqm.com/changelog): Reverse-chronological creator release notes for every Nomi desktop build with upgrade guidance and GitHub release links ([en](https://nomiaqm.com/en/changelog)).
 - [FAQ (24 Q&As)](https://nomiaqm.com/faq): High-intent answers on zero-subscription billing, ComfyUI workflows, MCP clients, local key storage, and explicit unsupported boundaries ([en](https://nomiaqm.com/en/faq)).
 - [Nomi vs LibTV](https://nomiaqm.com/alternatives/libtv): Side-by-side comparison with LibTV (platforms, storage, pricing structure, models, export, agents, teamwork) with a dated source for every LibTV fact and who each tool suits ([en](https://nomiaqm.com/en/alternatives/libtv)).
+- [Try Nomi Online](https://nomiaqm.com/try): Read-only interactive browser demo of the Dusk Memory sample project with 6 walkthrough steps, public APIMart price previews, and zero API calls or charges ([en](https://nomiaqm.com/en/try)).
 - [Quickstart](https://nomiaqm.com/quickstart): 4-step walkthrough from installation to your first exported MP4 ([en](https://nomiaqm.com/en/quickstart)).
 - [Documentation](https://nomiaqm.com/docs): Full user guide including MCP integration for Claude Code, Codex, and Cursor ([en](https://nomiaqm.com/en/docs)).
 

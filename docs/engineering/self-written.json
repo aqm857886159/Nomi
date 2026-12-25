@@ -7024,6 +7024,58 @@
     {
       "path": "electron/shared/modelArchetypes/imageOutputCount.ts",
       "reason": "Nomi 图片模型档案共用的出图张数参数声明（默认 1，匹配各官方档案的 n 上限），属 Nomi 模型档案领域本身"
+    },
+    {
+      "path": "src/webDemo/Workbench.tsx",
+      "reason": "试玩版工作台组合生产 WorkbenchShell 与生成画布，项目切换和设置交给试玩提示。"
+    },
+    {
+      "path": "src/webDemo/boundary.ts",
+      "reason": "Nomi 试玩帧的只读策略与导览协议：拒绝已有 nomiDesktop 的宿主，只读同源素材，仅接受父页的 nomi-try 导览指令。"
+    },
+    {
+      "path": "src/webDemo/bridge.ts",
+      "reason": "为示例项目提供 Nomi 桌面桥的只读子集，组织模型目录、素材和分镜，阻断真实生成与导出。"
+    },
+    {
+      "path": "src/webDemo/director.ts",
+      "reason": "黄昏拾忆示例的导演节点布景、灯光与机位，沿用生产导演项目模型。"
+    },
+    {
+      "path": "src/webDemo/entry.ts",
+      "reason": "按试玩页语言和可用宽度启动隔离工作台，向官网报告海报、就绪与失败状态。"
+    },
+    {
+      "path": "src/webDemo/features.mjs",
+      "reason": "试玩页中英双语功能清单，按 Nomi 创作、生成和预览流程分组。"
+    },
+    {
+      "path": "src/webDemo/media.ts",
+      "reason": "用浏览器 Canvas 从引导示例的前三张镜头图取出试玩项目的人物、场景参考图和备选构图。"
+    },
+    {
+      "path": "src/webDemo/mount.ts",
+      "reason": "连接 Nomi 工作台、画布选镜、时间轴和 Agent 面板，将生成、编辑和导出意图交给试玩提示。"
+    },
+    {
+      "path": "src/webDemo/pricing.ts",
+      "reason": "按示例镜头的模型、分辨率、时长和音轨匹配官网公开报价，无法匹配时不估价。"
+    },
+    {
+      "path": "src/webDemo/project.ts",
+      "reason": "按工作台项目生命周期装入示例剧本、分镜、工作流和时间轴，禁止保存项目快照。"
+    },
+    {
+      "path": "src/webDemo/replay.ts",
+      "reason": "按 Nomi Agent Lane 投影回放拆镜和问答，访客回答只驱动已录制的场景步骤。"
+    },
+    {
+      "path": "src/webDemo/sample.ts",
+      "reason": "黄昏拾忆双语剧本、分镜、素材、画布连线与时间轴数据。"
+    },
+    {
+      "path": "src/webDemo/tour.ts",
+      "reason": "按工作台模式切换试玩导览，仅在估价步骤允许演示生成拦截。"
     }
   ],
   "genericZones": [
@@ -9761,6 +9813,7 @@
       "paths": [
         "src/siteDemo/kit/demoTrack.ts",
         "src/siteDemo/kit/player.tsx",
+        "src/siteDemo/kit/demoStorage.ts",
         "src/siteDemo/kit/desktopOnly.ts",
         "src/siteDemo/kit/memoryStorage.ts",
         "src/siteDemo/siteDemo.tsx"
@@ -9785,6 +9838,26 @@
       ],
       "whyNotIntegrated": "领域约束：官网演示必须跑 Nomi 生产组件本身（画布、分镜、时间轴），每一拍要按 Nomi 的状态核对结果（选中了哪镜、时间轴进了几段），现成演示工具只有录屏回放或高亮导览两类，都做不到「真软件 + 点后核对 + 访客接手」；存储只实现标准 Storage 接口。",
       "revisitWhen": "出现能嵌进网页、驱动在跑的应用并可交还控制的开源演示库，或浏览器原生提供页面内合成输入时"
+    },
+    {
+      "id": "web-demo-browser-bundle",
+      "capability": "官网试玩工作台浏览器包的模块与 IPC 检查，覆盖主包、动态分块和 worker。",
+      "status": "justified",
+      "paths": [
+        "src/webDemo/bundlePolicy.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "复用 Vite 的模块解析和 Rollup 的 generateBundle 钩子检查最终分块",
+          "source": "vite.webdemo.config.ts:19"
+        },
+        {
+          "name": "官网活演示构建复用了生产模块，但没有为试玩帧区分桌面传输与共享数据",
+          "source": "vite.siteDemo.config.ts:11"
+        }
+      ],
+      "whyNotIntegrated": "打包和依赖遍历由 Vite 完成。试玩工作台需要允许 Nomi 共享分镜数据，同时排除桌面主进程、预加载和 IPC 传输，这个模块边界由仓库定义。",
+      "revisitWhen": "当两个官网演示入口共用能区分共享分镜数据和桌面传输的构建检查时，删除试玩专用判定。"
     },
     {
       "id": "electron-session-and-debug-policy",

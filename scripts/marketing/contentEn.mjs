@@ -18,6 +18,7 @@ export const english = {
     pricing: 'Pricing',
     quickstart: 'Get started',
     github: 'GitHub',
+    try: 'Try online',
     download: 'Free download',
     menu: 'Menu',
     locale: '中文',

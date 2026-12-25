@@ -28,8 +28,8 @@
 <link rel="icon" type="image/svg+xml" href="/assets/nomi-logo.svg" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@700&amp;display=swap&amp;text=LNTVbimo%E4%B8%8B%E4%B8%8D%E4%B8%AA%E4%B9%88%E4%BA%B2%E4%BB%80%E5%8F%B0%E5%90%88%E5%90%8C%E5%92%8C%E5%93%AA%E5%AF%B9%E5%B8%B8%E6%83%B3%E6%89%8B%E6%8B%A9%E6%9C%89%E6%9C%AC%E6%AF%94%E7%89%88%E7%94%B5%E7%9A%84%E8%84%91%E8%A7%81%E8%AF%95%E8%AF%A5%E8%BD%BD%E8%BF%99%E9%80%82%E9%80%89%E9%80%90%E9%97%AE%E9%A1%B9%E9%A2%98%EF%BC%8C" media="print" onload="this.media='all'" />
-<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@700&amp;display=swap&amp;text=LNTVbimo%E4%B8%8B%E4%B8%8D%E4%B8%AA%E4%B9%88%E4%BA%B2%E4%BB%80%E5%8F%B0%E5%90%88%E5%90%8C%E5%92%8C%E5%93%AA%E5%AF%B9%E5%B8%B8%E6%83%B3%E6%89%8B%E6%8B%A9%E6%9C%89%E6%9C%AC%E6%AF%94%E7%89%88%E7%94%B5%E7%9A%84%E8%84%91%E8%A7%81%E8%AF%95%E8%AF%A5%E8%BD%BD%E8%BF%99%E9%80%82%E9%80%89%E9%80%90%E9%97%AE%E9%A1%B9%E9%A2%98%EF%BC%8C" /></noscript>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@700&amp;display=swap&amp;text=LNTVbimo%E4%B8%80%E4%B8%8B%E4%B8%8D%E4%B8%AA%E4%B9%88%E4%BB%80%E5%85%88%E5%8F%B0%E5%90%88%E5%90%8C%E5%92%8C%E5%93%AA%E5%99%A8%E5%9C%A8%E5%AF%B9%E5%B8%B8%E6%8B%A9%E6%91%B8%E6%9C%89%E6%9C%AC%E6%AF%94%E6%B5%8F%E7%89%88%E7%94%A8%E7%94%B5%E7%9A%84%E8%84%91%E8%A7%81%E8%A7%88%E8%AF%A5%E8%BD%BD%E8%BF%99%E9%80%82%E9%80%89%E9%80%90%E9%81%8D%E9%87%8C%E9%97%AE%E9%A1%B9%E9%A2%98%EF%BC%8C" media="print" onload="this.media='all'" />
+<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@700&amp;display=swap&amp;text=LNTVbimo%E4%B8%80%E4%B8%8B%E4%B8%8D%E4%B8%AA%E4%B9%88%E4%BB%80%E5%85%88%E5%8F%B0%E5%90%88%E5%90%8C%E5%92%8C%E5%93%AA%E5%99%A8%E5%9C%A8%E5%AF%B9%E5%B8%B8%E6%8B%A9%E6%91%B8%E6%9C%89%E6%9C%AC%E6%AF%94%E6%B5%8F%E7%89%88%E7%94%A8%E7%94%B5%E7%9A%84%E8%84%91%E8%A7%81%E8%A7%88%E8%AF%A5%E8%BD%BD%E8%BF%99%E9%80%82%E9%80%89%E9%80%90%E9%81%8D%E9%87%8C%E9%97%AE%E9%A1%B9%E9%A2%98%EF%BC%8C" /></noscript>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" media="print" onload="this.media='all'" />
 <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" /></noscript>
 <style>
@@ -102,11 +102,12 @@ h2 { margin: 10px 0 0; font-size: clamp(32px, 4vw, 56px); line-height: 1.2; }
 .nav-links { display: flex; gap: 28px; font-size: 15px; color: var(--ink-2); margin-left: auto; }
 .nav-links a { text-decoration: none; white-space: nowrap; }
 .nav-links a[aria-current="page"] { color: var(--ink); }
-.nav-actions { display: flex; align-items: center; gap: 16px; flex-shrink: 0; }
+.nav-actions { display: flex; align-items: center; gap: 12px; flex-shrink: 0; }
+.nav-try[aria-current="page"] { border-color: var(--ink); color: var(--ink); }
 .locale { font-size: 14px; color: var(--ink-3); text-decoration: none; white-space: nowrap; }
 .menu-toggle { display: none; font-family: var(--font-ui); font-size: 14px; background: none; border: 1px solid var(--line-strong); border-radius: 999px; padding: 8px 14px; color: var(--ink); cursor: pointer; }
-/* 英文导航最宽（七项），要 1060px 才放得下；以下收成「菜单」按钮，中英文用同一个断点。 */
-@media (max-width: 1060px) {
+/* 英文导航最宽（七项 + 在线试玩 + 免费下载），要 1180px 才放得下；以下收成「菜单」按钮，中英文用同一个断点。 */
+@media (max-width: 1180px) {
   .menu-toggle { display: inline-flex; }
   .site-header .nav { position: relative; gap: 12px; padding-block: 16px; }
   .nav-actions { margin-left: auto; gap: 10px; }
@@ -114,6 +115,7 @@ h2 { margin: 10px 0 0; font-size: clamp(32px, 4vw, 56px); line-height: 1.2; }
   .nav-links.open { display: flex; }
   .nav-links a { padding: 10px 0; font-size: 16px; }
 }
+@media (max-width: 640px) { .nav-try { display: none; } }
 @media (max-width: 380px) {
   .site-header .nav, .nav-actions { gap: 8px; }
   .wordmark { font-size: 20px; }
@@ -580,6 +582,7 @@ body.mp-lock { overflow: hidden; }
     </div>
     <div class="nav-actions" data-board="topbar.actions">
       <a class="locale" href="/en/alternatives/libtv" data-locale-choice="en" aria-label="切换到英文">EN</a>
+      <a class="button quiet small nav-try" data-board="topbar.try-button" href="/try">在线试玩</a>
       <a class="button primary small" data-download-nomi href="#download-options">免费下载</a>
       <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="nav-links">菜单</button>
     </div>
@@ -608,7 +611,7 @@ body.mp-lock { overflow: hidden; }
 <tr><th scope="row">导出</th><td>在你电脑上合成 MP4，最高 1080p</td><td class="alt-other">有导出（支持变速、转场、中文字幕烧录）；页面内置的导出设置有格式和分辨率选项，还有 Premiere 工程和剪映草稿的导出（来源是 libtv.com 页面内置的界面文案）；具体有哪些格式、最高多少分辨率，页面没写</td></tr>
 <tr><th scope="row">Agent 和 MCP</th><td>内置 Agent；本机 MCP 可接 Claude Code、Codex 等；46 个 Agent 技能</td><td class="alt-other">远程 MCP 和 CLI；插件页列了 OpenAI、Claude、Claude Code、OpenClaw、Hermes、CodeBuddy 六个页签；官网写有 100 多个 AI 导演 Skill</td></tr>
 <tr><th scope="row">团队协作</th><td>目前没有团队协作，一台电脑一个人用</td><td class="alt-other">有团队版：按席位售卖，团队空间与个人空间相互独立，团队积分由创建者统一分配</td></tr>
-<tr><th scope="row">不登录能体验什么</th><td>官网上不用登录就能看功能介绍、50 个模型的资料、提示词和技能库，还能用成本计算器估整条片的钱；要用工作台，需要下载安装</td><td class="alt-other">不登录能在官网看精选作品、成片播放、作品介绍和评论区；会员协议和已核对的页面没写能不能不登录进画布</td></tr>
+<tr><th scope="row">不登录能体验什么</th><td>在浏览器里打开完整工作台，改剧本、排分镜、看预估价</td><td class="alt-other">不登录能在官网看精选作品、成片播放、作品介绍和评论区；会员协议和已核对的页面没写能不能不登录进画布</td></tr>
         </tbody>
       </table></div>
     </section>
@@ -627,8 +630,8 @@ body.mp-lock { overflow: hidden; }
 <h3>Nomi 有手机版吗？</h3><p>没有。Nomi 只有 macOS 和 Windows 桌面版。</p>
     </section>
     <section class="alt-go" aria-labelledby="alt-go-title" data-board="alt.actions">
-      <h2 id="alt-go-title">想亲手试试，下载 Nomi</h2>
-      <div class="alt-actions"><a class="button primary" data-download-nomi href="#download-options">免费下载</a></div>
+      <h2 id="alt-go-title">不用下载，先在浏览器里摸一遍 Nomi</h2>
+      <div class="alt-actions"><a class="button primary" href="/try">在线试玩</a><a class="button quiet" data-download-nomi href="#download-options">免费下载</a></div>
     </section>
     <footer class="alt-sources-box" data-board="alt.sources">
   <p class="alt-sources-head">出处（2026-12-19 核对）</p>

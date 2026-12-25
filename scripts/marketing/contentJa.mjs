@@ -10,7 +10,7 @@ export const japanese = {
   },
   nav: {
     ariaLabel: 'メインメニュー', features: '機能', models: 'モデル', prompts: 'プロンプト（英語）', skills: 'スキル（英語）',
-    pricing: '料金', quickstart: '使い方', github: 'GitHub', download: '無料で入手', menu: 'メニュー',
+    pricing: '料金', quickstart: '使い方', github: 'GitHub', try: 'オンライン試用', download: '無料で入手', menu: 'メニュー',
     locale: '中文', localeLabel: '中国語に切り替える',
     localeHint: { text: '查看中文版 →', close: '关闭', lang: 'zh-CN', prefix: 'zh' },
   },

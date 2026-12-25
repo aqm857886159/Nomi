@@ -17,6 +17,7 @@ import { pricingPages } from './pricing-page.mjs'
 import { watchPages } from './watch-pages.mjs'
 import { baseRoute, localizedRoutes, outputPathFromRoute, routeFromOutputPath } from './routes.mjs'
 import { renderHomepage, renderQuickstart } from './template.mjs'
+import { tryPages } from './try-page.mjs'
 
 /**
  * 官网全部页面：每项 `{ render(locale, runtimeFacts), output: { 'zh-CN': path, en: path } }`。
@@ -33,6 +34,7 @@ export function sitePages(siteData) {
     ...changelogPages(),
     ...faqPages(),
     ...alternativesPages(siteData),
+    ...tryPages(),
     ...featurePages(),
     ...watchPages(),
     ...modelPages(siteData),
@@ -65,7 +67,7 @@ export function renderSiteOutputs(siteData, runtimeFacts, localeList) {
   })
 }
 
-const SECOND_TIER_ROUTES = new Set(['/quickstart', '/pricing', '/tools/ai-video-cost-calculator', '/changelog', '/faq'])
+const SECOND_TIER_ROUTES = new Set(['/quickstart', '/pricing', '/tools/ai-video-cost-calculator', '/changelog', '/faq', '/try'])
 const LIBRARY_INDEX_ROUTES = new Set(['/docs', '/features', '/models', '/models/compare', '/prompts', '/skills'])
 
 /** sitemap 的 changefreq/priority：首页最高，库首页/上手次之，其余详情页最低——按路由形状分档，不逐页手写。 */
