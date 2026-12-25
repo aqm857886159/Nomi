@@ -86,13 +86,13 @@ export function failedResult(job: ProductionJob, kind: string, projectRoot?: str
 /** Not running does not mean free to replace. Keep the exact job until pickup or a confirmed replacement. */
 export function unretrievedJob(run: ProductionRun | null): ProductionJob | undefined {
   const job = run && latestJob(run);
-  return job && (jobAwaitsRetrieval(job) || jobEndedAfterProviderAnswer(job)) ? job : undefined;
+  return job && jobAwaitsRetrieval(job) ? job : stalledScriptJob(run);
 }
 
 /** Only the original completed-write evidence can identify this terminal script result. */
 export function stalledScriptJob(run: ProductionRun | null): ProductionJob | undefined {
-  const job = unretrievedJob(run);
-  return job && !job.providerTaskId && job.scriptWritesAnswered === true ? job : undefined;
+  const job = run && latestJob(run);
+  return job && !job.providerTaskId && job.scriptWritesAnswered === true && jobEndedAfterProviderAnswer(job) ? job : undefined;
 }
 
 /** 同节点还有一笔没收尾：在路上的说「还在生成」，可能已扣钱、结果不明的说「先去核对」。 */

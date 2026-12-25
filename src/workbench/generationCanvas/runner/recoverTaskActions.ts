@@ -2,7 +2,7 @@ import { fetchWorkbenchTaskResultByVendor, pollCanvasShotRun, releaseCanvasShotR
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { persistActiveWorkbenchProjectNow } from '../../project/workbenchProjectSession'
 import { logRendererWarn } from '../../../desktop/rendererLog'
-import { isProjectExecutionContextCurrent, type ProjectExecutionContext } from '../../project/projectCanvasReadSurface'
+import { isProjectExecutionContextCurrent, withProjectAction, type ProjectExecutionContext } from '../../project/projectCanvasReadSurface'
 import type { GenerationCanvasNode, GenerationNodeRunRecord } from '../model/generationCanvasTypes'
 import { deliverRunOutcome, isRunTargetLoaded as isTargetLoaded, readRunGraph, type RunProjectTarget } from './runProjectDelivery'
 import type { CanvasShotSettledNotice } from '../../../../electron/shared/canvas/canvasShotSettled'
@@ -376,5 +376,16 @@ export function reopenRecoverableNode(nodeId: string): boolean {
 export function dismissRecoverableNode(nodeId: string): void {
   const id = String(nodeId || '').trim()
   if (!id) return
-  useGenerationCanvasStore.getState().setNodeStatus(id, 'error', i18n.t('generationCommon.recoverable.markedFailed'))
+  const store = useGenerationCanvasStore.getState()
+  const node = store.nodes.find((item) => item.id === id)
+  if (!node || !hasRecoveryCard(node)) return
+  const run = node.runs?.[0]
+  const taskId = recoveryTaskId(node)
+  if (run && taskId) withProjectAction((project) => {
+    const target = resolveRecoverTarget(run, project)
+    if (!target) return
+    void releaseCanvasShotRun({ projectId: target.projectId, runRecordId: run.id, dismiss: { nodeId: id, taskId } })
+      .catch((error) => logRendererWarn('dismiss-recovery-failed', { nodeId: id }, error))
+  })
+  store.setNodeStatus(id, 'error', i18n.t('generationCommon.recoverable.markedFailed'))
 }
