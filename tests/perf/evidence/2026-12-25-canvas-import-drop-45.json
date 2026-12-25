@@ -1,0 +1,67 @@
+{
+  "machine": "darwin arm64 Apple M5 x10 / 24GB",
+  "commit": "9e05fc4cff",
+  "head": "9e05fc4cff35ccbf9436c4d8478d877def058e61",
+  "dirty": false,
+  "sourceTree": "b10a7a983b70dcda47cd917b98f6d10ebe7cdec6",
+  "date": "2026-12-24",
+  "runs": 5,
+  "results": [
+    {
+      "id": "canvas-import-drop-45",
+      "machine": "darwin arm64 Apple M5 x10 / 24GB",
+      "metrics": {
+        "response": {
+          "runs": 5,
+          "median": 59.4,
+          "p95": 69.1
+        },
+        "longTasks": {
+          "runs": 5,
+          "median": 0,
+          "p95": 0
+        }
+      },
+      "samples": {
+        "frameGapP95": [
+          12.9,
+          13.2,
+          13,
+          14.8,
+          13.2
+        ],
+        "longTasks": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "scriptMs": [
+          252.3,
+          226.9,
+          234.8,
+          250.1,
+          241.9
+        ],
+        "response": [
+          70.5,
+          57.5,
+          58,
+          59.4,
+          63.6
+        ],
+        "keyP50Ms": [],
+        "keyMaxMs": [],
+        "mainRoundTripMax": [],
+        "mediaRequests": [],
+        "blankCardPct": []
+      },
+      "budget": 400,
+      "verdict": {
+        "status": "no-same-machine-baseline",
+        "note": ""
+      }
+    }
+  ]
+}

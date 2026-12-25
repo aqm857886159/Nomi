@@ -469,7 +469,7 @@ describe('runCatalogGenerationTask — 旧节点供应商只由用户切换', ()
         calls.push({ vendor, request })
         return { id: 't-candidate', kind: request.kind, status: 'succeeded', assets: [{ type: 'image', url: 'https://x/candidate.png' }], raw: {} }
       },
-    })).rejects.toThrow(/NOMI_ERR::model-config/)
+    })).rejects.toThrow(/NOMI_ERR::model-disabled/)
 
     expect(calls).toHaveLength(0)
     expect(staleKieNode.meta?.modelVendor).toBe('kie')
@@ -488,7 +488,7 @@ describe('runCatalogGenerationTask — 旧节点供应商只由用户切换', ()
       ],
       listCatalogModels: catalogOf([{ ...apimartSeedream, modelKey: 'seedream', vendorKey: 'unrelated' }, { ...kieSeedream, enabled: false }]),
       runTask,
-    })).rejects.toThrow(/NOMI_ERR::model-config/)
+    })).rejects.toThrow(/NOMI_ERR::model-disabled/)
     expect(runTask).not.toHaveBeenCalled()
   })
 
@@ -548,7 +548,7 @@ describe('runCatalogGenerationTask — 旧节点供应商只由用户切换', ()
       listCatalogVendors: async () => [vendorDto('apimart', true), vendorDto('kie', true, undefined, false)],
       listCatalogModels: catalogOf([apimartSeedream]),
       runTask,
-    })).rejects.toThrow(/NOMI_ERR::model-config/)
+    })).rejects.toThrow(/NOMI_ERR::model-disabled/)
     expect(runTask).not.toHaveBeenCalled()
   })
 })

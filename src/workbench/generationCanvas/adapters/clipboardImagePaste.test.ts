@@ -229,6 +229,10 @@ describe('clipboardImagePaste', () => {
     expect(positions[1]?.y).toBe(positions[0]!.y)
     expect(positions[2]?.x).toBe(positions[0]!.x)
     expect(positions[2]?.y).toBeGreaterThan(positions[0]!.y)
+    // 粘贴一批和拖入一批一样：进来的整批选中，抓一张就能一起挪。
+    const state = useGenerationCanvasStore.getState()
+    expect(state.selectedNodeIds).toEqual(state.nodes.map((node) => node.id))
+    expect(state.selectedNodeIds).toHaveLength(3)
   })
 
   it('extracts video urls from html video and source tags', () => {

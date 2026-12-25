@@ -140,6 +140,33 @@ async function settleWithFakeTimers<T>(
   return tracked;
 }
 
+function savePaths(root: string, paths = path) {
+  const defaultProjectsRoot = paths.join(root, "projects");
+  const projectRoot = paths.join(defaultProjectsRoot, "project");
+  const fileKey = (file: string) => paths.relative(root, file).split(paths.sep).join("/");
+  // 文件用缩进 JSON，回执用紧凑 JSON。只替换路径字段的完整序列化值，正文和排版逐字保留。
+  function portableJson(text: string): string {
+    for (const [field, dir] of [["lastKnownRootPath", projectRoot], ["rootPath", projectRoot], ["nativeRootPath", defaultProjectsRoot]] as const) {
+      for (const colon of [": ", ":"]) {
+        const key = JSON.stringify(field) + colon;
+        text = text.replaceAll(key + JSON.stringify(dir), key + JSON.stringify(`<root>/${fileKey(dir)}`));
+      }
+    }
+    return text;
+  }
+  return { defaultProjectsRoot, projectRoot, fileKey, portableJson };
+}
+
+it.each([["C:\\测试 目录", path.win32], ["/测试 目录", path.posix]] as const)("只统一路径字段与文件键，保留正文、转义和错误路径：%s", (root, paths) => {
+  const { defaultProjectsRoot, projectRoot, fileKey, portableJson } = savePaths(root, paths);
+  expect(fileKey(paths.join(projectRoot, ".nomi", "project.json"))).toBe("projects/project/.nomi/project.json");
+  const original = { lastKnownRootPath: projectRoot, nativeRootPath: defaultProjectsRoot, rootPath: projectRoot + "-other", payload: { text: projectRoot } };
+  const expected = { ...original, lastKnownRootPath: "<root>/projects/project", nativeRootPath: "<root>/projects" };
+  for (const spaces of [0, 2]) {
+    expect(portableJson(JSON.stringify(original, null, spaces))).toBe(JSON.stringify(expected, null, spaces));
+  }
+});
+
 async function runSave(fault?: Fault) {
   vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
   vi.setSystemTime(new Date("2026-11-13T00:00:00Z"));
@@ -147,15 +174,15 @@ async function runSave(fault?: Fault) {
   setDurabilityMode("durable");
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "nomi-save-parity-")));
   roots.push(root);
-  const deps = { settingsRoot: path.join(root, "settings"), defaultProjectsRoot: path.join(root, "projects") };
+  const { defaultProjectsRoot, projectRoot, fileKey, portableJson } = savePaths(root);
+  const deps = { settingsRoot: path.join(root, "settings"), defaultProjectsRoot };
   fs.mkdirSync(deps.settingsRoot);
-  const projectRoot = path.join(deps.defaultProjectsRoot, "project");
   const created = createWorkspaceProject({ rootPath: projectRoot, record: { name: "Parity", payload: { text: "before" } } }, deps);
   const manifest = workspaceProjectFile(projectRoot);
   // 不随机的那一份指纹：把这次跑出来的随机身份、根路径换成占位。
   const before = JSON.parse(native.readFileSync(manifest, "utf8")) as { id: string; immutableProjectUuid?: string };
   const normalize = (text: string): string => {
-    let out = text.split(root).join("<root>");
+    let out = text;
     for (const [value, label] of [[before.id, "<id>"], [before.immutableProjectUuid ?? "", "<uuid>"]] as const) {
       if (value) out = out.split(value).join(label);
     }
@@ -256,7 +283,7 @@ async function runSave(fault?: Fault) {
   vi.restoreAllMocks();
 
   const files = Object.fromEntries(
-    [...listFiles(projectRoot), ...listFiles(deps.settingsRoot)].map((file) => [normalize(path.relative(root, file)), normalize(native.readFileSync(file, "utf8"))]),
+    [...listFiles(projectRoot), ...listFiles(deps.settingsRoot)].map((file) => [normalize(fileKey(file)), normalize(portableJson(native.readFileSync(file, "utf8")))]),
   );
   const manifestNow = JSON.parse(native.readFileSync(manifest, "utf8")) as { revision: number };
   const baselineFile = path.join(deps.settingsRoot, "workspace-sync-baseline.json");
@@ -268,8 +295,8 @@ async function runSave(fault?: Fault) {
     files,
     revision: manifestNow.revision,
     baseline: baseline ? { revision: baseline.revision, hashMatchesManifest: baseline.contentHash === sha256(native.readFileSync(manifest)) } : null,
-    receipt: saved ? normalize(JSON.stringify(saved)) : null,
-    error: e ? { name: e.name, code: e.code ?? null, message: normalize(String(e.message)), ipc: projectSaveFailure(error, "save-project") } : null,
+    receipt: saved ? normalize(portableJson(JSON.stringify(saved))) : null,
+    error: e ? { name: e.name, code: e.code ?? null, message: normalize(String(e.message).replaceAll(root, "<root>")), ipc: projectSaveFailure(error, "save-project") } : null,
     syncWait: { sleeps, totalMs: sleeps.reduce((sum, ms) => sum + ms, 0), elapsedMs },
     injectedAt,
   };
