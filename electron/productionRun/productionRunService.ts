@@ -14,7 +14,7 @@ import {
 import { buildProductionDeepLink } from './productionDeepLink'
 import { applyRunControl } from './productionRunControl'
 import { isStillAtProvider, runWantsDriver, settleRunLifecycle } from './productionRunLifecycle'
-import { createDriverOps, isSemanticMultiShotRun } from './productionRunDriverOps'
+import { createDriverOps, isSemanticMultiShotRun, type DriverOpsDeps } from './productionRunDriverOps'
 import { isShotGate, isSpendGate } from './productionRunGateIdentity'
 import { withEventTap } from './productionRunEventTap'
 import { assertStoryboardSourceFresh, createArtifactOperations } from './productionRunArtifactOperations'
@@ -65,8 +65,8 @@ type ServiceDeps = {
   sleep?: (delayMs: number) => Promise<void>
   projectRootResolver?: (projectId: string) => string | null
   previewSecret?: string
-  requestRenderer?: (op: string, payload: unknown, timeoutMs: number) => Promise<unknown>
-  executeProductionExport?: (input: { projectId: string; runId: string; outputName: string }) => Promise<{ relativePath: string; size: number; jobId?: string }>
+  requestRenderer?: DriverOpsDeps['requestRenderer']
+  executeProductionExport?: DriverOpsDeps['executeProductionExport']
   policyResolver?: () => Partial<AutomationPolicy>
   reconcileProviderTask?: (job: ProductionRun['jobs'][number]) => Promise<{
     status?: string
