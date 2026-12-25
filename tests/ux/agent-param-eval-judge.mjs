@@ -100,7 +100,7 @@ export function planShotsFromRun(runJson) {
     return {
       runId: run.runId ?? plan.operationId ?? null,
       operationId: plan.operationId ?? run.runId ?? null,
-      anchorIds: row.storyboard?.anchorIds ?? [],
+      anchorIds: Array.isArray(row.anchorIds) ? row.anchorIds : [],
       shotId: row.shotId ?? null,
       role: row.role ?? null,
       title: row.title ?? candidate.title ?? null,

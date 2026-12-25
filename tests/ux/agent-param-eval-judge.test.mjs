@@ -281,6 +281,20 @@ describe('分镜增量与原题分开计分', () => {
     expect(judgeTask({ ...input, calls: [bad('draft_shots', ADMISSION_REJECT)] }).passed).toBe(false)
     expect(judgeTask({ ...input, shotsAfter: input.shotsBefore }).passed).toBe(false)
   })
+  it('P43 画布从每镜实际落地的绑定读，错误和缺失不能由同名嵌套字段补上', () => {
+    const input = sample('P43')
+    const card = { shotId: 'a', role: 'anchor', title: '小林' }
+    const shot = (n) => ({ shotId: 's' + n, role: 'shot', anchorIds: ['a'] })
+    const score = (middle) => judgeTask({ ...input, shotsAfter: planShotsFromRun({
+      runId: 'plan', generationPlan: { shots: [card, shot(1), middle, shot(3)] },
+    }) }).passed
+    expect(score(shot(2))).toBe(true)
+    const shadow = { storyboard: { anchorIds: ['a'] } }
+    expect(score({ shotId: 's2', role: 'shot', ...shadow })).toBe(false)
+    expect(score({ ...shot(2), ...shadow, anchorIds: ['other'] })).toBe(false)
+    expect(score({ ...shot(2), anchorIds: [] })).toBe(false)
+    expect(score({ ...shot(2), anchorIds: 'a' })).toBe(false)
+  })
   it('P42 看准不支持 seed 的图片模型；P45 转竖图时分辨率不变', () => {
     const seed = sample('P42')
     expect(seed.task.say).toMatch(/gpt-image-2/i)
