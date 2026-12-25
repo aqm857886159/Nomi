@@ -644,7 +644,7 @@ test('阳性对照 · waiting in the domain preflight (the priced card) does not
   const fixture = await createLaneFixture(t, [
     { type: 'tool', calls: [{ id: 'call-held', name: 'held_in_preflight', arguments: {} }] },
     { type: 'text', text: 'The user answered and it ran.' },
-  ], { hasUserInterface: true, policy: () => ({ mode: 'request' }) });
+  ], { hasUserInterface: true, spendPolicy: () => ({ mode: 'request' }) });
   let waitedInPreflight = false;
   const lane = await fixture.openLane({
     ...fixture.options,

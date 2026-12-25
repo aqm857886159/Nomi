@@ -53,7 +53,7 @@ describe('Wave P1 · Agent Runtime P0 Deterministic Fixes (PR #2)', () => {
       const gate = createLaneApprovalGate({
         specs,
         hasUserInterface: true,
-        policy: () => ({ mode }),
+        spendPolicy: () => ({ mode }),
       });
 
       setDesktopLocale('en');

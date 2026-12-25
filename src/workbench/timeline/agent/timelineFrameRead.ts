@@ -6,7 +6,7 @@ import { selectCompositionAspectRatio } from '../composition'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { timelineRevision } from '../kernel/timelineKernel'
 import { resolveTimelinePlaybackUrls, useSavedLinks } from '../timelinePlaybackUrl'
-import { executeTimelineReadTarget } from './timelineCapabilityTarget'
+import { executeTimelineReadTarget, previewTimelineEditPlan } from './timelineCapabilityTarget'
 
 function snapshot(projectId: string, frame: number) {
   const state = useWorkbenchStore.getState()
@@ -27,6 +27,7 @@ export async function readTimelineSurface({ input, projectId, signal }: {
   projectId: string
   signal: AbortSignal
 }) {
+  if (input.operation === 'propose_edit_plan') return previewTimelineEditPlan(input, { projectId, signal })
   if (input.operation !== 'preview_timeline') return executeTimelineReadTarget(input)
   if (signal.aborted) throw new SurfacePortWireError('capability_cancelled')
   const { frame, operation } = input

@@ -657,7 +657,7 @@ it.each([
   const epoch = test.coordinator.beginHydration()
   const activeBinding = await epoch.commitCanvasRead('project-a')
   const registerSource = test.coordinator[register] as (source: () => unknown) => () => void
-  registerSource(async () => { throw new SurfacePortWireError('capability_execution_failed', 'no-disk-space') })
+  registerSource(async () => { throw new SurfacePortWireError({ code: 'capability_execution_failed', reason: 'no-disk-space' }) })
   const callback = (test.bridge[subscribe].mock.calls[0] as unknown as [(request: unknown) => SurfacePortHandlerResult])[0]
   expect(await callback({
     binding: activeBinding, onCancel: () => () => undefined,

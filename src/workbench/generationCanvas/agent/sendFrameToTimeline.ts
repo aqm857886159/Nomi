@@ -9,9 +9,8 @@
  * 与分镜那条路的差别只在**顺序的真相**：分镜按 `shotIndex` 镜号（剧本时序），
  * 框按**摆放位置**（阅读序）——因为框里的东西没有镜号，用户是把它们摆成一段戏的。
  */
-import { adoptStoryboardBatch, timelineEndFrame } from '../../adoption/adoptStoryboardBatch'
+import { adoptStoryboardBatch } from '../../adoption/adoptStoryboardBatch'
 import type { BatchAdoptionResult } from '../../adoption/adoptStoryboardBatch'
-import { useWorkbenchStore } from '../../workbenchStore'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import i18n from '../../../i18n'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
@@ -60,11 +59,10 @@ export async function sendFrameToTimeline(groupId: string): Promise<SendFrameToT
   if (!members) return { ok: false, reason: 'frame_not_found' }
   const { units, skipped } = planFrameTimelineUnits(members)
   if (!units.length) return { ok: false, reason: 'nothing_to_place' }
-  // 追加语义（与 Agent 的 arrange 一致）：整框排到轴的末尾，不覆盖用户已经排好的东西。
+  // 追加语义（与「按顺序排好」一致）：整框接在最后一个画面后面，不覆盖用户已经排好的东西。
   const outcome = await adoptStoryboardBatch({
     units,
     skipped,
-    startFrame: timelineEndFrame(useWorkbenchStore.getState().timeline),
     readNodes: () => useGenerationCanvasStore.getState().nodes,
   })
   const placed = outcome.status === 'applied' && !outcome.replayed ? outcome.proposal.placedCount : 0

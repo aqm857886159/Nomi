@@ -8,7 +8,7 @@ import { stationTimeout } from './_station-budget.mjs'
 // 最后去剪辑面让 Nomi 加一条片头字幕。
 //
 // 这条走查同时是审批分档、队列/插队/停止、模式弹层单一语义 owner 三件事的运行时证据：
-//   · reversible_local 且需要读计划的（edit_timeline）→ 计划卡只给本次确认，不承诺抬档；
+//   · reversible_local 的 edit_timeline → 不出卡，直接落盘（2026-12-22 起不先问）；
 //   · irreversible（delete_from_canvas）→ 只给「这次」，并且必须画出边界行；
 //   · reversible_local 且不需读计划的（draft_shots 建草稿）→ safe-auto 下**不出卡**，
 //     但写入必须真的发生（先证探针会亮，再断言它不亮，避免空洞通过）。
@@ -582,7 +582,7 @@ try {
   await walk.snap('11-after-stop-transcript-intact')
   note('取消重发改变真实消费顺序；停止当前流保留已完成的回答和镜头')
 
-  // ── 幕六 · 剪辑面：需要读计划的可逆改动给足三档 ───────────────────────────────
+  // ── 幕六 · 剪辑面：时间轴改动不先问，直接落盘 ───────────────────────────────
   await clickOrFail(win.locator('nav.nomi-stepper [data-mode="preview"]'), '进入剪辑面')
   const preview = win.locator(PREVIEW_PANEL)
   await expect(preview, '剪辑面常驻 Agent 必须挂载').toBeVisible({ timeout: 30_000 })
@@ -611,7 +611,7 @@ try {
   expect(toolNames(readWire.body), '剪辑面必须摆出时间轴读写链')
     .toContain('read_timeline')
   // afe85411d8（2026-09-14，20 动词、不留别名）：`apply_edit_plan` → `edit_timeline`、`undo_timeline_edit` → `undo`（timeline.write）。
-  expect(toolNames(readWire.body), '时间轴写工具常驻，真实执行仍须计划审批').toContain('edit_timeline')
+  expect(toolNames(readWire.body), '时间轴写工具常驻，改动可撤、不先问').toContain('edit_timeline')
   const planWire = await recorded(planCall.received, 'timeline plan request')
   expect(toolNames(planWire.body)).toEqual(expect.arrayContaining(['edit_timeline', 'undo']))
   planCall.release({
@@ -627,38 +627,17 @@ try {
     },
   })
 
-  const planApproval = win.locator(INTERVENTION)
-  await expect(planApproval, '需要读计划的改动必须先浮出审批卡').toBeVisible({ timeout: 30_000 })
-  await expect(planApproval, '这是可逆的本地改动').not.toHaveAttribute('data-kind', 'approval-irreversible')
-  await expect(planApproval.locator(INTERVENTION_CONFIRM), '必须给「确认」（= 仅这一次）').toBeVisible()
-  // 2026-09-24 这一条红过十天：面板认「这是一份时间轴计划」靠一张手抄的工具名单，afe85411d8（2026-09-14）
-  // 把动词改成 `edit_timeline` 时名单没跟上，计划卡退回通用「可撤销」卡并多出「不再问 →」。现在认法从动词声明
-  // 派生（`modelToolShowsReviewCard`），这里守的是那次回归。
-  await expectAbsent(planApproval.locator(INTERVENTION_ESCALATE), {
-    provenBy: await proveProbe(planApproval.locator(INTERVENTION_CONFIRM), '计划卡提供单次确认'),
-    message: '计划卡按定稿不提供抬档',
-  })
-  await expect(planApproval, '不描述不存在的动作').not.toContainText('不再问')
-  const planDetail = planApproval.locator('[data-v4-block="plan-detail"]')
-  await expect(planDetail.locator('summary'), '默认显示动作与目标').toContainText(CAPTION_TEXT)
-  await expect(planDetail.locator('summary')).toContainText('字幕')
-  await expect(planDetail.locator('pre'), 'JSON 默认折叠').not.toBeVisible()
-  await walk.snap('12-readable-plan-confirm')
-  await clickOrFail(planDetail.locator('summary'), '展开计划技术详情')
-  await expect(planDetail.locator('pre'), '展开后可查原始操作').toContainText('"kind":"text"')
-  await clickOrFail(planDetail.locator('summary'), '收起计划技术详情')
-  await clickOrFail(planApproval.locator(INTERVENTION_CONFIRM), '应用这次', { noWaitAfter: true })
   const planResultWire = await recorded(planResult.received, 'timeline plan tool-result request')
-  expect(toolResultText(planResultWire.body, TIMELINE_PLAN_CALL), '批准后的计划必须真的应用')
+  expect(toolResultText(planResultWire.body, TIMELINE_PLAN_CALL), '时间轴改动直接应用，不先问')
     .toContain('"applied":true')
   await expect(preview).toContainText('K_TL_DONE')
   await expect.poll(async () => {
     const record = await persisted()
     const timeline = record?.payload?.timeline ?? record?.timeline ?? {}
     return (timeline.textClips ?? []).map((clip) => clip.text)
-  }, { message: '批准后的字幕必须真的落盘', timeout: 30_000 }).toContain(CAPTION_TEXT)
+  }, { message: '改完的字幕必须真的落盘', timeout: stationTimeout({ operations: 1 }) }).toContain(CAPTION_TEXT)
   await walk.snap('13-timeline-caption-applied')
-  note('reversible_local + 计划审阅：批准后字幕真的落盘')
+  note('时间轴改动：不先问，字幕真的落盘')
 
   // ── 收尾 · 已知无调用点的例外卡在真实运行时确实一次都没出现 ─────────────────────
   const transcript = win.locator('[data-agent-resident="true"]')

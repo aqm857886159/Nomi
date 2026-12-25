@@ -37,7 +37,7 @@ import type {
 } from "../shared/agentLane/laneContracts";
 import { aliasBoundInputOf, modelToolCapabilityId, toSemanticInput } from "../shared/agentCapabilities/modelFacingTools";
 import type { LaneToolSpec } from "../shared/agentLane/laneToolContract";
-import { projectAgentApprovalPolicyOf, type ProjectAgentApprovalPolicy, type ProjectAgentWorkMode } from '../shared/agentCapabilities/capabilityApprovalPolicy';
+import type { ProjectAgentApprovalPolicy, ProjectAgentWorkMode } from '../shared/agentCapabilities/capabilityApprovalPolicy';
 
 type LaneApprovalRequest = Readonly<{
   toolCallId: string;
@@ -63,8 +63,11 @@ export interface LaneApprovalGateOptions {
   readonly specs: readonly LaneToolSpec[];
   /** Trusted native effects may require more confirmation, never originate in renderer input. */
   readonly resolveSubject?: LaneApprovalSubjectResolver;
-  /** 用户当前的档位。给函数不给快照——用户在等待期改档位是允许的。 */
-  policy?(): ProjectAgentApprovalPolicy | undefined;
+  /**
+   * 用户此刻的挡位，**只给 `describe` 说「这次花钱会不会先问」用**；「这一步问不问」不看它（`preflightLaneApproval` 的入参里没有这一格）。
+   * 必填：漏接时模型会被告知「先弹费用卡」，而用户选的是「直接生成」。给函数不给快照，等待期改挡位是允许的。
+   */
+  spendPolicy(): ProjectAgentApprovalPolicy;
   workMode?(): ProjectAgentWorkMode | undefined;
   /**
    * 这条 lane 有没有一个能问的人。MCP stdio / 走查 / 后台批一律 `false`，
@@ -235,11 +238,9 @@ export function createLaneApprovalGate(options: LaneApprovalGateOptions): LaneAp
     const base = resolved?.subject ?? subjectOf(request.toolName, spec, semanticArgs);
     // 原生规则允许复用用户授予的会话权限，恢复轮要求当次确认时则隔离这份授权。
     const subject = request.forceConfirmation || resolved?.forceConfirmation ? { ...base, hostMustConfirm: true } : base;
-    const policy = options.policy?.();
     const verdict = resolved?.denialReason
       ? { state: 'denied-by-policy' as const, grantable: false as const, reason: resolved.denialReason }
       : preflightLaneApproval(subject, {
-          policy,
           workMode: options.workMode?.(), hasUserInterface: options.hasUserInterface,
           sessionGrants: request.forceConfirmation ? new Set<string>() : sessionGrants,
         });
@@ -247,7 +248,7 @@ export function createLaneApprovalGate(options: LaneApprovalGateOptions): LaneAp
     const decided = verdict.state === 'awaiting-user' && request.nothingToRevoke && !subject.hostMustConfirm
       ? { state: 'auto-granted' as const, grantable: false as const }
       : verdict;
-    return { resolved, subject, semanticArgs, decided, policy };
+    return { resolved, subject, semanticArgs, decided };
   }
 
   function settleWaiting(toolCallId: string, outcome: LaneApprovalOutcome): boolean {
@@ -318,11 +319,11 @@ export function createLaneApprovalGate(options: LaneApprovalGateOptions): LaneAp
     answerFor: (toolCallId) => answers.get(toolCallId),
     forget: (toolCallId) => { answers.delete(toolCallId); decisions.delete(toolCallId); },
     describe: (request) => {
-      const { subject, semanticArgs, decided, policy } = decisionOf(request);
+      const { subject, semanticArgs, decided } = decisionOf(request);
       const spec = specByTool.get(request.toolName);
       if (decided.state === 'denied-by-policy') return desktopT('agent.authority.denied');
       if (spec?.nextAction === 'user_sees_spend_card') {
-        return projectAgentApprovalPolicyOf(policy).mode === 'direct'
+        return options.spendPolicy().mode === 'direct'
           ? desktopT('agent.authority.directSpend')
           : desktopT('agent.authority.confirmSpend');
       }

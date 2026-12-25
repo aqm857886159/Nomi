@@ -5,9 +5,10 @@ import {
 } from '../composition'
 import type { ExportJobSnapshot, ExportJobVerification } from '../../../../electron/export/exportJobManager'
 import { EXPORT_STAGES, type ExportStage } from '../../../../electron/export/exportTypes'
+import { isExportSentence } from '../../../../electron/shared/contracts/exportTypes'
 import { requireCapabilityProjectId } from '../../capability/capabilityProjectBinding'
 import { getDesktopBridge } from '../../../desktop/bridge'
-import { exportFailureSentence, exportTimelineToMp4, isExportCancelledError } from '../../export/exportApi'
+import { exportTimelineToMp4, isExportCancelledError, readExportFailure } from '../../export/exportApi'
 import { saveTimelineMedia, TimelineMediaError } from '../../export/timelineMedia'
 import i18n from '../../../i18n'
 import { exportCheckReceipt } from '../../export/exportCopy'
@@ -15,6 +16,7 @@ import { useGenerationCanvasStore } from '../../generationCanvas/store/generatio
 import { useWorkbenchStore } from '../../workbenchStore'
 import type { PreviewAspectRatio } from '../../workbenchTypes'
 import { normalizeKernelTimeline, timelineRevision } from '../kernel/timelineKernel'
+import { computeTimelineDuration } from '../timelineMath'
 import type { TimelineState } from '../timelineTypes'
 
 /** 写类工具 60 秒没回就算失败（verbDeclaration 的 MODEL_TOOL_WRITE_TIMEOUT_MS_VALUE）：给存素材这么久，剩下的留给开任务。 */
@@ -77,7 +79,7 @@ function scopeProjectId(boundProjectId?: unknown): string {
   return requireCapabilityProjectId(boundProjectId, 'project_scope_required: an active project is required')
 }
 
-/** 整句只取 `ExportFailedError` 的；0.25.1 及以前的记录里是带路径的原话，只给类别。 */
+/** 整句只取写给创作者的；0.25.1 及以前的记录里是带路径的原话，只给类别。 */
 function jobFailure({ status, error }: ExportJobSnapshot): { category: string; message?: string } | null {
   if (status === 'cancelled') return { category: 'cancelled' }
   if (status !== 'failed') return null
@@ -85,7 +87,7 @@ function jobFailure({ status, error }: ExportJobSnapshot): { category: string; m
   const category = /restart|interrupted/i.test(text) ? 'interrupted'
     : /space|disk|ENOSPC/i.test(text) ? 'storage'
       : /ffmpeg|codec|encode|mux|render_failed/i.test(text) ? 'render_engine' : 'export_failed'
-  return { category, ...(error?.name === 'ExportFailedError' ? { message: error.message.slice(0, 4_000) } : {}) }
+  return { category, ...(isExportSentence(error) ? { message: error.message.slice(0, 4_000) } : {}) }
 }
 
 function compactJob(snapshot: ExportJobSnapshot): Record<string, unknown> {
@@ -189,7 +191,7 @@ export async function applyExportToolCall(
     if (expectedRevision !== currentRevision) {
       return { operation: toolName, accepted: false, code: 'stale_revision', expectedRevision, currentRevision }
     }
-    const durationFrames = Math.max(0, ...timeline.tracks.flatMap((track) => track.clips.map((clip) => clip.endFrame)), ...timeline.textClips.map((clip) => clip.endFrame))
+    const durationFrames = computeTimelineDuration(timeline)
     if (durationFrames === 0) return { operation: toolName, accepted: false, code: 'empty_timeline', currentRevision }
     const profile = exportProfile(input, timeline)
     const saveInTime = AbortSignal.timeout(SAVE_MEDIA_WITHIN_MS)
@@ -199,7 +201,7 @@ export async function applyExportToolCall(
     } catch (error) {
       signal?.throwIfAborted()
       const refused = { operation: toolName, accepted: false, currentRevision }
-      const sentence = exportFailureSentence(error)
+      const { sentence } = readExportFailure(error, timeline, normalizeKernelTimeline(runtime.readTimeline()))
       if (sentence) return { ...refused, code: error instanceof TimelineMediaError ? 'media_unavailable' : 'cannot_export', message: sentence.slice(0, 4_000) }
       if (isExportCancelledError(error)) return { ...refused, code: 'media_saving', message: i18n.t('runtime.export.media.stillSaving') }
       throw error

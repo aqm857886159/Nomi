@@ -305,10 +305,13 @@ test('常驻和延迟工具按最严格的后果决定执行与重放', async ()
 
   const built = createLaneTools(domainTools());
   const named = (name: string) => built.find(tool => tool.name === name)!;
-  for (const name of ['ask_user', 'edit_timeline', 'start_model_setup']) checkPolicy(named(name), gate);
+  for (const name of ['ask_user', 'start_model_setup']) checkPolicy(named(name), gate);
   for (const name of ['generate', 'delete_from_canvas', 'export_video', 'cancel_job']) checkPolicy(named(name), external);
   checkPolicy(named('write_script'), write);
   checkPolicy(named('draft_shots'), write);
+  checkPolicy(named('edit_timeline'), write);
+  // 改时间轴不用先问，但中断恢复时不能自己再改一遍。
+  assert.equal(named('edit_timeline').replay, 'never');
   checkPolicy(named('read_script'), read);
   for (const tool of built) {
     const expected = tool.effect === 'irreversible' || tool.nextAction === 'user_sees_spend_card' ? external
