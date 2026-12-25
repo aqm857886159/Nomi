@@ -421,6 +421,10 @@ describe('hook 不许动工作树', () => {
     [String.raw`\\NAS\O'Brien Cache`, String.raw`\model-radar\latest.json`],
     ['/volumes/cache`v2', '/model-radar/latest.json'],
     ['D:\\old cache`v2', String.raw`\daily-radar\summary`],
+    ["/volumes/Artists'/legacy", '/model-radar/latest.json'],
+    [String.raw`D:\Artists'\legacy`, String.raw`\daily-radar\report.json`],
+    [String.raw`\\NAS\Artists'\legacy`, String.raw`\model-radar\latest.json`],
+    ['/volumes/cache`v2`/legacy', '/model-radar/latest.json'],
   ]) {
     test(`旧摘要只替换缓存根 ${root}`, async () => {
       const text = `报告 ${root}${suffix}`
@@ -436,6 +440,10 @@ describe('hook 不许动工作树', () => {
       "open '/tmp/a' failed, see docs/research/model-radar/kie.json",
       'open /tmp/a failed, see $NOMI_INTAKE_CACHE/daily-radar/report.json',
     ]) assert.equal(cacheSummary(text, '/different/cache'), text)
+    assert.equal(
+      cacheSummary("see /tmp/a '/volumes/x/model-radar/latest.json'", '/different/cache'),
+      "see /tmp/a '$NOMI_INTAKE_CACHE/model-radar/latest.json'",
+    )
   })
 
   test('32K 个无雷达后缀的路径起点在 5ms 内处理完', () => {

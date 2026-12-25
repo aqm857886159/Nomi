@@ -98,7 +98,14 @@ export function cacheSummary(text, cacheDir) {
       parts.push(summary.slice(from, root), '$NOMI_INTAKE_CACHE')
       from = index
     }
-    root = groups.root ? index : -1
+    if (groups.root) {
+      const prev = index > 0 ? summary[index - 1] : ''
+      const prev2 = index > 1 ? summary[index - 2] : ''
+      const interiorQuote = (prev === "'" || prev === '`') && root !== -1 && index > 1 && !/[\s([{"=:,;]/.test(prev2)
+      if (!interiorQuote) root = index
+      continue
+    }
+    root = -1
   }
   return parts.join('') + summary.slice(from)
 }

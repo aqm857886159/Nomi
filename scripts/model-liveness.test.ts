@@ -245,6 +245,43 @@ describe('weekly vendor-declared liveness', () => {
     expect(readReceipts(receiptPath)).toHaveLength(models.length)
   })
 
+  it('rejects malformed or impossible ISO timestamps before sending any POST', async () => {
+    const receiptPath = tempReceipt()
+    const fetcher = vi.fn(success)
+    await expect(probeWeeklyModels({
+      receiptPath, vendors: [APIMART_VENDOR_SEED], now: 'not-a-date-1',
+      models: () => [{ modelKey: 'one' }], apiKey: () => 'SENTINEL', authorize: () => fetcher,
+    })).rejects.toThrow('探活时钟无效，未发送请求。')
+    expect(fetcher).toHaveBeenCalledTimes(0)
+
+    for (const bad of ['not-a-date-1', '2026-02-30T00:00:00Z']) {
+      fs.writeFileSync(receiptPath, JSON.stringify({
+        generatedAt: now,
+        receipts: [{ vendorKey: APIMART_VENDOR_SEED.key, modelKey: 'one', checkedAt: bad, ok: true }],
+      }))
+      await expect(probeWeeklyModels({
+        receiptPath, vendors: [APIMART_VENDOR_SEED], now,
+        models: () => [{ modelKey: 'one' }], apiKey: () => 'SENTINEL', authorize: () => fetcher,
+      })).rejects.toThrow('探活收据 checkedAt 无效，未发送请求。')
+      expect(fetcher).toHaveBeenCalledTimes(0)
+    }
+
+    fs.rmSync(receiptPath, { force: true })
+    const times = [now, 'not-a-date-1', 'not-a-date-1']
+    await expect(probeWeeklyModels({
+      receiptPath, vendors: [APIMART_VENDOR_SEED], now: () => times.shift() ?? now,
+      models: () => [{ modelKey: 'one' }, { modelKey: 'two' }], apiKey: () => 'SENTINEL', authorize: () => fetcher,
+    })).rejects.toThrow('探活派发和完成时间均无效，已保留派发收据并停止后续请求。')
+    expect(fetcher).toHaveBeenCalledTimes(1)
+    expect(readReceipts(receiptPath)).toMatchObject([{ modelKey: 'one', checkedAt: now, reason: 'dispatched' }])
+
+    await probeWeeklyModels({
+      receiptPath, vendors: [APIMART_VENDOR_SEED], now: '2026-09-08T00:00:03Z',
+      models: () => [{ modelKey: 'one' }], apiKey: () => 'SENTINEL', authorize: () => fetcher,
+    })
+    expect(fetcher).toHaveBeenCalledTimes(1)
+  })
+
   it('retains the absent model across a 24 → 23 → 24 roster change without refreshing its timestamp', async () => {
     const receiptPath = tempReceipt()
     const fetcher = vi.fn(success)
