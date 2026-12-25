@@ -1,4 +1,4 @@
-# 方向检查：合并门岗对 Quality Gate 缺少统一严格判据（nomi-collab#254）
+# 方向检查：合并门岗对 Quality Gate 缺少统一严格判据（#254）
 
 **这一处的全图在哪**：表外（仓库合并门岗 `scripts/lib/statusCheckRollup.mjs`、`scripts/merge-preflight.mjs`、`scripts/merge-pr.mjs`，不在产品交接处 `seams.json` 内）
 
@@ -10,7 +10,7 @@
 
 | 提交 / bug | 直接原因 | 类 |
 |---|---|---|
-| `nomi-collab#254`（PR `#2230` 草稿 `51738604100` `SKIPPED` vs 转待审 `51738603865` `SUCCESS`） | `merge-pr.mjs` 允许 `Quality Gate` 结论为 `SKIPPED`/`NEUTRAL` 且按 `runId` 比较；`merge-preflight.mjs` 只查 `PR Body` 和 `Workers Builds`，未调用 `verifyChecksGreen` | 合并门岗缺少共享的严格 `Quality Gate` 判据 |
+| `#254`（PR `#2230` 草稿 `51738604100` `SKIPPED` vs 转待审 `51738603865` `SUCCESS`） | `merge-pr.mjs` 允许 `Quality Gate` 结论为 `SKIPPED`/`NEUTRAL` 且按 `runId` 比较；`merge-preflight.mjs` 只查 `PR Body` 和 `Workers Builds`，未调用 `verifyChecksGreen` | 合并门岗缺少共享的严格 `Quality Gate` 判据 |
 | `23bcc4f4d3`（PR `#2215` 取消占位） / `ca85bdd2cd`（PR Body 单一主人） | 前两轮分别修了 `CANCELLED` 占位与 `PR Body` 单一主人，但 `Quality Gate` 聚合检查本身仍与普通可选 job 共用宽松结论集 | 同一入口内特殊语义散落 |
 
 ### 2. 为什么这一类会一直出现

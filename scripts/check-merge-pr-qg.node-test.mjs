@@ -1,4 +1,4 @@
-// 严格 Quality Gate 聚合检查测试（nomi-collab#254）：零 npm 依赖，验证 scripts/lib/statusCheckRollup.mjs
+// 严格 Quality Gate 聚合检查测试（#254）：零 npm 依赖，验证 scripts/lib/statusCheckRollup.mjs
 // 覆盖：#2230 草稿 SKIPPED 拒合、#2230 倒挂 runId（51738604100 > 51738603865）按时间戳放行、
 // NEUTRAL / CANCELLED / TIMED_OUT / FAILURE / 缺失 Quality Gate 拒合、以及真实已合入 PR（#2328 / #2329 / #2321）形状回放。
 import assert from 'node:assert/strict'
