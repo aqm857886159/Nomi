@@ -109,6 +109,24 @@ function retryDirective(flags: NonNullable<QaShotVerdict['flagged']>): string {
 }
 
 /**
+ * Keep the first verdict per trimmed `shotNodeId` so QA reporting and retry planning
+ * never disagree on conflicting duplicate rows for the same shot.
+ */
+export function dedupeQaVerdicts(verdicts: readonly QaShotVerdict[]): QaShotVerdict[] {
+  const out: QaShotVerdict[] = []
+  const seenIds = new Set<string>()
+  for (const verdict of verdicts) {
+    const id = typeof verdict.shotNodeId === 'string' ? verdict.shotNodeId.trim() : ''
+    if (id) {
+      if (seenIds.has(id)) continue
+      seenIds.add(id)
+    }
+    out.push(id ? { ...verdict, shotNodeId: id } : verdict)
+  }
+  return out
+}
+
+/**
  * Build a bounded retry plan from QA results. This is pure so the driver can persist the
  * decision before any provider call. `maxAttemptsPerJob` is the hard attempt ceiling; the
  * run-level ledger must also have one authorized unit left for each retry.
@@ -118,13 +136,10 @@ export function buildQaRetryPlans(run: ProductionRun, verdicts: readonly QaShotV
   const authorizedRemaining = run.budget.authorized - run.budget.reserved - run.budget.actual - run.budget.unsettled
   const maxAttempts = Math.max(0, Math.floor(Number(run.policy.maxAttemptsPerJob) || 0))
   const plans: QaRetryPlan[] = []
-  for (const verdict of verdicts) {
+  for (const verdict of dedupeQaVerdicts(verdicts)) {
     if (resolveQaVerdictStatus(verdict) !== 'flagged' || !Array.isArray(verdict.flagged) || verdict.flagged.length === 0) continue
-    const shotNodeId = typeof verdict.shotNodeId === 'string' ? verdict.shotNodeId.trim() : ''
+    const shotNodeId = verdict.shotNodeId
     if (!shotNodeId) continue
-    // Verifiers should return one verdict per shot. Treat duplicate rows as one retry
-    // decision so a malformed response cannot reserve two budget units for one shot.
-    if (plans.some((plan) => plan.shotNodeId === shotNodeId)) continue
     // A score of 0 means “not assessable”, not a low score; do not burn a retry on it.
     const lowFlags = verdict.flagged.filter((flag) => typeof flag.score !== 'number' || (flag.score > 0 && flag.score < 3))
     if (lowFlags.length === 0) continue
@@ -206,16 +221,8 @@ export function buildQaStageOutcome(
     }
   }
 
-  const verdicts: QaShotVerdict[] = []
-  const seenIds = new Set<string>()
-  for (const verdict of rawVerdicts) {
-    const id = typeof verdict.shotNodeId === 'string' ? verdict.shotNodeId.trim() : ''
-    if (id) {
-      if (seenIds.has(id)) continue
-      seenIds.add(id)
-    }
-    verdicts.push(id ? { ...verdict, shotNodeId: id } : verdict)
-  }
+  const verdicts = dedupeQaVerdicts(rawVerdicts)
+  const seenIds = new Set(verdicts.map((v) => v.shotNodeId).filter(Boolean))
 
   const expectedSource = Array.isArray(expectedShotNodeIds) && expectedShotNodeIds.length > 0
     ? expectedShotNodeIds

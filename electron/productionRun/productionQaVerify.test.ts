@@ -286,6 +286,35 @@ describe('buildQaStageOutcome / adoptedGenerationShotNodeIds（纯逻辑）', ()
     expect(retryPatch).toHaveProperty('completedAt', undefined)
   })
 
+  it('冲突重复判决（首条 passed/unverified、次条 flagged）不触发付费重滚且报告一致', () => {
+    const run = {
+      policy: { maxAttemptsPerJob: 2 },
+      budget: { authorized: 2, reserved: 0, actual: 0, unsettled: 0 },
+      jobs: [{ jobId: 'job:a', stageId: 'generate', nodeId: 'a', attempt: 1, updatedAt: '2026-01-01T00:00:00.000Z' }],
+    } as unknown as Parameters<typeof buildQaRetryPlans>[0]
+
+    for (const first of [
+      { shotNodeId: ' a ', status: 'passed' as const, passed: true, shotTitle: '镜 A' },
+      { shotNodeId: ' a ', status: 'unverified' as const, passed: false, shotTitle: '镜 A', unverifiedReason: 'judge_failed' as const },
+    ]) {
+      const verdicts = [
+        first,
+        { shotNodeId: 'a', status: 'flagged' as const, passed: false, shotTitle: '冲突 A', flagged: [{ dimensionName: '身份', score: 2, reason: '换脸' }] },
+      ]
+      const outcome = buildQaStageOutcome({ reviewedShotIds: ['a'], verdicts }, ['a'])
+      const plans = buildQaRetryPlans(run, verdicts)
+      expect(plans).toEqual([])
+      expect(outcome.qaReport).toMatchObject({
+        total: 1,
+        passedCount: first.status === 'passed' ? 1 : 0,
+        flaggedCount: 0,
+        unverifiedCount: first.status === 'unverified' ? 1 : 0,
+      })
+      expect(outcome.events).toHaveLength(1)
+      expect(outcome.events[0].shotNodeId).toBe('a')
+    }
+  })
+
   it('driver 按 shotNodeId 配对重试事件，且在失败/重跑时清掉旧 qaReport/completedAt/qaSummary', async () => {
     const makeRun = (qaStage: ProductionRun['stages'][number]): ProductionRun => ({
       schemaVersion: 1, runId: 'r-qa', projectId: 'p1', revision: 1, status: 'running', stageId: 'generate',
