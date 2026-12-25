@@ -19,6 +19,7 @@ const mockState = vi.hoisted(() => ({
   setCompositionAspect: vi.fn(),
   setTimelineClipFraming: vi.fn(),
   setTimelineClipAudio: vi.fn(),
+  shiftTimelineClipAudioGain: vi.fn(),
   setCompositionResolution: vi.fn(),
   setCompositionQuality: vi.fn(),
   setTimelineTransition: vi.fn(),
