@@ -148,7 +148,7 @@ export const TIMELINE_OPERATIONS = {
     tools: ["set_clip_properties"],
     forms: [
       form("trim", { clipId: targetClip, edge: z.enum(["left", "right"]).describe("Trim side"), deltaFrame, ripple }),
-      form("trim", { clipId: targetClip, durationFrames: positiveFrameSchema.describe("Length"), ripple }),
+      form("trim", { clipId: targetClip, durationFrames: positiveFrameSchema.describe("New length; the end moves"), ripple }),
     ],
     refusals: { trim_ripple_needs_shot: "leave ripple out" },
   },
