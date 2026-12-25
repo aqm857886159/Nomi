@@ -79,7 +79,7 @@ async function main() {
   }
   const lane = await openLane({ projectDir: await mkdtemp(path.join(root, 'project-')), tools, model, fetch: guardedFetch,
     native: { settingsRoot: settings, skills: [] },
-    approval: { hasUserInterface: true, policy: () => ({ mode: 'request' }) },
+    approval: { hasUserInterface: true, spendPolicy: () => ({ mode: 'request' }) },
     limits: { maxModelRequests: 8 },
     systemPrompt: '你是 Nomi 视频创作助手。根据真实工具结果回答，用户没让你改的不要改。当前宿主只能创建草稿，报价和生成由画布提交提供；不能假称已生成。',
   });

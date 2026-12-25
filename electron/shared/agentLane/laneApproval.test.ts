@@ -6,7 +6,6 @@
 import { describe, expect, it } from "vitest";
 
 import { laneApprovalGrantable, preflightLaneApproval, type LaneApprovalSubject } from "./laneApproval";
-import type { ProjectAgentApprovalPolicy } from '../agentCapabilities/capabilityApprovalPolicy';
 
 const READ: LaneApprovalSubject = {
   toolName: "nomi_canvas_read", capabilityId: "canvas.read",
@@ -16,7 +15,7 @@ const WRITE: LaneApprovalSubject = {
   toolName: "nomi_canvas_write", capabilityId: "canvas.write",
   effect: "reversible_write", effectClass: "reversible_local", requiresPlanReview: false, destructiveHint: false,
 };
-const PLAN: LaneApprovalSubject = { ...WRITE, toolName: "nomi_timeline_write", capabilityId: "timeline.write", requiresPlanReview: true };
+const PLAN: LaneApprovalSubject = { ...WRITE, toolName: "patch_shots", requiresPlanReview: true };
 const PAID: LaneApprovalSubject = {
   toolName: "nomi_start_generation", capabilityId: "generation.gate",
   effect: "paid", effectClass: "spend", requiresPlanReview: false, destructiveHint: false,
@@ -30,45 +29,32 @@ const UNKNOWN: LaneApprovalSubject = {
   effect: undefined, effectClass: undefined, requiresPlanReview: false, destructiveHint: false,
 };
 
-const REQUEST: ProjectAgentApprovalPolicy = { mode: "request" };
-const DIRECT: ProjectAgentApprovalPolicy = { mode: "direct" };
-
 function preflight(
   subject: LaneApprovalSubject,
   overrides: Partial<Parameters<typeof preflightLaneApproval>[1]> = {},
 ) {
   return preflightLaneApproval(subject, {
-    policy: REQUEST, workMode: "agent", hasUserInterface: true, sessionGrants: new Set<string>(),
+    workMode: "agent", hasUserInterface: true, sessionGrants: new Set<string>(),
     ...overrides,
   });
 }
 
-describe("档位", () => {
-  it("request 放行本地可撤销的改动，不弹卡", () => {
+describe("可撤销的本地改动", () => {
+  it("直接放行，不弹卡", () => {
     expect(preflight(WRITE).state).toBe("auto-granted");
     expect(preflight(READ).state).toBe("auto-granted");
   });
 
-  it("direct 档连需要先读一遍计划的能力也放行", () => {
-    expect(preflight(PLAN, { policy: DIRECT }).state).toBe("auto-granted");
-  });
-
-  it("request 下 requiresPlanReview 的能力首次必弹，答过之后才复用", () => {
-    expect(preflight(PLAN).state).toBe("awaiting-user");
-    expect(preflight(PLAN, { sessionGrants: new Set(["timeline.write"]) }).state).toBe("auto-granted");
-  });
 });
 
-describe("硬清单：档位管不着的那一族", () => {
-  it("逐次计划审阅不会被 direct 档或同能力的 session grant 跳过", () => {
-    const storyboard = { ...PLAN, capabilityId: "canvas.write", planReviewAllowsReuse: false };
-    for (const policy of [REQUEST, DIRECT]) {
-      expect(preflight(storyboard, { policy, sessionGrants: new Set(["canvas.write"]) }))
-        .toEqual({ state: "awaiting-user", grantable: false });
-      expect(laneApprovalGrantable(storyboard)).toBe(false);
-      expect(preflight(storyboard, { policy, sessionGrants: new Set(["canvas.write"]), hasUserInterface: false }).state)
-        .toBe("denied-by-policy");
-    }
+describe("硬清单：每次都要当次点头的那一族", () => {
+  it("逐次计划审阅不会被同能力的 session grant 跳过", () => {
+    const storyboard = PLAN;
+    expect(preflight(storyboard, { sessionGrants: new Set(["canvas.write"]) }))
+      .toEqual({ state: "awaiting-user", grantable: false });
+    expect(laneApprovalGrantable(storyboard)).toBe(false);
+    expect(preflight(storyboard, { sessionGrants: new Set(["canvas.write"]), hasUserInterface: false }).state)
+      .toBe("denied-by-policy");
     expect(preflight(WRITE, { sessionGrants: new Set(["canvas.write"]) }).state).toBe("auto-granted");
   });
 
@@ -76,10 +62,8 @@ describe("硬清单：档位管不着的那一族", () => {
     ["花钱", PAID],
     ["不可逆", DESTRUCTIVE],
     ["解不出效果类的（fail-closed）", UNKNOWN],
-  ])("%s 在每一档下都逐次问，包括全自动", (_label, subject) => {
-    for (const policy of [REQUEST, DIRECT]) {
-      expect(preflight(subject, { policy }).state).toBe("awaiting-user");
-    }
+  ])("%s 逐次问", (_label, subject) => {
+    expect(preflight(subject).state).toBe("awaiting-user");
   });
 
   it("这一族拿不到「本会话允许这类」的按钮，答过一次也不会被复用", () => {
@@ -97,10 +81,10 @@ describe("硬清单：档位管不着的那一族", () => {
   });
 });
 
-describe("工作模式先于档位", () => {
+describe("工作模式先判", () => {
   it("ask 只放 read，写入被策略拒且带可行动的下一步", () => {
     expect(preflight(READ, { workMode: "ask" }).state).toBe("auto-granted");
-    const denied = preflight(WRITE, { workMode: "ask", policy: DIRECT });
+    const denied = preflight(WRITE, { workMode: "ask" });
     expect(denied.state).toBe("denied-by-policy");
     if (denied.state !== "denied-by-policy") throw new Error("unreachable");
     expect(denied.reason).toMatch(/read-only/i);
@@ -132,7 +116,7 @@ describe("没有人可问的时候（MCP stdio / 走查 / 后台批）", () => {
 
 describe("「本会话允许这类」的门槛", () => {
   it("只有本地可撤销的改动有这个按钮（`step` 档已删，不再有「谁都没有」的一档）", () => {
-    expect(laneApprovalGrantable(PLAN)).toBe(true);
+    expect(laneApprovalGrantable(PLAN)).toBe(false);
     expect(laneApprovalGrantable(WRITE)).toBe(true);
   });
 });

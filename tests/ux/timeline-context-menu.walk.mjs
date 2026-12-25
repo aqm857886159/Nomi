@@ -95,6 +95,8 @@ const readMenu = () => menu().evaluate((node) => ({
     label: item.querySelector('[data-menu-label-text]')?.textContent?.trim() ?? '',
     shortcut: item.querySelector('[data-menu-shortcut]')?.textContent?.trim() ?? '',
     danger: item.className.includes('text-workbench-danger'),
+    // 点不了的时候为什么点不了；点得了就没有。
+    blocked: item.getAttribute('aria-disabled') === 'true' ? item.title : '',
   })),
 }))
 
@@ -218,6 +220,7 @@ try {
     '右键轨道空处换成 2 项的那一套（target 分支没挂）',
     trackMenu.items.map((item) => item.label).join(' / '),
   )
+  assert(trackMenu.items[0].blocked === uiText('zh-CN', 'timelineEditor.noShots'), '一镜都没出好：「按顺序排好镜头」点不了，说的是整片还没有，不是某一个节点', trackMenu.items[0].blocked)
   await win.keyboard.press('Escape')
 
   console.log(`\n✅ 时间轴右键菜单走查通过：${passed} 项`)

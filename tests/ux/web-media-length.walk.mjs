@@ -4,6 +4,7 @@
 //   song / song-deaf   配乐节点第一次打开就是 00:15，盘上也有；链接死了重开还是。deaf：播放器一声不响也一样。
 //   placed             配乐放进时间轴是 15 秒的声音段（「镜头」分类点图标、「声音」分类拖过去）；老项目没记长度的打开就补上；
 //                      老项目里已经放成图片的配乐：不替创作者改，导出点名，删掉就能导出。
+//   music-early(-drag) 配乐还在存就点进、拖进时间轴，两个次序都走：落下来就是 15 秒，存完也没变；刚放好又点一次，不多放、马上说一声。
 //   sound-*            视频有没有声音：本机、网页各一条有声音但波形画不出来的、各一条真没有声轨的，
 //                      再加一条网页那头 12 秒才答话的（问不出来就说不知道，不说成没有声音），中英各一份。
 //   clip-fill          视频连进、拖进剪辑节点，正在存时、存完后都是 15 秒；链接死了照样导出，片长和节点显示的一样。
@@ -26,6 +27,8 @@ import { FPS, ID, check, checkFilm, finish, local, outDir, passedChecks, scene, 
 import { uiText, uiTextWith } from './full-walk/invariants.mjs'
 
 const LONG = 15
+/** 点了按钮多久之内要有一句话。 */
+const SAYS_WITHIN = 2_000
 /** 剪辑节点自己那条轴每秒几帧。 */
 const CLIP_NODE_FPS = 30
 const near = (value, seconds) => typeof value === 'number' && Math.abs(value - seconds) < 0.1
@@ -150,6 +153,49 @@ try {
     check(films().length === 1, '删掉它再导出：有成片', films())
     checkFilm(film(films()[0]), '删掉放错的那段以后', LONG * 2)
   })
+
+  // 两个次序都走：先点后拖、先拖后点。时间轴没再动过就又点一次：不多放一份，马上说一声，不能一声不响。
+  for (const [name, order] of [['music-early', ['点', '拖', '再点']], ['music-early-drag', ['拖', '再点']]]) {
+    await scene(name, {
+      into: 'generation', whileOpening: 'hold',
+      clips: (origin) => [
+        ['video', 'video', '镜头一', local('video.mp4'), true],
+        ['old', 'audio', '片头曲', local('music.m4a'), true],
+        ['music', 'audio', '配乐', `${origin}/music.m4a`, true],
+      ],
+      // 时间轴上先只有片头曲那 4 秒：空着的声音轨不画出来，没有地方可拖。
+      change: (payload) => { for (const track of payload.timeline.tracks) track.clips = track.clips.filter((clip) => clip.id !== 'c-music') },
+    }, async ({ win, release, onDisk, shot }) => {
+      const saved = () => nodeOnDisk(onDisk(), 'music').result.url.startsWith('nomi-local://')
+      const placed = () => clipsOn(onDisk(), 'audio').filter((clip) => clip.id !== 'c-old').map((clip) => (clip.endFrame - clip.startFrame) / FPS)
+      const add = async (label) => clickOrFail(await timelineButton(win(), 'music'), label)
+      await win().locator('[data-timeline-strip]').click()
+      const lane = win().locator('.workbench-generation__timeline [data-testid="timeline-track"][data-track-type="audio"]')
+      const steps = {
+        点: async () => add('还在存就点「加入时间轴」'),
+        拖: async () => (await timelineButton(win(), 'music')).dragTo(lane, { targetPosition: { x: 520, y: 20 } }),
+      }
+      let count = 0
+      for (const step of order) {
+        if (step !== '再点') {
+          await steps[step]()
+          count += 1
+          await until(`${step}进去的那段放上去`, () => placed().length === count)
+          continue
+        }
+        check(!saved(), '到这里还没存完')
+        check(placed().every((one) => near(one, LONG)), `还在存就放进时间轴（${order.slice(0, -1).join('、')}）：都是 15 秒`, placed())
+        await add('刚放好又点一次「加入时间轴」')
+        const said = win().locator('[data-toast-message]').filter({ hasText: uiText('zh-CN', 'timelineEditor.adoption.alreadyOnTimeline') })
+        await expect(said.first(), '刚放好又点一次：马上说已在时间轴上').toBeVisible({ timeout: SAYS_WITHIN })
+        await shot('again')
+        check(placed().length === count, '刚放好又点一次：没有多放一份', placed())
+      }
+      release()
+      await until('存完了', saved)
+      check(placed().length === count && placed().every((one) => near(one, LONG)), '存完以后：还是 15 秒', placed())
+    })
+  }
 
   const SOUND = { 'local-long': 'unreadable', 'local-silent': 'none', 'web-long': 'unreadable', 'web-silent': 'none', 'web-slow': 'unknown' }
   for (const locale of ['zh-CN', 'en']) {

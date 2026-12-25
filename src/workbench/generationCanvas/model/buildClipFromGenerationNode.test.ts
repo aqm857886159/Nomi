@@ -117,7 +117,7 @@ function result(over: Partial<GenerationNodeResult>): GenerationNodeResult {
   return { id: 'r2', type: 'video', createdAt: 2, ...over }
 }
 
-describe('applyRegeneratedResultToClip 回填（位置不变 + trim 越界夹取）', () => {
+describe('applyRegeneratedResultToClip 备好新产物（位置和露出多长归内核）', () => {
   it('image clip 只换 URL，时长/位置/offset 不动', () => {
     const clip = videoClip({ type: 'image', frameCount: 90, endFrame: 100, startFrame: 10 })
     const next = applyRegeneratedResultToClip(clip, result({ type: 'image', providerUrl: 'https://cdn/x.png' }), 30)
@@ -127,33 +127,15 @@ describe('applyRegeneratedResultToClip 回填（位置不变 + trim 越界夹取
     expect(next.endFrame).toBe(100)
   })
 
-  it('video 变短：frameCount 缩、endFrame 重算、startFrame 不变', () => {
-    const next = applyRegeneratedResultToClip(videoClip(), result({ providerUrl: 'https://cdn/v.mp4', durationSeconds: 3 }), 30)
-    expect(next.frameCount).toBe(90)
-    expect(next.startFrame).toBe(10)
-    expect(next.endFrame).toBe(100) // 10 + 90
+  it.each([['变短', 3, 90], ['变长', 8, 240]])('video %s：素材总长按新产物算，位置和入点不碰', (_name, durationSeconds, frameCount) => {
+    const clip = videoClip({ offsetStartFrame: 30 })
+    expect(applyRegeneratedResultToClip(clip, result({ providerUrl: 'https://cdn/v.mp4', durationSeconds }), 30)).toEqual({ ...clip, url: 'https://cdn/v.mp4', frameCount })
   })
 
-  it('video 变长：endFrame 跟着长，startFrame 不变', () => {
-    const next = applyRegeneratedResultToClip(videoClip(), result({ providerUrl: 'https://cdn/v.mp4', durationSeconds: 8 }), 30)
-    expect(next.frameCount).toBe(240)
-    expect(next.endFrame).toBe(250) // 10 + 240
-  })
-
-  it('video 越界：旧 offset 大于新时长 → 夹到至少可见 1 帧', () => {
-    const clip = videoClip({ offsetStartFrame: 30, offsetEndFrame: 30, endFrame: 100 }) // 旧可见 90
-    const next = applyRegeneratedResultToClip(clip, result({ providerUrl: 'https://cdn/v.mp4', durationSeconds: 2 }), 30) // 新 60 帧
-    expect(next.frameCount).toBe(60)
-    expect(next.offsetStartFrame).toBe(30)
-    expect(next.offsetEndFrame).toBe(29) // min(30, 60-30-1)
-    expect(next.endFrame - next.startFrame).toBeGreaterThanOrEqual(1)
-    expect(next.startFrame).toBe(10)
-  })
-
-  it('配乐重新生成成 9 秒 → 轴上那段跟着变 9 秒，不是默认的 5 秒', () => {
+  it('配乐重新生成成 9 秒 → 素材总长 9 秒，不是默认的 5 秒（轴上露出多长见 timelineFollow.test.ts）', () => {
     const song = videoClip({ type: 'audio', frameCount: 450, endFrame: 460 })
     expect(applyRegeneratedResultToClip(song, result({ type: 'audio', url: 'nomi-local://b.mp3', durationSeconds: 9 }), 30))
-      .toMatchObject({ type: 'audio', frameCount: 270, startFrame: 10, endFrame: 280 })
+      .toEqual({ ...song, url: 'nomi-local://b.mp3', frameCount: 270 })
   })
 
   it('无可用产物 → 原样返回', () => {

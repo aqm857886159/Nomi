@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { parseArgs } from 'node:util'
-import { allowReuse, cacheSample, gate, models, seed, selectModels, tasks, workMode } from './fixture.mjs'
+import { cacheSample, gate, models, seed, selectModels, tasks, workMode } from './fixture.mjs'
 import { cutOff, firstTry, score } from './score.mjs'
 import { markdown, processFacts, summarize, exitCode } from './summary.mjs'
 import { expectedBucket, rehearse } from './rehearsal.mjs'
@@ -65,7 +65,7 @@ const out = path.join(root, 'artifacts/agent-editing')
 fs.mkdirSync(out, { recursive: true })
 const dir = fs.mkdtempSync(path.join(out, source + '-' + stage + '-'))
 const file = path.join(dir, 'report.json')
-const report = { sha, source, stage, workMode, models: sample ? cacheSample : models, allowReuse, ledger, rows: [], complete: false,
+const report = { sha, source, stage, workMode, models: sample ? cacheSample : models, ledger, rows: [], complete: false,
   approvalFinding: 'Confirmation cards are recorded, never scored. The runner only clicks allow-once.',
   rateDate: rates?.date }
 const persist = () => fs.writeFileSync(file, JSON.stringify(report, null, 2))

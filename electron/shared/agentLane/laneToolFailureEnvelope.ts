@@ -18,6 +18,7 @@
  * 而它不能把 `agentCapabilities/*` → zod 那条链拖进浏览器 bundle（#614 白屏）。
  */
 import { generationProblemOf, type GenerationProblem } from "../generationProblem";
+import { timelineFailureRecordFrom, type TimelineFailureRecord } from "./timelineFailureRecord";
 import { CLOSED_TRAJECTORY_TOOL_FAILURE_CODES } from "../observability/errorTaxonomy";
 import type { CapabilityRecoveryAction, CapabilityTargetSurface } from "../agentCapabilities/capabilityErrorProjection";
 
@@ -137,6 +138,8 @@ export interface LaneToolPublicFailure {
   readonly recoveryAction?: CapabilityRecoveryAction;
   /** Optional closed target surface hint when failure originates from another surface. */
   readonly targetSurface?: CapabilityTargetSurface;
+  /** 时间轴写入失败的记录用两格（`timelineFailureRecord.ts` 的闭合词表）。界面不读。 */
+  readonly record?: TimelineFailureRecord;
 }
 
 /** 从工具结果的 `details` 里读回信封。形状不对就当没有——历史转录里什么版本都可能有。 */
@@ -157,6 +160,7 @@ export function laneToolFailureOf(details: unknown): LaneToolPublicFailure | und
       ? { recoveryAction: record.recoveryAction as CapabilityRecoveryAction } : {}),
     ...(typeof record.targetSurface === "string" && TARGET_SURFACES.has(record.targetSurface)
       ? { targetSurface: record.targetSurface as CapabilityTargetSurface } : {}),
+    ...(timelineFailureRecordFrom(record.record) ? { record: timelineFailureRecordFrom(record.record)! } : {}),
   };
 }
 

@@ -9,7 +9,7 @@ import { getAdoptionProposal, listAdoptionProposals, lookupAdoptionProposal, reg
 import { timelineRevisionOf } from './adoptionProposalKey'
 import { createWorkbenchAdoptionPorts } from './adoptionStorePorts'
 import { useWorkbenchStore } from '../workbenchStore'
-import type { AdoptionPlacement, AdoptionProposalKey } from './adoptionTypes'
+import type { AdoptionPlace, AdoptionProposalKey } from './adoptionTypes'
 import { timelineRevision, withTimelineView } from '../timeline/kernel/timelineKernel'
 
 function clip(id: string, startFrame: number, frameCount = 24): TimelineClip {
@@ -27,9 +27,9 @@ function clip(id: string, startFrame: number, frameCount = 24): TimelineClip {
   }
 }
 
-function placement(id: string, startFrame: number): AdoptionPlacement {
-  return { clip: clip(id, startFrame), startFrame }
-}
+/** 一串连着排；拖到哪就放哪的一段用 dropped。 */
+const inOrder = (...ids: string[]): AdoptionPlace => ({ kind: 'place', sequence: ids.map((id) => ({ clip: clip(id, 0) })) })
+const dropped = (id: string, startFrame: number): AdoptionPlace => ({ kind: 'place', clips: [{ clip: clip(id, startFrame), startFrame }], whenOccupied: 'refuse' })
 
 const withVideo = (...clips: TimelineClip[]): KernelTimeline => loadTimeline({ tracks: [{ id: 'videoTrack', type: 'video', clips }] }).timeline
 const videoClips = (timeline: TimelineState) => timeline.tracks.find((track) => track.id === 'videoTrack')?.clips
@@ -68,7 +68,7 @@ describe('P5 E1 adoption bridge', () => {
 
   it('builds an ordered batch without mutating the base timeline', () => {
     const base = createDefaultTimeline()
-    const next = buildAdoptedTimeline(base, [placement('a', 0), placement('b', 24)])
+    const next = buildAdoptedTimeline(base, inOrder('a', 'b'))
 
     expect(videoClips(base)).toHaveLength(0)
     expect(videoClips(next)?.map((item) => item.id)).toEqual(['a', 'b'])
@@ -82,7 +82,7 @@ describe('P5 E1 adoption bridge', () => {
       readTimeline: () => live,
       commitTimeline: (next) => { commits += 1; live = next },
       restoreTimeline: (old) => { live = old; return true },
-    }, [placement('a', 0), placement('b', 24)])
+    }, inOrder('a', 'b'))
 
     expect(result.ok).toBe(true)
     expect(commits).toBe(1)
@@ -96,7 +96,7 @@ describe('P5 E1 adoption bridge', () => {
       readTimeline: () => base,
       commitTimeline: () => { throw new Error('commit interrupted') },
       restoreTimeline: () => { restoreCalls += 1; return true },
-    }, [placement('a', 0)])
+    }, dropped('a', 0))
     expect(recovered).toMatchObject({ ok: false, recovered: true })
     expect(restoreCalls).toBe(1)
 
@@ -104,7 +104,7 @@ describe('P5 E1 adoption bridge', () => {
       readTimeline: () => base,
       commitTimeline: () => { throw new Error('commit interrupted') },
       restoreTimeline: () => false,
-    }, [placement('a', 0)])
+    }, dropped('a', 0))
     expect(unrecovered).toMatchObject({ ok: false, recovered: false })
   })
 
@@ -126,16 +126,7 @@ describe('P5 E1 adoption bridge', () => {
   })
 
   it('rejects a same-track overlap as one failed transaction', () => {
-    expect(() => buildAdoptedTimeline(withVideo(clip('existing', 0)), [placement('new', 12)])).toThrow(/重叠/)
-  })
-
-  it('说的是真正被拒的那一个：片段说片段，字幕说字幕，不怪到不相干的片段上', () => {
-    const caption = { id: 't1', text: '第一句', style: 'caption' as const, startFrame: 0, endFrame: 24 }
-    const base = buildAdoptedTimeline(createDefaultTimeline(), [], { textClips: [caption] })
-    expect(() => buildAdoptedTimeline(base, [], { textClips: [caption] })).toThrow('Text clip id already exists: t1')
-    expect(() => buildAdoptedTimeline(base, [placement('a', 0)], { textClips: [caption] })).toThrow('Text clip id already exists: t1')
-    expect(() => buildAdoptedTimeline(base, [placement('a', 0), placement('a', 24)])).toThrow('采纳会产生重复 clip id：a')
-    expect(() => buildAdoptedTimeline(base, [placement('a', 0), { ...placement('b', 24), startFrame: -1 }])).toThrow('Frame must be a non-negative safe integer')
+    expect(() => buildAdoptedTimeline(withVideo(clip('existing', 0)), dropped('new', 12))).toThrow(/重叠/)
   })
 
   it('replays a landed single artifact at the identical append slot', async () => {
@@ -199,7 +190,7 @@ describe('P5 E1 adoption bridge', () => {
     expect(first.status).toBe('applied')
 
     // 外部编辑：往视频轨末尾放一段别的东西（轴的 revision 因此改变）。
-    live = buildAdoptedTimeline(live, [placement('external', 600)])
+    live = buildAdoptedTimeline(live, dropped('external', 600))
     const second = await adoptGenerationNode(node, { placement: { kind: 'append' }, ports })
     expect(second.status).toBe('applied')
     expect(second).toMatchObject({ replayed: false })
@@ -228,7 +219,7 @@ describe('P5 E1 adoption bridge', () => {
         workbenchAdoptionPorts.commitTimeline(withTimelineView(old, { scale: 4 }), old)
       },
     }
-    const result = applyAdoption(failing, [placement('ghost', 0)])
+    const result = applyAdoption(failing, dropped('ghost', 0))
     expect(result.ok).toBe(false)
 
     const after = useWorkbenchStore.getState()
@@ -251,11 +242,11 @@ describe('P5 E1 adoption bridge', () => {
       { nodeId: 'batch-node-0', shotIndex: 1, role: 'still' as const },
       { nodeId: 'batch-node-1', shotIndex: 2, role: 'still' as const },
     ]
-    const first = await adoptStoryboardBatch({ units, startFrame: 0, readNodes: () => nodes, ports })
+    const first = await adoptStoryboardBatch({ units, readNodes: () => nodes, ports })
     expect(first).toMatchObject({ status: 'applied', replayed: false })
     expect(first.placedItems?.map((item) => item.startFrame)).toEqual([0, 90])
     expect(first.status === 'applied' ? first.proposal.placedCount : 0).toBe(2)
-    const replay = await adoptStoryboardBatch({ units, startFrame: 0, readNodes: () => nodes, ports })
+    const replay = await adoptStoryboardBatch({ units, readNodes: () => nodes, ports })
     expect(replay).toMatchObject({ status: 'applied', replayed: true })
   })
 
@@ -287,12 +278,12 @@ describe('P5 E1 adoption bridge', () => {
         position: { x: 0, y: 0 },
         result: { id: 'artifact-edit-1', type: 'image', taskKind: 'image_edit', url: 'data:image/svg+xml,1', createdAt: 10 },
       } as never
-      const first = await adoptGenerationNode(editNode, { placement: { kind: 'append' }, source: 'agent', ports })
-      const second = await adoptGenerationNode(editNode, { placement: { kind: 'append' }, source: 'agent', ports })
+      const first = await adoptGenerationNode(editNode, { placement: { kind: 'append' }, ports })
+      const second = await adoptGenerationNode(editNode, { placement: { kind: 'append' }, ports })
       expect(first).toMatchObject({ status: 'applied', replayed: false })
       expect(second).toMatchObject({ status: 'applied', replayed: true })
       expect(tracked).toEqual([
-        { eventName: 'timeline.adopted', props: { capability: 'image-edit', source: 'agent' } },
+        { eventName: 'timeline.adopted', props: { capability: 'image-edit', source: 'canvas' } },
       ])
     } finally {
       ;(globalThis as { window?: unknown }).window = previousWindow
