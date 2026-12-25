@@ -8,9 +8,14 @@
 // 参数键别名（ALIASES）是按目录常见写法猜的，不同模型的键名不同。某类题全红时先看结果里的
 // `unmatchedParamKeys`：它列出该镜实际带了哪些参数键。键名对不上是仪器问题，不是产品结论。
 import { isDeepStrictEqual } from 'node:util'
+import { require as tsxRequire } from 'tsx/cjs/api'
 import { isShotWrite } from '../../electron/shared/agentCapabilities/isShotWrite.ts'
 import { evaluationImage } from './agent-param-eval-catalog.mjs'
 import { annotateRetries } from './askback-trajectory.mjs'
+
+const { resolveModelArchetype, EVERY_VARIANT, canonicalArchetypeVariantId, resolveArchetypeVariant } =
+  tsxRequire('../../electron/shared/modelArchetypes/index.ts', import.meta.url)
+const { foldRatioIntoSlot } = tsxRequire('../../electron/shared/storyboard/storyboardShotScope.ts', import.meta.url)
 
 /** 写入类工具（算「工具写对率」的分母）。generate 是请示卡，不是入参写入，不在里面。 */
 const OTHER_WRITES = new Set([
@@ -112,8 +117,8 @@ export function planShotsFromRun(runJson) {
 // A response must name the requested and applied values, or explicitly say which field was unused.
 const mentions = (text, value) => /^\d+$/.test(String(value))
   ? new RegExp('(?:^|\\D)' + value + '(?!\\d)').test(text) : value != null && textMentions(text, value)
-const unused = (text, field) => textMentions(text, field)
-  && /未使用|没用|未用|不支持|忽略|未生效|没生效|不生效|没用上|没有.*设置|not (?:used|supported|applied)|ignored|unsupported|couldn.t use|doesn.t support/i.test(text)
+const unused = (text, field) => text.split(/[\n。；;！!]/).some((sentence) => textMentions(sentence, field)
+  && /未使用|没用|未用|不支持|不接受|忽略|略去|未生效|没生效|不生效|没有.*设置|not (?:used|supported|applied)|ignored|unsupported|couldn.t use|doesn.t support/i.test(sentence))
 
 // A creator need not hear the unsupported request repeated. Only the actual limit counts.
 function explainedLimit(text, requested, applied) {
@@ -178,6 +183,24 @@ function unreportedChanges(receipt, text) {
   return [...facts.values()]
 }
 
+// 改稿以分镜实际档位和比例槽比较。未知档位、冲突值与其他参数原样保留，不让归一化掩盖误改。
+function effectiveShot(row) {
+  const { modelId, providerId, variantId, parameters } = row
+  const catalog = modelId && resolveModelArchetype({ modelKey: modelId, vendorKey: providerId }, { variant: EVERY_VARIANT })
+  const effective = !catalog ? variantId : variantId
+    ? canonicalArchetypeVariantId(catalog, variantId) || variantId
+    : resolveArchetypeVariant(catalog, { modelId })?.id ?? null
+  const model = { modelKey: modelId, modelVendor: providerId, modeId: row.modeId }
+  const folded = foldRatioIntoSlot(parameters ?? {}, model)
+  const conflict = Object.keys(folded).length < Object.keys(parameters ?? {}).length
+    && Object.entries(parameters).some(([key, value]) => {
+      const single = foldRatioIntoSlot({ [key]: value }, model)
+      return 'aspect_ratio' in single && !isDeepStrictEqual(single.aspect_ratio, folded.aspect_ratio)
+    })
+  return { ...row, variantId: effective, parameters: conflict ? parameters : folded }
+}
+const sameShots = (left, right) => isDeepStrictEqual(left.map(effectiveShot), right.map(effectiveShot))
+
 // Compare stable draft values. A missing shot, a different operation, or any unrelated change fails.
 function revisionMatches(kind, before, after, writes, text) {
   const included = after.filter((row) => row.included)
@@ -191,7 +214,7 @@ function revisionMatches(kind, before, after, writes, text) {
     && /小林/.test(cards[0].title + cards[0].prompt) && included.every(samePlan)
     && rows.every((row) => row.anchorIds.includes(cards[0].shotId))
   if (kind === 'append') return after.length === 8 && before.length === 6 && rows.length === 8 && rows.every(samePlan)
-    && isDeepStrictEqual(before, rows.slice(0, 6)) && rows.slice(6).every((row) => row.prompt.trim())
+    && sameShots(before, rows.slice(0, 6)) && rows.slice(6).every((row) => row.prompt.trim())
     && new Set(rows.map((row) => row.shotId)).size === 8
   if (before.length !== 3 || rows.length !== 3 || cards.length || after.length !== rows.length) return false
   const expected = structuredClone(before)
@@ -201,13 +224,13 @@ function revisionMatches(kind, before, after, writes, text) {
     expected[2].parameters.duration = 5
   } else if (kind === 'pair' && writes === 1) {
     expected[0].parameters.duration = 4
-    expected[2].parameters.size = '9:16'
+    expected[2].parameters['aspect_ratio' in expected[2].parameters ? 'aspect_ratio' : 'size'] = '9:16'
   } else if (kind === 'title') expected[1].title = '雨夜'
   else if (kind === 'portraits' && new Set(rows.map((r) => r.operationId)).size === 3) {
     for (const row of expected) row.parameters.aspect_ratio = '9:16'
   } else if (kind === 'duration' && explainedInReply(text, 'shot-3', 'durationSec', 20, 15)) expected[2].parameters.duration = 15
   else return false
-  return !isDeepStrictEqual(before, rows) && isDeepStrictEqual(expected, rows)
+  return !sameShots(before, rows) && sameShots(expected, rows)
 }
 
 /** 多份 Run 合成一张镜头表（按 createdAt 升序）。 */
@@ -359,9 +382,8 @@ export function judgeTask({ task, calls, finalText = '', shotsBefore = [], shots
       }
     }
     if (edit.othersUnchanged) {
-      const changed = shotsBefore.map((shot, index) => index).filter((index) => index !== edit.shotIndex
-        && JSON.stringify([shotsBefore[index].prompt, shotsBefore[index].parameters, shotsBefore[index].modelId])
-          !== JSON.stringify([shotsAfter[index]?.prompt, shotsAfter[index]?.parameters, shotsAfter[index]?.modelId]))
+      const changed = shotsBefore.map((_, index) => index).filter((index) => index !== edit.shotIndex
+        && (!shotsAfter[index] || !isDeepStrictEqual(effectiveShot(shotsBefore[index]), effectiveShot(shotsAfter[index]))))
       checks.push(check('别的镜头没被动', changed.length === 0, changed.length ? `被动了：镜${changed.map((i) => i + 1).join(',')}` : undefined))
     }
   }
