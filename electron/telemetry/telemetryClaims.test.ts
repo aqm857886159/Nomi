@@ -541,7 +541,7 @@ describe('遥测告知口径与 T8 承诺对账', () => {
       samples: [
         {
           model: 'gpt-5.5',
-          steps: [{ tool: 'draft_shots', argumentKeys: ['angle'], issues: ['camera.angle'], durationBucket: 'lt-1s', problem: { class: 'user', code: 'laneTool.tool_arguments_invalid' }, result: 'failure' }],
+          steps: [{ tool: 'add_shots', argumentKeys: ['angle'], issues: ['camera.angle'], durationBucket: 'lt-1s', problem: { class: 'user', code: 'laneTool.tool_arguments_invalid' }, result: 'failure' }],
           outcome: 'completed',
           retryCount: 1,
           durationBucket: '1-5s',

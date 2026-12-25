@@ -27,7 +27,7 @@ function run(opts: {
   /** 停下的那一刻记下的原因（reducer 写的 run.stop）；不给 = 上一版留下的、没记原因的 Run。 */
   stop?: ProductionRunStopReason
   planState?: ProductionGenerationPlan['state']
-  /** 起草了、还没摆给用户（桌面 lane 的 draft_shots）。 */
+  /** 起草了、还没摆给用户（桌面 lane 的 add_shots）。 */
   cardHidden?: boolean
   shots?: Array<{ shotId: string; role?: 'anchor' | 'shot'; nodeId?: string; included?: boolean }>
   jobs?: ProductionJob[]
@@ -169,7 +169,7 @@ describe('deriveProductionShotState', () => {
   })
 })
 
-// 2026-09-24 真模型走查：Agent 按「先别生成」只调 draft_shots，节点却挂「排队中 · 第 1/1」、任务按钮亮 1
+// 2026-09-24 真模型走查：Agent 按「先别生成」只调旧版分镜工具，节点却挂「排队中 · 第 1/1」、任务按钮亮 1
 //（那一刻 0 job、0 请求）。用户还没点头的每一种状态都不许说「排队中」，也不许说「已停」再给一颗续拍钮。
 // 2026-09-30 起它们各有自己的段（以前一律 null，画布上什么都不画）：卡正摆着 → 等你确认；没人在问 → 还没生成。
 describe('deriveProductionShotState · 用户还没点头', () => {
@@ -178,7 +178,7 @@ describe('deriveProductionShotState · 用户还没点头', () => {
   ]
   const shots = [{ shotId: 'a1', role: 'anchor' as const }, { shotId: 's1' }]
 
-  it('draft_shots 建的草稿（Run draft、计划 draft、卡还没摆、0 个 job）→ 还没生成（报告里那一幕，单镜与多镜都一样）', () => {
+  it('add_shots 建的草稿（Run draft、计划 draft、卡还没摆、0 个 job）→ 还没生成（报告里那一幕，单镜与多镜都一样）', () => {
     expect(phaseOf(run({ status: 'draft', planState: 'draft', cardHidden: true, shots: [{ shotId: 'shot-1' }] }), 'shot-1')).toEqual({ phase: 'not_generated' })
     expect(phaseOf(run({ status: 'draft', planState: 'draft', cardHidden: true }), 'cand-1')).toEqual({ phase: 'not_generated' })
   })

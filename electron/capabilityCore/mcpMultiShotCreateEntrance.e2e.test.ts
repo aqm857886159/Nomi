@@ -44,7 +44,7 @@ const registry = createModuleRegistry([{
   version: "1.0.0",
   inputKinds: ["text", "image"],
   outputKinds: ["image", "video"],
-  modes: ["text-to-image", "image-to-video"],
+  modes: ["text-to-image", "image-to-video", "text-to-video"],
   // 真目录里一条 i2v mapping 的 body 必然引用 duration（镜头长度发得出去），所以夹具照样要声明它；
   // 空参数表在今天等于「这个模型什么参数都不接受」，合同编译会先一步拒掉带 durationSec 的镜头。
   parameterSchema: {},
@@ -53,7 +53,7 @@ const registry = createModuleRegistry([{
     providerId: "apimart",
     models: [
       { modelId: "image-model", modes: ["text-to-image"], parameterSchema: { duration: { type: "any" } }, capabilities: { submitIdempotency: true, query: true, reconcile: true, cancel: true, materialize: true } },
-      { modelId: "video-model", modes: ["image-to-video"], parameterSchema: { duration: { type: "any" } }, capabilities: { submitIdempotency: true, query: true, reconcile: true, cancel: true, materialize: true } },
+      { modelId: "video-model", modes: ["image-to-video", "text-to-video"], parameterSchema: { duration: { type: "any" } }, capabilities: { submitIdempotency: true, query: true, reconcile: true, cancel: true, materialize: true } },
     ],
   }],
 }]);
@@ -359,7 +359,7 @@ describe("P4 S6.5 — semantic multi-shot create entrance (plan) over a real loo
   });
 });
 
-// 2026-09-18 根因：**lane 上的 `draft_shots` 走的就是 `shots[]` 这条路，而它一个 candidate 都不给。**
+// 2026-09-18 根因：**lane 上的 `add_shots` 走的就是 `shots[]` 这条路，而它一个 candidate 都不给。**
 //
 // 上面每一条多镜测试都手填了完整的 `candidate`（`shotCandidate(...)`），所以「多镜入口」看起来有覆盖。
 // 真实调用不长那样：模型只会写 prompt / taskKind / 时长，内部的 candidateId、moduleId、providerId、
@@ -369,33 +369,32 @@ describe("P4 S6.5 — semantic multi-shot create entrance (plan) over a real loo
 //
 // 这条测试用 `verbToTransportCall` 取**真实 lane 发出的那份 params**（不是手抄一份，抄了就会漂），
 // 直接喂进真 handler。它守的不变量是：模型写得出的东西，宿主必须收得下。
-describe("P4 S6.5 — lane draft_shots：镜头只给语义字段、不给 candidate", () => {
+describe("P4 S6.5 — lane add_shots：镜头只给语义字段、不给 candidate", () => {
   const savedDefaults = (taskKind: GenerationDefaultTaskKind) => (taskKind === "text_to_image"
     ? { moduleId: "generation.single-shot", providerId: "apimart", modelId: "image-model", mode: "text-to-image" }
-    : { moduleId: "generation.single-shot", providerId: "apimart", modelId: "video-model", mode: "image-to-video" });
+    : { moduleId: "generation.single-shot", providerId: "apimart", modelId: "video-model", mode: taskKind === "text_to_video" ? "text-to-video" : "image-to-video" });
 
   /** lane 真正发出的 params —— 动词在前，翻译层在中，这里取它的产物。 */
-  const lanePlanParams = (shots: unknown[]): Record<string, unknown> => {
-    const transported = verbToTransportCall({ toolCallId: "t-draft", toolName: "draft_shots", args: { shots } }, []);
-    if (!transported) throw new Error("draft_shots 没有走延迟组传输层");
+  const lanePlanParams = (shots: unknown[], operationId?: string): Record<string, unknown> => {
+    const transported = verbToTransportCall({ toolCallId: "t-draft", toolName: "add_shots", args: { media: "video", shots, operationId } }, []);
+    if (!transported) throw new Error("add_shots 没有走延迟组传输层");
     return transported.call.args as Record<string, unknown>;
   };
 
-  it("模型只写 prompt/taskKind/时长，宿主就能建出多镜草稿（候选由保存的默认模型合成）", async () => {
+  it("模型只写媒体种类、提示词、时长，宿主就能建出多镜草稿（候选由保存的默认模型合成）", async () => {
     const vendor = await startLoopbackVendor();
     const { handler } = harness(vendor.origin, [], undefined, savedDefaults);
     try {
-      const params = lanePlanParams([
-        { shotId: "anchor-1", role: "anchor", prompt: "阿雨 定妆照", taskKind: "text_to_image" },
-        { shotId: "shot-1", role: "shot", prompt: "雨夜推门", taskKind: "image_to_video", durationSec: 3 },
-        { shotId: "shot-2", role: "shot", prompt: "货架对视", taskKind: "image_to_video", durationSec: 4 },
-      ]);
+      const anchor = verbToTransportCall({ toolCallId: "t-anchor", toolName: "add_anchors",
+        args: { anchors: [{ kind: "character", title: "阿雨", prompt: "阿雨 定妆照" }] } }, [])!;
+      const params = lanePlanParams([{ prompt: "雨夜推门", durationSec: 3 }, { prompt: "货架对视", durationSec: 4 }], "op-lane");
       // 前提断言：lane 确实一个 candidate 都没发（否则下面证的是另一回事）。
       const wire = params.shots as Array<Record<string, unknown>>;
-      expect(wire).toHaveLength(3);
+      expect(wire).toHaveLength(2);
       expect(wire.every((shot) => shot.candidate === undefined)).toBe(true);
 
-      const created = await handler({ capability: "create", lease, params: { operationId: "op-lane", ...params } }) as {
+      await handler({ capability: "create", lease, params: { ...anchor.call.args, operationId: "op-lane" } });
+      const created = await handler({ capability: "extend", lease, params }) as {
         operation: { shots?: Array<{ shotId: string; role?: string; candidate: { candidateId: string; modelId: string; prompt: string; parameters: Record<string, unknown> } }> };
         nextAction: string;
       };
@@ -419,8 +418,8 @@ describe("P4 S6.5 — lane draft_shots：镜头只给语义字段、不给 candi
     const { handler, generationAuthority } = harness(vendor.origin, [], undefined, savedDefaults);
     try {
       const params = lanePlanParams([
-        { shotId: "shot-1", role: "shot", title: "日落前的一分钟", prompt: "小禾合上电脑，看夕阳。镜头缓慢推近她的侧脸，窗外的光把桌面染成橘色。", taskKind: "image_to_video", durationSec: 8 },
-        { shotId: "shot-2", role: "shot", prompt: "第二天清晨，她重新打开电脑。", taskKind: "image_to_video", durationSec: 5 },
+        { title: "日落前的一分钟", prompt: "小禾合上电脑，看夕阳。镜头缓慢推近她的侧脸，窗外的光把桌面染成橘色。", durationSec: 8 },
+        { prompt: "第二天清晨，她重新打开电脑。", durationSec: 5 },
       ]);
       // 前提断言：lane 确实把 title 发出来了（翻译层曾经在这里把它扔掉）。
       expect((params.shots as Array<Record<string, unknown>>)[0].title).toBe("日落前的一分钟");
@@ -463,8 +462,8 @@ describe("P4 S6.5 — lane draft_shots：镜头只给语义字段、不给 candi
     const { handler } = harness(vendor.origin, []);
     try {
       await expect(handler({ capability: "create", lease, params: lanePlanParams([
-        { shotId: "shot-1", role: "shot", prompt: "雨夜推门", taskKind: "image_to_video" },
-        { shotId: "shot-2", role: "shot", prompt: "货架对视", taskKind: "image_to_video" },
+        { prompt: "雨夜推门" },
+        { prompt: "货架对视" },
       ]) })).rejects.toThrow(/No video model was named and the user has no default video model/);
     } finally {
       await vendor.close();

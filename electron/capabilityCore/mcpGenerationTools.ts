@@ -1,4 +1,4 @@
-import { refuseArgument } from "./transportFailure";
+import { GenerationRefusal, refuseArgument } from "./transportFailure";
 import { addShotsGuidance, patchStoryboardAuthoring, presentStoryboardAuthoring, createDocumentPlanAuthoring, dispatchDocumentAuthoringCapability, readOperationAllowMissing, startSealedGenerationOperation } from './generationDocumentPlan';
 import { GenerationOperationNotFoundError } from '../productionRun/productionRunErrors';
 import { generationTaskReference } from '../shared/agentCapabilities/taskReference';
@@ -8,7 +8,7 @@ import crypto from "node:crypto";
 import { shotAuthorFields } from "../shared/generationShotEnvelope";
 import { hasMentions } from "../shared/storyboard/promptMentions";
 import {
-  compileExecutionContract,
+  ContractCompilationError, compileExecutionContract,
   type PlanCandidate,
 } from "./executionContract";
 import {
@@ -33,10 +33,10 @@ import { generationResolveInputSchema } from "../shared/agentCapabilities/genera
 import { executeCanvasPlanPatchBatch, normalizeStoredDraft, resolvePatchReferencesFor } from "./generationPlanPatch";
 import { declaredDefaultDeviations } from "./semanticGenerationCandidate";
 import { createDraftAdmission, persistCreatedDraft, type DraftNamesReceipt } from "./generationDraftAdmission";
-import { settingReceipt } from "./generationAuthoredSettings";
+import { settingReceipt, type DraftStage } from "./generationAuthoredSettings";
 import type { ResolvedModelName } from "../shared/agentCapabilities/modelHandle";
 import { projectGenerationOperationPreview } from "./mcpGenerationPreview";
-import { generationCandidateSchema } from "../shared/agentCapabilities/generationPlanSchemas";
+import { generationCandidateSchema, shotRevisionSchema, type ShotAddress, type ShotRevision } from "../shared/agentCapabilities/generationPlanSchemas";
 import { resolveProviderReadiness } from "./mcpGenerationProviderReadiness";
 import {
   buildMultiShotGateProjectionFor,
@@ -265,16 +265,95 @@ async function handlePresentOperation(
   return { operation, taskRef: generationTaskReference(operation.operationId), shots, nextAction: "await_user" };
 }
 
+type RevisionItem = ShotRevision["items"][number];
+function mergeEdit(left: RevisionItem["patch"], right: RevisionItem["patch"]): RevisionItem["patch"] {
+  const fields = { ...left.storyboard, ...right.storyboard };
+  if (left.storyboard?.keyframe && right.storyboard?.keyframe) fields.keyframe = { ...left.storyboard.keyframe, ...right.storyboard.keyframe };
+  return { ...left, ...right, ...(Object.keys(fields).length ? { storyboard: fields } : {}),
+    ...(left.parameters || right.parameters ? { parameters: { ...left.parameters, ...right.parameters } } : {}) };
+}
+
+/** Resolve the entire edit against this project first. A node id is an address, never an instruction to pick the latest plan. */
+async function reviseShots(ctx: PlanningCallContext, input: PlanningInput, lease: ProjectLeaseV2, revision: ShotRevision) {
+  const { projectId } = lease, { operations, requestRenderer } = ctx.deps, target = input.storyboardTarget;
+  const { items } = revision;
+  const options: ShotAddress[] = target ? [] : operations.canvasShots?.(projectId, items.map(item => item.shotId)) ?? [];
+  if (requestRenderer) {
+    const docs = await requestRenderer("storyboard.has-design", { projectId, inspectTargets: true,
+      documentId: target?.sourceDocumentId, designId: revision.operationId ?? target?.designId }, 15_000);
+    if (!Array.isArray(docs)) refuseArgument("Could not verify which plan owns these shots. Next: check the current shot ids before retrying.", { field: "items" });
+    for (const row of docs as ShotAddress[]) {
+      if (target && (projectId !== target.projectId || row.sourceDocumentId !== target.sourceDocumentId
+        || !target.plans.some(plan => plan.id === row.operationId) || (target.designId && target.designId !== row.operationId))) continue;
+      options.push(row);
+    }
+  }
+  const choices = options.filter(row => !revision.operationId || row.operationId === revision.operationId);
+  const groups = new Map<string, { sourceDocumentId?: string; edits: Map<string, RevisionItem> }>();
+  const unchanged: string[] = [], issues: string[] = [];
+  for (const [index, { shotId: id, patch }] of items.entries()) {
+    const matches = choices.filter(row => row.shotId === id || row.nodeIds.includes(id));
+    const path = `items[${index}].shotId: ${id}`, hit = matches[0];
+    if (!hit) {
+      const known = [...new Set(choices.map(row => row.shotId))].slice(0, 40);
+      issues.push(/^(shot|anchor)-\d+$/.test(id) || target
+        ? `${path} is not in this plan. Next: use one of ${known.join(", ") || "the ids in the selected storyboard"}.`
+        : `${path} has no matching draft. Next: change it on its card, or write a new one with add_shots.`);
+    } else if (matches.length > 1) {
+      issues.push(`${path} is in multiple plans. Next: add operationId ${matches.map(row => row.operationId + " (" + JSON.stringify(row.title ?? "") + ")").join(" or ")}.`);
+    } else if (target?.shotIds && (target.designId !== hit.operationId || !target.shotIds.includes(hit.shotId))) {
+      issues.push(`${path} is outside this selection. Next: use only ${target.shotIds.join(", ")}.`);
+    } else if (Object.keys(patch).length === 0) {
+      unchanged.push(id);
+    } else {
+      const { operationId, shotId, sourceDocumentId } = hit;
+      const group = groups.get(operationId) ?? { sourceDocumentId, edits: new Map<string, RevisionItem>() };
+      if (group.sourceDocumentId !== sourceDocumentId) issues.push(`${path} has conflicting plan addresses. Next: check the current plan before retrying.`);
+      group.edits.set(shotId, { shotId, patch: mergeEdit(group.edits.get(shotId)?.patch ?? {}, patch) });
+      groups.set(operationId, group);
+    }
+  }
+  const pending = new Map<string, Parameters<DraftStage>[0]>();
+  for (const [operationId, { edits, sourceDocumentId }] of groups) {
+    const params = { operationId, patches: [...edits.values()] };
+    const stage: DraftStage = apply => pending.set(operationId, apply);
+    const current = await readOperationAllowMissing(operations.read, projectId, operationId);
+    try {
+      if (current && current.sourceDocumentId !== sourceDocumentId) refuseArgument("Stale plan address. Next: read the project again.");
+      if (current && current.state !== "draft") refuseArgument(`${operationId} was approved as a whole and no longer takes changes. Next: use add_shots with operationId "new".`);
+      if (sourceDocumentId) {
+        await patchStoryboardAuthoring({ sourceDocumentId }, params, projectId, operationId, ctx.resolvePatchReferences, ctx.deps.resolveStoryboardReferenceUrl, requestRenderer, ctx.deps, stage);
+      } else if (current) await handlePlanPatchOperation(ctx, current, { ...input, params }, lease, operationId, stage);
+      else refuseArgument("The draft no longer exists. Next: read the project again.");
+    } catch (error) {
+      if (!(error instanceof GenerationRefusal || error instanceof ContractCompilationError)) throw error;
+      issues.push(`${operationId}: ${error.message}`);
+    }
+  }
+  if (issues.length) refuseArgument(issues.join("\n"), { field: "items" });
+  const revised = [], written: string[] = [];
+  for (const [operationId, apply] of pending) {
+    try {
+      revised.push({ operationId, ...await apply(id => written.push(operationId + "/" + id)) });
+    } catch (error) {
+      if (!written.length) throw error;
+      refuseArgument(`Edit interrupted. Confirmed saved: ${written.join(", ")}. Next: read ${operationId} before retrying the remaining edits.`);
+    }
+  }
+  return { revised, unchanged };
+}
+
 async function handlePlanPatchOperation(
   ctx: PlanningCallContext,
   current: GenerationOperation,
   input: PlanningInput,
   lease: ProjectLeaseV2,
   operationId: string,
+  stage?: DraftStage,
 ): Promise<unknown> {
   const { params } = input;
   return executeCanvasPlanPatchBatch({
-    current,
+    current, stage,
     params,
     projectId: lease.projectId,
     operationId,
@@ -483,6 +562,9 @@ function planningForCall(deps: GenerationPlanningCallDependencies, documentPlans
     if (input.capability === "resolve") return resolvePlanAdvisory(deps, input.params);
     if (!input.lease) throw new Error("A verified project lease is required");
     if (input.capability === "context") return handleContextQuery(deps, input.lease);
+    if (input.capability === "plan" && Array.isArray(input.params.items)) {
+      return reviseShots(ctx, input, input.lease, shotRevisionSchema.parse({ operation: "patch", ...input.params }));
+    }
     const operationId = typeof input.params.operationId === "string" && input.params.operationId.trim()
       ? input.params.operationId.trim()
       : `op-${crypto.randomUUID()}`;

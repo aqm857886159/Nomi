@@ -52,9 +52,9 @@ describe('laneTraceRecorder G1/G6/cacheWrite/frozenModel', () => {
       model.model = 'model-changed-mid-run';
 
       recorder.onBeforeRetry('run-1');
-      recorder.onToolStart({ runId: 'run-1', toolCallId: 'call-1', toolName: 'draft_shots' });
-      recorder.noteToolFailure('draft_shots', 'generation_input_invalid', 'call-1', ['shots.0.prompt']);
-      recorder.onToolEnd({ runId: 'run-1', toolCallId: 'call-1', toolName: 'draft_shots', isError: true });
+      recorder.onToolStart({ runId: 'run-1', toolCallId: 'call-1', toolName: 'add_shots' });
+      recorder.noteToolFailure('add_shots', 'generation_input_invalid', 'call-1', ['shots.0.prompt']);
+      recorder.onToolEnd({ runId: 'run-1', toolCallId: 'call-1', toolName: 'add_shots', isError: true });
 
       recorder.onRunEnd({ runId: 'run-1', fromTipId: null, tipId: null, endedAt: 250, status: 'failed' });
       await recorder.close();
@@ -87,9 +87,9 @@ describe('laneTraceRecorder G1/G6/cacheWrite/frozenModel', () => {
       });
 
       recorder.onRunStart({ runId: 'run-2', startedAt: 100 });
-      recorder.onToolStart({ runId: 'run-2', toolCallId: 'call-stop', toolName: 'draft_shots' });
-      recorder.noteToolFailure('draft_shots', 'tool_retry_stopped', 'call-stop');
-      recorder.onToolEnd({ runId: 'run-2', toolCallId: 'call-stop', toolName: 'draft_shots', isError: true });
+      recorder.onToolStart({ runId: 'run-2', toolCallId: 'call-stop', toolName: 'add_shots' });
+      recorder.noteToolFailure('add_shots', 'tool_retry_stopped', 'call-stop');
+      recorder.onToolEnd({ runId: 'run-2', toolCallId: 'call-stop', toolName: 'add_shots', isError: true });
       recorder.onRunEnd({ runId: 'run-2', fromTipId: null, tipId: null, endedAt: 200, status: 'completed' });
       await recorder.close();
 

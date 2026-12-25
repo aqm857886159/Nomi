@@ -168,20 +168,20 @@ export function readVerbs(): VerbDeclaration[] {
     name: "list_models", profiles: ["internal"], profileReason: "mcpHandwrittenTransport", contractId: "generation.context.read", effect: "read", nextAction: "none", internalGroup: "models",
     describe: {
       does: "Read the models the user has connected: each model's modes, parameters with allowed values, and reference slots.",
-      useWhen: "Before choosing a model or any parameter in draft_shots, and when the user asks which models can do something.",
+      useWhen: "Before choosing a model or any parameter in add_shots, add_anchors or update_shots, and when the user asks which models can do something.",
       notWhen: "It cannot connect a model or take an API key (start_model_setup). Never invent a model name — copy the exact full name returned here.",
       params: "kind (image, video or audio) narrows the catalog; model (a full name from the list) returns that one model in full.",
     },
     promptGuidelines: READ_GUIDELINES,
     schema: z.object({
       kind: z.enum(["image", "video", "audio"]).optional().describe("Only models that produce this kind of media."),
-      // 2026-11-15：入参与 draft_shots 同一个名字（完整名字 `模型id@供应商`），不再是 modelId + vendor 两半。
-      model: z.string().trim().min(1).optional().describe("Full name of one model to read in full — the same name this verb returns and draft_shots takes."),
+      // 2026-11-15：入参与 add_shots, add_anchors or update_shots 同一个名字（完整名字 `模型id@供应商`），不再是 modelId + vendor 两半。
+      model: z.string().trim().min(1).optional().describe("Full name of one model to read in full — the same name this verb returns and add_shots, add_anchors or update_shots takes."),
     }).strict(),
     examples: [{ when: "Which models can make video:", arguments: { kind: "video" } }],
     prepareArguments: modelArgumentTolerance({}),
   };
-  // 任务读经 `laneVerbTransport` 走生成域→导出域两跳（`laneExtendedDesktopPorts.executeRead`），与 draft_shots / generate 同组延迟披露。
+  // 任务读经 `laneVerbTransport` 走生成域→导出域两跳（`laneExtendedDesktopPorts.executeRead`），与 add_shots, add_anchors or update_shots / generate 同组延迟披露。
   const checkJob: VerbDeclaration = {
     name: "check_job", profiles: ["internal"], profileReason: "mcpHandwrittenTransport", contractId: "generation.run.read", alsoCovers: ["export.read"],
     domainCapabilityIds: { generation: "generation.run.read", export: "export.read" },

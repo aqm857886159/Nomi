@@ -6,7 +6,7 @@
 // 任何一个入口换了写法、长出第二个家，只要答案不同，这里就红——结构测试拦写法，这里拦行为。
 //
 // 五个入口都走真链（不出网、不花钱）：
-//   ① 应用内助手：`draft_shots` 参数 → lane 翻译（`verbToTransportCall`，完整名字在这里认）→ 宿主规划 handler；
+//   ① 应用内助手：`add_shots` 参数 → lane 翻译（`verbToTransportCall`，完整名字在这里认）→ 宿主规划 handler；
 //   ② 外部助手：`nomi_operation_plan` 的参数 → 它自己的 `build`（完整名字）→ 同一个 handler；
 //   ③ 宿主短创建：handler 的 create（`providerId` / `modelId`）；
 //   ④ 剧本拟镜：handler 的 create（`scriptText`，规划器桩只产提示词和时长，和生产注入的形状一样）；
@@ -14,7 +14,7 @@
 // 可用性：只消费共用结果，这里打桩为「全部能用」（宿主快照 = 可用性线筛过的行）。
 // 应用内助手的 `references` 只收素材 id、不带角色，所以带角色的输入组合它不参加（不是漏测：那条路写不出角色）。
 import { createHash } from "node:crypto";
-import { describe, expect, it, afterEach, beforeEach } from "vitest";
+import { describe, expect, it, afterEach, beforeEach, vi } from "vitest";
 
 import { verbToTransportCall } from "../agentLane/laneVerbTransport";
 import { MCP_GENERATION_TOOL_CATALOG } from "./mcpGenerationToolCatalog";
@@ -22,7 +22,9 @@ import { createModuleRegistry } from "./moduleRegistry";
 import { createGenerationPlanningHandler, createInMemoryGenerationOperationStore } from "./mcpGenerationTools";
 import { setCatalogRowLookup } from "./modelAdmissionSchema";
 import { normalizeVideoCandidate } from "./mcpGenerationVideoResolve";
-import { requireModelSpecDetail } from "./modelSpecRead";
+import { installCatalogRowLookup, requireModelSpecDetail } from "./modelSpecRead";
+import * as catalogStore from "../catalog/catalogStore";
+import { resolvePatchedModel } from "./semanticGenerationCandidate";
 import { PROJECT_LEASE_ALGORITHM, PROJECT_LEASE_AUDIENCE, PROJECT_LEASE_VERSION, type ProjectLeaseV2 } from "./projectLease";
 import type { PlanCandidate } from "./executionContract";
 import { buildVideoModelCandidates, effectiveVideoModes } from "../shared/videoCapabilities";
@@ -84,12 +86,27 @@ const lease: ProjectLeaseV2 = {
 
 beforeEach(() => {
   // 别名住在装配期装好的目录行里（生产里是 `installCatalogRowLookup`）。
-  setCatalogRowLookup((providerId, modelId) => {
+  setCatalogRowLookup(() => (providerId, modelId) => {
     const row = ROWS.find((item) => item.vendor === providerId && item.modelId === modelId);
     return row ? { modelAlias: row.modelAlias ?? null } : undefined;
   });
 });
 afterEach(() => setCatalogRowLookup(undefined));
+
+it("reads one catalog snapshot per model enumeration and sees the next edit", () => {
+  const state = applyBuiltinSeeds({ version: 4, vendors: [], models: [], mappings: [], apiKeysByVendor: {} }, "2026-11-17T00:00:00.000Z").state;
+  const model = state.models.find((m) => m.vendorKey === "apimart" && m.modelKey === "doubao-seedance-2.0")!;
+  const read = vi.spyOn(catalogStore, "readCatalog").mockImplementation(() => structuredClone(state));
+  try {
+    installCatalogRowLookup();
+    for (const [i, alias] of ["paper-boat-a", "paper-boat-b"].entries()) {
+      model.modelAlias = alias;
+      const resolved = resolvePatchedModel({ registry }, { providerId: "apimart", modelId: alias }, "text_to_video");
+      expect(resolved).toMatchObject({ providerId: "apimart", modelId: model.modelKey });
+      expect(read).toHaveBeenCalledTimes(i + 1);
+    }
+  } finally { read.mockRestore(); }
+});
 
 type Identity = Readonly<{ providerId: string; modelId: string }>;
 type DefaultFor = (taskKind: GenerationDefaultTaskKind) => Identity | undefined;
@@ -170,8 +187,8 @@ async function fiveEntries(name: NameForm, input: InputCombo, defaultFor: Defaul
         const identity = defaultFor(kind);
         return identity ? [[kind, { vendor: identity.providerId, modelId: identity.modelId }]] : [];
       }));
-      const translated = verbToTransportCall({ toolCallId: "call-1", toolName: "draft_shots",
-        args: { shots: [{ prompt: "海浪推近", model: name.lane, ...(references.length ? { references: references.map((reference) => reference.assetId) } : {}) }] } },
+      const translated = verbToTransportCall({ toolCallId: "call-1", toolName: "add_shots",
+        args: { media: "video", model: name.lane, shots: [{ prompt: "海浪推近", ...(references.length ? { references: references.map((reference) => reference.assetId) } : {}) }] } },
       LANE_ROWS, laneDefaults);
       if (!translated || translated.lane !== "generation") throw new Error("lane did not route to generation");
       return outcomeOf(firstCandidate(await host(defaultFor)({ capability: "create", params: translated.call.args as Record<string, unknown>, lease } as never) as Created));
@@ -274,7 +291,7 @@ describe("U1 同名多家、没说哪家：只看用户给这一种任务设的�
   it("落到默认那家时，回执写明「同名有 N 家，按你的默认用了哪家」（应用内与宿主同一个判据）", async () => {
     const created = await host(DEFAULT_IS_APIMART_H3)({ capability: "create", params: { prompt: "海浪推近", modelId: "minimax-h3" }, lease } as never) as Created;
     expect(created.modelNamesResolved).toEqual([expect.objectContaining({ written: "minimax-h3", model: "minimax-h3@apimart", note: expect.stringMatching(/3/) })]);
-    const translated = verbToTransportCall({ toolCallId: "c", toolName: "draft_shots", args: { shots: [{ prompt: "海浪推近", model: "minimax-h3" }] } },
+    const translated = verbToTransportCall({ toolCallId: "c", toolName: "add_shots", args: { media: "video", model: "minimax-h3", shots: [{ prompt: "海浪推近" }] } },
       LANE_ROWS, { text_to_video: { vendor: "apimart", modelId: "minimax-h3" } });
     expect(translated && translated.lane === "generation" ? translated.resolvedModels : undefined)
       .toEqual(created.modelNamesResolved);

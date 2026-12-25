@@ -1,4 +1,4 @@
-// `draft_shots` 的回执里「这份草稿到底有没有落到画布上」这一格——宿主写、回执读，形状只有这一份。
+// 写镜头 的回执里「这份草稿到底有没有落到画布上」这一格——宿主写、回执读，形状只有这一份。
 //
 // 为什么存在：草稿落画布是宿主的另一条旁路（`productionGenerationOperationStore` 的 `onPlanChanged` →
 // `canvasLandingHost.landDraftOnCanvas`）：画布 Agent 的草稿每次改动都当场落成节点，文稿来源的草稿不落
@@ -6,7 +6,7 @@
 // （节点明明建好了，却说「画布上还没有节点」）。现在回执只渲染这一格——落没落、落成哪几个节点，
 // 都来自落地之后读到的那份 Run 账本，不是回执自己猜。
 //
-// 本文件放 `draft_shots` 回执的两块共享纯投影：
+// 本文件放 写镜头 回执的两块共享纯投影：
 //   · `draftCanvasLandingOf` / `describeDraftCanvasLanding`：宿主写、回执读的画布落地状态；
 //   · `summarizeDraftedShotsForModel`：回执第 1 行置顶的「实际落成摘要」，直接问方式主人（`modeForInputs`）
 //     与参数主人（`effectiveModeParams`），暴露显式值、档案默认补上的值（如 `generate_audio: true`）与未填缺口。
@@ -92,7 +92,7 @@ export function describeDraftCanvasLanding(landing: DraftCanvasLanding | undefin
     const linked = edgeCount > 0
       ? ` ${edgeCount} anchor-to-video connection${edgeCount === 1 ? " is" : "s are"} on the canvas, so each video shot waits for its anchor cards to be frozen ("Confirm look") before it is sent; do not draw those connections again.`
       : "";
-    return `The draft is saved AND is already on the canvas: ${landing.nodes.length} node${landing.nodes.length === 1 ? "" : "s"} exist for it now (${ids}) and the user can see them. This edit did not start generation or incur a charge. Do not tell the user the canvas has no nodes, and do not create the same nodes again with canvas tools; edit the draft with draft_shots and the nodes follow.${linked}${partial}`;
+    return `The draft is saved AND is already on the canvas: ${landing.nodes.length} node${landing.nodes.length === 1 ? "" : "s"} exist for it now (${ids}) and the user can see them. This edit did not start generation or incur a charge. Do not tell the user the canvas has no nodes, and do not create the same nodes again with canvas tools; edit the draft with update_shots and the nodes follow.${linked}${partial}`;
   }
   if (landing.reason === "document_plan") {
     return "The draft is saved as a plan on the user's document and is NOT on the canvas: the user places it with \"Place on canvas\" on that plan. This edit did not start generation or incur a charge. Do not say canvas nodes exist for it.";
@@ -225,7 +225,7 @@ function draftParameterAdjustmentsOf(result: unknown): Array<{ shotId?: string; 
 }
 
 /**
- * 给模型看的 `draft_shots` 回执置顶第 1 段：按保存的草稿逐镜写出有效值（方式、参考件数/槽位、
+ * 给模型看的 写镜头 回执置顶第 1 段：按保存的草稿逐镜写出有效值（方式、参考件数/槽位、
  * 显式传的值、档案补上的默认值、参数确定性吸附记录 `adjustments`、以及纯图生空卡的 `NEEDS_INPUT` 缺口）。
  * 标题依宿主确认的逐镜节点映射，只有每镜均有节点时才称已落地。
  * 严格复用 `modeForInputs` + `slotCountsForMode` + `effectiveModeParams` + `validateModeConstraints`，不另算一份。
@@ -233,6 +233,11 @@ function draftParameterAdjustmentsOf(result: unknown): Array<{ shotId?: string; 
 export function summarizeDraftedShotsForModel(result: unknown, operationId?: string): string | undefined {
   const root = isRecord(result) && isRecord(result.drafted) ? result.drafted : result;
   const record = isRecord(root) ? root : {};
+  if (Array.isArray(record.revised)) {
+    const lines = record.revised.map(row => summarizeDraftedShotsForModel(row));
+    if (Array.isArray(record.unchanged) && record.unchanged.length) lines.push("unchanged: " + record.unchanged.join(", "));
+    return lines.filter(Boolean).join("\n");
+  }
   const operation = isRecord(record.operation) ? record.operation : record;
   const document = [record, record.storyboardExtended, record.storyboardSaved].find(
     (entry): entry is DocumentRowReceipt => isRecord(entry) && SAVED_STORYBOARD_ROWS in entry,
@@ -325,5 +330,19 @@ export function summarizeDraftedShotsForModel(result: unknown, operationId?: str
     ? "The queued request no longer matches and will not be sent. It was not charged. Choose Generate again for this edit."
     : effect === "restored" ? "The original settings are back. The previously approved request is queued again and will be charged when sent."
     : "Generation is already in progress. The edit applies to the next run."));
+  const saved = record.storyboardSaved;
+  if (isRecord(saved)) {
+    const { designId, title, opened, openFrom } = saved;
+    lines.push("Storyboard: " + JSON.stringify({ designId, title, opened }));
+    if (typeof openFrom === "string") lines.push(openFrom);
+  }
+  if (Array.isArray(record.modelDeviatesFromUserDefault)) {
+    for (const item of record.modelDeviatesFromUserDefault) if (isRecord(item)) {
+      const { shotId, used, userDefaultName, usedName } = item;
+      lines.push("Model change: " + JSON.stringify({ shotId, used, userDefaultName, usedName }));
+    }
+    if (typeof record.defaultDeviationNote === "string") lines.push(record.defaultDeviationNote);
+  }
+  for (const note of [record.note, record.notice]) if (typeof note === "string") lines.push(note);
   return [heading, ...lines, ...changed, ...unused, ...(changed.length || unused.length ? ["Tell the user in one sentence."] : []), ...outcomes].join("\n");
 }

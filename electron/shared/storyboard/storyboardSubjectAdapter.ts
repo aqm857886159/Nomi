@@ -101,6 +101,7 @@ export function patchStoryboardSubject(plan: StoryboardPlan, shotId: string, pat
   const authored=patch.storyboard as StoryboardAuthorFields | undefined
   const duration = paramSeconds(patch.parameters as Record<string, unknown> | undefined)
   const merged = {...subject,...authored,
+    ...('description' in subject && patch.title !== undefined ? { name: patch.title } : {}),
     ...(!('description' in subject) && patch.prompt !== undefined && patch.prompt !== subject.prompt
       && authored?.promptSegments === undefined ? {promptSegments:undefined} : {}),
     // Match creation: an explicit author duration overrides the candidate parameter.

@@ -14,7 +14,8 @@ function shotVerbs() {
 let closed: Set<string> | undefined
 function fields() {
   if (closed) return closed
-  const names = new Set<string>()
+  // The compiler still reports parameters.<key> after projection.
+  const names = new Set<string>(['parameters'])
   function collect(schema: unknown): void {
     if (!schema || typeof schema !== 'object') return
     for (const [key, child] of Object.entries(schema)) {
@@ -41,7 +42,14 @@ export function shotDiagnosticField(path: string): string {
 function containsUnknownField(value: unknown): boolean {
   if (Array.isArray(value)) return value.some(containsUnknownField)
   if (!value || typeof value !== 'object') return false
-  return Object.entries(value).some(([key, child]) => !fields().has(key) || containsUnknownField(child))
+  return Object.entries(value).some(([key, child]) => {
+    if (!fields().has(key)) return true
+    // The option key is a value on the model face. Check it before either
+    // diagnostics channel includes the turn's free text, even after success.
+    if (key === 'name') return typeof child !== 'string' || !fields().has(child)
+    if (key === 'reset') return !Array.isArray(child) || child.some(item => !fields().has(item))
+    return containsUnknownField(child)
+  })
 }
 
 /** 参数槽被写成字符串时没法可靠判断里面的设置名。无法按原工具读回的回合只给结构。 */

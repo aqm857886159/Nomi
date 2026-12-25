@@ -1,5 +1,5 @@
 // 「分镜方案经常做错：建了好几个方案、数量不对，最后才合到一个」（用户 10-05）的零额度回环：
-// 只把**模型**脚本化——它发的 `draft_shots` 照真的走：动词 schema → lane 翻译 → 生成传输适配器 →
+// 只把**模型**脚本化——它发的 `add_shots` 照真的走：动词 schema → lane 翻译 → 生成传输适配器 →
 // 生成规划 handler → 渲染层落方案的那两个函数（就是 `storyboard.*-design` 真正调用的那几个）。
 // 三段轨迹逐字来自审计线 A-sb 的脚本化大脑（`tests/ux/audit-storyboard.walk.mjs` P10，PR #1030），中英各走一遍。
 //
@@ -28,10 +28,12 @@ vi.mock('../../project/projectCanvasReadSurface', () => ({
 }))
 
 const registry = createModuleRegistry([{
-  moduleId: 'generation.single-shot', version: '1.0.0', inputKinds: ['text', 'image'], outputKinds: ['image'],
-  modes: ['text-to-image'], parameterSchema: {}, assetInputSchema: { references: { kind: 'image', max: 4 } },
+  moduleId: 'generation.single-shot', version: '1.0.0', inputKinds: ['text', 'image'], outputKinds: ['image', 'video'],
+  modes: ['text-to-image', 'text-to-video'], parameterSchema: {}, assetInputSchema: { references: { kind: 'image', max: 4 } },
   providers: [{ providerId: 'apimart', models: [{ modelId: 'gpt-image-2', modes: ['text-to-image'], parameterSchema: {},
-    capabilities: { submitIdempotency: true, query: true, reconcile: true, cancel: true } }] }],
+    capabilities: { submitIdempotency: true, query: true, reconcile: true, cancel: true } },
+    { modelId: 'video-model', modes: ['text-to-video'], parameterSchema: { aspect_ratio: { type: 'string', enum: ['16:9', '9:16'] } },
+      capabilities: { submitIdempotency: true, query: true, reconcile: true, cancel: true } }] }],
 }])
 
 const binding = { projectId: 'project-1', immutableProjectUuid: '11111111-1111-4111-8111-111111111111', projectGeneration: 1 }
@@ -50,7 +52,6 @@ const renderer = async (op: string, payload: unknown): Promise<unknown> => {
   throw new Error(`unexpected renderer op ${op}`)
 }
 
-const draftShotsVerb = writeVerbs().find(verb => verb.name === 'draft_shots')!
 const designs = () => useWorkbenchStore.getState().storyboardDesignsByDocumentId.doc ?? []
 const planOf = (id: string): StoryboardPlan => designs().find(design => design.id === id)!.plan as StoryboardPlan
 
@@ -59,15 +60,17 @@ function lane() {
   const handler = createGenerationPlanningHandler(withFixedCatalog({ registry, operations, requestRenderer: renderer, now: () => '2026-10-05T00:00:00.000Z' }))
   const adapter = createPiGenerationTransportAdapter(binding, { planning: handler, leaseFor: () => lease })
   let seq = 0
-  /** 一轮用户请求：同一个 requestId 下模型可以调好几次 `draft_shots`。 */
+  /** 同一请求可以立卡、写镜、补镜。 */
   const request = (requestId: string) => {
     const target: StoryboardRequestTarget = { projectId: 'project-1', sourceDocumentId: 'doc', sourceDocumentRevision: 1,
       sourceDocumentContentHash: 'hash', targetKind: 'storyboard', requestId,
       plans: designs().map(design => ({ id: design.id, title: design.title })) }
     return async (args: Record<string, unknown>) => {
       // 模型面：动词自己的容忍 + schema（pi 的 ajv 在真 lane 上跑的是同一份）。
-      const admitted = draftShotsVerb.schema.parse(draftShotsVerb.prepareArguments ? draftShotsVerb.prepareArguments(args) : args)
-      const translated = verbToTransportCall({ toolCallId: `call-${++seq}`, toolName: 'draft_shots', args: admitted }, MODELS)!
+      const toolName = 'items' in args ? 'update_shots' : 'anchors' in args ? 'add_anchors' : 'add_shots'
+      const verb = writeVerbs().find(entry => entry.name === toolName)!
+      const admitted = verb.schema.parse(verb.prepareArguments ? verb.prepareArguments(args) : args)
+      const translated = verbToTransportCall({ toolCallId: `call-${++seq}`, toolName, args: admitted }, MODELS)!
       return adapter.tryExecute(translated.call, new AbortController().signal, {
         storyboardTarget: target, sourceDocument: { documentId: 'doc', revision: 1, contentHash: 'hash' },
       }) as Promise<{ ok: boolean; result?: Record<string, unknown>; message?: string; code?: string }>
@@ -100,13 +103,13 @@ describe('manual storyboard without a generation operation (#89)', () => {
     const handler = createGenerationPlanningHandler(withFixedCatalog({ registry, operations, requestRenderer: renderer, requestRendererDecision: present }))
     const input = { lease, storyboardTarget: targetFor(design.id), params: { operationId: design.id } }
     const adapter = createPiGenerationTransportAdapter(binding, { planning: handler, leaseFor: () => lease })
-    const translated = verbToTransportCall({ toolName: 'draft_shots', toolCallId: 'manual-edit', args: {
-      ...input.params, shots: [{ shotId: 'shot-1', taskKind: 'text_to_video', model: 'video-model@apimart', aspectRatio: '9:16' }],
+    const translated = verbToTransportCall({ toolName: 'update_shots', toolCallId: 'manual-edit', args: {
+      ...input.params, items: [{ shotId: 'shot-1', media: 'video', model: 'video-model@apimart', aspectRatio: '9:16' }],
     } }, [{ vendor: 'apimart', modelId: 'video-model' }])!
     const revised = await adapter.tryExecute(translated.call, new AbortController().signal, { storyboardTarget: input.storyboardTarget })
     expect(revised, JSON.stringify(revised)).toMatchObject({ ok: true, result: { operationId: design.id } })
     expect(designs()).toHaveLength(1)
-    expect(planOf(design.id).shots[0]).toMatchObject({ shotKind: 'video', params: { aspect_ratio: '9:16' } })
+    expect(planOf(design.id).shots[0]).toMatchObject({ prompt: '', shotKind: 'video', params: { aspect_ratio: '9:16' } })
     await expect(handler({ capability: 'preview', ...input })).resolves.toMatchObject({ operationId: design.id, nextAction: 'present' })
     expect(present).not.toHaveBeenCalled()
     await expect(handler({ capability: 'present', ...input, params: { ...input.params, shotIds: ['shot-1'] } })).resolves.toMatchObject({ status: 'presented' })
@@ -151,19 +154,26 @@ const LANGS = [
 ] as const
 
 for (const { lang, t } of LANGS) {
+  // 同一次请求内两次写入，验证锚和镜共用一份方案。
   const anchor = (title: string, prompt: string, kind: 'character' | 'scene') =>
-    ({ role: 'anchor', title, prompt, taskKind: 'text_to_image', model: img, storyboard: { kind, carrier: 'visual', scope: 'selective' } })
-  const shot = (title: string, prompt: string) => ({ title, prompt, taskKind: 'text_to_image', model: img })
+    ({ title, prompt, kind, carrier: 'visual', scope: 'selective' })
+  const shot = (title: string, prompt: string) => ({ title, prompt })
 
+  const cast = (t: (typeof LANGS)[number]['t']) => ({ model: img, anchors: [
+    anchor(t('小满', 'Xiaoman'), t('扎马尾的小女孩，红雨衣', 'A girl in a ponytail and red raincoat'), 'character'),
+    anchor(t('雨巷', 'Rain alley'), t('窄巷，霓虹，积水', 'Narrow alley, neon, puddles'), 'scene'),
+  ] })
+  const chase = (t: (typeof LANGS)[number]['t']) => ({ model: img, media: 'image', shots: [
+    shot(t('追逐', 'Chase'), t('小满冲进雨巷', 'Xiaoman runs into the alley')),
+    shot(t('回头', 'Look back'), t('她回头，车灯扫过', 'She looks back as headlights sweep')),
+  ] })
   describe(`[${lang}] 一份请求一份方案；镜号只数镜头；改第 N 镜只落到镜头`, () => {
     it('AUD1：2 张参考卡 + 2 镜的方案，镜头行号是 1、2，参考卡不占号', async () => {
       const { request } = lane()
-      const result = await request('aud-1')({ shots: [
-        anchor(t('小满', 'Xiaoman'), t('扎马尾的小女孩，红雨衣', 'A girl in a ponytail and red raincoat'), 'character'),
-        anchor(t('雨巷', 'Rain alley'), t('窄巷，霓虹，积水', 'Narrow alley, neon, puddles'), 'scene'),
-        shot(t('追逐', 'Chase'), t('小满冲进雨巷', 'Xiaoman runs into the alley')),
-        shot(t('回头', 'Look back'), t('她回头，车灯扫过', 'She looks back as headlights sweep')),
-      ] })
+      const turn = request('aud-1')
+      const cards = await turn(cast(t))
+      expect(cards.ok).toBe(true)
+      const result = await turn(chase(t))
       expect(result.ok).toBe(true)
       expect(designs()).toHaveLength(1)
       const plan = planOf(designs()[0].id)
@@ -172,22 +182,19 @@ for (const { lang, t } of LANGS) {
       // 参考卡的 id 不在镜号空间里：模型说「第 1 镜」时写的 shot-1 不可能指到它们。
       expect(plan.anchors.map(value => value.id)).toEqual(['anchor-1', 'anchor-2'])
       // 模型手里那份（草稿）和用户看到的那份是同一套 id。
-      const operation = (result.result as { operation: { shots: Array<{ shotId: string }> } }).operation
-      expect(operation.shots.map(value => value.shotId)).toEqual(['anchor-1', 'anchor-2', 'shot-1', 'shot-2'])
+      expect(cards.result).toMatchObject({ operation: { shots: [{ shotId: 'anchor-1' }, { shotId: 'anchor-2' }] } })
+      expect(result.result).toMatchObject({ storyboardExtended: { designId: designs()[0].id, added: [{ id: 'shot-1' }, { id: 'shot-2' }] } })
     })
 
     it('AUD2：「改第 1 镜」写 shot-1，改到的是第 1 个镜头，参考卡一个字不动', async () => {
       const { request } = lane()
-      await request('aud-1')({ shots: [
-        anchor(t('小满', 'Xiaoman'), t('扎马尾的小女孩，红雨衣', 'A girl in a ponytail and red raincoat'), 'character'),
-        anchor(t('雨巷', 'Rain alley'), t('窄巷，霓虹，积水', 'Narrow alley, neon, puddles'), 'scene'),
-        shot(t('追逐', 'Chase'), t('小满冲进雨巷', 'Xiaoman runs into the alley')),
-        shot(t('回头', 'Look back'), t('她回头，车灯扫过', 'She looks back as headlights sweep')),
-      ] })
+      const turn = request('aud-1')
+      await turn(cast(t))
+      await turn(chase(t))
       const designId = designs()[0].id
       const anchorsBefore = planOf(designId).anchors
       const edited = t('她站在天台边缘，风吹起雨衣', 'She stands at the rooftop edge, the raincoat blowing')
-      const result = await request('aud-2')({ operationId: designId, shots: [{ shotId: 'shot-1', prompt: edited }] })
+      const result = await request('aud-2')({ operationId: designId, items: [{ shotId: 'shot-1', prompt: edited }] })
       expect(result.ok).toBe(true)
       expect(planOf(designId).shots[0].prompt).toBe(edited)
       expect(planOf(designId).shots[1].prompt).toBe(t('她回头，车灯扫过', 'She looks back as headlights sweep'))
@@ -197,14 +204,14 @@ for (const { lang, t } of LANGS) {
     it('AUD3：同一请求先立角色、再补镜头——左栏只有一份方案，镜头补在它上面', async () => {
       const { request } = lane()
       const turn = request('aud-3')
-      const first = await turn({ shots: [anchor(t('阿哲', 'Azhe'), t('戴眼镜的青年', 'A young man with glasses'), 'character')] })
+      const first = await turn({ model: img, anchors: [anchor(t('阿哲', 'Azhe'), t('戴眼镜的青年', 'A young man with glasses'), 'character')] })
       expect(first.ok).toBe(true)
       const designId = designs()[0].id
-      // 宿主的回执指向**这一份**方案，不再说「下一次 draft_shots 再补」。
+      // 宿主的回执指向**这一份**方案，不再说「下一次 add_shots 再补」。
       const receipt = JSON.stringify(first.result)
-      expect(receipt).not.toMatch(/later draft_shots call/)
+      expect(receipt).not.toMatch(/later add_shots call/)
       expect(receipt).toContain(`operationId ${designId}`)
-      const second = await turn({ shots: [
+      const second = await turn({ model: img, media: 'image', shots: [
         shot(t('开场', 'Opening'), t('阿哲推门走进咖啡店', 'Azhe pushes the door into the cafe')),
         shot(t('对话', 'Talk'), t('阿哲与店员交谈', 'Azhe talks with the clerk')),
       ] })
@@ -219,22 +226,24 @@ for (const { lang, t } of LANGS) {
     it('用户明确要另起一份（newPlan）：同一请求里才会出第二份', async () => {
       const { request } = lane()
       const turn = request('aud-4')
-      await turn({ shots: [shot(t('开场', 'Opening'), t('海边日出', 'Sunrise over the sea'))] })
-      await turn({ newPlan: true, shots: [shot(t('另一版开场', 'Alternative opening'), t('海边黄昏', 'Dusk over the sea'))] })
+      await turn({ model: img, media: 'image', shots: [shot(t('开场', 'Opening'), t('海边日出', 'Sunrise over the sea'))] })
+      await turn({ operationId: 'new', model: img, media: 'image', shots: [shot(t('另一版开场', 'Alternative opening'), t('海边黄昏', 'Dusk over the sea'))] })
       expect(designs()).toHaveLength(2)
     })
 
     it('下一轮「再加两镜」：带 operationId 的新镜头补在同一份上，行号接着数', async () => {
       const { request } = lane()
-      await request('aud-5')({ shots: [
-        anchor(t('小满', 'Xiaoman'), t('红雨衣', 'Red raincoat'), 'character'),
+      const begin = request('aud-5')
+      await begin({ model: img, anchors: [anchor(t('小满', 'Xiaoman'), t('红雨衣', 'Red raincoat'), 'character')] })
+      await begin({ model: img, media: 'image', shots: [
         shot(t('追逐', 'Chase'), t('小满冲进雨巷', 'Xiaoman runs into the alley')),
         shot(t('回头', 'Look back'), t('她回头', 'She looks back')),
       ] })
       const designId = designs()[0].id
-      const result = await request('aud-6')({ operationId: designId, shots: [
+      const append = request('aud-6')
+      await append({ operationId: designId, model: img, anchors: [anchor(t('天台', 'Rooftop'), t('雨夜天台，水塔', 'Rainy rooftop with a water tower'), 'scene')] })
+      const result = await append({ operationId: designId, model: img, media: 'image', shots: [
         shot(t('天台', 'Rooftop'), t('她爬上天台', 'She climbs to the rooftop')),
-        anchor(t('天台', 'Rooftop'), t('雨夜天台，水塔', 'Rainy rooftop with a water tower'), 'scene'),
         shot(t('远眺', 'Gaze'), t('她远眺城市', 'She gazes over the city')),
       ] })
       expect(result.ok).toBe(true)
@@ -247,14 +256,14 @@ for (const { lang, t } of LANGS) {
 
     it('旧方案里锚占着 shot-1：「改第 1 镜」被拒并列出真实镜头，参考卡不动', async () => {
       const { request } = lane()
-      await request('aud-7')({ shots: [shot(t('开场', 'Opening'), t('海边日出', 'Sunrise over the sea'))] })
+      await request('aud-7')({ model: img, media: 'image', shots: [shot(t('开场', 'Opening'), t('海边日出', 'Sunrise over the sea'))] })
       const designId = designs()[0].id
       // 修复前 Agent 建的方案长这样：锚 id 是 shot-1、shot-2，镜头从 shot-3 起。
       const legacy: StoryboardPlan = { title: 'legacy', anchors: [
         { id: 'shot-1', kind: 'character', carrier: 'visual', name: t('小满', 'Xiaoman'), description: t('红雨衣', 'Red raincoat') },
       ], shots: [{ index: 1, shotId: 'shot-2', shotKind: 'image', durationSec: 0, anchorIds: [], prompt: t('追逐', 'Chase') }] }
       useWorkbenchStore.getState().setStoryboardPlan(legacy, 'doc', designId, true)
-      const result = await request('aud-8')({ operationId: designId, shots: [{ shotId: 'shot-1', prompt: t('天台', 'Rooftop') }] })
+      const result = await request('aud-8')({ operationId: designId, items: [{ shotId: 'shot-1', prompt: t('天台', 'Rooftop') }] })
       expect(result.ok).toBe(false)
       expect(result.message).toContain('shot-2')
       expect(planOf(designId).anchors[0]).toMatchObject({ description: t('红雨衣', 'Red raincoat') })
@@ -265,42 +274,35 @@ for (const { lang, t } of LANGS) {
 
 // ── 类级矩阵：门表清单里每一扇「往方案里加行」的门，造出同一份「2 张参考卡 + 2 镜」的方案 ──
 // 门表（`node scripts/door-map.mjs nextStoryboardSubjectIds appendStoryboardSubjects ...`，根因合同 doors）：
-// Agent 一次起草、Agent 同一请求分两次起草、Agent 下一轮带 operationId 补、手建编辑器加锚加镜。
+// Agent 先镜后卡、先卡后镜、下一轮带 operationId 补、手建编辑器加锚加镜。
 // 对每一扇门核同三条不变量：镜号只数镜头（1..N）、锚的 id 不在镜号段里、「第 1 镜」（shot-1）落到第一个镜头。
 type Entrance = { id: string; build: (lang: (typeof LANGS)[number]) => Promise<string> }
+const cardsOf = (t: (typeof LANGS)[number]['t']) => ({ model: img, anchors: [
+  { title: t('甲', 'A'), prompt: t('角色甲', 'Character A'), kind: 'character', carrier: 'visual' },
+  { title: t('乙', 'B'), prompt: t('场景乙', 'Scene B'), kind: 'scene', carrier: 'visual' },
+] })
+const scenesOf = (t: (typeof LANGS)[number]['t']) => ({ model: img, media: 'image', shots: [
+  { title: t('一', 'One'), prompt: t('第一镜', 'First shot') },
+  { title: t('二', 'Two'), prompt: t('第二镜', 'Second shot') },
+] })
 const ENTRANCES: Entrance[] = [
-  { id: 'agent-one-call', build: async ({ t }) => {
-    await lane().request('m-1')({ shots: [
-      { role: 'anchor', title: t('甲', 'A'), prompt: t('角色甲', 'Character A'), taskKind: 'text_to_image', model: img, storyboard: { kind: 'character', carrier: 'visual' } },
-      { role: 'anchor', title: t('乙', 'B'), prompt: t('场景乙', 'Scene B'), taskKind: 'text_to_image', model: img, storyboard: { kind: 'scene', carrier: 'visual' } },
-      { title: t('一', 'One'), prompt: t('第一镜', 'First shot'), taskKind: 'text_to_image', model: img },
-      { title: t('二', 'Two'), prompt: t('第二镜', 'Second shot'), taskKind: 'text_to_image', model: img },
-    ] })
+  { id: 'agent-shots-then-anchors', build: async ({ t }) => {
+    const turn = lane().request('m-1')
+    await turn(scenesOf(t))
+    await turn(cardsOf(t))
     return designs()[0].id
   } },
   { id: 'agent-same-request-two-calls', build: async ({ t }) => {
     const turn = lane().request('m-2')
-    await turn({ shots: [
-      { role: 'anchor', title: t('甲', 'A'), prompt: t('角色甲', 'Character A'), taskKind: 'text_to_image', model: img, storyboard: { kind: 'character', carrier: 'visual' } },
-      { role: 'anchor', title: t('乙', 'B'), prompt: t('场景乙', 'Scene B'), taskKind: 'text_to_image', model: img, storyboard: { kind: 'scene', carrier: 'visual' } },
-    ] })
-    await turn({ shots: [
-      { title: t('一', 'One'), prompt: t('第一镜', 'First shot'), taskKind: 'text_to_image', model: img },
-      { title: t('二', 'Two'), prompt: t('第二镜', 'Second shot'), taskKind: 'text_to_image', model: img },
-    ] })
+    await turn(cardsOf(t))
+    await turn(scenesOf(t))
     return designs()[0].id
   } },
   { id: 'agent-next-request-append', build: async ({ t }) => {
     const { request } = lane()
-    await request('m-3')({ shots: [
-      { role: 'anchor', title: t('甲', 'A'), prompt: t('角色甲', 'Character A'), taskKind: 'text_to_image', model: img, storyboard: { kind: 'character', carrier: 'visual' } },
-      { role: 'anchor', title: t('乙', 'B'), prompt: t('场景乙', 'Scene B'), taskKind: 'text_to_image', model: img, storyboard: { kind: 'scene', carrier: 'visual' } },
-    ] })
+    await request('m-3')(cardsOf(t))
     const designId = designs()[0].id
-    await request('m-4')({ operationId: designId, shots: [
-      { title: t('一', 'One'), prompt: t('第一镜', 'First shot'), taskKind: 'text_to_image', model: img },
-      { title: t('二', 'Two'), prompt: t('第二镜', 'Second shot'), taskKind: 'text_to_image', model: img },
-    ] })
+    await request('m-4')({ operationId: designId, ...scenesOf(t) })
     return designId
   } },
   { id: 'hand-made-editor', build: async ({ t }) => {

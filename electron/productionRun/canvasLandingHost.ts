@@ -72,7 +72,7 @@ export type CanvasLandingHost = {
    */
   settleCanvasLanding: (projectId: string) => Promise<void>;
   /**
-   * 草稿一建 / 一改之后，**落地落完了**再回「这份草稿此刻在画布上吗」——回执（`draft_shots`）只渲染它。
+   * 草稿一建 / 一改之后，**落地落完了**再回「这份草稿此刻在画布上吗」——回执（`add_shots`）只渲染它。
    * 事实取自落地之后读到的 Run 账本（有没有节点绑定），不是回执自己猜：落没落、落成哪几个节点。永不抛。
    */
   draftLandingOutcome: (projectId: string, runId: string) => Promise<DraftCanvasLanding | undefined>;

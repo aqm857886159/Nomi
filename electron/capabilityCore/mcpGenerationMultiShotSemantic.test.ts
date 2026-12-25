@@ -1,8 +1,8 @@
 // 根因合同 2026-09-18-draft-shots-drops-candidate 的多镜那一半。
 //
-// 20 动词的 `draft_shots` 交出来的是**语义镜**（prompt + 可选 provider/model/参数/参考）——它是模型能写出来
+// 20 动词的 `add_shots` 交出来的是**语义镜**（prompt + 可选 provider/model/参数/参考）——它是模型能写出来
 // 的唯一形状，声明里根本没有 candidateId / revision / moduleId 这些内部字段。而 `plan` 入口此前只认
-// 一份**完整 PlanCandidate**，于是两镜以上的 `draft_shots` 对着模型抛一段裸 zod（"expected object,
+// 一份**完整 PlanCandidate**，于是两镜以上的 `add_shots` 对着模型抛一段裸 zod（"expected object,
 // received undefined"），整条分镜路 100% 死，没有任何门岗看得见。
 //
 // 这里钉住三件事：语义镜能编译、点名的模型算数、没点名也没默认时照旧诚实拒绝。

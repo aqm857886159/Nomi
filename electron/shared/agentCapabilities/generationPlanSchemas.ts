@@ -22,7 +22,7 @@ export type GenerationReference = z.infer<typeof generationReferenceSchema>;
 /**
  * 一条**模型填的**参考：只要 assetId。
  *
- * 2026-09-18 根因：这里原本就是上面那条已钉住的形状，于是 `draft_shots` 只要带一张参考图就
+ * 2026-09-18 根因：这里原本就是上面那条已钉住的形状，于是 写镜头 只要带一张参考图就
  * 100% 被判 `generation_input_invalid` —— 而 `contentHash` / `version` 是模型**拿不到**的东西
  * （`look_at_media` 与 `look_at_canvas` 都不返回它们）。「宿主要求动词给不出的字段」与多镜那次
  * 硬要整只 `candidate` 是同一类，解法也同一条：模型给语义（哪份素材、当什么用），身份由宿主按
@@ -85,30 +85,6 @@ const authorShape=planAnchorSchema.omit({id:true,name:true,description:true,mode
   });
 export const storyboardAuthorFieldsSchema=z.lazy(()=>z.object(describeAuthorFields(authorShape.shape)).strict());
 export type StoryboardAuthorFields=z.infer<typeof storyboardAuthorFieldsSchema>;
-/**
- * `draft_shots` 模型面那一份：
- *   1. 独立关键帧点名模型用**一个**完整名字（`model`），不再拆两半；
- *   2. `carrier` 保持可选：未传时宿主在 `role: "anchor"` 上默认补 `'visual'`，显式传入的合法 `'text'`（如纯文本风格锚）或 `'visual'` 原样保留直达底层；
- *   3. 省掉其余编辑器内部专用的膨胀字段：`referenceUrl`/`referenceKind`/`referenceSourceNodeId`/`referenceBindings`/`promptSegments`/`camIdx`/`continuity`/`durationSec`
- *      均由 `shots[].references` / `shots[].prompt` / `shots[].durationSec` 承载或归编辑器内部维护。
- * 宿主持久化与对外 MCP 仍收完整的 `storyboardAuthorFieldsSchema`。
- */
-const keyframeModelFace=planShotSchema.shape.keyframe.unwrap().omit({modelKey:true,modelVendor:true,params:true});
-const modelFaceAuthorShape=authorShape.omit({
-  referenceUrl:true,
-  referenceKind:true,
-  referenceSourceNodeId:true,
-  referenceBindings:true,
-  promptSegments:true,
-  camIdx:true,
-  continuity:true,
-  durationSec:true,
-});
-export const storyboardModelFaceSchema=z.lazy(()=>z.object(describeAuthorFields({...modelFaceAuthorShape.shape,
-  keyframe:z.object(describeAuthorFields({...keyframeModelFace.shape,
-    model:z.string().trim().min(1).optional().describe('Model full name from list_models')})).strict().optional(),
-})).strict());
-
 /** The explicit candidate accepted by the generation domain owner. */
 export const generationCandidateSchema = z.object({
   candidateId: z.string().trim().min(1), revision: z.number().int().min(1),
@@ -178,7 +154,7 @@ const createFields = {
   }).strict()).optional(),
   scriptText: z.string().trim().min(1).optional(),
   /**
-   * 建草稿时先不把报价卡摆到用户面前（`draft_shots` 动词：草稿落画布、带单价角标、不出卡、不花钱）；
+   * 建草稿时先不把报价卡摆到用户面前（写镜头 动词：草稿落画布、带单价角标、不出卡、不花钱）；
    * `present` 再翻成可见。缺省 = 卡立刻可见（外部 MCP 宿主与面板自己的路径，行为逐字不变）。
    */
   cardHidden: z.boolean().optional(),
@@ -219,11 +195,23 @@ export const generationPlanInputSchema = z.discriminatedUnion("operation", [
   z.object({ operation: z.literal("present"), operationId, shotIds: z.array(z.string().trim().min(1).max(160)).max(40).optional() }).strict(),
   // Strategy resolution is the separate GENERATION_RESOLVE_CAPABILITY owner.
   /**
-   * 在一份已有的文稿方案后面补镜头 / 参考卡（`draft_shots` 带 operationId、新镜头不带 shotId）。新行的 id 与
+   * 在一份已有的文稿方案后面补镜头 / 参考卡（写镜头 带 operationId、新镜头不带 shotId）。新行的 id 与
    * 镜号由方案正本那一侧发（`storyboardSubjectIdentity.ts`），回执里带回。只在内部面：对外目录不投影它。
    */
   z.object({ operation: z.literal("extend"), operationId, shots: createFields.shots.unwrap().min(1).max(40) }).strict(),
 ]);
+
+/** Internal edits can address more than one draft. Keep the public patch descriptor unchanged. */
+export const shotRevisionSchema = z.object({
+  operation: z.literal("patch"), operationId: operationId.optional(),
+  items: z.array(z.object({
+    shotId: operationId,
+    patch: candidatePatch.extend({ title: createFields.shots.unwrap().element.shape.title }).strict(),
+  }).strict()).min(1).max(40),
+}).strict();
+export const lanePlanSchemaFor = (args: unknown) => args && typeof args === "object" && "items" in args ? shotRevisionSchema : generationPlanInputSchema;
+export type ShotRevision = z.infer<typeof shotRevisionSchema>;
+export type ShotAddress = { operationId: string; shotId: string; nodeIds: string[]; title?: string; sourceDocumentId?: string };
 
 export const generationStatusInputSchema = z.discriminatedUnion("operation", [
   z.object({ operation: z.literal("read"), operationId }).strict(),

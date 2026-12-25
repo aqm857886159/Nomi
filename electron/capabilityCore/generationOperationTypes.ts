@@ -82,6 +82,7 @@ export type GenerationAuthorizationPreparation = Readonly<{
 }>;
 
 export type GenerationOperationStore = {
+  canvasShots?(projectId: string, ids: readonly string[]): import("../shared/agentCapabilities/generationPlanSchemas").ShotAddress[];
   // P4 S6.5: `shots` seeds a multi-shot draft (anchor + video shots). Absent → single-shot (unchanged).
   create(input: { operationId: string; projectId: string; candidate: PlanCandidate; now: string; origin?: { host: string; actorId?: string; sourceDocument?: { documentId: string; revision: number; contentHash: string } }; shots?: ReadonlyArray<GenerationOperationDraftShot>; cardHidden?: boolean; policySnapshot?: ProjectAgentApprovalPolicy }): GenerationOperation | Promise<GenerationOperation>;
   read(projectId: string, operationId: string): GenerationOperation | null | Promise<GenerationOperation | null>;

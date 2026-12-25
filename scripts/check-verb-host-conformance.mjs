@@ -8,9 +8,8 @@
  *
  * **2026-09-18 投影化之后，这两端在 11 个动词上已经是同一份 schema** 了（模型面 = 宿主面
  * `.omit(宿主自补的字段)`，`verbs/verbProjections.ts`）。对那 11 个，下面 R1–R3 是按构造成立的——
- * 它们照跑，但跑出来的是恒真，成本是几毫秒。**这道门今天真正在管的是剩下那 9 个**：
- *   · `draft_shots`：唯一的**有损**投影（嵌套层级 / 拍平 / 参考素材身份由宿主补），
- *     `verbs/draftShotsProjection.ts`；
+ * 它们照跑。需要特别盯住会翻译、重组模型字段的动词。
+ *   · 三个写镜头动词共享 `verbs/draftShotsProjection.ts`，把模型、参考和设置转换为宿主各字段。
  *   · 七个走 `semanticInputOf` 的动词（读写文稿、时间轴读、五合一素材读、三个画布写）：
  *     它们把模型面**构造**成宿主的某一支，不是投影；
  *   · 两个**双域**动词在生成域那一半的那一条改名（`verbs/verbDualDomain.ts`）。
@@ -70,7 +69,8 @@ const { toPublishedJsonSchema } = await load('electron/shared/agentCapabilities/
 const { toSemanticInput, toModelFacingToolSpec } = await load('electron/shared/agentCapabilities/modelFacingTools.ts')
 const { verbToTransportCall, withTimelineHost, exportJobTransportCall } = await load('electron/agentLane/laneVerbTransport.ts')
 const { modelHandleOf } = await load('electron/shared/agentCapabilities/modelHandle.ts')
-const { generationPlanInputSchema, generationStatusInputSchema } = await load('electron/shared/agentCapabilities/generationPlanSchemas.ts')
+const { modelKindForTaskKind } = await load('electron/shared/capabilityModeManifest.ts')
+const { lanePlanSchemaFor, generationStatusInputSchema } = await load('electron/shared/agentCapabilities/generationPlanSchemas.ts')
 const { GENERATION_METHODS } = await load('electron/shared/agentCapabilities/generation.ts')
 const { PROVENANCE_UNVERIFIABLE } = await load('electron/shared/agentCapabilities/verbs/verbFieldProvenance.ts')
 const { assetReadInputForAlias } = await load('electron/shared/agentCapabilities/assetRead.ts')
@@ -90,7 +90,6 @@ const { transcriptReadInputForAlias } = await load('electron/shared/agentCapabil
 const TRANSLATOR_CONSUMED = {
   'check_job/domain': 'laneVerbTransport.verbToTransportCall 消费为 generation/export lane；域内宿主只接收自己的 jobId/operationId，不再次选择任务域',
   'cancel_job/domain': 'laneVerbTransport.verbToTransportCall 消费为 generation/export lane；laneExtendedDesktopPorts 先要求明确任务域，禁止用取消失败探测另一个域',
-  'draft_shots/shots[].role': 'patch 分支改的是候选，role 是逐镜信封字段，宿主的 candidatePatch 不收（表上是 refuse：填了就当场拒，不会静默丢）',
   'read_script/scope': 'scope 是契约的 operation 判别值，翻译成 full/selection 后由方法名承载',
   'write_script/where': '同上：where 翻成 document.write 的 operation（insert/replace/append）',
   'arrange_canvas/tidy': '布尔开关本身就是 operation 判别（tidy:true → tidy_canvas），不作为字段下传',
@@ -106,7 +105,7 @@ const TRANSLATOR_CONSUMED = {
 function hostBridge(lane, toolName, args) {
   switch (lane) {
     case 'generation': {
-      const schema = toolName === GENERATION_METHODS.plan ? generationPlanInputSchema
+      const schema = toolName === GENERATION_METHODS.plan ? lanePlanSchemaFor(args)
         : toolName === GENERATION_METHODS.status ? generationStatusInputSchema : undefined
       if (!schema) throw new Error(`生成 lane 没有 ${toolName} 的宿主 schema`)
       const parsed = schema.safeParse(args)
@@ -262,7 +261,7 @@ function gateModelsOf(args) {
     if (Array.isArray(value)) { value.forEach(visit); return }
     if (!isRecord(value)) return
     for (const [key, item] of Object.entries(value)) {
-      if (key === 'model' && typeof item === 'string') names.add(item)
+      if ((key === 'model' || key === 'firstFrameModel') && typeof item === 'string') names.add(item)
       else visit(item)
     }
   }
@@ -278,12 +277,15 @@ function gateModelsOf(args) {
  * 所以把宿主那两件用**同一个**拼名函数（`modelHandleOf`）拼回去，一起算进「到达宿主的值」——
  * 丢了任何一件，拼回来的名字就和模型写的对不上，R3 当场红。
  */
-function hostModelHandles(value, out = []) {
-  if (Array.isArray(value)) { for (const item of value) hostModelHandles(item, out); return out }
+function hostFieldValues(value, out = []) {
+  if (Array.isArray(value)) { for (const item of value) hostFieldValues(item, out); return out }
   if (!isRecord(value)) return out
   if (typeof value.modelId === 'string') out.push(modelHandleOf({ modelId: value.modelId, vendor: value.providerId || null }))
   if (typeof value.modelKey === 'string') out.push(modelHandleOf({ modelId: value.modelKey, vendor: value.modelVendor || null }))
-  for (const item of Object.values(value)) hostModelHandles(item, out)
+  // 只有到达宿主的 taskKind、参数键能还原 media、options[].name 与 reset[]。
+  if (typeof value.taskKind === 'string') out.push(modelKindForTaskKind(value.taskKind))
+  if (isRecord(value.parameters)) out.push(...Object.keys(value.parameters))
+  for (const item of Object.values(value)) hostFieldValues(item, out)
   return out
 }
 
@@ -331,7 +333,7 @@ function checkCall(verb, spec, contract, label, args) {
       return { problems: [...problems, `${label} → ${contract.id}：语义翻译抛了 — ${error.message}`], translated: undefined }
     }
   }
-  const handles = hostModelHandles(translated)
+  const handles = hostFieldValues(translated)
   return { problems, translated: handles.length ? [translated, handles] : translated }
 }
 
@@ -388,6 +390,8 @@ function fieldProbes(verb, published, minimal) {
         const parent = pathKeys.slice(0, -1).reduce((acc, part) => (acc == null ? acc : acc[part]), attempt)
         if (!parent || typeof parent !== 'object') continue
         parent[key] = instanceFor(child, false)
+        // 首帧模型只传给要求画首帧的镜头。在探针里实际要一张，才能检验模型有没有传下去。
+        if (verb.name === 'add_shots' && key === 'firstFrameModel') attempt.shots[0].firstFramePrompt = 'still'
         const parsed = verb.schema.safeParse(attempt)
         if (parsed.success) probes.push({ path: pathLabel, field: key, args: parsed.data })
       } else if (isRecord(child) && child.type === 'object') {
@@ -462,7 +466,7 @@ function checkVerb(verb) {
   }
   // 逐字段探针的起点：最小实例过不了这个动词自己的 refine 时，退到**过得了的那份示例**。
   //
-  // 2026-09-22 总合并实测到的盲区：`draft_shots` 把「新建必须给 prompt」从 schema 的 required
+  // 2026-09-22 总合并实测到的盲区：旧版写镜头工具 把「新建必须给 prompt」从 schema 的 required
   // 挪进了 superRefine（为的是让「只改一个参数」的修订不被要求重抄整段提示词），于是
   // `instanceFor` 造出来的最小实例 `{shots:[{}]}` 过不了 refine ——这一整块逐字段探针**一条都没跑**，
   // 而 `if (...success) { ... }` 把这件事吞得无声无息（教训 `vacuous-probe-passes-forever`：
@@ -487,7 +491,7 @@ function checkVerb(verb) {
     }
   }
   // R3 · 从**示例**出发：最小实例一次只加一个字段，够不到那些「只有和另一个字段同在才合法」的字段——
-  // `draft_shots` 的 `shots[].shotId` 没有 `draftId` 就过不了动词自己的 refine，探针于是从不碰它；
+  // 旧版写镜头工具 的 `shots[].shotId` 没有 `draftId` 就过不了动词自己的 refine，探针于是从不碰它；
   // 2026-09-18 它就这样被声明成 drop、且门岗全绿了一整天。示例是动词作者亲手写下的「模型会这么调」，
   // 示例里给了值的每个字段都必须到达宿主——同一把尺子、同一份登记，只是起点换成示例。
   for (const [index, example] of seeds.entries()) {
@@ -604,8 +608,8 @@ const ENVELOPE_REBUILD_ALLOWED = {
   'src/devlab/designLab/generationList/generationListLabKit.tsx:61': '这不是信封重建：对象里的 anchorIds 是分镜计划自己的字段（PlanShot.anchorIds，镜头引用的锚 id），与计划信封的 anchorIds 同名不同物，信封走 generationShotEnvelopeOf',
   'src/devlab/designLab/generationList/generationListLabKit.tsx:62': '这不是信封重建：对象里的 anchorIds 是分镜计划自己的字段（PlanShot.anchorIds，镜头引用的锚 id），与计划信封的 anchorIds 同名不同物，信封走 generationShotEnvelopeOf',
   'src/devlab/designLab/generationList/generationListLabKit.tsx:63': '这不是信封重建：对象里的 anchorIds 是分镜计划自己的字段（PlanShot.anchorIds，镜头引用的锚 id），与计划信封的 anchorIds 同名不同物，信封走 generationShotEnvelopeOf',
-  'electron/shared/storyboard/storyboardSubjectAdapter.ts:58': '这不是信封重建：对象里的 anchorIds 是分镜计划自己的字段（PlanShot.anchorIds，镜头引用的锚 id），与计划信封的 anchorIds 同名不同物，信封走 generationShotEnvelopeOf',
-  'electron/agentLane/laneVerbTransport.ts:94': '这不是重建而是**剥离**：改草稿走的是候选 patch，宿主那份 patch 的形状里没有信封，信封字段在动词那层已经被拒绝',
+  'electron/shared/storyboard/storyboardSubjectAdapter.ts:92': '这不是信封重建：对象里的 anchorIds 是分镜计划自己的字段（PlanShot.anchorIds，镜头引用的锚 id），与计划信封的 anchorIds 同名不同物，信封走 generationShotEnvelopeOf',
+  'src/workbench/creation/storyboard/agentStoryboardDesign.ts:69': 'inspectTargets 只返回 ShotAddress（方案、行号、标题、节点），用于消歧，不传候选或重建信封',
 }
 
 function sourceFiles() {

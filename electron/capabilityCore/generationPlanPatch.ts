@@ -3,8 +3,8 @@
 //
 // 为什么单独成文件：`mcpGenerationTools.ts` 贴着 800 行门岗（R9），而这段逻辑本身是一个
 // 完整的单元（两种参数两种待遇那条分界线就住在这里），拆出来比塞在 handler 里更好读、可单测。
-import { admitPlanCandidate, type PlanCandidate } from "./executionContract";
-import { rejectInvalidShots, settingReceipt, type DraftIssue, type DraftSettingReceipt } from "./generationAuthoredSettings";
+import { admitDraftSettings, admitPlanCandidate, type PlanCandidate } from "./executionContract";
+import { rejectInvalidShots, settingReceipt, type DraftIssue, type DraftStage, type DraftSettingReceipt } from "./generationAuthoredSettings";
 import type { GenerationPlanningCoreDependencies } from "./generationPlanningDependencies";
 import { admitExplicitModeInputs, normalizeAuthoredCandidate, normalizeVideoCandidate, seedVideoCandidateAspect, stripParametersNotAccepted, videoCompileOptions } from "./mcpGenerationVideoResolve";
 import { admitShotIdentity, declaredModeForModel, pinAssetReference, resolvePatchedModel, type ResolveAssetReferenceIdentity, type SemanticGenerationCandidateDeps } from "./semanticGenerationCandidate";
@@ -85,6 +85,7 @@ export type PlanPatchEnvelope = ShotAuthorPatch;
  *  · 换模型带来的**上个模型的残留** → 清掉并如实上报，不拒（它不是谁刚写错的）。
  */
 export function resolvePlanPatch(input: {
+  documentRow?: boolean;
   resolveAsset?: ResolveAssetReferenceIdentity;
   role?: string;
   storyboard?: StoryboardAuthorFields;
@@ -181,7 +182,8 @@ export function resolvePlanPatch(input: {
     // 只做**准入**那一趟，不做提示词投影：plan 这条路拿不到 `referenceSourceUrls`，
     // 整份合同编译一遍会让任何一份 prompt 里带 `@[asset:…]` 的草稿改一次参数就被
     // 「投影不出 @image1」打回。判据与 preview/gate_request 是同一趟（`admitPlanCandidate`）。
-    admitPlanCandidate(normalizedCandidate, registry, videoCompileOptions(normalizedCandidate, videoModelCandidates));
+    const admit = input.documentRow && userPatch.prompt === undefined && !baseCandidate.prompt.trim() ? admitDraftSettings : admitPlanCandidate;
+    admit(normalizedCandidate, registry, videoCompileOptions(normalizedCandidate, videoModelCandidates));
   }
   return {
     ...(storyboard ? { storyboard } : {}),
@@ -275,6 +277,7 @@ export async function executeCanvasPlanPatchBatch<Op extends {
   defaultModelForTaskKind?: SemanticGenerationCandidateDeps["defaultModelForTaskKind"];
   resolveAsset?: ResolveAssetReferenceIdentity;
   resolvePatchReferences: (projectId: string, value: unknown) => PlanCandidate["references"];
+  stage?: DraftStage;
   applyPatch: (patch: Partial<Omit<PlanCandidate, "candidateId" | "revision">>, now: string, shotId?: string, envelope?: PlanPatchEnvelope) => Op | Promise<Op>;
 }): Promise<Record<string, unknown>> {
   const { current, params, projectId, operationId } = input;
@@ -323,22 +326,28 @@ export async function executeCanvasPlanPatchBatch<Op extends {
 
   rejectInvalidShots(failures);
 
-  let operation = current;
-  const resolvedNames: ResolvedModelName[] = [];
-  const changesets: Array<Record<string, unknown>> = [];
-  for (const item of resolvedBatch) {
-    operation = await input.applyPatch(item.normalizedPatch, input.now(), item.shotId, item.envelope);
-    if (item.modelNameResolved) resolvedNames.push(item.modelNameResolved);
-    if (item.changeset) changesets.push(item.shotId ? { shotId: item.shotId, ...item.changeset } : item.changeset);
-  }
+  const apply = async (saved?: (shotId: string) => void) => {
+    let operation = current;
+    const resolvedNames: ResolvedModelName[] = [];
+    const changesets: Array<Record<string, unknown>> = [];
+    for (const item of resolvedBatch) {
+      operation = await input.applyPatch(item.normalizedPatch, input.now(), item.shotId, item.envelope);
+      if (item.shotId) saved?.(item.shotId);
+      if (item.modelNameResolved) resolvedNames.push(item.modelNameResolved);
+      if (item.changeset) changesets.push(item.shotId ? { shotId: item.shotId, ...item.changeset } : item.changeset);
+    }
 
-  return {
-    operation,
-    taskRef: generationTaskReference(operation.operationId ?? operationId),
-    nextAction: "preview",
-    ...(batchEntries.length === 1 && resolvedBatch[0]?.changeset ? { changeset: resolvedBatch[0].changeset } : {}),
-    ...(batchEntries.length > 1 && changesets.length ? { changesets } : {}),
-    ...(resolvedNames.length ? { modelNamesResolved: resolvedNames } : {}),
-    ...settingReceipt(resolvedBatch.map(item => ({ ...item, shotId: item.shotId ?? "shot-1" }))),
+    return {
+      operation,
+      taskRef: generationTaskReference(operation.operationId ?? operationId),
+      nextAction: "preview",
+      ...(batchEntries.length === 1 && resolvedBatch[0]?.changeset ? { changeset: resolvedBatch[0].changeset } : {}),
+      ...(batchEntries.length > 1 && changesets.length ? { changesets } : {}),
+      ...(resolvedNames.length ? { modelNamesResolved: resolvedNames } : {}),
+      ...settingReceipt(resolvedBatch.map(item => ({ ...item, shotId: item.shotId ?? "shot-1" }))),
+    };
   };
+  if (!input.stage) return apply();
+  input.stage(apply);
+  return {};
 }

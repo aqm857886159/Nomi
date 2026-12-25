@@ -21,8 +21,10 @@ import type { SavedStoryboardRows, StoryboardPatchRead } from '../shared/storybo
 import type { GenerationPlanningCoreDependencies } from './generationPlanningDependencies';
 import { documentShotModel } from './semanticGenerationCandidate';
 import { resolvePlanPatch } from './generationPlanPatch';
-import { rejectInvalidShots, settingReceipt, type DraftIssue, type DraftSettingReceipt } from './generationAuthoredSettings';
+import { rejectInvalidShots, settingReceipt, type DraftIssue, type DraftStage, type DraftSettingReceipt } from './generationAuthoredSettings';
 import { parameterChanges } from '../shared/generationParameterPatch';
+import { aspectRatioControlsOf, placeAspectRatio } from '../shared/aspectRatioValue';
+import { foldRatioIntoSlot, shotModeControls } from '../shared/storyboard/storyboardShotScope';
 import type { GenerationOperationDraftShot } from './mcpGenerationMultiShot';
 import { refuseArgument, refuseGeneration } from './transportFailure';
 
@@ -104,9 +106,7 @@ function storyboardSavedFact(designId: string, plan: StoryboardPlan, opened: boo
 }
 
 export function addShotsGuidance(designId: string): string {
-  return `To add shots or reference cards to this plan, call draft_shots with operationId ${designId} and the new shots without shotId; `
-    + 'they are appended to this same plan and numbered after its existing shots. Within the same request a draft_shots call without operationId '
-    + 'is also added to this plan. Start a separate plan only when the user explicitly asks for another one: pass newPlan: true.';
+  return `Append with add_shots or add_anchors, operationId ${designId}. Omitting operationId in this request appends too. Only use operationId "new" for a separate plan.`;
 }
 
 export function refuseIfStoryboardRejected(reply: unknown): void {
@@ -296,6 +296,7 @@ export async function patchStoryboardAuthoring(
   resolveUrl: ResolveUrl | undefined,
   request?: RequestRenderer,
   catalog?: Pick<GenerationPlanningCoreDependencies, 'registry' | 'videoModelCandidates' | 'defaultModelForTaskKind'>,
+  stage?: DraftStage,
 ): Promise<DraftSettingReceipt> {
   if (!current.sourceDocumentId) refuseArgument('This storyboard revision needs a document-backed plan.');
   if (!request) throw new Error('storyboard_renderer_required');
@@ -318,11 +319,11 @@ export async function patchStoryboardAuthoring(
       })();
 
   const address = { projectId, documentId: current.sourceDocumentId, designId };
-  const checkSettings = entries.some(({ patch }) => patch.parameters || patch.modelId || patch.providerId || patch.modeId || patch.taskKind || patch.storyboard);
+  const checkSettings = stage || entries.some(({ patch }) => patch.parameters || patch.modelId || patch.providerId || patch.modeId || patch.taskKind || patch.storyboard);
   const basis = checkSettings ? await request('storyboard.patch-design', {
     ...address, inspectShots: entries.map(entry => entry.shotId),
   }, STORYBOARD_RENDERER_TIMEOUT_MS) as StoryboardPatchRead : undefined;
-  if (checkSettings && (basis?.status !== 'inspected' || basis.rows.length !== entries.length)) throw new Error('storyboard_design_read_rejected');
+  if (checkSettings && (basis?.status !== 'inspected' || basis.rows.length !== entries.length)) refuseArgument('The storyboard could not be read. Next: check the current plan and shot ids before retrying.');
   const target = basis ? { ...address, expectedUpdate: basis.updatedAt } : address;
   const receipts: Array<{ shotId: string } & DraftSettingReceipt> = [];
   const prepared: Array<{ shotId: string; patch: Record<string, unknown>; references?: Record<string, Array<{ url: string }>> }> = [];
@@ -339,27 +340,36 @@ export async function patchStoryboardAuthoring(
       const row = basis?.rows[idx];
       if (row?.kind === 'missing') refuseArgument(shotNotFoundMessage(entry.shotId, row));
       const patch = { ...entry.patch };
+      if (row?.kind === 'shot' && patch.title) {
+        delete patch.title;
+        receipts.push({ shotId: entry.shotId, clearedParameters: ['title'] });
+      }
       if (row && (row.modelId || patch.modelId)) {
-        if (!catalog) throw new Error('storyboard_catalog_required');
+        if (!catalog) refuseArgument('Model settings cannot be checked. Next: use list_models to confirm the current model before editing.');
         const modelId = patch.modelId ?? row.modelId;
         const providerId = patch.providerId ?? row.providerId;
         const modeId = patch.modeId ?? (modelId === row.modelId && providerId === row.providerId ? row.modeId : undefined);
         const identity = documentShotModel({ ...catalog, params: { modelId, providerId, modeId, taskKind: patch.taskKind } },
           assets ? assets.length > 0 : Boolean(row.references || row.anchors));
+        // 只还原这一行自己写过的画幅，不把整片的默认值写成逐镜覆盖。模型准入用真实键，比较和写回用文稿槽。
+        const controls = shotModeControls({ modelKey: row.modelId, modelVendor: row.providerId, modeId: row.modeId });
+        const placed = controls && placeAspectRatio(row.parameters, aspectRatioControlsOf(controls));
         const baseCandidate: PlanCandidate = {
           ...identity, modeId: row.modeId, candidateId: entry.shotId, revision: 1, prompt: row.prompt,
-          parameters: row.parameters, references: assets ?? [],
+          parameters: placed?.outcome === 'placed' ? placed.parameters : row.parameters, references: assets ?? [],
         };
         const { storyboard: raw, ...named } = patch;
         const { normalizedPatch, storyboard, ...receipt } = resolvePlanPatch({
-          ...catalog, baseCandidate, role: row.kind,
+          ...catalog, baseCandidate, documentRow: true, role: row.kind,
           storyboard: raw === undefined ? undefined : storyboardAuthorFieldsSchema.parse(raw),
           userPatch: { ...named, references: assets } as Partial<PlanCandidate>,
         });
         if (storyboard) patch.storyboard = storyboard;
         receipts.push({ shotId: entry.shotId, ...receipt });
         if (normalizedPatch.parameters) {
-          const changes = parameterChanges(row.parameters, normalizedPatch.parameters);
+          const changes = parameterChanges(row.parameters, foldRatioIntoSlot(normalizedPatch.parameters, {
+            modelKey: identity.modelId, modelVendor: identity.providerId, modeId: normalizedPatch.modeId,
+          }));
           if (changes.length) patch.parameters = Object.fromEntries(changes.map(change => [change.key, change.after ?? null]));
           else delete patch.parameters;
         }
@@ -373,7 +383,7 @@ export async function patchStoryboardAuthoring(
   rejectInvalidShots(prepErrors);
 
   const edited = (reply: unknown) => ({ ...settingReceipt(receipts), ...documentReceipt(reply, prepared.map(row => row.shotId)) });
-  if (prepared.length === 1) {
+  if (!stage && prepared.length === 1) {
     const entry = prepared[0]!;
     const reply = await request(
       'storyboard.patch-design',
@@ -386,34 +396,48 @@ export async function patchStoryboardAuthoring(
     return edited(reply);
   }
 
-  const batchReply = await request(
-    'storyboard.patch-design',
-    { ...target, patches: prepared },
-    STORYBOARD_RENDERER_TIMEOUT_MS,
-  ) as {
-    status?: unknown;
-    shotIds?: unknown;
-    failures?: Array<{ index?: unknown; kind?: unknown; shotId?: unknown; shots?: unknown; anchorHoldsShotNumber?: unknown; issues?: Array<{ path?: unknown; problem?: unknown }> }>;
-  } | null;
-  if (batchReply?.status === 'batch-failed' && Array.isArray(batchReply.failures) && batchReply.failures.length > 0) {
-    const applyErrors = batchReply.failures.map((failure) => {
-      const idx = typeof failure.index === 'number' ? failure.index : 0;
-      const shotId = typeof failure.shotId === 'string' ? failure.shotId : prepared[idx]?.shotId ?? 'unknown';
-      if (failure.kind === 'shot-not-found') {
-        return `shots[${idx}] (${shotId}): ${shotNotFoundMessage(shotId, failure)}`;
-      }
-      const issuesText = (Array.isArray(failure.issues) ? failure.issues : [])
-        .flatMap((issue) => (typeof issue?.path === 'string' && typeof issue?.problem === 'string' ? [`${issue.path} ${issue.problem}`] : []))
-        .join('; ');
-      return `shots[${idx}] (${shotId}): ${issuesText || 'invalid storyboard patch'}`;
-    });
-    refuseArgument(`${applyErrors.length} storyboard shots could not be revised (nothing changed): ${applyErrors.join('; ')}`);
-  }
-  refuseIfStoryboardRejected(batchReply);
-  if (!batchReply || batchReply.status !== 'saved' || !Array.isArray(batchReply.shotIds) || batchReply.shotIds.length !== prepared.length) {
-    throw new Error('storyboard_design_save_rejected');
-  }
-  return edited(batchReply);
+  const batch = async (validateOnly = false) => {
+    const batchReply = await request(
+      'storyboard.patch-design',
+      { ...target, patches: prepared, ...(validateOnly ? { validateOnly } : {}) },
+      STORYBOARD_RENDERER_TIMEOUT_MS,
+    ) as {
+      status?: unknown;
+      shotIds?: unknown;
+      failures?: Array<{ index?: unknown; kind?: unknown; shotId?: unknown; shots?: unknown; anchorHoldsShotNumber?: unknown; issues?: Array<{ path?: unknown; problem?: unknown }> }>;
+    } | null;
+    if (batchReply?.status === 'batch-failed' && Array.isArray(batchReply.failures) && batchReply.failures.length > 0) {
+      const applyErrors = batchReply.failures.map((failure) => {
+        const idx = typeof failure.index === 'number' ? failure.index : 0;
+        const shotId = typeof failure.shotId === 'string' ? failure.shotId : prepared[idx]?.shotId ?? 'unknown';
+        if (failure.kind === 'shot-not-found') {
+          return `shots[${idx}] (${shotId}): ${shotNotFoundMessage(shotId, failure)}`;
+        }
+        const issuesText = (Array.isArray(failure.issues) ? failure.issues : [])
+          .flatMap((issue) => (typeof issue?.path === 'string' && typeof issue?.problem === 'string' ? [`${issue.path} ${issue.problem}`] : []))
+          .join('; ');
+        return `shots[${idx}] (${shotId}): ${issuesText || 'invalid storyboard patch'}`;
+      });
+      refuseArgument(`${applyErrors.length} storyboard shots could not be revised (nothing changed): ${applyErrors.join('; ')}`);
+    }
+    refuseIfStoryboardRejected(batchReply);
+    if (validateOnly) {
+      if (batchReply?.status !== 'validated') refuseArgument('The storyboard could not accept this edit. Next: check the current shots before retrying.');
+      return {};
+    }
+    if (!batchReply || batchReply.status !== 'saved' || !Array.isArray(batchReply.shotIds) || batchReply.shotIds.length !== prepared.length) {
+      throw new Error('storyboard_design_save_rejected');
+    }
+    return edited(batchReply);
+  };
+  if (!stage) return batch();
+  await batch(true);
+  stage(async saved => {
+    const result = await batch();
+    for (const entry of prepared) saved(entry.shotId);
+    return { ...result };
+  });
+  return {};
 }
 
 export function createDocumentPlanAuthoring(deps: { requestRenderer?: RequestRenderer; resolveStoryboardReferenceUrl?: ResolveUrl }) {

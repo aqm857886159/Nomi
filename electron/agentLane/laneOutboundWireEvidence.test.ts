@@ -108,9 +108,9 @@ beforeAll(async () => { tools = await declarations() })
 it('accounts for both profiles, native factories, shared verb identities and the group selector', () => {
   const mcp = MCP_TOOL_RESOLVER.list().map(tool => tool.name)
   expect([LANE_MODEL_TOOL_CATALOG.length, LANE_DEFERRED_TOOL_CATALOG.length, LANE_NATIVE_TOOL_CATALOG.length, mcp.length])
-    .toEqual([10, 23, 1, 26])
-  expect(new Set([...published.keys(), ...mcp]).size).toBe(60)
-  expect(new Set([...tools.map(t => t.name), ...mcp]).size).toBe(69)
+    .toEqual([10, 25, 1, 26])
+  expect(new Set([...published.keys(), ...mcp]).size).toBe(62)
+  expect(new Set([...tools.map(t => t.name), ...mcp]).size).toBe(71)
   expect(tools.filter(t => !published.has(t.name)).map(t => t.name))
     .toEqual([...LANE_WINDOWS_CODING_TOOL_NAMES, 'nomi_request_tools'])
   expect(tools.filter(t => t.constrainedSampling).map(t => t.name)).toEqual(preferred)
@@ -151,7 +151,7 @@ it('accounts for both profiles, native factories, shared verb identities and the
     'read_script', 'read_timeline', 'read_transcript', 'write_script'])
   expect(new Set(inputs.map(([name]) => name))).toEqual(new Set(published.keys()))
   expect(inputs.filter(row => row[3] === 'normal').map(row => row[0])).toEqual(Object.keys(optional))
-  expect(new Set(inputs.map(([name, id]) => name + '/' + id)).size).toBe(108)
+  expect(new Set(inputs.map(([name, id]) => name + '/' + id)).size).toBe(110)
   for (const name of published.keys()) {
     const samples = inputs.filter(row => row[0] === name)
     expect(new Set(samples.map(row => row[4] === 'ok')), name).toEqual(new Set([true, false]))
@@ -231,7 +231,7 @@ function checkSchemas(rows: WireTool[], protocol: number, enabled: boolean) {
     expect(wireAccepts(rows.find(t => t.name === 'move_clips')!, { moves: [{ clipId: value, startFrame: 0 }] })).toBe(false)
     expect(wireAccepts(rows.find(t => t.name === 'update_texts')!, { items: [{ clipId: 'c', text: value }] })).toBe(false)
   }
-  expect(identical).toBe(protocol === 3 ? (enabled ? 19 : 23) : (enabled ? 26 : 34))
+  expect(identical).toBe(protocol === 3 ? (enabled ? 21 : 25) : (enabled ? 28 : 36))
 }
 
 function wireAccepts(tool: WireTool, args: JsonObject): boolean {
@@ -289,10 +289,10 @@ function checkCorpus(rows: WireTool[], enabled: boolean) {
   // Optional scope:null is dropped on normal schemas. In strict mode pi can coerce "" to
   // the null branch of outputName or changeId, but the actual pattern must still reject that string.
   expect(coercions).toEqual(enabled ? ['undo/blank', 'export_video/blank'] : ['read_script/null'])
-  expect([inputs.length, rawGap, preparedGap, reverse]).toEqual(enabled ? [108, 30, 33, 9] : [108, 29, 32, 2])
+  expect([inputs.length, rawGap, preparedGap, reverse]).toEqual(enabled ? [110, 22, 23, 9] : [110, 21, 22, 2])
   expect(gaps).toEqual({
     ...(enabled ? { read_script: 1 } : {}), read_timeline: 2, preview_timeline: 2, arrange_canvas: 3, stage_shot: 5, look_at_media: 4,
-    read_transcript: 1, draft_shots: 10, move_clips: 1, set_clip_properties: 1, swap_clip_media: 1, update_texts: 1, delete_from_canvas: 1,
+    read_transcript: 1, move_clips: 1, set_clip_properties: 1, swap_clip_media: 1, update_texts: 1, delete_from_canvas: 1,
   })
 }
 
@@ -336,7 +336,7 @@ it('distinguishes wire acceptance from validation after local coercion and nativ
     expect(accepted, name + '/' + id).toBe(prepared === 'ok' || (name === 'read_script' && id === 'null'))
     if (!accepted) gap++
   }
-  expect(gap).toBe(32)
+  expect(gap).toBe(22)
 })
 
 it('keeps the native lookup error for a blank model even when the wire rejects it', async () => {
@@ -428,20 +428,22 @@ const inputs: Sample[] = [
   ['read_transcript', 'equal', {"fromFrame":1,"toFrame":1}, 'both', 'custom:toFrame', '双端须递增'],
   ['find_transcript', 'query', {"query":"x"}, 'both', 'ok', '关键词非空'],
   ['find_transcript', 'blank', {"query":" "}, 'neither', 'too_small:query', '关键词去空白后为空'],
-  ['draft_shots', 'create', {"shots":[{"prompt":"x"}]}, 'both', 'ok', '新建带提示词'],
-  ['draft_shots', 'append', {"operationId":"o","shots":[{"prompt":"x","title":"t"}]}, 'both', 'ok', '追加新镜'],
-  ['draft_shots', 'revise', {"operationId":"o","shots":[{"shotId":"s","prompt":"y"}]}, 'both', 'ok', '按编号修订'],
-  ['draft_shots', 'prompt', {"shots":[{}]}, 'both', 'custom:shots.0.prompt', '新建缺提示词'],
-  ['draft_shots', 'orphan', {"shots":[{"shotId":"s","prompt":"y"}]}, 'both', 'custom:shots.0.shotId', '修订缺计划号'],
-  ['draft_shots', 'empty', {"operationId":"o","shots":[{"shotId":"s"}]}, 'both', 'custom:shots.0', '修订无改动'],
-  ['draft_shots', 'mixed', {"operationId":"o","shots":[{"shotId":"s","prompt":"y"},{"prompt":"x"}]}, 'both', 'custom:shots.1.shotId', '修订追加混排'],
-  ['draft_shots', 'duplicate', {"operationId":"o","shots":[{"shotId":"s","prompt":"y"},{"shotId":"s","prompt":"y"}]}, 'both', 'custom:shots.1.shotId', '重复镜号'],
-  ['draft_shots', 'new', {"operationId":"o","shots":[{"shotId":"s","prompt":"y"}],"newPlan":true}, 'both', 'custom:newPlan', '新建与旧计划互斥'],
-  ['draft_shots', 'title', {"operationId":"o","shots":[{"shotId":"s","prompt":"y","title":"t"}]}, 'both', 'custom:shots.0.title', '修订禁改标题'],
-  ['draft_shots', 'role', {"operationId":"o","shots":[{"shotId":"s","prompt":"y","role":"shot"}]}, 'both', 'custom:shots.0.role', '修订禁改角色'],
-  ['draft_shots', 'ratio', {"shots":[{"prompt":"x","parameters":{"aspectRatio":"1:1"}}]}, 'both', 'ok', '比例须在镜头层', 'tool_arguments_invalid'],
-  ['draft_shots', 'duration', {"shots":[{"prompt":"x","durationSec":2,"parameters":{"duration":1}}]}, 'both', 'ok', '时长冲突', 'tool_arguments_invalid'],
-  ['draft_shots', 'same', {"shots":[{"prompt":"x","durationSec":2,"parameters":{"duration":2}}]}, 'both', 'ok', '时长一致'],
+  ['add_shots', 'create', {media:'image',shots:[{prompt:'x'}]}, 'both', 'ok', '新建带提示词'],
+  ['add_shots', 'append', {operationId:'o',media:'video',shots:[{prompt:'x',title:'t'}]}, 'both', 'ok', '追加新镜'],
+  ['update_shots', 'revise', {operationId:'o',items:[{shotId:'s',prompt:'y'}]}, 'both', 'ok', '按编号修订'],
+  ['add_shots', 'prompt', {media:'image',shots:[{}]}, 'neither', 'invalid_type:shots.0.prompt', '新建缺提示词'],
+  ['update_shots', 'unique', {items:[{shotId:'s',prompt:'y'}]}, 'both', 'ok', '唯一镜头可省计划号'],
+  ['update_shots', 'empty', {operationId:'o',items:[{shotId:'s'}]}, 'both', 'ok', '修订无改动'],
+  ['update_shots', 'mixed', {operationId:'o',items:[{shotId:'s',prompt:'y'},{prompt:'x'}]}, 'neither', 'invalid_type:items.1.shotId', '修订追加混写'],
+  ['update_shots', 'duplicate', {operationId:'o',items:[{shotId:'s',prompt:'y'},{shotId:'s',prompt:'z'}]}, 'both', 'ok', '重复修订按次序合并'],
+  ['update_shots', 'new', {operationId:'o',items:[{shotId:'s',prompt:'y'}],newPlan:true}, 'neither', 'unrecognized_keys:', '更新不接受新建'],
+  ['update_shots', 'title', {operationId:'o',items:[{shotId:'s',prompt:'y',title:'t'}]}, 'both', 'ok', '修订可改标题'],
+  ['update_shots', 'role', {operationId:'o',items:[{shotId:'s',prompt:'y',role:'shot'}]}, 'neither', 'unrecognized_keys:items.0', '修订禁改角色'],
+  ['add_shots', 'ratio', {media:'image',aspectRatio:'1:1',shots:[{prompt:'x'}]}, 'both', 'ok', '比例在整批设置'],
+  ['add_shots', 'duration', {media:'video',shots:[{prompt:'x',durationSec:2}],options:[{name:'duration',value:'1'}]}, 'both', 'ok', '时长冲突在翻译时拦'],
+  ['add_shots', 'same', {media:'video',shots:[{prompt:'x',durationSec:2}],options:[{name:'duration',value:'2'}]}, 'both', 'ok', '时长一致'],
+  ['add_anchors', 'style', {anchors:[{kind:'style',title:'t',prompt:'x'}]}, 'both', 'ok', '新建风格卡'],
+  ['add_anchors', 'no-title', {anchors:[{kind:'style',prompt:'x'}]}, 'neither', 'invalid_type:anchors.0.title', '卡片缺名字'],
   ['generate', 'plan', {"operationId":"o"}, 'both', 'ok', '计划号非空'],
   ['generate', 'shot', {"operationId":"o","shotIds":[""]}, 'neither', 'too_small:shotIds.0', '镜号为空'],
   ['add_clips', 'end', {"clips":[{"sourceId":"s"}]}, 'both', 'ok', '只写来源'],

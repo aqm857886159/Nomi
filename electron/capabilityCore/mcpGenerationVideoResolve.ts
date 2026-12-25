@@ -350,7 +350,7 @@ export function seedVideoCandidateAspect(
   const resolved = archetypeAndModeFor(candidate, candidates);
   const mode = resolved?.mode;
   if (!mode || resolved.archetype.kind !== "video" || mode.intent === "edit" || mode.intent === "text") return candidate;
-  // draft_shots supplies asset ids without roles. Let the mode's slot allocation identify a first frame.
+  // add_shots supplies asset ids without roles. Let the mode's slot allocation identify a first frame.
   const first = images.find(ref => ref.role === "first_frame")
     ?? (mode.intent === "single" || slotCountsForMode(mode, referenceDemandsForCandidate(images)).first_frame
       ? images.find(ref => ref.role !== "last_frame") : undefined);

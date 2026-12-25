@@ -5,7 +5,7 @@ import { plannedEdgeSchema } from '../electron/shared/agentCapabilities/canvasWr
 import { mcpToolNames } from '../electron/shared/agentCapabilities/registry'
 import { timelineEditPlanModelSchema, timelineOperationSchema } from '../electron/shared/agentCapabilities/timelineRead'
 import { TIMELINE_WRITE_ALIASES } from '../electron/shared/agentCapabilities/timelineWrite'
-import { draftShotSchema } from '../electron/shared/agentCapabilities/verbs/writeVerbs'
+import { GENERATION_DEFAULT_TASK_KINDS } from '../electron/shared/contracts/generationModelDefaultsContract'
 import { faceByTool } from './skill-tool-binding-faces'
 import { allKeyNames, declaredToolsOf, faceTreeOf } from './skill-tool-binding-lib.mjs'
 
@@ -19,7 +19,7 @@ const kinds = new Set<string>(timelineOperationSchema.options.flatMap<string>(br
 
 // 裸 snake_case 默认按工具查。出现在正文里的枚举值、模型参数、错误码和叙事标签不是调用。
 const values = new Set<string>([
-  ...draftShotSchema.shape.taskKind.unwrap().options, ...plannedEdgeSchema.shape.mode.unwrap().options,
+  ...GENERATION_DEFAULT_TASK_KINDS, ...plannedEdgeSchema.shape.mode.unwrap().options,
   'negative_prompt', 'no_generic_contract', 'ensemble_unseen', 'ghost_flashback', 'silence_breakdown',
   'start_video', 'draft_enhance', 'draft_cache', 'generate_audio',
 ])

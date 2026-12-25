@@ -10,7 +10,9 @@ metadata:
     tools:
       - read_script
       - look_at_canvas
-      - draft_shots
+      - add_anchors
+      - add_shots
+      - update_shots
       - arrange_canvas
       - generate
       - read_timeline
@@ -47,7 +49,9 @@ metadata:
         goal: 让故事先成立，再把核心版本变化作为剧情转折写入 3–4 段、60 秒内的分镜与声音/转场方案，交用户审阅。
         tools:
           - look_at_canvas
-          - draft_shots
+          - add_anchors
+          - add_shots
+          - update_shots
         depends-on:
           - research
         pause: true
@@ -66,7 +70,9 @@ metadata:
         goal: 把获批分镜落成画布节点，连接角色、道具和风格锚，写入可直接生成且包含连续性出入点的提示词。
         tools:
           - look_at_canvas
-          - draft_shots
+          - add_anchors
+          - add_shots
+          - update_shots
           - arrange_canvas
         depends-on:
           - story
@@ -212,8 +218,8 @@ Nomi 当前没有 TikHub 工具。若用户已提供研究包，就读取并提�
 
 ## 媒体生成
 
-1. `draft_shots` 一次生成整份可审阅分镜。
-2. 用户确认后，用 `draft_shots` 落节点；角色/道具/风格锚用 `arrange_canvas` 共用，避免跨镜漂移。
+1. 先用 `add_anchors` 建跨镜复用的参考卡，再用 `add_shots` 写入分镜，交给用户审阅。
+2. 用户确认后沿用已经写好的镜头。需要修改时用 `update_shots`，只填指定的镜头和字段。
 3. 提示词只写该镜独有的动作、环境、光线、构图、运镜和时间演进；出入点要为相邻剪辑服务。
 4. `generate` 先跑一张锚和一个代表镜头；质量成立后再按依赖波次扩批。失败只返工受影响镜头。
 5. 质量成立的镜头用 `add_clips` 按镜序放上时间轴，回执里说漏了哪一镜就补哪一镜；没放上去的不要说排好了。

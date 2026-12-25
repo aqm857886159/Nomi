@@ -137,7 +137,7 @@ export type AssertReferencesResolvable = (projectId: string, references: Readonl
  *
  * 为什么必须两种都收：单镜路早就修过这个毛病（`mcpGenerationTools.ts` 单镜分支的注释原话——「让模型不必去
  * 发明内部 candidate ID 和供应商接线，**之前的行为表现为一次假拒绝**」），但只修了 N=1 那个 arity。N≥2 这条
- * 仍然硬要 `candidate`，于是 lane 上的 `draft_shots` 一到多镜就被 zod 以 `Required` 拒掉——同一份镜头描述，
+ * 仍然硬要 `candidate`，于是 lane 上的 `add_shots` 一到多镜就被 zod 以 `Required` 拒掉——同一份镜头描述，
  * 一个镜收、两个镜拒。这里把那条不对称删掉，而不是再长一台合成器（P1）。
  *
  * `semantic` 不注入时行为仍然安全：显式 candidate 照常过，缺候选的镜头拿到带原因的拒收（`no_default_model`），

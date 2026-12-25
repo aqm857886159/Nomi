@@ -1,6 +1,6 @@
 import { assertIssuedGenerationPlanning } from "./generationPlanningIssue";
 import { stopHasNothingToRecall } from "./canvasShotRunApi";
-import { DRAFT_CANVAS_LANDING_KEY, readEditEffects, type DraftCanvasLanding } from "../shared/agentLane/draftCanvasLanding";
+import { DRAFT_CANVAS_LANDING_KEY, WRITTEN_SHOT_IDS, readEditEffects, type DraftCanvasLanding } from "../shared/agentLane/draftCanvasLanding";
 import { undecidedShotIds, type GeneratePresentationOutcome } from "../shared/productionGenerationPresentation";
 import { GenerationScopeRefusal, NO_CURRENT_OFFER, resolveUndecidedGenerationShotScope } from '../shared/agentCapabilities/generationShotScope';
 import { productionTaskAbsenceCode } from '../productionRun/productionRunErrors';
@@ -14,7 +14,7 @@ import { issuesFromParameterRejection } from "../shared/agentLane/toolInputIssue
 import { generationProblemFrom, type GenerationProblem } from "../shared/generationProblem";
 import type { RuntimeToolCall, RuntimeToolDecision } from "../shared/agentCapabilities/transportContracts";
 import { GENERATION_METHODS, GENERATION_METHOD_NAMES, isGenerationMethodName, type GenerationMethodName } from "../shared/agentCapabilities/generation";
-import { generationPlanInputSchema, generationStatusInputSchema } from "../shared/agentCapabilities/generationPlanSchemas";
+import { generationPlanInputSchema, generationStatusInputSchema, lanePlanSchemaFor } from "../shared/agentCapabilities/generationPlanSchemas";
 import type { ProjectBinding } from "../shared/projectBinding";
 import type { ProjectLeaseV2 } from "./projectLease";
 import type { DispatchContext } from "./dispatcher";
@@ -92,7 +92,7 @@ export type GenerationTransportAdapterDependencies = Readonly<{
   readRun?: (projectId: string, operationId: string) => ProductionRun | undefined;
   /**
    * 草稿建好 / 改完之后问宿主：落地落完了没有、这份草稿此刻在画布上吗（`canvasLandingHost.draftLandingOutcome`）。
-   * 结果写进草稿结果的 `canvasLanding` 格，`draft_shots` 的回执只渲染它；缺席（外部宿主 / 夹具）= 不报，回执就不提画布。
+   * 结果写进草稿结果的 `canvasLanding` 格，`add_shots` 的回执只渲染它；缺席（外部宿主 / 夹具）= 不报，回执就不提画布。
    */
   draftLanding?: (projectId: string, operationId: string) => Promise<DraftCanvasLanding | undefined>;
   /**
@@ -103,7 +103,7 @@ export type GenerationTransportAdapterDependencies = Readonly<{
 }>;
 
 // 路由白名单**只有一个来源**：契约层的方法词表（`GENERATION_METHODS`）。模型可见的动词名
-// （`draft_shots` / `generate` / `check_job` / `cancel_job`）不在这里——lane 先经 `laneVerbTransport` 翻成
+// （`add_shots` / `generate` / `check_job` / `cancel_job`）不在这里——lane 先经 `laneVerbTransport` 翻成
 // 方法名再进来；适配器认的是方法，不是动词（根因合同 2026-09-11-agent-generation-second-door）。
 const GENERATION_TOOL_NAMES: ReadonlySet<string> = GENERATION_METHOD_NAMES;
 const GATE_TOOL = GENERATION_METHODS.gateRequest;
@@ -236,7 +236,7 @@ function legacyMethodSchema(toolName: string): z.ZodTypeAny {
 
 function parsedArgs(call: RuntimeToolCall): Record<string, unknown> {
   const semanticSchema = call.toolName === GENERATION_METHODS.plan
-    ? generationPlanInputSchema
+    ? lanePlanSchemaFor(call.args)
     : call.toolName === GENERATION_METHODS.status
       ? generationStatusInputSchema
       : undefined;
@@ -326,7 +326,7 @@ function receiptFromConfirmation(
   throw Object.assign(new Error("generation_approval_required"), { code: "generation_approval_required" });
 }
 
-/** planning 返回的 `operation.cardHidden`：草稿建好但卡还没摆出来（`draft_shots` 建的那种）。 */
+/** planning 返回的 `operation.cardHidden`：草稿建好但卡还没摆出来（`add_shots` 建的那种）。 */
 function planCardHidden(result: unknown): boolean {
   const operation = result && typeof result === "object" && !Array.isArray(result)
     ? (result as { operation?: { cardHidden?: unknown } }).operation
@@ -532,6 +532,17 @@ export function createPiGenerationTransportAdapter(
     }
   };
 
+  const withLanding = async (result: unknown, id: string | undefined, changed: unknown[], projectId: string) => {
+    if (!id || !deps.draftLanding || !result || typeof result !== "object" || Array.isArray(result)) return result;
+    const landing = await deps.draftLanding(projectId, id);
+    if (!landing) return result;
+    if (landing.state !== "placed" || !landing.editEffects) return { ...result, [DRAFT_CANVAS_LANDING_KEY]: landing };
+    const { editEffects, ...placement } = landing;
+    const single = landing.shotCount === 1 && changed.length === 1 && changed[0] === undefined;
+    const current = readEditEffects(editEffects, single ? undefined : new Set(changed));
+    return { ...result, [DRAFT_CANVAS_LANDING_KEY]: current.length ? { ...placement, editEffects: current } : placement };
+  };
+
   return Object.freeze({
     async tryExecute(call, signal, context) {
       if (!GENERATION_TOOL_NAMES.has(call.toolName)) return null;
@@ -568,6 +579,15 @@ export function createPiGenerationTransportAdapter(
             : { ok: true, result, silent: true };
         }
         if (!capability) throw Object.assign(new Error("generation_input_invalid"), { code: "generation_input_invalid" });
+        if (capability === "plan" && Array.isArray(args.items)) {
+          const extra = [...draftedFromDocument].flatMap(([id, doc]) => doc === storyboardTarget?.sourceDocumentId ? [{ id, title: "" }] : []);
+          const scoped = storyboardTarget ? { ...context, storyboardTarget: { ...storyboardTarget, plans: [...storyboardTarget.plans, ...extra] } } : context;
+          const edit = await plan(capability, args, currentLease, signal, scoped) as {
+            revised: { operationId: string; [WRITTEN_SHOT_IDS]?: string[] }[]; unchanged: string[];
+          };
+          const revised = await Promise.all(edit.revised.map(row => withLanding(row, row.operationId, row[WRITTEN_SHOT_IDS] ?? [], currentLease.projectId)));
+          return { ok: true, result: revised.length === 1 && !edit.unchanged.length ? revised[0] : { revised, unchanged: edit.unchanged } };
+        }
         if (storyboardTarget?.shotIds) {
           const allowed = storyboardTarget.shotIds;
           if (capability === 'plan' && (!changed.length || changed.some(id => typeof id !== 'string' || !allowed.includes(id)))) {
@@ -611,18 +631,8 @@ export function createPiGenerationTransportAdapter(
             policyDecisionAttempt = undefined;
             if (decided) return { ok: true, result: decided };
           }
-          if ((capability === "create" || capability === "plan" || capability === "extend") && deps.draftLanding && addressed) {
-            const landing = await deps.draftLanding(currentLease.projectId, addressed);
-            if (landing && result && typeof result === "object" && !Array.isArray(result)) {
-              let receipt = landing;
-              if (landing.state === "placed" && landing.editEffects) {
-                const { editEffects, ...placement } = landing;
-                const single = landing.shotCount === 1 && changed.length === 1 && changed[0] === undefined;
-                const current = readEditEffects(editEffects, single ? undefined : new Set(changed));
-                receipt = current.length ? { ...placement, editEffects: current } : placement;
-              }
-              return { ok: true, result: { ...result as Record<string, unknown>, [DRAFT_CANVAS_LANDING_KEY]: receipt } };
-            }
+          if (capability === "create" || capability === "plan" || capability === "extend") {
+            return { ok: true, result: await withLanding(result, addressed, changed, currentLease.projectId), silent: false };
           }
           return { ok: true, result, silent: capability === "context" || capability === "read" };
       } catch (error) {

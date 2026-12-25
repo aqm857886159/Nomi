@@ -144,7 +144,7 @@ export function canvasLandingOperationId(runId: string): string {
 /**
  * 这一镜落到画布上的标签。
  *
- * 优先用**模型自己拟的标题**（`draft_shots` 的 `title`，如「日落前的一分钟」）。以前这里读不到它：
+ * 优先用**模型自己拟的标题**（`add_shots` 的 `title`，如「日落前的一分钟」）。以前这里读不到它：
  * 动词收下了，翻译层扔了，草稿信封没有装它的口袋，于是主进程只能自己编一个「镜头 N」。
  *
  * 编不出来时**返回空**，让渲染层用它那份带 zh/en 的 i18n 兜底

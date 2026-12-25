@@ -1,3 +1,4 @@
+import type { ShotAddress } from '../../../../electron/shared/agentCapabilities/generationPlanSchemas'
 import { planAnchorSchema, planShotSchema, storyboardPlanSchema } from '../../../../electron/shared/storyboard/storyboardPlanSchema'
 import { patchStoryboardSubject, storyboardRows, storyboardPatchBasis, type SavedStoryboardRows, type StoryboardPatchRead } from '../../../../electron/shared/storyboard/storyboardSubjectAdapter'
 import {
@@ -58,12 +59,26 @@ function findDocumentDesign(documentId: string, designId: string) {
 }
 
 /** Check the request's named design against the live document before routing a command without a Run. */
-export function hasAgentStoryboardDesign(data: Record<string, unknown>): boolean {
-  const { documentId, designId } = targetDocument(data.projectId, data.documentId, data.designId)
+export function hasAgentStoryboardDesign(data: Record<string, unknown>): boolean | ShotAddress[] {
   assertProject(data.projectId as string)
   const store = useWorkbenchStore.getState()
+  if (data.inspectTargets === true) {
+    return store.workbenchDocuments.flatMap(({ id }) => (!data.documentId || id === data.documentId ? store.storyboardDesignsByDocumentId[id] ?? [] : []).flatMap(({ id: operationId, plan }) => {
+      if (data.designId && data.designId !== operationId) return []
+      const ids = [...plan.anchors.map(a => a.id), ...plan.shots.map(stableShotId)]
+      return storyboardRows(plan, ids).map(row => ({ operationId, sourceDocumentId: id, title: row.saved.title,
+        shotId: row.saved.shotId, nodeIds: rowNodes(operationId, row) }))
+    }))
+  }
+  const { documentId, designId } = targetDocument(data.projectId, data.documentId, data.designId)
   return store.workbenchDocuments.some(document => document.id === documentId)
     && Boolean(findDocumentDesign(documentId, designId))
+}
+
+function rowNodes(designId: string, row: ReturnType<typeof storyboardRows>[number]) {
+  const { nodes } = useGenerationCanvasStore.getState()
+  return (row.kind === 'shot' ? [findShotNode(nodes, designId, row.shot), findShotKeyframeNode(nodes, designId, row.shot)]
+    : [findAnchorNode(nodes, designId, row.anchor)]).flatMap(node => node ? [node.id] : [])
 }
 
 type SavedRows = { savedRows: SavedStoryboardRows }
@@ -127,7 +142,7 @@ function applyOneStoryboardPatch(
 }
 
 /** 改一份 Agent 方案里的一镜或多镜（批量路径在副本上全量校验通过后单次写回，任一镜失败则整批零落盘、零 undo）。方案不存在就拒——绝不「顺手新建一份」。 */
-export function patchAgentStoryboardDesign(data: Record<string, unknown>): ({ status: 'saved'; shotId: string } & EditReceipt) | ShotNotFoundReply | StoryboardRejectedReply | BatchPatchReply | StoryboardPatchRead {
+export function patchAgentStoryboardDesign(data: Record<string, unknown>): ({ status: 'saved'; shotId: string } & EditReceipt) | ShotNotFoundReply | StoryboardRejectedReply | BatchPatchReply | StoryboardPatchRead | { status: 'validated' } {
   const { documentId, designId } = targetDocument(data.projectId, data.documentId, data.designId)
   assertProject(data.projectId as string)
   const store = useWorkbenchStore.getState()
@@ -144,11 +159,7 @@ export function patchAgentStoryboardDesign(data: Record<string, unknown>): ({ st
   const graph = useGenerationCanvasStore.getState()
   const effects = (after: StoryboardPlan, shotIds: string[]): EditReceipt => {
     const rows = storyboardRows(after, shotIds)
-    const bindings = rows.flatMap(row => {
-      const nodes = row.kind === 'shot' ? [findShotNode(graph.nodes, designId, row.shot), findShotKeyframeNode(graph.nodes, designId, row.shot)]
-        : [findAnchorNode(graph.nodes, designId, row.anchor)]
-      return nodes.flatMap(node => node ? [{ shotId: row.saved.shotId, nodeId: node.id }] : [])
-    })
+    const bindings = rows.flatMap(row => rowNodes(designId, row).map(nodeId => ({ shotId: row.saved.shotId, nodeId })))
     const editEffects = generationEditEffects(data.projectId as string, bindings, graph, { before: design.plan, after })
     return { savedRows: rows.map(row => row.saved), ...(editEffects.length ? { editEffects } : {}) }
   }
@@ -177,6 +188,7 @@ export function patchAgentStoryboardDesign(data: Record<string, unknown>): ({ st
       shotIds.push(shotId)
     }
     if (failures.length > 0) return { status: 'batch-failed', failures }
+    if (data.validateOnly === true) return explainRejection(workingPlan) ?? { status: 'validated' }
     if (!store.setStoryboardPlan(workingPlan, documentId, designId, true)) {
       const rejected = explainRejection(workingPlan)
       if (rejected) return rejected

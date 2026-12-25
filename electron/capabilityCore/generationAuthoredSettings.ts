@@ -22,6 +22,8 @@ export type DraftParameterAdjustment = Readonly<{
   max?: number;
   reason: string;
 }>;
+/** Hold validated edits until every addressed draft has been checked. */
+export type DraftStage = (apply: (saved: (shotId: string) => void) => Promise<DraftSettingReceipt & Record<string, unknown>>) => void;
 export type DraftSettingReceipt = {
   [WRITTEN_SHOT_IDS]?: readonly string[];
   editEffects?: readonly GenerationEditEffect[];

@@ -37,8 +37,8 @@ describe('T4 automatic trajectory', () => {
   })
 
   it('分镜里合法的提示词仍按同意开关附带，失败只记录字段名', () => {
-    const input: TrajectoryTurnInput = { ...turn, tools: [{ ...turn.tools[0]!, name: 'draft_shots',
-      arguments: { shots: [{ prompt: 'close-up', parameters: { generate_audio: true } }] },
+    const input: TrajectoryTurnInput = { ...turn, tools: [{ ...turn.tools[0]!, name: 'add_shots',
+      arguments: { media: 'video', shots: [{ prompt: 'close-up' }], options: [{ name: 'generate_audio', value: 'true' }] },
       issues: ['shots.0.parameters.generate_audio'] }] }
     const enabled = projectTrajectorySubmission(input, true)
     expect(enabled.steps[0]?.issues).toEqual(['generate_audio'])
@@ -51,8 +51,8 @@ describe('T4 automatic trajectory', () => {
       const field = mode === 'misspelt' ? name + 'x' : name
       const failed = mode !== 'correct'
       const input: TrajectoryTurnInput = { ...turn, prompt: 'Use ' + name, response: field + ' changed',
-        tools: [{ name: 'draft_shots', toolCallId: 's', failed,
-          arguments: { shots: [{ prompt: 'close-up', parameters: { [field]: mode === 'out_of_range' ? 500 : 2 } }] },
+        tools: [{ name: 'add_shots', toolCallId: 's', failed,
+          arguments: { media: 'video', shots: [{ prompt: 'close-up' }], options: [{ name: field, value: mode === 'out_of_range' ? '500' : '2' }] },
           issues: failed ? ['shots.0.parameters.' + field] : [],
           resultSummary: 'Setting ' + name + ' = 2', durationMs: 40 }] }
       for (const content of [true, false]) {
@@ -68,8 +68,11 @@ describe('T4 automatic trajectory', () => {
     const key = '自设的电影镜头张力'
     const encoded = JSON.stringify({ [key]: 2 })
     const cases = [
-      { name: 'draft_shots', arguments: { shots: [{ parameters: encoded }] } },
-      { name: 'draft_shots', arguments: JSON.stringify({ shots: [{ parameters: { [key]: 2 } }] }) },
+      { name: 'add_shots', arguments: { shots: [{ parameters: encoded }] } },
+      { name: 'add_shots', arguments: JSON.stringify({ shots: [{ parameters: { [key]: 2 } }] }) },
+      { name: 'add_anchors', arguments: { anchors: [{ kind: 'prop', title: 'cup', prompt: 'p' }], options: [{ name: key, value: '1' }] } },
+      { name: 'update_shots', arguments: { items: [{ shotId: 's', reset: [key] }] } },
+      { name: 'update_shots', arguments: { items: [{ shotId: 's', options: [{ name: key, value: '1' }] }] } },
       { name: 'list_models', arguments: { kind: 'video' } },
     ]
     for (const data of cases) {

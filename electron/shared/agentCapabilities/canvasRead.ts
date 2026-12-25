@@ -86,7 +86,7 @@ const canvasReadNodeSchema = z
         issueCount: z.number().int().nonnegative(),
         preview: z.enum(DIRECTOR_PREVIEW_STATUSES),
         previewTargetNodeId: trimmedNonEmptyStringSchema.optional(),
-        /** 预演就绪后在项目素材库里的 id（`draft_shots` 的 references 收它）。 */
+        /** 预演就绪后在项目素材库里的 id（`add_shots` 的 references 收它）。 */
         previewAssetId: trimmedNonEmptyStringSchema.optional(),
       })
       .strict()

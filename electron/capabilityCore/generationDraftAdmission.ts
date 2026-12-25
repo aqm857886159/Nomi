@@ -21,7 +21,7 @@ import type { ResolvedModelName } from "../shared/agentCapabilities/modelHandle"
 import { generationTaskReference } from "../shared/agentCapabilities/taskReference";
 import type { VideoModelCandidate } from "../shared/videoCapabilities/recommendation";
 import type { GenerationDefaultTaskKind } from "../shared/contracts/generationModelDefaultsContract";
-import { referenceDemandForRole, type ReferenceDemand } from "../shared/canvas/edgeAdmission";
+import { referenceDemandForRole } from "../shared/canvas/edgeAdmission";
 import type { ProjectAgentApprovalPolicy } from "../shared/agentCapabilities/capabilityApprovalPolicy";
 import type { GenerationInvocationContext } from "../shared/agentCapabilities/generationInvocationContext";
 import type { GenerationOperationStore } from "./generationOperationTypes";
@@ -30,27 +30,6 @@ import type { GenerationOperationStore } from "./generationOperationTypes";
 function anchorKindOfDraft(shot: Pick<GenerationOperationDraftShot, "role" | "storyboard">): VisualAnchorKind | undefined {
   if (shot.role !== "anchor") return undefined;
   return visualAnchorKindOfPlan(shot.storyboard) ?? undefined;
-}
-
-/** 同计划里 `storyboard.anchorIds` 引用的非文本锚点折算成参考输入需求（供显式 `modeId` 准入与改稿共用）。 */
-function anchorReferenceDemandsForShot(
-  shot: Pick<GenerationOperationDraftShot, "storyboard"> | undefined,
-  planShots: readonly GenerationOperationDraftShot[],
-): ReferenceDemand[] {
-  const anchorIds = shot?.storyboard?.anchorIds;
-  if (!anchorIds?.length) return [];
-  const anchorsById = new Map(
-    planShots.filter((item) => item.role === "anchor").map((item) => [item.shotId, item] as const),
-  );
-  const demands: ReferenceDemand[] = [];
-  for (const anchorId of anchorIds) {
-    const anchor = anchorsById.get(anchorId);
-    if (!anchor || anchor.storyboard?.carrier === "text") continue;
-    const mode = anchor.candidate.mode.toLowerCase();
-    const asset = mode.includes("audio") ? "audio" : mode.includes("video") ? "video" : "image";
-    demands.push(referenceDemandForRole(undefined, asset));
-  }
-  return demands;
 }
 
 type DraftRegistry = Pick<ModuleRegistry, "resolve"> & Partial<Pick<ModuleRegistry, "snapshot">>;
@@ -114,7 +93,8 @@ export function createDraftAdmission(deps: DraftAdmissionDependencies) {
         const { candidate, storyboard, ...receipt } = normalizeAuthoredCandidate(shot.candidate, registry, deps.videoModelCandidates, undefined, {
           role: shot.role, storyboard: shot.storyboard,
           resolveAsset: assetId => deps.resolveAssetReferenceIdentity?.(projectId, assetId),
-          extraReferenceDemands: anchorReferenceDemandsForShot(shot, allShots),
+          // 已保存的锚只留 anchorKind。和落地连边用同一批视觉锚，文字说明不能填图片槽。
+          extraReferenceDemands: shot.role === "anchor" ? [] : shot.anchorIds?.map(() => referenceDemandForRole(undefined, "image")),
         });
         admitShotIdentity(candidate, registry, shot.role);
         admitDraftParameters(candidate, registry);

@@ -77,7 +77,7 @@ describe('turn generation hold through the desktop tools', () => {
   const operationId = 'drafts6'
   const durations = () => new Map(Array.from({ length: 6 }, (_, i) => [`shot-${i + 1}`, 5]))
   const patches = [...durations().keys()].map(shotId => ({
-    id: `patch-${shotId}`, name: 'draft_shots', arguments: { operationId, shots: [{ shotId, durationSec: 8 }] },
+    id: `patch-${shotId}`, name: 'update_shots', arguments: { operationId, items: [{ shotId, durationSec: 8 }] },
   }))
   const generate = (shotIds?: string[], id = 'generate-shots') => ({
     id, name: 'generate', arguments: { operationId, ...(shotIds ? { shotIds } : {}) },
@@ -92,8 +92,8 @@ describe('turn generation hold through the desktop tools', () => {
     f.input.context = () => active
     const submit = vi.fn()
     const transport = vi.fn(async (wire: RuntimeToolCall) => {
-      const args = wire.args as { operation: string; shotId?: string; patch?: { parameters: { duration: number } } }
-      if (args.operation === 'patch') saved.set(args.shotId!, args.patch!.parameters.duration)
+      const args = wire.args as { operation: string; items: Array<{ shotId: string; patch: { parameters: { duration: number } } }> }
+      if (args.operation === 'patch') for (const { shotId, patch } of args.items) saved.set(shotId, patch.parameters.duration)
       if (args.operation === 'present') {
         submit(wire.args)
         return { ok: true as const, result: { spendDecision: { decidedBy: 'policy:full_auto' } } }
@@ -147,7 +147,7 @@ describe('turn generation hold through the desktop tools', () => {
     },
   )
 
-  it('keeps the system prompt byte-identical on held turns and carries the hold reminder in draft_shots tool receipts', async () => {
+  it('keeps the system prompt byte-identical on held turns and carries the hold reminder in update_shots tool receipts', async () => {
     type RequestBody = { messages: Array<{ role: string; content: string }> }
     const systemOf = (requests: Array<{ body: unknown }>) =>
       requests.map(req => (req.body as RequestBody).messages.find(m => m.role === 'system')?.content)
@@ -290,9 +290,9 @@ describe('deferred desktop domain authority', () => {
     expect(await f.execute(value)).toMatchObject({ ok: true })
   })
   it('does not lose a delayed generation owner, and never falls back to another runtime', async () => {
-    // 动词名是 20 动词面的 `draft_shots`（旧的 `nomi_generation_status` 已退役），它是写动词，
+    // 动词名是 20 动词面的 `add_shots`（旧的 `nomi_generation_status` 已退役），它是写动词，
     // 所以先过 prepare/approve 才轮到生成域。
-    const f = setup(), value = call('draft_shots', { shots: [{ prompt: 'test shot' }] })
+    const f = setup(), value = call('add_shots', { media: 'image', shots: [{ prompt: 'test shot' }] })
     await f.assembly.toolLifecycle.prepare(value, signal)
     await f.assembly.toolLifecycle.approved(value, f.record)
     // 2026-09-14（#785）：不再是一个光秃秃的 code。模型看到的是常驻生成面此刻的**相**（还在起 /
@@ -556,12 +556,12 @@ describe('generate × 3D-BOX 预演闸', () => {
     expect(outcome.failure?.message).toContain('could not check')
   })
 
-  it('preview ready but the draft does not carry it → no card, the model is told exactly which asset to add with draft_shots', async () => {
+  it('preview ready but the draft does not carry it → no card, the model is told exactly which asset to add with update_shots', async () => {
     const { outcome, generation } = await run(async () => [{ nodeId: 'node-v1', shotId: 'shot-1', reason: 'not_referenced' as const, previewAssetId: 'asset-preview-1' }])
     expect(generation.tryExecute).not.toHaveBeenCalled()
     expect(outcome.failure?.code).toBe('director_preview_pending')
     expect(outcome.failure?.message).toContain('shot shot-1 needs preview asset asset-preview-1')
-    expect(outcome.failure?.message).toContain('draft_shots')
+    expect(outcome.failure?.message).toContain('update_shots')
     expect(outcome.failure?.message).toContain('nothing was spent')
   })
 
@@ -584,7 +584,7 @@ describe('generate × 3D-BOX 预演闸', () => {
     expect(generation.tryExecute).not.toHaveBeenCalled()
     expect(outcome.failure?.code).toBe('director_preview_pending')
     expect(outcome.failure?.message).toContain('shot shot-1 is 6s but that shot would be generated as 8s')
-    expect(outcome.failure?.message).toContain('draft_shots')
+    expect(outcome.failure?.message).toContain('update_shots')
     expect(outcome.failure?.message).toContain('stage_shot')
     expect(outcome.failure?.message).toContain('nothing was spent')
   })

@@ -312,7 +312,13 @@ describe('文稿分镜方案批量改镜的原子性（零半截脏写、单次�
         { shotId: 'shot-2', patch: { prompt: 'Clean 2', parameters: { duration: 5 } } },
       ],
     })
-    expect(saved).toEqual({ status: 'saved', shotIds: ['shot-1', 'shot-2'] })
+    expect(saved).toEqual({
+      status: 'saved', shotIds: ['shot-1', 'shot-2'],
+      savedRows: [1, 2].map(index => ({
+        index, shotId: `shot-${index}`, role: 'shot', title: `Clean ${index}`,
+        aspect: '16:9', durationSec: 5, parameters: { duration: 5 }, anchors: 0, references: 0,
+      })),
+    })
     expect(spy).toHaveBeenCalledTimes(1)
     expect(designs()[0]!.plan.shots.map((s) => [s.prompt, s.durationSec])).toEqual([
       ['Clean 1', 5],

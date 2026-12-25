@@ -42,6 +42,8 @@ export function createInMemoryGenerationOperationStore(): GenerationOperationSto
       return operation;
     },
     read,
+    canvasShots: projectId => [...operations.values()].flatMap(op => op.projectId !== projectId || op.sourceDocumentId ? []
+      : (op.shots ?? [{ shotId: op.candidate.candidateId, title: undefined }]).map(({ shotId, title }) => ({ operationId: op.operationId, shotId, title, nodeIds: [] }))),
     append(current, additions, now) {
       const { projectId, operationId } = current;
       if (current !== read(projectId, operationId) || current.sourceDocumentId) throw new Error("generation_revision_required");
