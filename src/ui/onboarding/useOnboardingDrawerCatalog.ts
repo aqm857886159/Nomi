@@ -1,6 +1,5 @@
 import React from 'react'
 import { useTranslation } from 'react-i18next'
-import { confirmDialog } from '../../design'
 import type { Mapping } from '../../../electron/catalog/types'
 import { getDesktopBridge } from '../../desktop/bridge'
 import type { IntegrationHandoff } from '../../desktop/onboardingBridgeTypes'
@@ -13,7 +12,10 @@ import {
   type ModelSettingsPage,
   type SelfCheckReturnOrigin,
 } from './modelSettingsNavigation'
-import type { SelfCheckBackPayload } from './IntegrationSelfCheckPanel'
+import type { DesktopHttpCertificationRun } from '../../desktop/onboardingBridgeTypes'
+import { isAdapterRunTerminal } from './adapterVerificationViewModel'
+import type { CertificationIntentKey } from './certificationIntentKey'
+import { CertificationUiError, certificationFailureMessage } from './certificationFailureMessage'
 import type { DreaminaStatus } from './DreaminaMemberCard'
 import type { ChipModel } from './ModelChipGroups'
 import { projectModelSettingsCatalog } from './modelSettingsCatalogProjection'
@@ -396,21 +398,13 @@ export function useIntegrationHandoffs(
 export function useIntegrationHandoffNavigation({
   page,
   integrationHandoffs,
-  models,
-  vendorMeta,
   setNavigation,
-  setIntegrationHandoffs,
   reloadIntegrationHandoffs,
-  refresh,
 }: {
   page: ModelSettingsPage
   integrationHandoffs: readonly IntegrationHandoff[]
-  models: readonly ChipModel[]
-  vendorMeta: ReadonlyMap<string, OnboardingVendorMeta>
   setNavigation: React.Dispatch<React.SetStateAction<ModelSettingsNavigation>>
-  setIntegrationHandoffs: React.Dispatch<React.SetStateAction<IntegrationHandoff[]>>
   reloadIntegrationHandoffs: () => Promise<void>
-  refresh: () => void
 }) {
   const selfCheckReturnOriginRef = React.useRef<SelfCheckReturnOrigin | null>(null)
   const workflowOpenRequestRef = React.useRef(0)
@@ -442,29 +436,6 @@ export function useIntegrationHandoffNavigation({
     [reloadIntegrationHandoffs, setNavigation],
   )
 
-  const leaveIntegrationSelfCheck = React.useCallback(
-    ({ modelKey, baseUrl, requestId }: SelfCheckBackPayload) => {
-      setIntegrationHandoffs((cur) => cur.filter((item) => item.requestId !== requestId))
-      const origin = selfCheckReturnOriginRef.current
-      const workflowRequestId = ++workflowOpenRequestRef.current
-      const vendors = [...vendorMeta.entries()].map(([vendorKey, meta]) => ({ vendorKey, baseUrl: meta.baseUrl }))
-      setNavigation((cur) =>
-        resolveSelfCheckBackNavigation(cur, {
-          origin,
-          sessionModelKey: modelKey,
-          sessionBaseUrl: baseUrl,
-          models,
-          vendors,
-          requestId: workflowRequestId,
-        }),
-      )
-      selfCheckReturnOriginRef.current = null
-      void reloadIntegrationHandoffs()
-      refresh()
-    },
-    [models, vendorMeta, setIntegrationHandoffs, reloadIntegrationHandoffs, refresh, setNavigation],
-  )
-
   const clearReturnOrigin = React.useCallback(() => {
     selfCheckReturnOriginRef.current = null
   }, [])
@@ -474,9 +445,86 @@ export function useIntegrationHandoffNavigation({
   )
 
   return {
+    selfCheckReturnOriginRef,
+    workflowOpenRequestRef,
     verificationHandoff,
     openVerificationHandoff,
-    leaveIntegrationSelfCheck,
     clearReturnOrigin,
   }
 }
+
+export async function executeModelAdaptation({
+  model,
+  adapt,
+  adapterRuns,
+  adaptationIntentKey,
+  confirmConsent,
+  openPage,
+  recordAdapterRun,
+  refresh,
+  reportError,
+  setAdaptStartingModel,
+  t,
+}: {
+  model: ChipModel
+  adapt: NonNullable<NonNullable<ReturnType<typeof getDesktopBridge>>['onboarding']>['httpCertificationStartExisting'] | undefined
+  adapterRuns: readonly DesktopHttpCertificationRun[]
+  adaptationIntentKey: CertificationIntentKey
+  confirmConsent: () => Promise<boolean>
+  openPage: (next: Exclude<ModelSettingsPage, { type: 'home' }>) => void
+  recordAdapterRun: (run: DesktopHttpCertificationRun) => void
+  refresh: () => void
+  reportError: (reason: string, message: string) => void
+  setAdaptStartingModel: React.Dispatch<React.SetStateAction<string | null>>
+  t: (key: string) => string
+}): Promise<void> {
+  reportError('adaptation', '')
+  const alreadyRunning = adapterRuns.find(
+    (run) =>
+      run.vendorKey === model.vendorKey &&
+      run.selectedModelKeys.includes(model.modelKey) &&
+      !isAdapterRunTerminal(run.stage),
+  )
+  if (alreadyRunning) {
+    openPage({ type: 'verification', runId: alreadyRunning.id })
+    return
+  }
+  if (!adapt) {
+    reportError('adaptation', t('onboardingProviders.workspace.adapter.unavailable'))
+    return
+  }
+  if (!(await confirmConsent())) return
+  const identity = `${model.vendorKey}/${model.modelKey}`
+  setAdaptStartingModel(identity)
+  try {
+    const result = await adapt({
+      entryPoint: 'manual-ui',
+      idempotencyKey: adaptationIntentKey.for({
+        action: 'start',
+        vendorKey: model.vendorKey,
+        models: [{ modelKey: model.modelKey, kind: model.kind }],
+      }),
+      vendorKey: model.vendorKey,
+      models: [{ modelKey: model.modelKey, labelZh: model.labelZh, kind: model.kind }],
+    })
+    if (!result.ok) {
+      adaptationIntentKey.rotate()
+      throw new CertificationUiError(result.code)
+    }
+    adaptationIntentKey.rotate()
+    recordAdapterRun(result.run)
+    refresh()
+    openPage({ type: 'verification', runId: result.run.id })
+  } catch (error) {
+    reportError(
+      'adaptation',
+      error instanceof CertificationUiError
+        ? certificationFailureMessage(t, error.code)
+        : t('modelSetup.saveFailedHint'),
+    )
+  } finally {
+    setAdaptStartingModel((current) => (current === identity ? null : current))
+  }
+}
+
+export { resolveSelfCheckBackNavigation }

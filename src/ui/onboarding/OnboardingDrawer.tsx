@@ -21,9 +21,8 @@ import { useAntigravityModelWorkspace } from './useAntigravityModelWorkspace'
 import { getAntigravityModelVariant } from '../../../electron/shared/antigravityModelVariants'
 import { ANTIGRAVITY_VENDOR_KEY } from '../../../electron/shared/antigravity'
 import { projectOnboardingConnections } from './onboardingDrawerConnections'
-import { getDesktopBridge } from '../../desktop/bridge'
-import type { DesktopHttpCertificationRun } from '../../desktop/onboardingBridgeTypes'
 import { confirmDialog } from '../../design'
+import type { DesktopHttpCertificationRun } from '../../desktop/onboardingBridgeTypes'
 import { notify } from '../notificationPolicy'
 import {
   ConnectionWorkspacePage,
@@ -42,7 +41,8 @@ import { useProviderAdapterTasks } from './useProviderAdapterTasks'
 import { adapterRunsRequiringCatalogRefresh } from './adapterTaskVisibility'
 import { isAdapterRunTerminal } from './adapterVerificationViewModel'
 import { useModelSettingsPageFocus } from './useModelSettingsPageFocus'
-import { useIntegrationHandoffNavigation, useIntegrationHandoffs, useOnboardingCatalogActions, useOnboardingDrawerCatalog } from './useOnboardingDrawerCatalog'
+import { getDesktopBridge } from '../../desktop/bridge'
+import { executeModelAdaptation, resolveSelfCheckBackNavigation, useIntegrationHandoffNavigation, useIntegrationHandoffs, useOnboardingCatalogActions, useOnboardingDrawerCatalog } from './useOnboardingDrawerCatalog'
 import { DREAMINA_CONNECTION_KEY } from './onboardingDrawerConstants'
 import { canConfigureModelRequestScript } from './modelRequestScriptAvailability'
 import { ModelSettingsHome } from './ModelSettingsHome'
@@ -69,7 +69,7 @@ import {
 import { useModelPageRequest, type ModelPageRequest } from './useModelPageRequest'
 import { CertificationIntentKey } from './certificationIntentKey'
 import { CertificationUiError, certificationFailureMessage } from './certificationFailureMessage'
-import { IntegrationSelfCheckPanel, type IntegrationVerificationHandoff } from './IntegrationSelfCheckPanel'
+import { IntegrationSelfCheckPanel, type IntegrationVerificationHandoff, type SelfCheckBackPayload } from './IntegrationSelfCheckPanel'
 import { translateModelDisplayText } from '../../i18n/modelDisplayText'
 
 export function OnboardingDrawer({ pageRequest = null, dataSourceRequested = false }: { pageRequest?: ModelPageRequest; dataSourceRequested?: boolean } = {}): JSX.Element {
@@ -113,17 +113,20 @@ export function OnboardingDrawer({ pageRequest = null, dataSourceRequested = fal
   } = useOnboardingDrawerCatalog()
   const { integrationHandoffs, assistedSession, setIntegrationHandoffs, reloadIntegrationHandoffs, refreshAfterIntegrationVerification } =
     useIntegrationHandoffs(loaded, refresh, openPage)
-  const { verificationHandoff, openVerificationHandoff, leaveIntegrationSelfCheck, clearReturnOrigin } =
-    useIntegrationHandoffNavigation({
-      page,
-      integrationHandoffs,
-      models,
-      vendorMeta,
-      setNavigation,
-      setIntegrationHandoffs,
-      reloadIntegrationHandoffs,
-      refresh,
-    })
+  const { selfCheckReturnOriginRef, workflowOpenRequestRef, verificationHandoff, openVerificationHandoff, clearReturnOrigin } =
+    useIntegrationHandoffNavigation({ page, integrationHandoffs, setNavigation, reloadIntegrationHandoffs })
+  const leaveIntegrationSelfCheck = React.useCallback(({ modelKey, baseUrl, requestId }: SelfCheckBackPayload) => {
+    setIntegrationHandoffs((cur) => cur.filter((item) => item.requestId !== requestId))
+    const origin = selfCheckReturnOriginRef.current
+    const workflowRequestId = ++workflowOpenRequestRef.current
+    const vendors = [...vendorMeta.entries()].map(([vendorKey, meta]) => ({ vendorKey, baseUrl: meta.baseUrl }))
+    setNavigation((cur) => resolveSelfCheckBackNavigation(cur, {
+      origin, sessionModelKey: modelKey, sessionBaseUrl: baseUrl, models, vendors, requestId: workflowRequestId,
+    }))
+    selfCheckReturnOriginRef.current = null
+    void reloadIntegrationHandoffs()
+    refresh()
+  }, [models, vendorMeta, selfCheckReturnOriginRef, workflowOpenRequestRef, setIntegrationHandoffs, reloadIntegrationHandoffs, refresh])
   const [selectedVariants, setSelectedVariants] = React.useState<Record<string, string>>({})
   const antigravitySession = useAntigravitySettings(
     'vendorKey' in page && page.vendorKey === ANTIGRAVITY_VENDOR_KEY,
@@ -197,63 +200,24 @@ export function OnboardingDrawer({ pageRequest = null, dataSourceRequested = fal
   }, [adapterRuns, refresh])
 
   const startModelAdaptation = React.useCallback(
-    async (model: ChipModel): Promise<void> => {
-      reportError('adaptation', '')
-      const alreadyRunning = adapterRuns.find(
-        (run) =>
-          run.vendorKey === model.vendorKey &&
-          run.selectedModelKeys.includes(model.modelKey) &&
-          !isAdapterRunTerminal(run.stage),
-      )
-      if (alreadyRunning) {
-        openPage({ type: 'verification', runId: alreadyRunning.id })
-        return
-      }
-      const adapt = getDesktopBridge()?.onboarding?.httpCertificationStartExisting
-      if (!adapt) {
-        reportError('adaptation', t('onboardingProviders.workspace.adapter.unavailable'))
-        return
-      }
-      const confirmed = await confirmDialog({
-        title: t('onboardingProviders.workspace.adapter.consentTitle'),
-        message: t('onboardingProviders.workspace.adapter.consentMessage'),
-        confirmLabel: t('onboardingProviders.workspace.adapter.consentConfirm'),
-      })
-      if (!confirmed) return
-      const identity = `${model.vendorKey}/${model.modelKey}`
-      setAdaptStartingModel(identity)
-      try {
-        const result = await adapt({
-          entryPoint: 'manual-ui',
-          idempotencyKey: adaptationIntentKey.current.for({
-            action: 'start',
-            vendorKey: model.vendorKey,
-            models: [{ modelKey: model.modelKey, kind: model.kind }],
-          }),
-          vendorKey: model.vendorKey,
-          models: [
-            {
-              modelKey: model.modelKey,
-              labelZh: model.labelZh,
-              kind: model.kind,
-            },
-          ],
-        })
-        if (!result.ok) {
-          adaptationIntentKey.current.rotate()
-          throw new CertificationUiError(result.code)
-        }
-        adaptationIntentKey.current.rotate()
-        recordAdapterRun(result.run)
-        refresh()
-        openPage({ type: 'verification', runId: result.run.id })
-      } catch (error) {
-        reportError('adaptation', error instanceof CertificationUiError
-          ? certificationFailureMessage(t, error.code) : t('modelSetup.saveFailedHint'))
-      } finally {
-        setAdaptStartingModel((current) => (current === identity ? null : current))
-      }
-    },
+    (model: ChipModel): Promise<void> =>
+      executeModelAdaptation({
+        model,
+        adapt: getDesktopBridge()?.onboarding?.httpCertificationStartExisting,
+        adapterRuns,
+        adaptationIntentKey: adaptationIntentKey.current,
+        confirmConsent: () => confirmDialog({
+          title: t('onboardingProviders.workspace.adapter.consentTitle'),
+          message: t('onboardingProviders.workspace.adapter.consentMessage'),
+          confirmLabel: t('onboardingProviders.workspace.adapter.consentConfirm'),
+        }),
+        openPage,
+        recordAdapterRun,
+        refresh,
+        reportError,
+        setAdaptStartingModel,
+        t,
+      }),
     [adapterRuns, openPage, recordAdapterRun, refresh, reportError, t],
   )
 
