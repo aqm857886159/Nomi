@@ -6,7 +6,9 @@ import { describe, expect, it } from 'vitest'
 import { createProductionRunRepository } from './productionRunRepository'
 import { createProductionRunService } from './productionRunService'
 import { approveLatestScript, approveLatestStoryboard, finishLegacyGenerationJobs, waitForProduction as waitFor } from './productionRunTestHelpers'
-import { buildQaRetryPlans, buildQaStageOutcome, adoptedGenerationShotNodeIds } from './productionQaVerdict'
+import { buildQaRetryPlans, buildQaStageOutcome, buildQaStagePatch, adoptedGenerationShotNodeIds } from './productionQaVerdict'
+import { createDriverOps } from './productionRunDriverOps'
+import type { ProductionRun } from './productionRunTypes'
 
 // W1.5 · 把审片接进 production run 路径②的 qa 阶段。
 // 方案：docs/plan/2026-08-19-w1-shot-verify-wiring.md §3「production run 路径②的对称落点」+ T10。
@@ -258,5 +260,126 @@ describe('buildQaStageOutcome / adoptedGenerationShotNodeIds（纯逻辑）', ()
       { shotNodeId: 'a', passed: false, flagged: [{ dimensionName: '身份', score: 2 }] },
     ])
     expect(atLimit[0]).toMatchObject({ eligible: false, blockedReason: 'attempt_limit' })
+  })
+
+  it('缺失预期镜头时补 unverified，绝不假报全部过检；且每条事件自带 shotNodeId 并去重', () => {
+    const outcome = buildQaStageOutcome(
+      {
+        reviewedShotIds: ['a'],
+        verdicts: [
+          { shotNodeId: 'a', status: 'passed', passed: true, shotTitle: '镜 A' },
+          { shotNodeId: 'a', status: 'flagged', passed: false, shotTitle: '重复 A' },
+        ],
+      },
+      ['a', 'b'],
+    )
+    expect(outcome.qaReport).toMatchObject({ total: 2, passedCount: 1, flaggedCount: 0, unverifiedCount: 1 })
+    expect(outcome.stageSummary).not.toContain('全部过检')
+    expect(outcome.stageSummary).toContain('未校验')
+    expect(outcome.events.map((e) => e.shotNodeId)).toEqual(['a', 'b'])
+    expect(outcome.events[1].summary).toContain('b：未校验')
+
+    const retryPatch = buildQaStagePatch(outcome, [{
+      shotNodeId: 'a', parentJobId: 'j1', retryCount: 1, retryReason: 'r', retryDirective: 'd', nextAttempt: 2, eligible: true,
+    }])
+    expect(retryPatch.status).toBe('running')
+    expect(retryPatch).toHaveProperty('completedAt', undefined)
+  })
+
+  it('driver 按 shotNodeId 配对重试事件，且在失败/重跑时清掉旧 qaReport/completedAt/qaSummary', async () => {
+    const makeRun = (qaStage: ProductionRun['stages'][number]): ProductionRun => ({
+      schemaVersion: 1, runId: 'r-qa', projectId: 'p1', revision: 1, status: 'running', stageId: 'generate',
+      playbook: { name: 'generation.single-shot', version: '1.0.0' }, origin: { host: 'codex' },
+      policy: { trustedHosts: ['codex'], allowedProviders: ['local'], allowedModels: ['m'], maxSpend: 10, maxAttemptsPerJob: 2, minimizeUploads: true },
+      budget: { currency: 'CNY', authorized: 10, reserved: 0, actual: 0, unsettled: 0, unknownInFlight: 0 },
+      planVersion: 1, snapshotCursor: 0,
+      stages: [
+        { stageId: 'generate', title: 'Generate', status: 'running', order: 1 },
+        qaStage,
+        { stageId: 'assemble', title: 'Assemble', status: 'pending', order: 3 },
+      ],
+      gates: [],
+      jobs: [
+        { jobId: 'j1', stageId: 'generate', status: 'adopted', attempt: 1, nodeId: 'shot-1', provider: 'local', model: 'm', idempotencyKey: 'k1', createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z' },
+        { jobId: 'j2', stageId: 'generate', status: 'adopted', attempt: 1, nodeId: 'shot-2', provider: 'local', model: 'm', idempotencyKey: 'k2', createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z' },
+      ],
+      artifacts: [
+        { artifactId: 'a1', stageId: 'generate', jobId: 'j1', kind: 'video', status: 'adopted', projectRelativePath: 'a1.mp4', createdAt: '2026-01-01T00:00:00.000Z' },
+        { artifactId: 'a2', stageId: 'generate', jobId: 'j2', kind: 'video', status: 'adopted', projectRelativePath: 'a2.mp4', createdAt: '2026-01-01T00:00:00.000Z' },
+      ],
+      generationPlan: {
+        operationId: 'r-qa', state: 'submitted', updatedAt: '2026-01-01T00:00:00.000Z',
+        candidate: { candidateId: 's1', revision: 1, moduleId: 'generation.single-shot', providerId: 'local', modelId: 'm', mode: 't2v', prompt: 'p', parameters: {}, references: [] },
+        shots: [
+          { shotId: 's1', nodeId: 'shot-1', candidate: { candidateId: 's1', revision: 1, moduleId: 'generation.single-shot', providerId: 'local', modelId: 'm', mode: 't2v', prompt: 'p', parameters: {}, references: [] }, updatedAt: '2026-01-01T00:00:00.000Z' },
+          { shotId: 's2', nodeId: 'shot-2', candidate: { candidateId: 's2', revision: 1, moduleId: 'generation.single-shot', providerId: 'local', modelId: 'm', mode: 't2v', prompt: 'p', parameters: {}, references: [] }, updatedAt: '2026-01-01T00:00:00.000Z' },
+        ],
+      },
+      createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z',
+    })
+
+    const runDriver = async (initial: ProductionRun, failVerify: boolean) => {
+      let state = initial
+      const verdicts: string[] = []
+      const stageSnapshots: ProductionRun['stages'][number][] = []
+      const ops = createDriverOps({
+        repository: { read: () => state, execute: () => ({ run: state, events: [] }) as never },
+        sleep: async () => {},
+        requireRun: () => state,
+        executeInternal: (_p, _r, current, type, payload) => {
+          if (type === 'qa.verdict') verdicts.push(String(payload.summary))
+          if (type === 'stage.upsert') {
+            const nextStage = payload.stage as ProductionRun['stages'][number]
+            state = { ...current, revision: current.revision + 1, stages: current.stages.map((s) => s.stageId === nextStage.stageId ? nextStage : s) }
+            if (nextStage.stageId === 'qa') stageSnapshots.push({ ...nextStage })
+          } else if (type === 'run.status') {
+            state = { ...current, revision: current.revision + 1, status: payload.status as ProductionRun['status'] }
+          } else if (type === 'qa.retry.schedule') {
+            state = { ...current, revision: current.revision + 1, jobs: [...current.jobs, payload.job as ProductionRun['jobs'][number]] }
+          } else {
+            state = { ...current, revision: current.revision + 1 }
+          }
+          return { run: state, events: [] }
+        },
+        requestRenderer: async (op) => {
+          if (op === 'production.verify-shots') {
+            if (failVerify) throw new Error('verify down')
+            // Duplicate shot-1 shifts array indexes relative to deduplicated outcome.events!
+            return {
+              reviewedShotIds: ['shot-1', 'shot-2'],
+              verdicts: [
+                { shotNodeId: 'shot-1', status: 'passed', passed: true, shotTitle: '镜 1' },
+                { shotNodeId: 'shot-1', status: 'passed', passed: true, shotTitle: '重复 1' },
+                { shotNodeId: 'shot-2', status: 'flagged', passed: false, shotTitle: '镜 2', flagged: [{ dimensionName: '身份', score: 2, reason: '换脸' }] },
+              ],
+            }
+          }
+          return { arranged: 2, total: 2 }
+        },
+        executeProductionExport: async () => ({ relativePath: 'exports/a.mp4', size: 1 }),
+        writeProjectJson: () => {},
+        localAssetPath: () => undefined,
+        projectRelativePath: (_p, raw) => String(raw),
+        stageValue: (run, stageId, patch) => ({ ...run.stages.find((s) => s.stageId === stageId)!, ...patch, stageId }),
+        reconcileProviderTask: async () => ({ status: 'failed' }),
+        inFlight: new Set(), reconciliationInFlight: new Set(), directionsInFlight: new Set(),
+      })
+      await ops.driveGeneration(state)
+      return { state, verdicts, stageSnapshots }
+    }
+
+    const staleStage: ProductionRun['stages'][number] = {
+      stageId: 'qa', title: 'QA', status: 'needs_attention', order: 2,
+      completedAt: '2026-01-01T00:00:00.000Z', qaSummary: '旧摘要',
+      qaReport: { total: 2, passedCount: 2, flaggedCount: 0, unverifiedCount: 0 },
+    }
+    const failed = await runDriver(makeRun(staleStage), true)
+    expect(failed.state.stages.find((s) => s.stageId === 'qa')).toMatchObject({ status: 'needs_attention', completedAt: undefined, qaReport: undefined })
+    expect(failed.stageSnapshots[0]).toMatchObject({ status: 'running', completedAt: undefined, qaSummary: undefined, qaReport: undefined })
+
+    const paired = await runDriver(makeRun(staleStage), false)
+    expect(paired.verdicts.find((m) => m.startsWith('镜 1'))).not.toContain('定向重滚')
+    expect(paired.verdicts.find((m) => m.startsWith('镜 2'))).toContain('已安排定向重滚')
+    expect(paired.state.stages.find((s) => s.stageId === 'qa')).toMatchObject({ status: 'running', completedAt: undefined })
   })
 })

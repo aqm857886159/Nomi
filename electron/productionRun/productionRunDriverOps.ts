@@ -156,20 +156,26 @@ export function createDriverOps(deps: DriverOpsDeps): DriverOps {
     if (verificationFailed && isSemanticMultiShotRun(current)) {
       current = requireRun(projectId, runId)
       current = executeInternal(projectId, runId, current, 'stage.upsert', {
-        stage: stageValue(current, 'qa', { status: 'needs_attention', qaSummary: '审片服务不可用，未继续组装；请重试审片' }),
+        stage: stageValue(current, 'qa', {
+          status: 'needs_attention',
+          completedAt: undefined,
+          qaSummary: '审片服务不可用，未继续组装；请重试审片',
+          qaReport: undefined,
+        }),
       }, `driver-${runId}-qa-attention-${current.revision}`).run
       if (current.status === 'running') {
         current = executeInternal(projectId, runId, current, 'run.status', { status: 'needs_attention', reason: 'failed' }, `driver-${runId}-qa-attention-run-${current.revision}`).run
       }
       return current
     }
-    const outcome = buildQaStageOutcome(shotNodeIds.length === 0 ? { skipped: true, skipReason: '本次没有可审片的已生成镜头' } : response)
+    const outcome = buildQaStageOutcome(
+      shotNodeIds.length === 0 ? { skipped: true, skipReason: '本次没有可审片的已生成镜头' } : response,
+      shotNodeIds,
+    )
     current = requireRun(projectId, runId)
     const retryPlans = Array.isArray(response?.verdicts) ? buildQaRetryPlans(current, response.verdicts) : []
-    let verdictIndex = 0
-    for (const event of outcome.events) {
-      const verdict = response?.verdicts?.[verdictIndex]
-      const retry = verdict ? retryPlans.find((plan) => plan.shotNodeId === verdict.shotNodeId) : undefined
+    for (const [eventIndex, event] of outcome.events.entries()) {
+      const retry = event.shotNodeId ? retryPlans.find((plan) => plan.shotNodeId === event.shotNodeId) : undefined
       const retrySuffix = retry
         ? retry.eligible
           ? `；已安排定向重滚（第 ${retry.retryCount} 次）：${retry.retryReason}`
@@ -178,8 +184,7 @@ export function createDriverOps(deps: DriverOpsDeps): DriverOps {
       // The same shot can be reviewed again after a targeted retry. Include the current
       // revision in this durable command id so a later QA pass cannot replay an old verdict
       // snapshot and then hit a revision conflict while appending the stage summary.
-      current = executeInternal(projectId, runId, current, 'qa.verdict', { summary: `${event.summary}${retrySuffix}` }, `driver-${runId}-qa-verdict-${verdictIndex}-${current.revision}`).run
-      verdictIndex += 1
+      current = executeInternal(projectId, runId, current, 'qa.verdict', { summary: `${event.summary}${retrySuffix}` }, `driver-${runId}-qa-verdict-${eventIndex}-${current.revision}`).run
     }
     // Persist retry decisions as new jobs. Keeping the original job immutable makes the first
     // result and the targeted retry independently inspectable; the driver re-enters generation
@@ -464,7 +469,15 @@ export function createDriverOps(deps: DriverOpsDeps): DriverOps {
       const qaWasCompleted = current.stages.find((stage) => stage.stageId === 'qa')?.status === 'completed'
       if (!qaWasCompleted) {
         current = executeInternal(run.projectId, run.runId, current, 'run.stage', { stageId: 'qa' }, `driver-${run.runId}-stage-qa-start-${current.revision}`).run
-        current = executeInternal(run.projectId, run.runId, current, 'stage.upsert', { stage: stageValue(current, 'qa', { status: 'running', startedAt: new Date().toISOString() }) }, `driver-${run.runId}-stage-qa-running-${current.revision}`).run
+        current = executeInternal(run.projectId, run.runId, current, 'stage.upsert', {
+          stage: stageValue(current, 'qa', {
+            status: 'running',
+            startedAt: new Date().toISOString(),
+            completedAt: undefined,
+            qaSummary: undefined,
+            qaReport: undefined,
+          }),
+        }, `driver-${run.runId}-stage-qa-running-${current.revision}`).run
         current = await runQaStage(run.projectId, run.runId, current)
         if (current.status !== 'running') return
       }

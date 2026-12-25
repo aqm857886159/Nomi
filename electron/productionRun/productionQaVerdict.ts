@@ -58,7 +58,7 @@ export type QaVerifyResponse = {
 }
 
 /** 一条要写进 run 的 qa 事件（driver 据此发 executeInternal('qa.verdict', {summary})）。 */
-type QaVerdictEvent = { summary: string }
+type QaVerdictEvent = { shotNodeId?: string; summary: string }
 
 /** qa 阶段塑形结果：per-shot 事件序列 + 一句话阶段摘要 + 结构化三态报告（供 UI 国际化展示）。 */
 export type QaStageOutcome = {
@@ -183,11 +183,14 @@ function verdictLine(verdict: QaShotVerdict): string {
  * - 全部未校验（unverified === total）→ 「审片未完成：N 镜未校验（原因）」，绝不冒充过检；
  * - 部分过检 / 红标 / 未校验混合 → 照实列出过检数、红标维度与未校验数及原因。
  */
-export function buildQaStageOutcome(response: QaVerifyResponse | null | undefined): QaStageOutcome {
+export function buildQaStageOutcome(
+  response: QaVerifyResponse | null | undefined,
+  expectedShotNodeIds?: readonly string[],
+): QaStageOutcome {
   const reviewed = Array.isArray(response?.reviewedShotIds) ? response!.reviewedShotIds! : []
-  const verdicts = Array.isArray(response?.verdicts) ? response!.verdicts! : []
+  const rawVerdicts = Array.isArray(response?.verdicts) ? response!.verdicts! : []
 
-  if (!response || response.skipped || (reviewed.length === 0 && verdicts.length === 0)) {
+  if (!response || response.skipped || (reviewed.length === 0 && rawVerdicts.length === 0)) {
     const reason = (response?.skipReason && response.skipReason.trim()) || '本次未进行画面审片'
     return {
       events: [{ summary: `审片跳过：${reason}` }],
@@ -203,6 +206,32 @@ export function buildQaStageOutcome(response: QaVerifyResponse | null | undefine
     }
   }
 
+  const verdicts: QaShotVerdict[] = []
+  const seenIds = new Set<string>()
+  for (const verdict of rawVerdicts) {
+    const id = typeof verdict.shotNodeId === 'string' ? verdict.shotNodeId.trim() : ''
+    if (id) {
+      if (seenIds.has(id)) continue
+      seenIds.add(id)
+    }
+    verdicts.push(id ? { ...verdict, shotNodeId: id } : verdict)
+  }
+
+  const expectedSource = Array.isArray(expectedShotNodeIds) && expectedShotNodeIds.length > 0
+    ? expectedShotNodeIds
+    : reviewed
+  for (const rawId of expectedSource) {
+    const shotNodeId = typeof rawId === 'string' ? rawId.trim() : ''
+    if (!shotNodeId || seenIds.has(shotNodeId)) continue
+    seenIds.add(shotNodeId)
+    verdicts.push({
+      shotNodeId,
+      status: 'unverified',
+      passed: false,
+      unverifiedReason: 'missing_frame_source',
+    })
+  }
+
   const passedVerdicts = verdicts.filter((v) => resolveQaVerdictStatus(v) === 'passed')
   const flaggedVerdicts = verdicts.filter((v) => resolveQaVerdictStatus(v) === 'flagged')
   const unverifiedVerdicts = verdicts.filter((v) => resolveQaVerdictStatus(v) === 'unverified')
@@ -211,7 +240,10 @@ export function buildQaStageOutcome(response: QaVerifyResponse | null | undefine
   const unverifiedCount = unverifiedVerdicts.length
   const total = verdicts.length
 
-  const events = verdicts.map((v) => ({ summary: verdictLine(v) }))
+  const events = verdicts.map((v) => ({
+    ...(v.shotNodeId ? { shotNodeId: v.shotNodeId } : {}),
+    summary: verdictLine(v),
+  }))
   const flaggedDims = new Set<string>()
   for (const v of flaggedVerdicts) {
     for (const flag of v.flagged ?? []) {
@@ -265,7 +297,7 @@ export function buildQaStagePatch(
   const retryCount = retryPlans.filter((plan) => plan.eligible).length
   return {
     status: retryCount > 0 ? 'running' : 'completed',
-    ...(retryCount > 0 ? {} : { completedAt: nowIso }),
+    completedAt: retryCount > 0 ? undefined : nowIso,
     qaSummary: retryCount > 0 ? `${outcome.stageSummary}；已安排 ${retryCount} 镜定向重滚` : outcome.stageSummary,
     qaReport: outcome.qaReport,
   }
