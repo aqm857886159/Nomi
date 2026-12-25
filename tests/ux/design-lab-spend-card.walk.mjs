@@ -108,6 +108,12 @@ async function barFacts(page) {
         open: perShot.open,
         label: perShot.querySelector('summary')?.textContent?.trim() ?? '',
         rows: [...perShot.querySelectorAll(':scope > div > div')].map((row) => [...row.children].map((cell) => cell.textContent ?? '')),
+        units: [...perShot.querySelectorAll('[data-v4-price-amount]')].map((cell) => ({
+          unit: cell.getAttribute('data-v4-price-amount'),
+          text: cell.textContent?.trim() ?? '',
+          hasCoin: Boolean(cell.querySelector('svg')),
+        })),
+        summary: perShot.querySelector('[data-v4-price-unknown-summary]')?.textContent?.trim() ?? null,
       } : null,
       text: bar.textContent ?? '',
       textOutsidePerShot: outside.textContent ?? '',
@@ -472,6 +478,7 @@ async function expectSpendCardState(page, state, record) {
       if (!bar.perShot?.open || !bar.perShot.label.startsWith(label)) record(`${state.id} ${A.perShot}: 「${label}」应展开：${JSON.stringify(bar.perShot)}`)
       const rows = bar.perShot?.rows ?? []
       if (rows.length !== 3 || rows.some((row) => !/\d/.test(row[1] ?? ''))) record(`${state.id} ${A.perShot}: 展开后每镜一行带每镜价：${JSON.stringify(rows)}`)
+      if (bar.perShot?.summary) record(`${state.id} ${A.perShot}: 全部有价时不该出未知项底行：${bar.perShot.summary}`)
       break
     }
     case 'spend-exclude-focus': {
@@ -571,6 +578,25 @@ async function expectSpendCardState(page, state, record) {
       // 那一行第二行写原因（和条上那一句同一个产地，设计卡 ★4「那一行红色第二行写原因」）。
       const reason = tr(locale, 'agentPanelV4.spendCard.failure.prompt_required')
       if (!(group.rows[1]?.detail ?? '').includes(reason)) record(`${state.id} ${A.note}: 发不出去的那一行第二行应写原因「${reason}」：${group.rows[1]?.detail}`)
+      break
+    }
+    case 'spend-price-partial':
+    case 'spend-price-partial-en-dark': {
+      await expectDecide(page, state, record, bar, { confirm: all(3), perShot: true, paramsHas: ['Seedance', '16:9', '480p'], paramsLacks: ['4s', '5s'] })
+      expectRows(state, record, group, { total: 3, details: ['4s', '5s', '4s'] })
+      const label = tr(locale, 'agentPanelV4.spendParamsPerItem')
+      if (!bar.perShot?.open || !bar.perShot.label.startsWith(label)) record(`${state.id} ${A.perShot}: 「${label}」应展开：${JSON.stringify(bar.perShot)}`)
+      const units = bar.perShot?.units ?? []
+      if (
+        units.length !== 3
+        || units[0]?.unit === 'none' || !units[0]?.text.includes('≈')
+        || units[1]?.unit !== 'none' || units[1]?.text !== '—' || units[1]?.hasCoin
+        || units[2]?.unit === 'none' || !units[2]?.text.includes('≈')
+      ) {
+        record(`${state.id} ${A.perShot}: 部分有价应印 ≈ / —（无硬币）/ ≈：${JSON.stringify(units)}`)
+      }
+      const summary = tr(locale, 'generationCommon.batchPlan.estCostUnknownCount', { count: 1 })
+      if (bar.perShot?.summary !== summary) record(`${state.id} ${A.perShot}: 底行应是「${summary}」，实际「${bar.perShot?.summary}」`)
       break
     }
     case 'spend-price-unknown': {

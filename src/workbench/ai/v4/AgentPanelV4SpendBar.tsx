@@ -23,9 +23,9 @@ import { SendCostAmount } from '../../generationCanvas/spend/SendCostAmount'
 /**
  * 逐镜价格折叠（SpendCardQ1 板 card.per-shot，D5）。
  *
- * 只在各镜价格不同时出现（投影定的）：折叠口一句「逐镜」，展开每镜一行「镜号 · 模型 · 比例 · 时长」+ 那一镜的价。
- * 那一镜的价就是它发送键上那一格（同一个 `SendCostAmount` 写法：积分带硬币，人民币 / 美元写 ≈ 数）。
- * 合计金额哪里都不印（10-08「界面不谈钱」）；算不出价的那一档投影根本不给这一块——不是印 `¥0`。
+ * 只在已知镜价不同、或混有算不出价的镜时出现（投影定的）：折叠口一句「逐镜」，展开每镜一行「镜号 · 模型 · 比例 · 时长」+ 那一镜的价。
+ * 那一镜的价就是它发送键上那一格（同一个 `SendCostAmount` 写法：积分带硬币，人民币 / 美元写 ≈ 数，未知印 `—` 无硬币）。
+ * 合计金额哪里都不印（10-08「界面不谈钱」）；全部算不出价的那一档投影根本不给这一块——不是印 `¥0`。
  */
 function V4PriceRow({ price }: { price: NonNullable<InterventionData['price']> }): JSX.Element {
   return (
@@ -42,6 +42,7 @@ function V4PriceRow({ price }: { price: NonNullable<InterventionData['price']> }
           </V4Row>
         ))}
       </div>
+      {price.summary ? <div className="mt-1 text-micro text-nomi-ink-40" data-v4-price-unknown-summary>{price.summary}</div> : null}
     </details>
   )
 }

@@ -14,7 +14,7 @@ import type { LaneAssistantFault } from '../../../../electron/shared/agentLane/l
 import type { LaneToolPublicFailure } from '../../../../electron/shared/agentLane/laneToolFailureEnvelope'
 import type { V4AskQuestion } from './agentPanelV4AskModel'
 import type { V4QuestionOption } from './agentPanelV4Question'
-import type { SendCostUnit } from '../../generationCanvas/spend/sendCostUnitStore'
+import type { SendCostAmountUnit } from '../../generationCanvas/spend/SendCostAmount'
 
 /** AI Elements Tool 的七态协议（vendor/aiElementsContract.ts 是它的外部参照）。 */
 export type V4ToolStatus =
@@ -183,14 +183,16 @@ export type InterventionData = Readonly<{
   answerDraft?: string
   plan?: readonly PlanRow[]
   /**
-   * 付费卡的逐镜价格折叠（SpendCardQ1 板 card.per-shot，D5）：只在各镜价格不同时出现，展开每镜一行
-   * （镜号 · 模型 · 比例 · 时长 + 那一镜的价）。各镜同价、或有一镜算不出时整块不出——合计金额哪里都不印。
-   * 数只有一个产地（价目主人对这一镜要发的那份请求报的价），字和单位记号就是这一镜发送键上那一格（`sendCostPrinted`），这里只负责印。
+   * 付费卡的逐镜价格折叠（SpendCardQ1 板 card.per-shot，D5）：已知镜价不同、或混有算不出价的镜时出现，展开每镜一行
+   * （镜号 · 模型 · 比例 · 时长 + 那一镜的价）。全部算不出或本机跑（无已知价）时整块不出——合计金额哪里都不印。
+   * 已知镜的字和单位记号就是发送键上那一格（`sendCostPrinted`）；算不出镜印 `—`（`unit: 'none'`，无硬币，绝不写 0），并在底行注明未计入项数。
    */
   price?: Readonly<{
-    perItem: readonly Readonly<{ label: string; amount: string; unit: SendCostUnit }>[]
+    perItem: readonly Readonly<{ label: string; amount: string; unit: SendCostAmountUnit }>[]
     /** 折叠口那句话（「逐镜 · 3 镜」）。 */
     perItemLabel: string
+    /** 混有价未知项时底行那句话（复用 `generationCommon.batchPlan.estCostUnknownCount`）。 */
+    summary?: string
   }>
   /**
    * 槽头不画那颗 icon。

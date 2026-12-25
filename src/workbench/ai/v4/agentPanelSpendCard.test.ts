@@ -91,16 +91,61 @@ describe('付费卡投影 · 等人决定', () => {
     expect(card.pointers.map((pointer) => pointer.note)).toEqual(['16:9 · 4s', '9:16 · 5s'])
   })
 
-  it('有一镜算不出价：页脚与逐镜折叠整行不印，绝不写 0（3.5）', () => {
+  it('混有算不出价的镜：折叠明细仍展示已知价（≈）+ 未知项印 —（unit=none，绝不写 0）+ 底行注明未计入项数', () => {
     for (const price of [
       null,
       { kind: 'unknown', reason: 'token', asOf: '2026-12-14' },
       { kind: 'rough', mediaKind: 'image', origin: 'snapshot', source: 'test', sourceReason: 'token', basis: 'official-token', asOf: '2026-12-14', unit: 'credits', credits: 50 },
     ] as const) {
       const card = project([shot(1), shot(2)], [facts(1), facts(2, { price })])
+      expect(card.slot.price?.perItem).toEqual([
+        { label: '镜 01 · Seedance 2.0 Fast · 16:9 · 4s', amount: '≈0.7', unit: 'credits' },
+        { label: '镜 02 · Seedance 2.0 Fast · 16:9 · 4s', amount: '—', unit: 'none' },
+      ])
+      expect(card.slot.price?.summary).toBe('generationCommon.batchPlan.estCostUnknownCount(count=1)')
+      expect(JSON.stringify(card)).not.toMatch(/¥0(?!\.\d*[1-9])/)
+    }
+    // 两镜已知同价 + 一镜未知：依然展开折叠，summary 只数未知的那 1 项。
+    const sameKnown = project([shot(1), shot(2), shot(3)], [facts(1), facts(2), facts(3, { price: null })])
+    expect(sameKnown.slot.price?.perItem.map((item) => ({ amount: item.amount, unit: item.unit }))).toEqual([
+      { amount: '≈0.7', unit: 'credits' },
+      { amount: '≈0.7', unit: 'credits' },
+      { amount: '—', unit: 'none' },
+    ])
+    expect(sameKnown.slot.price?.summary).toBe('generationCommon.batchPlan.estCostUnknownCount(count=1)')
+    // 中英文真实词典下底行文案都准确且不标成总价。
+    const zh = projectSpendCard(pending([shot(1), shot(2)]), [facts(1), facts(2, { price: null })], IDLE, i18n.getFixedT('zh-CN') as unknown as typeof t, { locale: 'zh-CN', unit: 'credits' })!
+    const en = projectSpendCard(pending([shot(1), shot(2)]), [facts(1), facts(2, { price: null })], IDLE, i18n.getFixedT('en') as unknown as typeof t, { locale: 'en', unit: 'credits' })!
+    expect(zh.slot.price?.summary).toBe('其中 1 项价未知，未计入')
+    expect(en.slot.price?.summary).toBe('1 with no estimate, not included')
+  })
+
+  it('全部镜算不出价：页脚与逐镜折叠整行不印，绝不写 0（3.5）', () => {
+    for (const price of [
+      null,
+      { kind: 'unknown', reason: 'token', asOf: '2026-12-14' },
+      { kind: 'rough', mediaKind: 'image', origin: 'snapshot', source: 'test', sourceReason: 'token', basis: 'official-token', asOf: '2026-12-14', unit: 'credits', credits: 50 },
+    ] as const) {
+      const card = project([shot(1), shot(2)], [facts(1, { price }), facts(2, { price })])
       expect(card.slot.price).toBeUndefined()
       expect(JSON.stringify(card)).not.toMatch(/¥0(?!\.\d*[1-9])/)
     }
+  })
+
+  it('本机跑（kind=local）已知不要钱：不计入未知项计数', () => {
+    const local: VendorPricePreview = { kind: 'local', origin: 'local', source: 'comfy', unit: 'usd', usd: 0 }
+    // 只有已知价 + 本机跑：没有未知项、已知价同价 → 不出折叠。
+    expect(project([shot(1), shot(2)], [facts(1), facts(2, { price: local })]).slot.price).toBeUndefined()
+    // 已知价 + 本机跑 + 未知价：summary 只数未知的那 1 项，本机跑同样不写 0、无硬币。
+    const mixed = project([shot(1), shot(2), shot(3)], [facts(1), facts(2, { price: local }), facts(3, { price: null })])
+    expect(mixed.slot.price?.perItem.map((item) => ({ amount: item.amount, unit: item.unit }))).toEqual([
+      { amount: '≈0.7', unit: 'credits' },
+      { amount: '—', unit: 'none' },
+      { amount: '—', unit: 'none' },
+    ])
+    expect(mixed.slot.price?.summary).toBe('generationCommon.batchPlan.estCostUnknownCount(count=1)')
+    // 本机跑 + 未知价（无已知价）：整块不出。
+    expect(project([shot(1), shot(2)], [facts(1, { price: local }), facts(2, { price: null })]).slot.price).toBeUndefined()
   })
 
   it.each(['credits', 'cny', 'usd'] as const)('逐镜价 = 那一镜发送键上那一格（同一个出口、同一份单位偏好：%s）', (unit) => {
