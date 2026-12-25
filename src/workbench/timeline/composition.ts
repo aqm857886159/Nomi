@@ -71,7 +71,7 @@ export function resolveCompositionAspect(event: AspectEvent): Composition {
   if (event.kind === 'travel') {
     const traveled = complete(event.traveled)
     const rank = priority[current.aspectAuthority]
-    const keep = rank >= priority.storyboard && rank > priority[traveled.aspectAuthority]
+    const keep = rank >= priority.storyboard && rank >= priority[traveled.aspectAuthority]
     if (!keep && traveled.resolution === current.resolution && traveled.quality === current.quality) return traveled
     const { aspect, aspectAuthority } = keep ? current : traveled
     return { ...traveled, aspect, aspectAuthority, resolution: current.resolution, quality: current.quality }

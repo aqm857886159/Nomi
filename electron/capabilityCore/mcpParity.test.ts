@@ -12,6 +12,7 @@ import { createTimelineLaneTools } from '../agentLane/laneTimelineTools'
 import { createLaneTools } from '../agentLane/laneTools.mjs'
 import { timelineEditPlanModelSchema } from '../shared/agentCapabilities/timelineRead'
 import { FILM_IMAGE_MAX_BASE64, noPicture } from '../shared/agentCapabilities/filmSheet'
+import { TIMELINE_TOOLS } from '../shared/timeline/timelineTools'
 import { McpConnectionAuthenticationError } from './mcpConnectionContext'
 
 const lane = [...LANE_MODEL_TOOL_CATALOG, ...LANE_DEFERRED_TOOL_CATALOG]
@@ -21,8 +22,8 @@ describe('B6 external MCP parity', () => {
     const actual = MCP_TOOL_RESOLVER.resolve('nomi_timeline_edit')!.inputSchema as {
       type: string, properties: { plan: unknown },
     }
-    // 内部面是 `edit_timeline(revision, …)`；对外 `plan` 与它同源于契约上的 `timelineEditPlanModelSchema`（经 `transportSchemaFromZod` 机械派生扁平传输视角，无第二份字段表）。
-    expect(lane.find(tool => tool.name === 'edit_timeline')).toBeDefined()
+    // 对外还是一整批：`plan` 从契约上的 `timelineEditPlanModelSchema` 机械派生，没有第二份字段表；应用内那几个小工具不上这一面。
+    expect(Object.keys(TIMELINE_TOOLS).filter(name => !lane.some(tool => tool.name === name) || MCP_TOOL_RESOLVER.resolve(name))).toEqual([])
     const expected = transportSchemaFromZod(timelineEditPlanModelSchema, { label: 'timelinePlan' })
     expect(actual.type).toBe('object')
     expect(actual).not.toHaveProperty('$ref')

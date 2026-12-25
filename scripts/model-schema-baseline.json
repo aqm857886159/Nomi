@@ -13,9 +13,6 @@
     "mcp/nomi_operation_execute",
     "mcp/nomi_operation_preview",
     "mcp/nomi_project_create",
-    "mcp/nomi_run_gate",
-    "mcp/nomi_run_start",
     "mcp/nomi_session_open"
-  ],
-  "missing-example": []
+  ]
 }

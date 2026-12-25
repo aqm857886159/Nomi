@@ -154,7 +154,7 @@ export const REAL_USER_TEST_MANIFEST = Object.freeze({
     ),
     // ── 常驻 Agent 面板：两条红在产品侧的走查修好后接入（2026-09-24）──────────────────────────
     // 同样只有远端文本模型是本机 loopback，渲染层 / IPC / pi lane / 磁盘持久化全走生产路径，零生成额度。
-    // 它们各自守着一次改名漏网的回归：时间轴计划卡认不出 `edit_timeline`（afe85411d8 之后的手抄名单），
+    // 它们各自守着一次改名漏网的回归：时间轴计划卡认不出改过名的工具（afe85411d8 之后的手抄名单），
     // 技能 chip 印出 SKILL.md 的标识（8e89e19ce）。不在任何一条 CI 链里时，这两次都是十天后才被人手跑出来的。
     journey(
       'agent-real-user-conversation',

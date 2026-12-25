@@ -7,6 +7,7 @@ import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view'
 import type { PromptIntent } from '../../assets/promptRewrite'
 import { promptTextBetween, replacePromptRange } from '../../assets/promptTranslateDoc'
 import { parsePromptSegments, type PromptReference } from '../../assets/promptMentions'
+import { rangeText, readRange, replaceWithBlocks } from '../../common/richTextContent'
 import { diffRewrite } from './rewriteDiff'
 
 /**
@@ -76,66 +77,6 @@ export function setRewriteDocumentIdentityTransaction(state: EditorState, id: st
   return state.tr.setMeta(rewriteSessionKey, { type: 'document', id } satisfies RewriteMeta)
 }
 
-// —— 区间里的文字与「文字偏移 → 文档位置」 ——————————————————————————————————————
-
-/** 区间文字 + 每个字符对应的文档位置（块之间补的换行没有位置，记 -1）。 */
-type RangeText = { text: string; positions: number[] }
-
-function readRange(doc: ProseMirrorNode, from: number, to: number): RangeText {
-  let text = ''
-  const positions: number[] = []
-  let seenBlock = false
-  doc.nodesBetween(from, to, (node, pos) => {
-    if (node.isTextblock) {
-      if (doc.type.schema.nodes.assetMention ? seenBlock : text.length > 0) {
-        text += '\n'
-        positions.push(-1)
-      }
-      seenBlock = true
-      return true
-    }
-    if (doc.type.schema.nodes.assetMention && (node.type.name === 'hardBreak' || node.type.name === 'assetMention')) {
-      // A chip occupies one editor position regardless of the encoded URL length.
-      positions.push(pos)
-      text += node.type.name === 'hardBreak' ? '\n' : '\ufffc'
-      return false
-    }
-    if (node.isText) {
-      const start = Math.max(from, pos)
-      const end = Math.min(to, pos + node.nodeSize)
-      const chunk = node.text!.slice(start - pos, end - pos)
-      for (let index = 0; index < chunk.length; index += 1) positions.push(start + index)
-      text += chunk
-      return false
-    }
-    return true
-  })
-  return { text, positions }
-}
-
-export function rangeText(doc: ProseMirrorNode, from: number, to: number): string {
-  return readRange(doc, from, to).text
-}
-
-/** 选区两头的空白不算要改的字：缩到第一个 / 最后一个非空白字符。 */
-export function trimmedRange(doc: ProseMirrorNode, from: number, to: number): { from: number; to: number; text: string } | null {
-  const { text, positions } = readRange(doc, from, to)
-  let start = 0
-  let end = text.length
-  while (start < end && /\s/.test(text[start]!)) start += 1
-  while (end > start && /\s/.test(text[end - 1]!)) end -= 1
-  if (start >= end) return null
-  let first = start
-  while (first < end && positions[first] === -1) first += 1
-  let last = end - 1
-  while (last > first && positions[last] === -1) last -= 1
-  const trimmedFrom = positions[first]
-  const trimmedTo = positions[last]
-  if (trimmedFrom === undefined || trimmedTo === undefined || trimmedFrom < 0 || trimmedTo < 0) return null
-  const resolvedTo = trimmedTo + 1
-  return { from: trimmedFrom, to: resolvedTo, text: rangeText(doc, trimmedFrom, resolvedTo) }
-}
-
 /** 「段尾」：区间最后一个字所在文字块的末尾，✓ ✕ 跟在这里。 */
 function paragraphEnd(doc: ProseMirrorNode, to: number): number {
   const $to = doc.resolve(Math.min(to, doc.content.size))
@@ -175,28 +116,6 @@ function liveReferences(doc: ProseMirrorNode): PromptReference[] {
     }
   })
   return references
-}
-
-/**
- * 把 [from, to] 换成几块。Agent 写文稿、画布文字节点改写、AI 改写接受都从这里落。
- *
- * 位置怎么摆交给 ProseMirror 的 replaceRange，这里只告诉它两头接不接：
- *   · 同一段里换成一段普通的话、在字中间插一段普通的话：还是这一段；
- *   · 正文剩下的半段碰上普通段落：接上；其余各自成块，后半段留着自己的样子（正文不会变标题）；
- *   · `content.openStart`：调用方说首块接着前半段写（AI 改写只有字、没有块，首行跟着原来那块）。
- */
-export function replaceWithBlocks(tr: Transaction, from: number, to: number, { content, openStart }: Slice): void {
-  const $from = tr.doc.resolve(from)
-  const $to = tr.doc.resolve(to)
-  const isParagraph = (node: ProseMirrorNode | null) => node?.type === tr.doc.type.schema.nodes.paragraph
-  const sameBlock = content.childCount === 1 && isParagraph(content.firstChild) && $from.parent.isTextblock && $from.sameParent($to)
-    && (from < to || ($from.parentOffset > 0 && to < $to.end()))
-  const start = sameBlock || openStart > 0 || (from < to && isParagraph($from.parent) && isParagraph(content.firstChild))
-  const end = sameBlock || (from < to && isParagraph($to.parent) && isParagraph(content.lastChild))
-  // 起点在一块的最开头：从这块前面换起，不留下一个空标题（replaceRange 只替正文段做这一步）。
-  const atHead = !start && $from.parent.isTextblock && $from.parentOffset === 0 && (from < to || to < $to.end())
-  const head = atHead ? $from.before() : from
-  tr.replaceRange(head, from < to ? to : head, new Slice(content, Number(start), Number(end)))
 }
 
 /**

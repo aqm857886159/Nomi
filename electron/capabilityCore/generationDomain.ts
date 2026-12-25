@@ -29,6 +29,7 @@ import { planStoryboardFromScript } from "./mcpStoryboardPlanner";
 import { resolveIndexedReferencePreview } from "./pendingSpendReferences";
 import type { ProjectLeaseV2 } from "./projectLease";
 import { createMultiShotBatchScheduler } from "../productionRun/multiShotBatchScheduler";
+import { nodesOnTimeline } from "../productionRun/nodesOnTimeline";
 import { prepareProductionGenerationAuthorizationWithReferences } from "../productionRun/prepareProductionGenerationAuthorization";
 import { createProductionGenerationOperationStore } from "../productionRun/productionGenerationOperationStore";
 import { createProductionGenerationSubmission } from "../productionRun/productionGenerationSubmission";
@@ -239,6 +240,7 @@ export function createGenerationDomain(host: GenerationHostPorts): GenerationDom
     readCanvasRun: (_operation, lease, canvasRunId) => {
       try { return runs.repository.read(lease.projectId, canvasRunId); } catch { return undefined; }
     },
+    nodesOnTimeline,
     reconcile: async (operation, outcome, lease, call) => {
       if (outcome === "not_found") return { operationId: operation.operationId, outcome, nextAction: "manual_review" };
       const { providers } = call.bootstrap;

@@ -3,6 +3,7 @@ import { framingPatchSchema, hasTextLayout, textLayoutPatchSchema, type TextLayo
 import { MAX_CLIP_GAIN_DB, MIN_CLIP_GAIN_DB, resolveClipAudio } from '../clipAudio'
 import { resolveClipFraming } from '../clipFraming'
 import { isFramableClip } from '../framingTarget'
+import { resolveOverlayTransform } from '../textLayout'
 import { trackAccepts, trackForClipType, type TimelineClip, type TimelineState, type TimelineTextClip, type TimelineTransition } from '../timelineTypes'
 import { resolveTimelineTransitionFeedback, type TimelineTransitionFeedbackReason } from '../timelineVisualFeedback'
 import { allClipIds, bringIn, choose, findClip, listed, refuse, requireClip, requireDelta, requireFrame, requireTrack, shiftClip, takenIds, withClip, withTextClip, withTrackClips, withVisibleRange, without, type Kept, type KeptShots, type KeptTimeline } from './timelineClips'
@@ -68,10 +69,14 @@ function rippleLane<T extends { startFrame: number; endFrame: number }>(clips: T
   return [...staying, ...shifted]
 }
 
+const written = <T extends object>(patch: T): Partial<T> => Object.fromEntries(Object.entries(patch).filter(([, value]) => value !== undefined)) as Partial<T>
+
 function applyTextLayout(timeline: KeptTimeline, id: string, { position, scale, fontFamily }: TextLayoutPatch): KeptTimeline {
   const parsed = textLayoutPatchSchema.safeParse({ position, scale, fontFamily })
   if (!parsed.success) return refuse('text_layout_invalid', 'operation', parsed.error.issues[0].message)
-  return withTextClip(timeline, id, Object.fromEntries(Object.entries(parsed.data).filter(([, value]) => value !== undefined)))
+  const textClips = timeline.textClips.map((clip) => clip.id !== id ? clip
+    : { ...clip, ...written({ scale, fontFamily }), ...(position ? { position: { ...resolveOverlayTransform(clip).position, ...written(position) } } : {}) })
+  return { ...timeline, textClips }
 }
 
 /**
@@ -112,14 +117,26 @@ function refuseTransition(timeline: TimelineState, reason: TimelineTransitionFee
   return refuse(`transition_${reason}`, 'operation', fact)
 }
 
+/** 片段或字幕。 */
+const requireItem = (timeline: KeptTimeline, clipId: string, path: string): Kept<TimelineClip> | Kept<TimelineTextClip> =>
+  itemsOf(timeline).find((item) => item.id === clipId) ?? refuse('clip_not_found', path, `Clip not found: ${clipId}. ${listed(itemsOf(timeline))}`)
+
+/** 裁剪的两种说法收成一种。「裁到多长」是裁尾，差多少按做到它那一刻的长度算。 */
+export const trimAsked = (clip: TimelineClip, operation: OperationOf<'trim'>): { edge: 'left' | 'right'; deltaFrame: number } =>
+  'edge' in operation ? operation : { edge: 'right', deltaFrame: operation.durationFrames - clip.endFrame + clip.startFrame }
+
 const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
+  /** beforeClipId 写 "end" = 排到最后。声音和字幕没有先后，只认第几帧。 */
   move(timeline, { clipId, startFrame, beforeClipId }) {
-    const { track, clip } = requireClip(timeline, clipId)
+    const clip = requireItem(timeline, clipId, 'operation.clipId')
     const shots = shotsOf(timeline).all
     if (beforeClipId !== undefined) {
       const others = shots.filter((shot) => shot !== clip)
-      const before = frameBefore(timeline, others, beforeClipId)
-      if (clip.type === 'audio') refuse('position_needs_picture', 'operation.clipId', `${clipId} is sound, and only pictures have an order`, before)
+      if (!('type' in clip) || clip.type === 'audio') {
+        const there = beforeClipId === 'end' ? lastEndOf(others) : requireItem(timeline, beforeClipId, 'operation.beforeClipId').startFrame
+        return refuse('position_needs_picture', 'operation.clipId', `${clipId} is ${'type' in clip ? 'sound' : `a ${clip.style}`}, and only pictures have an order`, there)
+      }
+      const before = beforeClipId === 'end' ? lastEndOf(others) : frameBefore(timeline, others, beforeClipId)
       const blocks = blocksOf(others)
       const { stays, at, time } = reorder(clip, blocks, blocks.filter((block) => block.startFrame < before).length, before)
       if (stays) return timeline
@@ -129,6 +146,8 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
     if (startFrame === undefined) return refuse('move_position_required', 'operation', `Nothing says where ${clipId} should go`)
     requireFrame(startFrame, 'operation.startFrame')
     if (startFrame === clip.startFrame) return timeline
+    if (!('type' in clip)) return retimeText(timeline, clip, startFrame, startFrame + clip.endFrame - clip.startFrame)
+    const { track } = requireClip(timeline, clipId)
     const { clips, time } = insertInOrder(track.clips, clip, startFrame)
     return { after: withTrackClips(timeline, track.id, clips), rearranged: true, time: shots.includes(clip) ? time : undefined }
   },
@@ -175,10 +194,12 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
   },
 
   /** 裁一头。ripple = 后面的镜头跟着合拢或让开，这一段的开头不动；不写就只动这一段，停在邻居跟前。 */
-  trim(timeline, { clipId, edge, deltaFrame, ripple }) {
-    requireDelta(deltaFrame)
+  trim(timeline, operation) {
+    const { clipId, ripple } = operation
     const at = requireClip(timeline, clipId)
     const { clip, track, index } = at
+    const { edge, deltaFrame } = trimAsked(clip, operation)
+    requireDelta(deltaFrame)
     const shots = shotsOf(timeline)
     if (ripple && !shots.all.includes(clip)) refuse('trim_ripple_needs_shot', 'operation.ripple', `${clipId} is not a shot of its own, so no later shot follows its length`)
     const image = clip.type === 'image'
@@ -372,7 +393,7 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
     const from = image ? 0 : regenerated ? Math.min(next.offsetStartFrame, Math.max(0, next.frameCount - length)) : next.offsetStartFrame
     const left = image ? length : next.frameCount - from
     if (left < length && !regenerated) {
-      refuse('replace_too_short', 'operation.sourceId', `The source has ${Math.max(0, left)} frames from its frame ${from} on, and ${clipId} is ${length} long: ${length - Math.max(0, left)} short`, clipId, next.frameCount - length)
+      refuse('replace_too_short', 'operation.sourceId', `The source has ${Math.max(0, left)} frames from its frame ${from} on, and ${clipId} is ${length} long: ${length - Math.max(0, left)} short`, clipId, { length, total: next.frameCount, from })
     }
     const nextStart = track.clips[at.index + 1]?.startFrame ?? Number.MAX_SAFE_INTEGER
     const shown = Math.min(left, regenerated && current.offsetEndFrame === 0 ? Math.max(length, nextStart - current.startFrame) : length)

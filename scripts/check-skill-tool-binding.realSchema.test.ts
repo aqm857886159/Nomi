@@ -115,43 +115,43 @@ describe('SKILL.md 动词与时间轴操作', () => {
   })
 
   it.each([
-    '`edit_timeline` 的 `teleport` 操作',
-    '`edit_timeline` op=teleport',
-    '`edit_timeline.teleport`',
-    '`edit_timeline(teleport)`',
-    '`edit_timeline` 的操作：`move`、`teleport`',
-    '不要改画布，用 `edit_timeline` 执行 `teleport`',
-    '`edit_timeline({operations: [{kind: "move"}, {kind: "teleport"}]})`',
-    '`edit_timeline`\n```json\n{"operations": [\n  {"kind": "teleport"}\n]}\n```',
+    '`nomi_timeline_edit` 的 `teleport` 操作',
+    '`nomi_timeline_edit` op=teleport',
+    '`nomi_timeline_edit.teleport`',
+    '`nomi_timeline_edit(teleport)`',
+    '`nomi_timeline_edit` 的操作：`move`、`teleport`',
+    '不要改画布，用 `nomi_timeline_edit` 执行 `teleport`',
+    '`nomi_timeline_edit({operations: [{kind: "move"}, {kind: "teleport"}]})`',
+    '`nomi_timeline_edit`\n```json\n{"operations": [\n  {"kind": "teleport"}\n]}\n```',
   ])('虚构操作报红 %s', body => {
     expect(invalid(body)).toMatchObject([{ name: 'teleport' }])
   })
 
-  it('镜头能直接放上时间轴：技能教的是真有的操作，写成没有的照样红', () => {
+  it('镜头能直接放上时间轴：技能教的是真有的工具，写成没有的照样红', () => {
     const generation = readSkill('workbench-generation')
-    expect(generation).toMatch(/用一次 `edit_timeline`.*`place`/)
+    expect(generation).toMatch(/用 `add_clips` 按分镜号/)
     for (const name of ['workbench-generation', 'brand-promo', 'drama-short', 'skill-author']) expect(findInvalidSkillReferences(readSkill(name)), name).toEqual([])
-    expect(findInvalidSkillReferences(generation.replace('`place` 按分镜号', '`arrange_shots` 按分镜号'))).toMatchObject([{ name: 'arrange_shots' }])
+    expect(findInvalidSkillReferences(generation.replace('`add_clips` 按分镜号', '`arrange_shots` 按分镜号'))).toMatchObject([{ name: 'arrange_shots' }])
     expect(invalid('goal: 把已生成镜头按故事顺序排入时间轴')).toEqual([])
-    expect(invalid('Use `edit_timeline` to append a shot to the track.')).toEqual([])
-    expect(invalid('`edit_timeline` 不支持 `insert`。')).toEqual([])
+    expect(invalid('Use `nomi_timeline_edit` to append a shot to the track.')).toEqual([])
+    expect(invalid('`nomi_timeline_edit` 不支持 `insert`。')).toEqual([])
   })
 
   it('传输方法不能充当剪辑 kind，模型动词也不能充当操作', () => {
-    expect(invalid('`edit_timeline` kind: `apply_edit_plan`')).toMatchObject([{ name: 'apply_edit_plan' }])
-    expect(invalid('`edit_timeline` 的 `summary` 操作')).toMatchObject([{ name: 'summary' }])
-    expect(invalid('`edit_timeline` 的 `generate` 操作')).toMatchObject([{ name: 'generate' }])
+    expect(invalid('`nomi_timeline_edit` kind: `apply_edit_plan`')).toMatchObject([{ name: 'apply_edit_plan' }])
+    expect(invalid('`nomi_timeline_edit` 的 `summary` 操作')).toMatchObject([{ name: 'summary' }])
+    expect(invalid('`nomi_timeline_edit` 的 `generate` 操作')).toMatchObject([{ name: 'generate' }])
   })
 
   it('保留合法剪辑、宿主方法、模型参数与外部工具名', () => {
     expect(invalid([
       '用 `anchorIds` 引用 `image-1`，用 `first_frame` 连到视频。',
       '用 `pnpm run intake:radar --local-dir <目录>` 查看样本。',
-      '先用 `read_timeline`，再用 `edit_timeline` 移动已有片段。',
-      '`edit_timeline` 的 `trim`、`source-window` 和 `clip-framing`',
-      'Use `edit_timeline` to add a transition between clips.',
-      'Use `edit_timeline` to move an existing clip to a different track.',
-      '`edit_timeline` operations: [{kind: "text", action: "add"}]',
+      '先用 `read_timeline`，再用 `nomi_timeline_edit` 移动已有片段。',
+      '`nomi_timeline_edit` 的 `trim`、`source-window` 和 `clip-framing`',
+      'Use `nomi_timeline_edit` to add a transition between clips.',
+      'Use `nomi_timeline_edit` to move an existing clip to a different track.',
+      '`nomi_timeline_edit` operations: [{kind: "text", action: "add"}]',
       '`nomi_timeline_edit` operation: `apply_edit_plan` / `undo_timeline_edit`',
       '`nomi_read target=models`、`first_frame`、`image_to_video`、`negative_prompt`',
     ].join('\n'))).toEqual([])

@@ -224,6 +224,38 @@ describe("single-owner handed-over batch progress", () => {
     },
   );
 
+  it.each([
+    ["none", [], ["node-1", "node-2", "node-3"]],
+    ["some", ["node-2", "node-elsewhere"], ["node-1", "node-3"]],
+    ["all", ["node-3", "node-1", "node-2"], []],
+  ])("only asks to arrange the shots that are not on the timeline yet: %s placed", (_name, onTimeline, left) => {
+    const ids = [1, 2, 3];
+    const parentRun = makeSixShotParentRun({
+      presentations: [{
+        shotIds: ids.map((i) => `shot-${i}`), openedAt: NOW, fromGate: 0,
+        closed: { at: NOW, by: "handed_to_canvas" },
+        handOvers: ids.map((i) => ({ shotId: `shot-${i}`, by: "gesture", at: NOW, canvasRunId: `canvas-${i}`, settled: { at: NOW, outcome: "accepted" } })),
+      }],
+    });
+    parentRun.generationPlan!.shots!.splice(3);
+    const child = (id: string) => makeChildCanvasRun(id, id.replace("canvas", "node"), "completed");
+    const nodesOnTimeline = (projectId: string) => new Set(projectId === PROJECT_ID ? onTimeline : []);
+    const deps: Partial<GenerationPlanningCallDependencies> = { readCanvasRun: (_op, _lease, id) => child(id), nodesOnTimeline };
+    const run = safeRunProjection(parentRun, child, nodesOnTimeline);
+    const operation = handleReadOperation(deps as GenerationPlanningCallDependencies, makeSixShotOperation(parentRun), lease, OP_ID) as Record<string, unknown>;
+    for (const locale of ["zh-CN", "en"] as const) {
+      const runOut = buildToolOutcome("nomi_read", { target: "run", projectId: PROJECT_ID, runId: OP_ID }, run, locale);
+      const opOut = operationOutcome("nomi_read", { target: "operation", projectId: PROJECT_ID, operationId: OP_ID }, operation, locale);
+      for (const { text, outcome } of [runOut, opOut]) {
+        const asked = /nomi_timeline_edit.*?=(\[.*?\])[）)]/.exec(text ?? "");
+        expect(asked ? JSON.parse(asked[1]!)[0].items.map((item: { sourceId: string }) => item.sourceId) : []).toEqual(left);
+        expect(outcome).toMatchObject({ nextActions: [left.length > 0 ? "place_on_timeline" : "view_output"] });
+        // Placed or not, all three are still reported as done.
+        for (const i of ids) expect(text).toContain(`node-${i}`);
+      }
+    }
+  });
+
   it.each(["missing", "mixed currencies"] as const)("reports unknown batch totals for %s child budgets", (scenario) => {
     const parentRun = makeSixShotParentRun({
       presentations: [{
