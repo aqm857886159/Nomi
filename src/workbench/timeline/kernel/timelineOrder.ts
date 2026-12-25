@@ -1,9 +1,9 @@
 import { refusalText } from '../../../../electron/shared/timeline/timelineOperations'
 import { trackForClipType, type TimelineClip, type TimelineState, type TimelineTextClip, type TimelineTransition } from '../timelineTypes'
-import { allClipIds, freeId, refuse, requireClip } from './timelineClips'
-import { closeTime, openTime, shotsOf, uncovered, type ShotsChanged, type TimeMap } from './timelineFollow'
+import { bringIn, refuse, requireClip, takenIds, type Kept, type KeptShots, type KeptTimeline } from './timelineClips'
+import { closeTime, openTime, shotsOf, uncovered, type TimeMap } from './timelineFollow'
 import { appendFrame, blocksOf, insertionFrame, lastEndOf, moveTo, nearestLegalStart, withClipStartFrame, type Span } from './timelineGeometry'
-import type { Notes } from './timelineInspect'
+import { freeId, type Notes } from './timelineInspect'
 
 // 画面的先后只在这一个文件里定：插在谁前面、换次序时别人让到哪。拖动、点按钮、Agent 都走这里。
 
@@ -23,7 +23,7 @@ export function frameBefore(timeline: TimelineState, pictures: readonly Span[], 
 }
 
 /** 一串连着放。画面插进次序里，后面的整体后移；声音不推别人，压到了留给整批做完那次检查去拒绝。 */
-export function placeInOrder(timeline: TimelineState, { sequence, beforeClipId, startFrame }: PlaceInOrder, notes: Notes): ShotsChanged {
+export function placeInOrder(timeline: KeptTimeline, { sequence, beforeClipId, startFrame }: PlaceInOrder, notes: Notes): KeptShots {
   const pictures = shotsOf(timeline).all
   const at = beforeClipId !== undefined ? frameBefore(timeline, pictures, beforeClipId)
     : startFrame !== undefined ? insertionFrame(pictures, startFrame) : appendFrame(timeline, 'video')
@@ -39,20 +39,21 @@ export function placeInOrder(timeline: TimelineState, { sequence, beforeClipId, 
     notes.occupied = { code: 'place_occupied', severity: 'error', path: 'operation.startFrame', message: refusalText('place_occupied', `Sound from frame ${soundAt} would cover ${holders.join(', ')}, and there is one sound track`, fits) }
   }
   const captioned = new Set(timeline.textClips.map((clip) => clip.sourceNodeId))
-  const taken = allClipIds(timeline)
+  // 一串里都是新来的，编号要和看不到的那些也不撞；撤销删节点按原编号放回，走的是 place 的另一种写法。
+  const taken = takenIds(timeline)
   const used = sequence.map(({ clip }) => clip.id).find((id, index, ids) => taken.has(id) || ids.indexOf(id) !== index)
   if (used) refuse('clip_id_duplicate', 'operation.clips', `${used} is already used`)
   const cursor = { picture: at, sound: soundAt }
-  const captions: TimelineTextClip[] = []
+  const captions: Kept<TimelineTextClip>[] = []
   const placed = sequence.map(({ clip, caption }) => {
     const lane = clip.type === 'audio' ? 'sound' : 'picture'
-    const landed = withClipStartFrame(clip, cursor[lane])
+    const landed = withClipStartFrame(bringIn(clip), cursor[lane])
     cursor[lane] = landed.endFrame
     if (caption && !captioned.has(caption.sourceNodeId)) {
       const id = freeId(taken, caption.id)
       taken.add(id)
       captioned.add(caption.sourceNodeId)
-      captions.push({ ...caption, id, startFrame: landed.startFrame, endFrame: landed.endFrame })
+      captions.push(bringIn({ ...caption, id, startFrame: landed.startFrame, endFrame: landed.endFrame }))
     }
     return landed
   })
@@ -66,7 +67,7 @@ export function placeInOrder(timeline: TimelineState, { sequence, beforeClipId, 
     ],
   }))
   const inOrder = sequence.flatMap(({ clip, transition }) => clip.type === 'audio' ? [] : [{ id: clip.id, transition }])
-  const transitions = inOrder.slice(0, -1).flatMap(({ id, transition }, index) => transition ? [{ fromClipId: id, toClipId: inOrder[index + 1].id, ...transition }] : [])
+  const transitions = inOrder.slice(0, -1).flatMap(({ id, transition }, index) => transition ? [bringIn({ fromClipId: id, toClipId: inOrder[index + 1].id, ...transition })] : [])
   return {
     after: { ...timeline, tracks, textClips: [...timeline.textClips, ...captions], ...(transitions.length > 0 ? { transitions: [...(timeline.transitions ?? []), ...transitions] } : {}) },
     ...(push > 0 ? { time } : {}),
@@ -95,7 +96,7 @@ export function reorder(clip: TimelineClip, blocks: readonly Span[], index: numb
  * 把一段放到某一帧：落点是空位就原样放下，别的不动。压到别的片段，或到了片尾（正好等于片尾也算），看它的边到没到邻居的中点，
  * 到了就排到那一侧，正好压在中点上也算到了。往后挪看末尾，往前挪看开头。
  */
-export function insertInOrder(clips: readonly TimelineClip[], clip: TimelineClip, startFrame: number): { clips: TimelineClip[]; time?: TimeMap } {
+export function insertInOrder<C extends TimelineClip>(clips: readonly C[], clip: C, startFrame: number): { clips: C[]; time?: TimeMap } {
   const endFrame = startFrame + clip.endFrame - clip.startFrame
   const others = clips.filter((item) => item.id !== clip.id)
   if (startFrame < lastEndOf(others) && others.every((item) => startFrame >= item.endFrame || item.startFrame >= endFrame)) return { clips: [...others, withClipStartFrame(clip, startFrame)] }
