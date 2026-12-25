@@ -4,6 +4,7 @@ description: 改编顾问——原著分析 / 改编策略 / 戏剧点提炼 / �
 metadata:
   nomi:
     selectable-in-workbench: true
+    rewrite-in-place: false
     library:
       kind: skill
       title:

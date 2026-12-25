@@ -66,34 +66,51 @@ export const foldKey = (key: string): string => key.toLowerCase().replace(/[_\-.
 const folded = foldKey;
 
 /**
- * 「你是不是想写这个」——**只在真的接近时才给**。给一个不相干的键会把模型带去第二个错误答案。
+ * 「你是不是想写这个」的**唯一判法**：返回这一档对得上的全部候选及距离，短的在前（编辑距离档先按距离、再按长度排；前两档算差 0）。
  *
- * 接近有三种，按这个顺序认：
+ * 接近有三种，按这个顺序认，命中一档就停：
  *   ① 只差大小写 / 下划线 / 连字符 / 点号（`aspect_ratio` ↔ `aspectRatio`）；
- *   ② 一个是另一个的前缀或后缀，且写的那个至少 4 个字（`duration` → `durationSec`、`ratio` → `aspectRatio`）；
+ *   ② 前后缀匹配且写的那个至少 4 个字（`duration` → `durationSec`、`ratio` → `aspectRatio`、`frame` → `endFrame` + `startFrame`）；
  *   ③ 编辑距离 ≤ 键长的 1/3（至少 1，最多 3）——准入层原来那条阈值，原样搬过来（它是唯一 owner 了）。
  */
-export function closestKey(written: string, candidates: readonly string[]): string | undefined {
+function rankedCloseKeys(written: string, candidates: readonly string[]): Array<{ key: string; distance: number }> {
   const target = folded(written);
-  if (!target) return undefined;
-  const exact = candidates.find((candidate) => folded(candidate) === target);
-  if (exact) return exact;
+  if (!target) return [];
+  const unique = [...new Set(candidates)];
+  const exact = unique
+    .filter((candidate) => folded(candidate) === target)
+    .sort((left, right) => left.length - right.length);
+  if (exact.length > 0) return exact.map((key) => ({ key, distance: 0 }));
   if (target.length >= 4) {
-    const contained = candidates
+    const contained = unique
       .filter((candidate) => {
         const other = folded(candidate);
-        return other.startsWith(target) || other.endsWith(target) || target.startsWith(other) && other.length >= 4;
+        return other.startsWith(target) || other.endsWith(target) || (other.length >= 4 && target.startsWith(other));
       })
-      .sort((left, right) => left.length - right.length)[0];
-    if (contained) return contained;
+      .sort((left, right) => left.length - right.length);
+    if (contained.length > 0) return contained.map((key) => ({ key, distance: 0 }));
   }
   const budget = Math.min(3, Math.max(1, Math.floor(written.length / 3)));
-  let best: { key: string; distance: number } | undefined;
-  for (const key of candidates) {
-    const distance = editDistance(written.toLowerCase(), key.toLowerCase());
-    if (distance <= budget && (!best || distance < best.distance)) best = { key, distance };
-  }
-  return best?.key;
+  return unique
+    .map((key) => ({ key, distance: editDistance(written.toLowerCase(), key.toLowerCase()) }))
+    .filter((entry) => entry.distance <= budget)
+    .sort((left, right) => left.distance - right.distance || left.key.length - right.key.length);
+}
+
+/** 模型名取法：返回这一档对得上的全部候选，短的在前（编辑距离档先按距离、再按长度排）。 */
+export function closeKeys(written: string, candidates: readonly string[]): string[] {
+  return rankedCloseKeys(written, candidates).map((entry) => entry.key);
+}
+
+/**
+ * 字段提示取法：只取明显最近的那个，第二个和它一样近就不猜——前两档都算差 0，所以 `frame` 对 `startFrame` / `endFrame` 仍不猜。
+ * 模型名要「最像的几个」，直接用 `closeKeys`（同一个判法、两种取法）。
+ */
+export function closestKey(written: string, candidates: readonly string[]): string | undefined {
+  const hits = rankedCloseKeys(written, candidates);
+  if (hits.length === 0) return undefined;
+  if (hits.length > 1 && hits[1]!.distance === hits[0]!.distance) return undefined;
+  return hits[0]!.key;
 }
 
 // ── 小工具 ────────────────────────────────────────────────────────────────

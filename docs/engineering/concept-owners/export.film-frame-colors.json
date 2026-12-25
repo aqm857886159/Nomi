@@ -24,7 +24,6 @@
     "src/workbench/preview/TimelineTransitionLayer.tsx",
     "src/workbench/generationCanvas/nodes/ClipNodePreview.tsx",
     "src/workbench/timeline/textOverlayCanvas.ts",
-    "src/workbench/export/timelineFrameCanvas.ts",
     "electron/export/ffmpegFiltergraph.ts",
     "src/workbench/timeline/TimelineMiniPreview.tsx"
   ],

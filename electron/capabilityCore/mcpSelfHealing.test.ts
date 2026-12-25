@@ -58,7 +58,7 @@ const spec = (execute: LaneToolDescriptor['execute']): LaneToolDescriptor => ({
 })
 function boundary() {
   return createLaneToolInputBoundary({
-    failures: createLaneRepeatedFailureTracker(), turn: { isOver: () => false, end: () => {} }, specs: [],
+    turn: { batch: createLaneRepeatedFailureTracker().forMessage(['read_script', 'write_script']), isOver: () => false, end: () => {} }, specs: [],
   })
 }
 
