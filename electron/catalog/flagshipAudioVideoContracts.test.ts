@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyParamMap, wireReferencedParamKeys } from "./paramTranslate";
+import { wireReferencedParamKeys } from "./paramTranslate";
 import { applyBuiltinSeeds } from "./seedBuiltins";
 import { normalizeMinimaxH3OfficialBody } from "./minimaxOfficial";
 import { FAL_OFFICIAL_ENDPOINT_COUNT, FAL_OFFICIAL_MODELS } from "./falOfficial";

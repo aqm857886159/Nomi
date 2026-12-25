@@ -5775,7 +5775,8 @@
         "resolutions": [
           "480P",
           "720P",
-          "1080P"
+          "1080P",
+          "4K"
         ],
         "aspectRatios": [
           "adaptive",

@@ -201,19 +201,20 @@ describe("APIMart generation documents checked 2026-12-25", () => {
       )).toThrow(/not supported by variant/i);
     }
 
+    const transformContext = { baseUrl: "https://api.apimart.ai" };
     const liteBody = applyRequestTransformSync("apimart-veo31-contract", {
       model: "veo3.1-lite", prompt: "hi", generation_type: "frame", image_urls: ["https://example.com/a.png"], official_fallback: true,
-    }) as Record<string, unknown>;
+    }, transformContext) as Record<string, unknown>;
     expect(liteBody).toEqual({ model: "veo3.1-lite", prompt: "hi" });
 
     const liteExtBody = applyRequestTransformSync("apimart-veo31-contract", {
       model: "veo3.1-lite-ext", prompt: "hi", generation_type: "reference", image_urls: ["https://example.com/a.png"], official_fallback: false,
-    }) as Record<string, unknown>;
+    }, transformContext) as Record<string, unknown>;
     expect(liteExtBody).toEqual({ model: "veo3.1-lite-ext", prompt: "hi" });
 
     const fastBody = applyRequestTransformSync("apimart-veo31-contract", {
       model: "veo3.1-fast", prompt: "hi", generation_type: "frame", image_urls: ["https://example.com/a.png"],
-    }) as Record<string, unknown>;
+    }, transformContext) as Record<string, unknown>;
     expect(fastBody).toMatchObject({ model: "veo3.1-fast", generation_type: "frame", image_urls: ["https://example.com/a.png"] });
   });
 });

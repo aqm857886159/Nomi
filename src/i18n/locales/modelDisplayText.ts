@@ -21,6 +21,7 @@ export const enModelDisplayText: Readonly<Record<string, string>> = {
   参考视频必须含音轨: 'Require audio in reference video',
   关键帧动画: 'Keyframe animation',
   帧率: 'Frame rate',
+  动态范围: 'Dynamic range',
   '按图片顺序生成关键帧过渡': 'Animate transitions in image order',
   '首帧、尾帧至少提供一张': 'Provide a first frame, a last frame, or both',
   '图片或音频参考生成视频': 'Generate video using image or audio references',
