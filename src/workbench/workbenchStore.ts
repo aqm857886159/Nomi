@@ -381,9 +381,10 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
       projectAgentDraftIntent: state.projectAgentDraftIntent ? { ...state.projectAgentDraftIntent, systemPrompt: undefined } : null }))
   },
   requestCanvasFit: (categoryId) => {
-    // 一次性信号：目标分类与 nonce 原子更新。显式目标立即切过去，延迟消费时若用户又手动切走则跳过。
+    // 一次性信号：目标分类与 nonce 原子更新。显式目标先校验存在于当前项目再切过去，延迟消费时若用户又手动切走则跳过。
     set((state) => {
-      const target = typeof categoryId === 'string' && categoryId.trim() ? categoryId.trim() : state.activeCategoryId
+      const trimmed = typeof categoryId === 'string' ? categoryId.trim() : ''
+      const target = trimmed && state.categories.some((c) => c.id === trimmed) ? trimmed : state.activeCategoryId
       return { activeCategoryId: target, canvasFitCategoryId: target, canvasFitNonce: state.canvasFitNonce + 1 }
     })
   },

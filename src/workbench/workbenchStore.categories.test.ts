@@ -8,6 +8,8 @@ afterEach(async () => {
   useWorkbenchStore.setState({
     categories: cloneBuiltinCategories(),
     activeCategoryId: DEFAULT_CATEGORY_ID,
+    canvasFitCategoryId: null,
+    canvasFitNonce: 0,
   })
 })
 
@@ -44,5 +46,26 @@ describe('workbenchStore category actions', () => {
 
     useWorkbenchStore.getState().setCategories(cloneBuiltinCategories())
     expect(useWorkbenchStore.getState().activeCategoryId).toBe(DEFAULT_CATEGORY_ID)
+  })
+
+  it('requestCanvasFit trims valid ids and refuses unknown/blank ids', () => {
+    const created = useWorkbenchStore.getState().addCategory('Episode 2')
+    expect(created).not.toBeNull()
+    const beforeNonce = useWorkbenchStore.getState().canvasFitNonce
+
+    useWorkbenchStore.getState().requestCanvasFit(`  ${created!.id}  `)
+    expect(useWorkbenchStore.getState().activeCategoryId).toBe(created!.id)
+    expect(useWorkbenchStore.getState().canvasFitCategoryId).toBe(created!.id)
+    expect(useWorkbenchStore.getState().canvasFitNonce).toBe(beforeNonce + 1)
+
+    useWorkbenchStore.getState().requestCanvasFit('does-not-exist')
+    expect(useWorkbenchStore.getState().activeCategoryId).toBe(created!.id)
+    expect(useWorkbenchStore.getState().canvasFitCategoryId).toBe(created!.id)
+    expect(useWorkbenchStore.getState().canvasFitNonce).toBe(beforeNonce + 2)
+
+    useWorkbenchStore.getState().requestCanvasFit('   ')
+    expect(useWorkbenchStore.getState().activeCategoryId).toBe(created!.id)
+    expect(useWorkbenchStore.getState().canvasFitCategoryId).toBe(created!.id)
+    expect(useWorkbenchStore.getState().canvasFitNonce).toBe(beforeNonce + 3)
   })
 })

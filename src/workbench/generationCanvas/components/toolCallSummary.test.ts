@@ -86,6 +86,40 @@ describe('buildStepDetailLabels — 回执逐项明细(审计 A16)', () => {
     expect(labels[2]).toContain('→ 分镜')
   })
 
+  it('有效自定义 groupCategoryId（含空白 trim）用于明细落点；不存在的 id 回退默认分类', () => {
+    useWorkbenchStore.setState({
+      categories: [
+        ...cloneBuiltinCategories(),
+        createCustomCategory({ id: 'cat-6', name: '第二集', order: 6 }),
+      ],
+    })
+    expect(
+      buildStepDetailLabels('create_canvas_nodes', {
+        groupCategoryId: '  cat-6  ',
+        nodes: [
+          { kind: 'character', title: '主人公定妆' },
+          { kind: 'image', title: '镜头 1' },
+        ],
+      }),
+    ).toEqual([
+      '「主人公定妆」→ 第二集',
+      '「镜头 1」→ 第二集',
+    ])
+
+    expect(
+      buildStepDetailLabels('create_canvas_nodes', {
+        groupCategoryId: 'does-not-exist',
+        nodes: [
+          { kind: 'character', title: '主人公定妆' },
+          { kind: 'image', title: '镜头 1' },
+        ],
+      }),
+    ).toEqual([
+      '「主人公定妆」→ 角色',
+      '「镜头 1」→ 分镜',
+    ])
+  })
+
   it('连接边 → 按语义分组计数,不灌 id 串', () => {
     const labels = buildStepDetailLabels('connect_canvas_edges', {
       edges: [
@@ -205,15 +239,18 @@ describe('summarizeToolCall — English locale', () => {
     expect(buildStepDetailLabels('connect_canvas_edges', { edges: [{ mode: 'first_frame' }] })[0]).toContain('First frame')
   })
 
-  it('自定义分类名读项目 categories，不直接暴露 raw id', () => {
+  it('自定义分类名读项目 categories（含空白 trim），不直接暴露 raw id', () => {
     useWorkbenchStore.setState({
       categories: [
         ...cloneBuiltinCategories(),
         createCustomCategory({ id: 'cat-6', name: 'Episode 2', order: 6 }),
       ],
     })
-    const summary = summarizeToolCall('tidy_canvas', { categoryId: 'cat-6' })
+    const summary = summarizeToolCall('tidy_canvas', { categoryId: '  cat-6  ' })
     expect(summary).toContain('Episode 2')
     expect(summary).not.toContain('cat-6')
+    expect(summarizeToolCall('tidy_canvas', { categoryId: '   ' })).toBe(
+      summarizeToolCall('tidy_canvas', {}),
+    )
   })
 })

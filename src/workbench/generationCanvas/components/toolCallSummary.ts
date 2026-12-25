@@ -18,9 +18,21 @@ const tt = (key: string, values?: Record<string, unknown>): string =>
 const quoted = (text: string): string => tt('quotedTitle', { text })
 
 /** 分类名:内置分类走侧栏那份既有译名(单源),自定义分类用用户自己起的名(查不到回落 id)。 */
-function categoryLabelOf(categoryId: string): string {
-  const category = useWorkbenchStore.getState().categories.find((entry) => entry.id === categoryId)
+function categoryLabelOf(
+  categoryId: string,
+  categories: ReadonlyArray<{ id: string; name: string }> = useWorkbenchStore.getState().categories,
+): string {
+  const category = categories.find((entry) => entry.id === categoryId)
   return categoryDisplayName(category ?? { id: categoryId, name: categoryId })
+}
+
+/** 仅采信当前项目存在的 groupCategoryId（去空白后精确匹配），挡住脏值/幻觉 id。 */
+function resolveValidGroupCategoryId(
+  raw: unknown,
+  categories: ReadonlyArray<{ id: string }>,
+): string | null {
+  const requested = typeof raw === 'string' ? raw.trim() : ''
+  return requested && categories.some((category) => category.id === requested) ? requested : null
 }
 
 /** 连接语义标签:复用连线菜单那份既有译名(单源),未知 mode 原样回落。 */
@@ -88,10 +100,8 @@ export function summarizeToolCall(toolName: string, args: unknown): string {
     return tt('readCanvasState')
   }
   if (toolName === 'tidy_canvas') {
-    const target =
-      typeof record.categoryId === 'string' && record.categoryId
-        ? categoryLabelOf(record.categoryId)
-        : tt('tidyCanvasCurrent')
+    const categoryId = typeof record.categoryId === 'string' ? record.categoryId.trim() : ''
+    const target = categoryId ? categoryLabelOf(categoryId) : tt('tidyCanvasCurrent')
     return tt('tidyCanvas', { target })
   }
   if (toolName === 'create_staging_reference') {
@@ -139,6 +149,8 @@ export function summarizeToolCall(toolName: string, args: unknown): string {
 export function buildStepDetailLabels(toolName: string, args: unknown): string[] {
   const record = args && typeof args === 'object' ? (args as Record<string, unknown>) : {}
   if (toolName === 'create_canvas_nodes') {
+    const categories = useWorkbenchStore.getState().categories
+    const groupCategoryId = resolveValidGroupCategoryId(record.groupCategoryId, categories)
     const nodes = Array.isArray(record.nodes) ? record.nodes : []
     return nodes.map((raw, index) => {
       const node = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {}
@@ -149,7 +161,7 @@ export function buildStepDetailLabels(toolName: string, args: unknown): string[]
           : tt('defaultNodeTitle', { kind: getGenerationNodeDefaultTitle(kind), index: index + 1 })
       return tt('nodeToCategory', {
         title,
-        category: categoryLabelOf(getDefaultCategoryForNodeKind(kind)),
+        category: categoryLabelOf(groupCategoryId ?? getDefaultCategoryForNodeKind(kind), categories),
       })
     })
   }
@@ -183,12 +195,7 @@ export function countCreatedNodesByCategory(
     const record = step.effectiveArgs && typeof step.effectiveArgs === 'object'
       ? (step.effectiveArgs as Record<string, unknown>)
       : {}
-    const requestedGroupCategoryId =
-      typeof record.groupCategoryId === 'string' ? record.groupCategoryId.trim() : ''
-    const groupCategoryId =
-      requestedGroupCategoryId && categories.some((category) => category.id === requestedGroupCategoryId)
-        ? requestedGroupCategoryId
-        : null
+    const groupCategoryId = resolveValidGroupCategoryId(record.groupCategoryId, categories)
     const nodes = Array.isArray(record.nodes) ? record.nodes : []
     for (const raw of nodes) {
       const categoryId = groupCategoryId ?? getDefaultCategoryForNodeKind(plannedNodeKind(raw))
@@ -197,7 +204,7 @@ export function countCreatedNodesByCategory(
   }
   return Array.from(counts.entries()).map(([categoryId, count]) => ({
     categoryId,
-    label: categoryLabelOf(categoryId),
+    label: categoryLabelOf(categoryId, categories),
     count,
   }))
 }
