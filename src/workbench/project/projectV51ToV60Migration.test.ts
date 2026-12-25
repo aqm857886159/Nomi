@@ -276,5 +276,42 @@ describe('migrateProjectV51ToV60', () => {
       const v1 = out.payload.generationCanvas.nodes.find((n) => n.id === 'v1')
       expect((v1?.meta as Record<string, unknown>)?.referenceImageUrls).toBeUndefined()
     })
+
+    it('未知 kind 节点带 shotIndex 和 referenceImageUrls：单独存在不触发迁移，被认识节点触发时仍原样不动', () => {
+      const unknownNode = {
+        id: 'future-1',
+        kind: 'future-custom-kind',
+        title: 'Future',
+        position: { x: 100, y: 0 },
+        categoryId: 'shots',
+        shotIndex: 99,
+        meta: {
+          modelKey: 'seedance-2',
+          archetype: { id: 'seedance-2', modeId: 'omni' },
+          referenceImageUrls: ['https://cdn/a.png'],
+        },
+      } as unknown as GenerationCanvasNode
+
+      const onlyUnknown = recordWithEdges([
+        { ...imgWithResult('a', 'https://cdn/a.png'), renderKind: 'character-card' },
+        unknownNode,
+      ])
+      const skipped = migrateProjectV51ToV60(onlyUnknown)
+      expect(skipped.diagnostic.alreadyMigrated).toBe(true)
+      expect(skipped.record).toBe(onlyUnknown)
+
+      const mixed = recordWithEdges([
+        imgWithResult('a', 'https://cdn/a.png'),
+        unknownNode,
+        omniShot('v1', ['https://cdn/a.png']),
+      ])
+      const { record: out, diagnostic } = migrateProjectV51ToV60(mixed)
+      expect(diagnostic.alreadyMigrated).toBe(false)
+      expect(diagnostic.referenceEdgesCreated).toBe(1)
+      expect(out.payload.generationCanvas.edges.map((e) => e.target)).toEqual(['v1'])
+      expect(out.payload.generationCanvas.nodes[1]).toBe(unknownNode)
+      expect(out.payload.generationCanvas.nodes[1].shotIndex).toBe(99)
+      expect((out.payload.generationCanvas.nodes[1].meta as Record<string, unknown>)?.referenceImageUrls).toEqual(['https://cdn/a.png'])
+    })
   })
 })

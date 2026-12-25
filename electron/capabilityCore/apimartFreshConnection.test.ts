@@ -149,6 +149,23 @@ describe("APIMart 付费提交：每次新连接", () => {
     }
   });
 
+  it("⑥ 提交那一发等 10 分钟，查询仍是 120 秒", async () => {
+    const fx = await loopback("accept");
+    const { send, provider } = providerFor(fx.origin);
+    const timers = vi.spyOn(globalThis, "setTimeout");
+    const waits = () => timers.mock.calls.map(([, delay]) => delay);
+    try {
+      await send("key-1");
+      expect(waits()).toContain(10 * 60_000);
+      timers.mockClear();
+      await provider.query!("task-1").catch(() => undefined);
+      expect(waits()).toContain(120_000);
+      expect(waits()).not.toContain(10 * 60_000);
+    } finally {
+      timers.mockRestore();
+    }
+  });
+
   it("④ 拒连：错误能证明「没写出去」，供应商一个请求都没收到", async () => {
     const fx = await loopback("accept");
     await new Promise<void>((resolve) => { for (const socket of sockets) socket.destroy(); fx.server.close(() => resolve()); });

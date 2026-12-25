@@ -1,4 +1,18 @@
-import equal from 'fast-deep-equal'
+import {
+  asSavedArray as asArray,
+  asSavedRecord as asRecord,
+  formatUnrecognized,
+  idsIn,
+  orMalformed,
+  patchSaved as patch,
+  readRows,
+  trimmedText as trimmed,
+  unseenIn,
+  writeRows,
+  type SavedFormMalformed,
+  type SavedRecord,
+  type SavedRow,
+} from '../../project/savedFormMerge'
 import { isPreviewAspectRatio } from '../../preview/previewAspectRatios'
 import { resolveClipAudio } from '../clipAudio'
 import { resolveClipFraming, type ClipFraming } from '../clipFraming'
@@ -34,10 +48,6 @@ export type SavedTimeline = Omit<Composition, 'tracks' | 'textClips' | 'transiti
   transitions?: unknown[]
 }
 
-type SavedRecord = Record<string, unknown>
-type SavedItem = object & { unseen?: SavedRecord }
-/** 文件里的一行。before：这一版读成的样子（读不懂就是 null）；key：读成的那份在时间轴上的编号。 */
-type SavedRow<T> = { raw: unknown; before: T | null; key: string }
 type SavedTrackRow = { raw: unknown; key: string; clips: SavedRow<TimelineClip>[] }
 
 /** 打开时文件的原样，存盘时照它写回。界面只看 unrecognized。 */
@@ -49,16 +59,12 @@ export type UnreadTimelineContent = {
   /** 这一版认不出的全部内容，排好序连成一串；空串 = 没有。内容不变它就不变，与位置无关。 */
   unrecognized: string
   /** 该是列表、却不是列表的字段（空串 = 整条时间轴不是对象）：读不进来，由项目读取那一层隔离。 */
-  malformed: Array<{ field: string; raw: unknown }>
+  malformed: SavedFormMalformed[]
 }
 type LoadedTimeline = { timeline: Composition & KernelTimeline; unread: UnreadTimelineContent | null }
 
 const DEFAULT_TIMELINE_FPS = 30
 const TRANSITION_TYPES: TimelineTransition['type'][] = ['cut', 'dissolve', 'fade', 'match_cut', 'whip_pan']
-
-const asRecord = (value: unknown): SavedRecord | null => value && typeof value === 'object' && !Array.isArray(value) ? value as SavedRecord : null
-const asArray = (value: unknown): unknown[] => Array.isArray(value) ? value : []
-const trimmed = (value: unknown): string => typeof value === 'string' ? value.trim() : ''
 
 /** 非正 / 非有限值回退默认 30；其余原样留着（导出维度、时长、adelay 都按它走）。 */
 function readFps(value: unknown): number {
@@ -148,24 +154,6 @@ const readOwnClip = (type: TimelineClipType) => (input: unknown): TimelineClip |
 }
 const idOf = (item: { id: string }) => item.id
 const seamOf = (item: TimelineTransition) => `${item.fromClipId} ${item.toClipId}`
-/** 读一个列表只走这里：带着认不出的内容的，文件原样都在这一步挂上，读法自己不用记得。 */
-const readRows = <T extends SavedItem>(list: unknown[], read: (raw: unknown) => T | null, keyOf: (item: T) => string): SavedRow<T>[] => list.map((raw) => {
-  const item = read(raw)
-  const before = item && unseenIn(raw, item).length > 0 ? { ...item, unseen: raw as SavedRecord } : item
-  return { raw, before, key: before ? keyOf(before) : '' }
-})
-
-/** 文件里有、读成的那份里没有或对不上的内容。空值、写成字符串的数、首尾空格、收进范围的数都不算。 */
-function unseenIn(raw: unknown, read: unknown): unknown[] {
-  const [file, known] = [asRecord(raw), asRecord(read)]
-  if (file && known) return Object.entries(file).flatMap(([key, value]) => unseenIn(value, known[key]).map((part) => [key, part]))
-  const text = typeof raw === 'string' ? raw.trim() : raw
-  const empty = text === null || text === undefined || text === '' || (typeof text === 'object' && Object.keys(text).length === 0)
-  return empty || equal(text, read) || (typeof read === 'number' && Number.isFinite(Number(text))) ? [] : [raw]
-}
-
-const idsIn = (value: unknown): string[] => typeof value !== 'object' || !value ? [] : Object.entries(value)
-  .flatMap(([key, entry]) => key === 'id' && typeof entry === 'string' ? [entry] : idsIn(entry))
 
 type TrackDefinition = typeof TIMELINE_TRACK_DEFINITIONS[number]
 
@@ -269,7 +257,7 @@ export function loadTimeline(saved?: unknown, legacy: { previewAspect?: unknown;
   // 文件里现有的每一项，这一版自己写出来都逐字节相同：不用记原样（缺的项照常补上）。
   const ours = Object.fromEntries(Object.entries(saveTimeline(timeline, null)).filter(([key]) => key in file))
   if (malformed.length === 0 && unseen.length === 0 && JSON.stringify(ours) === JSON.stringify(file)) return { timeline, unread: null }
-  const unrecognized = [...new Set(unseen.map((part) => JSON.stringify(part)))].sort().join('\n')
+  const unrecognized = formatUnrecognized(unseen)
   return { timeline, unread: { file, tracks: trackRows, textClips: textRows, transitions: transitionRows, unrecognized, malformed } }
 }
 
@@ -289,46 +277,6 @@ function inferLegacyAspect(timeline: Composition, legacy: { previewAspect?: unkn
 }
 
 export const createDefaultTimeline = (): Composition & KernelTimeline => loadTimeline().timeline
-
-/** 三方合并：没改过的照文件原样，改过的写现在的，去掉的去掉，文件里不认识的字段留在原位。force：没改过的也写现在的。 */
-function patch(raw: unknown, before: unknown, now: unknown, force = false): unknown {
-  if (!force && equal(before, now)) return raw
-  const [file, next, was = {}] = [asRecord(raw), asRecord(now), asRecord(before) ?? undefined]
-  if (!file || !next) return now
-  const kept = Object.entries(file).flatMap(([key, value]) => {
-    if (key in next) return [[key, patch(value, was[key], next[key], force)]]
-    return key in was ? [] : [[key, value]]
-  })
-  const added = Object.entries(next).filter(([key, value]) => !(key in file) && (force || !equal(was[key], value)))
-  return Object.fromEntries([...kept, ...added])
-}
-
-/** 改过的一行。写完读回来要正好是现在这样；对不上（淡出随长度收放）就把认得的字段全写成现在的。 */
-function writeItem(raw: unknown, item: SavedItem, read: (raw: unknown) => SavedItem | null): unknown {
-  const known = ({ unseen: _unseen, ...rest }: SavedItem) => rest
-  const [before, now] = [known(read(raw) ?? {}), known(item)]
-  const merged = patch(raw, before, now)
-  return equal(known(read(merged) ?? {}), now) ? merged : patch(raw, before, now, true)
-}
-
-/**
- * 按文件里的行次序写回：读不懂的整行原样，删掉的不写，新加的接在后面。
- * 每样东西照自己身上的原样写，行只管它排第几个：编号、接缝换了也不会丢；删了又在原处新建的，不捡回旧内容。
- */
-function writeRows<T extends SavedItem>(rows: SavedRow<T>[], items: readonly T[], read: (raw: unknown) => T | null, keyOf: (item: T) => string): unknown[] {
-  const added = [...items]
-  const write = (item: T, raw: unknown = item.unseen) => raw ? writeItem(raw, item, read) : item
-  const written = rows.flatMap(({ raw, before, key }) => {
-    if (!before) return [raw]
-    const own = added.findIndex((item) => keyOf(item) === key)
-    const at = own < 0 ? added.findIndex((item) => item.unseen && equal(item.unseen, raw)) : own
-    return at < 0 ? [] : added.splice(at, 1).map((item) => write(item, item.unseen ?? (before.unseen ? undefined : raw)))
-  })
-  return [...written, ...added.map((item) => write(item))]
-}
-
-/** 文件里那个字段不是列表，这一版又没往里放东西：照原样。 */
-const orMalformed = (written: unknown[], saved: unknown, empty = written.length === 0) => empty && saved && !Array.isArray(saved) ? saved as unknown[] : written
 
 /** 写回旧格式。没有认不出的内容时，字段名、顺序和以前一样；有就照文件的行和字段写，轨也按文件里的次序。 */
 export function saveTimeline(timeline: KernelTimeline, unread: UnreadTimelineContent | null, scale = (timeline as Composition).scale): SavedTimeline {

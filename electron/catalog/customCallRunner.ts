@@ -13,19 +13,12 @@ import { createHash } from "node:crypto";
 import { isJsonRecord, type JsonRecord } from "../jsonUtils";
 import { requestBinary, vendorResponseLimitForKind, VendorRequestError, type BinaryVendorResponse } from "../vendor/vendorHttp";
 import { CustomCallSandboxError, runCustomCallSandbox } from "./customCallSandbox";
+import { CustomCallScriptError, hasPendingWrite, isScriptWrite } from "./customCallScriptError";
 import type { Model, ProfileKind, Vendor } from "./types";
 import { desktopT } from "../i18n";
+import { PAID_SUBMIT_OUTER_TIMEOUT_MS } from "../shared/vendorSubmitTimeout";
 import { connectionWireModel, WIRE_MODEL_PARAM } from "../shared/modelArchetypes/wireModelIdentity";
-
-export type CustomCallTranscriptEntry = {
-  method: string;
-  url: string;
-  status: "ok" | "error";
-  durationMs: number;
-  requestPreview?: string;
-  responsePreview?: string;
-  errorMessage?: string;
-};
+import type { CustomCallTranscriptEntry } from "../shared/customCapabilityContract";
 
 export type CustomCallScriptResult = {
   /** 归一后的产物（URL 或 dataURL）。 */
@@ -39,7 +32,6 @@ export type CustomCallScriptResult = {
 };
 
 const PREVIEW_LIMIT = 2000;
-const DEFAULT_TIMEOUT_MS = 10 * 60 * 1000;
 
 function customCallTimeoutReason(timeoutMs: number): Error {
   const error = new Error(desktopT("customCall.timeout", { seconds: Math.round(timeoutMs / 1000) }));
@@ -266,7 +258,7 @@ export async function runCustomCallScript(input: {
   const baseUrl = String(vendor.baseUrlHint || "").replace(/\/+$/, "");
   const transcript: CustomCallTranscriptEntry[] = [];
   const controller = new AbortController();
-  const timeoutMs = input.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const timeoutMs = input.timeoutMs ?? PAID_SUBMIT_OUTER_TIMEOUT_MS;
   const deadlineAt = Date.now() + timeoutMs;
   const timer = setTimeout(() => controller.abort(customCallTimeoutReason(timeoutMs)), timeoutMs);
   const relayAbort = () => controller.abort(input.signal?.reason);
@@ -291,26 +283,16 @@ export async function runCustomCallScript(input: {
   const record = async <T>(method: string, url: string, body: unknown, run: () => Promise<T>): Promise<T> => {
     if (controller.signal.aborted) throw controller.signal.reason instanceof Error ? controller.signal.reason : new Error("aborted");
     const started = Date.now();
+    // 发出那一刻就记：记录是空的才等于「真的没发」。回话到了或失败了在原地补全。
+    const entry: CustomCallTranscriptEntry = { method: method.toUpperCase(), url: redact(url), status: "pending", durationMs: 0, requestPreview: preview(body, redact) };
+    transcript.push(entry);
     try {
       const response = await run();
-      transcript.push({
-        method: method.toUpperCase(),
-        url: redact(url),
-        status: "ok",
-        durationMs: Date.now() - started,
-        requestPreview: preview(body, redact),
-        responsePreview: preview(response, redact),
-      });
+      Object.assign(entry, { status: "ok", durationMs: Date.now() - started, responsePreview: preview(response, redact) });
       return response;
     } catch (error) {
-      transcript.push({
-        method: method.toUpperCase(),
-        url: redact(url),
-        status: "error",
-        durationMs: Date.now() - started,
-        requestPreview: preview(body, redact),
-        errorMessage: redact(error instanceof Error ? error.message : String(error)).slice(0, PREVIEW_LIMIT),
-      });
+      const errorMessage = redact(error instanceof Error ? error.message : String(error)).slice(0, PREVIEW_LIMIT);
+      Object.assign(entry, { status: "error", durationMs: Date.now() - started, errorMessage });
       throw error;
     }
   };
@@ -328,7 +310,7 @@ export async function runCustomCallScript(input: {
     const body = restoredForm ?? init.body;
     const method = restoredForm ? "POST" : String(init.method || "POST");
     const requestHash = createHash("sha256").update(JSON.stringify([method.toUpperCase(), url, init.query, init.body])).digest("hex");
-    if (input.replayCreate && !["GET", "HEAD"].includes(method.toUpperCase())) {
+    if (input.replayCreate && isScriptWrite(method)) {
       if (requestHash !== input.replayCreate.requestHash) throw new Error("Script recovery requires a new write");
       return Promise.resolve(structuredClone(input.replayCreate.response));
     }
@@ -336,6 +318,7 @@ export async function runCustomCallScript(input: {
     return record(method, url, body, async () => {
       const wire = await requestBinary(vendor, apiKey, method, url, headers, init.query || {}, body, controller.signal, {
           maxResponseBytes: vendorResponseLimitForKind(input.model.kind),
+          paidSubmit: isScriptWrite(method),
         });
       const response = decodeCustomCallHttpResponse(wire);
       input.onHttpResponse?.({ method, url, requestHash, contentType: wire.contentType }, response);
@@ -377,6 +360,10 @@ export async function runCustomCallScript(input: {
       },
       redact,
     });
+    // 一笔写都没等到回话就交出的图，不可能出自这次提交。已经有回话的照收：收尾的删除没等，不能把到手的图扔掉。
+    if (hasPendingWrite(transcript) && !transcript.some(entry => entry.status === "ok" && isScriptWrite(entry.method))) {
+      throw new Error(desktopT("customCall.mayBeBilled"));
+    }
     // 文本先看：文本模型 return { text } 不产出资产，走 assets 那条会被当成 URL 去下载。
     const text = collectCustomCallText(raw);
     if (text) return { assets: [], text, transcript };
@@ -389,7 +376,8 @@ export async function runCustomCallScript(input: {
     const message = error instanceof CustomCallSandboxError && error.kind === "syntax"
       ? `自定义调用脚本语法错误：${rawMessage}`
       : rawMessage;
-    const rawCauseError = error instanceof CustomCallSandboxError && error.causeError !== undefined
+    // 「停不下来」的种类要跟着错误走到收场处：它自己就是原因，不拆成里面那个中断异常。
+    const rawCauseError = error instanceof CustomCallSandboxError && error.kind !== "stalled" && error.causeError !== undefined
       ? error.causeError
       : error;
     const causeError = rawCauseError instanceof VendorRequestError
@@ -398,31 +386,26 @@ export async function runCustomCallScript(input: {
           url: redact(rawCauseError.structured.url),
           upstreamMsg: redact(rawCauseError.structured.upstreamMsg),
         }, rawCauseError.providerAnswer, { cause: rawCauseError.cause })
-      : rawCauseError instanceof Error
+      : rawCauseError instanceof Error && !(rawCauseError instanceof CustomCallSandboxError)
         ? Object.assign(new Error(redact(rawCauseError.message)), { name: rawCauseError.name })
         : rawCauseError;
     // 脚本自己抛的（不是服务商的回包、不是已经带原因的守卫、不是用户取消）才叫「脚本报错」；带话不带标记，
     // 只有证明了请求没离开本机才会显示（请求发出后再抛的照旧是「结果未知」）。
     const scriptFault = !(rawCauseError instanceof VendorRequestError) && !matchNomiErrorCode(message)
       && !explainedRefusalOf(rawCauseError) && !input.signal?.aborted
-      ? { refusalCode: "custom-script-failed" as const, refusalParams: { subject: message.split("\n")[0].slice(0, 300) } }
+      ? {
+          refusalCode: rawCauseError instanceof CustomCallSandboxError && rawCauseError.kind === "stalled"
+            ? "custom-script-stalled-local" as const : "custom-script-failed" as const,
+          refusalParams: { subject: message.split("\n")[0].slice(0, 300) },
+        }
       : undefined;
     throw Object.assign(new CustomCallScriptError(message, transcript, scriptFault && causeError instanceof Error ? Object.assign(causeError, scriptFault) : causeError), scriptFault);
   } finally {
+    // 未 await 的桥接也到这里为止。中止不能证明请求未送达，裁决读的是退出时的快照。
+    controller.abort();
     clearTimeout(timer);
     input.signal?.removeEventListener("abort", relayAbort);
   }
 }
 
-/** 带 transcript 的失败：试跑面板要摊开「发了什么、错在哪」。cause 保留原始错误
- *  （VendorRequestError 的结构化分类信息），runtime 派发点会解包重抛给渲染层分类器。 */
-export class CustomCallScriptError extends Error {
-  transcript: CustomCallTranscriptEntry[];
-  causeError: unknown;
-  constructor(message: string, transcript: CustomCallTranscriptEntry[], causeError?: unknown) {
-    super(message);
-    this.name = "CustomCallScriptError";
-    this.transcript = transcript;
-    this.causeError = causeError;
-  }
-}
+export { CustomCallScriptError };

@@ -22,6 +22,8 @@ import { classifyGenerationError } from '../../observability/classifyError'
 import { matchNomiErrorCode, RETRIEVAL_UNAVAILABLE_MESSAGE } from '../../../../electron/shared/nomiErrorCodes'
 import { semanticCanvasNodeSnapshotFromGraph, type CanvasScopeStamp } from '../../../../electron/shared/canvas/canvasNodeScopeSnapshot'
 import { progressViewOf } from '../model/progressView'
+import { canBatchRetryNode, canRetryNode } from '../components/groupGenerate'
+import { generationFailureActions } from '../../observability/generationFailureActions'
 import { readCanvasScopeStamp } from '../store/canvasGuards'
 import { createProjectSessionTestHarness, type ProjectSessionTestHarness } from '../../project/projectSessionTestHarness'
 import type { WorkbenchProjectRecordV1 } from '../../project/projectRecordSchema'
@@ -188,6 +190,21 @@ describe('画布单节点 ↑ —— 用户看得见的样子', () => {
     // 再点一次 = 新的一次运行、新的单镜 Run。
     expect(submitted(1).extras?.runRecordId).not.toBe(submitted(0).extras?.runRecordId)
     expect(nodeOf(id)).toMatchObject({ status: 'success', result: { url: LOCAL_URL } })
+  })
+
+  it('上一次回话到了、脚本却停不下来：再点 ↑ 先问，取消就一笔都不发', async () => {
+    const id = addImageNode()
+    calls.runTask.mockRejectedValueOnce(new Error('NOMI_ERR::custom-script-stalled:: 脚本里有停不下来的循环。请求如果已经发出，服务商可能照常计费。'))
+    await confirmAndRunNode(id, { initiator: 'user' })
+    expect(classifyGenerationError(nodeOf(id).error ?? '').kind).toBe('custom-script-stalled')
+    // 卡上只有「打开脚本」，不给一键「重试」（节点上点 ↑ 先问）；整组和「全部重试」不许带上它，一带就是不问就再发一笔。
+    expect(generationFailureActions(nodeOf(id).error ?? '')).toMatchObject({ primary: 'open-script', secondary: null })
+    expect([canRetryNode(nodeOf(id)), canBatchRetryNode(nodeOf(id))]).toEqual([false, false])
+
+    calls.confirm.mockResolvedValueOnce(false)
+    await expect(confirmAndRunNode(id, { initiator: 'user' })).resolves.toBe('declined')
+    expect(calls.confirm).toHaveBeenCalledOnce()
+    expect(calls.runTask).toHaveBeenCalledOnce()
   })
 
   it('写出去之后连接断了：结果没法确认（指去核对），这个节点在核对前再点被拒（F3，2026-10-05 拍板）', async () => {

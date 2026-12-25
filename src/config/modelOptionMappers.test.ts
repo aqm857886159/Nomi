@@ -3,7 +3,7 @@
 // 去重键必须带 vendor；跨厂商同模型的合并归 dedupeModelOptions（providers[] 多家可用）。
 import { describe, expect, it } from 'vitest'
 import { toCatalogModelOptions } from './modelOptionMappers'
-import { findModelOptionByIdentifier, resolveExecutableImageModelFromOptions } from './modelOptionResolvers'
+import { findModelOptionByIdentifier } from './modelOptionResolvers'
 import type { ModelCatalogModelDto } from '../workbench/api/modelCatalogApi'
 import { dedupeModelOptions } from './modelIdentity'
 
@@ -77,17 +77,8 @@ describe('findModelOptionByIdentifier — vendor 二次寻址', () => {
     expect(findModelOptionByIdentifier(options, 'gpt-image-2')?.vendor).toBe('relay-b')
   })
 
-  it('vendor 没命中（该家已断开）回退首条，不落空', () => {
-    expect(findModelOptionByIdentifier(options, 'gpt-image-2', 'gone-vendor')?.vendor).toBe('relay-b')
-  })
-
-  it('resolveExecutableImageModelFromOptions 尊重节点锁定的 vendor', () => {
-    const resolved = resolveExecutableImageModelFromOptions(options, {
-      kind: 'image',
-      value: 'gpt-image-2',
-      vendor: 'relay-a',
-    })
-    expect(resolved.vendor).toBe('relay-a')
+  it('vendor 没命中（该家已断开）不换别家：返回空', () => {
+    expect(findModelOptionByIdentifier(options, 'gpt-image-2', 'gone-vendor')).toBeNull()
   })
 })
 
