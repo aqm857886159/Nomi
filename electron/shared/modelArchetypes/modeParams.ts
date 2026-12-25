@@ -116,3 +116,25 @@ export function modeWhenUnrecorded(archetype: ModelArchetype, taskKind: string, 
   }
   return pick(archetype.modes.filter((mode) => modeTransportFor(mode, archetype, null) === taskKind))
 }
+
+/**
+ * 请求里没写 modeId、却显式带了某个方式专属的 fixedParams（如 `generation_type: "reference"`）：
+ * 按「全部档」反查唯一命中的 modeId；命中不到或命中有多个（不唯一）→ undefined。
+ */
+export function explicitModeIdFromFixedParams(
+  archetype: ModelArchetype,
+  extras: Readonly<Record<string, unknown>> | undefined,
+): string | undefined {
+  if (!extras) return undefined
+  const nested = isRecord(extras.archetypeInput) ? extras.archetypeInput : undefined
+  const every = rescopeArchetypeVariant(archetype, EVERY_VARIANT)
+  const matches = every.modes.filter((mode) => {
+    const entries = Object.entries(mode.fixedParams ?? {})
+    return entries.length > 0 && entries.every(([key, expected]) => {
+      const top = extras[key]
+      const value = top !== undefined ? top : nested?.[key]
+      return typeof value === 'string' && value.trim().toLowerCase() === expected.trim().toLowerCase()
+    })
+  })
+  return matches.length === 1 ? matches[0].id : undefined
+}

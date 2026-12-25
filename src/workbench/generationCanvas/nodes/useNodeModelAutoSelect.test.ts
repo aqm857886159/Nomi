@@ -194,15 +194,6 @@ it('a vendor whose options carry no display name is named by its key (the only h
   expect(JSON.parse(message.slice(message.indexOf('{'))).vendor).toBe('apimart')
 })
 
-it('the disconnection notice names the pinned vendor by display name too, when the options still know it', () => {
-  const pinned = { ...current, vendorName: 'APIMart', value: 'other-model', modelKey: 'other-model' } as ModelOption
-  const node = failedCard({ status: 'idle', error: undefined, runs: [] })
-  mount(node, { selectedModelOption: null, modelOptions: [pinned, alternative] })
-  const message: string = mocks.push.mock.calls[0][0].message
-  expect(message).toContain('providerDisconnected')
-  expect(JSON.parse(message.slice(message.indexOf('{'))).vendor).toBe('APIMart')
-})
-
 // 红（旧代码把原因原样塞进模板）：供应商的话是界面语言、还带着句号时，模板再补一个句号，
 // 屏上就是「…the third checkpoint.. Nomi could not…」（2026-09-30 pb07 英文截图）。
 it('a vendor sentence that already ends with a full stop is not followed by a second one in the notice', () => {
@@ -230,15 +221,13 @@ it('the notice carries its own premise: it stops holding as soon as the card lea
   expect(validWhile.isValid()).toBe(false)
 })
 
-it('a pinned model that left the picker (no failure) names the vendor the card is pinned to, and stops holding when it comes back', () => {
-  const node = failedCard({ status: 'idle', error: undefined, runs: [] })
+// 停下只由节点自己说（模型格置灰 + 失败卡）：不再每个节点弹一条常驻提示。
+it.each([
+  ['还没跑过', failedCard({ status: 'idle', error: undefined, runs: [] })],
+  ['停在本机', failedCard({ error: tagNomiError('model-config', 'x'), runs: [{ id: 'run-1', status: 'error', startedAt: 1, updatedAt: 10, attempt: ATTEMPT, error: tagNomiError('model-config', 'x') }] })],
+])('选的模型用不了（%s）：不弹提示', (_label, node) => {
   mount(node, { selectedModelOption: null, modelOptions: [alternative] })
-  expect(mocks.push).toHaveBeenCalledTimes(1)
-  const pushed = mocks.push.mock.calls[0][0]
-  expect(pushed.message).toContain('providerDisconnected')
-  expect(pushed.message).toContain('"vendor":"apimart"')
-  expect(pushed.occurrence).toBe('disconnected:apimart:gpt-image-2')
-  expect(pushed.validWhile.isValid()).toBe(true)
+  expect(mocks.push).not.toHaveBeenCalled()
 })
 
 // 2026-09-10 真机 bug 的类根因回归：agent 草稿落下的节点被「自动选默认模型」这条自愈 effect

@@ -1,9 +1,10 @@
 // Agent lane · 延迟组动词 → 传输层方法调用。**这个文件不再手写任何字段名单。**
 //
 // **这个文件里没有一条对应关系了。** 这条路上经过的动词，模型面要么是它自己那份宿主契约 schema 的
-// 投影（`verbs/verbProjections.ts`：`generate` / `undo` / `edit_timeline` / `export_video` /
+// 投影（`verbs/verbProjections.ts`：`generate` / `undo` / `export_video` /
 // `delete_from_canvas` / `search_library` / `save_skill` / `check_job` / `cancel_job` 的导出域），字段名两边
 // 逐字相同；要么是 `draft_shots` 那一份**有损**投影（`verbs/draftShotsProjection.ts`，全链仅此一个）。
+// 改时间轴的那几个工具转成哪几步，写在工具表里（`shared/timeline/timelineTools.ts`）。
 // 所以这里只剩下三样真正的逻辑：走哪条 lane / 哪个方法、`draft_shots` 那三支的分支判断（改草稿 /
 // 单镜摊平 / 多镜），以及两个**双域**动词在生成域那一半的唯一一条改名（`verbs/verbDualDomain.ts`，
 // 理由是两个域各有一份持久化）。
@@ -23,7 +24,8 @@ import type { z } from 'zod'
 import type { RuntimeToolCall } from '../shared/agentCapabilities/transportContracts'
 import { generationPlanInputSchema, generationStatusInputSchema } from '../shared/agentCapabilities/generationPlanSchemas'
 import { GENERATION_METHODS, type GenerationMethodName } from '../shared/agentCapabilities/generation'
-import { TIMELINE_WRITE_ALIASES } from '../shared/agentCapabilities/timelineWrite'
+import { TIMELINE_WRITE_ALIASES, type inAppTimelineEditPlanSchema, type undoTimelineEditInputBaseSchema } from '../shared/agentCapabilities/timelineWrite'
+import { timelineEditOf } from '../shared/timeline/timelineTools'
 import { EXPORT_READ_ALIASES, EXPORT_WRITE_ALIASES } from '../shared/agentCapabilities/exportCapabilities'
 import { CANVAS_DELETE_ALIAS, canvasDeletePiInputSchema } from '../shared/agentCapabilities/canvasDelete'
 import { LIBRARY_SEARCH_ALIASES } from '../shared/agentCapabilities/librarySearch'
@@ -35,8 +37,7 @@ import {
 } from '../shared/agentCapabilities/transcriptRead'
 import { assetReadInputOf } from '../shared/agentCapabilities/verbs/verbSemanticInput'
 import {
-  cancelJobModelSchema, checkJobModelSchema, editTimelineModelSchema, editTimelinePlanId,
-  exportVideoModelSchema, generateModelSchema, searchLibraryModelSchema, saveSkillModelSchema,
+  cancelJobModelSchema, checkJobModelSchema, exportVideoModelSchema, generateModelSchema, searchLibraryModelSchema, saveSkillModelSchema,
   undoModelSchema, type CancelJobModelArgs,
 } from '../shared/agentCapabilities/verbs/verbProjections'
 import { cancelJobGenerationArgs, checkJobGenerationArgs } from '../shared/agentCapabilities/verbs/verbDualDomain'
@@ -57,7 +58,10 @@ type Args = Record<string, unknown>
  * 它是花钱那条路，载荷不是透传而是真被拼出来的（`draft_shots` 三支各拼一份），而「拼出一份宿主 union
  * 里根本没有的形状」正是 2026-09-18 C 类缺陷的定义。收窄之后那件事是 tsc 红，不是一次付费运行的失败。
  *
- * 其余五条 lane **没有一起收**，理由是如实的而不是省事：它们的载荷是投影 `.parse()` 的直接产物
+ * 时间轴那条也收：版本和要撤哪一步只有开着的那条对话知道，这里给出的参数**还差**这两样，
+ * 类型上就发不出去，得先过 `withTimelineHost`。
+ *
+ * 其余几条 lane **没有一起收**，理由是如实的而不是省事：它们的载荷是投影 `.parse()` 的直接产物
  * （模型面 = 宿主面减 `operation`），中间没有任何拼装，收窄只会把同一份类型换一个名字写两遍；
  * 而 `media` 那条同时装着 `asset.read` 五支与 `export.read` 两支，一个联合类型在这里表达不出
  * 「哪个动词走哪一支」——那条要等 `look_at_media` 也变成投影（今天它是**构造**，见
@@ -67,12 +71,25 @@ type GenerationTransportArgs =
   | z.infer<typeof generationPlanInputSchema>
   | z.infer<typeof generationStatusInputSchema>
 
+type PlanInput = z.infer<typeof inAppTimelineEditPlanSchema>
+type UndoInput = z.infer<typeof undoTimelineEditInputBaseSchema>
+export type TimelineVerbCall = RuntimeToolCall<Omit<PlanInput, 'baseRevision'> | z.infer<typeof undoModelSchema>>
+
+/** 把那条对话记着的补上（`laneEditMemory`），补完才是能发出去的一次调用。模型点了名的编号优先。 */
+export function withTimelineHost(
+  { args, ...call }: TimelineVerbCall,
+  { revision, lastChange }: Readonly<{ revision: string; lastChange(): string }>,
+): RuntimeToolCall<PlanInput | UndoInput> {
+  return { ...call, args: 'operations' in args ? { ...args, baseRevision: revision } : { changeId: args.changeId ?? lastChange(), expectedRevision: revision } }
+}
+
 /** 一次翻译的结果：走哪条传输、方法名与方法参数。生成 lane 的方法名与**参数形状**都按宿主收窄。 */
 export type VerbTransportCall =
   | Readonly<{ lane: 'generation'; call: RuntimeToolCall<GenerationTransportArgs> & { toolName: GenerationMethodName };
     /** `draft_shots` 里 Agent 写的不是完整名字、被认出来的那几个（回执告诉它落成了谁）。 */
     resolvedModels?: readonly ResolvedModelName[] }>
-  | Readonly<{ lane: 'timeline' | 'canvas' | 'export' | 'media' | 'transcript' | 'librarySearch' | 'skillWrite'; call: RuntimeToolCall }>
+  | Readonly<{ lane: 'timeline'; call: TimelineVerbCall }>
+  | Readonly<{ lane: 'canvas' | 'export' | 'media' | 'transcript' | 'librarySearch' | 'skillWrite'; call: RuntimeToolCall }>
 
 /** 生成 lane 的一次调用：`toolName` 只能是 `GENERATION_METHODS` 里的名字，`args` 只能是宿主认的那几支。 */
 function generationCall(base: { toolCallId: string }, toolName: GenerationMethodName, args: GenerationTransportArgs,
@@ -170,10 +187,6 @@ export function verbToTransportCall(call: RuntimeToolCall, models: readonly (Mod
       return { lane: 'transcript', call: { ...base, toolName: TRANSCRIPT_READ_ALIASES.read, args: readTranscriptPiInputSchema.parse(args) } }
     case 'find_transcript':
       return { lane: 'transcript', call: { ...base, toolName: TRANSCRIPT_READ_ALIASES.find, args: findTranscriptPiInputSchema.parse(args) } }
-    case 'edit_timeline':
-      // `planId` 是这一次调用派生的幂等键（宿主按它做幂等），模型给不出——它和 `operation` 一起是这条
-      // 投影的 fill；算法只有 `editTimelinePlanId` 一处。
-      return { lane: 'timeline', call: { ...base, toolName: TIMELINE_WRITE_ALIASES.applyPlan, args: { planId: editTimelinePlanId(call.toolCallId), ...editTimelineModelSchema.parse(args) } } }
     case 'undo':
       return { lane: 'timeline', call: { ...base, toolName: TIMELINE_WRITE_ALIASES.undo, args: undoModelSchema.parse(args) } }
     // 下面三条都是投影：模型面就是各自宿主面减掉 `operation`，字段名逐字相同，没有可执行的对应关系。
@@ -189,8 +202,11 @@ export function verbToTransportCall(call: RuntimeToolCall, models: readonly (Mod
     // 永远不经延迟组这条路。这里曾经有一条 `modelSetup` 分支——`laneExtendedDesktopPorts` 没有对应的
     // 适配器分支，真走到它只会掉进 direct → 生成适配器 → `generation_surface_unavailable`。
     // 一条永远不会被调用、被调用就一定错的分支不是保险，是并行版（P1），所以删掉。
-    default:
-      return undefined
+    default: {
+      // 改时间轴的那几个：转成哪几步在工具表里，这里只补凭这一次调用就补得上的两样。
+      const edit = timelineEditOf(call.toolName, args)
+      return edit && { lane: 'timeline', call: { ...base, toolName: TIMELINE_WRITE_ALIASES.applyPlan, args: { planId: `plan-${call.toolCallId}`, summary: call.toolName, ...edit } } }
+    }
   }
 }
 

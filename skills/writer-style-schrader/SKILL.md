@@ -4,6 +4,7 @@ description: 保罗·施拉德（Paul Schrader，《出租车司机》编剧、�
 metadata:
   nomi:
     selectable-in-workbench: true
+    rewrite-in-place: true
     library:
       kind: skill
       title:

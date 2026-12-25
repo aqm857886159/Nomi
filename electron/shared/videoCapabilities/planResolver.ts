@@ -62,7 +62,7 @@ export type PlanShotOutput = PlanShotInput & {
 };
 
 export const PLAN_ISSUE_CODES = [
-  "no.candidates", "model.missing", "mode.fallback", "mode.missing",
+  "no.candidates", "mode.fallback", "mode.missing",
   "param.unknown", "param.clamped", "param.value", "duration.unsupported",
   "duration.clamped", "duration.underflow", "duration.overflow",
 ] as const;
@@ -138,9 +138,9 @@ const MERGE_SHORT_FRACTION = 0.5;
 function findCandidate(candidates: readonly VideoModelCandidate[], modelKey?: string, modelVendor?: string): VideoModelCandidate | undefined {
   if (!modelKey) return undefined;
   const matches = candidates.filter((candidate) => candidate.modelKey === modelKey.trim() || candidate.modelKey.endsWith(`/${modelKey.trim()}`));
-  // 同名模型来自不同供应商是两个模型：记了供应商就取那一家的约束，不按名字取第一家。
+  // 同名模型来自不同供应商是两个模型：记了供应商就只认那一家。
   const vendor = modelVendor?.trim();
-  return (vendor ? matches.find((candidate) => candidate.provider === vendor) : undefined) ?? matches[0];
+  return vendor ? matches.find((candidate) => candidate.provider === vendor) : matches[0];
 }
 
 /** 校验 + 铺参数的单镜解析：拒绝/钳值一切不合法的东西，产出可行参数与逐条 issue。 */
@@ -158,15 +158,14 @@ function resolveShot(shot: PlanShotInput, candidates: readonly VideoModelCandida
     issues,
   };
 
-  if (candidates.length === 0) {
-    issues.push({ code: "no.candidates", shotId: shot.id, params: {} });
+  // 点了名的镜头只按它点的那一个算；清单里没有它就原样交回——不换别的、也不拿别家的时长去拦整批，
+  // 发不发得出由发送那一步对这一镜说。没点名的镜头才走默认。
+  const candidate = shot.modelKey
+    ? findCandidate(candidates, shot.modelKey, shot.modelVendor)
+    : findCandidate(candidates, defaultModelKey) ?? candidates[0];
+  if (!candidate) {
+    if (!shot.modelKey) issues.push({ code: "no.candidates", shotId: shot.id, params: {} });
     return output;
-  }
-  const firstCandidate = candidates[0]!;
-
-  const candidate = findCandidate(candidates, shot.modelKey, shot.modelVendor) ?? findCandidate(candidates, defaultModelKey) ?? firstCandidate;
-  if (shot.modelKey && candidate.modelKey !== shot.modelKey && !candidate.modelKey.endsWith(`/${shot.modelKey.trim()}`)) {
-    issues.push({ code: "model.missing", shotId: shot.id, params: { requested: shot.modelKey, modelLabel: candidate.label } });
   }
   output.candidate = { provider: candidate.provider, modelKey: candidate.modelKey, label: candidate.label };
 

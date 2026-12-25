@@ -1,8 +1,9 @@
 import { z } from "zod";
 import { framingSchema, textLayoutSchema } from "./timelineVisuals";
-import { inAppTimelineOperationSchema, timelineOperationSchema } from "../timeline/timelineOperations";
+import { timelineOperationSchema } from "../timeline/timelineOperations";
 
 import type { CapabilityContract } from "./capabilityContract";
+import { drawnPictureSchema, filmFindingSchema, filmPictureSchema, noPicture } from "./filmSheet";
 
 export { timelineOperationRequirements, timelineOperationSchema } from "../timeline/timelineOperations";
 
@@ -10,19 +11,17 @@ const canonicalIdSchema = z.string().trim().min(1);
 const revisionSchema = canonicalIdSchema.max(64);
 const nonNegativeFrameSchema = z.number().int().safe().nonnegative();
 const positiveFrameSchema = z.number().int().safe().positive();
-const orderedEdits = <T extends z.ZodTypeAny>(operation: T) => z.array(operation).min(1).max(128).describe("Ordered edits");
 
 export const timelineEditPlanSchema = z
   .object({
     planId: canonicalIdSchema.max(120),
     baseRevision: revisionSchema,
     summary: canonicalIdSchema.max(500),
-    operations: orderedEdits(timelineOperationSchema),
+    operations: z.array(timelineOperationSchema).min(1).max(128).describe("Ordered edits"),
   })
   .strict();
 
 export const timelineEditPlanModelSchema = timelineEditPlanSchema;
-export const inAppTimelineEditPlanModelSchema = timelineEditPlanSchema.extend({ operations: orderedEdits(inAppTimelineOperationSchema) });
 
 const timelineRangeFields = {
   startFrame: nonNegativeFrameSchema,
@@ -40,28 +39,72 @@ const timelineRangeSchema = z
     message: "endFrame must be greater than startFrame",
   });
 
-export const previewTimelineArgs = z.object({ frame: nonNegativeFrameSchema.describe("Zero-based.") }).strict();
-export const PREVIEW_MAX_BASE64 = 512 * 1024;
-export const previewMetadataSchema = z.object({
+/**
+ * 一个范围的两条跨字段约束：**要么都给要么都不给**、且末端大于起点。
+ *
+ * 为什么它必须在动词这一层（2026-09-18 扫描 · R17「防线建在最早能拦住的那层」）：宿主的
+ * `inspect_source_range` / `read_waveform` 两条都强制这两条约束，而动词把两端各自声明成可选。
+ * 模型只给 `startFrame` 时，翻译层过去会替它补一个 `endFrame: 0`，于是宿主回的是
+ * 「Number must be greater than 0」——一个模型没写过的字段、一个它看不懂的数字。约束搬到动词上
+ * 之后，pi 的校验器在**调用发出之前**就用动词自己的字段名说清哪儿不对，翻译层也不必再编造缺省值。
+ */
+export function rangeRefinement(startField: string, endField: string) {
+  return (value: Record<string, unknown>, context: z.RefinementCtx): void => {
+    const start = value[startField] as number | undefined;
+    const end = value[endField] as number | undefined;
+    if (start === undefined && end === undefined) return;
+    if (start === undefined || end === undefined) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom, path: [start === undefined ? startField : endField],
+        message: `give both ${startField} and ${endField}, or neither`,
+      });
+      return;
+    }
+    if (end <= start) {
+      context.addIssue({ code: z.ZodIssueCode.custom, path: [endField], message: `${endField} must be greater than ${startField}` });
+    }
+  };
+}
+const optionalRangeFields = {
+  startFrame: z.number().int().min(0).optional().describe("Inclusive."),
+  endFrame: z.number().int().min(1).optional().describe("Exclusive."),
+};
+const wholeOrRange = rangeRefinement("startFrame", "endFrame");
+/** 读时间轴和看成片同一套参数：两个都给就是那一截，都不给就是整条。 */
+export const timelineRangeArgs = z.object(optionalRangeFields).strict().superRefine(wholeOrRange);
+
+const previewFacts = {
   operation: z.literal("preview_timeline"),
-  frame: nonNegativeFrameSchema,
   projectId: canonicalIdSchema.max(256),
   revision: revisionSchema,
   aspectRatio: z.enum(["16:9", "9:16", "1:1", "4:5", "3:4", "4:3", "21:9"]),
-  width: positiveFrameSchema.max(768),
-  height: positiveFrameSchema.max(768),
-}).strict();
-export const previewResultSchema = previewMetadataSchema.extend({
-  image: z.object({
-    type: z.literal("image"),
-    mimeType: z.literal("image/jpeg"),
-    data: z.string().max(PREVIEW_MAX_BASE64).startsWith("/9j/").base64(),
-  }).strict(),
-});
+  fps: z.number().finite().positive(),
+  /** 实际看的那一截：都不给就是整片，超出片尾的已经夹到片尾。 */
+  startFrame: nonNegativeFrameSchema,
+  endFrame: nonNegativeFrameSchema,
+  /** 这一截里量过几条字幕的位置；出画的在 `findings` 里。 */
+  captionsChecked: nonNegativeFrameSchema,
+  /** `time` 是同一截的几分几秒：创作者问的、听的都是第几秒，不让模型自己换算。 */
+  findings: z.array(filmFindingSchema.extend({ time: z.string().min(1) }).strict()),
+  findingsOmitted: nonNegativeFrameSchema,
+  unfinished: z.string().min(1).optional(),
+};
+export const previewMetadataSchema = z.object({ ...previewFacts, picture: filmPictureSchema }).strict();
+export const previewResultSchema = z.object({ ...previewFacts, picture: drawnPictureSchema }).strict();
 
-export function splitPreview(result: z.infer<typeof previewResultSchema>) {
-  const { image, ...metadata } = result;
-  return { metadata, images: [image] };
+/** 图单独给，其余原样给。收不了图的模型照样拿到逐段结果，并且看得出这次没给图。 */
+export function splitPreview({ picture: drawn, ...facts }: z.infer<typeof previewResultSchema>, modelSees = true) {
+  if (!drawn.given) return { metadata: { ...facts, picture: drawn }, images: [] };
+  if (!modelSees) return { metadata: { ...facts, picture: noPicture("This model cannot receive images.") }, images: [] };
+  const { image, ...picture } = drawn;
+  return { metadata: { ...facts, picture }, images: [image] };
+}
+
+/** 问的是哪一截，答的就得是哪一截：终点只会因为片尾变早；起点只有整截都在片尾之后才会变早。 */
+export function answersPreview(input: TimelineReadInput, result: { startFrame: number; endFrame: number }): boolean {
+  if (input.operation !== "preview_timeline") return false;
+  const { startFrame = 0, endFrame = Infinity } = input;
+  return result.endFrame <= endFrame && (result.startFrame === startFrame || result.endFrame <= startFrame);
 }
 
 const readTimelineInputSchema = z.object({ operation: z.literal("read_timeline") }).strict();
@@ -77,7 +120,7 @@ const proposeEditPlanInputSchema = timelineEditPlanSchema.extend({
 
 export const timelineReadSemanticInputSchema = z.union([
   readTimelineInputSchema,
-  previewTimelineArgs.extend({ operation: z.literal("preview_timeline") }),
+  z.object({ operation: z.literal("preview_timeline"), ...optionalRangeFields }).strict().superRefine(wholeOrRange),
   inspectTimelineRangeInputSchema,
   proposeEditPlanInputSchema,
 ]);
@@ -229,7 +272,7 @@ const readTimelinePiInputSchema = z.object({}).strict();
 export function timelineReadPiInputSchemaForAlias(alias: string): z.ZodTypeAny | undefined {
   switch (alias) {
     case TIMELINE_READ_ALIASES.preview:
-      return previewTimelineArgs;
+      return timelineRangeArgs;
     case TIMELINE_READ_ALIASES.read:
       return readTimelinePiInputSchema;
     case TIMELINE_READ_ALIASES.inspectRange:

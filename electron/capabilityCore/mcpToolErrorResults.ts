@@ -28,7 +28,6 @@ function externalCopy(text: string): string {
     .replace(/\bstart_model_setup\b/g, 'nomi_model_setup')
     .replace(/\bread_timeline\b/g, MCP_READ_TOOL_NAME + ' (target="timeline")')
     .replace(/\bread_canvas\b/g, MCP_READ_TOOL_NAME + ' (target="canvas")')
-    .replace(/\bedit_timeline\b/g, 'nomi_timeline_edit')
     .replace(/\bedit_canvas\b/g, 'nomi_canvas_edit')
     .replace(/\bsave_skill\b/g, 'save the skill')
 }

@@ -4,10 +4,12 @@ import type { RuntimeToolCall, RuntimeToolDecision } from '../shared/agentCapabi
 import type { LaneApprovalDecision } from '../shared/agentLane/laneContracts'
 import type { LaneToolNextAction } from '../shared/agentLane/laneToolContract'
 import { laneFailureFromDecision, toolMaySubmitGeneration } from '../shared/agentLane/laneFailureFromDecision'
+import { creatorSentenceOf } from '../shared/agentLane/laneToolFailureEnvelope'
 import { generateUserDecisionOf } from '../shared/agentLane/generateUserDecision'
 import { LANE_DEFERRED_TOOL_CATALOG } from './laneToolCatalog'
 import { bindLaneTool, LaneDomainFailure, type LaneToolDescriptor } from './laneRuntimePort'
 import { parseChangeId } from '../shared/agentCapabilities/changeId'
+import { isTimelineTool } from '../shared/timeline/timelineTools'
 import { TURN_GENERATION_HOLD_MESSAGE, TURN_GENERATION_HOLD_NEXT } from './turnGenerationHold'
 
 export interface LaneExtendedPort {
@@ -90,7 +92,7 @@ function draftNextStep(operationId: string | undefined): string {
  * ── 为什么它不能是一张静态表（2026-09-18 · T-ED-02）──
  *
  * 这一句是**回执**：它在动作已经做完之后写，讲的是用户此刻看到什么。而这里原来对
- * `edit_timeline` **无条件**回「时间轴高亮着计划，一张复审卡在问用户要不要应用」——
+ * 改时间轴**无条件**回「时间轴高亮着计划，一张复审卡在问用户要不要应用」——
  * 三档里没有任何一档在这一刻是这样：闸跑在 `before_tool`，`step` / `safe-auto` 那张卡
  * 用户早答完了（答完才轮到执行），`project` 档压根没出过卡。于是模型照着这句话
  * 让用户去点一张不存在的卡，用户等着、以为 Nomi 坏了（2026-09-12「劈成两半」那次）。
@@ -105,6 +107,14 @@ function nextActionFor(
   const record = result && typeof result === 'object' ? result as Record<string, unknown> : {}
   const draftOperationId = operationIdOf(result)
   const confirmed = userAnsweredACard(approvalDecision)
+  if (isTimelineTool(verb)) {
+    // 闸跑在执行**之前**，所以能走到这一行就说明编辑已经落到时间轴上了。回执讲的是那件事。
+    // The canonical changeId is already in the serialized timeline result;
+    // keep the provider-facing tail single-source instead of repeating it.
+    // 没有编号 = 什么都没变，也就没有可撤的（重放同一份计划的带着原来的编号）。
+    if (typeof record.changeId !== 'string') return { kind: 'none', userSees: 'Nothing on the timeline changed, so there is nothing to undo. The notes say what was not possible.' }
+    return { kind: 'none', userSees: 'The timeline edit is applied and marked on the timeline. It is reversible: one undo takes back everything you changed on the timeline this turn.' }
+  }
   switch (verb) {
     case 'draft_shots':
       // 草稿 id 按 `draft_shots` / `generate` 收它的那个名字回给模型（这里曾经印 `jobId=`：
@@ -112,13 +122,6 @@ function nextActionFor(
       return { ...draftSavedAction(result, generationHeld), ...(draftOperationId ? { operationId: draftOperationId } : {}) }
     case 'generate':
       return generateReceipt(result)
-    case 'edit_timeline':
-      // 闸跑在执行**之前**，所以能走到这一行就说明编辑已经落到时间轴上了。回执讲的是那件事。
-      // The canonical changeId is already in the serialized timeline result;
-      // keep the provider-facing tail single-source instead of repeating it.
-      // 没有编号 = 什么都没变，也就没有可撤的（重放同一份计划的带着原来的编号）。
-      if (typeof record.changeId !== 'string') return { kind: 'none', userSees: 'Nothing on the timeline changed, so there is nothing to undo. The notes say what was not possible.' }
-      return { kind: 'none', userSees: 'The timeline edit is applied and marked on the timeline. It is reversible: one undo takes back everything you changed on the timeline this turn.' }
     case 'arrange_canvas':
     case 'make_artifact':
     case 'write_node_text':
@@ -129,7 +132,7 @@ function nextActionFor(
     case 'undo': {
       // 同一个动词撤两种面上的改动，回执跟着 changeId 的前缀走（真实测试 ④：撤销画布改动却回「时间线回去了」）。
       const kind = typeof record.changeId === 'string' ? parseChangeId(record.changeId)?.kind : undefined
-      return { kind: 'none', userSees: kind === 'canvas'
+      return { kind: 'none', ...(kind ? { undone: kind } : {}), userSees: kind === 'canvas'
         ? 'The canvas is back to before that change (for a 3D-BOX plan edit: back to its previous revision, and any hand adjustments that edit replaced are restored).'
         : 'The timeline is back to before your changes of that turn.' }
     }
@@ -139,7 +142,6 @@ function nextActionFor(
       return { kind: confirmed ? 'user_sees_confirm_card' : 'none',
         userSees: confirmed ? 'The nodes are gone from the canvas after the user confirmed.' : 'The nodes are gone from the canvas.' }
     case 'export_video':
-      if (record.accepted === false) return { kind: 'none', userSees: 'The export did not start, so no job is running. Tell the user why, as given in the result.' }
       return { kind: 'job_running', userSees: 'The export is running; progress shows in the task list.', ...(typeof record.jobId === 'string' ? { jobId: record.jobId } : {}) }
     case 'cancel_job': {
       // 交给过画布的生成：回执跟着逐镜实情走。有镜已经发给供应商时不许说「取消了」。
@@ -177,7 +179,12 @@ function nextActionFor(
 function generateReceipt(result: unknown): LaneToolNextAction {
   const operationId = operationIdOf(result)
   const decision = generateUserDecisionOf(result)
-  const action = generateDecisionAction(result, decision, operationId)
+  const receipt = generateDecisionAction(result, decision, operationId)
+  // 有镜头发不出去时，「开始生成了」这句话不能单独说。
+  const stopped = (result as { unavailableShots?: readonly unknown[] } | null)?.unavailableShots?.length
+  const action = stopped
+    ? { ...receipt, userSees: `${stopped} of these shots cannot be sent until their model is changed: unavailableShots in the result names each one, why, and what it can switch to. Tell the user. ${receipt.userSees}` }
+    : receipt
   // 聊天里那一次生成下面挂哪几镜，渲染层只认这一次出价的身份（laneViewModel → GenerationReceiptPointers），只在这一处带：
   // 这一次出价有了「哪几镜交出去」的结论（逐镜结局，或已开跑）就带上。整份收回 / 不用生成的几支不带——同一份草稿下一次出价还是这个 id，
   // 带上了旧收据会和新收据挂同一组。以前逐支各写各的，整卡批准 / 全自动代答两支漏了，直接生成档的收据下面一镜都挂不上（pb05-b）。
@@ -223,6 +230,17 @@ function generateDecisionAction(result: unknown, decision: ReturnType<typeof gen
   })
 }
 
+/** 导出被拒 = 这一步没做成：抛出去，对话里那一行才说没导成，而不是「完成」。 */
+function throwIfExportRefused(toolName: string, result: unknown): void {
+  const refused = result as { accepted?: boolean; code?: string; message?: string } | null
+  if (toolName !== 'export_video' || refused?.accepted !== false) return
+  throw new LaneDomainFailure({
+    ...laneFailureFromDecision({ toolName, code: refused.code === 'stale_revision' ? refused.code : undefined, fallbackCode: 'export_not_started',
+      message: refused.message, nextAction: 'No export is running. Tell the user why, as this result says. Export again only after that is fixed.' }),
+    ...creatorSentenceOf(refused.message),
+  })
+}
+
 export function createExtendedLaneTools(port: LaneExtendedPort): LaneToolDescriptor[] {
   // Visibility groups do not transfer execution ownership: timeline reads keep their typed port
   // (`laneTimelineTools.ts`); `list_models` is native-assembled (`laneModelRead.mts`) and never reaches here.
@@ -241,11 +259,13 @@ export function createExtendedLaneTools(port: LaneExtendedPort): LaneToolDescrip
         issues: decision.issues,
         problem: decision.problem,
         diagnostics: decision.diagnostics,
+        now: decision.now,
         args,
         fallbackCode: 'capability_execution_failed',
-        nextAction: 'Read the current project state and review the current identifiers, revision and approval before requesting a new action.'
+        nextAction: 'Read the current project state and review the current identifiers and approval before requesting a new action.'
           + (toolMaySubmitGeneration(spec.name) ? ' Do not repeat an unknown paid submission.' : ''),
       }))
+      throwIfExportRefused(spec.name, decision.result)
       const summary = spec.name === 'draft_shots' ? summarizeDraftedShotsForModel(decision.result) : undefined
       const payload = JSON.stringify(decision.result ?? null)
       const text = summary ? `${summary}\n${payload}` : payload

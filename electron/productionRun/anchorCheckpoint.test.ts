@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { anchorCheckpointGateId, buildAnchorCheckpointGate, isAnchorCheckpointGate } from "./anchorCheckpoint";
+import { anchorCheckpointGateId, buildAnchorCheckpointGate, currentAnchorCheckpointGate, isAnchorCheckpointGate } from "./anchorCheckpoint";
+import { productionGenerationJobId } from "./productionGenerationAuthorization";
 import { applyProductionCommand } from "./productionRunReducer";
-import type { ProductionRun } from "./productionRunTypes";
+import type { ProductionJob, ProductionRun } from "./productionRunTypes";
 
 const NOW = "2026-08-25T00:00:00.000Z";
 
@@ -54,4 +55,54 @@ it("isolates quality approval between batches of the same run", () => {
   const first = buildAnchorCheckpointGate({ runId: "op-1", planHash: "batch-1", anchorJobIds: ["a1"], now: NOW });
   const second = buildAnchorCheckpointGate({ runId: "op-1", planHash: "batch-2", anchorJobIds: ["a2"], now: NOW });
   expect(second.gateId).not.toBe(first.gateId);
+});
+
+it("reuses the prior ready anchor checkpoint gate when a rework attempt was rejected before submission", () => {
+  const hash = "a".repeat(64);
+  const job1Id = productionGenerationJobId("op-1", hash, 1, "anchor-1");
+  const job2Id = productionGenerationJobId("op-1", hash, 2, "anchor-1");
+  const baseJob = (jobId: string, attempt: number, status: ProductionJob["status"], errorCode?: string): ProductionJob => ({
+    jobId, stageId: "generate", status, attempt, provider: "apimart", model: "image-model",
+    idempotencyKey: `idem-${attempt}`, metadata: { shotId: "anchor-1" },
+    ...(errorCode ? { errorCode } : {}), createdAt: NOW, updatedAt: NOW,
+  });
+  const gate = buildAnchorCheckpointGate({ runId: "op-1", planHash: "batch-1", anchorJobIds: [job1Id], now: NOW });
+  const candidate = {
+    candidateId: "anchor-1", revision: 1, moduleId: "generation.single-shot", providerId: "apimart",
+    modelId: "image-model", mode: "text-to-image", prompt: "hero", parameters: {}, references: [],
+  };
+  const contract = {
+    schemaVersion: 1 as const, candidateId: "anchor-1", candidateRevision: 1, moduleId: "generation.single-shot",
+    moduleVersion: "1.0.0", providerId: "apimart", modelId: "image-model", mode: "text-to-image",
+    prompt: "hero", parameters: {}, references: [], contractHash: hash, warnings: [],
+  };
+  const makeRun = (jobs: ProductionJob[]): ProductionRun => ({
+    schemaVersion: 1, runId: "op-1", projectId: "project-1", revision: 3,
+    status: "running", stageId: "generate", playbook: { name: "generation.single-shot", version: "1.0.0" },
+    origin: { host: "semantic-mcp" },
+    policy: { trustedHosts: [], allowedProviders: [], allowedModels: [], maxSpend: 10, maxAttemptsPerJob: 2, minimizeUploads: true },
+    budget: { currency: "CNY", authorized: 0, reserved: 0, actual: 0, unsettled: 0, unknownInFlight: 0 },
+    planVersion: 1, snapshotCursor: 3, stages: [], gates: [gate], jobs, artifacts: [],
+    generationPlan: {
+      operationId: "op-1", state: "submitted", candidate, contract,
+      shots: [{ shotId: "anchor-1", role: "anchor", attemptCount: 2, candidate, contract, updatedAt: NOW }],
+      updatedAt: NOW,
+    },
+    createdAt: NOW, updatedAt: NOW,
+  });
+
+  expect(currentAnchorCheckpointGate(makeRun([
+    baseJob(job1Id, 1, "ready"),
+    baseJob(job2Id, 2, "detached", "production_gate_rejected"),
+  ]))?.gateId).toBe(gate.gateId);
+
+  expect(currentAnchorCheckpointGate(makeRun([
+    baseJob(job1Id, 1, "ready"),
+    baseJob(job2Id, 2, "detached", "canvas_detached"),
+  ]))).toBeUndefined();
+
+  expect(currentAnchorCheckpointGate(makeRun([
+    baseJob(job1Id, 1, "ready"),
+    baseJob(job2Id, 2, "authorized"),
+  ]))).toBeUndefined();
 });

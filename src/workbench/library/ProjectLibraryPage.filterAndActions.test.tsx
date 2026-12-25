@@ -44,6 +44,7 @@ vi.mock('../../ui/onboarding/onboardingModelAvailability', () => ({
 }))
 
 import ProjectLibraryPage from './ProjectLibraryPage'
+import { getLibraryUsageVersion } from './libraryDiscovery'
 
 function makeProject(id: string, extra: Partial<LocalProjectSummary> = {}): LocalProjectSummary {
   return {
@@ -207,5 +208,37 @@ describe('ProjectLibraryPage source filter visibility and card action placement'
     expect(onDeleteProject).toHaveBeenCalledTimes(3)
     expect(onDeleteProject.mock.calls.map((call) => call[0].id)).toEqual(['normal-1', 'missing-1', 'broken-1'])
     expect(onOpenProject).not.toHaveBeenCalled()
+  })
+
+  it('does not record recency or reorder cards when a project card is clicked twice before open completes', () => {
+    const storage = new Map<string, string>()
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+    })
+    state.projects = [
+      makeProject('newer-1', { name: 'Newer', updatedAt: 200 }),
+      makeProject('older-2', { name: 'Older', updatedAt: 100 }),
+    ]
+    renderPage()
+
+    const versionBefore = getLibraryUsageVersion()
+    const cardIds = () =>
+      [...container.querySelectorAll<HTMLElement>('[data-project-card="true"]')].map((el) =>
+        el.getAttribute('data-project-id'),
+      )
+    expect(cardIds()).toEqual(['newer-1', 'older-2'])
+
+    const secondCard = container.querySelector<HTMLElement>('[data-project-id="older-2"]')
+    expect(secondCard).not.toBeNull()
+    act(() => {
+      secondCard!.click()
+      secondCard!.click()
+    })
+
+    expect(onOpenProject).toHaveBeenCalledWith('older-2')
+    expect(storage.has('nomi:library-discovery:v1')).toBe(false)
+    expect(getLibraryUsageVersion()).toBe(versionBefore)
+    expect(cardIds()).toEqual(['newer-1', 'older-2'])
   })
 })

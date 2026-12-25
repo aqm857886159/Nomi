@@ -210,7 +210,12 @@ async function clearSelection(win) {
   await pane.click({ position: blank })
 }
 async function select(win, id) {
-  if (await node(win, id).count() === 0) {
+  if (!(await node(win, id).isVisible())) {
+    const otherCategory = node(win, id === 'audio' ? 'image' : 'audio')
+    await expectAbsent(node(win, id), {
+      provenBy: await proveProbe(otherCategory, 'The other fixture category is mounted before switching'),
+      message: `${id} is outside the current category`,
+    })
     await openRailDrawer(win, 'catalog')
     const category = win.locator(`[data-category-id="${id === 'audio' ? 'audio' : 'shots'}"]`)
     for (let attempt = 0; attempt < 2 && await category.getAttribute('data-active') !== 'true'; attempt++) await category.click()
@@ -412,7 +417,9 @@ try {
       await expectAbsent(latest, { provenBy: defaultDragProof, message: 'One UI Undo removes default native drag adoption' })
       record(`${locale} Latest main result: default native icon drag appends, source stays still, one UI Undo restores baseline`, { nativeEvents: appendEvents })
       const freeDrop = await freeImageTrackPoint(win, imageTrack)
-      const positionEvents = await nativeToolbarDrag(win, await select(win, 'image'), imageTrack, { ...freeDrop, alt: true })
+      const dragButton = await select(win, 'image')
+      const selectedImageProof = await proveProbe(node(win, 'image').locator('[data-node-floating-toolbar]'), 'Selected image shows a floating toolbar')
+      const positionEvents = await nativeToolbarDrag(win, dragButton, imageTrack, { ...freeDrop, alt: true })
       await expectLatestResult()
       assert.equal(await startFrameOf(win, latest), freeDrop.frame, 'Alt native drag must use the requested legal frame beyond the tail')
       const draggedProof = await proveProbe(latest, 'native drag produced the latest-result timeline clip')
@@ -423,13 +430,18 @@ try {
       record(`${locale} Latest main result: Alt native icon drag reaches frame 75, source stays still, one UI Undo restores baseline`, { nativeEvents: positionEvents })
       // 用户 10-12 拍板「悬停也能拖」：未选中（浮条不在）的节点，悬停就能把它拖进时间轴。
       await clearSelection(win)
-      await expect(win.locator('article.generation-canvas-v2-node[data-selected="true"]')).toHaveCount(0)
+      await expectAbsent(win.locator('article.generation-canvas-v2-node[data-selected="true"]'), {
+        provenBy: await proveProbe(node(win, 'image'), 'Image remains mounted after clearing selection'),
+        message: 'Clearing selection leaves no selected nodes',
+      })
       const hoverRect = await node(win, 'image').boundingBox()
       assert.ok(hoverRect, 'image node must be rendered for the hover-drag step')
       await node(win, 'image').hover({ position: { x: hoverRect.width / 2, y: hoverRect.height / 2 } })
       const hoverWrap = node(win, 'image').locator('[data-node-timeline-hover-handle]')
       await expect(hoverWrap).toHaveCSS('opacity', '1')
-      await expect(node(win, 'image').locator('[data-node-floating-toolbar]')).toHaveCount(0)
+      await expectAbsent(node(win, 'image').locator('[data-node-floating-toolbar]'), {
+        provenBy: selectedImageProof, message: 'Hover alone does not restore the selection toolbar',
+      })
       // 把手不许占节点本体：它的盒子与节点盒子不相交，节点上每一点的点选 / 框选 / 拖动都碰不到它。
       const [handleBox, nodeBox] = await Promise.all([hoverWrap.boundingBox(), node(win, 'image').locator('.generation-canvas-v2-node__preview').boundingBox()])
       assert.ok(handleBox && nodeBox, 'hover handle and node preview must both have boxes')

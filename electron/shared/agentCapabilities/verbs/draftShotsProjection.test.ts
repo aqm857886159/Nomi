@@ -97,7 +97,7 @@ describe("「模型从哪拿到这个值」那条轴（投影接不住它，所�
       "read_script", "read_timeline", "stage_shot", "start_model_setup", "write_script",
     ]);
     // 两份名单不许有交集，加起来也不许漏掉任何一个动词——否则「没进表」就成了静默的第三种状态。
-    expect([...Object.keys(VERB_FIELD_PROVENANCE), ...NOT_YET_DECLARED].sort().length).toBe(23);
+    expect([...Object.keys(VERB_FIELD_PROVENANCE), ...NOT_YET_DECLARED].sort().length).toBe(32);
   });
 });
 

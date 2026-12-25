@@ -17,7 +17,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { canonicalEvidenceUrl } from '../../scripts/walkthrough-url-shape.cjs'
 import { clickOrFail, expect, expectAbsent, expectVisible, proveProbe } from './_assert.mjs'
-import { CANVAS_ARRIVAL_HINT_SELECTOR, findNodeHitPoint, waitForCanvasViewportSettled } from './_canvasHit.mjs'
+import { CANVAS_ARRIVAL_HINT_SELECTOR, CANVAS_STAGE_SELECTOR, findNodeHitPoint, waitForCanvasViewportSettled } from './_canvasHit.mjs'
 import { bringButtonIntoReach } from './_generateReach.mjs'
 import { canvasFitView, collapseAgentPanel } from './_shell.mjs'
 import { stationTimeout } from './_station-budget.mjs'
@@ -142,19 +142,21 @@ async function addReferenceNode({ win, projectId, projectRoot, prompt }) {
   const nodeSelector = `[data-node-id="${nodeId}"]`
   const node = win.locator(nodeSelector)
   // 单节点全览会让时间轴挡住参考图入口，卡片可见时保留当前视角。
-  if ((await node.count()) === 0 || !(await node.isVisible().catch(() => false))) {
+  await proveProbe(win.locator(CANVAS_STAGE_SELECTOR), '添加图片后画布舞台仍在')
+  if (!(await node.isVisible())) {
     const hint = win.locator(CANVAS_ARRIVAL_HINT_SELECTOR).first()
     if (await hint.isVisible().catch(() => false)) await hint.click()
     else await canvasFitView(win, '缩放到新节点可见')
     await waitForCanvasViewportSettled(win)
   }
+  await proveProbe(node, '新建的图片节点已挂载')
   const addTile = node.locator('[data-asset-add-tile]').first()
-  if ((await addTile.count()) === 0) {
+  if (!(await addTile.isVisible())) {
     const point = await findNodeHitPoint(win, { nodeSelector })
     if (point) await win.mouse.click(point.x, point.y)
     else await node.click({ position: { x: 8, y: 8 } })
-    await expectVisible(addTile, '选中图片节点后显示参考图添加入口')
   }
+  await expectVisible(addTile, '图片节点显示参考图添加入口')
   await node.locator('[contenteditable="true"]').last().fill(prompt)
   await bringButtonIntoReach(win, addTile, '参考图添加')
   await addTile.click()

@@ -49,7 +49,7 @@ async function apimart() {
     unit: 'usd',
     creditsPerUsd: { rate: 10, asOf: '2026-11-23' },
     requestShape: {
-      allowedTransforms: ['apimart-canonical-model-id', 'apimart-minimax-h3'],
+      allowedTransforms: ['apimart-canonical-model-id', 'apimart-minimax-h3', 'apimart-veo31-contract'],
       roughOnlyTransforms: ['apimart-omni-flash-ext-contract', 'apimart-nano-banana-3-edit', 'apimart-gpt-image-26-edit'],
       // 2026-12-20 逐项核对 /api/pricing/model 的 canonical_model_name。
       // Seedream 两种拼法返回相同的 canonical_model_name 和按张单价，价目总表用连字符。

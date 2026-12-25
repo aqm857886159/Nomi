@@ -232,11 +232,13 @@ try {
   const rejectedApprovalCard = win.locator(`${CREATION_PANEL} ${APPROVAL_CARD}`).last()
   // 删节点是不可逆的：v4 把这件事写在槽的 data-kind 上（fail-closed 到 irreversible）。
   await expect(rejectedApprovalCard).toHaveAttribute('data-kind', 'approval-irreversible')
-  await proveProbe(rejectedApprovalCard, 'Resident Composer shows a real irreversible approval')
+  const rejectionProof = await proveProbe(rejectedApprovalCard, 'Resident Composer shows a real irreversible approval')
   // 授权范围只有「仅这一次」：不可逆的动作永远逐次问，所以「不再问 →」这颗钮不该存在
   // （旧 data-agent-approval-scope=session/always 两档在 v4 里连按钮都没有）。
   await expect(rejectedApprovalCard).toContainText('范围：仅这一次')
-  await expect(rejectedApprovalCard.locator(INTERVENTION_ESCALATE)).toHaveCount(0)
+  await expectAbsent(rejectedApprovalCard.locator(INTERVENTION_ESCALATE), {
+    provenBy: rejectionProof, message: '不可逆审批不提供扩大授权范围的入口',
+  })
   // 人工批准边界 = 槽底那两颗钮真的在（能确认、也能拒绝），不是一张只读卡。
   await expect(rejectedApprovalCard.locator(INTERVENTION_CONFIRM)).toBeVisible()
   // v4 的拒绝是**两下**（渐进披露）：先「不要」摊开原因，填完再「确认不要」才回给宿主。
@@ -245,7 +247,7 @@ try {
   await walk.snap('irreversible-approval-with-reason')
   await clickOrFail(rejectedApprovalCard.locator(INTERVENTION_CONFIRM_REJECT), '用户拒绝 Resident 删除提案')
   await recorded(rejectedFollowup.received, 'the denied gated-action result')
-  await expect(win.locator(`${CREATION_PANEL} ${APPROVAL_CARD}`)).toHaveCount(0)
+  await expectAbsent(approval, { provenBy: rejectionProof, message: '拒绝后审批卡消失' })
   await walk.snap('irreversible-rejection-receipt')
   // The same persisted artifact remains visible through the real locale UI.
   await clickOrFail(win.getByRole('button', { name: '设置', exact: true }), '打开语言设置')
@@ -364,17 +366,20 @@ try {
   })
   await sendCanvas(win, abandonedIntent)
   await recorded(abandonedRequest.received, 'approval before project switch')
-  await expect(win.locator(`${CREATION_PANEL} ${APPROVAL_CARD}`)).toHaveCount(1)
+  await expect(approval).toHaveCount(1)
+  const pendingProof = await proveProbe(approval, '离开项目 A 前有待处理的审批')
   await backToLibrary(win, { label: '离开有待审批的项目 A' })
   const otherProject = await walk.newProject()
   expect(otherProject.projectId).not.toBe(projectId)
-  await expect(win.locator(`${CREATION_PANEL} ${APPROVAL_CARD}`)).toHaveCount(0)
+  await expect(win.locator(CREATION_PANEL)).toBeVisible()
+  await expectAbsent(approval, { provenBy: pendingProof, message: '项目 B 不继承项目 A 的审批' })
   expect((await readProject(win, otherProject.projectId)).payload.generationCanvas?.nodes ?? []).toHaveLength(0)
   await backToLibrary(win, { label: '离开项目 B' })
   await clickOrFail(win.locator(`[data-project-card="true"][data-project-id="${projectId}"]`), '返回项目 A')
   await openCanvas(win)
   await expect(fixtureNode).toBeVisible()
-  await expect(win.locator(`${CREATION_PANEL} ${APPROVAL_CARD}`)).toHaveCount(0)
+  await expect(win.locator(CREATION_PANEL)).toBeVisible()
+  await expectAbsent(approval, { provenBy: pendingProof, message: '返回项目 A 后不恢复已失效的审批' })
   expect((await readProject(win, projectId)).payload.generationCanvas.nodes.map(node => node.id)).toContain(fixtureNodeId)
   walk.report.projectSwitch = { status: 'passed', originalProjectId: projectId, otherProjectId: otherProject.projectId,
     evidence: ['pending approval -> leave A -> B stays empty -> return A without revived approval or deletion'] }

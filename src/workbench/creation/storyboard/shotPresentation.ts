@@ -1,5 +1,7 @@
 import i18n from '../../../i18n'
 import { getAllowedModelsByKind } from '../../../config/models'
+import { savedModelName } from '../../generationCanvas/nodes/retiredModelChip'
+import { peekCatalogLabelByModelOnly } from '../../../config/modelCatalogCache'
 import { admitNumber } from '../../../../electron/shared/videoCapabilities/paramValue'
 
 /** Shared identity for storyboard rows and approval rows; no persistence or model-specific branches. */
@@ -20,9 +22,14 @@ export function shotPresentation(shot: {
   const vendor = shot.modelVendor ?? shot.vendor
   const option = typeof vendor === 'string' ? getAllowedModelsByKind(kind === 'image' ? 'image' : 'video')
     .find(entry => entry.vendor === vendor && (entry.modelKey ?? entry.value) === model) : undefined
+  // 点了哪家的镜头按存下的身份叫名字（查不到写「原来的模型」，不露 id）；没点哪家的是一份还没落定的写法，原样显示。
+  const modelName = typeof model !== 'string' || !model ? ''
+    : option?.label ?? (vendor == null || vendor === ''
+      ? peekCatalogLabelByModelOnly(vendor, model) || model
+      : typeof vendor === 'string' ? savedModelName(vendor, model) : model)
   return {
     title: title || String(i18n.t('agentResident.shotNumber', { index })),
-    description: [typeof model === 'string' ? option?.label ?? model : '',
+    description: [modelName,
       params.resolution ?? shot.variantId,
       duration !== undefined ? `${duration}s` : '',
       params.aspect_ratio ?? params.aspectRatio,

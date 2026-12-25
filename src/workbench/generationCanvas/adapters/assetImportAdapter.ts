@@ -1,3 +1,4 @@
+import pLimit from 'p-limit'
 import i18n from '../../../i18n'
 
 import {
@@ -17,6 +18,7 @@ import { placementOrigin, type CanvasPlacementAnchor } from '../model/canvasPlac
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import {
   admitMediaImport,
+  diskFootprintMultiplier,
   type MediaImportRejection,
   type StorageCapacity,
 } from '../../../../electron/shared/contracts/mediaImportPolicy'
@@ -28,6 +30,8 @@ import { pushUndoSnapshot } from '../events/canvasPatchHistory'
 import { localProcessingError } from '../../observability/localProcessingError'
 
 const DATA_URL_FALLBACK_MAX_BYTES = 512 * 1024
+/** 一次拖多少进多少；同时读尺寸 / 存文件最多这么多个，其余排队（不截断）。 */
+const IMPORT_CONCURRENCY = 4
 
 type GenerationAssetImportItem = {
   node: GenerationCanvasNode
@@ -47,8 +51,6 @@ export type GenerationAssetImportResult = {
   skippedDuplicateCount: number
   /** 准入闸拒收的文件（类型不对 / 硬上限 / 磁盘装不下）。 */
   rejected: GenerationAssetImportSkip[]
-  /** 单次拖入超过 MAX_IMPORT_FILES 被截断丢弃的数量（C5：此前静默丢，无任何提示）。 */
-  skippedOverLimitCount: number
   /** 上传/落盘失败、最终落 error 态的数量（让调用方提示「N 张导入失败」）。 */
   failedCount: number
 }
@@ -73,8 +75,7 @@ export type ImportImageFilesOptions = {
   /** 磁盘余量（省一次 IPC 时可注入；不传则现取）。 */
   capacity?: StorageCapacity | null
   /**
-   * 传了 = 这次导入是**一个撤销点**（Ctrl+Z 一次撤干净）：建卡前打一个屏障，之后导入自己的每一笔写（建卡 / 进度 / 落盘结果）都压住撤销屏障；
-   * 调用方（素材选择器上传后接线）把接线也放进同一个事务。不传 = 老行为（拖入 / 导入钮各笔各自起撤销点）。
+   * 整次导入本来就是**一个撤销点**。调用方要把导入之后的动作（素材选择器上传后接线）并进同一步时传自己的事务号。
    */
   undoTxn?: string
 }
@@ -135,8 +136,8 @@ function visibleCardSize(dimensions: ImageDimensions | null): { width: number; h
 }
 
 function layoutColumns(count: number): number {
-  if (count <= 1) return 1
-  return Math.min(4, Math.ceil(Math.sqrt(count)))
+  // 近似方阵：几张还是几十张都排成一屏看得完的块，不越排越长。
+  return Math.max(1, Math.ceil(Math.sqrt(count)))
 }
 
 function layoutImportPositions(
@@ -208,6 +209,8 @@ function filterImportableMediaFiles(
   let skippedDuplicateCount = 0
   const rejected: GenerationAssetImportSkip[] = []
   const out: File[] = []
+  // 一批文件共用一块磁盘：前面收下的要从余量里扣掉，不能每个都拿整块余量比。
+  let claimedBytes = 0
   for (const file of files) {
     const signature = fileSignature(file)
     if (seen.has(signature)) {
@@ -218,12 +221,13 @@ function filterImportableMediaFiles(
     const admission = admitMediaImport(
       'generation-canvas',
       { kind: dropKindFromFile(file), sizeBytes: typeof file.size === 'number' ? file.size : 0 },
-      capacity,
+      capacity && { ...capacity, freeBytes: capacity.freeBytes - claimedBytes },
     )
     if (!admission.ok) {
       rejected.push({ fileName: file.name || '', rejection: admission })
       continue
     }
+    claimedBytes += (file.size || 0) * diskFootprintMultiplier(admission.kind)
     out.push(file)
   }
   return { files: out, skippedDuplicateCount, rejected }
@@ -364,7 +368,7 @@ export async function importLocalMediaFilesToGenerationCanvas(
     return await importFilesInProject(inputFiles, options, context)
   } catch (error) {
     if (!context.signal.aborted && !isProjectImportCancellation(error)) throw error
-    return { cancelled: true, created: [], succeededNodeIds: [], skippedDuplicateCount: 0, rejected: [], skippedOverLimitCount: 0, failedCount: 0 }
+    return { cancelled: true, created: [], succeededNodeIds: [], skippedDuplicateCount: 0, rejected: [], failedCount: 0 }
   }
 }
 
@@ -383,22 +387,21 @@ async function importFilesInProject(
   context.assertCurrent()
   const filtered = filterImportableMediaFiles(inputFiles, capacity)
   const created: GenerationAssetImportItem[] = []
-  // 单次拖入上限：超出截断（C5：此前 .slice(0,8) 静默丢，无提示）。
-  const MAX_IMPORT_FILES = 8
-  const accepted = filtered.files.slice(0, MAX_IMPORT_FILES)
-  const skippedOverLimitCount = filtered.files.length - accepted.length
+  const accepted = filtered.files
   if (!accepted.length) {
     return {
       created,
       succeededNodeIds: [],
       skippedDuplicateCount: filtered.skippedDuplicateCount,
       rejected: filtered.rejected,
-      skippedOverLimitCount,
       failedCount: 0,
     }
   }
 
-  const prepared = await Promise.all(accepted.map(async (file) => {
+  const limit = pLimit(IMPORT_CONCURRENCY)
+  const prepared = await Promise.all(accepted.map((file) => limit(async () => {
+    // 排队期间项目可能已经换掉：换掉了就不再开始。
+    context.assertCurrent()
     const kind = dropKindFromFile(file) === 'video' ? 'video' as const : 'image' as const
     // 视频不在导入时离屏读尺寸（节点渲染的 onLoadedMetadata 会回填 W/H + 真实时长，单源 catch-all）；
     // 图片仍即时读尺寸以定节点初始大小。
@@ -411,7 +414,7 @@ async function importFilesInProject(
     }
     const size = nodeSizeForDimensions(dimensions)
     return { file, kind, dimensions, size }
-  }))
+  })))
   context.assertCurrent()
   const positions = layoutImportPositions(
     options.anchor
@@ -420,11 +423,12 @@ async function importFilesInProject(
     prepared.map((item) => item.size),
   )
 
-  // 一个撤销点：建第一张卡之前打一个屏障，之后这次导入的每一笔写都压住自己的屏障（见 undoTxn）。
-  if (options.undoTxn) pushUndoSnapshot()
+  // 一个撤销点：建第一张卡之前打一个屏障，之后这次导入的每一笔写都压住自己的屏障。
+  const undoTxn = options.undoTxn ?? `asset-import-${crypto.randomUUID()}`
+  pushUndoSnapshot()
   prepared.forEach(({ dimensions, file, kind, size }, index) => {
     context.assertCurrent()
-    const node = inUndoTxn(options.undoTxn, () => useGenerationCanvasStore.getState().addNode({
+    const node = inUndoTxn(undoTxn, () => useGenerationCanvasStore.getState().addNode({
       kind: 'asset',
       title:
         file.name ||
@@ -439,7 +443,7 @@ async function importFilesInProject(
       exactPosition: options.exactPosition,
     }))
     context.assertCurrent()
-    inUndoTxn(options.undoTxn, () => useGenerationCanvasStore.getState().updateNode(node.id, {
+    inUndoTxn(undoTxn, () => useGenerationCanvasStore.getState().updateNode(node.id, {
       ...(size ? { size } : {}),
       // 'queued' 是生成词表里的「排队等模型」；导入只是在拷文件，套上它整套生成过程反馈就会误挂上来。
       // 导入中的唯一真相是 meta.uploadStatus:'uploading'。
@@ -454,21 +458,22 @@ async function importFilesInProject(
     }, { persist: false }))
     created.push({ node, file, kind })
   })
+  // 整批选中（单张本来就选中着）：落点不避让原有卡片，创作者抓一张就能把这批整个挪开。
+  useGenerationCanvasStore.getState().selectNodes(created.map(({ node }) => node.id))
 
   let failedCount = 0
   const succeeded = new Set<string>()
-  await Promise.all(created.map(async ({ node, file, kind }) => {
-    const ok = await uploadAndApplyAssetToNode(node.id, file, kind, { uploadFile, recoverFile, probeVideoDuration }, context, options.undoTxn)
+  await Promise.all(created.map(({ node, file, kind }) => limit(async () => {
+    const ok = await uploadAndApplyAssetToNode(node.id, file, kind, { uploadFile, recoverFile, probeVideoDuration }, context, undoTxn)
     if (ok) succeeded.add(node.id)
     else failedCount += 1
-  }))
+  })))
 
   return {
     created,
     succeededNodeIds: created.map((item) => item.node.id).filter((id) => succeeded.has(id)),
     skippedDuplicateCount: filtered.skippedDuplicateCount,
     rejected: filtered.rejected,
-    skippedOverLimitCount,
     failedCount,
   }
 }

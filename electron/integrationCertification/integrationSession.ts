@@ -860,10 +860,10 @@ export class IntegrationSessionService {
     session.credentialRef = id(credentialRef, "credentialRef");
     session.credentialStatus = "ready";
     session.stage = "draft";
-    return this.commitCredentialReady(session);
+    return this.commitAndRetireCredentialHandoffs(session);
   }
-  /** Shared tail of both credential-ready writes. The "type a key" handoff is retired only after the write is on disk. */
-  private commitCredentialReady(session: IntegrationSession): IntegrationSessionProjection {
+  /** Both credential writes and cancellation end the request for a key, but only after the session is durable. */
+  private commitAndRetireCredentialHandoffs(session: IntegrationSession): IntegrationSessionProjection {
     session.revision += 1;
     session.updatedAt = (this.deps.now || (() => new Date().toISOString()))();
     this.state.revision += 1;
@@ -914,7 +914,7 @@ export class IntegrationSessionService {
     session.credentialStatus = "ready";
     session.stage = "draft";
     session.blockingReason = undefined;
-    return this.commitCredentialReady(session);
+    return this.commitAndRetireCredentialHandoffs(session);
   }
   async propose(
     sessionId: unknown,
@@ -1277,11 +1277,7 @@ export class IntegrationSessionService {
     if (session.stage === "certifying" || session.stage === "committing")
       session.blockingReason = cancelCertifyingRun(this.certification, session);
     session.stage = "cancelled";
-    session.revision += 1;
-    session.updatedAt = (this.deps.now || (() => new Date().toISOString()))();
-    this.state.revision += 1;
-    this.persist();
-    return this.projection(session);
+    return this.commitAndRetireCredentialHandoffs(session);
   }
 }
 let singleton: IntegrationSessionService | null = null;

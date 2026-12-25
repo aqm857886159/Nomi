@@ -7,9 +7,9 @@
 // 归属（docs/plan/2026-11-07-shot-result-ownership.md）：运行记录是正本，每个结局按自己的运行记录号找自己那条；
 // 节点显示（status / error / progress）是从记录算出来的投影。没有「只认第一条」，被拒 / 取消不回滚快照。
 import { recoverableFailureMessage } from '../../../../electron/shared/generationFailureDetect'
-import { textDocumentDigest } from '../runner/textGenerationDocument'
+import { bodyFingerprint, landWriting, textDocumentDigest } from '../runner/textGenerationDocument'
 import { computeMediaMetaPatch, resolveNodeVisualSize, type MediaDimensions } from '../nodes/nodeSizing'
-import type { GenerationCanvasNode, GenerationNodeResult, GenerationNodeRunRecord, GenerationNodeStatus, TiptapDocJson } from '../model/generationCanvasTypes'
+import type { GenerationCanvasNode, GenerationNodeResult, GenerationNodeRunRecord, GenerationNodeStatus, TextWriting, TiptapDocJson } from '../model/generationCanvasTypes'
 import { getResultTaskKind, mergeProgress, mergeRunRecord, type NodeProgressInput } from './runRecordHelpers'
 import { describeOpaqueFailure } from '../../observability/opaqueFailure'
 import { appendNodeResultVersion, resultIdentity } from '../model/nodeResultLifecycle'
@@ -19,7 +19,8 @@ import { tagNomiError } from '../../../../electron/shared/nomiErrorCodes'
 
 export type NodeRunOutcome = (
   | Readonly<{ kind: 'result'; result: GenerationNodeResult; mediaDimensions?: MediaDimensions }>
-  | Readonly<{ kind: 'status'; status: GenerationNodeStatus; error?: string; settledCredits?: number; settledUsd?: number; durationSeconds?: number }>
+  /** `text`：文本运行到此刻收到的整段字（项目不在前台时，记录上的那份可能落后）。 */
+  | Readonly<{ kind: 'status'; status: GenerationNodeStatus; error?: string; text?: string; settledCredits?: number; settledUsd?: number; durationSeconds?: number }>
   /** 这次运行成立了（记录已规范化：id/startedAt/updatedAt/durationSeconds 已定）：按开始时间插进运行记录。
    *  花钱的那条路只在主进程的准入回执到了才发它；不花钱的本地 / 文本运行开始即发。 */
   | Readonly<{ kind: 'run-started'; run: GenerationNodeRunRecord }>
@@ -29,8 +30,8 @@ export type NodeRunOutcome = (
   | Readonly<{ kind: 'attempt-refused'; runId: string }>
   /** 运行中的进度（含首次拿到的 taskId——找回靠它）；undefined = 清掉进度。 */
   | Readonly<{ kind: 'progress'; progress: NodeProgressInput | undefined }>
-  /** 文本生成定稿后的文档（续写/重写落地）。 */
-  | Readonly<{ kind: 'content'; contentJson: TiptapDocJson; runId?: string }>
+  /** 文本运行正在写的字（累计整段）：只写进自己那条记录，正文不动。 */
+  | Readonly<{ kind: 'text'; runId: string; text: string }>
   /** 创作者点「去重新取回」：这次运行停在失败、任务号还在（钱已花）→ 这条记录翻回可找回，显示从记录算。
    *  唯一能把一条已结束的记录重新打开的口；状态结局（含迟到的查询回话）一律不动已结束的记录。 */
   | Readonly<{ kind: 'retrieval-reopened'; runId: string }>
@@ -44,7 +45,7 @@ type NodeRunOutcomePatch = Partial<Pick<GenerationCanvasNode, 'size' | 'meta' | 
 type NodeDisplay = Pick<GenerationCanvasNode, 'status' | 'error' | 'progress'>
 type Runs = readonly GenerationNodeRunRecord[]
 
-const isLiveRun = (run: GenerationNodeRunRecord | undefined): boolean => run?.status === 'queued' || run?.status === 'running'
+export const isLiveRun = (run: GenerationNodeRunRecord | undefined): boolean => run?.status === 'queued' || run?.status === 'running'
 const isEndedRun = (run: GenerationNodeRunRecord | undefined): boolean => run?.status === 'success' || run?.status === 'error' || run?.status === 'cancelled'
 
 /** 运行记录新的在前，按开始时间排：晚拿到准入回执的老运行排在比它新的运行后面（同号的旧条目换掉）。 */
@@ -137,9 +138,7 @@ export type NodeRunOutcomeOptions = Readonly<{
 
 function resultPatch(
   node: GenerationCanvasNode,
-  result: GenerationNodeResult,
-  mediaDimensions: MediaDimensions | undefined,
-  runId: string | undefined,
+  { result, mediaDimensions, runId, contentJson: landedBody }: Extract<LandedNodeOutcome, { kind: 'result' }>,
   options?: NodeRunOutcomeOptions,
 ): NodeRunOutcomePatch {
   const runs = node.runs || []
@@ -151,6 +150,8 @@ function resultPatch(
     || node.history?.some((entry) => resultIdentity(entry) === incomingIdentity)
   ))
   if (alreadyLanded) {
+    // 撤销重放：结果还在，正文可能被那一步带回去了。
+    if (landedBody) return { contentJson: landedBody }
     if (options?.restoreLandedMediaMeta && mediaDimensions && node.result && resultIdentity(node.result) === incomingIdentity) {
       const restoredMeta = computeMediaMetaPatch({ resultType: result.type, meta: node.meta ?? {}, ...mediaDimensions, durationSeconds: result.durationSeconds })
       if (restoredMeta) return { meta: restoredMeta.meta }
@@ -162,6 +163,15 @@ function resultPatch(
   const previousIds = target?.resultIds ?? (target?.resultId ? [target.resultId] : [])
   const patch: NodeRunOutcomePatch = {}
   const completedAt = result.createdAt || Date.now()
+  // 写出来的字并进此刻的正文，和这条结果同一笔。重放用落地那一刻记下的整篇，不再判一次。
+  const written = landedBody ? { contentJson: landedBody }
+    : target?.writing ? landWriting(node.contentJson, { ...target.writing, text: result.text ?? target.writing.text }, true) : {}
+  if (target && written.writing) {
+    // 写完了，但原文动过：不换。这次不算这一镜的新版本（下游读的还是原文），字留在记录上给创作者看。
+    const runsKept = replaceRun(runs, index, mergeRunRecord(target, { status: 'cancelled', writing: written.writing, completedAt }, completedAt))
+    return { ...projectNodeDisplay(node, runsKept), runs: runsKept }
+  }
+  if (written.contentJson) patch.contentJson = written.contentJson
   const nextRuns = target
     ? replaceRun(runs, index, mergeRunRecord(target, {
         status: 'success',
@@ -179,6 +189,7 @@ function resultPatch(
         durationSeconds: result.durationSeconds ?? target.durationSeconds,
         progress: undefined,
         error: undefined,
+        ...(target.writing ? { writing: undefined, ...sealApprovedText(node, target.writing, written.contentJson) } : {}),
       }, completedAt))
     : node.runs
   if (nextRuns !== node.runs) patch.runs = nextRuns
@@ -200,6 +211,12 @@ function resultPatch(
   if (mediaMetaPatch) patch.meta = mediaMetaPatch.meta
   patch.result = landed.result
   return { ...patch, ...(liveDisplay(node, nextRuns || []) ?? { status: 'success', error: undefined, progress: undefined }) }
+}
+
+/** 写的时候正文没人动过：这一版就是批准过的那份输入写出来的，记下指纹，同一批里接着它的节点才放行。换掉了原文的，原文一起留下。 */
+function sealApprovedText(node: GenerationCanvasNode, writing: TextWriting, landed: TiptapDocJson | undefined): Pick<GenerationNodeRunRecord, 'textDocumentDigest' | 'replaced'> {
+  if (!landed || bodyFingerprint(node.contentJson) !== writing.before) return {}
+  return { textDocumentDigest: textDocumentDigest(landed), ...(writing.into === 'end' ? {} : { replaced: node.contentJson }) }
 }
 
 type StatusOutcome = Extract<NodeRunOutcome, { kind: 'status' }>
@@ -230,17 +247,22 @@ function statusPatch(node: GenerationCanvasNode, outcome: StatusOutcome): NodeRu
   const target = index >= 0 ? runs[index] : undefined
   if (!runId && !target && runs.length && status === 'recoverable') return projectNodeDisplay(node, runs)
   const nextError = outcomeError(node, outcome, target)
+  // 停下、断掉也是一次运行的结尾：收到的字在这里并一次。
+  const writing = (status === 'idle' || status === 'error') && !isEndedRun(target) ? target?.writing : undefined
+  const written = writing ? landWriting(node.contentJson, { ...writing, text: outcome.text ?? writing.text }, false) : {}
+  const body = written.contentJson ? { contentJson: written.contentJson } : {}
   const nextRuns = target && !isEndedRun(target)
     ? replaceRun(runs, index, mergeRunRecord(target, {
         status: status === 'idle' ? 'cancelled' : status,
         error: nextError,
+        ...(writing ? { writing: written.writing } : {}),
         ...(settledCredits !== undefined ? { settledCredits } : {}),
         ...(settledUsd !== undefined ? { settledUsd } : {}),
         ...(durationSeconds !== undefined ? { durationSeconds } : {}),
       }))
     : node.runs
-  if (!runId) return { status, error: target && status === 'running' ? undefined : nextError, progress: status === 'queued' || status === 'running' ? node.progress : undefined, runs: nextRuns }
-  if (target) return { ...projectNodeDisplay(node, nextRuns || []), runs: nextRuns }
+  if (!runId) return { ...body, status, error: target && status === 'running' ? undefined : nextError, progress: status === 'queued' || status === 'running' ? node.progress : undefined, runs: nextRuns }
+  if (target) return { ...body, ...projectNodeDisplay(node, nextRuns || []), runs: nextRuns }
   // 记录里没有这个号：只有点下去还没准入、正占着显示的那一下能动显示。
   return optimisticAttempt(node, runs) === runId ? { status, error: nextError, progress: undefined } : {}
 }
@@ -283,7 +305,9 @@ function hostOpenRunPatch(node: GenerationCanvasNode, outcome: Extract<NodeRunOu
 }
 
 function runStartedPatch(node: GenerationCanvasNode, run: GenerationNodeRunRecord): NodeRunOutcomePatch {
-  const runs = insertRun(node.runs || [], run)
+  // 上一次没换上的字、换掉的原文，留到这里为止。
+  const earlier = (node.runs || []).map((entry) => (entry.writing || entry.replaced) && isEndedRun(entry) ? { ...entry, writing: undefined, replaced: undefined } : entry)
+  const runs = insertRun(earlier, run)
   return { ...projectNodeDisplay(node, runs), runs }
 }
 
@@ -327,10 +351,18 @@ function progressPatch(node: GenerationCanvasNode, outcome: Extract<NodeRunOutco
   return {}
 }
 
+function writingPatch(node: GenerationCanvasNode, { runId, text }: Extract<NodeRunOutcome, { kind: 'text' }>): NodeRunOutcomePatch {
+  const runs = node.runs || []
+  const index = runs.findIndex((run) => run.id === runId)
+  const target = runs[index]
+  if (!isLiveRun(target) || !target?.writing || target.writing.text === text) return {}
+  return { runs: replaceRun(runs, index, { ...target, writing: { ...target.writing, text } }) }
+}
+
 /** 这个结局落到节点上要改哪些字段（store 用 Object.assign 应用到草稿；盘上副本 spread 成新节点）。 */
-export function nodeRunOutcomePatch(node: GenerationCanvasNode, outcome: NodeRunOutcome, options?: NodeRunOutcomeOptions): NodeRunOutcomePatch {
+export function nodeRunOutcomePatch(node: GenerationCanvasNode, outcome: NodeRunOutcome | LandedNodeOutcome, options?: NodeRunOutcomeOptions): NodeRunOutcomePatch {
   switch (outcome.kind) {
-    case 'result': return resultPatch(node, outcome.result, outcome.mediaDimensions, outcome.runId, options)
+    case 'result': return resultPatch(node, outcome, options)
     case 'status': return statusPatch(node, outcome)
     case 'run-started': return runStartedPatch(node, outcome.run)
     case 'attempt-started': return attemptStartedPatch(node, outcome.progress)
@@ -338,13 +370,8 @@ export function nodeRunOutcomePatch(node: GenerationCanvasNode, outcome: NodeRun
     case 'progress': return progressPatch(node, outcome)
     case 'retrieval-reopened': return retrievalReopenedPatch(node, outcome.runId)
     case 'host-open-run': return hostOpenRunPatch(node, outcome)
-    case 'content': {
-      const run = node.runs?.[0]
-      if (outcome.runId && run?.id !== outcome.runId) throw new Error('generation_run_changed')
-      return { contentJson: outcome.contentJson,
-        ...(outcome.runId && run ? { runs: [{ ...run, textDocumentDigest: textDocumentDigest(outcome.contentJson) }, ...node.runs!.slice(1)] } : {}),
-      }
-    }
+    case 'text': return writingPatch(node, outcome)
+    case 'content': return { contentJson: outcome.contentJson }
   }
 }
 
@@ -353,9 +380,18 @@ export function nodeRunOutcomePatch(node: GenerationCanvasNode, outcome: NodeRun
  * 只由画布写边界的统一提交口决定（store/canvasDocumentCommit.ts）。
  */
 export type LandedNodeOutcome =
-  | Extract<NodeRunOutcome, { kind: 'result' }>
-  /** 文本定稿记账不带 runId：重新叠回时不再校验「当时那次运行」。 */
+  /** `contentJson`：文本结果并进正文之后的整篇。 */
+  | (Extract<NodeRunOutcome, { kind: 'result' }> & Readonly<{ contentJson?: TiptapDocJson }>)
+  /** 没有结果版本、只有正文：停下 / 断掉时接上的那半段；旧版本的文本定稿也这么记。 */
   | Readonly<{ kind: 'content'; contentJson: TiptapDocJson }>
+
+/** 一个结局落下去之后日志上记什么：正文动了就连整篇一起记。没换上的结果不是落地，不记。 */
+export function landedRecord<T extends HeldNodeOutcome>(outcome: T, patch: NodeRunOutcomePatch): T | LandedNodeOutcome | undefined {
+  const { contentJson } = patch
+  if (outcome.kind !== 'result') return contentJson ? { kind: 'content', contentJson } : outcome
+  if (patch.runs?.some((run) => run.id === outcome.runId && run.writing)) return undefined
+  return contentJson ? { ...outcome, contentJson } : outcome
+}
 
 /**
  * 节点不在时到达的结局（生成中被删了——删节点不取消上游任务，钱已花）：按 nodeId 暂存在 store，
@@ -373,9 +409,10 @@ export type HeldNodeOutcome =
 export function reapplyLandedOutcomes(
   node: GenerationCanvasNode,
   outcomes: readonly HeldNodeOutcome[],
-): GenerationCanvasNode {
-  return outcomes.reduce<GenerationCanvasNode>(
-    (current, outcome) => ({ ...current, ...nodeRunOutcomePatch(current, outcome) }),
-    node,
-  )
+): { node: GenerationCanvasNode; outcomes: HeldNodeOutcome[] } {
+  return outcomes.reduce<{ node: GenerationCanvasNode; outcomes: HeldNodeOutcome[] }>((current, outcome) => {
+    const patch = nodeRunOutcomePatch(current.node, outcome)
+    const record = landedRecord(outcome, patch)
+    return { node: { ...current.node, ...patch }, outcomes: record ? [...current.outcomes, record] : current.outcomes }
+  }, { node, outcomes: [] })
 }

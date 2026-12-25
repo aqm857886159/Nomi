@@ -1,7 +1,7 @@
 // V-1208-6（独立验收方向 B 第 2 次复验）：受控退出时，正在准备中的生成暂存件（.nomi-upload-*）要被收掉。
 // 两条生产退出路径都钉住：① 直接生成入口（writeGeneratedAsset）正在等解码；② 本地任务导入正在等解码，
 // 本地任务的退出排空（与 taskIpcHandlers 同参数：2500ms）在等它。走真的 quitTeardown、真的 LocalTaskJobs、真的文件系统；
-// 只把解码子进程换成「一直不回、被中止才回」的替身（与 execFile 的 signal 语义一致），模拟一段很长的解码。
+// 只把解码子进程换成「一直不回、被中止才回」的替身（与有界进程的 signal 语义一致），模拟一段很长的解码。
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -16,15 +16,14 @@ const spawnedAtLeast = (count: number) => new Promise<void>((resolve) => {
   if (decoder.spawned >= count) { resolve(); return; }
   decoder.waiters.push(() => { if (decoder.spawned >= count) resolve(); });
 });
-vi.mock("node:child_process", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("node:child_process")>();
-  const execFile = ((_command: string, _args: string[], options: { signal?: AbortSignal }, callback: (error: Error | null, stdout: string, stderr: string) => void) => {
+vi.mock("../export/mediaProbe", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../export/mediaProbe")>();
+  const runBoundedProcess = (_command: string, _args: string[], options: { signal?: AbortSignal }) => new Promise<never>((_, reject) => {
     decoder.spawned += 1;
     for (const waiter of decoder.waiters.splice(0)) waiter();
-    options.signal?.addEventListener("abort", () => callback(Object.assign(new Error("The operation was aborted"), { name: "AbortError", code: "ABORT_ERR" }), "", ""), { once: true });
-    return {} as never;
-  }) as unknown as typeof actual.execFile;
-  return { ...actual, execFile, default: { ...actual, execFile } };
+    options.signal?.addEventListener("abort", () => reject(new actual.BoundedProcessError("cancelled")), { once: true });
+  });
+  return { ...actual, runBoundedProcess };
 });
 
 const root = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "nomi-staging-quit-")), "project");

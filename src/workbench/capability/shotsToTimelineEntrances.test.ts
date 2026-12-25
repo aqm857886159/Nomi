@@ -30,16 +30,18 @@ const clip = (id: string, startFrame: number, endFrame: number, type: 'video' | 
   startFrame, endFrame, frameCount: endFrame - startFrame, offsetStartFrame: 0, offsetEndFrame: 0,
 })
 
+async function arrangeForProduction() {
+  const session = createProjectSessionTestHarness()
+  try {
+    await session.open('project-arrange')
+    return await handleCapabilityApply('production.arrange', { projectId: 'project-arrange', shotNodeIds: ['one', 'two'] })
+  } finally { session.dispose() }
+}
+
 const ENTRANCES: Array<[string, () => Promise<unknown>]> = [
   ['预览页「按顺序排好」', () => arrangeStoryboardToTimeline()],
   ['画布「整框进时间轴」', () => sendFrameToTimeline('frame')],
-  ['自动成片排片', async () => {
-    const session = createProjectSessionTestHarness()
-    try {
-      await session.open('project-arrange')
-      return await handleCapabilityApply('production.arrange', { projectId: 'project-arrange', shotNodeIds: ['one', 'two'] })
-    } finally { session.dispose() }
-  }],
+  ['自动成片排片', arrangeForProduction],
 ]
 
 const live = () => useWorkbenchStore.getState().timeline
@@ -56,6 +58,32 @@ function open(video: TimelineClip[], audio: TimelineClip[] = []) {
 }
 
 beforeEach(() => resetAdoptionRegistry())
+
+it('排片回执保留镜头来源、字幕和明确写下的转场，不给普通接缝补转场', async () => {
+  open([clip('old', 0, 30)])
+  useGenerationCanvasStore.setState({ nodes: [
+    { ...shot('one', 1), meta: { subtitle: '海边', transition: { type: 'dissolve', durationFrames: 6 } } },
+    shot('two', 2),
+  ] })
+  await expect(arrangeForProduction()).resolves.toMatchObject({ timelineContract: {
+    fps: 30, durationFrames: 150,
+    clips: [
+      { shotId: 'node-old', startFrame: 0, endFrame: 30 },
+      { shotId: 'one', startFrame: 30, endFrame: 90 },
+      { shotId: 'two', startFrame: 90, endFrame: 150 },
+    ],
+    subtitles: [{ text: '海边', style: 'caption', startFrame: 30, endFrame: 90 }],
+    transitions: [{ fromShotId: 'one', toShotId: 'two', type: 'dissolve', durationFrames: 6 }],
+  } })
+})
+
+it('production.arrange rejects whenever batch apply is not ok even when total > 0', async () => {
+  open([clip('old', 0, 30)])
+  await expect(arrangeForProduction()).resolves.toMatchObject({ arranged: 2, total: 2 })
+  useWorkbenchStore.getState().undoTimeline()
+  useGenerationCanvasStore.setState({ nodes: [shot('two', 2), { ...shot('one', 1), result: { ...shot('one', 1).result!, createdAt: 2 } }] })
+  await expect(arrangeForProduction()).rejects.toThrow(/artifact_version_changed/)
+})
 
 describe.each(ENTRANCES)('%s', (_name, send) => {
   it('两镜按顺序接在后面，一步撤销回到原样', async () => {

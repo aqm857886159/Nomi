@@ -83,6 +83,7 @@ export const PRICE_UNQUOTABLE_KEYS: Readonly<Record<string, string>> = {
   audio_setting: '声音来源选项，文档未明写是否改价（origin 需带参考视频），仅作粗估',
   output_format: '除已核计费页的模型外未核过各模型输出格式是否改价',
   nsfw_check: '计费文档说不清开启后审核费：只有 false 不调用审核接口（priceQueryFromFinalRequest 里单独放行）；已核模型已按模型登记',
+  enable_gif: 'Veo 3.1 GIF 输出开关（与 1080p/4k 互斥）：只有 false 为官方默认输出（priceQueryFromFinalRequest 里单独放行）',
   return_last_frame: '除已核模型外未核过计费页',
   mode: 'std / pro 档位仅用于匹配公开参考价',
   grounding: '联网检索开关，计费页未核过',
@@ -108,8 +109,6 @@ const PRICE_MEDIA_INPUT_KEYS: ReadonlySet<string> = new Set([
   'video_url', 'video_urls', 'reference_video', 'reference_video_urls',
   'audio_url', 'audio_urls', 'reference_audio', 'reference_audio_url', 'reference_audio_urls',
 ])
-// The documented Agnes Videos wire aliases are scoped to the verified model.
-const AGNES_VIDEO_25_PRICE_KEYS: ReadonlySet<string> = new Set(['seconds', 'first_frame', 'last_frame', 'videos'])
 const hasMediaValue = (value: unknown): boolean => Array.isArray(value) ? value.length > 0 : value !== undefined && value !== null && value !== ''
 
 const CONTENT_IMAGE_TYPES = new Set(['image_url', 'input_image', 'image'])
@@ -118,15 +117,37 @@ const CONTENT_MEDIA_TYPES = new Set(['video_url', 'input_video', 'video', 'audio
 /** 约价怎么对待一个请求体的键。unclassified = 没人登记过，目录新加了键会落到这里。 */
 export type PriceKeyClass = 'query' | 'ignored' | 'unquotable' | 'unclassified'
 export function classifyPriceKey(wireModel: string, key: string, snapshot?: VendorPriceSnapshot | null): PriceKeyClass {
-  if (PRICE_QUERY_KEYS.has(key) || PRICE_MEDIA_INPUT_KEYS.has(key) || (wireModel === 'agnes-video-2.5' && AGNES_VIDEO_25_PRICE_KEYS.has(key))) return 'query'
-  if (PRICE_IGNORED_KEYS.has(key)
-      || PRICE_IGNORED_KEYS_BY_WIRE_MODEL[wireModel]?.has(key)
-      || snapshot?.requestShape?.ignoredKeys?.includes(key)) return 'ignored'
+  if (PRICE_QUERY_KEYS.has(key) || PRICE_MEDIA_INPUT_KEYS.has(key)) return 'query'
+  // 2026-12-25 核 /en/api-reference/videos/happywan/generation.md：dynamic_range 仅 happywan-prime 支持。
+  if (wireModel === 'happywan-prime' && key === 'dynamic_range') return 'query'
+  if (wireModel === 'agnes-video-2.5' && ['seconds', 'first_frame', 'last_frame', 'videos'].includes(key)) return 'query' // Agnes Videos wire aliases
+  if (PRICE_IGNORED_KEYS.has(key) || PRICE_IGNORED_KEYS_BY_WIRE_MODEL[wireModel]?.has(key) || snapshot?.requestShape?.ignoredKeys?.includes(key)) return 'ignored'
   const row = snapshot?.models[snapshotModelId(snapshot, wireModel)]
-  if (row?.billing === 'per-unit' && (key in (row.flagSurcharges ?? {}) || row.unquotableFlags?.includes(key))) {
-    return 'query'
-  }
+  if (row?.billing === 'per-unit' && (key in (row.flagSurcharges ?? {}) || row.unquotableFlags?.includes(key))) return 'query'
   return key in PRICE_UNQUOTABLE_KEYS ? 'unquotable' : 'unclassified'
+}
+
+/**
+ * 2026-12-25 核 /en/api-reference/videos/happywan/generation.md：
+ * dynamic_range 仅 happywan-prime 支持（sdr / hdr），且 hdr 须显式配 resolution="4K"（不得回落到 mode）。
+ * 在模板省略、选项裁剪或粗估兜底之前校验原始请求（含 archetypeInput）。
+ */
+export function validateDynamicRangeRequest(
+  modelId: string,
+  params: Readonly<Record<string, unknown>> | undefined,
+): PriceUnknownReason | null {
+  if (!params) return null
+  const nested = isJsonRecord(params.archetypeInput) ? params.archetypeInput : undefined
+  const rawDynamicRange = params.dynamic_range !== undefined ? params.dynamic_range : nested?.dynamic_range
+  if (rawDynamicRange === undefined) return null
+  if (modelId !== 'happywan-prime' || typeof rawDynamicRange !== 'string') return 'not-listed'
+  const normalizedRange = rawDynamicRange.trim().toLowerCase()
+  if (normalizedRange !== 'sdr' && normalizedRange !== 'hdr') return 'not-listed'
+  if (normalizedRange === 'hdr') {
+    const rawResolution = params.resolution !== undefined ? params.resolution : nested?.resolution
+    if (typeof rawResolution !== 'string' || rawResolution.trim().toLowerCase() !== '4k') return 'not-listed'
+  }
+  return null
 }
 
 /** 图层分离请求读出的层数上限（含底图）：开关真为 true、选项里有正整数上限才算；否则 null（不是图层分离或读不清 → 不报价）。 */
@@ -323,6 +344,8 @@ export function renderFinalPriceRequest(
   if (!resolvedSnapshot) return null
   const selection = selectPriceRequest(payload, catalog)
   if (!selection) return null
+  const dynamicRangeError = validateDynamicRangeRequest(selection.model.modelKey, payload.request.extras)
+  if (dynamicRangeError) return { reason: dynamicRangeError }
   return renderSelectionForSnapshot(selection, resolvedSnapshot)
 }
 
@@ -355,6 +378,7 @@ export function priceQueryFromFinalRequest(final: FinalPriceRequest | SnapshotOn
     || (key === 'source_task_id' && rendered !== null && modelId !== body.model)
     || (key === 'background' && kind === 'image' && body.background === 'auto')
     || (key === 'nsfw_check' && body.nsfw_check === false)
+    || (key === 'enable_gif' && body.enable_gif === false)
   const row = resolvedSnapshot && resolvedSnapshot.models[snapshotModelId(resolvedSnapshot, modelId)]
   const roughOnly = (row?.billing === 'tiered' || row?.billing === 'token') && row.roughEstimate
   if (!rendered && !roughOnly) return { reason: 'not-listed' }
@@ -389,13 +413,9 @@ export function priceQueryFromFinalRequest(final: FinalPriceRequest | SnapshotOn
         if (!isJsonRecord(item) || typeof item.type !== 'string') return { reason: 'not-listed' }
         const itemType = item.type.toLowerCase()
         if (itemType === 'text') continue
-        if (CONTENT_IMAGE_TYPES.has(itemType)) {
-          contentImages += 1
-        } else if (CONTENT_MEDIA_TYPES.has(itemType)) {
-          contentMedia = true
-        } else {
-          return { reason: 'not-listed' }
-        }
+        if (CONTENT_IMAGE_TYPES.has(itemType)) contentImages += 1
+        else if (CONTENT_MEDIA_TYPES.has(itemType)) contentMedia = true
+        else return { reason: 'not-listed' }
       }
     } else if (typeof body.content !== 'string') {
       return { reason: 'not-listed' }
@@ -423,6 +443,11 @@ export function priceQueryFromFinalRequest(final: FinalPriceRequest | SnapshotOn
   const resolution = agnesVideo25 ? body.size : body.resolution === undefined
     ? (roughOnly ? body.mode : defaults?.defaultResolution)
     : body.resolution
+  // 2026-12-25 核 /en/api-reference/videos/happywan/generation.md：
+  // dynamic_range 仅 happywan-prime 支持，且 hdr 须显式配 body.resolution="4K"（排除 body.mode 兜底）。
+  const dynamicRangeError = validateDynamicRangeRequest(modelId, body)
+  if (dynamicRangeError) return { reason: dynamicRangeError }
+  const dynamicRange = typeof body.dynamic_range === 'string' ? body.dynamic_range.trim().toLowerCase() : undefined
   const durationSec = duration == null || duration === 'auto' ? undefined : Number(duration)
   if (durationSec != null && (!Number.isFinite(durationSec) || durationSec <= 0)) return { reason: 'auto-param' }
   const audio = body.generate_audio ?? body.audio
@@ -445,6 +470,7 @@ export function priceQueryFromFinalRequest(final: FinalPriceRequest | SnapshotOn
       size: typeof body.size === 'string' ? body.size : undefined,
       quality: typeof body.quality === 'string' ? body.quality : undefined,
       resolution: typeof resolution === 'string' ? resolution : undefined,
+      ...(dynamicRange ? { dynamicRange } : {}),
       ...(assumedOptions || rendered?.roughOnlyTransform ? { assumedOptions: true } : {}),
       referenceCount, hasAudio: audio ?? undefined,
       hasVideoInput: contentMedia || (agnesVideo25 && hasMediaValue(body.videos)) || [...PRICE_MEDIA_INPUT_KEYS].some(key => hasMediaValue(body[key])),

@@ -555,7 +555,7 @@ export function readGenerationFailureEvidence(input: {
   const providerMessage = cleanProviderMessage(upstream)
   const outboundCode = matchNomiErrorCode(raw)
   return {
-    transport: { code: structured?.code, reason: structured?.reason, category: structured?.category },
+    transport: { code: structured?.code, reason: structured?.reason, category: structured?.category, neverSent: structured?.neverSent },
     raw, outboundCode, providerMessage,
     refusalParams: nomiErrorParams(raw),
     transient: input.transient,
@@ -577,6 +577,8 @@ export function readGenerationFailureEvidence(input: {
     get modelUnavailable() { return detectModelUnavailableUpstream(structured?.upstreamCode, upstream, raw) },
     /** 服务商这次回了话（非 2xx 或业务码）；本机请求头守卫、连不上之类没有。 */
     vendorAnswered: structured !== null && vendorAnswered(structured),
+    /** 等到一半没等到：主进程说清是哪一种的那句话（等了多少秒、中途断了）。连接层抛出来的英文原因不算。 */
+    waitingSentence: structured?.reasonCode === 'response_timeout' ? structured.upstreamMsg?.trim() || undefined : undefined,
     /** 上游码点名了某个参数（见 UPSTREAM_CODE_KINDS 的 input 行）。 */
     get parameterNamed() { return upstreamCodeKind(structured?.upstreamCode) === 'input' },
     get modelNotOpen() { return detectModelNotOpen(upstream, raw) },

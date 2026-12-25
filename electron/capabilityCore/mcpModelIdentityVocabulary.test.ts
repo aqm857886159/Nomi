@@ -66,6 +66,28 @@ describe("MCP model and effect vocabulary", () => {
     expect(tool.build({ ...address, changeId: "receipt" })).toMatchObject({ changeId: "receipt" });
   });
 
+  it("tells an edit that wrote operations beside plan to put them inside plan", () => {
+    const tool = MCP_TOOL_RESOLVER.resolve("nomi_timeline_edit")!;
+    const operations = [{ kind: "place", items: [{ sourceId: "node-1" }] }];
+    const plan = { planId: "p", baseRevision: "r", summary: "s" };
+    const edit = { leaseHandle, operation: "apply" };
+    for (const schema of [tool.inputSchema, tool.runtimeInputSchema]) {
+      for (const args of [{ ...edit, operations }, { ...edit, plan, operations }]) {
+        const outside = validateToolArguments(tool.name, schema, args);
+        expect(outside).toMatchObject({ nextAction: expect.stringContaining("plan.operations") });
+        expect(buildToolErrorOutcome(tool.name, outside, "en").text).toContain('did you mean "plan.operations"');
+      }
+      // Already inside plan: nothing to move, and a different mistake keeps its own words.
+      expect(validateToolArguments(tool.name, schema, { ...edit, plan: { ...plan, operations } })).toBeNull();
+      const inside = validateToolArguments(tool.name, schema, { ...edit, plan: { ...plan, operations }, extra: 1 });
+      expect((inside as unknown as { nextAction: string }).nextAction).not.toContain("plan.operations");
+    }
+    // The same word on another tool has no plan to go into.
+    const read = MCP_TOOL_RESOLVER.resolve("nomi_read")!;
+    const elsewhere = validateToolArguments(read.name, read.runtimeInputSchema, { target: "projects", operations });
+    expect((elsewhere as unknown as { nextAction: string }).nextAction).not.toContain("plan.operations");
+  });
+
   it.each(["run", "operation"])("only the destructive %s tool can cancel", (kind) => {
     const control = MCP_TOOL_RESOLVER.resolve(`nomi_${kind}_control`)!;
     const cancel = MCP_TOOL_RESOLVER.resolve(`nomi_${kind}_cancel`)!;

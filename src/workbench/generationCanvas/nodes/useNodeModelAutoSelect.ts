@@ -26,7 +26,6 @@ import {
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import type { CanvasMutationOptions } from '../store/canvasGuards'
 import { whenCanvasWriteBoundarySettled } from '../events/canvasWriteBoundary'
-import { selectedModelKey } from '../runner/catalogTaskResolve'
 import { isModelRecentlyAiling } from '../runner/modelHealthMemory'
 import { useToastStore } from '../../../ui/toast'
 import { classifyGenerationError } from '../../observability/classifyError'
@@ -48,7 +47,6 @@ import { readCandidateNodeIdentity } from '../agent/candidateNodeMeta'
 import { applyVideoAspectSeed, videoAspectSeedPatch } from './videoAspectSeed'
 import {
   candidateNoticeStillHolds,
-  disconnectionNoticeStillHolds,
   failedAttemptOf,
   failureDescribesCurrentSelection,
   failureNoticeStillHolds,
@@ -109,16 +107,6 @@ export function useNodeModelAutoSelect({
     }
   }, [updateNode])
 
-  const revalidateListeners = React.useRef(new Set<() => void>())
-  const selectionMissingRef = React.useRef(false)
-  selectionMissingRef.current = Boolean(selectedModelValue) && !selectedModelOption
-  React.useEffect(() => {
-    for (const recheck of [...revalidateListeners.current]) recheck()
-  }, [selectedModelOption, selectedModelValue])
-  const observeSelectionChanges = React.useCallback((recheck: () => void) => {
-    revalidateListeners.current.add(recheck)
-    return () => { revalidateListeners.current.delete(recheck) }
-  }, [])
   const defaultsReady = React.useSyncExternalStore(
     subscribeGenerationModelDefaults,
     generationModelDefaultsLoaded,
@@ -322,12 +310,10 @@ export function useNodeModelAutoSelect({
     const failed = failedAttemptOf(latestNode)
     const report = failed && failureDescribesCurrentSelection(latestNode, failed) ? classifyGenerationError(failed.error) : null
     const failure = report?.vendorSide ? report : null
-    if (selectedModelOption && !failure) return
+    // 模型用不了而停下不弹提示：节点自己说（模型格置灰、失败卡写原因）。这里只管供应商那一侧跑失败时的切家提示。
+    if (!failure || !failed) return
     const latestMeta = getLatestMeta()
-    // 自动态或继承默认态在空闲切模式时由 effect ① 自动切到当前可用推荐模型，不误报「供应商已断开」。
-    if (!failure && (latestMeta.modelAuto === true || latestMeta.modelFromDefault === true) && modelOptions.length > 0) return
-    const currentVendor = readMeta(latestMeta, 'modelVendor') || readMeta(latestMeta, 'vendor')
-    const sourceVendor = failure && failed ? failed.vendorKey : currentVendor
+    const sourceVendor = failed.vendorKey
     const sourceVendorLabel = vendorLabelFor(modelOptions, sourceVendor)
     const sourceArchetype = resolveModelArchetype({
       modelKey: selectedModelValue,
@@ -343,25 +329,15 @@ export function useNodeModelAutoSelect({
     const optionVendor = typeof target?.vendor === 'string' ? target.vendor.trim() : ''
     if (!target?.value || !optionVendor) return
     const targetArchetype = resolveArchetypeForOption(target, { variantId: undefined, modelId: target.modelKey })
-    const sourceModel = readMeta(latestMeta, 'modelAlias') || readMeta(latestMeta, 'modelKey') || selectedModelValue
-    const pinned = { vendorKey: currentVendor, modelKey: selectedModelKey(latestNode) }
     useToastStore.getState().push({
       id: nodeRecoveryToastId(node.id),
-      occurrence: failure && failed ? failed.occurrence : `disconnected:${currentVendor}:${sourceModel}`,
-      reason: failure ? failure.kind : 'provider-disconnected',
+      occurrence: failed.occurrence,
+      reason: failure.kind,
       type: 'warning',
       ttl: false,
-      message: failure
-        ? t('generationCommon.node.providerFailed', providerFailedValues(sourceVendorLabel, failure))
-        : t('generationCommon.node.providerDisconnected', { vendor: sourceVendorLabel }),
+      message: t('generationCommon.node.providerFailed', providerFailedValues(sourceVendorLabel, failure)),
       actionLabel: t('generationCommon.node.switchProvider', { model: target.label, vendor: target.vendorName }),
-      validWhile: nodeNoticeValidity({
-        nodeId: node.id,
-        holds: failure && failed
-          ? (current) => failureNoticeStillHolds(current, failed)
-          : (current) => disconnectionNoticeStillHolds(current, pinned, selectionMissingRef.current),
-        alsoRecheckOn: observeSelectionChanges,
-      }),
+      validWhile: nodeNoticeValidity({ nodeId: node.id, holds: (current) => failureNoticeStillHolds(current, failed) }),
       onAction: () => {
         const current = getLatestMeta()
         if (readMeta(current, 'modelVendor') !== readMeta(latestMeta, 'modelVendor')
@@ -393,7 +369,6 @@ export function useNodeModelAutoSelect({
     node.status,
     node.error,
     node.runs,
-    observeSelectionChanges,
     selectedModelOption,
     selectedModelValue,
     t,

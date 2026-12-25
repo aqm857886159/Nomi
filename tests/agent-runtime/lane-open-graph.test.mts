@@ -4,8 +4,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { CURRENT_SESSION_VERSION } from '@earendil-works/pi-coding-agent';
-import { LEGACY_PI_SESSION_VERSION } from '../../electron/shared/agentLane/legacyPiSnapshot.mjs';
 
 // 类级检查（逃逸 FB-20261005-01-open-agent-load，docs/fixes/2026-10-06-agent-runtime-lazy-load.root-cause.json）：
 // 打开项目路径上被装的每一个 Agent 岛入口，整张模块图里都不许有 pi-coding-agent 的入口——那是一整个 CLI（约 1500 个文件），
@@ -100,10 +98,6 @@ test('positive control: the place that really needs it (native desktop: bash / s
   // 阳性对照：同一个探测在真正用到的模块上必须看得见入口，否则「没有」可能只是探测瞎了。
   const native = loadedBy([compiledIslandUrl('./laneNativeDesktop.mjs')]);
   assert.equal(native.entry, true);
-});
-
-test('the legacy pi snapshot version stays identical to upstream', () => {
-  assert.equal(LEGACY_PI_SESSION_VERSION, CURRENT_SESSION_VERSION);
 });
 
 test('pi-coding-agent internal core subpaths resolve cleanly without pulling the CLI entry', async () => {

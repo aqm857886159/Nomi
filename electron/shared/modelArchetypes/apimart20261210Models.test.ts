@@ -53,7 +53,15 @@ describe("HappyWan（APIMart）", () => {
       const arch = getArchetypeById(id)!;
       expect(arch.modes.map((mode) => mode.id)).toEqual(["t2v", "first", "firstlast", "ref", "edit", "extend"]);
       expect(optionValues(id, "t2v", "aspect_ratio")).toEqual(["adaptive", "21:9", "16:9", "4:3", "1:1", "3:4", "9:16"]);
-      expect(optionValues(id, "t2v", "resolution")).toEqual(["480P", "720P", "1080P"]);
+      // 2026-12-25 核官方页：仅 happywan-prime 支持 4K 与 dynamic_range（SDR / HDR，HDR 须配 4K）。
+      expect(optionValues(id, "t2v", "resolution")).toEqual(
+        id === "happywan-prime" ? ["480P", "720P", "1080P", "4K"] : ["480P", "720P", "1080P"],
+      );
+      if (id === "happywan-prime") {
+        expect(optionValues(id, "t2v", "dynamic_range")).toEqual(["sdr", "hdr"]);
+      } else {
+        expect(arch.modes[0]!.params.some((param) => param.key === "dynamic_range")).toBe(false);
+      }
       expect(arch.modes[0]!.params.find((param) => param.key === "duration")).toMatchObject({ min: 2, max: 45, defaultValue: 5 });
       expect(arch.modes.find((mode) => mode.id === "first")!.params.some((param) => param.key === "aspect_ratio")).toBe(false);
       expect(arch.modes.find((mode) => mode.id === "first")!.fixedParams).toEqual({ generation_type: "frame" });

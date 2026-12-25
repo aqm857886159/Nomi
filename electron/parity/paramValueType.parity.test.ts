@@ -468,16 +468,17 @@ describe("旧目录配置（时长键叫 durationSeconds）的模型在分镜行
     meta: { durs: [{ key: 5, label: "5s" }, { key: 10, label: "10s" }] },
   } as ModelOption;
 
-  // 「改了不生效」复现得出，但根因不在值类型：没档案的视频模型整条落不进分镜方案的节点（Agent 名单层只收有档案的媒体模型），
-  // 不光时长，模型本身和其它参数都到不了节点。这是模型身份那一层的事，本刀不改，这一格钉住事实，修那一层时它会红。
-  it("没档案的模型：分镜行有旧目录的时长档，但行级 meta 和落画布的 meta 都是空的（模型整条没落下）", () => {
+  // 没有档案的模型：身份照记（选了哪家就是哪家），没有档案就不带任何参数。行上的时长档由分镜行写回那一步按原键写进节点。
+  it("没档案的模型：分镜行有旧目录的时长档；行级 meta 和落画布的 meta 记着选的那家，不带参数", () => {
     expect(resolveModelArchetype({ modelKey: "legacy-video-model", vendorKey: "legacy-vendor", meta: legacy.meta }, { variant: EVERY_VARIANT })).toBeNull();
     const controls = storyboardComposerControls(legacy, {}, "video");
     const control = controls.find((candidate) => candidate.key === "durationSeconds");
     expect(control).toBeDefined();
-    expect(composerEntryIndex(legacy).size).toBe(0);
-    expect(storyboardComposerMeta({ modelKey: "legacy-video-model", modelVendor: "legacy-vendor", params: { durationSeconds: 10 } }, composerEntryIndex(legacy))).toEqual({});
-    expect(buildPlannedNodeMeta({ modelKey: "legacy-video-model", modelVendor: "legacy-vendor", params: { duration: 5, durationSeconds: 10 } }, composerEntryIndex(legacy))).toBeUndefined();
+    const chosen = { modelKey: "legacy-video-model", modelVendor: "legacy-vendor", vendor: "legacy-vendor" };
+    expect(storyboardComposerMeta({ modelKey: "legacy-video-model", modelVendor: "legacy-vendor", params: { durationSeconds: 10 } }, composerEntryIndex(legacy))).toMatchObject(chosen);
+    const planned = buildPlannedNodeMeta({ modelKey: "legacy-video-model", modelVendor: "legacy-vendor", params: { duration: 5, durationSeconds: 10 } }, composerEntryIndex(legacy));
+    expect(planned).toMatchObject(chosen);
+    expect(planned).not.toHaveProperty("durationSeconds");
   });
 });
 
@@ -553,8 +554,7 @@ describe("旧节点、中转草稿、不设时长、推荐器", () => {
     expect(sent.body["body.duration"]).toBe(String(top!.params.duration));
   });
 
-  it("不误伤：Suno 的文字 style（看着像数字也是文字）、Eleven 的 0–1 数字 style，门里门外原样", () => {
-    // Suno 的音乐方式在这个对拍夹具里默认参数就发不出（主分支同样，和参数无关），这一格核门：声明不被改写、存的值不被改写。
+  it("不误伤：Eleven 的 0–1 数字 style，门里门外原样（Suno v6 基础模式无 style）", () => {
     const styleOf = (prefix: string): [Row, ArchetypeMode, ModelParameterControl] => {
       for (const row of rows.filter((candidate) => candidate.archetype.id.startsWith(prefix))) {
         for (const mode of row.archetype.modes) {
@@ -564,13 +564,10 @@ describe("旧节点、中转草稿、不设时长、推荐器", () => {
       }
       throw new Error(`${prefix} 没有 style`);
     };
-    const [suno, sunoMode, sunoStyle] = styleOf("suno");
-    expect(sunoStyle).toEqual(rawDeclaration(suno, sunoMode.id, "style"));
-    expect(sunoStyle.type).toBe("text");
-    expect(admitParamValue(sunoStyle, "12")).toBe("12");
     const [eleven, elevenMode, elevenStyle] = styleOf("eleven");
     expect(elevenStyle).toEqual(rawDeclaration(eleven, elevenMode.id, "style"));
     expect(admitParamValue(elevenStyle, 0.35)).toBe(0.35);
+    expect(rows.filter((candidate) => candidate.archetype.id.startsWith("suno-v6")).flatMap((row) => row.archetype.modes.flatMap((mode) => mode.params)).some((control) => control.key === "style")).toBe(false);
   });
 
   it("不误伤：每个能发的文字参数填像数字的值，发出去还是那串字", async () => {

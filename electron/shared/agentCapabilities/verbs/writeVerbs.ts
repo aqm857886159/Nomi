@@ -9,6 +9,8 @@ import { storyboardModelFaceSchema } from '../generationPlanSchemas'
 // 只有 `generate` 会把报价卡摆到用户面前；它的返回值是 GitHub MCP `issue_write` 的形状：isError + 明文「不要再调工具」。
 import { z } from "zod";
 import { TIMELINE_WRITE_ALIASES, timelineWriteResultSchema } from "../timelineWrite";
+import { shapeOf } from "../../timeline/timelineOperations";
+import { TIMELINE_TOOLS } from "../../timeline/timelineTools";
 import { exportWriteResultSchema } from "../exportCapabilities";
 
 import { canvasDeletePiInputSchema } from "../canvasDelete";
@@ -22,7 +24,7 @@ import { canvasWriteInputOf, documentWriteInputOf } from "./verbSemanticInput";
 import { directorStageShotModelSchema, directorWriteInputOf, prepareDirectorStageShotArguments } from "./directorStageShotFace";
 import { DIRECTOR_PLAN_MODEL_GUIDELINES } from "../../director/directorPlanGuidelines";
 import {
-  cancelJobModelSchema, editTimelineModelSchema, exportVideoModelSchema, generateModelSchema,
+  cancelJobModelSchema, exportVideoModelSchema, generateModelSchema,
   saveSkillModelSchema, startModelSetupModelSchema, undoModelSchema,
 } from "./verbProjections";
 
@@ -413,41 +415,26 @@ export function writeVerbs(): VerbDeclaration[] {
     semanticInputOf: (args) => directorWriteInputOf(args),
   };
 
-  const editTimeline: VerbDeclaration = {
-    name: "edit_timeline", profiles: ["internal"], profileReason: "mcpHandwrittenTransport", contractId: "timeline.write", effect: "reversible_local", nextAction: "none", internalGroup: "timeline",
+  // 改时间轴的那几个，一个工具一行都在 `timelineTools.ts`；它看到的是哪一版、编号、摘要由宿主填。
+  const timelineTools = Object.values(TIMELINE_TOOLS).map(({ name, describe, schema, example }): VerbDeclaration => ({
+    name, profiles: ["internal"], profileReason: "headlessHost", contractId: "timeline.write", effect: "reversible_local", nextAction: "none", internalGroup: "timeline",
     aliasBoundInput: { operation: TIMELINE_WRITE_ALIASES.applyPlan },
-    describe: {
-      does: "Apply one edit at the read revision.",
-      useWhen: "Put shots on the timeline, cut, reframe, mix audio, edit text or add transitions.",
-      notWhen: "Not without a fresh read_timeline — a stale revision is rejected and resending it cannot succeed. Not for shot content (draft_shots). To revert use undo.",
-      params: "Use baseRevision, summary and 1-128 operations. place adds shots or assets in play order: pictures at the end, sound at frame 0, or where beforeClipId or startFrame says. replace swaps what a clip shows and keeps its position and length. move takes one of those two. Later clips shift by themselves; captions, stills and audio follow their shot. trim cuts one end and leaves a gap; with ripple:true the later shots follow. text edit takes only the fields that change.",
-    },
-    promptGuidelines: [
-      "Use integer frames at the timeline fps for all positions and durations.",
-      "Read the timeline first. Plan from that read and pass its revision as baseRevision.",
-    ],
-    // 模型面 = `timeline.write` 的 `apply_edit_plan` 分支减掉 `planId`（宿主派生的幂等键）与 `operation`，
-    // `operations` 用同一份宿主 schema 机器拍平的那一版。`baseRevision` **不改名**：宿主同一个对象里另有
-    // 一个 `revision`＝编辑之后的新版本号，两个词指两件事，模型面少一个词就把它们叠成了一件。
-    // 见 `verbProjections.ts`。
-    schema: editTimelineModelSchema,
-    outputSchema: timelineWriteResultSchema.options[0],
-    examples: [{ when: "Put the first 3 seconds of a shot at the end:", arguments: { baseRevision: "revision-1", summary: "Add the ending", operations: [{ kind: "place", items: [{ sourceId: "node-4", sourceEndFrame: 90 }] }] } }],
-    prepareArguments: modelArgumentTolerance({ arrayFields: ["operations"] }),
-  };
+    describe, schema, outputSchema: timelineWriteResultSchema.options[0],
+    promptGuidelines: ["Use integer frames at the timeline fps for all positions and durations."],
+    examples: example ? [example] : [],
+    prepareArguments: modelArgumentTolerance({ arrayFields: Object.entries(shapeOf(schema) as z.ZodRawShape).flatMap(([field, type]) => type instanceof z.ZodArray ? [field] : []) }),
+  }));
 
   const undo: VerbDeclaration = {
     name: "undo", profiles: ["internal"], profileReason: "mcpHandwrittenTransport", contractId: "timeline.write", effect: "reversible_local", nextAction: "none", internalGroup: "timeline",
     aliasBoundInput: { operation: TIMELINE_WRITE_ALIASES.undo },
     describe: {
-      does: "Undo your reversible change by returned changeId.",
-      useWhen: "The user says undo, go back, or that the last change was wrong.",
-      notWhen: "It cannot un-spend money or un-export; those are not undoable and check_job or cancel_job are the verbs there. If a later edit touched the same object, undo is rejected with the conflict reason.",
-      params: "changeId from any reversible Agent write; expectedRevision is required only for a timeline change and may be omitted for a canvas change.",
+      does: "Take back your last change; everything on the timeline from one user request goes together.",
+      params: "changeId takes back an earlier canvas change. If the user edited the timeline since, nothing changes and the answer says so.",
     },
-    // 模型面 = `timeline.write` 的 `undo_timeline_edit` 分支减掉 `operation` 与 `reason`（`verbProjections.ts`）。
+    // 不写 changeId = 这条对话里最近那处还没撤的，由宿主记着（`laneEditMemory.ts`）。
     schema: undoModelSchema,
-    examples: [{ when: "Revert the last plan:", arguments: { changeId: "timeline:v1:receipt-1", expectedRevision: "revision-2" } }],
+    examples: [{ when: "Take back the last change:", arguments: {} }],
     prepareArguments: modelArgumentTolerance({}),
   };
 
@@ -529,5 +516,5 @@ export function writeVerbs(): VerbDeclaration[] {
     prepareArguments: modelArgumentTolerance({}),
   };
 
-  return [writeScript, draftShots, generate, arrangeCanvas, makeArtifact, writeNodeText, directorStageShot, editTimeline, undo, deleteFromCanvas, exportVideo, cancelJob, saveSkill, startModelSetup, ...cancellationVerbs()];
+  return [writeScript, draftShots, generate, arrangeCanvas, makeArtifact, writeNodeText, directorStageShot, ...timelineTools, undo, deleteFromCanvas, exportVideo, cancelJob, saveSkill, startModelSetup, ...cancellationVerbs()];
 }

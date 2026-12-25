@@ -525,12 +525,6 @@ export const RUNWAY_IMAGE_MAPPING_IDS = [
   "seed-runway-gemini_2-5_flash-t2i", "seed-runway-gemini_2-5_flash-i2i",
 ] as const;
 
-export const RUNWAY_AUDIO_MAPPING_IDS = [
-  "seed-runway-seed-audio-sfx", "seed-runway-seed-audio-tts",
-  "seed-runway-eleven_text_to_sound_v2-sfx",
-  "seed-runway-eleven_multilingual_v2-speech", "seed-runway-eleven_v3-speech",
-] as const;
-
 /**
  * **One model, one archetype owner.** Every row points at the archetype of the *real model*
  * Runway is reselling, not at a Runway-shaped platform archetype.

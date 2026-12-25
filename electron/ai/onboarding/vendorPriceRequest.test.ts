@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { applyBuiltinSeeds } from '../../catalog/seedBuiltins'
 import { classifyPriceKey, priceQueryFromFinalRequest, priceQueryFromRequest, renderFinalPriceRequest } from './vendorPriceRequest'
 import { quoteFinalRequest, quoteReferenceSpec, resolveCatalogShotPrice } from './vendorPricePreview'
+import { parsePriceSnapshot } from '../../catalog/priceSnapshotShape'
+import priceSnapshotJson from '../../catalog/priceSnapshot.json'
 import type { VendorPriceRequest } from '../../shared/contracts/vendorPricePreview'
 import { sumPricesByUnit } from '../../shared/contracts/vendorPriceTotals'
 import { createGenerationNode } from '../../../src/workbench/generationCanvas/model/graphOps'
@@ -137,7 +139,38 @@ describe('image-to-video prices use the final image count and the selected input
   it('honors the published input tier even in isolation from the mode option', () => {
     const fields = { resolution: '720p', image_with_roles: frames }
     expect(price('happywan', fields).quote).toMatchObject({ kind: 'lower-bound' })
-    expect(price('happywan-prime', fields).quote).toMatchObject({ kind: 'rough', basis: 'input-media-assumed' })
+    // 2026-12-25 核对 APIMart 价目：happywan-prime 新增 billing_tiers（4K-HDR / 4K-HDR-input），归一为分档参考价。
+    expect(price('happywan-prime', fields).quote).toMatchObject({ kind: 'rough', basis: 'official-tier' })
+  })
+
+  it('happywan-prime defaults omitted resolution to 1080p, prices 4K HDR via quoteFinalRequest, and rejects invalid HDR combos', () => {
+    const omitted = quoteFinalRequest({ vendorKey, request: { kind: 'text_to_video', prompt: 'Waves', extras: { modelKey: 'happywan-prime', duration: 5 } } }, catalog)
+    expect(omitted && omitted.kind !== 'unknown' && omitted.kind !== 'local' ? omitted.usd : 0).toBeCloseTo(1.285716, 6)
+    const hdr = quoteFinalRequest({ vendorKey, request: { kind: 'text_to_video', prompt: 'Waves', extras: { modelKey: 'happywan-prime', duration: 5, resolution: '4K', dynamic_range: 'hdr' } } }, catalog)
+    expect(hdr && hdr.kind !== 'unknown' && hdr.kind !== 'local' ? hdr.usd : 0).toBeCloseTo(2.794116, 6)
+    const sdr = quoteFinalRequest({ vendorKey, request: { kind: 'text_to_video', prompt: 'Waves', extras: { modelKey: 'happywan-prime', duration: 5, resolution: '4K', dynamic_range: 'sdr' } } }, catalog)
+    expect(sdr && sdr.kind !== 'unknown' && sdr.kind !== 'local' ? sdr.usd : 0).toBeCloseTo(2.426472, 6)
+    // 非法的 720P + HDR（包括标准 happywan）以及省略 resolution 配 mode="4K" + HDR 必须拒绝为 not-listed（含顶层与 archetypeInput 两条入口）。
+    const apimartSnapshot = parsePriceSnapshot(priceSnapshotJson).vendors.apimart!
+    expect(priceQueryFromFinalRequest({ vendorKey, modelId: 'happywan', kind: 'video', body: { model: 'happywan', duration: 5, resolution: '720P', dynamic_range: 'hdr' } }, apimartSnapshot)).toEqual({ reason: 'not-listed' })
+    expect(priceQueryFromFinalRequest({ vendorKey, modelId: 'happywan-prime', kind: 'video', body: { model: 'happywan-prime', duration: 5, resolution: '720P', dynamic_range: 'hdr' } }, apimartSnapshot)).toEqual({ reason: 'not-listed' })
+    expect(priceQueryFromFinalRequest({ vendorKey, modelId: 'happywan-prime', kind: 'video', body: { model: 'happywan-prime', duration: 5, dynamic_range: 'hdr' } }, apimartSnapshot)).toEqual({ reason: 'not-listed' })
+    expect(priceQueryFromFinalRequest({ vendorKey, modelId: 'happywan-prime', kind: 'video', body: { model: 'happywan-prime', duration: 5, mode: '4K', dynamic_range: 'hdr' } }, apimartSnapshot)).toEqual({ reason: 'not-listed' })
+    // 通过 quoteFinalRequest 直接核对（阻止模板省略或粗估兜底返回错误金额）。
+    for (const [modelKey, params] of [
+      ['happywan', { duration: 5, resolution: '720P', dynamic_range: 'hdr' }],
+      ['happywan', { duration: 5, archetypeInput: { resolution: '720P', dynamic_range: 'hdr' } }],
+      ['happywan-prime', { duration: 5, resolution: '720P', dynamic_range: 'hdr' }],
+      ['happywan-prime', { duration: 5, archetypeInput: { resolution: '720P', dynamic_range: 'hdr' } }],
+      ['happywan-prime', { duration: 5, dynamic_range: 'hdr' }],
+      ['happywan-prime', { duration: 5, archetypeInput: { dynamic_range: 'hdr' } }],
+      ['happywan-prime', { duration: 5, mode: '4K', dynamic_range: 'hdr' }],
+    ] as const) {
+      expect(quoteFinalRequest({ vendorKey, request: { kind: 'text_to_video', prompt: 'Waves', extras: { modelKey, ...params } } }, catalog))
+        .toMatchObject({ kind: 'unknown', reason: 'not-listed' })
+    }
+    const hdrNested = quoteFinalRequest({ vendorKey, request: { kind: 'text_to_video', prompt: 'Waves', extras: { modelKey: 'happywan-prime', duration: 5, archetypeInput: { resolution: '4K', dynamic_range: 'hdr' } } } }, catalog)
+    expect(hdrNested && hdrNested.kind !== 'unknown' && hdrNested.kind !== 'local' ? hdrNested.usd : 0).toBeCloseTo(2.794116, 6)
   })
 
   it.each(['wan3.0-video', 'wan3.0-video-prime'])('keeps %s frame pricing formal and video references outside the budget', modelKey => {

@@ -46,6 +46,7 @@ import { selectTaskMapping } from "../catalog/types";
 import { templateContext } from "../catalog/profileHttpRequest";
 import type { TaskRequest } from "../runtime";
 import { modeTransportFor } from "../shared/videoCapabilities/modeTransport";
+import { variantAllowsMode } from "../shared/videoCapabilities/crossFieldConstraints";
 import { toCatalogModelOptions } from "../../src/config/modelOptionMappers";
 import { buildAgentModelEntries } from "../../src/workbench/generationCanvas/agent/availableModels";
 import { buildModelEntryIndex, buildPlannedNodeMeta } from "../../src/workbench/generationCanvas/agent/plannedNodeMeta";
@@ -208,11 +209,17 @@ describe("宿主归一：身份留在这家目录里，发出型号在这家作�
     for (const mode of source.archetype.modes) {
       for (const variantId of variants) {
         it(`${row.vendorKey}/${row.modelKey} 方式=${mode.id} 变体=${variantId ?? "（不写）"}`, () => {
-          const candidate = normalizeVideoCandidate({
+          const pickedVariant = variantId ? source.archetype.variants?.find((variant) => variant.id === variantId) : undefined;
+          const candidateInput = {
             candidateId: "c", revision: 1, moduleId: "generation.single-shot", providerId: row.vendorKey, modelId: row.modelKey,
             mode: modeTransportFor(mode, source.archetype, source.provider) ?? "text_to_video", modeId: mode.id,
             ...(variantId ? { variantId } : {}), prompt: "a red kite", parameters: {}, references: [],
-          } as PlanCandidate, usable);
+          } as PlanCandidate;
+          if (pickedVariant && !variantAllowsMode(pickedVariant, mode.id)) {
+            expect(() => normalizeVideoCandidate(candidateInput, usable)).toThrow(/cannot do/i);
+            return;
+          }
+          const candidate = normalizeVideoCandidate(candidateInput, usable);
           expect(candidate.providerId).toBe(row.vendorKey);
           expect(vendorRows(row.vendorKey).has(lower(candidate.modelId)), `modelId ${candidate.modelId} 是这家目录里的一行`).toBe(true);
           // Agent 路的合同：不再因为身份被改写成别家的 key 报 Unknown model（参考类方式缺参考图的拒绝不算这一类）。

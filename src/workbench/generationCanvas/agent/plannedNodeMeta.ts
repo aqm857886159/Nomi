@@ -70,36 +70,41 @@ export function buildModelEntryIndex(entries: readonly AgentModelEntry[], ordere
   return index;
 }
 
+export const MODEL_IDENTITY_META_KEYS: readonly string[] = ['modelKey', 'modelAlias', 'modelLabel', 'archetype', 'modelVendor', 'vendor',
+  'imageModel', 'imageModelVendor', 'videoModel', 'videoModelVendor', 'modelAuto', 'modelFromDefault'];
+
+// Replace a prior choice on the caller's private copy. An own property with an
+// undefined value would make the live node impossible to restore after delete.
+export function replacePlannedModel(meta: Record<string, unknown>, planned: Record<string, unknown>) {
+  for (const key of MODEL_IDENTITY_META_KEYS) delete meta[key];
+  Object.assign(meta, planned);
+}
+
 export function buildPlannedNodeMeta(
   planned: PlannedNodeModelInput,
   entryByKey: ReadonlyMap<string, AgentModelEntry>,
 ): Record<string, unknown> | undefined {
-  const modelKey = typeof planned.modelKey === "string" ? planned.modelKey.trim() : "";
+  const modelKey = nonBlankString(planned.modelKey);
+  // 全函数只有这一处返回 undefined：真的没选过。选过的身份下面一定写出，清单查不到也照写。
   if (!modelKey) return undefined;
-  // 身份唯一键是 (vendor, modelKey)——先按带 vendor 的键查，查不到才回落裸 key（旧计划/无 vendor 目录行）。
-  // 只按裸 key 查会在两家供应商提供同名模型时拿到「索引里最后写入的那家」，
-  // 与用户所选无关（2026-09-03 真实付费走查实测：选 APIMart 却发去 code-newcli-com）。
-  const declaredVendor = nonBlankString(planned.vendor) || nonBlankString(planned.modelVendor);
-  const entry = (declaredVendor ? entryByKey.get(`${declaredVendor}::${modelKey}`) : undefined)
-    ?? entryByKey.get(modelKey);
-  // 模型不在可用清单 → 不写模型 meta，回退原自动选（避开 effect3 供应商断开自愈覆盖）。
-  if (!entry) return undefined;
-
-  // A proposal may carry both the model key and an explicit vendor selected in
-  // the approval card. Never combine a catalog entry from one vendor with a
-  // caller-declared identity from another; that would make the visible choice
-  // differ from the request that reaches the provider. The model list is the
-  // authority, while a vendor-less entry may still accept an explicit vendor
-  // for legacy/custom catalog rows.
   const vendor = nonBlankString(planned.vendor);
   const modelVendor = nonBlankString(planned.modelVendor);
-  // The two spellings are aliases on the wire, not two independent routing
-  // choices. Reject a contradictory direct renderer call just as the shared
-  // capability schema does for the Host transport.
-  if (vendor && modelVendor && vendor !== modelVendor) return undefined;
+  // The two spellings are aliases on the wire, not two independent routing choices.
+  if (vendor && modelVendor && vendor !== modelVendor) throw new Error(`Contradictory model vendors: ${vendor} / ${modelVendor}`);
   const requestedVendor = vendor || modelVendor;
-  if (requestedVendor && entry.vendor && requestedVendor !== entry.vendor) return undefined;
-  const persistedVendor = requestedVendor || entry.vendor || "";
+  // 记了供应商只认那一家（或没记供应商的旧目录行）；裸名回落只给没记供应商的旧计划。
+  const bare = entryByKey.get(modelKey);
+  const entry = requestedVendor
+    ? entryByKey.get(`${requestedVendor}::${modelKey}`) ?? (bare && (!bare.vendor || bare.vendor === requestedVendor) ? bare : undefined)
+    : bare;
+  const persistedVendor = requestedVendor || entry?.vendor;
+  const identity: Record<string, unknown> = {
+    modelKey,
+    modelAlias: entry?.modelAlias || modelKey,
+    ...(entry?.label && { modelLabel: entry.label }),
+    ...(persistedVendor && { modelVendor: persistedVendor, vendor: persistedVendor }),
+  };
+  if (!entry) return identity;
 
   // 存档只记显式、有效的那一档；参数面永远是这个节点真跑的那一档（入口按唯一 owner 落档）。
   const archetype = entryArchetype(entry, (every) => ({ variantId: canonicalArchetypeVariantId(every, planned.variantId), modelId: modelKey }));
@@ -127,12 +132,9 @@ export function buildPlannedNodeMeta(
     ? { modeId: archetypeMode.id, params: archetypeMode.params }
     : entryMode;
 
+  // Chat and unprofiled models have no media archetype. Do not invent one.
   const meta: Record<string, unknown> = {
-    modelKey,
-    modelLabel: entry.label,
-    // Chat models are catalog-defined and intentionally have no media
-    // archetype. Do not invent one: the explicit model identity itself is the
-    // contract that keeps text generation from silently falling back.
+    ...identity,
     ...(effectiveArchetype
       ? {
           archetype: {
@@ -143,13 +145,6 @@ export function buildPlannedNodeMeta(
         }
       : {}),
   };
-  if (persistedVendor) {
-    // Canvas generation nodes have historically exposed both keys to the
-    // runner. They are aliases of one value, written together so the selected
-    // provider survives reloads and evidence capture.
-    meta.modelVendor = persistedVendor;
-    meta.vendor = persistedVendor;
-  }
   if (!mode) return meta;
 
   // 比例翻到真实控件键，规整政策统一交给共享主人。
@@ -173,50 +168,6 @@ export function buildPlannedNodeMeta(
     meta[ASPECT_EXPLICIT_META_KEY] = true;
   }
   return meta;
-}
-
-// 比例「明确选过」标记是节点状态，不是要批准 / 发出的参数。
-const RESERVED_META_KEYS = new Set(["modelKey", "modelLabel", "archetype", "modelVendor", "vendor", ASPECT_EXPLICIT_META_KEY]);
-
-/**
- * 把一个 planned node 的 modelKey/modeId/params 解析成「执行后会真正写入的值」——与
- * buildPlannedNodeMeta 同源（执行端也用它）。在**批准时**对计划这样解析一遍，就能让
- * 「你批准的」≡「实际执行的」，从根上消灭对账「执行与批准有出入」（参数被档案回退/模型被换/
- * 非法值被丢这一整类，每次换个字段冒出来）。
- *
- * - 模型合法：modelKey/modeId 对齐解析结果，params 替换成「mode 默认 + 合法覆盖」的最终值
- *   （如 agent 给 Hailuo duration:5 非法 → 这里就变成默认 6，与执行一致）。
- * - 模型不可用/未配：剥掉 modelKey/modeId/params（执行会回退自动选、不写模型 meta，二者一致）。
- */
-export function resolvePlannedNodeArgs(
-  node: Record<string, unknown>,
-  entryByKey: ReadonlyMap<string, AgentModelEntry>,
-): Record<string, unknown> {
-  if (typeof node.modelKey !== "string" || !node.modelKey.trim()) return node;
-  const meta = buildPlannedNodeMeta(node as PlannedNodeModelInput, entryByKey);
-  if (!meta) {
-    const {
-      modelKey: _mk,
-      modeId: _md,
-      params: _p,
-      vendor: _vendor,
-      modelVendor: _modelVendor,
-      variantId: _variantId,
-      ...rest
-    } = node;
-    return rest;
-  }
-  const params: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(meta)) {
-    if (!RESERVED_META_KEYS.has(key)) params[key] = value;
-  }
-  const archetype = meta.archetype as { modeId?: string } | undefined;
-  return {
-    ...node,
-    modelKey: meta.modelKey,
-    ...(archetype?.modeId ? { modeId: archetype.modeId } : {}),
-    params,
-  };
 }
 
 /**

@@ -49,6 +49,27 @@ describe('clipVisibleFrames', () => {
   })
 })
 
+describe('直接说裁到多长', () => {
+  const base = () => timeline([videoClip('a', 0, 200, 240), videoClip('b', 200, 260, 60)])
+  const run = (durationFrames: number, ripple?: boolean) => editTimeline(base(), [{ kind: 'trim', clipId: 'a', durationFrames, ...(ripple ? { ripple } : {}) }])
+
+  it.each([
+    [90, false, -110],
+    [90, true, -110],
+    [230, true, 30],
+  ])('%i 帧、后面跟着 %s = 尾巴动 %i 帧', (durationFrames, ripple, deltaFrame) => {
+    const result = run(durationFrames, ripple)
+    expect(result.diagnostics).toEqual([])
+    expect(clipVisibleFrames(videoClipsOf(result.timeline)[0])).toBe(durationFrames)
+    expect(result.timeline).toEqual(editTimeline(base(), [{ kind: 'trim', clipId: 'a', edge: 'right', deltaFrame, ripple }]).timeline)
+  })
+
+  it('按做到它那一刻的长度算：前面先裁了头，还是裁到说的那么长', () => {
+    const result = editTimeline(base(), [{ kind: 'trim', clipId: 'a', edge: 'left', deltaFrame: 40 }, { kind: 'trim', clipId: 'a', durationFrames: 90, ripple: true }])
+    expect(videoClipsOf(result.timeline)[0]).toMatchObject({ offsetStartFrame: 40, startFrame: 40, endFrame: 130 })
+  })
+})
+
 describe('老项目里长的一段垫在下面', () => {
   it('把后一段的头往左拉：停在长的末尾，不是紧前面那段短的末尾', () => {
     const later = { ...videoClip('c', 120, 200, 240), offsetStartFrame: 80, offsetEndFrame: 80 }

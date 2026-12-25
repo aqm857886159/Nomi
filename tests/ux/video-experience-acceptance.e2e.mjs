@@ -8,9 +8,8 @@ import { cli, parseAcceptance } from '../perf/video-experience-bench.mjs'
 import { ffmpegRun, nowMs } from '../perf/video-experience/capabilities.mjs'
 import { productionCommand, videoManifest } from '../perf/video-experience/exportM1.mjs'
 import { fixture, writePng } from '../perf/video-experience/fixtures.mjs'
-import { sequentialRgb } from '../perf/video-experience/frameM2.mjs'
 import { decodeImageBufferToRgb, inspectStreams, measureCounterexampleAFrame, measureCounterexampleBFrame,
-  measureRgbMae, verifyPositiveAvMp4 } from '../perf/video-experience/independentOracle.mjs'
+  measureRgbMae, sequentialRgb, verifyPositiveAvMp4 } from '../perf/video-experience/independentOracle.mjs'
 
 const workbench = name => load('../../src/workbench/' + name + '.ts', import.meta.url)
 const { buildTextOverlayGraph } = load('../../electron/export/ffmpegTextOverlayGraph.ts', import.meta.url)
@@ -174,7 +173,8 @@ async function gateCrop(ctx) {
   return { production, B, rect: computeFramedRect(transform, 1080, 1080, 1920, 1080),
     css: framingToMediaStyle(transform, { width: 1080, height: 1080 }),
     passed: production.length === 3 && production.every(s => s.passed) && B.length === 3 &&
-      B.every(s => !s.passed && s.meanR >= 230 && s.meanG >= 230 && s.meanB >= 230) }
+      // 先裁再平移：那一块露出来的是成片的底色，不是画面。
+      B.every(s => !s.passed && [s.meanR, s.meanG, s.meanB].every(mean => mean <= 25)) }
 }
 
 async function gatePositive(ctx) {
@@ -203,6 +203,7 @@ export async function runAcceptance(ctx) {
       ctx.evidence[id] = await gate(ctx)
     } catch (error) {
       ctx.signal.throwIfAborted()
+      console.error(`[acceptance ${id}] ${error.message}`)
       ctx.evidence[id] = { passed: false, code: /^[a-z_0-9]+$/.test(error.message) ? error.message : 'gate_execution_failed' }
     }
     ctx.evidence.samples.push({ gate: id, passed: ctx.evidence[id].passed })

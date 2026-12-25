@@ -182,7 +182,6 @@ export const zhRuntime = {
   export: {
     mp4RequiresDesktop: '导出 MP4 需要 Electron 桌面运行时',
     missingProjectId: '导出失败：缺少项目 ID',
-    canvasUnavailable: '无法创建导出画布',
     timelineChanged: '这次没导出来。时间轴刚改过，再导出一次。',
     // 素材不在本机：为什么（只在这里写一份）+ 这次怎么了 + 怎么办。导出、送去别的软件、播放都用它，所以不说「导出」。
     media: {
@@ -411,7 +410,6 @@ export const enRuntime = {
   export: {
     mp4RequiresDesktop: 'MP4 export requires the Electron desktop runtime',
     missingProjectId: 'Export failed: missing project ID',
-    canvasUnavailable: 'Could not create the export canvas',
     timelineChanged: "Export didn't finish. The timeline changed, so export again.",
     media: {
       clip: '"{{name}}" at {{time}}',

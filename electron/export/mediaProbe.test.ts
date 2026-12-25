@@ -331,8 +331,8 @@ describe("bounded media decode", () => {
 
   it("tells running out of time apart from a file that cannot be decoded", async () => {
     const decode = (runProcess: () => Promise<never>) => decodeMediaBytes(Buffer.from("x"), "video", { ffmpegPath: "ffmpeg", runProcess });
-    await expect(decode(() => Promise.reject(new BoundedProcessError("timeout")))).rejects.toMatchObject({ timedOut: true });
-    await expect(decode(() => Promise.reject(new BoundedProcessError("spawn_failed")))).rejects.toMatchObject({ timedOut: false });
+    await expect(decode(() => Promise.reject(new BoundedProcessError("timeout")))).rejects.toMatchObject({ stopped: "timeout" });
+    await expect(decode(() => Promise.reject(new BoundedProcessError("spawn_failed")))).rejects.toMatchObject({ stopped: "spawn_failed" });
   });
 
   it("rejects a media payload that probes successfully but cannot decode a representative frame", async () => {
@@ -377,6 +377,23 @@ describe("runBoundedProcess", () => {
 
     expect(error).toBeInstanceOf(BoundedProcessError);
     expect(error).toMatchObject({ code: "timeout" });
+  });
+
+  it("bounds cleanup even when tree termination never settles", async () => {
+    const forceAttempts: boolean[] = [];
+    await expect(runBoundedProcess(
+      process.execPath, ["-e", "setTimeout(() => {}, 3000)"],
+      { timeoutMs: 100, maxStdoutBytes: 1024, maxStderrBytes: 1024 },
+      {
+        terminateTree: (child, force) => {
+          forceAttempts.push(force);
+          if (force) child.kill("SIGKILL");
+          return new Promise<void>(() => {});
+        },
+        cleanupGraceMs: 20, cleanupDeadlineMs: 150,
+      },
+    )).rejects.toMatchObject({ code: "process_cleanup_failed" });
+    expect(forceAttempts).toEqual([false, true]);
   });
 
   it("observes teardown rejection on the real stop path without an unhandled promise", async () => {

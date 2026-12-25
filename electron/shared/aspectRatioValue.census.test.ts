@@ -72,9 +72,12 @@ describe("全目录普查（档案 × 变体 × 供应商分层 × 模式）", (
   // 有比例，首帧 / 首尾帧 / 编辑 / 续写只能 adaptive、没有比例控件）。总计 480+8=488，有比例 328+3=331，无比例 139+5=144。
   // Seed Audio 1.5 的生成、分离和配音均无比例控件，组合总数和无比例数各加 3。
   // KIE 的 GPT Image 2、2.5 Flare 和 2.5 Sunburst 各增加文生图和改图两种分层，6 个组合都能选比例。
-  it("总数与「有比例控件」的数和验收线对得上：497 个组合，按共享判据 337 个有比例控件", () => {
-    expect(combos).toHaveLength(497);
-    expect(combos.filter((combo) => combo.controls.some((control) => optionsAreAspectRatios(control.options)))).toHaveLength(337);
+  // 2026-12-25：Suno v5.5/sfx-v5.5（共 4 个无比例组合）替换为 v6.1 / v6.1-wild / sfx-v6.1 / sfx-v6.1-wild（共 4 个无比例组合），总数净增 0；
+  // Veo 3.1 按官方页用 allowedModeIds 收窄：quality 去掉 reference（×通用/runway = -2，含 1 像素档），
+  // lite 去掉 reference 与 frame（×通用/runway = -4，含 2 像素档）。总计 497-6=491，有比例 337-6=331，无比例 147 不变，像素档 56-3=53。
+  it("总数与「有比例控件」的数和验收线对得上：491 个组合，按共享判据 331 个有比例控件", () => {
+    expect(combos).toHaveLength(491);
+    expect(combos.filter((combo) => combo.controls.some((control) => optionsAreAspectRatios(control.options)))).toHaveLength(331);
   });
 
   it("宿主翻译多认 13 个（Runway 上带「自动 + 分辨率档」的 Wan 3.0 / Seedream 5 Pro / Grok Imagine 图像），147 个没有比例选择，没有一个组合有两个比例控件", () => {
@@ -85,9 +88,9 @@ describe("全目录普查（档案 × 变体 × 供应商分层 × 模式）", (
     expect(outcomes.filter((outcome) => !outcome.ok && outcome.reason === "ambiguous")).toHaveLength(0);
   });
 
-  it("像素档的 56 个组合，说 16:9 / 9:16 全部直接对上（不再拒、不再列一串像素值）", () => {
+  it("像素档的 53 个组合，说 16:9 / 9:16 全部直接对上（不再拒、不再列一串像素值）", () => {
     const pixel = combos.filter(isPixelControl);
-    expect(pixel).toHaveLength(56);
+    expect(pixel).toHaveLength(53);
     for (const requested of ["16:9", "9:16"]) {
       const misses = pixel.filter((combo) => !resolveAspectRatioChoice(requested, combo.controls).ok).map((combo) => combo.id);
       expect(misses, `${requested} 在这些像素档组合上没对上`).toEqual([]);

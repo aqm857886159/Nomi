@@ -1,6 +1,6 @@
 // 读动词（设计正本 §5.1）：模型看到的世界 = 用户看到的世界。执行那一半住 `electron/agentLane/`
 // （`laneCanvasTools.ts` / `laneDocumentTools.ts` / `laneTimelineTools.ts` / `laneModelRead.mts` / `laneExtendedDesktopPorts.ts`）。
-import { previewTimelineArgs } from "../timelineRead";
+import { rangeRefinement, timelineRangeArgs } from "../timelineRead";
 import {
   TRANSCRIPT_READ_ALIASES,
   findTranscriptPiInputSchema,
@@ -34,32 +34,6 @@ export const DOCUMENT_ID_TRANSPORT_FIELD = Object.freeze({
 
 const assetId = z.string().trim().min(1).max(512).describe("ID from media search, canvas or timeline. Never a path or filename.");
 
-/**
- * 一个范围的两条跨字段约束：**要么都给要么都不给**、且末端大于起点。
- *
- * 为什么它必须在动词这一层（2026-09-18 扫描 · R17「防线建在最早能拦住的那层」）：宿主的
- * `inspect_source_range` / `read_waveform` 两条都强制这两条约束，而动词把两端各自声明成可选。
- * 模型只给 `startFrame` 时，翻译层过去会替它补一个 `endFrame: 0`，于是宿主回的是
- * 「Number must be greater than 0」——一个模型没写过的字段、一个它看不懂的数字。约束搬到动词上
- * 之后，pi 的校验器在**调用发出之前**就用动词自己的字段名说清哪儿不对，翻译层也不必再编造缺省值。
- */
-function rangeRefinement(startField: string, endField: string) {
-  return (value: Record<string, unknown>, context: z.RefinementCtx): void => {
-    const start = value[startField] as number | undefined;
-    const end = value[endField] as number | undefined;
-    if (start === undefined && end === undefined) return;
-    if (start === undefined || end === undefined) {
-      context.addIssue({
-        code: z.ZodIssueCode.custom, path: [start === undefined ? startField : endField],
-        message: `give both ${startField} and ${endField}, or neither`,
-      });
-      return;
-    }
-    if (end <= start) {
-      context.addIssue({ code: z.ZodIssueCode.custom, path: [endField], message: `${endField} must be greater than ${startField}` });
-    }
-  };
-}
 export function readVerbs(): VerbDeclaration[] {
   const lookAtCanvas: VerbDeclaration = {
     name: "look_at_canvas", contractId: "canvas.read", effect: "read", nextAction: "none",
@@ -99,15 +73,12 @@ export function readVerbs(): VerbDeclaration[] {
     name: "read_timeline", contractId: "timeline.read", effect: "read", nextAction: "none",
     describe: {
       does: "Read timeline metadata and revision, optionally by startFrame and endFrame.",
-      useWhen: `Before edit_timeline, and when the user talks about a moment ("the part around 0:30" — pass startFrame and endFrame to read only that range).`,
+      useWhen: `Before editing the timeline, and when the user talks about a moment ("the part around 0:30" — pass startFrame and endFrame to read only that range).`,
       notWhen: "Not for canvas shots that are not on the timeline yet (look_at_canvas). Frames, not seconds: convert with the fps this verb returns.",
       params: "startFrame and endFrame are optional integer frames at the project fps; give both to read one range, neither to read the whole timeline (which is the only call that returns the revision).",
     },
     promptGuidelines: READ_GUIDELINES,
-    schema: z.object({
-      startFrame: z.number().int().min(0).optional().describe("Inclusive."),
-      endFrame: z.number().int().min(1).optional().describe("Exclusive."),
-    }).strict().superRefine(rangeRefinement("startFrame", "endFrame")),
+    schema: timelineRangeArgs,
     examples: [{ when: "Read the whole timeline and its revision:", arguments: {} }, { when: "Look at the fourth to sixth second at 30fps:", arguments: { startFrame: 120, endFrame: 180 } }],
     prepareArguments: modelArgumentTolerance({}),
     semanticInputOf: (args) => timelineReadInputOf(args) as unknown as Record<string, unknown>,
@@ -115,22 +86,22 @@ export function readVerbs(): VerbDeclaration[] {
   const previewTimeline: VerbDeclaration = {
     name: "preview_timeline", contractId: "timeline.read", effect: "read", nextAction: "none", internalGroup: "timeline",
     describe: {
-      does: "Supply frame alone to see one composite image.",
-      useWhen: "Check framing, text or transitions before and after an edit.",
-      notWhen: "Use read_timeline for metadata.",
-      params: "frame is zero-based.",
+      does: "See the cut as exported: 6-12 frame sheet and findings per clip or gap. Report what's broken.",
+      useWhen: "After editing, before saying the cut is ready; and to check one stretch: a narrower range gives bigger, denser cells.",
+      notWhen: "Not for clip ids, text or the revision (read_timeline).",
+      params: "Give both startFrame and endFrame, or neither for the whole film. findings are measured facts: broken (black, white, undecodable, missing, frozen past its source, silent, an empty gap, text outside the frame), usable (why may hold something to mention, such as empty borders), unchecked (nobody looked, not the same as fine; unfinished says what to do). Let the user decide what to do about a broken stretch; never delete or crop on your own. What you judge from the picture yourself only \"looks like\" it. When the result says no picture was given, you have not seen the film.",
     },
-    schema: previewTimelineArgs,
-    examples: [{ when: "See the first frame:", arguments: { frame: 0 } }],
+    schema: timelineRangeArgs,
+    examples: [{ when: "Look at the whole film:", arguments: {} }, { when: "Look closely at the first four seconds at 30fps:", arguments: { startFrame: 0, endFrame: 120 } }],
     prepareArguments: modelArgumentTolerance({}),
-    semanticInputOf: (args) => ({ operation: "preview_timeline", ...previewTimelineArgs.parse(args) }),
+    semanticInputOf: (args) => ({ operation: "preview_timeline", ...timelineRangeArgs.parse(args) }),
   };
   // 素材读按组延迟披露（与 export_video / cancel_job 同组），执行走 `laneVerbTransport` → phase4 读适配器。
   const lookAtMedia: VerbDeclaration = {
     name: "look_at_media", contractId: "asset.read", effect: "read", nextAction: "none", internalGroup: "media",
     describe: {
       does: "Search project media or inspect one asset's record, codec, frame usage or waveform.",
-      useWhen: "The user asks whether a kind of footage exists, or you need the id of library media. A canvas shot needs no lookup: its id from look_at_canvas goes straight into edit_timeline.",
+      useWhen: "The user asks whether a kind of footage exists, or you need the id of library media. A canvas shot needs no lookup: its id from look_at_canvas goes straight into add_clips.",
       notWhen: "It reports container facts only and never describes what is visible or audible. Not for canvas nodes (look_at_canvas) or timeline clips (read_timeline).",
       params: "Give query, kinds and limit to search; give assetId alone to read one asset's record and facts; add startFrame and endFrame to validate a source-frame range; add waveform to read amplitude buckets for a seconds range.",
     },
@@ -185,6 +156,7 @@ export function readVerbs(): VerbDeclaration[] {
   const laneModelDetail = laneModelRow.extend({
     archetypeId: entry.archetypeId!, modelAlias: entry.modelAlias!, defaultModeId: entry.defaultModeId!, defaultVariantId: entry.defaultVariantId!,
     modes: entry.modes!, variants: z.array(z.object({ id: z.string(), label: z.string(),
+      modeIds: z.array(z.string()).optional(),
       parameterOverridesByMode: z.record(z.record(z.unknown())).optional() }).strict()).optional(),
   });
   const listModels: VerbDeclaration = {

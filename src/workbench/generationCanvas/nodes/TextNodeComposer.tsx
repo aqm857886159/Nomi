@@ -7,7 +7,7 @@
  *
  * 它不是新能力的入口，是已有「文本节点生成」的新门面：
  *   · 点预设 = 把 `meta.textGenPreset` 写到节点上，再走和 ↑ 同一条生成路径（startGenerationFromComposer：
- *     备齐参考、确认口径、进度、取消、失败提示全是原来的）；
+ *     备齐参考、确认口径、进度、取消、失败提示全是原来的）；按下以后键盘就在正文里（writeFromPress）；
  *   · 续写 / 改写 / 重写三种原有写法收进最后那个下拉，功能一个不少；
  *   · 模型默认「跟随 Agent 的模型」（节点上没选文本模型 = 运行时用 Agent 的文本大脑，见 textActions），也可以手动换。
  */
@@ -25,12 +25,12 @@ import { cn } from '../../../utils/cn'
 import { persistActiveWorkbenchProjectNow } from '../../project/workbenchProjectSession'
 import { findModelOptionByIdentifier, useGenerationModelOptionsState } from '../adapters/modelOptionsAdapter'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
-import { TEXT_PROCESS_PRESET_IDS, TEXT_PROCESS_PRESET_LABEL_KEY, type TextProcessPresetId } from '../runner/textProcessPresets'
-import type { TextGenMode } from '../runner/textGenerationDocument'
+import { TEXT_PROCESS_PRESET_IDS, TEXT_PROCESS_PRESET_LABEL_KEY, readTextProcessPreset, type TextProcessPresetId } from '../runner/textProcessPresets'
+import { canSendText, chosenTextGenMode, type TextGenMode } from '../runner/textGenerationDocument'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
+import { selectCanvasNodeById } from '../store/canvasNodeGenerationIndex'
 import { ComposerAnchor } from './composerAnchor'
-import { startGenerationFromComposer } from './composerRun'
-import { presetBlockHint, runTextPreset, useTextPresetBlocks } from './textProcessRun'
+import { presetBlockHint, runTextPreset, useTextPresetBlocks, writeFromPress } from './textProcessRun'
 import { GENERATE_BUTTON_CLASS } from './nodeComposerStyles'
 import { nodeSelectedModelAddress } from './controls/parameterControlModel'
 import { NODE_SCROLL_REGION_CLASS_NAME } from './nodeScrollRegionClassName'
@@ -136,25 +136,21 @@ export default function TextNodeComposer({ onFeedback, node, visualSize, readOnl
   const meta = (node.meta || {}) as Record<string, unknown>
   const status = node.status || 'idle'
   const running = status === 'queued' || status === 'running'
-  const explicitMode: TextGenMode | null = meta.textGenMode === 'append' || meta.textGenMode === 'rewrite' || meta.textGenMode === 'replace'
-    ? meta.textGenMode
-    : null
-  const activePreset = typeof meta.textGenPreset === 'string' ? meta.textGenPreset : null
+  const explicitMode = chosenTextGenMode(node)
+  const activePreset = readTextProcessPreset(meta)?.id
 
   // 四个预设此刻各自被什么挡着（没图 / 没内容）：做成不可点 + 说明原因，和生成钮缺参考时同一种做法。
   const blocks = useTextPresetBlocks(nodeId)
 
   const setMeta = React.useCallback((patch: Record<string, unknown>, remove: readonly string[] = []) => {
     if (readOnly) return
-    const latest = useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === nodeId)
+    const latest = selectCanvasNodeById(useGenerationCanvasStore.getState(), nodeId)
     useGenerationCanvasStore.getState().updateNode(nodeId, { meta: { ...withoutKeys((latest?.meta || {}) as Record<string, unknown>, remove), ...patch } })
   }, [readOnly, nodeId])
 
   const start = React.useCallback(async () => {
-    const latest = useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === nodeId)
-    if (!latest) return
     try {
-      await startGenerationFromComposer(latest, false)
+      await writeFromPress(nodeId)
     } catch (error) {
       // 失败都有节点上的错误卡接着说（含「没有可用的文本模型 → 去设置」）；这里只兜没人接住的异常。
       onFeedback(error instanceof Error ? error.message : String(error))
@@ -168,12 +164,13 @@ export default function TextNodeComposer({ onFeedback, node, visualSize, readOnl
 
   const runInstruction = React.useCallback(() => {
     if (readOnly || running) return
-    // 没点过「续写 / 改写」的人按「要怎么改」就是要按这句话改整篇——明确落成「重写」，不替他悄悄续写。
-    setMeta(explicitMode ? {} : { textGenMode: 'replace' }, ['textGenPreset'])
+    // 写了要求再发，就按这句话来，不再是上次点的预设。怎么写由 textGenerationDocument 定，和整组生成同一处。
+    setMeta({}, ['textGenPreset'])
     void start()
-  }, [explicitMode, readOnly, running, setMeta, start])
+  }, [readOnly, running, setMeta, start])
 
-  const instruction = node.prompt || ''
+  // A controlled input must see its own write before the next keystroke, even between canvas frames.
+  const instruction = useGenerationCanvasStore(state => selectCanvasNodeById(state, nodeId)?.prompt ?? '')
 
   // ── 下拉：续写 / 改写 / 重写（原有三种写法）与文本模型 ────────────────────────────────────────
   const modeItems: WorkbenchMenuNode[] = [
@@ -197,7 +194,7 @@ export default function TextNodeComposer({ onFeedback, node, visualSize, readOnl
     || modelOptionsState.status === 'incomplete'
   )
   const noTextModelConnected = modelOptions.length === 0 && isConfirmedEmptyCatalogStatus(modelOptionsState.status)
-  const canSend = !readOnly && !running && !catalogBlocked && (explicitMode !== null || instruction.trim().length > 0)
+  const canSend = !readOnly && !running && !catalogBlocked && canSendText({ meta: node.meta, prompt: instruction })
   const address = nodeSelectedModelAddress(meta)
   const selected = address.modelKey ? findModelOptionByIdentifier(modelOptions, address.modelKey, address.vendorKey) : null
   const modelLabel = noTextModelConnected
