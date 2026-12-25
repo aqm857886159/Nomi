@@ -53,7 +53,6 @@ import type { ProductionRunProjection } from './productionRunProjections'
 // 投影类型的公共 API 位置不变：外部调用方仍从本模块 import。
 export type {
   ProductionRunProjection,
-  ProductionEventProjection,
   ProductionArtifactProjection,
   MaterializeStoryboardResult,
 } from './productionRunProjections'

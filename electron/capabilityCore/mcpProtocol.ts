@@ -35,7 +35,7 @@ import { BUILTIN_MCP_CLIENTS } from '../shared/mcpClientRegistry'
 import { readDiscovery, publicToolReply, toolErrorResult } from './mcpToolErrorResults'
 import { registerMcpResourceAndPromptHandlers } from './mcpProtocolResources'
 import { dispatchMcpToolCall } from './mcpProtocolToolDispatch'
-export type { GenerationGateChallengeProjection, GenerationGateConfirmation, GenerationGateVerificationResult } from './mcpGateConfirmation'
+export type { GenerationGateChallengeProjection, GenerationGateVerificationResult } from './mcpGateConfirmation'
 
 export type McpInvokeOptions = {
   planConfirmed?: boolean

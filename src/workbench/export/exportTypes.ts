@@ -100,5 +100,3 @@ export type OnThisComputer = {
   readonly clipNames: Readonly<Record<string, string>>
 }
 export type ExportableManifest = RendererRenderManifestRequest & OnThisComputer
-
-export type { DesktopMp4ExportResult } from '../../../electron/shared/contracts/exportTypes'

@@ -4,7 +4,6 @@ import type { DesktopMp4ExportResult } from '../../electron/shared/contracts/exp
 import type { UpdateEvent, UpdateReminderMemory, UpdateSnapshot } from '../../electron/shared/updateReminder'
 import type { WorkspaceFileListResult } from '../../electron/workspace/workspaceFileIndex'
 import type { WorkspaceSyncInspection } from '../../electron/shared/workspaceSyncContracts'
-import type { ProviderKind } from './providerKind'
 import type { ProjectDeleteIntent } from '../../electron/shared/projectDeleteIntent'
 import type { DesktopMediaBridge, DesktopVideoDepthBridge } from './bridgeMedia'
 import type { DeleteAssetResultOutcome } from '../workbench/assets/deleteAssetResult'
@@ -26,9 +25,8 @@ import type { UserPromptRestoreSnapshot } from '../../electron/shared/contracts/
 import type { ComfyuiCancelResult } from '../../electron/shared/contracts/comfyuiCancelResult'
 import type { CanvasResendDecidePayload, CanvasResendDecision } from '../../electron/shared/canvas/canvasResendDecide'
 export type { AssetLocalizationEvent } from '../../electron/shared/assets/assetLocalizationEvent'
-export type { ProviderKind }
-export type { DesktopAdapterModeResult, DesktopProviderAdapterRun, DesktopProviderRegistration } from './onboardingBridgeTypes'
-export type { ScreenshotHotkeyStatus, DesktopAssetDto, DesktopAssetFolder, DesktopAssetFoldersState } from './bridgeMedia'
+export type { DesktopAdapterModeResult, DesktopProviderAdapterRun } from './onboardingBridgeTypes'
+export type { ScreenshotHotkeyStatus, DesktopAssetDto, DesktopAssetFoldersState } from './bridgeMedia'
 export type { DesktopDirectorBridge, DesktopDirectorMobileEvent, DesktopDirectorMobileStatus } from './directorBridgeTypes'
 import type { DesktopDirectorBridge } from './directorBridgeTypes'
 
@@ -100,17 +98,13 @@ export type {
   DesktopBrowserViewBounds,
   DesktopBrowserAssetOverlayDockMode,
   DesktopBrowserChromeMenuItem,
-  DesktopBrowserChromeMenuResult,
   DesktopBrowserAssetOverlayRect,
   DesktopBrowserAssetOverlayCaptureRequest,
   DesktopBrowserAssetOverlayConfig,
-  DesktopBrowserAssetOverlayState,
   DesktopBrowserViewState,
-  DesktopBrowserResourceCaptureRect,
   DesktopBrowserResourceCaptureEvent,
   DesktopBrowserPromptCaptureEvent,
   DesktopBrowserTextPromptSaveEvent,
-  DesktopBrowserPromptReferenceResult,
 } from './bridgeBrowserTypes'
 import type { DesktopBrowserSurface } from './bridgeBrowserTypes'
 import type { DesktopAssetsSurface } from './bridgeAssetsSurface'
