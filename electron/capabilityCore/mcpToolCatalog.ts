@@ -136,7 +136,6 @@ const READ_TOOL = {
     ...READ_GUIDELINES,
     'For target=timeline:',
     ...TIMELINE_READ_MCP_ADAPTER.description.split('\n'),
-    '{"target":"timeline","leaseHandle":"…"}',
     'For target=canvas only:',
     ...CANVAS_READ_ADAPTER_TOOL.description.split('\n'),
   ])].join('\n'),
