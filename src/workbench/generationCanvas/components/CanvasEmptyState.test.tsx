@@ -86,15 +86,37 @@ describe('empty canvas task cards & toolbar exclusivity', () => {
   })
 
   it('uses custom category display name in empty title and falls back for unknown category ids', () => {
+    // renderToStaticMarkup reads zustand's getInitialState() (SSR snapshot) instead of setState();
+    // mount via createReactTestRenderer so the selector observes the live store state as in Electron.
+    const renderTitle = (activeCategoryId: string) => {
+      let title = ''
+      const renderer = createReactTestRenderer({
+        createInstance: (type, props) => {
+          if (type === 'strong') title = String(props.children)
+          return { type, props }
+        },
+      })
+      try {
+        renderer.render(
+          React.createElement(CanvasEmptyState, {
+            activeCategoryId,
+            getInsertionPosition: () => ({ x: 0, y: 0 }),
+          }),
+        )
+      } finally {
+        renderer.close()
+      }
+      return title
+    }
     useWorkbenchStore.setState({
       categories: [
         ...cloneBuiltinCategories(),
         createCustomCategory({ id: 'cat-6', name: 'Episode 2', order: 6 }),
       ],
     })
-    expect(html(false, 'cat-6')).toContain('generationCommon.canvas.empty.title:Episode 2')
-    expect(html(false, 'missing-cat')).toContain('generationCommon.canvas.empty.title:generationCommon.canvas.empty.categories.fallback')
-    expect(html(false, 'shots')).toContain('generationCommon.canvas.empty.title:generationCommon.canvas.empty.categories.shots')
+    expect(renderTitle('cat-6')).toBe('generationCommon.canvas.empty.title:Episode 2')
+    expect(renderTitle('missing-cat')).toBe('generationCommon.canvas.empty.title:generationCommon.canvas.empty.categories.fallback')
+    expect(renderTitle('shots')).toBe('generationCommon.canvas.empty.title:generationCommon.canvas.empty.categories.shots')
   })
 
   it('loads persisted canvasMenuPreference on 0-node empty canvas without re-fetching on 0→1 node transition or in readOnly mode', async () => {
