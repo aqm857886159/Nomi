@@ -352,7 +352,7 @@ describe('buildQaStageOutcome / adoptedGenerationShotNodeIds（纯逻辑）', ()
       const verdicts: string[] = []
       const stageSnapshots: ProductionRun['stages'][number][] = []
       const ops = createDriverOps({
-        repository: { read: () => state, execute: () => ({ run: state, events: [] }) as never },
+        repository: { read: () => state, execute: () => ({ run: state, events: [] }) as never, executeBatch: () => ({ run: state, events: [] }) as never },
         sleep: async () => {},
         requireRun: () => state,
         executeInternal: (_p, _r, current, type, payload) => {

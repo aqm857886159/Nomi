@@ -320,7 +320,7 @@ describe('P5 E1 adoption bridge', () => {
 
   it('aborts before commit when timeline revision/fps drifts during async clip preparation', async () => {
     const initial = createDefaultTimeline()
-    const drifted = { ...initial, fps: 24 }
+    const drifted = loadTimeline({ ...initial, fps: 24 }).timeline
     let reads = 0
     let commits = 0
     const nodes = [{
