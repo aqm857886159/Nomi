@@ -129,9 +129,12 @@ export function KeptWriting({ writing }: { writing: TextWriting }): JSX.Element 
   const { t } = useTranslation()
   const buttonRef = React.useRef<HTMLButtonElement>(null)
   const [open, setOpen] = React.useState(false)
+  const kept = typeof writing.into === 'object'
+    ? (writing.done ? 'generationCommon.textDocument.editedSelection' : 'generationCommon.textDocument.unfinishedSelection')
+    : (writing.done ? 'generationCommon.textDocument.edited' : 'generationCommon.textDocument.unfinished')
   return (
     <>
-      <span>{t(`generationCommon.textDocument.${writing.done ? 'edited' : 'unfinished'}${typeof writing.into === 'object' ? 'Selection' : ''}`)}</span>
+      <span>{t(kept)}</span>
       <WorkbenchButton
         ref={buttonRef}
         variant="text"
