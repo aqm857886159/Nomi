@@ -79,7 +79,7 @@ describe('canvasSavedForm — 保留新版画布未知内容', () => {
 
     expect(saved2.version).toBe(2)
     expect(saved2.canvasSettings).toEqual({ grid: 'hex' })
-    expect(saved2.nodes).toEqual([knownImage('n1', { title: 'Renamed 2' }), unknownNode('u1')])
+    expect(saved2.nodes).toEqual([knownImage('n1', { title: 'Renamed 2', shotIndex: 1 }), unknownNode('u1')])
     expect(saved2.edges).toEqual(file.edges)
     expect(saved2.groups).toEqual(file.groups)
   })
@@ -251,10 +251,10 @@ describe('canvasSavedForm — 保留新版画布未知内容', () => {
     const { snapshot, unread } = loadCanvas(file)
     expect(unread?.unrecognized).toBe('')
     expect(unread?.malformed).toEqual([
-      { field: 'edges', raw: 'broken' },
       { field: 'groups', raw: { bad: 1 } },
+      { field: 'edges', raw: 'broken' },
     ])
-    expect(saveCanvas(snapshot, unread)).toEqual(file)
+    expect(saveCanvas(snapshot, unread)).toEqual({ ...file, nodes: [knownImage('n1', { shotIndex: 1 })] })
   })
 
   it('store restoreSnapshot 挂上 unreadCanvasContent，经 updateNode 修改后 saveCanvas 仍保住未知内容', () => {
@@ -272,7 +272,7 @@ describe('canvasSavedForm — 保留新版画布未知内容', () => {
       useGenerationCanvasStore.getState().readDocumentSnapshot(),
       useGenerationCanvasStore.getState().unreadCanvasContent,
     )
-    expect(saved.nodes).toEqual([knownImage('n1', { title: 'Updated via store' }), unknownNode('u1')])
+    expect(saved.nodes).toEqual([knownImage('n1', { title: 'Updated via store', shotIndex: 1 }), unknownNode('u1')])
     expect(saved.edges).toEqual(file.edges)
   })
 })

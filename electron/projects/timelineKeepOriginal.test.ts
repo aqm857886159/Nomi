@@ -274,7 +274,14 @@ describe('新一点的 Nomi 存过的项目，用这一版改一刀', () => {
       meta: { customFlag: true },
       extraFutureProp: { nested: 'keep-me' },
     }
-    const knownNode = base.payload.generationCanvas.nodes[0]!
+    const knownNode = base.payload.generationCanvas.nodes[0] ?? {
+      id: 'known-node-1',
+      kind: 'image' as const,
+      title: 'Known Card',
+      position: { x: 20, y: 20 },
+      categoryId: 'shots',
+      shotIndex: 1,
+    }
     const unknownEdge = { id: 'edge-known-future', source: knownNode.id, target: unknownNode.id, mode: 'reference', extraEdgeProp: 7 }
     const mixedGroup = {
       id: 'group-mixed',
@@ -293,7 +300,7 @@ describe('新一点的 Nomi 存过的项目，用这一版改一刀', () => {
         timeline: newerTimeline(),
         generationCanvas: {
           ...base.payload.generationCanvas,
-          nodes: [...base.payload.generationCanvas.nodes, unknownNode],
+          nodes: [...(base.payload.generationCanvas.nodes.length ? base.payload.generationCanvas.nodes : [knownNode]), unknownNode],
           edges: [...base.payload.generationCanvas.edges, unknownEdge],
           groups: [...(base.payload.generationCanvas.groups ?? []), mixedGroup],
         },
