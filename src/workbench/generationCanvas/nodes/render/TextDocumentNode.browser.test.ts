@@ -156,6 +156,26 @@ window.composerRun = async (node) => {
   await turn.ended()
 }
 window.pressedRun = () => pressed
+/** 只拖住发起函数的返回，不拖住正文提交。记录写完这一笔编辑时的选区（含编辑器自己补的尾段）。 */
+window.holdReturn = () => {
+  const send = window.composerRun
+  const heldReturn = new Promise((resolve) => { window.returnFromSend = resolve })
+  window.composerRun = async (node) => { await send(node); await heldReturn }
+  const editor = window.editor()
+  function remember({ transaction }) {
+    if (!transaction.docChanged) return
+    const { selection, doc } = editor.state
+    window.atEndOnWrite = () => selection.empty && selection.head === doc.content.size - 1
+    editor.off('transaction', remember)
+  }
+  editor.on('transaction', remember)
+}
+/** 排队时先让创作者接手，再让模型开始写。 */
+window.holdStart = () => {
+  const send = window.composerRun
+  const heldStart = new Promise((resolve) => { window.startSend = resolve })
+  window.composerRun = async (node) => { await heldStart; await send(node) }
+}
 window.statusOf = (id) => find(id).status
 /** 键盘此刻在哪。 */
 window.keyboardIn = () => {
@@ -796,6 +816,108 @@ const letItFinish = async (how = 'finish'): Promise<void> => {
   await run('end', how)
   await settle()
 }
+
+/** 把「正文已经落好」和「发起函数返回」分开。编辑器得在前一步就能接着写，不能等最后才把手里的半句话拽走。 */
+describe('续写落字当下就接着写', () => {
+  const endings = [
+    ['段落', ENDINGS.段落.join(''), '没有人应她。'],
+    ['表格', ENDINGS.表格.join(''), '远景'],
+    ['待办', ENDINGS.待办.join(''), '拍天台'],
+    ['代码块', '```\nshot()\n```', 'shot()'],
+  ] as const
+  it.each(endings.flatMap(([kind, reply, last]) => ['她没有回头', 'hello'].map((input) => [kind, input, reply, last] as const)))(
+    '%s 后立刻输入 %s，五个字在同一处，一次撤销只退五个字',
+    async (kind, input, reply, last) => {
+      const { id } = await openTwo()
+      await run('prepare', id, { meta: { textGenMode: 'append' } }, reply)
+      await run('holdReturn')
+      await press(id, SEND)
+      await run('end', 'finish')
+      await expect.poll(() => run('statusOf', id)).toBe('success')
+      const written = await docNow()
+      expect(wordsIn(written).endsWith(last)).toBe(true)
+      expect(written.content.slice(0, 2)).toEqual(ORIGINAL.content)
+      expect(await keyboardIn()).toBe('正文')
+      // 中文走 beforeinput / input，英文每个字还会触发 keydown。
+      await page.keyboard.type(input.slice(0, 2))
+      await run('returnFromSend')
+      await settle()
+      await page.keyboard.type(input.slice(2))
+      const typed = await docNow()
+      expect(typed.content.at(-1)).toEqual(paragraph((kind === '段落' ? last : '') + input))
+      expect(await savedWords(id)).toBe(wordsIn(written) + input)
+      expect(await run('atEndOnWrite')).toBe(true)
+      await page.keyboard.press(UNDO)
+      expect(await docNow()).toEqual(written)
+      await page.keyboard.press(UNDO)
+      expect(await docNow()).toEqual(ORIGINAL)
+      await page.keyboard.press(REDO)
+      await page.keyboard.press(REDO)
+      expect(await docNow()).toEqual(typed)
+    },
+  )
+
+  it.each(['点回第一段', '直接输入', '组字', '粘贴'])('等待时%s，写完仍从自己选的位置接着打', async (action) => {
+    const { id } = await openTwo()
+    await run('prepare', id, { meta: { textGenMode: 'append' } }, REWRITTEN)
+    await press(id, SEND)
+    await expect.poll(keyboardIn).toBe('正文')
+    const body = page.locator(EDITOR + '[contenteditable="true"]')
+    if (action === '点回第一段') {
+      await body.locator('p').first().click()
+      await selectText(FIRST.length + 1)
+    } else if (action === '直接输入') {
+      await page.keyboard.insertText('前')
+    } else if (action === '组字') {
+      await body.dispatchEvent('compositionstart', { data: '' })
+    } else {
+      await body.evaluate((element) => {
+        const clipboardData = new DataTransfer()
+        clipboardData.setData('text/plain', '前')
+        element.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }))
+      })
+    }
+    await letItFinish()
+    if (action === '组字') await body.dispatchEvent('compositionend', { data: '' })
+    await page.keyboard.insertText('后')
+    const expected = action === '点回第一段' ? [FIRST + '后', SECOND] : [FIRST, SECOND + (action === '组字' ? '后' : '前后')]
+    expect(await seen()).toEqual([...expected, REWRITTEN])
+  })
+
+  it('重试还在排队时已去旁边那张卡，错误卡撤开也不能收走键盘', async () => {
+    const { id, beside } = await openTwo()
+    await run('select', id)
+    await run('prepare', id, { meta: { textGenMode: 'append' } })
+    await press(id, SEND)
+    await letItFinish('breakOff')
+    await run('prepare', id, { meta: { textGenMode: 'append' } }, REWRITTEN)
+    await run('holdStart')
+    await page.getByRole('button', { name: await run<string>('say18n', 'observability.action.retry.main') }).click()
+    await expect.poll(keyboardIn).toBe('正文外面那层')
+    await typeBeside('船')
+    await run('startSend')
+    await modelIsWriting(id)
+    await letItFinish()
+    expect(await keyboardIn()).toBe('旁边那张卡')
+    await page.keyboard.type('票')
+    expect(await savedWords(beside)).toBe(`${OTHER}船票`)
+    expect(await seen()).toEqual([FIRST, SECOND, REWRITTEN])
+  })
+
+  it('快捷键发送后直接在要求框输入，写完不能拿走键盘', async () => {
+    const { id } = await openTwo()
+    await run('prepare', id, { meta: { textGenMode: 'append' } }, REWRITTEN)
+    await page.locator(REQUEST).click()
+    await page.keyboard.press('ControlOrMeta+Enter')
+    await modelIsWriting(id)
+    await page.keyboard.insertText('短')
+    await letItFinish()
+    await page.keyboard.insertText('一点')
+    expect(await keyboardIn()).toBe('要求框')
+    expect(await page.locator(REQUEST).inputValue()).toBe('短一点')
+    expect(await seen()).toEqual([FIRST, SECOND, REWRITTEN])
+  })
+})
 
 describe('往正文里落字，键盘在哪还在哪', () => {
   it.each(['append', 'rewrite'])('%s 还在写，人已经去旁边那张卡打字：每个字都留在那张卡里', async (mode) => {

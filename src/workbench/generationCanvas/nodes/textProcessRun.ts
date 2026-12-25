@@ -60,20 +60,24 @@ export function presetBlockHint(reason: PresetBlockReason): string {
  *
  * 按下的那颗钮马上变灰或收走，键盘会掉到页面上，这时按退格删的就是整张卡。所以按下那一刻就把键盘放进正文，
  * 从写着到写完，按键都只归正文。他正在要求框里（⌘↵ 发出去的），键盘本来就有地方待，不动。
- * 写成了、而他从按下到现在没碰过键盘鼠标：光标挪到新写的后面，让他接着改；碰过就哪儿都不挪。
+ * 是否跟到新字后面，按下时交给正文。听写、表情、右键粘贴不一定有按键，接手后都不再跟。
  */
 export async function writeFromPress(nodeId: string): Promise<void> {
-  const nodeNow = () => useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === nodeId)
-  const pressed = nodeNow()
+  const pressed = useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === nodeId)
   if (!pressed) return
   const at = typeof planTextRun(pressed).into === 'object' ? 'caret' : 'end'
-  if (!isCanvasTextEditingContext(document.activeElement, document.activeElement)) requestNodePromptFocus(nodeId, at)
   const touched = new AbortController()
-  for (const kind of ['keydown', 'pointerdown']) window.addEventListener(kind, () => touched.abort(), { capture: true, signal: touched.signal })
+  const { signal } = touched
+  for (const kind of ['keydown', 'pointerdown', 'beforeinput', 'input', 'compositionstart', 'paste', 'drop']) {
+    window.addEventListener(kind, () => touched.abort(), { capture: true, signal })
+  }
   try {
+    requestNodePromptFocus(nodeId, at, {
+      signal,
+      fromInstruction: isCanvasTextEditingContext(document.activeElement, document.activeElement),
+      previousRun: pressed.runs?.[0]?.id,
+    })
     await startGenerationFromComposer(pressed, false)
-    const written = nodeNow()
-    if (!touched.signal.aborted && written?.status === 'success' && written.result?.id !== pressed.result?.id) requestNodePromptFocus(nodeId, at)
   } finally {
     touched.abort()
   }

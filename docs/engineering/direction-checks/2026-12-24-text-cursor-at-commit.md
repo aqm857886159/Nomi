@@ -1,0 +1,54 @@
+# 方向检查 · 写完以后光标归谁
+
+**这一处的全图在哪**　表外。以 `4f3dfdfa44` 为准。创作者按发送、预设、试试或重试 → `writeFromPress` → 文字运行 → 只读预览 → 完成时一次写进节点正文 → `useNomiTiptapEditor` → 屏幕选区和下一次输入。另一条路从运行返回绕到聚焦请求，晚一步才能改选区。
+
+### 0. 一句话根因
+
+一次编辑被拆成了两件事。编辑器先放进新字，发起人等任务返回再决定挪光标。此时创作者可能已经打到半句话。
+
+### 1. 归类表
+
+| 现场 | 直接原因 | 同一类问题 |
+|---|---|---|
+| 续写后打「她没有回头」，两字进旧段、三字进新段 | 发起方只听按键和鼠标，直接输入经过了 `beforeinput` | 旧请求替正在写字的人决定位置 |
+| 重试排队时已去另一张卡输入，错误卡撤开又收回键盘 | 留待正文可用才处理的请求，没再确认键盘是否还在错误卡外层 | 同一张旧请求越过了创作者的选择 |
+| `1b2f432138` 修过写稿时另一张卡里输入中断 | 外部写入顺手拿走键盘 | 写入方替创作者选了目标 |
+| `b8316b4203` 修过出字时按退格删整卡 | 按钮变灰后，等写完才交键盘 | 键盘在两次动作之间无人接管 |
+
+### 2. 为什么反复出现
+
+键盘属于现在正用它的人。主动按按钮，正文当场接住键盘。自己从要求框用快捷键发起，写着时留在要求框。从按下到落字，任何接手都会取消跟随，包括点正文、移动光标、组字、听写、表情和粘贴。一直没碰才跟到新字后面。后台写入没有这项意愿。⑫ 点了就能接着打，⑩⑪ 不涉及参数。
+
+### 3. 可验证的预测
+
+- 只多听输入事件，仍会有五字全在旧段的情况。让正文先完成、发起函数暂不返回，输入 `hello` 可检验。
+- 只取新内容的最后一个位置，表格会写进最后一格。四种结尾都查最后一个顶层段落和撤销两步。
+- 重试只要碰过就撤掉交接，会把在错误卡外层按过退格的人留在页面上。让外层接到正文可用为止，已去别处就不拿回来。
+
+### 4. 靶子独立性检查
+
+目标来自独立验收。旧用例先等写完再点回指定位置，或者等聚焦稳定才打字。新用例在返回前打两字、返回后打三字，既查首笔文档的选区，也查屏幕、保存正文和撤销。不做、禁写、永远不挪、晚一帧挪都过不了。反向还要验证人接手后光标不动。没有发现修对后应当放宽的判据。
+
+### 5. 这一整块归谁
+
+这一整块：画布文字卡一次主动写入，下一次输入落在哪。
+归谁：ProseMirror State 1.4.4 [Transaction.setSelection](https://github.com/ProseMirror/prosemirror-state/blob/master/src/transaction.ts)，TipTap 3.35.2 [一次命令链提交](https://tiptap.dev/docs/editor/api/commands)。本地唯一入口 `src/workbench/common/useNomiRichTextEditor.ts:143`。
+我们哪里绕开了它：`src/workbench/generationCanvas/nodes/textProcessRun.ts:76` 写后再发请求，`src/workbench/generationCanvas/nodes/nodePromptFocus.ts:69` 到下一帧才处理。编辑器本来就用 replaceChanged 只改不同的一截，保留没动过的选区。它还不知道这是创作者刚刚按下的续写。
+
+L1 [CodeMirror](https://github.com/codemirror/state/blob/main/src/transaction.ts) 和 ProseMirror 都把选区放在文档变更里。L2 [BlockNote](https://github.com/TypeCellOS/BlockNote/blob/main/packages/xl-ai/src/AIExtension.ts) 接受生成结果时按一次撤销处理，打开 AI 菜单会停用编辑。这里只取撤销原则，创作者仍能输入。L3 [TipTap TrailingNode](https://github.com/ueberdosis/tiptap/blob/main/packages/extensions/src/trailing-node/trailing-node.ts) 会在表格等块后自动补段。让 ProseMirror 在同次提交、视图更新之前，按补段后的文档定位置。只有谁按下、谁接手是 Nomi 的规则。
+
+### 6. 三条路
+
+| 路 | 做法与代价 | 风险与判断 |
+|---|---|---|
+| 补事件 | 仍在任务返回后挪，监听更多事件 | 第一个字仍会落错 |
+| 换做法 | **选这条**。正文和选区在一次 ProseMirror 更新中完成，接手即取消，删掉后发请求 | 需守住自动补段、快捷发送及旧有撤销 |
+| 删跟随 | 只删完成时的聚焦 | 不再切开，但每次都得先点一下。无需迁移存档 |
+
+### 7. 创作者的取舍
+
+点了续写就能继续打字，自己改了主意就以自己的位置为准。没有多一步确认，也不改变已存的文字。
+
+## 特征测试清单
+
+`src/workbench/generationCanvas/nodes/render/TextDocumentNode.browser.test.ts` 中的「续写落字当下就接着写」「往正文里落字，键盘在哪还在哪」和「退格只归正文」。无按键的直接输入和普通键盘分别测，真实输入法另走 Windows 窗口。写着时点击预览、选中改写与撤销分步沿用原有判据。

@@ -3,7 +3,7 @@ import { useEditor, useEditorState, type Editor, type JSONContent, type UseEdito
 import { createNodeFromContent, Extension, selectionToInsertionEnd, type EditorOptions } from '@tiptap/core'
 import { closeHistory } from '@tiptap/pm/history'
 import { Fragment, Slice, type Node as ProseMirrorNode } from '@tiptap/pm/model'
-import { EditorState, Selection, TextSelection } from '@tiptap/pm/state'
+import { EditorState, Plugin, PluginKey, Selection, TextSelection } from '@tiptap/pm/state'
 import { Mapping } from '@tiptap/pm/transform'
 import Placeholder from '@tiptap/extension-placeholder'
 import { markdownToTiptapContent } from '../../../electron/shared/document/markdownToTiptap'
@@ -43,7 +43,7 @@ export type NomiEditorOwner<V> = {
   /** 编辑器里的内容变了（创作者编辑）。`previous` 按需取：这次编辑之前的那一版；`mapping`：之前的位置到了现在的哪里。 */
   write: (next: V, previous: () => V, mapping: Mapping) => void
   /** 外面每写一次都是一整份（节点：一次运行落一次），退一步退一份。不给 = 可能一截一截长出来（引导在稿子里逐字写），挨着的几截算一份。 */
-  wholeWrites?: true
+  wholeWrites?: { followEnd: () => boolean }
   /** 要让撤销记录活过实例的才给（文稿）。按那一版值的对象记：值换过就认不到；没人再用那个对象，记录跟着回收。 */
   leftUndo?: WeakMap<object, EditorState>
   /** 编辑器没开着时，此刻的值整个换掉过原来的：换之前的那一版。实例出生时补成一个撤销步，退一步就是它。 */
@@ -83,6 +83,25 @@ type NomiTiptapEditorOptions<V> = {
 
 /** 这一笔是谁写的。创作者打的字不标；标的是同一个，才算同一份。 */
 const WRITER = 'nomiWriter'
+
+/**
+ * 表格、待办和代码块后面的空段由 StarterKit 的 TrailingNode 自动补。
+ * 同一笔 applyTransaction 中，等它补完再取落点，视图只更新一次，不会先把光标交给最后一个单元格。
+ */
+const followEnd = new PluginKey('followWriteEnd')
+const FollowWriteEnd = Extension.create({
+  name: 'followWriteEnd',
+  priority: 90, // 在 TrailingNode（默认 100）之后
+  addProseMirrorPlugins() {
+    return [new Plugin({
+      key: followEnd,
+      appendTransaction(transactions, _before, state) {
+        if (!transactions.some((tr) => tr.getMeta(followEnd))) return null
+        return state.tr.setSelection(Selection.atEnd(state.doc)).scrollIntoView()
+      },
+    })]
+  },
+})
 
 /**
  * 写的人换了，下一笔就另起一个撤销步：外面写进来的和创作者前后打的字，退的时候各退各的。
@@ -162,7 +181,7 @@ export function useNomiTiptapEditor<V>(options: NomiTiptapEditorOptions<V>, deps
 
   const editor = useEditor(
     {
-      extensions: [...extensions, UndoStepPerWriter],
+      extensions: [...extensions, UndoStepPerWriter, ...(owner.wholeWrites ? [FollowWriteEnd] : [])],
       // 出生时认不认得由 TipTap 自己查，发 contentError；之后写进来的由 readDoc 查。
       enableContentCheck: true,
       onContentError: ({ editor: current }) => { if (!current.isInitialized) unreadRef.current = current },
@@ -216,7 +235,7 @@ export function useNomiTiptapEditor<V>(options: NomiTiptapEditorOptions<V>, deps
   const valueKey = codec.keyOf(value)
   const keepSelectionRef = React.useRef(keepSelectionOnExternalWrite)
   keepSelectionRef.current = keepSelectionOnExternalWrite
-  React.useEffect(() => {
+  React.useLayoutEffect(() => {
     if (!isEditorReady(editor)) return
     const truth = ownerRef.current.getSnapshot()
     if (!sync.receive(codecRef.current.keyOf(truth))) return
@@ -231,7 +250,8 @@ export function useNomiTiptapEditor<V>(options: NomiTiptapEditorOptions<V>, deps
     editor.commands.command(({ tr }) => {
       const picked = tr.selection.content()
       replaceChanged(tr, doc)
-      if (!keepSelectionRef.current) tr.setSelection(Selection.atEnd(tr.doc))
+      if (ownerRef.current.wholeWrites?.followEnd()) tr.setMeta(followEnd, true)
+      else if (!keepSelectionRef.current) tr.setSelection(Selection.atEnd(tr.doc))
       // 选着的那段字换掉了就不再选着，光标落到它后面：接着打字不会把刚写好的抹掉。
       else if (!picked.eq(tr.selection.content())) tr.setSelection(Selection.near(tr.doc.resolve(tr.selection.to), -1))
       tr.setMeta('preventUpdate', true)

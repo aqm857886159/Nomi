@@ -1,0 +1,270 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-24-text-cursor-at-commit",
+  "problem_type": "一次正文写入分成落字和迟到的焦点请求",
+  "symptom": "画布里续写完成后立刻打五个字，前两个字留在旧段，后三个字落在新段。撤销一次只退了后半句。逐键输入也可能整句都在旧段。",
+  "direct_cause": "正文按差异写入，自然保留了未变段落的旧选区。发送入口等任务返回才再次请求聚焦，节点下一帧才移动光标。只听键盘和鼠标，漏掉直接输入。",
+  "class_root": "发起写入和应用写入分开决定选区。发起方在创作者已经接手后仍能挪动光标，编辑器提交的第一份新正文缺少对应的输入位置。",
+  "context": {
+    "kind": "not-context-related",
+    "evidence": "同一份固定的模型回复，控制任务回执与输入的次序即可复现，和模型上下文无关。"
+  },
+  "affected_population": [
+    "主动在画布文字卡续写、扩写、改写和重试的创作者，包括使用听写、表情、粘贴及输入法的人。"
+  ],
+  "scope_paths": [
+    "src/workbench/common/useNomiRichTextEditor.ts",
+    "src/workbench/generationCanvas/nodes/nodePromptFocus.ts",
+    "src/workbench/generationCanvas/nodes/textProcessRun.ts",
+    "src/workbench/generationCanvas/nodes/render/TextDocumentNode.tsx"
+  ],
+  "entry_points": [
+    "发送和快捷键发送",
+    "加工预设和空卡试试",
+    "错误报告重试"
+  ],
+  "external_sources": [
+    {
+      "kind": "source-code",
+      "url": "https://github.com/ProseMirror/prosemirror-state/blob/master/src/transaction.ts",
+      "checked_at": "2026-12-24",
+      "purpose": "选区属于事务中的文档，随同一次更新提交。"
+    },
+    {
+      "kind": "source-code",
+      "url": "https://github.com/ueberdosis/tiptap/blob/main/packages/extensions/src/trailing-node/trailing-node.ts",
+      "checked_at": "2026-12-24",
+      "purpose": "非段落结尾由编辑器在同一次更新里补尾段，选区必须以最终文档为准。"
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://tiptap.dev/docs/editor/api/commands",
+      "checked_at": "2026-12-24",
+      "purpose": "一条命令链只提交一次，应用外部写入时不需要另发一次定位命令。"
+    }
+  ],
+  "invariants": [
+    "主动发起、尚未接手的续写或整篇写入，第一次看到新正文就能在它后面打字，整句一次撤销。",
+    "接手、切卡、开始组字或继续写要求后，不重新占用键盘，不改人选的位置。被改写选区的落点仍由那次替换决定。",
+    "后台写入没有主动跟随意愿。退格保护、认不出的只读正文和旧项目字节不变。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "src/workbench/common/useNomiRichTextEditor.ts",
+    "tests": [
+      "src/workbench/generationCanvas/nodes/render/TextDocumentNode.browser.test.ts"
+    ]
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2027-01-07",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/nodePromptFocus.ts",
+      "symbol": "useNodePromptFocusStore"
+    },
+    {
+      "kind": "write",
+      "path": "src/devlab/designLab/creationAiRewrite/SelectionActionsStage.tsx",
+      "symbol": "useNomiRichTextEditor"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/assets/PromptEditor.tsx",
+      "symbol": "useNomiTiptapEditor"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/common/useNomiRichTextEditor.ts",
+      "symbol": "useNomiTiptapEditor"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/creation/WorkbenchEditor.tsx",
+      "symbol": "useNomiRichTextEditor"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/components/useCanvasShortcuts.ts",
+      "symbol": "requestNodePromptFocus"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/components/useCanvasShortcuts.ts",
+      "symbol": "clearNodePromptFocus"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/NodeErrorReport.tsx",
+      "symbol": "requestNodePromptFocus"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/NodeErrorReport.tsx",
+      "symbol": "writeFromPress"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/NodeGenerationComposer.tsx",
+      "symbol": "useNodePromptFocusRequest"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/nodePromptFocus.ts",
+      "symbol": "clearNodePromptFocus"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/render/TextDocumentNode.tsx",
+      "symbol": "useNomiRichTextEditor"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/render/TextDocumentNode.tsx",
+      "symbol": "useNodePromptFocusRequest"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/render/TextDocumentNode.tsx",
+      "symbol": "runTextPreset"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/render/TextWriting.tsx",
+      "symbol": "useNomiRichTextEditor"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/TextNodeComposer.tsx",
+      "symbol": "writeFromPress"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/TextNodeComposer.tsx",
+      "symbol": "runTextPreset"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/textProcessRun.ts",
+      "symbol": "requestNodePromptFocus"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/textProcessRun.ts",
+      "symbol": "writeFromPress"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/quickActions/nodeTryRecipes.ts",
+      "symbol": "requestNodePromptFocus"
+    }
+  ],
+  "door_reduction": {
+    "before": 20,
+    "after": 20,
+    "why_not": "发起、预设、聚焦和共用编辑器各有不同宿主。删除同文件中第二次聚焦调用，按文件与符号去重后总数不变。Tab 和空节点配方仍需等编辑器挂好。"
+  },
+  "generality_proof": "所有主动写入从同一入口交出一次意愿。正文用 ProseMirror 自己补段后的文档定选区，撤销仍按写入者分步。结果返回没有再调度光标的路径，任一输入来源接手都能让意愿失效。",
+  "shared_boundaries": [
+    {
+      "path": "src/workbench/generationCanvas/nodes/textProcessRun.ts",
+      "symbol": "writeFromPress",
+      "responsibility": "按下时交出一次定位意愿，具体输入到来后撤回，不在任务返回时请求第二次聚焦。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/nodePromptFocus.ts",
+      "symbol": "useNodePromptFocusRequest",
+      "responsibility": "编辑器就绪即消费当前请求，不额外排队到下一帧。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/render/TextDocumentNode.tsx",
+      "symbol": "TextDocumentNodeImpl",
+      "responsibility": "只给本卡自己发起的正文写入附上跟随意愿，区分直接发送、快捷发送及改写选区。"
+    },
+    {
+      "path": "src/workbench/common/useNomiRichTextEditor.ts",
+      "symbol": "useNomiTiptapEditor",
+      "responsibility": "应用一笔外部正文时，同次视图更新决定是否跟到新字后面。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/workbench/generationCanvas/nodes/TextNodeComposer.tsx",
+      "entry_point": "发送、快捷键和预设",
+      "disposition": "enforced",
+      "evidence": "start 调用 writeFromPress，runPreset 通过 runTextPreset 调用相同入口。快捷键发出后还能在要求框接着打字。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/NodeErrorReport.tsx",
+      "entry_point": "失败后重试",
+      "disposition": "enforced",
+      "evidence": "文字卡重试也从 writeFromPress 进入，错误卡撤掉前键盘由正文外层接住。排队时已去旁边打字，撤开时仍让键盘留在旁边。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/render/TextDocumentNode.tsx",
+      "entry_point": "空白文字卡试试",
+      "disposition": "enforced",
+      "evidence": "runTextPreset 共用同一个发起入口。"
+    },
+    {
+      "path": "src/workbench/creation/WorkbenchEditor.tsx",
+      "entry_point": "Agent 在写作页写正文",
+      "disposition": "not-affected",
+      "evidence": "稿子共用编辑器，但没有文字卡主动发起的跟随意愿。保留正在编辑的选区。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/render/TextWriting.tsx",
+      "entry_point": "正在写的预览和未换上的结果",
+      "disposition": "not-affected",
+      "evidence": "共享只读编辑器。预览没有主动写入意愿，也不进入正文的撤销记录。点击时由原有的正文入口接键盘。"
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "任何主动发起写入的入口，在回执晚于正文时都能复现。普通按键和没有按键的输入呈现两种不同的错误。",
+    "same_class_scan": [
+      "door-map 对 writeFromPress、runTextPreset、requestNodePromptFocus、clearNodePromptFocus、useNodePromptFocusRequest、useNodePromptFocusStore、useNomiRichTextEditor、useNomiTiptapEditor 数门。",
+      "git grep 检查所有发送、试试、重试和 Tab 请求，核对上一层 NodeFailureReport、TextNodeComposer、TextDocumentNode；核对写作页和普通提示词框。",
+      "2027-01-07 在 Chromium 重放四种结尾两种输入，八条位置与撤销全对，接手后的抢焦为零。任一失败重开，按运行和选区的归属复查。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "route-deletion",
+    "enforcement_path": "src/workbench/common/useNomiRichTextEditor.ts",
+    "invariant": "正文与选区在 ProseMirror 同一次更新中提交。写入完成后不允许发起方再安排一个延迟位移。",
+    "failure_mode": "创作者接手即取消跟随。外部写入仍然完成，不封锁输入，也没有迟到的请求可以切开一句话。",
+    "exception_policy": "none",
+    "strategy": "去掉任务返回后的第二次聚焦和延后一帧的消费。按下时把意愿交给正在编辑的节点，适用的正文写入在提交给视图前完成定位。",
+    "artifacts": [
+      "src/workbench/common/useNomiRichTextEditor.ts",
+      "src/workbench/generationCanvas/nodes/nodePromptFocus.ts",
+      "src/workbench/generationCanvas/nodes/textProcessRun.ts",
+      "src/workbench/generationCanvas/nodes/render/TextDocumentNode.tsx"
+    ]
+  },
+  "regression_tests": [
+    "src/workbench/generationCanvas/nodes/render/TextDocumentNode.browser.test.ts"
+  ],
+  "class_regression_tests": [
+    "src/workbench/generationCanvas/nodes/render/TextDocumentNode.browser.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "src/workbench/generationCanvas/nodes/textProcessRun.ts",
+      "src/workbench/generationCanvas/nodes/nodePromptFocus.ts"
+    ],
+    "rationale": "发送完成后重新按节点查结果并请求聚焦，以及把请求留到下一帧执行的路径都删除。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "本次调整由 Nomi 主动发送时交给编辑器的定位意愿。已装 TipTap 3.35.2 和 ProseMirror State 1.4.4 已有随事务设置选区和补尾段的能力。",
+    "exit_criteria": []
+  },
+  "migration": "仅在界面内保存这次主动写入的意愿。存档、运行回执、正文格式没有新增字段，老项目直接沿用。",
+  "residual_risks": [
+    "Chromium 直接输入不代表 Windows 真输入法组字。真输入法、听写与系统表情面板需在实际平台另验。"
+  ]
+}

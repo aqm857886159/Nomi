@@ -34,9 +34,9 @@ import { requestTaskCancel } from '../../runner/localTaskControl'
 import { taskCancelRoute } from '../../model/taskCancelRoute'
 import { presetBlockHint, runTextPreset, useTextPresetBlocks } from '../textProcessRun'
 import { TEXT_PROCESS_PRESET_LABEL_KEY, countSplitItems, type TextProcessPresetId } from '../../runner/textProcessPresets'
-import { bodyBeforeReplaced, docToPlainText, pendingWriting } from '../../runner/textGenerationDocument'
+import { bodyBeforeReplaced, docToPlainText, pendingWriting, textDocumentDigest } from '../../runner/textGenerationDocument'
 import { NomiLoadingMark, TooltipProvider } from '../../../../design'
-import { useNodePromptFocusRequest, type NodePromptFocusAt } from '../nodePromptFocus'
+import { useNodePromptFocusRequest, type NodePromptFocusAt, type TextWriteFocus } from '../nodePromptFocus'
 import type { TextSpan } from '../../../common/richTextContent'
 import { resolveNodeVisualSize } from '../nodeSizing'
 import { ArrivingText, KeptWriting } from './TextWriting'
@@ -81,12 +81,21 @@ function TextDocumentNodeImpl({ node, onEditingChange }: Props): JSX.Element {
     [node.id],
   )
 
+  const pressed = React.useRef<(TextWriteFocus & { at: NodePromptFocusAt }) | null>(null)
   // 正文的 owner：画布 store 里这个节点此刻的 contentJson（不是这次渲染拿到的 node 副本）。
   const bodyOwner = React.useMemo<NomiEditorOwner<JSONContent>>(() => ({
     id: node.id,
     subscribe: useGenerationCanvasStore.subscribe,
     getSnapshot: () => (useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === node.id)?.contentJson ?? EMPTY_DOC) as JSONContent,
-    wholeWrites: true,
+    wholeWrites: {
+      followEnd: () => {
+        const intent = pressed.current
+        if (intent?.at !== 'end' || intent.signal.aborted) return false
+        const current = useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === node.id)
+        const run = current?.runs?.[0]
+        return Boolean(run?.textDocumentDigest && run.id !== intent.previousRun && run.textDocumentDigest === textDocumentDigest(current?.contentJson))
+      },
+    },
     replaced: () => {
       const current = useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === node.id)
       return current && bodyBeforeReplaced(current) as JSONContent | undefined
@@ -115,18 +124,33 @@ function TextDocumentNodeImpl({ node, onEditingChange }: Props): JSX.Element {
   // 没写成时错误卡铺满正文（NodeErrorReport）。盖住的字看不见，就不许再改：键盘收到外面这一层，按键到这儿为止，不删字也不删卡。
   const scrollRegionRef = React.useRef<HTMLElement>(null)
   const covered = node.status === 'error' && Boolean(node.error)
-  const takeKeyboard = React.useCallback((at: NodePromptFocusAt) => {
+  const takeKeyboard = React.useCallback((at: NodePromptFocusAt, writing?: TextWriteFocus) => {
     if (editor?.isDestroyed) return false
+    // 重试排队时可能已经换卡。只有键盘仍收在遮挡层，才要在撤开时还给正文。
+    if (writing?.signal.aborted && document.activeElement !== scrollRegionRef.current) return true
     // 点了「重试」、错误卡还没撤：先收在外面这一层，请求留着，撤了再进正文。
     if (covered) {
       scrollRegionRef.current?.focus({ preventScroll: true })
       return false
     }
-    if (editor) editor.commands.focus(at === 'end' ? 'end' : null)
-    else unreadRef.current?.focus()
+    pressed.current = writing ? { ...writing, at } : null
+    if (writing?.fromInstruction) return true
+    if (editor) {
+      if (at === 'end' && !writing?.signal.aborted) editor.commands.setTextSelection(editor.state.doc.content.size)
+      editor.view.focus()
+    } else unreadRef.current?.focus()
     return true
   }, [covered, editor])
-  useNodePromptFocusRequest(node.id, takeKeyboard)
+  const waitingForFocus = useNodePromptFocusRequest(node.id, takeKeyboard)
+  // 快捷键发起时，写着的那段时间键盘归要求框。正文落地时只接键盘，选区已在写入那一笔里定好。
+  const runId = node.runs?.[0]?.id
+  React.useLayoutEffect(() => {
+    const intent = pressed.current
+    if (!intent?.fromInstruction || intent.signal.aborted || node.status !== 'success' || !runId || runId === intent.previousRun) return
+    pressed.current = null
+    if (editor && !editor.isDestroyed) editor.view.focus()
+    else unreadRef.current?.focus()
+  }, [editor, node.status, runId])
   React.useEffect(() => {
     if (covered && isFocused) scrollRegionRef.current?.focus({ preventScroll: true })
   }, [covered, isFocused])
@@ -194,7 +218,8 @@ function TextDocumentNodeImpl({ node, onEditingChange }: Props): JSX.Element {
             的系统 focus 描边（否则 macOS 强调色会画出黄/橙框）。 */}
         <section
           ref={scrollRegionRef}
-          tabIndex={covered ? -1 : undefined}
+          // 移除 tabIndex 就会丢掉键盘。等正文接稳，再撤外层的落点。
+          tabIndex={covered || waitingForFocus ? -1 : undefined}
           className={cn(
             NODE_SCROLL_REGION_CLASS_NAME,
             'relative flex-1 min-h-0 overflow-auto cursor-text select-text touch-auto outline-none',
