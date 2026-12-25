@@ -21,11 +21,11 @@
   "budgetStatus": "proposed",
   "budgetBasis": "与 timeline-trim-script-400 同机同预算（450ms 暂定）：混排长片里拖修剪一段，耗时不应随片长与字幕数量明显增长；已于提交 6c1c3268c6 干净工作树实测 5 轮回填基线",
   "baseline": {
-    "median": 274.9,
-    "p95": 278.7,
+    "median": 262,
+    "p95": 273.1,
     "runs": 5,
     "machine": "darwin arm64 Apple M5 x10 / 16GB",
     "date": "2026-12-25",
-    "commit": "6c1c3268c6"
+    "commit": "be54c5ff4b"
   }
 }
