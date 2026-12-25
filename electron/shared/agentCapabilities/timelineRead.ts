@@ -72,6 +72,23 @@ const optionalRangeFields = {
 const wholeOrRange = rangeRefinement("startFrame", "endFrame");
 /** 读时间轴和看成片同一套参数：两个都给就是那一截，都不给就是整条。 */
 export const timelineRangeArgs = z.object(optionalRangeFields).strict().superRefine(wholeOrRange);
+/** `read_timeline` 参数：可选范围（成对）或全量翻页 `offset`（不和范围混用）。 */
+export const readTimelineArgs = z
+  .object({
+    ...optionalRangeFields,
+    offset: z.number().int().min(0).optional().describe("From nextOffset."),
+  })
+  .strict()
+  .superRefine((value, context) => {
+    wholeOrRange(value, context);
+    if (value.offset !== undefined && value.startFrame !== undefined && value.endFrame !== undefined) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["offset"],
+        message: "offset applies to whole-timeline reads; omit startFrame and endFrame",
+      });
+    }
+  });
 
 const previewFacts = {
   operation: z.literal("preview_timeline"),
@@ -107,7 +124,10 @@ export function answersPreview(input: TimelineReadInput, result: { startFrame: n
   return result.endFrame <= endFrame && (result.startFrame === startFrame || result.endFrame <= startFrame);
 }
 
-const readTimelineInputSchema = z.object({ operation: z.literal("read_timeline") }).strict();
+const readTimelineInputSchema = z.object({
+  operation: z.literal("read_timeline"),
+  offset: nonNegativeFrameSchema.optional(),
+}).strict();
 const inspectTimelineRangeInputSchema = z
   .object({ operation: z.literal("inspect_timeline_range"), ...timelineRangeFields })
   .strict()
@@ -187,7 +207,7 @@ const projectedTextClipSchema = z
     sourceNodeId: canonicalIdSchema.optional(),
     text: z.string(),
     style: z.enum(["caption", "title"]),
-    ...textLayoutSchema.shape,
+    ...textLayoutSchema.partial().shape,
     startFrame: nonNegativeFrameSchema,
     endFrame: nonNegativeFrameSchema,
   })
@@ -222,7 +242,12 @@ const projectedTimelineSchema = z.object(projectedTimelineFields).strict();
 
 export const timelineReadResultSchema = z.discriminatedUnion("operation", [
   previewResultSchema,
-  z.object({ operation: z.literal("read_timeline"), ...projectedTimelineFields }).strict(),
+  z.object({
+    operation: z.literal("read_timeline"),
+    ...projectedTimelineFields,
+    remainingCount: nonNegativeFrameSchema.optional(),
+    nextOffset: nonNegativeFrameSchema.optional(),
+  }).strict(),
   z
     .object({
       operation: z.literal("inspect_timeline_range"),
@@ -267,7 +292,9 @@ export const TIMELINE_READ_ALIASES = Object.freeze({
   proposePlan: "propose_edit_plan",
 });
 
-const readTimelinePiInputSchema = z.object({}).strict();
+const readTimelinePiInputSchema = z.object({
+  offset: nonNegativeFrameSchema.optional(),
+}).strict();
 
 export function timelineReadPiInputSchemaForAlias(alias: string): z.ZodTypeAny | undefined {
   switch (alias) {

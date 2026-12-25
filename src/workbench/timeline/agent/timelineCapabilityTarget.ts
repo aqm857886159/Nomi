@@ -25,11 +25,12 @@ import {
 import { computeTimelineDuration } from '../timelineMath'
 import type { TimelineClip, TimelineState, TimelineTextClip } from '../timelineTypes'
 import { byStart, type Span } from '../kernel/timelineGeometry'
-import { resolveClipFraming } from '../clipFraming'
+import { LANE_MODEL_OUTPUT_MAX_BYTES } from '../../../../electron/shared/agentLane/laneContracts'
+import { isDefaultFraming, resolveClipFraming } from '../clipFraming'
 import { isFramableClip } from '../framingTarget'
 import { resolveOverlayTransform } from '../textLayout'
 import { DEFAULT_TEXT_FONT_ID, normalizeTextFontId } from '../textFonts'
-import { resolveClipAudio } from '../clipAudio'
+import { isDefaultClipAudio, resolveClipAudio } from '../clipAudio'
 import { liveTimelineAgentStep, rememberTimelineAgentEdit } from './timelineAgentEdits'
 import { landingFrame } from './timelinePlanPreview'
 import { changesOf, type TimelineAgentUndoMetadata } from '../../history/historyMiddleware'
@@ -78,7 +79,25 @@ function assertExecutionCurrent(request: TimelineWriteTargetExecution): void {
   request.assertCurrent()
 }
 
+const utf8Encoder = new TextEncoder()
+const utf8Bytes = (text: string): number => utf8Encoder.encode(text).length
+const PAGINATION_ENVELOPE_MARGIN_BYTES = 1024
+const DEFAULT_TEXT_POSITION = {
+  caption: { x: 0.5, y: 0.86 },
+  title: { x: 0.5, y: 0.5 },
+} as const
+
+type PagedItem = {
+  kind: 'pictures' | 'sounds' | 'textClips'
+  startFrame: number
+  id: string
+  item: JsonRecord
+}
+
 function compactClip(clip: TimelineClip): JsonRecord {
+  const durationFrames = clip.endFrame - clip.startFrame
+  const framing = isFramableClip(clip) ? resolveClipFraming(clip) : undefined
+  const audio = clip.audio ? resolveClipAudio(clip.audio, durationFrames) : undefined
   return {
     id: clip.id,
     type: clip.type,
@@ -86,56 +105,108 @@ function compactClip(clip: TimelineClip): JsonRecord {
     label: clip.label,
     startFrame: clip.startFrame,
     endFrame: clip.endFrame,
-    durationFrames: clip.endFrame - clip.startFrame,
+    durationFrames,
     ...(clip.type === 'image'
       ? { sourceWindow: null }
       : { sourceWindow: { startFrame: clip.offsetStartFrame, endFrame: clip.frameCount - clip.offsetEndFrame } }),
     ...(clip.text ? { text: clip.text } : {}),
-    ...(isFramableClip(clip) ? { framing: resolveClipFraming(clip) } : {}),
-    ...(clip.audio ? { audio: resolveClipAudio(clip.audio, clip.endFrame - clip.startFrame) } : {}),
+    ...(framing && !isDefaultFraming(framing) ? { framing } : {}),
+    ...(audio && !isDefaultClipAudio(audio) ? { audio } : {}),
     sourceAvailable: Boolean(clip.url),
   }
 }
 
 function compactTextClip(clip: TimelineTextClip): JsonRecord {
   const { position, scale } = resolveOverlayTransform(clip)
+  const defaultPosition = DEFAULT_TEXT_POSITION[clip.style]
+  const fontFamily = normalizeTextFontId(clip.fontFamily) ?? DEFAULT_TEXT_FONT_ID
   return {
     id: clip.id,
     sourceNodeId: clip.sourceNodeId,
     text: clip.text,
     style: clip.style,
-    position: { ...position },
-    scale,
-    fontFamily: normalizeTextFontId(clip.fontFamily) ?? DEFAULT_TEXT_FONT_ID,
+    ...(position.x !== defaultPosition.x || position.y !== defaultPosition.y ? { position: { ...position } } : {}),
+    ...(scale !== 1 ? { scale } : {}),
+    ...(fontFamily !== DEFAULT_TEXT_FONT_ID ? { fontFamily } : {}),
     startFrame: clip.startFrame,
     endFrame: clip.endFrame,
   }
 }
 
-/** 画面、声音、文字三列，各按先后排。图片和视频是同一条先后，不分轨。 */
-function contentsOf({ tracks, textClips }: TimelineState, shown: (item: Span) => boolean = () => true): JsonRecord {
+function projectedItemsOf({ tracks, textClips }: TimelineState, shown: (item: Span) => boolean = () => true): PagedItem[] {
   const clips = tracks.flatMap((track) => track.clips).filter(shown).sort(byStart)
-  return {
-    pictures: clips.filter(({ type }) => type !== 'audio').map(compactClip),
-    sounds: clips.filter(({ type }) => type === 'audio').map(compactClip),
-    textClips: textClips.filter(shown).map(compactTextClip),
-  }
+  const items: PagedItem[] = [
+    ...clips.map((clip): PagedItem => ({
+      kind: clip.type === 'audio' ? 'sounds' : 'pictures',
+      startFrame: clip.startFrame,
+      id: clip.id,
+      item: compactClip(clip),
+    })),
+    ...textClips.filter(shown).map((clip): PagedItem => ({
+      kind: 'textClips',
+      startFrame: clip.startFrame,
+      id: clip.id,
+      item: compactTextClip(clip),
+    })),
+  ]
+  return items.sort((left, right) =>
+    left.startFrame - right.startFrame
+    || left.id.localeCompare(right.id)
+    || left.kind.localeCompare(right.kind))
 }
 
-function projectTimeline(timeline: TimelineState): JsonRecord {
+/** 画面、声音、文字三列，各按先后排。图片和视频是同一条先后，不分轨。 */
+function contentsOf(timeline: TimelineState, shown: (item: Span) => boolean = () => true): JsonRecord {
+  const buckets: Record<PagedItem['kind'], JsonRecord[]> = { pictures: [], sounds: [], textClips: [] }
+  for (const entry of projectedItemsOf(timeline, shown)) buckets[entry.kind].push(entry.item)
+  return buckets
+}
+
+function projectTimeline(timeline: TimelineState, offset = 0, paginate = false): JsonRecord {
   const normalized = normalizeKernelTimeline(timeline)
   const validation = validateTimeline(normalized)
   const durationFrames = computeTimelineDuration(normalized)
-  return {
+  const start = Math.max(0, offset)
+  const base: JsonRecord = {
     revision: timelineRevision(normalized),
     fps: normalized.fps,
     scale: normalized.scale,
     playheadFrame: normalized.playheadFrame,
     durationFrames,
     valid: validation.ok,
-    ...(validation.ok ? {} : { diagnostics: validation.diagnostics }),
-    ...contentsOf(normalized),
-    transitions: (normalized.transitions ?? []).map(({ unseen: _unseen, ...item }) => item),
+    ...(validation.ok || (paginate && start > 0) ? {} : { diagnostics: validation.diagnostics }),
+    pictures: [],
+    sounds: [],
+    textClips: [],
+    transitions: paginate && start > 0 ? [] : (normalized.transitions ?? []).map(({ unseen: _unseen, ...item }) => item),
+  }
+  const items = projectedItemsOf(normalized)
+  if (!paginate) {
+    for (const entry of items) (base[entry.kind] as JsonRecord[]).push(entry.item)
+    return base
+  }
+  const budget = LANE_MODEL_OUTPUT_MAX_BYTES - PAGINATION_ENVELOPE_MARGIN_BYTES
+  let usedBytes = utf8Bytes(JSON.stringify({
+    operation: 'read_timeline',
+    ...base,
+    remainingCount: items.length,
+    nextOffset: items.length,
+  }))
+  let count = 0
+  for (let index = start; index < items.length; index++) {
+    const entry = items[index]!
+    const bucket = base[entry.kind] as JsonRecord[]
+    const itemBytes = utf8Bytes(JSON.stringify(entry.item)) + (bucket.length > 0 ? 1 : 0)
+    if (count > 0 && usedBytes + itemBytes > budget) break
+    bucket.push(entry.item)
+    usedBytes += itemBytes
+    count += 1
+  }
+  const end = start + count
+  const remainingCount = Math.max(0, items.length - end)
+  return {
+    ...base,
+    ...(remainingCount > 0 ? { remainingCount, nextOffset: end } : {}),
   }
 }
 
@@ -221,7 +292,7 @@ export async function previewTimelineEditPlan(plan: TimelineEditPlanInput, { pro
 export function executeTimelineReadTarget(input: Exclude<TimelineReadInput, { operation: 'preview_timeline' | 'propose_edit_plan' }>): JsonRecord {
   const timeline = input.operation === 'read_timeline' ? readWorkbenchTimelineSnapshot() : readWorkbenchTimeline()
   if (input.operation === 'read_timeline') {
-    return { operation: input.operation, ...projectTimeline(timeline) }
+    return { operation: input.operation, ...projectTimeline(timeline, input.offset ?? 0, true) }
   }
   return {
     operation: input.operation,

@@ -7,6 +7,7 @@ import {
   timelineEditPlanModelSchema,
   timelineEditPlanSchema,
   projectTimelineReadResult,
+  readTimelineArgs,
   timelineReadResultSchema,
   timelineReadInputForAlias,
   timelineReadPiInputSchemaForAlias,
@@ -28,6 +29,14 @@ describe("timeline.read capability contract", () => {
       "propose_edit_plan",
     ]);
     expect(timelineReadInputForAlias("read_timeline", {})).toEqual({ operation: "read_timeline" });
+    expect(timelineReadInputForAlias("read_timeline", { offset: 0 })).toEqual({ operation: "read_timeline", offset: 0 });
+    expect(timelineReadInputForAlias("read_timeline", { offset: 42 })).toEqual({ operation: "read_timeline", offset: 42 });
+    expect(() => timelineReadInputForAlias("read_timeline", { offset: -1 })).toThrow();
+    expect(() => timelineReadInputForAlias("read_timeline", { offset: 1.5 })).toThrow();
+    expect(() => timelineReadInputForAlias("preview_timeline", { offset: 0 })).toThrow();
+    expect(readTimelineArgs.safeParse({ offset: 10 }).success).toBe(true);
+    expect(readTimelineArgs.safeParse({ startFrame: 0, endFrame: 24 }).success).toBe(true);
+    expect(readTimelineArgs.safeParse({ startFrame: 0, endFrame: 24, offset: 10 }).success).toBe(false);
     expect(
       timelineReadInputForAlias("inspect_timeline_range", { startFrame: 12, endFrame: 24 }),
     ).toEqual({ operation: "inspect_timeline_range", startFrame: 12, endFrame: 24 });
@@ -133,8 +142,16 @@ describe("timeline.read capability contract", () => {
         sourceAvailable: true,
       }],
       sounds: [],
-      textClips: [],
+      textClips: [{
+        id: "caption-1",
+        text: "Hello",
+        style: "caption" as const,
+        startFrame: 0,
+        endFrame: 24,
+      }],
       transitions: [],
+      remainingCount: 12,
+      nextOffset: 2,
     };
     expect(projectTimelineReadResult(result, "read_timeline")).toEqual(result);
     expect(timelineReadResultSchema.safeParse({ ...result, path: "/private/project" }).success).toBe(false);
