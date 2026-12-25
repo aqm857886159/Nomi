@@ -14,13 +14,7 @@
 // 可用性：只消费共用结果，这里打桩为「全部能用」（宿主快照 = 可用性线筛过的行）。
 // 应用内助手的 `references` 只收素材 id、不带角色，所以带角色的输入组合它不参加（不是漏测：那条路写不出角色）。
 import { createHash } from "node:crypto";
-import { describe, expect, it, afterEach, beforeEach, vi } from "vitest";
-
-const catalogMock = vi.hoisted(() => ({ override: undefined as (() => ReturnType<typeof import("../catalog/catalogStore").readCatalog>) | undefined }));
-vi.mock("../catalog/catalogStore", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../catalog/catalogStore")>();
-  return { ...actual, readCatalog: () => (catalogMock.override ? catalogMock.override() : actual.readCatalog()) };
-});
+import { describe, expect, it, afterEach, beforeEach } from "vitest";
 
 import { verbToTransportCall } from "../agentLane/laneVerbTransport";
 import { MCP_GENERATION_TOOL_CATALOG } from "./mcpGenerationToolCatalog";
@@ -43,6 +37,8 @@ import { sendArchetypeMode } from "../../src/workbench/generationCanvas/nodes/co
 import { GENERATION_DEFAULT_TASK_KINDS, type GenerationDefaultTaskKind } from "../shared/contracts/generationModelDefaultsContract";
 import { createGenerationDefaultModelResolver } from "./generationDefaultModelResolver";
 import type { CatalogState } from "../catalog/types";
+import { __catalogReadStatsForTests } from "../catalog/catalogStore";
+import { buildWorld } from "../../tests/world";
 import { withFixedCatalog } from "./generationFixedCatalog.testkit";
 
 const PROJECT_ID = "project-1";
@@ -99,20 +95,28 @@ beforeEach(() => {
 afterEach(() => setCatalogRowLookup(undefined));
 
 it("reads one catalog snapshot per model enumeration and sees the next edit", () => {
-  const state = applyBuiltinSeeds({ version: 4, vendors: [], models: [], mappings: [], apiKeysByVendor: {} }, "2026-11-17T00:00:00.000Z").state;
-  const model = state.models.find((m) => m.vendorKey === "apimart" && m.modelKey === "doubao-seedance-2.0")!;
-  const read = vi.fn(() => structuredClone(state));
-  catalogMock.override = read;
+  const modelKey = "doubao-seedance-2.0";
+  const world = buildWorld({ projects: [] });
+  const restore = world.activate();
   try {
     installCatalogRowLookup();
-    for (const [i, alias] of ["paper-boat-a", "paper-boat-b"].entries()) {
-      model.modelAlias = alias;
+    for (const alias of ["paper-boat-a", "paper-boat-b"]) {
+      buildWorld({
+        rootDir: world.rootDir,
+        builtinSeeds: false,
+        projects: [],
+        catalog: { models: [{ vendorKey: "apimart", modelKey, modelAlias: alias }] },
+      });
+      const before = __catalogReadStatsForTests();
       const resolved = resolvePatchedModel({ registry }, { providerId: "apimart", modelId: alias }, "text_to_video");
-      expect(resolved).toMatchObject({ providerId: "apimart", modelId: model.modelKey });
-      expect(read).toHaveBeenCalledTimes(i + 1);
+      const after = __catalogReadStatsForTests();
+      expect(resolved).toMatchObject({ providerId: "apimart", modelId: modelKey });
+      expect(after.clones - before.clones).toBe(1);
+      expect(after.byteReads - before.byteReads).toBe(1);
     }
   } finally {
-    catalogMock.override = undefined;
+    restore();
+    world.cleanup();
   }
 });
 
