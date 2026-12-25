@@ -4,6 +4,7 @@ import type { ClipFraming } from './clipFraming'
 
 /** 轨道只分画面和声音；一条轨具体收哪种素材由下面的 TIMELINE_TRACK_DEFINITIONS 决定。 */
 export type TimelineTrackType = 'visual' | 'audio'
+export type TimelineAudioRole = 'voiceover' | 'bgm' | 'sfx' | 'other'
 export type TimelineClipType = 'image' | 'video' | 'audio'
 
 /**
@@ -64,6 +65,7 @@ export type TimelineTrack = {
   type: TimelineTrackType
   label: string
   clips: TimelineClip[]
+  audioRole?: TimelineAudioRole
 }
 
 // 文字叠加层：字幕 / 标题卡。独立于生成节点（无 sourceNodeId/url），是后期叠加的一等公民。

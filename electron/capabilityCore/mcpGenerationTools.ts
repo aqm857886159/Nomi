@@ -21,6 +21,7 @@ import {
 import {
   candidatesForCurrentVideoModel,
   normalizeVideoCandidate,
+  storyboardDurationRange,
   videoCompileOptions,
   videoRecommendationInput,
 } from "./mcpGenerationVideoResolve";
@@ -33,7 +34,7 @@ import { resolveGenerationPlan } from "../shared/videoCapabilities/planResolver"
 import { generationResolveInputSchema } from "../shared/agentCapabilities/generation";
 import { executeCanvasPlanPatchBatch, normalizeStoredDraft, resolvePatchReferencesFor } from "./generationPlanPatch";
 import { declaredDefaultDeviations } from "./semanticGenerationCandidate";
-import { createDraftAdmission, persistCreatedDraft } from "./generationDraftAdmission";
+import { createDraftAdmission, draftContinuationNextAction, persistCreatedDraft, type DraftReceiptFields } from "./generationDraftAdmission";
 import type { DraftParameterAdjustment } from "./generationAuthoredDuration";
 import type { ResolvedModelName } from "../shared/agentCapabilities/modelHandle";
 import { projectGenerationOperationPreview } from "./mcpGenerationPreview";
@@ -108,7 +109,7 @@ type PlanningCallContext = {
   extendedReceipt: (
     operation: GenerationOperation,
     shots: readonly GenerationOperationDraftShot[],
-    names: { modelNamesResolved?: readonly ResolvedModelName[]; adjustments?: readonly DraftParameterAdjustment[] },
+    names: DraftReceiptFields,
     note?: string,
   ) => Promise<Record<string, unknown>>;
   sealMultiShotFor: MultiShotHelpers["sealMultiShotFor"];
@@ -185,7 +186,7 @@ async function createMultiShotDraftOperation(
   lease: ProjectLeaseV2,
   operationId: string,
   normalizedShots: readonly GenerationOperationDraftShot[],
-  namesReceipt: { modelNamesResolved?: readonly ResolvedModelName[]; adjustments?: readonly DraftParameterAdjustment[] },
+  namesReceipt: DraftReceiptFields,
 ): Promise<unknown> {
   const { params } = input;
   // 顶层 candidate = 第一个 shot 的 candidate (reducer seal 硬要顶层 contract 匹配顶层 draft candidate,
@@ -209,7 +210,7 @@ async function createSingleShotDraftOperation(
   operationId: string,
   noteName: (entry: ResolvedModelName) => void,
   noteAdjustment: (entry: DraftParameterAdjustment) => void,
-  namesReceipt: () => { modelNamesResolved?: readonly ResolvedModelName[]; adjustments?: readonly DraftParameterAdjustment[] },
+  namesReceipt: () => DraftReceiptFields,
 ): Promise<unknown> {
   const { params } = input;
   const normalizedSingle = ctx.admitSingleCandidate(lease.projectId, operationId, params, ctx.deps.registry, noteName, noteAdjustment);
@@ -239,27 +240,28 @@ async function handleCreateOperation(
   const adjustments: DraftParameterAdjustment[] = [];
   const noteName = (entry: ResolvedModelName) => { resolvedNames.push(entry); };
   const noteAdjustment = (entry: DraftParameterAdjustment) => { adjustments.push(entry); };
-  const namesReceipt = () => ({
-    ...(resolvedNames.length ? { modelNamesResolved: [...resolvedNames] } : {}),
-    ...(adjustments.length ? { adjustments: [...adjustments] } : {}),
-  });
   // P4 S6.5 生产入口: a multi-shot draft is created from `shots` (client gives每镜 plan) or `scriptText`
   // (storyboard planner 拟稿). Both land the same durable draft.shots that S1 patch/preview address and
   // gate_request seals. Neither `shots` nor `scriptText` → single-shot (today, byte-identical).
-  const normalizedShots = await ctx.admitDraftShots(lease.projectId, params, draftRegistry, noteName, [], noteAdjustment);
+  const draft = await ctx.admitDraftShots(lease.projectId, params, draftRegistry, noteName, [], noteAdjustment);
+  const namesReceipt = (): DraftReceiptFields => ({
+    ...(resolvedNames.length ? { modelNamesResolved: [...resolvedNames] } : {}),
+    ...(adjustments.length ? { adjustments: [...adjustments] } : {}),
+    ...(draft?.scriptBatch ? { scriptBatch: draft.scriptBatch } : {}),
+  });
   // 一次请求一份方案（D5，宿主保证）：这一请求已经起草过文稿方案，这次又不带 operationId——补到那一份上。
   const sameRequestPlan = ctx.documentPlans.planToExtend(lease.projectId, input.origin?.sourceDocument, input.storyboardTarget, params.newPlan === true);
   const requestPlan = sameRequestPlan ? await ctx.deps.operations.read(lease.projectId, sameRequestPlan) : undefined;
   if (requestPlan?.sourceDocumentId === input.origin?.sourceDocument?.documentId && requestPlan?.sourceDocumentId) {
-    const shots = normalizedShots ?? [{
+    const shots = draft?.shots ?? [{
       shotId: "shot-1",
       candidate: ctx.admitSingleCandidate(lease.projectId, operationId, params, draftRegistry, noteName, noteAdjustment),
       ...(params.storyboard ? { storyboard: params.storyboard as GenerationOperationDraftShot["storyboard"] } : {}),
     }];
     return ctx.extendedReceipt(requestPlan, shots, namesReceipt(), `Added to plan ${requestPlan.operationId}, which this request already drafted, instead of starting a second plan. ${addShotsGuidance(requestPlan.operationId)}`);
   }
-  if (normalizedShots) {
-    return createMultiShotDraftOperation(ctx, input, lease, operationId, normalizedShots, namesReceipt());
+  if (draft) {
+    return createMultiShotDraftOperation(ctx, input, lease, operationId, draft.shots, namesReceipt());
   }
   return createSingleShotDraftOperation(ctx, input, lease, operationId, noteName, noteAdjustment, namesReceipt);
 }
@@ -274,7 +276,7 @@ async function handleExtendOperation(
   if (!current.sourceDocumentId) refuseArgument("Adding shots works on a storyboard plan saved on a document. This is a canvas draft: change one of its shots with its shotId, or start a new draft without operationId.");
   const resolvedNames: ResolvedModelName[] = [];
   const adjustments: DraftParameterAdjustment[] = [];
-  const shots = await ctx.admitDraftShots(
+  const draft = await ctx.admitDraftShots(
     lease.projectId,
     { shots: params.shots },
     ctx.deps.registry,
@@ -282,8 +284,8 @@ async function handleExtendOperation(
     current.shots ?? [],
     (entry) => { adjustments.push(entry); },
   );
-  if (!shots) refuseArgument("Adding to a plan needs the new shots.");
-  return ctx.extendedReceipt(current, shots, {
+  if (!draft) refuseArgument("Adding to a plan needs the new shots.");
+  return ctx.extendedReceipt(current, draft.shots, {
     ...(resolvedNames.length ? { modelNamesResolved: resolvedNames } : {}),
     ...(adjustments.length ? { adjustments } : {}),
   });
@@ -437,6 +439,7 @@ async function dispatchOperationCapability(
     operationId,
     current,
     resolveDocumentId: () => ctx.documentPlans.resolveDesignDocument(lease.projectId, operationId, input.storyboardTarget),
+    preview: (sourceDocumentId) => ctx.documentPlans.previewDocumentPlan(lease.projectId, sourceDocumentId, operationId, current),
     present: (sourceDocumentId) => presentStoryboardAuthoring(sourceDocumentId, lease.projectId, operationId, params.shotIds, ctx.deps.requestRendererDecision),
     patch: (sourceDocumentId) => patchStoryboardAuthoring({ sourceDocumentId }, params, lease.projectId, operationId, ctx.resolvePatchReferences, ctx.deps.resolveStoryboardReferenceUrl, ctx.deps.requestRenderer),
   });
@@ -488,17 +491,19 @@ function planningForCall(deps: GenerationPlanningCallDependencies, documentPlans
   const contractFor = (candidate: PlanCandidate, projectId: string) => compileCandidateContract(deps, candidate, projectId);
   const resolvePatchReferences = (projectId: string, value: unknown) => resolvePatchReferencesFor(deps, projectId, value);
   /** 补进一份文稿方案后的回执：草稿还是那份（id 不变），补上的行与它们的 id 在 `storyboardExtended` 里。 */
-  const extendedReceipt = async (operation: GenerationOperation, shots: readonly GenerationOperationDraftShot[], names: { modelNamesResolved?: readonly ResolvedModelName[] }, note?: string) => {
-    const storyboardExtended = await documentPlans.extendDocumentPlan(operation.projectId, operation.sourceDocumentId!, operation.operationId, shots);
-    return { operation, taskRef: generationTaskReference(operation.operationId), nextAction: "preview", storyboardExtended, ...names, ...(note ? { note } : {}) };
+  const extendedReceipt = async (operation: GenerationOperation, shots: readonly GenerationOperationDraftShot[], names: DraftReceiptFields, note?: string) => {
+    const extended = await documentPlans.extendDocumentPlan(operation, shots);
+    return { ...extended, taskRef: generationTaskReference(operation.operationId), nextAction: draftContinuationNextAction(names), ...names, ...(note ? { note } : {}) };
   };
   // P4 S6.5 生产入口: the multi-shot create/seal helpers (resolveCreateShots + sealMultiShotFor) live in
   // mcpGenerationMultiShot.ts; wire them with this handler's shared derivations (all single source of truth).
+  const durationRangeForCandidate = (candidate: PlanCandidate) => storyboardDurationRange(candidate, deps.registry, deps.videoModelCandidates);
   const { resolveCreateShots, sealMultiShotFor } = createMultiShotCreateHelpers({
     registry: deps.registry,
     ...(deps.planStoryboard ? { planStoryboard: deps.planStoryboard } : {}),
     parsers: { candidateFrom, record },
     normalizeVideoCandidate: (candidate) => normalizeVideoCandidate(candidate, deps.videoModelCandidates),
+    storyboardDurationRange: durationRangeForCandidate,
     compileContract: contractFor,
     priceForCandidate: deps.resolveShotPrice,
     ...(deps.defaultModelForTaskKind ? { defaultModelForTaskKind: deps.defaultModelForTaskKind } : {}),
@@ -523,8 +528,10 @@ function planningForCall(deps: GenerationPlanningCallDependencies, documentPlans
       : `op-${crypto.randomUUID()}`;
     if (input.capability === "create") return handleCreateOperation(ctx, input, input.lease, operationId);
     const stored = await readOperationAllowMissing(deps.operations.read, input.lease.projectId, operationId);
-    // 改稿由 resolvePlanPatch 验址后只清理目标镜，preview、gate_request 等读点共用整稿清理。
-    if (!stored || input.capability === "plan") return dispatchOperationCapability(ctx, input, input.lease, operationId, stored, []);
+    // 文稿预览读编辑器正本，不用首批 Run 清理旧镜头。画布改稿由 resolvePlanPatch 验址后只清理目标镜。
+    if (!stored || input.capability === "plan" || (stored.sourceDocumentId && input.capability === "preview")) {
+      return dispatchOperationCapability(ctx, input, input.lease, operationId, stored, []);
+    }
     const normalizedDraft = await normalizeStoredDraft({
       operation: stored,
       projectId: input.lease.projectId,

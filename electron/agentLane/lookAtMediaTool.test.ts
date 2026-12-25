@@ -102,7 +102,21 @@ describe('look_at_media 查素材库里没有的编号', () => {
     expect(failure.code).toBe('media_not_found')
     expect(failure.message).toContain(which)
     expect(failure.message).toContain(`write ${assetId} as sourceId when you put it on the timeline`)
-    expect(JSON.stringify(failure)).not.toMatch(/paid|approval|capability_execution_failed/i)
+    expect(JSON.stringify(failure)).not.toMatch(/paid|付费|不要重复提交|approval|capability_execution_failed/i)
+  })
+
+  it('画布版本编号在素材库里有对应素材时，一次就能找到', async () => {
+    library = async () => ({
+      items: [{
+        id: 'asset-d', name: 'generated-d.mp4', userId: 'local', projectId: 'project-a',
+        createdAt: '2026-12-25T00:00:00.000Z', updatedAt: '2026-12-25T00:00:00.000Z',
+        data: { mediaType: 'video', contentType: 'video/mp4', url: 'nomi-local://project-a/assets/d.mp4', ownerNodeId: 'node-d' },
+      }],
+      cursor: null,
+    })
+    const outcome = await (await openWindow()).execute({ assetId: 'node-d-r1' }, { toolCallId: 'look', signal: new AbortController().signal })
+    expect(outcome.ok).toBe(true)
+    if (outcome.ok) expect(outcome.text).toContain('"id":"asset-d"')
   })
 
   it('哪里都没有的编号：说没有，不说成画布镜头', async () => {
@@ -110,7 +124,7 @@ describe('look_at_media 查素材库里没有的编号', () => {
     expect(failure.code).toBe('media_not_found')
     expect(failure.message).toContain('Nothing is called node-zzz')
     expect(failure.message).not.toMatch(/canvas shot|sourceId/)
-    expect(JSON.stringify(failure)).not.toMatch(/paid|approval|capability_execution_failed/i)
+    expect(JSON.stringify(failure)).not.toMatch(/paid|付费|不要重复提交|approval|capability_execution_failed/i)
   })
 
   it('窗口里没写话的失败照旧：只有码，没有路径', async () => {

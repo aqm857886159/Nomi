@@ -302,9 +302,10 @@ export function checkRoutingCard(body, inferred, table = loadRoutingTable()) {
 
 /** `## 验收证据`：逐项对账。返回 { ok, lines, gaps }；gaps = 被「未验证」带过、且工具还没建的缺口。 */
 export function checkRoutingEvidence(body, categoryIds, table = loadRoutingTable(), createdAt = null, scenarios = null, { paidStrict = false, readRaw = null } = {}) {
-  // scenarios：调用方（CI / 合并前扫描）用 knownScenarios 算好的已知场景；不传 = 按当前检出（只给单测直接调用用）
-  const known = scenarios ?? knownScenarios({ baseEntries: loadScenarios(repoRoot) })
   const required = requiredEvidence(categoryIds, table, createdAt)
+  // CI / 合并前扫描传入已知场景。直接调用只在要求性能证据时读取检出，缺证据也要报告坏登记。
+  const requiresPerf = required.some((item) => item.id === PERF_EVIDENCE_ID)
+  const known = scenarios ?? (requiresPerf ? knownScenarios({ baseEntries: loadScenarios(repoRoot) }) : null)
   // 证据判「对不对」（2026-10-22 起开的 PR）：性能证据要读原始结果、核数字，不再是「有一行就算」
   const perfOptions = { strict: evidenceJudgementEnforced(table, createdAt), readRaw }
   const manualFull = manualFullEvidence(categoryIds, table)
@@ -353,7 +354,7 @@ export function checkRoutingEvidence(body, categoryIds, table = loadRoutingTable
   const lines = []
   let ok = true
   // 取不到 / 坏了的场景登记表：有性能证据要求时，直接红并说清原因（不等到逐行判）
-  if (known.problems.length && required.some((item) => item.id === PERF_EVIDENCE_ID)) {
+  if (requiresPerf && known.problems.length) {
     ok = false
     lines.push(...known.problems.map((problem) => `✖ 场景登记表：${problem}`))
   }
