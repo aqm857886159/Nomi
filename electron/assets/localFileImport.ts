@@ -228,7 +228,7 @@ export async function importLocalFile<K extends string = string>(payload: LocalF
   if (!projectId) throw new Error("projectId is required");
   // 渲染层载荷不过类型系统：kind 在这里解析一次，是生成产物就当场拒；往下只用解析出来的值。
   const kind = checkedUserAssetKind(raw.kind, "upload", "local_file_import_refuses_generated_output");
-  const context = await captureAssetWriteContext(projectId, raw.projectBinding as ProjectBinding | undefined, options.assertCurrent);
+  const context = await captureAssetWriteContext(projectId, raw.projectBinding as ProjectBinding | undefined, options.assertCurrent, options.signal);
   const hintedContentType = String(raw.contentType || "application/octet-stream");
   const sourcePath = options.allowSourcePath ? String(raw.sourcePath || "").trim() : "";
   // 画布预览（图片缩略 / 视频 poster）在落盘边界统一派生：本地导入与生成结果本地化走同一扇门。

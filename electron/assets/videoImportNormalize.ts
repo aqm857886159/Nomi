@@ -25,6 +25,7 @@ import { registerInflightProbe } from "../inflightProbe";
 import { logWarn } from "../logging/logger";
 import { removeScratchAfterUse, removeScratchAfterUseSync } from "./scratchCleanup";
 import { playableVideoCodecs } from "./videoPlaybackSupport";
+import { videoSampleFailure } from "./generatedMediaDecode";
 
 // 容器与音频仍按 Chromium 跨平台稳解的安全集判。**视频 codec 不再是常量**：
 // 2026-09-14 起问本机（videoPlaybackSupport，渲染层 MediaSource.isTypeSupported 探测结果）——
@@ -258,6 +259,8 @@ async function normalizeToPlayableMp4(
     probe = { kind: "video", hasAudio: false };
   }
   if (!reason) return null;
+  // 换封装会重建样本表。若已缺包，保留原片让上传回执指出问题。
+  if (await videoSampleFailure(inputPath, { signal })) return null;
 
   const outputPath = path.join(
     outputDir,
@@ -274,7 +277,8 @@ async function normalizeToPlayableMp4(
   try {
     options.onProgress?.(0);
     // -loglevel error：只留真正的错误，警告刷屏不再挤占 stderr；进度走 -progress，tail 模式不因量杀进程。
-    const result = await runBoundedProcess(ffmpegPath, ["-hide_banner", "-loglevel", "error", "-nostats", "-progress", "pipe:2", ...args], {
+    // 坏包不能被换封装或重编码抹掉。转换失败时导入原件，由上传回执给出播放提醒。
+    const result = await runBoundedProcess(ffmpegPath, ["-hide_banner", "-loglevel", "error", "-nostats", "-progress", "pipe:2", "-xerror", ...args], {
       timeoutMs: transcodeTimeoutMs(probe.durationSeconds),
       maxStdoutBytes: 64 * 1024,
       maxStderrBytes: 128 * 1024,

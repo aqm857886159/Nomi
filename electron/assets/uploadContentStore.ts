@@ -10,6 +10,8 @@ import { copyFileWithProgress, type AssetCopyProgress } from './assetImportProgr
 import { renameSyncOnce, renameWithRetry, retryOnSharingViolation } from '../jsonFile'
 import { createUploadStagingDirSync, reapAbandonedUploadStaging, removeScratchAfterUse } from './scratchCleanup'
 import { reconcileReuse } from './assetSourceEvidence'
+import { inspectMediaDecode } from './generatedMediaDecode'
+import { desktopT } from '../desktopStrings'
 
 export function isContentAddressedUpload(meta: unknown): boolean {
   return isJsonRecord(meta) && ['upload', 'imported', 'local'].includes(String(meta.kind || '').toLowerCase())
@@ -128,7 +130,7 @@ async function fillSource(absolutePath: string, meta: JsonRecord, sourceEvidence
 
 type StoredAsset = ReturnType<typeof storedAssetRecord>
 const pendingUploads = new Map<string, Promise<StoredAsset>>()
-function withUploadIdentity(context: AssetWriteContext, hash: string, persist: () => Promise<StoredAsset>): Promise<StoredAsset> {
+async function withUploadIdentity(context: AssetWriteContext, hash: string, persist: () => Promise<StoredAsset>) {
   const key = `${context.root}:${context.binding.immutableProjectUuid}:${context.binding.projectGeneration}:${hash}`
   const pending = pendingUploads.get(key)
   // Serialize publication, never share a previous caller's authorization/result.
@@ -137,7 +139,16 @@ function withUploadIdentity(context: AssetWriteContext, hash: string, persist: (
     return persist()
   }).finally(() => { if (pendingUploads.get(key) === result) pendingUploads.delete(key) })
   pendingUploads.set(key, result)
-  return result
+  // 字节与原生路径都先保留原件。检查在发布锁外，复用旧素材也要把本次提醒带回界面。
+  const stored = await result
+  const { absolutePath, size, contentType } = stored.data
+  if (!contentType.startsWith('video/')) return stored
+  const verdict = await inspectMediaDecode({ kind: 'video', stagedPath: absolutePath, byteLength: size, contentType, signal: context.signal })
+  context.assertCurrent()
+  if (verdict.verdict === 'decodable') return stored
+  const message = verdict.verdict === 'unverified' ? 'assets.unverifiedVideo'
+    : verdict.reason === 'incomplete_video' ? 'assets.partialVideo' : 'assets.unreadableVideo'
+  return { ...stored, warning: desktopT(message, { name: stored.name }) }
 }
 
 export async function persistUploadBytes(projectId: string, bytes: Buffer, fileName: string, contentType: string, meta: JsonRecord, captured?: AssetWriteContext) {

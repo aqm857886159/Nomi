@@ -18,6 +18,7 @@ const projectRoot = fs.mkdtempSync(path.join(process.env.TEMP || os.tmpdir(), "n
 const fixture = (name: string) => fs.readFileSync(path.join(__dirname, "../providerAdapter/__fixtures__/certification-media", name));
 const PNG = fixture("valid.png");
 const MP4 = fixture("valid.mp4");
+const shot = fs.readFileSync(path.join(__dirname, "../../tests/ux/fixtures/real-shot-640x360.mp4"));
 const requests: string[] = [];
 let base = "";
 let server: http.Server;
@@ -74,7 +75,8 @@ beforeAll(async () => {
     requests.push(`${req.method} ${req.url}`);
     const relayTask = /^\/v1\/video\/generations\/(task_\w+)/.exec(req.url || "")?.[1];
     if (relayTask) {
-      const resultUrl = relayTask === "task_video" ? `${base}/files/out.mp4` : `${base}/files/signed-reference`;
+      const resultUrl = relayTask === "task_chunked" ? `${base}/files/chunked.mp4`
+        : relayTask === "task_video" ? `${base}/files/out.mp4` : `${base}/files/signed-reference`;
       res.writeHead(200, { "Content-Type": "application/json" });
       res.end(JSON.stringify({ code: "success", message: "", data: { task_id: relayTask, status: "SUCCESS", progress: "100%", result_url: resultUrl } }));
       return;
@@ -82,6 +84,13 @@ beforeAll(async () => {
     if (req.url === "/files/signed-reference") {
       res.writeHead(200, { "Content-Type": "application/octet-stream", "Content-Length": String(PNG.length) });
       res.end(PNG);
+      return;
+    }
+    if (req.url === "/files/chunked.mp4") {
+      const first = requests.filter((line) => line === "GET /files/chunked.mp4").length === 1;
+      res.writeHead(200, { "Content-Type": "video/mp4", "Transfer-Encoding": "chunked" });
+      res.write(first ? shot.subarray(0, 67_203) : shot);
+      res.end();
       return;
     }
     if (req.url === "/files/out.mp4") {
@@ -107,6 +116,18 @@ afterAll(() => {
 });
 
 describe("引擎 A：无状态重建后，无扩展名的回显参考图不进项目", () => {
+  it("#165 no Content-Length: a clean HTTP end with half a video leaves the same task retrievable without a POST", async () => {
+    const job = { taskId: "task_chunked", vendor: "relay", taskKind: "image_to_video", modelKey: "doubao-seedance-2-0-fast-260128", projectId: "project-1" } as const;
+    taskCache.delete(job.taskId);
+    await expect(fetchTaskResult(job)).rejects.toThrow(/NOMI_ERR::retrieval-download::/);
+    expect(landed()).toEqual([]);
+    const recovered = await fetchTaskResult(job);
+    expect(recovered.result.assets).toMatchObject([{ type: "video" }]);
+    expect(landed().filter((name) => name.endsWith(".mp4"))).toHaveLength(1);
+    expect(requests.filter((line) => line === "GET /files/chunked.mp4")).toHaveLength(2);
+    expect(requests.every((line) => line.startsWith("GET "))).toBe(true);
+  });
+
   it("合同位置给参考 PNG（无扩展名、octet-stream）→ 取回失败带 retrieval-download，项目里没有新文件，没有提交请求", async () => {
     taskCache.delete("task_echo");
     const error = await fetchTaskResult({ taskId: "task_echo", vendor: "relay", taskKind: "image_to_video", modelKey: "doubao-seedance-2-0-fast-260128", projectId: "project-1" })
@@ -140,6 +161,18 @@ function videoCatalog(): CatalogState {
 }
 
 describe("引擎 B：授权快照里的无扩展名参考地址，provider 重建后也落不进项目", () => {
+  it("#165 deterministic materialization can retrieve the same paid output after a short chunked response", async () => {
+    const job = { projectId: "project-1", providerTaskId: "task_chunked", output: { kind: "video" as const, url: `${base}/files/chunked.mp4` } };
+    const materializer = createGenerationOutputMaterializer();
+    await expect(materializer.materialize(job)).rejects.toMatchObject({
+      name: "GenerationOutputRetrievalError", deterministic: true, cause: { reason: "incomplete_video" },
+    });
+    expect(landed()).toEqual([]);
+    const receipt = await materializer.materialize(job);
+    expect(fs.readFileSync(path.join(projectRoot, receipt.projectRelativePath)).equals(shot)).toBe(true);
+    expect(requests).toEqual(["GET /files/chunked.mp4", "GET /files/chunked.mp4"]);
+  });
+
   it("复现 V-1213 第 2 次复验：取产物交出 kind=video，落盘关口按字节拒收，项目里没有新文件", async () => {
     const reference = { assetId: "synthetic-ref", contentHash: "c".repeat(64), version: 1, kind: "image", role: "character" };
     const url = `${base}/files/signed-reference`;

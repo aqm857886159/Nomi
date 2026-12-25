@@ -17,13 +17,15 @@ import { resetModelHealthMemory } from './modelHealthMemory'
 import { tagNomiError } from '../../../../electron/shared/nomiErrorCodes'
 import { recoverNodeResult } from './recoverTaskActions'
 import { withProjectAction } from '../../project/projectCanvasReadSurface'
-import { fetchWorkbenchTaskResultByVendor, submitCanvasShotRun } from '../../api/taskApi'
+import { fetchWorkbenchTaskResultByVendor, releaseCanvasShotRun, submitCanvasShotRun } from '../../api/taskApi'
+import { desktopT } from '../../../../electron/desktopStrings'
 import { RecoverableTimeoutError } from './recoverableTimeout'
 import { createProjectSessionTestHarness, type ProjectSessionTestHarness } from '../../project/projectSessionTestHarness'
 import type { ProjectBinding } from '../../../../electron/shared/projectBinding'
 
 vi.mock('../../api/taskApi', () => ({
   canvasOpenRuns: vi.fn(async () => []),
+  releaseCanvasShotRun: vi.fn(async () => undefined),
   submitCanvasShotRun: vi.fn(),
   fetchWorkbenchTaskResultByVendor: vi.fn(),
   // 这里是令牌路交出去的旧记录（没有单镜 Run）：Run 那一侧回 null。
@@ -141,6 +143,30 @@ describe('取回没成之后：免费重取片可达（零额度夹具）', () =
     resetModelHealthMemory()
     vi.mocked(fetchWorkbenchTaskResultByVendor).mockReset()
     vi.mocked(submitCanvasShotRun).mockClear()
+  })
+
+  it('#165 截断视频交还原运行记录，重新取回只查询原任务', async () => {
+    const id = useGenerationCanvasStore.getState().addNode({
+      kind: 'video', prompt: '镜头 1', meta: { modelVendor: 'relay', modelKey: 'doubao-seedance-2-0-fast-260128' },
+    }).id
+    const taskId = 'task-paid-video-165'
+    await runGenerationNodesBatch([id], { target: projectTarget,
+      executor: async (node) => {
+        useGenerationCanvasStore.getState().setNodeProgress(node.id, { taskId, heartbeat: { phase: 'still-generating' } })
+        throw new Error(tagNomiError('retrieval-download', desktopT('tasks.incompleteVideo')))
+      },
+    }).catch(() => undefined)
+    const current = () => useGenerationCanvasStore.getState().nodes.find((node) => node.id === id)
+    expect(current()?.status).toBe('recoverable')
+    expect(current()?.runs?.[0]?.taskId).toBe(taskId)
+    expect(releaseCanvasShotRun).toHaveBeenCalledWith({ projectId: projectTarget.projectId, runRecordId: current()?.runs?.[0]?.id })
+    vi.mocked(fetchWorkbenchTaskResultByVendor).mockResolvedValue({
+      result: { id: taskId, status: 'succeeded', kind: 'text_to_video', assets: [{ url: 'https://cdn.example.com/shot.mp4', type: 'video' }] },
+    } as never)
+    await withProjectAction((project) => recoverNodeResult(id, project))
+    expect(vi.mocked(fetchWorkbenchTaskResultByVendor).mock.calls[0]?.[0]).toMatchObject({ taskId, vendor: 'relay' })
+    expect(current()?.status).toBe('success')
+    expect(submitCanvasShotRun).not.toHaveBeenCalled()
   })
 
   it('取回没成 → recoverable → recoverNodeResult 走查询拿回成片，全程不提交新的付费任务', async () => {

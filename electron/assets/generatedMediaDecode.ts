@@ -1,39 +1,14 @@
-// 「这个生成产物能不能解码」的**唯一**判定（2026-09-29，Seedream 5.0：供应商出了图，Nomi 判 decode_failed）。
-//
-// 病根不在某一家供应商，在这条判定的**定义**：它问的是「解码器一句抱怨都没有」——
-// `-xerror`（任何一个解码错误、包括第一张图之后的尾包错误，都让 ffmpeg 退出 1）叠 `-err_detect explode`
-// （解码器碰到最轻微的异常就中止）。用户要的是另一件事：「我能不能拿到这张图」。
-//
-// 历史样本见 docs/fixes/2026-09-29-generated-media-decode-verdict.root-cause.json 的 generality_proof。
-// 同目录的 generatedMediaDecode.test.ts 用 ffmpeg-static b6.1.1 中的二进制复验这些场景：
-//   · PNG 后面多了几个字节（IEND 之后的尾数据，常见于带水印 / 元数据 / CDN 补丁的产物）：`-xerror` 判 1，
-//     而它是一张完整、可显示的图——旧判定把已经付了钱的图当成失败；
-//   · JPEG 的畸形 EXIF / APP 段、XMP、JSON 元数据、尾部垃圾：解码器只是抱怨或干脆不吭声，图完好；
-//   · 真损坏（随机字节顶着 JPEG 魔数、PNG 内部位翻转、WebP 截半）：解码器一帧都出不来。
-// 所以新定义 = **解码器把第一帧画面拿出来了，且宽高是真的**。这是一个**事实**（有没有一帧、多大），
-// 不是对解码器措辞的评价：抱怨照样记进日志（下面 `recordDecode`），但不再决定判决。
-//
-// 三态判决，因为「没法检查」和「检查了、读不出来」对用户是两件事、对日志也是：
-//   · decodable   —— 出了一帧且宽高为正；
-//   · undecodable —— ffmpeg 跑完了（或自己退出了）却没有产出一帧；
-//   · unverified  —— 我们这边没能把检查跑完（超时 / 解码器起不来）。仍然拒收（不是评判已经验证过的图），
-//                    但日志里写明是「没验证成」而不是「读不出来」。
-//
-// 超时随文件大小放宽：以前固定 12 秒，一张大图在忙的机器上（杀毒实时扫描、同时别的进程占满磁盘）就会被判失败。
-// 判决不再拿超时当「文件有问题」的证据——超时是「没验证成」，且有随大小放宽的余量。
-//
-// 校验是**异步**的（2026-10-16，0.23.1 用户反馈「卡的时候点什么都没反应，点设置也不立即响应」）：以前用 spawnSync，
-// 主进程在等 ffmpeg 的整段时间里一个事件都处理不了——同步 IPC 把渲染层一起卡住，窗口不动。Electron 官方性能指南
-// 要求主进程不做阻塞的子进程等待。现在 ffmpeg 是受控的异步子进程（execFile：自带超时击杀与输出上限），
-// 判决、超时上限、「先校验、通过才发布」都不变。
-//
-// 它校验的是**暂存件**（2026-10-16 方向 B）：生成产物先由 generatedAssetStaging 异步写进本项目根下的私有暂存，
-// 在那份文件上校验，通过后同步 rename 发布——校验的就是发布的那一份。这里不收调用方的字节、也不另拷临时文件。
+// 图片只需产出一帧且宽高为正，尾部元数据损坏不影响已解出的图片（2026-09-29）。
+// 视频必须整段能播（#165）。生成校验私有暂存件，上传检查已保留的原件。两者只在失败后的处理上有别。
+// 解码用异步子进程，超时或启动失败单列 unverified，不能当作文件损坏。
+import { stat } from "node:fs/promises";
 import { execFile } from "node:child_process";
 import { resolveFfmpegPath } from "../export/ffmpegRunner";
-import { MEDIA_DECODER_PROTOCOL_WHITELIST } from "../export/mediaProbe";
+import { MEDIA_DECODER_PROTOCOL_WHITELIST, resolveFfprobePath } from "../export/mediaProbe";
 import { logInfo, logWarn } from "../logging/logger";
 import { tagNomiError } from "../shared/nomiErrorCodes";
+import { readAssetHeader } from "./assetBytes";
+import { contentTypeFromMagicBytes } from "./mediaTypes";
 import { desktopT } from "../desktopStrings";
 
 export type GeneratedMediaKind = "image" | "video" | "audio";
@@ -41,7 +16,7 @@ export type GeneratedMediaKind = "image" | "video" | "audio";
 /** 判决的全部可能。`message` 是 ffmpeg 的原话（截断后），只给日志，不给用户界面。 */
 export type DecodeVerdict =
   | Readonly<{ verdict: "decodable"; width?: number; height?: number; message: string }>
-  | Readonly<{ verdict: "undecodable"; reason: "decoder_exit" | "no_frame" | "no_dimensions"; message: string }>
+  | Readonly<{ verdict: "undecodable"; reason: "decoder_exit" | "no_frame" | "no_dimensions" | "incomplete_video"; message: string }>
   | Readonly<{ verdict: "unverified"; reason: "timeout" | "decoder_unavailable"; message: string }>;
 
 /** 12 秒是旧的固定上限，留作**底**：小文件的行为不变；大文件在这上面按大小加。 */
@@ -56,16 +31,16 @@ export function decodeTimeoutMs(byteLength: number): number {
   return Math.min(DECODE_TIMEOUT_CAP_MS, Math.round(DECODE_TIMEOUT_BASE_MS + mib * DECODE_TIMEOUT_PER_MIB_MS));
 }
 
-/**
- * 解码这一段字节要跑的 ffmpeg 参数。刻意**没有** `-xerror` / `-err_detect explode`：
- * 判决看「出没出画面」，不看解码器有没有抱怨。`framehash` 把「第几帧、多大」打到 stdout，
- * 判决据此读事实；`-v error` 让真正的错误仍然写进 stderr，供日志记录。
- */
+// 视频解到 EOF。默认 ffmpeg 在坏包后仍可能退出 0，故只给视频开 -xerror。
+// null 丢弃已解码画面，progress 只报进度，避免逐帧 framehash 撑爆长片的输出上限。
 export function decodeInvocation(kind: GeneratedMediaKind, inputPath: string): string[] {
+  const input = ["-hide_banner", "-v", "error", "-protocol_whitelist", MEDIA_DECODER_PROTOCOL_WHITELIST];
+  if (kind === "video") return [
+    ...input, "-xerror", "-threads", "2", "-i", inputPath, "-map", "0:V:0",
+    "-nostats", "-progress", "pipe:1", "-f", "null", "-",
+  ];
   return [
-    "-hide_banner", "-v", "error",
-    "-protocol_whitelist", MEDIA_DECODER_PROTOCOL_WHITELIST,
-    "-i", inputPath,
+    ...input, "-i", inputPath,
     "-map", kind === "audio" ? "0:a:0" : "0:v:0",
     ...(kind === "audio" ? ["-t", "1"] : ["-frames:v", "1"]),
     "-f", "framehash", "-hash", "crc32", "-",
@@ -92,6 +67,12 @@ export function interpretDecodeRun(kind: GeneratedMediaKind, run: DecodeRun): De
       reason: timedOut ? "timeout" : "decoder_unavailable",
       message: message || String(run.error.message ?? run.error.code ?? ""),
     };
+  }
+  if (kind === "video") {
+    const played = /^frame=[1-9]\d*$/m.test(run.stdout);
+    if (run.status !== 0) return { verdict: "undecodable", reason: played ? "incomplete_video" : "decoder_exit", message };
+    if (!played) return { verdict: "undecodable", reason: "no_frame", message };
+    return { verdict: "decodable", message };
   }
   if (run.status !== 0) return { verdict: "undecodable", reason: "decoder_exit", message };
   const stdout = String(run.stdout ?? "");
@@ -140,10 +121,7 @@ export function generatedMediaKindMismatchError(expected: string, got: string): 
 
 export type GeneratedMediaDecodeInput = {
   kind: GeneratedMediaKind;
-  /**
-   * 要校验的文件：只能是 generatedAssetStaging 的私有暂存件（MP4 的 moov 常在尾部，管道读不了，必须是可 seek 的文件）。
-   * 不收调用方自己的路径——校验是异步的，调用方的文件在等待期间可能被改写（V-1208-1）。
-   */
+  /** 可 seek 的本机文件。生成产物只传私有暂存件，上传传已落盘的项目文件。 */
   stagedPath: string;
   byteLength: number;
   /** 受控退出 / 取消：中止时击杀解码子进程，抛中止（不是判决，不记「拒收」）。 */
@@ -156,7 +134,7 @@ export type GeneratedMediaDecodeDeps = {
   resolveFfmpeg?: () => string;
 };
 
-/** stdout 只有几行 framehash；stderr 给足空间（一个糟糕的文件可以逐包报错），爆了算「一团糟」，见 interpretDecodeRun。 */
+/** stdout 只有进度或短采样的 framehash；stderr 给足空间（一个糟糕的文件可以逐包报错），爆了算「一团糟」，见 interpretDecodeRun。 */
 const DECODE_OUTPUT_MAX_BYTES = 1024 * 1024;
 
 /**
@@ -210,10 +188,37 @@ function recordDecode(input: GeneratedMediaDecodeInput, verdict: DecodeVerdict, 
 }
 
 /**
- * 校验一份**生成产物**的字节能不能被解码。不能 → 抛带机器码的错（渲染层说「生成的文件没能读出来」，
- * 不说「服务商失败了」、不劝换一家）。能 → 静默返回。
+ * MP4 恰好在包与包之间截断时，ffmpeg 也能正常退出。核实样本表指向的包是否都在。
+ * 忽略剪辑列表以便数原始样本，不比较播放时长、帧率或剪辑后的帧数。仅 MOV 族的
+ * 样本表可这样比（例如 AVI 里一包可以占多个时间单位）。转封装前也要查，避免重建索引抹掉缺包证据。
  */
-export async function verifyGeneratedMediaDecodes(input: GeneratedMediaDecodeInput, deps: GeneratedMediaDecodeDeps = {}): Promise<DecodeVerdict> {
+export async function videoSampleFailure(inputPath: string, options: {
+  signal?: AbortSignal; contentType?: string; timeout?: number;
+}): Promise<Exclude<DecodeVerdict, { verdict: "decodable" }> | null> {
+  const { signal } = options;
+  signal?.throwIfAborted();
+  const type = options.contentType ?? contentTypeFromMagicBytes(await readAssetHeader(inputPath));
+  if (type !== "video/mp4" && type !== "video/quicktime" && type !== "video/x-m4v") return null;
+  const timeout = options.timeout ?? decodeTimeoutMs((await stat(inputPath)).size);
+  const probe = resolveFfprobePath();
+  if (!probe) return { verdict: "unverified", reason: "decoder_unavailable", message: "ffprobe not found" };
+  const run = await runDecoder(probe, [
+    "-v", "error", "-protocol_whitelist", MEDIA_DECODER_PROTOCOL_WHITELIST, "-ignore_editlist", "1",
+    "-select_streams", "V:0", "-count_packets", "-show_entries", "stream=nb_frames,nb_read_packets",
+    "-of", "default=noprint_wrappers=1", inputPath,
+  ], { timeout, signal });
+  signal?.throwIfAborted();
+  if (run.status !== 0) return {
+    verdict: "unverified", reason: run.error?.code === "ETIMEDOUT" ? "timeout" : "decoder_unavailable",
+    message: run.stderr.slice(0, 400),
+  };
+  const indexed = Number(/^nb_frames=(\d+)$/m.exec(run.stdout)?.[1]);
+  const read = Number(/^nb_read_packets=(\d+)$/m.exec(run.stdout)?.[1]);
+  if (read < indexed) return { verdict: "undecodable", reason: "incomplete_video", message: `Read ${read} of ${indexed} indexed samples` };
+  return null;
+}
+
+export async function inspectMediaDecode(input: GeneratedMediaDecodeInput, deps: GeneratedMediaDecodeDeps = {}): Promise<DecodeVerdict> {
   input.signal?.throwIfAborted();
   const timeoutMs = decodeTimeoutMs(input.byteLength);
   const ffmpeg = (deps.resolveFfmpeg ?? resolveFfmpegPath)();
@@ -223,7 +228,23 @@ export async function verifyGeneratedMediaDecodes(input: GeneratedMediaDecodeInp
     : ({ status: null, signal: null, stdout: "", stderr: "", error: { code: "ENOENT", message: "ffmpeg not found" } } satisfies DecodeRun);
   input.signal?.throwIfAborted();
   const verdict = interpretDecodeRun(input.kind, run);
-  recordDecode(input, verdict, timeoutMs, Date.now() - startedAt);
+  if (input.kind === "video" && verdict.verdict === "decodable") {
+    const remaining = Math.max(1, timeoutMs - (Date.now() - startedAt));
+    return await videoSampleFailure(input.stagedPath, { timeout: remaining, signal: input.signal, contentType: input.contentType }) ?? verdict;
+  }
+  return verdict;
+}
+
+/** 只有生成产物校验失败才拒收。截断属于取回失败，沿用原任务的免费重新取回入口。 */
+export async function verifyGeneratedMediaDecodes(input: GeneratedMediaDecodeInput, deps: GeneratedMediaDecodeDeps = {}): Promise<DecodeVerdict> {
+  const startedAt = Date.now();
+  const verdict = await inspectMediaDecode(input, deps);
+  recordDecode(input, verdict, decodeTimeoutMs(input.byteLength), Date.now() - startedAt);
+  if (input.kind === "video" && verdict.verdict === "undecodable") {
+    // moov 在文件尾时截断可能一帧都读不出，仍属于原任务的取回失败。
+    const reason = verdict.reason === "incomplete_video" ? verdict.reason : "decode_failed";
+    throw new GeneratedMediaValidationError(reason, tagNomiError("retrieval-download", desktopT("tasks.incompleteVideo")));
+  }
   if (verdict.verdict !== "decodable") {
     throw generatedMediaValidationError(verdict.verdict === "unverified" ? "decode_unverified" : "decode_failed");
   }
