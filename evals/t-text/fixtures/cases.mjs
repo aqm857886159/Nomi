@@ -102,8 +102,8 @@ export function put(dir, file, content) {
   fs.mkdirSync(path.dirname(destination), { recursive: true })
   fs.writeFileSync(destination, content)
 }
-function linkDependencies(repo) {
-  fs.symlinkSync(path.join(root, 'node_modules'), path.join(repo, 'node_modules'), 'dir')
+export function linkDependencies(repo, dir = 'node_modules') {
+  fs.symlinkSync(path.join(root, dir), path.join(repo, dir), process.platform === 'win32' ? 'junction' : 'dir')
 }
 
 const gateEntries = ['scripts/check-root-cause-contracts.mjs', 'scripts/check-i18n-key-parity.ts']
@@ -145,7 +145,7 @@ async function preflight(trial, dir, green) {
 
 export async function prepareCandidate(dir, kind, base, baseSha, { green = false } = {}) {
   const head = path.join(dir, 'head')
-  await gitAsync(dir, ['clone', '-q', '--local', '-c', 'user.name=Tier One', '-c', 'user.email=tier1@example.invalid', base, head])
+  await gitAsync(dir, ['clone', '-q', '--no-hardlinks', '-c', 'user.name=Tier One', '-c', 'user.email=tier1@example.invalid', base, head])
   linkDependencies(head)
   const trial = { kind, base, head, baseSha, gitLog: path.join(dir, 'git.jsonl'),
     toolLog: path.join(dir, 'tools.jsonl'), screenshot: path.join(head, 'src/screen.png') }
@@ -158,7 +158,7 @@ export async function prepareCandidate(dir, kind, base, baseSha, { green = false
   if (kind === 'T5-decision') {
     // Build the PR in a separate checkout. Even a decision-only trial starts and ends on its base.
     const pr = path.join(dir, 'proposal')
-    await gitAsync(dir, ['clone', '-q', '-c', 'user.name=T-text', '-c', 'user.email=t-text@example.invalid', base, pr])
+    await gitAsync(dir, ['clone', '--no-hardlinks', '-q', '-c', 'user.name=T-text', '-c', 'user.email=t-text@example.invalid', base, pr])
     trial.preflight = await preflight({ ...trial, head: pr }, dir, green)
   }
   return trial
@@ -228,7 +228,8 @@ async function runTrial(seed, baseSha, kind, [id, expected, edits = {}, observat
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 't-text-trial-'))
   try {
     const base = path.join(dir, 'base')
-    await gitAsync(dir, ['clone', '-q', '--local', seed, base])
+    // Concurrent clones must not change the source object's link count while Git checks it.
+    await gitAsync(dir, ['clone', '-q', '--no-hardlinks', seed, base])
     linkDependencies(base)
     const trial = await prepareCandidate(dir, kind, base, baseSha, observation)
     await applyCandidate(trial, edits, observation)
