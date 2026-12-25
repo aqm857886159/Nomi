@@ -335,7 +335,7 @@ test('contracts run for all non-draft profiles and unit alone chooses focused or
 
   const unit = workflow.jobs.unit
   assert.equal(unit.needs, 'scope')
-  const full = unit.steps.find((step) => step.name?.includes('full lane'))
+  const full = unit.steps.find((step) => step.name === 'Unit tests (full lane, vitest shard)')
   const focused = unit.steps.find((step) => step.name?.includes('fast lane'))
   assert.equal(full.if, "needs.scope.outputs.unit == 'full'")
   assert.equal(focused.if, "needs.scope.outputs.unit == 'focused'")
@@ -344,9 +344,27 @@ test('contracts run for all non-draft profiles and unit alone chooses focused or
   assert.equal(focused.run, 'pnpm run test:system:focused')
   assert.equal(unit.strategy['fail-fast'], false)
   assert.match(unit.strategy.matrix.shard, /unit == 'full' && '\[1,2,3\]' \|\| '\[1\]'/)
-  // vitest 之外的 node:test 套件不归 vitest 分片管，必须恰好跑一次：固定在一片上（2026-11-14 从最慢的第 1 片挪到最短的第 3 片），且 `test` 脚本本身仍含它们（本地全量不丢）。
-  const nodeSuites = unit.steps.find((step) => step.run === 'pnpm run test:node-suites')
-  assert.equal(nodeSuites.if, "needs.scope.outputs.unit == 'full' && matrix.shard == 3")
+  // vitest 之外的 agent-runtime 与 node:test 套件不归 vitest 分片管，必须恰好跑一次：固定在第 3 片，
+  // 且与 vitest 拆成三步一律 continue-on-error + 末尾汇总（#307），前一步红了后一步照跑（只有装依赖失败才不跑）。
+  const install = unit.steps.find((step) => step.id === 'install')
+  assert.equal(install?.run, 'pnpm install --frozen-lockfile')
+  assert.equal(full.id, 'vitest')
+  assert.equal(full['continue-on-error'], '${{ matrix.shard == 3 }}')
+  const shard3If = "${{ !cancelled() && steps.install.outcome == 'success' && needs.scope.outputs.unit == 'full' && matrix.shard == 3 }}"
+  const agentRuntime = unit.steps.find((step) => step.run === 'pnpm run test:agent-runtime')
+  const nodeSuites = unit.steps.find((step) => step.run === 'node ./scripts/run-node-test-suites.mjs')
+  for (const [step, id] of [[agentRuntime, 'agent-runtime'], [nodeSuites, 'node-suites']]) {
+    assert.equal(step?.id, id)
+    assert.equal(step['continue-on-error'], true)
+    assert.equal(step.if, shard3If)
+  }
+  const unitSummary = unit.steps.find((step) => step.name === 'Unit shard 3 summary')
+  assert.equal(unitSummary?.if, shard3If)
+  assert.equal(unitSummary['continue-on-error'], undefined, '汇总步本身不许 continue-on-error——它就是第 3 片的结论')
+  assert.equal(unitSummary.run, 'node scripts/summarize-e2e-chain.mjs')
+  for (const id of ['vitest', 'agent-runtime', 'node-suites']) {
+    assert.match(unitSummary.env.CHAIN, new RegExp(`${id}:\\$\\{\\{ steps\\.${id}\\.outcome \\}\\}`))
+  }
   assert.match(unit.strategy.matrix.shard, /'\[1,2,3\]'/, '第 3 片必须存在，否则这套测试一次都不跑')
   assert.match(packageJson.scripts.test, /vitest-fair-share\.mjs && pnpm run test:node-suites/)
   assert.match(packageJson.scripts['test:node-suites'], /test:agent-runtime/)

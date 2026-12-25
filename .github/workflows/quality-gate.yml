@@ -286,17 +286,38 @@ jobs:
           builder: 'true'
           playwright: 'true'
       - name: Install dependencies
+        id: install
         run: pnpm install --frozen-lockfile
       - name: Install Chromium for browser integration tests
         run: bash scripts/ci-install-chromium.sh
         timeout-minutes: 15
       - name: Unit tests (full lane, vitest shard)
+        id: vitest
+        continue-on-error: ${{ matrix.shard == 3 }}
         if: needs.scope.outputs.unit == 'full'
         run: pnpm run test:unit:shard --shard=${{ matrix.shard }}/${{ strategy.job-total }}
       # 2026-11-14：vitest 第 1 片最慢（中位 12.8 分），node:test 套件（约 3 分）改跟最短的第 3 片；仍然恰好跑一次。
-      - name: Agent runtime and node:test suites (full lane, shard 3)
-        if: needs.scope.outputs.unit == 'full' && matrix.shard == 3
-        run: pnpm run test:node-suites
+      # 2026-12-25（#307）：拆成三步且一律 continue-on-error，前一步红了后一步照跑，末尾汇总统一判红绿，
+      # 避免一轮只暴露一批红。只有装依赖没成功时才不跑。
+      - name: Agent runtime tests (full lane, shard 3)
+        id: agent-runtime
+        continue-on-error: true
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && needs.scope.outputs.unit == 'full' && matrix.shard == 3 }}
+        run: pnpm run test:agent-runtime
+      - name: Node test suites (full lane, shard 3)
+        id: node-suites
+        continue-on-error: true
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && needs.scope.outputs.unit == 'full' && matrix.shard == 3 }}
+        run: node ./scripts/run-node-test-suites.mjs
+      - name: Unit shard 3 summary
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && needs.scope.outputs.unit == 'full' && matrix.shard == 3 }}
+        env:
+          CHAIN_LABEL: Unit 分片 3
+          CHAIN: >-
+            vitest:${{ steps.vitest.outcome }}
+            agent-runtime:${{ steps.agent-runtime.outcome }}
+            node-suites:${{ steps.node-suites.outcome }}
+        run: node scripts/summarize-e2e-chain.mjs
       - name: Changed and related tests (fast lane)
         if: needs.scope.outputs.unit == 'focused'
         env:
