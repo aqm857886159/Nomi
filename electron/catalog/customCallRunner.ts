@@ -389,7 +389,11 @@ export async function runCustomCallScript(input: {
     // 只有证明了请求没离开本机才会显示（请求发出后再抛的照旧是「结果未知」）。
     const scriptFault = !(rawCauseError instanceof VendorRequestError) && !matchNomiErrorCode(message)
       && !explainedRefusalOf(rawCauseError) && !input.signal?.aborted
-      ? { refusalCode: "custom-script-failed" as const, refusalParams: { subject: message.split("\n")[0].slice(0, 300) } }
+      ? {
+          refusalCode: rawCauseError instanceof CustomCallSandboxError && rawCauseError.kind === "stalled"
+            ? "custom-script-stalled-local" as const : "custom-script-failed" as const,
+          refusalParams: { subject: message.split("\n")[0].slice(0, 300) },
+        }
       : undefined;
     throw Object.assign(new CustomCallScriptError(message, transcript, scriptFault && causeError instanceof Error ? Object.assign(causeError, scriptFault) : causeError), scriptFault);
   } finally {

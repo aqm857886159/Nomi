@@ -190,7 +190,7 @@ function choosePresentation(facts: GenerationFailureEvidence): Draft {
     case 'model-not-published':
     case 'reference-limit-exceeded':
     case 'reference-unsendable':
-    case 'custom-script-failed': case 'custom-script-stalled':
+    case 'custom-script-failed': case 'custom-script-stalled-local': case 'custom-script-stalled':
     case 'model-disabled':
     case 'request-header-invalid':
     case 'connector-invalid':

@@ -1,0 +1,220 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-25-visible-node-control-on-reveal",
+  "problem_type": "A mounted control on a virtualized canvas can disappear before the selected object is navigable",
+  "symptom": "Switch model in the task center revealed an off-screen node on the first click, but only the second click opened the model list.",
+  "direct_cause": "Selection mounted a model trigger at y=3543 in a 900 px window. The wait loop clicked it immediately. React Flow removed this node 28 ms later. The instance that appeared on stage never got the action.",
+  "class_root": "An addressable model object, a mounted element and a visible action target have different lifetimes. A single frame can contain the right node id in the wrong place.",
+  "affected_population": [
+    "Canvas creators navigating from a failure row to a selected, unselected or unmounted node, with arbitrary viewport transforms."
+  ],
+  "scope_paths": [
+    "src/workbench/observability/failureActionPorts.ts"
+  ],
+  "entry_points": [
+    "Model selection from a node error and from a task center failure row",
+    "Reference editing after the same reveal",
+    "A direct picker in a storyboard row, which is outside the canvas"
+  ],
+  "external_sources": [
+    {
+      "kind": "official-doc",
+      "url": "https://reactflow.dev/api-reference/react-flow",
+      "checked_at": "2026-12-25",
+      "purpose": "Check onlyRenderVisibleElements and the lifetime of nodes outside the viewport."
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/API/Element/getBoundingClientRect",
+      "checked_at": "2026-12-25",
+      "purpose": "Compare the stage and its node in the same current viewport coordinates."
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://tldraw.dev/sdk-features/culling",
+      "checked_at": "2026-12-25",
+      "purpose": "Check the distinction between off-screen shape state and rendering."
+    }
+  ],
+  "invariants": [
+    "A node mounted wholly outside its active stage cannot take focus or receive the action.",
+    "Each attempt re-reads the current node. The first eligible action is taken once. A missing target stops without a click or a generation request."
+  ],
+  "invariant_owner_layer": {
+    "layer": "src/workbench/observability/failureActionPorts.ts",
+    "tests": [
+      "src/workbench/observability/failureActionPorts.test.ts"
+    ]
+  },
+  "detected_by": "walkthrough",
+  "recurrence_check_on": "2027-01-08",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "src/workbench/observability/failureActionPorts.ts",
+      "symbol": "focusReferencesIn"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/taskCenter/TaskCenterPanel.tsx",
+      "symbol": "focusNodeReferencesWhenReady"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/taskCenter/TaskCenterPanel.tsx",
+      "symbol": "openNodeModelPickerWhenReady"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/taskCenter/TaskCenterPanel.tsx",
+      "symbol": "viewNodeInCanvas"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/ai/pointer/revealNodeFromChat.ts",
+      "symbol": "viewNodeInCanvas"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/creation/storyboard/shotRow/StoryboardFrameActions.tsx",
+      "symbol": "openModelPickerIn"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/creation/storyboard/shotRow/StoryboardFrameActions.tsx",
+      "symbol": "focusReferencesIn"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generation/list/GenerationListDetail.tsx",
+      "symbol": "viewNodeInCanvas"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generation/list/GenerationListView.tsx",
+      "symbol": "viewNodeInCanvas"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/director/DirectorEditor.tsx",
+      "symbol": "viewNodeInCanvas"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/NodeErrorReport.tsx",
+      "symbol": "openNodeModelPickerWhenReady"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/NodeErrorReport.tsx",
+      "symbol": "focusNodeReferencesWhenReady"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/observability/failureActionPorts.ts",
+      "symbol": "pressTrigger"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/observability/failureActionPorts.ts",
+      "symbol": "visibleNode"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/observability/failureActionPorts.ts",
+      "symbol": "onNodeControlReady"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/observability/failureActionPorts.ts",
+      "symbol": "openModelPickerIn"
+    }
+  ],
+  "door_reduction": {
+    "before": 15,
+    "after": 16,
+    "why_not": "The only new entry is the visibility predicate in the single existing wait loop. Navigation from model errors, reference errors, the task center and chat keeps its current owner. Non-canvas rows retain their own directly scoped picker."
+  },
+  "generality_proof": "Both failure actions resolve the live instance on every frame in the common wait loop. Intersecting the current card with its canvas covers arbitrary pan, zoom and temporarily disjoint mounts. A partly visible card remains usable.",
+  "shared_boundaries": [
+    {
+      "path": "src/workbench/observability/failureActionPorts.ts",
+      "symbol": "onNodeControlReady",
+      "responsibility": "Expose the current eligible node to both model selection and reference focus."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/workbench/taskCenter/TaskCenterPanel.tsx",
+      "entry_point": "runLead",
+      "disposition": "enforced",
+      "evidence": "The task center reveals the requested node and delegates model and reference actions to the same wait loop."
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/NodeErrorReport.tsx",
+      "entry_point": "handleSwitchModel",
+      "disposition": "enforced",
+      "evidence": "The node action selects the target and waits for its real controls. It cannot click a previous off-stage instance."
+    },
+    {
+      "path": "src/workbench/creation/storyboard/shotRow/StoryboardFrameActions.tsx",
+      "entry_point": "openModelPickerIn",
+      "disposition": "not-affected",
+      "evidence": "Storyboard rows already scope the trigger to a non-virtualized row. They do not navigate a canvas before clicking."
+    },
+    {
+      "path": "src/workbench/ai/pointer/revealNodeFromChat.ts",
+      "entry_point": "revealNodeFromChat",
+      "disposition": "not-affected",
+      "evidence": "A chat pointer only reveals the node. It never clicks a model trigger."
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "The same node can be mounted and culled during any reveal from beyond the viewport. The earlier focus fix also assumed an already mounted button would survive.",
+    "same_class_scan": [
+      "Enumerated the same eight production symbols before and after with door-map. Checked direct row scoped controls, both canvas actions and pure reveal links.",
+      "Reproduced with two off-screen distances and on the older build. Compared an unselected card, a selected card, partial clipping and a fully unmounted target."
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "src/workbench/observability/failureActionPorts.ts",
+    "invariant": "A pending canvas action only sees a node intersecting its current stage.",
+    "failure_mode": "A detached or wholly off-stage target keeps waiting within the existing frame budget. If the target never enters the stage no action occurs.",
+    "exception_policy": "none",
+    "strategy": "Replace the unqualified document lookup with one stage-scoped live lookup that returns no target outside the stage.",
+    "artifacts": [
+      "src/workbench/observability/failureActionPorts.ts"
+    ]
+  },
+  "regression_tests": [
+    "src/workbench/observability/failureActionPorts.test.ts",
+    "src/workbench/taskCenter/taskCenterFailureLead.test.tsx",
+    "src/workbench/generationCanvas/nodes/NodeErrorReport.switchModel.test.tsx"
+  ],
+  "class_regression_tests": [
+    "src/workbench/observability/failureActionPorts.test.ts",
+    "src/workbench/taskCenter/taskCenterFailureLead.test.tsx",
+    "src/workbench/generationCanvas/nodes/NodeErrorReport.switchModel.test.tsx"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "src/workbench/observability/failureActionPorts.ts"
+    ],
+    "rationale": "Removed the unqualified lookup from the shared action loop. No second owner or delayed click remains."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "React Flow 13.1.0 culls off-screen nodes as requested. The application owns selection and deferred control readiness. No dependency behavior or viewport scheduler changes.",
+    "exit_criteria": []
+  },
+  "migration": "No saved project, command or catalog format changes. Existing callers keep their selection and focus callbacks.",
+  "residual_risks": [
+    "If a target never renders within the existing 120 frame budget the action ends without a click. Recheck disappearance, replacement, partial clipping and keyboard focus after rendering or virtualization changes."
+  ]
+}

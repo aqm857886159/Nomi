@@ -44,6 +44,9 @@ export type ProviderQuotePlacement = 'body' | 'details'
 function generation<const C extends NomiProblemClass>(problemClass: C, copyKey: string, actions: GenerationErrorActions, vendorSide: boolean, quote: ProviderQuotePlacement = 'details') {
   return { class: problemClass, copyKey, actions, vendorSide, quote }
 }
+// 同一段脚本再跑还会卡住。是否已经发出影响付款提示，两种情况都先改脚本。
+const STALLED_SCRIPT = generation('user', 'customScriptFailed', { primary: 'open-script', secondary: null, unchangedResend: 'not-offered' }, false)
+
 export const GENERATION = {
   auth: generation('account', 'auth', ACCESS_FIRST, true),
   balance: generation('account', 'balance', ACCESS_FIRST, true),
@@ -88,7 +91,8 @@ export const GENERATION = {
   'reference-limit-exceeded': generation('user', 'referenceLimitExceeded', { primary: 'edit-references', secondary: null, unchangedResend: 'trimmed-request' }, false),
   'reference-unsendable': generation('user', 'referenceUnsendable', { primary: 'switch-model', secondary: 'edit-references', unchangedResend: 'stops-here' }, false),
   'custom-script-failed': generation('user', 'customScriptFailed', fixElsewhere('open-script'), false),
-  'custom-script-stalled': generation('user', 'customScriptFailed', { primary: 'open-script', secondary: null, unchangedResend: 'not-offered' }, false),
+  'custom-script-stalled-local': STALLED_SCRIPT,
+  'custom-script-stalled': STALLED_SCRIPT,
   'model-disabled': generation('user', 'modelDisabled', fixElsewhere('open-model-access'), false),
   'request-header-invalid': generation('account', 'requestHeaderInvalid', fixElsewhere('open-model-access'), false),
   'connector-invalid': generation('user', 'connectorInvalid', fixElsewhere('open-model-access'), false),
@@ -324,6 +328,7 @@ const DOMAIN_PROBLEM_CLASSES = {
     'reference-limit-exceeded': GENERATION['reference-limit-exceeded'].class,
     'reference-unsendable': GENERATION['reference-unsendable'].class,
     'custom-script-failed': GENERATION['custom-script-failed'].class,
+    'custom-script-stalled-local': GENERATION['custom-script-stalled-local'].class,
     'custom-script-stalled': GENERATION['custom-script-stalled'].class,
     'model-disabled': GENERATION['model-disabled'].class,
     'request-header-invalid': GENERATION['request-header-invalid'].class,
