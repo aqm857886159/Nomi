@@ -21,8 +21,10 @@ for (const locale of ['zh-CN', 'en']) test(`per-shot controls ${locale}`, async 
     await assertTailwindApplied(page, 'storyboard-only-what-works.test.mjs')
     await expect(page.locator('[data-storyboard-editor]')).toBeVisible()
     const editor = page.locator('[data-storyboard-editor]')
-    await expect(editor.getByRole('button', { name: /并发|concurrency/i })).toHaveCount(0)
     const editorProof = await proveProbe(editor, 'Original storyboard editor and its control scope')
+    await expectAbsent(editor.getByRole('button', { name: /并发|concurrency/i }), {
+      provenBy: editorProof, message: '分镜编辑器不提供并发按钮',
+    })
     expect(await editor.locator(':scope > *').evaluateAll(elements => elements.map(element => element.tagName)), 'board:StoryboardOnlyWhatWorks/removed.strips').toEqual(['HEADER', 'DIV', 'FOOTER'])
     await expect(page.locator('[data-storyboard-aspect-default]'), 'board:StoryboardOnlyWhatWorks/heading.film').toBeVisible()
     await expectAbsent(page.locator('[data-storyboard-selection-toolbar]'), { provenBy: editorProof })

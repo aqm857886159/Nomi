@@ -772,7 +772,9 @@ export async function expectToolbarInsideStage(page, toolbarLocator, label = '�
     if (failed.length) throw new Error(`${label}：浮条渲染出错被错误兜底藏掉了（${failed.join('、')}）——去渲染层崩溃日志找 floating-toolbar-boundary`)
     throw error
   })
-  expect(await failedMarker.count(), `${label}：没有浮条被错误兜底藏掉`).toBe(0)
+  await expectAbsent(failedMarker, {
+    provenBy: await proveProbe(toolbarLocator, `${label}：浮条已挂载`), message: `${label}：没有浮条被错误兜底藏掉`,
+  })
   const stage = await page.locator(CANVAS_STAGE_SELECTOR).first().boundingBox()
   expect(Boolean(box && stage), `${label}：浮条与舞台都量得到`).toBe(true)
   const inside = box.x >= stage.x - 0.5 && box.x + box.width <= stage.x + stage.width + 0.5
@@ -829,9 +831,14 @@ export async function expectToolbarInsideStageEverywhere(page, nodeLocator, tool
  */
 export async function revealArrivals(page, { timeout = DEFAULT_TIMEOUT_MS } = {}) {
   const hint = page.locator(CANVAS_ARRIVAL_HINT_SELECTOR)
-  if ((await hint.count()) === 0) return false
+  if (!(await hint.first().isVisible())) {
+    const stageProof = await proveProbe(page.locator(CANVAS_STAGE_SELECTOR), '检查新卡提示前画布舞台已挂载', timeout)
+    await expectAbsent(hint, { provenBy: stageProof, message: '新卡在视野内时不挂边缘提示' }, timeout)
+    return false
+  }
+  const hintProof = await proveProbe(hint, '新卡在屏外，舞台边缘已有提示', timeout)
   await hint.first().click()
-  await expect(hint, '点了边缘提示之后，新卡进了视野，提示应自己消失').toHaveCount(0, { timeout })
+  await expectAbsent(hint, { provenBy: hintProof, message: '点了边缘提示之后，新卡进了视野，提示应自己消失' }, timeout)
   await waitForCanvasViewportSettled(page)
   return true
 }

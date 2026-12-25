@@ -167,7 +167,9 @@ try {
     await select('src-video')
     await parkPlayhead('src-video', 7.2)
     await captureButton().click()
-    await expect(menuItem(L.current)).toHaveCount(0)
+    await expectAbsent(menuItem(L.current), {
+      provenBy: await proveProbe(menuItem(L.first), '截帧菜单提供首帧'), message: '菜单不重复提供当前帧',
+    })
     await expect(win.locator('.react-flow__node.selected [data-node-video-controls]').getByRole('button', { name: L.current, exact: true })).toBeVisible()
     await expect(menuItem(L.first)).toBeVisible()
     await expect(menuItem(L.last)).toBeVisible()

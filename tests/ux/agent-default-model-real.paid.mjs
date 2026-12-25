@@ -123,7 +123,13 @@ try {
       // 卡可挂在节点上：从窗口按现役标记取，不再限定在 Agent 面板 DOM 内。
       const card = win.locator(DEFAULT_MODEL_SPEND_CARD).first()
       // 等这一轮落地（卡在等人时输入框仍是运行态，所以先等「卡出现」或「回合结束」二者其一）。
-      await expect.poll(async () => observeDefaultModelTurn({ sent, cardVisible: await card.isVisible().catch(() => false), turnRunning: (await win.locator(`${CANVAS_PANEL} ${COMPOSER}:not([data-mode="running"])`).count()) === 0 }).settled, { timeout: stationTimeout({ turns: 2 }), message: '这一轮迟迟没落地' }).toBe(true)
+      const composer = win.locator(`${CANVAS_PANEL} ${COMPOSER}`)
+      await proveProbe(composer, '发送后画布输入框已挂载')
+      await expect.poll(async () => observeDefaultModelTurn({
+        sent,
+        cardVisible: await card.isVisible().catch(() => false),
+        turnRunning: await composer.evaluateAll((els) => els.every((el) => el.dataset.mode === 'running')),
+      }).settled, { timeout: stationTimeout({ turns: 2 }), message: '这一轮迟迟没落地' }).toBe(true)
       record.cardShown = observeDefaultModelTurn({ sent, cardVisible: await card.isVisible().catch(() => false), turnRunning: true }).cardShown
       if (!record.cardShown) { record.error = 'no-card' }
       record.cardModelLabel = !record.cardShown ? null : ((await card.innerText()).replace(/\s+/g, ' ').match(new RegExp(`(${defaultLabel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}|${(otherLabel ?? 'x').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`)) ?? [])[1] ?? null
