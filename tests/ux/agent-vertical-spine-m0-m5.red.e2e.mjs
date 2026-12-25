@@ -166,16 +166,20 @@ async function waitForAgentTurnTerminalOrPendingProposal(panel, userText) {
   ])
 }
 
-/** v4 的拒绝是两下（渐进披露）：「不要」摊开原因，「确认不要」才真的回给宿主。 */
+/** #281 起非付费确认卡（V4Intervention）一击即拒；付费条（V4SpendBar）和 reject-reason 仍为两步确认。 */
 async function denyPendingProposalForRevision(panel) {
   const pending = panel.locator(APPROVAL_CARD).first()
   await pending.waitFor({ state: 'visible', timeout: 5_000 })
+  const kind = await pending.getAttribute('data-kind')
+  const isTwoStep = kind === 'spend' || kind === 'reject-reason'
   const deny = pending.locator(INTERVENTION_REJECT).first()
   await deny.waitFor({ state: 'visible', timeout: 5_000 })
   await deny.click()
+  if (!isTwoStep) return `${APPROVAL_CARD} ${INTERVENTION_REJECT}`
   const confirmDeny = pending.locator(INTERVENTION_CONFIRM_REJECT).first()
   await confirmDeny.waitFor({ state: 'visible', timeout: 5_000 })
   await confirmDeny.click()
+  return `${APPROVAL_CARD} ${INTERVENTION_CONFIRM_REJECT}`
 }
 
 async function reopenProjectThroughVisibleLibrary(win, projectId, projectName, projectDir, expectedRevision) {
@@ -415,9 +419,9 @@ async function runPhase(phase, executablePath = undefined) {
         // action with the visible Deny control before submitting R3.  Never
         // auto-approve a pending write or turn it into a green effect claim.
         if (turn.turn !== 'R2') throw new Error(`Agent natural turn ${turn.turn} left a proposal awaiting user approval`)
-        await denyPendingProposalForRevision(panel)
+        const deniedSelector = await denyPendingProposalForRevision(panel)
         terminalStatus = await waitForAgentTurnTerminal(panel, turn.user)
-        steps.push({ id: 'M3.R2.pending-proposal-denied', status: 'passed', evidence: { action: 'visible-click', selector: `${APPROVAL_CARD} ${INTERVENTION_CONFIRM_REJECT}`, reason: 'R3 changed the requested posture to preview-before-confirmation' } })
+        steps.push({ id: 'M3.R2.pending-proposal-denied', status: 'passed', evidence: { action: 'visible-click', selector: deniedSelector, reason: 'R3 changed the requested posture to preview-before-confirmation' } })
       }
       // v4 助手三态：complete（说完了）/ interrupted（被打断或被拒后停在这里）/ 错误条 failed。
       if (terminalStatus !== 'complete' && !(turn.turn === 'R2' && terminalStatus === 'interrupted')) throw new Error(`Agent natural turn ${turn.turn} reached terminal status ${terminalStatus}`)
