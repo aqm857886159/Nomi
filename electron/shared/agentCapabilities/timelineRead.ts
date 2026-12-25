@@ -76,7 +76,7 @@ export const timelineRangeArgs = z.object(optionalRangeFields).strict().superRef
 export const readTimelineArgs = z
   .object({
     ...optionalRangeFields,
-    offset: z.number().int().min(0).optional(),
+    offset: z.number().int().min(0).optional().describe("Next page offset."),
   })
   .strict()
   .superRefine((value, context) => {
