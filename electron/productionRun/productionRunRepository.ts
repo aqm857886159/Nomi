@@ -44,7 +44,8 @@ import {
 import type { PlanCandidate } from "../capabilityCore/executionContract";
 import { DEFAULT_PROJECT_AGENT_APPROVAL_POLICY, type ProjectAgentApprovalPolicy } from "../shared/agentCapabilities/capabilityApprovalPolicy";
 import { generationShotEnvelopeOf } from "../shared/generationShotEnvelope";
-import { isCanvasRunId, openCanvasRuns } from "./canvasShotRunIndex";
+import { logWarn } from "../logging/logger";
+import { isCanvasRunId, openCanvasRuns, openCanvasRunsForRecovery } from "./canvasShotRunIndex";
 import { buildProductionRunDraftSummary } from "./productionRunDraftSummary";
 
 type SnapshotEnvelope = {
@@ -642,7 +643,7 @@ export function createProductionRunRepository(deps: ProductionRunRepositoryDeps 
    * 打开项目也不逐个读（只读还没收尾的那几个，见 `canvasShotRunIndex.ts`）。按名字筛，不打开文件。
    * 例外只有一种：结果未知、等人核对的那几笔（见 listRuns）。
    */
-  function listRuns(projectId: string): ProductionRun[] {
+  function listRunsInternal(projectId: string, isolateCanvasCorruption: boolean): ProductionRun[] {
     const dir = projectDir(projectId);
     const root = productionRunsRoot(dir);
     if (!fs.existsSync(root)) return [];
@@ -652,17 +653,43 @@ export function createProductionRunRepository(deps: ProductionRunRepositoryDeps 
       .filter((run): run is ProductionRun => run !== null);
     // 画布单镜 Run 里**等人核对**的那几笔（结果未知）要进任务中心「要你处理」：节点上指去核对，核对 / 放行的入口在那里。
     // 只看还挂着「没收尾」标记的（通常 0–几个），不打开别的画布 Run。
-    for (const run of openCanvasRuns(dir).map((open) => read(projectId, open.runId))) {
+    const openEntries = isolateCanvasCorruption
+      ? openCanvasRunsForRecovery(dir, (error) => {
+          logWarn("production-run", "list-canvas-open-index-unreadable", { projectId }, error);
+        })
+      : openCanvasRuns(dir);
+    for (const open of openEntries) {
+      let run: ProductionRun | null;
+      if (isolateCanvasCorruption) {
+        try {
+          run = read(projectId, open.runId);
+        } catch (error) {
+          logWarn("production-run", "list-canvas-run-unreadable", { projectId, runId: open.runId }, error);
+          continue;
+        }
+      } else {
+        run = read(projectId, open.runId);
+      }
       if (run && inProductionRunList(run)) runs.push(run);
     }
     return runs.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  }
+
+  /** Fail-closed list used by admission and duplicate-generation checks (`findGeneratingDuplicate`). */
+  function listRuns(projectId: string): ProductionRun[] {
+    return listRunsInternal(projectId, false);
+  }
+
+  /** Recovery-only list that isolates a corrupt canvas open-index or unreadable `canvas-*` entry. */
+  function listRunsForRecovery(projectId: string): ProductionRun[] {
+    return listRunsInternal(projectId, true);
   }
 
   function list(projectId: string): ProductionRunSummary[] {
     return listRuns(projectId).map(summarize);
   }
 
-  return withHostSubmissions({ create, createGenerationDraft, read, list, listRuns, onListChange, execute, executeBatch, readEvents, readEventsReverse, readApprovals, readBudgetLedger, rebuild });
+  return withHostSubmissions({ create, createGenerationDraft, read, list, listRuns, listRunsForRecovery, onListChange, execute, executeBatch, readEvents, readEventsReverse, readApprovals, readBudgetLedger, rebuild });
 }
 
 export type ProductionRunRepository = ReturnType<typeof createProductionRunRepository>;

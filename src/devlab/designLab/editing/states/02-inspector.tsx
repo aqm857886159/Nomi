@@ -47,10 +47,9 @@ export const INSPECTOR_STATES: readonly LabState[] = [
     coverage: 'shell',
     render: () => <InspectorCell textClipId={LAB_TEXT_ID} />,
   },
-  // 这一格拍板时要看的就是这件事：选中的是**一段**配乐，头部也写着它的名字和时长，
-  // 但下面给的仍是整片那三组（画幅 / 导出 / 全轨配乐音量）——因为 objectType 只认
-  // video / image / text，audio 落到 null 分支去了（PreviewInspector.tsx:58）。
-  // 面板确实能走到这一态，所以 coverage 是 shell；「该给什么字段」是设计问题，留给拍板。
+  // 选中一段配乐（clip.type === 'audio'）：头部显示「音频片段」、IconMusic 与 --workbench-audio 色条，
+  // 正文收敛为时间（起点 / 时长，裁剪时含源片段范围）与声音（音量 / 静音 / 淡入 / 淡出）两组，
+  // 不再回落到整片三组或露出画面专用的显示与转场分组（PreviewInspector.tsx:169,212-269）。
   //
   // 注释写在注册项**外面**：`labStates.mjs` 那把正则要求 id → name → source → coverage
   // 四行相邻，夹一行注释进去这一条就会被静默漏解析（少截一张图、少比一条基线），
@@ -58,7 +57,7 @@ export const INSPECTOR_STATES: readonly LabState[] = [
   {
     id: 'inspector-04-music',
     name: '属性面板 · 配乐（选中一段配乐）',
-    source: '现役 PreviewInspector.tsx:58 —— audio clip 落 objectType=null，正文仍是整片那三组',
+    source: '现役 PreviewInspector.tsx：clip.type="audio" → 音频片段，时间（起点 / 时长）与声音（音量 / 静音 / 淡入 / 淡出）两组',
     coverage: 'shell',
     render: () => <InspectorCell clipId={LAB_AUDIO_ID} />,
   },

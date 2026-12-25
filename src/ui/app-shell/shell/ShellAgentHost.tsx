@@ -219,11 +219,13 @@ export function ShellAgentHost({
   surface,
   dockTarget,
   layerTarget,
+  cornerTarget,
   agent,
 }: {
   surface: AgentFormSurface
   dockTarget: HTMLDivElement | null
   layerTarget?: HTMLDivElement | null
+  cornerTarget?: HTMLDivElement | null
   agent: React.ReactNode
 }): JSX.Element {
   const { t } = useTranslation()
@@ -363,6 +365,7 @@ export function ShellAgentHost({
   }))
   const panelOut = <OutPortal node={panelNode} />
   const floating = form === 'float' ? <AgentFloat surface={surface} area={area} layerNode={layer}>{panelOut}</AgentFloat> : null
+  const capsuleTarget = cornerTarget ?? layerTarget
   const showCollapsedCapsule = form === 'collapsed' && surface !== 'storyboard'
   // 收起入口：只剩一个 36×36 形象小方（NomiCornerEntry 板）。状态靠脸和脸上唯一的槽位（点 / 数字），整句话只在悬停与读屏。
   const collapsedCapsule = showCollapsedCapsule ? (
@@ -375,10 +378,10 @@ export function ShellAgentHost({
           data-status={entry.look.status}
           data-pending={entry.pendingCount}
           className={cn(
-            'pointer-events-auto absolute grid size-9 min-h-0 place-items-center rounded-nomi border p-0 shadow-nomi-md',
+            'pointer-events-auto grid size-9 min-h-0 place-items-center rounded-nomi border p-0 shadow-nomi-md',
             'transition-[transform,background,border-color,box-shadow] duration-nomi-fast ease-nomi-fast',
             'hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink',
-            layerTarget ? 'right-4 bottom-4' : 'right-5 bottom-5',
+            cornerTarget ? 'relative' : cn('absolute', layerTarget ? 'right-4 bottom-4' : 'right-5 bottom-5'),
             entry.look.tone === 'warning'
               ? 'border-nomi-warning-edge bg-nomi-warning-soft hover:bg-nomi-warning-soft'
               : 'border-nomi-line bg-nomi-paper hover:border-nomi-ink-20 hover:bg-nomi-paper',
@@ -415,7 +418,7 @@ export function ShellAgentHost({
         dockTarget,
       ) : null}
       {form === 'collapsed' && hidden ? createPortal(panelOut, hidden) : null}
-      {collapsedCapsule ? (layerTarget ? createPortal(collapsedCapsule, layerTarget) : collapsedCapsule) : null}
+      {collapsedCapsule ? (capsuleTarget ? createPortal(collapsedCapsule, capsuleTarget) : collapsedCapsule) : null}
       {/* 浮窗一律 createPortal 进浮层位（工作区给的，没给就是外壳自己这一层），两页同一条路：
           面板住在 InPortal 里，React 树上它不在 Rnd 之下，头部的 onMouseDown 本来冒不到 react-draggable；
           只有 Rnd 自己也是 portal 子树时，React 才会按 DOM 挂点（OutPortal 的占位 div）把事件再投一遍进 Rnd。
