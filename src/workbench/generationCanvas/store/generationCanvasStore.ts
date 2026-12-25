@@ -54,6 +54,7 @@ export const useGenerationCanvasStore = create<GenerationCanvasState>()(subscrib
   persistRevision: 0,
   // 初始画布走默认快照单一真相源（勿再内联一份节点/边，见审计 A4）。
   ...createDefaultGenerationCanvasSnapshot(),
+  unreadCanvasContent: null,
   workflowTemplates: [],
   selectedNodeIds: [],
   pendingConnectionSourceId: '',
@@ -274,6 +275,7 @@ declareStoreLifetime({
     projectId: 'project',
     edges: 'project',
     groups: 'project',
+    unreadCanvasContent: 'project',
     isReady: 'project',
     selectedNodeIds: 'project',
     pendingConnectionSourceId: 'project',
@@ -295,6 +297,7 @@ declareStoreLifetime({
       nodes: empty.nodes,
       edges: empty.edges,
       groups: empty.groups,
+      unreadCanvasContent: null,
       selectedNodeIds: [],
       pendingConnectionSourceId: '',
       pendingConnectionSourceSide: 'right',
