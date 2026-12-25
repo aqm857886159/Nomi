@@ -1,0 +1,86 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-25-long-script-plan-170",
+  "problem_type": "A bounded draft loses the unplanned suffix of its source.",
+  "symptom": "In #170 the first oversized script produced a successful draft without its ending or a way to continue.",
+  "direct_cause": "The planner sliced from zero before counting fragments or allocating duration. Admission passed only shots to the receipt.",
+  "class_root": "No owner tied a bounded draft to the full source range. The oversized-prose test in mcpStoryboardPlanner.test.ts checked only that the first batch was nonempty and bounded.",
+  "affected_population": ["External assistants planning scripts and promoted long-form video prompts"],
+  "scope_paths": [
+    "electron/capabilityCore/mcpStoryboardPlanner.ts",
+    "electron/capabilityCore/mcpGenerationMultiShot.ts",
+    "electron/capabilityCore/generationPlanningDependencies.ts",
+    "electron/capabilityCore/generationDraftAdmission.ts",
+    "electron/capabilityCore/mcpGenerationTools.ts",
+    "electron/capabilityCore/mcpGenerationToolCatalog.ts",
+    "electron/shared/agentCapabilities/generationPlanSchemas.ts",
+    "electron/capabilityCore/semanticGenerationCandidate.ts",
+    "electron/capabilityCore/mcpOperationResult.ts",
+    "electron/desktopStrings.ts"
+  ],
+  "entry_points": ["nomi_operation_plan creates a draft from scriptText or a long-form prompt"],
+  "external_sources": [],
+  "internal_only_reason": "Nomi owns deterministic segmentation, duration allocation and the draft receipt.",
+  "invariants": ["An assistant following only returned cursors on unchanged input can draft every source segment exactly once in order. A target duration covers the entire script."],
+  "invariant_owner_layer": {
+    "layer": "electron/capabilityCore/mcpStoryboardPlanner.ts",
+    "tests": ["electron/capabilityCore/mcpStoryboardPlanner.test.ts"]
+  },
+  "detected_by": "user",
+  "context": { "kind": "not-context-related", "evidence": "Reproduced by a single tools/call without any conversation." },
+  "recurrence_check_on": "2027-01-24",
+  "doors": [
+    { "kind": "read", "path": "electron/capabilityCore/generationDomain.ts", "symbol": "planStoryboardFromScript" },
+    { "kind": "read", "path": "electron/capabilityCore/generationDraftAdmission.ts", "symbol": "scriptBatch" },
+    { "kind": "read", "path": "electron/capabilityCore/generationPlanningDependencies.ts", "symbol": "MultiShotHelperDeps" },
+    { "kind": "read", "path": "electron/capabilityCore/mcpGenerationMultiShot.ts", "symbol": "MultiShotHelperDeps" },
+    { "kind": "read", "path": "electron/capabilityCore/mcpGenerationMultiShot.ts", "symbol": "planStoryboard" },
+    { "kind": "read", "path": "electron/capabilityCore/mcpGenerationMultiShot.ts", "symbol": "scriptBatch" },
+    { "kind": "read", "path": "electron/capabilityCore/mcpGenerationToolCatalog.ts", "symbol": "generationTransportSchema" },
+    { "kind": "read", "path": "electron/capabilityCore/mcpGenerationTools.ts", "symbol": "scriptBatch" },
+    { "kind": "read", "path": "electron/capabilityCore/mcpGenerationTools.ts", "symbol": "planStoryboard" },
+    { "kind": "read", "path": "electron/capabilityCore/mcpOperationResult.ts", "symbol": "scriptBatch" },
+    { "kind": "read", "path": "electron/capabilityCore/semanticGenerationCandidate.ts", "symbol": "DURATION_TOKEN" },
+    { "kind": "read", "path": "electron/desktopStrings.ts", "symbol": "desktopTranslations" },
+    { "kind": "read", "path": "electron/shared/agentCapabilities/generationPlanSchemas.ts", "symbol": "createFields" },
+    { "kind": "write", "path": "electron/capabilityCore/mcpGenerationMultiShot.ts", "symbol": "planStoryboard" },
+    { "kind": "write", "path": "electron/capabilityCore/mcpStoryboardPlanner.ts", "symbol": "scriptSegments" }
+  ],
+  "door_reduction": { "before": 9, "after": 15, "why_not": "The planner owns the partition. The schema and catalog admit a cursor, the domain binds the planner, and admission, receipt construction and localized MCP output carry its result without re-splitting." },
+  "generality_proof": "One cursor addresses the nonempty fragments after both splitting stages. The planner assigns global shot IDs and returns the range with the shots. The receipt never guesses coverage from shot count.",
+  "shared_boundaries": [
+    { "path": "electron/capabilityCore/mcpStoryboardPlanner.ts", "symbol": "planStoryboardFromScript", "responsibility": "Plan a bounded contiguous range and report the first remaining segment." },
+    { "path": "electron/capabilityCore/mcpGenerationMultiShot.ts", "symbol": "resolveCreateShots", "responsibility": "Pass the range and its duration through admission for either source." }
+  ],
+  "same_class_entry_points": [
+    { "path": "electron/capabilityCore/mcpGenerationToolCatalog.ts", "entry_point": "buildOperationPlan", "disposition": "enforced", "evidence": "The create schema carries startSegment and the whole-script duration through tools/call." },
+    { "path": "electron/capabilityCore/mcpGenerationMultiShot.ts", "entry_point": "resolveCreateShots", "disposition": "enforced", "evidence": "Promoted prompts share script planning, including a final single shot." },
+    { "path": "electron/capabilityCore/mcpGenerationMultiShot.ts", "entry_point": "draftShotFromPlan", "disposition": "not-affected", "evidence": "Explicit shots have their own identities and bypass script segmentation." }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Every oversized script hit the same lossy slice.",
+    "same_class_scan": [
+      "Traced planStoryboardFromScript and planStoryboard from generationDomain through draft admission to operationOutcome.",
+      "Checked requestedVideoDurationSeconds and isLongFormGenerationRequest. A line number followed by a new line starting with 分镜 could become a spurious duration."
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "electron/capabilityCore/mcpStoryboardPlanner.ts",
+    "invariant": "Every deterministic plan includes its source range and either an advancing cursor or explicit completion.",
+    "failure_mode": "Invalid offsets fail before writing. A batch boundary never rejects a valid script.",
+    "exception_policy": "none",
+    "strategy": "Derive shots, duration and cursor from one global partition. Recheck the exact-cap control and grouped and unbroken multi-batch cases on 2027-01-24. Reopen for any gap, duplicate, refusal or missing cursor.",
+    "artifacts": ["electron/capabilityCore/mcpStoryboardPlanner.ts", "electron/capabilityCore/mcpGenerationMultiShot.ts", "electron/capabilityCore/generationDraftAdmission.ts", "electron/capabilityCore/mcpGenerationTools.ts"]
+  },
+  "regression_tests": ["electron/capabilityCore/mcpStoryboardPlanner.test.ts", "electron/capabilityCore/nomiMcpGenerationPlanning.test.ts"],
+  "class_regression_tests": ["electron/capabilityCore/mcpStoryboardPlanner.test.ts", "electron/capabilityCore/nomiMcpGenerationPlanning.test.ts"],
+  "legacy_paths": { "status": "removed", "removed_paths": ["electron/capabilityCore/mcpStoryboardPlanner.ts"], "rationale": "Deleted the unconditional prefix slice and single-batch duration ceiling." },
+  "dependency_lifecycle": { "decision": "not-applicable", "rationale": "No dependency owns script batching.", "exit_criteria": [] },
+  "migration": "Existing requests begin at segment one. Each subsequent call creates a separate draft. Stored operations are unchanged.",
+  "residual_risks": ["Stateless positions require the same script and planning options on every call."]
+}

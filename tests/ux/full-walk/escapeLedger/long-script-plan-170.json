@@ -1,0 +1,18 @@
+{
+  "id": "long-script-plan-170",
+  "since": "2026-12-25",
+  "source": "User report #170",
+  "category": "claims-and-outcomes",
+  "problem": "A successful script draft silently lost the ending and gave the caller no continuation.",
+  "context": { "kind": "not-context-related", "evidence": "One deterministic planning call reproduces the loss." },
+  "existingInvariants": [],
+  "ironLaws": ["⑩"],
+  "useCases": [],
+  "fullWalkJourneys": [],
+  "status": "candidate",
+  "manualReview": "pending",
+  "rootCauseContract": "docs/fixes/2026-12-25-long-script-plan-170.root-cause.json",
+  "classCheck": { "kind": "matrix", "file": "electron/capabilityCore/nomiMcpGenerationPlanning.test.ts" },
+  "evidence": ["electron/capabilityCore/mcpStoryboardPlanner.test.ts"],
+  "completionCommits": []
+}

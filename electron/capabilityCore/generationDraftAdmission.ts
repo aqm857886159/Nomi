@@ -9,7 +9,7 @@
 import { desktopT } from "../desktopStrings";
 import { admitPlanCandidate, type PlanCandidate } from "./executionContract";
 import type { DraftParameterAdjustment } from "./generationAuthoredDuration";
-import type { AssertReferencesResolvable, GenerationOperationDraftShot } from "./mcpGenerationMultiShot";
+import type { AssertReferencesResolvable, GenerationOperationDraftShot, ResolvedDraftShots, ScriptBatch } from "./mcpGenerationMultiShot";
 import { normalizeAuthoredCandidate, videoCompileOptions } from "./mcpGenerationVideoResolve";
 import type { ModuleRegistry } from "./moduleRegistry";
 import { resolveAnchorIds, visualAnchorKindOfPlan, type VisualAnchorKind } from "../shared/visualAnchorKind";
@@ -73,7 +73,7 @@ export type DraftAdmissionDependencies = {
     params: Record<string, unknown>,
     registry: DraftRegistry,
     noteResolvedModelName?: NoteResolvedModelName,
-  ) => Promise<GenerationOperationDraftShot[] | undefined>;
+  ) => Promise<ResolvedDraftShots | undefined>;
 };
 
 export function createDraftAdmission(deps: DraftAdmissionDependencies) {
@@ -94,11 +94,11 @@ export function createDraftAdmission(deps: DraftAdmissionDependencies) {
     noteResolvedModelName?: NoteResolvedModelName,
     existingShots: readonly GenerationOperationDraftShot[] = [],
     noteAdjustment?: NoteAdjustment,
-  ): Promise<GenerationOperationDraftShot[] | undefined> => {
-    const draftShots = await deps.resolveCreateShots(projectId, params, registry, noteResolvedModelName);
-    if (!draftShots) return undefined;
+  ): Promise<ResolvedDraftShots | undefined> => {
+    const draft = await deps.resolveCreateShots(projectId, params, registry, noteResolvedModelName);
+    if (!draft) return undefined;
     // 锚种类 / 锚 id 在这里读一次、写进信封（锚先于镜：同一次起草的锚也认得到）。
-    const kinded = draftShots.map((shot) => {
+    const kinded = draft.shots.map((shot) => {
       const anchorKind = anchorKindOfDraft(shot);
       return anchorKind ? { ...shot, anchorKind } as GenerationOperationDraftShot : shot;
     });
@@ -129,7 +129,7 @@ export function createDraftAdmission(deps: DraftAdmissionDependencies) {
       const detail = failures.map((item) => `shots[${item.index}] (${item.shotId}): ${readableErrorOf(item.error)}`).join("; ");
       refuseArgument(`${failures.length} shots failed validation (nothing was saved — fix all listed shots in one call): ${detail}`);
     }
-    return normalizedShots;
+    return { ...draft, shots: normalizedShots };
   };
 
   /** 单镜起草（一句话生成一张图）的准入。新建单镜草稿与「补一镜到这一请求的方案」共用。 */
@@ -173,6 +173,12 @@ export function createDraftAdmission(deps: DraftAdmissionDependencies) {
   return { admitDraftShots, admitSingleCandidate };
 }
 
+export type DraftReceiptFields = {
+  modelNamesResolved?: readonly ResolvedModelName[];
+  adjustments?: readonly DraftParameterAdjustment[];
+  scriptBatch?: ScriptBatch;
+};
+
 /** Persist a draft, save its document plan (when scoped), and build its receipt with any in-flight duplicate notice. */
 export async function persistCreatedDraft(input: {
   operations: Pick<GenerationOperationStore, "create" | "findGeneratingDuplicate">;
@@ -193,7 +199,7 @@ export async function persistCreatedDraft(input: {
   storyboardTarget?: GenerationInvocationContext["storyboardTarget"];
   cardHidden?: boolean;
   policySnapshot?: ProjectAgentApprovalPolicy;
-  namesReceipt: { modelNamesResolved?: readonly ResolvedModelName[]; adjustments?: readonly DraftParameterAdjustment[] };
+  namesReceipt: DraftReceiptFields;
   deviations: readonly DeclaredDefaultDeviation[];
   anchorsOnly?: boolean;
 }): Promise<Record<string, unknown>> {
@@ -228,7 +234,7 @@ export async function persistCreatedDraft(input: {
 export function buildCreatedDraftReceipt(input: {
   operation: { operationId: string };
   savedPlan?: StoryboardSavedFact;
-  namesReceipt: { modelNamesResolved?: readonly ResolvedModelName[]; adjustments?: readonly DraftParameterAdjustment[] };
+  namesReceipt: DraftReceiptFields;
   deviations: readonly DeclaredDefaultDeviation[];
   anchorsOnly?: boolean;
   duplicateRunId?: string;
@@ -240,7 +246,7 @@ export function buildCreatedDraftReceipt(input: {
   return {
     operation: input.operation,
     taskRef: generationTaskReference(input.operation.operationId),
-    nextAction: "preview",
+    nextAction: input.namesReceipt.scriptBatch?.hasMore ? "nomi_operation_plan" : "preview",
     ...(input.savedPlan ? { storyboardSaved: input.savedPlan } : {}),
     ...input.namesReceipt,
     ...(deviations.length ? { modelDeviatesFromUserDefault: deviations, defaultDeviationNote: DECLARED_DEFAULT_DEVIATION_NOTE } : {}),

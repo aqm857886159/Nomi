@@ -243,6 +243,11 @@ export function operationOutcome(tool: string, args: Row, result: Row, locale: R
   const view = generationView(data, rec(projectData(args)), locale)
   const preview = tool === 'nomi_operation_preview'
   const draft = tool === 'nomi_operation_plan'
+  const batch = rec(data.scriptBatch)
+  const continuation = draft && batch.hasMore && typeof batch.nextStartSegment === 'number'
+    ? desktopT('operation.continueScript', {
+      start: scalar(batch.startSegment), end: scalar(batch.endSegment), total: scalar(batch.totalSegments), next: batch.nextStartSegment,
+    }, locale) : ''
   const awaitingUser = data.nextAction === 'await_user'
   const status = preview ? desktopT('operation.preview', {}, locale)
     : awaitingUser ? desktopT('operation.awaitingConfirmation', {}, locale)
@@ -260,7 +265,7 @@ export function operationOutcome(tool: string, args: Row, result: Row, locale: R
     [batchLines ? batchLines.label : status, view.operationId].filter(Boolean).join(' · '),
     batchLines ? batchLines.details.join(' · ') : view.chips.join(' · '),
     suggestion && desktopT('operation.recommended', {}, locale) + suggestion,
-    view.message, outputUrl, view.openInNomi, ...(batchLines ? batchLines.nextLines : []), desktopT('operation.next', {}, locale) + next,
+    view.message, outputUrl, view.openInNomi, ...(batchLines ? batchLines.nextLines : []), continuation || desktopT('operation.next', {}, locale) + next,
   ].filter(Boolean).join('\n')
   return { text, outcome: { ...data, ...view, kind: 'generation', outputUrl, nextActions: [next] } }
 }

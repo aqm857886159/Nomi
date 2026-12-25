@@ -37,6 +37,8 @@ const generationTransportSchema = generationCreateMcpSchema.extend({
   operationId: edit.operationId.optional(),
   shotId: edit.shotId.describe("Copy shots[].shotId."),
   patch: edit.patch.unwrap().omit(identity).extend(selection).optional(),
+}).refine(args => args.startSegment === undefined || !args.operationId, {
+  path: ["startSegment"], message: "Continue the script without operationId. Each batch creates a new draft.",
 });
 const { $schema: _dialect, ...generationInputSchema } = toRuntimeJsonSchema(generationTransportSchema);
 
@@ -68,7 +70,7 @@ export const MCP_GENERATION_TOOL_CATALOG = [
     name: "nomi_operation_plan",
     annotations: LOCAL_EDIT_ANNOTATIONS,
     title: "编辑生成草稿",
-    description: "Draft only, no charge. Copy model from nomi_read(target=models). Use {\"leaseHandle\":\"…\",\"prompt\":\"Sunrise\"}, shots or scriptText. Long briefs auto-plan shots. Edit with operationId and patch. Multi-shot edits need top-level shotId.",
+    description: "Draft only, no charge. Copy model from nomi_read(target=models). Use {\"leaseHandle\":\"…\",\"prompt\":\"Sunrise\"}, shots or scriptText. Long briefs auto-plan shots. If scriptBatch.hasMore, repeat with startSegment=scriptBatch.nextStartSegment and no operationId. Edit with operationId and patch. Multi-shot edits need top-level shotId.",
     inputSchema: generationInputSchema,
     // create（无 operationId）→ nomi_operation_create；patch（有 operationId）→ nomi_submit_generation_plan。
     method: "nomi_operation_create",

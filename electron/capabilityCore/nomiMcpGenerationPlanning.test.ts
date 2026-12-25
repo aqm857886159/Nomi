@@ -8,6 +8,7 @@ import { createMcpProtocol, type McpTransport } from "./mcpProtocol";
 import { dispatch } from "./dispatcher";
 import type { McpConnectionContext } from "./mcpConnectionContext";
 import { createGenerationPlanningHandler } from "./mcpGenerationTools";
+import { MAX_SHOTS, planStoryboardFromScript } from "./mcpStoryboardPlanner";
 import { createModuleRegistry } from "./moduleRegistry";
 import { createCatalogModuleRegistry } from "./moduleCatalogBootstrap";
 import { createProjectLeaseAuthority } from "./projectLease";
@@ -241,6 +242,91 @@ afterEach(() => {
 });
 
 describe("MCP semantic generation planning journey", () => {
+  it("advertises the optional script cursor and never routes a continuation as an edit", async () => {
+    const harness = new McpJourneyHarness(async () => { throw new Error("invalid request reached dispatch"); });
+    await harness.call(1, "initialize", { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "Codex", version: "1" } });
+    const listed = await harness.call(2, "tools/list", {});
+    const { tools } = listed.result as { tools: { name: string; inputSchema: { required: string[] } }[] };
+    const plan = tools.find(tool => tool.name === "nomi_operation_plan")!;
+    expect(plan.inputSchema).toMatchObject({ properties: {
+      startSegment: { type: "integer", description: expect.stringMatching(/1-based.*scriptBatch\.nextStartSegment/) },
+      targetDurationSeconds: { type: "number" },
+    } });
+    expect(plan.inputSchema.required).not.toContain("startSegment");
+    const invalid = await harness.call(3, "tools/call", {
+      name: plan.name, arguments: { leaseHandle: "lease", operationId: "op", scriptText: "甲。乙。", startSegment: 2 },
+    });
+    expect(invalid.result).toMatchObject({ isError: true });
+    expect(harness.invoke).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { field: "scriptText", label: "分镜", count: MAX_SHOTS, target: undefined },
+    { field: "scriptText", label: "镜头", count: MAX_SHOTS + 1, target: undefined },
+    { field: "scriptText", label: "Scene", count: 100, target: 1_003 },
+    { field: "prompt", label: "分镜", count: MAX_SHOTS + 1, target: 251 },
+  ])("plans every $field segment once through tools/call ($count segments)", async ({ field, label, count, target }) => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-mcp-script-"));
+    roots.push(root);
+    const repository = createProductionRunRepository({ projectDirResolver: () => root });
+    const service = createProductionRunService({ repository, projectRootResolver: () => root });
+    const operations = createProductionGenerationOperationStore(service);
+    const handler = createGenerationPlanningHandler(withFixedCatalog({
+      registry: videoEditableRegistry, operations, planStoryboard: planStoryboardFromScript,
+      defaultModelForTaskKind: () => ({
+        moduleId: "generation.single-shot", providerId: "video-provider", modelId: "video-model", mode: "text-to-video",
+      }),
+    }));
+    const authority = makeAuthority(root);
+    const leaseHandle = (await makeLease(authority, ["generation:create"])).token;
+    const harness = new McpJourneyHarness((method, params) => dispatch(method, params, {
+      runTask: async () => { throw new Error("planning cannot submit a job"); },
+      makeGateway: () => { throw new Error("planning cannot call providers"); },
+      productionRuns: service, origin: { host: "codex" },
+      projectSession: makeProjectSession(authority), generationPlanning: issueGenerationPlanningForTest(handler),
+    }));
+    await harness.call(1, "initialize", { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "Codex", version: "1" } });
+    const segments = Array.from({ length: count }, (_, i) => `${label} ${i + 1}`);
+    const prompts: string[] = [];
+    let startSegment: number | undefined;
+    let duration = 0;
+    for (let offset = 0; offset < count; offset += MAX_SHOTS) {
+      const frame = await harness.call(offset + 2, "tools/call", {
+        name: "nomi_operation_plan",
+        arguments: {
+          leaseHandle, [field]: segments.join("\n"),
+          ...(target ? { targetDurationSeconds: target } : {}),
+          ...(startSegment ? { startSegment } : {}),
+        },
+      });
+      const result = frame.result as {
+        isError?: boolean; content: { text: string }[];
+        structuredContent: { nomiOutcome: { operationId: string; scriptBatch: { nextStartSegment: number | null } } };
+      };
+      expect(result.isError, result.content[0].text).not.toBe(true);
+      const { operationId, scriptBatch } = result.structuredContent.nomiOutcome;
+      const shots = (await operations.read(projectIdentity.projectId, operationId))!.shots!;
+      const endSegment = Math.min(offset + MAX_SHOTS, count);
+      expect(shots).toHaveLength(endSegment - offset);
+      const hasMore = endSegment < count;
+      expect(result.structuredContent.nomiOutcome).toMatchObject({ nextActions: [hasMore ? "nomi_operation_plan" : "preview"] });
+      expect(scriptBatch).toMatchObject({
+        startSegment: prompts.length + 1, endSegment, totalSegments: count, hasMore,
+        nextStartSegment: hasMore ? endSegment + 1 : null,
+      });
+      if (hasMore) expect(result.content[0].text).toContain(`startSegment=${endSegment + 1}`);
+      else expect(result.content[0].text).not.toContain("startSegment=");
+      startSegment = scriptBatch.nextStartSegment ?? undefined;
+      for (const { shotId, candidate } of shots) {
+        expect(shotId).toBe(`shot-${prompts.length + 1}`);
+        prompts.push(candidate.prompt);
+        duration += Number(candidate.parameters.duration ?? 0);
+      }
+    }
+    expect(prompts).toEqual(segments);
+    if (target) expect(duration).toBe(target);
+  });
+
   it.each([
     "开场镜头，联系手机 13812345678，邮箱 creator@example.com，参考图 https://example.com/ref.png?key=abc123def456，气氛关键词 token: 夜景，慢推。",
     "Opening shot, phone 13812345678, email creator@example.com, reference https://example.com/ref.png?key=abc123def456, mood token: night, slow push.",
