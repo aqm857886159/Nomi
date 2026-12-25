@@ -10,10 +10,12 @@
     "canvas": "用生产组件画的中英、明暗 16 张，preview 里是其中 6 张；没有另外的画布稿"
   },
   "artboards": [
-    "four",
-    "whole",
-    "changed",
-    "edge"
+    "four-zh-light",
+    "four-en-dark",
+    "whole-zh-light",
+    "changed-zh-light",
+    "changed-en-dark",
+    "edge-zh-light"
   ],
   "designIntent": "模型在画布文字卡里写的时候，创作者的原文一直在、照样能改。写完才并进去；没并进去的字不丢，点「看结果」就能看、能复制。",
   "priorArt": [
