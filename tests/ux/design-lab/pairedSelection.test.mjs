@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'vitest'
-import { affectedTiles, checkSelection, tilesByFile } from './pairedSelection.mjs'
+import { affectedTiles, checkSelection, partitionTiles, tilesByFile, tilesForPart } from './pairedSelection.mjs'
 
 const modules = {
   'index.ts': ['one.tsx', 'two.tsx', 'shell.tsx'],
@@ -55,4 +55,28 @@ test('a report cannot silently reuse another head or lose tiles through bad part
   assert.equal(check({}).tiles.length, 1)
   for (const changes of [{ head: 'other' }, { commit: 'other' }, { parts: 0 }, { tiles: [] },
     { tiles: ['a/one', 'a/one'] }, { tiles: ['../outside'] }, { tiles: ['a/two/b'] }]) assert.throws(() => check(changes))
+})
+
+test('schedule the expensive states first, use the median for new states and keep a single partition plan', () => {
+  const times = { 'a/1': 10, 'a/2': 8, 'a/3': 6, 'a/4': 4, 'a/5': 2 }
+  const tiles = [...Object.keys(times), 'a/new']
+  const shards = partitionTiles(tiles, times)
+  assert.deepEqual(shards, [['a/1'], ['a/2'], ['a/3', 'a/4'], ['a/new', 'a/5']])
+  assert.deepEqual(partitionTiles(tiles.toReversed(), times), shards)
+  const plan = { head: 'new', commit: 'old', tiles, parts: 4, shards }
+  assert.deepEqual(tilesForPart(checkSelection(plan, 'new', 'old'), '4'), ['a/new', 'a/5'])
+  assert.throws(() => tilesForPart(plan, '5'), /shard/)
+  const check = entries => checkSelection({ ...plan, shards: entries }, 'new', 'old')
+  for (const changed of [undefined, [], shards.slice(0, 3), [[], ...shards.slice(1)],
+    [...shards.slice(0, 3), ['a/1', 'a/5']], [...shards.slice(0, 3), ['a/wrong', 'a/5']]]) {
+    assert.throws(() => check(changed), /shard/)
+  }
+})
+
+test('Tailwind inputs outside the app graph apply globally, even when one screen imports a token directly', () => {
+  const cssOwner = tilesByFile(modules, states, ['view.tsx'])
+  for (const input of ['tailwind.config.ts', 'view.tsx']) {
+    assert.deepEqual(affectedTiles([input], before, cssOwner).tiles, ['a/one', 'a/other', 'b/two'])
+  }
+  assert.deepEqual(affectedTiles(['one.tsx'], before, cssOwner).tiles, ['a/one', 'a/other'])
 })

@@ -7,11 +7,12 @@ import path from 'node:path'
 import { spawn, spawnSync } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
 import { LAB_SCREEN_IDS, pendingApprovalScreens, readCalibration, readLabStates, REPO_ROOT } from './labStates.mjs'
-import { affectedTiles, checkSelection, labGraph } from './pairedSelection.mjs'
+import { affectedTiles, checkSelection, labGraph, medianMs, partitionTiles, tilesForPart } from './pairedSelection.mjs'
+import { lockId, preparedLab } from './pairedRuntime.mjs'
 import { labChildEnv } from './labServer.mjs'
 import { cleanupTestTemp, makeTempDir } from '../../../scripts/_test-temp.mjs'
 import { collectDiffImages, formatLabFailure, triageLabRun } from './failureTriage.mjs'
-import { pairTolerance, currentRunnerIdentity, decideVisualMode, isCiEnvironment, inPairShard, visualVerdict } from './visualMode.mjs'
+import { pairTolerance, currentRunnerIdentity, decideVisualMode, isCiEnvironment, visualVerdict } from './visualMode.mjs'
 
 export function cacheKey(inputs) {
   return crypto.createHash('sha256').update(JSON.stringify(inputs)).digest('hex')
@@ -47,7 +48,7 @@ function browserVersionOf(root) {
   return result.stdout
 }
 
-export async function withBaselineSource({ repoRoot, commit, tempRoot, git = gitCommand, paired = false }, render) {
+export async function withBaselineSource({ repoRoot, commit, tempRoot, git = gitCommand, paired = false, preparing, buildRoot }, render) {
   const container = fs.mkdtempSync(path.join(tempRoot, 'source-'))
   const source = path.join(container, 'repo')
   let added = false
@@ -56,17 +57,23 @@ export async function withBaselineSource({ repoRoot, commit, tempRoot, git = git
   try {
     git(repoRoot, ['worktree', 'add', '--detach', source, commit])
     added = true
-    const sameLock = fs.readFileSync(path.join(repoRoot, 'pnpm-lock.yaml')).equals(fs.readFileSync(path.join(source, 'pnpm-lock.yaml')))
-    if (sameLock) {
-      fs.symlinkSync(path.join(repoRoot, 'node_modules'), modules, process.platform === 'win32' ? 'junction' : 'dir')
+    const lock = lockId(source)
+    const donor = [repoRoot, buildRoot].find(root => root && lockId(root) === lock)
+    if (donor) {
+      fs.symlinkSync(path.join(donor, 'node_modules'), modules, process.platform === 'win32' ? 'junction' : 'dir')
       linked = true
+    } else if (paired?.prepared) {
+      // The capture archive only contains preview dependencies, never build tools.
+      paired.prepared.restoreDependencies(source)
     } else {
       const installed = await runCommand('pnpm', ['install', '--frozen-lockfile'], source)
       if (installed.code !== 0) throw new Error('基准依赖安装失败')
+      preparing?.saveDependencies(source)
     }
     // Old revisions skip pending screens. Use this dispatch's spec in BOTH detached trees.
     // Their app, registry, build and server stay at their own revision.
     if (paired) {
+      paired.prepared?.restoreBundle(source, commit)
       for (const name of ['design-lab.visual.spec.mjs', 'visualMode.mjs']) {
         const file = path.join('tests/ux/design-lab', name)
         fs.copyFileSync(path.join(repoRoot, file), path.join(source, file))
@@ -81,13 +88,17 @@ export async function withBaselineSource({ repoRoot, commit, tempRoot, git = git
   }
 }
 
-export function localConfigSource({ sourceRoot, snapshots, results, report, calibration, unstable = [] }) {
+export function localConfigSource({ sourceRoot, snapshots, results, report, calibration, unstable = [], prebuilt = false }) {
   const file = (name) => path.join(sourceRoot, 'tests/ux/design-lab', name)
   const excluded = unstable.map((name) => {
     const [screen, state] = name.split('/')
     return `design lab · ${screen} 状态 ${state} ·`.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   })
-  return `import base from ${JSON.stringify(pathToFileURL(file('playwright.config.mjs')).href)}\nexport default { ...base,
+  return `import base from ${JSON.stringify(pathToFileURL(file('playwright.config.mjs')).href)}\n${prebuilt ? `
+const preview = base.webServer.command.split(' && ').at(-1)
+if (!preview.startsWith('npx vite preview ')) throw new Error('Unrecognized lab preview command')
+base.webServer.command = preview.replace('npx vite preview ', 'node node_modules/vite/bin/vite.js preview ')
+` : ''}export default { ...base,
   testDir: ${JSON.stringify(path.dirname(file('playwright.config.mjs')))},
   ...(process.env.NOMI_LAB_PAIR_FILE && { fullyParallel: true, workers: 2, updateSnapshots: 'missing' }),
   globalSetup: ${JSON.stringify(file('labOwnershipSetup.mjs'))},
@@ -117,6 +128,7 @@ export function readRelativeReport(report, { baseline, unstable = [], paired }) 
         if (name) {
           if (current.has(name)) throw new Error(`重复登记视觉格：${name}`)
           current.add(name)
+          if (paired?.times && result?.duration > 0) (paired.times[name] ??= []).push(result.duration)
         }
         const errors = result?.errors ?? []
         const diff = result?.attachments?.find(attachment => attachment.path?.endsWith('-diff.png'))?.path
@@ -184,7 +196,7 @@ async function runCommand(command, args, cwd, env = process.env) {
 
 async function render({ sourceRoot, snapshots, results, report, configDir, calibration, update = false, unstable, screen, paired }) {
   const config = path.join(configDir, 'playwright.local.config.mjs')
-  fs.writeFileSync(config, localConfigSource({ sourceRoot, snapshots, results, report, calibration, unstable }))
+  fs.writeFileSync(config, localConfigSource({ sourceRoot, snapshots, results, report, calibration, unstable, prebuilt: Boolean(paired?.prepared) }))
   fs.rmSync(report, { force: true })
   const cli = createRequire(path.join(sourceRoot, 'package.json')).resolve('@playwright/test/cli')
   const result = await runCommand(process.execPath, [cli, 'test', '-c', config, ...(update ? ['--update-snapshots'] : [])], sourceRoot, {
@@ -223,8 +235,8 @@ function pruneCache(root, keep) {
   for (const entry of entries.filter((entry) => entry.dir !== keep).slice(3)) fs.rmSync(entry.dir, { recursive: true, force: true })
 }
 
-export function pairedPass(json, baseline, { registered = baseline, captured, invalid = [], actuals = new Map() } = {}) {
-  const paired = { recording: Boolean(captured), invalid: new Set(invalid), actuals }
+export function pairedPass(json, baseline, { registered = baseline, captured, invalid = [], actuals = new Map(), times } = {}) {
+  const paired = { recording: Boolean(captured), invalid: new Set(invalid), actuals, times }
   const summary = readRelativeReport(json, { baseline, paired })
   const { failures, observed } = summary
   const expected = new Set(registered)
@@ -258,6 +270,7 @@ async function registeredTiles(sourceRoot, selected) {
 
 export async function runLocalRelative({ repoRoot, runner, calibration, resultsDir, screen, paired }) {
   const started = Date.now()
+  const times = Object.create(null)
   const resultDir = path.join(repoRoot, 'outputs/design-lab')
   fs.mkdirSync(resultDir, { recursive: true })
   const packet = paired && path.join(resultDir, 'parts', process.env.NOMI_LAB_SHARD || '1')
@@ -309,7 +322,7 @@ export async function runLocalRelative({ repoRoot, runner, calibration, resultsD
         const baseline = snapshotNames(snapshots)
         if (paired) {
           // 按被测提交的清单核名。参照格出错仍打开候选，双方都看不到的格也必须报红。
-          const reference = registered.length ? pairedPass(recorded, registered, { captured: baseline }) : { failures: [] }
+          const reference = registered.length ? pairedPass(recorded, registered, { captured: baseline, times }) : { failures: [] }
           manifest = { identity, baseline: registered, reference }
           return
         }
@@ -346,7 +359,7 @@ export async function runLocalRelative({ repoRoot, runner, calibration, resultsD
             continue
           }
           const json = await compare(sourceRoot, path.join(resultsDir, String(pass)), path.join(resultDir, `pass-${pass}.json`))
-          const run = pairedPass(json, baseline, { registered, invalid, actuals })
+          const run = pairedPass(json, baseline, { registered, invalid, actuals, times })
           for (const item of run.failures) console.error(`Pass ${pass} failed: ${item.name} — ${item.reason}`)
           runs.push(run)
           console.log(`${commit} → ${paired.head} [${pass}/${paired.passes}]: ${run.compared} compared, ${run.changed.length} changed`)
@@ -388,6 +401,7 @@ export async function runLocalRelative({ repoRoot, runner, calibration, resultsD
         shard: Number(process.env.NOMI_LAB_SHARD || 1), parts: paired.parts, selected: [...paired.selected],
         baseCommit: commit, headCommit: paired.head, runner, browser: browserVersion,
         tolerance: pairTolerance, baseline, reference, runs, elapsedMs: Date.now() - started,
+        durationMs: Object.fromEntries(Object.entries(times).map(([name, values]) => [name, medianMs(values)])),
       }
       fs.writeFileSync(resultFile, `${JSON.stringify(summary, null, 2)}\n`)
       return incomplete ? 1 : paired.collect ? 0 : verdict.exitCode
@@ -421,13 +435,30 @@ export async function planSelection(pair) {
   }
   const scratch = makeTempDir('lab-selection-')
   try {
-    const graph = (sha) => withBaselineSource({ repoRoot: REPO_ROOT, commit: sha, tempRoot: scratch }, labGraph)
-    const base = await graph(pair.commit)
-    const head = pair.head === pair.commit ? base : await graph(pair.head)
+    const preparing = preparedLab(REPO_ROOT)
+    const options = { repoRoot: REPO_ROOT, tempRoot: scratch, preparing }
+    const graph = async (source, sha) => {
+      const result = await labGraph(source)
+      preparing.saveBundle(source, sha)
+      return result
+    }
+    // Historical pairs can share a lock different from the dispatcher. Keep the
+    // first full install alive for the second build, then remove both trees.
+    const [base, head] = await withBaselineSource({ ...options, commit: pair.commit }, async buildRoot => {
+      const before = await graph(buildRoot, pair.commit)
+      if (pair.head === pair.commit) return [before, before]
+      const after = await withBaselineSource({ ...options, commit: pair.head, buildRoot }, source => graph(source, pair.head))
+      return [before, after]
+    })
     const selected = head === base ? { tiles: [...base.all].sort(), parts: 4 } : affectedTiles(files, base, head)
+    if (selected.parts === 4) {
+      selected.shards = partitionTiles(selected.tiles)
+      preparing.saveDependencies(REPO_ROOT)
+      preparing.saveReview()
+    }
     const added = selected.tiles.filter(name => !base.all.has(name))
     const removed = selected.tiles.filter(name => !head.all.has(name))
-    return checkSelection({ ...pair, ...selected, added, removed }, pair.head, pair.commit)
+    return checkSelection({ ...pair, ...selected, added, removed, artifacts: preparing.hashes }, pair.head, pair.commit)
   } finally {
     cleanupTestTemp(scratch)
   }
@@ -452,10 +483,10 @@ if (import.meta.main) {
     const plan = checkSelection(JSON.parse(fs.readFileSync(filename, 'utf8')), pair.head, pair.commit)
     const shard = process.env.NOMI_LAB_SHARD
     if (plan.parts !== (shard ? 4 : 1)) throw new Error('Wrong number of shards for this run')
-    const selected = new Set(plan.tiles.filter(name => inPairShard(name, shard)))
+    const selected = new Set(tilesForPart(plan, shard))
     process.exitCode = await runLocalRelative({
       repoRoot: REPO_ROOT, runner, calibration: readCalibration(), resultsDir: path.join(REPO_ROOT, 'test-results'),
-      paired: { ...pair, parts: plan.parts, selected, collect: process.argv.includes('--capture') },
+      paired: { ...pair, parts: plan.parts, selected, prepared: preparedLab(REPO_ROOT, plan.artifacts), collect: process.argv.includes('--capture') },
     })
   }
 }

@@ -1,14 +1,16 @@
 // Work from Vite's resolved module ids. A registry module is the smallest safe
 // entry point, including states that come through the same shared factory.
 import fs from 'node:fs'
+import { execFileSync } from 'node:child_process'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 import { pathToFileURL } from 'node:url'
+import timings from './tile-duration-ms.json' with { type: 'json' }
 
 const fileName = id => id.replaceAll('\\', '/').split('?')[0]
-const globalInputs = /^(?:public\/|src\/(?:styles|theme)\/|src\/design\/tokens\.|design-lab\.html$|vite\.config\.|pnpm-lock\.yaml$|package\.json$|scripts\/build-tailwind\.|tests\/ux\/design-lab\/(?:vite\.lab\.config|labStates|labPage)\.)|\.(?:css|woff2?|ttf|otf)$/i
+const globalInputs = /^(?:public\/|src\/(?:styles|theme)\/|src\/design\/tokens\.|design-lab\.html$|(?:vite|tailwind)\.config\.|pnpm-lock\.yaml$|package\.json$|scripts\/build-tailwind\.|tests\/ux\/design-lab\/(?:vite\.lab\.config|labStates|labPage)\.)|\.(?:css|woff2?|ttf|otf)$/i
 
-export function tilesByFile(modules, states) {
+export function tilesByFile(modules, states, styleInputs = []) {
   const all = new Set()
   const owners = new Map()
   const bundled = new Set(Object.keys(modules).map(fileName))
@@ -32,7 +34,7 @@ export function tilesByFile(modules, states) {
     }
   }
   if (!all.size) throw new Error('Empty lab registry')
-  return { all, owners, bundled }
+  return { all, owners, bundled, styles: new Set(styleInputs.map(fileName)) }
 }
 
 export function affectedTiles(files, base, head) {
@@ -44,7 +46,7 @@ export function affectedTiles(files, base, head) {
     }
     for (const file of files.map(fileName)) {
       // The lab shell and global assets can change pixels outside any registry.
-      const common = globalInputs.test(file) || (side.bundled.has(file) && !side.owners.has(file))
+      const common = globalInputs.test(file) || side.styles.has(file) || (side.bundled.has(file) && !side.owners.has(file))
       for (const tile of common ? side.all : side.owners.get(file) ?? []) selection.add(tile)
     }
   }
@@ -56,7 +58,10 @@ export function affectedTiles(files, base, head) {
 // revisions where the selection helper did not yet exist.
 export async function labGraph(root) {
   const from = createRequire(path.join(root, 'package.json'))
-  const { build } = await import(pathToFileURL(from.resolve('vite')).href)
+  const { build, loadConfigFromFile } = await import(pathToFileURL(from.resolve('vite')).href)
+  // Tailwind generates a public stylesheet before Vite starts. Its imported
+  // token files can affect every state even if only one component imports them.
+  const css = await loadConfigFromFile({ command: 'build', mode: 'production' }, path.join(root, 'tailwind.config.ts'), root)
   const lab = path.join(root, 'tests/ux/design-lab')
   const { LAB_SCREENS, parseLabStateFile } = await import(pathToFileURL(path.join(lab, 'labStates.mjs')).href)
   const idOf = id => id.startsWith(root.replaceAll('\\', '/') + '/') ? id.slice(root.length + 1) : id
@@ -69,10 +74,11 @@ export async function labGraph(root) {
       states[fileName(path.relative(root, source))] = entries.map(state => screen + '/' + state.id)
     }
   }
+  execFileSync(process.execPath, ['scripts/build-tailwind.mjs'], { cwd: root, stdio: 'inherit' })
   await build({
     root,
     configFile: path.join(lab, 'vite.lab.config.mjs'),
-    build: { write: false, minify: false, reportCompressedSize: false },
+    build: { reportCompressedSize: false },
     plugins: [{
       name: 'collect-lab-dependencies',
       generateBundle() {
@@ -83,7 +89,33 @@ export async function labGraph(root) {
       },
     }],
   })
-  return tilesByFile(modules, states)
+  return tilesByFile(modules, states, css.dependencies.map(file => path.relative(root, file)))
+}
+
+export function medianMs(values) {
+  const all = [...values].sort((a, b) => a - b)
+  return Math.round((all[Math.floor((all.length - 1) / 2)] + all[Math.floor(all.length / 2)]) / 2)
+}
+
+// Compute one plan for the union. New and removed states cannot move peers
+// between the reference and the reruns. Times come from prior Playwright runs.
+export function partitionTiles(tiles, measured = timings) {
+  const median = medianMs(Object.values(measured))
+  const cost = name => measured[name] ?? median
+  const loads = [0, 0, 0, 0]
+  const shards = loads.map(() => [])
+  for (const name of [...tiles].sort().sort((a, b) => cost(b) - cost(a))) {
+    const index = loads.indexOf(Math.min(...loads))
+    shards[index].push(name)
+    loads[index] += cost(name)
+  }
+  return shards
+}
+
+export function tilesForPart(plan, shard) {
+  if (plan.parts === 1 && !shard) return plan.tiles
+  if (plan.parts !== 4 || !/^[1-4]$/.test(shard)) throw new Error('Expected lab shard 1–4')
+  return plan.shards[Number(shard) - 1]
 }
 
 const tileName = /^[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+$/
@@ -95,5 +127,11 @@ export function checkSelection(plan, head, base) {
     new Set(plan.tiles).size !== plan.tiles.length) throw new Error('Invalid lab selection')
   if (!([1, 4].includes(plan.parts) && plan.tiles.length || plan.parts === 0 && !plan.tiles.length))
     throw new Error('Inconsistent lab partitions')
+  if (plan.parts === 4) {
+    const remaining = new Set(plan.tiles)
+    if (!Array.isArray(plan.shards) || plan.shards.length !== 4 ||
+      plan.shards.some(names => !Array.isArray(names) || !names.length || names.some(name => !remaining.delete(name))) ||
+      remaining.size) throw new Error('Invalid lab shard coverage')
+  }
   return plan
 }

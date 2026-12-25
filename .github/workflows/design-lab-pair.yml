@@ -51,8 +51,7 @@ jobs:
       - &containerGit
         name: Trust the checked-out workspace inside the browser container
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
-      - &pnpm
-        uses: pnpm/action-setup@v6
+      - uses: pnpm/action-setup@v6
         with:
           version: 10.8.1
       - &node
@@ -60,10 +59,8 @@ jobs:
         with:
           node-version: 24
           package-manager-cache: false
-      - &cache
-        uses: ./.github/actions/cache-external-downloads
-      - &install
-        name: Install the lockfile
+      - uses: ./.github/actions/cache-external-downloads
+      - name: Install the lockfile
         run: pnpm install --frozen-lockfile
       - id: plan
         name: Resolve both lab graphs
@@ -75,13 +72,33 @@ jobs:
           path: outputs/design-lab/selection.json
           if-no-files-found: error
           retention-days: 7
+      - uses: actions/upload-artifact@v7
+        if: steps.plan.outputs.parts == '4'
+        with:
+          name: lab-prepared
+          path: |
+            outputs/lab-prepared/lab-*.tar
+            outputs/lab-prepared/runtime-*.tar
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 1
+      - uses: actions/upload-artifact@v7
+        if: steps.plan.outputs.parts == '4'
+        with:
+          name: lab-review-runtime
+          path: outputs/lab-prepared/review.tar
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 1
       - &runtime
         name: Check the pinned browser and package index
         if: steps.plan.outputs.parts == '1' || env.NOMI_LAB_SHARD != ''
         timeout-minutes: 2
         run: |
           set -euo pipefail
-          ln -s /ms-playwright "$PLAYWRIGHT_BROWSERS_PATH"
+          if [[ "$PLAYWRIGHT_BROWSERS_PATH" != /ms-playwright ]]; then
+            ln -s /ms-playwright "$PLAYWRIGHT_BROWSERS_PATH"
+          fi
           node --input-type=module -e "import { chromium } from 'playwright'; import fs from 'node:fs'; fs.accessSync(chromium.executablePath())"
           apt-get update -qq
       - &fonts
@@ -115,6 +132,7 @@ jobs:
             outputs/design-lab/*-overview.png
             outputs/design-lab/changes.json
             outputs/design-lab/selection.json
+            outputs/design-lab/tile-duration-ms.json
             outputs/design-lab/parts/
           retention-days: 7
           if-no-files-found: error
@@ -143,18 +161,22 @@ jobs:
         part: [1, 2, 3, 4]
     env:
       NOMI_LAB_SHARD: ${{ matrix.part }}
+      PLAYWRIGHT_BROWSERS_PATH: /ms-playwright
     steps:
       - *checkout
       - *containerGit
-      - *pnpm
       - *node
-      - *cache
-      - *install
       - &download
         uses: actions/download-artifact@v7
         with:
           name: lab-selection
           path: outputs/design-lab
+      - uses: actions/download-artifact@v7
+        with:
+          name: lab-prepared
+          path: outputs/lab-prepared
+      - name: Restore matching capture dependencies
+        run: node tests/ux/design-lab/pairedRuntime.mjs --capture
       - *runtime
       - *fonts
       - *capture
@@ -176,11 +198,14 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - *pnpm
       - *node
-      - *cache
-      - *install
       - *download
+      - uses: actions/download-artifact@v7
+        with:
+          name: lab-review-runtime
+          path: outputs/lab-prepared
+      - name: Restore review dependencies
+        run: node tests/ux/design-lab/pairedRuntime.mjs --review
       - uses: actions/download-artifact@v7
         with:
           pattern: lab-part-*

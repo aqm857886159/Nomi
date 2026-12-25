@@ -599,6 +599,19 @@ test('the Design Lab trial selects once, captures small changes in place and gat
     assert.equal(job.steps[0].with['persist-credentials'], false)
     assert.equal(job.steps[1].run, 'git config --global --add safe.directory "$GITHUB_WORKSPACE"')
   }
+  assert.deepEqual([select, split, review].map(job => runCommands(job).filter(cmd => cmd.includes('pnpm install')).length), [1, 0, 0])
+  for (const [job, artifact, mode] of [[split, 'lab-prepared', '--capture'], [review, 'lab-review-runtime', '--review']]) {
+    const upload = select.steps.find(step => step.with?.name === artifact)
+    assert.equal(upload.if, "steps.plan.outputs.parts == '4'")
+    assert.equal(upload.with['if-no-files-found'], 'error')
+    assert.ok(upload.with.path.trim().split('\n').every(file => /^outputs\/lab-prepared\/[\w*-]+\.tar$/.test(file)))
+    const download = job.steps.findIndex(step => step.with?.name === artifact)
+    assert.ok(download >= 0)
+    assert.equal(job.steps[download].uses, 'actions/download-artifact@v7')
+    const restore = job.steps.findIndex(step => step.run === 'node tests/ux/design-lab/pairedRuntime.mjs ' + mode)
+    const use = job.steps.findIndex(step => /localRelative.mjs --capture|relativeReview.mjs/.test(step.run))
+    assert.ok(download < restore && restore < use)
+  }
   for (const job of [select, review]) assert.ok(runCommands(job).some(command => command.includes('relativeReview.mjs')))
 })
 

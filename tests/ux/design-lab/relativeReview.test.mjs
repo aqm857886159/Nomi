@@ -5,7 +5,7 @@ import { createCanvas, loadImage } from '@napi-rs/canvas'
 import { test } from 'vitest'
 import { makeTempDir } from '../../../scripts/_test-temp.mjs'
 import { collectReview, writeReview } from './relativeReview.mjs'
-import { inPairShard } from './visualMode.mjs'
+import { partitionTiles } from './pairedSelection.mjs'
 
 const commit = 'a'.repeat(40), head = 'b'.repeat(40)
 const plan = { commit, head, passes: 1, parts: 1, tiles: ['sheet/a', 'sheet/b', 'sheet/c', 'sheet/d'], added: ['sheet/c'], removed: ['sheet/d'] }
@@ -42,9 +42,9 @@ test('same counts cannot conceal missing tiles, stale files, relaxed tolerances 
 
 test('all four partitions must agree on the browser and account for every pass', () => {
   const tiles = Array.from({ length: 164 }, (_, i) => 'panel/t' + i)
-  const self = { ...plan, head: commit, tiles, passes: 5, parts: 4, added: [], removed: [] }
+  const self = { ...plan, head: commit, tiles, shards: partitionTiles(tiles), passes: 5, parts: 4, added: [], removed: [] }
   const parts = [1, 2, 3, 4].map(shard => {
-    const selected = tiles.filter(name => inPairShard(name, String(shard)))
+    const selected = self.shards[shard - 1]
     const pass = { ...run, changed: [], added: [], removed: [], compared: selected.length }
     return { ...part, selected, baseline: selected, headCommit: commit, parts: 4, shard, runs: Array(5).fill(pass) }
   })
@@ -73,7 +73,10 @@ test('many changes yield one overview per screen with the original on the left, 
       fs.writeFileSync(file(name, side), png)
     }
   }
+  packet.durationMs = { 'sheet/tile0': 2073, 'panel/tile1': 891, 'not/selected': 1 }
   assert.equal(await writeReview(dir, state, [packet]), 61)
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, 'tile-duration-ms.json'), 'utf8')),
+    { 'panel/tile1': 891, 'sheet/tile0': 2073 })
   const html = fs.readFileSync(path.join(dir, 'index.html'), 'utf8')
   assert.equal(html.match(/-overview.png" alt/g).length, 2)
   assert.equal(html.match(/<h3>/g).length, 61)

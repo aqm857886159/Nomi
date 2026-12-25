@@ -3,8 +3,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
 import { createCanvas, loadImage } from '@napi-rs/canvas'
-import { checkSelection } from './pairedSelection.mjs'
-import { inPairShard, pairTolerance } from './visualMode.mjs'
+import { checkSelection, tilesForPart } from './pairedSelection.mjs'
+import { pairTolerance } from './visualMode.mjs'
 
 const read = file => JSON.parse(fs.readFileSync(file, 'utf8'))
 function sameNames(observed, wanted, label) {
@@ -33,7 +33,7 @@ export function collectReview(plan, parts) {
       part.parts !== plan.parts || part.runner?.platform !== 'linux' || !browser || part.browser !== browser ||
       part.tolerance?.threshold !== pairTolerance.threshold || part.tolerance?.maxDiffPixels !== pairTolerance.maxDiffPixels ||
       part.reference?.failures?.length !== 0 || part.runs?.length !== plan.passes) throw new Error('Incomplete or mismatched visual evidence')
-    const expected = plan.tiles.filter(name => inPairShard(name, plan.parts === 1 ? undefined : String(part.shard)))
+    const expected = tilesForPart(plan, plan.parts === 1 ? undefined : part.shard)
     const before = expected.filter(name => !added.has(name))
     const both = before.filter(name => !removed.has(name))
     sameNames(part.selected, expected, 'selected tiles')
@@ -98,6 +98,9 @@ div{display:grid;gap:16px;grid-template-columns:1fr 1fr}a{color:#17609b}code{use
 
 export async function writeReview(dir, plan, parts) {
   const rows = collectReview(plan, parts)
+  const measured = Object.assign({}, ...parts.map(part => part.durationMs))
+  const timings = Object.fromEntries(plan.tiles.filter(name => measured[name] > 0).sort().map(name => [name, measured[name]]))
+  fs.writeFileSync(path.join(dir, 'tile-duration-ms.json'), JSON.stringify(timings, null, 2) + '\n')
   const changed = rows.filter(row => row.kind === 'changed').length
   const title = plan.tiles.length + ' 格 · 变化 ' + changed + ' · 新增 ' + plan.added.length + ' · 移除 ' + plan.removed.length
   const html = ['<!doctype html><html lang="zh"><meta charset="utf-8"><title>画面对照</title><style>' + style + '</style>',
