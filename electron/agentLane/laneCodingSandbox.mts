@@ -29,6 +29,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { asarUnpackedJoin } from '../shared/asarUnpackedPath.js';
 import type { LaneSandboxInactiveCode } from '../shared/agentLane/laneContracts.js';
+import { workspaceNomiDir } from '../workspace/workspacePaths.js';
 
 /** pi 的 `BashOperations` 结构镜像（只镜像我们要实现的那一个方法，不 import 它的类型进 CJS 侧）。 */
 export interface LaneBashOperations {
@@ -100,7 +101,9 @@ export function sandboxPolicyFor(input: {
     ],
     // `.env` 与私钥即使在项目里也不许写——覆盖它们是「悄悄换掉一个凭据」，
     // 而那件事没有任何创作理由（形状照 pi 示例的 `denyWrite`，清单是我们的）。
-    denyWrite: ['.env', '.env.*', '*.pem', '*.key', '.git/config', '.git/hooks'],
+    // `.nomi` 是 Nomi 自己存的工程文件、备份、会话和生成记录。应用开着时从外面改它，
+    // 要么被下一次保存盖掉，要么把刚做的盖掉；改项目只走工具（2026-12-25 真项目上发生过）。
+    denyWrite: ['.env', '.env.*', '*.pem', '*.key', '.git/config', '.git/hooks', workspaceNomiDir(projectDir)],
     allowedDomains: input.allowedDomains ?? [],
   };
 }

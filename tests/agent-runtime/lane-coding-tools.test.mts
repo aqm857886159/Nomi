@@ -8,7 +8,7 @@
 //   ⑤ 沙箱不可用时自动放行整档消失（阳性对照住在 codingCommandPolicy.test.ts）。
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test, type TestContext } from 'node:test';
@@ -113,6 +113,33 @@ test('read 工具真的读不到项目外的文件（走 pi 的工具，不是�
     () => read.execute('c2', { path: '/etc/passwd' } as never, signal),
     /outside this project/,
   );
+});
+
+test('write / edit 改不到 Nomi 自己存的工程数据，别的项目文件照常能写', async (t) => {
+  const dir = await projectDir(t);
+  await mkdir(path.join(dir, '.nomi'), { recursive: true });
+  const projectFile = path.join(dir, '.nomi', 'project.json');
+  await writeFile(projectFile, 'saved by Nomi', 'utf8');
+  const tools = await createLaneCodingTools({
+    projectDir: dir,
+    sandbox: { active: true, operations: localOperations, close: async () => undefined },
+    bashTimeoutMs: 5_000,
+    factories: await loadPiCodingToolFactories(),
+  });
+  const call = (name: string, args: object) =>
+    tools.find((tool) => tool.name === name)!.execute(`c-${name}`, args as never, new AbortController().signal);
+
+  await call('write', { path: 'notes/plan.txt', content: 'ok' });
+  assert.equal(await readFile(path.join(dir, 'notes/plan.txt'), 'utf8'), 'ok');
+  assert.match(JSON.stringify(await call('read', { path: '.nomi/project.json' })), /saved by Nomi/);
+
+  await assert.rejects(() => call('write', { path: '.nomi/project.json', content: 'x' }), /saved by Nomi itself/);
+  await assert.rejects(() => call('write', { path: 'notes/../.nomi/new/file.json', content: 'x' }), /saved by Nomi itself/);
+  await assert.rejects(
+    () => call('edit', { path: '.nomi/project.json', edits: [{ oldText: 'saved', newText: 'changed' }] }),
+    /saved by Nomi itself/,
+  );
+  assert.equal(await readFile(projectFile, 'utf8'), 'saved by Nomi');
 });
 
 // ── ② env 里的 key 不出现在子进程 ────────────────────────────────────────
@@ -473,6 +500,21 @@ test('沙箱在 OS 层真的挡住 ~/.ssh 与出网（macOS 实跑；其他平�
   const inside = await run('cat inside.txt && echo written > out.txt && cat out.txt');
   assert.match(inside.output, /hello/, '项目内读被拒了——那这套沙箱配置本身是坏的');
   assert.match(inside.output, /written/, '项目内写被拒了');
+
+  // 2026-12-25 真项目上发生过的两条：直接改写工程文件、再拿旧备份盖回去，都没问过人。
+  await mkdir(path.join(dir, '.nomi'), { recursive: true });
+  const projectFile = path.join(dir, '.nomi', 'project.json');
+  await writeFile(projectFile, 'saved by Nomi', 'utf8');
+  assert.match((await run('cat .nomi/project.json')).output, /saved by Nomi/, '读工程文件不该被挡');
+  for (const command of [
+    `python3 -c "open('.nomi/project.json','w').write('changed')"`,
+    'cp inside.txt .nomi/project.json',
+    'mv .nomi .nomi-old',
+    'rm -rf .nomi',
+  ]) {
+    await run(command);
+    assert.equal(await readFile(projectFile, 'utf8'), 'saved by Nomi', `命令改到了工程文件：${command}`);
+  }
 
   const ssh = await run('ls ~/.ssh 2>&1 | head -2');
   assert.match(ssh.output, /Operation not permitted|No such file/, `~/.ssh 没被 OS 层挡住：${ssh.output}`);
