@@ -118,66 +118,8 @@ const recordYielded = (notes: Notes, item: Item, own: Item) => {
   if (lengthOf(item) < lengthOf(own)) notes.yielded.set(item.id, 'shortened')
   else if ((item.startFrame !== own.startFrame || item.endFrame !== own.endFrame) && !notes.yielded.has(item.id)) notes.yielded.set(item.id, 'moved')
 }
-/** 通用按镜重算快路径：仅当 `!time` 且部分镜头只改起止帧时只重算落在改动区间里的字幕（复用 `fitCaption`）；任一少见情况返回 `null` 交回 `followShots`。 */
-function followChangedShots(before: TimelineState, after: TimelineState, notes: Notes): TimelineState | null {
-  if (before.textClips !== after.textClips || before.tracks.length !== after.tracks.length) return null
-  const changedShots: { old: TimelineClip; now: TimelineClip }[] = []
-  for (let ti = 0; ti < after.tracks.length; ti += 1) {
-    const [oldTrack, newTrack] = [before.tracks[ti]!, after.tracks[ti]!]
-    if (oldTrack.id !== newTrack.id || oldTrack.type !== newTrack.type) return null
-    if (newTrack === oldTrack) continue
-    if (oldTrack.clips.length !== newTrack.clips.length) return null
-    for (let ci = 0; ci < newTrack.clips.length; ci += 1) {
-      const [oldClip, newClip] = [oldTrack.clips[ci]!, newTrack.clips[ci]!]
-      if (newClip === oldClip) continue
-      if (oldClip.id !== newClip.id || oldClip.type !== newClip.type) return null
-      if (oldClip.startFrame === newClip.startFrame && oldClip.endFrame === newClip.endFrame) continue
-      if (oldClip.type === 'audio') return null
-      changedShots.push({ old: oldClip, now: newClip })
-    }
-  }
-  if (changedShots.length === 0) return after
-  let hasOverlappingImage = false
-  for (const track of before.tracks) for (const clip of track.clips) {
-    if (clip.type === 'video') continue
-    const len = lengthOf(clip)
-    for (const shot of changedShots) {
-      if (clip.type === 'image' && overlapOf(shot.old, clip) > 0) hasOverlappingImage = true
-      if (clip.id !== shot.old.id && overlapOf(shot.old, clip) * 2 > len) return null
-    }
-  }
-  const captions = after.textClips
-  if (captions.length === 0) return after
-  const halfSecond = Math.round(after.fps / 2)
-  const patched: { index: number; was: TimelineTextClip; own: TimelineTextClip; now: TimelineTextClip }[] = []
-  for (let index = 0; index < captions.length; index += 1) {
-    const caption = captions[index]!, start = caption.startFrame
-    let owner: (typeof changedShots)[number] | undefined
-    for (const shot of changedShots) if (start >= shot.old.startFrame && start < shot.old.endFrame) { if (owner) return null; owner = shot }
-    if (!owner) continue
-    if (owner.old.type !== 'video' || hasOverlappingImage) return null
-    for (const track of before.tracks) for (const other of track.clips) {
-      if (other.type === 'video' && other.id !== owner.old.id && start >= other.startFrame && start < other.endFrame) return null
-    }
-    const moved = lengthOf(owner.now) === lengthOf(owner.old) && owner.now.startFrame !== owner.old.startFrame
-      ? moveTo(caption, caption.startFrame + owner.now.startFrame - owner.old.startFrame) : caption
-    const fitted = fitCaption(moved, owner.now, caption, owner.old, halfSecond)
-    if (fitted.startFrame !== caption.startFrame || fitted.endFrame !== caption.endFrame) patched.push({ index, was: caption, own: moved, now: fitted })
-  }
-  if (patched.length === 0) return after
-  const nextByIndex = new Map(patched.map((entry) => [entry.index, entry.now]))
-  for (const { index, was: oldCap, now: newCap } of patched) for (let otherIndex = 0; otherIndex < captions.length; otherIndex += 1) {
-    if (otherIndex === index) continue
-    const otherOld = captions[otherIndex]!, otherNew = nextByIndex.get(otherIndex) ?? otherOld
-    if ((overlapOf(newCap, otherNew) > 0 && overlapOf(oldCap, otherOld) === 0) || (otherIndex < index && otherNew.startFrame > newCap.startFrame) || (otherIndex > index && otherNew.startFrame < newCap.startFrame)) return null
-  }
-  const textClips = captions.slice()
-  for (const { index, own, now: newCap } of patched) { textClips[index] = newCap; recordYielded(notes, newCap, own) }
-  return { ...after, textClips }
-}
 /** 别的轨跟着镜头走，唯一的入口。没有要挪的轨原样返回，引用不变。 */
 export function followShots(before: TimelineState, { after, time, rearranged }: ShotsChanged, notes: Notes): TimelineState {
-  if (!time) { const fast = followChangedShots(before, after, notes); if (fast !== null) return fast }
   const mapTime = time ?? ((frame: number) => frame)
   const shots = shotsOf(before), stills = new Set(shots.stills.clips.map((clip) => clip.id))
   const was = new Map(itemsOf(before).map((item) => [item.id, item]))
