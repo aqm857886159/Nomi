@@ -418,6 +418,14 @@ class FreshConnectionDispatcher extends Dispatcher {
 }
 
 /**
+ * 这一发由调用方自己的定时器管多久：关掉出网库缺省的响应头 / 响应体时限（undici 各 300 秒）。
+ * 只给自带定时器的请求用；套在任何一条路由上都行（直连、HTTP、SOCKS、服务商自带代理），建隧道的时限不受影响。
+ */
+export function leaveTimingToCaller(dispatcher: Dispatcher): Dispatcher {
+  return dispatcher.compose((dispatch) => (options, handler) => dispatch({ ...options, headersTimeout: 0, bodyTimeout: 0 }, handler));
+}
+
+/**
  * 付费提交专用：**只属于这一次请求、不与任何别的请求共用连接池**的 dispatcher，调用方用完必须 `close()`。
  *
  * 为什么：共享池里的空闲 keep-alive 连接可能已被对面关掉，请求写上去就是 `UND_ERR_SOCKET`，

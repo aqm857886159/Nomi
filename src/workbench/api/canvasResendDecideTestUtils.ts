@@ -7,7 +7,7 @@ let minted = 0
 
 export async function canvasResendDecideLikeMain(input: CanvasResendDecidePayload): Promise<CanvasResendDecision> {
   const open = input.nodeId ? (await canvasOpenRuns({ projectId: input.projectId, nodeId: input.nodeId })) ?? [] : []
-  if (input.initiator !== 'user') return open.length ? { action: 'refuse', code: 'node_generation_in_flight' } : { action: 'send' }
+  if (input.initiator !== 'user') return open.length || (input.resend && input.resultUnknown) ? { action: 'refuse', code: 'node_generation_in_flight' } : { action: 'send' }
   if (!input.resend && open.length === 0) return { action: 'send' }
   const release = open.flatMap(entry => entry.reason === 'needs_reconcile' && entry.jobId ? [{ runId: entry.runId, jobId: entry.jobId }] : [])
   if (input.production?.jobId && !release.some(entry => entry.jobId === input.production?.jobId)) release.push({ runId: input.production.runId, jobId: input.production.jobId })

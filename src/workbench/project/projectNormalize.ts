@@ -1,6 +1,7 @@
 import type { z } from 'zod'
 import { categoryViewportsSchema } from '../../../electron/shared/canvas/canvasViewports'
 import { loadTimeline, saveTimeline, type UnreadTimelineContent } from '../timeline/kernel/timelineSavedForm'
+import { loadCanvas, type UnreadCanvasContent } from '../generationCanvas/store/canvasSavedForm'
 import { isEmptyStoryboardPlan } from '../generationCanvas/agent/storyboardPlan'
 import { planDefaultAspect } from '../generationCanvas/agent/storyboardShotScope'
 import { storedDocuments, unreadDocumentContent } from '../../../electron/shared/document/documentContent'
@@ -102,7 +103,7 @@ function issueFieldPaths(issues: readonly SchemaIssue[]): string {
  */
 export type QuarantinedItem = Readonly<{
   /** `document` = 一篇文稿的整份正文；`documentPart` = 大部分读得懂、夹着不认识的，原样的整篇留一份。 */
-  container: 'document' | 'documentPart' | 'storyboardDesign' | 'category' | 'editingPanelLayout' | 'categoryViewports' | 'pendingAssetDeletion' | 'timeline'
+  container: 'document' | 'documentPart' | 'storyboardDesign' | 'category' | 'editingPanelLayout' | 'categoryViewports' | 'pendingAssetDeletion' | 'timeline' | 'generationCanvas'
   /** 字段路径，只含 schema 字段名和数组序号：`plan.shots[2].durationSec`。 */
   field: string
   issues: readonly SchemaFieldIssue[]
@@ -122,12 +123,12 @@ export function quarantineOfRecord(record: object): readonly QuarantinedItem[] {
   return quarantineByRecord.get(record) ?? []
 }
 
-/** 盘上这份里有这一版认不出的内容：第一次覆盖它之前，主进程把原文件另存一份。内容变了才再留一份。 */
+/** 盘上这份里有这一版认不出的内容：第一次覆盖它之前，主进程把原文件按域各另存一份。内容变了才再留一份。 */
 export type KeepOriginal = Readonly<{ reason: string; content: string }>
-const keepOriginalByRecord = new WeakMap<object, KeepOriginal>()
-export const keepOriginalOfRecord = (record: object): KeepOriginal | undefined => keepOriginalByRecord.get(record)
+const keepOriginalByRecord = new WeakMap<object, readonly KeepOriginal[]>()
+export const keepOriginalOfRecord = (record: object): readonly KeepOriginal[] | undefined => keepOriginalByRecord.get(record)
 
-export type NormalizedPayload = Readonly<{ payload: WorkbenchProjectPayload; quarantined: readonly QuarantinedItem[]; keepOriginal?: KeepOriginal }>
+export type NormalizedPayload = Readonly<{ payload: WorkbenchProjectPayload; quarantined: readonly QuarantinedItem[]; keepOriginal?: readonly KeepOriginal[] }>
 
 const NORMALIZE_SLOW_LOG_MS = 50
 
@@ -262,9 +263,14 @@ function normalizePayloadItems(input: unknown, options: { previous?: unknown }):
     storyboardDesignsByDocumentId: designsByDocument,
     documents,
   }
-  const { payload: built, unread } = buildPayload(payload, input)
+  const { payload: built, unread, canvasUnread } = buildPayload(payload, input)
   for (const { field, raw } of unread?.malformed ?? []) quarantine('timeline', raw, [{ path: field || '(root)', problem: field ? 'needs array' : 'needs object' }])
-  return { payload: built, quarantined, ...(unread?.unrecognized ? { keepOriginal: { reason: 'timeline', content: unread.unrecognized } } : {}) }
+  for (const { field, raw } of canvasUnread?.malformed ?? []) quarantine('generationCanvas', raw, [{ path: field || '(root)', problem: field ? 'needs array' : 'needs object' }])
+  const keepOriginal: KeepOriginal[] = [
+    ...(unread?.unrecognized ? [{ reason: 'timeline', content: unread.unrecognized }] : []),
+    ...(canvasUnread?.unrecognized ? [{ reason: 'canvas', content: canvasUnread.unrecognized }] : []),
+  ]
+  return { payload: built, quarantined, ...(keepOriginal.length ? { keepOriginal } : {}) }
 }
 
 type ItemizedPayload = Omit<ReturnType<typeof workbenchProjectPayloadSkeletonSchema.parse>, 'categories' | 'pendingAssetDeletions' | 'editingPanelLayout' | 'categoryViewports' | 'storyboardDesignsByDocumentId'> & {
@@ -277,7 +283,7 @@ type ItemizedPayload = Omit<ReturnType<typeof workbenchProjectPayloadSkeletonSch
   documents: WorkbenchDocument[]
 }
 
-function buildPayload(payload: ItemizedPayload, input: unknown): { payload: WorkbenchProjectPayload; unread: UnreadTimelineContent | null } {
+function buildPayload(payload: ItemizedPayload, input: unknown): { payload: WorkbenchProjectPayload; unread: UnreadTimelineContent | null; canvasUnread: UnreadCanvasContent | null } {
   const documents = payload.documents.length ? payload.documents : [createDefaultWorkbenchDocument()]
   const activeId = payload.activeDocumentId
   const firstDocumentId = documents[0].id
@@ -336,7 +342,8 @@ function buildPayload(payload: ItemizedPayload, input: unknown): { payload: Work
     .map(design => planDefaultAspect(design.plan))
     .find(isPreviewAspectRatio)
   const { timeline, unread } = loadTimeline(payload.timeline, { previewAspect: payload.previewAspect, storyboardAspect })
-  return { unread, payload: {
+  const { unread: canvasUnread } = loadCanvas(payload.generationCanvas)
+  return { unread, canvasUnread, payload: {
     workbenchDocuments: documents,
     activeDocumentId,
     timeline: saveTimeline(timeline, unread),

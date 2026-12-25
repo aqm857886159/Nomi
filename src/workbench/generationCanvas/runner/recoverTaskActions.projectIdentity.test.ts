@@ -8,7 +8,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { GenerationCanvasNode, GenerationNodeRunRecord } from '../model/generationCanvasTypes'
 import type { WorkbenchProjectRecordV1 } from '../../project/projectRecordSchema'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
-import { recoverNodeResult, resumeRecoverableProjectTasks } from './recoverTaskActions'
+import { tagNomiError } from '../../../../electron/shared/nomiErrorCodes'
+import { landObservedCanvasRun, recoverNodeResult, resumeRecoverableProjectTasks } from './recoverTaskActions'
 import { fetchWorkbenchTaskResultByVendor, type FetchWorkbenchTaskResultResponseDto } from '../../api/taskApi'
 import { setCanvasEventSinkForTests } from '../events/canvasEventEmitter'
 import { clearHistory } from '../events/canvasPatchHistory'
@@ -89,6 +90,54 @@ beforeEach(async () => {
 afterEach(() => {
   setCanvasEventSinkForTests(null)
   session.dispose()
+})
+
+describe('settled script delivery before the renderer recorded admission', () => {
+  const stalled = (nodeId: string) => ({ ...testProjectBinding('project-a'), nodeId, runRecordId: 'early-click', stalledAt: 15 })
+  const error = tagNomiError('custom-script-stalled', 'Stopped after the reply')
+  const reply = { id: 'local-receipt', kind: 'text_to_image', status: 'failed', assets: [], raw: {}, error }
+  const card = () => useGenerationCanvasStore.getState().addNode({ kind: 'image', prompt: '留着原来的文字' }).id
+
+  it('rebuilds the missing click from the original project and persists it only once', async () => {
+    const id = card()
+    canvasPollMock.mockResolvedValue(reply)
+    const notify = () => landObservedCanvasRun(stalled(id))
+    await notify()
+    const readNode = () => useGenerationCanvasStore.getState().nodes.find(node => node.id === id)
+    expect(readNode()).toMatchObject({ status: 'error', error, prompt: '留着原来的文字', runs: [
+      { id: 'early-click', startedAt: 15, status: 'error', error, projectId: 'project-a' },
+    ] })
+    expect(readNode()?.runs?.[0]?.taskId).toBeFalsy()
+    expect(canvasPollMock).toHaveBeenCalledWith({ projectId: 'project-a', runRecordId: 'early-click' })
+    const saved = useGenerationCanvasStore.getState().persistRevision
+    await notify()
+    expect(readNode()?.runs).toHaveLength(1)
+    expect(useGenerationCanvasStore.getState().persistRevision).toBe(saved)
+    expect(fetchWorkbenchTaskResultByVendor).not.toHaveBeenCalled()
+  })
+
+  it('does not synthesize a run from a normal late failure, a missing node or an ordinary provider error', async () => {
+    const id = card()
+    const notice = stalled(id)
+    await landObservedCanvasRun({ ...notice, stalledAt: undefined })
+    await landObservedCanvasRun(stalled('missing'))
+    expect(canvasPollMock).not.toHaveBeenCalled()
+    canvasPollMock.mockResolvedValue({ ...reply, error: 'provider failed' })
+    await landObservedCanvasRun(notice)
+    expect(useGenerationCanvasStore.getState().nodes[0]?.runs ?? []).toHaveLength(0)
+  })
+
+  it('a newer success arriving while the old result is read still owns the card', async () => {
+    const id = card()
+    const answer = deferred<typeof reply>()
+    canvasPollMock.mockReturnValue(answer.promise)
+    const landing = landObservedCanvasRun(stalled(id))
+    await vi.waitFor(() => expect(canvasPollMock).toHaveBeenCalledOnce())
+    useGenerationCanvasStore.getState().appendNodeRun(id, { id: 'new', projectId: 'project-a', startedAt: 20, updatedAt: 21, status: 'success' })
+    answer.resolve(reply)
+    await landing
+    expect(useGenerationCanvasStore.getState().nodes[0]).toMatchObject({ status: 'success', runs: [expect.objectContaining({ id: 'new' })] })
+  })
 })
 
 describe('recovery reads only the task identity', () => {
