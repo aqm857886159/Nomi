@@ -27,6 +27,31 @@ it('uses the target aspect even when another board was edited last', async () =>
   expect(store().timeline.aspect).toBe('16:9')
 })
 
+it('reports ok:false and leaves composition aspect untouched when batch adoption does not apply', async () => {
+  workbenchStoreLifetime.releaseProject?.()
+  resetAdoptionRegistry()
+  const store = useWorkbenchStore.getState
+  const source = { title: 'Target', aspectRatio: '16:9', anchors: [],
+    shots: [{ index: 1, durationSec: 3, anchorIds: [], prompt: 'First' }] }
+  const target = store().addStoryboardDesign({ initiator: 'user', source })!
+  useGenerationCanvasStore.setState({ edges: [], nodes: [{
+    id: 'first', kind: 'image', shotIndex: 1, title: 'First', position: { x: 0, y: 0 },
+    meta: { storyboardDesignId: target.id },
+    result: { id: 'still', type: 'image', url: 'opening.png', createdAt: 1 },
+  }] })
+  expect((await arrangeStoryboardToTimeline({ storyboardDesignId: target.id })).ok).toBe(true)
+  store().undoTimeline()
+  store().setCompositionAspect('9:16', 'storyboard')
+  useGenerationCanvasStore.setState({ edges: [], nodes: [{
+    id: 'first', kind: 'image', shotIndex: 1, title: 'First', position: { x: 0, y: 0 },
+    meta: { storyboardDesignId: target.id },
+    result: { id: 'still', type: 'image', url: 'opening-v2.png', createdAt: 2 },
+  }] })
+  const rejected = await arrangeStoryboardToTimeline({ storyboardDesignId: target.id })
+  expect(rejected).toMatchObject({ ok: false, total: 1, placed: 0, sent: [], outcome: { status: 'needs_attention', reason: 'artifact_version_changed' } })
+  expect(store().timeline.aspect).toBe('9:16')
+})
+
 it('refuses shots that belong to two storyboards before touching the timeline', async () => {
   const shot = (id: string, storyboardDesignId: string) => ({ id, kind: 'video' as const, shotIndex: 1, title: id, position: { x: 0, y: 0 }, meta: { storyboardDesignId } })
   useGenerationCanvasStore.setState({ edges: [], nodes: [shot('a1', 'design-a'), shot('b1', 'design-b')] })

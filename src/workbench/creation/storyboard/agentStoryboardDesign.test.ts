@@ -67,8 +67,9 @@ describe('the agent writes into the same plan list a hand-made plan lives in', (
       { index: 0, shotId: 'pending', shotKind: 'image', durationSec: 0, anchorIds: [], prompt: 'B' },
       { id: 'pending-anchor', kind: 'scene', carrier: 'visual', name: 'Alley', description: 'neon' },
     ] })
-    expect(reply).toMatchObject({ status: 'saved', designId: 'op-1',
-      savedRows: [{ shotId: 'shot-2', title: 'B' }, { shotId: 'anchor-2', title: 'Alley' }], added: [{ role: 'shot', id: 'shot-2', row: 2 }, { role: 'anchor', id: 'anchor-2', title: 'Alley' }] })
+    expect(reply).toMatchObject({ status: 'saved', designId: 'op-1', plan: designs()[0].plan, durationSeconds: 6,
+      savedRows: [{ shotId: 'shot-2', title: 'B' }, { shotId: 'anchor-2', title: 'Alley' }],
+      added: [{ role: 'shot', id: 'shot-2', row: 2 }, { role: 'anchor', id: 'anchor-2', title: 'Alley' }] })
     expect(designs()).toHaveLength(1)
     expect(designs()[0].plan.shots.map(shot => [shot.index, shot.shotId, shot.prompt])).toEqual([[1, 'shot-1', 'A'], [2, 'shot-2', 'B']])
     expect(designs()[0].plan.anchors.map(anchor => anchor.id)).toEqual(['anchor-1', 'anchor-2'])

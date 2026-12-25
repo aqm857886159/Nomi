@@ -52,8 +52,6 @@ describe('storyboard refusal across planning, generate and external RPC', () => 
     [merge, { ...duration, min: 4, max: 8 }, /s1\(1s\).*s2\(3s\).*merge/i],
     [{ ...merge, proposal: { ...merge.proposal, shotDurations: [0, 0], durationSec: 0, totalSec: 0 } },
       { ...duration, min: 4, max: 8 }, /s1\(0s\).*s2\(0s\).*extend.*at least 4s/i],
-    [{ kind: 'issue', issue: { code: 'model.missing', shotId: 's1', params: { requested: 'missing-film' } } },
-      { code: 'unknown_model', field: 'shots.s1.modelKey' }, /missing-film.*catalog/i],
     [{ kind: 'issue', issue: { code: 'no.candidates', shotId: 's1', params: {} } },
       { code: 'no_default_model', media: 'video', field: 'shots.s1.modelKey' }, /no default video model/i],
   ] as const)('keeps the same public reason for %o', async (blocker, facts, message) => {

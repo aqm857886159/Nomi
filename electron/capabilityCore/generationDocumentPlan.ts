@@ -9,8 +9,13 @@ import type { GenerationInvocationContext } from '../shared/agentCapabilities/ge
 import { generationTaskReference } from '../shared/agentCapabilities/taskReference';
 import { GENERATE_USER_DECISION_KEY, generateUserDecisionOfRunOutcome, type StoryboardPresentResult } from '../shared/agentLane/generateUserDecision';
 import type { GenerationProblemInput } from '../shared/generationProblem';
+import { generationShotEnvelopeOf, type GenerationShotEnvelope } from '../shared/generationShotEnvelope';
+import { taskKindForModeId } from '../shared/generationShotKind';
+import { resolveArchetypeVariant, resolveModelArchetype } from '../shared/modelArchetypes';
+import { visualAnchorKindOfPlan } from '../shared/visualAnchorKind';
 import { PLAN_ISSUE_CODES, type ResolveBlocker } from '../shared/videoCapabilities/planResolver';
 import type { PlanAnchor, PlanShot, StoryboardPlan } from '../shared/storyboard/storyboardPlan';
+import { storyboardDraftPlanSchema } from '../shared/storyboard/storyboardPlanSchema';
 import { appendStoryboardSubjects, stableShotId, type AppendedStoryboardSubject } from '../shared/storyboard/storyboardSubjectIdentity';
 import { storyboardReferenceSlot, storyboardSubjectFromCandidate } from '../shared/storyboard/storyboardSubjectAdapter';
 import { GenerationOperationNotFoundError } from '../productionRun/productionRunErrors';
@@ -24,9 +29,17 @@ import { resolvePlanPatch } from './generationPlanPatch';
 import { rejectInvalidShots, settingReceipt, type DraftIssue, type DraftStage, type DraftSettingReceipt } from './generationAuthoredSettings';
 import { parameterChanges } from '../shared/generationParameterPatch';
 import { aspectRatioControlsOf, placeAspectRatio } from '../shared/aspectRatioValue';
-import { foldRatioIntoSlot, shotModeControls } from '../shared/storyboard/storyboardShotScope';
+import { foldRatioIntoSlot, resolveShotParams, shotModeControls } from '../shared/storyboard/storyboardShotScope';
 import type { GenerationOperationDraftShot } from './mcpGenerationMultiShot';
 import { refuseArgument, refuseGeneration } from './transportFailure';
+
+type DocumentAuthoringOperation = Readonly<{
+  projectId: string;
+  operationId: string;
+  sourceDocumentId?: string;
+  shots?: ReadonlyArray<GenerationShotEnvelope>;
+  [key: string]: unknown;
+}>;
 
 type RequestRenderer = (op: string, payload: unknown, timeoutMs: number) => Promise<unknown>;
 type SourceDocument = Readonly<{ documentId: string; revision: number; contentHash: string }>;
@@ -99,7 +112,7 @@ function storyboardSavedFact(designId: string, plan: StoryboardPlan, opened: boo
     openFrom: opened
       ? 'The user asked for this plan with the storyboard button, so it is already open for them.'
       : 'Creation page, left column: the plan row under its source document. It is NOT opened for the user — tell them it is written and where to open it.',
-    shots: plan.shots.map((shot) => ({ row: shot.index, shotId: shot.shotId ?? `shot-${shot.index}` })),
+    shots: plan.shots.map((shot) => ({ row: shot.index, shotId: stableShotId(shot) })),
     anchors: plan.anchors.map((anchor) => anchor.id),
     addShots: addShotsGuidance(designId),
   };
@@ -132,10 +145,70 @@ export type StoryboardExtendedFact = DocumentRowReceipt & Readonly<{
   addShots: string;
 }>;
 
-async function extendStoryboardDesign(
+const storyboardSnapshotSchema = z.object({
+  designId: z.string().min(1),
+  plan: storyboardDraftPlanSchema,
+  durationSeconds: z.number().finite().nonnegative(),
+});
+
+/** The Run identifies the draft. Only the document owns its current rows, order and clip lengths.
+ * Project author fields for display without copying renderer reference URLs into an execution candidate. */
+function projectDocumentPlan<TOp extends DocumentAuthoringOperation>(reply: unknown, designId: string, current: TOp | null) {
+  const snapshot = storyboardSnapshotSchema.safeParse(reply);
+  if (!snapshot.success || snapshot.data.designId !== designId) throw new Error('storyboard_design_read_rejected');
+  const { plan, durationSeconds } = snapshot.data;
+  const candidate = (subject: PlanAnchor | PlanShot) => {
+    const { modelKey: modelId, modelVendor: providerId, modeId } = subject;
+    const variant = { modelId, variantId: undefined };
+    const archetype = resolveModelArchetype({ modelKey: modelId, vendorKey: providerId }, { variant });
+    const variantId = archetype ? resolveArchetypeVariant(archetype, variant)?.id : undefined;
+    return {
+      modelId, providerId, modeId, variantId,
+      mode: modeId ? taskKindForModeId(modeId, { modelId, vendor: providerId, variantId }) : undefined,
+      prompt: 'description' in subject ? subject.description : subject.prompt,
+      parameters: 'description' in subject ? subject.params ?? {} : {
+        ...resolveShotParams(plan, subject),
+        ...(subject.shotKind !== 'image' && subject.durationSec > 0 ? { duration: subject.durationSec } : {}),
+      },
+    };
+  };
+  const priorById = new Map((current?.shots ?? []).map(shot => [shot.shotId, shot] as const));
+  const envelopeOf = (subject: PlanAnchor | PlanShot): GenerationShotEnvelope => {
+    if ('description' in subject) {
+      const prior = priorById.get(subject.id);
+      return {
+        shotId: subject.id,
+        role: 'anchor',
+        included: prior?.included,
+        title: subject.name || prior?.title,
+        anchorKind: visualAnchorKindOfPlan(subject) ?? undefined,
+      };
+    }
+    const shotId = stableShotId(subject);
+    const prior = priorById.get(shotId);
+    return {
+      shotId,
+      role: 'shot',
+      included: prior?.included,
+      title: prior?.title,
+      anchorIds: subject.anchorIds,
+    };
+  };
+  const shots = [...plan.anchors, ...plan.shots].map(subject => ({
+    ...generationShotEnvelopeOf(envelopeOf(subject)),
+    candidate: candidate(subject),
+  }));
+  return {
+    ...(current ? { operation: { ...current, shots, candidate: shots[0]?.candidate } } : { operationId: designId, shots }),
+    ...(durationSeconds > 0 ? { durationSeconds } : {}),
+  };
+}
+
+async function extendStoryboardDesign<TOp extends DocumentAuthoringOperation>(
   request: RequestRenderer,
   input: { projectId: string; documentId: string; designId: string; subjects: ReadonlyArray<PlanAnchor | PlanShot> },
-): Promise<StoryboardExtendedFact> {
+  current: TOp,
+) {
   const reply = await request('storyboard.extend-design', input, STORYBOARD_RENDERER_TIMEOUT_MS) as
     { status?: unknown; designId?: unknown; added?: unknown } | null;
   refuseIfStoryboardRejected(reply);
@@ -143,7 +216,11 @@ async function extendStoryboardDesign(
     throw new Error('storyboard_design_save_rejected');
   }
   const added = reply.added as AppendedStoryboardSubject[];
-  return { designId: input.designId, added, addShots: addShotsGuidance(input.designId), ...documentReceipt(reply, added.map(row => row.id)) };
+  const storyboardExtended: StoryboardExtendedFact = {
+    designId: input.designId, added, addShots: addShotsGuidance(input.designId),
+    ...documentReceipt(reply, added.map(row => row.id)),
+  };
+  return { ...projectDocumentPlan(reply, input.designId, current), storyboardExtended };
 }
 
 async function upsertStoryboardDesign(
@@ -175,7 +252,7 @@ const blockerSchema: z.ZodType<ResolveBlocker> = z.discriminatedUnion('kind', [
   }).refine(({ code, params }) => {
     if (params.modelLabel !== undefined && !identifier.safeParse(params.modelLabel).success) return false;
     if (code === 'param.unknown' || code === 'param.clamped' || code === 'param.value') return identifier.safeParse(params.key).success;
-    if (code === 'model.missing' || code === 'mode.fallback') return identifier.safeParse(params.requested).success;
+    if (code === 'mode.fallback') return identifier.safeParse(params.requested).success;
     if (code === 'mode.missing') return identifier.safeParse(params.modelLabel).success;
     if (code === 'duration.underflow' || code === 'duration.overflow') {
       return seconds.safeParse(params.wanted).success && positiveSeconds.safeParse(code === 'duration.underflow' ? params.min : params.max).success;
@@ -212,8 +289,6 @@ function storyboardBlockerToProblemInput(blocker: ResolveBlocker): GenerationPro
       return { ...duration, value: params.wanted, max: Number(params.max) };
     case 'duration.unsupported':
       return duration;
-    case 'model.missing':
-      return { code: 'unknown_model', field: `${path}.modelKey`, model: String(params.requested) };
     case 'no.candidates':
       return { code: 'no_default_model', field: `${path}.modelKey`, media: 'video' };
     case 'mode.missing':
@@ -260,8 +335,11 @@ export async function presentStoryboardAuthoring(
   const operations = Array.isArray(receipt.operations)
     ? receipt.operations.filter(value => typeof value === 'string')
     : [];
+  // 渲染层按发送那一步的判定点了名；原样交给 Agent。
+  const unavailable = receipt.unavailableShots?.length ? { unavailableShots: receipt.unavailableShots } : {};
   if (!decision) {
     return {
+      ...unavailable,
       taskRef: generationTaskReference(designId),
       status: receipt.decision === 'nothing-to-run' ? 'nothing_to_generate' : 'presented',
       shots,
@@ -273,6 +351,7 @@ export async function presentStoryboardAuthoring(
     status: 'presented',
     shots,
     nextAction: 'inspect_canvas',
+    ...unavailable,
     ...(operations.length ? { operations } : {}),
     [GENERATE_USER_DECISION_KEY]: decision,
   };
@@ -495,18 +574,20 @@ export function createDocumentPlanAuthoring(deps: { requestRenderer?: RequestRen
       return { ...storyboardSavedFact(designId, plan, initiator === 'user'), ...receipt };
     },
 
-    extendDocumentPlan(
-      projectId: string,
-      documentId: string,
-      designId: string,
-      shots: readonly GenerationOperationDraftShot[],
-    ): Promise<StoryboardExtendedFact> {
+    extendDocumentPlan<TOp extends DocumentAuthoringOperation>(current: TOp, shots: readonly GenerationOperationDraftShot[]) {
+      const { projectId, sourceDocumentId: documentId, operationId: designId } = current;
+      if (!documentId) throw new Error('storyboard_document_required');
       return extendStoryboardDesign(renderer(), {
         projectId,
         documentId,
         designId,
         subjects: storyboardSubjectsFromDrafts(shots, projectId, deps.resolveStoryboardReferenceUrl),
-      });
+      }, current);
+    },
+
+    async previewDocumentPlan<TOp extends DocumentAuthoringOperation>(projectId: string, documentId: string, designId: string, current: TOp | null) {
+      const reply = await renderer()('storyboard.read-design', { projectId, documentId, designId }, STORYBOARD_RENDERER_TIMEOUT_MS);
+      return projectDocumentPlan(reply, designId, current);
     },
   };
 }
@@ -527,11 +608,12 @@ export async function readOperationAllowMissing<T>(
   }
 }
 
-export async function dispatchDocumentAuthoringCapability(args: {
+export async function dispatchDocumentAuthoringCapability<TOp extends DocumentAuthoringOperation>(args: {
   capability: string;
   operationId: string;
-  current: { sourceDocumentId?: string } | null;
+  current: TOp | null;
   resolveDocumentId: () => Promise<string | undefined>;
+  preview: (sourceDocumentId: string) => Promise<Record<string, unknown>>;
   present: (sourceDocumentId: string) => Promise<unknown>;
   patch: (sourceDocumentId: string) => Promise<DraftSettingReceipt>;
 }): Promise<unknown | undefined> {
@@ -540,8 +622,10 @@ export async function dispatchDocumentAuthoringCapability(args: {
   const sourceDocumentId = current ? current.sourceDocumentId : await args.resolveDocumentId();
   if (!sourceDocumentId) return undefined;
   if (capability === 'present') return args.present(sourceDocumentId);
-  const receipt = capability === 'plan' ? await args.patch(sourceDocumentId) : {};
-  return { ...receipt, ...(current ? { operation: current } : { operationId }), taskRef: generationTaskReference(operationId), nextAction: capability === 'plan' ? 'preview' : 'present' };
+  const taskRef = generationTaskReference(operationId);
+  if (capability === 'preview') return { ...await args.preview(sourceDocumentId), taskRef, nextAction: 'present' };
+  const receipt = await args.patch(sourceDocumentId);
+  return { ...receipt, ...(current ? { operation: current } : { operationId }), taskRef, nextAction: 'preview' };
 }
 
 export function startSealedGenerationOperation(args: {

@@ -1,0 +1,32 @@
+{
+  "name": "节点对焦后何时可以操作模型和参考控件",
+  "subject": "canvas.node-control-ready",
+  "lifecycle": "live-interaction",
+  "authority_kind": "gateway",
+  "trust_domain": "renderer",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "src/workbench/observability/failureActionPorts.ts",
+    "symbol": "onNodeControlReady"
+  },
+  "write_api": [
+    {
+      "path": "src/workbench/observability/failureActionPorts.ts",
+      "symbol": "onNodeControlReady"
+    },
+    {
+      "path": "src/workbench/observability/failureActionPorts.ts",
+      "symbol": "openNodeModelPickerWhenReady"
+    },
+    {
+      "path": "src/workbench/observability/failureActionPorts.ts",
+      "symbol": "focusNodeReferencesWhenReady"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "src/workbench/observability/failureActionPorts.test.ts",
+  "allowed_consumers": [],
+  "since": "2026-12-25",
+  "notes": "节点卡和任务中心复用同一个等待入口。视口移动中选中的节点可能短暂挂载在屏外，等同一节点进入画布可见范围，才打开模型菜单或将焦点移到参考区。移动视口仍归 canvas.viewport-movement。"
+}

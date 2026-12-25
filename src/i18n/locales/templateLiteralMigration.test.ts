@@ -3,13 +3,11 @@ import i18n from '../index'
 
 // 「模板串里的中文」迁进词典后的两条保证：中文界面一字不变（旧字面量逐字对照），英文界面一个汉字也不剩。
 const CASES: Array<{ key: string; options: Record<string, unknown>; zh: string; whole?: string }> = [
-  { key: 'generationCommon.clipboard.pasteOverLimit', options: { skipped: 3 }, zh: '超过 8 个，已忽略 3 个' },
   { key: 'generationCommon.clipboard.importFailed', options: { count: 2 }, zh: '2 个媒体导入失败' },
   { key: 'generationCommon.runner.unsupportedNodeKind', options: { kind: 'x' }, zh: '暂不支持「x」类型节点的生成' },
   { key: 'generationCommon.runner.upstreamFailed', options: { title: 'A' }, zh: '上游「A」本批生成失败,本节点未执行' },
   { key: 'generationCommon.runner.relayFrameFailed', options: { reason: 'r' }, zh: '视频接力抽帧失败：r' },
   { key: 'generationCommon.runner.videoNodeNeedsUpstream', options: {}, zh: '视频节点缺少上游真实图片或视频资产 URL。', whole: '请先生成或选择首帧/参考图后再生成视频。' },
-  { key: 'generationCommon.runner.providerDisconnectedNoModel', options: { vendor: 'V' }, zh: '供应商「V」已断开，且该节点未记录模型。请重新连接，或在该节点上改选已连接供应商的模型。' },
   { key: 'generationCommon.runner.noProviderForModel', options: { brand: 'B' }, zh: '当前没有已连接的供应商提供「B」模型。请重新连接原供应商，或在该节点上改选一个已连接供应商的模型。' },
   { key: 'generationCommon.runner.relayNoExtractor', options: {}, zh: '视频接力失败：当前环境不支持', whole: '抽帧（需桌面端）' },
   { key: 'generationCommon.runner.relayNoLastFrame', options: {}, zh: '视频接力失败：未能从源视频', whole: '取到尾帧' },

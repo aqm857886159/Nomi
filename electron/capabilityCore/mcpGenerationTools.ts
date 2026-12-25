@@ -20,6 +20,7 @@ import {
 import {
   candidatesForCurrentVideoModel,
   normalizeVideoCandidate,
+  storyboardDurationRange,
   videoCompileOptions,
   videoRecommendationInput,
   resolvePlanAdvisory,
@@ -31,7 +32,7 @@ import type { ProjectAgentApprovalPolicy } from "../shared/agentCapabilities/cap
 import { GenerationProviderCapabilityError } from "./generationRuntimeAdapter";
 import { applyShotRevision, executeCanvasPlanPatchBatch, normalizeStoredDraft, resolvePatchReferencesFor } from "./generationPlanPatch";
 import { declaredDefaultDeviations } from "./semanticGenerationCandidate";
-import { createDraftAdmission, persistCreatedDraft, type DraftNamesReceipt } from "./generationDraftAdmission";
+import { createDraftAdmission, draftContinuationNextAction, persistCreatedDraft, type DraftNamesReceipt } from "./generationDraftAdmission";
 import { settingReceipt, type DraftStage } from "./generationAuthoredSettings";
 import type { ResolvedModelName } from "../shared/agentCapabilities/modelHandle";
 import { projectGenerationOperationPreview } from "./mcpGenerationPreview";
@@ -370,6 +371,7 @@ async function dispatchOperationCapability(
     operationId,
     current,
     resolveDocumentId: () => ctx.documentPlans.resolveDesignDocument(lease.projectId, operationId, input.storyboardTarget),
+    preview: (sourceDocumentId) => ctx.documentPlans.previewDocumentPlan(lease.projectId, sourceDocumentId, operationId, current),
     present: (sourceDocumentId) => presentStoryboardAuthoring(sourceDocumentId, lease.projectId, operationId, params.shotIds, ctx.deps.requestRendererDecision),
     patch: (sourceDocumentId) => patchStoryboardAuthoring({ sourceDocumentId }, params, lease.projectId, operationId, ctx.resolvePatchReferences, ctx.deps.resolveStoryboardReferenceUrl, ctx.deps.requestRenderer, ctx.deps),
   });
@@ -420,24 +422,26 @@ function planningForCall(deps: GenerationPlanningCallDependencies, documentPlans
   const now = deps.now ?? (() => new Date().toISOString());
   const contractFor = (candidate: PlanCandidate, projectId: string) => compileCandidateContract(deps, candidate, projectId);
   const resolvePatchReferences = (projectId: string, value: unknown) => resolvePatchReferencesFor(deps, projectId, value);
-  /** 文稿由分镜表接收，画布由原 Run 追加。两条路都保留原方案编号。 */
+  /** 文稿由分镜表接收并读回实时方案，画布由原 Run 追加。两条路都保留原方案编号。 */
   const extendedReceipt = async (operation: GenerationOperation, shots: readonly GenerationOperationDraftShot[], names: DraftNamesReceipt, note?: string) => {
-    const receipt = { taskRef: generationTaskReference(operation.operationId), nextAction: "preview", ...names, ...(note ? { note } : {}) };
+    const receipt = { taskRef: generationTaskReference(operation.operationId), nextAction: draftContinuationNextAction(names), ...names, ...(note ? { note } : {}) };
     if (!operation.sourceDocumentId) return { ...receipt, operation: await deps.operations.append(operation, shots, now()) };
-    const storyboardExtended = await documentPlans.extendDocumentPlan(operation.projectId, operation.sourceDocumentId, operation.operationId, shots);
+    const extended = await documentPlans.extendDocumentPlan(operation, shots);
     // Numbering follows the live table, which may already contain hand-added shots.
-    const assigned = new Map(shots.map((shot, index) => [shot.shotId, storyboardExtended.added[index]!.id]));
+    const assigned = new Map(shots.map((shot, index) => [shot.shotId, extended.storyboardExtended.added[index]!.id]));
     const adjustments = names.adjustments?.map(item => item.shotId
       ? { ...item, shotId: assigned.get(item.shotId) ?? item.shotId } : item);
-    return { ...receipt, operation, storyboardExtended, ...(adjustments ? { adjustments } : {}) };
+    return { ...receipt, ...extended, ...(adjustments ? { adjustments } : {}) };
   };
   // P4 S6.5 生产入口: the multi-shot create/seal helpers (resolveCreateShots + sealMultiShotFor) live in
   // mcpGenerationMultiShot.ts; wire them with this handler's shared derivations (all single source of truth).
+  const durationRangeForCandidate = (candidate: PlanCandidate) => storyboardDurationRange(candidate, deps.registry, deps.videoModelCandidates);
   const { resolveCreateShots, sealMultiShotFor } = createMultiShotCreateHelpers({
     registry: deps.registry,
     ...(deps.planStoryboard ? { planStoryboard: deps.planStoryboard } : {}),
     parsers: { candidateFrom, record },
     normalizeVideoCandidate: (candidate) => normalizeVideoCandidate(candidate, deps.videoModelCandidates),
+    storyboardDurationRange: durationRangeForCandidate,
     compileContract: contractFor,
     priceForCandidate: deps.resolveShotPrice,
     ...(deps.defaultModelForTaskKind ? { defaultModelForTaskKind: deps.defaultModelForTaskKind } : {}),
@@ -465,8 +469,10 @@ function planningForCall(deps: GenerationPlanningCallDependencies, documentPlans
       : `op-${crypto.randomUUID()}`;
     if (input.capability === "create") return handleCreateOperation(ctx, input, input.lease, operationId);
     const stored = await readOperationAllowMissing(deps.operations.read, input.lease.projectId, operationId);
-    // 改稿由 resolvePlanPatch 验址后只清理目标镜，preview、gate_request 等读点共用整稿清理。
-    if (!stored || input.capability === "plan" || input.capability === "extend") return dispatchOperationCapability(ctx, input, input.lease, operationId, stored, []);
+    // 文稿预览读编辑器正本，不用首批 Run 清理旧镜头。改稿和补镜只核各自目标镜，preview、gate_request 等读点共用整稿清理。
+    if (!stored || input.capability === "plan" || input.capability === "extend" || (stored.sourceDocumentId && input.capability === "preview")) {
+      return dispatchOperationCapability(ctx, input, input.lease, operationId, stored, []);
+    }
     const normalizedDraft = await normalizeStoredDraft({
       operation: stored,
       projectId: input.lease.projectId,

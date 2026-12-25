@@ -369,7 +369,7 @@ export function NomiSelect({
       {iconOnly ? null : (
         <span
           data-nomi-select-text=""
-          className={cn('min-w-0 text-caption text-nomi-ink-80', triggerWrap ? 'whitespace-normal text-left [overflow-wrap:anywhere]' : 'truncate')}
+          className={cn('min-w-0 text-caption', selected?.disabled ? 'text-nomi-ink-30' : 'text-nomi-ink-80', triggerWrap ? 'whitespace-normal text-left [overflow-wrap:anywhere]' : 'truncate')}
           style={triggerMaxWidth ? { maxWidth: triggerMaxWidth } : undefined}
         >
           {triggerText}

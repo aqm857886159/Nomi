@@ -55,7 +55,7 @@ function helpers(overrides: Partial<Parameters<typeof createMultiShotCreateHelpe
 
 describe("多镜 plan 入口 · 语义镜（动词交出来的那种形状）", () => {
   it("两镜各自点名模型 → 各自编译成候选，身份逐字是模型点的那个", async () => {
-    const shots = await helpers().resolveCreateShots("project-1", {
+    const { shots } = (await helpers().resolveCreateShots("project-1", {
       shots: [
         { shotId: "shot-1", prompt: "海上日出", taskKind: "text_to_image", providerId: "apimart", modelId: "image-model" },
         { shotId: "shot-2", prompt: "海浪推近", taskKind: "text_to_video", providerId: "apimart", modelId: "video-model", parameters: { duration: 5 } },
@@ -74,7 +74,7 @@ describe("多镜 plan 入口 · 语义镜（动词交出来的那种形状）", 
   });
 
   it("没点名时用保存过的默认模型", async () => {
-    const shots = await helpers({
+    const { shots } = (await helpers({
       defaultModelForTaskKind: () => ({ moduleId: "generation.single-shot", providerId: "apimart", modelId: "image-model", mode: "text_to_image" }),
     }).resolveCreateShots("project-1", { shots: [{ prompt: "一只猫", taskKind: "text_to_image" }] });
     expect(shots!.shots[0].candidate).toMatchObject({ providerId: "apimart", modelId: "image-model" });
@@ -90,7 +90,7 @@ describe("多镜 plan 入口 · 语义镜（动词交出来的那种形状）", 
   });
 
   it("带完整 candidate 的镜头照旧走原来那个解析器", async () => {
-    const shots = await helpers().resolveCreateShots("project-1", {
+    const { shots } = (await helpers().resolveCreateShots("project-1", {
       shots: [{
         shotId: "shot-1",
         candidate: {

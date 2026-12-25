@@ -11,7 +11,7 @@ import { preloadModelOptions } from "../../../config/modelCatalogCache";
 import { pickImplicitVendorMatch } from "../../../config/modelIdentity";
 import { translateModelDisplayText } from "../../../i18n/modelDisplayText";
 
-import type { AgentModelEntry } from "../../../../electron/shared/agentCapabilities/availableModels";
+import { isAgentConfigurableModel, type AgentModelEntry } from "../../../../electron/shared/agentCapabilities/availableModels";
 export type { AgentModelEntry, AgentModelMode, AgentModelSlot } from "../../../../electron/shared/agentCapabilities/availableModels";
 
 /**
@@ -40,7 +40,7 @@ export function buildAgentModelEntries(options: readonly ModelOption[]): AgentMo
   return entries;
 }
 
-/** 拉取 image+video 两类真实可用模型，join 档案生成 agent 可选清单（渲染层，走 catalog IPC）。 */
+/** 拉取全部真实可用模型并 join 档案（渲染层，走 catalog IPC）。身份查找用整份；要让 Agent 挑的再过 `isAgentConfigurableModel`。 */
 export async function listAvailableModelsForAgent(): Promise<AgentModelEntry[]> {
   const [options, preference] = await Promise.all([
     Promise.all([
@@ -73,7 +73,7 @@ export function pickSavedDefaultModel(
  * 同名多家时走全仓同一把尺（pickImplicitVendorMatch）。
  */
 export function pickStoryboardDefaultModel(entries: readonly AgentModelEntry[], kind: 'image' | 'video', orderedVendorKeys: readonly string[] = []): AgentModelEntry | undefined {
-  const candidates = entries.filter(entry => entry.kind === kind)
+  const candidates = entries.filter(entry => entry.kind === kind && isAgentConfigurableModel(entry))
   const byName = (re: RegExp) => candidates.find(entry => re.test(`${entry.modelId} ${entry.modelAlias ?? ''} ${entry.label}`))
   const model = kind === 'image'
     ? byName(/gpt[\s-]?image/i) ?? byName(/nano[\s-]?banana/i) ?? candidates[0]

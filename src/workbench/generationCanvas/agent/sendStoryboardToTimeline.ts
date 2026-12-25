@@ -51,11 +51,12 @@ function toResult(outcome: BatchAdoptionResult, total: number): SendStoryboardTo
   if (outcome.status === 'nothing_to_adopt') {
     return { ok: false, total, placed: 0, sent: [], skipped: outcome.skipped, outcome }
   }
-  const placed = outcome.status === 'applied' && !outcome.replayed ? outcome.proposal.placedCount : 0
-  const sent = outcome.status === 'applied' && !outcome.replayed ? (outcome.placedItems || []) : []
+  const ok = outcome.status === 'applied'
+  const placed = ok && !outcome.replayed ? outcome.proposal.placedCount : 0
+  const sent = ok && !outcome.replayed ? (outcome.placedItems || []) : []
   // 幂等重放也是成功的采纳（只是这次没有再次写轴）；`sent` 保持空，避免
   // 调用方把原片段误当成新落点，但 `ok` 不能把一次合法重放报成失败。
-  return { ok: true, total, placed, sent, skipped: outcome.proposal.skipped, outcome }
+  return { ok, total, placed, sent, skipped: outcome.proposal.skipped, outcome }
 }
 
 export type ArrangeStoryboardToTimelineOptions = {
@@ -82,11 +83,11 @@ export async function arrangeStoryboardToTimeline(
     const outcome: BatchAdoptionResult = { status: 'nothing_to_adopt', skipped: [], total: 0 }
     return { ok: false, total: 0, placed: 0, sent: [], skipped: [], scopeError, outcome }
   }
-  if (units.length) syncStoryboardAspect(storyboardDesignId)
   const outcome = await adoptStoryboardBatch({
     units,
     skipped,
     readNodes: () => useGenerationCanvasStore.getState().nodes,
   })
+  if (outcome.status === 'applied' && !outcome.replayed) syncStoryboardAspect(storyboardDesignId)
   return toResult(outcome, units.length)
 }

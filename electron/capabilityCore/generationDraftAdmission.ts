@@ -10,8 +10,9 @@ import { shotAuthorFields } from "../shared/generationShotEnvelope";
 import { storyboardAuthorFieldsSchema } from "../shared/agentCapabilities/generationPlanSchemas";
 import { desktopT } from "../desktopStrings";
 import { admitPlanCandidate, type PlanCandidate } from "./executionContract";
+import { refuseArgument } from "./transportFailure";
 import { noteUnlinkedCards, rejectInvalidShots, settingReceipt, type AuthoredCandidate, type DraftSettingReceipt } from "./generationAuthoredSettings";
-import type { AssertReferencesResolvable, ComposedShots, GenerationOperationDraftShot } from "./mcpGenerationMultiShot";
+import type { AssertReferencesResolvable, ComposedShots, GenerationOperationDraftShot, ScriptBatch } from "./mcpGenerationMultiShot";
 import { normalizeAuthoredCandidate, videoCompileOptions } from "./mcpGenerationVideoResolve";
 import type { ModuleRegistry } from "./moduleRegistry";
 import { resolveAnchorIds, visualAnchorKindOfPlan, type VisualAnchorKind } from "../shared/visualAnchorKind";
@@ -20,6 +21,7 @@ import type { StoryboardSavedFact } from "./generationDocumentPlan";
 import type { ResolvedModelName } from "../shared/agentCapabilities/modelHandle";
 import { generationTaskReference } from "../shared/agentCapabilities/taskReference";
 import type { VideoModelCandidate } from "../shared/videoCapabilities/recommendation";
+import { paramSeconds } from "../shared/videoCapabilities/paramValue";
 import type { GenerationDefaultTaskKind } from "../shared/contracts/generationModelDefaultsContract";
 import { referenceDemandForRole } from "../shared/canvas/edgeAdmission";
 import type { ProjectAgentApprovalPolicy } from "../shared/agentCapabilities/capabilityApprovalPolicy";
@@ -34,7 +36,10 @@ function anchorKindOfDraft(shot: Pick<GenerationOperationDraftShot, "role" | "st
 
 type DraftRegistry = Pick<ModuleRegistry, "resolve"> & Partial<Pick<ModuleRegistry, "snapshot">>;
 type NoteResolvedModelName = (entry: ResolvedModelName) => void;
-export type DraftNamesReceipt = DraftSettingReceipt & { modelNamesResolved?: readonly ResolvedModelName[] };
+export type DraftNamesReceipt = DraftSettingReceipt & {
+  modelNamesResolved?: readonly ResolvedModelName[];
+  scriptBatch?: ScriptBatch;
+};
 
 
 export type DraftAdmissionDependencies = {
@@ -71,10 +76,10 @@ export function createDraftAdmission(deps: DraftAdmissionDependencies) {
     registry: DraftRegistry = deps.registry,
     noteResolvedModelName?: NoteResolvedModelName,
     existingShots: readonly GenerationOperationDraftShot[] = [],
-  ): Promise<{ shots: GenerationOperationDraftShot[]; receipt: DraftSettingReceipt } | undefined> => {
+  ): Promise<{ shots: GenerationOperationDraftShot[]; receipt: DraftNamesReceipt } | undefined> => {
     const composed = await deps.resolveCreateShots(projectId, params, registry, noteResolvedModelName, existingShots);
     if (!composed) return undefined;
-    const { shots: draftShots, indices, failures } = composed;
+    const { shots: draftShots, indices, failures, scriptBatch, targetDurationSeconds } = composed;
     // 锚种类 / 锚 id 在这里读一次、写进信封（锚先于镜：同一次起草的锚也认得到）。
     const kinded = draftShots.map((shot) => {
       const anchorKind = anchorKindOfDraft(shot);
@@ -107,7 +112,23 @@ export function createDraftAdmission(deps: DraftAdmissionDependencies) {
       }
     }
     rejectInvalidShots(failures);
-    return { shots: normalizedShots, receipt: settingReceipt(receipts) };
+    const receipt = settingReceipt(receipts);
+    // A mode may snap a proposed duration to a legal tier. Only admitted clips
+    // can establish coverage, including for planners without a batch cursor.
+    if (!scriptBatch && targetDurationSeconds === undefined) return { shots: normalizedShots, receipt };
+    const wholeScript = !scriptBatch || (scriptBatch.startSegment === 1 && !scriptBatch.hasMore);
+    const requiredDurationSeconds = wholeScript ? targetDurationSeconds ?? scriptBatch?.durationSeconds
+      : scriptBatch.durationSeconds ?? targetDurationSeconds;
+    const durations = normalizedShots
+      .filter(shot => shot.role !== "anchor" && shot.included !== false)
+      .map(shot => paramSeconds(shot.candidate.parameters) ?? 0);
+    const durationSeconds = durations.length > 0 && durations.every(value => value > 0)
+      ? durations.reduce((sum, value) => sum + value, 0) : undefined;
+    if (requiredDurationSeconds !== undefined && (durationSeconds === undefined || durationSeconds < requiredDurationSeconds)) {
+      refuseArgument(`拟镜未覆盖目标时长 ${requiredDurationSeconds} 秒；每个视频镜头必须带有效 duration`);
+    }
+    const batch = scriptBatch && durationSeconds !== undefined ? { ...scriptBatch, durationSeconds } : scriptBatch;
+    return { shots: normalizedShots, receipt: { ...receipt, ...(batch ? { scriptBatch: batch } : {}) } };
   };
 
   /** 单镜起草（一句话生成一张图）的准入。新建单镜草稿与「补一镜到这一请求的方案」共用。 */
@@ -148,6 +169,10 @@ export function createDraftAdmission(deps: DraftAdmissionDependencies) {
   };
 
   return { admitDraftShots, admitSingleCandidate };
+}
+
+export function draftContinuationNextAction(names: DraftNamesReceipt) {
+  return names.scriptBatch?.hasMore ? "nomi_operation_plan" : "preview";
 }
 
 /** Persist a draft, save its document plan (when scoped), and build its receipt with any in-flight duplicate notice. */
@@ -220,7 +245,7 @@ export function buildCreatedDraftReceipt(input: {
   return {
     operation: input.operation,
     taskRef: generationTaskReference(input.operation.operationId),
-    nextAction: "preview",
+    nextAction: draftContinuationNextAction(input.namesReceipt),
     ...(input.savedPlan ? { storyboardSaved: input.savedPlan } : {}),
     ...input.namesReceipt,
     ...(deviations.length ? { modelDeviatesFromUserDefault: deviations, defaultDeviationNote: DECLARED_DEFAULT_DEVIATION_NOTE } : {}),

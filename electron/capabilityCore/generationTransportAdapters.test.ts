@@ -1,4 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { createCanvasHandOver } from "./canvasHandOver";
+import { landingThatBinds } from "../productionRun/landFirstTestUtils";
+import { createProductionRunRepository } from "../productionRun/productionRunRepository";
 import { GenerationOperationNotFoundError } from '../productionRun/productionRunErrors';
 import { z } from "zod";
 
@@ -558,5 +564,56 @@ describe("generate failure carries the ledger fact about whether anything reache
     const result = await adapterWith(failingPlanning(true))
       .tryExecute(call("nomi_generation_plan", { operation: "present", operationId: "op-1" }), new AbortController().signal);
     expect(result).toMatchObject({ ok: false, code: "generation_execution_failed", submissionStarted: true });
+  });
+});
+
+// 出图提交现在最多等 10 分钟；Agent 这一轮只等 2 分钟。等满了还在交的照「已开始」说，不说没成。
+describe("全自动档：服务商 200 秒才回话", () => {
+  it("这一轮说「已开始」，账上没有一镜被记成没发出去", async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-slow-submit-"));
+    vi.useFakeTimers();
+    try {
+      const now = "2026-10-24T00:00:00.000Z";
+      const runId = "op-slow";
+      const repository = createProductionRunRepository({ projectDirResolver: () => root, now: () => now });
+      const candidate = { candidateId: "cand-s1", revision: 1, moduleId: "generation.single-shot" as const, providerId: "acme", modelId: "img-model", mode: "text_to_image" as const, prompt: "s1", parameters: {}, references: [] };
+      repository.createGenerationDraft({ operationId: runId, projectId: binding.projectId, origin: { host: "nomi" }, policySnapshot: { mode: "direct" }, candidate, shots: [{ shotId: "s1", candidate }] });
+      const read = () => repository.read(binding.projectId, runId)!;
+      const execute = (commandId: string, type: string, payload: unknown) =>
+        repository.execute(binding.projectId, runId, { commandId, expectedRevision: read().revision, issuedAt: now, type, payload } as never);
+      let submitAnswered = false;
+      const handOverToCanvas = createCanvasHandOver({
+        runs: { read: (projectId, id) => repository.read(projectId, id), execute: (projectId, id, command) => repository.execute(projectId, id, command) },
+        landShots: landingThatBinds(repository),
+        requestRenderer: async () => {
+          execute("bind", "generation.handover.bind", { bindings: [{ shotId: "s1", nodeId: "node-s1", canvasRunId: "canvas-s1" }] });
+          setTimeout(() => { submitAnswered = true; execute("settle", "generation.handover.settle", { shotId: "s1", canvasRunId: "canvas-s1", outcome: "accepted" }); }, 200_000);
+          return {};
+        },
+        subscribe: () => () => undefined,
+        now: () => now,
+      });
+      const adapter = createPiGenerationTransportAdapter(binding, {
+        planning: vi.fn(async () => ({ operation: { operationId: runId } })),
+        leaseFor: () => lease,
+        approvalPolicy: () => ({ mode: "direct" }),
+        readRun: () => read(),
+        requestGenerationGate: vi.fn(),
+        authorizeGeneration: vi.fn(),
+        approvalReceiptAuthority: authority(),
+        markPolicyDecisionFailed: vi.fn(),
+        handOverToCanvas,
+      });
+      const turn = adapter.tryExecute(call("nomi_generation_plan", { operation: "create", prompt: "slow cat" }), new AbortController().signal);
+      await vi.advanceTimersByTimeAsync(120_000);
+      await expect(turn).resolves.toMatchObject({ ok: true, result: { spendDecision: { decidedBy: "policy:full_auto" }, started: { handedToCanvas: ["s1"] } } });
+      expect(submitAnswered).toBe(false);
+      expect(handOverToCanvas.outcome(binding.projectId, runId, ["s1"])).toEqual({ accepted: [], pending: ["s1"], failed: [] });
+      await vi.advanceTimersByTimeAsync(80_000);
+      expect(handOverToCanvas.outcome(binding.projectId, runId, ["s1"])).toEqual({ accepted: ["s1"], pending: [], failed: [] });
+    } finally {
+      vi.useRealTimers();
+      fs.rmSync(root, { recursive: true, force: true });
+    }
   });
 });

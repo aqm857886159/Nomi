@@ -5,7 +5,7 @@
 //   ③ 调用者是测试，产品段最外层是主人模块，测试不在主人自己的目录        → 拦（越过 buildWorld 直调主人写口）
 // 调用者是 tests/world 里的帧（buildWorld / seedOldUserData / damageWorldFile）一律放行；测试驱动 IPC、服务、迁移
 // 这类产品代码、由产品自己去写的，一律放行。
-import { isOwnerModule, isTestSideFile, repoRelative } from "./ownerModules";
+import { isOwnerModule, isTestSideFile, modulePath, repoRelative } from "./ownerModules";
 
 export type StackFrame = { file: string; fn: string };
 export type FrameKind = "internal" | "world" | "test" | "product";
@@ -57,9 +57,10 @@ export function judgeWrite(rawFrames: StackFrame[]): Verdict {
 export function parseStack(stack: string): StackFrame[] {
   const out: StackFrame[] = [];
   for (const line of stack.split("\n").slice(1)) {
-    const m = /^\s*at (?:async )?(?:(.+?) \()?((?:file:\/\/)?\/[^():]+?)(?::\d+:\d+)\)?$/.exec(line);
+    // 从行尾认行列号，保留盘符冒号、目录里的空格和括号，以及 await 上游帧。
+    const m = /^\s*at (?:async )?(?:(.+?) \()?((?:file:\/\/|[A-Za-z]:[\\/]|\/|\\\\).+):\d+:\d+\)?$/.exec(line);
     if (!m) continue;
-    out.push({ fn: m[1] ?? "", file: m[2].startsWith("file://") ? decodeURIComponent(m[2].slice(7)) : m[2] });
+    out.push({ fn: m[1] ?? "", file: modulePath(m[2]) });
   }
   return out;
 }

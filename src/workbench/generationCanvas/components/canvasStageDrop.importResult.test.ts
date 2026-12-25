@@ -10,7 +10,7 @@ vi.mock('../adapters/assetImportAdapter', () => ({
   importLocalMediaFilesToGenerationCanvas: async () => ({
     created: [{ node: { id: 'ok-1' } }, { node: { id: 'failed-1' } }],
     succeededNodeIds: ['ok-1'],
-    skippedDuplicateCount: 0, rejected: [], skippedOverLimitCount: 0, failedCount: 1,
+    skippedDuplicateCount: 0, rejected: [], failedCount: 1,
   }),
 }))
 

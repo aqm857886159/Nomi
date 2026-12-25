@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { effectiveAnchorJobForContract } from "../shared/productionShotJobs";
 import { productionGenerationJobId } from "./productionGenerationAuthorization";
 import type { ProductionGate, ProductionRun } from "./productionRunTypes";
 
@@ -68,7 +69,12 @@ export function buildAnchorCheckpointGate(input: BuildAnchorCheckpointGateInput)
 /** Approval is reusable only for the exact same frozen anchor executions, including attempts. */
 export function currentAnchorCheckpointGate(run: ProductionRun): ProductionGate | undefined {
   const jobIds = (run.generationPlan?.shots ?? []).filter(shot => shot.role === "anchor" && shot.included !== false && shot.contract)
-    .map(shot => productionGenerationJobId(run.runId, shot.contract!.contractHash, shot.attemptCount ?? 1, shot.shotId));
+    .map(shot => {
+      const hash = shot.contract!.contractHash;
+      const jobIdForAttempt = (attempt: number) => productionGenerationJobId(run.runId, hash, attempt, shot.shotId);
+      return effectiveAnchorJobForContract(run, shot.shotId, shot.attemptCount, jobIdForAttempt)?.jobId
+        ?? jobIdForAttempt(shot.attemptCount ?? 1);
+    });
   if (jobIds.length === 0) return undefined;
   return run.gates.find(gate => gate.scope === "anchor_checkpoint" && gate.jobIds.length === jobIds.length
     && gate.jobIds.every((jobId, index) => jobId === jobIds[index]));

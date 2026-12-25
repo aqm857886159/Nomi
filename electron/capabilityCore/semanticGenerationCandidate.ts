@@ -78,7 +78,10 @@ const TASK_KINDS = new Set<GenerationDefaultTaskKind>([
  */
 const VIDEO_INTENT = /(视频|短片|镜头|分镜|动画|成片|video|clip|film|animate|motion)/i;
 const LONG_FORM_TERMS = /(长视频|长片|完整视频|成片|多镜|分镜|剧本|广告片|宣传片|纪录片|long[-\s]?form|feature[-\s]?length|multi[-\s]?shot|storyboard)/i;
-const DURATION_TOKEN = /(\d+(?:\.\d+)?)\s*(小时|小時|h(?:ours?)?|分钟|分|min(?:ute)?s?|秒|s(?:ec(?:ond)?s?)?)/iu;
+// Keep the label as a boundary so a number on the preceding line cannot absorb the next line's prose.
+const NUMBERED_SCENE_HEADER = /^[^\S\r\n]*(scene|shot|场景|場景|镜头|鏡頭|分镜|分鏡)[^\S\r\n]*(?:#[^\S\r\n]*)?\d+[^\S\r\n]*$/gimu;
+// Ordinary amounts and units may wrap across lines.
+const DURATION_TOKEN = /(\d+(?:\.\d+)?)\s*(小时|小時|分钟|分(?![镜鏡])|秒|(?:h(?:ours?)?|min(?:ute)?s?|s(?:ec(?:ond)?s?)?)(?![a-z]))/iu;
 
 /** Parse a total video duration stated in a natural-language goal. */
 export function requestedVideoDurationSeconds(params: SemanticGenerationCandidateParams): number | undefined {
@@ -89,7 +92,7 @@ export function requestedVideoDurationSeconds(params: SemanticGenerationCandidat
   const prompt = [params.prompt, params.scriptText, params.goal]
     .map(text)
     .find((value) => value.length > 0) ?? "";
-  const match = prompt.match(DURATION_TOKEN);
+  const match = prompt.replace(NUMBERED_SCENE_HEADER, "$1").match(DURATION_TOKEN);
   if (!match) return undefined;
   const amount = Number(match[1]);
   if (!Number.isFinite(amount) || amount <= 0) return undefined;

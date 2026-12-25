@@ -7,7 +7,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useWorkbenchStore } from '../../workbenchStore'
-import { extendAgentStoryboardDesign, hasAgentStoryboardDesign, patchAgentStoryboardDesign, upsertAgentStoryboardDesign } from './agentStoryboardDesign'
+import { extendAgentStoryboardDesign, hasAgentStoryboardDesign, patchAgentStoryboardDesign, readAgentStoryboardDesign, upsertAgentStoryboardDesign } from './agentStoryboardDesign'
 import { createModuleRegistry } from '../../../../electron/capabilityCore/moduleRegistry'
 import { createGenerationPlanningHandler, createInMemoryGenerationOperationStore } from '../../../../electron/capabilityCore/mcpGenerationTools'
 import { createPiGenerationTransportAdapterForTest as createPiGenerationTransportAdapter } from '../../../../electron/capabilityCore/generationPlanning.testkit'
@@ -46,6 +46,7 @@ const lease = { ...binding, version: 2, keyId: 'k', algorithm: 'HMAC-SHA256', is
 const renderer = async (op: string, payload: unknown): Promise<unknown> => {
   const data = payload as Record<string, unknown>
   if (op === 'storyboard.has-design') return hasAgentStoryboardDesign(data)
+  if (op === 'storyboard.read-design') return readAgentStoryboardDesign(data)
   if (op === 'storyboard.upsert-design') return upsertAgentStoryboardDesign(data)
   if (op === 'storyboard.patch-design') return patchAgentStoryboardDesign(data)
   if (op === 'storyboard.extend-design') return extendAgentStoryboardDesign(data)
@@ -110,7 +111,10 @@ describe('manual storyboard without a generation operation (#89)', () => {
     expect(revised, JSON.stringify(revised)).toMatchObject({ ok: true, result: { operationId: design.id } })
     expect(designs()).toHaveLength(1)
     expect(planOf(design.id).shots[0]).toMatchObject({ prompt: '', shotKind: 'video', params: { aspect_ratio: '9:16' } })
-    await expect(handler({ capability: 'preview', ...input })).resolves.toMatchObject({ operationId: design.id, nextAction: 'present' })
+    await expect(handler({ capability: 'preview', ...input })).resolves.toMatchObject({
+      operationId: design.id, nextAction: 'present',
+      shots: [{ shotId: 'shot-1', candidate: { parameters: { aspect_ratio: '9:16' } } }],
+    })
     expect(present).not.toHaveBeenCalled()
     await expect(handler({ capability: 'present', ...input, params: { ...input.params, shotIds: ['shot-1'] } })).resolves.toMatchObject({ status: 'presented' })
     expect(present).toHaveBeenCalledWith('storyboard.present', { projectId: lease.projectId, sourceDocumentId: 'doc', designId: design.id, shotIds: ['shot-1'] })
@@ -251,7 +255,12 @@ for (const { lang, t } of LANGS) {
       const plan = planOf(designId)
       expect(plan.shots.map(value => [value.index, value.shotId])).toEqual([[1, 'shot-1'], [2, 'shot-2'], [3, 'shot-3'], [4, 'shot-4']])
       expect(plan.anchors.map(value => value.id)).toEqual(['anchor-1', 'anchor-2'])
-      expect(JSON.stringify(result.result)).toContain('shot-3')
+      expect(result.result).toMatchObject({
+        operation: { operationId: designId, shots: [
+          { role: 'anchor', shotId: 'anchor-1' }, { role: 'anchor', shotId: 'anchor-2' },
+          { shotId: 'shot-1' }, { shotId: 'shot-2' }, { shotId: 'shot-3' }, { shotId: 'shot-4' },
+        ] },
+      })
     })
 
     it('旧方案里锚占着 shot-1：「改第 1 镜」被拒并列出真实镜头，参考卡不动', async () => {

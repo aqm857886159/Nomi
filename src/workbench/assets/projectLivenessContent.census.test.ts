@@ -6,6 +6,7 @@ import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { storeLifetimeRegistry } from '../project/storeLifetime'
 import { loadTimeline } from '../timeline/kernel/timelineSavedForm'
+import { loadCanvas } from '../generationCanvas/store/canvasSavedForm'
 import { newerTimeline } from '../timeline/kernel/timelineNewerFile.testkit'
 import { MAIN_PROCESS_RECORDS_NOT_LIVE, readLoadedProjectLivenessContent } from './projectLivenessContent'
 import { collectProjectFileReferences, isProjectFileReferenced } from './assetResultDeletion'
@@ -43,7 +44,7 @@ const WORKBENCH_ADDRESS_FIELDS: AddressVerdicts<ReturnType<typeof useWorkbenchSt
   projectAgentRecoveredDrafts: true, // 窗口寿命，不在归类表里；装配口单独读它（recoveredAgentDrafts）
 }
 const CANVAS_ADDRESS_FIELDS: AddressVerdicts<ReturnType<typeof useGenerationCanvasStore.getState>> = {
-  nodes: true, heldNodeOutcomes: true,
+  nodes: true, unreadCanvasContent: true, heldNodeOutcomes: true,
   workflowTemplates: '进程寿命的工作流模板，不属于任何项目（不在归类表里）',
   generationAiMessages: '画布 AI 已发出的对话记录：记的是过去说过什么，同助手对话历史',
 }
@@ -59,6 +60,7 @@ function probeLike(current: unknown, url: string): unknown {
 /** 写盘时按固定形状拆开的字段，照真实形状放：这里是文件里有、程序认不出的一条轨。 */
 const SHAPED_PROBES: Record<string, (url: string) => unknown> = {
   unreadTimelineContent: (url) => loadTimeline({ version: 2, tracks: [{ id: 'fxTrack', type: 'effect', clips: [{ url }] }] }).unread,
+  unreadCanvasContent: (url) => loadCanvas({ nodes: [{ id: 'future-1', kind: 'future-custom-kind', result: { url } }], edges: [], groups: [] }).unread,
 }
 
 function declaringModules(dir: string): string[] {
@@ -155,6 +157,24 @@ describe('存活判定的项目内容普查', () => {
     // 第 4 条轨里的配乐、主轨里的图片、片段新字段里的蒙版。
     expect(['assets/shot-1-split', 'assets/still-on-main', 'assets/mask', 'assets/nobody-uses-this'].map(alive)).toEqual([true, true, true, false])
     before.setTimeline(undefined)
+  })
+
+  it('别的版本写的画布节点里引用的素材也算活着：改过认识的节点再扫，未知节点里的资源仍扫得到', () => {
+    const projectId = 'project'
+    const canvas = useGenerationCanvasStore.getState()
+    canvas.restoreSnapshot({
+      nodes: [
+        { id: 'known-1', kind: 'image', title: '已知', position: { x: 0, y: 0 } },
+        { id: 'future-1', kind: 'future-custom-kind', title: '未来', position: { x: 200, y: 0 }, result: { id: 'r1', type: 'image', url: `nomi-local://asset/${projectId}/assets/future-node-asset.png`, createdAt: 1 } },
+      ],
+      edges: [{ id: 'e-future', source: 'known-1', target: 'future-1', mode: 'reference' }],
+      groups: [],
+    }, projectId)
+    canvas.updateNode('known-1', { title: '已知-已改' })
+    const content = readLoadedProjectLivenessContent(projectId, 'alive')
+    const references = collectProjectFileReferences(content!.nodes, content!.rest)
+    const alive = (relativePath: string) => isProjectFileReferenced({ projectId, relativePath }, references)
+    expect(['assets/future-node-asset.png', 'assets/nobody-uses-this'].map(alive)).toEqual([true, false])
   })
 
   it('主进程三份「不算活引用」的数据：助手输入只按身份 claim（assetId + version）存，不带文件地址', () => {
