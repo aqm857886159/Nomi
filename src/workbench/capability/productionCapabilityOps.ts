@@ -1,12 +1,13 @@
 import { selectCompositionAspectRatio, selectCompositionQuality, selectCompositionResolution } from '../timeline/composition'
+import { computeTimelineDuration } from '../timeline/timelineMath'
+import type { TimelineState } from '../timeline/timelineTypes'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { useWorkbenchStore } from '../workbenchStore'
 import { arrangeStoryboardToTimeline } from '../generationCanvas/agent/sendStoryboardToTimeline'
-import { createTimelineExportManifest } from '../export/exportApi'
-import { saveTimelineMedia, TimelineMediaError } from '../export/timelineMedia'
+import { prepareTimelineExport } from '../export/exportApi'
+import { TimelineMediaError } from '../export/timelineMedia'
 import { mapShotVerifyReportToProductionVerdicts } from '../generationCanvas/agent/shotVerify'
 import { verifyShotsAndReport, isShotVerifyEnabled } from '../generationCanvas/agent/shotVerifyStore'
-import { assertDraftFilmReady, draftFilmTimelineFromState } from '../preview/timelineSubtitleTransitionContract'
 import { storyboardPlanToCreateNodesArgs } from '../generationCanvas/agent/storyboardPlan'
 import { projectPlanShotsOntoCreatedNodes } from '../creation/storyboard/exec/storyboardProjection'
 import { parseStoryboardPlan } from '../generationCanvas/agent/storyboardPlanSchema'
@@ -109,39 +110,61 @@ export async function materializeProductionStoryboard(data: Record<string, unkno
   }
 }
 
+/** 排片时存入 timeline-v*.json 的镜头回执。导出直接用当时的完整时间轴。 */
+function arrangementReceipt(timeline: TimelineState) {
+  const visual = timeline.tracks.flatMap((track) => track.clips).filter((clip) => clip.type !== 'audio')
+  const shotByClip = new Map(visual.map((clip) => [clip.id, clip.sourceNodeId]))
+  return {
+    fps: timeline.fps,
+    durationFrames: computeTimelineDuration(timeline),
+    clips: visual.map(({ sourceNodeId: shotId, startFrame, endFrame }) => ({ shotId, startFrame, endFrame }))
+      .sort((a, b) => a.startFrame - b.startFrame || a.shotId.localeCompare(b.shotId)),
+    subtitles: (timeline.textClips ?? []).map(({ startFrame, endFrame, text, style }) => ({ startFrame, endFrame, text, style })),
+    transitions: (timeline.transitions ?? []).flatMap(({ fromClipId, toClipId, type, durationFrames }) => {
+      const fromShotId = shotByClip.get(fromClipId)
+      const toShotId = shotByClip.get(toClipId)
+      return fromShotId && toShotId ? [{ fromShotId, toShotId, type, ...(durationFrames ? { durationFrames } : {}) }] : []
+    }),
+  }
+}
+
 export async function arrangeProductionShots(ids: unknown) {
   const shotNodeIds = shotNodeIdsOf(ids)
   const result = await arrangeStoryboardToTimeline(shotNodeIds.length ? { nodeIds: shotNodeIds } : {})
   if (result.scopeError) throw new Error(result.scopeError)
-  if (!result.ok && result.total === 0) throw new Error('No shots are available to arrange on the timeline.')
-  const timelineContract = draftFilmTimelineFromState(useWorkbenchStore.getState().timeline)
+  if (!result.ok) {
+    if (result.total === 0) throw new Error('No shots are available to arrange on the timeline.')
+    const detail = 'error' in result.outcome && result.outcome.error
+      ? result.outcome.error
+      : 'reason' in result.outcome && result.outcome.reason
+        ? result.outcome.reason
+        : result.outcome.status
+    throw new Error(`Failed to arrange shots on the timeline: ${detail}`)
+  }
   return {
     arranged: result.sent.length,
     total: result.total,
     placed: result.sent.map((item) => ({ nodeId: item.nodeId, role: item.role, startFrame: item.startFrame })),
     skipped: result.skipped,
-    timelineContract,
+    timelineContract: arrangementReceipt(useWorkbenchStore.getState().timeline),
   }
 }
 
-export async function exportProductionTimeline(projectId: string, runId: unknown) {
+/** 素材没存下来时，把点名的那句话交给制作任务卡。 */
+export async function exportProductionTimeline(projectId: string) {
   const state = useWorkbenchStore.getState()
-  // Production Run exports are the final quality gate: a rough cut without
-  // captions or a complete shot sequence must stop with an actionable
-  // message instead of being reported as a finished film. Manual exports
-  // without a runId retain the existing flexible editor behavior.
-  if (typeof runId === 'string' && runId.trim()) {
-    assertDraftFilmReady(draftFilmTimelineFromState(state.timeline))
+  try {
+    const { manifest } = await prepareTimelineExport({
+      projectId,
+      timeline: state.timeline,
+      generationNodes: useGenerationCanvasStore.getState().nodes,
+      aspectRatio: selectCompositionAspectRatio(state),
+      resolution: selectCompositionResolution(state),
+      quality: selectCompositionQuality(state),
+    })
+    return { manifest }
+  } catch (error) {
+    if (error instanceof TimelineMediaError) return { stopped: error.message }
+    throw error
   }
-  const timeline = await saveTimelineMedia({ projectId, timeline: state.timeline, generationNodes: useGenerationCanvasStore.getState().nodes })
-    .catch((error: unknown) => { if (error instanceof TimelineMediaError) return error; throw error })
-  if (timeline instanceof TimelineMediaError) return { stopped: timeline.message }
-  const { manifest } = createTimelineExportManifest({
-    projectId,
-    timeline,
-    aspectRatio: selectCompositionAspectRatio(state),
-    resolution: selectCompositionResolution(state),
-    quality: selectCompositionQuality(state),
-  })
-  return { manifest }
 }

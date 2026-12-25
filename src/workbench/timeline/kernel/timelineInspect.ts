@@ -24,6 +24,14 @@ type Finding = { diagnostic: TimelineDiagnostic; key: string }
 export type TimelineFindings = { findings: Finding[]; readable: boolean }
 type Report = (code: string, path: string, message: string, subject?: string) => void
 
+/** 新编号只从这里发：想要的那个没人用就给它，用了就接着往后数。taken 要连文件里有、这一版看不到的编号一起算上。 */
+export function freeId(taken: ReadonlySet<string>, base: string, joint = '-'): string {
+  if (!taken.has(base)) return base
+  let copy = 2
+  while (taken.has(`${base}${joint}${copy}`)) copy += 1
+  return `${base}${joint}${copy}`
+}
+
 export const isInteger = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value)
 export const isFrame = (value: unknown): value is number => isInteger(value) && value >= 0
 const isObject = (value: unknown): value is object => Boolean(value) && typeof value === 'object'

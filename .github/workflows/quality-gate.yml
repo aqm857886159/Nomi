@@ -25,10 +25,10 @@ on:
         options:
           - full
 
-# 同一 PR 和 main push 各自在组内取消旧运行，手动运行与合并队列按 SHA 隔离。
+# 同一 PR 取消旧运行；main push 同组排队、不互取消；手动运行与合并队列按 SHA 隔离。
 concurrency:
   group: quality-gate-${{ github.event.pull_request.number || (github.event_name == 'push' && github.ref == 'refs/heads/main' && 'main') || github.sha }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ !(github.event_name == 'push' && github.ref == 'refs/heads/main') }}
 
 permissions:
   actions: read

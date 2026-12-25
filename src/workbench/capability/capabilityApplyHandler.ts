@@ -34,7 +34,7 @@ import { bindDocumentWrite } from '../../../electron/shared/agentCapabilities/do
 import { SurfacePortWireError } from '../../../electron/shared/surfacePortBinding'
 import { handleMultiShotCanvasLandingOp } from './multiShotCanvasLanding'
 import { isCanvasDocument } from '../../../electron/shared/canvas/externalCanvasWrite'
-import { readTimelineSurface } from '../timeline/agent/timelineFrameRead'
+import { readTimelineSurface } from '../timeline/agent/timelineFilm'
 import { timelineReadSemanticInputSchema } from '../../../electron/shared/agentCapabilities/timelineRead'
 import { executeTimelineReadTarget, executeTimelineWriteTarget, previewTimelineEditPlan } from '../timeline/agent/timelineCapabilityTarget'
 import { executeAssetReadTarget, executeExportReadTarget } from '../timeline/agent/phase4CapabilityTargets'
@@ -289,7 +289,7 @@ function externalGraphPatch(data: CapabilityData) {
 async function readTimeline(data: CapabilityData, projectId: string, loaded: ProjectExecutionContext | null) {
   if (data.operation === 'preview_timeline') {
     if (!loaded || loaded.binding.projectId !== projectId) throw new SurfacePortWireError('project_binding_stale')
-    const input = timelineReadSemanticInputSchema.parse({ operation: data.operation, frame: data.frame })
+    const input = timelineReadSemanticInputSchema.parse({ operation: data.operation, startFrame: data.startFrame, endFrame: data.endFrame })
     const result = await readTimelineSurface({ input, projectId, signal: loaded.signal })
     loaded.assertCurrent()
     return result
@@ -547,7 +547,7 @@ async function dispatchBoundCapability(op: string, data: CapabilityData, context
     case 'production.verify-shots':
       return verifyShotsForProduction(data.shotNodeIds, loaded)
     case 'production.export':
-      return exportProductionTimeline(targetProjectId, data.runId)
+      return exportProductionTimeline(targetProjectId)
     default:
       throw new Error(i18n.t('runtime.capability.unknownOperation', { operation: op }))
   }

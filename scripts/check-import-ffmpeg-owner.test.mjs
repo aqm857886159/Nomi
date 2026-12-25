@@ -34,7 +34,6 @@ export const DIRECT_FFMPEG_LAUNCH_BASELINE = Object.freeze([
   'electron/video/extractVideoFrame.ts',
   'electron/video/framesToVideo.ts',
   'electron/video/trimVideo.ts',
-  'electron/assets/generatedMediaDecode.ts',
   'electron/productionRun/productionRunE2eFixture.ts',
   'electron/video/depthVideoJob.ts',
 ])

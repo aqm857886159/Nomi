@@ -27,7 +27,7 @@ import { NODE_COMPOSER_WIDTH } from './_composerWidth.mjs'
 import { expectArrivalsReachable, findNodeHitPoint } from './_canvasHit.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
-import { expect, screenshotSettled } from './_assert.mjs'
+import { expect, screenshotSettled, proveProbe, expectAbsent } from './_assert.mjs'
 import { addCanvasNode, canvasAddBar, ensureAgentPanelOpen, newProjectEntry, switchWorkspace } from './_shell.mjs'
 
 const repoRoot = process.cwd()
@@ -165,13 +165,6 @@ async function measure() {
       // 参数面板里的参数组（面板 portal 到 body，所以从 document 找，不从卡里找）。
       panelControlKeys: [...document.querySelectorAll('[data-agent-parameter-panel="true"] [data-agent-parameter-control]')]
         .map((element) => element.getAttribute('data-agent-parameter-control')),
-      // 面板里**一个下拉都不许有**（2026-09-11 13:00 用户拍板：选项全摊开）。
-      // `aria-haspopup="listbox"` 是 Mantine Combobox 给触发器加的属性，所有 NomiSelect 都带它——
-      // 按属性数，不按组件名数：换个下拉实现照样拦得住。
-      panelSelects: document.querySelectorAll('[data-agent-parameter-panel="true"] [aria-haspopup="listbox"]').length,
-      // 摊开的可点项数（分段 chip 与列表项都是 role=radio）。它是上面那句「没有下拉」的基线：
-      // 面板整个空着时「没有下拉」也成立，而那种绿和真绿在观测上一模一样。
-      panelOptionCount: document.querySelectorAll('[data-agent-parameter-panel="true"] [role="radio"]').length,
       panelOpen: document.querySelectorAll('[data-agent-parameter-panel="true"]').length,
     }
   })
@@ -361,12 +354,10 @@ try {
   // v1.2（2026-09-11 13:00 用户真机拍板）：**面板里一个下拉都没有**——枚举参数的选项直接摊成
   // 可点项（一排/一列 chip，>8 项才是默认就展开的搜索列表）。改一个值因此是「pill → 点那一项」两步，
   // 不再是「pill → 面板 → 下拉 → 列表 → 选」四步。
-  // 基线是同一句里的 `panelOptionCount > 0`：面板空着时「没有下拉」照样成立，那种绿骗不过这条。
-  check(
-    '视频节点：面板里一个下拉都没有，选项全摊开（基线：面板里数得到可点选项）',
-    withPanel.panelSelects === 0 && withPanel.panelOptionCount > 0,
-    `下拉 ${withPanel.panelSelects} 个 / 摊开的可点项 ${withPanel.panelOptionCount} 个`,
-  )
+  await expectAbsent(getWin().locator('[data-agent-parameter-panel="true"] [aria-haspopup="listbox"]'), {
+    provenBy: await proveProbe(paramPanel.locator('[role="radio"]'), '视频参数面板已摊开可点选项'),
+    message: '视频节点参数面板里没有下拉',
+  })
   check('视频节点是多参数，面板里摊开不止一组',
     withPanel.panelControlKeys.length > 1,
     `参数 ${withPanel.panelControlKeys.length} 组`)
@@ -490,11 +481,10 @@ try {
   await imagePanel.waitFor({ state: 'visible' })
   const imageOpen = await measure()
   if (!imageOpen) throw new Error('点开图片节点的参数后量不到浮框几何')
-  check(
-    '图片节点：点开的参数里一个下拉都没有，选项全摊开（基线：数得到可点选项）',
-    imageOpen.panelSelects === 0 && imageOpen.panelOptionCount > 0,
-    `下拉 ${imageOpen.panelSelects} 个 / 摊开的可点项 ${imageOpen.panelOptionCount} 个`,
-  )
+  await expectAbsent(getWin().locator('[data-agent-parameter-panel="true"] [aria-haspopup="listbox"]'), {
+    provenBy: await proveProbe(imagePanel.locator('[role="radio"]'), '图片参数面板已摊开可点选项'),
+    message: '图片节点参数面板里没有下拉',
+  })
   // 「单参数直出 / 多参数走面板」是同一条规则的两面。这台机器上**没有**单参数的图片模型
   // （内置可用的那个档案声明了比例 + 清晰度，pill 只是按 v1.1 的口径挑两个值报），
   // 所以真机这一侧只量得到「多参数 → 面板、不走直出」这半边；

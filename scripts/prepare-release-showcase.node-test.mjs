@@ -26,7 +26,10 @@ const source = fileURLToPath(new URL('../docs/release-notes/v0.25.1.showcase.jso
 const cli = fileURLToPath(new URL('./prepare-release-showcase.mjs', import.meta.url))
 const run = (...args) => execFileSync(process.execPath, [cli, ...args], { encoding: 'utf8' })
 function fixture(t) {
-  const dir = fs.mkdtempSync(path.join(path.dirname(cli), '.showcase-'))
+  // 门岗会被拷进来跑，要能往上找到仓里的依赖；`.tmp/` 不进仓，也不会被扫脚本的测试撞见半删的目录。
+  const scratch = path.join(path.dirname(cli), '..', '.tmp')
+  fs.mkdirSync(scratch, { recursive: true })
+  const dir = fs.mkdtempSync(path.join(scratch, 'showcase-'))
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
   const file = path.join(dir, path.basename(source))
   const data = readShowcase(source)

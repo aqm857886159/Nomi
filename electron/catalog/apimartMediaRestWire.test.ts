@@ -198,8 +198,8 @@ const VIDEO_CASES: Record<string, { t2v?: Expected; i2v: Expected }> = {
     i2v: { model: "happywan", fields: ["model", "prompt", "resolution", "duration", "audio", "watermark", "return_last_frame", "nsfw_check", "generation_type", "image_urls"], values: { generation_type: "frame", resolution: "1080P", return_last_frame: false, nsfw_check: false } },
   },
   "happywan-prime": {
-    t2v: { model: "happywan-prime", fields: ["model", "prompt", "aspect_ratio", "resolution", "duration", "audio", "watermark", "return_last_frame", "nsfw_check"], values: { aspect_ratio: "adaptive", resolution: "1080P", duration: 5, audio: true, watermark: false, return_last_frame: false, nsfw_check: false } },
-    i2v: { model: "happywan-prime", fields: ["model", "prompt", "resolution", "duration", "audio", "watermark", "return_last_frame", "nsfw_check", "generation_type", "image_urls"], values: { generation_type: "frame", resolution: "1080P", return_last_frame: false, nsfw_check: false } },
+    t2v: { model: "happywan-prime", fields: ["model", "prompt", "aspect_ratio", "resolution", "dynamic_range", "duration", "audio", "watermark", "return_last_frame", "nsfw_check"], values: { aspect_ratio: "adaptive", resolution: "1080P", dynamic_range: "sdr", duration: 5, audio: true, watermark: false, return_last_frame: false, nsfw_check: false } },
+    i2v: { model: "happywan-prime", fields: ["model", "prompt", "resolution", "dynamic_range", "duration", "audio", "watermark", "return_last_frame", "nsfw_check", "generation_type", "image_urls"], values: { generation_type: "frame", resolution: "1080P", dynamic_range: "sdr", return_last_frame: false, nsfw_check: false } },
   },
   "veo3.1-fast-official": {
     t2v: { model: "veo3.1-fast-official", fields: ["model", "prompt", "aspect_ratio", "resolution", "duration", "generate_audio"], values: { duration: 8, generate_audio: false, resolution: "720p" } },

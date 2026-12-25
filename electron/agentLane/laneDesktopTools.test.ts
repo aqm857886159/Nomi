@@ -115,10 +115,14 @@ async function fixture(
         reconciliation: { ok: true, deviationCount: 0 } }
     },
   }
+  const timelineWrites: unknown[] = []
   let captures = 0
   const capture = () => { captures += 1; return registry.captureProjectSessionPort(session) }
   const executor = createMainCapabilityExecutorRegistry({ resolveCanvasReadPort: async () => ({ read: async () => ({}) }),
-    resolveDocumentWritePort: async () => documentPort, resolveCanvasWritePort: async () => { capture(); return canvasPort } })
+    resolveDocumentWritePort: async () => documentPort, resolveCanvasWritePort: async () => { capture(); return canvasPort },
+    resolveTimelineReadPort: async () => ({ read: async () => ({ operation: 'read_timeline', revision: 'timeline-now', fps: 30, scale: 1,
+      playheadFrame: 0, durationFrames: 0, valid: true, pictures: [], sounds: [], textClips: [], transitions: [] }) }),
+    resolveTimelineWritePort: async () => ({ write: async ({ input }) => { timelineWrites.push(input); throw new Error('recorded') } }) })
   const surface = { executor, surfaceCapture: {},
     surfacePortRuntime: { createCanvasWritePort: () => { capture(); return canvasPort } } } as unknown as DesktopCanvasReadRuntime
   const policy = { mode: 'request' as const }
@@ -158,7 +162,7 @@ async function fixture(
     run.then(() => { throw new Error(`Fixture finished before approval: ${JSON.stringify(lane.projection().parts)}`) }),
   ])
   return { lane: owned, revoke: () => registry.revokeProjectSession(session), closedPromise, onClosed, receipts, order, pending, root, assembly, toolName, args, documentFile, canvasFile,
-    captures: () => captures, sawQueuedAuthority: () => sawQueuedAuthority }
+    timelineWrites, captures: () => captures, sawQueuedAuthority: () => sawQueuedAuthority }
 }
 
 describe('desktop lane verified writes and durable receipts', () => {
@@ -257,6 +261,20 @@ describe('desktop lane verified writes and durable receipts', () => {
     expect(JSON.parse(await fs.readFile(f.canvasFile, 'utf8')).node.id).toBe('node-fixture')
     expect(f.receipts.read()).toMatchObject({ lifecycle: 'committed', revision: 2 })
     expect(f.lane.projection().parts.find((part) => part.kind === 'tool')).toMatchObject({ toolCall: { status: 'completed' } })
+  })
+
+  it('画布上刚改完就说「撤掉」：不用点名，撤的是画布那一笔，版本用现在的', async () => {
+    const f = await fixture('canvas')
+    const run = f.lane.execute({ kind: 'prompt', text: 'Update the fixture prompt.' })
+    await f.pending(run)
+    await f.lane.execute({ kind: 'approval', toolCallId: 'fixture-call', action: 'allow-once' })
+    await run
+    const { signal } = new AbortController()
+    const call = { toolCallId: 'undo-call', toolName: 'undo', args: {} }
+    await f.assembly.toolLifecycle.prepare(call, signal)
+    await f.assembly.toolLifecycle.approved(call, async () => undefined, { turnId: 'turn-undo' } as Parameters<typeof f.assembly.toolLifecycle.approved>[2])
+    await f.assembly.tools.find(({ name }) => name === 'undo')!.execute(call.args, { toolCallId: call.toolCallId, signal })
+    expect(f.timelineWrites).toEqual([{ operation: 'undo_timeline_edit', changeId: `canvas:v1:${f.receipts.read()?.proposal?.proposalId}`, expectedRevision: 'timeline-now' }])
   })
 
   it('recaptures the canvas write port at prepare and again at execute, instead of keeping either freeze', async () => {

@@ -14,7 +14,7 @@ import {
 import { buildProductionDeepLink } from './productionDeepLink'
 import { applyRunControl } from './productionRunControl'
 import { isStillAtProvider, runWantsDriver, settleRunLifecycle } from './productionRunLifecycle'
-import { createDriverOps, isSemanticMultiShotRun } from './productionRunDriverOps'
+import { createDriverOps, isSemanticMultiShotRun, type DriverOpsDeps } from './productionRunDriverOps'
 import { isShotGate, isSpendGate } from './productionRunGateIdentity'
 import { withEventTap } from './productionRunEventTap'
 import { assertStoryboardSourceFresh, createArtifactOperations } from './productionRunArtifactOperations'
@@ -53,7 +53,6 @@ import type { ProductionRunProjection } from './productionRunProjections'
 // 投影类型的公共 API 位置不变：外部调用方仍从本模块 import。
 export type {
   ProductionRunProjection,
-  ProductionEventProjection,
   ProductionArtifactProjection,
   MaterializeStoryboardResult,
 } from './productionRunProjections'
@@ -66,8 +65,8 @@ type ServiceDeps = {
   sleep?: (delayMs: number) => Promise<void>
   projectRootResolver?: (projectId: string) => string | null
   previewSecret?: string
-  requestRenderer?: (op: string, payload: unknown, timeoutMs: number) => Promise<unknown>
-  executeProductionExport?: (input: { projectId: string; runId: string; outputName: string }) => Promise<{ relativePath: string; size: number; jobId?: string }>
+  requestRenderer?: DriverOpsDeps['requestRenderer']
+  executeProductionExport?: DriverOpsDeps['executeProductionExport']
   policyResolver?: () => Partial<AutomationPolicy>
   reconcileProviderTask?: (job: ProductionRun['jobs'][number]) => Promise<{
     status?: string
@@ -273,12 +272,16 @@ export function createProductionRunService(deps: ServiceDeps = {}) {
     directionsInFlight,
   })
 
-  /**
-   * 叫醒干这个 Run 的活的那一方——「谁来驱动」只在这里判：多镜批次的派发归批次调度器（批次收齐后它自己交给
-   * driveGeneration 收尾），其余归 driveGeneration。Run 从停着被放回 running（任务卡 / 画布 / MCP 的「继续」都经
-   * run.control）后经这里，入口自己不用知道该踢谁；以前「继续」只踢 driveGeneration，多镜批次状态回到 running 却一镜都不派。
-   */
+  // 方向获批后，第一份脚本落盘才会离开 direction。重开项目和手动继续都不能越过这一步。
+  function driveScriptPlanning(run: ProductionRun): boolean {
+    if (run.stageId !== 'direction') return false
+    void proposeScript(run)
+    return true
+  }
+
+  /** 任务卡、画布和 MCP 的「继续」共用。多镜批次仍由调度器派发，收齐后交给 driveGeneration。 */
   function wakeRunDriver(run: ProductionRun): void {
+    if (driveScriptPlanning(run)) return
     if (isSemanticMultiShotRun(run)) kickBatchSchedulerForRun(run.projectId, run.runId)
     else void driveGeneration(run)
   }
@@ -507,7 +510,7 @@ export function createProductionRunService(deps: ServiceDeps = {}) {
       const approved = runCommand.payload.status === 'approved'
       const gateId = runCommand.payload.gateId
       const planVersion = result.run.planVersion
-      if (approved && gateId === 'gate-direction-v1') void proposeScript(result.run)
+      if (approved && gateId === 'gate-direction-v1') driveScriptPlanning(result.run)
       if (approved && gateId === `gate-contract-v${planVersion}`) void driveGeneration(result.run)
       const decidedGate = result.run.gates.find((gate) => gate.gateId === gateId)
       if (approved && runCommand.humanGesture === true && decidedGate?.authorizationDigest && isSemanticMultiShotRun(result.run)) {
@@ -637,7 +640,7 @@ export function createProductionRunService(deps: ServiceDeps = {}) {
         if (current.status === 'awaiting_direction' && trustLevelOf(current.policy) === 'budget_only') {
           void autoApproveGate(current.projectId, current.runId, 'gate-direction-v1')
         } else void proposeDirections(current)
-        void proposeScript(current)
+        if (driveScriptPlanning(current)) continue
         void proposeStoryboard(current)
         const qaStage = current.stages.find((stage) => stage.stageId === 'qa')
         const resumableProductionStage = current.status === 'running'

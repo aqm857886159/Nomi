@@ -1,6 +1,7 @@
 import type { EditorState, Transaction } from '@tiptap/pm/state'
 import type { PromptIntent } from '../../assets/promptRewrite'
 import { promptTextBetween, translateRange } from '../../assets/promptTranslateDoc'
+import { rangeText, trimmedRange } from '../../common/richTextContent'
 import { runRewriteModel } from './rewriteModel'
 import {
   acceptRewrite,
@@ -9,8 +10,7 @@ import {
   getRewriteSession,
   openRewriteTransaction,
   patchRewriteTransaction,
-  rangeText, rewriteSourceMatches,
-  trimmedRange,
+  rewriteSourceMatches,
   type RewriteRequirement,
   type RewriteSession,
 } from './rewriteSession'

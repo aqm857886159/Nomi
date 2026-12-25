@@ -340,6 +340,7 @@ export default defineConfig(async ({ command, mode }: ConfigEnv): Promise<UserCo
         // @xmldom/xmldom is CommonJS, so Vite must prebundle it before the browser
         // requests the module; otherwise the raw CJS file has no DOMParser export.
         '@xmldom/xmldom',
+        'p-limit',
         'zod',
         'zundo',
         'zustand/vanilla',

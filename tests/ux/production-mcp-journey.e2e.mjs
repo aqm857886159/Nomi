@@ -14,6 +14,7 @@ import fs from 'node:fs'
 import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
+import { expectAbsent, proveProbe } from './_assert.mjs'
 import { expect } from '@playwright/test'
 import { launchNomiApp } from './_launchApp.mjs'
 import { repoRoot, spawnMcpStdioClient } from './_mcpJourney.mjs'
@@ -259,7 +260,10 @@ try {
   await openRunFromTaskCenter(window, '00-task-center.png')
   check((await window.locator('[data-production-status-title]').textContent())?.length > 0, 'Task Center hosts the run card itself (no hop to the assistant panel)')
   check(await expect(window.locator('[data-nomi-right-panel="tasks"] [data-production-task-card]')).toHaveCount(1).then(() => true, () => false), 'the production card lives inside the Task Center panel')
-  check(await window.locator('.generation-canvas-v2-assistant [data-production-task-card]').count() === 0, 'the canvas assistant panel no longer hosts production controls')
+  await expectAbsent(window.locator('.generation-canvas-v2-assistant [data-production-task-card]'), {
+    provenBy: await proveProbe(window.locator('[data-nomi-right-panel="tasks"] [data-production-task-card]'), 'Task Center hosts the production card'),
+    message: 'the canvas assistant panel no longer hosts production controls',
+  })
   await window.screenshot({ path: path.join(shotsDir, '01-direction-gate.png') })
 
   // B1/B5 方向门三选一（获批样张贰幕）：MCP 投影带候选 → GUI 渲染可点 → 选中留痕。

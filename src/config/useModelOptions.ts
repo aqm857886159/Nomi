@@ -23,7 +23,6 @@ export {
   MODEL_REFRESH_EVENT,
   notifyModelOptionsRefresh,
   preloadModelOptions,
-  resolveExecutableImageModel,
 } from './modelCatalogCache'
 export {
   deriveCatalogCollectionState,
@@ -35,10 +34,7 @@ export {
   type ModelCatalogStatus,
 } from './modelCatalogStatus'
 export {
-  inferImageModelVendor,
   findModelOptionByIdentifier,
-  resolveExecutableImageModelFromOptions,
-  type ResolvedExecutableImageModel,
 } from './modelOptionResolvers'
 export { toCatalogModelOptions } from './modelOptionMappers'
 

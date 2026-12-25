@@ -116,7 +116,7 @@
   },
   "electron/assets/videoImportNormalize.ts": {
     "hot-path-sync-fs/no-restricted-syntax": {
-      "count": 3
+      "count": 1
     }
   },
   "electron/capabilityCore/apimartGenerationProvider.ts": {
@@ -377,7 +377,7 @@
   },
   "electron/productionRun/productionRunE2eFixture.ts": {
     "hot-path-sync-fs/no-restricted-syntax": {
-      "count": 10
+      "count": 6
     }
   },
   "electron/productionRun/productionRunIntentLog.ts": {

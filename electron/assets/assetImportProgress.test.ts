@@ -75,7 +75,13 @@ describe('进度上报器', () => {
   it('转换格式阶段用转码比例投影到同一条 localization 事件', () => {
     const reporter = createAssetImportProgressReporter({ projectId: 'p1', nodeId: 'n-convert', totalBytes: 1_000 })
     reporter.announce()
+    // 原件先进入暂存，随后才有转换。原件拷贝完成不能吞掉转换进度。
+    reporter.report(1_000, 1_000)
+    reporter.finalize()
+    reporter.convert(0)
+    expect(vi.mocked(broadcastAssetImportProgress).mock.calls.at(-1)?.[0]).toMatchObject({ phase: 'converting', copiedBytes: 0 })
     reporter.convert(0.35)
+    reporter.convert(0.1)
     reporter.convert(0.8)
     const payloads = vi.mocked(broadcastAssetImportProgress).mock.calls.map(([payload]) => payload)
     expect(payloads.at(-2)).toMatchObject({ phase: 'converting', copiedBytes: 350, totalBytes: 1_000 })
@@ -100,6 +106,14 @@ describe('进度上报器', () => {
     const payloads = vi.mocked(broadcastAssetImportProgress).mock.calls.map(([payload]) => payload)
     expect(payloads.every((payload) => payload.totalBytes === 341_510_929)).toBe(true)
     expect(payloads.at(-1)?.copiedBytes).toBe(341_510_929)
+  })
+
+  it('复制开始前就绪的预览不会再发一次 preparing', () => {
+    const reporter = createAssetImportProgressReporter({ projectId: 'p1', nodeId: 'clip', totalBytes: 1_000 })
+    reporter.announce()
+    reporter.setPreviewUrl('nomi-local://p1/clip.preview.jpg')
+    const phases = vi.mocked(broadcastAssetImportProgress).mock.calls.map(([event]) => event.phase)
+    expect(phases).toEqual(['preparing', 'copying'])
   })
 
   it('预览迟到时补发的那条不把比例往回拨', () => {

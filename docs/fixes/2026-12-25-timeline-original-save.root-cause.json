@@ -1,0 +1,65 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-25-timeline-original-save",
+  "problem_type": "在覆盖项目文件前丢失新版时间轴原值或原文件",
+  "symptom": "挪一镜就把新版缩放对象写成 1。已有的同名留底若为空，存完仍是零字节。",
+  "direct_cause": "项目投影覆盖了 saveTimeline 合并出的缩放。留底只查路径是否存在。",
+  "class_root": "保存时用界面可读的数值和磁盘上的文件名代替了要保留的实际内容。原存盘测试只用了数字缩放和缺失或完整的留底。",
+  "affected_population": ["用这一版编辑新版项目的创作者"],
+  "scope_paths": ["src/workbench/project/workbenchProjectContent.ts", "electron/workspace/workspaceRepository.ts"],
+  "entry_points": ["工作台采集待存内容", "主进程覆盖项目清单前留底"],
+  "external_sources": [],
+  "internal_only_reason": "缩放合并与留底复用条件均由项目保存流程定义。",
+  "invariants": ["片段移动落盘，未动的缩放（含非数字或超档位原值）保留原值，手动改到非默认档的缩放写入新数值。", "同名留底缺失或为空时，先原子写入覆盖前的项目字节。"],
+  "invariant_owner_layer": {"layer": "electron/workspace/workspaceRepository.ts", "tests": ["electron/projects/timelineKeepOriginal.test.ts"]},
+  "detected_by": "review",
+  "context": {"kind": "not-context-related"},
+  "recurrence_check_on": "2027-01-24",
+  "doors": [
+    {"kind": "read", "path": "src/workbench/assets/projectLivenessContent.ts", "symbol": "readCurrentWorkbenchProjectContent"},
+    {"kind": "read", "path": "src/workbench/project/workbenchProjectSession.ts", "symbol": "readCurrentWorkbenchProjectContent"},
+    {"kind": "write", "path": "electron/projects/repository.ts", "symbol": "saveWorkspaceProject"},
+    {"kind": "write", "path": "electron/workspace/workspaceRepository.ts", "symbol": "keepOriginalProjectFile"},
+    {"kind": "write", "path": "src/workbench/project/projectNormalize.ts", "symbol": "saveTimeline"},
+    {"kind": "write", "path": "src/workbench/project/projectRecordSchema.ts", "symbol": "saveTimeline"},
+    {"kind": "write", "path": "src/workbench/project/workbenchProjectContent.ts", "symbol": "saveTimeline"},
+    {"kind": "write", "path": "src/workbench/timeline/kernel/timelineSavedForm.ts", "symbol": "saveTimeline"}
+  ],
+  "door_reduction": {
+    "before": 8, "after": 8,
+    "why_not": "新建、读回核对、项目归一化与编辑共用同一个序列化函数。存盘与素材扫描共用投影。项目路由与实际留底各负责一步。"
+  },
+  "generality_proof": "任何编辑都经同一投影合并缩放。所有携带留底请求的工作区保存都在清单写入前等待同一份原子复制。",
+  "shared_boundaries": [
+    {"path": "src/workbench/project/workbenchProjectContent.ts", "symbol": "readCurrentWorkbenchProjectContent", "responsibility": "手动确认的缩放交给 saveTimeline 合并。"},
+    {"path": "electron/workspace/workspaceRepository.ts", "symbol": "keepOriginalProjectFile", "responsibility": "只复用非空留底。"}
+  ],
+  "same_class_entry_points": [
+    {"path": "src/workbench/project/workbenchProjectSession.ts", "entry_point": "readCurrentWorkbenchProjectPayload", "disposition": "enforced", "evidence": "保存队列从共用投影取时间轴。"},
+    {"path": "electron/projects/repository.ts", "entry_point": "saveProject", "disposition": "enforced", "evidence": "已登记项目经 saveWorkspaceProject 在更新前留底。"}
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "同类新版文件或空留底在下一次编辑时会再次触发。",
+    "same_class_scan": ["查 saveTimeline 调用点，只有工作台投影在合并后重写缩放。", "查 keepOriginal，项目读取标记需要留底的内容，主进程统一执行。"]
+  },
+  "prevention": {
+    "kind": "centralized-boundary", "poka_yoke_tier": "impossible-by-construction", "source_mechanism": "route-deletion",
+    "enforcement_path": "src/workbench/project/workbenchProjectContent.ts",
+    "invariant": "缩放只由三方合并写出。空留底与缺失留底共用原子复制。",
+    "failure_mode": "没有合并后的二次赋值，零字节不能触发跳过复制，复制失败则中止覆盖。",
+    "exception_policy": "none",
+    "strategy": "复查时运行 timelineKeepOriginal.test.ts，预期两条回归、非空留底复用和写失败保护全过，否则重开。",
+    "artifacts": ["src/workbench/project/workbenchProjectContent.ts", "electron/workspace/workspaceRepository.ts"]
+  },
+  "regression_tests": ["electron/projects/timelineKeepOriginal.test.ts"],
+  "class_regression_tests": ["electron/projects/timelineKeepOriginal.test.ts"],
+  "legacy_paths": {
+    "status": "removed", "removed_paths": ["src/workbench/project/workbenchProjectContent.ts", "electron/workspace/workspaceRepository.ts"],
+    "rationale": "删除合并后强写缩放和只凭文件存在跳过留底的路径。"
+  },
+  "dependency_lifecycle": {"decision": "not-applicable", "rationale": "沿用现有内核和原子写文件实现。", "exit_criteria": []},
+  "migration": "下次需要留底时补写空文件，无需迁移已有项目。",
+  "residual_risks": ["非空留底仍按原规则复用，不校验内容。"]
+}

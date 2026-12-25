@@ -43,9 +43,10 @@ it('keeps the onboarding chip and connection action on an unselected node', () =
   expect(html).not.toContain(`aria-label="${sendLabel}"`)
 })
 
-it('uses the saved image key when a legacy node has no display label', () => {
+it('never prints the saved image key when a legacy node has no display label', () => {
   const html = renderImageFooter({ imageModel: 'legacy-image', imageModelVendor: 'relay' })
-  expect(html).toContain('legacy-image')
+  expect(html).toContain(i18n.t('generationCommon.parameters.originalModel'))
+  expect(html).not.toContain('legacy-image')
   expect(html).toContain(`aria-label="${sendLabel}"`)
 })
 

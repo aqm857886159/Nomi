@@ -9,8 +9,8 @@ import type { Item } from './timelineFollow'
 
 // 改没改过，只在这里算：没写的设置和写了默认值是一回事。内核判「没变化」和改动名单都照它。
 
-/** 没写的设置补成播放时真用的值。 */
-export const shownItem = (item: Item) => 'type' in item
+/** 没写的设置补成播放时真用的值。文件里这一版认不出的内容看不见也听不见，不算。 */
+export const shownItem = ({ unseen: _unseen, ...item }: Item) => 'type' in item
   ? { ...item, framing: resolveClipFraming(item), audio: resolveClipAudio(item.audio, item.endFrame - item.startFrame) }
   : { ...item, ...resolveOverlayTransform(item), fontFamily: normalizeTextFontId(item.fontFamily) ?? DEFAULT_TEXT_FONT_ID }
 

@@ -135,7 +135,7 @@ function projectTimeline(timeline: TimelineState): JsonRecord {
     valid: validation.ok,
     ...(validation.ok ? {} : { diagnostics: validation.diagnostics }),
     ...contentsOf(normalized),
-    transitions: normalized.transitions ?? [],
+    transitions: (normalized.transitions ?? []).map(({ unseen: _unseen, ...item }) => item),
   }
 }
 
@@ -253,9 +253,14 @@ function failure(
   return { operation, ok: false, revision, code, ...extra } as TimelineWriteResult
 }
 
-/** 「Operation 2 (trim clip-b): 」。拒绝时先说清是哪一步。 */
-function operationName(operations: TimelineEditPlanInput['operations'], index: number | undefined): string {
+/** 拒绝时先说清是哪一步：应用内是模型自己填的那一处（「items[1]: 」），外部客户端是第几步（「Operation 2 (trim clip-b): 」）。 */
+function operationName({ operations, from }: Extract<TimelineWriteInput, { operation: 'apply_edit_plan' }>, { operationIndex: index, path }: TimelineDiagnostic): string {
   const operation = index === undefined ? undefined : operations[index]
+  if (operation && from) {
+    const [own, ...items] = from[Number(index)]
+    const written = items[Number(/\bitems\.(\d+)/.exec(path)?.[1])] ?? own
+    return written && `${written}: `
+  }
   return operation ? `Operation ${Number(index) + 1} (${[operation.kind, 'clipId' in operation ? operation.clipId : ''].filter(Boolean).join(' ')}): ` : ''
 }
 
@@ -303,7 +308,7 @@ async function applyPlan(request: TimelineWriteTargetExecution & { input: Extrac
 
   const refused = (diagnostics: TimelineDiagnostic[], revision: string) => failure(input.operation, diagnostics[0]?.code ?? 'timeline_plan_invalid', revision, {
     planId: input.planId,
-    diagnostics: diagnostics.map((entry) => ({ ...entry, message: `${operationName(input.operations, entry.operationIndex)}${entry.message.replace(/[.]?$/, '.')}` })),
+    diagnostics: diagnostics.map((entry) => ({ ...entry, message: `${operationName(input, entry)}${entry.message.replace(/[.]?$/, '.')}` })),
   })
   const resolved = await resolveTimelinePlan(input.operations, { projectId, fps: ports.readTimeline().fps, signal: request.signal })
   // 查来源要等文件打开；这期间项目可能换了、时间轴可能被手改了，都以现在的为准再核一次。
@@ -384,7 +389,8 @@ function undoPlan(request: TimelineWriteTargetExecution & { input: Extract<Timel
       const code = error && typeof error === 'object' && typeof (error as { code?: unknown }).code === 'string'
         ? (error as { code: string }).code
         : 'undo_conflict'
-      return failure(input.operation, code, currentRevision, { undone: false, changeId: canvasChangeId })
+      // 画布那边说「没有这一条」，和时间轴的「编号对不上」是一回事，只留一个说法。
+      return failure(input.operation, code === 'undo_change_not_found' ? 'undo_token_invalid' : code, currentRevision, { undone: false, changeId: canvasChangeId })
     }
   }
   const projectId = writeProjectId(request)

@@ -20,7 +20,7 @@ import {
 import { DesignSegmentedControl } from '../../design'
 import { cn } from '../../utils/cn'
 import type { McpInfo } from '../../desktop/mcpBridgeTypes'
-import { ASSISTANT_CLIENT_LABEL } from './assistantActivationState'
+import { ASSISTANT_CLIENT_LABEL, type AssistantClientKey } from './assistantActivationState'
 import {
   ASSISTED_ONBOARDING_CLIENT_KEYS,
   ASSISTED_ONBOARDING_HOSTS,
@@ -39,7 +39,7 @@ export type AiAssistedOnboardingCardProps = {
   /** MCP 快照；null = 桥还没就绪（卡照常可用，只是不显示「连上没」那一行）。 */
   info: McpInfo | null
   /** 有外部 Agent 正在接的时候，卡的下半换成进度；没有就给 null。 */
-  progress: { view: AssistedProgressView; name: string; hostLabel: string | null; reasonCode?: string | null } | null
+  progress: { view: AssistedProgressView; name: string; clientKey: AssistantClientKey | null; reasonCode?: string | null } | null
   /** 「去连接」→ 打开自动化与权限的 AI 助手连接页（唯一的一键接入之家）。 */
   onOpenAssistantConnections: () => void
 }
@@ -54,6 +54,17 @@ export function AiAssistedOnboardingCard({
   const [copied, setCopied] = React.useState(false)
   const [copyError, setCopyError] = React.useState('')
   const [previewOpen, setPreviewOpen] = React.useState(false)
+  // 容器按会话挂载卡片。返回指引只影响本次展示，不确认交接单或修改任务。
+  const [returnedToGuide, setReturnedToGuide] = React.useState(false)
+
+  function returnToGuide() {
+    // 只预选能确认的宿主。「其它」会带上 MCP 凭证，仍由用户自己选。
+    const owner = ASSISTED_ONBOARDING_HOSTS.find(key =>
+      key !== 'other' && ASSISTED_ONBOARDING_CLIENT_KEYS[key] === progress?.clientKey,
+    )
+    if (owner) setHost(owner)
+    setReturnedToGuide(true)
+  }
 
   const clientKey = host === 'other' ? null : ASSISTED_ONBOARDING_CLIENT_KEYS[host]
   const hostLabel = clientKey ? ASSISTANT_CLIENT_LABEL[clientKey] : t('onboardingProviders.assistedOnboarding.otherHost')
@@ -108,12 +119,13 @@ export function AiAssistedOnboardingCard({
 
       {/* <details> 展开后内容进的是浏览器内置槽，外层 gap 不再作用到它们之间——间距由这一层自己带。 */}
       <div data-assisted-onboarding-body className="mt-3 flex flex-col gap-3">
-      {progress ? (
+      {progress && !returnedToGuide ? (
         <AssistedIntegrationProgress
           view={progress.view}
           name={progress.name}
-          hostLabel={progress.hostLabel}
+          hostLabel={progress.clientKey ? ASSISTANT_CLIENT_LABEL[progress.clientKey] : null}
           reasonCode={progress.reasonCode}
+          onReturnToGuide={returnToGuide}
         />
       ) : (
         <>

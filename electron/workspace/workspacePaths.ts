@@ -181,6 +181,13 @@ export function workspaceProjectQuarantineFile(workspaceRoot: string, timestamp:
   return assertInsideWorkspace(root, path.join(workspaceNomiDir(root), `project.corrupt-${safeTimestamp}.json`));
 }
 
+/** 项目文件里有这一版认不出的内容时另留的那份原文件：为什么留 + 认不出的内容的哈希。内容没变，名字就不变。 */
+export function workspaceProjectOriginalFile(workspaceRoot: string, reason: string, contentHash: string): string {
+  if (!/^[a-z][a-z-]*$/.test(reason) || !/^[0-9a-f]+$/.test(contentHash)) throw new Error("Invalid project original file name");
+  const root = assertWorkspaceRoot(workspaceRoot);
+  return assertInsideWorkspace(root, path.join(workspaceNomiDir(root), `project.original-${reason}-${contentHash}.json`));
+}
+
 export function workspaceAssetsGeneratedDir(workspaceRoot: string, date: Date = new Date()): string {
   const root = assertWorkspaceRoot(workspaceRoot);
   return assertInsideWorkspace(root, path.join(root, "assets", "generated", normalizeDateFolder(date)));

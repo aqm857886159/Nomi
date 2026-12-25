@@ -148,17 +148,20 @@ describe('MCP lease project binding at the renderer capability boundary', () => 
     expect(request.assertCurrent).toThrow('surface_port_stale')
   })
 
-  it('checks production readiness before saving media and exports only the bound project', async ({ onTestFinished }) => {
+  it('exports only the bound project through prepareTimelineExport and stops cleanly on media errors', async ({ onTestFinished }) => {
     await openProject('project-P')
     const save = vi.spyOn(timelineMedia, 'saveTimelineMedia')
     onTestFinished(() => { save.mockRestore() })
-    await expect(handleCapabilityApply('production.export', { runId: 'run-1' })).rejects.toThrow('durationFrames')
-    expect(save).not.toHaveBeenCalled()
+
+    await expect(handleCapabilityApply('production.export', { runId: 'run-1' })).resolves.toMatchObject({
+      manifest: { profile: { width: expect.any(Number) } },
+    })
+    expect(save).toHaveBeenCalledWith(expect.objectContaining({ projectId: 'project-P' }))
 
     await expect(handleCapabilityApply('production.export', {})).resolves.toMatchObject({
       manifest: { profile: { width: expect.any(Number) } },
     })
-    expect(save).toHaveBeenCalledWith(expect.objectContaining({ projectId: 'project-P' }))
+    expect(save).toHaveBeenLastCalledWith(expect.objectContaining({ projectId: 'project-P' }))
 
     save.mockRejectedValueOnce(new timelineMedia.TimelineMediaError('missing shot 3'))
     await expect(handleCapabilityApply('production.export', {})).resolves.toEqual({ stopped: 'missing shot 3' })

@@ -11,7 +11,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { pathToFileURL } from 'node:url'
 import path from 'node:path'
-import { laneToolCombinations, laneToolLedger, formatLaneToolLedger } from './check-model-schema.ts'
+import { laneToolCombinations, laneToolLedger, formatLaneToolLedger, saidAbout } from './check-model-schema.ts'
 import { LANE_MODEL_TOOL_CATALOG, LANE_DEFERRED_TOOL_CATALOG, LANE_NATIVE_TOOL_CATALOG, LANE_DEFERRED_TOOL_GROUPS } from '../electron/agentLane/laneToolCatalog.ts'
 import { LANE_CODING_TOOL_NAMES, loadPiCodingToolFactories } from '../electron/agentLane/laneCodingTools.mts'
 import { MCP_TOOL_RESOLVER } from '../electron/capabilityCore/mcpToolCatalog.ts'
@@ -19,6 +19,14 @@ import { toModelVisibleSchema } from '../electron/agentLane/laneToolSchema.mts'
 import { evaluateLaneToolBudget, laneRequestToolDefinition, LANE_TOOL_REQUEST_TOOL_NAME } from '../electron/agentLane/laneToolGroups.mts'
 
 const repoRoot = path.resolve(import.meta.dirname, '..')
+
+test('说明够不够厚：没有分支的参数，字段说明算在内；有分支的只数工具自己那段', () => {
+  const field = { type: 'string', description: 'twenty characters...' }
+  const flat = { type: 'object', properties: { clips: { type: 'array', items: { type: 'object', properties: { clipId: field } } } } }
+  assert.equal(saidAbout({ description: 'Cut a clip.', schema: flat }), 'Cut a clip.'.length + 20)
+  const branched = { type: 'object', properties: { step: { anyOf: [{ type: 'object', properties: { clipId: field } }, { type: 'string' }] } } }
+  assert.equal(saidAbout({ description: 'Cut a clip.', schema: branched }), 'Cut a clip.'.length)
+})
 
 test('the budget reports group contributions and enforces the complete resident catalog', async () => {
   const combinations = await laneToolCombinations()
@@ -165,7 +173,7 @@ test('the complete production schema census accepts all Agent and MCP entries', 
     { name: `internal/${request.name}`, schema: request.parameters },
     ...MCP_TOOL_RESOLVER.list().map((tool) => ({ name: `mcp/${tool.name}`, schema: tool.inputSchema })),
   ]
-  assert.equal(published.length, 60)
+  assert.equal(published.length, 69)
   for (const name of ['mcp/nomi_operation_cancel', 'mcp/nomi_run_cancel']) {
     assert.ok(published.some((tool) => tool.name === name), name)
   }
@@ -306,7 +314,7 @@ test('显式单面别名不误报，未声明的缺失和广播漂移仍被拦�
   const published = MCP_TOOL_RESOLVER.resolve('nomi_read').inputSchema
   assert.equal(facing.mcpProjectionDrift(TIMELINE_READ_CAPABILITY, tool.specs, published), undefined)
   const changed = structuredClone(published)
-  changed.properties.frame.minimum = -1
+  changed.properties.startFrame.minimum = -1
   assert.match(facing.mcpProjectionDrift(TIMELINE_READ_CAPABILITY, tool.specs, changed), /共享描述符重算的结果不同/)
   assert.ok(internal.some(spec => spec.name === 'read_timeline' && (spec.profiles ?? ['internal', 'mcp']).includes('internal')))
   assert.deepEqual(facing.declaredProfileDrift(internal, tool), [])

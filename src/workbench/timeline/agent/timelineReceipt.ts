@@ -2,6 +2,7 @@ import { TIMELINE_RECEIPT_LIMIT, type TimelineReceipt } from '../../../../electr
 import { requireClip } from '../kernel/timelineClips'
 import { itemsOf, shotsOf, type Item } from '../kernel/timelineFollow'
 import { clipVisibleFrames, lastEndOf, type Span } from '../kernel/timelineGeometry'
+import { trimAsked } from '../kernel/timelineOperationRules'
 import type { TimelineEditResult, TimelineOperation } from '../kernel/timelineKernel'
 import type { TimelineClip, TimelineState } from '../timelineTypes'
 import { isClip, timelineChanges, type TimelineChange } from './timelineChanges'
@@ -62,7 +63,7 @@ function placeAsked(operation: TimelineOperation, before: TimelineState): Placed
     return { id, startFrame: operation.startFrame ?? now?.startFrame ?? 0, endFrame: operation.endFrame ?? now?.endFrame ?? 0 }
   }
   if ((operation.kind !== 'move' && operation.kind !== 'place') || !('startFrame' in operation) || operation.startFrame === undefined) return undefined
-  const clip = operation.kind === 'move' ? requireClip(before, operation.clipId).clip : operation.sequence.find((item) => item.clip.type !== 'audio')?.clip
+  const clip = operation.kind === 'move' ? itemsOf(before).find(({ id }) => id === operation.clipId) : operation.sequence.find((item) => item.clip.type !== 'audio')?.clip
   return clip && { id: clip.id, startFrame: operation.startFrame, endFrame: operation.startFrame + clip.endFrame - clip.startFrame }
 }
 
@@ -82,7 +83,7 @@ function whoIsThere(after: TimelineState, { id, startFrame, endFrame }: Placed):
 }
 
 /** 裁剪要的长短没全给：先碰到了哪条边界。 */
-function trimStoppedBy(after: TimelineState, { clipId, edge, deltaFrame }: Extract<TimelineOperation, { kind: 'trim' }>): Pick<Miss, 'why' | 'holders' | 'canRipple'> {
+function trimStoppedBy(after: TimelineState, clipId: string, { edge, deltaFrame }: ReturnType<typeof trimAsked>): Pick<Miss, 'why' | 'holders' | 'canRipple'> {
   const { clip, track } = requireClip(after, clipId)
   if (edge === 'left' ? deltaFrame > 0 : deltaFrame < 0) return { why: 'shortest', holders: [] }
   if (clip.type !== 'image' && clip[edge === 'left' ? 'offsetStartFrame' : 'offsetEndFrame'] === 0) return { why: 'source_end', holders: [] }
@@ -111,10 +112,11 @@ function askedAndLanded(operations: readonly TimelineOperation[], states: readon
     if (asked && !landed) said.set(asked.id, undefined)
     else if (asked && landed && missing(done)) said.set(asked.id, { kind: 'place', item: landed, asked, ...whoIsThere(after, asked) })
     if (operation.kind !== 'trim') return
-    const wanted = operation.edge === 'left' ? -operation.deltaFrame : operation.deltaFrame
+    const want = trimAsked(requireClip(before, operation.clipId).clip, operation)
+    const wanted = want.edge === 'left' ? -want.deltaFrame : want.deltaFrame
     const got = trimGot(before, done, operation)
     const item = itemsOf(after).find(({ id }) => id === operation.clipId)
-    said.set(`${operation.clipId} length`, got === wanted || !item ? undefined : { kind: 'length', item, edge: operation.edge, asked: wanted, got, ...trimStoppedBy(done, operation) })
+    said.set(`${operation.clipId} length`, got === wanted || !item ? undefined : { kind: 'length', item, edge: want.edge, asked: wanted, got, ...trimStoppedBy(done, operation.clipId, want) })
   })
   return said
 }

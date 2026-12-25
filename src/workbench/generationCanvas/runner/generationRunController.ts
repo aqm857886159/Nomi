@@ -24,6 +24,7 @@ import { confirmGenerationResend, confirmGenerationSpend, generationSpendsCredit
 import { generationNodeExecutor, type GenerationNodeExecutor } from './generationNodeExecutor'
 import { trackActiveCanvasRun } from './nodeSubmitInFlight'
 import { classifyGenerationError, isOpenGenerationRefusal } from '../../observability/classifyError'
+import { startWriting } from './textGenerationDocument'
 import { LocalTaskCancelledError, clearTaskCancel, isTaskCancelRequested, isLocalTaskCancelledError } from './localTaskControl'
 import { useNodeLivePreviewStore } from '../store/nodeLivePreviewStore'
 import { createRunId } from '../store/canvasIds'
@@ -42,7 +43,7 @@ import {
 } from './generationQueueStore'
 // 错误分类(classifyGenerationError)已抽到 observability/classifyError(人话叶子层,生成域+对话域共用);
 // 这里 re-export 保持 NodeErrorReport / classifyGenerationError.test 等既有 import 不破。
-export { classifyGenerationError, type GenerationErrorReport } from '../../observability/classifyError'
+export { classifyGenerationError } from '../../observability/classifyError'
 import { resolveGenerationReferences } from './generationReferenceResolver'
 import { stampUpstreamRefSnapshot } from './refSnapshotStamp'
 import {
@@ -180,7 +181,12 @@ export async function runGenerationNode(
   const attempt = sample
     ? { vendorKey: sample.vendorKey, modelKey: sample.modelKey, draftTaskId: sample.draftTaskId }
     : dispatchedAttempt(initialNode)
-  const run = { id: options.runRecordId ?? createRunId(id), status: 'queued' as const, startedAt: now, updatedAt: now, projectId: target.projectId, ...(attempt ? { attempt } : {}) }
+  const writesText = !sample && getGenerationNodeExecutionKind(initialNode.kind) === 'text'
+  const run = {
+    id: options.runRecordId ?? createRunId(id), status: 'queued' as const, startedAt: now, updatedAt: now, projectId: target.projectId, ...(attempt ? { attempt } : {}),
+    // 文本运行写的字跟着这条记录走，落到哪在点下去这一刻定。
+    ...(writesText ? { writing: startWriting(initialNode) } : {}),
+  }
   let runFailure: unknown
   // 这次自己的结局（准入前只占显示、准入后按号收账）都经它投：runOwnOutcomes.ts。
   const own = createRunOwnOutcomes(target, id, run, options.ledger === 'run')
@@ -189,8 +195,7 @@ export async function runGenerationNode(
   // 文本运行从排队那一刻起就能停（停止钮只读 taskCancelRoute）：还没发出去时停 = 撤回——下面不调执行者、不发请求、
   // 不花钱，卡回空闲；发出去以后同一条路掐断那条流（catalogTaskActions 把它接到 abort）。
   // 要花钱的路没有这一步：能不能停由干活的一方拿到任务号后声明（ComfyUI / 本机任务）。
-  const cancelFromQueue: TaskCancelRoute | undefined = !sample && getGenerationNodeExecutionKind(initialNode.kind) === 'text'
-    ? { via: 'text-stream' } : undefined
+  const cancelFromQueue: TaskCancelRoute | undefined = writesText ? { via: 'text-stream' } : undefined
   try {
     await own.start(cancelFromQueue)
     options.onAttemptOwned?.()
@@ -213,10 +218,10 @@ export async function runGenerationNode(
     const dialoguePromptSuffix = sample ? '' : buildDialoguePromptSuffix(dialogueMode, nodeMeta, nodeMeta.dialogue)
     const promptSuffix = sample ? '' : [options.promptSuffix, dialoguePromptSuffix].filter(Boolean).join('\n\n')
     let mediaDimensions: MediaDimensions | undefined
-    // Text generation consumes the content captured when this run started.
+    // Text generation consumes the body and choices captured when this run started, the same ones its landing was planned from.
     const executionNode = sample && options.sampleFinal
       ? sampleFinalExecutionNode(node, sample, options.sampleFinal)
-      : node.kind === 'text' ? { ...node, contentJson: initialNode.contentJson } : node
+      : writesText ? { ...node, contentJson: initialNode.contentJson, meta: initialNode.meta } : node
     const scopeSnapshot = semanticCanvasNodeSnapshotFromGraph(state, id) ?? undefined
     const scopeStamp = readCanvasScopeStamp()
     // 排队时已经叫停：这次就是撤回，执行者一步都不走。
@@ -239,6 +244,7 @@ export async function runGenerationNode(
       // S2:catalog 任务各阶段回报 → 节点进度(人话已由 narrate 翻好)。整帧原样转交、补上这次的运行号：
       // 心跳、报数、取消路径各在自己那一栏，这里不挑字段（挑了就会漏掉新栏）。
       onProgress: (progress) => { reportProgress({ ...progress, runId: run.id }) },
+      onTextDelta: own.reportText,
       onMediaDimensions: (dimensions) => { mediaDimensions = dimensions },
     })
     const deliveryFailure = await own.drained()
@@ -260,6 +266,8 @@ export async function runGenerationNode(
       }
     }
     if (landedInOpenProject) recordNodeModelSuccess(run.attempt)
+    // 写完了但原文动过、没换上：正文还是原来的，接着它的节点不该往下跑。
+    if (writesText && (await readRunGraph(target))?.nodes.find((entry) => entry.id === id)?.runs?.find((entry) => entry.id === run.id)?.writing) throw new LocalTaskCancelledError(true)
     queue.markSettled(batchId, id, 'success')
     if (landedInOpenProject) await persistActiveWorkbenchProjectNow().catch((error) => logRendererWarn('generation-result-persist-failed', { nodeId: id }, error))
     // 返回这次最新的那张（成为当前图的就是它，时间轴据它对账）。
@@ -371,23 +379,26 @@ export async function runGenerationNodesBatch(
   const concurrency = normalizeCanvasBatchConcurrency(options.concurrency)
   const successes: RunGenerationNodesBatchResult['successes'] = []
   const failures: RunGenerationNodesBatchResult['failures'] = []
-  const skipped: string[] = []
+  const skipped: RunGenerationNodesBatchResult['skipped'] = []
   let cursor = 0
 
   async function worker(): Promise<void> {
     while (cursor < queue.length) {
       // 闸一：批次被整体取消 → 跳出；被连续失败刹车暂停 → 在此挂起，等用户「继续」或「全部取消」。
       // 不传 batchId 时恒 'go'，退化回接队列前的行为。
-      if ((await waitForQueueGate(options.batchId)) === 'stop') break
+      if ((await waitForQueueGate(options.batchId)) === 'stop') {
+        while (cursor < queue.length) skipped.push({ nodeId: queue[cursor++]!, because: 'stopped' })
+        break
+      }
       const nextIndex = cursor
       cursor += 1
       const nodeId = queue[nextIndex]
       // 闸二：这一个被单独取消了 → 直接跳过。**零 vendor 调用零扣费**，这就是「取消不产生费用」的兑现处。
-      if (isEntryCancelled(options.batchId, nodeId)) continue
+      if (isEntryCancelled(options.batchId, nodeId)) { skipped.push({ nodeId, because: 'stopped' }); continue }
       try {
         const node = (await readRunGraph(options.target))?.nodes.find(value => value.id === nodeId)
         if (generationNodeLedger(node) && (await canvasOpenRuns({ projectId: options.target.projectId, nodeId })).length) {
-          skipped.push(nodeId)
+          skipped.push({ nodeId, because: 'already-running' })
           if (options.batchId) useGenerationQueueStore.getState().markSettled(options.batchId, nodeId, 'cancelled', { countsTowardBrake: false })
           const record = options.canvasRunRecordIds?.get(nodeId)
           if (record) withdrawCanvasShots({ projectId: options.target.projectId, runRecordIds: [record], by: 'stopped' })
@@ -411,8 +422,9 @@ export async function runGenerationNodesBatch(
         options.onNodeResult?.({ ok: true, nodeId, result })
       } catch (error: unknown) {
         const normalizedError = error instanceof Error ? error : new Error(String(error))
-        if (isOpenGenerationRefusal(normalizedError.message)) { skipped.push(nodeId); continue }
-        failures.push({ nodeId, error: normalizedError })
+        if (isOpenGenerationRefusal(normalizedError.message)) { skipped.push({ nodeId, because: 'already-running' }); continue }
+        if (isLocalTaskCancelledError(error)) skipped.push({ nodeId, because: error.textKept ? 'text-kept' : 'stopped' })
+        else failures.push({ nodeId, error: normalizedError })
         options.onNodeResult?.({ ok: false, nodeId, error: normalizedError })
       }
     }

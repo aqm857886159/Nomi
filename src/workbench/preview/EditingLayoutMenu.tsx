@@ -82,7 +82,7 @@ export default function EditingLayoutMenu(): JSX.Element {
           className={cn(
             'absolute right-0 top-full z-[130] mt-1 w-56 p-2',
             'rounded-nomi border border-[var(--workbench-border)] bg-[var(--nomi-paper)]',
-            'shadow-[var(--workbench-shadow-pop)]',
+            'shadow-workbench-pop',
           )}
           role="menu"
           aria-label={t('timelinePreview.previewLayout.title')}

@@ -46,7 +46,7 @@ export type BoundedProcessOptions = {
    */
   stderrMode?: "limit" | "tail";
   input?: Uint8Array;
-  onProgress?: (progress: { outTimeMs?: number; stage?: string }) => void;
+  onProgress?: (progress: { frame?: number; outTimeMs?: number; stage?: string }) => void;
   lowPriority?: boolean;
 };
 
@@ -182,6 +182,7 @@ export async function runBoundedProcess(
     let progressBuffer = "";
     let progressRecordLines: string[] = [];
     let furthestOutTimeMs = 0;
+    let furthestFrame = 0;
     let ticksWithoutProgress = 0;
     let stdoutBytes = 0;
     /** 进程一共写了多少 stderr（limit 模式按它判超限）。 */
@@ -302,13 +303,15 @@ export async function runBoundedProcess(
         const parsed = parseFfmpegProgressChunk(progressRecordLines.join("\n"));
         progressRecordLines = [];
         if (parsed.outTimeMs === undefined && parsed.progress === undefined) continue;
-        const { outTimeMs = 0 } = parsed;
-        if (outTimeMs > furthestOutTimeMs) {
-          furthestOutTimeMs = outTimeMs;
+        const { frame = 0, outTimeMs = 0 } = parsed;
+        if (outTimeMs > furthestOutTimeMs || frame > furthestFrame) {
+          furthestOutTimeMs = Math.max(furthestOutTimeMs, outTimeMs);
+          furthestFrame = Math.max(furthestFrame, frame);
           ticksWithoutProgress = 0;
         }
         try {
           onProgress?.({
+            ...(parsed.frame !== undefined ? { frame: parsed.frame } : {}),
             ...(parsed.outTimeMs !== undefined ? { outTimeMs: parsed.outTimeMs } : {}),
             ...(parsed.progress !== undefined ? { stage: parsed.progress } : {}),
           });
@@ -646,8 +649,8 @@ export async function probeMediaBytes(
 export class MediaDecodeError extends Error {
   code: "decode_failed";
 
-  /** timedOut：没来得及读完，不等于文件坏了。 */
-  constructor(readonly timedOut = false) {
+  /** stopped：没读完就停了（到点、组件起不来……），不等于文件坏了。 */
+  constructor(readonly stopped?: string) {
     super("Media decoder rejected the payload");
     this.name = "MediaDecodeError";
     this.code = "decode_failed";
@@ -673,7 +676,7 @@ async function decodeMediaInput(
   inputBytes?: Uint8Array,
 ): Promise<void> {
   const ffmpegPath = resolveFfmpegPath(options.ffmpegPath);
-  if (!ffmpegPath) throw new MediaDecodeError();
+  if (!ffmpegPath) throw new MediaDecodeError("spawn_failed");
   const args = [
     "-hide_banner", "-v", "error", ...(options.lenient ? [] : ["-xerror", "-err_detect", "explode"]),
     "-protocol_whitelist", MEDIA_DECODER_PROTOCOL_WHITELIST, "-i", input,
@@ -694,7 +697,7 @@ async function decodeMediaInput(
     if (result.code !== 0) throw new MediaDecodeError();
   } catch (error) {
     if (error instanceof MediaDecodeError) throw error;
-    throw new MediaDecodeError(error instanceof BoundedProcessError && error.code === "timeout");
+    throw new MediaDecodeError(error instanceof BoundedProcessError ? error.code : undefined);
   }
 }
 

@@ -1,0 +1,26 @@
+{
+  "name": "技能清单 frontmatter 严格解析（含 rewrite-in-place 开关）",
+  "subject": "skill.manifest-schema",
+  "lifecycle": "catalog",
+  "authority_kind": "schema",
+  "trust_domain": "main",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "electron/skills/skillManifestSchema.ts",
+    "symbol": "parseSkillManifest"
+  },
+  "write_api": [
+    {
+      "path": "electron/skills/skillManifestSchema.ts",
+      "symbol": "parseSkillManifest"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "electron/skills/skillManifestSchema.test.ts",
+  "allowed_consumers": [
+    "electron/skills/skillIpc.ts"
+  ],
+  "since": "2026-12-25",
+  "notes": "合同 docs/fixes/2026-12-25-rewrite-skill-eligibility.root-cause.json：metadata.nomi.rewrite-in-place 严格校验为 boolean，经共享 skillList 契约传给渲染层，内置与用户技能共用同一判据。"
+}

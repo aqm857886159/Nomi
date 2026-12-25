@@ -16,10 +16,13 @@ import {
 
 // Veo 3.1：变体（fast/quality/lite）→ {{request.params.model}}。i2v 含 generation_type（reference 参考图 /
 // frame 首尾帧，由 mode.fixedParams 注入）；duration 固定 8 不发（走 API 默认）。图模式同样发比例（官方页示例即图生 + aspect_ratio）。
+// 2026-12-25 核 generation.md：veo3.1-lite 仅文生并由 apimart-veo31-contract 省略 generation_type / image_urls / official_fallback；
+// 露出 enable_gif（与 1080p/4k 互斥）与 nsfw_check（默认 false）。
 export const VEO_3_1 = videoModel({
   modelKey: "veo3.1-fast", labelZh: "Veo 3.1", archetypeId: "veo-3.1", modelRef: VARIANT_MODEL_REF,
-  t2vBody: { aspect_ratio: ASPECT, resolution: RESOLUTION },
-  i2vBody: { aspect_ratio: ASPECT, resolution: RESOLUTION, image_urls: IMAGE_URLS, generation_type: GENERATION_TYPE },
+  requestTransform: "apimart-veo31-contract",
+  t2vBody: { aspect_ratio: ASPECT, resolution: RESOLUTION, enable_gif: "{{request.params.enable_gif}}", nsfw_check: "{{request.params.nsfw_check}}" },
+  i2vBody: { aspect_ratio: ASPECT, resolution: RESOLUTION, image_urls: IMAGE_URLS, generation_type: GENERATION_TYPE, enable_gif: "{{request.params.enable_gif}}", nsfw_check: "{{request.params.nsfw_check}}" },
 });
 // Omni-Flash-Ext：Omni 类，比例字段用 size（与 aspect_ratio 同义）；参考图融合 image_urls（1 或 3 张）+
 // generation_type:reference（mode.fixedParams 注入，否则 3 图被拒）。

@@ -1,0 +1,168 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-25-main-ci-queue-and-strict-qg-254",
+  "problem_type": "main push CI self-cancels under shared cancelling concurrency group and merge gates accept skipped/neutral/missing Quality Gate aggregate checks",
+  "symptom": "Consecutive pushes to main cancel the in-progress Quality Gate run because cancel-in-progress is unconditionally true. Separately, merge-pr.mjs treats SKIPPED/NEUTRAL Quality Gate aggregate check results (e.g. draft PR #2230 run 51738604100) as passing, merge-preflight.mjs does not enforce verifyChecksGreen, and ordering by numeric runId misclassifies inverted runIds (PR #2230 draft 51738604100 at 06:20:43Z SKIPPED vs ready rerun 51738603865 at 07:05:39Z SUCCESS).",
+  "direct_cause": ".github/workflows/quality-gate.yml sets concurrency.cancel-in-progress: true for refs/heads/main pushes; scripts/merge-pr.mjs inlined statusCheckRollup validation with SUCCESS_CONCLUSIONS containing SKIPPED and NEUTRAL for Quality Gate itself; scripts/merge-preflight.mjs checked only PR Body and Workers Builds without invoking verifyChecksGreen.",
+  "class_root": "Concurrency cancellation policy did not distinguish main push queueing from PR push cancellation, and Quality Gate aggregate check validation lacked a single strict owner shared by merge-preflight.mjs and merge-pr.mjs.",
+  "affected_population": [
+    "All merges to main whose in-progress Quality Gate run could be cancelled by a subsequent merge push",
+    "All PRs evaluated by merge-preflight.mjs or merge-pr.mjs with draft SKIPPED, NEUTRAL, CANCELLED, missing, or inverted-runId Quality Gate check runs"
+  ],
+  "scope_paths": [
+    ".github/workflows/quality-gate.yml",
+    "scripts/lib/statusCheckRollup.mjs",
+    "scripts/merge-preflight.mjs",
+    "scripts/merge-pr.mjs"
+  ],
+  "entry_points": [
+    "GitHub Actions Quality Gate concurrency policy for push to refs/heads/main vs pull_request",
+    "scripts/merge-preflight.mjs (runPreflight) statusCheckRollup gate",
+    "scripts/merge-pr.mjs (main) final statusCheckRollup gate"
+  ],
+  "external_sources": [
+    {
+      "kind": "official-doc",
+      "url": "https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax",
+      "checked_at": "2026-12-25",
+      "purpose": "Confirm concurrency.cancel-in-progress expression behavior (false keeps 1 running + at most 1 pending run per group)."
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://docs.github.com/en/graphql/reference/objects#checkrun",
+      "checked_at": "2026-12-25",
+      "purpose": "Confirm CheckRun status, conclusion, startedAt, and completedAt fields used to order and strictly validate Quality Gate."
+    }
+  ],
+  "invariants": [
+    "In .github/workflows/quality-gate.yml, cancel-in-progress evaluates to false for push to refs/heads/main (keeping main runs queued without cancelling the running one) and true for pull_request and other events.",
+    "Both merge-preflight.mjs and merge-pr.mjs delegate statusCheckRollup checks to scripts/lib/statusCheckRollup.mjs (verifyChecksGreen), requiring the latest Quality Gate aggregate entry ordered by completedAt || startedAt (not runId) to have conclusion === 'SUCCESS'.",
+    "SKIPPED, NEUTRAL, CANCELLED, TIMED_OUT, FAILURE, pending, untimed non-SUCCESS, and missing Quality Gate entries fail closed in both merge gates, while optional scoped non-QG jobs keep existing SUCCESS/SKIPPED/NEUTRAL handling."
+  ],
+  "invariant_owner_layer": {
+    "layer": "scripts/lib/statusCheckRollup.mjs",
+    "tests": [
+      "scripts/check-merge-pr-qg.node-test.mjs",
+      "scripts/check-quality-gate-workflow.node-test.mjs",
+      "scripts/merge-preflight.node-test.mjs",
+      "scripts/merge-pr.node-test.mjs"
+    ]
+  },
+  "detected_by": "ci",
+  "recurrence_check_on": "2027-01-24",
+  "context": {
+    "kind": "not-context-related",
+    "evidence": "This is a CI workflow concurrency expression and merge-gate statusCheckRollup validation defect with no agent prompt, retrieval, or runtime context layer involved."
+  },
+  "doors": [
+    {
+      "kind": "write",
+      "path": ".github/workflows/quality-gate.yml",
+      "symbol": "cancel-in-progress"
+    },
+    {
+      "kind": "read",
+      "path": "scripts/lib/statusCheckRollup.mjs",
+      "symbol": "qualityGateCheckVerdict"
+    },
+    {
+      "kind": "read",
+      "path": "scripts/merge-preflight.mjs",
+      "symbol": "verifyChecksGreen"
+    },
+    {
+      "kind": "read",
+      "path": "scripts/merge-pr.mjs",
+      "symbol": "verifyChecksGreen"
+    }
+  ],
+  "door_reduction": {
+    "before": 4,
+    "after": 4,
+    "why_not": "The workflow concurrency policy lives in .github/workflows/quality-gate.yml, both merge-preflight.mjs and merge-pr.mjs are required entry points that now share scripts/lib/statusCheckRollup.mjs (qualityGateCheckVerdict / verifyChecksGreen) with no duplicate implementation."
+  },
+  "generality_proof": "Centralizing Quality Gate strict conclusion and timestamp ordering in scripts/lib/statusCheckRollup.mjs ensures every caller (merge-preflight.mjs and merge-pr.mjs) applies the exact same fail-closed invariant across all PR check rollups, including inverted runIds. The workflow expression applies uniformly to every main push.",
+  "shared_boundaries": [
+    {
+      "path": "scripts/lib/statusCheckRollup.mjs",
+      "symbol": "verifyChecksGreen",
+      "responsibility": "Single owner validating statusCheckRollup across merge-preflight.mjs and merge-pr.mjs, delegating Quality Gate to qualityGateCheckVerdict and PR Body to prBodyCheckVerdict."
+    },
+    {
+      "path": "scripts/lib/statusCheckRollup.mjs",
+      "symbol": "qualityGateCheckVerdict",
+      "responsibility": "Orders Quality Gate aggregate CheckRun entries by completedAt || startedAt and requires the latest result to be strictly SUCCESS."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": ".github/workflows/quality-gate.yml",
+      "entry_point": "concurrency.cancel-in-progress",
+      "disposition": "enforced",
+      "evidence": "Evaluates to false for push to refs/heads/main and true for PR pushes and other events; asserted by scripts/check-quality-gate-workflow.node-test.mjs."
+    },
+    {
+      "path": "scripts/merge-preflight.mjs",
+      "entry_point": "runPreflight",
+      "disposition": "enforced",
+      "evidence": "Imports and enforces verifyChecksGreen(view.statusCheckRollup) from scripts/lib/statusCheckRollup.mjs."
+    },
+    {
+      "path": "scripts/merge-pr.mjs",
+      "entry_point": "main",
+      "disposition": "enforced",
+      "evidence": "Imports and re-exports verifyChecksGreen from scripts/lib/statusCheckRollup.mjs after removing the duplicate inline validator."
+    }
+  ],
+  "recurrence_of": "2026-09-02-main-push-concurrency-cancels-evidence",
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Main pushes happen continuously and draft-to-ready PR transitions repeatedly emit SKIPPED/CANCELLED Quality Gate entries alongside later SUCCESS reruns whose numeric runIds are not guaranteed monotonic.",
+    "same_class_scan": [
+      "Checked all statusCheckRollup callers across scripts/ and .github/ via grep.",
+      "Verified .github/workflows/quality-gate.yml concurrency expression via VM evaluation across push/pull_request/merge_group/workflow_dispatch/tag events.",
+      "Replayed full live gh pr view rollups for PR #2230 (ready and draft-only), #2328, #2329, and #2321 against verifyChecksGreen."
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "scripts/lib/statusCheckRollup.mjs",
+    "invariant": "All merge gates invoke verifyChecksGreen -> qualityGateCheckVerdict from scripts/lib/statusCheckRollup.mjs, which strictly requires the latest timestamped Quality Gate CheckRun to be SUCCESS; main pushes cannot cancel the running Quality Gate job.",
+    "failure_mode": "Draft SKIPPED, NEUTRAL, CANCELLED, TIMED_OUT, FAILURE, pending, untimed non-SUCCESS, or missing Quality Gate fails closed at the shared boundary.",
+    "exception_policy": "none",
+    "strategy": "Eliminate the duplicate inline validator in merge-pr.mjs and move strict Quality Gate + statusCheckRollup validation into the single zero-dep shared core scripts/lib/statusCheckRollup.mjs imported by both merge-preflight.mjs and merge-pr.mjs; disable cancel-in-progress only for main pushes.",
+    "artifacts": [
+      ".github/workflows/quality-gate.yml",
+      "scripts/lib/statusCheckRollup.mjs",
+      "scripts/merge-preflight.mjs",
+      "scripts/merge-pr.mjs"
+    ]
+  },
+  "regression_tests": [
+    "scripts/check-merge-pr-qg.node-test.mjs",
+    "scripts/check-quality-gate-workflow.node-test.mjs",
+    "scripts/merge-preflight.node-test.mjs",
+    "scripts/merge-pr.node-test.mjs"
+  ],
+  "class_regression_tests": [
+    "scripts/check-merge-pr-qg.node-test.mjs",
+    "scripts/check-quality-gate-workflow.node-test.mjs"
+  ],
+  "legacy_paths": {
+    "status": "not-applicable",
+    "removed_paths": [],
+    "rationale": "The inline verifyChecksGreen implementation in scripts/merge-pr.mjs was replaced in-place by importing the shared owner scripts/lib/statusCheckRollup.mjs; no standalone file was deleted, and historical contract 2026-09-02-main-push-concurrency-cancels-evidence remains untouched."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "Pure Node built-in module and GitHub Actions YAML expression; no third-party dependency controls this invariant.",
+    "exit_criteria": []
+  },
+  "migration": "Historical contract 2026-09-02-main-push-concurrency-cancels-evidence.root-cause.json is left immutable at base 468bf46968 and superseded for the #254 concurrency and strict Quality Gate changes by this contract. Existing callers importing verifyChecksGreen from scripts/merge-pr.mjs continue to work via re-export.",
+  "residual_risks": [
+    "With cancel-in-progress: false on refs/heads/main, GitHub Actions retains 1 running and at most 1 queued run per group; intermediate queued runs may still be superseded by subsequent pushes, while the running run is not cancelled. Post-merge CI queue duration and batch receipt behavior require live observation.",
+    "Non-Quality-Gate optional scoped jobs still accept SKIPPED/NEUTRAL so path-scoped runs (e.g. Mac Package) pass."
+  ]
+}

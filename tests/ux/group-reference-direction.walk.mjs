@@ -6,7 +6,7 @@ import { stationTimeout } from './_station-budget.mjs'
 import { createServer } from 'vite'
 import fs from 'node:fs'
 import path from 'node:path'
-import { screenshotSettled } from './_assert.mjs'
+import { screenshotSettled, expectAbsent, proveProbe } from './_assert.mjs'
 import { findConnectionStartPoint, findEdgeHitPoint } from './_canvasHit.mjs'
 import { canvasFitViewButton, newProjectEntry } from './_shell.mjs'
 const repoRoot = process.cwd()
@@ -229,6 +229,7 @@ try {
   const rowTiles = await referenceRow.locator('[data-asset-tile]').count()
   const slottedTiles = await referenceRow.locator('[data-asset-slot-group="array"] [data-asset-tile], [data-asset-slot] [data-asset-tile]').count()
   check('界面上两张参考都在用（方式已随输入切到改图）', rowTiles === 2 && slottedTiles === 2, `参考行小图 ${rowTiles} · 落在槽里 ${slottedTiles}`)
+  const referencesProof = await proveProbe(referenceImages, '断开前目标顶部已有参考图')
   await screenshotSettled(win, { path: path.join(shotsDir, '03-after-connected.png') })
 
   const clickableEdgePoint = await findEdgeHitPoint(win, { withinSelector: '[data-group-id="reference-group"]' })
@@ -260,10 +261,20 @@ try {
   check('断开编组连接会撤掉全部展开边', disconnected.edgeCount === 0, JSON.stringify(disconnected))
   check('断开同时清掉编组声明，不会后续复活', disconnected.outputLinks == null, JSON.stringify(disconnected.outputLinks))
   check('生成框未挂载时断开最后参考线立即回到文生图', disconnected.modeId === 't2i', String(disconnected.modeId))
-  await referenceImages.first().waitFor({ state: 'detached', timeout: 10_000 })
-  const disconnectedReferenceImageCount = await referenceImages.count()
-  check('目标顶部参考图随断开实时清空', disconnectedReferenceImageCount === 0, String(disconnectedReferenceImageCount))
+  // 点连线选中会取消选中目标并卸载生成框；重选目标确认参考区重新挂载后再验参考图确实清空，避免未挂载时的空洞通过。
+  await win.evaluate(async () => {
+    const { useGenerationCanvasStore } = await import('/src/workbench/generationCanvas/store/generationCanvasStore.ts')
+    useGenerationCanvasStore.getState().selectNode('target')
+  })
+  await targetNode.locator('[data-node-composer-references]').waitFor({ state: 'visible', timeout: stationTimeout() })
+  await expectAbsent(referenceImages, { provenBy: referencesProof, message: '重选目标后顶部参考图随断开实时清空' }, stationTimeout())
   await screenshotSettled(win, { path: path.join(shotsDir, '05-after-disconnected.png') })
+  // 清空选区卸载生成框，保持下面「生成框未挂载时重新连参考立即升格到改图」的真实前提。
+  await win.evaluate(async () => {
+    const { useGenerationCanvasStore } = await import('/src/workbench/generationCanvas/store/generationCanvasStore.ts')
+    useGenerationCanvasStore.getState().clearSelection()
+  })
+  await targetNode.locator('.generation-canvas-v2-node__composer').waitFor({ state: 'detached', timeout: stationTimeout() })
 
   // 复用同一 store 写口重连一张真实出图参考；生成框仍未打开，模式应立即升格。
   await win.evaluate(() => window.__nomiCanvasStore.getState().connectNodes('source-a', 'target', 'reference'))

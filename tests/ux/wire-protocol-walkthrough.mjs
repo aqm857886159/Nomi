@@ -67,9 +67,12 @@ const { app, win } = await launchNomiApp({ name: "wire-protocol-walkthrough", se
 // 下面那行 click 必然超时——一个死锚点同时造了假绿和真红。
 async function enterStudioOnce() {
   // app 开在项目库首页：用户点一个项目进 studio（模型设置浮层只在 studio 内）。
-  if (await modelSettingsEntry(win).count() === 0) {
-    await win.getByRole("button", { name: /继续创作/ }).first().click().catch(() => {});
-    await win.waitForTimeout(3500);
+  const entry = modelSettingsEntry(win).first()
+  const resume = win.getByRole("button", { name: /继续创作/ }).first()
+  await entry.or(resume).first().waitFor({ state: "visible" })
+  if (!(await entry.isVisible())) {
+    await resume.click();
+    await entry.waitFor({ state: "visible" });
   }
 }
 

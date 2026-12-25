@@ -482,9 +482,13 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
   splitTimelineClip: (clipId, frame) => set(state => ({
     ...commitTimelineEdit(state, [{ kind: 'split', clipId, atFrame: clampInteger(frame, 0) }]), selectedTimelineClipIds: [clipId],
   })),
-  duplicateTimelineClip: (clipId) => set(state => ({
-    ...commitTimelineEdit(state, [{ kind: 'duplicate', clipId }]), selectedTimelineClipIds: [clipId],
-  })),
+  duplicateTimelineClip: (clipId) => set(state => {
+    const edit = commitTimelineEdit(state, [{ kind: 'duplicate', clipId }])
+    const texts = new Set(state.timeline.textClips.map(clip => clip.id))
+    if (!texts.has(clipId)) return { ...edit, selectedTimelineClipIds: [clipId] }
+    // 字幕复制完选中新的那条，接着就能改字。
+    return { ...edit, selectedTextClipId: edit?.timeline.textClips.find(clip => !texts.has(clip.id))?.id ?? clipId, selectedTimelineClipIds: [] }
+  }),
   nudgeTimelineClip: (clipId, deltaFrame) => set(state => {
     const clip = state.timeline.tracks.flatMap(track => track.clips).find(item => item.id === clipId)
     if (!clip) return state
