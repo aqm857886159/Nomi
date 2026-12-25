@@ -351,6 +351,50 @@ export function SlotContent({ data, body, reject, planCollapsed, onPlanToggle, c
   )
 }
 
+export type RejectFollowUpState = { conversationKey: string | undefined; fromSlot: InterventionData } | null
+
+/** 拒绝（无理由）后是否展示追问输入框，以及剥离 `onRejectFollowUp` 后的介入槽处理器。 */
+// eslint-disable-next-line react-refresh/only-export-components -- 追问状态归介入槽外壳管，与 V4RejectFollowUp 同处一文件。
+export function resolveSlotWithRejectFollowUp<
+  T extends { onReject?: (reason?: string) => void; onRejectFollowUp?: (note: string) => void },
+>(
+  slot: InterventionData | undefined,
+  slotHandlers: T | undefined,
+  rejectFollowUp: RejectFollowUpState,
+  conversationKey: string | undefined,
+  setRejectFollowUp: React.Dispatch<React.SetStateAction<RejectFollowUpState>>,
+): {
+  onRejectFollowUp: ((note: string) => void) | undefined
+  effectiveSlotHandlers: Omit<T, 'onRejectFollowUp'>
+  showRejectFollowUp: boolean
+} {
+  if (!slotHandlers) {
+    return {
+      onRejectFollowUp: undefined,
+      effectiveSlotHandlers: {} as Omit<T, 'onRejectFollowUp'>,
+      showRejectFollowUp: false,
+    }
+  }
+  const { onRejectFollowUp, ...interventionHandlers } = slotHandlers
+  const canOfferRejectFollowUp = Boolean(
+    slot && onRejectFollowUp
+      && slot.kind !== 'spend' && slot.kind !== 'question' && slot.kind !== 'missing-card' && slot.kind !== 'reject-reason',
+  )
+  return {
+    onRejectFollowUp,
+    effectiveSlotHandlers: canOfferRejectFollowUp && slot
+      ? {
+        ...interventionHandlers,
+        onReject: (reason?: string) => {
+          interventionHandlers.onReject?.(reason)
+          if (!reason) setRejectFollowUp({ conversationKey, fromSlot: slot })
+        },
+      }
+      : interventionHandlers,
+    showRejectFollowUp: Boolean(!slot && rejectFollowUp && rejectFollowUp.conversationKey === conversationKey && onRejectFollowUp),
+  }
+}
+
 export function V4RejectFollowUp({
   placeholder,
   submitLabel,
