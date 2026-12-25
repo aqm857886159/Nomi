@@ -11,6 +11,14 @@
   "enforceFrom": "2026-10-08",
   "domainRoots": [
     {
+      "path": "src/workbench/capability/storyboardUnavailableShots.ts",
+      "reason": "分镜按镜头花钱：哪几镜因所选模型停用、没连上或服务商已删而发不出去，回给 Agent 点名，Nomi 独有"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/storedModelName.ts",
+      "reason": "画布节点自己存下的模型显示名：节点上的模型身份，Nomi 独有"
+    },
+    {
       "path": "electron/productionRun/anchorCheckpoint.ts",
       "reason": "制作流程 ProductionRun：按镜头花钱的持久编排——调度、暂停收尾、返工与续拍、预算账本，Nomi 独有"
     },
@@ -4323,6 +4331,10 @@
     },
     {
       "path": "src/workbench/generationCanvas/agent/applyCanvasToolCall.ts",
+      "reason": "Agent 对画布的读写落地"
+    },
+    {
+      "path": "src/workbench/generationCanvas/agent/planModelNames.ts",
       "reason": "Agent 对画布的读写落地"
     },
     {

@@ -32,7 +32,6 @@ export type AssetImportRejectionReport = { errorKind: string; summary: string }
  * 所以这里直接用它的码与句子，不保留一份只给计数的平行版本（P1）。
  */
 export const ASSET_IMPORT_REJECTION_TEXT_KEY = {
-  'over-limit': 'assetLibrary.skippedOverLimit',
   failed: 'assetLibrary.skippedFailed',
 } as const satisfies Record<string, TranslationKey>
 
@@ -71,7 +70,6 @@ export function assetImportRejectionCode(rejection: AssetImportRejection | 'unsu
 type RejectionCounts = {
   /** 被准入闸逐条挡下的文件（main 2026-09-14 起：策略给机器可读数字，人话由 mediaImportMessage 派生）。 */
   readonly rejected?: readonly { fileName: string; rejection: MediaImportRejection }[]
-  readonly skippedOverLimitCount?: number
   readonly failedCount?: number
 }
 
@@ -80,7 +78,7 @@ type RejectionCounts = {
  *
  * 只取第一个而不是全部：摘要行是一句话，而「为什么这次没进来」的第一个原因就足以定位；
  * 完整的计数用户仍在内联行上看得到（`skippedSummary` 把它们全列了）。
- * 顺序按「用户最可能想问为什么」排：被准入闸挡下 → 超单次上限 → 失败。
+ * 顺序按「用户最可能想问为什么」排：被准入闸挡下 → 失败。
  *
  * 准入闸那一支的人话**不在这里另写**：它来自 `mediaImportMessage`（那是「拒绝 → 人话」的唯一
  * owner，句子里带着真实字节数与上限），码则是 `asset-import-<policy reason>`——分诊按它聚类。
@@ -93,7 +91,6 @@ export function firstAssetImportRejection(counts: RejectionCounts): AssetImportR
       summary: mediaImportRejectionMessage(admitted.fileName, admitted.rejection),
     }
   }
-  if (counts.skippedOverLimitCount) return rejectionOf('over-limit', counts.skippedOverLimitCount)
   if (counts.failedCount) return rejectionOf('failed', counts.failedCount)
   return null
 }
@@ -108,7 +105,7 @@ export function firstAssetImportRejection(counts: RejectionCounts): AssetImportR
  * 计数类来自既有的 `assetLibrary.skipped*` 词条，和内联行里用户此刻读到的逐字一致。
  */
 export function rejectionOf(rejection: AssetImportRejection, count: number): AssetImportRejectionReport {
-  // 这两条词条都是**片段**（「N 个超单次上限」/「N 个失败」），由 `skippedSummary` 包成整句
+  // 这两条词条都是**片段**（「N 个失败」），由 `skippedSummary` 包成整句
   // —— 和内联行里看到的逐字一致。
   return {
     errorKind: assetImportRejectionCode(rejection),
@@ -122,7 +119,6 @@ export function reportMediaImport(
   onRejection?: (rejection: AssetImportRejectionReport) => void,
 ): void {
   const skipped: string[] = mediaImportRejectionMessages(result.rejected)
-  if (result.skippedOverLimitCount) skipped.push(i18n.t('assetLibrary.skippedOverLimit', { count: result.skippedOverLimitCount }))
   if (result.skippedDuplicateCount) skipped.push(i18n.t('assetLibrary.skippedDuplicate', { count: result.skippedDuplicateCount }))
   if (result.failedCount) skipped.push(i18n.t('assetLibrary.skippedFailed', { count: result.failedCount }))
   if (skipped.length) present(i18n.t('assetLibrary.skippedSummary', { items: skipped.join(i18n.t('assetLibrary.listSeparator')) }))
