@@ -7,6 +7,8 @@ import { canvasProviderId, isCanvasProviderId } from "./canvasTransportProvider"
 import type { createGenerationOutputMaterializer } from "./generationOutputMaterializer";
 import type { PlanCandidate } from "./executionContract";
 import type { GenerationProviderOutput } from "./generationRuntimeAdapter";
+import { logWarn } from "../logging/logger";
+import { openCanvasRunsForRecovery, type OpenCanvasRun } from "../productionRun/canvasShotRunIndex";
 import type { AutomationPolicy, ProductionArtifact, ProductionRun } from "../productionRun/productionRunTypes";
 import type { GenerationAuthorizationProjectIdentity } from "../productionRun/prepareProductionGenerationAuthorization";
 import type { WorkspaceProjectRecordV2 } from "../workspace/workspaceTypes";
@@ -60,6 +62,10 @@ export function followCanvasShotChange(run: ProductionRun): void {
 
 export function releaseCanvasShot(input: CanvasReleasePayload): Promise<void> | undefined {
   return active?.release(input);
+}
+
+export function listRecoverableCanvasRuns(projectDir: string, projectId: string): OpenCanvasRun[] {
+  return openCanvasRunsForRecovery(projectDir, (error) => logWarn("production-run", "canvas-shot-open-index-unreadable", { projectId }, error));
 }
 
 /** 排队的那几镜被去掉 / 整批 ×：收回还没交的同意。 */
