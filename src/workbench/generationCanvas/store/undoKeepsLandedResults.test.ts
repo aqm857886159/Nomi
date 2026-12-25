@@ -13,9 +13,8 @@ import { useGenerationCanvasStore } from './generationCanvasStore'
 import { deliverRunOutcome, type RunProjectTarget } from '../runner/runProjectDelivery'
 import { attachShotResult } from '../../capability/multiShotCanvasLanding'
 import { applyProposalBatch } from '../agent/proposalTxn'
-import { landSelectionRewrite } from '../runner/textActions'
 import { abandonPendingCanvasWrite } from '../events/canvasWriteBoundary'
-import type { GenerationCanvasNode, GenerationNodeResult, TiptapDocJson } from '../model/generationCanvasTypes'
+import type { GenerationCanvasNode, GenerationNodeResult, TextWriting, TiptapDocJson } from '../model/generationCanvasTypes'
 
 const TARGET = { projectId: 'p-undo', immutableProjectUuid: 'u-undo', projectGeneration: 1 } as RunProjectTarget
 const NODE_ID = 'shot-1'
@@ -35,13 +34,12 @@ function baseNode(id: string, x: number): GenerationCanvasNode {
 
 const OLD_RESULT: GenerationNodeResult = { id: 'r-old', type: 'image', url: 'nomi-local://old.png', createdAt: 1, versionNo: 1 }
 const LANDED_RESULT: GenerationNodeResult = { id: 'r-landed', type: 'image', url: 'nomi-local://landed.png', createdAt: 2 }
-const REWRITE_DOC: TiptapDocJson = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'keep PAID REWRITE keep' }] }] }
-const LANDED_DOC: TiptapDocJson = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'paid text' }] }] }
+const paragraphs = (...lines: string[]): TiptapDocJson => ({ type: 'doc', content: lines.map((text) => ({ type: 'paragraph', content: [{ type: 'text', text }] })) })
 
 function seed(): void {
   useGenerationCanvasStore.getState().restoreSnapshot({
     nodes: [
-      { ...baseNode(NODE_ID, 100), result: OLD_RESULT, history: [OLD_RESULT], resultVersionMax: 1, status: 'success' },
+      { ...baseNode(NODE_ID, 100), contentJson: paragraphs('keep this'), result: OLD_RESULT, history: [OLD_RESULT], resultVersionMax: 1, status: 'success' },
       baseNode(OTHER_ID, 600),
     ],
     edges: [],
@@ -59,7 +57,7 @@ type LandingDoor = Readonly<{
   assertLanded: (landed: GenerationCanvasNode | undefined) => void
 }>
 
-const startRun = (runId: string) => deliverRunOutcome(TARGET, NODE_ID, { kind: 'run-started', run: { id: runId, status: 'running', startedAt: 10, updatedAt: 10 } })
+const startRun = (runId: string, writing?: TextWriting) => deliverRunOutcome(TARGET, NODE_ID, { kind: 'run-started', run: { id: runId, status: 'running', startedAt: 10, updatedAt: 10, ...(writing ? { writing } : {}) } })
 
 const expectLandedResult = (landed: GenerationCanvasNode | undefined) => {
   expect(landed?.result?.id).toBe('r-landed')
@@ -87,25 +85,36 @@ const LANDING_DOORS: readonly LandingDoor[] = [
     assertLanded: expectLandedResult,
   },
   {
-    name: 'text generation content (deliverRunOutcome content)',
+    name: 'text written after the body (deliverRunOutcome result)',
     land: async () => {
-      await startRun('run-text')
-      await deliverRunOutcome(TARGET, NODE_ID, { kind: 'content', contentJson: LANDED_DOC, runId: 'run-text' })
-    },
-    assertLanded: (landed) => expect(landed?.contentJson).toEqual(LANDED_DOC),
-  },
-  {
-    // 改写选区：运行器落结果版本（addNodeResult），节点编辑器替换选区后经 landSelectionRewrite 落正文。
-    name: 'text rewrite of a selection (addNodeResult + landSelectionRewrite)',
-    land: async () => {
-      await startRun('run-rw')
-      await deliverRunOutcome(TARGET, NODE_ID, { kind: 'result', result: { id: 'r-rw', type: 'text', text: 'PAID REWRITE', createdAt: 5 }, runId: 'run-rw' })
-      landSelectionRewrite(NODE_ID, 'r-rw', REWRITE_DOC)
+      await startRun('run-text', { text: '', into: 'end', before: '' })
+      await deliverRunOutcome(TARGET, NODE_ID, { kind: 'result', result: { id: 'r-text', type: 'text', text: 'paid text', createdAt: 5 }, runId: 'run-text' })
     },
     assertLanded: (landed) => {
-      expect(landed?.contentJson).toEqual(REWRITE_DOC)
+      expect(landed?.contentJson).toEqual(paragraphs('keep this', 'paid text'))
+      expect(landed?.result?.id).toBe('r-text')
+    },
+  },
+  {
+    name: 'text rewrite of a selection (deliverRunOutcome result)',
+    land: async () => {
+      await startRun('run-rw', { text: '', into: { from: 6, to: 10, text: 'this' }, before: '' })
+      await deliverRunOutcome(TARGET, NODE_ID, { kind: 'result', result: { id: 'r-rw', type: 'text', text: 'PAID', createdAt: 5 }, runId: 'run-rw' })
+    },
+    assertLanded: (landed) => {
+      expect(landed?.contentJson).toEqual(paragraphs('keep PAID'))
       expect(landed?.result?.id).toBe('r-rw')
-      expect(landed?.meta?.textPendingSelectionApply).toBeFalsy()
+    },
+  },
+  {
+    name: 'text stopped halfway (deliverRunOutcome status with the text received)',
+    land: async () => {
+      await startRun('run-half', { text: '', into: 'end', before: '' })
+      await deliverRunOutcome(TARGET, NODE_ID, { kind: 'status', status: 'idle', runId: 'run-half', text: 'half' })
+    },
+    assertLanded: (landed) => {
+      expect(landed?.contentJson).toEqual(paragraphs('keep this', 'half'))
+      expect(landed?.runs?.[0]).toMatchObject({ id: 'run-half', status: 'cancelled' })
     },
   },
   {

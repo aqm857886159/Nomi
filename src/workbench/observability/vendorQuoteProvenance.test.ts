@@ -75,7 +75,7 @@ describe('服务商没回话：各通道写进 upstreamMsg 的本机的话都不
       return { message: overIpc(retrievalWrapped(error)), local: 'ECONNRESET' }
     }],
     ['文本任务 / Agent：连接层抛错', async () => ({
-      message: describeAgentError(modelCallFailure({ vendorKey: 'relay', attempt: { kind: 'thrown', reason: 'fetch failed: connect ECONNREFUSED 127.0.0.1:443' } })),
+      message: describeAgentError(modelCallFailure({ vendorKey: 'relay', attempt: { kind: 'thrown', neverSent: true, reason: 'fetch failed: connect ECONNREFUSED 127.0.0.1:443' } })),
       local: 'ECONNREFUSED',
     })],
     ['Agent 车道：拿到 2xx 后流中途断了（我们自己的话）', async () => ({
@@ -88,7 +88,7 @@ describe('服务商没回话：各通道写进 upstreamMsg 的本机的话都不
     const { message, local } = await build()
     const report = classifyGenerationError(message)
     expect(report.providerMessage).toBeUndefined()
-    expect(report.kind === 'network' || report.kind === 'retrieval-incomplete').toBe(true)
+    expect(['network', 'no-complete-reply', 'retrieval-incomplete']).toContain(report.kind)
     // 原文一个字都没丢：技术详情（raw）里照样有本机那句。
     expect(report.raw).toContain(local)
   })

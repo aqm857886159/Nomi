@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { Editor, generateText, type JSONContent } from '@tiptap/core'
 import { Fragment, type Mark, type MarkType, type Node as ProseMirrorNode, type NodeType } from '@tiptap/pm/model'
 import { EditorState } from '@tiptap/pm/state'
-import { RICH_TEXT_CONTENT_EXTENSIONS } from './common/useNomiRichTextEditor'
+import { RICH_TEXT_CONTENT_EXTENSIONS } from './common/richTextContent'
 import { markdownToTiptapContent } from '../../electron/shared/document/markdownToTiptap'
 import { documentPlainText, normalizeWorkbenchContentJson, unreadDocumentContent, writeDocumentContent } from '../../electron/shared/document/documentContent'
 

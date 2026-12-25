@@ -60,6 +60,8 @@ const generationNodeResultSchema = z.object({
   provenance: generationProvenanceSchema.optional(),
 })
 
+const tiptapDocJsonSchema = z.object({ type: z.literal('doc') }).passthrough()
+
 export const generationNodeRunRecordSchema = z.object({
   id: z.string().min(1),
   status: generationNodeRunStatusSchema,
@@ -73,6 +75,13 @@ export const generationNodeRunRecordSchema = z.object({
   resultId: z.string().optional(),
   resultIds: z.array(z.string().min(1)).optional(),
   textDocumentDigest: z.string().regex(/^sha256-[a-f0-9]{64}$/).optional(),
+  writing: z.object({
+    text: z.string(),
+    into: z.union([z.enum(['end', 'whole']), z.object({ from: z.number(), to: z.number(), text: z.string() })]),
+    before: z.string(),
+    done: z.literal(true).optional(),
+  }).optional(),
+  replaced: tiptapDocJsonSchema.optional(),
   error: z.string().optional(),
   raw: z.unknown().optional(),
   startedAt: z.number(),
@@ -133,7 +142,7 @@ export const generationCanvasNodeSchema = z.object({
   renderKind: generationNodeRenderKindSchema.optional(),
   // Phase C5: Tiptap document body for inline-editable text nodes. passthrough so
   // unknown marks/attrs survive; optional so legacy nodes without it still parse.
-  contentJson: z.object({ type: z.literal('doc') }).passthrough().optional(),
+  contentJson: tiptapDocJsonSchema.optional(),
 })
 
 export const generationCanvasEdgeModeSchema = z.enum([

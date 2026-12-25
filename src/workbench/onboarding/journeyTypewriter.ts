@@ -6,7 +6,7 @@
  * useNomiRichTextEditor 里已处理。零额度、零网络、永不崩。
  */
 import type { WorkbenchDocument } from '../workbenchTypes'
-import { buildStoryDocument } from '../library/tryNowExamples'
+import { buildStoryDocument, storyContent } from '../library/tryNowExamples'
 
 const CHAR_MS = 26
 const NEWLINE_MS = 200
@@ -15,10 +15,18 @@ function delay(ms: number): Promise<void> {
   return new Promise((resolve) => window.setTimeout(resolve, ms))
 }
 
-/**
- * 逐字回放 story 进编辑器。每个 tick 用 buildStoryDocument(前缀) 重建文档并 setDocument，
- * 编辑器随受控内容增长。shouldAbort 返回 true 立即停（用户跳过引导）。
- */
+// 一次播放是一笔外部写入。让编辑器只把这一篇、这一轮的相邻片段并起来。
+const active = new Map<string, { start: number; ready: boolean; before: WorkbenchDocument['contentJson'] }>()
+export const typewriterStart = (documentId: string): number | undefined => active.get(documentId)?.start
+
+/** 首次挂载与中途换实例都从同一篇空稿起步，不能把已写出的前缀当作原文。 */
+export function takeTypewriterBaseline(documentId: string): WorkbenchDocument['contentJson'] | undefined {
+  const playback = active.get(documentId)
+  if (!playback) return undefined
+  playback.ready = true
+  return playback.before
+}
+
 export async function playTypewriter(options: {
   story: string
   title: string
@@ -27,9 +35,25 @@ export async function playTypewriter(options: {
   charMs?: number
 }): Promise<void> {
   const { story, title, setDocument, shouldAbort, charMs = CHAR_MS } = options
-  for (let i = 1; i <= story.length; i += 1) {
-    if (shouldAbort()) return
-    setDocument(buildStoryDocument(story.slice(0, i), title))
-    await delay(story[i - 1] === '\n' ? NEWLINE_MS : charMs)
+  if (!story || shouldAbort()) return
+  const draft = buildStoryDocument('', title)
+  const playback = { start: draft.updatedAt, ready: false, before: draft.contentJson }
+  active.set(draft.id, playback)
+  try {
+    setDocument(draft)
+    // 换篇和懒加载可能晚于若干帧，定时器只负责检查是否已经跳过。
+    while (!playback.ready) {
+      if (shouldAbort()) return
+      await delay(CHAR_MS)
+    }
+    let text = ''
+    for (const character of story) {
+      if (shouldAbort()) return
+      text += character
+      setDocument({ ...draft, contentJson: storyContent(text), updatedAt: Date.now() })
+      await delay(character === '\n' ? NEWLINE_MS : charMs)
+    }
+  } finally {
+    active.delete(draft.id)
   }
 }

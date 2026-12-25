@@ -4,6 +4,19 @@ import path from "node:path";
 // 从 runtime.ts 拆出（巨壳门岗·只减不增，相5 资产 I/O 拆分的第一步）：
 // 纯字节/路径 helper，无 runtime 状态依赖。
 
+const HEADER_BYTES = 4096;
+
+export async function readAssetHeader(filePath: string): Promise<Buffer> {
+  const handle = await fs.promises.open(filePath, "r");
+  try {
+    const buffer = Buffer.alloc(HEADER_BYTES);
+    const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
+    return buffer.subarray(0, bytesRead);
+  } finally {
+    await handle.close();
+  }
+}
+
 /** 递归收集目录下所有文件的绝对路径（目录不存在 → 空）。 */
 export function collectFilesRecursively(dir: string): string[] {
   if (!fs.existsSync(dir)) return [];

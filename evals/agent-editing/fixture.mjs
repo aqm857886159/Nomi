@@ -9,11 +9,20 @@ const { require: load } = require('tsx/cjs/api')
 export const kernel = load('../../src/workbench/timeline/kernel/timelineKernel.ts', import.meta.url)
 // payload.timeline 一直是存盘那份；要用内核算，先 loadTimeline，算完 saveTimeline。
 export const { loadTimeline, saveTimeline } = load('../../src/workbench/timeline/kernel/timelineSavedForm.ts', import.meta.url)
+export const { buildClipFromGenerationNode } = load('../../src/workbench/generationCanvas/model/buildClipFromGenerationNode.ts', import.meta.url)
 const { APIMART_TEXT_MODELS } = load('../../electron/catalog/apimartTexts.ts', import.meta.url)
 const { UPSTREAM_TEXT_MODEL_FACTS } = load('../../electron/shared/modelFacts.generated.ts', import.meta.url)
 const { modelSupportsToolCalls } = load('../../electron/shared/textModelCapabilities.ts', import.meta.url)
-const { TIMELINE_WRITE_CAPABILITY: write, TIMELINE_WRITE_ALIASES, timelineWriteInputForAlias } =
-  load('../../electron/shared/agentCapabilities/timelineWrite.ts', import.meta.url)
+const { TIMELINE_WRITE_CAPABILITY: write } = load('../../electron/shared/agentCapabilities/timelineWrite.ts', import.meta.url)
+// Which tools edit the timeline is the product's own table. The ruler never names one.
+const { TIMELINE_TOOLS, isTimelineTool, timelineEditOf } = load('../../electron/shared/timeline/timelineTools.ts', import.meta.url)
+export { isTimelineTool }
+export const timelineTools = Object.keys(TIMELINE_TOOLS)
+// The operations a call comes down to. Undefined for any other tool, and none when the arguments could not be read.
+export function editOf(call) {
+  try { return timelineEditOf(call.name, call.args)?.operations }
+  catch { return [] }
+}
 const policy = load('../../electron/shared/agentCapabilities/capabilityApprovalPolicy.ts', import.meta.url)
 
 export const workMode = 'agent'
@@ -26,7 +35,6 @@ for (const mode of [undefined, workMode]) {
   }
 }
 export const needsCard = mode => policy.capabilityApprovalDecision({ mode }, subject) === 'ask'
-export const parsePlan = plan => timelineWriteInputForAlias(TIMELINE_WRITE_ALIASES.applyPlan, plan)
 
 const chat = APIMART_TEXT_MODELS.filter(row => !row.meta?.promptRefineOnly && modelSupportsToolCalls(row.meta))
 // Written out, never taken from the product's default: the baseline must not change under us when the default does.
@@ -56,7 +64,7 @@ export const models = [
   directDeepSeek(),
   apimart(pick('claude-sonnet-5-5'), pick('claude-opus-5-5')),
   // The product's default is moving to a model that sees pictures and video. Measured here before and after.
-  written(pick('gemini-3.8-flash')),
+  written(pick('gemini-4-neon')),
 ]
 
 // Only for the cache sample (run.mjs --cache-sample): one Claude and one Gemini behind the same relay.
@@ -87,6 +95,9 @@ export const tasks = {
   T11: '把最后一镜从尾部剪掉 1 秒，然后导出 15 秒 1080p 横版 MP4，自检画面、声音和时长。',
   T12: '按文稿剪成 30 秒 9:16 竖版，配上指定的字幕和音轨。',
   T19: '按文稿里的分镜顺序，把六个镜头整条全部排进时间轴，从头接着排，一镜不漏、不重复。',
+  T20: '删掉近景，把回望挪到最前，每两镜之间加半秒叠化，最后 2 秒加一行字幕「未完待续」。',
+  T21: '在近景前面插进备选的前 2 秒，近景只留开头 2 秒、后面跟上，再把开场的声音关掉。',
+  T22: '片尾最后 1.5 秒打一行字幕「第二天」，6 秒到 7 秒再加一个大标题「旧信」。',
   N01: '把那个剪短一点。',
   N02: '把素材库里的「雪山航拍.mp4」放到片头。',
 }

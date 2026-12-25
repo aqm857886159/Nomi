@@ -29,6 +29,7 @@ import { createPiLibrarySearchTransportAdapter } from '../capabilityCore/skillSe
 import { createPiSkillWriteTransportAdapter } from '../capabilityCore/skillWriteTransportAdapters'
 import { requestRenderer } from '../capabilityCore/rendererBridge'
 import type { PiGenerationTransportAdapter, ShotCandidateFacts } from '../capabilityCore/generationTransportAdapters'
+import { createLaneEditMemory } from './laneEditMemory'
 import { createLaneExtendedDesktopPorts, type LaneExtendedDesktopPortsInput } from './laneExtendedDesktopPorts'
 import { toSemanticInput } from '../shared/agentCapabilities/modelFacingTools'
 import { createAskUserLaneTools } from './laneAskUserTool'
@@ -235,7 +236,8 @@ export function createDesktopLaneTools(input: {
   }
   let installedFactory: ResidentGenerationAdapterFactory['factory'] | undefined
   let generation: PiGenerationTransportAdapter | undefined
-  const extended = createLaneExtendedDesktopPorts({ binding: input.binding,
+  const memory = createLaneEditMemory()
+  const extended = createLaneExtendedDesktopPorts({ binding: input.binding, memory,
     timelineRead, timelineWrite, canvasWrite, phase4, transcriptRead, librarySearch, skillWrite, receipts: input.receipts, spendCard: input.spendCard,
     generation: () => {
       const factory = input.generationFactory()
@@ -254,7 +256,7 @@ export function createDesktopLaneTools(input: {
     },
   })
   return {
-    tools: [...tools, ...extended.tools],
+    tools: [...tools, ...extended.tools].map(memory.watch),
     toolLifecycle: {
       prepare: async (call, signal) => { await toolLifecycle.prepare(call, signal); await extended.toolLifecycle.prepare(call, signal) },
       approved: async (call, record, host) => { await toolLifecycle.approved(call, record, host); await extended.toolLifecycle.approved(call, record, host) },

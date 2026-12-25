@@ -54,7 +54,10 @@ export type ModelSpecDetail = ModelSpecRow & {
   defaultVariantId?: string;
   modes: AgentModelEntry["modes"];
   /** Mode parameters are for the default variant. Apply these differences for a named variant. */
-  variants?: Array<AgentModelVariant & { parameterOverridesByMode?: Record<string, Record<string, ModelParameterControl | null>> }>;
+  variants?: Array<AgentModelVariant & {
+    modeIds?: string[];
+    parameterOverridesByMode?: Record<string, Record<string, ModelParameterControl | null>>;
+  }>;
 };
 
 const IMAGE_SLOTS = new Set(["image_ref", "first_frame", "last_frame"]);
@@ -126,13 +129,19 @@ function variantDetails(entry: AgentModelEntry): Pick<ModelSpecDetail, "modes" |
     const selected = archetypeFor({ variantId: variant.id, modelId: undefined });
     if (!selected) return variant;
     const byMode: Record<string, Record<string, ModelParameterControl | null>> = {};
+    const selectedModeIds = selected.modes.map((item) => item.id);
+    const restrictsModes = modes.some((mode) => !selectedModeIds.includes(mode.modeId));
     for (const mode of modes) {
       const params = selected.modes.find((item) => item.id === mode.modeId)?.params;
       if (!params || params === mode.params) continue;
       const changes = changedParameters(mode.params, params);
       if (Object.keys(changes).length) byMode[mode.modeId] = changes;
     }
-    return Object.keys(byMode).length ? { ...variant, parameterOverridesByMode: byMode } : variant;
+    return {
+      ...variant,
+      ...(restrictsModes ? { modeIds: modes.filter((mode) => selectedModeIds.includes(mode.modeId)).map((mode) => mode.modeId) } : {}),
+      ...(Object.keys(byMode).length ? { parameterOverridesByMode: byMode } : {}),
+    };
   });
   return { modes, variants, defaultVariantId };
 }

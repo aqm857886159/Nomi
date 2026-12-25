@@ -62,6 +62,18 @@ describe("动词声明 · 装配期不变量", () => {
       .not.toThrow();
   });
 
+  it("A2 · 参数没有分支的只写 does 就够；有分支的少一槽都抛", () => {
+    const onlyDoes = (d: VerbDeclaration): VerbDeclaration => ({ ...d, describe: { does: d.describe.does } });
+    expect(() => assemble(mutate("undo", onlyDoes))).not.toThrow();
+    expect(() => assemble(mutate("stage_shot", onlyDoes))).toThrow(/describe\.useWhen empty; its parameters branch/);
+  });
+
+  it("改完就落、能撤、不花钱的工具，后果那句不跟着每个工具说；别的后果照旧跟着自己的工具", () => {
+    const shared = verbConsequence(VERB_DECLARATIONS.find(({ name }) => name === "write_script")!);
+    expect(shared).toContain("reversible local edit");
+    for (const d of VERB_DECLARATIONS) expect(renderVerbDescription(d).includes(verbConsequence(d)), d.name).toBe(verbConsequence(d) !== shared);
+  });
+
   it("A3 · 语言统一：说明性文字里的中文抛；引号里的示例值与 examples.arguments 豁免", () => {
     expect(() => assemble(mutate("read_script", (d) => ({ ...d, examples: [{ when: "创建一个镜头：", arguments: {} }] }))))
       .toThrow(/contains CJK characters/);
@@ -97,7 +109,7 @@ describe("动词声明 · 装配期不变量", () => {
       expect(description(name)).not.toMatch(/reversible local edit/i);
       expect(description(name)).toMatch(/cannot be undone|not undoable/i);
     }
-    expect(description("write_script")).toContain("reversible local edit");
+    expect(description("write_script")).not.toMatch(/cannot be undone/i);
     expect(description("generate")).toMatch(/safety|brake/i);
     expect(description("generate")).toContain("confirmation card");
   });

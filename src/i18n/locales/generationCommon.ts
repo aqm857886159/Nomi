@@ -406,11 +406,15 @@ export const zhGenerationCommon = {
         reason: '生成超时',
         hint: '视频生成较慢，等待超过上限。任务可能仍在进行，请稍后重新生成，或换更快的模型（如 Seedance Fast）。',
       },
-      // 这桶同时装「超时」和「压根没连上」（ECONNREFUSED/ENOTFOUND/fetch failed），所以标题
-      // 不能写死「超时」。首要嫌疑是代理没覆盖到海外接口——和参考图图床那条同一个真凶。
+      // 能证明请求没出门的（ECONNREFUSED/ENOTFOUND 等）说这句，首要嫌疑是代理没覆盖到海外接口，和参考图图床
+      // 那条同一个真凶。证明不了的走下面 noCompleteReply；图片、视频还没说出没出门，暂时也落在这里。
       network: {
         reason: '连不上服务商',
         hint: '请求没发到服务商——多半是本机网络或代理没覆盖到它（海外接口尤其常见）。先检查网络和代理，再重试。',
+      },
+      noCompleteReply: {
+        reason: '没等到完整回复',
+        hint: '服务商还没回话，连接就断了。先检查网络和代理，再重试。',
       },
       modelConfig: { reason: '模型未配置', hint: '这个模型没配好，请去「设置 → 模型」检查。' },
       modelKindMismatch: {
@@ -1049,6 +1053,13 @@ export const zhGenerationCommon = {
     label: '文本',
     // 节点底部和写作页同一句：正文里有这一版编辑器不认识的格式，只给看，不给写。
     unread: '有这一版不认识的格式，更新 Nomi 后再改',
+    // 模型写的字没换进正文：写完了但原文这段时间改过；没写完（停下、断线）。
+    edited: '原文刚才改过了，没有替换',
+    editedSelection: '选的那段刚才改过了，没有替换',
+    unfinished: '没写完，原文没有换',
+    unfinishedSelection: '没写完，选的那段没有换',
+    seeResult: '看结果',
+    copy: '复制',
   },
   // 节点生成浮框底栏 v1（样张 docs/design/2026-09-10-node-composer-bar-v1.md，2026-09-10 拍板的三类归位）。
   // A 类（决定出什么/花多少）留底栏；B 类（帮我写提示词）收成提示词框右上角一簇纯 icon；锁回节点浮条。
@@ -1597,6 +1608,11 @@ export const zhGenerationCommon = {
     noRunnableNodes: '没有可生成的节点',
     blockedTail: '；{{notice}}',
     completed: '已完成 {{count}} 个{{tail}}',
+    stopped: '停了 {{count}} 个',
+    textKept_one: '{{count}} 段写好了没替换',
+    textKept_other: '{{count}} 段写好了没替换',
+    upstreamNotMade_one: '接在后面的 {{count}} 个没生成',
+    upstreamNotMade_other: '接在后面的 {{count}} 个没生成',
     failed: '批量生成失败：{{count}} 个未完成{{tail}}',
     partiallyCompleted: '已完成 {{successes}} · 失败 {{failures}}{{tail}}',
     exception: '批量生成异常',
@@ -2536,6 +2552,10 @@ export const enGenerationCommon = {
         reason: 'Cannot reach the provider',
         hint: 'The request never reached the provider — usually your network or proxy does not cover it (common for overseas endpoints). Check your network and proxy, then retry.',
       },
+      noCompleteReply: {
+        reason: 'No complete reply',
+        hint: 'The connection dropped before the provider replied. Check your network and proxy, then retry.',
+      },
       modelConfig: { reason: 'Model not configured', hint: 'Configure this model in Model access.' },
       modelKindMismatch: {
         reason: 'Model registered as the wrong type',
@@ -3139,6 +3159,12 @@ export const enGenerationCommon = {
     dragAria: 'Drag text node',
     label: 'Text',
     unread: 'Unknown formatting. Update Nomi to edit.',
+    edited: 'You edited the text, so it was not replaced',
+    editedSelection: 'You edited the selected text, so it was not replaced',
+    unfinished: 'Not finished. The text is unchanged',
+    unfinishedSelection: 'Not finished. The selected text is unchanged',
+    seeResult: 'See result',
+    copy: 'Copy',
   },
   composerB3: {
     generateTip: 'Generate',
@@ -3675,6 +3701,11 @@ export const enGenerationCommon = {
     noRunnableNodes: 'No nodes are ready to generate',
     blockedTail: '. {{notice}}',
     completed: 'Completed {{count}}{{tail}}',
+    stopped: 'Stopped {{count}}',
+    textKept_one: '{{count}} written but not replaced',
+    textKept_other: '{{count}} written but not replaced',
+    upstreamNotMade_one: '1 connected after that was not generated',
+    upstreamNotMade_other: '{{count}} connected after that were not generated',
     failed: 'Batch generation failed: {{count}} unfinished{{tail}}',
     partiallyCompleted: 'Done {{successes}} · {{failures}} failed{{tail}}',
     exception: 'Batch generation failed unexpectedly',

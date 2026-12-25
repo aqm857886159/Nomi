@@ -352,7 +352,7 @@ const prBodyRun = (overrides = {}) => ({
   __typename: 'CheckRun', name: 'PR Body', workflowName: 'PR Body', status: 'COMPLETED', conclusion: 'SUCCESS',
   startedAt: '2026-11-07T01:00:00Z', completedAt: '2026-11-07T01:01:00Z', detailsUrl: 'https://github.com/o/r/actions/runs/1/job/2', ...overrides,
 })
-const QUALITY_GATE_RUN = { __typename: 'CheckRun', name: 'Contracts', workflowName: 'Quality Gate', status: 'COMPLETED', conclusion: 'SUCCESS', startedAt: '2026-11-07T01:00:00Z', completedAt: '2026-11-07T01:20:00Z' }
+const QUALITY_GATE_RUN = { __typename: 'CheckRun', name: 'Quality Gate', workflowName: 'Quality Gate', status: 'COMPLETED', conclusion: 'SUCCESS', startedAt: '2026-11-07T01:00:00Z', completedAt: '2026-11-07T01:20:00Z' }
 
 function fakeGh({ headRefOid, title = 'chore: 校验夹具', body = '## 设计卡\n', createdAt = '2026-10-10T00:00:00Z', checks = [QUALITY_GATE_RUN, prBodyRun()], comments = {} }) {
   const calls = []
@@ -789,12 +789,12 @@ test('合并前扫描要求「PR Body」检查在 PR 当前 head 上是绿的：
   assert.match(green.out, /^结论：✅/m)
   const cases = [
     ['一次都没有（老 PR）', [QUALITY_GATE_RUN], /没有「PR Body」检查[^\n]*改一下正文/],
-    ['还在跑', [prBodyRun({ status: 'IN_PROGRESS', conclusion: '' })], /「PR Body」检查还在跑/],
-    ['红', [prBodyRun({ conclusion: 'FAILURE' })], /「PR Body」检查最新一次是 FAILURE/],
-    ['被取消', [prBodyRun({ conclusion: 'CANCELLED' })], /最新一次是 CANCELLED/],
-    ['旧的绿 + 新的红', [prBodyRun(), prBodyRun({ conclusion: 'FAILURE', startedAt: '2026-11-07T02:00:00Z', completedAt: '2026-11-07T02:01:00Z' })], /最新一次是 FAILURE/],
-    ['旧的绿 + 新的一次还在排队（排队的 startedAt 不可靠）', [prBodyRun(), prBodyRun({ status: 'QUEUED', conclusion: '', startedAt: '0001-01-01T00:00:00Z', completedAt: null })], /还在跑/],
-    ['别的工作流里同名的检查不算', [prBodyRun({ workflowName: 'Something Else' })], /没有「PR Body」检查/],
+    ['还在跑', [QUALITY_GATE_RUN, prBodyRun({ status: 'IN_PROGRESS', conclusion: '' })], /「PR Body」检查还在跑/],
+    ['红', [QUALITY_GATE_RUN, prBodyRun({ conclusion: 'FAILURE' })], /「PR Body」检查最新一次是 FAILURE/],
+    ['被取消', [QUALITY_GATE_RUN, prBodyRun({ conclusion: 'CANCELLED' })], /最新一次是 CANCELLED/],
+    ['旧的绿 + 新的红', [QUALITY_GATE_RUN, prBodyRun(), prBodyRun({ conclusion: 'FAILURE', startedAt: '2026-11-07T02:00:00Z', completedAt: '2026-11-07T02:01:00Z' })], /最新一次是 FAILURE/],
+    ['旧的绿 + 新的一次还在排队（排队的 startedAt 不可靠）', [QUALITY_GATE_RUN, prBodyRun(), prBodyRun({ status: 'QUEUED', conclusion: '', startedAt: '0001-01-01T00:00:00Z', completedAt: null })], /还在跑/],
+    ['别的工作流里同名的检查不算', [QUALITY_GATE_RUN, prBodyRun({ workflowName: 'Something Else' })], /没有「PR Body」检查/],
   ]
   for (const [label, checks, pattern] of cases) {
     const result = runPreflight(repo, { body: FULL_CARD, checks })
@@ -803,7 +803,7 @@ test('合并前扫描要求「PR Body」检查在 PR 当前 head 上是绿的：
     assert.match(result.out, /^结论：✖ 有项没过/m, label)
   }
   // 旧的红 + 新的绿：只认最新一次
-  const fixed = runPreflight(repo, { body: FULL_CARD, checks: [prBodyRun({ conclusion: 'FAILURE' }), prBodyRun({ startedAt: '2026-11-07T02:00:00Z', completedAt: '2026-11-07T02:01:00Z' })] })
+  const fixed = runPreflight(repo, { body: FULL_CARD, checks: [QUALITY_GATE_RUN, prBodyRun({ conclusion: 'FAILURE' }), prBodyRun({ startedAt: '2026-11-07T02:00:00Z', completedAt: '2026-11-07T02:01:00Z' })] })
   assert.equal(fixed.code, 0, fixed.out)
 })
 

@@ -191,6 +191,8 @@ export type DesktopVideoDepthBridge = {
 export type DesktopAssetDto = {
   id: string
   name: string
+  /** Localized feedback for this import only. The original was kept. */
+  warning?: string
   userId: string
   projectId?: string | null
   createdAt: string
