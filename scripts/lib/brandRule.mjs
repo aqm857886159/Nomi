@@ -1,4 +1,5 @@
-import { BRAND_FIGURE_FORMS, BRAND_PLACES, BRAND_SHOWS } from '../../src/design/brandPlaces.ts'
+import { createRequire } from 'node:module'
+const { BRAND_FIGURE_FORMS, BRAND_PLACES, BRAND_SHOWS } = createRequire(import.meta.url)('../../src/design/brandPlaces.ts')
 
 /**
  * R18 品牌规则（一题三问，从 check-board-parity.mjs 拆出以控制单文件体积）。

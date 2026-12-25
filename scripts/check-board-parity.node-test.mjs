@@ -8,7 +8,8 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { BRAND_REQUIRED_FROM, BOARD_NAME, BOARD_NAMES, BOARD_STATES, PEER_REGISTRY_REQUIRED_FROM, checkBoardManifest, checkBoundarySheet, checkBrand, checkBrandPlacesRegistry, checkElementComponents, checkPeerRegistry, checkPeerRegistryFile, checkPriorArt, checkPrBoardClaims, compareBoardManifests, findDatedBoards, formatBoardDebtReport, listBoardManifests, loadLegacyComponentBaseline, loadManifests, loadPeerRegistry, makeReferrerScanner, matchBoardActiveWork, parsePrBoardClaims, runBoardParity, summarizeBoardDebt } from './check-board-parity.mjs'
-import { BRAND_PLACES } from '../src/design/brandPlaces.ts'
+import { createRequire } from 'node:module'
+const { BRAND_PLACES } = createRequire(import.meta.url)('../src/design/brandPlaces.ts')
 import { makeTempDir } from './_test-temp.mjs'
 const base = () => ({
   board: 'Main',
