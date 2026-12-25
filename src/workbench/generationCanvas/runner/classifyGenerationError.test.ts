@@ -651,7 +651,7 @@ describe('动作表：每类主 / 次动作都写在表里，改一类不许带�
     'asset-upload-failed': true, 'asset-too-large': true, 'asset-invalid': true, 'reference-unfetchable': true, 'reference-not-in-use': true, 'aspect-ratio-unsupported': true,
     'outbound-blocked-credential-origin': true, 'credential-redirect': true, server: true, input: true, 'request-rejected': true,
     'output-truncated': true, 'output-unreadable': true, 'submission-unknown': true, 'submission-not-sent': true, 'output-retrieval-failed': true, 'retrieval-incomplete': true, 'local-processing': true, unknown: true,
-    'api-key-missing': true, 'model-not-published': true, 'reference-limit-exceeded': true, 'reference-unsendable': true, 'custom-script-failed': true,
+    'api-key-missing': true, 'model-not-published': true, 'reference-limit-exceeded': true, 'reference-unsendable': true, 'custom-script-failed': true, 'custom-script-stalled-local': true, 'custom-script-stalled': true,
     'model-disabled': true, 'request-header-invalid': true, 'connector-invalid': true,
   }
 
@@ -663,10 +663,11 @@ describe('动作表：每类主 / 次动作都写在表里，改一类不许带�
       // 结果未知：不给重试（可能重复提交），只指路去核对。
       // 已生成、取回失败 / 已提交、这次没取回：只指路「重新取回」，不给第二个动作（重试 = 再生成一份）。
       // 本机处理失败：没有模型参与，只留重试。
+      // 脚本停不下来：先改脚本。可能已计费的一笔从节点上再发还会先问。
       // 参考超上限 / 发不出：得改这个节点自己的参考才能过，不给重试。去别处能修好的几类走默认（次按钮是重试）。
       if (kind === 'reference-limit-exceeded') { expect({ kind, secondary }).toEqual({ kind, secondary: null }); continue }
       if (kind === 'reference-unsendable') { expect({ kind, secondary }).toEqual({ kind, secondary: 'edit-references' }); continue }
-      expect({ kind, secondary }).toEqual({ kind, secondary: kind === 'model-retired' || kind === 'output-unreadable' || kind === 'output-retrieval-failed' || kind === 'retrieval-incomplete' || kind === 'local-processing' || kind === 'local-refusal' ? null : kind === 'submission-unknown' ? 'reconcile' : before })
+      expect({ kind, secondary }).toEqual({ kind, secondary: kind === 'model-retired' || kind === 'output-unreadable' || kind === 'output-retrieval-failed' || kind === 'retrieval-incomplete' || kind === 'local-processing' || kind === 'local-refusal' || kind === 'custom-script-stalled-local' || kind === 'custom-script-stalled' ? null : kind === 'submission-unknown' ? 'reconcile' : before })
     }
   })
 })

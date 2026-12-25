@@ -15,8 +15,9 @@ import {
   readGenerationCanvasSnapshot,
   type CreateGenerationNodeToolInput,
 } from './generationCanvasTools'
-import { plannedNodeIdentity } from '../../../../electron/shared/agentCapabilities/canvasWrite'
 import { listAvailableModelsForAgent } from './availableModels'
+import { plannedNameOrRefuse, resolvePlanModelNames } from './planModelNames'
+import { isAgentConfigurableModel } from '../../../../electron/shared/agentCapabilities/availableModels'
 import { getVendorPreference } from '../../api/vendorPreferenceApi'
 import { buildModelEntryIndex, buildPlannedNodeMeta } from './plannedNodeMeta'
 import { indexMaterializedNodes, materializationKey, readNodeInputStamp } from './materializationStamp'
@@ -287,18 +288,19 @@ export async function applyCanvasToolCall(
     }
     // 同上：已按同一个 schema 校验过，`operation === 'patch_shots'` 由上面的分支条件保证。
     const preview = previewStoryboardPatchShots(targetDesign.plan, record as StoryboardPatchShotsInput)
+    const nextPlan = await resolvePlanModelNames(preview.nextPlan, targetDesign.plan)
     const targetStoryboardId = storyboardId
       ?? store.activeStoryboardId
       ?? store.storyboardDesignsByDocumentId[targetDocumentId]?.[0]?.id
     const updatedDesign = inCtx(() => store.setStoryboardPlan(
-      preview.nextPlan,
+      nextPlan,
       targetDocumentId,
       targetStoryboardId,
       true,
       false,
     ))
     if (!updatedDesign) {
-      throwIfPlanNotWritable(preview.nextPlan)
+      throwIfPlanNotWritable(nextPlan)
       throw Object.assign(new Error('The target storyboard plan no longer exists. No edits were applied.'), { code: 'capability_target_stale' })
     }
     return {
@@ -322,9 +324,9 @@ export async function applyCanvasToolCall(
     const canvasGeneration = getUndoJournalGeneration()
     // The command discriminator belongs to this boundary, not author content.
     const { operation: _operation, ...authorPlan } = record
-    const parsedPlan = parseStoryboardPlan(authorPlan)
+    const parsedPlan = await resolvePlanModelNames(parseStoryboardPlan(authorPlan), sourceDesign?.plan)
     const plan = hasRealCharacterReferences(parsedPlan)
-      ? normalizeStoryboardAnchorDefaults(parsedPlan, await listAvailableModelsForAgent(), (await getVendorPreference()).orderedVendorKeys)
+      ? normalizeStoryboardAnchorDefaults(parsedPlan, (await listAvailableModelsForAgent()).filter(isAgentConfigurableModel), (await getVendorPreference()).orderedVendorKeys)
       : parsedPlan
     const store = useWorkbenchStore.getState()
     const currentDocument = store.workbenchDocuments.find(document => document.id === targetDocumentId)
@@ -368,8 +370,8 @@ export async function applyCanvasToolCall(
     // materialization already carries catalog keys and uses the same metadata builder.
     const needsModels = nodes.some(node => typeof node?.model === 'string' || typeof node?.modelKey === 'string')
     const models = needsModels ? await listAvailableModelsForAgent() : []
-    const requested = nodes.map(node => typeof node?.model === 'string'
-      ? { ...node, ...plannedNodeIdentity(models, node.model) } : node)
+    const requested = nodes.map((node, index) => typeof node?.model === 'string'
+      ? { ...node, ...plannedNameOrRefuse(models.filter(isAgentConfigurableModel), node.model, undefined, `nodes.${index}.model`), ...(node.modeId && { modeId: node.modeId }) } : node)
     const entryByKey = buildModelEntryIndex(models, needsModels ? (await getVendorPreference()).orderedVendorKeys : [])
     if (assertTargetCurrent) await assertTargetCurrent()
     assertWritable()

@@ -7,6 +7,11 @@ import type { ModelOption } from '../../../config/models'
 import type { GenerationCanvasNode } from '../../generationCanvas/model/generationCanvasTypes'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
 
+function storedModelName(node: GenerationCanvasNode | undefined): string {
+  const meta = node?.meta || {}
+  return (typeof meta.modelLabel === 'string' && meta.modelLabel.trim()) || nodeSelectedModelAddress(meta).modelKey || ''
+}
+
 /**
  * 节点上选好的模型在目录里的那一行。和生成框同一个判据（modelOptionsAdapter.findModelOptionByIdentifier + 节点的模型地址）：
  * 目录里认得这个模型才算「已选」；认不得（没接供应商 / 已下架）就是没有。显示名（`useModelLabels`）与 Agent 付费卡上的模型名
@@ -25,12 +30,12 @@ export function useNodeModelOption(): (node: GenerationCanvasNode | undefined) =
 }
 
 /**
- * 节点上选好的模型 → 显示名（`useNodeModelOption` 那一行的名字）。认不得就什么都不说——和生成框的「选择模型」说的是同一件事，
- * 不能头上像选好了、框里却是空的。
+ * 节点上选好的模型 → 显示名。目录里那一行此刻不可用（停用 / 删除 / 断开）时照旧显示节点存着的名字——
+ * 和生成框里那枚置灰的已选胶囊说的是同一件事。
  */
 export function useModelLabels(): (node: GenerationCanvasNode | undefined) => string {
   const optionOf = useNodeModelOption()
-  return React.useCallback((node) => optionOf(node)?.label || '', [optionOf])
+  return React.useCallback((node) => optionOf(node)?.label || storedModelName(node), [optionOf])
 }
 
 /** 大详情头上的模型名：读的就是生成框读的那份选项（同一个 hook、同一个 requiredMode）。 */
@@ -39,5 +44,5 @@ export function useNodeModelLabel(node: GenerationCanvasNode | undefined): strin
   const options = useGenerationModelOptionsState(node?.kind ?? 'image', requiredMode).options
   if (!node) return ''
   const address = nodeSelectedModelAddress(node.meta || {})
-  return findModelOptionByIdentifier(options, address.modelKey, address.vendorKey)?.label || ''
+  return findModelOptionByIdentifier(options, address.modelKey, address.vendorKey)?.label || storedModelName(node)
 }

@@ -30,6 +30,7 @@ import { clearClipboard } from './canvasClipboard'
 import { reportSkippedEdges } from './canvasEdgeWrite'
 import { reconcileTimelineForNodeSetChange, reconcileTimelineForRestoredNodes } from './canvasTimelineBridge'
 import { convergeStuckMidFlightNodes, normalizeStoreSnapshot, withoutDroppedPromptCopy } from './canvasSnapshotNormalizer'
+import { loadCanvas } from './canvasSavedForm'
 import { nodeRunOutcomePatch, reapplyLandedOutcomes, type HeldNodeOutcome } from './nodeRunOutcome'
 import type { CanvasDocumentActions, CanvasSliceCreator, GenerationCanvasState, HeldNodeOutcomes } from './canvasStoreTypes'
 import { assertProductionCanvasProjectIdentity, emitProductionCanvasSignal } from '../../production/productionCanvasSignals'
@@ -187,7 +188,7 @@ export const createCanvasDocumentActions: CanvasSliceCreator<CanvasDocumentActio
   const commit = (write: CanvasDocumentWrite): void => {
     switch (write.kind) {
       case 'load': {
-        const normalized = normalizeStoreSnapshot(write.snapshot)
+        const { snapshot: normalized, unread } = loadCanvas(write.snapshot)
         const projectId = write.projectId ?? get().projectId
         assertProductionCanvasProjectIdentity(projectId, normalized.nodes, 'load')
         // Replace the session before exposing the opened document as the next edit baseline.
@@ -200,6 +201,7 @@ export const createCanvasDocumentActions: CanvasSliceCreator<CanvasDocumentActio
           nodes: normalized.nodes,
           edges: normalized.edges,
           groups: normalized.groups,
+          unreadCanvasContent: unread,
           workflowTemplates: normalized.workflowTemplates || [],
           heldNodeOutcomes: {},
           // S5-b-0:重开项目不再恢复幽灵选区(老 payload 里残存的 selectedNodeIds 忽略)

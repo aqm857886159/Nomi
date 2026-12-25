@@ -79,37 +79,20 @@ export function failureNoticeStillHolds(node: GenerationCanvasNode | undefined, 
   return Boolean(node && current && current.occurrence === failed.occurrence && failureDescribesCurrentSelection(node, current))
 }
 
-/** 「节点钉着的模型已经不在下拉里」的提示还成立吗：节点没换、模型仍然不在。 */
-export function disconnectionNoticeStillHolds(
-  node: GenerationCanvasNode | undefined,
-  pinned: Readonly<{ vendorKey: string; modelKey: string }>,
-  selectionStillMissing: boolean,
-): boolean {
-  return Boolean(node && selectionStillMissing && selectedVendor(node) === pinned.vendorKey && selectedModelKey(node) === pinned.modelKey)
-}
-
 /** 「agent 指定的模型解析不出来」的提示还成立吗：节点仍然没有选模型。 */
 export function candidateNoticeStillHolds(node: GenerationCanvasNode | undefined): boolean {
   return Boolean(node && !selectedModelKey(node))
 }
 
-/**
- * 把「节点的状态」接成 toast 所有者要的前提监视：画布 store 里节点一变就问一遍 `holds`，
- * 前提不成立所有者就撤回提示。`alsoRecheckOn` 给 store 之外的触发源（如下拉里模型清单变了——它是 React 状态，不在 store 里）。
- */
+/** 把「节点的状态」接成 toast 所有者要的前提监视：画布 store 里节点一变就问一遍 `holds`，前提不成立所有者就撤回提示。 */
 export function nodeNoticeValidity(input: {
   nodeId: string
   holds: (node: GenerationCanvasNode | undefined) => boolean
-  alsoRecheckOn?: (recheck: () => void) => () => void
 }): ToastValidity {
   return {
     isValid: () => input.holds(useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === input.nodeId)),
-    subscribe: (recheck) => {
-      const stopStore = useGenerationCanvasStore.subscribe((state, previous) => {
-        if (state.nodes !== previous.nodes) recheck()
-      })
-      const stopExtra = input.alsoRecheckOn?.(recheck)
-      return () => { stopStore(); stopExtra?.() }
-    },
+    subscribe: (recheck) => useGenerationCanvasStore.subscribe((state, previous) => {
+      if (state.nodes !== previous.nodes) recheck()
+    }),
   }
 }

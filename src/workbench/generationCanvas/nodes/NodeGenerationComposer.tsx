@@ -45,6 +45,8 @@ import {
 import { resolveModelArchetype, variantRecordedInMeta } from '../../../../electron/shared/modelArchetypes'
 import { effectiveArchetypeMode } from './controls/archetypeMeta'
 import { applyPromptReferenceImages } from './promptReferenceImages'
+import { readReferenceList } from './controls/referenceList'
+import { computePromptPickerUndoPatch, planPromptPickerAppend } from './nodePromptPresets'
 import { useComposerPromptExpand } from './useComposerPromptExpand'
 import { COMPOSER_MIN_USABLE_HEIGHT, NODE_COMPOSER_WIDTH } from './nodeSizing'
 import { ComposerAnchor } from './composerAnchor'
@@ -290,20 +292,26 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
   const applyPromptPickerItem = React.useCallback(
     (item: LibraryPrompt): void => {
       if (readOnlyRef.current) return
-      const before = node.prompt || ''
-      const next = [before, item.prompt].filter(Boolean).join('\n')
+      const beforeNode = latestNode(node.id)
+      const before = beforeNode?.prompt ?? node.prompt ?? ''
+      const beforeUrls = new Set(readReferenceList(beforeNode?.meta))
+      const { next, separator, insertedAt } = planPromptPickerAppend(before, item.prompt)
       if (promptEditor && !promptEditor.isDestroyed) {
         promptEditor.commands.setContent(promptToContent(next, mentionCandidates))
         promptEditor.commands.focus('end')
       }
       updateNode(node.id, { prompt: next })
-      showUndoToast({ message: t('libraries.gallery.appended'), onUndo: () => {
-        updateNode(node.id, { prompt: before })
-        if (promptEditor && !promptEditor.isDestroyed) promptEditor.commands.setContent(promptToContent(before, mentionCandidates))
-      } })
       attachPromptReferences(item)
+      const addedImageUrls = readReferenceList(latestNode(node.id)?.meta).filter(url => !beforeUrls.has(url))
+      const applied = { inserted: item.prompt, separator, insertedAt, addedImageUrls }
+      showUndoToast({ message: t('libraries.gallery.appended'), onUndo: () => {
+        const live = latestNode(node.id)
+        if (!live) return
+        const { patch } = computePromptPickerUndoPatch(live.prompt || '', live.meta || {}, applied)
+        if (Object.keys(patch).length) updateNode(node.id, patch)
+      } })
     },
-    [attachPromptReferences, mentionCandidates, node.id, node.prompt, promptEditor, t, updateNode],
+    [attachPromptReferences, latestNode, mentionCandidates, node.id, node.prompt, promptEditor, t, updateNode],
   )
 
   const handleGenerate = async (event: React.MouseEvent<HTMLButtonElement>) => {
