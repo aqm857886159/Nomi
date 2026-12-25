@@ -459,8 +459,10 @@ describe('Wave P1 · Agent Runtime P0 Deterministic Fixes (PR #2)', () => {
     it('scrubs credential-bearing errors in replayInterruptedToolCalls before session persistence', async () => {
       const appended: unknown[] = [];
       const historyItems: unknown[] = [];
+      const settle = vi.fn(() => ({ consecutive: 1 }));
       await replayInterruptedToolCalls({
         laneName: 'test',
+        toolInput: { settle, finishBatch: vi.fn() },
         session: {
           getTipId: () => 'tip-1',
           appendMessage: async (msg: unknown) => { appended.push(msg); return `e-${appended.length}`; },
@@ -493,6 +495,11 @@ describe('Wave P1 · Agent Runtime P0 Deterministic Fixes (PR #2)', () => {
       });
       expect(appended).toHaveLength(2);
       expect(historyItems).toHaveLength(2);
+      expect(settle).toHaveBeenCalledTimes(2);
+      for (const id of ['c-replay-1', 'c-replay-2']) {
+        expect(settle).toHaveBeenCalledWith('look_at_media', true, expect.objectContaining({ code: expect.any(String) }), {}, id);
+      }
+      expect(JSON.stringify(settle.mock.calls)).not.toContain('demo987');
       expect(JSON.stringify(appended)).not.toContain('demo987');
     });
 
@@ -537,6 +544,7 @@ describe('Wave P1 · Agent Runtime P0 Deterministic Fixes (PR #2)', () => {
       const appended: unknown[] = [];
       await replayInterruptedToolCalls({
         laneName: 'test',
+        toolInput: { settle: () => ({ consecutive: 1 }), finishBatch: vi.fn() },
         session: {
           getTipId: () => 'tip-1',
           appendMessage: async (msg: unknown) => { appended.push(msg); return 'e-1'; },
@@ -606,8 +614,10 @@ describe('Wave P1 · Agent Runtime P0 Deterministic Fixes (PR #2)', () => {
 
     it('redacts credential-bearing error in replayInterruptedToolCalls outer catch logWarn (REV-12 P0-3)', async () => {
       const warn = vi.spyOn(logger, 'logWarn').mockImplementation(() => undefined);
+      const finishBatch = vi.fn();
       await replayInterruptedToolCalls({
         laneName: 'test',
+        toolInput: { settle: () => ({ consecutive: 1 }), finishBatch },
         session: {
           getTipId: () => 'tip-1',
           appendMessage: async () => 'e-1',
@@ -627,6 +637,7 @@ describe('Wave P1 · Agent Runtime P0 Deterministic Fixes (PR #2)', () => {
         driveOperation: async () => undefined,
         signal: new AbortController().signal,
       });
+      expect(finishBatch).toHaveBeenCalledOnce();
       expect(warn).toHaveBeenCalledOnce();
       expect(JSON.stringify(warn.mock.calls)).not.toContain('demo987');
       expect(String(warn.mock.calls[0]?.[3])).toContain('<redacted>');

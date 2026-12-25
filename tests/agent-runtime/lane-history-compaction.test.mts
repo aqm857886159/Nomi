@@ -257,6 +257,7 @@ test('safe timeline replay stores the native frame and only metadata in text and
   const tools = createLaneTools(createTimelineLaneTools({ read: async () => ({ ...metadata, image }) }));
   await replayInterruptedToolCalls({
     laneName: 'main', session, history: await openLaneHistoryPage(session),
+    toolInput: { settle: () => ({ consecutive: 0 }), finishBatch: () => {} },
     interrupted: { ids: ['preview'], unpairedCalls: [
       { id: 'preview', type: 'toolCall', name: 'preview_timeline', arguments: { frame: 1 } },
     ] },

@@ -72,6 +72,8 @@ export type LaneToolInputBoundary = Readonly<{
   endPreparingCall(toolCallId: string): void;
   wrap<T extends BoundaryTool>(tools: readonly T[]): T[];
   prepare(toolName: string, args: unknown, run: () => unknown, toolCallId?: string): Promise<string | undefined>;
+  refuse(toolName: string, reason: string): string;
+  finishBatch(): void;
   settle(toolName: string, isError: boolean, failure: LaneFailureIdentity | undefined, args?: unknown, toolCallId?: string): { consecutive: number; stop?: string };
   failureOf(input: Readonly<{ toolName: string; toolCallId?: string; args: unknown; text: string }>): LaneToolPublicFailure | undefined;
 }>;
@@ -138,8 +140,14 @@ export function createLaneToolInputBoundary(options: Readonly<{
     return renderLaneToolFailure(failure, stop);
   }
 
+  function refuse(toolName: string, reason: string): string {
+    const stop = options.turn.batch.skip(toolName);
+    return stop ? `${reason}\n\n${stop}` : reason;
+  }
+
   function turnOver(toolName: string, toolCallId?: string): never {
     options.turn.end();
+    options.turn.batch.skip(toolName);
     const attempt = options.turn.batch.exhausted()?.attempts ?? LANE_IDENTICAL_FAILURE_BLOCK;
     options.onFailure?.({ toolName, toolCallId, code: LANE_TOOL_RETRY_STOPPED_CODE, attempt, breakerTripped: true });
     throw new Error(`${stoppedHead(toolName)}${TURN_OVER_REASON}`);
@@ -223,7 +231,7 @@ export function createLaneToolInputBoundary(options: Readonly<{
         return undefined;
       } catch (error) {
         const refusal = beforeToolRefusal(error);
-        if (refusal) return refusal;
+        if (refusal) return refuse(toolName, refusal);
         const failure = laneFailureOfThrown(toolName, error, {
           args, schema: originals.get(toolName)?.parameters, example: exampleOf(toolName),
         });
@@ -231,6 +239,8 @@ export function createLaneToolInputBoundary(options: Readonly<{
         return reject(toolName, failure, args, toolCallId);
       }
     },
+    refuse,
+    finishBatch() { options.turn.batch.finish(); },
     settle,
     failureOf(input) {
       if (input.toolCallId === undefined) return derivedFailure(input);

@@ -54,8 +54,10 @@ export function createLaneTurnBudget(failures: LaneRepeatedFailureTracker, maxMo
       if (runId === turn.runId) turn.over = false;
     },
     unknownToolReply(): string {
-      if (batch.block(LANE_UNKNOWN_TOOL)) turn.over = true;
-      else batch.note(LANE_UNKNOWN_TOOL, true);
+      if (batch.block(LANE_UNKNOWN_TOOL)) {
+        turn.over = true;
+        batch.skip(LANE_UNKNOWN_TOOL);
+      } else batch.note(LANE_UNKNOWN_TOOL, true);
       const next = batch.block(LANE_UNKNOWN_TOOL)?.reason ?? 'Use a tool from the current tool list.';
       return `This tool is unavailable. Next: ${next}`;
     },

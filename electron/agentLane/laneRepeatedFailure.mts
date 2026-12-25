@@ -29,7 +29,7 @@
 // 连续改错不同字段的有限自纠也会在同参第 2 次或渐进第 5 次停下转提问——这是 2026-11-09 用户拍板接受的取舍。
 //
 // 一条助手消息是一次纠错机会。等同一工具在该消息中的结果收齐，才知道能否发出警告：
-// 任一次成功都重置，全失败只记一次，每种参数也只记一次。警告只会影响后续消息。
+// 任一次成功都重置，否则有失败才记一次，每种参数也只记一次。政策拒绝等只结清调用，不改变连败。
 // 触发熔断（同参 2 次或渐进 5 次）之后模型还发这个工具 = 无视了「这一轮别再发」：宿主当场结束这一轮（`laneHost.mts` 的回合预算，
 // 下一次模型请求不再发出）。墙不再无限地产生「不执行」的立即结果。
 export const LANE_IDENTICAL_FAILURE_BLOCK = 2;
@@ -59,8 +59,12 @@ type FailureStatus = Readonly<{
 }>;
 
 export type LaneFailureBatch = FailureStatus & Readonly<{
-  /** 每次调用回报一次。只有同工具的最后一条失败回执能触发警告。 */
+  /** 每次调用回报一次。只有同工具的最后一条回执能触发警告。 */
   note(toolName: string, isError: boolean, failure?: LaneFailureIdentity | readonly string[], args?: unknown): number;
+  /** 没有可计次的结果。若同组此前的失败在此刻触发警告，交给这条回执。 */
+  skip(toolName: string): string | undefined;
+  /** 中断等情况下，未执行的调用按中性结算，已收到的结果仍然生效。 */
+  finish(): void;
 }>;
 
 export type LaneRepeatedFailureTracker = FailureStatus & Readonly<{
@@ -107,7 +111,7 @@ type ToolFailureStreak = {
 
 type BatchTool = {
   remaining: number;
-  succeeded: boolean;
+  outcome: 'neutral' | 'failure' | 'success';
   args: Set<string>;
   allowed?: readonly string[];
 };
@@ -154,28 +158,25 @@ export function createLaneRepeatedFailureTracker(): LaneRepeatedFailureTracker {
     },
   };
 
+  let activeBatch: LaneFailureBatch | undefined;
   function forMessage(toolNames: readonly string[]): LaneFailureBatch {
+    activeBatch?.finish();
     const tools = new Map<string, BatchTool>();
     for (const name of toolNames) {
       const tool = tools.get(name);
       if (tool) tool.remaining += 1;
-      else tools.set(name, { remaining: 1, succeeded: false, args: new Set() });
+      else tools.set(name, { remaining: 1, outcome: 'neutral', args: new Set() });
     }
 
-    const note: LaneFailureBatch['note'] = (name, isError, failure, args) => {
+    function consume(name: string) {
       const tool = tools.get(name);
       if (!tool || !tool.remaining) throw new Error('Unexpected tool result outside its assistant message');
       tool.remaining -= 1;
-      if (!isError) {
-        tool.succeeded = true;
-        streaks.delete(name);
-        blockedOrder.delete(name);
-      }
-      if (tool.succeeded) return 0;
+      return tool;
+    }
 
-      const allowed = identityOf(failure)?.allowed;
-      if (allowed?.length) tool.allowed = allowed;
-      if (args !== undefined) tool.args.add(stableArgsKey(args));
+    function commit(name: string, tool: BatchTool) {
+      if (tool.outcome !== 'failure') return 0;
       const previous = streaks.get(name);
       const count = (previous?.count ?? 0) + 1;
       if (tool.remaining) return count;
@@ -194,13 +195,44 @@ export function createLaneRepeatedFailureTracker(): LaneRepeatedFailureTracker {
         blockedOrder.add(name);
       }
       return count;
-    };
-    return Object.freeze({ ...status, note });
+    }
+
+    activeBatch = Object.freeze<LaneFailureBatch>({
+      ...status,
+      note(name, isError, failure, args) {
+        const tool = consume(name);
+        if (!isError) {
+          tool.outcome = 'success';
+          streaks.delete(name);
+          blockedOrder.delete(name);
+        } else if (tool.outcome !== 'success') {
+          tool.outcome = 'failure';
+          const allowed = identityOf(failure)?.allowed;
+          if (allowed?.length) tool.allowed = allowed;
+          if (args !== undefined) tool.args.add(stableArgsKey(args));
+        }
+        return commit(name, tool);
+      },
+      skip(name) {
+        const tool = consume(name);
+        if (tool.remaining || tool.outcome !== 'failure') return;
+        commit(name, tool);
+        return status.block(name)?.reason;
+      },
+      finish() {
+        for (const [name, tool] of tools) {
+          if (!tool.remaining) continue;
+          tool.remaining = 0;
+          commit(name, tool);
+        }
+      },
+    });
+    return activeBatch;
   }
 
   return Object.freeze({
     ...status,
     forMessage,
-    reset() { streaks.clear(); blockedOrder.clear(); },
+    reset() { activeBatch?.finish(); streaks.clear(); blockedOrder.clear(); },
   });
 }

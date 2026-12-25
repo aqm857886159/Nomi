@@ -198,6 +198,7 @@ export function createLaneHostDrive(deps: {
     return drained;
   };
 
+  const refuseTool = (name: string, reason: string) => ({ block: true as const, reason: toolInput.refuse(name, reason) });
   const preflightTool = async (
     toolCallId: string,
     toolName: string,
@@ -207,13 +208,13 @@ export function createLaneHostDrive(deps: {
     const spec = options.tools.find((tool) => tool.name === toolName);
     const contract = spec ? capabilityContractById(modelToolCapabilityId(spec, args)) : undefined;
     const accessDenial = await toolAccessDenial(toolName);
-    if (accessDenial) return { block: true, reason: accessDenial };
+    if (accessDenial) return refuseTool(toolName, accessDenial);
     let forceConfirmation = false;
     if (liveOperation?.isRestartRecovery) {
       const tool = executableTools().find((t) => t.name === toolName);
       forceConfirmation = tool?.executionPolicy.kind === 'paid_or_external';
       if (forceConfirmation && !gate) {
-        return { block: true, reason: 'This action requires fresh user confirmation after restart; cannot auto-spend without an interactive gate.' };
+        return refuseTool(toolName, 'This action requires fresh user confirmation after restart; cannot auto-spend without an interactive gate.');
       }
     }
     const preflightSignal = signal ?? new AbortController().signal;
@@ -255,11 +256,11 @@ export function createLaneHostDrive(deps: {
       }
       if (!outcome.allow) {
         if (outcome.decision === 'cancelled' && outcome.cause !== 'restart' && signal?.aborted) {
-          return { block: true, reason: 'Tool execution was cancelled before completion.' };
+          return refuseTool(toolName, 'Tool execution was cancelled before completion.');
         }
         // Explicit feedback is the user's instruction for the next turn.
         const reason = outcome.decision === 'denied' ? outcome.reason : sanitizeCapabilityErrorText(outcome.reason);
-        return { block: true, reason: reason || toolFailureAdvice('gate_denied', {}).message };
+        return refuseTool(toolName, reason || toolFailureAdvice('gate_denied', {}).message);
       }
     }
 
@@ -302,7 +303,7 @@ export function createLaneHostDrive(deps: {
       const preflight = () => preflightTool(id, name, args, signal);
       return await (trace.phase ? trace.phase.observe(id, preflight) : preflight());
     } catch (error) {
-      return { block: true, reason: beforeToolRefusal(error) ?? renderLaneToolFailure(laneFailureOfThrown(name, error, { args })) };
+      return refuseTool(name, beforeToolRefusal(error) ?? renderLaneToolFailure(laneFailureOfThrown(name, error, { args })));
     } finally {
       trace.phase?.approved(id);
     }
@@ -517,6 +518,7 @@ export function createLaneHostDrive(deps: {
       return;
     }
     if (event.type === 'turn_end') {
+      toolInput.finishBatch();
       if (liveOperation) {
         liveOperation.runningTools = [];
       }
@@ -694,7 +696,7 @@ export function createLaneHostDrive(deps: {
     const controller = new AbortController();
     recoveryAbortController = controller;
     const recoveryPromise = replayInterruptedToolCalls({
-      laneName, session, history, interrupted, executableTools,
+      laneName, session, history, interrupted, executableTools, toolInput,
       runBeforeToolHook, cancelRestored: gate?.cancelRestored, flushDeferredNotes, publish, signal: controller.signal,
       driveOperation: (promptEntryIds, fromTipId) => driveOperation(promptEntryIds, fromTipId, { isRestartRecovery: true }),
     }).finally(() => {

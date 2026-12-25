@@ -14,6 +14,35 @@ function singleCall(tracker: LaneRepeatedFailureTracker, ...call: Parameters<Lan
 }
 
 describe('lane repeated-failure tracker', () => {
+  it('settles refusals without adding a failure, clearing a streak, or losing a pending warning', () => {
+    const tracker = createLaneRepeatedFailureTracker();
+    const name = 'edit_timeline';
+    const args = { invalid: true };
+    singleCall(tracker, name, true, WALL_FAILURE, args);
+    tracker.forMessage([name]).skip(name);
+    const batch = tracker.forMessage([name, name, name]);
+    batch.skip(name);
+    expect(batch.note(name, true, WALL_FAILURE, args)).toBe(2);
+    expect(batch.block(name)).toBeNull();
+    expect(batch.skip(name)).toContain('2 times with identical arguments');
+    expect(tracker.exhausted()).toEqual({ attempts: 2 });
+    expect(() => batch.skip(name)).toThrow();
+  });
+
+  it('closes unreported slots once at batch end or replacement, even for failures without arguments', () => {
+    const tracker = createLaneRepeatedFailureTracker();
+    const name = 'read_script';
+    const first = tracker.forMessage([name, name, 'other']);
+    first.note(name, true);
+    first.finish();
+    first.finish();
+    expect(() => first.note(name, true)).toThrow();
+    const second = tracker.forMessage([name, name]);
+    expect(second.note(name, true)).toBe(2);
+    expect(singleCall(tracker, name, true)).toBe(3);
+    expect(singleCall(tracker, 'other', true)).toBe(1);
+  });
+
   it('counts six misses once and remembers every argument for the next message', () => {
     const tracker = createLaneRepeatedFailureTracker();
     const tool = 'look_at_media';

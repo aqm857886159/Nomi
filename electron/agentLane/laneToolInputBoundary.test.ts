@@ -82,6 +82,7 @@ const DESKTOP_INPUT: NonNullable<OpenLaneOptions['input']> = {
 
 async function runLane(turns: ReadonlyArray<readonly unknown[]>, options: {
   maxModelRequests?: number; toolLifecycle?: OpenLaneOptions['toolLifecycle']
+  approval?: OpenLaneOptions['approval']
   /** 第 `at` 次模型请求到达假端点时（回复之前）做一件事，例如用户在这一刻排了一句话。 */
   duringRequest?: { at: number; run: (lane: LaneHandle) => Promise<unknown> }
   /** 按桌面端的形状发话：用户的话是 `nomi.input`（只在发给模型时才转成 user），不是 pi 的 user 消息。 */
@@ -118,6 +119,7 @@ async function runLane(turns: ReadonlyArray<readonly unknown[]>, options: {
   const lane: LaneHandle = await openLane({ fetch: globalThis.fetch, projectDir,
     model: { kind: 'openai-compatible', providerId: 'fixture', modelId: 'fixture', baseURL: http.baseURL, authType: 'api-key', apiKey: 'fixture' },
     systemPrompt: 'Tool input boundary fixture.', tools, onToolFailure: (event) => events.push(event),
+    approval: options.approval,
     ...(options.maxModelRequests ? { limits: { maxModelRequests: options.maxModelRequests } } : {}),
     ...(options.toolLifecycle ? { toolLifecycle: options.toolLifecycle } : {}),
     ...(options.desktopInput ? { input: DESKTOP_INPUT } : {}) })
@@ -284,6 +286,41 @@ const distinctFields = (count: number) => Array.from({ length: count }, (_unused
 const codes = (results: readonly ToolResult[]) => results.map((result) => failureOf(result)?.code ?? 'ok')
 
 describe('同一个工具连败熔断：同参 2 次即停、渐进换字段纠错允许 5 次', () => {
+  it.each([
+    [2, '2 times with identical arguments'],
+    [5, '5 times in a row'],
+  ] as const)('同批 edit_timeline 政策拒绝不抵消错参，第 %i 批警告，下一批停', async (limit, warning) => {
+    const name = 'edit_timeline'
+    const denied = named(name, { baseRevision: 'r', summary: '剪一下', operations: [{ kind: 'remove', clipIds: ['a'] }] })
+    const messages = Array.from({ length: 6 }, (_, i) =>
+      batch(denied, named(name, { bad: limit === 2 ? 0 : i })))
+    const { requests, bodies, results, events } = await runLane([messages], {
+      approval: { workMode: () => 'ask', hasUserInterface: false, spendPolicy: () => ({ mode: 'request' }) },
+      extraTools: createExtendedLaneTools({ execute: async () => { throw new Error('Unexpected edit') } })
+        .filter(tool => tool.name === name),
+    })
+    expect(results[0]!.text).toContain('Ask mode only permits read-only Agent actions')
+    expect(failureOf(results[1]!)?.code).toBe('tool_arguments_invalid')
+    expect(requests).toBe(limit + 1)
+    expect(bodies[limit - 1]).not.toContain('edit_timeline has failed')
+    expect(bodies[limit]).toContain(`edit_timeline has failed ${warning}`)
+    expect(events.filter(event => event.code === 'tool_arguments_invalid').map(event => event.attempt))
+      .toEqual(Array.from({ length: limit }, (_, i) => i + 1))
+    expect(codes(results.slice(-2))).toEqual(['tool_retry_stopped', 'tool_retry_stopped'])
+  })
+
+  it('普通预检拒绝收尾时仍发出同批错参警告，单独拒绝既不计次也不清零', async () => {
+    const refusal = 'Wait for the user to select a shot.'
+    const { requests, bodies, events } = await runLane([[WRONG_SHAPE, VALID, VALID, batch(WRONG_SHAPE, VALID), VALID]], {
+      toolLifecycle: { prepare: async () => { throw new Error(refusal) }, approved: async () => {}, settled: () => {} },
+    })
+    expect(requests).toBe(5)
+    expect(bodies[3]).not.toMatch(STOP)
+    expect(bodies[4]).toContain(refusal)
+    expect(bodies[4]).toMatch(STOP_IDENTICAL)
+    expect(events.map(event => event.attempt)).toEqual([1, 2, 2])
+  })
+
   it('同批同参不算重试，第二批的警告不拦同批余下调用，第三批再发才结束', async () => {
     const { results, events, requests, bodies } = await runLane([[
       batch(WRONG_SHAPE, WRONG_SHAPE), batch(WRONG_SHAPE, WRONG_VALUE), VALID,
@@ -619,7 +656,7 @@ it('preserves the caller identity through parsing, preflight, settlement and the
   const events: LaneToolFailureEvent[] = []
   let stopped = false
   const boundary = createLaneToolInputBoundary({
-    turn: { batch: createLaneRepeatedFailureTracker().forMessage(['read_script', 'write_script', 'look_at_canvas']),
+    turn: { batch: createLaneRepeatedFailureTracker().forMessage(['read_script', 'write_script', 'look_at_canvas', 'read_script']),
       isOver: () => stopped, end: () => { stopped = true } },
     specs: [], onFailure: event => events.push(event),
   })
