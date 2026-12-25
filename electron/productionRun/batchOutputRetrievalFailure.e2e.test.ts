@@ -43,6 +43,7 @@ import { createProductionShotDispatchGuard } from "./productionShotDispatchGuard
 import { registerBatchSchedulerKicker } from "./batchSchedulerKick";
 import { createProductionRunService } from "./productionRunService";
 import { matchNomiErrorCode } from "../shared/nomiErrorCodes";
+import { desktopT } from "../desktopStrings";
 import { writeGeneratedDeterministicAsset } from "../assets/projectAssetStore";
 import { deriveProductionShotState } from "../shared/productionShotPhase";
 import { buildMaterializeShotsPayload } from "./multiShotCanvasLanding";
@@ -220,7 +221,7 @@ describe("#975 A2：确定性的取回失败停下来，不再一轮轮重查重
     expect(job.status).toBe("needs_attention");
     expect(job.errorCode).toBe("output_retrieval_failed");
     expect(matchNomiErrorCode(job.errorMessage ?? "")).toBe("output-retrieval-failed");
-    expect(job.errorMessage).toContain("unknown_bytes");
+    expect(job.errorMessage).toContain(desktopT("tasks.incompleteVideo"));
     expect(repository.read("project-1", "op-batch")!.status).toBe("needs_attention");
   });
 
