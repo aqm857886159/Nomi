@@ -524,7 +524,7 @@ export function createRewritePlugin(): Plugin<RewritePluginState> {
   })
 }
 
-/** 文稿与提示词编辑器共用（画布文字节点不挂）：见 `RICH_TEXT_FEATURE_EXTENSIONS`。 */
+/** 文稿与提示词编辑器共用（画布文字节点不挂）：文稿经 `useNomiRichTextEditor` 的 `aiRewrite` 打开。 */
 export const AiRewriteExtension = Extension.create({
   name: 'aiRewrite',
   priority: 1050,

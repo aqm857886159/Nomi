@@ -7,6 +7,7 @@ import { applyBuiltinSeeds } from '../catalog/seedBuiltins'
 import { CURRENT_CATALOG_VERSION } from '../catalog/types'
 import { userVendorBaseUrl } from '../catalog/userVendorBase'
 import {
+  enableE2ePlainTextEncryption,
   isE2eModeEnabled,
   productionFixtureBaseOriginFromEnv,
   setProductionRunE2eFixturePackagedState,
@@ -43,6 +44,16 @@ describe('production E2E fixture owner matrix', () => {
     }
     expect(productionFixtureBaseOriginFromEnv(env))
       .toBe(expected ? 'http://127.0.0.1:5555' : undefined)
+  })
+
+  it('keeps plaintext storage restricted to unpackaged E2E even when packaged fixtures are allowed', () => {
+    const env = { NOMI_E2E: '1', NOMI_E2E_PRODUCTION_FIXTURE: '1', NOMI_E2E_PACKAGED_FIXTURE: '1' }
+    const storage = { setUsePlainTextEncryption: vi.fn() }
+    expect(() => enableE2ePlainTextEncryption({ isPackaged: true }, storage, env)).toThrow(/plaintext refused/)
+    expect(() => enableE2ePlainTextEncryption({ isPackaged: false }, storage, {})).toThrow(/plaintext refused/)
+    expect(storage.setUsePlainTextEncryption).not.toHaveBeenCalled()
+    enableE2ePlainTextEncryption({ isPackaged: false }, storage, env)
+    expect(storage.setUsePlainTextEncryption).toHaveBeenCalledExactlyOnceWith(true)
   })
 
   it('applies the same owner gate to the user base entry point', () => {

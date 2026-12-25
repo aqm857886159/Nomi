@@ -1,6 +1,5 @@
 import fs from "node:fs";
 import path from "node:path";
-import { locateLocalAssets } from "../assets/localAssetFile";
 import { desktopT } from "../i18n";
 import { registerInflightProbe } from "../inflightProbe";
 import { logError, logWarn } from "../logging/logger";
@@ -19,10 +18,11 @@ import {
   type ExportJobSnapshot,
   type ExportJobVerification,
 } from "./exportJobManager";
-import { assertValidManifest, type NomiRenderManifestV1 } from "./exportManifest";
+import { assertValidManifest } from "./exportManifest";
 import { assertProjectExportRelativePath, FILM_WORK_DIR } from "./exportPaths";
 import { compileFfmpegFiltergraph } from "./ffmpegFiltergraph";
 import { asExportFailure, renderFilm, type PreparedFilm } from "./renderFilm";
+import { profileWithAudio, readRenderManifest } from "./renderManifestInput";
 
 type ShowExportInFolderRequest = {
   projectId?: string;
@@ -59,10 +59,6 @@ registerInflightProbe("export-jobs", {
 // 这次导出以「取消」收场。不进 activeExportAbortControllers（那张表只管编码段的中止）；算忙由 activeExportCount 一并数。
 const preparingExportAbortControllers = new Set<AbortController>();
 
-function profileWithAudio(profile: NomiRenderManifestV1["profile"], anyHasAudio: boolean): NomiRenderManifestV1["profile"] {
-  return { ...profile, ...(anyHasAudio ? { audioCodec: "aac", audioMode: "mixdown", audioBitrateKbps: 192 } : { audioCodec: "none", audioMode: "mute" }) };
-}
-
 /**
  * 渲染层的清单 → 随时能渲染的片子。做不出来就在这里说清楚（ExportFailedError），不建任务：
  * 空时间轴、素材拿不到或读不出（点名）、清单不合法、滤镜图编不出来。界面、Agent、制作流程导出共用这一份判断。
@@ -71,41 +67,17 @@ async function prepareFilm(rawManifest: unknown, projectId: string): Promise<Pre
   const preparing = new AbortController();
   preparingExportAbortControllers.add(preparing);
   try {
-    const raw = rawManifest as NomiRenderManifestV1 & {
-      assets: Record<string, { id: string; kind: NomiRenderManifestV1["assets"][string]["kind"]; url: string }>;
-      clipNames: Record<string, string>;
-      textOverlays?: { startFrame: number; endFrame: number; pngBase64: string }[];
-    };
-    const overlays = raw.textOverlays ?? [];
-    if (Object.keys(raw.assets).length === 0 && overlays.length === 0) {
+    const { manifest, textImages } = await readRenderManifest(rawManifest, projectId);
+    // 界面那头每段都存好才交来；没有地址是清单坏了，不是哪个文件读不出。
+    const { assets, clipNames } = rawManifest as { assets: Record<string, { url?: string }>; clipNames: Record<string, string> };
+    if (Object.values(assets).some(({ url }) => !url)) throw new Error("every asset in an export manifest needs a url");
+    if (Object.keys(manifest.assets).length === 0 && textImages.length === 0) {
       throw new ExportFailedError("empty_timeline", desktopT("export.emptyTimeline"));
     }
-    const files = await locateLocalAssets(Object.values(raw.assets).map(({ url }) => url));
-    const manifest: NomiRenderManifestV1 = {
-      version: 1,
-      projectId,
-      createdAt: raw.createdAt,
-      timeline: raw.timeline,
-      profile: profileWithAudio(raw.profile, false),
-      // 信 URL 自带 projectId(C4):跨项目拖进来的素材也能导出。不在本机的只留文件名，下一步检查时会点名。
-      assets: Object.fromEntries(Object.entries(raw.assets).map(([id, { kind, url }], index) => {
-        const file = files[index];
-        return [id, {
-          id,
-          kind,
-          absolutePath: file?.state === "present" ? file.absolutePath : path.resolve(path.sep, "nomi-not-on-this-computer", path.basename(url.replace(/[?#].*$/, ""))),
-        }];
-      })),
-    };
-    assertValidManifest(manifest);
-    const { clipNames } = raw;
     const probed = await probeExportAssets({ manifest, clipNames }, { signal: preparing.signal });
     manifest.assets = probed.assets;
-    manifest.profile = profileWithAudio(raw.profile, probed.anyHasAudio);
+    manifest.profile = profileWithAudio(manifest.profile, probed.anyHasAudio);
     assertValidManifest(manifest);
-    const textImages = overlays.map(({ startFrame, endFrame, pngBase64 }, index) => (
-      { path: `text-overlay-${index}.png`, startFrame, endFrame, png: Buffer.from(pngBase64, "base64") }
-    ));
     const plan = compileFfmpegFiltergraph({ manifest, textOverlays: textImages });
     return { manifest, clipNames, plan, textImages, audit: createExportAuditManifest(rawManifest, { projectId, effectiveProfile: manifest.profile }) };
   } catch (error) {

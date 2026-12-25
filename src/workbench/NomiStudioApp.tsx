@@ -36,7 +36,7 @@ import {
 import { canvasDeleteSemanticInputSchema } from '../../electron/shared/agentCapabilities/canvasDelete'
 import { isNodeTargetedWriteOperation } from '../../electron/shared/agentCapabilities/canvasWrite'
 import { directorWriteSemanticInputSchema, isDirectorWriteOperation } from '../../electron/shared/agentCapabilities/directorWrite'
-import { readTimelineSurface } from './timeline/agent/timelineFrameRead'
+import { readTimelineSurface } from './timeline/agent/timelineFilm'
 import {
   executeTimelineWriteTarget,
   type TimelineWriteTargetExecution,
