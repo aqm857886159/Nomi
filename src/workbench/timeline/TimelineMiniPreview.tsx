@@ -18,11 +18,6 @@ import { withProjectAction } from '../project/projectCanvasReadSurface'
 import { PlayheadNotice } from '../preview/PlayheadNotice'
 import { useClipState } from './useClipState'
 import { useDockCollapsed } from '../generation/useDockCollapsed'
-import {
-  PEER_DOCK_BOTTOM_VAR,
-  SHELL_SAFE_AREA_BOTTOM_VAR,
-  observePeerDockBottomOffset,
-} from '../generation/workspaceBottomDocks'
 
 function selectHasAnyClip(state: { timeline: TimelineState }): boolean {
   return state.timeline.tracks.some((track) => track.clips.length > 0)
@@ -40,22 +35,17 @@ export default function TimelineMiniPreview({ active = true }: { active?: boolea
 
 function TimelineMiniPreviewPill({ onExpand }: { onExpand: () => void }): JSX.Element {
   const { t } = useTranslation()
-  const ref = React.useRef<HTMLButtonElement | null>(null)
-  React.useLayoutEffect(() => (ref.current ? observePeerDockBottomOffset(ref.current) : undefined), [])
   return (
     <button
-      ref={ref}
       type="button"
       className={cn(
         'workbench-timeline-minipreview__pill',
-        'absolute right-3 z-[8] inline-flex items-center gap-1.5',
+        'pointer-events-auto inline-flex items-center gap-1.5',
         'rounded-full border border-[var(--workbench-border)] bg-nomi-paper px-2.5 py-1.5',
         'text-micro font-medium text-nomi-ink-60 shadow-workbench-pop cursor-pointer',
         'hover:bg-nomi-ink-05 hover:text-nomi-ink',
       )}
-      style={{ bottom: `max(calc(var(${SHELL_SAFE_AREA_BOTTOM_VAR}, 0px) + 12px), var(${PEER_DOCK_BOTTOM_VAR}, 0px))` }}
       data-canvas-bottom-dock="true"
-      data-bottom-dock-avoids="true"
       aria-label={t('timelineEditor.miniPreview.expand')}
       onClick={onExpand}
     >
@@ -106,23 +96,17 @@ function TimelineMiniPreviewLive({ onCollapse }: { onCollapse: () => void }): JS
   })
 
   const timecode = timelineTimecodePrecise(playheadFrame, fps)
-  const dockRef = React.useRef<HTMLDivElement | null>(null)
-  React.useLayoutEffect(() => (dockRef.current ? observePeerDockBottomOffset(dockRef.current) : undefined), [])
 
   return (
     <div
-      ref={dockRef}
       className={cn(
         'workbench-timeline-minipreview',
-        'absolute right-3 z-[8] w-[248px] overflow-hidden',
+        'pointer-events-auto w-[248px] overflow-hidden',
         'rounded-nomi border border-[var(--workbench-border)]',
         'bg-nomi-paper shadow-workbench-pop',
       )}
-      style={{ bottom: `max(calc(var(${SHELL_SAFE_AREA_BOTTOM_VAR}, 0px) + 12px), var(${PEER_DOCK_BOTTOM_VAR}, 0px))` }}
-      // 常驻底部：画布上的选择浮条得让开这一块（量法见
-      // generationCanvas/reactFlow/useCanvasBottomDockRects.ts）。
+      // 常驻底部：选择浮条避让（见 useCanvasBottomDockRects.ts）。
       data-canvas-bottom-dock="true"
-      data-bottom-dock-avoids="true"
       aria-label={t('timelineEditor.miniPreview.title')}
     >
       <div className={cn('flex items-center justify-between gap-2 px-2.5 py-1.5')}>

@@ -2,7 +2,6 @@ import type { JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconRobot, IconTrash, IconX } from '@tabler/icons-react'
 import { SelectionToolbarFrame } from '../../generationCanvas/components/SelectionToolbarFrame'
-import { SHELL_SAFE_AREA_BOTTOM_VAR } from '../../generation/workspaceBottomDocks'
 
 export default function StoryboardSelectionToolbar({ selectedCount, onDelete, onClear, onAgentHandoff }: {
   selectedCount: number
@@ -13,8 +12,7 @@ export default function StoryboardSelectionToolbar({ selectedCount, onDelete, on
   const { t } = useTranslation()
   return (
     <SelectionToolbarFrame
-      className="flex w-fit sticky z-10 mx-auto mt-4 mb-2 max-w-full flex-wrap justify-center gap-1.5 overflow-x-visible rounded-3xl"
-      bottom={`calc(var(${SHELL_SAFE_AREA_BOTTOM_VAR}, 0px) + 8px)`}
+      className="flex w-fit sticky bottom-2 z-10 mx-auto mt-4 mb-2 max-w-full flex-wrap justify-center gap-1.5 overflow-x-visible rounded-3xl"
       ariaLabel={t('storyboardEditor.selection.aria')}
       dataStoryboardSelectionToolbar
       onPointerDown={(event) => event.stopPropagation()}

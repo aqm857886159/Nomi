@@ -1,5 +1,4 @@
 import { selectIsNodeQueued, useGenerationQueueStore } from '../../generationCanvas/runner/generationQueueStore'
-import { SHELL_SAFE_AREA_BOTTOM_VAR } from '../workspaceBottomDocks'
 // 点一张卡 = 大详情（样张板 ListDetail）：
 //   - 左边收成 288 窄列（同一份列表，点别的镜即切换）；
 //   - 右边 = 居中 600px（NODE_COMPOSER_WIDTH）同中轴舞台：同源 `<NodeStageSurface host="list-detail">`（可编辑富文本、
@@ -209,7 +208,7 @@ export function GenerationListDetail({ card, onBack }: { card: GenerationListCar
         </div>
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto" data-list-detail-scroll>
-        <div className="mx-auto flex w-full max-w-[648px] flex-col items-center px-6 pt-4" style={{ paddingBottom: `max(6rem, calc(var(${SHELL_SAFE_AREA_BOTTOM_VAR}, 0px) + 1.5rem))` }} data-list-detail-coaxial>
+        <div className="mx-auto flex w-full max-w-[648px] flex-col items-center px-6 pb-24 pt-4" data-list-detail-coaxial>
           <div className="flex w-full max-w-[600px] flex-col items-center" data-list-detail-stage-axis>
             {feedback ? (
               <p role="status" className="mb-2 w-full rounded-nomi-sm bg-nomi-ink-05 px-3 py-1.5 text-center text-caption text-nomi-ink-80">

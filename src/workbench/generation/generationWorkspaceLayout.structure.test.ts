@@ -125,3 +125,30 @@ describe('页内全屏层的挂载点 = 画布那一格', () => {
     expect(source).not.toContain('agentFormStore')
   })
 })
+
+describe('生成面右下角列：收起态 Agent 胶囊在迷你预览之上', () => {
+  it('agent corner slot 与 TimelineMiniPreview 按从上到下顺序住在 data-generation-corner-column 里', () => {
+    const marker = source.indexOf('data-generation-corner-column')
+    expect(marker).toBeGreaterThan(-1)
+    const openStart = source.lastIndexOf('<div', marker)
+    const block = source.slice(openStart, source.indexOf('</div>', source.indexOf('TimelineMiniPreview', marker)))
+    expect(block).toContain('flex-col')
+    expect(block).toContain('items-end')
+    const slotIndex = block.indexOf('data-generation-agent-corner-slot')
+    const previewIndex = block.indexOf('<TimelineMiniPreview')
+    expect(slotIndex).toBeGreaterThan(-1)
+    expect(previewIndex).toBeGreaterThan(slotIndex)
+  })
+
+  it('TimelineMiniPreview 两种根容器都去掉了 absolute，靠父列排布并带 pointer-events-auto', () => {
+    const miniFile = path.join(process.cwd(), 'src/workbench/timeline/TimelineMiniPreview.tsx')
+    const miniSource = stripComments(fs.readFileSync(miniFile, 'utf8'))
+    for (const marker of ["'workbench-timeline-minipreview__pill'", "'workbench-timeline-minipreview'"]) {
+      const start = miniSource.indexOf(marker)
+      expect(start).toBeGreaterThan(-1)
+      const rootBlock = miniSource.slice(start, miniSource.indexOf('data-canvas-bottom-dock="true"', start))
+      expect(rootBlock).not.toContain('absolute')
+      expect(rootBlock).toContain('pointer-events-auto')
+    }
+  })
+})

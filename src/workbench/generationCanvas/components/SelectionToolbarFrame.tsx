@@ -8,7 +8,6 @@ type SelectionToolbarFrameProps = React.PropsWithChildren<{
   transform?: string
   maxWidth?: number
   zIndex?: number
-  bottom?: string | number
   onPointerDown?: (event: React.PointerEvent<HTMLDivElement>) => void
 }>
 
@@ -20,7 +19,6 @@ export function SelectionToolbarFrame({
   transform,
   maxWidth,
   zIndex,
-  bottom,
   onPointerDown,
   children,
 }: SelectionToolbarFrameProps): JSX.Element {
@@ -31,7 +29,7 @@ export function SelectionToolbarFrame({
         'bg-nomi-paper/[0.96] px-2.5 py-1.5 shadow-nomi-md pointer-events-auto',
         className,
       )}
-      style={{ transform, maxWidth, zIndex, bottom }}
+      style={{ transform, maxWidth, zIndex }}
       aria-label={ariaLabel}
       data-storyboard-selection-toolbar={dataStoryboardSelectionToolbar ? 'true' : undefined}
       data-canvas-bottom-dock={dataStoryboardSelectionToolbar ? 'true' : undefined}
