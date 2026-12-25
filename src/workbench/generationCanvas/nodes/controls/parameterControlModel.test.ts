@@ -50,7 +50,7 @@ describe('videoAspectDefaultPatch（2026-07-17：视频首选 16:9 / 输入全�
   }
 
   it('catalog 比例控件：匹配 16:9 并生成多键同步 patch', () => {
-    const patch = videoAspectDefaultPatch([catalogAspect], '16:9')
+    const patch = videoAspectDefaultPatch([catalogAspect], { otherRatios: [16 / 9] })
     expect(patch.aspect_ratio).toBe('16:9')
     expect(patch.size).toBe('16:9')
     expect(patch.videoSize).toBe('16:9')
@@ -67,19 +67,19 @@ describe('videoAspectDefaultPatch（2026-07-17：视频首选 16:9 / 输入全�
         { value: '1024x1536', label: '9:16' },
       ],
     } as unknown as DynamicModelControl
-    const patch = videoAspectDefaultPatch([paramAspect], '9:16')
+    const patch = videoAspectDefaultPatch([paramAspect], { otherRatios: [9 / 16] })
     expect(patch.size).toBe('1024x1536')
     expect(patch.aspect_ratio).toBe('9:16')
   })
 
   it('模型没有等价档位（只有 1:1）→ 空 patch（保留档案默认）', () => {
     const only11: DynamicModelControl = { ...catalogAspect, options: [{ value: '1:1', label: '1:1' }] }
-    expect(videoAspectDefaultPatch([only11], '16:9')).toEqual({})
+    expect(videoAspectDefaultPatch([only11], { otherRatios: [16 / 9] })).toEqual({})
   })
 
   it('无比例控件 → 空 patch', () => {
     const duration: DynamicModelControl = { key: 'durationSeconds', label: '时长', binding: 'durationSeconds', options: [{ value: '5', label: '5s' }] }
-    expect(videoAspectDefaultPatch([duration], '16:9')).toEqual({})
+    expect(videoAspectDefaultPatch([duration], { otherRatios: [16 / 9] })).toEqual({})
   })
 
   it('Agnes Video 2.5 选 960P 清晰度：不写比例、不记明确选过', () => {
@@ -96,8 +96,8 @@ describe('videoAspectDefaultPatch（2026-07-17：视频首选 16:9 / 输入全�
       key: 'aspect_ratio', label: '比例', binding: 'parameter',
       type: 'select', options: ['1280:720', '720:1280'].map((value) => ({ value, label: value })),
     } as unknown as DynamicModelControl
-    expect(videoAspectDefaultPatch([runway], '16:9').aspect_ratio).toBe('1280:720')
-    expect(videoAspectDefaultPatch([runway], '9:16').aspect_ratio).toBe('720:1280')
+    expect(videoAspectDefaultPatch([runway], { otherRatios: [16 / 9] }).aspect_ratio).toBe('1280:720')
+    expect(videoAspectDefaultPatch([runway], { otherRatios: [9 / 16] }).aspect_ratio).toBe('720:1280')
   })
 })
 

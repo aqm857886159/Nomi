@@ -1,8 +1,9 @@
-import { readLocalProjectAsync, renameLocalProject, saveLocalProject, type LocalProjectSummary } from '../library/localProjectStore'
+import { openLocalProject, renameLocalProject, saveLocalProject, type LocalProjectSummary } from '../library/localProjectStore'
 import { backfillCanvasMediaDimensions, upgradeWorkbenchProjectMediaUrls, normalizeLegacyImageAssetKinds } from './projectMediaMigration'
 import {
   clearActiveWorkbenchProjectSaveTarget,
-  replayCanvasEventTailAndSealGenesis,
+  readCanvasRecoveryTail,
+  replayCanvasRecoveryTail,
   restoreWorkbenchProjectPayload,
   subscribeWorkbenchProjectPersistence,
   type WorkbenchProjectSaveBaseline,
@@ -14,7 +15,7 @@ import { migrateProjectV51ToV60 } from './projectV51ToV60Migration'
 import { backfillShotIndexes } from '../generationCanvas/model/shotNumbering'
 import { backfillNodeResultVersionNumbers } from '../generationCanvas/model/nodeResultLifecycle'
 import { useShotVerifyStore } from '../generationCanvas/agent/shotVerifyStore'
-import type { ProjectHydrationGuard } from './projectCanvasReadSurface'
+import type { ProjectHydrationGuard, ProjectOpening } from './projectCanvasReadSurface'
 import { invalidateAgentTurnStates } from '../ai/agentTurnLifecycle'
 import { measureProjectOpenStage, measureProjectOpenStageSync } from './projectOpenTimeline'
 import { sweepPersistedAssetDeletions } from '../assets/pendingAssetDeletions'
@@ -73,7 +74,7 @@ function writeLastActiveProjectId(projectId: string): void {
 }
 
 export type WorkbenchProjectPersistenceService = {
-  hydrateProject: (projectId: string, guard: ProjectHydrationGuard) => Promise<WorkbenchProjectRecordV1 | null>
+  hydrateProject: (projectId: string, guard: ProjectOpening) => Promise<WorkbenchProjectRecordV1 | null>
   /** 改名 + 把当前内存内容落盘。项目名只在这里（和项目库改名）写；自动保存绝不写名字。 */
   renameProjectAndPersist: (project: LocalProjectSummary, payload: WorkbenchProjectPayload) => Promise<WorkbenchProjectRecordV1>
   bindProjectPersistence: (input: {
@@ -129,13 +130,13 @@ export function createWorkbenchProjectPersistenceService(deps: Dependencies): Wo
 
   const hydrateProject = async (
     projectId: string,
-    guard: ProjectHydrationGuard,
+    guard: ProjectOpening,
   ): Promise<WorkbenchProjectRecordV1 | null> => {
     baseline = undefined
     abandonHydratingProjectOwnership()
     clearActiveWorkbenchProjectSaveTarget()
     guard.assertCurrent()
-    const project = await measureProjectOpenStage('read-project', () => readLocalProjectAsync(projectId))
+    const project = await measureProjectOpenStage('read-project', () => openLocalProject(projectId, guard))
     guard.assertCurrent()
     if (!project) return null
     const { diagnostic, mediaDimensionsUpgraded, retiredTables } = await measureProjectOpenStage('migrate', async () => {
@@ -170,22 +171,20 @@ export function createWorkbenchProjectPersistenceService(deps: Dependencies): Wo
       categoryMigrationDiagnostics.set(guard, diagnostic)
     }
     if (retiredTables > 0) retiredTableCounts.set(guard, retiredTables)
-    // A turn begun while the read was pending still targets the outgoing project.
+    // S5-b-1:上次离开时没存进项目文件的那几笔(强退恢复)。先读好,下面换画布时同一拍接上。
+    const tail = await measureProjectOpenStage('replay-events', () => readCanvasRecoveryTail(upgraded.id, upgraded.payload))
+    // A turn begun while the reads were pending still targets the outgoing project.
     abandonHydratingProjectOwnership()
     guard.assertCurrent()
-    measureProjectOpenStageSync('restore-store', () => restoreWorkbenchProjectPayload(upgraded.payload, upgraded.id))
-    // S5-b-1:重放快照没盖到的事件尾巴(崩溃恢复),保留含尾后态作为首笔画布编辑的基线。
-    await measureProjectOpenStage('replay-events', () => replayCanvasEventTailAndSealGenesis(upgraded.id, upgraded.payload, guard))
-    guard.assertCurrent()
+    measureProjectOpenStageSync('restore-store', () => {
+      restoreWorkbenchProjectPayload(upgraded.payload, upgraded.id)
+      replayCanvasRecoveryTail(upgraded.id, upgraded.payload, tail)
+    })
     baseline = {
       savedRecord: project,
       workbenchRevision: useWorkbenchStore.getState().persistRevision,
       canvasRevision: useGenerationCanvasStore.getState().persistRevision,
     }
-    // Event-tail replay crosses IPC and the restored canvas is already visible. A turn may
-    // start in that window with the outgoing project's identity; close the hydration epoch
-    // once more before publishing the new active project.
-    abandonHydratingProjectOwnership()
     writeLastActiveProjectId(upgraded.id)
     guard.assertCurrent()
     // 上次删掉的版本、App 直接退出没来得及删的文件：现在撤销日志是空的，没有哪一步能退回去了。

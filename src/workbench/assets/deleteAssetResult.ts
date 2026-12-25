@@ -1,10 +1,11 @@
 import { rollbackAppliedPatches, serializeProjectDeletion } from './assetResultMutation'
 import { trashProjectFiles } from './assetFileDeletion'
+import { getDesktopBridge } from '../../desktop/bridge'
 import { logRendererError } from '../../desktop/rendererLog'
-import { readLocalProjectAsync, saveLocalProject } from '../library/localProjectStore'
+import { readLocalProjectAsync } from '../library/localProjectStore'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { persistActiveWorkbenchProjectNow } from '../project/workbenchProjectSession'
-import { applyAssetResultDeletion, countRemovedResults, planAssetDeletion, type ProjectFileTarget, type AssetDeletionRequest } from './assetResultDeletion'
+import { countRemovedResults, planAssetDeletion, type ProjectFileTarget, type AssetDeletionRequest } from './assetResultDeletion'
 import { isProjectExecutionContextCurrent, type ProjectExecutionContext } from '../project/projectCanvasReadSurface'
 import {
   dropUndoBarriersAfter,
@@ -61,10 +62,13 @@ async function deleteAssetResultUnlocked(
   const inLoadedStore = projectId === loadedProjectId && isProjectExecutionContextCurrent(loaded ?? undefined)
   const outcome: DeleteAssetResultOutcome = { removedResultCount: 0, deletedFileCount: 0, failedFileCount: 0, deferredFileCount: 0, keptInUseCount: 0 }
 
+  // 片段上写的可能还是这份素材原来的网页链接：认得出，才不会把正在用的删掉。
+  const saved = new Map('originalUrl' in asset && asset.originalUrl ? [[asset.originalUrl, { url: asset.renderUrl }]] : [])
+
   if (inLoadedStore) {
     const store = useGenerationCanvasStore.getState()
     // 判定读整份项目内容；读不全（rest = null）判定一律保留文件，结果照样能摘。
-    const live = readLoadedProjectLivenessContent(projectId, 'alive')
+    const live = readLoadedProjectLivenessContent(projectId, 'alive', saved)
     const plan = planAssetDeletion(asset, { projectId, nodes: store.nodes, rest: live ? live.rest : null, undo: readReachableUndoNodes() })
     if (plan.file?.fate === 'keep') outcome.keptInUseCount = 1
     if (plan.matches.length === 0 && plan.file?.fate !== 'defer') {
@@ -108,16 +112,13 @@ async function deleteAssetResultUnlocked(
   const project = await readLocalProjectAsync(projectId)
   // 读不出这个项目就说失败，不返回一个「什么都没发生」的结果让界面去猜。
   if (!project) throw new Error(`Project could not be read for asset deletion: ${projectId}`)
-  const plan = planAssetDeletion(asset, { projectId, ...closedProjectLivenessContent(project.payload) })
+  const plan = planAssetDeletion(asset, { projectId, ...closedProjectLivenessContent(project.payload, saved) })
   if (plan.file?.fate === 'keep') outcome.keptInUseCount = 1
   if (plan.matches.length > 0) {
-    await saveLocalProject(projectId, {
-      ...project.payload,
-      generationCanvas: {
-        ...project.payload.generationCanvas,
-        nodes: applyAssetResultDeletion(project.payload.generationCanvas.nodes, plan.matches),
-      },
-    })
+    // 只改这几个节点、由主进程记进日志：整份存回去不进日志，上次断开留下的尾巴会把删掉的图又放回来。
+    const applyPatch = getDesktopBridge()?.projects.applyCanvasNodePatch
+    if (!applyPatch) throw new Error('project_canvas_write_port_unavailable')
+    for (const { nodeId, patch } of plan.matches) await applyPatch({ projectId, nodeId, patch })
     outcome.removedResultCount = countRemovedResults(plan.matches)
   }
   return plan.file?.fate === 'trash' ? { ...outcome, ...await trashProjectFile(plan.file.target) } : outcome

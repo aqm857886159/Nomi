@@ -20,6 +20,7 @@ import { createPiGenerationTransportAdapterForTest as createPiGenerationTranspor
 import { GENERATION_METHODS } from '../shared/agentCapabilities/generation';
 import type { ProjectLeaseV2 } from './projectLease';
 import { bindLaneProjectSession } from '../agentLane/laneProjectSession';
+import { openAndCommit } from "./canvasReadSurfaceTestSupport";
 
 /**
  * A zero-quota contract fixture for the resident Agent's long-form seam.
@@ -161,7 +162,7 @@ async function createSurfaceAdapters() {
     randomId: () => `surface-id-${++sequence}`,
   });
   const suspension = registry.suspend(owner, { surfaceInstanceId: "resident-workbench" });
-  const binding = await registry.commitCanvasRead(owner, { projectId: PROJECT_ID, suspension });
+  const binding = await openAndCommit(registry, owner, { projectId: PROJECT_ID, suspension });
   const session = registry.openProjectSession(owner, binding.binding);
 
   const timelineWrites: unknown[] = [];
@@ -191,7 +192,6 @@ async function createSurfaceAdapters() {
           operation: "export_timeline",
           accepted: true,
           jobId: "resident-export-5m",
-          backend: "filtergraph",
           timelineRevision: "timeline-revision-2",
           durationFrames: 9_000,
           profile: { aspectRatio: "16:9", resolution: "1080p", quality: "standard" },

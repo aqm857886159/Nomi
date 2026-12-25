@@ -8,6 +8,7 @@ import { createCanvasLaneTools } from '../../electron/agentLane/laneCanvasTools.
 import { toModelVisibleSchema } from '../../electron/agentLane/laneToolSchema.mjs';
 import { bindLaneTool } from '../../electron/agentLane/laneRuntimePort.js';
 import { LANE_MODEL_TOOL_CATALOG, LANE_DEFERRED_TOOL_CATALOG } from '../../electron/agentLane/laneToolCatalog.js';
+import { desktopT } from '../../electron/i18n.js';
 import { generationPlanInputSchema } from '../../electron/shared/agentCapabilities/generationPlanSchemas.js';
 import { createLaneFixture, mustConfirm } from './laneFixture.mjs';
 import { openProbeLane, PROBE_CONTEXT } from './stage3ProbeHarness.mjs';
@@ -77,7 +78,7 @@ const canvasTools = () => createCanvasLaneTools({ read: async () => ({}), write:
 
 test('C27/C43 · auto-granted canvas write reports direct undoable application without ids in prose', async t => {
   const f = await createLaneFixture(t, [{ type: 'tool', calls: [{ id: 'write', name: 'make_artifact', arguments: canvasArgs }] }, closing],
-    { hasUserInterface: true, policy: () => ({ mode: 'request' }) });
+    { hasUserInterface: true, spendPolicy: () => ({ mode: 'request' }) });
   const lane = await f.openLane({ ...f.options, tools: canvasTools() });
   await lane.execute({ kind: 'prompt', text: '创建开场' });
   const messages = f.http.requests.at(-1)!.body.messages as Array<{ role: string; content: unknown }>;
@@ -87,18 +88,24 @@ test('C27/C43 · auto-granted canvas write reports direct undoable application w
   assert.match(JSON.stringify(messages), /不向用户展示内部 id/);
 });
 
-// 改时间轴两档都直接做；会变的是工作姿态：只问不改时，提示词里就得说这个动作不许。
-// 投影必须跟着用户此刻选的走，不能停在打开 lane 那一刻。
-test('C27 · prompt approval projection follows current policy changes', async t => {
-  let workMode: 'agent' | 'ask' = 'agent';
-  const f = await createLaneFixture(t, [closing, closing], { hasUserInterface: true, policy: () => ({ mode: 'request' }), workMode: () => workMode });
+// 挡位只改一句说明：发起生成会不会先弹费用卡。它必须跟着用户此刻的挡位走，不能停在打开 lane 那一刻。
+test('C27 · the spend sentence in the prompt follows the current approval mode', async t => {
+  let mode: 'request' | 'direct' = 'request';
+  const f = await createLaneFixture(t, [closing, closing], { hasUserInterface: true, spendPolicy: () => ({ mode }) });
   const lane = await f.openLane({ ...f.options, tools: createExtendedLaneTools({ execute: async () => ({ ok: true, text: 'fixture' }) }) });
   await lane.execute({ kind: 'prompt', text: '看一下' });
-  workMode = 'ask';
+  mode = 'direct';
   await lane.execute({ kind: 'prompt', text: '再看一下' });
-  const said = (i: number) => (f.http.requests[i].body.messages as Array<{ role: string; content: unknown }>).filter(m => m.role === 'system')
-    .flatMap(m => String(m.content).split('\n')).filter(line => line.startsWith('- add_clips: 此动作') || line.startsWith('- add_clips: 当前策略'));
-  assert.deepEqual([said(0), said(1)], [['- add_clips: 此动作直接生效并可撤销'], ['- add_clips: 当前策略禁止此动作']]);
+  const system = (i: number) => (f.http.requests[i].body.messages as Array<{ role: string; content: unknown }>)
+    .filter(m => m.role === 'system').map(m => typeof m.content === 'string' ? m.content : JSON.stringify(m.content)).join('\n');
+  // 提示词里每个工具有两行：工具清单一行，「这一步会怎样」一行。这里只认后者的那几句话。
+  const said = (i: number, tool: string) => (['confirmSpend', 'directSpend', 'confirm', 'undoable'] as const)
+    .filter(key => system(i).split('\n').includes(`- ${tool}: ${desktopT(`agent.authority.${key}`)}`));
+  assert.deepEqual(said(0, 'generate'), ['confirmSpend']);
+  assert.deepEqual(said(1, 'generate'), ['directSpend']);
+  // 改时间轴两挡一样：直接做、能撤销。
+  assert.deepEqual(said(0, 'add_clips'), ['undoable']);
+  assert.deepEqual(said(1, 'add_clips'), ['undoable']);
 });
 
 test('C42 · steer immediately releases approval and precedes the next assistant request', async t => {
@@ -149,7 +156,7 @@ test('C27 class · read confirmation and trusted overrides use the execution dec
   await lane.execute({ kind: 'prompt', text: '只看一下' });
   assert.match(JSON.stringify(f.http.requests[0].body.messages), /- read_script: 此动作会向用户确认/);
   const g = await createLaneFixture(t, [closing], {
-    hasUserInterface: true, policy: () => ({ mode: 'request' }),
+    hasUserInterface: true, spendPolicy: () => ({ mode: 'request' }),
     resolveSubject: () => ({ forceConfirmation: true, subject: { toolName: 'make_artifact',
       capabilityId: 'canvas.write', effect: 'reversible_write', effectClass: 'reversible_local',
       requiresPlanReview: false, destructiveHint: false } }),

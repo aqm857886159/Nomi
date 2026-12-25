@@ -2,6 +2,7 @@ import { laneFailureOfThrown, renderLaneToolFailure } from '../shared/agentLane/
 import { sanitizeCapabilityErrorText, toolFailureAdvice, toolField } from '../shared/agentCapabilities/capabilityErrorProjection.js';
 // Agent lane · `pi-agent-core@1.7.0` `Agent` 驱动循环、工具前后钩子与崩溃恢复
 import { randomUUID } from 'node:crypto';
+import { setTimeout as delay } from 'node:timers/promises';
 import { Agent, type AgentMessage, type AgentOptions } from '@earendil-works/pi-agent-core';
 import { convertToLlm as convertCodingAgentMessagesToLlm } from '@earendil-works/pi-coding-agent';
 import {
@@ -34,7 +35,7 @@ import {
   renderLaneAuthoritySection,
   replayInterruptedToolCalls,
   settleLaneToolResult,
-  sleepAbortable,
+  toolCallArgsInTranscript,
   type LaneOrderObservation,
   type LiveLaneOperation,
   type QueuedMessageRecord,
@@ -68,17 +69,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function toolResultText(content: ReadonlyArray<{ type: string; text?: string }>): string {
   return content.map((part) => (part.type === 'text' ? (part.text ?? '') : '')).join('');
-}
-
-function toolCallArgsInTranscript(entries: ReturnType<LaneSession['activeTranscript']>, toolCallId: string): unknown {
-  for (let index = entries.length - 1; index >= 0; index -= 1) {
-    const entry = entries[index];
-    if (!entry || entry.type !== 'message' || entry.message.role !== 'assistant') continue;
-    for (const block of entry.message.content) {
-      if (block.type === 'toolCall' && block.id === toolCallId) return block.arguments;
-    }
-  }
-  return undefined;
 }
 
 export function createLaneHostDrive(deps: {
@@ -133,7 +123,18 @@ export function createLaneHostDrive(deps: {
 
   async function compactSession(signal?: AbortSignal, force = false): Promise<boolean> {
     const compacted = await maybeCompactLaneSession({
-      session, model, streamFn: compactionStreamFn, settings: compactionSettings, options, retry: retryPolicy, signal, force,
+      session,
+      model,
+      streamFn: compactionStreamFn,
+      settings: compactionSettings,
+      options,
+      retry: retryPolicy,
+      signal,
+      force,
+      systemTokens: async (estimateTokens) => {
+        const { head } = await composeSystemHead(session.buildSessionContext().messages);
+        return head ? estimateTokens(head) : 0;
+      },
     }).catch((error: unknown) => {
       if (signal?.aborted || liveOperation?.abortRequested || isClosed()) throw error;
       logWarn('agent', 'lane-compaction-failed', { lane: laneName, force }, error);
@@ -155,15 +156,23 @@ export function createLaneHostDrive(deps: {
     messages: AgentMessage[];
     tools: LaneExecutableTool[];
   }> => {
+    const { input, nonSystem, currentTools, head } = await composeSystemHead(baseMessages);
+    consumedContext = input?.context;
+    if (input && options.input) options.input.activate(input.context);
+
+    return {
+      messages: head ? [head, ...nonSystem] : [...nonSystem],
+      tools: currentTools,
+    };
+  };
+
+  async function composeSystemHead(baseMessages: readonly AgentMessage[]) {
     const runId = liveOperation?.id ?? 'idle';
     const runMeta: LaneActiveRunMeta | undefined = liveOperation
       ? { sourceTipId: liveOperation.fromTipId, promptEntryIds: liveOperation.promptEntryIds }
       : undefined;
     const nonSystem = baseMessages.filter((msg) => msg.role !== 'system');
     const { quote, input, catalogInput } = laneInputIntent(session, runMeta, nonSystem);
-    consumedContext = input?.context;
-    if (input && options.input) options.input.activate(input.context);
-
     const currentTools = executableTools();
     const authority = renderLaneAuthoritySection(gate, currentTools, options);
 
@@ -179,11 +188,8 @@ export function createLaneHostDrive(deps: {
     ].filter(Boolean).join('\n\n');
 
     const head = createInitialSystemMessage(fullSystemPrompt, currentTools.map(toToolDeclaration));
-    return {
-      messages: head ? [head, ...nonSystem] : [...nonSystem],
-      tools: currentTools,
-    };
-  };
+    return { input, nonSystem, currentTools, head };
+  }
 
   const drainQueuesForAbort = () => {
     const drained = [
@@ -622,7 +628,13 @@ export function createLaneHostDrive(deps: {
             nextAttemptAt: Date.now() + delayMs,
           };
           publish();
-          const slept = await sleepAbortable(delayMs, op.abortController.signal);
+          let slept = true;
+          try {
+            await delay(delayMs, undefined, { signal: op.abortController.signal });
+          } catch (error) {
+            if (!op.abortController.signal.aborted && (error as { name?: string })?.name !== 'AbortError') throw error;
+            slept = false;
+          }
           if (!slept || op.abortRequested || isClosed()) {
             status = 'aborted';
             break;

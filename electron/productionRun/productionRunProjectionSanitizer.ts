@@ -1,16 +1,10 @@
+import { sanitizeCapabilityErrorText } from '../shared/agentCapabilities/capabilityErrorProjection'
 import type { ProductionRun } from './productionRunTypes'
 
-export function safeExternalText(value: string): string {
-  const text = Array.from(String(value || ''), (character) => {
-    const codePoint = character.codePointAt(0) ?? 0
-    return codePoint <= 0x1f || codePoint === 0x7f ? ' ' : character
-  }).join('').trim()
-  if (/(?:https?|file):\/\//i.test(text)
-    || /(?:^|[\s('"=:])\/(?:Users|home|Volumes|private|var|tmp|opt|etc)\//i.test(text)
-    || /(?:^|[\s('"=:])[A-Za-z]:[\\/]/.test(text)) {
-    return '[内容已隐藏]'
-  }
-  return text.slice(0, 500)
+/** Bound the display summary without rewriting the author's prose. */
+export function creatorSummary(value: string): string {
+  const characters = Array.from(value)
+  return characters.length > 500 ? characters.slice(0, 499).join('') + '…' : value
 }
 
 /**
@@ -32,9 +26,9 @@ export function safeProductionContract(contract: ProductionRun['gates'][number][
       ...(contract.specs.language ? { language: contract.specs.language } : {}),
       ...(contract.specs.shotCount !== undefined ? { shotCount: contract.specs.shotCount } : {}),
     },
-    claims: contract.claims.map((claim) => ({ text: safeExternalText(claim.text), evidenceIds: [...claim.evidenceIds] })),
-    evidence: contract.evidence.map((evidence) => ({ evidenceId: evidence.evidenceId, label: safeExternalText(evidence.label) })),
-    skills: contract.skills.map((skill) => ({ name: safeExternalText(skill.name), version: safeExternalText(skill.version) })),
+    claims: contract.claims.map((claim) => ({ text: creatorSummary(claim.text), evidenceIds: [...claim.evidenceIds] })),
+    evidence: contract.evidence.map((evidence) => ({ evidenceId: evidence.evidenceId, label: creatorSummary(evidence.label) })),
+    skills: contract.skills.map((skill) => ({ name: sanitizeCapabilityErrorText(skill.name), version: sanitizeCapabilityErrorText(skill.version) })),
     ...(contract.estimatedCost ? { estimatedCost: { ...contract.estimatedCost } } : {}),
   }
 }

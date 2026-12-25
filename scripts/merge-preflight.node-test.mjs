@@ -23,6 +23,7 @@ import {
   resolveJudgementStage,
 } from './pr-body-criteria.mjs'
 import { checkProtectedScope, extractSameRepoCommentBody, extractSection, main as preflightMain, readReportRef, repoSlugOfOrigin, sameRepoCommentEndpoint } from './merge-preflight.mjs'
+import { APPROVAL_ENV, selfWrittenLocApprovalSubject } from './lib/coordApprovals.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 
@@ -353,12 +354,12 @@ const prBodyRun = (overrides = {}) => ({
 })
 const QUALITY_GATE_RUN = { __typename: 'CheckRun', name: 'Contracts', workflowName: 'Quality Gate', status: 'COMPLETED', conclusion: 'SUCCESS', startedAt: '2026-11-07T01:00:00Z', completedAt: '2026-11-07T01:20:00Z' }
 
-function fakeGh({ headRefOid, body = '## 设计卡\n', createdAt = '2026-10-10T00:00:00Z', checks = [QUALITY_GATE_RUN, prBodyRun()], comments = {} }) {
+function fakeGh({ headRefOid, title = 'chore: 校验夹具', body = '## 设计卡\n', createdAt = '2026-10-10T00:00:00Z', checks = [QUALITY_GATE_RUN, prBodyRun()], comments = {} }) {
   const calls = []
   const exec = (args) => {
     const line = args.join(' ')
     calls.push(line)
-    if (line.startsWith('pr view')) return JSON.stringify({ body, headRefOid, baseRefName: 'main', createdAt, ...(checks === null ? {} : { statusCheckRollup: checks }) })
+    if (line.startsWith('pr view')) return JSON.stringify({ title, body, headRefOid, baseRefName: 'main', createdAt, ...(checks === null ? {} : { statusCheckRollup: checks }) })
     if (line.startsWith('api repos/') && Object.hasOwn(comments, args[1])) {
       const entry = comments[args[1]]
       return JSON.stringify(typeof entry === 'string' ? { body: entry } : entry)
@@ -382,8 +383,19 @@ function runPreflight(repo, { git = repo.git, ...options } = {}) {
   }
 }
 
-const ONLY_PR_VIEW = [`pr view ${PR} --json body,headRefOid,baseRefName,createdAt,statusCheckRollup --repo o/r`]
+const ONLY_PR_VIEW = [`pr view ${PR} --json title,body,headRefOid,baseRefName,createdAt,statusCheckRollup --repo o/r`]
 const sources = (count, version) => Object.fromEntries(Array.from({ length: count }, (_, i) => [`src/f${String(i).padStart(3, '0')}.ts`, `export const v${i} = ${version}\n`]))
+
+test('合并前扫描从同一次 pr view 取标题和正文，产品 feat 要有归谁', (t) => {
+  const repo = prRepo(t, { base: sources(1, 0), head: sources(1, 1) })
+  const title = 'feat: 新增工具'
+  const red = runPreflight(repo, { title, body: FULL_CARD })
+  assert.deepEqual(red.calls, ONLY_PR_VIEW)
+  assert.equal(red.code, 1, red.out)
+  assert.match(red.out, /✖ .*归谁/)
+  const green = runPreflight(repo, { title, body: `${FULL_CARD}\n归谁：现成库（zod）` })
+  assert.equal(green.code, 0, green.out)
+})
 
 test('大 PR（超过 300 个文件，GitHub 的 PR diff 给不了）：本地 git 取全文件表，排在最后的账本条目也认得出，出真结论', (t) => {
   const count = 320
@@ -961,4 +973,78 @@ test('合并前扫描检查合并后自写源码容量：PR 自行调大 maxLoc 
   assert.equal(raised.code, 1, raised.out)
   assert.match(raised.out, /maxLoc 从 3 调大到 10/)
   assert.match(raised.out, /^结论：✖ 有项没过/m)
+})
+
+test('合并前扫描检查合并后自写源码容量：台账 + 协调确认记录（self-written-loc-increase）全部 5 种情形', (t) => {
+  const registry = {
+    enforceFrom: '2026-01-01',
+    domainRoots: [],
+    entries: [{ id: 'sample-glue', capability: 'sample', status: 'justified', paths: ['src/glue.ts'], alternativesChecked: [{ name: 'x', source: 'https://example.com' }], whyNotIntegrated: '领域约束', revisitWhen: 'later' }],
+  }
+  const baseline = 'scripts/self-written-loc-baseline.json'
+  const prBody = `${FULL_CARD}\n\n## 碰到的规则与门岗\n- ${baseline}`
+  const ledgerEntry = (lines) => ({
+    id: 'sample-glue-growth',
+    capability: '新增胶水能力',
+    lines,
+    alternativesChecked: [{ name: 'existing-lib', source: 'https://example.com/lib' }],
+    whyNotIntegrated: '领域约束',
+  })
+  const baseObj = { maxLoc: 3, increases: [] }
+  const prevEnv = process.env[APPROVAL_ENV]
+  t.after(() => {
+    if (prevEnv === undefined) delete process.env[APPROVAL_ENV]
+    else process.env[APPROVAL_ENV] = prevEnv
+  })
+
+  // 1. 抬高 maxLoc 无台账 → RED
+  delete process.env[APPROVAL_ENV]
+  const r1 = runPreflight(prRepo(t, {
+    base: { 'docs/engineering/self-written.json': registry, [baseline]: baseObj, 'src/glue.ts': 'a\nb\nc\n' },
+    head: { [baseline]: { maxLoc: 5, increases: [] }, 'src/glue.ts': 'a\nb\nc\nd\ne\n' },
+  }), { body: prBody })
+  assert.equal(r1.code, 1, r1.out)
+  assert.match(r1.out, /maxLoc 从 3 调大到 5/)
+
+  // 2. 虚报台账 lines > 实测增量 → RED
+  const paddedHead = { maxLoc: 6, increases: [ledgerEntry(3)] }
+  const paddedRepo = prRepo(t, {
+    base: { 'docs/engineering/self-written.json': registry, [baseline]: baseObj, 'src/glue.ts': 'a\nb\nc\n' },
+    head: { [baseline]: paddedHead, 'src/glue.ts': 'a\nb\nc\nd\ne\n' },
+  })
+  const paddedApprovalFile = path.join(path.dirname(paddedRepo.origin), 'padded-approvals.jsonl')
+  fs.writeFileSync(paddedApprovalFile, `${JSON.stringify({ pr: Number(PR), kind: 'self-written-loc-increase', name: baseline, sha256: selfWrittenLocApprovalSubject(baseObj, paddedHead).fingerprint })}\n`)
+  process.env[APPROVAL_ENV] = paddedApprovalFile
+  const r2 = runPreflight(paddedRepo, { body: prBody })
+  assert.equal(r2.code, 1, r2.out)
+  assert.match(r2.out, /申报新增 3 行.*超过实际测量增量 2 行/)
+
+  // 3. 合法台账但缺协调确认记录 → RED
+  const validHead = { maxLoc: 5, increases: [ledgerEntry(2)] }
+  const validRepo = prRepo(t, {
+    base: { 'docs/engineering/self-written.json': registry, [baseline]: baseObj, 'src/glue.ts': 'a\nb\nc\n' },
+    head: { [baseline]: validHead, 'src/glue.ts': 'a\nb\nc\nd\ne\n' },
+  })
+  delete process.env[APPROVAL_ENV]
+  const r3 = runPreflight(validRepo, { body: prBody })
+  assert.equal(r3.code, 1, r3.out)
+  assert.match(r3.out, /缺少协调确认记录.*self-written-loc-increase/)
+
+  // 4. 合法台账 + 匹配协调确认记录 → GREEN
+  const validApprovalFile = path.join(path.dirname(validRepo.origin), 'valid-approvals.jsonl')
+  fs.writeFileSync(validApprovalFile, `${JSON.stringify({ pr: Number(PR), kind: 'self-written-loc-increase', name: baseline, sha256: selfWrittenLocApprovalSubject(baseObj, validHead).fingerprint })}\n`)
+  process.env[APPROVAL_ENV] = validApprovalFile
+  const r4 = runPreflight(validRepo, { body: prBody })
+  assert.equal(r4.code, 0, r4.out)
+  assert.match(r4.out, /协调已确认/)
+  assert.match(r4.out, /^结论：✅/m)
+
+  // 5. 下调 maxLoc（无台账、无协调确认）→ GREEN
+  delete process.env[APPROVAL_ENV]
+  const r5 = runPreflight(prRepo(t, {
+    base: { 'docs/engineering/self-written.json': registry, [baseline]: baseObj, 'src/glue.ts': 'a\nb\nc\n' },
+    head: { [baseline]: { maxLoc: 2, increases: [] }, 'src/glue.ts': 'a\nb\n' },
+  }), { body: prBody })
+  assert.equal(r5.code, 0, r5.out)
+  assert.match(r5.out, /^结论：✅/m)
 })

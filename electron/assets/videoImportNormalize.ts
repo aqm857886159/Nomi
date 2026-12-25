@@ -5,8 +5,7 @@
 // ffprobe/ffmpeg 本就打包随附（导出/抽帧在用），导入却一次没碰。此处补上：落盘前探测，
 // Chromium 播不了的转成 H.264+AAC MP4（顺带提升 vendor 参考上传兼容性——HEVC mov 不少供应商也拒收）。
 //
-// 与导出域的 transcodeWebmToMp4 不是并行版：那是「时间轴产物 → 交付 MP4」（导出 profile、强制无声、
-// 进度回调）；这里是「任意外来视频 → 可预览资产」（保留音轨、无 profile、失败必须回退原样不挡导入）。
+// 与导出域的 renderFilm 不是并行版：那是「时间轴 → 成片」；这里是「任意外来视频 → 可预览资产」（保留音轨、无 profile、失败必须回退原样不挡导入）。
 //
 // 进程的主人是共享的有界运行器 runBoundedProcess（2026-10-27）：取消 / 窗口没了 / 退出都杀整个进程组、
 // 删半成品；取消不是失败，不回退原样、不发布半成品。
@@ -18,7 +17,6 @@ import { resolveFfmpegPath } from "../export/ffmpegRunner";
 import { progressFromOutTime } from "../export/ffmpegProgress";
 import {
   BoundedProcessError,
-  isFfmpegProgressLine,
   probeMediaMetadata,
   runBoundedProcess,
   type MediaProbeMetadata,
@@ -220,9 +218,9 @@ export function withVideoImportScratchDir<T>(
   });
 }
 
-/** ffmpeg 非 0 退出时给日志的一句话：stderr 里混着进度记录，挑最后几行真正的错误。 */
+/** ffmpeg 非 0 退出时给日志的一句话：最后几行。 */
 function ffmpegFailureMessage(stderr: string, code: number | null): string {
-  const lines = stderr.split(/\r?\n/).map((line) => line.trim()).filter((line) => line && !isFfmpegProgressLine(line));
+  const lines = stderr.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
   return lines.slice(-3).join(" ") || `ffmpeg exited with code ${code}`;
 }
 

@@ -1,20 +1,13 @@
-import { createRequire } from 'node:module'
 import postcss from 'postcss'
 import tailwindcss from 'tailwindcss'
 import { chromium, type Browser, type Page } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import tailwindConfig from '../../tailwind.config'
+import { bundleProduct, openProductPage } from './productPage.testkit'
 
 // 还在变的文字不平衡（名单：src/design/unbalancedText.json）。在真浏览器里用真 CSS（tailwind.config.ts 编出的 base 层）和真组件
 // （Agent 回复的 MessageResponse）量流式：368px 宽、逐字流入，流式过程中第一行的断点一次都不挪；结束后整段只重排一次，之后不再动。
 // 反证（量具没瞎）：同一句不带「流式中」流入，第一行断点一定会挪——平衡按整段重排，这正是流式时要躲开的。
-
-async function bundle(contents: string): Promise<string> {
-  const require = createRequire(import.meta.url)
-  const { build } = createRequire(require.resolve('vite/package.json'))('esbuild')
-  const result = await build({ stdin: { contents, resolveDir: process.cwd(), loader: 'tsx' }, jsx: 'automatic', bundle: true, write: false, platform: 'browser', format: 'iife', loader: { '.css': 'empty' }, logLevel: 'error', define: { 'process.env.NODE_ENV': '"development"' } })
-  return result.outputFiles[0].text
-}
 
 const HOST = `
 import React from 'react'; import { createRoot } from 'react-dom/client'; import { flushSync } from 'react-dom';
@@ -34,14 +27,12 @@ type Frame = { firstBreak: number | null; wrapStyle: string }
 let browser: Browser
 let page: Page
 beforeAll(async () => {
-  const script = await bundle(HOST)
+  const script = await bundleProduct(HOST)
   const css = await postcss([tailwindcss({ ...tailwindConfig, content: [{ raw: '', extension: 'html' }], safelist: [] })])
     .process('@tailwind base;', { from: undefined })
   browser = await chromium.launch()
   page = await browser.newPage()
-  await page.setContent('<main id="root"></main>')
-  await page.addStyleTag({ content: css.css })
-  await page.addScriptTag({ content: script })
+  await openProductPage(page, { styles: [css.css], scripts: [script] })
 }, 120_000)
 afterAll(async () => { await browser?.close() })
 

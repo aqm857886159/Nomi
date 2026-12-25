@@ -15,6 +15,7 @@ import { LANE_RECEIPT_AUTHORITY_NOTE } from '../shared/agentLane/laneReceiptAuth
 import { openLane } from './laneHost.mjs'
 import { bindLaneProjectSession } from './laneProjectSession'
 import { createHttpFixture } from '../../tests/agent-runtime/httpFixture.mjs'
+import { openAndCommit } from '../capabilityCore/canvasReadSurfaceTestSupport'
 
 // Replace only the GUI's global registry with an actual temporary Surface registry.
 // Verified invocation factories, capability executor, lane, approvals and G5 service stay real.
@@ -56,7 +57,7 @@ async function fixture(
   const registry = createCanvasReadSurfaceRegistry({ ownerAuthority, resolveProjectIdentity: async () => ({ ...binding,
     canonicalRootPath: root, canonicalRootDigest: 'fixture-root-digest' }) })
   const suspended = registry.suspend(owner, { surfaceInstanceId: 'fixture-surface' })
-  const committed = await registry.commitCanvasRead(owner, { projectId: binding.projectId, suspension: suspended })
+  const committed = await openAndCommit(registry, owner, { projectId: binding.projectId, suspension: suspended })
   const session = registry.openProjectSession(owner, committed.binding)
   desktopRuntime.registry = registry
   const order: string[] = []
@@ -145,7 +146,7 @@ async function fixture(
   const lane: LaneHandle = await openLane({ fetch: globalThis.fetch, projectDir: root, model: { kind: 'openai-compatible', providerId: 'fixture', modelId: 'fixture',
     baseURL: http.baseURL, authType: 'api-key', apiKey: 'fixture' }, systemPrompt: 'Receipt fixture.',
     tools: assembly.tools, toolLifecycle: assembly.toolLifecycle,
-    approval: { hasUserInterface: true, policy: () => policy,
+    approval: { hasUserInterface: true, spendPolicy: () => policy,
       // 「每步问」档已删：可撤销的写入在两档下都不弹卡。这些用例要量的是收据 / 批准机器本身，
       // 所以用宿主「这一次必须当次确认」的事实（`forceConfirmation`，逃逸命令走的同一条）把它拦进批准路径；删除本来就问。
       ...(kind === 'delete' ? {} : { resolveSubject: (request: { toolName: string }) => ({ forceConfirmation: true as const, subject: { toolName: request.toolName, capabilityId: request.toolName, effect: 'reversible_write' as const, effectClass: 'reversible_local' as const, requiresPlanReview: false, destructiveHint: false } }) }) } })

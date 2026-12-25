@@ -18,7 +18,7 @@ test('three real pi runs derive three complete rows, remain native-readable and 
     { type: 'text', text: 'Read done.' },
     { type: 'text', text: 'Second.' },
     { type: 'text', text: 'Third.' },
-  ], { hasUserInterface: true });
+  ], { hasUserInterface: true, spendPolicy: () => ({ mode: 'request' }) });
   const submitted: string[] = [];
   const lane = await fixture.openLane({ ...fixture.options,
     onTrajectory: (turn) => { submitted.push(turn.prompt); }, model: { ...fixture.options.model,
@@ -416,7 +416,7 @@ test('real lane records two sequential batches and excludes preflight from handl
     { type: 'tool', calls: ['first', 'second'].map(id => ({ id, name: 'read_script', arguments: {} })) },
     { type: 'tool', calls: [{ id: 'third', name: 'read_script', arguments: {} }] },
     { type: 'text', text: 'Done.' },
-  ], { hasUserInterface: true });
+  ], { hasUserInterface: true, spendPolicy: () => ({ mode: 'request' }) });
   const lane = await fixture.openLane(fixture.options);
   const submittedAt = Date.now();
   await lane.execute({ kind: 'prompt', text: 'Read three times.', submittedAt });

@@ -6,11 +6,8 @@
 // 是用户数据的真相源，写入口不能对非主窗口内容开放。
 import { ipcMain } from "electron";
 
-import { sweepLegacyProjectCacheFiles } from "../assets/projectCacheFile";
-import { sweepAbandonedUploadStaging } from "../assets/scratchCleanup";
 import { assertTrustedSender } from "../ipcSenderGuard";
 import { projectDirById } from "./repository";
-import { measureProjectOpenMainStage, measureProjectOpenMainStageSync } from "./projectOpenTimeline";
 import { applyCanvasNodePatch } from "./projectCanvasWrite";
 import { quarantineWriteResult, type QuarantineWriteFailure, type QuarantineWriteOutcome } from "./projectQuarantine";
 import type { ProjectBinding } from "../shared/projectBinding";
@@ -26,30 +23,13 @@ export type ProjectsIpcDeps = {
   listProjects: () => Promise<unknown>;
   createProject: (record: unknown) => unknown;
   readProject: (projectId: string) => unknown;
-  readProjectAsync?: (projectId: string) => Promise<unknown>;
+  readProjectAsync: (projectId: string) => Promise<unknown>;
   saveProject: (projectId: string, record: unknown) => unknown;
   /** intent 来自渲染层确认框，未经校验（主进程 deleteProject 自己核，缺失 / 不认识即拒绝）。 */
   deleteProject: (projectId: string, intent: unknown) => Promise<unknown>;
   diagnoseProject: (projectId: string) => unknown;
   recoverProject: (projectId: string) => unknown;
 };
-
-/**
- * 打开项目时顺手收上一个进程留下的生成 / 上传暂存（`.nomi-upload-*`，V-1208-6）：放到下一轮事件循环、异步做，
- * 不挡打开；扫的判据（主人进程已不在才收）在 scratchCleanup。
- */
-function sweepProjectUploadStagingSoon(projectId: string, resolveRoot: (projectId: string) => string | null = projectDirById): void {
-  setImmediate(() => {
-    try {
-      const root = projectId ? resolveRoot(projectId) : null;
-      if (root) void sweepAbandonedUploadStaging(root);
-      // 旧版随机名缓存：晚几秒再清，让画面先出来。
-      if (root) setTimeout(() => void sweepLegacyProjectCacheFiles(root), 3_000).unref();
-    } catch {
-      // 打开项目不因收尾失败；下次打开 / 导入再收。
-    }
-  });
-}
 
 export function registerProjectsIpc(deps: ProjectsIpcDeps): void {
   const {
@@ -76,17 +56,10 @@ export function registerProjectsIpc(deps: ProjectsIpcDeps): void {
     return createProject(record);
   }) as (...args: never[]) => unknown);
   registerSyncIpc("nomi:projects:read", readProject as (...args: never[]) => unknown);
+  // 不是打开项目用的：打开项目读盘要先登记，只走 nomi:surface:readProjectForOpening。
   ipcMain.handle("nomi:projects:read-async", (event, projectId: unknown) => {
     assertTrustedSender(event);
-    const id = String(projectId || "");
-    if (readProjectAsync) {
-      return measureProjectOpenMainStage("read-project", () => readProjectAsync(id)).finally(() => {
-        sweepProjectUploadStagingSoon(id);
-      });
-    }
-    const record = measureProjectOpenMainStageSync("read-project", () => readProject(id));
-    sweepProjectUploadStagingSoon(id);
-    return record;
+    return readProjectAsync(String(projectId || ""));
   });
   ipcMain.handle("nomi:projects:diagnose", (event, projectId: unknown) => {
     assertTrustedSender(event);

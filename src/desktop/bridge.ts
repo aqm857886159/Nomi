@@ -14,7 +14,9 @@ import type { DesktopOnboardingBridge } from './onboardingBridgeTypes'
 import type { DesktopProductionRunBridge } from './productionRunBridgeTypes'
 import type { ComfyCandidateTestPayload, ComfyCandidateTestResult } from './comfyCandidateContracts'
 import type { CanvasReadSurfaceBridge } from '../../electron/shared/surfacePortBinding'
+import type { CapabilityApplyOutcome } from '../../electron/shared/capabilityApplyReply'
 import type { CanvasOpenRunEntry } from '../../electron/shared/canvas/canvasResendDecide'
+import type { CanvasRecoveryEvent } from '../../electron/shared/canvas/canvasRecoveryEvent'
 import type { CanvasScopeStamp } from '../../electron/shared/canvas/canvasNodeScopeSnapshot'
 import type { LaneBridge } from '../workbench/ai/lane/laneClient'
 import type { GenerationResolvePlanEnvelope, GenerationResolvePlanRequest } from '../../electron/shared/videoCapabilities/planResolutionContracts'
@@ -78,22 +80,6 @@ export type DesktopExportJobStartPayload = {
 
 export type DesktopExportJobStartResult = {
   jobId: string
-  /**
-   * 后端选择（导出主权决策点）：
-   * - 'filtergraph'：资产可本地解析 → ffmpeg 直读源文件渲染（所见即所得），renderer **不录 WebM**。
-   * - 'webm'：资产无法本地解析 → renderer 录 canvas WebM 上传，主进程转码（降级）。
-   */
-  backend: 'filtergraph' | 'webm'
-}
-
-export type DesktopExportTempInputWritePayload = {
-  jobId: string
-  chunk: ArrayBuffer | Uint8Array | number[]
-}
-
-export type DesktopExportTempInputWriteResult = {
-  ok: true
-  size: number
 }
 
 export type { ExportJobEvent, ExportJobSnapshot, ExportJobVerification }
@@ -253,8 +239,8 @@ export type DesktopBridge = DesktopMediaBridge &
   exports: {
     startJob: (payload: DesktopExportJobStartPayload) => Promise<DesktopExportJobStartResult>
     list: () => Promise<ExportJobSnapshot[]>
-    writeTempInput: (payload: DesktopExportTempInputWritePayload) => Promise<DesktopExportTempInputWriteResult>
-    finishTempInput: (payload: { jobId: string }) => Promise<DesktopMp4ExportResult>
+    /** 等一个导出的结局；什么时候来等都行，渲染不靠它推动。 */
+    waitForResult: (jobId: string) => Promise<DesktopMp4ExportResult>
     status: (jobId: string) => Promise<ExportJobSnapshot>
     verify: (jobId: string) => Promise<ExportJobVerification>
     cancel: (jobId: string) => Promise<{ ok: boolean }>
@@ -286,10 +272,10 @@ export type DesktopBridge = DesktopMediaBridge &
     comfyuiInterrupt?: (promptId: string) => Promise<ComfyuiCancelResult>
     onComfyuiProgress?: (callback: (event: unknown) => void) => () => void
   }
-  /** S5-a/b 画布事件 → 单写者日志仓库(seq/脱敏/截断在主进程单点);read 供 hydrate 尾部重放与轨迹。 */
+  /** S5-a/b 画布事件 → 单写者日志仓库(seq 与落盘在主进程单点);recoveryTail 供重开项目时接回画布。 */
   events?: {
     append: (projectId: string, events: unknown[]) => Promise<{ ok: boolean; count: number; lastSeq: number }>
-    read: (projectId: string, fromSeq: number) => Promise<{ ok: boolean; events: unknown[] }>
+    recoveryTail: (projectId: string, afterSeq: number) => Promise<CanvasRecoveryEvent[]>
     generationEtaStats?: (projectId: string) => Promise<{ ok: boolean; stats: unknown[] }>
   }
   /** 提示词库:主进程聚合公开仓库提示词(图/视频)+1h 缓存,renderer 取全量后本地过滤。
@@ -395,7 +381,7 @@ export type DesktopBridge = DesktopMediaBridge &
     /** 实连验证：真起一次配置里那条命令握手（老 preload 无此口）。「配置里有这行字」≠「还连得上」。 */
     verifyMcp?: (client?: string) => Promise<McpVerifyResult>
     /** A 模式实时桥：注册处理器，接主进程转发来的外部 MCP 画布读/写/付费确认。返回反注册函数。 */
-    onApply?: (handler: (op: string, payload: unknown) => unknown | Promise<unknown>) => () => void
+    onApply?: (handler: (op: string, payload: unknown) => Promise<CapabilityApplyOutcome>) => () => void
   }
   /** Main-issued read-only project Surface lifecycle; independent from capability.onApply. */
   surface?: CanvasReadSurfaceBridge

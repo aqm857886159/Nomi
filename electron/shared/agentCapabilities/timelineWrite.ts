@@ -4,6 +4,7 @@ import type { CapabilityContract } from "./capabilityContract";
 import { timelineOperationSchema } from "../timeline/timelineOperations";
 import { TIMELINE_TOOLS } from "../timeline/timelineTools";
 import { timelineEditPlanSchema } from "./timelineRead";
+import type { ModelTimelineOperation } from "../timeline/timelineOperations";
 
 const canonicalIdSchema = z.string().trim().min(1);
 const revisionSchema = canonicalIdSchema.max(64);
@@ -140,3 +141,10 @@ export const TIMELINE_WRITE_CAPABILITY = {
   requiredScope: "timeline:write",
   targetKind: "timeline",
 } as const satisfies CapabilityContract<TimelineWriteInput, TimelineWriteResult>;
+
+/** 告诉外部助手「把这些镜头排上时间轴」怎么调。工具名和写法都取自声明：工具改名这里跟着变，操作改名、删掉或换了写法，这里编译不过。 */
+export const placeShotsCall = (sourceIds: readonly string[]) => ({
+  tool: TIMELINE_WRITE_CAPABILITY.aliases.mcp,
+  field: "plan.operations",
+  operations: JSON.stringify([{ kind: "place", items: sourceIds.map((sourceId) => ({ sourceId })) }] satisfies ModelTimelineOperation[]),
+});

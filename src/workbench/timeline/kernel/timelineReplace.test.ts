@@ -84,6 +84,8 @@ describe('画布上重新生成：时间轴上那一镜换上新结果', () => {
   }
   const TAIL_CUT = { endFrame: 150, offsetEndFrame: 180 }
   const HEAD_CUT = { endFrame: 180, offsetStartFrame: 150 }
+  /** 没裁过的一镜，素材多长就放多长。 */
+  const whole = (seconds: number) => ({ endFrame: 30 + seconds * 30, frameCount: seconds * 30 })
 
   it.each<[string, Partial<TimelineClip>, number, number[], string]>([
     ['变短：起点不动，后面留空', {}, 400, [4], '30-150 素材 0-120/120'],
@@ -95,21 +97,22 @@ describe('画布上重新生成：时间轴上那一镜换上新结果', () => {
     ['裁掉尾巴 6 秒，换成 4 秒的：整条都在', TAIL_CUT, 400, [4], '30-150 素材 0-120/120'],
     ['裁掉开头 5 秒，换成 8 秒的：长短不变，起点往前借', HEAD_CUT, 400, [8], '30-180 素材 90-240/240'],
     ['裁掉开头 5 秒，换成 4 秒的：整条都在，不是 1 帧', HEAD_CUT, 400, [4], '30-150 素材 0-120/120'],
-  ])('%s', (_name, shot, nextStart, seconds, expected) => {
-    const now = videoClips(regenerate(film(shot, nextStart), seconds)).find((item) => item.id === 'shot')!
+    ['紧挨着，4 秒换 9 秒再换 2 秒：露满 2 秒，不是 1 帧', whole(4), 150, [9, 2], '30-90 素材 0-60/60'],
+    ['紧挨着，5 秒换 10 秒再换 5 秒：露满 5 秒', whole(5), 180, [10, 5], '30-180 素材 0-150/150'],
+    ['裁到 4 秒，换 15 秒再换 8 秒：还是 4 秒', TAIL_CUT, 400, [15, 8], '30-150 素材 0-120/240'],
+    ['裁到 4 秒，换 3 秒再换 15 秒，后面紧挨着：回到 4 秒，不多露', TAIL_CUT, 150, [3, 15], '30-150 素材 0-120/450'],
+  ])('%s；下一镜、字幕、配音、叠图一帧不动', (_name, shot, nextStart, seconds, expected) => {
+    const before = film(shot, nextStart)
+    const after = regenerate(before, seconds)
+    const now = videoClips(after).find((item) => item.id === 'shot')!
     expect(`${now.startFrame}-${now.endFrame} 素材 ${now.offsetStartFrame}-${now.frameCount - now.offsetEndFrame}/${now.frameCount}`).toBe(expected)
+    expect(now.url).toBe(`${seconds.at(-1)}s.mp4`)
+    const others = (timeline: KernelTimeline) => [...timeline.tracks.flatMap((track) => track.clips.filter((item) => item.id !== 'shot')), ...timeline.textClips]
+    expect(others(after)).toEqual(others(before))
   })
 
   it.each([['有空当', 400], ['紧挨着下一镜', 330]])('10 秒换 4 秒再换回 10 秒，后面%s：整条和最初逐段相同', (_name, nextStart) => {
     const before = film({}, nextStart)
     expect(saveTimeline(regenerate(before, [4, 10]), null)).toEqual(saveTimeline(before, null))
-  })
-
-  it.each([[4], [15]])('换成 %i 秒：下一镜、字幕、配音、叠图一帧不动', (seconds) => {
-    const before = film({}, 400)
-    const after = regenerate(before, [seconds])
-    const others = (timeline: KernelTimeline) => [...timeline.tracks.flatMap((track) => track.clips.filter((item) => item.id !== 'shot')), ...timeline.textClips]
-    expect(videoClips(after)[0].url).toBe(`${seconds}s.mp4`)
-    expect(others(after)).toEqual(others(before))
   })
 })

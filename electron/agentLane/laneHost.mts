@@ -313,7 +313,7 @@ export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<Lane
           specs: options.tools,
           hasUserInterface: approval.hasUserInterface,
           resolveSubject: (request) => native?.resolveApprovalSubject(request) ?? approval.resolveSubject?.(request),
-          ...(approval.policy ? { policy: approval.policy } : {}),
+          spendPolicy: approval.spendPolicy,
           ...(approval.workMode ? { workMode: approval.workMode } : {}),
           restoredToolCallIds: interrupted.ids,
           onChange: () => publish(),
@@ -445,7 +445,7 @@ export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<Lane
       if (message.context.continueFromEntryId) {
         laneContinuationText(originalLaneEntry(session, message.context.continueFromEntryId));
       }
-      if (options.input.prepare) message.context = await options.input.prepare(message.context);
+      if (options.input.prepare) message.context = await options.input.prepare(message.context, text);
       return message;
     }
 

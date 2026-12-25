@@ -7,8 +7,8 @@ const positiveFrameSchema = z.number().int().positive();
 const integerFrameSchema = z.number().int();
 
 const targetClip = canonicalIdSchema.describe("Target");
-const startFrame = nonNegativeFrameSchema.describe("First frame");
-const deltaFrame = integerFrameSchema.describe("Frames to move, minus = earlier");
+const startFrame = nonNegativeFrameSchema.describe("Start");
+const deltaFrame = integerFrameSchema.describe("Frames, minus = earlier");
 const ripple = z.boolean().optional().describe("Later shots follow");
 const editAction = <T extends string>(action: T) => z.enum([action]).describe("Mode");
 
@@ -36,10 +36,10 @@ const removal = { clipIds: z.array(canonicalIdSchema).min(1).describe("Clips and
 const transitionEndpoints = { fromClipId: canonicalIdSchema.describe("Outgoing"), toClipId: canonicalIdSchema.describe("Incoming") };
 
 const textFields = {
-  text: z.string().trim().min(1).describe("Display text"),
-  style: z.enum(["caption", "title"]).describe("Preset"),
+  text: z.string().trim().min(1).describe("Text"),
+  style: z.enum(["caption", "title"]).describe("caption: bottom; title: centered"),
   startFrame,
-  endFrame: nonNegativeFrameSchema.describe("End frame"),
+  endFrame: nonNegativeFrameSchema.describe("End"),
 };
 const textPatch = { ...z.object(textFields).partial().shape, ...textLayoutPatchSchema.shape };
 const textEdit = <A extends [string, ...string[]]>(...actions: A) => form("text", { clipId: targetClip, action: z.enum(actions as A).describe("Mode"), ...textPatch })
@@ -66,7 +66,9 @@ type OperationRow = {
 
 const sourceRefusals = {
   source_not_found: "read the canvas and copy the id of a shot or of one of its versions, or copy an asset id from the project media",
-  source_not_ready: (finished?: string) => finished ? `write ${finished} to use its last finished version` : "generate it first, or leave it out and send the rest",
+  source_not_ready: (finished?: string, firstFrame?: string) => finished ? `write ${finished} to use its last finished version`
+    : firstFrame ? `write ${firstFrame} to hold its place with its first frame, or leave it out and send the rest`
+    : "generate it first, or leave it out and send the rest",
   source_unreadable: "use another version or source, or leave it out and send the rest",
   source_list_unreadable: "send the same edit once more",
 } as const;
@@ -146,7 +148,7 @@ export const TIMELINE_OPERATIONS = {
     tools: ["set_clip_properties"],
     forms: [
       form("trim", { clipId: targetClip, edge: z.enum(["left", "right"]).describe("Trim side"), deltaFrame, ripple }),
-      form("trim", { clipId: targetClip, durationFrames: positiveFrameSchema.describe("New length; the end moves"), ripple }),
+      form("trim", { clipId: targetClip, durationFrames: positiveFrameSchema.describe("Length"), ripple }),
     ],
     refusals: { trim_ripple_needs_shot: "leave ripple out" },
   },
@@ -245,12 +247,23 @@ export const shapeOf = <S extends z.ZodTypeAny>(schema: S): Peeled<S> => {
   return at.shape as Peeled<S>;
 };
 type ModelOperationSchema = Rows[keyof Rows]["forms"][number];
+const EVERY_FORM = Object.values(TIMELINE_OPERATIONS).flatMap(({ forms }): readonly z.ZodTypeAny[] => forms);
 /** 给外部客户端看的参数说明，从上面那张表按行序拼出来。应用内的看 `timelineTools.ts`。 */
-export const timelineOperationSchema = z.union(Object.values(TIMELINE_OPERATIONS).flatMap(({ forms }): readonly z.ZodTypeAny[] => forms) as unknown as [ModelOperationSchema, ModelOperationSchema, ...ModelOperationSchema[]]);
-/** 每种操作必填哪几项。对外的参数表把所有操作摊平成一张，看不出来，靠这一行说。 */
-export const timelineOperationRequirements = Object.values(TIMELINE_OPERATIONS).flatMap(({ forms }): readonly z.ZodTypeAny[] => forms).map((form) => {
+export const timelineOperationSchema = z.union(EVERY_FORM as unknown as [ModelOperationSchema, ModelOperationSchema, ...ModelOperationSchema[]]);
+/** 每种操作必填哪几项。对外的参数表把所有操作摊平成一张，看不出来，靠这一行说。几种填法用 or 连，要的一样的操作写在一起。 */
+const requiredByKind = new Map<string, string>();
+for (const form of EVERY_FORM) {
   const { kind, action, ...fields } = shapeOf(form) as Record<string, z.ZodTypeAny>;
-  const required = Object.keys(fields).filter((name) => !fields[name].isOptional());
-  return `${[kind, action].flatMap((field) => field instanceof z.ZodEnum ? field.options.join("/") : []).join(" ")} requires ${required.join(", ")}`;
-}).join(". ");
+  const name = [kind, action].flatMap((field) => field instanceof z.ZodEnum ? field.options.join("/") : []).join(" ");
+  const required = Object.keys(fields).filter((field) => !fields[field].isOptional()).join(", ");
+  requiredByKind.set(name, requiredByKind.has(name) ? `${requiredByKind.get(name)} or ${required}` : required);
+}
+const kindsByRequired = new Map<string, Map<string, string[]>>();
+for (const [name, required] of requiredByKind) {
+  const [kind, ...actions] = name.split(" ");
+  const kinds = kindsByRequired.get(required) ?? new Map<string, string[]>();
+  kindsByRequired.set(required, kinds.set(kind, [...kinds.get(kind) ?? [], ...actions]));
+}
+const kindNames = (kinds: ReadonlyMap<string, readonly string[]>) => [...kinds].map(([kind, actions]) => [kind, actions.join("/")].filter(Boolean).join(" ")).join(", ");
+export const timelineOperationRequirements = `Needs: ${[...kindsByRequired].map(([required, kinds]) => `${kindNames(kinds)}: ${required}`).join("; ")}`;
 export type ModelTimelineOperation = z.infer<ModelOperationSchema>;

@@ -21,7 +21,8 @@ import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/cli
 
 import { launchNomiApp } from './_launchApp.mjs'
 import { makeIsolatedDirs, parseToolResult, repoRoot, spawnMcpStdioClient } from './_mcpJourney.mjs'
-import { newProjectEntry } from './_shell.mjs'
+import { ensureAgentPanelOpen, newProjectEntry, switchWorkspace } from './_shell.mjs'
+import { APPROVAL_CARD, CANVAS_PANEL, INTERVENTION_REJECT } from './agent-runtime-walk-support.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 
 const dirs = makeIsolatedDirs('nomi-declared-model-gate-')
@@ -104,18 +105,16 @@ async function reachConfirm(label, call, window, projectId, leaseHandle, { model
   const preview = await call('nomi_operation_preview', { leaseHandle, projectId, operationId })
   check(!preview.isError && !/Unknown model/i.test(preview.text), `${label}: 预览认得刚交卡的模型（修前这里是「Unknown model」）`, preview.text.slice(0, 400))
 
-  const gatePromise = call('nomi_operation_gate', { phase: 'request', leaseHandle, projectId, operationId }, { timeoutMs: 120_000 })
-  const card = window.locator('[data-spend-confirm-dialog]').filter({ hasText: modelKey })
-  const raced = await Promise.race([
-    card.waitFor({ timeout: stationTimeout({ operations: 2 }) }).then(() => 'card'),
-    gatePromise.then((gate) => ({ gate })),
-  ])
-  if (raced !== 'card') check(false, `${label}: 过门走到确认卡（修前这里说「没就绪 · configured_provider」）`, raced.gate.text.slice(0, 600))
-  check(await expect(card).toHaveCount(1).then(() => true, () => false), `${label}: 过门走到确认卡，卡上写着 ${modelKey}（修前这里说「没就绪 · configured_provider」）`)
+  await switchWorkspace(window, 'generation', `${label}: 切到生成画布工作区`)
+  await ensureAgentPanelOpen(window, `${label}: 展开常驻 Agent 面板`)
+  const gate = await call('nomi_operation_gate', { phase: 'request', leaseHandle, projectId, operationId }, { timeoutMs: 30_000 })
+  check(!gate.isError && !/configured_provider|Unknown model/i.test(gate.text), `${label}: 过门立即返回且未退回「没就绪」`, gate.text.slice(0, 600))
+  check((gate.json?.nextAction || gate.outcome?.nextAction) === 'await_user', `${label}: 过门返回 nextAction=await_user（非阻塞统一付费卡）`, gate.text.slice(0, 400))
+  const card = window.locator(`${CANVAS_PANEL} ${APPROVAL_CARD}[data-kind="spend"]`)
+  await card.waitFor({ timeout: stationTimeout({ operations: 2 }) })
+  check(await expect(card).toHaveCount(1).then(() => true, () => false), `${label}: 统一付费确认卡出现在 Agent 面板（${modelKey}）`)
   await window.screenshot({ path: path.join(shotsDir, `${shot}-confirm-card.png`) })
-  await card.locator('[data-spend-confirm-action="cancel"]').click()
-  const gate = await gatePromise
-  check(!/configured_provider|Unknown model/i.test(gate.text), `${label}: 点取消后门如实收尾，没有回到「没就绪」`, gate.text.slice(0, 400))
+  await card.locator(INTERVENTION_REJECT).click()
   await card.waitFor({ state: 'detached', timeout: stationTimeout() })
   return { gate: gate.text.slice(0, 400) }
 }

@@ -22,7 +22,7 @@ import { TYPECHECK_PROJECTS, TYPECHECK_SHARED_CONFIGS } from './lib/typecheckPro
 
 import { scanGuardCensusInputs } from './check-scan-guard-census.mjs'
 import { judgeLint } from './lint-changed.mjs'
-import { DERIVED_INPUT_GATES, GATE_INPUTS, touchesGateInputs } from './pre-push-gate-inputs.mjs'
+import { DERIVED_INPUT_GATES, GATE_INPUTS, implementationFiles, touchesGateInputs } from './pre-push-gate-inputs.mjs'
 import { CI_ONLY, PARTIAL_LOCAL, PRE_PUSH_ALIASES, TYPECHECK_NOT_COVERED, declarationProblems, parseContractGates } from './pre-push-gate-table.mjs'
 import {
   BODY_GATES,
@@ -523,7 +523,12 @@ test('慢测试不进相关单测：pre-push-contracts 与重 parity 矩阵被�
   assert.ok(selection.skipped.some((item) => item.file === 'scripts/pre-push-contracts.node-test.mjs' && /pre-push-structure/.test(item.reason)))
 
   const paritySelection = relatedTests(['electron/shared/modelArchetypes/index.ts'], { root: repoRoot })
-  for (const matrixFile of ['electron/parity/paramsKeysByMode.matrix.test.ts', 'electron/parity/officialWire.matrix.test.ts']) {
+  for (const matrixFile of [
+    'electron/parity/paramsKeysByMode.matrix.test.ts',
+    'electron/parity/officialWire.matrix.test.ts',
+    'electron/parity/paramValueType.parity.test.ts',
+    'electron/parity/draftNodeSendParity.test.ts',
+  ]) {
     assert.ok(!paritySelection.vitest.includes(matrixFile), `${matrixFile} 不应拖垮 test:related 预算`)
     assert.ok(paritySelection.skipped.some((item) => item.file === matrixFile && /test:parity-matrix/.test(item.reason)), `应注明 ${matrixFile} 在 CI 与 test:parity-matrix 跑`)
   }
@@ -594,6 +599,23 @@ test('登记（C）：相关单测与结构门岗在选择表 / 输入声明 / �
   for (const file of ['scripts/pre-push-contracts.mjs', 'scripts/pre-push-contracts.node-test.mjs', 'scripts/pre-push-gate-table.mjs', 'package.json']) {
     assert.ok(selectGates([file]).includes('test:pre-push-structure'), `改了 ${file} 应选中 test:pre-push-structure`)
   }
+  // 三分片互不重叠且并集等于全部 30 条业务用例（除共用的重门岗预算护栏外，不允许裸 test( 绕过分片）
+  const realEntrySource = read('scripts/pre-push-contracts.node-test.mjs')
+  const bareTests = [...realEntrySource.matchAll(/^test\((.*)$/gm)].map((match) => match[1])
+  assert.equal(bareTests.length, 1, `pre-push-contracts.node-test.mjs 只允许 1 条共用预算护栏用裸 test(，实际：${bareTests.join(' | ')}`)
+  assert.match(bareTests[0], /HEAVY_HOOK_RUN_BUDGET/, '唯一的裸 test( 必须是每片都跑的预算护栏')
+  const shardEntries = [...realEntrySource.matchAll(/^shardTest\(([^,]+),\s*'([^']+)'/gm)]
+  const byShard = { 1: [], 2: [], 3: [] }
+  const seenNames = new Set()
+  for (const [, rawShard, title] of shardEntries) {
+    assert.ok(['1', '2', '3'].includes(rawShard.trim()), `未知分片 ${rawShard}：${title}`)
+    assert.ok(!seenNames.has(title), `重复用例名：${title}`)
+    seenNames.add(title)
+    byShard[Number(rawShard)].push(title)
+  }
+  assert.equal(byShard[1].length + byShard[2].length + byShard[3].length, 30, '三片业务用例并集必须恰好覆盖全部 30 条（零遗漏零重复）')
+  assert.ok(byShard[1].length > 0 && byShard[2].length > 0 && byShard[3].length > 0, '每个分片都必须非空')
+  assert.match(realEntrySource, /HOOK_ENTRY_SHARD_BUDGETS = Object\.freeze\(\{ 1: 1, 2: 2, 3: 1 \}\)/)
   // 相关单测：源码改动选中、纯文档不选、算不出改动全选；入口里真的接了线
   assert.ok(selectGates(['src/ui/A.tsx']).includes(RELATED_TESTS_GATE.name))
   assert.ok(selectGates(['scripts/foo.mjs']).includes(RELATED_TESTS_GATE.name))
@@ -749,6 +771,38 @@ function fixtureRepo(files) {
   }
   return root
 }
+
+test('依赖图：夹具仓的入口没变，补齐、遮盖、移走被引用文件也必须重算', () => {
+  const entry = 'scripts/example.mjs'
+  const source = "import './target.js'"
+  const root = fixtureRepo({ [entry]: source, 'scripts/nested/index.ts': "import '../example.mjs'" })
+  const other = fixtureRepo({ [entry]: source })
+  const collect = () => implementationFiles([entry], root)
+  assert.deepEqual(collect(), new Set([entry]))
+  fs.writeFileSync(path.join(root, 'scripts/target.ts'), "import './nested'")
+  const transitive = new Set([entry, 'scripts/target.ts', 'scripts/nested/index.ts'])
+  assert.deepEqual(collect(), transitive, '扩展名映射、目录入口、循环引用')
+  assert.deepEqual(implementationFiles([entry], other), new Set([entry]), '同名文件不能跨仓命中')
+  const direct = path.join(root, 'scripts/target.js')
+  fs.writeFileSync(direct, 'export {}')
+  assert.deepEqual(collect(), new Set([entry, 'scripts/target.js']), '先选已有的原路径')
+  fs.unlinkSync(direct)
+  assert.deepEqual(collect(), transitive)
+})
+
+test('依赖图：同一次推送再次查相同入口，不重读文件或检查路径，返回集合互不影响', (t) => {
+  const entry = 'scripts/pre-push-gate-inputs.mjs'
+  const first = implementationFiles([entry])
+  assert.ok(first.has('scripts/lib/typecheckCoverage.mjs'))
+  const expected = new Set(first)
+  first.clear()
+  const stat = t.mock.method(fs, 'statSync')
+  const read = t.mock.method(fs, 'readFileSync')
+  const second = implementationFiles([entry])
+  assert.equal(stat.mock.callCount(), 0)
+  assert.equal(read.mock.callCount(), 0)
+  assert.deepEqual(second, expected)
+})
 
 const WALKS_ELECTRON = [
   "import fs from 'node:fs'",

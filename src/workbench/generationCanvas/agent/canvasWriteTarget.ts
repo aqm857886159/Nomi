@@ -256,8 +256,7 @@ export type CanvasWriteTargetExecution = Readonly<{
 }>
 
 function wireError(error: unknown): SurfacePortWireError {
-  const failure = surfacePortFailure(error)
-  return new SurfacePortWireError(failure.code, failure.reason, failure.fields)
+  return new SurfacePortWireError(surfacePortFailure(error))
 }
 
 function assertExecutionCurrent(request: CanvasWriteTargetExecution): void {

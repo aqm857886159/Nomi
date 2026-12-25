@@ -60,7 +60,6 @@ describe("export capability contracts", () => {
       operation: "export_timeline",
       accepted: true,
       jobId: "job-1",
-      backend: "filtergraph",
       timelineRevision: "timeline-revision-1",
       durationFrames: 90,
       profile: { aspectRatio: "16:9", resolution: "1080p", quality: "standard" },

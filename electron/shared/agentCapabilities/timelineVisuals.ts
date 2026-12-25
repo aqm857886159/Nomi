@@ -21,8 +21,8 @@ export const framingPatchSchema = framingSchema.partial().refine(
 
 export const textLayoutSchema = z.object({
   position: z.object({
-    x: z.number().min(0).max(1).describe('Center from left, fraction of width.'),
-    y: z.number().min(0).max(1).describe('Center from top, fraction of height.'),
+    x: z.number().min(0).max(1).describe('Fraction of width from left'),
+    y: z.number().min(0).max(1).describe('Fraction of height from top'),
   }).strict().describe('Text center'),
   scale: z.number().finite().min(OVERLAY_SCALE_MIN).max(OVERLAY_SCALE_MAX).describe('Text zoom'),
   fontFamily: z.enum(TEXT_FONT_IDS).describe('Typeface'),

@@ -2,10 +2,7 @@ import { createHash } from "node:crypto";
 
 import { describe, expect, it } from "vitest";
 
-import {
-  createExportAuditManifest,
-  deriveWebmExecutionManifest,
-} from "./exportAuditManifest";
+import { createExportAuditManifest } from "./exportAuditManifest";
 
 function sourceDigest(value: string): string {
   return createHash("sha256").update(JSON.stringify(value)).digest("hex");
@@ -67,7 +64,8 @@ function rendererManifest(): Record<string, unknown> {
     textOverlays: [
       { id: "title-1", startFrame: 2, endFrame: 20, pngBase64: "c2VjcmV0LXBpeGVscw==" },
     ],
-    diagnostics: { warnings: ["Renderer WebM capture fallback is available."] },
+    clipNames: { "clip-1": "0:00 处的「雨夜重逢」" },
+    diagnostics: { warnings: ["Text clip was cut at the end of the film."] },
   };
 }
 
@@ -83,7 +81,6 @@ describe("export audit manifest", () => {
 
     const audit = createExportAuditManifest(raw, {
       projectId: "project-1",
-      backend: "filtergraph",
       effectiveProfile,
     });
 
@@ -113,6 +110,7 @@ describe("export audit manifest", () => {
     const serialized = JSON.stringify(audit);
     expect(serialized).not.toContain("nomi-local://");
     expect(serialized).not.toContain("token=secret");
+    expect(serialized).not.toContain("雨夜重逢");
     expect(serialized).not.toContain("c2VjcmV0LXBpeGVscw==");
     expect(serialized).not.toContain("absolutePath");
 
@@ -121,27 +119,12 @@ describe("export audit manifest", () => {
     expect(audit.timeline.tracks[0].clips[0].endFrame).toBe(90);
   });
 
-  it("derives a private WebM execution manifest without erasing canonical audit truth", () => {
-    const audit = createExportAuditManifest(rendererManifest(), {
-      projectId: "project-1",
-      backend: "webm",
-    });
-
-    const execution = deriveWebmExecutionManifest(audit);
-
-    expect(execution.timeline.tracks).toEqual([]);
-    expect(execution.assets).toEqual({});
-    expect(audit.timeline.tracks).toHaveLength(1);
-    expect(Object.keys(audit.assets)).toEqual(["asset-1"]);
-    expect(audit.execution.backend).toBe("webm");
-  });
-
   it("rejects invalid clip and asset relations before creating audit evidence", () => {
     const raw = rendererManifest();
     const timeline = raw.timeline as { tracks: Array<{ clips: Array<{ assetId: string }> }> };
     timeline.tracks[0].clips[0].assetId = "missing-asset";
 
-    expect(() => createExportAuditManifest(raw, { projectId: "project-1", backend: "webm" })).toThrow(
+    expect(() => createExportAuditManifest(raw, { projectId: "project-1" })).toThrow(
       /missing-asset|existing asset/i,
     );
   });

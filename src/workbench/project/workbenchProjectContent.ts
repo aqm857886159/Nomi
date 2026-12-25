@@ -1,3 +1,4 @@
+import { persistableCategoryViewports } from '../../../electron/shared/canvas/canvasViewports'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { useWorkbenchStore } from '../workbenchStore'
 import { getCanvasEventLastSeq } from '../generationCanvas/events/canvasEventEmitter'
@@ -26,6 +27,7 @@ export function readCurrentWorkbenchProjectContent(): WorkbenchProjectContent {
     generationCanvasLastSeq: getCanvasEventLastSeq(),
     storyboardDesignsByDocumentId: workbench.storyboardDesignsByDocumentId,
     editingPanelLayout: workbench.editingPanelLayout,
+    categoryViewports: persistableCategoryViewports(workbench.categoryViewports),
   }
 }
 
@@ -45,14 +47,14 @@ const UI_STATE = { none: '界面 / 选择 / 进度状态，只存 id、计数或
 export const PROJECT_SESSION_FIELD_ROLES: Readonly<Record<string, Readonly<Record<string, ProjectSessionFieldRole>>>> = {
   'useWorkbenchStore': {
     workbenchDocuments: 'content', activeDocumentId: 'content', categories: 'content', timeline: 'content', unreadTimelineContent: 'content',
-    storyboardDesignsByDocumentId: 'content', editingPanelLayout: 'content',
+    storyboardDesignsByDocumentId: 'content', editingPanelLayout: 'content', categoryViewports: 'content',
     projectAgentDraft: 'pending', projectAgentDraftDisplayText: 'pending', projectAgentDraftIntent: 'pending',
     projectAgentAttachments: 'pending', projectAgentReferences: 'pending', selectedLibraryPrompt: 'pending', creationActiveSkill: 'pending',
     persistedTimelineScale: { none: '手动确认的时间轴缩放数值' },
     timelineFittedTo: { none: '上次适配用的时长与面板宽：跳过重复适配，也用来算能缩到多小' },
     timelinePlayheadFrame: { none: '实时播放头帧，持久化时并入 timeline.playheadFrame' },
     timelineHistory: 'session-undo', detachedTimelineClips: 'session-undo',
-    workspaceMode: UI_STATE, activeCategoryId: UI_STATE, categoryViewports: UI_STATE, canvasFitNonce: UI_STATE, canvasFitCategoryId: UI_STATE,
+    workspaceMode: UI_STATE, activeCategoryId: UI_STATE, canvasFitNonce: UI_STATE, canvasFitCategoryId: UI_STATE,
     creationAiModeId: UI_STATE, storyboardPlannerLauncher: { none: '视图发布的回调函数，不是数据' },
     activeStoryboardId: UI_STATE, storyboardRowFocus: UI_STATE, projectAgentDraftRevision: UI_STATE, projectAgentAdmissionId: UI_STATE,
     projectAgentApprovalPolicy: UI_STATE, projectAgentDockCollapsed: UI_STATE, timelinePlaying: UI_STATE,
@@ -86,6 +88,7 @@ export const PROJECT_SESSION_FIELD_ROLES: Readonly<Record<string, Readonly<Recor
   'useCanvasPickModeStore': { request: UI_STATE, returnToList: UI_STATE },
   'useBatchPlanPreviewStore': { plan: { none: '批量生成预览：引用来自节点本身（已在 content 里）' }, running: UI_STATE },
   'useNodeLivePreviewStore': { byNode: { none: '生成中的实时预览帧，不是项目文件' } },
+  'useSavedLinks': { local: { none: '网页链接存成了哪份本机文件（地址、小图、时长）。画布节点存过的也在里面，整张算在用，没人用的素材就删不掉了；时间轴正在放哪几份，由 `projectLivenessContent.ts` 单独算' } },
   'useResidentActivityStore': { dotClassName: UI_STATE, label: UI_STATE, dockStatus: UI_STATE, dockFaceStatus: UI_STATE, dockPendingCount: UI_STATE, dockUnreadCount: UI_STATE },
   'useResidentComposerFocusStore': { request: UI_STATE },
   'useProductionRunStore': {

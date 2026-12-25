@@ -85,6 +85,26 @@ describe('add_clips', () => {
       .toMatch(/^clips\[2\]: No shot or asset is called node-x\. Next: .*clips\[3\]: node-e has no finished picture/)
   })
 
+  // 视频没出、首帧图出好了：说出哪张能先放，照它写就放得上去。角色图、别的镜头的首帧图、没出好的首帧图都不提。
+  it('视频还没出、首帧图有了：点出那张图，照着写就占住这一镜', async () => {
+    const notReady = { status: 'idle' as const, result: undefined }
+    const frame = { meta: { storyboardKeyframe: true } }
+    const from = (letter: string, target: string, mode: 'first_frame' | 'reference' = 'first_frame') => ({ id: `${letter}-${target}`, source: `node-${letter}`, target: `node-${target}`, mode })
+    useGenerationCanvasStore.setState({
+      nodes: [
+        shot('who', 'image', { categoryId: 'characters' }), shot('ref', 'image'), shot('pf', 'image', { ...frame }), shot('qf', 'image', { ...frame, ...notReady }),
+        shot('p', 'video', { shotIndex: 1, ...notReady }), shot('q', 'video', { shotIndex: 2, ...notReady }),
+      ],
+      edges: [from('who', 'p'), from('ref', 'p', 'reference'), from('pf', 'p'), from('who', 'q'), from('qf', 'q')],
+    })
+    const said = await refusal('add_clips', { clips: [{ sourceId: 'node-p' }, { sourceId: 'node-q' }] })
+    expect(said).toMatch(/^clips\[0\]: node-p has no finished picture, video or sound\. Next: write node-pf to hold its place/)
+    expect(said).toMatch(/clips\[1\]: node-q has no finished picture, video or sound\. Next: generate it first/)
+    expect(said).not.toMatch(/node-(who|ref|qf)/)
+    const { changed: [{ clipId }] } = await edit('add_clips', { clips: [{ sourceId: 'node-pf' }] })
+    expect(clips()).toContain(`${clipId} 480-570`)
+  })
+
   it.each([['版本编号', 'node-d-r1', 'd'], ['镜头:版本', 'node-d:node-d-r1', 'd'], ['素材编号', 'asset-9', 's'], ['素材路径', 'asset:assets/s.mp3', 's']])('来源写成%s也认', async (_name, sourceId, letter) => {
     const { changed: [{ clipId }] } = await edit('add_clips', { clips: [{ sourceId, sourceEndFrame: 30 }] })
     expect(item(clipId)?.url).toMatch(new RegExp(`/${letter}\\.mp[34]$`))
@@ -234,13 +254,17 @@ describe('写错了，那句话照它写的那一处说，并给出能照做的�
     expect(await refusal(tool, args(sound) as never)).toBe(said(sound))
   })
 
-  it.each<[string, TimelineToolName, object]>([
-    ['两种位置都写', 'move_clips', { moves: [{ clipId: 'clip-c', beforeClipId: 'clip-a', startFrame: 0 }] }], ['两种位置都没写', 'move_clips', { moves: [{ clipId: 'clip-c' }] }],
-    ['只写了编号', 'set_clip_properties', { items: [{ clipId: 'clip-a' }] }], ['只写了 ripple', 'set_clip_properties', { items: [{ clipId: 'clip-a', ripple: true }] }],
-    ['换成什么没写', 'swap_clip_media', { clipId: 'clip-b' }], ['改什么没写', 'update_texts', { items: [{ clipId: 'title' }] }], ['多写一格', 'remove_clips', { clipIds: ['clip-a'], trackId: 'v1' }],
-  ])('%s：参数这一关就过不了', async (_name, tool, args) => {
+  it.each<[string, TimelineToolName, object, string]>([
+    ['两种位置都写', 'move_clips', { moves: [{ clipId: 'clip-c', beforeClipId: 'clip-a', startFrame: 0 }] }, 'write exactly one of beforeClipId and startFrame'],
+    ['两种位置都没写', 'move_clips', { moves: [{ clipId: 'clip-c' }] }, 'write exactly one of beforeClipId and startFrame'],
+    ['只写了编号', 'set_clip_properties', { items: [{ clipId: 'clip-a' }] }, 'write at least one of durationFrames, trimStartFrames'],
+    ['只写了 ripple', 'set_clip_properties', { items: [{ clipId: 'clip-a', ripple: true }] }, 'write at least one of durationFrames, trimStartFrames'],
+    ['换成什么没写', 'swap_clip_media', { clipId: 'clip-b' }, 'write at least one of sourceId, sourceStartFrame'],
+    ['改什么没写', 'update_texts', { items: [{ clipId: 'title' }] }, 'write at least one of text, '],
+    ['多写一格', 'remove_clips', { clipIds: ['clip-a'], trackId: 'v1' }, "Unrecognized key(s) in object: 'trackId'"],
+  ])('%s：参数这一关就过不了，那句话说清要写什么', async (_name, tool, args, said) => {
     expect(TIMELINE_TOOLS[tool].schema.safeParse(args).success).toBe(false)
-    await expect((await openTimelineLane()).call(tool, args)).rejects.toThrow()
+    await expect((await openTimelineLane()).call(tool, args)).rejects.toThrow(said)
     expect(clips()).toEqual(START)
   })
 })

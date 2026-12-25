@@ -1,6 +1,5 @@
 import React from 'react'
 import { getDesktopBridge } from '../desktop/bridge'
-import { useOpenProjectId } from '../workbench/project/useOpenProjectId'
 import { parseNomiLocalAssetUrl } from './nomiLocalAssetUrl'
 
 /**
@@ -44,6 +43,11 @@ function request(key: string, videoUrl: string, projectId: string): void {
   queue.push(() => {
     running += 1
     extract({ videoUrl, projectId })
+      // 名额只管主进程那边的抽条：条一到手就让给下一条，量宽高不占着它。
+      .finally(() => {
+        running -= 1
+        pump()
+      })
       .then(async (result) => {
         const strip = new Image()
         strip.src = result.url
@@ -53,11 +57,7 @@ function request(key: string, videoUrl: string, projectId: string): void {
       .catch(() => {
         cache.set(key, { status: 'failed' })
       })
-      .finally(() => {
-        running -= 1
-        notify()
-        pump()
-      })
+      .finally(notify)
   })
   pump()
 }
@@ -74,36 +74,17 @@ type FilmstripRequest = {
 }
 
 /**
- * Resolve the project that is allowed to read/extract this video.
- *
- * "All assets" can show a video from project A while project B is open. The
- * old hook always sent project B to the main process, so its project boundary
- * check correctly rejected A and every cross-project video stayed a blank
- * placeholder. A local URL already carries authoritative ownership; explicit
- * context and the active project are only fallbacks for URLs without it.
+ * 只抽本机素材，归哪个项目从地址里读（「全部素材」里看的可能是别的项目的视频）。
+ * 还是网页链接的不抽：那要主进程把整段视频再下一遍；后台存到本机后地址一换就抽。
  */
-export function resolveFilmstripRequest(
-  videoUrl: string | null | undefined,
-  project: { explicitProjectId?: string | null; activeProjectId?: string | null },
-): FilmstripRequest | null {
+export function resolveFilmstripRequest(videoUrl: string | null | undefined): FilmstripRequest | null {
   const url = typeof videoUrl === 'string' ? videoUrl.trim() : ''
-  if (!url) return null
-  const urlProjectId = parseNomiLocalAssetUrl(url)?.projectId ?? ''
-  const explicitProjectId = typeof project.explicitProjectId === 'string' ? project.explicitProjectId.trim() : ''
-  const activeProjectId = typeof project.activeProjectId === 'string' ? project.activeProjectId.trim() : ''
-  const projectId = urlProjectId || explicitProjectId || activeProjectId
+  const projectId = parseNomiLocalAssetUrl(url)?.projectId
   return projectId ? { videoUrl: url, projectId, key: `${projectId}::${url}` } : null
 }
 
-export function useFilmstrip(
-  videoUrl: string | null | undefined,
-  explicitProjectId?: string | null,
-): FilmstripEntry | null {
-  const openProjectId = useOpenProjectId()
-  const resolved = resolveFilmstripRequest(videoUrl, {
-    explicitProjectId,
-    activeProjectId: openProjectId,
-  })
+export function useFilmstrip(videoUrl: string | null | undefined): FilmstripEntry | null {
+  const resolved = resolveFilmstripRequest(videoUrl)
   const url = resolved?.videoUrl ?? ''
   const projectId = resolved?.projectId ?? ''
   const key = resolved?.key ?? ''

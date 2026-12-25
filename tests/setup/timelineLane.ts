@@ -1,5 +1,6 @@
 // 从模型那扇门进的一条时间轴通道：真的工具、真的审批次序、真的渲染端读口和写口。只有项目登记是替身。
 import { createCanvasReadSurfaceRegistry, createSurfaceOwnerAuthority } from '../../electron/capabilityCore/canvasReadSurfaceRegistry'
+import { openAndCommit } from '../../electron/capabilityCore/canvasReadSurfaceTestSupport'
 import { createMainCapabilityExecutorRegistry } from '../../electron/capabilityCore/capabilityExecutorRegistry'
 import { createPiTimelineReadTransportAdapter, createPiTimelineWriteTransportAdapter } from '../../electron/capabilityCore/timelineTransportAdapters'
 import type { GenerationCanvasNode } from '../../src/workbench/generationCanvas/model/generationCanvasTypes'
@@ -48,7 +49,7 @@ export async function openTimelineLane(beside: readonly LaneToolDescriptor[] = [
   let readable = true
   const registry = createCanvasReadSurfaceRegistry({ ownerAuthority: owners, randomId: () => `id-${++sequence}`, resolveProjectIdentity: async () => ({
     projectId: 'project-a', immutableProjectUuid: '00000000-0000-4000-8000-000000000001', projectGeneration: 1, canonicalRootPath: '/p', canonicalRootDigest: 'root' }) })
-  const { binding } = await registry.commitCanvasRead(owner, { projectId: 'project-a', suspension: registry.suspend(owner, { surfaceInstanceId: 'surface' }) })
+  const { binding } = await openAndCommit(registry, owner, { projectId: 'project-a', suspension: registry.suspend(owner, { surfaceInstanceId: 'surface' }) })
   const executor = createMainCapabilityExecutorRegistry({
     resolveCanvasReadPort: async () => ({ read: async () => ({}) }),
     resolveTimelineReadPort: async () => ({ read: async ({ input }) => {

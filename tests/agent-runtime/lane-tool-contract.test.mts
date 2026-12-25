@@ -19,6 +19,7 @@ import { renderLanePromptSections } from '../../electron/agentLane/lanePromptSec
 import {
   laneToolModelDescription, renderLaneToolFailure, laneToolFailureToRpc,
 } from '../../electron/shared/agentLane/laneToolContract.js';
+import { capabilitySupportsUndo } from '../../electron/shared/agentCapabilities/registry.js';
 import { modelArgumentTolerance } from '../../electron/shared/agentCapabilities/modelArgumentTolerance.js';
 import { VERB_EFFECTS, verbConsequence } from '../../electron/shared/agentCapabilities/verbDeclaration.js';
 import { laneToolBillable, type ExecutionPolicy } from '../../electron/shared/agentLane/laneToolContract.js';
@@ -104,12 +105,14 @@ test('三条描述通道各就各位，且 Guidelines 跨工具去重', () => {
 
 test('改完就落、能撤、不花钱的工具：后果只说一次，点到每一个', () => {
   const tools = [...LANE_MODEL_TOOL_CATALOG, ...LANE_DEFERRED_TOOL_CATALOG];
-  const consequence = verbConsequence('reversible_local', 'none');
+  const consequence = verbConsequence(tools.find((tool) => tool.name === 'add_clips')!);
   const said = renderLanePromptSections(tools).split('\n').filter((line) => line.includes(consequence));
   assert.equal(said.length, 1);
   const named = said[0].slice('- '.length, said[0].indexOf(':')).split(', ');
-  assert.deepEqual(named, tools.filter((tool) => tool.effect === 'reversible_local' && tool.nextAction === 'none').map((tool) => tool.name));
+  assert.deepEqual(named, tools.filter((tool) => tool.effect === 'reversible_local' && tool.nextAction === 'none' && capabilitySupportsUndo(tool.contractId, tool.aliasBoundInput)).map((tool) => tool.name));
   assert.ok(named.includes('add_clips'));
+  // 撤不回的各说各的，不混进这一句。
+  assert.ok(!named.includes('save_skill'));
 });
 
 // ── 扁平化（G-01 / G-05）────────────────────────────────────────────────────
@@ -318,6 +321,8 @@ test('常驻和延迟工具按最严格的后果决定执行与重放', async ()
   for (const name of ['ask_user', 'start_model_setup']) checkPolicy(named(name), gate);
   for (const name of ['generate', 'delete_from_canvas', 'export_video', 'cancel_job']) checkPolicy(named(name), external);
   for (const name of ['write_script', 'draft_shots', 'add_clips']) checkPolicy(named(name), write);
+  // 改时间轴不用先问，但中断恢复时不能自己再改一遍。
+  assert.equal(named('add_clips').replay, 'never');
   checkPolicy(named('read_script'), read);
   for (const tool of built) {
     const expected = tool.effect === 'irreversible' || tool.nextAction === 'user_sees_spend_card' ? external

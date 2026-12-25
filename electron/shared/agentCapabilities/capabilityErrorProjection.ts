@@ -210,7 +210,7 @@ const BLOCKED_ACTIONS = {
   },
 } as const satisfies Record<string, CapabilityProjectionSpec>;
 
-function isBlockedAction(code: string | undefined): code is keyof typeof BLOCKED_ACTIONS {
+export function isBlockedAction(code: string | undefined): code is keyof typeof BLOCKED_ACTIONS {
   return Boolean(code && Object.prototype.hasOwnProperty.call(BLOCKED_ACTIONS, code));
 }
 

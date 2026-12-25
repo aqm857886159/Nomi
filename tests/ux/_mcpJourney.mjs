@@ -524,11 +524,11 @@ export function parseToolResult(result) {
   const imageBlocks = content.filter((block) => block?.type === 'image' && typeof block.data === 'string' && block.data).length
   let json = null
   if (textBlock && typeof textBlock.text === 'string') {
-    // Generate/read results embed JSON in the text; try direct parse, else the first {...} slice.
-    // Assumes the embedded object is the outermost/only brace pair (prose may wrap it, but not a second
-    // sibling JSON object) — true for every tool result these journeys read.
+    // Results are either pure JSON, or prose with one JSON block that starts on its own line (artifact content).
+    // JSON in the middle of a sentence is an example call for the model to copy (`plan.operations=[{…}]`), not the
+    // result: read `outcome` for that.
     try { json = JSON.parse(textBlock.text) } catch {
-      const start = textBlock.text.indexOf('{')
+      const start = textBlock.text.search(/^\{/m)
       const end = textBlock.text.lastIndexOf('}')
       if (start >= 0 && end > start) {
         try { json = JSON.parse(textBlock.text.slice(start, end + 1)) } catch { json = null }
@@ -549,11 +549,11 @@ export function makeIsolatedDirs(prefix = 'nomi-mcp-journey-') {
   const tempRoot = makeTempDir(prefix)
   const dirs = {
     tempRoot,
-    settingsDir: tempRoot,
+    settingsDir: path.join(tempRoot, 'settings'),
     userDataDir: path.join(tempRoot, 'user-data'),
     projectsDir: path.join(tempRoot, 'projects'),
     capabilityDir: path.join(tempRoot, 'capability'),
   }
-  for (const dir of [dirs.userDataDir, dirs.projectsDir, dirs.capabilityDir]) fs.mkdirSync(dir, { recursive: true })
+  for (const dir of [dirs.settingsDir, dirs.userDataDir, dirs.projectsDir, dirs.capabilityDir]) fs.mkdirSync(dir, { recursive: true })
   return dirs
 }

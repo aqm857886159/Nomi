@@ -732,7 +732,6 @@ export const zhGenerationCommon = {
     exportDownloadComplete_other: '已导出 {{count}} 个视频文件。',
     exportToCanvasComplete_one: '已向画布导出 {{count}} 个视频节点。',
     exportToCanvasComplete_other: '已向画布导出 {{count}} 个视频节点。',
-    exportFailed: '导出失败，请重试。',
     uploadFailed: '素材复制失败，请重试导入。',
     dropUnsupported: '剪辑轴只接收图片和视频素材。',
     retryUpload: '重试导入',
@@ -920,9 +919,11 @@ export const zhGenerationCommon = {
     unlisted: '暂未列出',
     noVendorConnected: '还没连模型',
     connectVendorAction: '连接模型',
-    // 模型框底部脚注：列表变短了要说出来，否则「我藏的」和「坏了」在屏幕上长得一样。
-    // 模型框最后一行「隐藏模型 N」：点它去设置里的模型顺序页（N = 眼下被收起的行数）。
-    hiddenModels: '隐藏模型 {{count}}',
+    expandMoreModels_one: '展开更多模型（{{count}}）',
+    expandMoreModels_other: '展开更多模型（{{count}}）',
+    manageModels: '管理显示与排序',
+    hiddenModelCount_one: '· 已隐藏 {{count}}',
+    hiddenModelCount_other: '· 已隐藏 {{count}}',
     // 模型框每行第二行的一句能力描述（至多 3 项，一行放不下就省略号 + 悬停看全）。
     modelLine: {
       text: '文生',
@@ -1401,6 +1402,7 @@ export const zhGenerationCommon = {
   audio: {
     progress: '播放进度',
     waveformUnreadable: '波形没读出来，声音照常播',
+    waveformUnknown: '波形没读出来',
     uploadFailed: '音频存进项目失败，请重试导入',
     noSubtitleContent: '暂无可生成字幕的内容',
     subtitleCopied: '字幕已复制（SRT，可粘贴为 .srt）',
@@ -2837,7 +2839,6 @@ export const enGenerationCommon = {
     exportDownloadComplete_other: 'Exported {{count}} video files.',
     exportToCanvasComplete_one: 'Exported 1 video node to canvas.',
     exportToCanvasComplete_other: 'Exported {{count}} video nodes to canvas.',
-    exportFailed: 'Export failed. Try again.',
     uploadFailed: 'The material could not be copied. Try importing it again.',
     dropUnsupported: 'The clip axis only takes images and videos.',
     retryUpload: 'Retry import',
@@ -3013,7 +3014,11 @@ export const enGenerationCommon = {
     unlisted: 'unlisted',
     noVendorConnected: 'No model connected yet',
     connectVendorAction: 'Connect',
-    hiddenModels: 'Hidden models {{count}}',
+    expandMoreModels_one: 'Show {{count}} more model',
+    expandMoreModels_other: 'Show {{count}} more models',
+    manageModels: 'Manage models',
+    hiddenModelCount_one: '· {{count}} hidden',
+    hiddenModelCount_other: '· {{count}} hidden',
     modelLine: {
       text: 'Text',
       image: 'Image',
@@ -3475,6 +3480,7 @@ export const enGenerationCommon = {
   audio: {
     progress: 'Playback progress',
     waveformUnreadable: 'Couldn’t draw the waveform. Sound still plays.',
+    waveformUnknown: 'Couldn’t draw the waveform.',
     uploadFailed: 'Saving the audio into the project failed. Try importing it again.',
     noSubtitleContent: 'No content is available for subtitles',
     subtitleCopied: 'Subtitles copied as SRT. Paste them into an .srt file.',

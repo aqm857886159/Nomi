@@ -88,6 +88,17 @@ describe('buildClipFromGenerationNode 图片停留时长（分镜 v5：meta.imag
   })
 })
 
+describe('片段是什么、多长，看产物自己（配乐默认就建在「镜头」分类）', () => {
+  it.each([
+    ['audio', 'shots', 'audio', 450], ['audio', 'audio', 'audio', 450],
+    ['video', 'shots', 'video', 450], ['video', 'audio', 'video', 450],
+    ['image', 'shots', 'image', 90], ['image', 'audio', 'image', 90],
+  ] as const)('%s 产物放在「%s」分类 → %s 片段，%i 帧', (type, categoryId, clipType, frames) => {
+    const node = { ...makeNode({ type, url: `nomi-local://a.${type}`, durationSeconds: 15 }), categoryId }
+    expect(buildClipFromGenerationNode(node, { fps: 30 })).toMatchObject({ type: clipType, frameCount: frames })
+  })
+})
+
 function videoClip(over: Partial<TimelineClip> = {}): TimelineClip {
   return {
     id: 'clip-1',
@@ -119,6 +130,12 @@ describe('applyRegeneratedResultToClip 备好新产物（位置和露出多长�
   it.each([['变短', 3, 90], ['变长', 8, 240]])('video %s：素材总长按新产物算，位置和入点不碰', (_name, durationSeconds, frameCount) => {
     const clip = videoClip({ offsetStartFrame: 30 })
     expect(applyRegeneratedResultToClip(clip, result({ providerUrl: 'https://cdn/v.mp4', durationSeconds }), 30)).toEqual({ ...clip, url: 'https://cdn/v.mp4', frameCount })
+  })
+
+  it('配乐重新生成成 9 秒 → 素材总长 9 秒，不是默认的 5 秒（轴上露出多长见 timelineFollow.test.ts）', () => {
+    const song = videoClip({ type: 'audio', frameCount: 450, endFrame: 460 })
+    expect(applyRegeneratedResultToClip(song, result({ type: 'audio', url: 'nomi-local://b.mp3', durationSeconds: 9 }), 30))
+      .toEqual({ ...song, url: 'nomi-local://b.mp3', frameCount: 270 })
   })
 
   it('无可用产物 → 原样返回', () => {

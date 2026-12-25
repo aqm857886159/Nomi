@@ -13,6 +13,7 @@ import { useClipSound, type ClipSound } from './useClipSound'
 import { useClipState, type ClipState } from './useClipState'
 import { CLIP_HANDLES_MIN_WIDTH, fullClipName } from './timelineClipFace'
 import { TIMELINE_CLIP_LAYERS, TIMELINE_ROW_HEIGHT } from './timelinePanelBounds'
+import { usePlayableClip } from './timelinePlaybackUrl'
 import { useTimelineEditSession } from './timelineGesture'
 import { timelineTimecodePrecise } from './timelineTimecode'
 import { useTimelineClipName } from './useTimelineClipName'
@@ -79,6 +80,8 @@ const clipNow = (pressed: TimelineClipData): TimelineClipData =>
   useWorkbenchStore.getState().timeline.tracks.flatMap((track) => track.clips).find((item) => item.id === pressed.id) ?? pressed
 
 type ClipBodyProps = TimelineClipProps & {
+  /** 这一段放的那份文件；画面和声音照它画，改动仍落在 `clip` 上。 */
+  played: TimelineClipData
   fps: number
   name: TimelineClipName
   duration: string
@@ -89,7 +92,7 @@ type ClipBodyProps = TimelineClipProps & {
 }
 
 /** 跟着比例走的都在这里：缩放时每一段只重画这一层。 */
-function ClipBody({ clip, enterFrames, enterFrom, fps, name, duration, sound, state, startLabel, endLabel, ...hint }: ClipBodyProps & ClipHintTarget): JSX.Element {
+function ClipBody({ clip, played, enterFrames, enterFrom, fps, name, duration, sound, state, startLabel, endLabel, ...hint }: ClipBodyProps & ClipHintTarget): JSX.Element {
   const scale = useWorkbenchStore((state) => state.timeline.scale)
   // 仅订阅"本 clip 是否选中"（布尔），避免选区变化时所有 clip 重渲染
   const isSelected = useWorkbenchStore((state) => state.selectedTimelineClipIds.includes(clip.id))
@@ -231,12 +234,13 @@ function ClipBody({ clip, enterFrames, enterFrom, fps, name, duration, sound, st
   const width = Math.max(1, frameToPixel(clipVisibleFrames(clip), scale) - 1)
   const layers = TIMELINE_CLIP_LAYERS[clip.type]
   const height = TIMELINE_ROW_HEIGHT[clip.type]
-  const waveHeight = sound.wave === 'none' ? 0 : layers.wave
+  // 文件丢了的视频问不出有没有声音，也不用问：画面补满，只说素材找不到。
+  const waveHeight = sound.wave === 'none' || (sound.wave === 'unknown' && state.kind === 'lost') ? 0 : layers.wave
   const showHandles = width >= CLIP_HANDLES_MIN_WIDTH
   // 窄得只剩几个像素的段，选中的框往两边让出来，不然找不到选中的是哪一段。
   const ring = isSelected && !showHandles ? Math.min(0, (width - 10) / 2) : null
   const corner = width < 15 ? { borderRadius: Math.max(1.5, width / 3) } : undefined
-  const layer = { clip, left, width }
+  const layer = { clip: played, left, width }
   const picture = { top: layers.head, height: height - layers.head - waveHeight }
   const handle = { height: layers.head, selected: isSelected, shown: showHandles, splitMode, width: Math.min(8, width / 3), grab: Math.max(0, Math.min(8, width / 3 - 8)), onTrim: beginResize }
 
@@ -359,18 +363,20 @@ function TimelineClip({ clip, enterFrames, enterFrom }: TimelineClipProps): JSX.
   const fps = useWorkbenchStore((state) => state.timeline.fps) || 30
   const name = useTimelineClipName(clip)
   const duration = timelineTimecodePrecise(clipVisibleFrames(clip), fps)
-  const sound = useClipSound(clip, fps)
+  const played = usePlayableClip(clip)
+  const playedFrom = usePlayableClip(enterFrom)
+  const sound = useClipSound(played, fps)
   const state = useClipState(clip)
   // 停上去：哪一镜、多长；全名；这一段怎么了；波形没读出来时说一声。
   const hint = [
     `${name.shot ? fullClipName({ ...name, title: '' }) : name.title}\u3000${duration}`,
     name.shot && name.title,
     state.kind !== 'ready' && state.kind !== 'generating' && [state.title, state.detail].filter(Boolean).join('\u3000'),
-    state.kind !== 'lost' && sound.wave === 'unreadable' && !clip.audio?.muted && t('generationCommon.audio.waveformUnreadable'),
+    state.kind !== 'lost' && !clip.audio?.muted && (sound.wave === 'unreadable' ? t('generationCommon.audio.waveformUnreadable') : sound.wave === 'unknown' && t('generationCommon.audio.waveformUnknown')),
   ].filter(Boolean).join('\n')
   return (
     <ClipHint hint={hint}>
-      <ClipBody clip={clip} enterFrames={enterFrames} enterFrom={enterFrom} fps={fps} name={name} duration={duration} sound={sound} state={state} startLabel={t('timelineEditor.clip.resizeStart')} endLabel={t('timelineEditor.clip.resizeEnd')} />
+      <ClipBody clip={clip} played={played} enterFrames={enterFrames} enterFrom={playedFrom} fps={fps} name={name} duration={duration} sound={sound} state={state} startLabel={t('timelineEditor.clip.resizeStart')} endLabel={t('timelineEditor.clip.resizeEnd')} />
     </ClipHint>
   )
 }

@@ -19,6 +19,7 @@ export const MODEL_SETUP_OPEN_CAPABILITY = {
   outputSchema: modelSetupOpenResultSchema,
   effect: "reversible_write",
   effectClass: "reversible_local",
+  undoable: false,
   execution: { port: "document", availability: "renderer_required" },
   exposure: "internal_only",
   requiredScope: "settings:open",

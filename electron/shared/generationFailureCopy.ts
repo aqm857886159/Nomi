@@ -132,7 +132,7 @@ const TOOL_ERROR_HINT: Record<ToolHintCode, { zh: string; en: string; recover: R
   },
   document_position_unavailable: {
     zh: '当前文稿没有可用的光标或选区', en: 'No cursor or selection is available for this document',
-    recover: [{ zh: '读取全文用 scope=full。需要选区时请用户在创作页选中文字', en: 'Use scope=full to read the document. For a selection, ask the user to select text in the editor' }],
+    recover: [{ zh: '不需要指定位置的新内容，用 where="end" 加在文末。需要光标或选区时，请用户在创作页点好光标或选中文字。读取全文用 scope=full', en: 'Use where="end" to add new text that needs no exact position. For a cursor or selection, ask the user to place the cursor or select text on the creation page. Use scope=full to read the document' }],
   },
   media_not_found: {
     zh: '素材库里没有这个编号', en: 'The media library has nothing with this id',

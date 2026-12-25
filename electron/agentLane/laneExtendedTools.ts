@@ -141,6 +141,7 @@ function nextActionFor(
       return { kind: confirmed ? 'user_sees_confirm_card' : 'none',
         userSees: confirmed ? 'The nodes are gone from the canvas after the user confirmed.' : 'The nodes are gone from the canvas.' }
     case 'export_video':
+      if (record.accepted === false) return { kind: 'none', userSees: 'The export did not start, so no job is running. Tell the user why, as given in the result.' }
       return { kind: 'job_running', userSees: 'The export is running; progress shows in the task list.', ...(typeof record.jobId === 'string' ? { jobId: record.jobId } : {}) }
     case 'cancel_job': {
       // 交给过画布的生成：回执跟着逐镜实情走。有镜已经发给供应商时不许说「取消了」。

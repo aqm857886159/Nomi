@@ -1,4 +1,3 @@
-import { notify } from '../../../ui/notificationPolicy'
 import React, { type JSX } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
@@ -46,6 +45,7 @@ import {
   splitClipNode,
 } from './clipNodeSequence'
 import { buildClipNodeOutputPatch } from './clipNodeOutput'
+import { useClipNodeFeedback } from './ClipNodeFeedback'
 import { resolveClipNodeVisualMode } from './clipNodeVisual'
 import { buildClipNodeExportTasks, type ClipNodeExportScope } from './clipNodeExport'
 import { dispatchTimelineShortcut } from '../../timeline/timelineShortcuts'
@@ -61,11 +61,9 @@ type ClipNodeExportAction = `${ClipNodeExportScope}-${ClipNodeExportDestination}
 export default function ClipNode({ node: rawNode, selected, readOnly = false }: Props): JSX.Element {
   const openProjectId = useOpenProjectId()
   const node = rawNode as GenerationCanvasNode
-  const [feedback, setFeedback] = React.useState<string | null>(null)
-  const reportFeedback = React.useCallback((message: string) => {
-    notify({ identity: `ClipNode:${node.id}`, reason: 'interaction', message, level: 'inline', present: setFeedback })
-  }, [node.id])
-
+  const meta = React.useMemo(() => readClipNodeMeta(node.meta), [node.meta])
+  const timeline = React.useMemo(() => clipNodeTimelineFromMeta(meta), [meta])
+  const { feedbackMessage, reportFeedback, reportExportFailure, clearFeedback } = useClipNodeFeedback(node.id, timeline)
   const { t } = useTranslation()
   const updateNode = useGenerationCanvasStore((state) => state.updateNode)
   const addDerivedOutput = useGenerationCanvasStore((state) => state.addDerivedOutput)
@@ -107,8 +105,6 @@ export default function ClipNode({ node: rawNode, selected, readOnly = false }: 
     updateNode,
     commitPersistedChange,
   })
-  const meta = React.useMemo(() => readClipNodeMeta(node.meta), [node.meta])
-  const timeline = React.useMemo(() => clipNodeTimelineFromMeta(meta), [meta])
   const timelineClips = React.useMemo(() => timeline.tracks[0]?.clips ?? [], [timeline])
   const durationFrames = timelineClips.reduce((max, clip) => Math.max(max, clip.endFrame), 0)
   const { playheadFrame, seekEpoch, setPlaybackFrame, seekPlayheadFrame } = useExplicitSeekPlayhead(durationFrames)
@@ -119,7 +115,6 @@ export default function ClipNode({ node: rawNode, selected, readOnly = false }: 
   const selectedClipId = meta.selectedClipId ? `clip-${meta.selectedClipId}` : undefined
   const activeClip = timelineClips.find((clip) => clip.id === selectedClipId)
   const visualMode = resolveClipNodeVisualMode({ hasClips: timelineClips.length > 0, editingOpen, selectedClip: Boolean(activeClip) })
-  const upstreamMediaKey = upstreamMedia.map((source) => source.id).join('|')
   const clipActionDisabledReason = exporting
     ? t('generationCommon.clipNode.exporting')
     : !activeClip
@@ -169,32 +164,26 @@ export default function ClipNode({ node: rawNode, selected, readOnly = false }: 
   }, [node.id, node.meta, updateNode])
 
   React.useEffect(() => {
-    if (!upstreamMediaKey) return
     const known = new Set([
       ...meta.clips.map((clip) => clip.sourceNodeId ?? clip.id),
       ...(meta.excludedSourceNodeIds ?? []),
     ])
-    const additions = upstreamMedia
-      .filter((source) => !known.has(source.id))
-      .map((source) => ({
-        id: source.id,
-        sourceNodeId: source.id,
-        type: source.result!.type as 'image' | 'video',
-        label: source.title || source.result!.type,
-        url: source.result!.url!,
-        ...(source.result!.thumbnailUrl ? { thumbnailUrl: source.result!.thumbnailUrl } : {}),
-        durationSeconds: source.result!.durationSeconds ?? 6,
-        trimStart: 0,
-        trimEnd: source.result!.durationSeconds ?? 6,
-      }))
-    if (!additions.length) return
-    persist({
-      ...meta,
-      sourceNodeIds: [...meta.sourceNodeIds, ...additions.map((source) => source.id)],
-      clips: [...meta.clips, ...additions],
-      selectedClipId: additions[additions.length - 1].id,
+    const arrivals = upstreamMedia.filter((source) => !known.has(source.id))
+    if (!arrivals.length) return
+    // 视频可能要现读长度：等的时候这边变了就作废，按新的重来，落下时用的永远是当前这份。
+    let stale = false
+    void Promise.all(arrivals.map((source) => clipNodeSourceFromGenerationNode(source, 6))).then((sources) => {
+      const additions = sources.filter((source) => source !== null)
+      if (stale || !additions.length) return
+      persist({
+        ...meta,
+        sourceNodeIds: [...meta.sourceNodeIds, ...additions.map((source) => source.id)],
+        clips: [...meta.clips, ...additions],
+        selectedClipId: additions[additions.length - 1].id,
+      })
     })
-  }, [meta, persist, upstreamMedia, upstreamMediaKey])
+    return () => { stale = true }
+  }, [meta, persist, upstreamMedia])
 
   const addAsset = React.useCallback(async (asset: AssetRef, context: ProjectExecutionContext) => {
     try {
@@ -251,7 +240,8 @@ export default function ClipNode({ node: rawNode, selected, readOnly = false }: 
         let failedCopies = 0
         if (payload.nodeId) {
           const live = useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === payload.nodeId) ?? payload.node
-          const source = live ? clipNodeSourceFromGenerationNode(live) : null
+          const source = live ? await clipNodeSourceFromGenerationNode(live) : null
+          project.assertCurrent()
           if (source) sources.push(source)
         }
         if (payload.assets.length) {
@@ -389,11 +379,14 @@ export default function ClipNode({ node: rawNode, selected, readOnly = false }: 
     const { projectId } = project.binding
     const action: ClipNodeExportAction = `${scope}-${destination}`
     setExporting(action)
+    clearFeedback()
     try {
       const completed: Array<{ task: (typeof tasks)[number]; relativePath: string }> = []
       for (const task of tasks) {
         const result = await exportTimelineToMp4({
           timeline: task.timeline,
+          shownIn: timeline,
+          generationNodes: useGenerationCanvasStore.getState().nodes,
           aspectRatio: '16:9',
           projectId,
           resolution: '1080p',
@@ -405,10 +398,8 @@ export default function ClipNode({ node: rawNode, selected, readOnly = false }: 
       if (!isProjectExecutionContextCurrent(project)) return
 
       if (destination === 'download') {
-        const revealed = completed.at(-1)
-        if (revealed) {
-          await getDesktopBridge()?.exports.showInFolder({ projectId, relativePath: revealed.relativePath }).catch(() => undefined)
-        }
+        const relativePath = completed.at(-1)?.relativePath
+        if (relativePath) await getDesktopBridge()?.exports.showInFolder({ projectId, relativePath }).catch(() => undefined)
       } else {
         const canvasNodes = useGenerationCanvasStore.getState().nodes
         for (const { task, relativePath } of completed) {
@@ -452,7 +443,7 @@ export default function ClipNode({ node: rawNode, selected, readOnly = false }: 
         ? t('generationCommon.clipNode.exportDownloadComplete', { count: completed.length })
         : t('generationCommon.clipNode.exportToCanvasComplete', { count: completed.length }))
     } catch (error) {
-      reportFeedback(error instanceof Error ? error.message : t('generationCommon.clipNode.exportFailed'))
+      reportExportFailure(error, timeline)
     } finally {
       setExporting(null)
     }
@@ -540,7 +531,7 @@ export default function ClipNode({ node: rawNode, selected, readOnly = false }: 
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
     >
-      {feedback ? <p role="status" className="m-0 px-2 py-1 text-caption text-nomi-ink-60">{feedback}</p> : null}
+      {feedbackMessage ? <p role="status" className="m-0 px-2 py-1 text-caption text-nomi-ink-60">{feedbackMessage}</p> : null}
 
       {visualMode === 'editing' && activeClip && floatingLayerStyle ? createPortal(
         <div style={floatingLayerStyle} onPointerDown={(event) => event.stopPropagation()}>

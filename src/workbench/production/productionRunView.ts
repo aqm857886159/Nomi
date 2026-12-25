@@ -45,6 +45,8 @@ export type ProductionRunView = {
   playbookLabelKey: TranslationKey
   titleKey: TranslationKey
   descriptionKey: TranslationKey
+  /** 停下的那一方写好的整句（哪一段、为什么、怎么办）：有就说它，不说通用说明。 */
+  detail?: string
   percent?: number
   primaryAction: ProductionRunPrimaryAction
   /** 面板情境控制行：running → 暂停+取消；paused/pausing → 取消（继续走 primaryAction）。 */
@@ -364,6 +366,7 @@ export function buildProductionRunView(
       tone: 'danger',
       titleKey: 'generationCommon.production.status.needsAttention',
       descriptionKey: 'generationCommon.production.description.needsAttention',
+      ...(run.status === 'needs_attention' && run.stop?.detail ? { detail: run.stop.detail } : {}),
       primaryAction: 'open-stage',
       targetId: job?.jobId ?? run.stageId,
     }

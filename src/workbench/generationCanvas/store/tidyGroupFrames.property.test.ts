@@ -7,6 +7,7 @@ import { COLLAPSED_GROUP_CARD_SIZE, projectCollapsedGroups } from '../model/canv
 import { frameBoundsFromMembers, frameRectsOverlap, type CanvasFrameRect } from '../model/canvasFrameBounds'
 import type { GenerationCanvasEdge, GenerationCanvasNode, NodeGroup } from '../model/generationCanvasTypes'
 import { resolveNodeVisualSize } from '../nodes/nodeSizing'
+import { throughDisk } from './testSupport/canvasEventDisk'
 import { useGenerationCanvasStore } from './generationCanvasStore'
 import { tidyCanvasLayout } from './tidyCanvasLayout'
 
@@ -187,7 +188,7 @@ it('random canvas x auto-arrange', () => {
     const snapshot = buildCanvas(spec)
     // 普通载入会自动回填 frameBounds 和 shotIndex，旧事件尾巴能保留这两种缺省形状。
     store().restoreSnapshot({ nodes: [], groups: [], edges: [] })
-    store().applyEventTail([{ type: 'canvas.snapshot.restored', payload: { snapshot } }])
+    store().applyEventTail(throughDisk([{ type: 'canvas.snapshot.restored', payload: { snapshot } }]))
     const before = store()
     const shots = category(before, 'shots')
     const inside = checkGeometry(shots)

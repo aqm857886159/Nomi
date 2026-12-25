@@ -8,11 +8,11 @@ const mocks = vi.hoisted(() => ({
   persistNow: vi.fn(),
   deleteFiles: vi.fn(),
   readLocalProjectAsync: vi.fn(),
-  saveLocalProject: vi.fn(),
+  applyPatch: vi.fn(),
 }))
 
 vi.mock('../../desktop/bridge', () => ({
-  getDesktopBridge: () => ({ workspace: { deleteFiles: mocks.deleteFiles } }),
+  getDesktopBridge: () => ({ workspace: { deleteFiles: mocks.deleteFiles }, projects: { applyCanvasNodePatch: mocks.applyPatch } }),
 }))
 vi.mock('../generationCanvas/store/generationCanvasStore', () => ({
   useGenerationCanvasStore: {
@@ -28,7 +28,6 @@ vi.mock('../project/workbenchProjectSession', () => ({
 }))
 vi.mock('../library/localProjectStore', () => ({
   readLocalProjectAsync: mocks.readLocalProjectAsync,
-  saveLocalProject: mocks.saveLocalProject,
 }))
 
 import { deleteAssetResult } from './deleteAssetResult'
@@ -153,6 +152,28 @@ describe('deleteAssetResult durability', () => {
     expect(mocks.deleteFiles).not.toHaveBeenCalled()
   })
 
+  it.each([
+    ['项目开着、窗口还没把链接认回来', loaded],
+    ['项目已经关了', stale],
+  ])('片段上写的还是网页链接，放的却是要删的这份：文件留着（%s）', async (_name, context) => {
+    const webUrl = 'https://cdn.test/song.mp3'
+    const timeline = {
+      version: 1 as const, fps: 30, scale: 1, playheadFrame: 0, textClips: [],
+      tracks: [{ id: 'audioTrack', type: 'audio' as const, label: '音频轨', clips: [{
+        id: 'clip-1', type: 'audio' as const, sourceNodeId: 'gone', label: '配乐', startFrame: 0, endFrame: 30, frameCount: 30,
+        offsetStartFrame: 0, offsetEndFrame: 0, url: webUrl,
+      }] }],
+    }
+    useWorkbenchStore.getState().setTimeline(timeline)
+    mocks.readLocalProjectAsync.mockResolvedValue({ id: 'project-1', name: 'film', payload: { timeline, generationCanvas: { nodes: [], edges: [], groups: [] } } })
+
+    const song = { ...fileAsset('assets/generated/song.mp3'), kind: 'audio' as const }
+    expect(await deleteAssetResult({ ...song, originalUrl: webUrl }, context('project-1'))).toMatchObject({ keptInUseCount: 1, deletedFileCount: 0 })
+    expect(mocks.deleteFiles).not.toHaveBeenCalled()
+    // 反过来：别的链接存下来的那份没人用，照删。
+    expect(await deleteAssetResult({ ...song, originalUrl: 'https://cdn.test/other.mp3' }, context('project-1'))).toMatchObject({ keptInUseCount: 0, deletedFileCount: 1 })
+  })
+
   it('keeps a shared physical file while another result still references it', async () => {
     const shared = image('shared', 'nomi-local://asset/project-1/assets/generated/a.png')
     mocks.nodes = [
@@ -182,9 +203,10 @@ describe('deleteAssetResult durability', () => {
     mocks.readLocalProjectAsync
       .mockImplementationOnce(() => firstRead)
       .mockImplementation(() => Promise.resolve(storedProject))
-    mocks.saveLocalProject.mockImplementation((_id: string, payload: typeof storedProject.payload) => {
-      storedProject = { ...storedProject, payload }
-      return storedProject
+    mocks.applyPatch.mockImplementation(async ({ nodeId, patch }: { nodeId: string; patch: Partial<GenerationCanvasNode> }) => {
+      const canvas = storedProject.payload.generationCanvas
+      storedProject = { ...storedProject, payload: { generationCanvas: { ...canvas, nodes: canvas.nodes.map((item) => item.id === nodeId ? { ...item, ...patch } : item) } } }
+      return { applied: true }
     })
 
     const deleteA = deleteAssetResult(fileAsset('assets/generated/a.png'), loaded('another-project'))
@@ -197,7 +219,7 @@ describe('deleteAssetResult durability', () => {
     await Promise.all([deleteA, deleteB])
 
     expect(mocks.readLocalProjectAsync).toHaveBeenCalledTimes(2)
-    expect(mocks.saveLocalProject).toHaveBeenCalledTimes(2)
+    expect(mocks.applyPatch).toHaveBeenCalledTimes(2)
     expect(storedProject.payload.generationCanvas.nodes[0]).toMatchObject({
       result: undefined,
       history: [],
@@ -216,9 +238,10 @@ describe('deleteAssetResult durability', () => {
       payload: { generationCanvas: { nodes: [node(first, [first]), { ...node(second, [second]), id: 'node-2' }], edges: [], groups: [] } },
     }
     mocks.readLocalProjectAsync.mockImplementation(() => Promise.resolve(storedProject))
-    mocks.saveLocalProject.mockImplementation((_id: string, payload: typeof storedProject.payload) => {
-      storedProject = { ...storedProject, payload }
-      return storedProject
+    mocks.applyPatch.mockImplementation(async ({ nodeId, patch }: { nodeId: string; patch: Partial<GenerationCanvasNode> }) => {
+      const canvas = storedProject.payload.generationCanvas
+      storedProject = { ...storedProject, payload: { generationCanvas: { ...canvas, nodes: canvas.nodes.map((item) => item.id === nodeId ? { ...item, ...patch } : item) } } }
+      return { applied: true }
     })
 
     await deleteAssetResult(resultAsset('a', 'assets/generated/shared.png'), stale('project-1'))

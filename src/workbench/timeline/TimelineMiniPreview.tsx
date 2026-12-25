@@ -9,6 +9,7 @@ import { isTimelineBlank, resolveActiveClipsAtFrame } from './timelineMath'
 import { timelineTimecodePrecise } from './timelineTimecode'
 import type { TimelineState } from './timelineTypes'
 import { useVideoPlaybackHeal } from '../../media/useVideoPlaybackHeal'
+import { VideoPlaybackStatusOverlay } from '../../media/VideoPlaybackStatusOverlay'
 import { usePreviewVideoPlayheadSync } from '../preview/usePreviewVideoPlayheadSync'
 import { findTimelineTransitionForClipType, resolveTimelineTransitionsAtFrame } from './timelineTransition'
 import { TimelineTransitionLayer } from '../preview/TimelineTransitionLayer'
@@ -124,7 +125,7 @@ function TimelineMiniPreviewLive({ onCollapse }: { onCollapse: () => void }): JS
           <IconChevronDown size={13} stroke={1.8} aria-hidden="true" />
         </button>
       </div>
-      <div className="relative aspect-video w-full overflow-hidden" style={{ backgroundColor: isEmpty ? 'var(--nomi-paper)' : filmFrame.background }}>
+      <div className="relative aspect-video w-full overflow-hidden" style={{ backgroundColor: isEmpty ? 'var(--nomi-paper)' : filmFrame.background }} onClick={heal.playAgain}>
         {imageUrl && !imageTransition ? (
           <NomiImage className="absolute inset-0 z-[1] h-full w-full object-contain" src={imageUrl} alt="" />
         ) : null}
@@ -158,6 +159,7 @@ function TimelineMiniPreviewLive({ onCollapse }: { onCollapse: () => void }): JS
             onCanPlay={(event) => recordVideoPlaybackState(withProjectAction((project) => project.binding.projectId) ?? '', { phase: 'canplay', rawUrl: videoUrl, readyState: event.currentTarget.readyState, networkState: event.currentTarget.networkState })}
           />
         ) : null}
+        {videoTransition ? null : <VideoPlaybackStatusOverlay healingText={heal.healingText} failureText={heal.failureText} className="bg-nomi-paper" />}
         {videoTransition ? (
           <TimelineTransitionLayer
             resolved={videoTransition}

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef } from 'react'
+import { ignoreExpectedError } from '../../../electron/shared/expectedError'
 import { useTranslation } from 'react-i18next'
 import { confirmDialog } from '../../design'
 import { getDesktopBridge } from '../../desktop/bridge'
@@ -20,19 +21,26 @@ export function useProjectLeaveAction(leave: () => Promise<void>): () => Promise
 export async function saveBeforeProjectExit(unbind?: (() => Promise<void>) | null) {
   await flushLaneDeletes()
   const { persistActiveWorkbenchProjectNow } = await import('./workbenchProjectSession')
-  await persistActiveWorkbenchProjectNow()
+  await persistActiveWorkbenchProjectNow('close')
   await unbind?.()
   await flushLaneDeletes()
 }
 
 /** Suspension revokes the outgoing lane's authority. Dispatch synchronously
- * when nothing is owed, and never let a slower switch supersede a newer one. */
+ * when nothing is owed, and never let a slower switch supersede a newer one.
+ *
+ * `unbind` = the open project's save subscription. Suspending also tells main this project is no
+ * longer in the window, and from then on an outside write goes straight to its file; our last save
+ * therefore has to be on disk first, or it would overwrite that write. */
 export async function suspendProjectSession(
   surface: Pick<ProjectCanvasReadSurfaceCoordinator, 'beginHydration'>,
   isCurrent: () => boolean,
+  unbind?: (() => Promise<void>) | null,
 ) {
-  if (hiddenLaneIds().size) {
-    await flushLaneDeletes()
+  if (unbind || hiddenLaneIds().size) {
+    // A failed save is reported by the subscription itself and must not block opening another project.
+    if (unbind) await saveBeforeProjectExit(unbind).catch((error) => ignoreExpectedError('outgoing-project-save-already-reported', error))
+    else await flushLaneDeletes()
     if (!isCurrent()) throw new ProjectHydrationSupersededError()
   }
   const epoch = surface.beginHydration()

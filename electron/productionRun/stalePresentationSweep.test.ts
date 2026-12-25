@@ -29,12 +29,13 @@ function run(runId: string, presentation: Partial<GenerationPresentation> | null
 }
 
 describe("重启清扫：上一个进程开着的出价一律收回", () => {
-  it("请求批准档、直接生成档（策略在交）都收回，关因 stopped；本进程开的、外部宿主的、关了的、取消的不动", async () => {
+  it("请求批准档、直接生成档（策略在交）与 MCP/ACP 发起的出价都收回，关因 stopped；本进程开的、画布直点的、关了的、取消的不动", async () => {
     const runs = [
       run("request-stale", { policySnapshot: { mode: "request" } }),
       run("direct-in-flight", { policySnapshot: { mode: "direct" }, policyDecisionState: "pending", handOvers: [{ shotId: "c", by: "policy", at: BEFORE, canvasRunId: "canvas-1" }] }),
       run("this-process", { openedAt: AFTER }),
       run("external", {}, { origin: { host: "semantic-mcp" } }),
+      run("canvas", {}, { origin: { host: "canvas" } }),
       run("closed", { closed: { at: BEFORE, by: "user_closed" } }),
       run("no-presentation", null),
     ];
@@ -43,10 +44,11 @@ describe("重启清扫：上一个进程开着的出价一律收回", () => {
     runs.push(cancelled);
     const withdraw = vi.fn();
     const withdrawn = await withdrawStalePresentations({ listRuns: () => runs, withdraw, processStartedAt: STARTED, now: () => AFTER }, "project-1");
-    expect(withdrawn).toEqual(["request-stale", "direct-in-flight"]);
+    expect(withdrawn).toEqual(["request-stale", "direct-in-flight", "external"]);
     expect(withdraw.mock.calls).toEqual([
       ["project-1", "request-stale", AFTER, "stopped"],
       ["project-1", "direct-in-flight", AFTER, "stopped"],
+      ["project-1", "external", AFTER, "stopped"],
     ]);
   });
 

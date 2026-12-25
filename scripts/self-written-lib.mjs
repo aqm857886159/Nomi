@@ -16,8 +16,13 @@
 //
 // 判据住在 lib 里，是为了能被 node-test 喂假仓库（R17：先证明它会咬人）。
 
+import { countTextLines } from './lib/gitPaths.mjs'
+
 /** 登记表在仓库里的位置（门岗、prior-art、周期审计三处共用，不各抄一份路径）。 */
 export const SELF_WRITTEN_FILE = 'docs/engineering/self-written.json'
+
+/** 自写非领域生产源码容量基线（check-self-written、merge-preflight、coord-approve 共用唯一路径）。 */
+export const SELF_WRITTEN_LOC_FILE = 'scripts/self-written-loc-baseline.json'
 
 export const SELF_WRITTEN_STATUSES = Object.freeze(['justified', 'to-replace', 'under-review'])
 
@@ -120,9 +125,25 @@ export function selfWrittenScope(registry) {
   return { registered, generic, inDomain }
 }
 
-function hasSource(text) {
+export function hasSource(text) {
   const value = String(text ?? '')
   return SOURCE_URL.test(value) || SOURCE_FILE_LINE.test(value) || SOURCE_REPO_PATH.test(value)
+}
+
+/** 统计指定 git 提交/树对象中「登记的非领域生产源码」文件数与物理行数（check-self-written / merge-preflight / coord-approve 共用）。 */
+export function measureTreeSelfWrittenLoc({ git, ref, registry }) {
+  const { registered, inDomain } = selfWrittenScope(registry)
+  const files = git(['ls-tree', '-r', '-z', ref, '--', 'src', 'electron'])
+    .split('\0')
+    .filter(Boolean)
+    .map((entry) => {
+      const tab = entry.indexOf('\t')
+      const meta = entry.slice(0, tab).split(' ')
+      return { type: meta[1], oid: meta[2], file: entry.slice(tab + 1) }
+    })
+    .filter((item) => item.type === 'blob' && isProductionCode(item.file) && registered(item.file) && !inDomain(item.file))
+  const loc = files.reduce((sum, item) => sum + countTextLines(git(['cat-file', 'blob', item.oid])), 0)
+  return { files: files.length, loc }
 }
 
 // 目录前缀和跨目录 glob 只供 genericZones、exclude、entries 等使用。

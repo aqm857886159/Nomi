@@ -116,6 +116,7 @@ export const GENERATION_PLAN_CAPABILITY = {
   outputSchema: z.unknown(), // create/patch/present/preview 各有返回；GenerationOperation/ExecutionContractV1 尚无运行时结果 schema，待 owner 提供后复用。
   effect: "reversible_write",
   effectClass: "reversible_local",
+  undoable: false,
   execution: { port: "production-run", availability: "main_only" },
   exposure: "internal_only",
   requiredScope: "generation:plan",

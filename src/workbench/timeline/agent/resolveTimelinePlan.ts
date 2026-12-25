@@ -1,7 +1,9 @@
+import { resolveShotIdentities } from '../../../../electron/shared/canvas/shotNumbering'
 import { refusalText, type ModelTimelineOperation, type RefusalCode, type RefusalFacts } from '../../../../electron/shared/timeline/timelineOperations'
 import { storyboardCaption, storyboardTransition } from '../../adoption/adoptStoryboardBatch'
 import { buildClipFromGenerationNode } from '../../generationCanvas/model/buildClipFromGenerationNode'
 import type { GenerationCanvasNode } from '../../generationCanvas/model/generationCanvasTypes'
+import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
 import { measureClip } from '../buildGenerationNodeTimelineClip'
 import { buildClipFromAssetRef } from '../buildClipFromAssetRef'
 import { clipSource } from '../clipSource'
@@ -25,13 +27,22 @@ class Unusable<C extends RefusalCode = RefusalCode> extends Error {
   constructor(readonly code: C, fact: string, ...facts: RefusalFacts<C>) { super(refusalText(code, fact, ...facts)) }
 }
 
+/** 视频还没出的镜头，它已经出好的首帧图。 */
+function readyFirstFrameOf(shot: GenerationCanvasNode, fps: number): string | undefined {
+  const { nodes, edges } = useGenerationCanvasStore.getState()
+  const identities = resolveShotIdentities(nodes, edges)
+  if (identities.get(shot.id)?.shotRole !== 'video') return undefined
+  const frames = new Set(edges.flatMap(({ source, target, mode }) => target === shot.id && mode === 'first_frame' ? source : []))
+  return nodes.find((node) => frames.has(node.id) && identities.has(node.id) && buildClipFromGenerationNode(node, { fps })?.type === 'image')?.id
+}
+
 function clipOfNode(sourceId: string, node: GenerationCanvasNode, resultId: string | undefined, fps: number): TimelineClip {
   const clip = buildClipFromGenerationNode(node, { fps, resultId })
   if (clip) return clip
   const finished = node.result?.id
   throw finished
     ? new Unusable('source_not_ready', `${sourceId} is being regenerated or its last run failed`, `${node.id}:${finished}`)
-    : new Unusable('source_not_ready', `${sourceId} has no finished picture, video or sound`)
+    : new Unusable('source_not_ready', `${sourceId} has no finished picture, video or sound`, undefined, readyFirstFrameOf(node, fps))
 }
 
 async function sourceOf(sourceId: string, { fps, projectId, signal }: Host): Promise<Source> {

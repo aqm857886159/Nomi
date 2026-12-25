@@ -203,6 +203,22 @@ it.each(['image', 'whiteboard'] as const)('ignores %s screenshot completion afte
   expect(fixture.setters.every(setter => setter.mock.calls.length === 0)).toBe(true)
 })
 
+it.each([
+  ['stored', async () => 'nomi-local://stored', 'nomi-local://stored'],
+  ['not stored', async () => null, 'data:image/png;base64,cG5n'],
+])('a cropped screenshot shows at once, and only the settled picture (%s) is saved and logged', async (_name, persist, settled) => {
+  fixture.selection = { start: { x: 0, y: 0 }, end: { x: 0.5, y: 0.5 } }
+  fixture.crop.mockResolvedValue({ dataUrl: 'data:image/png;base64,cG5n' })
+  fixture.persist.mockImplementation(persist)
+  fixture.update.mockImplementation((id: string, patch: Partial<GenerationCanvasNode>) => { fixture.nodes = [{ ...source, id, ...patch }] })
+  const tree = ScreenshotCropOverlay({ capture: { url: 'nomi-local://capture', width: 100, height: 100 }, project: screenshotProject(), basePosition: { x: 0, y: 0 }, onClose: vi.fn() })
+  await (find(tree, node => node.type === 'button' && node.props.children === 'generationCommon.screenshot.commit').props.onClick as () => Promise<void>)()
+  expect(fixture.update.mock.calls.map(([, patch, options]) => [patch.result.url, options])).toEqual([
+    ['data:image/png;base64,cG5n', { persist: false, emit: false }],
+    [settled, { history: false }],
+  ])
+})
+
 it('does not close a new screenshot overlay or rewrite its nodes after storage completes late', async () => {
   fixture.selection = { start: { x: 0, y: 0 }, end: { x: 0.5, y: 0.5 } }
   fixture.crop.mockResolvedValue({ dataUrl: 'data:image/png;base64,cG5n' })

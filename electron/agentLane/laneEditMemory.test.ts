@@ -55,7 +55,7 @@ describe('看到哪一版由通道记着', () => {
     const { tools, toolLifecycle } = await openTimelineLane()
     const lane = await openLane({ fetch: globalThis.fetch, projectDir, systemPrompt: '剪辑', tools, toolLifecycle,
       model: { kind: 'openai-compatible', providerId: 'fixture', modelId: 'fixture', baseURL: http.baseURL, authType: 'api-key', apiKey: 'fixture' },
-      approval: { hasUserInterface: true, policy: () => ({ mode: 'request' as const }) } })
+      approval: { hasUserInterface: true, spendPolicy: () => ({ mode: 'request' as const }) } })
     cleanups.push(() => lane.close())
     await lane.execute({ kind: 'prompt', text: '去掉最后一段，标题改成回家，近景放开头' })
     expect(lane.projection().parts.flatMap((part) => part.kind === 'tool' ? [part.toolCall.status] : [])).toEqual(['completed', 'completed', 'completed'])

@@ -17,9 +17,9 @@
   "parity_test": "electron/capabilityCore/documentWriteTransportAdapters.selection.test.ts",
   "allowed_consumers": [
     "electron/capabilityCore/verifiedCapabilityInvocationRendererFactories.ts",
-    "electron/capabilityCore/dispatcher.ts",
+    "electron/capabilityCore/gateway.ts",
     "src/workbench/capability/capabilityApplyHandler.ts"
   ],
   "since": "2026-12-20",
-  "notes": "P0-A1。仅在绑定非空范围后将选区请求转为替换。渲染端位置可用性仍归 document.position-availability，执行时由编辑器核验版本、边界和文本哈希。"
+  "notes": "P0-A1。仅在绑定非空范围后将选区请求转为替换；写在光标处同理，没有真位置就拒，绝不改放到开头。没有位置时只写得出「加在文末」和「整篇替换」（DocumentWholeWrite）。渲染端位置可用性仍归 document.position-availability，执行时由编辑器核验版本、边界和文本哈希。"
 }

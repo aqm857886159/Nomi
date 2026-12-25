@@ -15,6 +15,7 @@ import { SurfacePortWireError } from '../shared/surfacePortBinding'
 import { laneToolMetaOf, laneToolTextOf } from '../shared/agentLane/laneContracts'
 import { openLane } from './laneHost.mjs'
 import { createHttpFixture } from '../../tests/agent-runtime/httpFixture.mjs'
+import { openAndCommit } from '../capabilityCore/canvasReadSurfaceTestSupport'
 
 const desktopRuntime = vi.hoisted(() => ({ registry: undefined as unknown }))
 vi.mock('../capabilityCore/canvasReadSurfaceRuntime', () => ({ canvasReadSurfaceRuntime: desktopRuntime }))
@@ -37,7 +38,7 @@ async function fixture(toolName: string, args: Record<string, unknown>, stale = 
   const registry = createCanvasReadSurfaceRegistry({ ownerAuthority, resolveProjectIdentity: async () => ({ ...binding,
     canonicalRootPath: root, canonicalRootDigest: 'reads-fixture-root' }) })
   const suspension = registry.suspend(owner, { surfaceInstanceId: 'reads-surface' })
-  const committed = await registry.commitCanvasRead(owner, { projectId: binding.projectId, suspension })
+  const committed = await openAndCommit(registry, owner, { projectId: binding.projectId, suspension })
   const session = registry.openProjectSession(owner, committed.binding)
   desktopRuntime.registry = registry
   const canvasRead = vi.fn(async () => canvasSource)
@@ -67,7 +68,7 @@ async function fixture(toolName: string, args: Record<string, unknown>, stale = 
   const lane = await openLane({ fetch: globalThis.fetch, projectDir: root, model: { kind: 'openai-compatible', providerId: 'fixture', modelId: 'fixture',
     baseURL: http.baseURL, authType: 'api-key', apiKey: 'fixture' }, tools: assembly.tools, toolLifecycle: assembly.toolLifecycle,
     systemPrompt: 'Use the current verified surface.', approval: { hasUserInterface: true,
-      policy: () => ({ mode: 'request' }) } })
+      spendPolicy: () => ({ mode: 'request' }) } })
   cleanups.push(() => lane.close())
   await lane.execute({ kind: 'prompt', text: 'Read the current surface.' })
   const toolPart = lane.projection().parts.find(part => part.kind === 'tool')
