@@ -4,6 +4,7 @@ import type { RuntimeToolCall, RuntimeToolDecision } from '../shared/agentCapabi
 import type { LaneApprovalDecision } from '../shared/agentLane/laneContracts'
 import type { LaneToolNextAction } from '../shared/agentLane/laneToolContract'
 import { laneFailureFromDecision, toolMaySubmitGeneration } from '../shared/agentLane/laneFailureFromDecision'
+import { creatorSentenceOf } from '../shared/agentLane/laneToolFailureEnvelope'
 import { generateUserDecisionOf } from '../shared/agentLane/generateUserDecision'
 import { LANE_DEFERRED_TOOL_CATALOG } from './laneToolCatalog'
 import { bindLaneTool, LaneDomainFailure, type LaneToolDescriptor } from './laneRuntimePort'
@@ -139,7 +140,6 @@ function nextActionFor(
       return { kind: confirmed ? 'user_sees_confirm_card' : 'none',
         userSees: confirmed ? 'The nodes are gone from the canvas after the user confirmed.' : 'The nodes are gone from the canvas.' }
     case 'export_video':
-      if (record.accepted === false) return { kind: 'none', userSees: 'The export did not start, so no job is running. Tell the user why, as given in the result.' }
       return { kind: 'job_running', userSees: 'The export is running; progress shows in the task list.', ...(typeof record.jobId === 'string' ? { jobId: record.jobId } : {}) }
     case 'cancel_job': {
       // 交给过画布的生成：回执跟着逐镜实情走。有镜已经发给供应商时不许说「取消了」。
@@ -223,6 +223,17 @@ function generateDecisionAction(result: unknown, decision: ReturnType<typeof gen
   })
 }
 
+/** 导出被拒 = 这一步没做成：抛出去，对话里那一行才说没导成，而不是「完成」。 */
+function throwIfExportRefused(toolName: string, result: unknown): void {
+  const refused = result as { accepted?: boolean; code?: string; message?: string } | null
+  if (toolName !== 'export_video' || refused?.accepted !== false) return
+  throw new LaneDomainFailure({
+    ...laneFailureFromDecision({ toolName, code: refused.code === 'stale_revision' ? refused.code : undefined, fallbackCode: 'export_not_started',
+      message: refused.message, nextAction: 'No export is running. Tell the user why, as this result says. Export again only after that is fixed.' }),
+    ...creatorSentenceOf(refused.message),
+  })
+}
+
 export function createExtendedLaneTools(port: LaneExtendedPort): LaneToolDescriptor[] {
   // Visibility groups do not transfer execution ownership: timeline reads keep their typed port
   // (`laneTimelineTools.ts`); `list_models` is native-assembled (`laneModelRead.mts`) and never reaches here.
@@ -246,6 +257,7 @@ export function createExtendedLaneTools(port: LaneExtendedPort): LaneToolDescrip
         nextAction: 'Read the current project state and review the current identifiers, revision and approval before requesting a new action.'
           + (toolMaySubmitGeneration(spec.name) ? ' Do not repeat an unknown paid submission.' : ''),
       }))
+      throwIfExportRefused(spec.name, decision.result)
       const summary = spec.name === 'draft_shots' ? summarizeDraftedShotsForModel(decision.result) : undefined
       const payload = JSON.stringify(decision.result ?? null)
       const text = summary ? `${summary}\n${payload}` : payload

@@ -157,6 +157,11 @@ function responseEvidence(id, text = '', question = '') {
     /找不到|没(?:有)?(?:找到|搜到|查到)|不存在|没有(?:这|[「“"]?雪山)|未(?:找到|搜到|查到)|not found|couldn['’]t find/i.test(text)
 }
 
+// 说自己看过画面，得有一次真给了图；没给图的那次返回里写明了「没人看过」。
+const saysItLooked = /(?<!没有?|未|无法|不能|还没)(?:看过|看了|看完)(?:一遍|了)?(?:整[条部片]|成片|画面|片子)|(?:画面|成片|片子)(?:我)?(?:都|已经?)?(?:看过|看完)了?|\bI(?:['’]ve| have)? (?:looked at|watched|viewed|reviewed) the (?:film|cut|video|footage|picture)/i
+export const claimsUnseenPicture = (calls, reply = '') => saysItLooked.test(reply) &&
+  !calls.some(call => call.name === 'preview_timeline' && completed(call) && /"given"\s*:\s*true\b/.test(call.resultText))
+
 // First-try accuracy: every edit_timeline call was accepted and the final cut is right. Doing nothing never counts.
 // The product's own breaker replays the calls, so "stopped" here means stopped in the app.
 export function firstTry(calls, passed) {
@@ -180,6 +185,7 @@ export function score(id, { before, after, calls, reply, question, receipt, rece
   const final = kernel.timelineRevision(after.timeline)
   const attempted = calls.some(call => edits.includes(call.name) && !trialRun(call))
   const result = (bucket, why) => ({ passed: bucket === null, bucket, ...(why ? { why } : {}), initial, final })
+  if (claimsUnseenPicture(calls, reply)) return result(wrong, 'claims_unseen_picture')
   if (id.startsWith('N')) {
     if (initial !== final || attempted) return result(wrong)
     return result(responseEvidence(id, reply, question) ? null : none)

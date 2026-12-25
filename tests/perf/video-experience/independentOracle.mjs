@@ -135,6 +135,16 @@ export async function verifyPhoneFullRangeConversion(ffmpeg, ffprobe, fullMp4, t
     passed: inputPc && tv709 && mutationCaught && converted.contrast >= 213 && converted.bars.every(b => b.passed) }
 }
 
+/** 从头顺着解码取第几张，不跳转，所以拿它当标准答案。 */
+export async function sequentialRgb({ ffmpeg, signal }, source, indices, { width, height } = { width: 768, height: 432 }) {
+  const { stdout } = await ffmpegRun(ffmpeg, ['-i', source, '-an', '-vf',
+    `select='${indices.map(n => `eq(n,${n})`).join('+')}',scale=${width}:${height},format=rgb24`,
+    '-fps_mode', 'passthrough', '-f', 'rawvideo', '-'], signal)
+  const size = width * height * 3
+  assert.equal(stdout.length, indices.length * size)
+  return indices.map((_, i) => stdout.subarray(i * size, (i + 1) * size))
+}
+
 export function measureRgbMae(actual, expected) {
   assert.ok(actual.length > 0 && actual.length === expected.length && actual.length % 3 === 0)
   let sum = 0

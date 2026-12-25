@@ -89,7 +89,14 @@ export type RendererRenderManifestRequest = {
   assets: Record<string, RendererRenderAsset>
   /** 字幕/标题卡叠加层（导出主路 filtergraph overlay 用）。无文字时为空/缺省。 */
   textOverlays?: RendererTextOverlay[]
-  /** 每段在给创作者看的句子里怎么叫，按片段 id。只用来点名：不进审计清单，不进日志。 */
-  clipNames: Readonly<Record<string, string>>
   diagnostics: { warnings: string[] }
 }
+
+declare const onThisComputer: unique symbol
+/** 每段素材都确认在本机。只有 saveTimelineMedia 给得出；搭清单时原样带过去，开始导出只收带着它的清单。 */
+export type OnThisComputer = {
+  readonly [onThisComputer]: true
+  /** 每段在给创作者看的句子里怎么叫，按片段 id：「0:12 处的「雨夜」」。导出途中主进程点名用的也是它；不进审计清单，不进日志。 */
+  readonly clipNames: Readonly<Record<string, string>>
+}
+export type ExportableManifest = RendererRenderManifestRequest & OnThisComputer
