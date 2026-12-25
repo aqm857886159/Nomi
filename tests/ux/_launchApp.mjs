@@ -1063,8 +1063,8 @@ export const GRACEFUL_CLOSE_BOUND_MS = 15_000
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 /** 这个进程此刻的全部子孙 pid（POSIX）。主进程一退，子孙就被过继给 init，再按父子关系就找不到了——所以要在关之前拍。 */
-export function descendantPids(rootPid, list = () => execFileSync('ps', ['-A', '-o', 'pid=,ppid='], { encoding: 'utf8' })) {
-  if (!rootPid || process.platform === 'win32') return []
+export function descendantPids(rootPid, list = process.platform === 'win32' ? null : () => execFileSync('ps', ['-A', '-o', 'pid=,ppid='], { encoding: 'utf8' })) {
+  if (!rootPid || !list) return []
   let out
   try { out = list() } catch { return [] }
   const children = new Map()
@@ -1083,9 +1083,9 @@ export function descendantPids(rootPid, list = () => execFileSync('ps', ['-A', '
 }
 
 /** 这些 pid 里此刻还活着的。僵尸不算：它已经退出，只是还没被收尸，不会再写任何东西。 */
-export function livePids(pids, list = (ids) => execFileSync('ps', ['-o', 'pid=,stat=', '-p', ids.join(',')], { encoding: 'utf8' })) {
+export function livePids(pids, list = process.platform === 'win32' ? null : (ids) => execFileSync('ps', ['-o', 'pid=,stat=', '-p', ids.join(',')], { encoding: 'utf8' })) {
   if (pids.length === 0) return []
-  if (process.platform === 'win32') {
+  if (!list) {
     return pids.filter((pid) => { try { process.kill(pid, 0); return true } catch (error) { return error.code === 'EPERM' } })
   }
   let out

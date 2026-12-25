@@ -15,7 +15,7 @@ import type { WorkspaceProjectRecordV2 } from "../workspace/workspaceTypes";
 import { generationPresentationOutcome, planShotIds, presentationIsOpen, queuedHandOversOfClosedPresentations, shotEverSent, undecidedShotIds } from "../shared/productionGenerationPresentation";
 import type { CanvasConsentShot, CanvasShotRuns, CanvasShotSubmitInput, CanvasShotRequest } from "./appIntegrationCanvasShot";
 import { installResendDecisions, type CanvasResendDecideInput } from "./canvasResendDecision";
-import type { CanvasResendDecision } from "../shared/canvas/canvasResendDecide";
+import type { CanvasReleasePayload, CanvasResendDecision } from "../shared/canvas/canvasResendDecide";
 
 let active: CanvasShotRuns | null = null;
 
@@ -60,7 +60,7 @@ export function followCanvasShotChange(run: ProductionRun): void {
   active?.followRunChange(run);
 }
 
-export function releaseCanvasShot(input: { projectId: string; runRecordId: string }): Promise<void> | undefined {
+export function releaseCanvasShot(input: CanvasReleasePayload): Promise<void> | undefined {
   return active?.release(input);
 }
 

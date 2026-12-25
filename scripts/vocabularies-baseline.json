@@ -1,5 +1,5 @@
 {
-  "debtCap": 32,
+  "debtCap": 30,
   "converged": [
     {
       "reason": "阶段 4 前置 ③：observeStream.mts 搬成 electron/agentLane/laneStreamObserver.mts 时，把两处手抄的 [first-response | idle] 改成 NonNullable<RuntimeErrorFacts['timeoutPhase']> 派生——正是这两条 debt 自己写的收敛办法。canonical owner 同批从 harness/runtime/runtimePort.ts 搬到 electron/shared/agentCapabilities/transportContracts.ts（它的消费者全都活过阶段 4 的切换），所以 survivingOwner 记的是新住址。",
@@ -78,6 +78,15 @@
     }
   ],
   "registered": [
+    {
+      "members": [
+        "error",
+        "ok",
+        "pending"
+      ],
+      "reason": "请求脚本单笔请求的状态。原来主进程 customCallRunner 与渲染层 modelCatalogBridgeTypes 各抄一份（两笔 debt），2026-12-24 加 pending 时收进中立合同 electron/shared/customCapabilityContract.ts，两边只 import 类型。与试跑整体状态（CustomCallTestRunState）不同域：这是一笔请求有没有等到回话。",
+      "site": "electron/shared/customCapabilityContract.ts::type:CustomCallTranscriptEntry/property:status/type-union"
+    },
     {
       "members": [
         "capability_authority_invalid",
@@ -377,6 +386,7 @@
       "members": [
         "cancelled",
         "runtime",
+        "stalled",
         "syntax",
         "timeout"
       ],
@@ -2450,14 +2460,6 @@
     },
     {
       "members": [
-        "error",
-        "ok"
-      ],
-      "reason": "CustomCall transcript 结果合同 跨 IPC 重复写在多个实现层，目前没有 neutral shared contract，因此所有现有 copy 都列 debt。收敛动作：在构建中立模块导出 CUSTOM_CALL_TRANSCRIPT_STATUSES as const tuple 和 runtime schema，再让 main、preload、renderer 的 DTO、校验、解析与分支全部 derive；任何一侧都不得导入另一侧实现目录。",
-      "site": "electron/catalog/customCallRunner.ts::type:CustomCallTranscriptEntry/property:status/type-union"
-    },
-    {
-      "members": [
         "cancelled",
         "cancelling",
         "failed",
@@ -2599,14 +2601,6 @@
       ],
       "reason": "CustomCall test run 生命周期合同 跨 IPC 重复写在多个实现层，目前没有 neutral shared contract，因此所有现有 copy 都列 debt。收敛动作：在构建中立模块导出 CUSTOM_CALL_TEST_RUN_STATES as const tuple 和 runtime schema，再让 main、preload、renderer 的 DTO、校验、解析与分支全部 derive；任何一侧都不得导入另一侧实现目录。",
       "site": "src/desktop/modelCatalogBridgeTypes.ts::type:CustomCallTestRunSnapshot/property:state/type-union"
-    },
-    {
-      "members": [
-        "error",
-        "ok"
-      ],
-      "reason": "CustomCall transcript 结果合同 跨 IPC 重复写在多个实现层，目前没有 neutral shared contract，因此所有现有 copy 都列 debt。收敛动作：在构建中立模块导出 CUSTOM_CALL_TRANSCRIPT_STATUSES as const tuple 和 runtime schema，再让 main、preload、renderer 的 DTO、校验、解析与分支全部 derive；任何一侧都不得导入另一侧实现目录。",
-      "site": "src/desktop/modelCatalogBridgeTypes.ts::type:CustomCallTranscriptEntry/property:status/type-union"
     },
     {
       "members": [
