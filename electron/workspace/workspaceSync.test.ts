@@ -4,7 +4,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { localAssetUrl } from "../assets/assetPaths";
 import { workspaceNomiDir, workspaceProjectBackupFile, workspaceProjectFile } from "./workspacePaths";
-import { inspectWorkspaceSync, quarantineWorkspaceConflict, readWorkspaceSyncState, writeWorkspaceSyncState } from "./workspaceSync";
+import { inspectWorkspaceSync, quarantineWorkspaceConflict } from "./workspaceSync";
 
 const roots: string[] = [];
 afterEach(() => {
@@ -72,13 +72,6 @@ describe("workspace sync inspection", () => {
 });
 
 describe("workspace sync state", () => {
-  it("round-trips the versioned state", async () => {
-    const root = makeRoot();
-    const state = { schemaVersion: 1 as const, workspaceId: "project-1", revision: 3, contentHash: "abc", writerId: "device-a", writtenAt: "2026-09-02T00:00:00.000Z" };
-    writeWorkspaceSyncState(root, state);
-    expect(await readWorkspaceSyncState(root)).toEqual(state);
-  });
-
   it("quarantines a conflict without replacing the main manifest", async () => {
     const root = makeRoot();
     writeManifest(root, { title: "A" });

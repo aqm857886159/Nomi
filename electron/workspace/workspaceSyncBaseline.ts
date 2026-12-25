@@ -28,6 +28,7 @@ export type WorkspaceSyncBaseline = {
   rootPath: string;
   revision: number;
   contentHash: string;
+  pending?: { revision: number; contentHash: string };
 };
 
 type BaselineStore = {
@@ -56,7 +57,13 @@ function normalizeStore(raw: Partial<BaselineStore> | null | undefined): Baselin
       typeof item.contentHash === "string" &&
       item.contentHash.length > 0
     ) {
-      projects[projectId] = { rootPath: path.resolve(item.rootPath), revision, contentHash: item.contentHash };
+      const { pending } = item;
+      const baseline: WorkspaceSyncBaseline = { rootPath: path.resolve(item.rootPath), revision, contentHash: item.contentHash };
+      if (pending && (pending.revision === revision || pending.revision === revision + 1)
+        && typeof pending.contentHash === "string" && /^[a-f0-9]{64}$/.test(pending.contentHash)) {
+        baseline.pending = { revision: pending.revision, contentHash: pending.contentHash };
+      }
+      projects[projectId] = baseline;
     }
   }
   return { schemaVersion: SCHEMA_VERSION, projects };
@@ -84,44 +91,29 @@ export function readWorkspaceSyncBaseline(settingsRoot: string, projectId: strin
   return baseline;
 }
 
-/**
- * 这台机器自己刚写了项目文件（不是用户编辑、走的也不是保存漏斗，例如给老项目补身份）之后，把基线跟上——
- * **只在基线就是写之前那份内容时**才跟：基线和写前不一样，说明在这之前另一台电脑已经改过，冲突照报、不动基线。
- * 没有基线记录（这台机器从没查过这个项目）也不动：第一次检查会自己记。
- */
-export function followWorkspaceSyncBaselineAfterOwnWrite(
-  settingsRoot: string,
-  projectId: string,
-  write: { beforeHash: string; after: { revision: number; contentHash: string } },
-): "followed" | "diverged" | "absent" {
-  const id = String(projectId || "").trim();
-  const target = baselinePath(settingsRoot);
-  const store = readStore(settingsRoot);
-  const baseline = store.projects[id];
-  if (!baseline) return "absent";
-  if (baseline.contentHash !== write.beforeHash) return "diverged";
-  const updated = { rootPath: baseline.rootPath, revision: write.after.revision, contentHash: write.after.contentHash };
-  store.projects[id] = updated;
-  writeJsonFileAtomic(target, store);
-  activeAsyncBaselineWrites.get(target)?.set(id, updated);
-  return "followed";
-}
-
-export function writeWorkspaceSyncBaseline(settingsRoot: string, projectId: string, baseline: WorkspaceSyncBaseline): void {
+/** 重新检查落后于另一次保存时，不能拿旧检查结果盖掉新的登记或准备写入的指纹。 */
+export function writeWorkspaceSyncBaseline(
+  settingsRoot: string, projectId: string, baseline: WorkspaceSyncBaseline, beforeHash?: string,
+): boolean {
   const id = String(projectId || "").trim();
   if (!id) throw new Error("projectId is required");
   const target = baselinePath(settingsRoot);
   const store = readStore(settingsRoot);
+  const prior = store.projects[id];
   const updated = { rootPath: path.resolve(baseline.rootPath), revision: baseline.revision, contentHash: baseline.contentHash };
+  if (beforeHash && (prior?.rootPath !== updated.rootPath || prior.contentHash !== beforeHash
+    || prior.pending?.contentHash !== updated.contentHash || prior.pending.revision !== updated.revision)) return false;
   store.projects[id] = updated;
   writeJsonFileAtomic(target, store);
   activeAsyncBaselineWrites.get(target)?.set(id, updated);
+  return true;
 }
 
 export async function writeWorkspaceSyncBaselineAsync(
   settingsRoot: string,
   projectId: string,
   baseline: WorkspaceSyncBaseline,
+  publication?: { beforeHash: string; publish: () => Promise<void>; registerIfMissing?: boolean },
 ): Promise<void> {
   const id = String(projectId || "").trim();
   if (!id) throw new Error("projectId is required");
@@ -135,19 +127,37 @@ export async function writeWorkspaceSyncBaselineAsync(
         activeAsyncBaselineWrites.set(target, concurrentSync);
         try {
           const store = await readStoreAsync(settingsRoot);
-          store.projects[id] = {
-            rootPath: path.resolve(baseline.rootPath),
-            revision: baseline.revision,
-            contentHash: baseline.contentHash,
+          const prior = concurrentSync.get(id) ?? store.projects[id];
+          const rootPath = path.resolve(baseline.rootPath);
+          const { revision, contentHash } = baseline;
+          const persist = async (entry: WorkspaceSyncBaseline) => {
+            store.projects[id] = entry;
+            for (;;) {
+              for (const [syncId, syncBaseline] of concurrentSync) store.projects[syncId] = syncBaseline;
+              concurrentSync.clear();
+              await writeJsonFileAtomicAsync(target, store);
+              if (concurrentSync.size === 0) break;
+            }
           };
-          for (const [syncId, syncBaseline] of concurrentSync) store.projects[syncId] = syncBaseline;
-          concurrentSync.clear();
-          for (;;) {
-            await writeJsonFileAtomicAsync(target, store);
-            if (concurrentSync.size === 0) break;
-            for (const [syncId, syncBaseline] of concurrentSync) store.projects[syncId] = syncBaseline;
-            concurrentSync.clear();
+          if (publication) {
+            if (!prior || prior.rootPath !== rootPath || prior.contentHash !== publication.beforeHash) {
+              await publication.publish();
+              if (!prior && publication.registerIfMissing) await persist({ rootPath, revision, contentHash });
+              return;
+            }
+            // 旧登记保留到正本替换成功。中途退出时，只有这次计划写下的确切字节可被本机认领。
+            const prepared = { ...prior, pending: { revision, contentHash } };
+            concurrentSync.delete(id);
+            await persist(prepared);
+            try {
+              await publication.publish();
+            } catch (error) {
+              if (store.projects[id] === prepared) await persist(prior).catch(() => undefined);
+              throw error;
+            }
+            if (store.projects[id] !== prepared) return;
           }
+          await persist({ rootPath, revision, contentHash });
         } finally {
           activeAsyncBaselineWrites.delete(target);
         }

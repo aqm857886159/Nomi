@@ -1,0 +1,179 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-25-local-workspace-sync-recovery",
+  "problem_type": "A local manifest commit can outlive its separate sync acknowledgement.",
+  "symptom": "A local project receives Newer elsewhere and the library blocks opening it directly after process termination.",
+  "direct_cause": "The project replacement succeeds before the local workspace-sync-baseline update. The reader treats any fingerprint mismatch as an external edit.",
+  "class_root": "Content, view-only saves and identity backfill lack a common durable indication that this installation produced the unacknowledged manifest.",
+  "affected_population": [
+    "Local projects interrupted after replacing their manifest and before recording the new baseline, including same-revision maintenance."
+  ],
+  "scope_paths": [
+    "electron/workspace/workspaceRepository.ts",
+    "electron/workspace/workspaceSync.ts",
+    "electron/workspace/workspaceSyncIpc.ts",
+    "electron/workspace/workspaceSyncBaseline.ts",
+    "electron/workspace/workspaceProjectIdentity.ts",
+    "electron/workspace/workspaceManifest.ts",
+    "electron/workspace/workspaceManifestTransaction.ts",
+    "electron/workspace/workspacePaths.ts",
+    "electron/shared/workspaceSyncContracts.ts"
+  ],
+  "entry_points": [
+    "Content and close-only changes through updateWorkspaceProject",
+    "Legacy identity maintenance through ensureWorkspaceProjectIdentity",
+    "Library batch inspection and individual recheck through inspectProjectSync"
+  ],
+  "external_sources": [
+    {
+      "kind": "official-doc",
+      "url": "https://docs.syncthing.net/specs/bep-v1.html",
+      "checked_at": "2026-12-25",
+      "purpose": "The last modifier alone does not encode revision history. A copied writer field cannot establish ownership of later bytes."
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://www.sqlite.org/atomiccommit.html",
+      "checked_at": "2026-12-25",
+      "purpose": "Use a durable recovery decision across an interruption instead of assuming two independent writes both completed."
+    }
+  ],
+  "invariants": [
+    "A known local, uninterrupted or interrupted save opens with its latest committed data.",
+    "Different installations, divergent source bytes, missing preparations and rollback retain external-change protection.",
+    "Serialize the manifest once. Only local settings may hold an expected fingerprint and revision until acknowledgement."
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/workspace/workspaceSyncBaseline.ts",
+    "tests": [
+      "electron/workspace/workspaceSyncInterrupted.test.ts"
+    ]
+  },
+  "detected_by": "review",
+  "context": {
+    "kind": "multi-source-drift",
+    "evidence": "A terminated save can leave the project manifest on disk ahead of the local sync baseline. Rechecking the identical bytes without repair repeats the warning."
+  },
+  "recurrence_check_on": "2027-01-08",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "electron/workspace/workspaceSyncIpc.ts",
+      "symbol": "inspectWorkspaceSync"
+    },
+    {
+      "kind": "read",
+      "path": "electron/workspace/workspaceSyncIpc.ts",
+      "symbol": "readWorkspaceSyncBaseline"
+    },
+    {
+      "kind": "write",
+      "path": "electron/workspace/workspaceManifestTransaction.ts",
+      "symbol": "writeWorkspaceSyncBaselineAsync"
+    },
+    {
+      "kind": "write",
+      "path": "electron/workspace/workspaceRepository.ts",
+      "symbol": "writeWorkspaceSyncBaseline"
+    },
+    {
+      "kind": "write",
+      "path": "electron/workspace/workspaceRepository.ts",
+      "symbol": "writeWorkspaceSyncBaselineAsync"
+    },
+    {
+      "kind": "write",
+      "path": "electron/workspace/workspaceSyncIpc.ts",
+      "symbol": "writeWorkspaceSyncBaseline"
+    }
+  ],
+  "door_reduction": {
+    "before": 7,
+    "after": 6
+  },
+  "generality_proof": "A single staged publication records a local expectation for normal saves, view-only saves and identity backfill. Single and bulk checks share validation and conditional repair. Unrecognized bytes still require explicit adoption.",
+  "shared_boundaries": [
+    {
+      "path": "electron/workspace/workspaceSyncBaseline.ts",
+      "symbol": "writeWorkspaceSyncBaselineAsync",
+      "responsibility": "Preserve the accepted local baseline through publication and record the next exact bytes only when the prior manifest still matches."
+    },
+    {
+      "path": "electron/workspace/workspaceManifestTransaction.ts",
+      "symbol": "serializeTransactionJson",
+      "responsibility": "Hash the exact serialized bytes once and publish them unchanged after the local preparation."
+    },
+    {
+      "path": "electron/workspace/workspaceSync.ts",
+      "symbol": "inspectWorkspaceSync",
+      "responsibility": "Reject unrecognized revisions and fingerprints without bypassing asset checks."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/workspace/workspaceRepository.ts",
+      "entry_point": "updateWorkspaceProject",
+      "disposition": "enforced",
+      "evidence": "Both normal edits and view-only closes publish a manifest before acknowledging it."
+    },
+    {
+      "path": "electron/workspace/workspaceProjectIdentity.ts",
+      "entry_point": "ensureWorkspaceProjectIdentity",
+      "disposition": "enforced",
+      "evidence": "Identity backfill also updates the manifest without changing its revision."
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Every local save and every identity backfill can be interrupted independently of the settings update.",
+    "same_class_scan": [
+      "door-map.mjs found five writes and two reads before this change. Four writes and two reads remain. Both maintenance paths now share the staged manifest publication.",
+      "Checked workspaceRepository view-only writes and workspaceProjectIdentity backfill against the same interruption window.",
+      "The lastWriterId sidecar had no production writer. No new project fields are needed. Other installations have separate local settings."
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "electron/workspace/workspaceSyncBaseline.ts",
+    "invariant": "Only an eligible manifest written for this project and this local baseline can repair the baseline without explicit acknowledgement.",
+    "failure_mode": "No proof, altered bytes, another local settings root or a rollback cannot turn a mismatch into a local save.",
+    "exception_policy": "none",
+    "strategy": "Keep the prepared hash and revision in local settings until the manifest is published. Recheck the prior fingerprint and the preparation before an interrupted write can be acknowledged.",
+    "artifacts": [
+      "electron/workspace/workspaceSyncBaseline.ts",
+      "electron/workspace/workspaceManifestTransaction.ts",
+      "electron/workspace/workspaceSync.ts",
+      "electron/workspace/workspaceSyncIpc.ts"
+    ]
+  },
+  "regression_tests": [
+    "electron/workspace/workspaceSyncInterrupted.test.ts",
+    "electron/workspace/workspaceProjectIdentity.test.ts",
+    "electron/workspace/workspaceSyncBaseline.test.ts"
+  ],
+  "class_regression_tests": [
+    "electron/workspace/workspaceSyncInterrupted.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "electron/workspace/workspaceSync.ts",
+      "electron/workspace/workspacePaths.ts",
+      "electron/shared/workspaceSyncContracts.ts"
+    ],
+    "rationale": "Removed the unused sync-state.json read and write APIs, the path option and the unused lastWriterId projection."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "Node built-ins and the existing atomic JSON owner provide the necessary operations. The gap was between independent application writes.",
+    "exit_criteria": []
+  },
+  "migration": "Existing project files keep their schema and unknown fields. Local settings retain the original three fields plus an optional pending record. An older reader ignores it and retains its previous warning behavior.",
+  "residual_risks": [
+    "Tests use distinct settings roots and previous release source. Physical device sync and a packaged prior release need separate verification. Settings are assumed to remain local.",
+    "The extra durable local write exceeded the 5 ms median target on the Windows test volume. Its single fsync alone took a median of 16.37 ms in a separate diagnostic. Retain durability while reviewing the latency tradeoff."
+  ]
+}

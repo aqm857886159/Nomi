@@ -62,6 +62,7 @@ export type WorkspaceManifestMutationContext = {
 
 export type WorkspaceManifestMutationOptions = {
   localizeEmbeddedMedia?: boolean;
+  sync?: { settingsRoot: string; rootPath: string; registerIfMissing?: boolean };
 };
 
 function isDataMediaUrl(value: unknown): value is string {
@@ -426,6 +427,7 @@ function createMutationContext(
               rejectNewBuildArtifactUrl(collectBuildArtifactUrls(mainRawBaseline)),
             ).value;
       const saved = persistValidated(transaction.manifestPath, persistedValue, "manifest", authoritativeIdentity);
+      if (options.sync) transaction.sync = { ...options.sync, id: saved.record.id, revision: saved.record.revision };
       manifestReplaced = true;
       return saved.record;
     },

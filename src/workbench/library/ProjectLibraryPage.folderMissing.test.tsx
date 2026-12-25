@@ -35,7 +35,7 @@ vi.mock('./projectSyncInspectStore', () => ({
 import ProjectLibraryPage from './ProjectLibraryPage'
 
 function inspection(status: WorkspaceSyncInspection['status']): WorkspaceSyncInspection {
-  return { status, missingAssetCount: 0, manifestExists: false, backupExists: false, referencedAssetCount: 0, observedRevision: null, lastWriterId: null, contentHash: null }
+  return { status, missingAssetCount: 0, manifestExists: false, backupExists: false, referencedAssetCount: 0, observedRevision: null, contentHash: null }
 }
 
 function summary(id: string, extra: Partial<LocalProjectSummary>): LocalProjectSummary {

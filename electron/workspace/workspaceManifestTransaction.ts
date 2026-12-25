@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { readJsonFile, readJsonFileAsync, writeJsonBytesAtomic, writeJsonBytesAtomicAsync } from "../jsonFile";
+import { writeWorkspaceSyncBaselineAsync } from "./workspaceSyncBaseline";
 import { assertInsideWorkspace, workspaceProjectBackupFile, workspaceProjectFile } from "./workspacePaths";
 import {
   acquireWorkspaceManifestLock,
@@ -22,6 +23,7 @@ export type WorkspaceManifestTransaction = {
   exists: (filePath: string) => boolean;
   readJson: (filePath: string) => unknown | null;
   replaceJson: (filePath: string, value: unknown) => unknown;
+  sync?: { settingsRoot: string; rootPath: string; id: string; revision: number; registerIfMissing?: boolean };
   writtenContentHash: (filePath: string) => string | null;
   copyFile: (sourcePath: string, targetPath: string) => void;
   writeFile: (filePath: string, data: Uint8Array) => void;
@@ -40,7 +42,7 @@ type WorkspaceManifestTransactionExecution = {
 
 type PreloadedJsonEntry =
   | { status: "missing" }
-  | { status: "ok"; value: unknown }
+  | { status: "ok"; value: unknown; contentHash?: string }
   | { status: "error"; error: unknown };
 
 function canonicalTransactionPath(lease: WorkspaceManifestLockLease, filePath: string): string {
@@ -80,12 +82,6 @@ function persistJsonBytes(lease: WorkspaceManifestLockLease, target: string, byt
   assertWorkspaceManifestLockOwned(lease);
 }
 
-async function persistJsonBytesAsync(lease: WorkspaceManifestLockLease, target: string, bytes: Buffer): Promise<void> {
-  await assertWorkspaceManifestLockOwnedAsync(lease);
-  await writeJsonBytesAtomicAsync(target, bytes);
-  await assertWorkspaceManifestLockOwnedAsync(lease);
-}
-
 function persistFile(lease: WorkspaceManifestLockLease, target: string, data: Uint8Array): void {
   assertWorkspaceManifestLockOwned(lease);
   const verifiedTarget = canonicalTransactionPath(lease, target);
@@ -113,6 +109,10 @@ async function preloadJsonCandidate(lease: WorkspaceManifestLockLease, candidate
     return [target, { status: "error", error }];
   }
   try {
+    if (candidatePath === workspaceProjectFile(lease.canonicalRootPath)) {
+      const bytes = await fs.promises.readFile(target);
+      return [target, { status: "ok", value: JSON.parse(bytes.toString("utf8")), contentHash: crypto.createHash("sha256").update(bytes).digest("hex") }];
+    }
     return [target, { status: "ok", value: await readJsonFileAsync(target) }];
   } catch (error) {
     return [target, { status: "error", error }];
@@ -204,6 +204,7 @@ function createTransaction(
     }
   };
 
+  const initial = options.preloadedJson?.get(workspaceProjectFile(lease.canonicalRootPath));
   return {
     transaction: {
       canonicalRootPath: lease.canonicalRootPath,
@@ -232,7 +233,18 @@ function createTransaction(
       for (const operation of operations) {
         await assertWorkspaceManifestLockOwnedAsync(lease);
         if (operation.type === "replace-json") {
-          await persistJsonBytesAsync(lease, operation.target, operation.bytes);
+          const publish = async () => {
+            await assertWorkspaceManifestLockOwnedAsync(lease);
+            await writeJsonBytesAtomicAsync(operation.target, operation.bytes);
+          };
+          const sync = operation.target === this.transaction.manifestPath && this.transaction.sync;
+          const beforeHash = initial?.status === "ok" && initial.contentHash;
+          if (sync && beforeHash) {
+            const { settingsRoot, rootPath, id, revision, registerIfMissing } = sync;
+            const contentHash = contentHashes.get(operation.target)!;
+            await writeWorkspaceSyncBaselineAsync(settingsRoot, id, { rootPath, revision, contentHash }, { beforeHash, publish, registerIfMissing });
+          } else await publish();
+          await assertWorkspaceManifestLockOwnedAsync(lease);
         } else if (operation.type === "copy-file") {
           await fs.promises.copyFile(operation.source, operation.target);
           await assertWorkspaceManifestLockOwnedAsync(lease);

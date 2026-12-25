@@ -39,7 +39,7 @@ import {
 } from "./workspaceTypes";
 import { workspaceProjectBackupFile, workspaceProjectFile, workspaceProjectOriginalFile } from "./workspacePaths";
 import { coverWithoutDamage, repairCanvasLogDamage } from "./canvasLogDamageRepair";
-import { drainWorkspaceSyncBaselines, followWorkspaceSyncBaselineAfterOwnWrite, writeWorkspaceSyncBaseline, writeWorkspaceSyncBaselineAsync } from "./workspaceSyncBaseline";
+import { drainWorkspaceSyncBaselines, writeWorkspaceSyncBaseline, writeWorkspaceSyncBaselineAsync } from "./workspaceSyncBaseline";
 import { WorkspaceManifestLockBusyError, releaseWorkspaceManifestLock, tryAcquireWorkspaceManifestLock } from "./workspaceManifestLock";
 import { logWarn } from "../logging/logger";
 
@@ -528,19 +528,14 @@ export async function updateWorkspaceProject(
     // 只有根目录 project.json 的老项目：还没人打开过就先迁移，锁内才有现值可改。
     if (!hasWorkspaceManifest(entry.rootPath)) await readManifestOrMigrateLegacyAsync(entry.rootPath);
     await beforeWrite?.(entry.rootPath);
-    // 锁前的字节只用来核对同步基线。视角和内容都从锁内现值合并。
-    const before = kind === "viewports" ? await fs.promises.readFile(workspaceProjectFile(entry.rootPath)) : null;
     const outcome = await withWorkspaceManifestStagedMutation(entry.rootPath, (context) => {
       const existing = context.current;
       if (!existing || existing.id !== projectId) return null;
       const record = change(existing);
       if (record === null) return { written: null, existing };
-      if (before) {
-        const beforeHash = JSON.stringify(JSON.parse(before.toString("utf8"))) === JSON.stringify(context.currentRaw)
-          ? crypto.createHash("sha256").update(before).digest("hex") : null;
+      if (kind === "viewports") {
         const { payload } = withSavedViewports(existing, inputPayload(record));
-        const written = context.replace({ payload });
-        return { written, existing, contentHash: context.manifestContentHash(), beforeHash };
+        return { written: context.replace({ payload }), existing };
       }
       const now = Date.now();
       const next = normalizeWorkspaceProjectRecord({
@@ -581,12 +576,14 @@ export async function updateWorkspaceProject(
           : (context.currentRaw ?? existing);
         context.replaceBackup(backupCandidate);
       }
-      const saved = context.replace(next);
-      return { written: saved, existing, contentHash: context.manifestContentHash(), beforeHash: null };
-    }, {}, { localizeEmbeddedMedia: kind === "content" });
+      return { written: context.replace(next), existing };
+    }, {}, {
+      localizeEmbeddedMedia: kind === "content",
+      sync: { settingsRoot: deps.settingsRoot, rootPath: entry.rootPath, registerIfMissing: kind === "content" },
+    });
     if (!outcome) return null;
     if (!outcome.written) return normalizeWorkspaceProjectRecord({ ...outcome.existing, lastKnownRootPath: entry.rootPath });
-    const { written, contentHash, beforeHash } = outcome;
+    const { written } = outcome;
     const metadataChanged =
       entry.name !== written.name ||
       entry.missing ||
@@ -597,14 +594,6 @@ export async function updateWorkspaceProject(
     // 刚在锁里核过编号写下的这一份：就地换目录解析的凭据，保存不让下一次「找目录」重读整份项目文件。
     const savedStamp = manifestStamp(entry.rootPath);
     rememberResolvedProjectDir(resolvedProjectDirKey(projectId, deps), entry.rootPath, savedStamp);
-    if (kind === "viewports") {
-      if (beforeHash && contentHash) followWorkspaceSyncBaselineAfterOwnWrite(deps.settingsRoot, written.id, {
-        beforeHash, after: { revision: written.revision, contentHash },
-      });
-      return written;
-    }
-    const resolvedHash = contentHash ?? crypto.createHash("sha256").update(await fs.promises.readFile(workspaceProjectFile(entry.rootPath))).digest("hex");
-    await writeWorkspaceSyncBaselineAsync(deps.settingsRoot, written.id, { rootPath: entry.rootPath, revision: written.revision, contentHash: resolvedHash });
     return written;
   });
 }

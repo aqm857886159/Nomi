@@ -12,6 +12,5 @@ export type WorkspaceSyncInspection = {
   referencedAssetCount: number;
   missingAssetCount: number;
   observedRevision: number | null;
-  lastWriterId: string | null;
   contentHash: string | null;
 };

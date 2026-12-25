@@ -128,11 +128,10 @@ const NOMI_DIR_NAME = ".nomi";
 const PROJECT_MANIFEST_NAME = "project.json";
 const PROJECT_BACKUP_NAME = "project.backup.json";
 
-export type WorkspaceReadFile = "manifest" | "backup" | "sync-state";
+export type WorkspaceReadFile = "manifest" | "backup";
 const READ_FILE_NAMES: Record<WorkspaceReadFile, string> = {
   manifest: PROJECT_MANIFEST_NAME,
   backup: PROJECT_BACKUP_NAME,
-  "sync-state": "sync-state.json",
 };
 
 /**

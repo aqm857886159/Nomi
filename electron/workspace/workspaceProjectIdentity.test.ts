@@ -34,6 +34,16 @@ function makeTempDir(prefix = "nomi-workspace-identity-"): string {
   return root;
 }
 
+function failIdentityPublish(targetFile: string) {
+  const rename = fs.rename.bind(fs);
+  return vi.spyOn(fs, "rename").mockImplementation((source, target, done) => {
+    if (path.resolve(String(target)) === targetFile) {
+      return done(Object.assign(new Error("ENOSPC: simulated identity publish failure"), { code: "ENOSPC" }));
+    }
+    rename(source, target, done);
+  });
+}
+
 function legacyManifest(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {
     id: "project-1",
@@ -237,15 +247,7 @@ describe("workspace project identity", () => {
     const mainBefore = writeRawManifest(root, legacyManifest());
     writeRawBackup(root, legacyManifest({ payload: { backup: true } }));
     const canonicalManifestPath = path.join(fs.realpathSync(root), ".nomi", "project.json");
-    const realRename = fs.renameSync.bind(fs);
-    const renameSpy = vi.spyOn(fs, "renameSync").mockImplementation((source, target) => {
-      if (path.resolve(String(target)) === canonicalManifestPath) {
-        const error = new Error("ENOSPC: simulated main identity publish failure") as NodeJS.ErrnoException;
-        error.code = "ENOSPC";
-        throw error;
-      }
-      return realRename(source, target);
-    });
+    const renameSpy = failIdentityPublish(canonicalManifestPath);
 
     await expect(
       ensureWorkspaceProjectIdentity(root, {
@@ -274,15 +276,7 @@ describe("workspace project identity", () => {
     const mainBefore = writeRawManifest(root, legacyManifest());
     const backupBefore = writeRawBackup(root, legacyManifest({ payload: { backup: true } }));
     const canonicalBackupPath = path.join(fs.realpathSync(root), ".nomi", "project.backup.json");
-    const realRename = fs.renameSync.bind(fs);
-    vi.spyOn(fs, "renameSync").mockImplementation((source, target) => {
-      if (path.resolve(String(target)) === canonicalBackupPath) {
-        const error = new Error("ENOSPC: simulated backup identity publish failure") as NodeJS.ErrnoException;
-        error.code = "ENOSPC";
-        throw error;
-      }
-      return realRename(source, target);
-    });
+    failIdentityPublish(canonicalBackupPath);
 
     await expect(ensureWorkspaceProjectIdentity(root)).rejects.toMatchObject({
       code: "project_identity_unavailable",
@@ -519,15 +513,7 @@ describe("workspace project identity", () => {
     const before = writeRawManifest(root, legacyManifest());
     const manifestPath = workspaceProjectFile(root);
     const canonicalManifestPath = path.join(fs.realpathSync(root), ".nomi", "project.json");
-    const realRename = fs.renameSync.bind(fs);
-    vi.spyOn(fs, "renameSync").mockImplementation((source, target) => {
-      if (path.resolve(String(target)) === canonicalManifestPath) {
-        const error = new Error("ENOSPC: simulated atomic replace failure") as NodeJS.ErrnoException;
-        error.code = "ENOSPC";
-        throw error;
-      }
-      return realRename(source, target);
-    });
+    failIdentityPublish(canonicalManifestPath);
 
     await expect(ensureWorkspaceProjectIdentity(root)).rejects.toBeInstanceOf(WorkspaceProjectIdentityUnavailableError);
     expect(fs.readFileSync(manifestPath, "utf8")).toBe(before);

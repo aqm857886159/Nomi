@@ -34,6 +34,19 @@ describe("workspace sync baseline", () => {
     expect(readWorkspaceSyncBaseline(settingsRoot, "project-1", path.join(settingsRoot, "new"))).toBeNull();
   });
 
+  it("rejects a stale acknowledgement when the prepared write changed under the same old fingerprint", () => {
+    const settingsRoot = tempRoot();
+    const file = path.join(settingsRoot, "workspace-sync-baseline.json");
+    const old = { rootPath: settingsRoot, revision: 4, contentHash: "hash-4" };
+    const pending = { revision: 5, contentHash: "a".repeat(64) };
+    fs.writeFileSync(file, JSON.stringify({ schemaVersion: 1, projects: { film: { ...old, pending } } }));
+    const stale = { ...old, revision: 5, contentHash: "b".repeat(64) };
+    expect(writeWorkspaceSyncBaseline(settingsRoot, "film", stale, old.contentHash)).toBe(false);
+    expect(readWorkspaceSyncBaseline(settingsRoot, "film", settingsRoot)).toEqual({ ...old, pending });
+    expect(writeWorkspaceSyncBaseline(settingsRoot, "film", { ...old, ...pending }, old.contentHash)).toBe(true);
+    expect(readWorkspaceSyncBaseline(settingsRoot, "film", settingsRoot)).toEqual({ ...old, ...pending });
+  });
+
   it("ignores malformed persisted entries", () => {
     const settingsRoot = tempRoot();
     fs.writeFileSync(path.join(settingsRoot, "workspace-sync-baseline.json"), JSON.stringify({ schemaVersion: 1, projects: { bad: { rootPath: 1 } } }), "utf8");

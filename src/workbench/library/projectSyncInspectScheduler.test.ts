@@ -4,7 +4,7 @@ import { createSyncInspectScheduler, SYNC_INSPECT_BATCH_SIZE, SYNC_INSPECT_TTL_M
 
 const ready = (): WorkspaceSyncInspection => ({
   status: 'ready', manifestExists: true, backupExists: false, referencedAssetCount: 0, missingAssetCount: 0,
-  observedRevision: 1, lastWriterId: null, contentHash: 'h',
+  observedRevision: 1, contentHash: 'h',
 })
 const projects = (count: number, revision = 1) =>
   Array.from({ length: count }, (_, index) => ({ id: `p${index}`, rootPath: `/lib/p${index}`, revision, savedAt: 100 }))

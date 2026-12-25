@@ -24,12 +24,18 @@ async function inspectProjectSync(
   inspect: typeof inspectWorkspaceSync = inspectWorkspaceSync,
 ): Promise<WorkspaceSyncInspection> {
   const baseline = readWorkspaceSyncBaseline(settingsRoot, id, rootPath);
-  const inspection = await inspect(rootPath, id, baseline ? { revision: baseline.revision, contentHash: baseline.contentHash } : undefined);
-  if ((baseline === null || adopt) && inspection.observedRevision !== null && inspection.contentHash) {
-    writeWorkspaceSyncBaseline(settingsRoot, id, { rootPath, revision: inspection.observedRevision, contentHash: inspection.contentHash });
-    // Adoption is an explicit acknowledgement: re-read against the new
-    // baseline so the UI reflects the state the user just accepted.
-    return inspect(rootPath, id, undefined);
+  const inspection = await inspect(rootPath, id, baseline ?? undefined);
+  if (inspection.observedRevision !== null && inspection.contentHash) {
+    const current = { rootPath, revision: inspection.observedRevision, contentHash: inspection.contentHash };
+    if (baseline === null || adopt) {
+      writeWorkspaceSyncBaseline(settingsRoot, id, current);
+      return inspect(rootPath, id, undefined);
+    }
+    if ((inspection.status === "ready" || inspection.status === "missing-assets")
+      && current.contentHash !== baseline.contentHash
+      && !writeWorkspaceSyncBaseline(settingsRoot, id, current, baseline.contentHash)) {
+      return inspect(rootPath, id, readWorkspaceSyncBaseline(settingsRoot, id, rootPath) ?? undefined);
+    }
   }
   return inspection;
 }
