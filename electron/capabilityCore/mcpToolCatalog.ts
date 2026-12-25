@@ -144,15 +144,15 @@ const READ_TOOL = {
     properties: {
       // 对外 payload 有只减不增的棘轮（check:mcp-payload）。两条 lane 各写了一版这段散文，2026-09-22 总合并
       // 把两版的**事实**合起来、话压到最短：合法值本来就在 `enum` 里，散文里再抄一遍是纯重复。
-      target: { type: 'string', enum: READ_TARGETS, description: 'models=list; model=spec; projects=handles.' },
-      model: { type: 'string', pattern: '\\S', description: 'Full name from models for target=model.' },
+      target: { type: 'string', enum: READ_TARGETS, description: 'models=list;model=spec;projects=handles' },
+      model: { type: 'string', pattern: '\\S', description: 'Full name from models' },
       projectId: { type: 'string' },
-      leaseHandle: { type: 'string', description: 'For canvas/timeline*/generation_context/operation.' },
+      leaseHandle: { type: 'string', description: 'canvas/timeline*/generation_context/operation' },
       ...timelineFields,
       runId: RUN_EVENT_FIELDS.runId,
       operationId: { type: 'string' },
       artifactId: ARTIFACT_FIELDS.artifactId,
-      setupId: { type: 'string', description: 'Omit to list setups.' },
+      setupId: { type: 'string', description: 'Omit: list' },
       taskId: { type: 'string', description: 'Never resubmit.' },
       afterCursor: { ...RUN_EVENT_FIELDS.afterCursor, description: 'Last cursor.', default: 0 },
       waitMs: { ...OPERATION_WAIT_MS, default: 0 },
