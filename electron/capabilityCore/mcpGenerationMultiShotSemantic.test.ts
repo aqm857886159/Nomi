@@ -54,28 +54,28 @@ function helpers(overrides: Partial<Parameters<typeof createMultiShotCreateHelpe
 
 describe("多镜 plan 入口 · 语义镜（动词交出来的那种形状）", () => {
   it("两镜各自点名模型 → 各自编译成候选，身份逐字是模型点的那个", async () => {
-    const shots = await helpers().resolveCreateShots("project-1", {
+    const { shots } = (await helpers().resolveCreateShots("project-1", {
       shots: [
         { shotId: "shot-1", prompt: "海上日出", taskKind: "text_to_image", providerId: "apimart", modelId: "image-model" },
         { shotId: "shot-2", prompt: "海浪推近", taskKind: "text_to_video", providerId: "apimart", modelId: "video-model", parameters: { duration: 5 } },
       ],
-    });
+    }))!;
     expect(shots).toHaveLength(2);
-    expect(shots![0].candidate).toMatchObject({ providerId: "apimart", modelId: "image-model", prompt: "海上日出" });
-    expect(shots![1].candidate).toMatchObject({ providerId: "apimart", modelId: "video-model", prompt: "海浪推近" });
+    expect(shots[0].candidate).toMatchObject({ providerId: "apimart", modelId: "image-model", prompt: "海上日出" });
+    expect(shots[1].candidate).toMatchObject({ providerId: "apimart", modelId: "video-model", prompt: "海浪推近" });
     // 时长到这一层时**已经**叫 `duration` 了：`durationSec → parameters.duration` 这条换名住在翻译层
     // 那张表上（`verbs/draftShotsProjection.ts`），宿主的 `shots[]` 是 `.strict()` 且没有顶层
     // `durationSeconds` 的位置——所以这里再写一遍换名就是第二份实现（P1），换名对不对由
     // `check:verb-host-conformance` 与 `mcpMultiShotCreateEntrance.e2e.test.ts` 各核一次。
     // 这条守的是它自己那半：模型给的参数**原样活到候选里**。
-    expect(shots![1].candidate.parameters).toMatchObject({ duration: 5 });
+    expect(shots[1].candidate.parameters).toMatchObject({ duration: 5 });
   });
 
   it("没点名时用保存过的默认模型", async () => {
-    const shots = await helpers({
+    const { shots } = (await helpers({
       defaultModelForTaskKind: () => ({ moduleId: "generation.single-shot", providerId: "apimart", modelId: "image-model", mode: "text_to_image" }),
-    }).resolveCreateShots("project-1", { shots: [{ prompt: "一只猫", taskKind: "text_to_image" }] });
-    expect(shots![0].candidate).toMatchObject({ providerId: "apimart", modelId: "image-model" });
+    }).resolveCreateShots("project-1", { shots: [{ prompt: "一只猫", taskKind: "text_to_image" }] }))!;
+    expect(shots[0].candidate).toMatchObject({ providerId: "apimart", modelId: "image-model" });
   });
 
   it("阳性对照：既没点名也没默认，照旧诚实拒绝——不按目录行序替用户挑一个花钱", async () => {
@@ -88,7 +88,7 @@ describe("多镜 plan 入口 · 语义镜（动词交出来的那种形状）", 
   });
 
   it("带完整 candidate 的镜头照旧走原来那个解析器", async () => {
-    const shots = await helpers().resolveCreateShots("project-1", {
+    const { shots } = (await helpers().resolveCreateShots("project-1", {
       shots: [{
         shotId: "shot-1",
         candidate: {
@@ -96,8 +96,8 @@ describe("多镜 plan 入口 · 语义镜（动词交出来的那种形状）", 
           providerId: "apimart", modelId: "image-model", mode: "text_to_image", prompt: "海上日出",
         },
       }],
-    });
-    expect(shots![0].candidate).toMatchObject({ candidateId: "cand-1", modelId: "image-model" });
+    }))!;
+    expect(shots[0].candidate).toMatchObject({ candidateId: "cand-1", modelId: "image-model" });
   });
 });
 

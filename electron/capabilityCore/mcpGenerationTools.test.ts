@@ -326,6 +326,7 @@ describe("semantic MCP generation tools", () => {
       scriptText: "帮我做一个5分钟品牌视频",
       minimumShots: 2,
       targetDurationSeconds: 300,
+      durationRangeFor: expect.any(Function),
     });
     expect(created.operation.shots).toHaveLength(20);
     expect(created.operation.shots?.reduce((sum, shot) => sum + Number(shot.candidate.parameters.duration || 0), 0)).toBe(300);

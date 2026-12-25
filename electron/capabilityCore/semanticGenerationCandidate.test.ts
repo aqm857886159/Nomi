@@ -42,6 +42,22 @@ function parse(value: unknown): PlanCandidate {
 }
 
 describe("semantic generation candidate", () => {
+  it.each([
+    "Scene 1\nHours later, the storm clears.",
+    "镜头 1\n分屏展示城市",
+    "  SHOT 12  \r\nMinutes later, the sky brightens.",
+    "场景 2\n秒针开始转动",
+  ])("keeps standalone scene and shot numbers out of duration parsing: %s", (scriptText) => {
+    expect(requestedVideoDurationSeconds({ scriptText })).toBeUndefined();
+    expect(isLongFormGenerationRequest({ taskKind: "text_to_video", prompt: scriptText })).toBe(false);
+    expect(requestedVideoDurationSeconds({ scriptText: scriptText + "\nMake a 5\nminute video" })).toBe(300);
+  });
+
+  it("keeps ordinary wrapped units in a prompt", () => {
+    expect(requestedVideoDurationSeconds({ prompt: "Make a 5\nminute video" })).toBe(300);
+    expect(requestedVideoDurationSeconds({ prompt: "制作一个 5\n分钟视频" })).toBe(300);
+  });
+
   it("recognizes minute-scale video goals without confusing a five-second clip parameter", () => {
     expect(requestedVideoDurationSeconds({ prompt: "帮我做一个5分钟品牌视频", parameters: { duration: 5 } })).toBe(300);
     expect(isLongFormGenerationRequest({ prompt: "帮我做一个5分钟品牌视频", parameters: { duration: 5 } })).toBe(true);

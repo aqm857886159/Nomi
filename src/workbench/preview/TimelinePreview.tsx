@@ -8,8 +8,8 @@ import { useFloatingOutsideDismiss } from '../../design'
 import { useTimelineEditSession } from '../timeline/timelineGesture'
 import { selectCompositionQuality, selectCompositionResolution } from '../timeline/composition'
 import { useWorkbenchStore } from '../workbenchStore'
-import type { TimelineState } from '../timeline/timelineTypes'
-import { computeTimelineDuration, isTimelineBlank, resolveActiveClipsAtFrame, resolveActiveTextClipsAtFrame } from '../timeline/timelineMath'
+import type { TimelineClip, TimelineState } from '../timeline/timelineTypes'
+import { computeTimelineDuration, isTimelineBlank, resolveActiveClipsAtFrame, resolveActiveTextClipsAtFrame, toFiniteNonNegativeInteger } from '../timeline/timelineMath'
 import { timelineTimecodePrecise } from '../timeline/timelineTimecode'
 import { resolveTextBox, resolveOverlayTransform } from '../timeline/textLayout'
 import { resolveClipFraming } from '../timeline/clipFraming'
@@ -51,6 +51,36 @@ import {
   registerPreviewExportCancelHandler,
   usePreviewExportState,
 } from './previewExportRequest'
+
+type PreviewAudioTrackProps = {
+  clip: TimelineClip
+  playing: boolean
+  playheadFrame: number
+  fps: number
+  seekEpoch: number
+  volume: number
+  muted: boolean
+}
+
+function PreviewAudioTrack({ clip, playing, playheadFrame, fps, seekEpoch, volume, muted }: PreviewAudioTrackProps): JSX.Element | null {
+  const { audioRef, audioUrl } = usePreviewBgmPlayback(clip, { playing, playheadFrame, fps, seekEpoch })
+  if (!audioUrl) return null
+  return (
+    <PreviewAudioHost
+      ref={audioRef}
+      stageRole="visible"
+      clip={clip}
+      playing={playing}
+      playheadFrame={playheadFrame}
+      volume={volume}
+      muted={muted}
+      src={audioUrl}
+      preload="auto"
+      className="hidden"
+      aria-hidden="true"
+    />
+  )
+}
 
 type TimelinePreviewProps = {
   aspectRatio: PreviewAspectRatio
@@ -109,7 +139,17 @@ export default function TimelinePreview({
   const playable = usePlayableTimeline(timeline)
   const activeClips = React.useMemo(() => resolveActiveClipsAtFrame(playable, playheadFrame), [playable, playheadFrame])
   const imageClip = findClip(activeClips, 'image')
-  const audioClip = findClip(activeClips, 'audio')
+  const activeAudioSlots = React.useMemo(
+    () => {
+      const targetFrame = toFiniteNonNegativeInteger(playheadFrame, 0)
+      return playable.tracks
+        .filter((track) => track.type === 'audio')
+        .flatMap((track) => track.clips
+          .filter((clip) => clip.url && clip.startFrame <= targetFrame && targetFrame < clip.endFrame)
+          .map((clip, index) => ({ key: index === 0 ? track.id : `${track.id}:${index}`, clip })))
+    },
+    [playable.tracks, playheadFrame],
+  )
   const activeTransitions = React.useMemo(
     () => playable.transitions?.length ? resolveTimelineTransitionsAtFrame(playable, playheadFrame) : [],
     [playheadFrame, playable],
@@ -145,7 +185,6 @@ export default function TimelinePreview({
   const exportStageLabel = exportStageKey ? t(exportStageKey) : ''
   const stopPlayback = React.useCallback(() => setTimelinePlaying(false), [setTimelinePlaying])
   const resumePlayback = React.useCallback(() => setTimelinePlaying(true), [setTimelinePlaying])
-  const { audioRef, audioUrl } = usePreviewBgmPlayback(audioClip, { playing, playheadFrame, fps, seekEpoch })
 
   // 全屏态跟随：用 fullscreenchange 同步图标，避免 document.fullscreenElement 在渲染期不反应。
   React.useEffect(() => {
@@ -422,21 +461,18 @@ export default function TimelinePreview({
           onPlaybackResume={resumePlayback}
           renderPlaybackFailure={raw => <SurfaceFailure surface="playback" raw={raw} />}
         />
-        {audioUrl ? (
-          <PreviewAudioHost
-            ref={audioRef}
-            stageRole="visible"
-            clip={audioClip}
+        {activeAudioSlots.map(({ key, clip }) => (
+          <PreviewAudioTrack
+            key={key}
+            clip={clip}
             playing={playing}
             playheadFrame={playheadFrame}
+            fps={fps}
+            seekEpoch={seekEpoch}
             volume={volume}
             muted={muted}
-            src={audioUrl}
-            preload="auto"
-            className="hidden"
-            aria-hidden="true"
           />
-        ) : null}
+        ))}
         {/* 文字叠加层（字幕/标题卡）：z 在媒体之上；容器不拦事件，仅文本框可点选/编辑。 */}
         {stageSize && activeTextClips.length > 0 ? (
           <div className="workbench-preview-player__text-layer absolute inset-0 z-[3] pointer-events-none" aria-hidden="false">

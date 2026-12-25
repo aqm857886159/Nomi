@@ -3,7 +3,7 @@ import type { GenerationHandOver, GenerationPresentation, ProductionRun } from '
 import type { ToolReceipt, V4FlowItem } from '../v4/agentPanelV4Types'
 import { scopeFactsOf } from '../../generationCanvas/runner/generationScopeFacts'
 import type { GenerationCanvasNode, GenerationNodeStatus } from '../../generationCanvas/model/generationCanvasTypes'
-import { flowWithReceipts, flowItemGenerations, receiptLine, receiptShotNodeIds, receiptShots } from './generationReceiptFacts'
+import { flowWithReceipts, flowItemGenerations, receiptLine, receiptNodeForLine, receiptShotNodeIds, receiptShots } from './generationReceiptFacts'
 
 const NOW = '2026-10-24T00:00:00.000Z'
 
@@ -91,6 +91,42 @@ describe('receiptShotNodeIds：收据下挂哪几镜', () => {
     expect(receiptShots({ a: single }, 'op-1')).toEqual([{ nodeId: undefined, detached: true }])
     expect(receiptLine(receiptShots({ a: single }, 'op-1').map(() => undefined))).toMatchObject({
       phase: 'incomplete', total: 1, completed: 0, failed: 0,
+    })
+  })
+
+  it('受理前失败的镜头（not_sent）仍会出现在 receiptShots 中供对话收据露出来，且 receiptShotNodeIds 维持不挂', () => {
+    const runs = {
+      a: run({
+        shotIds: ['s1', 's2'],
+        openedAt: NOW,
+        fromGate: 0,
+        handOvers: [handOver('s1', 'not_sent'), handOver('s2', 'accepted')],
+        closed,
+      }),
+    }
+    const shots = receiptShots(runs, 'op-1')
+    expect(shots).toEqual([
+      { nodeId: 'node-s1', detached: false, failedBeforeSending: true },
+      { nodeId: 'node-s2', detached: false },
+    ])
+    expect(receiptShotNodeIds(runs, 'op-1')).toEqual(['node-s2'])
+
+    const idleImage = { kind: 'image', status: 'idle' } as const
+    const doneImage = { kind: 'image', status: 'success' } as const
+    expect(receiptLine([receiptNodeForLine(shots[0]!, idleImage, false)])).toMatchObject({
+      unit: 'image', phase: 'failed', total: 1, completed: 0, failed: 1,
+    })
+    expect(receiptLine([
+      receiptNodeForLine(shots[0]!, idleImage, false),
+      receiptNodeForLine(shots[1]!, doneImage, false),
+    ])).toMatchObject({
+      unit: 'image', phase: 'partial', total: 2, completed: 1, failed: 1,
+    })
+    expect(receiptLine([receiptNodeForLine(shots[0]!, idleImage, true)])).toMatchObject({
+      unit: 'image', phase: 'generating', total: 1, completed: 0, failed: 0,
+    })
+    expect(receiptLine([receiptNodeForLine(shots[0]!, doneImage, false)])).toMatchObject({
+      unit: 'image', phase: 'generated', total: 1, completed: 1, failed: 0,
     })
   })
 })

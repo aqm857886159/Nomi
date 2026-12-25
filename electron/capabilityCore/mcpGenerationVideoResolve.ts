@@ -18,7 +18,8 @@ import { effectiveVideoModes, videoVariantIdsOf } from "../shared/videoCapabilit
 import { canonicalArchetypeVariantId, resolveArchetypeVariant } from "../shared/modelArchetypes/variantResolution";
 import { modeTransportFor } from "../shared/videoCapabilities/modeTransport";
 import type { ArchetypeMode } from "../shared/videoCapabilities/types";
-import { validateModeConstraints } from "../shared/videoCapabilities/crossFieldConstraints";
+import { constrainParameterControls, validateModeConstraints } from "../shared/videoCapabilities/crossFieldConstraints";
+import { modeDurationRange, type ParamRange } from "../shared/videoCapabilities/paramConstraints";
 import { modeForInputs, modesInTask, slotCountsForMode, statedMode } from "../shared/modelArchetypes/modeForInputs";
 import { effectiveModeParams, modeWhenUnrecorded } from "../shared/modelArchetypes/modeParams";
 import { resolveModelArchetype, type ModelArchetype } from "../shared/modelArchetypes";
@@ -28,7 +29,7 @@ import { aspectRatioControlsOf, aspectRatioParameter, deriveVideoAspectDefault, 
 import type { ResolveAssetReferenceIdentity } from "./semanticGenerationCandidate";
 import { projectSemanticAspectRatio } from "./semanticAspectRatio";
 import { admitAuthoredDuration, admitAuthoredDurationWithAdjustment, type DraftParameterAdjustment } from "./generationAuthoredDuration";
-import { paramSeconds } from "../shared/videoCapabilities/paramValue";
+import { admitNumber, paramSeconds } from "../shared/videoCapabilities/paramValue";
 
 const CAMERA_INTENTS = new Set<NonNullable<VideoGenerationRecommendationInput["cameraIntent"]>>([
   "locked", "pan", "tilt", "dolly", "orbit", "handheld", "path",
@@ -303,6 +304,29 @@ function archetypeAndModeFor(
   const mode = archetype && (modeId ? statedMode(archetype, modeId)
     : modeWhenUnrecorded(archetype, candidate.mode, candidate.providerId));
   return archetype && mode ? { archetype, mode } : null;
+}
+
+/** Use the same mode as admission, including options restricted by resolution or reference slots. */
+export function storyboardDurationRange(
+  candidate: PlanCandidate,
+  registry: ParameterSchemaRegistry,
+  candidates: readonly VideoModelCandidate[] | undefined,
+): ParamRange | undefined {
+  const normalized = normalizeVideoCandidate(candidate, candidates);
+  const resolved = archetypeAndModeFor(normalized, candidates);
+  if (resolved) {
+    const { mode } = resolved;
+    const counts = slotCountsForMode(mode, referenceDemandsForCandidate(normalized.references));
+    const params = constrainParameterControls(mode.params, normalized.parameters, counts);
+    return modeDurationRange({ ...mode, params }) ?? undefined;
+  }
+  // Registry-only models can declare the legacy durationSeconds key.
+  const schema = acceptedParameterSchema(normalized, registry, candidates);
+  const field = schema?.duration ?? schema?.durationSeconds;
+  const values = field?.enum?.map(admitNumber).filter((n): n is number => n !== undefined && n > 0);
+  if (values?.length) return { min: Math.min(...values), max: Math.max(...values), enum: values };
+  if (field?.min !== undefined && field.max !== undefined) return { min: field.min, max: field.max };
+  return undefined;
 }
 
 /**
