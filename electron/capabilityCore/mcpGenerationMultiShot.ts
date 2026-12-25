@@ -26,6 +26,7 @@ import {
   type SemanticGenerationCandidateDeps,
 } from "./semanticGenerationCandidate";
 import type { ShotPrice } from "../productionRun/shotPricing";
+import type { ParamRange } from "../shared/videoCapabilities/paramConstraints";
 import type { ResolvedModelName } from "../shared/agentCapabilities/modelHandle";
 
 /**
@@ -82,11 +83,36 @@ export type StoryboardShotDraft = Readonly<{
   references?: ReadonlyArray<{ assetId: string; contentHash: string; version: number; kind?: "image" | "video" | "audio"; role?: "character" | "first_frame" | "last_frame" | "reference" | "audio" }>;
 }>;
 
+export type StoryboardPlanInput = Readonly<{
+  projectId: string;
+  scriptText: string;
+  startSegment?: number;
+  minimumShots?: number;
+  /** Only planners inheriting the request's model need to look up its clip limits. */
+  durationRangeFor?: (prompt: string) => ParamRange | undefined;
+  targetDurationSeconds?: number;
+}>;
+
+/** One-based inclusive positions after sentence and long-paragraph splitting. */
+export type ScriptBatch = Readonly<{
+  startSegment: number;
+  endSegment: number;
+  totalSegments: number;
+  durationSeconds?: number;
+} & ({ hasMore: true; nextStartSegment: number } | { hasMore: false; nextStartSegment: null })>;
+
 export type StoryboardPlanResult = Readonly<{
   shots: ReadonlyArray<StoryboardShotDraft>;
+  scriptBatch?: ScriptBatch;
   /** Echo the requested total when the planner was given one. */
   targetDurationSeconds?: number;
 }>;
+
+export type ResolvedDraftShots = {
+  shots: GenerationOperationDraftShot[];
+  scriptBatch?: ScriptBatch;
+  targetDurationSeconds?: number;
+};
 
 const SHOT_ROLES = new Set(["anchor", "shot"]);
 
@@ -236,16 +262,10 @@ type StoryboardSemanticDeps = Pick<SemanticGenerationCandidateDeps, "defaultMode
 export type MultiShotHelperDeps = {
   /** `resolve` 是密封期用的；`snapshot` 是语义合成期用的（缺省即不做目录兜底）。 */
   registry: Pick<ModuleRegistry, "resolve"> & Partial<Pick<ModuleRegistry, "snapshot">>;
-  planStoryboard?: (input: {
-    projectId: string;
-    scriptText: string;
-    /** Present when a natural-language goal was promoted to a long-form plan. */
-    minimumShots?: number;
-    /** Total duration parsed from the user's goal, when it was explicit. */
-    targetDurationSeconds?: number;
-  }) => StoryboardPlanResult | Promise<StoryboardPlanResult>;
+  planStoryboard?: (input: StoryboardPlanInput) => StoryboardPlanResult | Promise<StoryboardPlanResult>;
   parsers: MultiShotCandidateParsers;
   normalizeVideoCandidate: (candidate: PlanCandidate) => PlanCandidate;
+  storyboardDurationRange?: (candidate: PlanCandidate) => ParamRange | undefined;
   /**
    * 编译一份执行合同。**故意不在这里自己调 `compileExecutionContract`**：参数表（含
    * `videoCompileOptions` 给的变体清单）与提示词投影必须和 preview／gate_request 那两次逐字一致，
@@ -325,9 +345,17 @@ export function createMultiShotCreateHelpers(deps: MultiShotHelperDeps) {
     params: Record<string, unknown>,
     registry: MultiShotHelperDeps["registry"] = deps.registry,
     noteResolvedModelName?: (entry: ResolvedModelName) => void,
-  ): Promise<GenerationOperationDraftShot[] | undefined> => {
+  ): Promise<ResolvedDraftShots | undefined> => {
     const semantic = semanticDeps(projectId, registry, noteResolvedModelName);
     let shots: GenerationOperationDraftShot[];
+    let scriptBatch: ScriptBatch | undefined;
+    let targetDurationSeconds: number | undefined;
+    const { startSegment } = params;
+    const longForm = !Array.isArray(params.shots) && typeof params.scriptText !== "string" && isLongFormGenerationRequest(params);
+    const planScript = typeof params.scriptText === "string" || longForm;
+    if (startSegment !== undefined && (typeof startSegment !== "number" || !planScript || Array.isArray(params.shots))) {
+      refuseArgument("startSegment is a one-based script position. Use it with the original script or long-form prompt.");
+    }
     if (Array.isArray(params.shots)) {
       if (params.shots.length === 0) refuseArgument("多镜生成需要至少一个镜头");
       const ids = hostAssignedSubjectIds(params.shots);
@@ -351,8 +379,8 @@ export function createMultiShotCreateHelpers(deps: MultiShotHelperDeps) {
           .join("; ");
         refuseArgument(`${failures.length} shots failed validation (nothing was saved — fix all listed shots in one call): ${detail}`);
       }
-      return shots;
-    } else if (typeof params.scriptText === "string" || isLongFormGenerationRequest(params)) {
+      return { shots };
+    } else if (planScript) {
       // A minute-scale natural-language request must not silently collapse to
       // one provider clip. Promote it to the same storyboard seam as an
       // explicit scriptText request; the planner is still the sole owner of
@@ -362,27 +390,7 @@ export function createMultiShotCreateHelpers(deps: MultiShotHelperDeps) {
         : typeof params.prompt === "string" ? params.prompt.trim() : "";
       if (!scriptText) refuseArgument("剧本文本为空，无法拟镜");
       if (!deps.planStoryboard) refuseArgument("当前未启用「剧本自动拟镜」，请改为直接提供逐镜计划（shots）");
-      const longForm = typeof params.scriptText !== "string" && isLongFormGenerationRequest(params);
-      const targetDurationSeconds = requestedVideoDurationSeconds(params);
-      const board = await deps.planStoryboard({
-        projectId,
-        scriptText,
-        ...(longForm ? { minimumShots: 2 } : {}),
-        ...(targetDurationSeconds !== undefined ? { targetDurationSeconds } : {}),
-      });
-      if (!board || !Array.isArray(board.shots) || board.shots.length === 0) refuseArgument("拟镜没有产出任何镜头，请检查剧本内容");
-      if (longForm && board.shots.length < 2) {
-        refuseArgument("长视频请求必须先拆成至少两个镜头；请让 Agent 重新拟定剧本和分镜");
-      }
-      if (targetDurationSeconds !== undefined) {
-        const durations = board.shots
-          .filter((shot) => shot.role !== "anchor" && shot.included !== false)
-          .map((shot) => shot.durationSeconds ?? shot.parameters?.duration ?? shot.parameters?.durationSeconds);
-        const plannedDuration = durations.reduce((sum, value) => sum + (typeof value === "number" && Number.isFinite(value) && value > 0 ? value : 0), 0);
-        if (durations.length === 0 || durations.some((value) => typeof value !== "number" || !Number.isFinite(value) || value <= 0) || plannedDuration < targetDurationSeconds) {
-          refuseArgument(`拟镜未覆盖目标时长 ${targetDurationSeconds} 秒；每个视频镜头必须带有效 duration`);
-        }
-      }
+      targetDurationSeconds = requestedVideoDurationSeconds(params);
       // A natural-language multi-shot request can still carry the same model,
       // mode, references, and parameter choices as an explicit candidate. Keep
       // those user choices when expanding the request into shot drafts; the
@@ -411,9 +419,8 @@ export function createMultiShotCreateHelpers(deps: MultiShotHelperDeps) {
       const inheritedParameters = targetDurationSeconds === undefined
         ? sharedParameters
         : Object.fromEntries(Object.entries(sharedParameters).filter(([key]) => key !== "duration" && key !== "durationSeconds"));
-      const ids = hostAssignedSubjectIds(board.shots);
-      shots = board.shots.map((shot, index) => {
-        const hasReferences = (shot.references ?? sharedReferences)?.length > 0;
+      const buildShot = (shot: StoryboardShotDraft, index: number, id: string, source: StoryboardSemanticDeps) => {
+        const hasReferences = ((shot.references ?? sharedReferences)?.length ?? 0) > 0;
         const requestedTaskKind = typeof params.taskKind === "string" ? params.taskKind.trim() : "";
         const taskKind: GenerationDefaultTaskKind = shot.role === "anchor"
           ? "text_to_image"
@@ -428,8 +435,27 @@ export function createMultiShotCreateHelpers(deps: MultiShotHelperDeps) {
             : {}),
           ...(shot.references === undefined && sharedReferences !== undefined ? { references: sharedReferences } : {}),
         } as StoryboardShotDraft;
-        return draftShotFromStoryboard(inherited, index, ids[index], taskKind, deps.parsers, semantic);
+        return draftShotFromStoryboard(inherited, index, id, taskKind, deps.parsers, source);
+      };
+      // Resolve the inherited model with the actual task, references and variant.
+      // Only persisted shots should emit name-resolution receipts.
+      const durationRangeFor = (prompt: string) => deps.storyboardDurationRange?.(
+        buildShot({ prompt }, 0, "shot-1", semanticDeps(projectId, registry, undefined)).candidate,
+      );
+      const board = await deps.planStoryboard({
+        projectId,
+        scriptText,
+        ...(startSegment !== undefined ? { startSegment } : {}),
+        ...(longForm ? { minimumShots: 2 } : {}),
+        ...(targetDurationSeconds !== undefined ? { targetDurationSeconds, durationRangeFor } : {}),
       });
+      if (!board || !Array.isArray(board.shots) || board.shots.length === 0) refuseArgument("拟镜没有产出任何镜头，请检查剧本内容");
+      scriptBatch = board.scriptBatch;
+      if (longForm && board.shots.length < 2 && (scriptBatch?.startSegment ?? 1) === 1) {
+        refuseArgument("长视频请求必须先拆成至少两个镜头；请让 Agent 重新拟定剧本和分镜");
+      }
+      const ids = hostAssignedSubjectIds(board.shots);
+      shots = board.shots.map((shot, index) => buildShot(shot, index, ids[index]!, semantic));
     } else {
       return undefined;
     }
@@ -443,7 +469,7 @@ export function createMultiShotCreateHelpers(deps: MultiShotHelperDeps) {
     // 2026-09-22：原来这里拒绝「只有形象参考」的计划。拦的理由是投影管道（报价行按「非锚」筛），
     // 不是领域——锚本身有候选、有价，present/seal 的范围本来就含它。「先建参考卡、再补镜头」是正常路径
     // （用户 2026-09-21 亲自点名过这条报错）。放行；镜头补在**同一份**方案上（`extend`），不是再建一份。
-    return shots;
+    return { shots, scriptBatch, targetDurationSeconds };
   };
 
   /**

@@ -39,6 +39,8 @@ const SCANNED = [
 const NOT_A_MODEL_REFUSAL: ReadonlyMap<string, string> = new Map([
   ['storyboard_renderer_required', '宿主状态：分镜渲染层没接上。模型改不了，也不该知道我们内部接没接上。'],
   ['storyboard_design_save_rejected', '协议收据不符：渲染层回的存盘回执和我们发的对不上。这是我们两侧的账，不是模型的入参。'],
+  ['storyboard_design_read_rejected', '协议收据不符：渲染层回的分镜快照和请求的方案号对不上。这是我们两侧的账，不是模型的入参。'],
+  ['storyboard_document_required', '宿主状态：文稿方案缺绑定文档号，无法扩展分镜。模型没有可改的字段。'],
   ['storyboard_presentation_receipt_mismatch', '同上，展示回执那一半。'],
   ['storyboard_reference_preview_unavailable', '宿主状态：参考图预览这一刻拿不到。模型没有可改的字段。'],
   ['A verified project lease is required', '程序员错误：装配时没把租约递进来。模型无从参与。'],
