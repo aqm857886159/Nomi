@@ -9,39 +9,19 @@ import type { TimelineClip } from './timelineTypes'
 import { toggleTimelinePlayback } from './useTimelinePlaybackClock'
 
 export type TimelineShortcutAction =
-  | { type: 'toggle-playback' }
-  | { type: 'exit-split-mode' }
-  | { type: 'set-split-mode'; on: boolean }
-  | { type: 'step'; frames: number }
-  | { type: 'jump'; to: CutTarget }
-  | { type: 'select'; which: 'all' | 'left' | 'right' }
-  | { type: 'split-at-playhead' }
-  | { type: 'split-primary' }
-  | { type: 'duplicate-selection' }
-  | { type: 'nudge-selection'; delta: -1 | 1 }
-  | { type: 'remove-selection' }
-  | { type: 'remove-keep-gap' }
-  | { type: 'cut-side'; side: 'left' | 'right' }
-  | { type: 'toggle-snap' }
-  | { type: 'zoom'; direction: 'in' | 'out' | 'fit' }
-  | { type: 'export' }
-  | { type: 'fullscreen' }
+  | { type: 'toggle-playback' } | { type: 'exit-split-mode' } | { type: 'set-split-mode'; on: boolean }
+  | { type: 'step'; frames: number } | { type: 'jump'; to: CutTarget } | { type: 'select'; which: 'all' | 'left' | 'right' }
+  | { type: 'split-at-playhead' } | { type: 'split-primary' } | { type: 'duplicate-selection' }
+  | { type: 'nudge-selection'; delta: -1 | 1 } | { type: 'remove-selection' } | { type: 'remove-keep-gap' }
+  | { type: 'cut-side'; side: 'left' | 'right' } | { type: 'toggle-snap' } | { type: 'zoom'; direction: 'in' | 'out' | 'fit' }
+  | { type: 'export' } | { type: 'fullscreen' }
 
 export type CutTarget = 'previous' | 'next' | 'start' | 'end'
 
-export type TimelineShortcutInput = {
-  key: string
-  code?: string
-  metaKey?: boolean
-  ctrlKey?: boolean
-  shiftKey?: boolean
-  altKey?: boolean
-}
+export type TimelineShortcutInput = { key: string; code?: string; metaKey?: boolean; ctrlKey?: boolean; shiftKey?: boolean; altKey?: boolean }
 
 export type TimelineShortcutContext = {
-  hasSelection: boolean
-  hasPrimaryClip: boolean
-  splitMode: boolean
+  hasSelection: boolean; hasPrimaryClip: boolean; splitMode: boolean
   /** 这一面有播放器（预览页）。画布页的空格归平移画布。 */
   hasPlayer: boolean
 }
@@ -131,8 +111,7 @@ export function resolveTimelineShortcut(input: TimelineShortcutInput, context: S
 }
 
 const KEY_GLYPHS: Record<string, string> = {
-  arrowleft: '←', arrowright: '→', arrowup: '↑', arrowdown: '↓', space: 'Space', home: 'Home', end: 'End',
-  backspace: '⌫', escape: 'Esc', '-': '−', '=': '＋', 'shift+<': '<', 'shift+>': '>',
+  arrowleft: '←', arrowright: '→', arrowup: '↑', arrowdown: '↓', space: 'Space', home: 'Home', end: 'End', backspace: '⌫', escape: 'Esc', '-': '−', '=': '＋', 'shift+<': '<', 'shift+>': '>',
 }
 
 function chordLabel(chord: string, platform: string): string {
@@ -146,8 +125,7 @@ function chordLabel(chord: string, platform: string): string {
 
 /** 某一行的键名，如 `⇧Z / 0`。 */
 export function timelineKeyLabel(row: string, platform: string = navigator.platform): string {
-  return BINDINGS.filter((binding) => binding.row === row && binding.keys[0] !== 'escape')
-    .flatMap((binding) => binding.keys).map((chord) => chordLabel(chord, platform)).join(' / ')
+  return BINDINGS.filter((binding) => binding.row === row && binding.keys[0] !== 'escape').flatMap((binding) => binding.keys).map((chord) => chordLabel(chord, platform)).join(' / ')
 }
 
 export const TIMELINE_SHORTCUT_ROWS: readonly string[] = [...new Set(BINDINGS.map((binding) => binding.row))]
@@ -157,17 +135,8 @@ export function isTimelineShortcutsHelpKey(input: { key: string; shiftKey?: bool
   return input.key === '?' || (input.key === '/' && Boolean(input.shiftKey))
 }
 
-/**
- * `surface`：发起这次认领的那一面的根元素（带 data-shortcut-surface）。看不见的面、或同屏另一面刚被
- * 按过时不认领——否则 keep-alive 的时间轴会吃掉画布上的 ⌘Z / Delete（见 ../shortcutSurface.ts）。
- * `onAction` 返回 false = 这一面不接这个动作，键原样放过。
- */
-export function dispatchTimelineShortcut(
-  event: KeyboardEvent,
-  context: TimelineShortcutContext,
-  onAction: (action: TimelineShortcutAction) => boolean | void,
-  surface: Element | null,
-): boolean {
+/** `surface`：发起认领的根元素（带 data-shortcut-surface），避免 keep-alive 时间轴吃掉画布按键（见 ../shortcutSurface.ts）；`onAction` 返回 false 表示不接。 */
+export function dispatchTimelineShortcut(event: KeyboardEvent, context: TimelineShortcutContext, onAction: (action: TimelineShortcutAction) => boolean | void, surface: Element | null): boolean {
   if (event.defaultPrevented || isShortcutTextTarget(event.target)) return false
   if (!shortcutSurfaceMayHandle(surface)) return false
   const action = resolveTimelineShortcut(event, { ...context, inEditingArea: pressedInEditingArea(surface) })
@@ -261,9 +230,7 @@ export function executeTimelinePanelShortcutAction(action: TimelineShortcutActio
     case 'jump': store.setTimelinePlayhead(cutFrame(clips, playheadFrame, action.to, computeTimelineDuration(timeline))); break
     case 'select': {
       const everything: Span[] = showsCaptions ? [...clips, ...timeline.textClips] : clips
-      store.setTimelineSelection(everything
-        .filter((clip) => action.which === 'all' || (action.which === 'left' ? clip.startFrame < playheadFrame : clip.endFrame > playheadFrame))
-        .map((clip) => clip.id))
+      store.setTimelineSelection(everything.filter((clip) => action.which === 'all' || (action.which === 'left' ? clip.startFrame < playheadFrame : clip.endFrame > playheadFrame)).map((clip) => clip.id))
       break
     }
     case 'split-at-playhead': {

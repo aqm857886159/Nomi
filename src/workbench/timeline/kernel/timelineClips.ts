@@ -7,17 +7,11 @@ import { freeId, isFrame, isInteger, type TimelineDiagnostic } from './timelineI
 
 // 操作规则共用的几步：找到那一段，找不到就拒绝并说清有哪些；换掉一段；改它露出来的范围。
 
-/**
- * 规则手里的每样东西都带着「文件里的原样」这一格。在原来的对象上改，它自然跟着；照字段另拼一个，编译不过。
- * 真是新来的东西，只从 bringIn 进来。
- */
+/** 规则手里的每样东西都带着「文件里的原样」这一格；照字段另拼会编译不过，新来的只从 bringIn 进来。 */
 export type Kept<T> = T & { unseen: Record<string, unknown> | undefined }
 type TrackOf<C> = Omit<TimelineTrack, 'clips'> & { clips: C[] }
 export type KeptTimeline = Omit<TimelineState, 'tracks' | 'textClips' | 'transitions' | 'unseen'> & {
-  tracks: TrackOf<Kept<TimelineClip>>[]
-  textClips: Kept<TimelineTextClip>[]
-  transitions?: Kept<TimelineTransition>[]
-  unseen: TimelineState['unseen']
+  tracks: TrackOf<Kept<TimelineClip>>[]; textClips: Kept<TimelineTextClip>[]; transitions?: Kept<TimelineTransition>[]; unseen: TimelineState['unseen']
 }
 export type KeptShots = Omit<ShotsChanged, 'after'> & { after: KeptTimeline }
 export const bringIn = <T extends TimelineClip | TimelineTextClip | TimelineTransition>(item: T) => item as Kept<T>
@@ -61,17 +55,8 @@ export function requireDelta(value: number): void {
 export const withTrackClips = (timeline: KeptTimeline, trackId: string, clips: Kept<TimelineClip>[]): KeptTimeline =>
   ({ ...timeline, tracks: timeline.tracks.map((track) => track.id === trackId ? { ...track, clips } : track) })
 
-/**
- * 音频放在目标起点不改：先试原轨/指定轨，再试其余空闲音轨，都占着就新开一条音轨。
- * place 与 paste 共用这一份规则，避免粘贴把配音滑离镜头或盖住 BGM。
- */
-export function placeAudioClip(
-  timeline: KeptTimeline,
-  clip: Kept<TimelineClip>,
-  startFrame: number,
-  preferredTrackId?: string,
-  path = 'operation.clips',
-): KeptTimeline {
+/** 音频放在目标起点不改：先试原轨/指定轨，再试其余空闲音轨，都占着就新开音轨（place 与 paste 共用）。 */
+export function placeAudioClip(timeline: KeptTimeline, clip: Kept<TimelineClip>, startFrame: number, preferredTrackId?: string, path = 'operation.clips'): KeptTimeline {
   const duration = clip.endFrame - clip.startFrame
   const added = withClipStartFrame(clip, startFrame)
   const audioTracks = timeline.tracks.filter((track) => track.type === 'audio' && trackAccepts(track, 'audio'))
@@ -101,10 +86,6 @@ export const without = <T>(items: T[], drop: (item: T, index: number) => boolean
 /** 改一段露出来的范围。素材总长不变，藏起来的头尾跟着记账；淡入淡出收进新长度里。 */
 export function withVisibleRange<C extends TimelineClip>(clip: C, startFrame: number, endFrame: number): C {
   const range = { startFrame, endFrame, ...(clip.audio ? { audio: resolveClipAudio(clip.audio, endFrame - startFrame) } : {}) }
-  return clip.type === 'image' ? { ...clip, ...range, frameCount: endFrame - startFrame } : {
-    ...clip,
-    ...range,
-    offsetStartFrame: Math.max(0, clip.offsetStartFrame + startFrame - clip.startFrame),
-    offsetEndFrame: Math.max(0, clip.offsetEndFrame + clip.endFrame - endFrame),
-  }
+  return clip.type === 'image' ? { ...clip, ...range, frameCount: endFrame - startFrame }
+    : { ...clip, ...range, offsetStartFrame: Math.max(0, clip.offsetStartFrame + startFrame - clip.startFrame), offsetEndFrame: Math.max(0, clip.offsetEndFrame + clip.endFrame - endFrame) }
 }

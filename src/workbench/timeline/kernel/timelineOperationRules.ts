@@ -34,9 +34,7 @@ type HostOperations = {
   replace: { clipId: string } & ({ clip: TimelineClip; /** 画布上重新生成的结果：一定换上，放多长见 RULES.replace。 */ regenerated?: true } | { sourceStartFrame: number })
 }
 type TimelineOperationKind = ModelTimelineOperation['kind'] | keyof HostOperations
-type OperationOf<K extends TimelineOperationKind> = K extends keyof HostOperations
-  ? { kind: K } & HostOperations[K]
-  : Extract<ModelTimelineOperation, { kind: K }>
+type OperationOf<K extends TimelineOperationKind> = K extends keyof HostOperations ? { kind: K } & HostOperations[K] : Extract<ModelTimelineOperation, { kind: K }>
 export type TimelineOperation = { [K in TimelineOperationKind]: OperationOf<K> }[TimelineOperationKind]
 
 /** 镜头挪了位置或长短的操作交回 ShotsChanged，别的轨统一在 applyOperationRule 里跟；其余操作直接交回时间轴。换素材（replace）也直接交回：只许动那一镜自己。 */
@@ -96,16 +94,11 @@ function applyTextLayout(timeline: KeptTimeline, id: string, { position, scale, 
   return { ...timeline, textClips }
 }
 
-/**
- * 字幕改时间。长短不变，或者新旧位置不挨着 = 整条挪走：被占就滑到最近的空位。
- * 其余 = 改长短（「对齐到所在镜头」两头一起改）：哪一头碰到相邻字幕，哪一头停住。
- */
+/** 字幕改时间：长短不变或新旧不挨着 = 整条挪走（被占滑到空位）；其余 = 改长短，碰到相邻字幕停住。 */
 function retimeText(timeline: KeptTimeline, clip: TimelineTextClip, startFrame: number, endFrame: number): KeptTimeline {
   const others = timeline.textClips.filter((item) => item.id !== clip.id)
   const sameLength = endFrame - startFrame === clip.endFrame - clip.startFrame
-  if (sameLength || endFrame <= clip.startFrame || startFrame >= clip.endFrame) {
-    return withTextClip(timeline, clip.id, freeTextSpan(others, startFrame, endFrame))
-  }
+  if (sameLength || endFrame <= clip.startFrame || startFrame >= clip.endFrame) return withTextClip(timeline, clip.id, freeTextSpan(others, startFrame, endFrame))
   const previousEnd = lastEndOf(others.filter((item) => item.startFrame < clip.startFrame))
   const nextStart = others.reduce((start, item) => item.startFrame >= clip.startFrame ? Math.min(start, item.startFrame) : start, Number.MAX_SAFE_INTEGER)
   return withTextClip(timeline, clip.id, { startFrame: Math.max(startFrame, Math.min(clip.startFrame, previousEnd)), endFrame: Math.min(endFrame, Math.max(clip.endFrame, nextStart)) })
@@ -176,8 +169,7 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
     const missing = [...ids].filter((id) => !had.has(id))
     if (missing.length > 0) refuse('clip_not_found', 'operation.clipIds', `Clip not found: ${missing.join(', ')}. ${listed(itemsOf(timeline))}`)
     const after = {
-      ...timeline,
-      tracks: timeline.tracks.map((track) => ({ ...track, clips: without(track.clips, (clip) => ids.has(clip.id)) })),
+      ...timeline, tracks: timeline.tracks.map((track) => ({ ...track, clips: without(track.clips, (clip) => ids.has(clip.id)) })),
       textClips: without(timeline.textClips, (clip) => ids.has(clip.id)),
       transitions: timeline.transitions && without(timeline.transitions, (item) => ids.has(item.fromClipId) || ids.has(item.toClipId)),
     }
@@ -207,10 +199,8 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
     // 淡入归前半、淡出归后半，切口处两边都不带。
     const left = withVisibleRange(clip.audio ? { ...clip, audio: { ...clip.audio, fadeOutFrames: 0 } } : clip, clip.startFrame, atFrame)
     const right = withVisibleRange(clip.audio ? { ...clip, audio: { ...clip.audio, fadeInFrames: 0 } } : clip, atFrame, clip.endFrame)
-    return {
-      ...withTrackClips(timeline, track.id, [...track.clips.filter((item) => item !== clip), left, { ...right, id: rightId }]),
-      transitions: timeline.transitions?.map((item) => item.fromClipId === clipId ? { ...item, fromClipId: rightId } : item),
-    }
+    return { ...withTrackClips(timeline, track.id, [...track.clips.filter((item) => item !== clip), left, { ...right, id: rightId }]),
+      transitions: timeline.transitions?.map((item) => item.fromClipId === clipId ? { ...item, fromClipId: rightId } : item) }
   },
 
   /** 裁一头。ripple = 后面的镜头跟着合拢或让开，这一段的开头不动；不写就只动这一段，停在邻居跟前。 */
@@ -252,13 +242,7 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
     const endFrame = clip.startFrame + duration
     const next = track.clips[index + 1]
     if (next && endFrame > next.startFrame && endFrame > clip.endFrame) refuse('source_window_overlap', 'operation.sourceEndFrame', `${duration} frames from ${clip.startFrame} would cover ${next.id}`, Math.max(clip.endFrame, next.startFrame) - clip.startFrame)
-    const after = withClip(timeline, at, {
-      ...clip,
-      endFrame,
-      offsetStartFrame: sourceStartFrame,
-      offsetEndFrame: clip.frameCount - sourceEndFrame,
-      ...(clip.audio ? { audio: resolveClipAudio(clip.audio, duration) } : {}),
-    })
+    const after = withClip(timeline, at, { ...clip, endFrame, offsetStartFrame: sourceStartFrame, offsetEndFrame: clip.frameCount - sourceEndFrame, ...(clip.audio ? { audio: resolveClipAudio(clip.audio, duration) } : {}) })
     return { after, resized: true }
   },
 
@@ -328,9 +312,7 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
     if (clip.type === 'image') refuse('clip_audio_unsupported', 'operation.audio', `${clipId} is a still picture and has no sound`)
     const { gainDb, fadeInFrames, fadeOutFrames } = audio
     const durationFrames = clip.endFrame - clip.startFrame
-    if (gainDb !== undefined && (!Number.isFinite(gainDb) || gainDb < MIN_CLIP_GAIN_DB || gainDb > MAX_CLIP_GAIN_DB)) {
-      refuse('clip_audio_gain_invalid', 'operation.audio.gainDb', `gainDb ${gainDb} is out of range`, MIN_CLIP_GAIN_DB, MAX_CLIP_GAIN_DB)
-    }
+    if (gainDb !== undefined && (!Number.isFinite(gainDb) || gainDb < MIN_CLIP_GAIN_DB || gainDb > MAX_CLIP_GAIN_DB)) refuse('clip_audio_gain_invalid', 'operation.audio.gainDb', `gainDb ${gainDb} is out of range`, MIN_CLIP_GAIN_DB, MAX_CLIP_GAIN_DB)
     for (const [field, frames] of Object.entries({ fadeInFrames, fadeOutFrames })) {
       if (frames !== undefined && (!isFrame(frames) || frames > durationFrames)) refuse('clip_audio_fade_invalid', `operation.audio.${field}`, `${field} ${frames} does not fit ${clipId}, which is ${durationFrames} frames long`, durationFrames)
     }
@@ -350,10 +332,7 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
     return paste(timeline, clipboard, atFrame, notes)
   },
 
-  /**
-   * 编号是一个选区。镜头挪了，名下字幕跟着走，点了名也只走这一次；其余点了名的字幕挪同样的量。
-   * 只选字幕时往左到 0 为止；混着选时，最靠左的那句到 0，整个选区一起停。
-   */
+  /** 编号是一个选区：镜头挪了，名下字幕跟着且只走一次；其余字幕同量。只选字幕左停 0；混选最左句到 0 则整组停。 */
   shift(timeline, { clipIds, deltaFrame }, notes) {
     requireDelta(deltaFrame)
     const ids = new Set(clipIds)
@@ -367,9 +346,7 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
     if (delta === 0) return timeline
     // 点名又没跟着主走的字幕先拿出来，镜头和名下的排好以后再放回去。
     const rest = { ...timeline, textClips: without(timeline.textClips, (clip) => loose.includes(clip)) }
-    const tracks = rest.tracks.map((track) => track.clips.some((clip) => media.has(clip.id))
-      ? { ...track, clips: track.clips.map((clip) => media.has(clip.id) ? shiftClip(clip, delta) : clip) }
-      : track)
+    const tracks = rest.tracks.map((track) => track.clips.some((clip) => media.has(clip.id)) ? { ...track, clips: track.clips.map((clip) => media.has(clip.id) ? shiftClip(clip, delta) : clip) } : track)
     const moved = media.size > 0 ? dropBrokenSeams(rest, followShots(rest, { after: { ...rest, tracks }, rearranged: true }, notes)) : rest
     return loose.reduce((next, clip) => {
       const start = nearestLegalStart(next.textClips, clip.endFrame - clip.startFrame, clip.startFrame + delta)
@@ -411,9 +388,8 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
   },
 
   /**
-   * 只动这一段，起点不动，长短也不动：多出来的留在素材里，不够长就拒绝。调好的取景、音量和淡入淡出留在这一段上。
-   * 重新生成的结果一定换上：不够长就从更靠前的地方放起，整条都不够才缩短；原来放到素材末尾的还放到末尾，最多到同轨下一段开头，
-   * 本来就压着下一段的最多还是现在这么长。所以换短了再换回来，和最初一样。
+   * 只动这一段（起点和长短不变），多留素材、不够拒绝，取景与音量保留。
+   * 重新生成的结果一定换上：不够长从前放或缩短，原放末尾的到末尾或下一段开头（已压着的不加长）。
    */
   replace(timeline, operation) {
     const { clipId } = operation
@@ -428,18 +404,14 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
     const regenerated = 'clip' in operation && operation.regenerated === true
     const from = image ? 0 : regenerated ? Math.min(next.offsetStartFrame, Math.max(0, next.frameCount - length)) : next.offsetStartFrame
     const left = image ? length : next.frameCount - from
-    if (left < length && !regenerated) {
-      refuse('replace_too_short', 'operation.sourceId', `The source has ${Math.max(0, left)} frames from its frame ${from} on, and ${clipId} is ${length} long: ${length - Math.max(0, left)} short`, clipId, { length, total: next.frameCount, from })
-    }
+    if (left < length && !regenerated) refuse('replace_too_short', 'operation.sourceId', `The source has ${Math.max(0, left)} frames from its frame ${from} on, and ${clipId} is ${length} long: ${length - Math.max(0, left)} short`, clipId, { length, total: next.frameCount, from })
     const nextStart = track.clips[at.index + 1]?.startFrame ?? Number.MAX_SAFE_INTEGER
     const shown = Math.min(left, regenerated && current.offsetEndFrame === 0 ? Math.max(length, nextStart - current.startFrame) : length)
     const { audio: _audio, framing: _framing, ...source } = next
     // 换的是画面，还是原来那一段：文件里写在它身上、这一版认不出的跟着留下。
     const swapped: Kept<TimelineClip> = {
-      ...source, unseen: current.unseen, id: clipId, startFrame: current.startFrame, endFrame: current.startFrame + shown,
-      frameCount: image ? shown : next.frameCount, offsetStartFrame: from, offsetEndFrame: image ? 0 : left - shown,
-      ...(current.framing ? { framing: current.framing } : {}),
-      ...(current.audio && !image ? { audio: resolveClipAudio(current.audio, shown) } : {}),
+      ...source, unseen: current.unseen, id: clipId, startFrame: current.startFrame, endFrame: current.startFrame + shown, frameCount: image ? shown : next.frameCount,
+      offsetStartFrame: from, offsetEndFrame: image ? 0 : left - shown, ...(current.framing ? { framing: current.framing } : {}), ...(current.audio && !image ? { audio: resolveClipAudio(current.audio, shown) } : {}),
     }
     if (trackAccepts(track, swapped.type)) return withClip(timeline, at, swapped)
     // 图片和视频互换要换到另一条画面轨，接不上的转场跟着去掉。

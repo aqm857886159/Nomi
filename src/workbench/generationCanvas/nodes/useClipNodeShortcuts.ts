@@ -1,5 +1,4 @@
 import React from 'react'
-
 import { cutFrame, dispatchTimelineShortcut } from '../../timeline/timelineShortcuts'
 import { clipUnderFrame } from '../../timeline/kernel/timelineGeometry'
 import { cutSideOperation } from '../../timeline/kernel/timelineKernel'
@@ -15,21 +14,13 @@ export function useClipNodeShortcuts({
   enabled, surfaceRef, activeClip, meta, timeline, timelineClips, durationFrames, playheadFrame,
   closeEditing, seekPlayheadFrame, applyClipEdit, handleSplitClip, handleRemoveClip, handleDuplicateClip, handleNudgeClip,
 }: {
-  enabled: boolean
-  surfaceRef: React.RefObject<HTMLElement | null>
-  activeClip: ClipNodeTimelineState['tracks'][number]['clips'][number] | undefined
-  meta: Meta
-  timeline: ClipNodeTimelineState
-  timelineClips: ClipNodeTimelineState['tracks'][number]['clips']
-  durationFrames: number
-  playheadFrame: number
-  closeEditing: () => void
-  seekPlayheadFrame: (next: (frame: number) => number) => void
-  applyClipEdit: (clipId: string, next: Meta) => void
-  handleSplitClip: (clipId: string, frame: number) => void
-  handleRemoveClip: (clipId: string) => void
-  handleDuplicateClip: (clipId: string) => void
-  handleNudgeClip: (clipId: string, deltaFrame: number) => void
+  enabled: boolean; surfaceRef: React.RefObject<HTMLElement | null>
+  activeClip: ClipNodeTimelineState['tracks'][number]['clips'][number] | undefined; meta: Meta
+  timeline: ClipNodeTimelineState; timelineClips: ClipNodeTimelineState['tracks'][number]['clips']
+  durationFrames: number; playheadFrame: number; closeEditing: () => void
+  seekPlayheadFrame: (next: (frame: number) => number) => void; applyClipEdit: (clipId: string, next: Meta) => void
+  handleSplitClip: (clipId: string, frame: number) => void; handleRemoveClip: (clipId: string) => void
+  handleDuplicateClip: (clipId: string) => void; handleNudgeClip: (clipId: string, deltaFrame: number) => void
 }): void {
   React.useEffect(() => {
     if (!enabled || !activeClip) return undefined
@@ -39,12 +30,7 @@ export function useClipNodeShortcuts({
         closeEditing()
         return
       }
-      dispatchTimelineShortcut(event, {
-        hasSelection: true,
-        hasPrimaryClip: true,
-        splitMode: false,
-        hasPlayer: false,
-      }, (action) => {
+      dispatchTimelineShortcut(event, { hasSelection: true, hasPrimaryClip: true, splitMode: false, hasPlayer: false }, (action) => {
         switch (action.type) {
           case 'step': seekPlayheadFrame((frame) => Math.max(0, Math.min(durationFrames, frame + action.frames))); break
           case 'jump': seekPlayheadFrame((frame) => cutFrame(timelineClips, frame, action.to, durationFrames)); break
