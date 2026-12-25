@@ -14,24 +14,14 @@
     "所有版本：正文超过 26 万字；小文件丢失；日志中间有读不懂的行；关着的项目被后台出图或外部 Agent 写过"
   ],
   "scope_paths": [
-    "electron/catalog/assetLocalization.ts",
-    "electron/catalog/codexCli.ts",
-    "electron/catalog/dreaminaInputFiles.ts",
-    "electron/catalog/processOperation.ts",
     "electron/events/eventLogRepository.ts",
     "electron/events/eventsIpc.ts",
     "electron/events/types.ts",
     "electron/preload/runtimeBridge.ts",
-    "electron/productionRun/multiShotCanvasLanding.ts",
     "electron/projects/canvasChangeLog.ts",
     "electron/projects/repository.ts",
-    "electron/shared/canvas/canvasLogDamage.ts",
     "electron/shared/canvas/canvasRecoveryEvent.ts",
-    "electron/shared/productionShotPhase.ts",
-    "electron/workspace/canvasLogDamageRepair.ts",
-    "electron/workspace/workspaceRepository.ts",
     "src/desktop/bridge.ts",
-    "src/ui/toast.tsx",
     "src/workbench/assets/deleteAssetResult.ts",
     "src/workbench/generationCanvas/adapters/useNodeImageUpload.ts",
     "src/workbench/generationCanvas/components/ScreenshotCropOverlay.tsx",
@@ -48,14 +38,12 @@
     "src/workbench/generationCanvas/store/canvasRunActions.ts",
     "src/workbench/generationCanvas/store/canvasStoreTypes.ts",
     "src/workbench/generationCanvas/store/generationCanvasStore.ts",
-    "src/workbench/project/lostTextNotice.ts",
     "src/workbench/project/projectPersistenceService.ts",
     "src/workbench/project/workbenchProjectSession.ts"
   ],
   "entry_points": [
     "写：渲染层画布手势经 eventsIpc 进 appendEvents；主进程改盘经 updateProject 进 logCanvasChange",
-    "读：打开项目经 eventsIpc 的 recoveryTail 进 readRecoveryTail，再由 applyEventTail 重放",
-    "已经存坏的：主进程读项目 readWorkspaceProject 先过 repairCanvasLogDamage，再交给画布；补不回来的参考在主进程 assertLocalAssetTransportReady 花钱之前停住，本机跑的即梦会员和 Codex 在 materializeAssetToPath 停住"
+    "读：打开项目经 eventsIpc 的 recoveryTail 进 readRecoveryTail，再由 applyEventTail 重放"
   ],
   "external_sources": [
     {
@@ -271,18 +259,6 @@
       "entry_point": "saveSelectedAsWorkflowTemplate",
       "disposition": "not-affected",
       "evidence": "模板不在重放范围（节点、线、组）里，重放碰不到它，不会被盖回去。"
-    },
-    {
-      "path": "electron/catalog/assetLocalization.ts",
-      "entry_point": "assertLocalAssetTransportReady",
-      "disposition": "enforced",
-      "evidence": "带着 <path> 的参考以前会原样发给供应商（临时测试实测），白花钱；修补时改成不存在的本机文件地址，付费前的检查认得出，停在花钱之前。"
-    },
-    {
-      "path": "electron/catalog/dreaminaInputFiles.ts",
-      "entry_point": "materializeAssetToPath",
-      "disposition": "enforced",
-      "evidence": "即梦会员和 Codex 在本机跑，不经过上面那条检查；读不到的参考以前返回空路径、被调用方跳过，少一张照样提交。现在这个唯一入口读不到就抛，返回值里不再有「空路径」。"
     }
   ],
   "recurrence_of": null,
@@ -316,11 +292,7 @@
     "electron/events/eventLogRepository.test.ts",
     "electron/projects/projectCanvasWrite.test.ts",
     "src/workbench/generationCanvas/events/canvasEventReplay.property.test.ts",
-    "src/workbench/generationCanvas/events/canvasLogKeepsImages.test.ts",
-    "electron/workspace/canvasLogDamageRepair.test.ts",
-    "electron/workspace/canvasLogDamageRepair.oldUser.test.ts",
-    "src/workbench/project/lostTextNotice.test.ts",
-    "electron/catalog/dreaminaInputFiles.test.ts"
+    "src/workbench/generationCanvas/events/canvasLogKeepsImages.test.ts"
   ],
   "class_regression_tests": [
     "electron/events/recoveryTail.test.ts",
@@ -342,9 +314,9 @@
     "rationale": "写和读回都是我们自己的代码，不由第三方依赖决定。",
     "exit_criteria": []
   },
-  "migration": "旧版本写的画布事件（v 不是 2）不再重放，日志本身留着不删；从新版本写下的第一份整张画布起往后接。已经坏进项目文件的，打开时在内存里修补（electron/workspace/canvasLogDamageRepair.ts，0.30.0 起删），跟着下一笔改动存盘，只打开不写盘。两个版本互相打开在真窗口跑过：0.25.1 强退留下的尾巴用新版打开，图全在，没存进去的那一笔改名不找回；新版强退留下的尾巴退回 0.25.1 打开，图和那一笔改名都在。退回之后由 0.25.1 自己写的那几笔，按代码推断仍会照旧版的样子被换字，没跑。",
+  "migration": "旧版本写的画布事件（v 不是 2）不再重放，日志本身留着不删；从新版本写下的第一份整张画布起往后接。已经坏进项目文件的，由同一张卡的第二刀修补。两个版本互相打开在真窗口跑过：0.25.1 强退留下的尾巴用新版打开，图全在，没存进去的那一笔改名不找回；新版强退留下的尾巴退回 0.25.1 打开，图和那一笔改名都在。退回之后由 0.25.1 自己写的那几笔，按代码推断仍会照旧版的样子被换字，没跑。",
   "residual_risks": [
-    "修补只在对得上时才补：备份已经换过、图又没有编号可对的，照实显示加载失败；电话邮箱找不回来的，提醒创作者补",
+    "已经被旧版本改坏并存进项目文件的图和字，这一刀不修，在第二刀",
     "Windows 关机时会怎样：未验证",
     "日志不强制落盘，真断电可能丢最后几笔：未验证，现状如此"
   ]
