@@ -90,7 +90,20 @@ function normalizeGptImage26EditBody(body: unknown, context: RequestTransformCon
   return body;
 }
 
+// 2026-12-25 核 https://docs.apimart.ai/en/api-reference/videos/veo3/generation.md：
+// veo3.1-lite（别名 veo3.1-lite-ext）仅支持文生，请求须省略 generation_type / image_urls / official_fallback。
+const VEO_31_LITE_MODELS = new Set(["veo3.1-lite", "veo3.1-lite-ext"]);
+function normalizeVeo31Body(body: unknown): unknown {
+  if (!isRecord(body) || typeof body.model !== "string" || !VEO_31_LITE_MODELS.has(body.model)) return body;
+  const next = { ...body };
+  delete next.generation_type;
+  delete next.image_urls;
+  delete next.official_fallback;
+  return next;
+}
+
 registerRequestTransform("apimart-canonical-model-id", normalizeApimartCanonicalModelId);
 registerRequestTransform("apimart-omni-flash-ext-contract", normalizeOmniFlashExtBody, validateOmniFlashExtBody);
 registerRequestTransform("apimart-nano-banana-3-edit", normalizeNanoBanana3EditBody);
 registerRequestTransform("apimart-gpt-image-26-edit", normalizeGptImage26EditBody, validateGptImage26EditBody);
+registerRequestTransform("apimart-veo31-contract", normalizeVeo31Body);

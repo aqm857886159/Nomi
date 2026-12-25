@@ -1,7 +1,7 @@
 import { resolveTimelineTransitionFeedback } from '../timelineVisualFeedback'
-import { without } from './timelineClips'
-import type { TimelineClip, TimelineState, TimelineTextClip, TimelineTrack } from '../timelineTypes'
-import { byStart, lastEndOf, moveTo, type Span } from './timelineGeometry'
+import type { KeptTimeline, KeptShots } from './timelineClips'
+import type { TimelineClip, TimelineState, TimelineTextClip } from '../timelineTypes'
+import { byStart, lastEndOf, moveTo, normalizeKernelTimeline, type Span } from './timelineGeometry'
 import type { Notes } from './timelineInspect'
 
 // 挪、裁、删、插镜头以后别的轨怎么跟，只在这一个文件里。归属每次现算，不存盘。
@@ -109,7 +109,7 @@ function makeWay(riders: Rider<TimelineClip>[]): void {
 }
 
 /** 收进这一镜：裁掉的头里开头的挪到新开头，裁掉的尾里开头的挪到在新末尾结束。 */
-function fitCaption(caption: TimelineTextClip, shot: TimelineClip): TimelineTextClip {
+function fitCaption<T extends TimelineTextClip>(caption: T, shot: TimelineClip): T {
   if (caption.startFrame < shot.startFrame) return moveTo(caption, shot.startFrame)
   if (caption.startFrame < shot.endFrame) return caption
   return { ...caption, startFrame: Math.max(shot.startFrame, shot.endFrame - lengthOf(caption)), endFrame: shot.endFrame }
@@ -145,7 +145,7 @@ function spaceCaptions(riders: Rider<TimelineTextClip>[], homeOf: (rider: Rider<
 }
 
 /** 别的轨跟着镜头走，唯一的入口。没有要挪的轨原样返回，引用不变。 */
-export function followShots(before: TimelineState, { after, time = (frame) => frame, rearranged }: ShotsChanged, notes: Notes): TimelineState {
+export function followShots(before: TimelineState, { after, time = (frame) => frame, rearranged }: KeptShots, notes: Notes): KeptTimeline {
   const shots = shotsOf(before)
   const stills = new Set(shots.stills.clips.map((clip) => clip.id))
   const was = new Map(itemsOf(before).map((item) => [item.id, item]))
@@ -167,7 +167,7 @@ export function followShots(before: TimelineState, { after, time = (frame) => fr
     return [{ was: old, now: moveTo(item, start), shot }]
   }).map((rider) => { place.set(rider.now.id, rider.now); return rider })
   const same = <T extends Item>(items: readonly T[], riders: Rider<T>[]) => riders.length === items.length && riders.every((rider, index) => rider.now === items[index])
-  const settle = (track: TimelineTrack): TimelineTrack => {
+  const settle = (track: KeptTimeline['tracks'][number]) => {
     const riders = ride(track.clips)
     if (same(track.clips, riders)) return track
     makeWay(riders)
@@ -206,10 +206,21 @@ export function followShots(before: TimelineState, { after, time = (frame) => fr
 }
 
 /** 转场跟着接缝走：原来首尾相接、挪动后不再相接的转场一起删掉；本来就不成立的不碰。 */
-export function dropBrokenSeams(before: TimelineState, after: TimelineState): TimelineState {
+export function dropBrokenSeams(before: TimelineState, after: KeptTimeline, copies?: ReadonlyMap<string, string>): KeptTimeline {
   if (!before.transitions?.length || !after.transitions) return after
   const was = resolveTimelineTransitionFeedback(before.tracks, before.transitions)
-  const now = resolveTimelineTransitionFeedback(after.tracks, before.transitions)
+  // 插入的片段先追加在数组尾部。接缝看落盘的先后，不能拿追加的先后判断相邻。
+  const { tracks } = normalizeKernelTimeline(after)
+  const now = resolveTimelineTransitionFeedback(tracks, before.transitions)
   const broken = new Set(before.transitions.filter((_transition, index) => was[index].connected && !now[index].connected))
-  return { ...after, transitions: without(after.transitions, (item) => broken.has(item)) }
+  if (!broken.size) return after
+  // 创建副本把 A→B 变成 A、A′→B。只有副本仍接着同一个 B，原转场才跟到副本尾部。
+  const transitions = after.transitions.flatMap((item) => {
+    if (!broken.has(item)) return [item]
+    const fromClipId = copies?.get(item.fromClipId)
+    if (!fromClipId) return []
+    const moved = { ...item, fromClipId }
+    return resolveTimelineTransitionFeedback(tracks, [moved])[0]?.connected ? [moved] : []
+  })
+  return { ...after, transitions }
 }

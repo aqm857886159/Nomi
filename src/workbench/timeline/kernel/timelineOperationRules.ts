@@ -5,10 +5,10 @@ import { resolveClipFraming } from '../clipFraming'
 import { isFramableClip } from '../framingTarget'
 import { trackAccepts, trackForClipType, type TimelineClip, type TimelineState, type TimelineTextClip, type TimelineTransition } from '../timelineTypes'
 import { resolveTimelineTransitionFeedback, type TimelineTransitionFeedbackReason } from '../timelineVisualFeedback'
-import { allClipIds, findClip, freeId, listed, refuse, requireClip, requireDelta, requireFrame, requireTrack, shiftClip, withClip, withTextClip, withTrackClips, withVisibleRange, without } from './timelineClips'
-import { closeTime, dropBrokenSeams, followShots, itemsOf, openTime, shotsOf, shotUnder, uncovered, type ShotsChanged } from './timelineFollow'
+import { allClipIds, bringIn, choose, findClip, listed, refuse, requireClip, requireDelta, requireFrame, requireTrack, shiftClip, takenIds, withClip, withTextClip, withTrackClips, withVisibleRange, without, type Kept, type KeptShots, type KeptTimeline } from './timelineClips'
+import { closeTime, dropBrokenSeams, followShots, itemsOf, openTime, shotsOf, shotUnder, uncovered } from './timelineFollow'
 import { blocksOf, lastEndOf, moveTo, nearestLegalStart, withClipStartFrame, type Span } from './timelineGeometry'
-import { isFrame, isInteger, type Notes } from './timelineInspect'
+import { freeId, isFrame, isInteger, type Notes } from './timelineInspect'
 import { frameBefore, insertInOrder, placeInOrder, reorder, type PlaceInOrder } from './timelineOrder'
 import { copyOf, paste, type TimelineClipboard } from './timelinePaste'
 
@@ -39,7 +39,7 @@ type OperationOf<K extends TimelineOperationKind> = K extends keyof HostOperatio
 export type TimelineOperation = { [K in TimelineOperationKind]: OperationOf<K> }[TimelineOperationKind]
 
 /** 镜头挪了位置或长短的操作交回 ShotsChanged，别的轨统一在 applyOperationRule 里跟；其余操作直接交回时间轴。换素材（replace）也直接交回：只许动那一镜自己。 */
-type Rule<K extends TimelineOperationKind> = (timeline: TimelineState, operation: OperationOf<K>, notes: Notes) => TimelineState | ShotsChanged
+type Rule<K extends TimelineOperationKind> = (timeline: KeptTimeline, operation: OperationOf<K>, notes: Notes) => KeptTimeline | KeptShots
 
 /** 成组拖动最多能挪多少：选中的不压到没选中的，也不越过 0。跟着选中镜头一起走的不算挡路。 */
 function clampShift(timeline: TimelineState, ids: ReadonlySet<string>, deltaFrame: number): number {
@@ -57,9 +57,9 @@ function clampShift(timeline: TimelineState, ids: ReadonlySet<string>, deltaFram
 }
 
 /** 收掉这几段时间：后面的视频前移，别的轨照这张对照跟。 */
-function closeShots(timeline: TimelineState, freed: readonly Span[]): ShotsChanged {
+function closeShots(timeline: KeptTimeline, freed: readonly Span[]): KeptShots {
   const time = closeTime(freed)
-  const close = (clip: TimelineClip) => clip.type === 'video' ? moveTo(clip, time(clip.startFrame)) : clip
+  const close = (clip: Kept<TimelineClip>) => clip.type === 'video' ? moveTo(clip, time(clip.startFrame)) : clip
   return { after: { ...timeline, tracks: timeline.tracks.map((track) => ({ ...track, clips: track.clips.map(close) })) }, time }
 }
 
@@ -85,7 +85,7 @@ function rippleLane<T extends { startFrame: number; endFrame: number }>(clips: T
   return [...staying, ...shifted]
 }
 
-function applyTextLayout(timeline: TimelineState, id: string, { position, scale, fontFamily }: TextLayoutPatch): TimelineState {
+function applyTextLayout(timeline: KeptTimeline, id: string, { position, scale, fontFamily }: TextLayoutPatch): KeptTimeline {
   const parsed = textLayoutPatchSchema.safeParse({ position, scale, fontFamily })
   if (!parsed.success) return refuse('text_layout_invalid', 'operation', parsed.error.issues[0].message)
   return withTextClip(timeline, id, Object.fromEntries(Object.entries(parsed.data).filter(([, value]) => value !== undefined)))
@@ -95,7 +95,7 @@ function applyTextLayout(timeline: TimelineState, id: string, { position, scale,
  * 字幕改时间。长短不变，或者新旧位置不挨着 = 整条挪走：被占就滑到最近的空位。
  * 其余 = 改长短（「对齐到所在镜头」两头一起改）：哪一头碰到相邻字幕，哪一头停住。
  */
-function retimeText(timeline: TimelineState, clip: TimelineTextClip, startFrame: number, endFrame: number): TimelineState {
+function retimeText(timeline: KeptTimeline, clip: TimelineTextClip, startFrame: number, endFrame: number): KeptTimeline {
   const others = timeline.textClips.filter((item) => item.id !== clip.id)
   const sameLength = endFrame - startFrame === clip.endFrame - clip.startFrame
   if (sameLength || endFrame <= clip.startFrame || startFrame >= clip.endFrame) {
@@ -115,6 +115,10 @@ function freeTextSpan(others: readonly TimelineTextClip[], startFrame: number, e
   const start = nearestLegalStart(others, endFrame - startFrame, startFrame)
   return { startFrame: start, endFrame: start + endFrame - startFrame }
 }
+
+/** 这种素材该去哪条轨。 */
+const trackFor = (timeline: TimelineState, { type }: TimelineClip, path: string): string =>
+  trackForClipType(timeline, type)?.id ?? refuse('track_not_found', path, `No track takes ${type} clips`)
 
 /** 转场放不上：说清是哪两段、各在哪、最多能放几帧。 */
 function refuseTransition(timeline: TimelineState, reason: TimelineTransitionFeedbackReason, fromClipId: string, toClipId: string): never {
@@ -177,7 +181,7 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
     const at = requireClip(timeline, clipId)
     const { track, clip } = at
     if (atFrame <= clip.startFrame || atFrame >= clip.endFrame) refuse('split_out_of_range', 'operation.atFrame', `${clipId} runs ${clip.startFrame}-${clip.endFrame} and ${atFrame} is not inside it`, clip.startFrame + 1, clip.endFrame - 1)
-    const taken = allClipIds(timeline)
+    const taken = takenIds(timeline)
     const requested = rightClipId?.trim()
     if (requested && taken.has(requested)) refuse('split_id_conflict', 'operation.rightClipId', `${requested} is already on the timeline`)
     const rightId = requested || freeId(taken, `${clip.id}-split`)
@@ -212,7 +216,7 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
     if (!ripple) return { after: withClip(timeline, at, trimmed), resized: true }
     const from = tail ? clip.endFrame : clip.startFrame
     const time = grow > 0 ? openTime(from, grow) : closeTime(uncovered(tail ? { startFrame: from + grow, endFrame: from } : { startFrame: from, endFrame: from - grow }, shots.all.filter((shot) => shot !== clip)))
-    const follow = (item: TimelineClip) => item === clip ? moveTo(trimmed, grow > 0 ? clip.startFrame : time(trimmed.startFrame))
+    const follow = (item: Kept<TimelineClip>) => item === clip ? moveTo(trimmed, grow > 0 ? clip.startFrame : time(trimmed.startFrame))
       : item.type === 'video' ? moveTo(item, time(item.startFrame)) : item
     return { after: { ...timeline, tracks: timeline.tracks.map((item) => ({ ...item, clips: item.clips.map(follow) })) }, resized: true, time }
   },
@@ -261,19 +265,22 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
     const { type, durationFrames } = operation
     if (!type) refuse('transition_type_required', 'operation.type', 'A transition needs a type')
     if (durationFrames !== undefined && (!isInteger(durationFrames) || durationFrames < 1)) refuse('transition_duration_invalid', 'operation.durationFrames', `durationFrames ${durationFrames} is not a length`)
-    const transitions = [...others, { fromClipId, toClipId, type, ...(durationFrames === undefined ? {} : { durationFrames }) }]
+    // 有就在原来那条上改，没有才是新的一条。
+    const current = timeline.transitions?.find(samePair) ?? bringIn<TimelineTransition>({ fromClipId, toClipId, type })
+    const { durationFrames: _was, ...rest } = choose(current, 'type', type)
+    const transitions = [...others, { ...rest, ...(durationFrames === undefined ? {} : { durationFrames }) }]
     const issue = resolveTimelineTransitionFeedback(timeline.tracks, transitions).find((entry) => samePair(entry.transition) && entry.reason)
     if (issue?.reason) refuseTransition(timeline, issue.reason, fromClipId, toClipId)
     return { ...timeline, transitions }
   },
 
   text(timeline, operation) {
-    const layout = (next: TimelineState, id: string) => operation.action !== 'remove' && hasTextLayout(operation) ? applyTextLayout(next, id, operation) : next
+    const layout = (next: KeptTimeline, id: string) => operation.action !== 'remove' && hasTextLayout(operation) ? applyTextLayout(next, id, operation) : next
     if (operation.action === 'add') {
       const { id, text, style, startFrame, endFrame, sourceNodeId } = operation
-      if (allClipIds(timeline).has(id)) refuse('text_id_conflict', 'operation.id', `${id} is already on the timeline`)
+      if (takenIds(timeline).has(id)) refuse('text_id_conflict', 'operation.id', `${id} is already used`)
       requireTextRange(startFrame, endFrame)
-      const added = { id, text, style, ...(sourceNodeId ? { sourceNodeId } : {}), ...freeTextSpan(timeline.textClips, startFrame, endFrame) }
+      const added = bringIn<TimelineTextClip>({ id, text, style, ...(sourceNodeId ? { sourceNodeId } : {}), ...freeTextSpan(timeline.textClips, startFrame, endFrame) })
       return layout({ ...timeline, textClips: [...timeline.textClips, added] }, id)
     }
     const id = operation.clipId
@@ -282,7 +289,7 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
     // 没写的保持原样。
     const { text = clip.text, style = clip.style, startFrame = clip.startFrame, endFrame = clip.endFrame } = operation
     requireTextRange(startFrame, endFrame)
-    const next = layout(text === clip.text && style === clip.style ? timeline : withTextClip(timeline, id, { text, style }), id)
+    const next = layout(text === clip.text && style === clip.style ? timeline : withTextClip(timeline, id, { ...choose(clip, 'style', style), text }), id)
     return startFrame === clip.startFrame && endFrame === clip.endFrame ? next : retimeText(next, clip, startFrame, endFrame)
   },
 
@@ -360,21 +367,20 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
     let next = timeline
     for (const { clip, startFrame, trackId } of clips) {
       requireFrame(startFrame, 'operation.clips')
-      const track = trackId === undefined
-        ? trackForClipType(next, clip.type) ?? refuse('track_not_found', 'operation.clips', `No track takes ${clip.type} clips`)
-        : requireTrack(next, trackId, 'operation.clips')
+      const track = requireTrack(next, trackId ?? trackFor(next, clip, 'operation.clips'), 'operation.clips')
       if (!trackAccepts(track, clip.type)) refuse('track_type_mismatch', 'operation.clips', `Track ${track.id} does not take ${clip.type} clips`)
+      // 片段自带编号来：新的是随机号，撤销删节点是它原来的号。文件别处写着这个号是在说它，不算撞，所以只和时间轴上的比。
       if (allClipIds(next).has(clip.id)) refuse('clip_id_duplicate', 'operation.clips', `Duplicate clip id: ${clip.id}`)
       const duration = clip.endFrame - clip.startFrame
       if (duration < 1) refuse('end_frame_invalid', 'operation.clips', `Clip ${clip.id} has no visible frames`)
       const start = nearestLegalStart(track.clips, duration, startFrame)
       if (whenOccupied === 'refuse' && start !== startFrame) refuse('place_occupied', 'operation.clips', `Track ${track.id} is occupied at frame ${startFrame}`, start)
-      next = withTrackClips(next, track.id, [...track.clips, withClipStartFrame(clip, start)])
+      next = withTrackClips(next, track.id, [...track.clips, withClipStartFrame(bringIn(clip), start)])
     }
     const kept = [...(next.transitions ?? [])]
     for (const item of transitions) {
       const known = kept.some((other) => other.fromClipId === item.fromClipId && other.toClipId === item.toClipId)
-      if (!known && findClip(next, item.fromClipId) && findClip(next, item.toClipId)) kept.push(item)
+      if (!known && findClip(next, item.fromClipId) && findClip(next, item.toClipId)) kept.push(bringIn(item))
     }
     return kept.length === (next.transitions?.length ?? 0) ? next : { ...next, transitions: kept }
   },
@@ -403,15 +409,16 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
     const nextStart = track.clips[at.index + 1]?.startFrame ?? Number.MAX_SAFE_INTEGER
     const shown = Math.min(left, regenerated && current.offsetEndFrame === 0 ? Math.max(length, nextStart - current.startFrame) : length)
     const { audio: _audio, framing: _framing, ...source } = next
-    const swapped: TimelineClip = {
-      ...source, id: clipId, startFrame: current.startFrame, endFrame: current.startFrame + shown,
+    // 换的是画面，还是原来那一段：文件里写在它身上、这一版认不出的跟着留下。
+    const swapped: Kept<TimelineClip> = {
+      ...source, unseen: current.unseen, id: clipId, startFrame: current.startFrame, endFrame: current.startFrame + shown,
       frameCount: image ? shown : next.frameCount, offsetStartFrame: from, offsetEndFrame: image ? 0 : left - shown,
       ...(current.framing ? { framing: current.framing } : {}),
       ...(current.audio && !image ? { audio: resolveClipAudio(current.audio, shown) } : {}),
     }
     if (trackAccepts(track, swapped.type)) return withClip(timeline, at, swapped)
     // 图片和视频互换要换到另一条画面轨，接不上的转场跟着去掉。
-    const target = trackForClipType(timeline, swapped.type) ?? refuse('track_not_found', 'operation.sourceId', `No track takes ${swapped.type} clips`)
+    const target = requireTrack(timeline, trackFor(timeline, swapped, 'operation.sourceId'), 'operation.sourceId')
     const lifted = withTrackClips(timeline, track.id, without(track.clips, (clip) => clip === current))
     return { after: withTrackClips(lifted, target.id, [...target.clips, swapped]) }
   },
@@ -419,7 +426,7 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
 
 export function applyOperationRule(timeline: TimelineState, operation: TimelineOperation, notes: Notes): TimelineState {
   const rule = RULES[operation.kind] as Rule<typeof operation.kind>
-  const changed = rule(timeline, operation as never, notes)
+  const changed = rule(timeline as KeptTimeline, operation as never, notes)
   if (!('after' in changed)) return changed
   const next = followShots(timeline, changed, notes)
   return changed.resized ? next : dropBrokenSeams(timeline, next)

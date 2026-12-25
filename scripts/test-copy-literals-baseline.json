@@ -210,7 +210,7 @@
   "tests/ux/feedback-batch-hardening.walk.mjs": 4,
   "tests/ux/feedback-loop-consent-and-report.walk.mjs": 1,
   "tests/ux/feel-exemptions.json": 1,
-  "tests/ux/first-launch-system-locale.walk.mjs": 3,
+  "tests/ux/first-launch-system-locale.walk.mjs": 2,
   "tests/ux/fixtures/agent-panel-mechanics/main.tsx": 2,
   "tests/ux/fixtures/b5-density/main.tsx": 2,
   "tests/ux/fixtures/notification-local-feedback/main.tsx": 1,

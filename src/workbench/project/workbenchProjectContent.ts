@@ -19,7 +19,7 @@ export function readCurrentWorkbenchProjectContent(): WorkbenchProjectContent {
   return {
     workbenchDocuments: workbench.workbenchDocuments,
     activeDocumentId: workbench.activeDocumentId,
-    timeline: { ...saveTimeline(liveTimeline(workbench), workbench.unreadTimelineContent), scale: workbench.persistedTimelineScale },
+    timeline: saveTimeline(liveTimeline(workbench), workbench.unreadTimelineContent, workbench.persistedTimelineScale),
     // S5-b-0:持久化走 document 视图(选区是会话态不进项目文件)
     generationCanvas: generation.readDocumentSnapshot(),
     categories: workbench.categories,

@@ -5022,6 +5022,10 @@
       "reason": "说清时间轴上这一段来自哪个镜头或素材、用的是哪一版，读的地方不再各自猜"
     },
     {
+      "path": "src/workbench/timeline/kernel/timelineNewerFile.testkit.ts",
+      "reason": "测试用：比这一版新的 Nomi 存下来的时间轴长什么样，只有自家存盘格式才有"
+    },
+    {
       "path": "src/workbench/timeline/timelineDragPayload.ts",
       "reason": "画布采纳拖放协议携带节点和产物版本，区分已有片段的移动"
     },
@@ -5040,10 +5044,6 @@
     {
       "path": "src/workbench/preview/canvasShotSources.ts",
       "reason": "按画布镜头身份及出片结果选择可采纳镜头，复用分镜标号"
-    },
-    {
-      "path": "src/workbench/preview/timelineSubtitleTransitionContract.ts",
-      "reason": "按片段来源还原镜头并验收成片的连续镜头、字幕和显式转场"
     },
     {
       "path": "src/workbench/assets/Asset*",

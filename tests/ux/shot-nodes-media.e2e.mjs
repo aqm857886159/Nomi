@@ -5,7 +5,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { launchNomiApp, repoRoot } from './_launchApp.mjs'
-import { expect, screenshotSettled } from './_assert.mjs'
+import { expect, screenshotSettled, expectAbsent, proveProbe } from './_assert.mjs'
 
 const tempRoot = makeTempDir('nomi-shot-nodes-media-')
 const projectsDir = path.join(tempRoot, 'projects')
@@ -54,7 +54,9 @@ try {
       } else {
         // 失败原因在这一行只说一次：常规档说在画面格里，格下那条状态条不再重复。
         await expect(win.locator('[data-storyboard-failure-reason]')).toContainText('镜头服务暂时不可用')
-        await expect(message).toHaveCount(0)
+        await expectAbsent(message, {
+          provenBy: await proveProbe(win.locator('[data-storyboard-failure-reason]'), '画面格已有失败原因'), message: '状态条不重复失败原因',
+        })
         const retry = win.locator('[data-storyboard-actbar] [data-storyboard-retry-state]')
         await expect(retry).toBeVisible()
         await retry.click()

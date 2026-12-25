@@ -51,6 +51,7 @@ export const zhTimelinePreview = {
   },
   showExportedFile: '打开文件夹',
   timeSummary: '{{current}} / {{total}}',
+  newerContent: '这个项目里有新版 Nomi 加的内容，这里看不到、也不起作用，你挪镜头时它们不会跟着动。都原样留着，用新版打开还在。',
   timelineRegion: '预览时间轴',
   previewInspector: {
     aria: '属性面板', title: '属性', railLabel: '属性', collapse: '收起属性', expand: '展开属性', wholeFilm: '整片', project: '项目',
@@ -139,6 +140,7 @@ export const enTimelinePreview = {
   },
   showExportedFile: 'Show file',
   timeSummary: '{{current}} / {{total}}',
+  newerContent: "This project has things added in a newer version of Nomi. They aren't shown or applied here, and won't move when you rearrange shots. They're kept, and will be there when you open it in that version.",
   timelineRegion: 'Preview timeline',
   previewInspector: {
     aria: 'Inspector panel', title: 'Inspector', railLabel: 'Props', collapse: 'Collapse inspector', expand: 'Expand inspector', wholeFilm: 'Whole film', project: 'Project',

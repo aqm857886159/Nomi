@@ -3,7 +3,7 @@ import { refusalText } from '../../../../electron/shared/timeline/timelineOperat
 import type { Composition } from '../composition'
 import { savedTrackType, type TimelineState } from '../timelineTypes'
 import { itemsOf } from './timelineFollow'
-import { clampInteger, clampTimelineScale } from './timelineGeometry'
+import { clampInteger, clampTimelineScale, normalizeKernelTimeline } from './timelineGeometry'
 import { inspectTimeline, validateTimeline, type Notes, type TimelineDiagnostic } from './timelineInspect'
 import { TimelineRefusal } from './timelineClips'
 import { applyOperationRule, cutSideOperation, gapAt, type TimelineOperation } from './timelineOperationRules'
@@ -31,37 +31,20 @@ export type TimelineEditResult<T extends TimelineState = TimelineState> = {
 } & Pick<Notes, 'yielded'>
 export type TimelineApplyResult<T extends TimelineState = TimelineState> = TimelineEditResult<T> & { diff: TimelineDiff; revision: string }
 
-const compareByStartAndId = (left: { startFrame: number; id: string }, right: { startFrame: number; id: string }): number =>
-  left.startFrame - right.startFrame || left.id.localeCompare(right.id)
-const compareTransitions = (left: { fromClipId: string; toClipId: string }, right: { fromClipId: string; toClipId: string }): number =>
-  left.fromClipId.localeCompare(right.fromClipId) || left.toClipId.localeCompare(right.toClipId)
+export { normalizeKernelTimeline }
 
-const inOrder = <T>(items: T[], compare: (left: T, right: T) => number): T[] =>
-  items.every((item, index) => index === 0 || compare(items[index - 1], item) <= 0) ? items : [...items].sort(compare)
-
-/** Canonical ordering used by previews, diffs, and persisted edit plans. 本来就排好的部分保持原引用：没动到的轨道不用重画。 */
-export function normalizeKernelTimeline<T extends TimelineState>(timeline: T): T {
-  return {
-    ...timeline,
-    tracks: timeline.tracks.map((track) => {
-      const clips = inOrder(track.clips, compareByStartAndId)
-      return clips === track.clips ? track : { ...track, clips }
-    }),
-    textClips: inOrder(timeline.textClips, compareByStartAndId),
-    ...(timeline.transitions ? { transitions: inOrder(timeline.transitions, compareTransitions) } : {}),
-  }
-}
-
+/** unseen 是文件里认不出的内容：创作者和 Agent 都看不到，不进版本号，也不进改动清单。 */
+const seenKeys = (value: object) => Object.keys(value).filter((key) => key !== 'unseen')
 /** 对象按字段名排好，和写进去的先后无关。 */
 const sorted = (_key: string, value: unknown): unknown => value && typeof value === 'object' && !Array.isArray(value)
-  ? Object.fromEntries(Object.entries(value).sort(([left], [right]) => left.localeCompare(right))) : value
+  ? Object.fromEntries(seenKeys(value).sort((left, right) => left.localeCompare(right)).map((key) => [key, (value as Record<string, unknown>)[key]])) : value
 
 function diffWalk(before: unknown, after: unknown, path: string, entries: TimelineDiffEntry[]): void {
   if (Object.is(before, after)) return
   if (!before || !after || typeof before !== 'object' || typeof after !== 'object') return void entries.push({ path, before, after })
   const list = Array.isArray(before) && Array.isArray(after)
   const [left, right] = [before, after] as Record<string, unknown>[]
-  const keys = [...new Set([...Object.keys(left), ...Object.keys(right)])].sort((one, other) => list ? Number(one) - Number(other) : one.localeCompare(other))
+  const keys = [...new Set([...seenKeys(left), ...seenKeys(right)])].sort((one, other) => list ? Number(one) - Number(other) : one.localeCompare(other))
   for (const key of keys) diffWalk(left[key], right[key], list ? `${path}[${key}]` : `${path}.${key}`, entries)
 }
 

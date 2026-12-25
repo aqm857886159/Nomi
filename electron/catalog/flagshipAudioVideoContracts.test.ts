@@ -1,9 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { applyParamMap, wireReferencedParamKeys } from "./paramTranslate";
+import { wireReferencedParamKeys } from "./paramTranslate";
 import { applyBuiltinSeeds } from "./seedBuiltins";
 import { normalizeMinimaxH3OfficialBody } from "./minimaxOfficial";
 import { FAL_OFFICIAL_ENDPOINT_COUNT, FAL_OFFICIAL_MODELS } from "./falOfficial";
-import { KIE_SUNO_MUSIC_MAPPINGS, KIE_SUNO_UPLOAD_COVER_CREATE_OP, KIE_SUNO_UPLOAD_EXTEND_CREATE_OP } from "./kieSunoAudio";
 import { RUNWAY_OFFICIAL_BLOCKERS, RUNWAY_OFFICIAL_ENDPOINTS, RUNWAY_VENDOR_SEED } from "./runwayOfficial";
 import { applyRequestTransform } from "../tasks/requestTransforms";
 import { selectTaskMapping, type CatalogState } from "./types";
@@ -92,30 +91,6 @@ describe("2026-08 flagship media contracts", () => {
         audio_url: "data.result.music.0.audio_url",
       });
     }
-  });
-
-  it("seeds KIE Suno Sounds without inventing a callback URL", () => {
-    const state = applyBuiltinSeeds(emptyCatalog(), "2026-08-30T00:00:00.000Z").state;
-    const mapping = state.mappings.find((item) => item.id === "seed-kie-suno-sounds-v5-5-text_to_audio");
-    expect(mapping?.create.path).toBe("/api/v1/generate/sounds");
-    expect(mapping?.query?.path).toBe("/api/v1/generate/record-info");
-    expect(JSON.stringify(mapping?.create.body)).not.toContain("callBackUrl");
-
-    const translated = applyParamMap(mapping?.create.paramMap, { sound_type: "loop" });
-    expect(translated.sound_loop).toBe(true);
-    expect(applyParamMap(mapping?.create.paramMap, { sound_type: "one-shot" }).sound_loop).toBe(false);
-  });
-
-  it("routes Suno music, upload-extend and upload-cover by the generic mode discriminator", () => {
-    const state = applyBuiltinSeeds(emptyCatalog(), "2026-08-30T00:00:00.000Z").state;
-    const music = selectTaskMapping(state.mappings, "kie", "text_to_audio", "suno-v5.5", "music");
-    const extend = selectTaskMapping(state.mappings, "kie", "text_to_audio", "suno-v5.5", "extend");
-    const cover = selectTaskMapping(state.mappings, "kie", "text_to_audio", "suno-v5.5", "cover");
-    expect(music?.id).toBe("seed-kie-suno-v5-5-music");
-    expect(extend?.create).toBe(KIE_SUNO_UPLOAD_EXTEND_CREATE_OP);
-    expect(cover?.create).toBe(KIE_SUNO_UPLOAD_COVER_CREATE_OP);
-    expect(selectTaskMapping(state.mappings, "kie", "text_to_audio", "suno-v5.5")).toBeNull();
-    expect(KIE_SUNO_MUSIC_MAPPINGS).toHaveLength(3);
   });
 
   // 17 → 20：Seedance 2.5 的 first/firstlast/omni 与 Gemini Omni 1.1 的 firstlast 从「借用

@@ -293,9 +293,10 @@ export async function saveProject(projectId: string, input: unknown): Promise<Pr
   return enqueueProjectWrite(id, getWorkspaceRepositoryDeps(), async () => {
     const projectDir = legacyProjectDirById(id);
     if (!projectDir) throw new Error("Cannot save unknown workspace project");
+    const { keepOriginal: _keepOriginal, ...content } = input as JsonRecord;
     const record = isViewportSave(input)
       ? withSavedViewports(await readJsonFileAsync(path.join(projectDir, PROJECT_FILE), { retrySharingViolation: true }) as ProjectRecord, input.payload)
-      : normalizeProjectRecord({ ...(input as JsonRecord), id });
+      : normalizeProjectRecord({ ...content, id });
     return writeUnregisteredProject(projectDir, record);
   });
 }

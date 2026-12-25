@@ -1,8 +1,8 @@
 import { trackForClipType, type TimelineClip, type TimelineState } from '../timelineTypes'
-import { allClipIds, freeId, refuse, requireClip, requireFrame, withTrackClips } from './timelineClips'
+import { bringIn, refuse, requireClip, requireFrame, takenIds, withTrackClips, type KeptTimeline } from './timelineClips'
 import { dropBrokenSeams, followShots, itemsOf, shotsOf, shotUnder, type Item } from './timelineFollow'
 import { nearestLegalStart, withClipStartFrame, type Span } from './timelineGeometry'
-import type { Notes } from './timelineInspect'
+import { freeId, type Notes } from './timelineInspect'
 import { placeInOrder, type PlaceInOrder } from './timelineOrder'
 
 // 复制和粘贴。操作表在 timelineOperationRules.ts，这里只放它用的两个动作。
@@ -45,9 +45,9 @@ export function cutOf(before: TimelineState, after: TimelineState): TimelineClip
 }
 
 /** 画面插进离 atFrame 最近的接缝、后面顺移；跟着一起复制的落在它那一镜的原位置，落单的落在 atFrame 起，被占就滑到最近的空位。 */
-export function paste(timeline: TimelineState, { pictures, riders }: TimelineClipboard, atFrame: number, notes: Notes): TimelineState {
+export function paste(timeline: KeptTimeline, { pictures, riders }: TimelineClipboard, atFrame: number, notes: Notes): KeptTimeline {
   requireFrame(atFrame, 'operation.atFrame')
-  const taken = allClipIds(timeline)
+  const taken = takenIds(timeline)
   const renamed = new Map<string, string>()
   const rename = (id: string) => {
     const next = freeId(taken, `${id}-copy`)
@@ -59,18 +59,18 @@ export function paste(timeline: TimelineState, { pictures, riders }: TimelineCli
   let next = timeline
   if (sequence.length > 0) {
     const placed = placeInOrder(timeline, { sequence, startFrame: atFrame }, notes)
-    next = dropBrokenSeams(timeline, followShots(timeline, placed, notes))
+    next = dropBrokenSeams(timeline, followShots(timeline, placed, notes), renamed)
   }
   for (const { item, shotId, offset } of riders) {
     const from = shotId ? requireClip(next, renamed.get(shotId)!).clip.startFrame : atFrame
     const length = item.endFrame - item.startFrame
     const landing = (lane: readonly Span[]) => nearestLegalStart(lane, length, Math.max(0, from + offset))
     if (!('type' in item)) {
-      next = { ...next, textClips: [...next.textClips, withClipStartFrame({ ...item, id: rename(item.id) }, landing(next.textClips))] }
+      next = { ...next, textClips: [...next.textClips, withClipStartFrame(bringIn({ ...item, id: rename(item.id) }), landing(next.textClips))] }
       continue
     }
     const track = trackForClipType(next, item.type) ?? refuse('track_not_found', 'operation.clipboard', `No track takes ${item.type} clips`)
-    next = withTrackClips(next, track.id, [...track.clips, withClipStartFrame({ ...item, id: rename(item.id) }, landing(track.clips))])
+    next = withTrackClips(next, track.id, [...track.clips, withClipStartFrame(bringIn({ ...item, id: rename(item.id) }), landing(track.clips))])
   }
   return next
 }

@@ -1,5 +1,26 @@
 import type { TimelineClip, TimelineClipType, TimelineState } from '../timelineTypes'
 
+const compareByStartAndId = (left: { startFrame: number; id: string }, right: { startFrame: number; id: string }): number =>
+  left.startFrame - right.startFrame || left.id.localeCompare(right.id)
+const compareTransitions = (left: { fromClipId: string; toClipId: string }, right: { fromClipId: string; toClipId: string }): number =>
+  left.fromClipId.localeCompare(right.fromClipId) || left.toClipId.localeCompare(right.toClipId)
+
+const inOrder = <T>(items: T[], compare: (left: T, right: T) => number): T[] =>
+  items.every((item, index) => index === 0 || compare(items[index - 1], item) <= 0) ? items : [...items].sort(compare)
+
+/** Canonical ordering used by previews, diffs, and persisted edit plans. 本来就排好的部分保持原引用：没动到的轨道不用重画。 */
+export function normalizeKernelTimeline<T extends TimelineState>(timeline: T): T {
+  return {
+    ...timeline,
+    tracks: timeline.tracks.map((track) => {
+      const clips = inOrder(track.clips, compareByStartAndId)
+      return clips === track.clips ? track : { ...track, clips }
+    }),
+    textClips: inOrder(timeline.textClips, compareByStartAndId),
+    ...(timeline.transitions ? { transitions: inOrder(timeline.transitions, compareTransitions) } : {}),
+  }
+}
+
 export const TIMELINE_MAX_SCALE = 16
 /** 只防除以零。能缩到多小由片长和面板宽算（minTimelineScale），这里不是下限。 */
 const TIMELINE_SCALE_EPSILON = 0.001

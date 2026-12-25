@@ -11,6 +11,9 @@ import type { NomiRenderManifestV1 } from "./exportManifest";
 import type { FfmpegTextOverlayInput } from "./ffmpegTextOverlayGraph";
 import { resolveActiveTextClipsAtFrame } from "../../src/workbench/timeline/timelineMath";
 import type { TimelineState } from "../../src/workbench/timeline/timelineTypes";
+import { loadTimeline } from "../../src/workbench/timeline/kernel/timelineSavedForm";
+import { buildRenderManifestRequest } from "../../src/workbench/export/renderManifest";
+import type { LocalTimeline } from "../../src/workbench/export/timelineMedia";
 
 const ffmpegPath = resolveFfmpegPath();
 const ffprobePath = ffprobeInstaller.path;
@@ -157,15 +160,18 @@ describe("每一帧显示哪张画面", () => {
     return `素材${digits[7]} 第${digits.slice(0, 7).reduce((sum, digit, index) => sum + digit * 4 ** index, 0)}帧`;
   };
 
-  /** 按真实导出命令编码，再逐帧读回八格亮度。 */
-  const exportCells = (manifest: NomiRenderManifestV1, textOverlays: FfmpegTextOverlayInput[] = []): number[][] => {
+  /** 按真实导出命令编码，再逐帧读回全部像素。 */
+  const exportPixels = (manifest: NomiRenderManifestV1, textOverlays: FfmpegTextOverlayInput[] = []): Buffer => {
     const plan = compileFfmpegFiltergraph({ manifest, textOverlays });
     // 画面显示哪一张只由整数帧决定：图里不许再出现按秒开关画面的写法。
     expect(plan.filterComplex).not.toMatch(/enable=|\/TB/);
     const outputPath = path.join(root, "out.mp4");
     fs.writeFileSync(path.join(root, "filtergraph.txt"), plan.filterComplex);
     ffmpeg(buildFilmMp4Args({ plan, profile: manifest.profile, outputPath }));
-    const pixels = ffmpeg(["-i", outputPath, "-fps_mode", "passthrough", "-vf", "format=gray", "-f", "rawvideo", "-"]);
+    return ffmpeg(["-i", outputPath, "-fps_mode", "passthrough", "-vf", "format=gray", "-f", "rawvideo", "-"]);
+  };
+  const exportCells = (...film: Parameters<typeof exportPixels>): number[][] => {
+    const pixels = exportPixels(...film);
     return Array.from({ length: pixels.length / SIZE ** 2 }, (_, frame) =>
       lumaCells(pixels.subarray(frame * SIZE ** 2, (frame + 1) * SIZE ** 2)));
   };
@@ -279,6 +285,27 @@ describe("每一帧显示哪张画面", () => {
       return Array.isArray(wanted) && wanted.every((value, cell) => Math.abs(value - cells[cell]) < 8) ? wanted : describeCells(cells);
     });
     expect(shown).toEqual(expected);
+  }, 120_000);
+
+  // 从存盘文件走到成片：转场只有 type 不同，别的全一样。
+  it("新版的转场读成硬切：清单里多这一条，成片每一帧的像素都不变", () => {
+    const film = (transitions: object[]) => {
+      const clips = [1, 2, 1].map((source, index) => ({
+        id: `piece${index}`, type: "video", sourceNodeId: `node${index}`, label: "", url: `nomi-local://asset/project/${source}`,
+        startFrame: index * 20, endFrame: index * 20 + 20, frameCount: 60, offsetStartFrame: 7 * index, offsetEndFrame: 40 - 7 * index,
+      }));
+      const { timeline } = loadTimeline({ version: 2, fps: 30, scale: 1, playheadFrame: 0, tracks: [{ id: "videoTrack", type: "video", clips }], textClips: [], transitions });
+      const request = buildRenderManifestRequest({ projectId: "unseen-transition", timeline: timeline as TimelineState as LocalTimeline, aspectRatio: "16:9", resolution: "720p", quality: "high", preset: "publish" });
+      const assets = Object.fromEntries(Object.entries(request.assets).map(([id, asset]) => [id, { id, kind: "video" as const, absolutePath: makeSource(Number(asset.url?.at(-1)), 30, "mp4") }]));
+      const pixels = exportPixels({ ...request, profile: profileAt(30), assets } as NomiRenderManifestV1);
+      return { transitions: request.timeline.transitions, pixels, frames: pixels.length / SIZE ** 2 };
+    };
+    const seam = { fromClipId: "piece0", toClipId: "piece1", durationFrames: 8 };
+    const [without, unseen, dissolve] = [film([]), film([{ ...seam, type: "glitch", seed: 7 }]), film([{ ...seam, type: "dissolve" }])];
+    expect([without.transitions, unseen.transitions]).toEqual([undefined, [{ ...seam, type: "cut" }]]);
+    expect([without.frames, unseen.frames]).toEqual([60, 60]);
+    expect(unseen.pixels.equals(without.pixels)).toBe(true);
+    expect(dissolve.pixels.equals(without.pixels)).toBe(false); // 比得出差别，上一行才算数
   }, 120_000);
 
   // 每条字幕只涂自己的格子：单数条在上排、双数条在下排、标题在上排最后一格，谁和谁同屏都读得出来。

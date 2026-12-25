@@ -66,7 +66,7 @@ import {
   type ModelArchetype,
 } from "../shared/modelArchetypes";
 import type { ArchetypeReferenceSlotKind, ModelParameterControl } from "../shared/videoCapabilities/types";
-import { constrainParameterControls, normalizeConditionalParameters, type ReferenceCounts } from "../shared/videoCapabilities/crossFieldConstraints";
+import { constrainParameterControls, normalizeConditionalParameters, variantAllowsMode, type ReferenceCounts } from "../shared/videoCapabilities/crossFieldConstraints";
 import { isParamValueAllowed } from "../shared/videoCapabilities/paramConstraints";
 import { modeTransportFor } from "../shared/videoCapabilities/modeTransport";
 import { toCatalogModelOptions } from "../../src/config/modelOptionMappers";
@@ -243,16 +243,16 @@ function changedParameters(params: readonly ModelParameterControl[], counts: Ref
   }));
 }
 
-function nonDefaultVariantId(archetype: ModelArchetype): string | undefined {
+function nonDefaultVariantId(archetype: ModelArchetype, modeId: string): string | undefined {
   const variants = archetype.variants ?? [];
   if (variants.length < 2) return undefined;
   const running = resolveArchetypeVariant(archetype, {})?.id;
-  return variants.find((variant) => variant.id !== running)?.id;
+  return variants.find((variant) => variant.id !== running && variantAllowsMode(variant, modeId))?.id;
 }
 
 /** Agent 起草这一镜：draft_shots 的短路径 + 宿主归一 + 落库前的同一道准入。 */
 function draftCandidate(row: Row, mode: ArchetypeMode, draft: Draft): { candidate: PlanCandidate; references: DraftedReference[] } {
-  const variantId = draft === "changed" ? nonDefaultVariantId(row.archetype) : undefined;
+  const variantId = draft === "changed" ? nonDefaultVariantId(row.archetype, mode.id) : undefined;
   const surface = rescopeArchetypeVariant(row.archetype, { variantId: resolveArchetypeVariant(row.archetype, { ...(variantId ? { variantId } : {}), modelId: row.modelKey })?.id, modelId: undefined });
   const surfaceMode = surface.modes.find((candidate) => candidate.id === mode.id) ?? mode;
   const references = draftedReferences(mode);

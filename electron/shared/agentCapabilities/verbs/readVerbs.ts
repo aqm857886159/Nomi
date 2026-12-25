@@ -156,6 +156,7 @@ export function readVerbs(): VerbDeclaration[] {
   const laneModelDetail = laneModelRow.extend({
     archetypeId: entry.archetypeId!, modelAlias: entry.modelAlias!, defaultModeId: entry.defaultModeId!, defaultVariantId: entry.defaultVariantId!,
     modes: entry.modes!, variants: z.array(z.object({ id: z.string(), label: z.string(),
+      modeIds: z.array(z.string()).optional(),
       parameterOverridesByMode: z.record(z.record(z.unknown())).optional() }).strict()).optional(),
   });
   const listModels: VerbDeclaration = {
