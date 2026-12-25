@@ -1,5 +1,5 @@
 import { trackForClipType, type TimelineClip, type TimelineState } from '../timelineTypes'
-import { bringIn, refuse, requireClip, requireFrame, takenIds, withTrackClips, type KeptTimeline } from './timelineClips'
+import { bringIn, placeAudioClip, refuse, requireClip, requireFrame, takenIds, withTrackClips, type KeptTimeline } from './timelineClips'
 import { dropBrokenSeams, followShots, itemsOf, shotsOf, shotUnder, type Item } from './timelineFollow'
 import { nearestLegalStart, withClipStartFrame, type Span } from './timelineGeometry'
 import { freeId, type Notes } from './timelineInspect'
@@ -12,7 +12,7 @@ export type TimelineClipboard = {
   /** 这几段原来占的那一截。 */
   span: Span
   pictures: PlaceInOrder['sequence']
-  riders: readonly { item: Item; shotId?: string; offset: number }[]
+  riders: readonly { item: Item; shotId?: string; offset: number; trackId?: string }[]
 }
 
 export function copyOf(timeline: TimelineState, ids: readonly string[]): TimelineClipboard | null {
@@ -21,6 +21,7 @@ export function copyOf(timeline: TimelineState, ids: readonly string[]): Timelin
   const shots = shotsOf(timeline)
   const isShot = new Set(shots.all.map((shot) => shot.id))
   const pictures = picked.filter((item): item is TimelineClip => isShot.has(item.id))
+  const trackOf = new Map(timeline.tracks.flatMap((track) => track.clips.map((clip) => [clip.id, track.id] as const)))
   return {
     span: { startFrame: picked[0].startFrame, endFrame: Math.max(...picked.map((item) => item.endFrame)) },
     pictures: pictures.map((clip, index) => {
@@ -33,7 +34,8 @@ export function copyOf(timeline: TimelineState, ids: readonly string[]): Timelin
     riders: picked.filter((item) => !isShot.has(item.id)).map((item) => {
       const shot = shotUnder(shots, item)
       const owner = shot && pictures.some((clip) => clip.id === shot.id) ? shot : undefined
-      return { item, shotId: owner?.id, offset: item.startFrame - (owner ?? picked[0]).startFrame }
+      const trackId = 'type' in item ? trackOf.get(item.id) : undefined
+      return { item, shotId: owner?.id, offset: item.startFrame - (owner ?? picked[0]).startFrame, ...(trackId ? { trackId } : {}) }
     }),
   }
 }
@@ -61,12 +63,17 @@ export function paste(timeline: KeptTimeline, { pictures, riders }: TimelineClip
     const placed = placeInOrder(timeline, { sequence, startFrame: atFrame }, notes)
     next = dropBrokenSeams(timeline, followShots(timeline, placed, notes), renamed)
   }
-  for (const { item, shotId, offset } of riders) {
+  for (const { item, shotId, offset, trackId } of riders) {
     const from = shotId ? requireClip(next, renamed.get(shotId)!).clip.startFrame : atFrame
+    const desiredStart = Math.max(0, from + offset)
     const length = item.endFrame - item.startFrame
-    const landing = (lane: readonly Span[]) => nearestLegalStart(shotId ? lane : [...lane, { startFrame: 0, endFrame: notBefore }], length, Math.max(0, from + offset))
+    const landing = (lane: readonly Span[]) => nearestLegalStart(shotId ? lane : [...lane, { startFrame: 0, endFrame: notBefore }], length, desiredStart)
     if (!('type' in item)) {
       next = { ...next, textClips: [...next.textClips, withClipStartFrame(bringIn({ ...item, id: rename(item.id) }), landing(next.textClips))] }
+      continue
+    }
+    if (item.type === 'audio') {
+      next = placeAudioClip(next, bringIn({ ...item, id: rename(item.id) }), desiredStart, trackId, 'operation.clipboard')
       continue
     }
     const track = trackForClipType(next, item.type) ?? refuse('track_not_found', 'operation.clipboard', `No track takes ${item.type} clips`)

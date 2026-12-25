@@ -1,8 +1,9 @@
 import { refusalText, type RefusalCode, type RefusalFacts } from '../../../../electron/shared/timeline/timelineOperations'
 import { resolveClipAudio } from '../clipAudio'
-import type { TimelineClip, TimelineState, TimelineTextClip, TimelineTrack, TimelineTransition } from '../timelineTypes'
+import { trackAccepts, type TimelineClip, type TimelineState, type TimelineTextClip, type TimelineTrack, type TimelineTransition } from '../timelineTypes'
 import type { ShotsChanged } from './timelineFollow'
-import { isFrame, isInteger, type TimelineDiagnostic } from './timelineInspect'
+import { nearestLegalStart, withClipStartFrame } from './timelineGeometry'
+import { freeId, isFrame, isInteger, type TimelineDiagnostic } from './timelineInspect'
 
 // 操作规则共用的几步：找到那一段，找不到就拒绝并说清有哪些；换掉一段；改它露出来的范围。
 
@@ -59,6 +60,30 @@ export function requireDelta(value: number): void {
 
 export const withTrackClips = (timeline: KeptTimeline, trackId: string, clips: Kept<TimelineClip>[]): KeptTimeline =>
   ({ ...timeline, tracks: timeline.tracks.map((track) => track.id === trackId ? { ...track, clips } : track) })
+
+/**
+ * 音频放在目标起点不改：先试原轨/指定轨，再试其余空闲音轨，都占着就新开一条音轨。
+ * place 与 paste 共用这一份规则，避免粘贴把配音滑离镜头或盖住 BGM。
+ */
+export function placeAudioClip(
+  timeline: KeptTimeline,
+  clip: Kept<TimelineClip>,
+  startFrame: number,
+  preferredTrackId?: string,
+  path = 'operation.clips',
+): KeptTimeline {
+  const duration = clip.endFrame - clip.startFrame
+  const added = withClipStartFrame(clip, startFrame)
+  const audioTracks = timeline.tracks.filter((track) => track.type === 'audio' && trackAccepts(track, 'audio'))
+  const preferred = preferredTrackId ? audioTracks.find((track) => track.id === preferredTrackId) : undefined
+  const fallback = preferred ?? audioTracks[0]
+  if (!fallback) refuse('track_not_found', path, 'No track takes audio clips')
+  const candidates = [fallback, ...audioTracks.filter((track) => track.id !== fallback.id)]
+  const free = candidates.find((track) => nearestLegalStart(track.clips, duration, startFrame) === startFrame)
+  if (free) return withTrackClips(timeline, free.id, [...free.clips, added])
+  const id = freeId(new Set([...timeline.tracks.map((item) => item.id), ...(timeline.unseen ?? [])]), 'audioTrack')
+  return { ...timeline, tracks: [...timeline.tracks, { id, type: 'audio', label: fallback.label, clips: [added] }] }
+}
 export const withClip = (timeline: KeptTimeline, { track, index }: LocatedClip<Kept<TimelineClip>>, clip: Kept<TimelineClip>): KeptTimeline =>
   withTrackClips(timeline, track.id, track.clips.map((item, at) => at === index ? clip : item))
 export const withTextClip = (timeline: KeptTimeline, id: string, patch: Partial<TimelineTextClip>): KeptTimeline =>

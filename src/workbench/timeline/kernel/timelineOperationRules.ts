@@ -6,7 +6,7 @@ import { isFramableClip } from '../framingTarget'
 import { resolveOverlayTransform } from '../textLayout'
 import { trackAccepts, trackForClipType, type TimelineClip, type TimelineState, type TimelineTextClip, type TimelineTransition } from '../timelineTypes'
 import { resolveTimelineTransitionFeedback, type TimelineTransitionFeedbackReason } from '../timelineVisualFeedback'
-import { allClipIds, bringIn, choose, findClip, listed, refuse, requireClip, requireDelta, requireFrame, requireTrack, shiftClip, takenIds, withClip, withTextClip, withTrackClips, withVisibleRange, without, type Kept, type KeptShots, type KeptTimeline } from './timelineClips'
+import { allClipIds, bringIn, choose, findClip, listed, placeAudioClip, refuse, requireClip, requireDelta, requireFrame, requireTrack, shiftClip, takenIds, withClip, withTextClip, withTrackClips, withVisibleRange, without, type Kept, type KeptShots, type KeptTimeline } from './timelineClips'
 import { closeTime, dropBrokenSeams, followShots, itemsOf, openTime, shotsOf, shotUnder, uncovered } from './timelineFollow'
 import { blocksOf, lastEndOf, moveTo, nearestLegalStart, withClipStartFrame, type Span } from './timelineGeometry'
 import { freeId, isFrame, isInteger, type Notes } from './timelineInspect'
@@ -394,15 +394,11 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
       if (allClipIds(next).has(clip.id)) refuse('clip_id_duplicate', 'operation.clips', `Duplicate clip id: ${clip.id}`)
       const duration = clip.endFrame - clip.startFrame
       if (duration < 1) refuse('end_frame_invalid', 'operation.clips', `Clip ${clip.id} has no visible frames`)
-      const start = nearestLegalStart(track.clips, duration, startFrame)
-      if (clip.type === 'audio' && start !== startFrame && whenOccupied === 'refuse') {
-        const added = withClipStartFrame(bringIn(clip), startFrame)
-        const free = next.tracks.find((candidate) => candidate.type === 'audio' && candidate.id !== track.id && nearestLegalStart(candidate.clips, duration, startFrame) === startFrame)
-        next = free
-          ? withTrackClips(next, free.id, [...free.clips, added])
-          : { ...next, tracks: [...next.tracks, { id: freeId(new Set([...next.tracks.map((item) => item.id), ...(next.unseen ?? [])]), 'audioTrack'), type: 'audio', label: track.label, clips: [added] }] }
+      if (clip.type === 'audio' && whenOccupied === 'refuse') {
+        next = placeAudioClip(next, bringIn(clip), startFrame, track.id, 'operation.clips')
         continue
       }
+      const start = nearestLegalStart(track.clips, duration, startFrame)
       if (whenOccupied === 'refuse' && start !== startFrame) refuse('place_occupied', 'operation.clips', `Track ${track.id} is occupied at frame ${startFrame}`, start)
       next = withTrackClips(next, track.id, [...track.clips, withClipStartFrame(bringIn(clip), start)])
     }

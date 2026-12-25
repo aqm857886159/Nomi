@@ -108,17 +108,26 @@ describe('复制、剪切、粘贴', () => {
     expect(after).toEqual({ a: [0, 60], 'a-copy': [60, 120], b: [120, 180], line: [10, 40], 'line-copy': [70, 100] })
   })
 
-  it('⌘D 的字幕和声音只往原件后面排，前面更近的空当不去；⌘V 才取最近的空当', () => {
+  it('⌘D 的字幕只往原件后面排、⌘V 取最近空当；声音遇占则新开音轨保持起点不变', () => {
     const timeline = createDefaultTimeline()
     timeline.tracks.find((track) => track.type === 'audio')!.clips = [clip('song', 100, 130, 'audio'), clip('song2', 130, 200, 'audio')]
     timeline.textClips = [caption('line', 100, 130), caption('line2', 130, 200)]
     useWorkbenchStore.setState({ timeline })
-    for (const id of ['line', 'song']) {
-      expect(once(() => store().duplicateTimelineClips([id]))[`${id}-copy`]).toEqual([200, 230])
-      store().copyTimelineClips([id])
-      at(130)
-      expect(once(() => store().pasteTimelineClips())[`${id}-copy`]).toEqual([70, 100])
-    }
+    expect(once(() => store().duplicateTimelineClips(['line']))['line-copy']).toEqual([200, 230])
+    store().copyTimelineClips(['line'])
+    at(130)
+    expect(once(() => store().pasteTimelineClips())['line-copy']).toEqual([70, 100])
+
+    expect(once(() => {
+      store().duplicateTimelineClips(['song'])
+      expect(store().timeline.tracks.find((track) => track.clips.some((item) => item.id === 'song-copy'))?.id).toBe('audioTrack-2')
+    })['song-copy']).toEqual([130, 160])
+    store().copyTimelineClips(['song'])
+    at(130)
+    expect(once(() => {
+      store().pasteTimelineClips()
+      expect(store().timeline.tracks.find((track) => track.clips.some((item) => item.id === 'song-copy'))?.id).toBe('audioTrack-2')
+    })['song-copy']).toEqual([130, 160])
   })
 
   it('⌥ 拖：原来那段不动；松开 ⌥ 变回挪动；整个手势撤销一次', () => {
@@ -136,6 +145,61 @@ describe('复制、剪切、粘贴', () => {
     store().timelineHistory.finishGesture(token)
     store().undoTimeline()
     expect(timelineContentOf(store().timeline)).toEqual(timelineContentOf(before))
+  })
+
+  it('音频轨 1 铺满背景音乐、音频轨 2 放镜头 2 配音：一起贴到片尾时配音相对镜头的偏移不变，背景音乐一帧不动', () => {
+    const timeline = createDefaultTimeline()
+    timeline.tracks.find((track) => track.id === 'videoTrack')!.clips = [clip('s1', 0, 60), clip('s2', 60, 120)]
+    timeline.tracks.find((track) => track.id === 'audioTrack')!.clips = [clip('bgm', 0, 240, 'audio')]
+    timeline.tracks.push({ id: 'audioTrack-2', type: 'audio', label: '旁白轨', audioRole: 'voiceover', clips: [clip('vo2', 70, 110, 'audio')] })
+    useWorkbenchStore.setState({ timeline })
+
+    store().copyTimelineClips(['s2', 'vo2'])
+    at(120)
+    const after = once(() => store().pasteTimelineClips())
+    expect(after['s2-copy']).toEqual([120, 180])
+    expect(after['vo2-copy']).toEqual([130, 170])
+    expect(after['vo2-copy'][0] - after['s2-copy'][0]).toBe(10)
+    expect(after.bgm).toEqual([0, 240])
+  })
+
+  it('两条音轨在目标帧都被占：新开音轨保持起点不变；撤销一次同时删掉新音轨', () => {
+    const timeline = createDefaultTimeline()
+    timeline.tracks.find((track) => track.id === 'videoTrack')!.clips = [clip('s1', 0, 60), clip('s2', 60, 120)]
+    timeline.tracks.find((track) => track.id === 'audioTrack')!.clips = [clip('bgm', 0, 240, 'audio')]
+    timeline.tracks.push({ id: 'audioTrack-2', type: 'audio', label: '旁白轨', audioRole: 'voiceover', clips: [clip('vo2', 70, 110, 'audio'), clip('vo-end', 120, 180, 'audio')] })
+    useWorkbenchStore.setState({ timeline })
+    const before = store().timeline
+
+    store().copyTimelineClips(['s2', 'vo2'])
+    at(120)
+    store().pasteTimelineClips()
+    const audioTracks = store().timeline.tracks.filter((track) => track.type === 'audio')
+    expect(audioTracks.map((track) => track.id)).toEqual(['audioTrack', 'audioTrack-2', 'audioTrack-3'])
+    expect(audioTracks[2].clips.map((item) => [item.id, item.startFrame, item.endFrame])).toEqual([['vo2-copy', 130, 170]])
+    expect(spans().bgm).toEqual([0, 240])
+    expect(spans()['vo-end']).toEqual([120, 180])
+
+    store().undoTimeline()
+    expect(store().timeline.tracks.filter((track) => track.type === 'audio').map((track) => track.id)).toEqual(['audioTrack', 'audioTrack-2'])
+    expect(timelineContentOf(store().timeline)).toEqual(timelineContentOf(before))
+  })
+
+  it('剪掉音频轨 2 上的配音再原位粘贴：起止帧和原轨都与剪切前一致', () => {
+    const timeline = createDefaultTimeline()
+    timeline.tracks.find((track) => track.id === 'videoTrack')!.clips = [clip('s1', 0, 60), clip('s2', 60, 120)]
+    timeline.tracks.find((track) => track.id === 'audioTrack')!.clips = [clip('bgm', 0, 240, 'audio')]
+    timeline.tracks.push({ id: 'audioTrack-2', type: 'audio', label: '旁白轨', audioRole: 'voiceover', clips: [clip('vo2', 70, 110, 'audio')] })
+    useWorkbenchStore.setState({ timeline })
+
+    store().cutTimelineClips(['vo2'])
+    expect(spans().vo2).toBeUndefined()
+    at(70)
+    store().pasteTimelineClips()
+    const trackOfCopy = store().timeline.tracks.find((track) => track.clips.some((item) => item.id === 'vo2-copy'))
+    expect(trackOfCopy?.id).toBe('audioTrack-2')
+    expect(spans()['vo2-copy']).toEqual([70, 110])
+    expect(spans().bgm).toEqual([0, 240])
   })
 })
 
