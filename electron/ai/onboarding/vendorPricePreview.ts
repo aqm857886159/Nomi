@@ -22,7 +22,7 @@ import { codeDeclaredFallbackOrigins } from "../../vendor/vendorBaseFallback";
 import { createCatalogModelPricingResolver } from "../../productionRun/catalogPricingResolver";
 import { deriveShotPrice, type ShotPrice } from "../../productionRun/shotPricing";
 import { isComfyuiVendor, type Model } from "../../catalog/types";
-import { priceModelOf, priceQueryFromFinalRequest, renderSelectionForSnapshot, catalogPriceSelection, selectPriceRequest } from "./vendorPriceRequest";
+import { priceModelOf, priceQueryFromFinalRequest, renderSelectionForSnapshot, catalogPriceSelection, selectPriceRequest, validateDynamicRangeRequest } from "./vendorPriceRequest";
 
 /**
  * 价格的唯一主人（按最终请求体报价）：
@@ -373,6 +373,8 @@ export function quoteFinalRequest(payload: VendorPriceRequest, catalog: CatalogS
   const id = rendered?.modelId ?? model?.modelKey ?? body.modelKey;
   const reason = final && "reason" in final ? final.reason : "not-listed";
   if (typeof id !== "string" || !id) return unknown(reason);
+  const dynamicRangeError = validateDynamicRangeRequest(id, payload.request.extras);
+  if (dynamicRangeError) return unknown(dynamicRangeError, id);
   const row = snapshot.models[snapshotModelId(snapshot, id)];
   if (!rendered) {
     if (!row || row.category !== requestKind || (row.billing !== "token" && row.billing !== "tiered")) return unknown(reason, id);

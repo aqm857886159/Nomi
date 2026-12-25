@@ -150,11 +150,27 @@ describe('image-to-video prices use the final image count and the selected input
     expect(hdr && hdr.kind !== 'unknown' && hdr.kind !== 'local' ? hdr.usd : 0).toBeCloseTo(2.794116, 6)
     const sdr = quoteFinalRequest({ vendorKey, request: { kind: 'text_to_video', prompt: 'Waves', extras: { modelKey: 'happywan-prime', duration: 5, resolution: '4K', dynamic_range: 'sdr' } } }, catalog)
     expect(sdr && sdr.kind !== 'unknown' && sdr.kind !== 'local' ? sdr.usd : 0).toBeCloseTo(2.426472, 6)
-    // 非法的 720P + HDR（包括标准 happywan）必须拒绝为 not-listed，不能返回错误金额。
+    // 非法的 720P + HDR（包括标准 happywan）以及省略 resolution 配 mode="4K" + HDR 必须拒绝为 not-listed（含顶层与 archetypeInput 两条入口）。
     const apimartSnapshot = parsePriceSnapshot(priceSnapshotJson).vendors.apimart!
     expect(priceQueryFromFinalRequest({ vendorKey, modelId: 'happywan', kind: 'video', body: { model: 'happywan', duration: 5, resolution: '720P', dynamic_range: 'hdr' } }, apimartSnapshot)).toEqual({ reason: 'not-listed' })
     expect(priceQueryFromFinalRequest({ vendorKey, modelId: 'happywan-prime', kind: 'video', body: { model: 'happywan-prime', duration: 5, resolution: '720P', dynamic_range: 'hdr' } }, apimartSnapshot)).toEqual({ reason: 'not-listed' })
     expect(priceQueryFromFinalRequest({ vendorKey, modelId: 'happywan-prime', kind: 'video', body: { model: 'happywan-prime', duration: 5, dynamic_range: 'hdr' } }, apimartSnapshot)).toEqual({ reason: 'not-listed' })
+    expect(priceQueryFromFinalRequest({ vendorKey, modelId: 'happywan-prime', kind: 'video', body: { model: 'happywan-prime', duration: 5, mode: '4K', dynamic_range: 'hdr' } }, apimartSnapshot)).toEqual({ reason: 'not-listed' })
+    // 通过 quoteFinalRequest 直接核对（阻止模板省略或粗估兜底返回错误金额）。
+    for (const [modelKey, params] of [
+      ['happywan', { duration: 5, resolution: '720P', dynamic_range: 'hdr' }],
+      ['happywan', { duration: 5, archetypeInput: { resolution: '720P', dynamic_range: 'hdr' } }],
+      ['happywan-prime', { duration: 5, resolution: '720P', dynamic_range: 'hdr' }],
+      ['happywan-prime', { duration: 5, archetypeInput: { resolution: '720P', dynamic_range: 'hdr' } }],
+      ['happywan-prime', { duration: 5, dynamic_range: 'hdr' }],
+      ['happywan-prime', { duration: 5, archetypeInput: { dynamic_range: 'hdr' } }],
+      ['happywan-prime', { duration: 5, mode: '4K', dynamic_range: 'hdr' }],
+    ] as const) {
+      expect(quoteFinalRequest({ vendorKey, request: { kind: 'text_to_video', prompt: 'Waves', extras: { modelKey, ...params } } }, catalog))
+        .toMatchObject({ kind: 'unknown', reason: 'not-listed' })
+    }
+    const hdrNested = quoteFinalRequest({ vendorKey, request: { kind: 'text_to_video', prompt: 'Waves', extras: { modelKey: 'happywan-prime', duration: 5, archetypeInput: { resolution: '4K', dynamic_range: 'hdr' } } } }, catalog)
+    expect(hdrNested && hdrNested.kind !== 'unknown' && hdrNested.kind !== 'local' ? hdrNested.usd : 0).toBeCloseTo(2.794116, 6)
   })
 
   it.each(['wan3.0-video', 'wan3.0-video-prime'])('keeps %s frame pricing formal and video references outside the budget', modelKey => {

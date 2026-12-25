@@ -177,6 +177,29 @@ describe("APIMart generation documents checked 2026-12-25", () => {
       veoMapping.create.defaultParams,
       veoMapping.create.body,
     )).toThrow(/not supported by variant/i);
+    // 2026-12-25 回归：无 modeId 但显式带 generation_type="reference"（顶层或 archetypeInput）时，quality / quality-ext 仍须拒发而非静默落成 frame。
+    for (const qualityKey of ["veo3.1-quality", "veo3.1-quality-ext"]) {
+      for (const extraParams of [
+        { generation_type: "reference" },
+        { archetypeInput: { generation_type: "reference" } },
+      ]) {
+        expect(() => applyHeadlessParamDefaults(
+          { modelKey: qualityKey, ...extraParams, referenceImages: ["https://example.com/1.png"] },
+          modelReferenceSelection("apimart", { modelKey: "veo3.1-fast", meta: { archetypeId: "veo-3.1" } }, "image_to_video"),
+          veoMapping.create.defaultParams,
+          veoMapping.create.body,
+        )).toThrow(/not supported by variant/i);
+      }
+    }
+    // 2026-12-25 回归：modeId 与目录 archetypeId 双缺时，lite / lite-ext 仍须按模型名认出档案并拒发图生请求。
+    for (const liteKey of ["veo3.1-lite", "veo3.1-lite-ext"]) {
+      expect(() => applyHeadlessParamDefaults(
+        { modelKey: liteKey, referenceImages: ["https://example.com/1.png"] },
+        modelReferenceSelection("apimart", { modelKey: liteKey, meta: {} }, "image_to_video"),
+        veoMapping.create.defaultParams,
+        veoMapping.create.body,
+      )).toThrow(/not supported by variant/i);
+    }
 
     const liteBody = applyRequestTransformSync("apimart-veo31-contract", {
       model: "veo3.1-lite", prompt: "hi", generation_type: "frame", image_urls: ["https://example.com/a.png"], official_fallback: true,

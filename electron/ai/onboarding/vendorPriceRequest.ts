@@ -130,6 +130,29 @@ export function classifyPriceKey(wireModel: string, key: string, snapshot?: Vend
   return key in PRICE_UNQUOTABLE_KEYS ? 'unquotable' : 'unclassified'
 }
 
+/**
+ * 2026-12-25 核 /en/api-reference/videos/happywan/generation.md：
+ * dynamic_range 仅 happywan-prime 支持（sdr / hdr），且 hdr 须显式配 resolution="4K"（不得回落到 mode）。
+ * 在模板省略、选项裁剪或粗估兜底之前校验原始请求（含 archetypeInput）。
+ */
+export function validateDynamicRangeRequest(
+  modelId: string,
+  params: Readonly<Record<string, unknown>> | undefined,
+): PriceUnknownReason | null {
+  if (!params) return null
+  const nested = isJsonRecord(params.archetypeInput) ? params.archetypeInput : undefined
+  const rawDynamicRange = params.dynamic_range !== undefined ? params.dynamic_range : nested?.dynamic_range
+  if (rawDynamicRange === undefined) return null
+  if (modelId !== 'happywan-prime' || typeof rawDynamicRange !== 'string') return 'not-listed'
+  const normalizedRange = rawDynamicRange.trim().toLowerCase()
+  if (normalizedRange !== 'sdr' && normalizedRange !== 'hdr') return 'not-listed'
+  if (normalizedRange === 'hdr') {
+    const rawResolution = params.resolution !== undefined ? params.resolution : nested?.resolution
+    if (typeof rawResolution !== 'string' || rawResolution.trim().toLowerCase() !== '4k') return 'not-listed'
+  }
+  return null
+}
+
 /** 图层分离请求读出的层数上限（含底图）：开关真为 true、选项里有正整数上限才算；否则 null（不是图层分离或读不清 → 不报价）。 */
 function layerSplitMaxImages(body: Record<string, unknown>): number | null | undefined {
   if (body.layer_decomposition === undefined) return undefined
@@ -324,6 +347,8 @@ export function renderFinalPriceRequest(
   if (!resolvedSnapshot) return null
   const selection = selectPriceRequest(payload, catalog)
   if (!selection) return null
+  const dynamicRangeError = validateDynamicRangeRequest(selection.model.modelKey, payload.request.extras)
+  if (dynamicRangeError) return { reason: dynamicRangeError }
   return renderSelectionForSnapshot(selection, resolvedSnapshot)
 }
 
@@ -423,17 +448,10 @@ export function priceQueryFromFinalRequest(final: FinalPriceRequest | SnapshotOn
     ? (roughOnly ? body.mode : defaults?.defaultResolution)
     : body.resolution
   // 2026-12-25 核 /en/api-reference/videos/happywan/generation.md：
-  // dynamic_range 仅 happywan-prime 支持，且 hdr 须配 resolution="4K"。
-  let dynamicRange: string | undefined
-  if (body.dynamic_range !== undefined) {
-    if (modelId !== 'happywan-prime' || typeof body.dynamic_range !== 'string') return { reason: 'not-listed' }
-    const normalizedRange = body.dynamic_range.trim().toLowerCase()
-    if (normalizedRange !== 'sdr' && normalizedRange !== 'hdr') return { reason: 'not-listed' }
-    if (normalizedRange === 'hdr' && (typeof resolution !== 'string' || resolution.trim().toLowerCase() !== '4k')) {
-      return { reason: 'not-listed' }
-    }
-    dynamicRange = normalizedRange
-  }
+  // dynamic_range 仅 happywan-prime 支持，且 hdr 须显式配 body.resolution="4K"（排除 body.mode 兜底）。
+  const dynamicRangeError = validateDynamicRangeRequest(modelId, body)
+  if (dynamicRangeError) return { reason: dynamicRangeError }
+  const dynamicRange = typeof body.dynamic_range === 'string' ? body.dynamic_range.trim().toLowerCase() : undefined
   const durationSec = duration == null || duration === 'auto' ? undefined : Number(duration)
   if (durationSec != null && (!Number.isFinite(durationSec) || durationSec <= 0)) return { reason: 'auto-param' }
   const audio = body.generate_audio ?? body.audio
