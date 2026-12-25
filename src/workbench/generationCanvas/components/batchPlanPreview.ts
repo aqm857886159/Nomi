@@ -90,12 +90,9 @@ export const useBatchPlanPreviewStore = create<BatchPlanPreviewState>()((set, ge
 export function describeBlockedNotice(plan: Pick<GenerationScopePlan, 'blocked'>): string | null {
   if (plan.blocked.length === 0) return null
   const cycle = plan.blocked.filter((b) => b.reason === 'cycle').length
-  const unfrozen = plan.blocked.filter((b) => b.reason === 'unfrozen-anchor').length
-  // 「缺啥提示啥」：未冻结与「上游没生成」是不同原因（前者去卡上点「冻结」，后者要先生成上游），分开报。
-  const waiting = plan.blocked.length - cycle - unfrozen
+  const waiting = plan.blocked.length - cycle
   const parts: string[] = []
   if (waiting > 0) parts.push(i18n.t('generationCommon.batchPlan.waitingUpstream', { count: waiting }))
-  if (unfrozen > 0) parts.push(i18n.t('generationCommon.batchPlan.unfrozenAnchors', { count: unfrozen }))
   if (cycle > 0) parts.push(i18n.t('generationCommon.batchPlan.cyclicReferences', { count: cycle }))
   return i18n.t('generationCommon.batchPlan.blockedNotice', {
     details: parts.join(i18n.t('generationCommon.batchPlan.detailSeparator')),
@@ -151,11 +148,15 @@ export async function confirmAndRunPlan(
   const selectableIds = itemized ? itemized.rows.filter((row) => !row.disabled && row.id).map((row) => row.id!) : []
   let toggled = false
   const checkedIds = new Set(itemized ? itemized.rows.filter((row) => planRowTicked(row) && row.id).map((row) => row.id!) : [])
+  const supersetPlan = itemized && !deferred
+    ? narrowGenerationScope(executionPlan, selectableIds, scopeFactsOf(draftGraph(), { occupied }))
+    : executionPlan
   let ids = deferred ? deferred.draftNodes.map((node) => node.id) : itemized ? selectableIds : executionPlan.waves.flat()
-  if (ids.length === 0) {
+  if (ids.length === 0 || (!deferred && supersetPlan.waves.flat().length === 0)) {
     if (skippedBeforeStart) reportOpenRunSkips(project.binding.projectId, skippedBeforeStart)
-    // 无可跑 → 复用人话 toast 报「为什么不能跑」。零节点也就没有素材要上传。
-    if (executionPlan.blocked.length) reportBlockedPlan(executionPlan, project.binding.projectId)
+    // 无可跑 → 报价前就用人话 toast 报「为什么不能跑」（#277）。零节点也就没有素材要上传。
+    const blockedPlan = supersetPlan.blocked.length ? supersetPlan : executionPlan
+    if (blockedPlan.blocked.length) reportBlockedPlan(blockedPlan, project.binding.projectId)
     return 'nothing-to-run'
   }
   let assertApprovedInputs = deferred ? undefined : captureApprovedGenerationInputs(ids)

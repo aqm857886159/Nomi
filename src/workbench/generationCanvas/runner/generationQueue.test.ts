@@ -291,18 +291,17 @@ describe('生成队列外化', () => {
     expect(useGenerationQueueStore.getState().batches[batchId]?.consecutiveFailures).toBe(1)
   })
 
-  // F15：等待态不许穿红衣——unfrozen-anchor / missing-upstream 是「在等前置」，不是失败。
+  // F15 / #277：等待态不许穿红衣——missing-upstream 是「在等前置」，不是失败；有图未定妆的锚不再拦下游。
   describe('blocked 分「等待」与「失败」两桶', () => {
-    it('unfrozen-anchor 被拦的镜头 → 留 idle（不画红错误卡）、不进 failures', async () => {
+    it('有图未定妆的参考卡不再拦下游 → 镜头直接入波并执行', async () => {
       const [shotId] = addImageNodes(1)
       const anchor = { id: 'anchor-store', kind: 'character', title: '便利店', position: { x: 0, y: 0 }, meta: { referenceSheet: true }, result: fakeResult('anchor') } as unknown as GenerationCanvasNode
       const plan = planFor([shotId], { nodes: [anchor], edges: [dependsOn(anchor.id, shotId)] })
-      expect(plan.blocked).toMatchObject([{ nodeId: shotId, reason: 'unfrozen-anchor' }])
+      expect(plan.blocked).toEqual([])
+      expect(plan.waves).toEqual([[shotId]])
       const result = await runGenerationNodesByPlan(plan, { target: projectTarget, executor: async () => [fakeResult('x')] as const })
-      const node = useGenerationCanvasStore.getState().nodes.find((n) => n.id === shotId)
-      expect(node?.status ?? 'idle').toBe('idle') // 不是 'error'——等待态去红
-      expect(node?.error).toBeFalsy()
-      expect(result.failures.map((f) => f.nodeId)).not.toContain(shotId) // 不进「重试失败」
+      expect(result.successes.map((s) => s.nodeId)).toEqual([shotId])
+      expect(result.failures).toEqual([])
     })
 
     it('missing-upstream 同样走等待桶（留 idle，不进 failures）', async () => {

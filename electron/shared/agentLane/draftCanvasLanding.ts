@@ -69,7 +69,7 @@ export function describeDraftCanvasLanding(landing: DraftCanvasLanding | undefin
       : "";
     const edgeCount = landing.edges?.length ?? 0;
     const linked = edgeCount > 0
-      ? ` ${edgeCount} anchor-to-video connection${edgeCount === 1 ? " is" : "s are"} on the canvas, so each video shot waits for its anchor cards to be frozen ("Confirm look") before it is sent; do not draw those connections again.`
+      ? ` ${edgeCount} anchor-to-video connection${edgeCount === 1 ? " is" : "s are"} on the canvas; do not draw those connections again.`
       : "";
     return `The draft is saved AND is already on the canvas: ${landing.nodes.length} node${landing.nodes.length === 1 ? "" : "s"} exist for it now (${ids}) and the user can see them. Nothing was generated and nothing was spent. Do not tell the user the canvas has no nodes, and do not create the same nodes again with canvas tools; edit the draft with draft_shots and the nodes follow.${linked}${partial}`;
   }

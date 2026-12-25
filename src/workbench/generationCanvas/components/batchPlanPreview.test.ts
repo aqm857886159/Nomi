@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '../../../i18n'
 import { batchPlacement } from './batchPlacement'
-import { BATCH_RUN_TOAST_ID, describeBlockedNotice, runPlanWithToasts } from './batchPlanPreview'
+import { BATCH_RUN_TOAST_ID, confirmAndRunPlan, describeBlockedNotice, runPlanWithToasts } from './batchPlanPreview'
 import { planCanvasGenerationScope } from '../runner/generationScopeFacts'
 import { runGenerationNodesByPlan } from '../runner/generationRunWaves'
 import { withProjectAction, type ProjectExecutionContext } from '../../project/projectCanvasReadSurface'
@@ -30,6 +30,7 @@ vi.mock('../spend/spendConfirm', () => ({
   spendCostKind: vi.fn((kind: string) => kind === 'video' ? 'video' : 'image'),
   spendCostKindForNodes: vi.fn(() => 'image'),
   generationNodeLedger: vi.fn(() => 'run'),
+  planRowTicked: vi.fn((row: { checked?: boolean }) => Boolean(row.checked)),
 
   confirmGenerationSpend: mocks.confirmGenerationSpend,
   describeGenerationCost: vi.fn(() => '1 image'),
@@ -81,6 +82,65 @@ describe('describeBlockedNotice — 批量「缺啥提示啥」', () => {
     const msg = describeBlockedNotice(p)!
     expect(msg).toContain('1 个在等上游参考')
     expect(msg).toContain('1 个存在循环引用')
+  })
+})
+
+describe('confirmAndRunPlan 报价前拦截（#277）', () => {
+  let projectSession: ProjectSessionTestHarness
+  afterEach(() => { projectSession.dispose() })
+  beforeEach(async () => {
+    vi.clearAllMocks()
+    projectSession = createProjectSessionTestHarness()
+    await projectSession.open('project-a')
+    vi.mocked(runGenerationNodesByPlan).mockResolvedValue({ totalCount: 1, skipped: [], successes: [], failures: [] })
+    mocks.confirmGenerationSpend.mockResolvedValue(true)
+  })
+
+  it('上游锚没图且此刻不可勾（生成中）→ 报价前直接拦截，不弹确认卡', async () => {
+    mocks.nodes = [
+      { id: 'anchor', kind: 'character', title: '林夏卡', position: { x: 0, y: 0 }, status: 'running', meta: { referenceSheet: true } } as GenerationCanvasNode,
+      { id: 'shot', kind: 'video', title: '镜头 1', position: { x: 0, y: 0 }, status: 'idle' } as GenerationCanvasNode,
+    ]
+    mocks.edges = [{ id: 'e1', source: 'anchor', target: 'shot', mode: 'character_ref' } as GenerationCanvasEdge]
+    const plan = planOf(['shot'])
+    const outcome = await confirmAndRunPlan(plan, {
+      initiator: 'user',
+      placement: batchPlacement({ kind: 'selection', nodeIds: ['shot'] }),
+      itemized: { rows: [{ id: 'shot', label: '镜头 1', checked: true }] },
+    })
+    expect(outcome).toBe('nothing-to-run')
+    expect(mocks.confirmGenerationSpend).not.toHaveBeenCalled()
+    expect(runGenerationNodesByPlan).not.toHaveBeenCalled()
+    expect(mocks.toastPush).toHaveBeenCalledOnce()
+    expect(mocks.toastPush.mock.calls[0][0].message).toContain('1 个在等上游参考')
+  })
+
+  it('上游锚有图但没点过定妆 → 正常报价并直接派发（不误拦）', async () => {
+    mocks.nodes = [
+      { id: 'anchor', kind: 'character', title: '林夏卡', position: { x: 0, y: 0 }, status: 'success', meta: { referenceSheet: true }, result: { id: 'r1', type: 'image', url: 'https://cdn/a.png', createdAt: 1 } } as GenerationCanvasNode,
+      { id: 'shot', kind: 'video', title: '镜头 1', position: { x: 0, y: 0 }, status: 'idle' } as GenerationCanvasNode,
+    ]
+    mocks.edges = [{ id: 'e1', source: 'anchor', target: 'shot', mode: 'character_ref' } as GenerationCanvasEdge]
+    const plan = planOf(['shot'])
+    const outcome = await confirmAndRunPlan(plan, {
+      initiator: 'user',
+      placement: batchPlacement({ kind: 'selection', nodeIds: ['shot'] }),
+      itemized: { rows: [{ id: 'shot', label: '镜头 1', checked: true }] },
+    })
+    expect(outcome).toBe('started')
+    expect(mocks.confirmGenerationSpend).toHaveBeenCalledOnce()
+    expect(runGenerationNodesByPlan).toHaveBeenCalledOnce()
+  })
+
+  it('上游锚没图且空闲 → group 规划把锚补进第 1 波，报价前就一起列出', async () => {
+    mocks.nodes = [
+      { id: 'anchor', kind: 'character', title: '林夏卡', position: { x: 0, y: 0 }, status: 'idle', meta: { referenceSheet: true } } as GenerationCanvasNode,
+      { id: 'shot', kind: 'video', title: '镜头 1', position: { x: 0, y: 0 }, status: 'idle' } as GenerationCanvasNode,
+    ]
+    mocks.edges = [{ id: 'e1', source: 'anchor', target: 'shot', mode: 'character_ref' } as GenerationCanvasEdge]
+    const plan = planOf(['shot'])
+    expect(plan.waves).toEqual([['anchor'], ['shot']])
+    expect(plan.blocked).toEqual([])
   })
 })
 

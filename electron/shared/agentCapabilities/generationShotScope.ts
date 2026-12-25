@@ -188,7 +188,7 @@ export type ScopeItemFacts = Readonly<{
   generatable: boolean;
   /** 有可用结果。 */
   hasResult: boolean;
-  /** 点过「定妆」（`meta.frozen`）：参考卡的下游等它定妆（W2）；分镜里定了妆、有结果的 = 满意了别动它（意图格 frozenWithResult）。 */
+  /** 点过「定妆 / 定稿」（`meta.frozen`）：分镜里定了稿、有结果的 = 满意了别动它（意图格 frozenWithResult）。不再拦下游镜头（#277）。 */
   frozen: boolean;
   /** 已提交、钱已花、本地没接住结果——出路是免费找回，不是再生成。 */
   recoverable: boolean;
@@ -200,7 +200,7 @@ export type ScopeItemFacts = Readonly<{
   settled: boolean;
   /** 分镜行：模型必填的参考没来源。 */
   missingRequired?: boolean;
-  /** 视觉参考卡（角色 / 场景 / 道具）：没冻结时，引用它的下游等它定妆。 */
+  /** 视觉参考卡（角色 / 场景 / 道具）：保留事实字段；有图即可发下游，不再因未冻结拦下游（#277）。 */
   visualAnchor: boolean;
 }>;
 
@@ -220,7 +220,7 @@ type ScopeCell = "checked" | "unchecked" | "excluded";
  *   · idleWithResult：已有结果、现在空闲（差异 1：这次不改任何入口的默认，只收成这一格）；
  *   · settledWithResult：上一次成功收尾（C10：组生成默认不勾、可勾上重生成；分镜「生成未生成的」不算）；
  *   · failedWithResult：上一次失败、但手里还留着一张能用的旧结果（参考卡：旧图镜头照样能用，不再花钱补；其余入口 = 失败重试）；
- *   · expandUngeneratedUpstream：自动补上还没出图的参考上游（只有单发；批量只拦下「等上游」，不悄悄扩大）；
+ *   · expandUngeneratedUpstream：自动补上还没出图的参考上游（单发与组生成都补：报价前就列出要先出的参考卡，一起出；#277）；
  *   · frozenWithResult：定了妆、有结果的（分镜「锁定」= 满意了别动它：不进批量、不被表内重跑，卡开着时被定妆的确认后也不发；
  *     画布各入口从来不看定妆 = follow，照其余规则）。
  * 节点锁不在这里：用户 2026-11-17 定删节点锁，生成范围不再认锁；定妆（`meta.frozen`）不是节点锁，规则照旧。
@@ -232,7 +232,7 @@ export const SCOPE_INTENT_TABLE: Readonly<Record<GenerationScopeIntent, Readonly
   frozenWithResult: "excluded" | "disabled" | "follow";
   expandUngeneratedUpstream: boolean;
 }>>> = {
-  group: { idleWithResult: "checked", settledWithResult: "unchecked", failedWithResult: "checked", frozenWithResult: "follow", expandUngeneratedUpstream: false },
+  group: { idleWithResult: "checked", settledWithResult: "unchecked", failedWithResult: "checked", frozenWithResult: "follow", expandUngeneratedUpstream: true },
   single: { idleWithResult: "checked", settledWithResult: "checked", failedWithResult: "checked", frozenWithResult: "follow", expandUngeneratedUpstream: true },
   "shot-row": { idleWithResult: "checked", settledWithResult: "checked", failedWithResult: "checked", frozenWithResult: "disabled", expandUngeneratedUpstream: false },
   "storyboard-batch": { idleWithResult: "excluded", settledWithResult: "excluded", failedWithResult: "checked", frozenWithResult: "excluded", expandUngeneratedUpstream: false },
@@ -286,9 +286,9 @@ export function unselectableScopeReasons(intent: GenerationScopeIntent, items: r
   return [...counts].map(([reason, count]) => ({ reason, count }));
 }
 
-export type GenerationScopeBlockReason = "cycle" | "missing-upstream" | "unfrozen-anchor";
+export type GenerationScopeBlockReason = "cycle" | "missing-upstream";
 
-/** 进了范围、这一批却跑不了的（上游缺果 / 参考卡没定妆 / 成环）。 */
+/** 进了范围、这一批却跑不了的（上游缺果 / 成环）。 */
 export type GenerationScopeBlock = { nodeId: string; reason: GenerationScopeBlockReason; detail: string };
 
 declare const generationScopePlanBrand: unique symbol;
@@ -348,7 +348,6 @@ function leadsTo(edges: readonly ScopeEdgeFacts[], from: string, to: string): bo
  * - 只看指向范围内节点的边；source 也在范围内 → 它先跑（要写的文字也一样：接着它的图用写完的字）；
  * - 文字不在这一批里、或者它自己又在等这个 target（图 → 看图写描述 → 同一张图）→ 不排先后，用现成的正文；
  * - 参考在范围外：有结果 → 满足；没结果 → target 拦下（missing-upstream：跑了必裸跑，宁可拦下）；
- * - W2 冻结门（优先于有没有结果）：source 是视觉参考卡但没冻结 → target 拦下（unfrozen-anchor）；
  * - 依赖了被拦节点的也拦下（传染）；剩下互相依赖的 = 环（cycle）。
  */
 function dependencyWaves(memberIds: readonly string[], facts: ScopeFacts): Pick<GenerationScopePlan, "waves" | "blocked" | "edgesUsed"> {
@@ -370,10 +369,6 @@ function dependencyWaves(memberIds: readonly string[], facts: ScopeFacts): Pick<
     if (edge.gives === "words" && (!selection.has(edge.source) || leadsTo(inside, edge.target, edge.source))) continue;
     const source = byId.get(edge.source);
     const sourceTitle = source?.title || edge.source;
-    if (source?.visualAnchor && !source.frozen) {
-      block(edge.target, "unfrozen-anchor", `在等参考卡「${sourceTitle}」定妆——在卡上点「定妆」`);
-      continue;
-    }
     if (selection.has(edge.source)) {
       internalDeps.get(edge.target)?.add(edge.source);
       edgesUsed.push(edge);
