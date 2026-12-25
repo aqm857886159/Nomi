@@ -1,6 +1,7 @@
 // 本机与手动 Linux 实验共用同机 merge-base 比较。像素判定只用 Playwright。
 import crypto from 'node:crypto'
 import fs from 'node:fs'
+import { createRequire } from 'node:module'
 import os from 'node:os'
 import path from 'node:path'
 import { spawn, spawnSync } from 'node:child_process'
@@ -48,12 +49,16 @@ export async function withBaselineSource({ repoRoot, commit, tempRoot, git = git
   const container = fs.mkdtempSync(path.join(tempRoot, 'source-'))
   const source = path.join(container, 'repo')
   let added = false
+  let linked = false
+  const modules = path.join(source, 'node_modules')
   try {
     git(repoRoot, ['worktree', 'add', '--detach', source, commit])
     added = true
     const sameLock = fs.readFileSync(path.join(repoRoot, 'pnpm-lock.yaml')).equals(fs.readFileSync(path.join(source, 'pnpm-lock.yaml')))
-    if (sameLock) fs.symlinkSync(path.join(repoRoot, 'node_modules'), path.join(source, 'node_modules'), process.platform === 'win32' ? 'junction' : 'dir')
-    else {
+    if (sameLock) {
+      fs.symlinkSync(path.join(repoRoot, 'node_modules'), modules, process.platform === 'win32' ? 'junction' : 'dir')
+      linked = true
+    } else {
       const installed = await runCommand('pnpm', ['install', '--frozen-lockfile'], source)
       if (installed.code !== 0) throw new Error('基准依赖安装失败')
     }
@@ -67,6 +72,8 @@ export async function withBaselineSource({ repoRoot, commit, tempRoot, git = git
     }
     return await render(source)
   } finally {
+    // 先解除本次建立的链接，避免清理工作树时进入共享依赖目录。
+    if (linked && fs.lstatSync(modules, { throwIfNoEntry: false })?.isSymbolicLink()) fs.unlinkSync(modules)
     if (added) git(repoRoot, ['worktree', 'remove', '--force', source])
     fs.rmSync(container, { recursive: true, force: true })
   }
@@ -161,7 +168,7 @@ export function readRelativeReport(report, { baseline, unstable = [], benchmark 
 
 async function runCommand(command, args, cwd, env = process.env) {
   return new Promise((resolve, reject) => {
-    const child = spawn(command, args, { cwd, env: labChildEnv(env), stdio: ['ignore', 'pipe', 'pipe'], ...(process.platform === 'win32' ? { shell: true } : {}) })
+    const child = spawn(command, args, { cwd, env: labChildEnv(env), stdio: ['ignore', 'pipe', 'pipe'], ...(process.platform === 'win32' && command === 'pnpm' ? { shell: true } : {}) })
     let output = ''
     for (const [stream, sink] of [[child.stdout, process.stdout], [child.stderr, process.stderr]]) {
       stream.on('data', (chunk) => { output += String(chunk); sink.write(chunk) })
@@ -175,7 +182,8 @@ async function render({ sourceRoot, snapshots, results, report, configDir, calib
   const config = path.join(configDir, 'playwright.local.config.mjs')
   fs.writeFileSync(config, localConfigSource({ sourceRoot, snapshots, results, report, calibration, unstable }))
   fs.rmSync(report, { force: true })
-  const result = await runCommand('pnpm', ['exec', 'playwright', 'test', '-c', config, ...(update ? ['--update-snapshots'] : [])], sourceRoot, {
+  const cli = createRequire(path.join(sourceRoot, 'package.json')).resolve('@playwright/test/cli')
+  const result = await runCommand(process.execPath, [cli, 'test', '-c', config, ...(update ? ['--update-snapshots'] : [])], sourceRoot, {
     ...process.env,
     // 缓存总是完整渲染；当前分支的 --screen 只过滤最终比较。
     NOMI_DESIGN_LAB_SCREEN: screen ?? '',

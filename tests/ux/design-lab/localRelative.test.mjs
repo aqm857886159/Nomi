@@ -31,8 +31,6 @@ async function relativeRepo() {
   for (const [name, from] of [['@playwright/test', testPackage], ['playwright', playwright], ['playwright-core', fs.realpathSync(path.join(playwright, '../playwright-core'))]]) {
     fs.cpSync(from, path.join(root, 'node_modules', name), { recursive: true })
   }
-  fs.mkdirSync(path.join(root, 'node_modules/.bin'))
-  fs.symlinkSync('../@playwright/test/cli.js', path.join(root, 'node_modules/.bin/playwright'))
   write('package.json', '{"private":true}')
   write('pnpm-lock.yaml', 'lock')
   write('page.html', '<body style="margin:0;background:rgb(0,128,0)">')
@@ -230,7 +228,7 @@ describe('本机相对视觉检查', () => {
     }
     fs.writeFileSync(path.join(root, 'pnpm-lock.yaml'), 'lock')
     fs.writeFileSync(path.join(root, 'package.json'), '{}')
-    fs.symlinkSync(path.resolve('node_modules'), path.join(root, 'node_modules'), 'dir')
+    fs.symlinkSync(fs.realpathSync('node_modules'), path.join(root, 'node_modules'), process.platform === 'win32' ? 'junction' : 'dir')
     const lab = path.join(root, 'tests/ux/design-lab')
     fs.mkdirSync(lab, { recursive: true })
     fs.writeFileSync(path.join(lab, 'playwright.config.mjs'), "throw new Error('baseline render failed')")
@@ -260,6 +258,7 @@ describe('本机相对视觉检查', () => {
     const calls = []
     const git = (_root, args) => {
       calls.push(args)
+      if (args[1] === 'remove') expect(fs.existsSync(path.join(args[3], 'node_modules'))).toBe(false)
       if (args[0] === 'worktree' && args[1] === 'add') {
         fs.mkdirSync(args[3], { recursive: true })
         fs.writeFileSync(path.join(args[3], 'pnpm-lock.yaml'), 'lock')
@@ -271,6 +270,7 @@ describe('本机相对视觉检查', () => {
       expect(fs.realpathSync(path.join(source, 'node_modules'))).toBe(path.join(root, 'node_modules'))
       throw new Error('baseline render failed')
     })).rejects.toThrow('baseline render failed')
+    expect(fs.statSync(path.join(root, 'node_modules')).isDirectory()).toBe(true)
     expect(fs.readFileSync(uncommitted, 'utf8')).toBe('未提交\n')
     expect(calls[0].slice(0, 3)).toEqual(['worktree', 'add', '--detach'])
     expect(calls.at(-1).slice(0, 3)).toEqual(['worktree', 'remove', '--force'])
