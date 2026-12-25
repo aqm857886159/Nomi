@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   annotateDiff,
   annotateEntries,
@@ -18,7 +18,6 @@ import {
   parseKie,
   seededModelKeys,
   stripLocale,
-  usableApiKeyFromRecord,
 } from "./model-radar";
 import path from "node:path";
 import type { RadarEntry } from "./model-radar";
@@ -256,19 +255,10 @@ describe("LLM 车道解析 parseApimartLlm", () => {
   });
 });
 
-describe("LLM 车道凭据取用（不接触真实密钥）", () => {
-  it("safeStorage 密文脚本层解不开 → 返回空串，让车道走显式「没查成」", () => {
-    expect(usableApiKeyFromRecord({ apiKey: "Y2lwaGVy", enc: "safeStorage" })).toBe("");
-  });
-
-  it("没有记录 / 空记录 → 空串", () => {
-    expect(usableApiKeyFromRecord(undefined)).toBe("");
-    expect(usableApiKeyFromRecord({ apiKey: "", enc: "plain" })).toBe("");
-  });
-
-  it("明文记录可用", () => {
-    expect(usableApiKeyFromRecord({ apiKey: "sample-not-a-real-key", enc: "plain" })).toBe("sample-not-a-real-key");
-  });
+it("公开索引不能把子索引请求引向鉴权 API 或第三方域名", () => {
+  const links = ["api.apimart.ai", "api.higgsfield.ai", "example.org"]
+    .map((host) => `- [next](https://${host}/_llms/en/api-manual.md)`);
+  expect(apimartSubIndexUrls(links.join("\n"))).toEqual([]);
 });
 
 describe("种子集 seededModelKeys（反向检查的另一半，全部从种子 derive）", () => {
@@ -369,12 +359,30 @@ describe("供应商级失败隔离 collectVendors（类级不变量：单家失�
     url: "https://x.example/fine.md",
   };
 
+  it("原文、各解码字段及短凭据分段都在逐家采集时检查", async () => {
+    vi.stubEnv("APIMART_API_KEY", "catalog-key");
+    vi.stubEnv("HIGGSFIELD_API_KEY", "Q7:W2");
+    try {
+      const { entries, failures } = await collectVendors({
+        raw: { collect: async (fetchText) => { await fetchText("fixture"); return [okEntry]; } },
+        slug: { collect: async () => [okEntry, { ...okEntry, slug: "model-Q7" }] },
+        title: { collect: async () => [{ ...okEntry, title: "name W2" }] },
+        url: { collect: async () => [{ ...okEntry, url: "https://x.example/catalog-key" }] },
+        ok: { collect: async () => [okEntry] },
+      }, async () => "ignored field: catalog-key");
+      expect(entries).toEqual({ ok: [okEntry] });
+      expect(failures).toEqual(["raw", "slug", "title", "url"].map(vendor => ({ vendor, error: "目录回显凭据，已丢弃响应。" })));
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("单家抛错 → 该家进 failures，其余照常出结果（2026-08-31 kie 被 apimart 陪葬的回归）", async () => {
     const { entries, failures } = await collectVendors(
       {
         boom: {
           collect: async () => {
-            throw new Error("索引结构又变了");
+            throw new TypeError("Invalid header value: Bearer SENTINEL");
           },
         },
         ok: { collect: async () => [okEntry] },
@@ -383,7 +391,7 @@ describe("供应商级失败隔离 collectVendors（类级不变量：单家失�
     );
     expect(entries.ok).toEqual([okEntry]);
     expect(entries.boom).toBeUndefined();
-    expect(failures).toEqual([{ vendor: "boom", error: "索引结构又变了" }]);
+    expect(failures).toEqual([{ vendor: "boom", error: "索引读取失败，请检查网络或索引文件。" }]);
   });
 
   it("解析 0 条 = 该家「没查成」（不是「没有新模型」），别家不受影响", async () => {

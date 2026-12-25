@@ -1,6 +1,6 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { DesktopHttpCertificationRun } from '../../desktop/onboardingBridgeTypes'
+import type { DesktopHttpCertificationRun, IntegrationHandoff } from '../../desktop/onboardingBridgeTypes'
 import { getDesktopBridge } from '../../desktop/bridge'
 import { confirmDialog, DesignButton, DesignEmptyState, DesignSearchInput, NomiLoadingMark, VendorLogoImage } from '../../design'
 import { VENDOR_LOGOS } from '../../assets/vendor-logos'
@@ -56,6 +56,7 @@ const BANNER_SEEN = 'nomi:model-settings:legacy-notice:v1'
 const MODEL_PREVIEW_LIMIT = 12
 
 type Props = {
+  assistedSession?: IntegrationHandoff | null
   groups: ConnectionGroups
   onOpenModel: (model: ChipModel) => void
   connections: ModelSettingsHomeConnection[]
@@ -75,6 +76,7 @@ type Props = {
 }
 
 export function ModelSettingsHome({
+  assistedSession = null,
   groups,
   onOpenModel,
   connections,
@@ -249,7 +251,7 @@ export function ModelSettingsHome({
             {taskCount > 0 && <section data-model-home-task-strip>{taskContent}</section>}
 
             <SettingsGroup title={t('settings.modelsHome.others')}>
-              <AiAssistedOnboardingSection connections={connections} runs={adapterRuns} />
+              <AiAssistedOnboardingSection session={assistedSession} connections={connections} runs={adapterRuns} />
               <SettingsRow
                 data-model-home-action="other-ways"
                 title={t('settings.modelsHome.waysTitle')}

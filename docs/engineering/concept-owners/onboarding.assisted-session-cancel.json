@@ -1,0 +1,24 @@
+{
+  "name": "AI 辅助接入会话取消时同步退役旧凭证交接",
+  "subject": "onboarding.assisted-session-cancel",
+  "lifecycle": "session",
+  "authority_kind": "writer",
+  "trust_domain": "main",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "electron/integrationCertification/integrationSession.ts",
+    "symbol": "IntegrationSessionService"
+  },
+  "write_api": [
+    {
+      "path": "electron/integrationCertification/integrationSession.ts",
+      "symbol": "IntegrationSessionService"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "electron/integrationCertification/integrationSession.test.ts",
+  "allowed_consumers": [],
+  "since": "2026-12-25",
+  "notes": "合同 docs/fixes/2026-12-25-onboarding-167.root-cause.json：cancel() 落盘后退役当前会话的凭证交接，避免取消后旧交接残留覆盖新重试会话。"
+}

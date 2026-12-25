@@ -258,6 +258,7 @@ test('safe timeline replay stores the contact sheet and only metadata in text an
   const tools = createLaneTools(createTimelineLaneTools({ read: async () => ({ ...metadata, picture: { ...metadata.picture, image } }) }));
   await replayInterruptedToolCalls({
     laneName: 'main', session, history: await openLaneHistoryPage(session),
+    toolInput: { settle: () => ({ consecutive: 0 }), finishBatch: () => {} },
     interrupted: { ids: ['preview'], unpairedCalls: [
       { id: 'preview', type: 'toolCall', name: 'preview_timeline', arguments: { startFrame: 0, endFrame: 90 } },
     ] },

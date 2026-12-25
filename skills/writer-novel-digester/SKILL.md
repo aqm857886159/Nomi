@@ -4,6 +4,7 @@ description: 小说消化——把原著文本按 Truby/Mamet/McKee/Gilroy 方�
 metadata:
   nomi:
     selectable-in-workbench: true
+    rewrite-in-place: false
     library:
       kind: skill
       title:

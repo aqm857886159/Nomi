@@ -3,8 +3,7 @@
  *
  * 病根：策展 vendor 的 base URL 编译进包（如 apimart 的 https://api.apimart.ai），该域在
  * 大陆被墙后，无梯子用户所有请求 connect 超时——「画布第一个 api 不能用了」。APIMart 官方
- * 公告过国内直连备用域（X @APIMart_：apib.ai / aiuxu.com / aishuch.com，2026-07-29 逐一实测
- * 0.1s 通、错误体为 apimart 网关形状、apib.ai 首页即 APIMart 官网）。
+ * 公告过国内直连备用域（X @APIMart_，2026-07-29 逐一实测可达，见 shared/vendorDomains）。
  *
  * 机制（单点，覆盖生成/轮询/上传全部出站——它们都从这里过或调 rewriteVendorUrl）：
  *  1. 请求在「连接从未建立」层失败（SAFE_RETRY 码）→ 触发零额度探测梯子：按序 GET
@@ -22,6 +21,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { appFetch } from "../appFetch";
 import { logError, logInfo, logWarn } from "../logging/logger";
+import { APIMART_MIRROR_DOMAINS, APIMART_PRIMARY_DOMAIN, apimartApiOrigin } from "../shared/vendorDomains";
 
 type VendorBaseFamily = {
   vendorKey: string;
@@ -35,8 +35,8 @@ type VendorBaseFamily = {
 const FAMILIES: VendorBaseFamily[] = [
   {
     vendorKey: "apimart",
-    primary: "https://api.apimart.ai",
-    alternates: ["https://api.apib.ai", "https://api.aiuxu.com", "https://api.aishuch.com"],
+    primary: apimartApiOrigin(APIMART_PRIMARY_DOMAIN),
+    alternates: APIMART_MIRROR_DOMAINS.map(apimartApiOrigin),
     marker: /apimart/i,
   },
 ];

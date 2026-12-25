@@ -1,29 +1,10 @@
 // 渲染层调 skill IPC 的唯一入口（镜像 modelCatalogApi 的 requireDesktopRuntime 范式）。
 // 能力派生的「权威逻辑」在 electron（deriveSkillNeeds 算 neededProviders 进 DTO，技能库搜索按它认「图片 / 视频」）。
-import type { SkillCuration } from '../../../electron/shared/skillCuration'
+import type { SkillListItem as SkillListItemDto } from '../../../electron/shared/contracts/skillList'
+import type { SkillProviderKind } from '../../../electron/shared/skillProvider'
 import { getDesktopBridge, type DesktopBridge } from '../../desktop/bridge'
 
-type SkillProviderKind = 'text' | 'image' | 'video'
-
-export type SkillListItemDto = {
-  cover?: string
-  preview?: { url: string; type: 'image' | 'video' }
-  curation?: SkillCuration
-  body?: string
-  directoryName: string
-  name: string
-  label: string
-  description: string | null
-  author: string | null
-  stageLabels: string[]
-  isPlaybook: boolean
-  neededProviders: SkillProviderKind[]
-  manifestError: string | null
-  /** 'user'=可写用户目录（可删/可导出）；'builtin'=安装随附（只读、禁删）。 */
-  origin: 'builtin' | 'user'
-  packageVersion: string
-  contentHash: string
-}
+export type { SkillListItemDto }
 
 type SkillImportResultDto = {
   ok: boolean

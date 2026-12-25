@@ -17,6 +17,7 @@
 | 小文件丢了，悄悄用旧正文；坏行跳过，后面照用 | 读的一头没有「不完整」这个说法 | 读不出来当成没事 |
 | 打开后先到的付费任务编号，强退重开没了 | 「算该存」和「记日志」是两个各自选的开关 | 存了盘、没记日志，被重放盖回去 |
 | 关着的项目被写进付费结果，重开没了 | 盘上写口不知道有日志这回事 | 同上 |
+| 坏掉的参考点生成，`<path>` 原样发给供应商 | 占位字不是空、也不是地址，付费前的检查认不出来 | 坏了的值看着像好的，一路往下走 |
 
 ### 2. 为什么这一类会一直出现
 
@@ -78,3 +79,4 @@
 - `src/workbench/generationCanvas/events/canvasEventReplay.property.test.ts`：全部动作，真写入 → 读回 → 重放
 - `src/workbench/project/projectPersistenceService.test.ts`：真旧项目、真存盘、真重开
 - `electron/events/eventLogRepository.test.ts`：半行、坏行、小文件
+- `electron/workspace/canvasLogDamageRepair.oldUser.test.ts`：0.25.1 真弄坏的项目，经真的读取打开
