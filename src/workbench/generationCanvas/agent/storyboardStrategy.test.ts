@@ -187,16 +187,16 @@ describe("storyboardStrategy · resolve 审阅分类与执行闸（classify / ga
     });
     expect(classifyResolveStrategy(standaloneUnderflow).blockers.map((issue) => issue.code)).toEqual(["duration.underflow"]);
 
-    const missingModel = resolveValue({
+    const noCandidates = resolveValue({
       resolvedShots: [
         {
           id: "s1", modelKey: "ghost", modeId: "text", modeLabel: "文生视频", durationMin: null, durationMax: null,
           params: {},
-          issues: [{ code: "model.missing", shotId: "s1", params: {} }],
+          issues: [{ code: "no.candidates", shotId: "s1", params: {} }],
         },
       ],
     });
-    expect(classifyResolveStrategy(missingModel).blockers[0]!.code).toBe("model.missing");
+    expect(classifyResolveStrategy(noCandidates).blockers[0]!.code).toBe("no.candidates");
   });
 
   it("firstResolveBlocker 交结构化身份（拆分/必须合并/blocker），不再交一句现成中文", () => {

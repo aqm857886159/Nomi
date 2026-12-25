@@ -155,7 +155,7 @@ const blockerSchema: z.ZodType<ResolveBlocker> = z.discriminatedUnion('kind', [
   }).refine(({ code, params }) => {
     if (params.modelLabel !== undefined && !identifier.safeParse(params.modelLabel).success) return false;
     if (code === 'param.unknown' || code === 'param.clamped' || code === 'param.value') return identifier.safeParse(params.key).success;
-    if (code === 'model.missing' || code === 'mode.fallback') return identifier.safeParse(params.requested).success;
+    if (code === 'mode.fallback') return identifier.safeParse(params.requested).success;
     if (code === 'mode.missing') return identifier.safeParse(params.modelLabel).success;
     if (code === 'duration.underflow' || code === 'duration.overflow') {
       return seconds.safeParse(params.wanted).success && positiveSeconds.safeParse(code === 'duration.underflow' ? params.min : params.max).success;
@@ -192,8 +192,6 @@ function storyboardBlockerToProblemInput(blocker: ResolveBlocker): GenerationPro
       return { ...duration, value: params.wanted, max: Number(params.max) };
     case 'duration.unsupported':
       return duration;
-    case 'model.missing':
-      return { code: 'unknown_model', field: `${path}.modelKey`, model: String(params.requested) };
     case 'no.candidates':
       return { code: 'no_default_model', field: `${path}.modelKey`, media: 'video' };
     case 'mode.missing':
@@ -240,8 +238,11 @@ export async function presentStoryboardAuthoring(
   const operations = Array.isArray(receipt.operations)
     ? receipt.operations.filter(value => typeof value === 'string')
     : [];
+  // 渲染层按发送那一步的判定点了名；原样交给 Agent。
+  const unavailable = receipt.unavailableShots?.length ? { unavailableShots: receipt.unavailableShots } : {};
   if (!decision) {
     return {
+      ...unavailable,
       taskRef: generationTaskReference(designId),
       status: receipt.decision === 'nothing-to-run' ? 'nothing_to_generate' : 'presented',
       shots,
@@ -253,6 +254,7 @@ export async function presentStoryboardAuthoring(
     status: 'presented',
     shots,
     nextAction: 'inspect_canvas',
+    ...unavailable,
     ...(operations.length ? { operations } : {}),
     [GENERATE_USER_DECISION_KEY]: decision,
   };

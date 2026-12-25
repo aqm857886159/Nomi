@@ -19,6 +19,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import diagnosticsChannel from "node:diagnostics_channel";
 import { requestCarriesCredentials } from "./credentialRedirectPolicy";
+import { CustomCallScriptError } from "./catalog/customCallScriptError";
 
 type ErrorLike = {
   code?: unknown;
@@ -326,7 +327,10 @@ export async function observeSubmissionHandoffs<T>(transport: "app-fetch" | unde
   } catch (error) {
     // 落地门挂了正证据 = 供应商的回答已经到手：不可能「一个字节都没写出去」。cause 链深处那一下连接失败
     // 是取结果（下载）的，不是提交的——不看它，否则一笔答过的提交会被释放预留、再自动重发一次。
-    if (answeredSubmissionFailure(error)) return { ok: false, error, notDispatched: null };
+    // 脚本可能先于路由准备结束。此时 fetch 账为空仍不能证明未发。
+    if ((error instanceof CustomCallScriptError && error.unconfirmedSubmission) || answeredSubmissionFailure(error)) {
+      return { ok: false, error, notDispatched: null };
+    }
     if (transport !== "app-fetch") {
       return { ok: false, error, notDispatched: outboundRequestWasNeverWritten(error) ? "connect_failed" : null };
     }

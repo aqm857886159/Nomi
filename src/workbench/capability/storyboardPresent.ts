@@ -9,6 +9,7 @@ import { useGenerationCanvasStore } from '../generationCanvas/store/generationCa
 import { deriveStoryboardBatch, deriveStoryboardRowRuntimes, deriveAnchorCardRuntimes } from '../creation/storyboard/exec/storyboardRowStatus'
 import { getDesktopBridge } from '../../desktop/bridge'
 import { resolveGeneratableGate } from '../creation/storyboard/strategyGate'
+import { unavailableStoryboardShots } from './storyboardUnavailableShots'
 import { generateAnchorCard, runStoryboardBatch } from '../creation/storyboard/exec/storyboardRowActions'
 import { mergeRunOutcomes, type GenerationRunOutcome } from '../generationCanvas/runner/generationRunOutcome'
 import type { StoryboardPresentResult } from '../../../electron/shared/agentLane/generateUserDecision'
@@ -76,6 +77,7 @@ export async function presentStoryboard(data: Record<string, unknown>): Promise<
     const blocker = await resolveGeneratableGate(plan, projectId, getDesktopBridge()?.generationStrategy,
       rows.map(row => row.shot.shotId!))
     if (blocker) return { status: 'blocked' as const, designId, shotIds: scope, blocker }
+    const unavailableShots = await unavailableStoryboardShots(rows.map(row => row.shot), useGenerationCanvasStore.getState().nodes)
     await assertCurrent()
     // 整批：他在卡上点了确认、每一镜的出价开好那一刻就交回（发动机收敛第一刀第 3 步「交回 operation」）——不再等整批跑完才回话。
     // 之后的派发、结果、每一镜的结局都在各自的单镜 Run 里（`operations`），批量照常在画布上跑完。
@@ -98,6 +100,7 @@ export async function presentStoryboard(data: Record<string, unknown>): Promise<
     // cancellation」，然后无条件回 `presented`——**结局被扔在这一行**。于是 Agent 的 `generate`
     // 读不到任何结论，只好以 `generation_approval_unavailable` 的**错误形状**回给模型并进熔断
     // （run5：A1 一次、A3 两次，与答框次数一一对应）。现在把它带回去。
-    return { status: 'presented' as const, designId, shotIds: scope, decision: mergeRunOutcomes(outcomes), ...(operations ? { operations } : {}) }
+    return { status: 'presented' as const, designId, shotIds: scope, decision: mergeRunOutcomes(outcomes), ...(operations ? { operations } : {}),
+      ...(unavailableShots.length ? { unavailableShots } : {}) }
   }, () => { throw new Error('storyboard_project_unavailable') })
 }
