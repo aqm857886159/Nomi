@@ -593,15 +593,25 @@ export function readWorkspaceManifestSnapshot(rootPath: string): WorkspaceProjec
   return createWorkspaceManifestSnapshotReader(rootPath)();
 }
 
+/** 没有这个文件是 null；读不出来照常抛，由调用处按「认不出」处理。 */
+function readManifestBytes(file: string): Buffer | null {
+  try {
+    return retryOnSharingViolation(() => fs.readFileSync(file));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw error;
+  }
+}
+
 /** 同一次写入反复确认身份时，路径和文件每次重读，仅主备字节都未变才省去解析与校验。 */
 export function createWorkspaceManifestSnapshotReader(rootPath: string) {
   let last: { main: Buffer; backup: Buffer; record: WorkspaceProjectRecordV2 } | undefined;
   return (): WorkspaceProjectRecordV2 | null => {
     try {
       const root = fs.realpathSync(rootPath);
-      const main = retryOnSharingViolation(() => fs.readFileSync(workspaceProjectFile(root)));
-      const backupPath = workspaceProjectBackupFile(root);
-      const backup = fs.existsSync(backupPath) ? retryOnSharingViolation(() => fs.readFileSync(backupPath)) : null;
+      const main = readManifestBytes(workspaceProjectFile(root));
+      const backup = readManifestBytes(workspaceProjectBackupFile(root));
+      if (!main) return null;
       if (backup && last?.main.equals(main) && last.backup.equals(backup)) return last.record;
       const raw = (bytes: Buffer) => toProjectRecordObject(JSON.parse(bytes.toString("utf8")));
       const record = snapshotFromRawManifest(raw(main), backup && { raw: raw(backup) });
