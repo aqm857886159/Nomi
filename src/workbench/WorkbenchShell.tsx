@@ -225,6 +225,7 @@ export default function WorkbenchShell({
     const agentDock = agentDockTargets[agentSurface];
     // 浮窗的坐标系：生成页给画布那一格（让开底边时间轴），其余页用整块内容区。
     const [generationAgentLayer, setGenerationAgentLayer] = React.useState<HTMLDivElement | null>(null);
+    const [generationAgentCorner, setGenerationAgentCorner] = React.useState<HTMLDivElement | null>(null);
     // Agent 占不占右栏由这一页的形态决定（停靠才占）。
     const agentForm = useShownForm(agentSurface);
     const workspaceAiCollapsed = agentForm !== 'dock';
@@ -305,7 +306,7 @@ export default function WorkbenchShell({
             ) : null}
             {mountedWorkspaceModes.includes("generation") ? (
                 <WorkspaceSlot active={generationActive} label={t("workspace.generation")}>
-                    <GenerationWorkspace canvas={generation} active={generationActive} aiCollapsed={workspaceAiCollapsed} agentDockRef={agentDockRefs.generation} agentLayerRef={setGenerationAgentLayer} />
+                    <GenerationWorkspace canvas={generation} active={generationActive} aiCollapsed={workspaceAiCollapsed} agentDockRef={agentDockRefs.generation} agentLayerRef={setGenerationAgentLayer} agentCornerRef={setGenerationAgentCorner} />
                 </WorkspaceSlot>
             ) : null}
             {mountedWorkspaceModes.includes("preview") ? (
@@ -352,6 +353,7 @@ export default function WorkbenchShell({
                                     surface={agentSurface}
                                     dockTarget={agentDock}
                                     layerTarget={agentSurface === 'generation' ? generationAgentLayer : null}
+                                    cornerTarget={agentSurface === 'generation' ? generationAgentCorner : null}
                                     agent={<ProjectAgentResidentShell surface={agentSurface} />}
                                 />
                             </div>
