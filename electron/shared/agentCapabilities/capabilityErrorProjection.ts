@@ -323,7 +323,7 @@ const PROJECTION_SPECS = {
       enSteps: ['A canvas shot needs no lookup here: write its id as sourceId when you put it on the timeline. To find media, search by name'],
     },
     modelMessage: (toolName) => `${toolName} has no library media with this id (media_not_found).`,
-    nextAction: "Do not look this id up again. If it is a canvas shot, use it as said above; otherwise search by name with query.",
+    nextAction: "Do not look this id up again. Use the guidance above, or search by name with query.",
     recoveryAction: "retry-turn",
   },
   undo_stale_revision: {

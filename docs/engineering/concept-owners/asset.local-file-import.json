@@ -42,6 +42,14 @@
     {
       "path": "electron/assets/uploadContentStore.ts",
       "symbol": "commitUpload"
+    },
+    {
+      "path": "electron/assets/uploadContentStore.ts",
+      "symbol": "findStoredUpload"
+    },
+    {
+      "path": "electron/assets/assetPreview.ts",
+      "symbol": "createStoredAssetPreview"
     }
   ],
   "forbidden_derivations": [],
