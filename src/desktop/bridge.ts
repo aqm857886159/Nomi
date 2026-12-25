@@ -23,7 +23,7 @@ import type { LaneBridge } from '../workbench/ai/lane/laneClient'
 import type { GenerationResolvePlanEnvelope, GenerationResolvePlanRequest } from '../../electron/shared/videoCapabilities/planResolutionContracts'
 import type { UserPromptRestoreSnapshot } from '../../electron/shared/contracts/promptLibrary'
 import type { ComfyuiCancelResult } from '../../electron/shared/contracts/comfyuiCancelResult'
-import type { CanvasResendDecidePayload, CanvasResendDecision } from '../../electron/shared/canvas/canvasResendDecide'
+import type { CanvasReleasePayload, CanvasResendDecidePayload, CanvasResendDecision } from '../../electron/shared/canvas/canvasResendDecide'
 export type { AssetLocalizationEvent } from '../../electron/shared/assets/assetLocalizationEvent'
 export type { DesktopAdapterModeResult, DesktopProviderAdapterRun } from './onboardingBridgeTypes'
 export type { ScreenshotHotkeyStatus, DesktopAssetDto, DesktopAssetFoldersState } from './bridgeMedia'
@@ -256,7 +256,7 @@ export type DesktopBridge = DesktopMediaBridge &
     canvasOpenRuns?: (payload: { projectId: string; nodeId?: string }) => Promise<CanvasOpenRunEntry[]>
     /** 「我想再发一次」：要不要问、放行哪几笔由主进程定；渲染层只报意图和身份。 */
     canvasResendDecide?: (payload: CanvasResendDecidePayload) => Promise<CanvasResendDecision>
-    canvasRelease?: (payload: { projectId: string; runRecordId: string }) => Promise<void>
+    canvasRelease?: (payload: CanvasReleasePayload) => Promise<void>
     canvasConsent?: (payload: { projectId: string; shots: Array<{ nodeId: string; runRecordId: string; vendor: string; modelKey: string; kind: string; production?: { runId: string; shotId: string } }> }) => Promise<{ runIds: string[] }>
     canvasWithdraw?: (payload: { projectId: string; runRecordIds: string[]; by: 'removed' | 'user_closed' | 'stopped' }) => Promise<void>
     runComfyCandidateTest?: (payload: ComfyCandidateTestPayload) => Promise<ComfyCandidateTestResult>

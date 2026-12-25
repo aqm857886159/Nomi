@@ -436,7 +436,7 @@ export function applyProductionCommand(
         jobId,
         (job) => job.jobId,
         (job) => ({
-          ...transitionJob(job, status, now),
+          ...transitionJob(job, status, now, patch),
           ...patch,
           jobId: job.jobId,
           status,

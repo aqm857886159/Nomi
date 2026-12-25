@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 
 import { createProductionRunRepository } from './productionRunRepository'
 import { createProductionRunService } from './productionRunService'
-import { normalizeDirectionCandidates } from './productionRunDriverOps'
+import { normalizeDirectionCandidates } from './productionRunPlannerReply'
 import { approveLatestScript, waitForProduction, waitForProduction as waitFor } from './productionRunTestHelpers'
 
 // B1 创意方向门带方案（plan 2026-08-11-mcp-conversation-native-phase-b）：
