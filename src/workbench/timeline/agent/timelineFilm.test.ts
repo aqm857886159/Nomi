@@ -6,6 +6,7 @@ import { useGenerationCanvasStore } from '../../generationCanvas/store/generatio
 import { useWorkbenchStore } from '../../workbenchStore'
 import { loadTimeline } from '../kernel/timelineSavedForm'
 import { useSavedLinks } from '../timelinePlaybackUrl'
+import * as timelineCapabilityTarget from './timelineCapabilityTarget'
 import { readTimelineSurface } from './timelineFilm'
 
 const filmSheet = vi.fn<(request: FilmSheetRequest) => Promise<FilmSheetReply>>()
@@ -115,5 +116,15 @@ describe('看成片：渲染层备料', () => {
     expect(cancelFilmSheet).toHaveBeenCalledWith(filmSheet.mock.calls[1][0].requestId)
     await expect(read({}, abort.signal)).rejects.toMatchObject({ code: 'capability_cancelled' })
     expect(filmSheet).toHaveBeenCalledTimes(2)
+  })
+
+  it('propose_edit_plan 交给 previewTimelineEditPlan，带齐 projectId 和 signal', async () => {
+    const expected = { operation: 'propose_edit_plan', ok: true }
+    const preview = vi.spyOn(timelineCapabilityTarget, 'previewTimelineEditPlan').mockResolvedValue(expected as never)
+    const input = { operation: 'propose_edit_plan' as const, planId: 'plan-1', baseRevision: 'rev-1', summary: 'test', operations: [] }
+    const abort = new AbortController()
+    await expect(readTimelineSurface({ input, projectId: 'p-1', signal: abort.signal })).resolves.toBe(expected)
+    expect(preview).toHaveBeenCalledTimes(1)
+    expect(preview).toHaveBeenCalledWith(input, { projectId: 'p-1', signal: abort.signal })
   })
 })
