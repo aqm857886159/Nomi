@@ -83,6 +83,8 @@
     "layer": "electron/productionRun/paidSubmissionReceipt.ts",
     "tests": [
       "electron/tasks/acceptedScriptStall.test.ts",
+      "electron/tasks/acceptedScriptStall.resend.test.ts",
+      "electron/tasks/acceptedScriptStall.oldRuns.test.ts",
       "electron/productionRun/submissionOutbox.test.ts"
     ]
   },
@@ -783,6 +785,8 @@
   "regression_tests": [
     "electron/productionRun/submissionOutbox.test.ts",
     "electron/tasks/acceptedScriptStall.test.ts",
+    "electron/tasks/acceptedScriptStall.resend.test.ts",
+    "electron/tasks/acceptedScriptStall.oldRuns.test.ts",
     "electron/productionRun/productionRunState.test.ts",
     "src/workbench/generationCanvas/runner/recoverTaskActions.projectIdentity.test.ts",
     "electron/capabilityCore/canvasPaidRecovery.test.ts",
@@ -793,6 +797,8 @@
   "class_regression_tests": [
     "electron/productionRun/submissionOutbox.test.ts",
     "electron/tasks/acceptedScriptStall.test.ts",
+    "electron/tasks/acceptedScriptStall.resend.test.ts",
+    "electron/tasks/acceptedScriptStall.oldRuns.test.ts",
     "electron/productionRun/productionRunState.test.ts",
     "src/workbench/generationCanvas/runner/recoverTaskActions.projectIdentity.test.ts",
     "electron/capabilityCore/canvasPaidRecovery.test.ts",
