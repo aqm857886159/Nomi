@@ -9,6 +9,7 @@ import { pathToFileURL } from 'node:url'
 import { LAB_SCREEN_IDS, pendingApprovalScreens, readCalibration, readLabStates, REPO_ROOT } from './labStates.mjs'
 import { affectedTiles, checkSelection, labGraph } from './pairedSelection.mjs'
 import { labChildEnv } from './labServer.mjs'
+import { cleanupTestTemp, makeTempDir } from '../../../scripts/_test-temp.mjs'
 import { collectDiffImages, formatLabFailure, triageLabRun } from './failureTriage.mjs'
 import { pairTolerance, currentRunnerIdentity, decideVisualMode, isCiEnvironment, inPairShard, visualVerdict } from './visualMode.mjs'
 
@@ -418,7 +419,7 @@ export async function planSelection(pair) {
   if (pair.head !== pair.commit && files.every(file => /^(docs\/.*\.md|[^/]+\.md)$/.test(file))) {
     return { ...pair, parts: 0, tiles: [], added: [], removed: [] }
   }
-  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'lab-selection-'))
+  const scratch = makeTempDir('lab-selection-')
   try {
     const graph = (sha) => withBaselineSource({ repoRoot: REPO_ROOT, commit: sha, tempRoot: scratch }, labGraph)
     const base = await graph(pair.commit)
@@ -428,7 +429,7 @@ export async function planSelection(pair) {
     const removed = selected.tiles.filter(name => !head.all.has(name))
     return checkSelection({ ...pair, ...selected, added, removed }, pair.head, pair.commit)
   } finally {
-    fs.rmSync(scratch, { recursive: true, force: true })
+    cleanupTestTemp(scratch)
   }
 }
 
