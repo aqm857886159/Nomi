@@ -439,6 +439,7 @@ async function dispatchOperationCapability(
     operationId,
     current,
     resolveDocumentId: () => ctx.documentPlans.resolveDesignDocument(lease.projectId, operationId, input.storyboardTarget),
+    preview: (sourceDocumentId) => ctx.documentPlans.previewDocumentPlan(lease.projectId, sourceDocumentId, operationId, current),
     present: (sourceDocumentId) => presentStoryboardAuthoring(sourceDocumentId, lease.projectId, operationId, params.shotIds, ctx.deps.requestRendererDecision),
     patch: (sourceDocumentId) => patchStoryboardAuthoring({ sourceDocumentId }, params, lease.projectId, operationId, ctx.resolvePatchReferences, ctx.deps.resolveStoryboardReferenceUrl, ctx.deps.requestRenderer),
   });
@@ -491,8 +492,8 @@ function planningForCall(deps: GenerationPlanningCallDependencies, documentPlans
   const resolvePatchReferences = (projectId: string, value: unknown) => resolvePatchReferencesFor(deps, projectId, value);
   /** 补进一份文稿方案后的回执：草稿还是那份（id 不变），补上的行与它们的 id 在 `storyboardExtended` 里。 */
   const extendedReceipt = async (operation: GenerationOperation, shots: readonly GenerationOperationDraftShot[], names: DraftReceiptFields, note?: string) => {
-    const storyboardExtended = await documentPlans.extendDocumentPlan(operation.projectId, operation.sourceDocumentId!, operation.operationId, shots);
-    return { operation, taskRef: generationTaskReference(operation.operationId), nextAction: draftNextAction(names), storyboardExtended, ...names, ...(note ? { note } : {}) };
+    const extended = await documentPlans.extendDocumentPlan(operation, shots);
+    return { ...extended, taskRef: generationTaskReference(operation.operationId), nextAction: draftNextAction(names), ...names, ...(note ? { note } : {}) };
   };
   // P4 S6.5 生产入口: the multi-shot create/seal helpers (resolveCreateShots + sealMultiShotFor) live in
   // mcpGenerationMultiShot.ts; wire them with this handler's shared derivations (all single source of truth).
@@ -526,8 +527,10 @@ function planningForCall(deps: GenerationPlanningCallDependencies, documentPlans
       : `op-${crypto.randomUUID()}`;
     if (input.capability === "create") return handleCreateOperation(ctx, input, input.lease, operationId);
     const stored = await readOperationAllowMissing(deps.operations.read, input.lease.projectId, operationId);
-    // 改稿由 resolvePlanPatch 验址后只清理目标镜，preview、gate_request 等读点共用整稿清理。
-    if (!stored || input.capability === "plan") return dispatchOperationCapability(ctx, input, input.lease, operationId, stored, []);
+    // 文稿预览读编辑器正本，不用首批 Run 清理旧镜头。画布改稿由 resolvePlanPatch 验址后只清理目标镜。
+    if (!stored || input.capability === "plan" || (stored.sourceDocumentId && input.capability === "preview")) {
+      return dispatchOperationCapability(ctx, input, input.lease, operationId, stored, []);
+    }
     const normalizedDraft = await normalizeStoredDraft({
       operation: stored,
       projectId: input.lease.projectId,

@@ -11,10 +11,13 @@ import { GENERATE_USER_DECISION_KEY, generateUserDecisionOfRunOutcome, type Stor
 import type { GenerationProblemInput } from '../shared/generationProblem';
 import { PLAN_ISSUE_CODES, type ResolveBlocker } from '../shared/videoCapabilities/planResolver';
 import type { PlanAnchor, PlanShot, StoryboardPlan } from '../shared/storyboard/storyboardPlan';
-import { appendStoryboardSubjects, type AppendedStoryboardSubject } from '../shared/storyboard/storyboardSubjectIdentity';
+import { storyboardDraftPlanSchema } from '../shared/storyboard/storyboardPlanSchema';
+import { resolveShotParams } from '../shared/storyboard/storyboardShotScope';
+import { appendStoryboardSubjects, stableShotId, type AppendedStoryboardSubject } from '../shared/storyboard/storyboardSubjectIdentity';
 import { storyboardReferenceSlot, storyboardSubjectFromCandidate } from '../shared/storyboard/storyboardSubjectAdapter';
 import { GenerationOperationNotFoundError } from '../productionRun/productionRunErrors';
 import type { PlanCandidate } from './executionContract';
+import type { GenerationOperation } from './generationOperationTypes';
 import type { GenerationOperationDraftShot } from './mcpGenerationMultiShot';
 import { refuseArgument, refuseGeneration } from './transportFailure';
 
@@ -79,7 +82,7 @@ function storyboardSavedFact(designId: string, plan: StoryboardPlan, opened: boo
     openFrom: opened
       ? 'The user asked for this plan with the storyboard button, so it is already open for them.'
       : 'Creation page, left column: the plan row under its source document. It is NOT opened for the user — tell them it is written and where to open it.',
-    shots: plan.shots.map((shot) => ({ row: shot.index, shotId: shot.shotId ?? `shot-${shot.index}` })),
+    shots: plan.shots.map((shot) => ({ row: shot.index, shotId: stableShotId(shot) })),
     anchors: plan.anchors.map((anchor) => anchor.id),
     addShots: addShotsGuidance(designId),
   };
@@ -114,17 +117,53 @@ export type StoryboardExtendedFact = Readonly<{
   addShots: string;
 }>;
 
+const storyboardSnapshotSchema = z.object({
+  designId: z.string().min(1),
+  plan: storyboardDraftPlanSchema,
+  durationSeconds: z.number().finite().nonnegative(),
+});
+
+/** The Run identifies the draft. Only the document owns its current rows, order and clip lengths.
+ * Project author fields for display without copying renderer reference URLs into an execution candidate. */
+function projectDocumentPlan(reply: unknown, designId: string, current: GenerationOperation | null) {
+  const snapshot = storyboardSnapshotSchema.safeParse(reply);
+  if (!snapshot.success || snapshot.data.designId !== designId) throw new Error('storyboard_design_read_rejected');
+  const { plan, durationSeconds } = snapshot.data;
+  const candidate = (subject: PlanAnchor | PlanShot) => ({
+    modelId: subject.modelKey,
+    providerId: subject.modelVendor,
+    modeId: subject.modeId,
+    prompt: 'description' in subject ? subject.description : subject.prompt,
+    parameters: 'description' in subject ? subject.params ?? {} : {
+      ...resolveShotParams(plan, subject),
+      ...(subject.shotKind !== 'image' && subject.durationSec > 0 ? { duration: subject.durationSec } : {}),
+    },
+  });
+  const shots = [
+    ...plan.anchors.map(anchor => ({ shotId: anchor.id, role: 'anchor', title: anchor.name, candidate: candidate(anchor) })),
+    ...plan.shots.map(shot => ({ shotId: stableShotId(shot), role: 'shot', anchorIds: shot.anchorIds, candidate: candidate(shot) })),
+  ];
+  return {
+    ...(current ? { operation: { ...current, shots, candidate: shots[0]?.candidate } } : { operationId: designId, shots }),
+    ...(durationSeconds > 0 ? { durationSeconds } : {}),
+  };
+}
+
 async function extendStoryboardDesign(
   request: RequestRenderer,
   input: { projectId: string; documentId: string; designId: string; subjects: ReadonlyArray<PlanAnchor | PlanShot> },
-): Promise<StoryboardExtendedFact> {
+  current: GenerationOperation,
+) {
   const reply = await request('storyboard.extend-design', input, STORYBOARD_RENDERER_TIMEOUT_MS) as
     { status?: unknown; designId?: unknown; added?: unknown } | null;
   refuseIfStoryboardRejected(reply);
   if (!reply || reply.status !== 'saved' || reply.designId !== input.designId || !Array.isArray(reply.added) || reply.added.length !== input.subjects.length) {
     throw new Error('storyboard_design_save_rejected');
   }
-  return { designId: input.designId, added: reply.added as AppendedStoryboardSubject[], addShots: addShotsGuidance(input.designId) };
+  const storyboardExtended: StoryboardExtendedFact = {
+    designId: input.designId, added: reply.added as AppendedStoryboardSubject[], addShots: addShotsGuidance(input.designId),
+  };
+  return { ...projectDocumentPlan(reply, input.designId, current), storyboardExtended };
 }
 
 async function upsertStoryboardDesign(
@@ -403,18 +442,20 @@ export function createDocumentPlanAuthoring(deps: { requestRenderer?: RequestRen
       return storyboardSavedFact(designId, plan, initiator === 'user');
     },
 
-    extendDocumentPlan(
-      projectId: string,
-      documentId: string,
-      designId: string,
-      shots: readonly GenerationOperationDraftShot[],
-    ): Promise<StoryboardExtendedFact> {
+    extendDocumentPlan(current: GenerationOperation, shots: readonly GenerationOperationDraftShot[]) {
+      const { projectId, sourceDocumentId: documentId, operationId: designId } = current;
+      if (!documentId) throw new Error('storyboard_document_required');
       return extendStoryboardDesign(renderer(), {
         projectId,
         documentId,
         designId,
         subjects: storyboardSubjectsFromDrafts(shots, projectId, deps.resolveStoryboardReferenceUrl),
-      });
+      }, current);
+    },
+
+    async previewDocumentPlan(projectId: string, documentId: string, designId: string, current: GenerationOperation | null) {
+      const reply = await renderer()('storyboard.read-design', { projectId, documentId, designId }, STORYBOARD_RENDERER_TIMEOUT_MS);
+      return projectDocumentPlan(reply, designId, current);
     },
   };
 }
@@ -438,8 +479,9 @@ export async function readOperationAllowMissing<T>(
 export async function dispatchDocumentAuthoringCapability(args: {
   capability: string;
   operationId: string;
-  current: { sourceDocumentId?: string } | null;
+  current: GenerationOperation | null;
   resolveDocumentId: () => Promise<string | undefined>;
+  preview: (sourceDocumentId: string) => Promise<ReturnType<typeof projectDocumentPlan>>;
   present: (sourceDocumentId: string) => Promise<unknown>;
   patch: (sourceDocumentId: string) => Promise<unknown>;
 }): Promise<unknown | undefined> {
@@ -448,8 +490,10 @@ export async function dispatchDocumentAuthoringCapability(args: {
   const sourceDocumentId = current ? current.sourceDocumentId : await args.resolveDocumentId();
   if (!sourceDocumentId) return undefined;
   if (capability === 'present') return args.present(sourceDocumentId);
-  if (capability === 'plan') await args.patch(sourceDocumentId);
-  return { ...(current ? { operation: current } : { operationId }), taskRef: generationTaskReference(operationId), nextAction: capability === 'plan' ? 'preview' : 'present' };
+  const taskRef = generationTaskReference(operationId);
+  if (capability === 'preview') return { ...await args.preview(sourceDocumentId), taskRef, nextAction: 'present' };
+  await args.patch(sourceDocumentId);
+  return { ...(current ? { operation: current } : { operationId }), taskRef, nextAction: 'preview' };
 }
 
 export function startSealedGenerationOperation(args: {

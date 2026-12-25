@@ -2,13 +2,17 @@ import { issueGenerationPlanningForTest } from "./generationPlanningIssue";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
+import { handleCapabilityApply } from "../../src/workbench/capability/capabilityApplyHandler";
+import { createProjectSessionTestHarness } from "../../src/workbench/project/projectSessionTestHarness";
+import { useWorkbenchStore } from "../../src/workbench/workbenchStore";
 import { createMcpProtocol, type McpTransport } from "./mcpProtocol";
 import { dispatch } from "./dispatcher";
 import type { McpConnectionContext } from "./mcpConnectionContext";
 import { createGenerationPlanningHandler, type GenerationOperation } from "./mcpGenerationTools";
 import type { ScriptBatch } from "./mcpGenerationMultiShot";
+import { operationOutcome } from "./mcpOperationResult";
 import { MAX_SHOTS, planStoryboardFromScript } from "./mcpStoryboardPlanner";
 import { createModuleRegistry } from "./moduleRegistry";
 import { createCatalogModuleRegistry } from "./moduleCatalogBootstrap";
@@ -410,34 +414,71 @@ describe("MCP semantic generation planning journey", () => {
     await expect(plan(7)).rejects.toThrow(/未覆盖目标时长/);
   });
 
-  it("continues a 100-segment document plan through both extensions before preview", async () => {
+  it.each([
+    { count: 100, starts: [1, 49, 97], target: undefined },
+    { count: 49, starts: [1, 49], target: 390 },
+  ])("previews the renderer's complete $count-segment document plan after continuation", async ({ count, starts, target }) => {
     const { lease, defaults } = await scriptPlanning();
-    const writes: string[] = [];
+    const session = createProjectSessionTestHarness();
+    const store = useWorkbenchStore.getState();
+    onTestFinished(() => { useWorkbenchStore.setState(store); session.dispose(); });
+    await session.open(projectIdentity.projectId);
+    store.hydrateWorkbenchDocuments([{ id: "doc", version: 1, title: "Doc", updatedAt: 1, contentJson: { type: "doc", content: [] } }], "doc");
+    store.hydrateStoryboardDesigns({});
     const handler = createGenerationPlanningHandler(withFixedCatalog({
       ...defaults,
-      requestRenderer: async (op, payload) => {
-        const { designId, subjects } = payload as { designId: string; subjects?: unknown[] };
-        writes.push(op);
-        return { status: "saved", designId, added: subjects };
-      },
+      ...(target ? { registry: realCatalogVideoRegistry, videoModelCandidates: realCatalogVideoModelCandidates } : {}),
+      requestRenderer: handleCapabilityApply,
     }));
-    const scriptText = Array.from({ length: 100 }, (_, i) => `Scene ${i + 1}`).join("\n");
+    const segments = Array.from({ length: count }, (_, i) => `Scene ${i + 1}`);
     const ids = new Set<string>();
-    const actions: string[] = [];
-    for (const startSegment of [1, 49, 97]) {
+    for (const [i, startSegment] of starts.entries()) {
       const result = await handler({
-        capability: "create", lease: lease.lease, params: { scriptText, startSegment },
+        capability: "create", lease: lease.lease, params: {
+          scriptText: segments.join("\n"), startSegment,
+          ...(target ? { targetDurationSeconds: target, providerId: "apimart", modelId: "MiniMax-Hailuo-2.3" } : {}),
+        },
         origin: { host: "codex", sourceDocument: { documentId: "doc", revision: 1, contentHash: "hash" } },
         storyboardTarget: { projectId: projectIdentity.projectId, requestId: "request", targetKind: "storyboard",
           sourceDocumentId: "doc", sourceDocumentRevision: 1, sourceDocumentContentHash: "hash", plans: [] },
       }) as { operation: GenerationOperation; scriptBatch: ScriptBatch; nextAction: string };
       ids.add(result.operation.operationId);
-      actions.push(result.nextAction);
-      expect(result.scriptBatch).toMatchObject({ startSegment, hasMore: startSegment < 97, nextStartSegment: startSegment < 97 ? startSegment + 48 : null });
+      const next = starts[i + 1] ?? null;
+      expect(result.nextAction).toBe(next ? "nomi_operation_plan" : "preview");
+      expect(result.scriptBatch).toMatchObject({ startSegment, hasMore: !!next, nextStartSegment: next });
+      expect(result.operation.shots?.map(shot => shot.candidate.prompt)).toEqual(segments.slice(0, next ? next - 1 : count));
+      if (target) expect(result.scriptBatch.durationSeconds).toBe(i === 0 ? 384 : 6);
     }
     expect(ids.size).toBe(1);
-    expect(writes).toEqual(["storyboard.upsert-design", "storyboard.extend-design", "storyboard.extend-design"]);
-    expect(actions).toEqual(["nomi_operation_plan", "nomi_operation_plan", "preview"]);
+    const [operationId] = ids;
+    const designs = useWorkbenchStore.getState().storyboardDesignsByDocumentId.doc;
+    expect(designs).toHaveLength(1);
+    expect(designs[0].plan.shots).toHaveLength(count);
+    const preview = () => handler({ capability: "preview", lease: lease.lease, params: { operationId } }) as
+      Promise<{ operation: GenerationOperation; nextAction: string; durationSeconds?: number }>;
+    const result = await preview();
+    expect(result.nextAction).toBe("present");
+    const shots = result.operation.shots!;
+    const receipt = operationOutcome("nomi_operation_preview", { operationId }, result, "en");
+    if (target) {
+      expect(shots.reduce((sum, shot) => sum + Number(shot.candidate.parameters.duration), 0)).toBe(390);
+      expect(result.durationSeconds).toBe(390);
+      expect(receipt.text).toContain("390s");
+    }
+    expect(receipt.outcome).toMatchObject({
+      operation: { shots: expect.arrayContaining([expect.objectContaining({ shotId: target ? "shot-49" : "shot-100" })]) },
+    });
+    expect(shots.map(shot => shot.shotId)).toEqual(segments.map((_, i) => `shot-${i + 1}`));
+    expect(shots.map(shot => shot.candidate.prompt)).toEqual(segments);
+
+    const plan = designs[0].plan;
+    store.setStoryboardPlan({ ...plan, shots: plan.shots.slice(1) }, "doc", operationId);
+    const edited = (await preview()).operation;
+    expect(edited.shots?.[0].shotId).toBe("shot-2");
+    expect(edited.candidate.prompt).toBe("Scene 2");
+    expect(edited.shots).toHaveLength(count - 1);
+    store.deleteStoryboardDesign(operationId, "doc");
+    await expect(preview()).rejects.toThrow("storyboard_design_missing");
   });
 
   it.each([

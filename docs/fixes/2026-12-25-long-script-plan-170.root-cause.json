@@ -2,9 +2,9 @@
   "schema_version": 3,
   "id": "2026-12-25-long-script-plan-170",
   "problem_type": "A bounded draft loses the unplanned suffix of its source.",
-  "symptom": "#170 lost the end of long scripts. Review found rejected scene numbers, missed wrapped durations, repeated prompts, a 390s receipt for 294s of saved clips and premature preview during document continuation.",
-  "direct_cause": "The duration parser matched unit prefixes but disallowed line breaks. The planner allocated generic clips and copied the first prompt. Receipts used unnormalized seconds and the document extension hardcoded preview.",
-  "class_root": "The batch contract stopped at the planning boundary. Tests checked the cursor with an unrestricted model and separate drafts, missing source attribution, model constraints and same-document extensions.",
+  "symptom": "#170 lost the end of long scripts. Review found numbered headings treated as durations, missed wrapped units, repeated prompts, a 390s receipt for 294s of saved clips and premature preview. Following the corrected action still showed shot-48 of 100 or 384 of 390 Hailuo seconds.",
+  "direct_cause": "The duration parser paired heading numbers with prose when allowing wrapped units. The planner allocated generic clips and repeated the first prompt. Receipts used unnormalized seconds and hardcoded preview. Extension and preview returned the initial Run even after the renderer saved later batches.",
+  "class_root": "Tests stopped at the continuation action. They missed the distinction between headings and wrapped units, model constraints and the contents of the document a creator actually previews.",
   "affected_population": ["External assistants planning scripts and promoted long-form video prompts"],
   "scope_paths": [
     "electron/capabilityCore/mcpStoryboardPlanner.ts",
@@ -24,7 +24,7 @@
   "internal_only_reason": "Nomi owns deterministic segmentation, duration allocation and the draft receipt.",
   "invariants": [
     "An assistant following the returned action and cursor on unchanged input can draft every segment in order, including each segment's own additional phases. Scene numbers never set the duration.",
-    "A target covers the entire script. Each batch reports the sum of its included, admitted clips and preview follows the final batch."
+    "A target covers the entire script. Each batch reports its own admitted seconds. Document extension and preview show the renderer's complete current storyboard."
   ],
   "invariant_owner_layer": {
     "layer": "electron/capabilityCore/mcpStoryboardPlanner.ts",
@@ -57,10 +57,11 @@
     { "kind": "write", "path": "electron/capabilityCore/mcpGenerationTools.ts", "symbol": "admitDraftShots" },
     { "kind": "write", "path": "electron/capabilityCore/mcpGenerationTools.ts", "symbol": "draftNextAction" },
     { "kind": "write", "path": "electron/capabilityCore/mcpGenerationTools.ts", "symbol": "storyboardDurationRange" },
+    { "kind": "write", "path": "electron/capabilityCore/mcpGenerationVideoResolve.ts", "symbol": "modeDurationRange" },
     { "kind": "write", "path": "electron/capabilityCore/semanticGenerationCandidate.ts", "symbol": "requestedVideoDurationSeconds" },
     { "kind": "write", "path": "electron/capabilityCore/mcpStoryboardPlanner.ts", "symbol": "scriptSegments" }
   ],
-  "door_reduction": { "before": 9, "after": 25, "why_not": "The schema and catalog accept a cursor. Prompt promotion and script creation need the same duration parser. The planner needs the call's model limits to partition the script. Admission verifies saved seconds, and both receipt paths expose the same next action to the MCP output." },
+  "door_reduction": { "before": 9, "after": 26, "why_not": "The schema and catalog accept a cursor. Prompt promotion and script creation need the same duration parser. The planner needs the call's model limits to partition the script. Admission verifies saved seconds, and both receipt paths expose the same next action to the MCP output." },
   "generality_proof": "One cursor addresses the nonempty fragments after both splitting stages. The planner assigns global shot IDs and returns the range with the shots. The receipt never guesses coverage from shot count.",
   "shared_boundaries": [
     { "path": "electron/capabilityCore/mcpStoryboardPlanner.ts", "symbol": "planStoryboardFromScript", "responsibility": "Plan a bounded contiguous range and report the first remaining segment." },
@@ -70,6 +71,7 @@
     { "path": "electron/capabilityCore/generationDraftAdmission.ts", "symbol": "draftNextAction", "responsibility": "Use the same continuation decision for new and extended plans." }
   ],
   "same_class_entry_points": [
+    { "path": "electron/capabilityCore/generationDocumentPlan.ts", "entry_point": "projectDocumentPlan", "disposition": "enforced", "evidence": "Extension projects the saved storyboard. Preview requests the current design again so later edits are visible." },
     { "path": "electron/capabilityCore/mcpGenerationToolCatalog.ts", "entry_point": "buildOperationPlan", "disposition": "enforced", "evidence": "The create schema carries startSegment and the whole-script duration through tools/call." },
     { "path": "electron/capabilityCore/mcpGenerationMultiShot.ts", "entry_point": "resolveCreateShots", "disposition": "enforced", "evidence": "Promoted prompts share script planning, including a final single shot." },
     { "path": "electron/capabilityCore/mcpGenerationMultiShot.ts", "entry_point": "draftShotFromPlan", "disposition": "not-affected", "evidence": "Explicit shots have their own identities and bypass script segmentation." }
@@ -92,10 +94,10 @@
     "invariant": "Every deterministic plan includes its source range and either an advancing cursor or explicit completion.",
     "failure_mode": "Invalid offsets fail before writing. A batch boundary never rejects a valid script.",
     "exception_policy": "none",
-    "strategy": "Partition globally using selected clip durations and each source's shot count. On 2027-01-24 rerun the exact-cap and overflow cases, 60 distinct prompts, 390 admitted seconds and three document batches. Reopen for any mismatch, missing segment or premature preview.",
-    "artifacts": ["electron/capabilityCore/semanticGenerationCandidate.ts", "electron/capabilityCore/mcpStoryboardPlanner.ts", "electron/capabilityCore/mcpGenerationMultiShot.ts", "electron/capabilityCore/mcpGenerationVideoResolve.ts", "electron/capabilityCore/generationDraftAdmission.ts", "electron/capabilityCore/mcpGenerationTools.ts"]
+    "strategy": "Exclude numbered headers before parsing duration. Partition globally by model limits and project document receipts from renderer state. On 2027-01-24 rerun the exact-cap and overflow cases, wrapped units, 60 distinct prompts and document previews through shot-100 and 390 Hailuo seconds. Reopen for any mismatch, including after edits.",
+    "artifacts": ["electron/capabilityCore/semanticGenerationCandidate.ts", "electron/capabilityCore/mcpStoryboardPlanner.ts", "electron/capabilityCore/mcpGenerationMultiShot.ts", "electron/capabilityCore/mcpGenerationVideoResolve.ts", "electron/capabilityCore/generationDraftAdmission.ts", "electron/capabilityCore/mcpGenerationTools.ts", "electron/capabilityCore/generationDocumentPlan.ts", "electron/capabilityCore/mcpOperationResult.ts", "src/workbench/capability/capabilityApplyHandler.ts", "src/workbench/creation/storyboard/agentStoryboardDesign.ts"]
   },
-  "regression_tests": ["electron/capabilityCore/mcpStoryboardPlanner.test.ts", "electron/capabilityCore/nomiMcpGenerationPlanning.test.ts", "electron/capabilityCore/mcpGenerationTools.test.ts"],
+  "regression_tests": ["electron/capabilityCore/mcpStoryboardPlanner.test.ts", "electron/capabilityCore/nomiMcpGenerationPlanning.test.ts", "electron/capabilityCore/mcpGenerationTools.test.ts", "electron/capabilityCore/semanticGenerationCandidate.test.ts", "src/workbench/creation/storyboard/agentStoryboardDesign.test.ts", "src/workbench/creation/storyboard/storyboardPlanSingleOwner.loopback.test.ts"],
   "class_regression_tests": ["electron/capabilityCore/mcpStoryboardPlanner.test.ts", "electron/capabilityCore/nomiMcpGenerationPlanning.test.ts"],
   "legacy_paths": { "status": "removed", "removed_paths": ["electron/capabilityCore/mcpStoryboardPlanner.ts"], "rationale": "Deleted the unconditional prefix slice and single-batch duration ceiling." },
   "dependency_lifecycle": { "decision": "not-applicable", "rationale": "No dependency owns script batching.", "exit_criteria": [] },

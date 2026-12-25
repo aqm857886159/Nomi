@@ -209,7 +209,8 @@ export function generationView(result: unknown, args: Row = {}, locale: ResultLo
   const mode = str(candidate.mode ?? source.mode ?? args.mode)
   const variant = str(candidate.variantId ?? source.variantId ?? args.variantId)
   const ratio = str(params.aspectRatio ?? params.aspect_ratio ?? source.aspectRatio)
-  const duration = scalar(params.durationSeconds ?? params.duration ?? source.durationSeconds ?? source.duration)
+  // A document receipt's duration covers the storyboard. Candidate parameters describe one clip.
+  const duration = scalar(source.durationSeconds ?? params.durationSeconds ?? params.duration ?? source.duration)
   const total = rec(rec(source.pricing).total)
   const budget = rec(source.budget)
   const currency = str(budget.currency ?? total.currency ?? source.currency ?? challenge.currency)
