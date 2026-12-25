@@ -26,6 +26,7 @@ describe("skillManifestSchema (metadata.nomi)", () => {
     const result = parseSkillManifest({
       version: "1.0.0",
       "selectable-in-workbench": true,
+      "rewrite-in-place": true,
       "requested-capabilities": [],
       tools: ["propose_storyboard_plan"],
       "required-providers": ["text", "image"],
@@ -33,8 +34,18 @@ describe("skillManifestSchema (metadata.nomi)", () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.manifest.selectableInWorkbench).toBe(true);
+    expect(result.manifest.rewriteInPlace).toBe(true);
     expect(result.manifest.requestedCapabilities).toEqual([]);
     expect(result.manifest.requiredProviders).toEqual(["text", "image"]);
+  });
+
+  it("requires a boolean rewrite-in-place and rejects misspelled or misplaced opt-ins", () => {
+    const base = { version: "1.0.0", tools: [], "required-providers": [] };
+    expect(skillManifestSchema.parse(base).rewriteInPlace).toBeUndefined();
+    expect(skillManifestSchema.parse({ ...base, "rewrite-in-place": false }).rewriteInPlace).toBe(false);
+    expect(parseSkillManifest({ ...base, "rewrite-in-place": "true" }).ok).toBe(false);
+    expect(parseSkillManifest({ ...base, rewriteInPlace: true }).ok).toBe(false);
+    expect(parseSkillManifest({ ...base, "rewrite-in-place": true, "rewrite-inplace": true }).ok).toBe(false);
   });
 
   it("rejects a block that restates name or description (frontmatter owns those)", () => {
@@ -45,11 +56,7 @@ describe("skillManifestSchema (metadata.nomi)", () => {
       tools: [],
       "required-providers": ["text"],
     });
-    expect(result.ok).toBe(true);
-    if (result.ok) {
-      expect((result.manifest as Record<string, unknown>).name).toBeUndefined();
-      expect((result.manifest as Record<string, unknown>).description).toBeUndefined();
-    }
+    expect(result.ok).toBe(false);
   });
 
   it("rejects missing required fields", () => {

@@ -4,6 +4,7 @@ description: 专业编剧（Lawrence Kasdan《星战》《肖申克》× Tony Gi
 metadata:
   nomi:
     selectable-in-workbench: true
+    rewrite-in-place: true
     library:
       kind: skill
       title:

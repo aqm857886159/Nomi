@@ -73,6 +73,12 @@ metadata:
 ---
 ```
 
+### `rewrite-in-place`（可选）
+
+只有当技能只输出可直接替换选区的正文时，才在 `metadata.nomi` 中写 `rewrite-in-place: true`。审稿、分析、追问或输出表格的技能请设为 `false`。内置和自建技能遵循同一规则。旧技能缺省时仍可在技能库中使用，不会出现在「AI 编辑 → 编剧技能」里。
+
+改写栏只接收工作台可见、清单有效的单段文本技能。`required-providers` 可填 `[]` 或 `[text]`。如有 `library`，`appliesTo` 需包含 `text`。请使用布尔值并按上面的格式填写必填项，`metadata.nomi` 不接受未知字段。
+
 ### `requested-capabilities`：唯一参与运行时授权的字段
 
 它只做减法：从 Host 已经授予的能力里再收窄一层，永远不能扩权（`electron/skills/skillCapability.ts` 的 `restrictToolsToSkillCapabilities`）。值必须是 Capability Registry 的规范 id，写错一个直接校验失败。

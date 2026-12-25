@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { CAPABILITY_CONTRACTS } from "../shared/agentCapabilities/registry";
+import { skillCurationSchema } from "../shared/skillCuration";
 
 /**
  * Nomi 的技能扩展块 schema —— 住在 `SKILL.md` frontmatter 的 `metadata.nomi` 下。
@@ -94,6 +95,7 @@ const skillStageSchema = z
     /** 阶段级模型偏好（能力身份，见 skillStageModelPrefSchema）。 */
     "model-prefs": z.array(skillStageModelPrefSchema).optional(),
   })
+  .strict()
   .transform((stage): SkillStage => ({
     id: stage.id,
     goal: stage.goal,
@@ -110,6 +112,7 @@ export type SkillManifest = {
   author?: string;
   audience?: SkillAudience;
   selectableInWorkbench?: boolean;
+  rewriteInPlace?: boolean;
   /** 从哪个正式版本起有这个技能（x.y.z）。只管官网技能库展示：没到最新已发布版本就不上官网；App 内行为不受影响。 */
   availableSince?: string;
   requestedCapabilities?: string[];
@@ -130,6 +133,10 @@ export const skillManifestSchema = z
     audience: skillAudienceSchema.optional(),
     /** Explicitly allow a built-in Skill to appear in the Workbench picker. */
     "selectable-in-workbench": z.boolean().optional(),
+    /** Only opt in when the result itself can replace the selected text. */
+    "rewrite-in-place": z.boolean().optional(),
+    /** The catalog projects this separately via readSkillCuration, with the top-level license. */
+    library: skillCurationSchema.optional(),
     /** 从哪个正式版本起有（x.y.z）；官网导出时与最新已发布版本比，没到的不展示。没写 = 照旧展示。 */
     "available-since": z.string().regex(/^\d+\.\d+\.\d+$/, "must be x.y.z").optional(),
     /** Canonical requests can only shrink the Host-owned capability ceiling. */
@@ -143,12 +150,14 @@ export const skillManifestSchema = z
     /** Multi-stage playbook skeleton (optional). Absent ⇒ single-stage pack. */
     stages: z.array(skillStageSchema).optional(),
   })
+  .strict()
   .transform((manifest): SkillManifest => ({
     version: manifest.version,
     label: manifest.label,
     author: manifest.author,
     audience: manifest.audience,
     selectableInWorkbench: manifest["selectable-in-workbench"],
+    rewriteInPlace: manifest["rewrite-in-place"],
     ...(manifest["available-since"] ? { availableSince: manifest["available-since"] } : {}),
     requestedCapabilities: manifest["requested-capabilities"],
     tools: manifest.tools,

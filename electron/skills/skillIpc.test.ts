@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 
-import type { SkillManifest } from "./skillManifestSchema";
+import path from "node:path";
+import { discoverSkillRecords } from "../agentLane/laneSkillCatalog.mjs";
+import { parseSkillFrontmatter } from "./skillFrontmatter";
+import { readSkillManifest, type SkillManifest } from "./skillManifestSchema";
 import { SKILL_PACKAGE_VERSION } from "./skillPackage";
 import type { SkillRecord } from "./skillStore";
 import { listSkillsForRenderer, projectSkillsForRenderer } from "./skillIpc";
@@ -35,10 +38,33 @@ vi.mock("./skillStore", async (importOriginal) => {
 });
 
 describe("listSkillsForRenderer", () => {
+  it("projects the writing packs' explicit choices without hiding analysis from the library", async () => {
+    const { records } = await discoverSkillRecords([{ path: path.resolve("skills"), origin: "builtin" }]);
+    const writing = projectSkillsForRenderer(records).filter(item => item.curation?.group.en === "Writing");
+    expect(writing.filter(item => item.rewriteInPlace === true)).toHaveLength(5);
+    expect(writing.filter(item => item.rewriteInPlace === false)).toHaveLength(7);
+    expect(writing.find(item => item.name === "writer-review")?.rewriteInPlace).toBe(false);
+    expect(writing.find(item => item.name === "writer-dialogue")?.rewriteInPlace).toBe(true);
+  });
+
+  it("carries a user author's explicit choice through YAML and IPC without requiring curation", () => {
+    const body = [
+      "---", "name: my-dialogue", "description: Rewrite dialogue", "metadata:", "  nomi:",
+      "    version: 1.0.0", "    tools: []", "    required-providers: [text]", "    rewrite-in-place: true",
+      "---", "Make each voice distinctive.",
+    ].join("\n");
+    const { manifest } = readSkillManifest(parseSkillFrontmatter(body));
+    const [user, legacy] = projectSkillsForRenderer([
+      record({ name: "my-dialogue", origin: "user", body, manifest }),
+      record({ name: "old", origin: "user", manifest: null }),
+    ]);
+    expect(user.rewriteInPlace).toBe(true);
+    expect(legacy.rewriteInPlace).toBeUndefined();
+  });
+
   it("projects declared media and the body through the renderer boundary, without inventing a cover for legacy Skills", async () => {
     const { readSkillRecords } = await import("./skillStore");
     const { readSkillCuration } = await import("../shared/skillCuration");
-    const { parseSkillFrontmatter } = await import("./skillFrontmatter");
     const fs = await import("node:fs");
     const source = fs.readFileSync("skills/director-consistency/SKILL.md", "utf8");
     const curation = readSkillCuration(parseSkillFrontmatter(source).values);
