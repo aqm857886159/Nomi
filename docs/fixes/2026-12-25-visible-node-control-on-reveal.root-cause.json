@@ -1,6 +1,10 @@
 {
   "schema_version": 3,
   "id": "2026-12-25-visible-node-control-on-reveal",
+  "context": {
+    "kind": "runtime-stale",
+    "evidence": "A real task-center click on a fully panned-out node hit the right model control at y=3543. That DOM instance disappeared 28 ms later. The visible instance opened the list on the first click once the shared wait checked the current canvas bounds."
+  },
   "problem_type": "A mounted control on a virtualized canvas can disappear before the selected object is navigable",
   "symptom": "Switch model in the task center revealed an off-screen node on the first click, but only the second click opened the model list.",
   "direct_cause": "Selection mounted a model trigger at y=3543 in a 900 px window. The wait loop clicked it immediately. React Flow removed this node 28 ms later. The instance that appeared on stage never got the action.",
