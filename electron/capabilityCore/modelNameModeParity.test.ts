@@ -16,6 +16,12 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it, afterEach, beforeEach, vi } from "vitest";
 
+const catalogMock = vi.hoisted(() => ({ override: undefined as (() => ReturnType<typeof import("../catalog/catalogStore").readCatalog>) | undefined }));
+vi.mock("../catalog/catalogStore", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../catalog/catalogStore")>();
+  return { ...actual, readCatalog: () => (catalogMock.override ? catalogMock.override() : actual.readCatalog()) };
+});
+
 import { verbToTransportCall } from "../agentLane/laneVerbTransport";
 import { MCP_GENERATION_TOOL_CATALOG } from "./mcpGenerationToolCatalog";
 import { createModuleRegistry } from "./moduleRegistry";
@@ -23,7 +29,6 @@ import { createGenerationPlanningHandler, createInMemoryGenerationOperationStore
 import { setCatalogRowLookup } from "./modelAdmissionSchema";
 import { normalizeVideoCandidate } from "./mcpGenerationVideoResolve";
 import { installCatalogRowLookup, requireModelSpecDetail } from "./modelSpecRead";
-import * as catalogStore from "../catalog/catalogStore";
 import { resolvePatchedModel } from "./semanticGenerationCandidate";
 import { PROJECT_LEASE_ALGORITHM, PROJECT_LEASE_AUDIENCE, PROJECT_LEASE_VERSION, type ProjectLeaseV2 } from "./projectLease";
 import type { PlanCandidate } from "./executionContract";
@@ -96,7 +101,8 @@ afterEach(() => setCatalogRowLookup(undefined));
 it("reads one catalog snapshot per model enumeration and sees the next edit", () => {
   const state = applyBuiltinSeeds({ version: 4, vendors: [], models: [], mappings: [], apiKeysByVendor: {} }, "2026-11-17T00:00:00.000Z").state;
   const model = state.models.find((m) => m.vendorKey === "apimart" && m.modelKey === "doubao-seedance-2.0")!;
-  const read = vi.spyOn(catalogStore, "readCatalog").mockImplementation(() => structuredClone(state));
+  const read = vi.fn(() => structuredClone(state));
+  catalogMock.override = read;
   try {
     installCatalogRowLookup();
     for (const [i, alias] of ["paper-boat-a", "paper-boat-b"].entries()) {
@@ -105,7 +111,9 @@ it("reads one catalog snapshot per model enumeration and sees the next edit", ()
       expect(resolved).toMatchObject({ providerId: "apimart", modelId: model.modelKey });
       expect(read).toHaveBeenCalledTimes(i + 1);
     }
-  } finally { read.mockRestore(); }
+  } finally {
+    catalogMock.override = undefined;
+  }
 });
 
 type Identity = Readonly<{ providerId: string; modelId: string }>;
