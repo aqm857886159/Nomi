@@ -131,13 +131,25 @@ describe('生成面右下角列：收起态 Agent 胶囊在迷你预览之上', 
     const marker = source.indexOf('data-generation-corner-column')
     expect(marker).toBeGreaterThan(-1)
     const openStart = source.lastIndexOf('<div', marker)
-    const block = source.slice(openStart, source.indexOf('</div>', source.indexOf('TimelineMiniPreview', marker)))
-    expect(block).toContain('flex-col')
-    expect(block).toContain('items-end')
+    const closeIndex = source.indexOf('</div>', marker)
+    expect(openStart).toBeGreaterThan(-1)
+    expect(closeIndex).toBeGreaterThan(marker)
+    const block = source.slice(openStart, closeIndex + '</div>'.length)
+    for (const token of ['absolute right-3 bottom-3', 'z-[8]', 'flex-col', 'items-end', 'gap-2']) {
+      expect(block).toContain(token)
+    }
     const slotIndex = block.indexOf('data-generation-agent-corner-slot')
     const previewIndex = block.indexOf('<TimelineMiniPreview')
     expect(slotIndex).toBeGreaterThan(-1)
     expect(previewIndex).toBeGreaterThan(slotIndex)
+  })
+
+  it('ShellAgentHost 把收起态胶囊 portal 进 cornerTarget 并切为 relative', () => {
+    const hostFile = path.join(process.cwd(), 'src/ui/app-shell/shell/ShellAgentHost.tsx')
+    const hostSource = stripComments(fs.readFileSync(hostFile, 'utf8'))
+    expect(hostSource).toContain('const capsuleTarget = cornerTarget ?? layerTarget')
+    expect(hostSource).toContain("cornerTarget ? 'relative'")
+    expect(hostSource).toContain('createPortal(collapsedCapsule, capsuleTarget)')
   })
 
   it('TimelineMiniPreview 两种根容器都去掉了 absolute，靠父列排布并带 pointer-events-auto', () => {

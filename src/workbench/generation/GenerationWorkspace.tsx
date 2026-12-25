@@ -159,7 +159,7 @@ export default function GenerationWorkspace({
               </div>
             ) : null}
             {/* 时间轴展开时的迷你画面窗与收起态 Agent 胶囊共用右下角列。 */}
-            <div className="pointer-events-none absolute right-3 bottom-3 z-[30] flex flex-col items-end gap-2" data-generation-corner-column>
+            <div className="pointer-events-none absolute right-3 bottom-3 z-[8] flex flex-col items-end gap-2" data-generation-corner-column>
               <div ref={agentCornerRef} className="contents" data-generation-agent-corner-slot />
               {active && !timelineCollapsed ? <TimelineMiniPreview active={active} /> : null}
             </div>
