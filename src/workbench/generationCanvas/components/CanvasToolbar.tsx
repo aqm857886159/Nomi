@@ -228,9 +228,9 @@ export default function CanvasToolbar({ getInsertionPosition, categoryId, stageW
       className={cn(
         'generation-canvas-v2-toolbar',
         // 拍板稿 Main 板：加节点条是内容区底部正中的一条横排（图片 视频 声音 文字 剪辑 | 导入 +），贴着时间轴窄条上沿。
-        'absolute inline-flex min-h-10 flex-wrap items-center gap-0.5 p-1',
-        lifted ? 'left-4 bottom-[60px] max-w-[calc(100%-280px)]' : 'left-1/2 -translate-x-1/2 max-w-[calc(100%-32px)]',
-        !lifted && 'bottom-4',
+        'absolute inline-flex items-center gap-0.5 p-1',
+        // 只有靠左那档能换行（要给右下小窗让位）；居中那档被 left-1/2 限在半幅宽里，能换行就会提前折成两排。
+        lifted ? 'left-4 bottom-[60px] min-h-10 max-w-[calc(100%-280px)] flex-wrap' : 'left-1/2 bottom-4 h-10 max-w-[calc(100%-32px)] -translate-x-1/2',
         'border border-workbench-border rounded-nomi bg-nomi-paper shadow-workbench-md',
       )}
       // 常驻底部：选择浮条 / 时间轴胶囊得让开这一块（同左下缩放簇）。
