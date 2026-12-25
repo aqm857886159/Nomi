@@ -12,6 +12,7 @@
     "electron/capabilityCore/mcpGenerationVideoResolve.ts",
     "electron/capabilityCore/generationPlanningDependencies.ts",
     "electron/capabilityCore/generationDraftAdmission.ts",
+    "electron/capabilityCore/generationDocumentPlan.ts",
     "electron/capabilityCore/mcpGenerationTools.ts",
     "electron/capabilityCore/mcpGenerationToolCatalog.ts",
     "electron/shared/agentCapabilities/generationPlanSchemas.ts",
@@ -71,7 +72,7 @@
     { "path": "electron/capabilityCore/generationDraftAdmission.ts", "symbol": "draftNextAction", "responsibility": "Use the same continuation decision for new and extended plans." }
   ],
   "same_class_entry_points": [
-    { "path": "electron/capabilityCore/generationDocumentPlan.ts", "entry_point": "projectDocumentPlan", "disposition": "enforced", "evidence": "Extension projects the saved storyboard. Preview requests the current design again so later edits are visible." },
+    { "path": "electron/capabilityCore/generationDocumentPlan.ts", "entry_point": "projectDocumentPlan", "disposition": "enforced", "evidence": "Extension and preview derive mode and variant from each live storyboard subject. The 49-shot Hailuo test checks both MCP receipts for text_to_video and standard alongside the saved durations." },
     { "path": "electron/capabilityCore/mcpGenerationToolCatalog.ts", "entry_point": "buildOperationPlan", "disposition": "enforced", "evidence": "The create schema carries startSegment and the whole-script duration through tools/call." },
     { "path": "electron/capabilityCore/mcpGenerationMultiShot.ts", "entry_point": "resolveCreateShots", "disposition": "enforced", "evidence": "Promoted prompts share script planning, including a final single shot." },
     { "path": "electron/capabilityCore/mcpGenerationMultiShot.ts", "entry_point": "draftShotFromPlan", "disposition": "not-affected", "evidence": "Explicit shots have their own identities and bypass script segmentation." }

@@ -9,6 +9,8 @@ import type { GenerationInvocationContext } from '../shared/agentCapabilities/ge
 import { generationTaskReference } from '../shared/agentCapabilities/taskReference';
 import { GENERATE_USER_DECISION_KEY, generateUserDecisionOfRunOutcome, type StoryboardPresentResult } from '../shared/agentLane/generateUserDecision';
 import type { GenerationProblemInput } from '../shared/generationProblem';
+import { taskKindForModeId } from '../shared/generationShotKind';
+import { resolveArchetypeVariant, resolveModelArchetype } from '../shared/modelArchetypes';
 import { PLAN_ISSUE_CODES, type ResolveBlocker } from '../shared/videoCapabilities/planResolver';
 import type { PlanAnchor, PlanShot, StoryboardPlan } from '../shared/storyboard/storyboardPlan';
 import { storyboardDraftPlanSchema } from '../shared/storyboard/storyboardPlanSchema';
@@ -129,16 +131,21 @@ function projectDocumentPlan(reply: unknown, designId: string, current: Generati
   const snapshot = storyboardSnapshotSchema.safeParse(reply);
   if (!snapshot.success || snapshot.data.designId !== designId) throw new Error('storyboard_design_read_rejected');
   const { plan, durationSeconds } = snapshot.data;
-  const candidate = (subject: PlanAnchor | PlanShot) => ({
-    modelId: subject.modelKey,
-    providerId: subject.modelVendor,
-    modeId: subject.modeId,
-    prompt: 'description' in subject ? subject.description : subject.prompt,
-    parameters: 'description' in subject ? subject.params ?? {} : {
-      ...resolveShotParams(plan, subject),
-      ...(subject.shotKind !== 'image' && subject.durationSec > 0 ? { duration: subject.durationSec } : {}),
-    },
-  });
+  const candidate = (subject: PlanAnchor | PlanShot) => {
+    const { modelKey: modelId, modelVendor: providerId, modeId } = subject;
+    const variant = { modelId, variantId: undefined };
+    const archetype = resolveModelArchetype({ modelKey: modelId, vendorKey: providerId }, { variant });
+    const variantId = archetype ? resolveArchetypeVariant(archetype, variant)?.id : undefined;
+    return {
+      modelId, providerId, modeId, variantId,
+      mode: modeId ? taskKindForModeId(modeId, { modelId, vendor: providerId, variantId }) : undefined,
+      prompt: 'description' in subject ? subject.description : subject.prompt,
+      parameters: 'description' in subject ? subject.params ?? {} : {
+        ...resolveShotParams(plan, subject),
+        ...(subject.shotKind !== 'image' && subject.durationSec > 0 ? { duration: subject.durationSec } : {}),
+      },
+    };
+  };
   const shots = [
     ...plan.anchors.map(anchor => ({ shotId: anchor.id, role: 'anchor', title: anchor.name, candidate: candidate(anchor) })),
     ...plan.shots.map(shot => ({ shotId: stableShotId(shot), role: 'shot', anchorIds: shot.anchorIds, candidate: candidate(shot) })),

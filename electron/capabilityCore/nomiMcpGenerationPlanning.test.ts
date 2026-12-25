@@ -447,7 +447,11 @@ describe("MCP semantic generation planning journey", () => {
       expect(result.nextAction).toBe(next ? "nomi_operation_plan" : "preview");
       expect(result.scriptBatch).toMatchObject({ startSegment, hasMore: !!next, nextStartSegment: next });
       expect(result.operation.shots?.map(shot => shot.candidate.prompt)).toEqual(segments.slice(0, next ? next - 1 : count));
-      if (target) expect(result.scriptBatch.durationSeconds).toBe(i === 0 ? 384 : 6);
+      if (target) {
+        expect(result.scriptBatch.durationSeconds).toBe(i === 0 ? 384 : 6);
+        const receipt = operationOutcome("nomi_operation_plan", {}, result, "en");
+        expect.soft(receipt.outcome).toMatchObject({ mode: "text_to_video", variant: "standard" });
+      }
     }
     expect(ids.size).toBe(1);
     const [operationId] = ids;
@@ -464,6 +468,7 @@ describe("MCP semantic generation planning journey", () => {
       expect(shots.reduce((sum, shot) => sum + Number(shot.candidate.parameters.duration), 0)).toBe(390);
       expect(result.durationSeconds).toBe(390);
       expect(receipt.text).toContain("390s");
+      expect(receipt.outcome).toMatchObject({ mode: "text_to_video", variant: "standard" });
     }
     expect(receipt.outcome).toMatchObject({
       operation: { shots: expect.arrayContaining([expect.objectContaining({ shotId: target ? "shot-49" : "shot-100" })]) },
