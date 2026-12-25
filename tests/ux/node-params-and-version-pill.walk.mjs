@@ -132,7 +132,8 @@ async function panCardToStageCentre(id, { xFraction = 0.5, alignTop = false } = 
   const clamp = (v) => Math.max(-250, Math.min(250, Math.round(v)))
   for (let step = 0; step < 6; step += 1) {
     // 画布只渲染视野里的卡（onlyRenderVisibleElements）：整张出屏时 DOM 里没有它。人找不到卡会先按「适应视图」。
-    if (await win.locator(sel(id)).count() === 0) await fitView()
+    await expect(win.locator(CANVAS_STAGE_SELECTOR).first(), '定位卡片前画布舞台可见').toBeVisible()
+    if (!(await win.locator(sel(id)).first().isVisible())) await fitView()
     const delta = await win.evaluate(({ stageSelector, nodeSelector, xFraction, alignTop }) => {
       const stage = document.querySelector(stageSelector)?.getBoundingClientRect()
       const card = document.querySelector(nodeSelector)?.getBoundingClientRect()

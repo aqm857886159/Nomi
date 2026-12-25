@@ -10,6 +10,7 @@
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { chromium } from 'playwright'
+import { baseRoute } from './marketing/routes.mjs'
 import { listSitePages, startStaticServer } from './check-site-orphan-lines.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -17,7 +18,7 @@ export const PAIR_WIDTHS = Object.freeze([1440, 1024])
 export const PAIR_MIDLINE_TOLERANCE_PX = 8
 export const PAIR_TOP_TOLERANCE_PX = 4
 /** 文档站（Starlight，另一套生成器）不归这条门岗。 */
-export const isGeneratedPage = (page) => !/^\/(?:en\/)?docs(?:[./]|$)/.test(page)
+export const isGeneratedPage = (page) => !/^\/docs(?:[./]|$)/.test(baseRoute(page))
 
 /** 浏览器里：找出所有图文两栏，量两栏内容块的竖直中线。 */
 export function probePairs() {

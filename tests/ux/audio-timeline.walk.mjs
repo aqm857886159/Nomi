@@ -88,13 +88,17 @@ try {
     if (!audio) return { ok: false, why: 'audio not in workspace files', kinds: flat.map((f) => f.kind) }
     const renderUrl = `nomi-local://asset/${encodeURIComponent(pid)}/${audio.relativePath.split('/').map(encodeURIComponent).join('/')}`
     const payload = JSON.stringify({ kind: 'audio', name: audio.name, renderUrl, origin: { source: 'project', projectId: pid, relativePath: audio.relativePath } })
-    // 方案 B/A：空音频轨收起成「叠加层」窄条里的虚线拖放区 → 拖到它；有 clip 时拖到音频轨 lane。
-    const trackClips = document.querySelector('[data-track-type="audio"] .workbench-timeline-track__clips')
-      || document.querySelector('[data-testid="timeline-secondary-audio-drop"]')
-    if (!trackClips) return { ok: false, why: 'no audio drop target in DOM' }
-    const rect = trackClips.getBoundingClientRect()
     const dt = new DataTransfer()
     dt.setData('application/x-nomi-asset-ref', payload)
+    dt.setData('application/x-nomi-timeline-audio-0', '')
+    // 没有配乐时没有配乐行：拎着配乐进了时间轴，那一行才亮出来。
+    const timeline = [...document.querySelectorAll('.workbench-timeline')].find((panel) => panel.offsetParent)
+    const enter = timeline?.querySelector('.workbench-timeline__tracks')
+    enter?.dispatchEvent(new DragEvent('dragenter', { bubbles: true, cancelable: true, dataTransfer: dt }))
+    await new Promise((settled) => setTimeout(settled, 300))
+    const trackClips = timeline?.querySelector('[data-track-type="audio"] .workbench-timeline-track__clips')
+    if (!trackClips) return { ok: false, why: '拎着配乐进来，配乐那一行没亮出来' }
+    const rect = trackClips.getBoundingClientRect()
     const opts = { bubbles: true, cancelable: true, clientX: rect.left + 1, clientY: rect.top + 20, dataTransfer: dt }
     trackClips.dispatchEvent(new DragEvent('dragenter', opts))
     trackClips.dispatchEvent(new DragEvent('dragover', opts))

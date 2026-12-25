@@ -241,7 +241,10 @@ afterEach(() => {
 });
 
 describe("MCP semantic generation planning journey", () => {
-  it("tools/call create → edit → preview → cancel reaches one durable Run and never reaches runTask", async () => {
+  it.each([
+    "开场镜头，联系手机 13812345678，邮箱 creator@example.com，参考图 https://example.com/ref.png?key=abc123def456，气氛关键词 token: 夜景，慢推。",
+    "Opening shot, phone 13812345678, email creator@example.com, reference https://example.com/ref.png?key=abc123def456, mood token: night, slow push.",
+  ])("tools/call create → read → edit → preview → cancel preserves the prompt (%s)", async (prompt) => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-mcp-generation-journey-"));
     roots.push(root);
     const repository = createProductionRunRepository({ projectDirResolver: () => root, now: () => "2026-08-23T00:00:00.000Z" });
@@ -262,15 +265,19 @@ describe("MCP semantic generation planning journey", () => {
     const harness = new McpJourneyHarness((method, params) => dispatch(method, params, context));
 
     await harness.call(1, "initialize", { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "Codex", version: "1" } });
-    const created = await harness.call(2, "tools/call", { name: "nomi_operation_plan", arguments: { leaseHandle: lease, candidate: makeCandidate() } });
+    const created = await harness.call(2, "tools/call", { name: "nomi_operation_plan", arguments: { leaseHandle: lease, candidate: { ...makeCandidate(), prompt } } });
     expect(created.result).toBeTruthy();
     const operationId = [...(await repository.list("project-1"))][0]?.runId;
     expect(operationId).toMatch(/^op-/);
 
-    await harness.call(3, "tools/call", { name: "nomi_operation_plan", arguments: { leaseHandle: lease, operationId, patch: { mode: "image-to-image", references: [{ assetId: "asset-1", contentHash: "hash-1", version: 1 }], parameters: { aspectRatio: "16:9", seed: 9 } } } });
+    const read = await harness.call(20, "tools/call", { name: "nomi_read", arguments: { target: "operation", leaseHandle: lease, operationId } });
+    const candidate = (read.result as { structuredContent: { nomiOutcome: { operation: { candidate: ReturnType<typeof makeCandidate> } } } }).structuredContent.nomiOutcome.operation.candidate;
+    expect(candidate.prompt).toBe(prompt);
+    const edited = candidate.prompt.replace(/开场镜头|Opening shot/, "Final shot");
+    await harness.call(3, "tools/call", { name: "nomi_operation_plan", arguments: { leaseHandle: lease, operationId, patch: { prompt: edited, mode: "image-to-image", references: [{ assetId: "asset-1", contentHash: "hash-1", version: 1 }], parameters: { aspectRatio: "16:9", seed: 9 } } } });
     const preview = await harness.call(4, "tools/call", { name: "nomi_operation_preview", arguments: { leaseHandle: lease, operationId } });
     expect(preview.result).toBeTruthy();
-    expect(repository.read("project-1", operationId!)!.generationPlan).toMatchObject({ state: "draft", candidate: { revision: 2, mode: "image-to-image" } });
+    expect(repository.read("project-1", operationId!)!.generationPlan).toMatchObject({ state: "draft", candidate: { revision: 2, mode: "image-to-image", prompt: edited } });
     expect(runTask).not.toHaveBeenCalled();
     // 面收敛：nomi_operation_preview 工具在 catalog 层路由到原内部 method 字面量 nomi_preview_execution（handler 不变）。
     expect(harness.invoke).toHaveBeenCalledWith("nomi_preview_execution", expect.objectContaining({ operationId }), expect.anything());
@@ -427,8 +434,8 @@ describe("MCP semantic generation planning journey", () => {
     const secondPreview = await harness.call(27, "tools/call", { name: "nomi_operation_preview", arguments: { leaseHandle: lease, operationId } });
     const secondPayload = previewOutcome(secondPreview) as { recommendation: { recommendations: Array<{ modeId: string }> }; contract: { contractHash: string } };
     expect(secondPayload.recommendation.recommendations[0]?.modeId).toBe("firstlast");
-    expect(firstPayload.contract.contractHash).toBe("<redacted>");
-    expect(secondPayload.contract.contractHash).toBe("<redacted>");
+    expect(firstPayload.contract.contractHash).toBe(firstHash);
+    expect(secondPayload.contract.contractHash).toBe(await harness.lastPreviewHash());
     expect(await harness.lastPreviewHash()).not.toBe(firstHash);
     expect(repository.read("project-1", operationId!)!.generationPlan).toMatchObject({ state: "draft", candidate: { revision: 2, mode: "firstlast" } });
   });
@@ -567,7 +574,7 @@ describe("MCP semantic generation planning journey", () => {
       expect.objectContaining({ modelKey: "veo3.1-fast", variantId: "fast", modeId: "reference" }),
     ]));
     expect(veo.contract).toMatchObject({ providerId: "apimart", modelId: "veo3.1-fast", variantId: "fast", mode: "image_to_video" });
-    expect(veo.contract.contractHash).toBe("<redacted>");
+    expect(veo.contract.contractHash).toBe(await harness.lastPreviewHash());
     expect(await harness.lastPreviewHash()).not.toBe(seedanceHash);
 
     await harness.call(36, "tools/call", {

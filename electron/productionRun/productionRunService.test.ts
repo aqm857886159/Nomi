@@ -261,27 +261,39 @@ describe('production run service projection boundary', () => {
     expect(JSON.stringify(projection)).not.toContain('/Users/private')
   })
 
-  it('omits hostile URLs and absolute paths from every nested external text field', () => {
-    const hostile = '/Users/alice/My Secret/file.mp4 https://provider.example/private?id=secret C:\\Users\\alice\\secret.mp4'
-    const hostileRun: ProductionRun = {
+  it('preserves authored Run copy and sanitizes diagnostic text and receipt paths', () => {
+    const authored = '参考图 https://example.com/ref.png?key=abc123def456，气氛关键词 token: 夜景，慢推。'
+    const signed = 'https://provider.example/private?signature=fixture-secret'
+    const privatePath = '/home/fixture/private/file.mp4'
+    const credential = ['sk', 'fixture', '0123456789abcdef'].join('-')
+    const diagnostic = `Failed ${signed} ${privatePath} ${credential}，请重试。`
+    const snapshot: ProductionRun = {
       ...run,
-      stages: run.stages.map((stage) => ({ ...stage, title: hostile })),
+      stages: run.stages.map((stage) => ({ ...stage, title: authored })),
       gates: run.gates.map((gate) => ({
         ...gate,
-        title: hostile,
-        summary: hostile,
+        title: authored,
+        summary: authored,
         contract: gate.contract ? {
           ...gate.contract,
-          claims: [{ text: hostile, evidenceIds: ['evidence-1'] }],
-          evidence: [{ evidenceId: 'evidence-1', label: hostile, projectRelativePath: 'private/file.mp4' }],
-          skills: [{ name: hostile, version: hostile }],
+          claims: [{ text: authored, evidenceIds: ['evidence-1'] }],
+          evidence: [{ evidenceId: 'evidence-1', label: authored, projectRelativePath: privatePath }],
+          skills: [{ name: diagnostic, version: diagnostic }],
         } : undefined,
       })),
+      jobs: run.jobs.map(job => ({ ...job, retryReason: diagnostic, providerStatus: diagnostic })),
+      artifacts: run.artifacts.map(artifact => ({ ...artifact, retryReason: diagnostic })),
     }
-    const repository = { read: vi.fn(() => hostileRun), readEvents: vi.fn(() => []) }
+    const repository = { read: vi.fn(() => snapshot), readEvents: vi.fn(() => []) }
     const projection = createProductionRunService({ repository: repository as never, projectRootResolver: () => null }).readProjection('project-1', 'run-1')
-    const serialized = JSON.stringify(projection)
-    expect(serialized).not.toMatch(/provider\.example|\/Users\/|My Secret|C:\\\\Users|secret\.mp4/i)
+    expect(projection.stages[0].title).toBe(authored)
+    expect(projection.gates[0]).toMatchObject({ title: authored, summary: authored, contract: {
+      claims: [{ text: authored, evidenceIds: ['evidence-1'] }],
+      evidence: [{ evidenceId: 'evidence-1', label: authored }],
+    } })
+    expect(projection.gates[0].contract?.evidence[0]).not.toHaveProperty('projectRelativePath')
+    expect(projection.jobs[0]).toMatchObject({ retryReason: expect.stringContaining('，请重试。'), providerStatus: expect.stringContaining('，请重试。') })
+    for (const privateValue of [signed, privatePath, credential]) expect(JSON.stringify(projection)).not.toContain(privateValue)
   })
 
   it('advances the cursor past filtered durable events', async () => {

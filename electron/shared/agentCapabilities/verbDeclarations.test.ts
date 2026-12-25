@@ -62,6 +62,18 @@ describe("动词声明 · 装配期不变量", () => {
       .not.toThrow();
   });
 
+  it("A2 · 参数没有分支的只写 does 就够；有分支的少一槽都抛", () => {
+    const onlyDoes = (d: VerbDeclaration): VerbDeclaration => ({ ...d, describe: { does: d.describe.does } });
+    expect(() => assemble(mutate("undo", onlyDoes))).not.toThrow();
+    expect(() => assemble(mutate("stage_shot", onlyDoes))).toThrow(/describe\.useWhen empty; its parameters branch/);
+  });
+
+  it("改完就落、能撤、不花钱的工具，后果那句不跟着每个工具说；别的后果照旧跟着自己的工具", () => {
+    const shared = verbConsequence(VERB_DECLARATIONS.find(({ name }) => name === "write_script")!);
+    expect(shared).toContain("reversible local edit");
+    for (const d of VERB_DECLARATIONS) expect(renderVerbDescription(d).includes(verbConsequence(d)), d.name).toBe(verbConsequence(d) !== shared);
+  });
+
   it("A3 · 语言统一：说明性文字里的中文抛；引号里的示例值与 examples.arguments 豁免", () => {
     expect(() => assemble(mutate("read_script", (d) => ({ ...d, examples: [{ when: "创建一个镜头：", arguments: {} }] }))))
       .toThrow(/contains CJK characters/);
@@ -77,17 +89,29 @@ describe("动词声明 · 装配期不变量", () => {
       .toThrow(/hand-writes a consequence/);
     expect(() => assemble(mutate("arrange_canvas", (d) => ({ ...d, describe: { ...d.describe, useWhen: `${d.describe.useWhen} It never generates.` } }))))
       .toThrow(/hand-writes a consequence/);
-    expect(() => verbConsequence("read", "user_sees_spend_card")).toThrow(/inconsistent/);
     const generate = VERB_DECLARATIONS.find((d) => d.name === "generate")!;
+    expect(() => verbConsequence({ ...generate, effect: "read" })).toThrow(/inconsistent/);
     const description = renderVerbDescription(generate);
-    expect(description).toContain(verbConsequence(generate.effect, generate.nextAction));
+    expect(description).toContain(verbConsequence(generate));
     expect(description).toContain("It does not grant new spending permission");
     // 2026-09-22 裁决 A：这次调用**等**用户答完那张卡再返回，结果里写着他做了什么。
     expect(description).toContain("this call waits for him");
     expect(description).toContain("Say generation started only when the result says so");
     expect(description).not.toMatch(/nothing is generated and nothing is spent until the user approves/);
-    expect(verbConsequence("reversible_local", "none"))
+    expect(verbConsequence(VERB_DECLARATIONS.find((d) => d.name === "draft_shots")!))
       .toContain("This local edit grants no new spending permission; use the tool result for any generation status.");
+  });
+
+  it("工具说明按契约区分本地操作的撤销能力，直接生成也可能需要确认", () => {
+    const specs = modelFacingToolSpecs("internal");
+    const description = (name: string) => specs.find(spec => spec.name === name)!.description;
+    for (const name of ["draft_shots", "save_skill"]) {
+      expect(description(name)).not.toMatch(/reversible local edit/i);
+      expect(description(name)).toMatch(/cannot be undone|not undoable/i);
+    }
+    expect(description("write_script")).not.toMatch(/cannot be undone/i);
+    expect(description("generate")).toMatch(/safety|brake/i);
+    expect(description("generate")).toContain("confirmation card");
   });
 
   it("profile 差异只能来自声明：缺 profileReason 抛；付费边界一个名字都不进内部面", () => {

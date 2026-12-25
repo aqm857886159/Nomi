@@ -1,8 +1,8 @@
 import { assetIdentityOf, findProjectAssetById } from "./assetReferenceIdentity";
-import { contentHashForFile, isContentAddressedUpload, persistUploadBytes, persistUploadFile, storedAssetRecord } from './uploadContentStore';
+import { contentHashForFile, isContentAddressedUpload, persistPlaybackCopy, persistUploadBytes, persistUploadFile, storedAssetRecord, type VideoImportOptions, type WritePairedOriginal } from './uploadContentStore';
 import { captureAssetWriteContext, type AssetWriteContext } from './assetWriteContext';
 import type { ProjectBinding } from '../shared/projectBinding';
-import type { ProjectAgentAttachmentClaim, ProjectAgentAttachmentRef } from '../shared/workbenchInput'
+import type { ProjectAgentAttachmentClaim, ProjectAgentAttachmentResolution } from '../shared/workbenchInput'
 import fs from "node:fs";
 import crypto from "node:crypto";
 import path from "node:path";
@@ -18,7 +18,7 @@ import { attachStoredAssetPreview, isStoredAssetPreviewPath, type StoredAssetPre
 import { copyFileWithProgress, type AssetCopyProgress } from "./assetImportProgress";
 import { renameSyncWithRetry, retryOnSharingViolationAsync } from "../jsonFile";
 import { createUploadStagingDirSync, reapAbandonedUploadStaging, removeScratchAfterUse, removeScratchAfterUseSync } from "./scratchCleanup";
-import { collectFilesRecursively, parseDataUrl } from "./assetBytes";
+import { collectFilesRecursively, parseDataUrl, readAssetHeader } from "./assetBytes";
 import {
   assetBucketFromMeta,
   canonicalAssetFileName,
@@ -31,7 +31,7 @@ import {
 import { finalizeAssetMeta, type GeneratedRemoteAssetImportPayload, type MoveAssetFileMeta, type NonGeneratedRemoteAssetImportOptions, type NonGeneratedRemoteAssetImportPayload, type RemoteAssetImportOptions, type UntrustedIpcRemoteAssetImportOptions } from "./assetSourceEvidence";
 export type { GeneratedRemoteAssetImportPayload, MoveAssetFileMeta, NonGeneratedRemoteAssetImportOptions, NonGeneratedRemoteAssetImportPayload, RemoteAssetImportOptions, UntrustedIpcRemoteAssetImportOptions };
 import { mediaKindFromContentType, resolveContentType } from "./mediaTypes";
-import { contentTypeFromStoredFile, effectiveContentType, storedAssetFileParts, uniqueAssetPath } from "./storedAssetFile";
+import { contentTypeFromStoredFile, effectiveContentType, resolveProjectAssetSources, storedAssetFileParts, uniqueAssetPath, type ProjectAssetCopy } from "./storedAssetFile";
 import { validateGlbStructure } from "../shared/contracts/model3dValidation";
 import { isGeneratedAssetMeta, prepareVerifiedGeneratedAsset, type GeneratedAssetMeta, type UserAssetMeta, type VerifiedStagedAsset } from "./generatedAssetStaging";
 import { localizedAssetTypeOf, type LocalizedAssetType } from "./localizedAsset";
@@ -73,6 +73,7 @@ export function writeAsset(
   contentType: string,
   rawMeta: JsonRecord,
   context?: AssetWriteContext,
+  videoImport?: VideoImportOptions,
 ): unknown {
   // 唯一 sidecar 写入者之一：落盘的 meta（含来源结论）只由 finalizeAssetMeta 出。
   const meta = finalizeAssetMeta(rawMeta);
@@ -80,7 +81,7 @@ export function writeAsset(
   const actualContentType = effectiveContentType(fileName, contentType, bytes);
   validateStructuredAsset(actualContentType, bytes);
   const storageFileName = canonicalAssetFileName(fileName, actualContentType);
-  if (isContentAddressedUpload(meta)) return persistUploadBytes(projectId, bytes, storageFileName, actualContentType, meta, context);
+  if (isContentAddressedUpload(meta)) return persistUploadBytes(projectId, bytes, storageFileName, actualContentType, meta, context, videoImport);
   context?.assertCurrent();
   const { absolutePath } = uniqueAssetPath(projectId, storageFileName, actualContentType, assetBucketFromMeta(meta), context);
   fs.writeFileSync(absolutePath, bytes);
@@ -153,9 +154,9 @@ async function storeAssetBytes(
 
 /**
  * 生成产物落盘的第二步，**同步**：复验项目身份 → 选路径 → renameSync 原子发布（暂存与正式路径同卷）→ sidecar → 广播。
- * 只收 VerifiedStagedAsset；整段不 await，所以并发发布同一资产不会交错。无论成败，暂存目录都在这里收掉。
+ * 只收 VerifiedStagedAsset；整段不 await，所以并发发布同一资产不会交错。成对复制时由外层统一写入、回滚、广播和清暂存。
  */
-function publishVerifiedGeneratedAsset(staged: VerifiedStagedAsset, options: { materializationKey?: string } = {}): unknown {
+function publishVerifiedGeneratedAsset(staged: VerifiedStagedAsset, options: { materializationKey?: string; writePairedOriginal?: WritePairedOriginal } = {}): ReturnType<typeof storedAssetRecord> {
   try {
     const { context, meta, fileName } = staged;
     const { projectId } = context;
@@ -164,9 +165,12 @@ function publishVerifiedGeneratedAsset(staged: VerifiedStagedAsset, options: { m
     if (options.materializationKey === undefined) {
       const storageFileName = canonicalAssetFileName(fileName, actualContentType);
       const { absolutePath } = uniqueAssetPath(projectId, storageFileName, actualContentType, assetBucketFromMeta(meta), context);
-      renameSyncWithRetry(staged.stagedPath, absolutePath);
-      writeAssetSidecarMeta(absolutePath, meta);
-      broadcastAssetsUpdated(projectId);
+      if (options.writePairedOriginal) options.writePairedOriginal(absolutePath, staged);
+      else {
+        renameSyncWithRetry(staged.stagedPath, absolutePath);
+        writeAssetSidecarMeta(absolutePath, meta);
+        broadcastAssetsUpdated(projectId);
+      }
       return storedAssetRecord(projectId, absolutePath, sanitizeName(fileName, "asset"), actualContentType, meta, staged.contentHash, context);
     }
     const { stem, ext } = storedAssetFileParts(fileName, actualContentType);
@@ -203,7 +207,7 @@ function publishVerifiedGeneratedAsset(staged: VerifiedStagedAsset, options: { m
       },
     };
   } finally {
-    removeScratchAfterUseSync(staged.stagingDir);
+    if (!options.writePairedOriginal) removeScratchAfterUseSync(staged.stagingDir);
   }
 }
 
@@ -211,6 +215,7 @@ function publishVerifiedGeneratedAsset(staged: VerifiedStagedAsset, options: { m
 export type CopyAssetFileOptions = {
   /** 拷贝流的字节回调：导入中节点的渐显靠它驱动（没有就走原来的整块 copyFile）。 */
   onCopyProgress?: AssetCopyProgress
+  videoImport?: VideoImportOptions
   /** 与拷贝并行派生的那一帧预览；落盘后由 attachStoredAssetPreview 认领，不重派生。 */
   preparedPreview?: StoredAssetPreview | Promise<StoredAssetPreview | undefined>
 };
@@ -259,16 +264,7 @@ async function copyAssetFileByMeta(
   context.assertCurrent();
   const meta = finalizeAssetMeta(rawMeta);
   // 文件头无条件读：声明对不对要靠字节验，只在 octet-stream 时读等于「只在声明已经认输时才查证」。
-  const header = await (async () => {
-    const handle = await fs.promises.open(sourcePath, "r");
-    try {
-      const buffer = Buffer.alloc(4096);
-      const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
-      return buffer.subarray(0, bytesRead);
-    } finally {
-      await handle.close();
-    }
-  })();
+  const header = await readAssetHeader(sourcePath);
   const actualContentType = effectiveContentType(fileName, contentType, header);
   if (isGeneratedAssetMeta(meta)) {
     // 生成产物：拷进本项目私有暂存、在暂存件上校验、同步原子发布——校验的就是发布的那一份。
@@ -278,7 +274,7 @@ async function copyAssetFileByMeta(
   if (actualContentType === "model/gltf-binary") validateStructuredAsset(actualContentType, await fs.promises.readFile(sourcePath));
   const storageFileName = canonicalAssetFileName(fileName, actualContentType);
   const stored = isContentAddressedUpload(meta)
-    ? await persistUploadFile(projectId, sourcePath, storageFileName, actualContentType, meta, context, options.onCopyProgress)
+    ? await persistUploadFile(projectId, sourcePath, storageFileName, actualContentType, meta, context, options.onCopyProgress, options.videoImport)
     : await copyNativeFileToBucket(context, sourcePath, fileName, storageFileName, actualContentType, meta, options.onCopyProgress);
   // 原生路径拷贝是本地导入 / Finder 粘贴拖入 / MCP import_asset / 跨项目复制的共用门：预览在这里派生一次。
   return attachStoredAssetPreview(stored, await options.preparedPreview);
@@ -311,44 +307,26 @@ async function copyNativeFileToBucket(context: AssetWriteContext, sourcePath: st
  * an arbitrary native path. The source project directory and realpath are
  * checked in main before the existing media validation/copy boundary runs.
  */
-export async function copyProjectAsset(input: {
-  sourceProjectId: string
-  targetProjectId: string
-  relativePath: string
-}): Promise<unknown> {
-  const sourceProjectId = String(input.sourceProjectId || '').trim()
-  const targetProjectId = String(input.targetProjectId || '').trim()
-  const relativePath = String(input.relativePath || '').replace(/\\/g, '/').trim()
-  if (!sourceProjectId || !targetProjectId || !relativePath) throw new Error('sourceProjectId, targetProjectId and relativePath are required')
-  if (path.posix.isAbsolute(relativePath) || relativePath.split('/').some((segment) => segment === '..')) {
-    throw new Error('asset relativePath is unsafe')
-  }
-  const sourceRoot = projectDirById(sourceProjectId)
-  if (!sourceRoot) throw new Error('Source project not found')
-  const targetRoot = projectDirById(targetProjectId)
-  if (!targetRoot) throw new Error('Target project not found')
-  const resolvedRoot = path.resolve(sourceRoot)
-  const sourcePath = path.resolve(resolvedRoot, relativePath)
-  if (sourcePath !== resolvedRoot && !sourcePath.startsWith(`${resolvedRoot}${path.sep}`)) {
-    throw new Error('asset path escapes source project')
-  }
-  const realRoot = await fs.promises.realpath(resolvedRoot)
-  const realSourcePath = await fs.promises.realpath(sourcePath)
-  if (realSourcePath !== realRoot && !realSourcePath.startsWith(`${realRoot}${path.sep}`)) {
-    throw new Error('asset path escapes source project')
-  }
-  const stat = await fs.promises.stat(realSourcePath)
-  if (!stat.isFile()) throw new Error('source asset is not a file')
-  const storedContentType = contentTypeFromStoredFile(realSourcePath)
-  return copyAssetFileByMeta(
-    targetProjectId,
-    realSourcePath,
-    path.basename(relativePath),
-    storedContentType,
-    readAssetSidecarMeta(realSourcePath),
-    // 跨项目复制一份已落过关的产物：它该是的就是它存着的那一类（关口照样重核字节）。
-    localizedAssetTypeOf(mediaKindFromContentType(storedContentType)),
+export async function copyProjectAsset(input: ProjectAssetCopy): Promise<unknown> {
+  const { context, asset, original } = await resolveProjectAssetSources(input)
+  if (!original) return copyAssetFileByMeta(
+    context.projectId, asset.absolutePath, asset.fileName, asset.contentType, asset.meta,
+    localizedAssetTypeOf(mediaKindFromContentType(asset.contentType)), context,
   )
+  // A repaired generated video still goes through verified staging and publication.
+  const staged = isGeneratedAssetMeta(original.meta) ? await prepareVerifiedGeneratedAsset({
+    projectId: context.projectId, source: { path: original.absolutePath }, fileName: original.fileName,
+    contentType: original.contentType, rawMeta: original.meta, expectedKind: "video", context,
+  }) : undefined
+  try {
+    const { source, receipt } = await persistPlaybackCopy(context, staged ? {
+      hash: staged.contentHash, publish: writePairedOriginal => publishVerifiedGeneratedAsset(staged, { writePairedOriginal }),
+    } : original, asset)
+    await attachStoredAssetPreview(source)
+    return attachStoredAssetPreview(receipt)
+  } finally {
+    if (staged) await removeScratchAfterUse(staged.stagingDir)
+  }
 }
 
 export function moveAssetFile<K extends string = string>(
@@ -481,58 +459,62 @@ async function importRemoteAssetToStore(payload: unknown, options: RemoteAssetIm
   }, expectedKind, context);
 }
 
+/** 项目素材目录里算得上素材的文件。画布预览是源文件的派生物：留在源旁边便于本地解析，但不进素材库列表。 */
+function projectAssetFiles(projectDir: string): string[] {
+  return collectFilesRecursively(path.join(projectDir, "assets"))
+    .filter((absolutePath) => !absolutePath.endsWith(".meta") && !isStoredAssetPreviewPath(absolutePath));
+}
+
+const projectAssetPath = (projectDir: string, absolutePath: string) => path.relative(projectDir, absolutePath).replace(/\\/g, "/");
+
+/** 磁盘上的一个素材文件 → 素材库里的一行。读不到就抛，由调用方决定跳过还是说明。 */
+function projectAssetRecord(projectId: string, projectDir: string, absolutePath: string): LocalAssetRecord {
+  const stat = fs.statSync(absolutePath);
+  const relativePath = projectAssetPath(projectDir, absolutePath);
+  const contentType = contentTypeFromStoredFile(absolutePath);
+  const sidecarMeta = readAssetSidecarMeta(absolutePath);
+  const mediaKind = assetKindFromContentType(contentType);
+  const sidecarKind = typeof sidecarMeta.kind === "string" && sidecarMeta.kind.trim() ? sidecarMeta.kind.trim() : "";
+  return {
+    id: stableAssetId(projectId, relativePath),
+    name: path.basename(absolutePath),
+    userId: "local",
+    projectId,
+    createdAt: new Date(stat.birthtimeMs || stat.mtimeMs).toISOString(),
+    updatedAt: new Date(stat.mtimeMs).toISOString(),
+    data: {
+      ...sidecarMeta,
+      url: localAssetUrl(projectId, relativePath),
+      relativePath,
+      absolutePath,
+      contentType,
+      size: stat.size,
+      kind: sidecarKind || mediaKind,
+      mediaType:
+        typeof sidecarMeta.mediaType === "string" && sidecarMeta.mediaType
+          ? sidecarMeta.mediaType
+          : mediaKind === "image" || mediaKind === "video" || mediaKind === "audio"
+            ? mediaKind
+            : undefined,
+    },
+  };
+}
+
 export function listProjectAssets(payload: unknown): { items: LocalAssetRecord[]; cursor: string | null } {
   const raw = payload as JsonRecord | undefined;
   const projectId = String(raw?.projectId || "").trim();
   if (!projectId) throw new Error("projectId is required");
   const projectDir = projectDirById(projectId);
   if (!projectDir) return { items: [], cursor: null };
-  const assetsDir = path.join(projectDir, "assets");
   const requestedLimit = typeof raw?.limit === "number" && Number.isFinite(raw.limit) ? Math.floor(raw.limit) : 200;
   const limit = Math.max(1, Math.min(500, requestedLimit));
   const offset = Math.max(0, Number.parseInt(String(raw?.cursor || "0"), 10) || 0);
   const kindFilter = typeof raw?.kind === "string" && raw.kind.trim() ? raw.kind.trim() : "";
-  const records = collectFilesRecursively(assetsDir)
+  const records = projectAssetFiles(projectDir)
     .flatMap((absolutePath): LocalAssetRecord[] => {
       try {
-        // 画布预览是源文件的派生物，不是独立素材：留在源旁边便于本地解析，但不进素材库列表。
-        if (absolutePath.endsWith(".meta") || isStoredAssetPreviewPath(absolutePath)) return [];
-        const stat = fs.statSync(absolutePath);
-        const relativePath = path.relative(projectDir, absolutePath).replace(/\\/g, "/");
-        const contentType = contentTypeFromStoredFile(absolutePath);
-        const sidecarMeta = readAssetSidecarMeta(absolutePath);
-        const mediaKind = assetKindFromContentType(contentType);
-        const sidecarKind =
-          typeof sidecarMeta.kind === "string" && sidecarMeta.kind.trim() ? sidecarMeta.kind.trim() : "";
-        const kind = sidecarKind || mediaKind;
-        if (kindFilter && kind !== kindFilter) return [];
-        const createdAt = new Date(stat.birthtimeMs || stat.mtimeMs).toISOString();
-        const updatedAt = new Date(stat.mtimeMs).toISOString();
-        return [
-          {
-            id: stableAssetId(projectId, relativePath),
-            name: path.basename(absolutePath),
-            userId: "local",
-            projectId,
-            createdAt,
-            updatedAt,
-            data: {
-              ...sidecarMeta,
-              url: localAssetUrl(projectId, relativePath),
-              relativePath,
-              absolutePath,
-              contentType,
-              size: stat.size,
-              kind,
-              mediaType:
-                typeof sidecarMeta.mediaType === "string" && sidecarMeta.mediaType
-                  ? sidecarMeta.mediaType
-                  : mediaKind === "image" || mediaKind === "video" || mediaKind === "audio"
-                    ? mediaKind
-                    : undefined,
-            },
-          },
-        ];
+        const record = projectAssetRecord(projectId, projectDir, absolutePath);
+        return kindFilter && record.data.kind !== kindFilter ? [] : [record];
       } catch {
         return [];
       }
@@ -544,22 +526,6 @@ export function listProjectAssets(payload: unknown): { items: LocalAssetRecord[]
     items,
     cursor: nextOffset < records.length ? String(nextOffset) : null,
   };
-}
-
-function projectAgentAttachmentClaim(value: unknown): ProjectAgentAttachmentClaim {
-  if (!value || typeof value !== "object" || Array.isArray(value)) {
-    throw new Error("project_agent_attachment_invalid");
-  }
-  const record = value as Record<string, unknown>;
-  if (
-    Object.keys(record).some((key) => key !== "assetId" && key !== "version") ||
-    typeof record.assetId !== "string" ||
-    !record.assetId.trim() ||
-    record.version !== 1
-  ) {
-    throw new Error("project_agent_attachment_invalid");
-  }
-  return Object.freeze({ assetId: record.assetId, version: 1 });
 }
 
 /**
@@ -578,7 +544,7 @@ function projectAgentAttachmentClaim(value: unknown): ProjectAgentAttachmentClai
 export function resolveProjectAssetReferenceIdentity(
   projectId: string,
   assetId: string,
-): Readonly<{ contentHash: string; version: 1; kind?: "image" | "video" | "audio" }> | undefined {
+): Readonly<{ contentHash: string; version: 1; kind?: "image" | "video" | "audio"; width?: number; height?: number }> | undefined {
   const wanted = assetId.trim();
   if (!wanted) return undefined;
   const asset = findProjectAssetById(wanted, cursor => listProjectAssets({ projectId, limit: 500, cursor }));
@@ -588,47 +554,59 @@ export function resolveProjectAssetReferenceIdentity(
   // 参考的种类归素材本身（媒体类型），不归调用方——传输层按它选图片 / 视频通道。
   const contentType = asset.data.contentType;
   const mediaKind = typeof contentType === "string" ? assetKindFromContentType(contentType) : undefined;
+  const { width, height } = asset.data;
+  if (mediaKind === "image" && typeof width === "number" && typeof height === "number") {
+    return { ...identity, kind: mediaKind, width, height };
+  }
   return mediaKind === "image" || mediaKind === "video" || mediaKind === "audio" ? { ...identity, kind: mediaKind } : identity;
 }
 
-/** Resolve untrusted renderer claims against the exact main-owned project asset index. */
+/**
+ * 附件 claim → 项目素材。逐个给结果，**从不为其中一个抛**：以前发过的消息每次请求都要重新解一遍，
+ * 一个文件被挪走就让整串抛，等于让那条对话再也说不了话。要不要因此停下，归「这次要发的」那道门。
+ */
 export function resolveProjectAgentAttachmentClaims(
   projectId: string,
-  rawClaims: readonly unknown[],
-): readonly ProjectAgentAttachmentRef[] {
-  if (!Array.isArray(rawClaims)) throw new Error("project_agent_attachment_invalid");
-  const claims = rawClaims.map(projectAgentAttachmentClaim);
-  const claimedIds = new Set<string>();
+  claims: readonly ProjectAgentAttachmentClaim[],
+): readonly ProjectAgentAttachmentResolution[] {
+  if (!claims.length) return [];
+  const index = projectAssetPathsById(projectId);
+  return claims.map(({ assetId, version }): ProjectAgentAttachmentResolution => {
+    if (!index) return { assetId, version, missing: "unread" };
+    const absolutePath = index.paths.get(assetId);
+    // 只有「索引读通了、里面没有它」才叫没了；素材按内容落盘，版本恒 1，别的版本同样不存在。
+    if (!absolutePath || version !== 1) return { assetId, version, missing: "gone" };
+    try {
+      const asset = projectAssetRecord(projectId, index.projectDir, absolutePath);
+      const identity = assetIdentityOf(asset);
+      if (!identity) return { assetId, version, missing: "unread" };
+      const contentType = String(asset.data.contentType);
+      return Object.freeze({
+        assetId,
+        contentHash: identity.contentHash,
+        version: identity.version,
+        display: Object.freeze({
+          url: localAssetUrl(projectId, projectAssetPath(index.projectDir, absolutePath)),
+          fileName: path.basename(absolutePath),
+          contentType,
+          sizeBytes: Number(asset.data.size),
+          kind: contentType.startsWith("image/") ? "image" as const : "file" as const,
+        }),
+      });
+    } catch {
+      return { assetId, version, missing: "unread" };
+    }
+  });
+}
 
-  return Object.freeze(claims.map((claim) => {
-    if (claimedIds.has(claim.assetId)) throw new Error("project_agent_attachment_invalid");
-    claimedIds.add(claim.assetId);
-    const asset = findProjectAssetById(claim.assetId, cursor => listProjectAssets({ projectId, limit: 500, cursor }));
-    if (!asset || asset.projectId !== projectId) throw new Error("project_agent_attachment_invalid");
-    const absolutePath = asset.data.absolutePath;
-    const relativePath = asset.data.relativePath;
-    if (typeof absolutePath !== "string" || typeof relativePath !== "string") {
-      throw new Error("project_agent_attachment_invalid");
-    }
-    const identity = assetIdentityOf(asset);
-    if (!identity) throw new Error("project_agent_attachment_invalid");
-    const { contentHash } = identity;
-    const contentType = asset.data.contentType;
-    const size = asset.data.size;
-    if (typeof contentType !== "string" || !Number.isSafeInteger(size) || (size as number) < 0) {
-      throw new Error("project_agent_attachment_invalid");
-    }
-    return Object.freeze({
-      assetId: asset.id,
-      contentHash,
-      version: identity.version,
-      display: Object.freeze({
-        url: localAssetUrl(projectId, relativePath),
-        fileName: path.basename(absolutePath),
-        contentType,
-        sizeBytes: size as number,
-        kind: contentType.startsWith("image/") ? "image" as const : "file" as const,
-      }),
-    });
-  }));
+/** 素材 id → 文件路径。项目目录找不到、目录读不动 → `null`（不知道），不是空表（没有）。 */
+function projectAssetPathsById(projectId: string): { projectDir: string; paths: ReadonlyMap<string, string> } | null {
+  try {
+    const projectDir = projectDirById(projectId);
+    if (!projectDir) return null;
+    return { projectDir, paths: new Map(projectAssetFiles(projectDir).map((absolutePath) =>
+      [stableAssetId(projectId, projectAssetPath(projectDir, absolutePath)), absolutePath])) };
+  } catch {
+    return null;
+  }
 }

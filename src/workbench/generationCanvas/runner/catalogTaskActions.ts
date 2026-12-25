@@ -1,3 +1,4 @@
+import { admitNumber } from '../../../../electron/shared/videoCapabilities/paramValue'
 import { semanticCanvasNodeSnapshotFromGraph } from '../../../../electron/shared/canvas/canvasNodeScopeSnapshot'
 import { withAssetLocalizationFeedback } from './assetLocalizationFeedback'
 import { getDesktopBridge } from '../../../desktop/bridge'
@@ -71,7 +72,7 @@ export { normalizeCatalogTaskResults, type GenerationNodeResults } from './catal
 
 // 文本 kind(与 catalogTaskResultParse 的 TEXT_TASK_KINDS 同语义):一律走文本流式门(nomi:tasks:text:*)。
 // 画布文本不进 Run、不要授权(generationNodeLedger):走哪扇门只看 kind,不看调用方要不要逐字——
-// 2026-10-21 之前「没给 onTextDelta 就走一次性 nomi:tasks:run」,改写选区因此撞上令牌付费闸、每次都失败。
+// 2026-10-21 之前「没给 onTextDelta 就走一次性 nomi:tasks:run」,那样发的文本会撞上令牌付费闸、每次都失败。
 const TEXT_STREAM_KINDS = new Set<TaskKind>(['chat', 'prompt_refine', 'image_to_prompt'])
 
 // Imported Comfy media inputs are exact keyed parameters. Unique-slot uploads
@@ -265,7 +266,7 @@ function buildSampleFinalRequest(
 export function buildCatalogTaskRequest(
   node: GenerationCanvasNode,
   options: CatalogTaskActionOptions = {},
-): { vendor: string; request: TaskRequestDto } {
+): { vendor: string; request: TaskRequestDto; outputCount?: number } {
   if (options.sampleFinal) return buildSampleFinalRequest(node, options.sampleFinal)
   // 出高清方式只从「出高清」那一下进来（带样片号、过第二次确认）；节点上万一留着这个方式，普通发送一律不发。
   if ((node.meta?.archetype as { modeId?: unknown } | undefined)?.modeId === SAMPLE_FINAL_MODE_ID) throw new Error('sample_final_needs_draft')
@@ -316,10 +317,11 @@ export function buildCatalogTaskRequest(
     : orderedReferenceUrls
   const prompt = projectPromptForSend(rawPrompt, orderedPromptReferences)
   // 站位构图参考：出关键帧时把 staging 灰模图当「构图蓝图」而非编辑底图——照站位/姿势/机位，
-  // 但写实重渲染，别照搬灰模 3D 外观（评测发现 image_edit 直喂会出 CGI 感）。只对图像生成加。
+  // 写实重渲染且说明旧站位图头顶名字只是标注；无烧录标签时附带投影得到的人物左右顺序。只对图像生成加。
+  const stagingPositions = references.stagingCharacterPositions?.filter(Boolean).join('；')
   const renderedPrompt =
     references.stagingComposition && (kind === 'text_to_image' || kind === 'image_edit')
-      ? modelText`${prompt}\n\n（构图参考仅用于确定人物站位、各自姿势和镜头机位；请据此完全写实地重新渲染人物与场景——真实皮肤/衣物/光影，不要保留参考图里灰色人偶或 3D 渲染的外观。）`
+      ? modelText`${prompt}\n\n（构图参考仅用于确定人物站位、各自姿势和镜头机位；请据此完全写实地重新渲染人物与场景——真实皮肤/衣物/光影，不要保留参考图里灰色人偶或 3D 渲染的外观。参考图里人物头顶如果有名字，那是标注，不要画进画面。${stagingPositions ? `人物位置：${stagingPositions}。` : ''}）`
       : prompt
   // Production QA targeted retries carry a short, machine-authored correction directive.
   // Keep it out of the node's durable prompt (the original remains inspectable) and append it
@@ -354,8 +356,12 @@ export function buildCatalogTaskRequest(
     ? parameterReferenceInputs(meta, references)
     : {}
 
+  // The confirmation counts only output controls declared by the resolved image mode.
+  const outputCount = sendArchetype?.kind === 'image' && sendMode?.mode.params.some(param => param.key === 'n')
+    ? admitNumber(meta.n) ?? 1 : 1
   return {
     vendor,
+    ...(outputCount > 1 ? { outputCount } : {}),
     request: {
       kind,
       prompt: finalPrompt,
@@ -469,7 +475,7 @@ async function runCatalogGenerationTaskWithFeedback(
   }
   const { vendor, request } = buildCatalogTaskRequest(executableNode, currentOptions)
 
-  // 文本任务 → 走流式通道:逐 token 回调 onTextDelta(调用方要显示才给;改写选区不给、完成后一次性替换),
+  // 文本任务 → 走流式通道:逐 token 回调 onTextDelta(调用方要显示才给),
   // 终态直接返回(文本无轮询,流 resolve 即 succeeded),不走下面的 runTask + 轮询。runTask 覆盖项
   // (测试注入)优先,保持单测可控。
   if (TEXT_STREAM_KINDS.has(request.kind) && !options.runTask) {

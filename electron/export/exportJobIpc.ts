@@ -4,6 +4,7 @@ import type { WebContents } from "electron";
 
 import { assertTrustedSender } from "../ipcSenderGuard";
 import { logWarn } from "../logging/logger";
+import { filmSheetRequestSchema } from "../shared/agentCapabilities/filmSheet";
 import type { ExportJobEvent } from "./exportJobManager";
 import type { CommittedSurfaceProjectSelection } from "../capabilityCore/canvasReadSurfaceRegistry";
 
@@ -115,7 +116,26 @@ export function registerExportJobIpc(deps: ExportJobIpcDeps): () => void {
     const { showExportInFolder } = await loadExportJobs();
     return showExportInFolder(payload);
   });
+  const filmSheets = new Map<string, AbortController>();
+  ipcMain.handle("nomi:exports:film-sheet", async (event, payload) => {
+    assertTrustedSender(event);
+    const request = filmSheetRequestSchema.parse(payload);
+    if (request.projectId !== requireActiveProjectSelection(deps).projectId) throw new Error("Film sheet project is not the active project");
+    const abort = new AbortController();
+    filmSheets.set(request.requestId, abort);
+    try {
+      const { readFilmSheet } = await import("./filmSheet");
+      return await readFilmSheet(request, abort.signal);
+    } finally {
+      filmSheets.delete(request.requestId);
+    }
+  });
+  ipcMain.handle("nomi:exports:cancel-film-sheet", (event, requestId) => {
+    assertTrustedSender(event);
+    filmSheets.get(requestId)?.abort();
+  });
   return () => {
     for (const stop of subscriptions.values()) stop();
+    for (const abort of filmSheets.values()) abort.abort();
   };
 }

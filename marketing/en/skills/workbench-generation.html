@@ -579,7 +579,14 @@ body.mp-lock { overflow: hidden; }
     <div class="skill-main">
       <article class="prose" lang="zh-CN"><p>根据用户描述，用 <code>look_at_canvas</code> 查看画布，用 <code>draft_shots</code> 建镜头或改提示词，用 <code>arrange_canvas</code> 连边。仅按用户要求用 <code>delete_from_canvas</code> 删除节点。不要输出标签包裹的 JSON 协议。</p>
 <h2 id="时间轴剪辑">时间轴剪辑</h2>
-<p>用户要拼成片时，用 <code>read_timeline</code> 读完整时间轴。缺镜头请用户先添加，再重读；用 <code>edit_timeline</code> 移动或修剪已有片段。不要用画布工具模拟剪辑。</p>
+<p>用户说「排好 / 拼成片 / 剪成 30 秒」时：</p>
+<ol>
+<li>先弄清素材。生成的镜头看 <code>look_at_canvas</code>；素材库里的用 <code>look_at_media</code> 看画面和台词，没看过就不要凭文件名描述内容。</li>
+<li>定下顺序、每镜用哪一段、总时长，用两三句话告诉用户，不用等他回答。</li>
+<li><code>read_timeline</code> 之后用 <code>add_clips</code> 按分镜号顺序一次放完，要截取就写起止帧；裁长短用 <code>set_clip_properties</code>，要接上就写 <code>ripple</code>。</li>
+<li>看回执里的漏放和重复，再用 <code>preview_timeline</code> 看一遍，只修黑屏、缺口、出画这类硬伤。</li>
+<li>手上的素材够用就不要提议生成。不够时说清第几秒缺多长，用 <code>draft_shots</code> 起草缺的几镜，由价格卡征得同意。</li>
+</ol>
 <h2 id="默认行为约定-与-拆镜头-主链路保持一致-用户明确要求时才偏离">默认行为约定（与「拆镜头」主链路保持一致，用户明确要求时才偏离）</h2>
 <ol>
 <li><strong>拆镜头默认建 <code>kind: &quot;video&quot;</code> 节点（分镜产物就是视频，与创作区主链路一致）</strong>：故事/文案/宣传片拆镜，一律产出视频镜头。只有用户明确要&quot;只要图 / 先出关键画面 / 静帧&quot;时才建 <code>kind: &quot;image&quot;</code>。</li>
@@ -607,7 +614,7 @@ body.mp-lock { overflow: hidden; }
     <div><dt>Source</dt><dd><a href="https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/workbench-generation/SKILL.md" target="_blank" rel="noreferrer">Nomi contributors</a> · <code>7a072f1</code></dd></div>
     
     <div><dt>License</dt><dd>AGPL-3.0-only</dd></div>
-    <div><dt>Changes made by Nomi</dt><dd>Nomi adds library metadata and clarifies timeline handoff.</dd></div>
+    <div><dt>Changes made by Nomi</dt><dd>Nomi adds library presentation metadata and rewrites the section on laying shots on the timeline.</dd></div>
   </dl>
   <a href="https://github.com/aqm857886159/Nomi/tree/main/skills/workbench-generation" target="_blank" rel="noreferrer">View the file on GitHub ↗</a>
   
@@ -732,19 +739,19 @@ body.mp-lock { overflow: hidden; }
 </footer>
 <dialog id="download-dialog" aria-labelledby="download-title">
   <div class="dialog-head"><strong id="download-title">Choose the version for this computer</strong><button class="dialog-close" type="button" aria-label="Close">×</button></div>
-  <div class="dialog-body download-dialog-body"><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe installer</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac with Apple silicon</strong><small>macOS 13+ · M1 / M2 / M3 / M4 · .dmg installer</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac with Intel</strong><small>macOS 13+ · Intel processor · .dmg installer</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+  <div class="dialog-body download-dialog-body"><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe installer</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac with Apple silicon</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg installer</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac with Intel</strong><small>macOS 12+ · Intel processor · .dmg installer</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
   <strong class="mac-install-guide-title">First launch on macOS</strong>
   <p>The current macOS build is not Apple Developer ID signed or notarized. Only use download links on this site or in the official Nomi GitHub repository.</p>
-  <ol><li>Download the matching DMG, open it, and drag Nomi onto Applications.</li><li>Open Nomi from Applications. The first launch is blocked: close the prompt, and don’t choose Move to Trash.</li><li>Open System Settings → Privacy &amp; Security, scroll down to Security, click Open Anyway next to the Nomi message, and confirm.</li></ol>
+  <ol><li>Download the matching DMG, open it, and drag Nomi onto Applications.</li><li>Open Nomi from Applications. The first launch is blocked: close the prompt, and don’t choose Move to Trash.</li><li>Open System Settings → Privacy &amp; Security, scroll down to Security, click Open Anyway next to the Nomi message, and confirm (on macOS 12: System Preferences → Security &amp; Privacy → General).</li></ol>
   <p>Only if macOS says Nomi is “damaged”: confirm the installer came from an official link above, then open Terminal and run:</p>
   <code class="mac-install-command">xattr -dr com.apple.quarantine "/Applications/Nomi.app"</code>
   <p class="mac-install-safety">You do not need to disable Gatekeeper globally, and should not do so.</p>
 </section></div>
 </dialog>
-<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>Choose the version for this computer</h2><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe installer</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac with Apple silicon</strong><small>macOS 13+ · M1 / M2 / M3 / M4 · .dmg installer</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac with Intel</strong><small>macOS 13+ · Intel processor · .dmg installer</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>Choose the version for this computer</h2><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe installer</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac with Apple silicon</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg installer</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac with Intel</strong><small>macOS 12+ · Intel processor · .dmg installer</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
   <strong class="mac-install-guide-title">First launch on macOS</strong>
   <p>The current macOS build is not Apple Developer ID signed or notarized. Only use download links on this site or in the official Nomi GitHub repository.</p>
-  <ol><li>Download the matching DMG, open it, and drag Nomi onto Applications.</li><li>Open Nomi from Applications. The first launch is blocked: close the prompt, and don’t choose Move to Trash.</li><li>Open System Settings → Privacy &amp; Security, scroll down to Security, click Open Anyway next to the Nomi message, and confirm.</li></ol>
+  <ol><li>Download the matching DMG, open it, and drag Nomi onto Applications.</li><li>Open Nomi from Applications. The first launch is blocked: close the prompt, and don’t choose Move to Trash.</li><li>Open System Settings → Privacy &amp; Security, scroll down to Security, click Open Anyway next to the Nomi message, and confirm (on macOS 12: System Preferences → Security &amp; Privacy → General).</li></ol>
   <p>Only if macOS says Nomi is “damaged”: confirm the installer came from an official link above, then open Terminal and run:</p>
   <code class="mac-install-command">xattr -dr com.apple.quarantine "/Applications/Nomi.app"</code>
   <p class="mac-install-safety">You do not need to disable Gatekeeper globally, and should not do so.</p>

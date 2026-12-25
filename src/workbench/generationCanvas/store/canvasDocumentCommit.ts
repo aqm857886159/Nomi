@@ -20,6 +20,7 @@ import { replayCanvasEvents } from '../events/canvasEventReducer'
 import { emitCanvasGesture } from '../events/canvasEventEmitter'
 import { getHistoryFlags, popRedo, popUndo, pushUndoSnapshot, clearHistory, type ProductionCanvasHistoryIntent, type UndoRestore } from '../events/canvasPatchHistory'
 import { mergeExternalCanvasWrite, type CanvasDocLike } from '../../../../electron/shared/canvas/externalCanvasWrite'
+import type { CanvasRecoveryEvent } from '../../../../electron/shared/canvas/canvasRecoveryEvent'
 import { withLiveNodeFacts, withLiveRunState } from '../../../../electron/shared/canvas/landedNodeFields'
 import { convergeDeconstructionNodes } from '../nodes/shotTable/deconstructionLifecycle'
 import type { GenerationCanvasEdge, GenerationCanvasNode, NodeGroup } from '../model/generationCanvasTypes'
@@ -28,7 +29,7 @@ import { deriveTargetAfterConnect } from './canvasConnectDerivations'
 import { clearClipboard } from './canvasClipboard'
 import { reportSkippedEdges } from './canvasEdgeWrite'
 import { reconcileTimelineForNodeSetChange, reconcileTimelineForRestoredNodes } from './canvasTimelineBridge'
-import { convergeStuckMidFlightNodes, normalizeStoreSnapshot } from './canvasSnapshotNormalizer'
+import { convergeStuckMidFlightNodes, normalizeStoreSnapshot, withoutDroppedPromptCopy } from './canvasSnapshotNormalizer'
 import { nodeRunOutcomePatch, reapplyLandedOutcomes, type HeldNodeOutcome } from './nodeRunOutcome'
 import type { CanvasDocumentActions, CanvasSliceCreator, GenerationCanvasState, HeldNodeOutcomes } from './canvasStoreTypes'
 import { assertProductionCanvasProjectIdentity, emitProductionCanvasSignal } from '../../production/productionCanvasSignals'
@@ -37,8 +38,8 @@ import { assertProductionCanvasProjectIdentity, emitProductionCanvasSignal } fro
 type CanvasDocumentWrite =
   /** 打开项目：没有活的画布可比，事实就是快照里的（含重启收敛）；暂存清空，撤销基线从这里起。 */
   | Readonly<{ kind: 'load'; snapshot: unknown; projectId?: string }>
-  /** 打开项目时重放快照之后落盘的事件尾巴（崩溃恢复）。 */
-  | Readonly<{ kind: 'load-tail'; events: readonly { type: string; payload: Record<string, unknown> }[] }>
+  /** 打开项目时重放快照之后落盘的事件尾巴（崩溃恢复）。只收主进程判过、一字不差的恢复事件。 */
+  | Readonly<{ kind: 'load-tail'; events: readonly CanvasRecoveryEvent[] }>
   /** 撤销 / 重做：目标位置的投影 + 之后的落地。 */
   | Readonly<{ kind: 'rewind'; restore: UndoRestore; direction: 'undo' | 'redo' }>
   /** 外部 MCP 整张写回：base = 外部读到的那份，next = 它算出的整张；只合它自己改了的编辑。 */
@@ -79,8 +80,8 @@ function settleNodeFacts(
     const pending = held[node.id]
     if (!pending?.length) return node
     const landed = reapplyLandedOutcomes(node, pending)
-    returned.push({ node: landed, outcomes: pending })
-    return landed
+    returned.push(landed)
+    return landed.node
   })
   return { nodes, returned }
 }
@@ -221,7 +222,7 @@ export const createCanvasDocumentActions: CanvasSliceCreator<CanvasDocumentActio
         // 拆解进度的每一下写都走 canvas.node.updated 进了事件日志，重放会把 `status: 'running'` 原样写回来——
         // 终态判定的 owner 只有一份，重放完再问它一次；已终态的表它原样返回，幂等（重启后拆解表卡在「进行中」就是这一下）。
         // 同一个坑的另一半：存盘时在跑的本机处理 / 生成节点，重放后也要再收口一次（只在装载时收口会被尾巴盖回去，永久 running）。
-        restoring(() => set({ nodes: convergeStuckMidFlightNodes(convergeDeconstructionNodes(projection.nodes)), edges: projection.edges, groups: projection.groups }))
+        restoring(() => set({ nodes: convergeStuckMidFlightNodes(convergeDeconstructionNodes(projection.nodes.map(withoutDroppedPromptCopy))), edges: projection.edges, groups: projection.groups }))
         return
       }
       case 'rewind': {

@@ -3,7 +3,7 @@
 //
 // 2026-10-16 V-3dbox 用官方 SDK 实调：摆位参考 / 运镜参考写在工具说明里，线上却回 capability_unsupported——
 // 新操作上了工具面、没人接传输，快照和直调渲染端的单测都看不出来。这道门让「上了面、没接路」当场红。
-// 2026-10-17：旧账里的 4 个（tidy_canvas / propose_storyboard_plan / arrange_storyboard_to_timeline / set_node_text）
+// 2026-10-17：旧账里的几个（tidy_canvas / propose_storyboard_plan / set_node_text）
 // 已接上路由，清单清零——从此「上了面、没接路」没有任何豁免。
 import { describe, expect, it } from 'vitest'
 
@@ -30,9 +30,9 @@ describe('every canvas operation advertised on nomi_canvas_edit has a transport 
     }
   })
 
-  it('the four operations that used to answer capability_unsupported are routed to the live renderer', () => {
+  it('the operations that used to answer capability_unsupported are routed to the live renderer', () => {
     expect(CANVAS_WRITE_LIVE_RENDERER_OPERATIONS).toEqual(expect.arrayContaining([
-      'tidy_canvas', 'propose_storyboard_plan', 'arrange_storyboard_to_timeline', 'set_node_text',
+      'tidy_canvas', 'propose_storyboard_plan', 'set_node_text',
     ]))
   })
 

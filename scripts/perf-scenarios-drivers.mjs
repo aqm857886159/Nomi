@@ -35,6 +35,8 @@ export const METRICS = Object.freeze([
   'turnBoundaryMs',
   'projectionRecomputeMs',
   'rejectedPerTurn',
+  'editBatchMs',
+  'captionBatchMs',
   'landingSyncWork',
   'landingDirManifestReads',
   'landingSyncIpcCalls',

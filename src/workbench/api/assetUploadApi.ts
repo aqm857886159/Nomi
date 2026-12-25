@@ -1,19 +1,12 @@
-import { getDesktopBridge, type DesktopBridge } from '../../desktop/bridge'
+import { getDesktopBridge, type DesktopAssetDto, type DesktopBridge } from '../../desktop/bridge'
+import { reportCanvasFeedback } from '../generationCanvas/components/canvasFeedback'
 import type { TaskKind } from './taskApi'
 import type { AssetKind } from '../assets/assetTypes'
 import type { ProjectBinding } from '../../../electron/shared/projectBinding'
 import { unwrapAssetImportResult } from '../../../electron/shared/contracts/assetImportResult'
 import { canvasPreviewFieldsFromReceipt, type CanvasPreviewFields } from '../../../electron/shared/canvas/canvasMediaPreview'
 
-export type WorkbenchAssetDto = {
-  id: string
-  name: string
-  data: Record<string, unknown>
-  createdAt: string
-  updatedAt: string
-  userId: string
-  projectId?: string | null
-}
+export type WorkbenchAssetDto = DesktopAssetDto
 
 /** 从落盘资产 DTO 取可持久化 URL（nomi-local://）；无则空串。单一实现，别在各 adapter 各抄一份（P1）。 */
 export function hostedAssetUrl(asset: WorkbenchAssetDto | null | undefined): string {
@@ -93,19 +86,20 @@ export async function importWorkbenchLocalAssetFile(
     // 导入进度广播的收件人：主进程按它把「已拷贝字节 / 总字节」回报给画布上那张卡。
     ownerNodeId: meta?.ownerNodeId || null,
   }
-  if (desktop.assets.importNativeFile) {
-    const imported = await desktop.assets.importNativeFile(file, request)
+  let imported = await desktop.assets.importNativeFile?.(file, request)
+  meta.assertCurrent()
+  if (!imported) {
+    const bytes = await file.arrayBuffer()
     meta.assertCurrent()
-    if (imported) return unwrapAssetImportResult(imported) as WorkbenchAssetDto
+    imported = await desktop.assets.importFile({ ...request, bytes })
+    meta.assertCurrent()
   }
-  const arrayBuffer = await file.arrayBuffer()
-  meta.assertCurrent()
-  const imported = await desktop.assets.importFile({
-    ...request,
-    bytes: arrayBuffer,
+  const asset = unwrapAssetImportResult(imported)
+  if (asset.warning) reportCanvasFeedback(asset.warning, 'warning', {
+    projectId: request.projectId, identity: `asset-import:${asset.id}`, reason: 'video-playback',
+    ...(request.ownerNodeId ? { nodeIds: [request.ownerNodeId] } : {}),
   })
-  meta.assertCurrent()
-  return unwrapAssetImportResult(imported) as WorkbenchAssetDto
+  return asset
 }
 
 export async function importWorkbenchRemoteAssetUrl(

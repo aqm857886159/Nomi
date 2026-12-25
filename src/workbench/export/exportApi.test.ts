@@ -1,7 +1,9 @@
 import { classifyExportFailure } from '../../../electron/shared/observability/exportFailure'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { TimelineClip, TimelineState } from '../timeline/timelineTypes'
-import { exportFailureSentence, exportTimelineToMp4, isExportCancelledError, type ExportTimelineToMp4Options } from './exportApi'
+import { exportFailureStands, exportTimelineToMp4, isExportCancelledError, readExportFailure, type ExportTimelineToMp4Options } from './exportApi'
+import { TimelineMediaError } from './timelineMedia'
+import i18n from '../../i18n'
 
 const film = { absolutePath: '/tmp/out.mp4', relativePath: 'exports/out.mp4', size: 4 }
 const refused = (channel: string, thrown: string) => new Error(`Error invoking remote method 'nomi:exports:${channel}': ${thrown}`)
@@ -36,12 +38,13 @@ const run = (more: Partial<ExportTimelineToMp4Options> = {}) => exportTimelineTo
   generationNodes: [], projectId: 'project-1', timeline: makeTimeline(), aspectRatio: '16:9', ...more,
 })
 const outcome = (pending: Promise<unknown>) => pending.then(() => null, (error: unknown) => error)
+/** 失败时说的那句；now 不给就是片子没动过。 */
+const said = (error: unknown, exported = makeTimeline({}), now = exported) => readExportFailure(error, exported, now).sentence
 
 describe('exportTimelineToMp4', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.unstubAllGlobals()
-    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true }))) // 本机素材都在
   })
 
   it('开任务、等结局、交成片：中间不录屏、不传文件，也不取消', async () => {
@@ -161,8 +164,25 @@ describe('exportTimelineToMp4', () => {
   })
 
   it('主进程写好的整句（开始前就做不出来，或渲染到一半失败）原样给创作者；别的失败不冒充', () => {
-    for (const channel of ['start-job', 'wait']) expect(exportFailureSentence(refused(channel, 'ExportFailedError: 0:03 处的「a.mp4」读不出来'))).toBe('0:03 处的「a.mp4」读不出来')
-    expect(exportFailureSentence(refused('wait', 'Error: disk full'))).toBeNull()
+    for (const channel of ['start-job', 'wait']) expect(said(refused(channel, 'ExportClipError: 0:03 处的「a.mp4」读不出来'))).toBe('0:03 处的「a.mp4」读不出来')
+    expect(said(refused('wait', 'ExportFailedError: 磁盘空间不够'))).toBe('磁盘空间不够')
+    expect(said(refused('wait', 'Error: disk full'))).toBeNull()
+  })
+
+  it('导出途中时间轴改过：点了名的句子换成再导一次；磁盘满、别的失败照说', () => {
+    const again = i18n.t('runtime.export.timelineChanged')
+    const change = [makeTimeline({}), makeTimeline({ endFrame: 20 })] as const
+    expect(said(refused('wait', 'ExportClipError: 0:03 处的「a.mp4」读不出来'), ...change)).toBe(again)
+    expect(said(new TimelineMediaError('「雨夜」的视频链接已失效'), ...change)).toBe(again)
+    expect(said(refused('wait', 'ExportFailedError: 磁盘空间不够'), ...change)).toBe('磁盘空间不够')
+    expect(said(refused('wait', 'Error: disk full'), ...change)).toBeNull()
+  })
+
+  it('说过的那句跟着说它时的时间轴走：再改就不算数，撤销回去还算；片子不在眼前时照点名', () => {
+    const [exported, now] = [makeTimeline({}), makeTimeline({ endFrame: 20 })]
+    const failure = readExportFailure(refused('wait', 'ExportClipError: 0:03 处的「a.mp4」读不出来'), exported, now)
+    expect([now, makeTimeline({ endFrame: 20 }), exported].map((timeline) => exportFailureStands(failure, timeline))).toEqual([true, true, false])
+    expect(readExportFailure(refused('wait', 'ExportClipError: 0:03 处的「a.mp4」读不出来'), exported, undefined)).toEqual({ sentence: '0:03 处的「a.mp4」读不出来', timeline: exported })
   })
 
   // 2026-12-23 实测的坏结果：片段还是网页链接时，成片没声音、比时间轴长 1.25 秒，却报「已导出」。
@@ -170,17 +190,26 @@ describe('exportTimelineToMp4', () => {
     const web = 'https://cdn.test/a.mp4'
     const timeline = makeTimeline({ url: web })
 
+    it('存的时候磁盘满了、时间轴也刚改过：说磁盘满，不说再导一次', async () => {
+      desktop({}, async () => ({ ok: false, failure: { code: 'capability_execution_failed', reason: 'no-disk-space' } }))
+      const error = await exportTimelineToMp4({ projectId: 'p-full', timeline, aspectRatio: '16:9', generationNodes: [] }).catch((caught: unknown) => caught)
+      expect(said(error, timeline, makeTimeline({}))).toBe((error as Error).message)
+    })
+
     it('能存下来就替创作者存好，清单里只有本机地址', async () => {
       const local = 'nomi-local://asset/p/assets/generated/a.mp4'
       const { exports } = desktop({}, async () => ({ ok: true, asset: { id: 'a1', data: { url: local } } }))
       await exportTimelineToMp4({ projectId: 'p-saved', timeline, aspectRatio: '16:9', generationNodes: [] })
-      expect(exports.startJob.mock.calls[0][0].manifest.assets.n1.url).toBe(local)
+      const { manifest } = exports.startJob.mock.calls[0][0]
+      expect(manifest.assets.n1.url).toBe(local)
+      // 三个入口（预览、剪辑卡、Agent）都走这里：主进程点名用的叫法跟着清单走。
+      expect(manifest.clipNames).toEqual({ c1: '0:00 处的「雨夜」' })
     })
 
     it('存不下来就不开任务，错误是点名的那句话，按素材问题记', async () => {
       const { exports, track } = desktop({}, async () => ({ ok: false, failure: { code: 'capability_execution_failed', reason: 'link-expired' } }))
       const error = await exportTimelineToMp4({ projectId: 'p-dead', timeline, aspectRatio: '16:9', generationNodes: [] }).catch((caught: unknown) => caught)
-      expect(exportFailureSentence(error)).toContain('雨夜')
+      expect(said(error)).toContain('雨夜')
       expect(exports.startJob).not.toHaveBeenCalled()
       expect(track).toHaveBeenCalledWith(expect.objectContaining({ props: expect.objectContaining({ result: 'failure', ...classifyExportFailure({ code: 'clip_unavailable' }) }) }))
     })

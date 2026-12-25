@@ -1,0 +1,26 @@
+{
+  "id": "timeline-agent-batch-128",
+  "feature": "Agent 一次改时间轴：一批 128 个操作改完并写好回执，主线程停多久",
+  "script": "tests/perf/node-json-bench.mjs",
+  "args": [
+    "--instrument",
+    "tests/perf/timeline-agent-batch-bench.mjs",
+    "--"
+  ],
+  "scale": "成片 152 个镜头加 152 条字幕，一批里先在开头插入 48 段（插完 200 段），再做 127 个别的操作；原始结果里另有 200 个镜头上一批加 120 条字幕（captionBatchMs）",
+  "metrics": [
+    "editBatchMs",
+    "captionBatchMs"
+  ],
+  "budget": 33,
+  "budgetStatus": "proposed",
+  "budgetBasis": "设计文档 docs/plan/2026-12-22-agent-edit-verbs.md ★7：改时间轴在渲染进程主线程上算，一批做完不掉第二帧（60Hz 下 33ms）。captionBatchMs 同一条线，只打印。",
+  "baseline": {
+    "median": 17.3,
+    "p95": 19.4,
+    "runs": 5,
+    "machine": "darwin arm64 Apple M5 x10 / 24GB",
+    "date": "2026-12-25",
+    "commit": "a8ea476d13"
+  }
+}

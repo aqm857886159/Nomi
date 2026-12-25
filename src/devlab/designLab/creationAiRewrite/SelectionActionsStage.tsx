@@ -31,8 +31,8 @@ export function SelectionActionsStage({ scene, locale }: { scene: SelectionActio
     content: [{ type: 'paragraph', content: [{ type: 'text', text: sentence }] }],
   }), [sentence])
   const [selection, setSelection] = React.useState({ text: '', version: 0 })
-  const onSelectionChange = React.useCallback((text: string) => {
-    setSelection((current) => ({ text, version: current.version + 1 }))
+  const onSelectionChange = React.useCallback((selected: { text: string } | null) => {
+    setSelection((current) => ({ text: selected?.text ?? '', version: current.version + 1 }))
   }, [])
   const { editor } = useNomiRichTextEditor({ owner, onSelectionChange })
 

@@ -1,0 +1,30 @@
+{
+  "id": "canvas-text-node-typing-while-writing",
+  "feature": "模型正在往同一张文本节点里写（每秒 50 批、每批 4 个字）时，在正文末尾连打 40 个字符（每 60ms 一个），每一键「keydown → 节点正文改完后再过两帧」，主数取 p95",
+  "script": "tests/perf/canvas-scale-bench.mjs",
+  "args": [
+    "--scales",
+    "M",
+    "--scenarios",
+    "text-node-typing-while-writing",
+    "--warmup",
+    "1"
+  ],
+  "scale": "和 canvas-text-node-typing 同一张 60 段的文本节点、同一块 96 个媒体节点的画布；模型是本机替身，零花费",
+  "metrics": [
+    "response",
+    "longTasks"
+  ],
+  "budget": 50,
+  "group": "⑦ 文稿长文打字",
+  "budgetStatus": "proposed",
+  "budgetBasis": "和 canvas-text-node-typing 同一口径与预算：模型在写也要跟手，按键到上屏 ≤50ms；2026-12-24 起写的时候正文可以照样改，以前这时候打的字会被盖掉",
+  "baseline": {
+    "median": 16.4,
+    "p95": 17.2,
+    "runs": 5,
+    "machine": "darwin arm64 Apple M5 x10 / 24GB",
+    "date": "2026-12-24",
+    "commit": "83d9ee70d3"
+  }
+}

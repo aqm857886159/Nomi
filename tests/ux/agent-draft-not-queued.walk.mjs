@@ -112,7 +112,9 @@ async function expectDraftFace(win, walk, nodeId, { runId, locale }) {
   await expect.poll(async () => saysOnly(await nodeFace(win, nodeId), 'not_generated', locale), { message: `${locale}：草稿节点只挂「还没生成」（不说排队）`, timeout: DEFAULT_TIMEOUT_MS }).toBe(true)
   await expect(win.locator(TASK_TRIGGER).first(), `${locale}：任务按钮不是忙碌态`).not.toHaveAttribute('data-task-center-tone', 'busy')
   await expect(win.locator(TASK_TRIGGER).first(), `${locale}：任务按钮待处理数为 0`).toHaveAttribute('data-task-center-pending', '0')
-  await expect(win.locator(TASK_RING), `${locale}：任务按钮不显示进度环`).toHaveCount(0)
+  await expectAbsent(win.locator(TASK_RING), {
+    provenBy: await proveProbe(win.locator(TASK_TRIGGER), '任务按钮已挂载'), message: `${locale}：任务按钮不显示进度环`,
+  })
   await walk.snap(`draft-${locale}`)
 }
 

@@ -13,12 +13,15 @@ import os from "node:os";
 import path from "node:path";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { BoundedProcessError, runBoundedProcess } from "../export/mediaProbe";
 
 const projectRoot = fs.mkdtempSync(path.join(process.env.TEMP || os.tmpdir(), "nomi-retrieval-kind-gate-"));
 const fixture = (name: string) => fs.readFileSync(path.join(__dirname, "../providerAdapter/__fixtures__/certification-media", name));
 const PNG = fixture("valid.png");
 const MP4 = fixture("valid.mp4");
+const shot = fs.readFileSync(path.join(__dirname, "../../tests/ux/fixtures/real-shot-640x360.mp4"));
 const requests: string[] = [];
+const startsAtBinaryRequest: number[] = [];
 let base = "";
 let server: http.Server;
 
@@ -32,6 +35,10 @@ vi.mock("../projects/repository", async (importOriginal) => ({
   projectDirById: () => projectRoot,
   resolveProjectRelativePath: (_projectId: string, relativePath: string) => path.join(projectRoot, relativePath),
 }));
+vi.mock("../export/mediaProbe", async (original) => {
+  const actual = await original<typeof import("../export/mediaProbe")>();
+  return { ...actual, runBoundedProcess: vi.fn(actual.runBoundedProcess) };
+});
 vi.mock("../review/reviewTrace", () => ({ scheduleTechnicalReview: vi.fn() }));
 vi.mock("../assets/assetEvents", async (importOriginal) => ({ ...await importOriginal<typeof import("../assets/assetEvents")>(), broadcastAssetLocalizationStarted: vi.fn(async () => {}), broadcastAssetsUpdated: vi.fn() }));
 vi.mock("../runtime", async () => {
@@ -47,6 +54,14 @@ vi.mock("../runtime", async () => {
   };
 });
 
+const { setupCanvasShots } = await import("../capabilityCore/canvasShotTestUtils");
+const { lazyCanvasTransport } = await import("../capabilityCore/canvasTransportProvider");
+const { checkpointPaidResponse } = await import("../productionRun/paidSubmissionReceipt");
+const { canvasRunIdFor } = await import("../productionRun/canvasShotRunIndex");
+const { jobAwaitsRetrieval } = await import("../shared/productionShotPhase");
+const { OUTPUT_RETRIEVAL_FAILED } = await import("../productionRun/productionRunTypes");
+const { generatedMediaValidationError } = await import("../assets/generatedMediaDecode");
+const { broadcastAssetLocalizationStarted } = await import("../assets/assetEvents");
 const { writeWorkspaceManifest } = await import("../workspace/workspaceManifest");
 const { fetchTaskResult } = await import("./taskResultQuery");
 const { taskCache } = await import("../runtime");
@@ -74,7 +89,9 @@ beforeAll(async () => {
     requests.push(`${req.method} ${req.url}`);
     const relayTask = /^\/v1\/video\/generations\/(task_\w+)/.exec(req.url || "")?.[1];
     if (relayTask) {
-      const resultUrl = relayTask === "task_video" ? `${base}/files/out.mp4` : `${base}/files/signed-reference`;
+      const resultUrl = relayTask === "task_magic" ? `${base}/files/magic.mp4`
+        : relayTask === "task_chunked" ? `${base}/files/chunked.mp4`
+        : relayTask === "task_video" ? `${base}/files/out.mp4` : `${base}/files/signed-reference`;
       res.writeHead(200, { "Content-Type": "application/json" });
       res.end(JSON.stringify({ code: "success", message: "", data: { task_id: relayTask, status: "SUCCESS", progress: "100%", result_url: resultUrl } }));
       return;
@@ -84,7 +101,22 @@ beforeAll(async () => {
       res.end(PNG);
       return;
     }
-    if (req.url === "/files/out.mp4") {
+    if (req.url === "/files/chunked.mp4") {
+      const first = requests.filter((line) => line === "GET /files/chunked.mp4").length === 1;
+      res.writeHead(200, { "Content-Type": "video/mp4", "Transfer-Encoding": "chunked" });
+      res.write(first ? shot.subarray(0, 67_203) : shot);
+      res.end();
+      return;
+    }
+    if (req.url === "/files/magic.mp4") {
+      const bytes = Buffer.from(shot);
+      if (requests.filter(line => line === "GET /files/magic.mp4").length === 1) bytes.fill(0, 4, 8);
+      res.writeHead(200, { "Content-Type": "video/mp4" });
+      res.end(bytes);
+      return;
+    }
+    if (req.url === "/files/out.mp4" || req.url === "/v1/files/out.mp4") {
+      if (req.url === "/v1/files/out.mp4") startsAtBinaryRequest.push(vi.mocked(broadcastAssetLocalizationStarted).mock.calls.length);
       res.writeHead(200, { "Content-Type": "video/mp4", "Content-Length": String(MP4.length) });
       res.end(MP4);
       return;
@@ -97,6 +129,7 @@ beforeAll(async () => {
 });
 beforeEach(() => {
   requests.length = 0;
+  startsAtBinaryRequest.length = 0;
   fs.rmSync(path.join(projectRoot, "assets"), { recursive: true, force: true });
   writeWorkspaceManifest(projectRoot, { id: "project-1", name: "project", version: 2, createdAt: 1, updatedAt: 1, savedAt: 1, revision: 0,
     immutableProjectUuid: "11111111-1111-4111-8111-111111111111", projectGeneration: 1, payload: {} });
@@ -106,7 +139,83 @@ afterAll(() => {
   fs.rmSync(projectRoot, { recursive: true, force: true });
 });
 
+describe("#165 saved canvas Run", () => {
+  it.each([
+    ["task_chunked", "incomplete_video", "chunked"],
+    ["task_magic", "unknown_bytes", "magic"],
+    ["task_video", "timeout", "out"],
+  ] as const)("keeps %s retrievable across restart without another submission (%s)", async (taskId, reason, file) => {
+    const projectId = "project-1", vendor = "relay", nodeId = taskId, modelKey = "video-165";
+    const kind = "image_to_video", runRecordId = `run-${taskId}`;
+    const raw = { data: { task_id: taskId, status: "PENDING" } };
+    const execute = vi.fn(async () => {
+      checkpointPaidResponse({
+        vendor: { key: vendor, name: vendor, baseUrlHint: `${base}/v1`, authType: "none", enabled: true, createdAt: "", updatedAt: "" },
+        model: { vendorKey: vendor, modelKey, kind: "video", labelZh: "Video", enabled: true, createdAt: "", updatedAt: "" },
+        mapping: { ...relayMapping(), id: "mapping-165", taskKind: kind, modelKey,
+          ...(reason === "timeout" ? { result: { method: "GET", path: "/files/out.mp4",
+            mediaResponse: { kind: "binary", contentType: "video/mp4" } } } as const : {}) },
+        source: "profile", rawAcceptance: raw, taskId, remoteTaskId: taskId,
+      });
+      return { id: taskId, kind, status: "queued" as const, assets: [], raw };
+    });
+    const open = () => setupCanvasShots({ root: projectRoot, vendorKey: vendor, transport: { ...lazyCanvasTransport(), execute } });
+    const { runs, gesture, senderId } = open();
+    const poll = { projectId, runRecordId, senderId };
+    const submit = { ...poll, gesture, nodeId, vendor, request: { kind, prompt: "pan", extras: { projectId, nodeId, modelKey } } };
+    await expect(runs.submit(submit)).resolves.toMatchObject({ id: taskId, status: "queued" });
+    taskCache.delete(taskId);
+    vi.mocked(broadcastAssetLocalizationStarted).mockClear();
+    if (reason === "timeout") vi.mocked(runBoundedProcess).mockRejectedValueOnce(new BoundedProcessError("timeout"));
+    const diagnostic = generatedMediaValidationError(reason, "video").message;
+    await expect(runs.poll(poll)).resolves.toMatchObject({ id: taskId, status: "failed", error: diagnostic });
+    expect(landed().filter(name => name.endsWith(".mp4"))).toEqual([]);
+    const restarted = open();
+    const saved = () => restarted.repository.read(projectId, canvasRunIdFor(runRecordId))!;
+    expect(saved().jobs[0]).toMatchObject({ providerTaskId: taskId, status: "needs_attention",
+      errorCode: OUTPUT_RETRIEVAL_FAILED, errorMessage: diagnostic });
+    expect(jobAwaitsRetrieval(saved().jobs[0])).toBe(true);
+    await expect(restarted.runs.submit(submit)).resolves.toMatchObject({ id: taskId, error: diagnostic });
+    expect(broadcastAssetLocalizationStarted).toHaveBeenCalledWith({ projectId, nodeId });
+    taskCache.delete(taskId);
+    await expect(restarted.runs.poll(poll)).resolves.toMatchObject({ id: taskId, status: "succeeded", assets: [{ type: "video" }] });
+    expect(saved()).toMatchObject({ status: "completed", jobs: [{ status: "ready", providerTaskId: taskId }] });
+    expect(execute).toHaveBeenCalledTimes(1);
+    if (reason === "timeout") expect(startsAtBinaryRequest).toEqual([1, 2]);
+    expect(requests.filter(line => line.endsWith(`/files/${file}.mp4`))).toHaveLength(2);
+    expect(requests.every(line => line.startsWith("GET "))).toBe(true);
+  });
+});
+
 describe("引擎 A：无状态重建后，无扩展名的回显参考图不进项目", () => {
+  it.each([
+    ["task_magic", "retrieval-download", "unknown_bytes"],
+    ["task_video", "retrieval-timeout", "timeout"],
+  ] as const)("review #165 — %s keeps its paid task ID and diagnostic and recovers via GET", async (taskId, code, reason) => {
+    const job = { taskId, vendor: "relay", taskKind: "image_to_video", modelKey: "doubao-seedance-2-0-fast-260128", projectId: "project-1" } as const;
+    taskCache.delete(taskId);
+    if (reason === "timeout") vi.mocked(runBoundedProcess).mockRejectedValueOnce(new BoundedProcessError("timeout"));
+    const failure = await fetchTaskResult(job).then(() => null, (error: Error) => error);
+    expect(failure).toMatchObject({ reason });
+    expect(matchNomiErrorCode(failure!.message)).toBe(code);
+    expect(landed()).toEqual([]);
+    expect((await fetchTaskResult(job)).result.assets).toMatchObject([{ type: "video" }]);
+    expect(requests.filter(line => line.includes(taskId))).toHaveLength(2);
+    expect(requests.every(line => line.startsWith("GET "))).toBe(true);
+  });
+
+  it("#165 no Content-Length: a clean HTTP end with half a video leaves the same task retrievable without a POST", async () => {
+    const job = { taskId: "task_chunked", vendor: "relay", taskKind: "image_to_video", modelKey: "doubao-seedance-2-0-fast-260128", projectId: "project-1" } as const;
+    taskCache.delete(job.taskId);
+    await expect(fetchTaskResult(job)).rejects.toThrow(/NOMI_ERR::retrieval-download::/);
+    expect(landed()).toEqual([]);
+    const recovered = await fetchTaskResult(job);
+    expect(recovered.result.assets).toMatchObject([{ type: "video" }]);
+    expect(landed().filter((name) => name.endsWith(".mp4"))).toHaveLength(1);
+    expect(requests.filter((line) => line === "GET /files/chunked.mp4")).toHaveLength(2);
+    expect(requests.every((line) => line.startsWith("GET "))).toBe(true);
+  });
+
   it("合同位置给参考 PNG（无扩展名、octet-stream）→ 取回失败带 retrieval-download，项目里没有新文件，没有提交请求", async () => {
     taskCache.delete("task_echo");
     const error = await fetchTaskResult({ taskId: "task_echo", vendor: "relay", taskKind: "image_to_video", modelKey: "doubao-seedance-2-0-fast-260128", projectId: "project-1" })
@@ -140,6 +249,18 @@ function videoCatalog(): CatalogState {
 }
 
 describe("引擎 B：授权快照里的无扩展名参考地址，provider 重建后也落不进项目", () => {
+  it("#165 deterministic materialization can retrieve the same paid output after a short chunked response", async () => {
+    const job = { projectId: "project-1", providerTaskId: "task_chunked", output: { kind: "video" as const, url: `${base}/files/chunked.mp4` } };
+    const materializer = createGenerationOutputMaterializer();
+    await expect(materializer.materialize(job)).rejects.toMatchObject({
+      name: "GenerationOutputRetrievalError", deterministic: true, cause: { reason: "incomplete_video" },
+    });
+    expect(landed()).toEqual([]);
+    const receipt = await materializer.materialize(job);
+    expect(fs.readFileSync(path.join(projectRoot, receipt.projectRelativePath)).equals(shot)).toBe(true);
+    expect(requests).toEqual(["GET /files/chunked.mp4", "GET /files/chunked.mp4"]);
+  });
+
   it("复现 V-1213 第 2 次复验：取产物交出 kind=video，落盘关口按字节拒收，项目里没有新文件", async () => {
     const reference = { assetId: "synthetic-ref", contentHash: "c".repeat(64), version: 1, kind: "image", role: "character" };
     const url = `${base}/files/signed-reference`;

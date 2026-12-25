@@ -1,10 +1,9 @@
-import type { TimelineTextClip, TimelineTransition } from '../timeline/timelineTypes'
+import type { TimelineClip } from '../timeline/timelineTypes'
 import i18n from '../../i18n'
-import type { TimelineDiagnostic } from '../timeline/kernel/timelineInspect'
 import { editTimeline } from '../timeline/kernel/timelineKernel'
 import type { KernelTimeline } from '../timeline/kernel/timelineSavedForm'
 import { sameTimelineContent } from '../timeline/timelineCommit'
-import type { AdoptionApplyPorts, AdoptionPlacement } from './adoptionTypes'
+import type { AdoptionApplyPorts, AdoptionPlace } from './adoptionTypes'
 
 /**
  * 原子 apply + 全量 compensation（合同 §5）。
@@ -21,39 +20,14 @@ type AdoptionApplyResult =
   | { ok: false; recovered: true; error: string }
   | { ok: false; recovered: false; error: string }
 
-type AdoptionExtras = {
-  textClips?: readonly TimelineTextClip[]
-  transitions?: readonly TimelineTransition[]
-}
+const clipsOf = (place: AdoptionPlace): readonly TimelineClip[] => ('sequence' in place ? place.sequence : place.clips).map(({ clip }) => clip)
 
-/** 每个落点是一步操作，字幕和转场合成最后一步：对得上号的落点才说是它，对不上就照内核的原话说。 */
-function refusalText({ code, message, operationIndex }: TimelineDiagnostic, placements: ReadonlyArray<AdoptionPlacement>): string {
-  const clip = operationIndex === undefined ? undefined : placements[operationIndex]?.clip
-  if (!clip) return message
-  if (code === 'track_not_found') return i18n.t('generationCommon.adoption.missingTrack', { track: clip.type })
-  if (code === 'clip_id_duplicate') return i18n.t('generationCommon.adoption.duplicateClipId', { id: clip.id })
-  if (code === 'place_occupied') return i18n.t('generationCommon.adoption.overlap', { track: clip.type })
-  if (code === 'end_frame_invalid') return i18n.t('generationCommon.adoption.invalidDuration', { id: clip.id, start: clip.startFrame, end: clip.endFrame })
-  return message
-}
-
-/**
- * 把整批落点算成**一个**新的时间轴。任何一处放不下（被占 / 没有收它的轨 / clip id 撞车）
- * 内核就整批拒绝，这里 throw —— 调用方据此走 compensation，绝不部分落地。
- */
-export function buildAdoptedTimeline(
-  base: KernelTimeline,
-  placements: ReadonlyArray<AdoptionPlacement>,
-  { textClips = [], transitions = [] }: AdoptionExtras = {},
-): KernelTimeline {
-  // 字幕按来源节点去重：同一个镜头只留一条故事板字幕（沿用既有 sourceNodeId 语义）。
-  const present = new Set(base.textClips.map((clip) => clip.sourceNodeId).filter(Boolean))
-  const result = editTimeline(base, [
-    ...placements.map((placement) => ({ kind: 'place' as const, clips: [placement], whenOccupied: 'refuse' as const })),
-    { kind: 'place', clips: [], textClips: textClips.filter((clip) => !clip.sourceNodeId || !present.has(clip.sourceNodeId)), transitions },
-  ])
-  if (!result.ok) throw new Error(refusalText(result.diagnostics[0], placements))
-  return result.timeline
+/** 把要落的算成**一个**新的时间轴。放不下内核就整批拒绝，这里 throw，绝不部分落地。 */
+export function buildAdoptedTimeline(base: KernelTimeline, place: AdoptionPlace): KernelTimeline {
+  const result = editTimeline(base, [place])
+  if (result.ok) return result.timeline
+  const [{ code, message }] = result.diagnostics
+  throw new Error(code === 'place_occupied' ? i18n.t('generationCommon.adoption.overlap', { track: clipsOf(place)[0].type }) : message)
 }
 
 /**
@@ -64,13 +38,13 @@ export function buildAdoptedTimeline(
  */
 export function applyAdoption(
   ports: AdoptionApplyPorts,
-  placements: ReadonlyArray<AdoptionPlacement>,
-  extras: AdoptionExtras = {},
+  place: AdoptionPlace,
 ): AdoptionApplyResult {
   const base = ports.readTimeline()
+  const clipIds = clipsOf(place).map((clip) => clip.id)
   let next: KernelTimeline
   try {
-    next = buildAdoptedTimeline(base, placements, extras)
+    next = buildAdoptedTimeline(base, place)
   } catch (error) {
     // 构建期失败最干净：一个字节都没写过，轴天然还是 base，无需补偿。
     return { ok: false, recovered: true, error: error instanceof Error ? error.message : String(error) }
@@ -92,7 +66,7 @@ export function applyAdoption(
   // 不验证就报成功，就是把「静默丢片」当成功交付。
   const after = ports.readTimeline()
   const landed = new Set(after.tracks.flatMap((track) => track.clips.map((clip) => clip.id)))
-  const missing = placements.filter((placement) => !landed.has(placement.clip.id))
+  const missing = clipIds.filter((id) => !landed.has(id))
   // 验证整棵时间轴，不只验证 clip id：字幕、转场、URL、裁剪参数任何一个不是
   // 刚算好的那份，都属于 apply 不完整，必须走同一条 compensation。
   if (missing.length > 0 || !sameTimelineContent(after, next)) {
@@ -107,5 +81,5 @@ export function applyAdoption(
       : { ok: false, recovered: false, error: message }
   }
 
-  return { ok: true, timeline: after, clipIds: placements.map((placement) => placement.clip.id) }
+  return { ok: true, timeline: after, clipIds }
 }

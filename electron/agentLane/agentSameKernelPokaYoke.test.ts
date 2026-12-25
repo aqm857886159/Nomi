@@ -574,7 +574,8 @@ describe("Slice 2 · 首轮 Ambient Context 补齐（默认模型规格 ≤350 t
     });
     expect(focusLine).toContain("surface=canvas");
     expect(focusLine).not.toContain("activeFocus=");
-    expect(focusLine.length).toBeLessThan(200);
+    expect(focusLine.split("\n", 1)[0]!.length).toBeLessThan(200);
+    expect(focusLine).toContain(`selectedNodes=[${longId.slice(0, 63)}…]`);
     const context: LaneComposerContext = {
       approvalPolicy: { mode: "request" },
       admissionSurface: "canvas",
@@ -607,7 +608,8 @@ describe("Slice 2 · 首轮 Ambient Context 补齐（默认模型规格 ≤350 t
       context,
     }));
     expect(rendered).toContain("canvas");
-    expect(rendered).toContain("node-shot-2");
+    expect(rendered).toContain("selectedNodes=[node-shot-2]");
+    expect(rendered.match(/node-director-1/g)).toHaveLength(1);
     expect(rendered).toContain("directorShot");
   });
 });

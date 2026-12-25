@@ -42,6 +42,11 @@ const FULL_CARD = [
   '报告：https://example.com/report 验收线：线 B',
 ].join('\n')
 
+const GLUE_PR = {
+  title: 'feat: 扩展示例逻辑',
+  body: `${FULL_CARD}\n归谁：唯一主人（src/glue.ts）`,
+}
+
 const SELF_WRITTEN_REGISTRY = {
   enforceFrom: '2026-01-01',
   domainRoots: [],
@@ -155,6 +160,7 @@ function createMergeFixture(t, { base = {}, head = {}, postForkMain = null } = {
 
 function makeFakeGh({
   headSha,
+  title = 'docs: 更新示例说明',
   body = FULL_CARD,
   checks = GREEN_CHECKS,
   mergeStateStatus = 'CLEAN',
@@ -172,6 +178,7 @@ function makeFakeGh({
       // 第 1 次是 merge-pr 的扫描前读；第 2 次是 runPreflight 读；第 3 次是 merge-pr 的合并前复核
       const isFinalView = viewCount >= 3 && fields.includes('mergeStateStatus')
       const base = {
+        title,
         body,
         headRefOid: headSha,
         baseRefName: 'main',
@@ -181,7 +188,9 @@ function makeFakeGh({
         isDraft: false,
         mergeStateStatus,
       }
-      return JSON.stringify(isFinalView && secondViewOverrides ? { ...base, ...secondViewOverrides } : base)
+      // 只返回 --json 点名的字段，漏取标题时让真实预检拦下。
+      const view = isFinalView && secondViewOverrides ? { ...base, ...secondViewOverrides } : base
+      return JSON.stringify(Object.fromEntries(fields.split(',').map(key => [key, view[key]])))
     }
     throw new Error(`unexpected gh read: ${args.join(' ')}`)
   }
@@ -217,7 +226,7 @@ test('反例 1：合并树超过 self-written-loc-baseline.json 必拒，永不�
       'scripts/self-written-loc-baseline.json': { maxLoc: 3 },
     },
   })
-  const gh = makeFakeGh({ headSha: fixture.headSha })
+  const gh = makeFakeGh({ headSha: fixture.headSha, ...GLUE_PR })
   const out = captureLogs()
   const preflightStdout = []
   t.mock.method(console, 'log', (...args) => preflightStdout.push(args.map(String).join(' ')))
@@ -316,7 +325,8 @@ test('正例：干净 PR 通过真实 merge-preflight 后，精确执行 gh pr m
       'src/glue.ts': 'a\nb\nc\nd\n',
     },
   })
-  const gh = makeFakeGh({ headSha: fixture.headSha })
+  const pr = { headSha: fixture.headSha, ...GLUE_PR }
+  const gh = makeFakeGh(pr)
   const out = captureLogs()
   const code = mergePrMain(['42'], {
     execRead: gh.execRead,
@@ -330,7 +340,7 @@ test('正例：干净 PR 通过真实 merge-preflight 后，精确执行 gh pr m
   assert.deepEqual(gh.writes, [['pr', 'merge', '42', '--merge', '--match-head-commit', fixture.headSha]])
 
   // --dry-run 不调 execWrite
-  const dryGh = makeFakeGh({ headSha: fixture.headSha })
+  const dryGh = makeFakeGh(pr)
   const dryOut = captureLogs()
   const dryCode = mergePrMain(['--', '42', '--dry-run'], {
     execRead: dryGh.execRead,
@@ -361,8 +371,9 @@ test('参数与检查守卫：拒绝危险参数、空/失败/取消/在跑检�
   assert.equal(verifyChecksGreen([{ __typename: 'CheckRun', name: 'CI', status: 'IN_PROGRESS', conclusion: '' }]).ok, false)
   assert.equal(verifyChecksGreen([{ __typename: 'CheckRun', name: 'CI', status: 'COMPLETED', conclusion: 'CANCELLED' }]).ok, false)
   assert.equal(verifyChecksGreen([{ __typename: 'StatusContext', context: 'deploy', state: 'FAILURE' }]).ok, false)
-  // 先红后重跑变绿：按最新一次算绿
+  // 先红后重跑变绿：按最新一次算绿（带绿色 Quality Gate）
   assert.equal(verifyChecksGreen([
+    { __typename: 'CheckRun', name: 'Quality Gate', workflowName: 'Quality Gate', status: 'COMPLETED', conclusion: 'SUCCESS', completedAt: '2026-12-23T01:05:00Z' },
     { __typename: 'CheckRun', name: 'CI', workflowName: 'Gate', status: 'COMPLETED', conclusion: 'FAILURE', completedAt: '2026-12-23T01:00:00Z' },
     { __typename: 'CheckRun', name: 'CI', workflowName: 'Gate', status: 'COMPLETED', conclusion: 'SUCCESS', completedAt: '2026-12-23T01:05:00Z' },
   ]).ok, true)
@@ -590,17 +601,19 @@ test('PR Body 单一主人：旧 FAILURE + 新 SUCCESS（含真实 #2261 形状�
   assert.equal(okVerdict.ok, true, okVerdict.line)
   assert.match(okVerdict.line, /全部 2 项检查均已完成且通过/)
 
-  // 仅包含 PR Body（被取代的旧 FAILURE + 最新 SUCCESS）也不得误报「没有有效条目」
+  // 仅包含 PR Body（缺少 Quality Gate）必须因缺 Quality Gate 拒合，而不是误报「没有有效条目」
   const onlyPrBody = [
     ghCheck('PR Body', 'PR Body', 51412945759, 'FAILURE', { startedAt: '2026-12-23T21:10:00Z', completedAt: '2026-12-23T21:10:30Z' }),
     ghCheck('PR Body', 'PR Body', 51413527859, 'SUCCESS', { startedAt: '2026-12-23T21:20:00Z', completedAt: '2026-12-23T21:20:30Z' }),
   ]
   const onlyVerdict = verifyChecksGreen(onlyPrBody)
-  assert.equal(onlyVerdict.ok, true, onlyVerdict.line)
-  assert.match(onlyVerdict.line, /全部 1 项检查均已完成且通过/)
+  assert.equal(onlyVerdict.ok, false)
+  assert.deepEqual(onlyVerdict.failed, ['Quality Gate / Quality Gate (MISSING)'])
 
   // (b) 旧 SUCCESS + 新 FAILURE（正文又改坏了）→ 必拦，并携带最新结论
+  const greenQg = ghCheck('Quality Gate', 'Quality Gate', 51412945800, 'SUCCESS', { startedAt: '2026-12-23T21:10:00Z', completedAt: '2026-12-23T21:19:00Z' })
   const regressed = [
+    greenQg,
     ghCheck('PR Body', 'PR Body', 51412945759, 'SUCCESS', { startedAt: '2026-12-23T21:10:00Z', completedAt: '2026-12-23T21:10:30Z' }),
     ghCheck('PR Body', 'PR Body', 51413527859, 'FAILURE', { startedAt: '2026-12-23T21:20:00Z', completedAt: '2026-12-23T21:20:30Z' }),
   ]
@@ -611,6 +624,7 @@ test('PR Body 单一主人：旧 FAILURE + 新 SUCCESS（含真实 #2261 形状�
 
   // 最新一次是 CANCELLED 同样按 prBodyCheckVerdict 判失败并带出精确结论
   const cancelledLatest = [
+    greenQg,
     ghCheck('PR Body', 'PR Body', 51412945759, 'SUCCESS', { startedAt: '2026-12-23T21:10:00Z', completedAt: '2026-12-23T21:10:30Z' }),
     ghCheck('PR Body', 'PR Body', 51413527859, 'CANCELLED', { startedAt: '2026-12-23T21:20:00Z', completedAt: '2026-12-23T21:20:30Z' }),
   ]
@@ -621,6 +635,7 @@ test('PR Body 单一主人：旧 FAILURE + 新 SUCCESS（含真实 #2261 形状�
   // (c) 任一 PR Body run 仍在跑（IN_PROGRESS / QUEUED）→ 必拦并记入 pending
   for (const status of ['IN_PROGRESS', 'QUEUED']) {
     const running = [
+      greenQg,
       ghCheck('PR Body', 'PR Body', 51412945759, 'SUCCESS', { startedAt: '2026-12-23T21:10:00Z', completedAt: '2026-12-23T21:10:30Z' }),
       ghCheck('PR Body', 'PR Body', 51413527859, '', { status, startedAt: '0001-01-01T00:00:00Z', completedAt: '0001-01-01T00:00:00Z' }),
     ]

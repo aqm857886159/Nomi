@@ -11,6 +11,14 @@
   "enforceFrom": "2026-10-08",
   "domainRoots": [
     {
+      "path": "src/workbench/capability/storyboardUnavailableShots.ts",
+      "reason": "分镜按镜头花钱：哪几镜因所选模型停用、没连上或服务商已删而发不出去，回给 Agent 点名，Nomi 独有"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/storedModelName.ts",
+      "reason": "画布节点自己存下的模型显示名：节点上的模型身份，Nomi 独有"
+    },
+    {
       "path": "electron/productionRun/anchorCheckpoint.ts",
       "reason": "制作流程 ProductionRun：按镜头花钱的持久编排——调度、暂停收尾、返工与续拍、预算账本，Nomi 独有"
     },
@@ -77,6 +85,10 @@
     {
       "path": "electron/productionRun/multiShot*",
       "reason": "制作流程 ProductionRun：按镜头花钱的持久编排——调度、暂停收尾、返工与续拍、预算账本，Nomi 独有"
+    },
+    {
+      "path": "electron/productionRun/nodesOnTimeline.ts",
+      "reason": "哪些画布镜头已经排上时间轴：读我们自己存盘的项目，给外部助手说「下一步排哪几镜」用，Nomi 独有"
     },
     {
       "path": "electron/productionRun/paidSubmissionReceipt.ts",
@@ -343,6 +355,18 @@
       "reason": "Nomi 领域工具的审批门控与操作等待派发（从 mcpProtocol.ts 拆出控体积，非通用协议实现）"
     },
     {
+      "path": "electron/shared/agentLane/timelineFailureRecord.ts",
+      "reason": "Agent 改时间轴失败时记下是哪种操作：词表只来自本项目的时间轴操作表（docs/plan/2026-12-23-agent-timeline-no-ask.md「先查别人」）"
+    },
+    {
+      "path": "src/workbench/ai/resident/timelineReceipt.ts",
+      "reason": "聊天回执里写时间轴改了哪几处、还能不能撤：镜头时间轴的领域事实（同一设计卡）"
+    },
+    {
+      "path": "src/workbench/timeline/agent/timelineAgentEdits.ts",
+      "reason": "哪一步时间轴改动是 Agent 写的、还撤不撤得回：时间轴撤销语义的领域胶合（同一设计卡）"
+    },
+    {
       "path": "electron/shared/agentCapabilities/admissionRejectionHints.ts",
       "reason": "能力契约与动词：画布 / 文稿 / 时间轴 / 生成的领域读写、审批语义"
     },
@@ -421,6 +445,10 @@
     {
       "path": "electron/shared/agentCapabilities/exportCapabilities.ts",
       "reason": "能力契约与动词：画布 / 文稿 / 时间轴 / 生成的领域读写、审批语义"
+    },
+    {
+      "path": "electron/shared/agentCapabilities/filmSheet.ts",
+      "reason": "看成片的契约：按片段编号给「能用 / 坏 / 没看过」，挑哪几格、没给图怎么说"
     },
     {
       "path": "electron/shared/agentCapabilities/flatModelInput.ts",
@@ -685,6 +713,10 @@
     {
       "path": "electron/shared/videoCapabilities/wan*",
       "reason": "视频生成能力的领域词表与契约"
+    },
+    {
+      "path": "electron/shared/imageCapabilities/kieImageWireFacts.ts",
+      "reason": "KIE 图像档案和请求校验共用的画幅与分辨率约束"
     },
     {
       "path": "electron/shared/imageCapabilities/runwayImageWireFacts.ts",
@@ -1507,6 +1539,10 @@
       "reason": "多供应商模型目录、中转地址、单价换算与各家供应商适配：Nomi 的供应商面，没有第三方等价物"
     },
     {
+      "path": "electron/catalog/seedModelMeta.ts",
+      "reason": "多供应商模型目录、中转地址、单价换算与各家供应商适配：Nomi 的供应商面，没有第三方等价物"
+    },
+    {
       "path": "electron/catalog/seedModelIdentity.ts",
       "reason": "多供应商模型目录、中转地址、单价换算与各家供应商适配：Nomi 的供应商面，没有第三方等价物"
     },
@@ -1967,6 +2003,10 @@
       "reason": "项目工作区：项目身份、清单、迁移的盘上形态"
     },
     {
+      "path": "electron/workspace/canvasLogDamageRepair.ts",
+      "reason": "项目工作区：修补 0.25.0 / 0.25.1 存坏的画布（0.30.0 起删）"
+    },
+    {
       "path": "electron/workspace/legacyProjectMigration.ts",
       "reason": "项目工作区：项目身份、清单、迁移的盘上形态"
     },
@@ -2005,6 +2045,10 @@
     {
       "path": "electron/workspace/workspaceTypes.ts",
       "reason": "项目工作区：项目身份、清单、迁移的盘上形态"
+    },
+    {
+      "path": "electron/projects/canvasChangeLog.ts",
+      "reason": "画布事件：主进程改了盘上的画布，把改前改后的差别记成我们自己的画布事件（卡片、连线、组）"
     },
     {
       "path": "electron/projects/projectCanvasWrite.ts",
@@ -2061,6 +2105,14 @@
     {
       "path": "electron/promptLibrary/userPromptStore.ts",
       "reason": "创作提示词库：用户沉淀的提示词与模板"
+    },
+    {
+      "path": "electron/export/filmFindings.ts",
+      "reason": "成片 / 镜头评审与技术检查：按片段编号说哪几秒能用、坏、没看过，字幕出没出画"
+    },
+    {
+      "path": "electron/export/filmMeasure.ts",
+      "reason": "成片 / 镜头评审与技术检查：每个片段用到的那一截素材黑没黑、解不解得开、有没有声音，换算成时间轴第几帧"
     },
     {
       "path": "electron/review/reviewTrace.ts",
@@ -2898,7 +2950,15 @@
       "reason": "画布节点：各类生成节点的界面与状态呈现"
     },
     {
+      "path": "src/workbench/generationCanvas/nodes/director/agent/describeCharacterPositions.ts",
+      "reason": "画布节点：各类生成节点的界面与状态呈现"
+    },
+    {
       "path": "src/workbench/generationCanvas/nodes/director/agent/director*",
+      "reason": "画布节点：各类生成节点的界面与状态呈现"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/director/agent/stagingCapturePersist.ts",
       "reason": "画布节点：各类生成节点的界面与状态呈现"
     },
     {
@@ -3714,6 +3774,14 @@
       "reason": "画布节点：各类生成节点的界面与状态呈现"
     },
     {
+      "path": "src/workbench/generationCanvas/nodes/render/TextWriting.tsx",
+      "reason": "画布文字节点：正在写的字、没换进正文的字（跟随用 use-stick-to-bottom，编辑器与浮层都用共用的那一份）"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/render/textBodyClassName.ts",
+      "reason": "画布文字节点：正文与正在写的字共用的排版类名"
+    },
+    {
       "path": "src/workbench/generationCanvas/nodes/render/audioPeaks.ts",
       "reason": "画布节点：各类生成节点的界面与状态呈现"
     },
@@ -3907,10 +3975,6 @@
     },
     {
       "path": "src/workbench/generationCanvas/model/nodeAssetDrop.ts",
-      "reason": "画布节点与连线的领域模型"
-    },
-    {
-      "path": "src/workbench/generationCanvas/model/nodeContext.ts",
       "reason": "画布节点与连线的领域模型"
     },
     {
@@ -4270,6 +4334,10 @@
       "reason": "Agent 对画布的读写落地"
     },
     {
+      "path": "src/workbench/generationCanvas/agent/planModelNames.ts",
+      "reason": "Agent 对画布的读写落地"
+    },
+    {
       "path": "src/workbench/generationCanvas/agent/availableModels.ts",
       "reason": "Agent 对画布的读写落地"
     },
@@ -4347,10 +4415,6 @@
     },
     {
       "path": "src/workbench/generationCanvas/agent/sendFrameToTimeline.ts",
-      "reason": "Agent 对画布的读写落地"
-    },
-    {
-      "path": "src/workbench/generationCanvas/agent/sendGenerationNodeToTimeline.ts",
       "reason": "Agent 对画布的读写落地"
     },
     {
@@ -4902,6 +4966,26 @@
       "reason": "已采纳片段按画布节点展示再生成进度，保留原剪辑位置"
     },
     {
+      "path": "src/workbench/timeline/clipState.ts",
+      "reason": "时间轴上这一镜怎么了（正在生成、没生成出来、文件不在了、还没有画面）：镜头与生成结果的对应关系是 Nomi 独有"
+    },
+    {
+      "path": "src/workbench/timeline/TimelineEmpty.tsx",
+      "reason": "时间轴一段都没有时：数出已经出片的镜头，一颗按钮按分镜顺序排进来；一个都没有就带去生成。镜头与分镜顺序是 Nomi 独有，和 arrangeableShots 同一件事的界面"
+    },
+    {
+      "path": "src/workbench/timeline/TimelineShotGap.tsx",
+      "reason": "时间轴上缺的那一镜：按分镜方案说清缺哪几镜，在原处就能去生成；分镜与镜头领域本身"
+    },
+    {
+      "path": "src/workbench/timeline/missingShots.ts",
+      "reason": "从分镜方案和时间轴现算哪几处空是因为镜头还没生成；分镜镜号与时间轴的对应关系是 Nomi 独有"
+    },
+    {
+      "path": "src/workbench/timeline/arrangeableShots.ts",
+      "reason": "数一数按分镜顺序能排进时间轴的镜头有几个，和真去排的那一下同一套规则；分镜领域本身"
+    },
+    {
       "path": "src/workbench/timeline/addAssetToTimeline.ts",
       "reason": "素材采纳绑定动作签发的项目，区分画布与导入来源并记录采纳"
     },
@@ -4922,20 +5006,32 @@
       "reason": "为绑定项目的 Agent 导出写入核对提案回执，避免重复执行"
     },
     {
+      "path": "src/workbench/timeline/agent/resolveTimelinePlan.ts",
+      "reason": "把 Agent 写的镜头号、版本号、素材号查成画布和素材库里能放的那一段，查不到的逐个点名"
+    },
+    {
+      "path": "src/workbench/timeline/agent/timelineChanges.ts",
+      "reason": "从改之前和改之后的两份时间轴认出「开头剪短、切成两半、字幕跟着走」这类镜头层的改动；通用数据比对只说得出哪个字段变了"
+    },
+    {
       "path": "src/workbench/timeline/agent/timelineCapabilityTarget.ts",
       "reason": "以时间轴修订号和审批回执校验 Agent 提案，再经采纳端口提交"
     },
     {
-      "path": "src/workbench/timeline/agent/timelineFrameRead.ts",
-      "reason": "按项目、修订号和播放源核对 Agent 预览帧，拒绝返回过期画面"
+      "path": "src/workbench/timeline/agent/timelineFilm.ts",
+      "reason": "为 Agent 看成片备料：和导出同一份清单、字幕框与帧号；看的途中时间轴变了就拒绝返回旧画面"
     },
     {
       "path": "src/workbench/timeline/agent/timelinePlanPreview.ts",
-      "reason": "以审批所用的试执行结果投影 Agent 计划影响的片段区间"
+      "reason": "照改动名单画高亮，再把播放头带到第一处看得见的改动"
     },
     {
       "path": "src/workbench/timeline/agent/timelinePlanSummary.ts",
-      "reason": "将 Agent 编辑提案转成按片段名和秒数逐项核对的审批摘要"
+      "reason": "把改动名单说成聊天回执里按片段名和秒数的一行，没照要求落下的说停在哪、为什么"
+    },
+    {
+      "path": "src/workbench/timeline/agent/timelineReceipt.ts",
+      "reason": "说清这次放了哪几个镜头、在第几帧、推后了谁，以及画布上哪些镜头还没放、哪些放了两次"
     },
     {
       "path": "src/workbench/timeline/buildClipFromAssetRef.ts",
@@ -4948,6 +5044,10 @@
     {
       "path": "src/workbench/timeline/clipSource.ts",
       "reason": "说清时间轴上这一段来自哪个镜头或素材、用的是哪一版，读的地方不再各自猜"
+    },
+    {
+      "path": "src/workbench/timeline/kernel/timelineNewerFile.testkit.ts",
+      "reason": "测试用：比这一版新的 Nomi 存下来的时间轴长什么样，只有自家存盘格式才有"
     },
     {
       "path": "src/workbench/timeline/timelineDragPayload.ts",
@@ -4968,10 +5068,6 @@
     {
       "path": "src/workbench/preview/canvasShotSources.ts",
       "reason": "按画布镜头身份及出片结果选择可采纳镜头，复用分镜标号"
-    },
-    {
-      "path": "src/workbench/preview/timelineSubtitleTransitionContract.ts",
-      "reason": "按片段来源还原镜头并验收成片的连续镜头、字幕和显式转场"
     },
     {
       "path": "src/workbench/assets/Asset*",
@@ -5088,6 +5184,10 @@
     {
       "path": "src/workbench/project/documentSessionPort.ts",
       "reason": "项目：分类、封面、备份、创建流程"
+    },
+    {
+      "path": "src/workbench/project/lostTextNotice.ts",
+      "reason": "打开项目时提醒哪几张卡的字被 0.25.0 / 0.25.1 换掉了，弹出走现成的提示件（0.30.0 起删）"
     },
     {
       "path": "src/workbench/project/projectAgentLaneOpen.ts",
@@ -6298,6 +6398,10 @@
       "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
     },
     {
+      "path": "src/devlab/designLab/editing/states/05-timeline-six-tracks.tsx",
+      "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
+    },
+    {
       "path": "src/devlab/designLab/emptyNodeRatios/emptyNodeRatiosLabKit.tsx",
       "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
     },
@@ -6904,6 +7008,14 @@
     {
       "path": "src/config/offlineCatalogBridge.ts",
       "reason": "Nomi 模型目录（档案模型 seedance-2 / gpt-image-2 与供应商行）的离线只读夹具：从设计实验室 nodeComposerBarLabKit 原样搬出，供实验室与官网活演示共用；内容是 Nomi 自己的目录契约，不是通用能力"
+    },
+    {
+      "path": "electron/shared/catalog/vendorModelAliases.ts",
+      "reason": "Nomi 模型目录的供应商官方模型别名归并表（如 APIMart nano-banana-pro-ext → gemini-3-pro-image-preview），属 Nomi 模型目录领域本身"
+    },
+    {
+      "path": "electron/shared/modelArchetypes/imageOutputCount.ts",
+      "reason": "Nomi 图片模型档案共用的出图张数参数声明（默认 1，匹配各官方档案的 n 上限），属 Nomi 模型档案领域本身"
     }
   ],
   "genericZones": [
@@ -7234,6 +7346,7 @@
         "electron/agentLane/laneDesktopTools.ts",
         "electron/agentLane/laneExtendedTools.ts",
         "electron/agentLane/laneExtendedDesktopPorts.ts",
+        "electron/agentLane/laneEditMemory.ts",
         "electron/agentLane/laneNativeAssembly.mts",
         "electron/agentLane/laneNativeDesktop.mts"
       ],
@@ -8663,6 +8776,26 @@
       "revisitWhen": "设计系统出了通用的「带提示的开关图标钮」原语时，改用它并删掉本文件"
     },
     {
+      "id": "rich-text-content-rules",
+      "capability": "正文认得哪些内容（一份 TipTap 扩展清单），以及模型写的字怎么落进正文：选的那段还是不是那几个字、几块内容换进一段时两头接不接、外部写入只换变了的一截；文稿编辑器、画布文字节点、没开编辑器时的落盘共用",
+      "status": "justified",
+      "paths": [
+        "src/workbench/common/richTextContent.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "ProseMirror 与 TipTap 自带的：已直接使用。扩展清单全是 TipTap 官方扩展（高亮只放宽了中文没有空格时的触发），位置跟着编辑走用 Mapping，找变了的一截用 findDiffStart / findDiffEnd，换进去用 replaceRange / ReplaceStep；TipTap 的 setContent 会整篇换掉，光标和撤销跟着没，所以外部写入不用它",
+          "source": "https://prosemirror.net/docs/ref/#transform"
+        },
+        {
+          "name": "TipTap AI Generation（付费扩展）：写的字先放在一边、接受了才进正文，这个做法照用；它要求编辑器一直开着，画布节点没打开、窗口已经回到项目库时没有编辑器可落",
+          "source": "https://tiptap.dev/docs/content-ai/capabilities/generation/text-generation/manage-responses"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：画布文字节点的正文同时是后面图片、视频节点的提示词，模型写完时节点多半没打开，要在没有编辑器的地方判断「原文动过没有」再决定换不换；现成的 AI 写作扩展都以开着的编辑器为前提。通用部分（文档模型、位置映射、替换）都直接用 ProseMirror。",
+      "revisitWhen": "TipTap 提供不依赖编辑器实例的内容写入接口（能带位置映射和前提检查）时，改用它并删掉对应函数"
+    },
+    {
       "id": "hover-overlays-skin",
       "capability": "悬停出现的两种东西在设计系统里的那一份：墨色提示按句分行（每句一行、句子里不折；切句交给 Intl.Segmenter，自写的只有一条「句末标点后跟空白、或中文句末标点才算说完」的过滤）；纸色悬停卡（Radix HoverCard 换肤，样子写死、调用方传不进类名）",
       "status": "justified",
@@ -9101,14 +9234,18 @@
       "reviewBy": "2027-01-19",
       "paths": [
         "electron/shared/timeline/timelineOperations.ts",
+        "electron/shared/timeline/timelineTools.ts",
         "src/workbench/timeline/composition.ts",
+        "src/workbench/timeline/kernel/timelineClips.ts",
         "src/workbench/timeline/kernel/timelineFollow.ts",
         "src/workbench/timeline/kernel/timelineGeometry.ts",
         "src/workbench/timeline/kernel/timelineInspect.ts",
         "src/workbench/timeline/kernel/timelineKernel.ts",
         "src/workbench/timeline/kernel/timelineOperationRules.ts",
+        "src/workbench/timeline/kernel/timelineOrder.ts",
         "src/workbench/timeline/kernel/timelineReading.ts",
         "src/workbench/timeline/kernel/timelineSavedForm.ts",
+        "src/workbench/timeline/kernel/timelineShown.ts",
         "src/workbench/timeline/timelineCommit.ts",
         "src/workbench/timeline/timelineDetachedClips.ts",
         "src/workbench/timeline/timelineMath.ts",
@@ -9135,17 +9272,25 @@
       "reviewBy": "2027-01-19",
       "paths": [
         "src/workbench/timeline/TimelineClip.tsx",
+        "src/workbench/timeline/TimelineClipLayers.tsx",
         "src/workbench/timeline/TimelineContextMenu.tsx",
         "src/workbench/timeline/TimelineMiniPreview.tsx",
         "src/workbench/timeline/TimelinePanel.tsx",
         "src/workbench/timeline/TimelineResizeHandle.tsx",
-        "src/workbench/timeline/TimelineSeamHandle.tsx",
-        "src/workbench/timeline/TimelineSecondaryAddRow.tsx",
+        "src/workbench/timeline/TimelineRuler.tsx",
         "src/workbench/timeline/TimelineShortcutsDialog.tsx",
         "src/workbench/timeline/TimelineTextTrack.tsx",
+        "src/workbench/timeline/TimelineToolbar.tsx",
         "src/workbench/timeline/TimelineTrack.tsx",
+        "src/workbench/timeline/TimelineTrackHead.tsx",
+        "src/workbench/timeline/timelineClipFace.ts",
+        "src/workbench/timeline/timelineFiles.ts",
         "src/workbench/timeline/timelinePanelBounds.ts",
-        "src/workbench/timeline/timelineShortcuts.ts"
+        "src/workbench/timeline/timelineShortcuts.ts",
+        "src/workbench/timeline/timelineViewport.ts",
+        "src/workbench/timeline/useClipSound.ts",
+        "src/workbench/timeline/useClipState.ts",
+        "src/workbench/timeline/useTimelineClipName.ts"
       ],
       "alternativesChecked": [
         {
@@ -9174,8 +9319,7 @@
         "src/workbench/timeline/snapping/index.ts",
         "src/workbench/timeline/snapping/resolveSnap.ts",
         "src/workbench/timeline/snapping/snapPoints.ts",
-        "src/workbench/timeline/snapping/snapTypes.ts",
-        "src/workbench/timeline/timelineDropFeedback.ts"
+        "src/workbench/timeline/snapping/snapTypes.ts"
       ],
       "alternativesChecked": [
         {
@@ -9224,7 +9368,7 @@
       "paths": [
         "src/workbench/preview/TimelineTransitionLayer.tsx",
         "src/workbench/preview/inspector/ClipTransitionFields.tsx",
-        "src/workbench/timeline/TimelineTransitionMarker.tsx",
+        "src/workbench/timeline/TimelineSeam.tsx",
         "src/workbench/timeline/TimelineTransitionPicker.tsx",
         "src/workbench/timeline/openTransitionPicker.ts",
         "src/workbench/timeline/timelineTransition.ts",
@@ -9348,6 +9492,7 @@
       "reviewBy": "2027-01-19",
       "paths": [
         "src/workbench/preview/OverlaySelectionBox.tsx",
+        "src/workbench/preview/PlayheadNotice.tsx",
         "src/workbench/preview/PreviewMediaHost.tsx",
         "src/workbench/preview/PreviewVideoStage.tsx",
         "src/workbench/preview/TimelinePreview.tsx",
@@ -9447,6 +9592,7 @@
         "electron/export/exportAuditManifest.ts",
         "electron/export/exportManifest.ts",
         "electron/export/exportTypes.ts",
+        "electron/export/renderManifestInput.ts",
         "src/workbench/export/exportTypes.ts",
         "src/workbench/export/renderManifest.ts"
       ],
@@ -9502,8 +9648,7 @@
         "electron/export/ffmpegFiltergraph.ts",
         "electron/export/ffmpegGraphPrimitives.ts",
         "electron/export/ffmpegProgress.ts",
-        "electron/export/ffmpegRunner.ts",
-        "src/workbench/export/timelineFrameCanvas.ts"
+        "electron/export/ffmpegRunner.ts"
       ],
       "alternativesChecked": [
         {
@@ -9523,8 +9668,32 @@
           "source": "https://github.com/Lightricks/LTX-Desktop/blob/main/docs/gen-space-and-video-editor.md"
         }
       ],
-      "whyNotIntegrated": "解码、合成、编码全归 FFmpeg，录屏那条已删（2026-12-23）。自写的只有把时间轴翻译成滤镜图；timelineFrameCanvas.ts 只剩 Agent 看单帧在用，「Agent 看成片」合入时删。",
+      "whyNotIntegrated": "解码、合成、编码全归 FFmpeg，录屏那条已删（2026-12-23）。自写的只有把时间轴翻译成滤镜图，导出和 Agent 看成片共用这一份。",
       "revisitWhen": "F0 对照 A4 成片，核验首尾帧、重复素材、音画同步、进度及取消，再裁决引擎与适配边界。"
+    },
+    {
+      "id": "film-look",
+      "capability": "看成片：用导出那份滤镜图只画几帧，拼成一张联系表",
+      "status": "justified",
+      "paths": [
+        "electron/export/filmSheet.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "FFmpeg tile / blackdetect / silencedetect：拼图和量黑、量静音直接用它，没有自写",
+          "source": "https://ffmpeg.org/ffmpeg-filters.html#tile-1"
+        },
+        {
+          "name": "FFmpeg freezedetect：在登记过的真录屏上 12 段误报 11 段，没有用",
+          "source": "https://ffmpeg.org/ffmpeg-filters.html#freezedetect"
+        },
+        {
+          "name": "Diffusion Studio editor 的 capture / check：做法照学（一张联系表最多 12 格、硬错由程序量），它绑在自己的合成引擎上，接不进 FFmpeg 滤镜图",
+          "source": "https://github.com/diffusionstudio/editor/blob/eea968f0145a4ce7661fd0325c5bd883e2a1c03b/docs/reference/tools/check.md"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：缩放、拼图、压图全用 FFmpeg；自写的只有从时间轴挑哪几帧、把画不出来的片段拿掉再画、没画成时写明没给图，这只有我们的时间轴知道。",
+      "revisitWhen": "导出引擎换掉，或剪辑引擎自带按片段编号的成片检查时"
     },
     {
       "id": "onboarding-provider-removal",

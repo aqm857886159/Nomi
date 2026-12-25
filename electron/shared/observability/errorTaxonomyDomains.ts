@@ -19,7 +19,6 @@ function fixElsewhere(primary: GenerationErrorAction, actionContext = 'fixElsewh
   return { primary, secondary: 'retry', unchangedResend: 'stops-here', actionContext }
 }
 
-
 /**
  * 上游码**点名了某个参数**（OpenAI 兼容一族的错误码：哪个参数值不合法 / 不认识 / 缺了 / 不支持）。
  * 只有这些码才算「参数不被接受」的证据；`invalid_request_error` 这类 type 只说「请求有问题」，不算。
@@ -52,6 +51,8 @@ export const GENERATION = {
   'poll-timeout': generation('network', 'pollTimeout', RETRY_FIRST, true),
   network: generation('network', 'network', RETRY_FIRST, true),
   'network-not-ready': generation('network', 'networkNotReady', { primary: 'retry', secondary: null, unchangedResend: 'same-request' }, false),
+  // 请求出了门（或证明不了没出门）、回复没收全：连接断了、等太久、说到一半停了。
+  'no-complete-reply': generation('network', 'noCompleteReply', RETRY_FIRST, true),
   'model-config': generation('user', 'modelConfig', ACCESS_FIRST, false),
   'model-kind-mismatch': generation('ours', 'modelKindMismatch', { primary: 'fix-model-kind', secondary: 'switch-model', unchangedResend: 'not-offered' }, false),
   'model-not-open': generation('account', 'modelNotOpen', ACCESS_FIRST, true),
@@ -147,6 +148,12 @@ export const LANE_ERROR_CODES = [
   /** Stop cancelled this input before pi accepted it. The unsent draft remains editable. */
   'agent_lane_input_cancelled',
   'agent_lane_original_media_unavailable',
+  /** 这次要发的附件，文件已经不在项目里了（以前发过的不走这里：那条照发、照实说）。 */
+  'agent_lane_attachment_gone',
+  /** 这次要发的附件没读到，不知道文件还在不在。 */
+  'agent_lane_attachment_unread',
+  /** 这句话里 @ 的素材没有对应的附件。 */
+  'project_agent_attachment_invalid',
   /** 项目身份在命令飞行途中变了（切项目/重新绑定）。 */
   'project_binding_stale',
   /** 拿不到项目目录。 */
@@ -198,6 +205,8 @@ export const LANE_TOOL_OWN_FAILURE_CODE_LIST = [
   "generation_input_invalid",
   // 入参边界：同一工具自上次成功以来连败 3 次后又被调用，这一次没执行、这一轮结束（`laneToolInputBoundary.mts`）。
   "tool_retry_stopped",
+  // 导出被拒：没有任务。为什么由信封里的 `creatorSentence` 说。
+  "export_not_started",
 ] as const;
 
 export type LaneToolOwnFailureCode = (typeof LANE_TOOL_OWN_FAILURE_CODE_LIST)[number];
@@ -258,6 +267,7 @@ const MCP_HINT_CLASSES = {
   generation_input_invalid: 'user',
   asset_not_localized: 'user',
   capability_input_invalid: 'user',
+  media_not_found: 'user',
   renderer_or_provider_unknown: 'unknown',
 } as const
 
@@ -272,6 +282,9 @@ const DOMAIN_PROBLEM_CLASSES = {
     agent_lane_input_reference_invalid: 'user',
     agent_lane_input_cancelled: 'user',
     agent_lane_original_media_unavailable: 'user',
+    agent_lane_attachment_gone: 'user',
+    agent_lane_attachment_unread: 'user',
+    project_agent_attachment_invalid: 'user',
     agent_lane_conversation_exists: 'user',
     agent_lane_conversation_in_use: 'user',
     agent_lane_busy_running: 'user',
@@ -287,6 +300,7 @@ const DOMAIN_PROBLEM_CLASSES = {
     generation_not_started: 'user',
     generation_provider_unavailable: 'vendor',
     generation_input_invalid: 'user',
+    export_not_started: 'user',
   } satisfies Record<LaneToolOwnFailureCode, NomiProblemClass>,
   resolve: {
     [GenerationResolveErrorCode.InputInvalid]: 'user',
@@ -478,8 +492,7 @@ export type DomainProblemIdentity = {
 /** Project only an already-decoded, closed wire code. Identical spellings in different protocols retain their identity. */
 export function projectDomainProblem<D extends ProblemDomain, C extends DomainWireCode<D>>(domain: D, wireCode: C) {
   // The class and code come from this exact table cell, including when the caller has a union of wire codes.
-  return { class: DOMAIN_PROBLEM_CLASSES[domain][wireCode], code: `${domain}.${wireCode}` } as
-    DomainProjection<D, C>
+  return { class: DOMAIN_PROBLEM_CLASSES[domain][wireCode], code: `${domain}.${wireCode}` } as DomainProjection<D, C>
 }
 
 /** Look up a serialized identity using the same table that assigned its class. */

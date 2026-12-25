@@ -3,14 +3,17 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { desktopT } from "../desktopStrings";
-import { ExportCancelledError } from "../shared/contracts/exportTypes";
+import { ExportCancelledError, ExportClipError } from "../shared/contracts/exportTypes";
 import type { ExportProfile } from "./exportTypes";
+import { findUnfinishedVideo } from "./exportAssetProbe";
 import { compileFfmpegFiltergraph, type FfmpegFiltergraphPlan } from "./ffmpegFiltergraph";
 import { runBoundedProcess, type BoundedProcessOptions } from "./mediaProbe";
 import { buildFilmMp4Args, renderFilm, type PreparedFilm } from "./renderFilm";
 
 // 进程运行器是真的（没进度超时、取消、只留日志尾巴都由它做），只把 ffmpeg 换成一段 node 脚本。
 vi.mock("./mediaProbe", async (importOriginal) => ({ ...(await importOriginal<typeof import("./mediaProbe")>()), runBoundedProcess: vi.fn() }));
+// 「是不是哪份视频没下完」由真 FFmpeg 的 unfinishedVideo.integration.test.ts 量；这里钉什么时候问、问完怎么收场。
+vi.mock("./exportAssetProbe", async (importOriginal) => ({ ...(await importOriginal<typeof import("./exportAssetProbe")>()), findUnfinishedVideo: vi.fn(async () => null) }));
 const { runBoundedProcess: runForReal } = await vi.importActual<typeof import("./mediaProbe")>("./mediaProbe");
 
 const profile: ExportProfile = {
@@ -104,10 +107,12 @@ describe("renderFilm", () => {
         timeline: { fps: 30, durationFrames: 60, range: { startFrame: 0, endFrame: 60 }, tracks: [{ id: "t", kind: "image", clips: [{ id: "c", assetId: "still", startFrame: 0, endFrame: 60 }] }] },
         assets: { still: { id: "still", kind: "image", absolutePath: still } },
       },
+      clipNames: { c: "0:00 处的「镜 03」" },
       plan: { ...plan, inputs: [{ assetId: "still", path: still, kind: "image", inputArgs: [] }], audioOutputLabel: undefined },
       textImages: [{ path: "text-overlay-0.png", png: Buffer.from("caption") }],
     };
     handedOver = {};
+    vi.mocked(findUnfinishedVideo).mockReset().mockResolvedValue(null);
   });
   afterEach(() => {
     vi.restoreAllMocks();
@@ -163,7 +168,7 @@ describe("renderFilm", () => {
 
     it("names the clip whose file was deleted while rendering", async () => {
       ffmpegIs(`${half} fs.rmSync(${JSON.stringify(film.manifest.assets.still.absolutePath)}); process.exitCode = 1;`);
-      await expect(render()).rejects.toMatchObject({ code: "missing_file", message: desktopT("export.assetGone", { clips: desktopT("export.clipAt", { time: "0:00", file: "海边.png" }) }) });
+      await expect(render()).rejects.toMatchObject({ name: "ExportClipError", code: "missing_file", message: desktopT("export.assetGone", { clips: "0:00 处的「镜 03」" }) });
     });
 
     it("says the disk is full, whether ffmpeg or Nomi hits it first", async () => {
@@ -195,6 +200,51 @@ describe("renderFilm", () => {
     it.each([["before the first frame", ""], ["half-way", half]])("stops a render that makes no progress %s", async (_when, start) => {
       ffmpegIs(`${start} setInterval(() => report(${start ? 1 : 0}), 100);`, 1 / 400);
       await expect(render()).rejects.toMatchObject({ code: "render_failed", message: desktopT("export.stalled") });
+    });
+  });
+
+  describe("asks whether a video is unfinished only when something looks wrong", () => {
+    const cut = new ExportClipError("asset_unreadable", "0:00 处的「镜 03」读不出来");
+    const complains = `process.stderr.write("[mov,mp4] stream 0, partial file\\n");`;
+    const done = `fs.writeFileSync(out, "film"); report(2, "end");`;
+
+    it("never asks about a film that rendered without a word", async () => {
+      ffmpegIs(done);
+      await expect(render()).resolves.toMatchObject({ size: 4 });
+      expect(findUnfinishedVideo).not.toHaveBeenCalled();
+    });
+
+    it("asks once when ffmpeg finished but complained, even if minutes of progress followed", async () => {
+      ffmpegIs(`${complains} process.stderr.write("frame=1\\nout_time_ms=1000\\nprogress=continue\\n".repeat(5000)); ${done}`);
+      await expect(render()).resolves.toMatchObject({ size: 4 });
+      expect(findUnfinishedVideo).toHaveBeenCalledExactlyOnceWith(film, undefined);
+    });
+
+    it.each([["finished with exit 0", done], ["stopped half-way", "process.exitCode = 69;"]])("hands over no film and names the clip when ffmpeg %s", async (_when, end) => {
+      vi.mocked(findUnfinishedVideo).mockResolvedValue(cut);
+      ffmpegIs(`${complains} ${end}`);
+      await expect(render()).rejects.toBe(cut);
+      expect(findUnfinishedVideo).toHaveBeenCalledTimes(1);
+      expect(leftovers()).toEqual([]);
+      expect(fs.existsSync(workDir)).toBe(false);
+    });
+
+    it("does not ask when the reason is already known", async () => {
+      ffmpegIs(`process.stderr.write("No space left on device\\n"); process.exitCode = 1;`);
+      await expect(render()).rejects.toMatchObject({ code: "ENOSPC" });
+      expect(findUnfinishedVideo).not.toHaveBeenCalled();
+    });
+
+    it.each([["finished", done], ["stopped half-way", "process.exitCode = 69;"]])("a cancel while asking is a cancel, after ffmpeg %s", async (_when, end) => {
+      const controller = new AbortController();
+      vi.mocked(findUnfinishedVideo).mockImplementation(async (_film, signal) => {
+        expect(signal).toBe(controller.signal);
+        controller.abort();
+        return null;
+      });
+      ffmpegIs(`${complains} ${end}`);
+      await expect(render({ signal: controller.signal })).rejects.toBeInstanceOf(ExportCancelledError);
+      expect(leftovers()).toEqual([]);
     });
   });
 

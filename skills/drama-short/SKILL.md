@@ -13,8 +13,11 @@ metadata:
       - draft_shots
       - arrange_canvas
       - generate
+      - look_at_media
       - read_timeline
-      - edit_timeline
+      - add_clips
+      - set_clip_properties
+      - preview_timeline
     required-providers:
       - text
       - image
@@ -71,11 +74,14 @@ metadata:
           - kind: video
             family: seedance
       - id: assemble
-        goal: 剪辑已有片段，开场 3 秒留钩子、结尾留悬念，准备预览导出。
+        goal: 按镜序排到时间轴：开场 3 秒留钩子、结尾留悬念，准备预览导出。
         tools:
           - look_at_canvas
+          - look_at_media
           - read_timeline
-          - edit_timeline
+          - add_clips
+          - set_clip_properties
+          - preview_timeline
         depends-on:
           - generate
         pause: true
@@ -144,7 +150,7 @@ license: AGPL-3.0-only
    系统会在每镜生成后自动审片（身份/构图/连贯三轴），不达标的自动定向重滚；救不回的会标红告诉用户。
    **这一步花额度**，确认后才跑。
 
-5. **assemble 剪辑** —— 用 `read_timeline` 核对片段。缺镜头请用户先添加，再重读；用 `edit_timeline` 修剪已有片段，保留钩子和悬念。
+5. **assemble 排时间轴** —— 做法照 `workbench-generation` 的「排片到时间轴」。这类片子的要求：开场 3 秒留钩子，对白说完再切，结尾停在悬念上。
 
 ## 按需查阅方法论技能
 

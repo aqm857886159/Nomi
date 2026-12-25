@@ -309,10 +309,10 @@ try {
   await expect(offerRows(cardReopened).locator(POINTER), '回来的那一组指着同一个节点').toHaveAttribute('data-node-pointer-id', shotX.nodeId)
   expect(await win.evaluate((nodeId) => window.__nomiCanvasStore?.getState().nodes.find((node) => node.id === nodeId)?.prompt ?? null, shotX.nodeId),
     '节点上改过的提示词还在（节点就是草稿）').toContain(PROMPT_TAIL)
-  expect(await cardReopened.locator(CARD_EDITORS).count(), '回来的卡上同样没有编辑器').toBe(0)
+  const reopenProof = await proveProbe(cardReopened, '重新出的这张卡摆着')
+  await expectAbsent(cardReopened.locator(CARD_EDITORS), { provenBy: reopenProof, message: '回来的卡上同样没有编辑器' })
   await walk.snap('requoted-card-points-at-the-edited-node')
   // 卡摆着的时候切到「直接生成」：已经摆着的这张照样等人答，一笔都不发（钱不因档位放行；档位只管之后的 generate）。
-  const reopenProof = await proveProbe(cardReopened, '重新出的这张卡摆着')
   await clickOrFail(win.locator(`${CANVAS_PANEL} ${COMPOSER_PERMISSION}`), '权限档选择器')
   await clickOrFail(win.locator(`${CANVAS_PANEL} ${permissionTier('direct')}`), '切到「直接生成」')
   const switchCard = win.locator(`${CANVAS_PANEL} ${APPROVAL_CARD}[data-kind="approval-reversible"]`)

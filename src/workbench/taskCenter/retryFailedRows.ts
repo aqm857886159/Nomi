@@ -77,7 +77,7 @@ export async function retryFailedGenerationRows(rows: readonly TaskCenterProject
     initiator: 'user',
     price,
     title: i18n.t('generationCommon.batchPlan.startTitle'),
-    message: describeGenerationCost(spendNodes.length, kinds.size === 1 ? [...kinds][0] : 'mixed', await withGenerationEtaStats(generationCostContextForNodes(spendNodes, project.binding.projectId))),
+    message: describeGenerationCost(spendNodes.length, kinds.size === 1 ? [...kinds][0] : 'mixed', await withGenerationEtaStats(generationCostContextForNodes(spendNodes, project.binding.projectId)), price),
     confirmLabel: i18n.t('generationCommon.batchPlan.confirmGenerate'),
   })
   if (!ok || !isProjectExecutionContextCurrent(project)) return []

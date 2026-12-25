@@ -106,8 +106,8 @@ try {
   // 付费确认拆开（2026-11-15）：镜头住在对话里那一组（一行一个、指着节点），确认条只剩共同参数 + 按钮；
   // 要看要改就点那一行、去节点上——条上没有指向元素、没有提示词框、没有参数编辑。
   await expect(pointerFace(win, drafted.id), '对话里那一组指着草稿落下的那个节点').toBeVisible()
-  await expect(card.locator(POINTER), '确认条上不再放指向元素').toHaveCount(0)
-  await expect(card.locator(CARD_EDITORS), '卡上没有可改的东西').toHaveCount(0)
+  await expectAbsent(card.locator(POINTER), { provenBy: cardProof, message: '确认条上不再放指向元素' })
+  await expectAbsent(card.locator(CARD_EDITORS), { provenBy: cardProof, message: '卡上没有可改的东西' })
   expect(fixture.images, '卡还没答，一次媒体请求都不许发').toHaveLength(0)
   const nodesWithDraft = (await readProject(win, projectId)).payload.generationCanvas.nodes.map((entry) => entry.id).sort()
 

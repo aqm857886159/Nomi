@@ -1,5 +1,9 @@
 import { expect, it, vi } from 'vitest'
 import { cleanupTestTemp, makeTempDir } from '../../scripts/_test-temp.mjs'
+import { createHttpFixture } from '../../tests/agent-runtime/httpFixture.mjs'
+import { LaneDomainFailure } from '../shared/agentLane/laneToolContract'
+import { openLane } from './laneHost.mts'
+import type { LaneToolFailureEvent, LaneTurnCompletedEvent } from './laneRuntimePort'
 import { LANE_APPROVAL_NOTE_TYPE, laneToolTextOf } from '../shared/agentLane/laneContracts'
 import { createLaneHostDrive } from './laneHostDrive.mts'
 import { createLaneApprovalGate } from './laneApprovalGate'
@@ -14,6 +18,66 @@ import { LANE_DEFERRED_TOOL_CATALOG, LANE_MODEL_TOOL_CATALOG } from './laneToolC
 import { checkedExecutableTools, createLaneTools } from './laneTools.mts'
 import { laneRequestToolDefinition } from './laneToolGroups.mts'
 
+it('重启同批 read_script 执行失败和准备拒收只算一次，再试原参数后第二次请求停下', async ({ onTestFinished }) => {
+  const projectDir = makeTempDir('lane-recovery-retries-')
+  onTestFinished(() => cleanupTestTemp(projectDir))
+  const name = 'read_script'
+  const args = { scope: 'full' }
+  const opened = await openLaneSession({ projectDir })
+  try {
+    await opened.session.appendMessage({ role: 'user', content: 'Read the script.', timestamp: Date.now() })
+    await opened.session.appendMessage({
+      role: 'assistant', provider: 'fixture', model: 'fixture', api: 'openai-completions',
+      timestamp: Date.now(), stopReason: 'toolUse',
+      content: [
+        { type: 'toolCall', id: 'execution', name, arguments: args },
+        { type: 'toolCall', id: 'preparation', name, arguments: { scope: 'selection' } },
+      ],
+      usage: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0, totalTokens: 2,
+        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
+    })
+  } finally { await opened.release() }
+
+  const http = await createHttpFixture([
+    ...['retry', 'stop', 'extra'].map(id => ({ type: 'tool' as const, calls: [{ id, name, arguments: args }] })),
+    { type: 'text', text: 'done' },
+  ])
+  onTestFinished(http.close)
+  const events: LaneToolFailureEvent[] = []
+  const read = LANE_MODEL_TOOL_CATALOG.find(tool => tool.name === name)!
+  const execute = vi.fn(async () => ({ ok: false as const, failure: {
+    code: 'tool_execution_failed' as const, message: 'Read failed.', nextAction: 'Check the document.',
+  } }))
+  let onTurnCompleted!: (event: LaneTurnCompletedEvent) => void
+  const completed = new Promise<LaneTurnCompletedEvent>(resolve => { onTurnCompleted = resolve })
+  const lane = await openLane({
+    projectDir, sessionId: opened.sessionId, fetch: globalThis.fetch, systemPrompt: 'Test recovery.',
+    model: { kind: 'openai-compatible', providerId: 'fixture', modelId: 'fixture', baseURL: http.baseURL, authType: 'api-key', apiKey: 'fixture' },
+    tools: [{ ...read, execute }], onToolFailure: event => events.push(event), onTurnCompleted,
+    toolLifecycle: {
+      prepare: async ({ toolCallId }) => {
+        if (toolCallId === 'preparation') throw new LaneDomainFailure({
+          code: 'capability_authority_invalid', message: 'Selection changed.', nextAction: 'Read the document again.',
+        })
+      },
+      approved: async () => {}, settled: () => {},
+    },
+  })
+  onTestFinished(() => lane.close())
+  expect(await completed).toMatchObject({ breakerTripped: true })
+  expect(lane.projection().running).toBe(false)
+  expect(http.requests).toHaveLength(2)
+  expect(execute).toHaveBeenCalledTimes(2)
+  expect(events.map(({ toolCallId, attempt, code }) => [toolCallId, attempt, code])).toEqual([
+    ['execution', 1, 'tool_execution_failed'], ['preparation', 1, 'capability_authority_invalid'],
+    ['retry', 2, 'tool_execution_failed'], ['stop', 2, 'tool_retry_stopped'],
+  ])
+  expect(http.requests[0]!.raw).toContain('Read failed.')
+  expect(http.requests[0]!.raw).toContain('Selection changed.')
+  expect(http.requests[0]!.raw).not.toContain('read_script has failed')
+  expect(http.requests[1]!.raw).toContain('read_script has failed 2 times with identical arguments')
+})
+
 it('重启只预检并执行安全读，其余调用逐一补齐中断结果', async () => {
   const projectDir = makeTempDir('lane-recovery-')
   const opened = await openLaneSession({ projectDir })
@@ -27,12 +91,13 @@ it('重启只预检并执行安全读，其余调用逐一补齐中断结果', a
     const read = executable.find(t => t.name === 'read_script')!
     const hook = vi.fn(async (id: string) => id === 'denied' ? { block: true as const, reason: 'denied' } : undefined)
     const ids = [...names, 'denied', 'restricted']
-    const gate = createLaneApprovalGate({ specs, restoredToolCallIds: ids, hasUserInterface: true })
+    const gate = createLaneApprovalGate({ specs, restoredToolCallIds: ids, hasUserInterface: true, spendPolicy: () => ({ mode: 'request' }) })
     const restricted = { ...read, name: 'restricted', replay: 'never' as const,
       executionPolicy: { ...read.executionPolicy, replay: 'never' as const } }
     const drive = vi.fn(async () => {})
+    const toolInput = { settle: vi.fn(() => ({ consecutive: 0 })), finishBatch: vi.fn() }
     await replayInterruptedToolCalls({
-      laneName: 'main', session, history: await openLaneHistoryPage(session),
+      laneName: 'main', session, history: await openLaneHistoryPage(session), toolInput,
       interrupted: { ids, unpairedCalls: ids.map(id => ({
         type: 'toolCall', id, name: id === 'denied' ? read.name : id, arguments: {},
       })) },
@@ -46,6 +111,8 @@ it('重启只预检并执行安全读，其余调用逐一补齐中断结果', a
     expect(hook.mock.calls.map(([id]) => id)).toEqual(['read_script', 'denied'])
     expect(execute).toHaveBeenCalledTimes(1)
     expect(execute).toHaveBeenCalledWith('read_script', {}, expect.any(AbortSignal))
+    expect(toolInput.settle).toHaveBeenCalledExactlyOnceWith('read_script', false, undefined, {}, 'read_script')
+    expect(toolInput.finishBatch).toHaveBeenCalledBefore(drive)
     const results = session.buildSessionContext().messages.filter(m => m.role === 'toolResult')
     expect(results.map(m => m.toolCallId)).toEqual(ids)
     expect(results.filter(m => !m.isError).map(m => m.toolCallId)).toEqual(['read_script'])
@@ -72,7 +139,7 @@ it('重启只预检并执行安全读，其余调用逐一补齐中断结果', a
 
 it('重启遇到安全读仍按当前权限裁决，需要确认时直接取消', async () => {
   const gate = createLaneApprovalGate({
-    specs: LANE_MODEL_TOOL_CATALOG, restoredToolCallIds: ['read', 'pending'], hasUserInterface: true,
+    specs: LANE_MODEL_TOOL_CATALOG, restoredToolCallIds: ['read', 'pending'], hasUserInterface: true, spendPolicy: () => ({ mode: 'request' }),
     resolveSubject: request => request.args === 'pending' ? {
       subject: { toolName: request.toolName, capabilityId: 'document.read', effect: 'read',
         effectClass: 'reversible_local', requiresPlanReview: false, destructiveHint: false },
@@ -98,7 +165,7 @@ it('驱动交给运行时之前就拒绝最终列表中漏标的工具', () => {
 
 it('权限选择不提示撤销，文稿写入的撤销提示不声称用户开启了直接模式', async () => {
   const gate = createLaneApprovalGate({
-    specs: LANE_MODEL_TOOL_CATALOG, hasUserInterface: true,
+    specs: LANE_MODEL_TOOL_CATALOG, hasUserInterface: true, spendPolicy: () => ({ mode: 'request' }),
     resolveSubject: createLaneNativeApprovalResolver({
       projectDir: process.cwd(), sandboxActive: true, effects: { nomi_request_tools: 'reversible_local' },
     }),
@@ -145,7 +212,7 @@ it.each(['interactive', 'headless', 'no-gate'])('直接模式重启续跑不能�
   const workspace = await openLaneWorkspace({
     projectDir, model, systemPrompt: 'Test recovery.', tools: [{ ...generate, execute }],
     approval: mode === 'no-gate' ? undefined : {
-      hasUserInterface: mode === 'interactive', policy: () => composer.approvalPolicy,
+      hasUserInterface: mode === 'interactive', spendPolicy: () => composer.approvalPolicy,
     },
     fetch: async () => {
       const part = ++requests === 1
@@ -208,7 +275,7 @@ it.each(['interactive', 'headless', 'no-gate'] as const)('直接模式非恢复�
   const workspace = await openLaneWorkspace({
     projectDir, model, systemPrompt: 'Test direct non-restart.', tools: [{ ...generate, execute }],
     approval: mode === 'no-gate' ? undefined : {
-      hasUserInterface: mode === 'interactive', policy: () => composer.approvalPolicy,
+      hasUserInterface: mode === 'interactive', spendPolicy: () => composer.approvalPolicy,
     },
     fetch: async () => {
       const part = ++requests === 1
@@ -253,7 +320,7 @@ it.each(['interactive', 'headless', 'no-gate'] as const)('直接模式非恢复�
 
 it('恢复轮不复用或续发已有的会话授权', async () => {
   const gate = createLaneApprovalGate({
-    specs: [], hasUserInterface: true, policy: () => ({ mode: 'direct' }),
+    specs: [], hasUserInterface: true, spendPolicy: () => ({ mode: 'direct' }),
     resolveSubject: ({ toolName }) => ({
       forceConfirmation: true,
       subject: { toolName, capabilityId: 'native:bash', effect: 'reversible_write',

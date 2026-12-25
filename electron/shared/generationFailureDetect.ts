@@ -1,5 +1,6 @@
 // 失败原文里的各类「检测器」：看原文 / 供应商结构化字段，回答「是不是 X」。判定入口在 observability/errorTaxonomy.ts 的 decideProblem；
 // 这里只检测、不决定类别，也不产生任何词条文字。
+import { detectBalance } from './vendorFailure'
 import { isRetrievalStageCode, matchNomiErrorCode, nomiErrorParams, stripNomiErrorCode } from './nomiErrorCodes'
 import { withoutIpcInvokeWrapper } from './contracts/ipcInvokeFailure'
 import { type FailureLocale } from './generationFailureCopy'
@@ -156,16 +157,7 @@ export function detectLegacyErrorKind(raw: string): GenerationReason | null {
   if (raw.includes('输出长度上限') || raw.includes('内容被截断')) return 'output-truncated'
   if (lower.includes('api key') || lower.includes('apikey') || lower.includes('unauthorized') || hasStatusCode(lower, '401'))
     return 'auth'
-  // 余额不足要和限流分开——用户动作不同(充值 vs 等待)。只匹配明确指向余额/欠费的词,
-  // 避免把 OpenAI 的 insufficient_quota(配额)误判成余额。
-  if (
-    raw.includes('余额') ||
-    lower.includes('balance') ||
-    raw.includes('欠费') ||
-    lower.includes('arrears') ||
-    hasStatusCode(lower, '402')
-  )
-    return 'balance'
+  if (detectBalance(raw) || hasStatusCode(lower, '402')) return 'balance'
   if (
     lower.includes('quota') ||
     lower.includes('rate limit') ||
@@ -286,25 +278,6 @@ export function detectAccountGate(upstream: string | undefined, raw: string): bo
     text.includes('aigccomplianceconfirmationrequired') ||
     text.includes('complianceconfirmationrequired') ||
     (text.includes('授权') && (text.includes('网页') || text.includes('web') || text.includes('确认')))
-  )
-}
-
-/**
- * 余额不足/欠费是文案信号——各家用不同业务码（RunningHub 605「账户余额不足」、1620「活动会员金额不支持 API
- * 调用，请充值」），categorizeVendorFailure 按数值会派生成 server/input 误导成「服务商故障/参数错」。故文案优先判，
- * 命中即归 balance（充值一个动作能解）。区别于 quota（限流·等待）。短语取得窄，避免误吞普通报错。
- */
-export function detectBalance(upstream: string | undefined, raw: string): boolean {
-  const text = `${upstream || ''} ${raw}`.toLowerCase()
-  return (
-    text.includes('余额不足') ||
-    text.includes('请充值') ||
-    text.includes('账户余额') ||
-    text.includes('欠费') ||
-    text.includes('不支持 api 调用') ||
-    text.includes('insufficient balance') ||
-    text.includes('please recharge') ||
-    text.includes('top up')
   )
 }
 
@@ -582,7 +555,7 @@ export function readGenerationFailureEvidence(input: {
   const providerMessage = cleanProviderMessage(upstream)
   const outboundCode = matchNomiErrorCode(raw)
   return {
-    transport: { code: structured?.code, reason: structured?.reason, category: structured?.category },
+    transport: { code: structured?.code, reason: structured?.reason, category: structured?.category, neverSent: structured?.neverSent },
     raw, outboundCode, providerMessage,
     refusalParams: nomiErrorParams(raw),
     transient: input.transient,
@@ -604,11 +577,18 @@ export function readGenerationFailureEvidence(input: {
     get modelUnavailable() { return detectModelUnavailableUpstream(structured?.upstreamCode, upstream, raw) },
     /** 服务商这次回了话（非 2xx 或业务码）；本机请求头守卫、连不上之类没有。 */
     vendorAnswered: structured !== null && vendorAnswered(structured),
+    /** 等到一半没等到：主进程说清是哪一种的那句话（等了多少秒、中途断了）。连接层抛出来的英文原因不算。 */
+    waitingSentence: structured?.reasonCode === 'response_timeout' ? structured.upstreamMsg?.trim() || undefined : undefined,
     /** 上游码点名了某个参数（见 UPSTREAM_CODE_KINDS 的 input 行）。 */
     get parameterNamed() { return upstreamCodeKind(structured?.upstreamCode) === 'input' },
     get modelNotOpen() { return detectModelNotOpen(upstream, raw) },
     get imageRouteDisabled() { return detectImageRouteDisabled(upstream, raw) },
-    get balance() { return detectBalance(upstream, raw) },
+    get balance() {
+      // 老项目可能已把 500 与 SSE 错存成 server / unknown。保留具体类别，粗分类才补读原话。
+      const category = structured?.category
+      if (category && category !== 'server' && category !== 'unknown' && vendorAnswered(structured)) return category === 'balance'
+      return category === 'balance' || detectBalance(legacyEvidence(upstream, raw))
+    },
     get contextLengthExceeded() { return detectContextLengthExceeded(structured?.upstreamCode, upstream) },
     get assetTooLarge() { return detectAssetTooLarge(raw) },
     get assetUploadFailed() { return detectAssetUploadFailed(raw) },

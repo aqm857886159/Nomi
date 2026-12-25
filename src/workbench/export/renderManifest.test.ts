@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import type { DesktopExportJobStartPayload } from '../../desktop/bridge'
 import { buildRenderManifestRequest } from './renderManifest'
 import type { LocalTimeline } from './timelineMedia'
 import type { TimelineClip, TimelineState, TimelineTrack } from '../timeline/timelineTypes'
@@ -12,7 +13,8 @@ function makeTimeline(tracks: TimelineTrack[] = []): LocalTimeline {
     playheadFrame: 0,
     tracks,
     textClips: [],
-  } as TimelineState as LocalTimeline
+    clipNames: {},
+  } as TimelineState & Pick<LocalTimeline, 'clipNames'> as LocalTimeline
 }
 
 function makeClip(overrides: Partial<TimelineClip> = {}): TimelineClip {
@@ -33,10 +35,14 @@ function makeClip(overrides: Partial<TimelineClip> = {}): TimelineClip {
 }
 
 describe('buildRenderManifestRequest', () => {
-  it('没先把素材存到本机的时间轴，编译就过不去（下一个导出入口漏了这步也一样）', () => {
+  it('没先把素材存到本机的时间轴，搭得出清单、开始不了导出：编译就过不去（下一个导出入口漏了这步也一样）', () => {
+    const options = { projectId: 'project-1', aspectRatio: '16:9', resolution: '1080p', quality: 'standard', preset: 'publish' } as const
     const notSaved: TimelineState = makeTimeline()
+    const toLookAt = buildRenderManifestRequest({ ...options, timeline: notSaved })
     // @ts-expect-error 普通时间轴里可能还有网页链接：先过 saveTimelineMedia。
-    expect(buildRenderManifestRequest({ projectId: 'project-1', timeline: notSaved, aspectRatio: '16:9', resolution: '1080p', quality: 'standard', preset: 'publish' })).toBeTruthy()
+    const bypass: DesktopExportJobStartPayload = { projectId: 'project-1', manifest: toLookAt }
+    const start: DesktopExportJobStartPayload = { projectId: 'project-1', manifest: buildRenderManifestRequest({ ...options, timeline: makeTimeline() }) }
+    expect([bypass, start]).toHaveLength(2)
   })
 
   it('creates a 1080x1920 profile for 1080p 9:16 exports', () => {
@@ -255,6 +261,16 @@ describe('buildRenderManifestRequest', () => {
     expect(Object.keys(request.assets)).toHaveLength(1)
     const clips = request.timeline.tracks[0]?.clips ?? []
     expect(clips[0].assetId).toBe(clips[1].assetId)
+  })
+
+  it('passes on what each clip is called, next to the tracks and assets rather than inside them', () => {
+    const clipNames = { 'clip-1': '0:00 处的「雨夜」' }
+    const request = buildRenderManifestRequest({
+      projectId: 'project-1', timeline: { ...makeTimeline([{ id: 'videoTrack', type: 'visual', label: 'Video', clips: [makeClip()] }]), clipNames },
+      aspectRatio: '16:9', resolution: '1080p', quality: 'standard', preset: 'publish',
+    })
+    expect(request.clipNames).toBe(clipNames)
+    expect(JSON.stringify([request.timeline, request.assets])).not.toContain('雨夜')
   })
 
   it('does not fake hasAudio but can carry it from future media probe clip metadata', () => {

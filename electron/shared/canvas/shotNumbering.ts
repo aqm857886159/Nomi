@@ -7,7 +7,7 @@ export type ShotNumberedNode = {
   shotIndex?: number
   position?: { x: number; y: number }
 }
-type ShotEdge = { source: string; target: string; mode?: string }
+export type ShotEdge = { source: string; target: string; mode?: string }
 export type ShotIdentity = {
   shotIndex?: number
   shotRole?: 'first_frame' | 'video' | 'image'

@@ -19,7 +19,7 @@ import { createHash } from 'node:crypto'
 import { expect } from '@playwright/test'
 import { launchNomiApp } from './_launchApp.mjs'
 import { stationTimeout } from './_station-budget.mjs'
-import { clickOrFail, screenshotSettled } from './_assert.mjs'
+import { clickOrFail, screenshotSettled, proveProbe, expectAbsent } from './_assert.mjs'
 import { closeSettings, createBlankProject, settingsDialog } from './_shell.mjs'
 import { repoRoot } from './_mcpJourney.mjs'
 
@@ -81,7 +81,10 @@ try {
   const before = digests()
   let { panel } = await openMcpPanel(win)
   await expect(panel.getByText('Claude Code', { exact: true }).last()).toBeVisible()
-  await expect(panel.getByText('WorkBuddy', { exact: true })).toHaveCount(0)
+  await expectAbsent(panel.getByText('WorkBuddy', { exact: true }), {
+    provenBy: await proveProbe(panel.getByText('Claude Code', { exact: true }), 'Detected client appears in MCP settings'),
+    message: 'Undetected WorkBuddy is absent',
+  })
   await expect(panel.getByRole('button', { name: /一键接入 Claude Code|Connect to Claude Code/ })).toBeVisible()
   await snap(win, 'zh-light-01-before-connect')
   await closeSettings(win)
@@ -103,6 +106,7 @@ try {
   // 接入 Claude Code（HOME 是临时目录，写的是临时文件）：别人的字段原样保留；⑤ 开关就在卡里。
   await clickOrFail(panel.getByRole('button', { name: /一键接入 Claude Code|Connect to Claude Code/ }), 'Connect Claude Code')
   await expect(verifiedLine(panel)).toBeVisible({ timeout: stationTimeout({ operations: 2 }) })
+  const verifiedProof = await proveProbe(verifiedLine(panel), 'Healthy Claude Code connection shows the handshake')
   const afterConnect = JSON.parse(fs.readFileSync(claudeJson, 'utf8'))
   assert.deepEqual(afterConnect.oauthAccount, { keep: 'me' })
   assert.deepEqual(afterConnect.mcpServers.other, { command: '/fixture/other' })
@@ -130,7 +134,10 @@ try {
   ;({ panel } = await openMcpPanel(win))
   await expect(panel.locator('[data-assistant-broken="launcher-broken"]')).toBeVisible() // board:McpConnectionStatus/box.broken
   await expect(panel.locator('[data-assistant-primary]')).toBeVisible() // 通栏主按钮 · board:McpConnectionStatus/actions.light-row
-  await expect(verifiedLine(panel)).toHaveCount(0)
+  await expectAbsent(verifiedLine(panel), {
+    provenBy: verifiedProof,
+    message: 'Broken profile cannot claim a verified connection',
+  })
   await snap(win, 'zh-light-05-stale-profile')
   await clickOrFail(panel.getByRole('button', { name: /升级接入 Claude Code|Upgrade Claude Code connection/ }), 'Upgrade connection')
   await expect(verifiedLine(panel)).toBeVisible({ timeout: stationTimeout({ operations: 2 }) })

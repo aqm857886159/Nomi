@@ -76,7 +76,7 @@ export function handOverPrecheck(nodeIds: readonly string[], graph: HandOverGrap
   const whole = planGenerationScope({ intent: 'hand-over', selection: nodeIds, facts })
   const rowById = new Map(whole.rows.map((row) => [row.id, row]))
   const waveDecides = new Set([
-    ...whole.edgesUsed.filter((edge) => batch.has(edge.source)).map((edge) => edge.target),
+    ...whole.edgesUsed.filter((edge) => edge.gives === 'reference' && batch.has(edge.source)).map((edge) => edge.target),
     ...whole.blocked.map((blocked) => blocked.nodeId),
   ])
   const failures = new Map<string, GenerationHandOverFailure>()

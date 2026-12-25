@@ -6,7 +6,7 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 // 「整片」与「这一段」的值去了属性面板、动作留在时间轴工具条。所以本走查跟着搬，验的是同一件事
 // 在**新家**成立，而不是把旧控件加回控制条：
 //   ① transport 里不再有任何作用域组（没有 data-control-scope="clip"/"film"）
-//   ② 没选中时，时间轴「这一段」工具组整组禁用且说得出原因
+//   ② 没选中时，时间轴工具条的「删除」灰着且说得出原因
 //   ③ 选中一个片段后解禁，且属性面板从「整片」切到该片段（写出对象名与类型）
 // 断言用属性/几何，不靠人眼——人眼看静态截图恰恰看不出「作用域跟着谁走」。
 import { launchNomiApp } from './_launchApp.mjs'
@@ -18,6 +18,7 @@ import { screenshotSettled } from './_assert.mjs'
 import { newProjectEntry } from './_shell.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { walkEvidenceDir } from './_walkEvidence.mjs'
+import { uiText } from './full-walk/invariants.mjs'
 
 const require = createRequire(import.meta.url)
 const outDir = walkEvidenceDir()
@@ -97,22 +98,20 @@ const readInspector = () => getWin().evaluate(() => {
 
 win.on('pageerror', (e) => console.log(`  [pageerror] ${String(e).slice(0, 160)}`))
 
-const readClipTools = () => getWin().evaluate(() => {
-    // 两套 TimelinePanel 实例：其中一份零宽/隐藏，只认真实渲染的那份
-    const box = [...document.querySelectorAll('.workbench-timeline__clip-tools')]
-      .find((el) => el.getBoundingClientRect().width > 0)
-    if (!box) return null
-    const btns = [...box.querySelectorAll('button')]
-    // 「这一段」现在是一个 ControlGroup：禁用整组时原因挂在**组自己的外层 <span title>** 上
-    // （禁用的 button 不触发自己的 title）。那个 span 在 .workbench-timeline__clip-tools **里面**，
-    // 不是它的 parentElement——#508 把工具条改成带 legend 的分组框后层级变了。
-    return {
-      count: btns.length,
-      disabled: btns.filter((b) => b.disabled).length,
-      reason: box.querySelector('[title]')?.getAttribute('title') || box.parentElement?.getAttribute('title') || '',
-      width: Math.round(box.getBoundingClientRect().width),
-    }
-  })
+// 两套 TimelinePanel 实例：其中一份零宽/隐藏，只认真实渲染的那份。
+const timelineTool = (item) => getWin().locator(`[data-toolbar-item="${item}"]:visible`).first()
+/** 停上去说什么。灰掉的按钮自己收不到指针，挂提示的是它外面那一层。 */
+async function toolHint(item) {
+  const box = await timelineTool(item).boundingBox()
+  await getWin().mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  const hint = getWin().getByRole('tooltip').first()
+  await hint.waitFor({ state: 'attached', timeout: stationTimeout({ operations: 1 }) }).catch(() => {})
+  const text = await hint.textContent().catch(() => '')
+  await getWin().mouse.move(5, 5)
+  return text ?? ''
+}
+/** 「删除」作用在选中的那一段上：位置固定，没有对象就灰着。 */
+const readDelete = async () => ({ disabled: await timelineTool('delete').isDisabled(), left: Math.round((await timelineTool('delete').boundingBox()).x) })
 
 const verdicts = []
 const check = (name, ok, detail = '') => { verdicts.push([name, ok, detail]); console.log(`  ${ok ? '✅' : '❌'} ${name}${detail ? ` — ${detail}` : ''}`) }
@@ -164,7 +163,7 @@ try {
   await getWin().getByRole('button', { name: '预览', exact: false }).first().click({ timeout: 5000 }).catch(() => {})
   await getWin().waitForTimeout(2500)
   await resize()
-  // ========== ① 没有可编辑目标时：「这一段」整组必须禁用且说得出原因 ==========
+  // ========== ① 没有可编辑目标时：「删除」必须灰着且说得出原因 ==========
   // 放在往时间轴加片段**之前**——此刻时间轴是空的，是确定性的「无目标」状态。
   // （从源面板加片段会自动选中刚加的那个，加完再测就不是空选了。）
   await getWin().waitForTimeout(600)
@@ -175,10 +174,10 @@ try {
   check('transport 里不再有作用域组（画幅/缩放已迁属性面板）', !scopes.includes('clip') && !scopes.includes('film'), scopes.join(',') || '无')
   const inspectorIdle = await readInspector()
   check('无选中时属性面板显示整片', inspectorIdle?.objectType === 'film', JSON.stringify(inspectorIdle))
-  const idleTools = await readClipTools()
-  // 3 颗（分割 / 复制 / 删除），不是 4：#508 把「重新生成」撤出常驻工具条，进右键菜单。
-  check('无选中时单片工具整组禁用', (idleTools?.count ?? 0) > 0 && idleTools.disabled === idleTools.count, `${idleTools?.disabled}/${idleTools?.count} 禁用`)
-  check('无选中时说得出原因', Boolean(idleTools?.reason), idleTools?.reason || '无 title')
+  const idleDelete = await readDelete()
+  check('无选中时「删除」是灰的', idleDelete.disabled)
+  const idleReason = await toolHint('delete')
+  check('无选中时说得出原因', idleReason.includes(uiText('zh-CN', 'timelineEditor.toolbar.selectFirst')), idleReason || '停上去没有话')
   await snapBar('01-bar-no-target.png')
 
   // 源面板可能是收起的，先展开（收起态那颗钮的 aria-label 里有「素材来源」）
@@ -192,7 +191,7 @@ try {
     await tiles.nth(i).click({ timeout: 3000 }).catch(() => {})
     await getWin().waitForTimeout(900)
   }
-  // 只认**真实渲染**那份：时间轴挂着两套 TimelinePanel 实例，另一份宽高为 0（同 readClipTools 的过滤）。
+  // 只认**真实渲染**那份：时间轴挂着两套 TimelinePanel 实例，另一份宽高为 0（同 timelineTool 的过滤）。
   // 不加 :visible 时 .first() 会落在那份零宽的隐身 clip 上，Playwright 等它可交互直到超时——
   // 点击**根本没落下**，于是「点了没选中」看起来像产品 bug，实则一次都没点到。
   const visibleClips = getWin().locator('[data-testid="timeline-clip"]:visible')
@@ -213,12 +212,10 @@ try {
     (inspectorSel?.groups || []).join('/'))
   await snapBar('02-bar-clip-selected.png')
 
-  // ========== ③ 单片工具：恒常渲染、无选中时禁用带原因（原先是有选中才插入 → 整条 pill 变长、布局抖） ==========
-  const withSel = await readClipTools()
-  check('单片工具恒常渲染（3 颗：分割 / 复制 / 删除）', withSel?.count === 3, JSON.stringify(withSel))
-  check('选中片段时可用', withSel?.disabled === 0, `${withSel?.disabled}/${withSel?.count} 禁用`)
-  check('工具条宽度恒定（不再一选中就抖）', idleTools && withSel && idleTools.width === withSel.width,
-    `${idleTools?.width}px → ${withSel?.width}px`)
+  // ========== ③ 「删除」一直在原位、没选中时灰着带原因（原先是有选中才插入 → 整条变长、布局抖） ==========
+  const withSel = await readDelete()
+  check('选中片段时「删除」可用', !withSel.disabled)
+  check('一像素没挪（不再一选中就抖）', idleDelete.left === withSel.left, `${idleDelete.left} → ${withSel.left}`)
 
   await snap('03-preview-full.png')
 

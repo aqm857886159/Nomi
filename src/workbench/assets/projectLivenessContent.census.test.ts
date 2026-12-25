@@ -5,6 +5,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { storeLifetimeRegistry } from '../project/storeLifetime'
+import { loadTimeline } from '../timeline/kernel/timelineSavedForm'
+import { newerTimeline } from '../timeline/kernel/timelineNewerFile.testkit'
 import { MAIN_PROCESS_RECORDS_NOT_LIVE, readLoadedProjectLivenessContent } from './projectLivenessContent'
 import { collectProjectFileReferences, isProjectFileReferenced } from './assetResultDeletion'
 import { useWorkbenchStore } from '../workbenchStore'
@@ -35,7 +37,7 @@ type AddressFields<S> = { [K in keyof S]-?: true extends MayHoldAddress<S[K]> ? 
 type AddressVerdicts<S> = Record<AddressFields<S>, true | string>
 
 const WORKBENCH_ADDRESS_FIELDS: AddressVerdicts<ReturnType<typeof useWorkbenchStore.getState>> = {
-  timeline: true, storyboardDesignsByDocumentId: true, projectAgentDraftIntent: true, selectedLibraryPrompt: true,
+  timeline: true, unreadTimelineContent: true, storyboardDesignsByDocumentId: true, projectAgentDraftIntent: true, selectedLibraryPrompt: true,
   projectAgentAttachments: true,
   timelineHistory: true, detachedTimelineClips: true,
   projectAgentRecoveredDrafts: true, // 窗口寿命，不在归类表里；装配口单独读它（recoveredAgentDrafts）
@@ -56,7 +58,7 @@ function probeLike(current: unknown, url: string): unknown {
 
 /** 写盘时按固定形状拆开的字段，照真实形状放：这里是文件里有、程序认不出的一条轨。 */
 const SHAPED_PROBES: Record<string, (url: string) => unknown> = {
-  unreadTimelineContent: (url) => ({ tracks: [{ index: 3, raw: { id: 'fxTrack', type: 'effect', clips: [{ url }] } }], clips: [], textClips: [], transitions: [] }),
+  unreadTimelineContent: (url) => loadTimeline({ version: 2, tracks: [{ id: 'fxTrack', type: 'effect', clips: [{ url }] }] }).unread,
 }
 
 function declaringModules(dir: string): string[] {
@@ -92,7 +94,7 @@ describe('存活判定的项目内容普查', () => {
   it('项目文件的每个字段都有归属：除待删清单外全扫（加字段 → 这里编译不过，先判它）', () => {
     const payloadFields: Record<keyof WorkbenchProjectPayload, 'scanned' | 'not-a-reference'> = {
       workbenchDocuments: 'scanned', activeDocumentId: 'scanned', workbenchDocument: 'scanned', timeline: 'scanned', generationCanvas: 'scanned',
-      categories: 'scanned', generationCanvasLastSeq: 'scanned', storyboardDesignsByDocumentId: 'scanned', editingPanelLayout: 'scanned',
+      categories: 'scanned', generationCanvasLastSeq: 'scanned', storyboardDesignsByDocumentId: 'scanned', editingPanelLayout: 'scanned', categoryViewports: 'scanned',
       pendingAssetDeletions: 'not-a-reference',
       generationCanvasScopeStamp: 'not-a-reference',
     }
@@ -139,6 +141,20 @@ describe('存活判定的项目内容普查', () => {
       }
     }
     expect(failures).toEqual([])
+  })
+
+  it('别的版本写的内容里引用的素材也算活着：改过一刀再扫，看不到的轨和认不出的字段都还扫得到', () => {
+    const projectId = 'project'
+    useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [], edges: [], groups: [] }, projectId)
+    const before = useWorkbenchStore.getState()
+    before.setTimeline(newerTimeline())
+    useWorkbenchStore.getState().nudgeTimelineClip('shot-4', 60)
+    const content = readLoadedProjectLivenessContent(projectId, 'alive')
+    const references = collectProjectFileReferences(content!.nodes, content!.rest)
+    const alive = (relativePath: string) => isProjectFileReferenced({ projectId, relativePath }, references)
+    // 第 4 条轨里的配乐、主轨里的图片、片段新字段里的蒙版。
+    expect(['assets/shot-1-split', 'assets/still-on-main', 'assets/mask', 'assets/nobody-uses-this'].map(alive)).toEqual([true, true, true, false])
+    before.setTimeline(undefined)
   })
 
   it('主进程三份「不算活引用」的数据：助手输入只按身份 claim（assetId + version）存，不带文件地址', () => {

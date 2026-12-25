@@ -12,7 +12,8 @@
 //
 // 指纹只存比较用的摘要（参考存地址，删一张要知道删的是哪张），不存第二份参数：发出永远读节点本身。
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
-import { buildPlannedNodeMeta } from '../generationCanvas/agent/plannedNodeMeta'
+import { buildPlannedNodeMeta, MODEL_IDENTITY_META_KEYS, replacePlannedModel } from '../generationCanvas/agent/plannedNodeMeta'
+import { archetypeForNode } from '../generationCanvas/agent/referenceEdgeCapability'
 import type { AgentModelEntry } from '../generationCanvas/agent/availableModels'
 import { CANDIDATE_META_KEYS, plannedInputFromCandidate, type LandedShotCandidate } from '../generationCanvas/agent/candidateNodeMeta'
 import { generationCanvasTools } from '../generationCanvas/agent/generationCanvasTools'
@@ -20,6 +21,7 @@ import { planReferenceProjection, type CandidateReferenceInput } from '../genera
 import { readReferenceList, removeFromReferenceList, withReferenceList } from '../generationCanvas/nodes/controls/referenceList'
 import { resultUrl } from '../generationCanvas/runner/referenceUrl'
 import { ASPECT_EXPLICIT_META_KEY } from '../generationCanvas/nodes/aspectExplicit'
+import { ASPECT_RATIO_ALIAS_KEY, isAspectRatioControl } from '../generationCanvas/nodes/controls/parameterControlModel'
 import { stableHash } from '../adoption/adoptionProposalKey'
 import { resolveMentionReference } from '../generationCanvas/model/canvasReferenceConnection'
 import { isVisualAnchorNode } from '../generationCanvas/model/anchorBibleKeys'
@@ -38,8 +40,6 @@ type IntentStamp = Readonly<{
   anchors?: readonly string[]
 }>
 
-const MODEL_IDENTITY_META_KEYS = ['modelKey', 'modelLabel', 'archetype', 'modelVendor', 'vendor'] as const
-
 function fingerprint(value: unknown): string {
   return stableHash(JSON.stringify(value ?? null))
 }
@@ -55,7 +55,9 @@ function intentStampOf(intent: LandedShotIntent): IntentStamp {
   if (candidate?.modelKey) fields.model = fingerprint([candidate.vendor ?? '', candidate.modelKey])
   if (candidate?.modeId) fields.modeId = fingerprint(candidate.modeId)
   if (candidate?.variantId) fields.variantId = fingerprint(candidate.variantId)
-  for (const [key, value] of Object.entries(candidate?.parameters ?? {})) fields[`param:${key}`] = fingerprint(value)
+  for (const [key, value] of Object.entries(candidate?.parameters ?? {})) {
+    fields[`param:${key}`] = fingerprint(candidate?.derivedVideoAspectKey === key ? { derived: value } : value)
+  }
   if (typeof intent.prompt === 'string') fields.prompt = fingerprint(intent.prompt)
   const title = intent.title?.trim()
   if (title) fields.title = fingerprint(title)
@@ -183,13 +185,32 @@ export function applyAgentRevision(
   const input = plannedInputFromCandidate(intent.candidate)
   const full = input ? buildPlannedNodeMeta(input, entryByKey) : undefined
   const meta: Record<string, unknown> = { ...currentMeta }
-  if (full && changed.has('model')) {
-    Object.assign(meta, full)
+  if (changed.has('model')) {
+    const replacement = full ?? {}
+    const oldAspectKeys = new Set<string>([ASPECT_EXPLICIT_META_KEY])
+    // 切方式会保留隐藏参数，换模型时按旧档案各方式的控件选项认比例（size 也可能是清晰度）。
+    for (const mode of archetypeForNode(node)?.modes ?? []) {
+      for (const control of mode.params) {
+        if (!isAspectRatioControl({ ...control, binding: 'parameter' })) continue
+        oldAspectKeys.add(control.key)
+        oldAspectKeys.add(ASPECT_RATIO_ALIAS_KEY)
+      }
+    }
+    for (const key of oldAspectKeys) {
+      if (!(key in replacement)) delete meta[key]
+    }
+    if (full) replacePlannedModel(meta, full)
   } else if (full) {
+    const derivedKey = input?.derivedVideoAspectKey
+    const preserveExplicitAspect = derivedKey && currentMeta[ASPECT_EXPLICIT_META_KEY] === true
     const modeChanged = changed.has('modeId') || changed.has('variantId')
-    if (modeChanged) meta.archetype = full.archetype
+    if (modeChanged) {
+      if (full.archetype) meta.archetype = full.archetype
+      else delete meta.archetype
+    }
     for (const [key, value] of Object.entries(full)) {
-      if ((MODEL_IDENTITY_META_KEYS as readonly string[]).includes(key) || key === ASPECT_EXPLICIT_META_KEY) continue
+      if (MODEL_IDENTITY_META_KEYS.includes(key) || key === ASPECT_EXPLICIT_META_KEY) continue
+      if (preserveExplicitAspect && key === derivedKey) continue
       // 新方式里这个键还没有值 → 取构造器给的（默认或 Agent 写的）。
       if (modeChanged && !(key in currentMeta)) meta[key] = value
       if (changed.has(`param:${key}`)) meta[key] = value
@@ -197,6 +218,7 @@ export function applyAgentRevision(
     // Agent 删掉的参数，这个方式没有默认值 → 键也删掉（没写 = 档案默认；没有默认 = 不填）。
     for (const field of changed) {
       const key = field.startsWith('param:') ? field.slice('param:'.length) : ''
+      if (preserveExplicitAspect && key === derivedKey) continue
       if (key && !(key in full)) delete meta[key]
     }
     // Agent 写了合法比例 = 明确选过（与首次落地同一条，用户 2026-10-22 Q2）。

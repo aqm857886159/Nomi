@@ -48,6 +48,7 @@ const NB3_SHARED: Official = {
 // Nano Banana Lite：10 档比例；只出 1K，传别的档会被静默降到 1K——所以档案有意不声明清晰度控件
 // （官方页 gemini-3.1-flash/generation-lite）。期望表里不写 resolution：档案一旦长出这个控件，下面的检查就会红。
 const NBL: Official = {
+  n: [1, 2, 3, 4],
   size: ["auto", "1:1", "3:2", "2:3", "4:3", "3:4", "16:9", "9:16", "5:4", "4:5", "21:9"],
 };
 // 视频里「自动」比例经 omitAuto 不发出，不算官方取值之外。
@@ -74,7 +75,7 @@ export const OFFICIAL_VALUES: Record<string, Official> = {
   "gpt-image-2": { aspect_ratio: GPT_IMAGE_RATIOS, resolution: ["1K", "2K", "4K"] },
   "gpt-image-2.6-flare": GPT26,
   "gpt-image-2.6-sunburst": GPT26,
-  "gemini-nano-banana-2.1": NB21,
+  "gemini-nano-banana-2.1": { ...NB21, n: [1, 2, 3, 4] },
   "gemini-nano-banana-2.1-ext": NB21,
   "gemini-nano-banana-3": { size: NB3_RATIOS, n: [1, 2, 3, 4], ...NB3_SHARED },
   "gemini-nano-banana-3-ext": { aspect_ratio: NB3_RATIOS, ...NB3_SHARED },
@@ -84,6 +85,7 @@ export const OFFICIAL_VALUES: Record<string, Official> = {
   "flux-3-image-klein": { aspect_ratio: FLUX3_RATIOS, resolution: FLUX3_RES, steps: { min: 1, max: 16 }, seed: { min: 0, max: 4294967295 }, output_format: ["jpeg", "png", "jpg"] },
   // Grok Imagine 图片 2.0 官方通道：aspect_ratio 13 档 + auto，resolution 1k / 2k，quality low / medium（带图不发）。
   "grok-imagine-image-2.0-official": {
+    n: { min: 1, max: 10 },
     aspect_ratio: ["1:1", "3:4", "4:3", "9:16", "16:9", "2:3", "3:2", "9:19.5", "19.5:9", "9:20", "20:9", "1:2", "2:1", "auto"],
     resolution: ["1k", "2k"],
     quality: ["low", "medium"],
@@ -95,8 +97,8 @@ export const OFFICIAL_VALUES: Record<string, Official> = {
   // Muse：七档比例；官方明说不要发 auto（档案里的「自动」经 omitAuto 整键不发）。
   "muse-image-ext": { aspect_ratio: VIDEO_RATIOS_AUTO },
   // 万相图像 2.7：size 是比例，resolution 1K / 2K（Pro 文生另有 4K）。
-  "wan2.7-image": { size: RATIOS_7, resolution: ["1k", "2k"] },
-  "wan2.7-image-pro": { size: RATIOS_7, resolution: ["1k", "2k", "4k"] },
+  "wan2.7-image": { n: [1, 2, 3, 4], size: RATIOS_7, resolution: ["1k", "2k"] },
+  "wan2.7-image-pro": { n: [1, 2, 3, 4], size: RATIOS_7, resolution: ["1k", "2k", "4k"] },
   // 2026-11-12 整页对账：Seedream 5.0 Pro / 5.5 的 size 是比例（含 2:1 / 1:2），resolution 1K / 1.5K / 2K（3K / 4K 返回 400），
   // output_format 与 background（透明必须 png），官方页 images/seedream-5-0-pro/generation、images/seedream-5-5/generation。
   "seedream-5-pro": {
@@ -121,7 +123,7 @@ export const OFFICIAL_VALUES: Record<string, Official> = {
   "magi-2": { aspect_ratio: ["16:9", "9:16", "1:1", "4:3", "3:4", "21:9", "auto"], duration: { min: 4, max: 30 }, enhance_prompt: ["auto", "true", "false"], seed: { min: 0, max: 2147483647 } },
   // HappyWan / Prime（videos/happywan/generation，2026-12-10）：两档同一组取值。比例含 adaptive 与 21:9；清晰度大写 P；时长 2–45。
   "happywan": { aspect_ratio: ["adaptive", "21:9", "16:9", "4:3", "1:1", "3:4", "9:16"], resolution: ["480p", "720p", "1080p"], duration: { min: 2, max: 45 } },
-  "happywan-prime": { aspect_ratio: ["adaptive", "21:9", "16:9", "4:3", "1:1", "3:4", "9:16"], resolution: ["480p", "720p", "1080p"], duration: { min: 2, max: 45 } },
+  "happywan-prime": { aspect_ratio: ["adaptive", "21:9", "16:9", "4:3", "1:1", "3:4", "9:16"], resolution: ["480p", "720p", "1080p", "4k"], dynamic_range: ["sdr", "hdr"], duration: { min: 2, max: 45 } },
   // 可灵 4.0 Flash（videos/kling-v4-flash/generation）：时长 3–20；只有 720p 所以不声明清晰度；auto 比例仅参考 / 编辑方式有（经 omitAuto 不发）。
   "kling-v4-flash": { aspect_ratio: ["16:9", "9:16", "1:1", "21:9", "auto"], duration: { min: 3, max: 20 }, audio_setting: ["auto", "origin"] },
   // 可灵 4.5 Preview（videos/kling-v4.5-preview/generation，2026-12-20）：比例只文生、6 档无 auto；「480p / 1080p」，720p 等返回 400；时长 3–45。

@@ -1,5 +1,10 @@
-import { describe, expect, it } from 'vitest'
-import { resolveFilmstripRequest } from './useFilmstrip'
+// @vitest-environment jsdom
+import { act, createElement } from 'react'
+import { createRoot } from 'react-dom/client'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { resolveFilmstripRequest, useFilmstrip } from './useFilmstrip'
+
+afterEach(() => { vi.unstubAllGlobals() })
 
 describe('resolveFilmstripRequest', () => {
   it('uses the project encoded in a cross-project local asset URL', () => {
@@ -12,4 +17,28 @@ describe('resolveFilmstripRequest', () => {
     expect(resolveFilmstripRequest('https://cdn.test/video.mp4')).toBeNull()
     expect(resolveFilmstripRequest('')).toBeNull()
   })
+})
+
+function Strip({ url }: { url: string }): null {
+  useFilmstrip(url)
+  return null
+}
+
+it('名额只管抽条：图还没解完，下一条照样开始抽；同时在抽的仍然最多两条', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  const extracting: Array<() => void> = []
+  const extractFilmstrip = () => new Promise((resolve) => { extracting.push(() => resolve({ url: 'nomi-local://asset/p1/strip.jpg', tiles: 16, tileHeight: 54 })) })
+  vi.stubGlobal('nomiDesktop', { video: { extractFilmstrip } })
+  const decode = vi.fn(() => new Promise(() => {}))
+  vi.stubGlobal('Image', class { decode = decode })
+  const root = createRoot(document.createElement('div'))
+  await act(async () => root.render(['a', 'b', 'c', 'd'].map((name) => createElement(Strip, { key: name, url: `nomi-local://asset/p1/${name}.mp4` }))))
+
+  expect(extracting).toHaveLength(2)
+  await act(async () => extracting[0]?.())
+  expect(decode).toHaveBeenCalledTimes(1)
+  expect(extracting).toHaveLength(3)
+  await act(async () => { extracting[1]?.(); extracting[2]?.() })
+  expect(extracting).toHaveLength(4)
+  await act(async () => root.unmount())
 })

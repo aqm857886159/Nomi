@@ -1,148 +1,269 @@
 import { z } from "zod";
-import { framingPatchSchema, hasTextLayout, textLayoutPatchSchema } from "../agentCapabilities/timelineVisuals";
+import { framingPatchSchema, textLayoutPatchSchema } from "../agentCapabilities/timelineVisuals";
 
 const canonicalIdSchema = z.string().trim().min(1);
-const nonNegativeFrameSchema = z.number().int().safe().nonnegative();
-const positiveFrameSchema = z.number().int().safe().positive();
-const integerFrameSchema = z.number().int().safe();
+const nonNegativeFrameSchema = z.number().int().nonnegative();
+const positiveFrameSchema = z.number().int().positive();
+const integerFrameSchema = z.number().int();
 
 const targetClip = canonicalIdSchema.describe("Target");
-const startFrame = nonNegativeFrameSchema.describe("First frame");
-const deltaFrame = integerFrameSchema.describe("Signed shift");
-const operationKind = <T extends string>(kind: T) => z.enum([kind]).describe("Edit");
+const startFrame = nonNegativeFrameSchema.describe("Start");
+const deltaFrame = integerFrameSchema.describe("Frames, minus = earlier");
+const ripple = z.boolean().optional().describe("Later shots follow");
 const editAction = <T extends string>(action: T) => z.enum([action]).describe("Mode");
 
-const moveOperationSchema = z
-  .object({
-    kind: operationKind("move"),
-    clipId: targetClip,
-    startFrame,
-    targetTrackId: canonicalIdSchema.optional().describe("Destination"),
-  })
-  .strict();
+/** 放在哪一处的两种说法：排在哪一段前面，或从第几帧起。不能都写。 */
+const landing = {
+  beforeClipId: canonicalIdSchema.optional().describe("Insert before"),
+  startFrame: startFrame.optional(),
+};
+const oneLanding = (value: { beforeClipId?: string; startFrame?: number }) => value.beforeClipId === undefined || value.startFrame === undefined;
+export const exactlyOneLanding = [(value: { beforeClipId?: string; startFrame?: number }) => oneLanding(value) && (value.beforeClipId ?? value.startFrame) !== undefined,
+  { message: "write exactly one of beforeClipId and startFrame" }] as const;
+/** 几项都选填，但总得写一项。 */
+export const atLeastOne = (fields: object) => [(value: object) => Object.entries(value).some(([key, written]) => key in fields && written !== undefined),
+  { message: `write at least one of ${Object.keys(fields).join(", ")}` }] as const;
+export const PLACE_MOST = 48;
 
-const removeOperation = z.object({
-  kind: operationKind("remove"),
-  clipIds: z.array(canonicalIdSchema).min(1).describe("Targets"),
-  ripple: z.boolean().optional().describe("Close gap"),
-}).strict();
+const sourceId = canonicalIdSchema.describe("Shot, shot:version or asset");
+const sourceStartFrame = nonNegativeFrameSchema.optional().describe("Source in");
 
-const splitOperationSchema = z
-  .object({
-    kind: operationKind("split"),
-    clipId: targetClip,
-    atFrame: nonNegativeFrameSchema.describe("Cut point"),
-    rightClipId: canonicalIdSchema.optional().describe("New segment"),
-  })
-  .strict();
+/** 一种填法。 */
+const form = <K extends string, F extends z.ZodRawShape>(kind: K, fields: F) => z.object({ kind: z.enum([kind]).describe("Edit") }).extend(fields).strict();
 
-const trimOperationSchema = z
-  .object({
-    kind: operationKind("trim"),
-    clipId: targetClip,
-    edge: z.enum(["left", "right"]).describe("Trim side"),
-    deltaFrame,
-  })
-  .strict();
+const removal = { clipIds: z.array(canonicalIdSchema).min(1).describe("Clips and captions"), ripple: z.boolean().optional().describe("Close gap") };
 
-const sourceWindowOperationSchema = z
-  .object({
-    kind: operationKind("source-window"),
-    clipId: targetClip,
-    sourceStartFrame: nonNegativeFrameSchema.describe("Source in"),
-    sourceEndFrame: nonNegativeFrameSchema.describe("Source out"),
-  })
-  .strict();
+const transitionEndpoints = { fromClipId: canonicalIdSchema.describe("Outgoing"), toClipId: canonicalIdSchema.describe("Incoming") };
 
-const rippleOperationSchema = z
-  .object({
-    kind: operationKind("ripple"),
-    fromFrame: nonNegativeFrameSchema.describe("Shift from"),
-    deltaFrame,
-    trackId: canonicalIdSchema.optional().describe("Limit to track"),
-  })
-  .strict();
+const textFields = {
+  text: z.string().trim().min(1).describe("Text"),
+  style: z.enum(["caption", "title"]).describe("caption: bottom; title: centered"),
+  startFrame,
+  endFrame: nonNegativeFrameSchema.describe("End"),
+};
+const textPatch = { ...z.object(textFields).partial().shape, ...textLayoutPatchSchema.shape };
+const textEdit = <A extends [string, ...string[]]>(...actions: A) => form("text", { clipId: targetClip, action: z.enum(actions as A).describe("Mode"), ...textPatch })
+  .refine(...atLeastOne(textPatch));
 
-const transitionEndpoints = {
-  kind: operationKind("transition"),
-  fromClipId: canonicalIdSchema.describe("Outgoing"),
-  toClipId: canonicalIdSchema.describe("Incoming"),
+/** 只写要改的几项。音量和淡入淡出的范围由内核定，不在这里再写一份。 */
+const audioPatch = z.object({
+  gainDb: z.number().finite().optional().describe("Gain in dB"),
+  muted: z.boolean().optional().describe("Silence"),
+  fadeInFrames: nonNegativeFrameSchema.optional().describe("Fade in"),
+  fadeOutFrames: nonNegativeFrameSchema.optional().describe("Fade out"),
+}).strict().refine((value) => Object.keys(value).length > 0, { message: "audio patch requires at least one field" });
+
+/** 下一步怎么办。带数字的，由拒绝的那一处把数字递进来。 */
+type NextStep = string | ((...facts: never[]) => string);
+type OperationRow = {
+  /** 应用内哪几个工具会用到它（`timelineTools.ts`）。空的 = 只给外部客户端：应用内用 `trim`（带 `ripple`）、`replace`、`remove` 就够了。 */
+  tools: readonly string[];
+  /** 有几种填法就列几份。 */
+  forms: readonly [z.ZodTypeAny, ...z.ZodTypeAny[]];
+  /** 会因为什么做不成，各自下一步怎么办。没写进这里的，内核里拒绝不了（编译不过）。 */
+  refusals: Record<string, NextStep>;
 };
 
-const textKind = operationKind("text");
-const textTarget = { kind: textKind, clipId: targetClip };
-const textStyle = z.enum(["caption", "title"]).describe("Preset");
-const textRange = { startFrame, endFrame: nonNegativeFrameSchema.describe("End frame") };
-const textContent = z.string().trim().min(1).describe("Display text");
-const textOperations = [
-  z.object({
-    kind: textKind, action: editAction("add"), id: canonicalIdSchema.describe("New clip"),
-    text: textContent, style: textStyle, ...textRange,
-    sourceNodeId: canonicalIdSchema.optional().describe("Canvas source"), ...textLayoutPatchSchema.shape,
-  }).strict(),
-  z.object({ ...textTarget, action: editAction("edit"), text: textContent }).strict(),
-  z.object({ ...textTarget, action: editAction("style"), style: textStyle }).strict(),
-  z.object({ ...textTarget, action: editAction("time"), ...textRange }).strict(),
-  z.object({ ...textTarget, action: editAction("layout"), ...textLayoutPatchSchema.shape }).strict()
-    .refine(hasTextLayout, { message: "text layout requires position, scale or fontFamily" }),
-  z.object({ ...textTarget, action: editAction("remove") }).strict(),
-] as const;
-
-export const timelineTextRequirements = textOperations.map(operation => {
-  const { action, kind: _kind, ...fields } = (operation instanceof z.ZodEffects ? operation.innerType() : operation).shape;
-  const required = Object.entries(fields).filter(([, field]) => !field.isOptional()).map(([key]) => key);
-  const name = action.options[0];
-  return "text " + name + " requires " + required.join(", ") + (name === "layout" ? " and position, scale or fontFamily" : "");
-}).join(". ");
-
-const clipAudioOperationSchema = z
-  .object({
-    kind: operationKind("clip-audio"),
-    clipId: targetClip,
-    /**
-     * Patch: omitted fields keep the clip's current value. Gain range and fade bounds are owned by
-     * the timeline kernel (clip_audio_gain_invalid / clip_audio_fade_*) so the limits live in one place.
-     */
-    audio: z
-      .object({
-        gainDb: z.number().finite().optional().describe("Gain in dB"),
-        muted: z.boolean().optional().describe("Silence"),
-        fadeInFrames: nonNegativeFrameSchema.optional().describe("Fade in"),
-        fadeOutFrames: nonNegativeFrameSchema.optional().describe("Fade out"),
-      })
-      .strict()
-      .refine((value) => Object.keys(value).length > 0, {
-        message: "audio patch requires at least one field",
-      }).describe("Mix patch"),
-  })
-  .strict();
-
-const transitionOperations = [
-  z.object({
-    ...transitionEndpoints, action: editAction("set"),
-    type: z.enum(["cut", "dissolve", "fade", "match_cut", "whip_pan"]).describe("Effect"),
-    durationFrames: positiveFrameSchema.optional().describe("Length"),
-  }).strict(),
-  z.object({ ...transitionEndpoints, action: editAction("remove") }).strict(),
-] as const;
-
-/** 模型能用的操作，一行一个；同一个操作有几种填法就列几份。只有我们自己代码用的操作写在内核里，模型看不见。 */
-const TIMELINE_OPERATIONS = {
-  move: [moveOperationSchema],
-  remove: [removeOperation.extend({ clipId: targetClip, clipIds: removeOperation.shape.clipIds.optional() }), removeOperation],
-  split: [splitOperationSchema],
-  trim: [trimOperationSchema],
-  "source-window": [sourceWindowOperationSchema],
-  ripple: [rippleOperationSchema],
-  transition: transitionOperations,
-  text: textOperations,
-  "clip-audio": [clipAudioOperationSchema],
-  "clip-framing": [z.object({ kind: operationKind("clip-framing"), clipId: targetClip, framing: framingPatchSchema.describe("View patch") }).strict()],
+const sourceRefusals = {
+  source_not_found: "read the canvas and copy the id of a shot or of one of its versions, or copy an asset id from the project media",
+  source_not_ready: (finished?: string, firstFrame?: string) => finished ? `write ${finished} to use its last finished version`
+    : firstFrame ? `write ${firstFrame} to hold its place with its first frame, or leave it out and send the rest`
+    : "generate it first, or leave it out and send the rest",
+  source_unreadable: "use another version or source, or leave it out and send the rest",
+  source_list_unreadable: "send the same edit once more",
 } as const;
+const windowRefusals = {
+  source_window_out_of_range: (total: number) => `keep sourceStartFrame below ${total} and sourceEndFrame at most ${total}`,
+  source_window_invalid: "write a sourceEndFrame after sourceStartFrame",
+} as const;
+const orderRefusals = { before_needs_picture: "name a picture as beforeClipId" } as const;
 
-type ModelOperationSchema = (typeof TIMELINE_OPERATIONS)[keyof typeof TIMELINE_OPERATIONS][number];
-/** 给模型看的参数说明，从上面那张表按行序拼出来。 */
-export const timelineOperationSchema = z.union(
-  Object.values(TIMELINE_OPERATIONS).flat() as unknown as [ModelOperationSchema, ModelOperationSchema, ...ModelOperationSchema[]],
-);
+/** 哪种操作都可能碰上的。 */
+const COMMON_REFUSALS = {
+  clip_not_found: "use one of the clip ids listed here",
+  clips_overlap: "move, shorten or remove one of the two",
+  operation_frame_invalid: "write a whole frame number, 0 or higher",
+  operation_delta_invalid: "write a whole number of frames",
+  track_not_found: "read the timeline again and use what it lists",
+  track_type_mismatch: "leave the track out",
+} as const satisfies OperationRow["refusals"];
+
+/** 模型能用的操作，一行一个（应用内外不一样的写法分两行）：归哪个工具、怎么填、做不成时说什么。只有我们自己代码用的操作写在内核里，模型看不见。 */
+export const TIMELINE_OPERATIONS = {
+  place: {
+    tools: ["add_clips", "insert_clips"],
+    forms: [form("place", {
+      items: z.array(z.object({
+        sourceId,
+        sourceStartFrame,
+        sourceEndFrame: positiveFrameSchema.optional().describe("Source out"),
+        clipId: canonicalIdSchema.optional().describe("New clip"),
+      }).strict()).min(1).max(PLACE_MOST).describe("Play order"),
+      ...landing,
+    }).refine(oneLanding, { message: "write beforeClipId or startFrame, not both" })],
+    refusals: {
+      ...sourceRefusals, ...windowRefusals, ...orderRefusals,
+      place_occupied: (free: number) => `put it at frame ${free}, or shorten or remove that sound first`,
+      clip_id_duplicate: "give the new clip an id that is not on the timeline yet, or none",
+      end_frame_invalid: "use a source with at least one frame",
+    },
+  },
+  replace: {
+    tools: ["swap_clip_media"],
+    forms: [form("replace", { clipId: targetClip, sourceId: sourceId.optional(), sourceStartFrame })
+      .refine(...atLeastOne({ sourceId, sourceStartFrame }))],
+    refusals: {
+      ...sourceRefusals,
+      replace_same_picture: "write the sourceId of another picture or video",
+      replace_kind_mismatch: (clipId: string) => `use a source of the same kind, or remove ${clipId} and add this one`,
+      /** length = 这一段多长；total = 新素材多长；from = 要从素材的第几帧放起。 */
+      replace_too_short: (clipId: string, { length, total, from }: { length: number; total: number; from: number }) => total >= length ? `write sourceStartFrame ${total - length} or lower`
+        : `pick a longer source, or first shorten ${clipId} to ${from < total ? `${total - from} frames` : `${total} frames and write sourceStartFrame 0`}`,
+    },
+  },
+  move: {
+    tools: ["move_clips"],
+    forms: [form("move", { clipId: targetClip, ...landing, beforeClipId: landing.beforeClipId.describe('"end" = last') })
+      .refine(...exactlyOneLanding)],
+    refusals: {
+      ...orderRefusals,
+      position_needs_picture: (frame: number) => `write startFrame ${frame} instead of beforeClipId`,
+      move_position_required: "write beforeClipId or startFrame",
+    },
+  },
+  remove: {
+    tools: ["remove_clips"],
+    forms: [form("remove", { ...removal, clipId: targetClip, clipIds: removal.clipIds.optional() }), form("remove", removal)],
+    refusals: { remove_ids_required: "write the clipIds to remove" },
+  },
+  split: {
+    tools: ["split_clips"],
+    forms: [form("split", { clipId: targetClip, atFrame: nonNegativeFrameSchema.describe("Cut point"), rightClipId: canonicalIdSchema.optional().describe("New segment") })],
+    refusals: {
+      split_out_of_range: (first: number, last: number) => first > last ? "it is one frame long, so leave it whole" : `write atFrame from ${first} to ${last}`,
+      split_id_conflict: "give the new half an id that is not on the timeline yet, or none",
+    },
+  },
+  trim: {
+    tools: ["set_clip_properties"],
+    forms: [
+      form("trim", { clipId: targetClip, edge: z.enum(["left", "right"]).describe("Trim side"), deltaFrame, ripple }),
+      form("trim", { clipId: targetClip, durationFrames: positiveFrameSchema.describe("New length; the end moves"), ripple }),
+    ],
+    refusals: { trim_ripple_needs_shot: "leave ripple out" },
+  },
+  "source-window": {
+    tools: [],
+    forms: [form("source-window", { clipId: targetClip, sourceStartFrame: nonNegativeFrameSchema.describe("Source in"), sourceEndFrame: nonNegativeFrameSchema.describe("Source out") })],
+    refusals: {
+      ...windowRefusals,
+      source_window_unsupported: "change how long that picture stays instead",
+      source_window_overlap: (room: number) => `keep the window at most ${room} frames long, or move the next clip first`,
+    },
+  },
+  ripple: {
+    tools: [],
+    forms: [form("ripple", { fromFrame: nonNegativeFrameSchema.describe("Shift from"), deltaFrame })],
+    refusals: {
+      ripple_inside_clip: "write a fromFrame where a clip starts",
+      ripple_before_zero: "write a smaller negative deltaFrame",
+      ripple_overlap: "write a smaller negative deltaFrame, or remove the clip in the way first",
+    },
+  },
+  transition: {
+    tools: ["set_transitions"],
+    forms: [
+      form("transition", {
+        ...transitionEndpoints, action: editAction("set"),
+        type: z.enum(["cut", "dissolve", "fade", "match_cut", "whip_pan"]).describe("Effect"),
+        durationFrames: positiveFrameSchema.optional().describe("Length"),
+      }),
+      form("transition", { ...transitionEndpoints, action: editAction("remove") }),
+    ],
+    refusals: {
+      transition_type_required: "write type",
+      transition_duration_invalid: "write durationFrames as a whole number from 1 up",
+      transition_missing_endpoint: "use clip ids that are on the timeline",
+      transition_non_visual: "use two pictures; sound fades in and out on its own clip",
+      transition_different_track: "use two videos or two stills in a row",
+      transition_wrong_order: "write the earlier clip as fromClipId",
+      transition_not_adjacent: "use two clips with nothing between them",
+      transition_not_contiguous: (gap: number) => `close the ${gap} frame gap between them first`,
+      transition_invalid_duration: (most: number) => `write durationFrames from 1 to ${most}`,
+      transition_duplicate_connection: "remove the transition already on that cut first",
+      transition_unsupported_type: "write cut, dissolve or fade",
+    },
+  },
+  text: {
+    tools: ["add_texts", "update_texts"],
+    forms: [
+      form("text", { action: editAction("add"), id: canonicalIdSchema.describe("New clip"), ...textFields, sourceNodeId: canonicalIdSchema.optional().describe("Canvas source"), ...textLayoutPatchSchema.shape }),
+      textEdit("edit"),
+    ],
+    refusals: {
+      text_clip_not_found: "use one of the text ids listed here",
+      text_id_conflict: "give the new text an id that is not on the timeline yet",
+      text_time_invalid: "write an endFrame after startFrame",
+      text_layout_invalid: "write x and y from 0 to 1, and scale or fontFamily within their limits",
+    },
+  },
+  "text-by-part": { tools: [], forms: [textEdit("style", "time", "layout"), form("text", { clipId: targetClip, action: editAction("remove") })], refusals: {} },
+  "clip-audio": {
+    tools: ["set_clip_properties"],
+    forms: [form("clip-audio", { clipId: targetClip, audio: audioPatch.describe("Mix patch") })],
+    refusals: {
+      clip_audio_unsupported: "write the id of a video or sound clip",
+      clip_audio_gain_invalid: (low: number, high: number) => `write gainDb from ${low} to ${high}`,
+      clip_audio_fade_invalid: (most: number) => `write at most ${most} frames`,
+      clip_audio_fade_overlap: (most: number) => `make fadeInFrames plus fadeOutFrames at most ${most}`,
+    },
+  },
+  "clip-framing": {
+    tools: ["set_clip_properties"],
+    forms: [form("clip-framing", { clipId: targetClip, framing: framingPatchSchema.describe("View patch") })],
+    refusals: { clip_framing_unsupported: "write the id of a picture", clip_framing_invalid: "write fit, scale, offsetX or offsetY within their limits" },
+  },
+} as const satisfies Record<string, OperationRow>;
+
+type Rows = typeof TIMELINE_OPERATIONS;
+type Together<T> = (T extends unknown ? (each: T) => void : never) extends (all: infer A) => void ? A : never;
+/** 同一个码写在两行里，下一步也得一样，否则编译不过。 */
+type Refusals = typeof COMMON_REFUSALS & Together<Rows[keyof Rows]["refusals"]>;
+export type RefusalCode = keyof Refusals;
+export type RefusalFacts<C extends RefusalCode> = Refusals[C] extends (...facts: infer F) => string ? F : [];
+const NEXT_STEPS: Record<string, NextStep> = Object.assign({}, COMMON_REFUSALS, ...Object.values(TIMELINE_OPERATIONS).map(({ refusals }) => refusals));
+export const TIMELINE_REFUSAL_CODES: readonly string[] = Object.keys(NEXT_STEPS);
+/** 拒绝的整句：事实，加上表里那句下一步。 */
+export const refusalText = <C extends RefusalCode>(code: C, fact: string, ...facts: RefusalFacts<C>): string => {
+  const step = NEXT_STEPS[code];
+  return `${fact}. Next: ${typeof step === "function" ? step(...facts as never[]) : step}`;
+};
+
+type Peeled<S> = S extends z.ZodOptional<infer I> | z.ZodEffects<infer I> ? Peeled<I> : S extends z.ZodObject<infer F> ? F : never;
+/** 一份 schema 里的字段：选填、附加条件这几层壳剥掉。 */
+export const shapeOf = <S extends z.ZodTypeAny>(schema: S): Peeled<S> => {
+  let at: z.ZodTypeAny = schema;
+  while (!(at instanceof z.ZodObject)) at = at instanceof z.ZodEffects ? at.innerType() : (at as z.ZodOptional<z.ZodTypeAny>).unwrap();
+  return at.shape as Peeled<S>;
+};
+type ModelOperationSchema = Rows[keyof Rows]["forms"][number];
+const EVERY_FORM = Object.values(TIMELINE_OPERATIONS).flatMap(({ forms }): readonly z.ZodTypeAny[] => forms);
+/** 给外部客户端看的参数说明，从上面那张表按行序拼出来。应用内的看 `timelineTools.ts`。 */
+export const timelineOperationSchema = z.union(EVERY_FORM as unknown as [ModelOperationSchema, ModelOperationSchema, ...ModelOperationSchema[]]);
+/** 每种操作必填哪几项。对外的参数表把所有操作摊平成一张，看不出来，靠这一行说。几种填法用 or 连，要的一样的操作写在一起。 */
+const requiredByKind = new Map<string, string>();
+for (const form of EVERY_FORM) {
+  const { kind, action, ...fields } = shapeOf(form) as Record<string, z.ZodTypeAny>;
+  const name = [kind, action].flatMap((field) => field instanceof z.ZodEnum ? field.options.join("/") : []).join(" ");
+  const required = Object.keys(fields).filter((field) => !fields[field].isOptional()).join(", ");
+  requiredByKind.set(name, requiredByKind.has(name) ? `${requiredByKind.get(name)} or ${required}` : required);
+}
+const kindsByRequired = new Map<string, Map<string, string[]>>();
+for (const [name, required] of requiredByKind) {
+  const [kind, ...actions] = name.split(" ");
+  const kinds = kindsByRequired.get(required) ?? new Map<string, string[]>();
+  kindsByRequired.set(required, kinds.set(kind, [...kinds.get(kind) ?? [], ...actions]));
+}
+const kindNames = (kinds: ReadonlyMap<string, readonly string[]>) => [...kinds].map(([kind, actions]) => [kind, actions.join("/")].filter(Boolean).join(" ")).join(", ");
+export const timelineOperationRequirements = `Needs: ${[...kindsByRequired].map(([required, kinds]) => `${kindNames(kinds)}: ${required}`).join("; ")}`;
 export type ModelTimelineOperation = z.infer<ModelOperationSchema>;

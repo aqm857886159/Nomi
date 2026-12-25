@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { parseArgs } from 'node:util'
-import { allowReuse, cacheSample, gate, models, seed, selectModels, tasks, workMode } from './fixture.mjs'
+import { cacheSample, gate, models, seed, selectModels, tasks, timelineTools, workMode } from './fixture.mjs'
 import { cutOff, firstTry, score } from './score.mjs'
 import { markdown, processFacts, summarize, exitCode } from './summary.mjs'
 import { expectedBucket, rehearse } from './rehearsal.mjs'
@@ -56,7 +56,7 @@ if (!dry) {
   rates = rehearsal ? { date: new Date().toISOString().slice(0, 10), ...Object.fromEntries(selected.map(m => [m.provider + '/' + m.modelKey, { input: .1, output: .1, cacheRead: .01 }])) }
     : read(values.rates)
   const paid = await import('../../tests/ux/_paidRun.mjs')
-  paid.assertPaidBuildReady(root, { markers: ['edit_timeline', 'read_timeline'] })
+  paid.assertPaidBuildReady(root, { markers: [...timelineTools, 'read_timeline'] })
   guard = paid.assertPaidRunAllowed('agent-editing/run.mjs')
 }
 const source = dry ? (values.ui ? 'loopback' : 'fixture') : rehearsal ? 'rehearsal' : 'live'
@@ -65,7 +65,7 @@ const out = path.join(root, 'artifacts/agent-editing')
 fs.mkdirSync(out, { recursive: true })
 const dir = fs.mkdtempSync(path.join(out, source + '-' + stage + '-'))
 const file = path.join(dir, 'report.json')
-const report = { sha, source, stage, workMode, models: sample ? cacheSample : models, allowReuse, ledger, rows: [], complete: false,
+const report = { sha, source, stage, workMode, models: sample ? cacheSample : models, ledger, rows: [], complete: false,
   approvalFinding: 'Confirmation cards are recorded, never scored. The runner only clicks allow-once.',
   rateDate: rates?.date }
 const persist = () => fs.writeFileSync(file, JSON.stringify(report, null, 2))
@@ -90,7 +90,7 @@ try {
           simulatedClicks: desktop ? undefined : evidence.clicks, receipt: evidence.receipt,
           receiptKind: evidence.receiptKind, receiptOperationId: evidence.receiptOperationId })
         kept = evidence
-        trial.process = processFacts(evidence.calls)
+        trial.process = processFacts(evidence.calls, id)
         console.log(model ? named(model) : 'offline', mode, id, result.bucket ?? 'PASS', result.why ?? '', trial.spent + ' micro-USD')
         if (!desktop && result.bucket !== expectedBucket(id)) throw Error('Unexpected fixture outcome for ' + id)
         if (stage === 'smoke' && !sample && id === 'T02' && !result.passed) throw Error('Trim control failed, stop before next trial')
@@ -100,7 +100,7 @@ try {
         cutOff(trial, error.message)
         if (stage === 'smoke' || !['Agent turn timed out', 'single_cap_exceeded'].includes(error.message)) throw error
         kept = { before: project.payload, calls: error.calls ?? null, error: error.message }
-        if (error.calls) trial.process = processFacts(error.calls)
+        if (error.calls) trial.process = processFacts(error.calls, id)
         console.log(named(model), mode, id, trial.bucket, error.message, trial.spent + ' micro-USD')
       } finally {
         try { retire({ tempRoot, trial, evidence: kept, save }) }

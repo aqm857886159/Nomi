@@ -1,0 +1,130 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-24-handed-over-budget-completeness",
+  "problem_type": "Incomplete or incomparable child budgets presented as a complete batch total",
+  "symptom": "A handed-over batch returned a numeric authorized and actual total even with an unreadable child or a different currency.",
+  "direct_cause": "The shared aggregation summed the readable subset and labeled it with the first currency.",
+  "class_root": "The aggregate had no completeness and currency invariant.",
+  "affected_population": [
+    "Creators and external agents monitoring handed-over batches"
+  ],
+  "scope_paths": [
+    "electron/shared/productionGenerationPresentation.ts",
+    "electron/capabilityCore/generationDispatcher.ts"
+  ],
+  "entry_points": [
+    "nomi_read target run",
+    "nomi_read target operation"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "Child Run membership and budget facts are Nomi domain contracts.",
+  "invariants": [
+    "Only aggregate when every handover has a readable child budget in the same currency. Unknown totals are null. Complete same-currency budgets still report their actual sum."
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/shared/productionGenerationPresentation.ts",
+    "tests": [
+      "electron/capabilityCore/handedOverBatchProgress.test.ts"
+    ]
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2027-01-24",
+  "doors": [
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/generationGateProjections.ts",
+      "symbol": "projectHandedOverBatchProgress"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/productionRunProjections.ts",
+      "symbol": "projectHandedOverBatchProgress"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/generationDispatcher.ts",
+      "symbol": "readProjection"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/productionGenerationPresentation.ts",
+      "symbol": "knownRunBudget"
+    }
+  ],
+  "door_reduction": {
+    "before": 4,
+    "after": 4,
+    "why_not": "Run status and operation planning are distinct reader entry points sharing one aggregate."
+  },
+  "generality_proof": "The aggregate checks cardinality and currency before either sum, regardless of which reader invokes it.",
+  "shared_boundaries": [
+    {
+      "path": "electron/shared/productionGenerationPresentation.ts",
+      "symbol": "projectHandedOverBatchProgress",
+      "responsibility": "Compute comparable complete child budget totals from the handover ledger."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/capabilityCore/generationGateProjections.ts",
+      "entry_point": "projectHandedOverBatchProgress",
+      "disposition": "enforced",
+      "evidence": "Delegates budget computation to projectHandedOverBatchProgress."
+    },
+    {
+      "path": "electron/productionRun/productionRunProjections.ts",
+      "entry_point": "projectHandedOverBatchProgress",
+      "disposition": "enforced",
+      "evidence": "Delegates budget computation to projectHandedOverBatchProgress."
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Any partial child read or mixed-currency batch can recreate the same false total.",
+    "same_class_scan": [
+      "node scripts/door-map.mjs projectHandedOverBatchProgress",
+      "rg childBudgets electron/shared/productionGenerationPresentation.ts"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "electron/shared/productionGenerationPresentation.ts",
+    "invariant": "A numeric sum requires complete same-currency child facts.",
+    "failure_mode": "Both authorized and actual remain null when facts are incomplete or incomparable.",
+    "exception_policy": "none",
+    "strategy": "Check expected handover count and currency in the shared aggregation before summing. Remove redundant status ternary.",
+    "artifacts": [
+      "electron/shared/productionGenerationPresentation.ts",
+      "electron/capabilityCore/generationDispatcher.ts"
+    ]
+  },
+  "regression_tests": [
+    "electron/capabilityCore/handedOverBatchProgress.test.ts"
+  ],
+  "class_regression_tests": [
+    "electron/capabilityCore/handedOverBatchProgress.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "electron/capabilityCore/generationDispatcher.ts"
+    ],
+    "rationale": "Remove dead batch terminal ternary; batch state is already handled by the preceding branch."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "Pure domain aggregation uses existing Run budget facts.",
+    "exit_criteria": []
+  },
+  "migration": "No stored data change. Both read projections enforce completeness for existing handovers.",
+  "residual_risks": [
+    "Actual provider billing settlement remains unknown until the child ledger records it. No paid provider calls performed."
+  ],
+  "context": {
+    "kind": "not-context-related",
+    "evidence": "Aggregation misrepresented incomplete and mixed-currency facts at the single owner."
+  }
+}

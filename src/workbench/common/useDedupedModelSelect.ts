@@ -5,9 +5,10 @@
 //   ② 供应商下拉：仅当选中模型有多家可用时出现，让用户锁定某家（写该家 value）。
 // 节点仍存 (vendor, modelKey)，生成路径与失败换家逻辑不变 —— 去重纯发生在选择层。
 import React from 'react'
-import { IconEyeOff } from '@tabler/icons-react'
+import { IconChevronRight } from '@tabler/icons-react'
 import type { ModelOption } from '../../config/models'
 import type { NomiSelectOption } from '../../design'
+import type { NomiSelectProps } from '../../design/NomiSelect'
 import i18n from '../../i18n'
 import { dedupeModelOptions, pickImplicitVendorMatch, providerConnectionSuffixes, sortModelProviders, modelCatalogLifecycle, type DedupedModel } from '../../config/modelIdentity'
 import { partitionByModelBoxPreference, rememberedProviderIndex, rememberedVendorFor } from '../../config/modelBoxPreference'
@@ -114,33 +115,27 @@ function isModelAiling(model: DedupedModel, isAiling: AilingProbe): boolean {
 export const CONNECT_VENDOR_OPTION_VALUE = '\u0000nomi-connect-vendor'
 
 /**
- * 模型框底部那一行「隐藏模型」。
- *
- * 治的是 09-11 群反馈第二条「减少模型怎么操作」：能力（Model.enabled）一直都在，
- * 但用户想整理模型的那一刻人在画布的模型下拉里，而那里**一个入口都没有**——要整理得离开画布、
- * 去设置里翻四五层。这一行把入口放在他人所在的地方。
- *
- * 刻意**不**在下拉里就地改可见性：隐藏与删除必须留在同一个家里，用户才不会在两处各学一套；
- * 那个家就是设置里的模型列表，图标（眼睛）与措辞（显示 / 隐藏）与这里逐字相同。
- * 这条也是全仓所有模型框共用的同一份实现（节点 / 镜卡 / 批量），不各写一份（B7 的「三处心智不一」）。
+ * 节点、列表和分镜共用同一入口。下拉只展开折叠行，显隐与排序由设置里的整理页负责。
+ * 即使所有模型都已隐藏，也要保留找回入口。
  */
 export function modelVisibilityFooterAction(
   { hiddenCount, rows }: Pick<ModelMenu, 'hiddenCount' | 'rows'>,
-): { label: string; icon: React.ReactNode; onSelect: () => void } | undefined {
-  // 一家都没接入（菜单只有「去接入」那一行）、也没藏过：没有可藏的模型，这一行只是噪音（2026-11-14）。
+): NomiSelectProps['footerAction'] {
   if (rows.size === 0 && hiddenCount === 0) return undefined
+  const manage = i18n.t('generationCommon.parameters.manageModels')
   return {
-    // 「隐藏模型 N」：N = 创作者自己藏起来的行数；一个都没藏就只写「隐藏模型」（不无缘无故多一个 0）。
-    // 以前「已隐藏 N 个 · 在设置里找回」是另一行脚注——同一件事两行字，并成这一行。
-    label: hiddenCount > 0 ? i18n.t('generationCommon.parameters.hiddenModels', { count: hiddenCount }) : i18n.t('onboardingProviders.modelControls.manageVisibility'),
-    icon: React.createElement(IconEyeOff, { size: 13, stroke: 1.8, 'aria-hidden': true }),
+    boardAnchor: 'picker.hidden-footer',
+    label: hiddenCount > 0
+      ? `${manage} ${i18n.t('generationCommon.parameters.hiddenModelCount', { count: hiddenCount })}`
+      : manage,
+    trailingIcon: React.createElement(IconChevronRight, { size: 14, stroke: 1.6, 'aria-hidden': true }),
     onSelect: openModelVisibilitySettings,
   }
 }
 
 function openModelVisibilitySettings(): void {
   if (typeof window !== 'undefined') {
-    window.dispatchEvent(new CustomEvent('nomi-open-settings', { detail: { tab: 'models' } }))
+    window.dispatchEvent(new CustomEvent('nomi-open-settings', { detail: { tab: 'ai', section: 'model-box-subpage' } }))
   }
 }
 
@@ -205,7 +200,7 @@ type ModelMenuRow = Readonly<{ key: string; model: DedupedModel; variant?: MenuV
 type ModelMenu = Readonly<{
   options: NomiSelectOption[]
   rows: ReadonlyMap<string, ModelMenuRow>
-  /** 创作者自己藏起来的行数（底部「隐藏模型 N」的 N）。 */
+  /** 创作者自己藏起来的模型数，不含默认折叠的行。 */
   hiddenCount: number
 }>
 
@@ -424,7 +419,7 @@ export interface DedupedModelSelectView {
   onProviderPick: (addressValue: string) => void
   /** 当前选中的去重模型（供上层取档案/变体等）。 */
   selectedModel: DedupedModel | null
-  /** 模型框底部那一行「隐藏模型 N」（没有可藏的模型时没有）。 */
+  /** 模型框底部的显示与排序入口。 */
   visibilityFooter: ReturnType<typeof modelVisibilityFooterAction>
 }
 

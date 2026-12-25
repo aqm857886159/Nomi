@@ -1,7 +1,7 @@
 import { desktopT } from "../desktopStrings";
 import { sanitizeCapabilityErrorText, toolField } from "../shared/agentCapabilities/capabilityErrorProjection";
 import { safeNomiDeepLink } from "./mcpToolResultsArtifact";
-import { publicDirectionCandidates } from "./mcpOperationResult";
+import { publicDirectionCandidates, safeArtifactPreviewUrl } from "./mcpOperationResult";
 import type { ProductionDirectionCandidate } from "../productionRun/productionRunTypes";
 import {
   echoLine,
@@ -173,8 +173,8 @@ export function buildRunReadOutcome(
       budgetLine ? `  ${budgetLine}` : null,
       ...(batchLines ? batchLines.details.map((line) => `  ${line}`) : []),
       trustLevel !== "key_confirm" ? `  ${desktopT("run.trust", {}, ctx.locale)}：${trustLabel(ctx, trustLevel)}` : null,
-      preview.url
-        ? `${desktopT("run.latestPreview", {}, ctx.locale)} ${str(preview.url)}（${str(preview.expiresAt) || desktopT("run.expiring", {}, ctx.locale)}）`
+      safeArtifactPreviewUrl(preview.url)
+        ? `${desktopT("run.latestPreview", {}, ctx.locale)} ${safeArtifactPreviewUrl(preview.url)}（${str(preview.expiresAt) || desktopT("run.expiring", {}, ctx.locale)}）`
         : null,
       ...candidateLines,
       ...sampleLines,
@@ -198,7 +198,7 @@ export function buildRunReadOutcome(
       ...(batchProgress ? { batchProgress, readyNodeIds: batchProgress.readyNodeIds } : {}),
       ...(stopDetails.stoppedShots ? { stoppedShots: stopDetails.stoppedShots } : {}),
       budget: { authorized: budget.authorized ?? null, actual: budget.actual ?? null },
-      latestPreviewUrl: str(preview.url) || null,
+      latestPreviewUrl: safeArtifactPreviewUrl(preview.url) || null,
       ...(direction && direction.candidates.length
         ? { directionGateId: direction.gateId, directionCandidates: direction.candidates }
         : {}),
@@ -264,8 +264,8 @@ export function buildArtifactSummaryOutcome(
     [
       `[Nomi] ${str(value.kind) || "artifact"} · ${str(value.status) || "unknown"} · ${str(value.artifactId)}`,
       nomiUri ? `${desktopT("run.artifact", {}, ctx.locale)} ${nomiUri}` : null,
-      preview.url
-        ? `${desktopT("operation.preview", {}, ctx.locale)} ${str(preview.url)}（${str(preview.expiresAt) || desktopT("run.expiring", {}, ctx.locale)}）`
+      safeArtifactPreviewUrl(preview.url)
+        ? `${desktopT("operation.preview", {}, ctx.locale)} ${safeArtifactPreviewUrl(preview.url)}（${str(preview.expiresAt) || desktopT("run.expiring", {}, ctx.locale)}）`
         : null,
     ]
       .filter(Boolean)
@@ -278,7 +278,7 @@ export function buildArtifactSummaryOutcome(
       projectId: scope.projectId,
       artifactId: str(value.artifactId),
       artifactKind: str(value.kind) || null,
-      previewUrl: str(preview.url) || null,
+      previewUrl: safeArtifactPreviewUrl(preview.url) || null,
       nomiUri: nomiUri || null,
       nextActions: ["open_in_nomi"],
       openInNomi: artifactOpenInNomi || null,

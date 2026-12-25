@@ -134,7 +134,7 @@ if (offenders.length > 0) {
   console.error(`✖ ${offenders.length} 处技能正文与注册表对不上（动词或时间轴操作不存在 / 复述了工具性质 / 给字段规定了收不下的值 / 教了模型面没有的字段名）：`)
   for (const offender of offenders) console.error(`  ${offender}`)
   console.error('')
-  console.error('  [verb] 核对动词注册表和 MCP 工具名。[edit_timeline] 核对编辑计划的 kind，缺少镜头时请用户先添加。')
+  console.error('  [verb] 核对动词注册表和 MCP 工具名。[operation] 核对 nomi_timeline_edit 编辑计划的 kind，操作表在 electron/shared/timeline/timelineOperations.ts。')
   console.error('  读/写、要不要先问用户、花不花钱、可不可逆——这四件事住在 CapabilityContract 上，')
   console.error('  并且已经由 verbConsequence(effect, nextAction) 派生成模型读到的后果句')
   console.error('  （electron/shared/agentCapabilities/verbDeclaration.ts:140，全仓只此一份）。')

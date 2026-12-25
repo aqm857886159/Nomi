@@ -15,8 +15,9 @@ import {
   readGenerationCanvasSnapshot,
   type CreateGenerationNodeToolInput,
 } from './generationCanvasTools'
-import { plannedNodeIdentity } from '../../../../electron/shared/agentCapabilities/canvasWrite'
 import { listAvailableModelsForAgent } from './availableModels'
+import { plannedNameOrRefuse, resolvePlanModelNames } from './planModelNames'
+import { isAgentConfigurableModel } from '../../../../electron/shared/agentCapabilities/availableModels'
 import { getVendorPreference } from '../../api/vendorPreferenceApi'
 import { buildModelEntryIndex, buildPlannedNodeMeta } from './plannedNodeMeta'
 import { indexMaterializedNodes, materializationKey, readNodeInputStamp } from './materializationStamp'
@@ -24,7 +25,6 @@ import { withCanvasGestureContext, type CanvasGestureContext } from '../events/c
 import { layoutPlannedNodes, layoutStoryboardNodes } from './trajectoryLayout'
 import { resolveNodeVisualSize } from '../nodes/nodeSizing'
 import { placeBlockInVisibleArea } from '../store/canvasVisibleArea'
-import { arrangeStoryboardToTimeline } from './sendStoryboardToTimeline'
 import { parseStoryboardPlan } from './storyboardPlanSchema'
 import { withDefaultStoryboardAspect, type StoryboardPlan } from './storyboardPlan'
 import { selectCompositionAspectRatio } from '../../timeline/composition'
@@ -232,7 +232,7 @@ export function parseCameraMoveSpec(record: Record<string, unknown>): {
  */
 function throwIfPlanNotWritable(plan: StoryboardPlan): void {
   const issues = storyboardPlanIssues(plan)
-  if (issues.length) throw new SurfacePortWireError('capability_input_invalid', undefined, issues.map((issue) => `${issue.path} ${issue.problem}`).join('; '))
+  if (issues.length) throw new SurfacePortWireError({ code: 'capability_input_invalid', fields: issues.map((issue) => `${issue.path} ${issue.problem}`).join('; ') })
 }
 
 export async function applyCanvasToolCall(
@@ -288,18 +288,19 @@ export async function applyCanvasToolCall(
     }
     // 同上：已按同一个 schema 校验过，`operation === 'patch_shots'` 由上面的分支条件保证。
     const preview = previewStoryboardPatchShots(targetDesign.plan, record as StoryboardPatchShotsInput)
+    const nextPlan = await resolvePlanModelNames(preview.nextPlan, targetDesign.plan)
     const targetStoryboardId = storyboardId
       ?? store.activeStoryboardId
       ?? store.storyboardDesignsByDocumentId[targetDocumentId]?.[0]?.id
     const updatedDesign = inCtx(() => store.setStoryboardPlan(
-      preview.nextPlan,
+      nextPlan,
       targetDocumentId,
       targetStoryboardId,
       true,
       false,
     ))
     if (!updatedDesign) {
-      throwIfPlanNotWritable(preview.nextPlan)
+      throwIfPlanNotWritable(nextPlan)
       throw Object.assign(new Error('The target storyboard plan no longer exists. No edits were applied.'), { code: 'capability_target_stale' })
     }
     return {
@@ -323,9 +324,9 @@ export async function applyCanvasToolCall(
     const canvasGeneration = getUndoJournalGeneration()
     // The command discriminator belongs to this boundary, not author content.
     const { operation: _operation, ...authorPlan } = record
-    const parsedPlan = parseStoryboardPlan(authorPlan)
+    const parsedPlan = await resolvePlanModelNames(parseStoryboardPlan(authorPlan), sourceDesign?.plan)
     const plan = hasRealCharacterReferences(parsedPlan)
-      ? normalizeStoryboardAnchorDefaults(parsedPlan, await listAvailableModelsForAgent(), (await getVendorPreference()).orderedVendorKeys)
+      ? normalizeStoryboardAnchorDefaults(parsedPlan, (await listAvailableModelsForAgent()).filter(isAgentConfigurableModel), (await getVendorPreference()).orderedVendorKeys)
       : parsedPlan
     const store = useWorkbenchStore.getState()
     const currentDocument = store.workbenchDocuments.find(document => document.id === targetDocumentId)
@@ -369,8 +370,8 @@ export async function applyCanvasToolCall(
     // materialization already carries catalog keys and uses the same metadata builder.
     const needsModels = nodes.some(node => typeof node?.model === 'string' || typeof node?.modelKey === 'string')
     const models = needsModels ? await listAvailableModelsForAgent() : []
-    const requested = nodes.map(node => typeof node?.model === 'string'
-      ? { ...node, ...plannedNodeIdentity(models, node.model) } : node)
+    const requested = nodes.map((node, index) => typeof node?.model === 'string'
+      ? { ...node, ...plannedNameOrRefuse(models.filter(isAgentConfigurableModel), node.model, undefined, `nodes.${index}.model`), ...(node.modeId && { modeId: node.modeId }) } : node)
     const entryByKey = buildModelEntryIndex(models, needsModels ? (await getVendorPreference()).orderedVendorKeys : [])
     if (assertTargetCurrent) await assertTargetCurrent()
     assertWritable()
@@ -462,7 +463,7 @@ export async function applyCanvasToolCall(
       })
       assertWritable()
       if (!delivered.ok) {
-        throw new SurfacePortWireError(delivered.failure.code, delivered.failure.reason)
+        throw new SurfacePortWireError(delivered.failure)
       }
       artifactUrlByInputIndex.set(index, { fileType, url: delivered.url })
     }
@@ -710,29 +711,6 @@ export async function applyCanvasToolCall(
       : []
     const deleted = inCtx(() => generationCanvasTools.delete_nodes(nodeIds))
     return { deletedNodeIds: deleted }
-  }
-
-  if (operation === 'arrange_storyboard_to_timeline') {
-    // 排序/选片全在纯函数(planStoryboardTimeline)里——LLM 只触发,顺序按 shotIndex 镜序确定。
-    // 不走 inCtx 手势上下文(那是画布事件域);时间轴变更是 workbenchStore 的事。
-    const rawIds = Array.isArray(record.nodeIds)
-      ? record.nodeIds.map((id) => resolveNodeId(String(id || '').trim())).filter(Boolean)
-      : undefined
-    const result = await arrangeStoryboardToTimeline({
-      ...(rawIds && rawIds.length ? { nodeIds: rawIds } : {}),
-      assertCanApply: assertWritable,
-    })
-    if (result.scopeError) throw new Error(result.scopeError)
-    if (!result.ok && result.total === 0) {
-      throw new Error('No shots to arrange. Provide a generated video or a placeholder keyframe.')
-    }
-    return {
-      arranged: result.sent.length,
-      total: result.total,
-      // 回报每镜落点(role: video/placeholder/still),供 LLM 向用户复述"镜N用视频/用关键帧占位"。
-      placed: result.sent.map((item) => ({ nodeId: item.nodeId, role: item.role, startFrame: item.startFrame })),
-      ...(result.skipped.length ? { skipped: result.skipped } : {}),
-    }
   }
 
   if (operation === 'tidy_canvas') {

@@ -75,6 +75,18 @@ describe("recoverAcceptedTask", () => {
     expect(importRemoteAsset).toHaveBeenCalledTimes(1);
   });
 
+  it("does not offer remote recovery for a synthetic id, even with a tagged video diagnostic", async () => {
+    const failure = generatedMediaValidationError("incomplete_video", "video");
+    importRemoteAsset.mockRejectedValueOnce(failure);
+    const url = "https://cdn.example/clip.mp4";
+    const receipt = syncReceipt(url);
+    const result = await recoverAcceptedTask({
+      ...receipt, source: "assets", model: { ...receipt.model, kind: "video" }, rawAcceptance: [url],
+    }, { ...request, kind: "text_to_video" });
+    expect(result).toMatchObject({ status: "failed", id: receipt.taskId, error: failure.message });
+    expect(result.errorCode).toBeUndefined();
+  });
+
   it("still throws transient download failures so polling can retry recovery without re-submitting a paid order", async () => {
     importRemoteAsset.mockRejectedValueOnce(new Error("download interrupted"));
 

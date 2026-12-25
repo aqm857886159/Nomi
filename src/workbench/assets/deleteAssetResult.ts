@@ -1,10 +1,11 @@
 import { rollbackAppliedPatches, serializeProjectDeletion } from './assetResultMutation'
 import { trashProjectFiles } from './assetFileDeletion'
+import { getDesktopBridge } from '../../desktop/bridge'
 import { logRendererError } from '../../desktop/rendererLog'
-import { readLocalProjectAsync, saveLocalProject } from '../library/localProjectStore'
+import { readLocalProjectAsync } from '../library/localProjectStore'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { persistActiveWorkbenchProjectNow } from '../project/workbenchProjectSession'
-import { applyAssetResultDeletion, countRemovedResults, planAssetDeletion, type ProjectFileTarget, type AssetDeletionRequest } from './assetResultDeletion'
+import { countRemovedResults, planAssetDeletion, type ProjectFileTarget, type AssetDeletionRequest } from './assetResultDeletion'
 import { isProjectExecutionContextCurrent, type ProjectExecutionContext } from '../project/projectCanvasReadSurface'
 import {
   dropUndoBarriersAfter,
@@ -114,13 +115,10 @@ async function deleteAssetResultUnlocked(
   const plan = planAssetDeletion(asset, { projectId, ...closedProjectLivenessContent(project.payload, saved) })
   if (plan.file?.fate === 'keep') outcome.keptInUseCount = 1
   if (plan.matches.length > 0) {
-    await saveLocalProject(projectId, {
-      ...project.payload,
-      generationCanvas: {
-        ...project.payload.generationCanvas,
-        nodes: applyAssetResultDeletion(project.payload.generationCanvas.nodes, plan.matches),
-      },
-    })
+    // 只改这几个节点、由主进程记进日志：整份存回去不进日志，上次断开留下的尾巴会把删掉的图又放回来。
+    const applyPatch = getDesktopBridge()?.projects.applyCanvasNodePatch
+    if (!applyPatch) throw new Error('project_canvas_write_port_unavailable')
+    for (const { nodeId, patch } of plan.matches) await applyPatch({ projectId, nodeId, patch })
     outcome.removedResultCount = countRemovedResults(plan.matches)
   }
   return plan.file?.fate === 'trash' ? { ...outcome, ...await trashProjectFile(plan.file.target) } : outcome

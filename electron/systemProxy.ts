@@ -6,12 +6,7 @@
  */
 import { URL } from "node:url";
 import type { Session } from "electron";
-import {
-  Dispatcher,
-  Agent,
-  Pool,
-  ProxyAgent,
-} from "undici";
+import { Dispatcher, Agent, Pool, ProxyAgent } from "undici";
 import { isPrivateHost } from "./networkHostPolicy";
 import { coarseAddressLabel, lastOutboundEnvironment } from "./networkOutboundPolicy";
 import { createSocksDispatcher, parseSocksProxyUrl } from "./socksDispatcher";
@@ -284,10 +279,7 @@ export function parseEnvProxy(env: NodeJS.ProcessEnv): ProxyResolution {
  * 取第一条非 DIRECT 项。PROXY/HTTPS → http(s)；SOCKS/SOCKS5 → socks。
  */
 export function parseResolveProxyString(result: string): ProxyResolution {
-  const entries = result
-    .split(";")
-    .map((s) => s.trim())
-    .filter(Boolean);
+  const entries = result.split(";").map((s) => s.trim()).filter(Boolean);
   for (const entry of entries) {
     if (/^DIRECT$/i.test(entry)) continue;
     const [type, hostPort] = entry.split(/\s+/);
@@ -326,12 +318,7 @@ export async function resolveProxy(session: Session, prefs: ProxyPrefs = FOLLOW_
  * 避免把本地模型服务器（127.0.0.1 / localhost）也代理掉。
  */
 export class SelectiveProxyDispatcher extends Dispatcher {
-  constructor(
-    private readonly proxy: Dispatcher,
-    private readonly direct: Dispatcher,
-  ) {
-    super();
-  }
+  constructor(private readonly proxy: Dispatcher, private readonly direct: Dispatcher) { super(); }
 
   private bypass(origin: unknown): boolean {
     return isPrivateTarget(origin);

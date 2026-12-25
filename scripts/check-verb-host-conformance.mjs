@@ -68,7 +68,7 @@ const { VERB_DECLARATIONS } = await load('electron/shared/agentCapabilities/verb
 const { CAPABILITY_CONTRACTS } = await load('electron/shared/agentCapabilities/registry.ts')
 const { toPublishedJsonSchema } = await load('electron/shared/agentCapabilities/modelVisibleJsonSchema.ts')
 const { toSemanticInput, toModelFacingToolSpec } = await load('electron/shared/agentCapabilities/modelFacingTools.ts')
-const { verbToTransportCall, exportJobTransportCall } = await load('electron/agentLane/laneVerbTransport.ts')
+const { verbToTransportCall, withTimelineHost, exportJobTransportCall } = await load('electron/agentLane/laneVerbTransport.ts')
 const { modelHandleOf } = await load('electron/shared/agentCapabilities/modelHandle.ts')
 const { generationPlanInputSchema, generationStatusInputSchema } = await load('electron/shared/agentCapabilities/generationPlanSchemas.ts')
 const { GENERATION_METHODS } = await load('electron/shared/agentCapabilities/generation.ts')
@@ -97,6 +97,9 @@ const TRANSLATOR_CONSUMED = {
   'stage_shot/staging': '包裹对象摊平进 create_staging_reference 的字段',
   'stage_shot/cameraMove': '包裹对象摊平进 create_camera_move 的字段',
   'make_artifact/fileType': '折进 artifact.fileType（节点内部结构），值仍在 payload 里',
+  // 探针拿到的类型总是第一个枚举值 cut；别的类型和长度到没到，`timelineTools.test.ts` 用真内核逐个查。
+  'set_transitions/items[].type': 'cut 就是「去掉转场」：折成 transition 的 action:remove，其余类型原样下传',
+  'set_transitions/items[].durationFrames': '去掉转场没有长度；其余类型原样下传',
 }
 
 /** 每个 lane 的宿主桥 = 各传输适配器**真正调用的那个函数**，不是另写一份校验。 */
@@ -295,11 +298,15 @@ function checkCall(verb, spec, contract, label, args) {
   }
   let translated
   if (transported) {
-    translated = transported.call.args
+    // 时间轴那条还差版本和最近一次改动，由开着的那条对话补；这里补的是同一个函数、两个占位的值。
+    const call = transported.lane === 'timeline'
+      ? withTimelineHost(transported.call, { revision: 'gate-revision', lastChange: () => 'timeline:v1:gate-change' })
+      : transported.call
+    translated = call.args
     try {
-      hostBridge(transported.lane, transported.call.toolName, transported.call.args)
+      hostBridge(transported.lane, call.toolName, call.args)
     } catch (error) {
-      problems.push(`${label} → ${transported.lane}/${transported.call.toolName} 被宿主拒收：${error.message}\n        载荷 ${JSON.stringify(translated)}`)
+      problems.push(`${label} → ${transported.lane}/${call.toolName} 被宿主拒收：${error.message}\n        载荷 ${JSON.stringify(translated)}`)
     }
     if (verb.name === 'check_job' || verb.name === 'cancel_job') {
       const other = exportJobTransportCall({ toolCallId: 'gate-1', toolName: verb.name, args })
@@ -400,9 +407,12 @@ function checkVerb(verb) {
   const spec = toModelFacingToolSpec(verb)
   const published = toPublishedJsonSchema(verb.schema)
   const cases = []
-  const minimal = instanceFor(published, true)
-  if (verb.schema.safeParse(minimal).success) cases.push({ label: 'R1 最小实例', args: verb.schema.parse(minimal) })
   const seeds = (verb.examples ?? []).filter((example) => verb.schema.safeParse(example.arguments).success)
+  const required = instanceFor(published, true)
+  // 「几项里至少写一项」的动词，只填必填过不了它自己的 refine，又没有示例可借：逐项补一项，过得了的每一份都是它的最小实例。
+  const minimals = verb.schema.safeParse(required).success || seeds.length ? [required] : fieldProbes(verb, published, required).map(({ args }) => args)
+  const minimal = minimals[0] ?? required
+  for (const args of minimals) if (verb.schema.safeParse(args).success) cases.push({ label: 'R1 最小实例', args: verb.schema.parse(args) })
   for (const [index, example] of seeds.entries()) {
     cases.push({ label: `R2 字段填满 · 示例#${index + 1}`, args: verb.schema.parse(saturate(example.arguments, published, verb.schema)) })
   }
@@ -443,7 +453,7 @@ function checkVerb(verb) {
       const kept = leafValues(outcome.translated)
       for (const [field, value] of Object.entries(isRecord(item.args) ? item.args : {})) {
         if (TRANSLATOR_CONSUMED[`${verb.name}/${field}`]) continue
-        const missing = [...leafValues(value)].filter((leaf) => !kept.has(leaf))
+        const missing = [...leafPaths(value, [field])].filter(([leaf, path]) => !kept.has(leaf) && !TRANSLATOR_CONSUMED[`${verb.name}/${path}`]).map(([leaf]) => leaf)
         if (!missing.length) continue
         problems.push(`R1b 必填字段：字段 "${field}" 被翻译层静默丢掉（丢了 ${missing.slice(0, 3).join(', ')}）`
           + '\n        → 要么把它传下去，要么在 TRANSLATOR_CONSUMED 里按这个路径具名登记并写清它被谁吃掉了')

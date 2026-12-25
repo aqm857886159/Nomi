@@ -90,10 +90,6 @@ export function summarizeToolCall(toolName: string, args: unknown): string {
   if (toolName === 'read_canvas_state') {
     return tt('readCanvasState')
   }
-  if (toolName === 'arrange_storyboard_to_timeline') {
-    const ids = Array.isArray(record.nodeIds) ? record.nodeIds : []
-    return ids.length ? tt('arrangeTimeline', { count: ids.length }) : tt('arrangeTimelineAll')
-  }
   if (toolName === 'tidy_canvas') {
     const target =
       typeof record.categoryId === 'string' && record.categoryId

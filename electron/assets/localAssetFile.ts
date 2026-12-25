@@ -1,80 +1,81 @@
 // nomi-local 素材的文件侧读取 + 上传通道(从 runtime.ts 抽出 —— 规则 12 巨壳净减)。
 // R1 用:把本地素材(nomi-local://)读成字节,或 POST 到 vendor 上传端点。
 import fs from "node:fs";
+import { setTimeout as sleep } from "node:timers/promises";
 import { appFetch } from "../appFetch";
 import { logWarn } from "../logging/logger";
-import { resolveProjectRelativePath } from "../projects/repository";
+import { projectDirById, resolveProjectRelativePath } from "../projects/repository";
+import { getWorkspaceRepositoryDeps } from "../runtimePaths";
+import { createAssetProbe, type WorkspaceFile } from "../workspace/workspacePaths";
+import { listRecentWorkspaces } from "../workspace/workspaceRegistry";
 import { resolveContentType } from "./mediaTypes";
 import { VendorRequestError, categorizeVendorFailure } from "../vendor/vendorHttp";
-import { isJsonRecord, pickUpstreamCode, pickUpstreamType } from "../jsonUtils";
+import { isJsonRecord, pickUpstreamCode, pickUpstreamMessage, pickUpstreamType } from "../jsonUtils";
 import { maybeResolveVendorBase, rewriteVendorUrl } from "../vendor/vendorBaseFallback";
 import type { LocalAsset } from "../catalog/assetLocalization";
 
-/** nomi-local URL → 项目内文件绝对路径(校验 projectId 一致 + 是真实文件);否则 null。 */
-export function absolutePathFromLocalAssetUrl(url: unknown, projectId: string): string | null {
-  if (typeof url !== "string") return null;
-  const prefix = "nomi-local://asset/";
-  if (!url.startsWith(prefix)) return null;
-  const rest = url.slice(prefix.length);
-  const slashIndex = rest.indexOf("/");
-  if (slashIndex < 0) return null;
-  let urlProjectId: string;
-  let relativePath: string;
+/** nomi-local 地址里写着的：哪个项目、项目里的哪个文件；不是本机素材的地址就是 null。 */
+function readLocalAssetAddress(url: unknown): { projectId: string; relativePath: string } | null {
+  const [, projectId, relativePath] = (typeof url === "string" && /^nomi-local:\/\/asset\/([^/]+)\/([^?#]+)/.exec(url)) || [];
+  if (!projectId || !relativePath) return null;
   try {
-    urlProjectId = decodeURIComponent(rest.slice(0, slashIndex));
-    relativePath = rest.slice(slashIndex + 1).split("/").map(decodeURIComponent).join("/");
+    return { projectId: decodeURIComponent(projectId), relativePath: relativePath.split("/").map(decodeURIComponent).join("/") };
   } catch {
     return null;
   }
-  if (urlProjectId !== projectId || !relativePath) return null;
+}
+
+/** nomi-local URL → 项目内文件绝对路径(校验 projectId 一致 + 是真实文件);否则 null。 */
+export function absolutePathFromLocalAssetUrl(url: unknown, projectId: string): string | null {
+  const address = readLocalAssetAddress(url);
+  if (address?.projectId !== projectId) return null;
   try {
-    const absolutePath = resolveProjectRelativePath(projectId, relativePath);
+    const absolutePath = resolveProjectRelativePath(projectId, address.relativePath);
     return fs.existsSync(absolutePath) && fs.statSync(absolutePath).isFile() ? absolutePath : null;
   } catch {
     return null;
   }
 }
 
+/** 一个项目里的文件怎么查。登记的文件夹看都看不了（没权限）时，里面的文件也说不准，不能当成丢了。 */
+async function openProjectProbe(projectId: string): Promise<(relativePath: string) => Promise<WorkspaceFile>> {
+  const registered = listRecentWorkspaces(getWorkspaceRepositoryDeps().settingsRoot).find((entry) => entry.id === projectId)?.rootPath;
+  const folder = registered ? await (await createAssetProbe(registered))(".nomi") : null;
+  if (folder?.state === "unknown") return async () => folder;
+  const projectDir = projectDirById(projectId);
+  return projectDir ? createAssetProbe(projectDir) : async () => ({ state: "missing" });
+}
+
 /**
- * 按 URL **自带的 projectId** 解析绝对路径(不强求等于当前项目)——与 readNomiLocalAsset 同口径。
- * C4 修:跨项目把素材库的图/视频拖进当前项目时,节点 URL 仍编源项目 id;生成侧(readNomiLocalAsset)本就
- * 自解析故能跑,但导出/抽帧侧用「当前 projectId 强匹配」→ urlProjectId !== projectId 返回 null → 跨项目素材
- * 在导出里读不到(整体回退 WebM)。统一成「信 URL 自带 id」消除这条不一致(无新暴露:生成侧早已这么读)。
+ * 这些地址的文件此刻在哪、在不在。导出前和时间轴问的是同一个函数，两边说的就是同一件事。
+ * 信地址自带的项目编号（C4）：从素材库跨项目拖进来的图和视频，地址里还是原来那个项目。
  */
-export function absolutePathFromLocalAssetUrlAnyProject(url: unknown): string | null {
-  if (typeof url !== "string") return null;
-  const prefix = "nomi-local://asset/";
-  if (!url.startsWith(prefix)) return null;
-  const rest = url.slice(prefix.length);
-  const slashIndex = rest.indexOf("/");
-  if (slashIndex < 0) return null;
-  let urlProjectId: string;
-  try {
-    urlProjectId = decodeURIComponent(rest.slice(0, slashIndex));
-  } catch {
-    return null;
-  }
-  return absolutePathFromLocalAssetUrl(url, urlProjectId);
+export async function locateLocalAssets(urls: readonly unknown[]): Promise<WorkspaceFile[]> {
+  const probes = new Map<string, ReturnType<typeof openProjectProbe>>();
+  return Promise.all(urls.map(async (url): Promise<WorkspaceFile> => {
+    const address = readLocalAssetAddress(url);
+    if (!address) return { state: "unknown" };
+    const probe = probes.get(address.projectId) ?? openProjectProbe(address.projectId);
+    probes.set(address.projectId, probe);
+    return (await probe)(address.relativePath);
+  }));
+}
+
+/** 磁盘多久没答就先当不知道。 */
+const ASSET_ANSWER_MS = 3_000;
+
+/** 这些地址里，文件确实不在了的那几个。网络地址、没权限、磁盘没响应都说不准，不在里面。 */
+export async function missingLocalAssets(urls: readonly string[]): Promise<string[]> {
+  const files = await Promise.race([locateLocalAssets(urls), sleep(ASSET_ANSWER_MS, [] as WorkspaceFile[], { ref: false })]);
+  return urls.filter((_, index) => files[index]?.state === "missing");
 }
 
 /** R1：把 nomi-local URL(自带 projectId)读成字节 + contentType + 文件名,供 assetLocalization 上传/内联。
  *  同时读 sidecar `.meta` 文件里的 originalUrl（生成素材落盘时写入），
  *  供 assetLocalization 优先直接使用公网 URL 而无需转 base64 或调供应商上传 API。 */
 export function readNomiLocalAsset(url: string, options: { maxBytes?: number } = {}): LocalAsset | null {
-  const prefix = "nomi-local://asset/";
-  if (typeof url !== "string" || !url.startsWith(prefix)) return null;
-  const rest = url.slice(prefix.length);
-  const slashIndex = rest.indexOf("/");
-  if (slashIndex < 0) return null;
-  let projectId: string;
-  let relativePath: string;
-  try {
-    projectId = decodeURIComponent(rest.slice(0, slashIndex));
-    relativePath = rest.slice(slashIndex + 1).split("/").map(decodeURIComponent).join("/");
-  } catch {
-    return null;
-  }
-  const absolutePath = absolutePathFromLocalAssetUrl(url, projectId);
+  const address = readLocalAssetAddress(url);
+  const absolutePath = address && absolutePathFromLocalAssetUrl(url, address.projectId);
   if (!absolutePath) return null;
   try {
     let boundedBytes: Buffer | undefined;
@@ -109,7 +110,7 @@ export function readNomiLocalAsset(url: string, options: { maxBytes?: number } =
     return {
       bytes,
       contentType: resolveContentType(absolutePath, bytes),
-      fileName: relativePath.split("/").pop() || "asset",
+      fileName: address.relativePath.split("/").pop() || "asset",
       originalUrl,
     };
   } catch {
@@ -149,13 +150,12 @@ function uploadErrorDetail(json: unknown): string {
     const message = /<Message>([^<]{1,240})<\/Message>/i.exec(json)?.[1]?.trim();
     return [code, message].filter(Boolean).join(": ") || json.slice(0, 240);
   }
-  const record = json && typeof json === "object" ? (json as Record<string, unknown>) : {};
-  return [record.msg, record.message, record.error].find((value): value is string => typeof value === "string" && value.length > 0) ?? "";
+  return isJsonRecord(json) ? pickUpstreamMessage(json) : "";
 }
 
 /**
  * 上传端点回了非 2xx → 与媒体请求、模型调用同一种失败（`VendorRequestError`）：状态码 + 上游自己给的码 / 类型一起交
- * `categorizeVendorFailure` 归类（余额一族认标识，不靠文字）。文案与过去逐字一样（下游 `assetLocalization` 只读 message 汇总）。
+ * `categorizeVendorFailure` 归类，包括无业务码的余额原话（下游 `assetLocalization` 只读 message 汇总）。
  * 不带 `providerAnswer`：上传是免费的前置步骤，不是一次「提交有没有被受理」的事实。
  * `url` 只留来源（origin）：签名上传地址的查询串里是凭据。
  */
@@ -168,7 +168,7 @@ function uploadHttpError(response: Response, json: unknown, method: string): Ven
   return new VendorRequestError(`素材上传失败(HTTP ${response.status})：${detail}`, {
     vendorKey: "", method, url: origin, httpStatus: response.status, upstreamMsg: detail.slice(0, 256),
     ...(upstreamCode ? { upstreamCode } : {}),
-    ...categorizeVendorFailure(response.status, undefined, { code: upstreamCode, type: pickUpstreamType(record) }),
+    ...categorizeVendorFailure(response.status, undefined, { code: upstreamCode, type: pickUpstreamType(record), message: detail }),
   });
 }
 

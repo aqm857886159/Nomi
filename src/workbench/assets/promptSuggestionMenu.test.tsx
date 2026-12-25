@@ -88,7 +88,7 @@ function Agent({ owner, ready }: { owner: PromptEditorProps['owner']; ready(edit
 }
 
 async function mount(canvas = false) {
-  const owner = { getSnapshot: () => draft, subscribe: () => () => {}, write: (next: string) => { draft = next } }
+  const owner = { id: 'fixed', getSnapshot: () => draft, subscribe: () => () => {}, write: (next: string) => { draft = next } }
   const ready = (instance: Editor) => { editor = instance }
   const slashMenu: NonNullable<PromptEditorProps['slashMenu']> = {
     host: 'canvas',
@@ -104,6 +104,29 @@ async function mount(canvas = false) {
   await act(async () => { await vi.waitFor(() => expect(editor?.isInitialized && !editor.isDestroyed).toBe(true)) })
   await act(async () => { editor.commands.setTextSelection(3); editor.view.focus() })
 }
+
+it.each([
+  { from: 4, to: 4 },
+  { from: 2, to: 5 },
+])('keeps the mounted PromptEditor draft and selection $from–$to while relabeling the composer', async ({ from, to }) => {
+  await mount()
+  await type('雨')
+  await act(async () => { editor.commands.setTextSelection({ from, to }) })
+  const input = editor.view.dom
+  expect(input.getAttribute('aria-label')).toBe(i18n.getFixedT('zh-CN')('agentPanelV4.message'))
+
+  for (const locale of ['en', 'zh-CN'] as const) {
+    await act(async () => { await i18n.changeLanguage(locale) })
+    expect(document.querySelector('.tiptap.ProseMirror[data-v4-control="input"]')).toBe(input)
+    expect(input.getAttribute('contenteditable')).toBe('true')
+    expect(input.getAttribute('aria-label')).toBe(i18n.getFixedT(locale)('agentPanelV4.message'))
+    expect(input.getAttribute('aria-multiline')).toBe('true')
+    expect(input.textContent).toBe('开头雨结尾')
+    expect(draft).toBe('开头雨结尾')
+    expect(editor.state.selection).toMatchObject({ from, to })
+    expect(document.getSelection()).toMatchObject({ anchorOffset: from - 1, focusOffset: to - 1 })
+  }
+})
 
 describe('PromptSlashMenu on live editors', () => {
   it('explains why a composer without a menu binding cannot insert a slash', async () => {
@@ -140,7 +163,7 @@ describe('PromptSlashMenu on live editors', () => {
   })
 
   it('refreshes an open @ when assets arrive and ignores the previous search finishing late', async () => {
-    const owner = { getSnapshot: () => draft, subscribe: () => () => {}, write: (next: string) => { draft = next } }
+    const owner = { id: 'fixed', getSnapshot: () => draft, subscribe: () => () => {}, write: (next: string) => { draft = next } }
     const item: MentionSuggestionItem = { key: 'cat', label: 'Cat', url: 'local:cat', group: 'library' }
     const upload = { openFilePicker: vi.fn(), inputRef: React.createRef<HTMLInputElement>(), onInputChange: vi.fn(), isDragging: false }
     const render = (mentionSearch: PromptEditorProps['mentionSearch']) =>
@@ -234,7 +257,7 @@ describe('PromptSlashMenu on live editors', () => {
   })
 
   it('keeps a large library windowed, with keyboard access to the last row and local thumbnails only', async () => {
-    const owner = { getSnapshot: () => draft, subscribe: () => () => {}, write: (next: string) => { draft = next } }
+    const owner = { id: 'fixed', getSnapshot: () => draft, subscribe: () => () => {}, write: (next: string) => { draft = next } }
     const library = Array.from({ length: 615 }, (_, i) => ({
       id: String(i), name: 'Preset ' + i, desc: 'Scene', section: 'Presets', cover: 'https://example.test/poster.png',
     }))
@@ -289,7 +312,7 @@ function Canvas({ connected }: { connected: boolean }) {
   const rewrite = useNodePromptRewrite(current, 'node', true)
   return <TooltipProvider>
     <PromptEditor
-      owner={{ subscribe: () => () => {}, getSnapshot: () => draft, write: next => { draft = next } }}
+      owner={{ id: 'fixed', subscribe: () => () => {}, getSnapshot: () => draft, write: next => { draft = next } }}
       onReady={instance => { editor = instance; setCurrent(instance) }}
       placeholder={i18n.t('generationCommon.slash.hint')}
       slashMenu={canvasSlashMenu({ items: [prompt], hasTextModel: connected, rewrite, isVideo: false, getDraft: () => draft, onPrompt: pick })}
