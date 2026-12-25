@@ -17,7 +17,7 @@ import { timelineRevision } from '../kernel/timelineKernel'
 import { drawTextBox } from '../textOverlayCanvas'
 import { timelineTimecodePrecise } from '../timelineTimecode'
 import { resolveTimelinePlaybackUrls, useSavedLinks } from '../timelinePlaybackUrl'
-import { executeTimelineReadTarget } from './timelineCapabilityTarget'
+import { executeTimelineReadTarget, previewTimelineEditPlan } from './timelineCapabilityTarget'
 
 function snapshot() {
   const state = useWorkbenchStore.getState()
@@ -57,6 +57,7 @@ export async function readTimelineSurface({ input, projectId, signal }: {
   projectId: string
   signal: AbortSignal
 }) {
+  if (input.operation === 'propose_edit_plan') return previewTimelineEditPlan(input, { projectId, signal })
   if (input.operation !== 'preview_timeline') return executeTimelineReadTarget(input)
   const stillWanted = () => { if (signal.aborted) throw new SurfacePortWireError('capability_cancelled') }
   stillWanted()
