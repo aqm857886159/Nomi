@@ -32,6 +32,7 @@ vi.mock('./NodeInputReferenceEntry', () => ({
 vi.mock('./textProcessRun', () => ({
   presetBlockHint: () => '',
   runTextPreset: vi.fn(),
+  writeFromPress: vi.fn(),
   useTextPresetBlocks: () => ({}),
 }))
 
@@ -40,10 +41,6 @@ vi.mock('./composerAnchor', () => ({
     const { anchorRef: _a, visualSize: _v, placement: _p, inFlow: _i, ...rest } = props
     return React.createElement('div', rest, children)
   },
-}))
-
-vi.mock('./composerRun', () => ({
-  startGenerationFromComposer: vi.fn(),
 }))
 
 import {
