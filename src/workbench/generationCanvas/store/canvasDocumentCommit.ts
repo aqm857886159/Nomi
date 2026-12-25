@@ -29,7 +29,7 @@ import { deriveTargetAfterConnect } from './canvasConnectDerivations'
 import { clearClipboard } from './canvasClipboard'
 import { reportSkippedEdges } from './canvasEdgeWrite'
 import { reconcileTimelineForNodeSetChange, reconcileTimelineForRestoredNodes } from './canvasTimelineBridge'
-import { convergeStuckMidFlightNodes, normalizeStoreSnapshot } from './canvasSnapshotNormalizer'
+import { convergeStuckMidFlightNodes, normalizeStoreSnapshot, withoutDroppedPromptCopy } from './canvasSnapshotNormalizer'
 import { nodeRunOutcomePatch, reapplyLandedOutcomes, type HeldNodeOutcome } from './nodeRunOutcome'
 import type { CanvasDocumentActions, CanvasSliceCreator, GenerationCanvasState, HeldNodeOutcomes } from './canvasStoreTypes'
 import { assertProductionCanvasProjectIdentity, emitProductionCanvasSignal } from '../../production/productionCanvasSignals'
@@ -80,8 +80,8 @@ function settleNodeFacts(
     const pending = held[node.id]
     if (!pending?.length) return node
     const landed = reapplyLandedOutcomes(node, pending)
-    returned.push({ node: landed, outcomes: pending })
-    return landed
+    returned.push(landed)
+    return landed.node
   })
   return { nodes, returned }
 }
@@ -222,7 +222,7 @@ export const createCanvasDocumentActions: CanvasSliceCreator<CanvasDocumentActio
         // 拆解进度的每一下写都走 canvas.node.updated 进了事件日志，重放会把 `status: 'running'` 原样写回来——
         // 终态判定的 owner 只有一份，重放完再问它一次；已终态的表它原样返回，幂等（重启后拆解表卡在「进行中」就是这一下）。
         // 同一个坑的另一半：存盘时在跑的本机处理 / 生成节点，重放后也要再收口一次（只在装载时收口会被尾巴盖回去，永久 running）。
-        restoring(() => set({ nodes: convergeStuckMidFlightNodes(convergeDeconstructionNodes(projection.nodes)), edges: projection.edges, groups: projection.groups }))
+        restoring(() => set({ nodes: convergeStuckMidFlightNodes(convergeDeconstructionNodes(projection.nodes.map(withoutDroppedPromptCopy))), edges: projection.edges, groups: projection.groups }))
         return
       }
       case 'rewind': {

@@ -53,6 +53,8 @@ export const GENERATION = {
   quota: generation('vendor', 'quota', RETRY_FIRST, true),
   'poll-timeout': generation('network', 'pollTimeout', RETRY_FIRST, true),
   network: generation('network', 'network', RETRY_FIRST, true),
+  // 请求出了门（或证明不了没出门）、回复没收全：连接断了、等太久、说到一半停了。
+  'no-complete-reply': generation('network', 'noCompleteReply', RETRY_FIRST, true),
   'model-config': generation('user', 'modelConfig', ACCESS_FIRST, false),
   'model-kind-mismatch': generation('ours', 'modelKindMismatch', { primary: 'fix-model-kind', secondary: 'switch-model', unchangedResend: 'not-offered' }, false),
   'model-not-open': generation('account', 'modelNotOpen', ACCESS_FIRST, true),

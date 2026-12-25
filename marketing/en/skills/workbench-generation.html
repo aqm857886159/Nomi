@@ -583,7 +583,7 @@ body.mp-lock { overflow: hidden; }
 <ol>
 <li>先弄清素材。生成的镜头看 <code>look_at_canvas</code>；素材库里的用 <code>look_at_media</code> 看画面和台词，没看过就不要凭文件名描述内容。</li>
 <li>定下顺序、每镜用哪一段、总时长，用两三句话告诉用户，不用等他回答。</li>
-<li><code>read_timeline</code> 之后用一次 <code>edit_timeline</code> 提交整批：<code>place</code> 按分镜号顺序放，要截取就写起止帧；裁短要接上就写 <code>ripple</code>。</li>
+<li><code>read_timeline</code> 之后用 <code>add_clips</code> 按分镜号顺序一次放完，要截取就写起止帧；裁长短用 <code>set_clip_properties</code>，要接上就写 <code>ripple</code>。</li>
 <li>看回执里的漏放和重复，再用 <code>preview_timeline</code> 看一遍，只修黑屏、缺口、出画这类硬伤。</li>
 <li>手上的素材够用就不要提议生成。不够时说清第几秒缺多长，用 <code>draft_shots</code> 起草缺的几镜，由价格卡征得同意。</li>
 </ol>

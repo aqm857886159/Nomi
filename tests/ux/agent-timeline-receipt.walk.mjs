@@ -73,7 +73,7 @@ function toolResultText(body, toolCallId) {
   return typeof message?.content === 'string' ? message.content : JSON.stringify(message?.content ?? '')
 }
 
-/** 计划的 compare-and-swap 要的是宿主刚报的那个 revision，不是猜一个。 */
+/** 导出要的是刚读到的那个 revision，不是猜一个。 */
 function revisionFromToolResult(body, toolCallId) {
   const text = toolResultText(body, toolCallId)
   const match = /"revision"\s*:\s*"([^"]+)"/.exec(text)
@@ -182,14 +182,11 @@ try {
   await input.fill(AWAY_PROMPT)
   await clickOrFail(agent.locator(COMPOSER_SEND), `发送剪辑指令：${AWAY_PROMPT}`)
   await recorded(awayRead.received, 'away read')
-  const awayWire = await recorded(awayEdit.received, 'away edit')
+  await recorded(awayEdit.received, 'away edit')
   await clickOrFail(agent.locator(COLLAPSE_BUTTON).first(), '收起聊天')
   awayEdit.release({
-    type: 'tool', id: AWAY_EDIT_ID, name: 'edit_timeline',
-    args: {
-      baseRevision: revisionFromToolResult(awayWire.body, AWAY_READ_ID),
-      summary: '切一刀', operations: [{ kind: 'split', clipId: SPLIT_CLIP, atFrame: 120 }],
-    },
+    type: 'tool', id: AWAY_EDIT_ID, name: 'split_clips',
+    args: { splits: [{ clipId: SPLIT_CLIP, atFrame: 120 }] },
   })
   await recorded(awaySettled.received, 'away result')
   const toast = win.locator('.mantine-Notifications-root').filter({ hasText: TOAST_TEXT }).first()
@@ -204,14 +201,14 @@ try {
   await expect(undoneRows.first()).toBeVisible()
   await clip.click()
 
-  // 模型这一轮：先读时间轴，再按刚读到的 revision 发一次 `edit_timeline` 分割。
+  // 模型这一轮：先读时间轴，再发一次 `split_clips` 分割。
   const readCall = fixture.expectText({
     label: 'the agent reads the live timeline first',
     match: (body) => flattenRequestText(body).includes(PROMPT) && !hasToolResult(body, READ_ID),
     reply: { type: 'tool', id: READ_ID, name: 'read_timeline', args: {} },
   })
   const editCall = fixture.expectText({
-    label: 'the agent asks to split the clip, guarded by that revision',
+    label: 'the agent asks to split the clip',
     match: (body) => hasToolResult(body, READ_ID) && !hasToolResult(body, EDIT_ID),
     reply: { type: 'hold' },
   })
@@ -225,17 +222,12 @@ try {
   await input.fill(PROMPT)
   await clickOrFail(agent.locator(COMPOSER_SEND), `发送剪辑指令：${PROMPT}`)
   const readWire = await recorded(readCall.received, 'read_timeline request')
-  // 模型面是 20 个动词：改时间轴叫 `edit_timeline`（`apply_edit_plan` 是传输层方法名，模型看不到）。
   expect((readWire.body.tools ?? []).map((tool) => tool.function.name), '剪辑面必须把时间轴读写这一对投影给模型')
-    .toEqual(expect.arrayContaining(['read_timeline', 'edit_timeline', 'undo']))
-  const editWire = await recorded(editCall.received, 'edit_timeline request')
+    .toEqual(expect.arrayContaining(['read_timeline', 'split_clips', 'undo']))
+  await recorded(editCall.received, 'split request')
   editCall.release({
-    type: 'tool', id: EDIT_ID, name: 'edit_timeline',
-    args: {
-      baseRevision: revisionFromToolResult(editWire.body, READ_ID),
-      summary: '把长镜头从中间劈成两半',
-      operations: [{ kind: 'split', clipId: SPLIT_CLIP, atFrame: 120 }],
-    },
+    type: 'tool', id: EDIT_ID, name: 'split_clips',
+    args: { splits: [{ clipId: SPLIT_CLIP, atFrame: 120 }] },
   })
 
   // ① 不问：没人点过任何东西，结果就回到了模型、磁盘也改了（弹了卡会停在这里等）。
@@ -312,7 +304,7 @@ try {
   const MANY_READ = 'many-read-1'
   const MANY_EDITS = ['many-edit-1', 'many-edit-2']
   const captions = (from) => Array.from({ length: 6 }, (_, at) => ({
-    kind: 'text', action: 'add', id: `cap-${from + at}`, style: 'caption', text: `${locale === 'en' ? 'Line' : '字幕'} ${from + at}`,
+    style: 'caption', text: `${locale === 'en' ? 'Line' : '字幕'} ${from + at}`,
     startFrame: (from + at - 1) * 20, endFrame: (from + at) * 20,
   }))
   const manyRead = fixture.expectText({
@@ -325,11 +317,9 @@ try {
   await input.fill(MANY_PROMPT)
   await clickOrFail(agent.locator(COMPOSER_SEND), `发送剪辑指令：${MANY_PROMPT}`)
   await recorded(manyRead.received, 'many read')
-  for (const [index, held, previous] of [[0, manyFirst, MANY_READ], [1, manySecond, MANY_EDITS[0]]]) {
-    const wire = await recorded(held.received, `many edit ${index + 1}`)
-    held.release({ type: 'tool', id: MANY_EDITS[index], name: 'edit_timeline', args: {
-      baseRevision: revisionFromToolResult(wire.body, previous), summary: `加第 ${index + 1} 批字幕`, operations: captions(index * 6 + 1),
-    } })
+  for (const [index, held] of [manyFirst, manySecond].entries()) {
+    await recorded(held.received, `many edit ${index + 1}`)
+    held.release({ type: 'tool', id: MANY_EDITS[index], name: 'add_texts', args: { texts: captions(index * 6 + 1) } })
   }
   await recorded(manyDone.received, 'many done')
   await expect(win.locator(PREVIEW_PANEL)).toContainText('WALK_MANY_DONE')
@@ -361,9 +351,10 @@ try {
   await expect(win.locator(PREVIEW_PANEL)).toContainText('WALK_EXPORT_REFUSED')
 
   // 一轮里又删、又挪、又加字幕：点名挪的那段要标，只是被挤着挪的不标；播放头落在最靠前的那一处。
-  const agentTurn = async (tag, prompt, operations) => {
+  const agentTurn = async (tag, prompt, edits) => {
     const readId = `${tag}-read-1`
-    const editId = `${tag}-edit-1`
+    const calls = edits.map(([name, args], index) => ({ id: `${tag}-edit-${index + 1}`, name, args }))
+    const editId = calls[0].id
     const read = fixture.expectText({
       label: `${tag}: read`, match: (body) => flattenRequestText(body).includes(prompt) && !hasToolResult(body, readId),
       reply: { type: 'tool', id: readId, name: 'read_timeline', args: {} },
@@ -373,26 +364,32 @@ try {
     await input.fill(prompt)
     await clickOrFail(agent.locator(COMPOSER_SEND), `发送剪辑指令：${prompt}`)
     await recorded(read.received, `${tag} read`)
-    const wire = await recorded(edit.received, `${tag} edit`)
-    edit.release({ type: 'tool', id: editId, name: 'edit_timeline', args: { baseRevision: revisionFromToolResult(wire.body, readId), summary: prompt, operations } })
+    await recorded(edit.received, `${tag} edit`)
+    edit.release({ type: 'batch', calls })
     await recorded(done.received, `${tag} done`)
     await expect(win.locator(PREVIEW_PANEL)).toContainText(`WALK_${tag}_DONE`)
   }
   await clickOrFail(win.locator('nav.nomi-stepper [data-mode="preview"]').first(), '回到预览')
   const ALONG = locale === 'en' ? 'Old line' : '旧字幕'
-  await agentTurn('CUT', '切成四段', [[SPLIT_CLIP, 60, 'seg-b'], ['seg-b', 120, 'seg-c'], ['seg-c', 180, 'seg-d']]
-    .map(([clipId, atFrame, rightClipId]) => ({ kind: 'split', clipId, atFrame, rightClipId }))
-    .concat({ kind: 'text', action: 'add', id: 'cap-old', style: 'caption', text: ALONG, startFrame: 125, endFrame: 155 }))
-  await agentTurn('MIX', '删掉第三段，把最后一段挪到第二个，再加一条字幕', [
-    { kind: 'remove', clipIds: ['seg-c'], ripple: true },
-    { kind: 'move', clipId: 'seg-d', startFrame: 60 },
-    { kind: 'text', action: 'add', id: 'cap-mix', style: 'caption', text: locale === 'en' ? 'Look back' : '回望', startFrame: 130, endFrame: 160 },
+  await agentTurn('CUT', '切成四段', [
+    ['split_clips', { splits: [60, 120, 180].map((atFrame) => ({ clipId: SPLIT_CLIP, atFrame })) }],
+    ['add_texts', { texts: [{ style: 'caption', text: ALONG, startFrame: 125, endFrame: 155 }] }],
   ])
+  const ids = async () => ({ clips: (await persistedVideoClips()).sort((left, right) => left.startFrame - right.startFrame).map(({ id }) => id), texts: (await persistedTextClips()).map(({ id }) => id) })
+  await expect.poll(async () => (await ids()).texts.length, { message: '切完、加完字幕落盘', timeout: DEFAULT_TIMEOUT_MS }).toBe(1)
+  const { clips: [, second, third, last], texts: [oldCaption] } = await ids()
+  await agentTurn('MIX', '删掉第三段，把最后一段挪到第二个，再加一条字幕', [
+    ['remove_clips', { clipIds: [third], ripple: true }],
+    ['move_clips', { moves: [{ clipId: last, beforeClipId: second }] }],
+    ['add_texts', { texts: [{ style: 'caption', text: locale === 'en' ? 'Look back' : '回望', startFrame: 130, endFrame: 160 }] }],
+  ])
+  const newCaptions = async () => (await ids()).texts.filter((id) => id !== oldCaption)
+  await expect.poll(newCaptions, { message: '新加的那条字幕落盘', timeout: DEFAULT_TIMEOUT_MS }).toHaveLength(1)
   const marks = highlight.locator('[data-plan-preview-band]')
   await expect(marks, '删、挪、加各标一处（跟着删掉的字幕也标），被挤着挪的不标').toHaveCount(4)
   // 现在是第一段 0–2 秒、挪过来的最后一段 2–4 秒、原来的第二段 4–6 秒：删掉的第三段标在挪过来那一段前面。
   expect((await marks.evaluateAll((nodes) => nodes.map((node) => `${node.dataset.planPreviewBand}:${node.dataset.planPreviewClipId}:${node.dataset.planPreviewStartFrame}`))).sort())
-    .toEqual(['added:cap-mix:130', 'changed:seg-d:60', 'removed:cap-old:60', 'removed:seg-c:60'])
+    .toEqual([`added:${(await newCaptions())[0]}:130`, `changed:${last}:60`, `removed:${oldCaption}:60`, `removed:${third}:60`].sort())
   await expect.poll(() => shownPictures(win), { message: '停的那一帧是挪过来那一段的第一帧（素材第 6 秒）', timeout: DEFAULT_TIMEOUT_MS }).toEqual([['long.mp4', 6]])
   await expect.poll(async () => win.locator('.workbench-preview .workbench-timeline__playhead').first().evaluate((node) => node.style.transform),
     { message: '播放头落在最靠前的那一处', timeout: DEFAULT_TIMEOUT_MS }).toBe(await marks.first().evaluate((node) => node.style.transform))

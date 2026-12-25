@@ -1,0 +1,165 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-25-text-instruction-echo",
+  "problem_type": "受控要求框的写入和回显跨了不同帧",
+  "symptom": "在画布文字卡的要求框里用快捷键发起续写，打「短」，写完再逐字打「一点」，框和项目里都只剩「短点」。",
+  "direct_cause": "输入处理器同步更新节点，textarea 的 value 却从上一帧的画布节点属性读。原生 input 捕获时的「短一」在冒泡时已被还原成「短」。下一键若先到，就在这个过期值上继续写。",
+  "class_root": "可编辑表单读了延迟绘制的快照。原先只测整段插入或一帧后读最终文本，漏了输入事件之间的回退。",
+  "context": {
+    "kind": "not-context-related",
+    "evidence": "要求框是原生受控输入。固定宿主节点快照，逐字发 input 事件就能观察，模型内容和上下文不参与。"
+  },
+  "affected_population": [
+    "在画布、列表详情的文字卡上连续键入、粘贴、用快捷键发送后继续输入的创作者。"
+  ],
+  "scope_paths": [
+    "src/workbench/generationCanvas/nodes/TextNodeComposer.tsx"
+  ],
+  "entry_points": [
+    "画布选中文字节点",
+    "列表页文字卡详情",
+    "快捷键发起续写后留在要求框"
+  ],
+  "external_sources": [
+    {
+      "kind": "official-doc",
+      "url": "https://react.dev/reference/react-dom/components/textarea",
+      "checked_at": "2026-12-25",
+      "purpose": "受控文本域要求在本次输入同步提交新值。"
+    },
+    {
+      "kind": "source-code",
+      "url": "https://github.com/facebook/react/blob/main/packages/react-dom-bindings/src/client/ReactDOMTextarea.js",
+      "checked_at": "2026-12-25",
+      "purpose": "restoreControlledTextareaState 按最近提交的 value 恢复原生输入框。"
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://react.dev/reference/react/useSyncExternalStore",
+      "checked_at": "2026-12-25",
+      "purpose": "使用节点状态现有的外部存储订阅，不在组件再建立一份草稿。"
+    }
+  ],
+  "invariants": [
+    "两次输入即使落在同一画布帧，每次事件结束时输入框和该节点的 prompt 也要相同。",
+    "外部覆盖和清空都能立即显示。切换节点按编号读，不能沿用上张卡的值。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "src/workbench/generationCanvas/nodes/TextNodeComposer.tsx",
+    "tests": [
+      "src/workbench/generationCanvas/nodes/TextNodeComposer.sendOnce.test.tsx"
+    ]
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2027-01-08",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "src/devlab/designLab/nodeComposerBar/yieldHistoryLab.tsx",
+      "symbol": "NodeGenerationComposer"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/BaseGenerationNode.tsx",
+      "symbol": "NodeGenerationComposer"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/LazyNodeGenerationComposer.tsx",
+      "symbol": "NodeGenerationComposer"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/NodeGenerationComposer.tsx",
+      "symbol": "TextNodeComposer"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/TextNodeComposer.tsx",
+      "symbol": "canSendText"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/textGenerationDocument.ts",
+      "symbol": "canSendText"
+    }
+  ],
+  "door_reduction": {
+    "before": 6,
+    "after": 6,
+    "why_not": "画布和列表共用组件。删除读取旧帧的路径，不删除宿主或发送条件，所以直接调用点数不变。"
+  },
+  "generality_proof": "输入值和发送条件按同一编号从画布存储同步读取。绘制投影不再影响输入事件的受控值。不同的输入法和宿主无需自己的缓存或定时器。",
+  "shared_boundaries": [
+    {
+      "path": "src/workbench/generationCanvas/nodes/TextNodeComposer.tsx",
+      "symbol": "TextNodeComposer",
+      "responsibility": "两处宿主都在这里渲染原生要求框。回显、发送条件和写入走同一个节点。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/workbench/generationCanvas/nodes/BaseGenerationNode.tsx",
+      "entry_point": "画布悬浮栏",
+      "disposition": "enforced",
+      "evidence": "经 LazyNodeGenerationComposer 和 NodeGenerationComposer 渲染同一文字卡输入框。"
+    },
+    {
+      "path": "src/workbench/generation/list/GenerationListDetail.tsx",
+      "entry_point": "列表详情",
+      "disposition": "enforced",
+      "evidence": "详情以 inline 模式挂载相同组件，仅改变布局。"
+    },
+    {
+      "path": "src/workbench/assets/PromptEditor.tsx",
+      "entry_point": "图像和视频提示词",
+      "disposition": "not-affected",
+      "evidence": "使用富文本编辑器的受控同步边界，不经文字卡的原生 textarea。"
+    }
+  ],
+  "recurrence_of": "2026-09-21-controlled-editor-stale-echo",
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "既有合同处理富文本编辑器的旧值回传，文字要求框走原生控件，同一帧回显落后仍会覆盖已输入的字。",
+    "same_class_scan": [
+      "运行 door-map 检查 TextNodeComposer、NodeGenerationComposer、canSendText，继续检查两个宿主及调试挂载处。",
+      "按 value 和 updateNode 的 prompt 写入搜索原生受控控件，核对正文与普通提示词各有的编辑器入口。",
+      "2027-01-08 复查连续键入和外部覆盖，任一事件结束时出现旧值就重开。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "route-deletion",
+    "enforcement_path": "src/workbench/generationCanvas/nodes/TextNodeComposer.tsx",
+    "invariant": "原生受控输入事件处理后，框内值和本节点最新的 prompt 相同。",
+    "failure_mode": "父级即使还没有绘制新节点，也无法把旧 prompt 恢复到控件。",
+    "exception_policy": "none",
+    "strategy": "删除从绘制属性取得要求文本的路径。用既有按编号索引订阅当前 prompt，响应外部替换和清空，不维护本地副本。",
+    "artifacts": [
+      "src/workbench/generationCanvas/nodes/TextNodeComposer.tsx"
+    ]
+  },
+  "regression_tests": [
+    "src/workbench/generationCanvas/nodes/TextNodeComposer.sendOnce.test.tsx"
+  ],
+  "class_regression_tests": [
+    "src/workbench/generationCanvas/nodes/TextNodeComposer.sendOnce.test.tsx"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "src/workbench/generationCanvas/nodes/TextNodeComposer.tsx"
+    ],
+    "rationale": "旧的 node.prompt 从宿主帧回传，现在只有实时节点订阅提供受控文本。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "本仓 React 19.3.1 的受控恢复与 Zustand 4.5.7 的同步外部存储订阅符合各自约定。缺陷在应用把上一帧画布投影当作输入值，不需补丁和依赖升级。",
+    "exit_criteria": []
+  },
+  "migration": "只改运行时读取。项目格式、生成、历史和快捷键均沿用原路径。",
+  "residual_risks": [
+    "逐次 DOM 输入不等同系统输入法组合。未在本项下测试真实 Windows 输入法。"
+  ]
+}
