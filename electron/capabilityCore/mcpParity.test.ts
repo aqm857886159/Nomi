@@ -1,13 +1,17 @@
 import { describe, expect, it, vi } from 'vitest'
+import { Client } from '@modelcontextprotocol/client'
+import { InMemoryTransport } from '@modelcontextprotocol/server'
 import { LANE_MODEL_TOOL_CATALOG, LANE_DEFERRED_TOOL_CATALOG } from '../agentLane/laneToolCatalog'
 import { toPublishedJsonSchema } from '../shared/agentCapabilities/modelVisibleJsonSchema'
 import { transportSchemaFromZod } from './mcpTransportSchemaFromZod'
 import { MCP_TOOL_RESOLVER, presentTimelineRead } from './mcpToolCatalog'
-import { createMcpProtocol } from './mcpProtocol'
+import { createMcpProtocol, createNomiMcpServer } from './mcpProtocol'
+import { createTestMcpHost } from './__tests__/mcpHostTestUtils'
 import { productionRunToolDescriptors } from '../shared/agentCapabilities/productionRunDescriptors'
 import { createTimelineLaneTools } from '../agentLane/laneTimelineTools'
 import { createLaneTools } from '../agentLane/laneTools.mjs'
-import { PREVIEW_MAX_BASE64, timelineEditPlanModelSchema } from '../shared/agentCapabilities/timelineRead'
+import { timelineEditPlanModelSchema } from '../shared/agentCapabilities/timelineRead'
+import { FILM_IMAGE_MAX_BASE64, noPicture } from '../shared/agentCapabilities/filmSheet'
 import { McpConnectionAuthenticationError } from './mcpConnectionContext'
 
 const lane = [...LANE_MODEL_TOOL_CATALOG, ...LANE_DEFERRED_TOOL_CATALOG]
@@ -60,52 +64,86 @@ describe('B6 external MCP parity', () => {
 
 describe('timeline composite read', () => {
   const tool = MCP_TOOL_RESOLVER.resolve('nomi_read')!
-  const build = (args: Record<string, unknown>) => tool.build({ target: 'timeline', ...args })
+  const build = (args: Record<string, unknown>) => tool.build(args)
   const lease = { leaseHandle: 'test-lease' }
-  const metadata = { operation: 'preview_timeline', projectId: 'p', frame: 0, revision: 'abc',
-    aspectRatio: '16:9', width: 768, height: 432 }
+  const range = { startFrame: 30, endFrame: 90 }
+  const facts = { operation: 'preview_timeline', projectId: 'p', revision: 'abc', aspectRatio: '16:9', fps: 30, ...range,
+    captionsChecked: 2, findings: [{ clipId: 'shot', startFrame: 30, endFrame: 60, time: '0:01.00-0:02.00', verdict: 'usable' }, { startFrame: 60, endFrame: 90, time: '0:02.00-0:03.00', verdict: 'broken', why: 'no picture for 1.0s' }], findingsOmitted: 0, unfinished: 'Clips not fully measured yet: 1.' }
+  const shown = { given: true, width: 768, height: 432, cells: [{ frame: 59, clipId: 'shot' }, { frame: 89 }] }
   const image = { type: 'image', mimeType: 'image/jpeg', data: '/9j/2Q==' }
+  const film = { ...facts, picture: { ...shown, image } }
 
-  it('supports whole and range calls and selects preview only with frame', () => {
-    expect(tool.runtimeInputSchema.required).toEqual(['target'])
-    expect(tool.inputSchema.properties).toMatchObject({ startFrame: { minimum: 0 }, endFrame: { minimum: 1 }, frame: { minimum: 0 } })
-    expect(() => build({})).toThrow()
-    expect(() => build({ ...lease, startFrame: 0 })).toThrow()
-    expect(build(lease)).toEqual({ ...lease, operation: 'read_timeline' })
-    const range = { ...lease, startFrame: 0, endFrame: 2 }
-    expect(build(range)).toEqual({ ...range, operation: 'inspect_timeline_range' })
-    expect(build({ ...lease, frame: 0 })).toEqual({ ...lease, operation: 'preview_timeline', frame: 0 })
-    expect(() => build({ ...range, frame: 1 })).toThrow()
-    expect(() => build({ ...lease, frame: -1 })).toThrow()
-    expect(() => build({ ...lease, frame: [1, 2] })).toThrow()
-  })
-
-  it.each(['supported', 'unknown'] as const)('delivers the same native image and metadata in both profiles (%s)', async support => {
-    const result = { ...metadata, image }
-    const external = presentTimelineRead(result)
+  /** 应用内那条路：模型真正收到的内容块。 */
+  const inside = async (result: unknown, support: 'supported' | 'unknown' | 'unsupported') => {
     const read = vi.fn(async () => result)
-    const preview = createLaneTools(createTimelineLaneTools({ read, imageInput: () => support }))
-      .find(t => t.name === 'preview_timeline')!
+    const preview = createLaneTools(createTimelineLaneTools({ read, imageInput: () => support })).find(t => t.name === 'preview_timeline')!
     expect(preview.replay).toBe('safe')
-    const internal = await preview.execute('read', { frame: 0 }, new AbortController().signal)
-    for (const content of [internal.content, external.content]) {
-      expect(content).toEqual([{ type: 'text', text: expect.any(String) }, image])
-      expect(content[0].type === 'text' && JSON.parse(content[0].text)).toEqual(metadata)
+    const answer = await preview.execute('read', range, new AbortController().signal)
+    expect(read).toHaveBeenCalledWith({ operation: 'preview_timeline', ...range }, expect.anything())
+    return answer
+  }
+  /** 外部那条路：真客户端连真服务，走完校验、分派、展示。 */
+  const outside = async (result: unknown) => {
+    const invoke = vi.fn(async () => result)
+    const nomi = createNomiMcpServer(createTestMcpHost({ invoke, isAppOpen: () => true }))
+    const [clientSide, serverSide] = InMemoryTransport.createLinkedPair()
+    const client = new Client({ name: 'film-test', version: '1' })
+    try {
+      await Promise.all([nomi.connect(serverSide), client.connect(clientSide)])
+      const answer = await client.callTool({ name: 'nomi_read', arguments: { target: 'timeline_picture', ...lease, ...range } })
+      return { answer, invoke }
+    } finally { await Promise.all([nomi.close(), client.close()]) }
+  }
+
+  it('reads the whole timeline or a range, and looks at the film only when asked for the picture', () => {
+    expect(tool.runtimeInputSchema.required).toEqual(['target'])
+    expect(tool.inputSchema.properties).toMatchObject({ startFrame: { minimum: 0 }, endFrame: { minimum: 1 }, target: { enum: expect.arrayContaining(['timeline', 'timeline_picture']) } })
+    expect(tool.inputSchema.properties).not.toHaveProperty('frame')
+    for (const [target, whole, part] of [['timeline', 'read_timeline', 'inspect_timeline_range'], ['timeline_picture', 'preview_timeline', 'preview_timeline']]) {
+      expect(tool.resolveMethod!({ target })).toBe('timeline.read')
+      expect(build({ target, ...lease })).toEqual({ ...lease, operation: whole })
+      expect(build({ target, ...lease, ...range })).toEqual({ ...lease, ...range, operation: part })
+      expect(() => build({ target }), 'no lease').toThrow()
+      expect(() => build({ target, ...lease, startFrame: 0 }), 'one end only').toThrow()
+      expect(() => build({ target, ...lease, startFrame: 9, endFrame: 9 }), 'empty range').toThrow()
+      expect(() => build({ target, ...lease, frame: 0 }), 'the retired single frame').toThrow()
     }
-    expect(internal.details).toEqual(metadata)
-    expect(external.structuredContent).toEqual(metadata)
-    expect(read).toHaveBeenCalledWith({ operation: 'preview_timeline', frame: 0 }, expect.anything())
   })
 
-  it('rejects explicitly unsupported vision before dispatch and rejects unbounded or malformed output', async () => {
-    const read = vi.fn()
-    const preview = createLaneTools(createTimelineLaneTools({ read, imageInput: () => 'unsupported' }))
-      .find(t => t.name === 'preview_timeline')!
-    await expect(preview.execute('read', { frame: 0 }, new AbortController().signal)).rejects.toThrow(/cannot receive images/)
-    expect(read).not.toHaveBeenCalled()
-    for (const data of ['fake', '/9j/' + 'A'.repeat(PREVIEW_MAX_BASE64)]) {
-      expect(() => presentTimelineRead({ ...metadata, image: { ...image, data } })).toThrow('capability_output_invalid')
+  it.each(['supported', 'unknown'] as const)('gives the same picture and the same findings inside and outside (%s)', async support => {
+    const internal = await inside(film, support)
+    const { answer: external, invoke } = await outside(film)
+    expect(invoke).toHaveBeenCalledWith('timeline.read', { ...lease, ...range, operation: 'preview_timeline' }, expect.anything())
+    expect(external.isError).toBeFalsy()
+    for (const content of [internal.content, external.content] as Array<Array<{ type: string; text?: string }>>) {
+      expect(content).toEqual([{ type: 'text', text: expect.any(String) }, image])
+      expect(content[0].text).not.toContain(image.data)
+      expect(JSON.parse(content[0].text!)).toEqual({ ...facts, picture: shown })
     }
-    expect(() => presentTimelineRead({ ...metadata, image, extra: image.data })).toThrow()
+    expect(internal.details).toEqual({ ...facts, picture: shown })
+    expect(external.structuredContent).toEqual({ ...facts, picture: shown })
+  })
+
+  it('says so when no picture was given, and still hands over every finding', async () => {
+    const unseen = { given: false, why: expect.stringMatching(/Nobody has seen how the film looks, so do not say you looked at it/) }
+    const blind = await inside(film, 'unsupported')
+    expect(blind.content).toEqual([{ type: 'text', text: expect.any(String) }])
+    expect(blind.details).toEqual({ ...facts, picture: unseen })
+    const failed = { ...facts, picture: noPicture('The sheet could not be drawn this time.') }
+    const internal = await inside(failed, 'supported')
+    const { answer: external } = await outside(failed)
+    expect(external.content).toEqual([{ type: 'text', text: expect.any(String) }])
+    expect(internal.details).toEqual({ ...facts, picture: unseen })
+    expect(external.structuredContent).toEqual({ ...facts, picture: unseen })
+  })
+
+  it('rejects unbounded or malformed output', () => {
+    for (const data of ['fake', '/9j/' + 'A'.repeat(FILM_IMAGE_MAX_BASE64)]) {
+      expect(() => presentTimelineRead({ ...facts, picture: { ...shown, image: { ...image, data } } })).toThrow('capability_output_invalid')
+    }
+    expect(() => presentTimelineRead({ ...film, extra: image.data })).toThrow()
+    // 没给图就写不出格子，给了图就一定有图。
+    expect(() => presentTimelineRead({ ...facts, picture: shown })).toThrow()
+    expect(() => presentTimelineRead({ ...facts, picture: { ...shown, given: false, why: 'x' } })).toThrow()
   })
 })

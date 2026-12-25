@@ -9,7 +9,7 @@ import { sameTimelineContent } from '../timeline/timelineCommit'
 import type { TimelineState } from '../timeline/timelineTypes'
 import type { PreviewAspectRatio } from '../workbenchTypes'
 import type { GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
-import type { ExportQuality } from './exportTypes'
+import type { ExportableManifest, ExportQuality } from './exportTypes'
 import { buildRenderManifestRequest } from './renderManifest'
 import { renderTextOverlays } from './textOverlayPng'
 import { saveTimelineMedia, TimelineMediaError, type LocalTimeline } from './timelineMedia'
@@ -45,7 +45,7 @@ export type ExportProgressStatus = 'preparing' | 'converting' | 'done'
 export function createTimelineExportManifest(options: Pick<
   ExportTimelineToMp4Options,
   'aspectRatio' | 'projectId' | 'resolution' | 'quality'
-> & { timeline: LocalTimeline }): { projectId: string; timeline: LocalTimeline; manifest: ReturnType<typeof buildRenderManifestRequest> } {
+> & { timeline: LocalTimeline }): { projectId: string; timeline: LocalTimeline; manifest: ExportableManifest } {
   const { timeline } = options
   const projectId = String(options.projectId || '').trim()
   if (!projectId) throw new Error(i18n.t('runtime.export.missingProjectId'))
@@ -58,7 +58,19 @@ export function createTimelineExportManifest(options: Pick<
     preset: 'publish',
   })
   manifest.textOverlays = renderTextOverlays(timeline, manifest.profile.width, manifest.profile.height)
+  if (!timeline.textClips?.some((clip) => clip.style === 'caption' && clip.text.trim())) {
+    manifest.diagnostics.warnings.push('Timeline has no subtitles.')
+  }
   return { projectId, timeline, manifest }
+}
+
+/** 手动导出和制作任务在同一处准备素材与清单。 */
+export async function prepareTimelineExport(options: ExportTimelineToMp4Options) {
+  const timeline = await saveTimelineMedia({
+    ...options,
+    onProgress: (ratio) => options.onProgress?.({ status: 'preparing', ratio: ratio * 0.1 }),
+  })
+  return createTimelineExportManifest({ ...options, timeline })
 }
 
 /** 一次没导出来。sentence 是写好的一整句（哪一段、为什么、怎么办），没有就是 null；timeline 是说这句时时间轴的样子。 */
@@ -115,13 +127,7 @@ export async function exportTimelineToMp4(options: ExportTimelineToMp4Options): 
   }
 
   try {
-    const { projectId, manifest } = createTimelineExportManifest({
-      ...options,
-      timeline: await saveTimelineMedia({
-        ...options,
-        onProgress: (ratio) => options.onProgress?.({ status: 'preparing', ratio: ratio * 0.1 }),
-      }),
-    })
+    const { projectId, manifest } = await prepareTimelineExport(options)
     jobId = (await desktop.exports.startJob({ projectId, outputName: options.outputName, manifest })).jobId
     options.signal?.addEventListener('abort', cancelRemoteJob, { once: true })
     options.signal?.throwIfAborted()

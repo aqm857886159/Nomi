@@ -13,7 +13,8 @@ import os from 'node:os'
 import path from 'node:path'
 import { chromium } from 'playwright'
 import { fileURLToPath } from 'node:url'
-import { expect, screenshotSettled, expectNoCjkInEnglishDom } from './_assert.mjs'
+import { uiText } from './full-walk/invariants.mjs'
+import { expect, screenshotSettled, expectNoCjkInEnglishDom, proveProbe, expectAbsent } from './_assert.mjs'
 import { newProjectEntry } from './_shell.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
@@ -130,51 +131,20 @@ async function openModelPanel(win) {
   await manage.click()
   const panel = settings.locator('[data-settings-section="mcp-assistant-connections"]')
   await panel.waitFor({ state: 'visible', timeout: 8_000 })
-  await win.waitForTimeout(800)
+  // Settings renders ConnectAssistantCard in detailMode, with a static heading.
+  await expect(panel.getByText(uiText('zh-CN', 'onboardingProviders.assistant.name'), { exact: true }).or(panel.getByText(uiText('en', 'onboardingProviders.assistant.name'), { exact: true }))).toBeVisible()
   return panel
-}
-
-async function assistantHeader(win, panel) {
-  const name = /AI 助手|AI agents/
-  let matches = panel.locator('button[aria-expanded]').filter({ hasText: name })
-  if ((await matches.count()) === 0) {
-    const group = panel.locator('button[aria-expanded]').filter({
-      hasText: /接入编程助手|Connect coding assistant/,
-    }).first()
-    if (await group.count()) {
-      await group.click()
-      await win.waitForTimeout(250)
-      matches = panel.locator('button[aria-expanded]').filter({ hasText: name })
-    }
-  }
-  if ((await matches.count()) === 0) {
-    matches = panel.locator('button').filter({ hasText: name })
-  }
-  const matchVisible = await matches.first().waitFor({ state: 'visible' }).then(() => true, () => false)
-  if (!matchVisible) {
-    const buttons = await panel.locator('button').allInnerTexts()
-    throw new Error(`MCP ACTIVATION WALK FAIL: assistant card is missing; buttons=${buttons.join(' | ')}`)
-  }
-  return matches.last()
-}
-
-async function expandAssistant(win, panel) {
-  const header = await assistantHeader(win, panel)
-  await header.scrollIntoViewIfNeeded()
-  const expanded = await header.getAttribute('aria-expanded')
-  if (expanded !== null && expanded !== 'true') await header.click()
-  await win.waitForTimeout(250)
 }
 
 async function selectClient(win, panel, client) {
   const choice = panel.getByText(client, { exact: true }).last()
+  await expect(choice).toBeVisible()
   await choice.scrollIntoViewIfNeeded()
   await choice.click()
   await win.waitForTimeout(450)
 }
 
 async function installOrReconnect(win, panel, clientKey, label) {
-  await expandAssistant(win, panel)
   await selectClient(win, panel, label)
   const action = panel.locator('button').filter({
     hasText: new RegExp(`重新接入 ${label}|升级接入 ${label}|修复接入 ${label}|Reconnect ${label}|Upgrade ${label} connection|Repair ${label} connection|一键接入 ${label}|Connect to ${label}`),
@@ -210,12 +180,12 @@ async function allowCursorInline(win, panel) {
 }
 
 async function verifyCardUpdated(panel) {
-  assert(
-    (await panel.locator('button').filter({ hasText: /Cursor 权限|Cursor Permissions/ }).count()) === 0,
-    'the old Cursor permission CTA must not come back',
-  )
   const { input } = await trustRow(panel, 'cursor')
   assert(await input.isChecked(), 'Cursor trust switch did not reflect the persisted Nomi approval')
+  await expectAbsent(panel.locator('button').filter({ hasText: /Cursor 权限|Cursor Permissions/ }), {
+    provenBy: await proveProbe(input, 'Cursor trust switch is present in the client card'),
+    message: 'the old Cursor permission CTA must not come back',
+  })
 }
 
 async function setIsolatedPresentation(win, locale, theme, trustedHosts) {
@@ -269,8 +239,6 @@ try {
   console.log('workbench ready')
   let panel = await openModelPanel(win)
   console.log('model panel opened')
-  await expandAssistant(win, panel)
-  console.log('assistant card expanded')
 
   for (const [key, label] of [['claude', 'Claude Code'], ['codex', 'Codex'], ['cursor', 'Cursor']]) {
     await installOrReconnect(win, panel, key, label)
@@ -294,7 +262,6 @@ try {
     await setIsolatedPresentation(win, 'en', 'dark', ['nomi', 'claude', 'codex'])
     await win.setViewportSize({ width: 520, height: 760 })
     panel = await openModelPanel(win)
-    await expandAssistant(win, panel)
     await selectClient(win, panel, 'Cursor')
     await assertNoCompactOverflow(panel)
     // EN-DOM 断言网:界面已切到 en,整页可见文本不该再有中文(漏译会当场报红)。

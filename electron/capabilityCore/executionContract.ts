@@ -242,7 +242,7 @@ function compileParameters(candidate: PlanCandidate, module: ResolvedModule, all
       continue;
     }
     if (!field) {
-      const closestKey = nearestKeyOf(key, allowedKeys);
+      const nearestKey = nearestKeyOf(key, allowedKeys);
       // 键认得出是起草的顶层字段（variant → variantId……），而这个模型的参数表里本来没有它：直说它的家在哪，
       // variantId 还把这个模型真实的变体词列出来。
       const useField = draftFieldForMisplacedParameter(key);
@@ -253,9 +253,9 @@ function compileParameters(candidate: PlanCandidate, module: ResolvedModule, all
           ? `${key} 不是这个模型的参数，是起草（draft）的顶层字段：请放到 draft 的 ${useField} 字段，不要放进 parameters。`
             + (variants ? `该模型的变体：${variants.length ? variants.join("、") : "（这个模型没有变体，不用传 variantId）"}。` : "")
           : "")
-        + (!useField && closestKey ? `最接近的合法键是 ${closestKey}。` : "")
+        + (!useField && nearestKey ? `最接近的合法键是 ${nearestKey}。` : "")
         + `该模型此刻接受的参数键：${allowedKeys.length ? allowedKeys.join("、") : "（无）"}。`,
-        { code: "unknown_parameter", path: `parameters.${key}`, allowedKeys, ...(closestKey && !useField ? { closestKey } : {}), ...(useField ? { useField } : {}), ...(variants ? { allowedVariantIds: variants } : {}) },
+        { code: "unknown_parameter", path: `parameters.${key}`, allowedKeys, ...(nearestKey && !useField ? { closestKey: nearestKey } : {}), ...(useField ? { useField } : {}), ...(variants ? { allowedVariantIds: variants } : {}) },
       );
     }
     // 值门：字段的类型（数字 / 数字串枚举）就是声明；枚举字段按它的取值当下拉的档位看。

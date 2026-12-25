@@ -1,17 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { Editor, generateText, type AnyExtension, type JSONContent } from '@tiptap/core'
+import { Editor, generateText, type JSONContent } from '@tiptap/core'
 import { Fragment, type Mark, type MarkType, type Node as ProseMirrorNode, type NodeType } from '@tiptap/pm/model'
 import { EditorState } from '@tiptap/pm/state'
-import StarterKit from '@tiptap/starter-kit'
-import { RICH_TEXT_FEATURE_EXTENSIONS } from './common/useNomiRichTextEditor'
+import { RICH_TEXT_CONTENT_EXTENSIONS } from './common/useNomiRichTextEditor'
 import { markdownToTiptapContent } from '../../electron/shared/document/markdownToTiptap'
 import { documentPlainText, normalizeWorkbenchContentJson, unreadDocumentContent, writeDocumentContent } from '../../electron/shared/document/documentContent'
 
 // 文稿「存盘即归一」的合同：编辑器认得的每一种块、标记、属性，归一之后都还是它，也不会被当成「读不懂」。
 // 清单不手写：从编辑器自己登记的 schema 里取，每一种造一块、每个属性都给一个不是默认的值。新接一个扩展而没教会归一化，
 // 这里就红，而不是等创作者重开文稿才发现内容没了（链接曾漏在这里，保存后整条丢失）。
-const REAL_EDITOR_EXTENSIONS: AnyExtension[] = [StarterKit, ...RICH_TEXT_FEATURE_EXTENSIONS]
-const editor = new Editor({ element: null, extensions: REAL_EDITOR_EXTENSIONS, content: { type: 'doc', content: [{ type: 'paragraph' }] } })
+const editor = new Editor({ element: null, extensions: RICH_TEXT_CONTENT_EXTENSIONS, content: { type: 'doc', content: [{ type: 'paragraph' }] } })
 const { schema } = editor
 
 /** 每个属性都给一个不是默认的值：归一漏带哪一个，比出来就不一样。 */
@@ -51,6 +49,21 @@ describe('编辑器认得的每一种内容，存盘后都还在', () => {
   it.each(EVERY_KIND)('%s', (_name, node) => {
     expect(schema.nodeFromJSON(normalizeWorkbenchContentJson(json(node))).toJSON()).toEqual(json(node))
     expect(unreadDocumentContent(json(node))).toBeNull()
+  })
+
+  // 模型一段一段写进来，每一刻的半截 Markdown 都会交给编辑器；有一刻不认得，那一刻节点就写不了字。
+  it.each([
+    ['待办套待办、待办里有代码和表格', '- [ ] a\n  - [x] b\n    - [ ] c\n- [ ] d\n\n  ```js\n  x\n  ```\n- [ ] e\n\n  | a | b |\n  | --- | --- |\n  | 1 | 2 |'],
+    ['列表开头是引用、标题、代码、表格', '- > a\n- # b\n- ```\n  c\n  ```\n- | a | b |\n  | --- | --- |\n  | 1 | 2 |'],
+    ['引用里有列表、待办、表格', '> - a\n>   1. b\n> - [ ] c\n>\n> | a | b |\n> | --- | --- |\n> | 1 |  |'],
+    ['表格里有格式、换行、缺格、多格', '| ==a== | **b** |\n| --- | --- |\n| `1` | [2](https://example.com) |\n| 1<br>2 |\n| 1 | 2 | 3 |'],
+    ['混在一起', '# 第一集\n\n林夏==攥着==~~旧~~船票。  \n![图](https://example.com/a.png)\n\n---\n\n1. [ ] 买船票\n2. 订旅馆\n\n<div>灯</div>'],
+  ])('写到一半的每一刻编辑器都认得：%s', (_name, markdown) => {
+    const unread = Array.from({ length: markdown.length }, (_, index) => markdown.slice(0, index + 1)).filter((text) => {
+      const content = markdownToTiptapContent(text)
+      try { if (content.length) schema.nodeFromJSON({ type: 'doc', content }).check(); return false } catch { return true }
+    })
+    expect(unread).toEqual([])
   })
 
   it('竖着合并单元格之后留下的那一行空行也还在', () => {
@@ -103,7 +116,7 @@ describe('不认识的内容绝不悄悄丢', () => {
   it('整段纯文字读得懂：按换行分段，一个字不少，不算读不懂', () => {
     const content = '第一场\n\n  林岚不敢回头。\r\n雨越下越大。'
     expect(unreadDocumentContent(content)).toBeNull()
-    expect(generateText(normalizeWorkbenchContentJson(content), REAL_EDITOR_EXTENSIONS, { blockSeparator: '\n' })).toBe('第一场\n\n  林岚不敢回头。\n雨越下越大。')
+    expect(generateText(normalizeWorkbenchContentJson(content), RICH_TEXT_CONTENT_EXTENSIONS, { blockSeparator: '\n' })).toBe('第一场\n\n  林岚不敢回头。\n雨越下越大。')
   })
 })
 
@@ -125,7 +138,7 @@ describe('同一段 Markdown，关着项目写和开着写存下来逐字段相�
 })
 
 describe('正文取文字：和编辑器自己的取法逐字相同', () => {
-  const editorText = (content: JSONContent) => generateText(content, REAL_EDITOR_EXTENSIONS, { blockSeparator: '\n' }).trim()
+  const editorText = (content: JSONContent) => generateText(content, RICH_TEXT_CONTENT_EXTENSIONS, { blockSeparator: '\n' }).trim()
   const paragraph = (text: string): JSONContent => ({ type: 'paragraph', content: [{ type: 'text', text }] })
 
   it.each(EVERY_KIND)('%s', (_name, node) => {

@@ -35,7 +35,7 @@ import { BUILTIN_MCP_CLIENTS } from '../shared/mcpClientRegistry'
 import { readDiscovery, publicToolReply, toolErrorResult } from './mcpToolErrorResults'
 import { registerMcpResourceAndPromptHandlers } from './mcpProtocolResources'
 import { dispatchMcpToolCall } from './mcpProtocolToolDispatch'
-export type { GenerationGateChallengeProjection, GenerationGateConfirmation, GenerationGateVerificationResult } from './mcpGateConfirmation'
+export type { GenerationGateChallengeProjection, GenerationGateVerificationResult } from './mcpGateConfirmation'
 
 export type McpInvokeOptions = {
   planConfirmed?: boolean
@@ -250,7 +250,7 @@ export function createNomiMcpServer(host: Required<McpHost>) {
       }
       return canonical
     }
-    if (toolName === 'nomi_read' && args.target === 'timeline') return presentTimelineRead(result)
+    if (toolName === 'nomi_read' && (args.target === 'timeline' || args.target === 'timeline_picture')) return presentTimelineRead(result)
     if (toolName === 'nomi_read' && args.target === 'canvas') {
       return presentCanvasRead(result)
     }

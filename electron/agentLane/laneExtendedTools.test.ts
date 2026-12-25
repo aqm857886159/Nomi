@@ -9,6 +9,9 @@ import { modelFacingToolSpecs } from '../shared/agentCapabilities/modelFacingToo
 import { LANE_MODEL_TOOL_CATALOG, LANE_TOOL_BUDGET, LANE_DEFERRED_TOOL_CATALOG, LANE_DEFERRED_TOOL_GROUPS } from './laneToolCatalog'
 import { VERB_DECLARATIONS } from '../shared/agentCapabilities/verbDeclarations'
 import { objectFieldKeys } from '../shared/agentCapabilities/verbs/verbProjections'
+import { laneToolPublicFailure, renderLaneToolFailure, type LaneToolFailureShape } from '../shared/agentLane/laneToolContract'
+import { creatorSentenceOf } from '../shared/agentLane/laneToolFailureEnvelope'
+import { desktopT } from '../desktopStrings'
 import {
   LANE_TOOL_NEXT_ACTION_REFS, renderLaneToolNextAction, type LaneToolNextAction,
 } from '../shared/agentLane/laneToolNextAction'
@@ -134,14 +137,30 @@ describe('工具回执从真实审批结论派生', () => {
     expect(await receipt([], [shot(1)])).toMatch(/^The job was cancelled/)
   })
 
-  it('导出被拒：回执不许说正在导出，也不给任务号', async () => {
-    const args = { expectedRevision: 'r-1' }
-    for (const code of ['cannot_export', 'media_unavailable', 'media_saving', 'stale_revision']) {
-      const refused = await runVerb('export_video', { operation: 'export_timeline', accepted: false, code, currentRevision: 'r-1' }, 'granted-once', args)
-      expect(refused.nextAction).toMatchObject({ kind: 'none', userSees: expect.stringMatching(/^The export did not start/) })
+  const exportVideo = (result: Record<string, unknown>) => runVerb('export_video', { operation: 'export_timeline', currentRevision: 'r-1', ...result }, 'granted-once',
+    { expectedRevision: 'r-1' }) as Promise<{ ok: boolean; nextAction?: LaneToolNextAction; failure: LaneToolFailureShape }>
+
+  it('导出被拒 = 这一步没做成，创作者和模型读到同一整句；真开始了就不许算没做成', async () => {
+    for (const locale of ['zh-CN', 'en'] as const) {
+      const sentence = desktopT('export.assetUnreadable', { clips: '0:03 雨夜', formats: '' }, locale)
+      const refused = await exportVideo({ accepted: false, code: 'cannot_export', message: sentence })
+      expect(refused).toMatchObject({ ok: false, failure: { code: 'export_not_started' } })
+      expect(laneToolPublicFailure(refused.failure)).toMatchObject({ code: 'export_not_started', creatorSentence: sentence })
+      expect(renderLaneToolFailure(refused.failure).split('\n')).toEqual([sentence, expect.stringMatching(/^Next: No export is running/)])
     }
-    const started = await runVerb('export_video', { operation: 'export_timeline', accepted: true, jobId: 'job-1' }, 'granted-once', args)
-    expect(started.nextAction).toMatchObject({ kind: 'job_running', jobId: 'job-1' })
+    const stale = await exportVideo({ accepted: false, code: 'stale_revision', expectedRevision: 'r-0' })
+    expect(laneToolPublicFailure(stale.failure).code).toBe('stale_revision')
+    const started = await exportVideo({ accepted: true, jobId: 'job-1' })
+    expect(started).toMatchObject({ ok: true, nextAction: { kind: 'job_running', jobId: 'job-1' } })
+  })
+
+  it('那一格只装写给创作者的整句：裸码、普通字符串都装不进去', async () => {
+    const bare = await exportVideo({ accepted: false, code: 'media_saving', message: 'media_saving' })
+    expect(laneToolPublicFailure(bare.failure)).not.toHaveProperty('creatorSentence')
+    for (const code of ['cannot_export', '[error] E_DENIED', 'surface_port_stale: retry', '', undefined]) expect(creatorSentenceOf(code)).toEqual({})
+    // @ts-expect-error 普通字符串过不了编译，只能走 creatorSentenceOf。
+    const bypass: LaneToolFailureShape = { code: 'export_not_started', message: 'm', nextAction: 'n', creatorSentence: 'cannot_export' }
+    expect(bypass).toBeDefined()
   })
 
   // 真实测试 ④：撤销一笔 3D-BOX 画布改动，回执却说「时间线回去了」。同一个动词撤两种面，回执跟 changeId 前缀走。

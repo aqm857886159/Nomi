@@ -466,7 +466,7 @@ export const zhGenerationCommon = {
       },
       assetInvalid: {
         reason: '参考素材本身有问题',
-        hint: '这张参考素材没通过发送前的本机检查：文件读不到、认不出类型，或者内容不是真正的图片/视频（比如把网页存成了 .png）。请求还没发出去。同一个文件重试结果不会变——请在画布上换一张参考素材，或重新导入原文件，再点重试。具体是哪个文件，见下方技术详情。',
+        hint: '有参考素材读不出来（文件丢了、损坏，或不是真正的图片、视频），请求没有发出去。请换一张，或重新导入原文件，再点重试。',
       },
       outboundBlockedCredentialOrigin: {
         reason: '这次生成没发出去：密钥要去的地址不是你保存它时确认过的那个',
@@ -1048,6 +1048,8 @@ export const zhGenerationCommon = {
     formattingAria: '文本格式',
     dragAria: '拖动文本节点',
     label: '文本',
+    // 节点底部和写作页同一句：正文里有这一版编辑器不认识的格式，只给看，不给写。
+    unread: '有这一版不认识的格式，更新 Nomi 后再改',
   },
   // 节点生成浮框底栏 v1（样张 docs/design/2026-09-10-node-composer-bar-v1.md，2026-09-10 拍板的三类归位）。
   // A 类（决定出什么/花多少）留底栏；B 类（帮我写提示词）收成提示词框右上角一簇纯 icon；锁回节点浮条。
@@ -2587,7 +2589,7 @@ export const enGenerationCommon = {
       },
       assetInvalid: {
         reason: 'The reference asset itself is invalid',
-        hint: 'This reference asset failed the local check before sending: the file could not be read, its type could not be identified, or its content is not a real image or video (for example, a web page saved as .png). Nothing was sent. Retrying the same file will not change the result — replace the reference on the canvas or re-import the original file, then retry. The technical details below name the file.',
+        hint: 'A reference can’t be read (missing, damaged, or not a real image or video). Nothing was sent. Replace it or re-import the original, then retry.',
       },
       outboundBlockedCredentialOrigin: {
         reason: 'This generation was never sent: the key was about to go somewhere you did not confirm',
@@ -3137,6 +3139,7 @@ export const enGenerationCommon = {
     formattingAria: 'Text formatting',
     dragAria: 'Drag text node',
     label: 'Text',
+    unread: 'Unknown formatting. Update Nomi to edit.',
   },
   composerB3: {
     generateTip: 'Generate',

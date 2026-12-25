@@ -150,6 +150,7 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
   // 提示词框的 owner：画布 store 里这个节点此刻的 prompt（不是渲染快照 prop），编辑写回这个节点。
   const nodeId = node.id
   const promptOwner = React.useMemo<NomiEditorOwner<string>>(() => ({
+    id: nodeId,
     subscribe: useGenerationCanvasStore.subscribe,
     getSnapshot: () => latestNode(nodeId)?.prompt || '',
     write: (next) => updateNode(nodeId, { prompt: next }),

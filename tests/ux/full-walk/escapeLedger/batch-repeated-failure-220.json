@@ -1,0 +1,18 @@
+{
+  "id": "batch-repeated-failure-220",
+  "since": "2026-12-25",
+  "source": "nomi-collab #220",
+  "category": "agent-convergence",
+  "problem": "一条助手消息查六个镜头，素材都未命中，模型没收到指引就被终止，无法继续把镜头放上时间轴。",
+  "context": { "kind": "not-context-related" },
+  "existingInvariants": [],
+  "ironLaws": ["⑫"],
+  "useCases": [],
+  "fullWalkJourneys": [],
+  "status": "candidate",
+  "manualReview": "pending",
+  "rootCauseContract": "docs/fixes/2026-12-25-batch-repeated-failure-220.root-cause.json",
+  "classCheck": { "kind": "matrix", "file": "electron/agentLane/laneToolInputBoundary.test.ts" },
+  "evidence": ["electron/agentLane/editTimelineTool.test.ts", "electron/agentLane/laneRepeatedFailure.test.ts"],
+  "completionCommits": []
+}

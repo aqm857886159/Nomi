@@ -76,9 +76,8 @@ export async function runCreationAiRewriteJourney({ win, snap, resultTimeout = s
   expect(lines[1], '第二句确实变了').not.toBe(REWRITE_TARGET)
   await snap('rewrite-04-accepted')
 
-  // ⑤ Ctrl+Z：一步回到改写前。
-  await win.locator(DOCUMENT).click({ position: { x: 4, y: 4 } })
-  await win.keyboard.press('Control+z')
+  // ⑤ 不点正文，直接 Ctrl+Z：键盘接受以后焦点就该在正文里，一步回到改写前。
+  await win.keyboard.press('ControlOrMeta+z')
   await expect.poll(() => documentText(win), { message: 'Ctrl+Z 一步撤回到改写前' }).toBe(REWRITE_DOC_LINES.join('\n'))
   await snap('rewrite-05-undone')
   facts.undoRestoredOriginal = true

@@ -2,11 +2,12 @@ import React from 'react'
 import { flip, offset, shift, useFloating } from '@floating-ui/react'
 import { defaultRangeExtractor, useVirtualizer } from '@tanstack/react-virtual'
 import { IconBooks, IconFileText, IconLanguage } from '@tabler/icons-react'
-import { useEditorState, type Editor } from '@tiptap/react'
+import type { Editor } from '@tiptap/react'
 import { useTranslation } from 'react-i18next'
 import { trackAnchoredPopover } from '../../design/AnchoredPopover'
 import { BodyPortal, WorkbenchButton, ICON_TIERS, useFloatingOutsideDismiss } from '../../design'
 import { cn } from '../../utils/cn'
+import { useEditorValue } from '../common/useNomiRichTextEditor'
 import { SkillMedia } from '../skillLibrary/SkillMedia'
 import { CanvasMentionFooter, MentionContent, MentionUpload, type MentionSuggestionItem } from './AssetMentionSuggestionList'
 import { selectAssetMention } from './AssetMentionSuggestion'
@@ -168,7 +169,7 @@ type PanelProps = Pick<PromptEditorProps, 'mentionSearch' | 'mentionUpload' | 'o
 }
 
 export function PromptSuggestionPanel(props: PanelProps) {
-  const match = useEditorState({ editor: props.editor, selector: ({ editor }) => activeSuggestion(editor.state) })
+  const match = useEditorValue(props.editor, (editor) => activeSuggestion(editor.state))
   const agent = props.slashMenu?.host === 'agent' ? props.slashMenu : null
   const onOpenChange = React.useRef(agent?.onOpenChange)
   onOpenChange.current = agent?.onOpenChange

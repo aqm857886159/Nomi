@@ -28,7 +28,15 @@ import { CARD_FIXED_WIDTH, getNodeResizeBounds, readNodeMediaAspectRatio, resolv
 import { LightweightGenerationNode } from '../components/LightweightGenerationNode'
 import { shouldRenderFullNodeContent } from '../components/canvasNodeLevelOfDetail'
 import { generationNodeKindOwnsZoomTiers } from '../model/generationNodeKinds'
-import { externalHighlightShellClass, type GenerationFlowEdge, type GenerationFlowNode } from './generationCanvasReactFlowAdapter'
+import {
+  FLOW_SOURCE_LEFT,
+  FLOW_SOURCE_RIGHT,
+  FLOW_TARGET_LEFT,
+  FLOW_TARGET_RIGHT,
+  externalHighlightShellClass,
+  type GenerationFlowEdge,
+  type GenerationFlowNode,
+} from './generationCanvasReactFlowAdapter'
 import {
   GenerationFlowNodeScope,
   useCanvasNodeActions,
@@ -229,6 +237,38 @@ function GenerationFlowConnectionHandle({
   )
 }
 
+const READ_ONLY_ANCHOR_STYLE: React.CSSProperties = {
+  width: 1,
+  height: 1,
+  opacity: 0,
+  border: 0,
+  padding: 0,
+  minWidth: 0,
+  minHeight: 0,
+  background: 'transparent',
+  pointerEvents: 'none',
+}
+
+/**
+ * 只读画布仍需挂载 1×1 不可交互的锚点：@xyflow/system 在 DOM 测量后会把 handleBounds 写成
+ * `{ source, target }`（即使为空也真值），不再回退到 node.handles，缺 Handle 会报 008 并丢掉整条只读边。
+ */
+function ReadOnlyEdgeAnchorHandle({ id, type, position }: { id: string; type: 'source' | 'target'; position: Position }): JSX.Element {
+  return (
+    <Handle
+      id={id}
+      type={type}
+      position={position}
+      isConnectable={false}
+      isConnectableStart={false}
+      isConnectableEnd={false}
+      aria-hidden="true"
+      tabIndex={-1}
+      style={READ_ONLY_ANCHOR_STYLE}
+    />
+  )
+}
+
 /**
  * 卡片上只有显式标了 draggable 的元素（拖进时间轴的把手、版本托盘条目）能起原生拖放。文字选区、图片这类隐式拖放
  * 一旦开始，浏览器就不再派发 pointerup / mouseup，React Flow 的节点拖动收不到松手（2026-09-25 粘鼠标实测）。
@@ -377,7 +417,12 @@ export function GenerationFlowNodeView({ data, selected }: NodeProps<GenerationF
           <GenerationFlowConnectionHandle nodeId={node.id} activeHandleId={activeHandleId} side="left" type="target" affordance="hidden" active={isPendingConnectionTarget} label={targetConnectionLabel} />
           <GenerationFlowConnectionHandle nodeId={node.id} activeHandleId={activeHandleId} side="right" type="target" affordance="hidden" active={isPendingConnectionTarget} label={targetConnectionLabel} />
         </>
-      ) : null}
+      ) : (
+        <>
+          <ReadOnlyEdgeAnchorHandle id={FLOW_TARGET_LEFT} type="target" position={Position.Left} />
+          <ReadOnlyEdgeAnchorHandle id={FLOW_TARGET_RIGHT} type="target" position={Position.Right} />
+        </>
+      )}
       {!groupPort ? (
         <GenerationFlowNodeScope>
           <NodeEmptyStateProvider engaged={primarySelection} readOnly={data.readOnly}>
@@ -425,7 +470,12 @@ export function GenerationFlowNodeView({ data, selected }: NodeProps<GenerationF
           <GenerationFlowConnectionHandle nodeId={node.id} activeHandleId={activeHandleId} side="left" type="source" affordance={leftAffordance} active={isPendingConnectionSource} label={startConnectionLabel} />
           <GenerationFlowConnectionHandle nodeId={node.id} activeHandleId={activeHandleId} side="right" type="source" affordance={rightAffordance} active={isPendingConnectionSource} label={startConnectionLabel} />
         </>
-      ) : null}
+      ) : (
+        <>
+          <ReadOnlyEdgeAnchorHandle id={FLOW_SOURCE_LEFT} type="source" position={Position.Left} />
+          <ReadOnlyEdgeAnchorHandle id={FLOW_SOURCE_RIGHT} type="source" position={Position.Right} />
+        </>
+      )}
     </div>
   )
 }

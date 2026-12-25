@@ -22,6 +22,7 @@ import { launchNomiApp } from './_launchApp.mjs'
 import { openModelSettings, closeSettings, openRailDrawer, setAppLanguage } from './_shell.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import {
+  expect,
   expectVisible,
   clickOrFail,
   proveProbe,
@@ -186,7 +187,8 @@ try {
     }
     return { total: nodes.length, logo, monogram, framed, unframed }
   })
-  if (marks.total === 0 || marks.unframed > 0) {
+  expect(marks.total, '读取描边时品牌标仍在列表中').toBeGreaterThan(0)
+  if (marks.unframed > 0) {
     throw new Error(`模型品牌标未全部加框：framed=${marks.framed} unframed=${marks.unframed}（共 ${marks.total}）——logo 参差未统一`)
   }
   if (marks.monogram === 0) {

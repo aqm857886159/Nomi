@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import { execFileSync, spawnSync } from "node:child_process";
+import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, afterEach, describe, expect, it, vi } from "vitest";
@@ -81,9 +82,24 @@ function workspaceScope(file: string, prefixes: Record<Scope, string>): Scope | 
   return undefined;
 }
 
+const coldDir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "nomi-save-cold-")));
+const coldProcess = path.join(coldDir, "save-fault-restart.mjs");
+afterAll(() => native.rmSync(coldDir, { recursive: true, force: true }));
+
+/** 冷进程的代码只打一次包。每轮现编现载的话，存盘那条线多连进来一个模块，就要乘上五百多轮，直到撞上单条 30 秒。 */
+async function bundleColdProcess() {
+  const { build } = createRequire(createRequire(import.meta.url).resolve("vite/package.json"))("esbuild");
+  const noElectron = path.join(coldDir, "electron.cjs"); // 裸 Node 里本来就没有 electron 的 app，存盘不碰它
+  fs.writeFileSync(noElectron, "module.exports = {};");
+  await build({
+    entryPoints: [path.resolve(import.meta.dirname, "../../tests/fixtures/save-fault-restart.mjs")],
+    bundle: true, platform: "node", format: "esm", outfile: coldProcess, logLevel: "error", alias: { electron: noElectron },
+    banner: { js: 'import { createRequire as __createRequire } from "node:module"; const require = __createRequire(import.meta.url);' },
+  });
+}
+
 function restartSave(root: string, id: string, mode: string, nowMs: number) {
-  const fixture = path.resolve(import.meta.dirname, "../../tests/fixtures/save-fault-restart.mjs");
-  const child = spawnSync(process.execPath, ["--import", "tsx", fixture, JSON.stringify({ root, id, mode, nowMs })], {
+  const child = spawnSync(process.execPath, [coldProcess, JSON.stringify({ root, id, mode, nowMs })], {
     encoding: "utf8", timeout: 30_000,
     env: { ...process.env, VITEST: undefined, VITEST_WORKER_ID: undefined },
   });
@@ -382,6 +398,7 @@ const cases = OPERATIONS.flatMap((operation) => (["project", "settings"] as cons
 
 describe("saveWorkspaceProject deterministic I/O fault sweep", () => {
   beforeAll(async () => {
+    await bundleColdProcess();
     const control = await save(undefined, false, true);
     expect(control.deadOwner?.exit, JSON.stringify(control.deadOwner)).toBe(0);
     expect(control.deadOwner?.ownerLeft).toBe(true);

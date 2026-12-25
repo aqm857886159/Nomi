@@ -26,6 +26,11 @@ export type AiRewrite = {
 
 const NOOP = (): void => undefined
 
+/** 控制器用的回调从 ref 现取。写在组件外面：写在里面会连那次渲染手上的上一个控制器一起拿住，换一篇就多攒一个旧编辑器。 */
+const latestOptions = (ref: React.RefObject<RewriteControllerOptions>): RewriteControllerOptions => ({
+  onDiscarded: (reason) => ref.current.onDiscarded?.(reason),
+})
+
 /** 创作编辑器的 AI 编辑：一个编辑器一个控制器，会话状态读自编辑器自己的插件状态（唯一 owner）。 */
 export function useAiRewrite(host: Editor | null, documentId: string | null, options: RewriteControllerOptions = {}): AiRewrite {
   // 文稿与画布都可能复用编辑器且正文相同。即使没有内容事务，切换项目、文稿或节点也要作废旧会话。
@@ -44,7 +49,7 @@ export function useAiRewrite(host: Editor | null, documentId: string | null, opt
       setController(null)
       return undefined
     }
-    const created = createRewriteController(editorRewriteHost(editor), { onDiscarded: (reason) => optionsRef.current.onDiscarded?.(reason) })
+    const created = createRewriteController(editorRewriteHost(editor), latestOptions(optionsRef))
     setController(created)
     return () => {
       created.dispose()

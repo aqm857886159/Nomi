@@ -4,9 +4,11 @@ import { AssistantPane } from '../AssistantPane'
 import { assistantDockColumns } from '../assistantWidthBounds'
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
+import { IconInfoCircle, IconX } from '@tabler/icons-react'
 import { Group, Panel, Separator, useGroupRef, usePanelRef, type GroupImperativeHandle, type Layout, type LayoutChangedMeta } from 'react-resizable-panels'
 import { useWorkbenchStore } from '../workbenchStore'
 import { cn } from '../../utils/cn'
+import { WorkbenchIconButton } from '../../design'
 import TimelinePanel from '../timeline/TimelinePanel'
 import { computeTimelineDuration } from '../timeline/timelineMath'
 import { timelineHeightForRows } from '../timeline/timelinePanelBounds'
@@ -169,6 +171,9 @@ export function PreviewStagePlayer({ timeline, aspectRatio }: { timeline: Return
 export default function PreviewWorkspace({ active = true, aiCollapsed = false, agentDockRef }: PreviewWorkspaceProps): JSX.Element {
   const { t } = useTranslation()
   const timeline = useWorkbenchStore((state) => state.timeline)
+  // 关掉只管这一次打开：重新打开项目读出来的是另一份，会再说一次。
+  const unread = useWorkbenchStore((state) => state.unreadTimelineContent)
+  const [dismissedUnread, setDismissedUnread] = React.useState<typeof unread>(null)
   const previewAspectRatio = useWorkbenchStore(selectCompositionAspectRatio)
   const layout = useWorkbenchStore((state) => state.editingPanelLayout)
   const keep = useWorkbenchStore((state) => state.editingPanelKeep)
@@ -265,8 +270,19 @@ export default function PreviewWorkspace({ active = true, aiCollapsed = false, a
           （2026-11-07 窄窗拍板 F2 / preview.grid-rows；四个工作区根网格同一条，见 workspaceRootGrid.structure.test.ts）。 */}
       <div className="grid h-full w-full min-w-0" id="editing-surface-root"
         style={{ gridTemplateColumns: assistantVisible ? assistantDockColumns(layout.assistantWidth) : 'minmax(0,1fr)', gridTemplateRows: 'minmax(0,1fr)' }}>
-        <div className="min-h-0 min-w-0 overflow-hidden rounded-panel bg-[var(--workbench-bg)] ring-1 ring-nomi-line-soft" id="editing-surface-main">
-          <Group orientation="vertical" className="h-full" id="editing-surface-left" groupRef={columnGroupRef} elementRef={columnElementRef} onLayoutChanged={onColumnLayoutChanged}>
+        <div className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-panel bg-[var(--workbench-bg)] ring-1 ring-nomi-line-soft" id="editing-surface-main">
+          {unread?.unrecognized && unread !== dismissedUnread ? (
+            <div
+              role="status"
+              className="m-2 flex min-h-11 shrink-0 items-center gap-2.5 rounded-panel bg-nomi-info-soft py-1.5 pl-3.5 pr-2 text-body-sm text-nomi-info-ink ring-1 ring-inset ring-nomi-line"
+              data-testid="timeline-newer-content"
+            >
+              <IconInfoCircle size={16} stroke={1.5} className="shrink-0" aria-hidden="true" />
+              <span className="min-w-0 flex-1">{t('timelinePreview.newerContent')}</span>
+              <WorkbenchIconButton size="sm" label={t('common.close')} icon={<IconX />} onClick={() => setDismissedUnread(unread)} className="shrink-0 border-0 bg-transparent" />
+            </div>
+          ) : null}
+          <Group orientation="vertical" className="min-h-0 flex-1" id="editing-surface-left" groupRef={columnGroupRef} elementRef={columnElementRef} onLayoutChanged={onColumnLayoutChanged}>
             <Panel id={COLUMN_PANEL.stage} minSize={EDITING_PANEL_BOUNDS.stage.min}>
               <Group orientation="horizontal" className="h-full" id="editing-surface-stage-row" groupRef={stageGroupRef} elementRef={stageRowElementRef} onLayoutChanged={onStageLayoutChanged}>
                 {/* 剪辑页左边那栏「镜头 / 素材」原样保留（协调裁决：外壳只搬容器、不拆内容；布局菜单与 Agent 的 layout 契约都还认它）。
