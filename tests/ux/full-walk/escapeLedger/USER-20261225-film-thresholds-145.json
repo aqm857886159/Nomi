@@ -12,7 +12,7 @@
   "ironLaws": [],
   "useCases": [],
   "fullWalkJourneys": [],
-  "status": "reviewed",
+  "status": "fixed",
   "evidence": [
     "docs/fixes/2026-12-25-remove-film-thresholds-145.root-cause.json",
     "src/workbench/capability/productionExport.test.ts",
@@ -28,5 +28,6 @@
     "kind": "matrix",
     "file": "electron/productionRun/productionRunDriver.test.ts"
   },
-  "notes": "REV-FILM-THRESHOLDS-145-02 PASS (P0:0 / P1:0 / P2:0) on e9c2214368. Ready for PR number to transition to fixed."
+  "notes": "REV-FILM-THRESHOLDS-145-02 PASS (P0:0 / P1:0 / P2:0) on e9c2214368; linked to Draft PR #2329.",
+  "fixedInPr": 2329
 }
