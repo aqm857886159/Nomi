@@ -44,7 +44,7 @@
 - `src/workbench/generationCanvas/store/canvasSavedForm.test.ts`（`categoryId: 'cat-6'` 组框连续保存与重载两次不丢失）
 - `src/workbench/generationCanvas/agent/applyCanvasToolCall.test.ts`（`groupCategoryId` 命中已存在 `'cat-6'` 与不存在 `'does-not-exist'` 回退默认分类）
 
-### 6. 评审跟进：排片作用域与按钮计数收敛（`nomi-collab#154`）
+### 6. 评审跟进：排片作用域与按钮计数收敛（`#154`）
 
 - 根因：`planStoryboardTimeline` 只按 `isShotNumberedNode` 过滤全部节点，未按当前分页（`activeCategoryId`）收口，导致「复制到备选页」让「分镜」页计数/排片从 3 变成 4，切到「第二集」自定义页时也把第一集混进排片。
 - 收敛：在 `storyboardTimelinePlan.ts` 提供唯一共享判据 `resolveStoryboardPageCategoryId` 与 `isStoryboardPageShot`（复用 `shotNumbering.ts` 的 `isShotCategoryId` 与 `isShotNumberedNode`；`cast`/`scene`/`prop`/`audio` 与缺省值统一落回 `'shots'`），按钮计数 `countArrangeableShots` 与排片规划器 `planStoryboardTimeline` 共用同一判据；显式 `nodeIds` 保持不变。
