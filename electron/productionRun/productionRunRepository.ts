@@ -44,7 +44,8 @@ import {
 import type { PlanCandidate } from "../capabilityCore/executionContract";
 import { DEFAULT_PROJECT_AGENT_APPROVAL_POLICY, type ProjectAgentApprovalPolicy } from "../shared/agentCapabilities/capabilityApprovalPolicy";
 import { generationShotEnvelopeOf } from "../shared/generationShotEnvelope";
-import { isCanvasRunId, openCanvasRuns } from "./canvasShotRunIndex";
+import { logWarn } from "../logging/logger";
+import { isCanvasRunId, openCanvasRunsForRecovery } from "./canvasShotRunIndex";
 import { buildProductionRunDraftSummary } from "./productionRunDraftSummary";
 
 type SnapshotEnvelope = {
@@ -652,7 +653,18 @@ export function createProductionRunRepository(deps: ProductionRunRepositoryDeps 
       .filter((run): run is ProductionRun => run !== null);
     // 画布单镜 Run 里**等人核对**的那几笔（结果未知）要进任务中心「要你处理」：节点上指去核对，核对 / 放行的入口在那里。
     // 只看还挂着「没收尾」标记的（通常 0–几个），不打开别的画布 Run。
-    for (const run of openCanvasRuns(dir).map((open) => read(projectId, open.runId))) {
+    // 仅在恢复/列表路径隔离损坏的画布索引或单条读错误；`openCanvasRuns()` 与 `read()` 保持 fail-closed。
+    const openEntries = openCanvasRunsForRecovery(dir, (error) => {
+      logWarn("production-run", "list-canvas-open-index-unreadable", { projectId }, error);
+    });
+    for (const open of openEntries) {
+      let run: ProductionRun | null = null;
+      try {
+        run = read(projectId, open.runId);
+      } catch (error) {
+        logWarn("production-run", "list-canvas-run-unreadable", { projectId, runId: open.runId }, error);
+        continue;
+      }
       if (run && inProductionRunList(run)) runs.push(run);
     }
     return runs.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));

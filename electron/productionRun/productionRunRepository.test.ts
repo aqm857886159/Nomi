@@ -9,7 +9,7 @@ import {
 } from "./productionRunRepository";
 import { productionRunPaths } from "./productionRunPaths";
 import { createProductionRunLock } from "./productionRunLock";
-import { markCanvasRunOpen } from "./canvasShotRunIndex";
+import { markCanvasRunOpen, openCanvasRuns } from "./canvasShotRunIndex";
 
 let root = "";
 
@@ -722,4 +722,32 @@ describe('K3 trusted absence boundary', () => {
     try {
       expect(() => repository().read('project-1', 'run-unreadable')).toThrow('Production run storage read failed');
     } finally { spy.mockRestore(); }
+  });
+
+  it('listRuns isolates a corrupt canvas open index while openCanvasRuns stays fail-closed', () => {
+    const created = createRun();
+    const openPath = path.join(root, '.nomi', 'canvas-runs', 'open');
+    fs.mkdirSync(path.dirname(openPath), { recursive: true });
+    fs.writeFileSync(openPath, 'not-a-directory', 'utf8');
+    expect(() => openCanvasRuns(root)).toThrow();
+    expect(repository().listRuns('project-1').map((run) => run.runId)).toEqual([created.runId]);
+  });
+
+  it('listRuns isolates a corrupt open canvas run entry while repository.read stays fail-closed', () => {
+    const repo = repository();
+    const created = createRun();
+    const corruptId = 'canvas-corrupt';
+    const goodId = 'canvas-good';
+    markCanvasRunOpen(root, corruptId, 'node-bad');
+    const corruptPaths = productionRunPaths(root, corruptId);
+    fs.mkdirSync(corruptPaths.dir, { recursive: true });
+    fs.writeFileSync(corruptPaths.snapshot, '{corrupt', 'utf8');
+    markCanvasRunOpen(root, goodId, 'node-good');
+    repo.createGenerationDraft({ projectId: 'project-1', operationId: goodId, origin: { host: 'nomi' }, candidate: generationCandidate() });
+    repo.execute('project-1', goodId, {
+      type: 'job.add', expectedRevision: 0, commandId: 'add-unknown', issuedAt: '2026-08-08T08:00:00.000Z',
+      payload: { job: { jobId: 'job-good', status: 'submission_unknown' } },
+    });
+    expect(() => repo.read('project-1', corruptId)).toThrow();
+    expect(repo.listRuns('project-1').map((run) => run.runId).sort()).toEqual([goodId, created.runId].sort());
   });

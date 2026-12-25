@@ -82,10 +82,34 @@ export function jobsForShot(run: Pick<ProductionRun, "generationPlan" | "jobs">,
   return run.jobs.filter((job) => job.stageId === "generate" && (!multiShot || job.metadata?.shotId === address));
 }
 
-export function latestJobForShot(run: ProductionRun, address?: ProductionShotAddress): ProductionJob | undefined {
+function isRejectedReworkJob(job: ProductionJob): boolean {
+  return job.status === "detached" && job.errorCode === "production_gate_rejected";
+}
+
+function sortedJobsForShot(run: ProductionRun, address?: ProductionShotAddress): ProductionJob[] {
   return jobsForShot(run, address)
     .slice()
-    .sort((a, b) => (b.attempt - a.attempt) || (Date.parse(b.createdAt) - Date.parse(a.createdAt)))[0];
+    .sort((a, b) => (b.attempt - a.attempt) || (Date.parse(b.createdAt) - Date.parse(a.createdAt)));
+}
+
+export function latestJobForShot(run: ProductionRun, address?: ProductionShotAddress): ProductionJob | undefined {
+  return sortedJobsForShot(run, address)[0];
+}
+
+/**
+ * The latest job that represents the shot's durable production state.
+ * A rejected rework gate detaches its unsubmitted attempt (`production_gate_rejected`) without
+ * erasing an earlier paid `ready`/`adopted` result on the same shot; `latestJobForShot` and
+ * `currentShotAttempt` still report the max attempt.
+ */
+export function effectiveJobForShot(run: ProductionRun, address?: ProductionShotAddress): ProductionJob | undefined {
+  const sorted = sortedJobsForShot(run, address);
+  const latest = sorted[0];
+  if (latest && isRejectedReworkJob(latest)) {
+    const prior = sorted.slice(1).find((job) => !isRejectedReworkJob(job));
+    if (prior && (prior.status === "ready" || prior.status === "adopted")) return prior;
+  }
+  return latest;
 }
 
 /** Unaddressable legacy records cannot grant permission to send the same shot again. */
@@ -117,6 +141,6 @@ export function shotIncluded(shot: Pick<ProductionGenerationShot, "included">): 
  * 已经交给供应商的那次（在跑 / 已出片）照样算：钱花了，结果要收尾。
  */
 export function shotCountsTowardBatch(run: ProductionRun, shot: Pick<ProductionGenerationShot, "shotId" | "included">): boolean {
-  const latest = latestJobForShot(run, shot.shotId);
+  const latest = effectiveJobForShot(run, shot.shotId);
   return shotIncluded(shot) && latest !== undefined && latest.status !== "detached";
 }

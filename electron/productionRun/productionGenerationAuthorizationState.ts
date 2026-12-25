@@ -362,7 +362,8 @@ export function deriveGenerationReauthorizationState(input: Readonly<{
           shots: plan.shots!.map((candidateShot) => candidateShot.shotId === input.shotId
             ? {
                 ...candidateShot,
-                attemptCount: authorized.attempt,
+                // Wait until gate approval before advancing attemptCount so a pending/rejected
+                // rework gate cannot hide an earlier paid attempt from batch scheduling.
                 approvedReceiptId: undefined,
                 approvedAt: undefined,
                 approvedAttempt: undefined,
@@ -405,9 +406,20 @@ export function applyGenerationAuthorizationGateDecision(input: Readonly<{
       ...plan,
       ...(plan.shots
         ? {
-            shots: plan.shots.map((shot) => envelope.jobs.some((job) => job.shotId === shot.shotId)
-              ? { ...shot, approvedReceiptId: receiptId, approvedAt: input.now, updatedAt: input.now }
-              : shot),
+            shots: plan.shots.map((shot) => {
+              const approvedJob = envelope.jobs.find((job) => job.shotId === shot.shotId);
+              if (!approvedJob) return shot;
+              const currentAttempt = Number.isInteger(shot.attemptCount) && (shot.attemptCount as number) >= 1
+                ? (shot.attemptCount as number)
+                : 1;
+              return {
+                ...shot,
+                attemptCount: Math.max(currentAttempt, approvedJob.attempt),
+                approvedReceiptId: receiptId,
+                approvedAt: input.now,
+                updatedAt: input.now,
+              };
+            }),
           }
         : {}),
       updatedAt: input.now,

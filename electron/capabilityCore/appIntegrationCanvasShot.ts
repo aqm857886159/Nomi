@@ -42,7 +42,7 @@ import {
   attachedCanvasRunId,
   markCanvasRunOpen,
   markCanvasRunSettled,
-  openCanvasRuns,
+  openCanvasRuns, openCanvasRunsForRecovery,
 } from "../productionRun/canvasShotRunIndex";
 import { prepareProductionGenerationAuthorization } from "../productionRun/prepareProductionGenerationAuthorization";
 import { SubmissionReconciliationRequiredError } from "../productionRun/submissionOutbox";
@@ -785,7 +785,7 @@ export function createCanvasShotRuns(deps: CanvasShotDeps) {
     recoverOrphans(projectId: string): void {
       const projectRoot = deps.resolveProjectRoot(projectId);
       if (!projectRoot) return;
-      for (const open of openCanvasRuns(projectRoot)) {
+      for (const open of openCanvasRunsForRecovery(projectRoot, (error) => logWarn("production-run", "canvas-shot-open-index-unreadable", { projectId }, error))) {
         const lease = leases.get(open.runId);
         if (lease && Date.now() - lease.touchedAt < LEASE_MS) continue;
         handOff(projectId, open.runId);
