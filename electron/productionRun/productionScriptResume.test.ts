@@ -12,7 +12,11 @@ const runId = 'promo-161'
 const draft = { text: 'Show the editor opening the local project.' }
 const direction = { gateId: 'gate-direction-v1', status: 'approved', choiceKey: 'demo' }
 
-async function promo(planScript: () => Promise<unknown>, verifyShots?: () => Promise<unknown>) {
+async function promo(
+  planScript: () => Promise<unknown>,
+  verifyShots?: () => Promise<unknown>,
+  arrange = async () => ({ arranged: true }),
+) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-promo-resume-'))
   onTestFinished(() => fs.rmSync(root, { recursive: true, force: true }))
   const repository = createProductionRunRepository({ projectDirResolver: () => root })
@@ -30,7 +34,7 @@ async function promo(planScript: () => Promise<unknown>, verifyShots?: () => Pro
       if (op === 'production.verify-shots' && verifyShots) return verifyShots()
       if (op === 'production.arrange') {
         arrangements.push((payload as { shotNodeIds: string[] }).shotNodeIds)
-        return Promise.resolve({ arranged: true })
+        return arrange()
       }
       throw new Error(`Unexpected renderer operation ${op}`)
     },
@@ -54,8 +58,8 @@ async function promo(planScript: () => Promise<unknown>, verifyShots?: () => Pro
   const resume = () => service.command(projectId, runId, command('run.control', { action: 'resume' }))
   const reopen = () => service.resumeUnfinishedRuns(projectId)
   const files = () => fs.readdirSync(path.join(root, '.nomi', 'runs', runId))
-  function expectNoRoughCut() {
-    expect(arrangements).toEqual([])
+  function expectNoRoughCut(expectedArrangements: string[][] = []) {
+    expect(arrangements).toEqual(expectedArrangements)
     expect(read().status).not.toBe('awaiting_rough_cut_review')
     expect(read().gates.some(gate => gate.scope === 'export')).toBe(false)
     expect(read().artifacts.some(item => item.kind === 'timeline')).toBe(false)
@@ -92,6 +96,47 @@ describe('brand.promo script recovery (#161)', () => {
     open = true
     await run[entry]()
     await run.expectScript()
+    expect(run.calls).toEqual(['production.plan-directions', 'production.plan-script', 'production.plan-script'])
+  })
+
+  it('coalesces recovery before a pending planner disconnects into one retry', async () => {
+    let disconnect!: () => void
+    const pending = new Promise<void>(resolve => { disconnect = resolve })
+    let attempts = 0
+    const run = await promo(async () => {
+      if (++attempts > 1) return draft
+      await pending
+      throw Object.assign(new Error('Document replaced'), { name: 'RendererUnavailableError' })
+    })
+    await run.choose()
+    await run.reopen()
+    await run.resume()
+    expect(attempts).toBe(1)
+    disconnect()
+    await run.expectScript()
+    expect(attempts).toBe(2)
+  })
+
+  it('reopens a legacy failure but waits for manual resume after a permanent planning failure', async () => {
+    let fixed = false
+    const run = await promo(async () => {
+      if (!fixed) throw Object.assign(new Error('Network access disabled by policy'), { retryable: false })
+      return draft
+    })
+    run.write('gate.decide', direction)
+    run.write('run.status', { status: 'needs_attention', reason: 'failed' })
+    await run.reopen()
+    await waitForProduction(() => run.read().status === 'needs_attention')
+    const failed = run.read()
+    fixed = true
+    await run.reopen()
+    await run.reopen()
+    expect(run.calls).toEqual(['production.plan-directions', 'production.plan-script'])
+    expect(run.read().revision).toBe(failed.revision)
+    expect(failed.stages.find(stage => stage.stageId === 'script')).toMatchObject({ retryable: false })
+    await run.resume()
+    await run.expectScript()
+    expect(run.read().stages.find(stage => stage.stageId === 'script')).not.toHaveProperty('retryable')
     expect(run.calls).toEqual(['production.plan-directions', 'production.plan-script', 'production.plan-script'])
   })
 
@@ -161,11 +206,7 @@ describe('brand.promo script recovery (#161)', () => {
     expect(run.read().stages.find(stage => stage.stageId === 'generate')?.status).not.toBe('completed')
   })
 
-  it('checks again at assembly if the last adopted node disappears during QA', async () => {
-    const run = await promo(async () => draft, async () => {
-      run.write('job.patch', { jobId: 'shot', patch: { nodeId: '' } })
-      return { reviewedShotIds: ['node'] }
-    })
+  function seedAdoptedShot(run: Awaited<ReturnType<typeof promo>>) {
     run.write('gate.decide', direction)
     run.write('run.stage', { stageId: 'generate' })
     const now = new Date().toISOString()
@@ -173,11 +214,36 @@ describe('brand.promo script recovery (#161)', () => {
       jobId: 'shot', stageId: 'generate', nodeId: 'node', status: 'adopted', attempt: 1,
       provider: 'local', model: 'demo-video', idempotencyKey: 'shot', createdAt: now, updatedAt: now,
     } })
+  }
+
+  it('checks again at assembly if the last adopted node disappears during QA', async () => {
+    const run = await promo(async () => draft, async () => {
+      run.write('job.patch', { jobId: 'shot', patch: { nodeId: '' } })
+      return { reviewedShotIds: ['node'] }
+    })
+    seedAdoptedShot(run)
     await run.reopen()
     await waitForProduction(() => run.read().status !== 'running')
     expect(run.calls).toEqual(['production.plan-directions', 'production.verify-shots'])
     expect(run.read().status).toBe('needs_attention')
     run.expectNoRoughCut()
+  })
+
+  it('discards the arrangement when the last adopted shot detaches while arrange is pending', async () => {
+    let finish!: () => void
+    const pending = new Promise<void>(resolve => { finish = resolve })
+    const run = await promo(async () => draft, async () => ({ reviewedShotIds: ['node'] }), async () => {
+      await pending
+      return { arranged: true }
+    })
+    seedAdoptedShot(run)
+    await run.reopen()
+    await waitForProduction(() => run.calls.includes('production.arrange'))
+    run.write('plan.detach-shot-nodes', { nodeIds: ['node'] })
+    finish()
+    await waitForProduction(() => run.read().status !== 'running')
+    expect(run.read().status).toBe('needs_attention')
+    run.expectNoRoughCut([['node']])
   })
 
   it('offers the first script for review after uninterrupted direction approval', async () => {
