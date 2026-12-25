@@ -79,7 +79,7 @@ export const TIMELINE_TOOLS = {
     toOperations: ({ beforeClipId, clips }, step) => [step({ kind: "place", items: clips, beforeClipId }, "beforeClipId", ...clips.map((_, index) => `clips[${index}]`))],
   }),
   move_clips: tool("move_clips", {
-    describe: { does: "Move clips.", params: 'Pictures: name the clip to land in front of, or "end"; the rest closes up. Sound, captions and titles: give startFrame.' },
+    describe: { does: "Move clips.", params: 'Pictures: name the clip to land in front of, or "end" to go after every clip; the rest closes up. Sound, captions and titles: give startFrame.' },
     schema: object({ moves: list(object({ clipId, beforeClipId: move.beforeClipId, startFrame: move.startFrame }).refine(...exactlyOneLanding), 64) }),
     source: { moves: fromTimeline },
     toOperations: ({ moves }, step) => moves.map((each, index) => step({ kind: "move", ...each }, `moves[${index}]`)),
@@ -123,7 +123,7 @@ export const TIMELINE_TOOLS = {
       ? { kind: "transition", action: "remove", ...cut } : { kind: "transition", action: "set", type, durationFrames, ...cut }, `items[${index}]`)),
   }),
   add_texts: tool("add_texts", {
-    describe: { does: "Add captions or titles." },
+    describe: { does: "Add captions or titles. A subtitle is a caption; use title only when a title is asked for." },
     schema: object({ texts: list(object({ text: words, startFrame: textStart, endFrame: says(endFrame, "Stops before this frame"), style, ...look }), 128) }),
     source: { texts: ["model-authored"] },
     toOperations: ({ texts }, step) => texts.map((text, index) => step({ kind: "text", action: "add", id: `text-${crypto.randomUUID()}`, ...placed(text) }, `texts[${index}]`)),

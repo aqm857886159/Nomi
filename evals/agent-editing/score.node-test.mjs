@@ -467,7 +467,7 @@ test('Offline examples land in the bucket the runner expects', () => {
     assert.equal(bucket, expectedBucket(id), id)
     count[bucket] = (count[bucket] ?? 0) + 1
   }
-  assert.deepEqual(count, { null: 16, no_edit_tool: 3, tool_rejected_or_wrong: 1 })
+  assert.deepEqual(count, { null: 17, no_edit_tool: 3, tool_rejected_or_wrong: 1 })
 })
 
 test('Film tasks have their own ids, and only a missing export blames the contestant', () => {

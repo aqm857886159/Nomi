@@ -2211,7 +2211,7 @@
       },
       "alsoCovers": null,
       "contractId": "timeline.write",
-      "description": "Move clips. Pictures: name the clip to land in front of, or \"end\"; the rest closes up. Sound, captions and titles: give startFrame.",
+      "description": "Move clips. Pictures: name the clip to land in front of, or \"end\" to go after every clip; the rest closes up. Sound, captions and titles: give startFrame.",
       "effect": "reversible_local",
       "effectGroups": null,
       "examples": [],
@@ -2640,7 +2640,7 @@
       },
       "alsoCovers": null,
       "contractId": "timeline.write",
-      "description": "Add captions or titles.",
+      "description": "Add captions or titles. A subtitle is a caption; use title only when a title is asked for.",
       "effect": "reversible_local",
       "effectGroups": null,
       "examples": [],
@@ -2658,7 +2658,7 @@
       "promptGuidelines": [
         "Use integer frames at the timeline fps for all positions and durations."
       ],
-      "promptSnippet": "Add captions or titles.",
+      "promptSnippet": "Add captions or titles. A subtitle is a caption; use title only when a title is asked for.",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {

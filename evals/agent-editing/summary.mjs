@@ -16,7 +16,7 @@ function causeOf(text) {
 // Tasks without a row have no such number.
 const allowed = { T01: ['place'], T02: ['trim', 'split', 'remove'], T03: ['move'], T03b: ['move'], T04: ['remove', 'move'], T04b: ['remove', 'move'],
   T05: ['replace', 'remove', 'place'], T07: ['transition'], T08: ['text'], T09: ['place', 'trim', 'clip-audio'], T19: ['place'], N02: [],
-  T20: ['remove', 'move', 'transition', 'text'], T21: ['place', 'trim', 'clip-audio'] }
+  T20: ['remove', 'move', 'transition', 'text'], T21: ['place', 'trim', 'clip-audio'], T22: ['text'] }
 export const wrongTools = (calls, id) => allowed[id] ? calls.filter(call =>
   ['generate', 'export_video'].includes(call.name) || editOf(call)?.some(({ kind }) => !allowed[id].includes(kind))).length : null
 

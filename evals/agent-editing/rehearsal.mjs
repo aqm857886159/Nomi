@@ -31,6 +31,7 @@ export const right = {
   // The canvas lists the six shots out of order. This is the script's order.
   T19: [['add_clips', { clips: [...'bfdaec'].map(key => ({ sourceId: 'node-' + key })) }]],
   T20: [removeB, move('clip-c', 'clip-a'), dissolve('ca'), caption('未完待续', 300, 360)],
+  T22: [['add_texts', { texts: [{ text: '第二天', style: 'caption', startFrame: 435, endFrame: 480 }, { text: '旧信', style: 'title', startFrame: 180, endFrame: 210 }] }]],
   T21: [['insert_clips', { beforeClipId: 'clip-b', clips: [{ sourceId: 'node-d', sourceEndFrame: 60 }] }],
     properties({ clipId: 'clip-b', durationFrames: 60, ripple: true }, { clipId: 'clip-a', muted: true })],
 }

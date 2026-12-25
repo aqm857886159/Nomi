@@ -140,6 +140,7 @@ function target(id, before, after, mp4) {
   if (id === 'T08') captions[1][1] = '回来了'
   if (id === 'T08' || id === 'T12') captions.push(['caption', '灯亮了', 270, 330])
   if (id === 'T20') captions.push(['caption', '未完待续', 300, 360])
+  if (id === 'T22') captions.push(['title', '旧信', 180, 210], ['caption', '第二天', 435, 480])
   if (!equal(kernel.normalizeKernelTimeline(t).textClips.map(text), captions)) return false
   const audio = clips(t, 'audio')
   if (id === 'T09' || id === 'T12') {
