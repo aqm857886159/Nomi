@@ -37,14 +37,15 @@ export function useCustomCallCatalogModel(
 export type CustomCallTestRunState =
   | { phase: 'idle' }
   | { phase: 'running' | 'cancelling'; runId: string }
-  | ({ phase: 'done' } & CustomCallTestResult)
+  // transcript 为 null = 不知道发没发（停止、IPC 出错、没拿到结果）；主进程交回的空数组才是「没发」。
+  | ({ phase: 'done' } & Omit<CustomCallTestResult, 'transcript'> & { transcript: CustomCallTestResult['transcript'] | null })
 
 const failedResult = (message: string): CustomCallTestRunState => ({
   phase: 'done',
   ok: false,
   assets: [],
   errorMessage: message,
-  transcript: [],
+  transcript: null,
   durationMs: 0,
 })
 

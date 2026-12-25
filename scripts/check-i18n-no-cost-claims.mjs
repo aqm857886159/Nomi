@@ -183,6 +183,10 @@ export const CHARGE_RISK_DISCLOSURE_EXACT = Object.freeze({
     'zh-CN': '上一次还没结束。\n再发一次可能会再扣一次钱。',
     en: 'The last request has not finished.\nSending it again may charge you again.',
   }),
+  'onboardingProviders.customCall.testCancelled': Object.freeze({
+    'zh-CN': '试跑已停止，脚本草稿仍保留。请求如果已经发出，服务商可能照常计费。',
+    en: 'Test run stopped. Your script draft is still here. If the request was already sent, the provider may still charge for it.',
+  }),
 })
 if (JSON.stringify(Object.keys(CHARGE_RISK_DISCLOSURE_EXACT).sort()) !== JSON.stringify([...CHARGE_RISK_DISCLOSURE_KEYS].sort())) {
   throw new Error('CHARGE_RISK_DISCLOSURE_EXACT 和 outcomeText.mjs 的 CHARGE_RISK_DISCLOSURE_KEYS 对不上：两边的键要一样')
