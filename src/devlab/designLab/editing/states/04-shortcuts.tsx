@@ -19,7 +19,7 @@ export const SHORTCUTS_STATES: readonly LabState[] = [
     source: '现役 TimelineShortcutsDialog.tsx（走查 editing-real-user-pass 第 8 步逐条对账）',
     coverage: 'shell',
     render: () => (
-      <FixedStage width={420} height={440}>
+      <FixedStage width={420} height={780}>
         <TimelineShortcutsDialog onClose={NOOP} />
       </FixedStage>
     ),
