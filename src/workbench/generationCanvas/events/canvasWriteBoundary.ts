@@ -44,6 +44,8 @@ const CANVAS_ACTION_LAYERS = {
 type ActionsOfLayer<Layer extends CanvasActionLayer> = {
   [K in ActionName]: (typeof CANVAS_ACTION_LAYERS)[K] extends Layer ? K : never
 }[ActionName]
+/** 会改项目文档的动作：存了盘就必须也写进日志，不然断开重开会丢（canvasEventReplay.property.test.ts 逐个走一遍，少一个编译不过）。 */
+export type CanvasWriteAction = Exclude<ActionName, ActionsOfLayer<'session'> | 'restoreSnapshot' | 'applyEventTail'>
 type SameKeys<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false
 const documentLayerIsTheCommitPort: SameKeys<ActionsOfLayer<'document'>, keyof CanvasDocumentActions> = true
 const factLayerIsTheRunSlice: SameKeys<ActionsOfLayer<'fact:landing' | 'fact:run'>, keyof CanvasRunActions> = true

@@ -4,7 +4,7 @@ import { createServer } from 'node:http'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
-import { descriptionInRange } from '../marketing/seo-limits.mjs'
+import { baseRoute, descriptionInRange } from '../marketing/seo-limits.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const { origin: DEFAULT_BASE_URL, publicPaths } = JSON.parse(fs.readFileSync(path.join(root, 'docs/seo/config.json'), 'utf8'))
@@ -44,8 +44,9 @@ function alternateLinks(html) {
 
 function auditAlternates(page, links, requireDefault) {
   const { origin, pathname } = new URL(page.url)
-  const zhPath = pathname.replace(/^\/en\//, '/')
+  const zhPath = baseRoute(pathname)
   const expected = { 'zh-cn': origin + zhPath, en: origin + '/en' + zhPath }
+  if (pathname.startsWith('/ja/') || links.some((link) => link.lang === 'ja')) expected.ja = origin + '/ja' + zhPath
   if (requireDefault) expected['x-default'] = origin + zhPath
   for (const [lang, href] of Object.entries(expected)) {
     page.checked++
@@ -364,7 +365,7 @@ async function fetchPagesAndMeta({ fetchImpl, fetchOrigin, origin, paths, routes
     const canonicalUrl = `${origin}${pagePath}`
     const fetched = await capture('NETWORK-PAGE', `Could not fetch ${canonicalUrl}`, 'Retry the scheduled audit and investigate origin availability.', `${fetchOrigin}${pagePath}`)
     if (!fetched) continue
-    const counterpart = pagePath.startsWith('/en/') ? pagePath.slice(3) : `/en${pagePath}`
+    const counterpart = baseRoute(pagePath) !== pagePath ? baseRoute(pagePath) : `/en${pagePath}`
     const page = auditHtml(fetched.body, canonicalUrl)
     pages.push(page)
     if (routes.has(counterpart)) {

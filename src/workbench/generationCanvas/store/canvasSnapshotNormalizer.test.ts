@@ -3,6 +3,7 @@ import { productionRunRecordId } from '../../../../electron/shared/productionSho
 import { normalizeStoreSnapshot } from './canvasSnapshotNormalizer'
 import { tiptapDocFromPlainText } from '../../../../electron/shared/canvas/textNodeBody'
 import { asksToWrite } from '../runner/textGenerationDocument'
+import { throughDisk } from './testSupport/canvasEventDisk'
 import { __resetGenerationCanvasHistoryForTests, useGenerationCanvasStore } from './generationCanvasStore'
 import { classifyGenerationError } from '../../observability/classifyError'
 import { localStepRedoOf } from '../nodes/localStepRedo'
@@ -36,7 +37,7 @@ describe('normalizeStoreSnapshot — 以前拖进来的提示词卡', () => {
     const store = () => useGenerationCanvasStore.getState()
     const before = store().persistRevision
     store().restoreSnapshot({ nodes: [saved()], edges: [], groups: [] } as never, 'project-a')
-    store().applyEventTail([{ type: 'canvas.node.added', payload: { node: saved({ id: 'n2' }) } }])
+    store().applyEventTail(throughDisk([{ type: 'canvas.node.added', payload: { node: saved({ id: 'n2' }) } }]))
     expect(store().nodes.map(({ id, prompt }) => [id, prompt])).toEqual([['n1', ''], ['n2', '']])
     expect({ canUndo: store().canUndo, saves: store().persistRevision - before }).toEqual({ canUndo: false, saves: 0 })
   })
@@ -251,7 +252,7 @@ describe('重启收敛 — 被打断的本机处理（剪辑）', () => {
     __resetGenerationCanvasHistoryForTests()
     const store = useGenerationCanvasStore.getState()
     store.restoreSnapshot({ nodes: [], edges: [], selectedNodeIds: [], groups: [] })
-    store.applyEventTail([{ type: 'canvas.node.added', payload: { node: { ...trimCard(), progress: undefined, categoryId: 'shots' } } }])
+    store.applyEventTail(throughDisk([{ type: 'canvas.node.added', payload: { node: { ...trimCard(), progress: undefined, categoryId: 'shots' } } }]))
     const node = useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === 'trim')
     expect(node?.status).toBe('error')
   })
