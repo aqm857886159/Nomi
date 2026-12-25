@@ -53,10 +53,10 @@ const parameters = z.record(generationJsonValueSchema);
 /** Original author-only fields; candidate identity and prompt keep their existing input owner. */
 const authorFieldDescriptions: Record<string,string> = {
   kind:'Anchor category',carrier:'Visual or text guidance',scope:'All or selected',
-  referenceUrl:'Anchor media URL',referenceKind:'Anchor media type',referenceSourceNodeId:'Source node id',
-  anchorIds:'Reused anchor ids',referenceBindings:'Ordered slot media',promptSegments:'Prompt text ranges',
-  variationType:'Variation strength',camIdx:'Camera preset index',ffDesc:'First-frame description',lfDesc:'Last-frame description',
-  motionDesc:'Frame-to-frame motion',continuity:'Continuity facts',keyframe:'Independent keyframe',
+  referenceUrl:'Media URL',referenceKind:'Media type',referenceSourceNodeId:'Node id',
+  anchorIds:'Reused anchor ids',referenceBindings:'Slot media',promptSegments:'Prompt ranges',
+  variationType:'Variation strength',camIdx:'Camera index',ffDesc:'First-frame description',lfDesc:'Last-frame description',
+  motionDesc:'Frame-to-frame motion',continuity:'Continuity',keyframe:'Independent keyframe',
   enabled:'Enable',prompt:'Prompt',modelKey:'Model id',modelVendor:'Provider',modeId:'Mode',params:'Model parameters',
   url:'Media URL',name:'Media name',sourceNodeId:'Source node id',anchorId:'Source anchor id',ignore:'Features to ignore',
   key:'Segment name',start:'Start offset',end:'End offset',durationSec:'Seconds for stills too',
@@ -177,8 +177,8 @@ const createFields = {
     references: z.array(planReferenceInput).optional(),
   }).strict()).optional(),
   scriptText: z.string().trim().min(1).optional(),
-  startSegment: z.number().int().min(1).optional().describe("1-based; omit initially. If scriptBatch.hasMore, repeat full input without operationId using scriptBatch.nextStartSegment."),
-  targetDurationSeconds: z.number().positive().optional().describe("Total script seconds."),
+  startSegment: z.number().int().min(1).optional().describe("From scriptBatch.nextStartSegment."),
+  targetDurationSeconds: z.number().positive().optional().describe("Total seconds for the whole script."),
   /**
    * 建草稿时先不把报价卡摆到用户面前（`draft_shots` 动词：草稿落画布、带单价角标、不出卡、不花钱）；
    * `present` 再翻成可见。缺省 = 卡立刻可见（外部 MCP 宿主与面板自己的路径，行为逐字不变）。

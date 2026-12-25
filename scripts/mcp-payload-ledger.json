@@ -1,14 +1,5 @@
 {
   "anchorBytes": 47174,
   "anchorNote": "2026-12-20 A-agent-tools PR-1 (#7887617685)。时间轴读取并入 nomi_read，保留范围与单帧预览。实测上限 47472 → 47174，收回旧上限 52525 中未使用的额度。上一期 48132 → 52525 的逐笔记录见 3d35d13dbad4cb7ecd23f0c61f9b4586eb4a3798 的本文件。",
-  "raises": [
-    {
-      "tool": "nomi_operation_plan",
-      "fromBytes": 47174,
-      "toBytes": 47451,
-      "bytes": 277,
-      "decision": "docs/fixes/2026-12-25-long-script-plan-170.root-cause.json",
-      "why": "Bounded multi-batch long-script continuation adds startSegment cursor and whole-script duration accounting adds targetDurationSeconds on nomi_operation_plan (after removing the duplicate continuation sentence from the tool description and tightening both field descriptions)."
-    }
-  ]
+  "raises": []
 }

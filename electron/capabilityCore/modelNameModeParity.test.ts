@@ -431,7 +431,7 @@ describe("外部读详情：按完整名字取模型（读的是名字主人认�
 describe("外部生成工具表逐字节不变", () => {
   it("nomi_operation_plan 等外部生成工具的名字、标题、描述、入参表", () => {
     const face = MCP_GENERATION_TOOL_CATALOG.map((tool) => ({ name: tool.name, title: tool.title, description: tool.description, inputSchema: tool.inputSchema }));
-    // #170: nomi_operation_plan documents startSegment and the whole-script targetDurationSeconds.
-    expect(createHash("sha256").update(JSON.stringify(face)).digest("hex")).toBe("5c390bf9a5632a2215e0d37e9bab7eeae886920c577355eb07fccc26681ede03");
+    // #170: nomi_operation_plan exposes startSegment/targetDurationSeconds; duplicate external tool prose trimmed to fit the 47174B cap.
+    expect(createHash("sha256").update(JSON.stringify(face)).digest("hex")).toBe("f9bc40b273d88b6c25f4bdb010916cc2b572f489f85786eae018aef2c8857a5c");
   });
 });

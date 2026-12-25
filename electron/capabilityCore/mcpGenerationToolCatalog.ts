@@ -35,7 +35,7 @@ const generationTransportSchema = generationCreateMcpSchema.extend({
   leaseHandle: z.string(),
   projectId: z.string().optional(),
   operationId: edit.operationId.optional(),
-  shotId: edit.shotId.describe("Copy shots[].shotId."),
+  shotId: edit.shotId.describe("shots[].shotId"),
   patch: edit.patch.unwrap().omit(identity).extend(selection).optional(),
 }).refine(args => args.startSegment === undefined || !args.operationId, {
   path: ["startSegment"], message: "Continue the script without operationId. Each batch creates a new draft.",
@@ -70,7 +70,7 @@ export const MCP_GENERATION_TOOL_CATALOG = [
     name: "nomi_operation_plan",
     annotations: LOCAL_EDIT_ANNOTATIONS,
     title: "编辑生成草稿",
-    description: "Draft only, no charge. Copy model from nomi_read(target=models). Use {\"leaseHandle\":\"…\",\"prompt\":\"Sunrise\"}, shots or scriptText. Long briefs auto-plan shots. Edit with operationId and patch. Multi-shot edits need top-level shotId.",
+    description: "Draft only; no charge. model from nomi_read(target=models). Create: prompt, shots, or scriptText (auto-plans). Edit: operationId+patch (+shotId).",
     inputSchema: generationInputSchema,
     // create（无 operationId）→ nomi_operation_create；patch（有 operationId）→ nomi_submit_generation_plan。
     method: "nomi_operation_create",
@@ -97,7 +97,7 @@ export const MCP_GENERATION_TOOL_CATALOG = [
     // T7 · request reuses the signed policy decision or asks once. decide accepts signed proof.
     name: "nomi_operation_gate",
     title: "确认生成费用",
-    description: "request: place draft nodes, open the spend confirmation card (or direct policy handoff), and return immediately with operationId. Once submitted: no decide or resubmit.",
+    description: "request: place drafts, open spend confirmation card (or policy handoff), return immediately with operationId. After submit: no decide/resubmit.",
     inputSchema: {
       type: "object",
       properties: {
@@ -105,7 +105,7 @@ export const MCP_GENERATION_TOOL_CATALOG = [
         leaseHandle: { type: "string" },
         operationId: { type: "string" },
         waitMs: OPERATION_WAIT_MS,
-        phase: { type: "string", enum: ["request", "decide"], description: "decide only for a pending challenge with signed proof." },
+        phase: { type: "string", enum: ["request", "decide"], description: "decide: pending challenge + signed proof." },
         attempt: { type: "integer", minimum: 1 },
         receiptId: { type: "string" },
         receiptToken: { type: "string" },
@@ -144,7 +144,7 @@ export const MCP_GENERATION_TOOL_CATALOG = [
     name: "nomi_operation_control",
     annotations: LOCAL_EDIT_ANNOTATIONS,
     title: "核对生成任务",
-    description: "reconcile requires outcome (found or not_found). Never resubmit an unknown result. Discard drafts with nomi_operation_cancel.",
+    description: "reconcile requires outcome. Never resubmit unknown results; cancel drafts with nomi_operation_cancel.",
     inputSchema: {
       type: "object",
       properties: {

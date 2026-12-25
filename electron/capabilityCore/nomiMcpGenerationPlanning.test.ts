@@ -271,7 +271,7 @@ describe("MCP semantic generation planning journey", () => {
     const { tools } = listed.result as { tools: { name: string; inputSchema: { required: string[] } }[] };
     const plan = tools.find(tool => tool.name === "nomi_operation_plan")!;
     expect(plan.inputSchema).toMatchObject({ properties: {
-      startSegment: { type: "integer", description: expect.stringMatching(/1-based.*scriptBatch\.nextStartSegment/) },
+      startSegment: { type: "integer", description: expect.stringMatching(/scriptBatch\.nextStartSegment/) },
       targetDurationSeconds: { type: "number" },
     } });
     expect(plan.inputSchema.required).not.toContain("startSegment");
