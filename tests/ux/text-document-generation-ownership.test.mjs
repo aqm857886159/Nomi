@@ -26,16 +26,16 @@ test('selection rewrite persists its actual result body, reopens without replay,
     await editor.click()
     await browserExpect(editor).toBeFocused()
     // 选区经编辑器自己的选区命令落下（原因见夹具 select()）：同步写进屏幕选区和节点 meta，不用等、也不赌时序。
-    expect(await page.evaluate(() => window.textOwnership.select('OLD'))).toEqual({ screen: 'OLD', stored: 'OLD' })
-    await page.evaluate(() => window.textOwnership.prepare())
+    expect(await page.evaluate(() => window.textOwnership.select('OLD'))).toEqual({ screen: 'OLD', stored: { from: 6, to: 9, text: 'OLD' } })
     await page.evaluate(() => window.textOwnership.generate())
-    await browserExpect.poll(() => page.evaluate(() => window.textOwnership.snapshot().pending)).toBe(null)
+    await browserExpect(editor).toHaveText('Keep NEW tail')
     const generated = await page.evaluate(() => ({ ...window.textOwnership.snapshot(), validation: window.textOwnership.validate() }))
     expect(generated.text).toBe('Keep NEW tail')
     expect(generated.validation).toEqual({ accepted: true })
     expect(generated.appliedRun.resultId).toBe(generated.result.id)
     expect(generated.appliedRun.textDocumentDigest).toMatch(/^sha256-[a-f0-9]{64}$/)
-    expect(generated.persistRevision).toBeGreaterThan(generated.beforeApplyRevision)
+    // 正文和结果是同一笔：没有哪一刻「写完了、正文还是旧的」，也没有哪一刻正文是半截。
+    expect(generated.bodiesSeen).toEqual(['Keep OLD tail', 'Keep NEW tail + result'])
 
     await page.evaluate(() => window.textOwnership.reopen())
     await browserExpect(editor).toHaveText('Keep NEW tail')

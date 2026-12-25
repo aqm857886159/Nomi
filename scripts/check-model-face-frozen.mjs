@@ -38,9 +38,10 @@ const baselinePath = path.join(repoRoot, 'scripts', 'model-face-baseline.json')
  *
  * 20 → 21（2026-09-21）：新增 `ask_user`。这个数是**手写的**而不是从装配结果数出来的，
  * 23 → 25（2026-12-13 Slice 2B）：新增 `read_transcript` 与 `find_transcript`。
+ * 25 → 34（2026-12-24）：改时间轴的一个大工具换成十个。
  * 理由正是「漏装配仍要红」——所以每次动它都等于一次「我知道模型面多了/少了一个工具」的签名。
  */
-const EXPECTED_INTERNAL_VERB_COUNT = 25
+const EXPECTED_INTERNAL_VERB_COUNT = 34
 const isMcpOnly = (verb) => verb.profiles?.length === 1 && verb.profiles[0] === 'mcp'
 const expectedMcpOnlyCount = [...onboardingVerbs(), ...cancellationVerbs()].filter(isMcpOnly).length
 

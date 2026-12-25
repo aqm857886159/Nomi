@@ -246,9 +246,9 @@ async function clickPointerCollapses(walk, win, card, nodeId, { locale, label })
 }
 
 /** 对话原样回来：还是那么大的浮窗，「回到对话」没了，焦点在刚点的那一项上，它标着「已定位」。 */
-async function expectBackInChat(win, card, nodeId, floatBefore, label) {
+async function expectBackInChat(win, card, nodeId, floatBefore, label, returnProof) {
   await expect(win.locator(AGENT_PANEL).first(), `${A.back}：${label}，对话回来了`).toBeVisible({ timeout: stationTimeout() })
-  await expect(win.locator(RETURN_PILL), `${A.back}：${label}，「回到对话」收起来了`).toHaveCount(0)
+  await expectAbsent(win.locator(RETURN_PILL), { provenBy: returnProof, message: `${A.back}：${label}，「回到对话」收起来了` })
   const float = await rectOf(win, FLOAT)
   expect(float, `${A.back}：${label}，回来的是浮窗（收起之前的形态）`).toBeTruthy()
   for (const key of ['left', 'top', 'width', 'height']) {
@@ -274,7 +274,7 @@ async function runRound(walk, win, { locale, scheme, round }) {
   const cardProof = await proveProbe(card, `${round}：付费卡在 Agent 面板的介入槽里`)
   // 确认条不画标题问话、不画镜头（板 ask.title / ask.pointers）：按钮说「生成 3 张」，镜头在对话里那一组。
   await expect(card.locator(CARD_PRIMARY)).toContainText(primaryLabel(locale, { count: 3, kind: 'image' }))
-  await expect(card.locator('[data-v4-block="slot-title"]'), `${A.title}：${round}，确认条没有标题问话`).toHaveCount(0)
+  await expectAbsent(card.locator('[data-v4-block="slot-title"]'), { provenBy: cardProof, message: `${A.title}：${round}，确认条没有标题问话` })
   // WindowNarrow 板：最小窗已在窄窗档（< 1060），付费卡原样在浮窗里，「生成 N 张」和取消两颗钮都整个露在浮窗与窗口里。
   const actions = await card.evaluate((root) => {
     const float = root.closest('[data-agent-float]')?.getBoundingClientRect()
@@ -292,7 +292,7 @@ async function runRound(walk, win, { locale, scheme, round }) {
   expect(nodes.every((shot) => shot.nodeId), `${round}：三镜都落到了画布上`).toBe(true)
   const [first, second, third] = nodes.map((shot) => shot.nodeId)
   await expect(offerRows(card).locator(POINTER), `${A.rows}：${round}，对话里那一组是三行`).toHaveCount(3)
-  await expect(card.locator(POINTER), `${A.noPointers}：${round}，确认条上一个指向元素都没有`).toHaveCount(0)
+  await expectAbsent(card.locator(POINTER), { provenBy: await proveProbe(offerRows(card).locator(POINTER), '三镜的指向元素出现在对话里'), message: `${A.noPointers}：${round}，确认条上一个指向元素都没有` })
   const facts = walk.report.rounds[round] = { locale, scheme, nodes: [first, second, third] }
 
   await walk.resizeWindow(COUNTER_WINDOW.width, COUNTER_WINDOW.height)
@@ -308,7 +308,7 @@ async function runRound(walk, win, { locale, scheme, round }) {
     await expect.poll(async () => (await seenHighlights(win)).some((seen) => seen.nodeId === first && seen.value === 'flash'),
       { message: `${round}：默认浮窗下点指向元素，画布上那个节点照样闪一下`, timeout: stationTimeout() }).toBe(true)
     await expect(win.locator(AGENT_PANEL).first(), `${round}：浮窗只占一角，对话不收`).toBeVisible()
-    await expect(win.locator(RETURN_PILL), `${round}：对话没收，就没有「回到对话」`).toHaveCount(0)
+    await expectAbsent(win.locator(RETURN_PILL), { provenBy: await proveProbe(pointerFace(card, first), '定位后对话仍展示第一镜'), message: `${round}：对话没收，就没有「回到对话」` })
     // 焦点留在刚点的那一行上：「不生成 ×」露着、那一行标着「已定位」——用户 10-25 圈出的「已定 不生成 ×」就是这一刻。
     facts.locatedAtStart = await expectLocatedClear(card, first, `${round}：默认浮窗下点了第 1 镜`)
     facts.titlesWithToggle = await expectTitlesTellable(card, `${round}：默认浮窗、第 1 行的小钮露着`)
@@ -337,8 +337,9 @@ async function runRound(walk, win, { locale, scheme, round }) {
   facts.collapseByPointer2 = await clickPointerCollapses(walk, win, card, second, { locale, label: `${round}：点第 2 镜` })
   await walk.snap(r('pointer-collapses-chat-back-pill'))
   facts.focusBeforeEscape = await focusDescription(win)
+  const escapeProof = await proveProbe(win.locator(RETURN_PILL), '按 Esc 前显示「回到对话」')
   await win.keyboard.press('Escape')
-  await expectBackInChat(win, card, second, floatBefore, '按 Esc')
+  await expectBackInChat(win, card, second, floatBefore, '按 Esc', escapeProof)
   facts.locatedEnlarged = await expectLocatedClear(card, second, `${round}：拉大的浮窗、按 Esc 回来`)
   facts.titlesEnlarged = await expectTitlesTellable(card, `${round}：拉大的浮窗`)
   await walk.snap(r('escape-back-to-chat-located'))
@@ -349,28 +350,31 @@ async function runRound(walk, win, { locale, scheme, round }) {
 
   // 点第 3 镜：同样收起；这回点「回到对话」。
   await clickPointerCollapses(walk, win, card, third, { locale, label: `${round}：点第 3 镜` })
+  const clickProof = await proveProbe(win.locator(RETURN_PILL), '点击前显示「回到对话」')
   await clickOrFail(win.locator(RETURN_PILL), `${round}：点「回到对话」`)
-  await expectBackInChat(win, card, third, floatBefore, '点「回到对话」')
+  await expectBackInChat(win, card, third, floatBefore, '点「回到对话」', clickProof)
   facts.highlightAfterPill = await canvasHighlightOf(win, third)
   await pointerAway(win)
 
   // 反例：收起后点小球把对话叫回来（没经「回到对话」）——那一颗跟着没了；之后用「收起」再收成小球，不冒旧的那一颗。
   await clickPointerCollapses(walk, win, card, first, { locale, label: `${round}：点第 1 镜` })
+  const pillProof = await proveProbe(win.locator(RETURN_PILL), `${round}：点镜头后出现「回到对话」`)
   await clickOrFail(win.locator(COLLAPSED_DOCK).first(), `${round}：点小球把对话叫回来`)
   await expect(win.locator(AGENT_PANEL).first(), `${round}：点小球，对话回来了`).toBeVisible({ timeout: stationTimeout() })
-  await expect(win.locator(RETURN_PILL), `${A.back}：没经「回到对话」就回来了，「回到对话」跟着没了`).toHaveCount(0)
+  await expectAbsent(win.locator(RETURN_PILL), { provenBy: pillProof, message: `${A.back}：没经「回到对话」就回来了，「回到对话」跟着没了` })
   await clickOrFail(win.locator(`${AGENT_PANEL} ${COLLAPSE_BUTTON}`).first(), `${round}：面板头上的「收起」`)
   await expect(win.locator(COLLAPSED_DOCK).first(), `${round}：收成小球了`).toBeVisible({ timeout: stationTimeout() })
-  await expect(win.locator(RETURN_PILL), `${A.back}：别的原因收成小球，不冒指着旧镜头的「回到对话」`).toHaveCount(0)
+  await expectAbsent(win.locator(RETURN_PILL), { provenBy: pillProof, message: `${A.back}：别的原因收成小球，不冒指着旧镜头的「回到对话」` })
   await walk.snap(r('collapse-by-hand-no-stale-back-pill'))
   await expandResidentPanel(win)
 
   // 反例：点了指向、对话让开之后把窗口拉宽——窄窗里的临时状态全结束：「回到对话」同一拍没了，对话是存下的样子（这里存的是浮窗 · 开着），
   // 存档一个字节不改。拉回最小窗接着走。
   await clickPointerCollapses(walk, win, card, second, { locale, label: `${round}：再点第 2 镜` })
+  const widenPillProof = await proveProbe(win.locator(RETURN_PILL), `${round}：点镜头后出现「回到对话」`)
   const storedBeforeWiden = await win.evaluate(() => localStorage.getItem('nomi:shell-agent-form:v1'))
   await walk.resizeWindow(COUNTER_WINDOW.width, COUNTER_WINDOW.height)
-  await expect(win.locator(RETURN_PILL), `${A.back}：让开之后拉宽，「回到对话」跟着没了`).toHaveCount(0, { timeout: stationTimeout() })
+  await expectAbsent(win.locator(RETURN_PILL), { provenBy: widenPillProof, message: `${A.back}：让开之后拉宽，「回到对话」跟着没了` }, stationTimeout())
   await expect(win.locator(FLOAT), `${round}：让开之后拉宽，对话回到存下的浮窗`).toBeVisible({ timeout: stationTimeout() })
   expect(await win.evaluate(() => localStorage.getItem('nomi:shell-agent-form:v1')), `${round}：让开再拉宽，存档没被改`).toBe(storedBeforeWiden)
   await walk.snap(r('yield-then-widen-shows-stored'))

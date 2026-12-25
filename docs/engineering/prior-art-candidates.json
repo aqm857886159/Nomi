@@ -128,7 +128,7 @@
       "evidence_tier": "open-source-code",
       "source": "https://github.com/palmier-io/palmier-pro/blob/4b4bd1d5b2446b5c9043726dd6aa2a71b0ddc444/Sources/PalmierPro/Agent/Tools/ToolDefinitions.swift#L784",
       "how_to_trial": "先看 evals/agent-editing 里「口播整片」那题的真模型成绩（题目由评测线补）。失败多数错在切点和句子对不上，才往下试：让 edit_timeline 的 remove 多收素材里的起止帧，照抄 look_at_media 返回的 sourceStartFrame / sourceEndFrame。同一题两种写法各跑 3 遍，比写对的次数，和切口离句子边界差几帧。写对的更多才采纳，旧写法删掉。见 docs/plan/2026-12-22-agent-edit-verbs.md §1.4。",
-      "target_area": "electron/shared/agentCapabilities/（edit_timeline 的 remove）",
+      "target_area": "electron/shared/timeline/timelineTools.ts（remove_clips）",
       "added_on": "2026-12-23",
       "status": "candidate"
     },

@@ -277,6 +277,26 @@ describe('opening a project that already holds a bad item', () => {
   })
 })
 
+describe('a timeline that is not in the shape this version can read', () => {
+  const clip = { id: 'c1', type: 'video', sourceNodeId: 'n1', label: 'A', startFrame: 0, endFrame: 30, frameCount: 30, offsetStartFrame: 0, offsetEndFrame: 0 }
+  it.each([
+    ['one list is not a list', { version: 1, fps: 30, tracks: { videoTrack: 'OLD-BAD' } }, 'tracks'],
+    ['the whole timeline is not an object', 'OLD-BAD', '(root)'],
+  ])('%s: opens, keeps the raw content in quarantine, says it once, and later saves still work', async (_name, timeline, field) => {
+    fs.writeFileSync(file(), JSON.stringify(record({ ...base, timeline })))
+    installBridge()
+    const opened = await readLocalProjectAsync(projectId)
+    expect(opened).toBeTruthy()
+    expect(qbodies().some(b => b.includes('OLD-BAD'))).toBe(true)
+    expect(takeQuarantineNotice(projectId).map(n => [n.origin, n.item.container, n.item.field])).toEqual([['open', 'timeline', field]])
+    await saveProjectRecord(projectId, opened!.payload)
+    await saveProjectRecord(projectId, { ...opened!.payload, timeline: { ...opened!.payload.timeline, tracks: [{ id: 'videoTrack', type: 'video', clips: [clip] }] } })
+    expect(readDisk().payload.timeline.tracks.flatMap((track: { clips: Array<{ id: string }> }) => track.clips.map(c => c.id))).toEqual(['c1'])
+    expect(takeQuarantineNotice(projectId)).toEqual([])
+    expect(qbodies().filter(b => b.includes('OLD-BAD'))).toHaveLength(1)
+  })
+})
+
 describe('renaming from the project library', () => {
   it('a bad storyboard on disk survives a rename byte for byte (rename does not rewrite content)', async () => {
     fs.writeFileSync(file(), JSON.stringify(record(withDesigns([design('g', 'G', 'G'), design('d1', '旧坏项', 'OLD-BAD', { status: 'x' })]))))

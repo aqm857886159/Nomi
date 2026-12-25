@@ -18,9 +18,11 @@ const {
   DECODE_TIMEOUT_CAP_MS,
   decodeInvocation,
   decodeTimeoutMs,
+  inspectMediaDecode,
   interpretDecodeRun,
   runDecoder,
   verifyGeneratedMediaDecodes,
+  videoSampleFailure,
 } = await import("./generatedMediaDecode");
 
 const work = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-decode-verdict-"));
@@ -229,6 +231,128 @@ describe("runDecoder turns every way a real child process ends into the same fac
   ] as const)("%s", async (_label, [command, args], timeout, expected) => {
     const run = await runDecoder(command, [...args], { timeout });
     expect(interpretDecodeRun("image", run)).toMatchObject(expected);
+  });
+});
+
+describe("review #165 — evidence and process bounds", () => {
+  const input = () => ({ kind: "video" as const, ...stage(fs.readFileSync(path.resolve("tests/ux/fixtures/real-shot-640x360.mp4"))), contentType: "video/mp4" });
+  const success = { status: 0, signal: null, frame: 150, stdout: "", stderr: "" };
+
+  it("only video treats an explicit premature end as damage, even beyond the log excerpt", () => {
+    const stderr = " ".padStart(500, "x") + "\n[matroska,webm @ 0x1] File ended prematurely\n";
+    expect(interpretDecodeRun("video", { ...success, stderr })).toMatchObject({ reason: "incomplete_video" });
+    expect(interpretDecodeRun("image", { ...success, stderr, stdout: "#dimensions 0: 8x8\n0, 0, 0, 1, 1, 0\n" }).verdict).toBe("decodable");
+  });
+
+  it("checks first-frame evidence when strict decode fails before the first progress report", async () => {
+    const file = input();
+    const verdict = await inspectMediaDecode(file, {
+      run: async (command, args, options) => args.includes("-xerror")
+        ? { ...success, status: 1, frame: 0, stdout: "", stderr: "corrupt packet" }
+        : runDecoder(command, args, options),
+    });
+    expect(verdict).toMatchObject({ verdict: "undecodable", reason: "incomplete_video", message: "corrupt packet" });
+  });
+
+  it("maps audio, gives the probe its own time after a slow decode, and compares the audio index", async () => {
+    const runs: { args: string[]; timeout: number; timeoutMode?: string }[] = [];
+    const file = input();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const verdict = await inspectMediaDecode(file, {
+        run: async (_command, args, options) => {
+          runs.push({ args, ...options });
+          if (!args.includes("-count_packets")) {
+            vi.setSystemTime(Date.now() + decodeTimeoutMs(file.byteLength) + 60_000);
+            return success;
+          }
+          return { ...success, stdout: JSON.stringify({ streams: [
+            { codec_type: "video", nb_frames: "150", nb_read_packets: "150" },
+            { codec_type: "audio", nb_frames: "230", nb_read_packets: "229" },
+          ] }) };
+        },
+      });
+      expect(runs[0]!.timeoutMode).toBe("stalled");
+      expect(runs[0]!.args).toEqual(expect.arrayContaining(["0:V:0", "0:a?", "pipe:2"]));
+      expect(runs[1]!.timeout).toBeGreaterThanOrEqual(DECODE_TIMEOUT_BASE_MS);
+      expect(verdict).toMatchObject({ reason: "incomplete_video" });
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("respects extended and open-ended mdat sizes without scanning inside payloads", async () => {
+    const file = input();
+    const header = Buffer.alloc(16);
+    header.writeUInt32BE(1);
+    header.write("mdat", 4);
+    header.writeBigUInt64BE(17n, 8);
+    const bytes = fs.readFileSync(file.stagedPath);
+    const inspect = (tail: Buffer) => inspectMediaDecode({ ...file, ...stage(Buffer.concat([bytes, tail])) });
+    expect(await inspect(header)).toMatchObject({ reason: "incomplete_video", message: expect.stringContaining("mdat") });
+    expect((await inspect(Buffer.concat([header, Buffer.from([1])]))).verdict).toBe("decodable");
+    const openEnded = Buffer.alloc(8);
+    openEnded.write("mdat", 4);
+    expect((await inspect(Buffer.concat([openEnded, header]))).verdict).toBe("decodable");
+  });
+
+  // Isolate the index from codec behavior. The real fragmented fixtures exercise the decoder separately.
+  const words = (...values: number[]) => {
+    const buffer = Buffer.alloc(values.length * 4);
+    values.forEach((value, i) => buffer.writeUInt32BE(value >>> 0, i * 4));
+    return buffer;
+  };
+  const box = (name: string, ...parts: Buffer[]) => {
+    const body = Buffer.concat(parts);
+    return Buffer.concat([words(8 + body.length), Buffer.from(name), body]);
+  };
+  const checkIndex = (bytes: Buffer) => videoSampleFailure({ kind: "video", ...stage(bytes), contentType: "video/mp4" },
+    async () => ({ ...success, stdout: JSON.stringify({ streams: [{ codec_type: "video" }] }) }));
+
+  it.each(["trex", "tfhd", "trun"])("honors %s sample sizes, signed data offset and implicit second run", async source => {
+    const defaults = box("moov", box("mvex", box("trex", words(0, 7, 1, 1, source === "trex" ? 3 : 9, 0))));
+    const fragment = (base: number) => {
+      const tfhd = box("tfhd", source === "trex" ? words(1, 7, 0, base) : words(0x1b, 7, 0, base, 1, 1, source === "tfhd" ? 3 : 8));
+      const run = (first: boolean) => box("trun", words((first ? 5 : 0) | (source === "trun" ? 0xf00 : 0), 1,
+        ...(first ? [-1, 0] : []), ...(source === "trun" ? [1, 3, 0, 0] : [])));
+      return box("moof", box("traf", tfhd, run(true), run(false)));
+    };
+    const header = Buffer.concat([words(0), Buffer.from("mdat")]);
+    const bytes = Buffer.concat([defaults, fragment(defaults.length + fragment(0).length + header.length + 1), header, Buffer.alloc(6)]);
+    expect(await checkIndex(bytes)).toBeNull();
+    expect(await checkIndex(bytes.subarray(0, -1))).toMatchObject({ reason: "incomplete_video", message: expect.stringContaining("trun") });
+  });
+
+  it.each([0, 1])("honors sidx v%i first_offset and all reference sizes", async version => {
+    const reference = box("free", words(1));
+    const index = box("sidx", words(version << 24, 7, 1, ...(version ? [0, 0, 0] : [0]), reference.length, 2,
+      reference.length, 1, 0, 0x80000000 | reference.length, 1, 0));
+    expect(await checkIndex(Buffer.concat([index, reference, reference, reference]))).toBeNull();
+    expect(await checkIndex(Buffer.concat([index, reference, reference]))).toMatchObject({ reason: "incomplete_video", message: expect.stringContaining("sidx") });
+  });
+
+  it("allows genuinely advancing FFmpeg progress past the stall interval", async () => {
+    const script = `
+      let frame = 0;
+      const t = setInterval(() => {
+        process.stderr.write("frame=" + (++frame) + "\\nout_time_ms=" + frame * 100000 + "\\nprogress=continue\\n");
+        if (frame === 9) clearInterval(t);
+      }, 100)`;
+    const result = await runDecoder(process.execPath, ["-e", script], { timeout: 600, timeoutMode: "stalled" });
+    expect(interpretDecodeRun("video", result).verdict).toBe("decodable");
+  });
+
+  it("force-stops a stalled child even if it ignores SIGTERM", async () => {
+    const marker = path.join(work, "child-pid");
+    const script = `
+      process.on("SIGTERM", () => {});
+      process.stderr.on("error", () => {});
+      require("fs").writeFileSync(${JSON.stringify(marker)}, String(process.pid));
+      const timer = setInterval(() => process.stderr.write("frame=1\\nout_time_ms=1\\nprogress=continue\\n"), 50);
+      setTimeout(() => { clearInterval(timer); require("fs").writeFileSync(${JSON.stringify(marker)}, "orphan"); }, 3000)`;
+    const result = await runDecoder(process.execPath, ["-e", script], { timeout: 400, timeoutMode: "stalled" });
+    expect(interpretDecodeRun("video", result)).toMatchObject({ verdict: "unverified", reason: "timeout" });
+    const pid = Number(fs.readFileSync(marker, "utf8"));
+    expect(pid).toBeGreaterThan(0);
+    expect(() => process.kill(pid, 0)).toThrow();
   });
 });
 

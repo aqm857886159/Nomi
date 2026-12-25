@@ -33,6 +33,12 @@ export type VendorErrorStructured = {
   category: VendorErrorCategory;
   retryable: boolean;
   reasonCode?: "response_timeout";
+  /**
+   * 没等到答复的那几种失败里，请求到底发出去没有。true = 能证明一个字节都没出门（`outboundRequestWasNeverWritten`）；
+   * false = 证明不了，或者已经收到过字，这时不许对人说「没发到」。不看是文字、图片还是视频。
+   * 没带：图片、视频的请求还没说这件事（过渡，接着就收），以及升级前存下的老错误，照旧按类别说。
+   */
+  neverSent?: boolean;
 };
 
 export class VendorRequestError extends Error {

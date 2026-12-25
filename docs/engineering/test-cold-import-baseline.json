@@ -104,7 +104,6 @@
     "src/workbench/generationCanvas/nodes/render/CardCommon.test.ts": "存量，待迁静态导入（迁时留意 vi.mock 与加载顺序）",
     "src/workbench/generationCanvas/nodes/textProcessRun.test.ts": "存量，待迁静态导入（迁时留意 vi.mock 与加载顺序）",
     "src/workbench/generationCanvas/runner/catalogTaskActions.test.ts": "存量，待迁静态导入（迁时留意 vi.mock 与加载顺序）",
-    "src/workbench/generationCanvas/runner/textActions.test.ts": "存量，待迁静态导入（迁时留意 vi.mock 与加载顺序）",
     "src/workbench/observability/generationFeedback.test.ts": "存量，待迁静态导入（迁时留意 vi.mock 与加载顺序）",
     "src/workbench/project/projectNormalize.test.ts": "存量，待迁静态导入（迁时留意 vi.mock 与加载顺序）",
     "src/workbench/timeline/addAssetToTimeline.test.ts": "存量，待迁静态导入（迁时留意 vi.mock 与加载顺序）"

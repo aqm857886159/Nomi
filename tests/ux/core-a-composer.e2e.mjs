@@ -219,7 +219,10 @@ try {
   const imageItem = edited[0]
   const imageNode = win.locator(`.generation-canvas-v2-node[data-node-id="${imageItem.id}"]`)
   // 节点锁已撤掉：浮条上没有锁，节点没有 locked 字段。
-  await expect(imageNode.locator('[data-node-lock]')).toHaveCount(0)
+  await expectAbsent(imageNode.locator('[data-node-lock]'), {
+    provenBy: await proveProbe(imageNode.locator('[data-node-floating-toolbar]'), 'Selected image toolbar is mounted'),
+    message: 'The image toolbar has no lock',
+  })
   await editParameter(win, imageItem)
   // Original Dreamina Seedance labels its single-first-frame mode 图生视频 (i2v).
   // Select the real mode, whose required slot is first_frame; no metadata injection.
@@ -260,7 +263,10 @@ try {
   const resultProof = await proveProbe(resultCard, 'controlled JPG is present before real UI deletion')
   await resultCard.hover()
   await resultCard.locator('[data-toolbar-action="delete"]').click()
-  expect(await win.locator('[data-confirm-dialog-surface="confirm"]').count(), 'deleting a version asks no confirmation (undo instead)').toBe(0)
+  await expectAbsent(win.locator('[data-confirm-dialog-surface="confirm"]'), {
+    provenBy: resultProof,
+    message: 'deleting a version asks no confirmation (undo instead)',
+  })
   await expectAbsent(resultCard, { provenBy: resultProof, message: 'the version card delete action removes that history result' })
   await expect.poll(() => win.evaluate(id => window.__nomiCanvasStore.getState().nodes.find(node => node.id === id)?.history?.length, imageItem.id)).toBe(1)
   await expect((await checkEditor(win)).input).toHaveText(imageItem.prompt)

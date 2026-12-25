@@ -79,6 +79,10 @@
       "reason": "制作流程 ProductionRun：按镜头花钱的持久编排——调度、暂停收尾、返工与续拍、预算账本，Nomi 独有"
     },
     {
+      "path": "electron/productionRun/nodesOnTimeline.ts",
+      "reason": "哪些画布镜头已经排上时间轴：读我们自己存盘的项目，给外部助手说「下一步排哪几镜」用，Nomi 独有"
+    },
+    {
       "path": "electron/productionRun/paidSubmissionReceipt.ts",
       "reason": "制作流程 ProductionRun：按镜头花钱的持久编排——调度、暂停收尾、返工与续拍、预算账本，Nomi 独有"
     },
@@ -3762,6 +3766,14 @@
       "reason": "画布节点：各类生成节点的界面与状态呈现"
     },
     {
+      "path": "src/workbench/generationCanvas/nodes/render/TextWriting.tsx",
+      "reason": "画布文字节点：正在写的字、没换进正文的字（跟随用 use-stick-to-bottom，编辑器与浮层都用共用的那一份）"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/render/textBodyClassName.ts",
+      "reason": "画布文字节点：正文与正在写的字共用的排版类名"
+    },
+    {
       "path": "src/workbench/generationCanvas/nodes/render/audioPeaks.ts",
       "reason": "画布节点：各类生成节点的界面与状态呈现"
     },
@@ -5020,6 +5032,10 @@
     {
       "path": "src/workbench/timeline/clipSource.ts",
       "reason": "说清时间轴上这一段来自哪个镜头或素材、用的是哪一版，读的地方不再各自猜"
+    },
+    {
+      "path": "src/workbench/timeline/kernel/timelineNewerFile.testkit.ts",
+      "reason": "测试用：比这一版新的 Nomi 存下来的时间轴长什么样，只有自家存盘格式才有"
     },
     {
       "path": "src/workbench/timeline/timelineDragPayload.ts",
@@ -7318,6 +7334,7 @@
         "electron/agentLane/laneDesktopTools.ts",
         "electron/agentLane/laneExtendedTools.ts",
         "electron/agentLane/laneExtendedDesktopPorts.ts",
+        "electron/agentLane/laneEditMemory.ts",
         "electron/agentLane/laneNativeAssembly.mts",
         "electron/agentLane/laneNativeDesktop.mts"
       ],
@@ -8747,6 +8764,26 @@
       "revisitWhen": "设计系统出了通用的「带提示的开关图标钮」原语时，改用它并删掉本文件"
     },
     {
+      "id": "rich-text-content-rules",
+      "capability": "正文认得哪些内容（一份 TipTap 扩展清单），以及模型写的字怎么落进正文：选的那段还是不是那几个字、几块内容换进一段时两头接不接、外部写入只换变了的一截；文稿编辑器、画布文字节点、没开编辑器时的落盘共用",
+      "status": "justified",
+      "paths": [
+        "src/workbench/common/richTextContent.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "ProseMirror 与 TipTap 自带的：已直接使用。扩展清单全是 TipTap 官方扩展（高亮只放宽了中文没有空格时的触发），位置跟着编辑走用 Mapping，找变了的一截用 findDiffStart / findDiffEnd，换进去用 replaceRange / ReplaceStep；TipTap 的 setContent 会整篇换掉，光标和撤销跟着没，所以外部写入不用它",
+          "source": "https://prosemirror.net/docs/ref/#transform"
+        },
+        {
+          "name": "TipTap AI Generation（付费扩展）：写的字先放在一边、接受了才进正文，这个做法照用；它要求编辑器一直开着，画布节点没打开、窗口已经回到项目库时没有编辑器可落",
+          "source": "https://tiptap.dev/docs/content-ai/capabilities/generation/text-generation/manage-responses"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：画布文字节点的正文同时是后面图片、视频节点的提示词，模型写完时节点多半没打开，要在没有编辑器的地方判断「原文动过没有」再决定换不换；现成的 AI 写作扩展都以开着的编辑器为前提。通用部分（文档模型、位置映射、替换）都直接用 ProseMirror。",
+      "revisitWhen": "TipTap 提供不依赖编辑器实例的内容写入接口（能带位置映射和前提检查）时，改用它并删掉对应函数"
+    },
+    {
       "id": "hover-overlays-skin",
       "capability": "悬停出现的两种东西在设计系统里的那一份：墨色提示按句分行（每句一行、句子里不折；切句交给 Intl.Segmenter，自写的只有一条「句末标点后跟空白、或中文句末标点才算说完」的过滤）；纸色悬停卡（Radix HoverCard 换肤，样子写死、调用方传不进类名）",
       "status": "justified",
@@ -9185,6 +9222,7 @@
       "reviewBy": "2027-01-19",
       "paths": [
         "electron/shared/timeline/timelineOperations.ts",
+        "electron/shared/timeline/timelineTools.ts",
         "src/workbench/timeline/composition.ts",
         "src/workbench/timeline/kernel/timelineClips.ts",
         "src/workbench/timeline/kernel/timelineFollow.ts",

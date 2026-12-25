@@ -129,6 +129,7 @@ try {
     await expectAbsent(legacyDialog, { provenBy: spendCardProof, message: `${label}: opens zero legacy blocking confirmation dialogs` })
     check(provider.hits.filter((hit) => /^\/v1\/images\/generations$/.test(hit.url || '')).length === 0, `${label}: zero provider spend before user confirmation`)
     await win.screenshot({ path: path.join(shotsDir, `${label}-nonblocking.png`) })
+    await expectAbsent(legacyDialog, { provenBy: spendCardProof, message: `${label}: still no legacy blocking confirmation dialog after screenshot` })
     await run.mcp.callTool('nomi_operation_cancel', { leaseHandle: run.leaseHandle, projectId: run.projectId, operationId: run.operationId })
     await run.mcp.terminate().catch(() => undefined)
     if (label === 'non-elicitation') mcpA = null

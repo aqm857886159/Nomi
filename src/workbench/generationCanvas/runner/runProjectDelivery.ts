@@ -9,7 +9,7 @@ import { archetypeForNode } from '../agent/referenceEdgeCapability'
 import { currentArchetypeVariant, effectiveArchetypeMode } from '../nodes/controls/archetypeMeta'
 import { resolveGenerationReferences } from './generationReferenceResolver'
 import { projectConnectedTextInputs } from './connectedTextPrompt'
-import { getTextGenMode, textDocumentDigest } from './textGenerationDocument'
+import { planTextRun, textDocumentDigest } from './textGenerationDocument'
 // 后台运行（已提交的生成 / 找回 / 本地派生）的项目归属与结局投递——唯一实现。
 //
 // 已批准行为：已提交的后台生成属于**原项目**，用户切页/切项目都不取消它。所以运行的项目身份
@@ -28,6 +28,8 @@ import { nodeProgressChangesRecovery, nodeRunOutcomePatch, type NodeRunOutcome }
 import type { GenerationCanvasEdge, GenerationCanvasNode } from '../model/generationCanvasTypes'
 
 export type RunProjectTarget = ProjectBinding
+/** 投递只收结局。文本运行正在写的字不是结局，由 runOwnOutcomes 自己攒着。 */
+type DeliveredOutcome = Exclude<NodeRunOutcome, { kind: 'text' }>
 
 /** 运行所属项目此刻是否就是画布里加载着的那个（身份逐字段比，不按 id 猜）。 */
 export function isRunTargetLoaded(target: RunProjectTarget): boolean {
@@ -45,17 +47,15 @@ export function whenRunTargetLoaded(target: RunProjectTarget, apply: () => void)
  * true = 结局写进了正打开的原项目画布（节点已不在则只暂存记账、返回 false）。
  * 每个结局带着自己的运行记录号原样交给 store，由 nodeRunOutcome 按号收账——这里不判「是不是最新那次」。
  */
-function applyToStore(nodeId: string, outcome: NodeRunOutcome): boolean {
+function applyToStore(nodeId: string, outcome: DeliveredOutcome): boolean {
   const store = useGenerationCanvasStore.getState()
   const node = store.nodes.find(candidate => candidate.id === nodeId)
   if (!node) {
     // 节点在生成中被删了（删节点不取消上游任务，钱已花）：结局暂存，撤销把节点带回来时落上去。进度、乐观的「排队中」是瞬态，不记。
-    if (outcome.kind === 'content') store.holdRunOutcome(nodeId, { kind: 'content', contentJson: outcome.contentJson })
-    else if (outcome.kind !== 'progress' && outcome.kind !== 'attempt-started') store.holdRunOutcome(nodeId, outcome)
+    if (outcome.kind !== 'progress' && outcome.kind !== 'attempt-started') store.holdRunOutcome(nodeId, outcome)
     return false
   }
   if (outcome.kind === 'result') store.addNodeResult(nodeId, outcome.result, outcome.mediaDimensions, outcome.runId)
-  else if (outcome.kind === 'content') store.landNodeContent(nodeId, outcome.contentJson, outcome.runId)
   else store.applyRunOutcome(nodeId, outcome)
   return true
 }
@@ -120,14 +120,14 @@ async function handRunToObserver(target: RunProjectTarget, nodeId: string, runId
  * 把一次运行的结局投递到它的原项目。返回 true = 落进了正打开的原项目画布（调用方据此做只属于前台的收尾：
  * 模型健康记账、立即保存）；false = 写进了原项目的盘上副本，或节点已不存在。
  */
-export async function deliverRunOutcome(target: RunProjectTarget, nodeId: string, outcome: NodeRunOutcome): Promise<boolean> {
+export async function deliverRunOutcome(target: RunProjectTarget, nodeId: string, outcome: DeliveredOutcome): Promise<boolean> {
   const landed = await deliverToOriginalProject(target, nodeId, outcome)
   // 落完再放手：观察者要是先落了结果，不能再被这一笔可找回盖掉；瞬态只读续查本未领租约，不触发 release/handOff。
   if (outcome.kind === 'status' && outcome.status === 'recoverable' && !outcome.transient) await handRunToObserver(target, nodeId, outcome.runId)
   return landed
 }
 
-async function deliverToOriginalProject(target: RunProjectTarget, nodeId: string, outcome: NodeRunOutcome): Promise<boolean> {
+async function deliverToOriginalProject(target: RunProjectTarget, nodeId: string, outcome: DeliveredOutcome): Promise<boolean> {
   if (isRunTargetLoaded(target)) return applyToStore(nodeId, outcome)
   if (outcome.transient) return false
   return serializeDiskDelivery(target.projectId, async () => {
@@ -199,12 +199,8 @@ export function captureApprovedGenerationInputs(nodeIds: readonly string[]): (gr
     const originalText = initialTextNodes.get(executingNodeId)
     const executing = graph.nodes.find(node => node.id === executingNodeId)!
     const executingRun = runId ? executing.runs?.find(run => run.id === runId) : executing.runs?.[0]
-    const ownStreamingDocument = executingRun && executingRun.id === approvedRuns.get(executingNodeId)
-      && executingRun.status !== 'success' && executingRun.textDocumentDigest
-      && textDocumentDigest(executing.contentJson) === executingRun.textDocumentDigest
-    if (originalText && ((!ownStreamingDocument && textDocumentDigest(executing.contentJson) !== textDocumentDigest(originalText.contentJson))
-      || getTextGenMode(executing) !== getTextGenMode(originalText)
-      || String(executing.meta?.textGenSelection ?? '').trim() !== String(originalText.meta?.textGenSelection ?? '').trim())) {
+    if (originalText && (textDocumentDigest(executing.contentJson) !== textDocumentDigest(originalText.contentJson)
+      || stableProjectAgentJson(planTextRun(executing)) !== stableProjectAgentJson(planTextRun(originalText)))) {
       throw new Error('generation_input_changed')
     }
     for (const sourceId of new Set(graph.edges.filter(edge => edge.target === executingNodeId && ids.has(edge.source)).map(edge => edge.source))) {
@@ -220,11 +216,9 @@ export function captureApprovedGenerationInputs(nodeIds: readonly string[]): (gr
       if (originalSource) {
         const unchangedDocument = textDocumentDigest(source.contentJson) === textDocumentDigest(originalSource.contentJson)
         const sameInitialResult = source.result?.id === originalSource.result?.id
-        // Before a text result is applied, only the approved original body may be consumed.
-        // Completed append/replace or editor selection applications seal their actual body digest.
+        // Until its text lands, only the approved original body may be consumed. Landing seals the body it produced.
         const initialStillInUse = run && run.status !== 'success' && sameInitialResult
-        const sealedByApprovedRun = run && run.textDocumentDigest
-          && (run.status !== 'success' || outputAllowed)
+        const sealedByApprovedRun = run?.textDocumentDigest && outputAllowed
         const documentAllowed = sealedByApprovedRun
           ? textDocumentDigest(source.contentJson) === run!.textDocumentDigest
           : unchangedDocument && (outputAllowed || initialStillInUse)

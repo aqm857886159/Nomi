@@ -47,7 +47,10 @@ try {
   const panelError = win.locator(`${CANVAS_PANEL} ${PANEL_ERROR}`)
   // 开发档里 `assertAnnouncedCardRendered` 一旦抛，这一格就会亮。整趟走查反复读它：
   // 它保持 0 才说明「announce 了却什么都没画」这条链一次都没有发生。
-  await expect(panelError, '起手面板就不该是错误态').toHaveCount(0)
+  await expectAbsent(panelError, {
+    provenBy: await proveProbe(win.locator(`${CANVAS_PANEL} ${COMPOSER_PERMISSION}`), '画布助手权限选择器已渲染'),
+    message: '起手面板就不该是错误态',
+  })
 
   const planner = walk.fixture.expectText({
     label: 'the agent drafts a generation that needs the user to decide',
@@ -96,7 +99,10 @@ try {
   await walk.snap('missing-card-01-announced-and-rendered')
 
   // ② 面板没有整块变错误态 —— 那条硬断言没被触发。
-  await expect(panelError, '有一条在等用户时，面板必须仍然是可用的面板').toHaveCount(0)
+  await expectAbsent(panelError, {
+    provenBy: await proveProbe(win.locator(`${CANVAS_PANEL} ${COMPOSER_PERMISSION}`), '画布助手权限选择器已渲染'),
+    message: '有一条在等用户时，面板必须仍然是可用的面板',
+  })
 
   // ③ 换一种 announce 面：切档那张可撤销卡走的是 lane 那条链（不是付费投影那条）。
   // 两条链各自都可能长出「announce 了却没画」，所以两条都要看一眼。
@@ -107,7 +113,10 @@ try {
   await expect(switchCard, 'lane 那条链上的待决同样必须画得出来').toBeVisible()
   await walk.snap('missing-card-02-second-announce-surface')
   await clickOrFail(switchCard.locator(INTERVENTION_CONFIRM), '确认切到直接生成')
-  await expect(panelError, '答完一张卡之后面板仍然不该是错误态').toHaveCount(0)
+  await expectAbsent(panelError, {
+    provenBy: await proveProbe(win.locator(`${CANVAS_PANEL} ${COMPOSER_PERMISSION}`), '画布助手权限选择器已渲染'),
+    message: '答完一张卡之后面板仍然不该是错误态',
+  })
 
   // ④ 答掉之后两边一起归零。「没有」如果只有一边知道，用户就会盯着一个答不掉的计数。
   await expect(card, '已经在等的那张付费卡不因切档而消失（2026-09-11 用户拍板）').toBeVisible()
@@ -117,7 +126,10 @@ try {
   // Reject closes the pending presentation; the already-landed draft node remains on the canvas.
   await expect.poll(async () => (await readProject(win, projectId)).payload.generationCanvas.nodes.length,
     { timeout: DEFAULT_TIMEOUT_MS }).toBe(1)
-  await expect(panelError, '清空之后面板依然是可用的面板').toHaveCount(0)
+  await expectAbsent(panelError, {
+    provenBy: await proveProbe(win.locator(`${CANVAS_PANEL} ${COMPOSER_PERMISSION}`), '画布助手权限选择器已渲染'),
+    message: '清空之后面板依然是可用的面板',
+  })
   await walk.snap('missing-card-03-cleared-on-both-sides')
 
   // ⑤ 整场零额度。

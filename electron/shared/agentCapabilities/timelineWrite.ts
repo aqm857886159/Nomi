@@ -1,13 +1,19 @@
 import { z } from "zod";
 
 import type { CapabilityContract } from "./capabilityContract";
+import { timelineOperationSchema } from "../timeline/timelineOperations";
+import { TIMELINE_TOOLS } from "../timeline/timelineTools";
 import { timelineEditPlanSchema } from "./timelineRead";
 import type { ModelTimelineOperation } from "../timeline/timelineOperations";
 
 const canonicalIdSchema = z.string().trim().min(1);
 const revisionSchema = canonicalIdSchema.max(64);
 const changeIdSchema = canonicalIdSchema.max(200).describe("Versioned reversible change id returned by a write.");
-const applyEditPlanInputSchema = timelineEditPlanSchema.extend({ operation: z.literal("apply_edit_plan") });
+/** 应用内的一份计划比外部的多一样 `from`：每一步是模型参数里哪一处写的（`timelineEditOf`），拒绝时照着那一处说。一次几条由工具自己限，拆成几步不再限。 */
+export const inAppTimelineEditPlanSchema = timelineEditPlanSchema.extend({
+  operations: z.array(timelineOperationSchema).min(1), from: z.array(z.array(z.string()).min(1)).optional(),
+});
+const applyEditPlanInputSchema = inAppTimelineEditPlanSchema.extend({ operation: z.literal("apply_edit_plan") });
 export const undoTimelineEditInputBaseSchema = z.object({
   changeId: changeIdSchema,
   expectedRevision: revisionSchema.optional(),
@@ -89,7 +95,7 @@ export type TimelineWriteResult = z.infer<typeof timelineWriteResultSchema>;
 
 export function projectTimelineWriteResult(
   source: unknown,
-  expectedOperation: TimelineWriteInput["operation"] | "edit_timeline",
+  expectedOperation: TimelineWriteInput["operation"],
 ): TimelineWriteResult {
   const result = timelineWriteResultSchema.parse(source);
   if (result.operation !== expectedOperation) throw new Error("timeline operation mismatch");
@@ -104,7 +110,7 @@ export const TIMELINE_WRITE_ALIASES = Object.freeze({
 export function timelineWritePiInputSchemaForAlias(alias: string): z.ZodTypeAny | undefined {
   switch (alias) {
     case TIMELINE_WRITE_ALIASES.applyPlan:
-      return timelineEditPlanSchema;
+      return inAppTimelineEditPlanSchema;
     case TIMELINE_WRITE_ALIASES.undo:
       return undoTimelineEditInputBaseSchema;
     default:
@@ -123,9 +129,9 @@ export function timelineWriteInputForAlias(alias: string, value: unknown): Timel
 export const TIMELINE_WRITE_CAPABILITY = {
   id: "timeline.write",
   version: 1,
-  // 模型可见动词是 `edit_timeline` 与 `undo`；apply_edit_plan / undo_timeline_edit 是传输层的方法词表。
-  aliases: { pi: "edit_timeline", mcp: "nomi_timeline_edit", method: TIMELINE_WRITE_ALIASES.applyPlan },
-  additionalAliases: { pi: Object.freeze(["undo"]), method: Object.freeze([TIMELINE_WRITE_ALIASES.undo]) },
+  // 模型可见动词是工具表里那几个与 `undo`；apply_edit_plan / undo_timeline_edit 是传输层的方法词表。
+  aliases: { pi: "undo", mcp: "nomi_timeline_edit", method: TIMELINE_WRITE_ALIASES.applyPlan },
+  additionalAliases: { pi: Object.freeze(Object.keys(TIMELINE_TOOLS)), method: Object.freeze([TIMELINE_WRITE_ALIASES.undo]) },
   inputSchema: timelineWriteSemanticInputSchema,
   outputSchema: timelineWriteResultSchema,
   effect: "reversible_write",

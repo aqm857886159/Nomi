@@ -2,9 +2,9 @@ import { expect, it } from 'vitest'
 import { MCP_TOOL_RESOLVER, READ_TARGETS } from './mcpToolCatalog'
 import { buildToolErrorOutcome } from './mcpToolErrorResults'
 
-const internal = /\b(?:read_timeline|save_skill|list_models|read_canvas|edit_timeline|edit_canvas)\b/
+const internal = /\b(?:read_timeline|save_skill|list_models|read_canvas|edit_canvas)\b/
 it.each(['en', 'zh-CN'] as const)('projects only external recovery directions in %s', locale => {
-  const message = 'list_models read_canvas read_timeline save_skill edit_canvas edit_timeline'
+  const message = 'list_models read_canvas read_timeline save_skill edit_canvas'
   const result = buildToolErrorOutcome('nomi_canvas_edit', new Error(message), locale)
   for (const target of ['models', 'canvas', 'timeline']) expect(result.text).toContain(`nomi_read (target="${target}")`)
   expect(JSON.stringify(result)).not.toMatch(internal)

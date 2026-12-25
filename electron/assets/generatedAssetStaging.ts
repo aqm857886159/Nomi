@@ -18,6 +18,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { JsonRecord } from "../jsonUtils";
 import type { CertificationMediaEvidence } from "../providerAdapter/certificationMedia";
+import { readAssetHeader } from "./assetBytes";
 import { copyFileWithProgress, type AssetCopyProgress } from "./assetImportProgress";
 import { finalizeAssetMeta } from "./assetSourceEvidence";
 import { captureAssetWriteContext, type AssetWriteContext } from "./assetWriteContext";
@@ -27,8 +28,6 @@ import { contentTypeFromMagicBytes, isCertifiableMediaContentType, isMarkupMasqu
 import { validateGlbStructure } from "../shared/contracts/model3dValidation";
 import { registerQuitDrain } from "../quitTeardown";
 import { createUploadStagingDir, reapAbandonedUploadStaging, removeScratchAfterUse, removeScratchAfterUseSync } from "./scratchCleanup";
-
-const HEADER_BYTES = 4096;
 
 export function isGeneratedAssetMeta(meta: JsonRecord): boolean {
   return String(meta.kind || "").toLowerCase() === "generated";
@@ -90,17 +89,6 @@ function generatedMediaKind(contentType: string): "image" | "video" | "audio" | 
   return contentType === "model/gltf-binary" ? "model3d" : null;
 }
 
-async function readHeader(filePath: string): Promise<Buffer> {
-  const handle = await fs.promises.open(filePath, "r");
-  try {
-    const buffer = Buffer.alloc(HEADER_BYTES);
-    const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
-    return buffer.subarray(0, bytesRead);
-  } finally {
-    await handle.close();
-  }
-}
-
 async function sha256OfFile(filePath: string): Promise<string> {
   const hash = crypto.createHash("sha256");
   for await (const chunk of fs.createReadStream(filePath)) hash.update(chunk as Buffer);
@@ -122,15 +110,15 @@ const AUDIO_IN_VIDEO_CONTAINER: Readonly<Record<string, string>> = { "video/mp4"
  * V-1213），一律不收，带 retrieval-download 码（钱已付、任务还在，可找回）。
  */
 async function verifyStagedGeneratedContent(meta: JsonRecord, declaredRaw: string, wanted: LocalizedAssetType, stagedPath: string, header: Buffer, size: number, contentHash: string, signal: AbortSignal): Promise<{ meta: JsonRecord; contentType: string }> {
-  if (isMarkupMasquerade(header)) throw generatedMediaValidationError("markup_masquerade");
+  if (isMarkupMasquerade(header)) throw generatedMediaValidationError("markup_masquerade", wanted);
   const detected = header.byteLength >= 12 && header.subarray(0, 4).toString("ascii") === "glTF"
     ? "model/gltf-binary"
     : contentTypeFromMagicBytes(header);
-  if (!detected) throw generatedMediaValidationError("unknown_bytes");
+  if (!detected) throw generatedMediaValidationError("unknown_bytes", wanted);
   const audioContainer = wanted === "audio" ? AUDIO_IN_VIDEO_CONTAINER[detected] : undefined;
   const detectedKind = generatedMediaKind(detected);
   if (detectedKind !== wanted && !audioContainer) throw generatedMediaKindMismatchError(wanted, detectedKind ?? detected);
-  if (!isCertifiableMediaContentType(detected) && !audioContainer) throw generatedMediaValidationError("unsupported_format");
+  if (!isCertifiableMediaContentType(detected) && !audioContainer) throw generatedMediaValidationError("unsupported_format", wanted);
   const contentType = audioContainer ?? detected;
   const claimed = meta.certificationEvidence && typeof meta.certificationEvidence === "object"
     ? meta.certificationEvidence as Partial<CertificationMediaEvidence>
@@ -142,10 +130,9 @@ async function verifyStagedGeneratedContent(meta: JsonRecord, declaredRaw: strin
     const normalizedDeclared = String(declaredRaw || "").toLowerCase().split(";", 1)[0].trim();
     const declared = !normalizedDeclared || normalizedDeclared === "application/octet-stream" ? detected : normalizedDeclared;
     if (claimed.sha256 !== contentHash || claimed.byteLength !== size || claimed.kind !== wanted
-      || claimed.contentType !== declared) throw generatedMediaValidationError("evidence_mismatch");
-    // 认证证据只证明「字节没变」，GLB 的结构仍要过（以前由写入边界的 validateStructuredAsset 补这一道）。
-    if (wanted === "model3d") validateGlbStructure(await fs.promises.readFile(stagedPath));
-    return { meta: cleanMeta, contentType };
+      || claimed.contentType !== declared) throw generatedMediaValidationError("evidence_mismatch", wanted);
+    // 认证只抽查首帧，视频仍需解到末尾。GLB 仍做结构校验。
+    if (wanted === "image" || wanted === "audio") return { meta: cleanMeta, contentType };
   }
   if (wanted === "model3d") {
     validateGlbStructure(await fs.promises.readFile(stagedPath));
@@ -224,7 +211,7 @@ async function prepareOwned(input: PrepareInput, pinned: Buffer | undefined, ent
     if (pinned) await fs.promises.writeFile(stagedPath, pinned, { flag: "wx", mode: 0o600 });
     else if ("path" in input.source) await copyFileWithProgress(input.source.path, stagedPath, input.source.onCopyProgress);
     signal.throwIfAborted();
-    const [header, stat, contentHash] = await Promise.all([readHeader(stagedPath), fs.promises.stat(stagedPath), sha256OfFile(stagedPath)]);
+    const [header, stat, contentHash] = await Promise.all([readAssetHeader(stagedPath), fs.promises.stat(stagedPath), sha256OfFile(stagedPath)]);
     signal.throwIfAborted();
     // ③ 在暂存文件上校验。
     const verified = await verifyStagedGeneratedContent(meta, input.contentType, input.expectedKind, stagedPath, header, stat.size, contentHash, signal);

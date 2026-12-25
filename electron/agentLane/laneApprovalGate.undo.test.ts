@@ -22,7 +22,7 @@ describe('时间轴改动与撤销不出卡，别的确认一张不少', () => {
 
   it('撤销时间线上的一笔同样不复审（撤销没有可读的计划载荷）', async () => {
     const lane = gate()
-    const outcome = await lane.preflight({ toolCallId: 'call-undo-t', toolName: 'undo', args: { changeId: 'timeline:v1:receipt-2', expectedRevision: 'revision-2' } }, undefined)
+    const outcome = await lane.preflight({ toolCallId: 'call-undo-t', toolName: 'undo', args: {} }, undefined)
     expect(outcome.allow).toBe(true)
     expect(lane.pending()).toBeUndefined()
   })
@@ -42,9 +42,9 @@ describe('时间轴改动与撤销不出卡，别的确认一张不少', () => {
     expect(lane.decisionFor('256')).toBeUndefined()
   })
 
-  it('edit_timeline 直接放行，不出卡', async () => {
+  it('改时间轴直接放行，不出卡', async () => {
     const lane = gate()
-    const outcome = await lane.preflight({ toolCallId: 'call-edit', toolName: 'edit_timeline', args: { baseRevision: 'revision-1', summary: 'Move clip', operations: [{ kind: 'move', clipId: 'clip-1', startFrame: 0 }] } }, undefined)
+    const outcome = await lane.preflight({ toolCallId: 'call-edit', toolName: 'move_clips', args: { moves: [{ clipId: 'clip-1', startFrame: 0 }] } }, undefined)
     expect(outcome).toMatchObject({ allow: true, decision: 'auto-granted' })
     expect(lane.pending()).toBeUndefined()
   })
