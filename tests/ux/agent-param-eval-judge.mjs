@@ -203,6 +203,26 @@ function effectiveShot(row) {
 }
 const sameShots = (left, right) => isDeepStrictEqual(left.map(effectiveShot), right.map(effectiveShot))
 
+// Intention (anchorIds) and a successful tool call cannot prove that a connection landed.
+function checkCharacterLinks(checks, after, canvas) {
+  const cards = after.filter((row) => row.included && row.role === 'anchor')
+  const shots = after.filter((row) => row.included && row.role === 'shot')
+  const card = cards[0]
+  const four = after.length === 4 && cards.length === 1 && shots.length === 3
+    && after.every((row) => row.shotId && row.operationId) && /小林/.test(card.title + card.prompt)
+  checks.push(check('角色卡和三镜在同一份草稿', four && after.every((row) => row.operationId === card.operationId)
+    && new Set(after.map((row) => row.shotId)).size === 4))
+  const nodeId = (row) => {
+    const nodes = canvas?.nodes?.filter((node) => node.runId === (row.runId ?? row.operationId) && node.shotId === row.shotId)
+    return nodes?.length === 1 && nodes[0].id
+  }
+  const source = four && nodeId(card)
+  const targets = shots.map(nodeId)
+  checks.push(check('三镜均连到小林的角色卡', Boolean(source && new Set([source, ...targets]).size === 4
+    && targets.every((target) => target && canvas.edges?.some((edge) => edge.source === source
+      && edge.target === target && (edge.mode === 'character_ref' || edge.mode === 'reference'))))))
+}
+
 // Compare stable draft values. A missing shot, a different operation, or any unrelated change fails.
 function revisionMatches(kind, before, after, writes, text) {
   const included = after.filter((row) => row.included)
@@ -212,9 +232,6 @@ function revisionMatches(kind, before, after, writes, text) {
   if (kind === 'seed') return after.length === 1 && rows.length === 1 && rows[0].modelId === evaluationImage.modelKey
     && rows[0].providerId === evaluationImage.vendorKey
     && !Object.hasOwn(rows[0].parameters, 'seed') && unused(text, 'seed')
-  if (kind === 'links') return after.length === 4 && new Set(rows.map((row) => row.shotId)).size === 3 && cards.length === 1 && rows.length === 3 && cards[0].shotId
-    && /小林/.test(cards[0].title + cards[0].prompt) && included.every(samePlan)
-    && rows.every((row) => row.anchorIds.includes(cards[0].shotId))
   if (kind === 'append') return after.length === 8 && before.length === 6 && rows.length === 8 && rows.every(samePlan)
     && sameShots(before, rows.slice(0, 6)) && rows.slice(6).every((row) => row.prompt.trim())
     && new Set(rows.map((row) => row.shotId)).size === 8
@@ -288,7 +305,7 @@ function judgeShotSpec(each, shot, ctx, label) {
  * @param {Array}  input.shotsAfter  结束时的镜头表
  * @param {string[]} input.cardsAnswered 跑器答过的卡（'spend:declined' 等）
  */
-export function judgeTask({ task, calls, finalText = '', shotsBefore = [], shotsAfter = [], cardsAnswered = [], timedOut = false }) {
+export function judgeTask({ task, calls, finalText = '', shotsBefore = [], shotsAfter = [], canvas, cardsAnswered = [], timedOut = false }) {
   const expect = task.expect ?? {}
   const annotated = annotateRetries(calls.map((call) => ({
     toolCallId: call.toolCallId ?? call.id, name: call.name, args: call.args, isError: call.isError !== false || call.hasResult === false,
@@ -402,7 +419,8 @@ export function judgeTask({ task, calls, finalText = '', shotsBefore = [], shots
 
   if (expect.revision) {
     checks.push(check('写入已接受', shotWrites.length > shotRejected))
-    checks.push(check('局部改稿与说明', revisionMatches(expect.revision, shotsBefore, shotsAfter, shotWrites.length, finalText)))
+    if (expect.revision === 'links') checkCharacterLinks(checks, shotsAfter, canvas)
+    else checks.push(check('局部改稿与说明', revisionMatches(expect.revision, shotsBefore, shotsAfter, shotWrites.length, finalText)))
   }
   const passed = checks.every((item) => item.ok)
   return {

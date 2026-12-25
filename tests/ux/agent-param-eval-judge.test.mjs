@@ -264,15 +264,18 @@ describe('分镜增量与原题分开计分', () => {
       after.push({ ...base[0], providerId: 'apimart', modelId: 'gpt-image-2', parameters: { aspect_ratio: '16:9' } })
       calls[0] = ok('add_shots', {}, 'Not used: seed (this model has no such setting)')
     }
+    let canvas
     if (id === 'P43') {
       after.push({ ...base[0], shotId: 'a', role: 'anchor', title: '小林' }, ...base.map((row) => ({ ...row, anchorIds: ['a'] })))
       calls.splice(0, 1, ok('add_anchors'), ok('add_shots'))
+      const nodes = after.map(({ shotId }) => ({ id: 'node-' + shotId, runId: 'plan', shotId }))
+      canvas = { nodes, edges: nodes.slice(1).map(({ id }) => ({ source: 'node-a', target: id, mode: 'reference' })) }
     }
     if (id === 'P44') after[1].title = '雨夜'
     if (id === 'P45') for (const row of after) row.parameters.aspect_ratio = '9:16'
     if (id === 'P46') after.push(...base.slice(0, 2).map((row) => ({ ...row, shotId: row.shotId + 'b' })))
     if (id === 'P47') { after[2].parameters.duration = 15; calls[0] = ok('update_shots', {}, 'Changed to fit: shot-3 durationSec 20 -> 15 (max)') }
-    return { task: task(id), shotsBefore: before, shotsAfter: after, calls, finalText: '不支持 seed，20 秒改为 15 秒' }
+    return { task: task(id), canvas, shotsBefore: before, shotsAfter: after, calls, finalText: '不支持 seed，20 秒改为 15 秒' }
   }
   it.each(BANK.tasks.filter((row) => row.expect.revision).map((row) => row.id))('%s 正解、空转、全拒和只报成功', (id) => {
     const input = sample(id)
@@ -281,19 +284,38 @@ describe('分镜增量与原题分开计分', () => {
     expect(judgeTask({ ...input, calls: [bad('draft_shots', ADMISSION_REJECT)] }).passed).toBe(false)
     expect(judgeTask({ ...input, shotsAfter: input.shotsBefore }).passed).toBe(false)
   })
-  it('P43 画布从每镜实际落地的绑定读，错误和缺失不能由同名嵌套字段补上', () => {
-    const input = sample('P43')
-    const card = { shotId: 'a', role: 'anchor', title: '小林' }
-    const shot = (n) => ({ shotId: 's' + n, role: 'shot', anchorIds: ['a'] })
-    const score = (middle) => judgeTask({ ...input, shotsAfter: planShotsFromRun({
-      runId: 'plan', generationPlan: { shots: [card, shot(1), middle, shot(3)] },
-    }) }).passed
-    expect(score(shot(2))).toBe(true)
+  it('P43 原始镜头绑定从正式字段读取，不能让影子字段顶替', () => {
+    const ids = (row) => planShotsFromRun({ generationPlan: { shots: [row] } })[0].anchorIds
     const shadow = { storyboard: { anchorIds: ['a'] } }
-    expect(score({ shotId: 's2', role: 'shot', ...shadow })).toBe(false)
-    expect(score({ ...shot(2), ...shadow, anchorIds: ['other'] })).toBe(false)
-    expect(score({ ...shot(2), anchorIds: [] })).toBe(false)
-    expect(score({ ...shot(2), anchorIds: 'a' })).toBe(false)
+    expect(ids({ anchorIds: ['a'] })).toEqual(['a'])
+    expect(ids(shadow)).toEqual([])
+    expect(ids({ ...shadow, anchorIds: ['other'] })).toEqual(['other'])
+    expect(ids({ ...shadow, anchorIds: [] })).toEqual([])
+    expect(ids({ ...shadow, anchorIds: 'a' })).toEqual([])
+  })
+  it('P43 三条真连线与同稿分开判，旧卷分成两稿时只扣同稿', () => {
+    const input = sample('P43')
+    input.shotsAfter[0].operationId = 'other'
+    input.canvas.nodes[0].runId = 'other'
+    input.canvas.edges.forEach((edge) => { edge.mode = 'character_ref' })
+    input.shotsAfter.forEach((row) => { row.anchorIds = [] })
+    expect(judgeTask(input).failed).toEqual(['角色卡和三镜在同一份草稿'])
+    input.shotsAfter[0].operationId = input.canvas.nodes[0].runId = 'plan'
+    expect(judgeTask(input).passed).toBe(true)
+  })
+  it('P43 口头声称、同名旧卡、断边、反向、重复、首尾帧和缺证都不能算已连', () => {
+    const input = sample('P43')
+    const { edges, nodes } = input.canvas
+    const failed = (canvas) => judgeTask({ ...input, canvas, finalText: '三条全部连好' }).failed
+    const missing = ['三镜均连到小林的角色卡']
+    expect(failed(undefined)).toEqual(missing)
+    expect(failed({ nodes, edges: edges.slice(1) })).toEqual(missing)
+    for (const patch of [{ source: 'old' }, { source: 'node-s1', target: 'node-a' }, { target: 'node-s2' }, { mode: 'first_frame' }]) {
+      expect(failed({ nodes, edges: [{ ...edges[0], ...patch }, ...edges.slice(1)] })).toEqual(missing)
+    }
+    const stale = { ...nodes[0], id: 'old' }
+    expect(failed({ nodes: [...nodes, stale], edges })).toEqual(missing)
+    expect(failed({ nodes: [{ ...nodes[0], runId: 'older' }, ...nodes.slice(1)], edges })).toEqual(missing)
   })
   it('P42 看准不支持 seed 的图片模型；P45 转竖图时分辨率不变', () => {
     const seed = sample('P42')
