@@ -1,0 +1,28 @@
+{
+  "name": "AI 辅助接入引导区与无桥卡片状态投影",
+  "subject": "onboarding.assisted-section-view",
+  "lifecycle": "live-interaction",
+  "authority_kind": "projection",
+  "trust_domain": "renderer",
+  "fact_kind": "projection",
+  "migration_status": "converged",
+  "owner": {
+    "path": "src/ui/onboarding/AiAssistedOnboardingSection.tsx",
+    "symbol": "AiAssistedOnboardingSection"
+  },
+  "write_api": [
+    {
+      "path": "src/ui/onboarding/AiAssistedOnboardingSection.tsx",
+      "symbol": "AiAssistedOnboardingSection"
+    },
+    {
+      "path": "src/ui/onboarding/AiAssistedOnboardingCard.tsx",
+      "symbol": "AiAssistedOnboardingCard"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "src/ui/onboarding/AiAssistedOnboardingSection.test.tsx",
+  "allowed_consumers": [],
+  "since": "2026-12-25",
+  "notes": "合同 docs/fixes/2026-12-25-onboarding-167.root-cause.json：取消后显示中性状态并可返回对应助手引导，历史遗留的旧取消交接不得覆盖正在进行的重试会话。"
+}

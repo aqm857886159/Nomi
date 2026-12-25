@@ -259,7 +259,7 @@
     },
     {
       "path": "electron/integrationCertification/integrationSession.ts",
-      "symbol": "cancel",
+      "symbol": "IntegrationSessionService",
       "responsibility": "与凭据就绪共用持久化和撤销逻辑，只移除该会话的凭据交接单。"
     },
     {
