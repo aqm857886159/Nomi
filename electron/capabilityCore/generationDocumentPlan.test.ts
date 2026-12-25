@@ -68,7 +68,8 @@ it('preserves shot envelope fields including included: false when projecting a d
   }
 
   const result = await authoring.previewDocumentPlan(projectId, documentId, designId, current)
-  const shots = result.operation?.shots ?? []
+  if (!('operation' in result)) throw new Error('expected operation plan')
+  const shots = result.operation.shots
   expect(shots.find((shot) => shot.shotId === 'anchor-1')).toMatchObject({
     shotId: 'anchor-1',
     role: 'anchor',
