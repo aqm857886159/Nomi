@@ -1,0 +1,48 @@
+{
+  "machine": "darwin arm64 Apple M5 x10 / 24GB",
+  "commit": "8ae009baf0",
+  "head": "8ae009baf0db663f15ac9a1c616bf46a55085709",
+  "dirty": true,
+  "sourceTree": "11805eeb2752c40653c38fdc945e161dda67d18a",
+  "date": "2026-12-25",
+  "runs": 5,
+  "results": [
+    {
+      "id": "timeline-agent-batch-128",
+      "machine": "darwin arm64 Apple M5 x10 / 24GB",
+      "metrics": {
+        "editBatchMs": {
+          "runs": 5,
+          "median": 17,
+          "p95": 19.4
+        },
+        "captionBatchMs": {
+          "runs": 5,
+          "median": 10.4,
+          "p95": 10.8
+        }
+      },
+      "samples": {
+        "editBatchMs": [
+          19.92,
+          17.23,
+          16.99,
+          16.93,
+          16.92
+        ],
+        "captionBatchMs": [
+          10.88,
+          10.38,
+          10.05,
+          10.4,
+          10
+        ]
+      },
+      "budget": 33,
+      "verdict": {
+        "status": "no-same-machine-baseline",
+        "note": ""
+      }
+    }
+  ]
+}
