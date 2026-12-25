@@ -70,7 +70,7 @@ test('quality gate runs for pull requests and real main before/after pushes', ()
   })
   assert.deepEqual(workflow.concurrency, {
     group: "quality-gate-${{ github.event.pull_request.number || (github.event_name == 'push' && github.ref == 'refs/heads/main' && 'main') || github.sha }}",
-    'cancel-in-progress': true,
+    'cancel-in-progress': "${{ !(github.event_name == 'push' && github.ref == 'refs/heads/main') }}",
   })
   // pull-requests: read 是正文侧门岗现取 PR 正文所需（2026-09-18，C 件）。
   assert.deepEqual(workflow.permissions, { actions: 'read', checks: 'read', contents: 'read', 'pull-requests': 'read' })
@@ -773,24 +773,31 @@ test('aggregate still rejects upstream failures, missing selected jobs and a fai
   assert.equal(verdict({ 'needs.scope.outputs.core_smoke': 'false', 'needs.scope.outputs.reason': 'docs_only', "needs['core-smoke'].result": 'skipped' }), 0)
 })
 
-test('superseded pushes cancel within one PR or main and other events group by SHA', () => {
+test('superseded pushes cancel within one PR while main pushes queue without self-cancelling and other events group by SHA', () => {
   const group = workflow.concurrency.group.match(/\$\{\{ (.+) \}\}/)[1]
-  assert.equal(workflow.concurrency['cancel-in-progress'], true)
+  const cancelExpr = workflow.concurrency['cancel-in-progress'].match(/\$\{\{ (.+) \}\}/)[1]
   const main = 'refs/heads/main'
   const groupFor = (event_name, ref, sha, number) => {
     const github = { event_name, ref, sha, event: { pull_request: { number } } }
     return vm.runInNewContext(group, { github }, { timeout: 1000 })
   }
+  const cancelsFor = (event_name, ref, sha, number) => {
+    const github = { event_name, ref, sha, event: { pull_request: { number } } }
+    return vm.runInNewContext(cancelExpr, { github }, { timeout: 1000 })
+  }
   for (const sha of ['a', 'b']) {
     assert.equal(groupFor('push', main, sha), 'main')
+    assert.equal(cancelsFor('push', main, sha), false)
     for (const number of [7, 8]) {
       assert.equal(groupFor('pull_request', `refs/pull/${number}/merge`, sha, number), number)
+      assert.equal(cancelsFor('pull_request', `refs/pull/${number}/merge`, sha, number), true)
     }
     for (const [event, ref] of [
       ['push', 'refs/tags/v1.0'], ['push', 'refs/heads/main-fix'], ['schedule', main],
       ['workflow_dispatch', main], ['merge_group', 'refs/heads/gh-readonly-queue/main/x'],
     ]) {
       assert.equal(groupFor(event, ref, sha), sha, event)
+      assert.equal(cancelsFor(event, ref, sha), true, event)
     }
   }
 })
