@@ -9,8 +9,10 @@ import type { GenerationInvocationContext } from '../shared/agentCapabilities/ge
 import { generationTaskReference } from '../shared/agentCapabilities/taskReference';
 import { GENERATE_USER_DECISION_KEY, generateUserDecisionOfRunOutcome, type StoryboardPresentResult } from '../shared/agentLane/generateUserDecision';
 import type { GenerationProblemInput } from '../shared/generationProblem';
+import { generationShotEnvelopeOf, type GenerationShotEnvelope } from '../shared/generationShotEnvelope';
 import { taskKindForModeId } from '../shared/generationShotKind';
 import { resolveArchetypeVariant, resolveModelArchetype } from '../shared/modelArchetypes';
+import { visualAnchorKindOfPlan } from '../shared/visualAnchorKind';
 import { PLAN_ISSUE_CODES, type ResolveBlocker } from '../shared/videoCapabilities/planResolver';
 import type { PlanAnchor, PlanShot, StoryboardPlan } from '../shared/storyboard/storyboardPlan';
 import { storyboardDraftPlanSchema } from '../shared/storyboard/storyboardPlanSchema';
@@ -26,6 +28,7 @@ type DocumentAuthoringOperation = Readonly<{
   projectId: string;
   operationId: string;
   sourceDocumentId?: string;
+  shots?: ReadonlyArray<GenerationShotEnvelope>;
   [key: string]: unknown;
 }>;
 
@@ -152,10 +155,32 @@ function projectDocumentPlan<TOp extends DocumentAuthoringOperation>(reply: unkn
       },
     };
   };
-  const shots = [
-    ...plan.anchors.map(anchor => ({ shotId: anchor.id, role: 'anchor', title: anchor.name, candidate: candidate(anchor) })),
-    ...plan.shots.map(shot => ({ shotId: stableShotId(shot), role: 'shot', anchorIds: shot.anchorIds, candidate: candidate(shot) })),
-  ];
+  const priorById = new Map((current?.shots ?? []).map(shot => [shot.shotId, shot] as const));
+  const envelopeOf = (subject: PlanAnchor | PlanShot): GenerationShotEnvelope => {
+    if ('description' in subject) {
+      const prior = priorById.get(subject.id);
+      return {
+        shotId: subject.id,
+        role: 'anchor',
+        included: prior?.included,
+        title: subject.name || prior?.title,
+        anchorKind: visualAnchorKindOfPlan(subject) ?? undefined,
+      };
+    }
+    const shotId = stableShotId(subject);
+    const prior = priorById.get(shotId);
+    return {
+      shotId,
+      role: 'shot',
+      included: prior?.included,
+      title: prior?.title,
+      anchorIds: subject.anchorIds,
+    };
+  };
+  const shots = [...plan.anchors, ...plan.shots].map(subject => ({
+    ...generationShotEnvelopeOf(envelopeOf(subject)),
+    candidate: candidate(subject),
+  }));
   return {
     ...(current ? { operation: { ...current, shots, candidate: shots[0]?.candidate } } : { operationId: designId, shots }),
     ...(durationSeconds > 0 ? { durationSeconds } : {}),
