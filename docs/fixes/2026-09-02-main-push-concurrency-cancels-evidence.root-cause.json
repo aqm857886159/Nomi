@@ -25,7 +25,7 @@
     "pnpm run delivery:verify-merged（消费 merge SHA 上的 check 结论生成收据）"
   ],
   "invariants": [
-    "同一 PR 按编号取消旧班，main push 共用一组取消旧班，其他事件按 SHA 隔离。仅 main push 可批验。",
+    "同一 PR 按编号取消旧班；main push 共用一组排队、不取消在跑的班（cancel-in-progress 在 main push 下为 false）；其他事件按 SHA 隔离。仅 main push 可批验。",
     "scope 沿第一父链找上次绿色 main。找不到时强制全量验证，两个 Contracts 作业的增量门岗仍以 HEAD^1 为参照。",
     "仅连续取消的提交可沿第一父链借用首个全绿后继。逐个提交推导检查面，缺证、跳过必需面或中途失败都不发收据。失败时以实际失败提交为二分终点。",
     "选档与收据只取该次 Quality Gate main push 的最新作业。其他工作流不能补证或报红，本次阻断作业失败不可当作取消。"
@@ -80,7 +80,7 @@
     "rationale": "并发分组键的修正不涉及任何依赖版本或运行时生命周期变更。",
     "exit_criteria": []
   },
-  "migration": "2026-12-20 H4b 复查取代原先 main 按 SHA 隔离的约束。原路径读取合法 v3 精确收据，新收据用 v4 记录实际验证提交。分支保护与非阻断 used 不变。",
+  "migration": "2026-12-20 H4b 复查取代原先 main 按 SHA 隔离的约束；2026-12-25（nomi-collab#254）保留 main 同组排队但关闭 main push 的 cancel-in-progress，避免主线连合互取消在跑班，同时保持 PR push 取消旧班。原路径读取合法 v3 精确收据，新收据用 v4 记录实际验证提交。分支保护与非阻断 used 不变。",
   "class_regression_tests": [
     "scripts/check-quality-gate-workflow.node-test.mjs",
     "scripts/git-delivery.node-test.mjs"
