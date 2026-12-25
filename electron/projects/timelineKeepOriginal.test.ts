@@ -148,7 +148,7 @@ describe('新一点的 Nomi 存过的项目，用这一版改一刀', () => {
     const backup = await newerNomiSaves(newerTimeline)
     const { id, payload } = parsed()
     const deps = getWorkspaceRepositoryDeps()
-    const keepOriginal = { reason: 'timeline', content: 'unknown-track' }
+    const keepOriginal = [{ reason: 'timeline', content: 'unknown-track' }]
     const save = (scale: number) => saveWorkspaceProject(id, {
       payload: { ...payload, timeline: { ...payload.timeline, scale } },
       keepOriginal,
@@ -256,10 +256,79 @@ describe('新一点的 Nomi 存过的项目，用这一版改一刀', () => {
     vi.stubEnv('NOMI_PROJECTS_DIR', world.projectsDir)
     vi.stubEnv('NOMI_SETTINGS_DIR', makeTempDir('nomi-other-settings-'))
     restores.push(() => vi.unstubAllEnvs())
-    await saveProject(id, { id, name: 'legacy', payload: { a: 1 }, keepOriginal: { reason: 'timeline', content: 'x' } })
+    await saveProject(id, { id, name: 'legacy', payload: { a: 1 }, keepOriginal: [{ reason: 'timeline', content: 'x' }] })
     const written = fs.readdirSync(world.projectsDir).map((name) => path.join(world.projectsDir, name, 'project.json')).filter((file) => fs.existsSync(file)).map((file) => fs.readFileSync(file, 'utf8'))
     expect(written.map((text) => JSON.parse(text).payload)).toEqual([{ a: 1 }])
     expect(written[0]).not.toContain('keepOriginal')
+  })
+
+  it('同时有新版时间轴和新版画布：第一次覆盖前各留一份原文件，互不覆盖；改认识的节点并连存两次，未知节点、连线、分组引用与时间轴都完整', async () => {
+    placeProject('v0.24.1-storyboard')
+    await openFolder()
+    const base = parsed()
+    const unknownNode = {
+      id: 'future-node-1',
+      kind: 'future-custom-kind',
+      title: 'Future Card',
+      position: { x: 400, y: 120 },
+      meta: { customFlag: true },
+      extraFutureProp: { nested: 'keep-me' },
+    }
+    const knownNode = base.payload.generationCanvas.nodes[0]!
+    const unknownEdge = { id: 'edge-known-future', source: knownNode.id, target: unknownNode.id, mode: 'reference', extraEdgeProp: 7 }
+    const mixedGroup = {
+      id: 'group-mixed',
+      name: 'Mixed',
+      categoryId: 'shots',
+      nodeIds: [knownNode.id, unknownNode.id],
+      frameBounds: { x: 0, y: 0, w: 600, h: 400 },
+      inputLinks: [{ sourceNodeId: unknownNode.id, mode: 'reference' }],
+      createdAt: 1,
+      updatedAt: 1,
+    }
+    await saveProject(base.id, {
+      ...base,
+      payload: {
+        ...base.payload,
+        timeline: newerTimeline(),
+        generationCanvas: {
+          ...base.payload.generationCanvas,
+          nodes: [...base.payload.generationCanvas.nodes, unknownNode],
+          edges: [...base.payload.generationCanvas.edges, unknownEdge],
+          groups: [...(base.payload.generationCanvas.groups ?? []), mixedGroup],
+        },
+      },
+    })
+    const before = onDisk()
+
+    await open()
+    expect(store().unreadTimelineContent?.unrecognized).toBeTruthy()
+    expect(useGenerationCanvasStore.getState().unreadCanvasContent?.unrecognized).toBeTruthy()
+
+    const editCanvasAndSave = async (edit: () => void): Promise<void> => {
+      const prevRev = useGenerationCanvasStore.getState().persistRevision
+      edit()
+      expect(useGenerationCanvasStore.getState().persistRevision, '这一刀没改到画布').toBeGreaterThan(prevRev)
+      await persistActiveWorkbenchProjectNow()
+    }
+    await editCanvasAndSave(() => useGenerationCanvasStore.getState().updateNode(knownNode.id, { title: 'Edited Known Title' }))
+    await editCanvasAndSave(() => useGenerationCanvasStore.getState().updateNode(knownNode.id, { title: 'Edited Known Title 2' }))
+
+    const files = originals()
+    expect(files).toHaveLength(2)
+    expect(files).toEqual(expect.arrayContaining([
+      expect.stringMatching(/^project\.original-canvas-[0-9a-f]{12}\.json$/),
+      expect.stringMatching(/^project\.original-timeline-[0-9a-f]{12}\.json$/),
+    ]))
+    for (const file of files) expect(original(file)).toBe(before)
+
+    const saved = parsed().payload
+    expect(saved.generationCanvas.nodes.find((node) => node.id === knownNode.id)?.title).toBe('Edited Known Title 2')
+    expect(saved.generationCanvas.nodes.find((node) => node.id === unknownNode.id)).toEqual(unknownNode)
+    expect(saved.generationCanvas.edges.find((edge) => edge.id === unknownEdge.id)).toEqual(unknownEdge)
+    expect(saved.generationCanvas.groups.find((group) => group.id === mixedGroup.id)).toEqual(mixedGroup)
+    expect(JSON.stringify(saved.timeline)).toBe(JSON.stringify(newerTimeline()))
+    expect(onDisk()).not.toMatch(/keepOriginal|unseen/)
   })
 })
 

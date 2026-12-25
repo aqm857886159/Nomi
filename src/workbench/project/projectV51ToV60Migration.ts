@@ -1,3 +1,5 @@
+import { isGenerationNodeKind } from '../generationCanvas/model/generationNodeKinds'
+import { isLegacyScene3DNode } from '../generationCanvas/nodes/director/migration/migrateScene3dNode'
 import { backfillShotIndexes, isShotNumberedNode } from '../generationCanvas/model/shotNumbering'
 /**
  * Migration v0.5.1 → v0.6.0
@@ -62,6 +64,7 @@ function inferRenderKind(categoryId: string | undefined): NodeRenderKind | undef
 function recordNeedsV51ToV60Migration(nodes: readonly GenerationCanvasNode[]): boolean {
   const derivedFromCandidates: GenerationCanvasNode[] = []
   for (const node of nodes) {
+    if (!isGenerationNodeKind(node.kind) && !isLegacyScene3DNode(node)) continue
     if (!node.renderKind && inferRenderKind(node.categoryId)) return true
     if (isShotNumberedNode(node) && typeof node.shotIndex !== 'number') return true
     if (node.derivedFrom && !node.regeneratedFrom) derivedFromCandidates.push(node)
@@ -107,6 +110,7 @@ export function migrateProjectV51ToV60(record: WorkbenchProjectRecordV1): {
 
   const upgradedNodes: GenerationCanvasNode[] = canvas.nodes.map((rawNode) => {
     const node = rawNode as GenerationCanvasNode
+    if (!isGenerationNodeKind(node.kind) && !isLegacyScene3DNode(node)) return node
     let next: GenerationCanvasNode = node
 
     // 1. renderKind 补齐——kind 自带专属卡的节点（画板/声音/角色/场景）不吃分类默认值：
