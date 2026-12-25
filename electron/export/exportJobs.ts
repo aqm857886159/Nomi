@@ -73,6 +73,7 @@ async function prepareFilm(rawManifest: unknown, projectId: string): Promise<Pre
   try {
     const raw = rawManifest as NomiRenderManifestV1 & {
       assets: Record<string, { id: string; kind: NomiRenderManifestV1["assets"][string]["kind"]; url: string }>;
+      clipNames: Record<string, string>;
       textOverlays?: { startFrame: number; endFrame: number; pngBase64: string }[];
     };
     const overlays = raw.textOverlays ?? [];
@@ -97,7 +98,8 @@ async function prepareFilm(rawManifest: unknown, projectId: string): Promise<Pre
       })),
     };
     assertValidManifest(manifest);
-    const probed = await probeExportAssets(manifest, { signal: preparing.signal });
+    const { clipNames } = raw;
+    const probed = await probeExportAssets({ manifest, clipNames }, { signal: preparing.signal });
     manifest.assets = probed.assets;
     manifest.profile = profileWithAudio(raw.profile, probed.anyHasAudio);
     assertValidManifest(manifest);
@@ -105,7 +107,7 @@ async function prepareFilm(rawManifest: unknown, projectId: string): Promise<Pre
       { path: `text-overlay-${index}.png`, startFrame, endFrame, png: Buffer.from(pngBase64, "base64") }
     ));
     const plan = compileFfmpegFiltergraph({ manifest, textOverlays: textImages });
-    return { manifest, plan, textImages, audit: createExportAuditManifest(rawManifest, { projectId, effectiveProfile: manifest.profile }) };
+    return { manifest, clipNames, plan, textImages, audit: createExportAuditManifest(rawManifest, { projectId, effectiveProfile: manifest.profile }) };
   } catch (error) {
     if (error instanceof ExportFailedError || error instanceof ExportCancelledError) throw error;
     logError("export", "film_prepare_failed", error, { projectId });

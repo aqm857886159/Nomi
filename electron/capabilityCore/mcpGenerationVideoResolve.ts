@@ -333,7 +333,7 @@ export function admitExplicitModeInputs(
   const refusal = modeInputRefusal(archetype, mode, counts, violation);
   const slot = mode.slots.find((item) => item.kind === violation.slot);
   const slotLabel = slot?.label ? `${slot.label} (${violation.slot})` : violation.slot;
-  const detail = `${refusal.message} [mode_input_missing: mode "${mode.id}" requires ${slotLabel}, got ${candidate.references.length} reference(s). Call look_at_media (or look_at_canvas) to get the asset ids and pass them in shots[].references, or omit modeId for text generation.]`;
+  const detail = `${refusal.message} [mode_input_missing: mode "${mode.id}" requires ${slotLabel}, got ${candidate.references.length} reference(s).]`;
   throw new ContractCompilationError(
     detail,
     { code: "mode_input_missing", path: "references", ...(slot && slot.min > 0 ? { min: slot.min } : {}) },

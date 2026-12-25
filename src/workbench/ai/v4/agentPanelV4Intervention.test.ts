@@ -302,43 +302,21 @@ describe('要写进去的那段话，摘一行给用户看', () => {
   })
 })
 
-describe('时间轴计划卡只给「仅这一次」，不管清单行投影出来没有', () => {
-  // 卡种由动词的声明决定，不由清单行投影成没成功决定：行投影不出来时降成通用卡，就多出一颗「不再问 →」。
-  const editTimeline = {
-    toolName: 'edit_timeline',
-    args: { baseRevision: 'revision-1', summary: '片头加一条字幕', operations: [] },
-    effectClass: 'reversible_local' as const,
-    pendingCount: 1,
-  }
-
-  it('清单行还没投影出来：仍是计划卡，没有范围行（= 没有「不再问」）', () => {
-    const slot = projectV4Intervention(editTimeline, labels, t)
-    expect(slot.kind).toBe('plan')
-    expect(slot.scope).toBeUndefined()
-  })
-
-  it('同一个契约上不带计划的 undo 不是计划卡', () => {
-    expect(projectV4Intervention({ ...editTimeline, toolName: 'undo', args: { changeId: 'u1' } }, labels, t).kind)
-      .toBe('approval-reversible')
-  })
-})
-
 describe('③ 槽里没有可编辑的东西', () => {
   it('投影只产出只读的清单行与参数 chip——编辑去对象自己的家', () => {
     const slot = projectV4Intervention(
       {
-        toolName: 'edit_timeline',
-        args: { model: 'kling-o1' },
+        toolName: 'patch_shots',
+        args: { model: 'kling-o1', shots: [{ shotId: 's2', title: '镜头 2' }] },
         effectClass: 'reversible_local',
         pendingCount: 1,
-        planLines: [{ text: '镜头 2 尾部裁 0.4s', technical: '{"op":"trim"}' }],
       },
       labels,
       t,
     )
     expect(slot?.kind).toBe('plan')
     expect(slot?.scope).toBeUndefined()
-    expect(slot?.plan).toEqual([{ label: '镜头 2 尾部裁 0.4s', technical: '{"op":"trim"}', checked: true }])
+    expect(slot?.plan).toMatchObject([{ label: '镜头 2', checked: true }])
     expect(slot?.params).toEqual(['kling-o1'])
     // 视图模型里没有任何「可编辑」的字段——编辑器整件删了，这条防止它以后从别处回来。
     expect(Object.keys(slot ?? {})).not.toContain('editable')
@@ -348,11 +326,10 @@ describe('③ 槽里没有可编辑的东西', () => {
   it('取消勾选的行在投影里就是没勾的——「不勾就是不做」得先勾得动', () => {
     const slot = projectV4Intervention(
       {
-        toolName: 'edit_timeline',
-        args: {},
+        toolName: 'patch_shots',
+        args: { shots: ['镜头 1', '镜头 2', '镜头 3'].map((title, index) => ({ shotId: `s${index}`, title })) },
         effectClass: 'reversible_local',
         pendingCount: 1,
-        planLines: [{ text: '镜头 1' }, { text: '镜头 2' }, { text: '镜头 3' }],
         uncheckedPlanRows: new Set(['镜头 2']),
       },
       labels,

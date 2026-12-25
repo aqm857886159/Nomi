@@ -105,7 +105,7 @@ function compactText(value: string, limit = 160): string {
   return clipText(value.replace(/\s+/g, ' ').trim(), limit)
 }
 
-function compactAnchor(anchor: DocumentAnchorRef): Record<string, unknown> {
+function compactAnchor(anchor: DocumentAnchorRef): DocumentAnchorRef {
   if (anchor.kind === 'whole-document') return { kind: anchor.kind }
   if (anchor.kind === 'range') return {
     kind: anchor.kind,
@@ -133,7 +133,7 @@ function compactLocator(
   locator: NonNullable<AgentContextHandle['locator']>,
   named: ReadonlySet<string>,
   selectionCache: Map<readonly string[], readonly string[]>,
-): Record<string, unknown> | undefined {
+): AgentContextLocator | undefined {
   if (locator.type === 'documentAnchor') return { type: locator.type, anchor: compactAnchor(locator.anchor) }
   if (locator.type === 'canvasSelection' || locator.type === 'clipSelection') {
     const ids = locator.type === 'canvasSelection' ? locator.nodeIds : locator.clipIds
@@ -188,7 +188,7 @@ type CompactContextHandle = {
   revision: string
   intentRole: AgentContextIntentRole
   display: { title: string; subtitle?: string }
-  locator?: Record<string, unknown>
+  locator?: AgentContextLocator
 }
 
 type ProjectionDetail = Readonly<{ subtitle: boolean; titleLimit: number; tightIdentity: boolean }>
@@ -216,7 +216,7 @@ type PreparedHandle = Readonly<{
   revision: string
   title: string
   subtitle: string | undefined
-  locator: Record<string, unknown> | undefined
+  locator: AgentContextLocator | undefined
 }>
 
 function prepareHandle(handle: AgentContextHandle, named: ReadonlySet<string>, selectionCache: Map<readonly string[], readonly string[]>): PreparedHandle {
@@ -253,9 +253,9 @@ function compactHandle(prepared: PreparedHandle, detail: ProjectionDetail): Comp
 }
 
 /** The accounting travels with the data: total = listed + omitted, always written, never inferred. */
-function encodeProjection(total: number, rows: readonly CompactContextHandle[], omittedByKind: readonly OmittedKind[] = []): string {
+function encodeProjection(total: number, rows: readonly CompactContextHandle[], omittedByKind: readonly OmittedKind[] = []) {
   const omitted = total - rows.length
-  return JSON.stringify({
+  const body = JSON.stringify({
     total,
     listed: rows.length,
     ...(omitted > 0 ? {
@@ -265,6 +265,7 @@ function encodeProjection(total: number, rows: readonly CompactContextHandle[], 
     } : {}),
     handles: rows,
   })
+  return { body, rows }
 }
 
 function omittedByKindFromCounts(counts: ReadonlyMap<AgentContextKind, number>): OmittedKind[] {
@@ -304,7 +305,7 @@ function tryEncodeRows({
   sourceHandles: readonly AgentContextHandle[]
   initialOmittedCounts: ReadonlyMap<AgentContextKind, number>
   allowPrefix: boolean
-}): { body: string; listed: number } | undefined {
+}): ReturnType<typeof encodeProjection> | undefined {
   const rowLengths = rows.map((row) => JSON.stringify(row).length)
   const omittedCounts = new Map(initialOmittedCounts)
   let lastListed = 0
@@ -315,13 +316,13 @@ function tryEncodeRows({
     if (projectionLength(total, listed, handlePrefixLength, omittedByKind) > budget) break
     lastListed = listed
     lastOmittedByKind = omittedByKind
-    if (listed === rows.length) return { body: encodeProjection(total, rows, omittedByKind), listed }
+    if (listed === rows.length) return encodeProjection(total, rows, omittedByKind)
     const next = sourceHandles[listed]
     if (next) omittedCounts.set(next.kind, (omittedCounts.get(next.kind) ?? 0) - 1)
     handlePrefixLength += rowLengths[listed] + (listed > 0 ? 1 : 0)
   }
   if (allowPrefix && lastOmittedByKind !== undefined) {
-    return { body: encodeProjection(total, rows.slice(0, lastListed), lastOmittedByKind), listed: lastListed }
+    return encodeProjection(total, rows.slice(0, lastListed), lastOmittedByKind)
   }
   return undefined
 }
@@ -332,7 +333,7 @@ function tryEncodeRows({
  * then give the remaining kinds the first rung that lists them all, or the least detailed rung's
  * longest prefix. The returned block (header included) never exceeds the hard bound.
  */
-function encodeBoundedHandles(handles: readonly AgentContextHandle[], headerLength: number): { body: string; listed: number } {
+function encodeBoundedHandles(handles: readonly AgentContextHandle[], headerLength: number) {
   const budget = Math.max(256, MAX_TRANSIENT_CONTEXT_CHARS - headerLength)
   const total = handles.length
   const named: ReadonlySet<string> = new Set(handles.map((handle) => handle.targetId))
@@ -372,7 +373,7 @@ function encodeBoundedHandles(handles: readonly AgentContextHandle[], headerLeng
     if (fallbackProjection) return fallbackProjection
   }
   /* istanbul ignore next -- the final rung always fits the ledger-only projection */
-  return { body: encodeProjection(total, [], omittedByKindFromCounts(fullOmittedCounts)), listed: 0 }
+  return encodeProjection(total, [], omittedByKindFromCounts(fullOmittedCounts))
 }
 
 /**
@@ -387,12 +388,14 @@ export type AgentContextProjection = Readonly<{
   total: number
   /** Number of handles written into `text` (readable kinds may be omitted wholesale). */
   listed: number
+  /** Only these identities and locators are visible in text after budgeting. */
+  listedHandles: readonly CompactContextHandle[]
   /** `total - listed`: handles the model was told about but not shown. */
   omitted: number
   truncated: boolean
 }>
 
-const EMPTY_PROJECTION: AgentContextProjection = Object.freeze({ text: '', total: 0, listed: 0, omitted: 0, truncated: false })
+const EMPTY_PROJECTION: AgentContextProjection = Object.freeze({ text: '', total: 0, listed: 0, listedHandles: [], omitted: 0, truncated: false })
 
 /**
  * Project the snapshot into a small transient model context. It deliberately
@@ -404,9 +407,10 @@ const EMPTY_PROJECTION: AgentContextProjection = Object.freeze({ text: '', total
 export function projectAgentContextSnapshot(snapshot: AgentContextSnapshot | undefined): AgentContextProjection {
   if (!snapshot?.handles.length) return EMPTY_PROJECTION
   const header = contextHeader(snapshot.version)
-  const { body, listed } = encodeBoundedHandles(snapshot.handles, header.length)
+  const { body, rows } = encodeBoundedHandles(snapshot.handles, header.length)
+  const listed = rows.length
   const total = snapshot.handles.length
-  return { text: `${header}${body}`, total, listed, omitted: total - listed, truncated: listed < total }
+  return { text: `${header}${body}`, total, listed, listedHandles: rows, omitted: total - listed, truncated: listed < total }
 }
 
 export function formatAgentContextSnapshot(snapshot: AgentContextSnapshot | undefined): string {

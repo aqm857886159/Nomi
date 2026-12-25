@@ -7,10 +7,11 @@ import { readCanvasScopeStamp } from '../generationCanvas/store/canvasGuards'
 import { useShotVerifyStore } from '../generationCanvas/agent/shotVerifyStore'
 import { createTimelineHistory } from '../history/historyMiddleware'
 import { useWorkbenchStore } from '../workbenchStore'
-import { beginCanvasEventSession, captureCanvasEventCursor, onAfterCanvasGesture } from '../generationCanvas/events/canvasEventEmitter'
+import { beginCanvasEventSession, captureCanvasEventCursor, onAfterCanvasGesture, settleCanvasEventAppends } from '../generationCanvas/events/canvasEventEmitter'
 import { getDesktopBridge } from '../../desktop/bridge'
+import { logRendererError } from '../../desktop/rendererLog'
+import type { CanvasRecoveryEvent } from '../../../electron/shared/canvas/canvasRecoveryEvent'
 import type { WorkbenchProjectPayload, WorkbenchProjectRecordV1 } from './projectRecordSchema'
-import type { ProjectHydrationGuard } from './projectCanvasReadSurface'
 import { listPersistedAssetDeletions } from '../assets/pendingAssetDeletions'
 import { readCurrentWorkbenchProjectContent } from './workbenchProjectContent'
 
@@ -41,40 +42,28 @@ export function restoreWorkbenchProjectPayload(payload: WorkbenchProjectPayload,
   useGenerationCanvasStore.getState().restoreSnapshot(payload.generationCanvas, projectId)
 }
 
-/** Replay only the uncovered tail. Keep the resulting genesis in memory for the first gesture. */
-export async function replayCanvasEventTailAndSealGenesis(
-  projectId: string,
-  payload: WorkbenchProjectPayload,
-  guard: ProjectHydrationGuard,
-): Promise<void> {
-  guard.assertCurrent()
-  let lastSeq = Number(payload.generationCanvasLastSeq) || 0
-  const sealGenesis = beginCanvasEventSession(projectId, lastSeq)
+/**
+ * 上次离开时还没存进项目文件的那几笔。先读好、再换画布：装上存盘内容和接上尾巴是同一拍，
+ * 中间没有空子让别的写入（付费结果先到）落进来又被尾巴盖掉。哪几条能用由主进程判，这里拿到就用。
+ */
+export async function readCanvasRecoveryTail(projectId: string, payload: WorkbenchProjectPayload): Promise<readonly CanvasRecoveryEvent[]> {
   const api = getDesktopBridge()?.events
-  if (api && projectId && payload.generationCanvasLastSeq != null && lastSeq > 0) {
-    let events: Awaited<ReturnType<typeof api.read>>['events'] = []
-    try {
-      const reply = await api.read(projectId, lastSeq)
-      guard.assertCurrent()
-      events = reply.events
-    } catch {
-      // A stale epoch is not an event-log fallback. Re-assert outside the
-      // catch so supersession is never swallowed as an ordinary read error.
-      guard.assertCurrent()
-    }
-    if (events.length) {
-      const canvasTail = (events as { type?: string; payload?: Record<string, unknown>; seq?: number }[])
-        .filter((event) => typeof event?.type === 'string' && event.type.startsWith('canvas.') && event.payload)
-      if (canvasTail.length) {
-        guard.assertCurrent()
-        useGenerationCanvasStore.getState().applyEventTail(canvasTail as { type: string; payload: Record<string, unknown> }[])
-        lastSeq = Math.max(lastSeq, ...canvasTail.map((event) => Number(event.seq) || 0))
-      }
-    }
+  if (!api || !projectId || !payload.generationCanvasLastSeq) return []
+  try {
+    await settleCanvasEventAppends(projectId)
+    return await api.recoveryTail(projectId, payload.generationCanvasLastSeq)
+  } catch (error) {
+    // 尾巴读不到，项目照样用存盘的那份打开。
+    logRendererError('canvas-recovery-tail-unreadable', error)
+    return []
   }
-  guard.assertCurrent()
-  const post = useGenerationCanvasStore.getState()
-  sealGenesis(lastSeq, { nodes: post.nodes, edges: post.edges, groups: post.groups })
+}
+
+/** 紧跟 restoreWorkbenchProjectPayload：接上尾巴，再把这一刻的整张画布封好，第一笔改动记日志时插在它前面。 */
+export function replayCanvasRecoveryTail(projectId: string, payload: WorkbenchProjectPayload, tail: readonly CanvasRecoveryEvent[]): void {
+  useGenerationCanvasStore.getState().applyEventTail(tail)
+  const { nodes, edges, groups } = useGenerationCanvasStore.getState()
+  beginCanvasEventSession(projectId, tail[tail.length - 1]?.seq ?? payload.generationCanvasLastSeq ?? 0, { nodes, edges, groups })
 }
 
 export type WorkbenchProjectSaveOptions = SaveProjectRecordOptions

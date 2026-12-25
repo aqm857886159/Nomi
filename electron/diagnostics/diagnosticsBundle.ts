@@ -84,6 +84,8 @@ function redactRunReceipt(node: unknown): unknown {
   if (node && typeof node === "object") {
     const out: Record<string, unknown> = Object.create(null);
     for (const [key, value] of Object.entries(node as Record<string, unknown>)) {
+      // 停下时写给创作者的那句（stop.detail）点着他给片段起的名字，只给界面看。
+      if (key === "detail") continue;
       // 请求头也可以是元组或 name/value 列表，逐项递归会丢失名称和值的对应关系。
       out[key] = /headers?$/i.test(key) || isSecretFieldName(key) ? REDACTED : redactRunReceipt(value);
     }

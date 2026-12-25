@@ -41,14 +41,18 @@ test('renderSitemap writes hreflang alternates that mirror the page head (zh, en
   assert.match(xml, /<xhtml:link rel="alternate" hreflang="x-default" href="https:\/\/nomiaqm\.com\/models" \/>/)
 })
 
-test('every real entry lists both language versions and x-default pointing at the Chinese page', () => {
+test('every real entry lists all published language versions and x-default pointing at the Chinese page', () => {
   const siteData = loadSiteData()
   const { entries } = computeSitemapEntries({ siteData, runtimeFacts, previousDates: loadPageDates(), today: '2026-09-28' })
+  const paths = new Set(entries.map((entry) => entry.path))
   for (const entry of entries) {
+    const zh = entry.path.replace(/^\/(?:en|ja)\//, '/')
+    const expected = { 'zh-CN': zh, en: '/en' + zh, 'x-default': zh }
+    if (paths.has('/ja' + zh)) expected.ja = '/ja' + zh
     const byLang = Object.fromEntries(entry.alternates.map(({ lang, path: alternatePath }) => [lang, alternatePath]))
-    assert.deepEqual(Object.keys(byLang).sort(), ['en', 'x-default', 'zh-CN'], entry.path)
-    assert.equal(byLang['x-default'], byLang['zh-CN'], `${entry.path}: x-default points at the Chinese page`)
-    assert.ok([byLang['zh-CN'], byLang.en].includes(entry.path), `${entry.path} is one of its own alternates`)
+    assert.equal(entry.alternates.length, Object.keys(expected).length, entry.path)
+    assert.deepEqual(byLang, expected, entry.path)
+    for (const target of Object.values(expected)) assert.ok(paths.has(target), `${entry.path} → ${target}`)
   }
 })
 
@@ -58,7 +62,7 @@ test('a release (version bump) alone moves no lastmod except the page that shows
   const bumped = computeSitemapEntries({ siteData, runtimeFacts: Object.freeze({ ...runtimeFacts, version: '99.0.0' }), previousDates: first.dates, today: '2026-06-01' })
   const moved = Object.keys(bumped.dates).filter((route) => bumped.dates[route].date !== first.dates[route].date).sort()
   // 快速上手页上有读者看得见的「最新版本」文字，它的内容确实变了；其余每页只是 JSON-LD 里的 softwareVersion 变了，不算内容变化。
-  assert.deepEqual(moved, ['/en/quickstart', '/quickstart'])
+  assert.deepEqual(moved, ['/en/quickstart', '/ja/quickstart', '/quickstart'])
 })
 
 test('a real content change moves exactly that page lastmod to today', () => {

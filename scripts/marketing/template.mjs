@@ -1,3 +1,4 @@
+import { localizedRoutes } from './routes.mjs'
 import fs from 'node:fs'
 import { formatExpiry, fillTemplate, versionedAsset } from './community-qr.mjs'
 import { contentByLocale, homeShot } from './content.mjs'
@@ -24,8 +25,12 @@ const lines = (parts) => parts.map((part) => `<span class="title-line">${escapeT
 
 const shotImg = (shot, alt, { eager = false } = {}) => `<img src="${escapeAttr(shot.src)}" alt="${escapeAttr(alt)}" width="${shot.width}" height="${shot.height}"${eager ? ' fetchpriority="high"' : ' loading="lazy"'} decoding="async" />`
 
+// 日文页把首次安装步骤放在正文中，避免缩小操作说明的字号。
+const installHelp = (content, html) => content.htmlLang === 'ja' ? `<p class="body">${html}</p>` : note(html)
+
 function renderHero(content, shared) {
   const hero = content.hero
+  const macHelp = `${escapeText(hero.macNotice)} <a href="#download-options" data-open-dialog="download-dialog">${escapeText(hero.macInstallHelp)}</a>`
   return `<section class="hero" id="top">
   <div class="wrap">
     <p class="eyebrow">${escapeText(hero.eyebrow)}</p>
@@ -35,7 +40,7 @@ function renderHero(content, shared) {
       <a class="button primary" data-download-nomi href="#download-options">${escapeText(hero.download)}</a>
       <a class="button quiet" data-github-hero href="${escapeAttr(shared.repositoryUrl)}" ${externalAttrs}>${escapeText(hero.github)}</a>
     </div>
-    ${note(`${escapeText(hero.macNotice)} <a href="#download-options" data-open-dialog="download-dialog">${escapeText(hero.macInstallHelp)}</a>`)}
+    ${installHelp(content, macHelp)}
   </div>
 </section>`
 }
@@ -47,7 +52,7 @@ function renderHero(content, shared) {
  * 框里原本的图就是海报：手机、省流量、没脚本时看到的就是它；宽屏滚到这里才挂 iframe 盖住它。
  */
 function liveDemoAttrs(demo, locale, title, extra = {}) {
-  const query = new URLSearchParams({ demo, lang: locale === 'en' ? 'en' : 'zh', scheme: 'dark', ...extra })
+  const query = new URLSearchParams({ demo, lang: locale === 'zh-CN' ? 'zh' : 'en', scheme: 'dark', ...extra })
   return ` data-live-demo="${escapeAttr(`${LIVE_DEMO_ENTRY}?${query}`)}" data-live-demo-title="${escapeAttr(title)}"`
 }
 
@@ -85,7 +90,7 @@ function videoGraph(content, shared, locale, poster, pageUrl) {
     embedUrl: `${pageUrl}#film`,
     uploadDate: '2026-12-09T00:00:00Z',
     duration: 'PT1M30S',
-    inLanguage: locale,
+    inLanguage: locale === 'ja' ? 'en' : locale,
   }
 }
 
@@ -187,7 +192,7 @@ function renderQuickstartMain(content, shared, version) {
   const q = content.quickstart
   const steps = q.steps.map((step) => {
     const aside = step.id === 'install'
-      ? `<div><p class="latest"><span data-latest-version>v${escapeText(version)}</span></p><div class="download-options">${renderDownloadOptions(content)}</div>${note(escapeText(q.installTip))}</div>`
+      ? `<div><p class="latest"><span data-latest-version>v${escapeText(version)}</span></p><div class="download-options">${renderDownloadOptions(content)}</div>${installHelp(content, escapeText(q.installTip))}</div>`
       : `<div class="shot"><img src="${escapeAttr(step.image)}" alt="${escapeAttr(step.imageAlt)}" width="1920" height="1080" loading="lazy" decoding="async" /></div>`
     return `<li class="pair step" id="step-${escapeAttr(step.id)}">
       <div>
@@ -253,7 +258,7 @@ function renderPage(locale, runtimeFacts, pageKey) {
     htmlLang: content.htmlLang,
     ogLocale: content.ogLocale,
     meta: pageKey === 'home' ? content.meta : content.quickstart.meta,
-    alternates: { 'zh-CN': pagePath(pageKey, 'zh-CN'), en: pagePath(pageKey, 'en') },
+    alternates: localizedRoutes(pagePath(pageKey, locale)),
     // 快速上手页上看得见的「常见问题」，原样标成 FAQPage；首页宣传片存在时附带 VideoObject 供搜索索引。
     graph: pageKey === 'quickstart'
       ? [faqGraph(content.quickstart.faq, pageUrl)]

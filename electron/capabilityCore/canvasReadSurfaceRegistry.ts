@@ -5,8 +5,7 @@ import {
   sameSurfaceFrameOwner,
   sameSurfacePortBindingWire,
   type SurfacePortBindingWire,
-  type SurfacePortWireErrorCode,
-  type SurfacePortFailure,
+  SurfacePortWireError,
   type SurfaceSuspensionWire,
 } from "../shared/surfacePortBinding";
 import type { ProjectBinding } from "../shared/projectBinding";
@@ -15,9 +14,10 @@ import type { WorkspaceProjectIdentity } from "../workspace/workspaceProjectIden
 
 export { SURFACE_PORT_BINDING_VERSION };
 
-export class SurfacePortError extends Error {
-  constructor(readonly code: SurfacePortWireErrorCode, readonly reason?: SurfacePortFailure['reason']) {
-    super(code);
+/** 主进程这一侧抛的端口失败；带哪几格由 `SurfacePortWireError` 一处定。 */
+export class SurfacePortError extends SurfacePortWireError {
+  constructor(failure: ConstructorParameters<typeof SurfacePortWireError>[0]) {
+    super(failure);
     this.name = "SurfacePortError";
   }
 }

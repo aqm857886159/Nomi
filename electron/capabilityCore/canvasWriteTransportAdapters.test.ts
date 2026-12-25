@@ -64,7 +64,6 @@ async function setup(rawEvidence: unknown = RAW_EVIDENCE) {
     const operation = (input as { operation?: string }).operation;
     if (
       operation === "propose_storyboard_plan" ||
-      operation === "arrange_storyboard_to_timeline" ||
       operation === "create_staging_reference" ||
       operation === "create_camera_move"
     ) {
