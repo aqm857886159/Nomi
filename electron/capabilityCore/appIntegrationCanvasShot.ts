@@ -42,7 +42,7 @@ import {
   attachedCanvasRunId,
   markCanvasRunOpen,
   markCanvasRunSettled,
-  openCanvasRuns, openCanvasRunsForRecovery,
+  openCanvasRuns,
 } from "../productionRun/canvasShotRunIndex";
 import { prepareProductionGenerationAuthorization } from "../productionRun/prepareProductionGenerationAuthorization";
 import { SubmissionReconciliationRequiredError } from "../productionRun/submissionOutbox";
@@ -94,7 +94,7 @@ import {
   type CanvasHandOverLink,
   type ConsentEnd,
 } from "./canvasShotHandover";
-import { canvasCandidate, canvasPolicy, consentedDraft, readCanvasProjectIdentity, withdrawQueuedHandOversImpl, withdrawnDraft } from "./canvasShotRunApi";
+import { canvasCandidate, canvasPolicy, consentedDraft, listRecoverableCanvasRuns, readCanvasProjectIdentity, withdrawQueuedHandOversImpl, withdrawnDraft } from "./canvasShotRunApi";
 
 export type { CanvasHandOverLink } from "./canvasShotHandover";
 
@@ -786,7 +786,7 @@ export function createCanvasShotRuns(deps: CanvasShotDeps) {
     recoverOrphans(projectId: string): void {
       const projectRoot = deps.resolveProjectRoot(projectId);
       if (!projectRoot) return;
-      for (const open of openCanvasRunsForRecovery(projectRoot, (error) => logWarn("production-run", "canvas-shot-open-index-unreadable", { projectId }, error))) {
+      for (const open of listRecoverableCanvasRuns(projectRoot, projectId)) {
         const lease = leases.get(open.runId);
         if (lease && Date.now() - lease.touchedAt < LEASE_MS) continue;
         handOff(projectId, open.runId);
