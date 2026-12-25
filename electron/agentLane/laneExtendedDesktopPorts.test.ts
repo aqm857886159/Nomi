@@ -434,6 +434,21 @@ describe('generate：等用户住在预检期，结局以成功形状交给 exec
     expect(f.card.dispose, '看完就退订').toHaveBeenCalled()
   })
 
+  it('有镜头发不出去：回给模型的结果里带着它们，回执那句话先说没开始的', async () => {
+    const f = setup()
+    const unavailableShots = [{ shotId: 'shot-2', field: 'shots.shot-2.modelKey', reason: 'the reason sentence', allowedValues: ['painter@on'] }]
+    const generation = { tryExecute: vi.fn(async () => ({ ...presentedCard, result: { ...presentedCard.result, unavailableShots } })), withdrawPresentation: vi.fn(async () => undefined), readPresentationOutcome: vi.fn(async () => resolvedOutcome), dispose: vi.fn() }
+    const { gate, host } = withGate(f, generation)
+    await f.assembly.toolLifecycle.prepare(generateCall, signal)
+    const approving = f.assembly.toolLifecycle.approved(generateCall, f.record, host)
+    await untilHolding(gate)
+    f.card.close()
+    await approving
+    const outcome = await f.execute(generateCall) as { details?: { unavailableShots?: unknown }; text?: string; nextAction?: { userSees: string } }
+    expect(outcome.details?.unavailableShots).toEqual(unavailableShots)
+    expect(outcome.nextAction?.userSees).toMatch(/^1 of these shots cannot be sent/)
+  })
+
   it('卡在回合借到等待之前就关了（用户手快）：结论在账本里，回合照样拿到逐镜结局，不会挂住', async () => {
     const f = setup()
     const generation = { tryExecute: vi.fn(async () => presentedCard), withdrawPresentation: vi.fn(async () => undefined), readPresentationOutcome: vi.fn(async () => resolvedOutcome), dispose: vi.fn() }

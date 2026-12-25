@@ -1,0 +1,29 @@
+{
+  "name": "哪些模型行 Agent 可以替创作者挑",
+  "subject": "agent.configurable-model",
+  "lifecycle": "projection",
+  "authority_kind": "decision",
+  "trust_domain": "shared",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "electron/shared/agentCapabilities/availableModels.ts",
+    "symbol": "isAgentConfigurableModel"
+  },
+  "write_api": [
+    {
+      "path": "electron/shared/agentCapabilities/availableModels.ts",
+      "symbol": "isAgentConfigurableModel"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "src/workbench/generationCanvas/agent/availableModels.test.ts",
+  "allowed_consumers": [
+    "src/workbench/generationCanvas/agent/availableModels.ts",
+    "src/workbench/generationCanvas/agent/applyCanvasToolCall.ts",
+    "src/workbench/generationCanvas/agent/planModelNames.ts",
+    "src/workbench/generationCanvas/agent/runStoryboardPlanner.ts"
+  ],
+  "since": "2026-12-25",
+  "notes": "清单只有一份；要 Agent 能挑的那部分在读出来之后用这条判据筛，不另写第二个清单函数。"
+}
