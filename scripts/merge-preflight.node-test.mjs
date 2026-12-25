@@ -318,7 +318,7 @@ const CONTRACT = 'docs/fixes/x.root-cause.json'
 const runGit = (cwd, args) => execFileSync('git', args, { cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] })
 
 /** base / head：{ 路径: 文本 | 对象（写成 JSON） | null（在 head 里删掉） }。返回 { git, root, origin, baseSha, headSha }。 */
-function prRepo(t, { base = {}, head = {} } = {}) {
+function prRepo(t, { base = {}, head = {}, amendTree } = {}) {
   const dir = makeTempDir('merge-preflight-')
   t.after(() => cleanupTestTemp(dir))
   const origin = path.join(dir, 'origin.git')
@@ -340,8 +340,11 @@ function prRepo(t, { base = {}, head = {} } = {}) {
   }
   const baseSha = commit({ 'README.md': 'base\n', 'docs/engineering/generated-allowlist.json': [], ...base }, 'base')
   runGit(origin, ['fetch', '-q', work, 'HEAD:refs/heads/main'])
-  const headSha = commit(head, 'pr')
-  runGit(origin, ['fetch', '-q', work, `HEAD:refs/pull/${PR}/head`])
+  const stagedHead = commit(head, 'pr')
+  const headSha = amendTree
+    ? runGit(work, ['commit-tree', amendTree(work), '-p', baseSha, '-m', 'pr']).trim()
+    : stagedHead
+  runGit(origin, ['fetch', '-q', work, `${headSha}:refs/pull/${PR}/head`])
   runGit(dir, ['init', '-q', local])
   runGit(local, ['remote', 'add', 'origin', origin])
   return { git: (args) => runGit(local, args), root: local, origin, baseSha, headSha }
@@ -873,8 +876,17 @@ test('合并扫描从 git numstat 计行：基线白名单生效、拒绝 PR 自
       '.gitattributes': 'docs/evidence/** -diff\n',
       [allowlist]: baseRules,
     },
+    // Windows 文件系统及 Git 索引均拒绝制表符。直接构造 Git 树，保留真实文件名和 numstat 输出。
+    amendTree(work) {
+      const write = (args, input) => execFileSync('git', args, { cwd: work, input, encoding: 'utf8' }).trim()
+      const blob = write(['hash-object', '-w', '--stdin'], '++raw\n'.repeat(1001))
+      const tree = (entries) => write(['mktree', '-z'], entries.join('\0') + '\0')
+      const entries = ref => runGit(work, ['ls-tree', '-z', ref]).split('\0').filter(Boolean)
+      const evidence = tree([`100644 blob ${blob}\t${path.posix.basename(name)}`])
+      const docs = tree([...entries('HEAD:docs'), `040000 tree ${evidence}\tevidence`])
+      return tree([...entries('HEAD').filter(entry => !entry.endsWith('\tdocs')), `040000 tree ${docs}\tdocs`])
+    },
     head: {
-      [name]: '++raw\n'.repeat(1001),
       'docs/binary.json': '\0' + '\n'.repeat(1500),
       'src/sample.candidates.json': '++raw\n'.repeat(1001),
       'docs/registered.log': 'row\n'.repeat(2500),
