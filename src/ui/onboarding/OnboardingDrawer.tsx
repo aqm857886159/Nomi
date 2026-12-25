@@ -42,7 +42,7 @@ import { useProviderAdapterTasks } from './useProviderAdapterTasks'
 import { adapterRunsRequiringCatalogRefresh } from './adapterTaskVisibility'
 import { isAdapterRunTerminal } from './adapterVerificationViewModel'
 import { useModelSettingsPageFocus } from './useModelSettingsPageFocus'
-import { useIntegrationHandoffs, useOnboardingCatalogActions, useOnboardingDrawerCatalog } from './useOnboardingDrawerCatalog'
+import { useIntegrationHandoffNavigation, useIntegrationHandoffs, useOnboardingCatalogActions, useOnboardingDrawerCatalog } from './useOnboardingDrawerCatalog'
 import { DREAMINA_CONNECTION_KEY } from './onboardingDrawerConstants'
 import { canConfigureModelRequestScript } from './modelRequestScriptAvailability'
 import { ModelSettingsHome } from './ModelSettingsHome'
@@ -66,7 +66,6 @@ import {
   replaceModelSettingsPage,
   type ModelSettingsPage,
 } from './modelSettingsNavigation'
-import { useIntegrationHandoffNavigation, InterruptedHandoffSlots } from './useIntegrationHandoffNavigation'
 import { useModelPageRequest, type ModelPageRequest } from './useModelPageRequest'
 import { CertificationIntentKey } from './certificationIntentKey'
 import { CertificationUiError, certificationFailureMessage } from './certificationFailureMessage'
@@ -428,13 +427,22 @@ export function OnboardingDrawer({ pageRequest = null, dataSourceRequested = fal
   const handoff = page.type === 'add' && page.integrationSessionId ? page : null
   const interrupted = handoff ? navigation.stack.at(-2) : page
   if (handoff || interrupted?.type === 'add' || interrupted?.type === 'connection') {
+    // Keep the interrupted form (manual add, picker state, or saved connection)
+    // in its own React slot. The active page comes first for Back/Escape dispatch.
     return (
-      <InterruptedHandoffSlots
-        handoff={handoff}
-        interrupted={interrupted}
-        renderWizard={renderWizard}
-        renderConnectionWorkspace={renderConnectionWorkspace}
-      />
+      <>
+        {handoff && renderWizard(handoff)}
+        {interrupted?.type === 'add' && (
+          <div hidden={!!handoff} inert={!!handoff} className={handoff ? undefined : 'contents'}>
+            {renderWizard(interrupted)}
+          </div>
+        )}
+        {interrupted?.type === 'connection' && (
+          <div hidden={!!handoff} inert={!!handoff} className={handoff ? undefined : 'contents'}>
+            {renderConnectionWorkspace(interrupted.vendorKey, interrupted.focus)}
+          </div>
+        )}
+      </>
     )
   }
 

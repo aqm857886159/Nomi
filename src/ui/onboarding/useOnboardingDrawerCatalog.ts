@@ -5,7 +5,15 @@ import type { Mapping } from '../../../electron/catalog/types'
 import { getDesktopBridge } from '../../desktop/bridge'
 import type { IntegrationHandoff } from '../../desktop/onboardingBridgeTypes'
 import { logRendererWarn } from '../../desktop/rendererLog'
-import type { ModelSettingsPage } from './modelSettingsNavigation'
+import {
+  createModelSettingsNavigation,
+  pruneStaleIntegrationPages,
+  resolveSelfCheckBackNavigation,
+  type ModelSettingsNavigation,
+  type ModelSettingsPage,
+  type SelfCheckReturnOrigin,
+} from './modelSettingsNavigation'
+import type { SelfCheckBackPayload } from './IntegrationSelfCheckPanel'
 import type { DreaminaStatus } from './DreaminaMemberCard'
 import type { ChipModel } from './ModelChipGroups'
 import { projectModelSettingsCatalog } from './modelSettingsCatalogProjection'
@@ -383,4 +391,92 @@ export function useIntegrationHandoffs(
   }, [loaded, integrationHandoffs, openPage, assisted])
 
   return { integrationHandoffs, assistedSession: assisted?.entry ?? null, setIntegrationHandoffs, reloadIntegrationHandoffs, refreshAfterIntegrationVerification }
+}
+
+export function useIntegrationHandoffNavigation({
+  page,
+  integrationHandoffs,
+  models,
+  vendorMeta,
+  setNavigation,
+  setIntegrationHandoffs,
+  reloadIntegrationHandoffs,
+  refresh,
+}: {
+  page: ModelSettingsPage
+  integrationHandoffs: readonly IntegrationHandoff[]
+  models: readonly ChipModel[]
+  vendorMeta: ReadonlyMap<string, OnboardingVendorMeta>
+  setNavigation: React.Dispatch<React.SetStateAction<ModelSettingsNavigation>>
+  setIntegrationHandoffs: React.Dispatch<React.SetStateAction<IntegrationHandoff[]>>
+  reloadIntegrationHandoffs: () => Promise<void>
+  refresh: () => void
+}) {
+  const selfCheckReturnOriginRef = React.useRef<SelfCheckReturnOrigin | null>(null)
+  const workflowOpenRequestRef = React.useRef(0)
+  // Keep focus on the credential session that just exited until the user leaves
+  // home or explicitly opens a queued verification, regardless of list timing.
+  const [focusedCredentialSessionId, setFocusedCredentialSessionId] = React.useState<string | null>(null)
+
+  React.useEffect(() => {
+    if (page.type === 'home') return
+    if (page.type === 'add' && page.integrationSessionId) {
+      setFocusedCredentialSessionId(page.integrationSessionId)
+      return
+    }
+    setFocusedCredentialSessionId(null)
+  }, [page])
+
+  React.useEffect(() => {
+    const active = new Set(integrationHandoffs.filter((item) => item.target === 'credential').map((item) => item.sessionId))
+    setNavigation((current) => pruneStaleIntegrationPages(current, active))
+  }, [integrationHandoffs, setNavigation])
+
+  const openVerificationHandoff = React.useCallback(
+    (origin?: SelfCheckReturnOrigin) => {
+      selfCheckReturnOriginRef.current = origin ?? null
+      setFocusedCredentialSessionId(null)
+      setNavigation(createModelSettingsNavigation())
+      void reloadIntegrationHandoffs()
+    },
+    [reloadIntegrationHandoffs, setNavigation],
+  )
+
+  const leaveIntegrationSelfCheck = React.useCallback(
+    ({ modelKey, baseUrl, requestId }: SelfCheckBackPayload) => {
+      setIntegrationHandoffs((cur) => cur.filter((item) => item.requestId !== requestId))
+      const origin = selfCheckReturnOriginRef.current
+      const workflowRequestId = ++workflowOpenRequestRef.current
+      const vendors = [...vendorMeta.entries()].map(([vendorKey, meta]) => ({ vendorKey, baseUrl: meta.baseUrl }))
+      setNavigation((cur) =>
+        resolveSelfCheckBackNavigation(cur, {
+          origin,
+          sessionModelKey: modelKey,
+          sessionBaseUrl: baseUrl,
+          models,
+          vendors,
+          requestId: workflowRequestId,
+        }),
+      )
+      selfCheckReturnOriginRef.current = null
+      void reloadIntegrationHandoffs()
+      refresh()
+    },
+    [models, vendorMeta, setIntegrationHandoffs, reloadIntegrationHandoffs, refresh, setNavigation],
+  )
+
+  const clearReturnOrigin = React.useCallback(() => {
+    selfCheckReturnOriginRef.current = null
+  }, [])
+
+  const verificationHandoff = integrationHandoffs.find(
+    (item) => item.target === 'verification' && (!focusedCredentialSessionId || item.sessionId === focusedCredentialSessionId),
+  )
+
+  return {
+    verificationHandoff,
+    openVerificationHandoff,
+    leaveIntegrationSelfCheck,
+    clearReturnOrigin,
+  }
 }
