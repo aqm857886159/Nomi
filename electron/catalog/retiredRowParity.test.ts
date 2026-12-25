@@ -60,7 +60,7 @@ function seed(input: { vendorEnabled?: boolean; missingKey?: boolean; models: Mo
 }
 
 /** 渲染层：原样放行（交执行侧判）、当场抢答（抛错），还是解析到了可用的行。 */
-async function rendererVerdict(code: "model-config" | "api-key-missing"): Promise<"defer" | "pre-empt" | "resolved"> {
+async function rendererVerdict(code: "model-disabled" | "api-key-missing"): Promise<"defer" | "pre-empt" | "resolved"> {
   try {
     const resolved = await resolveExecutableNodeFromCatalog(oldNode, {
       listCatalogVendors: async () => listModelCatalogVendors() as unknown as ModelCatalogVendorDto[],
@@ -68,7 +68,7 @@ async function rendererVerdict(code: "model-config" | "api-key-missing"): Promis
     });
     return resolved === oldNode ? "defer" : "resolved";
   } catch (error) {
-    // 缺密钥和主进程那道门同一个码（卡上说「没填密钥」）；其余仍是模型配置。
+    // 停用、缺密钥都和主进程那道门同一个码，卡上才说得出是谁怎么了。
     expect(String(error)).toContain(`NOMI_ERR::${code}`);
     return "pre-empt";
   }
@@ -115,7 +115,7 @@ describe("退役与启用行类型错配由执行侧诊断", () => {
   it.each(cases)("$name", async (testCase) => {
     seed(testCase);
     expect(mainVerdict()).toBe(testCase.main);
-    expect(await rendererVerdict(testCase.missingKey ? "api-key-missing" : "model-config")).toBe(testCase.renderer);
+    expect(await rendererVerdict(testCase.missingKey ? "api-key-missing" : "model-disabled")).toBe(testCase.renderer);
     expect(oldNode.meta).toMatchObject({ modelKey: "sora-2", modelVendor: "apimart" });
   });
 });
