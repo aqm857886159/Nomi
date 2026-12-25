@@ -238,6 +238,15 @@ export function rejectInvalidShots(issues: DraftIssue[]): void {
   throw first;
 }
 
+/** Only a visual card on the addressed draft can feed an image slot. Report partial drops too. */
+export function noteUnlinkedCards(receipt: DraftSettingReceipt, requested?: readonly string[], applied: readonly string[] = []): void {
+  if (!requested?.some(id => !applied.includes(id))) return;
+  receipt.adjustments = [...(receipt.adjustments ?? []), {
+    field: "anchorIds", requested, applied,
+    reason: "Some cards could not be linked. Use visual card IDs from the same draft and pass its operationId.",
+  }];
+}
+
 export function settingReceipt(shots: readonly ({ shotId: string } & DraftSettingReceipt)[]): DraftSettingReceipt {
   const adjustments = shots.flatMap(({ shotId, adjustments }) => adjustments?.map(item => ({ ...item, shotId })) ?? []);
   const cleared = new Set(shots.flatMap(shot => shot.clearedParameters ?? []));

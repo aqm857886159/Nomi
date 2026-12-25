@@ -17,6 +17,7 @@ import { normalizeAuthoredCandidate, videoRecommendationInput } from "./mcpGener
 import { buildVideoModelCandidates, recommendVideoGeneration } from "../shared/videoCapabilities";
 import { PROJECT_LEASE_ALGORITHM, PROJECT_LEASE_AUDIENCE, PROJECT_LEASE_VERSION, type ProjectLeaseV2 } from "./projectLease";
 import { verbToTransportCall } from "../agentLane/laneVerbTransport";
+import { summarizeDraftedShotsForModel } from "../shared/agentLane/draftCanvasLanding";
 import { laneFailureFromDecision } from "../shared/agentLane/laneFailureFromDecision";
 import { renderLaneToolFailure } from "../shared/agentLane/laneToolContract";
 import type { ProjectBinding } from "../shared/projectBinding";
@@ -277,6 +278,22 @@ describe("起草就判显式吃图方式的必填参考槽（铁律 ⑩：说的
     expect(decision.ok).toBe(true);
     expect(decision.result?.operation?.candidate?.modeId).toBe("t2v");
     expect(create).toHaveBeenCalledTimes(1);
+  });
+
+  it("不同草稿的角色卡不能假装已连，回执点名镜头并告诉助手要带回哪份草稿", async () => {
+    const { create, draftShots } = harness();
+    expect(await draftShots({ model: "gpt-image-2@apimart",
+      anchors: [{ title: "小林", kind: "character", prompt: "黑发白衬衫" }] })).toMatchObject({ ok: true });
+    const reply = await draftShots({ media: "video", model: "doubao-seedance-2.0@apimart",
+      shots: [{ prompt: "小林推门", anchorIds: ["anchor-1"] }] });
+    expect(reply.ok).toBe(true);
+    expect(create).toHaveBeenCalledTimes(2);
+    expect(reply.result).toMatchObject({ adjustments: [
+      { shotId: "shot-1", field: "anchorIds", requested: ["anchor-1"], applied: [] },
+    ] });
+    const summary = summarizeDraftedShotsForModel(reply.result);
+    expect(summary).toMatch(/shot-1 anchorIds .*anchor-1.* -> \[\].*same draft/i);
+    expect(summary).toContain("Tell the user");
   });
 
   it("先写卡再引用：视觉卡满足吃图要求，纯文字卡不能占用图片槽", async () => {

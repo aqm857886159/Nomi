@@ -10,7 +10,7 @@ import { shotAuthorFields } from "../shared/generationShotEnvelope";
 import { storyboardAuthorFieldsSchema } from "../shared/agentCapabilities/generationPlanSchemas";
 import { desktopT } from "../desktopStrings";
 import { admitPlanCandidate, type PlanCandidate } from "./executionContract";
-import { rejectInvalidShots, settingReceipt, type AuthoredCandidate, type DraftSettingReceipt } from "./generationAuthoredSettings";
+import { noteUnlinkedCards, rejectInvalidShots, settingReceipt, type AuthoredCandidate, type DraftSettingReceipt } from "./generationAuthoredSettings";
 import type { AssertReferencesResolvable, ComposedShots, GenerationOperationDraftShot } from "./mcpGenerationMultiShot";
 import { normalizeAuthoredCandidate, videoCompileOptions } from "./mcpGenerationVideoResolve";
 import type { ModuleRegistry } from "./moduleRegistry";
@@ -100,6 +100,7 @@ export function createDraftAdmission(deps: DraftAdmissionDependencies) {
         admitDraftParameters(candidate, registry);
         normalizedShots.push({ ...shot, candidate, ...(storyboard ? { storyboard } : {}),
           ...(shot.role !== "anchor" ? shotAuthorFields(storyboard) : {}) });
+        if (shot.role !== "anchor") noteUnlinkedCards(receipt, shot.storyboard?.anchorIds, shot.anchorIds);
         receipts.push({ shotId: shot.shotId, ...receipt });
       } catch (error) {
         failures.push({ index: indices[index]!, shotId: shot.shotId, error });
