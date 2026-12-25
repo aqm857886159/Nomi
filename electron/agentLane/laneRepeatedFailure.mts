@@ -70,7 +70,7 @@ export type LaneFailureBatch = FailureStatus & Readonly<{
 export type LaneRepeatedFailureTracker = FailureStatus & Readonly<{
   /** 一条助手消息的完整调用列表，保留重复的工具名。 */
   forMessage(toolNames: readonly string[]): LaneFailureBatch;
-  /** 一条用户消息进了模型的上下文：计数归零，工具重新可用。 */
+  /** 用户发话即清零连败。原批次仍须接收回执，但不再计次。 */
   reset(): void;
 }>;
 
@@ -158,9 +158,12 @@ export function createLaneRepeatedFailureTracker(): LaneRepeatedFailureTracker {
     },
   };
 
+  // 打字回答或改口时，原调用还在等回执。只有结批才能关闭槽位，用户输入只划分连败计数。
+  let streakEpoch = 0;
   let activeBatch: LaneFailureBatch | undefined;
   function forMessage(toolNames: readonly string[]): LaneFailureBatch {
     activeBatch?.finish();
+    const batchEpoch = streakEpoch;
     const tools = new Map<string, BatchTool>();
     for (const name of toolNames) {
       const tool = tools.get(name);
@@ -176,7 +179,7 @@ export function createLaneRepeatedFailureTracker(): LaneRepeatedFailureTracker {
     }
 
     function commit(name: string, tool: BatchTool) {
-      if (tool.outcome !== 'failure') return 0;
+      if (batchEpoch !== streakEpoch || tool.outcome !== 'failure') return 0;
       const previous = streaks.get(name);
       const count = (previous?.count ?? 0) + 1;
       if (tool.remaining) return count;
@@ -233,6 +236,10 @@ export function createLaneRepeatedFailureTracker(): LaneRepeatedFailureTracker {
   return Object.freeze({
     ...status,
     forMessage,
-    reset() { activeBatch?.finish(); streaks.clear(); blockedOrder.clear(); },
+    reset() {
+      streakEpoch += 1;
+      streaks.clear();
+      blockedOrder.clear();
+    },
   });
 }

@@ -1,12 +1,13 @@
 {
   "schema_version": 3,
   "id": "2026-12-25-batch-repeated-failure-220",
-  "problem_type": "同一条助手消息的多个工具结果被当作多次读过反馈后的重试",
-  "symptom": "#220 六镜查询未命中时首批就误停。评审复现同批 edit_timeline 政策拒绝和错参时，同参、渐进均发出 7 次请求。重启重放两次 read_script 失败后又发出 3 次请求。",
-  "direct_cause": "逐调用计数会在同批内提前警告。改为按批计数后，预检拒绝和重启读结果漏掉结算，剩余调用数无法归零，换批时丢失同组失败。",
-  "class_root": "助手消息声明的每次工具调用都要有且仅有一个结算结果。正常执行、立即拒绝和重启重放有不同出口，只有部分出口参与了批次计数。",
+  "problem_type": "工具调用的结算与连续失败的计次边界混淆",
+  "symptom": "#220 六镜查询未命中时首批就误停。评审复现同批 edit_timeline 政策拒绝和错参时，同参、渐进均发出 7 次请求。重启重放两次 read_script 失败后又发出 3 次请求。REV-BATCH-FAILURE-220-02 复现打字回答 ask_user 或在生成确认时改口，模型收到 Unexpected tool result outside its assistant message，丢失用户原话。",
+  "direct_cause": "逐调用计数会在同批内提前警告。改为按批计数后，预检拒绝和重启读结果漏掉结算，换批时丢失同组失败。随后 reset 调用 finish，在用户打字时提前结清仍在等待的调用，正常回执被当成重复结算。",
+  "class_root": "助手消息决定哪些调用还欠回执，每次调用恰好结算一次。用户输入决定哪些消息的失败仍能计次。两者可以交错，重置连败时不能推断整批已经结束。",
   "affected_population": [
-    "在一条助手消息中多次调用同一工具的所有 Agent 会话，含同参、不同参和成功失败混合的调用。"
+    "在一条助手消息中多次调用同一工具的所有 Agent 会话，含同参、不同参和成功失败混合的调用。",
+    "在提问或生成确认期间通过输入框回答或改口的用户，即使该批只有一次调用。"
   ],
   "scope_paths": [
     "electron/agentLane/laneRepeatedFailure.mts",
@@ -19,18 +20,21 @@
   "entry_points": [
     "助手消息完成后按工具分组，入参拒收和执行成败经 settle 汇合，预检指令和政策拒绝中性结算。",
     "重启时按末条助手消息未配对的调用建批，重放安全读并逐条持久化。",
-    "未注册工具共用一组，仍受同一消息边界约束。"
+    "未注册工具共用一组，仍受同一消息边界约束。",
+    "laneHost 接受打字回答或改口后立即重置连败，原调用随后经 settleLaneToolResult 回报。"
   ],
   "external_sources": [],
   "internal_only_reason": "用户已指定每条助手消息的计数语义和 2、5 两个阈值。宿主已有完整消息，规则由 Nomi 自己执行。",
   "invariants": [
     "正常与重启批次都结清每个调用。政策拒绝、普通预检指令和未执行的取消不计次、不清零。入参或准备阶段的领域拒收、执行失败都计入所属批次，重放的安全读遵守相同规则。",
-    "同工具任一成功即清零，否则有失败才计一次，每种失败参数每批最多计一次。即使最后一个调用中性结算，同参第 2 批或渐进第 5 批也要给一次提示，模型读到后再调才结束回合。"
+    "同工具任一成功即清零，否则有失败才计一次，每种失败参数每批最多计一次。即使最后一个调用中性结算，同参第 2 批或渐进第 5 批也要给一次提示，模型读到后再调才结束回合。",
+    "用户发话后立即清零连败和警告。旧批仍可逐次结算，打字回答和改口以成功结果交给模型，旧批的失败不得进入新的计数。"
   ],
   "invariant_owner_layer": {
     "layer": "electron/agentLane/laneRepeatedFailure.mts",
     "tests": [
       "electron/agentLane/laneRepeatedFailure.test.ts",
+      "electron/agentLane/laneHost.test.ts",
       "electron/agentLane/laneToolInputBoundary.test.ts",
       "electron/agentLane/editTimelineTool.test.ts",
       "electron/agentLane/laneHostRecovery.test.ts"
@@ -106,15 +110,21 @@
     "after": 12,
     "why_not": "宿主装配计数器、预算和入参边界。驱动按消息分批，正常执行由 pi 回调，重启重放由恢复模块直接写历史，两条路径都要把结果交给同一入参边界。预检拒绝不进入执行钩子，须在预检时中性结算。"
   },
-  "generality_proof": "每批按工具收齐成功、失败和中性结果。预检政策拒绝不改变已有连败，也不挡住同批失败生效。重启安全读的执行结果与准备拒收共用恢复批次。批次结束和换批都收口，未执行的槽位按中性处理，已结算的组不会重复提交。",
+  "generality_proof": "每批按工具收齐成功、失败和中性结果。预检政策拒绝不改变已有连败，也不挡住同批失败生效。重启安全读的执行结果与准备拒收共用恢复批次。只有结批和换批才中性关闭剩余调用。每批记住创建时的计数代次，重置后无论由 note、skip 还是 finish 收尾，旧批都不能再提交失败。",
   "shared_boundaries": [
     {
       "path": "electron/agentLane/laneRepeatedFailure.mts",
       "symbol": "createLaneRepeatedFailureTracker",
-      "responsibility": "汇总每条消息中各工具的结果，维护跨消息参数次数、连败数和最近触发停用的工具。"
+      "responsibility": "按助手消息结算每次调用，按用户输入重置连败、参数次数和停用记录，独立维护两个边界。"
     }
   ],
   "same_class_entry_points": [
+    {
+      "path": "electron/agentLane/laneHost.mts",
+      "entry_point": "openLane",
+      "disposition": "enforced",
+      "evidence": "gate.answer 接收 ask_user 答案和 gate.settleHold 接收生成改口后都调用 failures.reset。两条路径都保留原调用，下一次请求按原 tool_call_id 收到用户原话。"
+    },
     {
       "path": "electron/agentLane/laneToolInputBoundary.mts",
       "entry_point": "settle",
@@ -143,10 +153,11 @@
   "recurrence_of": null,
   "recurrence": {
     "classification": "recurring",
-    "reason": "任何模型一次发出多个工具调用都可重现。此前回放只测逐次重试及警告已发出的批次，漏掉了本批达到阈值的情况。",
+    "reason": "多调用批次或用户在工具等待期间发话都可重现。旧用例只在调用结束后重置，未覆盖重置与结算交错。",
     "same_class_scan": [
       "rg laneRepeatedFailure 和 door-map 确认宿主装配点及评测重放。",
-      "沿 laneHostDrive 的 runBeforeToolHook、turn_end 与重启入口核对 laneToolInputBoundary.prepare、settleLaneToolResult 和 replayInterruptedToolCalls。旧用例漏测政策拒绝与错参同批，以及恢复批次内的两种失败。"
+      "沿 laneHostDrive 的 runBeforeToolHook、turn_end 与重启入口核对 laneToolInputBoundary.prepare、settleLaneToolResult 和 replayInterruptedToolCalls。旧用例漏测政策拒绝与错参同批，以及恢复批次内的两种失败。",
+      "查 failures.reset 的三个调用点，核对 laneTurnBudget.onMessageEnd 与 laneHost 的两处打字入口。旧测试直接审批或调用 settleHold，绕过了输入框触发的重置。"
     ]
   },
   "prevention": {
@@ -154,10 +165,10 @@
     "poka_yoke_tier": "impossible-by-construction",
     "source_mechanism": "shared-core",
     "enforcement_path": "electron/agentLane/laneRepeatedFailure.mts",
-    "invariant": "普通和重启调用都归属消息批次，只有该批次能提交各工具的连败。中性结算只消耗槽位，结批不能丢掉已观察到的失败。",
-    "failure_mode": "同组结果未齐时不发布警告，成功清空历史。结批将没有执行结果的槽位中性关闭，重复结算已关闭的组会报错。",
+    "invariant": "普通和重启调用都归属消息批次。重置只切换计数代次、清空连败和停用记录，保留未结算调用。只有当前代次的批次能提交失败。",
+    "failure_mode": "同组结果未齐时不发布警告。旧批回执正常结算，不恢复旧连败。结批将没有执行结果的槽位中性关闭，重复结算已关闭的组仍报错。",
     "exception_policy": "none",
-    "strategy": "复查日回放六镜上轴和旧案起草纠错，预期六条指引、六个片段。检查政策拒绝与同工具错参混批的警告和请求数（同参 3 次、渐进 6 次），重启读执行失败和准备拒收后只发 2 次请求。任一不符重开。",
+    "strategy": "复查日回放六镜上轴和旧案起草纠错，预期六条指引、六个片段。检查政策拒绝与同工具错参混批的警告和请求数（同参 3 次、渐进 6 次），重启读执行失败和准备拒收后只发 2 次请求。打字回答和生成改口各在第二次请求收到一条成功回执并保留原话，旧批收尾后同参再错从 1 计起。任一不符重开。",
     "artifacts": [
       "electron/agentLane/laneRepeatedFailure.mts",
       "electron/agentLane/laneTurnBudget.mts",
@@ -169,12 +180,14 @@
   },
   "regression_tests": [
     "electron/agentLane/laneRepeatedFailure.test.ts",
+    "electron/agentLane/laneHost.test.ts",
     "electron/agentLane/laneToolInputBoundary.test.ts",
     "electron/agentLane/editTimelineTool.test.ts",
     "electron/agentLane/laneHostRecovery.test.ts"
   ],
   "class_regression_tests": [
     "electron/agentLane/laneRepeatedFailure.test.ts",
+    "electron/agentLane/laneHost.test.ts",
     "electron/agentLane/laneToolInputBoundary.test.ts",
     "electron/agentLane/editTimelineTool.test.ts",
     "electron/agentLane/laneHostRecovery.test.ts"
@@ -186,7 +199,7 @@
       "electron/agentLane/laneToolInputBoundary.mts",
       "electron/agentLane/laneTurnBudget.mts"
     ],
-    "rationale": "删除脱离助手消息的逐次记账接口与两个调用点。"
+    "rationale": "删除脱离助手消息的逐次记账接口与两个调用点，移除 reset 提前结束批次的路径。"
   },
   "dependency_lifecycle": {
     "decision": "not-applicable",
@@ -195,6 +208,6 @@
   },
   "migration": "计数仅保存在当前会话内存中，旧转录可照常读取，不增加存储字段。",
   "residual_risks": [
-    "本机 HTTP 回放脚本提供模型决策和素材未命中，未评测在线模型如何选择下一步。"
+    "本机 HTTP 回放脚本提供模型决策，素材未命中和生成报价使用夹具，未调用在线模型或付费生成。"
   ]
 }

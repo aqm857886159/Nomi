@@ -14,6 +14,25 @@ function singleCall(tracker: LaneRepeatedFailureTracker, ...call: Parameters<Lan
 }
 
 describe('lane repeated-failure tracker', () => {
+  it.each(['note', 'skip', 'finish'] as const)('reset keeps open slots but discards old failures on %s', settle => {
+    const tracker = createLaneRepeatedFailureTracker();
+    const name = 'read_script';
+    const args = { section: 1 };
+    singleCall(tracker, name, true, WALL_FAILURE, args);
+    const batch = tracker.forMessage([name, name, 'ask_user']);
+    expect(batch.note(name, true, WALL_FAILURE, args)).toBe(2);
+    tracker.reset();
+    expect(batch.note('ask_user', false)).toBe(0);
+    if (settle === 'note') expect(batch.note(name, true, WALL_FAILURE, args)).toBe(0);
+    else if (settle === 'skip') expect(batch.skip(name)).toBeUndefined();
+    else batch.finish();
+    expect(() => batch.note(name, false)).toThrow('Unexpected tool result outside its assistant message');
+    expect(singleCall(tracker, name, true, WALL_FAILURE, args)).toBe(1);
+    expect(tracker.block(name)).toBeNull();
+    expect(singleCall(tracker, name, true, WALL_FAILURE, args)).toBe(2);
+    expect(tracker.block(name)?.reason).toContain('2 times with identical arguments');
+  });
+
   it('settles refusals without adding a failure, clearing a streak, or losing a pending warning', () => {
     const tracker = createLaneRepeatedFailureTracker();
     const name = 'edit_timeline';
