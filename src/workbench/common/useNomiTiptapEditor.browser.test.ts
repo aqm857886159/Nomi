@@ -387,12 +387,12 @@ it.each(['prompt', 'document'])('%s 在 Windows 开着大写锁定，重做到�
     await target.keyboard.type('好')
     const typed = await now()
     expect(typed).toMatchObject({ text: 'C19 prompt one好', undo: true, redo: false })
-    for (const redo of ['Control+Shift+z', 'Control+Shift+Z', 'Control+y']) {
+    for (const key of ['Control+Shift+z', 'Control+Shift+Z', 'Control+y']) {
       await target.keyboard.press('Control+z')
       expect((await now()).text).toBe('C19 prompt one')
       for (let press = 0; press < 6; press += 1) {
-        await target.keyboard.press(redo)
-        expect({ redo, press, ...await now() }).toEqual({ redo, press, ...typed })
+        await target.keyboard.press(key)
+        expect({ key, press, ...await now() }).toEqual({ key, press, ...typed })
       }
     }
   } finally {
