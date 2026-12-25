@@ -7,9 +7,10 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconAlertCircle, IconAlertTriangle, IconCircleCheck, IconCircleDashed } from '@tabler/icons-react'
-import { ICON_TIERS, NomiLoadingMark } from '../../design'
+import { DesignButton, ICON_TIERS, NomiLoadingMark } from '../../design'
 
 import { cn } from '../../utils/cn'
+import { credentialSaveNotice } from './modelDiscovery'
 import type {
   AssistedProgressOutcome,
   AssistedProgressRowState,
@@ -25,6 +26,14 @@ export type AssistedIntegrationProgressProps = {
   hostLabel: string | null
   /** 主进程给的原始阻塞原因码（`blockingReason.code`），失败时原样显示。 */
   reasonCode?: string | null
+  onReturnToGuide: () => void
+}
+
+const badgeTone: Record<AssistedProgressOutcome, string> = {
+  running: 'bg-nomi-accent-soft text-nomi-accent',
+  completed: 'bg-workbench-success-soft text-workbench-success-ink',
+  failed: 'bg-workbench-danger-soft text-workbench-danger',
+  cancelled: 'bg-nomi-ink-10 text-nomi-ink-60',
 }
 
 /**
@@ -62,14 +71,20 @@ export function AssistedIntegrationProgress({
   name,
   hostLabel,
   reasonCode,
+  onReturnToGuide,
 }: AssistedIntegrationProgressProps): JSX.Element {
   const { t } = useTranslation()
   const stepTitle = (step: AssistedProgressStep): string => t(`onboardingProviders.assistedOnboarding.progress.steps.${step}.title`)
-  const bad = view.outcome === 'failed' || view.outcome === 'cancelled'
-  // 两个终态各写全键：动态拼接会让死键门岗对整棵 progress 子树失明，为两个字面量不值当。
-  const badTitle = view.outcome === 'cancelled'
-    ? t('onboardingProviders.assistedOnboarding.progress.cancelledTitle')
-    : t('onboardingProviders.assistedOnboarding.progress.failedTitle')
+  const failed = view.outcome === 'failed'
+  const notice = view.outcome === 'running' && reasonCode?.startsWith('model_discovery_')
+    ? credentialSaveNotice({ blockingReason: { code: reasonCode } })
+    : null
+  const status = {
+    running: t('onboardingProviders.assistedOnboarding.progress.running'),
+    completed: t('onboardingProviders.assistedOnboarding.progress.done'),
+    failed: t('onboardingProviders.assistedOnboarding.progress.failedTitle'),
+    cancelled: t('onboardingProviders.assistedOnboarding.progress.cancelledTitle'),
+  }
 
   return (
     <div data-assisted-onboarding-progress={view.outcome} className="flex flex-col gap-2.5">
@@ -86,20 +101,9 @@ export function AssistedIntegrationProgress({
                 ? t('onboardingProviders.assistedOnboarding.progress.titleStopped', { host: hostLabel, name })
                 : name)}
           </span>
-        <span className={cn(
-          'shrink-0 rounded-full px-2 py-0.5 text-micro font-semibold',
-          view.outcome === 'completed'
-            ? 'bg-[var(--workbench-success-soft)] text-workbench-success-ink'
-            : bad
-              ? 'bg-[var(--workbench-danger-soft)] text-workbench-danger'
-              : 'bg-nomi-accent-soft text-nomi-accent',
-        )}>
-          {view.outcome === 'completed'
-            ? t('onboardingProviders.assistedOnboarding.progress.done')
-            : bad
-              ? badTitle
-              : t('onboardingProviders.assistedOnboarding.progress.running')}
-        </span>
+          <span className={cn('shrink-0 rounded-full px-2 py-0.5 text-micro font-semibold', badgeTone[view.outcome])}>
+            {status[view.outcome]}
+          </span>
         </div>
         {/* 「这个窗口可以关，进度会留着」只在真的还在跑的时候才成立。 */}
         {view.outcome === 'running' ? (
@@ -109,20 +113,32 @@ export function AssistedIntegrationProgress({
         ) : null}
       </div>
 
-      {/* 失败/取消不复用「进行中」的壳：标题直说结果，原因给原始错误码 + 一句人话，
-          Key 不丢（重试在助手那边发生，卡上不放一颗按不动的「重试」）。 */}
-      {bad ? (
-        <div className="flex items-start gap-2 rounded-nomi-sm bg-[var(--workbench-danger-soft)] px-3 py-2.5">
-          <IconAlertTriangle size={16} stroke={1.7} className="mt-0.5 shrink-0 text-workbench-danger" aria-hidden="true" />
+      {notice ? (
+        <div
+          data-connection-save-notice
+          role="status"
+          className="border-l-2 border-nomi-warning bg-nomi-ink-05 px-3 py-2 text-caption leading-relaxed text-nomi-ink-60"
+        >
+          {t(notice.key, notice.values)}
+        </div>
+      ) : null}
+
+      {failed || view.outcome === 'cancelled' ? (
+        <div className={cn('flex items-start gap-2 rounded-nomi-sm px-3 py-2.5', failed ? 'bg-workbench-danger-soft' : 'bg-nomi-ink-05')}>
+          {failed && <IconAlertTriangle size={16} stroke={1.7} className="mt-0.5 shrink-0 text-workbench-danger" aria-hidden="true" />}
           <div className="min-w-0 text-caption leading-relaxed text-nomi-ink-80">
-            <div className="font-semibold text-nomi-ink">{badTitle}</div>
-            <div className="mt-0.5">
+            <div className="break-words">
               {t('onboardingProviders.assistedOnboarding.progress.stoppedAt', { step: stepTitle(view.currentStep) })}
               {reasonCode ? ` ${t('onboardingProviders.assistedOnboarding.progress.reason', { code: reasonCode })}` : ''}
             </div>
             <div className="mt-0.5 text-nomi-ink-60">
-              {t('onboardingProviders.assistedOnboarding.progress.retryHint')}
+              {failed
+                ? t('onboardingProviders.assistedOnboarding.progress.retryHint')
+                : t('onboardingProviders.assistedOnboarding.progress.cancelledHint')}
             </div>
+            <DesignButton type="button" size="xs" variant="default" className="mt-2" onClick={onReturnToGuide}>
+              {t('onboardingProviders.assistedOnboarding.progress.returnToGuide')}
+            </DesignButton>
           </div>
         </div>
       ) : null}

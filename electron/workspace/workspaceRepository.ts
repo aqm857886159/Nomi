@@ -38,6 +38,7 @@ import {
   type WorkspaceProjectRecordV2,
 } from "./workspaceTypes";
 import { workspaceProjectBackupFile, workspaceProjectFile } from "./workspacePaths";
+import { coverWithoutDamage, repairCanvasLogDamage } from "./canvasLogDamageRepair";
 import { drainWorkspaceSyncBaselines, followWorkspaceSyncBaselineAfterOwnWrite, writeWorkspaceSyncBaseline, writeWorkspaceSyncBaselineAsync } from "./workspaceSyncBaseline";
 import { WorkspaceManifestLockBusyError, releaseWorkspaceManifestLock, tryAcquireWorkspaceManifestLock } from "./workspaceManifestLock";
 import { logWarn } from "../logging/logger";
@@ -381,7 +382,7 @@ export async function listWorkspaceProjects(deps: WorkspaceRepositoryDeps): Prom
         }
         if (!manifest || manifest.id !== entry.id) return registryCard(false);
         const summary = withoutPayload({ ...manifest, lastKnownRootPath: entry.rootPath }, entry.rootPath, false, source);
-        const cover = deriveProjectCover(manifest);
+        const cover = coverWithoutDamage(manifest, entry.rootPath, deriveProjectCover);
         return {
           ...summary,
           ...(cover.imageUrls.length ? { thumbnailUrls: cover.imageUrls, thumbnail: cover.imageUrls[0] } : {}),
@@ -409,7 +410,7 @@ export function readWorkspaceProject(
   if (!manifest || manifest.id !== projectId) {
     return null;
   }
-  return normalizeWorkspaceProjectRecord({ ...manifest, lastKnownRootPath: entry.rootPath });
+  return normalizeWorkspaceProjectRecord({ ...repairCanvasLogDamage(manifest, entry.rootPath), lastKnownRootPath: entry.rootPath });
 }
 
 export async function readWorkspaceProjectAsync(
@@ -424,7 +425,7 @@ export async function readWorkspaceProjectAsync(
   if (!manifest || manifest.id !== projectId) {
     return null;
   }
-  return normalizeWorkspaceProjectRecord({ ...manifest, lastKnownRootPath: entry.rootPath });
+  return normalizeWorkspaceProjectRecord({ ...repairCanvasLogDamage(manifest, entry.rootPath), lastKnownRootPath: entry.rootPath });
 }
 
 const projectSaveLimits = new Map<string, ReturnType<typeof pLimit>>();
