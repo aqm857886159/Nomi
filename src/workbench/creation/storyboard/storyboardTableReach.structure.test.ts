@@ -54,7 +54,9 @@ describe('多选浮条：不能放在会裁切的行区里', () => {
   })
 
   it('浮条本身仍是 sticky（跟屏）——它的「粘住」就是靠不在 overflow-hidden 里才成立的', () => {
-    expect(read(`${STORYBOARD_DIR}/StoryboardSelectionToolbar.tsx`)).toContain('sticky bottom-2')
+    const toolbar = read(`${STORYBOARD_DIR}/StoryboardSelectionToolbar.tsx`)
+    expect(toolbar).toContain('sticky')
+    expect(toolbar).toContain('SHELL_SAFE_AREA_BOTTOM_VAR')
   })
 })
 

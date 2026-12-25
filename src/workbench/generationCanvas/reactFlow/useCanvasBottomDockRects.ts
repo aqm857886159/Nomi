@@ -60,6 +60,8 @@ export function useCanvasBottomDockRects(
     const mutation = new MutationObserver(request)
     mutation.observe(scope, { childList: true })
     if (scope !== host) mutation.observe(host, { childList: true })
+    const agentLayer = scope.querySelector('[data-generation-agent-layer]')
+    if (agentLayer && agentLayer !== scope && agentLayer !== host) mutation.observe(agentLayer, { childList: true })
     return () => {
       if (frame) window.cancelAnimationFrame(frame)
       resize.disconnect()

@@ -21,6 +21,7 @@ import { useModelLabels } from './generationListModelLabels'
 import { DetailRail, GenerationListDetail } from './GenerationListDetail'
 import { GenerationListEmpty, ListCreateMenuButton, UnreferencedAssetStrip } from './GenerationListParts'
 import { GenerationListSectionHeader } from './GenerationListSectionHeader'
+import { SHELL_SAFE_AREA_BOTTOM_VAR } from '../workspaceBottomDocks'
 
 /** 窗口窄到放不下窄列 + 详情时，窄列让位（详情独占，「返回」回列表）。 */
 const RAIL_MIN_TOTAL_WIDTH = 760
@@ -167,7 +168,7 @@ export function GenerationListView(): JSX.Element {
   return (
     <div ref={rootRef} className="flex h-full min-h-0 flex-col bg-nomi-paper" data-generation-list data-list-layout="grid" aria-label={t('generationList.aria')}>
       <div ref={scrollRef} className="min-h-0 min-w-0 flex-1 overflow-y-auto" data-list-scroll>
-        <div className="relative w-full" style={{ height: virtualizer.getTotalSize() + TOP_LEAD + BOTTOM_LEAD }}>
+        <div className="relative w-full" style={{ height: `calc(${virtualizer.getTotalSize() + TOP_LEAD + BOTTOM_LEAD}px + var(${SHELL_SAFE_AREA_BOTTOM_VAR}, 0px))` }}>
           {virtualizer.getVirtualItems().map((item) => {
             const row = rows[item.index]
             if (!row) return null

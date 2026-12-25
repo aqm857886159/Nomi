@@ -40,6 +40,23 @@ export const BOTTOM_DOCK_SELECTOR = `[${BOTTOM_DOCK_ATTR}]`
 const BOTTOM_DOCK_AVOIDER_ATTR = 'data-bottom-dock-avoids'
 /** 外壳层：整个生成面工作区。收起态的 Nomi 坞、时间轴胶囊、迷你画面窗都在这一层之内。 */
 export const BOTTOM_DOCK_SCOPE_SELECTOR = '.workbench-generation'
+/** 单源 CSS 变量：外壳右下角收起态 Nomi 入口占据的底 / 右安全区（仅由 ShellAgentHost 发布在 `[data-shell-content]` 上）。 */
+export const SHELL_SAFE_AREA_BOTTOM_VAR = '--nomi-shell-safe-bottom'
+export const SHELL_SAFE_AREA_RIGHT_VAR = '--nomi-shell-safe-right'
+/** 单源 CSS 变量：底部停靠件为避让同层其它非让位停靠件（如窄屏抬升的画布工具条）所需的最小底距。 */
+export const PEER_DOCK_BOTTOM_VAR = '--nomi-peer-dock-bottom'
+
+/** 现量角标浮层距宿主底 / 右边缘的距离；隐藏或零尺寸时返回 0。 */
+export function resolveCornerSafeAreaInsets(
+  layerRect: Readonly<{ right: number; bottom: number }>,
+  overlayRect: Readonly<{ left: number; top: number; width: number; height: number }> | null,
+): { bottom: number; right: number } {
+  if (!overlayRect || !(overlayRect.width > 0 && overlayRect.height > 0)) return { bottom: 0, right: 0 }
+  return {
+    bottom: Math.max(0, Math.ceil(layerRect.bottom - overlayRect.top)),
+    right: Math.max(0, Math.ceil(layerRect.right - overlayRect.left)),
+  }
+}
 
 export type BottomDockRect = { left: number; top: number; right: number; bottom: number }
 
@@ -66,6 +83,8 @@ function collectBottomDockElements(
   for (const element of Array.from(resolveBottomDockScope(host).querySelectorAll(BOTTOM_DOCK_SELECTOR))) {
     if (exclude && (element === exclude || element.contains(exclude) || exclude.contains(element))) continue
     if (options?.skipAvoiders && element.hasAttribute(BOTTOM_DOCK_AVOIDER_ATTR)) continue
+    if (element.closest('[inert]')) continue
+    if (typeof getComputedStyle === 'function' && getComputedStyle(element).visibility === 'hidden') continue
     const rect = element.getBoundingClientRect()
     if (!(rect.width > 0 && rect.height > 0)) continue
     found.push(element)
@@ -131,6 +150,139 @@ export function resolveUsableBottomAboveDocks(input: Readonly<{
     bottom = Math.min(bottom, dock.top - clearance)
   }
   return Math.max(viewport.top, bottom)
+}
+
+/**
+ * 计算某个固定底停靠件为避开同层非让位停靠件（横向有重叠）所需的最小 `bottom` 像素值；
+ * 无横向重叠或无可见阻挡时返回 0。
+ */
+export function resolvePeerDockBottomOffset(input: Readonly<{
+  parentHeight: number
+  span: Readonly<{ left: number; right: number }>
+  docks: readonly BottomDockRect[]
+  clearance?: number
+}>): number {
+  const { parentHeight, span, docks, clearance = 12 } = input
+  if (!(parentHeight > 0)) return 0
+  const usableBottom = resolveUsableBottomAboveDocks({
+    viewport: { top: 0, bottom: parentHeight },
+    span,
+    docks,
+    clearance,
+  })
+  return usableBottom < parentHeight ? Math.max(0, Math.ceil(parentHeight - usableBottom)) : 0
+}
+
+/**
+ * 监听同层非让位停靠件（跳过 `data-bottom-dock-avoids` 与 `[inert]` / 隐藏子树）及窗口/父容器尺寸变化，
+ * 并在目标停靠件上维护 `--nomi-peer-dock-bottom`。
+ */
+export function observePeerDockBottomOffset(dock: HTMLElement, clearance = 12): () => void {
+  const scope = resolveBottomDockScope(dock)
+  const parent = dock.offsetParent instanceof HTMLElement ? dock.offsetParent : dock.parentElement
+  const previous = dock.style.getPropertyValue(PEER_DOCK_BOTTOM_VAR)
+  const options = { skipAvoiders: true }
+  const observedDocks = new Set<Element>()
+
+  let resizeObserver: ResizeObserver | null = null
+  let peerMutationObserver: MutationObserver | null = null
+  const syncObservedDocks = (): void => {
+    const current = new Set<Element>(
+      Array.from(scope.querySelectorAll(BOTTOM_DOCK_SELECTOR)).filter(
+        (element) =>
+          element !== dock &&
+          !element.contains(dock) &&
+          !dock.contains(element) &&
+          !element.hasAttribute(BOTTOM_DOCK_AVOIDER_ATTR),
+      ),
+    )
+    let membershipChanged = false
+    for (const element of current) {
+      if (!observedDocks.has(element)) {
+        observedDocks.add(element)
+        resizeObserver?.observe(element, { box: 'border-box' })
+        membershipChanged = true
+      }
+    }
+    for (const element of Array.from(observedDocks)) {
+      if (!current.has(element)) {
+        observedDocks.delete(element)
+        resizeObserver?.unobserve(element)
+        membershipChanged = true
+      }
+    }
+    if (membershipChanged && peerMutationObserver) {
+      peerMutationObserver.disconnect()
+      for (const element of observedDocks) {
+        peerMutationObserver.observe(element, {
+          attributes: true,
+          attributeFilter: ['class', 'style'],
+        })
+      }
+    }
+  }
+
+  const measure = (): void => {
+    if (!parent) {
+      if (dock.style.getPropertyValue(PEER_DOCK_BOTTOM_VAR) !== '0px') {
+        dock.style.setProperty(PEER_DOCK_BOTTOM_VAR, '0px')
+      }
+      return
+    }
+    const parentRect = parent.getBoundingClientRect()
+    const selfRect = dock.getBoundingClientRect()
+    const span = {
+      left: selfRect.left - parentRect.left,
+      right: selfRect.right - parentRect.left,
+    }
+    const docks = collectBottomDockRects(dock, parentRect, dock, options)
+    const offset = resolvePeerDockBottomOffset({
+      parentHeight: parentRect.height,
+      span,
+      docks,
+      clearance,
+    })
+    const nextValue = `${offset}px`
+    if (dock.style.getPropertyValue(PEER_DOCK_BOTTOM_VAR) !== nextValue) {
+      dock.style.setProperty(PEER_DOCK_BOTTOM_VAR, nextValue)
+    }
+  }
+
+  let inertMutationObserver: MutationObserver | null = null
+  if (typeof MutationObserver !== 'undefined') {
+    peerMutationObserver = new MutationObserver(() => {
+      syncObservedDocks()
+      measure()
+    })
+    inertMutationObserver = new MutationObserver(() => {
+      syncObservedDocks()
+      measure()
+    })
+    inertMutationObserver.observe(scope, {
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['inert'],
+    })
+  }
+
+  if (typeof ResizeObserver !== 'undefined') {
+    resizeObserver = new ResizeObserver(() => {
+      syncObservedDocks()
+      measure()
+    })
+    if (parent) resizeObserver.observe(parent)
+    resizeObserver.observe(dock, { box: 'border-box' })
+  }
+  syncObservedDocks()
+
+  measure()
+  return () => {
+    resizeObserver?.disconnect()
+    peerMutationObserver?.disconnect()
+    inertMutationObserver?.disconnect()
+    if (previous) dock.style.setProperty(PEER_DOCK_BOTTOM_VAR, previous)
+    else dock.style.removeProperty(PEER_DOCK_BOTTOM_VAR)
+  }
 }
 
 /**
