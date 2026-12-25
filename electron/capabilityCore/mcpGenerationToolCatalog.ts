@@ -70,7 +70,7 @@ export const MCP_GENERATION_TOOL_CATALOG = [
     name: "nomi_operation_plan",
     annotations: LOCAL_EDIT_ANNOTATIONS,
     title: "编辑生成草稿",
-    description: "Draft only; no charge. model from nomi_read(target=models). Create: prompt, shots, or scriptText (auto-plans). Edit: operationId+patch (+shotId).",
+    description: "Draft, no charge. model: nomi_read(target=models). prompt/shots/scriptText(auto-plan) or operationId+patch(+shotId). {\"leaseHandle\":\"l\",\"prompt\":\"hi\"}",
     inputSchema: generationInputSchema,
     // create（无 operationId）→ nomi_operation_create；patch（有 operationId）→ nomi_submit_generation_plan。
     method: "nomi_operation_create",
@@ -82,7 +82,7 @@ export const MCP_GENERATION_TOOL_CATALOG = [
     // T6 · 预览草稿将用的模型/模式/参数/参考 + 定价；不调用模型、不封存（RO，编译预演相位）。
     name: "nomi_operation_preview",
     title: "预览生成方案与价格",
-    description: "预览模型、模式、参数、参考、不支持字段与定价；不调用模型，未知价不显示为 0。",
+    description: "预览模型/模式/参数/参考/不支持字段/定价；不调模型，未知价非0。",
     inputSchema: {
       type: "object",
       properties: operationAddress,
@@ -97,7 +97,7 @@ export const MCP_GENERATION_TOOL_CATALOG = [
     // T7 · request reuses the signed policy decision or asks once. decide accepts signed proof.
     name: "nomi_operation_gate",
     title: "确认生成费用",
-    description: "request: place drafts, open spend confirmation card (or policy handoff), return immediately with operationId. After submit: no decide/resubmit.",
+    description: "request: place drafts, open spend confirmation card/policy, return immediately with operationId. After submit: no decide/resubmit.",
     inputSchema: {
       type: "object",
       properties: {
@@ -105,7 +105,7 @@ export const MCP_GENERATION_TOOL_CATALOG = [
         leaseHandle: { type: "string" },
         operationId: { type: "string" },
         waitMs: OPERATION_WAIT_MS,
-        phase: { type: "string", enum: ["request", "decide"], description: "decide: pending challenge + signed proof." },
+        phase: { type: "string", enum: ["request", "decide"], description: "decide: pending+signed proof." },
         attempt: { type: "integer", minimum: 1 },
         receiptId: { type: "string" },
         receiptToken: { type: "string" },
@@ -129,7 +129,7 @@ export const MCP_GENERATION_TOOL_CATALOG = [
     // T8 · 在计划已封存且确认有效后开始单次生成（$ 提交）。前置 approvedReceiptId 有效，与 T7 分家（形状约束3）。
     name: "nomi_operation_execute",
     title: "执行已确认的生成",
-    description: "执行已批准的方案，重放幂等。",
+    description: "执行已批方案，重放幂等。",
     inputSchema: {
       type: "object",
       properties: { waitMs: OPERATION_WAIT_MS, projectId: { type: "string" }, leaseHandle: { type: "string" }, operationId: { type: "string" }, receiptId: { type: "string" }, receiptToken: { type: "string" } },
@@ -144,7 +144,7 @@ export const MCP_GENERATION_TOOL_CATALOG = [
     name: "nomi_operation_control",
     annotations: LOCAL_EDIT_ANNOTATIONS,
     title: "核对生成任务",
-    description: "reconcile requires outcome. Never resubmit unknown results; cancel drafts with nomi_operation_cancel.",
+    description: "reconcile requires outcome (found|not_found); returns nextAction. Never resubmit unknown; cancel drafts via nomi_operation_cancel.",
     inputSchema: {
       type: "object",
       properties: {
