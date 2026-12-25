@@ -257,10 +257,10 @@ const SHELL_SUMMARY_PARAM = {
   description: 'Optional brief plain-language summary of what this command does for the confirmation card; never hide side effects, because the verbatim command is always shown for approval.',
 } as const;
 
-function withShellSummaryParam(parameters: object): object {
-  const schema = parameters as { properties?: Record<string, unknown> };
+function withShellSummaryParam(baseSchema: object): object {
+  const schema = baseSchema as { properties?: Record<string, unknown> };
   return Object.defineProperties({}, {
-    ...Object.getOwnPropertyDescriptors(parameters),
+    ...Object.getOwnPropertyDescriptors(baseSchema),
     properties: {
       value: {
         ...(schema.properties ?? {}),
