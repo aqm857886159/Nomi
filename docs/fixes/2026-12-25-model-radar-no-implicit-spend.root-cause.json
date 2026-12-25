@@ -29,7 +29,7 @@
   "door_reduction": { "before": 3, "after": 2 },
   "generality_proof": "钩子和手动查询都进入同一个无探活依赖的清单脚本。无密钥、新缓存、完整或过期收据均不能改变入口。探活的预告和发送共用同一批到期模型。",
   "shared_boundaries": [
-    { "path": "scripts/model-radar.ts", "symbol": "main", "responsibility": "只选择索引来源并生成差异，不能读取用户模型库或调起探活。" },
+    { "path": "scripts/model-radar.ts", "symbol": "runModelRadar", "responsibility": "只选择索引来源并生成差异，不能读取用户模型库或调起探活。" },
     { "path": "scripts/model-liveness.ts", "symbol": "probeWeeklyModels", "responsibility": "先扣除一周内已试的模型，按这份计划确认后才能取得发送函数。" }
   ],
   "same_class_entry_points": [

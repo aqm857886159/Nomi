@@ -650,7 +650,7 @@ async function fetchIndex(url: string): Promise<string> {
 }
 
 // CLI 包在 async 函数里：tsx 走 cjs 输出，顶层 await 不支持。
-async function main(): Promise<void> {
+async function runModelRadar(): Promise<void> {
   const args = process.argv.slice(2);
   const updateBaseline = args.includes("--update-baseline");
   const offlineIdx = args.indexOf("--offline");
@@ -752,7 +752,7 @@ async function main(): Promise<void> {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  main().catch((err) => {
+  runModelRadar().catch((err) => {
     // 抓不到就必须红着退出：静默当成「没有新模型」会让雷达永远绿。
     console.error(`模型雷达失败：${err instanceof Error ? err.message : String(err)}`);
     process.exit(1);
