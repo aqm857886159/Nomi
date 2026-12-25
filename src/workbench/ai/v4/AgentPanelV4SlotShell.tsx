@@ -351,14 +351,6 @@ export function SlotContent({ data, body, reject, planCollapsed, onPlanToggle, c
   )
 }
 
-/**
- * 槽里那一条输入。**一份长相，两个用处**：拒绝原因（渐进披露出来的那一行）和反问卡里
- * 用户自己作答的最后一行。
- *
- * 两处各写一份的代价已经算过一次了（同一种 chip 两份 className，R14.1 横扫的东西）：
- * 同一个槽里出现第二种输入写法，改一次圆角就得改两处，而其中一处永远会被忘掉。
- * 所以自由作答那一行**不是新造的样式**——它就是这一件，只多了右端那颗 ↑。
- */
 export function V4RejectFollowUp({
   placeholder,
   submitLabel,
@@ -389,6 +381,14 @@ export function V4RejectFollowUp({
   )
 }
 
+/**
+ * 槽里那一条输入。**一份长相，两个用处**：拒绝原因（渐进披露出来的那一行）和反问卡里
+ * 用户自己作答的最后一行。
+ *
+ * 两处各写一份的代价已经算过一次了（同一种 chip 两份 className，R14.1 横扫的东西）：
+ * 同一个槽里出现第二种输入写法，改一次圆角就得改两处，而其中一处永远会被忘掉。
+ * 所以自由作答那一行**不是新造的样式**——它就是这一件，只多了右端那颗 ↑。
+ */
 function V4SlotInput({
   value,
   placeholder,

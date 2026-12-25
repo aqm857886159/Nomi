@@ -493,6 +493,7 @@ export function AgentPanelV4Panel({
   const showRejectFollowUp = Boolean(!slot && rejectFollowUp && rejectFollowUp.conversationKey === conversationKey && onRejectFollowUp)
   const onComposerSubmit = composer?.onSubmit
   const submitAndFollow = React.useCallback((choice?: 'primary' | 'secondary') => {
+    setRejectFollowUp(null)
     // 发出去的那句永远要看得见：他刚才翻在半路也拉回最新一条，接着跟（拍板 2）。
     void scrollToBottom('instant')
     onComposerSubmit?.(choice)

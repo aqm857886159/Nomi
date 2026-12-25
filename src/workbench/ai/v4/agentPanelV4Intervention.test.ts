@@ -409,4 +409,21 @@ describe('命令确认卡：模型摘要 + 原样命令折叠 + 不可逆徽章'
     expect(slot.summary).toBe('agentResident.toolShellFallbackSummary')
     expect(slot.command?.text).toBe('Remove-Item -Recurse -Force build')
   })
+
+  it('即使宿主传入 reversible_local，bash 确认卡仍强制显示不可逆且范围仅这一次', () => {
+    const slot = projectV4Intervention(
+      {
+        toolName: 'bash',
+        args: { command: 'npm install left-pad', summary: '安装依赖' },
+        effectClass: 'reversible_local',
+        pendingCount: 1,
+      },
+      labels,
+      t,
+    )
+    expect(slot.kind).toBe('approval-irreversible')
+    expect(slot.badge).toBe(labels.irreversible)
+    expect(slot.badge).not.toBe(labels.reversible)
+    expect(slot.scope).toBe(labels.scopeOnce)
+  })
 })

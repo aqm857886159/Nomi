@@ -43,11 +43,13 @@ function toolGroupFor(receipts: readonly ToolReceipt[], t: Translate): V4FlowIte
   const denials = receipts.filter((receipt) => receipt.status === 'output-denied' && !receipt.answered)
   const allFailed = failures.length === receipts.length
   const allDenied = denials.length === receipts.length
+  const last = receipts[receipts.length - 1]!
+  const normalizedLastStatus: V4ToolStatus = last.status === 'output-denied' && last.answered ? 'output-available' : last.status
   const status: V4ToolStatus = allFailed
     ? 'output-error'
     : allDenied
       ? 'output-denied'
-      : receipts[receipts.length - 1]!.status
+      : normalizedLastStatus
   // 原因取**第一条**失败的摘要：后面几次是同一个错的复读，第一条才是模型撞上的那堵墙。
   const reason = failures[0]?.summary
   const trailing = allFailed

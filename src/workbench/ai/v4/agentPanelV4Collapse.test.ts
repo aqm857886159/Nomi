@@ -122,7 +122,7 @@ describe('③ 同一个工具连着调 N 次 → 一行', () => {
       { kind: 'tool', receipt: { ...receipt('已回答', 'output-denied'), answered: true as const } },
     ], t)
     const answeredGroup = answered[0]?.kind === 'process' ? answered[0].details?.[0]?.item : undefined
-    expect(answeredGroup).toMatchObject({ kind: 'tool-group', trailing: 'agentPanelV4.toolGroupAllDone' })
+    expect(answeredGroup).toMatchObject({ kind: 'tool-group', status: 'output-available', trailing: 'agentPanelV4.toolGroupAllDone' })
   })
 })
 

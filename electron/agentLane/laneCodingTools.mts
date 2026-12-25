@@ -28,8 +28,8 @@ export const LANE_CODING_TOOL_EFFECTS: Readonly<Record<AnyLaneCodingToolName, La
   ls: 'read',
   edit: 'reversible_local',
   write: 'reversible_local',
-  bash: 'irreversible',
-  powershell: 'irreversible',
+  bash: 'reversible_local',
+  powershell: 'reversible_local',
 };
 
 const SECRET_ENV_NAME = /(^|_)(KEY|TOKEN|SECRET|CREDENTIALS?|PASSWORD|PASSWD|AUTH|APIKEY|SESSION)($|_)|API_?KEY/i;
@@ -258,14 +258,19 @@ const SHELL_SUMMARY_PARAM = {
 } as const;
 
 function withShellSummaryParam(parameters: object): object {
-  const schema = parameters as { properties?: Record<string, unknown>; [key: string]: unknown };
-  return {
-    ...schema,
+  const schema = parameters as { properties?: Record<string, unknown> };
+  return Object.defineProperties({}, {
+    ...Object.getOwnPropertyDescriptors(parameters),
     properties: {
-      ...(schema.properties ?? {}),
-      summary: SHELL_SUMMARY_PARAM,
+      value: {
+        ...(schema.properties ?? {}),
+        summary: SHELL_SUMMARY_PARAM,
+      },
+      writable: true,
+      enumerable: true,
+      configurable: true,
     },
-  };
+  });
 }
 
 function stripShellSummary(params: unknown): unknown {
