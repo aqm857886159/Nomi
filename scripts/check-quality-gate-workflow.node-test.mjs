@@ -597,6 +597,7 @@ test('the Design Lab trial selects once, captures small changes in place and gat
     assert.equal(job.steps.find(step => step.name === 'Install fonts')['timeout-minutes'], 2)
     assert.equal(job.steps.find(step => step.id === 'capture').run, 'node tests/ux/design-lab/localRelative.mjs --capture')
     assert.equal(job.steps[0].with['persist-credentials'], false)
+    assert.equal(job.steps[1].run, 'git config --global --add safe.directory "$GITHUB_WORKSPACE"')
   }
   for (const job of [select, review]) assert.ok(runCommands(job).some(command => command.includes('relativeReview.mjs')))
 })

@@ -48,6 +48,9 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
+      - &containerGit
+        name: Trust the checked-out workspace inside the browser container
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - &pnpm
         uses: pnpm/action-setup@v6
         with:
@@ -142,6 +145,7 @@ jobs:
       NOMI_LAB_SHARD: ${{ matrix.part }}
     steps:
       - *checkout
+      - *containerGit
       - *pnpm
       - *node
       - *cache
