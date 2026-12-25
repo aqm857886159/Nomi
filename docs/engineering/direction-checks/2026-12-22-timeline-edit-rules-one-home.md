@@ -234,6 +234,25 @@
 - **查过还有没有别的**：拿 0.25.1 逐道关比过，外部的画布、剧本、制作任务和时间轴其余操作都一样。应用内只有时间轴编辑从「先看预览卡」变成「直接做」，那是用户定的（D-1222-timeline-edit-no-ask）。
 - **还剩的**：一个操作要不要问人，现在写在它所在工具的那道关里，不写在操作自己那一行；再有操作换工具，编译器不会响，靠上面那条测试。剪辑工具拆小时，把这一格放进操作表的每一行，由那一单做。
 
+### 18. 写错了位置，提示却指向另一个词（2026-12-25 补，登记 `timeline-edit-operations`）
+
+| 看到的 | 直接原因 | 这次怎么改 |
+|---|---|---|
+| 外部助手把 `operations` 写在最外层，被拒后收到「是不是想写 `operation`」。照着改还是错 | `mcpInputValidationDetails.ts` 只在同一层里找长得像的字段名，这个词其实该写在下一层的 `plan` 里 | 正确位置从声明取（第 16 节的 `placeShotsCall`），回「把 `operations` 放进 `plan`（`plan.operations`）再试」 |
+
+- **同一个根因**：和第 16 节一样，提示没有照声明说。
+- **只管这一处**：只认这个工具最外层的这一个字段。已经写在 `plan` 里的、别的工具里同名的、这个工具别的错，都照旧，各有一条反例在 `mcpModelIdentityVocabulary.test.ts`。
+
+### 19. 说明只写「长什么样」，没写「什么时候用」（2026-12-25 补，登记 `timeline-edit-operations`）
+
+- **看见的**：创作者说「加一行字幕：未完待续」，真模型两种工具写法各跑三遍，6 次全做成居中的标题。另有 1 次把「挪到回望之前」写成 `end`，挪到了最后。
+- **根因**：样式那一格写的是 `caption: bottom; title: centered`，只说位置，没说创作者说「字幕」时该填哪个；`"end" = last` 读得成「最后那一镜」。模型在两个都合法的值里猜，工具没法报错。
+- **哪步本该拦住**：写工具说明那一步。`check:model-face-frozen` 只看字变没变，`check:mcp-payload` 只看多长，都看不出「两个都合法、说明分不开」。能分出来的只有真模型题，原来的题里没有一道同时要字幕和标题。
+- **归谁**：工具说明是我们自己的，没有库可接。改的是说明，不加判断、不改内核。
+- **改了什么**：`add_texts` 写明「字幕就是 caption，要标题才用 title」，`move_clips` 写明 `end` 排在所有镜头后面；评测加 T22，一句话里同时要字幕和标题，全填 caption 或全填 title 都不过。
+- **没改的**：外部助手看到的同一张表离上限只剩 4 个字节，这次不动，另外腾地方。
+- **怎么算好**：T20、T22 三遍里字幕和标题都填对。达不到就把样式从可选值改成两个分开的参数，不再改字。
+
 ## 特征测试清单
 
 - 新增：`src/workbench/timeline/timelineManualAgentParity.test.tsx`（动手前 20 条里 17 红 3 绿，现在 24 条全绿）、`kernel/timelineSavedForm.test.ts`（存盘读写、老项目、绕不过内核）、`kernel/timelineReading.test.ts`、`clipSource.test.ts`、`agent/timelineHostOnlyOperations.test.ts`、`src/workbench/preview/inspector/PreviewInspector.sliders.test.tsx`。

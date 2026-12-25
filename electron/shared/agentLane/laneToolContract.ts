@@ -115,6 +115,8 @@ export interface LaneToolFailureShape {
    * 公开信封里没有（`publicToolInputIssues`）——用户文稿正文、素材路径都可能在参数里。
    */
   readonly issues?: readonly ToolInputIssue[];
+  /** 那一面现在的样子，和读工具给的是同一份；接在 `message` 后面给模型看，不进公开信封。 */
+  readonly now?: string;
   /** 一个对的调用（工具自己的 `examples[0].arguments`）。模型照着改最快；不进公开信封。 */
   readonly example?: unknown;
   /**
@@ -185,7 +187,7 @@ export { renderLaneToolNextAction } from "./laneToolNextAction";
  */
 export function renderLaneToolFailure(input: LaneToolFailureShape, stop?: string): string {
   const failure = safeLaneFailure(input);
-  const lines: string[] = [failure.creatorSentence ?? failure.message];
+  const lines: string[] = [failure.creatorSentence ?? failure.message, ...(failure.now ? [failure.now] : [])];
   for (const issue of failure.issues ?? []) lines.push(renderToolInputIssue(issue));
   // 某条 issue 已经逐字列过这份合法值（`toolArgumentsRejected` 挂上来的就是同一个数组）就不再印第二遍。
   if (failure.allowed && failure.allowed.length > 0 && !failure.issues?.some((issue) => issue.allowed?.join(", ") === failure.allowed?.join(", "))) {
@@ -287,6 +289,7 @@ export function safeLaneFailure(input: LaneToolFailureShape): LaneToolFailureSha
     ...(allowed?.length ? { allowed } : {}),
     ...(useInstead ? { useInstead } : {}),
     ...(input.example !== undefined ? { example: input.example } : {}),
+    ...(input.now ? { now: input.now } : {}),
     ...(toolField(input.reason) ? { reason: input.reason } : {}),
     ...(input.recoveryAction ? { recoveryAction: input.recoveryAction } : {}),
     ...(input.targetSurface ? { targetSurface: input.targetSurface } : {}),

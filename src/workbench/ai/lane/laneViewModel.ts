@@ -407,6 +407,7 @@ export function laneViewModel(
       const baseReceipt = receiptFor(part, labels, false)
       const { summary: _summary, ...withoutSummary } = baseReceipt
       const text = laneToolTextOf(toolCall)
+      const undone = meta?.nextAction?.undone
       let failureEnvelope = isError ? meta?.failure : undefined
       let failure = isError ? labels.toolFailure(text, meta?.failure) : undefined
       if (isError && !meta?.failure && !failure) {
@@ -431,6 +432,7 @@ export function laneViewModel(
             : { ...withoutSummary, status: 'output-denied' }
           : { ...(isError ? withoutSummary : baseReceipt), status: settledStatus(isError, false),
             ...(failure ? { summary: redactResidentSensitiveText(failure) } : {}),
+            ...(undone ? { summary: labels.toolSummary(toolName, { undone }) } : {}),
             ...(failureEnvelope ? { failure: failureEnvelope } : {}),
             ...(!isError && toolCall.toolCallId === undoableToolCallId
               && capabilitySupportsUndo(resolveModelToolCapabilityId(toolName, args) ?? toolName, args) ? { undoable: true } : {}),

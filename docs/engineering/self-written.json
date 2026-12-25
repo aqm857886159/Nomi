@@ -79,6 +79,10 @@
       "reason": "制作流程 ProductionRun：按镜头花钱的持久编排——调度、暂停收尾、返工与续拍、预算账本，Nomi 独有"
     },
     {
+      "path": "electron/productionRun/nodesOnTimeline.ts",
+      "reason": "哪些画布镜头已经排上时间轴：读我们自己存盘的项目，给外部助手说「下一步排哪几镜」用，Nomi 独有"
+    },
+    {
       "path": "electron/productionRun/paidSubmissionReceipt.ts",
       "reason": "制作流程 ProductionRun：按镜头花钱的持久编排——调度、暂停收尾、返工与续拍、预算账本，Nomi 独有"
     },
@@ -7322,6 +7326,7 @@
         "electron/agentLane/laneDesktopTools.ts",
         "electron/agentLane/laneExtendedTools.ts",
         "electron/agentLane/laneExtendedDesktopPorts.ts",
+        "electron/agentLane/laneEditMemory.ts",
         "electron/agentLane/laneNativeAssembly.mts",
         "electron/agentLane/laneNativeDesktop.mts"
       ],
@@ -9189,6 +9194,7 @@
       "reviewBy": "2027-01-19",
       "paths": [
         "electron/shared/timeline/timelineOperations.ts",
+        "electron/shared/timeline/timelineTools.ts",
         "src/workbench/timeline/composition.ts",
         "src/workbench/timeline/kernel/timelineClips.ts",
         "src/workbench/timeline/kernel/timelineFollow.ts",

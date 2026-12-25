@@ -491,7 +491,7 @@ describe('跟着镜头走：随机操作', () => {
         const videos = laneOf(before, 'video')
         const shotNow = now.get(shot.id)
         const longer = operation.kind === 'trim' && operation.ripple ? shotNow!.endFrame - shotNow!.startFrame - shot.endFrame + shot.startFrame : 0
-        const fromTail = operation.kind === 'trim' && (operation.edge === 'right' || shot.type === 'image')
+        const fromTail = operation.kind === 'trim' && (!('edge' in operation) || operation.edge === 'right' || shot.type === 'image')
         /** 铺底该落在哪一帧：真正空出来的一帧一帧数，插入和 ripple 从变化处（含）起整体挪，片头那段不动。 */
         const landing = (start: number): number => {
           if (longer < 0) return start - bareFrames({ startFrame: fromTail ? shot.endFrame + longer : shot.startFrame, endFrame: Math.min(start, fromTail ? shot.endFrame : shot.startFrame - longer) }, shots.filter((other) => other !== shot))

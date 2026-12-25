@@ -1,5 +1,6 @@
 import { safeTransportFailure, throwInputInvalid } from "./transportFailure";
 import { CAPABILITY_TRANSPORT_PUBLIC_ERROR_CODES } from "../shared/surfacePortBinding";
+import { namesAField } from "../shared/agentCapabilities/capabilityErrorProjection";
 import { TIMELINE_REFUSAL_CODES } from "../shared/timeline/timelineOperations";
 import type { RuntimeToolCall, RuntimeToolDecision } from "../shared/agentCapabilities/transportContracts";
 import {
@@ -139,8 +140,7 @@ export function createPiTimelineWriteTransportAdapter(input: Readonly<{
           const code = typeof result.code === "string" && PUBLIC_FAILURE_CODES.has(result.code)
             ? result.code
             : diagCode ?? "capability_execution_failed";
-          // 点名到第几个操作的，句子里已经说全了，不再列一行「哪个字段不对」。
-          const issues = diagnostics.filter((diag) => diag.operationIndex === undefined).slice(0, 8).map((diag) => ({
+          const issues = diagnostics.filter(namesAField).slice(0, 8).map((diag) => ({
             path: diag.path || "(root)",
             kind: "invalid" as const,
             note: `${diag.code}: ${diag.message}`,
