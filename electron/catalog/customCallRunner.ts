@@ -360,7 +360,10 @@ export async function runCustomCallScript(input: {
       },
       redact,
     });
-    if (hasPendingWrite(transcript)) throw new Error(desktopT("customCall.mayBeBilled"));
+    // 一笔写都没等到回话就交出的图，不可能出自这次提交。已经有回话的照收：收尾的删除没等，不能把到手的图扔掉。
+    if (hasPendingWrite(transcript) && !transcript.some(entry => entry.status === "ok" && isScriptWrite(entry.method))) {
+      throw new Error(desktopT("customCall.mayBeBilled"));
+    }
     // 文本先看：文本模型 return { text } 不产出资产，走 assets 那条会被当成 URL 去下载。
     const text = collectCustomCallText(raw);
     if (text) return { assets: [], text, transcript };

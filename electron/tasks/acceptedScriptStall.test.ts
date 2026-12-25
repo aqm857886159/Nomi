@@ -14,7 +14,7 @@ vi.mock("../catalog/customCallSandbox", async (original) => {
 import { CANVAS_TEST_PROJECT, canvasTestRequest, setupCanvasShots } from "../capabilityCore/canvasShotTestUtils";
 import type { CanvasTaskResult, CanvasTransport } from "../capabilityCore/canvasTransportProvider";
 import { resetSpendFixture } from "../capabilityCore/agentPanelSpendConfirmTestUtils";
-import { runCustomCallTask } from "../catalog/customCallDispatch";
+import { runCustomCallTask, type CustomCallDispatchInput } from "../catalog/customCallDispatch";
 import { checkpointPaidResponse } from "../productionRun/paidSubmissionReceipt";
 import { canvasRunIdFor } from "../productionRun/canvasShotRunIndex";
 import * as proxy from "../systemProxy";
@@ -80,13 +80,14 @@ const poll = (fx: ReturnType<typeof setupCanvasShots>) =>
   fx.runs.poll({ projectId: CANVAS_TEST_PROJECT, runRecordId: "rr-1", senderId: 7 });
 
 describe("脚本收到回话后停不下来", () => {
-  function scriptSubmission(origin: string, script: string) {
+  const unreachable = async (): Promise<never> => { throw new Error("unreachable"); };
+  function scriptSubmission(origin: string, script: string, localize: CustomCallDispatchInput["localizeTaskAsset"] = unreachable) {
     const connectionToVendor = transport(async (payload, options) => {
       await options?.beforeSend?.();
       return await runCustomCallTask({
         ...connection(origin), apiKey: "", customConfig: {}, script, taskKind: "text_to_image", kind: "text_to_image", wantedKind: "image",
         request: payload.request as TaskRequest, projectId: CANVAS_TEST_PROJECT, nodeId: "node-1", grantId: "g", taskId: "task-stall",
-        spendGate: (async () => undefined) as never, localizeTaskAsset: (async () => { throw new Error("unreachable"); }) as never,
+        spendGate: (async () => undefined) as never, localizeTaskAsset: localize,
       }) as CanvasTaskResult;
     });
     const fx = setupCanvasShots({ transport: connectionToVendor });
@@ -140,6 +141,17 @@ describe("脚本收到回话后停不下来", () => {
     if (delay) expect(route).toHaveBeenCalled();
     expect(stand.seen).toEqual(atEnd);
     expect(stand.seen.length).toBeLessThanOrEqual(1);
+  }, 30_000);
+
+  it("脚本收场：图已到手，收尾的删除没等，照样收图，不说可能计费", async () => {
+    const stand = await loopback({ url: "https://cdn.example/a.png" });
+    const localize = vi.fn(async (_project: string, url: string) => ({ type: "image" as const, url }));
+    const { fx } = scriptSubmission(stand.origin,
+      "const r = await http.post('/generate', { prompt }); http.post('/cleanup', {}); return { url: r.url }", localize);
+    await fx.submit(scope.nodeId, "rr-1");
+    expect(localize).toHaveBeenCalledWith(CANVAS_TEST_PROJECT, "https://cdn.example/a.png", "image", "node-1", expect.anything());
+    expect(jobOf(fx).status).not.toBe("submission_unknown");
+    expect(jobOf(fx).errorCode).not.toBe("script_writes_unconfirmed");
   }, 30_000);
 
   it("脚本收场：提交成功，查进度 404 不等于拒单", async () => {
