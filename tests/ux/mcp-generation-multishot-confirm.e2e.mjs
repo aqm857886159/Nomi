@@ -151,7 +151,9 @@ try {
   // 审批卡永不因空闲超时（2026-09-11 拍板）：卡上没有倒计时条，放着不动也不会替用户答。
   // 判据分两条——DOM 上没有那个条（结构），停 2s 之后卡还在等（行为）。只断结构会漏掉
   // 「条不渲染但计时器照跑，到点自己 resolve(false)」那种看不见的自动决定。
-  check(await card.locator('[data-production-countdown]').count() === 0, '卡上没有倒计时条')
+  await expectAbsent(card.locator('[data-production-countdown]'), {
+    provenBy: await proveProbe(footer, '审批卡的费用和确认按钮已挂载'), message: '卡上没有倒计时条',
+  })
   await win.waitForTimeout(2000)
   check(await expect(card).toHaveCount(1).then(() => true, () => false), '静置 2s 之后卡还在等人答（没有到点自动决定）')
   check(!(await footer.innerText()).includes('自动'), 'footer 不说任何「自动」')

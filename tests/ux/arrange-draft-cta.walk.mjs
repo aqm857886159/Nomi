@@ -4,7 +4,7 @@
 // 零模型额度：隔离临时资料，仓库里的测试素材，屏外窗口。
 // 用法：pnpm run build && node tests/ux/arrange-draft-cta.walk.mjs [--out <截图目录>]
 //   环境：NOMI_WALK_LOCALE=zh-CN|en  NOMI_WALK_SCHEME=light|dark
-import { clickOrFail, DEFAULT_TIMEOUT_MS, expect, expectVisible } from './_assert.mjs'
+import { clickOrFail, DEFAULT_TIMEOUT_MS, expect, expectAbsent, expectVisible, proveProbe } from './_assert.mjs'
 import { carryToLane } from './_carryToLane.mjs'
 import { longTimeline } from './_longTimeline.mjs'
 import { switchWorkspace } from './_shell.mjs'
@@ -52,6 +52,11 @@ try {
 
   console.log('\n【有出片的镜头】')
   await until(`一颗「${arrange}」，下面说也能从左边拖；字都在框里`, now, ready(text('timelineEditor.empty.dragFromLeft')))
+  const arrangeButton = panel.getByRole('button', { name: arrange, exact: true })
+  await expectAbsent(win.locator('[data-testid="timeline-arrange-cta"]'), {
+    provenBy: await proveProbe(arrangeButton, arrange),
+    message: '已退场的 timeline-arrange-cta 横幅又出现了',
+  })
   await until('没有东西可动的工具都是灰的', now, ({ dead }) => (dead === 'undo redo split delete zoom-out zoom-in fit' ? [] : [dead]))
   await win.mouse.move(5, 5)
   await snapTo(win, '50-empty-ready')
@@ -83,7 +88,7 @@ try {
 
   console.log('\n【点一下排好】')
   await switchWorkspace(win, 'preview', '回预览页')
-  await clickOrFail(panel.getByRole('button', { name: arrange, exact: true }), arrange)
+  await clickOrFail(arrangeButton, arrange)
   await until(`${SHOTS} 段按镜号首尾相接`, saved, (clips) => (clips.length === SHOTS && clips.every((clip, index) => clip.sourceNodeId === `node-${index + 1}` && clip.startFrame === (index ? clips[index - 1].endFrame : 0)) ? [] : [JSON.stringify(clips.map(({ sourceNodeId, startFrame, endFrame }) => [sourceNodeId, startFrame, endFrame]))]))
   await until('排好以后，指针那条竖线照常跟着', now, ({ ghost }) => (ghost ? [] : ['没有竖线']))
   await until('提示让位给片段，每段都写着镜号', async () => [await now(), await panel.locator('[data-clip-layer="head"]').allInnerTexts()], ([{ state, clips }, names]) => (state === '' && clips.length === SHOTS && names.every((name) => name.trim()) ? [] : [`${state} ${names.join('|')}`]))

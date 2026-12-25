@@ -189,7 +189,11 @@ try {
   await toolbar.locator('[data-overflow-trigger]').click()
   for (const action of ['code', 'horizontal-rule', 'table']) {
     await expectVisible(win.locator(`[data-menu-item="${action}"]`), `更多格式缺少 ${action}`)
-    record(`更多格式·${action}`, await toolbar.locator(`[data-rich-text-action="${action}"]`).count() === 0, '仅在菜单中提供')
+    await expectAbsent(toolbar.locator(`[data-rich-text-action="${action}"]`), {
+      provenBy: await proveProbe(win.locator(`[data-menu-item="${action}"]`), `更多格式菜单中有 ${action}`),
+      message: `${action} 仅在菜单中提供`,
+    })
+    record(`更多格式·${action}`, await toolbar.isVisible(), '仅在菜单中提供')
   }
   const taskSelector = '[data-rich-text-action="task-list"]:visible, [data-menu-item="task-list"]'
   await expectVisible(win.locator(taskSelector), '待办列表格式不可达')

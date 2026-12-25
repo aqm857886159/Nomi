@@ -128,8 +128,11 @@ async function openTaskPanel(win) {
 }
 
 async function closeTaskPanel(win) {
+  const panelProof = await proveProbe(win.locator(PANEL), '任务面板已展开')
   await win.keyboard.press('Escape')
-  await expect(win.locator(PANEL)).toHaveCount(0)
+  await expectAbsent(win.locator(PANEL), {
+    provenBy: panelProof, message: 'Escape 关闭任务面板',
+  })
 }
 
 async function switchToEnglish(win) {
