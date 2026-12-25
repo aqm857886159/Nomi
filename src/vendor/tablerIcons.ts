@@ -38,6 +38,8 @@ export { default as IconBlockquote } from '@tabler/icons-react/dist/esm/icons/Ic
 export { default as IconBold } from '@tabler/icons-react/dist/esm/icons/IconBold.mjs'
 export { default as IconBooks } from '@tabler/icons-react/dist/esm/icons/IconBooks.mjs'
 export { default as IconBox } from '@tabler/icons-react/dist/esm/icons/IconBox.mjs'
+export { default as IconBoxAlignLeft } from '@tabler/icons-react/dist/esm/icons/IconBoxAlignLeft.mjs'
+export { default as IconBoxAlignRight } from '@tabler/icons-react/dist/esm/icons/IconBoxAlignRight.mjs'
 export { default as IconBoxMultiple } from '@tabler/icons-react/dist/esm/icons/IconBoxMultiple.mjs'
 export { default as IconBrain } from '@tabler/icons-react/dist/esm/icons/IconBrain.mjs'
 export { default as IconBrandGithub } from '@tabler/icons-react/dist/esm/icons/IconBrandGithub.mjs'

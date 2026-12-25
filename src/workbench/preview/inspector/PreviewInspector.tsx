@@ -157,7 +157,6 @@ export default function PreviewInspector({ timeline, collapsed, onExpand, onColl
   const aspectRatio = useWorkbenchStore(selectCompositionAspectRatio)
   const setAspectRatio = useWorkbenchStore((state) => state.setCompositionAspect)
   const selectedIds = useWorkbenchStore((state) => state.selectedTimelineClipIds)
-  const selectedTextId = useWorkbenchStore((state) => state.selectedTextClipId)
   const setFraming = useWorkbenchStore((state) => state.setTimelineClipFraming)
   const setAudio = useWorkbenchStore((state) => state.setTimelineClipAudio)
   const exportResolution = useWorkbenchStore(selectCompositionResolution)
@@ -165,7 +164,7 @@ export default function PreviewInspector({ timeline, collapsed, onExpand, onColl
   const setCompositionResolution = useWorkbenchStore((state) => state.setCompositionResolution)
   const setCompositionQuality = useWorkbenchStore((state) => state.setCompositionQuality)
   const clip = React.useMemo(() => timeline.tracks.flatMap((track) => track.clips).find((entry) => selectedIds.includes(entry.id)) ?? null, [selectedIds, timeline])
-  const textClip = timeline.textClips.find((entry) => entry.id === selectedTextId) ?? null
+  const textClip = clip ? null : timeline.textClips.find((entry) => selectedIds.includes(entry.id)) ?? null
   const objectType: 'video' | 'image' | 'audio' | 'text' | null = textClip ? 'text' : clip ? clip.type : null
   const framing = resolveClipFraming(clip ?? undefined)
   const audio = resolveClipAudio(clip?.audio, clip ? clip.endFrame - clip.startFrame : 0)

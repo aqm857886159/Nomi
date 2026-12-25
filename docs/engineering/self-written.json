@@ -9251,6 +9251,7 @@
         "src/workbench/timeline/kernel/timelineKernel.ts",
         "src/workbench/timeline/kernel/timelineOperationRules.ts",
         "src/workbench/timeline/kernel/timelineOrder.ts",
+        "src/workbench/timeline/kernel/timelinePaste.ts",
         "src/workbench/timeline/kernel/timelineReading.ts",
         "src/workbench/timeline/kernel/timelineSavedForm.ts",
         "src/workbench/timeline/kernel/timelineShown.ts",
@@ -9282,6 +9283,8 @@
         "src/workbench/timeline/TimelineClip.tsx",
         "src/workbench/timeline/TimelineClipLayers.tsx",
         "src/workbench/timeline/TimelineContextMenu.tsx",
+        "src/workbench/timeline/useTimelineViewport.ts",
+        "src/workbench/generationCanvas/nodes/useClipNodeShortcuts.ts",
         "src/workbench/timeline/TimelineMiniPreview.tsx",
         "src/workbench/timeline/TimelinePanel.tsx",
         "src/workbench/timeline/TimelineResizeHandle.tsx",
@@ -9349,7 +9352,8 @@
       "reviewBy": "2027-01-19",
       "paths": [
         "src/workbench/timeline/timelineClipWritesSlice.ts",
-        "src/workbench/timeline/timelineGesture.ts"
+        "src/workbench/timeline/timelineGesture.ts",
+        "src/workbench/timeline/snapping/dragSnapSwitch.ts"
       ],
       "alternativesChecked": [
         {
