@@ -62,13 +62,24 @@ export function readDraftPlans(projectDir) {
   return { runs: [...independent, ...current.values()], unreadable }
 }
 
-/** 画布概况：节点 id / 种类 / 标题 / 提示词 / meta 键名。只做人读的证据，不进判分。 */
+/** Only save identities and directed edges, never node metadata values or media URLs.
+ * Called directly in the test window so a still-pending project save cannot hide the last edit. */
+export function canvasSummary(canvas = window.__nomiCanvasStore.getState()) {
+  const nodes = Array.isArray(canvas?.nodes) ? canvas.nodes : []
+  const edges = Array.isArray(canvas?.edges) ? canvas.edges : []
+  return {
+    nodes: nodes.map(({ id, kind, title, prompt, status, meta }) => ({
+      id, kind, title, prompt, status, metaKeys: Object.keys(meta ?? {}),
+      runId: meta?.productionRunId, shotId: meta?.productionShotId,
+    })),
+    edges: edges.map(({ source, target, mode }) => ({ source, target, mode })),
+  }
+}
+
+/** Disk evidence for failed walks where the window is gone. */
 export function readCanvasSummary(projectDir) {
   const file = path.join(projectDir, '.nomi', 'project.json')
-  if (!fs.existsSync(file)) return { nodes: [] }
-  const payload = JSON.parse(fs.readFileSync(file, 'utf8'))?.payload
-  const nodes = Array.isArray(payload?.generationCanvas?.nodes) ? payload.generationCanvas.nodes : []
-  return { nodes: nodes.map((node) => ({ id: node.id, kind: node.kind, title: node.title, prompt: node.prompt, status: node.status, metaKeys: Object.keys(node.meta ?? {}) })) }
+  return canvasSummary(fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8'))?.payload?.generationCanvas ?? {} : {})
 }
 
 /** 只认本轮最后一次工具回执之后的助手正文。 */

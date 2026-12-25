@@ -48,7 +48,7 @@ import { createAgentRuntimeFixture, FIXTURE_TEXT_MODEL, FIXTURE_VENDOR, measured
 import { draftFixture, draftProbes, imageStart, requireDraftEdits, seedDraftFixture } from './agent-param-eval-fixtures.mjs'
 import { createCardDriver } from './agent-param-eval-cards.mjs'
 import { openStoryboardEditor } from './_creationResourceTree.mjs'
-import { readDraftPlans, lastAssistantText, taskTrajectory, readCanvasSummary, readRunJsons } from './agent-param-eval-collect.mjs'
+import { readDraftPlans, lastAssistantText, taskTrajectory, canvasSummary, readCanvasSummary, readRunJsons } from './agent-param-eval-collect.mjs'
 import { formatSummary, judgeTask, planShotsFromRuns, summarize } from './agent-param-eval-judge.mjs'
 import {
   STORYBOARD_PANEL, CANVAS_PANEL, COMPOSER_INPUT, COMPOSER_MODEL, COMPOSER_SEND, DOCUMENT, MODEL_POPOVER, createRuntimeWalk, expandResidentPanel,
@@ -170,6 +170,7 @@ try {
     await paid.lockToAuthorizedModels(win)
   }
   await dismissSplashIfPresent(win)
+  await win.evaluate(() => window.localStorage.setItem('__nomiE2E', '1'))
   if (DRY_RUN) await lockSpendToModels(win, evaluationMedia)
   report.catalog = await inspectEvaluationCatalog(app)
   persist()
@@ -340,11 +341,12 @@ try {
       const finalText = lastAssistantText(projectDir)
       const calls = readAlignedCalls(projectDir).slice(preludeCalls)
       const shotsAfter = shotsOf(projectDir)
-      const judged = judgeTask({ task, calls, finalText, shotsBefore, shotsAfter, cardsAnswered: turn.cardsAnswered, timedOut: turn.timedOut })
+      const canvas = task.expect?.revision === 'links' ? await win.evaluate(canvasSummary) : readCanvasSummary(projectDir)
+      const judged = judgeTask({ task, calls, finalText, shotsBefore, shotsAfter, canvas, cardsAnswered: turn.cardsAnswered, timedOut: turn.timedOut })
       results.push(judged)
       row.judged = judged
       row.ms = Date.now() - started
-      writeOutcome(task, projectDir, { turns: [turn], finalText, shotsBefore, shotsAfter, judged, preludeCalls })
+      writeOutcome(task, projectDir, { turns: [turn], finalText, shotsBefore, shotsAfter, judged, preludeCalls, canvas })
       if (DRY_RUN || REHEARSAL) console.log(`${task.id} probe OK | saved edits=${row.editedDrafts ?? 0}`)
       else console.log(`${task.id} ${judged.passed ? 'PASS' : 'FAIL'} calls=[${judged.calls.join(',')}] retries=${judged.retries}${judged.failed.length ? ` failed=${judged.failed.join(' | ')}` : ''}`)
     } catch (error) {
@@ -372,7 +374,7 @@ try {
     const { runs, unreadable } = readRunJsons(projectDir)
     fs.writeFileSync(path.join(outputDir, `${task.id}.outcome.json`), JSON.stringify({
       id: task.id, say: task.say, ...extra,
-      runs: runs.map((item) => item.run ?? item), unreadableRuns: unreadable, canvas: readCanvasSummary(projectDir),
+      runs: runs.map((item) => item.run ?? item), unreadableRuns: unreadable, canvas: extra.canvas ?? readCanvasSummary(projectDir),
     }, null, 2))
   }
 
