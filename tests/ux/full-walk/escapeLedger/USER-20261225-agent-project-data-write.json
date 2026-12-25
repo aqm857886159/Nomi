@@ -15,7 +15,7 @@
   ],
   "useCases": [],
   "fullWalkJourneys": [],
-  "status": "reviewed",
+  "status": "fixed",
   "manualReview": "reviewed",
   "evidence": [
     "docs/engineering/direction-checks/2026-12-25-agent-keeps-out-of-project-file.md",
@@ -31,5 +31,6 @@
     "kind": "matrix",
     "file": "tests/agent-runtime/lane-coding-tools.test.mts"
   },
-  "notes": "开 PR 拿到真实编号后将 status 转为 fixed 并填入 fixedInPr。"
+  "notes": "开 PR 拿到真实编号后将 status 转为 fixed 并填入 fixedInPr。",
+  "fixedInPr": 2358
 }
