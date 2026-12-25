@@ -7,12 +7,12 @@
   "fact_kind": "rule",
   "migration_status": "converged",
   "owner": {
-    "path": "src/workbench/timeline/kernel/timelineOperationRules.ts",
+    "path": "src/workbench/timeline/kernel/timelineOrder.ts",
     "symbol": "insertInOrder"
   },
   "write_api": [
     {
-      "path": "src/workbench/timeline/kernel/timelineOperationRules.ts",
+      "path": "src/workbench/timeline/kernel/timelineOrder.ts",
       "symbol": "insertInOrder"
     }
   ],

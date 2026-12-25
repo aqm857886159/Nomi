@@ -23,3 +23,16 @@ export function undoableLaneToolCallId(
   return toolPart?.kind === 'tool' && toolPart.toolCall.status === 'completed'
     ? matched : undefined
 }
+
+/** 哪一次工具调用拿的是哪张写入凭据（宿主记在转录里的那一条）。时间轴的回执按它对上撤销历史里的那一步。 */
+export function laneReceiptProposalIds(parts: readonly LanePart[]): ReadonlyMap<string, string> {
+  const ids = new Map<string, string>()
+  for (const part of parts) {
+    if (part.kind !== 'host-note' || part.noteType !== LANE_RECEIPT_AUTHORITY_NOTE) continue
+    try {
+      const note = parseLaneReceiptAuthority(part.data)
+      if (note.toolCallId) ids.set(note.toolCallId, note.receiptProposalId)
+    } catch { /* 一条读不出的旧记录只让它自己那一行没有按钮 */ }
+  }
+  return ids
+}

@@ -263,6 +263,7 @@ const MCP_HINT_CLASSES = {
   generation_input_invalid: 'user',
   asset_not_localized: 'user',
   capability_input_invalid: 'user',
+  media_not_found: 'user',
   renderer_or_provider_unknown: 'unknown',
 } as const
 

@@ -42,6 +42,7 @@ test('构建路径只读已提交数据，不调 git 标签、不读 NOMI_SITE_R
   for (const rel of [
     'scripts/site/released-version.mjs',
     'scripts/marketing/content.mjs',
+    'scripts/marketing/contentShared.mjs',
     'scripts/site/export-site-data.mts',
     'scripts/marketing/changelog-page.mjs',
     'scripts/build-marketing-docs.mjs',
@@ -100,15 +101,17 @@ test('下载页只随发版标签更新版本号、两种 Mac 安装包要求和
   const render = () => execFileSync(process.execPath, ['--input-type=module', '-e', `
     import { shared } from './scripts/marketing/content.mjs'
     import { renderQuickstart } from './scripts/marketing/template.mjs'
-    for (const locale of ['zh-CN', 'en']) console.log(renderQuickstart(locale, shared))
+    for (const locale of ['zh-CN', 'en', 'ja']) console.log(renderQuickstart(locale, shared))
   `], { cwd, encoding: 'utf8' })
 
   tag('0.25.1', '43.4.1')
   git('tag', 'v0.26.0-rc.1')
   refreshSiteReleases({ cwd })
   const first = render()
-  assert.equal(first.match(/"softwareVersion":"0\.25\.1"/g)?.length, 2)
-  assert.equal(first.match(/macOS 12\+/g)?.length, 12) // 双语 ×（快速上手、弹窗、无 JS）× 两种芯片
+  assert.equal(first.match(/"softwareVersion":"0\.25\.1"/g)?.length, 3)
+  assert.equal(first.match(/macOS 12\+/g)?.length, 12) // 中英 ×（快速上手、弹窗、无 JS）× 两种芯片
+  assert.equal(first.match(/macOS 12以降/g)?.length, 6)
+  assert.match(first, /macOS 12では「システム環境設定」→「セキュリティとプライバシー」→「一般」/)
   assert.match(first, /macOS 12 在“系统偏好设置” → “安全性与隐私” → “通用”里/)
   assert.match(first, /on macOS 12: System Preferences → Security &amp; Privacy → General/)
   manifest('0.25.1', '45.8.1')
@@ -120,8 +123,10 @@ test('下载页只随发版标签更新版本号、两种 Mac 安装包要求和
   manifest('0.27.0', '43.4.1')
   refreshSiteReleases({ cwd })
   const second = render()
-  assert.equal(second.match(/"softwareVersion":"0\.26\.0"/g)?.length, 2)
+  assert.equal(second.match(/"softwareVersion":"0\.26\.0"/g)?.length, 3)
   assert.equal(second.match(/macOS 13\+/g)?.length, 12)
+  assert.equal(second.match(/macOS 13以降/g)?.length, 6)
+  assert.ok(!second.includes('システム環境設定') && second.includes('このまま開く'))
   assert.ok(!second.includes('macOS 12') && !second.includes('系统偏好设置') && !second.includes('System Preferences'))
   assert.ok(second.includes('仍要打开') && second.includes('Open Anyway'))
   const data = JSON.parse(fs.readFileSync(dataFile, 'utf8'))

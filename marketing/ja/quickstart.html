@@ -1,0 +1,485 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Nomiの使い方 | インストールから最初のカットまで</title>
+<meta name="description" content="Nomiをインストールしてモデルを接続し、つくりたい映像を伝えてMP4に書き出すまでの4ステップ。人物の顔をそろえるコツや、生成できないときの確認方法も紹介します。" />
+<meta name="robots" content="index,follow,max-image-preview:large" />
+<meta name="theme-color" content="#0b0b0c" />
+<link rel="canonical" href="https://nomiaqm.com/ja/quickstart" />
+<link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/quickstart" />
+<link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/quickstart" />
+<link rel="alternate" hreflang="ja" href="https://nomiaqm.com/ja/quickstart" />
+<link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/quickstart" />
+<meta property="og:type" content="website" />
+<meta property="og:site_name" content="Nomi" />
+<meta property="og:locale" content="ja_JP" />
+<meta property="og:title" content="Nomiの使い方 | インストールから最初のカットまで" />
+<meta property="og:description" content="Nomiをインストールしてモデルを接続し、つくりたい映像を伝えてMP4に書き出すまでの4ステップ。人物の顔をそろえるコツや、生成できないときの確認方法も紹介します。" />
+<meta property="og:url" content="https://nomiaqm.com/ja/quickstart" />
+<meta property="og:image" content="https://nomiaqm.com/assets/social-preview-en.jpg" />
+<meta property="og:image:alt" content="Nomiの使い方" />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content="Nomiの使い方 | インストールから最初のカットまで" />
+<meta name="twitter:description" content="Nomiをインストールしてモデルを接続し、つくりたい映像を伝えてMP4に書き出すまでの4ステップ。人物の顔をそろえるコツや、生成できないときの確認方法も紹介します。" />
+<meta name="twitter:image" content="https://nomiaqm.com/assets/social-preview-en.jpg" />
+<meta name="twitter:image:alt" content="Nomiの使い方" />
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://nomiaqm.com/#website","name":"Nomi","url":"https://nomiaqm.com/","inLanguage":["zh-CN","en","ja"],"publisher":{"@id":"https://nomiaqm.com/#organization"}},{"@type":"Organization","@id":"https://nomiaqm.com/#organization","name":"Nomi","url":"https://nomiaqm.com/","logo":"https://nomiaqm.com/assets/nomi-logo.svg","sameAs":["https://github.com/aqm857886159/Nomi","https://atomgit.com/aqm857886159/Nomi","https://x.com/sdf297417627618"]},{"@type":"WebPage","@id":"https://nomiaqm.com/ja/quickstart","url":"https://nomiaqm.com/ja/quickstart","name":"Nomiの使い方 | インストールから最初のカットまで","description":"Nomiをインストールしてモデルを接続し、つくりたい映像を伝えてMP4に書き出すまでの4ステップ。人物の顔をそろえるコツや、生成できないときの確認方法も紹介します。","inLanguage":"ja","isPartOf":{"@id":"https://nomiaqm.com/#website"},"about":{"@id":"https://nomiaqm.com/#application"},"primaryImageOfPage":{"@type":"ImageObject","contentUrl":"https://nomiaqm.com/assets/social-preview-en.jpg"}},{"@type":"SoftwareApplication","@id":"https://nomiaqm.com/#application","name":"Nomi","applicationCategory":"MultimediaApplication","operatingSystem":"macOS, Windows","codeRepository":"https://github.com/aqm857886159/Nomi","license":"https://www.gnu.org/licenses/agpl-3.0.html","url":"https://nomiaqm.com/","softwareVersion":"0.25.1","downloadUrl":"https://github.com/aqm857886159/Nomi/releases/latest","description":"脚本から絵コンテ、カットの生成、MP4の書き出しまで、Nomiひとつで。手持ちのAPIキーやローカルのComfyUIを使えて、生成前にカットごとの概算料金も確認できます。","screenshot":"https://nomiaqm.com/assets/promo-0.22/still-agent.jpg","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@id":"https://nomiaqm.com/#organization"},"publisher":{"@id":"https://nomiaqm.com/#organization"}},{"@type":"FAQPage","@id":"https://nomiaqm.com/ja/quickstart#faq","mainEntity":[{"@type":"Question","name":"料金はいくらですか？","acceptedAnswer":{"@type":"Answer","text":"Nomi本体は無料です。生成料金は接続先に直接支払います。ModelScopeなどの無料枠や手元のComfyUIも使えます。"}},{"@type":"Question","name":"高性能なGPUは必要ですか？","acceptedAnswer":{"@type":"Answer","text":"クラウドAPIを使う場合は一般的なノートパソコンで十分です。GPUをお持ちなら、ローカルのComfyUIで生成することもできます。"}},{"@type":"Question","name":"素材はアップロードされますか？","acceptedAnswer":{"@type":"Answer","text":"プロジェクトは手元に保存されます。外部モデルを呼び出すときは、その生成に必要な素材や指示が接続先に送られます。"}},{"@type":"Question","name":"仕上げまでエージェントに任せられますか？","acceptedAnswer":{"@type":"Answer","text":"人物やキーフレーム、動画の生成からタイムラインへの配置まで頼めます。最後の書き出しは自分で行います。途中で確認が入ったら内容を読んで返答してください。"}}]}]}</script>
+<link rel="icon" type="image/svg+xml" href="/assets/nomi-logo.svg" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+JP:wght@700&amp;display=swap&amp;text=AINPimo%E3%80%81%E3%80%82%E3%81%82%E3%81%84%E3%81%88%E3%81%8B%E3%81%8D%E3%81%8F%E3%81%90%E3%81%93%E3%81%95%E3%81%99%E3%81%9F%E3%81%A0%E3%81%A3%E3%81%A4%E3%81%A6%E3%81%A7%E3%81%A8%E3%81%AA%E3%81%AB%E3%81%AE%E3%81%AF%E3%81%B3%E3%81%BE%E3%82%88%E3%82%89%E3%82%8A%E3%82%8B%E3%82%92%E3%82%93%E3%82%A4%E3%82%A6%E3%82%AB%E3%82%AD%E3%82%AF%E3%82%B3%E3%82%BD%E3%83%80%E3%83%83%E3%83%86%E3%83%87%E3%83%88%E3%83%89%E3%83%91%E3%83%A2%E3%83%AB%E3%83%AD%E3%83%B3%E3%83%BC%E4%BC%9D%E5%83%8F%E5%87%BA%E5%88%9D%E5%90%88%E5%95%8F%E5%9B%B0%E6%95%B4%E6%98%A0%E6%9B%B8%E6%9C%80%E6%AC%A1%E7%89%88%E7%95%AA%E8%A9%A6%E8%B3%AA%E9%81%B8%E9%A0%86" media="print" onload="this.media='all'" />
+<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+JP:wght@700&amp;display=swap&amp;text=AINPimo%E3%80%81%E3%80%82%E3%81%82%E3%81%84%E3%81%88%E3%81%8B%E3%81%8D%E3%81%8F%E3%81%90%E3%81%93%E3%81%95%E3%81%99%E3%81%9F%E3%81%A0%E3%81%A3%E3%81%A4%E3%81%A6%E3%81%A7%E3%81%A8%E3%81%AA%E3%81%AB%E3%81%AE%E3%81%AF%E3%81%B3%E3%81%BE%E3%82%88%E3%82%89%E3%82%8A%E3%82%8B%E3%82%92%E3%82%93%E3%82%A4%E3%82%A6%E3%82%AB%E3%82%AD%E3%82%AF%E3%82%B3%E3%82%BD%E3%83%80%E3%83%83%E3%83%86%E3%83%87%E3%83%88%E3%83%89%E3%83%91%E3%83%A2%E3%83%AB%E3%83%AD%E3%83%B3%E3%83%BC%E4%BC%9D%E5%83%8F%E5%87%BA%E5%88%9D%E5%90%88%E5%95%8F%E5%9B%B0%E6%95%B4%E6%98%A0%E6%9B%B8%E6%9C%80%E6%AC%A1%E7%89%88%E7%95%AA%E8%A9%A6%E8%B3%AA%E9%81%B8%E9%A0%86" /></noscript>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" media="print" onload="this.media='all'" />
+<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" /></noscript>
+<style>
+:root {
+  --ground: #0b0b0c;
+  --paper: #141416;
+  --ink: #f2efe8;
+  --ink-2: #b9b4aa;
+  --ink-3: #8e897f;
+  --ink-4: #858076;
+  --line: #24231f;
+  --line-soft: #1e1d1a;
+  --line-strong: #3a3833;
+  --accent: #7db4ff;
+  --accent-soft: rgb(125 180 255 / 0.12);
+  --shadow-node: 0 0 0 1px var(--line);
+  --shadow-window: 0 0 0 1px var(--line), 0 30px 90px rgb(0 0 0 / 0.6);
+  --font-serif: "Noto Serif SC", "Noto Serif SC Fallback", "Songti SC", "STSong", "SimSun", serif;
+  --font-ui: "Inter", "Inter Fallback", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --radius: 10px;
+  --radius-lg: 16px;
+  color-scheme: dark;
+}
+/* 字体换上之前先用本机字顶着：宋体汉字都是一个全角宽；标题里的拉丁字母走 Georgia，按 Noto Serif SC 的字宽与上下沿缩放（本机量过）；Arial 按 Inter 的字宽缩放。换字时不跳行。 */
+@font-face { font-family: "Noto Serif SC Fallback"; src: local("Songti SC Bold"), local("STSongti-SC-Bold"), local("SimSun"), local("Noto Serif CJK SC Bold"); font-weight: 700; size-adjust: 100%; }
+@font-face { font-family: "Noto Serif SC Fallback"; src: local("Georgia Bold"), local("Georgia-Bold"); font-weight: 700; size-adjust: 98.6%; ascent-override: 92%; descent-override: 25.4%; line-gap-override: 0%; unicode-range: U+0000-00FF, U+2010-2027; }
+@font-face { font-family: "Inter Fallback"; src: local("Arial"), local("Liberation Sans"); size-adjust: 105.9%; ascent-override: 91.5%; descent-override: 22.8%; line-gap-override: 0%; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body { text-wrap: balance; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
+body.modal-open { overflow: hidden; }
+a { color: inherit; }
+a:hover { color: var(--accent); }
+img, video { max-width: 100%; display: block; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 6px; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.skip-link { position: absolute; left: 16px; top: -48px; z-index: 50; background: var(--ink); color: var(--ground); padding: 8px 14px; border-radius: 8px; }
+.skip-link:focus { top: 12px; }
+.wrap { width: 100%; max-width: 1280px; margin: 0 auto; padding-inline: 32px; }
+@media (max-width: 560px) { .wrap { padding-inline: 20px; } }
+
+h1, h2, .wordmark { font-family: var(--font-serif); font-weight: 700; }
+.eyebrow { margin: 0; font-family: var(--font-mono); font-size: 13px; letter-spacing: 0.14em; color: var(--ink-3); text-transform: uppercase; }
+.display { margin: 14px 0 0; letter-spacing: -0.01em; font-size: clamp(40px, 5.4vw, 72px); line-height: 1.12; }
+.title-line { display: block; }
+.display em { font-style: normal; color: var(--accent); }
+.lede { margin: 22px 0 0; font-size: 19px; line-height: 1.7; color: var(--ink-2); max-width: 40em; }
+h2 { margin: 10px 0 0; font-size: clamp(32px, 4vw, 56px); line-height: 1.2; }
+.body { margin: 16px 0 0; color: var(--ink-2); font-size: 17px; line-height: 1.75; max-width: 34em; }
+
+.button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  font-family: var(--font-ui); font-weight: 600; font-size: 16px; line-height: 1;
+  padding: 15px 28px; border-radius: 999px; text-decoration: none; cursor: pointer; border: 1px solid transparent;
+  background: none; color: var(--ink);
+  transition: transform 140ms cubic-bezier(.2,.7,.3,1), background-color 140ms, border-color 140ms;
+}
+.button:active { transform: translateY(1px); }
+.button.primary { background: var(--ink); color: var(--ground); }
+.button.primary:hover { background: #ffffff; color: var(--ground); }
+.button.quiet { border-color: var(--line-strong); font-weight: 500; }
+.button.quiet:hover { border-color: var(--ink-3); color: var(--ink); }
+.button.small { padding: 10px 18px; font-size: 15px; }
+
+.site-header .nav { display: flex; align-items: center; gap: 28px; padding-block: 24px; }
+.wordmark { font-size: 22px; line-height: 1; text-decoration: none; color: var(--ink); flex-shrink: 0; }
+.nav-links { display: flex; gap: 28px; font-size: 15px; color: var(--ink-2); margin-left: auto; }
+.nav-links a { text-decoration: none; white-space: nowrap; }
+.nav-links a[aria-current="page"] { color: var(--ink); }
+.nav-actions { display: flex; align-items: center; gap: 16px; flex-shrink: 0; }
+.locale { font-size: 14px; color: var(--ink-3); text-decoration: none; white-space: nowrap; }
+.menu-toggle { display: none; font-family: var(--font-ui); font-size: 14px; background: none; border: 1px solid var(--line-strong); border-radius: 999px; padding: 8px 14px; color: var(--ink); cursor: pointer; }
+/* 英文导航最宽（七项），要 1060px 才放得下；以下收成「菜单」按钮，中英文用同一个断点。 */
+@media (max-width: 1060px) {
+  .menu-toggle { display: inline-flex; }
+  .site-header .nav { position: relative; gap: 12px; padding-block: 16px; }
+  .nav-actions { margin-left: auto; gap: 10px; }
+  .nav-links { display: none; position: absolute; top: 100%; left: 0; right: 0; z-index: 20; flex-direction: column; gap: 0; background: var(--ground); border-bottom: 1px solid var(--line); padding: 8px 20px 16px; }
+  .nav-links.open { display: flex; }
+  .nav-links a { padding: 10px 0; font-size: 16px; }
+}
+@media (max-width: 380px) {
+  .site-header .nav, .nav-actions { gap: 8px; }
+  .wordmark { font-size: 20px; }
+  .locale { font-size: 13px; }
+  .nav-actions .button.small { padding: 8px 10px; font-size: 13px; }
+  .menu-toggle { padding: 6px 10px; font-size: 13px; }
+}
+
+.block { padding-block: 120px; border-top: 1px solid var(--line-soft); }
+@media (max-width: 760px) { .block { padding-block: 72px; } }
+.block-head { max-width: 44rem; }
+
+.download-band { padding-block: 120px; border-top: 1px solid var(--line-soft); }
+@media (max-width: 760px) { .download-band { padding-block: 72px; } }
+.download-band-inner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 24px 40px; }
+.download-band h2 { margin: 0; font-size: clamp(28px, 3.2vw, 44px); }
+
+.footer { border-top: 1px solid var(--line-soft); padding-block: 40px 56px; font-size: 14px; color: var(--ink-3); }
+.footer .wrap { display: flex; flex-wrap: wrap; gap: 12px 28px; align-items: center; }
+.footer a { text-decoration: none; }
+.footer-links { display: flex; flex-wrap: wrap; gap: 12px 22px; }
+
+.download-options { display: grid; gap: 8px; margin-top: 14px; }
+.download-option { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper); text-decoration: none; }
+.download-option:hover { border-color: var(--line-strong); color: var(--ink); }
+.download-option strong { display: block; font-size: 15px; }
+.download-option small { display: block; color: var(--ink-3); font-size: 12px; }
+.download-option > span:last-child { color: var(--accent); font-family: var(--font-mono); font-size: 12px; white-space: nowrap; }
+.mac-install-guide { margin-top: 18px; padding: 14px 16px; border-radius: var(--radius); background: var(--paper); border: 1px solid var(--line); font-size: 14px; color: var(--ink-2); }
+.mac-install-guide p, .mac-install-guide ol { margin: 8px 0 0; }
+.mac-install-guide ol { padding-left: 20px; }
+.mac-install-command { display: block; margin-top: 8px; padding: 8px 10px; border-radius: 8px; background: var(--ground); border: 1px solid var(--line); font-family: var(--font-mono); font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.download-fallback { padding-block: 40px; }
+
+dialog { width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - 48px); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 0; background: var(--ground); color: var(--ink); box-shadow: var(--shadow-window); }
+dialog::backdrop { background: rgb(0 0 0 / 0.6); }
+.dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 18px; border-bottom: 1px solid var(--line); }
+.dialog-close { background: none; border: 0; font-size: 22px; line-height: 1; cursor: pointer; color: var(--ink-3); padding: 4px 8px; }
+.dialog-body { padding: 16px 18px 20px; overflow-y: auto; }
+.note { margin: 0; font-size: 13px; line-height: 1.6; color: var(--ink-3); }
+.note a { color: var(--ink-2); }
+
+/* 两栏只有两个外壳。.pair = 图文行：两栏内容块竖直居中对齐。.cols = 长内容并排（价格表+注意事项这类各自很长的栏）：顶对齐。图文两栏的外壳：两栏等高（外框上沿、下沿对齐），≤768px 单栏。图是界面截图时放进 .pair-panel：垫底面板撑满栏高，截图在里面居中、不裁切。 */
+.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 64px; align-items: stretch; }
+.pair.flip > :first-child { order: 2; }
+.pair > * { min-width: 0; display: flex; flex-direction: column; justify-content: center; }
+.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); gap: 40px; align-items: start; }
+.pair-panel { flex: 1; display: flex; align-items: center; justify-content: center; padding: 24px; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius-lg); }
+.pair-panel img { width: 100%; height: auto; border-radius: 10px; }
+@media (max-width: 768px) { .pair { grid-template-columns: 1fr; gap: 40px; } .pair.flip > :first-child { order: 0; } }
+
+.qs-hero { padding-block: 64px 12px; }
+.steps { list-style: none; margin: 0; padding: 0; counter-reset: step; }
+.step { counter-increment: step; padding-block: 44px; border-top: 1px solid var(--line); }
+.step-label { margin: 0; font-family: var(--font-mono); font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
+.step-label::before { content: counter(step, decimal-leading-zero) " / "; }
+.step h2 { margin-top: 8px; font-size: 26px; line-height: 1.3; }
+.step p { margin: 10px 0 0; color: var(--ink-2); }
+.qs-steps .shot { border-radius: var(--radius-lg); overflow: hidden; border: 1px solid var(--line); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5), 0 0 80px rgba(125, 180, 255, 0.08); background: var(--paper); }
+.qs-steps .shot img { width: 100%; height: auto; display: block; }
+.latest { margin: 0; font-family: var(--font-mono); font-size: 12px; color: var(--accent); }
+.faq-head { margin-top: 48px; }
+.faq { margin-top: 12px; }
+.faq details { border-top: 1px solid var(--line); padding-block: 18px; }
+.faq details:last-child { border-bottom: 1px solid var(--line); }
+.faq summary { cursor: pointer; font-weight: 600; font-size: 17px; list-style: none; display: flex; justify-content: space-between; gap: 16px; }
+.faq summary::-webkit-details-marker { display: none; }
+.faq summary::after { content: "+"; font-family: var(--font-mono); font-weight: 500; color: var(--accent); }
+.faq details[open] summary::after { content: "–"; }
+.faq p { margin: 10px 0 0; color: var(--ink-2); max-width: 44em; }
+.routes { margin-top: 16px; display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
+.route { background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 20px; scroll-margin-top: 80px; transition: border-color .16s ease; }
+.route:hover { border-color: var(--accent); }
+.route h3 { margin: 0; font-size: 17px; line-height: 1.4; }
+.route p { margin: 6px 0 0; font-size: 15px; color: var(--ink-2); }
+.route a { display: inline-block; margin-top: 10px; font-size: 14px; font-weight: 500; color: var(--accent); text-decoration: none; }
+.next-links { margin-top: 16px; display: flex; flex-wrap: wrap; gap: 10px; }
+.next-links .button { font-size: 15px; padding: 11px 20px; }
+
+@media (max-width: 480px) {
+  .site-header .nav, .nav-actions { gap: 8px; }
+  .wordmark { font-size: 20px; }
+  .locale { font-size: 13px; }
+  .nav-actions .button.small { padding: 8px 10px; font-size: 13px; }
+  .menu-toggle { padding: 6px 10px; font-size: 13px; }
+}
+@media (max-width: 360px) {
+  .site-header .nav { padding-inline: 10px; }
+  .site-header .nav, .nav-actions { gap: 5px; }
+  .nav-actions .button.small, .menu-toggle { padding-inline: 7px; }
+}
+
+:root {
+  --font-serif: "Noto Serif JP", "Hiragino Mincho ProN", "Yu Mincho", serif;
+  --font-ui: Inter, "Hiragino Sans", "Yu Gothic", system-ui, sans-serif;
+}
+</style>
+</head>
+<body class="page-quickstart">
+<a class="skip-link" href="#main">本文へ移動</a>
+<header class="site-header" data-board="topbar.shell">
+  <nav class="nav wrap" aria-label="メインメニュー">
+    <a class="wordmark" data-board="topbar.wordmark" href="/ja/">Nomi</a>
+    <div class="nav-links" id="nav-links" data-board="topbar.links">
+      <a href="/ja/features">機能</a>
+      <a href="/ja/models">モデル</a>
+      <a href="/en/prompts">プロンプト（英語）</a>
+      <a href="/en/skills">スキル（英語）</a>
+      <a href="/ja/pricing">料金</a>
+      <a href="/ja/quickstart" aria-current="page">使い方</a>
+      <a href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">GitHub</a>
+    </div>
+    <div class="nav-actions" data-board="topbar.actions">
+      <a class="locale" href="/quickstart" data-locale-choice="zh-CN" aria-label="中国語に切り替える">中文</a> <a class="locale" href="/en/quickstart" data-locale-choice="en" aria-label="英語に切り替える">EN</a>
+      <a class="button primary small" data-download-nomi href="#download-options">無料で入手</a>
+      <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="nav-links">メニュー</button>
+    </div>
+  </nav>
+</header>
+<main id="main">
+<section class="qs-hero">
+  <div class="wrap">
+    <p class="eyebrow">クイックスタート</p>
+    <h1 class="display"><span>ダウンロードから</span> <em>最初のカットまで。</em></h1>
+    <p class="lede">4つのステップで短い映像をつくりましょう。クラウドで生成するためのAPIキーは、ステップ2で用意できます。</p>
+  </div>
+</section>
+<section class="block qs-steps">
+  <div class="wrap">
+    <ol class="steps"><li class="pair step" id="step-install">
+      <div>
+        <p class="step-label">インストール</p>
+        <h2>パソコンに合った版をダウンロード</h2>
+        <p>インストーラーは署名前のため、初回は警告が出ることがあります。公式の配布元から入手したことを確認してから進めてください。</p>
+      </div>
+      <div><p class="latest"><span data-latest-version>v0.25.1</span></p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe形式</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Appleシリコン搭載Mac</strong><small>macOS 12以降 · M1 / M2 / M3 / M4 · .dmg形式</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Intel搭載Mac</strong><small>macOS 12以降 · Intelプロセッサ · .dmg形式</small></span><span aria-hidden="true">X64 ↓</span></a></div><p class="body">Macでは「システム設定」→「プライバシーとセキュリティ」→「このまま開く」を、WindowsのSmartScreenでは「詳細情報」→「実行」を選びます。</p></div>
+    </li>
+<li class="pair step" id="step-connect">
+      <div>
+        <p class="step-label">接続</p>
+        <h2>APIキーでモデルをつなぐ</h2>
+        <p>設定のモデル一覧でAPIMartかKie.aiを選び、各社のサイトで発行したキーを貼り付けます。中継サービスやローカルのComfyUIも使えます。接続作業はClaude CodeやCodexにも頼めます。</p>
+      </div>
+      <div class="shot"><img src="/assets/promo-0.22/still-newmodel.webp" alt="外部のAIに接続作業を依頼する設定画面" width="1920" height="1080" loading="lazy" decoding="async" /></div>
+    </li>
+<li class="pair step" id="step-ask">
+      <div>
+        <p class="step-label">指示</p>
+        <h2>つくりたい映像を伝える</h2>
+        <p>新規プロジェクトを開き、右のエージェントに「夕暮れの路地で少年がロボットを拾う場面を、3カットで15秒に」のように伝えます。初期設定では生成前に確認が入ります。自動実行に切り替えても、取り消せない操作は毎回確認します。</p>
+      </div>
+      <div class="shot"><img src="/assets/promo-0.22/still-agent.webp" alt="エージェントがキャンバスに並べた4枚のキーフレーム" width="1920" height="1080" loading="lazy" decoding="async" /></div>
+    </li>
+<li class="pair step" id="step-export">
+      <div>
+        <p class="step-label">書き出し</p>
+        <h2>テイクを選び、順番を整えて書き出す</h2>
+        <p>気になるカットだけ、絵コンテでプロンプトやモデルを変えて撮り直せます。人物の顔をそろえるには参照カードを固定します。タイムラインで順番と尺を整え、MP4に書き出しましょう。</p>
+      </div>
+      <div class="shot"><img src="/assets/promo-0.22/still-storyboard.webp" alt="4カットの生成が完了した絵コンテ" width="1920" height="1080" loading="lazy" decoding="async" /></div>
+    </li></ol>
+    <div class="block-head faq-head" id="routes"><h2>こんな映像をつくるには</h2></div>
+    <div class="routes"><article class="route" id="route-same-face">
+      <h3>どのカットにも同じ人物を出したい</h3>
+      <p>人物の参照カードを固定し、登場するカットにつなげます。毎回同じ画像をモデルに渡せます。</p>
+      <a href="/en/prompts/character">人物のプロンプト（英語） →</a>
+    </article>
+<article class="route" id="route-blocking">
+      <h3>同じカットの別テイクを比べたい</h3>
+      <p>キャンバスで同じノードから再生成すると、前のテイクも残ります。並べて見比べてから動画化や編集に進めます。</p>
+      <a href="/ja/features#canvas-versions">テイクの管理方法 →</a>
+    </article>
+<article class="route" id="route-camera">
+      <h3>カメラを動かしたい</h3>
+      <p>プロンプト集から寄り、引き、パン、追従、回り込みなどの動きを選び、カットに適用します。</p>
+      <a href="/en/prompts/camera">カメラワークの例（英語） →</a>
+    </article>
+<article class="route" id="route-pick-model">
+      <h3>どのモデルを使うか迷っている</h3>
+      <p>モデル一覧で生成方法、尺、対応サービスを見比べてみましょう。</p>
+      <a href="/ja/models">モデル一覧 →</a>
+    </article>
+<article class="route" id="route-sound">
+      <h3>字幕と音楽を入れたい</h3>
+      <p>プレビューに切り替え、タイムラインの下から字幕や音楽を追加してMP4に書き出します。</p>
+
+    </article>
+<article class="route" id="route-lip-sync">
+      <h3>口の動きをセリフに合わせたい</h3>
+      <p>正確なリップシンクにはまだ対応していません。専用ツールで処理した映像を読み込んでください。</p>
+
+    </article></div>
+    <div class="block-head faq-head" id="stuck"><h2>困ったときは</h2></div>
+    <div class="faq"><details id="stuck-no-generate"><summary>モデルを接続しても生成できない</summary><p>モデル選択欄で利用できない理由を確認してください。キーが正しいか、接続先でそのモデルが有効になっているかを確認します。</p></details><details id="stuck-faces-differ"><summary>カットごとに顔が変わる</summary><p>人物の参照カードがそれぞれのカットにつながっているか確認し、気になるカットだけ再生成します。</p></details><details id="stuck-agent-stops"><summary>エージェントが途中で止まった</summary><p>長い作業や料金が発生する処理の前に、確認を待っていることがあります。質問を読み、問題がなければ続行を指示してください。</p></details></div>
+    <div class="block-head faq-head"><h2>よくある質問</h2></div>
+    <div class="faq"><details><summary>料金はいくらですか？</summary><p>Nomi本体は無料です。生成料金は接続先に直接支払います。ModelScopeなどの無料枠や手元のComfyUIも使えます。</p></details><details><summary>高性能なGPUは必要ですか？</summary><p>クラウドAPIを使う場合は一般的なノートパソコンで十分です。GPUをお持ちなら、ローカルのComfyUIで生成することもできます。</p></details><details><summary>素材はアップロードされますか？</summary><p>プロジェクトは手元に保存されます。外部モデルを呼び出すときは、その生成に必要な素材や指示が接続先に送られます。</p></details><details><summary>仕上げまでエージェントに任せられますか？</summary><p>人物やキーフレーム、動画の生成からタイムラインへの配置まで頼めます。最後の書き出しは自分で行います。途中で確認が入ったら内容を読んで返答してください。</p></details></div>
+    <div class="block-head faq-head"><h2>次に試すこと</h2></div>
+    <div class="next-links"><a class="button quiet" href="/ja/features">機能一覧</a><a class="button quiet" href="/ja/models">モデル一覧</a><a class="button quiet" href="/en/prompts">プロンプト集（英語）</a><a class="button quiet" href="/en/skills">スキル集（英語）</a><a class="button quiet" href="https://github.com/aqm857886159/Nomi/blob/main/docs/guide/capability-core-cli-mcp.md" target="_blank" rel="noreferrer">MCPガイド（中国語） ↗</a></div>
+  </div>
+</section>
+</main>
+<footer class="footer">
+  <div class="wrap">
+    <span class="wordmark">Nomi</span>
+    <nav class="footer-links" aria-label="サイト内のリンク">
+      <a href="/ja/features">機能</a>
+      <a href="/ja/models">モデル</a>
+      <a href="/en/prompts">プロンプト（英語）</a>
+      <a href="/en/skills">スキル（英語）</a>
+      <a href="/ja/quickstart">使い方</a>
+      <a href="/ja/pricing">料金</a>
+      <a href="/en/tools/ai-video-cost-calculator">費用計算（英語）</a>
+      <a href="/en/changelog">更新履歴（英語）</a>
+      <a href="/ja/faq">よくある質問</a>
+      <a href="/en/alternatives/libtv" data-board="alt.footer-link">LibTVとの比較（英語）</a>
+      <a href="/ja/docs">ガイド</a>
+      <a href="/ja/#community" data-board="topbar.community-in-footer">コミュニティ</a>
+    </nav>
+    <a href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">GitHubでソースを見る</a>
+    <a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noreferrer">オープンソース · AGPL-3.0</a>
+    <a href="https://x.com/sdf297417627618" target="_blank" rel="noreferrer">X / Twitter</a>
+    <a href="/quickstart" data-locale-choice="zh-CN">简体中文</a> <a href="/en/quickstart" data-locale-choice="en">English</a>
+  </div>
+</footer>
+<dialog id="download-dialog" aria-labelledby="download-title">
+  <div class="dialog-head"><strong id="download-title">パソコンに合った版を選んでください</strong><button class="dialog-close" type="button" aria-label="閉じる">×</button></div>
+  <div class="dialog-body download-dialog-body"><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe形式</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Appleシリコン搭載Mac</strong><small>macOS 12以降 · M1 / M2 / M3 / M4 · .dmg形式</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Intel搭載Mac</strong><small>macOS 12以降 · Intelプロセッサ · .dmg形式</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+  <strong class="mac-install-guide-title">Macで初めて起動するとき</strong>
+  <p>Mac版はAppleのDeveloper IDによる署名と公証をまだ受けていません。このサイトかNomi公式のGitHubから入手した場合にのみ、次の手順で開いてください。</p>
+  <ol><li>機種に合ったDMGを開き、Nomiを「アプリケーション」にドラッグします。</li><li>「アプリケーション」からNomiを開きます。警告が出たらゴミ箱に移さず、いったん閉じます。</li><li>「システム設定」→「プライバシーとセキュリティ」でNomiの「このまま開く」を選び、確認します。macOS 12では「システム環境設定」→「セキュリティとプライバシー」→「一般」を開きます。</li></ol>
+  <p>「壊れている」と表示された場合に限り、公式の配布元から入手したことを再確認し、ターミナルで次のコマンドを実行します。</p>
+  <code class="mac-install-command">xattr -dr com.apple.quarantine "/Applications/Nomi.app"</code>
+  <p class="mac-install-safety">Gatekeeperをシステム全体で無効にする必要はありません。有効のままお使いください。</p>
+</section></div>
+</dialog>
+<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>パソコンに合った版を選んでください</h2><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe形式</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Appleシリコン搭載Mac</strong><small>macOS 12以降 · M1 / M2 / M3 / M4 · .dmg形式</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Intel搭載Mac</strong><small>macOS 12以降 · Intelプロセッサ · .dmg形式</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+  <strong class="mac-install-guide-title">Macで初めて起動するとき</strong>
+  <p>Mac版はAppleのDeveloper IDによる署名と公証をまだ受けていません。このサイトかNomi公式のGitHubから入手した場合にのみ、次の手順で開いてください。</p>
+  <ol><li>機種に合ったDMGを開き、Nomiを「アプリケーション」にドラッグします。</li><li>「アプリケーション」からNomiを開きます。警告が出たらゴミ箱に移さず、いったん閉じます。</li><li>「システム設定」→「プライバシーとセキュリティ」でNomiの「このまま開く」を選び、確認します。macOS 12では「システム環境設定」→「セキュリティとプライバシー」→「一般」を開きます。</li></ol>
+  <p>「壊れている」と表示された場合に限り、公式の配布元から入手したことを再確認し、ターミナルで次のコマンドを実行します。</p>
+  <code class="mac-install-command">xattr -dr com.apple.quarantine "/Applications/Nomi.app"</code>
+  <p class="mac-install-safety">Gatekeeperをシステム全体で無効にする必要はありません。有効のままお使いください。</p>
+</section></div></section></noscript>
+<script>(() => {
+  const downloadUrls = {"windowsX64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe","macArm64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg","macX64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"}
+  const selectDownload = function selectDownload({ platform = '', userAgent = '', architecture = '' } = {}) {
+  const platformText = `${platform} ${userAgent}`.toLowerCase()
+  const architectureText = String(architecture).toLowerCase()
+
+  if (/\b(?:win32|win64|windows)\b/.test(platformText) && !/arm/.test(architectureText)) return downloadUrls.windowsX64
+  if (!/mac|darwin|iphone|ipad/.test(platformText)) return null
+  if (/arm|aarch64/.test(architectureText) || /arm64/.test(platformText)) return downloadUrls.macArm64
+  if (/x86|x64|intel/.test(architectureText)) return downloadUrls.macX64
+  return null
+}
+  const resolveDownloadRequest = function resolveDownloadRequest({ search = '', platform = '', userAgent = '', architecture = '' } = {}) {
+  const params = new URLSearchParams(search)
+  const requestedPlatform = params.get('platform') || ''
+  const requestedArchitecture = params.get('arch') || ''
+  const hasExplicitTarget = params.has('platform') || params.has('arch')
+  const url = hasExplicitTarget
+    ? selectDownload({ platform: requestedPlatform, architecture: requestedArchitecture })
+    : selectDownload({ platform, userAgent, architecture })
+
+  return {
+    autoDownload: params.get('download') === '1',
+    hasExplicitTarget,
+    url,
+  }
+}
+  const localeKey = 'nomi_locale'
+  document.querySelectorAll('[data-locale-choice]').forEach((link) => {
+    if (location.hash) {
+      const destination = new URL(link.href, location.href)
+      destination.hash = location.hash
+      link.href = destination.pathname + destination.search + destination.hash
+    }
+    link.addEventListener('click', () => {
+      try { localStorage.setItem(localeKey, link.dataset.localeChoice) } catch {}
+    })
+  })
+
+  const menuToggle = document.querySelector('.menu-toggle')
+  const navLinks = document.querySelector('#nav-links')
+  const closeMenu = () => {
+    navLinks?.classList.remove('open')
+    menuToggle?.setAttribute('aria-expanded', 'false')
+  }
+  menuToggle?.addEventListener('click', () => {
+    const open = navLinks?.classList.toggle('open') || false
+    menuToggle.setAttribute('aria-expanded', String(open))
+  })
+  navLinks?.querySelectorAll('a').forEach((link) => link.addEventListener('click', closeMenu))
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && navLinks?.classList.contains('open')) {
+      closeMenu()
+      menuToggle?.focus()
+    }
+  })
+
+  // 库页面的「复制」：复制按钮指向的那块提示词原文；剪贴板被拒时退回「选中它」，让人自己按复制。
+  document.querySelectorAll('[data-copy]').forEach((button) => button.addEventListener('click', async () => {
+    const source = document.getElementById(button.dataset.copy)
+    if (!source) return
+    try {
+      await navigator.clipboard.writeText(source.innerText.trim())
+      button.dataset.copied = 'true'
+      setTimeout(() => { delete button.dataset.copied }, 1600)
+    } catch {
+      const range = document.createRange()
+      range.selectNodeContents(source)
+      const selection = window.getSelection()
+      selection?.removeAllRanges()
+      selection?.addRange(range)
+    }
+  }))
+
+  document.querySelectorAll('dialog').forEach((dialog) => {
+    dialog.querySelector('.dialog-close')?.addEventListener('click', () => dialog.close())
+    dialog.addEventListener('click', (event) => { if (event.target === dialog) dialog.close() })
+    dialog.addEventListener('close', () => {
+      if (!document.querySelector('dialog[open]')) document.body.classList.remove('modal-open')
+    })
+  })
+
+  const downloadDialog = document.querySelector('#download-dialog')
+  const showDownloadOptions = () => {
+    if (!downloadDialog || typeof downloadDialog.showModal !== 'function') return
+    downloadDialog.showModal()
+    document.body.classList.add('modal-open')
+  }
+  downloadDialog?.querySelectorAll('[data-direct-download]').forEach((link) => link.addEventListener('click', () => {
+    downloadDialog.close()
+  }))
+
+  const resolvePlatformDownload = async () => {
+    const platform = navigator.platform || ''
+    const userAgent = navigator.userAgent || ''
+    let architecture = ''
+    if (navigator.userAgentData?.getHighEntropyValues) {
+      try { architecture = (await navigator.userAgentData.getHighEntropyValues(['architecture'])).architecture || '' } catch {}
+    }
+    return resolveDownloadRequest({ search: location.search, platform, userAgent, architecture })
+  }
+  const applyPlatformDownload = (url) => {
+    if (!url) return
+    document.querySelectorAll('[data-download-nomi]').forEach((link) => {
+      link.href = url
+    })
+  }
+  document.querySelectorAll('[data-download-nomi]').forEach((link) => link.addEventListener('click', async (event) => {
+    event.preventDefault()
+    const request = await resolvePlatformDownload()
+    if (request.url) location.href = request.url
+    else showDownloadOptions()
+  }))
+  void resolvePlatformDownload().then((request) => {
+    applyPlatformDownload(request.url)
+    if (!request.autoDownload) return
+    const cleanUrl = new URL(location.href)
+    for (const key of ['download', 'source', 'platform', 'arch']) cleanUrl.searchParams.delete(key)
+    history.replaceState(null, '', cleanUrl.pathname + cleanUrl.search + cleanUrl.hash)
+    if (request.url) location.href = request.url
+    else showDownloadOptions()
+  })
+})()</script>
+</body>
+</html>

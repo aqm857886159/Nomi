@@ -9,7 +9,7 @@
   "owner": { "path": "scripts/electron-install-identity.mjs", "symbol": "inspectElectronInstallIdentity" },
   "write_api": [
     { "path": "scripts/electron-install-identity.mjs", "symbol": "inspectElectronInstallIdentity" },
-    { "path": "scripts/marketing/content.mjs", "symbol": "macFloorForElectron" }
+    { "path": "scripts/marketing/contentShared.mjs", "symbol": "macFloorForElectron" }
   ],
   "forbidden_derivations": [],
   "parity_test": "scripts/electron-install-identity.node-test.mjs",

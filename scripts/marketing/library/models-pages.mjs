@@ -1,5 +1,6 @@
 // 模型库首页与单个模型详情页（v2 方案 A「作品在前」）。
 // 能力表来自 site-data.json，作品来自 works.mjs，榜单来自 benchmarks.mjs 快照，价格来自 prices.mjs，文案来自 marketing/content/models。
+import { localizedRoutes } from '../routes.mjs'
 import { contentByLocale } from '../content.mjs'
 import { buildMetadata } from '../metadata.mjs'
 import {
@@ -143,16 +144,16 @@ export function specRows(model, locale) {
   return out
 }
 
-function modelCard(model, locale) {
+function modelCard(model, locale, detailLocale) {
   const copy = copyFor(locale)
-  const editorial = modelEditorial(model.slug, locale)
+  const editorial = modelEditorial(model.slug, detailLocale)
   const facts = model.facts
   const duration = formatDurationRangeText(model, locale)
   const summary = [duration, resolutionsOf(model).at(-1), facts.audio ? copy.model.audioShort : null].filter(Boolean).join(' · ')
   return renderNodeCard({
     nodeTitle: editorial?.maker ?? '',
-    title: modelName(model, locale),
-    body: editorial?.headline ?? null,
+    title: editorial?.name ?? model.label,
+    body: locale === 'ja' ? copy.models.headlines[model.slug] : editorial?.headline ?? null,
     chips: intentLabels(model, locale),
     meta: [summary, `${copy.models.vendorsLabel} ${apiVendors(model, locale).map((vendor) => vendor.name).join(' · ')}`].filter(Boolean).join('  ·  '),
     href: editorial ? libraryPaths.model(model.slug) : null,
@@ -164,6 +165,7 @@ export function renderModelIndex(locale, runtimeFacts, data) {
   const content = contentByLocale[locale]
   const copy = copyFor(locale)
   const models = publicModels(data)
+  const detailLocale = locale === 'ja' ? 'en' : locale
   const byKind = KIND_ORDER.map((kind) => ({ kind, items: models.filter((model) => model.kind === kind) })).filter((group) => group.items.length)
   const count = (kind) => byKind.find((group) => group.kind === kind)?.items.length ?? 0
   const path = localizedPath(locale, libraryPaths.models)
@@ -171,7 +173,7 @@ export function renderModelIndex(locale, runtimeFacts, data) {
   const sections = byKind.map(({ kind, items }) => `<section class="block lib-section" id="${kind}" aria-labelledby="${kind}-title">
   <div class="wrap">
     <div class="section-head"><h2 id="${kind}-title">${escapeText(copy.models.sections[kind])}</h2><span class="count">${items.length}</span></div>
-    <div class="card-grid">${items.map((model) => modelCard(model, locale)).join('\n')}</div>
+    <div class="card-grid">${items.map((model) => modelCard(model, locale, detailLocale)).join('\n')}</div>
   </div>
 </section>`).join('\n')
   const compareBanner = `<section class="block" style="padding-block: 16px 8px; border-top: 0;">
@@ -208,8 +210,8 @@ export function renderModelIndex(locale, runtimeFacts, data) {
     itemListElement: models.map((model, index) => ({
       '@type': 'ListItem',
       position: index + 1,
-      name: modelName(model, locale),
-      ...(modelEditorial(model.slug, locale) ? { url: `${runtimeFacts.siteUrl}${localizedPath(locale, libraryPaths.model(model.slug))}` } : {}),
+      name: modelName(model, detailLocale),
+      ...(modelEditorial(model.slug, detailLocale) ? { url: `${runtimeFacts.siteUrl}${localizedPath(locale, libraryPaths.model(model.slug))}` } : {}),
     })),
   }
   const metadata = buildMetadata(locale, {
@@ -218,7 +220,7 @@ export function renderModelIndex(locale, runtimeFacts, data) {
     ogLocale: content.ogLocale,
     pageType: 'CollectionPage',
     meta: { title: copy.models.metaTitle(models.length), description: copy.models.metaDescription(count('video'), count('image')), imageAlt: copy.models.name },
-    alternates: { 'zh-CN': libraryPaths.models, en: localizedPath('en', libraryPaths.models) },
+    alternates: localizedRoutes(path),
     breadcrumbs: crumbs.map((crumb) => ({ name: crumb.name, path: localizedPath(locale, crumb.path) })),
     graph: [itemList],
   }, runtimeFacts)

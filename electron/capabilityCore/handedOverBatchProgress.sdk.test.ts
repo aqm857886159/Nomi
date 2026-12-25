@@ -241,14 +241,14 @@ describe("external MCP batch progress over real loopback HTTP transport", () => 
     expect(m2.runText).toContain("3/6");
     expect(m2.opText).toContain("3/6");
 
-    // 3. All 6 completed (6/6 completed + approved cap CNY 12 + arrange_storyboard_to_timeline + 6 nodeIds)
+    // 3. All 6 completed (6/6 completed + approved cap CNY 12 + place_on_timeline + 6 nodeIds)
     setStatuses(["completed", "completed", "completed", "completed", "completed", "completed"]);
     const m3 = await readBoth();
     console.log("=== MOMENT 3: 6 OF 6 DONE ===\n[run]\n" + m3.runText + "\n[operation]\n" + m3.opText);
     for (const text of [m3.runText, m3.opText]) {
       expect(text).toContain("已完成 6/6 镜");
       expect(text).toContain("已批准上限 CNY 12");
-      expect(text).toContain("arrange_storyboard_to_timeline");
+      expect(text).toContain("nomi_timeline_edit");
       expect(text).not.toContain("尚未花费");
       expect(text).not.toContain("定创意方向");
       for (let i = 1; i <= 6; i += 1) expect(text).toContain(`node-${i}`);
@@ -260,7 +260,7 @@ describe("external MCP batch progress over real loopback HTTP transport", () => 
     console.log("=== MOMENT 4: COUNTEREXAMPLE 5 DONE + 1 FAILED ===\n[run]\n" + m4.runText + "\n[operation]\n" + m4.opText);
     for (const text of [m4.runText, m4.opText]) {
       expect(text).not.toContain("已完成 6/6 镜");
-      expect(text).not.toContain("arrange_storyboard_to_timeline");
+      expect(text).not.toContain("nomi_timeline_edit");
       expect(text).toContain("5/6");
     }
   });

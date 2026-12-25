@@ -36,10 +36,8 @@ export function planConfirmElicit(nodeCount: number, locale: ResultLocale = 'zh-
 
 export function storyboardConfirmElicit(operation: string, locale: ResultLocale = 'zh-CN') {
   const patch = operation === 'patch_shots'
-  const arrange = operation === 'arrange_storyboard_to_timeline'
   return {
-    message: desktopT(patch ? 'plan.storyboard.messagePatch'
-      : arrange ? 'plan.storyboard.messageArrange' : 'plan.storyboard.message', {}, locale),
+    message: desktopT(patch ? 'plan.storyboard.messagePatch' : 'plan.storyboard.message', {}, locale),
     title: desktopT(patch ? 'plan.storyboard.titlePatch' : 'plan.storyboard.title', {}, locale),
     description: desktopT('plan.storyboard.description', {}, locale),
   }

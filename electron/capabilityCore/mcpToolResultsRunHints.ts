@@ -3,6 +3,7 @@ import { desktopT, type DesktopTranslationKey } from "../desktopStrings";
 import type { ResultLocale } from "./mcpToolResultsFormat";
 import type { ProductionRunStopReason } from "../productionRun/productionRunTypes";
 import { isHandedOverBatchState, type HandedOverBatchProgress, type HandedOverShotProgress } from "../shared/productionGenerationPresentation";
+import { placeShotsCall } from "../shared/agentCapabilities/timelineWrite";
 function str(value: unknown): string {
   return typeof value === "string" ? value : "";
 }
@@ -136,8 +137,6 @@ export function readBatchProgress(value: unknown): HandedOverBatchProgress | und
   const attentionShots = readShotProgressList(row.attentionShots);
   const unsubmittedShots = Array.isArray(row.unsubmittedShots) ? row.unsubmittedShots.map(str).filter(Boolean) : [];
   const readyNodeIds = Array.isArray(row.readyNodeIds) ? row.readyNodeIds.map(str).filter(Boolean) : [];
-  const arrangeRow = rec(row.arrangeCall);
-  const arrangeNodeIds = Array.isArray(arrangeRow.nodeIds) ? arrangeRow.nodeIds.map(str).filter(Boolean) : [];
   const totalShots = typeof row.totalShots === "number" && Number.isFinite(row.totalShots)
     ? row.totalShots
     : completedShots.length + inFlightShots.length + attentionShots.length + unsubmittedShots.length;
@@ -151,9 +150,6 @@ export function readBatchProgress(value: unknown): HandedOverBatchProgress | und
     attentionShots,
     unsubmittedShots,
     readyNodeIds,
-    ...(arrangeRow.operation === "arrange_storyboard_to_timeline" && arrangeNodeIds.length > 0
-      ? { arrangeCall: { tool: "nomi_canvas_edit" as const, operation: "arrange_storyboard_to_timeline" as const, nodeIds: arrangeNodeIds } }
-      : {}),
     budget: {
       currency: str(budget.currency) || "CNY",
       authorized: typeof budget.authorized === "number" ? budget.authorized : null,
@@ -200,8 +196,8 @@ export function formatBatchProgressLines(
     details.push(desktopT("batch.readyShots", { shots: shotText }, locale));
   }
   const nextLines: string[] = [];
-  if (batch.state === "completed" && batch.arrangeCall && batch.arrangeCall.nodeIds.length > 0) {
-    nextLines.push(desktopT("batch.nextArrange", { nodeIds: JSON.stringify(batch.arrangeCall.nodeIds) }, locale));
+  if (batch.state === "completed" && batch.readyNodeIds.length > 0) {
+    nextLines.push(desktopT("batch.nextArrange", placeShotsCall(batch.readyNodeIds), locale));
   } else if (batch.state === "completed") {
     nextLines.push(desktopT("status.completed.next", {}, locale));
   } else if (batch.state === "running") {

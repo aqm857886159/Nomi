@@ -64,6 +64,7 @@ function rendererManifest(): Record<string, unknown> {
     textOverlays: [
       { id: "title-1", startFrame: 2, endFrame: 20, pngBase64: "c2VjcmV0LXBpeGVscw==" },
     ],
+    clipNames: { "clip-1": "0:00 处的「雨夜重逢」" },
     diagnostics: { warnings: ["Text clip was cut at the end of the film."] },
   };
 }
@@ -109,6 +110,7 @@ describe("export audit manifest", () => {
     const serialized = JSON.stringify(audit);
     expect(serialized).not.toContain("nomi-local://");
     expect(serialized).not.toContain("token=secret");
+    expect(serialized).not.toContain("雨夜重逢");
     expect(serialized).not.toContain("c2VjcmV0LXBpeGVscw==");
     expect(serialized).not.toContain("absolutePath");
 

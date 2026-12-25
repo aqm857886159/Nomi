@@ -17,8 +17,7 @@ const { TIMELINE_WRITE_CAPABILITY: write, TIMELINE_WRITE_ALIASES, timelineWriteI
 const policy = load('../../electron/shared/agentCapabilities/capabilityApprovalPolicy.ts', import.meta.url)
 
 export const workMode = 'agent'
-export const { allowReuse } = write.operationPlanReview[TIMELINE_WRITE_ALIASES.applyPlan]
-const subject = { ...write, planReviewAllowsReuse: allowReuse }
+const subject = write
 // The resident composer delegates work mode to the host. Only agent passes both
 // policy queries (no execution). This distinguishes edit-selection from agent.
 for (const mode of [undefined, workMode]) {

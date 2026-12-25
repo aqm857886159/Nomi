@@ -1,6 +1,12 @@
+import { resolveStoryboardShotLabel } from '../../../electron/shared/canvas/storyboardShotLabel'
+import i18n from '../../i18n'
 import { partitionUnitsByTimelinePresence } from '../adoption/adoptStoryboardBatch'
+import { storyboardLabelSource } from '../generation/list/storyboardLabels'
 import { planActiveStoryboardTimeline } from '../generationCanvas/agent/storyboardTimelinePlan'
 import type { GenerationCanvasEdge, GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
+import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
+import { useWorkbenchStore } from '../workbenchStore'
+import { shotNumbers } from './missingShots'
 import type { TimelineState } from './timelineTypes'
 
 export type ArrangeableShots = {
@@ -21,4 +27,33 @@ export function countArrangeableShots(
   const placed = new Set(workbench.timeline.tracks.flatMap((track) => track.clips.map((clip) => clip.sourceNodeId)))
   const { kept } = partitionUnitsByTimelinePresence(units, placed)
   return kept.length > 0 ? { count: kept.length } : { count: 0, blocked: 'timelineEditor.toolbar.allArranged' }
+}
+
+/** 「按顺序排好」这一项：工具条「更多」和空轨右键是同一项，能排几个、为什么排不了，两处说的一样。 */
+export function arrangeMenuItem() {
+  const { count, blocked } = countArrangeableShots(useGenerationCanvasStore.getState(), useWorkbenchStore.getState())
+  return {
+    id: 'arrange',
+    label: count > 0 ? i18n.t('timelineEditor.toolbar.arrange', { count }) : i18n.t('timelineEditor.toolbar.arrangeShots'),
+    disabled: count === 0,
+    disabledReason: blocked && i18n.t(blocked),
+  }
+}
+
+/** 排完说的那一句：排上了几个；这份分镜里还有哪几镜不在时间轴上，一起说。 */
+export function arrangedMessage(count: number): string {
+  const { nodes, edges } = useGenerationCanvasStore.getState()
+  const { activeStoryboardId, storyboardDesignsByDocumentId, timeline } = useWorkbenchStore.getState()
+  const arranged = i18n.t('timelineEditor.arranged', { count })
+  const { storyboardDesignId } = planActiveStoryboardTimeline(nodes, edges, activeStoryboardId)
+  const source = storyboardLabelSource(storyboardDesignsByDocumentId)
+  const placed = new Set(timeline.tracks.flatMap((track) => track.clips.map((clip) => clip.sourceNodeId)))
+  const shown = new Set(nodes.flatMap((node) => {
+    const label = placed.has(node.id) ? resolveStoryboardShotLabel(node, source) : null
+    return label?.designId === storyboardDesignId ? [label?.number] : []
+  }))
+  const left = (source.find((design) => design.designId === storyboardDesignId)?.shots ?? [])
+    .map((shot) => shot.index).filter((number) => !shown.has(number)).sort((one, other) => one - other)
+  if (left.length === 0) return arranged
+  return i18n.t('timelineEditor.arrangedSoFar', { arranged, missing: i18n.t('timelineEditor.gap.missing', { count: left.length, numbers: shotNumbers(left) }) })
 }
