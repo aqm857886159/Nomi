@@ -86,7 +86,7 @@ export function readVerbs(): VerbDeclaration[] {
   const previewTimeline: VerbDeclaration = {
     name: "preview_timeline", contractId: "timeline.read", effect: "read", nextAction: "none", internalGroup: "timeline",
     describe: {
-      does: "See the cut as exported: a 6-12 frame sheet plus measured findings per clip and gap. Tell the user what's broken.",
+      does: "See the cut as exported: 6-12 frame sheet and findings per clip or gap. Report what's broken.",
       useWhen: "After editing, before saying the cut is ready; and to check one stretch: a narrower range gives bigger, denser cells.",
       notWhen: "Not for clip ids, text or the revision (read_timeline).",
       params: "Give both startFrame and endFrame, or neither for the whole film. findings are measured facts: broken (black, white, undecodable, missing, frozen past its source, silent, an empty gap, text outside the frame), usable (why may hold something to mention, such as empty borders), unchecked (nobody looked, not the same as fine; unfinished says what to do). Let the user decide what to do about a broken stretch; never delete or crop on your own. What you judge from the picture yourself only \"looks like\" it. When the result says no picture was given, you have not seen the film.",
