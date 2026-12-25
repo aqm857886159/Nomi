@@ -3,15 +3,16 @@
   "id": "2026-12-25-onboarding-167",
   "context": {
     "kind": "multi-source-drift",
-    "evidence": "注册站与 API 各列一次备用域。会话投影已区分取消与失败，展示却把两者都当作红色错误。"
+    "evidence": "注册与 API 曾分别维护域名。设置页按剩余待办决定进度，凭据向导可显示与提交目标不同的供应商。"
   },
-  "problem_type": "模型接入页面重复定义连接事实，且终态占用接入指引",
-  "symptom": "#167 取消接入后卡片仍以红色提示失败。没有可关联任务的终态也无法回到复制指引。官网和 API 的备用域可单边改动。REV-ONBOARDING-167-01 发现重开设置会再次索要已取消会话 A 的凭据，重试 B 的凭据就绪后又显示 A 已取消。REV-ONBOARDING-167-02 在同一抽屉切换供应商时，B 可带着 A 的密钥发起发现，保存 B 又退回 A。B 首次查询晚于撤单时会丢失进度。",
-  "direct_cause": "进度与指引互斥，轮询在终态停止，旧卡只依赖任务过时或完成来退出。空运行 ID 还可能命中另一条空引用。备用域在两个进程分别列举。取消未撤销凭据交接单。抽屉打开队首凭据页，首页每次从剩余队列重选会话，B 出队后又选到 A。连续的 add 页面复用了向导实例，撤单未删除返回栈中的凭据页，列表版本检查还丢弃了先前已发现的会话查询结果。",
-  "class_root": "接入界面没有沿用唯一的域名表和会话结果来决定可用操作。ApimartConnectPage.test.tsx 只逐项检查邀请码，assistedOnboardingOwnership.test.ts 只查代码边界，均未验证从受阻状态重新开始。交接队列记录待办，不能代表当前会话。原 AiAssistedOnboardingSection.test.tsx 只替换一条交接单，漏掉多条共存及凭据页卸载首页的过程。表单归接入目标，导航归有效待办，进度归会话。旧回归重建抽屉且串行读会话，掩盖了三者寿命的差异。",
+  "problem_type": "接入地址、凭据表单和会话进度的归属不一致",
+  "symptom": "#167 取消接入后卡片仍以红色提示失败。没有可关联任务的终态也无法回到复制指引。官网和 API 的备用域可单边改动。REV-ONBOARDING-167-01 发现重开设置会再次索要已取消会话 A 的凭据，重试 B 的凭据就绪后又显示 A 已取消。REV-ONBOARDING-167-02 在同一抽屉切换供应商时，B 可带着 A 的密钥发起发现，保存 B 又退回 A。B 首次查询晚于撤单时会丢失进度。REV-ONBOARDING-167-03 在 A 的凭据页选 OpenAI 后，A 的发现请求携带了为 OpenAI 填写的标记。新交接会丢弃手动和已有连接草稿，保存后无关自检挡住首页。撤单列表延迟时已取消的 B 还能顶替 A。",
+  "direct_cause": "进度与指引互斥，轮询在终态停止，旧卡只依赖任务过时或完成来退出。空运行 ID 还可能命中另一条空引用。备用域在两个进程分别列举。取消未撤销凭据交接单。抽屉打开队首凭据页，首页每次从剩余队列重选会话，B 出队后又选到 A。连续的 add 页面复用了向导实例，撤单未删除返回栈中的凭据页，列表版本检查还丢弃了先前已发现的会话查询结果。预设可改显示目标，凭据保存仍把密钥交给原会话。重建整栈会卸载草稿。首页按待办首条自检渲染。列表返回前仍按旧成员资格采信在途快照。",
+  "class_root": "接入目标、未完成的编辑、待办与进度各有自己的身份和寿命。把可编辑的预设当作会话目标、用队列重建整个工作区或用旧列表证明会话有效，都会丢失归属。原抽屉用例漏测页内改选、草稿中断、自检与凭据并存、通知与列表响应错序。域名与终态展示也曾分别绕过共享域名表和会话投影。",
   "affected_population": [
     "从官网备用入口注册的创作者及使用 API 换线的用户",
-    "在模型设置查看外部助手接入进度，含取消、部分失败和已清理的运行记录"
+    "在模型设置查看外部助手接入进度，含取消、部分失败和已清理的运行记录",
+    "正在新增连接或给已有连接添加模型、同时收到助手凭据请求的创作者"
   ],
   "scope_paths": [
     "electron/shared/vendorDomains.ts",
@@ -34,18 +35,20 @@
     "APIMart 注册页及主进程官方备用地址探测",
     "设置中外部助手会话进度与复制指引",
     "外部助手请求凭据、取消和重试，模型抽屉重开与返回首页",
-    "不退出抽屉切换供应商、保存凭据触发模型发现和交接列表重叠刷新"
+    "不退出抽屉切换供应商、保存凭据触发模型发现和交接列表重叠刷新",
+    "会话凭据页的预设与地址、普通向导返回、待处理自检和凭据撤单通知"
   ],
   "external_sources": [],
   "internal_only_reason": "沿用 #167 指定的现有域名和优先级。官网、网关及会话投影如何在应用内共享信息由本仓代码决定。",
   "invariants": [
     "注册与 API 只取同一组有序域名，官网保留邀请参数。",
-    "取消无红色失败提示。已停止的接入可返回展开的指引，下一会话仍显示进度。",
+    "已显示的会话转为取消时使用中性提示。显示中的失败、部分失败和取消可返回指引，新的外部会话可重新显示进度。",
     "取消落盘后仅撤销该会话的全部凭据请求。旧版遗留的取消请求不能再打开凭据页。队列从 [A] 到 [A, B] 再到 [A] 时，B 凭据就绪后仍显示 B 的实际运行进度。",
-    "完成自动收起。失败自动消退必须有非空子任务身份及原可用性证据，显示名或空模型列表均无效。",
+    "完成自动收起。按任务消退失败需要非空子任务身份、非空模型列表，以及逐模型的可用性或后续验证成功证据。",
     "返回时用发起会话的客户端标识匹配宿主选项，不自动选取附带 MCP 凭证的其它选项。",
-    "每个接入目标独占向导实例，只有当前目标输入的密钥可进入其发现请求头。凭据交接页只保留当前请求，撤单即清理。",
-    "按首次观察顺序跟踪已确认未取消的外部会话。撤单后到达的查询仍可更新进度，不得重建凭据页或顶替更新的会话。"
+    "会话凭据页固定展示会话名称与地址，不能切换预设。发现使用会话服务保存的目标。手动向导仍可编辑。",
+    "新交接只替换会话凭据页。返回或撤单恢复被覆盖的手动新增或已有连接向导及其输入。回到首页时，已在等待的无关自检不覆盖本次凭据进度，也不被确认。",
+    "按首次观察顺序选取已核实的外部会话。过时的 needs_credential 查询不能凭旧列表重新打开已撤销请求或把已取消会话选作新进度。已选择的会话后来取消时仍可展示取消结果。"
   ],
   "invariant_owner_layer": {
     "layer": "src/ui/onboarding/useOnboardingDrawerCatalog.ts",
@@ -272,16 +275,41 @@
     },
     {
       "kind": "write",
+      "path": "src/ui/onboarding/modelSettingsNavigation.ts",
+      "symbol": "pruneStaleIntegrationPages"
+    },
+    {
+      "kind": "write",
       "path": "src/ui/onboarding/OnboardingDrawer.tsx",
       "symbol": "pruneStaleIntegrationPages"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/OnboardingWizard.tsx",
+      "symbol": "handlePickPreset"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/useOnboardingDrawerCatalog.ts",
+      "symbol": "integrationHandoffSubscribe"
+    },
+    {
+      "kind": "write",
+      "path": "src/ui/onboarding/OnboardingWizard.tsx",
+      "symbol": "handlePickPreset"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/capability/useIntegrationSelfCheckNotice.ts",
+      "symbol": "integrationHandoffSubscribe"
     }
   ],
   "door_reduction": {
     "before": 28,
-    "after": 43,
-    "why_not": "增加的是共享域名、返回动作及其文案的引用。官网和探测梯子必须分别构建网站和 API 链接。余额、报价、目录、反馈、成本和出站守卫继续读取同一白名单。设计实验室与真实卡片都展示进度，只有容器有任务与连接信息。接入服务负责撤销凭据请求。抽屉统一读取队列，凭据页、自检页与进度卡按各自的会话 ID 读取投影。全局通知只处理自检。设计实验室只陈列向导。真实抽屉统一决定目标身份，导航内核处理返回栈，凭据仅由向导通过受信桥提交。"
+    "after": 48,
+    "why_not": "官网、探测、报价、目录和出站守卫各自消费同一域名表。设计实验室与真实卡片都展示进度，只有容器读取任务与连接。抽屉与全局自检通知分别订阅队列。接入服务撤销请求，导航在交接替换与撤单时复用同一过滤规则。手动预设初始化与用户选取共用处理函数。凭据页、自检页与进度卡按会话读取投影，抽屉向导通过受信桥保存交接凭据。"
   },
-  "generality_proof": "替换共享域名表时官网和 API 同步变化。各种宿主都通过同一张卡处理已停止的会话，用户返回只改变视图，不改交接队列或认证结果。抽屉保存新交接单指向的会话，返回首页或移除请求均不会让旧请求重新接管进度。向导身份和导航规则覆盖所有供应商。交接首次出现时确定顺序，查询耗时与队列移除均不改变该顺序。",
+  "generality_proof": "注册与 API 按同一域名表生成地址。卡片按会话投影展示进度，退出只改变视图。会话向导对所有供应商固定目标，普通向导的输入留在原实例内。凭据撤单与保存回调可能先后到达，抽屉按请求与页面身份处理两条路径，进度跟踪独立于待办是否仍在列表。",
   "shared_boundaries": [
     {
       "path": "electron/shared/vendorDomains.ts",
@@ -306,17 +334,17 @@
     {
       "path": "src/ui/onboarding/useOnboardingDrawerCatalog.ts",
       "symbol": "useIntegrationHandoffs",
-      "responsibility": "按最新队列决定待办，按首次观察顺序跟踪已核实未取消的外部会话，两个结果独立生效。"
+      "responsibility": "按交接单首次出现顺序跟踪外部会话，复核在途凭据快照，将凭据页资格与会话进度分开。"
     },
     {
       "path": "src/ui/onboarding/OnboardingDrawer.tsx",
       "symbol": "OnboardingDrawer",
-      "responsibility": "按接入目标隔离向导实例，过期回调不能关闭新目标。"
+      "responsibility": "保留被交接打断的普通向导实例，隔离会话向导，迟到的关闭回调只作用于原页。返回首页时暂缓无关自检。"
     },
     {
       "path": "src/ui/onboarding/modelSettingsNavigation.ts",
       "symbol": "openModelSettingsPage",
-      "responsibility": "新的凭据交接从首页进入，返回时直接显示会话进度。"
+      "responsibility": "新凭据交接替换栈里的会话凭据页，保留其它页面及次序。"
     },
     {
       "path": "src/ui/onboarding/modelSettingsNavigation.ts",
@@ -326,7 +354,12 @@
     {
       "path": "src/ui/onboarding/AssistedIntegrationProgress.tsx",
       "symbol": "AssistedIntegrationProgress",
-      "responsibility": "按当前会话显示凭据保存后的发现结果，撤单不会吞掉空清单或失败提示。"
+      "responsibility": "仅在运行中的会话带有 model_discovery_ 阻塞码时显示发现提示。"
+    },
+    {
+      "path": "src/ui/onboarding/OnboardingWizard.tsx",
+      "symbol": "OnboardingWizard",
+      "responsibility": "会话绑定的凭据表单以会话配置为目标，手动表单才允许选预设和编辑地址。"
     }
   ],
   "same_class_entry_points": [
@@ -370,24 +403,25 @@
       "path": "src/ui/onboarding/OnboardingDrawer.tsx",
       "entry_point": "OnboardingDrawer",
       "disposition": "enforced",
-      "evidence": "从凭据页回到首页仍跟踪同一重试。真实会话服务和磁盘队列同时覆盖新版和旧版遗留请求。"
+      "evidence": "回归覆盖交接打断手动输入、已有连接选模，及无关自检与凭据请求同时等待的两种返回顺序。旧版残留场景在隔离队列中回放。"
     },
     {
       "path": "src/ui/onboarding/OnboardingWizard.tsx",
       "entry_point": "saveConnection",
       "disposition": "enforced",
-      "evidence": "异域重试覆盖真实会话保存及发现请求头。普通接入和已有连接也按目标创建向导。"
+      "evidence": "同抽屉切换会话和单页改选预设均检查传给发现服务的地址和请求头。已有连接使用独立的模型选择器。"
     }
   ],
   "recurrence_of": null,
   "recurrence": {
     "classification": "recurring",
-    "reason": "任何新会话都可能在分配运行 ID 前取消。每次调整备用域也都可能导致两处配置分离。旧版队列可以跨设置重开保留先前取消的请求。",
+    "reason": "域名变更、接入终止和重试都可能重复出现。任何凭据请求都可能打断编辑，与自检共存，或在加载期间被取消。",
     "same_class_scan": [
       "搜索 apib.ai、aiuxu.com、aishuch.com 并核对官网注册入口与主进程探测。",
       "跟踪 integrationHandoffList、integrationSessionGet、childRunRef、adapterFailureIsObsolete 与设计实验室进度样例。",
       "核对 openCredentials、retireHandoff、两处 sessions.cancel 与 useIntegrationHandoffs。useIntegrationSelfCheckNotice 只消费 verification。",
-      "核对 OnboardingWizard 两个宿主、openModelSettingsPage、integrationSessionSaveCredential 及 discoverHttpCandidates，检查保存先撤单、后返回发现结果的顺序。"
+      "核对 OnboardingWizard 两个宿主、openModelSettingsPage、integrationSessionSaveCredential 及 discoverHttpCandidates，检查保存先撤单、后返回发现结果的顺序。",
+      "核对 preload 转发的 retired 事件、队列读取、待办和进度的选择，以及 ModelSettingsWorkspacePages、SettingsDialog 和 useModelSettingsPageFocus 的返回分派。"
     ]
   },
   "prevention": {
@@ -395,10 +429,10 @@
     "poka_yoke_tier": "impossible-by-construction",
     "source_mechanism": "shared-core",
     "enforcement_path": "src/ui/onboarding/useOnboardingDrawerCatalog.ts",
-    "invariant": "域名只声明一次。会话的展示选择与任务有效性分开，任何已停止的进度都有回到指引的出口。取消与凭据就绪都结束同一会话的凭据待办。撤销待办不能切换当前会话。目标切换销毁旧输入。过期待办不在返回栈中。外部会话按首次观察顺序单向推进。",
+    "invariant": "注册和 API 共用域名表。凭据目标由会话确定，手动草稿留在原向导。把凭据待办的有效期与进度分开处理，撤单前的旧快照不得据以选择已取消的会话。已显示的失败和取消结果可返回指引。",
     "failure_mode": "无子任务证据时不推断接入成功。保留真实原因，允许用户自行返回。旧版已取消的凭据请求不能占用凭据页或顶替重试。",
     "exception_policy": "none",
-    "strategy": "移除独立域名列表和取消共用失败色的分支。复用现有会话投影、任务身份判定与指引。由抽屉统一跟踪交接单的新增和移除。复查时运行域名、进度和服务测试，预期误消退、无法返回、取消后残留和重试被顶替均为零。",
+    "strategy": "用共享域名和进度投影。会话页移除预设入口，导航只替换会话凭据，暂缓覆盖进度的无关自检。用真实会话服务与磁盘队列回放改选、草稿中断、先撤单后返回和延迟列表。复查时原先的误消退、无法返回及上述四类错误都应为零。",
     "artifacts": [
       "electron/shared/vendorDomains.ts",
       "electron/vendor/vendorBaseFallback.ts",
@@ -443,7 +477,7 @@
       "src/ui/onboarding/modelSettingsNavigation.ts",
       "src/ui/onboarding/OnboardingWizard.tsx"
     ],
-    "rationale": "移除各自硬编码的域名和把取消当作失败、断言密钥一定已保存的旧展示。删除取消时单独写盘的路径和进度卡按剩余队列重选会话的独立订阅。删除跨目标共用表单、叠加交接页及按列表刷新版本丢弃会话确认的路径。"
+    "rationale": "移除各自硬编码的域名和把取消当作失败、断言密钥一定已保存的旧展示。删除取消时单独写盘的路径和进度卡按剩余队列重选会话的独立订阅。删除不同会话共用向导实例、叠加交接页及按列表刷新版本丢弃会话确认的路径。删除会话内改选预设、整栈重建、无条件优先自检及仅凭旧列表接纳过时待凭据快照的路径。"
   },
   "dependency_lifecycle": {
     "decision": "not-applicable",
@@ -452,6 +486,6 @@
   },
   "migration": "域名顺序、邀请参数和持久化格式不变。抽屉读取旧版交接单时核对会话，不再要求给已取消的会话填凭据。无需改写旧记录。",
   "residual_risks": [
-    "回归在隔离目录中使用真实会话保存和发现请求头，替换桌面桥、安全存储和发现服务。桌面走查使用隔离资料和本地假供应商，不验证真实供应商连通性。"
+    "回归使用隔离目录的会话服务和磁盘队列，替换桌面桥、安全存储和发现服务。请求头断言止于发现服务入参。未验证真实供应商网络、系统密钥存储或用户粘贴的密钥实际归属。"
   ]
 }

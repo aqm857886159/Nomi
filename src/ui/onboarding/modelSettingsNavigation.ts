@@ -56,9 +56,11 @@ export function openModelSettingsPage(
   page: Exclude<ModelSettingsPage, { type: 'home' }>,
 ): ModelSettingsNavigation {
   if (samePage(currentModelSettingsPage(navigation), page)) return navigation
-  // An external handoff always returns to its progress on home, never to another form.
-  if (page.type === 'add' && page.integrationSessionId) return createModelSettingsNavigation(page)
-  return { stack: [...navigation.stack, page] }
+  // A handoff supersedes other credential requests, not the user's editing history.
+  const base = page.type === 'add' && page.integrationSessionId
+    ? pruneStaleIntegrationPages(navigation, new Set())
+    : navigation
+  return { stack: [...base.stack, page] }
 }
 
 export function replaceModelSettingsPage(

@@ -36,9 +36,9 @@ function usable(vendorKey: string): ModelSettingsHomeConnection {
 }
 
 let root: Root
-const subscribers = new Set<() => void>()
-const refresh = () => subscribers.forEach(callback => callback())
-const subscribe = (callback: () => void) => {
+const subscribers = new Set<(event?: unknown) => void>()
+const refresh = (event?: unknown) => subscribers.forEach(callback => callback(event))
+const subscribe = (callback: (event?: unknown) => void) => {
   subscribers.add(callback)
   return () => subscribers.delete(callback)
 }
@@ -157,16 +157,19 @@ const back = () => document.querySelector<HTMLButtonElement>('[data-model-settin
 const keyInput = () => document.querySelector<HTMLInputElement>('input[type="password"]')
 const saveButton = () => Array.from(document.querySelectorAll('button')).find(item => item.textContent === i18n.t('modelSetup.saveConnection'))!
 
-function enterKey(value: string) {
-  const input = keyInput()!
+function fill(input: HTMLInputElement, value: string) {
   act(() => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value)
     input.dispatchEvent(new Event('input', { bubbles: true }))
   })
+}
+
+function enterKey(value: string) {
+  fill(keyInput()!, value)
   expect(saveButton().disabled).toBe(false)
 }
 
-function installDrawer() {
+function installDrawer(vendors: { key: string; name: string; baseUrlHint: string; hasApiKey: boolean }[] = []) {
   vi.useFakeTimers()
   vi.stubEnv('NOMI_CAPABILITY_DIR', fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-retry-')))
   vi.spyOn(safeStorage, 'isEncryptionAvailable').mockReturnValue(true)
@@ -183,11 +186,12 @@ function installDrawer() {
     return service.openCredentials(session.id, session.revision, 'codex')
   }
   const queue = () => listIntegrationHandoffs().map(entry => entry.sessionId)
+  const list = vi.fn(async () => listIntegrationHandoffs())
   getSession.mockImplementation(async (id: string) => service.get(id))
   vi.stubGlobal('nomiDesktop', {
-    modelCatalog: { snapshot: async () => ({ revision: 1, vendors: [], models: [], mappings: [] }) },
+    modelCatalog: { snapshot: async () => ({ revision: 1, vendors, models: [], mappings: [] }) },
     onboarding: {
-      integrationHandoffList: async () => listIntegrationHandoffs(),
+      integrationHandoffList: list,
       integrationHandoffSubscribe: subscribe,
       integrationSessionGet: getSession,
       integrationSessionSaveCredential: async ({ sessionId, expectedRevision, apiKey }: { sessionId: string; expectedRevision: number; apiKey: string }) => {
@@ -196,8 +200,111 @@ function installDrawer() {
       },
     },
   })
-  return { open, queue, service, discover, candidates }
+  return { open, queue, list, service, discover, candidates }
 }
+
+it('locks the displayed credential target so an OpenAI preset cannot send its key to the relay', async () => {
+  const { open, discover } = installDrawer()
+  const relay = open('Relay A', 'https://original.example')
+  await drawer()
+  const preset = Array.from(document.querySelectorAll('button')).find(item => item.textContent === 'OpenAI')
+  act(() => preset?.click())
+  const name = document.querySelector<HTMLInputElement>(`input[placeholder="${i18n.t('modelSetup.vendorNamePlaceholder')}"]`)
+  expect.soft(name?.value).toBe('Relay A')
+  expect.soft(name?.readOnly).toBe(true)
+  expect.soft(document.querySelector<HTMLInputElement>('input[value="https://original.example"]')?.readOnly).toBe(true)
+  const foreignMarker = 'synthetic-openai-only'
+  enterKey(name?.value === 'OpenAI' ? foreignMarker : 'synthetic-relay-only')
+  await act(async () => saveButton().click())
+  expect(discover).toHaveBeenCalledTimes(1)
+  const [[request]] = discover.mock.calls
+  expect(JSON.stringify(request.headers)).not.toContain(foreignMarker)
+  expect(request).toMatchObject({ baseUrl: relay.config.baseUrl, headers: { Authorization: 'Bearer synthetic-relay-only' } })
+})
+
+it.each(['manual', 'existing'] as const)('restores the interrupted %s draft when a credential handoff closes', async entry => {
+  const { open, service } = installDrawer([{ key: 'saved', name: 'Saved', baseUrlHint: 'https://saved.example', hasApiKey: true }])
+  await drawer()
+  const click = (selector: string) => act(() => document.querySelector<HTMLElement>(selector)!.click())
+  if (entry === 'manual') {
+    click('[data-model-home-action="other-ways"]')
+    click('[data-model-home-action="custom-api"]')
+  } else {
+    click('[data-model-home-connection="saved"]')
+    click(`button[aria-label="${i18n.t('onboardingProviders.workspace.addOtherModels')}"]`)
+  }
+  const placeholder = entry === 'manual' ? i18n.t('modelSetup.vendorNamePlaceholder') : i18n.t('onboardingProviders.modelControls.manualPlaceholder')
+  const draft = () => document.querySelector<HTMLInputElement>(`input[placeholder="${placeholder}"]`)
+  fill(draft()!, 'unfinished-draft')
+  if (entry === 'manual') fill(keyInput()!, 'synthetic-manual-only')
+  const session = open('Incoming')
+  await act(async () => refresh())
+  expect(document.querySelector('input[value="Incoming"]')).toBeTruthy()
+  expect(keyInput()?.value).toBe('')
+  if (entry === 'manual') act(() => back()!.click())
+  else {
+    service.markCredentialReady(session.id, 'ref', 'codex')
+    await act(async () => refresh())
+  }
+  expect(draft()?.value).toBe('unfinished-draft')
+  if (entry === 'manual') expect(keyInput()?.value).toBe('synthetic-manual-only')
+  act(() => back()!.click())
+  expect(document.querySelector('[data-model-settings-page]')?.getAttribute('data-model-settings-page'))
+    .toBe(entry === 'manual' ? 'otherWays' : 'connection')
+})
+
+it.each([false, true])('shows B’s progress and empty discovery on home over an unrelated pending self-check (early retirement=%s)', async early => {
+  const { open, service, discover, queue } = installDrawer()
+  const other = service.begin({ kind: 'comfyui-workflow', name: 'Other' }, 'nomi')
+  enqueueIntegrationHandoff({ target: 'verification', sessionId: other.id, ownerClientId: 'nomi', revision: other.revision })
+  await drawer()
+  expect(document.querySelector('[data-model-settings-page="selfCheck"]')).toBeTruthy()
+  const retry = open('Relay B')
+  await act(async () => refresh())
+  let finish!: () => void
+  discover.mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve([]) }))
+  enterKey('synthetic-retry-only')
+  await act(async () => saveButton().click())
+  if (early) await act(async () => refresh({ action: 'retired', sessionId: retry.id, target: 'credential' }))
+  await act(async () => finish())
+  await act(async () => { await vi.advanceTimersByTimeAsync(1500) })
+  expect(queue()).toEqual([other.id])
+  expect(document.querySelector('[data-model-settings-page="home"]')).toBeTruthy()
+  expect(progress()?.dataset.assistedOnboardingProgress).toBe('running')
+  expect(progress()?.textContent).toContain('Relay B')
+  expect(progress()?.querySelector('[data-connection-save-notice]')?.textContent).toContain(i18n.t('modelSetup.credentialSavedNoModels'))
+  await act(async () => root.render(null))
+  await drawer()
+  expect(document.querySelector('[data-model-settings-page="selfCheck"]')).toBeTruthy()
+})
+
+it('rejects B’s stale credential snapshot while its retirement list is delayed and keeps live A', async () => {
+  const { open, service, list } = installDrawer()
+  const original = open('Live A')
+  await drawer()
+  service.markCredentialReady(original.id, 'ref', 'codex')
+  await act(async () => refresh())
+  expect(progress()?.textContent).toContain('Live A')
+
+  const retry = open('Cancelled B', 'https://retry.example')
+  let resolveSnapshot!: (value: unknown) => void
+  getSession.mockReturnValueOnce(new Promise(resolve => { resolveSnapshot = resolve }))
+  await act(async () => refresh())
+  expect(getSession).toHaveBeenLastCalledWith(retry.id)
+  expect(retry.stage).toBe('needs_credential')
+  service.cancel(retry.id, retry.revision, 'codex')
+  let finishList!: () => void
+  list.mockImplementationOnce(() => new Promise(resolve => { finishList = () => resolve(listIntegrationHandoffs()) }))
+  await act(async () => refresh({ action: 'retired', sessionId: retry.id, target: 'credential' }))
+  await act(async () => resolveSnapshot(retry))
+  expect.soft(keyInput()).toBeNull()
+  expect.soft(progress()?.textContent).toContain('Live A')
+  await act(async () => finishList())
+  await act(async () => { await vi.advanceTimersByTimeAsync(1500) })
+  expect(keyInput()).toBeNull()
+  expect(progress()?.textContent).toContain('Live A')
+  expect(progress()?.dataset.assistedOnboardingProgress).toBe('running')
+})
 
 it.each([true, false])('isolates credentials across vendors in the same drawer, through discovery headers (cancel=%s)', async cancelled => {
   const { open, service, discover } = installDrawer()

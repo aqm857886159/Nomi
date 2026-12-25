@@ -220,12 +220,10 @@ export function OnboardingWizard({
     setScreen('form')
   }, [])
 
-  // Apply the preset when the panel opens.
+  // A handoff saves against the session's endpoint. Only manual forms can choose a preset.
   React.useEffect(() => {
-    if (opened && initialPreset) handlePickPreset(initialPreset)
-    // 仅在打开瞬间执行一次（initialPreset/handlePickPreset 稳定）。
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [opened, initialPreset])
+    if (opened && !integrationSessionId && initialPreset) handlePickPreset(initialPreset)
+  }, [opened, integrationSessionId, initialPreset, handlePickPreset])
 
   // Ask main to classify a manually entered model id.
   const resolveKind = React.useCallback(
@@ -404,7 +402,8 @@ export function OnboardingWizard({
   const connectionFieldsReady = canTest && isOnboardingApiKeyReady(userApiKey, noApiKey)
   const selectedPreset = PROVIDER_PRESETS.find((p) => p.id === presetId)
   const isNamedPreset = Boolean(selectedPreset && !selectedPreset.custom)
-  const isCustomGatewayEntry = initialPreset === 'newapi' || initialPreset === 'custom'
+  const isCustomGatewayEntry = !integrationSessionId && (initialPreset === 'newapi' || initialPreset === 'custom')
+  const showPresets = !integrationSessionId && !isCustomGatewayEntry
   // Named presets hide BaseURL until the user opts into customization.
   const showBaseUrlField = !isNamedPreset || editBaseUrl
 
@@ -412,7 +411,7 @@ export function OnboardingWizard({
     <Stack gap="md" data-model-access-entry={MODEL_ACCESS_ENTRY_ONBOARDING}>
       {phase === 'input' && screen === 'form' && !existingVendorKey && (
         <Stack gap={12}>
-                  {!isCustomGatewayEntry ? (
+          {showPresets ? (
             <Text size="xs" c="var(--nomi-ink-60)">
               {t('modelSetup.intro')}
             </Text>
@@ -450,26 +449,28 @@ export function OnboardingWizard({
               ) : (
                 <>
                   {/* Issue #8 可发现性：中转站（含图片/视频）拎到最上、点名 new-api；官方厂商（文本）弱化为次组。 */}
-                  {!isCustomGatewayEntry ? (
+                  {showPresets ? (
                     <ProviderPresetGroups presetId={presetId} onPickPreset={handlePickPreset} />
                   ) : null}
-                  <Field label={t('modelSetup.vendorName')} hint={t('modelSetup.vendorNameHint')}>
+                  <Field label={t('modelSetup.vendorName')} hint={integrationSessionId ? undefined : t('modelSetup.vendorNameHint')}>
                     <DesignTextInput
                       value={vendorName}
-                      onChange={(e) => setVendorName(e.currentTarget.value)}
+                      readOnly={Boolean(integrationSessionId)}
+                      onChange={integrationSessionId ? undefined : (e) => setVendorName(e.currentTarget.value)}
                       placeholder={t('modelSetup.vendorNamePlaceholder')}
                     />
                   </Field>
                   {showBaseUrlField ? (
                     <Field
                       label={t('modelSetup.baseUrl')}
-                      hint={baseUrlHint.text}
+                      hint={integrationSessionId ? undefined : baseUrlHint.text}
                       hintMarker={baseUrlHint.marker}
                       hintEmphasis={baseUrlHint.emphasis}
                     >
                       <DesignTextInput
                         value={baseUrl}
-                        onChange={(e) => {
+                        readOnly={Boolean(integrationSessionId)}
+                        onChange={integrationSessionId ? undefined : (e) => {
                           const v = e.currentTarget.value
                           setBaseUrl(v)
                           // hostname 仅作「初始猜测」：anthropic-native 网关 host 带 anthropic。
@@ -521,6 +522,7 @@ export function OnboardingWizard({
                     <Field label={t('modelSetup.apiKey')} hint={t('modelSetup.apiKeyHint')}>
                       <PasswordInput
                         value={userApiKey}
+                        disabled={Boolean(integrationSessionId && (!vendorName || !baseUrl))}
                         onChange={(e) => {
                           setUserApiKey(e.currentTarget.value)
                         }}

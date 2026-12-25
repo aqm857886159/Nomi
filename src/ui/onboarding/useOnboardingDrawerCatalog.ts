@@ -281,6 +281,12 @@ export function useIntegrationHandoffs(
   const openedOrder = React.useRef(0)
   const verificationRefreshTimer = React.useRef<number | null>(null)
 
+  const publish = React.useCallback(() => {
+    setIntegrationHandoffs(Array.from(knownRequests.current.values())
+      .filter(item => item.entry.target !== 'credential' || item.stage === 'needs_credential')
+      .map(item => item.entry))
+  }, [])
+
   const reloadIntegrationHandoffs = React.useCallback(async () => {
     const { integrationHandoffList: list, integrationSessionGet: getSession } = getDesktopBridge()?.onboarding ?? {}
     if (!list) return
@@ -296,9 +302,6 @@ export function useIntegrationHandoffs(
       }
       knownRequests.current = pending
       pendingList.current = null
-      const publish = () => setIntegrationHandoffs(Array.from(knownRequests.current.values())
-        .filter(item => item.entry.target !== 'credential' || item.stage === 'needs_credential')
-        .map(item => item.entry))
       publish()
       if (!getSession) return
       const check = async (item: ObservedHandoff) => {
@@ -307,17 +310,16 @@ export function useIntegrationHandoffs(
         item.stage = 'checking'
         let stage = await readHandoffStage(getSession, entry.sessionId)
         // 撤单前的旧快照无法区分「已保存」与「已取消」，向会话主人再确认一次。
-        if (stage === 'needs_credential' && !knownRequests.current.has(entry.requestId)) {
+        if (stage === 'needs_credential' && (pendingList.current || knownRequests.current.get(entry.requestId) !== item)) {
           stage = await readHandoffStage(getSession, entry.sessionId)
         }
         item.stage = stage
         if (!stage || stage === 'cancelled') return
+        if (stage === 'needs_credential' && knownRequests.current.get(entry.requestId) !== item) return
         if (entry.ownerClientId !== 'nomi') {
           setAssisted(current => current && current.order >= order ? current : { entry, order })
         }
-        if (stage === 'needs_credential' && knownRequests.current.get(entry.requestId) === item) {
-          publish()
-        }
+        if (stage === 'needs_credential') publish()
       }
       await Promise.all(Array.from(pending.values(), check))
     } catch (error) {
@@ -325,7 +327,7 @@ export function useIntegrationHandoffs(
     } finally {
       if (pendingList.current === request) pendingList.current = null
     }
-  }, [])
+  }, [publish])
 
   const refreshAfterIntegrationVerification = React.useCallback(() => {
     if (verificationRefreshTimer.current !== null) {
@@ -349,7 +351,18 @@ export function useIntegrationHandoffs(
     if (!loaded) return
     void reloadIntegrationHandoffs()
     const subscribe = getDesktopBridge()?.onboarding?.integrationHandoffSubscribe
-    const unsubscribe = subscribe?.(() => { void reloadIntegrationHandoffs() })
+    const unsubscribe = subscribe?.(event => {
+      // Retirement is durable before this event. Invalidate membership synchronously,
+      // even if the next list call stalls or fails while a session read is in flight.
+      if (event && typeof event === 'object' && 'action' in event && event.action === 'retired'
+        && 'target' in event && event.target === 'credential' && 'sessionId' in event) {
+        for (const [id, { entry }] of knownRequests.current) {
+          if (entry.target === 'credential' && entry.sessionId === event.sessionId) knownRequests.current.delete(id)
+        }
+        publish()
+      }
+      void reloadIntegrationHandoffs()
+    })
     const timer = window.setInterval(() => {
       if (!pendingList.current) void reloadIntegrationHandoffs()
     }, 1000)
@@ -358,7 +371,7 @@ export function useIntegrationHandoffs(
       unsubscribe?.()
       window.clearInterval(timer)
     }
-  }, [loaded, reloadIntegrationHandoffs])
+  }, [loaded, publish, reloadIntegrationHandoffs])
   React.useEffect(() => {
     if (!loaded) return
     const credential = integrationHandoffs.filter(item => item.target === 'credential').at(-1)
