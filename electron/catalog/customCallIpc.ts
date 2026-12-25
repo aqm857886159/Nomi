@@ -60,12 +60,6 @@ async function previewSavedFile(bytes: Buffer, contentType: string): Promise<str
   return `data:${contentType};base64,${bytes.toString("base64")}`;
 }
 
-function testTimeoutMs(kind: string): number {
-  if (kind === "video") return 5 * 60 * 1000;
-  if (kind === "text") return 60 * 1000;
-  return 2 * 60 * 1000;
-}
-
 async function executeCustomCallTest(
   input: CustomCallTestRunInput,
   signal: AbortSignal,
@@ -89,7 +83,6 @@ async function executeCustomCallTest(
       taskKind,
       modeId: input.modeId,
       signal,
-      timeoutMs: testTimeoutMs(model.kind),
       saveFile: (bytes, _ext, contentType) => previewSavedFile(bytes, contentType),
     });
     return {

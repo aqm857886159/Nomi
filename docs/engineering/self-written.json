@@ -4274,6 +4274,10 @@
       "reason": "画布节点的状态仓"
     },
     {
+      "path": "src/workbench/generationCanvas/store/canvasSavedForm.ts",
+      "reason": "画布存盘未知内容保留：与 timelineSavedForm 共用 savedFormMerge，读时保留、写时合并"
+    },
+    {
       "path": "src/workbench/generationCanvas/store/canvasSnapshotNormalizer.ts",
       "reason": "画布节点的状态仓"
     },
@@ -5264,6 +5268,10 @@
     {
       "path": "src/workbench/project/releaseWorkbenchProjectSession.ts",
       "reason": "项目：分类、封面、备份、创建流程"
+    },
+    {
+      "path": "src/workbench/project/savedFormMerge.ts",
+      "reason": "时间轴与画布共用的存盘原样合并核（三方合并 / 未知内容收集 / 按行写回），避免第二份实现"
     },
     {
       "path": "src/workbench/project/storeLifetime.ts",
