@@ -43,7 +43,7 @@ describe('选过的模型身份一定写进节点', () => {
     expect(meta).toMatchObject(identity('vendor-a'))
     const node = { id: 'shot-3', kind: 'image', title: '备用镜头', position: { x: 0, y: 24 }, meta }
     const proposal = {
-      proposalId: 'delete-shot', summary: '删除镜头卡', stepLabels: ['备用镜头'], watchNodes: [], reconciliationOk: true,
+      proposalId: 'delete-shot', summary: '去掉备用镜头', stepLabels: ['备用镜头'], watchNodes: [], reconciliationOk: true,
       compensation: [{ kind: 'restore-graph', nodes: [node], edges: [] }],
     }
     // prepare uses a JSON snapshot. Commit must also work on the live object,
