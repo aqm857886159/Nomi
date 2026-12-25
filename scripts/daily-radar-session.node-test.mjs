@@ -400,6 +400,27 @@ describe('hook 不许动工作树', () => {
     const source = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'model-radar.ts'), 'utf8')
     assert.doesNotMatch(source, /SNAPSHOT_DIR,\s*"latest\.json"/, 'latest.json 不能再写进仓库')
   })
+
+  test('缓存摘要、失败详情和旧版会话结果只显示相对缓存位置', async () => {
+    const cache = tmp('nomi-radar-cache-')
+    const env = { NOMI_INTAKE_CACHE: cache }
+    try {
+      const latest = path.join(cache, 'model-radar', 'latest.json')
+      const run = async (_root, radar) => radar.key === 'docs'
+        ? { status: 1, stderr: `cannot write ${latest}` }
+        : { status: 0, stdout: `结果已写 ${latest}` }
+      const text = await fetchThenOpen({ env, run })
+      const state = readState(radarStateFile(env))
+      for (const summary of [text, state.radars.models.success.text, state.radars.docs.attempt.detail]) {
+        assert.ok(!summary.includes(cache))
+        assert.match(summary, /model-radar[\\/]latest\.json/)
+      }
+      state.radars.models.success.text = '结果已写 /Users/fixture/Library/Caches/nomi-intake/model-radar/latest.json'
+      const legacy = await sessionReport({ root: '/x', state, now: NOW })
+      assert.doesNotMatch(legacy, /\/Users\/fixture/)
+      assert.match(legacy, /model-radar\/latest\.json/)
+    } finally { cleanup(cache) }
+  })
 })
 
 describe('锁', () => {

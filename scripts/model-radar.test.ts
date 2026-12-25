@@ -364,7 +364,7 @@ describe("供应商级失败隔离 collectVendors（类级不变量：单家失�
       {
         boom: {
           collect: async () => {
-            throw new Error("索引结构又变了");
+            throw new TypeError("Invalid header value: Bearer SENTINEL");
           },
         },
         ok: { collect: async () => [okEntry] },
@@ -373,7 +373,7 @@ describe("供应商级失败隔离 collectVendors（类级不变量：单家失�
     );
     expect(entries.ok).toEqual([okEntry]);
     expect(entries.boom).toBeUndefined();
-    expect(failures).toEqual([{ vendor: "boom", error: "索引结构又变了" }]);
+    expect(failures).toEqual([{ vendor: "boom", error: "索引读取失败，请检查网络或索引文件。" }]);
   });
 
   it("解析 0 条 = 该家「没查成」（不是「没有新模型」），别家不受影响", async () => {

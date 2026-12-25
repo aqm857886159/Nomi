@@ -8,8 +8,9 @@ import { makeTempDir } from './_test-temp.mjs'
 
 const root = path.resolve(import.meta.dirname, '..')
 const { scripts } = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'))
-const { seededModelKeys } = tsxRequire('./model-radar.ts', import.meta.url)
-const models = seededModelKeys('apimart', 'text')
+const { seededChatModels } = tsxRequire('./model-radar.ts', import.meta.url)
+const roster = seededChatModels('apimart')
+const models = roster.map(model => model.modelKey)
 const keys = { APIMART_API_KEY: 'stub-secret', HIGGSFIELD_API_KEY: 'stub-id:stub-secret' }
 const sandbox = new URL('./fixtures/model-radar-sandbox.mjs', import.meta.url).href
 
@@ -22,9 +23,14 @@ function run(command, { cache = makeTempDir('model-radar-'), args = [], env = ke
   })
   if (result.error) throw result.error
   const output = result.stdout + result.stderr
-  assert.doesNotMatch(output, /stub-secret/)
+  assert.doesNotMatch(output, /stub-secret|stub-id|second-fragment|invalid header value/i)
+  assert.ok(!output.includes(cache), 'CLI disclosed the host cache directory')
   assert.doesNotMatch(output, /PROFILE (lookup|read)/)
-  const requests = [...output.matchAll(/^HTTP (.*)$/gm)].map((match) => JSON.parse(match[1]))
+  const requests = [...output.matchAll(/^HTTP (.*)$/gm)].map((match) => {
+    const { redirect, ...request } = JSON.parse(match[1])
+    assert.equal(redirect, 'error', request.url)
+    return request
+  })
   return { status: result.status, output, requests, dir: path.join(cache, 'model-radar') }
 }
 
@@ -61,9 +67,9 @@ test('authenticated inventory stays GET-only and missing environment keys never 
   const result = run('radar:models', { args: ['--with-authenticated-catalogs'] })
   assert.equal(result.status, 0, result.output)
   assert.ok(result.requests.every(r => r.method === 'GET'))
-  assert.deepEqual(result.requests.filter(r => r.auth).map(r => [r.method, r.url]), [
-    ['GET', 'https://api.apimart.ai/v1/models?expand=category&category=chat'],
-    ['GET', 'https://api.higgsfield.ai/models'],
+  assert.deepEqual(result.requests.filter(r => r.auth), [
+    { method: 'GET', url: 'https://api.apimart.ai/v1/models?expand=category&category=chat', auth: 'exact' },
+    { method: 'GET', url: 'https://api.higgsfield.ai/models', auth: 'exact' },
   ])
   assert.doesNotMatch(fs.readFileSync(path.join(result.dir, 'latest.json'), 'utf8'), /stub-secret/)
 })
@@ -72,7 +78,8 @@ function checkDisclosure(text) {
   assert.ok(models.length > 0)
   assert.match(text, new RegExp(`${models.length} 次 POST`))
   for (const model of models) assert.ok(text.includes(model), model)
-  assert.ok(Number(text.match(/USD ([\d.]+)/)?.[1]) > 0, text)
+  const microUsd = roster.reduce((sum, { tokenPricing: p }) => sum + 16 * p.inputPerMTokUsd + p.outputPerMTokUsd, 0)
+  assert.equal(text.match(/USD ([\d.]+)/)?.[1], (microUsd / 1_000_000).toFixed(6))
 }
 
 test('probe discloses requests and estimated cost but refuses without explicit consent', () => {
@@ -84,12 +91,15 @@ test('probe discloses requests and estimated cost but refuses without explicit c
   assert.equal(fs.existsSync(path.join(result.dir, 'liveness.json')), false)
 })
 
-test('an offline invocation cannot accidentally consent to spending', () => {
-  const result = run('radar:models:probe', { args: ['--offline', '--spend-ok'] })
-  assert.equal(result.status, 1, result.output)
-  checkDisclosure(result.output)
-  assert.deepEqual(result.requests, [])
-})
+for (const args of [['--help'], ['--dry-run'], ['--spend-ok=true'], ['--offline', '--spend-ok']]) {
+  test(`probe rejects ${args.join(' ')} as consent`, () => {
+    const result = run('radar:models:probe', { args })
+    assert.equal(result.status, 1, result.output)
+    checkDisclosure(result.output)
+    assert.deepEqual(result.requests, [])
+    assert.equal(fs.existsSync(path.join(result.dir, 'liveness.json')), false)
+  })
+}
 
 test('a second paid run cannot dispatch while another process owns the receipt lock', () => {
   const cache = makeTempDir('model-probe-')
@@ -109,7 +119,7 @@ test('opt-in discloses before sending just the listed probes and reuses weekly r
   assert.equal(result.status, 0, result.output)
   checkDisclosure(result.output.split('HTTP ')[0])
   assert.deepEqual(result.requests, models.map(model => ({
-    method: 'POST', url: 'https://api.apimart.ai/api/v1/chat/completions', auth: true, model,
+    method: 'POST', url: 'https://api.apimart.ai/api/v1/chat/completions', auth: 'exact', model,
   })))
   assert.doesNotMatch(fs.readFileSync(path.join(result.dir, 'liveness.json'), 'utf8'), /stub-secret/)
   const repeat = run('radar:models:probe', options)
@@ -117,3 +127,46 @@ test('opt-in discloses before sending just the listed probes and reuses weekly r
   assert.match(repeat.output, /最多 0 次 POST.*USD 0\.000000/)
   assert.deepEqual(repeat.requests, [])
 })
+
+for (const [scenario, env] of [
+  ['invalid keys', { APIMART_API_KEY: 'stub-secret\r\nsecond-fragment', HIGGSFIELD_API_KEY: 'stub-id:stub-secret\n' }],
+  ['fetch echoes valid keys in an exception', { ...keys, THROW_HEADER_ERROR: '1' }],
+]) {
+  test(`no credential or header error reaches either CLI or report when ${scenario}`, () => {
+    const catalog = run('radar:models', { args: ['--with-authenticated-catalogs'], env })
+    const probe = run('radar:models:probe', { args: ['--spend-ok'], env })
+    assert.equal(catalog.status, 0, catalog.output)
+    assert.equal(probe.status, 0, probe.output)
+    const latest = fs.readFileSync(path.join(catalog.dir, 'latest.json'), 'utf8')
+    const liveness = fs.readFileSync(path.join(probe.dir, 'liveness.json'), 'utf8')
+    assert.doesNotMatch(latest + liveness, /stub-secret|stub-id|second-fragment|invalid header value/i)
+    assert.deepEqual(JSON.parse(latest).failures.map(f => f.vendor), ['apimart-llm', 'higgsfield'])
+    const receipts = JSON.parse(liveness).receipts
+    assert.equal(receipts.length, models.length)
+    assert.equal(catalog.requests.length, env.THROW_HEADER_ERROR ? 4 : 2)
+    assert.equal(probe.requests.length, env.THROW_HEADER_ERROR ? models.length : 0)
+    assert.ok(receipts.every(row => !row.ok && (env.THROW_HEADER_ERROR ? row.reason === 'network' : !row.checkedAt)))
+  })
+}
+
+for (const [scenario, fault, sent] of [
+  ['first write fails', { FAIL_AFTER_POSTS: '0' }, 0],
+  ['completion write fails', { FAIL_AFTER_POSTS: '1' }, 1],
+  ['process exits during the second POST', { CRASH_AT_POST: '2' }, 2],
+]) {
+  test(`retry only sends undispatched probes when ${scenario}`, () => {
+    const options = { cache: makeTempDir('model-probe-'), args: ['--spend-ok'] }
+    const first = run('radar:models:probe', { ...options, env: { ...keys, ...fault } })
+    assert.equal(first.status, fault.CRASH_AT_POST ? 86 : 1)
+    assert.deepEqual(first.requests.map(r => r.model), models.slice(0, sent))
+    if (sent) {
+      const { generatedAt, receipts } = JSON.parse(fs.readFileSync(path.join(first.dir, 'liveness.json'), 'utf8'))
+      assert.equal(receipts.length, sent)
+      assert.deepEqual(receipts.at(-1), { vendorKey: 'apimart', modelKey: models[sent - 1], checkedAt: generatedAt, ok: false, reason: 'dispatched' })
+      assert.ok(receipts.slice(0, -1).every(row => row.ok))
+    }
+    const retry = run('radar:models:probe', options)
+    assert.equal(retry.status, 0, retry.output)
+    assert.deepEqual(retry.requests.map(r => r.model), models.slice(sent))
+  })
+}

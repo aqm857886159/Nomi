@@ -80,8 +80,14 @@ export const localDate = (now) => `${now.getFullYear()}-${pad(now.getMonth() + 1
 const localTime = (now) => `${pad(now.getHours())}:${pad(now.getMinutes())}`
 const stamp = (instant) => `${localDate(new Date(instant))} ${localTime(new Date(instant))}`
 
-const tail = (text, { tailLines = TAIL_LINES, tailChars = TAIL_CHARS } = {}) => {
-  const lines = String(text || '').split('\n').map((l) => l.trimEnd()).filter(Boolean)
+// Scrub before truncating child output, and again on display for already cached summaries.
+function cacheSummary(text, cacheDir) {
+  return String(text || '').replaceAll(path.resolve(cacheDir), '$NOMI_INTAKE_CACHE')
+    .replace(/(?:[A-Za-z]:)?[\\/](?:Users|home)[\\/][^\\/\r\n]+[\\/](?:Library[\\/]Caches|\.cache|AppData[\\/]Local)[\\/]nomi-intake/g, '$NOMI_INTAKE_CACHE')
+}
+
+const tail = (text, cacheDir, { tailLines = TAIL_LINES, tailChars = TAIL_CHARS } = {}) => {
+  const lines = cacheSummary(text, cacheDir).split('\n').map((l) => l.trimEnd()).filter(Boolean)
   const out = lines.slice(-tailLines).join('\n')
   return out.length > tailChars ? `…${out.slice(-tailChars)}` : out
 }
@@ -338,7 +344,7 @@ function radarLines(radar, entry, { fetching, refreshing, hasSkill }) {
 }
 
 /** 开会话看到的那段字（不抓任何东西）：state = 后台抓取写的结果；fetching = 后台此刻有没有在抓。 */
-export async function sessionReport({ root, now = new Date(), state = {}, fetching = false, hasSkill = (name) => skillExists(name, { root }), privateRepo = process.env.NOMI_PRIVATE_REPO, dirExists = fs.existsSync, readdir = fs.readdirSync, readTriageLine = () => triageLine(resolveCacheDir(process.env)), qrLines = () => communityQrLinesOrWhy(now.getTime()) }) {
+export async function sessionReport({ root, now = new Date(), state = {}, fetching = false, hasSkill = (name) => skillExists(name, { root }), privateRepo = process.env.NOMI_PRIVATE_REPO, dirExists = fs.existsSync, readdir = fs.readdirSync, cacheDir = resolveCacheDir(), readTriageLine = () => triageLine(cacheDir), qrLines = () => communityQrLinesOrWhy(now.getTime()) }) {
   const today = localDate(now)
   const radars = state.radars ?? {}
   const lines = [staleLine(radars, today)].filter(Boolean)
@@ -351,7 +357,7 @@ export async function sessionReport({ root, now = new Date(), state = {}, fetchi
   for (const line of await qrLines()) lines.push(`【官网群码】${line}`)
 
   lines.push(competitiveRadarLine({ hasSkill: hasSkill('nomi-competitive-radar'), privateRepo, dirExists, readdir, now }))
-  return lines.join('\n')
+  return cacheSummary(lines.join('\n'), cacheDir)
 }
 
 const processAlive = (pid) => {
@@ -406,6 +412,7 @@ function isDue(radar, state, now) {
  */
 export async function fetchRadars({ root, env = process.env, now = () => new Date(), run = defaultRun, limitMs = FETCH_LIMIT_MS }) {
   const stateFile = radarStateFile(env)
+  const cacheDir = path.dirname(stateFile)
   const lockFile = `${stateFile}.lock`
   if (!tryLock(lockFile)) return
   try {
@@ -423,13 +430,13 @@ export async function fetchRadars({ root, env = process.env, now = () => new Dat
       const seconds = Math.round((Date.now() - started) / 1000)
       const alarmed = radar.ranWithAlarm?.(result) === true
       if (result.status === 0 || alarmed) {
-        save(radar.key, { success: { at, seconds, alarmed, text: tail(result.stdout, radar) || '（脚本没有输出）' }, attempt: { at, ok: true, seconds } })
+        save(radar.key, { success: { at, seconds, alarmed, text: tail(result.stdout, cacheDir, radar) || '（脚本没有输出）' }, attempt: { at, ok: true, seconds } })
         return
       }
       const why = result.error?.code === 'ETIMEDOUT' || result.signal ? `超时（>${limitMs / 1000}s）`
-        : result.error ? `没能启动：${result.error.message}`
+        : result.error ? `没能启动：${cacheSummary(result.error.message, cacheDir)}`
           : `脚本退出码 ${result.status}`
-      save(radar.key, { attempt: { at, ok: false, seconds, why, detail: tail(result.stderr || result.stdout, radar) } })
+      save(radar.key, { attempt: { at, ok: false, seconds, why, detail: tail(result.stderr || result.stdout, cacheDir, radar) } })
     }))
   } finally {
     unlock(lockFile)
@@ -455,7 +462,7 @@ export async function runSession({ root, env = process.env, now = () => new Date
     startFetch({ root, env })
     fetching = true
   }
-  return sessionReport({ root, now: instant, state, fetching, readTriageLine: () => triageLine(resolveCacheDir(env)), ...options })
+  return sessionReport({ root, now: instant, state, fetching, cacheDir: path.dirname(stateFile), ...options })
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
@@ -473,7 +480,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   } else {
     runSession({ root, now })
       .then((text) => process.stdout.write(`${text}\n`))
-      .catch((error) => process.stdout.write(`【每日雷达】今天没查成：雷达 hook 自己出错（${error instanceof Error ? error.message : String(error)}）。不是没有新东西；请手动跑 pnpm run intake:radar 与 pnpm run radar:models。\n`))
+      .catch((error) => process.stdout.write(`【每日雷达】今天没查成：雷达 hook 自己出错（${cacheSummary(safeReason(error), resolveCacheDir())}）。不是没有新东西；请手动跑 pnpm run intake:radar 与 pnpm run radar:models。\n`))
       .finally(() => process.exit(0))
   }
 }

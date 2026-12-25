@@ -21,11 +21,29 @@ fs.readFileSync = (file, ...args) => {
   return read(file, ...args)
 }
 
+// Simulate a disk failure on publication, without interfering with the lock or temp file cleanup.
+const rename = fs.renameSync
+let posts = 0
+fs.renameSync = (source, target) => {
+  if (path.basename(target) === 'liveness.json' && process.env.FAIL_AFTER_POSTS === String(posts)) {
+    throw new Error(`Cannot write ${target}`)
+  }
+  return rename(source, target)
+}
+
 globalThis.fetch = async (url, init = {}) => {
   const { hostname } = new URL(url)
   const body = init.body && JSON.parse(init.body)
-  const auth = new Headers(init.headers).has('authorization')
-  console.log('HTTP', JSON.stringify({ method: init.method ?? 'GET', url, auth, model: body?.model }))
+  const expected = hostname === 'api.higgsfield.ai' ? 'Key stub-id:stub-secret' : 'Bearer stub-secret'
+  // Record the call before header validation, but never print the actual header.
+  const auth = init.headers ? (init.headers.Authorization === expected ? 'exact' : 'wrong') : false
+  console.log('HTTP', JSON.stringify({ method: init.method ?? 'GET', url, auth, model: body?.model, redirect: init.redirect }))
+  if (body) posts++
+  if (body && process.env.CRASH_AT_POST === String(posts)) process.exit(86)
+  if (init.headers && process.env.THROW_HEADER_ERROR) {
+    throw new TypeError(`Invalid header value: ${init.headers.Authorization}`)
+  }
+  new Headers(init.headers)
   if (body) return Response.json({ choices: [{ message: { content: 'Hi' } }] })
   const data = {
     'docs.kie.ai': '- Image Models [Fixture](https://docs.kie.ai/market/fixture.md)',
