@@ -24,10 +24,11 @@ vi.mock('../timeline/agent/phase4CapabilityTargets', () => ({
 }))
 vi.mock('../timeline/agent/timelineCapabilityTarget', () => ({
   executeTimelineReadTarget: vi.fn(() => ({ operation: 'read_timeline' })),
+  previewTimelineEditPlan: vi.fn(() => ({ operation: 'propose_edit_plan', ok: true })),
   executeTimelineWriteTarget: vi.fn(() => ({ applied: true })),
 }))
 
-const { executeTimelineReadTarget, executeTimelineWriteTarget } = await import('../timeline/agent/timelineCapabilityTarget')
+const { executeTimelineReadTarget, previewTimelineEditPlan, executeTimelineWriteTarget } = await import('../timeline/agent/timelineCapabilityTarget')
 
 // 「Nomi 里打开的项目」只来自窗口的项目签发点（真实 coordinator），不是保存目标这类旁路状态。
 let projectSession: ProjectSessionTestHarness
@@ -129,7 +130,7 @@ describe('MCP lease project binding at the renderer capability boundary', () => 
     await openProject('project-P')
     const plan = { planId: 'plan-1', baseRevision: 'old' }
     await handleCapabilityApply('timeline.write', { projectId: 'project-P', operation: 'preview', plan })
-    expect(executeTimelineReadTarget).toHaveBeenCalledWith({ operation: 'propose_edit_plan', ...plan })
+    expect(previewTimelineEditPlan).toHaveBeenCalledWith(plan, { projectId: 'project-P', signal: expect.any(AbortSignal) })
     expect(executeTimelineWriteTarget).not.toHaveBeenCalled()
 
     await handleCapabilityApply('timeline.write', {
