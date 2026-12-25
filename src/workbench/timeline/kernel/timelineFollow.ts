@@ -138,6 +138,42 @@ function spaceCaptions(riders: Rider<TimelineTextClip>[], homeOf: (rider: Rider<
 
 /** 别的轨跟着镜头走，唯一的入口。没有要挪的轨原样返回，引用不变。 */
 export function followShots(before: TimelineState, { after, time = (frame) => frame, rearranged }: ShotsChanged, notes: Notes): TimelineState {
+  if (!rearranged && before.textClips.length === 0 && after.textClips.length === 0) {
+    let beforeCount = 0
+    let videoOnly = true
+    for (const track of before.tracks) {
+      for (const clip of track.clips) {
+        if (clip.type !== 'video') { videoOnly = false; break }
+        beforeCount += 1
+      }
+      if (!videoOnly) break
+    }
+    if (videoOnly) {
+      let afterCount = 0
+      for (const track of after.tracks) {
+        for (const clip of track.clips) {
+          if (clip.type !== 'video') { videoOnly = false; break }
+          afterCount += 1
+        }
+        if (!videoOnly) break
+      }
+      if (videoOnly && afterCount === beforeCount) {
+        if (!after.transitions?.length) return after
+        const nowIds = new Set<string>()
+        for (const track of after.tracks) {
+          for (const clip of track.clips) nowIds.add(clip.id)
+        }
+        let removed = false
+        for (const track of before.tracks) {
+          for (const clip of track.clips) {
+            if (!nowIds.has(clip.id)) { removed = true; break }
+          }
+          if (removed) break
+        }
+        if (!removed) return after
+      }
+    }
+  }
   const shots = shotsOf(before)
   const stills = new Set(shots.stills.clips.map((clip) => clip.id))
   const was = new Map(itemsOf(before).map((item) => [item.id, item]))

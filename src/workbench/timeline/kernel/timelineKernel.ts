@@ -144,7 +144,7 @@ export function editTimeline<T extends TimelineState>(timeline: T, operations: r
     }
     if (errors.length > 0) return refused(errors.map((entry) => ({ ...entry, operationIndex })))
     steps.push(candidate)
-    itemsOf(candidate).forEach(({ id }) => notes.had.add(id))
+    if (operationIndex + 1 < operations.length) itemsOf(candidate).forEach(({ id }) => notes.had.add(id))
   }
   const left = [...overlaps].flatMap(([key, diagnostic]) => known.has(key) ? [diagnostic] : [])
   if (left.length > 0) return refused(left)
