@@ -170,6 +170,6 @@ describe("C3：码表给每个码登记阶段，出口只按这张表放行", ()
 
   it("提交前那一族一个不少", () => {
     const submit = Object.entries(NOMI_ERROR_ONLY_BEFORE_SUBMIT).filter(([, only]) => only).map(([code]) => code).sort();
-    expect(submit).toEqual(["api-key-missing", "aspect-ratio-unsupported", "asset-invalid", "asset-too-large", "asset-upload-failed", "connector-invalid", "custom-script-failed", "model-config", "model-disabled", "model-not-published", "network-not-ready", "outbound-blocked-credential-origin", "reference-limit-exceeded", "reference-missing", "reference-not-in-use", "reference-unsendable", "request-header-invalid", "submission-unknown"]);
+    expect(submit).toEqual(["api-key-missing", "aspect-ratio-unsupported", "asset-invalid", "asset-too-large", "asset-upload-failed", "connector-invalid", "custom-script-failed", "custom-script-stalled-local", "model-config", "model-disabled", "model-not-published", "network-not-ready", "outbound-blocked-credential-origin", "reference-limit-exceeded", "reference-missing", "reference-not-in-use", "reference-unsendable", "request-header-invalid", "submission-unknown"]);
   });
 });
