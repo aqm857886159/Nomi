@@ -381,8 +381,8 @@ function projectFailureView(
     const spec = capabilityProjectionSpecFor(failure.code)
     const copy = capabilityFailureCopy(t, failure.code)
     const summary = input.localizedReason || input.reason || copy?.summary || t('agentToolFailure.unknown')
-    const hint = copy?.hint ?? t('agentPanelV4.errorCheckStatus')
-    const detail = failure.issues?.length || failure.problem
+    const hint = failure.creatorSentence ? '' : copy?.hint ?? t('agentPanelV4.errorCheckStatus')
+    const detail = failure.issues?.length || failure.problem || failure.creatorSentence
       ? laneToolFailureDetail(t, failure)
       : `${failure.code}: ${summary}`
     const recoveryAction = failure.recoveryAction ?? spec?.recoveryAction

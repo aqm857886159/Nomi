@@ -1212,7 +1212,7 @@ export default tseslint.config(
     ignores: ['src/workbench/common/useNomiRichTextEditor.ts'],
     rules: {
       'no-restricted-imports': ['error', {
-        paths: [{ name: '@tiptap/react', importNames: ['useEditor'], message: '用 useNomiTiptapEditor（src/workbench/common/useNomiRichTextEditor.ts），它固定了编辑器生命周期选项。' }],
+        paths: [{ name: '@tiptap/react', importNames: ['useEditor', 'useEditorState'], message: '用 useNomiTiptapEditor / useEditorValue（src/workbench/common/useNomiRichTextEditor.ts）：编辑器的生命周期、换实例以后读谁，只在那里定。' }],
       }],
     },
   },

@@ -43,6 +43,7 @@ const label = (key: string) => key
 const removeFile = (id: string) => useWorkbenchStore.getState().setProjectAgentAttachments(items => items.filter(item => item.id !== id))
 // 输入框的 owner：和生产 ProjectAgentResidentShell 读写同一份 store 草稿。
 const draftOwner: NomiEditorOwner<string> = {
+  id: 'preview',
   subscribe: useWorkbenchStore.subscribe,
   getSnapshot: () => useWorkbenchStore.getState().projectAgentDraft,
   write: next => useWorkbenchStore.getState().setProjectAgentDraft(next),

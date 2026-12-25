@@ -1,6 +1,7 @@
 import type { GenerationCanvasNode, TiptapDocJson } from '../model/generationCanvasTypes'
 import { docToPlainText } from '../../../../electron/shared/canvas/textNodeBody'
 import { synchronousSha256 } from '../../../../electron/shared/synchronousSha256'
+import { readTextProcessPreset } from './textProcessPresets'
 
 /**
  * C5 P2 · 文本节点生成模式：
@@ -14,6 +15,18 @@ export type TextGenMode = 'append' | 'replace' | 'rewrite'
 export function getTextGenMode(node: Pick<GenerationCanvasNode, 'meta'>): TextGenMode {
   const mode = node.meta?.textGenMode
   return mode === 'replace' || mode === 'rewrite' ? mode : 'append'
+}
+
+/** 编辑器里选中的那段字（没选就是空）。 */
+export function selectedTextOf(node: Pick<GenerationCanvasNode, 'meta'>): string {
+  return typeof node.meta?.textGenSelection === 'string' ? node.meta.textGenSelection.trim() : ''
+}
+
+/** 这一次实际怎么写：点了预设就是整篇重写；选了改写却没选中字，按续写。 */
+export function textRunMode(node: Pick<GenerationCanvasNode, 'meta'>): TextGenMode {
+  if (readTextProcessPreset(node.meta)) return 'replace'
+  const mode = getTextGenMode(node)
+  return mode === 'rewrite' && !selectedTextOf(node) ? 'append' : mode
 }
 
 export { docToPlainText }

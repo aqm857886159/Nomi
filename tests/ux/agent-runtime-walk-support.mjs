@@ -59,6 +59,8 @@ export const ASSISTANT_MESSAGE = '[data-v4-block="assistant"]'
 export const THINKING_LINE = '[data-v4-block="thinking"]'
 export const SUGGESTION = '[data-v4-block="suggestion"]'
 export const TOOL_RECEIPT = '[data-v4-block="tool"]'
+/** 没做成的那一步下面的红条：说为什么。 */
+export const TOOL_ERROR = '[data-v4-block="tool-error"]'
 /**
  * 过程行：一段工作（工具调用 + 思考）折成的那一块 `<details>`，**默认收起**
  * （33b30b851，2026-09-09「One process per work stretch」——单个工具调用也折）。
@@ -81,7 +83,6 @@ export const EMPTY_STARTER = '[data-v4-starter]'
  * `approval-reversible` / `approval-irreversible` / `spend` / `question` / `plan` / `credential`。
  */
 export const APPROVAL_CARD = '[data-v4-block="intervention"]'
-export const INTERVENTION_SLOT = APPROVAL_CARD
 export const INTERVENTION_CONFIRM = '[data-v4-control="confirm"]'
 /**
  * 卡上的否定动作。2026-09-22 换壳时锚点从 `reject` 改成 `slot-dismiss`；2026-10-07 起它是决定栏里

@@ -1,0 +1,180 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-24-text-node-keeps-every-format",
+  "problem_type": "编辑器认不得存着的内容，就拿一篇空白当成创作者的稿子，还能往回写",
+  "symptom": "画布文字节点里写了两句，点续写，模型写回来的带待办、高亮或表格：节点整篇变空，状态却是成功。不碰，字还在盘上，重开仍是空白；打一个字，盘上就只剩那个字。正式版 v0.25.1 真窗口里 13 个旧项目坐实。",
+  "direct_cause": "节点的编辑器没挂待办、高亮、表格这三种内容。TipTap 造不出这篇文档，在控制台留一行警告、换上一篇空文档；我们没有接这个信号，下一次按键就把空文档整篇存了回去。",
+  "class_root": "编辑器认得哪些内容，是每个界面自己挑的参数，挑少了没有任何地方会说；认不出时也没有出口，空白和「创作者清空了」长得一样。",
+  "context": {
+    "kind": "not-context-related",
+    "evidence": "旧项目副本打开、打一个字就能复现，不经过任何模型或 Agent 上下文。"
+  },
+  "affected_population": [
+    "在画布文字节点里用续写、重写、扩写的创作者（模型常常写回表格和待办）",
+    "用新一版写过、再拿这一版打开项目的创作者"
+  ],
+  "scope_paths": [
+    "src/workbench/common/useNomiRichTextEditor.ts",
+    "src/workbench/common/richTextActions.tsx",
+    "src/workbench/generationCanvas/nodes/render/TextDocumentNode.tsx",
+    "src/workbench/creation/WorkbenchEditor.tsx",
+    "electron/shared/canvas/textNodeBody.ts",
+    "src/workbench/assets/PromptSuggestionPanel.tsx",
+    "src/workbench/workbench.css"
+  ],
+  "entry_points": [
+    "打开一个正文里有待办、高亮、表格的文字节点",
+    "续写、重写、扩写把结果写进节点，Agent 写进节点",
+    "打开一份正文里有这一版不认识的格式的节点或文稿",
+    "先开着一篇空稿子，再切到认不出的那篇"
+  ],
+  "external_sources": [
+    {
+      "kind": "official-doc",
+      "url": "https://tiptap.dev/docs/guides/invalid-schema",
+      "checked_at": "2026-12-24",
+      "purpose": "TipTap 自带内容检查：enableContentCheck 打开后，认不出会发 contentError；官方建议设成不可改、不发 update、告诉用户"
+    },
+    {
+      "kind": "source-code",
+      "url": "https://github.com/tldraw/tldraw/blob/main/packages/tldraw/src/lib/utils/text/richText.ts",
+      "checked_at": "2026-12-24",
+      "purpose": "同类画布产品：编辑、画出来、读成字用同一份扩展"
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://html.spec.whatwg.org/multipage/dom.html#the-innertext-idl-attribute",
+      "checked_at": "2026-12-24",
+      "purpose": "表格、列表读成字的分法：格子之间制表符，一行、一条各一个换行"
+    }
+  ],
+  "invariants": [
+    "所有富文本编辑器认得的内容是同一份，没有「挂不挂」这个选择。",
+    "认不出就不交出编辑器：字照样给看、能选能复制，没有东西能往回写，盘上原样。",
+    "存着的字，创作者看得见；接着打字，原来的一个字不少。",
+    "一次续写算一步撤销，撤的过程里没有空白。",
+    "跟着编辑器走的界面（空稿子引导、格式钮、斜杠菜单）说的是此刻这一份字，不是刚才那一份。",
+    "表格的每一格、待办和列表的每一条，读成字以后分得开。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "src/workbench/common/useNomiRichTextEditor.ts",
+    "tests": [
+      "src/workbench/generationCanvas/nodes/render/TextDocumentNode.browser.test.ts",
+      "src/workbench/workbenchTypes.schemaRoundTrip.test.ts"
+    ]
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2027-01-07",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "src/workbench/common/useNomiRichTextEditor.ts",
+      "symbol": "RICH_TEXT_CONTENT_EXTENSIONS"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/common/useNomiRichTextEditor.ts",
+      "symbol": "useNomiTiptapEditor"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/creation/WorkbenchEditor.tsx",
+      "symbol": "useNomiRichTextEditor"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/render/TextDocumentNode.tsx",
+      "symbol": "useNomiRichTextEditor"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/assets/PromptEditor.tsx",
+      "symbol": "useNomiTiptapEditor"
+    }
+  ],
+  "door_reduction": {
+    "before": 6,
+    "after": 5,
+    "why_not": "少掉的一扇是「这个界面要挂哪些内容」。剩下的是那一份规则、唯一入口，和三个真有一份字的界面；认不出时入口不交出编辑器，三个界面都绕不开。"
+  },
+  "generality_proof": "入口不收「要哪些内容」，少挂一种在类型上写不出来。认不出的检查和出口都在入口里：以后多一种内容、多一个界面、换一版写的格式，最坏是只能看，不会变成空白还能写。",
+  "shared_boundaries": [
+    {
+      "path": "src/workbench/common/useNomiRichTextEditor.ts",
+      "symbol": "useNomiTiptapEditor",
+      "responsibility": "开着 TipTap 自带的内容检查；认不出时返回空，换进认得的自动恢复；富文本的内容规则只有这个文件里的一份。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/workbench/generationCanvas/nodes/render/TextDocumentNode.tsx",
+      "entry_point": "画布文字节点的正文",
+      "disposition": "enforced",
+      "evidence": "认得的和写作页一样多；没有编辑器时按普通文字给看，底部一行说更新 Nomi 后再改。"
+    },
+    {
+      "path": "src/workbench/creation/WorkbenchEditor.tsx",
+      "entry_point": "写作页正文",
+      "disposition": "enforced",
+      "evidence": "同一份规则、同一个检查；认不出时和节点同一个样子、同一句话。"
+    },
+    {
+      "path": "src/workbench/assets/PromptEditor.tsx",
+      "entry_point": "提示词框和助手输入框",
+      "disposition": "not-affected",
+      "evidence": "文档由纯文字造出来，它自己带的扩展都认得；跟着开检查，各种取值都量过。"
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "只要「认得哪些」由各界面自己挑，写作页多认一种，别的界面就又会空白一次；分镜提示词框离开再回来变空、文稿认不出时打几个字原文没了，都是这一类。",
+    "same_class_scan": [
+      "查了所有用这个入口的界面：富文本两处收成同一份规则，提示词框是纯文字文档。",
+      "56 种 Markdown 写法的每一个前缀过三代转换器，一共 6192 份，开检查后全部认得，没有误伤。",
+      "查了各正式版的编辑器挂的内容，没有哪一版比现在认得多。"
+    ]
+  },
+  "prevention": {
+    "kind": "type-system",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "type-or-schema",
+    "enforcement_path": "src/workbench/common/useNomiRichTextEditor.ts",
+    "invariant": "入口没有「要哪些内容」这个参数；认不出时返回空，类型上逼调用方处理没有编辑器的样子。",
+    "failure_mode": "少挂一种、不接检查、所有节点只给看、写作页照样能写，各有一条用例会红。",
+    "exception_policy": "none",
+    "strategy": "内容规则收成一份，AI 改写从里面拿出来单独做成写作页的开关；接上 TipTap 自带的检查，认不出就没有编辑器可写。",
+    "artifacts": [
+      "src/workbench/common/useNomiRichTextEditor.ts",
+      "src/workbench/generationCanvas/nodes/render/TextDocumentNode.tsx"
+    ]
+  },
+  "regression_tests": [
+    "src/workbench/generationCanvas/nodes/render/TextDocumentNode.browser.test.ts",
+    "src/workbench/workbenchTypes.schemaRoundTrip.test.ts",
+    "electron/shared/canvas/textNodeBody.test.ts",
+    "tests/ux/canvas-text-node-rich-blocks.walk.mjs"
+  ],
+  "class_regression_tests": [
+    "src/workbench/generationCanvas/nodes/render/TextDocumentNode.browser.test.ts",
+    "src/workbench/workbenchTypes.schemaRoundTrip.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "src/workbench/common/useNomiRichTextEditor.ts",
+      "src/workbench/common/richTextActions.tsx"
+    ],
+    "rationale": "可选内容列表这个参数、它的空默认值，和格式钮按「编辑器里有没有这种内容」过滤的 requires 都删了。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "没有新增或升级依赖，用的是已装 TipTap 自带的内容检查。",
+    "exit_criteria": []
+  },
+  "migration": "存盘格式没变，不用迁移。v0.25.1 留下的「看着空、其实字还在」的节点，打开就看得见。已经变空又打过字的，原文不在盘上了，照原样显示后来打的字，找不回来。",
+  "residual_risks": [
+    "续写还没写完时在节点里打的字，会被下一段盖掉，写完后找不回来（2026-12-24 真窗口量到，正式版也是同一条写法）。这次没动它，紧接着另一个 PR 修：那是结果怎么落地的事。",
+    "退回 v0.25.1 打开，这种节点还是空白，旧版的毛病这边改不了。"
+  ]
+}

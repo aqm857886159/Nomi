@@ -59,7 +59,10 @@ const RAW: Readonly<Record<string, Readonly<Record<string, readonly VerbFieldPro
     outputName: ["model-authored"], aspectRatio: ["model-authored"],
     resolution: ["model-authored"], quality: ["model-authored"],
   },
-  preview_timeline: { frame: ["model-authored"] },
+  preview_timeline: {
+    startFrame: ["model-authored", "from-read:read_timeline.startFrame"],
+    endFrame: ["model-authored", "from-read:read_timeline.endFrame"],
+  },
   read_transcript: {
     sourceAssetId: ["from-read:look_at_media.assetId", "from-read:find_transcript.sourceAssetId"],
     fromFrame: ["model-authored", "from-read:read_transcript.nextFromFrame", "from-read:find_transcript.startFrame"],
