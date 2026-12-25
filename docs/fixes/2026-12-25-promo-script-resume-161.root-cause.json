@@ -1,0 +1,65 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-25-promo-script-resume-161",
+  "problem_type": "Production recovery skipped an unfinished stage",
+  "symptom": "After a disconnect at script planning, reopening did nothing and manual resume offered an empty rough cut (#161).",
+  "direct_cause": "Reopening required running, manual resume assumed generation, and an empty job list passed the completion check. Script planning used a revision read before asynchronous evidence loading.",
+  "class_root": "Driver selection and result commits lacked a shared check of which artifact the run still needed.",
+  "affected_population": ["Creators resuming brand.promo after direction approval"],
+  "scope_paths": ["electron/productionRun/productionRunDriverOps.ts", "electron/productionRun/productionRunService.ts"],
+  "entry_points": ["Project reopen", "run.control resume", "Direction approval"],
+  "external_sources": [],
+  "internal_only_reason": "The run journal owns stage transitions and draft identity.",
+  "invariants": ["One approved direction yields one first script for review.", "Generation and assembly require at least one adopted shot node."],
+  "invariant_owner_layer": {
+    "layer": "electron/productionRun/productionRunDriverOps.ts",
+    "tests": ["electron/productionRun/productionScriptResume.test.ts"]
+  },
+  "context": { "kind": "runtime-stale", "evidence": "The revision may change while loading evidence after a valid renderer reply." },
+  "detected_by": "user",
+  "recurrence_check_on": "2027-01-24",
+  "doors": [
+    { "kind": "read", "path": "electron/productionRun/productionRunDriverOps.ts", "symbol": "adoptedGenerationShotNodeIds" },
+    { "kind": "read", "path": "electron/productionRun/productionRunDriverOps.ts", "symbol": "driveGeneration" },
+    { "kind": "read", "path": "electron/productionRun/productionRunDriverOps.ts", "symbol": "proposeScript" },
+    { "kind": "read", "path": "electron/productionRun/productionRunService.ts", "symbol": "proposeScript" },
+    { "kind": "write", "path": "electron/productionRun/productionRunDriverOps.ts", "symbol": "driveGeneration" },
+    { "kind": "write", "path": "electron/productionRun/productionRunService.ts", "symbol": "driveGeneration" },
+    { "kind": "write", "path": "electron/productionRun/productionRunService.ts", "symbol": "proposeScript" }
+  ],
+  "door_reduction": { "before": 7, "after": 7, "why_not": "Gate decisions, explicit resume and startup still wake the same drivers. Reconciliation and batch completion still need generation." },
+  "generality_proof": "All first drafts consult the durable direction and script state after the last await. Both fresh and resumed assembly require nonempty inputs.",
+  "shared_boundaries": [
+    { "path": "electron/productionRun/productionRunService.ts", "symbol": "driveScriptPlanning", "responsibility": "Route both recovery paths to the outstanding script." },
+    { "path": "electron/productionRun/productionRunDriverOps.ts", "symbol": "proposeScript", "responsibility": "Commit the first valid draft once." },
+    { "path": "electron/productionRun/productionRunDriverOps.ts", "symbol": "driveGeneration", "responsibility": "Check adopted shot IDs before completion and again after QA." },
+    { "path": "electron/productionRun/productionRunDriverOps.ts", "symbol": "driveAssembly", "responsibility": "Accept only a nonempty tuple of shot IDs." }
+  ],
+  "same_class_entry_points": [
+    { "path": "electron/productionRun/productionRunService.ts", "entry_point": "resumeUnfinishedRuns", "disposition": "enforced", "evidence": "Reopen retries the failed direction checkpoint." },
+    { "path": "electron/productionRun/productionRunService.ts", "entry_point": "wakeRunDriver", "disposition": "enforced", "evidence": "Manual resume checks for pending script work before generation." }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Every renderer disconnect or concurrent retry can reach these checkpoints.",
+    "same_class_scan": ["Traced proposeScript and driveGeneration callers. productionRunDriver.test.ts covered reopening at storyboard and assembly but missed direction failure and empty inputs."]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "electron/productionRun/productionRunDriverOps.ts",
+    "invariant": "One initial script per approved direction and zero empty arrangement requests.",
+    "failure_mode": "Ignore superseded replies and stop empty generation in needs_attention before any timeline write.",
+    "exception_policy": "none",
+    "strategy": "Use the latest journal state to admit a script commit and require a nonempty tuple for downstream work.",
+    "artifacts": ["electron/productionRun/productionRunDriverOps.ts", "electron/productionRun/productionRunService.ts"]
+  },
+  "regression_tests": ["electron/productionRun/productionScriptResume.test.ts"],
+  "class_regression_tests": ["electron/productionRun/productionScriptResume.test.ts"],
+  "legacy_paths": { "status": "removed", "removed_paths": ["electron/productionRun/productionRunService.ts", "electron/productionRun/productionRunDriverOps.ts"], "rationale": "Removed the direction-to-generation shortcut and empty QA success." },
+  "dependency_lifecycle": { "decision": "not-applicable", "rationale": "The existing repository and renderer contracts suffice.", "exit_criteria": [] },
+  "migration": "Existing failed direction runs retain the approved gate and can resume without a schema change.",
+  "residual_risks": ["Renderer disconnects are simulated. Runs already advanced to a bad rough cut are outside this repair."]
+}
