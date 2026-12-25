@@ -98,7 +98,7 @@ export async function executeProcessOperation(input: ProcessOperationInput): Pro
   if (input.process.fileParams?.length) {
     inputDir = mkdtempSync(path.join(os.tmpdir(), "nomi-dreamina-in-"));
     const reqParams = (((input.context.request as JsonRecord)?.params) ?? {}) as Record<string, unknown>;
-    tempInputs.push(...(await materializeInputFiles(reqParams, input.process.fileParams, input.projectId, inputDir)));
+    tempInputs.push(...(await materializeInputFiles(reqParams, input.process.fileParams, inputDir)));
   }
 
   // 多帧：args 按图数变形（模板表达不了），分派给纯函数构建器（读已物化的图路径数组 + 主提示 + 过渡行）。
