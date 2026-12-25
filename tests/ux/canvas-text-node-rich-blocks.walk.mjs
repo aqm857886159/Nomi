@@ -181,7 +181,7 @@ async function walk(locale, scheme) {
     await win.keyboard.type(SLOW)
     await continueWriting()
     const slowRunning = await proveProbe(running, '底部「正在写」')
-    await expect(editor, '字正在长出来').toContainText('她数了')
+    await expect(win.locator('[data-text-writing]').first(), '字正在长出来').toContainText('她数了')
     await win.keyboard.press('Backspace')
     await win.keyboard.press('Delete')
     await expect(running, '还在出字时按退格、删除键：卡还在，也没停').toBeVisible()
@@ -210,7 +210,7 @@ async function walk(locale, scheme) {
     }
     await typeAndContinue('stopped', SLOW)
     const stoppable = await proveProbe(running, '底部「正在写」')
-    await expect(editor, '字正在长出来').toContainText('她数了')
+    await expect(win.locator('[data-text-writing]').first(), '字正在长出来').toContainText('她数了')
     await clickOrFail(running.locator('button').first(), '点「停止」')
     await expectAbsent(running, { provenBy: stoppable, message: '停下了' }, stationTimeout({ operations: 2 }))
     await eraseKeepsTheCard('点了停止')

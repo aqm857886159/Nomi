@@ -68,11 +68,10 @@ export interface RuntimeUsage {
 
 export type RuntimeFinishReason = 'stop' | 'length' | 'toolUse' | 'error' | 'aborted'
 
-export interface RuntimeErrorFacts {
+export type RuntimeErrorFacts = {
   // `'step-limit'` 曾经在这里。它唯一的产地（`run.mts` 的第三层）已随本次改动删掉，
   // 留着一个没人再铸造的成员，只会让下一个人以为「到上限」是一类失败——而它不是失败，
   // 是一次停在预算边界上的正常收尾。
-  kind: 'http' | 'network' | 'timeout' | 'abort' | 'runtime'
   message: string
   code?: string
   status?: number
@@ -80,7 +79,11 @@ export interface RuntimeErrorFacts {
   url?: string
   /** 响应头之前 / 响应头之后第一段正文之前（模型在想）/ 正文开始之后两段之间。唯一手写处，看门狗与投影都从这里 derive。 */
   timeoutPhase?: 'first-token' | 'idle'
-}
+} & (
+  | { kind: 'http' | 'abort' | 'runtime' }
+  /** 没等到答复：请求到底出没出门，造这份事实的人必须当场说清（见 VendorErrorStructured.neverSent）。 */
+  | { kind: 'network' | 'timeout'; neverSent: boolean }
+)
 
 
 /** Approval correlation carried unchanged through domain adapters and receipt persistence. */

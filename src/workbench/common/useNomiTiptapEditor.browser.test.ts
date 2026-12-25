@@ -369,3 +369,33 @@ it.each(['prompt', 'document'])('%s 聚焦后立即回行首再按 Shift+右，�
     await target.close()
   }
 })
+
+it.each(['prompt', 'document'])('%s 在 Windows 开着大写锁定，重做到头再按五次，字、光标和记录都不动', async kind => {
+  const target = await browser.newPage()
+  try {
+    // 键位表按 navigator.platform 分 Mac 与其他。大写锁定时按 Ctrl+Shift+Z，浏览器给的键值是小写 z。
+    await target.addInitScript(() => Object.defineProperty(navigator, 'platform', { get: () => 'Win32' }))
+    await openProductPage(target, { scripts: [harnessScript] })
+    await target.evaluate(`window.mountSelectionEditor("${kind}")`)
+    const editor = target.locator('[data-selection-editor]')
+    const now = () => editor.evaluate(element => {
+      const current = (element as HTMLElement & { editor: Editor }).editor
+      return { text: current.getText(), at: current.state.selection.from, undo: current.can().undo(), redo: current.can().redo() }
+    })
+    await editor.evaluate(element => (element as HTMLElement & { editor: Editor }).editor.commands.focus('end'))
+    await expect.poll(() => editor.evaluate(element => (element as HTMLElement & { editor: Editor }).editor.view.hasFocus())).toBe(true)
+    await target.keyboard.type('好')
+    const typed = await now()
+    expect(typed).toMatchObject({ text: 'C19 prompt one好', undo: true, redo: false })
+    for (const key of ['Control+Shift+z', 'Control+Shift+Z', 'Control+y']) {
+      await target.keyboard.press('Control+z')
+      expect((await now()).text).toBe('C19 prompt one')
+      for (let press = 0; press < 6; press += 1) {
+        await target.keyboard.press(key)
+        expect({ key, press, ...await now() }).toEqual({ key, press, ...typed })
+      }
+    }
+  } finally {
+    await target.close()
+  }
+})
