@@ -426,7 +426,10 @@ export async function handleCapabilityApply(op: string, payload: unknown): Promi
               startFrame: data.startFrame,
               endFrame: data.endFrame,
             } as Parameters<typeof executeTimelineReadTarget>[0]
-          : { operation: 'read_timeline' },
+          : timelineReadSemanticInputSchema.parse({
+              operation: 'read_timeline',
+              ...(data.offset !== undefined ? { offset: data.offset } : {}),
+            }) as Parameters<typeof executeTimelineReadTarget>[0],
       )
     }
     case 'timeline.write': {

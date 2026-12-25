@@ -24,7 +24,7 @@ import { MCP_CAPABILITY_RESOLVER, TIMELINE_READ_MCP_ADAPTER, immutableSchemaSnap
 import { MCP_GENERATION_TOOL_CATALOG, OPERATION_WAIT_MS } from './mcpGenerationToolCatalog'
 import { MCP_PROJECT_SESSION_TOOL } from './mcpProjectSessionTool'
 import { MCP_READ_TOOL_NAME } from '../shared/agentCapabilities/mcpTransportNames'
-import { TIMELINE_READ_ALIASES } from '../shared/agentCapabilities/timelineRead'
+import { TIMELINE_READ_ALIASES, timelineRangeArgs } from '../shared/agentCapabilities/timelineRead'
 
 const str = (value: unknown): string => (typeof value === 'string' ? value : '')
 
@@ -134,9 +134,8 @@ const READ_TOOL = {
   description: [...new Set([
     'Read by target.',
     ...READ_GUIDELINES,
-    'For target=timeline:',
-    ...TIMELINE_READ_MCP_ADAPTER.description.split('\n'),
     '{"target":"timeline","leaseHandle":"…"}',
+    ...TIMELINE_READ_MCP_ADAPTER.description.split('\n'),
     'For target=canvas only:',
     ...CANVAS_READ_ADAPTER_TOOL.description.split('\n'),
   ])].join('\n'),
@@ -145,17 +144,17 @@ const READ_TOOL = {
     properties: {
       // 对外 payload 有只减不增的棘轮（check:mcp-payload）。两条 lane 各写了一版这段散文，2026-09-22 总合并
       // 把两版的**事实**合起来、话压到最短：合法值本来就在 `enum` 里，散文里再抄一遍是纯重复。
-      target: { type: 'string', enum: READ_TARGETS, description: 'models=list; model=spec; projects=handles.' },
-      model: { type: 'string', pattern: '\\S', description: 'Full name from models for target=model.' },
+      target: { type: 'string', enum: READ_TARGETS, description: 'models=list;model=spec;projects=handles' },
+      model: { type: 'string', pattern: '\\S', description: 'Full name from models' },
       projectId: { type: 'string' },
-      leaseHandle: { type: 'string', description: 'For canvas/timeline*/generation_context/operation.' },
+      leaseHandle: { type: 'string', description: 'canvas/timeline*/generation_context/operation' },
       ...timelineFields,
       runId: RUN_EVENT_FIELDS.runId,
       operationId: { type: 'string' },
       artifactId: ARTIFACT_FIELDS.artifactId,
-      setupId: { type: 'string', description: 'Omit to list setups.' },
+      setupId: { type: 'string', description: 'Omit: list' },
       taskId: { type: 'string', description: 'Never resubmit.' },
-      afterCursor: { ...RUN_EVENT_FIELDS.afterCursor, default: 0 },
+      afterCursor: { ...RUN_EVENT_FIELDS.afterCursor, description: 'Last cursor.', default: 0 },
       waitMs: { ...OPERATION_WAIT_MS, default: 0 },
       page: { type: 'integer', minimum: 0 },
     },
@@ -174,8 +173,11 @@ const READ_TOOL = {
       case 'timeline_picture': {
         const { target: _target, ...args } = a
         const { transport } = TIMELINE_READ_MCP_ADAPTER.parseCall(args)
-        // 读时间轴和看成片是同一套参数、同一次校验，只差要的是哪一种。
-        return target === 'timeline' ? transport : { ...transport, operation: TIMELINE_READ_ALIASES.preview }
+        if (target === 'timeline') return transport
+        // target=timeline_picture 与内部 preview_timeline 共用 timelineRangeArgs，严格拒收 offset 等专属字段。
+        const { leaseHandle: _lease, projectId: _project, operation: _operation, ...range } = transport
+        timelineRangeArgs.parse(range)
+        return { ...transport, operation: TIMELINE_READ_ALIASES.preview }
       }
       case 'canvas':
         // 与旧 nomi_read_canvas 的 canvasReadTransportInputSchema 同形：leaseHandle（必填）+ 可选 projectId。
