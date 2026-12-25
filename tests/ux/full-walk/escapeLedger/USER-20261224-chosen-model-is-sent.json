@@ -11,7 +11,7 @@
   "ironLaws": [],
   "useCases": [],
   "fullWalkJourneys": [],
-  "status": "fixed",
+  "status": "reviewed",
   "manualReview": "reviewed",
   "rootCauseContract": "docs/fixes/2026-12-24-chosen-model-is-sent.root-cause.json",
   "classCheck": {
