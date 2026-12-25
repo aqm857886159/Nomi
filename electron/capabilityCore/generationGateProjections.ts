@@ -278,6 +278,7 @@ export function handleReadOperation(
     plan: current,
     readCanvasRun: deps.readCanvasRun ? (canvasRunId) => deps.readCanvasRun!(current, lease, canvasRunId) : undefined,
     canvasRunStatusOf: deps.canvasRunStatusOf ? (canvasRunId) => deps.canvasRunStatusOf!(current, lease, canvasRunId) : undefined,
+    nodesOnTimeline: deps.nodesOnTimeline && (() => deps.nodesOnTimeline!(lease.projectId)),
   });
   if (batchProgress) {
     const hasUnsubmitted = batchProgress.unsubmittedShots.length > 0 && batchProgress.state !== "not_started";

@@ -1,0 +1,493 @@
+{
+  "id": "g31",
+  "name": "续写-表格-不碰",
+  "version": 2,
+  "createdAt": 1798064588715,
+  "updatedAt": 1798064729791,
+  "savedAt": 1798064729791,
+  "revision": 3,
+  "immutableProjectUuid": "721a8000-abe7-427d-9a19-512c449f309a",
+  "projectGeneration": 1,
+  "lastKnownRootPath": "__OLD_USER_ROOT__/table",
+  "payload": {
+    "workbenchDocuments": [
+      {
+        "id": "d1",
+        "version": 1,
+        "title": "第一集",
+        "contentJson": {
+          "type": "doc",
+          "content": [
+            {
+              "type": "heading",
+              "attrs": {
+                "level": 1
+              },
+              "content": [
+                {
+                  "type": "text",
+                  "text": "第一场 雨夜码头"
+                }
+              ]
+            },
+            {
+              "type": "paragraph",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "林夏把"
+                },
+                {
+                  "type": "text",
+                  "text": "旧船票",
+                  "marks": [
+                    {
+                      "type": "bold"
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "text": "攥在手里。"
+                }
+              ]
+            },
+            {
+              "type": "bulletList",
+              "content": [
+                {
+                  "type": "listItem",
+                  "content": [
+                    {
+                      "type": "paragraph",
+                      "content": [
+                        {
+                          "type": "text",
+                          "text": "雨声"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "listItem",
+                  "content": [
+                    {
+                      "type": "paragraph",
+                      "content": [
+                        {
+                          "type": "text",
+                          "text": "汽笛"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "table",
+              "content": [
+                {
+                  "type": "tableRow",
+                  "content": [
+                    {
+                      "type": "tableHeader",
+                      "attrs": {
+                        "colspan": 1,
+                        "rowspan": 1,
+                        "colwidth": null
+                      },
+                      "content": [
+                        {
+                          "type": "paragraph",
+                          "content": [
+                            {
+                              "type": "text",
+                              "text": "镜号"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "tableHeader",
+                      "attrs": {
+                        "colspan": 1,
+                        "rowspan": 1,
+                        "colwidth": null
+                      },
+                      "content": [
+                        {
+                          "type": "paragraph",
+                          "content": [
+                            {
+                              "type": "text",
+                              "text": "景别"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "tableRow",
+                  "content": [
+                    {
+                      "type": "tableCell",
+                      "attrs": {
+                        "colspan": 1,
+                        "rowspan": 1,
+                        "colwidth": null
+                      },
+                      "content": [
+                        {
+                          "type": "paragraph",
+                          "content": [
+                            {
+                              "type": "text",
+                              "text": "1"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "tableCell",
+                      "attrs": {
+                        "colspan": 1,
+                        "rowspan": 1,
+                        "colwidth": null
+                      },
+                      "content": [
+                        {
+                          "type": "paragraph",
+                          "content": [
+                            {
+                              "type": "text",
+                              "text": "远景"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "paragraph",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "尾声：灯灭。"
+                }
+              ]
+            }
+          ]
+        },
+        "updatedAt": 1
+      }
+    ],
+    "activeDocumentId": "d1",
+    "timeline": {
+      "version": 1,
+      "fps": 30,
+      "aspect": "16:9",
+      "aspectAuthority": "default",
+      "resolution": "1080p",
+      "quality": "standard",
+      "scale": 1,
+      "playheadFrame": 0,
+      "tracks": [
+        {
+          "id": "imageTrack",
+          "type": "image",
+          "label": "图片轨",
+          "clips": []
+        },
+        {
+          "id": "videoTrack",
+          "type": "video",
+          "label": "视频轨",
+          "clips": []
+        },
+        {
+          "id": "audioTrack",
+          "type": "audio",
+          "label": "音频轨",
+          "clips": []
+        }
+      ],
+      "textClips": []
+    },
+    "generationCanvas": {
+      "nodes": [
+        {
+          "id": "gen-v2-text-my0pball-bsvg",
+          "kind": "text",
+          "title": "文本",
+          "position": {
+            "x": 521.36,
+            "y": 227.36
+          },
+          "size": {
+            "width": 280,
+            "height": 200
+          },
+          "prompt": "",
+          "references": [],
+          "history": [
+            {
+              "id": "gen-v2-text-my0pball-bsvg-task-a388c872-e4e8-41c7-a076-da1533140366",
+              "type": "text",
+              "text": "她数了三遍。\n\n| 镜号 | 景别 |\n| --- | --- |\n| 1 | 远景 |",
+              "model": "agent-runtime-text",
+              "taskId": "task-a388c872-e4e8-41c7-a076-da1533140366",
+              "taskKind": "text",
+              "raw": {
+                "choices": [
+                  {
+                    "message": {
+                      "role": "assistant",
+                      "content": "她数了三遍。\n\n| 镜号 | 景别 |\n| --- | --- |\n| 1 | 远景 |"
+                    }
+                  }
+                ]
+              },
+              "createdAt": 1798064729758,
+              "versionNo": 1
+            }
+          ],
+          "status": "success",
+          "meta": {
+            "textGenMode": "append",
+            "previewHeight": 200
+          },
+          "categoryId": "shots",
+          "contentJson": {
+            "type": "doc",
+            "content": [
+              {
+                "type": "paragraph",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "林夏把旧船票攥在手里。"
+                  }
+                ]
+              },
+              {
+                "type": "paragraph",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "远处汽笛响了两声。"
+                  }
+                ]
+              },
+              {
+                "type": "paragraph",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "她数了三遍。"
+                  }
+                ]
+              },
+              {
+                "type": "table",
+                "content": [
+                  {
+                    "type": "tableRow",
+                    "content": [
+                      {
+                        "type": "tableHeader",
+                        "content": [
+                          {
+                            "type": "paragraph",
+                            "content": [
+                              {
+                                "type": "text",
+                                "text": "镜号"
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "type": "tableHeader",
+                        "content": [
+                          {
+                            "type": "paragraph",
+                            "content": [
+                              {
+                                "type": "text",
+                                "text": "景别"
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableRow",
+                    "content": [
+                      {
+                        "type": "tableCell",
+                        "content": [
+                          {
+                            "type": "paragraph",
+                            "content": [
+                              {
+                                "type": "text",
+                                "text": "1"
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "type": "tableCell",
+                        "content": [
+                          {
+                            "type": "paragraph",
+                            "content": [
+                              {
+                                "type": "text",
+                                "text": "远景"
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          "runs": [
+            {
+              "id": "run-gen-v2-text-my0pball-bsvg-1798064729723-ghk094",
+              "status": "success",
+              "startedAt": 1798064729726,
+              "updatedAt": 1798064729758,
+              "projectId": "g31",
+              "taskId": "task-a388c872-e4e8-41c7-a076-da1533140366",
+              "taskKind": "text",
+              "completedAt": 1798064729758,
+              "durationSeconds": 0.032,
+              "textDocumentDigest": "sha256-10ab68fae3d3749b8d1496493d81e50610e33fc232b5069068d47749aa993187",
+              "resultId": "gen-v2-text-my0pball-bsvg-task-a388c872-e4e8-41c7-a076-da1533140366",
+              "resultIds": [
+                "gen-v2-text-my0pball-bsvg-task-a388c872-e4e8-41c7-a076-da1533140366"
+              ],
+              "raw": {
+                "choices": [
+                  {
+                    "message": {
+                      "role": "assistant",
+                      "content": "她数了三遍。\n\n| 镜号 | 景别 |\n| --- | --- |\n| 1 | 远景 |"
+                    }
+                  }
+                ]
+              }
+            }
+          ],
+          "resultVersionMax": 1,
+          "result": {
+            "id": "gen-v2-text-my0pball-bsvg-task-a388c872-e4e8-41c7-a076-da1533140366",
+            "type": "text",
+            "text": "她数了三遍。\n\n| 镜号 | 景别 |\n| --- | --- |\n| 1 | 远景 |",
+            "model": "agent-runtime-text",
+            "taskId": "task-a388c872-e4e8-41c7-a076-da1533140366",
+            "taskKind": "text",
+            "raw": {
+              "choices": [
+                {
+                  "message": {
+                    "role": "assistant",
+                    "content": "她数了三遍。\n\n| 镜号 | 景别 |\n| --- | --- |\n| 1 | 远景 |"
+                  }
+                }
+              ]
+            },
+            "createdAt": 1798064729758,
+            "versionNo": 1
+          }
+        }
+      ],
+      "edges": [],
+      "selectedNodeIds": [],
+      "groups": [],
+      "workflowTemplates": []
+    },
+    "generationCanvasScopeStamp": {
+      "epoch": "e8f34d8b-33aa-4288-8ff2-b1d00f621328",
+      "seq": 85
+    },
+    "categories": [
+      {
+        "id": "shots",
+        "name": "分镜",
+        "icon": "🎬",
+        "iconName": "IconLayoutRows",
+        "defaultNodeRenderKind": "shot-frame",
+        "order": 1,
+        "isBuiltin": true
+      },
+      {
+        "id": "cast",
+        "name": "角色",
+        "icon": "👥",
+        "iconName": "IconUser",
+        "defaultNodeRenderKind": "character-card",
+        "order": 2,
+        "isBuiltin": true
+      },
+      {
+        "id": "scene",
+        "name": "场景",
+        "icon": "🌍",
+        "iconName": "IconPhoto",
+        "defaultNodeRenderKind": "scene-card",
+        "order": 3,
+        "isBuiltin": true
+      },
+      {
+        "id": "prop",
+        "name": "道具",
+        "icon": "🧰",
+        "iconName": "IconBox",
+        "defaultNodeRenderKind": "prop-card",
+        "order": 4,
+        "isBuiltin": true
+      },
+      {
+        "id": "audio",
+        "name": "声音",
+        "icon": "🎵",
+        "iconName": "IconChartBar",
+        "defaultNodeRenderKind": "audio-strip",
+        "order": 5,
+        "isBuiltin": true
+      }
+    ],
+    "generationCanvasLastSeq": 30,
+    "editingPanelLayout": {
+      "sourceWidth": 300,
+      "inspectorWidth": 240,
+      "assistantWidth": 390,
+      "timelineHeight": 260,
+      "visibility": {
+        "source": true,
+        "inspector": true,
+        "assistant": true
+      },
+      "preset": "default"
+    }
+  }
+}

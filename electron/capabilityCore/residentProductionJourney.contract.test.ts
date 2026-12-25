@@ -314,7 +314,7 @@ describe("resident Agent production journey (zero quota contract)", () => {
       "draft_shots",
       "generate",
       "check_job",
-      "edit_timeline",
+      "add_clips",
       "export_video",
     ]));
     expect(toolNames).not.toContain("start_production_run");

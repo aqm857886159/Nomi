@@ -71,6 +71,11 @@ export function providerMediaFileRetrievalTotalMs(declaredBytes: number | null):
 /** 任何一次取回最长能走多久（字节上限那一档）：60s + 200MiB ÷ 256KiB/s = 860s。 */
 export const PROVIDER_MEDIA_RETRIEVAL_MAX_MS = providerMediaRetrievalTotalMs(null)
 
+// 压缩字节数不能预测解码工作量。视频按进度判停滞，生成任务另设总时限，探包独享一次预算。
+export const VIDEO_DECODE_STALL_MS = 30_000
+export const GENERATED_VIDEO_DECODE_MAX_MS = 10 * 60_000
+export const VIDEO_PACKET_PROBE_MAX_MS = 120_000
+
 /**
  * 参考素材的临时链接「发给模型之前先试一下」（`electron/assets/providerMediaFetch.ts#probeProviderLink`）的预算——数字也只在这里一份。
  *

@@ -122,7 +122,7 @@ it('从真实归一化结果读取冻结的文生方式，发送键和高清按�
   // 出高清：真要发的出高清请求体带样片号 → 价目主人读成 token 结算，不印数（官方 Billing：样片转成片按 token 单价结算）。
   expect(final?.request.extras).toMatchObject({ draft_task_id: 'sample-quote', resolution: '1080p', archetype: { modeId: 'sample-final' } })
   expect(priceQueryFromRequest(final!, catalog)).toEqual({ reason: 'token' })
-  expect(quoteFinalRequest(final!, catalog)).toMatchObject({ kind: 'unknown', reason: 'token', asOf: '2026-12-14' })
+  expect(quoteFinalRequest(final!, catalog)).toMatchObject({ kind: 'unknown', reason: 'token', asOf: '2026-12-25' })
 })
 
 describe('还剩多久（C-D3）', () => {

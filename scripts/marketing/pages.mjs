@@ -14,6 +14,7 @@ import { skillPages } from './library/skills-pages.mjs'
 import { alternateLinks } from './metadata.mjs'
 import { contentHash, nextPageDates } from './page-dates.mjs'
 import { pricingPages } from './pricing-page.mjs'
+import { watchPages } from './watch-pages.mjs'
 import { baseRoute, localizedRoutes, outputPathFromRoute, routeFromOutputPath } from './routes.mjs'
 import { renderHomepage, renderQuickstart } from './template.mjs'
 
@@ -33,6 +34,7 @@ export function sitePages(siteData) {
     ...faqPages(),
     ...alternativesPages(siteData),
     ...featurePages(),
+    ...watchPages(),
     ...modelPages(siteData),
     ...promptPages(siteData),
     ...skillPages(siteData),

@@ -10,7 +10,6 @@ import { capabilityVerdict, checkCapabilities, runCancellableProcess } from './c
 import { assertLeakFreeJson, buildEnvelope, quantile, validateEnvelope } from './evidenceSchema.mjs'
 import { productionCommand, prototypeGraph, videoManifest } from './exportM1.mjs'
 import { referenceFrame, withTempDir, writePng } from './fixtures.mjs'
-import { decisionBucket, frameCommand, framePoints, guardedRead, rejectionChecks, withReceiver } from './frameM2.mjs'
 import { measureCounterexampleAFrame, measureCounterexampleBFrame, measureRgbMae, psnrFromMse } from './independentOracle.mjs'
 import { compareQuality, evaluateG12, unpackHex } from './webcodecsM3.mjs'
 
@@ -55,7 +54,7 @@ test('explicit missing binary cannot fall through to the system, publish samples
 
 test('schema v1 validates every identity, raw response count and node-json-bench rules', () => {
   const response = [1.2, 3.4]
-  const good = buildEnvelope({ metadata, measurement: 'M2', variant: 'M2-A', runs: 2, response })
+  const good = buildEnvelope({ metadata, measurement: 'M1', variant: 'both', runs: 2, response })
   assert.deepEqual(readNodeMetricRuns(good, ['response'], 2), { response })
   for (const key of ['machine', 'head', 'commitSHA', 'ffmpegVersion', 'ffmpegSha256', 'ffprobeVersion', 'ffprobeSha256']) {
     assert.throws(() => validateEnvelope({ ...good, [key]: undefined }))
@@ -85,28 +84,13 @@ test('a running child is cancelled on first byte, before the owner releases its 
       { signal: controller.signal, cwd, onStdout: () => controller.abort(), timeoutMs: 10000 }), { name: 'AbortError' })
   }))
 
-test('M2-B delivers the whole 384 KiB limit across IPC and rejects a single byte more', async () => {
-  await withReceiver(new AbortController().signal, async send => {
-    for (const length of [393216, 393217]) {
-      const bytes = Buffer.alloc(length)
-      bytes.set([0xff, 0xd8, 0xff])
-      const reply = await send({ operation: 'preview_timeline', projectId: 'p', revision: 'r',
-        frame: 0, width: 768, height: 432, aspectRatio: '16:9',
-        image: { type: 'image', mimeType: 'image/jpeg', data: bytes.toString('base64') } })
-      assert.equal(reply.valid, length === 393216)
-    }
-  })
-})
-
-test('unrounded linear interpolation and strict p95 decision boundaries', () => {
+test('unrounded linear interpolation matches the registry', () => {
   for (const numbers of [[10], [3, 7, 1, 5], [0.03, 0.77, 2.31, 3, 501]]) {
     for (const q of [0, 0.5, 0.95, 1]) {
       assert.equal(Math.round(quantile(numbers, q) * 10) / 10, registryQuantile(numbers, q))
     }
   }
   assert.equal(quantile([0, 100], 0.95), 95)
-  assert.deepEqual([149.99, 150, 499.99, 500, 1500, 1500.1].map(decisionBucket),
-    ['<150', '150-<500', '150-<500', '500-1500', '500-1500', '>1500'])
 })
 
 test('window PSNR uses aggregate MSE, a perfect window never serializes Infinity', () => {
@@ -137,27 +121,6 @@ test('production blend control retains six pads and three transitions, prototype
   assert.deepEqual(referenceFrame(720), { left: 359, right: 0, j: 12 })
   assert.deepEqual(referenceFrame(1200), { left: 288, right: 96, j: 12 })
   assert.deepEqual(referenceFrame(1439), { left: 335 })
-})
-
-test('M2 reads both input streams for seams, covers EOF and does not round the odd y translation', async () => {
-  const ctx = { source: 'source.mp4', caption: 'caption.png', dir: '.' }
-  for (const fps of [24, 30]) {
-    const points = framePoints(fps, false), seams = framePoints(fps, true)
-    assert.equal(points.length, 10)
-    assert.equal(points.at(-1).frame, 60 * fps - 1)
-    assert.equal(seams.length, 10)
-    assert.equal(seams[3].j, fps - 1)
-    const command = (variant, point) => frameCommand({ ...ctx, fps, variant }, point).args.join(' ')
-    assert.equal(command('A5', points[5]).match(/-ss /g).length, 1)
-    assert.equal(command('A1', points[5]).match(/-ss /g).length, 2)
-    assert.match(command('B-render', points[1]), /2400:1350.*x=-48:y=-189:format=yuv444/)
-    assert.equal(command('C', seams[0]).match(/-i source.mp4/g).length, 2)
-    assert.match(command('C', seams[5]), /stop_mode=clone.*start_mode=clone/)
-    assert.match(command('C', seams[9]), /caption.png.*xfade.*overlay/)
-  }
-  await rejectionChecks()
-  const valid = { projectId: 'p', revision: '1', frame: 1439, fps: 24 }
-  assert.equal(await guardedRead(valid, valid, new AbortController().signal, () => 'result'), 'result')
 })
 
 test('G8 exercises real adoption and manifest construction with the 128px PNG header offline', () =>
@@ -191,7 +154,7 @@ test('G9 counts the half-open white ROI and catches only a real extra frame at 2
   assert.equal(evaluate(0).green, false)
 })
 
-test('G10 crop mutation targets the production scale before translation and turns red ROI white', () => {
+test('G10 crop mutation targets the production scale before translation and turns red ROI into the film background', () => {
   const manifest = videoManifest([0], 24)
   const { args } = productionCommand(manifest, 'crop.mp4', cropBeforeTranslate)
   assert.match(args[args.indexOf('-filter_complex') + 1], /scale=.*crop=1080:1080:420:0.*overlay=/)
@@ -199,8 +162,8 @@ test('G10 crop mutation targets the production scale before translation and turn
   for (let y = 300; y < 780; y++) bytes.fill(Buffer.from([252, 0, 0]), (y * 1080 + 40) * 3, (y * 1080 + 230) * 3)
   const production = measureCounterexampleBFrame(bytes)
   assert.deepEqual([production.MAE_R, production.D_R, production.Q_R, production.passed], [1, 252, 1, true])
-  const mutation = measureCounterexampleBFrame(bytes.fill(253))
-  assert.deepEqual([mutation.MAE_R, mutation.D_R, mutation.Q_R, mutation.passed], [508 / 3, 0, 0, false])
+  const mutation = measureCounterexampleBFrame(bytes.fill(0))
+  assert.deepEqual([mutation.MAE_R, mutation.D_R, mutation.Q_R, mutation.passed], [85, 0, 0, false])
 })
 
 test('M3 scripts parse without launching Electron, ffprobe hex fields exclude printable ASCII', () => {

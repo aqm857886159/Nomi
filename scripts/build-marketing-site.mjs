@@ -10,6 +10,7 @@ import { assertLibraryCopyParity } from './marketing/library/copy.mjs'
 import { loadSiteData } from './marketing/library/data.mjs'
 import { renderLlmsFullTxt, renderLlmsTxt } from './marketing/llms.mjs'
 import { renderSiteOutputs } from './marketing/pages.mjs'
+import { lessonTracks } from './marketing/watch-pages.mjs'
 import { fileCandidatesForPath, routeFromOutputPath } from './marketing/routes.mjs'
 import { renderNotFound } from './marketing/shell.mjs'
 import { parseRedirects } from './seo/seo-audit.mjs'
@@ -56,6 +57,7 @@ const allOutputs = renderSiteOutputs(siteData, runtimeFacts)
 // 教程站页面（prebuilt）由 build-marketing-docs.mjs 写盘、由 --check 的 docs 构建核对；这里只把它们算进「应有页面」，不重写。
 const outputs = [
   ...allOutputs.filter(({ prebuilt }) => !prebuilt),
+  ...lessonTracks(),
   { relativePath: NOT_FOUND_PAGE, contents: renderNotFound() },
   { relativePath: 'marketing/llms.txt', contents: renderLlmsTxt(siteData, runtimeFacts) },
   { relativePath: 'marketing/llms-full.txt', contents: renderLlmsFullTxt(siteData, runtimeFacts) },

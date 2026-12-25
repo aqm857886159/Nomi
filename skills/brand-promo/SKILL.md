@@ -15,7 +15,8 @@ metadata:
       - generate
       - look_at_media
       - read_timeline
-      - edit_timeline
+      - add_clips
+      - set_clip_properties
       - preview_timeline
     required-providers:
       - text
@@ -78,7 +79,8 @@ metadata:
           - look_at_canvas
           - look_at_media
           - read_timeline
-          - edit_timeline
+          - add_clips
+          - set_clip_properties
           - preview_timeline
         depends-on:
           - generate

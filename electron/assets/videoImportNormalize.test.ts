@@ -14,6 +14,9 @@ import {
 } from "./videoImportNormalize";
 import { probeMediaMetadata, runBoundedProcess, type BoundedProcessOptions, type MediaProbeMetadata } from "../export/mediaProbe";
 
+// 这里的占位字节只驱动转码参数，原件检查由真实导入集成用例覆盖。
+vi.mock("./generatedMediaDecode", () => ({ inspectMediaDecode: async () => ({ verdict: "decodable", message: "" }) }));
+
 // 进程那一层换成可控的假实现（真 ffmpeg 的全链路在 videoImportNormalize.integration.test.ts）；纯函数照用真的。
 vi.mock("../export/mediaProbe", async (importOriginal) => ({
   ...await importOriginal<typeof import("../export/mediaProbe")>(),
@@ -181,7 +184,7 @@ describe("transcodeFileToPlayableMp4IfNeeded — 交给有界运行器的那一�
     await transcodeFileToPlayableMp4IfNeeded(input, "clip.avi", dir);
     const [, args, options] = vi.mocked(runBoundedProcess).mock.calls[0]!;
     expect(options).toMatchObject({ stderrMode: "tail", timeoutMs: 90 * 60 * 1000, lowPriority: true });
-    expect(args.slice(0, args.indexOf("-y"))).toEqual(["-hide_banner", "-loglevel", "error", "-nostats", "-progress", "pipe:2"]);
+    expect(args.slice(0, args.indexOf("-y"))).toEqual(["-hide_banner", "-loglevel", "error", "-nostats", "-progress", "pipe:2", "-xerror"]);
   });
 
   it("知道片长：比例单调涨到 1", async () => {

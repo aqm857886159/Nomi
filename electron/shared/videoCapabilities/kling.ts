@@ -10,20 +10,21 @@ import type { ModelArchetype } from "./types";
 const opt = (values: string[]): ModelParameterControl["options"] => values.map((value) => ({ value, label: value }));
 
 const KLING_PARAMS: ModelParameterControl[] = [
-  { key: "mode", label: "画质", type: "select", options: opt(["std", "pro", "4K"]), defaultValue: "pro" },
+  { key: "mode", label: "画质", type: "select", options: opt(["std", "pro", "4K"]), defaultValue: "std" },
   { key: "duration", label: "时长", type: "select", options: opt(["3", "5", "10"]), defaultValue: "5" },
   { key: "aspect_ratio", label: "比例", type: "select", options: opt(["16:9", "9:16", "1:1"]), defaultValue: "16:9" },
   { key: "sound", label: "声效", type: "boolean", options: [], defaultValue: false },
 ];
 
-// apimart 专属 params（B 分层）：apimart Kling v3 字段名 mode(std/pro/4k) + duration(整数 3-15) +
+// apimart 专属 params（B 分层）：apimart Kling v3 字段名 mode(std/pro/4k, 默认 std) + duration(整数 3-15) +
 // aspect_ratio + audio(非 kie 的 sound)。i2v 结构与 kie 对齐（image_urls 数组槽）故共享本档案。
+// R5.1 未露出项（见 docs/models/capabilities/kling-v3.md）：watermark、multi_shot/shot_type/multi_prompt、element_list、nsfw_check。
 const APIMART_KLING_PARAMS: ModelParameterControl[] = [
   { key: "mode", label: "画质", type: "select", options: [
     { value: "std", label: "std · 720p", outputResolution: "720p" },
     { value: "pro", label: "pro · 1080p", outputResolution: "1080p" },
     { value: "4k", label: "4K", outputResolution: "4K" },
-  ], defaultValue: "pro" },
+  ], defaultValue: "std" },
   { key: "duration", label: "时长(秒)", type: "number", options: [], min: 3, max: 15, defaultValue: 5 },
   { key: "aspect_ratio", label: "比例", type: "select", options: opt(["16:9", "9:16", "1:1"]), defaultValue: "16:9" },
   { key: "audio", label: "声效", type: "boolean", options: [], defaultValue: false },
@@ -40,8 +41,8 @@ export const KLING_3_ARCHETYPE: ModelArchetype = {
   id: "kling-3.0",
   family: "kling",
   sources: [
-    { url: "https://docs.apimart.ai/en/api-reference/videos/kling-v3/generation.md", checkedAt: "2026-12-06", vendorKey: "apimart",
-      covers: "mode std (720P), pro (1080P), 4k; audio boolean default false. Image-to-video may override aspect_ratio." },
+    { url: "https://docs.apimart.ai/en/api-reference/videos/kling-v3/generation.md", checkedAt: "2026-12-25", vendorKey: "apimart",
+      covers: "mode default std (720P), pro (1080P), 4k; audio boolean default false. Image-to-video may override aspect_ratio. R5.1 unexposed: watermark, multi_shot/shot_type/multi_prompt, element_list, nsfw_check." },
     { url: "https://api.apimart.ai/api/pricing/model?model=kling-v3", checkedAt: "2026-12-06", vendorKey: "apimart", covers: "Billing tiers pro, pro-sound, sound, 4k and 4k-sound. These are price keys." },
   ],
   label: "可灵 3.0",

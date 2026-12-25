@@ -84,19 +84,20 @@ async function setup() {
 }
 
 describe("timeline capability Pi transports", () => {
-  it("binds a preview to its requested frame and verified project", async () => {
+  it("binds a preview to its requested range and verified project", async () => {
     const test = await setup();
     const preview = {
-      operation: "preview_timeline", revision: "abc", frame: 1, projectId: "project-a",
-      aspectRatio: "16:9", width: 768, height: 432, image: { type: "image", mimeType: "image/jpeg", data: "/9j/2Q==" },
+      operation: "preview_timeline", revision: "abc", projectId: "project-a", aspectRatio: "16:9", fps: 30,
+      startFrame: 30, endFrame: 80, captionsChecked: 0, findings: [], findingsOmitted: 0,
+      picture: { given: true, width: 768, height: 432, cells: [{ frame: 79 }], image: { type: "image", mimeType: "image/jpeg", data: "/9j/2Q==" } },
     };
-    test.read.mockResolvedValueOnce(preview).mockResolvedValueOnce({ ...preview, frame: 0 })
-      .mockResolvedValueOnce({ ...preview, projectId: "project-b" });
+    test.read.mockResolvedValueOnce(preview).mockResolvedValueOnce({ ...preview, startFrame: 0 })
+      .mockResolvedValueOnce({ ...preview, endFrame: 91 }).mockResolvedValueOnce({ ...preview, projectId: "project-b" });
     const read = (toolCallId: string) => test.readAdapter.tryExecute({
-      toolCallId, toolName: "preview_timeline", args: { frame: 1 },
+      toolCallId, toolName: "preview_timeline", args: { startFrame: 30, endFrame: 90 },
     }, new AbortController().signal);
     await expect(read("current")).resolves.toMatchObject({ ok: true, result: preview });
-    for (const id of ["stale-frame", "stale-project"]) {
+    for (const id of ["stale-start", "stale-end", "stale-project"]) {
       await expect(read(id)).resolves.toMatchObject({ ok: false, code: "capability_output_invalid" });
     }
   });
@@ -423,9 +424,9 @@ describe("timeline capability Pi transports", () => {
         receiptProposalId: `receipt-${index}`, approvalId: `approval-${index}`, actionHash: prepared!.invocation.actionHash,
       }, signal);
       expect(decision, code).toMatchObject({ ok: false, code });
-      const told = projectForModel({ toolName: "edit_timeline", ...(decision as { code: string }) });
+      const told = projectForModel({ toolName: "split_clips", ...(decision as { code: string }) });
       expect(told.message, code).toContain(`Fact ${index}. Next: do it`);
-      expect(told.nextAction, code).toMatch(/^Fix every operation named above/);
+      expect(told.nextAction, code).toMatch(/^Fix everything named above/);
     }
   });
 });

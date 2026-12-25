@@ -10,10 +10,6 @@ import type { ProjectAgentContextBinding } from '../../shared/contracts/projectA
  */
 export type AgentContextBinding = ProjectAgentContextBinding;
 
-export type AgentContextScope =
-  | { readonly kind: 'persistent'; readonly binding: AgentContextBinding }
-  | { readonly kind: 'ephemeral' };
-
 /** Validate identity, never repair it by trimming or appending a thread suffix. */
 export function assertAgentContextBinding(binding: unknown): asserts binding is AgentContextBinding {
   assertProjectAgentContextBinding(binding);

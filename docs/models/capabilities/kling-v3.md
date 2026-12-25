@@ -2,7 +2,7 @@
 
 - archetype: kling-3.0
 - vendor: apimart
-- 文档：[APIMart 请求参数](https://docs.apimart.ai/en/api-reference/videos/kling-v3/generation.md)（2026-12-06 核对）
+- 文档：[APIMart 请求参数](https://docs.apimart.ai/en/api-reference/videos/kling-v3/generation.md)（2026-12-25 核对）
 
 | 项 | 文档原文 | 去处 | 落点 / 原因 |
 | - | - | - | - |
@@ -12,7 +12,7 @@
 | 首帧 / 首尾帧 | with images means image-to-video | 露出 | `mode:i2v` `prompt:i2v=required` |
 | image_urls | Maximum 2 images supported | 露出 | `slot:i2v/image_ref:2:image_urls` |
 | negative_prompt | Negative prompt to exclude unwanted content | 露出 | `param:*/negative_prompt` |
-| 画质（Nomi 默认 pro，API 默认 std） | **mode** `string` (default: std) | 露出 | `param:*/mode=std,pro,4k@pro` |
+| 画质（与 API 默认一致：std） | **mode** `string` (default: std) | 露出 | `param:*/mode=std,pro,4k@std` |
 | 标准档 | Standard mode (720P) | 露出 | `param:*/mode` |
 | 专业档 | Professional mode (1080P) | 露出 | `param:*/mode` |
 | 4K 档 | `mode=4k` is supported for `kling-v3` | 露出 | `param:*/mode` |

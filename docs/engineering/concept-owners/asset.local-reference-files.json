@@ -1,0 +1,27 @@
+{
+  "name": "本机跑的供应商取参考文件（即梦会员、Codex：地址变成本机文件）",
+  "subject": "asset.local-reference-files",
+  "lifecycle": "host",
+  "authority_kind": "gateway",
+  "trust_domain": "main",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "electron/catalog/dreaminaInputFiles.ts",
+    "symbol": "materializeAssets"
+  },
+  "write_api": [
+    {
+      "path": "electron/catalog/dreaminaInputFiles.ts",
+      "symbol": "materializeAssets"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "electron/catalog/dreaminaInputFiles.test.ts",
+  "allowed_consumers": [
+    "electron/catalog/codexCli.ts",
+    "electron/catalog/processOperation.ts"
+  ],
+  "since": "2026-12-25",
+  "notes": "合同 docs/fixes/2026-12-25-canvas-log-damage-repair.root-cause.json：以前单张取文件，读不到就返回空路径，由两个调用方各自跳过，少一张参考照样提交。现在一组一起取，有一张读不到就抛、并收拾这次的临时文件；单张的取法不导出，调用方拿不到空路径。走网络的供应商不经过这里，由 assertLocalAssetTransportReady 在花钱之前拦。"
+}

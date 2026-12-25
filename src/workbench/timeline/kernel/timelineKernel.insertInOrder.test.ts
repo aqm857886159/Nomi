@@ -47,6 +47,23 @@ describe('move: insert in order', () => {
     expect(spans(insert(packed(), 'd', 50))).toEqual([['a', 0, 30], ['b', 30, 60], ['d', 60, 90], ['c', 90, 120]])
   })
 
+  it('beforeClipId "end": the clip goes after the last picture and the rest closes up', () => {
+    const last = (state: KernelTimeline, clipId: string) => editTimeline(state, [{ kind: 'move', clipId, beforeClipId: 'end' }])
+    expect(spans(last(packed(), 'b').timeline)).toEqual([['a', 0, 30], ['c', 30, 60], ['d', 60, 90], ['b', 90, 120]])
+    const state = packed()
+    expect(last(state, 'd').timeline).toBe(state)
+    const alone = world([clip('a', 0, 30)])
+    expect(last(alone, 'a').timeline).toBe(alone)
+  })
+
+  it('names what has no order, and where to go instead', () => {
+    const state = world([clip('a', 0, 30), clip('b', 30, 60)], [clip('m', 0, 90, 'audio')])
+    const refused = (clipId: string, beforeClipId: string) => editTimeline(state, [{ kind: 'move', clipId, beforeClipId }]).diagnostics
+    expect(refused('m', 'b')).toMatchObject([{ code: 'position_needs_picture', message: 'm is sound, and only pictures have an order. Next: write startFrame 30 instead of beforeClipId' }])
+    expect(refused('m', 'end')).toMatchObject([{ code: 'position_needs_picture', message: 'm is sound, and only pictures have an order. Next: write startFrame 60 instead of beforeClipId' }])
+    expect(refused('b', 'm')).toMatchObject([{ code: 'before_needs_picture', message: 'm is sound, and only pictures have an order. Next: name a picture as beforeClipId' }])
+  })
+
   // c① 只补被拖片段自己那段长度；别处已有的空位一帧不动
   it('track with gaps: only the dragged clip length is closed / pushed, other gaps stay exactly as they were', () => {
     const gappy = world([clip('a', 0, 30), clip('b', 40, 70), clip('c', 100, 130), clip('d', 200, 230)])

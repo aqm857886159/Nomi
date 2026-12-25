@@ -5,7 +5,7 @@ import { stationTimeout } from './_station-budget.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
-import { clickOrFail, expect } from './_assert.mjs'
+import { clickOrFail, expect, expectAbsent, proveProbe } from './_assert.mjs'
 import { FIXTURE_IMAGE_HANDLE, FIXTURE_IMAGE_MODEL, flattenRequestText } from './agent-runtime-fixture.mjs'
 import {
   APPROVAL_CARD, COMPOSER_SEND, CREATION_PANEL, DOCUMENT, TOOL_RECEIPT,
@@ -84,7 +84,9 @@ try {
     && flattenRequestText({ messages: [message] }).includes(PARENT)),
   'Planning must retain the parent lane context in the provider request').toBe(true)
   // AgentPermissionTiers 拍板：可撤销的本地分镜写入直接执行、不弹审批卡，并保留撤销入口；真正不可逆/付费才停。
-  await expect(win.locator(`${CREATION_PANEL} ${APPROVAL_CARD}`), '可撤销的本地分镜草稿不弹审批卡').toHaveCount(0)
+  await expectAbsent(win.locator(`${CREATION_PANEL} ${APPROVAL_CARD}`), {
+    provenBy: await proveProbe(win.locator(CREATION_PANEL), '创作区 Agent 面板'), message: '可撤销的本地分镜草稿不弹审批卡',
+  })
   await recorded(plannerDone.received, 'inline planner result')
   // 方案落成后，用户看得见的那条「有一个分镜方案在这」= 左侧栏的分镜条目。
   // 2026-09-06 v4 接线删掉了 Agent 面板里的分镜收据行（data-agent-storyboard-receipt），

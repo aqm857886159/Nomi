@@ -3,7 +3,7 @@
  * the contract: `undo` can route without reading the other surface's state.
  */
 const CHANGE_ID_VERSION = "v1" as const
-type ChangeKind = "canvas" | "timeline"
+export type ChangeKind = "canvas" | "timeline"
 
 type ParsedChangeId = Readonly<{
   kind: ChangeKind

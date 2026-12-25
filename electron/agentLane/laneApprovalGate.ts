@@ -92,7 +92,7 @@ export interface LaneApprovalGate {
    * 这一次调用**真的**是怎么过闸的（2026-09-18 · T-ED-02）。工具回执据此说人话：
    * `auto-granted` = 用户这一档下压根没出过卡，`granted-once` / `granted-session` = 他点过。
    *
-   * 为什么回执不能查一张静态表：`laneExtendedTools.ts` 原来对 `edit_timeline` **无条件**回
+   * 为什么回执不能查一张静态表：`laneExtendedTools.ts` 原来对改时间轴**无条件**回
    * 「一张复审卡正在问用户要不要应用」——而这道闸跑在 `before_tool`，回执写出来的时候
    * 那张卡早就答完了、改动也已经落下去了。模型照着那句话让用户去点一张不存在的卡
    * （2026-09-12 「劈成两半」那次）。事实在这里，回执就该从这里取。

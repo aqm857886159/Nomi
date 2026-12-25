@@ -3,10 +3,10 @@ import type { ModelOption } from '../../../config/models'
 import type { StoryboardPlan } from '../../generationCanvas/agent/storyboardPlan'
 import type { AnchorCardRuntime, StoryboardRowRuntime } from './exec/storyboardRowStatus'
 import type { ShotVariant } from './shotRow/shotVariants'
-import type { NomiEditorSource } from '../../common/useNomiRichTextEditor'
+import type { NomiEditorOwner } from '../../common/useNomiRichTextEditor'
 
 /** 方案的 owner 读口（store 的 subscribe / getSnapshot）：每一行的提示词框从它读这一镜此刻的提示词。 */
-export type StoryboardPlanSource = NomiEditorSource<StoryboardPlan | null>
+export type StoryboardPlanSource = Pick<NomiEditorOwner<StoryboardPlan | null>, 'subscribe' | 'getSnapshot'>
 
 export type StoryboardShotTableProps = {
   pendingActions?: ReadonlySet<string>

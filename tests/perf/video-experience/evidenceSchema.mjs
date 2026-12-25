@@ -25,7 +25,7 @@ export function validateEnvelope(payload) {
   assertLeakFreeJson(payload)
   const { measurement, variant, head, machine, status, runs, metrics, noisy, evidence } = payload
   assert.equal(payload.schemaVersion, 1)
-  assert.ok(['M1', 'M2', 'M3', 'acceptance'].includes(measurement))
+  assert.ok(['M1', 'M3', 'acceptance'].includes(measurement))
   assert.ok(statuses.includes(status))
   assert.match(variant, /\S/)
   assert.match(machine, /\S/)

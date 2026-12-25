@@ -395,7 +395,7 @@ const approved = { receiptProposalId: 'receipt-a', approvalId: 'approval-a', act
 
 it.each([
   ['onAssetRead', 'assetRead', { operation: 'get_media', assetId: 'asset-a' }, {}],
-  ['onTimelineRead', 'timelineRead', { operation: 'preview_timeline', frame: 1 }, {}],
+  ['onTimelineRead', 'timelineRead', { operation: 'preview_timeline', startFrame: 0, endFrame: 1 }, {}],
   ['onDocumentWrite', 'documentWrite', undefined, { documentId: 'doc-a', operation: 'append', content: '一句' }],
   ['onCanvasWriteExecute', 'canvasWrite:execute', { operation: 'set_node_prompt', nodeId: 'node-a', prompt: 'new' }, approved],
   ['onTimelineWrite', 'timelineWrite', { operation: 'undo_timeline_edit', changeId: 'timeline:v1:receipt-a', expectedRevision: 'revision-a' }, approved],

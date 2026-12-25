@@ -18,7 +18,7 @@
 // 目录行原样用真实的那一行，不再补价格：2026-09-21 起「未知价不许挡生成」，Agent 付费卡未标价照样能按「生成」。
 //
 // zh / en 各留一张真截图：① 在中文界面走，② 走之前从设置里把界面切成 English（真人怎么切就怎么切）。
-import { clickOrFail, expect } from './_assert.mjs'
+import { clickOrFail, expect, expectAbsent, proveProbe } from './_assert.mjs'
 import { DEFAULT_PAID_BRAIN, openPaidWalk } from './_paidRun.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { laneMessages, laneMessageText, readLaneTranscripts } from './agent-lane-observer.mjs'
@@ -82,6 +82,7 @@ try {
   const card = win.locator(`${CANVAS_PANEL} ${APPROVAL_CARD}[data-kind="spend"]`)
   await expect(card, '「只问花钱」档下，真模型点名一个真模型之后，付费卡必须出现在槽里')
     .toBeVisible({ timeout: MODEL_TURN_MS })
+  const paidCardProof = await proveProbe(card, '默认权限下出现付费确认卡')
   // 按下去之前核对这张卡要花在谁身上：画布上的草稿节点必须就是被授权的 z-image-turbo（不对就一分钱不花）。
   const drafted = ((await readProject(win, projectId)).payload.generationCanvas.nodes ?? []).filter((node) => !node.result)
   expect(drafted.map((node) => `${node.meta?.modelVendor}/${node.meta?.modelKey}`), '卡上要花钱的就是被授权的那个图模型')
@@ -120,7 +121,9 @@ try {
   const generatesBefore = generateResults(projectRoot).length
   await sendCanvas(win, ASK_AUTO)
   await expect.poll(() => renderedShots(win, projectId), { timeout: MODEL_TURN_MS }).toBeGreaterThan(before)
-  await expect(card, 'full-auto: no priced card may appear — the tier answered it').toHaveCount(0)
+  await expectAbsent(card, {
+    provenBy: paidCardProof, message: 'full-auto: no priced card may appear — the tier answered it',
+  })
   const landed = ((await readProject(win, projectId)).payload.generationCanvas.nodes ?? []).filter((node) => node.result?.url)
   expect(landed.every((node) => node.meta?.modelVendor === IMAGE.vendorKey && node.meta?.modelKey === IMAGE.modelKey),
     'full-auto spent only on the authorised image model').toBe(true)

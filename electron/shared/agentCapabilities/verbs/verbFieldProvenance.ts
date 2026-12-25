@@ -25,6 +25,7 @@
 //   · `derived:<field>`          从同一次调用里别的字段算出来
 import { CAPABILITY_CONTRACTS } from "../registry";
 import { toPublishedJsonSchema } from "../modelVisibleJsonSchema";
+import { TIMELINE_TOOLS } from "../../timeline/timelineTools";
 import type { VerbDeclaration } from "../verbDeclaration";
 
 /**
@@ -59,7 +60,10 @@ const RAW: Readonly<Record<string, Readonly<Record<string, readonly VerbFieldPro
     outputName: ["model-authored"], aspectRatio: ["model-authored"],
     resolution: ["model-authored"], quality: ["model-authored"],
   },
-  preview_timeline: { frame: ["model-authored"] },
+  preview_timeline: {
+    startFrame: ["model-authored", "from-read:read_timeline.startFrame"],
+    endFrame: ["model-authored", "from-read:read_timeline.endFrame"],
+  },
   read_transcript: {
     sourceAssetId: ["from-read:look_at_media.assetId", "from-read:find_transcript.sourceAssetId"],
     fromFrame: ["model-authored", "from-read:read_transcript.nextFromFrame", "from-read:find_transcript.startFrame"],
@@ -71,15 +75,8 @@ const RAW: Readonly<Record<string, Readonly<Record<string, readonly VerbFieldPro
     sourceAssetId: ["from-read:look_at_media.assetId"],
     maxMatches: ["model-authored"],
   },
-  edit_timeline: {
-    baseRevision: ["from-read:read_timeline.revision"],
-    summary: ["model-authored"],
-    operations: ["model-authored", "from-read:read_timeline.pictures"],
-  },
-  undo: {
-    changeId: ["from-read:edit_timeline.changeId"],
-    expectedRevision: ["from-read:read_timeline.revision"],
-  },
+  ...Object.fromEntries(Object.values(TIMELINE_TOOLS).map(({ name, source }) => [name, source])),
+  undo: { changeId: ["from-read:make_artifact.changeId"] },
   generate: {
     operationId: ["from-read:draft_shots.operationId"],
     shotIds: ["from-read:look_at_canvas.id"],
@@ -185,7 +182,7 @@ export function assertVerbFieldProvenance(declarations: readonly VerbDeclaration
     if (!declaration) throw new Error(`verbFieldProvenance: 声明了不存在的动词 "${name}"`);
     const declared = Object.keys(RAW[name]!);
     for (const field of modelFieldPaths(declaration)) {
-      // 粒度由声明自己选：整只数组声明一条（`edit_timeline.operations`）够了，逐项声明（`draft_shots`
+      // 粒度由声明自己选：整只数组声明一条（`add_clips.clips`）够了，逐项声明（`draft_shots`
       // 的 `shots.*`）更严——2026-09-18 静默丢掉的正是逐项的 `candidate.providerId`，所以那个动词逐项写。
       if (declared.includes(field) || declared.includes(field.split(".")[0]!)) continue;
       throw new Error(`verbFieldProvenance: ${name} 的模型面字段 "${field}" 没说清模型从哪拿到它。`

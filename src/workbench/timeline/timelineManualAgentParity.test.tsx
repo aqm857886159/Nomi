@@ -2,7 +2,7 @@
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { TimelineOperation } from '../../../electron/shared/timeline/timelineOperations'
+import { timelineEditOf, type TimelineToolName } from '../../../electron/shared/timeline/timelineTools'
 import { adoptGenerationNode } from '../adoption/adoptGenerationNode'
 import { resetAdoptionRegistry } from '../adoption/adoptionProposalRegistry'
 import type { AssetRef } from '../assets/assetTypes'
@@ -85,17 +85,21 @@ function manual(base: KernelTimeline, run: () => void): KernelTimeline {
 }
 
 let plan = 0
-async function agent(base: KernelTimeline | null, operations: TimelineOperation[]): Promise<KernelTimeline> {
-  if (base) open(base)
+/** Agent 发的一次工具调用：写法照工具表，转成什么操作由工具表说。 */
+type AgentCall = readonly [tool: TimelineToolName, args: object]
+function send([tool, args]: AgentCall) {
   plan += 1
   const baseRevision = timelineRevision(live())
-  const result = await executeTimelineWriteTarget({
-    input: { operation: 'apply_edit_plan', planId: `plan-${plan}`, baseRevision, summary: '对拍', operations },
+  return executeTimelineWriteTarget({
+    input: { operation: 'apply_edit_plan', planId: `plan-${plan}`, baseRevision, summary: '对拍', operations: timelineEditOf(tool, args)!.operations },
     target: { kind: 'timeline', clipIds: [] }, preconditions: { timeline: { revision: baseRevision } },
     projectId: 'project-parity', receiptProposalId: `proposal-${plan}`, approvalId: `approval-${plan}`, actionHash: 'a'.repeat(64),
     signal: new AbortController().signal, assertCurrent: () => undefined,
   })
-  expect(result, 'Agent 这一步应当做成').toMatchObject({ ok: true, applied: true })
+}
+async function agent(base: KernelTimeline | null, ...call: AgentCall): Promise<KernelTimeline> {
+  if (base) open(base)
+  expect(await send(call), 'Agent 这一步应当做成').toMatchObject({ ok: true, applied: true })
   return live()
 }
 
@@ -122,9 +126,7 @@ const MOVE_ROUTES: Array<[string, (base: KernelTimeline, id: string, startFrame:
   ['方向键', (base, id, startFrame) => videoClips(manual(base, () => store().nudgeTimelineClip(id, startFrame - find(base, id)!.startFrame)))],
   ['Agent', async (base, id, startFrame) => {
     open(base)
-    const before = timelineRevision(base)
-    const input = { operation: 'apply_edit_plan' as const, planId: `keep-${id}-${startFrame}`, baseRevision: before, summary: '挪一点', operations: [{ kind: 'move' as const, clipId: id, startFrame }] }
-    await executeTimelineWriteTarget({ input, target: { kind: 'timeline', clipIds: [] }, preconditions: { timeline: { revision: before } }, projectId: 'project-parity', receiptProposalId: `keep-${id}-${startFrame}`, approvalId: 'keep', actionHash: 'b'.repeat(64), signal: new AbortController().signal, assertCurrent: () => undefined })
+    await send(['move_clips', { moves: [{ clipId: id, startFrame }] }])
     return videoClips(live())
   }],
   ['画布剪辑节点', (base, id, startFrame) => nodeClips(moveClipNode(clipNode(videoClips(base)), `clip-${id}`, startFrame))],
@@ -138,14 +140,14 @@ describe('移动', () => {
   it('拖到空位：片段停在目标帧，手动和 Agent 一样', async () => {
     const dragged = manual(base, () => gesture(() => store().dragTimelineClipTo('c', 300)))
     expect(find(dragged, 'c')?.startFrame).toBe(300)
-    expect(timelineContentOf(await agent(base, [{ kind: 'move', clipId: 'c', startFrame: 300 }]))).toEqual(timelineContentOf(dragged))
+    expect(timelineContentOf(await agent(base, 'move_clips', { moves: [{ clipId: 'c', startFrame: 300 }] }))).toEqual(timelineContentOf(dragged))
   })
 
   it('压到别的片段：片段真的动了，手动和 Agent 一样', async () => {
     const dragged = manual(base, () => gesture(() => store().dragTimelineClipTo('c', 20)))
     expect(find(dragged, 'c')?.startFrame).not.toBe(150)
     expect(problems(dragged)).toEqual([])
-    expect(timelineContentOf(await agent(base, [{ kind: 'move', clipId: 'c', startFrame: 20 }]))).toEqual(timelineContentOf(dragged))
+    expect(timelineContentOf(await agent(base, 'move_clips', { moves: [{ clipId: 'c', startFrame: 20 }] }))).toEqual(timelineContentOf(dragged))
   })
 
   it('压到别的片段：画布剪辑节点里拖和预览页里拖一样', () => {
@@ -186,7 +188,7 @@ describe('移动', () => {
     const dragged = manual(joined, () => gesture(() => store().dragTimelineClipTo('b', 200)))
     expect(find(dragged, 'b')?.startFrame).toBe(200)
     expect(dragged.transitions ?? []).toEqual([])
-    expect(timelineContentOf(await agent(joined, [{ kind: 'move', clipId: 'b', startFrame: 200 }]))).toEqual(timelineContentOf(dragged))
+    expect(timelineContentOf(await agent(joined, 'move_clips', { moves: [{ clipId: 'b', startFrame: 200 }] }))).toEqual(timelineContentOf(dragged))
   })
 })
 
@@ -204,7 +206,7 @@ describe('删除', () => {
     expect(find(removed, 'c')?.startFrame).toBe(cStart)
     store().undoTimeline()
     expect(timelineContentOf(live())).toEqual(timelineContentOf(base))
-    expect(timelineContentOf(await agent(base, [{ kind: 'remove', clipId: 'b', ...(ripple ? { ripple: true } : {}) }]))).toEqual(timelineContentOf(removed))
+    expect(timelineContentOf(await agent(base, 'remove_clips', { clipIds: ['b'], ...(ripple ? { ripple: true } : {}) }))).toEqual(timelineContentOf(removed))
   })
 })
 
@@ -220,13 +222,13 @@ describe('切开', () => {
   })
 
   it('切开带淡入淡出的片段：Agent 也切得开', async () => {
-    const split = await agent(faded, [{ kind: 'split', clipId: 'a', atFrame: 20 }])
+    const split = await agent(faded, 'split_clips', { splits: [{ clipId: 'a', atFrame: 20 }] })
     expect(videoClips(split).map((item) => [item.startFrame, item.endFrame])).toEqual([[0, 20], [20, 90], [90, 150]])
   })
 
   it.each([
     ['手动', () => store().splitTimelineClip('a', 30)],
-    ['Agent', async () => { await agent(null, [{ kind: 'split', clipId: 'a', atFrame: 30 }]) }],
+    ['Agent', async () => { await agent(null, 'split_clips', { splits: [{ clipId: 'a', atFrame: 30 }] }) }],
   ])('切开转场前面的片段：转场跟着挨着它的那一半（%s）', async (_name, run) => {
     open(timelineOf([clip('a', 0, 60), clip('b', 60, 120)], { transitions: [dissolve('a', 'b')] }))
     await run()
@@ -243,7 +245,7 @@ describe('裁剪', () => {
 
   it('左边往外拉过素材开头：停在素材开头，不会拉出没有画面的帧', async () => {
     const trimmed = manual(base, () => gesture(() => store().resizeTimelineClip('a', 'left', -30)))
-    expect(timelineContentOf(await agent(base, [{ kind: 'trim', clipId: 'a', edge: 'left', deltaFrame: -30 }]))).toEqual(timelineContentOf(trimmed))
+    expect(timelineContentOf(await agent(base, 'set_clip_properties', { items: [{ clipId: 'a', trimStartFrames: -30 }] }))).toEqual(timelineContentOf(trimmed))
     expect(find(trimmed, 'a')).toMatchObject({ startFrame: 80, endFrame: 150, offsetStartFrame: 0 })
   })
 
@@ -255,7 +257,7 @@ describe('裁剪', () => {
   it('右边裁掉的能再拉回来，手动和 Agent 一样', async () => {
     const trimmed = manual(base, () => gesture(() => store().resizeTimelineClip('a', 'right', 10)))
     expect(find(trimmed, 'a')).toMatchObject({ endFrame: 160, offsetEndFrame: 10 })
-    expect(timelineContentOf(await agent(base, [{ kind: 'trim', clipId: 'a', edge: 'right', deltaFrame: 10 }]))).toEqual(timelineContentOf(trimmed))
+    expect(timelineContentOf(await agent(base, 'set_clip_properties', { items: [{ clipId: 'a', durationFrames: 70 }] }))).toEqual(timelineContentOf(trimmed))
   })
 })
 
@@ -268,7 +270,7 @@ describe('字幕', () => {
     expect(first.startFrame).toBe(0)
     expect(first.endFrame).toBeGreaterThan(30)
     expect(first.endFrame).toBeLessThanOrEqual(second.startFrame)
-    expect(find(await agent(null, [{ kind: 'move', clipId: 'a', startFrame: 10 }]), 'a')?.startFrame).toBe(10)
+    expect(find(await agent(null, 'move_clips', { moves: [{ clipId: 'a', startFrame: 10 }] }), 'a')?.startFrame).toBe(10)
   })
 })
 
@@ -289,24 +291,24 @@ describe('字幕和配音跟着镜头走', () => {
     host.remove()
   }
 
-  it.each<[string, () => void, TimelineOperation, (node: ClipNodeMeta) => ClipNodeMeta, Record<string, number>]>([
-    ['拖动换次序', () => gesture(() => store().dragTimelineClipTo('a', 250)), { kind: 'move', clipId: 'a', startFrame: 250 },
+  it.each<[string, () => void, AgentCall, (node: ClipNodeMeta) => ClipNodeMeta, Record<string, number>]>([
+    ['拖动换次序', () => gesture(() => store().dragTimelineClipTo('a', 250)), ['move_clips', { moves: [{ clipId: 'a', startFrame: 250 }] }],
       (node) => moveClipNode(node, 'clip-a', 250), { tb: 60, tc: 110, ta: 210, voice: 10 }],
-    ['正好拖到片尾那一帧', () => gesture(() => store().dragTimelineClipTo('a', 300)), { kind: 'move', clipId: 'a', startFrame: 300 },
+    ['正好拖到片尾那一帧', () => gesture(() => store().dragTimelineClipTo('a', 300)), ['move_clips', { moves: [{ clipId: 'a', startFrame: 300 }] }],
       (node) => moveClipNode(node, 'clip-a', 300), { tb: 60, tc: 110, ta: 210, voice: 10 }],
-    ['拖到某一镜前面', () => gesture(() => store().dragTimelineClipTo('c', 100)), { kind: 'move', clipId: 'c', beforeClipId: 'b' },
+    ['拖到某一镜前面', () => gesture(() => store().dragTimelineClipTo('c', 100)), ['move_clips', { moves: [{ clipId: 'c', beforeClipId: 'b' }] }],
       (node) => moveClipNode(node, 'clip-c', 100), { ta: 10, tc: 110, tb: 260, voice: 210 }],
-    ['右键靠拢删', () => rightClick('a', 'ripple-delete'), { kind: 'remove', clipId: 'a', ripple: true },
+    ['右键靠拢删', () => rightClick('a', 'ripple-delete'), ['remove_clips', { clipIds: ['a'], ripple: true }],
       (node) => removeClipNode(node, 'clip-a'), { tb: 60, tc: 110, voice: 10 }],
-    ['拖右边裁短', () => gesture(() => store().resizeTimelineClip('b', 'right', -50)), { kind: 'trim', clipId: 'b', edge: 'right', deltaFrame: -50 },
+    ['拖右边裁短', () => gesture(() => store().resizeTimelineClip('b', 'right', -50)), ['set_clip_properties', { items: [{ clipId: 'b', durationFrames: 50 }] }],
       (node) => resizeClipNode(node, 'clip-b', 'right', -50), { ta: 10, tb: 120, tc: 210, voice: 110 }],
-  ])('%s：手动、Agent 逐字段相同，剪辑节点的画面也一样，各一步撤销', async (_name, byHand, operation, inNode, expected) => {
+  ])('%s：手动、Agent 逐字段相同，剪辑节点的画面也一样，各一步撤销', async (_name, byHand, call, inNode, expected) => {
     const edited = manual(base, byHand)
     const starts = Object.fromEntries([...edited.textClips, ...edited.tracks.find((track) => track.id === 'audioTrack')!.clips].map((item) => [item.id, item.startFrame]))
     expect(starts).toEqual(expected)
     store().undoTimeline()
     expect(timelineContentOf(live())).toEqual(timelineContentOf(base))
-    expect(timelineContentOf(await agent(base, [operation]))).toEqual(timelineContentOf(edited))
+    expect(timelineContentOf(await agent(base, ...call))).toEqual(timelineContentOf(edited))
     store().undoTimeline()
     expect(timelineContentOf(live())).toEqual(timelineContentOf(base))
     expect(spans(nodeClips(inNode(clipNode(videoClips(base)))))).toEqual(spans(videoClips(edited)))
@@ -326,6 +328,23 @@ describe('一步撤销', () => {
     expect(timelineContentOf(live())).toEqual(timelineContentOf(base))
   })
 
+  it('右键「复制」字幕：字、样式、位置、大小和新版写的内容都带过去，选中新的那条', () => {
+    const styled = loadTimeline({ textClips: [caption('t1', 10, 40), { ...caption('t2', 60, 90), text: '第二句', style: 'title', position: { x: 0.2, y: 0.3 }, scale: 1.5, fontFamily: 'songti', outline: { width: 2 } }] }).timeline
+    open(styled)
+    const host = document.body.appendChild(document.createElement('div'))
+    const root = createRoot(host)
+    act(() => root.render(<TimelineContextMenu target={{ kind: 'text', textClipId: 't2' }} x={0} y={0} onClose={() => undefined} onFeedback={() => undefined} />))
+    act(() => document.querySelector<HTMLElement>('[data-menu-item="duplicate"]')!.click())
+    act(() => root.unmount())
+    host.remove()
+    const [, original, copy] = live().textClips
+    expect(copy).toEqual({ ...original, id: 't2-copy', startFrame: 90, endFrame: 120 })
+    expect(copy).toMatchObject({ text: '第二句', scale: 1.5, unseen: { outline: { width: 2 } } })
+    expect(store().selectedTextClipId).toBe('t2-copy')
+    store().undoTimeline()
+    expect(timelineContentOf(live())).toEqual(timelineContentOf(styled))
+  })
+
   it('右键「对齐到所在镜头」', async () => {
     open(base)
     const host = document.body.appendChild(document.createElement('div'))
@@ -339,7 +358,7 @@ describe('一步撤销', () => {
     const aligned = timelineContentOf(live())
     store().undoTimeline()
     expect(timelineContentOf(live())).toEqual(timelineContentOf(base))
-    expect(timelineContentOf(await agent(base, [{ kind: 'text', action: 'edit', clipId: 't1', startFrame: 0, endFrame: 120 }]))).toEqual(aligned)
+    expect(timelineContentOf(await agent(base, 'update_texts', { items: [{ clipId: 't1', startFrame: 0, endFrame: 120 }] }))).toEqual(aligned)
     open(base)
     act(() => store().retimeTimelineTextClip('t1', 0, 120))
     store().undoTimeline()
@@ -364,9 +383,9 @@ describe('把镜头接到片尾', () => {
     expect(videoClips(byButton).map((item) => [item.sourceNodeId, item.startFrame, item.endFrame])).toEqual([['node-a', 0, 90], ['n1', 90, 150], ['n2', 150, 210]])
     expect(byButton.textClips).toMatchObject([{ text: '灯亮了', startFrame: 90, endFrame: 150 }])
     expect(byButton.transitions).toHaveLength(1)
-    // 片段编号是随机的：让 Agent 用按钮起的那两个，其余逐字段比。
-    const items = videoClips(byButton).slice(1).map((item) => ({ sourceId: item.sourceNodeId, clipId: item.id }))
-    expect(timelineContentOf(await agent(base, [{ kind: 'place', items }]))).toEqual(timelineContentOf(byButton))
+    // 片段编号是随机的：都换成来源的名字，其余逐字段比。
+    const named = (timeline: KernelTimeline) => JSON.parse(videoClips(timeline).reduce((text, item) => text.replaceAll(`"${item.id}"`, `"${item.sourceNodeId}"`), JSON.stringify(timelineContentOf(timeline))))
+    expect(named(await agent(base, 'add_clips', { clips: [{ sourceId: 'n1' }, { sourceId: 'n2' }] }))).toEqual(named(byButton))
   })
 })
 
@@ -378,7 +397,7 @@ describe('换掉一镜的画面', () => {
     const base = timelineOf([clip('a', 0, 60), clip('b', 60, 100), clip('c', 100, 160)], { textClips: [caption('tb', 70, 90)], transitions: [dissolve('a', 'b')] })
     const regenerated = manual(base, () => store().reconcileTimelineForUpdatedNodes('node-b', result))
     expect(find(regenerated, 'b')).toMatchObject({ url: 'nomi-local://b2.mp4', startFrame: 60, endFrame: 100, frameCount: 60 })
-    expect(timelineContentOf(await agent(base, [{ kind: 'replace', clipId: 'b', sourceId: 'node-b:r2' }]))).toEqual(timelineContentOf(regenerated))
+    expect(timelineContentOf(await agent(base, 'swap_clip_media', { clipId: 'b', sourceId: 'node-b:r2' }))).toEqual(timelineContentOf(regenerated))
     expect(live().transitions).toEqual([dissolve('a', 'b')])
     store().undoTimeline()
     expect(timelineContentOf(live())).toEqual(timelineContentOf(base))

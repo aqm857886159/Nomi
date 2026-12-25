@@ -4,6 +4,7 @@ import { createInitialSystemMessage, createModels, normalizeContext, toToolDecla
 import { makeStrictJsonSchema } from '@earendil-works/pi-ai/api/constrained-sampling'
 import { compile } from '@earendil-works/pi-schema'
 import baseline from '../../scripts/model-schema-baseline.json'
+import { saidAbout } from '../../scripts/check-model-schema'
 import { LaneDomainFailure } from '../shared/agentLane/laneToolContract'
 import { mcpProfileTools } from '../shared/agentCapabilities/modelFacingToolRegistry'
 import { beforeAll, expect, it, vi } from 'vitest'
@@ -97,7 +98,7 @@ const optional: Record<string, JsonObject> = {
   start_model_setup: { provider: null },
   ask_user: { questions: [{ question: 'x', options: null, multiSelect: null, note: null }] },
   search_library: { kind: null, language: null, model: null },
-  undo: { expectedRevision: null },
+  undo: { changeId: null },
   export_video: { outputName: null, aspectRatio: null, resolution: null, quality: null },
 }
 
@@ -107,9 +108,9 @@ beforeAll(async () => { tools = await declarations() })
 it('accounts for both profiles, native factories, shared verb identities and the group selector', () => {
   const mcp = MCP_TOOL_RESOLVER.list().map(tool => tool.name)
   expect([LANE_MODEL_TOOL_CATALOG.length, LANE_DEFERRED_TOOL_CATALOG.length, LANE_NATIVE_TOOL_CATALOG.length, mcp.length])
-    .toEqual([10, 14, 1, 26])
-  expect(new Set([...published.keys(), ...mcp]).size).toBe(51)
-  expect(new Set([...tools.map(t => t.name), ...mcp]).size).toBe(60)
+    .toEqual([10, 23, 1, 26])
+  expect(new Set([...published.keys(), ...mcp]).size).toBe(60)
+  expect(new Set([...tools.map(t => t.name), ...mcp]).size).toBe(69)
   expect(tools.filter(t => !published.has(t.name)).map(t => t.name))
     .toEqual([...LANE_WINDOWS_CODING_TOOL_NAMES, 'nomi_request_tools'])
   expect(tools.filter(t => t.constrainedSampling).map(t => t.name)).toEqual(preferred)
@@ -150,7 +151,7 @@ it('accounts for both profiles, native factories, shared verb identities and the
     'read_script', 'read_timeline', 'read_transcript', 'write_script'])
   expect(new Set(inputs.map(([name]) => name))).toEqual(new Set(published.keys()))
   expect(inputs.filter(row => row[3] === 'normal').map(row => row[0])).toEqual(Object.keys(optional))
-  expect(new Set(inputs.map(([name, id]) => name + '/' + id)).size).toBe(112)
+  expect(new Set(inputs.map(([name, id]) => name + '/' + id)).size).toBe(108)
   for (const name of published.keys()) {
     const samples = inputs.filter(row => row[0] === name)
     expect(new Set(samples.map(row => row[4] === 'ok')), name).toEqual(new Set([true, false]))
@@ -183,7 +184,7 @@ function checkSchemas(rows: WireTool[], protocol: number, enabled: boolean) {
   expect(rows.map(t => t.name).sort()).toEqual(tools.map(t => t.name).sort())
   for (const name of published.keys()) {
     const schema = rows.find(row => row.name === name)!.parameters
-    if (name !== 'stage_shot' && name !== 'edit_timeline') {
+    if (name !== 'stage_shot') {
       expect(JSON.stringify(schema), name).not.toMatch(/"\$(?:defs|ref)":/)
       continue
     }
@@ -226,15 +227,11 @@ function checkSchemas(rows: WireTool[], protocol: number, enabled: boolean) {
     const normal = protocol === 3 ? { ...source, required: source.required ?? [] } : source
     expect(row.parameters, name).toStrictEqual(strict ? strictProjection(source) : normal)
   }
-  const timeline = rows.find(t => t.name === 'edit_timeline')!
   for (const value of ['', ' \n']) {
-    const base = { baseRevision: 'r', summary: 'x' }
-    const move = { kind: 'move', clipId: 'c', startFrame: 0 }
-    expect(wireAccepts(timeline, { ...base, summary: value, operations: [move] })).toBe(false)
-    expect(wireAccepts(timeline, { ...base, operations: [{ ...move, clipId: value }] })).toBe(false)
-    expect(wireAccepts(timeline, { ...base, operations: [{ kind: 'text', action: 'edit', clipId: 'c', text: value }] })).toBe(false)
+    expect(wireAccepts(rows.find(t => t.name === 'move_clips')!, { moves: [{ clipId: value, startFrame: 0 }] })).toBe(false)
+    expect(wireAccepts(rows.find(t => t.name === 'update_texts')!, { items: [{ clipId: 'c', text: value }] })).toBe(false)
   }
-  expect(identical).toBe(protocol === 3 ? (enabled ? 11 : 16) : (enabled ? 17 : 25))
+  expect(identical).toBe(protocol === 3 ? (enabled ? 19 : 23) : (enabled ? 26 : 34))
 }
 
 function wireAccepts(tool: WireTool, args: JsonObject): boolean {
@@ -290,12 +287,12 @@ function checkCorpus(rows: WireTool[], enabled: boolean) {
     if (!accepted && canonical === 'ok') reverse++
   }
   // Optional scope:null is dropped on normal schemas. In strict mode pi can coerce "" to
-  // the null branch of outputName, but the actual pattern must still reject that string.
-  expect(coercions).toEqual(enabled ? ['export_video/blank'] : ['read_script/null'])
-  expect([inputs.length, rawGap, preparedGap, reverse]).toEqual(enabled ? [112, 28, 31, 9] : [112, 27, 30, 2])
+  // the null branch of outputName or changeId, but the actual pattern must still reject that string.
+  expect(coercions).toEqual(enabled ? ['undo/blank', 'export_video/blank'] : ['read_script/null'])
+  expect([inputs.length, rawGap, preparedGap, reverse]).toEqual(enabled ? [108, 30, 33, 9] : [108, 29, 32, 2])
   expect(gaps).toEqual({
-    ...(enabled ? { read_script: 1 } : {}), read_timeline: 2, arrange_canvas: 3, stage_shot: 5, look_at_media: 4,
-    read_transcript: 1, draft_shots: 10, edit_timeline: 4, delete_from_canvas: 1,
+    ...(enabled ? { read_script: 1 } : {}), read_timeline: 2, preview_timeline: 2, arrange_canvas: 3, stage_shot: 5, look_at_media: 4,
+    read_transcript: 1, draft_shots: 10, move_clips: 1, set_clip_properties: 1, swap_clip_media: 1, update_texts: 1, delete_from_canvas: 1,
   })
 }
 
@@ -339,7 +336,7 @@ it('distinguishes wire acceptance from validation after local coercion and nativ
     expect(accepted, name + '/' + id).toBe(prepared === 'ok' || (name === 'read_script' && id === 'null'))
     if (!accepted) gap++
   }
-  expect(gap).toBe(30)
+  expect(gap).toBe(32)
 })
 
 it('keeps the native lookup error for a blank model even when the wire rejects it', async () => {
@@ -361,11 +358,11 @@ it('captures tools/list and reconciles every frozen finding by identity', async 
     const fields = ({ name, inputSchema, description }: Listed) => ({ name, inputSchema, description })
     expect(listed.map(fields)).toStrictEqual(MCP_TOOL_RESOLVER.list().map(fields))
     const identities = (rows: Listed[]) => rows.map(t => 'mcp/' + t.name).sort()
-    const thin = identities(listed.filter(t => t.description.trim().length < 120))
+    const thin = identities(listed.filter(t => saidAbout({ description: t.description, schema: t.inputSchema }) < 120))
     const missing = identities(listed.filter(t => Object.keys(t.inputSchema.properties as object).length >= 10
       && !/\{[\s\S]*"[\w-]+"\s*:/.test(t.description)))
-    expect([thin, missing]).toEqual([baseline['thin-description'], baseline['missing-example']])
-    expect([thin.length, missing.length, new Set([...thin, ...missing]).size]).toEqual([9, 0, 9])
+    expect([thin, missing]).toEqual([baseline['thin-description'], []])
+    expect([thin.length, missing.length, new Set([...thin, ...missing]).size]).toEqual([7, 0, 7])
   } finally {
     await protocol.cancelAllInFlight('done')
   }
@@ -411,8 +408,10 @@ const inputs: Sample[] = [
   ['ask_user', 'ask', {"questions":[{"question":"x"}]}, 'normal', 'ok', '问题非空'],
   ['ask_user', 'option', {"questions":[{"question":"x","options":[{"label":" "}]}]}, 'neither', 'too_small:questions.0.options.0.label', '选项去空白后为空'],
   ['ask_user', 'empty', {"questions":[]}, 'neither', 'too_small:questions', '至少一个问题'],
-  ['preview_timeline', 'first', {"frame":0}, 'both', 'ok', '首帧'],
-  ['preview_timeline', 'negative', {"frame":-1}, 'neither', 'too_small:frame', '帧号非负'],
+  ['preview_timeline', 'range', {"startFrame":0,"endFrame":1}, 'both', 'ok', '有效区间'],
+  ['preview_timeline', 'negative', {"startFrame":-1,"endFrame":1}, 'neither', 'too_small:startFrame', '帧号非负'],
+  ['preview_timeline', 'half', {"startFrame":1}, 'both', 'custom:endFrame', '缺右端'],
+  ['preview_timeline', 'reverse', {"startFrame":2,"endFrame":1}, 'both', 'custom:endFrame', '范围倒置'],
   ['look_at_media', 'search', {"query":"x"}, 'both', 'ok', '搜索'],
   ['look_at_media', 'frames', {"assetId":"a","startFrame":0,"endFrame":1}, 'both', 'ok', '有效素材区间'],
   ['look_at_media', 'wave', {"assetId":"a","waveform":{"startSeconds":0,"endSeconds":1}}, 'both', 'ok', '有效波形区间'],
@@ -445,37 +444,31 @@ const inputs: Sample[] = [
   ['draft_shots', 'same', {"shots":[{"prompt":"x","durationSec":2,"parameters":{"duration":2}}]}, 'both', 'ok', '时长一致'],
   ['generate', 'plan', {"operationId":"o"}, 'both', 'ok', '计划号非空'],
   ['generate', 'shot', {"operationId":"o","shotIds":[""]}, 'neither', 'too_small:shotIds.0', '镜号为空'],
-  ['edit_timeline', 'move', {"baseRevision":"r","summary":"x","operations":[{"kind":"move","clipId":"c","startFrame":0}]}, 'both', 'ok', '分支字段齐全'],
-  ['edit_timeline', 'move-bad', {"baseRevision":"r","summary":"x","operations":[{"kind":"move","clipId":"c"}]}, 'both', 'custom:operations.0', 'startFrame 和 beforeClipId 都没填'],
-  ['edit_timeline', 'place', {"baseRevision":"r","summary":"x","operations":[{"kind":"place","items":[{"sourceId":"s"}]}]}, 'both', 'ok', '分支字段齐全'],
-  ['edit_timeline', 'place-bad', {"baseRevision":"r","summary":"x","operations":[{"kind":"place"}]}, 'neither', 'invalid_union:operations.0', '缺 items'],
-  ['edit_timeline', 'remove', {"baseRevision":"r","summary":"x","operations":[{"kind":"remove","clipId":"c"}]}, 'both', 'ok', '分支字段齐全'],
-  ['edit_timeline', 'remove-bad', {"baseRevision":"r","summary":"x","operations":[{"kind":"remove"}]}, 'neither', 'invalid_union:operations.0', '缺 clipId 或 clipIds'],
-  ['edit_timeline', 'split', {"baseRevision":"r","summary":"x","operations":[{"kind":"split","clipId":"c","atFrame":1}]}, 'both', 'ok', '分支字段齐全'],
-  ['edit_timeline', 'split-bad', {"baseRevision":"r","summary":"x","operations":[{"kind":"split","clipId":"c"}]}, 'neither', 'invalid_union:operations.0', '缺 atFrame'],
-  ['edit_timeline', 'trim', {"baseRevision":"r","summary":"x","operations":[{"kind":"trim","clipId":"c","edge":"left","deltaFrame":1}]}, 'both', 'ok', '分支字段齐全'],
-  ['edit_timeline', 'trim-bad', {"baseRevision":"r","summary":"x","operations":[{"kind":"trim","clipId":"c","deltaFrame":1}]}, 'neither', 'invalid_union:operations.0', '缺 edge'],
-  ['edit_timeline', 'replace', {"baseRevision":"r","summary":"x","operations":[{"kind":"replace","clipId":"c","sourceId":"s"}]}, 'both', 'ok', '分支字段齐全'],
-  ['edit_timeline', 'replace-bad', {"baseRevision":"r","summary":"x","operations":[{"kind":"replace","sourceId":"s"}]}, 'neither', 'invalid_union:operations.0', '缺 clipId'],
-  ['edit_timeline', 'trim-ripple', {"baseRevision":"r","summary":"x","operations":[{"kind":"trim","clipId":"c","edge":"right","deltaFrame":-1,"ripple":true}]}, 'both', 'ok', '裁短并合拢'],
-  ['edit_timeline', 'ripple', {"baseRevision":"r","summary":"x","operations":[{"kind":"ripple","fromFrame":1,"deltaFrame":1}]}, 'neither', 'invalid_union:operations.0', '只给外部客户端'],
-  ['edit_timeline', 'source-window', {"baseRevision":"r","summary":"x","operations":[{"kind":"source-window","clipId":"c","sourceStartFrame":0,"sourceEndFrame":9}]}, 'neither', 'invalid_union:operations.0', '只给外部客户端'],
-  ['edit_timeline', 'transition', {"baseRevision":"r","summary":"x","operations":[{"kind":"transition","action":"set","fromClipId":"c","toClipId":"d","type":"cut"}]}, 'both', 'ok', '分支字段齐全'],
-  ['edit_timeline', 'transition-bad', {"baseRevision":"r","summary":"x","operations":[{"kind":"transition","action":"set","fromClipId":"c","toClipId":"d"}]}, 'neither', 'invalid_union:operations.0', '设置缺 type'],
-  ['edit_timeline', 'text', {"baseRevision":"r","summary":"x","operations":[{"kind":"text","action":"edit","clipId":"c","text":"x","style":"title","startFrame":0,"endFrame":9,"scale":1}]}, 'both', 'ok', '分支字段齐全'],
-  ['edit_timeline', 'text-bad', {"baseRevision":"r","summary":"x","operations":[{"kind":"text","action":"edit","clipId":"c"}]}, 'both', 'custom:operations.0', '一样都没改'],
-  ['edit_timeline', 'clip-audio', {"baseRevision":"r","summary":"x","operations":[{"kind":"clip-audio","clipId":"c","audio":{"muted":true}}]}, 'both', 'ok', '分支字段齐全'],
-  ['edit_timeline', 'clip-audio-bad', {"baseRevision":"r","summary":"x","operations":[{"kind":"clip-audio","clipId":"c","audio":{}}]}, 'both', 'custom:operations.0.audio', '空音频补丁'],
-  ['edit_timeline', 'clip-framing', {"baseRevision":"r","summary":"x","operations":[{"kind":"clip-framing","clipId":"c","framing":{"scale":1}}]}, 'both', 'ok', '分支字段齐全'],
-  ['edit_timeline', 'clip-framing-bad', {"baseRevision":"r","summary":"x","operations":[{"kind":"clip-framing","clipId":"c","framing":{}}]}, 'both', 'custom:operations.0.framing', '空构图补丁'],
-  ['edit_timeline', 'transition-action', {"baseRevision":"r","summary":"x","operations":[{"kind":"transition","fromClipId":"c","toClipId":"d","action":"layout"}]}, 'neither', 'invalid_union:operations.0', '转场动作越界'],
-  ['edit_timeline', 'transition-remove', {"baseRevision":"r","summary":"x","operations":[{"kind":"transition","fromClipId":"c","toClipId":"d","action":"remove","type":"cut"}]}, 'neither', 'unrecognized_keys:operations.0', '移除禁带 type'],
-  ['edit_timeline', 'text-old', {"baseRevision":"r","summary":"x","operations":[{"kind":"text","action":"layout","clipId":"c","scale":1}]}, 'neither', 'invalid_union:operations.0', '旧写法'],
-  ['edit_timeline', 'text-by-part', {"baseRevision":"r","summary":"x","operations":[{"kind":"text","action":"remove","clipId":"c"}]}, 'neither', 'invalid_union:operations.0', '只给外部客户端，应用内用 remove'],
-  ['edit_timeline', 'move-extra', {"baseRevision":"r","summary":"x","operations":[{"kind":"move","clipId":"c","startFrame":1,"atFrame":1}]}, 'neither', 'unrecognized_keys:operations.0', '混入切分字段'],
-  ['undo', 'canvas', {"changeId":"c"}, 'normal', 'ok', '省略版本'],
-  ['undo', 'timeline', {"changeId":"timeline:v1:t","expectedRevision":"r"}, 'both', 'ok', '提供版本'],
-  ['undo', 'blank', {"changeId":"","expectedRevision":"r"}, 'neither', 'too_small:changeId', '变更号为空'],
+  ['add_clips', 'end', {"clips":[{"sourceId":"s"}]}, 'both', 'ok', '只写来源'],
+  ['add_clips', 'empty', {"clips":[]}, 'neither', 'too_small:clips', '至少一段'],
+  ['insert_clips', 'before', {"beforeClipId":"c","clips":[{"sourceId":"s"}]}, 'both', 'ok', '写了插在谁前面'],
+  ['insert_clips', 'where', {"clips":[{"sourceId":"s"}]}, 'neither', 'invalid_type:beforeClipId', '没写插在谁前面'],
+  ['move_clips', 'frame', {"moves":[{"clipId":"c","startFrame":0}]}, 'both', 'ok', '声音和文字写起点'],
+  ['move_clips', 'order', {"moves":[{"clipId":"c","beforeClipId":"end"}]}, 'both', 'ok', '画面写在谁前面'],
+  ['move_clips', 'neither', {"moves":[{"clipId":"c"}]}, 'both', 'custom:moves.0', '两种位置都没写'],
+  ['move_clips', 'extra', {"moves":[{"clipId":"c","startFrame":1,"atFrame":1}]}, 'neither', 'unrecognized_keys:moves.0', '混入切分字段'],
+  ['remove_clips', 'ripple', {"clipIds":["c","t"],"ripple":true}, 'both', 'ok', '画面和文字一起删并合拢'],
+  ['remove_clips', 'one', {"clipId":"c"}, 'neither', 'invalid_type:clipIds', '只收一组编号'],
+  ['split_clips', 'one', {"splits":[{"clipId":"c","atFrame":1}]}, 'both', 'ok', '写了切在哪'],
+  ['split_clips', 'where', {"splits":[{"clipId":"c"}]}, 'neither', 'invalid_type:splits.0.atFrame', '没写切在哪'],
+  ['set_clip_properties', 'mixed', {"items":[{"clipId":"c","durationFrames":90,"ripple":true,"gainDb":-6,"fit":"cover"}]}, 'both', 'ok', '长度、声音、取景一起写'],
+  ['set_clip_properties', 'nothing', {"items":[{"clipId":"c","ripple":true}]}, 'both', 'custom:items.0', '一样都没改'],
+  ['swap_clip_media', 'source', {"clipId":"c","sourceId":"s"}, 'both', 'ok', '换成别的素材'],
+  ['swap_clip_media', 'nothing', {"clipId":"c"}, 'both', 'custom:', '没写换成什么'],
+  ['set_transitions', 'cut', {"items":[{"fromClipId":"c","toClipId":"d","type":"cut"}]}, 'both', 'ok', '去掉转场'],
+  ['set_transitions', 'type', {"items":[{"fromClipId":"c","toClipId":"d"}]}, 'neither', 'invalid_type:items.0.type', '没写哪种转场'],
+  ['add_texts', 'caption', {"texts":[{"text":"x","startFrame":0,"endFrame":9,"style":"caption"}]}, 'both', 'ok', '起止和样式齐全'],
+  ['add_texts', 'blank', {"texts":[{"text":" ","startFrame":0,"endFrame":9,"style":"caption"}]}, 'neither', 'too_small:texts.0.text', '去空白后没有字'],
+  ['update_texts', 'wording', {"items":[{"clipId":"t","text":"x","y":0.8}]}, 'both', 'ok', '只写要改的'],
+  ['update_texts', 'nothing', {"items":[{"clipId":"t"}]}, 'both', 'custom:items.0', '一样都没改'],
+  ['undo', 'latest', {}, 'normal', 'ok', '不点名就是最近一次'],
+  ['undo', 'named', {"changeId":"canvas:v1:c"}, 'both', 'ok', '点名撤哪一次'],
+  ['undo', 'blank', {"changeId":""}, 'neither', 'too_small:changeId', '变更号为空'],
   ['delete_from_canvas', 'unique', {"nodeIds":["a","b"]}, 'both', 'ok', '节点唯一'],
   ['delete_from_canvas', 'duplicate', {"nodeIds":["a","a"]}, 'both', 'custom:nodeIds', '节点重复'],
   ['export_video', 'minimal', {"expectedRevision":"r"}, 'normal', 'ok', '省略导出选项'],
