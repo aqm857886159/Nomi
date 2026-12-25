@@ -165,7 +165,7 @@ describe('读入 — 归一化与清洗', () => {
         { fromClipId: 'c', toClipId: 'd', type: 'fade', durationFrames: 0 },
       ],
     })
-    expect(out.transitions).toEqual([
+    expect(out.transitions?.map(({ unseen: _unseen, ...item }) => item)).toEqual([
       { fromClipId: 'a', toClipId: 'b', type: 'dissolve', durationFrames: 6 },
       { fromClipId: 'b', toClipId: 'c', type: 'cut' },
       { fromClipId: 'c', toClipId: 'd', type: 'fade' },

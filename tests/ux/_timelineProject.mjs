@@ -59,6 +59,8 @@ export function timelineProject(id, timeline, fixtures = [], viewport = { width:
   fs.cpSync(staged, root, { recursive: true })
   const projectFile = path.join(root, '.nomi', 'project.json')
   return {
+    /** 项目自己的 .nomi 目录：要看项目文件的字节、旁边多了哪些文件时用。 */
+    nomiDir: path.join(root, '.nomi'),
     /** 项目目录：要在外面动它的素材文件时用。 */
     root,
     savedTimeline() {
