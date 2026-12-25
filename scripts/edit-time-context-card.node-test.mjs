@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { test } from 'node:test'
+import { pathToFileURL } from 'node:url'
 import { makeTempDir } from './_test-temp.mjs'
 import { LEDGER_PATH } from './boundary-owners.mjs'
 import { buildEditTimeContextCard, hookOutput } from './edit-time-context-card.mjs'
@@ -45,9 +46,9 @@ test('首次改键表必须给两个入口、旧案和类测试，倾倒全表�
 test('冻结的旧出口在同一份登记上为 0/4，静默和全量倾倒都不能过关', async () => {
   const old = fs.readFileSync(path.join(root, 'scripts/edit-time-reminder.mjs'), 'utf8')
   const bound = old.replaceAll("from './", "from '" + new URL('./', import.meta.url).href)
-  const entry = path.join(makeTempDir('edit-before'), 'reminder.mjs')
+  const entry = path.join(makeTempDir('edit-before'), 'reminder #1.mjs')
   fs.writeFileSync(entry, bound)
-  const baseline = await import(entry)
+  const baseline = await import(pathToFileURL(entry).href)
   const { message } = baseline.decideEditTimeReminder(payload, env)
   assert.match(message, /canvasReadCompact/)
   assert.deepEqual(hits(message), [])
