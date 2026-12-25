@@ -3,8 +3,10 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { createRequire } from 'node:module'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, onTestFinished } from 'vitest'
 
+import { buildWorld } from '../../tests/world'
+import { executeProductionRunExport } from '../export/exportJobs'
 import {
   e2eFixtureApiKey,
   e2eFixtureVendorKey,
@@ -67,6 +69,11 @@ describe('production Run E2E fixture', () => {
 
   it('materializes a playable local clip and a valid MP4 export without a provider', async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-production-fixture-'))
+    const input = { projectId: 'project-fixture', runId: 'run-fixture', outputName: 'nomi-run-fixture.mp4' }
+    const world = buildWorld({ rootDir: root, projectsDir: root, builtinSeeds: false,
+      projects: [{ id: input.projectId, rootPath: root, name: 'Fixture', version: 1 }] })
+    onTestFinished(world.cleanup)
+    onTestFinished(world.activate())
     const renderer = createProductionRunE2eRenderer({ projectRootResolver: () => root })
     const plan = await renderer('production.plan-storyboard', {
       projectId: 'project-fixture', runId: 'run-fixture', brief: { goal: 'Truthful Nomi promo' },
@@ -87,10 +94,10 @@ describe('production Run E2E fixture', () => {
     expect(arrangement.timelineContract?.clips).toHaveLength(8)
     expect(arrangement.timelineContract?.subtitles).toHaveLength(8)
     expect(arrangement.timelineContract?.transitions).toHaveLength(3)
-    const exported = await renderer('production.export', {
-      projectId: 'project-fixture', runId: 'run-fixture', outputName: 'nomi-run-fixture.mp4',
-    }, 30_000) as { relativePath?: string }
-    const exportPath = path.join(root, exported.relativePath || '')
+    const prepared = await renderer('production.export', input, 30_000) as { manifest: unknown }
+    expect(prepared).toEqual({ manifest: expect.objectContaining({ projectId: input.projectId }) })
+    const exported = await executeProductionRunExport({ ...input, manifest: prepared.manifest })
+    const exportPath = path.join(root, exported.relativePath)
     expect(fs.statSync(exportPath).size).toBeGreaterThan(1_000)
 
     const ffprobe = (require('@ffprobe-installer/ffprobe') as { path: string }).path

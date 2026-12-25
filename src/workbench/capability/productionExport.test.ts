@@ -1,6 +1,6 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { createTimelineExportManifest } from '../export/exportApi'
-import { saveTimelineMedia } from '../export/timelineMedia'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { DesktopBridge } from '../../desktop/bridge'
+import { exportTimelineToMp4 } from '../export/exportApi'
 import { createProjectSessionTestHarness } from '../project/projectSessionTestHarness'
 import { loadTimeline, type KernelTimeline } from '../timeline/kernel/timelineSavedForm'
 import { useWorkbenchStore } from '../workbenchStore'
@@ -21,15 +21,19 @@ describe('production.export', () => {
     await session.open(projectId)
   })
   afterEach(() => {
+    vi.unstubAllGlobals()
     session.dispose()
     useWorkbenchStore.setState({ timeline: before })
   })
 
   async function expectSameExport(timeline: KernelTimeline) {
     useWorkbenchStore.setState({ timeline })
-    const { manifest } = createTimelineExportManifest({
-      projectId, aspectRatio: '16:9', timeline: await saveTimelineMedia({ projectId, timeline, generationNodes: [] }),
-    })
+    const startJob = vi.fn<DesktopBridge['exports']['startJob']>().mockResolvedValue({ jobId: 'manual' })
+    const waitForResult = vi.fn().mockResolvedValue({ relativePath: 'exports/manual.mp4', size: 42 })
+    vi.stubGlobal('window', { nomiDesktop: { exports: { startJob, waitForResult } } })
+    await exportTimelineToMp4({ projectId, aspectRatio: '16:9', timeline, generationNodes: [] })
+    expect(startJob).toHaveBeenCalledTimes(1)
+    const { manifest } = startJob.mock.calls[0][0]
     for (const payload of [{ projectId, runId: 'run-1' }, { projectId }]) {
       await expect(handleCapabilityApply('production.export', payload)).resolves.toEqual({
         manifest: { ...manifest, createdAt: expect.any(String) },

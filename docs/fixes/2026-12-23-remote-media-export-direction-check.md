@@ -174,7 +174,9 @@
 
 排片回执只记来源镜头，不能区分同一镜头的两段裁切，也没保留轨道。放宽数字仍会拒绝叠轨，给回执加字段再判一遍仍会和导出器分歧。删掉制作入口的判断，和手动导出共用素材准备、清单和主进程的 prepareFilm。保留审批和旧项目的排片记录。沿用上面的 `export-job-lifecycle` 和 `timeline-edit-operations`，不增加任务状态或剪辑规则。
 
-2027-01-24 复查 `src/workbench/capability/productionExport.test.ts` 的清单对照、`productionExportFailure.e2e.test.ts` 的失败说明和上述真窗导出。任一入口丢片段、缺素材却报成功、空轴没有下一步或可导出却无文件，重开。
+复审发现旧剧本 `brand.promo` 还把窗口回执当成文件路径。夹具自己拼出了 MP4，驱动测试也自己写了文件，掩盖了真实清单导不出、停止原因丢失的问题。删去这两条写文件的路和驱动里的剧本分支。统一由 `productionRunService.ts` 的 `executeProductionExport` 接收清单或停止原因，避免旧剧本再解释一遍回执。清单对照从手动导出的 `startJob` 取样。
+
+2027-01-24 复查 `src/workbench/capability/productionExport.test.ts` 的清单对照、`productionRunDriver.test.ts` 的旧剧本导出、`productionExportFailure.e2e.test.ts` 的失败说明和上述真窗导出。任一入口丢片段、缺素材却报成功、空轴没有下一步或可导出却无文件，重开。
 
 ## 特征测试清单（动结构前先锁住）
 
