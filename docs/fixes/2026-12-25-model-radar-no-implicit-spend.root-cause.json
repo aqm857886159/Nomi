@@ -1,0 +1,74 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-25-model-radar-no-implicit-spend",
+  "problem_type": "只读发现命令隐式取得用户资料和付费请求权限",
+  "symptom": "开工查清单时，没设环境密钥也查本机目录。有环境密钥且无近期收据时，手动查一次可引发 24 次生成请求。",
+  "direct_cause": "APIMart 清单鉴权回退到 realNomiProfile，清单采集后默认执行 probeWeeklyModels，只有调用者记得传 --no-liveness 才跳过探活。",
+  "class_root": "入口把可用凭据当成了授权。scripts/daily-radar-session.node-test.mjs 只检查钩子传了跳过参数，没验证普通命令能触达哪些文件与请求。",
+  "context": { "kind": "not-context-related" },
+  "affected_population": ["每日开工钩子、手动查清单和更新基线的操作者"],
+  "scope_paths": ["scripts/model-radar.ts", "scripts/model-liveness.ts", "scripts/daily-radar-session.mjs", "package.json"],
+  "entry_points": ["SessionStart 的 models 项", "radar:models", "radar:models:probe"],
+  "external_sources": [],
+  "internal_only_reason": "命令授权、七日收据和离线行为由本仓定义。估价复用内置模型的 tokenPricing 和探针声明，不改供应商协议。",
+  "invariants": [
+    "默认命令必须产出公开索引差异，资料查询、付费请求、探活收据读写均为零。额外鉴权清单只取环境变量。",
+    "独立探活命令先列到期模型、请求数和美元估算，只有明确确认才能触发请求。同一缓存七天内重复运行不重发。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "scripts",
+    "owner_paths": ["scripts/model-radar.ts", "scripts/model-liveness.ts"],
+    "tests": ["scripts/model-radar.node-test.mjs"]
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2027-01-24",
+  "doors": [
+    { "kind": "read", "path": "scripts/model-radar.ts", "symbol": "resolveApimartApiKey" },
+    { "kind": "write", "path": "scripts/model-liveness.ts", "symbol": "probeWeeklyModels" }
+  ],
+  "door_reduction": { "before": 3, "after": 2 },
+  "generality_proof": "钩子和手动查询都进入同一个无探活依赖的清单脚本。无密钥、新缓存、完整或过期收据均不能改变入口。探活的预告和发送共用同一批到期模型。",
+  "shared_boundaries": [
+    { "path": "scripts/model-radar.ts", "symbol": "main", "responsibility": "只选择索引来源并生成差异，不能读取用户模型库或调起探活。" },
+    { "path": "scripts/model-liveness.ts", "symbol": "probeWeeklyModels", "responsibility": "先扣除一周内已试的模型，按这份计划确认后才能取得发送函数。" }
+  ],
+  "same_class_entry_points": [
+    { "path": "scripts/daily-radar-session.mjs", "entry_point": "RADARS", "disposition": "enforced", "evidence": "SessionStart 直接运行与手动清单相同的脚本，无需额外跳过参数。" },
+    { "path": "scripts/model-radar.ts", "entry_point": "fetchIndex", "disposition": "enforced", "evidence": "显式查询鉴权目录时 APIMart 与 Higgsfield 都只用环境变量，缺失时逐源报告失败。" },
+    { "path": "scripts/apimart-model-health.ts", "entry_point": "main", "disposition": "not-affected", "evidence": "只复用文档采集、离线样本和覆盖统计，不调用探活。" }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "每次开工、换机器或七日收据过期都能再触发。复查时跑 CLI 用例，默认请求限公开索引、未确认零发送、确认后重复零发送，任一不符重开。",
+    "same_class_scan": [
+      "node scripts/door-map.mjs --roots=scripts --read=localCatalogFiles resolveApimartApiKey probeWeeklyModels",
+      "rg 'radar:models|--no-liveness|livenessProbe|realNomiProfile' scripts electron/catalog package.json，核对手动命令、开工钩子和独立的 credentialProbe。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "route-deletion",
+    "enforcement_path": "scripts/model-radar.ts",
+    "invariant": "有环境密钥、缺省参数和收据过期都不授予付费权限。",
+    "failure_mode": "查询入口没有本机资料或付费执行路径。探活缺少确认时只展示计划并非零退出。",
+    "exception_policy": "none",
+    "strategy": "删除资料查找和清单到探活的调用边，把真实发送函数的提供点收进独立命令的确认步骤。",
+    "artifacts": ["scripts/model-radar.ts", "scripts/model-liveness.ts"]
+  },
+  "regression_tests": ["scripts/model-radar.node-test.mjs", "scripts/model-radar.test.ts", "scripts/model-liveness.test.ts", "scripts/daily-radar-session.node-test.mjs"],
+  "class_regression_tests": ["scripts/model-radar.node-test.mjs"],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": ["scripts/model-radar.ts", "scripts/daily-radar-session.mjs"],
+    "rationale": "删除明文目录回退和默认付费分支，钩子也不再负责关掉付费行为。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "复用仓库的供应商请求、内置价目和缓存边界，无第三方依赖变更。",
+    "exit_criteria": []
+  },
+  "migration": "旧 --no-liveness 调用仍只查清单。需要鉴权清单时显式加 --with-authenticated-catalogs。独立探活沿用原收据路径与七日窗口，基线无需迁移。",
+  "residual_risks": ["用合成凭据和替身验证请求，未核对真实账单。实际用量和供应商计费可能偏离估算。"]
+}

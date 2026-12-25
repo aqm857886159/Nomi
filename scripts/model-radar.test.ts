@@ -18,7 +18,6 @@ import {
   parseKie,
   seededModelKeys,
   stripLocale,
-  usableApiKeyFromRecord,
 } from "./model-radar";
 import path from "node:path";
 import type { RadarEntry } from "./model-radar";
@@ -256,19 +255,10 @@ describe("LLM 车道解析 parseApimartLlm", () => {
   });
 });
 
-describe("LLM 车道凭据取用（不接触真实密钥）", () => {
-  it("safeStorage 密文脚本层解不开 → 返回空串，让车道走显式「没查成」", () => {
-    expect(usableApiKeyFromRecord({ apiKey: "Y2lwaGVy", enc: "safeStorage" })).toBe("");
-  });
-
-  it("没有记录 / 空记录 → 空串", () => {
-    expect(usableApiKeyFromRecord(undefined)).toBe("");
-    expect(usableApiKeyFromRecord({ apiKey: "", enc: "plain" })).toBe("");
-  });
-
-  it("明文记录可用", () => {
-    expect(usableApiKeyFromRecord({ apiKey: "sample-not-a-real-key", enc: "plain" })).toBe("sample-not-a-real-key");
-  });
+it("公开索引不能把子索引请求引向鉴权 API 或第三方域名", () => {
+  const links = ["api.apimart.ai", "api.higgsfield.ai", "example.org"]
+    .map((host) => `- [next](https://${host}/_llms/en/api-manual.md)`);
+  expect(apimartSubIndexUrls(links.join("\n"))).toEqual([]);
 });
 
 describe("种子集 seededModelKeys（反向检查的另一半，全部从种子 derive）", () => {

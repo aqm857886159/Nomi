@@ -16,7 +16,7 @@
 //     「新增 0 条」——从后门把「没看到」变成「没有新反馈」。所以结果在 intake 的缓存目录（NOMI_INTAKE_CACHE 可改）。
 //     失败的不记成功，下次会话重试。
 //  3. **hook 不许动工作树里任何文件**（含未跟踪文件）：运行结果都在仓库外；模型雷达的基线快照只由 --update-baseline 写；
-//     hook 路径不发任何扣费请求（模型雷达带 --no-liveness，跳过每周一次的付费存活探测）。
+//     hook 路径不发任何扣费请求，模型雷达只查公开文档索引。
 // 细则见 docs/engineering/daily-radars.md。普通 stdout 在 SessionStart 会进上下文。
 import { spawn } from 'node:child_process'
 import fs from 'node:fs'
@@ -40,8 +40,7 @@ export const RADARS = [
     next: (hasSkill) => (hasSkill
       ? `待分诊不为 0 或有突增时，由协调会话起 nomi-intake-radar 技能分诊，记进待办后出账。${TRIAGE}`
       : `技能 nomi-intake-radar 在这台机器上没有，今天没法按技能分诊（不是没有新反馈）；把「待分诊 N 条」告诉协调会话。${TRIAGE}`) },
-  // --no-liveness：每周一次的存活探测会发付费请求，hook 路径里不许有任何扣费请求。
-  { key: 'models', label: '供应商模型雷达', script: 'radar:models', argv: ['node_modules/tsx/dist/cli.mjs', 'scripts/model-radar.ts', '--no-liveness'],
+  { key: 'models', label: '供应商模型雷达', script: 'radar:models', argv: ['node_modules/tsx/dist/cli.mjs', 'scripts/model-radar.ts'],
     // 不恢复模型雷达的分诊技能（2026-10-01 用户拍板）：分诊一律按每日雷达细则，由协调会话手做。
     next: () => `有新增或未覆盖模型时按 ${MODEL_TRIAGE_DOC} 的分诊规则由协调会话处理；要接某个先出接入方案，点头后才写码；快照等用户看过再 -- --update-baseline。${TRIAGE}` },
   // 已接入模型的官方文档有没有变（指纹表 docs/research/model-radar/doc-fingerprints.json）：只读公开文档与不要 Key 的价目接口。

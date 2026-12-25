@@ -5,7 +5,7 @@ import { makeTempDir } from './_test-temp.mjs'
 //  · 同一天两个不同工作树先后开会话，第二个拿到第一个的摘要（含新增数），不再跑（否则「新反馈」被先开的会话吃掉，
 //    后开的协调会话看到「新增 0」）；
 //  · hook 不许动工作树里任何文件（git status --porcelain 为空）；
-//  · hook 路径里没有扣费请求（模型雷达带 --no-liveness）。
+//  · hook 与手动清单共用无参数入口，真实请求边界由 model-radar.node-test.mjs 验证。
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
 import fs from 'node:fs'
@@ -393,13 +393,12 @@ describe('hook 不许动工作树', () => {
     } finally { cleanup(repo, cache) }
   })
 
-  test('模型雷达在 hook 路径里带 --no-liveness（没有任何扣费请求）；模型雷达脚本把结果写到仓库外', () => {
+  test('模型雷达钩子只运行默认清单命令，结果写到仓库外', () => {
     const models = RADARS.find((radar) => radar.key === 'models')
-    assert.ok(models.argv.includes('--no-liveness'))
+    assert.equal(models.script, 'radar:models')
+    assert.deepEqual(models.argv, ['node_modules/tsx/dist/cli.mjs', 'scripts/model-radar.ts'])
     const source = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'model-radar.ts'), 'utf8')
-    assert.match(source, /--no-liveness/)
     assert.doesNotMatch(source, /SNAPSHOT_DIR,\s*"latest\.json"/, 'latest.json 不能再写进仓库')
-    assert.doesNotMatch(source, /SNAPSHOT_DIR,\s*"liveness\.json"/, 'liveness.json 不能再写进仓库')
   })
 })
 
