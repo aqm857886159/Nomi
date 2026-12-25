@@ -30,6 +30,7 @@ import { getSelectedBounds } from '../components/generationCanvasGeometry'
 import { useGenerationPageLayerActive } from '../../generation/pageLayerContext'
 import type { CanvasGroupToolbarModel } from '../components/CanvasGroupToolbar'
 import type { GenerationFlowEdge, GenerationFlowNode } from './generationCanvasReactFlowAdapter'
+import type { GraphViewport } from '../../workbenchStore'
 import { canvasViewportFromFlow, isFiniteFlowViewport } from './generationCanvasReactFlowAdapter'
 import { selectFlowZoom } from './canvasViewportScale'
 import { edgeTypes, nodeTypes } from './GenerationCanvasReactFlowNodes'
@@ -79,11 +80,11 @@ type GenerationCanvasReactFlowViewportProps = {
   onViewportFrame?: (viewport: Viewport) => void
   onViewportSettled: (viewport: Viewport) => void
   activeCategoryId: string
-  rememberCategoryViewport: (categoryId: string, viewport: { zoom: number; offset: { x: number; y: number } }) => void
+  rememberCategoryViewport: (categoryId: string, viewport: GraphViewport) => void
   healViewport: (broken: Viewport) => void
   /** 我们自己的视口动画此刻是否在逐帧直写（useReactFlowViewportAnimation）。 */
   isViewportAnimating: () => boolean
-  /** 这次无来源事件的移动是不是「store → React Flow」同步的回声（值出自 store 或 1:1 兜底，不是新视角）。 */
+  /** 已同步的手动操作或由 store 还原视角产生的回声。 */
   isStoreSyncEcho: (viewport: Viewport) => boolean
   cancelViewportAnimation: () => void
   groupBoxes: readonly CanvasGroupBox[]
@@ -351,15 +352,17 @@ export function GenerationCanvasReactFlowViewport({
           return
         }
         if (!event && isViewportAnimating()) return
-        if (!event && isStoreSyncEcho(nextViewport)) {
+        if (isStoreSyncEcho(nextViewport) && !event) {
           viewportGestureCategoryRef.current = null
           return
         }
         onViewportSettled(nextViewport)
         // 记到**这次手势开始时那个分类**头上：被中断、或收尾正好落在切分类之后，都不许写到别人账上。
+        const settled = canvasViewportFromFlow(nextViewport)
         rememberCategoryViewport(
           viewportGestureCategoryRef.current ?? activeCategoryId,
-          canvasViewportFromFlow(nextViewport),
+          // 手动命令已在发起或动画结束时记过。剩下的无来源移动（如开场适应）仅供本次会话使用。
+          event ? settled : { ...settled, automatic: true },
         )
         viewportGestureCategoryRef.current = null
       }}

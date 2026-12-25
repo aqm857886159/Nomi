@@ -94,7 +94,7 @@ async function asksFirst(world: ReturnType<typeof spendWorld>, args: Record<stri
   const call = { toolCallId: "stop-1", toolName: "cancel_job", args };
   const abort = new AbortController();
   await ports.toolLifecycle.prepare(call, abort.signal);
-  const gate = createLaneApprovalGate({ specs: ports.tools, hasUserInterface: true });
+  const gate = createLaneApprovalGate({ specs: ports.tools, hasUserInterface: true, spendPolicy: () => ({ mode: 'request' }) });
   const decision = gate.preflight({ ...call, nothingToRevoke: ports.toolLifecycle.nothingToRevoke(call.toolCallId) }, abort.signal);
   const asked = Boolean(gate.pending());
   abort.abort();

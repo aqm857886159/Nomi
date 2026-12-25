@@ -6,7 +6,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { counterpartOutputPath } from './routes.mjs'
+import { counterpartOutputPath, localizedRoutes, routeFromOutputPath } from './routes.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 
@@ -14,8 +14,12 @@ export const DOCS_MANIFEST = 'marketing/data/docs-pages.json'
 /** Astro 产物里整目录搬进 marketing/ 的静态资源（哈希文件名的脚本样式、Pagefind 搜索索引）。 */
 export const DOCS_ASSET_DIRS = ['_astro', 'pagefind']
 
-/** dist 里相对路径 `docs.html` / `docs/x.html` / `en/docs.html` / `en/docs/x.html` 才是教程页（404.html 等不算）。 */
-export const isDocsHtml = (relativePath) => /^(?:en\/)?docs(?:\.html$|\/.+\.html$)/.test(relativePath)
+/** 只发布已有译文的教程页，不搬 Starlight 自动补出的默认语言副本。 */
+export function isDocsHtml(relativePath) {
+  if (!/^(?:(?:en|ja)\/)?docs(?:\.html$|\/.+\.html$)/.test(relativePath)) return false
+  const route = routeFromOutputPath('marketing/' + relativePath)
+  return Object.values(localizedRoutes(route)).includes(route)
+}
 
 /**
  * Starlight 在 file 格式下把站内链接写成 `/docs/x.html`，官网门岗要干净地址（无 .html）。
@@ -30,14 +34,17 @@ export function cleanInternalLinks(html) {
 
 /** 清单：[{ zh: 'marketing/docs.html', en: 'marketing/en/docs.html' }, …]，中文路径排序。每个中文页必须有英文对页。 */
 export function manifestFromHtmlPaths(marketingRelativePaths) {
-  const zh = marketingRelativePaths.filter((file) => !file.startsWith('en/')).sort()
+  const zh = marketingRelativePaths.filter((file) => !file.startsWith('en/') && !file.startsWith('ja/')).sort()
   const english = new Set(marketingRelativePaths.filter((file) => file.startsWith('en/')))
+  const japanese = new Set(marketingRelativePaths.filter((file) => file.startsWith('ja/')))
   const missing = []
   const pages = zh.map((file) => {
     const pair = counterpartOutputPath(`marketing/${file}`)
     if (!english.has(pair.slice('marketing/'.length))) missing.push(pair)
-    return { zh: `marketing/${file}`, en: pair }
+    const ja = japanese.delete('ja/' + file) ? { ja: 'marketing/ja/' + file } : {}
+    return { ...ja, zh: `marketing/${file}`, en: pair }
   })
+  if (japanese.size) throw new Error('日文教程缺少原文：' + [...japanese].join(', '))
   const unpaired = [...english].filter((file) => !zh.includes(file.slice('en/'.length)))
   if (missing.length || unpaired.length) {
     throw new Error(`教程页中英必须成对。缺英文：${missing.join('、') || '无'}；缺中文：${unpaired.join('、') || '无'}`)
@@ -63,9 +70,9 @@ export function readDocsManifest(root = repoRoot) {
 export function docsPages(root = repoRoot) {
   return readDocsManifest(root).map((output) => ({
     prebuilt: true,
-    output: { 'zh-CN': output.zh, en: output.en },
+    output: { 'zh-CN': output.zh, en: output.en, ...(output.ja ? { ja: output.ja } : {}) },
     render: (locale) => {
-      const target = path.join(root, locale === 'en' ? output.en : output.zh)
+      const target = path.join(root, locale === 'zh-CN' ? output.zh : output[locale])
       if (!fs.existsSync(target)) throw new Error(`教程页 ${path.relative(root, target)} 不在磁盘上：先跑 pnpm run build:docs`)
       return fs.readFileSync(target, 'utf8')
     },

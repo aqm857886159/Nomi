@@ -1,4 +1,3 @@
-import { timelineOperationSchema } from "../shared/timeline/timelineOperations";
 import { describe, expect, it } from "vitest";
 import { desktopT } from "../desktopStrings";
 import { safeRunProjection } from "../productionRun/productionRunProjections";
@@ -9,6 +8,7 @@ import { issueGenerationPlanningForTest } from "./generationPlanningIssue";
 import type { GenerationOperation } from "./generationOperationTypes";
 import type { GenerationPlanningCallDependencies } from "./mcpGenerationTools";
 import { operationOutcome } from "./mcpOperationResult";
+import { MCP_TOOL_RESOLVER } from "./mcpToolCatalog";
 import { buildToolOutcome } from "./mcpToolResults";
 import type { ProjectLeaseV2 } from "./projectLease";
 
@@ -211,10 +211,15 @@ describe("single-owner handed-over batch progress", () => {
       expect(opOut.text).toContain("9");
       for (const nodeId of nodeIds) expect(opOut.text).toContain(nodeId);
       expect(opOut.outcome).toMatchObject({ nextActions: ["place_on_timeline"] });
-      // 提示里那段照抄就能用：按镜头顺序，每镜一项，过得了工具自己的入参校验。
+      // 提示里那段照抄就能用：写在它说的那一格里，过得了工具自己的入参校验；按镜头顺序，每镜一项。
       for (const text of [runOut.text, opOut.text]) {
-        const operations = JSON.parse(/nomi_timeline_edit.*?operations=(\[.*?\])[）)]/.exec(text ?? "")![1]!);
-        expect(timelineOperationSchema.array().parse(operations)).toEqual([{ kind: "place", items: nodeIds.map((sourceId) => ({ sourceId })) }]);
+        const [, field, operations] = /nomi_timeline_edit.*?[（(]([\w.]+)=(\[.*?\])[）)]/.exec(text ?? "")!;
+        const args: Record<string, unknown> = { operation: "apply", leaseHandle: "lease-1", plan: { planId: "p-1", baseRevision: "r-1", summary: "s" } };
+        const path = field!.split(".");
+        const last = path.pop()!;
+        Object.assign(path.reduce((at, key) => at[key] as Record<string, unknown>, args), { [last]: JSON.parse(operations!) });
+        const built = MCP_TOOL_RESOLVER.resolve("nomi_timeline_edit")!.build(args) as { plan: { operations: unknown } };
+        expect(built.plan.operations).toEqual([{ kind: "place", items: nodeIds.map((sourceId) => ({ sourceId })) }]);
       }
     },
   );

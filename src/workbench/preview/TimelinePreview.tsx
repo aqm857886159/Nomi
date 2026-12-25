@@ -25,7 +25,7 @@ import { PreviewAudioHost } from './PreviewMediaHost'
 import { usePreviewBgmPlayback } from './usePreviewBgmPlayback'
 import { resumePreviewAudioOutput } from './previewAudioOutput'
 import { PREVIEW_RATIOS } from './previewAspectRatios'
-import { exportFailureSentence, exportTimelineToMp4, isExportCancelledError, type ExportTimelineToMp4Options } from '../export/exportApi'
+import { exportFailureStands, exportTimelineToMp4, isExportCancelledError, readExportFailure, type ExportFailure, type ExportTimelineToMp4Options } from '../export/exportApi'
 import { markChecklistStep } from '../onboarding/onboardingState'
 import { reportPreviewExportFailure, reportPreviewExportSuccess } from './previewExportFeedback'
 import { isProjectOpen, withProjectAction } from '../project/projectCanvasReadSurface'
@@ -80,7 +80,8 @@ export default function TimelinePreview({
   const [stageSize, setStageSize] = React.useState<{ width: number; height: number } | null>(null)
   // 导出阶段/进度的真相源在事件桥模块里（顶栏那颗按钮也读它），本组件不再私存一份（P1）。
   const { status: exportStatus, progress: exportProgress } = usePreviewExportState()
-  const [exportError, setExportError] = React.useState<{ projectId: string; message: string; sentence: boolean } | null>(null)
+  // 说的是哪份时间轴导不出来：再点导出、或内容改了就收掉。网好了不收，创作者可能还没看见。
+  const [exportError, setExportError] = React.useState<{ projectId: string; message: string; failure: ExportFailure } | null>(null)
   const [editingTextId, setEditingTextId] = React.useState('')
   const [editingDraft, setEditingDraft] = React.useState('')
   const [textMenuOpen, setTextMenuOpen] = React.useState(false)
@@ -297,9 +298,10 @@ export default function TimelinePreview({
         return
       }
       // 已经写好哪一段、为什么、去哪改的，原样给创作者看；归类会把它吃成「生成失败」。
-      const sentence = exportFailureSentence(error)
-      const message = sentence ?? (error instanceof Error ? error.message : t('timelinePreview.exportFailed'))
-      reportPreviewExportFailure({ projectId, message: sentence ?? describeSurfaceFailure(message).reason, actionLabel: t('taskCenter.title'), hostConnected: Boolean(playerRef.current?.isConnected), present: () => setExportError({ projectId, message, sentence: sentence !== null }) })
+      // 途中切去了别的项目：store 里是别的片子，这一部没人动过。
+      const failure = readExportFailure(error, timeline, isProjectOpen(projectId) ? useWorkbenchStore.getState().timeline : undefined)
+      const message = failure.sentence ?? (error instanceof Error ? error.message : t('timelinePreview.exportFailed'))
+      reportPreviewExportFailure({ projectId, message: failure.sentence ?? describeSurfaceFailure(message).reason, actionLabel: t('taskCenter.title'), hostConnected: Boolean(playerRef.current?.isConnected), present: () => setExportError({ projectId, message, failure }) })
     } finally {
       unregisterCancel()
       if (activeExportAbortRef.current === controller) {
@@ -349,7 +351,7 @@ export default function TimelinePreview({
 
   // 文字叠加层（字幕/标题卡）：当前帧 active 的文字 clip，按 stage 像素几何摆放。
   const activeTextClips = resolveActiveTextClipsAtFrame(timeline, playheadFrame)
-  const visibleExportError = exportError && isProjectOpen(exportError.projectId) ? exportError : null
+  const visibleExportError = exportError && isProjectOpen(exportError.projectId) && exportFailureStands(exportError.failure, timeline) ? exportError : null
   return (
     <section className={cn(
       'workbench-preview-player',
@@ -362,9 +364,9 @@ export default function TimelinePreview({
         <div
           role="status"
           data-preview-export-error
-          className={cn('px-3 py-2 text-caption text-nomi-danger', visibleExportError.sentence && 'flex min-h-0 flex-col')}
+          className={cn('px-3 py-2 text-caption text-nomi-danger', visibleExportError.failure.sentence && 'flex min-h-0 flex-col')}
         >
-          {visibleExportError.sentence ? (
+          {visibleExportError.failure.sentence ? (
             <p className="m-0 overflow-y-auto whitespace-pre-line [overflow-wrap:anywhere]">{visibleExportError.message}</p>
           ) : (
             <SurfaceFailure raw={visibleExportError.message} title={() => t('timelinePreview.exportFailed')} />
@@ -374,7 +376,7 @@ export default function TimelinePreview({
       {/* 测量区：stage 居中于此（控制条之上的可用高度），控制条作为下方独立一行不再压住画面。 */}
       <div ref={playerRef} className={cn(
         'workbench-preview-player__stage-area min-w-0 flex-1 w-full grid place-items-center',
-        visibleExportError?.sentence ? 'min-h-32 px-6 py-3' : 'min-h-0 p-6',
+        visibleExportError?.failure.sentence ? 'min-h-32 px-6 py-3' : 'min-h-0 p-6',
       )}>
       <div
         ref={stageRef}

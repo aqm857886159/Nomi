@@ -59,7 +59,9 @@ type OperationRow = {
 
 const sourceRefusals = {
   source_not_found: "copy a shot id or resultIds entry from look_at_canvas, or an asset id from look_at_media",
-  source_not_ready: (finished?: string) => finished ? `write ${finished} to use its last finished version` : "generate it first, or leave it out and send the rest",
+  source_not_ready: (finished?: string, firstFrame?: string) => finished ? `write ${finished} to use its last finished version`
+    : firstFrame ? `write ${firstFrame} to hold its place with its first frame, or leave it out and send the rest`
+    : "generate it first, or leave it out and send the rest",
   source_unreadable: "use another version or source, or leave it out and send the rest",
   source_list_unreadable: "send the same edit once more",
 } as const;

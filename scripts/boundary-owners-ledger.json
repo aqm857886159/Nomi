@@ -3,38 +3,63 @@
   "note": "根因合同 shared_boundaries 声明过的 owner 的处置台账。由 scripts/check-boundary-owners.mjs 逐条核对。本文件只能手改：没有 --update，红了不许一键洗绿。2026-11-24 U-2：2026-10-02-paid-submit-no-blind-resend 的 submitOnce 仍在原锚。受理后的补记和结果未知时禁止机器重交由同一出口执行，故障证据见 2026-11-24-u2-paid-submission-recovery。",
   "reanchored": [
     {
+      "contract": "docs/fixes/2026-12-13-site-build-no-git-tags.root-cause.json",
+      "path": "scripts/site/released-version.mjs",
+      "symbol": "readCommittedReleasedVersion",
+      "anchor": {
+        "path": "scripts/site/released-version.mjs",
+        "symbol": "readSiteRelease"
+      },
+      "reason": "构建从已提交数据成对读取软件和 Electron 版本。导出、页面和标签刷新使用同一校验入口。"
+    },
+    {
       "contract": "docs/fixes/2026-09-21-export-text-overlay-cost.root-cause.json",
       "path": "electron/export/ffmpegGraphPrimitives.ts",
       "symbol": "loopedStillInput",
-      "anchor": { "path": "electron/export/ffmpegGraphPrimitives.ts", "symbol": "placeOnTimeline" },
+      "anchor": {
+        "path": "electron/export/ffmpegGraphPrimitives.ts",
+        "symbol": "placeOnTimeline"
+      },
       "reason": "图片和字幕不再循环读入，每张只读一次，停多久由 placeOnTimeline 的停尾和裁剪管；叠加层按自己的窗口出帧这条不变量归它，check:heavy-path 守着不许再出现 -loop。"
     },
     {
       "contract": "docs/fixes/2026-12-12-timeline-frame-sampling.root-cause.json",
       "path": "src/workbench/export/timelineWebmExport.ts",
       "symbol": "seekFrame",
-      "anchor": { "path": "src/workbench/export/timelineFrameCanvas.ts", "symbol": "seekFrame" },
+      "anchor": {
+        "path": "src/workbench/export/timelineFrameCanvas.ts",
+        "symbol": "seekFrame"
+      },
       "reason": "录屏导出删除，文件只剩单帧读取，按内容改名；取帧规则原样留在新文件。"
     },
     {
       "contract": "docs/fixes/2026-09-05-timeline-placement-strategy.root-cause.json",
       "path": "src/workbench/timeline/timelinePlacement.ts",
       "symbol": "nearestLegalStart",
-      "anchor": { "path": "src/workbench/timeline/kernel/timelineGeometry.ts", "symbol": "nearestLegalStart" },
+      "anchor": {
+        "path": "src/workbench/timeline/kernel/timelineGeometry.ts",
+        "symbol": "nearestLegalStart"
+      },
       "reason": "时间轴编辑规则收进内核一个目录，找最近空位的几何函数原样搬进来；放上轨、复制、字幕改时间共用它。"
     },
     {
       "contract": "docs/fixes/2026-09-05-timeline-placement-strategy.root-cause.json",
       "path": "src/workbench/timeline/timelineEdit.ts",
       "symbol": "moveClipToLegalFrame / resolveLegalInsertStart",
-      "anchor": { "path": "src/workbench/timeline/kernel/timelineOrder.ts", "symbol": "insertInOrder" },
+      "anchor": {
+        "path": "src/workbench/timeline/kernel/timelineOrder.ts",
+        "symbol": "insertInOrder"
+      },
       "reason": "手动侧自带的一套移动规则整份删掉，拖动、微移、剪辑节点和 Agent 都递内核的 move，落在哪只由 insertInOrder 定。"
     },
     {
       "contract": "docs/fixes/2026-09-05-timeline-placement-strategy.root-cause.json",
       "path": "src/workbench/timeline/timelineTextEdit.ts",
       "symbol": "addTextClip / moveTextClip",
-      "anchor": { "path": "src/workbench/timeline/kernel/timelineOperationRules.ts", "symbol": "retimeText" },
+      "anchor": {
+        "path": "src/workbench/timeline/kernel/timelineOperationRules.ts",
+        "symbol": "retimeText"
+      },
       "reason": "手动侧自带的字幕编辑整份删掉，字幕改时间只剩内核这一条规则。"
     },
     {
@@ -51,36 +76,71 @@
       "contract": "docs/fixes/2026-10-11-node-delete-undo-timeline-clips.root-cause.json",
       "path": "src/workbench/timeline/timelineEdit.ts",
       "symbol": "detachClipsBySourceNodeIds",
-      "anchor": { "path": "src/workbench/timeline/timelineDetachedClips.ts", "symbol": "clipsOfNodes" },
+      "anchor": {
+        "path": "src/workbench/timeline/timelineDetachedClips.ts",
+        "symbol": "clipsOfNodes"
+      },
       "reason": "找出这些节点的片段和转场归它；摘下和放回改成内核的 remove / place，不再另写一套删除。"
     },
     {
       "contract": "docs/fixes/2026-11-27-project-readonly-open.root-cause.json",
       "path": "src/workbench/timeline/timelineEdit.ts",
       "symbol": "moveClipToLegalFrame",
-      "anchor": { "path": "src/workbench/timeline/timelineCommit.ts", "symbol": "sameTimelineContent" },
+      "anchor": {
+        "path": "src/workbench/timeline/timelineCommit.ts",
+        "symbol": "sameTimelineContent"
+      },
       "reason": "原位和夹紧到原位算不算改动，由提交口比较内容决定，对所有动作都成立，不再只管移动这一个。"
     },
     {
       "contract": "docs/fixes/2026-12-12-timeline-text-plan-placement.root-cause.json",
       "path": "src/workbench/timeline/kernel/timelineKernel.ts",
       "symbol": "applyText",
-      "anchor": { "path": "src/workbench/timeline/kernel/timelineOperationRules.ts", "symbol": "retimeText" },
+      "anchor": {
+        "path": "src/workbench/timeline/kernel/timelineOperationRules.ts",
+        "symbol": "retimeText"
+      },
       "reason": "每个操作怎么改时间轴都放进操作规则文件，字幕落位从 applyText 拆成 retimeText，仍用同一个找空位的函数。"
     },
     {
       "contract": "docs/fixes/2026-12-16-timeline-drag-stuck.root-cause.json",
       "path": "src/workbench/timeline/kernel/timelineInsertInOrder.ts",
       "symbol": "insertInOrder",
-      "anchor": { "path": "src/workbench/timeline/kernel/timelineOrder.ts", "symbol": "insertInOrder" },
+      "anchor": {
+        "path": "src/workbench/timeline/kernel/timelineOrder.ts",
+        "symbol": "insertInOrder"
+      },
       "reason": "按序插入从单独一个文件并进内核的 move 操作，规则只剩这一份。"
     },
     {
       "contract": "docs/fixes/2026-12-18-tool-string-timeline-schema.root-cause.json",
       "path": "electron/shared/agentCapabilities/timelineRead.ts",
       "symbol": "timelineOperationSchema",
-      "anchor": { "path": "electron/shared/timeline/timelineOperations.ts", "symbol": "timelineOperationSchema" },
+      "anchor": {
+        "path": "electron/shared/timeline/timelineOperations.ts",
+        "symbol": "timelineOperationSchema"
+      },
       "reason": "操作表搬到单独一个文件，一行一个操作；给模型看的参数说明逐字节不变。"
+    },
+    {
+      "contract": "docs/fixes/2026-12-20-electron-45-compatibility.root-cause.json",
+      "path": "scripts/marketing/content.mjs",
+      "symbol": "macFloorForElectron",
+      "anchor": {
+        "path": "scripts/marketing/contentShared.mjs",
+        "symbol": "macFloorForElectron"
+      },
+      "reason": "官网按语言拆分后，中、英、日下载说明共用 contentShared.mjs 按 Electron 版本计算的最低 macOS 版本，content.mjs 保留重导出。"
+    },
+    {
+      "contract": "docs/fixes/2026-12-06-homepage-resource-loading.root-cause.json",
+      "path": "scripts/marketing/content.mjs",
+      "symbol": "promoStill",
+      "anchor": {
+        "path": "scripts/marketing/contentShared.mjs",
+        "symbol": "promoStill"
+      },
+      "reason": "官网文案按语言拆分后，各语言共用 contentShared.mjs 定义的宣传片静帧路径，content.mjs 只保留重导出。"
     },
     {
       "contract": "docs/fixes/2026-10-22-playwright-main-evaluate-promise-collected.root-cause.json",
@@ -96,7 +156,10 @@
       "contract": "docs/fixes/2026-11-24-preview-ux3.root-cause.json",
       "path": "src/workbench/preview/previewAspectRatios.ts",
       "symbol": "matchFirstVisualAspect",
-      "anchor": { "path": "src/workbench/timeline/composition.ts", "symbol": "resolveCompositionAspect" },
+      "anchor": {
+        "path": "src/workbench/timeline/composition.ts",
+        "symbol": "resolveCompositionAspect"
+      },
       "reason": "首镜匹配归入成片画幅的统一判据，仅默认项目首次出现画面时生效，保留分镜和手动选择。"
     },
     {
@@ -113,28 +176,40 @@
       "contract": "docs/fixes/2026-09-06-mcp-locale-and-tool-titles.root-cause.json",
       "path": "electron/capabilityCore/mcpNodeLauncher.ts",
       "symbol": "resolveLauncherLocale / refreshLauncherLocale",
-      "anchor": { "path": "electron/capabilityCore/mcpInstanceBoot.ts", "symbol": "resolveLauncherLocale" },
+      "anchor": {
+        "path": "electron/capabilityCore/mcpInstanceBoot.ts",
+        "symbol": "resolveLauncherLocale"
+      },
       "reason": "Slice A (PR #1924): mcpNodeLauncher.ts 收口为 mcpHttpForwarder.ts 薄壳，删除旧 RPC 专属的 createLauncherLocale；语言解析仍由 mcpInstanceBoot.ts#resolveLauncherLocale 承担。"
     },
     {
       "contract": "docs/fixes/2026-09-28-mcp-passive-request-cold-launch.root-cause.json",
       "path": "electron/capabilityCore/mcpNodeLauncher.ts",
       "symbol": "invokeIfOpen",
-      "anchor": { "path": "electron/capabilityCore/mcpHttpForwarder.ts", "symbol": "offlineDiscovery" },
+      "anchor": {
+        "path": "electron/capabilityCore/mcpHttpForwarder.ts",
+        "symbol": "offlineDiscovery"
+      },
       "reason": "Slice A (PR #1924): mcpNodeLauncher.ts 收口为 mcpHttpForwarder.ts 薄壳；被动请求不冷启的不变量由 mcpHttpForwarder.ts#offlineDiscovery（answerPassiveRequest / isPassiveRequest）承担。"
     },
     {
       "contract": "docs/fixes/2026-12-13-mcp-launcher-relaunch-race.root-cause.json",
       "path": "electron/capabilityCore/mcpInstanceBoot.ts",
       "symbol": "runWithLiveInstance",
-      "anchor": { "path": "electron/capabilityCore/mcpInstanceBoot.ts", "symbol": "ensureLiveInstance" },
+      "anchor": {
+        "path": "electron/capabilityCore/mcpInstanceBoot.ts",
+        "symbol": "ensureLiveInstance"
+      },
       "reason": "Slice A (PR #1924): 删除旧 RPC 启动器专属的 runWithLiveInstance，实例判活、退出等待与重拉统一由 mcpInstanceBoot.ts#ensureLiveInstance 与 mcpHttpBridge.ts 承担。"
     },
     {
       "contract": "docs/fixes/2026-10-04-mcp-launcher-relaunch.root-cause.json",
       "path": "electron/capabilityCore/mcpNodeLauncher.ts",
       "symbol": "ensureLiveInstance",
-      "anchor": { "path": "electron/capabilityCore/mcpInstanceBoot.ts", "symbol": "ensureLiveInstance" },
+      "anchor": {
+        "path": "electron/capabilityCore/mcpInstanceBoot.ts",
+        "symbol": "ensureLiveInstance"
+      },
       "reason": "启动器与 HTTP 转发器共用实例判活、后台拉起和失败限次。"
     },
     {
@@ -1325,6 +1400,16 @@
         "symbol": "knownRunBudget"
       },
       "reason": "2026-12-24 交给画布的批次进度聚合（projectHandedOverBatchProgress）需要与 safeRunProjection 复用同一份 knownRunBudget 判定，原样搬进 shared 模块并由 productionRunProjections.ts 重导出；判定口径与未知不为 0 的不变量不变。"
+    },
+    {
+      "contract": "docs/fixes/2026-10-10-shell-canvas-chrome-parity.root-cause.json",
+      "path": "scripts/pr-body-criteria.mjs",
+      "symbol": "checkDeferredPromises",
+      "anchor": {
+        "path": "scripts/lib/prBodyLines.mjs",
+        "symbol": "checkDeferredPromises"
+      },
+      "reason": "正文逐行判据迁至 scripts/lib/prBodyLines.mjs，原模块仅重导出 checkDeferredPromises，承诺须同行标明完成或移交的要求不变。"
     }
   ],
   "retirements": [
@@ -1910,11 +1995,36 @@
       "symbol": "noteConnectionRefused",
       "reason": "#1586 RW-2 退役整条连接的拒收记忆。参考链逐条探测；旧设置文件不再参与派发。referenceLinkDelivery.matrix.test.ts 以旧文件与同连接活链核对。"
     },
-    { "contract": "docs/fixes/2026-11-24-nightly-walk-prerequisites.root-cause.json", "path": "scripts/nightly-walk-selection.mjs", "symbol": "realMediaSkipReason", "reason": "12-17 协调拍板：夜跑没有创作者真素材，两条真素材演练移出夜跑名单（归发版清单），「缺素材就跳过」机制整条删除；该不变量（缺目录时夜跑按名跳过）不再适用，新口径见 2026-12-17-nightly-verdict-owner 合同：夜跑清单 = 全部走查 − 登记的排除名单。" },
-    { "contract": "docs/fixes/2026-10-27-lane-task-no-money.root-cause.json", "path": "electron/shared/agentLane/laneContracts.ts", "symbol": "LaneTaskFacts", "reason": "pb05-b（设计卡 docs/plan/2026-12-18-agent-task-card-removal.md）删掉 Agent 面板「生成任务」卡整条分叉：LaneTaskFacts / TaskCardData / taskCardFor / V4TaskCard 同 commit 删除，概念 agent-lane.task-card-facts 一并删。这张卡没了，「任务卡不印金额」这条不变量不再有载体；生成的进度和花钱由画布节点与任务中心各自的主人显示，聊天里只挂节点指向。" },
-    { "contract": "docs/fixes/2026-10-27-lane-task-no-money.root-cause.json", "path": "src/workbench/ai/v4/agentPanelV4Types.ts", "symbol": "TaskCardData", "reason": "pb05-b（设计卡 docs/plan/2026-12-18-agent-task-card-removal.md）删掉 Agent 面板「生成任务」卡整条分叉：LaneTaskFacts / TaskCardData / taskCardFor / V4TaskCard 同 commit 删除，概念 agent-lane.task-card-facts 一并删。这张卡没了，「任务卡不印金额」这条不变量不再有载体；生成的进度和花钱由画布节点与任务中心各自的主人显示，聊天里只挂节点指向。" },
-    { "contract": "docs/fixes/2026-09-08-lane-task-media-candidates.root-cause.json", "path": "electron/agentLane/laneDesktopTasks.ts", "symbol": "createDesktopLaneTasks", "reason": "pb05-b（设计卡 docs/plan/2026-12-18-agent-task-card-removal.md）删掉 Agent 面板「生成任务」卡整条分叉，laneDesktopTasks.ts 整个文件随卡删：它把计划 Run 的产物投成任务卡上的候选，D2 以后计划 Run 永远停在草稿、不产出任何产物，这条投影没有输入了。镜头的成品住在画布节点上，由节点自己显示；「只把有预览的媒体当候选」这条不变量不再有载体。" },
-    { "contract": "docs/fixes/2026-09-08-lane-task-media-candidates.root-cause.json", "path": "src/workbench/ai/lane/laneTaskCandidateActions.ts", "symbol": "adoptLaneTaskCandidate", "reason": "pb05-b（设计卡 docs/plan/2026-12-18-agent-task-card-removal.md）删掉 Agent 面板「生成任务」卡整条分叉，卡上的「采用候选」（laneTaskCandidateActions.ts）随卡删：D2 以后计划 Run 不产出产物，这个按钮已不会出现。镜头成品在画布节点上，用节点自己的动作；领域里的采用命令本身没动。" },
+    {
+      "contract": "docs/fixes/2026-11-24-nightly-walk-prerequisites.root-cause.json",
+      "path": "scripts/nightly-walk-selection.mjs",
+      "symbol": "realMediaSkipReason",
+      "reason": "12-17 协调拍板：夜跑没有创作者真素材，两条真素材演练移出夜跑名单（归发版清单），「缺素材就跳过」机制整条删除；该不变量（缺目录时夜跑按名跳过）不再适用，新口径见 2026-12-17-nightly-verdict-owner 合同：夜跑清单 = 全部走查 − 登记的排除名单。"
+    },
+    {
+      "contract": "docs/fixes/2026-10-27-lane-task-no-money.root-cause.json",
+      "path": "electron/shared/agentLane/laneContracts.ts",
+      "symbol": "LaneTaskFacts",
+      "reason": "pb05-b（设计卡 docs/plan/2026-12-18-agent-task-card-removal.md）删掉 Agent 面板「生成任务」卡整条分叉：LaneTaskFacts / TaskCardData / taskCardFor / V4TaskCard 同 commit 删除，概念 agent-lane.task-card-facts 一并删。这张卡没了，「任务卡不印金额」这条不变量不再有载体；生成的进度和花钱由画布节点与任务中心各自的主人显示，聊天里只挂节点指向。"
+    },
+    {
+      "contract": "docs/fixes/2026-10-27-lane-task-no-money.root-cause.json",
+      "path": "src/workbench/ai/v4/agentPanelV4Types.ts",
+      "symbol": "TaskCardData",
+      "reason": "pb05-b（设计卡 docs/plan/2026-12-18-agent-task-card-removal.md）删掉 Agent 面板「生成任务」卡整条分叉：LaneTaskFacts / TaskCardData / taskCardFor / V4TaskCard 同 commit 删除，概念 agent-lane.task-card-facts 一并删。这张卡没了，「任务卡不印金额」这条不变量不再有载体；生成的进度和花钱由画布节点与任务中心各自的主人显示，聊天里只挂节点指向。"
+    },
+    {
+      "contract": "docs/fixes/2026-09-08-lane-task-media-candidates.root-cause.json",
+      "path": "electron/agentLane/laneDesktopTasks.ts",
+      "symbol": "createDesktopLaneTasks",
+      "reason": "pb05-b（设计卡 docs/plan/2026-12-18-agent-task-card-removal.md）删掉 Agent 面板「生成任务」卡整条分叉，laneDesktopTasks.ts 整个文件随卡删：它把计划 Run 的产物投成任务卡上的候选，D2 以后计划 Run 永远停在草稿、不产出任何产物，这条投影没有输入了。镜头的成品住在画布节点上，由节点自己显示；「只把有预览的媒体当候选」这条不变量不再有载体。"
+    },
+    {
+      "contract": "docs/fixes/2026-09-08-lane-task-media-candidates.root-cause.json",
+      "path": "src/workbench/ai/lane/laneTaskCandidateActions.ts",
+      "symbol": "adoptLaneTaskCandidate",
+      "reason": "pb05-b（设计卡 docs/plan/2026-12-18-agent-task-card-removal.md）删掉 Agent 面板「生成任务」卡整条分叉，卡上的「采用候选」（laneTaskCandidateActions.ts）随卡删：D2 以后计划 Run 不产出产物，这个按钮已不会出现。镜头成品在画布节点上，用节点自己的动作；领域里的采用命令本身没动。"
+    },
     {
       "contract": "docs/fixes/2026-09-24-stale-tool-name-lists.root-cause.json",
       "path": "electron/shared/agentCapabilities/modelFacingToolRegistry.ts",

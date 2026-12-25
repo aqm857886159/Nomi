@@ -13,7 +13,18 @@ export function homepageClientJs(downloadUrls, { home = true } = {}) {
     try { savedLocale = localStorage.getItem(localeKey) } catch {}
     const firstLanguage = String((navigator.languages && navigator.languages[0]) || navigator.language || '').toLowerCase()
     // 存过选择就只看选择（存的不是本页语言就提示，是本页语言就不提示）；没存过才看浏览器首选语言
-    localeHint.hidden = savedLocale ? savedLocale === localeHint.dataset.currentLocale : !firstLanguage.startsWith(localeHint.dataset.hintPrefix)
+    const preferred = savedLocale || firstLanguage.split('-')[0]
+    const target = preferred === 'zh' ? 'zh-CN' : preferred
+    const choice = Array.from(document.querySelectorAll('.nav-actions [data-locale-choice]')).find((a) => a.dataset.localeChoice === target)
+    localeHint.hidden = !choice || savedLocale === localeHint.dataset.currentLocale
+    if (choice && !target.startsWith(localeHint.dataset.hintPrefix)) {
+      localeHint.lang = target
+      const link = localeHint.querySelector('a')
+      link.href = choice.href
+      link.dataset.localeChoice = target
+      link.textContent = target === 'ja' ? '日本語で見る →' : 'View in English →'
+      localeHint.querySelector('button').setAttribute('aria-label', target === 'ja' ? '閉じる' : 'Close')
+    }
     localeHint.querySelector('[data-locale-hint-close]')?.addEventListener('click', () => {
       try { localStorage.setItem(localeKey, localeHint.dataset.currentLocale) } catch {}
       localeHint.hidden = true

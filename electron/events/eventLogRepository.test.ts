@@ -72,15 +72,18 @@ describe("eventLogRepository", () => {
     }
   });
 
-  it("单段全损(解析为空但含 seq)时按 raw 高水位恢复,不重号", () => {
-    // 模拟:唯一段 log-0.jsonl 的行全部 JSON 损坏(parseLines 得空),但文本里仍含 "seq":5。
+  it("单段全损(解析为空但含 seq)时按行尾的 seq 恢复,不重号", () => {
+    // 模拟:唯一段 log-0.jsonl 的行全部 JSON 损坏(parseLines 得空),行尾我们自己写的 "seq":N,"ts" 还在。
     // 旧逻辑 segments.length===1 → seq 回退 0 → 下一条 append 得 seq 1,与历史重号。
     const eventsDir = path.join(tmpRoot, "p1", ".nomi", "events");
     fs.mkdirSync(eventsDir, { recursive: true });
-    fs.writeFileSync(path.join(eventsDir, "log-0.jsonl"), '{"seq":3,"type":"x"\n{"seq":5,"type":"y","broken\n');
+    fs.writeFileSync(
+      path.join(eventsDir, "log-0.jsonl"),
+      '"type":"x","seq":3,"ts":"2026-12-01T00:00:00.000Z"}\n"type":"y","payload":{"prompt":"\\"seq\\":999"},"seq":5,"ts":"2026-12-01T00:00:01.000Z"}\n',
+    );
     resetEventLogStateForTests();
     const appended = appendEvents("p1", [evt("agent.turn.started")]);
-    expect(appended[0].seq).toBe(6); // 5(高水位)+1,绝不回到 1
+    expect(appended[0].seq).toBe(6); // 5(高水位)+1,绝不回到 1,也不认内容里写着的 999
   });
 
   it("重启(内存态清空)后 seq 从磁盘恢复继续递增", () => {
@@ -185,7 +188,7 @@ describe("超大字段硬上限(旁路观察不许拖死主进程)", () => {
   });
 
   it("落盘后日志里不含大字段全文，也不写 sidecar 大文件", () => {
-    appendEvents("p1", [evt("canvas.node.updated", { nodeId: "n1", patch: { result: { url: huge } } })]);
+    appendEvents("p1", [evt("agent.tool.completed", { nodeId: "n1", patch: { result: { url: huge } } })]);
     const dir = path.join(tmpRoot, "p1", ".nomi", "events");
     const logBytes = fs
       .readdirSync(dir)

@@ -8,11 +8,11 @@ const mocks = vi.hoisted(() => ({
   persistNow: vi.fn(),
   deleteFiles: vi.fn(),
   readLocalProjectAsync: vi.fn(),
-  saveLocalProject: vi.fn(),
+  applyPatch: vi.fn(),
 }))
 
 vi.mock('../../desktop/bridge', () => ({
-  getDesktopBridge: () => ({ workspace: { deleteFiles: mocks.deleteFiles } }),
+  getDesktopBridge: () => ({ workspace: { deleteFiles: mocks.deleteFiles }, projects: { applyCanvasNodePatch: mocks.applyPatch } }),
 }))
 vi.mock('../generationCanvas/store/generationCanvasStore', () => ({
   useGenerationCanvasStore: {
@@ -28,7 +28,6 @@ vi.mock('../project/workbenchProjectSession', () => ({
 }))
 vi.mock('../library/localProjectStore', () => ({
   readLocalProjectAsync: mocks.readLocalProjectAsync,
-  saveLocalProject: mocks.saveLocalProject,
 }))
 
 import { deleteAssetResult } from './deleteAssetResult'
@@ -204,9 +203,10 @@ describe('deleteAssetResult durability', () => {
     mocks.readLocalProjectAsync
       .mockImplementationOnce(() => firstRead)
       .mockImplementation(() => Promise.resolve(storedProject))
-    mocks.saveLocalProject.mockImplementation((_id: string, payload: typeof storedProject.payload) => {
-      storedProject = { ...storedProject, payload }
-      return storedProject
+    mocks.applyPatch.mockImplementation(async ({ nodeId, patch }: { nodeId: string; patch: Partial<GenerationCanvasNode> }) => {
+      const canvas = storedProject.payload.generationCanvas
+      storedProject = { ...storedProject, payload: { generationCanvas: { ...canvas, nodes: canvas.nodes.map((item) => item.id === nodeId ? { ...item, ...patch } : item) } } }
+      return { applied: true }
     })
 
     const deleteA = deleteAssetResult(fileAsset('assets/generated/a.png'), loaded('another-project'))
@@ -219,7 +219,7 @@ describe('deleteAssetResult durability', () => {
     await Promise.all([deleteA, deleteB])
 
     expect(mocks.readLocalProjectAsync).toHaveBeenCalledTimes(2)
-    expect(mocks.saveLocalProject).toHaveBeenCalledTimes(2)
+    expect(mocks.applyPatch).toHaveBeenCalledTimes(2)
     expect(storedProject.payload.generationCanvas.nodes[0]).toMatchObject({
       result: undefined,
       history: [],
@@ -238,9 +238,10 @@ describe('deleteAssetResult durability', () => {
       payload: { generationCanvas: { nodes: [node(first, [first]), { ...node(second, [second]), id: 'node-2' }], edges: [], groups: [] } },
     }
     mocks.readLocalProjectAsync.mockImplementation(() => Promise.resolve(storedProject))
-    mocks.saveLocalProject.mockImplementation((_id: string, payload: typeof storedProject.payload) => {
-      storedProject = { ...storedProject, payload }
-      return storedProject
+    mocks.applyPatch.mockImplementation(async ({ nodeId, patch }: { nodeId: string; patch: Partial<GenerationCanvasNode> }) => {
+      const canvas = storedProject.payload.generationCanvas
+      storedProject = { ...storedProject, payload: { generationCanvas: { ...canvas, nodes: canvas.nodes.map((item) => item.id === nodeId ? { ...item, ...patch } : item) } } }
+      return { applied: true }
     })
 
     await deleteAssetResult(resultAsset('a', 'assets/generated/shared.png'), stale('project-1'))

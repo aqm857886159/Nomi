@@ -12,7 +12,7 @@
 // Zod / pi-schema 只取结构，不引入校验器。渲染层要读它的类型，主进程两种岛
 // （NodeNext `.mts` 与 CommonJS）都要调它的函数。
 import { sanitizeCapabilityErrorText, toolField } from "../agentCapabilities/capabilityErrorProjection";
-import { isToolInputIssueKind, type LaneToolPublicIssue } from "./laneToolFailureEnvelope";
+import { hasCredentialBearingDiagnostic, isToolInputIssueKind, type LaneToolPublicIssue } from "./laneToolFailureEnvelope";
 
 export type { LaneToolPublicIssue } from "./laneToolFailureEnvelope";
 
@@ -471,7 +471,9 @@ export function renderToolInputIssue(raw: ToolInputIssue): string {
     case "out_of_range":
       line = issue.min !== undefined && issue.max !== undefined ? `must be between ${issue.min} and ${issue.max}${got}.`
         : issue.min !== undefined ? `must be at least ${issue.min}${got}.`
-          : issue.max !== undefined ? `must be at most ${issue.max}${got}.` : `is out of range${got}.`;
+          : issue.max !== undefined ? `must be at most ${issue.max}${got}.`
+            : issue.expected ? `is out of range (expected ${issue.expected})${got}.`
+              : `is out of range${got}.`;
       break;
     case "too_few":
       line = `needs at least ${issue.min ?? 1} item(s).`;
@@ -493,7 +495,8 @@ export function publicToolInputIssues(issues: readonly ToolInputIssue[]): LaneTo
 
 /** Both SDKs and RPC use this closed set of facts. Do not spread a validator issue. */
 export function safeToolIssue(issue: ToolInputIssue): ToolInputIssue {
-  const clean = sanitizeCapabilityErrorText;
+  const clean = (value: string | undefined, max?: number) =>
+    value && hasCredentialBearingDiagnostic(value) ? "" : sanitizeCapabilityErrorText(value, max);
   const choices = Array.isArray(issue.allowed) ? issue.allowed.map(item => clean(item, 160)).filter(Boolean) : [];
   const expected = clean(issue.expected, 240);
   const received = clean(issue.received, 64);
@@ -543,7 +546,29 @@ export function issuesFromJsonSchema(
         const nearest = typeof value === "string" ? closestKey(value, allowed) : undefined;
         out.push({ path, kind: "not_allowed", allowed, ...(nearest ? { nearest } : {}) });
       } else if (type) out.push({ path, kind: "wrong_type", expected: type[1]! });
-      else if (range || length) out.push({ path, kind: "out_of_range", expected: range?.[1] ?? (length?.[1] === "more" ? "≤ " : "≥ ") + length?.[2] });
+      else if (range || length) {
+        if (range) {
+          const boundMatch = /^([<>]=?)\s+(-?[\d.]+)$/.exec(range[1]!);
+          const op = boundMatch?.[1];
+          const num = boundMatch ? Number(boundMatch[2]) : Number.NaN;
+          out.push({
+            path,
+            kind: "out_of_range",
+            expected: range[1]!,
+            ...(op === ">=" && Number.isFinite(num) ? { min: num } : {}),
+            ...(op === "<=" && Number.isFinite(num) ? { max: num } : {}),
+          });
+        } else {
+          const num = Number(length![2]);
+          const isMore = length![1] === "more";
+          out.push({
+            path,
+            kind: "out_of_range",
+            expected: `${isMore ? "≤ " : "≥ "}${length![2]}`,
+            ...(Number.isFinite(num) ? (isMore ? { max: num } : { min: num }) : {}),
+          });
+        }
+      }
       else out.push({ path, kind: "invalid" });
     }
   }

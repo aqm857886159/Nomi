@@ -76,6 +76,7 @@ export function buildRenderManifestRequest(options: {
       quality: options.quality,
     },
     assets: Object.fromEntries(Object.entries(assets).map(([id, asset]) => [id, buildAsset(asset)])),
+    clipNames: options.timeline.clipNames,
     diagnostics: { warnings },
   }
 }

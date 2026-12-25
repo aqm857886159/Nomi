@@ -25,6 +25,8 @@ import type { ZodTypeAny } from "zod";
 import { z } from "zod";
 
 import type { CapabilityContract, CapabilityEffectClass } from "./capabilityContract";
+import { DIRECT_GENERATION_AUTHORITY_EN } from "./capabilityApprovalPolicy";
+import { capabilitySupportsUndo } from "./registry";
 import type { JsonSchemaObject } from "./modelVisibleJsonSchema";
 import { toPublishedJsonSchema } from "./modelVisibleJsonSchema";
 
@@ -37,7 +39,7 @@ export type LaneDomainToolGroup = "timeline" | "generation" | "media" | "mainten
 /**
  * **全仓唯一的效果词表**（设计正本 §3）。
  *   · `read`             不改任何状态
- *   · `reversible_local` 改了、能撤、不花钱
+ *   · `reversible_local` 本地写入，撤销能力由契约的 undoable 决定
  *   · `spend`            花用户的钱（宿主独占；内部 profile 装配期即抛）
  *   · `irreversible`     撤不回
  */
@@ -150,8 +152,8 @@ const CONSEQUENCE_BY: Readonly<Record<VerbEffect, Partial<Record<VerbNextAction,
     user_sees_question_card: "Nothing changes. The turn pauses on a question card in Nomi and this call's result is the user's own answer, so carry on in the same turn once you have it; if he stops the turn instead, you get no answer.",
   }),
   reversible_local: Object.freeze({
-    none: "The change lands in the project as a reversible local edit (it applies right away). This local edit grants no new spending permission; use the tool result for any generation status.",
-    user_sees_spend_card: "Nomi applies the user's spending approval mode. In full-auto mode that mode approves the spend and generation starts at once. In every other mode the user sees a priced confirmation card and this call waits for him; its result is what he did with the card — approved (generation has started), closed it (the request is over), or wrote something else instead (the quote is withdrawn and his words are in the result). Say generation started only when the result says so. This request does not itself prove canvas placement.",
+    none: "This local edit grants no new spending permission; use the tool result for any generation status.",
+    user_sees_spend_card: `${DIRECT_GENERATION_AUTHORITY_EN} Request mode always requires confirmation. When the user sees a priced confirmation card, this call waits for him. The result reports approval, dismissal, or a new message that withdraws the quote. Say generation started only when the result says so. This request does not itself prove canvas placement.`,
     user_sees_panel: "A Nomi panel opens for the user; this call stores nothing by itself.",
   }),
   spend: Object.freeze({
@@ -164,16 +166,24 @@ const CONSEQUENCE_BY: Readonly<Record<VerbEffect, Partial<Record<VerbNextAction,
   }),
 });
 
-export function verbConsequence(effect: VerbEffect, nextAction: VerbNextAction): string {
+type VerbAuthority = Pick<VerbDeclaration, "effect" | "nextAction" | "contractId" | "aliasBoundInput">;
+
+export function verbConsequence({ effect, nextAction, contractId, aliasBoundInput }: VerbAuthority): string {
   const sentence = CONSEQUENCE_BY[effect][nextAction];
   if (!sentence) throw new Error(`No consequence sentence for effect "${effect}" with nextAction "${nextAction}"; the declaration is inconsistent.`);
+  if (effect === "reversible_local" && nextAction === "none") {
+    const edit = capabilitySupportsUndo(contractId, aliasBoundInput)
+      ? "The change lands in the project as a reversible local edit (it applies right away)."
+      : "This local change cannot be undone in Nomi.";
+    return `${edit} ${sentence}`;
+  }
   return sentence;
 }
 
 /** 描述五槽 → 模型读到的那一段（Anthropic 的五步顺序：做什么 → 何时用 → 何时不用 → 参数 → 后果）。 */
-export function renderVerbDescription(declaration: Pick<VerbDeclaration, "describe" | "effect" | "nextAction">): string {
+export function renderVerbDescription(declaration: VerbAuthority & Pick<VerbDeclaration, "describe">): string {
   const { does, useWhen, notWhen, params } = declaration.describe;
-  return [does, useWhen, notWhen, params, verbConsequence(declaration.effect, declaration.nextAction)]
+  return [does, useWhen, notWhen, params, verbConsequence(declaration)]
     .map((part) => part.trim())
     .join(" ");
 }
@@ -379,7 +389,7 @@ function assertOneEffect(
       `Capability ${contract.id} always asks the user, but verb ${declaration.name} promises "${declaration.nextAction}" instead of a question card.`,
     );
   }
-  verbConsequence(declaration.effect, declaration.nextAction);
+  verbConsequence(declaration);
   const expected = verbEffectExpectedByContract(contract);
   if (expected !== declaration.effect) {
     throw new Error(

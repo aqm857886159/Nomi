@@ -2,6 +2,9 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { findLocaleProblems, parseSitemap } from './check-site-locales.mjs'
 
+import { findLinkProblems } from './check-site-links.mjs'
+import { isFile, listIndexableHtmlFiles, readRelative, repoRoot, tagAttributes } from './marketing/html-scan.mjs'
+
 const siteUrl = 'https://nomiaqm.com'
 const head = ({ lang, canonical, alternates }) => `<html lang="${lang}"><head><link rel="canonical" href="${canonical}" />${alternates.map(([hreflang, href]) => `<link rel="alternate" hreflang="${hreflang}" href="${href}" />`).join('')}</head><body></body></html>`
 const triple = (zh, en) => [['zh-CN', `${siteUrl}${zh}`], ['en', `${siteUrl}${en}`], ['x-default', `${siteUrl}${zh}`]]
@@ -114,4 +117,72 @@ test('parseSitemap reads every url with its alternates', () => {
   const entries = parseSitemap(sitemapFor(goodPages()))
   assert.equal(entries.length, 4)
   assert.equal(entries[0].alternates.length, 3)
+})
+
+const phaseOne = ['index', 'features', 'pricing', 'models', 'quickstart', 'faq', 'docs']
+const builtPages = () => new Map(listIndexableHtmlFiles().map((file) => [file, readRelative(repoRoot, file)]))
+const builtSitemap = () => readRelative(repoRoot, 'marketing/sitemap.xml')
+
+test('built Japanese static pages have reciprocal language switches, sitemap entries and working links', () => {
+  const pages = builtPages()
+  const jaFiles = [...pages.keys()].filter((file) => file.startsWith('marketing/ja/'))
+  assert.deepEqual(jaFiles.sort(), phaseOne.map((name) => `marketing/ja/${name}.html`).sort())
+  for (const name of phaseOne) {
+    const suffix = name === 'index' ? '' : name
+    const routes = { 'zh-CN': '/' + suffix, en: '/en/' + suffix, ja: '/ja/' + suffix }
+    for (const [lang, route] of Object.entries(routes)) {
+      const html = pages.get('marketing' + route + (suffix ? '.html' : 'index.html'))
+      assert.match(html, new RegExp(`<html lang="${lang}"`))
+      const choices = tagAttributes(html, 'a').filter((a) => a['data-locale-choice'])
+      for (const [target, href] of Object.entries(routes)) {
+        if (target !== lang) assert.ok(choices.some((a) => a['data-locale-choice'] === target && a.href === href), `${route} → ${href}`)
+      }
+    }
+  }
+  const models = pages.get('marketing/ja/models.html')
+  const cards = (html) => tagAttributes(html, 'a').filter((a) => a.class === 'card-frame').map((a) => a.href)
+  assert.deepEqual(cards(models), cards(pages.get('marketing/en/models.html')), 'same published models and destinations')
+  const summaries = [...models.matchAll(/<p class="card-text">([^<]+)<\/p>/g)]
+  assert.ok(summaries.length > 0)
+  assert.equal(summaries.length, cards(models).length)
+  for (const [, text] of summaries) assert.match(text, /[\p{Script=Hiragana}\p{Script=Katakana}]/u)
+  const index = JSON.parse(readRelative(repoRoot, 'marketing/pagefind/pagefind-entry.json'))
+  assert.equal(index.languages.ja.page_count, 1, 'Starlight fallback articles must not enter Japanese search')
+  assert.deepEqual(run(pages, builtSitemap()), [])
+  assert.deepEqual(findLinkProblems({ pages: new Map(jaFiles.map((file) => [file, pages.get(file)])), fileExists: (file) => isFile(repoRoot, file) }), [])
+})
+
+test('red: wrong Japanese language, lost return link and stale sitemap alternate are detected independently', () => {
+  const pages = builtPages()
+  const ja = 'marketing/ja/faq.html'
+  assert.ok(pages.has(ja))
+  pages.set(ja, pages.get(ja).replace('<html lang="ja"', '<html lang="en"'))
+  pages.set('marketing/en/faq.html', pages.get('marketing/en/faq.html').replace('hreflang="ja"', 'hreflang="ko"'))
+  const problems = run(pages, builtSitemap().replace('hreflang="ja"', 'hreflang="ko"'))
+  assert.ok(problems.some((p) => p.includes(ja) && p.includes('<html lang>')))
+  assert.ok(problems.some((p) => p.includes('marketing/en/faq.html: hreflang ja')))
+  assert.ok(problems.some((p) => p.includes('sitemap.xml:') && p.includes('xhtml:link')))
+})
+
+test('red: Japanese copy leaks, unresolved placeholders and missing destinations fail on the generated page', () => {
+  const file = 'marketing/ja/index.html'
+  const page = readRelative(repoRoot, file)
+  for (const leak of ['{date}', '{{missing.key}}', 'undefined', '無料で開始 TODO', 'Free download', '立即下载', 'See all features']) {
+    const pages = new Map([[file, page.replace('</main>', `<p>${leak}</p></main>`)]])
+    assert.ok(run(pages, null).some((p) => p.includes('日文文案')), leak)
+  }
+  const broken = page.replace('</main>', '<a href="/ja/missing">リンク</a></main>')
+  assert.ok(findLinkProblems({ pages: new Map([[file, broken]]), fileExists: (path) => isFile(repoRoot, path) }).some((p) => p.includes('/ja/missing')))
+})
+
+test('Japanese homepage embeds both live demos with English controls and Japanese titles', () => {
+  const html = readRelative(repoRoot, 'marketing/ja/index.html')
+  const slots = [...tagAttributes(html, 'div'), ...tagAttributes(html, 'figure')].filter((tag) => tag['data-live-demo'])
+  assert.deepEqual(slots.map((tag) => {
+    const { searchParams } = new URL(tag['data-live-demo'], siteUrl)
+    assert.equal(searchParams.get('lang'), 'en')
+    assert.match(tag['data-live-demo-title'], /[\p{Script=Hiragana}\p{Script=Katakana}]/u)
+    return searchParams.get('demo')
+  }), ['canvas-tour', 'list-view'])
+  assert.doesNotMatch(html, /data-demo-canvas/)
 })
