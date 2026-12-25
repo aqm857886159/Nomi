@@ -16,8 +16,14 @@ function delay(ms: number): Promise<void> {
 }
 
 // 一次播放是一笔外部写入。让编辑器只把这一篇、这一轮的相邻片段并起来。
-const started = new Map<string, number>()
-export const typewriterStart = (documentId: string): number | undefined => started.get(documentId)
+const active = new Map<string, { start: number; ready: boolean }>()
+export const typewriterStart = (documentId: string): number | undefined => active.get(documentId)?.start
+
+/** 只有这篇空稿的编辑器建好起点，才能送出第一个字。 */
+export function acknowledgeTypewriterDraft(documentId: string): void {
+  const playback = active.get(documentId)
+  if (playback) playback.ready = true
+}
 
 export async function playTypewriter(options: {
   story: string
@@ -29,11 +35,15 @@ export async function playTypewriter(options: {
   const { story, title, setDocument, shouldAbort, charMs = CHAR_MS } = options
   if (!story || shouldAbort()) return
   const draft = buildStoryDocument('', title)
-  started.set(draft.id, draft.updatedAt)
+  const playback = { start: draft.updatedAt, ready: false }
+  active.set(draft.id, playback)
   try {
     setDocument(draft)
-    // 空稿先成为该编辑器的撤销起点。后台窗口也能播放，沿用定时器。
-    await delay(0)
+    // 换篇和懒加载可能晚于若干帧，定时器只负责检查是否已经跳过。
+    while (!playback.ready) {
+      if (shouldAbort()) return
+      await delay(CHAR_MS)
+    }
     let text = ''
     for (const character of story) {
       if (shouldAbort()) return
@@ -42,6 +52,6 @@ export async function playTypewriter(options: {
       await delay(character === '\n' ? NEWLINE_MS : charMs)
     }
   } finally {
-    started.delete(draft.id)
+    active.delete(draft.id)
   }
 }

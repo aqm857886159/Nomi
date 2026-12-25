@@ -80,9 +80,12 @@ window.agentInserts = (documentId, content) => {
 /** 助手和外部工具问「光标在哪」拿到的那一份：没点过的稿子答整篇。 */
 window.position = () => getDocumentSessionPort().readState().anchor.kind
 window.liveEditor = () => document.querySelector('.ProseMirror').editor
-createRoot(document.getElementById('root')).render(
+const root = createRoot(document.getElementById('root'))
+window.park = () => root.render(null)
+window.show = () => root.render(
   <NomiPreviewHost locale="zh-CN"><div style={{ width: 800, height: 500 }}><WorkbenchEditor /></div><Notifications /></NomiPreviewHost>,
 )
+window.show()
 `
 
 /** 改写只有模型的回复是假的：选字、开条、出结果、接受 / 放弃都走产品代码。 */
@@ -268,6 +271,22 @@ describe('写作页：两篇文稿各是各的', () => {
     expect(await bodies()).toEqual({ ...before, [Object.keys(added)[0]]: '' })
     await press(REDO)
     expect(await bodies()).toEqual({ ...before, ...added })
+  })
+
+  it('创作页加载晚于播放时，挂载前留空，第一帧也能撤回', async () => {
+    await call('window.park()')
+    await page.locator(EDITOR).waitFor({ state: 'detached' })
+    await call('void (window.typing = window.typeDemo("晚挂载的开头也要能撤回"))')
+    await page.waitForTimeout(230)
+    const added = Object.keys(await bodies()).find((id) => !['A', 'B'].includes(id))!
+    const initial = (await bodies())[added]
+    await call('window.show()')
+    await call('window.typing')
+    await page.locator(EDITOR).click()
+    await press(UNDO)
+    expect([initial, (await bodies())[added]]).toEqual(['', ''])
+    await press(REDO)
+    expect((await bodies())[added]).toBe('晚挂载的开头也要能撤回')
   })
 
   it('新建一篇以后撤销，新的那篇还是空的', async () => {
