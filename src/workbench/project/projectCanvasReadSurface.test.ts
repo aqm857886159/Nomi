@@ -700,7 +700,7 @@ it.each([
   expect(unsubscribe).toHaveBeenCalledOnce()
 })
 
-it.each(['cancel', 'switch'])('rejects a late preview after %s even if decode resolves', async (action) => {
+it.each(['cancel', 'switch'])('rejects a late preview after %s even if drawing resolves', async (action) => {
   const test = harness()
   const binding = await test.coordinator.beginHydration().commitCanvasRead('project-a')
   let finish!: () => void
@@ -713,7 +713,7 @@ it.each(['cancel', 'switch'])('rejects a late preview after %s even if decode re
   const handler = (test.bridge.onTimelineRead.mock.calls[0] as unknown as
     [Parameters<CanvasReadSurfaceBridge['onTimelineRead']>[0]])[0]
   const result = handler({
-    binding: binding!, input: { operation: 'preview_timeline', frame: 0 }, target: {}, preconditions: {},
+    binding: binding!, input: { operation: 'preview_timeline' }, target: {}, preconditions: {},
     onCancel: abort => { cancel = abort; return () => undefined },
   })
   if (action === 'cancel') cancel()

@@ -11,7 +11,9 @@ import { shouldMountGenerationComposer } from './generationComposerVisibility'
  * 的 composerMounted），事件会落空；状态留着，等那张卡的编辑器挂好时自己来取、取完清掉。
  * 消费者：NodeGenerationComposer（生成类卡的提示词）、TextDocumentNode（文本卡正文）。
  */
-type NodePromptFocusState = { request: { nodeId: string; seq: number } | null }
+type NodePromptFocusState = { request: { nodeId: string; seq: number; at: NodePromptFocusAt } | null }
+/** 光标放哪：全文末尾，还是编辑器里现在的位置（改写选中以后，就是新字后面）。 */
+export type NodePromptFocusAt = 'end' | 'caret'
 
 export const useNodePromptFocusStore = create<NodePromptFocusState>(() => ({ request: null }))
 
@@ -28,9 +30,9 @@ declareStoreLifetime({
 
 let seq = 0
 
-export function requestNodePromptFocus(nodeId: string): void {
+export function requestNodePromptFocus(nodeId: string, at: NodePromptFocusAt = 'end'): void {
   seq += 1
-  useNodePromptFocusStore.setState({ request: { nodeId, seq } })
+  useNodePromptFocusStore.setState({ request: { nodeId, seq, at } })
 }
 
 export function clearNodePromptFocus(nodeId: string): void {
@@ -60,13 +62,13 @@ export function useClearHiddenNodePromptFocus(nodeId: string, composerWanted: bo
  * 这张卡的编辑器就绪（`focus` 非空）且有指向它的请求 → 调一次 `focus` 并清掉请求。
  * `focus` 返回 false = 这一帧还没法聚焦（编辑器还没挂进文档），请求留着下次再试。
  */
-export function useNodePromptFocusRequest(nodeId: string, focus: (() => boolean) | null): void {
+export function useNodePromptFocusRequest(nodeId: string, focus: ((at: NodePromptFocusAt) => boolean) | null): void {
   const pending = useNodePromptFocusStore((state) => (state.request?.nodeId === nodeId ? state.request.seq : null))
   React.useEffect(() => {
     if (pending === null || !focus) return undefined
     const frame = requestAnimationFrame(() => {
-      if (useNodePromptFocusStore.getState().request?.seq !== pending) return
-      if (focus()) useNodePromptFocusStore.setState({ request: null })
+      const { request } = useNodePromptFocusStore.getState()
+      if (request?.seq === pending && focus(request.at)) useNodePromptFocusStore.setState({ request: null })
     })
     return () => cancelAnimationFrame(frame)
   }, [focus, pending])

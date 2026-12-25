@@ -5,7 +5,7 @@ import { markdownToTiptapContent } from '../../../../electron/shared/document/ma
 import { runCatalogGenerationTask, type CatalogTaskRunOptions, type GenerationNodeResults } from './catalogTaskActions'
 import { nodeRunOutcomePatch } from '../store/nodeRunOutcome'
 import { deliverRunOutcome, whenRunTargetLoaded } from './runProjectDelivery'
-import { docToPlainText, getTextGenMode, textDocumentDigest, type TextGenMode } from './textGenerationDocument'
+import { docToPlainText, selectedTextOf, textDocumentDigest, textRunMode, type TextGenMode } from './textGenerationDocument'
 import { projectConnectedTextInputs } from './connectedTextPrompt'
 import { resolveGenerationReferences } from './generationReferenceResolver'
 import { readTextProcessPreset, type TextProcessPreset } from './textProcessPresets'
@@ -23,11 +23,11 @@ export async function generateText(
   const runId = node.runs?.[0]?.id
   const userPrompt = (node.prompt || '').trim()
   const docText = docToPlainText(node.contentJson)
-  const selText = typeof node.meta?.textGenSelection === 'string' ? node.meta.textGenSelection.trim() : ''
+  const selText = selectedTextOf(node)
   // 加工框的预设（扩写 / 看图写描述 / 翻译 / 拆成多条）= 整篇重写成新的一版；没点预设就是原来的续写 / 改写 / 重写。
   const preset = readTextProcessPreset(node.meta)
-  // 改写但没有选区 → 退回续写（prompt 与落地都按续写）。
-  const mode: TextGenMode = preset ? 'replace' : getTextGenMode(node) === 'rewrite' && !selText ? 'append' : getTextGenMode(node)
+  // prompt 与落地都按这一种写法。
+  const mode = textRunMode(node)
 
   // 连进来的文字与图：与「下游引用小签」「画布读」同一个投影（projectConnectedTextInputs / resolveGenerationReferences），
   // 这里不另扫一遍边。
