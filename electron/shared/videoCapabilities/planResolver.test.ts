@@ -100,14 +100,17 @@ describe("planResolver · 校验与钳值", () => {
     expect(issues.some((issue) => issue.code === "param.unknown")).toBe(true);
   });
 
-  it("清单外模型回退默认候选并记 issue；无候选直接 fail-closed", () => {
-    const { shots: fallbackShots, issues: fallbackIssues } = resolveGenerationPlan({
-      shots: [{ id: "y", durationSec: 6, modelKey: "no-such-model", sceneAnchorId: "s1" }],
-      candidates: [H3],
-      defaultModelKey: "minimax-h3",
-    });
-    expect(fallbackShots[0]!.candidate!.modelKey).toBe("minimax-h3");
-    expect(fallbackIssues.some((issue) => issue.code === "model.missing")).toBe(true);
+  it("点名的模型不在清单里：原样交回，不换别的、不记 issue；没点名且无候选才 fail-closed", () => {
+    for (const chosen of [{ modelKey: "no-such-model" }, { modelKey: "minimax-h3", modelVendor: "another-vendor" }]) {
+      for (const candidates of [[H3], []]) {
+        const { shots, issues } = resolveGenerationPlan({
+          shots: [{ id: "y", durationSec: 600, ...chosen }], candidates, defaultModelKey: "minimax-h3",
+        });
+        expect(shots[0]!.candidate).toBeNull();
+        expect(shots[0]!.resolved).toBe(false);
+        expect(issues).toEqual([]);
+      }
+    }
 
     const { shots: emptyShots, issues: emptyIssues } = resolveGenerationPlan({ shots: [{ id: "z", durationSec: 6 }], candidates: [] });
     expect(emptyShots[0]!.resolved).toBe(false);
@@ -251,7 +254,7 @@ describe("planResolver · 引擎不产文案（R15）", () => {
   it("每条 issue 只有 code + 结构化 params，没有任何 message 字面量", () => {
     const { issues } = resolveGenerationPlan({
       shots: [
-        { id: "a", durationSec: 999, modelKey: "no-such-model", modeId: "no-such-mode", params: { made_up: 1 }, sceneAnchorId: "s1" },
+        { id: "a", durationSec: 999, modelKey: H3.modelKey, modeId: "no-such-mode", params: { made_up: 1 }, sceneAnchorId: "s1" },
       ],
       candidates: [H3],
     });

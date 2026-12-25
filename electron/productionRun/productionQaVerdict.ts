@@ -58,7 +58,7 @@ export type QaVerifyResponse = {
 }
 
 /** 一条要写进 run 的 qa 事件（driver 据此发 executeInternal('qa.verdict', {summary})）。 */
-type QaVerdictEvent = { summary: string }
+type QaVerdictEvent = { shotNodeId?: string; summary: string }
 
 /** qa 阶段塑形结果：per-shot 事件序列 + 一句话阶段摘要 + 结构化三态报告（供 UI 国际化展示）。 */
 export type QaStageOutcome = {
@@ -109,6 +109,24 @@ function retryDirective(flags: NonNullable<QaShotVerdict['flagged']>): string {
 }
 
 /**
+ * Keep the first verdict per trimmed `shotNodeId` so QA reporting and retry planning
+ * never disagree on conflicting duplicate rows for the same shot.
+ */
+export function dedupeQaVerdicts(verdicts: readonly QaShotVerdict[]): QaShotVerdict[] {
+  const out: QaShotVerdict[] = []
+  const seenIds = new Set<string>()
+  for (const verdict of verdicts) {
+    const id = typeof verdict.shotNodeId === 'string' ? verdict.shotNodeId.trim() : ''
+    if (id) {
+      if (seenIds.has(id)) continue
+      seenIds.add(id)
+    }
+    out.push(id ? { ...verdict, shotNodeId: id } : verdict)
+  }
+  return out
+}
+
+/**
  * Build a bounded retry plan from QA results. This is pure so the driver can persist the
  * decision before any provider call. `maxAttemptsPerJob` is the hard attempt ceiling; the
  * run-level ledger must also have one authorized unit left for each retry.
@@ -118,13 +136,10 @@ export function buildQaRetryPlans(run: ProductionRun, verdicts: readonly QaShotV
   const authorizedRemaining = run.budget.authorized - run.budget.reserved - run.budget.actual - run.budget.unsettled
   const maxAttempts = Math.max(0, Math.floor(Number(run.policy.maxAttemptsPerJob) || 0))
   const plans: QaRetryPlan[] = []
-  for (const verdict of verdicts) {
+  for (const verdict of dedupeQaVerdicts(verdicts)) {
     if (resolveQaVerdictStatus(verdict) !== 'flagged' || !Array.isArray(verdict.flagged) || verdict.flagged.length === 0) continue
-    const shotNodeId = typeof verdict.shotNodeId === 'string' ? verdict.shotNodeId.trim() : ''
+    const shotNodeId = verdict.shotNodeId
     if (!shotNodeId) continue
-    // Verifiers should return one verdict per shot. Treat duplicate rows as one retry
-    // decision so a malformed response cannot reserve two budget units for one shot.
-    if (plans.some((plan) => plan.shotNodeId === shotNodeId)) continue
     // A score of 0 means “not assessable”, not a low score; do not burn a retry on it.
     const lowFlags = verdict.flagged.filter((flag) => typeof flag.score !== 'number' || (flag.score > 0 && flag.score < 3))
     if (lowFlags.length === 0) continue
@@ -183,11 +198,14 @@ function verdictLine(verdict: QaShotVerdict): string {
  * - 全部未校验（unverified === total）→ 「审片未完成：N 镜未校验（原因）」，绝不冒充过检；
  * - 部分过检 / 红标 / 未校验混合 → 照实列出过检数、红标维度与未校验数及原因。
  */
-export function buildQaStageOutcome(response: QaVerifyResponse | null | undefined): QaStageOutcome {
+export function buildQaStageOutcome(
+  response: QaVerifyResponse | null | undefined,
+  expectedShotNodeIds?: readonly string[],
+): QaStageOutcome {
   const reviewed = Array.isArray(response?.reviewedShotIds) ? response!.reviewedShotIds! : []
-  const verdicts = Array.isArray(response?.verdicts) ? response!.verdicts! : []
+  const rawVerdicts = Array.isArray(response?.verdicts) ? response!.verdicts! : []
 
-  if (!response || response.skipped || (reviewed.length === 0 && verdicts.length === 0)) {
+  if (!response || response.skipped || (reviewed.length === 0 && rawVerdicts.length === 0)) {
     const reason = (response?.skipReason && response.skipReason.trim()) || '本次未进行画面审片'
     return {
       events: [{ summary: `审片跳过：${reason}` }],
@@ -203,6 +221,24 @@ export function buildQaStageOutcome(response: QaVerifyResponse | null | undefine
     }
   }
 
+  const verdicts = dedupeQaVerdicts(rawVerdicts)
+  const seenIds = new Set(verdicts.map((v) => v.shotNodeId).filter(Boolean))
+
+  const expectedSource = Array.isArray(expectedShotNodeIds) && expectedShotNodeIds.length > 0
+    ? expectedShotNodeIds
+    : reviewed
+  for (const rawId of expectedSource) {
+    const shotNodeId = typeof rawId === 'string' ? rawId.trim() : ''
+    if (!shotNodeId || seenIds.has(shotNodeId)) continue
+    seenIds.add(shotNodeId)
+    verdicts.push({
+      shotNodeId,
+      status: 'unverified',
+      passed: false,
+      unverifiedReason: 'missing_frame_source',
+    })
+  }
+
   const passedVerdicts = verdicts.filter((v) => resolveQaVerdictStatus(v) === 'passed')
   const flaggedVerdicts = verdicts.filter((v) => resolveQaVerdictStatus(v) === 'flagged')
   const unverifiedVerdicts = verdicts.filter((v) => resolveQaVerdictStatus(v) === 'unverified')
@@ -211,7 +247,10 @@ export function buildQaStageOutcome(response: QaVerifyResponse | null | undefine
   const unverifiedCount = unverifiedVerdicts.length
   const total = verdicts.length
 
-  const events = verdicts.map((v) => ({ summary: verdictLine(v) }))
+  const events = verdicts.map((v) => ({
+    ...(v.shotNodeId ? { shotNodeId: v.shotNodeId } : {}),
+    summary: verdictLine(v),
+  }))
   const flaggedDims = new Set<string>()
   for (const v of flaggedVerdicts) {
     for (const flag of v.flagged ?? []) {
@@ -265,8 +304,53 @@ export function buildQaStagePatch(
   const retryCount = retryPlans.filter((plan) => plan.eligible).length
   return {
     status: retryCount > 0 ? 'running' : 'completed',
-    ...(retryCount > 0 ? {} : { completedAt: nowIso }),
+    completedAt: retryCount > 0 ? undefined : nowIso,
     qaSummary: retryCount > 0 ? `${outcome.stageSummary}；已安排 ${retryCount} 镜定向重滚` : outcome.stageSummary,
     qaReport: outcome.qaReport,
+  }
+}
+
+export function buildQaRunningStagePatch(nowIso = new Date().toISOString()): Pick<ProductionStage, 'status' | 'startedAt' | 'completedAt' | 'qaSummary' | 'qaReport'> {
+  return { status: 'running', startedAt: nowIso, completedAt: undefined, qaSummary: undefined, qaReport: undefined }
+}
+
+export function buildQaUnavailableStagePatch(): Pick<ProductionStage, 'status' | 'completedAt' | 'qaSummary' | 'qaReport'> {
+  return { status: 'needs_attention', completedAt: undefined, qaSummary: '审片服务不可用，未继续组装；请重试审片', qaReport: undefined }
+}
+
+export function formatQaVerdictSummary(event: QaVerdictEvent, retryPlans: readonly QaRetryPlan[]): string {
+  const retry = event.shotNodeId ? retryPlans.find((plan) => plan.shotNodeId === event.shotNodeId) : undefined
+  if (!retry) return event.summary
+  return retry.eligible
+    ? `${event.summary}；已安排定向重滚（第 ${retry.retryCount} 次）：${retry.retryReason}`
+    : `${event.summary}；未重滚（${retry.blockedReason === 'budget_exhausted' ? '重试预算已用尽' : '已达到重试上限'}）`
+}
+
+export function buildQaRetryJob(
+  parent: ProductionRun['jobs'][number],
+  retry: QaRetryPlan,
+  nowIso = new Date().toISOString(),
+): ProductionRun['jobs'][number] {
+  return {
+    ...parent,
+    jobId: `${parent.jobId}:retry-${retry.retryCount}`,
+    status: 'authorized',
+    attempt: retry.nextAttempt,
+    idempotencyKey: `${parent.idempotencyKey}:retry-${retry.retryCount}`,
+    parentJobId: parent.jobId,
+    retryCount: retry.retryCount,
+    retryReason: retry.retryReason,
+    metadata: {
+      ...(parent.metadata || {}),
+      retryCount: retry.retryCount,
+      retryReason: retry.retryReason,
+      retryDirective: retry.retryDirective,
+      parentJobId: parent.jobId,
+    },
+    providerTaskId: undefined,
+    errorCode: undefined,
+    errorMessage: undefined,
+    createdAt: nowIso,
+    updatedAt: nowIso,
   }
 }

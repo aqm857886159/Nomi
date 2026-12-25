@@ -133,7 +133,7 @@ function renumber(plan: StoryboardPlan, shots: PlanShot[]): StoryboardPlan {
  *   - mergeSuggestions：效率合并（advisory，建议式，不并也合法）；
  *   - requiredMerges：低于下限的「必须合并」（不并 → 原样生成即截断）；
  *   - splits：超上限拆条（不拆 → 原样生成即截断）；
- *   - blockers：其余致命问题（单镜低于下限且无相邻可并 / 无候选模型 / 模型不存在）——无采纳钮，只有提示。
+ *   - blockers：其余致命问题（单镜低于下限且无相邻可并 / 无候选模型）——无采纳钮，只有提示。
  */
 export type ResolveStrategyView = {
   mergeSuggestions: MergeProposal[];
@@ -155,7 +155,7 @@ export function classifyResolveStrategy(value: GenerationResolvePlanValue): Reso
     for (const issue of shot.issues) {
       // duration.underflow 且该镜已被 requiredMerges/splits 覆盖时，由对应建议呈现，不重复进 blockers。
       if (issue.code === "duration.underflow" && (requiredShotIds.has(shot.id) || splitShotIds.has(shot.id))) continue;
-      if (issue.code === "no.candidates" || issue.code === "model.missing" || issue.code === "duration.underflow") {
+      if (issue.code === "no.candidates" || issue.code === "duration.underflow") {
         blockers.push(issue);
       }
     }

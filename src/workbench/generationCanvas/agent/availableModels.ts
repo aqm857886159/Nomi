@@ -23,7 +23,7 @@ import { pickImplicitVendorMatch } from "../../../config/modelIdentity";
 import i18n from "../../../i18n";
 import { translateModelDisplayText } from "../../../i18n/modelDisplayText";
 
-import type { AgentModelEntry } from "../../../../electron/shared/agentCapabilities/availableModels";
+import { isAgentConfigurableModel, type AgentModelEntry } from "../../../../electron/shared/agentCapabilities/availableModels";
 export type { AgentModelEntry, AgentModelMode, AgentModelSlot } from "../../../../electron/shared/agentCapabilities/availableModels";
 
 /**
@@ -56,7 +56,7 @@ export function buildAgentModelEntries(options: readonly ModelOption[]): AgentMo
     // user/agent selection; dropping them here silently changes the request to
     // whatever default model happens to be mounted on the node.
     const kind = archetype?.kind ?? option.kind;
-    if (!kind || (!archetype && kind !== "text")) continue;
+    if (!kind) continue;
     const modes = archetype
       ? archetype.modes.map((mode) => ({
           modeId: mode.id,
@@ -72,7 +72,7 @@ export function buildAgentModelEntries(options: readonly ModelOption[]): AgentMo
             ...(slot.characterIndexed ? { characterIndexed: true as const } : {}),
           })),
         }))
-      : [{
+      : kind !== "text" ? [] : [{
           modeId: "chat",
           vendorTerm: "对话",
           intent: "生成或改写文本",
@@ -92,7 +92,7 @@ export function buildAgentModelEntries(options: readonly ModelOption[]): AgentMo
       displayName: translateModelDisplayText(option.label),
       kind,
       ...(archetype ? { archetypeId: archetype.id } : {}),
-      defaultModeId: archetype?.defaultModeId ?? "chat",
+      defaultModeId: archetype?.defaultModeId ?? (kind === "text" ? "chat" : ""),
       modes,
       // 变体随档案一起投出去：准入层会拒未知 variantId，不投就是「可被拒、不可发现」。
       ...(archetype?.variants?.length
@@ -110,7 +110,7 @@ export function buildAgentModelEntries(options: readonly ModelOption[]): AgentMo
   return entries;
 }
 
-/** 拉取 image+video 两类真实可用模型，join 档案生成 agent 可选清单（渲染层，走 catalog IPC）。 */
+/** 拉取全部真实可用模型并 join 档案（渲染层，走 catalog IPC）。身份查找用整份；要让 Agent 挑的再过 `isAgentConfigurableModel`。 */
 export async function listAvailableModelsForAgent(): Promise<AgentModelEntry[]> {
   const [options, preference] = await Promise.all([
     Promise.all([
@@ -143,7 +143,7 @@ export function pickSavedDefaultModel(
  * 同名多家时走全仓同一把尺（pickImplicitVendorMatch）。
  */
 export function pickStoryboardDefaultModel(entries: readonly AgentModelEntry[], kind: 'image' | 'video', orderedVendorKeys: readonly string[] = []): AgentModelEntry | undefined {
-  const candidates = entries.filter(entry => entry.kind === kind)
+  const candidates = entries.filter(entry => entry.kind === kind && isAgentConfigurableModel(entry))
   const byName = (re: RegExp) => candidates.find(entry => re.test(`${entry.modelId} ${entry.modelAlias ?? ''} ${entry.label}`))
   const model = kind === 'image'
     ? byName(/gpt[\s-]?image/i) ?? byName(/nano[\s-]?banana/i) ?? candidates[0]

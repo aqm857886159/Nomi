@@ -317,4 +317,51 @@ describe('P5 E1 adoption bridge', () => {
       ;(globalThis as { window?: unknown }).window = previousWindow
     }
   })
+
+  it('aborts before commit when timeline revision/fps drifts during async clip preparation', async () => {
+    const initial = createDefaultTimeline()
+    const drifted = loadTimeline({ ...initial, fps: 24 }).timeline
+    let reads = 0
+    let commits = 0
+    const nodes = [{
+      id: 'drift-node', kind: 'image', title: '漂移镜', status: 'success', shotIndex: 1,
+      position: { x: 0, y: 0 }, result: { id: 'drift-art', type: 'image', url: 'data:image/svg+xml,ok', createdAt: 1 },
+    }] as never
+    const result = await adoptStoryboardBatch({
+      units: [{ nodeId: 'drift-node', shotIndex: 1, role: 'still' }],
+      readNodes: () => nodes,
+      ports: {
+        readTimeline: () => (++reads >= 2 ? drifted : initial),
+        commitTimeline: () => { commits += 1 },
+        restoreTimeline: () => true,
+      },
+    })
+    expect(result.status).toBe('stale')
+    expect(commits).toBe(0)
+  })
+
+  it('aborts before commit when a participating node artifact version changes during async clip preparation', async () => {
+    const live = createDefaultTimeline()
+    let nodeReads = 0
+    let commits = 0
+    const nodesV1 = [{
+      id: 'ver-node', kind: 'image', title: '换版镜', status: 'success', shotIndex: 1,
+      position: { x: 0, y: 0 }, result: { id: 'ver-art', type: 'image', url: 'data:image/svg+xml,v1', createdAt: 1 },
+    }] as never
+    const nodesV2 = [{
+      id: 'ver-node', kind: 'image', title: '换版镜', status: 'success', shotIndex: 1,
+      position: { x: 0, y: 0 }, result: { id: 'ver-art', type: 'image', url: 'data:image/svg+xml,v2', createdAt: 2 },
+    }] as never
+    const result = await adoptStoryboardBatch({
+      units: [{ nodeId: 'ver-node', shotIndex: 1, role: 'still' }],
+      readNodes: () => (++nodeReads >= 2 ? nodesV2 : nodesV1),
+      ports: {
+        readTimeline: () => live,
+        commitTimeline: () => { commits += 1 },
+        restoreTimeline: () => true,
+      },
+    })
+    expect(result).toMatchObject({ status: 'needs_attention', reason: 'artifact_version_changed' })
+    expect(commits).toBe(0)
+  })
 })
