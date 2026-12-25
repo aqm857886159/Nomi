@@ -97,7 +97,11 @@ describe("verbToTransportCall · every transported verb lands on a method its la
   //
   // 这一族比「被拒收」更险：模型点名「用 apimart 的 image-1」，翻译层把点名整只丢掉，宿主照用户的
   // 默认模型去**花钱**，而没有任何一层报错。所以这里断的是「值有没有到达宿主」，不是「有没有报错」。
-  const create = (model?: string) => translate({ toolCallId: "one", toolName: "add_shots", args: { media: "image", model, shots: [{ prompt: "海上日出" }] } })!;
+  const create = (model?: string) => {
+    const translated = translate({ toolCallId: "one", toolName: "add_shots", args: { media: "image", model, shots: [{ prompt: "海上日出" }] } });
+    if (!translated || translated.lane !== "generation") throw new Error("Expected generation transport call");
+    return translated;
+  };
   it("完整名字拆回两件身份，唯一的一家可补全，补全才写入回执", () => {
     const full = create("image-1@apimart");
     const short = create("image-1");

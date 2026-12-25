@@ -386,7 +386,8 @@ describe("P4 S6.5 — lane add_shots：镜头只给语义字段、不给 candida
     const { handler } = harness(vendor.origin, [], undefined, savedDefaults);
     try {
       const anchor = verbToTransportCall({ toolCallId: "t-anchor", toolName: "add_anchors",
-        args: { anchors: [{ kind: "character", title: "阿雨", prompt: "阿雨 定妆照" }] } }, [])!;
+        args: { anchors: [{ kind: "character", title: "阿雨", prompt: "阿雨 定妆照" }] } }, []);
+      if (!anchor || anchor.lane !== "generation") throw new Error("add_anchors 没有走生成传输层");
       const params = lanePlanParams([{ prompt: "雨夜推门", durationSec: 3 }, { prompt: "货架对视", durationSec: 4 }], "op-lane");
       // 前提断言：lane 确实一个 candidate 都没发（否则下面证的是另一回事）。
       const wire = params.shots as Array<Record<string, unknown>>;

@@ -275,8 +275,9 @@ describe("起草就判显式吃图方式的必填参考槽（铁律 ⑩：说的
     const { create, draftShots } = harness();
     const decision = await draftShots({ media: "video", model: "doubao-seedance-2.0@apimart",
       shots: [{ prompt: "海边日落慢镜头", durationSec: 5 }] });
-    expect(decision.ok).toBe(true);
-    expect(decision.result?.operation?.candidate?.modeId).toBe("t2v");
+    expect(decision).toMatchObject({ ok: true });
+    if (!decision || !decision.ok) throw new Error("Expected draft success");
+    expect(decision.result).toMatchObject({ operation: { candidate: { modeId: "t2v" } } });
     expect(create).toHaveBeenCalledTimes(1);
   });
 
@@ -286,7 +287,8 @@ describe("起草就判显式吃图方式的必填参考槽（铁律 ⑩：说的
       anchors: [{ title: "小林", kind: "character", prompt: "黑发白衬衫" }] })).toMatchObject({ ok: true });
     const reply = await draftShots({ media: "video", model: "doubao-seedance-2.0@apimart",
       shots: [{ prompt: "小林推门", anchorIds: ["anchor-1"] }] });
-    expect(reply.ok).toBe(true);
+    expect(reply).toMatchObject({ ok: true });
+    if (!reply || !reply.ok) throw new Error("Expected draft success");
     expect(create).toHaveBeenCalledTimes(2);
     expect(reply.result).toMatchObject({ adjustments: [
       { shotId: "shot-1", field: "anchorIds", requested: ["anchor-1"], applied: [] },
