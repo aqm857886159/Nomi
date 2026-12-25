@@ -176,7 +176,7 @@ const VERB_DISPLAY = {
 /** 只有一个动词的契约：契约 id 与动词说同一句话（审批卡 / 工具条可能拿契约 id 来问）。 */
 const CONTRACT_SOLE_VERB: Readonly<Record<string, keyof typeof VERB_DISPLAY>> = { 'director.write': 'stage_shot' }
 
-function verbDisplay(name: string): { name: TranslationKey; summary: TranslationKey } | undefined {
+function verbDisplay(name: string) {
   const verb = Object.prototype.hasOwnProperty.call(CONTRACT_SOLE_VERB, name) ? CONTRACT_SOLE_VERB[name] : name
   if (Object.prototype.hasOwnProperty.call(VERB_DISPLAY, verb)) return VERB_DISPLAY[verb as keyof typeof VERB_DISPLAY]
   if (Object.prototype.hasOwnProperty.call(LEGACY_VERB_DISPLAY, verb)) return LEGACY_VERB_DISPLAY[verb as keyof typeof LEGACY_VERB_DISPLAY]
