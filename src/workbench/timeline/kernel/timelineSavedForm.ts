@@ -198,7 +198,7 @@ export function loadTimeline(saved?: unknown, legacy: { previewAspect?: unknown;
   }
   const savedTracks = listAt(file.tracks, 'tracks')
   const claimed = claimTracks(savedTracks)
-  const claimedIds = new Set([...claimed.values()].map((definition) => definition.id))
+  const claimedIds = new Set<string>([...claimed.values()].map((definition) => definition.id))
   const trackRows = savedTracks.map((raw, index): SavedTrackRow => {
     const definition = claimed.get(index)
     if (definition) {
