@@ -125,6 +125,22 @@ const UndoStepPerWriter = Extension.create<object, { last: unknown }>({
   },
 })
 
+/**
+ * 重做到头再按，什么都不变。Windows 开着大写锁定时，Ctrl+Shift+Z 给的键值是小写 z：
+ * 重做没有下一步就不接这一下，键位表会接着去找不带 Shift 的那条，变成撤销，退掉最后一个字。
+ */
+const RedoStopsAtEnd = Extension.create({
+  name: 'redoStopsAtEnd',
+  priority: 110, // 在 UndoRedo（默认 100）之前
+  addKeyboardShortcuts() {
+    const redo = () => {
+      this.editor.commands.redo()
+      return true
+    }
+    return { 'Shift-Mod-z': redo, 'Shift-Mod-я': redo, 'Mod-y': redo }
+  },
+})
+
 /** owner 的内容按编辑器自己的 schema 读成文档；有这一版不认识的格式就是 null。 */
 function readDoc({ schema }: Editor, content: JSONContent): ProseMirrorNode | null {
   try {
@@ -186,7 +202,7 @@ export function useNomiTiptapEditor<V>(options: NomiTiptapEditorOptions<V>, deps
 
   const editor = useEditor(
     {
-      extensions: [...extensions, UndoStepPerWriter, ...(owner.wholeWrites ? [FollowWriteEnd] : [])],
+      extensions: [...extensions, RedoStopsAtEnd, UndoStepPerWriter, ...(owner.wholeWrites ? [FollowWriteEnd] : [])],
       // 出生时认不认得由 TipTap 自己查，发 contentError；之后写进来的由 readDoc 查。
       enableContentCheck: true,
       onContentError: ({ editor: current }) => { if (!current.isInitialized) unreadRef.current = current },
