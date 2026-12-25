@@ -2,7 +2,7 @@ import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconPencil, IconRoute, IconStar, IconStarFilled, IconX } from '@tabler/icons-react'
 import { cn } from '../../utils/cn'
-import { DecisionBar, DesignEmptyState, DesignModal, DesignSearchInput, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../../design'
+import { DecisionBar, DesignEmptyState, DesignModal, DesignSearchInput, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger, WorkbenchButton } from '../../design'
 import { notify } from '../../ui/notificationPolicy'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { rewriteCanvasWorkflowTemplateAssetUrls, type CanvasWorkflowTemplate } from '../generationCanvas/plugins/canvasWorkflowTemplates'
@@ -130,14 +130,16 @@ function WorkflowCard({
         >
           <IconPencil size={13} stroke={1.8} aria-hidden="true" />
         </button>
-        <button
-          type="button"
-          className="shrink-0 border-0 bg-transparent p-0 text-nomi-ink-40 hover:text-nomi-ink"
+        <WorkbenchButton
+          variant="text"
+          size="xs"
+          iconTier="corner"
+          className="size-6 shrink-0"
           aria-label={t('libraries.workflow.deleteAria', { name: entry.name })}
           onClick={onDelete}
         >
-          <IconX size={14} stroke={1.8} aria-hidden="true" />
-        </button>
+          <IconX aria-hidden="true" />
+        </WorkbenchButton>
       </div>
       <button
         type="button"

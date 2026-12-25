@@ -191,7 +191,7 @@ const workbenchBasePlugin = plugin(({ addBase, addUtilities }) => {
       '--nomi-radius-lg': '16px',
       ...NOMI_DURATION_VARS,
       ...NOMI_EASE_VARS,
-      '--nomi-font-sans': 'Inter, -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", system-ui, sans-serif',
+      '--nomi-font-sans': '"Inter Variable", Inter, -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", system-ui, sans-serif',
       '--nomi-font-display': '"Fraunces Variable", Fraunces, "Inter Variable", Inter, serif',
       '--nomi-font-mono': 'ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace',
       'color-scheme': 'light',
@@ -500,7 +500,7 @@ const workbenchBasePlugin = plugin(({ addBase, addUtilities }) => {
       'text-wrap': 'balance',
       margin: '0',
       'min-height': '100%',
-      'font-family': "'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
+      'font-family': 'var(--nomi-font-sans)',
       'background-color': 'var(--tc-color-app-bg)',
       'background-image':
         'radial-gradient(circle at 18% 14%, rgba(34,211,238,0.07), transparent 32%), radial-gradient(circle at 82% 0%, rgba(96,165,250,0.06), transparent 28%), linear-gradient(180deg, var(--tc-color-app-bg-strong) 0%, var(--tc-color-app-bg) 52%, #06090f 100%)',

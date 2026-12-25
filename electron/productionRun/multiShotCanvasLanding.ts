@@ -15,7 +15,7 @@ import type { ProductionRun, ProductionGenerationShot } from "./productionRunTyp
 import type { PlanCandidate } from "../capabilityCore/executionContract";
 import type { MaterializeShotCandidateWire } from "../shared/canvas/materializeShotCandidate";
 import { logInfo, logWarn } from "../logging/logger";
-import { deriveProductionShotState, productionRunRecordId } from "../shared/productionShotPhase";
+import { deriveProductionShotState, productionJobResults, productionRunRecordId } from "../shared/productionShotPhase";
 
 /**
  * 这一镜此刻在节点上该是什么运行状态——**写进节点自己的运行记录**，与普通生成同一份状态、同一套画法
@@ -278,10 +278,9 @@ export function buildMaterializeShotsPayload(
   const dimensionsByShot = new Map<string, { width: number; height: number }>();
   if (deps.projectRoot) {
     for (const [shotId, jobId] of jobByShot.entries()) {
-      // 这笔作业账上的每一份产物都投（一次出几张就几张，按落账顺序）；结果号由运行记录号派生，第 k 份加 `-k`。
-      const artifacts = run.artifacts.filter((candidate) => candidate.jobId === jobId && (candidate.kind === "image" || candidate.kind === "video") && (candidate.status === "ready" || candidate.status === "adopted"));
+      // 这笔作业账上的每一份产物都投（一次出几张就几张）。
       const results: MaterializeShotResultWire[] = [];
-      for (const [index, artifact] of artifacts.entries()) {
+      for (const { id, artifact } of productionJobResults(run.artifacts, jobId)) {
         const mediaPath = safeProjectRelativePath(artifact.projectRelativePath);
         if (!mediaPath) continue;
         try {
@@ -299,9 +298,8 @@ export function buildMaterializeShotsPayload(
             thumbnailUrl: posterPath ? localAssetUrl(run.projectId, posterPath) : undefined,
             previewState: artifact.previewState, durationSeconds: artifact.durationSeconds,
           }, url);
-          const recordId = productionRunRecordId(jobId);
           results.push({
-            id: index === 0 ? recordId : `${recordId}-${index + 1}`,
+            id,
             type,
             url,
             ...preview,

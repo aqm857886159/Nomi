@@ -422,9 +422,10 @@ describe('Wave P1 · Agent Runtime P0 Deterministic Fixes (PR #2)', () => {
       expect(unsafe.allowed).toEqual(['720P']);
 
       const warn = vi.spyOn(logger, 'logWarn').mockImplementation(() => undefined);
-      const tracker = createLaneRepeatedFailureTracker();
-      const boundary = createLaneToolInputBoundary({ failures: tracker, turn: createLaneTurnBudget(tracker, undefined), specs: [] });
+      const turn = createLaneTurnBudget(createLaneRepeatedFailureTracker(), undefined);
+      const boundary = createLaneToolInputBoundary({ turn, specs: [] });
       for (const id of ['r1', 'r2']) {
+        turn.beginToolBatch([{ name: 'bash' }], new Set(['bash']));
         rememberToolFailure(id, {
           code: 'generation_not_started',
           message: '--api-\\\nkey=demo987',
@@ -458,8 +459,10 @@ describe('Wave P1 · Agent Runtime P0 Deterministic Fixes (PR #2)', () => {
     it('scrubs credential-bearing errors in replayInterruptedToolCalls before session persistence', async () => {
       const appended: unknown[] = [];
       const historyItems: unknown[] = [];
+      const settle = vi.fn(() => ({ consecutive: 1 }));
       await replayInterruptedToolCalls({
         laneName: 'test',
+        toolInput: { settle, finishBatch: vi.fn() },
         session: {
           getTipId: () => 'tip-1',
           appendMessage: async (msg: unknown) => { appended.push(msg); return `e-${appended.length}`; },
@@ -492,6 +495,11 @@ describe('Wave P1 · Agent Runtime P0 Deterministic Fixes (PR #2)', () => {
       });
       expect(appended).toHaveLength(2);
       expect(historyItems).toHaveLength(2);
+      expect(settle).toHaveBeenCalledTimes(2);
+      for (const id of ['c-replay-1', 'c-replay-2']) {
+        expect(settle).toHaveBeenCalledWith('look_at_media', true, expect.objectContaining({ code: expect.any(String) }), {}, id);
+      }
+      expect(JSON.stringify(settle.mock.calls)).not.toContain('demo987');
       expect(JSON.stringify(appended)).not.toContain('demo987');
     });
 
@@ -536,6 +544,7 @@ describe('Wave P1 · Agent Runtime P0 Deterministic Fixes (PR #2)', () => {
       const appended: unknown[] = [];
       await replayInterruptedToolCalls({
         laneName: 'test',
+        toolInput: { settle: () => ({ consecutive: 1 }), finishBatch: vi.fn() },
         session: {
           getTipId: () => 'tip-1',
           appendMessage: async (msg: unknown) => { appended.push(msg); return 'e-1'; },
@@ -561,8 +570,9 @@ describe('Wave P1 · Agent Runtime P0 Deterministic Fixes (PR #2)', () => {
 
     it('blocks credential-bearing plain Error in beforeToolRefusal (F4)', async () => {
       expect(beforeToolRefusal(new Error('--api-key demo987'))).toBeUndefined();
-      const tracker = createLaneRepeatedFailureTracker();
-      const boundary = createLaneToolInputBoundary({ failures: tracker, turn: createLaneTurnBudget(tracker, undefined), specs: [] });
+      const turn = createLaneTurnBudget(createLaneRepeatedFailureTracker(), undefined);
+      turn.beginToolBatch([{ name: 'read_script' }], new Set(['read_script']));
+      const boundary = createLaneToolInputBoundary({ turn, specs: [] });
       const msg = await boundary.prepare('read_script', {}, () => { throw new Error('--api-key demo987'); });
       expect(msg).toBeDefined();
       expect(msg).not.toContain('demo987');
@@ -604,8 +614,10 @@ describe('Wave P1 · Agent Runtime P0 Deterministic Fixes (PR #2)', () => {
 
     it('redacts credential-bearing error in replayInterruptedToolCalls outer catch logWarn (REV-12 P0-3)', async () => {
       const warn = vi.spyOn(logger, 'logWarn').mockImplementation(() => undefined);
+      const finishBatch = vi.fn();
       await replayInterruptedToolCalls({
         laneName: 'test',
+        toolInput: { settle: () => ({ consecutive: 1 }), finishBatch },
         session: {
           getTipId: () => 'tip-1',
           appendMessage: async () => 'e-1',
@@ -625,6 +637,7 @@ describe('Wave P1 · Agent Runtime P0 Deterministic Fixes (PR #2)', () => {
         driveOperation: async () => undefined,
         signal: new AbortController().signal,
       });
+      expect(finishBatch).toHaveBeenCalledOnce();
       expect(warn).toHaveBeenCalledOnce();
       expect(JSON.stringify(warn.mock.calls)).not.toContain('demo987');
       expect(String(warn.mock.calls[0]?.[3])).toContain('<redacted>');
@@ -633,14 +646,15 @@ describe('Wave P1 · Agent Runtime P0 Deterministic Fixes (PR #2)', () => {
 
   describe('4. Breaker contradiction, generation_not_started details, out_of_range bounds & transport hints', () => {
     it.each([true, undefined])('retains payment safety on the second generate failure (submissionStarted=%s)', (submissionStarted) => {
-      const failures = createLaneRepeatedFailureTracker();
-      const toolInput = createLaneToolInputBoundary({ failures, turn: createLaneTurnBudget(failures, undefined), specs: [] });
+      const turn = createLaneTurnBudget(createLaneRepeatedFailureTracker(), undefined);
+      const toolInput = createLaneToolInputBoundary({ turn, specs: [] });
       const failure = laneFailureFromDecision({
         toolName: 'generate', code: 'generation_execution_failed', message: undefined,
         fallbackCode: 'tool_execution_failed', nextAction: '', submissionStarted,
       });
       const body = renderLaneToolFailure(failure);
       for (const id of ['first', 'second']) {
+        turn.beginToolBatch([{ name: 'generate' }], new Set(['generate']));
         rememberToolFailure(id, failure);
         const settled = settleLaneToolResult({
           toolCall: { id, name: 'generate' }, args: { operationId: 'op-1' },
@@ -667,12 +681,8 @@ describe('Wave P1 · Agent Runtime P0 Deterministic Fixes (PR #2)', () => {
     });
 
     it('replaces Next action with stop when repeated-failure breaker trips in input boundary', () => {
-      const tracker = createLaneRepeatedFailureTracker();
-      const boundary = createLaneToolInputBoundary({
-        failures: tracker,
-        turn: createLaneTurnBudget(tracker, undefined),
-        specs: [],
-      });
+      const turn = createLaneTurnBudget(createLaneRepeatedFailureTracker(), undefined);
+      const boundary = createLaneToolInputBoundary({ turn, specs: [] });
       const tools: Parameters<typeof boundary.wrap>[0] = [{
         name: 'demo_tool',
         parameters: { type: 'object', required: ['x'], properties: { x: { type: 'string' } } },
@@ -680,7 +690,9 @@ describe('Wave P1 · Agent Runtime P0 Deterministic Fixes (PR #2)', () => {
       const wrapped = boundary.wrap(tools);
       let firstErr = '';
       let secondErr = '';
+      turn.beginToolBatch(tools, new Set(['demo_tool']));
       try { wrapped[0]!.prepareArguments!({}); } catch (e) { firstErr = (e as Error).message; }
+      turn.beginToolBatch(tools, new Set(['demo_tool']));
       try { wrapped[0]!.prepareArguments!({}); } catch (e) { secondErr = (e as Error).message; }
       expect(firstErr).toMatch(/call demo_tool again/i);
       expect(secondErr).toContain('Do not send it again in this turn');

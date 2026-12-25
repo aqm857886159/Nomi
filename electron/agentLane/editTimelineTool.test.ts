@@ -1,5 +1,8 @@
 // 从模型那扇门进：写一条 edit_timeline，看时间轴真的变成什么样、模型读到什么回执。只有列素材库和打开媒体文件这两步是替身。
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { cleanupTestTemp, makeTempDir } from '../../scripts/_test-temp.mjs'
+import { createHttpFixture } from '../../tests/agent-runtime/httpFixture.mjs'
+import { openLane } from './laneHost.mjs'
 import { createCanvasReadSurfaceRegistry, createSurfaceOwnerAuthority } from '../capabilityCore/canvasReadSurfaceRegistry'
 import { openAndCommit } from '../capabilityCore/canvasReadSurfaceTestSupport'
 import { createMainCapabilityExecutorRegistry } from '../capabilityCore/capabilityExecutorRegistry'
@@ -37,8 +40,7 @@ const timeline = () => useWorkbenchStore.getState().timeline
 const clips = () => timeline().tracks.flatMap((track) => track.clips).map(({ id, startFrame, endFrame }) => `${id} ${startFrame}-${endFrame}`)
 const texts = () => timeline().textClips.map(({ text, startFrame, endFrame }) => `${text} ${startFrame}-${endFrame}`)
 
-let calls = 0
-async function callTool(operations: unknown[]) {
+async function timelinePorts() {
   const owners = createSurfaceOwnerAuthority()
   const owner = owners.capture({ contents: {}, frame: {}, webContentsId: 1, processId: 2, frameRoutingId: 3, origin: 'file://', isLive: () => true })
   let sequence = 0
@@ -51,7 +53,17 @@ async function callTool(operations: unknown[]) {
     resolveTimelineWritePort: async () => ({ write: async (request) => executeTimelineWriteTarget({ ...request, projectId: 'project-a', assertCurrent: () => undefined } as unknown as TimelineWriteTargetExecution) }),
   } as Parameters<typeof createMainCapabilityExecutorRegistry>[0])
   const timelineWrite = createPiTimelineWriteTransportAdapter({ registry, session: registry.openProjectSession(owner, binding), requestId: 'request', executor })
-  const lane = createLaneExtendedDesktopPorts({ binding, timelineWrite, generation: () => undefined, receipts: { read: () => null } } as unknown as LaneExtendedDesktopPortsInput)
+  const phase4 = {
+    tryExecuteRead: async ({ args: { assetId } }: { args: { assetId: string } }) => ({
+      ok: false, code: 'media_not_found', message: `Canvas shot: write ${assetId} as sourceId in edit_timeline.`,
+    }),
+  }
+  return createLaneExtendedDesktopPorts({ binding, timelineWrite, phase4, generation: () => undefined, receipts: { read: () => null } } as unknown as LaneExtendedDesktopPortsInput)
+}
+
+let calls = 0
+async function callTool(operations: unknown[]) {
+  const lane = await timelinePorts()
   const signal = new AbortController().signal
   const call = { toolName: 'edit_timeline', toolCallId: `call-${++calls}`, args: { baseRevision: timelineRevision(timeline()), summary: '剪一下', operations } }
   const tool = lane.tools.find(({ name }) => name === call.toolName)!
@@ -90,6 +102,36 @@ async function refusal(operations: unknown[]): Promise<string> {
 }
 
 describe('place', () => {
+  it('同一条消息查六镜都未命中，下一次请求收到六条指引，照着把六镜放上时间轴', async ({ onTestFinished }) => {
+    const nodes = [...'abcdef'].map(letter => shot(letter))
+    useGenerationCanvasStore.setState({ nodes })
+    useWorkbenchStore.setState({ timeline: loadTimeline({ version: 1, fps: 30, tracks: [], textClips: [] }).timeline })
+    const projectDir = makeTempDir('nomi-lookup-batch-')
+    onTestFinished(() => cleanupTestTemp(projectDir))
+    const lookups = nodes.map(({ id }) => ({ id: `lookup-${id}`, name: 'look_at_media', arguments: { assetId: id } }))
+    const http = await createHttpFixture([
+      { type: 'tool', calls: lookups },
+      { type: 'tool', calls: [{ id: 'place', name: 'edit_timeline', arguments: {
+        baseRevision: timelineRevision(timeline()), summary: '按顺序排好六镜',
+        operations: [{ kind: 'place', items: nodes.map(({ id }) => ({ sourceId: id, sourceEndFrame: 60 })) }],
+      } }] },
+      { type: 'text', text: 'done' },
+    ])
+    onTestFinished(http.close)
+    const ports = await timelinePorts()
+    const lane = await openLane({ projectDir, fetch: globalThis.fetch, systemPrompt: 'Edit the timeline.',
+      model: { kind: 'openai-compatible', providerId: 'fixture', modelId: 'fixture', baseURL: http.baseURL, authType: 'api-key', apiKey: 'fixture' },
+      tools: ports.tools.filter(tool => ['look_at_media', 'edit_timeline'].includes(tool.name)), toolLifecycle: ports.toolLifecycle })
+    onTestFinished(() => lane.close())
+    await lane.execute({ kind: 'prompt', text: '把六个镜头按顺序剪到时间轴上。' })
+    expect(http.requests).toHaveLength(3)
+    const messages = http.requests[1]!.body.messages as { role: string; tool_call_id?: string; content: string }[]
+    expect(messages.filter(message => message.role === 'tool')).toMatchObject(lookups.map(({ id, arguments: { assetId } }) => ({
+      tool_call_id: id, content: expect.stringContaining(`write ${assetId} as sourceId in edit_timeline`),
+    })))
+    expect(timeline().tracks.flatMap(track => track.clips.map(clip => clip.sourceNodeId))).toEqual(nodes.map(node => node.id))
+  }, 60_000)
+
   it('把备选的前 3 秒接到片尾，回执说清落在哪', async () => {
     const receipt = await edit([{ kind: 'place', items: [{ sourceId: 'node-d', sourceEndFrame: 90 }] }])
     const added = timeline().tracks.flatMap((track) => track.clips).at(-1)
