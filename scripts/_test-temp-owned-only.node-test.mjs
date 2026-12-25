@@ -29,14 +29,14 @@ function sandbox(t) {
 }
 
 /** 在假位置里跑一段脚本；脚本把结果放进 out，最后一行 JSON 打回来。脚本退出时退出钩子照常跑。 */
-function run(dirs, body) {
+function run(dirs, body, { world = true } = {}) {
   const source = [
     "import fs from 'node:fs'",
     "import os from 'node:os'",
     "import path from 'node:path'",
     `import { cleanupTestTemp, makeTempDir, registerTestTemp } from ${JSON.stringify(href('scripts/_test-temp.mjs'))}`,
-    `import { buildWalkCatalog, buildWorld, seedOldUserData } from ${JSON.stringify(href('tests/ux/_world.mjs'))}`,
-    `import { cleanupTempRoot, registerTempRoot } from ${JSON.stringify(href('tests/ux/_launchApp.mjs'))}`,
+    world ? `import { buildWalkCatalog, buildWorld, seedOldUserData } from ${JSON.stringify(href('tests/ux/_world.mjs'))}` : '',
+    world ? `import { cleanupTempRoot, registerTempRoot } from ${JSON.stringify(href('tests/ux/_launchApp.mjs'))}` : '',
     'const out = {}',
     "const attempt = (fn) => { try { fn(); return 'done' } catch (error) { return error.message } }",
     body,
@@ -100,35 +100,61 @@ test('正常的世界收尾后自己的文件夹一个不剩；一条线建二�
   assert.deepEqual(fs.readdirSync(dirs.tmp).filter((name) => name.startsWith('nomi-')), [])
 })
 
-const DANGEROUS = {
-  '根传家目录': { code: 'const target = os.homedir()', keep: 'home' },
-  '软链接指到家目录': { code: "const target = path.join(process.cwd(), 'link'); fs.symlinkSync(os.homedir(), target, 'dir')", keep: 'home' },
-  '末尾带斜杠的软链接': { code: "const link = path.join(process.cwd(), 'link'); fs.symlinkSync(os.homedir(), link, 'dir'); const target = link + path.sep", keep: 'home' },
-  '系统临时目录本身（末尾带斜杠）': { code: 'const target = os.tmpdir() + path.sep', keep: 'tmp' },
-  '系统临时目录和家目录的上级': { code: 'const target = path.dirname(os.tmpdir())', keep: 'tmp' },
-  '当前目录': { code: "const target = '.'", keep: 'work' },
-}
-
-for (const [name, { code, keep }] of Object.entries(DANGEROUS)) {
-  test(`危险的根当场报错、一个文件都不删不写：${name}`, (t) => {
-    const dirs = sandbox(t)
-    const { out, status } = run(dirs, `
-      ${code}
+// One isolated child loads the real world owners once. Every refused operation MUST leave
+// that box unchanged, including the cases reached through a link and the trailing separator.
+test('危险的根当场报错、一个文件都不删不写', async (t) => {
+  const dirs = sandbox(t)
+  const cases = [
+    ['根传家目录', dirs.home, 'home'],
+    ['系统临时目录本身（末尾带斜杠）', dirs.tmp + path.sep, 'tmp'],
+    ['系统临时目录和家目录的上级', dirs.box, 'tmp'],
+    ['当前目录', '.', 'work'],
+  ]
+  for (const type of process.platform === 'win32' ? ['dir', 'junction'] : ['dir']) {
+    const label = type === 'dir' ? '软链接' : '目录连接'
+    const link = path.join(dirs.work, type)
+    let skip
+    try {
+      fs.symlinkSync(dirs.home, link, type)
+    } catch (error) {
+      if (process.platform !== 'win32' || type !== 'dir' || error.code !== 'EPERM') throw error
+      skip = 'Windows denied the directory symlink (EPERM). The junction runs separately.'
+    }
+    if (!skip) {
+      assert.ok(fs.lstatSync(link).isSymbolicLink())
+      assert.equal(fs.realpathSync(link), fs.realpathSync(dirs.home))
+    }
+    cases.push([`${label}指到家目录`, link, 'home', skip], [`末尾带斜杠的${label}`, link + path.sep, 'home', skip])
+  }
+  const { out, status } = run(dirs, `
+    const dirs = ${JSON.stringify(dirs)}
+    for (const [actual, expected] of [[os.homedir(), dirs.home], [os.tmpdir(), dirs.tmp], [process.cwd(), dirs.work]]) {
+      if (fs.realpathSync(actual) !== fs.realpathSync(expected)) throw new Error('expected isolated directories')
+    }
+    for (const [name, target, keep, skip] of ${JSON.stringify(cases)}) {
+      if (skip) continue
       const listing = () => fs.readdirSync(target).sort().join()
       const before = listing()
-      out.register = attempt(() => registerTempRoot(target))
-      out.cleanup = attempt(() => cleanupTempRoot(target))
-      out.world = attempt(() => buildWorld({ rootDir: target, projects: [] }).cleanup())
-      out.old = attempt(() => seedOldUserData('projects/v0.24.1-readonly-open', { rootDir: target }).cleanup())
-      // 报错以后什么都没写进去（软链接那两条在当前目录里只多一个链接本身）
-      out.untouched = fs.existsSync(target) && listing() === before
-    `)
-    assert.equal(status, 0)
-    assertNeighbours(dirs[keep])
-    for (const key of ['register', 'cleanup', 'world', 'old']) assert.match(out[key], REFUSED, `${key}: ${out[key]}`)
-    assert.equal(out.untouched, true)
-  })
-}
+      const evidence = out[name] = {}
+      evidence.register = attempt(() => registerTempRoot(target))
+      evidence.cleanup = attempt(() => cleanupTempRoot(target))
+      evidence.world = attempt(() => buildWorld({ rootDir: target, projects: [] }).cleanup())
+      evidence.old = attempt(() => seedOldUserData('projects/v0.24.1-readonly-open', { rootDir: target }).cleanup())
+      evidence.untouched = fs.existsSync(target) && listing() === before
+      evidence.neighbours = ${JSON.stringify(NEIGHBOURS)}.every(file => fs.readFileSync(path.join(dirs[keep], file), 'utf8') === file)
+    }
+  `)
+  assert.equal(status, 0)
+  for (const [name, , keep, skip] of cases) {
+    await t.test(name, { skip }, () => {
+      assertNeighbours(dirs[keep])
+      const evidence = out[name]
+      for (const key of ['register', 'cleanup', 'world', 'old']) assert.match(evidence[key], REFUSED, `${key}: ${evidence[key]}`)
+      assert.equal(evidence.untouched, true)
+      assert.equal(evidence.neighbours, true)
+    })
+  }
+})
 
 test('仓库根和它的上级：删除主人拷进假仓库后，认得出自己所在的仓库', (t) => {
   const dirs = sandbox(t)
@@ -140,7 +166,7 @@ test('仓库根和它的上级：删除主人拷进假仓库后，认得出自�
     process.chdir(os.homedir())
     out.register = attempt(() => copy.registerTestTemp(${JSON.stringify(fake)}))
     out.cleanup = attempt(() => copy.cleanupTestTemp(${JSON.stringify(fake)}))
-  `)
+  `, { world: false })
   assert.ok(fs.existsSync(path.join(fake, 'scripts/_test-temp.mjs')), '假仓库被删了')
   assert.match(out.register, REFUSED)
   assert.match(out.cleanup, REFUSED)
@@ -152,7 +178,7 @@ test('登记之后当前目录换进了某个根：退出钩子跳过它、说�
     out.stuck = makeTempDir('stuck-')
     out.other = makeTempDir('other-')
     process.chdir(out.stuck)
-  `)
+  `, { world: false })
   assert.equal(fs.existsSync(out.stuck), true)
   assert.equal(fs.existsSync(out.other), false)
   assert.match(stderr, REFUSED)

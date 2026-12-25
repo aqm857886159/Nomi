@@ -1,0 +1,36 @@
+{
+  "machine": "darwin arm64 Apple M5 x10 / 24GB",
+  "commit": "24a84e0e1b",
+  "head": "24a84e0e1b7b71a3cb4df7d8349897e114e281e7",
+  "dirty": false,
+  "sourceTree": "c865b6b696ac7be08ce083469c1dbcdb5cdef1ba",
+  "date": "2026-12-22",
+  "runs": 5,
+  "results": [
+    {
+      "id": "film-sheet-6-cells",
+      "machine": "darwin arm64 Apple M5 x10 / 24GB",
+      "metrics": {
+        "response": {
+          "runs": 5,
+          "median": 708,
+          "p95": 773.2
+        }
+      },
+      "samples": {
+        "response": [
+          779.3625416755676,
+          748.3196249008179,
+          706.888750076294,
+          706.5116662979126,
+          707.9650421142578
+        ]
+      },
+      "budget": 3000,
+      "verdict": {
+        "status": "no-same-machine-baseline",
+        "note": ""
+      }
+    }
+  ]
+}

@@ -9,7 +9,8 @@ import { cleanupTestTemp, makeTempDir } from '../../scripts/_test-temp.mjs'
 //   ④ killed：渲染中 Nomi 被强行结束：重开后任务中心说「上次导出还没完成」，不转圈，再导一次就好。
 //   ⑤ deleted：渲染中素材文件被删：要么照样导出完整的成片，要么点名是哪一段，不会交一半。
 //   ⑥ disk-full：磁盘写满：说磁盘空间不够，不留半个文件；腾出空间再点一次就导出。
-//   ⑦ agent：让 Nomi 导出：做不出来时它拿到的是同一句原因，不会说「正在导出」；做得出来就真有成片，途中关掉窗口也跑完。
+//   ⑦ agent：让 Nomi 导出：做不出来时对话里那一步自己说没导成、为什么，它拿到的是同一句；做得出来就真有成片，途中关掉窗口也跑完。
+//      agent-empty：空时间轴一样说得清（英文界面）。
 //   ⑧ clip-card：从画布上的剪辑卡导出：做不出来，卡片上说的是同一句，没有英文技术前缀；换好文件再点一次就导出。
 //   ⑨ unfinished：没下载完的视频（只到了文件头、只到了前 5 秒）：点名是哪一段，不交画面定住、没声音的片子；
 //      按那句话裁到好的那一截，就导出。
@@ -32,7 +33,8 @@ import { buildWorld } from './_world.mjs'
 import { requireRealMediaAssets } from './fixtures/realMedia.mjs'
 import { uiTextWith } from './full-walk/invariants.mjs'
 import { createAgentRuntimeFixture, FIXTURE_TEXT_MODEL_LABEL, flattenRequestText } from './agent-runtime-fixture.mjs'
-import { APPROVAL_CARD, COMPOSER_INPUT, COMPOSER_SEND, INTERVENTION_CONFIRM, PREVIEW_PANEL, chooseAssistantModel, hasToolResult, recorded } from './agent-runtime-walk-support.mjs'
+import { APPROVAL_CARD, COMPOSER_INPUT, COMPOSER_SEND, INTERVENTION_CONFIRM, PREVIEW_PANEL, TOOL_ERROR, TOOL_RECEIPT, chooseAssistantModel, hasToolResult, recorded } from './agent-runtime-walk-support.mjs'
+import { uiText } from './full-walk/invariants.mjs'
 
 const { desktopT } = load('../../electron/desktopStrings.ts', import.meta.url)
 const ffmpeg = createRequire(import.meta.url)('ffmpeg-static')
@@ -398,7 +400,8 @@ try {
     detachVolume()
   }
 
-  await scene('agent', { agent: true, clips: [['video', 'video.mp4', LONG], ['image', '定妆照.png', SHORT]], files: { '定妆照.png': notAnImage } }, async ({ win, imported, fixture, jobs, left, rendering, filmEnds, shot }) => {
+  /** 打开 Nomi，叫它导出。 */
+  const nomi = async ({ win, fixture }, locale) => {
     const panel = win().locator(PREVIEW_PANEL)
     const entry = win().locator('[data-shell-topbar] [data-shell-nomi-entry][aria-pressed="false"]')
     if (await entry.count()) await clickOrFail(entry.first(), '打开 Nomi 面板')
@@ -409,13 +412,13 @@ try {
       return typeof content === 'string' ? content : JSON.stringify(content)
     }
     /** 用户说一句「导出」，Agent 先读时间轴再导出；要点头就点头。返回导出这一步交回给模型的结果。 */
-    const askToExport = async (turn, ask) => {
+    const ask = async (turn, words) => {
       const read = `read-${turn}`, start = `export-${turn}`
-      const reads = fixture.expectText({ label: `${turn}: read the timeline`, match: (body) => flattenRequestText(body).includes(ask) && !hasToolResult(body, read), reply: { type: 'tool', id: read, name: 'read_timeline', args: {} } })
+      const reads = fixture.expectText({ label: `${turn}: read the timeline`, match: (body) => flattenRequestText(body).includes(words) && !hasToolResult(body, read), reply: { type: 'tool', id: read, name: 'read_timeline', args: {} } })
       const starts = fixture.expectText({ label: `${turn}: export it`, match: (body) => hasToolResult(body, read) && !hasToolResult(body, start), reply: { type: 'hold' } })
       const ends = fixture.expectText({ label: `${turn}: the outcome returns`, match: (body) => hasToolResult(body, start), reply: { type: 'text', text: `WALK_${turn}_DONE` } })
-      await panel.locator(COMPOSER_INPUT).fill(ask)
-      await clickOrFail(panel.locator(COMPOSER_SEND), `发送：${ask}`)
+      await panel.locator(COMPOSER_INPUT).fill(words)
+      await clickOrFail(panel.locator(COMPOSER_SEND), `发送：${words}`)
       await recorded(reads.received, 'read_timeline')
       const { body } = await recorded(starts.received, 'export_video')
       starts.release({ type: 'tool', id: start, name: 'export_video', args: { expectedRevision: /"revision"\s*:\s*"([^"]+)"/.exec(resultOf(body, read))[1], resolution: '1080p' } })
@@ -427,15 +430,36 @@ try {
         return outcome
       })
       await panel.getByText(`WALK_${turn}_DONE`).first().waitFor({ timeout: stationTimeout({ operations: 2 }) })
-      return outcome
+      // 创作者不用等模型转述：对话里导出那一步自己是什么样。
+      const step = panel.locator(TOOL_RECEIPT).filter({ hasText: uiText(locale, 'agentResident.toolExport') }).last()
+      return { outcome, step: await step.getAttribute('data-status'), reasons: panel.locator(TOOL_ERROR) }
     }
-    const refused = await askToExport('one', '把片子导出来')
-    check(refused.includes(unreadable(at('0:15', '定妆照'))) && refused.includes('The export did not start') && !refused.includes('The export is running'), '做不出来：Agent 拿到的是同一句原因，不是「正在导出」', refused)
+    /** 做不出来：那一步标成没做成，红条不用点就看得见，说的和模型拿到的是同一句；点开是整句。 */
+    const refusedWith = async ({ outcome, step, reasons }, sentence) => {
+      check(outcome.startsWith(sentence) && !outcome.includes('The export is running'), '做不出来：Agent 拿到的是同一句原因，不是「正在导出」', outcome)
+      check(step === 'output-error' && await reasons.count() === 1 && await reasons.isVisible(), '做不出来：对话里那一步是没做成，不是「完成」', step)
+      await clickOrFail(reasons.getByRole('button', { name: uiText(locale, 'agentPanelV4.expand') }), '展开原因')
+      check(await reasons.locator('pre').innerText() === sentence, '做不出来：点开是整句，哪一段、为什么、怎么办', await reasons.innerText())
+    }
+    return { ask, refusedWith }
+  }
+
+  await scene('agent-empty', { agent: true, locale: 'en' }, async ({ jobs, left, shot, ...host }) => {
+    const { ask, refusedWith } = await nomi(host, 'en')
+    await refusedWith(await ask('empty', uiText('en', 'agentPanelV4.starterExport')), desktopT('export.emptyTimeline', {}, 'en'))
+    check(jobs().length === 0 && left().length === 0, '空时间轴：没建任务，没有成片', { jobs: jobs(), left: left() })
+    await shot('refused')
+  })
+
+  await scene('agent', { agent: true, clips: [['video', 'video.mp4', LONG], ['image', '定妆照.png', SHORT]], files: { '定妆照.png': notAnImage } }, async ({ win, imported, fixture, jobs, left, rendering, filmEnds, shot }) => {
+    const { ask, refusedWith } = await nomi({ win, fixture }, 'zh-CN')
+    await refusedWith(await ask('one', '把片子导出来'), unreadable(at('0:15', '定妆照')))
     check(jobs().length === 0 && left().length === 0, '做不出来：没建任务，没有成片', { jobs: jobs(), left: left() })
     await shot('refused')
     fs.copyFileSync(picture, path.join(imported, '定妆照.png'))
-    const started = await askToExport('two', '图换好了，再导一次')
-    check(started.includes('The export is running'), '换好以后：Agent 说正在导出', started)
+    const { outcome, step, reasons } = await ask('two', '图换好了，再导一次')
+    check(outcome.includes('The export is running'), '换好以后：Agent 说正在导出', outcome)
+    check(step === 'output-available' && await reasons.count() === 1, '换好以后：对话里那一步是做成了，红条只有上一次那一条', step)
     await shot('started')
     await rendering()
     await win().close()
