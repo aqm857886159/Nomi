@@ -3,6 +3,8 @@ import os from 'node:os'
 import path from 'node:path'
 import { describe, expect, it, onTestFinished } from 'vitest'
 
+import { ProjectNotOpenInWindowError } from '../capabilityCore/rendererBridge'
+import { PI_STREAM_CUT_MESSAGE } from '../shared/agentLane/laneAssistantFault'
 import { createProductionRunRepository } from './productionRunRepository'
 import { createProductionRunService } from './productionRunService'
 import { waitForProduction } from './productionRunTestHelpers'
@@ -115,6 +117,53 @@ describe('brand.promo script recovery (#161)', () => {
     disconnect()
     await run.expectScript()
     expect(attempts).toBe(2)
+  })
+
+  async function queueScriptRetry() {
+    let fail!: (error: Error) => void
+    const pending = new Promise<never>((_, reject) => { fail = reject })
+    let attempts = 0
+    const run = await promo(() => ++attempts === 1 ? pending : Promise.resolve(draft))
+    const { run: active } = run.write('gate.decide', direction)
+    const original = run.service.proposeScript(active)
+    await run.reopen()
+    expect(attempts).toBe(1)
+    return { run, active, original, fail }
+  }
+
+  it('keeps a queued retry when an overlapping planner records a retryable failure first', async () => {
+    const { run, active, original, fail } = await queueScriptRetry()
+    const overlap = createProductionRunService({
+      repository: run.repository, projectRootResolver: () => run.root,
+      requestRenderer: async () => { throw Object.assign(new Error('Busy'), { retryable: true }) },
+    })
+    await overlap.proposeScript(active)
+    expect(run.read().status).toBe('needs_attention')
+    expect(run.read().stages.find(stage => stage.stageId === 'script')).toMatchObject({ retryable: true })
+    fail(new Error('窗口已关'))
+    await original
+    await run.expectScript()
+    expect(run.calls).toEqual(['production.plan-directions', 'production.plan-script', 'production.plan-script'])
+  })
+
+  it('uses the queued reopen when the original window had another project open', async () => {
+    const { run, original, fail } = await queueScriptRetry()
+    fail(new ProjectNotOpenInWindowError('Project not open here'))
+    await original
+    await run.expectScript()
+    expect(run.calls).toEqual(['production.plan-directions', 'production.plan-script', 'production.plan-script'])
+  })
+
+  it('retries a cut stream on the next reopen without replaying the queued request', async () => {
+    const { run, original, fail } = await queueScriptRetry()
+    fail(new Error(PI_STREAM_CUT_MESSAGE))
+    await original
+    expect(run.read().status).toBe('needs_attention')
+    expect(run.read().stages.find(stage => stage.stageId === 'script')).toMatchObject({ retryable: true })
+    expect(run.calls).toEqual(['production.plan-directions', 'production.plan-script'])
+    await run.reopen()
+    await run.expectScript()
+    expect(run.calls).toEqual(['production.plan-directions', 'production.plan-script', 'production.plan-script'])
   })
 
   it('reopens a legacy failure but waits for manual resume after a permanent planning failure', async () => {

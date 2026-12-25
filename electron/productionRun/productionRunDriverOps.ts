@@ -7,12 +7,14 @@
 // 复用同一组注入依赖（requireRun / executeInternal / requestRenderer / 路径工具 / in-flight 去重集）。
 import crypto from 'node:crypto'
 
+import { ProjectNotOpenInWindowError } from '../capabilityCore/rendererBridge'
 import { desktopT } from '../i18n'
 import { adoptedGenerationShotNodeIds, buildQaRetryPlans, buildQaStageOutcome, buildQaStagePatch, type QaVerifyResponse } from './productionQaVerdict'
 import type { ProductionRunRepository } from './productionRunRepository'
 import type { ProductionRun } from './productionRunTypes'
 import { loadPlaybookStageEvidence } from '../skills/skillExecutionEvidence'
 import { logError } from '../logging/logger'
+import { laneAssistantFaultOf } from '../shared/agentLane/laneAssistantFault'
 import { isCanvasPreviewState } from '../shared/canvas/canvasMediaPreview'
 import { ExportFailedError } from '../shared/contracts/exportTypes'
 import { detectLegacyErrorKind } from '../shared/generationFailureDetect'
@@ -285,8 +287,10 @@ export function createDriverOps(deps: DriverOpsDeps): DriverOps {
     const flag = error && typeof error === 'object' && 'retryable' in error ? error.retryable : undefined
     const retryable = typeof flag === 'boolean' ? flag : parseVendorErrorFromMessage(message)?.retryable
     if (retryable === false) return 'permanent'
+    if (error instanceof ProjectNotOpenInWindowError) return 'disconnected'
     if (error instanceof Error && error.name === 'RendererUnavailableError') return 'disconnected'
     if (/窗口已关|渲染层无响应|(?:renderer|window) (?:closed|unavailable|disconnected)/i.test(message)) return 'disconnected'
+    if (laneAssistantFaultOf(message)?.kind === 'stream-cut') return 'transient'
     const kind = detectLegacyErrorKind(message)
     return retryable === true || kind === 'network' || kind === 'server' || kind === 'quota' ? 'transient' : 'permanent'
   }
@@ -356,11 +360,12 @@ export function createDriverOps(deps: DriverOpsDeps): DriverOps {
         },
       ])
     } catch (error) {
+      const request = scriptRequests.get(runId)
+      const failure = request ? scriptFailureKind(error) : 'permanent'
+      retryOnRelease = failure === 'disconnected' && request?.retryRequested === true
       const current = repository.read(projectId, runId)
       if (current?.status === 'running' && isPendingScriptAttempt(current, run)) {
         try {
-          const request = scriptRequests.get(runId)
-          const failure = request ? scriptFailureKind(error) : 'permanent'
           const retryable = failure !== 'permanent'
           const issuedAt = new Date().toISOString()
           repository.executeBatch(projectId, runId, current.revision, [
@@ -373,7 +378,6 @@ export function createDriverOps(deps: DriverOpsDeps): DriverOps {
               payload: { status: 'needs_attention', reason: 'failed' },
             },
           ])
-          retryOnRelease = failure === 'disconnected' && request?.retryRequested === true
         } catch { /* Preserve the original planning failure; the run remains inspectable. */ }
       }
       logError('production-run', 'script-planning-failed', error)
