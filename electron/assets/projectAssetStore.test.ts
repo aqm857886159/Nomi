@@ -189,13 +189,16 @@ describe("#165 video completeness", () => {
 
   it("confirms the fixture's declared and actually decoded frames independently", () => {
     expect(shot.length).toBe(134_406);
-    for (const [bytes, seconds, frames] of [[shot, 5, 150], [half, 5, 61], [sloppy, 17, 150]] as const) {
+    for (const [bytes, headerSeconds, frames] of [[shot, 5, 150], [half, 5, 61], [sloppy, 17, 150]] as const) {
+      // FFmpeg 4.x reports mvhd duration as format.duration while 5.x derives it from the sample table,
+      // so assert the v0 mvhd header directly and use ffprobe for frame counts.
+      const box = bytes.indexOf("mvhd");
+      expect(bytes.readUInt32BE(box + 20) / bytes.readUInt32BE(box + 16)).toBe(headerSeconds);
       fs.writeFileSync(source, bytes);
       const probe = spawnSync(resolveFfprobePath(), ["-v", "error", "-select_streams", "V:0", "-count_frames",
-        "-show_entries", "format=duration:stream=nb_frames,nb_read_frames", "-of", "json", source], { encoding: "utf8", timeout: 10_000 });
+        "-show_entries", "stream=nb_frames,nb_read_frames", "-of", "json", source], { encoding: "utf8", timeout: 10_000 });
       expect(probe.status).toBe(0);
-      const { streams, format } = JSON.parse(probe.stdout);
-      expect(Number(format.duration)).toBe(seconds);
+      const { streams } = JSON.parse(probe.stdout);
       expect(streams[0]).toMatchObject({ nb_frames: "150", nb_read_frames: String(frames) });
     }
   });
