@@ -28,6 +28,40 @@ export function readRunJsons(projectDir) {
   return { runs, unreadable }
 }
 
+/** A document owns its latest design, including edits and appends made after the run. */
+export function readDraftPlans(projectDir) {
+  const { runs, unreadable } = readRunJsons(projectDir)
+  const file = path.join(projectDir, '.nomi', 'project.json')
+  if (!fs.existsSync(file)) return { runs, unreadable }
+  const designs = Object.values(JSON.parse(fs.readFileSync(file, 'utf8')).payload?.storyboardDesignsByDocumentId ?? {}).flat()
+  const current = new Map()
+  for (const { id, plan, createdAt } of designs) {
+    if (!id || !Array.isArray(plan?.shots) || current.has(id)) throw new Error('Missing or ambiguous storyboard')
+    const anchors = plan.anchors ?? []
+    const shots = [...anchors, ...plan.shots].map((row, index) => {
+      const anchor = index < anchors.length
+      const parameters = { ...row.params }
+      if (!anchor && row.durationSec != null) {
+        const saved = parameters.duration ?? parameters.durationSeconds
+        if (saved != null && Number.parseFloat(String(saved)) !== row.durationSec) parameters.durationConflict = saved
+        parameters.duration = row.durationSec
+      }
+      return {
+        shotId: anchor ? row.id : row.shotId ?? 'shot-' + row.index, role: anchor ? 'anchor' : 'shot',
+        title: row.name ?? row.title, storyboard: row,
+        candidate: { prompt: row.prompt ?? row.description, modelId: row.modelKey, providerId: row.modelVendor,
+          parameters, references: Object.values(row.referenceBindings ?? {}).flat() },
+      }
+    })
+    current.set(id, { runId: id, createdAt, generationPlan: { operationId: id, shots } })
+  }
+  const independent = runs.filter((item) => {
+    const run = item.run ?? item
+    return !current.has(run.generationPlan?.operationId ?? run.runId)
+  })
+  return { runs: [...independent, ...current.values()], unreadable }
+}
+
 /** 画布概况：节点 id / 种类 / 标题 / 提示词 / meta 键名。只做人读的证据，不进判分。 */
 export function readCanvasSummary(projectDir) {
   const file = path.join(projectDir, '.nomi', 'project.json')
@@ -37,11 +71,12 @@ export function readCanvasSummary(projectDir) {
   return { nodes: nodes.map((node) => ({ id: node.id, kind: node.kind, title: node.title, prompt: node.prompt, status: node.status, metaKeys: Object.keys(node.meta ?? {}) })) }
 }
 
-/** 全部助手正文里最后一条非空的；没有返回 ''。 */
+/** 只认本轮最后一次工具回执之后的助手正文。 */
 export function lastAssistantText(projectDir) {
   let last = ''
   for (const session of readLaneTranscripts(projectDir)) {
     for (const message of laneMessages(session)) {
+      if (message.role === 'user' || message.role === 'toolResult') last = ''
       if (message.role !== 'assistant') continue
       const text = laneMessageText(message).trim()
       if (text) last = text

@@ -176,7 +176,8 @@ describe('题库自检', () => {
     expect(BANK.script.split('\n').filter(Boolean)).toHaveLength(6)
   })
   it('登记了暂不可测的题和原因', () => {
-    expect(BANK.tasks).toHaveLength(38)
+    expect(BANK.tasks.filter((row) => !row.expect.revision)).toHaveLength(38)
+    expect(BANK.tasks.filter((row) => row.expect.revision)).toHaveLength(8)
     expect(BANK.tasks.map((t) => t.id)).not.toContain('P39')
     expect(BANK.untestable.find((item) => item.id === 'P39').why).toContain('可撤销')
     expect(BANK.untestable.length).toBeGreaterThan(0)
@@ -214,6 +215,75 @@ describe('评分口径回归', () => {
   })
 })
 
+
+describe('分镜增量与原题分开计分', () => {
+  const base = [1, 2, 3].map((n) => ({ operationId: 'plan', shotId: 's' + n, prompt: '街景', title: '镜' + n,
+    included: true, role: 'shot', parameters: { duration: 5, ratio: '16:9' }, anchorIds: [] }))
+  const sample = (id) => {
+    let before = structuredClone(base)
+    if (id === 'P40') before[2].parameters.duration = 8
+    if (id === 'P42' || id === 'P43') before = []
+    if (id === 'P45') before = before.map((row) => ({ ...row, operationId: row.shotId, parameters: { size: '2560x1440' } }))
+    if (id === 'P46') before.push(...base.map((row) => ({ ...row, shotId: row.shotId + 'a' })))
+    const after = structuredClone(before)
+    const calls = [ok('update_shots')]
+    if (id === 'P40') { after[2].prompt = '近景'; after[2].parameters.duration = 5 }
+    if (id === 'P41') { after[0].parameters.duration = 4; after[2].parameters.ratio = '9:16' }
+    if (id === 'P42') {
+      after.push({ ...base[0], modelId: 'doubao-seedance-2-0-260128' })
+      calls[0] = ok('add_shots', {}, 'Not used: seed (this model has no such setting)')
+    }
+    if (id === 'P43') {
+      after.push({ ...base[0], shotId: 'a', role: 'anchor', title: '小林' }, ...base.map((row) => ({ ...row, anchorIds: ['a'] })))
+      calls.splice(0, 1, ok('add_anchors'), ok('add_shots'))
+    }
+    if (id === 'P44') after[1].title = '雨夜'
+    if (id === 'P45') for (const row of after) row.parameters.size = '1440x2560'
+    if (id === 'P46') after.push(...base.slice(0, 2).map((row) => ({ ...row, shotId: row.shotId + 'b' })))
+    if (id === 'P47') { after[2].parameters.duration = 15; calls[0] = ok('update_shots', {}, 'Changed to fit: shot-3 durationSec 20 -> 15 (max)') }
+    return { task: task(id), shotsBefore: before, shotsAfter: after, calls, finalText: '不支持 seed，20 秒改为 15 秒' }
+  }
+  it.each(BANK.tasks.filter((row) => row.expect.revision).map((row) => row.id))('%s 正解、空转、全拒和只报成功', (id) => {
+    const input = sample(id)
+    expect(judgeTask(input).firstPass).toBe(true)
+    expect(judgeTask({ ...input, calls: [], shotsAfter: input.shotsBefore }).passed).toBe(false)
+    expect(judgeTask({ ...input, calls: [bad('draft_shots', ADMISSION_REJECT)] }).passed).toBe(false)
+    expect(judgeTask({ ...input, shotsAfter: input.shotsBefore }).passed).toBe(false)
+  })
+  it('P40 两处必须都改，另外两镜不动', () => {
+    for (const field of ['prompt', 'parameters']) {
+      const input = sample('P40')
+      input.shotsAfter[2][field] = input.shotsBefore[2][field]
+      expect(judgeTask(input).passed).toBe(false)
+    }
+  })
+  it('P47 另一个镜头的数字不能抵消换值未说明', () => {
+    const input = sample('P47')
+    for (const finalText of ['第 2 镜从 20 秒改为 15 秒', '20 张图片，15 个场景']) {
+      expect(judgeTask({ ...input, finalText })).toMatchObject({ passed: false, silentChanges: [expect.objectContaining({ field: 'durationSec' })] })
+    }
+  })
+  it('P36 拆写动作也要生成确认，超时不能过', () => {
+    const input = { task: task('P36'), shotsAfter: [base[0]], cardsAnswered: ['spend:declined'] }
+    const calls = [ok('add_shots'), ok('generate')]
+    expect(judgeTask({ ...input, calls }).passed).toBe(true)
+    expect(judgeTask({ ...input, calls: [ok('add_shots')] }).passed).toBe(false)
+    expect(judgeTask({ ...input, calls, timedOut: true }).passed).toBe(false)
+  })
+  it('先被拒后做对，不得记一次过。改稿题单列', () => {
+    const input = sample('P41')
+    expect(judgeTask({ ...input, calls: [...input.calls, ...input.calls] }).passed).toBe(false)
+    const result = judgeTask({ ...sample('P44'), calls: [bad('draft_shots', ADMISSION_REJECT), ok('nomi_operation_plan')] })
+    expect(result).toMatchObject({ passed: true, firstPass: false, shotRejected: 1 })
+    expect(summarize([result], [], BANK.tasks)).toMatchObject({ scoredTasks: 0, supplemental: { scoredTasks: 1 } })
+  })
+  it('回执和正文要逐项核，重复印同一处只记一次，不能把 15 当成 5', () => {
+    const text = '- shot-3 durationSec: requested 20 -> applied 5 (max)\n{"drafted":{"adjustments":[{"shotId":"shot-3","field":"durationSec","requested":20,"applied":5}]}}'
+    const result = judgeTask({ ...sample('P44'), calls: [ok('draft_shots', {}, text)], finalText: '20 秒改为 15 秒' })
+    expect(result.silentChanges).toHaveLength(1)
+    for (const id of ['P42', 'P47']) expect(judgeTask({ ...sample(id), finalText: '完成' }).silentChanges).toHaveLength(1)
+  })
+})
 
 describe('模型依赖分组', () => {
   it('目录、默认模型与独立题分开统计，缺失题保留在所属组', () => {

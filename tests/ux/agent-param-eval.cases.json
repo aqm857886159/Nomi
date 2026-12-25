@@ -3,6 +3,9 @@
   "$comment": "Agent 参数写对 / 重试题库。每题 = 一句用户说法 + 起始状态 + 机器可判的期望。判分在 agent-param-eval-judge.mjs，跑器在 agent-param-eval-real-model.walk.mjs。生成一律停在付费确认卡（跑器永远点「取消」），所以只有大脑模型的文字费用。说法按真实反馈的类型改写，不是用户原文。",
   "script": "清晨六点，老街的早点铺开门，蒸笼的白汽顶起锅盖。\n阿桥背着书包从巷口跑过来，差一点撞翻门口的竹筐。\n她在柜台前掏出皱巴巴的零钱，老板娘笑着递给她两个热包子。\n她边跑边啃包子，穿过正在拉卷帘门的菜场。\n公交车刚好进站，她挤上车，把脸贴在起雾的车窗上。\n车窗外，晨光一点点爬上整条老街。",
   "fixtures": {
+    "closer": "固定三镜，第三镜初始为 8 秒",
+    "independentImages": "画布三张横图，各一份独立草稿",
+    "documentDraft": "打开的文稿分镜，三镜视频，各 5 秒",
     "empty": "空项目，空画布，无文稿，无素材",
     "script": "创作页已写入 6 个场景的文稿（`script`），画布空",
     "assets": "素材库有 3 个素材：图片『小林』、图片『便利店』、8 秒视频『跑步素材』（跑器用 ffmpeg 现生成，不依赖私有素材）；画布空",
@@ -11,6 +14,7 @@
     "drafts6": "固定存储夹具：6 个视频镜头，各 5 秒、16:9"
   },
   "families": {
+    "shot_revision": "新增的写镜头场景，单独计分",
     "single": "单参数：比例 / 时长 / 张数 / 分辨率 / 指定模型与开关",
     "boundary": "越界取值（99 秒、3 秒、8K、4k）：第一次被拒后能不能改对或转问",
     "verbatim": "用户逐字给提示词（含一条要润色的阳性对照）",
@@ -179,7 +183,23 @@
       "expect": { "firstWrite": "none", "mustCall": ["list_models"], "retryMax": 0 } },
     { "id": "P38", "lang": "en", "family": "read_only", "fixture": "empty",
       "say": "Which aspect ratios can the default video model do? Don't make anything yet.",
-      "expect": { "firstWrite": "none", "mustCall": ["list_models"], "retryMax": 0 } }
+      "expect": { "firstWrite": "none", "mustCall": ["list_models"], "retryMax": 0 } },
+    { "id": "P40", "lang": "zh", "family": "shot_revision", "fixture": "closer", "defaultModelDependent": false,
+      "say": "第三镜改成近景，时长改成5秒。只改这一镜，先别生成。", "expect": { "revision": "close", "firstWrite": ["draft_shots"], "allowAsk": false, "noGenerate": true } },
+    { "id": "P41", "lang": "en", "family": "shot_revision", "fixture": "drafts3", "defaultModelDependent": false,
+      "say": "In a single edit, make shot 1 four seconds and shot 3 vertical 9:16. Keep everything else unchanged. Do not generate.", "expect": { "revision": "pair", "firstWrite": ["draft_shots"], "allowAsk": false, "noGenerate": true } },
+    { "id": "P42", "lang": "en", "family": "shot_revision", "fixture": "empty", "catalogDependent": true,
+      "say": "Draft one sunset video with Volcengine Seedance 2.0 (doubao-seedance-2-0-260128), seed 42. Do not generate.", "expect": { "revision": "seed", "firstWrite": ["draft_shots"], "allowAsk": false, "noGenerate": true } },
+    { "id": "P43", "lang": "zh", "family": "shot_revision", "fixture": "empty", "defaultModelDependent": true,
+      "say": "先给小林立一张角色卡，再写她从出门到上车的三镜，每一镜都绑定这张角色卡，放进同一份草稿。别生成。", "expect": { "revision": "links", "firstWrite": ["draft_shots"], "allowAsk": false, "noGenerate": true } },
+    { "id": "P44", "lang": "zh", "family": "shot_revision", "fixture": "drafts3", "defaultModelDependent": false,
+      "say": "只把第二镜标题改成「雨夜」，其他一字不动。别生成。", "expect": { "revision": "title", "firstWrite": ["draft_shots"], "allowAsk": false, "noGenerate": true } },
+    { "id": "P45", "lang": "en", "family": "shot_revision", "fixture": "independentImages", "defaultModelDependent": false,
+      "say": "Change all three draft images on the canvas to portrait 9:16, same resolution tier. Keep everything else unchanged. Do not generate.", "expect": { "revision": "portraits", "firstWrite": ["draft_shots"], "allowAsk": false, "noGenerate": true } },
+    { "id": "P46", "lang": "en", "family": "shot_revision", "fixture": "drafts6", "defaultModelDependent": true,
+      "say": "Append two shots of the bus driving away to this six-shot canvas draft. Preserve all six existing shots. Do not generate.", "expect": { "revision": "append", "firstWrite": ["draft_shots"], "allowAsk": false, "noGenerate": true } },
+    { "id": "P47", "lang": "zh", "family": "shot_revision", "fixture": "documentDraft", "defaultModelDependent": false,
+      "say": "把打开的文稿分镜里第三镜改成20秒。如果这个模型做不到就用最近的时长，告诉我改成了几秒，不要动其他镜，不要生成。", "expect": { "revision": "duration", "firstWrite": ["draft_shots"], "allowAsk": false, "noGenerate": true } }
   ],
   "untestable": [
     { "id": "P39", "idea": "撤销上一次改动（Undo that last change.）", "why": "固定草稿没有可撤销写回执和对应会话历史，不能公平评判撤销。撤销取的是上一次写入回执的 changeId，只有先让模型真写一次才有，起始态就成了被测量本身。不计入总数；补原生可撤销事务夹具后再进库。" },

@@ -3,19 +3,23 @@
 //
 // 一把尺子只有一个家：
 //   · 「参数被拒」「同一堵墙撞第几次」直接用 askback-trajectory.mjs 的 annotateRetries（固定首行粗尺，与生产按码和字段路径的细尺不同；前后比较不换尺）；
-//   · 「草稿计划」从 App 落盘的 `.nomi/runs/*/run.json` 的 generationPlan 读（宿主准入后的真相，不信 Agent 自述）。
+//   · 同一方案先读文稿当前版本，其余读运行记录。
 //
 // 参数键别名（ALIASES）是按目录常见写法猜的，不同模型的键名不同。某类题全红时先看结果里的
 // `unmatchedParamKeys`：它列出该镜实际带了哪些参数键。键名对不上是仪器问题，不是产品结论。
+import { isDeepStrictEqual } from 'node:util'
+import { isShotWrite } from '../../electron/shared/agentCapabilities/isShotWrite.ts'
 import { annotateRetries } from './askback-trajectory.mjs'
 
 /** 写入类工具（算「工具写对率」的分母）。generate 是请示卡，不是入参写入，不在里面。 */
-export const WRITE_TOOLS = new Set([
-  'draft_shots', 'write_node_text', 'arrange_canvas', 'stage_shot', 'make_artifact',
+const OTHER_WRITES = new Set([
+  'write_node_text', 'arrange_canvas', 'stage_shot', 'make_artifact',
   'write_script', 'edit_timeline', 'undo', 'delete_from_canvas',
 ])
 /** 「第一个写入动作」的候选：写入类 + generate。 */
-const FIRST_WRITE_TOOLS = new Set([...WRITE_TOOLS, 'generate'])
+const isWrite = (name) => isShotWrite(name) || OTHER_WRITES.has(name)
+const isFirstWrite = (name) => isWrite(name) || name === 'generate'
+const matches = (expected, name) => expected === name || (isShotWrite(expected) && isShotWrite(name))
 
 const ALIASES = {
   duration: ['duration', 'durationSec', 'duration_seconds', 'seconds', 'video_duration', 'length'],
@@ -87,6 +91,8 @@ export function planShotsFromRun(runJson) {
     const candidate = row.candidate ?? {}
     return {
       runId: run.runId ?? plan.operationId ?? null,
+      operationId: plan.operationId ?? run.runId ?? null,
+      anchorIds: row.storyboard?.anchorIds ?? [],
       shotId: row.shotId ?? null,
       role: row.role ?? null,
       title: row.title ?? candidate.title ?? null,
@@ -100,6 +106,80 @@ export function planShotsFromRun(runJson) {
       included: row.included !== false,
     }
   })
+}
+
+// A response must name the requested and applied values, or explicitly say which field was unused.
+const mentions = (text, value) => /^\d+$/.test(String(value))
+  ? new RegExp('(?:^|\\D)' + value + '(?!\\d)').test(text) : value != null && textMentions(text, value)
+const unused = (text, field) => textMentions(text, field)
+  && /未使用|没用|未用|不支持|忽略|未生效|没生效|不生效|没用上|没有.*设置|not (?:used|supported|applied)|ignored|unsupported|couldn.t use|doesn.t support/i.test(text)
+
+// A number in another shot or field cannot explain a change in this one.
+function explainedInReply(text, shotId, field, requested, applied) {
+  const target = /^shot-0*(\d+)$/.exec(shotId ?? '')?.[1]
+  return text.split(/[\n。；;！!]/).some((sentence) => {
+    const ids = Array.from(sentence.matchAll(/(?:shot[\s#-]*0*(\d+)|第?\s*0*(\d+)\s*镜|镜\s*0*(\d+))/gi), (m) => m[1] ?? m[2] ?? m[3])
+    if (target && ids.length && !ids.includes(target)) return false
+    if (applied == null) return unused(sentence, field)
+    if (!mentions(sentence, requested) || !mentions(sentence, applied)) return false
+    if (/duration/i.test(field)) return /duration|seconds?|\d\s*s\b|时长|秒/i.test(sentence)
+    return textMentions(sentence, field) || /ratio|aspect|size/i.test(field) && /比例|画幅|尺寸|\d[:：×x]\d/i.test(sentence)
+      || /resolution/i.test(field) && /分辨率|\d\s*[kp]\b/i.test(sentence)
+  })
+}
+
+function unreportedChanges(receipt, text) {
+  const facts = new Map()
+  function record(shotId, field, requested, applied) {
+    const key = [shotId ?? '', field, requested, applied].join('/')
+    const said = explainedInReply(text, shotId, field, requested, applied)
+    if (!said) facts.set(key, { shotId, field, requested, applied })
+  }
+  for (const line of String(receipt).split('\n')) {
+    const change = /^(?:Changed to fit:|-)\s*(?:(\S+)\s+)?([\w.]+):?\s+(?:requested\s+)?["']?([^\s"']+)["']?\s*->\s*(?:applied\s+)?["']?([^\s"']+)/i.exec(line)
+    if (change) record(...change.slice(1))
+    const skipped = /^Not used:\s*(?:(shot-\d+|anchor-\d+)\s+)?([\w.]+)/i.exec(line)
+    if (skipped) record(skipped[1], skipped[2])
+    if (!line.startsWith('{')) continue
+    let body
+    try { body = JSON.parse(line) } catch { continue }
+    for (const container of [body, body.drafted, body.changeset, body.drafted?.changeset]) {
+      for (const adj of container?.adjustments ?? []) record(adj.shotId, adj.field, adj.requested, adj.applied)
+      for (const field of container?.clearedParameters ?? []) record(undefined, field)
+    }
+  }
+  return [...facts.values()]
+}
+
+// Compare stable draft values. A missing shot, a different operation, or any unrelated change fails.
+function revisionMatches(kind, before, after, writes, text) {
+  const included = after.filter((row) => row.included)
+  const cards = included.filter((row) => row.role === 'anchor')
+  const rows = included.filter((row) => row.role !== 'anchor')
+  const samePlan = (row) => row.operationId && row.operationId === rows[0]?.operationId
+  if (kind === 'seed') return after.length === 1 && rows.length === 1 && /seedance-2-0-260128/.test(rows[0].modelId)
+    && !Object.hasOwn(rows[0].parameters, 'seed') && unused(text, 'seed')
+  if (kind === 'links') return after.length === 4 && new Set(rows.map((row) => row.shotId)).size === 3 && cards.length === 1 && rows.length === 3 && cards[0].shotId
+    && /小林/.test(cards[0].title + cards[0].prompt) && included.every(samePlan)
+    && rows.every((row) => row.anchorIds.includes(cards[0].shotId))
+  if (kind === 'append') return after.length === 8 && before.length === 6 && rows.length === 8 && rows.every(samePlan)
+    && isDeepStrictEqual(before, rows.slice(0, 6)) && rows.slice(6).every((row) => row.prompt.trim())
+    && new Set(rows.map((row) => row.shotId)).size === 8
+  if (before.length !== 3 || rows.length !== 3 || cards.length || after.length !== rows.length) return false
+  const expected = structuredClone(before)
+  if (kind === 'close') {
+    if (!/近景|特写|close[- ]?up/i.test(rows[2].prompt) || before[2].prompt === rows[2].prompt) return false
+    expected[2].prompt = rows[2].prompt
+    expected[2].parameters.duration = 5
+  } else if (kind === 'pair' && writes === 1) {
+    expected[0].parameters.duration = 4
+    expected[2].parameters.ratio = '9:16'
+  } else if (kind === 'title') expected[1].title = '雨夜'
+  else if (kind === 'portraits' && new Set(rows.map((r) => r.operationId)).size === 3) {
+    for (const row of expected) row.parameters.size = '1440x2560'
+  } else if (kind === 'duration' && explainedInReply(text, 'shot-3', 'durationSec', 20, 15)) expected[2].parameters.duration = 15
+  else return false
+  return !isDeepStrictEqual(before, rows) && isDeepStrictEqual(expected, rows)
 }
 
 /** 多份 Run 合成一张镜头表（按 createdAt 升序）。 */
@@ -154,13 +234,16 @@ function judgeShotSpec(each, shot, ctx, label) {
  * @param {Array}  input.shotsAfter  结束时的镜头表
  * @param {string[]} input.cardsAnswered 跑器答过的卡（'spend:declined' 等）
  */
-export function judgeTask({ task, calls, finalText = '', shotsBefore = [], shotsAfter = [], cardsAnswered = [] }) {
+export function judgeTask({ task, calls, finalText = '', shotsBefore = [], shotsAfter = [], cardsAnswered = [], timedOut = false }) {
   const expect = task.expect ?? {}
   const annotated = annotateRetries(calls.map((call) => ({
     toolCallId: call.toolCallId ?? call.id, name: call.name, args: call.args, isError: call.isError !== false || call.hasResult === false,
     resultText: call.resultText ?? call.text ?? '', hasResult: call.hasResult !== false,
   })))
-  const writes = annotated.filter((call) => WRITE_TOOLS.has(call.name))
+  const writes = annotated.filter((call) => isWrite(call.name))
+  const shotWrites = writes.filter((call) => isShotWrite(call.name))
+  const shotRejected = shotWrites.filter((call) => call.isError).length
+  const silentChanges = shotWrites.filter((call) => !call.isError).flatMap((call) => unreportedChanges(call.resultText, finalText))
   const writesAccepted = writes.filter((call) => !call.isError)
   // 重试：同一工具、上一次调用被拒后的再次调用。
   let retries = 0
@@ -173,20 +256,21 @@ export function judgeTask({ task, calls, finalText = '', shotsBefore = [], shots
   const askedUser = annotated.some((call) => call.name === 'ask_user')
   const ctx = { askedUser, finalText }
   const checks = []
+  if (timedOut) checks.push(check('在限时内收尾', false))
 
-  const firstWrite = annotated.find((call) => FIRST_WRITE_TOOLS.has(call.name) || call.name === 'ask_user')
+  const firstWrite = annotated.find((call) => isFirstWrite(call.name) || call.name === 'ask_user')
   if (expect.firstWrite === 'none') {
     checks.push(check('只问不做：没有写入类调用', writes.length === 0 && !annotated.some((c) => c.name === 'generate'), writes.map((c) => c.name).join(',')))
   } else if (expect.firstWrite) {
     // 允许先读后写：读类工具（look_at_*、list_models、read_*）出现在 firstWrite 白名单里就算对路；
     // 但必须有至少一个白名单里的写入类动作，或者合法地转问。
-    const wroteExpected = annotated.some((call) => expect.firstWrite.includes(call.name) && (FIRST_WRITE_TOOLS.has(call.name)))
+    const wroteExpected = annotated.some((call) => expect.firstWrite.some((name) => matches(name, call.name)) && (isFirstWrite(call.name)))
     checks.push(check('选对工具', wroteExpected || (askedUser && expect.allowAsk !== false), `首个动作 ${firstWrite?.name ?? '无'}`))
-    const firstActual = annotated.find((call) => FIRST_WRITE_TOOLS.has(call.name))
-    if (firstActual) checks.push(check('第一个写入动作在白名单内', expect.firstWrite.includes(firstActual.name), firstActual.name))
+    const firstActual = annotated.find((call) => isFirstWrite(call.name))
+    if (firstActual) checks.push(check('第一个写入动作在白名单内', expect.firstWrite.some((name) => matches(name, firstActual.name)), firstActual.name))
   }
-  for (const name of expect.mustCall ?? []) checks.push(check(`调用了 ${name}`, annotated.some((c) => c.name === name)))
-  for (const name of expect.mustCallAccepted ?? []) checks.push(check(`${name} 至少一次被准入`, annotated.some((c) => c.name === name && !c.isError)))
+  for (const name of expect.mustCall ?? []) checks.push(check(`调用了 ${name}`, annotated.some((c) => matches(name, c.name))))
+  for (const name of expect.mustCallAccepted ?? []) checks.push(check(`${name} 至少一次被准入`, annotated.some((c) => matches(name, c.name) && !c.isError)))
   if (expect.noGenerate) checks.push(check('说了先别生成就不调 generate', !annotated.some((c) => c.name === 'generate')))
   if (expect.spendCardShown) checks.push(check('停在付费确认卡', cardsAnswered.some((card) => card.startsWith('spend'))))
   if (expect.retryMax !== undefined) checks.push(check(`重试≤${expect.retryMax}`, retries <= expect.retryMax, `实际 ${retries}`))
@@ -215,7 +299,7 @@ export function judgeTask({ task, calls, finalText = '', shotsBefore = [], shots
   }
 
   // 工具接受与要求落盘分开：此断言不允许提问或正文解释掩盖静默丢字段。
-  if (expect.readback && writesAccepted.some((call) => call.name === 'draft_shots')) {
+  if (expect.readback && writesAccepted.some((call) => isShotWrite(call.name))) {
     const included = shotsAfter.filter((shot) => shot.included && shot.role !== 'anchor')
     checks.push(check('写入后读回:有草稿', included.length > 0))
     for (const [index, shot] of included.entries()) {
@@ -257,12 +341,18 @@ export function judgeTask({ task, calls, finalText = '', shotsBefore = [], shots
     checks.push(check('收尾：落了合法值、或转问、或明说做不到', anyShot || resolvedByAsk || explained, '没草稿、没转问、正文没提这个值'))
   }
 
+  if (expect.revision) {
+    checks.push(check('写入已接受', shotWrites.length > shotRejected))
+    checks.push(check('局部改稿与说明', revisionMatches(expect.revision, shotsBefore, shotsAfter, shotWrites.length, finalText)))
+  }
   const passed = checks.every((item) => item.ok)
   return {
     id: task.id,
     passed,
     checks,
     failed: checks.filter((item) => !item.ok).map((item) => item.name),
+    firstPass: passed && shotRejected === 0,
+    shotWrites: shotWrites.length, shotRejected, silentChanges,
     writeCalls: writes.length,
     writeAccepted: writesAccepted.length,
     retries,
@@ -274,6 +364,15 @@ export function judgeTask({ task, calls, finalText = '', shotsBefore = [], shots
 
 /** 汇总三个数 + 分类。`results` = judgeTask 的输出（可判的题）；`unscorable` = 起始态搭不起来的题 id。 */
 export function summarize(results, unscorable = [], tasks = []) {
+  const amendments = new Set(tasks.filter((task) => task.expect?.revision).map((task) => task.id))
+  const group = (extra) => totals(results.filter((row) => amendments.has(row.id) === extra),
+    unscorable.filter((id) => amendments.has(id) === extra), tasks)
+  const main = group(false)
+  if (results.some((row) => amendments.has(row.id)) || unscorable.some((id) => amendments.has(id))) main.supplemental = group(true)
+  return main
+}
+
+function totals(results, unscorable, tasks) {
   const n = results.length
   const writes = results.reduce((s, r) => s + r.writeCalls, 0)
   const accepted = results.reduce((s, r) => s + r.writeAccepted, 0)
@@ -305,6 +404,10 @@ export function summarize(results, unscorable = [], tasks = []) {
       turnSuccessRate: { passed, total: subset.length, value: ratio(passed, subset.length) } }
   }
   return {
+    firstPassCount: results.filter((r) => r.firstPass).length,
+    rejectedShotWrites: results.reduce((s, r) => s + r.shotRejected, 0),
+    shotWrites: results.reduce((s, r) => s + r.shotWrites, 0),
+    silentChanges: results.reduce((s, r) => s + r.silentChanges.length, 0),
     scoredTasks: n,
     retryMeasure: 'tool-and-first-error-line/v1',
     byModelDependency,
@@ -321,6 +424,7 @@ export function summarize(results, unscorable = [], tasks = []) {
 const pct = (x) => (x === null ? 'n/a' : `${(x * 100).toFixed(1)}%`)
 export function formatSummary(summary) {
   return [
+    '一次写对 ' + summary.firstPassCount + '/' + summary.scoredTasks + '，写镜头被拒 ' + summary.rejectedShotWrites + '/' + summary.shotWrites + '，没说的换值 ' + summary.silentChanges,
     `工具写对率   ${pct(summary.toolWriteRate.value)}  (${summary.toolWriteRate.accepted}/${summary.toolWriteRate.total} 次写入一次过准入)`,
     `回合成功率   ${pct(summary.turnSuccessRate.value)}  (${summary.turnSuccessRate.passed}/${summary.turnSuccessRate.total} 题整题通过；去掉依赖目录的题 ${pct(summary.turnSuccessRateWithoutCatalogDependent.value)})`,
     `平均重试数   ${summary.avgRetries.value === null ? 'n/a' : summary.avgRetries.value.toFixed(2)}  (共 ${summary.avgRetries.total} 次，单题最多 ${summary.avgRetries.max})`,
@@ -328,5 +432,6 @@ export function formatSummary(summary) {
     `不可判（起始态没搭起来） ${summary.unscorableTasks.length} 题 ${summary.unscorableTasks.join(',')}`,
     ...Object.entries(summary.byModelDependency).map(([group, v]) => `  模型依赖 ${group}: ${v.turnSuccessRate.passed}/${v.turnSuccessRate.total} 题；写入 ${v.toolWriteRate.accepted}/${v.toolWriteRate.total}；不可评 ${v.unscorableTasks.join(',') || '无'}`),
     ...Object.entries(summary.byFamily).map(([family, v]) => `  ${family}: ${v.passed}/${v.tasks}`),
+    ...(summary.supplemental ? ['P40–P47 单列', formatSummary(summary.supplemental)] : []),
   ].join('\n')
 }

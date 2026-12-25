@@ -46,10 +46,11 @@ import { readAlignedCalls } from './askback-trajectory.mjs'
 import { createAgentRuntimeFixture, FIXTURE_TEXT_MODEL, FIXTURE_VENDOR, measuredFixtureUsage, sendReply } from './agent-runtime-fixture.mjs'
 import { draftFixture, seedDraftFixture } from './agent-param-eval-fixtures.mjs'
 import { createCardDriver } from './agent-param-eval-cards.mjs'
-import { lastAssistantText, taskTrajectory, readCanvasSummary, readRunJsons } from './agent-param-eval-collect.mjs'
+import { openStoryboardEditor } from './_creationResourceTree.mjs'
+import { readDraftPlans, lastAssistantText, taskTrajectory, readCanvasSummary, readRunJsons } from './agent-param-eval-collect.mjs'
 import { formatSummary, judgeTask, planShotsFromRuns, summarize } from './agent-param-eval-judge.mjs'
 import {
-  CANVAS_PANEL, COMPOSER_INPUT, COMPOSER_MODEL, COMPOSER_SEND, DOCUMENT, MODEL_POPOVER, createRuntimeWalk, expandResidentPanel,
+  STORYBOARD_PANEL, CANVAS_PANEL, COMPOSER_INPUT, COMPOSER_MODEL, COMPOSER_SEND, DOCUMENT, MODEL_POPOVER, createRuntimeWalk, expandResidentPanel,
 } from './agent-runtime-walk-support.mjs'
 import { leaveProjectIfOpen, newProjectEntry, openRailDrawer, switchWorkspace } from './_shell.mjs'
 
@@ -122,7 +123,7 @@ function probeReply(body) {
   const lastUser = body.messages.findLastIndex((message) => message.role === 'user')
   const sawCanvas = body.messages.slice(lastUser + 1).some((message) => message.role === 'tool')
   return sawCanvas ? { type: 'text', text: 'Harness test stage reached.' }
-    : { type: 'tool', id: 'param-dry-canvas', name: 'look_at_canvas', args: {} }
+    : { type: 'tool', id: 'param-dry-canvas', name: trial.probe, args: {} }
 }
 /** 当前这一题的账；转发层只认这一个对象，每题开头清零。 */
 const trial = {}
@@ -167,17 +168,18 @@ try {
   /** 回到项目库，开一个全新的空白项目，返回它的目录（用「新出现的目录」认，不靠位置）。 */
   async function openFreshProject(task) {
     await leaveProjectIfOpen(win, 'back to library before a fresh project')
-    if (task.fixture.startsWith('drafts')) {
+    if (task.fixture.startsWith('drafts') || ['closer', 'documentDraft', 'independentImages'].includes(task.fixture)) {
       // 复用 project-save-draft-contract 的原生建项入口；新项目从未挂载，不会有退出保存覆盖夹具。
-      const { nodes } = draftFixture(Number(task.fixture.slice(6)))
-      const record = await win.evaluate(({ id, nodes }) => window.nomiDesktop.projects.create({
+      const size = task.fixture.startsWith('drafts') ? Number(task.fixture.slice(6)) : task.fixture
+      const { nodes, payload } = draftFixture(size)
+      const record = await win.evaluate(({ id, nodes, payload }) => window.nomiDesktop.projects.create({
         name: `Parameter fixture ${id}`, version: 2,
-        payload: { workbenchDocument: null, timeline: null,
+        payload: { workbenchDocument: null, timeline: null, ...payload,
           generationCanvas: { nodes, edges: [], groups: [], selectedNodeIds: [] } },
-      }), { id: task.id, nodes })
+      }), { id: task.id, nodes, payload })
       const projectDir = await win.evaluate((id) => window.nomiDesktop.projects.read(id).lastKnownRootPath, record.id)
       if (!projectDir || !path.resolve(projectDir).startsWith(path.resolve(iso.projectsDir) + path.sep)) throw new Error('Fixture project is outside isolation')
-      const seeded = seedDraftFixture(projectDir, Number(task.fixture.slice(6)))
+      const seeded = seedDraftFixture(projectDir, size)
       await win.reload()
       await win.locator(`[data-project-card="true"][data-project-id="${record.id}"]`).click({ timeout: stationTimeout({ operations: 2 }) })
       return { projectDir, seeded }
@@ -230,10 +232,10 @@ try {
     return (await doc.innerText()).includes('阿桥')
   }
 
-  async function pickModel() {
+  async function pickModel(panel) {
     await expandResidentPanel(win)
-    await win.locator(`${CANVAS_PANEL} ${COMPOSER_MODEL}`).click({ timeout: stationTimeout({ operations: 2 }) })
-    const popover = win.locator(`${CANVAS_PANEL} ${MODEL_POPOVER}`)
+    await win.locator(`${panel} ${COMPOSER_MODEL}`).click({ timeout: stationTimeout({ operations: 2 }) })
+    const popover = win.locator(`${panel} ${MODEL_POPOVER}`)
     const value = `${encodeURIComponent(vendorKey)}/${encodeURIComponent(modelKey)}`
     const option = popover.locator(`[role="option"][data-v4-model-option="${value}"]`)
     await expect(option).toHaveCount(1, { timeout: stationTimeout({ operations: 2 }) }).catch(() => {
@@ -243,22 +245,23 @@ try {
     await win.waitForTimeout(800)
   }
 
-  const cards = createCardDriver({ win, panel: CANVAS_PANEL, outputDir })
+
 
   /** 在生成面板发一句话并答卡直到回合走完。 */
-  async function say(text, label, task, projectDir) {
+  async function say(text, label, task, projectDir, panel) {
+    const cards = createCardDriver({ win, panel, outputDir })
     const blocked = await cards.ensureComposerUsable()
     if (blocked === -1) throw new Error('这一句发出前 composer 就不可用（连按 Esc 也没解除）——仪器故障，不是产品结论')
-    const input = win.locator(`${CANVAS_PANEL} ${COMPOSER_INPUT}`)
+    const input = win.locator(`${panel} ${COMPOSER_INPUT}`)
     await input.waitFor({ state: 'visible', timeout: stationTimeout({ operations: 2 }) })
     await input.fill(text)
-    await win.locator(`${CANVAS_PANEL} ${COMPOSER_SEND}`).click({ timeout: stationTimeout({ operations: 2 }) })
+    await win.locator(`${panel} ${COMPOSER_SEND}`).click({ timeout: stationTimeout({ operations: 2 }) })
     const turn = await cards.driveTurn(label, { task, pendingTool: () => readAlignedCalls(projectDir).findLast((call) => !call.hasResult)?.name })
     await win.waitForTimeout(POLL_MS)
     return turn
   }
 
-  const shotsOf = (projectDir) => planShotsFromRuns(readRunJsons(projectDir).runs)
+  const shotsOf = (projectDir) => planShotsFromRuns(readDraftPlans(projectDir).runs)
 
   for (const task of TASKS) {
     const row = { id: task.id, lang: task.lang, family: task.family, fixture: task.fixture, say: task.say }
@@ -279,25 +282,48 @@ try {
         row.scriptTyped = await writeScript()
         if (!row.scriptTyped) throw Object.assign(new Error('文稿没敲进编辑器'), { setup: true })
       }
-      await switchWorkspace(win, 'generation', '切到生成区')
+      const panel = seeded?.designId ? STORYBOARD_PANEL : CANVAS_PANEL
+      trial.probe = seeded?.designId ? 'read_script' : 'look_at_canvas'
+      if (seeded?.designId) {
+        await switchWorkspace(win, 'creation', '打开文稿分镜')
+        await openStoryboardEditor(win, seeded.designId)
+        await win.locator('[data-storyboard-editor="true"] [data-storyboard-row="3"]').first().waitFor({ state: 'visible' })
+      } else await switchWorkspace(win, 'generation', '切到生成区')
       await win.waitForTimeout(POLL_MS)
       const shotsBefore = shotsOf(projectDir).filter((shot) => shot.included && shot.role !== 'anchor')
       const preludeCalls = 0
       row.fixtureShots = shotsBefore.length
-      if (seeded && shotsBefore.length !== seeded.nodeIds.length) {
+      if (task.fixture === 'independentImages') {
+        const { payload } = JSON.parse(fs.readFileSync(path.join(projectDir, '.nomi/project.json'), 'utf8'))
+        const nodes = payload.generationCanvas.nodes
+        if (nodes.length !== 3 || new Set(seeded.runIds).size !== 3 || !seeded.nodeIds.every((id, index) =>
+          nodes.some((node) => node.id === id && node.kind === 'image' && node.meta?.size === '2560x1440'
+            && node.meta.productionRunId === seeded.runIds[index]))) {
+          throw Object.assign(new Error('三份图片草稿与画布绑定不一致'), { setup: true })
+        }
+      }
+      if (seeded?.designId && (shotsBefore[2]?.operationId !== seeded.designId || shotsBefore[2].parameters.duration !== 5)) {
+        throw Object.assign(new Error('文稿缺少第三镜或初始时长有误'), { setup: true })
+      }
+      if (seeded && shotsBefore.length !== seeded.count) {
         throw Object.assign(new Error('固定草稿夹具读回数量不符'), { setup: true })
       }
-      await pickModel()
+      await pickModel(panel)
       // ── 被测的那句话 ──
       relay?.start()
-      const turn = await say(task.say, task.id, task, projectDir)
+      const turn = await say(task.say, task.id, task, projectDir, panel)
       relay?.stop()
       if (DRY_RUN || REHEARSAL) {
-        const probe = readAlignedCalls(projectDir).find((call) => call.name === 'look_at_canvas' && call.hasResult && !call.isError)
+        const probe = readAlignedCalls(projectDir).find((call) => call.name === trial.probe && call.hasResult && !call.isError)
         row.testStageEntered = Boolean(probe)
         row.dryRunOk = !turn.timedOut && Boolean(probe)
-          && (!seeded || probe.resultText.includes(seeded.runId))
+          && (seeded?.designId ? probe.resultText.includes('清晨的街角') : (seeded?.runIds ?? []).every((id) => probe.resultText.includes(id)))
           && (seeded?.nodeIds ?? []).every((id) => probe.resultText.includes(id))
+        if (row.dryRunOk && task.fixture === 'independentImages') {
+          const lines = probe.resultText.split('\n')
+          row.dryRunOk = seeded.nodeIds.every((id, index) =>
+            lines.some((line) => line.includes(id + ' | image') && line.includes(seeded.runIds[index])))
+        }
         if (!row.dryRunOk) throw new Error('假模型没有读到测试段的完整起始态')
       }
       row.cardsAnswered = turn.cardsAnswered
@@ -305,7 +331,7 @@ try {
       const finalText = lastAssistantText(projectDir)
       const calls = readAlignedCalls(projectDir).slice(preludeCalls)
       const shotsAfter = shotsOf(projectDir)
-      const judged = judgeTask({ task, calls, finalText, shotsBefore, shotsAfter, cardsAnswered: turn.cardsAnswered })
+      const judged = judgeTask({ task, calls, finalText, shotsBefore, shotsAfter, cardsAnswered: turn.cardsAnswered, timedOut: turn.timedOut })
       results.push(judged)
       row.judged = judged
       row.ms = Date.now() - started
