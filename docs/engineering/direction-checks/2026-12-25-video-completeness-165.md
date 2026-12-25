@@ -79,7 +79,7 @@ L1 [ffprobe 源码](https://ffmpeg.org/doxygen/6.1/ffprobe_8c_source.html#l03194
 
 最早漏在 `videoImportNormalize.integration.test.ts`，只在本地导入注入失败，跨项目只测了素材目录里的成功复制。`projectAssetStore.ts` 逐个复制绕开了 `commitUpload`，事后删除无法区分复用与新建，限制目录又会拒绝 `ensurePlayableAsset` 记录的工作区原片。两份文件先暂存，再由同一提交点决定复用、回滚和通知。代价是提交前需要容纳两份快照。
 
-2027-01-08 复查复制和发布失败、工作区自愈、路径逃逸与已有原片复用。另用 `videoCompletenessDoors.test.mjs` 比对完整门表，替换 `core.ts` 的 `warning` 必须失败。任一孤件、误删、越界或漏检即重开。
+2027-01-08 复查复制和发布失败、工作区自愈、路径逃逸与已有原片复用。去掉 `core.ts` 回执里的 `warning`，`mcpImportRejection.test.ts` 必须失败；谁能写、谁能用看 `asset.generated-media-decode.json`。合入后的门表是当时的记录，不再拿它比后来的代码。任一孤件、误删、越界或漏检即重开。
 
 ## REV-TRUNCATED-VIDEO-165-04 · P2-1
 
