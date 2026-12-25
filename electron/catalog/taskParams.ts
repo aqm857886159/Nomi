@@ -8,7 +8,7 @@ import { assertDeclaredCapabilityForTask } from "../shared/modelAvailability";
 import { firstString, isJsonRecord, type JsonRecord } from "../jsonUtils";
 import { builtInSizeIsRatioSemantic, resolveModelArchetype, type ArchetypeVariantRequest } from "../shared/modelArchetypes";
 import { referenceInputParams } from "./archetypeInput";
-import { declaredModeParams, effectiveModeParams, modeWhenUnrecorded } from "../shared/modelArchetypes/modeParams";
+import { declaredModeParams, effectiveModeParams, explicitModeIdFromFixedParams, modeWhenUnrecorded } from "../shared/modelArchetypes/modeParams";
 import { resolveArchetypeVariant } from "../shared/modelArchetypes/variantResolution";
 import { bodyReferencedParamKeys } from "./paramTranslate";
 import { assertReferenceCapacity, referenceUrlCount, type ReferenceFamily } from "./referenceReachability";
@@ -19,7 +19,8 @@ import { chatImageParts, jsonImageEditInput } from "./referenceCarrierShapes";
 import type { ParameterReferenceSelection } from "./parameterReferenceContract";
 import { resolveWireModel, WIRE_MODEL_PARAM } from "../shared/modelArchetypes/wireModelIdentity";
 import { serializeReferenceParams } from "./outboundReferenceUrl";
-import { referenceValueCount, slotsOmittedByExcludes, validateModeConstraints, type ModeInputEvidence, type ReferenceCounts } from "../shared/videoCapabilities/crossFieldConstraints";
+import { referenceValueCount, slotsOmittedByExcludes, validateModeConstraints, variantAllowsMode, type ModeInputEvidence, type ReferenceCounts } from "../shared/videoCapabilities/crossFieldConstraints";
+import { modeTransportFor } from "../shared/videoCapabilities/modeTransport";
 import type { ArchetypeMode, ArchetypeReferenceSlotKind, ModelArchetype } from "../shared/modelArchetypes/types";
 import { declarationForMode } from "../shared/generationLowering/declarationForMode";
 import { SLOT_ACCEPTS } from "../shared/modelArchetypes/anchorPolicy";
@@ -143,16 +144,37 @@ export function applyHeadlessParamDefaults(
   const archetypeId = typeof declaredArchetype === "string" && declaredArchetype ? declaredArchetype : undefined;
   // 档案按请求里记着的那一档收窄（入口给的就是收窄好的；方式、管辖键、输入核对都读这一份）。
   const variant = (every: ModelArchetype) => variantFromRequestExtras(every, extras, selected.modelKey);
-  const archetype = selected.modeId || archetypeId ? resolveModelArchetype({
+  const declaredArchetypeForMode = selected.modeId || archetypeId ? resolveModelArchetype({
     modelKey: selected.modelKey, modelAlias: selected.modelAlias, vendorKey, meta: selected.modelMeta,
   }, { variant }) : null;
-  // 方式：请求里记着的为准；没有记录的只在目录行自己声明了档案时按主方式补（自建中转按模型名认出的档案不在这里补，老报文被升级测试钉住）。
+  // 认档案与声明门同一个入口（按模型名也认）：变体模式限制即使在缺 modeId 且缺目录 archetypeId 时也必须生效。
+  const wireArchetype = declaredArchetypeForMode ?? resolveModelArchetype({
+    modelKey: selected.modelKey, modelAlias: selected.modelAlias, vendorKey, meta: selected.modelMeta,
+  }, { variant });
+  // 方式：请求里记着的为准；若当前变体限制了 allowedModeIds，显式禁用方式（含缺 modeId 但带了专属 fixedParams，如 generation_type="reference"）
+  // 必须在 modeWhenUnrecorded / 传输方式回落前直接拒发（否则 veo3.1-quality+reference 会静默落成 frame，veo3.1-lite 图片请求会静默落成文生）。
+  const resolvedVariant = wireArchetype ? resolveArchetypeVariant(wireArchetype, variant(wireArchetype)) : null;
+  const variantIsModeRestricted = Boolean(resolvedVariant?.allowedModeIds);
+  const archetype = declaredArchetypeForMode ?? (variantIsModeRestricted ? wireArchetype : null);
+  const explicitModeId = selected.modeId ?? (archetype && variantIsModeRestricted ? explicitModeIdFromFixedParams(archetype, extras) : undefined);
+  if (archetype && explicitModeId && !variantAllowsMode(resolvedVariant, explicitModeId)) {
+    throw new ModeRouteMissingError(
+      `Mode "${explicitModeId}" is not supported by variant "${resolvedVariant?.modelKey ?? resolvedVariant?.id ?? selected.modelKey}".`,
+    );
+  }
   const mode = archetype
-    ? findArchetypeMode(archetype, selected.modeId)
-      ?? (archetypeId ? modeWhenUnrecorded(archetype, taskKind, vendorKey) : undefined)
+    ? findArchetypeMode(archetype, explicitModeId)
+      ?? (variantIsModeRestricted
+        ? archetype.modes.find((candidate) => modeTransportFor(candidate, archetype, vendorKey) === taskKind)
+        : (archetypeId ? modeWhenUnrecorded(archetype, taskKind, vendorKey) : undefined))
     : undefined;
+  if (archetype && variantIsModeRestricted && (!mode || modeTransportFor(mode, archetype, vendorKey) !== taskKind)) {
+    throw new ModeRouteMissingError(
+      `Task kind "${taskKind}" is not supported by variant "${resolvedVariant?.modelKey ?? resolvedVariant?.id ?? selected.modelKey}".`,
+    );
+  }
   const modeSelection = archetype && mode
-    ? { archetype, modeId: mode.id, variantId: resolveArchetypeVariant(archetype, variant(archetype))?.id }
+    ? { archetype, modeId: mode.id, variantId: resolvedVariant?.id }
     : null;
   // extras.size 是比例形（调用方 aspect_ratio 铺来的）、但本模式的 size 是像素语义 → 剥掉，让档案像素默认接管。
   // 只针对「比例形的 caller size」，UI 路自己填的真实像素 size 不受影响（它不匹配 RATIO_VALUE_RE）。
@@ -162,10 +184,7 @@ export function applyHeadlessParamDefaults(
     : extras;
   const owned = modeSelection ? effectiveModeParams({ ...modeSelection, stored: guarded ?? {} }).params : guarded;
   // 出口编码：门里的参数值是内部类型（RunningHub 时长 12），这里按档案声明的报文写法编回去（"12"）。放在补供应商操作默认值
-  // 之前——那些默认本来就是报文写法，一个字节都不动。认档案与声明门同一个入口（按模型名也认）；方式不知道就看全部方式。
-  const wireArchetype = archetype ?? resolveModelArchetype({
-    modelKey: selected.modelKey, modelAlias: selected.modelAlias, vendorKey, meta: selected.modelMeta,
-  }, { variant });
+  // 之前——那些默认本来就是报文写法，一个字节都不动。方式不知道就看全部方式。
   // 图层分离：① 自定义调用脚本只返回裸媒体地址、带不回图层坐标与顺序，在付费前直接拒发；
   // ② 按 mapping body 发、而这份 body 不读开关键 = 发出去只是一次普通改图（花了钱只拿回一张图）→ 发送前拒。
   assertLayerSplitNotScriptRouted(mode, route);

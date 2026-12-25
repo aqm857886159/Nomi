@@ -63,7 +63,7 @@ const CASES: Case[] = [
   { name: '开头剪短', does: [trim('b', 'left', 30)], says: ['「近景」开头收紧 1.00 秒'], lands: 270, marks: [270] },
   { name: '开头剪短，后面跟着合拢', does: [trim('b', 'left', 30, true)], says: ['「近景」开头收紧 1.00 秒，后面往前合拢', '顺带挪了 1 段 · 2 条字幕跟着挪'], lands: 240, marks: [240] },
   { name: '一段结尾剪短，下一段开头放长', does: [trim('a', 'right', -60), trim('b', 'left', -30)], says: ['「开场」结尾收紧 2.00 秒', '「近景」开头延长 1.00 秒'], lands: 0, marks: [0, 210] },
-  { name: '结尾剪短', does: [trim('b', 'right', -30)], says: ['「近景」结尾收紧 1.00 秒'], lands: 240, marks: [240] },
+  { name: '结尾剪短', does: [trim('b', 'right', -30)], says: ['「近景」结尾收紧 1.00 秒', '1 条字幕跟着变短'], lands: 240, marks: [240] },
   { name: '结尾放长，被下一镜挡住', does: [trim('b', 'right', 600)], says: [SAME, '「近景」要拉长 20.00 秒，只拉了 0.00 秒：碰到「回望」了'], lands: 'stays', marks: [] },
   { name: '结尾放长，素材不够', does: [trim('c', 'right', 600)], says: ['「回望」要拉长 20.00 秒，只拉了 14.00 秒：素材到头了'], lands: 360, marks: [360] },
   { name: '结尾放长，后面让开', does: [trim('b', 'right', 30, true)], says: ['「近景」结尾延长 1.00 秒，后面往后顺移', '顺带挪了 1 段 · 1 条字幕跟着挪'], lands: 240, marks: [240] },
@@ -111,7 +111,7 @@ const CASES: Case[] = [
   { name: '想放的地方被占着', does: [{ kind: 'place', items: [{ ...NEW, sourceEndFrame: 90 }], startFrame: 270 }], says: ['「雨夜」停在 0:08.00 到 0:11.00，要的是 0:09.00 到 0:12.00：「近景」在那里', '顺带挪了 2 段 · 2 条字幕跟着挪'], lands: 240, marks: [240] },
   { name: '插进有转场的接缝', seams: [seam('b', 'c')], does: [{ kind: 'place', items: [{ ...NEW, sourceEndFrame: 90 }], beforeClipId: 'c' }], says: ['放上「雨夜」：0:12.00 到 0:15.00', '「近景」到「回望」的转场没了', '顺带挪了 1 段 · 1 条字幕跟着挪'], lands: 360, marks: [360] },
   { name: '换素材，长短不变', does: [{ kind: 'replace', clipId: 'b', ...NEW }], says: ['「近景」换成「雨夜」，位置和时长没动'], lands: 240, marks: [240] },
-  { name: '换素材又剪短', does: [{ kind: 'replace', clipId: 'b', ...NEW }, trim('b', 'right', -30)], says: ['「近景」换成「雨夜」', '「近景」结尾收紧 1.00 秒'], lands: 240, marks: [240] },
+  { name: '换素材又剪短', does: [{ kind: 'replace', clipId: 'b', ...NEW }, trim('b', 'right', -30)], says: ['「近景」换成「雨夜」', '「近景」结尾收紧 1.00 秒', '1 条字幕跟着变短'], lands: 240, marks: [240] },
   { name: '同一份素材改从别处放起', does: [{ kind: 'replace', clipId: 'b', sourceStartFrame: 150 }], says: ['「近景」改从素材第 5.00 秒放起，位置和时长没动'], lands: 240, marks: [240] },
 ]
 
@@ -204,7 +204,7 @@ describe('同一轮里试了几次', () => {
     const first = await agentDoes([trim('b', 'right', -30)], 'turn-same')
     const second = await agentDoes([setSeam('a', 'b', 'dissolve')], 'turn-same')
     expect(rowOf(first.receipt)).toEqual({ summary: undefined })
-    expect(linesOf(second.receipt)).toEqual(['「近景」结尾收紧 1.00 秒', '「开场」到「近景」加叠化 0.50 秒'])
+    expect(linesOf(second.receipt)).toEqual(['「近景」结尾收紧 1.00 秒', '「开场」到「近景」加叠化 0.50 秒', '1 条字幕跟着变短'])
     useWorkbenchStore.getState().undoTimeline()
     expect(timelineRevision(useWorkbenchStore.getState().timeline)).toBe(before)
   })

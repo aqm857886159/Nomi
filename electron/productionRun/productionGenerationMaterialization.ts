@@ -101,7 +101,7 @@ export function classifyProviderStatus(status: string): ProviderPollStatusClass 
 
 /** 查询只描述作业变化。账户未确认、回执补登与真正写入仍由提交入口决定。 */
 export function polledJobChange(
-  job: Pick<ProductionJob, "jobId" | "status" | "providerStatus">,
+  job: Pick<ProductionJob, "jobId" | "status" | "providerStatus" | "provider" | "providerTaskId">,
   poll: NonNullable<ProductionRunRuntimeEnvelope["lastPoll"]>,
   localFailure?: string,
 ) {
@@ -112,12 +112,16 @@ export function polledJobChange(
     : statusClass === "failed" || statusClass === "unknown" ? "needs_attention" : job.status;
   if (statusClass === "pending" && !changed && nextStatus === job.status) return null;
 
-  const failure = statusClass === "failed" && !localFailure ? taskFailureMessageFromResponse(poll.raw, null) : "";
+  // 只把本地校验器在同一笔任务上给出的诊断原样落账，任务号留着，可以免费再取。供应商原文仍走安全投影。
+  const result = statusClass === "failed" ? localizedCanvasResult(job.provider, poll.raw) : undefined;
+  const retrieval = result?.errorCode === OUTPUT_RETRIEVAL_FAILED && result.id === job.providerTaskId && result.error;
+  const failure = statusClass === "failed" && !retrieval && !localFailure ? taskFailureMessageFromResponse(poll.raw, null) : "";
   const patch = {
     providerStatus,
     lastPollAt: observedAt,
     ...(changed ? { lastVendorStateChangeAt: observedAt } : {}),
-    ...(statusClass === "failed" && localFailure
+    ...(retrieval ? { errorCode: OUTPUT_RETRIEVAL_FAILED, errorMessage: retrieval }
+      : statusClass === "failed" && localFailure
       ? { errorCode: OUTPUT_RETRIEVAL_FAILED, errorMessage: localFailure, providerTaskId: "" }
       : statusClass === "failed"
         ? { errorCode: "provider_task_failed", errorMessage: isReferenceFetchRefusal({ text: failure }) ? failure : polledFailureMessage(failure) }

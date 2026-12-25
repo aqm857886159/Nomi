@@ -154,6 +154,8 @@ export interface ModelArchetypeVariant {
   label: string;
   modelKey: string;
   identifierPatterns?: string[];
+  /** Modes permitted for this variant; omitted means all archetype modes. */
+  allowedModeIds?: readonly string[];
   paramOverrides?: Record<string, (params: ModelParameterControl[]) => ModelParameterControl[]>;
 }
 

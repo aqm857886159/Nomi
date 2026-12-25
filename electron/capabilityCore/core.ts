@@ -81,6 +81,7 @@ export async function importProjectAsset(input: {
   sizeBytes: number
   assetId: string
   contentHash: string
+  warning?: string
   version: 1
 }> {
   if (!(await readProjectAsync(input.projectId))) throw new Error(`项目不存在: ${input.projectId}`)
@@ -114,7 +115,7 @@ export async function importProjectAsset(input: {
   // 落盘走**唯一那条路**（嗅探 + 准入闸 + 视频归一化都在 importLocalFile 里）；meta 在调用方
   // 这一侧收窄成 owner 认的形状，不放宽 owner 的入参去迁就调用者。被准入闸挡下不是「导入失败」：
   // 那一支独有的数字要讲给模型听，否则它会原地重试同一个文件。
-  let record: { id?: string; name?: string; data?: { url?: string; size?: number; contentType?: string; contentHash?: string } }
+  let record: { id?: string; name?: string; warning?: string; data?: { url?: string; size?: number; contentType?: string; contentHash?: string } }
   try {
     record = (await importLocalFile(
       { projectId: input.projectId, sourcePath: verdict.realPath, fileName, contentType, kind: 'imported' },
@@ -138,6 +139,7 @@ export async function importProjectAsset(input: {
     sizeBytes: data.size,
     assetId: record.id,
     contentHash: data.contentHash,
+    ...(record.warning ? { warning: record.warning } : {}),
     version: 1,
   }
 }

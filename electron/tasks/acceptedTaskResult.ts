@@ -12,10 +12,13 @@ import { buildNormalizedRecipe } from "../vendor/provenance";
 import { settleGenerationPoll } from "./generationSettlement";
 import { executeTaskQuery } from "./taskResultQuery";
 import { expectedMediaKind, readTaskResponse } from "./taskResultReading";
-import { RETRIEVAL_UNAVAILABLE_MESSAGE } from "../shared/nomiErrorCodes";
+import { OUTPUT_RETRIEVAL_FAILED } from "../productionRun/productionRunTypes";
+import { isRetrievalStageCode, matchNomiErrorCode, RETRIEVAL_UNAVAILABLE_MESSAGE } from "../shared/nomiErrorCodes";
 import { profileAcceptanceIdentity } from "./responseParsing";
 
-export async function recoverAcceptedTask(receipt: PaidSubmissionReceipt, request: TaskRequest): Promise<TaskResult> {
+type AcceptedTaskResult = TaskResult & { errorCode?: typeof OUTPUT_RETRIEVAL_FAILED };
+
+export async function recoverAcceptedTask(receipt: PaidSubmissionReceipt, request: TaskRequest): Promise<AcceptedTaskResult> {
   try {
     const result = await recoverAcceptedTaskInner(receipt, request);
     settleGenerationPoll(result);
@@ -25,13 +28,16 @@ export async function recoverAcceptedTask(receipt: PaidSubmissionReceipt, reques
     if (!definitive) throw error;
     // 同一份已落盘的回话再取一次结果一样（坏图、脚本停不下来）：立刻返回终态 failed（带上 NOMI_ERR 码），
     // 防止轮询器把它当暂时性网络错无限重查。暂时性下载中断仍照常抛出以便重试取回。
-    const failed: TaskResult = {
+    // 只有确有远端任务的取回校验失败才可手动再取，同步回执的本地合成号不能充当远端任务号。
+    const retrievable = trim(receipt.remoteTaskId) && isRetrievalStageCode(matchNomiErrorCode(definitive.message));
+    const failed: AcceptedTaskResult = {
       id: receipt.taskId,
       kind: request.kind,
       status: "failed",
       assets: [],
       raw: receipt.rawAcceptance,
       error: definitive.message,
+      ...(retrievable ? { errorCode: OUTPUT_RETRIEVAL_FAILED } : {}),
     };
     if (!receiptQueryMapping(receipt)) Object.assign(failed, { [LOCAL_REPLAY_FAILURE]: definitive.message });
     settleGenerationPoll(failed);

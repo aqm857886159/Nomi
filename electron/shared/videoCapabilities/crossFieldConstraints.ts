@@ -6,7 +6,12 @@
  * `excludes` 在校验里仍报 excluded；发送口按方式列表留下更靠前的一侧，把另一侧的键拿掉再发（接口写的是省略，不是整单作废）。
  */
 import { isFiniteNumber } from './paramValue';
-import type { ArchetypeMode, ArchetypeReferenceSlotKind, ModelParameterControl } from './types';
+import type { ArchetypeMode, ArchetypeReferenceSlotKind, ModelArchetypeVariant, ModelParameterControl } from './types';
+
+/** Whether a model variant permits using the given mode id (omitted `allowedModeIds` means all modes). */
+export function variantAllowsMode(variant: Pick<ModelArchetypeVariant, 'allowedModeIds'> | null | undefined, modeId: string): boolean {
+  return !variant?.allowedModeIds || variant.allowedModeIds.includes(modeId);
+}
 
 type Values = Record<string, unknown>;
 export type ReferenceCounts = Partial<Record<ArchetypeReferenceSlotKind, number>>;

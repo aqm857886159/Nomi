@@ -54,10 +54,12 @@ export async function importLocalPathsToLibrary(projectId: string | null, paths:
 }
 
 function reportImport(result: LocalImageImportResult, report: (message: string) => void): void {
-  for (const message of mediaImportRejectionMessages(result.rejected ?? [])) report(message)
+  const messages = mediaImportRejectionMessages(result.rejected ?? [])
+  for (const asset of result.created) if (asset.warning) messages.push(asset.warning)
   if (result.failedCount > 0) {
-    report(i18n.t('assetLibrary.localImportFailed', { count: result.failedCount }))
+    messages.push(i18n.t('assetLibrary.localImportFailed', { count: result.failedCount }))
   }
+  if (messages.length) report(messages.join(i18n.t('assetLibrary.listSeparator')))
 }
 
 type UseAssetLibraryLocalImportOptions = {
