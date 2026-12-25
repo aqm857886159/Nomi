@@ -32,14 +32,24 @@ type ProbeInput = {
 }
 
 function maxIso(dispatchAt: string, completedAt: string): string {
-  return Date.parse(completedAt) > Date.parse(dispatchAt) ? completedAt : dispatchAt
+  const dispatchMs = Date.parse(dispatchAt)
+  const completedMs = Date.parse(completedAt)
+  if (Number.isFinite(dispatchMs)) return completedMs > dispatchMs ? completedAt : dispatchAt
+  if (Number.isFinite(completedMs)) return completedAt
+  throw new RadarError('探活派发和完成时间均无效，已保留派发收据并停止后续请求。')
 }
 
-function loadReceipts(receiptPath: string): LivenessReceipt[] {
+function loadReceipts(receiptPath: string, nowMs: number): LivenessReceipt[] {
   try {
     const { receipts } = JSON.parse(fs.readFileSync(receiptPath, 'utf8'))
     if (!Array.isArray(receipts)) throw new RadarError('探活收据格式错误，未发送请求。')
-    return receipts
+    return receipts.filter((row: LivenessReceipt) => {
+      const checkedAt = row?.checkedAt
+      if (checkedAt === undefined && (row?.reason === 'credential-missing' || row?.reason === 'credential-invalid')) return false
+      const checkedMs = typeof checkedAt === 'string' ? Date.parse(checkedAt) : NaN
+      if (!Number.isFinite(checkedMs)) throw new RadarError('探活收据 checkedAt 无效，未发送请求。')
+      return nowMs - checkedMs < WEEK_MS
+    })
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return []
     throw error
@@ -73,12 +83,11 @@ async function runLockedBatch(input: ProbeInput): Promise<LivenessReceipt[]> {
   const { now } = input
   const clock = typeof now === 'string' ? () => now : now
   // A roster change or a backward clock jump cannot expire an attempt.
-  const nowMs = Date.parse(clock())
-  const receipts = loadReceipts(input.receiptPath).filter(({ checkedAt }) => {
-    const checkedMs = Date.parse(checkedAt ?? '')
-    return !Number.isNaN(checkedMs) && nowMs - checkedMs < WEEK_MS
-  })
-  const persist = (generatedAt = clock()) => {
+  const nowIso = clock()
+  const nowMs = Date.parse(nowIso)
+  if (!Number.isFinite(nowMs)) throw new RadarError('探活时钟无效，未发送请求。')
+  const receipts = loadReceipts(input.receiptPath, nowMs)
+  const persist = (generatedAt: string) => {
     writeFileAtomicSync(input.receiptPath, `${JSON.stringify({ generatedAt, receipts }, null, 2)}\n`)
   }
   const targets: Target[] = []
@@ -104,10 +113,12 @@ async function runLockedBatch(input: ProbeInput): Promise<LivenessReceipt[]> {
     const url = appendQueryParams(request.url, request.query)
     const body = JSON.stringify(request.body)
     const dispatchAt = clock()
-    const receipt: LivenessReceipt = { vendorKey: vendor.key, modelKey, checkedAt: dispatchAt, ok: false }
+    // Keep the pre-POST checkpoint readable even if the clock fails mid-batch.
+    const checkpointAt = Number.isFinite(Date.parse(dispatchAt)) ? dispatchAt : nowIso
+    const receipt: LivenessReceipt = { vendorKey: vendor.key, modelKey, checkedAt: checkpointAt, ok: false }
     // Both writes must fail the batch. Once dispatched, even an unknown outcome consumes the week.
     receipts.push({ ...receipt, reason: 'dispatched' })
-    persist(dispatchAt)
+    persist(checkpointAt)
     try {
       const response = await fetcher(url, {
         method: request.method, headers: request.headers, body, redirect: 'error', signal: AbortSignal.timeout(15_000),
@@ -128,7 +139,7 @@ async function runLockedBatch(input: ProbeInput): Promise<LivenessReceipt[]> {
     persist(receipt.checkedAt)
   }
   // Missing/invalid keys have no dispatch to checkpoint and can be retried immediately.
-  if (!targets.length || !receipts.at(-1)?.checkedAt) persist()
+  if (!targets.length || !receipts.at(-1)?.checkedAt) persist(nowIso)
   return receipts
 }
 

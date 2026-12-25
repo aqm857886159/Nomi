@@ -81,11 +81,26 @@ const localTime = (now) => `${pad(now.getHours())}:${pad(now.getMinutes())}`
 const stamp = (instant) => `${localDate(new Date(instant))} ${localTime(new Date(instant))}`
 
 // Scrub before truncating child output, and again on display for already cached summaries.
-function cacheSummary(text, cacheDir) {
-  return String(text || '').replaceAll(path.resolve(cacheDir), '$NOMI_INTAKE_CACHE')
+export function cacheSummary(text, cacheDir) {
+  const summary = String(text || '').replaceAll(path.resolve(cacheDir), '$NOMI_INTAKE_CACHE')
     .replace(/(?:[A-Za-z]:)?[\\/](?:Users|home)[\\/][^\\/\r\n]+[\\/](?:Library[\\/]Caches|\.cache|AppData[\\/]Local)[\\/]nomi-intake/g, '$NOMI_INTAKE_CACHE')
-    // Older summaries can predate a custom cache move. Keep relative paths and URLs intact.
-    .replace(/(?<![\w./\\:$-])(?:[A-Za-z]:)?[\\/](?!\s)[^\r\n"`<>|]*?(?=[\\/](?:model-radar|daily-radar)\b)/g, '$NOMI_INTAKE_CACHE')
+  if (!summary.includes('-radar')) return summary
+
+  // Scan fixed markers once. Only the latest absolute start can own the next radar
+  // directory. URLs, already masked paths and text delimiters cancel that start.
+  const markers = /(?<radar>[\\/](?:model-radar|daily-radar)\b)|(?<![\w./\\:$-])(?:(?<root>(?:[A-Za-z]:)?[\\/](?!\s))|\$NOMI_INTAKE_CACHE)|:\/\/|[\r\n"<>|]|(?<quote>['`])(?=\s)/g
+  let root = -1
+  let from = 0
+  const parts = []
+  for (const { index, groups } of summary.matchAll(markers)) {
+    if (groups.quote && groups.quote !== summary[root - 1]) continue
+    if (groups.radar && root !== -1) {
+      parts.push(summary.slice(from, root), '$NOMI_INTAKE_CACHE')
+      from = index
+    }
+    root = groups.root ? index : -1
+  }
+  return parts.join('') + summary.slice(from)
 }
 
 const tail = (text, cacheDir, { tailLines = TAIL_LINES, tailChars = TAIL_CHARS } = {}) => {

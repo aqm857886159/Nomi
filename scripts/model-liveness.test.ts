@@ -4,6 +4,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { makeTempDir } from './_test-temp.mjs'
 import { authorizeBatch, probeWeeklyModels, type LivenessReceipt } from './model-liveness'
+import { RadarError } from './model-radar'
 import { APIMART_VENDOR_SEED } from '../electron/catalog/apimartVendor'
 
 function tempReceipt(previous?: LivenessReceipt[]) {
@@ -139,6 +140,52 @@ describe('weekly vendor-declared liveness', () => {
     })
     expect(fetcher).toHaveBeenCalledTimes(1)
     expect(readReceipts(receiptPath)).toEqual([previous[0], expect.objectContaining({ modelKey: 'new', ok: true })])
+  })
+
+  it.each([
+    { clock: 'invalid', checkedAt: now },
+    { clock: now, checkedAt: 'invalid' },
+  ])('rejects clock=$clock, checkedAt=$checkedAt before approval and leaves the ledger intact', async ({ clock, checkedAt }) => {
+    const previous = [{ vendorKey: 'apimart', modelKey: 'one', ok: true, checkedAt }]
+    const receiptPath = tempReceipt(previous)
+    const fetcher = vi.fn(success)
+    const authorize = vi.fn(() => fetcher)
+    await expect(probeWeeklyModels({
+      receiptPath, vendors: [APIMART_VENDOR_SEED], now: clock, models: () => previous,
+      apiKey: () => 'SENTINEL', authorize,
+    })).rejects.toThrow(RadarError)
+    expect(authorize).not.toHaveBeenCalled()
+    expect(fetcher).not.toHaveBeenCalled()
+    expect(readReceipts(receiptPath)).toEqual(previous)
+  })
+
+  it.each([
+    { dispatch: 'invalid', completion: '2026-09-08T00:00:02Z', expected: '2026-09-08T00:00:02Z' },
+    { dispatch: now, completion: 'invalid', expected: now },
+    { dispatch: 'invalid', completion: 'invalid', expected: null },
+  ])('keeps a valid checkpoint across dispatch=$dispatch and completion=$completion', async ({ dispatch, completion, expected }) => {
+    const receiptPath = tempReceipt([{ vendorKey: 'apimart', modelKey: 'one', ok: false, reason: 'credential-missing' }])
+    const times = [now, dispatch, completion]
+    const checkpoints: LivenessReceipt[][] = []
+    const fetcher = vi.fn(() => {
+      checkpoints.push(readReceipts(receiptPath))
+      return success()
+    })
+    const input = {
+      receiptPath, vendors: [APIMART_VENDOR_SEED], models: () => [{ modelKey: 'one' }],
+      apiKey: () => 'SENTINEL', authorize: () => fetcher,
+    }
+    const batch = probeWeeklyModels({ ...input, now: () => times.shift()! })
+    if (expected === null) {
+      await expect(batch).rejects.toThrow(RadarError)
+      expect(readReceipts(receiptPath)).toEqual(checkpoints[0])
+    } else {
+      await batch
+      expect(readReceipts(receiptPath)).toMatchObject([{ checkedAt: expected, ok: true }])
+    }
+    expect(checkpoints).toMatchObject([[{ checkedAt: now, reason: 'dispatched' }]])
+    await probeWeeklyModels({ ...input, now: '2026-09-08T00:00:03Z' })
+    expect(fetcher).toHaveBeenCalledTimes(1)
   })
 
   it('keeps a full week from dispatch when the clock rolls back an hour during POST', async () => {

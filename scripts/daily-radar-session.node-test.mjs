@@ -13,7 +13,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, test } from 'node:test'
-import { RADARS, communityQrLinesOrWhy, competitiveRadarLine, fetchNightlyWalk, fetchRadars, latestCompetitiveReportDate, nightlyWalkLine, radarStateFile, readState, runSession, sessionReport, skillExists, triageLine, tryLock, unlock } from './daily-radar-session.mjs'
+import { RADARS, cacheSummary, communityQrLinesOrWhy, competitiveRadarLine, fetchNightlyWalk, fetchRadars, latestCompetitiveReportDate, nightlyWalkLine, radarStateFile, readState, runSession, sessionReport, skillExists, triageLine, tryLock, unlock } from './daily-radar-session.mjs'
 import { nightlyCommentMark } from './lib/nightlyIssueComment.mjs'
 import { buildIntakeReport } from './lib/intake-radar/aggregate.mjs'
 import { writeInbox } from './lib/intake-radar/inbox.mjs'
@@ -415,18 +415,36 @@ describe('hook 不许动工作树', () => {
     assert.ok(report.includes('参考 docs/research/model-radar/kie.json 和 https://example.org/model-radar/help'))
   })
 
-  test('旧摘要隐藏含撇号和空格的 POSIX 与 Windows 缓存根', async () => {
-    const text = [
-      "报告 /volumes/O'Brien/old-cache/model-radar/latest.json",
-      String.raw`失败 D:\O'Brien Cache\legacy\daily-radar\report.json`,
-      String.raw`共享 \\server\O'Brien Cache\model-radar\latest.json`,
-    ].join('\n')
-    const state = { radars: { models: { success: { at: NOW.toISOString(), text } } } }
-    const report = await sessionReport({ root: '/x', now: NOW, state, cacheDir: '/different/cache' })
-    assert.doesNotMatch(report, /volumes|O'Brien|old-cache|legacy|server/)
-    assert.ok(report.includes('报告 $NOMI_INTAKE_CACHE/model-radar/latest.json'))
-    assert.ok(report.includes(String.raw`失败 $NOMI_INTAKE_CACHE\daily-radar\report.json`))
-    assert.ok(report.includes(String.raw`共享 $NOMI_INTAKE_CACHE\model-radar\latest.json`))
+  for (const [root, suffix] of [
+    ["/volumes/O'Brien/old-cache", '/model-radar/latest.json'],
+    [String.raw`D:\O'Brien Cache\legacy`, String.raw`\daily-radar\report.json`],
+    [String.raw`\\NAS\O'Brien Cache`, String.raw`\model-radar\latest.json`],
+    ['/volumes/cache`v2', '/model-radar/latest.json'],
+    ['D:\\old cache`v2', String.raw`\daily-radar\summary`],
+  ]) {
+    test(`旧摘要只替换缓存根 ${root}`, async () => {
+      const text = `报告 ${root}${suffix}`
+      const state = { radars: { models: { success: { at: NOW.toISOString(), text } } } }
+      const report = await sessionReport({ root: '/x', now: NOW, state, cacheDir: '/cache' })
+      assert.ok(report.split('\n').includes(`报告 $NOMI_INTAKE_CACHE${suffix}`))
+    })
+  }
+
+  test('普通文件路径与同一行的链接、相对路径和已隐藏的缓存根都保留原文', () => {
+    for (const text of [
+      "open '/tmp/a' failed, see https://example.org/model-radar/help",
+      "open '/tmp/a' failed, see docs/research/model-radar/kie.json",
+      'open /tmp/a failed, see $NOMI_INTAKE_CACHE/daily-radar/report.json',
+    ]) assert.equal(cacheSummary(text, '/different/cache'), text)
+  })
+
+  test('32K 个无雷达后缀的路径起点在 5ms 内处理完', () => {
+    const text = " /x'".repeat(32 * 1024)
+    const start = performance.now()
+    const summary = cacheSummary(text, '/different/cache')
+    const elapsed = performance.now() - start
+    assert.equal(summary, text)
+    assert.ok(elapsed < 5, `cacheSummary took ${elapsed}ms`)
   })
 
   test('缓存摘要、失败详情和旧版会话结果只显示相对缓存位置', async () => {
