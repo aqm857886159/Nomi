@@ -12,7 +12,8 @@ function makeTimeline(tracks: TimelineTrack[] = []): LocalTimeline {
     playheadFrame: 0,
     tracks,
     textClips: [],
-  } as TimelineState as LocalTimeline
+    clipNames: {},
+  } as TimelineState & Pick<LocalTimeline, 'clipNames'> as LocalTimeline
 }
 
 function makeClip(overrides: Partial<TimelineClip> = {}): TimelineClip {
@@ -255,6 +256,16 @@ describe('buildRenderManifestRequest', () => {
     expect(Object.keys(request.assets)).toHaveLength(1)
     const clips = request.timeline.tracks[0]?.clips ?? []
     expect(clips[0].assetId).toBe(clips[1].assetId)
+  })
+
+  it('passes on what each clip is called, next to the tracks and assets rather than inside them', () => {
+    const clipNames = { 'clip-1': '0:00 处的「雨夜」' }
+    const request = buildRenderManifestRequest({
+      projectId: 'project-1', timeline: { ...makeTimeline([{ id: 'videoTrack', type: 'visual', label: 'Video', clips: [makeClip()] }]), clipNames },
+      aspectRatio: '16:9', resolution: '1080p', quality: 'standard', preset: 'publish',
+    })
+    expect(request.clipNames).toBe(clipNames)
+    expect(JSON.stringify([request.timeline, request.assets])).not.toContain('雨夜')
   })
 
   it('does not fake hasAudio but can carry it from future media probe clip metadata', () => {

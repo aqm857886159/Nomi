@@ -60,7 +60,6 @@ const MCP_INPUT_PROVENANCE = {
   'nomi_export_job :: operation': 'branch-discriminator',
   // ── 画布：id 全部来自只读投影，一个都不许模型发明 ──
   'nomi_canvas_edit :: nodeId': 'from-tool:nomi_read',
-  'nomi_canvas_edit :: nodeIds': 'from-tool:nomi_read',
   'nomi_canvas_edit :: edges': 'from-tool:nomi_read',
   'nomi_canvas_edit :: select': 'from-tool:nomi_read',
   'nomi_canvas_maintenance :: nodeIds': 'from-tool:nomi_read',
@@ -76,8 +75,7 @@ const MCP_INPUT_PROVENANCE = {
   'nomi_canvas_edit :: patch': 'caller-authored',
   // ── 时间轴：改动内容自己写，版本号与撤销令牌都来自上一次读/写的返回 ──
   'nomi_timeline_edit :: plan': 'caller-authored',
-  'nomi_timeline_edit :: plan.operations.[].clipId': 'from-tool:nomi_read',
-  'nomi_timeline_edit :: plan.operations.[].startFrame': 'caller-authored',
+  'nomi_timeline_edit :: plan.operations.[].items': 'from-tool:nomi_read',
   'nomi_timeline_edit :: expectedRevision': 'from-tool:nomi_read',
   'nomi_timeline_edit :: changeId': 'from-tool:nomi_timeline_edit',
   /**

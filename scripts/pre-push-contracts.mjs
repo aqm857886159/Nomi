@@ -136,7 +136,7 @@ const implementationCache = new Map()
 function closureOf(key, entries) {
   let impl = implementationCache.get(key)
   if (!impl) {
-    impl = entries.length === 0 ? new Set() : implementationFiles(entries, repoRoot)
+    impl = implementationFiles(entries ?? gateEntryFiles(key))
     implementationCache.set(key, impl)
   }
   return impl
@@ -270,7 +270,7 @@ export function gateEntryFiles(name) {
 }
 
 export function touchesImplementation(name, files) {
-  const impl = closureOf(name, gateEntryFiles(name))
+  const impl = closureOf(name)
   return files.some((file) => impl.has(file))
 }
 

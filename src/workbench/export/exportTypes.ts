@@ -89,6 +89,8 @@ export type RendererRenderManifestRequest = {
   assets: Record<string, RendererRenderAsset>
   /** 字幕/标题卡叠加层（导出主路 filtergraph overlay 用）。无文字时为空/缺省。 */
   textOverlays?: RendererTextOverlay[]
+  /** 每段在给创作者看的句子里怎么叫，按片段 id。只用来点名：不进审计清单，不进日志。 */
+  clipNames: Readonly<Record<string, string>>
   diagnostics: { warnings: string[] }
 }
 

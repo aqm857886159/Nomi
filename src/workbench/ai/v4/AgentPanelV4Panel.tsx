@@ -61,6 +61,7 @@ export type V4FlowHandlers = Readonly<{
   onRetry?: (index: number) => void
   onContinue?: (index: number) => void
   onUndoTool?: (toolCallId: string) => void
+  onShowTool?: (toolCallId: string) => void
   onErrorAction?: (index: number) => void
   /** 失败行上的「反馈」。宿主接了才画那颗钮（#789 的规矩：画出来的必须接得上）。 */
   onFeedback?: (index: number, reason: string, problem: NomiProblemIdentity, turnId?: string) => void
@@ -200,11 +201,13 @@ function V4FlowRowImpl({
         statusLabel={labels.toolStatus[item.receipt.status]}
         undoLabel={labels.task.undo}
         onUndo={() => { if (item.receipt.toolCallId) handlers?.onUndoTool?.(item.receipt.toolCallId) }}
+        viewLabel={labels.task.view}
+        onView={() => { if (item.receipt.toolCallId) handlers?.onShowTool?.(item.receipt.toolCallId) }}
       />
     )
   }
   if (item.kind === 'tool-group') {
-    return <V4ToolGroup group={item} statusLabel={labels.toolStatus[item.status]} undoLabel={labels.task.undo} onUndo={handlers?.onUndoTool} />
+    return <V4ToolGroup group={item} statusLabel={labels.toolStatus[item.status]} undoLabel={labels.task.undo} onUndo={handlers?.onUndoTool} viewLabel={labels.task.view} onView={handlers?.onShowTool} />
   }
   if (item.kind === 'process') return <V4Process {...item}>{item.details?.map((detail, position) => (
     <V4FlowRow key={position} item={detail.item} index={detail.index} darkMode={darkMode} inProcess handlers={handlers} />

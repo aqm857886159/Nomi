@@ -50,7 +50,6 @@ export type VerbEffect = (typeof VERB_EFFECTS)[number];
 export const VERB_NEXT_ACTIONS = [
   "none",
   "user_sees_spend_card",
-  "user_sees_review_card",
   "user_sees_confirm_card",
   "user_sees_panel",
   /** 用户看到一张**提问卡**，这次调用的结果就是他的回答。见 `askUser.ts`。 */
@@ -155,7 +154,6 @@ const CONSEQUENCE_BY: Readonly<Record<VerbEffect, Partial<Record<VerbNextAction,
   reversible_local: Object.freeze({
     none: "This local edit grants no new spending permission; use the tool result for any generation status.",
     user_sees_spend_card: `${DIRECT_GENERATION_AUTHORITY_EN} Request mode always requires confirmation. When the user sees a priced confirmation card, this call waits for him. The result reports approval, dismissal, or a new message that withdraws the quote. Say generation started only when the result says so. This request does not itself prove canvas placement.`,
-    user_sees_review_card: "The user sees the plan highlighted with a review card before it applies (in full-auto mode it applies and the result says so). The edit is reversible.",
     user_sees_panel: "A Nomi panel opens for the user; this call stores nothing by itself.",
   }),
   spend: Object.freeze({
@@ -175,7 +173,7 @@ export function verbConsequence({ effect, nextAction, contractId, aliasBoundInpu
   if (!sentence) throw new Error(`No consequence sentence for effect "${effect}" with nextAction "${nextAction}"; the declaration is inconsistent.`);
   if (effect === "reversible_local" && nextAction === "none") {
     const edit = capabilitySupportsUndo(contractId, aliasBoundInput)
-      ? "The change lands in the project as a reversible local edit (in step-by-step approval mode the user confirms it first; otherwise it applies right away)."
+      ? "The change lands in the project as a reversible local edit (it applies right away)."
       : "This local change cannot be undone in Nomi.";
     return `${edit} ${sentence}`;
   }

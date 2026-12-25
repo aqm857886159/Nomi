@@ -123,7 +123,7 @@ describe('turn generation hold through the desktop tools', () => {
         tools: f.assembly.tools, toolLifecycle: f.assembly.toolLifecycle, systemPrompt: 'Follow the user request.',
         input: { capture: () => context, activate: value => { active = value },
           providerContent: async message => message.content, rewritePayload: payload => payload },
-        approval: { hasUserInterface: true, policy: () => context.approvalPolicy },
+        approval: { hasUserInterface: true, spendPolicy: () => context.approvalPolicy },
       })
       try {
         await lane.execute({ kind: 'prompt', text: prompt })
@@ -331,7 +331,7 @@ describe('generate：等用户住在预检期，结局以成功形状交给 exec
 
   function withGate(f: ReturnType<typeof setup>, generation: { tryExecute: ReturnType<typeof vi.fn>; withdrawPresentation: ReturnType<typeof vi.fn>; readPresentationOutcome?: ReturnType<typeof vi.fn>; dispose: ReturnType<typeof vi.fn> }) {
     vi.mocked(f.input.generation).mockReturnValue(generation as never)
-    const gate = createLaneApprovalGate({ specs: [], hasUserInterface: true })
+    const gate = createLaneApprovalGate({ specs: [], hasUserInterface: true, spendPolicy: () => ({ mode: 'request' }) })
     const controller = new AbortController()
     const host = { signal: controller.signal, canAskUser: true,
       waitForUser: () => ({ outcome: gate.hold({ toolCallId: generateCall.toolCallId, toolName: 'generate' }, controller.signal),
@@ -366,7 +366,7 @@ describe('generate：等用户住在预检期，结局以成功形状交给 exec
         model: { kind: 'openai-compatible', providerId: 'fixture', modelId: 'fixture',
           baseURL: http.baseURL, authType: 'api-key', apiKey: 'fixture' },
         tools: f.assembly.tools, toolLifecycle: f.assembly.toolLifecycle,
-        approval: { hasUserInterface: true, policy: () => ({ mode: 'request' }) },
+        approval: { hasUserInterface: true, spendPolicy: () => ({ mode: 'request' }) },
       })
       try {
         const turn = lane.execute({ kind: 'prompt', text: 'Generate the shot.' })

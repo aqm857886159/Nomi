@@ -8,8 +8,7 @@ import { adoptGenerationNode } from '../adoption/adoptGenerationNode'
 import { reportAdoptionOutcome } from '../adoption/adoptionReceipt'
 import { tryAddAssetFromDragData } from './addAssetToTimeline'
 import { ASSET_LIBRARY_DRAG_MIME } from '../assets/assetLibraryDrag'
-import { clientXToFrame, frameToPixel, nearestLegalStart } from './kernel/timelineGeometry'
-import { findAppendFrame } from './timelineMath'
+import { appendFrame, clientXToFrame, frameToPixel, nearestLegalStart } from './kernel/timelineGeometry'
 import { decodeTimelineGenerationNodeDragPayload, TIMELINE_GENERATION_NODE_DRAG_MIME, type TimelineIncoming } from './timelineDragPayload'
 import TimelineClip from './TimelineClip'
 import { TimelineTrackHead } from './TimelineTrackHead'
@@ -92,10 +91,11 @@ function TimelineTrack({ track, transitionFeedback = [], incoming = null, onFeed
   // 生成好的镜头默认贴尾（免思考串片），按住 ⌥ 才落在光标处。拖动中的预告和松手落位都问这一处。
   const wantedStart = React.useCallback(
     (event: React.DragEvent): number => {
-      if (useWorkbenchStore.getState().timeline.tracks.every((candidate) => candidate.clips.length === 0)) return 0
-      return event.altKey || event.dataTransfer.types.includes(ASSET_LIBRARY_DRAG_MIME) ? resolveFrame(event.clientX) : findAppendFrame(track)
+      const { timeline } = useWorkbenchStore.getState()
+      if (timeline.tracks.every((candidate) => candidate.clips.length === 0)) return 0
+      return event.altKey || event.dataTransfer.types.includes(ASSET_LIBRARY_DRAG_MIME) ? resolveFrame(event.clientX) : appendFrame(timeline, trackType)
     },
-    [resolveFrame, track],
+    [resolveFrame, trackType],
   )
 
   const rejectWrongType = React.useCallback(

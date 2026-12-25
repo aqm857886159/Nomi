@@ -36,7 +36,7 @@ import { handleMultiShotCanvasLandingOp } from './multiShotCanvasLanding'
 import { isCanvasDocument } from '../../../electron/shared/canvas/externalCanvasWrite'
 import { readTimelineSurface } from '../timeline/agent/timelineFrameRead'
 import { timelineReadSemanticInputSchema } from '../../../electron/shared/agentCapabilities/timelineRead'
-import { executeTimelineReadTarget, executeTimelineWriteTarget } from '../timeline/agent/timelineCapabilityTarget'
+import { executeTimelineReadTarget, executeTimelineWriteTarget, previewTimelineEditPlan } from '../timeline/agent/timelineCapabilityTarget'
 import { executeAssetReadTarget, executeExportReadTarget } from '../timeline/agent/phase4CapabilityTargets'
 import { executeCanonicalCanvasPlanPatch } from './canonicalCanvasPlanPatch'
 import { projectSavedForReceipt } from './projectSavedForReceipt'
@@ -323,14 +323,15 @@ function timelineEditRequest(data: CapabilityData, plan: CapabilityData) {
 }
 
 function writeTimeline(data: CapabilityData, projectId: string, loaded: ProjectExecutionContext | null) {
+  const signal = loaded?.signal ?? new AbortController().signal
   const plan = recordOf(data.plan) ?? {}
   if (data.operation === 'preview') {
-    return executeTimelineReadTarget({ operation: 'propose_edit_plan', ...plan } as Parameters<typeof executeTimelineReadTarget>[0])
+    return previewTimelineEditPlan(plan as Parameters<typeof previewTimelineEditPlan>[0], { projectId, signal })
   }
   return executeTimelineWriteTarget({
     projectId,
     ...timelineEditRequest(data, plan),
-    signal: new AbortController().signal,
+    signal,
     assertCurrent: () => {
       if (!loaded || !isProjectExecutionContextCurrent(loaded)) throw new SurfacePortWireError('surface_port_stale')
     },

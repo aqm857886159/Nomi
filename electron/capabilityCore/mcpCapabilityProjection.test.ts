@@ -374,7 +374,7 @@ describe("canvas.read MCP wire requires a verified project session lease", () =>
     const readOnly = createMcpCapabilityResolver([CANVAS_READ_MCP_ADAPTER]);
     expect(readOnly.list()[0]!.presentResult(canonical).content).toHaveLength(1);
     const range = { startFrame: 0, endFrame: 1 };
-    const snapshot = { operation: "inspect_timeline_range", revision: "abc", ...range, tracks: [], textClips: [] };
+    const snapshot = { operation: "inspect_timeline_range", revision: "abc", ...range, pictures: [], sounds: [], textClips: [] };
     harness.invoke.mockResolvedValueOnce(snapshot);
     const timeline = await harness.call(3, "tools/call", {
       name: "nomi_read", arguments: { target: "timeline", leaseHandle: "lease-a", ...range },

@@ -343,6 +343,18 @@
       "reason": "Nomi 领域工具的审批门控与操作等待派发（从 mcpProtocol.ts 拆出控体积，非通用协议实现）"
     },
     {
+      "path": "electron/shared/agentLane/timelineFailureRecord.ts",
+      "reason": "Agent 改时间轴失败时记下是哪种操作：词表只来自本项目的时间轴操作表（docs/plan/2026-12-23-agent-timeline-no-ask.md「先查别人」）"
+    },
+    {
+      "path": "src/workbench/ai/resident/timelineReceipt.ts",
+      "reason": "聊天回执里写时间轴改了哪几处、还能不能撤：镜头时间轴的领域事实（同一设计卡）"
+    },
+    {
+      "path": "src/workbench/timeline/agent/timelineAgentEdits.ts",
+      "reason": "哪一步时间轴改动是 Agent 写的、还撤不撤得回：时间轴撤销语义的领域胶合（同一设计卡）"
+    },
+    {
       "path": "electron/shared/agentCapabilities/admissionRejectionHints.ts",
       "reason": "能力契约与动词：画布 / 文稿 / 时间轴 / 生成的领域读写、审批语义"
     },
@@ -4370,10 +4382,6 @@
       "reason": "Agent 对画布的读写落地"
     },
     {
-      "path": "src/workbench/generationCanvas/agent/sendGenerationNodeToTimeline.ts",
-      "reason": "Agent 对画布的读写落地"
-    },
-    {
       "path": "src/workbench/generationCanvas/agent/sendStoryboardToTimeline.ts",
       "reason": "Agent 对画布的读写落地"
     },
@@ -4966,6 +4974,14 @@
       "reason": "为绑定项目的 Agent 导出写入核对提案回执，避免重复执行"
     },
     {
+      "path": "src/workbench/timeline/agent/resolveTimelinePlan.ts",
+      "reason": "把 Agent 写的镜头号、版本号、素材号查成画布和素材库里能放的那一段，查不到的逐个点名"
+    },
+    {
+      "path": "src/workbench/timeline/agent/timelineChanges.ts",
+      "reason": "从改之前和改之后的两份时间轴认出「开头剪短、切成两半、字幕跟着走」这类镜头层的改动；通用数据比对只说得出哪个字段变了"
+    },
+    {
       "path": "src/workbench/timeline/agent/timelineCapabilityTarget.ts",
       "reason": "以时间轴修订号和审批回执校验 Agent 提案，再经采纳端口提交"
     },
@@ -4975,11 +4991,15 @@
     },
     {
       "path": "src/workbench/timeline/agent/timelinePlanPreview.ts",
-      "reason": "以审批所用的试执行结果投影 Agent 计划影响的片段区间"
+      "reason": "照改动名单画高亮，再把播放头带到第一处看得见的改动"
     },
     {
       "path": "src/workbench/timeline/agent/timelinePlanSummary.ts",
-      "reason": "将 Agent 编辑提案转成按片段名和秒数逐项核对的审批摘要"
+      "reason": "把改动名单说成聊天回执里按片段名和秒数的一行，没照要求落下的说停在哪、为什么"
+    },
+    {
+      "path": "src/workbench/timeline/agent/timelineReceipt.ts",
+      "reason": "说清这次放了哪几个镜头、在第几帧、推后了谁，以及画布上哪些镜头还没放、哪些放了两次"
     },
     {
       "path": "src/workbench/timeline/buildClipFromAssetRef.ts",
@@ -9158,13 +9178,16 @@
       "paths": [
         "electron/shared/timeline/timelineOperations.ts",
         "src/workbench/timeline/composition.ts",
+        "src/workbench/timeline/kernel/timelineClips.ts",
         "src/workbench/timeline/kernel/timelineFollow.ts",
         "src/workbench/timeline/kernel/timelineGeometry.ts",
         "src/workbench/timeline/kernel/timelineInspect.ts",
         "src/workbench/timeline/kernel/timelineKernel.ts",
         "src/workbench/timeline/kernel/timelineOperationRules.ts",
+        "src/workbench/timeline/kernel/timelineOrder.ts",
         "src/workbench/timeline/kernel/timelineReading.ts",
         "src/workbench/timeline/kernel/timelineSavedForm.ts",
+        "src/workbench/timeline/kernel/timelineShown.ts",
         "src/workbench/timeline/timelineCommit.ts",
         "src/workbench/timeline/timelineDetachedClips.ts",
         "src/workbench/timeline/timelineMath.ts",
