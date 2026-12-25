@@ -1,18 +1,9 @@
-// 文稿方案那条路上，模型写进 `parameters` 的未知键（设计卡 `docs/plan/2026-10-27-unknown-param-keys.md` §1.3）。
-//
-// 同一份写错的输入，文稿方案的三扇门待遇不一样：
-//   · 建方案（create）、补镜头（extend）——先过主进程的写入准入（`admitDraftShots` → `compileParameters`），当场拒；
-//   · 改一镜（patch）——主进程不碰：方案正本在渲染层，主进程手里的候选是一次性的作者载荷，用户在编辑器里换过模型它也不知道，
-//     按它判会判错。于是 `patchStoryboardAuthoring` 把 patch 原样交给渲染层，渲染层 `patchStoryboardSubject` 只合并、不核键，
-//     回一个 `saved`。未知键住进方案那一镜的 `params`，落画布时 `buildPlannedNodeMeta` 只认控件同名的键、把它丢掉——
-//     模型得到的是成功，用户卡上是默认值。
-//
-// 走的是真链（模型面 draft_shots → lane 翻译 → 传输适配器 → 规划 handler → 渲染层落方案的那几个函数），零额度。
-// 前两扇门钉成回归；第三扇是已知缺口，留可执行的复现（`it.fails`）：修好那一刀，它会转绿、`it.fails` 随之变红，提醒翻回 `it`。
+// 同一份设置分别从新建、追加、修改进入文稿。每扇门都核对回执和落盘后的参数。
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useWorkbenchStore } from '../../workbenchStore'
 import { extendAgentStoryboardDesign, patchAgentStoryboardDesign, upsertAgentStoryboardDesign } from './agentStoryboardDesign'
+import { summarizeDraftedShotsForModel } from '../../../../electron/shared/agentLane/draftCanvasLanding'
 import { createModuleRegistry } from '../../../../electron/capabilityCore/moduleRegistry'
 import { createGenerationPlanningHandler, createInMemoryGenerationOperationStore } from '../../../../electron/capabilityCore/mcpGenerationTools'
 import { createPiGenerationTransportAdapterForTest as createPiGenerationTransportAdapter } from '../../../../electron/capabilityCore/generationPlanning.testkit'
@@ -34,9 +25,12 @@ vi.mock('../../project/projectCanvasReadSurface', () => ({
 const CAPABILITIES = { submitIdempotency: true, query: true, reconcile: true, cancel: true }
 const IMAGE_SCHEMA = { size: { type: 'string', enum: ['1024x1024', '1536x1024'] }, steps: { type: 'number' } } as const
 const registry = createModuleRegistry([{
-  moduleId: 'generation.single-shot', version: '1.0.0', inputKinds: ['text', 'image'], outputKinds: ['image'],
-  modes: ['text_to_image'], parameterSchema: {}, assetInputSchema: { references: { kind: 'image', max: 4 } },
-  providers: [{ providerId: 'acme', models: [{ modelId: 'doc-img', modes: ['text_to_image'], parameterSchema: IMAGE_SCHEMA, capabilities: CAPABILITIES }] }],
+  moduleId: 'generation.single-shot', version: '1.0.0', inputKinds: ['text', 'image'], outputKinds: ['image', 'video'],
+  modes: ['text_to_image', 'text_to_video'], parameterSchema: {}, assetInputSchema: { references: { kind: 'image', max: 4 } },
+  providers: [{ providerId: 'acme', models: [
+    { modelId: 'doc-img', modes: ['text_to_image'], parameterSchema: IMAGE_SCHEMA, capabilities: CAPABILITIES },
+    { modelId: 'doc-video', modes: ['text_to_video'], parameterSchema: { duration: { type: 'number', enum: [5, 10] } }, capabilities: CAPABILITIES },
+  ] }],
 }])
 
 const binding = { projectId: 'project-1', immutableProjectUuid: '11111111-1111-4111-8111-111111111111', projectGeneration: 1 }
@@ -86,28 +80,57 @@ beforeEach(() => {
   store.hydrateStoryboardDesigns({})
 })
 
-const MODELS = [{ vendor: 'acme', modelId: 'doc-img' }]
+const MODELS = [{ vendor: 'acme', modelId: 'doc-img' }, { vendor: 'acme', modelId: 'doc-video' }]
 const model = 'doc-img@acme'
 const shot = (title: string, parameters?: Record<string, unknown>) =>
   ({ title, prompt: `${title}：海边日出`, taskKind: 'text_to_image', model, ...(parameters ? { parameters } : {}) })
 
 describe('文稿方案 · 模型写的未知键', () => {
-  it('建方案（create）：未知键当场拒，一份方案都不落', async () => {
+  it('建方案（create）保留镜头，回执列出没用上的键', async () => {
     const reply = await lane()('r1')({ shots: [shot('开场', { motion_strength: 0.5 })] })
-    expect(reply.ok).toBe(false)
-    expect(reply.admission).toBe('unknown_parameter')
-    expect(designs()).toHaveLength(0)
+    expect(reply).toMatchObject({ ok: true, result: { clearedParameters: ['motion_strength'] } })
+    expect(paramsOfShots(designs()[0].id)).toEqual([{}])
   })
 
-  it('补镜头（extend）：未知键当场拒，方案保持原样', async () => {
+  it('补镜头（extend）清掉未知键，保留之前的镜头', async () => {
     const request = lane()
     expect((await request('r1')({ shots: [shot('开场')] })).ok).toBe(true)
     const designId = designs()[0].id
-    const before = JSON.stringify(planOf(designId))
+    const before = planOf(designId).shots[0]
     const reply = await request('r2')({ operationId: designId, shots: [shot('第二镜', { motion_strength: 0.5 })] })
-    expect(reply.ok).toBe(false)
-    expect(reply.admission).toBe('unknown_parameter')
-    expect(JSON.stringify(planOf(designId))).toBe(before)
+    expect(reply).toMatchObject({ ok: true, result: { clearedParameters: ['motion_strength'] } })
+    expect(planOf(designId).shots[0]).toEqual(before)
+    expect(paramsOfShots(designId)).toEqual([{}, {}])
+  })
+
+  it('文稿回执按表上新分配的镜号回答，补镜不重报最初的镜头', async () => {
+    const request = lane()
+    await request('r1')({ shots: [shot('开场'), shot('第二镜')] })
+    const operationId = designs()[0].id
+    const reply = await request('r2')({ operationId, shots: [shot('第三镜', { steps: 17 })] })
+    expect(reply.ok).toBe(true)
+    const text = summarizeDraftedShotsForModel(reply.result)
+    expect(text).toContain('shotId=shot-3')
+    expect(text).toContain('steps: 17')
+    expect(text).not.toMatch(/shotId=shot-[12]/)
+  })
+
+  it('文稿回执仅报第三镜实际保存的五秒，不拿最初的十秒当结果', async () => {
+    const request = lane()
+    const shots = Array.from({ length: 6 }, (_, i) => ({
+      prompt: '远景 ' + i, taskKind: 'text_to_video', model: 'doc-video@acme', parameters: { duration: 10 },
+    }))
+    expect(await request('r1')({ shots })).toMatchObject({ ok: true })
+    const operationId = designs()[0].id
+    const reply = await request('r2')({ operationId, shots: [{ shotId: 'shot-3', prompt: '近景', parameters: { duration: 6 } }] })
+    expect(reply).toMatchObject({ ok: true })
+    expect(planOf(operationId).shots[2]).toMatchObject({ prompt: '近景', durationSec: 5 })
+    const text = summarizeDraftedShotsForModel(reply.result)
+    expect(text).toContain('shotId=shot-3')
+    expect(text).toMatch(/duration(?:Sec)?: 5/)
+    expect(text).toContain('Changed to fit: shot-3 durationSec 6 -> 5')
+    expect(text).not.toMatch(/shotId=shot-[12456]|duration: 10|远景/)
+    expect(JSON.stringify(reply.result)).not.toContain('savedRows')
   })
 
   it('改一镜（patch）写这个模型声明过的键：照常存进那一镜', async () => {
@@ -130,18 +153,38 @@ describe('文稿方案 · 模型写的未知键', () => {
     expect(meta).toHaveProperty('size')
   })
 
-  // 已知缺口。改一镜（patch）写这个模型没有的键：现在回 `ok: true`，未知键住进方案那一镜的 `params`，
-  // 到落画布时被丢掉（设计卡 §1.3 的复现命令里有落画布那一段的输出）。与 create / extend 对不上：同一份输入，
-  // 前两扇门拒、这一扇说成功。修法要渲染层把「拒」带回主进程（给 `storyboard.patch-design` 加一个类型化回执），
-  // 属于方向检查之外的 IPC 回执改动，所以这里只留复现。
-  it.fails('改一镜（patch）写这个模型没有的键：和 create / extend 一样当场拒，那一镜的 params 不变', async () => {
+  it('文稿改稿以眼前的镜头为准，比例和已不再支持的设置在保存前一次说清', async () => {
+    const request = lane()
+    expect((await request('r1')({ shots: [shot('开场', { steps: 10 })] })).ok).toBe(true)
+    const operationId = designs()[0].id
+    const reply = await request('r2')({ operationId, shots: [{ shotId: 'shot-1', aspectRatio: '21:9', parameters: { motion_strength: 0.5 } }] })
+    expect(reply.ok).toBe(true)
+    expect(paramsOfShots(operationId)).toEqual([{ steps: 10, size: '1536x1024' }])
+    expect(reply.result).toMatchObject({
+      adjustments: [expect.objectContaining({ shotId: 'shot-1', field: 'aspectRatio', requested: '21:9', applied: '1536x1024' })],
+      clearedParameters: ['motion_strength'],
+    })
+  })
+
+  it('图片不收首帧，镜头不收参考卡的格子，改稿不覆盖原镜', async () => {
+    const request = lane()
+    await request('r1')({ shots: [shot('开场')] })
+    const operationId = designs()[0].id
+    const before = planOf(operationId).shots[0]
+    const reply = await request('r2')({ operationId, shots: [{ shotId: 'shot-1', storyboard: {
+      keyframe: { enabled: true, prompt: '风吹过' }, carrier: 'visual',
+    } }] })
+    expect(reply).toMatchObject({ ok: true, result: { clearedParameters: expect.arrayContaining(['keyframe', 'carrier']) } })
+    expect(planOf(operationId).shots[0]).toEqual(before)
+  })
+
+  it('改一镜（patch）只写未知键，回执列出且不覆盖设置', async () => {
     const request = lane()
     await request('r1')({ shots: [shot('开场', { steps: 10 })] })
     const designId = designs()[0].id
     const before = JSON.stringify(planOf(designId))
     const reply = await request('r2')({ operationId: designId, shots: [{ shotId: 'shot-1', parameters: { motion_strength: 0.5 } }] })
-    expect(reply.ok).toBe(false)
-    expect(reply.admission).toBe('unknown_parameter')
+    expect(reply).toMatchObject({ ok: true, result: { clearedParameters: ['motion_strength'] } })
     expect(JSON.stringify(planOf(designId))).toBe(before)
   })
 })

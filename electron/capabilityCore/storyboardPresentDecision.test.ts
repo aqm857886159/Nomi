@@ -15,7 +15,7 @@
 // 这一刀没有把「没人等」那一支一起抹平。
 import { describe, expect, it, vi } from 'vitest'
 
-import { presentStoryboardAuthoring } from './mcpGenerationMultiShot'
+import { presentStoryboardAuthoring } from './generationDocumentPlan'
 import { createExtendedLaneTools } from '../agentLane/laneExtendedTools'
 import { GENERATE_USER_DECISION_KEY } from '../shared/agentLane/generateUserDecision'
 import { verbToTransportCall } from '../agentLane/laneVerbTransport'

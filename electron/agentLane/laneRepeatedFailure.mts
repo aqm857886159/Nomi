@@ -42,7 +42,7 @@ export type LaneFailureIdentity = Readonly<{
   issues?: readonly { readonly path: string }[];
   allowed?: readonly string[];
   /** 起草期被拒的闭合原因：只拿码去报遥测（认墙仍按码 + 字段路径，不按它）。 */
-  problem?: { readonly code: string };
+  problem?: { readonly code: string; readonly field?: string };
   /** 我们自己失败记录多记的两格（闭合词表）；认墙不看它。 */
   record?: TimelineFailureRecord;
 }>;

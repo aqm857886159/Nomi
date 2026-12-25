@@ -432,7 +432,7 @@ describe("I2V aspect parity across MCP, Agent and canvas", () => {
     const candidates = buildVideoModelCandidates([{ provider: providerId, modelKey: modelId, label: "Kling" }]);
     const mode = candidates[0]!.archetype.modes.find(item => item.id === "image")!;
     const asset = { kind: "image" as const, contentHash: "still", version: 1, width: 900, height: 1600 };
-    const candidate = normalizeAuthoredCandidate({
+    const { candidate } = normalizeAuthoredCandidate({
       candidateId: "draft", revision: 1, moduleId: "generation.single-shot", providerId, modelId, mode: "image_to_video",
       modeId: mode.id, prompt: shot.prompt, parameters: {},
       references: [{ assetId: first.assetId, role: "first_frame", kind: asset.kind, version: asset.version, contentHash: asset.contentHash }],

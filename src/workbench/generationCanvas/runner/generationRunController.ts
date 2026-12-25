@@ -28,7 +28,7 @@ import { LocalTaskCancelledError, clearTaskCancel, isTaskCancelRequested, isLoca
 import { useNodeLivePreviewStore } from '../store/nodeLivePreviewStore'
 import { createRunId } from '../store/canvasIds'
 import { createRunOwnOutcomes, nextRunStartedAt, queuedRunProgress } from './runOwnOutcomes'
-import { deliverRunOutcome, captureApprovedGenerationInputs, isRunTargetLoaded, readRunGraph, whenRunTargetLoaded, type RunGraph, type RunProjectTarget } from './runProjectDelivery'
+import { deliverRunOutcome, captureApprovedGenerationInputs, isRunTargetLoaded, readRunGraph, whenRunTargetLoaded, type ReadApproval, type RunGraph, type RunProjectTarget } from './runProjectDelivery'
 import { readTaskSettlementErrorMeta } from './catalogTaskResultParse'
 import { isRecoverableTimeoutError } from './recoverableTimeout'
 import { retrievalRecoverableMessage } from './retrievalRecovery'
@@ -89,9 +89,9 @@ export type DeferredNodeMaterialization = {
 }
 
 export type RunGenerationNodeOptions = {
-  assertAuthorCurrent?: (graph: RunGraph, executingNodeId: string) => Promise<void>
+  assertAuthorCurrent?: ((graph: RunGraph, executingNodeId: string) => Promise<void>) & { inspect?: ReadApproval }
   /** runId = 正在跑的这一次（运行自己报号，D9）。 */
-  assertApprovedInputs?: (graph: RunGraph, executingNodeId: string, runId?: string) => void
+  assertApprovedInputs?: ((graph: RunGraph, executingNodeId: string, runId?: string) => void) & { inspect?: ReadApproval }
   executor?: GenerationNodeExecutor
   /** 'run' = 单镜 Run 路：这一次运行的批准、派发、记账都在主进程的单镜 Run 里（generationNodeLedger 定）。缺省 = 文本路。 */
   ledger?: 'run'

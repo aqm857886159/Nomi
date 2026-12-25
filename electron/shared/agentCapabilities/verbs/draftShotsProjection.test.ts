@@ -19,6 +19,13 @@ const MODELS = [
 const translate = (args: unknown) => verbToTransportCall({ toolCallId: "call-1", toolName: "draft_shots", args }, MODELS)!.call.args;
 
 describe("draft_shots 的投影与对照表时代逐字节相同", () => {
+  it("两处时长或比例矛盾时在投影覆盖前拒绝，等价写法可用", () => {
+    expect(() => translate({ shots: [{ prompt: "p", durationSec: 5, parameters: { duration: 4 } }] })).toThrow(/durationSec/);
+    expect(() => translate({ shots: [{ prompt: "p", aspectRatio: "16:9", parameters: { aspectRatio: "9:16" } }] })).toThrow(/aspectRatio/);
+    expect(translate({ shots: [{ prompt: "p", durationSec: 5, parameters: { duration: "5" } }] }))
+      .toMatchObject({ parameters: { duration: 5 } });
+  });
+
   it("① 时长落 parameters.duration 并与已有 parameters 合并，不是一个宿主没有的顶层字段", () => {
     expect(translate({ shots: [{ prompt: "p", durationSec: 3, parameters: { seed: 7 } }] }))
       .toMatchObject({ operation: "create", prompt: "p", parameters: { seed: 7, duration: 3 }, cardHidden: true });

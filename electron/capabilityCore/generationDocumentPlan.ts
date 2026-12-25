@@ -11,10 +11,18 @@ import { GENERATE_USER_DECISION_KEY, generateUserDecisionOfRunOutcome, type Stor
 import type { GenerationProblemInput } from '../shared/generationProblem';
 import { PLAN_ISSUE_CODES, type ResolveBlocker } from '../shared/videoCapabilities/planResolver';
 import type { PlanAnchor, PlanShot, StoryboardPlan } from '../shared/storyboard/storyboardPlan';
-import { appendStoryboardSubjects, type AppendedStoryboardSubject } from '../shared/storyboard/storyboardSubjectIdentity';
+import { appendStoryboardSubjects, stableShotId, type AppendedStoryboardSubject } from '../shared/storyboard/storyboardSubjectIdentity';
 import { storyboardReferenceSlot, storyboardSubjectFromCandidate } from '../shared/storyboard/storyboardSubjectAdapter';
 import { GenerationOperationNotFoundError } from '../productionRun/productionRunErrors';
 import type { PlanCandidate } from './executionContract';
+import { readEditEffects, SAVED_STORYBOARD_ROWS, type DocumentRowReceipt } from '../shared/agentLane/draftCanvasLanding';
+import { storyboardAuthorFieldsSchema } from '../shared/agentCapabilities/generationPlanSchemas';
+import type { SavedStoryboardRows, StoryboardPatchRead } from '../shared/storyboard/storyboardSubjectAdapter';
+import type { GenerationPlanningCoreDependencies } from './generationPlanningDependencies';
+import { documentShotModel } from './semanticGenerationCandidate';
+import { resolvePlanPatch } from './generationPlanPatch';
+import { rejectInvalidShots, settingReceipt, type DraftIssue, type DraftSettingReceipt } from './generationAuthoredSettings';
+import { parameterChanges } from '../shared/generationParameterPatch';
 import type { GenerationOperationDraftShot } from './mcpGenerationMultiShot';
 import { refuseArgument, refuseGeneration } from './transportFailure';
 
@@ -61,7 +69,17 @@ function storyboardSubjectsFromDrafts(
   });
 }
 
-export type StoryboardSavedFact = Readonly<{
+// Keep the renderer’s committed rows out of external MCP JSON and out of the stored Run.
+function documentReceipt(reply: unknown, ids: readonly string[]): DocumentRowReceipt {
+  const response = reply as { savedRows?: SavedStoryboardRows; editEffects?: unknown } | null;
+  const allowed = new Set(ids);
+  const rows = response?.savedRows;
+  const effects = readEditEffects(response?.editEffects, allowed);
+  return { [SAVED_STORYBOARD_ROWS]: Array.isArray(rows) ? rows.filter(row => allowed.has(row.shotId)) : [],
+    ...(effects.length ? { editEffects: effects } : {}) };
+}
+
+export type StoryboardSavedFact = DocumentRowReceipt & Readonly<{
   designId: string;
   title: string;
   opened: boolean;
@@ -108,7 +126,7 @@ export function refuseIfStoryboardRejected(reply: unknown): void {
   );
 }
 
-export type StoryboardExtendedFact = Readonly<{
+export type StoryboardExtendedFact = DocumentRowReceipt & Readonly<{
   designId: string;
   added: readonly AppendedStoryboardSubject[];
   addShots: string;
@@ -124,17 +142,19 @@ async function extendStoryboardDesign(
   if (!reply || reply.status !== 'saved' || reply.designId !== input.designId || !Array.isArray(reply.added) || reply.added.length !== input.subjects.length) {
     throw new Error('storyboard_design_save_rejected');
   }
-  return { designId: input.designId, added: reply.added as AppendedStoryboardSubject[], addShots: addShotsGuidance(input.designId) };
+  const added = reply.added as AppendedStoryboardSubject[];
+  return { designId: input.designId, added, addShots: addShotsGuidance(input.designId), ...documentReceipt(reply, added.map(row => row.id)) };
 }
 
 async function upsertStoryboardDesign(
   request: RequestRenderer,
   input: { projectId: string; documentId: string; designId: string; plan: StoryboardPlan; initiator: 'user' | 'agent' },
-): Promise<void> {
+): Promise<DocumentRowReceipt> {
   const reply = await request('storyboard.upsert-design', input, STORYBOARD_RENDERER_TIMEOUT_MS) as
     { status?: unknown; designId?: unknown } | null;
   refuseIfStoryboardRejected(reply);
   if (!reply || reply.status !== 'saved' || reply.designId !== input.designId) throw new Error('storyboard_design_save_rejected');
+  return documentReceipt(reply, [...input.plan.anchors.map(row => row.id), ...input.plan.shots.map(stableShotId)]);
 }
 
 // 未填时长的分镜以 0 秒参与解析，合并建议也可能合计为 0 秒。
@@ -275,7 +295,8 @@ export async function patchStoryboardAuthoring(
   resolveReferences: (projectId: string, value: unknown) => PlanCandidate['references'],
   resolveUrl: ResolveUrl | undefined,
   request?: RequestRenderer,
-): Promise<void> {
+  catalog?: Pick<GenerationPlanningCoreDependencies, 'registry' | 'videoModelCandidates' | 'defaultModelForTaskKind'>,
+): Promise<DraftSettingReceipt> {
   if (!current.sourceDocumentId) refuseArgument('This storyboard revision needs a document-backed plan.');
   if (!request) throw new Error('storyboard_renderer_required');
   const rawBatch = Array.isArray(params.patches) ? params.patches : undefined;
@@ -296,40 +317,78 @@ export async function patchStoryboardAuthoring(
         return [{ shotId: params.shotId.trim(), patch: params.patch as Record<string, unknown> }];
       })();
 
+  const address = { projectId, documentId: current.sourceDocumentId, designId };
+  const checkSettings = entries.some(({ patch }) => patch.parameters || patch.modelId || patch.providerId || patch.modeId || patch.taskKind || patch.storyboard);
+  const basis = checkSettings ? await request('storyboard.patch-design', {
+    ...address, inspectShots: entries.map(entry => entry.shotId),
+  }, STORYBOARD_RENDERER_TIMEOUT_MS) as StoryboardPatchRead : undefined;
+  if (checkSettings && (basis?.status !== 'inspected' || basis.rows.length !== entries.length)) throw new Error('storyboard_design_read_rejected');
+  const target = basis ? { ...address, expectedUpdate: basis.updatedAt } : address;
+  const receipts: Array<{ shotId: string } & DraftSettingReceipt> = [];
   const prepared: Array<{ shotId: string; patch: Record<string, unknown>; references?: Record<string, Array<{ url: string }>> }> = [];
-  const prepErrors: string[] = [];
+  const prepErrors: DraftIssue[] = [];
   for (const [idx, entry] of entries.entries()) {
     try {
       const references: Record<string, Array<{ url: string }>> | undefined = entry.patch.references === undefined ? undefined : {};
-      for (const reference of entry.patch.references === undefined ? [] : resolveReferences(projectId, entry.patch.references)) {
+      const assets = entry.patch.references === undefined ? undefined : resolveReferences(projectId, entry.patch.references);
+      for (const reference of assets ?? []) {
         const url = resolveUrl?.(projectId, reference);
         if (!url) throw new Error('storyboard_reference_preview_unavailable');
         (references![storyboardReferenceSlot(reference)] ??= []).push({ url });
       }
-      prepared.push({ ...entry, ...(references ? { references } : {}) });
+      const row = basis?.rows[idx];
+      if (row?.kind === 'missing') refuseArgument(shotNotFoundMessage(entry.shotId, row));
+      const patch = { ...entry.patch };
+      if (row && (row.modelId || patch.modelId)) {
+        if (!catalog) throw new Error('storyboard_catalog_required');
+        const modelId = patch.modelId ?? row.modelId;
+        const providerId = patch.providerId ?? row.providerId;
+        const modeId = patch.modeId ?? (modelId === row.modelId && providerId === row.providerId ? row.modeId : undefined);
+        const identity = documentShotModel({ ...catalog, params: { modelId, providerId, modeId, taskKind: patch.taskKind } },
+          assets ? assets.length > 0 : Boolean(row.references || row.anchors));
+        const baseCandidate: PlanCandidate = {
+          ...identity, modeId: row.modeId, candidateId: entry.shotId, revision: 1, prompt: row.prompt,
+          parameters: row.parameters, references: assets ?? [],
+        };
+        const { storyboard: raw, ...named } = patch;
+        const { normalizedPatch, storyboard, ...receipt } = resolvePlanPatch({
+          ...catalog, baseCandidate, role: row.kind,
+          storyboard: raw === undefined ? undefined : storyboardAuthorFieldsSchema.parse(raw),
+          userPatch: { ...named, references: assets } as Partial<PlanCandidate>,
+        });
+        if (storyboard) patch.storyboard = storyboard;
+        receipts.push({ shotId: entry.shotId, ...receipt });
+        if (normalizedPatch.parameters) {
+          const changes = parameterChanges(row.parameters, normalizedPatch.parameters);
+          if (changes.length) patch.parameters = Object.fromEntries(changes.map(change => [change.key, change.after ?? null]));
+          else delete patch.parameters;
+        }
+        if (patch.modelId) Object.assign(patch, { providerId: identity.providerId, modelId: identity.modelId });
+      }
+      prepared.push({ shotId: entry.shotId, patch, ...(references ? { references } : {}) });
     } catch (error) {
-      if (entries.length === 1) throw error;
-      prepErrors.push(`shots[${idx}] (${entry.shotId}): ${error instanceof Error ? error.message : String(error)}`);
+      prepErrors.push({ index: idx, shotId: entry.shotId, error });
     }
   }
-  if (prepErrors.length) refuseArgument(`${prepErrors.length} storyboard shots failed validation: ${prepErrors.join('; ')}`);
+  rejectInvalidShots(prepErrors);
 
+  const edited = (reply: unknown) => ({ ...settingReceipt(receipts), ...documentReceipt(reply, prepared.map(row => row.shotId)) });
   if (prepared.length === 1) {
     const entry = prepared[0]!;
     const reply = await request(
       'storyboard.patch-design',
-      { projectId, documentId: current.sourceDocumentId, designId, shotId: entry.shotId, patch: entry.patch, ...(entry.references ? { references: entry.references } : {}) },
+      { ...target, shotId: entry.shotId, patch: entry.patch, ...(entry.references ? { references: entry.references } : {}) },
       STORYBOARD_RENDERER_TIMEOUT_MS,
     ) as { status?: unknown; shotId?: unknown; shots?: unknown; anchorHoldsShotNumber?: unknown } | null;
     if (reply?.status === 'shot-not-found') refuseArgument(shotNotFoundMessage(entry.shotId, reply));
     refuseIfStoryboardRejected(reply);
     if (!reply || reply.status !== 'saved' || reply.shotId !== entry.shotId) throw new Error('storyboard_design_save_rejected');
-    return;
+    return edited(reply);
   }
 
   const batchReply = await request(
     'storyboard.patch-design',
-    { projectId, documentId: current.sourceDocumentId, designId, patches: prepared },
+    { ...target, patches: prepared },
     STORYBOARD_RENDERER_TIMEOUT_MS,
   ) as {
     status?: unknown;
@@ -354,12 +413,16 @@ export async function patchStoryboardAuthoring(
   if (!batchReply || batchReply.status !== 'saved' || !Array.isArray(batchReply.shotIds) || batchReply.shotIds.length !== prepared.length) {
     throw new Error('storyboard_design_save_rejected');
   }
+  return edited(batchReply);
 }
 
 export function createDocumentPlanAuthoring(deps: { requestRenderer?: RequestRenderer; resolveStoryboardReferenceUrl?: ResolveUrl }) {
   const planOfRequest = new BoundedCache<string, string>({ maxEntries: REMEMBERED_REQUESTS, order: 'write' });
-  const requestKey = (projectId: string, target: GenerationInvocationContext['storyboardTarget']): string | undefined =>
-    target?.requestId ? `${projectId}\u0000${target.requestId}` : undefined;
+  const requestKey = (projectId: string, source: SourceDocument | undefined,
+    target: GenerationInvocationContext['storyboardTarget'], turnId?: string): string | undefined => {
+    const request = source ? target?.requestId : turnId;
+    return request ? JSON.stringify([projectId, source?.documentId ?? null, request]) : undefined;
+  };
 
   const renderer = (): RequestRenderer => {
     if (!deps.requestRenderer) throw new Error('storyboard_renderer_required');
@@ -380,9 +443,10 @@ export function createDocumentPlanAuthoring(deps: { requestRenderer?: RequestRen
       source: SourceDocument | undefined,
       target: GenerationInvocationContext['storyboardTarget'],
       newPlan: boolean,
+      turnId?: string,
     ): string | undefined {
-      if (!source || newPlan) return undefined;
-      const key = requestKey(projectId, target);
+      if (newPlan) return undefined;
+      const key = requestKey(projectId, source, target, turnId);
       return key ? planOfRequest.get(key) : undefined;
     },
 
@@ -392,15 +456,19 @@ export function createDocumentPlanAuthoring(deps: { requestRenderer?: RequestRen
       designId: string,
       shots: readonly GenerationOperationDraftShot[],
       target: GenerationInvocationContext['storyboardTarget'],
+      turnId?: string,
     ): Promise<StoryboardSavedFact | undefined> {
-      if (!source) return undefined;
+      const key = requestKey(projectId, source, target, turnId);
+      if (!source) {
+        if (key) planOfRequest.set(key, designId);
+        return undefined;
+      }
       const request = renderer();
       const plan = storyboardPlanFromDraftSubjects(shots, projectId, deps.resolveStoryboardReferenceUrl);
       const initiator = target?.openResult ? 'user' : 'agent';
-      await upsertStoryboardDesign(request, { projectId, documentId: source.documentId, designId, plan, initiator });
-      const key = requestKey(projectId, target);
+      const receipt = await upsertStoryboardDesign(request, { projectId, documentId: source.documentId, designId, plan, initiator });
       if (key) planOfRequest.set(key, designId);
-      return storyboardSavedFact(designId, plan, initiator === 'user');
+      return { ...storyboardSavedFact(designId, plan, initiator === 'user'), ...receipt };
     },
 
     extendDocumentPlan(
@@ -441,15 +509,15 @@ export async function dispatchDocumentAuthoringCapability(args: {
   current: { sourceDocumentId?: string } | null;
   resolveDocumentId: () => Promise<string | undefined>;
   present: (sourceDocumentId: string) => Promise<unknown>;
-  patch: (sourceDocumentId: string) => Promise<unknown>;
+  patch: (sourceDocumentId: string) => Promise<DraftSettingReceipt>;
 }): Promise<unknown | undefined> {
   const { capability, operationId, current } = args;
   if (capability !== 'plan' && capability !== 'preview' && capability !== 'present') return undefined;
   const sourceDocumentId = current ? current.sourceDocumentId : await args.resolveDocumentId();
   if (!sourceDocumentId) return undefined;
   if (capability === 'present') return args.present(sourceDocumentId);
-  if (capability === 'plan') await args.patch(sourceDocumentId);
-  return { ...(current ? { operation: current } : { operationId }), taskRef: generationTaskReference(operationId), nextAction: capability === 'plan' ? 'preview' : 'present' };
+  const receipt = capability === 'plan' ? await args.patch(sourceDocumentId) : {};
+  return { ...receipt, ...(current ? { operation: current } : { operationId }), taskRef: generationTaskReference(operationId), nextAction: capability === 'plan' ? 'preview' : 'present' };
 }
 
 export function startSealedGenerationOperation(args: {

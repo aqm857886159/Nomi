@@ -52,6 +52,26 @@ describe('agent.tool.failed：哪个工具、哪种失败、第几次、拦没�
     expect(isTelemetryProps(stray, 'agent.tool.failed')).toBe(true)
   })
 
+  it.each([
+    ['shots.0.prompt', 'prompt'], ['shots[2].durationSec', 'durationSec'],
+    ['shots.0.parameters.generate_audio', 'generate_audio'],
+    ['shots.0.parameters.我自己的颜色设置', 'unknown_field'],
+    ['shots.0.parameters.my_private_lens', 'unknown_field'],
+    ['shots.0.parameters.my_private_lens.prompt', 'unknown_field'],
+    ['shots.0.画幅写成我喜欢的样子', 'unknown_field'],
+  ])('镜头失败只带自带词表里的一格 %s', (path, field) => {
+    const fact = { toolName: 'draft_shots', code: 'generation_input_invalid', attempt: 1, breakerTripped: false,
+      reason: 'parameter_not_allowed', issues: [path] }
+    const props = agentToolFailedProps(fact, {})
+    expect(props).toMatchObject({ field, reason: 'parameter_not_allowed' })
+    expect(isTelemetryProps(props, 'agent.tool.failed')).toBe(true)
+    for (const injected of ['my_private_lens', '请记住我的设置', 'shots.0.prompt', undefined]) {
+      expect(isTelemetryProps({ ...props, field: injected }, 'agent.tool.failed')).toBe(false)
+    }
+    expect(isTelemetryProps({ ...props, toolName: 'read_script' }, 'agent.tool.failed')).toBe(false)
+    if (field === 'unknown_field') expect(JSON.stringify(props)).not.toContain(path.split('.')[3] || path.split('.')[2]!)
+  })
+
   it('模型只到种类：自建中转的 key（用户地址铸出来的）塌成 custom，兄弟连接认回内置家', () => {
     expect(modelClassOfVendor('internal-proxy-corp-local')).toBe('custom')
     expect(modelClassOfVendor(undefined)).toBe('custom')

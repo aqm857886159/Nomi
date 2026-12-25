@@ -2,7 +2,6 @@ import { refuseArgument, refuseGeneration } from "./transportFailure";
 import { nextStoryboardSubjectIds, StoryboardSubjectIdentityError } from '../shared/storyboard/storyboardSubjectIdentity';
 import { storyboardAuthorFieldsSchema, type StoryboardAuthorFields } from '../shared/agentCapabilities/generationPlanSchemas';
 import { currentOfferFrom, resolveNamedGenerationShots, resolveUndecidedGenerationShotScope, type OfferOutcomeFacts } from '../shared/agentCapabilities/generationShotScope';
-export { addShotsGuidance, patchStoryboardAuthoring, presentStoryboardAuthoring, refuseIfStoryboardRejected } from './generationDocumentPlan';
 // 能力核 · P4 S6.5 语义多镜 create 入口逻辑（从 mcpGenerationTools.ts 抽出，守 800 行门岗 R9）。
 //
 // 这份文件是「语义多镜生产入口」的单一职责家：把 `nomi_operation_create` 收到的 `shots`（client 逐镜计划）
@@ -272,7 +271,7 @@ export type MultiShotHelperDeps = {
  * 一次起草的全部主体一次发齐身份（锚 `anchor-N`、镜头 `shot-N`，各数各的），号由分镜主体身份的唯一 owner 发。
  * 调用方自带的 id 照收，但锚不许占 `shot-N`、镜头不许占 `anchor-N`、同一份里不许重复——当场拒给模型。
  */
-function hostAssignedSubjectIds(raw: readonly unknown[]): string[] {
+export function hostAssignedSubjectIds(raw: readonly unknown[], previous: readonly GenerationOperationDraftShot[] = []): string[] {
   const incoming = raw.map((value) => {
     const record = value && typeof value === "object" ? value as Record<string, unknown> : {};
     return {
@@ -281,7 +280,10 @@ function hostAssignedSubjectIds(raw: readonly unknown[]): string[] {
     };
   });
   try {
-    return nextStoryboardSubjectIds({ anchors: [], shots: [] }, incoming);
+    return nextStoryboardSubjectIds({
+      anchors: previous.filter((shot) => shot.role === "anchor").map(({ shotId }) => ({ id: shotId })),
+      shots: previous.filter((shot) => shot.role !== "anchor").map(({ shotId }, i) => ({ shotId, index: i + 1 })),
+    }, incoming, previous.map((shot) => shot.shotId));
   } catch (error) {
     if (error instanceof StoryboardSubjectIdentityError) refuseArgument(error.message);
     throw error;
@@ -297,6 +299,12 @@ type OperationWithShots = { candidate?: PlanCandidate; shots?: ReadonlyArray<Gen
  * `shots`/`scriptText` into draft shots; `sealMultiShotFor` compiles the sealed bundle at gate_request.
  * Extracted from the handler closure to keep mcpGenerationTools.ts under the 800-line shell gate (R9).
  */
+export type ComposedShots = {
+  shots: GenerationOperationDraftShot[];
+  indices: number[];
+  failures: Array<{ index: number; shotId: string; error: unknown }>;
+};
+
 export function createMultiShotCreateHelpers(deps: MultiShotHelperDeps) {
   /** 两条起草路交给语义合成器的同一份依赖（`shots` 与 `scriptText` 不各配一份）。 */
   const semanticDeps = (
@@ -325,33 +333,28 @@ export function createMultiShotCreateHelpers(deps: MultiShotHelperDeps) {
     params: Record<string, unknown>,
     registry: MultiShotHelperDeps["registry"] = deps.registry,
     noteResolvedModelName?: (entry: ResolvedModelName) => void,
-  ): Promise<GenerationOperationDraftShot[] | undefined> => {
+    previous?: readonly GenerationOperationDraftShot[],
+  ): Promise<ComposedShots | undefined> => {
     const semantic = semanticDeps(projectId, registry, noteResolvedModelName);
-    let shots: GenerationOperationDraftShot[];
-    if (Array.isArray(params.shots)) {
-      if (params.shots.length === 0) refuseArgument("多镜生成需要至少一个镜头");
-      const ids = hostAssignedSubjectIds(params.shots);
-      shots = [];
-      const failures: Array<{ index: number; shotId: string; error: unknown }> = [];
-      for (const [index, rawShot] of params.shots.entries()) {
+    function compose<T>(inputs: readonly T[], build: (item: T, i: number, shotId: string) => GenerationOperationDraftShot): ComposedShots {
+      const ids = hostAssignedSubjectIds(inputs, previous);
+      const result: ComposedShots = { shots: [], indices: [], failures: [] };
+      for (const [index, raw] of inputs.entries()) {
+        const shotId = ids[index]!;
         try {
-          const built = draftShotFromPlan(rawShot, index, ids[index]!, deps.parsers, semantic);
-          if (deps.assertReferencesResolvable && built.candidate.references.length > 0) {
-            deps.assertReferencesResolvable(projectId, built.candidate.references);
-          }
-          shots.push(built);
+          const shot = build(raw, index, shotId);
+          if (shot.candidate.references.length) deps.assertReferencesResolvable?.(projectId, shot.candidate.references);
+          result.shots.push(shot);
+          result.indices.push(index);
         } catch (error) {
-          failures.push({ index, shotId: ids[index]!, error });
+          result.failures.push({ index, shotId, error });
         }
       }
-      if (failures.length === 1) throw failures[0]!.error;
-      if (failures.length > 1) {
-        const detail = failures
-          .map((item) => `shots[${item.index}] (${item.shotId}): ${item.error instanceof Error ? item.error.message : String(item.error)}`)
-          .join("; ");
-        refuseArgument(`${failures.length} shots failed validation (nothing was saved — fix all listed shots in one call): ${detail}`);
-      }
-      return shots;
+      return result;
+    }
+    if (Array.isArray(params.shots)) {
+      if (params.shots.length === 0) refuseArgument("多镜生成需要至少一个镜头");
+      return compose(params.shots, (item, index, id) => draftShotFromPlan(item, index, id, deps.parsers, semantic));
     } else if (typeof params.scriptText === "string" || isLongFormGenerationRequest(params)) {
       // A minute-scale natural-language request must not silently collapse to
       // one provider clip. Promote it to the same storyboard seam as an
@@ -411,8 +414,7 @@ export function createMultiShotCreateHelpers(deps: MultiShotHelperDeps) {
       const inheritedParameters = targetDurationSeconds === undefined
         ? sharedParameters
         : Object.fromEntries(Object.entries(sharedParameters).filter(([key]) => key !== "duration" && key !== "durationSeconds"));
-      const ids = hostAssignedSubjectIds(board.shots);
-      shots = board.shots.map((shot, index) => {
+      return compose(board.shots, (shot, index, id) => {
         const hasReferences = (shot.references ?? sharedReferences)?.length > 0;
         const requestedTaskKind = typeof params.taskKind === "string" ? params.taskKind.trim() : "";
         const taskKind: GenerationDefaultTaskKind = shot.role === "anchor"
@@ -428,22 +430,11 @@ export function createMultiShotCreateHelpers(deps: MultiShotHelperDeps) {
             : {}),
           ...(shot.references === undefined && sharedReferences !== undefined ? { references: sharedReferences } : {}),
         } as StoryboardShotDraft;
-        return draftShotFromStoryboard(inherited, index, ids[index], taskKind, deps.parsers, semantic);
+        return draftShotFromStoryboard(inherited, index, id, taskKind, deps.parsers, semantic);
       });
     } else {
       return undefined;
     }
-    for (const shot of shots) {
-      // 镜头 id 重复、锚占镜号段：发号时（`hostAssignedSubjectIds`）已经拒过。
-      // P4 §5.1.4 锚复用授权面：每个镜的参考素材（复用锚）必须存在且属于本项目（对抗矩阵 #3）。
-      if (deps.assertReferencesResolvable && shot.candidate.references.length > 0) {
-        deps.assertReferencesResolvable(projectId, shot.candidate.references);
-      }
-    }
-    // 2026-09-22：原来这里拒绝「只有形象参考」的计划。拦的理由是投影管道（报价行按「非锚」筛），
-    // 不是领域——锚本身有候选、有价，present/seal 的范围本来就含它。「先建参考卡、再补镜头」是正常路径
-    // （用户 2026-09-21 亲自点名过这条报错）。放行；镜头补在**同一份**方案上（`extend`），不是再建一份。
-    return shots;
   };
 
   /**

@@ -160,7 +160,7 @@ type Expect =
 const SAMPLES: ReadonlyArray<readonly [string, unknown, Expect]> = [
   ['ok-baseline', { shots: [shot()] }, { accepted: true, why: '对照' }],
   ['param-unknown-aspect_ratio', { shots: [params({ duration: 4, aspect_ratio: '16:9' })] },
-    { says: /- parameters\.aspect_ratio: no such field here; remove it\. Fields allowed here: duration, generate_audio, resolution, seed, size\./, code: 'generation_input_invalid', reason: 'parameter_not_allowed', path: 'parameters.aspect_ratio' }],
+    { accepted: true, why: '模型无此参数，收下并说清未使用' }],
   // 2026-10-05 起 `parameters.aspectRatio` 一律拒（比例只有一个家：镜头上的 aspectRatio）。这一拒在工具自己的准备步骤里，
   // 以前是一条没有码、熔断看不见的立即结果；现在走同一个出口。
   ['param-ratio-camel', { shots: [params({ duration: 4, aspectRatio: '16:9' })] },
@@ -171,9 +171,9 @@ const SAMPLES: ReadonlyArray<readonly [string, unknown, Expect]> = [
     { says: /- shots\.0\.duration: no such field here; did you mean "durationSec"\?/, code: 'tool_arguments_invalid', path: 'shots.0.duration' }],
   ['duration-99', { shots: [params({ duration: 99 })] }, { says: /- durationSec: must be between 4 and 15\./, code: 'generation_input_invalid', reason: 'duration_not_in_mode', path: 'durationSec' }],
   ['resolution-4k', { shots: [params({ resolution: '4k' })] },
-    { says: /- parameters\.resolution: value is not allowed\. Use one of: 480p, 720p\./, code: 'generation_input_invalid', reason: 'parameter_not_allowed', path: 'parameters.resolution' }],
+    { accepted: true, why: '分辨率落到该模式给出的合法值' }],
   ['resolution-1080P-case', { shots: [params({ resolution: '1080P' })] },
-    { says: /- parameters\.resolution: value is not allowed\. Use one of: 480p, 720p\./, code: 'generation_input_invalid', reason: 'parameter_not_allowed', path: 'parameters.resolution' }],
+    { accepted: true, why: '分辨率按模式校正' }],
   ['bool-as-string', { shots: [params({ generate_audio: 'yes' })] },
     { says: /- parameters\.generate_audio: expected boolean\./, code: 'generation_input_invalid', reason: 'parameter_not_allowed', path: 'parameters.generate_audio' }],
   // 契约 Zod 的 refine（新镜头必须有 prompt）：TypeBox 判不了，落在 execute 里那一次 parse——同一个格式器。
@@ -191,7 +191,7 @@ const SAMPLES: ReadonlyArray<readonly [string, unknown, Expect]> = [
   ['model-as-object', { shots: [shot({ model: { providerId: 'apimart', modelId: 'doubao-seedance-2.0' } })] },
     { says: /- shots\.0\.model: expected string, received object/, code: 'tool_arguments_invalid', path: 'shots.0.model' }],
   ['variant-in-params', { shots: [params({ variant: 'fast' })] },
-    { says: /- parameters\.variant: no such field here; did you mean "variantId"\?/, code: 'generation_input_invalid', reason: 'parameter_not_allowed', path: 'parameters.variant' }],
+    { accepted: true, why: '模型没有 variant，保留有效设置并说清未使用' }],
   ['variantId-wrong', { shots: [shot({ variantId: 'turbo' })] },
     { says: /- variantId: value is not allowed\. Use one of: standard, fast, mini\./, code: 'generation_input_invalid', reason: 'parameter_not_allowed', path: 'variantId' }],
   ['unknown-top-field-ratio', { shots: [shot({ ratio: '16:9' })] },
@@ -245,9 +245,11 @@ describe('25 种 draft_shots 错写过真 lane：被拒的都点名字段、说�
       expect(failure?.code).toBe(expected.code)
       // 起草准入的拒收带闭合原因：信封里有，遥测事件里也有（同一个码）；别的失败两处都没有。
       const reason = 'problem' in expected ? expected.problem : expected.reason
-      const rejectedFields = failure?.issues?.map(issue => issue.path)
+      const path = 'problem' in expected ? expected.field : expected.path
+      // 断言对外的词表名，下面另外检查给模型的原路径。
+      const field = path === 'aspect' ? 'unknown_field' : path?.split('.').at(-1)
       expect(events).toEqual([{ toolCallId: result.toolCallId, toolName: 'draft_shots', code: expected.code, attempt: 1, breakerTripped: false,
-        ...(reason ? { reason } : {}), ...(rejectedFields?.length ? { issues: rejectedFields } : {}) }])
+        ...(reason ? { reason } : {}), ...(field ? { issues: [field] } : {}) }])
       expect(failure?.problem?.code).toBe(reason)
       expect(result.text).toMatch(expected.says)
       if ('problem' in expected) {
@@ -262,17 +264,18 @@ describe('25 种 draft_shots 错写过真 lane：被拒的都点名字段、说�
     }, 30_000)
   }
 
-  it('计数：22 条被拒，19 条带字段清单，3 条带闭合原因（不再有只有散文的）', () => {
+  it('计数：18 条被拒，3 条检查领域原因，另 7 条可用或可校正', () => {
     const rejected = SAMPLES.filter(([, , expected]) => !('accepted' in expected))
     expect(SAMPLES).toHaveLength(25)
-    expect(rejected).toHaveLength(22)
+    expect(rejected).toHaveLength(18)
     expect(rejected.filter(([, , expected]) => 'problem' in expected)).toHaveLength(3)
   })
 })
 
 const VALID = { shots: [shot()] }
 const WRONG_SHAPE = { shots: [shot({ duration: 4 })] }
-const WRONG_VALUE = { shots: [params({ resolution: '4k' })] }
+// 分辨率可校正。这里要验证真正拒收时仍会挡住同参重试，用不存在的版本。
+const WRONG_VALUE = { shots: [shot({ variantId: 'turbo' })] }
 /** 连续同参 2 次或渐进纠错 5 次失败正文末尾的「停」：先把再发一次的后果说清并指引 ask_user。 */
 const STOP_IDENTICAL = /draft_shots has failed 2 times with identical arguments since it last succeeded\. Do not send it again in this turn: one more call to it ends this turn at once\..*ask_user/s
 const STOP_PROGRESSIVE = /draft_shots has failed 5 times in a row since it last succeeded\. Do not send it again in this turn: one more call to it ends this turn at once\..*ask_user/s
@@ -309,7 +312,7 @@ describe('同一个工具连败熔断：同参 2 次即停、渐进换字段纠�
     expect(results[0]!.text).not.toMatch(STOP)
     expect(results[1]!.text).toMatch(STOP_IDENTICAL)
     // 拦截那句把上次拒收给的合法值当选项交出去。
-    expect(results[1]!.text).toMatch(/offering the values this call would accept: 480p, 720p\./)
+    expect(results[1]!.text).toMatch(/offering the values this call would accept: standard, fast, mini\./)
     expect(results[2]!.text.startsWith(STOPPED_HEAD)).toBe(true)
     expect(requests).toBe(3)
     expect(executed, '前 2 次进了执行、被准入拒；停点那一次没进执行').toBe(2)
@@ -370,16 +373,16 @@ describe('同一个工具连败熔断：同参 2 次即停、渐进换字段纠�
   }, 60_000)
 
   it('三处错分属三层（每次照报错逐层修复）→ 3 步渐进修复后第 4 次成功执行，不再被误杀', async () => {
-    const allThree = { shots: [shot({ duration: 4, parameters: { duration: 4, resolution: '4k', generate_audio: false, aspectRatio: '16:9' } })] }
-    const twoLeft = { shots: [shot({ duration: 4, parameters: { duration: 4, resolution: '4k', generate_audio: false } })] }
-    const oneLeft = { shots: [params({ duration: 4, resolution: '4k', generate_audio: false })] }
+    const allThree = { shots: [shot({ duration: 4, variantId: 'turbo', parameters: { duration: 4, aspectRatio: '16:9' } })] }
+    const twoLeft = { shots: [shot({ duration: 4, variantId: 'turbo' })] }
+    const oneLeft = WRONG_VALUE
     const { results, drafted, requests } = await runLane([[allThree, twoLeft, oneLeft, VALID]])
     expect(codes(results)).toEqual(['tool_arguments_invalid', 'tool_arguments_invalid', 'generation_input_invalid', 'ok'])
     expect(drafted).toBe(1)
     expect(requests).toBe(5)
-    expect(results[0]!.text).not.toMatch(/durationSec|480p, 720p/)
+    expect(results[0]!.text).not.toMatch(/durationSec|standard, fast, mini/)
     expect(results[1]!.text).toMatch(/did you mean "durationSec"/)
-    expect(results[2]!.text).toMatch(/Use one of: 480p, 720p/)
+    expect(results[2]!.text).toMatch(/Use one of: standard, fast, mini/)
   }, 60_000)
 
   it('用户再说一句话，墙倒掉：同一个工具改对了就照常执行', async () => {
@@ -546,7 +549,7 @@ describe('正对照：做成的工作不被停', () => {
       code: 'generation_input_invalid',
       problem: { code: 'unknown_model', field: 'shots.0.model', nearest: 'doubao-seedance-2.0@apimart' },
     })
-    expect(events).toMatchObject([{ toolName: 'draft_shots', code: 'generation_input_invalid', reason: 'unknown_model' }])
+    expect(events).toMatchObject([{ toolName: 'draft_shots', code: 'generation_input_invalid', reason: 'unknown_model', issues: ['model'] }])
   }, 60_000)
 
   it('malformed JSON string in prepareArguments attaches structured failure envelope and trips repeated-failure breaker', async () => {

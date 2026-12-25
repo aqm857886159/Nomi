@@ -1,6 +1,6 @@
-import { generationShotEnvelopeOf, withShotAnchorIds } from "../shared/generationShotEnvelope";
+import { generationShotEnvelopeOf, withShotAuthorFields } from "../shared/generationShotEnvelope";
 import { applyPlanCandidatePatch } from "./executionContract";
-import { resolveGenerationPatchTarget } from "../productionRun/productionGenerationPlanEdits";
+import { appendedGenerationShots, resolveGenerationPatchTarget } from "../productionRun/productionGenerationPlanEdits";
 import type { GenerationOperation, GenerationOperationStore } from "./mcpGenerationTools";
 
 /**
@@ -42,13 +42,20 @@ export function createInMemoryGenerationOperationStore(): GenerationOperationSto
       return operation;
     },
     read,
+    append(current, additions, now) {
+      const { projectId, operationId } = current;
+      if (current !== read(projectId, operationId) || current.sourceDocumentId) throw new Error("generation_revision_required");
+      const next = freeze({ ...current, shots: appendedGenerationShots(current, additions, now), updatedAt: now });
+      operations.set(keyFor(projectId, operationId), next);
+      return next;
+    },
     patch(projectId, operationId, patch, now, shotId, _target, envelope) {
       const current = read(projectId, operationId);
       if (!current) throw new Error(`Generation operation not found: ${operationId}`);
       if (current.state !== "draft") throw new Error("new_draft_required: edit a new generation draft");
       const { shot, baseCandidate, mirrorsCandidate } = resolveGenerationPatchTarget(current, shotId);
       const candidate = applyPlanCandidatePatch(baseCandidate, patch);
-      const shots = current.shots?.map((row) => row === shot ? { ...withShotAnchorIds(row, envelope), candidate } : row);
+      const shots = current.shots?.map((row) => row === shot ? { ...withShotAuthorFields(row, envelope), candidate } : row);
       const next = freeze({ ...current, ...(shots ? { shots } : {}), ...(mirrorsCandidate ? { candidate } : {}), updatedAt: now });
       operations.set(keyFor(projectId, operationId), next);
       return next;

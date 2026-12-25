@@ -350,6 +350,7 @@ export function resolvePatchedModel(
 export function shotTaskKind(
   deps: Pick<SemanticGenerationCandidateDeps, "params" | "registry" | "defaultModelForTaskKind" | "taskKindWhenUnstated">,
   named: NamedCatalogModel | undefined = namedCatalogModel(deps, explicitTaskKind(deps)),
+  hasReferences = hasReferencesIn(deps.params),
 ): GenerationDefaultTaskKind {
   const modelId = text(deps.params.modelId);
   const requestedModeId = text(deps.params.modeId) || named?.resolved?.modeId || "";
@@ -385,7 +386,7 @@ export function shotTaskKind(
   const verdict = resolveShotTaskKind({
     ...(explicit ? { explicit } : {}),
     ...(modelId ? { modelModes: named?.row.modes } : {}),
-    hasReferences: hasReferencesIn(deps.params),
+    hasReferences,
   });
   if (!verdict.ok) return refuseShotTaskKind(verdict.refusal, deps.registry, named?.row.vendor ?? text(deps.params.providerId), named?.row.modelId ?? modelId);
   return verdict.taskKind;
@@ -492,6 +493,17 @@ function fallbackFromSnapshot(
  * short path only fills omitted identity fields from saved Workbench defaults
  * or the live module registry.
  */
+export function documentShotModel(
+  deps: Pick<SemanticGenerationCandidateDeps, "params" | "registry" | "defaultModelForTaskKind">,
+  hasReferences: boolean,
+) {
+  const named = namedCatalogModel(deps, explicitTaskKind(deps));
+  if (!named) return refuseUnknownModel(deps.registry, text(deps.params.modelId), text(deps.params.providerId));
+  const { moduleId, modelId, vendor: providerId } = named.row;
+  const kind = shotTaskKind(deps, named, hasReferences);
+  return { moduleId, modelId, providerId, mode: declaredModeForModel(deps.registry, providerId, modelId, kind) ?? kind };
+}
+
 export function semanticCandidateFromParams(deps: SemanticGenerationCandidateDeps): PlanCandidate {
   if (deps.params.candidate !== undefined) {
     // 显式候选也走同一条参考解析：否则「给了 candidate」这条路又变成一份不补身份的平行版（P1）。

@@ -272,7 +272,7 @@ function draftCandidate(row: Row, mode: ArchetypeMode, draft: Draft): { candidat
       return reference ? { contentHash: `hash-${assetId}`, version: 1, kind: reference.kind } : undefined;
     },
   });
-  const candidate = normalizeAuthoredCandidate(semantic, registry, videoCandidates);
+  const { candidate } = normalizeAuthoredCandidate(semantic, registry, videoCandidates);
   admitShotIdentity(candidate, registry);
   admitPlanCandidate(candidate, registry, videoCompileOptions(candidate, videoCandidates));
   return { candidate, references };

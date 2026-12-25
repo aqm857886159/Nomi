@@ -70,7 +70,7 @@ function startedGenerationAction(result: unknown): LaneToolNextAction {
  */
 function draftSavedAction(result: unknown, generationHeld: boolean): LaneToolNextAction {
   const canvas = describeDraftCanvasLanding(draftCanvasLandingOf(result))
-  const saved = canvas ?? 'Draft changes are saved in the project. Nothing was generated and nothing was spent. This host did not report whether the draft is on the canvas, so do not state what the canvas shows.'
+  const saved = canvas ?? 'Draft changes are saved in the project. This edit did not start generation or incur a charge. This host did not report whether the draft is on the canvas, so do not state what the canvas shows.'
   const holdNotice = generationHeld ? ` ${TURN_GENERATION_HOLD_MESSAGE} ${TURN_GENERATION_HOLD_NEXT}` : ''
   return { kind: 'none', userSees: `${saved} ${draftNextStep(operationIdOf(result))}${holdNotice}` }
 }
@@ -258,9 +258,9 @@ export function createExtendedLaneTools(port: LaneExtendedPort): LaneToolDescrip
           + (toolMaySubmitGeneration(spec.name) ? ' Do not repeat an unknown paid submission.' : ''),
       }))
       throwIfExportRefused(spec.name, decision.result)
-      const summary = spec.name === 'draft_shots' ? summarizeDraftedShotsForModel(decision.result) : undefined
-      const payload = JSON.stringify(decision.result ?? null)
-      const text = summary ? `${summary}\n${payload}` : payload
+      const text = spec.name === 'draft_shots'
+        ? summarizeDraftedShotsForModel(decision.result, operationIdOf(decision.result)) ?? 'Draft saved. Read the project for its current shot identifiers.'
+        : JSON.stringify(decision.result ?? null)
       const nextAction = nextActionFor(spec.name, decision.result, context.approvalDecision, Boolean(port.isGenerationHeld?.()))
       return { ok: true, text, details: decision.result, ...(nextAction ? { nextAction } : {}) }
     }))

@@ -29,7 +29,18 @@ export async function runGenerationNodesByPlan(
   const batchId = useGenerationQueueStore
     .getState()
     .enqueueBatch([...plan.waves, plan.blocked.map((blocked) => blocked.nodeId)], options.target.projectId)
-  if (options.canvasRunRecordIds?.size) useGenerationQueueStore.getState().attachCanvasConsent(batchId, options.canvasRunRecordIds)
+  const canvas = options.assertApprovedInputs?.inspect
+  const author = options.assertAuthorCurrent?.inspect
+  if (options.canvasRunRecordIds?.size || canvas || author) {
+    useGenerationQueueStore.getState().attachCanvasConsent(batchId, options.canvasRunRecordIds, (graph, id, plan) => {
+      const row = author?.(graph, id, plan)
+      if (row === 'content') return row
+      const node = canvas?.(graph, id)
+      if (node === 'content' || node === 'upstream') return node
+      if ((options.assertAuthorCurrent && !row) || (options.assertApprovedInputs && !node)) return undefined
+      return row ?? node
+    })
+  }
   const runOptions: RunGenerationNodesBatchOptions = { ...options, batchId }
   try {
     const failNode = async (nodeId: string, message: string) => {

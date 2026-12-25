@@ -378,6 +378,28 @@ describe('draft_shots 回执首行写实际落成状态（复用 effectiveModePa
     }>
   }
 
+  it('只向模型回编辑结果和当前队列事实，省去宿主对象与没改的镜', async () => {
+    const outcome = await runDraft({
+      operation: { operationId: 'op-saved', privateHostValue: 'host-internal', shots: [
+        { shotId: 's3', title: 'Harbor', candidate: { providerId: 'apimart', modelId: 'z-image-turbo', mode: 'text_to_image', parameters: {} } },
+      ] },
+      adjustments: [{ shotId: 's3', field: 'durationSec', requested: 6, applied: 5, reason: 'offered values' }],
+      clearedParameters: ['seed'],
+      canvasLanding: { state: 'placed', shotCount: 1, nodes: [{ shotId: 's3', nodeId: 'n3' }], editEffects: [
+        { shotId: 's3', nodeId: 'n3', effect: 'withheld' },
+      ] },
+    })
+    const text = outcome.text ?? ''
+    for (const fact of ['operationId=op-saved', 'shotId=s3', 'nodeId=n3', 'Harbor', 'Changed to fit: s3 durationSec 6 -> 5', 'Not used: seed', 'Tell the user in one sentence.', 'will not be sent']) expect(text).toContain(fact)
+    expect(text).not.toContain('host-internal')
+    expect(outcome.nextAction?.userSees).toContain('This edit')
+    const restored = (await runDraft({ operationId: 'doc', editEffects: [{ shotId: 's3', nodeId: 'n3', effect: 'restored' }] })).text
+    expect(restored).toContain('will be charged')
+    const running = (await runDraft({ operationId: 'doc', editEffects: [{ shotId: 's3', nodeId: 'n3', effect: 'running' }] })).text
+    expect(running).toContain('next run')
+    expect(running).not.toContain('not charged')
+  })
+
   it('P06 正例 3：首行置顶暴露档案默认生效的 generate_audio: true 与 references=0；改成 false 后回执同步翻成 false', async () => {
     const baseShot = {
       shotId: 'shot-1',

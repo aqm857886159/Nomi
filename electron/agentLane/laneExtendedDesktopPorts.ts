@@ -243,6 +243,9 @@ export function createLaneExtendedDesktopPorts(input: LaneExtendedDesktopPortsIn
       if (entry.prepared.kind === 'direct') {
         // The lane's approval note is already durable before this callback; no G5 journal is fabricated.
         entry.approved = true
+        if (host?.turnId && entry.call.toolName === 'draft_shots') {
+          entry.generationContext = { ...entry.generationContext, turnId: host.turnId }
+        }
         if (entry.call.toolName === 'generate' && host) entry.decided = await preflightGenerate(entry, host)
         return
       }
@@ -251,7 +254,7 @@ export function createLaneExtendedDesktopPorts(input: LaneExtendedDesktopPortsIn
       await record(LANE_RECEIPT_AUTHORITY_NOTE, { ...approval, toolCallId: call.toolCallId })
       // Abort/settlement may have run while persistence was in flight.
       if (disposed || pending.get(call.toolCallId) !== entry) rejectPreparation('capability_cancelled')
-      // 轮次编号只跟着时间轴写入走，不进审批日志。
+      // 时间轴写入的轮次编号不进审批日志。
       entry.approved = entry.prepared.kind === 'timeline' && host?.turnId ? { ...approval, turnId: host.turnId } : approval
     },
     settled(call) { pending.delete(call.toolCallId) },

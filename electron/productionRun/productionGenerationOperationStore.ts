@@ -208,6 +208,19 @@ export function createProductionGenerationOperationStore(
         && frozenPlanContent(run.generationPlan) === target,
       )?.runId;
     },
+    async append(current, shots, now) {
+      const { projectId, operationId, runRevision } = current;
+      if (runRevision === undefined) throw new Error("generation_revision_required");
+      const result = await owner.command(projectId, operationId, {
+        commandId: `generation.append:${operationId}:${runRevision}`,
+        expectedRevision: runRevision,
+        type: "generation.append", payload: { shots }, issuedAt: now,
+      });
+      const operation = operationFromRun(result.run);
+      if (!operation) throw new Error("Production Run lost its generation plan");
+      notifyPlanChanged(projectId, operationId);
+      return operation;
+    },
     async patch(projectId, operationId, patch, now, shotId, target, envelope) {
       const current = read(projectId, operationId);
       const targetRun = owner.readFull(projectId, operationId);

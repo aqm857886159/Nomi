@@ -62,6 +62,8 @@ export function formatStoryboardRequestTarget(target: StoryboardRequestTarget | 
  * 时可以直接用。
  */
 export type GenerationInvocationContext = Readonly<{
+  /** 由宿主发放，同一次用户消息的多次起草只补一份画布方案。 */
+  turnId?: string;
   storyboardTarget?: StoryboardRequestTarget;
   /**
    * `${vendor}/${modelId}` → 用户在界面上看到的模型名（渲染层随这条消息给的 `AgentModelEntry.displayName`）。

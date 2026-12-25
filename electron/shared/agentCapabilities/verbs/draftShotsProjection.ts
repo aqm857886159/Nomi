@@ -45,7 +45,8 @@ import { LaneDomainFailure, toolArgumentsRejected } from "../../agentLane/laneTo
 import type { ToolInputIssue } from "../../agentLane/toolInputIssues";
 import { generationShotEnvelopeOf, type GenerationShotEnvelope } from "../../generationShotEnvelope";
 import { draftShotSchema } from "./writeVerbs";
-import { ASPECT_RATIO_SEMANTIC_KEY } from "../../aspectRatioValue";
+import { admitNumber, SECONDS_KEYS } from "../../videoCapabilities/paramValue";
+import { ASPECT_RATIO_SEMANTIC_KEY, sameAspectRatio } from "../../aspectRatioValue";
 import { generationProblemFrom } from "../../generationProblem";
 import { GENERATION_INPUT_INVALID_CODE } from "../admissionRejectionHints";
 
@@ -95,6 +96,13 @@ function semanticsOf(shot: DraftShot, models: DraftShotModels): CandidatePatch {
   } = shot;
   // 一个字段都不许没人管：新长出来的模型面字段落进 `unhandled`，而这个类型不接受任何键 → tsc 红。
   void (unhandled satisfies Record<string, never>);
+  if (durationSec !== undefined && SECONDS_KEYS.some(key => parameters?.[key] != null && admitNumber(parameters[key]) !== durationSec)) {
+    refuse("durationSec", "两处时长不同。Next: keep one durationSec");
+  }
+  const otherRatio = parameters?.[ASPECT_RATIO_SEMANTIC_KEY];
+  if (aspectRatio !== undefined && otherRatio != null && otherRatio !== aspectRatio && !sameAspectRatio(aspectRatio, otherRatio)) {
+    refuse("aspectRatio", "两处比例不同。Next: keep one aspectRatio");
+  }
   return {
     ...(storyboard !== undefined ? { storyboard: hostStoryboardOf(storyboard, models.keyframe) } : {}),
     ...(prompt !== undefined ? { prompt } : {}),

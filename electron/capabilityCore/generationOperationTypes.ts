@@ -87,6 +87,8 @@ export type GenerationOperationStore = {
   read(projectId: string, operationId: string): GenerationOperation | null | Promise<GenerationOperation | null>;
   /** Advisory lookup: returns the runId of an identical in-flight run (never blocks create). */
   findGeneratingDuplicate?(projectId: string, operation: GenerationOperation): string | undefined;
+  /** 限同一份未提交的画布草稿。期望版本取自本次准入前的快照。 */
+  append(current: GenerationOperation, shots: readonly GenerationOperationDraftShot[], now: string): GenerationOperation | Promise<GenerationOperation>;
   /** 多镜草稿必传已有 shotId，只给目标镜的候选 revision +1。单镜可省略，顶层预览跟随对应镜头。 */
   patch(projectId: string, operationId: string, patch: Partial<Omit<PlanCandidate, "candidateId" | "revision">>, now: string, shotId?: string, target?: GenerationInvocationContext['storyboardTarget'], envelope?: PlanPatchEnvelope): GenerationOperation | Promise<GenerationOperation>;
   /**

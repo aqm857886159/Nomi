@@ -6,16 +6,17 @@
  * 认名在合成器里经名字主人（`modelHandle.ts`）发生；`noteResolvedModelName` 只是把「这次不是一字不差
  * 落下的名字」交回给调用方装进回执，这里不判名字、不挑方式。
  */
+import { shotAuthorFields } from "../shared/generationShotEnvelope";
+import { storyboardAuthorFieldsSchema } from "../shared/agentCapabilities/generationPlanSchemas";
 import { desktopT } from "../desktopStrings";
 import { admitPlanCandidate, type PlanCandidate } from "./executionContract";
-import type { DraftParameterAdjustment } from "./generationAuthoredDuration";
-import type { AssertReferencesResolvable, GenerationOperationDraftShot } from "./mcpGenerationMultiShot";
+import { rejectInvalidShots, settingReceipt, type AuthoredCandidate, type DraftSettingReceipt } from "./generationAuthoredSettings";
+import type { AssertReferencesResolvable, ComposedShots, GenerationOperationDraftShot } from "./mcpGenerationMultiShot";
 import { normalizeAuthoredCandidate, videoCompileOptions } from "./mcpGenerationVideoResolve";
 import type { ModuleRegistry } from "./moduleRegistry";
 import { resolveAnchorIds, visualAnchorKindOfPlan, type VisualAnchorKind } from "../shared/visualAnchorKind";
 import { admitShotIdentity, DECLARED_DEFAULT_DEVIATION_NOTE, semanticCandidateFromParams, type AssetReferenceIdentity, type DeclaredDefaultDeviation } from "./semanticGenerationCandidate";
 import type { StoryboardSavedFact } from "./generationDocumentPlan";
-import { refuseArgument } from "./transportFailure";
 import type { ResolvedModelName } from "../shared/agentCapabilities/modelHandle";
 import { generationTaskReference } from "../shared/agentCapabilities/taskReference";
 import type { VideoModelCandidate } from "../shared/videoCapabilities/recommendation";
@@ -54,11 +55,8 @@ function anchorReferenceDemandsForShot(
 
 type DraftRegistry = Pick<ModuleRegistry, "resolve"> & Partial<Pick<ModuleRegistry, "snapshot">>;
 type NoteResolvedModelName = (entry: ResolvedModelName) => void;
-type NoteAdjustment = (entry: DraftParameterAdjustment) => void;
+export type DraftNamesReceipt = DraftSettingReceipt & { modelNamesResolved?: readonly ResolvedModelName[] };
 
-function readableErrorOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
 
 export type DraftAdmissionDependencies = {
   registry: DraftRegistry;
@@ -73,7 +71,8 @@ export type DraftAdmissionDependencies = {
     params: Record<string, unknown>,
     registry: DraftRegistry,
     noteResolvedModelName?: NoteResolvedModelName,
-  ) => Promise<GenerationOperationDraftShot[] | undefined>;
+    previous?: readonly GenerationOperationDraftShot[],
+  ) => Promise<ComposedShots | undefined>;
 };
 
 export function createDraftAdmission(deps: DraftAdmissionDependencies) {
@@ -93,10 +92,10 @@ export function createDraftAdmission(deps: DraftAdmissionDependencies) {
     registry: DraftRegistry = deps.registry,
     noteResolvedModelName?: NoteResolvedModelName,
     existingShots: readonly GenerationOperationDraftShot[] = [],
-    noteAdjustment?: NoteAdjustment,
-  ): Promise<GenerationOperationDraftShot[] | undefined> => {
-    const draftShots = await deps.resolveCreateShots(projectId, params, registry, noteResolvedModelName);
-    if (!draftShots) return undefined;
+  ): Promise<{ shots: GenerationOperationDraftShot[]; receipt: DraftSettingReceipt } | undefined> => {
+    const composed = await deps.resolveCreateShots(projectId, params, registry, noteResolvedModelName, existingShots);
+    if (!composed) return undefined;
+    const { shots: draftShots, indices, failures } = composed;
     // 锚种类 / 锚 id 在这里读一次、写进信封（锚先于镜：同一次起草的锚也认得到）。
     const kinded = draftShots.map((shot) => {
       const anchorKind = anchorKindOfDraft(shot);
@@ -109,27 +108,25 @@ export function createDraftAdmission(deps: DraftAdmissionDependencies) {
       return anchorIds.length > 0 ? { ...shot, anchorIds } as GenerationOperationDraftShot : shot;
     });
     const normalizedShots: GenerationOperationDraftShot[] = [];
-    const failures: Array<{ index: number; shotId: string; error: unknown }> = [];
+    const receipts: Array<{ shotId: string } & DraftSettingReceipt> = [];
     for (const [index, shot] of linked.entries()) {
       try {
-        const candidate = normalizeAuthoredCandidate(shot.candidate, registry, deps.videoModelCandidates, undefined, {
+        const { candidate, storyboard, ...receipt } = normalizeAuthoredCandidate(shot.candidate, registry, deps.videoModelCandidates, undefined, {
+          role: shot.role, storyboard: shot.storyboard,
           resolveAsset: assetId => deps.resolveAssetReferenceIdentity?.(projectId, assetId),
           extraReferenceDemands: anchorReferenceDemandsForShot(shot, allShots),
-          ...(noteAdjustment ? { noteAdjustment: (adj) => noteAdjustment({ ...adj, shotId: shot.shotId }) } : {}),
         });
         admitShotIdentity(candidate, registry, shot.role);
         admitDraftParameters(candidate, registry);
-        normalizedShots.push({ ...shot, candidate });
+        normalizedShots.push({ ...shot, candidate, ...(storyboard ? { storyboard } : {}),
+          ...(shot.role !== "anchor" ? shotAuthorFields(storyboard) : {}) });
+        receipts.push({ shotId: shot.shotId, ...receipt });
       } catch (error) {
-        failures.push({ index, shotId: shot.shotId, error });
+        failures.push({ index: indices[index]!, shotId: shot.shotId, error });
       }
     }
-    if (failures.length === 1) throw failures[0]!.error;
-    if (failures.length > 1) {
-      const detail = failures.map((item) => `shots[${item.index}] (${item.shotId}): ${readableErrorOf(item.error)}`).join("; ");
-      refuseArgument(`${failures.length} shots failed validation (nothing was saved — fix all listed shots in one call): ${detail}`);
-    }
-    return normalizedShots;
+    rejectInvalidShots(failures);
+    return { shots: normalizedShots, receipt: settingReceipt(receipts) };
   };
 
   /** 单镜起草（一句话生成一张图）的准入。新建单镜草稿与「补一镜到这一请求的方案」共用。 */
@@ -139,8 +136,7 @@ export function createDraftAdmission(deps: DraftAdmissionDependencies) {
     params: Record<string, unknown>,
     registry: DraftRegistry = deps.registry,
     noteResolvedModelName?: NoteResolvedModelName,
-    noteAdjustment?: NoteAdjustment,
-  ): PlanCandidate => {
+  ): AuthoredCandidate => {
     // A natural-language create request only needs `prompt`.  Keep the
     // explicit candidate path intact, but compile the short path at this
     // boundary so the model never has to invent internal candidate IDs or
@@ -162,11 +158,11 @@ export function createDraftAdmission(deps: DraftAdmissionDependencies) {
       deps.assertReferencesResolvable(projectId, singleCandidate.references);
     }
     const normalizedSingle = normalizeAuthoredCandidate(singleCandidate, registry, deps.videoModelCandidates, undefined, {
+      storyboard: params.storyboard === undefined ? undefined : storyboardAuthorFieldsSchema.parse(params.storyboard),
       resolveAsset: assetId => deps.resolveAssetReferenceIdentity?.(projectId, assetId),
-      ...(noteAdjustment ? { noteAdjustment: (adj) => noteAdjustment({ ...adj, shotId: "shot-1" }) } : {}),
     });
-    admitShotIdentity(normalizedSingle, registry);
-    admitDraftParameters(normalizedSingle, registry);
+    admitShotIdentity(normalizedSingle.candidate, registry);
+    admitDraftParameters(normalizedSingle.candidate, registry);
     return normalizedSingle;
   };
 
@@ -182,6 +178,7 @@ export async function persistCreatedDraft(input: {
     operationId: string,
     shots: readonly GenerationOperationDraftShot[],
     storyboardTarget?: GenerationInvocationContext["storyboardTarget"],
+    turnId?: string,
   ) => Promise<StoryboardSavedFact | undefined>;
   operationId: string;
   projectId: string;
@@ -191,9 +188,10 @@ export async function persistCreatedDraft(input: {
   now: string;
   origin?: Parameters<GenerationOperationStore["create"]>[0]["origin"];
   storyboardTarget?: GenerationInvocationContext["storyboardTarget"];
+  turnId?: string;
   cardHidden?: boolean;
   policySnapshot?: ProjectAgentApprovalPolicy;
-  namesReceipt: { modelNamesResolved?: readonly ResolvedModelName[]; adjustments?: readonly DraftParameterAdjustment[] };
+  namesReceipt: DraftNamesReceipt;
   deviations: readonly DeclaredDefaultDeviation[];
   anchorsOnly?: boolean;
 }): Promise<Record<string, unknown>> {
@@ -213,6 +211,7 @@ export async function persistCreatedDraft(input: {
     operation.operationId,
     input.planShots,
     input.storyboardTarget,
+    input.turnId,
   );
   return buildCreatedDraftReceipt({
     operation,
@@ -228,7 +227,7 @@ export async function persistCreatedDraft(input: {
 export function buildCreatedDraftReceipt(input: {
   operation: { operationId: string };
   savedPlan?: StoryboardSavedFact;
-  namesReceipt: { modelNamesResolved?: readonly ResolvedModelName[]; adjustments?: readonly DraftParameterAdjustment[] };
+  namesReceipt: DraftNamesReceipt;
   deviations: readonly DeclaredDefaultDeviation[];
   anchorsOnly?: boolean;
   duplicateRunId?: string;
