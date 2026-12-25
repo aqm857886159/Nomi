@@ -3,6 +3,8 @@ import { confirmAndRunNode } from '../runner/generationRunController'
 import { dismissRecoverableNode, recoverNodeResult } from '../runner/recoverTaskActions'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { localStepRedoOf } from './localStepRedo'
+import { requestNodePromptFocus } from './nodePromptFocus'
+import { writeFromPress } from './textProcessRun'
 import { useProductionNodeRetry } from './useProductionNodeRetry'
 import { NodeRecoverableReport } from './NodeRecoverableReport'
 import React, { type JSX } from 'react'
@@ -417,9 +419,14 @@ export function NodeFailureReport({ node, onFeedback, summaryVisible = true }: {
   const productionRetry = useProductionNodeRetry(node, onFeedback)
   if (node.status === 'error' && node.error) return <NodeErrorReport
     summaryVisible={summaryVisible} message={node.error} meta={node.meta} nodeId={node.id} run={node.runs?.[0]}
-    onDismiss={() => useGenerationCanvasStore.getState().dismissNodeError(node.id)}
+    onDismiss={() => {
+      useGenerationCanvasStore.getState().dismissNodeError(node.id)
+      // 按下的 × 跟着这张卡一起没了，字又露出来：键盘给正文，不掉到页面上（那时按退格删的是整张卡）。
+      if (node.kind === 'text') requestNodePromptFocus(node.id, 'caret')
+    }}
     onRetry={node.kind === 'asset' && node.meta?.source === 'clipboard-url' ? undefined
-      : productionRetry ?? localStepRedoOf(node, onFeedback) ?? (() => { void confirmAndRunNode(node.id, { initiator: 'user' }) })}
+      : productionRetry ?? localStepRedoOf(node, onFeedback)
+        ?? (() => { void (node.kind === 'text' ? writeFromPress(node.id) : confirmAndRunNode(node.id, { initiator: 'user' })) })}
   />
   if (node.status === 'recoverable') return <NodeRecoverableReport node={node}
     onRecover={() => { withProjectAction((project) => { void recoverNodeResult(node.id, project) }) }}

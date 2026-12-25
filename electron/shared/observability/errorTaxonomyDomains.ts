@@ -203,6 +203,8 @@ export const LANE_TOOL_OWN_FAILURE_CODE_LIST = [
   "generation_input_invalid",
   // 入参边界：同一工具自上次成功以来连败 3 次后又被调用，这一次没执行、这一轮结束（`laneToolInputBoundary.mts`）。
   "tool_retry_stopped",
+  // 导出被拒：没有任务。为什么由信封里的 `creatorSentence` 说。
+  "export_not_started",
 ] as const;
 
 export type LaneToolOwnFailureCode = (typeof LANE_TOOL_OWN_FAILURE_CODE_LIST)[number];
@@ -296,6 +298,7 @@ const DOMAIN_PROBLEM_CLASSES = {
     generation_not_started: 'user',
     generation_provider_unavailable: 'vendor',
     generation_input_invalid: 'user',
+    export_not_started: 'user',
   } satisfies Record<LaneToolOwnFailureCode, NomiProblemClass>,
   resolve: {
     [GenerationResolveErrorCode.InputInvalid]: 'user',

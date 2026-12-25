@@ -1054,3 +1054,4 @@
 - [2026-12-23-export-one-render-path](2026-12-23-export-one-render-path.md)
 - [2026-12-23-timeline-look-clips](2026-12-23-timeline-look-clips.md)
 - [2026-12-23-timeline-look-states](2026-12-23-timeline-look-states.md)
+- [2026-12-24-canvas-text-blocks](2026-12-24-canvas-text-blocks.md)
