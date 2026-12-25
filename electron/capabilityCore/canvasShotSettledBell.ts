@@ -10,7 +10,9 @@
  * 渲染层收它走和收自己等到的结局同一本账（按号进这一镜的运行记录），这里不判节点上该显示哪一张。
  */
 import { blockingReason, latestJob, stalledScriptJob, unretrievedJob } from "./canvasShotResult";
-import { isCanvasRunId, CANVAS_RUN_PREFIX, markCanvasRunSettled } from "../productionRun/canvasShotRunIndex";
+import type { CanvasReleasePayload } from "../shared/canvas/canvasResendDecide";
+import type { ProductionRunRepository } from "../productionRun/productionRunRepository";
+import { attachedCanvasRunId, canvasRunIdFor, isCanvasRunId, CANVAS_RUN_PREFIX, markCanvasRunSettled } from "../productionRun/canvasShotRunIndex";
 import type { GenerationAuthorizationProjectIdentity } from "../productionRun/prepareProductionGenerationAuthorization";
 import type { ProductionRun } from "../productionRun/productionRunTypes";
 import { jobAwaitsRetrieval } from "../shared/productionShotPhase";
@@ -90,5 +92,36 @@ export function createCanvasShotSettledBell(deps: CanvasShotSettledBellDeps) {
       if (hasOutcomeToLand(run) && !delivered.has(key(run.projectId, run.runId))) ring(run);
       else if (!unretrievedJob(run)) markCanvasRunSettled(projectRoot, runId);
     },
+  };
+}
+
+type ReleaseIndex = Pick<Map<string, unknown>, "has" | "delete">;
+type ReleaseSources = Pick<CanvasShotSettledBellDeps, "identity"> & {
+  repository: () => Pick<ProductionRunRepository, "read">;
+  leases: ReleaseIndex;
+  consents: ReleaseIndex;
+  handOff: (projectId: string, runId: string) => void;
+};
+
+/** 只在准入标记归属明确时结掉放弃的那一笔。一般的放手仍走原来的交接。 */
+export function createCanvasShotRelease({ identity, repository, leases, consents, handOff }: ReleaseSources) {
+  return async function release(input: CanvasReleasePayload): Promise<void> {
+    const click = canvasRunIdFor(input.runRecordId);
+    const direct = leases.has(click) || consents.has(click) || repository().read(input.projectId, click)?.jobs.length;
+    const runId = direct ? click : await attachedCanvasRunId(identity(input.projectId).projectRoot, click);
+    if (input.dismiss) {
+      // 放弃的是这张卡上的这一笔。普通放手、在途、旧卡指向另一笔时都不能免确认。
+      const run = repository().read(input.projectId, runId);
+      const job = run && latestJob(run);
+      if (run && run.origin.nodeId === input.dismiss.nodeId && !blockingReason(run) &&
+          job && jobAwaitsRetrieval(job) && job.providerTaskId === input.dismiss.taskId) {
+        leases.delete(runId);
+        markCanvasRunSettled(identity(input.projectId).projectRoot, runId);
+      }
+      return;
+    }
+    leases.delete(runId);
+    consents.delete(runId);
+    handOff(input.projectId, runId);
   };
 }
