@@ -134,7 +134,7 @@ const READ_TOOL = {
   description: [...new Set([
     'Read by target.',
     ...READ_GUIDELINES,
-    'For target=timeline:',
+    '{"target":"timeline","leaseHandle":"…"}',
     ...TIMELINE_READ_MCP_ADAPTER.description.split('\n'),
     'For target=canvas only:',
     ...CANVAS_READ_ADAPTER_TOOL.description.split('\n'),
@@ -154,7 +154,7 @@ const READ_TOOL = {
       artifactId: ARTIFACT_FIELDS.artifactId,
       setupId: { type: 'string', description: 'Omit to list setups.' },
       taskId: { type: 'string', description: 'Never resubmit.' },
-      afterCursor: { ...RUN_EVENT_FIELDS.afterCursor, default: 0 },
+      afterCursor: { ...RUN_EVENT_FIELDS.afterCursor, description: 'Last cursor.', default: 0 },
       waitMs: { ...OPERATION_WAIT_MS, default: 0 },
       page: { type: 'integer', minimum: 0 },
     },
