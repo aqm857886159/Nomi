@@ -1,0 +1,26 @@
+{
+  "name": "AI 改写栏可用技能筛选（内置须显式声明，用户自建缺省兼容）",
+  "subject": "creation.rewrite-skill-eligibility",
+  "lifecycle": "live-interaction",
+  "authority_kind": "decision",
+  "trust_domain": "renderer",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "src/workbench/creation/aiRewrite/rewritePrompt.ts",
+    "symbol": "isWritingSkill"
+  },
+  "write_api": [
+    {
+      "path": "src/workbench/creation/aiRewrite/rewritePrompt.ts",
+      "symbol": "isWritingSkill"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "src/workbench/creation/aiRewrite/aiRewrite.test.ts",
+  "allowed_consumers": [
+    "src/workbench/creation/aiRewrite/AiRewriteBar.tsx"
+  ],
+  "since": "2026-12-25",
+  "notes": "合同 docs/fixes/2026-12-25-rewrite-skill-eligibility.root-cause.json：不再硬编码名单；内置技能须显式声明 rewrite-in-place: true，用户自建技能未声明该字段时保持既有可见行为，显式 false 时退出。"
+}

@@ -16,7 +16,7 @@
 //     「新增 0 条」——从后门把「没看到」变成「没有新反馈」。所以结果在 intake 的缓存目录（NOMI_INTAKE_CACHE 可改）。
 //     失败的不记成功，下次会话重试。
 //  3. **hook 不许动工作树里任何文件**（含未跟踪文件）：运行结果都在仓库外；模型雷达的基线快照只由 --update-baseline 写；
-//     hook 路径不发任何扣费请求（模型雷达带 --no-liveness，跳过每周一次的付费存活探测）。
+//     hook 路径不发任何扣费请求，模型雷达只查公开文档索引。
 // 细则见 docs/engineering/daily-radars.md。普通 stdout 在 SessionStart 会进上下文。
 import { spawn } from 'node:child_process'
 import fs from 'node:fs'
@@ -40,8 +40,7 @@ export const RADARS = [
     next: (hasSkill) => (hasSkill
       ? `待分诊不为 0 或有突增时，由协调会话起 nomi-intake-radar 技能分诊，记进待办后出账。${TRIAGE}`
       : `技能 nomi-intake-radar 在这台机器上没有，今天没法按技能分诊（不是没有新反馈）；把「待分诊 N 条」告诉协调会话。${TRIAGE}`) },
-  // --no-liveness：每周一次的存活探测会发付费请求，hook 路径里不许有任何扣费请求。
-  { key: 'models', label: '供应商模型雷达', script: 'radar:models', argv: ['node_modules/tsx/dist/cli.mjs', 'scripts/model-radar.ts', '--no-liveness'],
+  { key: 'models', label: '供应商模型雷达', script: 'radar:models', argv: ['node_modules/tsx/dist/cli.mjs', 'scripts/model-radar.ts'],
     // 不恢复模型雷达的分诊技能（2026-10-01 用户拍板）：分诊一律按每日雷达细则，由协调会话手做。
     next: () => `有新增或未覆盖模型时按 ${MODEL_TRIAGE_DOC} 的分诊规则由协调会话处理；要接某个先出接入方案，点头后才写码；快照等用户看过再 -- --update-baseline。${TRIAGE}` },
   // 已接入模型的官方文档有没有变（指纹表 docs/research/model-radar/doc-fingerprints.json）：只读公开文档与不要 Key 的价目接口。
@@ -81,8 +80,40 @@ export const localDate = (now) => `${now.getFullYear()}-${pad(now.getMonth() + 1
 const localTime = (now) => `${pad(now.getHours())}:${pad(now.getMinutes())}`
 const stamp = (instant) => `${localDate(new Date(instant))} ${localTime(new Date(instant))}`
 
-const tail = (text, { tailLines = TAIL_LINES, tailChars = TAIL_CHARS } = {}) => {
-  const lines = String(text || '').split('\n').map((l) => l.trimEnd()).filter(Boolean)
+// Scrub before truncating child output, and again on display for already cached summaries.
+export function cacheSummary(text, cacheDir) {
+  const summary = String(text || '').replaceAll(path.resolve(cacheDir), '$NOMI_INTAKE_CACHE')
+    .replace(/(?:[A-Za-z]:)?[\\/](?:Users|home)[\\/][^\\/\r\n]+[\\/](?:Library[\\/]Caches|\.cache|AppData[\\/]Local)[\\/]nomi-intake/g, '$NOMI_INTAKE_CACHE')
+  if (!summary.includes('-radar')) return summary
+
+  // Scan fixed markers once. Only the latest absolute start can own the next radar
+  // directory. URLs, already masked paths and text delimiters cancel that start.
+  const markers = /(?<radar>[\\/](?:model-radar|daily-radar)\b)|(?<![\w./\\:$-])(?:(?<root>(?:[A-Za-z]:)?[\\/](?!\s))|\$NOMI_INTAKE_CACHE)|:\/\/|[\r\n"<>|]|(?<quote>['`])(?=\s)/g
+  let root = -1
+  let from = 0
+  const parts = []
+  for (const { index, groups } of summary.matchAll(markers)) {
+    if (groups.quote && groups.quote !== summary[root - 1]) continue
+    if (groups.radar && root !== -1) {
+      parts.push(summary.slice(from, root), '$NOMI_INTAKE_CACHE')
+      from = index
+    }
+    if (groups.root) {
+      const prev = index > 0 ? summary[index - 1] : ''
+      const beforeQuote = index > 1 ? summary.slice(Math.max(0, index - 5), index - 1) : ''
+      const insideDoubleQuotes = root > 0 && summary[root - 1] === '"'
+      const interiorQuote = (prev === "'" || prev === '`') && root !== -1
+        && (insideDoubleQuotes || /[\p{L}\p{M}\p{N}_`'-]$/u.test(beforeQuote))
+      if (!interiorQuote) root = index
+      continue
+    }
+    root = -1
+  }
+  return parts.join('') + summary.slice(from)
+}
+
+const tail = (text, cacheDir, { tailLines = TAIL_LINES, tailChars = TAIL_CHARS } = {}) => {
+  const lines = cacheSummary(text, cacheDir).split('\n').map((l) => l.trimEnd()).filter(Boolean)
   const out = lines.slice(-tailLines).join('\n')
   return out.length > tailChars ? `…${out.slice(-tailChars)}` : out
 }
@@ -339,7 +370,7 @@ function radarLines(radar, entry, { fetching, refreshing, hasSkill }) {
 }
 
 /** 开会话看到的那段字（不抓任何东西）：state = 后台抓取写的结果；fetching = 后台此刻有没有在抓。 */
-export async function sessionReport({ root, now = new Date(), state = {}, fetching = false, hasSkill = (name) => skillExists(name, { root }), privateRepo = process.env.NOMI_PRIVATE_REPO, dirExists = fs.existsSync, readdir = fs.readdirSync, readTriageLine = () => triageLine(resolveCacheDir(process.env)), qrLines = () => communityQrLinesOrWhy(now.getTime()) }) {
+export async function sessionReport({ root, now = new Date(), state = {}, fetching = false, hasSkill = (name) => skillExists(name, { root }), privateRepo = process.env.NOMI_PRIVATE_REPO, dirExists = fs.existsSync, readdir = fs.readdirSync, cacheDir = resolveCacheDir(), readTriageLine = () => triageLine(cacheDir), qrLines = () => communityQrLinesOrWhy(now.getTime()) }) {
   const today = localDate(now)
   const radars = state.radars ?? {}
   const lines = [staleLine(radars, today)].filter(Boolean)
@@ -352,7 +383,7 @@ export async function sessionReport({ root, now = new Date(), state = {}, fetchi
   for (const line of await qrLines()) lines.push(`【官网群码】${line}`)
 
   lines.push(competitiveRadarLine({ hasSkill: hasSkill('nomi-competitive-radar'), privateRepo, dirExists, readdir, now }))
-  return lines.join('\n')
+  return cacheSummary(lines.join('\n'), cacheDir)
 }
 
 const processAlive = (pid) => {
@@ -365,7 +396,7 @@ function lockIsStale(lockFile, now) {
   let pid
   try {
     age = now - fs.statSync(lockFile).mtimeMs
-    pid = Number(fs.readFileSync(lockFile, 'utf8'))
+    pid = Number(fs.readFileSync(lockFile, 'utf8').split(':', 1)[0])
   } catch { return false }
   if (!Number.isInteger(pid) || pid <= 0) return age > LOCK_UNREADABLE_MS
   return !processAlive(pid) || age > LOCK_STALE_MS
@@ -373,10 +404,18 @@ function lockIsStale(lockFile, now) {
 
 export const lockHeld = (lockFile, now = Date.now()) => fs.existsSync(lockFile) && !lockIsStale(lockFile, now)
 
-/** 整台机器同一时刻只让一个后台抓取跑。 */
-export function tryLock(lockFile, now = Date.now()) {
+const lockOwner = (token) => token === undefined ? String(process.pid) : `${process.pid}:${token}`
+
+export function ownsLock(lockFile, ownerToken) {
+  try { return fs.readFileSync(lockFile, 'utf8') === lockOwner(ownerToken) } catch { return false }
+}
+
+/** 字符串令牌区分每轮持锁，保留原来第二参数传毫秒时间的调用。 */
+export function tryLock(lockFile, ownerToken) {
+  const now = typeof ownerToken === 'number' ? ownerToken : Date.now()
+  const owner = lockOwner(typeof ownerToken === 'number' ? undefined : ownerToken)
   const create = () => {
-    try { fs.writeFileSync(lockFile, String(process.pid), { flag: 'wx' }); return true } catch { return false }
+    try { fs.writeFileSync(lockFile, owner, { flag: 'wx' }); return true } catch { return false }
   }
   try { fs.mkdirSync(path.dirname(lockFile), { recursive: true }) } catch { return false }
   if (create()) return true
@@ -392,7 +431,10 @@ export function tryLock(lockFile, now = Date.now()) {
     fs.rmSync(takeover, { force: true })
   }
 }
-export const unlock = (lockFile) => { try { fs.rmSync(lockFile, { force: true }) } catch { /* 无所谓 */ } }
+export function unlock(lockFile, ownerToken) {
+  if (ownerToken !== undefined && !ownsLock(lockFile, ownerToken)) return
+  try { fs.rmSync(lockFile, { force: true }) } catch { /* 已释放 */ }
+}
 
 /** 该不该再抓：一般一天成功一次；带 refreshMs 的（结果当天会变）过了这么久就重查。 */
 function isDue(radar, state, now) {
@@ -407,6 +449,7 @@ function isDue(radar, state, now) {
  */
 export async function fetchRadars({ root, env = process.env, now = () => new Date(), run = defaultRun, limitMs = FETCH_LIMIT_MS }) {
   const stateFile = radarStateFile(env)
+  const cacheDir = path.dirname(stateFile)
   const lockFile = `${stateFile}.lock`
   if (!tryLock(lockFile)) return
   try {
@@ -424,13 +467,13 @@ export async function fetchRadars({ root, env = process.env, now = () => new Dat
       const seconds = Math.round((Date.now() - started) / 1000)
       const alarmed = radar.ranWithAlarm?.(result) === true
       if (result.status === 0 || alarmed) {
-        save(radar.key, { success: { at, seconds, alarmed, text: tail(result.stdout, radar) || '（脚本没有输出）' }, attempt: { at, ok: true, seconds } })
+        save(radar.key, { success: { at, seconds, alarmed, text: tail(result.stdout, cacheDir, radar) || '（脚本没有输出）' }, attempt: { at, ok: true, seconds } })
         return
       }
       const why = result.error?.code === 'ETIMEDOUT' || result.signal ? `超时（>${limitMs / 1000}s）`
-        : result.error ? `没能启动：${result.error.message}`
+        : result.error ? `没能启动：${cacheSummary(result.error.message, cacheDir)}`
           : `脚本退出码 ${result.status}`
-      save(radar.key, { attempt: { at, ok: false, seconds, why, detail: tail(result.stderr || result.stdout, radar) } })
+      save(radar.key, { attempt: { at, ok: false, seconds, why, detail: tail(result.stderr || result.stdout, cacheDir, radar) } })
     }))
   } finally {
     unlock(lockFile)
@@ -456,7 +499,7 @@ export async function runSession({ root, env = process.env, now = () => new Date
     startFetch({ root, env })
     fetching = true
   }
-  return sessionReport({ root, now: instant, state, fetching, readTriageLine: () => triageLine(resolveCacheDir(env)), ...options })
+  return sessionReport({ root, now: instant, state, fetching, cacheDir: path.dirname(stateFile), ...options })
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
@@ -474,7 +517,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   } else {
     runSession({ root, now })
       .then((text) => process.stdout.write(`${text}\n`))
-      .catch((error) => process.stdout.write(`【每日雷达】今天没查成：雷达 hook 自己出错（${error instanceof Error ? error.message : String(error)}）。不是没有新东西；请手动跑 pnpm run intake:radar 与 pnpm run radar:models。\n`))
+      .catch((error) => process.stdout.write(`【每日雷达】今天没查成：雷达 hook 自己出错（${cacheSummary(safeReason(error), resolveCacheDir())}）。不是没有新东西；请手动跑 pnpm run intake:radar 与 pnpm run radar:models。\n`))
       .finally(() => process.exit(0))
   }
 }
