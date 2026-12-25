@@ -9,7 +9,7 @@
 import { desktopT } from "../desktopStrings";
 import { admitPlanCandidate, type PlanCandidate } from "./executionContract";
 import type { DraftParameterAdjustment } from "./generationAuthoredDuration";
-import type { AssertReferencesResolvable, GenerationOperationDraftShot } from "./mcpGenerationMultiShot";
+import type { AssertReferencesResolvable, GenerationOperationDraftShot, ResolvedDraftShots, ScriptBatch } from "./mcpGenerationMultiShot";
 import { normalizeAuthoredCandidate, videoCompileOptions } from "./mcpGenerationVideoResolve";
 import type { ModuleRegistry } from "./moduleRegistry";
 import { resolveAnchorIds, visualAnchorKindOfPlan, type VisualAnchorKind } from "../shared/visualAnchorKind";
@@ -19,6 +19,7 @@ import { refuseArgument } from "./transportFailure";
 import type { ResolvedModelName } from "../shared/agentCapabilities/modelHandle";
 import { generationTaskReference } from "../shared/agentCapabilities/taskReference";
 import type { VideoModelCandidate } from "../shared/videoCapabilities/recommendation";
+import { paramSeconds } from "../shared/videoCapabilities/paramValue";
 import type { GenerationDefaultTaskKind } from "../shared/contracts/generationModelDefaultsContract";
 import { referenceDemandForRole, type ReferenceDemand } from "../shared/canvas/edgeAdmission";
 import type { ProjectAgentApprovalPolicy } from "../shared/agentCapabilities/capabilityApprovalPolicy";
@@ -73,7 +74,7 @@ export type DraftAdmissionDependencies = {
     params: Record<string, unknown>,
     registry: DraftRegistry,
     noteResolvedModelName?: NoteResolvedModelName,
-  ) => Promise<GenerationOperationDraftShot[] | undefined>;
+  ) => Promise<ResolvedDraftShots | undefined>;
 };
 
 export function createDraftAdmission(deps: DraftAdmissionDependencies) {
@@ -94,11 +95,11 @@ export function createDraftAdmission(deps: DraftAdmissionDependencies) {
     noteResolvedModelName?: NoteResolvedModelName,
     existingShots: readonly GenerationOperationDraftShot[] = [],
     noteAdjustment?: NoteAdjustment,
-  ): Promise<GenerationOperationDraftShot[] | undefined> => {
-    const draftShots = await deps.resolveCreateShots(projectId, params, registry, noteResolvedModelName);
-    if (!draftShots) return undefined;
+  ): Promise<ResolvedDraftShots | undefined> => {
+    const draft = await deps.resolveCreateShots(projectId, params, registry, noteResolvedModelName);
+    if (!draft) return undefined;
     // 锚种类 / 锚 id 在这里读一次、写进信封（锚先于镜：同一次起草的锚也认得到）。
-    const kinded = draftShots.map((shot) => {
+    const kinded = draft.shots.map((shot) => {
       const anchorKind = anchorKindOfDraft(shot);
       return anchorKind ? { ...shot, anchorKind } as GenerationOperationDraftShot : shot;
     });
@@ -129,7 +130,23 @@ export function createDraftAdmission(deps: DraftAdmissionDependencies) {
       const detail = failures.map((item) => `shots[${item.index}] (${item.shotId}): ${readableErrorOf(item.error)}`).join("; ");
       refuseArgument(`${failures.length} shots failed validation (nothing was saved — fix all listed shots in one call): ${detail}`);
     }
-    return normalizedShots;
+    // A mode may snap a proposed duration to a legal tier. Only admitted clips
+    // can establish coverage, including for planners without a batch cursor.
+    const { scriptBatch, targetDurationSeconds } = draft;
+    if (!scriptBatch && targetDurationSeconds === undefined) return { shots: normalizedShots };
+    const wholeScript = !scriptBatch || (scriptBatch.startSegment === 1 && !scriptBatch.hasMore);
+    const requiredDurationSeconds = wholeScript ? targetDurationSeconds ?? scriptBatch?.durationSeconds
+      : scriptBatch.durationSeconds ?? targetDurationSeconds;
+    const durations = normalizedShots
+      .filter(shot => shot.role !== "anchor" && shot.included !== false)
+      .map(shot => paramSeconds(shot.candidate.parameters) ?? 0);
+    const durationSeconds = durations.length > 0 && durations.every(value => value > 0)
+      ? durations.reduce((sum, value) => sum + value, 0) : undefined;
+    if (requiredDurationSeconds !== undefined && (durationSeconds === undefined || durationSeconds < requiredDurationSeconds)) {
+      refuseArgument(`拟镜未覆盖目标时长 ${requiredDurationSeconds} 秒；每个视频镜头必须带有效 duration`);
+    }
+    const batch = scriptBatch && durationSeconds !== undefined ? { ...scriptBatch, durationSeconds } : scriptBatch;
+    return { shots: normalizedShots, scriptBatch: batch };
   };
 
   /** 单镜起草（一句话生成一张图）的准入。新建单镜草稿与「补一镜到这一请求的方案」共用。 */
@@ -173,6 +190,16 @@ export function createDraftAdmission(deps: DraftAdmissionDependencies) {
   return { admitDraftShots, admitSingleCandidate };
 }
 
+export type DraftReceiptFields = {
+  modelNamesResolved?: readonly ResolvedModelName[];
+  adjustments?: readonly DraftParameterAdjustment[];
+  scriptBatch?: ScriptBatch;
+};
+
+export function draftContinuationNextAction(names: DraftReceiptFields) {
+  return names.scriptBatch?.hasMore ? "nomi_operation_plan" : "preview";
+}
+
 /** Persist a draft, save its document plan (when scoped), and build its receipt with any in-flight duplicate notice. */
 export async function persistCreatedDraft(input: {
   operations: Pick<GenerationOperationStore, "create" | "findGeneratingDuplicate">;
@@ -193,7 +220,7 @@ export async function persistCreatedDraft(input: {
   storyboardTarget?: GenerationInvocationContext["storyboardTarget"];
   cardHidden?: boolean;
   policySnapshot?: ProjectAgentApprovalPolicy;
-  namesReceipt: { modelNamesResolved?: readonly ResolvedModelName[]; adjustments?: readonly DraftParameterAdjustment[] };
+  namesReceipt: DraftReceiptFields;
   deviations: readonly DeclaredDefaultDeviation[];
   anchorsOnly?: boolean;
 }): Promise<Record<string, unknown>> {
@@ -228,7 +255,7 @@ export async function persistCreatedDraft(input: {
 export function buildCreatedDraftReceipt(input: {
   operation: { operationId: string };
   savedPlan?: StoryboardSavedFact;
-  namesReceipt: { modelNamesResolved?: readonly ResolvedModelName[]; adjustments?: readonly DraftParameterAdjustment[] };
+  namesReceipt: DraftReceiptFields;
   deviations: readonly DeclaredDefaultDeviation[];
   anchorsOnly?: boolean;
   duplicateRunId?: string;
@@ -240,7 +267,7 @@ export function buildCreatedDraftReceipt(input: {
   return {
     operation: input.operation,
     taskRef: generationTaskReference(input.operation.operationId),
-    nextAction: "preview",
+    nextAction: draftContinuationNextAction(input.namesReceipt),
     ...(input.savedPlan ? { storyboardSaved: input.savedPlan } : {}),
     ...input.namesReceipt,
     ...(deviations.length ? { modelDeviatesFromUserDefault: deviations, defaultDeviationNote: DECLARED_DEFAULT_DEVIATION_NOTE } : {}),

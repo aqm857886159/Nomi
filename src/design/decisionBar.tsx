@@ -87,13 +87,13 @@ export function DecisionBar({
         <span title={primaryHint} className="contents">
           <WorkbenchButton
             size={size}
-            variant="primary"
+            variant={tone === 'danger' ? 'danger' : 'primary'}
             onClick={onPrimary}
             disabled={primaryDisabled}
             loading={primaryLoading}
             className={cn(
               'shrink-0',
-              tone === 'danger' && (dangerClassName ?? 'bg-workbench-danger hover:bg-workbench-danger'),
+              tone === 'danger' && dangerClassName,
               primaryClassName,
             )}
             {...primaryProps}

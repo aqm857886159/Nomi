@@ -36,6 +36,18 @@
       "symbol": "admitExplicitModeInputs"
     },
     {
+      "path": "electron/capabilityCore/mcpGenerationVideoResolve.ts",
+      "symbol": "storyboardDurationRange"
+    },
+    {
+      "path": "electron/capabilityCore/generationDraftAdmission.ts",
+      "symbol": "admitDraftShots"
+    },
+    {
+      "path": "electron/capabilityCore/generationDraftAdmission.ts",
+      "symbol": "draftContinuationNextAction"
+    },
+    {
       "path": "electron/shared/aspectRatioValue.ts",
       "symbol": "resolveAspectRatioGeometryChoice"
     },

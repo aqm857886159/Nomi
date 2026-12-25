@@ -50,7 +50,7 @@ type LeaseErrors = {
 };
 
 /**
- * 本进程此刻真正持有的锁（按 nonce）。取锁成功时登记，释放（无论成败）时注销。
+ * 本进程此刻真正持有、或正在取的锁（按 nonce）。生成记录时登记，没取成或释放（无论成败）时注销。
  *
  * 为什么要它（2026-09-24 Windows 用户反馈）：释放锁要把锁目录改名挪走，而同步盘 / 杀毒软件
  * 恰好会在 owner.json 刚写出来时打开它——Windows 上这会让改名失败（EPERM），锁目录留在原地，
@@ -286,6 +286,8 @@ export function createDirectoryLeaseLock({
         ownerId: options.ownerId?.trim() || `${ownerPrefix}-${pid}-${randomId()}`,
         nonce: randomId(), host, pid, processStartedAtMs, createdAtMs: nowMs(),
       };
+      // 先登记、后落盘：记录一露面就认得出是自己正拿着的，取锁中途别处来抢只会等，不会当残留拆掉。没拿成由取锁方注销。
+      liveLeaseNonces.add(owner.nonce);
       return { owner, candidateDir: path.join(nomiDir, `${candidatePrefix}${pathToken(`${owner.ownerId}:${owner.nonce}`)}`) };
     };
     return { randomId, nowMs, initializationGraceMs, lockDir, recovery, createOwner };
@@ -341,22 +343,24 @@ export function createDirectoryLeaseLock({
     removeRecoverableQuarantines(ctx.recovery());
 
     const { owner, candidateDir } = ctx.createOwner();
-    fs.mkdirSync(candidateDir);
     try {
+      fs.mkdirSync(candidateDir);
       writeJsonFileAtomic(ownerFile(candidateDir), owner);
       verifyCandidateOwner(parseOwner(candidateDir), owner);
       fsyncDirectoryIfDurable(candidateDir);
       try { renameSyncOnce(candidateDir, ctx.lockDir); } catch (error) { classifyPublishFailure(error, fs.existsSync(ctx.lockDir)); }
       fsyncDirectoryIfDurable(nomiDir);
+      const lease = { lockDir: ctx.lockDir, owner };
+      assertOwned(lease);
+      return lease;
+    } catch (error) {
+      liveLeaseNonces.delete(owner.nonce);
+      throw error;
     } finally {
       if (fs.existsSync(candidateDir)) {
         try { fs.rmSync(candidateDir, { recursive: true, force: true }); } catch { /* 留给下次按年龄回收 */ }
       }
     }
-    const lease = { lockDir: ctx.lockDir, owner };
-    assertOwned(lease);
-    liveLeaseNonces.add(owner.nonce);
-    return lease;
   }
 
   function assertOwned(lease: DirectoryLease): void {
@@ -453,22 +457,24 @@ export function createDirectoryLeaseLock({
     await removeRecoverableQuarantinesAsync(ctx.recovery());
 
     const { owner, candidateDir } = ctx.createOwner();
-    await fs.promises.mkdir(candidateDir);
     try {
+      await fs.promises.mkdir(candidateDir);
       await writeJsonFileAtomicAsync(ownerFile(candidateDir), owner);
       verifyCandidateOwner(await parseOwnerAsync(candidateDir), owner);
       fsyncDirectoryIfDurable(candidateDir);
       try { await renameOnce(candidateDir, ctx.lockDir); } catch (error) { classifyPublishFailure(error, await pathExistsAsync(ctx.lockDir)); }
       fsyncDirectoryIfDurable(nomiDir);
+      const lease = { lockDir: ctx.lockDir, owner };
+      await assertOwnedAsync(lease);
+      return lease;
+    } catch (error) {
+      liveLeaseNonces.delete(owner.nonce);
+      throw error;
     } finally {
       if (await pathExistsAsync(candidateDir)) {
         try { await fs.promises.rm(candidateDir, { recursive: true, force: true }); } catch (error) { ignoreExpectedError("lease-candidate-cleanup-deferred", error); }
       }
     }
-    const lease = { lockDir: ctx.lockDir, owner };
-    await assertOwnedAsync(lease);
-    liveLeaseNonces.add(owner.nonce);
-    return lease;
   }
 
   async function releaseAsync(lease: DirectoryLease): Promise<void> {
