@@ -1,0 +1,27 @@
+{
+  "name": "供应商备用域名列表唯一来源（主进程与渲染层共用）",
+  "subject": "catalog.vendor-domains",
+  "lifecycle": "catalog",
+  "authority_kind": "schema",
+  "trust_domain": "shared",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "electron/shared/vendorDomains.ts",
+    "symbol": "APIMART_MIRROR_DOMAINS"
+  },
+  "write_api": [
+    {
+      "path": "electron/shared/vendorDomains.ts",
+      "symbol": "APIMART_MIRROR_DOMAINS"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "electron/vendor/vendorBaseFallback.test.ts",
+  "allowed_consumers": [
+    "electron/vendor/vendorBaseFallback.ts",
+    "src/ui/onboarding/apimartConnectRoute.ts"
+  ],
+  "since": "2026-12-25",
+  "notes": "合同 docs/fixes/2026-12-25-onboarding-167.root-cause.json：纯数据模块，零 electron 依赖，消除主进程与渲染层两份域名清单漂移。"
+}

@@ -22,7 +22,7 @@ import { ExistingConnectionModelPicker } from './ExistingConnectionModelPicker'
 import { OnboardingWizardResult } from './OnboardingWizardResult'
 import { DirectScriptDraftForm } from './DirectScriptDraftForm'
 import { OnboardingWizardAdvancedFields, ProviderPresetGroups } from './OnboardingWizardAdvancedFields'
-import { credentialSaveNotice, modelDiscoveryMessage } from './modelDiscovery'
+import { modelDiscoveryMessage } from './modelDiscovery'
 import { useModelDiscovery } from './useModelDiscovery'
 import { CertificationIntentKey } from './certificationIntentKey'
 import { certificationFailureMessage } from './certificationFailureMessage'
@@ -99,8 +99,6 @@ export function OnboardingWizard({
   const [saving, setSaving] = React.useState(false)
   const [savedConnection, setSavedConnection] = React.useState<DesktopProviderRegistration | null>(null)
   const [connectionSaveError, setConnectionSaveError] = React.useState('')
-  /** 存 key 成功、但发现没带回模型时的那一句「为什么」。不是错误，但一样不许静默。 */
-  const [connectionSaveNotice, setConnectionSaveNotice] = React.useState('')
   const [resultLabel, setResultLabel] = React.useState('')
   const [errorReason, setErrorReason] = React.useState('')
   const [errorHint, setErrorHint] = React.useState('')
@@ -222,12 +220,10 @@ export function OnboardingWizard({
     setScreen('form')
   }, [])
 
-  // Apply the preset when the panel opens.
+  // A handoff saves against the session's endpoint. Only manual forms can choose a preset.
   React.useEffect(() => {
-    if (opened && initialPreset) handlePickPreset(initialPreset)
-    // 仅在打开瞬间执行一次（initialPreset/handlePickPreset 稳定）。
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [opened, initialPreset])
+    if (opened && !integrationSessionId && initialPreset) handlePickPreset(initialPreset)
+  }, [opened, integrationSessionId, initialPreset, handlePickPreset])
 
   // Ask main to classify a manually entered model id.
   const resolveKind = React.useCallback(
@@ -298,14 +294,14 @@ export function OnboardingWizard({
       }
       setSaving(true)
       setConnectionSaveError('')
-      setConnectionSaveNotice('')
       try {
         const current = await bridge.onboarding.integrationSessionGet?.(integrationSessionId)
         const currentRecord = current && typeof current === 'object' ? (current as Record<string, unknown>) : null
         const expectedRevision = Number(currentRecord?.revision || 0)
-        if (!Number.isSafeInteger(expectedRevision) || expectedRevision < 1)
+        if (currentRecord?.stage !== 'needs_credential' || !Number.isSafeInteger(expectedRevision) || expectedRevision < 1)
           throw new Error(t('modelSetup.integrationUnavailable'))
-        const saved = await saveCredential({
+        // The request retires before discovery completes. Its result belongs to the session on home.
+        await saveCredential({
           sessionId: integrationSessionId,
           expectedRevision,
           apiKey: requestAuth.apiKey,
@@ -318,13 +314,6 @@ export function OnboardingWizard({
           models: [],
           savedAt: new Date().toISOString(),
         })
-        // 存 key 这一步现在就地发现模型。带回阻塞原因 = 这次没拿到清单：把「为什么」摆在原地，
-        // 不关抽屉——关掉就等于让用户自己去猜（P0-2 的用户处境）。
-        const notice = credentialSaveNotice(saved)
-        if (notice) {
-          setConnectionSaveNotice(t(notice.key, notice.values))
-          return
-        }
         onClose()
       } catch (error) {
         setConnectionSaveError(error instanceof Error ? error.message : t('modelSetup.saveFailedHint'))
@@ -413,7 +402,8 @@ export function OnboardingWizard({
   const connectionFieldsReady = canTest && isOnboardingApiKeyReady(userApiKey, noApiKey)
   const selectedPreset = PROVIDER_PRESETS.find((p) => p.id === presetId)
   const isNamedPreset = Boolean(selectedPreset && !selectedPreset.custom)
-  const isCustomGatewayEntry = initialPreset === 'newapi' || initialPreset === 'custom'
+  const isCustomGatewayEntry = !integrationSessionId && (initialPreset === 'newapi' || initialPreset === 'custom')
+  const showPresets = !integrationSessionId && !isCustomGatewayEntry
   // Named presets hide BaseURL until the user opts into customization.
   const showBaseUrlField = !isNamedPreset || editBaseUrl
 
@@ -421,7 +411,7 @@ export function OnboardingWizard({
     <Stack gap="md" data-model-access-entry={MODEL_ACCESS_ENTRY_ONBOARDING}>
       {phase === 'input' && screen === 'form' && !existingVendorKey && (
         <Stack gap={12}>
-                  {!isCustomGatewayEntry ? (
+          {showPresets ? (
             <Text size="xs" c="var(--nomi-ink-60)">
               {t('modelSetup.intro')}
             </Text>
@@ -459,26 +449,28 @@ export function OnboardingWizard({
               ) : (
                 <>
                   {/* Issue #8 可发现性：中转站（含图片/视频）拎到最上、点名 new-api；官方厂商（文本）弱化为次组。 */}
-                  {!isCustomGatewayEntry ? (
+                  {showPresets ? (
                     <ProviderPresetGroups presetId={presetId} onPickPreset={handlePickPreset} />
                   ) : null}
-                  <Field label={t('modelSetup.vendorName')} hint={t('modelSetup.vendorNameHint')}>
+                  <Field label={t('modelSetup.vendorName')} hint={integrationSessionId ? undefined : t('modelSetup.vendorNameHint')}>
                     <DesignTextInput
                       value={vendorName}
-                      onChange={(e) => setVendorName(e.currentTarget.value)}
+                      readOnly={Boolean(integrationSessionId)}
+                      onChange={integrationSessionId ? undefined : (e) => setVendorName(e.currentTarget.value)}
                       placeholder={t('modelSetup.vendorNamePlaceholder')}
                     />
                   </Field>
                   {showBaseUrlField ? (
                     <Field
                       label={t('modelSetup.baseUrl')}
-                      hint={baseUrlHint.text}
+                      hint={integrationSessionId ? undefined : baseUrlHint.text}
                       hintMarker={baseUrlHint.marker}
                       hintEmphasis={baseUrlHint.emphasis}
                     >
                       <DesignTextInput
                         value={baseUrl}
-                        onChange={(e) => {
+                        readOnly={Boolean(integrationSessionId)}
+                        onChange={integrationSessionId ? undefined : (e) => {
                           const v = e.currentTarget.value
                           setBaseUrl(v)
                           // hostname 仅作「初始猜测」：anthropic-native 网关 host 带 anthropic。
@@ -530,6 +522,7 @@ export function OnboardingWizard({
                     <Field label={t('modelSetup.apiKey')} hint={t('modelSetup.apiKeyHint')}>
                       <PasswordInput
                         value={userApiKey}
+                        disabled={Boolean(integrationSessionId && (!vendorName || !baseUrl))}
                         onChange={(e) => {
                           setUserApiKey(e.currentTarget.value)
                         }}
@@ -582,15 +575,6 @@ export function OnboardingWizard({
                     <div className="space-y-1 text-caption leading-relaxed text-workbench-danger [overflow-wrap:anywhere]" role="alert">
                       <p className="m-0 font-medium">{t('modelSetup.saveFailed')}</p>
                       <p className="m-0 text-nomi-ink-60">{connectionSaveError}</p>
-                    </div>
-                  ) : null}
-                  {connectionSaveNotice ? (
-                    <div
-                      data-connection-save-notice
-                      role="status"
-                      className="border-l-2 border-nomi-warning bg-nomi-ink-05 px-3 py-2 text-caption leading-relaxed text-nomi-ink-60"
-                    >
-                      {connectionSaveNotice}
                     </div>
                   ) : null}
                   <div className="flex justify-end">

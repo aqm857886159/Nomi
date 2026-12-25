@@ -17,6 +17,7 @@ export { isProductionRunE2eFixtureEnabled, setProductionRunE2eFixturePackagedSta
  */
 export const PRODUCTION_E2E_FIXTURE_MAX_SPEND = 100
 export const PRODUCTION_E2E_FIXTURE_MODEL = 'nomi-e2e-fixture-video'
+const FIXTURE_CLIP_SECONDS = 3.75
 
 type FixtureOptions = {
   projectRootResolver: (projectId: string) => string | null
@@ -207,7 +208,7 @@ function readSemanticGenerationPaths(
   return ordered
 }
 
-function semanticManifestForSources(
+function fixtureManifestForSources(
   projectId: string,
   sources: SemanticGenerationSource[],
 ): Record<string, unknown> {
@@ -260,6 +261,7 @@ function semanticManifestForSources(
       quality: 'small',
     },
     assets,
+    clipNames: Object.fromEntries(clips.map((clip) => [clip.id, clip.shotId ?? clip.id])),
   }
 }
 
@@ -306,7 +308,7 @@ export function createProductionRunE2eRenderer(options: FixtureOptions) {
             index: index + 1,
             shotId: `shot-${index + 1}`,
             shotKind: 'video' as const,
-            durationSec: 3.75,
+            durationSec: FIXTURE_CLIP_SECONDS,
             anchorIds: [],
             prompt: `A local Nomi workspace advances through production step ${index + 1}.`,
             subtitle: String(index + 1),
@@ -389,7 +391,7 @@ export function createProductionRunE2eRenderer(options: FixtureOptions) {
         // decodable visual without assuming a system font package in CI or packaged builds.
         '-f', 'lavfi', '-i', 'testsrc2=size=1280x720:rate=24',
         '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000',
-        '-t', '3.75',
+        '-t', String(FIXTURE_CLIP_SECONDS),
         '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '24', '-pix_fmt', 'yuv420p',
         '-c:a', 'aac', '-b:a', '96k',
         '-shortest', '-movflags', '+faststart',
@@ -479,7 +481,7 @@ export function createProductionRunE2eRenderer(options: FixtureOptions) {
           const value = parameters?.duration ?? parameters?.durationSeconds
           if (typeof value === 'number' && Number.isFinite(value) && value > 0) return value
         }
-        return semanticNodeIds ? 1 : 3.75
+        return semanticNodeIds ? 1 : FIXTURE_CLIP_SECONDS
       }
       let cursorFrame = 0
       const fps = 30
@@ -548,30 +550,13 @@ export function createProductionRunE2eRenderer(options: FixtureOptions) {
       // renderer writer.  Its materializer owns the files and persists receipts
       // in the ProductionRun snapshot, so export must consume that durable owner
       // state (and continue to work after a renderer/app restart).
-      const semanticPaths = inMemoryPaths.length === 0
-        ? readSemanticGenerationPaths(projectRoot, projectId, runId)
-        : []
-      const sourceRecords: SemanticGenerationSource[] = inMemoryPaths.length > 0
-        ? inMemoryPaths.map((relativePath) => ({ relativePath }))
-        : semanticPaths
+      const sourceRecords = inMemoryPaths.length > 0
+        ? inMemoryPaths.map((relativePath) => ({ relativePath, durationSeconds: FIXTURE_CLIP_SECONDS }))
+        : readSemanticGenerationPaths(projectRoot, projectId, runId)
       if (sourceRecords.length === 0) throw new Error('Production fixture has no generated clip to export')
       const outputName = identifier(payload.outputName, 'output name')
       if (!outputName.endsWith('.mp4')) throw new Error('Production fixture export must be MP4')
-      if (inMemoryPaths.length === 0) {
-        // Return a renderer-owned manifest for the production export service.
-        // The service resolves nomi-local asset URLs, probes each clip and runs
-        // the normal filtergraph exporter; no second timeline or output writer
-        // is introduced in this fixture.
-        return { manifest: semanticManifestForSources(projectId, sourceRecords) }
-      }
-      const relativePath = `exports/${outputName}`
-      const outputPath = path.join(projectRoot, relativePath)
-      fs.mkdirSync(path.dirname(outputPath), { recursive: true })
-      const concatList = path.join(projectRoot, `.nomi/runs/${runId}/fixture-concat.txt`)
-      fs.mkdirSync(path.dirname(concatList), { recursive: true })
-      fs.writeFileSync(concatList, sourceRecords.map((source) => `file '${path.join(projectRoot, source.relativePath).replaceAll("'", "'\\''")}'`).join('\n'))
-      runFfmpeg(ffmpegPath, ['-y', '-f', 'concat', '-safe', '0', '-i', concatList, '-c', 'copy', '-movflags', '+faststart', outputPath], timeoutMs)
-      return { relativePath, size: fs.statSync(outputPath).size }
+      return { manifest: fixtureManifestForSources(projectId, sourceRecords) }
     }
 
     throw new Error(`Production E2E fixture does not implement ${operation}`)

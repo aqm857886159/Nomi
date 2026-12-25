@@ -372,7 +372,7 @@ git commit -m "feat(skills): bind writer and director skills to production stage
 - Modify: `src/workbench/preview/TimelinePreview.tsx`
 - Modify: `src/workbench/generationCanvas/agent/sendStoryboardToTimeline.ts`
 - Test: `electron/productionRun/productionRunQa.test.ts`
-- Test: `src/workbench/preview/timelineSubtitleTransitionContract.test.ts`
+- 历史测试 `src/workbench/preview/timelineSubtitleTransitionContract.test.ts` 已在 #145 删除。当前导出验证见 `src/workbench/capability/productionExport.test.ts`。
 - Test: `tests/production/productionShotRubric.test.ts`
 
 - [ ] **Step 1: 写失败测试。**
@@ -388,7 +388,7 @@ git commit -m "feat(skills): bind writer and director skills to production stage
 
 - [ ] **Step 2: 运行 RED。**
 
-Run: `pnpm vitest run electron/productionRun/productionRunQa.test.ts src/workbench/preview/timelineSubtitleTransitionContract.test.ts tests/production/productionShotRubric.test.ts`
+历史步骤（#145 已删除字幕与转场合同测试）。当前导出验证运行 `pnpm vitest run src/workbench/capability/productionExport.test.ts`。
 
 - [ ] **Step 3: 复用现有 `shotVerify` 接入 Production Run。**
 
@@ -418,7 +418,7 @@ subtitles: Array<{ start: number; end: number; text: string; style: string }>
 
 - [ ] **Step 5: 运行 targeted tests。**
 
-Run: `pnpm vitest run electron/productionRun/productionRunQa.test.ts src/workbench/preview/timelineSubtitleTransitionContract.test.ts tests/production/productionShotRubric.test.ts`
+历史步骤（#145 已删除字幕与转场合同测试）。当前导出验证运行 `pnpm vitest run src/workbench/capability/productionExport.test.ts`。
 
 - [ ] **Step 6: 提交。**
 
