@@ -331,11 +331,9 @@ describe('pi 1.7.0 runtime regression (fauxProvider + SessionManager v3 + Google
       assembly.bindActiveTools(opened.session)
       await assembly.unlockCoding()
 
-      const boundary = createLaneToolInputBoundary({
-        failures: createLaneRepeatedFailureTracker(),
-        specs: [],
-        turn: createLaneTurnBudget(createLaneRepeatedFailureTracker(), undefined),
-      })
+      const turn = createLaneTurnBudget(createLaneRepeatedFailureTracker(), undefined)
+      turn.beginToolBatch([{ name: 'powershell' }], new Set(['powershell']))
+      const boundary = createLaneToolInputBoundary({ specs: [], turn })
       const wrapped = boundary.wrap(assembly.tools)
       const psTool = wrapped.find((tool) => tool.name === 'powershell')
       expect(psTool).toBeDefined()

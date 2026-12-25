@@ -320,7 +320,8 @@ test('T19 lays six whole shots in script order from zero', () => {
 
 test('First-try count: accepted edits only, idling never counts, and the product breaker decides "stopped"', () => {
   const ok = { name: 'edit_timeline', args: { a: 1 }, hasResult: true, isError: false, resultText: '{"ok":true,"applied":true}' }
-  const no = args => ({ ...ok, args, isError: true, resultText: 'rejected' })
+  let assistantMessage = 0
+  const no = args => ({ ...ok, args, assistantMessage: ++assistantMessage, isError: true, resultText: 'rejected' })
   assert.deepEqual(firstTry([ok], true), { right: true, refusals: 0, stopped: false })
   assert.deepEqual(firstTry([], true), { right: false, refusals: 0, stopped: false })
   // Trial runs alone change nothing, so they never count as having edited.
@@ -328,6 +329,9 @@ test('First-try count: accepted edits only, idling never counts, and the product
   assert.deepEqual(firstTry([ok], false), { right: false, refusals: 0, stopped: false })
   assert.deepEqual(firstTry([no({ a: 1 }), ok], true), { right: false, refusals: 1, stopped: false })
   assert.equal(firstTry([no({ a: 1 }), no({ a: 1 })], false).stopped, true)
+  const parallel = no({ a: 1 })
+  assert.equal(firstTry([parallel, parallel], false).stopped, false)
+  assert.equal(firstTry([no({ a: 1 }), parallel, { ...ok, assistantMessage: parallel.assistantMessage }], false).stopped, false)
   assert.equal(firstTry([1, 2, 3, 4].map(a => no({ a })), false).stopped, false)
   assert.equal(firstTry([1, 2, 3, 4, 5].map(a => no({ a })), false).stopped, true)
   const stale = { ...ok, resultText: '{"ok":false,"code":"capability_target_stale"}' }

@@ -45,7 +45,6 @@ import { wrapTimedExecutableTools } from './lanePhaseTiming.mjs';
 import { createLaneStreamFn, laneErrorAssistant, isLaneNoAnswerTimeout, LANE_NO_ANSWER_MAX_RESENDS } from './laneProviderGuard.mjs';
 import { laneInputIntent, type LaneActiveRunMeta } from './laneInputIntent.mjs';
 import { laneOriginalText } from './laneOriginalInput.mjs';
-import type { createLaneRepeatedFailureTracker } from './laneRepeatedFailure.mjs';
 import type { OpenLaneOptions } from './laneRuntimePort.js';
 import type { LaneSession } from './laneSession.mjs';
 import { checkedExecutableTools, type LaneExecutableTool } from './laneTools.mjs';
@@ -83,7 +82,6 @@ export function createLaneHostDrive(deps: {
   compactionSettings: CompactionSettings;
   retryPolicy: RetryPolicy;
   turn: ReturnType<typeof createLaneTurnBudget>;
-  failures: ReturnType<typeof createLaneRepeatedFailureTracker>;
   toolInput: ReturnType<typeof createLaneToolInputBoundary>;
   gate: ReturnType<typeof createLaneApprovalGate> | undefined;
   toolAccessDenial: (toolName: string) => Promise<string | undefined>;
@@ -104,7 +102,7 @@ export function createLaneHostDrive(deps: {
 }) {
   const {
     laneName, session, sessionId, history, options, model, models, getThinkingLevel,
-    compactionSettings, retryPolicy, turn, failures, toolInput, gate, toolAccessDenial,
+    compactionSettings, retryPolicy, turn, toolInput, gate, toolAccessDenial,
     trace, registeredToolNames, initialPrompt, renderModelIndex, systemPromptForRun,
     pendingSteer, pendingFollowUp, consumedQueueIds,
     appendCustomDuringOrAfterRun, flushDeferredNotes, publish, isClosed, interrupted,
@@ -231,7 +229,7 @@ export function createLaneHostDrive(deps: {
     const revision = target === 'document' || target === 'timeline' ? consumedContext?.preconditions?.[target] : undefined;
     trace.phase?.approval(toolCallId, args, revision);
     if (gate) {
-      const exhausted = toolName === ASK_USER_VERB_NAME ? failures.exhausted() : undefined;
+      const exhausted = toolName === ASK_USER_VERB_NAME ? turn.batch.exhausted() : undefined;
       const askArgs = exhausted && isRecord(args)
         ? { ...args, askReason: { code: 'retry_exhausted', attempts: exhausted.attempts } }
         : args;
@@ -457,7 +455,6 @@ export function createLaneHostDrive(deps: {
     if (event.type === 'tool_execution_end') {
       toolInput.endPreparingCall(event.toolCallId);
       trace.onToolEnd({ runId, toolCallId: event.toolCallId, toolName: event.toolName, isError: event.isError });
-      turn.onToolEnd(event.toolName, event.isError, registeredToolNames);
       if (liveOperation) {
         liveOperation.runningTools = liveOperation.runningTools.filter((t) => t.toolCallId !== event.toolCallId);
         publish();
@@ -468,6 +465,8 @@ export function createLaneHostDrive(deps: {
       if (event.message.role === 'system') return;
       turn.onMessageEnd(runId, event.message);
       if (event.message.role === 'assistant') {
+        // pi emits the complete assistant message before preparing any of its calls.
+        turn.beginToolBatch(event.message.content.filter(part => part.type === 'toolCall'), registeredToolNames);
         trace.onAssistantMessageEnd(runId, event.message);
       }
       let persistedMessage: AgentMessage = event.message;
@@ -484,7 +483,7 @@ export function createLaneHostDrive(deps: {
           // Unknown tools never enter pi's prepare/execute hooks.
           persistedMessage = {
             ...event.message, toolName: toolField(event.message.toolName) || 'unknown',
-            content: [{ type: 'text', text: 'This tool is unavailable. Next: Use a tool from the current tool list.' }],
+            content: [{ type: 'text', text: turn.unknownToolReply() }],
           };
         } else if (failure) {
           persistedMessage = {
@@ -691,6 +690,7 @@ export function createLaneHostDrive(deps: {
 
   let recoveryAbortController: AbortController | null = null;
   if (interrupted.unpairedCalls.length > 0 && interrupted.assistantMessage) {
+    turn.beginToolBatch(interrupted.unpairedCalls, registeredToolNames);
     const controller = new AbortController();
     recoveryAbortController = controller;
     const recoveryPromise = replayInterruptedToolCalls({

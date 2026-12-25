@@ -1,0 +1,178 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-25-batch-repeated-failure-220",
+  "problem_type": "同一条助手消息的多个工具结果被当作多次读过反馈后的重试",
+  "symptom": "#220 中六镜查询未命中，模型只收到第一次请求，尚未读到任何 sourceId 指引，时间轴编辑就被终止。",
+  "direct_cause": "每条入参拒收或执行失败都直接递增连败数，下一次 prepareArguments 立即读取刚触发的停用状态。未知工具名也逐条计数。",
+  "class_root": "计数接口丢失了助手消息边界，同一工具在本批是否成功尚未确定就发布了停用决定。",
+  "affected_population": [
+    "在一条助手消息中多次调用同一工具的所有 Agent 会话，含同参、不同参和成功失败混合的调用。"
+  ],
+  "scope_paths": [
+    "electron/agentLane/laneRepeatedFailure.mts",
+    "electron/agentLane/laneTurnBudget.mts",
+    "electron/agentLane/laneToolInputBoundary.mts",
+    "electron/agentLane/laneHost.mts",
+    "electron/agentLane/laneHostDrive.mts"
+  ],
+  "entry_points": [
+    "助手消息完成后按工具分组，入参拒收与执行结果经 settle 汇合。",
+    "未注册工具共用一组，仍受同一消息边界约束。"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "用户已指定每条助手消息的计数语义和 2、5 两个阈值。宿主已有完整消息，规则由 Nomi 自己执行。",
+  "invariants": [
+    "同一工具每条消息全失败只记一次，每种参数在本批最多记一次。任意成功都清除该工具的连败，与结果顺序无关。",
+    "同参跨两批或渐进跨五批才给一次停用提示。模型读到提示后再发该工具才结束回合。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/agentLane/laneRepeatedFailure.mts",
+    "tests": [
+      "electron/agentLane/laneRepeatedFailure.test.ts",
+      "electron/agentLane/laneToolInputBoundary.test.ts",
+      "electron/agentLane/editTimelineTool.test.ts"
+    ]
+  },
+  "detected_by": "user",
+  "context": { "kind": "not-context-related" },
+  "recurrence_check_on": "2027-01-08",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneHostDrive.mts",
+      "symbol": "createLaneTurnBudget"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneHostDrive.mts",
+      "symbol": "createLaneToolInputBoundary"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneHostRecovery.mts",
+      "symbol": "createLaneToolInputBoundary"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneRepeatedFailure.mts",
+      "symbol": "LaneFailureBatch"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneRepeatedFailure.mts",
+      "symbol": "LaneRepeatedFailureTracker"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneToolInputBoundary.mts",
+      "symbol": "LaneFailureBatch"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneTurnBudget.mts",
+      "symbol": "LaneRepeatedFailureTracker"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneHost.mts",
+      "symbol": "createLaneRepeatedFailureTracker"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneHost.mts",
+      "symbol": "createLaneTurnBudget"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneHost.mts",
+      "symbol": "createLaneToolInputBoundary"
+    }
+  ],
+  "door_reduction": {
+    "before": 10,
+    "after": 10,
+    "why_not": "宿主仍需装配计数器、预算和入参边界，驱动负责分批，执行结果经恢复模块回到入参边界。驱动不再直接访问计数器，新增的批次类型把工具结果约束到所属消息。"
+  },
+  "generality_proof": "逐条保留工具回执，把计数写口限定在助手消息的批次内。无论工具名称、错误码、执行次序或参数是否相同，每组只有一个最终结果。",
+  "shared_boundaries": [
+    {
+      "path": "electron/agentLane/laneRepeatedFailure.mts",
+      "symbol": "createLaneRepeatedFailureTracker",
+      "responsibility": "汇总每条消息中各工具的结果，维护跨消息参数次数、连败数和最近触发停用的工具。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/agentLane/laneToolInputBoundary.mts",
+      "entry_point": "settle",
+      "disposition": "enforced",
+      "evidence": "入参校验、准备阶段和执行结果都通过同一批次结算。"
+    },
+    {
+      "path": "electron/agentLane/laneTurnBudget.mts",
+      "entry_point": "createLaneTurnBudget",
+      "disposition": "enforced",
+      "evidence": "未注册工具不进入入参边界，共用同一批次的未知工具分组。"
+    },
+    {
+      "path": "electron/agentLane/laneHostDrive.mts",
+      "entry_point": "recordFailure",
+      "disposition": "not-affected",
+      "evidence": "只把模型请求失败写入历史和追踪记录，不提交工具结果。"
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "任何模型一次发出多个工具调用都可重现。此前回放只测逐次重试及警告已发出的批次，漏掉了本批达到阈值的情况。",
+    "same_class_scan": [
+      "rg laneRepeatedFailure 和 door-map 确认宿主装配点及评测重放。",
+      "检查 laneToolInputBoundary 的 reject 和 laneHostRecovery 的 settleLaneToolResult，并沿 laneHostDrive 确认未注册工具的独立回执。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "electron/agentLane/laneRepeatedFailure.mts",
+    "invariant": "只有按助手消息创建的批次可以记录工具结果。",
+    "failure_mode": "同组结果未齐时不发布警告，成功清空历史并使本批余下失败无法重建连败。",
+    "exception_policy": "none",
+    "strategy": "去除逐调用计数入口。复查日重放六镜上轴和旧案起草纠错，预期六条指引、六个片段，跨消息第 2 和第 5 次照常停用。任一不符重开。",
+    "artifacts": [
+      "electron/agentLane/laneRepeatedFailure.mts",
+      "electron/agentLane/laneTurnBudget.mts",
+      "electron/agentLane/laneToolInputBoundary.mts",
+      "electron/agentLane/laneHost.mts",
+      "electron/agentLane/laneHostDrive.mts"
+    ]
+  },
+  "regression_tests": [
+    "electron/agentLane/laneRepeatedFailure.test.ts",
+    "electron/agentLane/laneToolInputBoundary.test.ts",
+    "electron/agentLane/editTimelineTool.test.ts"
+  ],
+  "class_regression_tests": [
+    "electron/agentLane/laneRepeatedFailure.test.ts",
+    "electron/agentLane/laneToolInputBoundary.test.ts",
+    "electron/agentLane/editTimelineTool.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "electron/agentLane/laneRepeatedFailure.mts",
+      "electron/agentLane/laneToolInputBoundary.mts",
+      "electron/agentLane/laneTurnBudget.mts"
+    ],
+    "rationale": "删除脱离助手消息的逐次记账接口与两个调用点。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "宿主已经逐条收到完整的助手消息，计数策略完全在应用内，无须修改协议或依赖。",
+    "exit_criteria": []
+  },
+  "migration": "计数仅保存在当前会话内存中，旧转录可照常读取，不增加存储字段。",
+  "residual_risks": [
+    "本机 HTTP 回放脚本提供模型决策和素材未命中，未评测在线模型如何选择下一步。"
+  ]
+}

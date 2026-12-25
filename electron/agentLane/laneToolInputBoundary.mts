@@ -3,7 +3,7 @@
 // `pi-ai@1.7.0` 的 `validateToolArguments` 底层直接用 `@earendil-works/pi-schema` 的
 // `compile(schema, { formats, coerce: true, unresolvedRefs: "reject" }).parse(...)`。
 // 这里复用同一个 `compile` 实例（零 TypeBox 双轨、零正则拆错文）：
-//   ① 墙先于一切判（`turn.isOver()` 或连败已满 3 次仍再发）→ 结束本轮（`turn.end()`），请求不再发出；
+//   ① 已结束，或模型读过停用警告后又调同一工具 → 结束本轮（`turn.end()`），请求不再发出；
 //   ② 跑工具自己的 `prepareArguments`（容忍畸形输入与 `LaneDomainFailure`）；
 //   ③ 用 `pi-schema` 的 `parse(structuredClone(args))` 跑同一把强转+校验尺子（并用 `validateToolArguments` 复核）；
 //   ④ 失败 → `issuesFromPiSchema` 直接消费结构化 `ValidationError[]` → `toolArgumentsRejected`，记进熔断。
@@ -32,7 +32,7 @@ import {
 import {
   LANE_IDENTICAL_FAILURE_BLOCK,
   type LaneFailureIdentity,
-  type LaneRepeatedFailureTracker,
+  type LaneFailureBatch,
 } from './laneRepeatedFailure.mjs';
 import { MalformedJsonArgumentError } from '../shared/agentCapabilities/modelArgumentTolerance.js';
 import { hasCredentialBearingDiagnostic } from '../shared/agentLane/laneToolFailureEnvelope.js';
@@ -58,7 +58,7 @@ const TURN_OVER_REASON = 'This turn\'s retries are used up: a tool that was told
   + 'then tell the user plainly what kept failing and what you need from them.';
 
 /** 这一轮的停止权（宿主持有，按 run 计）。 */
-export type LaneTurnStop = Readonly<{ isOver(): boolean; end(): void }>;
+export type LaneTurnStop = Readonly<{ batch: LaneFailureBatch; isOver(): boolean; end(): void }>;
 
 type BoundaryTool = Pick<AgentTool<object>, 'name' | 'parameters' | 'prepareArguments'>;
 type ContractSpec = Readonly<{
@@ -77,7 +77,6 @@ export type LaneToolInputBoundary = Readonly<{
 }>;
 
 export function createLaneToolInputBoundary(options: Readonly<{
-  failures: LaneRepeatedFailureTracker;
   turn: LaneTurnStop;
   specs: readonly ContractSpec[];
   onFailure?: (event: LaneToolFailureEvent) => void;
@@ -118,10 +117,10 @@ export function createLaneToolInputBoundary(options: Readonly<{
   }
 
   function settle(toolName: string, isError: boolean, failure: LaneFailureIdentity | undefined, args?: unknown, toolCallId?: string): { consecutive: number; stop?: string } {
-    const wasBlocked = options.failures.block(toolName) !== null;
-    const consecutive = options.failures.note(toolName, isError, failure, args);
+    const { batch } = options.turn;
+    const consecutive = batch.note(toolName, isError, failure, args);
     if (!isError) return { consecutive };
-    const wall = options.failures.block(toolName);
+    const wall = batch.block(toolName);
     options.onFailure?.({
       toolName, toolCallId,
       code: failure?.code ?? 'unknown',
@@ -131,7 +130,7 @@ export function createLaneToolInputBoundary(options: Readonly<{
       ...(failure?.problem?.code ? { reason: failure.problem.code } : {}),
       ...(failure?.record ? { record: failure.record } : {}),
     });
-    return !wasBlocked && wall ? { consecutive, stop: wall.reason } : { consecutive };
+    return wall ? { consecutive, stop: wall.reason } : { consecutive };
   }
 
   function reject(toolName: string, failure: LaneToolFailureShape, args?: unknown, toolCallId?: string): string {
@@ -141,7 +140,7 @@ export function createLaneToolInputBoundary(options: Readonly<{
 
   function turnOver(toolName: string, toolCallId?: string): never {
     options.turn.end();
-    const attempt = options.failures.exhausted()?.attempts ?? LANE_IDENTICAL_FAILURE_BLOCK;
+    const attempt = options.turn.batch.exhausted()?.attempts ?? LANE_IDENTICAL_FAILURE_BLOCK;
     options.onFailure?.({ toolName, toolCallId, code: LANE_TOOL_RETRY_STOPPED_CODE, attempt, breakerTripped: true });
     throw new Error(`${stoppedHead(toolName)}${TURN_OVER_REASON}`);
   }
@@ -201,7 +200,7 @@ export function createLaneToolInputBoundary(options: Readonly<{
         originals.set(tool.name, tool);
         const prepareArguments = (args: unknown): never => {
           const toolCallId = preparing;
-          if (options.turn.isOver() || options.failures.block(tool.name)) turnOver(tool.name, toolCallId);
+          if (options.turn.isOver() || options.turn.batch.block(tool.name)) turnOver(tool.name, toolCallId);
           const own = prepared(tool, args);
           if (!own.ok) throw new Error(reject(tool.name, own.failure, args, toolCallId));
           let verdict: ReturnType<typeof piVerdict>;

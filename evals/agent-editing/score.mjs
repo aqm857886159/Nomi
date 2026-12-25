@@ -165,9 +165,11 @@ export function firstTry(calls, passed) {
   const refused = call => !completed(call) || /"ok"\s*:\s*false\b/.test(call.resultText ?? '')
   let stopped = false
   // The app counts tool errors only. A stale-revision answer is a refusal for the score, not a strike.
-  for (const call of edits) if (call.hasResult) {
-    breaker.note(call.name, call.isError === true, undefined, call.args)
-    stopped ||= Boolean(breaker.block(call.name))
+  const messages = Map.groupBy(edits.filter(call => call.hasResult), call => call.assistantMessage)
+  for (const calls of messages.values()) {
+    const batch = breaker.forMessage(calls.map(call => call.name))
+    for (const call of calls) batch.note(call.name, call.isError === true, undefined, call.args)
+    stopped ||= Boolean(breaker.block('edit_timeline'))
   }
   // A refused trial run is what trial runs are for. Only refused edits count against the first try.
   const refusals = edits.filter(call => !trialRun(call) && refused(call)).length
