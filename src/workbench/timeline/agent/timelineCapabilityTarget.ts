@@ -322,8 +322,9 @@ async function applyPlan(request: TimelineWriteTargetExecution & { input: Extrac
   const revision = timelineRevision(next)
 
   const { nodes, edges } = useGenerationCanvasStore.getState()
+  const { activeCategoryId } = useWorkbenchStore.getState()
   const { operations } = resolved
-  const receipt = timelineReceipt(base, next, operations, result, planStoryboardTimeline(nodes, edges).units.map((unit) => unit.nodeId))
+  const receipt = timelineReceipt(base, next, operations, result, planStoryboardTimeline(nodes, edges, { categoryId: activeCategoryId }).units.map((unit) => unit.nodeId))
   const remember = () => { if (request.turnId) rememberTimelineAgentEdit(request.receiptProposalId, { turnId: request.turnId, operations, states: [base, ...result.steps.slice(0, -1), next] }) }
   const done = {
     operation: input.operation, planId: input.planId, summary: input.summary, ok: true as const,
