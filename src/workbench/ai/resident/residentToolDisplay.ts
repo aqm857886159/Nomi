@@ -155,13 +155,17 @@ function isAllArtifactDelivery(args: unknown): boolean {
  * 新动词进 lane 目录而没有登记：residentToolDisplay.test.ts 的「每个 lane 工具说的话都不同」会红。
  * 没登记的旧动词仍走下面的老判断（只登记会被桶说错的；其余已有独立的人话）。
  */
-const draftDisplay = { name: 'agentResident.toolShotsDraft', summary: 'agentResident.toolShotsDraftSummary' } as const
+const LEGACY_VERB_DISPLAY = {
+  [LEGACY_SHOT_WRITE]: { name: 'agentResident.toolShotsDraft', summary: 'agentResident.toolShotsDraftSummary' },
+} as const satisfies Record<string, { name: TranslationKey; summary: TranslationKey }>
 const VERB_DISPLAY = {
   write_node_text: { name: 'agentResident.toolNodeTextWrite', summary: 'agentResident.toolNodeTextWriteSummary' },
   arrange_canvas: { name: 'agentResident.toolCanvasArrange', summary: 'agentResident.toolCanvasArrangeSummary' },
   make_artifact: { name: 'agentResident.toolCanvasWriteArtifact', summary: 'agentResident.toolCanvasWriteArtifactSummary' },
   stage_shot: { name: 'agentResident.toolStageShot', summary: 'agentResident.toolStageShotSummary' },
-  [LEGACY_SHOT_WRITE]: draftDisplay, add_shots: draftDisplay, add_anchors: draftDisplay, update_shots: draftDisplay,
+  add_shots: { name: 'agentResident.toolShotsAdd', summary: 'agentResident.toolShotsAddSummary' },
+  add_anchors: { name: 'agentResident.toolAnchorsAdd', summary: 'agentResident.toolAnchorsAddSummary' },
+  update_shots: { name: 'agentResident.toolShotsUpdate', summary: 'agentResident.toolShotsUpdateSummary' },
   cancel_job: { name: 'agentResident.toolJobCancel', summary: 'agentResident.toolJobCancelSummary' },
   export_video: { name: 'agentResident.toolExport', summary: 'agentResident.toolExportSummary' },
   preview_timeline: { name: 'agentResident.toolTimelinePreview', summary: 'agentResident.toolTimelinePreviewSummary' },
@@ -172,9 +176,11 @@ const VERB_DISPLAY = {
 /** 只有一个动词的契约：契约 id 与动词说同一句话（审批卡 / 工具条可能拿契约 id 来问）。 */
 const CONTRACT_SOLE_VERB: Readonly<Record<string, keyof typeof VERB_DISPLAY>> = { 'director.write': 'stage_shot' }
 
-function verbDisplay(name: string): (typeof VERB_DISPLAY)[keyof typeof VERB_DISPLAY] | undefined {
+function verbDisplay(name: string): { name: TranslationKey; summary: TranslationKey } | undefined {
   const verb = Object.prototype.hasOwnProperty.call(CONTRACT_SOLE_VERB, name) ? CONTRACT_SOLE_VERB[name] : name
-  return Object.prototype.hasOwnProperty.call(VERB_DISPLAY, verb) ? VERB_DISPLAY[verb as keyof typeof VERB_DISPLAY] : undefined
+  if (Object.prototype.hasOwnProperty.call(VERB_DISPLAY, verb)) return VERB_DISPLAY[verb as keyof typeof VERB_DISPLAY]
+  if (Object.prototype.hasOwnProperty.call(LEGACY_VERB_DISPLAY, verb)) return LEGACY_VERB_DISPLAY[verb as keyof typeof LEGACY_VERB_DISPLAY]
+  return undefined
 }
 
 /**
