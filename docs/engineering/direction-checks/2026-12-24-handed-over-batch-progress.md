@@ -32,3 +32,15 @@
 这一整块：外部 Agent 读取「已交给画布的多镜生成批次」做到哪了、花了多少、下一步做什么。
 归谁：我们唯一的主人 `electron/shared/productionGenerationPresentation.ts:413`（`projectHandedOverBatchProgress`）与 `electron/capabilityCore/mcpToolResultsRunHints.ts:171`（`formatBatchProgressLines`）。
 我们哪里绕开了它：`electron/productionRun/productionRunProjections.ts:107` 此前只读父 Run 自己的 `status`/`budget`/`stages`（忽略 `handOvers` 与子画布 Run），`electron/capabilityCore/generationGateProjections.ts:276` 另写了一套重复的 `handOvers` 循环且不带 `nodeIds`/预算，`electron/capabilityCore/generationDispatcher.ts:416` 把已完成状态硬覆盖成 `view_output`。
+
+## 6. 已经排好了，还叫它「下一步排上去」（2026-12-25 补）
+
+| 现象 | 直接原因 | 改在哪 |
+|---|---|---|
+| 一批镜头出完、也排上时间轴了，外部助手再查进度，还是说「下一步把它们排上去」。照做就排两遍 | `projectHandedOverBatchProgress` 只知道镜头出没出完，不知道排没排。它给出「排上去」时，手里根本没有时间轴 | 同一个主人多要一项输入 `nodesOnTimeline`：没排的才点名，全排好就不再给这一步 |
+
+- **归哪一类**：还是第 2 节那一类，读面拿旧事实说下一步。前一次缺的是子画布的进度，这一次缺的是时间轴。
+- **为什么不会只改到一处**：`nodesOnTimeline` 是必填项，两个读面都得传；读不到的调用方要自己写明 `undefined`，漏传编译不过。
+- **读不到项目时**：按「一个都没排」说，和原来一样，不让读进度跟着失败。
+- **没走的路**：在文案里加一句「如果还没排」。判断推给了模型，它还得再读一次时间轴才知道。
+- **守着它的测试**：`handedOverBatchProgress.test.ts`（没排 / 排了一部分 / 全排了，两个读面、中英文）、`handedOverBatchProgress.sdk.test.ts`（真的外部客户端走一遍）、`electron/productionRun/nodesOnTimeline.test.ts`（真项目文件，读不出时不失败）。
