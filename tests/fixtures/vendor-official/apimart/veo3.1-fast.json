@@ -213,7 +213,7 @@
       "name": "nsfw_check",
       "quote": "Whether to run content moderation before submitting the video task.",
       "source": "https://docs.apimart.ai/en/api-reference/videos/veo3/generation.md",
-      "fetchedAt": "2026-12-06"
+      "fetchedAt": "2026-12-25"
     },
     {
       "name": "prompt",
@@ -255,7 +255,7 @@
       "name": "enable_gif",
       "quote": "Enable GIF output format. Default: false",
       "source": "https://docs.apimart.ai/en/api-reference/videos/veo3/generation.md",
-      "fetchedAt": "2026-12-06"
+      "fetchedAt": "2026-12-25"
     },
     {
       "name": "official_fallback",

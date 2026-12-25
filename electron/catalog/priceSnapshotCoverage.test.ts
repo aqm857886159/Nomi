@@ -37,6 +37,7 @@ const exceptions = new Map<string, Exception>(Object.entries({
   "gemini-3.1-flash-lite-image": token("按 token 计价，仅有基础预扣金额。"),
   "gemini-omni-1.2-flash": token("视频有分辨率预扣档，结算还需实际 token 用量。"),
   "kling-v3": tier("模式和声音组合只有分档参考表，标准价和升级价分列。"),
+  "happywan-prime": tier("2026-12-25 起新增 4K-HDR 分档表（SDR/HDR 与输入档分列），快照按官方分档参考价展示。"),
   "Omni-Flash-Ext": tier("按清晰度和时长组合预扣，按次表只作参考。"),
   "pixverse-v6": tier("声音升级档和基础分辨率档分列，快照只提供分档参考。"),
   "pixverse-v6-max": tier("Max 使用独立的声音和清晰度分档参考表。"),

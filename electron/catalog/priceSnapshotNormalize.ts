@@ -40,8 +40,14 @@ const positive = (value: unknown): value is number => typeof value === "number" 
 
 const ROUGH_DEFAULT_TIERS = ["1:1", "1k", "720p", "540p", "480p", "std", "pro", "video", "*"];
 
+// 2026-12-25 核官方文档默认值（当接口未用 default_spec 指明时）：
+// - happywan-prime：https://docs.apimart.ai/en/api-reference/videos/happywan/generation.md 明写 resolution default="1080P"。
+const VERIFIED_ROUGH_DEFAULT_TIERS: Readonly<Record<string, string>> = {
+  "happywan-prime": "1080p",
+};
+
 /** 展示用输出档。绝不从 token_price、token_pricing 或输入档推算输出价。 */
-function roughRow(d: Record<string, unknown>, category: SnapshotCategory, billing: "tiered" | "token"): SnapshotModelRow {
+function roughRow(modelId: string, d: Record<string, unknown>, category: SnapshotCategory, billing: "tiered" | "token"): SnapshotModelRow {
   const row = { billing, category };
   const rates = new Map<string, number>();
   const add = (key: string, value: unknown) => {
@@ -78,8 +84,10 @@ function roughRow(d: Record<string, unknown>, category: SnapshotCategory, billin
     if (!rates.size) add("*", precharge?.model_price);
     if (!rates.size) add("*", d.model_price);
   }
-  // 未列常用档时选最低非 4K 价，同价按档名稳定排序。
-  const defaultTier = ROUGH_DEFAULT_TIERS.find(key => rates.has(key))
+  // 未列常用档时选最低非 4K 价，同价按档名稳定排序；文档明写默认值且在表内的优先。
+  const verifiedDefault = VERIFIED_ROUGH_DEFAULT_TIERS[modelId];
+  const defaultTier = (verifiedDefault && rates.has(verifiedDefault) ? verifiedDefault : undefined)
+    ?? ROUGH_DEFAULT_TIERS.find(key => rates.has(key))
     ?? [...rates].filter(([tier]) => tier !== "4k")
       .sort(([a, left], [b, right]) => left - right || a.localeCompare(b))[0]?.[0];
   if (!defaultTier) return row;
@@ -104,6 +112,7 @@ const BASE_RESOLUTIONS: Readonly<Record<string, readonly string[]>> = {
 // 2026-12-20 核对各模型 generation.md。省略字段时的固定规格和开启后尚未核价的开关。
 const REQUEST_RULES: Readonly<Record<string, Pick<SnapshotUnitRow, "defaultResolution" | "defaultDurationSec" | "unquotableFlags">>> = {
   "kling-v4-flash": { defaultResolution: "720p" },
+  "muse-image-ext": { defaultResolution: "1k" },
   "muse-video-ext": { defaultResolution: "720p", defaultDurationSec: 10 },
   "nano-banana-3-ext": { unquotableFlags: ["google_search", "image_search"] },
   "happywan": { unquotableFlags: ["return_last_frame"] },
@@ -168,7 +177,7 @@ export function normalizeApimartModel(modelId: string, detail: unknown, imageLis
     } };
   }
   const verified = VERIFIED_PER_SECOND[modelId];
-  if (d.billing_tiers && !verified) return roughRow(d, category, "tiered");
+  if (d.billing_tiers && !verified) return roughRow(modelId, d, category, "tiered");
   if (category === "image" && d.precharge_billing_type === "size_quality_token_formula" && d.billing_type === "tiered_token"
       && isJsonRecord(d.pricing) && d.pricing.unit === "usd_per_million_tokens" && isJsonRecord(d.size_quality_paid_prices)) {
     const rateBySizeQuality: Record<string, Record<string, number>> = {};
@@ -177,13 +186,13 @@ export function normalizeApimartModel(modelId: string, detail: unknown, imageLis
       const row = Object.fromEntries(Object.entries(byQuality).filter(([, value]) => positive(value))) as Record<string, number>;
       if (Object.keys(row).length) rateBySizeQuality[key] = row;
     }
-    if (!Object.keys(rateBySizeQuality).length) return roughRow(d, category, "token");
+    if (!Object.keys(rateBySizeQuality).length) return roughRow(modelId, d, category, "token");
     return {
       billing: "size-quality", category, rateBySizeQuality,
       ...(rateBySizeQuality["1:1"]?.medium ? { defaultSizeKey: "1:1", defaultQuality: "medium" } : {}),
     };
   }
-  if (d.precharge_billing_type || d.token_price || d.billing_type === "tiered_token") return roughRow(d, category, "token");
+  if (d.precharge_billing_type || d.token_price || d.billing_type === "tiered_token") return roughRow(modelId, d, category, "token");
   if (category === "video" && d.billing_type !== "per_second") return null;
   if (category === "image" && !listedPerImage(imageList, modelId)) return null;
   const rates = rateTable(modelId, d);

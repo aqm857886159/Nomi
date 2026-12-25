@@ -30,6 +30,7 @@ import { EVERY_VARIANT, resolveModelArchetype, rescopeArchetypeVariant } from ".
 import { declaredModeParams, effectiveModeParams } from "../shared/modelArchetypes/modeParams";
 import variantsSnapshot from "./modeParamsVariants.snapshot.json";
 import { modeTransportFor } from "../shared/videoCapabilities/modeTransport";
+import { variantAllowsMode } from "../shared/videoCapabilities/crossFieldConstraints";
 import { applyHeadlessParamDefaults } from "../catalog/taskParams";
 import { ModeRouteMissingError } from "../catalog/modeInputRefusal";
 import { selectTaskMapping, type Mapping } from "../catalog/types";
@@ -372,6 +373,7 @@ describe("变体：主进程默认值只许多登记的那几个键", () => {
       if (!archetype?.variants?.length) continue;
       const unspecialized = { ...archetype, variants: undefined };
       for (const variant of archetype.variants) for (const mode of archetype.modes) {
+        if (!variantAllowsMode(variant, mode.id)) continue;
         const withVariant = effectiveModeParams({ archetype, variantId: variant.id, modeId: mode.id, stored: {} }).params;
         const without = effectiveModeParams({ archetype: unspecialized, modeId: mode.id, stored: {} }).params;
         if (canonical(withVariant) !== canonical(without)) diffs.push(`${archetype.id}@${row.vendorKey} ${variant.id}/${mode.id}: ${canonical(without)} → ${canonical(withVariant)}`);

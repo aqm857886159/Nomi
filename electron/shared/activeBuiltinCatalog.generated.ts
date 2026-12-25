@@ -9,7 +9,7 @@ export type ActiveBuiltinCatalog = {
     readonly "video": "agnes-video-2.5" | "agnes-video-2.5-flash" | "agnes-video-v2.0"
   }
   readonly "apimart": {
-    readonly "audio": "flowmusic-lyria-3.5" | "nomi-audio" | "seed-audio-1.5" | "suno-sounds-v6" | "suno-sounds-v6-mini" | "suno-sounds-v6-wild" | "suno-v6" | "suno-v6-mini" | "suno-v6-wild"
+    readonly "audio": "flowmusic-lyria-3.5" | "nomi-audio" | "seed-audio-1.5" | "suno-sounds-v6" | "suno-sounds-v6-mini" | "suno-sounds-v6-wild" | "suno-sounds-v6.1" | "suno-sounds-v6.1-wild" | "suno-v6" | "suno-v6-mini" | "suno-v6-wild" | "suno-v6.1" | "suno-v6.1-wild"
     readonly "image": "doubao-seedream-4.5" | "doubao-seedream-5-0-pro" | "flux-3-image" | "flux-3-image-klein" | "gemini-3-pro-image-preview" | "gemini-3.1-flash-image-preview" | "gemini-3.1-flash-lite-image" | "gemini-3.1-flash-lite-image-ext" | "gemini-nano-banana-2.1" | "gemini-nano-banana-2.1-ext" | "gemini-nano-banana-3" | "gemini-nano-banana-3-ext" | "gpt-image-2" | "gpt-image-2.5-flare" | "gpt-image-2.5-sunburst" | "gpt-image-2.6-flare" | "gpt-image-2.6-sunburst" | "grok-imagine-2.0-ext" | "grok-imagine-image-2.0" | "hy-image-v3.5-preview" | "muse-image-ext" | "qwen-image-2.0" | "qwen-image-3.0" | "seedream-5-5" | "wan2.7-image" | "wan2.7-image-pro" | "z-image-turbo"
     readonly "text": "claude-fable-5.1" | "claude-haiku-5-5" | "claude-opus-5-5" | "claude-sonnet-5-5" | "deepseek-v4-pro" | "deepseek-v4.1-flash" | "gemini-3.8-flash" | "gemini-4-carbon" | "gemini-4-hydrogen" | "gemini-4-neon" | "glm-5.3" | "glm-5.3-flash" | "gpt-6-astra" | "gpt-6-luna" | "gpt-6.1-sol" | "gpt-6.1-terra" | "grok-4.7" | "kimi-k3" | "MiniMax-H3-Context-IR" | "minimax-m3" | "qwen3.8-2.4t-a95b" | "qwen3.8-27b" | "qwen3.8-flash" | "qwen3.8-max" | "step-3.7-flash"
     readonly "video": "doubao-seedance-2.0" | "doubao-seedance-2.5" | "doubao-seedance-2.5-sample" | "flux-3-video" | "gemini-omni-1.2-flash" | "gemini-omni-1.2-flash-ext" | "grok-imagine-1.5-video-apimart" | "grok-imagine-video-1.5" | "happyhorse-1.1" | "happywan" | "happywan-prime" | "kling-3.0-turbo" | "kling-v3" | "kling-v4" | "kling-v4-flash" | "kling-v4.5-preview" | "magi-2" | "MiniMax-H3" | "MiniMax-H3-Max" | "MiniMax-H3-Regeneration" | "MiniMax-Hailuo-2.3" | "muse-video-ext" | "Omni-Flash-Ext" | "pixverse-v6" | "pixverse-v6-max" | "seedance-2-6" | "veo3.1-fast" | "veo3.1-fast-official" | "veo3.1-quality-official" | "viduq3" | "viduq3-pro" | "viduq3-turbo" | "viduq4-preview" | "wan2.7" | "wan3.0-video" | "wan3.0-video-prime"
@@ -38,7 +38,6 @@ export type ActiveBuiltinCatalog = {
     readonly "video": "higgsfield-ai/dop/standard" | "higgsfield-ai/dop/turbo"
   }
   readonly "kie": {
-    readonly "audio": "suno-sounds-v5-5" | "suno-v5.5"
     readonly "image": "flux-2/pro-text-to-image" | "google/imagen4-fast" | "google/imagen4-ultra" | "gpt-image-2-5-flare-text-to-image" | "gpt-image-2-5-sunburst-text-to-image" | "gpt-image-2-image-to-image" | "gpt-image-2-text-to-image" | "nano-banana" | "nano-banana-2" | "nano-banana-2-lite" | "recraft/crisp-upscale" | "seedream" | "seedream/5-lite-text-to-image" | "seedream/5-pro-text-to-image" | "topaz/image-upscale"
     readonly "video": "bytedance/seedance-2" | "bytedance/seedance-2-5" | "google/gemini-omni-flash-1-1" | "happyhorse" | "kling-3.0" | "minimax-h3" | "wan/3-0-video"
   }
