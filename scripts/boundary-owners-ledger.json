@@ -3,6 +3,26 @@
   "note": "根因合同 shared_boundaries 声明过的 owner 的处置台账。由 scripts/check-boundary-owners.mjs 逐条核对。本文件只能手改：没有 --update，红了不许一键洗绿。2026-11-24 U-2：2026-10-02-paid-submit-no-blind-resend 的 submitOnce 仍在原锚。受理后的补记和结果未知时禁止机器重交由同一出口执行，故障证据见 2026-11-24-u2-paid-submission-recovery。",
   "reanchored": [
     {
+      "contract": "docs/fixes/2026-09-14-settings-allowlist-default-deny.root-cause.json",
+      "path": "electron/settings/automationPolicyContract.ts",
+      "symbol": "normalizeAutomationPolicySettings",
+      "anchor": {
+        "path": "electron/shared/contracts/automationPolicyContract.ts",
+        "symbol": "normalizeAutomationPolicySettings"
+      },
+      "reason": "settings 层已删除未使用的转导出。设置读写仍调用共享契约中的归一化函数，丢弃旧的 mode、allowedProviders 和 allowedModels 字段。"
+    },
+    {
+      "contract": "docs/fixes/2026-09-10-vendor-key-publish-class.root-cause.json",
+      "path": "electron/catalog/builtinVendorSeeds.ts",
+      "symbol": "credentialValidationStrategy",
+      "anchor": {
+        "path": "electron/catalog/credentialProbePolicy.ts",
+        "symbol": "credentialProbePlan"
+      },
+      "reason": "旧名仅留在已删除的注释中。候选凭据与直连 key 均由 credentialProbePlan 按种子声明和探测费用选择免费探测、模型列表或首次使用验证。"
+    },
+    {
       "contract": "docs/fixes/2026-08-28-persisted-localized-display-strings.root-cause.json",
       "path": "src/workbench/promptLibrary/promptDisplay.ts",
       "symbol": "promptDisplayTitle and promptSourceLabel",

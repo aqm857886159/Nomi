@@ -1,5 +1,5 @@
 {
-  "debtCap": 31,
+  "debtCap": 30,
   "converged": [
     {
       "reason": "阶段 4 前置 ③：observeStream.mts 搬成 electron/agentLane/laneStreamObserver.mts 时，把两处手抄的 [first-response | idle] 改成 NonNullable<RuntimeErrorFacts['timeoutPhase']> 派生——正是这两条 debt 自己写的收敛办法。canonical owner 同批从 harness/runtime/runtimePort.ts 搬到 electron/shared/agentCapabilities/transportContracts.ts（它的消费者全都活过阶段 4 的切换），所以 survivingOwner 记的是新住址。",
@@ -800,19 +800,6 @@
       ],
       "reason": "Canonical lane error codes shared by IPC and renderer translations, including cancelled admissions, invalid original-input references, unavailable replay media and changed skill versions. Consumers import this owner.",
       "site": "electron/shared/observability/errorTaxonomyDomains.ts::variable:LANE_ERROR_CODES/as-const"
-    },
-    {
-      "members": [
-        "aborted",
-        "deferred",
-        "error",
-        "length",
-        "pending",
-        "stop",
-        "toolUse"
-      ],
-      "reason": "Pi runtime 端口/快照协议的结果词表（aborted / deferred / error / length / pending / stop / toolUse），描述 turn、tool 或 stop reason 的协议语义。",
-      "site": "electron/shared/agentLane/legacyPiSnapshot.mts::variable:message/property:stopReason/z.enum"
     },
     {
       "members": [
@@ -2560,17 +2547,6 @@
       ],
       "reason": "AdapterModeState 模型模式验证合同 跨 IPC 重复写在多个实现层，目前没有 neutral shared contract，因此所有现有 copy 都列 debt。收敛动作：在构建中立模块导出 ADAPTER_MODE_STATES as const tuple 和 runtime schema，再让 main、preload、renderer 的 DTO、校验、解析与分支全部 derive；任何一侧都不得导入另一侧实现目录。",
       "site": "electron/providerAdapter/types.ts::type:AdapterModeState/type-union"
-    },
-    {
-      "members": [
-        "failed",
-        "partial",
-        "testing",
-        "unverified",
-        "verified"
-      ],
-      "reason": "AdapterModelMeta.state 模型适配结果合同 跨 IPC 重复写在多个实现层，目前没有 neutral shared contract，因此所有现有 copy 都列 debt。收敛动作：在构建中立模块导出 ADAPTER_MODEL_STATES as const tuple 和 runtime schema，再让 main、preload、renderer 的 DTO、校验、解析与分支全部 derive；任何一侧都不得导入另一侧实现目录。",
-      "site": "electron/providerAdapter/types.ts::type:AdapterModelMeta/property:state/type-union"
     },
     {
       "members": [

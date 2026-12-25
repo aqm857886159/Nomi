@@ -83,7 +83,6 @@ export const EMPTY_STARTER = '[data-v4-starter]'
  * `approval-reversible` / `approval-irreversible` / `spend` / `question` / `plan` / `credential`。
  */
 export const APPROVAL_CARD = '[data-v4-block="intervention"]'
-export const INTERVENTION_SLOT = APPROVAL_CARD
 export const INTERVENTION_CONFIRM = '[data-v4-control="confirm"]'
 /**
  * 卡上的否定动作。2026-09-22 换壳时锚点从 `reject` 改成 `slot-dismiss`；2026-10-07 起它是决定栏里

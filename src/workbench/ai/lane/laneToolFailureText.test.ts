@@ -3,7 +3,11 @@ import { enAgentToolFailure, zhAgentToolFailure } from '../../../i18n/locales/ag
 import { laneToolFailureOf, type LaneToolPublicFailure } from '../../../../electron/shared/agentLane/laneToolFailureEnvelope'
 import { generationProblemFrom, type GenerationProblem } from '../../../../electron/shared/generationProblem'
 import { GENERATION_PROBLEM_CODE_LIST } from '../../../../electron/shared/observability/errorTaxonomy'
-import { laneToolFailureDetail, laneToolFailureSummary } from './laneToolFailureText'
+import { AGENT_TOOL_FAILURE_CODES, AGENT_TOOL_FAILURE_TEXT_KEY, laneToolFailureDetail, laneToolFailureSummary } from './laneToolFailureText'
+
+it('每个登记的工具失败码都有对应文案键，且没有多余的键', () => {
+  expect(AGENT_TOOL_FAILURE_CODES).toEqual(new Set(Object.keys(AGENT_TOOL_FAILURE_TEXT_KEY)))
+})
 
 // 用真词典插值（不是 key 回显）：钉住的是创作者真正读到的那句话由哪几块拼成，zh / en 两轨。
 // 期望值也按键从词典取（`check:test-copy-literals`：测试里不抄文案）。

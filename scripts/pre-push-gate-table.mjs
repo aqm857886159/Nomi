@@ -53,6 +53,7 @@ export const CI_ONLY = Object.freeze([
       'check:main-guard', // 约 27 秒
       'check:boundaries', // 约 24 秒
       'check:i18n', // 22–29 秒（完整版）；推送前只跑其中的抄文案一项，见 PARTIAL_LOCAL
+      'check:deadcode-knip', // Knip 全库扫描约 15 秒，含 node-test 约 18 秒；只在 CI 的 gates:contracts 跑
       'check:quality-gate-workflow', // 约 13 秒，且只在改 .github / 校验策略时有意义
       'lint:ci', // 全库 eslint；推送前只查改动文件，见 PARTIAL_LOCAL
     ],
