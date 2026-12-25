@@ -1,0 +1,272 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-25-onboarding-167",
+  "context": {
+    "kind": "multi-source-drift",
+    "evidence": "注册站与 API 各列一次备用域。会话投影已区分取消与失败，展示却把两者都当作红色错误。"
+  },
+  "problem_type": "模型接入页面重复定义连接事实，且终态占用接入指引",
+  "symptom": "#167 取消接入后卡片仍以红色提示失败。没有可关联任务的终态也无法回到复制指引。官网和 API 的备用域可单边改动。",
+  "direct_cause": "进度与指引互斥，轮询在终态停止，旧卡只依赖任务过时或完成来退出。空运行 ID 还可能命中另一条空引用。备用域在两个进程分别列举。",
+  "class_root": "接入界面没有沿用唯一的域名表和会话结果来决定可用操作。ApimartConnectPage.test.tsx 只逐项检查邀请码，assistedOnboardingOwnership.test.ts 只查代码边界，均未验证从受阻状态重新开始。",
+  "affected_population": [
+    "从官网备用入口注册的创作者及使用 API 换线的用户",
+    "在模型设置查看外部助手接入进度，含取消、部分失败和已清理的运行记录"
+  ],
+  "scope_paths": [
+    "electron/shared/vendorDomains.ts",
+    "electron/vendor/vendorBaseFallback.ts",
+    "src/config/knownVendors.ts",
+    "src/ui/onboarding/apimartConnectRoute.ts",
+    "src/ui/onboarding/AiAssistedOnboardingSection.tsx",
+    "src/ui/onboarding/AiAssistedOnboardingCard.tsx",
+    "src/ui/onboarding/AssistedIntegrationProgress.tsx",
+    "src/i18n/locales/onboardingProviders.ts",
+    "src/devlab/designLab/settings/states/02-assisted-onboarding.tsx"
+  ],
+  "entry_points": [
+    "APIMart 注册页及主进程官方备用地址探测",
+    "设置中外部助手会话进度与复制指引"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "沿用 #167 指定的现有域名和优先级。官网、网关及会话投影如何在应用内共享信息由本仓代码决定。",
+  "invariants": [
+    "注册与 API 只取同一组有序域名，官网保留邀请参数。",
+    "取消无红色失败提示。已停止的接入可返回展开的指引，下一会话仍显示进度。",
+    "完成自动收起。失败自动消退必须有非空子任务身份及原可用性证据，显示名或空模型列表均无效。",
+    "返回时用发起会话的客户端标识匹配宿主选项，不自动选取附带 MCP 凭证的其它选项。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "src/ui/onboarding/AiAssistedOnboardingSection.tsx",
+    "tests": [
+      "electron/vendor/vendorBaseFallback.test.ts",
+      "src/ui/onboarding/ApimartConnectPage.test.tsx",
+      "src/ui/onboarding/AiAssistedOnboardingSection.test.tsx"
+    ]
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2027-01-01",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "electron/ai/onboarding/vendorAccountBalance.ts",
+      "symbol": "codeDeclaredFallbackOrigins"
+    },
+    {
+      "kind": "read",
+      "path": "electron/ai/onboarding/vendorPricePreview.ts",
+      "symbol": "codeDeclaredFallbackOrigins"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/builtinVendorSeeds.ts",
+      "symbol": "codeDeclaredFallbackOrigins"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/rendererCatalogMutation.ts",
+      "symbol": "codeDeclaredFallbackOrigins"
+    },
+    {
+      "kind": "read",
+      "path": "electron/feedback/feedbackCatalog.ts",
+      "symbol": "codeDeclaredFallbackOrigins"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/vendorDomains.ts",
+      "symbol": "APIMART_MIRROR_DOMAINS"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/vendorDomains.ts",
+      "symbol": "APIMART_PRIMARY_DOMAIN"
+    },
+    {
+      "kind": "read",
+      "path": "electron/vendor/cost.ts",
+      "symbol": "codeDeclaredFallbackOrigins"
+    },
+    {
+      "kind": "read",
+      "path": "electron/vendor/vendorBaseFallback.ts",
+      "symbol": "APIMART_PRIMARY_DOMAIN"
+    },
+    {
+      "kind": "read",
+      "path": "electron/vendor/vendorBaseFallback.ts",
+      "symbol": "APIMART_MIRROR_DOMAINS"
+    },
+    {
+      "kind": "read",
+      "path": "electron/vendor/vendorOutboundGuard.ts",
+      "symbol": "codeDeclaredFallbackOrigins"
+    },
+    {
+      "kind": "read",
+      "path": "src/config/knownVendors.ts",
+      "symbol": "APIMART_PRIMARY_DOMAIN"
+    },
+    {
+      "kind": "read",
+      "path": "src/devlab/designLab/settings/states/02-assisted-onboarding.tsx",
+      "symbol": "AiAssistedOnboardingCard"
+    },
+    {
+      "kind": "read",
+      "path": "src/devlab/designLab/settings/states/02-assisted-onboarding.tsx",
+      "symbol": "projectAssistedProgress"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/AiAssistedOnboardingCard.tsx",
+      "symbol": "AssistedIntegrationProgress"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/AiAssistedOnboardingCard.tsx",
+      "symbol": "onReturnToGuide"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/AiAssistedOnboardingSection.tsx",
+      "symbol": "projectAssistedProgress"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/AiAssistedOnboardingSection.tsx",
+      "symbol": "adapterFailureIsObsolete"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/AiAssistedOnboardingSection.tsx",
+      "symbol": "AiAssistedOnboardingCard"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/ApimartConnectPage.tsx",
+      "symbol": "APIMART_MIRROR_DOMAINS"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/apimartConnectRoute.ts",
+      "symbol": "APIMART_MIRROR_DOMAINS"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/AssistedIntegrationProgress.tsx",
+      "symbol": "onReturnToGuide"
+    },
+    {
+      "kind": "read",
+      "path": "src/i18n/locales/onboardingProviders.ts",
+      "symbol": "returnToGuide"
+    }
+  ],
+  "door_reduction": {
+    "before": 15,
+    "after": 23,
+    "why_not": "增加的是共享域名、返回动作及其文案的引用。官网和探测梯子必须分别构建网站和 API 链接。余额、报价、目录、反馈、成本和出站守卫继续读取同一白名单。设计实验室与真实卡片都展示进度，只有容器有任务与连接信息。"
+  },
+  "generality_proof": "替换共享域名表时官网和 API 同步变化。各种宿主都通过同一张卡处理已停止的会话，用户返回只改变视图，不改交接队列或认证结果。",
+  "shared_boundaries": [
+    {
+      "path": "electron/shared/vendorDomains.ts",
+      "symbol": "APIMART_MIRROR_DOMAINS",
+      "responsibility": "统一注册网站与 API 备用域及顺序。"
+    },
+    {
+      "path": "src/ui/onboarding/AiAssistedOnboardingSection.tsx",
+      "symbol": "AiAssistedOnboardingSection",
+      "responsibility": "按会话投影进度，只对真实子任务调用既有过时判定。"
+    },
+    {
+      "path": "src/ui/onboarding/AiAssistedOnboardingCard.tsx",
+      "symbol": "AiAssistedOnboardingCard",
+      "responsibility": "只切换本会话的进度与指引，保留唯一的复制入口。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/ui/onboarding/apimartConnectRoute.ts",
+      "entry_point": "buildApimartMirrorUrl",
+      "disposition": "enforced",
+      "evidence": "链接参数类型和页面迭代使用同一域名元组。"
+    },
+    {
+      "path": "electron/vendor/vendorBaseFallback.ts",
+      "entry_point": "codeDeclaredFallbackOrigins",
+      "disposition": "enforced",
+      "evidence": "出站白名单与探测梯子读取同一个 FAMILIES。"
+    },
+    {
+      "path": "src/ui/onboarding/AssistedIntegrationProgress.tsx",
+      "entry_point": "AssistedIntegrationProgress",
+      "disposition": "enforced",
+      "evidence": "取消和失败均可回到接入指引，运行中保持原进度。"
+    },
+    {
+      "path": "src/ui/onboarding/adapterTaskVisibility.ts",
+      "entry_point": "visibleAdapterRuns",
+      "disposition": "not-affected",
+      "evidence": "任务条只显示非终态，本次只切换接入卡内容。"
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "任何新会话都可能在分配运行 ID 前取消。每次调整备用域也都可能导致两处配置分离。",
+    "same_class_scan": [
+      "搜索 apib.ai、aiuxu.com、aishuch.com 并核对官网注册入口与主进程探测。",
+      "跟踪 integrationHandoffList、integrationSessionGet、childRunRef、adapterFailureIsObsolete 与设计实验室进度样例。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "src/ui/onboarding/AiAssistedOnboardingSection.tsx",
+    "invariant": "域名只声明一次。会话的展示选择与任务有效性分开，任何已停止的进度都有回到指引的出口。",
+    "failure_mode": "无子任务证据时不推断接入成功。保留真实原因，允许用户自行返回。",
+    "exception_policy": "none",
+    "strategy": "移除独立域名列表和取消共用失败色的分支。复用现有会话投影、任务身份判定与指引。复查时运行三组回归测试，预期域名顺序差异、错误隐藏和无法返回均为零。",
+    "artifacts": [
+      "electron/shared/vendorDomains.ts",
+      "electron/vendor/vendorBaseFallback.ts",
+      "src/config/knownVendors.ts",
+      "src/ui/onboarding/apimartConnectRoute.ts",
+      "src/ui/onboarding/AiAssistedOnboardingSection.tsx",
+      "src/ui/onboarding/AiAssistedOnboardingCard.tsx",
+      "src/ui/onboarding/AssistedIntegrationProgress.tsx"
+    ]
+  },
+  "regression_tests": [
+    "electron/vendor/vendorBaseFallback.test.ts",
+    "src/ui/onboarding/ApimartConnectPage.test.tsx",
+    "src/ui/onboarding/AiAssistedOnboardingSection.test.tsx"
+  ],
+  "class_regression_tests": [
+    "electron/vendor/vendorBaseFallback.test.ts",
+    "src/ui/onboarding/ApimartConnectPage.test.tsx",
+    "src/ui/onboarding/AiAssistedOnboardingSection.test.tsx"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "electron/vendor/vendorBaseFallback.ts",
+      "src/ui/onboarding/apimartConnectRoute.ts",
+      "src/config/knownVendors.ts",
+      "src/ui/onboarding/AssistedIntegrationProgress.tsx"
+    ],
+    "rationale": "移除各自硬编码的域名和把取消当作失败、断言密钥一定已保存的旧展示。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "仅涉及应用内域名配置、会话身份与视图选择，没有第三方依赖行为变化。",
+    "exit_criteria": []
+  },
+  "migration": "域名顺序、邀请参数和持久化格式不变。既有会话沿用子任务引用，无需迁移。",
+  "residual_risks": [
+    "测试使用本地探测响应和会话数据，不覆盖供应商实时连通性或第三方助手的实际操作。"
+  ]
+}

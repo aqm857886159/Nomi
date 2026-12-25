@@ -16,7 +16,7 @@ import { getDesktopBridge } from '../../desktop/bridge'
 import { logRendererWarn } from '../../desktop/rendererLog'
 import type { McpInfo } from '../../desktop/mcpBridgeTypes'
 import type { IntegrationStage } from '../../../electron/shared/integrationContract'
-import { ASSISTANT_CLIENT_LABEL, type AssistantClientKey } from './assistantActivationState'
+import type { AssistantClientKey } from './assistantActivationState'
 import { AiAssistedOnboardingCard } from './AiAssistedOnboardingCard'
 import { projectAssistedProgress, type AssistedProgressView } from './assistedProgressProjection'
 
@@ -25,6 +25,7 @@ const SESSION_POLL_MS = 1500
 
 type LiveSession = { sessionId: string; host: AssistantClientKey | 'external' }
 type SessionSnapshot = {
+  sessionId: string
   stage: IntegrationStage
   name: string
   reasonCode: string | null
@@ -33,16 +34,18 @@ type SessionSnapshot = {
 
 const TERMINAL: readonly IntegrationStage[] = ['completed', 'failed', 'partial', 'cancelled']
 
-function readSnapshot(value: unknown): SessionSnapshot | null {
+function readSnapshot(value: unknown, sessionId: string): SessionSnapshot | null {
   if (!value || typeof value !== 'object') return null
   const record = value as Record<string, unknown>
   const stage = record.stage
   if (typeof stage !== 'string') return null
   const config = (record.config ?? {}) as Record<string, unknown>
   const blocking = (record.blockingReason ?? null) as Record<string, unknown> | null
+  const runId = (record.childRunRef as { runId?: unknown } | undefined)?.runId
   return {
+    sessionId,
     stage: stage as IntegrationStage,
-    runId: typeof (record.childRunRef as Record<string, unknown> | undefined)?.runId === 'string' ? String((record.childRunRef as Record<string, unknown>).runId) : '',
+    runId: typeof runId === 'string' ? runId : '',
     name: typeof config.name === 'string' && config.name.trim() ? config.name : '',
     reasonCode: blocking && typeof blocking.code === 'string' ? blocking.code : null,
   }
@@ -110,13 +113,14 @@ export function AiAssistedOnboardingSection({ connections = [], runs = [] }: { c
   // 会话本体：轮询到终态为止。终态没有步号，所以要记住它出事之前停在哪一步。
   React.useEffect(() => {
     if (!getSession || !session) return
+    lastLiveStage.current = null
     let alive = true
     let timer: number | null = null
     const tick = () => {
       void getSession(session.sessionId)
         .then((value) => {
           if (!alive) return
-          const next = readSnapshot(value)
+          const next = readSnapshot(value, session.sessionId)
           setSnapshot(next)
           if (next && !TERMINAL.includes(next.stage)) lastLiveStage.current = next.stage
           if (!next || !TERMINAL.includes(next.stage)) timer = window.setTimeout(tick, SESSION_POLL_MS)
@@ -133,19 +137,22 @@ export function AiAssistedOnboardingSection({ connections = [], runs = [] }: { c
   }, [getSession, session])
 
   const progress = React.useMemo(() => {
-    if (!snapshot) return null
-    const run = runs.find((item) => item.id === snapshot.runId || item.childRunRef?.runId === snapshot.runId)
-    if (TERMINAL.includes(snapshot.stage) && run && adapterFailureIsObsolete(run, connections.flatMap((connection) => connection.models), runs)) return null
+    if (!snapshot || snapshot.sessionId !== session?.sessionId) return null
     const view: AssistedProgressView = projectAssistedProgress({
       stage: snapshot.stage,
       lastLiveStage: lastLiveStage.current,
     })
     // 接完就把进度收起来：模型已经在上面的「已接入」里了，卡该退回它本来的样子。
     if (view.outcome === 'completed') return null
+    // 没有子任务证据时保留真实结果。用户返回指引不等于这条失败已过时。
+    if (view.outcome !== 'running' && snapshot.runId) {
+      const run = runs.find((item) => item.id === snapshot.runId || item.childRunRef?.runId === snapshot.runId)
+      if (run && adapterFailureIsObsolete(run, connections.flatMap((connection) => connection.models), runs)) return null
+    }
     return {
       view,
       name: snapshot.name,
-      hostLabel: session && session.host !== 'external' ? ASSISTANT_CLIENT_LABEL[session.host] : null,
+      clientKey: session.host !== 'external' ? session.host : null,
       reasonCode: snapshot.reasonCode,
     }
   }, [connections, runs, session, snapshot])
@@ -156,6 +163,7 @@ export function AiAssistedOnboardingSection({ connections = [], runs = [] }: { c
 
   return (
     <AiAssistedOnboardingCard
+      key={session?.sessionId}
       info={info}
       progress={progress}
       onOpenAssistantConnections={openAssistantConnections}

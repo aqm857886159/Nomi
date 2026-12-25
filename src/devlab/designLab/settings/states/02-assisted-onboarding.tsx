@@ -103,7 +103,7 @@ export const ASSISTED_ONBOARDING_STATES: readonly LabState[] = [
           progress={{
             view: projectAssistedProgress({ stage: 'certifying' }),
             name: 'Seedance 2.0',
-            hostLabel: 'Codex',
+            clientKey: 'codex',
             reasonCode: null,
           }}
           onOpenAssistantConnections={noop}
@@ -113,7 +113,7 @@ export const ASSISTED_ONBOARDING_STATES: readonly LabState[] = [
   },
   {
     id: 'assisted-04-failed',
-    name: '没有接进来 · 原始错误码 + Key 不丢（不复用「进行中」的壳）',
+    name: '没有接进来 · 原始错误码与返回接入指引',
     source: '现役 AssistedIntegrationProgress.tsx 的失败分支（设计定稿 §Progress 下半）',
     mirrors: 'src/ui/onboarding/AiAssistedOnboardingSection.tsx:160',
     coverage: 'shell',
@@ -124,7 +124,7 @@ export const ASSISTED_ONBOARDING_STATES: readonly LabState[] = [
           progress={{
             view: projectAssistedProgress({ stage: 'failed', lastLiveStage: 'certifying' }),
             name: 'Seedance 2.0',
-            hostLabel: 'Codex',
+            clientKey: 'codex',
             reasonCode: '402 insufficient_balance',
           }}
           onOpenAssistantConnections={noop}
@@ -165,7 +165,7 @@ export const ASSISTED_ONBOARDING_STATES: readonly LabState[] = [
           progress={{
             view: projectAssistedProgress({ stage: 'failed', lastLiveStage: 'certifying' }),
             name: 'Seedance 2.0',
-            hostLabel: 'Codex',
+            clientKey: 'codex',
             reasonCode: '402 insufficient_balance',
           }}
           onOpenAssistantConnections={noop}
