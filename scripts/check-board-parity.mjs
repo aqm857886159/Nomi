@@ -26,6 +26,8 @@
 //      登记表本身也查：approval 有原话和日期，每家有 why / surfaces / access
 //  R17 元素 component 必填（2026-11-22 建闸）：批过的板里，元素既不是 dropped、也不是 change=remove/removed，必须写 component（非空字符串或 { file, action }）；
 //      存量 49 块历史板冻结在 scripts/board-component-legacy.json（棘轮只减不增），不在此表的任何新板（含付费确认板）或新增元素一律严格拦截
+//  R18 品牌规则（2026-12-27 起）：日期目录 ≥ 2026-12-27 的板必须写 brand: { shows, place 或 why }，报错直接印一题三问；
+//      位置与放什么只认 src/design/brandPlaces.ts（更早的板不追溯，写了就照样查）
 //  R8 PR 正文 `## 拍板图` 认领的元素：在 PR 头上必须是 implemented，或带 userDecision 的 deferred / dropped
 //     （认领可以指向任何日期目录里的板；发现到的每张新日期板都跑完整规则：同名板分别查）
 //
@@ -286,6 +288,22 @@ export {
   PRIOR_ART_LAYERS,
   checkPeerRegistry,
   checkPeerRegistryFile,
+}
+
+import {
+  BRAND_PLACES_FILE,
+  BRAND_REQUIRED_FROM,
+  BRAND_THREE_QUESTIONS,
+  checkBrand,
+  checkBrandPlacesRegistry,
+} from './lib/brandRule.mjs'
+
+export {
+  BRAND_PLACES_FILE,
+  BRAND_REQUIRED_FROM,
+  BRAND_THREE_QUESTIONS,
+  checkBrand,
+  checkBrandPlacesRegistry,
 }
 
 export function loadPeerRegistry(root = REPO_ROOT) {
@@ -588,7 +606,7 @@ export const expectedBoardAnchor = (id) => `[data-board="${id}"]`
  *   referrersOf = R12 用的引用方扫描（runBoardParity 传 makeReferrerScanner 的结果；不传时声明了 components 的新板会报「找不到」）
  * @returns {string[]} 错误列表（空 = 通过）
  */
-export function checkBoardManifest({ board, manifest, date, boardNames, referrersOf, peerRegistry, legacyComponentCounts }) {
+export function checkBoardManifest({ board, manifest, date, boardNames, referrersOf, peerRegistry, legacyComponentCounts, brandPlaces }) {
   const errors = []
   const tag = (msg) => `[${board}] ${msg}`
   if (!manifest || typeof manifest !== 'object') return [tag('清单缺失或不是对象')]
@@ -608,6 +626,7 @@ export function checkBoardManifest({ board, manifest, date, boardNames, referrer
   errors.push(...checkPriorDecisions({ board, manifest, date }))
   errors.push(...checkBoundaryCoverage({ board, manifest, date }))
   errors.push(...checkElementComponents({ board, manifest, date, legacyComponentCounts }))
+  errors.push(...checkBrand({ board, manifest, date, brandPlaces }))
   const elements = Array.isArray(manifest.elements) ? manifest.elements : []
   for (const key of ['candidates', 'decor']) {
     if (Object.hasOwn(manifest, key)) errors.push(tag(`清单字段 ${key} 已退役`))
@@ -974,11 +993,12 @@ export function formatBoardDebtReport(summary, { color = false } = {}) {
   return lines.join('\n')
 }
 
-export async function runBoardParity({ repoRoot = REPO_ROOT, baseRef = 'origin/main', dir = BOARDS_DIR, root = path.dirname(dir), peerRegistry, legacyComponentCounts } = {}) {
+export async function runBoardParity({ repoRoot = REPO_ROOT, baseRef = 'origin/main', dir = BOARDS_DIR, root = path.dirname(dir), peerRegistry, legacyComponentCounts, brandPlaces } = {}) {
   const errors = []
   if (legacyComponentCounts === undefined) {
     legacyComponentCounts = loadLegacyComponentBaseline()
   }
+  errors.push(...checkBrandPlacesRegistry(brandPlaces))
   // R16：同类产品登记表只有一份（仓库根下 docs/design/peers.json），先查它本身，再交给每张板用。
   if (peerRegistry === undefined) {
     try {
@@ -999,7 +1019,7 @@ export async function runBoardParity({ repoRoot = REPO_ROOT, baseRef = 'origin/m
     const { board, manifest, dirName } = row
     if (!places.has(board)) places.set(board, [])
     places.get(board).push(dirName)
-    errors.push(...checkBoardManifest({ board, manifest, date: dirName, boardNames: boardNamesIn(row.dir), referrersOf, peerRegistry, legacyComponentCounts }))
+    errors.push(...checkBoardManifest({ board, manifest, date: dirName, boardNames: boardNamesIn(row.dir), referrersOf, peerRegistry, legacyComponentCounts, brandPlaces }))
   }
   for (const [board, dirs] of places) {
     if (dirs.length > 1) errors.push(`[${board}] 同名板出现在多个日期目录（${dirs.join('、')}）：按板名认领有歧义，改名`)

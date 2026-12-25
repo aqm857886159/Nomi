@@ -11,7 +11,7 @@
 > **这份文档要回答三个「确定性」问题（v2 起每节都对齐这三问）：**
 > 1. **它长什么样？** — 不只给 token 名，给**真实色值 + 一句话视觉描述**（§2）。
 > 2. **从哪 import / 在哪定义？** — 每个组件给文件路径（§3、§4）。
-> 3. **谁在用它 / 我该照谁抄？** — 给**调用点地图**（§0.5 全景 + §3.9 logo 逐个调用点）。新做一个东西先去看现有调用点照着抄，别另起一套。
+> 3. **谁在用它 / 我该照谁抄？** — 看 §0.5 全景；品牌位置看登记表 `src/design/brandPlaces.ts`（§3.9）。新做一个东西先去真源查，别另起一套。
 
 ---
 
@@ -892,9 +892,54 @@ Tailwind 标准 spacing 已经是 4 的倍数（`p-1` = 4px、`gap-3` = 12px）�
 那时才有真实调用点来验它（`DesignPagination` 此前就是因为没人用，坏了整整一轮都没人发现——
 实验室基线 `ps-13` 里 `value=1` 和 `value=4` 渲染完全一样）。
 
-### 3.9 Logo & 品牌身份 identity（全部出自 `src/design/identity.tsx`）
+### 3.9 品牌规则：每个新画面答一题（登记表 `src/design/brandPlaces.ts`，组件 `src/design/identity.tsx`）
 
-> 这是 Nomi 的脸。**所有「Nomi」字样、logo、加载动画都必须用这里的组件**，禁止手画 svg、禁止手写 `No<span>m</span>i`、禁止用通用 logo/羽毛/火花图标冒充（违 P1 + 2026-06-20 用户已纠）。从 `../../design` import。
+> 这是 Nomi 的脸。**所有「Nomi」字样、logo、纸人、加载动画都必须用 `src/design/identity.tsx` 的组件**，禁止手画 svg、禁止手写 `No<span>m</span>i`、禁止用通用 logo/羽毛/火花图标冒充（违 P1 + 2026-06-20 用户已纠）。从 `../../design` import。**每个地方放什么看登记表 `src/design/brandPlaces.ts`**（软件和官网读同一份；没有登记行的地方放不了形象）。
+
+#### 一题三问
+
+按顺序问，第一个答得出的就停：
+
+1. **创作者这一刻在担心吗？**（花钱、出错、东西可能丢了、填密钥）是 → 什么都不放。走错网页不算，他什么都没丢。
+2. **这一屏已经有一个纸人了吗？** 是 → 不放第二个。按钮里的小图标不算。
+3. **这里是谁在说话？**
+   - 软件自己（我是谁、装我、升级我、正在加载）→ **N**
+   - 助手（我来干、我在干、我干完了、第一次见你）→ **纸人**
+   - 只需要叫出名字 → **Nomi 字标**
+   - 都不是，只是内容或工具 → **什么都不放**。这是默认，不用道歉。
+
+外面的画面多一条：**第一次见面的人看得到的地方（官网、封面、README、社媒），纸人旁边一定有 Nomi 这个名字。** 只见脸不见名，记住的是一个可爱的纸人，不是我们。
+
+#### 什么能变，什么不能
+
+| | 内容 | 谁能改 |
+|---|---|---|
+| 不变 | N 的形；纸人的脸（米白折纸、珊瑚色左耳、两只黑圆眼、往左歪头）；一个画面一个纸人 | 用户 |
+| 可选 | 四档大小、六种姿势、从哪条边探头 | 按登记表挑，做的人自己定，另一方看图 |
+| 会长 | 新页面、新封面、新功能、节日和联名 | 先答上面那一题，登记一行再画 |
+
+节日、联名只加手里的东西或背景，不改脸。要新姿势，先问现有六种能不能说清。
+
+**例外出现第二次，就改规则，不开第二个例外。** 官网首页的主画面和「不变」那一行，改之前给用户看图。
+
+#### 一份登记表
+
+看登记表 [`src/design/brandPlaces.ts`](../../src/design/brandPlaces.ts)，软件和官网读同一份。每个地方一行：在哪、放什么（`logo` / `figure` / `wordmark` / `none`）、哪一档、为什么。`none` 也要写为什么。
+
+#### 三道闸，都接在现成的检查上，不新开检查名
+
+| 什么时候 | 接在哪 | 拦什么 |
+|---|---|---|
+| 画图时 | `check:board-parity`（R18，2026-12-27 起的板） | 样张清单没写 `brand: { shows, place 或 why }` → 红。报错里直接印上面三问 |
+| 写码时 | 类型：纸人组件只收 `place`，大小由登记表给，不收 `size`（#125 第二步落地） | 没登记的地方编译不过。图片素材只许 `identity.tsx` 引，别处引 → `check:concept-owners` 红 |
+| 上官网时 | `check:site`（用现成的 `listSitePages` 数页面族） | 新页面族没登记 → 红；页面上有纸人而登记写 `none`，或反过来 → 红；有纸人没有 Nomi 名字 → 红 |
+
+#### 依据
+
+- 品牌资产看两样：多少人一见就想到你，是不是只想到你。所以脸不改，外面见面时带着名字：Romaniuk，[Leaning on meaning could undermine your distinctive assets](https://www.marketingweek.com/jenni-romaniuk-meaning-distinctive-assets/0/)
+- GitHub：吉祥物不当标志，不碰钱、安全、道歉，不拿来填空：[吉祥物规范](https://brand.github.com/graphic-elements/mascots)
+- Notion：一张脸几种大小，软件图标另用方块 N：[做法](https://buck.co/work/notion-ai)
+- Mailchimp：吉祥物和公司名放在一起出现，不许改图：[品牌素材](https://mailchimp.com/about/brand-assets/)
 
 #### 3.9.0 Logo mark 解剖（设计不变量）
 
@@ -917,18 +962,7 @@ mark 是 **28×28 viewBox 的圆角方块**：深色底（`oklch(0.22 0.01 80)` 
 | `NomiAILabel` | mark +「Nomi {suffix}」，suffix 灰字 | `markSize=22 wordSize=14`，`suffix='AI'` | 标注「这是 Nomi 的某个 AI 助手」，suffix 传 `生成`/`创作` |
 | `NomiLoadingMark` | **全仓唯一的加载动画**：旋转的 logo mark | `size=18` | 一切 loading/spinner——别自己用 `IconLoader2`+`animate-spin`（`check:icon-semantics` 规则五拦新增，存量在 `design-bypass-baseline.json` 的 `loadingSpinners`）|
 | `NomiStepper` | 创作/生成/预览 三段 pill 切换器 | — | 顶栏工作区切换，唯一处 |
-| `NomiAgentFace` | **Agent 形象（Nomi 这个角色）**：logo 同一块底色（`--nomi-logo-ground`）、同一个圆角比例（25%）的形 + 两只眼。`variant="live"` 是顶栏入口的活形象（五种姿态之间按形变 token 连续变形、空闲 / 有新消息时约 20 秒眨一次、在跑转弧；眼睛不跟鼠标；状态槽位归它：待确认条数传 `count`（画数字、封顶 9+），其余点 / 色由姿态定，点和数字同一时刻只一个；点色表在 `src/design/NomiAgentSlot.ts`，入口不自画）；`variant="mark"` 是静态脸，不动、不带状态 | live `size=28`（舞台边长，右下 36×36 圆角方里，2026-12-16 NomiCornerEntry 板：只留形象，整句只在悬停 / 读屏）；mark `size=16` | 右下收起入口（`ShellAgentHost`）、面板头形象、聊天身份行（`NomiIdentityRow`）。App 图标、营销字标、加载标照旧用 logo（拍板 `docs/design/boards/2026-10-27-agent-persona/`）|
-
-#### 3.9.2 调用点地图（「logo 在哪里调用」——做新东西照这些抄）
-
-| 组件 | 真实调用点（file:line）|
-|---|---|
-| `NomiBrand` | 顶栏 [NomiAppBar.tsx:81](src/ui/app-shell/NomiAppBar.tsx:81)、开屏标版 [SplashIntro.tsx:382](src/workbench/onboarding/SplashIntro.tsx:382) |
-| `NomiLogoMark` | 关于弹层 [AboutNomiPopover.tsx:83](src/ui/app-shell/AboutNomiPopover.tsx:83)、项目库标题 [ProjectLibraryPage.tsx:85](src/workbench/library/ProjectLibraryPage.tsx:85)、助手发言头 [AssistantMessageView.tsx:20](src/workbench/ai/AssistantMessageView.tsx:20)、画布助手 [CanvasAssistantPanel.tsx:603](src/workbench/generationCanvas/components/CanvasAssistantPanel.tsx:603)、创作 AI 面板 [CreationAiPanel.tsx:402](src/workbench/creation/CreationAiPanel.tsx:402)、提示词优化按钮 [NodePromptOptimizer.tsx:109](src/workbench/generationCanvas/nodes/NodePromptOptimizer.tsx:109) |
-| `NomiWordmark` | 项目库标题、助手身份行、关于弹层、提示词库 [PromptLibraryPanel.tsx:100](src/workbench/promptLibrary/PromptLibraryPanel.tsx:100)（字标唯一真相源，已全仓收口）|
-| `NomiAILabel` | 画布助手头 [CanvasAssistantPanel.tsx:558](src/workbench/generationCanvas/components/CanvasAssistantPanel.tsx:558)（suffix 生成）、创作区头 [CreationWorkspace.tsx:53](src/workbench/creation/CreationWorkspace.tsx:53)（suffix 创作）|
-| `NomiLoadingMark` | 路由加载、画布/壳加载、节点生成中 [CardCommon.tsx:134](src/workbench/generationCanvas/nodes/render/CardCommon.tsx:134)、附件上传、导出忙、AssetPicker、按钮 loading 态（`actions.tsx` 内置）等 10+ 处 |
-| `NomiStepper` | 顶栏 [NomiAppBar.tsx:173](src/ui/app-shell/NomiAppBar.tsx:173)（唯一处）|
+| `NomiAgentFace` | **Agent 形象（Nomi 这个角色）**：当前为过渡实现（logo 底色方块 + 两只眼）；#125 拍板板 `docs/design/boards/2026-12-26-brand-figure/` 替换旧的 `2026-10-27-agent-persona/` 与 `2026-12-16-nomi-corner-entry/`，第二步换为折纸小人（米白折纸、珊瑚色左耳、两只黑圆眼、往左歪头），只收登记表 `src/design/brandPlaces.ts` 的 `place` | 现行过渡 live `size=28` / mark `size=16`；第二步按登记表四档：全身 84（项目库 60）、探头 52、头 40、小图标 16–20 | 用在哪只看登记表 `src/design/brandPlaces.ts`。App 图标、营销字标、加载标照旧用 logo |
 
 #### 3.9.3 App 图标 / favicon（打包层，非组件）
 

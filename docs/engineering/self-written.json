@@ -8023,6 +8023,7 @@
       "status": "justified",
       "paths": [
         "src/design/Nomi*",
+        "src/design/brandPlaces.ts",
         "src/design/iconTiers.ts",
         "src/design/motion.ts",
         "src/theme/"

@@ -1,0 +1,264 @@
+{
+  "$comment": "折纸小人整套用法与品牌规则（#125）。第一步（本 PR）只落规则、登记表 src/design/brandPlaces.ts 与 check:board-parity R18 门岗；第二步换上纸人排在 #169 后面。",
+  "board": "BrandFigure",
+  "approvedOn": "2026-12-26",
+  "stage": "explored",
+  "manifestOnly": true,
+  "brand": {
+    "shows": "figure",
+    "place": "corner",
+    "why": "整套品牌规则与纸人四档用法的总板；各位置放什么统一看 src/design/brandPlaces.ts"
+  },
+  "approval": {
+    "status": "已拍板",
+    "date": "2026-12-26",
+    "approver": "用户",
+    "quote": "「没啥问题把方案落地 但是注意思考怎么形成规则体系 因为这个可能是动态变化的 之后我们有官网展示页面新增 或者什么地方的调整 或者新设计等等 都需要思考要不要加入品牌的设计 … 可以思考一下怎么形成规则 以及 形成门闸 以后注意考虑等等」「我是希望我们的这个形象能够被别人记住，然后一个是我觉得要比较，就大家看起来很顺眼」「能不能去用到这个我们的…以前整的一个吉祥物什么的东西…我们现在 agent 就是一个矩形图，两个小点。」",
+    "canvas": "纸人用法.html（用户 2026-12-26 看过点头，源图与几何随第二步落仓）",
+    "source": "#125"
+  },
+  "designIntent": "1) 创作者打开 Nomi，角上是折纸小人从时间轴或底边探头，不再是方块两个点；它在做、等你点头、做完、没成，看一眼分得出。2) 以后谁加新页面、新封面、新设计，都会在 check:board-parity（R18）被问一次「一题三问」，不答过不去；放什么统一查 src/design/brandPlaces.ts。",
+  "priorArt": [
+    {
+      "kind": "same-surface",
+      "product": "TapNow",
+      "absent": "2026-12-26 核对 docs.tapnow.ai 公开文档；应用内要登录，公开面未见独立的折纸助手吉祥物品牌规则"
+    },
+    {
+      "url": "https://www.marketingweek.com/jenni-romaniuk-meaning-distinctive-assets/0/",
+      "takeaway": "品牌资产看两样：多少人一见就想到你，是不是只想到你。",
+      "decisionImpact": "确认了：纸人的脸保持不变，第一次见面的人看得到的地方（官网、封面、README、社媒）旁边必须带 Nomi 名字。"
+    },
+    {
+      "url": "https://brand.github.com/graphic-elements/mascots",
+      "takeaway": "吉祥物不当产品标志，不碰钱、安全、道歉，不拿来填空。",
+      "decisionImpact": "确认了：一题三问第 1 问先拦花钱 / 出错 / 丢东西 / 填密钥场景；N 代表软件本身，纸人只代表助手。"
+    },
+    {
+      "url": "https://buck.co/work/notion-ai",
+      "takeaway": "同一张脸分几档大小使用，软件图标另用方块 N。",
+      "decisionImpact": "确认了：纸人分全身 / 探头 / 头 / 小图标四档，顶栏 / 关于 / 升级 / 加载仍用方块 N。"
+    },
+    {
+      "url": "https://mailchimp.com/about/brand-assets/",
+      "takeaway": "吉祥物和公司名放在一起出现，不许随意改图。",
+      "decisionImpact": "确认了：外部画面纸人旁边带 Nomi 字标，节日和联名只加手里的东西或背景、不改脸。"
+    }
+  ],
+  "priorDecisions": [
+    {
+      "what": "旧的方块脸方案（AgentPersona 与 AgentIdentityRow）",
+      "source": "docs/design/boards/2026-10-27-agent-persona/",
+      "stillValid": "被本板替换（两张清单已标 supersededBy）；原方块脸在第二步同 PR 删掉"
+    },
+    {
+      "what": "36×36 右下角小方入口方案（NomiCornerEntry）",
+      "source": "docs/design/boards/2026-12-16-nomi-corner-entry/NomiCornerEntry.board.json",
+      "stillValid": "被本板替换（清单已标 supersededBy）；角上位置、点击热区 ≥ 44 和状态来源 nomiEntryLook.ts / useNomiEntry.ts 保留"
+    }
+  ],
+  "boundarySheet": [
+    {
+      "where": "探头档角标 · 待确认条数",
+      "max": "封顶 9+（NOMI_ENTRY_BADGE_MAX），实际可超过 100 条",
+      "source": "src/ui/app-shell/shell/nomiEntryLook.ts",
+      "layout": "数字封顶 9+，角标不撑大入口，最窄窗口大小不变",
+      "board": "BrandFigure",
+      "element": "corner.badge-cap"
+    }
+  ],
+  "components": [
+    "src/design/brandPlaces.ts"
+  ],
+  "appearsIn": [
+    {
+      "place": "品牌位置登记表唯一真源（软件、官网、封面共用；第二步由 identity.tsx 消费）",
+      "files": [
+        "src/design/brandPlaces.ts"
+      ],
+      "board": "BrandFigure",
+      "element": "brand.registry"
+    }
+  ],
+  "functionCensus": [
+    {
+      "censusId": "BF-1",
+      "function": "收起态右下角入口与六种状态",
+      "before": "36×36 方块两眼小方（NomiCornerEntry）",
+      "after": "figure.peek",
+      "placement": "direct",
+      "ifRemoved": "收起后看不到助手状态，也没有右下点击入口"
+    },
+    {
+      "censusId": "BF-2",
+      "function": "待确认数字角标",
+      "before": "方块小方右上角标，封顶 9+",
+      "after": "corner.badge-cap",
+      "placement": "direct",
+      "ifRemoved": "创作者看不到有多少条等他确认"
+    },
+    {
+      "censusId": "BF-3",
+      "function": "面板头活形象",
+      "before": "38px 方块两眼（AgentPersona）",
+      "after": "figure.head",
+      "placement": "direct",
+      "ifRemoved": "聊起来以后看不出助手当前是否在做或出错"
+    },
+    {
+      "censusId": "BF-4",
+      "function": "「存提示词」按钮图标",
+      "before": "挂着方块 N（既不是软件本身也不是助手）",
+      "after": "save-prompt.bookmark-icon",
+      "placement": "direct",
+      "ifRemoved": "创作者误以为存提示词是 AI 生成动作，也破坏品牌分工"
+    },
+    {
+      "censusId": "BF-5",
+      "function": "品牌规则与位置登记闸",
+      "before": "设计系统 §3.9.2 手写调用点地图（已和代码漂移）",
+      "after": "brand.parity-gate",
+      "placement": "direct",
+      "ifRemoved": "新页面、新封面、新样张无人问「一题三问」，品牌继续散落"
+    }
+  ],
+  "elements": [
+    {
+      "id": "brand.registry",
+      "region": "真源 · 品牌位置登记表",
+      "label": "src/design/brandPlaces.ts：软件、官网、封面共用这一份，每行写放什么（logo / figure / wordmark / none）、哪一档与为什么",
+      "change": "added",
+      "states": [
+        "zh-en"
+      ],
+      "component": "src/design/brandPlaces.ts",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "纯 TS、零 React/DOM 依赖，.mjs 门岗可直接读"
+      ]
+    },
+    {
+      "id": "brand.parity-gate",
+      "region": "门岗 · check:board-parity R18",
+      "label": "2026-12-27 起的板必须写 brand: { shows, place 或 why }；缺写或未登记判红，报错直接印一题三问",
+      "change": "added",
+      "states": [
+        "error",
+        "zh-en"
+      ],
+      "component": "scripts/lib/brandRule.mjs（接进 scripts/check-board-parity.mjs）",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "覆盖品牌规则 8 个红绿例子与 2026-12-26 / 2026-12-27 日期边界"
+      ]
+    },
+    {
+      "id": "brand.design-system",
+      "region": "文档 · 设计系统 §3.9",
+      "label": "§3.9 换成一题三问 + 什么能变 + 三道闸 + 看登记表 src/design/brandPlaces.ts；删除过期的 §3.9.2 手写调用点地图",
+      "change": "changed",
+      "states": [
+        "zh-en"
+      ],
+      "component": "docs/design/nomi-design-system.md",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "不含过期的 §3.9.2 调用点地图"
+      ]
+    },
+    {
+      "id": "figure.peek",
+      "region": "探头档（宽 52）",
+      "label": "助手收着时从时间轴上沿、页面下沿或右下角卡片上沿探头；能点范围 ≥ 44，平时无常驻动画",
+      "change": "changed",
+      "states": [
+        "hover",
+        "dark",
+        "zh-en",
+        "narrow"
+      ],
+      "component": "src/design/identity.tsx（第二步替换旧方块脸）",
+      "status": "missing",
+      "owner": "#125 第二步（排在 #169 后面）",
+      "anchor": "未定"
+    },
+    {
+      "id": "figure.full",
+      "region": "全身档（宽 84，项目库 60）",
+      "label": "新开聊天还没说话时站在输入框上；第一次打开软件站在「看 Nomi 怎么出片」卡上",
+      "change": "added",
+      "states": [
+        "empty",
+        "dark",
+        "zh-en",
+        "narrow"
+      ],
+      "component": "src/design/identity.tsx（第二步落地，与面板头由同一状态推出）",
+      "status": "missing",
+      "owner": "#125 第二步（排在 #169 后面）",
+      "anchor": "未定"
+    },
+    {
+      "id": "figure.head",
+      "region": "头档（宽 40）",
+      "label": "聊起来以后的面板顶上；全身在时面板顶上不放头",
+      "change": "changed",
+      "states": [
+        "loading",
+        "error",
+        "dark",
+        "zh-en"
+      ],
+      "component": "src/design/identity.tsx（第二步落地，与全身由同一状态推出）",
+      "status": "missing",
+      "owner": "#125 第二步（排在 #169 后面）",
+      "anchor": "未定"
+    },
+    {
+      "id": "figure.glyph",
+      "region": "小图标档（16–20）",
+      "label": "线条画法，跟文字颜色走，只有耳朵是珊瑚色；用于 AI 编辑、改写栏、画布提示词改写",
+      "change": "added",
+      "states": [
+        "dark",
+        "zh-en"
+      ],
+      "component": "src/design/identity.tsx（第二步落地）",
+      "status": "missing",
+      "owner": "#125 第二步（排在 #169 后面）",
+      "anchor": "未定"
+    },
+    {
+      "id": "corner.badge-cap",
+      "region": "探头档角标边界",
+      "label": "待确认数字封顶 9+，超过 9 不撑大入口，最窄窗口大小不变",
+      "change": "unchanged",
+      "states": [
+        "max-count",
+        "dark",
+        "zh-en"
+      ],
+      "component": "src/design/identity.tsx + src/ui/app-shell/shell/nomiEntryLook.ts",
+      "status": "missing",
+      "owner": "#125 第二步（排在 #169 后面）",
+      "anchor": "未定"
+    },
+    {
+      "id": "save-prompt.bookmark-icon",
+      "region": "存提示词按钮",
+      "label": "把「存提示词」前的方块 N 换成普通书签图标（既不是软件本身也不是助手）",
+      "change": "changed",
+      "states": [
+        "dark",
+        "zh-en"
+      ],
+      "component": "存提示词按钮（第二步随旧脸清理一起换）",
+      "status": "missing",
+      "owner": "#125 第二步（排在 #169 后面）",
+      "anchor": "未定"
+    }
+  ]
+}
