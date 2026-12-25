@@ -175,9 +175,7 @@ license: AGPL-3.0-only
 - 用户能感受到的变化、适用边界、已知限制；
 - 官网、GitHub、下载地址；下载链接未验证就留空。
 
-区分 `observed`（打包版本实测）、`inferred`（从代码/证据推断）和 `proposed`（传播表达）。只有 observed 或被发布负责人确认的 proposed wording 能进入成片和文案。
-
-涉及“素材、能力、CLI 身份在扣费前校验”时，必须写成 **CLI-backed 任务的保护**；APIMart 等普通 API 路线不受这条 CLI 身份校验阻断，不要把局部保护写成全局限制。
+区分 `observed`（打包版本实测）、`inferred`（从代码/证据推断）和 `proposed`（传播表达）。只有 observed 或被发布负责人确认的 proposed wording 能进入成片和文案。涉及“素材、能力、CLI 身份在扣费前校验”时，必须写成 **CLI-backed 任务的保护**；APIMart 等普通 API 路线不受这条 CLI 身份校验阻断，不要把局部保护写成全局限制。
 
 ### 2. research — TikHub 公开样片研究
 
@@ -236,9 +234,7 @@ Nomi 当前没有 TikHub 工具。若用户已提供研究包，就读取并提�
 
 ## 素材包与文案
 
-交付根目录固定为 `Nomi-<version>-launch-media/`，至少有：
-
-`00-intake` 版本证据、`01-research` 样片索引、`02-story` brief/分镜、`03-generation` 任务记录、`04-edit` 后期方案、`05-video/zh-CN|en`、`06-social/zh-CN|en`、`07-copy`、`08-qa` 和 `manifest.json`。
+交付根目录固定为 `Nomi-<version>-launch-media/`，至少有：`00-intake` 版本证据、`01-research` 样片索引、`02-story` brief/分镜、`03-generation` 任务记录、`04-edit` 后期方案、`05-video/zh-CN|en`、`06-social/zh-CN|en`、`07-copy`、`08-qa` 和 `manifest.json`。
 
 微信中文版必须含：一句更新判断、3–5 条核心变化、官方网址、GitHub、已验证下载地址；APIMart 邀请链接只能做可选透明尾注。X 使用独立英文短帖/线程，含简要更新、官网和 GitHub。链接不能从记忆猜。
 

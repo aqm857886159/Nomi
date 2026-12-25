@@ -1216,7 +1216,7 @@ test('H4b double red forces full validation while real Contracts compare only wi
   // Contracts uses a full checkout. Run the real checkers there, including the two that inherit ROOT_CAUSE_BASE_REF.
   const script = (name) => path.join(repoRoot, 'scripts', name)
   fs.copyFileSync(script('check-root-cause-contracts.mjs'), path.join(remote, 'scripts/check-root-cause-contracts.mjs'))
-  for (const file of ['root-cause-contracts.mjs', 'door-map.mjs', 'lib/root-cause-contract-helpers.mjs']) {
+  for (const file of ['root-cause-contracts.mjs', 'door-map.mjs', 'lib/root-cause-contract-helpers.mjs', 'lib/walkthroughBaselineGuard.mjs']) {
     fs.symlinkSync(script(file), path.join(remote, 'scripts', file))
   }
   const run = (ref, args) => spawnSync(process.execPath, args, {

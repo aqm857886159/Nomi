@@ -3,7 +3,7 @@ import { sameFileIdentity } from '../fileIdentity'
 import { projectDirById } from '../projects/repository'
 import { assertProjectAgentBinding, sameProjectAgentBinding, type ProjectBinding } from '../shared/projectBinding'
 import { ensureWorkspaceProjectIdentity } from '../workspace/workspaceProjectIdentity'
-import { readWorkspaceManifestSnapshot } from '../workspace/workspaceManifest'
+import { createWorkspaceManifestSnapshotReader } from '../workspace/workspaceManifest'
 
 export type AssetWriteContext = Readonly<{
   projectId: string
@@ -32,12 +32,13 @@ export async function captureAssetWriteContext(
   const identity = await ensureWorkspaceProjectIdentity(root)
   const binding = Object.freeze({ projectId, immutableProjectUuid: identity.immutableProjectUuid, projectGeneration: identity.projectGeneration })
   if (identity.projectId !== projectId || (expected && !sameProjectAgentBinding(expected, binding))) stale()
+  const readSnapshot = createWorkspaceManifestSnapshotReader(root)
   const assertCurrent = (): void => {
     assertInteraction?.()
     const currentRoot = projectDirById(projectId)
     if (!currentRoot || fs.realpathSync(currentRoot) !== root) stale()
     if (!sameFileIdentity(originalStat, fs.statSync(root, { bigint: true }))) stale()
-    const current = readWorkspaceManifestSnapshot(root)
+    const current = readSnapshot()
     if (!current || current.id !== projectId || current.immutableProjectUuid !== binding.immutableProjectUuid || current.projectGeneration !== binding.projectGeneration) stale()
   }
   assertCurrent()

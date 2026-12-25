@@ -853,6 +853,21 @@ test('按钮预期表字段集：七个字段、catalogField 都落在 ⑫ catal
   for (const field of fields) assert.ok(census.label.includes(field.label.split(' / ')[0].split('（')[0]), `ui-click-census 的要求里没写到「${field.label}」`)
 })
 
+test('场景登记表只在要求性能证据且没有外部基线时读取，每次独立判断都重新读', async (t) => {
+  const { knownScenarios, SCENARIO_DIR } = await import('./perf-scenarios-lib.mjs')
+  const scan = t.mock.method(fs, 'readdirSync')
+  const dir = path.resolve(here, '..', SCENARIO_DIR)
+  const reads = () => scan.mock.calls.filter(call => call.arguments[0] === dir).length
+  checkRoutingEvidence('', ['spend'], table)
+  checkRoutingEvidence('', ['perf'], table, '2026-10-05T00:00:00Z')
+  checkRoutingEvidence('', ['perf'], table, null, knownScenarios({}))
+  assert.equal(reads(), 0)
+  checkRoutingEvidence('', ['perf'], table)
+  assert.equal(reads(), 1, '没有写性能证据也要核对登记表')
+  checkRoutingEvidence('', ['perf'], table)
+  assert.equal(reads(), 2, '不能跨次复用检出里的登记表')
+})
+
 test('性能场景证据（2026-10-11）：界面 / 画布 / 长跑改动必交 perf-scenario；未验证红、id 不在登记表红、不适用要有理由', () => {
   const perfFiles = [M('src/workbench/Panel.tsx'), M('src/workbench/generationCanvas/canvasStore.ts'), M('electron/projectExportTask.ts')]
   for (const file of perfFiles) assert.ok(inferRoutes([file], '', table).categories.some((category) => category.id === 'perf'), file.path)
@@ -905,6 +920,10 @@ test('性能场景：PR 头文件取不到 / JSON 解析不了 → 判红并说�
   assert.equal(unreadable.ok, false, 'PR 头内容取不到必须红（fail-closed）')
   assert.match(unreadable.lines.join('\n'), /PR 头内容取不到/, '要说人话写出原因')
   const broken = knownScenarios({ baseEntries: base, prFiles: [{ file: 'tests/perf/scenarios/new-one.json', content: '{ not json' }] })
+  const absent = checkRoutingEvidence('', ['perf'], table, null, broken)
+  assert.equal(absent.ok, false)
+  assert.match(absent.lines.join('\n'), /JSON 读不了/)
+  assert.match(absent.lines.join('\n'), /缺这些证据条目.*perf-scenario/)
   assert.equal(checkRoutingEvidence(perfLine('base-one'), ['perf'], table, '2026-10-12T00:00:00Z', broken).ok, false, 'JSON 解析不了必须红')
   assert.match(checkRoutingEvidence(perfLine('base-one'), ['perf'], table, '2026-10-12T00:00:00Z', broken).lines.join('\n'), /JSON 读不了/)
   const removed = knownScenarios({ baseEntries: base, prFiles: [], removedFiles: ['tests/perf/scenarios/base-one.json'] })

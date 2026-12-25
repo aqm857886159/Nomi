@@ -1,4 +1,4 @@
-import { MODEL_ARCHETYPES } from '../modelArchetypes/builtInCatalog'
+import { builtInParameterKeys } from '../modelArchetypes/entry'
 import { isShotWrite } from './isShotWrite'
 import { toPublishedJsonSchema } from './modelVisibleJsonSchema'
 import { writeVerbs } from './verbs/writeVerbs'
@@ -26,9 +26,7 @@ function fields() {
     }
   }
   for (const verb of shotVerbs()) collect(toPublishedJsonSchema(verb.schema))
-  for (const { modes } of MODEL_ARCHETYPES) for (const mode of modes) {
-    for (const control of [...mode.params, ...Object.values(mode.vendorParams ?? {}).flat()]) names.add(control.key)
-  }
+  for (const key of builtInParameterKeys()) names.add(key)
   return closed = names
 }
 

@@ -73,6 +73,9 @@ const EXCLUDED_FILES = new Set([
   // 不会有界面文案——它是一份说明书。
   'electron/shared/agentCapabilities/verbs/askVerbs.ts',
   'electron/shared/agentCapabilities/verbs/canvasVerbs.ts',
+  // 与 askVerbs/canvasVerbs 同理：add_shots/add_anchors/update_shots/stage_shot 的示例参数
+  // （如「雨夜街口」「推门」「小林」）是喂模型的示范数据，不是界面文案。
+  'electron/shared/agentCapabilities/verbs/writeVerbs.ts',
   // 对外 MCP 工具的租约字段说明。模型可见,不是界面文案;它随 tools/list 广播给宿主的模型,
   // 走 i18n 等于让同一份 schema 有两个版本——那正是本阶段在消灭的东西。
   'electron/shared/agentCapabilities/modelFacingTools.ts',
@@ -237,6 +240,8 @@ const ELECTRON_EXCLUDED_FILES = new Set([
   // 也是为此把「示例**值**」从「说明性文字全英文」里单独豁免出去的）。这个文件里没有、也永远
   // 不会有界面文案——它是一份说明书。
   'electron/shared/agentCapabilities/verbs/askVerbs.ts',
+  // 同 EXCLUDED_FILES：add_shots/add_anchors/update_shots/stage_shot 的示例参数，不是界面文案。
+  'electron/shared/agentCapabilities/verbs/writeVerbs.ts',
   // 工具预算超限时的**装配期**报错。它在模块加载时抛,受众是往目录里加第 12 个工具的开发者;
   // 用户会话里到不了这一句——真到了,那是 lane 压根没起来,界面显示的是别的东西。
   'electron/agentLane/laneToolCatalog.ts',

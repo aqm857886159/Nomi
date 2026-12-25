@@ -420,3 +420,17 @@ export function builtInModeTransports(modeId: string): ReadonlySet<string> {
   }
   return distinct;
 }
+
+/**
+ * 全量内置档案声明过的参数键集合（含各方式的基础 `params` 与供应商覆盖 `vendorParams`）。
+ * 收拢在档案唯一入口内，避免调用方在入口外遍历整张内置档案表。
+ */
+export function builtInParameterKeys(): ReadonlySet<string> {
+  const keys = new Set<string>();
+  for (const { modes } of MODEL_ARCHETYPES) {
+    for (const mode of modes) {
+      for (const control of [...mode.params, ...Object.values(mode.vendorParams ?? {}).flat()]) keys.add(control.key);
+    }
+  }
+  return keys;
+}
