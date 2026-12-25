@@ -1,10 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import { classifyPaidRequest } from '../../evals/agent-editing/chat.mjs'
-import { evaluationModels, requireEvaluationCatalog } from './agent-param-eval-catalog.mjs'
+import { evaluationModels, requireEvaluationCatalog, requireEmptyPlan } from './agent-param-eval-catalog.mjs'
 
 describe('参数评测开跑条件', () => {
   const brain = { vendorKey: 'apimart', modelKey: 'deepseek-v4-pro' }
   const usable = { image: 1, video: 1, audioSwitch: true, fastVariant: true }
+
+  it('新建项目附带两镜示例时，不能把它们算进要求一镜的答案', () => {
+    expect(() => requireEmptyPlan([])).not.toThrow()
+    expect(() => requireEmptyPlan([{ shotId: 'shot-1' }, { shotId: 'shot-2' }])).toThrow(/2 镜/)
+  })
 
   it.each(['image', 'video', 'audioSwitch', 'fastVariant'])('缺 %s 时在第一题前停止', (field) => {
     expect(() => requireEvaluationCatalog({ ...usable, [field]: 0 })).toThrow(field)

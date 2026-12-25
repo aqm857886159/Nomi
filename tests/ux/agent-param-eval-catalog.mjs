@@ -12,6 +12,10 @@ export function evaluationModels(brain) {
   return [brain, ...evaluationMedia]
 }
 
+export function requireEmptyPlan(shots) {
+  if (shots.length) throw Object.assign(Error(`起始项目已带 ${shots.length} 镜。未发题，停止本场，避免把示例分镜算入作答。`), { fatal: true })
+}
+
 export function requireEvaluationCatalog(facts) {
   for (const field of ['image', 'video', 'audioSwitch', 'fastVariant']) {
     if (!facts?.[field]) throw Error(`list_models 缺少 ${field}，第一题前停止。请核对隔离目录和模型可用性。`)

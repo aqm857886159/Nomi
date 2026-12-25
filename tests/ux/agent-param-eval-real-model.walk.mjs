@@ -37,7 +37,7 @@ import ffmpegPath from 'ffmpeg-static'
 import { expect } from './_assert.mjs'
 
 import { lockSpendToModels, openPaidWalk } from './_paidRun.mjs'
-import { evaluationMedia, evaluationModels, inspectEvaluationCatalog, requireEvaluationCatalog } from './agent-param-eval-catalog.mjs'
+import { evaluationMedia, evaluationModels, inspectEvaluationCatalog, requireEvaluationCatalog, requireEmptyPlan } from './agent-param-eval-catalog.mjs'
 import { ENV_KEY_VAR, assertNoSecretOnDisk } from './_paidEnvKey.mjs'
 import { startRehearsalStandIn } from './_paidNetwork.mjs'
 import { budget } from '../../evals/agent-editing/budget.mjs'
@@ -53,7 +53,7 @@ import { formatSummary, judgeTask, planShotsFromRuns, summarize } from './agent-
 import {
   STORYBOARD_PANEL, CANVAS_PANEL, COMPOSER_INPUT, COMPOSER_MODEL, COMPOSER_SEND, DOCUMENT, MODEL_POPOVER, createRuntimeWalk, expandResidentPanel,
 } from './agent-runtime-walk-support.mjs'
-import { leaveProjectIfOpen, newProjectEntry, openRailDrawer, switchWorkspace } from './_shell.mjs'
+import { leaveProjectIfOpen, openRailDrawer, switchWorkspace } from './_shell.mjs'
 
 /** 切页 / 导入后给渲染层喘口气的间隔；每一步之后都有观测（点得到 / 落盘数 / 编辑器文字），它不是完成信号。 */
 const POLL_MS = 1000
@@ -172,35 +172,24 @@ try {
   console.log('list_models', report.catalog)
   const assetFiles = TASKS.some((task) => task.fixture === 'assets') ? makeAssetFiles() : []
 
-  /** 回到项目库，开一个全新的空白项目，返回它的目录（用「新出现的目录」认，不靠位置）。 */
+  /** 项目库的「新建」会送两镜示例。题库从空计划开始，不能把示例计入模型答案。 */
   async function openFreshProject(task) {
     await leaveProjectIfOpen(win, 'back to library before a fresh project')
-    if (task.fixture.startsWith('drafts') || ['closer', 'documentDraft', 'independentImages'].includes(task.fixture)) {
-      // 复用 project-save-draft-contract 的原生建项入口；新项目从未挂载，不会有退出保存覆盖夹具。
-      const size = task.fixture.startsWith('drafts') ? Number(task.fixture.slice(6)) : task.fixture
-      const { nodes, payload } = draftFixture(size)
-      const record = await win.evaluate(({ id, nodes, payload }) => window.nomiDesktop.projects.create({
-        name: `Parameter fixture ${id}`, version: 2,
-        payload: { workbenchDocument: null, timeline: null, ...payload,
-          generationCanvas: { nodes, edges: [], groups: [], selectedNodeIds: [] } },
-      }), { id: task.id, nodes, payload })
-      const projectDir = await win.evaluate((id) => window.nomiDesktop.projects.read(id).lastKnownRootPath, record.id)
-      if (!projectDir || !path.resolve(projectDir).startsWith(path.resolve(iso.projectsDir) + path.sep)) throw new Error('Fixture project is outside isolation')
-      const seeded = seedDraftFixture(projectDir, size)
-      await win.reload()
-      await win.locator(`[data-project-card="true"][data-project-id="${record.id}"]`).click({ timeout: stationTimeout({ operations: 2 }) })
-      return { projectDir, seeded }
-    }
-    const known = new Set(fs.existsSync(iso.projectsDir) ? fs.readdirSync(iso.projectsDir) : [])
-    await newProjectEntry(win).click({ timeout: stationTimeout({ operations: 2 }) })
-    const deadline = Date.now() + stationTimeout({ operations: 2 })
-    while (Date.now() < deadline) {
-      const fresh = fs.readdirSync(iso.projectsDir).filter((name) => !known.has(name)
-        && fs.existsSync(path.join(iso.projectsDir, name, '.nomi', 'project.json')))
-      if (fresh.length === 1) return { projectDir: path.join(iso.projectsDir, fresh[0]) }
-      await win.waitForTimeout(300)
-    }
-    throw new Error('新建项目超时：项目目录未落盘')
+    // 复用 project-save-draft-contract 的原生建项入口；新项目从未挂载，不会有退出保存覆盖夹具。
+    const size = task.fixture.startsWith('drafts') ? Number(task.fixture.slice(6)) : task.fixture
+    const hasDraft = !['empty', 'script', 'assets'].includes(task.fixture)
+    const { nodes, payload } = hasDraft ? draftFixture(size) : { nodes: [], payload: { storyboardDesignsByDocumentId: {} } }
+    const record = await win.evaluate(({ id, nodes, payload }) => window.nomiDesktop.projects.create({
+      name: `Parameter fixture ${id}`, version: 2,
+      payload: { workbenchDocument: null, timeline: null, ...payload,
+        generationCanvas: { nodes, edges: [], groups: [], selectedNodeIds: [] } },
+    }), { id: task.id, nodes, payload })
+    const projectDir = await win.evaluate((id) => window.nomiDesktop.projects.read(id).lastKnownRootPath, record.id)
+    if (!projectDir || !path.resolve(projectDir).startsWith(path.resolve(iso.projectsDir) + path.sep)) throw new Error('Fixture project is outside isolation')
+    const seeded = hasDraft ? seedDraftFixture(projectDir, size) : undefined
+    await win.reload()
+    await win.locator(`[data-project-card="true"][data-project-id="${record.id}"]`).click({ timeout: stationTimeout({ operations: 2 }) })
+    return { projectDir, seeded }
   }
 
   async function answerTelemetryConsentIfShown() {
@@ -300,6 +289,7 @@ try {
       const shotsBefore = shotsOf(projectDir).filter((shot) => shot.included && shot.role !== 'anchor')
       const preludeCalls = 0
       row.fixtureShots = shotsBefore.length
+      if (!seeded) requireEmptyPlan(shotsBefore)
       if (task.fixture === 'independentImages') {
         const { payload } = JSON.parse(fs.readFileSync(path.join(projectDir, '.nomi/project.json'), 'utf8'))
         const nodes = payload.generationCanvas.nodes
