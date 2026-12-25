@@ -6,7 +6,7 @@ import { getRunDurationSeconds, mergeRunRecord } from './runRecordHelpers'
 import { emitCanvasGesture } from '../events/canvasEventEmitter'
 import type { CanvasRunActions, CanvasSliceCreator } from './canvasStoreTypes'
 
-// S5-a3 run 域记账 = 终态收敛:setNodeProgress(每 1.5s 轮询 tick)不入日志(§4.3 瞬态),
+// S5-a3 run 域记账 = 终态收敛:setNodeProgress(每 1.5s 轮询 tick)不入日志(§4.3 瞬态;换了任务编号或状态的那一报除外),
 // 终态 action 发后态整节点(canvas.node.run-updated)——内部时间戳逻辑再复杂,后态都构造性精确;
 // 重放在终态收敛(重放到中途的日志不会出僵尸 running,这正是重启后想要的)。
 // 生成结果 / 文本定稿落地时事件另带 `landed`(结局原样):撤销/重做靠它把落地重新叠回,不许撤掉(钱已花)。
@@ -17,19 +17,19 @@ export const createCanvasRunActions: CanvasSliceCreator<CanvasRunActions> = (set
   }
   // 一次运行的结局（结果 / 定稿之外）都从这一个口进：按自己的运行记录号收账，显示从记录算（nodeRunOutcome）。
   const applyRunOutcome: CanvasRunActions['applyRunOutcome'] = (nodeId, outcome) => {
-    let changed = false
+    let durable = false
     set((state) => {
       const node = state.nodes.find((candidate) => candidate.id === nodeId)
       if (!node) return
       const patch = nodeRunOutcomePatch(node, outcome)
       if (Object.keys(patch).length === 0) return
-      const durable = !outcome.transient && (outcome.kind !== 'progress' || nodeProgressChangesRecovery(node, patch))
+      durable = !outcome.transient && (outcome.kind !== 'progress' || nodeProgressChangesRecovery(node, patch))
       Object.assign(node, patch)
-      changed = true
       if (durable) bumpPersistRevision(state)
     })
-    // 进度与未达终态的后台续查是瞬态（S5-a3 / #1713：只读打开与轮询 tick 不入日志、不标脏）；其余真实结局发后态整节点。
-    if (changed && outcome.kind !== 'progress' && !outcome.transient) emitRunUpdated(nodeId)
+    // 存盘的才进日志，反过来也一样：百分比、心跳和未达终态的后台续查是瞬态（S5-a3 / #1713），两边都没有；
+    // 拿到任务编号、换了运行状态，两边都有——编号只存在一边，断开重开后付费结果就找不回来。
+    if (durable) emitRunUpdated(nodeId)
   }
   return {
   setNodeStatus: (nodeId, status, error) => {

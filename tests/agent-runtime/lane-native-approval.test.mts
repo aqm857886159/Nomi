@@ -5,7 +5,7 @@ import { createLaneNativeApprovalResolver } from '../../electron/agentLane/laneN
 import { LANE_CODING_TOOL_EFFECTS } from '../../electron/agentLane/laneCodingTools.mjs';
 
 function gate(sandboxActive = true, hasUserInterface = true) {
-  return createLaneApprovalGate({ specs: [], hasUserInterface,
+  return createLaneApprovalGate({ specs: [], spendPolicy: () => ({ mode: 'request' }), hasUserInterface,
     resolveSubject: createLaneNativeApprovalResolver({ projectDir: '/project', sandboxActive, effects: LANE_CODING_TOOL_EFFECTS }) });
 }
 
@@ -41,7 +41,7 @@ test('sandbox unavailable does not auto-allow bash, with or without a window', a
 });
 
 test('native resolver cannot make write tools available in ask work mode', async () => {
-  const instance = createLaneApprovalGate({ specs: [], workMode: () => 'ask', hasUserInterface: true,
+  const instance = createLaneApprovalGate({ specs: [], spendPolicy: () => ({ mode: 'request' }), workMode: () => 'ask', hasUserInterface: true,
     resolveSubject: createLaneNativeApprovalResolver({ projectDir: '/project', sandboxActive: true, effects: LANE_CODING_TOOL_EFFECTS }) });
   assert.equal((await instance.preflight({ toolCallId: 'write', toolName: 'write', args: {} }, undefined)).decision, 'denied-by-policy');
   assert.equal((await instance.preflight({ toolCallId: 'read', toolName: 'read', args: {} }, undefined)).decision, 'auto-granted');
@@ -50,7 +50,7 @@ test('native resolver cannot make write tools available in ask work mode', async
 
 test('hard-list publication remains disallowed in edit-selection mode', async () => {
   const instance = createLaneApprovalGate({ specs: [],
-    workMode: () => 'editSelection', hasUserInterface: true,
+    workMode: () => 'editSelection', hasUserInterface: true, spendPolicy: () => ({ mode: 'request' }),
     resolveSubject: createLaneNativeApprovalResolver({ projectDir: '/project', sandboxActive: true, effects: LANE_CODING_TOOL_EFFECTS }) });
   assert.equal((await instance.preflight({ toolCallId: 'publish', toolName: 'bash', args: { command: 'git push origin main' } }, undefined)).decision, 'denied-by-policy');
 });

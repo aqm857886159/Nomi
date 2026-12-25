@@ -89,7 +89,7 @@ export function createDesktopLaneTools(input: {
   spendCard: LaneExtendedDesktopPortsInput['spendCard']
   /**
    * 用户此刻选的审批档位，只回答「这笔钱要不要停下来问」。工具那一步要不要问不看档位
-   * （两档一样，见 `capabilityMayReuseSafeApproval`），所以审批闸没有这个入口。
+   * （两档一样，见 `capabilityMayReuseSafeApproval`）；审批闸的 `spendPolicy` 读同一份，只用来告诉模型会不会先问。
    */
   approvalPolicy(): ProjectAgentApprovalPolicy
   /** 用户给每一种任务设的默认（与系统提示词里那一段同一个来源）；`draft_shots` 同名多家时只多看它（U1）。 */

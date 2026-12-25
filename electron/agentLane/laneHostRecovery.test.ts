@@ -27,7 +27,7 @@ it('重启只预检并执行安全读，其余调用逐一补齐中断结果', a
     const read = executable.find(t => t.name === 'read_script')!
     const hook = vi.fn(async (id: string) => id === 'denied' ? { block: true as const, reason: 'denied' } : undefined)
     const ids = [...names, 'denied', 'restricted']
-    const gate = createLaneApprovalGate({ specs, restoredToolCallIds: ids, hasUserInterface: true })
+    const gate = createLaneApprovalGate({ specs, restoredToolCallIds: ids, hasUserInterface: true, spendPolicy: () => ({ mode: 'request' }) })
     const restricted = { ...read, name: 'restricted', replay: 'never' as const,
       executionPolicy: { ...read.executionPolicy, replay: 'never' as const } }
     const drive = vi.fn(async () => {})
@@ -72,7 +72,7 @@ it('重启只预检并执行安全读，其余调用逐一补齐中断结果', a
 
 it('重启遇到安全读仍按当前权限裁决，需要确认时直接取消', async () => {
   const gate = createLaneApprovalGate({
-    specs: LANE_MODEL_TOOL_CATALOG, restoredToolCallIds: ['read', 'pending'], hasUserInterface: true,
+    specs: LANE_MODEL_TOOL_CATALOG, restoredToolCallIds: ['read', 'pending'], hasUserInterface: true, spendPolicy: () => ({ mode: 'request' }),
     resolveSubject: request => request.args === 'pending' ? {
       subject: { toolName: request.toolName, capabilityId: 'document.read', effect: 'read',
         effectClass: 'reversible_local', requiresPlanReview: false, destructiveHint: false },
@@ -98,7 +98,7 @@ it('驱动交给运行时之前就拒绝最终列表中漏标的工具', () => {
 
 it('权限选择不提示撤销，文稿写入的撤销提示不声称用户开启了直接模式', async () => {
   const gate = createLaneApprovalGate({
-    specs: LANE_MODEL_TOOL_CATALOG, hasUserInterface: true,
+    specs: LANE_MODEL_TOOL_CATALOG, hasUserInterface: true, spendPolicy: () => ({ mode: 'request' }),
     resolveSubject: createLaneNativeApprovalResolver({
       projectDir: process.cwd(), sandboxActive: true, effects: { nomi_request_tools: 'reversible_local' },
     }),
@@ -145,7 +145,7 @@ it.each(['interactive', 'headless', 'no-gate'])('直接模式重启续跑不能�
   const workspace = await openLaneWorkspace({
     projectDir, model, systemPrompt: 'Test recovery.', tools: [{ ...generate, execute }],
     approval: mode === 'no-gate' ? undefined : {
-      hasUserInterface: mode === 'interactive',
+      hasUserInterface: mode === 'interactive', spendPolicy: () => composer.approvalPolicy,
     },
     fetch: async () => {
       const part = ++requests === 1
@@ -208,7 +208,7 @@ it.each(['interactive', 'headless', 'no-gate'] as const)('直接模式非恢复�
   const workspace = await openLaneWorkspace({
     projectDir, model, systemPrompt: 'Test direct non-restart.', tools: [{ ...generate, execute }],
     approval: mode === 'no-gate' ? undefined : {
-      hasUserInterface: mode === 'interactive',
+      hasUserInterface: mode === 'interactive', spendPolicy: () => composer.approvalPolicy,
     },
     fetch: async () => {
       const part = ++requests === 1
@@ -253,7 +253,7 @@ it.each(['interactive', 'headless', 'no-gate'] as const)('直接模式非恢复�
 
 it('恢复轮不复用或续发已有的会话授权', async () => {
   const gate = createLaneApprovalGate({
-    specs: [], hasUserInterface: true,
+    specs: [], hasUserInterface: true, spendPolicy: () => ({ mode: 'direct' }),
     resolveSubject: ({ toolName }) => ({
       forceConfirmation: true,
       subject: { toolName, capabilityId: 'native:bash', effect: 'reversible_write',

@@ -16,18 +16,17 @@ const mocks = vi.hoisted(() => ({
   deleteFiles: vi.fn(),
   persistNow: vi.fn(),
   readLocalProjectAsync: vi.fn(),
-  saveLocalProject: vi.fn(),
+  applyPatch: vi.fn(),
 }))
 
 vi.mock('../../desktop/bridge', () => ({
-  getDesktopBridge: () => ({ workspace: { deleteFiles: mocks.deleteFiles } }),
+  getDesktopBridge: () => ({ workspace: { deleteFiles: mocks.deleteFiles }, projects: { applyCanvasNodePatch: mocks.applyPatch } }),
 }))
 vi.mock('../project/workbenchProjectSession', () => ({
   persistActiveWorkbenchProjectNow: mocks.persistNow,
 }))
 vi.mock('../library/localProjectStore', () => ({
   readLocalProjectAsync: mocks.readLocalProjectAsync,
-  saveLocalProject: mocks.saveLocalProject,
 }))
 
 import { deleteAssetResult, type DeleteAssetResultOutcome } from './deleteAssetResult'
@@ -224,16 +223,18 @@ function resetFixture(): void {
   mocks.deleteFiles.mockReset()
   mocks.persistNow.mockReset()
   mocks.readLocalProjectAsync.mockReset()
-  mocks.saveLocalProject.mockReset()
+  mocks.applyPatch.mockReset()
   mocks.persistNow.mockResolvedValue({ id: PROJECT })
   mocks.deleteFiles.mockImplementation(async ({ relativePaths }: { relativePaths: string[] }) => ({ deletedCount: relativePaths.length, failedCount: 0 }))
   useGenerationCanvasStore.getState().restoreSnapshot({ nodes: fixtureNodes(), edges: [], groups: [], selectedNodeIds: [] }, PROJECT)
   useWorkbenchStore.getState().setTimeline(fixtureTimeline())
   diskProject = { id: PROJECT, name: 'matrix', payload: { generationCanvas: { nodes: fixtureNodes(), edges: [], groups: [] }, timeline: fixtureTimeline() } }
   mocks.readLocalProjectAsync.mockImplementation(async () => diskProject)
-  mocks.saveLocalProject.mockImplementation(async (_id: string, payload: typeof diskProject.payload) => {
-    diskProject = { ...diskProject, payload }
-    return diskProject
+  mocks.applyPatch.mockImplementation(async ({ nodeId, patch }: { nodeId: string; patch: Partial<GenerationCanvasNode> }) => {
+    const canvas = diskProject.payload.generationCanvas
+    const nodes = canvas.nodes.map((item) => item.id === nodeId ? { ...item, ...patch } : item)
+    diskProject = { ...diskProject, payload: { ...diskProject.payload, generationCanvas: { ...canvas, nodes } } }
+    return { applied: true }
   })
 }
 

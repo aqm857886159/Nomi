@@ -232,6 +232,7 @@ async function runOneScenario(
       tools: buildScenarioTools(deps.modelFacingToolSpecs, recordedCalls),
       approval: {
         hasUserInterface: false,
+        spendPolicy: () => ({ mode: 'direct' }),
       },
       fetch: meteredFetch,
     });

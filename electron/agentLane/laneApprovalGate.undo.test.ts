@@ -7,7 +7,7 @@ import { LANE_DEFERRED_TOOL_CATALOG, LANE_MODEL_TOOL_CATALOG } from './laneToolC
 
 const gate = () => createLaneApprovalGate({
   specs: LANE_DEFERRED_TOOL_CATALOG,
-  hasUserInterface: true,
+  hasUserInterface: true, spendPolicy: () => ({ mode: 'request' }),
   workMode: () => 'agent',
 })
 
@@ -50,7 +50,7 @@ describe('时间轴改动与撤销不出卡，别的确认一张不少', () => {
   })
 
   it.each(['delete_from_canvas', 'export_video'])('%s 照旧先出卡', async (toolName) => {
-    const lane = createLaneApprovalGate({ specs: [...LANE_MODEL_TOOL_CATALOG, ...LANE_DEFERRED_TOOL_CATALOG], hasUserInterface: true, workMode: () => 'agent' })
+    const lane = createLaneApprovalGate({ specs: [...LANE_MODEL_TOOL_CATALOG, ...LANE_DEFERRED_TOOL_CATALOG], hasUserInterface: true, spendPolicy: () => ({ mode: 'request' }), workMode: () => 'agent' })
     expect(LANE_MODEL_TOOL_CATALOG.concat(LANE_DEFERRED_TOOL_CATALOG).some((spec) => spec.name === toolName)).toBe(true)
     const controller = new AbortController()
     const waiting = lane.preflight({ toolCallId: toolName, toolName, args: {} }, controller.signal)
@@ -64,7 +64,7 @@ describe('时间轴改动与撤销不出卡，别的确认一张不少', () => {
 it('自动批准只为实际支持撤销的能力标注 undoable', async () => {
   const lane = createLaneApprovalGate({
     specs: [...LANE_MODEL_TOOL_CATALOG, ...LANE_DEFERRED_TOOL_CATALOG],
-    hasUserInterface: true,
+    hasUserInterface: true, spendPolicy: () => ({ mode: 'request' }),
     resolveSubject: createLaneNativeApprovalResolver({
       projectDir: process.cwd(), sandboxActive: true, effects: { nomi_request_tools: 'reversible_local' },
     }),

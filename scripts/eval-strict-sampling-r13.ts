@@ -111,7 +111,7 @@ async function sample(scenario: Scenario, tier: Tier, liveModel: NomiModelConfig
     const lane = await openLane({
       projectDir, model, tools, fetch: meteredFetch, limits: { maxModelRequests: requestLimit },
       approval: {
-        hasUserInterface: false,
+        hasUserInterface: false, spendPolicy: () => ({ mode: 'direct' }),
         // The only effect here is appending to executed. Real export and question handlers
         // require a UI and must never be bound to this probe.
         resolveSubject: ({ toolName }) => targets.has(toolName) ? {

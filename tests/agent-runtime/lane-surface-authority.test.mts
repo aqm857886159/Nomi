@@ -35,7 +35,7 @@ async function callOnce(t: TestContext, options: Readonly<{
     input: { capture: () => contextFor(options.target), activate: () => {}, rewritePayload: payload => payload,
       providerContent: async message => message.content },
     tools: options.tools(async () => { executions++; return { ok: true, text: 'applied' }; }),
-    approval: { hasUserInterface: true },
+    approval: { hasUserInterface: true, spendPolicy: () => ({ mode: 'request' }) },
     toolLifecycle: { prepare: async () => {}, approved: async () => {}, settled: () => {},
       nothingToRevoke: () => options.nothingToRevoke === true },
   });
@@ -123,7 +123,7 @@ for (const probe of [
     const lane = await fixture.openLane({ ...fixture.options,
       tools: [...LANE_MODEL_TOOL_CATALOG, ...LANE_DEFERRED_TOOL_CATALOG].map(spec => bindLaneTool(spec, async () => ({ ok: true, text: 'fixture' }))),
       native: { settingsRoot: join(fixture.projectDir, 'settings'), skills: [] },
-      approval: { hasUserInterface: true },
+      approval: { hasUserInterface: true, spendPolicy: () => ({ mode: 'request' }) },
     });
     let pendingSeen = false;
     const unsubscribe = lane.subscribe(projection => {
