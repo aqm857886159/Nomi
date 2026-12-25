@@ -75,7 +75,7 @@ export function readVerbs(): VerbDeclaration[] {
       does: "Read timeline metadata and revision, optionally by startFrame and endFrame.",
       useWhen: `Before editing the timeline, and when the user talks about a moment ("the part around 0:30" — pass startFrame and endFrame to read only that range).`,
       notWhen: "Not for canvas shots that are not on the timeline yet (look_at_canvas). Frames, not seconds: convert with the fps this verb returns.",
-      params: "startFrame and endFrame are optional integer frames at the project fps; give both to read one range, neither to read the whole timeline (both return revision). Default framing, audio, position, scale and fontFamily are omitted. When truncated, pass nextOffset as offset (without startFrame/endFrame) to read the next page.",
+      params: "startFrame and endFrame are optional integer frames at the project fps; give both to read one range, neither to read the whole timeline (both return revision). Default framing, audio, position, scale and fontFamily are omitted. Continue with offset=nextOffset, no range. If revision changes, discard pages and restart.",
     },
     promptGuidelines: READ_GUIDELINES,
     schema: readTimelineArgs,
