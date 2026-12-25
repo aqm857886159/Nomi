@@ -8,9 +8,9 @@ import { GenerationFlowNodeView } from '../reactFlow/GenerationCanvasReactFlowNo
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { appendEvents, readEvents, resetEventLogStateForTests, setEventLogProjectDirResolverForTests } from '../../../../electron/events/eventLogRepository'
+import { appendEvents, readEvents, readRecoveryTail, resetEventLogStateForTests, setEventLogProjectDirResolverForTests } from '../../../../electron/events/eventLogRepository'
 import { getCanvasEventLastSeq, setCanvasEventProjectIdProvider, setCanvasEventSinkForTests } from '../events/canvasEventEmitter'
-import { replayCanvasEventTailAndSealGenesis } from '../../project/workbenchProjectSession'
+import { readCanvasRecoveryTail, replayCanvasRecoveryTail } from '../../project/workbenchProjectSession'
 import { createDefaultWorkbenchProjectPayload } from '../../project/projectRecordSchema'
 import { applyProposalBatch } from '../agent/proposalTxn'
 import { setCommittedProposal, clearCommittedProposal, runProposalUndoByChangeId } from '../agent/proposalUndo'
@@ -228,19 +228,18 @@ describe('reopening the disk event stream', () => {
       const log = path.join(root, '.nomi', 'events', 'log-0.jsonl')
       expect(fs.readFileSync(log, 'utf8')).toContain('"truncated":true')
       fs.appendFileSync(log, '{"v":1,"seq":3')
-      const read = vi.fn(async (id: string, fromSeq: number) => ({ events: readEvents(id, { fromSeq }) }))
+      const recoveryTail = vi.fn(async (id: string, afterSeq: number) => readRecoveryTail(id, afterSeq))
       const observed = vi.fn()
       setCanvasEventSinkForTests(observed)
       const append = vi.fn(async (id: string, events: Parameters<typeof appendEvents>[1]) => ({
         lastSeq: appendEvents(id, events).at(-1)?.seq,
       }))
       setCanvasEventProjectIdProvider(() => project)
-      vi.stubGlobal('window', { nomiDesktop: { events: { read, append } } })
+      vi.stubGlobal('window', { nomiDesktop: { events: { recoveryTail, append } } })
       open(project)
-      await replayCanvasEventTailAndSealGenesis(project, { ...createDefaultWorkbenchProjectPayload(), generationCanvasLastSeq: seq }, {
-        signal: new AbortController().signal, assertCurrent: () => {},
-      })
-      expect(read).toHaveBeenCalledTimes(seq)
+      const payload = { ...createDefaultWorkbenchProjectPayload(), generationCanvasLastSeq: seq }
+      replayCanvasRecoveryTail(project, payload, await readCanvasRecoveryTail(project, payload))
+      expect(recoveryTail).toHaveBeenCalledTimes(seq)
       expect(node('paid')?.prompt).toBe(seq ? tail : 'original')
       expect(canvas().canUndo).toBe(false)
       const opened = canvas().readDocumentSnapshot()
@@ -267,13 +266,12 @@ describe('reopening the disk event stream', () => {
     let current = 'old'
     let acknowledge!: (receipt: { lastSeq: number }) => void
     const append = vi.fn((_id: string) => new Promise<{ lastSeq: number }>(resolve => { acknowledge = resolve }))
-    vi.stubGlobal('window', { nomiDesktop: { events: { read: async () => ({ events: [] }), append } } })
+    vi.stubGlobal('window', { nomiDesktop: { events: { recoveryTail: async () => [], append } } })
     setCanvasEventProjectIdProvider(() => current)
     const hydrate = async (id: string, seq: number) => {
       open(id)
-      await replayCanvasEventTailAndSealGenesis(id, { ...createDefaultWorkbenchProjectPayload(), generationCanvasLastSeq: seq }, {
-        signal: new AbortController().signal, assertCurrent: () => {},
-      })
+      const payload = { ...createDefaultWorkbenchProjectPayload(), generationCanvasLastSeq: seq }
+      replayCanvasRecoveryTail(id, payload, await readCanvasRecoveryTail(id, payload))
     }
     try {
       await hydrate(current, 10)

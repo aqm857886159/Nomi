@@ -83,7 +83,7 @@ function record(value: unknown): Record<string, unknown> | null {
 
 function rendererReplyError(value: unknown): SurfacePortError | null {
   const failure = parseSurfacePortFailure(value);
-  return failure ? new SurfacePortError(failure.code, failure.reason) : null;
+  return failure ? new SurfacePortError(failure) : null;
 }
 
 function sendableFrame(value: object): SendableFrame {
@@ -333,13 +333,13 @@ export function createCanvasReadSurfacePortRuntime(
     },
     createTimelineWritePort(captured) {
       return Object.freeze({
-        write({ input: semanticInput, target, preconditions, receiptProposalId, approvalId, actionHash, signal }) {
+        write({ input: semanticInput, target, preconditions, receiptProposalId, approvalId, actionHash, turnId, signal }) {
           return requestRead(
             captured,
             signal,
             SURFACE_TIMELINE_WRITE_REQUEST_CHANNEL,
             SURFACE_TIMELINE_WRITE_REPLY_CHANNEL,
-            { input: semanticInput, target, preconditions, receiptProposalId, approvalId, actionHash },
+            { input: semanticInput, target, preconditions, receiptProposalId, approvalId, actionHash, ...(turnId ? { turnId } : {}) },
             true,
           );
         },

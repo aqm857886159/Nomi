@@ -76,11 +76,13 @@ try {
   await open('timeline')
   const transfer = await page.evaluateHandle(() => {
     const dt = new DataTransfer()
+    dt.setData('application/x-nomi-timeline-audio-0', '')
     dt.setData('application/x-nomi-asset-ref', JSON.stringify({ kind: 'audio', name: 'music.mp3', renderUrl: 'nomi-local://asset/other/assets/music.mp3', origin: { source: 'project', projectId: 'other', relativePath: 'assets/music.mp3' } }))
     return dt
   })
-  await page.locator('.workbench-timeline-track__clips').dispatchEvent('drop', { dataTransfer: transfer })
-  await expect(page.locator('[data-timeline-track-feedback]')).not.toBeEmpty()
+  await page.locator('.workbench-timeline__tracks').dispatchEvent('dragenter', { dataTransfer: transfer })
+  await page.locator('[data-track-type="audio"] .workbench-timeline-track__clips').dispatchEvent('drop', { dataTransfer: transfer })
+  await expect(page.locator('[data-timeline-action-feedback]')).not.toBeEmpty()
   await expectAbsent(notification, { provenBy: notificationProof, message: '原地反馈或已处理通知不应残留全局提示' })
   await screenshotSettled(page, { path: path.join(output, 'after-timeline-inline.png') })
 

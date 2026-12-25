@@ -27,6 +27,7 @@ export type CapabilityProjectedCode =
   | "stale_revision"
   | "clip_not_found"
   | "text_clip_not_found"
+  | "media_not_found"
   | "undo_stale_revision"
   | "undo_token_invalid"
   | "undo_conflict"
@@ -207,7 +208,7 @@ const BLOCKED_ACTIONS = {
   },
 } as const satisfies Record<string, CapabilityProjectionSpec>;
 
-function isBlockedAction(code: string | undefined): code is keyof typeof BLOCKED_ACTIONS {
+export function isBlockedAction(code: string | undefined): code is keyof typeof BLOCKED_ACTIONS {
   return Boolean(code && Object.prototype.hasOwnProperty.call(BLOCKED_ACTIONS, code));
 }
 
@@ -299,15 +300,26 @@ const PROJECTION_SPECS = {
     recoveryAction: "refresh-state",
     defaultSurface: "preview",
   },
+  media_not_found: {
+    external: {
+      zhLine: '素材库里没有这个编号。',
+      enLine: 'The media library has nothing with this id.',
+      zhSteps: ['画布镜头的编号不用在这里查，直接写进 edit_timeline 的 sourceId。要找素材就按名字搜'],
+      enSteps: ['A canvas shot needs no lookup here: write its id as sourceId in edit_timeline. To find media, search by name'],
+    },
+    modelMessage: (toolName) => `${toolName} has no library media with this id (media_not_found).`,
+    nextAction: "Do not look this id up again. If it is a canvas shot, use it as said above; otherwise search by name with query.",
+    recoveryAction: "retry-turn",
+  },
   undo_stale_revision: {
     external: {
       zhLine: '那次改动之后时间轴又被改过，不能按旧版本自动撤销。',
       enLine: 'The timeline changed after that edit, so it cannot be undone at the old revision.',
-      zhSteps: ['调用 nomi_read (target="timeline") 查看当前状态并告知用户'],
-      enSteps: ['Call nomi_read (target="timeline") and report the current timeline state to the user'],
+      zhSteps: ['调用 nomi_read (target="timeline") 查看现状，不要重试撤销；告诉用户：在时间轴上按 ⌘Z / Ctrl+Z，先退掉他后来的手动改动，再按一次退掉 Agent 那一轮'],
+      enSteps: ['Call nomi_read (target="timeline") to see the current state and do not retry the undo. Tell the user: press Cmd+Z / Ctrl+Z on the timeline, first to take back their later edit, then again for the Agent turn'],
     },
     modelMessage: (toolName) => `${toolName} could not undo because the timeline changed after that edit (undo_stale_revision).`,
-    nextAction: "Call read_timeline to inspect the current timeline revision and inform the user that newer edits prevent automatic undo.",
+    nextAction: "Do not call undo again. The changeId is right, but the timeline was edited afterwards and undo will not overwrite that. Tell the user: pressing Cmd+Z / Ctrl+Z on the timeline takes back their later edit first, and pressing it again takes back the Agent turn.",
     recoveryAction: "refresh-state",
     defaultSurface: "preview",
   },
@@ -315,11 +327,11 @@ const PROJECTION_SPECS = {
     external: {
       zhLine: '找不到对应的撤销记录，没有改动任何内容。',
       enLine: 'No matching undo record was found for this project, so nothing was undone.',
-      zhSteps: ['使用当前项目写入返回的真实 changeId 重试'],
-      enSteps: ['Retry with the exact changeId returned by the write in this project'],
+      zhSteps: ['只用本项目这次写入返回的 changeId；对不上就别重试，告诉用户可按 ⌘Z / Ctrl+Z'],
+      enSteps: ['Use only the changeId this project returned; if it does not match, stop and tell the user Cmd+Z / Ctrl+Z still works'],
     },
     modelMessage: (toolName) => `${toolName} could not undo because the changeId is invalid for this project (undo_token_invalid).`,
-    nextAction: "Use the exact changeId returned by the write in this project; do not fabricate an undo token.",
+    nextAction: "Only the exact changeId returned by a write in this project works; never invent one. If you already sent that one, it is already undone or no longer on the undo history: do not retry, tell the user.",
     recoveryAction: "refresh-state",
   },
   undo_conflict: {
@@ -614,18 +626,22 @@ export function formatCapabilityDiagnosticsSummary(
   return diagnostics
     .slice(0, 6)
     .map((diag) => {
-      const path = toolField(diag.path) || "(root)";
-      const msg = sanitizeCapabilityErrorText(diag.message, 200);
-      return msg ? `${path} (${toolField(diag.code) || "invalid"}): ${msg}` : "";
+      // 带操作序号的，句子里自己已经说清是第几个操作；没有的才用路径说在哪。
+      const where = diag.operationIndex === undefined ? `${toolField(diag.path) || "(root)"} (${toolField(diag.code) || "invalid"}): ` : "";
+      const msg = sanitizeCapabilityErrorText(diag.message);
+      return msg ? `${where}${msg}` : "";
     })
-    .join("; ");
+    .filter(Boolean)
+    .join(" ");
 }
 
 function issuesFromDiagnostics(
   diagnostics: readonly CapabilityDiagnosticEntry[] | undefined,
 ): LaneToolPublicIssue[] | undefined {
-  if (!diagnostics || diagnostics.length === 0) return undefined;
-  return diagnostics.slice(0, 8).map((diag) => ({
+  // 点名到第几个操作的，句子里已经说全了，不再列一行「哪个字段不对」。
+  const unnamed = diagnostics?.filter((diag) => diag.operationIndex === undefined) ?? [];
+  if (unnamed.length === 0) return undefined;
+  return unnamed.slice(0, 8).map((diag) => ({
     path: toolField(diag.path) || "(root)",
     kind: "invalid" as const,
   }));
@@ -639,9 +655,11 @@ export function projectForModel(input: CapabilityErrorProjectionInput): Capabili
   const rawDetail = sanitizeCapabilityErrorText(input.rawDetail);
   const detailParts = [diagText, rawMessage !== diagText ? rawMessage : "", rawDetail].filter(Boolean);
   const detailSuffix = detailParts.length > 0 ? ` ${detailParts[0]}` : "";
-  const baseMessage = spec
-    ? spec.modelMessage(input.toolName || "tool")
+  const baseMessage = diagText ? "Nothing was changed."
+    : spec ? spec.modelMessage(input.toolName || "tool")
     : `${input.toolName || "tool"} could not complete the requested action (${code}).`;
+  // 点名到第几个操作的拒绝，句子里已经带着自己那句下一步，这里不再给第二句。
+  const nextAction = input.diagnostics?.some(({ operationIndex }) => operationIndex !== undefined) ? "Fix every operation named above, then send the whole batch again. The revision you used is still current." : undefined;
   const message = `${baseMessage}${detailSuffix}`;
   const issues = input.issues && input.issues.length > 0
     ? input.issues
@@ -651,7 +669,7 @@ export function projectForModel(input: CapabilityErrorProjectionInput): Capabili
   const recoveryAction: CapabilityRecoveryAction = spec?.recoveryAction ?? "feedback";
   return {
     code,
-    ...toolFailureAdvice(code, { message }, "lane", input.toolName),
+    ...toolFailureAdvice(code, { message, nextAction }, "lane", input.toolName),
     ...(issues ? { issues } : {}),
     ...(allowed ? { allowed } : {}),
     ...(input.problem ? { problem: input.problem } : {}),

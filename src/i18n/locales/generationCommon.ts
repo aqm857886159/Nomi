@@ -19,7 +19,6 @@ export const zhGenerationCommon = {
     clipSummary_one: '{{count}} 段 · {{duration}}',
     clipSummary_other: '{{count}} 段 · {{duration}}',
     resizeAssistant: '拖动调整助手宽度',
-    timelineActionPrefix: '生成时间轴-',
   },
   comfyuiCancel: {
     queueOnly: '这版 ComfyUI 只能安全移除排队任务；如果任务已经运行，它会在本地继续完成',
@@ -1336,9 +1335,6 @@ export const zhGenerationCommon = {
       runGenerationBatch_one: '批量生成 {{count}} 个节点',
       runGenerationBatch_other: '批量生成 {{count}} 个节点',
       readCanvasState: '读取画布当前状态',
-      arrangeTimeline_one: '把 {{count}} 个镜头按剧本时序排入时间轴',
-      arrangeTimeline_other: '把 {{count}} 个镜头按剧本时序排入时间轴',
-      arrangeTimelineAll: '把整条故事板按剧本时序排入时间轴',
       tidyCanvas: '整理{{target}}（按镜序归位 · ⌘Z 可撤销）',
       tidyCanvasCurrent: '当前画布',
       stagingReference: '建站位参考图（{{parts}}）',
@@ -1405,6 +1401,8 @@ export const zhGenerationCommon = {
   },
   audio: {
     progress: '播放进度',
+    waveformUnreadable: '波形没读出来，声音照常播',
+    waveformUnknown: '波形没读出来',
     uploadFailed: '音频存进项目失败，请重试导入',
     noSubtitleContent: '暂无可生成字幕的内容',
     subtitleCopied: '字幕已复制（SRT，可粘贴为 .srt）',
@@ -2122,9 +2120,6 @@ export const zhGenerationCommon = {
     blobUrlNotPersistable: '本地项目记录包含不可持久化图片地址：{{id}}',
   },
   adoption: {
-    missingTrack: '采纳落点指向不存在的轨道：{{track}}',
-    duplicateClipId: '采纳会产生重复 clip id：{{id}}',
-    invalidDuration: '采纳落点时长非法：{{id}}（{{start}}→{{end}}）',
     overlap: '采纳落点在「{{track}}」轨上与既有片段重叠',
     verifyMissing_one: '采纳写入后校验失败：{{count}} 个片段没落到轴上',
     verifyMissing_other: '采纳写入后校验失败：{{count}} 个片段没落到轴上',
@@ -2156,7 +2151,6 @@ export const enGenerationCommon = {
     clipSummary_one: '1 clip · {{duration}}',
     clipSummary_other: '{{count}} clips · {{duration}}',
     resizeAssistant: 'Drag to resize assistant',
-    timelineActionPrefix: 'Generation timeline - ',
   },
   comfyuiCancel: {
     queueOnly: 'This ComfyUI version can only remove queued jobs safely. A running job will continue locally.',
@@ -3419,9 +3413,6 @@ export const enGenerationCommon = {
       runGenerationBatch_one: 'Generate 1 node',
       runGenerationBatch_other: 'Generate {{count}} nodes',
       readCanvasState: 'Read the current canvas state',
-      arrangeTimeline_one: 'Arrange 1 shot on the timeline in script order',
-      arrangeTimeline_other: 'Arrange {{count}} shots on the timeline in script order',
-      arrangeTimelineAll: 'Arrange the whole storyboard on the timeline in script order',
       tidyCanvas: 'Tidy {{target}} (reordered by shot · ⌘Z to undo)',
       tidyCanvasCurrent: 'the current canvas',
       stagingReference: 'Create a blocking reference image ({{parts}})',
@@ -3488,6 +3479,8 @@ export const enGenerationCommon = {
   },
   audio: {
     progress: 'Playback progress',
+    waveformUnreadable: 'Couldn’t draw the waveform. Sound still plays.',
+    waveformUnknown: 'Couldn’t draw the waveform.',
     uploadFailed: 'Saving the audio into the project failed. Try importing it again.',
     noSubtitleContent: 'No content is available for subtitles',
     subtitleCopied: 'Subtitles copied as SRT. Paste them into an .srt file.',
@@ -4207,9 +4200,6 @@ export const enGenerationCommon = {
     blobUrlNotPersistable: 'The local project record contains an image address that can\'t be saved: {{id}}',
   },
   adoption: {
-    missingTrack: 'The adoption target points to a track that doesn\'t exist: {{track}}',
-    duplicateClipId: 'Adopting would create a duplicate clip id: {{id}}',
-    invalidDuration: 'The adoption target has an invalid duration: {{id}} ({{start}}→{{end}})',
     overlap: 'The adoption target overlaps an existing clip on the "{{track}}" track',
     verifyMissing_one: 'Adoption check failed after writing: 1 clip did not land on the timeline',
     verifyMissing_other: 'Adoption check failed after writing: {{count}} clips did not land on the timeline',

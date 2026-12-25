@@ -1,0 +1,158 @@
+import React, { type JSX } from 'react'
+import { IconAlertTriangle, IconVolumeOff } from '@tabler/icons-react'
+import { cn } from '../../utils/cn'
+import { NomiImage } from '../../design/media'
+import { ICON_TIERS } from '../../design/iconTiers'
+import { Tooltip, TooltipContent, TooltipTrigger } from '../../design/tooltip'
+import { useFilmstrip } from '../../media/useFilmstrip'
+import { AudioPeakWaveform } from '../generationCanvas/nodes/render/AudioPeakWaveform'
+import type { TimelineClipName } from '../generation/list/storyboardLabels'
+import { clipVisibleFrames } from './kernel/timelineGeometry'
+import { CLIP_HANDLES_MIN_WIDTH, timelineClipFace } from './timelineClipFace'
+import { resolveTimelineClipPreviewMedia } from './timelineClipPreview'
+import type { TimelineClip } from './timelineTypes'
+import type { ClipSound } from './useClipSound'
+import type { ClipState } from './useClipState'
+import { useHiddenLeft, useHiddenRight, useVisibleSlice } from './timelineViewport'
+
+type LayerProps = {
+  clip: TimelineClip
+  /** 这一段在轨道里的左边和宽（像素）。 */
+  left: number
+  width: number
+  height: number
+}
+
+/** 提示要装在片段那个 div 上的东西（指针事件、ref、读屏说明），由 `ClipHint` 递进来。 */
+export type ClipHintTarget = React.ComponentPropsWithRef<'div'>
+
+/** 片段和字幕停上去的那句提示。按下就收，指针离开再回来才会再弹：拖、裁、右键菜单开着的时候都不冒出来挡视线。 */
+export function ClipHint({ hint, children }: { hint: string; children: JSX.Element }): JSX.Element {
+  const [open, setOpen] = React.useState(false)
+  const pressed = React.useRef(false)
+  return (
+    <Tooltip open={open} onOpenChange={(next) => setOpen(next && !pressed.current)}>
+      <TooltipTrigger asChild onPointerDownCapture={() => { pressed.current = true; setOpen(false) }} onPointerLeave={() => { pressed.current = false }}>{children}</TooltipTrigger>
+      <TooltipContent side="bottom" align="start">{hint}</TooltipContent>
+    </Tooltip>
+  )
+}
+
+export function TimelineClipWave({ clip, left, width, height, sound }: LayerProps & { sound: ClipSound }): JSX.Element {
+  const slice = useVisibleSlice(left, width)
+  const muted = clip.audio?.muted === true
+  const at = (px: number) => (clip.offsetStartFrame + (px / width) * clipVisibleFrames(clip)) / Math.max(1, clip.frameCount)
+  return (
+    <div
+      className={cn('absolute inset-x-0 bottom-0', muted ? 'text-nomi-ink-30' : clip.type === 'audio' ? 'text-workbench-audio-wave' : 'text-workbench-video-wave')}
+      style={{ height }}
+      data-clip-layer="wave"
+      data-wave={sound.wave}
+      data-muted={muted}
+    >
+      {sound.wave === 'drawn' && slice.to > slice.from ? (
+        <div className="absolute inset-y-0" style={{ left: slice.from }}>
+          <AudioPeakWaveform variant="strip" peaks={sound.peaks} from={at(slice.from)} to={at(slice.to)} width={slice.to - slice.from} height={height} />
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+/** 胶片条里离素材这一帧最近的那一格。 */
+function filmstripCell({ url, tiles }: { url: string; tiles: number }, clip: TimelineClip, sourceFrame: number): React.CSSProperties {
+  const shown = Math.min(tiles - 1, Math.floor((sourceFrame / Math.max(1, clip.frameCount)) * tiles))
+  return { backgroundImage: `url(${JSON.stringify(url)})`, backgroundSize: `${tiles * 100}% 100%`, backgroundPosition: `${(shown / (tiles - 1)) * 100}% 0` }
+}
+
+/** 画面层：视频按原比例一格一格铺，每格是它所在那一刻的真画面，裁剪就是换一截；图片原比例重复。 */
+export function TimelineClipPicture({ clip, left, width, height, top }: LayerProps & { top: number }): JSX.Element {
+  const slice = useVisibleSlice(left, width)
+  const filmstrip = useFilmstrip(clip.type === 'video' ? clip.url : '')
+  const still = resolveTimelineClipPreviewMedia(clip)
+  const [stillLoaded, setStillLoaded] = React.useState('')
+  let picture: React.ReactNode = null
+  if (filmstrip?.status === 'ready') {
+    const tile = height * filmstrip.tileAspect
+    // 只放得下一小条时露出画面中间，不露左边缘。
+    const shift = width < tile / 2 ? (width - tile) / 2 : 0
+    const framesPerPixel = clipVisibleFrames(clip) / width
+    picture = Array.from({ length: Math.max(0, Math.ceil(slice.to / tile) - Math.floor(slice.from / tile)) }, (_, offset) => {
+      const index = Math.floor(slice.from / tile) + offset
+      const sourceFrame = clip.offsetStartFrame + Math.min(width, (index + 0.5) * tile) * framesPerPixel
+      return (
+        <span
+          key={index}
+          className="absolute inset-y-0 bg-no-repeat"
+          style={{ left: shift + index * tile, width: tile + 0.5, ...filmstripCell(filmstrip, clip, sourceFrame) }}
+        />
+      )
+    })
+  } else if (still.kind === 'image') {
+    picture = (
+      <div className="absolute inset-0 bg-repeat-x" style={stillLoaded === still.src ? { backgroundImage: `url(${JSON.stringify(still.src)})`, backgroundSize: 'auto 100%' } : undefined}>
+        <NomiImage className="block h-full w-auto max-w-none" src={still.src} alt="" onLoad={() => setStillLoaded(still.src)} />
+      </div>
+    )
+  }
+  return <div className="absolute inset-x-0 overflow-hidden bg-nomi-ink-10" style={{ top, height }} data-clip-layer="picture" aria-hidden="true">{picture}</div>
+}
+
+/** 和前一段叠着的那几帧：左下是前一段还没退完的最后一格，蒙一层白，夜戏里也看得出；右上是这一段。没有前一段就是从黑场进来。 */
+export function TimelineClipDissolve({ from, width, top, height }: { from: TimelineClip | undefined; width: number; top: number; height: number }): JSX.Element {
+  const filmstrip = useFilmstrip(from?.type === 'video' ? from.url : '')
+  const still = from ? resolveTimelineClipPreviewMedia(from) : null
+  const last = from && filmstrip?.status === 'ready'
+    ? { width: height * filmstrip.tileAspect, ...filmstripCell(filmstrip, from, from.offsetStartFrame + clipVisibleFrames(from) - 1) }
+    : still?.kind === 'image' ? { width, backgroundImage: `url(${JSON.stringify(still.src)})`, backgroundSize: 'auto 100%' } : undefined
+  return (
+    <div className="pointer-events-none absolute left-0 overflow-hidden" style={{ top, width, height }} data-timeline-dissolve aria-hidden="true">
+      <div className={cn('absolute inset-0 [clip-path:polygon(0_0,0_100%,100%_100%)]', from ? 'bg-nomi-ink-20' : 'bg-nomi-overlay-chip-strong')}>
+        {last ? <span className="absolute inset-y-0 left-0 bg-no-repeat" style={last} /> : null}
+        {from ? <span className="absolute inset-0 bg-nomi-media-ink/35" /> : null}
+      </div>
+      <svg className="absolute inset-0 fill-none stroke-nomi-media-ink" width={width} height={height}>
+        <path d={`M0 0L${width} ${height}`} strokeWidth="1.75" />
+        <path d={`M.5 0V${height}M${width - 0.5} 0V${height}`} strokeOpacity="0.9" />
+      </svg>
+    </div>
+  )
+}
+
+export function TimelineClipHead({ clip, name, duration, left, width, height, selected, state }: LayerProps & {
+  name: TimelineClipName
+  duration: string
+  selected: boolean
+  state: ClipState
+}): JSX.Element {
+  const hiddenLeft = useHiddenLeft(left, width)
+  const hiddenRight = useHiddenRight(left, width)
+  const muted = clip.audio?.muted === true
+  // 选中时两边让出把手；太窄没有把手就不用让。
+  const padding = selected && width >= CLIP_HANDLES_MIN_WIDTH ? 11 : 6
+  const iconRoom = ICON_TIERS.corner.size + 6
+  // 没生成出来、文件不在了：同一个样子，名字条变红。还没有画面只改字。
+  const alarm = state.wrong
+  const face = timelineClipFace({ name, duration, width: width - hiddenLeft - hiddenRight, padding, reserved: (muted ? iconRoom : 0) + (alarm ? iconRoom : 0), notice: alarm || state.kind === 'absent' ? state.title : '' })
+  const centered = face.mode === 'number'
+  return (
+    <div
+      className={cn(
+        'absolute inset-x-0 top-0 flex items-center whitespace-nowrap text-micro font-semibold leading-4',
+        alarm ? 'bg-nomi-danger-soft text-nomi-danger-ink' : selected ? 'bg-nomi-ink text-nomi-paper' : cn('text-nomi-ink', clip.type === 'audio' ? 'bg-workbench-audio-head' : 'bg-workbench-video-head'),
+        centered && 'justify-center',
+      )}
+      style={{ height, paddingInline: centered ? 0 : padding }}
+      data-clip-layer="head"
+      data-clip-name-mode={face.mode}
+    >
+      {/* 名字贴着看得见的左边，时长贴着看得见的右边：片段哪一头滚出屏幕，两样都还在。 */}
+      <span className="sticky flex flex-none items-center gap-1.5" style={{ left: `calc(var(--workbench-timeline-label-width) + ${centered ? 0 : padding}px)` }}>
+        {alarm && face.mode !== 'none' && !centered ? <IconAlertTriangle {...ICON_TIERS.corner} className="flex-none" aria-hidden="true" /> : null}
+        {face.text ? <span className="truncate" style={{ maxWidth: centered ? undefined : face.textRoom }}>{face.text}</span> : null}
+        {muted && face.mode !== 'none' && !centered ? <IconVolumeOff {...ICON_TIERS.corner} className="flex-none" aria-hidden="true" /> : null}
+      </span>
+      {face.showDuration ? <><span className="flex-1" /><span className={cn('sticky flex-none font-medium tabular-nums', !alarm && !selected && 'text-nomi-ink-80')} style={{ right: padding }}>{duration}</span></> : null}
+    </div>
+  )
+}

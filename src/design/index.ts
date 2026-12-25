@@ -14,6 +14,7 @@ export {
   DesignCheckbox,
   DesignNumberInput,
   DesignSegmentedControl,
+  DesignSlider,
   DesignSwitch,
   DesignTextInput,
   DesignTextarea,

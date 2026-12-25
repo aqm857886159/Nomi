@@ -69,7 +69,7 @@ try {
       await win().waitForFunction((el) => el.src.startsWith('nomi-local:') && el.readyState >= 2, player, { timeout: stationTimeout({ operations: 2 }) })
     }
     check(true, '撤销、关掉重开、链接过期：预览里视频和配乐放的都是存过的那份')
-    await win().locator('.workbench-timeline-clip__filmstrip').first().waitFor({ state: 'visible', timeout: stationTimeout({ operations: 4 }) })
+    await win().locator('[data-clip-id="c-video"] [data-clip-layer="picture"] > span').first().waitFor({ state: 'visible', timeout: stationTimeout({ operations: 4 }) })
     check(true, '撤销、关掉重开、链接过期：时间轴上的胶片条也抽得出来')
     await shot('reopened')
     await exportFilm()
@@ -135,7 +135,7 @@ try {
 
   await scene('broken-off', { whileOpening: 503, clips: webFilm }, async ({ web, webDown, webUp, exportFilm, films, film, jobs, assets, said, shot }) => {
     const before = assets()
-    const names = ['「镜头一」的视频链接现在连不上，这次没有开始。检查网络，再来一次。', '「配乐」的音频链接现在连不上，这次没有开始。检查网络，再来一次。']
+    const names = ['0:00 处的「镜头一」、0:00 处的「配乐」的素材链接现在连不上，这次没有开始。检查网络，再来一次。']
     const stopped = async (label) => {
       await exportFilm()
       const lines = await said()
@@ -271,18 +271,19 @@ try {
     ['lost', 'video', '车站', local('deleted.mp4'), true],
     ['music', 'audio', '配乐', `${origin}/music.m4a`, true],
   ]
+  /** 第几段从第几秒开始，写成句子里的整秒。 */
+  const time = (index) => { const seconds = Math.floor(index * CLIP_FRAMES / FPS); return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}` }
+  // 同一个原因只说一遍，按先后列：配乐从头开始，排在第一段后面。
+  const expired = [...Array.from({ length: 6 }, (_, index) => [time(index), `雨夜书店门口她回头看…门走进去 ${index + 1}`]), [time(6), '来源已删的那段']]
+  expired.splice(1, 0, ['0:00', '配乐'])
   const says = {
     'zh-CN': [
-      `${Array.from({ length: 6 }, (_, index) => `「雨夜书店门口她回头看…门走进去 ${index + 1}」`).join('、')}的视频链接已失效，这次没有开始。到画布重新生成或换掉，再来一次。`,
-      '「来源已删的那段」的视频链接已失效，这次没有开始。在时间轴换掉，再来一次。',
-      '「车站」的视频文件在本机找不到了，这次没有开始。到画布重新生成或换掉，再来一次。',
-      '「配乐」的音频链接已失效，这次没有开始。到画布重新生成或换掉，再来一次。',
+      `${expired.map(([at, name]) => `${at} 处的「${name}」`).join('、')}的素材链接已失效，这次没有开始。重新生成或在时间轴换掉，再来一次。`,
+      `${time(7)} 处的「车站」的视频文件在本机找不到了，这次没有开始。到画布重新生成或换掉，再来一次。`,
     ],
     en: [
-      `${Array.from({ length: 6 }, (_, index) => `雨夜书店门口她回头看…门走进去 ${index + 1}`).join(', ')}: the video link has expired, so this didn't start. Regenerate or replace on the canvas, then try again.`,
-      "来源已删的那段: the video link has expired, so this didn't start. Replace on the timeline, then try again.",
-      "车站: the video file is no longer on this computer, so this didn't start. Regenerate or replace on the canvas, then try again.",
-      "配乐: the audio link has expired, so this didn't start. Regenerate or replace on the canvas, then try again.",
+      `${expired.map(([at, name]) => `"${name}" at ${at}`).join(', ')}: the media link has expired, so this didn't start. Regenerate or replace on the timeline, then try again.`,
+      `"车站" at ${time(7)}: the video file is no longer on this computer, so this didn't start. Regenerate or replace on the canvas, then try again.`,
     ],
   }
   for (const locale of ['zh-CN', 'en']) {

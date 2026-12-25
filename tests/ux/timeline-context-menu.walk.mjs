@@ -16,6 +16,7 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 // 真 Electron + 真构建产物，隔离 userData / projects，全程不发生成请求（零额度）。
 // 用法：pnpm run build && node tests/ux/timeline-context-menu.walk.mjs
 import { launchNomiApp } from './_launchApp.mjs'
+import { uiText } from './full-walk/invariants.mjs'
 import { clickOrFail, expect, expectAbsent, expectVisible, proveProbe, screenshotSettled, DEFAULT_TIMEOUT_MS } from './_assert.mjs'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -94,6 +95,8 @@ const readMenu = () => menu().evaluate((node) => ({
     label: item.querySelector('[data-menu-label-text]')?.textContent?.trim() ?? '',
     shortcut: item.querySelector('[data-menu-shortcut]')?.textContent?.trim() ?? '',
     danger: item.className.includes('text-workbench-danger'),
+    // 点不了的时候为什么点不了；点得了就没有。
+    blocked: item.getAttribute('aria-disabled') === 'true' ? item.title : '',
   })),
 }))
 
@@ -128,9 +131,17 @@ try {
   console.log('  ✓ 时间轴上有可右键的片段')
 
   // ── ① 逐项对账：clip 菜单 8 项，文案 / 顺序 / 快捷键 / 红项与迁移前逐条一致 ──
+  await clip.hover()
+  const hintProbe = await proveProbe(win.getByRole('tooltip'), '指针停在片段上，会弹出名字和时长')
+  // 挪开再回来马上右键：提示还没到弹的时候。菜单开着，它也不许再冒出来盖在旁边。
+  await win.mouse.move(5, 5)
   const clickPoint = await rightClick(clip)
   const seen = await readMenu()
   await snap('01-clip-menu.png')
+  await win.waitForTimeout(500)
+  await expectAbsent(win.getByRole('tooltip'), { provenBy: hintProbe, message: '右键菜单开着的时候，不再弹名字提示' })
+  passed += 1
+  console.log('  ✓ 右键菜单开着的时候，不再弹名字提示')
   const EXPECTED_CLIP = [
     { label: '在播放头处分割', shortcut: 'S', danger: false },
     // 2026-09-08 用户裁决 C1：这一项做的是 ⌘D duplicate，而画布上同名的「复制」是 ⌘C 剪贴板，
@@ -188,28 +199,28 @@ try {
   await rightClick(clip)
   const outsideProbe = await proveProbe(menu(), '时间轴右键菜单')
   await snap('02-before-click-outside.png')
-  const ruler = await win.locator('[data-track-id="imageTrack"]').first().boundingBox()
-  await win.mouse.click(ruler.x + ruler.width - 30, ruler.y + ruler.height / 2)
+  const lane = await win.locator('[data-track-id="videoTrack"]').first().boundingBox()
+  await win.mouse.click(lane.x + lane.width - 30, lane.y + lane.height / 2)
   await expectAbsent(menu(), { provenBy: outsideProbe, message: '点菜单外面关得掉（新增能力）' })
   passed += 1
   console.log('  ✓ 点菜单外面关得掉（新增能力）')
   await snap('03-after-click-outside.png')
 
-  // ── ⑥ 另一个 target 分支：右键**空轨**应当换成 2 项的那一套 ──
+  // ── ⑥ 另一个 target 分支：右键**轨道上空着的地方**应当换成 2 项的那一套 ──
   //    菜单按 target 分四套项集（clip 8 / text 4 / transition 3 / track 2），
   //    只验一套的话「分支挂了、恒回 clip 那套」照样绿。
-  // 空轨用图片轨（夹具里它没有片段）：右键它的右半边，那里一定是轨道本体不是片段。
-  const emptyTrack = win.locator('[data-track-id="imageTrack"]').first()
-  await rightClick(emptyTrack, { dx: 0.8, dy: 0.5 })
+  // 一段都没有的行不出现，所以点画面这一行的最右头：片尾后面总留着空，那里一定是轨道本体不是片段。
+  await rightClick(win.locator('[data-track-id="videoTrack"]').first(), { dx: 1 - 30 / lane.width, dy: 0.5 })
   const trackMenu = await readMenu()
   await snap('04-track-menu.png')
   assert(
     trackMenu.items.length === 2
-      && trackMenu.items[0].label.includes('拼片')
-      && trackMenu.items[1].label === '从素材库添加…',
-    '右键空轨换成 2 项的那一套（target 分支没挂）',
+      && trackMenu.items[0].label === uiText('zh-CN', 'timelineEditor.toolbar.arrangeShots')
+      && trackMenu.items[1].label === uiText('zh-CN', 'timelineEditor.context.addFromAssets'),
+    '右键轨道空处换成 2 项的那一套（target 分支没挂）',
     trackMenu.items.map((item) => item.label).join(' / '),
   )
+  assert(trackMenu.items[0].blocked === uiText('zh-CN', 'timelineEditor.noShots'), '一镜都没出好：「按顺序排好镜头」点不了，说的是整片还没有，不是某一个节点', trackMenu.items[0].blocked)
   await win.keyboard.press('Escape')
 
   console.log(`\n✅ 时间轴右键菜单走查通过：${passed} 项`)

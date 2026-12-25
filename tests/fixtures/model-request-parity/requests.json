@@ -1,5 +1,5 @@
 {
- "recordedFrom": "d42dddd2e39837a8bb908e124719566ee47e2c33",
+ "recordedFrom": "ffb06948f4fabe48871d344d7a07c69ab640195c",
  "excludedHeaders": {
   "host": "本机假上游的随机端口",
   "x-stainless-os": "SDK 报的操作系统（Mac / Linux CI 不同）",
@@ -69,42 +69,42 @@
   }
  },
  "bodies": {
-  "8c4063906e7b": "{\"model\":\"{{model}}\",\"messages\":[{\"role\":\"system\",\"content\":\"NOMI_PARITY_SYSTEM\\n\\nAvailable tools:\\n- read_script: Read the full creation document or the user's current selection as plain text.\\n- write_script: Write prose at the cursor, over the selection or at document end.\\n\\nTool usage:\\nread_script: Read the full creation document or the user's current selection as plain text. Before editing the script, when splitting it into shots, and when the user is on the creation page and says \\\"this\\\" or \\\"here\\\" about the script (use scope selection — selection exists only there; on other pages those words mean what is selected on that page). Not for shots or canvas content (look_at_canvas). An empty selection means ask, not guess. scope is full (default) or selection. Long text is truncated to the first 2000 lines or 50KB; the result says so when that happens. Nothing changes; it only reads.\\nExamples:\\nRead the whole document:\\n{}\\nResolve \\\"this part\\\":\\n{\\\"scope\\\":\\\"selection\\\"}\\nwrite_script: Write prose at the cursor, over the selection or at document end. The user asks you to write, rewrite, tighten or extend script text. Never write a diff, a summary of the change, or a plan to write later. Not for shot prompts (draft_shots). Read the selection first (read_script) unless the user told you exactly what to replace. content is the exact text; where is cursor, selection or end. The change lands in the project as a reversible local edit (in step-by-step approval mode the user confirms it first; otherwise it applies right away). This local edit grants no new spending permission; use the tool result for any generation status.\\nExample:\\nAppend a closing line:\\n{\\\"content\\\":\\\"The rain had not stopped for three days.\\\",\\\"where\\\":\\\"end\\\"}\\n\\nGuidelines:\\n- Read before you write: use only IDs read in this conversation.\\n- Write finished prose. Never send a diff, summary or plan.\\n\\n不向用户展示内部 id，用标题指代；后续编辑先读取当前对象获取引用。\\nAgent 不接收全局金额预算，文稿中的金额不是系统上限或付费授权。费用只引用报价卡/目录单价，答不出就说提交时会显示报价。\\n回答长度随问题：只读/收尾类 ≤3 行；不复述清单。\\n\"},{\"role\":\"user\",\"content\":\"Read the script, then summarise it.\"}],\"stream\":true,\"stream_options\":{\"include_usage\":true},\"store\":false,\"tools\":[{\"type\":\"function\",\"function\":{\"name\":\"read_script\",\"description\":\"Read the full creation document or the user's current selection as plain text.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"scope\":{\"type\":\"string\",\"enum\":[\"full\",\"selection\"],\"description\":\"full (default) reads the whole document; selection reads only what the user selected.\"}},\"additionalProperties\":false}}},{\"type\":\"function\",\"function\":{\"name\":\"write_script\",\"description\":\"Write prose at the cursor, over the selection or at document end.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"content\":{\"type\":\"string\",\"pattern\":\"[\\\\s\\\\S]\",\"description\":\"Exact prose or Markdown. No diffs or summaries.\"},\"where\":{\"type\":\"string\",\"enum\":[\"cursor\",\"selection\",\"end\"],\"description\":\"cursor inserts, selection replaces, end appends.\"}},\"required\":[\"content\",\"where\"],\"additionalProperties\":false}}}]}",
-  "d8e42039faea": "{\"model\":\"{{model}}\",\"messages\":[{\"role\":\"system\",\"content\":\"NOMI_PARITY_SYSTEM\\n\\nAvailable tools:\\n- read_script: Read the full creation document or the user's current selection as plain text.\\n- write_script: Write prose at the cursor, over the selection or at document end.\\n\\nTool usage:\\nread_script: Read the full creation document or the user's current selection as plain text. Before editing the script, when splitting it into shots, and when the user is on the creation page and says \\\"this\\\" or \\\"here\\\" about the script (use scope selection — selection exists only there; on other pages those words mean what is selected on that page). Not for shots or canvas content (look_at_canvas). An empty selection means ask, not guess. scope is full (default) or selection. Long text is truncated to the first 2000 lines or 50KB; the result says so when that happens. Nothing changes; it only reads.\\nExamples:\\nRead the whole document:\\n{}\\nResolve \\\"this part\\\":\\n{\\\"scope\\\":\\\"selection\\\"}\\nwrite_script: Write prose at the cursor, over the selection or at document end. The user asks you to write, rewrite, tighten or extend script text. Never write a diff, a summary of the change, or a plan to write later. Not for shot prompts (draft_shots). Read the selection first (read_script) unless the user told you exactly what to replace. content is the exact text; where is cursor, selection or end. The change lands in the project as a reversible local edit (in step-by-step approval mode the user confirms it first; otherwise it applies right away). This local edit grants no new spending permission; use the tool result for any generation status.\\nExample:\\nAppend a closing line:\\n{\\\"content\\\":\\\"The rain had not stopped for three days.\\\",\\\"where\\\":\\\"end\\\"}\\n\\nGuidelines:\\n- Read before you write: use only IDs read in this conversation.\\n- Write finished prose. Never send a diff, summary or plan.\\n\\n不向用户展示内部 id，用标题指代；后续编辑先读取当前对象获取引用。\\nAgent 不接收全局金额预算，文稿中的金额不是系统上限或付费授权。费用只引用报价卡/目录单价，答不出就说提交时会显示报价。\\n回答长度随问题：只读/收尾类 ≤3 行；不复述清单。\\n\"},{\"role\":\"user\",\"content\":\"Read the script, then summarise it.\"},{\"role\":\"assistant\",\"content\":null,\"tool_calls\":[{\"id\":\"call_parity_1\",\"type\":\"function\",\"function\":{\"name\":\"read_script\",\"arguments\":\"{\\\"scope\\\":\\\"full\\\"}\"}}]},{\"role\":\"tool\",\"content\":\"The opening scene.\",\"tool_call_id\":\"call_parity_1\"}],\"stream\":true,\"stream_options\":{\"include_usage\":true},\"store\":false,\"tools\":[{\"type\":\"function\",\"function\":{\"name\":\"read_script\",\"description\":\"Read the full creation document or the user's current selection as plain text.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"scope\":{\"type\":\"string\",\"enum\":[\"full\",\"selection\"],\"description\":\"full (default) reads the whole document; selection reads only what the user selected.\"}},\"additionalProperties\":false}}},{\"type\":\"function\",\"function\":{\"name\":\"write_script\",\"description\":\"Write prose at the cursor, over the selection or at document end.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"content\":{\"type\":\"string\",\"pattern\":\"[\\\\s\\\\S]\",\"description\":\"Exact prose or Markdown. No diffs or summaries.\"},\"where\":{\"type\":\"string\",\"enum\":[\"cursor\",\"selection\",\"end\"],\"description\":\"cursor inserts, selection replaces, end appends.\"}},\"required\":[\"content\",\"where\"],\"additionalProperties\":false}}}]}",
+  "a6c669528256": "{\"model\":\"{{model}}\",\"messages\":[{\"role\":\"system\",\"content\":\"NOMI_PARITY_SYSTEM\\n\\nAvailable tools:\\n- read_script: Read the full creation document or the user's current selection as plain text.\\n- write_script: Write prose at the cursor, over the selection or at document end.\\n\\nTool usage:\\nread_script: Read the full creation document or the user's current selection as plain text. Before editing the script, when splitting it into shots, and when the user is on the creation page and says \\\"this\\\" or \\\"here\\\" about the script (use scope selection — selection exists only there; on other pages those words mean what is selected on that page). Not for shots or canvas content (look_at_canvas). An empty selection means ask, not guess. scope is full (default) or selection. Long text is truncated to the first 2000 lines or 50KB; the result says so when that happens. Nothing changes; it only reads.\\nExamples:\\nRead the whole document:\\n{}\\nResolve \\\"this part\\\":\\n{\\\"scope\\\":\\\"selection\\\"}\\nwrite_script: Write prose at the cursor, over the selection or at document end. The user asks you to write, rewrite, tighten or extend script text. Never write a diff, a summary of the change, or a plan to write later. Not for shot prompts (draft_shots). Read the selection first (read_script) unless the user told you exactly what to replace. content is the exact text; where is cursor, selection or end. The change lands in the project as a reversible local edit (it applies right away). This local edit grants no new spending permission; use the tool result for any generation status.\\nExample:\\nAppend a closing line:\\n{\\\"content\\\":\\\"The rain had not stopped for three days.\\\",\\\"where\\\":\\\"end\\\"}\\n\\nGuidelines:\\n- Read before you write: use only IDs read in this conversation.\\n- Write finished prose. Never send a diff, summary or plan.\\n\\n不向用户展示内部 id，用标题指代；后续编辑先读取当前对象获取引用。\\nAgent 不接收全局金额预算，文稿中的金额不是系统上限或付费授权。费用只引用报价卡/目录单价，答不出就说提交时会显示报价。\\n回答长度随问题：只读/收尾类 ≤3 行；不复述清单。\\n\"},{\"role\":\"user\",\"content\":\"Read the script, then summarise it.\"}],\"stream\":true,\"stream_options\":{\"include_usage\":true},\"store\":false,\"tools\":[{\"type\":\"function\",\"function\":{\"name\":\"read_script\",\"description\":\"Read the full creation document or the user's current selection as plain text.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"scope\":{\"type\":\"string\",\"enum\":[\"full\",\"selection\"],\"description\":\"full (default) reads the whole document; selection reads only what the user selected.\"}},\"additionalProperties\":false}}},{\"type\":\"function\",\"function\":{\"name\":\"write_script\",\"description\":\"Write prose at the cursor, over the selection or at document end.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"content\":{\"type\":\"string\",\"pattern\":\"[\\\\s\\\\S]\",\"description\":\"Exact prose or Markdown. No diffs or summaries.\"},\"where\":{\"type\":\"string\",\"enum\":[\"cursor\",\"selection\",\"end\"],\"description\":\"cursor inserts, selection replaces, end appends.\"}},\"required\":[\"content\",\"where\"],\"additionalProperties\":false}}}]}",
+  "c92f8d6109ed": "{\"model\":\"{{model}}\",\"messages\":[{\"role\":\"system\",\"content\":\"NOMI_PARITY_SYSTEM\\n\\nAvailable tools:\\n- read_script: Read the full creation document or the user's current selection as plain text.\\n- write_script: Write prose at the cursor, over the selection or at document end.\\n\\nTool usage:\\nread_script: Read the full creation document or the user's current selection as plain text. Before editing the script, when splitting it into shots, and when the user is on the creation page and says \\\"this\\\" or \\\"here\\\" about the script (use scope selection — selection exists only there; on other pages those words mean what is selected on that page). Not for shots or canvas content (look_at_canvas). An empty selection means ask, not guess. scope is full (default) or selection. Long text is truncated to the first 2000 lines or 50KB; the result says so when that happens. Nothing changes; it only reads.\\nExamples:\\nRead the whole document:\\n{}\\nResolve \\\"this part\\\":\\n{\\\"scope\\\":\\\"selection\\\"}\\nwrite_script: Write prose at the cursor, over the selection or at document end. The user asks you to write, rewrite, tighten or extend script text. Never write a diff, a summary of the change, or a plan to write later. Not for shot prompts (draft_shots). Read the selection first (read_script) unless the user told you exactly what to replace. content is the exact text; where is cursor, selection or end. The change lands in the project as a reversible local edit (it applies right away). This local edit grants no new spending permission; use the tool result for any generation status.\\nExample:\\nAppend a closing line:\\n{\\\"content\\\":\\\"The rain had not stopped for three days.\\\",\\\"where\\\":\\\"end\\\"}\\n\\nGuidelines:\\n- Read before you write: use only IDs read in this conversation.\\n- Write finished prose. Never send a diff, summary or plan.\\n\\n不向用户展示内部 id，用标题指代；后续编辑先读取当前对象获取引用。\\nAgent 不接收全局金额预算，文稿中的金额不是系统上限或付费授权。费用只引用报价卡/目录单价，答不出就说提交时会显示报价。\\n回答长度随问题：只读/收尾类 ≤3 行；不复述清单。\\n\"},{\"role\":\"user\",\"content\":\"Read the script, then summarise it.\"},{\"role\":\"assistant\",\"content\":null,\"tool_calls\":[{\"id\":\"call_parity_1\",\"type\":\"function\",\"function\":{\"name\":\"read_script\",\"arguments\":\"{\\\"scope\\\":\\\"full\\\"}\"}}]},{\"role\":\"tool\",\"content\":\"The opening scene.\",\"tool_call_id\":\"call_parity_1\"}],\"stream\":true,\"stream_options\":{\"include_usage\":true},\"store\":false,\"tools\":[{\"type\":\"function\",\"function\":{\"name\":\"read_script\",\"description\":\"Read the full creation document or the user's current selection as plain text.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"scope\":{\"type\":\"string\",\"enum\":[\"full\",\"selection\"],\"description\":\"full (default) reads the whole document; selection reads only what the user selected.\"}},\"additionalProperties\":false}}},{\"type\":\"function\",\"function\":{\"name\":\"write_script\",\"description\":\"Write prose at the cursor, over the selection or at document end.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"content\":{\"type\":\"string\",\"pattern\":\"[\\\\s\\\\S]\",\"description\":\"Exact prose or Markdown. No diffs or summaries.\"},\"where\":{\"type\":\"string\",\"enum\":[\"cursor\",\"selection\",\"end\"],\"description\":\"cursor inserts, selection replaces, end appends.\"}},\"required\":[\"content\",\"where\"],\"additionalProperties\":false}}}]}",
   "bff48fbff71b": "{\"model\":\"{{model}}\",\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Describe these frames.\"},{\"type\":\"image_url\",\"image_url\":{\"url\":\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==\"}},{\"type\":\"image_url\",\"image_url\":{\"url\":\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==\"}},{\"type\":\"image_url\",\"image_url\":{\"url\":\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==\"}}]}],\"stream\":true,\"stream_options\":{\"include_usage\":true},\"store\":false,\"temperature\":0.2,\"max_completion_tokens\":1200}",
   "dfb24c3faa3c": "{\"model\":\"{{model}}\",\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Describe these frames.\"},{\"type\":\"image_url\",\"image_url\":{\"url\":\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==\"}},{\"type\":\"image_url\",\"image_url\":{\"url\":\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==\"}},{\"type\":\"image_url\",\"image_url\":{\"url\":\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==\"}}]}],\"stream\":true,\"stream_options\":{\"include_usage\":true},\"store\":false,\"temperature\":0.35,\"max_completion_tokens\":1600}",
   "be9907a18c9c": "{\"model\":\"{{model}}\",\"messages\":[{\"role\":\"system\",\"content\":\"NOMI_PARITY_SYSTEM\"},{\"role\":\"user\",\"content\":\"Summarise the attached brief.\\n\\n（注：1 个 PDF 未发送——当前模型不支持 PDF 输入。可换 Claude / GPT-4o / Gemini 等模型。）\"}],\"stream\":true,\"stream_options\":{\"include_usage\":true},\"store\":false}",
-  "17be9f19995a": "{\"contents\":[{\"parts\":[{\"text\":\"Read the script, then summarise it.\"}],\"role\":\"user\"}],\"systemInstruction\":{\"parts\":[{\"text\":\"NOMI_PARITY_SYSTEM\\n\\nAvailable tools:\\n- read_script: Read the full creation document or the user's current selection as plain text.\\n- write_script: Write prose at the cursor, over the selection or at document end.\\n\\nTool usage:\\nread_script: Read the full creation document or the user's current selection as plain text. Before editing the script, when splitting it into shots, and when the user is on the creation page and says \\\"this\\\" or \\\"here\\\" about the script (use scope selection — selection exists only there; on other pages those words mean what is selected on that page). Not for shots or canvas content (look_at_canvas). An empty selection means ask, not guess. scope is full (default) or selection. Long text is truncated to the first 2000 lines or 50KB; the result says so when that happens. Nothing changes; it only reads.\\nExamples:\\nRead the whole document:\\n{}\\nResolve \\\"this part\\\":\\n{\\\"scope\\\":\\\"selection\\\"}\\nwrite_script: Write prose at the cursor, over the selection or at document end. The user asks you to write, rewrite, tighten or extend script text. Never write a diff, a summary of the change, or a plan to write later. Not for shot prompts (draft_shots). Read the selection first (read_script) unless the user told you exactly what to replace. content is the exact text; where is cursor, selection or end. The change lands in the project as a reversible local edit (in step-by-step approval mode the user confirms it first; otherwise it applies right away). This local edit grants no new spending permission; use the tool result for any generation status.\\nExample:\\nAppend a closing line:\\n{\\\"content\\\":\\\"The rain had not stopped for three days.\\\",\\\"where\\\":\\\"end\\\"}\\n\\nGuidelines:\\n- Read before you write: use only IDs read in this conversation.\\n- Write finished prose. Never send a diff, summary or plan.\\n\\n不向用户展示内部 id，用标题指代；后续编辑先读取当前对象获取引用。\\nAgent 不接收全局金额预算，文稿中的金额不是系统上限或付费授权。费用只引用报价卡/目录单价，答不出就说提交时会显示报价。\\n回答长度随问题：只读/收尾类 ≤3 行；不复述清单。\\n\"}],\"role\":\"user\"},\"tools\":[{\"functionDeclarations\":[{\"name\":\"read_script\",\"description\":\"Read the full creation document or the user's current selection as plain text.\",\"parametersJsonSchema\":{\"type\":\"object\",\"properties\":{\"scope\":{\"anyOf\":[{\"type\":\"string\",\"enum\":[\"full\",\"selection\"],\"description\":\"full (default) reads the whole document; selection reads only what the user selected.\"},{\"type\":\"null\"}]}},\"additionalProperties\":false,\"required\":[\"scope\"]}},{\"name\":\"write_script\",\"description\":\"Write prose at the cursor, over the selection or at document end.\",\"parametersJsonSchema\":{\"type\":\"object\",\"properties\":{\"content\":{\"type\":\"string\",\"pattern\":\"[\\\\s\\\\S]\",\"description\":\"Exact prose or Markdown. No diffs or summaries.\"},\"where\":{\"type\":\"string\",\"enum\":[\"cursor\",\"selection\",\"end\"],\"description\":\"cursor inserts, selection replaces, end appends.\"}},\"required\":[\"content\",\"where\"],\"additionalProperties\":false}}]}],\"toolConfig\":{\"functionCallingConfig\":{\"mode\":\"VALIDATED\"}},\"generationConfig\":{}}",
-  "241dbe5d5199": "{\"contents\":[{\"parts\":[{\"text\":\"Read the script, then summarise it.\"}],\"role\":\"user\"},{\"parts\":[{\"functionCall\":{\"args\":{\"scope\":\"full\"},\"id\":\"call_parity_1\",\"name\":\"read_script\"}}],\"role\":\"model\"},{\"parts\":[{\"functionResponse\":{\"name\":\"read_script\",\"response\":{\"output\":\"The opening scene.\"},\"id\":\"call_parity_1\"}}],\"role\":\"user\"}],\"systemInstruction\":{\"parts\":[{\"text\":\"NOMI_PARITY_SYSTEM\\n\\nAvailable tools:\\n- read_script: Read the full creation document or the user's current selection as plain text.\\n- write_script: Write prose at the cursor, over the selection or at document end.\\n\\nTool usage:\\nread_script: Read the full creation document or the user's current selection as plain text. Before editing the script, when splitting it into shots, and when the user is on the creation page and says \\\"this\\\" or \\\"here\\\" about the script (use scope selection — selection exists only there; on other pages those words mean what is selected on that page). Not for shots or canvas content (look_at_canvas). An empty selection means ask, not guess. scope is full (default) or selection. Long text is truncated to the first 2000 lines or 50KB; the result says so when that happens. Nothing changes; it only reads.\\nExamples:\\nRead the whole document:\\n{}\\nResolve \\\"this part\\\":\\n{\\\"scope\\\":\\\"selection\\\"}\\nwrite_script: Write prose at the cursor, over the selection or at document end. The user asks you to write, rewrite, tighten or extend script text. Never write a diff, a summary of the change, or a plan to write later. Not for shot prompts (draft_shots). Read the selection first (read_script) unless the user told you exactly what to replace. content is the exact text; where is cursor, selection or end. The change lands in the project as a reversible local edit (in step-by-step approval mode the user confirms it first; otherwise it applies right away). This local edit grants no new spending permission; use the tool result for any generation status.\\nExample:\\nAppend a closing line:\\n{\\\"content\\\":\\\"The rain had not stopped for three days.\\\",\\\"where\\\":\\\"end\\\"}\\n\\nGuidelines:\\n- Read before you write: use only IDs read in this conversation.\\n- Write finished prose. Never send a diff, summary or plan.\\n\\n不向用户展示内部 id，用标题指代；后续编辑先读取当前对象获取引用。\\nAgent 不接收全局金额预算，文稿中的金额不是系统上限或付费授权。费用只引用报价卡/目录单价，答不出就说提交时会显示报价。\\n回答长度随问题：只读/收尾类 ≤3 行；不复述清单。\\n\"}],\"role\":\"user\"},\"tools\":[{\"functionDeclarations\":[{\"name\":\"read_script\",\"description\":\"Read the full creation document or the user's current selection as plain text.\",\"parametersJsonSchema\":{\"type\":\"object\",\"properties\":{\"scope\":{\"anyOf\":[{\"type\":\"string\",\"enum\":[\"full\",\"selection\"],\"description\":\"full (default) reads the whole document; selection reads only what the user selected.\"},{\"type\":\"null\"}]}},\"additionalProperties\":false,\"required\":[\"scope\"]}},{\"name\":\"write_script\",\"description\":\"Write prose at the cursor, over the selection or at document end.\",\"parametersJsonSchema\":{\"type\":\"object\",\"properties\":{\"content\":{\"type\":\"string\",\"pattern\":\"[\\\\s\\\\S]\",\"description\":\"Exact prose or Markdown. No diffs or summaries.\"},\"where\":{\"type\":\"string\",\"enum\":[\"cursor\",\"selection\",\"end\"],\"description\":\"cursor inserts, selection replaces, end appends.\"}},\"required\":[\"content\",\"where\"],\"additionalProperties\":false}}]}],\"toolConfig\":{\"functionCallingConfig\":{\"mode\":\"VALIDATED\"}},\"generationConfig\":{}}",
+  "79141b4981df": "{\"contents\":[{\"parts\":[{\"text\":\"Read the script, then summarise it.\"}],\"role\":\"user\"}],\"systemInstruction\":{\"parts\":[{\"text\":\"NOMI_PARITY_SYSTEM\\n\\nAvailable tools:\\n- read_script: Read the full creation document or the user's current selection as plain text.\\n- write_script: Write prose at the cursor, over the selection or at document end.\\n\\nTool usage:\\nread_script: Read the full creation document or the user's current selection as plain text. Before editing the script, when splitting it into shots, and when the user is on the creation page and says \\\"this\\\" or \\\"here\\\" about the script (use scope selection — selection exists only there; on other pages those words mean what is selected on that page). Not for shots or canvas content (look_at_canvas). An empty selection means ask, not guess. scope is full (default) or selection. Long text is truncated to the first 2000 lines or 50KB; the result says so when that happens. Nothing changes; it only reads.\\nExamples:\\nRead the whole document:\\n{}\\nResolve \\\"this part\\\":\\n{\\\"scope\\\":\\\"selection\\\"}\\nwrite_script: Write prose at the cursor, over the selection or at document end. The user asks you to write, rewrite, tighten or extend script text. Never write a diff, a summary of the change, or a plan to write later. Not for shot prompts (draft_shots). Read the selection first (read_script) unless the user told you exactly what to replace. content is the exact text; where is cursor, selection or end. The change lands in the project as a reversible local edit (it applies right away). This local edit grants no new spending permission; use the tool result for any generation status.\\nExample:\\nAppend a closing line:\\n{\\\"content\\\":\\\"The rain had not stopped for three days.\\\",\\\"where\\\":\\\"end\\\"}\\n\\nGuidelines:\\n- Read before you write: use only IDs read in this conversation.\\n- Write finished prose. Never send a diff, summary or plan.\\n\\n不向用户展示内部 id，用标题指代；后续编辑先读取当前对象获取引用。\\nAgent 不接收全局金额预算，文稿中的金额不是系统上限或付费授权。费用只引用报价卡/目录单价，答不出就说提交时会显示报价。\\n回答长度随问题：只读/收尾类 ≤3 行；不复述清单。\\n\"}],\"role\":\"user\"},\"tools\":[{\"functionDeclarations\":[{\"name\":\"read_script\",\"description\":\"Read the full creation document or the user's current selection as plain text.\",\"parametersJsonSchema\":{\"type\":\"object\",\"properties\":{\"scope\":{\"anyOf\":[{\"type\":\"string\",\"enum\":[\"full\",\"selection\"],\"description\":\"full (default) reads the whole document; selection reads only what the user selected.\"},{\"type\":\"null\"}]}},\"additionalProperties\":false,\"required\":[\"scope\"]}},{\"name\":\"write_script\",\"description\":\"Write prose at the cursor, over the selection or at document end.\",\"parametersJsonSchema\":{\"type\":\"object\",\"properties\":{\"content\":{\"type\":\"string\",\"pattern\":\"[\\\\s\\\\S]\",\"description\":\"Exact prose or Markdown. No diffs or summaries.\"},\"where\":{\"type\":\"string\",\"enum\":[\"cursor\",\"selection\",\"end\"],\"description\":\"cursor inserts, selection replaces, end appends.\"}},\"required\":[\"content\",\"where\"],\"additionalProperties\":false}}]}],\"toolConfig\":{\"functionCallingConfig\":{\"mode\":\"VALIDATED\"}},\"generationConfig\":{}}",
+  "8695f9c89a1d": "{\"contents\":[{\"parts\":[{\"text\":\"Read the script, then summarise it.\"}],\"role\":\"user\"},{\"parts\":[{\"functionCall\":{\"args\":{\"scope\":\"full\"},\"id\":\"call_parity_1\",\"name\":\"read_script\"}}],\"role\":\"model\"},{\"parts\":[{\"functionResponse\":{\"name\":\"read_script\",\"response\":{\"output\":\"The opening scene.\"},\"id\":\"call_parity_1\"}}],\"role\":\"user\"}],\"systemInstruction\":{\"parts\":[{\"text\":\"NOMI_PARITY_SYSTEM\\n\\nAvailable tools:\\n- read_script: Read the full creation document or the user's current selection as plain text.\\n- write_script: Write prose at the cursor, over the selection or at document end.\\n\\nTool usage:\\nread_script: Read the full creation document or the user's current selection as plain text. Before editing the script, when splitting it into shots, and when the user is on the creation page and says \\\"this\\\" or \\\"here\\\" about the script (use scope selection — selection exists only there; on other pages those words mean what is selected on that page). Not for shots or canvas content (look_at_canvas). An empty selection means ask, not guess. scope is full (default) or selection. Long text is truncated to the first 2000 lines or 50KB; the result says so when that happens. Nothing changes; it only reads.\\nExamples:\\nRead the whole document:\\n{}\\nResolve \\\"this part\\\":\\n{\\\"scope\\\":\\\"selection\\\"}\\nwrite_script: Write prose at the cursor, over the selection or at document end. The user asks you to write, rewrite, tighten or extend script text. Never write a diff, a summary of the change, or a plan to write later. Not for shot prompts (draft_shots). Read the selection first (read_script) unless the user told you exactly what to replace. content is the exact text; where is cursor, selection or end. The change lands in the project as a reversible local edit (it applies right away). This local edit grants no new spending permission; use the tool result for any generation status.\\nExample:\\nAppend a closing line:\\n{\\\"content\\\":\\\"The rain had not stopped for three days.\\\",\\\"where\\\":\\\"end\\\"}\\n\\nGuidelines:\\n- Read before you write: use only IDs read in this conversation.\\n- Write finished prose. Never send a diff, summary or plan.\\n\\n不向用户展示内部 id，用标题指代；后续编辑先读取当前对象获取引用。\\nAgent 不接收全局金额预算，文稿中的金额不是系统上限或付费授权。费用只引用报价卡/目录单价，答不出就说提交时会显示报价。\\n回答长度随问题：只读/收尾类 ≤3 行；不复述清单。\\n\"}],\"role\":\"user\"},\"tools\":[{\"functionDeclarations\":[{\"name\":\"read_script\",\"description\":\"Read the full creation document or the user's current selection as plain text.\",\"parametersJsonSchema\":{\"type\":\"object\",\"properties\":{\"scope\":{\"anyOf\":[{\"type\":\"string\",\"enum\":[\"full\",\"selection\"],\"description\":\"full (default) reads the whole document; selection reads only what the user selected.\"},{\"type\":\"null\"}]}},\"additionalProperties\":false,\"required\":[\"scope\"]}},{\"name\":\"write_script\",\"description\":\"Write prose at the cursor, over the selection or at document end.\",\"parametersJsonSchema\":{\"type\":\"object\",\"properties\":{\"content\":{\"type\":\"string\",\"pattern\":\"[\\\\s\\\\S]\",\"description\":\"Exact prose or Markdown. No diffs or summaries.\"},\"where\":{\"type\":\"string\",\"enum\":[\"cursor\",\"selection\",\"end\"],\"description\":\"cursor inserts, selection replaces, end appends.\"}},\"required\":[\"content\",\"where\"],\"additionalProperties\":false}}]}],\"toolConfig\":{\"functionCallingConfig\":{\"mode\":\"VALIDATED\"}},\"generationConfig\":{}}",
   "11a9e12e29d3": "{\"contents\":[{\"parts\":[{\"text\":\"Describe these frames.\"},{\"inlineData\":{\"mimeType\":\"image/png\",\"data\":\"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==\"}},{\"inlineData\":{\"mimeType\":\"image/png\",\"data\":\"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==\"}},{\"inlineData\":{\"mimeType\":\"image/png\",\"data\":\"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==\"}}],\"role\":\"user\"}],\"generationConfig\":{\"temperature\":0.2,\"maxOutputTokens\":1200}}",
   "d80bf30778ba": "{\"contents\":[{\"parts\":[{\"text\":\"Describe these frames.\"},{\"inlineData\":{\"mimeType\":\"image/png\",\"data\":\"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==\"}},{\"inlineData\":{\"mimeType\":\"image/png\",\"data\":\"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==\"}},{\"inlineData\":{\"mimeType\":\"image/png\",\"data\":\"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==\"}}],\"role\":\"user\"}],\"generationConfig\":{\"temperature\":0.35,\"maxOutputTokens\":1600}}",
   "0631224fdd66": "{\"contents\":[{\"parts\":[{\"text\":\"Summarise the attached brief.\"},{\"inlineData\":{\"mimeType\":\"application/pdf\",\"data\":\"JVBERi0xLjQKMSAwIG9iajw8L1R5cGUvQ2F0YWxvZz4+ZW5kb2JqCnRyYWlsZXI8PC9Sb290IDEgMCBSPj4KJSVFT0YK\"}}],\"role\":\"user\"}],\"systemInstruction\":{\"parts\":[{\"text\":\"NOMI_PARITY_SYSTEM\"}],\"role\":\"user\"},\"generationConfig\":{}}",
-  "6beaf3b6524b": "{\"model\":\"{{model}}\",\"input\":[{\"role\":\"developer\",\"content\":\"NOMI_PARITY_SYSTEM\\n\\nAvailable tools:\\n- read_script: Read the full creation document or the user's current selection as plain text.\\n- write_script: Write prose at the cursor, over the selection or at document end.\\n\\nTool usage:\\nread_script: Read the full creation document or the user's current selection as plain text. Before editing the script, when splitting it into shots, and when the user is on the creation page and says \\\"this\\\" or \\\"here\\\" about the script (use scope selection — selection exists only there; on other pages those words mean what is selected on that page). Not for shots or canvas content (look_at_canvas). An empty selection means ask, not guess. scope is full (default) or selection. Long text is truncated to the first 2000 lines or 50KB; the result says so when that happens. Nothing changes; it only reads.\\nExamples:\\nRead the whole document:\\n{}\\nResolve \\\"this part\\\":\\n{\\\"scope\\\":\\\"selection\\\"}\\nwrite_script: Write prose at the cursor, over the selection or at document end. The user asks you to write, rewrite, tighten or extend script text. Never write a diff, a summary of the change, or a plan to write later. Not for shot prompts (draft_shots). Read the selection first (read_script) unless the user told you exactly what to replace. content is the exact text; where is cursor, selection or end. The change lands in the project as a reversible local edit (in step-by-step approval mode the user confirms it first; otherwise it applies right away). This local edit grants no new spending permission; use the tool result for any generation status.\\nExample:\\nAppend a closing line:\\n{\\\"content\\\":\\\"The rain had not stopped for three days.\\\",\\\"where\\\":\\\"end\\\"}\\n\\nGuidelines:\\n- Read before you write: use only IDs read in this conversation.\\n- Write finished prose. Never send a diff, summary or plan.\\n\\n不向用户展示内部 id，用标题指代；后续编辑先读取当前对象获取引用。\\nAgent 不接收全局金额预算，文稿中的金额不是系统上限或付费授权。费用只引用报价卡/目录单价，答不出就说提交时会显示报价。\\n回答长度随问题：只读/收尾类 ≤3 行；不复述清单。\\n\"},{\"role\":\"user\",\"content\":[{\"type\":\"input_text\",\"text\":\"Read the script, then summarise it.\"}]}],\"stream\":true,\"prompt_cache_key\":\"{{uuid-1}}:main\",\"store\":false,\"tools\":[{\"type\":\"function\",\"name\":\"read_script\",\"description\":\"Read the full creation document or the user's current selection as plain text.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"scope\":{\"type\":\"string\",\"enum\":[\"full\",\"selection\"],\"description\":\"full (default) reads the whole document; selection reads only what the user selected.\"}},\"additionalProperties\":false}},{\"type\":\"function\",\"name\":\"write_script\",\"description\":\"Write prose at the cursor, over the selection or at document end.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"content\":{\"type\":\"string\",\"pattern\":\"[\\\\s\\\\S]\",\"description\":\"Exact prose or Markdown. No diffs or summaries.\"},\"where\":{\"type\":\"string\",\"enum\":[\"cursor\",\"selection\",\"end\"],\"description\":\"cursor inserts, selection replaces, end appends.\"}},\"required\":[\"content\",\"where\"],\"additionalProperties\":false}}],\"reasoning\":{\"effort\":\"medium\",\"summary\":\"auto\"},\"include\":[\"reasoning.encrypted_content\"]}",
-  "0d0ceb043dd3": "{\"model\":\"{{model}}\",\"input\":[{\"role\":\"developer\",\"content\":\"NOMI_PARITY_SYSTEM\\n\\nAvailable tools:\\n- read_script: Read the full creation document or the user's current selection as plain text.\\n- write_script: Write prose at the cursor, over the selection or at document end.\\n\\nTool usage:\\nread_script: Read the full creation document or the user's current selection as plain text. Before editing the script, when splitting it into shots, and when the user is on the creation page and says \\\"this\\\" or \\\"here\\\" about the script (use scope selection — selection exists only there; on other pages those words mean what is selected on that page). Not for shots or canvas content (look_at_canvas). An empty selection means ask, not guess. scope is full (default) or selection. Long text is truncated to the first 2000 lines or 50KB; the result says so when that happens. Nothing changes; it only reads.\\nExamples:\\nRead the whole document:\\n{}\\nResolve \\\"this part\\\":\\n{\\\"scope\\\":\\\"selection\\\"}\\nwrite_script: Write prose at the cursor, over the selection or at document end. The user asks you to write, rewrite, tighten or extend script text. Never write a diff, a summary of the change, or a plan to write later. Not for shot prompts (draft_shots). Read the selection first (read_script) unless the user told you exactly what to replace. content is the exact text; where is cursor, selection or end. The change lands in the project as a reversible local edit (in step-by-step approval mode the user confirms it first; otherwise it applies right away). This local edit grants no new spending permission; use the tool result for any generation status.\\nExample:\\nAppend a closing line:\\n{\\\"content\\\":\\\"The rain had not stopped for three days.\\\",\\\"where\\\":\\\"end\\\"}\\n\\nGuidelines:\\n- Read before you write: use only IDs read in this conversation.\\n- Write finished prose. Never send a diff, summary or plan.\\n\\n不向用户展示内部 id，用标题指代；后续编辑先读取当前对象获取引用。\\nAgent 不接收全局金额预算，文稿中的金额不是系统上限或付费授权。费用只引用报价卡/目录单价，答不出就说提交时会显示报价。\\n回答长度随问题：只读/收尾类 ≤3 行；不复述清单。\\n\"},{\"role\":\"user\",\"content\":[{\"type\":\"input_text\",\"text\":\"Read the script, then summarise it.\"}]},{\"type\":\"function_call\",\"id\":\"fc_call_parity_1\",\"call_id\":\"call_parity_1\",\"name\":\"read_script\",\"status\":\"completed\",\"arguments\":\"{\\\"scope\\\":\\\"full\\\"}\"},{\"type\":\"function_call_output\",\"call_id\":\"call_parity_1\",\"output\":\"The opening scene.\"}],\"stream\":true,\"prompt_cache_key\":\"{{uuid-1}}:main\",\"store\":false,\"tools\":[{\"type\":\"function\",\"name\":\"read_script\",\"description\":\"Read the full creation document or the user's current selection as plain text.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"scope\":{\"type\":\"string\",\"enum\":[\"full\",\"selection\"],\"description\":\"full (default) reads the whole document; selection reads only what the user selected.\"}},\"additionalProperties\":false}},{\"type\":\"function\",\"name\":\"write_script\",\"description\":\"Write prose at the cursor, over the selection or at document end.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"content\":{\"type\":\"string\",\"pattern\":\"[\\\\s\\\\S]\",\"description\":\"Exact prose or Markdown. No diffs or summaries.\"},\"where\":{\"type\":\"string\",\"enum\":[\"cursor\",\"selection\",\"end\"],\"description\":\"cursor inserts, selection replaces, end appends.\"}},\"required\":[\"content\",\"where\"],\"additionalProperties\":false}}],\"reasoning\":{\"effort\":\"medium\",\"summary\":\"auto\"},\"include\":[\"reasoning.encrypted_content\"]}",
+  "6180cd55a478": "{\"model\":\"{{model}}\",\"input\":[{\"role\":\"developer\",\"content\":\"NOMI_PARITY_SYSTEM\\n\\nAvailable tools:\\n- read_script: Read the full creation document or the user's current selection as plain text.\\n- write_script: Write prose at the cursor, over the selection or at document end.\\n\\nTool usage:\\nread_script: Read the full creation document or the user's current selection as plain text. Before editing the script, when splitting it into shots, and when the user is on the creation page and says \\\"this\\\" or \\\"here\\\" about the script (use scope selection — selection exists only there; on other pages those words mean what is selected on that page). Not for shots or canvas content (look_at_canvas). An empty selection means ask, not guess. scope is full (default) or selection. Long text is truncated to the first 2000 lines or 50KB; the result says so when that happens. Nothing changes; it only reads.\\nExamples:\\nRead the whole document:\\n{}\\nResolve \\\"this part\\\":\\n{\\\"scope\\\":\\\"selection\\\"}\\nwrite_script: Write prose at the cursor, over the selection or at document end. The user asks you to write, rewrite, tighten or extend script text. Never write a diff, a summary of the change, or a plan to write later. Not for shot prompts (draft_shots). Read the selection first (read_script) unless the user told you exactly what to replace. content is the exact text; where is cursor, selection or end. The change lands in the project as a reversible local edit (it applies right away). This local edit grants no new spending permission; use the tool result for any generation status.\\nExample:\\nAppend a closing line:\\n{\\\"content\\\":\\\"The rain had not stopped for three days.\\\",\\\"where\\\":\\\"end\\\"}\\n\\nGuidelines:\\n- Read before you write: use only IDs read in this conversation.\\n- Write finished prose. Never send a diff, summary or plan.\\n\\n不向用户展示内部 id，用标题指代；后续编辑先读取当前对象获取引用。\\nAgent 不接收全局金额预算，文稿中的金额不是系统上限或付费授权。费用只引用报价卡/目录单价，答不出就说提交时会显示报价。\\n回答长度随问题：只读/收尾类 ≤3 行；不复述清单。\\n\"},{\"role\":\"user\",\"content\":[{\"type\":\"input_text\",\"text\":\"Read the script, then summarise it.\"}]}],\"stream\":true,\"prompt_cache_key\":\"{{uuid-1}}:main\",\"store\":false,\"tools\":[{\"type\":\"function\",\"name\":\"read_script\",\"description\":\"Read the full creation document or the user's current selection as plain text.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"scope\":{\"type\":\"string\",\"enum\":[\"full\",\"selection\"],\"description\":\"full (default) reads the whole document; selection reads only what the user selected.\"}},\"additionalProperties\":false}},{\"type\":\"function\",\"name\":\"write_script\",\"description\":\"Write prose at the cursor, over the selection or at document end.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"content\":{\"type\":\"string\",\"pattern\":\"[\\\\s\\\\S]\",\"description\":\"Exact prose or Markdown. No diffs or summaries.\"},\"where\":{\"type\":\"string\",\"enum\":[\"cursor\",\"selection\",\"end\"],\"description\":\"cursor inserts, selection replaces, end appends.\"}},\"required\":[\"content\",\"where\"],\"additionalProperties\":false}}],\"reasoning\":{\"effort\":\"medium\",\"summary\":\"auto\"},\"include\":[\"reasoning.encrypted_content\"]}",
+  "527661c638c4": "{\"model\":\"{{model}}\",\"input\":[{\"role\":\"developer\",\"content\":\"NOMI_PARITY_SYSTEM\\n\\nAvailable tools:\\n- read_script: Read the full creation document or the user's current selection as plain text.\\n- write_script: Write prose at the cursor, over the selection or at document end.\\n\\nTool usage:\\nread_script: Read the full creation document or the user's current selection as plain text. Before editing the script, when splitting it into shots, and when the user is on the creation page and says \\\"this\\\" or \\\"here\\\" about the script (use scope selection — selection exists only there; on other pages those words mean what is selected on that page). Not for shots or canvas content (look_at_canvas). An empty selection means ask, not guess. scope is full (default) or selection. Long text is truncated to the first 2000 lines or 50KB; the result says so when that happens. Nothing changes; it only reads.\\nExamples:\\nRead the whole document:\\n{}\\nResolve \\\"this part\\\":\\n{\\\"scope\\\":\\\"selection\\\"}\\nwrite_script: Write prose at the cursor, over the selection or at document end. The user asks you to write, rewrite, tighten or extend script text. Never write a diff, a summary of the change, or a plan to write later. Not for shot prompts (draft_shots). Read the selection first (read_script) unless the user told you exactly what to replace. content is the exact text; where is cursor, selection or end. The change lands in the project as a reversible local edit (it applies right away). This local edit grants no new spending permission; use the tool result for any generation status.\\nExample:\\nAppend a closing line:\\n{\\\"content\\\":\\\"The rain had not stopped for three days.\\\",\\\"where\\\":\\\"end\\\"}\\n\\nGuidelines:\\n- Read before you write: use only IDs read in this conversation.\\n- Write finished prose. Never send a diff, summary or plan.\\n\\n不向用户展示内部 id，用标题指代；后续编辑先读取当前对象获取引用。\\nAgent 不接收全局金额预算，文稿中的金额不是系统上限或付费授权。费用只引用报价卡/目录单价，答不出就说提交时会显示报价。\\n回答长度随问题：只读/收尾类 ≤3 行；不复述清单。\\n\"},{\"role\":\"user\",\"content\":[{\"type\":\"input_text\",\"text\":\"Read the script, then summarise it.\"}]},{\"type\":\"function_call\",\"id\":\"fc_call_parity_1\",\"call_id\":\"call_parity_1\",\"name\":\"read_script\",\"status\":\"completed\",\"arguments\":\"{\\\"scope\\\":\\\"full\\\"}\"},{\"type\":\"function_call_output\",\"call_id\":\"call_parity_1\",\"output\":\"The opening scene.\"}],\"stream\":true,\"prompt_cache_key\":\"{{uuid-1}}:main\",\"store\":false,\"tools\":[{\"type\":\"function\",\"name\":\"read_script\",\"description\":\"Read the full creation document or the user's current selection as plain text.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"scope\":{\"type\":\"string\",\"enum\":[\"full\",\"selection\"],\"description\":\"full (default) reads the whole document; selection reads only what the user selected.\"}},\"additionalProperties\":false}},{\"type\":\"function\",\"name\":\"write_script\",\"description\":\"Write prose at the cursor, over the selection or at document end.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"content\":{\"type\":\"string\",\"pattern\":\"[\\\\s\\\\S]\",\"description\":\"Exact prose or Markdown. No diffs or summaries.\"},\"where\":{\"type\":\"string\",\"enum\":[\"cursor\",\"selection\",\"end\"],\"description\":\"cursor inserts, selection replaces, end appends.\"}},\"required\":[\"content\",\"where\"],\"additionalProperties\":false}}],\"reasoning\":{\"effort\":\"medium\",\"summary\":\"auto\"},\"include\":[\"reasoning.encrypted_content\"]}",
   "5e7f86ab6dd0": "{\"model\":\"{{model}}\",\"input\":[{\"role\":\"user\",\"content\":[{\"type\":\"input_text\",\"text\":\"Describe these frames.\"},{\"type\":\"input_image\",\"detail\":\"auto\",\"image_url\":\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==\"},{\"type\":\"input_image\",\"detail\":\"auto\",\"image_url\":\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==\"},{\"type\":\"input_image\",\"detail\":\"auto\",\"image_url\":\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==\"}]}],\"stream\":true,\"store\":false,\"temperature\":0.2,\"max_output_tokens\":1200}",
   "8b335e83c61d": "{\"model\":\"{{model}}\",\"input\":[{\"role\":\"user\",\"content\":[{\"type\":\"input_text\",\"text\":\"Describe these frames.\"},{\"type\":\"input_image\",\"detail\":\"auto\",\"image_url\":\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==\"},{\"type\":\"input_image\",\"detail\":\"auto\",\"image_url\":\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==\"},{\"type\":\"input_image\",\"detail\":\"auto\",\"image_url\":\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==\"}]}],\"stream\":true,\"store\":false,\"temperature\":0.35,\"max_output_tokens\":1600}",
   "74dca6593d13": "{\"model\":\"{{model}}\",\"input\":[{\"role\":\"system\",\"content\":\"NOMI_PARITY_SYSTEM\"},{\"role\":\"user\",\"content\":[{\"type\":\"input_text\",\"text\":\"Summarise the attached brief.\\n\\n（注：1 个 PDF 未发送——当前模型不支持 PDF 输入。可换 Claude / GPT-4o / Gemini 等模型。）\"}]}],\"stream\":true,\"store\":false}",
-  "3a300153d09f": "{\"model\":\"{{model}}\",\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Read the script, then summarise it.\",\"cache_control\":{\"type\":\"ephemeral\"}}]}],\"stream\":true,\"system\":[{\"type\":\"text\",\"text\":\"NOMI_PARITY_SYSTEM\\n\\nAvailable tools:\\n- read_script: Read the full creation document or the user's current selection as plain text.\\n- write_script: Write prose at the cursor, over the selection or at document end.\\n\\nTool usage:\\nread_script: Read the full creation document or the user's current selection as plain text. Before editing the script, when splitting it into shots, and when the user is on the creation page and says \\\"this\\\" or \\\"here\\\" about the script (use scope selection — selection exists only there; on other pages those words mean what is selected on that page). Not for shots or canvas content (look_at_canvas). An empty selection means ask, not guess. scope is full (default) or selection. Long text is truncated to the first 2000 lines or 50KB; the result says so when that happens. Nothing changes; it only reads.\\nExamples:\\nRead the whole document:\\n{}\\nResolve \\\"this part\\\":\\n{\\\"scope\\\":\\\"selection\\\"}\\nwrite_script: Write prose at the cursor, over the selection or at document end. The user asks you to write, rewrite, tighten or extend script text. Never write a diff, a summary of the change, or a plan to write later. Not for shot prompts (draft_shots). Read the selection first (read_script) unless the user told you exactly what to replace. content is the exact text; where is cursor, selection or end. The change lands in the project as a reversible local edit (in step-by-step approval mode the user confirms it first; otherwise it applies right away). This local edit grants no new spending permission; use the tool result for any generation status.\\nExample:\\nAppend a closing line:\\n{\\\"content\\\":\\\"The rain had not stopped for three days.\\\",\\\"where\\\":\\\"end\\\"}\\n\\nGuidelines:\\n- Read before you write: use only IDs read in this conversation.\\n- Write finished prose. Never send a diff, summary or plan.\\n\\n不向用户展示内部 id，用标题指代；后续编辑先读取当前对象获取引用。\\nAgent 不接收全局金额预算，文稿中的金额不是系统上限或付费授权。费用只引用报价卡/目录单价，答不出就说提交时会显示报价。\\n回答长度随问题：只读/收尾类 ≤3 行；不复述清单。\\n\",\"cache_control\":{\"type\":\"ephemeral\"}}],\"tools\":[{\"name\":\"read_script\",\"description\":\"Read the full creation document or the user's current selection as plain text.\",\"eager_input_streaming\":true,\"input_schema\":{\"type\":\"object\",\"properties\":{\"scope\":{\"type\":\"string\",\"enum\":[\"full\",\"selection\"],\"description\":\"full (default) reads the whole document; selection reads only what the user selected.\"}},\"required\":[],\"additionalProperties\":false}},{\"name\":\"write_script\",\"description\":\"Write prose at the cursor, over the selection or at document end.\",\"eager_input_streaming\":true,\"input_schema\":{\"type\":\"object\",\"properties\":{\"content\":{\"type\":\"string\",\"pattern\":\"[\\\\s\\\\S]\",\"description\":\"Exact prose or Markdown. No diffs or summaries.\"},\"where\":{\"type\":\"string\",\"enum\":[\"cursor\",\"selection\",\"end\"],\"description\":\"cursor inserts, selection replaces, end appends.\"}},\"required\":[\"content\",\"where\"],\"additionalProperties\":false},\"cache_control\":{\"type\":\"ephemeral\"}}],\"max_tokens\":4096}",
-  "0b2fb16027aa": "{\"model\":\"{{model}}\",\"messages\":[{\"role\":\"user\",\"content\":\"Read the script, then summarise it.\"},{\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"call_parity_1\",\"name\":\"read_script\",\"input\":{\"scope\":\"full\"}}]},{\"role\":\"user\",\"content\":[{\"type\":\"tool_result\",\"tool_use_id\":\"call_parity_1\",\"content\":\"The opening scene.\",\"is_error\":false,\"cache_control\":{\"type\":\"ephemeral\"}}]}],\"stream\":true,\"system\":[{\"type\":\"text\",\"text\":\"NOMI_PARITY_SYSTEM\\n\\nAvailable tools:\\n- read_script: Read the full creation document or the user's current selection as plain text.\\n- write_script: Write prose at the cursor, over the selection or at document end.\\n\\nTool usage:\\nread_script: Read the full creation document or the user's current selection as plain text. Before editing the script, when splitting it into shots, and when the user is on the creation page and says \\\"this\\\" or \\\"here\\\" about the script (use scope selection — selection exists only there; on other pages those words mean what is selected on that page). Not for shots or canvas content (look_at_canvas). An empty selection means ask, not guess. scope is full (default) or selection. Long text is truncated to the first 2000 lines or 50KB; the result says so when that happens. Nothing changes; it only reads.\\nExamples:\\nRead the whole document:\\n{}\\nResolve \\\"this part\\\":\\n{\\\"scope\\\":\\\"selection\\\"}\\nwrite_script: Write prose at the cursor, over the selection or at document end. The user asks you to write, rewrite, tighten or extend script text. Never write a diff, a summary of the change, or a plan to write later. Not for shot prompts (draft_shots). Read the selection first (read_script) unless the user told you exactly what to replace. content is the exact text; where is cursor, selection or end. The change lands in the project as a reversible local edit (in step-by-step approval mode the user confirms it first; otherwise it applies right away). This local edit grants no new spending permission; use the tool result for any generation status.\\nExample:\\nAppend a closing line:\\n{\\\"content\\\":\\\"The rain had not stopped for three days.\\\",\\\"where\\\":\\\"end\\\"}\\n\\nGuidelines:\\n- Read before you write: use only IDs read in this conversation.\\n- Write finished prose. Never send a diff, summary or plan.\\n\\n不向用户展示内部 id，用标题指代；后续编辑先读取当前对象获取引用。\\nAgent 不接收全局金额预算，文稿中的金额不是系统上限或付费授权。费用只引用报价卡/目录单价，答不出就说提交时会显示报价。\\n回答长度随问题：只读/收尾类 ≤3 行；不复述清单。\\n\",\"cache_control\":{\"type\":\"ephemeral\"}}],\"tools\":[{\"name\":\"read_script\",\"description\":\"Read the full creation document or the user's current selection as plain text.\",\"eager_input_streaming\":true,\"input_schema\":{\"type\":\"object\",\"properties\":{\"scope\":{\"type\":\"string\",\"enum\":[\"full\",\"selection\"],\"description\":\"full (default) reads the whole document; selection reads only what the user selected.\"}},\"required\":[],\"additionalProperties\":false}},{\"name\":\"write_script\",\"description\":\"Write prose at the cursor, over the selection or at document end.\",\"eager_input_streaming\":true,\"input_schema\":{\"type\":\"object\",\"properties\":{\"content\":{\"type\":\"string\",\"pattern\":\"[\\\\s\\\\S]\",\"description\":\"Exact prose or Markdown. No diffs or summaries.\"},\"where\":{\"type\":\"string\",\"enum\":[\"cursor\",\"selection\",\"end\"],\"description\":\"cursor inserts, selection replaces, end appends.\"}},\"required\":[\"content\",\"where\"],\"additionalProperties\":false},\"cache_control\":{\"type\":\"ephemeral\"}}],\"max_tokens\":4096}",
+  "3b781393744f": "{\"model\":\"{{model}}\",\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Read the script, then summarise it.\",\"cache_control\":{\"type\":\"ephemeral\"}}]}],\"stream\":true,\"system\":[{\"type\":\"text\",\"text\":\"NOMI_PARITY_SYSTEM\\n\\nAvailable tools:\\n- read_script: Read the full creation document or the user's current selection as plain text.\\n- write_script: Write prose at the cursor, over the selection or at document end.\\n\\nTool usage:\\nread_script: Read the full creation document or the user's current selection as plain text. Before editing the script, when splitting it into shots, and when the user is on the creation page and says \\\"this\\\" or \\\"here\\\" about the script (use scope selection — selection exists only there; on other pages those words mean what is selected on that page). Not for shots or canvas content (look_at_canvas). An empty selection means ask, not guess. scope is full (default) or selection. Long text is truncated to the first 2000 lines or 50KB; the result says so when that happens. Nothing changes; it only reads.\\nExamples:\\nRead the whole document:\\n{}\\nResolve \\\"this part\\\":\\n{\\\"scope\\\":\\\"selection\\\"}\\nwrite_script: Write prose at the cursor, over the selection or at document end. The user asks you to write, rewrite, tighten or extend script text. Never write a diff, a summary of the change, or a plan to write later. Not for shot prompts (draft_shots). Read the selection first (read_script) unless the user told you exactly what to replace. content is the exact text; where is cursor, selection or end. The change lands in the project as a reversible local edit (it applies right away). This local edit grants no new spending permission; use the tool result for any generation status.\\nExample:\\nAppend a closing line:\\n{\\\"content\\\":\\\"The rain had not stopped for three days.\\\",\\\"where\\\":\\\"end\\\"}\\n\\nGuidelines:\\n- Read before you write: use only IDs read in this conversation.\\n- Write finished prose. Never send a diff, summary or plan.\\n\\n不向用户展示内部 id，用标题指代；后续编辑先读取当前对象获取引用。\\nAgent 不接收全局金额预算，文稿中的金额不是系统上限或付费授权。费用只引用报价卡/目录单价，答不出就说提交时会显示报价。\\n回答长度随问题：只读/收尾类 ≤3 行；不复述清单。\\n\",\"cache_control\":{\"type\":\"ephemeral\"}}],\"tools\":[{\"name\":\"read_script\",\"description\":\"Read the full creation document or the user's current selection as plain text.\",\"eager_input_streaming\":true,\"input_schema\":{\"type\":\"object\",\"properties\":{\"scope\":{\"type\":\"string\",\"enum\":[\"full\",\"selection\"],\"description\":\"full (default) reads the whole document; selection reads only what the user selected.\"}},\"required\":[],\"additionalProperties\":false}},{\"name\":\"write_script\",\"description\":\"Write prose at the cursor, over the selection or at document end.\",\"eager_input_streaming\":true,\"input_schema\":{\"type\":\"object\",\"properties\":{\"content\":{\"type\":\"string\",\"pattern\":\"[\\\\s\\\\S]\",\"description\":\"Exact prose or Markdown. No diffs or summaries.\"},\"where\":{\"type\":\"string\",\"enum\":[\"cursor\",\"selection\",\"end\"],\"description\":\"cursor inserts, selection replaces, end appends.\"}},\"required\":[\"content\",\"where\"],\"additionalProperties\":false},\"cache_control\":{\"type\":\"ephemeral\"}}],\"max_tokens\":4096}",
+  "c46785f9a126": "{\"model\":\"{{model}}\",\"messages\":[{\"role\":\"user\",\"content\":\"Read the script, then summarise it.\"},{\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"call_parity_1\",\"name\":\"read_script\",\"input\":{\"scope\":\"full\"}}]},{\"role\":\"user\",\"content\":[{\"type\":\"tool_result\",\"tool_use_id\":\"call_parity_1\",\"content\":\"The opening scene.\",\"is_error\":false,\"cache_control\":{\"type\":\"ephemeral\"}}]}],\"stream\":true,\"system\":[{\"type\":\"text\",\"text\":\"NOMI_PARITY_SYSTEM\\n\\nAvailable tools:\\n- read_script: Read the full creation document or the user's current selection as plain text.\\n- write_script: Write prose at the cursor, over the selection or at document end.\\n\\nTool usage:\\nread_script: Read the full creation document or the user's current selection as plain text. Before editing the script, when splitting it into shots, and when the user is on the creation page and says \\\"this\\\" or \\\"here\\\" about the script (use scope selection — selection exists only there; on other pages those words mean what is selected on that page). Not for shots or canvas content (look_at_canvas). An empty selection means ask, not guess. scope is full (default) or selection. Long text is truncated to the first 2000 lines or 50KB; the result says so when that happens. Nothing changes; it only reads.\\nExamples:\\nRead the whole document:\\n{}\\nResolve \\\"this part\\\":\\n{\\\"scope\\\":\\\"selection\\\"}\\nwrite_script: Write prose at the cursor, over the selection or at document end. The user asks you to write, rewrite, tighten or extend script text. Never write a diff, a summary of the change, or a plan to write later. Not for shot prompts (draft_shots). Read the selection first (read_script) unless the user told you exactly what to replace. content is the exact text; where is cursor, selection or end. The change lands in the project as a reversible local edit (it applies right away). This local edit grants no new spending permission; use the tool result for any generation status.\\nExample:\\nAppend a closing line:\\n{\\\"content\\\":\\\"The rain had not stopped for three days.\\\",\\\"where\\\":\\\"end\\\"}\\n\\nGuidelines:\\n- Read before you write: use only IDs read in this conversation.\\n- Write finished prose. Never send a diff, summary or plan.\\n\\n不向用户展示内部 id，用标题指代；后续编辑先读取当前对象获取引用。\\nAgent 不接收全局金额预算，文稿中的金额不是系统上限或付费授权。费用只引用报价卡/目录单价，答不出就说提交时会显示报价。\\n回答长度随问题：只读/收尾类 ≤3 行；不复述清单。\\n\",\"cache_control\":{\"type\":\"ephemeral\"}}],\"tools\":[{\"name\":\"read_script\",\"description\":\"Read the full creation document or the user's current selection as plain text.\",\"eager_input_streaming\":true,\"input_schema\":{\"type\":\"object\",\"properties\":{\"scope\":{\"type\":\"string\",\"enum\":[\"full\",\"selection\"],\"description\":\"full (default) reads the whole document; selection reads only what the user selected.\"}},\"required\":[],\"additionalProperties\":false}},{\"name\":\"write_script\",\"description\":\"Write prose at the cursor, over the selection or at document end.\",\"eager_input_streaming\":true,\"input_schema\":{\"type\":\"object\",\"properties\":{\"content\":{\"type\":\"string\",\"pattern\":\"[\\\\s\\\\S]\",\"description\":\"Exact prose or Markdown. No diffs or summaries.\"},\"where\":{\"type\":\"string\",\"enum\":[\"cursor\",\"selection\",\"end\"],\"description\":\"cursor inserts, selection replaces, end appends.\"}},\"required\":[\"content\",\"where\"],\"additionalProperties\":false},\"cache_control\":{\"type\":\"ephemeral\"}}],\"max_tokens\":4096}",
   "19d5eaafad45": "{\"model\":\"{{model}}\",\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Describe these frames.\"},{\"type\":\"image\",\"source\":{\"type\":\"base64\",\"media_type\":\"image/png\",\"data\":\"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==\"}},{\"type\":\"image\",\"source\":{\"type\":\"base64\",\"media_type\":\"image/png\",\"data\":\"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==\"}},{\"type\":\"image\",\"source\":{\"type\":\"base64\",\"media_type\":\"image/png\",\"data\":\"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==\"},\"cache_control\":{\"type\":\"ephemeral\"}}]}],\"stream\":true,\"temperature\":0.2,\"max_tokens\":1200}",
   "a6b190a04848": "{\"model\":\"{{model}}\",\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Describe these frames.\"},{\"type\":\"image\",\"source\":{\"type\":\"base64\",\"media_type\":\"image/png\",\"data\":\"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==\"}},{\"type\":\"image\",\"source\":{\"type\":\"base64\",\"media_type\":\"image/png\",\"data\":\"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==\"}},{\"type\":\"image\",\"source\":{\"type\":\"base64\",\"media_type\":\"image/png\",\"data\":\"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==\"},\"cache_control\":{\"type\":\"ephemeral\"}}]}],\"stream\":true,\"temperature\":0.35,\"max_tokens\":1600}",
   "76861c04e18c": "{\"model\":\"{{model}}\",\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Summarise the attached brief.\"},{\"type\":\"document\",\"source\":{\"type\":\"base64\",\"media_type\":\"application/pdf\",\"data\":\"JVBERi0xLjQKMSAwIG9iajw8L1R5cGUvQ2F0YWxvZz4+ZW5kb2JqCnRyYWlsZXI8PC9Sb290IDEgMCBSPj4KJSVFT0YK\"}}]}],\"stream\":true,\"system\":[{\"type\":\"text\",\"text\":\"NOMI_PARITY_SYSTEM\",\"cache_control\":{\"type\":\"ephemeral\"}}],\"max_tokens\":4096}",
   "777848610166": "{\"model\":\"{{model}}\",\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Summarise the attached brief.\\n\\n（注：1 个 PDF 未发送——当前模型不支持 PDF 输入。可换 Claude / GPT-4o / Gemini 等模型。）\",\"cache_control\":{\"type\":\"ephemeral\"}}]}],\"stream\":true,\"system\":[{\"type\":\"text\",\"text\":\"NOMI_PARITY_SYSTEM\",\"cache_control\":{\"type\":\"ephemeral\"}}],\"max_tokens\":4096}",
-  "f0241232d127": "{\"model\":\"{{model}}\",\"messages\":[{\"role\":\"system\",\"content\":\"NOMI_PARITY_SYSTEM\\n\\nAvailable tools:\\n- read_script: Read the full creation document or the user's current selection as plain text.\\n- write_script: Write prose at the cursor, over the selection or at document end.\\n\\nTool usage:\\nread_script: Read the full creation document or the user's current selection as plain text. Before editing the script, when splitting it into shots, and when the user is on the creation page and says \\\"this\\\" or \\\"here\\\" about the script (use scope selection — selection exists only there; on other pages those words mean what is selected on that page). Not for shots or canvas content (look_at_canvas). An empty selection means ask, not guess. scope is full (default) or selection. Long text is truncated to the first 2000 lines or 50KB; the result says so when that happens. Nothing changes; it only reads.\\nExamples:\\nRead the whole document:\\n{}\\nResolve \\\"this part\\\":\\n{\\\"scope\\\":\\\"selection\\\"}\\nwrite_script: Write prose at the cursor, over the selection or at document end. The user asks you to write, rewrite, tighten or extend script text. Never write a diff, a summary of the change, or a plan to write later. Not for shot prompts (draft_shots). Read the selection first (read_script) unless the user told you exactly what to replace. content is the exact text; where is cursor, selection or end. The change lands in the project as a reversible local edit (in step-by-step approval mode the user confirms it first; otherwise it applies right away). This local edit grants no new spending permission; use the tool result for any generation status.\\nExample:\\nAppend a closing line:\\n{\\\"content\\\":\\\"The rain had not stopped for three days.\\\",\\\"where\\\":\\\"end\\\"}\\n\\nGuidelines:\\n- Read before you write: use only IDs read in this conversation.\\n- Write finished prose. Never send a diff, summary or plan.\\n\\n不向用户展示内部 id，用标题指代；后续编辑先读取当前对象获取引用。\\nAgent 不接收全局金额预算，文稿中的金额不是系统上限或付费授权。费用只引用报价卡/目录单价，答不出就说提交时会显示报价。\\n回答长度随问题：只读/收尾类 ≤3 行；不复述清单。\\n\"},{\"role\":\"user\",\"content\":\"Read the script, then summarise it.\"}],\"stream\":true,\"stream_options\":{\"include_usage\":true},\"store\":false,\"tools\":[{\"type\":\"function\",\"function\":{\"name\":\"read_script\",\"description\":\"Read the full creation document or the user's current selection as plain text.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"scope\":{\"type\":\"string\",\"enum\":[\"full\",\"selection\"],\"description\":\"full (default) reads the whole document; selection reads only what the user selected.\"}},\"additionalProperties\":false}}},{\"type\":\"function\",\"function\":{\"name\":\"write_script\",\"description\":\"Write prose at the cursor, over the selection or at document end.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"content\":{\"type\":\"string\",\"pattern\":\"[\\\\s\\\\S]\",\"description\":\"Exact prose or Markdown. No diffs or summaries.\"},\"where\":{\"type\":\"string\",\"enum\":[\"cursor\",\"selection\",\"end\"],\"description\":\"cursor inserts, selection replaces, end appends.\"}},\"required\":[\"content\",\"where\"],\"additionalProperties\":false}}}],\"temperature\":1,\"enable_thinking\":false}",
-  "b8b1a9f114bc": "{\"model\":\"{{model}}\",\"messages\":[{\"role\":\"system\",\"content\":\"NOMI_PARITY_SYSTEM\\n\\nAvailable tools:\\n- read_script: Read the full creation document or the user's current selection as plain text.\\n- write_script: Write prose at the cursor, over the selection or at document end.\\n\\nTool usage:\\nread_script: Read the full creation document or the user's current selection as plain text. Before editing the script, when splitting it into shots, and when the user is on the creation page and says \\\"this\\\" or \\\"here\\\" about the script (use scope selection — selection exists only there; on other pages those words mean what is selected on that page). Not for shots or canvas content (look_at_canvas). An empty selection means ask, not guess. scope is full (default) or selection. Long text is truncated to the first 2000 lines or 50KB; the result says so when that happens. Nothing changes; it only reads.\\nExamples:\\nRead the whole document:\\n{}\\nResolve \\\"this part\\\":\\n{\\\"scope\\\":\\\"selection\\\"}\\nwrite_script: Write prose at the cursor, over the selection or at document end. The user asks you to write, rewrite, tighten or extend script text. Never write a diff, a summary of the change, or a plan to write later. Not for shot prompts (draft_shots). Read the selection first (read_script) unless the user told you exactly what to replace. content is the exact text; where is cursor, selection or end. The change lands in the project as a reversible local edit (in step-by-step approval mode the user confirms it first; otherwise it applies right away). This local edit grants no new spending permission; use the tool result for any generation status.\\nExample:\\nAppend a closing line:\\n{\\\"content\\\":\\\"The rain had not stopped for three days.\\\",\\\"where\\\":\\\"end\\\"}\\n\\nGuidelines:\\n- Read before you write: use only IDs read in this conversation.\\n- Write finished prose. Never send a diff, summary or plan.\\n\\n不向用户展示内部 id，用标题指代；后续编辑先读取当前对象获取引用。\\nAgent 不接收全局金额预算，文稿中的金额不是系统上限或付费授权。费用只引用报价卡/目录单价，答不出就说提交时会显示报价。\\n回答长度随问题：只读/收尾类 ≤3 行；不复述清单。\\n\"},{\"role\":\"user\",\"content\":\"Read the script, then summarise it.\"},{\"role\":\"assistant\",\"content\":null,\"tool_calls\":[{\"id\":\"call_parity_1\",\"type\":\"function\",\"function\":{\"name\":\"read_script\",\"arguments\":\"{\\\"scope\\\":\\\"full\\\"}\"}}]},{\"role\":\"tool\",\"content\":\"The opening scene.\",\"tool_call_id\":\"call_parity_1\"}],\"stream\":true,\"stream_options\":{\"include_usage\":true},\"store\":false,\"tools\":[{\"type\":\"function\",\"function\":{\"name\":\"read_script\",\"description\":\"Read the full creation document or the user's current selection as plain text.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"scope\":{\"type\":\"string\",\"enum\":[\"full\",\"selection\"],\"description\":\"full (default) reads the whole document; selection reads only what the user selected.\"}},\"additionalProperties\":false}}},{\"type\":\"function\",\"function\":{\"name\":\"write_script\",\"description\":\"Write prose at the cursor, over the selection or at document end.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"content\":{\"type\":\"string\",\"pattern\":\"[\\\\s\\\\S]\",\"description\":\"Exact prose or Markdown. No diffs or summaries.\"},\"where\":{\"type\":\"string\",\"enum\":[\"cursor\",\"selection\",\"end\"],\"description\":\"cursor inserts, selection replaces, end appends.\"}},\"required\":[\"content\",\"where\"],\"additionalProperties\":false}}}],\"temperature\":1,\"enable_thinking\":false}",
+  "dbf3590fd892": "{\"model\":\"{{model}}\",\"messages\":[{\"role\":\"system\",\"content\":\"NOMI_PARITY_SYSTEM\\n\\nAvailable tools:\\n- read_script: Read the full creation document or the user's current selection as plain text.\\n- write_script: Write prose at the cursor, over the selection or at document end.\\n\\nTool usage:\\nread_script: Read the full creation document or the user's current selection as plain text. Before editing the script, when splitting it into shots, and when the user is on the creation page and says \\\"this\\\" or \\\"here\\\" about the script (use scope selection — selection exists only there; on other pages those words mean what is selected on that page). Not for shots or canvas content (look_at_canvas). An empty selection means ask, not guess. scope is full (default) or selection. Long text is truncated to the first 2000 lines or 50KB; the result says so when that happens. Nothing changes; it only reads.\\nExamples:\\nRead the whole document:\\n{}\\nResolve \\\"this part\\\":\\n{\\\"scope\\\":\\\"selection\\\"}\\nwrite_script: Write prose at the cursor, over the selection or at document end. The user asks you to write, rewrite, tighten or extend script text. Never write a diff, a summary of the change, or a plan to write later. Not for shot prompts (draft_shots). Read the selection first (read_script) unless the user told you exactly what to replace. content is the exact text; where is cursor, selection or end. The change lands in the project as a reversible local edit (it applies right away). This local edit grants no new spending permission; use the tool result for any generation status.\\nExample:\\nAppend a closing line:\\n{\\\"content\\\":\\\"The rain had not stopped for three days.\\\",\\\"where\\\":\\\"end\\\"}\\n\\nGuidelines:\\n- Read before you write: use only IDs read in this conversation.\\n- Write finished prose. Never send a diff, summary or plan.\\n\\n不向用户展示内部 id，用标题指代；后续编辑先读取当前对象获取引用。\\nAgent 不接收全局金额预算，文稿中的金额不是系统上限或付费授权。费用只引用报价卡/目录单价，答不出就说提交时会显示报价。\\n回答长度随问题：只读/收尾类 ≤3 行；不复述清单。\\n\"},{\"role\":\"user\",\"content\":\"Read the script, then summarise it.\"}],\"stream\":true,\"stream_options\":{\"include_usage\":true},\"store\":false,\"tools\":[{\"type\":\"function\",\"function\":{\"name\":\"read_script\",\"description\":\"Read the full creation document or the user's current selection as plain text.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"scope\":{\"type\":\"string\",\"enum\":[\"full\",\"selection\"],\"description\":\"full (default) reads the whole document; selection reads only what the user selected.\"}},\"additionalProperties\":false}}},{\"type\":\"function\",\"function\":{\"name\":\"write_script\",\"description\":\"Write prose at the cursor, over the selection or at document end.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"content\":{\"type\":\"string\",\"pattern\":\"[\\\\s\\\\S]\",\"description\":\"Exact prose or Markdown. No diffs or summaries.\"},\"where\":{\"type\":\"string\",\"enum\":[\"cursor\",\"selection\",\"end\"],\"description\":\"cursor inserts, selection replaces, end appends.\"}},\"required\":[\"content\",\"where\"],\"additionalProperties\":false}}}],\"temperature\":1,\"enable_thinking\":false}",
+  "78478965e676": "{\"model\":\"{{model}}\",\"messages\":[{\"role\":\"system\",\"content\":\"NOMI_PARITY_SYSTEM\\n\\nAvailable tools:\\n- read_script: Read the full creation document or the user's current selection as plain text.\\n- write_script: Write prose at the cursor, over the selection or at document end.\\n\\nTool usage:\\nread_script: Read the full creation document or the user's current selection as plain text. Before editing the script, when splitting it into shots, and when the user is on the creation page and says \\\"this\\\" or \\\"here\\\" about the script (use scope selection — selection exists only there; on other pages those words mean what is selected on that page). Not for shots or canvas content (look_at_canvas). An empty selection means ask, not guess. scope is full (default) or selection. Long text is truncated to the first 2000 lines or 50KB; the result says so when that happens. Nothing changes; it only reads.\\nExamples:\\nRead the whole document:\\n{}\\nResolve \\\"this part\\\":\\n{\\\"scope\\\":\\\"selection\\\"}\\nwrite_script: Write prose at the cursor, over the selection or at document end. The user asks you to write, rewrite, tighten or extend script text. Never write a diff, a summary of the change, or a plan to write later. Not for shot prompts (draft_shots). Read the selection first (read_script) unless the user told you exactly what to replace. content is the exact text; where is cursor, selection or end. The change lands in the project as a reversible local edit (it applies right away). This local edit grants no new spending permission; use the tool result for any generation status.\\nExample:\\nAppend a closing line:\\n{\\\"content\\\":\\\"The rain had not stopped for three days.\\\",\\\"where\\\":\\\"end\\\"}\\n\\nGuidelines:\\n- Read before you write: use only IDs read in this conversation.\\n- Write finished prose. Never send a diff, summary or plan.\\n\\n不向用户展示内部 id，用标题指代；后续编辑先读取当前对象获取引用。\\nAgent 不接收全局金额预算，文稿中的金额不是系统上限或付费授权。费用只引用报价卡/目录单价，答不出就说提交时会显示报价。\\n回答长度随问题：只读/收尾类 ≤3 行；不复述清单。\\n\"},{\"role\":\"user\",\"content\":\"Read the script, then summarise it.\"},{\"role\":\"assistant\",\"content\":null,\"tool_calls\":[{\"id\":\"call_parity_1\",\"type\":\"function\",\"function\":{\"name\":\"read_script\",\"arguments\":\"{\\\"scope\\\":\\\"full\\\"}\"}}]},{\"role\":\"tool\",\"content\":\"The opening scene.\",\"tool_call_id\":\"call_parity_1\"}],\"stream\":true,\"stream_options\":{\"include_usage\":true},\"store\":false,\"tools\":[{\"type\":\"function\",\"function\":{\"name\":\"read_script\",\"description\":\"Read the full creation document or the user's current selection as plain text.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"scope\":{\"type\":\"string\",\"enum\":[\"full\",\"selection\"],\"description\":\"full (default) reads the whole document; selection reads only what the user selected.\"}},\"additionalProperties\":false}}},{\"type\":\"function\",\"function\":{\"name\":\"write_script\",\"description\":\"Write prose at the cursor, over the selection or at document end.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"content\":{\"type\":\"string\",\"pattern\":\"[\\\\s\\\\S]\",\"description\":\"Exact prose or Markdown. No diffs or summaries.\"},\"where\":{\"type\":\"string\",\"enum\":[\"cursor\",\"selection\",\"end\"],\"description\":\"cursor inserts, selection replaces, end appends.\"}},\"required\":[\"content\",\"where\"],\"additionalProperties\":false}}}],\"temperature\":1,\"enable_thinking\":false}",
   "08a58e640757": "{\"model\":\"{{model}}\",\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Describe these frames.\"},{\"type\":\"image_url\",\"image_url\":{\"url\":\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==\"}},{\"type\":\"image_url\",\"image_url\":{\"url\":\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==\"}},{\"type\":\"image_url\",\"image_url\":{\"url\":\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==\"}}]}],\"stream\":true,\"stream_options\":{\"include_usage\":true},\"store\":false,\"temperature\":1,\"max_completion_tokens\":1200,\"enable_thinking\":false}",
   "5ec38a5e0673": "{\"model\":\"{{model}}\",\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Describe these frames.\"},{\"type\":\"image_url\",\"image_url\":{\"url\":\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==\"}},{\"type\":\"image_url\",\"image_url\":{\"url\":\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==\"}},{\"type\":\"image_url\",\"image_url\":{\"url\":\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==\"}}]}],\"stream\":true,\"stream_options\":{\"include_usage\":true},\"store\":false,\"temperature\":1,\"max_completion_tokens\":1600,\"enable_thinking\":false}",
   "f9dbc3f8017a": "{\"model\":\"{{model}}\",\"messages\":[{\"role\":\"system\",\"content\":\"NOMI_PARITY_SYSTEM\"},{\"role\":\"user\",\"content\":\"Summarise the attached brief.\\n\\n（注：1 个 PDF 未发送——当前模型不支持 PDF 输入。可换 Claude / GPT-4o / Gemini 等模型。）\"}],\"stream\":true,\"stream_options\":{\"include_usage\":true},\"store\":false,\"temperature\":1,\"enable_thinking\":false}",
-  "cea28947a1ac": "{\"model\":\"{{model}}\",\"messages\":[{\"role\":\"system\",\"content\":\"NOMI_PARITY_SYSTEM\\n\\nAvailable tools:\\n- read_script: Read the full creation document or the user's current selection as plain text.\\n- write_script: Write prose at the cursor, over the selection or at document end.\\n\\nTool usage:\\nread_script: Read the full creation document or the user's current selection as plain text. Before editing the script, when splitting it into shots, and when the user is on the creation page and says \\\"this\\\" or \\\"here\\\" about the script (use scope selection — selection exists only there; on other pages those words mean what is selected on that page). Not for shots or canvas content (look_at_canvas). An empty selection means ask, not guess. scope is full (default) or selection. Long text is truncated to the first 2000 lines or 50KB; the result says so when that happens. Nothing changes; it only reads.\\nExamples:\\nRead the whole document:\\n{}\\nResolve \\\"this part\\\":\\n{\\\"scope\\\":\\\"selection\\\"}\\nwrite_script: Write prose at the cursor, over the selection or at document end. The user asks you to write, rewrite, tighten or extend script text. Never write a diff, a summary of the change, or a plan to write later. Not for shot prompts (draft_shots). Read the selection first (read_script) unless the user told you exactly what to replace. content is the exact text; where is cursor, selection or end. The change lands in the project as a reversible local edit (in step-by-step approval mode the user confirms it first; otherwise it applies right away). This local edit grants no new spending permission; use the tool result for any generation status.\\nExample:\\nAppend a closing line:\\n{\\\"content\\\":\\\"The rain had not stopped for three days.\\\",\\\"where\\\":\\\"end\\\"}\\n\\nGuidelines:\\n- Read before you write: use only IDs read in this conversation.\\n- Write finished prose. Never send a diff, summary or plan.\\n\\n不向用户展示内部 id，用标题指代；后续编辑先读取当前对象获取引用。\\nAgent 不接收全局金额预算，文稿中的金额不是系统上限或付费授权。费用只引用报价卡/目录单价，答不出就说提交时会显示报价。\\n回答长度随问题：只读/收尾类 ≤3 行；不复述清单。\\n\"},{\"role\":\"user\",\"content\":\"Read the script, then summarise it.\"}],\"stream\":true,\"stream_options\":{\"include_usage\":true},\"store\":false,\"tools\":[{\"type\":\"function\",\"function\":{\"name\":\"read_script\",\"description\":\"Read the full creation document or the user's current selection as plain text.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"scope\":{\"type\":\"string\",\"enum\":[\"full\",\"selection\"],\"description\":\"full (default) reads the whole document; selection reads only what the user selected.\"}},\"additionalProperties\":false}}},{\"type\":\"function\",\"function\":{\"name\":\"write_script\",\"description\":\"Write prose at the cursor, over the selection or at document end.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"content\":{\"type\":\"string\",\"pattern\":\"[\\\\s\\\\S]\",\"description\":\"Exact prose or Markdown. No diffs or summaries.\"},\"where\":{\"type\":\"string\",\"enum\":[\"cursor\",\"selection\",\"end\"],\"description\":\"cursor inserts, selection replaces, end appends.\"}},\"required\":[\"content\",\"where\"],\"additionalProperties\":false}}}],\"temperature\":1}",
-  "b1e051924a4d": "{\"model\":\"{{model}}\",\"messages\":[{\"role\":\"system\",\"content\":\"NOMI_PARITY_SYSTEM\\n\\nAvailable tools:\\n- read_script: Read the full creation document or the user's current selection as plain text.\\n- write_script: Write prose at the cursor, over the selection or at document end.\\n\\nTool usage:\\nread_script: Read the full creation document or the user's current selection as plain text. Before editing the script, when splitting it into shots, and when the user is on the creation page and says \\\"this\\\" or \\\"here\\\" about the script (use scope selection — selection exists only there; on other pages those words mean what is selected on that page). Not for shots or canvas content (look_at_canvas). An empty selection means ask, not guess. scope is full (default) or selection. Long text is truncated to the first 2000 lines or 50KB; the result says so when that happens. Nothing changes; it only reads.\\nExamples:\\nRead the whole document:\\n{}\\nResolve \\\"this part\\\":\\n{\\\"scope\\\":\\\"selection\\\"}\\nwrite_script: Write prose at the cursor, over the selection or at document end. The user asks you to write, rewrite, tighten or extend script text. Never write a diff, a summary of the change, or a plan to write later. Not for shot prompts (draft_shots). Read the selection first (read_script) unless the user told you exactly what to replace. content is the exact text; where is cursor, selection or end. The change lands in the project as a reversible local edit (in step-by-step approval mode the user confirms it first; otherwise it applies right away). This local edit grants no new spending permission; use the tool result for any generation status.\\nExample:\\nAppend a closing line:\\n{\\\"content\\\":\\\"The rain had not stopped for three days.\\\",\\\"where\\\":\\\"end\\\"}\\n\\nGuidelines:\\n- Read before you write: use only IDs read in this conversation.\\n- Write finished prose. Never send a diff, summary or plan.\\n\\n不向用户展示内部 id，用标题指代；后续编辑先读取当前对象获取引用。\\nAgent 不接收全局金额预算，文稿中的金额不是系统上限或付费授权。费用只引用报价卡/目录单价，答不出就说提交时会显示报价。\\n回答长度随问题：只读/收尾类 ≤3 行；不复述清单。\\n\"},{\"role\":\"user\",\"content\":\"Read the script, then summarise it.\"},{\"role\":\"assistant\",\"content\":null,\"tool_calls\":[{\"id\":\"call_parity_1\",\"type\":\"function\",\"function\":{\"name\":\"read_script\",\"arguments\":\"{\\\"scope\\\":\\\"full\\\"}\"}}]},{\"role\":\"tool\",\"content\":\"The opening scene.\",\"tool_call_id\":\"call_parity_1\"}],\"stream\":true,\"stream_options\":{\"include_usage\":true},\"store\":false,\"tools\":[{\"type\":\"function\",\"function\":{\"name\":\"read_script\",\"description\":\"Read the full creation document or the user's current selection as plain text.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"scope\":{\"type\":\"string\",\"enum\":[\"full\",\"selection\"],\"description\":\"full (default) reads the whole document; selection reads only what the user selected.\"}},\"additionalProperties\":false}}},{\"type\":\"function\",\"function\":{\"name\":\"write_script\",\"description\":\"Write prose at the cursor, over the selection or at document end.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"content\":{\"type\":\"string\",\"pattern\":\"[\\\\s\\\\S]\",\"description\":\"Exact prose or Markdown. No diffs or summaries.\"},\"where\":{\"type\":\"string\",\"enum\":[\"cursor\",\"selection\",\"end\"],\"description\":\"cursor inserts, selection replaces, end appends.\"}},\"required\":[\"content\",\"where\"],\"additionalProperties\":false}}}],\"temperature\":1}",
+  "c8ebbeccd31a": "{\"model\":\"{{model}}\",\"messages\":[{\"role\":\"system\",\"content\":\"NOMI_PARITY_SYSTEM\\n\\nAvailable tools:\\n- read_script: Read the full creation document or the user's current selection as plain text.\\n- write_script: Write prose at the cursor, over the selection or at document end.\\n\\nTool usage:\\nread_script: Read the full creation document or the user's current selection as plain text. Before editing the script, when splitting it into shots, and when the user is on the creation page and says \\\"this\\\" or \\\"here\\\" about the script (use scope selection — selection exists only there; on other pages those words mean what is selected on that page). Not for shots or canvas content (look_at_canvas). An empty selection means ask, not guess. scope is full (default) or selection. Long text is truncated to the first 2000 lines or 50KB; the result says so when that happens. Nothing changes; it only reads.\\nExamples:\\nRead the whole document:\\n{}\\nResolve \\\"this part\\\":\\n{\\\"scope\\\":\\\"selection\\\"}\\nwrite_script: Write prose at the cursor, over the selection or at document end. The user asks you to write, rewrite, tighten or extend script text. Never write a diff, a summary of the change, or a plan to write later. Not for shot prompts (draft_shots). Read the selection first (read_script) unless the user told you exactly what to replace. content is the exact text; where is cursor, selection or end. The change lands in the project as a reversible local edit (it applies right away). This local edit grants no new spending permission; use the tool result for any generation status.\\nExample:\\nAppend a closing line:\\n{\\\"content\\\":\\\"The rain had not stopped for three days.\\\",\\\"where\\\":\\\"end\\\"}\\n\\nGuidelines:\\n- Read before you write: use only IDs read in this conversation.\\n- Write finished prose. Never send a diff, summary or plan.\\n\\n不向用户展示内部 id，用标题指代；后续编辑先读取当前对象获取引用。\\nAgent 不接收全局金额预算，文稿中的金额不是系统上限或付费授权。费用只引用报价卡/目录单价，答不出就说提交时会显示报价。\\n回答长度随问题：只读/收尾类 ≤3 行；不复述清单。\\n\"},{\"role\":\"user\",\"content\":\"Read the script, then summarise it.\"}],\"stream\":true,\"stream_options\":{\"include_usage\":true},\"store\":false,\"tools\":[{\"type\":\"function\",\"function\":{\"name\":\"read_script\",\"description\":\"Read the full creation document or the user's current selection as plain text.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"scope\":{\"type\":\"string\",\"enum\":[\"full\",\"selection\"],\"description\":\"full (default) reads the whole document; selection reads only what the user selected.\"}},\"additionalProperties\":false}}},{\"type\":\"function\",\"function\":{\"name\":\"write_script\",\"description\":\"Write prose at the cursor, over the selection or at document end.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"content\":{\"type\":\"string\",\"pattern\":\"[\\\\s\\\\S]\",\"description\":\"Exact prose or Markdown. No diffs or summaries.\"},\"where\":{\"type\":\"string\",\"enum\":[\"cursor\",\"selection\",\"end\"],\"description\":\"cursor inserts, selection replaces, end appends.\"}},\"required\":[\"content\",\"where\"],\"additionalProperties\":false}}}],\"temperature\":1}",
+  "4ba62e5e118e": "{\"model\":\"{{model}}\",\"messages\":[{\"role\":\"system\",\"content\":\"NOMI_PARITY_SYSTEM\\n\\nAvailable tools:\\n- read_script: Read the full creation document or the user's current selection as plain text.\\n- write_script: Write prose at the cursor, over the selection or at document end.\\n\\nTool usage:\\nread_script: Read the full creation document or the user's current selection as plain text. Before editing the script, when splitting it into shots, and when the user is on the creation page and says \\\"this\\\" or \\\"here\\\" about the script (use scope selection — selection exists only there; on other pages those words mean what is selected on that page). Not for shots or canvas content (look_at_canvas). An empty selection means ask, not guess. scope is full (default) or selection. Long text is truncated to the first 2000 lines or 50KB; the result says so when that happens. Nothing changes; it only reads.\\nExamples:\\nRead the whole document:\\n{}\\nResolve \\\"this part\\\":\\n{\\\"scope\\\":\\\"selection\\\"}\\nwrite_script: Write prose at the cursor, over the selection or at document end. The user asks you to write, rewrite, tighten or extend script text. Never write a diff, a summary of the change, or a plan to write later. Not for shot prompts (draft_shots). Read the selection first (read_script) unless the user told you exactly what to replace. content is the exact text; where is cursor, selection or end. The change lands in the project as a reversible local edit (it applies right away). This local edit grants no new spending permission; use the tool result for any generation status.\\nExample:\\nAppend a closing line:\\n{\\\"content\\\":\\\"The rain had not stopped for three days.\\\",\\\"where\\\":\\\"end\\\"}\\n\\nGuidelines:\\n- Read before you write: use only IDs read in this conversation.\\n- Write finished prose. Never send a diff, summary or plan.\\n\\n不向用户展示内部 id，用标题指代；后续编辑先读取当前对象获取引用。\\nAgent 不接收全局金额预算，文稿中的金额不是系统上限或付费授权。费用只引用报价卡/目录单价，答不出就说提交时会显示报价。\\n回答长度随问题：只读/收尾类 ≤3 行；不复述清单。\\n\"},{\"role\":\"user\",\"content\":\"Read the script, then summarise it.\"},{\"role\":\"assistant\",\"content\":null,\"tool_calls\":[{\"id\":\"call_parity_1\",\"type\":\"function\",\"function\":{\"name\":\"read_script\",\"arguments\":\"{\\\"scope\\\":\\\"full\\\"}\"}}]},{\"role\":\"tool\",\"content\":\"The opening scene.\",\"tool_call_id\":\"call_parity_1\"}],\"stream\":true,\"stream_options\":{\"include_usage\":true},\"store\":false,\"tools\":[{\"type\":\"function\",\"function\":{\"name\":\"read_script\",\"description\":\"Read the full creation document or the user's current selection as plain text.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"scope\":{\"type\":\"string\",\"enum\":[\"full\",\"selection\"],\"description\":\"full (default) reads the whole document; selection reads only what the user selected.\"}},\"additionalProperties\":false}}},{\"type\":\"function\",\"function\":{\"name\":\"write_script\",\"description\":\"Write prose at the cursor, over the selection or at document end.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"content\":{\"type\":\"string\",\"pattern\":\"[\\\\s\\\\S]\",\"description\":\"Exact prose or Markdown. No diffs or summaries.\"},\"where\":{\"type\":\"string\",\"enum\":[\"cursor\",\"selection\",\"end\"],\"description\":\"cursor inserts, selection replaces, end appends.\"}},\"required\":[\"content\",\"where\"],\"additionalProperties\":false}}}],\"temperature\":1}",
   "94f340196381": "{\"model\":\"{{model}}\",\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Describe these frames.\"},{\"type\":\"image_url\",\"image_url\":{\"url\":\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==\"}},{\"type\":\"image_url\",\"image_url\":{\"url\":\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==\"}},{\"type\":\"image_url\",\"image_url\":{\"url\":\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==\"}}]}],\"stream\":true,\"stream_options\":{\"include_usage\":true},\"store\":false,\"temperature\":1,\"max_completion_tokens\":1200}",
   "2f94881d5e17": "{\"model\":\"{{model}}\",\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Describe these frames.\"},{\"type\":\"image_url\",\"image_url\":{\"url\":\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==\"}},{\"type\":\"image_url\",\"image_url\":{\"url\":\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==\"}},{\"type\":\"image_url\",\"image_url\":{\"url\":\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==\"}}]}],\"stream\":true,\"stream_options\":{\"include_usage\":true},\"store\":false,\"temperature\":1,\"max_completion_tokens\":1600}",
   "cf724dda2fbe": "{\"model\":\"{{model}}\",\"messages\":[{\"role\":\"system\",\"content\":\"NOMI_PARITY_SYSTEM\"},{\"role\":\"user\",\"content\":\"Summarise the attached brief.\\n\\n（注：1 个 PDF 未发送——当前模型不支持 PDF 输入。可换 Claude / GPT-4o / Gemini 等模型。）\"}],\"stream\":true,\"stream_options\":{\"include_usage\":true},\"store\":false,\"temperature\":1}",
-  "3d0da47927d5": "{\"model\":\"{{model}}\",\"input\":[{\"role\":\"system\",\"content\":\"NOMI_PARITY_SYSTEM\\n\\nAvailable tools:\\n- read_script: Read the full creation document or the user's current selection as plain text.\\n- write_script: Write prose at the cursor, over the selection or at document end.\\n\\nTool usage:\\nread_script: Read the full creation document or the user's current selection as plain text. Before editing the script, when splitting it into shots, and when the user is on the creation page and says \\\"this\\\" or \\\"here\\\" about the script (use scope selection — selection exists only there; on other pages those words mean what is selected on that page). Not for shots or canvas content (look_at_canvas). An empty selection means ask, not guess. scope is full (default) or selection. Long text is truncated to the first 2000 lines or 50KB; the result says so when that happens. Nothing changes; it only reads.\\nExamples:\\nRead the whole document:\\n{}\\nResolve \\\"this part\\\":\\n{\\\"scope\\\":\\\"selection\\\"}\\nwrite_script: Write prose at the cursor, over the selection or at document end. The user asks you to write, rewrite, tighten or extend script text. Never write a diff, a summary of the change, or a plan to write later. Not for shot prompts (draft_shots). Read the selection first (read_script) unless the user told you exactly what to replace. content is the exact text; where is cursor, selection or end. The change lands in the project as a reversible local edit (in step-by-step approval mode the user confirms it first; otherwise it applies right away). This local edit grants no new spending permission; use the tool result for any generation status.\\nExample:\\nAppend a closing line:\\n{\\\"content\\\":\\\"The rain had not stopped for three days.\\\",\\\"where\\\":\\\"end\\\"}\\n\\nGuidelines:\\n- Read before you write: use only IDs read in this conversation.\\n- Write finished prose. Never send a diff, summary or plan.\\n\\n不向用户展示内部 id，用标题指代；后续编辑先读取当前对象获取引用。\\nAgent 不接收全局金额预算，文稿中的金额不是系统上限或付费授权。费用只引用报价卡/目录单价，答不出就说提交时会显示报价。\\n回答长度随问题：只读/收尾类 ≤3 行；不复述清单。\\n\"},{\"role\":\"user\",\"content\":[{\"type\":\"input_text\",\"text\":\"Read the script, then summarise it.\"}]}],\"stream\":true,\"prompt_cache_key\":\"{{uuid-1}}:main\",\"store\":false,\"tools\":[{\"type\":\"function\",\"name\":\"read_script\",\"description\":\"Read the full creation document or the user's current selection as plain text.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"scope\":{\"type\":\"string\",\"enum\":[\"full\",\"selection\"],\"description\":\"full (default) reads the whole document; selection reads only what the user selected.\"}},\"additionalProperties\":false}},{\"type\":\"function\",\"name\":\"write_script\",\"description\":\"Write prose at the cursor, over the selection or at document end.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"content\":{\"type\":\"string\",\"pattern\":\"[\\\\s\\\\S]\",\"description\":\"Exact prose or Markdown. No diffs or summaries.\"},\"where\":{\"type\":\"string\",\"enum\":[\"cursor\",\"selection\",\"end\"],\"description\":\"cursor inserts, selection replaces, end appends.\"}},\"required\":[\"content\",\"where\"],\"additionalProperties\":false}}]}",
-  "a0eda9532085": "{\"model\":\"{{model}}\",\"input\":[{\"role\":\"system\",\"content\":\"NOMI_PARITY_SYSTEM\\n\\nAvailable tools:\\n- read_script: Read the full creation document or the user's current selection as plain text.\\n- write_script: Write prose at the cursor, over the selection or at document end.\\n\\nTool usage:\\nread_script: Read the full creation document or the user's current selection as plain text. Before editing the script, when splitting it into shots, and when the user is on the creation page and says \\\"this\\\" or \\\"here\\\" about the script (use scope selection — selection exists only there; on other pages those words mean what is selected on that page). Not for shots or canvas content (look_at_canvas). An empty selection means ask, not guess. scope is full (default) or selection. Long text is truncated to the first 2000 lines or 50KB; the result says so when that happens. Nothing changes; it only reads.\\nExamples:\\nRead the whole document:\\n{}\\nResolve \\\"this part\\\":\\n{\\\"scope\\\":\\\"selection\\\"}\\nwrite_script: Write prose at the cursor, over the selection or at document end. The user asks you to write, rewrite, tighten or extend script text. Never write a diff, a summary of the change, or a plan to write later. Not for shot prompts (draft_shots). Read the selection first (read_script) unless the user told you exactly what to replace. content is the exact text; where is cursor, selection or end. The change lands in the project as a reversible local edit (in step-by-step approval mode the user confirms it first; otherwise it applies right away). This local edit grants no new spending permission; use the tool result for any generation status.\\nExample:\\nAppend a closing line:\\n{\\\"content\\\":\\\"The rain had not stopped for three days.\\\",\\\"where\\\":\\\"end\\\"}\\n\\nGuidelines:\\n- Read before you write: use only IDs read in this conversation.\\n- Write finished prose. Never send a diff, summary or plan.\\n\\n不向用户展示内部 id，用标题指代；后续编辑先读取当前对象获取引用。\\nAgent 不接收全局金额预算，文稿中的金额不是系统上限或付费授权。费用只引用报价卡/目录单价，答不出就说提交时会显示报价。\\n回答长度随问题：只读/收尾类 ≤3 行；不复述清单。\\n\"},{\"role\":\"user\",\"content\":[{\"type\":\"input_text\",\"text\":\"Read the script, then summarise it.\"}]},{\"type\":\"function_call\",\"id\":\"fc_call_parity_1\",\"call_id\":\"call_parity_1\",\"name\":\"read_script\",\"status\":\"completed\",\"arguments\":\"{\\\"scope\\\":\\\"full\\\"}\"},{\"type\":\"function_call_output\",\"call_id\":\"call_parity_1\",\"output\":\"The opening scene.\"}],\"stream\":true,\"prompt_cache_key\":\"{{uuid-1}}:main\",\"store\":false,\"tools\":[{\"type\":\"function\",\"name\":\"read_script\",\"description\":\"Read the full creation document or the user's current selection as plain text.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"scope\":{\"type\":\"string\",\"enum\":[\"full\",\"selection\"],\"description\":\"full (default) reads the whole document; selection reads only what the user selected.\"}},\"additionalProperties\":false}},{\"type\":\"function\",\"name\":\"write_script\",\"description\":\"Write prose at the cursor, over the selection or at document end.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"content\":{\"type\":\"string\",\"pattern\":\"[\\\\s\\\\S]\",\"description\":\"Exact prose or Markdown. No diffs or summaries.\"},\"where\":{\"type\":\"string\",\"enum\":[\"cursor\",\"selection\",\"end\"],\"description\":\"cursor inserts, selection replaces, end appends.\"}},\"required\":[\"content\",\"where\"],\"additionalProperties\":false}}]}",
+  "4ba3a456f820": "{\"model\":\"{{model}}\",\"input\":[{\"role\":\"system\",\"content\":\"NOMI_PARITY_SYSTEM\\n\\nAvailable tools:\\n- read_script: Read the full creation document or the user's current selection as plain text.\\n- write_script: Write prose at the cursor, over the selection or at document end.\\n\\nTool usage:\\nread_script: Read the full creation document or the user's current selection as plain text. Before editing the script, when splitting it into shots, and when the user is on the creation page and says \\\"this\\\" or \\\"here\\\" about the script (use scope selection — selection exists only there; on other pages those words mean what is selected on that page). Not for shots or canvas content (look_at_canvas). An empty selection means ask, not guess. scope is full (default) or selection. Long text is truncated to the first 2000 lines or 50KB; the result says so when that happens. Nothing changes; it only reads.\\nExamples:\\nRead the whole document:\\n{}\\nResolve \\\"this part\\\":\\n{\\\"scope\\\":\\\"selection\\\"}\\nwrite_script: Write prose at the cursor, over the selection or at document end. The user asks you to write, rewrite, tighten or extend script text. Never write a diff, a summary of the change, or a plan to write later. Not for shot prompts (draft_shots). Read the selection first (read_script) unless the user told you exactly what to replace. content is the exact text; where is cursor, selection or end. The change lands in the project as a reversible local edit (it applies right away). This local edit grants no new spending permission; use the tool result for any generation status.\\nExample:\\nAppend a closing line:\\n{\\\"content\\\":\\\"The rain had not stopped for three days.\\\",\\\"where\\\":\\\"end\\\"}\\n\\nGuidelines:\\n- Read before you write: use only IDs read in this conversation.\\n- Write finished prose. Never send a diff, summary or plan.\\n\\n不向用户展示内部 id，用标题指代；后续编辑先读取当前对象获取引用。\\nAgent 不接收全局金额预算，文稿中的金额不是系统上限或付费授权。费用只引用报价卡/目录单价，答不出就说提交时会显示报价。\\n回答长度随问题：只读/收尾类 ≤3 行；不复述清单。\\n\"},{\"role\":\"user\",\"content\":[{\"type\":\"input_text\",\"text\":\"Read the script, then summarise it.\"}]}],\"stream\":true,\"prompt_cache_key\":\"{{uuid-1}}:main\",\"store\":false,\"tools\":[{\"type\":\"function\",\"name\":\"read_script\",\"description\":\"Read the full creation document or the user's current selection as plain text.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"scope\":{\"type\":\"string\",\"enum\":[\"full\",\"selection\"],\"description\":\"full (default) reads the whole document; selection reads only what the user selected.\"}},\"additionalProperties\":false}},{\"type\":\"function\",\"name\":\"write_script\",\"description\":\"Write prose at the cursor, over the selection or at document end.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"content\":{\"type\":\"string\",\"pattern\":\"[\\\\s\\\\S]\",\"description\":\"Exact prose or Markdown. No diffs or summaries.\"},\"where\":{\"type\":\"string\",\"enum\":[\"cursor\",\"selection\",\"end\"],\"description\":\"cursor inserts, selection replaces, end appends.\"}},\"required\":[\"content\",\"where\"],\"additionalProperties\":false}}]}",
+  "ca6abe37b2d2": "{\"model\":\"{{model}}\",\"input\":[{\"role\":\"system\",\"content\":\"NOMI_PARITY_SYSTEM\\n\\nAvailable tools:\\n- read_script: Read the full creation document or the user's current selection as plain text.\\n- write_script: Write prose at the cursor, over the selection or at document end.\\n\\nTool usage:\\nread_script: Read the full creation document or the user's current selection as plain text. Before editing the script, when splitting it into shots, and when the user is on the creation page and says \\\"this\\\" or \\\"here\\\" about the script (use scope selection — selection exists only there; on other pages those words mean what is selected on that page). Not for shots or canvas content (look_at_canvas). An empty selection means ask, not guess. scope is full (default) or selection. Long text is truncated to the first 2000 lines or 50KB; the result says so when that happens. Nothing changes; it only reads.\\nExamples:\\nRead the whole document:\\n{}\\nResolve \\\"this part\\\":\\n{\\\"scope\\\":\\\"selection\\\"}\\nwrite_script: Write prose at the cursor, over the selection or at document end. The user asks you to write, rewrite, tighten or extend script text. Never write a diff, a summary of the change, or a plan to write later. Not for shot prompts (draft_shots). Read the selection first (read_script) unless the user told you exactly what to replace. content is the exact text; where is cursor, selection or end. The change lands in the project as a reversible local edit (it applies right away). This local edit grants no new spending permission; use the tool result for any generation status.\\nExample:\\nAppend a closing line:\\n{\\\"content\\\":\\\"The rain had not stopped for three days.\\\",\\\"where\\\":\\\"end\\\"}\\n\\nGuidelines:\\n- Read before you write: use only IDs read in this conversation.\\n- Write finished prose. Never send a diff, summary or plan.\\n\\n不向用户展示内部 id，用标题指代；后续编辑先读取当前对象获取引用。\\nAgent 不接收全局金额预算，文稿中的金额不是系统上限或付费授权。费用只引用报价卡/目录单价，答不出就说提交时会显示报价。\\n回答长度随问题：只读/收尾类 ≤3 行；不复述清单。\\n\"},{\"role\":\"user\",\"content\":[{\"type\":\"input_text\",\"text\":\"Read the script, then summarise it.\"}]},{\"type\":\"function_call\",\"id\":\"fc_call_parity_1\",\"call_id\":\"call_parity_1\",\"name\":\"read_script\",\"status\":\"completed\",\"arguments\":\"{\\\"scope\\\":\\\"full\\\"}\"},{\"type\":\"function_call_output\",\"call_id\":\"call_parity_1\",\"output\":\"The opening scene.\"}],\"stream\":true,\"prompt_cache_key\":\"{{uuid-1}}:main\",\"store\":false,\"tools\":[{\"type\":\"function\",\"name\":\"read_script\",\"description\":\"Read the full creation document or the user's current selection as plain text.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"scope\":{\"type\":\"string\",\"enum\":[\"full\",\"selection\"],\"description\":\"full (default) reads the whole document; selection reads only what the user selected.\"}},\"additionalProperties\":false}},{\"type\":\"function\",\"name\":\"write_script\",\"description\":\"Write prose at the cursor, over the selection or at document end.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"content\":{\"type\":\"string\",\"pattern\":\"[\\\\s\\\\S]\",\"description\":\"Exact prose or Markdown. No diffs or summaries.\"},\"where\":{\"type\":\"string\",\"enum\":[\"cursor\",\"selection\",\"end\"],\"description\":\"cursor inserts, selection replaces, end appends.\"}},\"required\":[\"content\",\"where\"],\"additionalProperties\":false}}]}",
   "c4d27df06c25": "{\"model\":\"{{model}}\",\"input\":[{\"role\":\"system\",\"content\":\"NOMI_PARITY_SYSTEM\"},{\"role\":\"user\",\"content\":[{\"type\":\"input_text\",\"text\":\"Summarise the attached brief.\"},{\"type\":\"input_file\",\"filename\":\"brief.pdf\",\"file_data\":\"data:application/pdf;base64,JVBERi0xLjQKMSAwIG9iajw8L1R5cGUvQ2F0YWxvZz4+ZW5kb2JqCnRyYWlsZXI8PC9Sb290IDEgMCBSPj4KJSVFT0YK\"}]}],\"stream\":true,\"store\":false}",
-  "ba4e65de4de8": "{\"model\":\"{{model}}\",\"input\":[{\"role\":\"system\",\"content\":\"NOMI_PARITY_SYSTEM\\n\\nAvailable tools:\\n- read_script: Read the full creation document or the user's current selection as plain text.\\n- write_script: Write prose at the cursor, over the selection or at document end.\\n\\nTool usage:\\nread_script: Read the full creation document or the user's current selection as plain text. Before editing the script, when splitting it into shots, and when the user is on the creation page and says \\\"this\\\" or \\\"here\\\" about the script (use scope selection — selection exists only there; on other pages those words mean what is selected on that page). Not for shots or canvas content (look_at_canvas). An empty selection means ask, not guess. scope is full (default) or selection. Long text is truncated to the first 2000 lines or 50KB; the result says so when that happens. Nothing changes; it only reads.\\nExamples:\\nRead the whole document:\\n{}\\nResolve \\\"this part\\\":\\n{\\\"scope\\\":\\\"selection\\\"}\\nwrite_script: Write prose at the cursor, over the selection or at document end. The user asks you to write, rewrite, tighten or extend script text. Never write a diff, a summary of the change, or a plan to write later. Not for shot prompts (draft_shots). Read the selection first (read_script) unless the user told you exactly what to replace. content is the exact text; where is cursor, selection or end. The change lands in the project as a reversible local edit (in step-by-step approval mode the user confirms it first; otherwise it applies right away). This local edit grants no new spending permission; use the tool result for any generation status.\\nExample:\\nAppend a closing line:\\n{\\\"content\\\":\\\"The rain had not stopped for three days.\\\",\\\"where\\\":\\\"end\\\"}\\n\\nGuidelines:\\n- Read before you write: use only IDs read in this conversation.\\n- Write finished prose. Never send a diff, summary or plan.\\n\\n不向用户展示内部 id，用标题指代；后续编辑先读取当前对象获取引用。\\nAgent 不接收全局金额预算，文稿中的金额不是系统上限或付费授权。费用只引用报价卡/目录单价，答不出就说提交时会显示报价。\\n回答长度随问题：只读/收尾类 ≤3 行；不复述清单。\\n\"},{\"role\":\"user\",\"content\":[{\"type\":\"input_text\",\"text\":\"Read the script, then summarise it.\"}]}],\"stream\":true,\"prompt_cache_key\":\"{{uuid-1}}:main\",\"store\":false,\"tools\":[{\"type\":\"function\",\"name\":\"read_script\",\"description\":\"Read the full creation document or the user's current selection as plain text.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"scope\":{\"type\":\"string\",\"enum\":[\"full\",\"selection\"],\"description\":\"full (default) reads the whole document; selection reads only what the user selected.\"}},\"additionalProperties\":false}},{\"type\":\"function\",\"name\":\"write_script\",\"description\":\"Write prose at the cursor, over the selection or at document end.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"content\":{\"type\":\"string\",\"pattern\":\"[\\\\s\\\\S]\",\"description\":\"Exact prose or Markdown. No diffs or summaries.\"},\"where\":{\"type\":\"string\",\"enum\":[\"cursor\",\"selection\",\"end\"],\"description\":\"cursor inserts, selection replaces, end appends.\"}},\"required\":[\"content\",\"where\"],\"additionalProperties\":false}}],\"temperature\":1}",
-  "a74ad0871fa9": "{\"model\":\"{{model}}\",\"input\":[{\"role\":\"system\",\"content\":\"NOMI_PARITY_SYSTEM\\n\\nAvailable tools:\\n- read_script: Read the full creation document or the user's current selection as plain text.\\n- write_script: Write prose at the cursor, over the selection or at document end.\\n\\nTool usage:\\nread_script: Read the full creation document or the user's current selection as plain text. Before editing the script, when splitting it into shots, and when the user is on the creation page and says \\\"this\\\" or \\\"here\\\" about the script (use scope selection — selection exists only there; on other pages those words mean what is selected on that page). Not for shots or canvas content (look_at_canvas). An empty selection means ask, not guess. scope is full (default) or selection. Long text is truncated to the first 2000 lines or 50KB; the result says so when that happens. Nothing changes; it only reads.\\nExamples:\\nRead the whole document:\\n{}\\nResolve \\\"this part\\\":\\n{\\\"scope\\\":\\\"selection\\\"}\\nwrite_script: Write prose at the cursor, over the selection or at document end. The user asks you to write, rewrite, tighten or extend script text. Never write a diff, a summary of the change, or a plan to write later. Not for shot prompts (draft_shots). Read the selection first (read_script) unless the user told you exactly what to replace. content is the exact text; where is cursor, selection or end. The change lands in the project as a reversible local edit (in step-by-step approval mode the user confirms it first; otherwise it applies right away). This local edit grants no new spending permission; use the tool result for any generation status.\\nExample:\\nAppend a closing line:\\n{\\\"content\\\":\\\"The rain had not stopped for three days.\\\",\\\"where\\\":\\\"end\\\"}\\n\\nGuidelines:\\n- Read before you write: use only IDs read in this conversation.\\n- Write finished prose. Never send a diff, summary or plan.\\n\\n不向用户展示内部 id，用标题指代；后续编辑先读取当前对象获取引用。\\nAgent 不接收全局金额预算，文稿中的金额不是系统上限或付费授权。费用只引用报价卡/目录单价，答不出就说提交时会显示报价。\\n回答长度随问题：只读/收尾类 ≤3 行；不复述清单。\\n\"},{\"role\":\"user\",\"content\":[{\"type\":\"input_text\",\"text\":\"Read the script, then summarise it.\"}]},{\"type\":\"function_call\",\"id\":\"fc_call_parity_1\",\"call_id\":\"call_parity_1\",\"name\":\"read_script\",\"status\":\"completed\",\"arguments\":\"{\\\"scope\\\":\\\"full\\\"}\"},{\"type\":\"function_call_output\",\"call_id\":\"call_parity_1\",\"output\":\"The opening scene.\"}],\"stream\":true,\"prompt_cache_key\":\"{{uuid-1}}:main\",\"store\":false,\"tools\":[{\"type\":\"function\",\"name\":\"read_script\",\"description\":\"Read the full creation document or the user's current selection as plain text.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"scope\":{\"type\":\"string\",\"enum\":[\"full\",\"selection\"],\"description\":\"full (default) reads the whole document; selection reads only what the user selected.\"}},\"additionalProperties\":false}},{\"type\":\"function\",\"name\":\"write_script\",\"description\":\"Write prose at the cursor, over the selection or at document end.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"content\":{\"type\":\"string\",\"pattern\":\"[\\\\s\\\\S]\",\"description\":\"Exact prose or Markdown. No diffs or summaries.\"},\"where\":{\"type\":\"string\",\"enum\":[\"cursor\",\"selection\",\"end\"],\"description\":\"cursor inserts, selection replaces, end appends.\"}},\"required\":[\"content\",\"where\"],\"additionalProperties\":false}}],\"temperature\":1}",
+  "08d733e6bb9b": "{\"model\":\"{{model}}\",\"input\":[{\"role\":\"system\",\"content\":\"NOMI_PARITY_SYSTEM\\n\\nAvailable tools:\\n- read_script: Read the full creation document or the user's current selection as plain text.\\n- write_script: Write prose at the cursor, over the selection or at document end.\\n\\nTool usage:\\nread_script: Read the full creation document or the user's current selection as plain text. Before editing the script, when splitting it into shots, and when the user is on the creation page and says \\\"this\\\" or \\\"here\\\" about the script (use scope selection — selection exists only there; on other pages those words mean what is selected on that page). Not for shots or canvas content (look_at_canvas). An empty selection means ask, not guess. scope is full (default) or selection. Long text is truncated to the first 2000 lines or 50KB; the result says so when that happens. Nothing changes; it only reads.\\nExamples:\\nRead the whole document:\\n{}\\nResolve \\\"this part\\\":\\n{\\\"scope\\\":\\\"selection\\\"}\\nwrite_script: Write prose at the cursor, over the selection or at document end. The user asks you to write, rewrite, tighten or extend script text. Never write a diff, a summary of the change, or a plan to write later. Not for shot prompts (draft_shots). Read the selection first (read_script) unless the user told you exactly what to replace. content is the exact text; where is cursor, selection or end. The change lands in the project as a reversible local edit (it applies right away). This local edit grants no new spending permission; use the tool result for any generation status.\\nExample:\\nAppend a closing line:\\n{\\\"content\\\":\\\"The rain had not stopped for three days.\\\",\\\"where\\\":\\\"end\\\"}\\n\\nGuidelines:\\n- Read before you write: use only IDs read in this conversation.\\n- Write finished prose. Never send a diff, summary or plan.\\n\\n不向用户展示内部 id，用标题指代；后续编辑先读取当前对象获取引用。\\nAgent 不接收全局金额预算，文稿中的金额不是系统上限或付费授权。费用只引用报价卡/目录单价，答不出就说提交时会显示报价。\\n回答长度随问题：只读/收尾类 ≤3 行；不复述清单。\\n\"},{\"role\":\"user\",\"content\":[{\"type\":\"input_text\",\"text\":\"Read the script, then summarise it.\"}]}],\"stream\":true,\"prompt_cache_key\":\"{{uuid-1}}:main\",\"store\":false,\"tools\":[{\"type\":\"function\",\"name\":\"read_script\",\"description\":\"Read the full creation document or the user's current selection as plain text.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"scope\":{\"type\":\"string\",\"enum\":[\"full\",\"selection\"],\"description\":\"full (default) reads the whole document; selection reads only what the user selected.\"}},\"additionalProperties\":false}},{\"type\":\"function\",\"name\":\"write_script\",\"description\":\"Write prose at the cursor, over the selection or at document end.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"content\":{\"type\":\"string\",\"pattern\":\"[\\\\s\\\\S]\",\"description\":\"Exact prose or Markdown. No diffs or summaries.\"},\"where\":{\"type\":\"string\",\"enum\":[\"cursor\",\"selection\",\"end\"],\"description\":\"cursor inserts, selection replaces, end appends.\"}},\"required\":[\"content\",\"where\"],\"additionalProperties\":false}}],\"temperature\":1}",
+  "02ad66fc8a6c": "{\"model\":\"{{model}}\",\"input\":[{\"role\":\"system\",\"content\":\"NOMI_PARITY_SYSTEM\\n\\nAvailable tools:\\n- read_script: Read the full creation document or the user's current selection as plain text.\\n- write_script: Write prose at the cursor, over the selection or at document end.\\n\\nTool usage:\\nread_script: Read the full creation document or the user's current selection as plain text. Before editing the script, when splitting it into shots, and when the user is on the creation page and says \\\"this\\\" or \\\"here\\\" about the script (use scope selection — selection exists only there; on other pages those words mean what is selected on that page). Not for shots or canvas content (look_at_canvas). An empty selection means ask, not guess. scope is full (default) or selection. Long text is truncated to the first 2000 lines or 50KB; the result says so when that happens. Nothing changes; it only reads.\\nExamples:\\nRead the whole document:\\n{}\\nResolve \\\"this part\\\":\\n{\\\"scope\\\":\\\"selection\\\"}\\nwrite_script: Write prose at the cursor, over the selection or at document end. The user asks you to write, rewrite, tighten or extend script text. Never write a diff, a summary of the change, or a plan to write later. Not for shot prompts (draft_shots). Read the selection first (read_script) unless the user told you exactly what to replace. content is the exact text; where is cursor, selection or end. The change lands in the project as a reversible local edit (it applies right away). This local edit grants no new spending permission; use the tool result for any generation status.\\nExample:\\nAppend a closing line:\\n{\\\"content\\\":\\\"The rain had not stopped for three days.\\\",\\\"where\\\":\\\"end\\\"}\\n\\nGuidelines:\\n- Read before you write: use only IDs read in this conversation.\\n- Write finished prose. Never send a diff, summary or plan.\\n\\n不向用户展示内部 id，用标题指代；后续编辑先读取当前对象获取引用。\\nAgent 不接收全局金额预算，文稿中的金额不是系统上限或付费授权。费用只引用报价卡/目录单价，答不出就说提交时会显示报价。\\n回答长度随问题：只读/收尾类 ≤3 行；不复述清单。\\n\"},{\"role\":\"user\",\"content\":[{\"type\":\"input_text\",\"text\":\"Read the script, then summarise it.\"}]},{\"type\":\"function_call\",\"id\":\"fc_call_parity_1\",\"call_id\":\"call_parity_1\",\"name\":\"read_script\",\"status\":\"completed\",\"arguments\":\"{\\\"scope\\\":\\\"full\\\"}\"},{\"type\":\"function_call_output\",\"call_id\":\"call_parity_1\",\"output\":\"The opening scene.\"}],\"stream\":true,\"prompt_cache_key\":\"{{uuid-1}}:main\",\"store\":false,\"tools\":[{\"type\":\"function\",\"name\":\"read_script\",\"description\":\"Read the full creation document or the user's current selection as plain text.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"scope\":{\"type\":\"string\",\"enum\":[\"full\",\"selection\"],\"description\":\"full (default) reads the whole document; selection reads only what the user selected.\"}},\"additionalProperties\":false}},{\"type\":\"function\",\"name\":\"write_script\",\"description\":\"Write prose at the cursor, over the selection or at document end.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"content\":{\"type\":\"string\",\"pattern\":\"[\\\\s\\\\S]\",\"description\":\"Exact prose or Markdown. No diffs or summaries.\"},\"where\":{\"type\":\"string\",\"enum\":[\"cursor\",\"selection\",\"end\"],\"description\":\"cursor inserts, selection replaces, end appends.\"}},\"required\":[\"content\",\"where\"],\"additionalProperties\":false}}],\"temperature\":1}",
   "402304e55a39": "{\"model\":\"{{model}}\",\"input\":[{\"role\":\"user\",\"content\":[{\"type\":\"input_text\",\"text\":\"Describe these frames.\"},{\"type\":\"input_image\",\"detail\":\"auto\",\"image_url\":\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==\"},{\"type\":\"input_image\",\"detail\":\"auto\",\"image_url\":\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==\"},{\"type\":\"input_image\",\"detail\":\"auto\",\"image_url\":\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==\"}]}],\"stream\":true,\"store\":false,\"temperature\":1,\"max_output_tokens\":1200}",
   "ea9592f4c80b": "{\"model\":\"{{model}}\",\"input\":[{\"role\":\"user\",\"content\":[{\"type\":\"input_text\",\"text\":\"Describe these frames.\"},{\"type\":\"input_image\",\"detail\":\"auto\",\"image_url\":\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==\"},{\"type\":\"input_image\",\"detail\":\"auto\",\"image_url\":\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==\"},{\"type\":\"input_image\",\"detail\":\"auto\",\"image_url\":\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==\"}]}],\"stream\":true,\"store\":false,\"temperature\":1,\"max_output_tokens\":1600}",
   "751d534e5d31": "{\"model\":\"{{model}}\",\"input\":[{\"role\":\"system\",\"content\":\"NOMI_PARITY_SYSTEM\"},{\"role\":\"user\",\"content\":[{\"type\":\"input_text\",\"text\":\"Summarise the attached brief.\"},{\"type\":\"input_file\",\"filename\":\"brief.pdf\",\"file_data\":\"data:application/pdf;base64,JVBERi0xLjQKMSAwIG9iajw8L1R5cGUvQ2F0YWxvZz4+ZW5kb2JqCnRyYWlsZXI8PC9Sb290IDEgMCBSPj4KJSVFT0YK\"}]}],\"stream\":true,\"store\":false,\"temperature\":1}"
@@ -117,15 +117,15 @@
      "method": "POST",
      "path": "/v1/chat/completions",
      "headers": "160153a99595",
-     "contentLength": "3270",
-     "body": "8c4063906e7b"
+     "contentLength": "3202",
+     "body": "a6c669528256"
     },
     {
      "method": "POST",
      "path": "/v1/chat/completions",
      "headers": "160153a99595",
-     "contentLength": "3509",
-     "body": "d8e42039faea"
+     "contentLength": "3441",
+     "body": "c92f8d6109ed"
     }
    ],
    "one-shot": [
@@ -163,15 +163,15 @@
      "method": "POST",
      "path": "/v1/chat/completions",
      "headers": "160153a99595",
-     "contentLength": "3270",
-     "body": "8c4063906e7b"
+     "contentLength": "3202",
+     "body": "a6c669528256"
     },
     {
      "method": "POST",
      "path": "/v1/chat/completions",
      "headers": "160153a99595",
-     "contentLength": "3509",
-     "body": "d8e42039faea"
+     "contentLength": "3441",
+     "body": "c92f8d6109ed"
     }
    ],
    "one-shot": [
@@ -209,15 +209,15 @@
      "method": "POST",
      "path": "/v1/chat/completions",
      "headers": "160153a99595",
-     "contentLength": "3268",
-     "body": "8c4063906e7b"
+     "contentLength": "3200",
+     "body": "a6c669528256"
     },
     {
      "method": "POST",
      "path": "/v1/chat/completions",
      "headers": "160153a99595",
-     "contentLength": "3507",
-     "body": "d8e42039faea"
+     "contentLength": "3439",
+     "body": "c92f8d6109ed"
     }
    ],
    "one-shot": [
@@ -255,15 +255,15 @@
      "method": "POST",
      "path": "/v1/chat/completions",
      "headers": "160153a99595",
-     "contentLength": "3274",
-     "body": "8c4063906e7b"
+     "contentLength": "3206",
+     "body": "a6c669528256"
     },
     {
      "method": "POST",
      "path": "/v1/chat/completions",
      "headers": "160153a99595",
-     "contentLength": "3513",
-     "body": "d8e42039faea"
+     "contentLength": "3445",
+     "body": "c92f8d6109ed"
     }
    ],
    "one-shot": [
@@ -301,15 +301,15 @@
      "method": "POST",
      "path": "/v1/chat/completions",
      "headers": "160153a99595",
-     "contentLength": "3273",
-     "body": "8c4063906e7b"
+     "contentLength": "3205",
+     "body": "a6c669528256"
     },
     {
      "method": "POST",
      "path": "/v1/chat/completions",
      "headers": "160153a99595",
-     "contentLength": "3512",
-     "body": "d8e42039faea"
+     "contentLength": "3444",
+     "body": "c92f8d6109ed"
     }
    ],
    "one-shot": [
@@ -347,15 +347,15 @@
      "method": "POST",
      "path": "/v1/chat/completions",
      "headers": "160153a99595",
-     "contentLength": "3271",
-     "body": "8c4063906e7b"
+     "contentLength": "3203",
+     "body": "a6c669528256"
     },
     {
      "method": "POST",
      "path": "/v1/chat/completions",
      "headers": "160153a99595",
-     "contentLength": "3510",
-     "body": "d8e42039faea"
+     "contentLength": "3442",
+     "body": "c92f8d6109ed"
     }
    ],
    "one-shot": [
@@ -393,15 +393,15 @@
      "method": "POST",
      "path": "/v1/chat/completions",
      "headers": "160153a99595",
-     "contentLength": "3271",
-     "body": "8c4063906e7b"
+     "contentLength": "3203",
+     "body": "a6c669528256"
     },
     {
      "method": "POST",
      "path": "/v1/chat/completions",
      "headers": "160153a99595",
-     "contentLength": "3510",
-     "body": "d8e42039faea"
+     "contentLength": "3442",
+     "body": "c92f8d6109ed"
     }
    ],
    "one-shot": [
@@ -439,15 +439,15 @@
      "method": "POST",
      "path": "/v1/chat/completions",
      "headers": "160153a99595",
-     "contentLength": "3270",
-     "body": "8c4063906e7b"
+     "contentLength": "3202",
+     "body": "a6c669528256"
     },
     {
      "method": "POST",
      "path": "/v1/chat/completions",
      "headers": "160153a99595",
-     "contentLength": "3509",
-     "body": "d8e42039faea"
+     "contentLength": "3441",
+     "body": "c92f8d6109ed"
     }
    ],
    "one-shot": [
@@ -485,15 +485,15 @@
      "method": "POST",
      "path": "/v1/chat/completions",
      "headers": "160153a99595",
-     "contentLength": "3272",
-     "body": "8c4063906e7b"
+     "contentLength": "3204",
+     "body": "a6c669528256"
     },
     {
      "method": "POST",
      "path": "/v1/chat/completions",
      "headers": "160153a99595",
-     "contentLength": "3511",
-     "body": "d8e42039faea"
+     "contentLength": "3443",
+     "body": "c92f8d6109ed"
     }
    ],
    "one-shot": [
@@ -531,15 +531,15 @@
      "method": "POST",
      "path": "/v1/chat/completions",
      "headers": "160153a99595",
-     "contentLength": "3270",
-     "body": "8c4063906e7b"
+     "contentLength": "3202",
+     "body": "a6c669528256"
     },
     {
      "method": "POST",
      "path": "/v1/chat/completions",
      "headers": "160153a99595",
-     "contentLength": "3509",
-     "body": "d8e42039faea"
+     "contentLength": "3441",
+     "body": "c92f8d6109ed"
     }
    ],
    "one-shot": [
@@ -577,15 +577,15 @@
      "method": "POST",
      "path": "/v1/chat/completions",
      "headers": "160153a99595",
-     "contentLength": "3274",
-     "body": "8c4063906e7b"
+     "contentLength": "3206",
+     "body": "a6c669528256"
     },
     {
      "method": "POST",
      "path": "/v1/chat/completions",
      "headers": "160153a99595",
-     "contentLength": "3513",
-     "body": "d8e42039faea"
+     "contentLength": "3445",
+     "body": "c92f8d6109ed"
     }
    ],
    "one-shot": [
@@ -623,15 +623,15 @@
      "method": "POST",
      "path": "/v1beta/models/gemini-3.8-flash:streamGenerateContent?alt=sse",
      "headers": "144aba0cfb39",
-     "contentLength": "3328",
-     "body": "17be9f19995a"
+     "contentLength": "3260",
+     "body": "79141b4981df"
     },
     {
      "method": "POST",
      "path": "/v1beta/models/gemini-3.8-flash:streamGenerateContent?alt=sse",
      "headers": "144aba0cfb39",
-     "contentLength": "3574",
-     "body": "241dbe5d5199"
+     "contentLength": "3506",
+     "body": "8695f9c89a1d"
     }
    ],
    "one-shot": [
@@ -669,15 +669,15 @@
      "method": "POST",
      "path": "/v1beta/models/gemini-4-carbon:streamGenerateContent?alt=sse",
      "headers": "144aba0cfb39",
-     "contentLength": "3328",
-     "body": "17be9f19995a"
+     "contentLength": "3260",
+     "body": "79141b4981df"
     },
     {
      "method": "POST",
      "path": "/v1beta/models/gemini-4-carbon:streamGenerateContent?alt=sse",
      "headers": "144aba0cfb39",
-     "contentLength": "3574",
-     "body": "241dbe5d5199"
+     "contentLength": "3506",
+     "body": "8695f9c89a1d"
     }
    ],
    "one-shot": [
@@ -715,15 +715,15 @@
      "method": "POST",
      "path": "/v1beta/models/gemini-4-hydrogen:streamGenerateContent?alt=sse",
      "headers": "144aba0cfb39",
-     "contentLength": "3328",
-     "body": "17be9f19995a"
+     "contentLength": "3260",
+     "body": "79141b4981df"
     },
     {
      "method": "POST",
      "path": "/v1beta/models/gemini-4-hydrogen:streamGenerateContent?alt=sse",
      "headers": "144aba0cfb39",
-     "contentLength": "3574",
-     "body": "241dbe5d5199"
+     "contentLength": "3506",
+     "body": "8695f9c89a1d"
     }
    ],
    "one-shot": [
@@ -761,15 +761,15 @@
      "method": "POST",
      "path": "/v1beta/models/gemini-4-neon:streamGenerateContent?alt=sse",
      "headers": "144aba0cfb39",
-     "contentLength": "3328",
-     "body": "17be9f19995a"
+     "contentLength": "3260",
+     "body": "79141b4981df"
     },
     {
      "method": "POST",
      "path": "/v1beta/models/gemini-4-neon:streamGenerateContent?alt=sse",
      "headers": "144aba0cfb39",
-     "contentLength": "3574",
-     "body": "241dbe5d5199"
+     "contentLength": "3506",
+     "body": "8695f9c89a1d"
     }
    ],
    "one-shot": [
@@ -807,15 +807,15 @@
      "method": "POST",
      "path": "/v1/chat/completions",
      "headers": "160153a99595",
-     "contentLength": "3262",
-     "body": "8c4063906e7b"
+     "contentLength": "3194",
+     "body": "a6c669528256"
     },
     {
      "method": "POST",
      "path": "/v1/chat/completions",
      "headers": "160153a99595",
-     "contentLength": "3501",
-     "body": "d8e42039faea"
+     "contentLength": "3433",
+     "body": "c92f8d6109ed"
     }
    ],
    "one-shot": [
@@ -853,15 +853,15 @@
      "method": "POST",
      "path": "/v1/chat/completions",
      "headers": "160153a99595",
-     "contentLength": "3268",
-     "body": "8c4063906e7b"
+     "contentLength": "3200",
+     "body": "a6c669528256"
     },
     {
      "method": "POST",
      "path": "/v1/chat/completions",
      "headers": "160153a99595",
-     "contentLength": "3507",
-     "body": "d8e42039faea"
+     "contentLength": "3439",
+     "body": "c92f8d6109ed"
     }
    ],
    "one-shot": [
@@ -899,15 +899,15 @@
      "method": "POST",
      "path": "/v1/responses",
      "headers": "f34990ff084c",
-     "contentLength": "3385",
-     "body": "6beaf3b6524b"
+     "contentLength": "3317",
+     "body": "6180cd55a478"
     },
     {
      "method": "POST",
      "path": "/v1/responses",
      "headers": "f34990ff084c",
-     "contentLength": "3625",
-     "body": "0d0ceb043dd3"
+     "contentLength": "3557",
+     "body": "527661c638c4"
     }
    ],
    "one-shot": [
@@ -945,15 +945,15 @@
      "method": "POST",
      "path": "/v1/responses",
      "headers": "f34990ff084c",
-     "contentLength": "3384",
-     "body": "6beaf3b6524b"
+     "contentLength": "3316",
+     "body": "6180cd55a478"
     },
     {
      "method": "POST",
      "path": "/v1/responses",
      "headers": "f34990ff084c",
-     "contentLength": "3624",
-     "body": "0d0ceb043dd3"
+     "contentLength": "3556",
+     "body": "527661c638c4"
     }
    ],
    "one-shot": [
@@ -991,15 +991,15 @@
      "method": "POST",
      "path": "/v1/responses",
      "headers": "f34990ff084c",
-     "contentLength": "3385",
-     "body": "6beaf3b6524b"
+     "contentLength": "3317",
+     "body": "6180cd55a478"
     },
     {
      "method": "POST",
      "path": "/v1/responses",
      "headers": "f34990ff084c",
-     "contentLength": "3625",
-     "body": "0d0ceb043dd3"
+     "contentLength": "3557",
+     "body": "527661c638c4"
     }
    ],
    "one-shot": [
@@ -1037,15 +1037,15 @@
      "method": "POST",
      "path": "/v1/responses",
      "headers": "f34990ff084c",
-     "contentLength": "3387",
-     "body": "6beaf3b6524b"
+     "contentLength": "3319",
+     "body": "6180cd55a478"
     },
     {
      "method": "POST",
      "path": "/v1/responses",
      "headers": "f34990ff084c",
-     "contentLength": "3627",
-     "body": "0d0ceb043dd3"
+     "contentLength": "3559",
+     "body": "527661c638c4"
     }
    ],
    "one-shot": [
@@ -1083,15 +1083,15 @@
      "method": "POST",
      "path": "/v1/chat/completions",
      "headers": "160153a99595",
-     "contentLength": "3263",
-     "body": "8c4063906e7b"
+     "contentLength": "3195",
+     "body": "a6c669528256"
     },
     {
      "method": "POST",
      "path": "/v1/chat/completions",
      "headers": "160153a99595",
-     "contentLength": "3502",
-     "body": "d8e42039faea"
+     "contentLength": "3434",
+     "body": "c92f8d6109ed"
     }
    ],
    "one-shot": [
@@ -1129,15 +1129,15 @@
      "method": "POST",
      "path": "/v1/chat/completions",
      "headers": "160153a99595",
-     "contentLength": "3262",
-     "body": "8c4063906e7b"
+     "contentLength": "3194",
+     "body": "a6c669528256"
     },
     {
      "method": "POST",
      "path": "/v1/chat/completions",
      "headers": "160153a99595",
-     "contentLength": "3501",
-     "body": "d8e42039faea"
+     "contentLength": "3433",
+     "body": "c92f8d6109ed"
     }
    ],
    "one-shot": [
@@ -1175,15 +1175,15 @@
      "method": "POST",
      "path": "/v1/chat/completions",
      "headers": "160153a99595",
-     "contentLength": "3265",
-     "body": "8c4063906e7b"
+     "contentLength": "3197",
+     "body": "a6c669528256"
     },
     {
      "method": "POST",
      "path": "/v1/chat/completions",
      "headers": "160153a99595",
-     "contentLength": "3504",
-     "body": "d8e42039faea"
+     "contentLength": "3436",
+     "body": "c92f8d6109ed"
     }
    ],
    "one-shot": [
@@ -1221,15 +1221,15 @@
      "method": "POST",
      "path": "/v1/chat/completions",
      "headers": "160153a99595",
-     "contentLength": "3272",
-     "body": "8c4063906e7b"
+     "contentLength": "3204",
+     "body": "a6c669528256"
     },
     {
      "method": "POST",
      "path": "/v1/chat/completions",
      "headers": "160153a99595",
-     "contentLength": "3511",
-     "body": "d8e42039faea"
+     "contentLength": "3443",
+     "body": "c92f8d6109ed"
     }
    ],
    "one-shot": [
@@ -1267,15 +1267,15 @@
      "method": "POST",
      "path": "/v1/chat/completions",
      "headers": "160153a99595",
-     "contentLength": "3266",
-     "body": "8c4063906e7b"
+     "contentLength": "3198",
+     "body": "a6c669528256"
     },
     {
      "method": "POST",
      "path": "/v1/chat/completions",
      "headers": "160153a99595",
-     "contentLength": "3505",
-     "body": "d8e42039faea"
+     "contentLength": "3437",
+     "body": "c92f8d6109ed"
     }
    ],
    "one-shot": [
@@ -1313,15 +1313,15 @@
      "method": "POST",
      "path": "/v1/chat/completions",
      "headers": "160153a99595",
-     "contentLength": "3268",
-     "body": "8c4063906e7b"
+     "contentLength": "3200",
+     "body": "a6c669528256"
     },
     {
      "method": "POST",
      "path": "/v1/chat/completions",
      "headers": "160153a99595",
-     "contentLength": "3507",
-     "body": "d8e42039faea"
+     "contentLength": "3439",
+     "body": "c92f8d6109ed"
     }
    ],
    "one-shot": [
@@ -1359,15 +1359,15 @@
      "method": "POST",
      "path": "/v1/chat/completions",
      "headers": "160153a99595",
-     "contentLength": "3266",
-     "body": "8c4063906e7b"
+     "contentLength": "3198",
+     "body": "a6c669528256"
     },
     {
      "method": "POST",
      "path": "/v1/chat/completions",
      "headers": "160153a99595",
-     "contentLength": "3505",
-     "body": "d8e42039faea"
+     "contentLength": "3437",
+     "body": "c92f8d6109ed"
     }
    ],
    "one-shot": [
@@ -1405,15 +1405,15 @@
      "method": "POST",
      "path": "/v1/chat/completions",
      "headers": "160153a99595",
-     "contentLength": "3269",
-     "body": "8c4063906e7b"
+     "contentLength": "3201",
+     "body": "a6c669528256"
     },
     {
      "method": "POST",
      "path": "/v1/chat/completions",
      "headers": "160153a99595",
-     "contentLength": "3508",
-     "body": "d8e42039faea"
+     "contentLength": "3440",
+     "body": "c92f8d6109ed"
     }
    ],
    "one-shot": [
@@ -1451,15 +1451,15 @@
      "method": "POST",
      "path": "/v1/chat/completions",
      "headers": "160153a99595",
-     "contentLength": "3265",
-     "body": "8c4063906e7b"
+     "contentLength": "3197",
+     "body": "a6c669528256"
     },
     {
      "method": "POST",
      "path": "/v1/chat/completions",
      "headers": "160153a99595",
-     "contentLength": "3504",
-     "body": "d8e42039faea"
+     "contentLength": "3436",
+     "body": "c92f8d6109ed"
     }
    ],
    "one-shot": [
@@ -1497,15 +1497,15 @@
      "method": "POST",
      "path": "/v1/chat/completions",
      "headers": "160153a99595",
-     "contentLength": "3273",
-     "body": "8c4063906e7b"
+     "contentLength": "3205",
+     "body": "a6c669528256"
     },
     {
      "method": "POST",
      "path": "/v1/chat/completions",
      "headers": "160153a99595",
-     "contentLength": "3512",
-     "body": "d8e42039faea"
+     "contentLength": "3444",
+     "body": "c92f8d6109ed"
     }
    ],
    "one-shot": [
@@ -1543,15 +1543,15 @@
      "method": "POST",
      "path": "/v1/chat/completions",
      "headers": "160153a99595",
-     "contentLength": "3268",
-     "body": "8c4063906e7b"
+     "contentLength": "3200",
+     "body": "a6c669528256"
     },
     {
      "method": "POST",
      "path": "/v1/chat/completions",
      "headers": "160153a99595",
-     "contentLength": "3507",
-     "body": "d8e42039faea"
+     "contentLength": "3439",
+     "body": "c92f8d6109ed"
     }
    ],
    "one-shot": [
@@ -1589,15 +1589,15 @@
      "method": "POST",
      "path": "/v1/chat/completions",
      "headers": "160153a99595",
-     "contentLength": "3287",
-     "body": "8c4063906e7b"
+     "contentLength": "3219",
+     "body": "a6c669528256"
     },
     {
      "method": "POST",
      "path": "/v1/chat/completions",
      "headers": "160153a99595",
-     "contentLength": "3526",
-     "body": "d8e42039faea"
+     "contentLength": "3458",
+     "body": "c92f8d6109ed"
     }
    ],
    "one-shot": [
@@ -1635,15 +1635,15 @@
      "method": "POST",
      "path": "/claude/v1/messages?beta=true",
      "headers": "aa08f0633a39",
-     "contentLength": "3401",
-     "body": "3a300153d09f"
+     "contentLength": "3333",
+     "body": "3b781393744f"
     },
     {
      "method": "POST",
      "path": "/claude/v1/messages?beta=true",
      "headers": "aa08f0633a39",
-     "contentLength": "3625",
-     "body": "0b2fb16027aa"
+     "contentLength": "3557",
+     "body": "c46785f9a126"
     }
    ],
    "one-shot": [
@@ -1681,15 +1681,15 @@
      "method": "POST",
      "path": "/claude/v1/messages?beta=true",
      "headers": "aa08f0633a39",
-     "contentLength": "3401",
-     "body": "3a300153d09f"
+     "contentLength": "3333",
+     "body": "3b781393744f"
     },
     {
      "method": "POST",
      "path": "/claude/v1/messages?beta=true",
      "headers": "aa08f0633a39",
-     "contentLength": "3625",
-     "body": "0b2fb16027aa"
+     "contentLength": "3557",
+     "body": "c46785f9a126"
     }
    ],
    "one-shot": [
@@ -1727,15 +1727,15 @@
      "method": "POST",
      "path": "/claude/v1/messages?beta=true",
      "headers": "aa08f0633a39",
-     "contentLength": "3398",
-     "body": "3a300153d09f"
+     "contentLength": "3330",
+     "body": "3b781393744f"
     },
     {
      "method": "POST",
      "path": "/claude/v1/messages?beta=true",
      "headers": "aa08f0633a39",
-     "contentLength": "3622",
-     "body": "0b2fb16027aa"
+     "contentLength": "3554",
+     "body": "c46785f9a126"
     }
    ],
    "one-shot": [
@@ -1773,15 +1773,15 @@
      "method": "POST",
      "path": "/claude/v1/messages?beta=true",
      "headers": "aa08f0633a39",
-     "contentLength": "3391",
-     "body": "3a300153d09f"
+     "contentLength": "3323",
+     "body": "3b781393744f"
     },
     {
      "method": "POST",
      "path": "/claude/v1/messages?beta=true",
      "headers": "aa08f0633a39",
-     "contentLength": "3615",
-     "body": "0b2fb16027aa"
+     "contentLength": "3547",
+     "body": "c46785f9a126"
     }
    ],
    "one-shot": [
@@ -1819,15 +1819,15 @@
      "method": "POST",
      "path": "/claude/v1/messages?beta=true",
      "headers": "aa08f0633a39",
-     "contentLength": "3390",
-     "body": "3a300153d09f"
+     "contentLength": "3322",
+     "body": "3b781393744f"
     },
     {
      "method": "POST",
      "path": "/claude/v1/messages?beta=true",
      "headers": "aa08f0633a39",
-     "contentLength": "3614",
-     "body": "0b2fb16027aa"
+     "contentLength": "3546",
+     "body": "c46785f9a126"
     }
    ],
    "one-shot": [
@@ -1865,15 +1865,15 @@
      "method": "POST",
      "path": "/claude/v1/messages?beta=true",
      "headers": "aa08f0633a39",
-     "contentLength": "3392",
-     "body": "3a300153d09f"
+     "contentLength": "3324",
+     "body": "3b781393744f"
     },
     {
      "method": "POST",
      "path": "/claude/v1/messages?beta=true",
      "headers": "aa08f0633a39",
-     "contentLength": "3616",
-     "body": "0b2fb16027aa"
+     "contentLength": "3548",
+     "body": "c46785f9a126"
     }
    ],
    "one-shot": [
@@ -1911,15 +1911,15 @@
      "method": "POST",
      "path": "/v1/chat/completions",
      "headers": "160153a99595",
-     "contentLength": "3280",
-     "body": "8c4063906e7b"
+     "contentLength": "3212",
+     "body": "a6c669528256"
     },
     {
      "method": "POST",
      "path": "/v1/chat/completions",
      "headers": "160153a99595",
-     "contentLength": "3519",
-     "body": "d8e42039faea"
+     "contentLength": "3451",
+     "body": "c92f8d6109ed"
     }
    ],
    "one-shot": [
@@ -1957,15 +1957,15 @@
      "method": "POST",
      "path": "/v1/chat/completions",
      "headers": "160153a99595",
-     "contentLength": "3268",
-     "body": "8c4063906e7b"
+     "contentLength": "3200",
+     "body": "a6c669528256"
     },
     {
      "method": "POST",
      "path": "/v1/chat/completions",
      "headers": "160153a99595",
-     "contentLength": "3507",
-     "body": "d8e42039faea"
+     "contentLength": "3439",
+     "body": "c92f8d6109ed"
     }
    ],
    "one-shot": [
@@ -2003,15 +2003,15 @@
      "method": "POST",
      "path": "/v1/chat/completions",
      "headers": "160153a99595",
-     "contentLength": "3271",
-     "body": "8c4063906e7b"
+     "contentLength": "3203",
+     "body": "a6c669528256"
     },
     {
      "method": "POST",
      "path": "/v1/chat/completions",
      "headers": "160153a99595",
-     "contentLength": "3510",
-     "body": "d8e42039faea"
+     "contentLength": "3442",
+     "body": "c92f8d6109ed"
     }
    ],
    "one-shot": [
@@ -2049,15 +2049,15 @@
      "method": "POST",
      "path": "/v1/chat/completions",
      "headers": "160153a99595",
-     "contentLength": "3266",
-     "body": "8c4063906e7b"
+     "contentLength": "3198",
+     "body": "a6c669528256"
     },
     {
      "method": "POST",
      "path": "/v1/chat/completions",
      "headers": "160153a99595",
-     "contentLength": "3505",
-     "body": "d8e42039faea"
+     "contentLength": "3437",
+     "body": "c92f8d6109ed"
     }
    ],
    "one-shot": [
@@ -2095,15 +2095,15 @@
      "method": "POST",
      "path": "/v1/chat/completions",
      "headers": "160153a99595",
-     "contentLength": "3265",
-     "body": "8c4063906e7b"
+     "contentLength": "3197",
+     "body": "a6c669528256"
     },
     {
      "method": "POST",
      "path": "/v1/chat/completions",
      "headers": "160153a99595",
-     "contentLength": "3504",
-     "body": "d8e42039faea"
+     "contentLength": "3436",
+     "body": "c92f8d6109ed"
     }
    ],
    "one-shot": [
@@ -2141,15 +2141,15 @@
      "method": "POST",
      "path": "/v1/chat/completions",
      "headers": "160153a99595",
-     "contentLength": "3315",
-     "body": "f0241232d127"
+     "contentLength": "3247",
+     "body": "dbf3590fd892"
     },
     {
      "method": "POST",
      "path": "/v1/chat/completions",
      "headers": "160153a99595",
-     "contentLength": "3554",
-     "body": "b8b1a9f114bc"
+     "contentLength": "3486",
+     "body": "78478965e676"
     }
    ],
    "one-shot": [
@@ -2187,15 +2187,15 @@
      "method": "POST",
      "path": "/v1/chat/completions",
      "headers": "160153a99595",
-     "contentLength": "3266",
-     "body": "8c4063906e7b"
+     "contentLength": "3198",
+     "body": "a6c669528256"
     },
     {
      "method": "POST",
      "path": "/v1/chat/completions",
      "headers": "160153a99595",
-     "contentLength": "3505",
-     "body": "d8e42039faea"
+     "contentLength": "3437",
+     "body": "c92f8d6109ed"
     }
    ],
    "one-shot": [
@@ -2233,15 +2233,15 @@
      "method": "POST",
      "path": "/v1/chat/completions",
      "headers": "160153a99595",
-     "contentLength": "3276",
-     "body": "8c4063906e7b"
+     "contentLength": "3208",
+     "body": "a6c669528256"
     },
     {
      "method": "POST",
      "path": "/v1/chat/completions",
      "headers": "160153a99595",
-     "contentLength": "3515",
-     "body": "d8e42039faea"
+     "contentLength": "3447",
+     "body": "c92f8d6109ed"
     }
    ],
    "one-shot": [
@@ -2279,15 +2279,15 @@
      "method": "POST",
      "path": "/v1/chat/completions",
      "headers": "160153a99595",
-     "contentLength": "3269",
-     "body": "8c4063906e7b"
+     "contentLength": "3201",
+     "body": "a6c669528256"
     },
     {
      "method": "POST",
      "path": "/v1/chat/completions",
      "headers": "160153a99595",
-     "contentLength": "3508",
-     "body": "d8e42039faea"
+     "contentLength": "3440",
+     "body": "c92f8d6109ed"
     }
    ],
    "one-shot": [
@@ -2325,15 +2325,15 @@
      "method": "POST",
      "path": "/v1/chat/completions",
      "headers": "160153a99595",
-     "contentLength": "3278",
-     "body": "cea28947a1ac"
+     "contentLength": "3210",
+     "body": "c8ebbeccd31a"
     },
     {
      "method": "POST",
      "path": "/v1/chat/completions",
      "headers": "160153a99595",
-     "contentLength": "3517",
-     "body": "b1e051924a4d"
+     "contentLength": "3449",
+     "body": "4ba62e5e118e"
     }
    ],
    "one-shot": [
@@ -2371,15 +2371,15 @@
      "method": "POST",
      "path": "/v1/chat/completions",
      "headers": "160153a99595",
-     "contentLength": "3278",
-     "body": "cea28947a1ac"
+     "contentLength": "3210",
+     "body": "c8ebbeccd31a"
     },
     {
      "method": "POST",
      "path": "/v1/chat/completions",
      "headers": "160153a99595",
-     "contentLength": "3517",
-     "body": "b1e051924a4d"
+     "contentLength": "3449",
+     "body": "4ba62e5e118e"
     }
    ],
    "one-shot": [
@@ -2417,15 +2417,15 @@
      "method": "POST",
      "path": "/resp/v1/responses",
      "headers": "f34990ff084c",
-     "contentLength": "3294",
-     "body": "3d0da47927d5"
+     "contentLength": "3226",
+     "body": "4ba3a456f820"
     },
     {
      "method": "POST",
      "path": "/resp/v1/responses",
      "headers": "f34990ff084c",
-     "contentLength": "3534",
-     "body": "a0eda9532085"
+     "contentLength": "3466",
+     "body": "ca6abe37b2d2"
     }
    ],
    "one-shot": [
@@ -2463,15 +2463,15 @@
      "method": "POST",
      "path": "/resp/v1/responses",
      "headers": "f34990ff084c",
-     "contentLength": "3287",
-     "body": "3d0da47927d5"
+     "contentLength": "3219",
+     "body": "4ba3a456f820"
     },
     {
      "method": "POST",
      "path": "/resp/v1/responses",
      "headers": "f34990ff084c",
-     "contentLength": "3527",
-     "body": "a0eda9532085"
+     "contentLength": "3459",
+     "body": "ca6abe37b2d2"
     }
    ],
    "one-shot": [
@@ -2509,15 +2509,15 @@
      "method": "POST",
      "path": "/resp/v1/responses",
      "headers": "f34990ff084c",
-     "contentLength": "3286",
-     "body": "3d0da47927d5"
+     "contentLength": "3218",
+     "body": "4ba3a456f820"
     },
     {
      "method": "POST",
      "path": "/resp/v1/responses",
      "headers": "f34990ff084c",
-     "contentLength": "3526",
-     "body": "a0eda9532085"
+     "contentLength": "3458",
+     "body": "ca6abe37b2d2"
     }
    ],
    "one-shot": [
@@ -2555,15 +2555,15 @@
      "method": "POST",
      "path": "/resp/v1/responses",
      "headers": "f34990ff084c",
-     "contentLength": "3285",
-     "body": "3d0da47927d5"
+     "contentLength": "3217",
+     "body": "4ba3a456f820"
     },
     {
      "method": "POST",
      "path": "/resp/v1/responses",
      "headers": "f34990ff084c",
-     "contentLength": "3525",
-     "body": "a0eda9532085"
+     "contentLength": "3457",
+     "body": "ca6abe37b2d2"
     }
    ],
    "one-shot": [
@@ -2601,15 +2601,15 @@
      "method": "POST",
      "path": "/resp/v1/responses",
      "headers": "f34990ff084c",
-     "contentLength": "3298",
-     "body": "ba4e65de4de8"
+     "contentLength": "3230",
+     "body": "08d733e6bb9b"
     },
     {
      "method": "POST",
      "path": "/resp/v1/responses",
      "headers": "f34990ff084c",
-     "contentLength": "3538",
-     "body": "a74ad0871fa9"
+     "contentLength": "3470",
+     "body": "02ad66fc8a6c"
     }
    ],
    "one-shot": [
@@ -2647,15 +2647,15 @@
      "method": "POST",
      "path": "/resp/v1/responses",
      "headers": "f34990ff084c",
-     "contentLength": "3298",
-     "body": "ba4e65de4de8"
+     "contentLength": "3230",
+     "body": "08d733e6bb9b"
     },
     {
      "method": "POST",
      "path": "/resp/v1/responses",
      "headers": "f34990ff084c",
-     "contentLength": "3538",
-     "body": "a74ad0871fa9"
+     "contentLength": "3470",
+     "body": "02ad66fc8a6c"
     }
    ],
    "one-shot": [
@@ -2693,15 +2693,15 @@
      "method": "POST",
      "path": "/resp/v1/responses",
      "headers": "f34990ff084c",
-     "contentLength": "3287",
-     "body": "3d0da47927d5"
+     "contentLength": "3219",
+     "body": "4ba3a456f820"
     },
     {
      "method": "POST",
      "path": "/resp/v1/responses",
      "headers": "f34990ff084c",
-     "contentLength": "3527",
-     "body": "a0eda9532085"
+     "contentLength": "3459",
+     "body": "ca6abe37b2d2"
     }
    ],
    "one-shot": [
@@ -2739,15 +2739,15 @@
      "method": "POST",
      "path": "/claude/v1/messages?beta=true",
      "headers": "aa08f0633a39",
-     "contentLength": "3401",
-     "body": "3a300153d09f"
+     "contentLength": "3333",
+     "body": "3b781393744f"
     },
     {
      "method": "POST",
      "path": "/claude/v1/messages?beta=true",
      "headers": "aa08f0633a39",
-     "contentLength": "3625",
-     "body": "0b2fb16027aa"
+     "contentLength": "3557",
+     "body": "c46785f9a126"
     }
    ],
    "one-shot": [
@@ -2785,15 +2785,15 @@
      "method": "POST",
      "path": "/claude/v1/messages?beta=true",
      "headers": "aa08f0633a39",
-     "contentLength": "3401",
-     "body": "3a300153d09f"
+     "contentLength": "3333",
+     "body": "3b781393744f"
     },
     {
      "method": "POST",
      "path": "/claude/v1/messages?beta=true",
      "headers": "aa08f0633a39",
-     "contentLength": "3625",
-     "body": "0b2fb16027aa"
+     "contentLength": "3557",
+     "body": "c46785f9a126"
     }
    ],
    "one-shot": [
@@ -2831,15 +2831,15 @@
      "method": "POST",
      "path": "/claude/v1/messages?beta=true",
      "headers": "aa08f0633a39",
-     "contentLength": "3398",
-     "body": "3a300153d09f"
+     "contentLength": "3330",
+     "body": "3b781393744f"
     },
     {
      "method": "POST",
      "path": "/claude/v1/messages?beta=true",
      "headers": "aa08f0633a39",
-     "contentLength": "3622",
-     "body": "0b2fb16027aa"
+     "contentLength": "3554",
+     "body": "c46785f9a126"
     }
    ],
    "one-shot": [
@@ -2877,15 +2877,15 @@
      "method": "POST",
      "path": "/claude/v1/messages?beta=true",
      "headers": "aa08f0633a39",
-     "contentLength": "3391",
-     "body": "3a300153d09f"
+     "contentLength": "3323",
+     "body": "3b781393744f"
     },
     {
      "method": "POST",
      "path": "/claude/v1/messages?beta=true",
      "headers": "aa08f0633a39",
-     "contentLength": "3615",
-     "body": "0b2fb16027aa"
+     "contentLength": "3547",
+     "body": "c46785f9a126"
     }
    ],
    "one-shot": [
@@ -2923,15 +2923,15 @@
      "method": "POST",
      "path": "/claude/v1/messages?beta=true",
      "headers": "aa08f0633a39",
-     "contentLength": "3390",
-     "body": "3a300153d09f"
+     "contentLength": "3322",
+     "body": "3b781393744f"
     },
     {
      "method": "POST",
      "path": "/claude/v1/messages?beta=true",
      "headers": "aa08f0633a39",
-     "contentLength": "3614",
-     "body": "0b2fb16027aa"
+     "contentLength": "3546",
+     "body": "c46785f9a126"
     }
    ],
    "one-shot": [
@@ -2969,15 +2969,15 @@
      "method": "POST",
      "path": "/claude/v1/messages?beta=true",
      "headers": "aa08f0633a39",
-     "contentLength": "3392",
-     "body": "3a300153d09f"
+     "contentLength": "3324",
+     "body": "3b781393744f"
     },
     {
      "method": "POST",
      "path": "/claude/v1/messages?beta=true",
      "headers": "aa08f0633a39",
-     "contentLength": "3616",
-     "body": "0b2fb16027aa"
+     "contentLength": "3548",
+     "body": "c46785f9a126"
     }
    ],
    "one-shot": [
@@ -3015,15 +3015,15 @@
      "method": "POST",
      "path": "/v1/chat/completions",
      "headers": "160153a99595",
-     "contentLength": "3280",
-     "body": "8c4063906e7b"
+     "contentLength": "3212",
+     "body": "a6c669528256"
     },
     {
      "method": "POST",
      "path": "/v1/chat/completions",
      "headers": "160153a99595",
-     "contentLength": "3519",
-     "body": "d8e42039faea"
+     "contentLength": "3451",
+     "body": "c92f8d6109ed"
     }
    ],
    "one-shot": [
@@ -3061,15 +3061,15 @@
      "method": "POST",
      "path": "/v1/chat/completions",
      "headers": "160153a99595",
-     "contentLength": "3268",
-     "body": "8c4063906e7b"
+     "contentLength": "3200",
+     "body": "a6c669528256"
     },
     {
      "method": "POST",
      "path": "/v1/chat/completions",
      "headers": "160153a99595",
-     "contentLength": "3507",
-     "body": "d8e42039faea"
+     "contentLength": "3439",
+     "body": "c92f8d6109ed"
     }
    ],
    "one-shot": [
@@ -3107,15 +3107,15 @@
      "method": "POST",
      "path": "/v1/chat/completions",
      "headers": "160153a99595",
-     "contentLength": "3271",
-     "body": "8c4063906e7b"
+     "contentLength": "3203",
+     "body": "a6c669528256"
     },
     {
      "method": "POST",
      "path": "/v1/chat/completions",
      "headers": "160153a99595",
-     "contentLength": "3510",
-     "body": "d8e42039faea"
+     "contentLength": "3442",
+     "body": "c92f8d6109ed"
     }
    ],
    "one-shot": [
@@ -3153,15 +3153,15 @@
      "method": "POST",
      "path": "/v1/chat/completions",
      "headers": "160153a99595",
-     "contentLength": "3266",
-     "body": "8c4063906e7b"
+     "contentLength": "3198",
+     "body": "a6c669528256"
     },
     {
      "method": "POST",
      "path": "/v1/chat/completions",
      "headers": "160153a99595",
-     "contentLength": "3505",
-     "body": "d8e42039faea"
+     "contentLength": "3437",
+     "body": "c92f8d6109ed"
     }
    ],
    "one-shot": [
@@ -3199,15 +3199,15 @@
      "method": "POST",
      "path": "/v1/chat/completions",
      "headers": "160153a99595",
-     "contentLength": "3265",
-     "body": "8c4063906e7b"
+     "contentLength": "3197",
+     "body": "a6c669528256"
     },
     {
      "method": "POST",
      "path": "/v1/chat/completions",
      "headers": "160153a99595",
-     "contentLength": "3504",
-     "body": "d8e42039faea"
+     "contentLength": "3436",
+     "body": "c92f8d6109ed"
     }
    ],
    "one-shot": [
@@ -3245,15 +3245,15 @@
      "method": "POST",
      "path": "/v1/chat/completions",
      "headers": "160153a99595",
-     "contentLength": "3315",
-     "body": "f0241232d127"
+     "contentLength": "3247",
+     "body": "dbf3590fd892"
     },
     {
      "method": "POST",
      "path": "/v1/chat/completions",
      "headers": "160153a99595",
-     "contentLength": "3554",
-     "body": "b8b1a9f114bc"
+     "contentLength": "3486",
+     "body": "78478965e676"
     }
    ],
    "one-shot": [
@@ -3291,15 +3291,15 @@
      "method": "POST",
      "path": "/v1/chat/completions",
      "headers": "160153a99595",
-     "contentLength": "3266",
-     "body": "8c4063906e7b"
+     "contentLength": "3198",
+     "body": "a6c669528256"
     },
     {
      "method": "POST",
      "path": "/v1/chat/completions",
      "headers": "160153a99595",
-     "contentLength": "3505",
-     "body": "d8e42039faea"
+     "contentLength": "3437",
+     "body": "c92f8d6109ed"
     }
    ],
    "one-shot": [
@@ -3337,15 +3337,15 @@
      "method": "POST",
      "path": "/v1/chat/completions",
      "headers": "160153a99595",
-     "contentLength": "3276",
-     "body": "8c4063906e7b"
+     "contentLength": "3208",
+     "body": "a6c669528256"
     },
     {
      "method": "POST",
      "path": "/v1/chat/completions",
      "headers": "160153a99595",
-     "contentLength": "3515",
-     "body": "d8e42039faea"
+     "contentLength": "3447",
+     "body": "c92f8d6109ed"
     }
    ],
    "one-shot": [
@@ -3383,15 +3383,15 @@
      "method": "POST",
      "path": "/v1/chat/completions",
      "headers": "160153a99595",
-     "contentLength": "3269",
-     "body": "8c4063906e7b"
+     "contentLength": "3201",
+     "body": "a6c669528256"
     },
     {
      "method": "POST",
      "path": "/v1/chat/completions",
      "headers": "160153a99595",
-     "contentLength": "3508",
-     "body": "d8e42039faea"
+     "contentLength": "3440",
+     "body": "c92f8d6109ed"
     }
    ],
    "one-shot": [
@@ -3429,15 +3429,15 @@
      "method": "POST",
      "path": "/v1/chat/completions",
      "headers": "160153a99595",
-     "contentLength": "3278",
-     "body": "cea28947a1ac"
+     "contentLength": "3210",
+     "body": "c8ebbeccd31a"
     },
     {
      "method": "POST",
      "path": "/v1/chat/completions",
      "headers": "160153a99595",
-     "contentLength": "3517",
-     "body": "b1e051924a4d"
+     "contentLength": "3449",
+     "body": "4ba62e5e118e"
     }
    ],
    "one-shot": [
@@ -3475,15 +3475,15 @@
      "method": "POST",
      "path": "/v1/chat/completions",
      "headers": "160153a99595",
-     "contentLength": "3278",
-     "body": "cea28947a1ac"
+     "contentLength": "3210",
+     "body": "c8ebbeccd31a"
     },
     {
      "method": "POST",
      "path": "/v1/chat/completions",
      "headers": "160153a99595",
-     "contentLength": "3517",
-     "body": "b1e051924a4d"
+     "contentLength": "3449",
+     "body": "4ba62e5e118e"
     }
    ],
    "one-shot": [
@@ -3521,15 +3521,15 @@
      "method": "POST",
      "path": "/resp/v1/responses",
      "headers": "f34990ff084c",
-     "contentLength": "3294",
-     "body": "3d0da47927d5"
+     "contentLength": "3226",
+     "body": "4ba3a456f820"
     },
     {
      "method": "POST",
      "path": "/resp/v1/responses",
      "headers": "f34990ff084c",
-     "contentLength": "3534",
-     "body": "a0eda9532085"
+     "contentLength": "3466",
+     "body": "ca6abe37b2d2"
     }
    ],
    "one-shot": [
@@ -3567,15 +3567,15 @@
      "method": "POST",
      "path": "/resp/v1/responses",
      "headers": "f34990ff084c",
-     "contentLength": "3287",
-     "body": "3d0da47927d5"
+     "contentLength": "3219",
+     "body": "4ba3a456f820"
     },
     {
      "method": "POST",
      "path": "/resp/v1/responses",
      "headers": "f34990ff084c",
-     "contentLength": "3527",
-     "body": "a0eda9532085"
+     "contentLength": "3459",
+     "body": "ca6abe37b2d2"
     }
    ],
    "one-shot": [
@@ -3613,15 +3613,15 @@
      "method": "POST",
      "path": "/resp/v1/responses",
      "headers": "f34990ff084c",
-     "contentLength": "3286",
-     "body": "3d0da47927d5"
+     "contentLength": "3218",
+     "body": "4ba3a456f820"
     },
     {
      "method": "POST",
      "path": "/resp/v1/responses",
      "headers": "f34990ff084c",
-     "contentLength": "3526",
-     "body": "a0eda9532085"
+     "contentLength": "3458",
+     "body": "ca6abe37b2d2"
     }
    ],
    "one-shot": [
@@ -3659,15 +3659,15 @@
      "method": "POST",
      "path": "/resp/v1/responses",
      "headers": "f34990ff084c",
-     "contentLength": "3285",
-     "body": "3d0da47927d5"
+     "contentLength": "3217",
+     "body": "4ba3a456f820"
     },
     {
      "method": "POST",
      "path": "/resp/v1/responses",
      "headers": "f34990ff084c",
-     "contentLength": "3525",
-     "body": "a0eda9532085"
+     "contentLength": "3457",
+     "body": "ca6abe37b2d2"
     }
    ],
    "one-shot": [
@@ -3705,15 +3705,15 @@
      "method": "POST",
      "path": "/resp/v1/responses",
      "headers": "f34990ff084c",
-     "contentLength": "3298",
-     "body": "ba4e65de4de8"
+     "contentLength": "3230",
+     "body": "08d733e6bb9b"
     },
     {
      "method": "POST",
      "path": "/resp/v1/responses",
      "headers": "f34990ff084c",
-     "contentLength": "3538",
-     "body": "a74ad0871fa9"
+     "contentLength": "3470",
+     "body": "02ad66fc8a6c"
     }
    ],
    "one-shot": [
@@ -3751,15 +3751,15 @@
      "method": "POST",
      "path": "/resp/v1/responses",
      "headers": "f34990ff084c",
-     "contentLength": "3298",
-     "body": "ba4e65de4de8"
+     "contentLength": "3230",
+     "body": "08d733e6bb9b"
     },
     {
      "method": "POST",
      "path": "/resp/v1/responses",
      "headers": "f34990ff084c",
-     "contentLength": "3538",
-     "body": "a74ad0871fa9"
+     "contentLength": "3470",
+     "body": "02ad66fc8a6c"
     }
    ],
    "one-shot": [
@@ -3797,15 +3797,15 @@
      "method": "POST",
      "path": "/resp/v1/responses",
      "headers": "f34990ff084c",
-     "contentLength": "3287",
-     "body": "3d0da47927d5"
+     "contentLength": "3219",
+     "body": "4ba3a456f820"
     },
     {
      "method": "POST",
      "path": "/resp/v1/responses",
      "headers": "f34990ff084c",
-     "contentLength": "3527",
-     "body": "a0eda9532085"
+     "contentLength": "3459",
+     "body": "ca6abe37b2d2"
     }
    ],
    "one-shot": [

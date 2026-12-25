@@ -172,8 +172,9 @@ export const zhAgentResident = {
   editPlanPrompt: '请调整刚才的执行计划：',
   referencesLabel: '引用',
   referenceCanvas: '画布对象',
-  timelineAppliedReceipt: '已按计划应用到时间轴',
-  timelinePlanPreview: '时间轴上高亮的是这次计划的改动，尚未应用',
+  timelineAppliedReceipt: 'Agent 改了时间轴',
+  timelineEditHighlight: '时间轴上高亮的是 Agent 刚改过的地方',
+  timelineEditView: '查看',
 } as const
 
 export const enAgentResident = {
@@ -348,8 +349,9 @@ export const enAgentResident = {
   editPlanPrompt: 'Please adjust the execution plan:',
   referencesLabel: 'References',
   referenceCanvas: 'Canvas object',
-  timelineAppliedReceipt: 'Applied to the timeline as planned',
-  timelinePlanPreview: 'Highlighted on the timeline is what this plan would change; nothing is applied yet',
+  timelineAppliedReceipt: 'The Agent edited the timeline',
+  timelineEditHighlight: 'Highlighted on the timeline is what the Agent just changed',
+  timelineEditView: 'Show',
 } satisfies TranslationShape<typeof zhAgentResident>
 
 type TranslationShape<T> = {

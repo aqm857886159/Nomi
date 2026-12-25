@@ -1,14 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WorkbenchProjectRecordV1 } from './projectRecordSchema'
 
-const deps = vi.hoisted(() => ({ read: vi.fn(), save: vi.fn(), restore: vi.fn(), replay: vi.fn(), upgrade: vi.fn() }))
+const deps = vi.hoisted(() => ({ read: vi.fn(), save: vi.fn(), restore: vi.fn(), readTail: vi.fn(), replay: vi.fn(), upgrade: vi.fn() }))
 vi.mock('../library/localProjectStore', () => ({ openLocalProject: deps.read, saveLocalProject: deps.save, renameLocalProject: vi.fn(async () => null) }))
 vi.mock('./projectMediaMigration', () => ({ upgradeWorkbenchProjectMediaUrls: deps.upgrade, backfillCanvasMediaDimensions: async (value: unknown) => value, normalizeLegacyImageAssetKinds: (value: unknown) => value }))
 vi.mock('./projectCategoryMigration', () => ({ migrateProjectRecord: (record: unknown) => ({ record, diagnostic: { alreadyMigrated: true } }) }))
 vi.mock('./projectV51ToV60Migration', () => ({ migrateProjectV51ToV60: (record: unknown) => ({ record }) }))
 vi.mock('./workbenchProjectSession', () => ({
   clearActiveWorkbenchProjectSaveTarget: vi.fn(), restoreWorkbenchProjectPayload: deps.restore,
-  replayCanvasEventTailAndSealGenesis: deps.replay, subscribeWorkbenchProjectPersistence: vi.fn(),
+  readCanvasRecoveryTail: deps.readTail, replayCanvasRecoveryTail: deps.replay, subscribeWorkbenchProjectPersistence: vi.fn(),
 }))
 import { createWorkbenchProjectPersistenceService } from './projectPersistenceService'
 import { createDefaultWorkbenchProjectPayload } from './projectRecordSchema'
@@ -16,7 +16,7 @@ import { useShotVerifyStore } from '../generationCanvas/agent/shotVerifyStore'
 
 beforeEach(() => {
   vi.clearAllMocks()
-  deps.replay.mockResolvedValue(undefined)
+  deps.readTail.mockResolvedValue([])
   deps.upgrade.mockImplementation(async (value: unknown) => value)
 })
 afterEach(() => {
@@ -42,9 +42,10 @@ describe('project hydration invalidates Agent ownership before asynchronous work
     useShotVerifyStore.getState().activateProject('A')
     const oldVerify = useShotVerifyStore.getState().beginVerify('A')
     let release!: (value: WorkbenchProjectRecordV1) => void
-    let releaseReplay!: () => void
+    let releaseTail!: () => void
+    const tail: never[] = []
     deps.read.mockImplementationOnce(() => new Promise((resolve) => { release = resolve }))
-    deps.replay.mockImplementationOnce(() => new Promise<void>((resolve) => { releaseReplay = resolve }))
+    deps.readTail.mockImplementationOnce(() => new Promise((resolve) => { releaseTail = () => resolve(tail) }))
     const setActiveProject = vi.fn()
     const service = createWorkbenchProjectPersistenceService({ setActiveProject, isActiveProject: () => true })
     const guard = { signal: new AbortController().signal, assertCurrent: vi.fn(), readProject: vi.fn() }
@@ -55,27 +56,33 @@ describe('project hydration invalidates Agent ownership before asynchronous work
       expect(useShotVerifyStore.getState().isVerifyCurrent(duringVerify, 'A')).toBe(false)
     })
     release({ id: 'B', name: 'B', version: 1, createdAt: 1, updatedAt: 1, revision: 1, savedAt: 1, payload: createDefaultWorkbenchProjectPayload() })
-    await vi.waitFor(() => expect(deps.replay).toHaveBeenCalledOnce())
+    await vi.waitFor(() => expect(deps.readTail).toHaveBeenCalledOnce())
+    // 尾巴还没读到：画布不能先换上存盘的那份，不然这段空子里落进来的写入会被尾巴盖掉。
+    expect(deps.restore).not.toHaveBeenCalled()
     const tailVerify = useShotVerifyStore.getState().beginVerify('A')
-    releaseReplay()
+    releaseTail()
     await loading
     expect(deps.restore).toHaveBeenCalledOnce()
     expect(useShotVerifyStore.getState().isVerifyCurrent(tailVerify, 'A')).toBe(false)
-    expect(deps.replay).toHaveBeenCalledWith('B', expect.anything(), guard)
+    expect(deps.replay).toHaveBeenCalledWith('B', expect.anything(), tail)
     // The outer Surface coordinator owns the one active publish immediately
     // before commit; persistence restore must not publish a second time.
     expect(setActiveProject).not.toHaveBeenCalled()
   })
 
-  it('checks the hydration epoch after the async read and before restoring any global project state', async () => {
+  it.each(['project', 'tail'] as const)('checks the hydration epoch after the async %s read and before restoring any global project state', async superseded => {
     const project = {
       id: 'B', name: 'B', version: 1, createdAt: 1, updatedAt: 1, revision: 1, savedAt: 1,
       payload: createDefaultWorkbenchProjectPayload(),
     }
     let current = true
     deps.read.mockImplementationOnce(async () => {
-      current = false
+      if (superseded === 'project') current = false
       return project
+    })
+    if (superseded === 'tail') deps.readTail.mockImplementationOnce(async () => {
+      current = false
+      return []
     })
     const guard = {
       signal: new AbortController().signal,

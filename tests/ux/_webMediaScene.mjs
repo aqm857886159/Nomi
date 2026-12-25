@@ -21,7 +21,7 @@ import { createAgentRuntimeFixture } from './agent-runtime-fixture.mjs'
 
 const ffmpeg = createRequire(import.meta.url)('ffmpeg-static')
 export const outDir = walkEvidenceDir()
-const root = makeTempDir('nomi-export-web-media-')
+export const root = makeTempDir('nomi-export-web-media-')
 export const video = requireRealMediaAssets(['video-canvas-follow-hand-1080p15']).assets.get('video-canvas-follow-hand-1080p15').file
 const music = path.join(root, 'music.m4a')
 execFileSync(ffmpeg, ['-v', 'error', '-y', '-i', video, '-vn', '-c:a', 'copy', music])
@@ -101,25 +101,28 @@ export async function until(label, read, operations = 4) {
  * 开一个种好的项目走一遍 steps。
  * change：再改一改种进去的项目内容；prepare：往项目文件夹里再放东西；
  * deaf：页面上的播放器读完文件时一声不响——谁还靠那一下拿时长，这里就露馅；
+ * serve：网页那头多放几个视频，() => ({ 地址: { file, slow } })；slow 是页面来要时先晾它几毫秒；
  * probeCanWait：读素材信息那一步（ffprobe）能用 holdProbe 停住，好在开任务之前的空当里点停。
  */
-export async function scene(name, { locale = 'zh-CN', clips, whileOpening, agent = false, into = 'preview', deaf = false, probeCanWait = false, change, prepare }, steps) {
+export async function scene(name, { locale = 'zh-CN', clips, whileOpening, agent = false, into = 'preview', deaf = false, probeCanWait = false, serve = () => ({}), change, prepare }, steps) {
   if (only && !only.split(',').includes(name)) return
   console.log(`\n${name}`)
   // 状态码，或者 'half'（给一半就断）、'hold'（存到本机的那一遍给一半停住，等 release；页面照样放得出），或者按地址分别答。
   let status = whileOpening
   let release = () => {}
   // taken：主进程存到本机时取的。inPage：页面里取的，记下是谁要的（video / audio / image 是播放器和图片自己，empty 是我们的代码）。
-  const taken = [], inPage = []
-  const server = https.createServer({ key: pems.private, cert: pems.cert }, (req, res) => {
+  const taken = [], inPage = [], served = serve()
+  const server = https.createServer({ key: pems.private, cert: pems.cert }, async (req, res) => {
     const fromPage = String(req.headers['user-agent'] ?? '').includes('Electron')
     if (fromPage) inPage.push(`${req.headers['sec-fetch-dest']} ${req.url}`)
     else taken.push(req.url)
     const asked = typeof status === 'function' ? status(req.url) : status
     const answer = fromPage && asked === 'hold' ? 200 : asked
     if (typeof answer === 'number' && answer !== 200) { res.writeHead(answer); res.end(); return }
-    const [file, type] = req.url.startsWith('/music') ? [music, 'audio/mp4'] : req.url.startsWith('/picture') ? [picture, 'image/png'] : [video, 'video/mp4']
+    const extra = served[req.url]
+    const [file, type] = extra ? [extra.file, 'video/mp4'] : req.url.startsWith('/music') ? [music, 'audio/mp4'] : req.url.startsWith('/picture') ? [picture, 'image/png'] : [video, 'video/mp4']
     const bytes = fs.readFileSync(file), half = bytes.length >> 1
+    if (fromPage && extra?.slow) await new Promise((resolve) => setTimeout(resolve, extra.slow))
     res.writeHead(200, { 'Content-Type': type, 'Content-Length': bytes.length, 'Access-Control-Allow-Origin': '*' })
     if (answer === 'half') res.write(bytes.subarray(0, half), () => res.destroy())
     else if (answer === 'hold') {

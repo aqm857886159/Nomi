@@ -5,6 +5,7 @@ import i18n from '../../i18n'
 import { describeMissingMedia, resetRemoteMediaSavesForTests } from '../generationCanvas/runner/resultAssetLocalization'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { createProjectSessionTestHarness } from '../project/projectSessionTestHarness'
+import { timelineTimecodePrecise } from '../timeline/timelineTimecode'
 import type { TimelineClip } from '../timeline/timelineTypes'
 import { useWorkbenchStore } from '../workbenchStore'
 import { PreviewStagePlayer } from './PreviewWorkspace'
@@ -15,8 +16,8 @@ it.each(['en', 'zh-CN'])('lets the full %s export failure list wrap to the avail
   const project = createProjectSessionTestHarness()
   const startJob = vi.fn()
   const importRemoteUrl = async () => ({ ok: false, failure: { code: 'capability_execution_failed', reason: 'link-expired' } })
-  vi.stubGlobal('nomiDesktop', { assets: { importRemoteUrl }, exports: { startJob, waitForResult: vi.fn() } })
-  vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false })))
+  const missingFiles = async ({ urls }: { urls: string[] }) => urls
+  vi.stubGlobal('nomiDesktop', { assets: { importRemoteUrl, missingFiles }, exports: { startJob, waitForResult: vi.fn() } })
   const language = i18n.language
   const { nodes } = useGenerationCanvasStore.getState()
   const { workspaceMode } = useWorkbenchStore.getState()
@@ -38,15 +39,14 @@ it.each(['en', 'zh-CN'])('lets the full %s export failure list wrap to the avail
     mountStage(<PreviewStagePlayer timeline={timeline} aspectRatio="16:9" />)
     await act(async () => requestPreviewExport())
 
-    const name = (clip: TimelineClip) => i18n.t('runtime.export.media.name', { name: clip.label })
+    const name = (clip: TimelineClip) => i18n.t('runtime.export.media.clip', { name: clip.label, time: timelineTimecodePrecise(clip.startFrame, timeline.fps, true) })
+    const names = (...clips: TimelineClip[]) => clips.map(name).join(i18n.t('runtime.export.media.separator'))
     const banner = host.querySelector<HTMLElement>('[data-preview-export-error]')!
     expect(banner).not.toBeNull()
     const text = banner.firstElementChild!
     expect(text.textContent).toBe([
-      describeMissingMedia('link-expired', 'video', { names: video.map(name).join(i18n.t('runtime.export.media.separator')), onCanvas: true }),
-      describeMissingMedia('link-expired', 'video', { names: name(orphan), onCanvas: false }),
-      describeMissingMedia('file-missing', 'video', { names: name(missing), onCanvas: true }),
-      describeMissingMedia('link-expired', 'audio', { names: name(audio), onCanvas: true }),
+      describeMissingMedia('link-expired', 'mixed', { names: names(video[0], audio, ...video.slice(1), orphan), onCanvas: 'mixed' }),
+      describeMissingMedia('file-missing', 'video', { names: names(missing), onCanvas: true }),
     ].join('\n'))
     expect(startJob).not.toHaveBeenCalled()
     // jsdom 没有排版。这里守住高度交给播放器分配，实际行高由 export-web-media.walk.mjs 量。

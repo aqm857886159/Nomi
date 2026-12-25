@@ -50,14 +50,15 @@ export function missingMediaReason(error: unknown): MissingMediaReason {
 /**
  * 素材为什么不在本机 + 怎么办，一句话。导出和播放都从这里拿，同一条链接不会有两种说法。
  * notStarted：导出这类要先点名的，给出是哪几段、在不在画布上；不给就是「眼前这段播不了」。
+ * mixed：同一个原因、一起说的几段里，几种素材都有，或有的在画布上有的不在。
  */
-export function describeMissingMedia(reason: MissingMediaReason, kind: AssetKind, notStarted?: { names: string; onCanvas: boolean }): string {
+export function describeMissingMedia(reason: MissingMediaReason, kind: AssetKind | 'mixed', notStarted?: { names: string; onCanvas: boolean | 'mixed' }): string {
   const say = (key: string, words?: Record<string, unknown>) => i18n.t(`runtime.export.media.${key}`, words)
-  const replace = !notStarted ? 'replace' : notStarted.onCanvas ? 'replaceOnCanvas' : 'replaceOnTimeline'
+  const replace = !notStarted ? 'replace' : notStarted.onCanvas === 'mixed' ? 'replaceSomewhere' : notStarted.onCanvas ? 'replaceOnCanvas' : 'replaceOnTimeline'
   return say(notStarted ? 'notStarted' : reason === 'link-unreachable' ? 'cannotPlayNow' : 'cannotPlay', {
     cause: say(reason, {
       of: notStarted ? say('of', { names: notStarted.names }) : say('ofThisClip'),
-      kind: i18n.t(`runtime.modelCatalog.kind.${kind}`),
+      kind: kind === 'mixed' ? say('anyKind') : i18n.t(`runtime.modelCatalog.kind.${kind}`),
       limit: PROVIDER_MEDIA_BYTE_CAP / 1024 / 1024,
     }),
     fix: say(reason === 'link-unreachable' ? 'checkNetwork' : reason === 'no-disk-space' ? 'freeSpace' : replace),

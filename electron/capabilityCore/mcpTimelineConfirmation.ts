@@ -1,9 +1,11 @@
+import { z } from 'zod'
 import { desktopT } from '../desktopStrings'
+import { resolveShotIdentities, type ShotEdge, type ShotNumberedNode } from '../shared/canvas/shotNumbering'
 import { localConfirmationRefusal, type ElicitationClient } from './mcpElicitation'
 import type { ResultLocale } from './mcpToolResults'
 
-// The protocol resolves authenticated delegation first. This is the human confirmation
-// path for timeline apply/undo without that delegation.
+// 外部客户端改时间轴（apply / undo）的放行规矩，全在这一个文件：先问人；问不了的，只有 `timelineEditNeedsConfirmation`
+// 认得的那一种照做。那一条由主进程按收到的操作判，这边的协议层只转话，不另判一遍。
 //
 // Why it had to be added rather than merely fixed: `rpcServer.ts` already refused apply/undo unless the
 // request carried `planConfirmed: true`, but nothing in the protocol layer ever set that flag for
@@ -43,6 +45,38 @@ const COPY = {
 }
 
 /**
+ * 不用问人的时间轴改动只有一种：整笔都是「把画布上的镜头接到片尾」。视频还没出的镜头，可以先拿它的首帧图占着。
+ * 写成「认得出才放行」：别的操作、以后新加的操作、多写一格（插到哪、放在第几帧、从哪剪起）都解析不过，整笔要人确认。
+ */
+const appendsShotsOnly = z.object({
+  operation: z.literal('apply'),
+  plan: z.object({
+    planId: z.unknown(), baseRevision: z.unknown(), summary: z.unknown(),
+    operations: z.array(z.object({
+      kind: z.literal('place'),
+      items: z.array(z.object({ sourceId: z.string() }).strict()).min(1),
+    }).strict()).min(1),
+  }).strict(),
+})
+
+/** 主进程用：这一笔时间轴改动没有人点过头，是不是非要人点头不可。读不到画布就抛，照样不做。 */
+export async function timelineEditNeedsConfirmation(
+  params: unknown,
+  readCanvas: () => Promise<{ nodes: readonly ShotNumberedNode[]; edges: readonly ShotEdge[] }>,
+): Promise<boolean> {
+  const edit = appendsShotsOnly.safeParse(params)
+  if (!edit.success) return true
+  const { nodes, edges } = await readCanvas()
+  const identities = resolveShotIdentities(nodes, edges)
+  // 首帧图认主人：那一镜已经删了，它就只是一张图。
+  const isShot = (id: string) => {
+    const identity = identities.get(id)
+    return identity?.shotRole === 'first_frame' ? Boolean(identity.shotOwnerNodeIds?.length) : Boolean(identity)
+  }
+  return !edit.data.plan.operations.every(({ items }) => items.every(({ sourceId }) => isShot(sourceId)))
+}
+
+/**
  * Returns `true` when it has already replied (approved-and-invoked, denied, or unsupported) and the
  * caller must stop; `false` when this request is not a timeline write and should follow the normal path.
  */
@@ -63,13 +97,20 @@ export async function handleTimelineEditConfirmation(
 
   const locale = dependencies.locale()
   const confirm = await dependencies.elicitBooleanConfirm(COPY.ask(operation, locale), input.requestSignal)
-  if (!confirm.supported || !confirm.confirmed) {
-    const message = confirm.supported ? COPY.denied(locale) : COPY.unsupported(locale)
+  const refuse = (message: string) => {
     dependencies.reply(input.id, localConfirmationRefusal(confirm, `timeline.${operation}`, locale, message))
     return true
   }
+  if (confirm.supported && !confirm.confirmed) return refuse(COPY.denied(locale))
 
-  const result = await dependencies.invokeForRequest(input.routedMethod, input.built, { planConfirmed: true })
+  let result: unknown
+  try {
+    // 问不了人的，照实交给主进程（不带 planConfirmed）：做不做由它判，它说要人点头，才回那句「弹不出确认框」。
+    result = await dependencies.invokeForRequest(input.routedMethod, input.built, confirm.supported ? { planConfirmed: true } : undefined)
+  } catch (error) {
+    if (confirm.supported || (error as { code?: unknown } | null)?.code !== 'human_approval_required') throw error
+    return refuse(COPY.unsupported(locale))
+  }
   dependencies.reply(input.id, dependencies.buildToolResultPayload(input.toolName, input.args, result))
   return true
 }

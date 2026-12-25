@@ -92,7 +92,7 @@ describe('存活判定的项目内容普查', () => {
   it('项目文件的每个字段都有归属：除待删清单外全扫（加字段 → 这里编译不过，先判它）', () => {
     const payloadFields: Record<keyof WorkbenchProjectPayload, 'scanned' | 'not-a-reference'> = {
       workbenchDocuments: 'scanned', activeDocumentId: 'scanned', workbenchDocument: 'scanned', timeline: 'scanned', generationCanvas: 'scanned',
-      categories: 'scanned', generationCanvasLastSeq: 'scanned', storyboardDesignsByDocumentId: 'scanned', editingPanelLayout: 'scanned',
+      categories: 'scanned', generationCanvasLastSeq: 'scanned', storyboardDesignsByDocumentId: 'scanned', editingPanelLayout: 'scanned', categoryViewports: 'scanned',
       pendingAssetDeletions: 'not-a-reference',
       generationCanvasScopeStamp: 'not-a-reference',
     }

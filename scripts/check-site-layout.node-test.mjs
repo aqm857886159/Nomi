@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url'
 import { PAIR_MIDLINE_TOLERANCE_PX, isGeneratedPage, measurePairs, pairProblems } from './check-site-layout.mjs'
 
 const siteDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../marketing')
-const PAGES = ['/index.html', '/en/index.html', '/features.html', '/quickstart.html']
+const PAGES = ['/index.html', '/en/index.html', '/ja/index.html', '/features.html', '/ja/features.html', '/ja/quickstart.html', '/quickstart.html']
 
 function fixtureSite(html) {
   const dir = makeTempDir('site-layout-')
@@ -60,5 +60,7 @@ test('容差：恰好等于容差不红，超出一点就红；.cols 量上沿',
 test('文档站页面不归这条门岗', () => {
   assert.equal(isGeneratedPage('/docs/start/what-is-nomi.html'), false)
   assert.equal(isGeneratedPage('/en/docs.html'), false)
+  assert.equal(isGeneratedPage('/ja/docs.html'), false)
+  assert.equal(isGeneratedPage('/ja/features.html'), true)
   assert.equal(isGeneratedPage('/features.html'), true)
 })

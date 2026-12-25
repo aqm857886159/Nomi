@@ -34,6 +34,22 @@
     {
       "path": "src/workbench/timeline/timelineCommit.ts",
       "symbol": "sameTimelineContent"
+    },
+    {
+      "path": "electron/events/eventLogRepository.ts",
+      "symbol": "readRecoveryTail"
+    },
+    {
+      "path": "electron/projects/canvasChangeLog.ts",
+      "symbol": "logCanvasChange"
+    },
+    {
+      "path": "electron/events/eventLogRepository.ts",
+      "symbol": "isRecoveryType"
+    },
+    {
+      "path": "src/workbench/generationCanvas/store/canvasGuards.ts",
+      "symbol": "CanvasMutationOptions"
     }
   ],
   "forbidden_derivations": [],
@@ -44,5 +60,5 @@
   ],
   "parity_test": "src/workbench/project/projectPersistenceService.test.ts",
   "since": "2026-11-27",
-  "notes": "D-1127-old-project-readonly。编辑订阅拥有清单欠写与回执，持久投影提供手动确认的缩放。画布手势与日志写者负责同一项目的追加，打开和预览只读。 快照只确认它覆盖的追加批次。时间轴按实际落点判断改动，本地预览事实随下一笔真实修改保存。"
+  "notes": "D-1127-old-project-readonly。编辑订阅拥有清单欠写与回执，持久投影提供手动确认的缩放。画布手势与日志写者负责同一项目的追加，打开和预览只读。 快照只确认它覆盖的追加批次。时间轴按实际落点判断改动，本地预览事实随下一笔真实修改保存。画布事件是恢复用的项目数据，原样写；readRecoveryTail 是唯一能把它们交给重放的读口。项目关着时改盘上画布，由 logCanvasChange 接着记进同一份日志，存盘位置不动。L39：分类视角随编辑保存。只有用户移动过视角而无内容欠写时，退出由同一队列经项目保存接口合并视角，保留原始内容和排序。"
 }

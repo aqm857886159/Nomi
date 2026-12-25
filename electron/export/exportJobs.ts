@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { absolutePathFromLocalAssetUrlAnyProject } from "../assets/localAssetFile";
+import { locateLocalAssets } from "../assets/localAssetFile";
 import { desktopT } from "../i18n";
 import { registerInflightProbe } from "../inflightProbe";
 import { logError, logWarn } from "../logging/logger";
@@ -73,12 +73,14 @@ async function prepareFilm(rawManifest: unknown, projectId: string): Promise<Pre
   try {
     const raw = rawManifest as NomiRenderManifestV1 & {
       assets: Record<string, { id: string; kind: NomiRenderManifestV1["assets"][string]["kind"]; url: string }>;
+      clipNames: Record<string, string>;
       textOverlays?: { startFrame: number; endFrame: number; pngBase64: string }[];
     };
     const overlays = raw.textOverlays ?? [];
     if (Object.keys(raw.assets).length === 0 && overlays.length === 0) {
       throw new ExportFailedError("empty_timeline", desktopT("export.emptyTimeline"));
     }
+    const files = await locateLocalAssets(Object.values(raw.assets).map(({ url }) => url));
     const manifest: NomiRenderManifestV1 = {
       version: 1,
       projectId,
@@ -86,14 +88,18 @@ async function prepareFilm(rawManifest: unknown, projectId: string): Promise<Pre
       timeline: raw.timeline,
       profile: profileWithAudio(raw.profile, false),
       // 信 URL 自带 projectId(C4):跨项目拖进来的素材也能导出。不在本机的只留文件名，下一步检查时会点名。
-      assets: Object.fromEntries(Object.entries(raw.assets).map(([id, { kind, url }]) => [id, {
-        id,
-        kind,
-        absolutePath: absolutePathFromLocalAssetUrlAnyProject(url) ?? path.resolve(path.sep, "nomi-not-on-this-computer", path.basename(url.replace(/[?#].*$/, ""))),
-      }])),
+      assets: Object.fromEntries(Object.entries(raw.assets).map(([id, { kind, url }], index) => {
+        const file = files[index];
+        return [id, {
+          id,
+          kind,
+          absolutePath: file?.state === "present" ? file.absolutePath : path.resolve(path.sep, "nomi-not-on-this-computer", path.basename(url.replace(/[?#].*$/, ""))),
+        }];
+      })),
     };
     assertValidManifest(manifest);
-    const probed = await probeExportAssets(manifest, { signal: preparing.signal });
+    const { clipNames } = raw;
+    const probed = await probeExportAssets({ manifest, clipNames }, { signal: preparing.signal });
     manifest.assets = probed.assets;
     manifest.profile = profileWithAudio(raw.profile, probed.anyHasAudio);
     assertValidManifest(manifest);
@@ -101,7 +107,7 @@ async function prepareFilm(rawManifest: unknown, projectId: string): Promise<Pre
       { path: `text-overlay-${index}.png`, startFrame, endFrame, png: Buffer.from(pngBase64, "base64") }
     ));
     const plan = compileFfmpegFiltergraph({ manifest, textOverlays: textImages });
-    return { manifest, plan, textImages, audit: createExportAuditManifest(rawManifest, { projectId, effectiveProfile: manifest.profile }) };
+    return { manifest, clipNames, plan, textImages, audit: createExportAuditManifest(rawManifest, { projectId, effectiveProfile: manifest.profile }) };
   } catch (error) {
     if (error instanceof ExportFailedError || error instanceof ExportCancelledError) throw error;
     logError("export", "film_prepare_failed", error, { projectId });

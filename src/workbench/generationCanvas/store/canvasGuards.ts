@@ -3,12 +3,18 @@ import type { CategoryId } from '../model/generationCanvasTypes'
 import type { CanvasScopeStamp } from '../../../../electron/shared/canvas/canvasNodeScopeSnapshot'
 
 export type CanvasMutationOptions = {
-  persist?: boolean
-  emit?: boolean
   history?: boolean
-  /** Plan projection / runtime normalization is not a canvas content edit. */
-  origin?: 'storyboard-projection'
-}
+  /**
+   * `storyboard-projection`：分镜表投影到画布，不算创作者改了镜头。
+   * `runtime`：程序补的事实（网页图存成了本机文件）：照样存盘、进日志，但不占撤销、也不算创作者改的。
+   */
+  origin?: 'storyboard-projection' | 'runtime'
+} & (
+  // 存盘的一定进日志：断开重开时项目文件要靠日志补齐，「存了盘、不记日志」会被重放盖掉，所以类型上写不出来。
+  | { persist?: boolean; emit?: true }
+  // 只在屏幕上：拖动中的位置、存好之前先闪一下的图。落定的那一笔另写。
+  | { persist: false; emit: false }
+)
 
 export function shouldPersistCanvasMutation(options?: CanvasMutationOptions): boolean {
   return options?.persist !== false

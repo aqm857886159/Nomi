@@ -1,14 +1,14 @@
 import { buildGenerationNodeTimelineClip } from '../timeline/buildGenerationNodeTimelineClip'
-import type { TimelineState, TimelineTextClip, TimelineTransition } from '../timeline/timelineTypes'
+import type { PlaceInOrder, UntimedCaption } from '../timeline/kernel/timelineOrder'
+import type { TimelineState, TimelineTransition } from '../timeline/timelineTypes'
 import type { GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
 import type { StoryboardTimelineUnit } from '../generationCanvas/agent/storyboardTimelinePlan'
-import type { TimelineAdoptedSource } from '../../../electron/shared/contracts/telemetry'
 import { capabilityOfAdoptedNode, trackTimelineAdopted } from './adoptGenerationNode'
 import { applyAdoption } from './adoptionApply'
 import { contractHashOfResult, proposalKeyForBatch, runIdOfNode, timelineRevisionOf } from './adoptionProposalKey'
 import { lookupAdoptionProposal, proposalIsLanded, registerAdoptionProposal } from './adoptionProposalRegistry'
 import { createWorkbenchAdoptionPorts } from './adoptionStorePorts'
-import type { AdoptionApplyPorts, AdoptionOutcome, AdoptionPlacement } from './adoptionTypes'
+import type { AdoptionApplyPorts, AdoptionOutcome } from './adoptionTypes'
 
 /**
  * 批量采纳：**整批按分镜顺序排进时间轴**（Master Plan §5.1 E1 的批量版）。
@@ -28,24 +28,8 @@ type AdoptStoryboardBatchOptions = {
   units: readonly StoryboardTimelineUnit[]
   /** 规划阶段就跳过的单位（没生成画面等），原样透传进回执。 */
   skipped?: Array<{ nodeId: string; reason: string }>
-  /** 起始帧。贴尾 = 全轴最右端；「发送选中」= 播放头。 */
-  startFrame: number
   readNodes: () => readonly GenerationCanvasNode[]
   ports?: AdoptionApplyPorts
-  /** Optional caller lifecycle guard, not a semantic revision/CAS protocol. */
-  assertCanApply?: () => void
-  source?: Extract<TimelineAdoptedSource, 'storyboard' | 'agent'>
-}
-
-/** 全轴最右端帧（跨所有轨）。 */
-export function timelineEndFrame(timeline: TimelineState): number {
-  let end = 0
-  for (const track of timeline.tracks) {
-    for (const clip of track.clips) {
-      if (clip.endFrame > end) end = clip.endFrame
-    }
-  }
-  return end
 }
 
 /** 轴上已落 clip 的 sourceNodeId 集合。 */
@@ -87,7 +71,14 @@ export function storyboardCaptionText(node: { meta?: Record<string, unknown> }):
   return undefined
 }
 
-function transitionFromNode(
+/** 镜头自带的那条字幕。占满它的片段，所以从第几帧到第几帧由落轨的一方填。 */
+export function storyboardCaption(node: { id: string; meta?: Record<string, unknown> }): UntimedCaption | undefined {
+  const text = storyboardCaptionText(node)
+  return text === undefined ? undefined
+    : { id: `storyboard-caption-${node.id.replace(/[^A-Za-z0-9._-]+/g, '-')}`, sourceNodeId: node.id, text, style: 'caption' }
+}
+
+export function storyboardTransition(
   node: { meta?: Record<string, unknown> },
 ): Omit<TimelineTransition, 'fromClipId' | 'toClipId'> | undefined {
   const raw = node.meta?.transition
@@ -107,7 +98,7 @@ type BatchPlacedItem = {
   clipId: string
   trackType: string
   startFrame: number
-  role?: StoryboardTimelineUnit['role']
+  role: StoryboardTimelineUnit['role']
 }
 
 export type BatchAdoptionResult = AdoptionOutcome & {
@@ -117,8 +108,14 @@ export type BatchAdoptionResult = AdoptionOutcome & {
   placedItems?: BatchPlacedItem[]
 }
 
+/** 提案的键里，一镜用哪份产物。 */
+function keyUnitOf(node: GenerationCanvasNode | undefined) {
+  if (!node?.result?.url) return []
+  const { id, createdAt } = node.result
+  return [{ nodeId: node.id, artifactId: id, artifactVersion: String(createdAt), contractHash: contractHashOfResult(node.result), runId: runIdOfNode(node) }]
+}
+
 export async function adoptStoryboardBatch(options: AdoptStoryboardBatchOptions): Promise<BatchAdoptionResult> {
-  options.assertCanApply?.()
   const ports = options.ports || createWorkbenchAdoptionPorts()
   const readNodes = options.readNodes
   const total = options.units.length
@@ -129,17 +126,7 @@ export async function adoptStoryboardBatch(options: AdoptStoryboardBatchOptions)
   // 先查整批身份，再按 sourceNodeId 去重。否则第二次点「一键拼片」时，旧实现会
   // 先看到所有镜头都已在轴上，直接返回 nothing_to_adopt，丢掉了原 Proposal。
   // 这里允许自身上一次 apply 造成的 revision 变化走 replay；真正的外部轴编辑仍 stale。
-  const requestKeyUnits = options.units.flatMap((unit) => {
-    const node = nodesAtRequest.find((candidate) => candidate.id === unit.nodeId)
-    if (!node?.result?.url) return []
-    return [{
-      nodeId: unit.nodeId,
-      artifactId: node.result.id,
-      artifactVersion: String(node.result.createdAt),
-      contractHash: contractHashOfResult(node.result),
-      runId: runIdOfNode(node),
-    }]
-  })
+  const requestKeyUnits = options.units.flatMap((unit) => keyUnitOf(nodesAtRequest.find((candidate) => candidate.id === unit.nodeId)))
   if (requestKeyUnits.length > 0) {
     const requestLookup = lookupAdoptionProposal(proposalKeyForBatch(requestKeyUnits, timeline), timeline)
     if (requestLookup.kind === 'replay') {
@@ -160,78 +147,23 @@ export async function adoptStoryboardBatch(options: AdoptStoryboardBatchOptions)
   const skipped = [...planSkipped, ...alreadyPlaced]
   if (kept.length === 0) return { status: 'nothing_to_adopt', skipped, total }
 
-  // ── 阶段 ①：全部算完（纯计算，不写轴）。cursor 在两轨间顺序累加 —— 时间上首尾相接、
-  // 不重叠，导出时跨轨取当前帧活动 clip，成片连续。
-  let cursor = Math.max(0, Math.floor(options.startFrame))
-  const placements: AdoptionPlacement[] = []
-  const textClips: TimelineTextClip[] = []
-  const keyUnits: Array<{ nodeId: string; artifactId: string; artifactVersion: string; contractHash: string; runId: string }> = []
-  const placedNodes: Array<{ nodeId: string; clipId: string }> = []
-  const placedItems: BatchPlacedItem[] = []
-
+  // ── 阶段 ①：每一镜备好素材、字幕和到下一镜的转场（不写轴）。落在第几帧由内核算。
+  const sequence: PlaceInOrder['sequence'][number][] = []
+  const placedNodes: Array<{ node: GenerationCanvasNode; role: StoryboardTimelineUnit['role'] }> = []
   for (const unit of kept) {
     const node = nodesAtRequest.find((candidate) => candidate.id === unit.nodeId)
-    if (!node || !node.result?.url) {
+    const clip = node?.result?.url ? await buildGenerationNodeTimelineClip(node, { fps: timeline.fps }) : null
+    if (!node || !clip) {
       skipped.push({ nodeId: unit.nodeId, reason: 'clip_unavailable' })
       continue
     }
-    const clip = await buildGenerationNodeTimelineClip(node, { fps: timeline.fps, startFrame: cursor })
-    options.assertCanApply?.()
-    if (!clip) {
-      skipped.push({ nodeId: unit.nodeId, reason: 'clip_unavailable' })
-      continue
-    }
-    placements.push({ clip, startFrame: cursor })
-    placedNodes.push({ nodeId: unit.nodeId, clipId: clip.id })
-    placedItems.push({
-      nodeId: unit.nodeId,
-      clipId: clip.id,
-      trackType: clip.type,
-      startFrame: cursor,
-      ...(unit.role ? { role: unit.role } : {}),
-    })
-    keyUnits.push({
-      nodeId: unit.nodeId,
-      artifactId: node.result.id,
-      artifactVersion: String(node.result.createdAt),
-      contractHash: contractHashOfResult(node.result),
-      runId: runIdOfNode(node),
-    })
-    const caption = storyboardCaptionText(node)
-    if (caption) {
-      textClips.push({
-        id: `storyboard-caption-${unit.nodeId.replace(/[^A-Za-z0-9._-]+/g, '-')}`,
-        sourceNodeId: unit.nodeId,
-        text: caption,
-        style: 'caption',
-        startFrame: clip.startFrame,
-        endFrame: clip.endFrame,
-      })
-    }
-    cursor = clip.startFrame + clip.frameCount
+    sequence.push({ clip, caption: storyboardCaption(node), transition: storyboardTransition(node) })
+    placedNodes.push({ node, role: unit.role })
   }
-
-  if (placements.length === 0) return { status: 'nothing_to_adopt', skipped, total }
-
-  // Transitions are authored metadata, not a count of adjacent cuts. Only an explicit
-  // transition on the preceding shot becomes a timeline entry; missing metadata remains a cut.
-  const transitions: TimelineTransition[] = []
-  if (placedNodes.length > 1) {
-    const nodes = nodesAtRequest
-    for (let index = 0; index < placedNodes.length - 1; index += 1) {
-      const transition = transitionFromNode(nodes.find((node) => node.id === placedNodes[index].nodeId) || {})
-      if (!transition) continue
-      transitions.push({
-        fromClipId: placedNodes[index].clipId,
-        toClipId: placedNodes[index + 1].clipId,
-        ...transition,
-      })
-    }
-  }
+  if (sequence.length === 0) return { status: 'nothing_to_adopt', skipped, total }
 
   // ── 阶段 ②：查闸。键在算完之后才取 baseRevision —— 上面的 await 期间轴可能被别处动过。
-  options.assertCanApply?.()
-  const key = proposalKeyForBatch(keyUnits, ports.readTimeline())
+  const key = proposalKeyForBatch(placedNodes.flatMap(({ node }) => keyUnitOf(node)), ports.readTimeline())
   const lookup = lookupAdoptionProposal(key, ports.readTimeline())
   if (lookup.kind === 'replay') return { status: 'applied', proposal: lookup.proposal, replayed: true, total }
   if (lookup.kind === 'stale') return { status: 'stale', proposal: lookup.proposal, total }
@@ -239,22 +171,22 @@ export async function adoptStoryboardBatch(options: AdoptStoryboardBatchOptions)
     return { status: 'needs_attention', proposal: lookup.proposal, reason: 'artifact_version_changed', total }
   }
 
-  // ── 阶段 ③：一次写定，一层撤销栈。
-  const applied = applyAdoption(ports, placements, { textClips, transitions })
+  // ── 阶段 ③：一次写定，一层撤销栈。不写位置 = 接在片尾，片尾在哪由内核说。
+  const applied = applyAdoption(ports, { kind: 'place', sequence })
   if (applied.ok) {
     const proposal = registerAdoptionProposal(key, 'applied', {
       placementKind: 'batch',
       clipIds: applied.clipIds,
-      placedCount: placements.length,
+      placedCount: sequence.length,
       appliedRevision: timelineRevisionOf(applied.timeline),
       skipped,
     })
-    const adoptedSource = options.source ?? 'storyboard'
-    for (let index = 0; index < placements.length; index += 1) {
-      const nodeId = placedNodes[index]?.nodeId
-      const sourceNode = nodeId ? nodesAtRequest.find((candidate) => candidate.id === nodeId) : undefined
-      trackTimelineAdopted(capabilityOfAdoptedNode(sourceNode, placements[index]!.clip.type), adoptedSource)
-    }
+    const landed = new Map(applied.timeline.tracks.flatMap((track) => track.clips).map((clip) => [clip.id, clip]))
+    const placedItems = placedNodes.map(({ node, role }, index) => {
+      const clip = landed.get(applied.clipIds[index]) ?? sequence[index].clip
+      trackTimelineAdopted(capabilityOfAdoptedNode(node, clip.type), 'storyboard')
+      return { nodeId: node.id, clipId: clip.id, trackType: clip.type, startFrame: clip.startFrame, role }
+    })
     return { status: 'applied', proposal, replayed: false, total, placedItems }
   }
   const status = applied.recovered ? 'failed' : 'needs_recovery'

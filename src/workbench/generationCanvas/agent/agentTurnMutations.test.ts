@@ -2,14 +2,12 @@ import { createTimelineHistory } from '../../history/historyMiddleware'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { create } from 'zustand'
 import { createAgentTurnState, type AgentTurnHandle, type AgentTurnState } from '../../ai/agentTurnLifecycle'
-import type { TimelineClip } from '../../timeline/timelineTypes'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
-const deps = vi.hoisted(() => ({ catalog: vi.fn(), clip: vi.fn() }))
+const deps = vi.hoisted(() => ({ catalog: vi.fn() }))
 vi.mock('./availableModels', async (importOriginal) => ({
   ...await importOriginal<typeof import('./availableModels')>(),
   listAvailableModelsForAgent: deps.catalog,
 }))
-vi.mock('../../timeline/buildGenerationNodeTimelineClip', () => ({ buildGenerationNodeTimelineClip: deps.clip }))
 import { applyCanvasToolCall } from './applyCanvasToolCall'
 import { applyProposalBatch, type ProposalStep, type ProposalOutcome } from './proposalTxn'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
@@ -24,9 +22,7 @@ import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 // builds one locally instead of depending on a module kept alive only for this test.
 const useCanvasTurnStore = create<AgentTurnState>((set, get) => createAgentTurnState(set, get))
 import { useWorkbenchStore } from '../../workbenchStore'
-import { withTimelineView } from '../../timeline/kernel/timelineKernel'
 import { createDefaultTimeline } from '../../timeline/kernel/timelineSavedForm'
-import { resetAdoptionRegistry } from '../../adoption/adoptionProposalRegistry'
 import { clearHistory, getHistoryFlags } from '../events/canvasPatchHistory'
 import { setCanvasEventSinkForTests, type CanvasShadowEvent } from '../events/canvasEventEmitter'
 
@@ -36,6 +32,14 @@ const guardedApply: (name: string, args: unknown, gesture: undefined, canWrite: 
 const guardedBatch: (steps: ProposalStep[], turn: Pick<AgentTurnHandle, 'canWrite' | 'isCurrent'>) => Promise<ProposalOutcome> = applyProposalBatch
 const node = (title: string): GenerationCanvasNode => ({ id: 'same-id', kind: 'video', title, prompt: title, position: { x: 0, y: 0 }, categoryId: 'shots', shotIndex: 1 })
 const captured: CanvasShadowEvent[] = []
+/** 查模型那一步停住，直到放行。 */
+function holdCatalog() {
+  let release!: () => void
+  let enter!: () => void
+  const entered = new Promise<void>((resolve) => { enter = resolve })
+  deps.catalog.mockImplementationOnce(() => { enter(); return new Promise((resolve) => { release = () => resolve([]) }) })
+  return { entered, release: () => release?.() }
+}
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -44,7 +48,6 @@ beforeEach(() => {
   useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [node('A')], edges: [], groups: [] })
   useWorkbenchStore.setState({ timeline: createDefaultTimeline(), timelineHistory: createTimelineHistory() })
   clearHistory()
-  resetAdoptionRegistry()
   captured.length = 0
   setCanvasEventSinkForTests((events) => captured.push(...events))
 })
@@ -93,29 +96,18 @@ describe('final asynchronous Agent mutation boundary', () => {
   })
 
   it('closes compensation before a synchronous subscriber starts the replacement proposal', async () => {
-    const source = { ...node('A'), result: { id: 'result-A', type: 'video' as const, url: 'https://fixture.invalid/A.mp4', createdAt: 1 } }
+    const source = node('A')
     const other = { ...node('other'), id: 'other', prompt: 'other original' }
     // Restore again after the suite reset so Undo starts from this real document.
     useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [source, other], edges: [], groups: [] })
-    let releaseClip!: () => void
-    let enteredClip!: () => void
-    const clipEntered = new Promise<void>((resolve) => { enteredClip = resolve })
-    deps.clip.mockImplementationOnce(() => {
-      enteredClip()
-      return new Promise<TimelineClip>((resolve) => {
-        releaseClip = () => resolve({
-          id: 'clip-A', type: 'video', sourceNodeId: source.id, label: 'A', url: source.result.url,
-          startFrame: 0, endFrame: 24, frameCount: 24, offsetStartFrame: 0, offsetEndFrame: 0,
-        })
-      })
-    })
+    const slow = holdCatalog()
 
     const oldTurn = useCanvasTurnStore.getState().begin()
     const oldProposal = guardedBatch([
       { toolCallId: 'old-edit', toolName: 'set_node_prompt', effectiveArgs: { nodeId: source.id, prompt: 'A edited' } },
-      { toolCallId: 'old-arrange', toolName: 'arrange_storyboard_to_timeline', effectiveArgs: { nodeIds: [source.id] } },
+      { toolCallId: 'old-create', toolName: 'create_canvas_nodes', effectiveArgs: { nodes: [{ clientId: 'late', kind: 'image', title: 'late', prompt: 'p', modelKey: 'fake' }] } },
     ], oldTurn)
-    await clipEntered
+    await slow.entered
     expect(useGenerationCanvasStore.getState().nodes.find((item) => item.id === source.id)?.prompt).toBe('A edited')
 
     let started = false
@@ -137,7 +129,7 @@ describe('final asynchronous Agent mutation boundary', () => {
       useGenerationCanvasStore.getState().updateNodePrompt('other', 'user edit')
       await vi.waitFor(() => expect(replacement).toBeDefined())
       expect((await replacement)?.status).toBe('committed')
-      releaseClip()
+      slow.release()
       expect((await oldProposal).status).toBe('aborted')
 
       const state = useGenerationCanvasStore.getState()
@@ -155,35 +147,24 @@ describe('final asynchronous Agent mutation boundary', () => {
       useGenerationCanvasStore.getState().redo()
       expect(useGenerationCanvasStore.getState().nodes.find((item) => item.id === source.id)?.prompt).toBe('new approved edit')
     } finally {
-      releaseClip?.()
+      slow.release()
       await oldProposal.catch(() => undefined)
       unsubscribe()
     }
   })
 
   it('lets the latest of two cleanup-time replacement proposals win without leaking an initialization error', async () => {
-    const source = { ...node('A'), result: { id: 'result-A', type: 'video' as const, url: 'https://fixture.invalid/A.mp4', createdAt: 1 } }
+    const source = node('A')
     const other = { ...node('other'), id: 'other', prompt: 'other original' }
     useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [source, other], edges: [], groups: [] })
-    let releaseClip!: () => void
-    let enteredClip!: () => void
-    const clipEntered = new Promise<void>((resolve) => { enteredClip = resolve })
-    deps.clip.mockImplementationOnce(() => {
-      enteredClip()
-      return new Promise<TimelineClip>((resolve) => {
-        releaseClip = () => resolve({
-          id: 'clip-A', type: 'video', sourceNodeId: source.id, label: 'A', url: source.result.url,
-          startFrame: 0, endFrame: 24, frameCount: 24, offsetStartFrame: 0, offsetEndFrame: 0,
-        })
-      })
-    })
+    const slow = holdCatalog()
 
     const oldTurn = useCanvasTurnStore.getState().begin()
     const oldProposal = guardedBatch([
       { toolCallId: 'old-edit', toolName: 'set_node_prompt', effectiveArgs: { nodeId: source.id, prompt: 'A edited' } },
-      { toolCallId: 'old-arrange', toolName: 'arrange_storyboard_to_timeline', effectiveArgs: { nodeIds: [source.id] } },
+      { toolCallId: 'old-create', toolName: 'create_canvas_nodes', effectiveArgs: { nodes: [{ clientId: 'late', kind: 'image', title: 'late', prompt: 'p', modelKey: 'fake' }] } },
     ], oldTurn)
-    await clipEntered
+    await slow.entered
 
     let firstReplacement: Promise<ProposalOutcome> | undefined
     let secondReplacement: Promise<ProposalOutcome> | undefined
@@ -213,7 +194,7 @@ describe('final asynchronous Agent mutation boundary', () => {
       const [first, second] = await Promise.all([firstReplacement!, secondReplacement!])
       expect(first.status).toBe('aborted')
       expect(second.status).toBe('committed')
-      releaseClip()
+      slow.release()
       expect((await oldProposal).status).toBe('aborted')
 
       expect(useGenerationCanvasStore.getState().nodes.find((item) => item.id === source.id)?.prompt).toBe('second replacement')
@@ -225,7 +206,7 @@ describe('final asynchronous Agent mutation boundary', () => {
       useGenerationCanvasStore.getState().redo()
       expect(useGenerationCanvasStore.getState().nodes.find((item) => item.id === source.id)?.prompt).toBe('second replacement')
     } finally {
-      releaseClip?.()
+      slow.release()
       await oldProposal.catch(() => undefined)
       firstSubscriber()
       secondSubscriber()
@@ -233,28 +214,17 @@ describe('final asynchronous Agent mutation boundary', () => {
   })
 
   it('releases a queued replacement that is stopped before it acquires the canvas', async () => {
-    const source = { ...node('A'), result: { id: 'result-A', type: 'video' as const, url: 'https://fixture.invalid/A.mp4', createdAt: 1 } }
+    const source = node('A')
     const other = { ...node('other'), id: 'other', prompt: 'other original' }
     useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [source, other], edges: [], groups: [] })
-    let releaseClip!: () => void
-    let enteredClip!: () => void
-    const clipEntered = new Promise<void>((resolve) => { enteredClip = resolve })
-    deps.clip.mockImplementationOnce(() => {
-      enteredClip()
-      return new Promise<TimelineClip>((resolve) => {
-        releaseClip = () => resolve({
-          id: 'clip-A', type: 'video', sourceNodeId: source.id, label: 'A', url: source.result.url,
-          startFrame: 0, endFrame: 24, frameCount: 24, offsetStartFrame: 0, offsetEndFrame: 0,
-        })
-      })
-    })
+    const slow = holdCatalog()
 
     const oldTurn = useCanvasTurnStore.getState().begin()
     const oldProposal = guardedBatch([
       { toolCallId: 'old-edit', toolName: 'set_node_prompt', effectiveArgs: { nodeId: source.id, prompt: 'A edited' } },
-      { toolCallId: 'old-arrange', toolName: 'arrange_storyboard_to_timeline', effectiveArgs: { nodeIds: [source.id] } },
+      { toolCallId: 'old-create', toolName: 'create_canvas_nodes', effectiveArgs: { nodes: [{ clientId: 'late', kind: 'image', title: 'late', prompt: 'p', modelKey: 'fake' }] } },
     ], oldTurn)
-    await clipEntered
+    await slow.entered
 
     let replacement: Promise<ProposalOutcome> | undefined
     const unsubscribe = useGenerationCanvasStore.subscribe((state) => {
@@ -279,11 +249,11 @@ describe('final asynchronous Agent mutation boundary', () => {
         .toBe('manual after stopped replacement')
       expect(captured.filter((event) => event.type === 'agent.txn.aborted')).toHaveLength(abortedBeforeManual)
 
-      releaseClip()
+      slow.release()
       expect((await oldProposal).status).toBe('aborted')
       expect(captured.filter((event) => event.type === 'agent.txn.aborted')).toHaveLength(abortedBeforeManual)
     } finally {
-      releaseClip?.()
+      slow.release()
       await oldProposal.catch(() => undefined)
       unsubscribe()
     }
@@ -321,29 +291,5 @@ describe('final asynchronous Agent mutation boundary', () => {
     expect((await pending).status).toBe('aborted')
     expect(useGenerationCanvasStore.getState().nodes[0].prompt).toBe('B')
     expect(captured).toEqual([])
-  })
-
-  it.each(['stop', 'project-change'] as const)('%s during media probing never publishes a timeline or undo record', async (action) => {
-    const source = { ...node('A'), result: { id: 'result-A', type: 'video' as const, url: 'https://fixture.invalid/A.mp4', createdAt: 1 } }
-    useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [source], edges: [], groups: [] })
-    let release!: () => void
-    deps.clip.mockImplementationOnce(() => new Promise<TimelineClip>((resolve) => { release = () => resolve({
-      id: 'clip-A', type: 'video', sourceNodeId: source.id, label: 'A', url: source.result.url,
-      startFrame: 0, endFrame: 24, frameCount: 24, offsetStartFrame: 0, offsetEndFrame: 0,
-    }) }))
-    const turn = useCanvasTurnStore.getState().begin()
-    const pending = guardedApply('arrange_storyboard_to_timeline', { nodeIds: [source.id] }, undefined, turn.canWrite)
-    expect(deps.clip).toHaveBeenCalledTimes(1)
-    if (action === 'stop') useCanvasTurnStore.getState().requestUserCancel()
-    else {
-      useCanvasTurnStore.getState().abandon()
-      useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [node('B')], edges: [], groups: [] })
-    }
-    const before = withTimelineView(createDefaultTimeline(), { playheadFrame: 48 })
-    useWorkbenchStore.setState({ timeline: before, timelineHistory: createTimelineHistory() })
-    release()
-    await expect(pending).rejects.toMatchObject({ name: 'AbortError' })
-    expect(useWorkbenchStore.getState().timeline).toEqual(before)
-    expect(useWorkbenchStore.getState().timelineHistory.entries.pastStates).toEqual([])
   })
 })

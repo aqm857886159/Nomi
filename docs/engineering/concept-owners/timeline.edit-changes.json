@@ -1,0 +1,30 @@
+{
+  "name": "Agent 改完时间轴以后的改动名单（谁、怎么变的、现在在哪）",
+  "subject": "timeline.edit-changes",
+  "lifecycle": "projection",
+  "authority_kind": "projection",
+  "trust_domain": "renderer",
+  "fact_kind": "projection",
+  "migration_status": "converged",
+  "owner": {
+    "path": "src/workbench/timeline/agent/timelineChanges.ts",
+    "symbol": "timelineChanges"
+  },
+  "write_api": [
+    {
+      "path": "src/workbench/timeline/agent/timelineChanges.ts",
+      "symbol": "timelineChanges"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "src/workbench/ai/resident/timelineReceiptCases.test.ts",
+  "allowed_consumers": [
+    "src/workbench/timeline/agent/timelineAgentEdits.ts",
+    "src/workbench/timeline/agent/timelinePlanPreview.ts",
+    "src/workbench/timeline/agent/timelinePlanSummary.ts",
+    "src/workbench/timeline/agent/timelineReceipt.ts",
+    "src/workbench/ai/resident/timelineReceipt.ts"
+  ],
+  "since": "2026-12-23",
+  "notes": "从改之前和改之后的两份时间轴算；高亮、聊天那一行、给模型的回执、播放头落点都读它。操作只用来认点名了谁，里面的帧数、秒数、文字不进名单。改没改过由内核的 looksSame（src/workbench/timeline/kernel/timelineShown.ts）说了算，名单空 = 没变。要的和落的差在哪另由 src/workbench/timeline/agent/timelineReceipt.ts 的 missesOf 算。复盘 docs/engineering/direction-checks/2026-12-23-timeline-receipt-landing.md。"
+}

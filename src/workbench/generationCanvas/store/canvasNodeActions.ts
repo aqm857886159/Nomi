@@ -28,22 +28,23 @@ import { appendAdmittedEdges, reportSkippedEdges, type AppendedEdges } from './c
 /**
  * Shared deletion boundary: only groups made empty by this node deletion are removed.
  * A user-created empty group has no deleted member and therefore remains intact.
+ * `events` = 这一删要记进日志的三件事：空掉的组、节点本身、少了成员的组。删节点的入口都用这一份，漏不了哪一件。
  */
-export function removeGroupsEmptiedByNodeDeletion(groups: readonly NodeGroup[], removedNodeIds: readonly string[]): {
-  groups: NodeGroup[]
-  removedGroupIds: string[]
-} {
+export function removeGroupsEmptiedByNodeDeletion(groups: readonly NodeGroup[], removedNodeIds: readonly string[]) {
   const removed = new Set(removedNodeIds)
-  const nextGroups = groups.map((group) => ({
-    ...group,
-    nodeIds: group.nodeIds.filter((nodeId) => !removed.has(nodeId)),
-  }))
-  const removedGroupIds = groups
-    .filter((group) => group.nodeIds.length > 0 && nextGroups.find((next) => next.id === group.id)?.nodeIds.length === 0)
-    .map((group) => group.id)
-  if (!removedGroupIds.length) return { groups: nextGroups, removedGroupIds }
-  const removedSet = new Set(removedGroupIds)
-  return { groups: nextGroups.filter((group) => !removedSet.has(group.id)), removedGroupIds }
+  const touched = new Set(groups.filter((group) => group.nodeIds.some((nodeId) => removed.has(nodeId))).map((group) => group.id))
+  const nextGroups = groups
+    .map((group) => ({ ...group, nodeIds: group.nodeIds.filter((nodeId) => !removed.has(nodeId)) }))
+    .filter((group) => group.nodeIds.length > 0 || !touched.has(group.id))
+  const surviving = new Map(nextGroups.map((group) => [group.id, group]))
+  return {
+    groups: nextGroups,
+    events: [
+      ...[...touched].filter((groupId) => !surviving.has(groupId)).map((groupId) => ({ type: 'canvas.group.removed', payload: { groupId, releasedNodeIds: [] } })),
+      ...removedNodeIds.map((nodeId) => ({ type: 'canvas.node.removed', payload: { nodeId } })),
+      ...nextGroups.filter((group) => touched.has(group.id)).map((group) => ({ type: 'canvas.group.updated', payload: { group } })),
+    ],
+  }
 }
 
 // 编辑突发(burst)粒度的撤销点:提示词/参数是逐键连续写入,原先完全不打 barrier →
@@ -152,7 +153,7 @@ export const createCanvasNodeActions: CanvasSliceCreator<CanvasNodeActions> = (s
   updateNode: (nodeId, patch, options) => {
     const existing = get().nodes.find((candidate) => candidate.id === nodeId)
     if (!existing) return
-    if (options?.origin !== 'storyboard-projection' && options?.history !== false) patch = markStoryboardOverrides(existing, patch)
+    if (!options?.origin && options?.history !== false) patch = markStoryboardOverrides(existing, patch)
     const identityChanged = changesShotIdentity(existing, patch)
     // 用户态内容与插件 envelope 编辑按统一撤销边界落点；状态机等运行态 patch 不打。
     // 插件只能通过这个 action 请求 state patch，因此不会产生绕过 undo 的第二条写路径。
@@ -171,7 +172,9 @@ export const createCanvasNodeActions: CanvasSliceCreator<CanvasNodeActions> = (s
       if (shouldPersistCanvasMutation(options)) bumpPersistRevision(state)
     })
     if (shouldEmitCanvasMutation(options)) {
-      if (identityChanged) {
+      if (options?.origin === 'runtime') {
+        emitCanvasGesture([{ type: 'canvas.node.run-updated', payload: { node: get().nodes.find((candidate) => candidate.id === nodeId) } }], { source: 'runtime' })
+      } else if (identityChanged) {
         const { nodes, edges, groups } = get()
         emitCanvasGesture([{ type: 'canvas.snapshot.restored', payload: { snapshot: { nodes, edges, groups } } }])
       } else {
@@ -187,14 +190,12 @@ export const createCanvasNodeActions: CanvasSliceCreator<CanvasNodeActions> = (s
     const identityChanged = applicable.some(({ nodeId, patch }) => changesShotIdentity(currentState.nodes.find(node => node.id === nodeId)!, patch))
     pushUndoSnapshot(currentState)
     set((state) => {
-      const patches = new Map(applicable.map((update) => [update.nodeId, update.patch]))
+      const nodesById = new Map(state.nodes.map((node) => [node.id, node]))
       let declarationChanged = false
-      for (const node of state.nodes) {
-        const patch = patches.get(node.id)
-        if (patch) {
-          if ('meta' in patch && node.meta?.parameterReferenceSlots !== patch.meta?.parameterReferenceSlots) declarationChanged = true
-          Object.assign(node, patch)
-        }
+      for (const { nodeId, patch } of applicable) {
+        const node = nodesById.get(nodeId)!
+        if ('meta' in patch && node.meta?.parameterReferenceSlots !== patch.meta?.parameterReferenceSlots) declarationChanged = true
+        Object.assign(node, patch)
       }
       if (identityChanged) state.nodes = backfillShotIndexes(state.nodes).nodes
       if (declarationChanged) state.edges = normalizeParameterEdges(state.nodes, state.edges)
@@ -244,7 +245,7 @@ export const createCanvasNodeActions: CanvasSliceCreator<CanvasNodeActions> = (s
       bumpPersistRevision(state)
       Object.assign(state, getHistoryFlags())
     })
-    emitCanvasGesture([{ type: 'canvas.node.updated', payload: { nodeId, patch: { resultStackOpen: open, ...(open && side ? { resultStackSide: side } : {}) } } }])
+    emitCanvasGesture([{ type: 'canvas.node.updated', payload: { nodeId, patch: { resultStackOpen: open, resultStackSide: open ? side : undefined } } }])
   },
   setNodeMainResult: (nodeId, identity, meta) => {
     const existing = get().nodes.find((node) => node.id === nodeId)
@@ -343,7 +344,7 @@ export const createCanvasNodeActions: CanvasSliceCreator<CanvasNodeActions> = (s
     // 成员被整框选中 = 框被选中（点框选中的就是它的全部成员；画布浮条的「已选 N 组」也按这个判据数）。
     // 删这样的选区时框一起走——否则留下一个删不掉的空框（2026-09-22 用户：「编组框删不掉」）。
     // 只删了部分成员时框照留：那是在框里删东西，不是删框。
-    const { groups: nextGroups, removedGroupIds } = removeGroupsEmptiedByNodeDeletion(currentState.groups, removedIds)
+    const { groups: nextGroups, events } = removeGroupsEmptiedByNodeDeletion(currentState.groups, removedIds)
     pushUndoSnapshot(currentState)
     set((state) => {
       const next = removeNodes(state.nodes, state.edges, state.selectedNodeIds)
@@ -354,10 +355,7 @@ export const createCanvasNodeActions: CanvasSliceCreator<CanvasNodeActions> = (s
       bumpPersistRevision(state)
       Object.assign(state, getHistoryFlags())
     })
-    emitCanvasGesture([
-      ...removedGroupIds.map((groupId) => ({ type: 'canvas.group.removed' as const, payload: { groupId, releasedNodeIds: [] } })),
-      ...removedIds.map((nodeId) => ({ type: 'canvas.node.removed' as const, payload: { nodeId } })),
-    ])
+    emitCanvasGesture(events)
     emitProductionCanvasSignal({ kind: 'detach', projectId: get().projectId, nodes: removedNodes })
     reconcileTimelineForDeletedNodes(removedIds)
   },
@@ -555,7 +553,7 @@ export const createCanvasNodeActions: CanvasSliceCreator<CanvasNodeActions> = (s
     const current = get()
     if (!current.nodes.some((candidate) => candidate.id === nodeId)) return
     const removedNode = current.nodes.find((candidate) => candidate.id === nodeId)
-    const { groups: nextGroups, removedGroupIds } = removeGroupsEmptiedByNodeDeletion(current.groups, [nodeId])
+    const { groups: nextGroups, events } = removeGroupsEmptiedByNodeDeletion(current.groups, [nodeId])
     pushUndoSnapshot(current)
     set((state) => {
       const next = removeNodes(state.nodes, state.edges, [nodeId])
@@ -566,14 +564,7 @@ export const createCanvasNodeActions: CanvasSliceCreator<CanvasNodeActions> = (s
       bumpPersistRevision(state)
       Object.assign(state, getHistoryFlags())
     })
-    // node.removed 只表达"删节点+其边"(deleteSelectedNodes 不清组,语义须分开);
-    // 本 action 还清理了组成员 → 发受影响组的后态(影子期不改 store 行为,只如实记账)。
-    const touchedGroups = get().groups.filter((group) => current.groups.some((before) => before.id === group.id && before.nodeIds.includes(nodeId)))
-    emitCanvasGesture([
-      ...removedGroupIds.map((groupId) => ({ type: 'canvas.group.removed' as const, payload: { groupId, releasedNodeIds: [] } })),
-      { type: 'canvas.node.removed', payload: { nodeId } },
-      ...touchedGroups.map((group) => ({ type: 'canvas.group.updated', payload: { group } })),
-    ])
+    emitCanvasGesture(events)
     if (removedNode) emitProductionCanvasSignal({ kind: 'detach', projectId: get().projectId, nodes: [removedNode] })
     reconcileTimelineForDeletedNodes([nodeId])
   },
