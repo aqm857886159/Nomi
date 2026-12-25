@@ -309,3 +309,48 @@ export function buildQaStagePatch(
     qaReport: outcome.qaReport,
   }
 }
+
+export function buildQaRunningStagePatch(nowIso = new Date().toISOString()): Pick<ProductionStage, 'status' | 'startedAt' | 'completedAt' | 'qaSummary' | 'qaReport'> {
+  return { status: 'running', startedAt: nowIso, completedAt: undefined, qaSummary: undefined, qaReport: undefined }
+}
+
+export function buildQaUnavailableStagePatch(): Pick<ProductionStage, 'status' | 'completedAt' | 'qaSummary' | 'qaReport'> {
+  return { status: 'needs_attention', completedAt: undefined, qaSummary: '审片服务不可用，未继续组装；请重试审片', qaReport: undefined }
+}
+
+export function formatQaVerdictSummary(event: QaVerdictEvent, retryPlans: readonly QaRetryPlan[]): string {
+  const retry = event.shotNodeId ? retryPlans.find((plan) => plan.shotNodeId === event.shotNodeId) : undefined
+  if (!retry) return event.summary
+  return retry.eligible
+    ? `${event.summary}；已安排定向重滚（第 ${retry.retryCount} 次）：${retry.retryReason}`
+    : `${event.summary}；未重滚（${retry.blockedReason === 'budget_exhausted' ? '重试预算已用尽' : '已达到重试上限'}）`
+}
+
+export function buildQaRetryJob(
+  parent: ProductionRun['jobs'][number],
+  retry: QaRetryPlan,
+  nowIso = new Date().toISOString(),
+): ProductionRun['jobs'][number] {
+  return {
+    ...parent,
+    jobId: `${parent.jobId}:retry-${retry.retryCount}`,
+    status: 'authorized',
+    attempt: retry.nextAttempt,
+    idempotencyKey: `${parent.idempotencyKey}:retry-${retry.retryCount}`,
+    parentJobId: parent.jobId,
+    retryCount: retry.retryCount,
+    retryReason: retry.retryReason,
+    metadata: {
+      ...(parent.metadata || {}),
+      retryCount: retry.retryCount,
+      retryReason: retry.retryReason,
+      retryDirective: retry.retryDirective,
+      parentJobId: parent.jobId,
+    },
+    providerTaskId: undefined,
+    errorCode: undefined,
+    errorMessage: undefined,
+    createdAt: nowIso,
+    updatedAt: nowIso,
+  }
+}
