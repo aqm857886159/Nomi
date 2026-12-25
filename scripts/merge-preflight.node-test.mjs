@@ -6,6 +6,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { isDeepStrictEqual } from 'node:util'
 
 import { cleanupTestTemp, makeTempDir } from './_test-temp.mjs'
 import { fixedTransitions } from './escape-ledger-lib.mjs'
@@ -315,39 +316,102 @@ const PR = '7'
 const LEDGER_DIR = 'tests/ux/full-walk/escapeLedger'
 const LEDGER = `${LEDGER_DIR}/FB-x.json`
 const CONTRACT = 'docs/fixes/x.root-cause.json'
-const runGit = (cwd, args) => execFileSync('git', args, { cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] })
+// Git for Windows 的 cmd/git.exe 会为每次读取再启动一次 Git。用同一安装报告的原生入口，找不到时仍走 PATH。
+const nativeGit = process.platform === 'win32' && !process.env.GIT_EXEC_PATH
+  ? path.join(execFileSync('git', ['--exec-path'], { encoding: 'utf8' }).trim(), 'git.exe')
+  : null
+const gitExe = nativeGit && fs.existsSync(nativeGit) ? nativeGit : 'git'
+const runGit = (cwd, args, input) => execFileSync(gitExe, args, { cwd, input, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: 'pipe' })
 
-/** base / head：{ 路径: 文本 | 对象（写成 JSON） | null（在 head 里删掉） }。返回 { git, root, origin, baseSha, headSha }。 */
+// 只复制尚无对象的空仓对。相对 origin 总指向各自副本，测试间不共享引用、工作树、FETCH_HEAD 或配置。
+let emptyPair
+test.after(() => { if (emptyPair) cleanupTestTemp(emptyPair) })
+function copyEmptyPair(dir) {
+  if (!emptyPair) {
+    emptyPair = makeTempDir('merge-preflight-empty-')
+    const local = path.join(emptyPair, 'local')
+    runGit(emptyPair, ['init', '-q', '--bare', 'origin.git'])
+    runGit(emptyPair, ['init', '-q', 'local'])
+    runGit(local, ['remote', 'add', 'origin', '../origin.git'])
+    // 临时库用完即删。保留导入和传输的包，省去每次拆成散对象、再启动后台维护。
+    runGit(path.join(emptyPair, 'origin.git'), ['config', 'fastimport.unpackLimit', '1'])
+    runGit(local, ['config', 'fetch.unpackLimit', '1'])
+    runGit(local, ['config', 'maintenance.auto', 'false'])
+  }
+  fs.cpSync(emptyPair, dir, { recursive: true })
+}
+
+// 一次 fast-import 把两份真实提交直接写进临时远端。按 UTF-8 字节计长，二进制、换行和中文路径都不经过工作区转换。
+function fixtureCommit(ref, mark, files) {
+  const message = mark === 1 ? 'base\n' : 'pr\n'
+  const lines = [`commit ${ref}`, `mark :${mark}`, 'committer t <t@t> 1700000000 +0000', `data ${Buffer.byteLength(message)}`, message]
+  if (mark === 2) lines.push('from :1')
+  for (const [file, value] of Object.entries(files)) {
+    const name = JSON.stringify(file)
+    if (value === null) {
+      lines.push(`D ${name}`)
+      continue
+    }
+    const text = typeof value === 'string' ? value : `${JSON.stringify(value, null, 2)}\n`
+    lines.push(`M 100644 inline ${name}`, `data ${Buffer.byteLength(text)}`, text)
+  }
+  return [...lines, '', `get-mark :${mark}`].join('\n')
+}
+
+/** base / head：{ 路径: 文本 | 对象（写成 JSON） | null（在 head 里删掉） }。 */
 function prRepo(t, { base = {}, head = {}, amendTree } = {}) {
   const dir = makeTempDir('merge-preflight-')
   t.after(() => cleanupTestTemp(dir))
   const origin = path.join(dir, 'origin.git')
-  const work = path.join(dir, 'work')
   const local = path.join(dir, 'local')
-  runGit(dir, ['init', '-q', '--bare', origin])
-  runGit(dir, ['init', '-q', work])
-  for (const [key, value] of [['user.email', 't@t'], ['user.name', 't'], ['commit.gpgsign', 'false']]) runGit(work, ['config', key, value])
-  const commit = (files, message) => {
-    for (const [rel, content] of Object.entries(files)) {
-      const abs = path.join(work, rel)
-      if (content === null) { fs.rmSync(abs, { force: true }); continue }
-      fs.mkdirSync(path.dirname(abs), { recursive: true })
-      fs.writeFileSync(abs, typeof content === 'string' ? content : `${JSON.stringify(content, null, 2)}\n`)
-    }
-    runGit(work, ['add', '-A'])
-    runGit(work, ['commit', '-q', '--allow-empty', '-m', message])
-    return runGit(work, ['rev-parse', 'HEAD']).trim()
+  const main = 'refs/heads/main'
+  const pull = `refs/pull/${PR}/head`
+  copyEmptyPair(dir)
+  const input = [
+    fixtureCommit(main, 1, { 'README.md': 'base\n', 'docs/engineering/generated-allowlist.json': [], ...base }),
+    fixtureCommit(pull, 2, head),
+    'done\n',
+  ].join('\n')
+  const [baseSha, stagedHead] = runGit(origin, ['fast-import', '--quiet', '--done'], input).trim().split('\n')
+  let headSha = stagedHead
+  if (amendTree) {
+    const tree = amendTree(origin, stagedHead)
+    headSha = runGit(origin, ['-c', 'user.email=t@t', '-c', 'user.name=t', 'commit-tree', tree, '-p', baseSha, '-m', 'pr']).trim()
+    runGit(origin, ['update-ref', pull, headSha, stagedHead])
   }
-  const baseSha = commit({ 'README.md': 'base\n', 'docs/engineering/generated-allowlist.json': [], ...base }, 'base')
-  runGit(origin, ['fetch', '-q', work, 'HEAD:refs/heads/main'])
-  const stagedHead = commit(head, 'pr')
-  const headSha = amendTree
-    ? runGit(work, ['commit-tree', amendTree(work), '-p', baseSha, '-m', 'pr']).trim()
-    : stagedHead
-  runGit(origin, ['fetch', '-q', work, `${headSha}:refs/pull/${PR}/head`])
-  runGit(dir, ['init', '-q', local])
-  runGit(local, ['remote', 'add', 'origin', origin])
-  return { git: (args) => runGit(local, args), root: local, origin, baseSha, headSha }
+  // 仅两条需要推进 main 的用例另外检出作者工作区。协调方始终从空仓库真实 fetch。
+  const checkoutBase = () => {
+    const work = path.join(dir, 'work')
+    runGit(dir, ['clone', '-q', '-b', 'main', '-c', 'user.email=t@t', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', origin, work])
+    return work
+  }
+  return { git: (args) => runGit(local, args), root: local, origin, baseSha, headSha, checkoutBase }
+}
+
+// 只用于同一组提交反复换 PR 标题、正文、评论或检查状态。先让真实 Git 取数，后续复用同仓同参的原始输出。
+// 每轮照常读 PR 和本地文件、跑完整判定。远端、工作区、配置或失败路径会变化的用例直接走 prRepo。
+function fixedCommitsPr(t, files) {
+  const repo = prRepo(t, files)
+  const environment = { ...process.env }
+  const outputs = new Map()
+  const git = (args) => {
+    if (!isDeepStrictEqual(environment, { ...process.env })) return repo.git(args)
+    const key = JSON.stringify(args)
+    if (!outputs.has(key)) {
+      try {
+        outputs.set(key, { stdout: repo.git(args) })
+      } catch (error) {
+        // 仅存确定的「该对象没有这条路径」，并原样抛回。IO 错误、权限或缺对象不能算成缺路径。
+        const lookup = args[0] === 'rev-parse' && args[1] === '--verify' && args[2] === '--quiet'
+        if (error.status !== 1 || !lookup || !/^(?:[a-f0-9]{40}|[a-f0-9]{64}):/.test(args.at(-1))) throw error
+        outputs.set(key, { missing: error })
+      }
+    }
+    const { stdout, missing } = outputs.get(key)
+    if (missing) throw missing
+    return stdout
+  }
+  return { root: repo.root, headSha: repo.headSha, git }
 }
 
 /** PR 当前 head 上「PR Body」检查的一次运行（gh pr view --json statusCheckRollup 的形状）。 */
@@ -390,7 +454,7 @@ const ONLY_PR_VIEW = [`pr view ${PR} --json title,body,headRefOid,baseRefName,cr
 const sources = (count, version) => Object.fromEntries(Array.from({ length: count }, (_, i) => [`src/f${String(i).padStart(3, '0')}.ts`, `export const v${i} = ${version}\n`]))
 
 test('合并前扫描从同一次 pr view 取标题和正文，产品 feat 要有归谁', (t) => {
-  const repo = prRepo(t, { base: sources(1, 0), head: sources(1, 1) })
+  const repo = fixedCommitsPr(t, { base: sources(1, 0), head: sources(1, 1) })
   const title = 'feat: 新增工具'
   const red = runPreflight(repo, { title, body: FULL_CARD })
   assert.deepEqual(red.calls, ONLY_PR_VIEW)
@@ -711,7 +775,7 @@ const spendBody = (paidLine) => [
   ...(paidLine ? [paidLine] : []),
   '- spend-fault-injection：tests/ux/full-walk/playbooks/pb07-failure-kinds.walk.mjs',
 ].join('\n')
-const spendRepo = (t) => prRepo(t, { base: { [SPEND_FILE]: 'export const a = 1\n' }, head: { [SPEND_FILE]: 'export const a = 2\n' } })
+const spendRepo = (t) => fixedCommitsPr(t, { base: { [SPEND_FILE]: 'export const a = 1\n' }, head: { [SPEND_FILE]: 'export const a = 2\n' } })
 
 test('花钱类 PR：正文缺 spend-paid-sample 行 → 扫描红并点名；写「未验证」→ 红；写裸 PR 号 → 红；别名行 → 红', (t) => {
   const repo = spendRepo(t)
@@ -785,7 +849,7 @@ test('合并前扫描列「14 天内到期的欠账」：读本检出的登记�
 })
 
 test('合并前扫描要求「PR Body」检查在 PR 当前 head 上是绿的：没有 / 在跑 / 红 / 取消都拒合，绿才放行（反例）', (t) => {
-  const repo = prRepo(t, { base: { 'docs/a.md': 'a\n' }, head: { 'docs/a.md': 'b\n' } })
+  const repo = fixedCommitsPr(t, { base: { 'docs/a.md': 'a\n' }, head: { 'docs/a.md': 'b\n' } })
   const green = runPreflight(repo, { body: FULL_CARD })
   assert.equal(green.code, 0, green.out)
   assert.match(green.out, /✅ 「PR Body」检查在 PR 当前 head 上是绿的/)
@@ -823,7 +887,7 @@ const workersBuildRun = (overrides = {}) => ({
 })
 
 test('合并前扫描检查「Workers Builds: nomi」：红 / 在跑拒合（#1896 旧案），绿 / 跳过放行（#1894 正例），无豁免开关', (t) => {
-  const repo = prRepo(t, { base: { 'docs/a.md': 'a\n' }, head: { 'docs/a.md': 'b\n' } })
+  const repo = fixedCommitsPr(t, { base: { 'docs/a.md': 'a\n' }, head: { 'docs/a.md': 'b\n' } })
   const green = runPreflight(repo, { body: FULL_CARD, checks: [QUALITY_GATE_RUN, prBodyRun(), workersBuildRun()] })
   assert.equal(green.code, 0, green.out)
   assert.match(green.out, /✅ 「Workers Builds: nomi」检查在 PR 当前 head 上是绿的/)
@@ -877,14 +941,14 @@ test('合并扫描从 git numstat 计行：基线白名单生效、拒绝 PR 自
       [allowlist]: baseRules,
     },
     // Windows 文件系统及 Git 索引均拒绝制表符。直接构造 Git 树，保留真实文件名和 numstat 输出。
-    amendTree(work) {
-      const write = (args, input) => execFileSync('git', args, { cwd: work, input, encoding: 'utf8' }).trim()
+    amendTree(work, head) {
+      const write = (args, input) => runGit(work, args, input).trim()
       const blob = write(['hash-object', '-w', '--stdin'], '++raw\n'.repeat(1001))
       const tree = (entries) => write(['mktree', '-z'], entries.join('\0') + '\0')
       const entries = ref => runGit(work, ['ls-tree', '-z', ref]).split('\0').filter(Boolean)
       const evidence = tree([`100644 blob ${blob}\t${path.posix.basename(name)}`])
-      const docs = tree([...entries('HEAD:docs'), `040000 tree ${evidence}\tevidence`])
-      return tree([...entries('HEAD').filter(entry => !entry.endsWith('\tdocs')), `040000 tree ${docs}\tdocs`])
+      const docs = tree([...entries(`${head}:docs`), `040000 tree ${evidence}\tevidence`])
+      return tree([...entries(head).filter(entry => !entry.endsWith('\tdocs')), `040000 tree ${docs}\tdocs`])
     },
     head: {
       'docs/binary.json': '\0' + '\n'.repeat(1500),
@@ -910,8 +974,7 @@ test('合并扫描从 git numstat 计行：基线白名单生效、拒绝 PR 自
 
   // 尚未合并本 PR 的旧在途分支（forkSha / headSha 上均无 generated-allowlist.json），基线 main 已有白名单时不误报缺失
   const legacyRepo = prRepo(t, { base: { 'docs/a.md': 'a\n', [allowlist]: null }, head: { 'docs/a.md': 'b\n', 'docs/registered.log': 'row\n'.repeat(1500) } })
-  const workDir = path.join(path.dirname(legacyRepo.origin), 'work')
-  runGit(workDir, ['checkout', '-q', legacyRepo.baseSha])
+  const workDir = legacyRepo.checkoutBase()
   fs.mkdirSync(path.join(workDir, 'docs/engineering'), { recursive: true })
   fs.writeFileSync(path.join(workDir, allowlist), JSON.stringify(baseRules))
   runGit(workDir, ['add', allowlist])
@@ -938,8 +1001,7 @@ test('合并前扫描检查合并后自写源码容量：base 之后收紧上限
     },
   })
   // base 在 PR 分叉之后才引入容量上限（maxLoc: 3），PR 本身在旧基线上看不到上限，但合并树有 4 行 > 3
-  const workDir = path.join(path.dirname(repo.origin), 'work')
-  runGit(workDir, ['checkout', '-q', repo.baseSha])
+  const workDir = repo.checkoutBase()
   fs.mkdirSync(path.join(workDir, 'scripts'), { recursive: true })
   fs.writeFileSync(path.join(workDir, baseline), JSON.stringify({ maxLoc: 3 }))
   runGit(workDir, ['add', baseline])
