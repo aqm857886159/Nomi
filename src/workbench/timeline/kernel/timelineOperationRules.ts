@@ -322,7 +322,7 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
     const ids = clipIds ?? [clipId]
     ids.forEach((id) => { if (!timeline.textClips.some((clip) => clip.id === id)) requireClip(timeline, id) })
     const clipboard = copyOf(timeline, ids)!
-    return paste(timeline, clipboard, clipboard.span.endFrame, notes)
+    return paste(timeline, clipboard, clipboard.span.endFrame, notes, clipboard.span.endFrame)
   },
 
   paste(timeline, { clipboard, atFrame }, notes) {

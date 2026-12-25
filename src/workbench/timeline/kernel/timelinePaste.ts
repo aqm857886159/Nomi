@@ -44,8 +44,8 @@ export function cutOf(before: TimelineState, after: TimelineState): TimelineClip
   return copyOf(before, itemsOf(before).filter((item) => !left.has(item.id)).map((item) => item.id))
 }
 
-/** 画面插进离 atFrame 最近的接缝、后面顺移；跟着一起复制的落在它那一镜的原位置，落单的落在 atFrame 起，被占就滑到最近的空位。 */
-export function paste(timeline: KeptTimeline, { pictures, riders }: TimelineClipboard, atFrame: number, notes: Notes): KeptTimeline {
+/** 画面插进离 atFrame 最近的接缝、后面顺移；跟着一起复制的落在它那一镜的原位置，落单的落在 atFrame 起，被占就滑到最近的空位。notBefore 之前都算占着：复制出来的只往原件后面排。 */
+export function paste(timeline: KeptTimeline, { pictures, riders }: TimelineClipboard, atFrame: number, notes: Notes, notBefore = 0): KeptTimeline {
   requireFrame(atFrame, 'operation.atFrame')
   const taken = takenIds(timeline)
   const renamed = new Map<string, string>()
@@ -64,7 +64,7 @@ export function paste(timeline: KeptTimeline, { pictures, riders }: TimelineClip
   for (const { item, shotId, offset } of riders) {
     const from = shotId ? requireClip(next, renamed.get(shotId)!).clip.startFrame : atFrame
     const length = item.endFrame - item.startFrame
-    const landing = (lane: readonly Span[]) => nearestLegalStart(lane, length, Math.max(0, from + offset))
+    const landing = (lane: readonly Span[]) => nearestLegalStart(shotId ? lane : [...lane, { startFrame: 0, endFrame: notBefore }], length, Math.max(0, from + offset))
     if (!('type' in item)) {
       next = { ...next, textClips: [...next.textClips, withClipStartFrame(bringIn({ ...item, id: rename(item.id) }), landing(next.textClips))] }
       continue

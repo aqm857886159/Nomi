@@ -108,6 +108,19 @@ describe('复制、剪切、粘贴', () => {
     expect(after).toEqual({ a: [0, 60], 'a-copy': [60, 120], b: [120, 180], line: [10, 40], 'line-copy': [70, 100] })
   })
 
+  it('⌘D 的字幕和声音只往原件后面排，前面更近的空当不去；⌘V 才取最近的空当', () => {
+    const timeline = createDefaultTimeline()
+    timeline.tracks.find((track) => track.type === 'audio')!.clips = [clip('song', 100, 130, 'audio'), clip('song2', 130, 200, 'audio')]
+    timeline.textClips = [caption('line', 100, 130), caption('line2', 130, 200)]
+    useWorkbenchStore.setState({ timeline })
+    for (const id of ['line', 'song']) {
+      expect(once(() => store().duplicateTimelineClips([id]))[`${id}-copy`]).toEqual([200, 230])
+      store().copyTimelineClips([id])
+      at(130)
+      expect(once(() => store().pasteTimelineClips())[`${id}-copy`]).toEqual([70, 100])
+    }
+  })
+
   it('⌥ 拖：原来那段不动；松开 ⌥ 变回挪动；整个手势撤销一次', () => {
     const before = store().timeline
     const token = store().timelineHistory.capture(before)

@@ -338,7 +338,7 @@ describe('一步撤销', () => {
     const [, original, copy] = live().textClips
     expect(copy).toEqual({ ...original, id: 't2-copy', startFrame: 90, endFrame: 120 })
     expect(copy).toMatchObject({ text: '第二句', scale: 1.5, unseen: { outline: { width: 2 } } })
-    expect(store().selectedTextClipId).toBe('t2-copy')
+    expect(store().selectedTimelineClipIds).toEqual(['t2-copy'])
     store().undoTimeline()
     expect(timelineContentOf(live())).toEqual(timelineContentOf(styled))
   })
