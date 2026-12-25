@@ -1,0 +1,153 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-25-timeline-shortcut-ownership",
+  "problem_type": "时间轴绑定遗漏编辑区落点要求，改片命令在创作者离开后仍生效",
+  "symptom": "macOS 第 8 站点过顶栏后按 ⌘D，项目文件多出 330–420 帧的副本。分割和双向微移也能越过落点检查。",
+  "direct_cause": "分发器只拿到动作，另用字母正则和动作名单决定权限。原生剪贴板又把复制和剪切、粘贴一起挡住。",
+  "class_root": "实现阶段 Binding 没要求每个绑定声明是否必须刚点过编辑区，解析、分发和原生事件可以作出不同决定。",
+  "affected_population": [
+    "保留片段选区或播放头在片段内，随后点顶栏或助手面板的创作者"
+  ],
+  "scope_paths": [
+    "src/workbench/timeline/timelineShortcuts.ts"
+  ],
+  "entry_points": [
+    "预览和画布时间轴的按键、剪辑节点的捕获按键、面板原生剪贴板事件"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "当前工作面、预览画面和时间轴共用落点的含义由 Nomi 决定，不涉及平台按键或剪贴板协议变动。",
+  "invariants": [
+    "离开编辑区后按编辑键不改变片段，点片段或画面后同键能编辑。",
+    "只读命令和有效选区上的复制无需先点时间轴。画布与预览各自保留全选归属。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "src/workbench/timeline/timelineShortcuts.ts",
+    "tests": [
+      "src/workbench/timeline/timelineShortcuts.test.ts",
+      "src/workbench/timeline/timelineClipboard.test.ts"
+    ]
+  },
+  "detected_by": "walkthrough",
+  "context": {
+    "kind": "multi-source-drift",
+    "evidence": "键表已经包含分割、副本和微移，分发器独立维护的落点条件没有覆盖这些按键。"
+  },
+  "recurrence_check_on": "2027-01-08",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "src/workbench/timeline/timelineShortcuts.ts",
+      "symbol": "pressedInEditingArea"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/timeline/useTimelineViewport.ts",
+      "symbol": "pressedInEditingArea"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/useClipNodeShortcuts.ts",
+      "symbol": "dispatchTimelineShortcut"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/timeline/TimelinePanel.tsx",
+      "symbol": "dispatchTimelineShortcut"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/timeline/TimelinePanel.tsx",
+      "symbol": "registerTimelineClipboard"
+    }
+  ],
+  "door_reduction": {
+    "before": 5,
+    "after": 5,
+    "why_not": "面板和剪辑节点各写自己的内容，原生剪贴板携带系统记号。键表和桌面缩放入口均读取共享落点，桌面菜单缩放仍归视口处理。"
+  },
+  "generality_proof": "每条绑定都必须声明落点要求。面板、节点和剪贴板按绑定执行，不再根据按键形状推断。旧删除键、组合键、只读命令和有效剪贴板记号共同覆盖正反两侧。",
+  "shared_boundaries": [
+    {
+      "path": "src/workbench/timeline/timelineShortcuts.ts",
+      "symbol": "Binding",
+      "responsibility": "在声明按键时给出编辑区落点要求，包含别名和原生事件。"
+    },
+    {
+      "path": "src/workbench/timeline/timelineShortcuts.ts",
+      "symbol": "BINDINGS",
+      "responsibility": "同一份绑定决定按键和原生剪贴板事件能否交给执行方。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/workbench/timeline/TimelinePanel.tsx",
+      "entry_point": "dispatchTimelineShortcut",
+      "disposition": "enforced",
+      "evidence": "TimelinePanel 在预览和生成页都用同一分发函数，之后才调用 executeTimelinePanelShortcutAction。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/useClipNodeShortcuts.ts",
+      "entry_point": "dispatchTimelineShortcut",
+      "disposition": "enforced",
+      "evidence": "剪辑节点也先通过共享按键分发，再调用节点自己的复制、分割、微移处理。"
+    },
+    {
+      "path": "src/workbench/timeline/timelineShortcuts.ts",
+      "entry_point": "registerTimelineClipboard",
+      "disposition": "enforced",
+      "evidence": "原生事件按绑定识别复制、剪切和粘贴，保留文本选择、菜单请求和系统记号检查。"
+    },
+    {
+      "path": "src/workbench/timeline/timelineShortcuts.ts",
+      "entry_point": "registerTimelineHistoryShortcut",
+      "disposition": "not-affected",
+      "evidence": "撤销与重做由 registerHistoryShortcut 根据活跃历史分派，键表只展示提示。"
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "任何新组合键或别名都能绕开手写条件，多个可见宿主共用此入口。",
+    "same_class_scan": [
+      "door-map dispatchTimelineShortcut registerTimelineClipboard --read=pressedInEditingArea 核对面板、节点、原生事件和视口。",
+      "检索 resolveTimelineShortcut 和 registerTimelineHistoryShortcut，核对历史的独立分派与工作面归属。"
+    ]
+  },
+  "prevention": {
+    "kind": "type-system",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "type-or-schema",
+    "enforcement_path": "src/workbench/timeline/timelineShortcuts.ts",
+    "invariant": "每个 Binding 必填 requiresEditingPress，键盘和原生剪贴板共同使用它。",
+    "failure_mode": "省略该字段的键表行不能通过 TypeScript 检查。",
+    "exception_policy": "none",
+    "strategy": "删除键名和动作名单，在唯一绑定上表达落点要求。画布的选择权限仍按宿主裁决。",
+    "artifacts": [
+      "src/workbench/timeline/timelineShortcuts.ts"
+    ]
+  },
+  "regression_tests": [
+    "src/workbench/timeline/timelineShortcuts.test.ts",
+    "src/workbench/timeline/timelineClipboard.test.ts"
+  ],
+  "class_regression_tests": [
+    "src/workbench/timeline/timelineShortcuts.test.ts",
+    "src/workbench/timeline/timelineClipboard.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "src/workbench/timeline/timelineShortcuts.ts"
+    ],
+    "rationale": "删掉按字母及动作二次推断的分支和原生复制一律拦截的旧判断。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "沿用原生键盘事件与剪贴板，变化仅限 Nomi 的按键权限。",
+    "exit_criteria": []
+  },
+  "migration": "绑定在编译时构建，项目文件和用户设置无变更。",
+  "residual_risks": [
+    "类型能阻止漏填，不能证明将来每个布尔值正确。复查双向测试，若再越界则重开并收紧动作类型。"
+  ]
+}

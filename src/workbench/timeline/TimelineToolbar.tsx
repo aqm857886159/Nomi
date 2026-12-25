@@ -5,6 +5,8 @@ import {
   IconAlertTriangle,
   IconArrowBackUp,
   IconArrowForwardUp,
+  IconBoxAlignLeft,
+  IconBoxAlignRight,
   IconChevronDown,
   IconDots,
   IconMagnet,
@@ -18,15 +20,14 @@ import {
 import { cn } from '../../utils/cn'
 import { DesignSlider, WORKBENCH_MENU_TRIGGER_OPEN_CLASS, WorkbenchButton, WorkbenchIconButton, WorkbenchMenu } from '../../design'
 import { ICON_TIERS } from '../../design/iconTiers'
-import { platformModifier } from '../../design/platformShortcut'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../design/tooltip'
 import { getGenerationNodeExecutionKind } from '../generationCanvas/model/generationNodeKinds'
 import { useWorkbenchStore } from '../workbenchStore'
 import { arrangeMenuItem } from './arrangeableShots'
-import { minTimelineScale, TIMELINE_MAX_SCALE } from './kernel/timelineGeometry'
+import { minTimelineScale, primaryClipIdOf, TIMELINE_MAX_SCALE } from './kernel/timelineGeometry'
 import { computeTimelineDuration } from './timelineMath'
 import { useTimelineGestureActive } from './timelineGesture'
-import type { TimelineShortcutAction } from './timelineShortcuts'
+import { timelineKeyLabel, type TimelineShortcutAction } from './timelineShortcuts'
 import type { TimelineClip } from './timelineTypes'
 import { useClipState, useFirstWrongClip } from './useClipState'
 import { useClipSourceNode, useSpokenClipName, useTimelineClipName } from './useTimelineClipName'
@@ -76,7 +77,7 @@ function Tool({ item, label, shortcut, reason, pressed, icon, small, onClick }: 
 }
 
 /** 分组靠次序、距离和这道细线。比 nomi-line 深两档：那一档在白底上只有 1.31:1，看不出来。 */
-const Divider = () => <span className="mx-2 h-4 w-px flex-none bg-nomi-ink-30 [@container_(max-width:668px)]:mx-1" aria-hidden="true" />
+const Divider = () => <span className="mx-2 h-4 w-px flex-none bg-nomi-ink-30 [@container_(max-width:788px)]:mx-0.5" aria-hidden="true" />
 
 /** 选中的那一镜能重新生成；没生成出来、文件不在了的，就在这里说原因，旁边是「重新生成」。导入的素材没有「重新生成」。 */
 function ShotSlot({ clip, selected, onRegenerate }: { clip: TimelineClip; selected: boolean; onRegenerate: (clipId: string) => void }): JSX.Element | null {
@@ -91,7 +92,7 @@ function ShotSlot({ clip, selected, onRegenerate }: { clip: TimelineClip; select
     <WorkbenchButton
       size={wrong ? 'xs' : 'sm'}
       iconTier="corner"
-      className={cn('gap-1 rounded-full text-caption text-nomi-ink-80', wrong ? 'px-2.5' : 'min-w-24 border-0 bg-transparent px-2 disabled:text-nomi-ink-30 disabled:opacity-100')}
+      className={cn('gap-1 rounded-full text-caption text-nomi-ink-80', wrong ? 'px-2.5 [@container_(max-width:788px)]:px-1.5' : 'min-w-24 border-0 bg-transparent px-2 disabled:text-nomi-ink-30 disabled:opacity-100')}
       aria-label={t('timelineEditor.toolbar.regenerate', { clip: name })}
       disabled={state.kind === 'generating'}
       data-toolbar-item="regenerate"
@@ -107,14 +108,14 @@ function ShotSlot({ clip, selected, onRegenerate }: { clip: TimelineClip; select
     <>
       <Divider />
       {/* 窄了先让灰色那句原因（1fr 只分剩下的），让完了再省略名字；怎么了和「重新生成」一直占着自己的位置，谁也不压谁。 */}
-      <div role="status" className="grid auto-cols-max grid-flow-col grid-cols-[max-content_auto_minmax(0,1fr)] items-center gap-2 whitespace-nowrap text-caption" data-toolbar-item={state.kind}>
+      <div role="status" className="grid auto-cols-max grid-flow-col grid-cols-[max-content_auto_minmax(0,1fr)] items-center gap-2 whitespace-nowrap text-caption [@container_(max-width:788px)]:gap-1" data-toolbar-item={state.kind}>
         <IconAlertTriangle {...ICON_TIERS.tool} className="text-nomi-danger-ink" aria-hidden="true" />
-        <span className="grid auto-cols-max grid-flow-col grid-cols-[minmax(0,max-content)] font-semibold text-nomi-ink" title={state.title}>
+        <span className="grid auto-cols-max grid-flow-col grid-cols-[minmax(0,max-content)] font-semibold text-nomi-ink" title={[state.title, state.detail].filter(Boolean).join(' · ')}>
           <span className="max-w-48 truncate">{name}</span>
           {/* 中英文都是名字在前、怎么了在后，中间那个空格要留着。 */}
           <span className="whitespace-pre">{state.title.replace(name, '')}</span>
         </span>
-        <span className="truncate text-nomi-ink-60" title={state.detail}>{state.detail}</span>
+        <span className="truncate text-nomi-ink-60 [@container_(max-width:700px)]:max-w-0" title={state.detail}>{state.detail}</span>
         {regenerate}
       </div>
     </>
@@ -144,7 +145,6 @@ export const TimelineToolbar = React.memo(function TimelineToolbar({ run, viewpo
   const named = useSpokenClipName()
   const timeline = useWorkbenchStore((state) => state.timeline)
   const selectedIds = useWorkbenchStore((state) => state.selectedTimelineClipIds)
-  const captionSelected = useWorkbenchStore((state) => Boolean(state.selectedTextClipId))
   const snapEnabled = useWorkbenchStore((state) => state.timelineSnapEnabled)
   const setTimelineZoom = useWorkbenchStore((state) => state.setTimelineZoom)
   const undoTimeline = useWorkbenchStore((state) => state.undoTimeline)
@@ -157,7 +157,9 @@ export const TimelineToolbar = React.memo(function TimelineToolbar({ run, viewpo
     const order = { video: 0, image: 1, audio: 2 }
     return tracks.flatMap((track) => track.clips).sort((left, right) => order[left.type] - order[right.type] || left.startFrame - right.startFrame)
   }, [tracks])
-  const primary = clips.find((clip) => clip.id === selectedIds[selectedIds.length - 1])
+  const primaryId = primaryClipIdOf(selectedIds, tracks)
+  const primary = clips.find((clip) => clip.id === primaryId)
+  const hasSelection = selectedIds.length > 0
 
   // 分割哪一段：播放头压着的。压着好几段就先认选中的，再按画面、图片、声音的次序。
   // 手还按着时不重算，松手再算：拖播放头会一路吸到每镜的头一帧，那里切不开，剪刀就跟着一灰一黑地闪。
@@ -175,10 +177,10 @@ export const TimelineToolbar = React.memo(function TimelineToolbar({ run, viewpo
   const splitName = useTimelineClipName(splitClip)
 
   const primaryName = useTimelineClipName(primary)
-  const removeLabel = captionSelected
-    ? t('timelineEditor.toolbar.removeCaption')
-    : !primary
-      ? t('timelineEditor.context.delete')
+  const removeLabel = !hasSelection
+    ? t('timelineEditor.context.delete')
+    : selectedIds.length === 1 && !primary
+      ? t('timelineEditor.toolbar.removeCaption')
       : t('timelineEditor.toolbar.remove', { clip: selectedIds.length > 1 ? t('timelineEditor.toolbar.clips', { count: selectedIds.length }) : named(primaryName) })
 
   // 没选中时，最早没生成出来、或者文件不在了的那一段自己站出来说话。
@@ -187,39 +189,46 @@ export const TimelineToolbar = React.memo(function TimelineToolbar({ run, viewpo
 
   const duration = computeTimelineDuration(timeline)
   const lowest = Math.log2(minTimelineScale(duration, viewportWidth, timeline.fps))
-  const mac = platformModifier(navigator.platform) === '⌘'
 
   return (
     <div className="workbench-timeline__controls-row flex h-10 min-w-0 items-center gap-0.5 border-b border-nomi-line-soft pl-1 pr-2 [container-type:inline-size]">
       <div
-        className="workbench-timeline__controls group/tools flex h-full min-w-0 flex-1 items-center gap-0.5 overflow-x-auto overflow-y-hidden px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        className="workbench-timeline__controls group/tools flex h-full min-w-0 flex-1 items-center gap-0.5 overflow-x-auto overflow-y-hidden px-1 [@container_(max-width:788px)]:gap-0 [@container_(max-width:788px)]:px-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         role="toolbar"
         aria-label={t('timelineEditor.toolbarLabel')}
         data-timeline-toolbar-row="true"
       >
-        <Tool item="undo" label={t('timelineEditor.undo')} shortcut={mac ? '⌘Z' : 'Ctrl+Z'} reason={canUndo ? undefined : t('timelineEditor.toolbar.undoNone')} icon={<IconArrowBackUp />} onClick={() => undoTimeline()} />
-        <Tool item="redo" label={t('timelineEditor.redo')} shortcut={mac ? '⇧⌘Z' : 'Ctrl+Shift+Z'} reason={canRedo ? undefined : t('timelineEditor.toolbar.redoNone')} icon={<IconArrowForwardUp />} onClick={() => redoTimeline()} />
+        <Tool item="undo" label={t('timelineEditor.undo')} shortcut={timelineKeyLabel('undo')} reason={canUndo ? undefined : t('timelineEditor.toolbar.undoNone')} icon={<IconArrowBackUp />} onClick={() => undoTimeline()} />
+        <Tool item="redo" label={t('timelineEditor.redo')} shortcut={timelineKeyLabel('redo')} reason={canRedo ? undefined : t('timelineEditor.toolbar.redoNone')} icon={<IconArrowForwardUp />} onClick={() => redoTimeline()} />
         <Divider />
         <Tool
           item="split"
           label={splitClip ? t('timelineEditor.toolbar.split', { clip: named(splitName) }) : t('timelineEditor.context.split')}
           // 键盘上的 S 只切选中的那段，别的段不写这个键。
-          shortcut={splitClip && splitClip.id === primary?.id ? 'S' : undefined}
+          shortcut={splitClip && splitClip.id === primary?.id ? timelineKeyLabel('split') : undefined}
           reason={splitClip ? undefined : t('timelineEditor.toolbar.splitNone')}
           icon={<IconScissors />}
           onClick={() => run({ type: 'split-primary' }, splitId)}
         />
+        {/* Q / W 的两颗，和分割认同一段。Q 裁掉左边、留下右半：图标画的是留下的那一半。 */}
+        {(['left', 'right'] as const).map((side) => {
+          const row = side === 'left' ? 'trimLeft' : 'trimRight'
+          return <Tool key={side} item={`trim-${side}`} label={t(side === 'left' ? 'timelineEditor.context.trimLeft' : 'timelineEditor.context.trimRight')} shortcut={timelineKeyLabel(row)}
+            reason={splitClip ? undefined : t('timelineEditor.toolbar.splitNone')}
+            icon={side === 'left' ? <IconBoxAlignRight /> : <IconBoxAlignLeft />}
+            onClick={() => run({ type: 'cut-side', side }, splitId)} />
+        })}
         <Tool
           item="delete"
           label={removeLabel}
-          shortcut="⌫"
-          reason={captionSelected || primary ? undefined : t('timelineEditor.toolbar.selectFirst')}
+          shortcut={timelineKeyLabel('delete')}
+          reason={hasSelection ? undefined : t('timelineEditor.toolbar.selectFirst')}
           icon={<IconTrash />}
-          onClick={() => run({ type: captionSelected ? 'remove-text-selection' : 'remove-selection' })}
+          onClick={() => run({ type: 'remove-selection' })}
         />
         {slotClip ? <ShotSlot key={slotClip.id} clip={slotClip} selected={slotClip === primary} onRegenerate={onRegenerate} /> : null}
-        <span className="min-w-2 flex-1" aria-hidden="true" />
-        <Tool item="snap" label={t('timelineEditor.snapToggle')} shortcut="N" pressed={snapEnabled} icon={<IconMagnet />} onClick={() => run({ type: 'toggle-snap' })} />
+        <span className="min-w-2 flex-1 [@container_(max-width:788px)]:min-w-1" aria-hidden="true" />
+        <Tool item="snap" label={t('timelineEditor.snapToggle')} shortcut={timelineKeyLabel('snap')} pressed={snapEnabled} icon={<IconMagnet />} onClick={() => run({ type: 'toggle-snap' })} />
         <Divider />
         <div role="group" aria-label={t('timelineEditor.toolbar.zoom')} className={cn('flex flex-none items-center gap-0.5', duration === 0 && 'opacity-[0.45]')} inert={duration === 0}>
           <Tool small item="zoom-out" label={t('timelineEditor.zoomOut')} shortcut="−" icon={<IconMinus />} onClick={() => run({ type: 'zoom', direction: 'out' })} />
@@ -235,7 +244,7 @@ export const TimelineToolbar = React.memo(function TimelineToolbar({ run, viewpo
             onChange={(value) => setTimelineZoom(2 ** value)}
           />
           <Tool small item="zoom-in" label={t('timelineEditor.zoomIn')} shortcut="＋" icon={<IconPlus />} onClick={() => run({ type: 'zoom', direction: 'in' })} />
-          <Tool item="fit" label={t('timelineEditor.toolbar.fit')} shortcut="0" icon={<IconViewportWide />} onClick={() => run({ type: 'zoom', direction: 'fit' })} />
+          <Tool item="fit" label={t('timelineEditor.toolbar.fit')} shortcut={timelineKeyLabel('fit')} icon={<IconViewportWide />} onClick={() => run({ type: 'zoom', direction: 'fit' })} />
         </div>
       </div>
       <div className="workbench-timeline__controls-tail flex flex-none items-center gap-0.5" data-timeline-toolbar-tail="true">
@@ -246,18 +255,22 @@ export const TimelineToolbar = React.memo(function TimelineToolbar({ run, viewpo
             ariaLabel={t('timelineEditor.toolbar.more')}
             trigger={<WorkbenchIconButton size="sm" className={cn(TOOL, WORKBENCH_MENU_TRIGGER_OPEN_CLASS)} label={t('timelineEditor.toolbar.more')} title="" data-toolbar-item="more" icon={<IconDots />} />}
             items={() => [
-              { id: 'duplicate', label: t('timelineEditor.context.duplicate'), shortcut: mac ? '⌘D' : 'Ctrl+D', disabled: !primary, disabledReason: t('timelineEditor.toolbar.selectFirst'), onSelect: () => run({ type: 'duplicate-primary' }) },
+              { id: 'duplicate', label: t('timelineEditor.context.duplicate'), shortcut: timelineKeyLabel('duplicate'), disabled: !hasSelection, disabledReason: t('timelineEditor.toolbar.selectFirst'), onSelect: () => run({ type: 'duplicate-selection' }) },
               { id: 'add-music', label: t('timelineEditor.toolbar.addMusic'), onSelect: onAddMusic },
               { ...arrangeMenuItem(), onSelect: onArrange },
-              { id: 'shortcuts', label: t('timelineEditor.shortcuts.title'), shortcut: '?', onSelect: onOpenShortcuts },
+              { id: 'shortcuts', label: t('timelineEditor.shortcuts.title'), shortcut: '?', onSelect: () => {
+                // 面板关掉时把焦点还给打开它时拿着焦点的那个；菜单项那时已经不在了，先交回「更多」。
+                document.querySelector<HTMLElement>('[data-toolbar-item="more"]')?.focus()
+                onOpenShortcuts()
+              } },
             ]}
           />
         </Hint>
         {onCollapse ? (
           <Hint text={t('timelineEditor.collapsePanel')}>
-            <WorkbenchButton size="sm" variant="text" iconTier="tool" className="h-7 gap-1 rounded-nomi-sm px-1.5 text-micro hover:bg-nomi-ink-05" aria-label={t('timelineEditor.collapsePanel')} data-timeline-collapse="true" onClick={onCollapse}>
+            <WorkbenchButton size="sm" variant="text" iconTier="tool" className="h-7 gap-1 rounded-nomi-sm px-1.5 text-micro hover:bg-nomi-ink-05 [@container_(max-width:788px)]:w-7 [@container_(max-width:788px)]:px-0" aria-label={t('timelineEditor.collapsePanel')} data-timeline-collapse="true" onClick={onCollapse}>
               <IconChevronDown aria-hidden="true" />
-              {t('timelineEditor.collapse')}
+              <span className="[@container_(max-width:788px)]:hidden">{t('timelineEditor.collapse')}</span>
             </WorkbenchButton>
           </Hint>
         ) : null}

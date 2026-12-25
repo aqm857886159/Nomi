@@ -3,7 +3,7 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 //
 // 为什么要它（2026-09-08 刀 1）：这个菜单迁移前是全仓最坏的一个——
 //   · **点外面关不掉**（全仓唯一，清单 C16）：只能按 Esc 或点一项，点画布别处它就一直挂在那；
-//   · 高度靠 `menuItems.length * 34 - 12` **猜**，项数一变（clip 8 项 / text 4 项 /
+//   · 高度靠 `menuItems.length * 34 - 12` **猜**，项数一变（clip 11 项 / text 7 项 /
 //     transition 3 项 / track 2 项）贴着视口下缘弹出时就夹错，被切掉半截；
 //   · 方向键完全不能用。
 // 迁移铁律是**只换实现不动形态**，所以这份走查的重心是**逐项对账**：项数、顺序、文案、
@@ -34,6 +34,9 @@ const projectsDir = path.join(root, 'projects')
 const capabilityDir = path.join(root, 'capability')
 for (const dir of [userDataDir, settingsDir, projectsDir, capabilityDir]) fs.mkdirSync(dir, { recursive: true })
 
+// macOS 的键帽直接相连，Windows 和 Linux 用加号连接。
+const mac = process.platform === 'darwin'
+const MOD = mac ? '⌘' : 'Ctrl+'
 const projectId = 'timeline-context-menu-walk'
 const projectRoot = path.join(projectsDir, projectId)
 fs.mkdirSync(path.join(projectRoot, '.nomi'), { recursive: true })
@@ -130,7 +133,7 @@ try {
   passed += 1
   console.log('  ✓ 时间轴上有可右键的片段')
 
-  // ── ① 逐项对账：clip 菜单 8 项，文案 / 顺序 / 快捷键 / 红项与迁移前逐条一致 ──
+  // ── ① 逐项对账：clip 菜单 11 项，文案 / 顺序 / 快捷键 / 红项与迁移前逐条一致 ──
   await clip.hover()
   const hintProbe = await proveProbe(win.getByRole('tooltip'), '指针停在片段上，会弹出名字和时长')
   // 挪开再回来马上右键：提示还没到弹的时候。菜单开着，它也不许再冒出来盖在旁边。
@@ -144,16 +147,18 @@ try {
   console.log('  ✓ 右键菜单开着的时候，不再弹名字提示')
   const EXPECTED_CLIP = [
     { label: '在播放头处分割', shortcut: 'S', danger: false },
+    { label: '向左裁剪', shortcut: 'Q', danger: false },
+    { label: '向右裁剪', shortcut: 'W', danger: false },
     // 2026-09-08 用户裁决 C1：这一项做的是 ⌘D duplicate，而画布上同名的「复制」是 ⌘C 剪贴板，
-    // 同字不同义会让人点错 —— 改叫「创建副本」。⌘ 由 platformModifier derive（C10 修的 bug）：
-    // 期望值也按运行的机器取——以前写死 ⌘D，夜跑（Linux）上产品照规矩显示 CtrlD，这一项必红（run 40035294026）。
-    { label: '创建副本', shortcut: `${process.platform === 'darwin' ? '⌘' : 'Ctrl'}D`, danger: false },
+    // 同字不同义会让人点错 —— 改叫「创建副本」。
+    { label: '复制', shortcut: `${MOD}C`, danger: false },
+    { label: '剪切', shortcut: `${MOD}X`, danger: false },
+    { label: '粘贴', shortcut: `${MOD}V`, danger: false },
+    { label: '创建副本', shortcut: `${MOD}D`, danger: false },
     { label: '重新生成这个镜头', shortcut: '', danger: false },
     { label: '静音', shortcut: '', danger: false },
     { label: '删除', shortcut: '⌫', danger: true },
-    { label: '涟漪删除', shortcut: '⇧⌫', danger: true },
-    { label: '删除播放头左侧', shortcut: 'Q', danger: true },
-    { label: '删除播放头右侧', shortcut: 'W', danger: true },
+    { label: '删除，留空当', shortcut: mac ? '⇧⌫' : 'Shift+⌫', danger: true },
   ]
   assert(seen.items.length === EXPECTED_CLIP.length, 'clip 菜单项数与迁移前一致', `${seen.items.length}`)
   for (const [index, expected] of EXPECTED_CLIP.entries()) {
@@ -167,7 +172,7 @@ try {
 
   // ── ② 定位：菜单锚在右键点上，且**整块都在视口里** ──
   //
-  // 时间轴在窗口最底下，8 项的 clip 菜单往下放不下 —— 迁移前的做法是把它**往上顶**
+  // 时间轴在窗口最底下，11 项的 clip 菜单往下放不下 —— 迁移前的做法是把它**往上顶**
   // （`top = min(y, innerHeight - items*34 - 12)`，用一个猜出来的高度），于是菜单会盖住
   // 光标、项数一变位置就错。现在由 Radix 量真实盒子后**翻到光标上方**：贴的仍是同一个点，
   // 只是贴的边从上沿换成下沿。两种都算「锚在点上」，但都必须整块在视口里。
@@ -207,7 +212,7 @@ try {
   await snap('03-after-click-outside.png')
 
   // ── ⑥ 另一个 target 分支：右键**轨道上空着的地方**应当换成 2 项的那一套 ──
-  //    菜单按 target 分四套项集（clip 8 / text 4 / transition 3 / track 2），
+  //    菜单按 target 分四套项集（clip 11 / text 7 / transition 3 / track 2），
   //    只验一套的话「分支挂了、恒回 clip 那套」照样绿。
   // 一段都没有的行不出现，所以点画面这一行的最右头：片尾后面总留着空，那里一定是轨道本体不是片段。
   await rightClick(win.locator('[data-track-id="videoTrack"]').first(), { dx: 1 - 30 / lane.width, dy: 0.5 })

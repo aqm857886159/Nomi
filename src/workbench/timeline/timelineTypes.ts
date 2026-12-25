@@ -134,6 +134,6 @@ export function savedTrackType(track: TrackIdentity): TimelineClipType {
 }
 
 /** 这种素材放哪条轨：第一条收它的轨。 */
-export function trackForClipType(timeline: Pick<TimelineState, 'tracks'>, clipType: TimelineClipType): TimelineTrack | undefined {
+export function trackForClipType<T extends TimelineTrack>(timeline: { tracks: readonly T[] }, clipType: TimelineClipType): T | undefined {
   return timeline.tracks.find((track) => trackAccepts(track, clipType))
 }
