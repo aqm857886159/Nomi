@@ -18,14 +18,15 @@ import { IconAlertTriangle, IconChevronRight, IconFocus2, StatusSpinner } from '
 import { V4Row } from './AgentPanelV4Row'
 import { SlotContent, SlotRejectActions, slotTitle, useSlotReject, V4SlotShell } from './AgentPanelV4SlotShell'
 import type { InterventionData } from './agentPanelV4Types'
-import { SendCostAmount } from '../../generationCanvas/spend/SendCostAmount'
+import { SendCostAmount, SendCostTotalsAmount } from '../../generationCanvas/spend/SendCostAmount'
 
 /**
  * 逐镜价格折叠（SpendCardQ1 板 card.per-shot，D5）。
  *
- * 只在已知镜价不同、或混有算不出价的镜时出现（投影定的）：折叠口一句「逐镜」，展开每镜一行「镜号 · 模型 · 比例 · 时长」+ 那一镜的价。
+ * 只在已知镜价不同、或混有算不出价的镜时出现（投影定的）：折叠口一句「逐镜」，展开每镜一行「镜号 · 模型 · 比例 · 时长」+ 那一镜的价，
+ * 以及底行仅含已知项的小计（复用 `SendCostTotalsAmount`；混有未知项时接「，另有 N 项没有价格」，不写成总价）。
  * 那一镜的价就是它发送键上那一格（同一个 `SendCostAmount` 写法：积分带硬币，人民币 / 美元写 ≈ 数，未知印 `—` 无硬币）。
- * 合计金额哪里都不印（10-08「界面不谈钱」）；全部算不出价的那一档投影根本不给这一块——不是印 `¥0`。
+ * 全部算不出价或仅本机跑的那一档投影根本不给这一块——不是印 `¥0`。
  */
 function V4PriceRow({ price }: { price: NonNullable<InterventionData['price']> }): JSX.Element {
   return (
@@ -42,7 +43,13 @@ function V4PriceRow({ price }: { price: NonNullable<InterventionData['price']> }
           </V4Row>
         ))}
       </div>
-      {price.summary ? <div className="mt-1 text-micro text-nomi-ink-40" data-v4-price-unknown-summary>{price.summary}</div> : null}
+      <div className="mt-1 flex flex-wrap items-center text-micro text-nomi-ink-40" data-v4-price-subtotal>
+        <span className="mr-1">{price.subtotal.label}</span>
+        <span className="inline-flex items-center gap-1 tabular-nums text-nomi-ink-60" data-v4-price-subtotal-amount>
+          <SendCostTotalsAmount parts={price.subtotal.parts} />
+        </span>
+        {price.summary ? <span data-v4-price-unknown-summary>{price.summary}</span> : null}
+      </div>
     </details>
   )
 }

@@ -11,11 +11,12 @@
 //   · 有镜正在交给画布（`handing_over`）→ 「正在发出 k/N 段」，动作行只说怎么停；
 //   · 有镜没发出去 / 结果不确定，或者一段能发的都没有、却有本机判得出发不出去的 → 确认条说「镜 N 没有发出去」+「先不发了 / 再试一次」，原因只写在那一镜自己那一行（2026-11-16 起条上不重复）；
 //   · 其余 → 等人决定：「生成」/「生成 N 段」/「生成剩下 N 段」。
-// 钱：这一刀不印合计——确认条按钮那一行左侧留给预估花费（按 11-07 模型面板板 cost.batch-card 印积分，下一刀做）；
-// 折叠明细统一一条规则（已知镜价不同、或混有算不出价的镜时出现；已知印 ≈，未知印 — 无硬币，底行注明未计入项数；全未知整块不出）。
+// 钱：确认条按钮那一行左侧留白不变（同价 / 单段 / 全未知不印钱）；
+// 折叠明细统一一条规则（已知镜价不同、或混有算不出价的镜时出现；已知印 ≈，未知印 — 无硬币，底行经 `sumPricesByUnit` + `priceTotalsText` 印仅含已知项的小计，混有未知项时接「另有 N 项没有价格」，不写成总价；全未知整块不出）。
 import type { GenerationHandOverFailure, PendingSpendConfirm, PendingSpendShot } from '../../../desktop/productionRunBridgeTypes'
 import type { VendorPricePreview } from '../../../../electron/shared/contracts/vendorPricePreview'
-import { printableQuote, sendCostPrinted } from '../../generationCanvas/spend/sendCostFormat'
+import { sumPricesByUnit } from '../../../../electron/shared/contracts/vendorPriceTotals'
+import { priceTotalsText, printableQuote, sendCostPrinted } from '../../generationCanvas/spend/sendCostFormat'
 import type { SendCostUnit } from '../../generationCanvas/spend/sendCostUnitStore'
 import type { InterventionData } from './agentPanelV4Types'
 import { formatSeconds } from '../../generation/list/generationListMediaFacts'
@@ -36,6 +37,8 @@ export type SpendCardShotFacts = Readonly<{
   resolution: string | null
   /** 节点此刻选的模型身份（「Nomi 选的」判据：它就是 Agent 起草时选的那个）。 */
   selected: Readonly<{ providerId: string; modelId: string }> | null
+  /** 发起约价询问的供应商连接键（与 `sumPricesByUnit` 分桶同一来源）。 */
+  vendorKey?: string
   /** 这一镜此刻要发的那份请求的约价（价目主人 `quoteFinalRequest`，和这一镜发送键同一份请求、同一条 IPC）；不约价 / 还没问回来 = null。 */
   price: VendorPricePreview | null
   /** 本机预检（`handOverPrecheck`）判得出这一镜此刻交不出去：原因。只对还没决定的镜有意义。 */
@@ -334,20 +337,23 @@ export function projectSpendCard(
   const confirmLabel = single || count === 0 ? t('agentPanelV4.spendCard.generate')
     : remaining ? t(saysVideo ? 'agentPanelV4.spendConfirmRemainingVideo' : 'agentPanelV4.spendConfirmRemainingImage', { count })
       : t(saysVideo ? 'agentPanelV4.spendCard.generateAll' : 'agentPanelV4.spendCard.generateAllImage', { count })
-  // 钱（统一部分报价规则）：已知镜价不同、或混有算不出价的镜时折叠明细印每镜价；全未知（无已知价）整块不印。数量只在主按钮。
+  // 钱（统一部分报价规则，与批量条 / 确认卡共用 `sumPricesByUnit` + `priceTotalsText`）：
+  // 已知镜价不同、或混有算不出价的镜时折叠明细印每镜价 + 仅含已知项的小计（不写成总价）；全未知（无已知价）整块不印。
   // 每镜已知那一格就是这一镜发送键上印的那一格（同一个出口 `sendCostPrinted`，逐字相同）；「同价」按印出来的字比。
-  // 本机跑（`kind: 'local'`）已知不要钱，不计入 `unknownCount`（与 `sumPricesByUnit` 同一判据）。
+  // 本机跑（`kind: 'local'`）已知不要钱，原样交给 `sumPricesByUnit` 跳过（不计入 `unknownCount` 也不算成 0）。
   const printed = sendable.map((entry) => {
     const quote = printableQuote(entry.facts.price)
     return quote ? sendCostPrinted(quote, options.locale, options.unit, t) : null
   })
   const known = printed.filter((item): item is NonNullable<typeof item> => item !== null)
-  const unknownCount = sendable.reduce(
-    (sum, entry, index) => sum + (printed[index] === null && entry.facts.price?.kind !== 'local' ? 1 : 0),
-    0,
-  )
+  const totals = sumPricesByUnit(sendable.map((entry, index) => ({
+    vendorKey: entry.facts.vendorKey ?? entry.facts.selected?.providerId ?? '',
+    // 与 `printableQuote` 保持同一判据：非正数 / 坏价按未知处理，绝不当成 0 求和。
+    price: printed[index] ? entry.facts.price : (entry.facts.price?.kind === 'local' ? entry.facts.price : null),
+  })))
   const uniformKnown = known.length > 0 && known.every((item) => item.text === known[0]!.text && item.unit === known[0]!.unit)
-  const showPerItem = known.length >= 1 && (unknownCount > 0 || !uniformKnown)
+  const showPerItem = totals.subtotals.length >= 1 && (totals.unknownCount > 0 || !uniformKnown)
+  const subtotalPrinted = showPerItem ? priceTotalsText(totals, options.locale, options.unit, t) : null
   const notices: SpendCardNotice[] = []
   for (const entry of pick('blocked')) {
     notices.push({ tone: 'danger', text: t('agentPanelV4.spendCard.blockedNotice', { shot: entry.facts.shotRef, reason: handOverFailureText(entry.facts.blocked!, t) }) })
@@ -360,7 +366,7 @@ export function projectSpendCard(
       // 等人决定时不画标题问话（板 2026-11-15 ask.title）：按钮已经说了要做什么、几段。一段都不剩要交的才说那一句（现行「没有要生成的了」）。
       title: asked > 0 ? '' : t('agentPanelV4.spendCard.titleNothing'),
       ...brake,
-      ...(showPerItem
+      ...(subtotalPrinted && subtotalPrinted.amount !== null
         ? {
           price: {
             perItemLabel: t('agentPanelV4.spendParamsPerItem'),
@@ -372,7 +378,13 @@ export function projectSpendCard(
                 unit: item ? item.unit : ('none' as const),
               }
             }),
-            ...(unknownCount > 0 ? { summary: t('generationCommon.batchPlan.estCostUnknownCount', { count: unknownCount }) } : {}),
+            subtotal: {
+              label: t('generationCommon.batchPlan.estCost'),
+              parts: subtotalPrinted.parts,
+            },
+            ...(subtotalPrinted.unknownCount > 0
+              ? { summary: t('agentPanelV4.spendPriceUnknownMore', { count: subtotalPrinted.unknownCount }) }
+              : {}),
           },
         }
         : {}),

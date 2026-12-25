@@ -113,6 +113,14 @@ async function barFacts(page) {
           text: cell.textContent?.trim() ?? '',
           hasCoin: Boolean(cell.querySelector('svg')),
         })),
+        subtotal: (() => {
+          const el = perShot.querySelector('[data-v4-price-subtotal]')
+          if (!el) return null
+          return {
+            text: el.textContent?.trim() ?? '',
+            amount: el.querySelector('[data-v4-price-subtotal-amount]')?.textContent?.trim() ?? '',
+          }
+        })(),
         summary: perShot.querySelector('[data-v4-price-unknown-summary]')?.textContent?.trim() ?? null,
       } : null,
       text: bar.textContent ?? '',
@@ -478,7 +486,14 @@ async function expectSpendCardState(page, state, record) {
       if (!bar.perShot?.open || !bar.perShot.label.startsWith(label)) record(`${state.id} ${A.perShot}: 「${label}」应展开：${JSON.stringify(bar.perShot)}`)
       const rows = bar.perShot?.rows ?? []
       if (rows.length !== 3 || rows.some((row) => !/\d/.test(row[1] ?? ''))) record(`${state.id} ${A.perShot}: 展开后每镜一行带每镜价：${JSON.stringify(rows)}`)
-      if (bar.perShot?.summary) record(`${state.id} ${A.perShot}: 全部有价时不该出未知项底行：${bar.perShot.summary}`)
+      const est = tr(locale, 'generationCommon.batchPlan.estCost')
+      if (!bar.perShot?.subtotal || !bar.perShot.subtotal.text.startsWith(est) || !bar.perShot.subtotal.amount.includes('≈') || !/\d/.test(bar.perShot.subtotal.amount)) {
+        record(`${state.id} ${A.perShot}: 全部有价应印已知小计（${est} ≈…）：${JSON.stringify(bar.perShot?.subtotal)}`)
+      }
+      if (/总价|\btotal\b/i.test(bar.perShot?.subtotal?.text ?? '')) {
+        record(`${state.id} ${A.perShot}: 小计不许写成总价 / Total：${bar.perShot?.subtotal?.text}`)
+      }
+      if (bar.perShot?.summary) record(`${state.id} ${A.perShot}: 全部有价时不该出未知项说明：${bar.perShot.summary}`)
       break
     }
     case 'spend-exclude-focus': {
@@ -595,8 +610,16 @@ async function expectSpendCardState(page, state, record) {
       ) {
         record(`${state.id} ${A.perShot}: 部分有价应印 ≈ / —（无硬币）/ ≈：${JSON.stringify(units)}`)
       }
-      const summary = tr(locale, 'generationCommon.batchPlan.estCostUnknownCount', { count: 1 })
-      if (bar.perShot?.summary !== summary) record(`${state.id} ${A.perShot}: 底行应是「${summary}」，实际「${bar.perShot?.summary}」`)
+      const est = tr(locale, 'generationCommon.batchPlan.estCost')
+      const summary = tr(locale, 'agentPanelV4.spendPriceUnknownMore', { count: 1 })
+      if (!bar.perShot?.subtotal || !bar.perShot.subtotal.text.startsWith(est) || !bar.perShot.subtotal.amount.includes('≥') || !/\d/.test(bar.perShot.subtotal.amount)) {
+        record(`${state.id} ${A.perShot}: 部分有价应印已知小计（${est} ≥…）：${JSON.stringify(bar.perShot?.subtotal)}`)
+      }
+      if (/总价|\btotal\b/i.test(bar.perShot?.subtotal?.text ?? '')) {
+        record(`${state.id} ${A.perShot}: 小计不许写成总价 / Total：${bar.perShot?.subtotal?.text}`)
+      }
+      if (bar.perShot?.summary !== summary) record(`${state.id} ${A.perShot}: 底行应接「${summary}」，实际「${bar.perShot?.summary}」`)
+      if (!bar.perShot?.subtotal?.text.endsWith(summary)) record(`${state.id} ${A.perShot}: 小计行应接上未知项说明「${summary}」，实际「${bar.perShot?.subtotal?.text}」`)
       break
     }
     case 'spend-price-unknown': {
