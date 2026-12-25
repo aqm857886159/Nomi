@@ -5,6 +5,7 @@ import {
 } from '../../../../electron/shared/storyboard/storyboardSubjectIdentity'
 import type { PlanAnchor, PlanShot } from '../../../../electron/shared/storyboard/storyboardPlan'
 import { withDefaultStoryboardAspect, type StoryboardPlan } from '../../generationCanvas/agent/storyboardPlan'
+import { totalDurationSec } from '../../generationCanvas/agent/storyboardPlanEdits'
 import { selectCompositionAspectRatio } from '../../timeline/composition'
 import { withProjectAction } from '../../project/projectCanvasReadSurface'
 import { useWorkbenchStore } from '../../workbenchStore'
@@ -61,6 +62,18 @@ export function hasAgentStoryboardDesign(data: Record<string, unknown>): boolean
   const store = useWorkbenchStore.getState()
   return store.workbenchDocuments.some(document => document.id === documentId)
     && Boolean(findDocumentDesign(documentId, designId))
+}
+
+function storyboardSnapshot(design: { id: string; plan: StoryboardPlan }) {
+  return { designId: design.id, plan: design.plan, durationSeconds: totalDurationSec(design.plan.shots) }
+}
+
+export function readAgentStoryboardDesign(data: Record<string, unknown>) {
+  const { documentId, designId } = targetDocument(data.projectId, data.documentId, data.designId)
+  assertProject(data.projectId as string)
+  const design = findDocumentDesign(documentId, designId)
+  if (!design) throw new Error('storyboard_design_missing')
+  return storyboardSnapshot(design)
 }
 
 /** 建或整份替换一份 Agent 方案。替换只在模型**指名**了已有 id 时发生。 */
@@ -180,7 +193,7 @@ export function patchAgentStoryboardDesign(data: Record<string, unknown>): { sta
  * 绝不新建。新行的 id 与镜号由分镜主体身份的唯一 owner 按**这份方案此刻的样子**发——主进程不知道
  * 用户在编辑器里又加删过什么，所以发号只能在方案正本这一侧做；发出的 id 原样回给主进程，模型据此改它们。
  */
-export function extendAgentStoryboardDesign(data: Record<string, unknown>): { status: 'saved'; designId: string; added: AppendedStoryboardSubject[] } | StoryboardRejectedReply {
+export function extendAgentStoryboardDesign(data: Record<string, unknown>): (ReturnType<typeof storyboardSnapshot> & { status: 'saved'; added: AppendedStoryboardSubject[] }) | StoryboardRejectedReply {
   const { documentId, designId } = targetDocument(data.projectId, data.documentId, data.designId)
   assertProject(data.projectId as string)
   if (!Array.isArray(data.subjects) || data.subjects.length === 0) throw new Error('storyboard_subjects_required')
@@ -196,10 +209,11 @@ export function extendAgentStoryboardDesign(data: Record<string, unknown>): { st
   const design = findDocumentDesign(documentId, designId)
   if (!design) throw new Error('storyboard_design_missing')
   const { plan, added } = appendStoryboardSubjects(design.plan, subjects, { assignIds: true })
-  if (!store.setStoryboardPlan(plan, documentId, designId, true)) {
+  const saved = store.setStoryboardPlan(plan, documentId, designId, true)
+  if (!saved) {
     const rejected = explainRejection(plan)
     if (rejected) return rejected
     throw new Error('storyboard_design_save_rejected')
   }
-  return { status: 'saved', designId, added }
+  return { status: 'saved', ...storyboardSnapshot(saved), added }
 }
