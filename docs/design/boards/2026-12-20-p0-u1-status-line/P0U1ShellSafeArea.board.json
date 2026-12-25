@@ -118,6 +118,14 @@
       ],
       "board": "P0U1ShellSafeArea",
       "element": "safe.zone-rule"
+    },
+    {
+      "place": "外壳收起态 Nomi 胶囊（发布 --nomi-shell-safe-bottom / --nomi-shell-safe-right）",
+      "files": [
+        "src/ui/app-shell/shell/ShellAgentHost.tsx"
+      ],
+      "board": "P0U1ShellSafeArea",
+      "element": "safe.composer-avoid"
     }
   ],
   "priorDecisions": [
@@ -174,6 +182,22 @@
     {
       "file": "src/workbench/creation/storyboard/StoryboardShotTable.tsx",
       "reason": "分镜列表滚动容器读取自身作用域内底部选中工具条高度并让位、自己不画球；已复用 observeBottomDockClearance 跳过 data-bottom-dock-avoids 单向让位者"
+    },
+    {
+      "file": "src/workbench/creation/storyboard/StoryboardSelectionToolbar.tsx",
+      "reason": "仅消费 --nomi-shell-safe-bottom 变量给底部多选工具条留净空，自己不画球、不写安全区"
+    },
+    {
+      "file": "src/workbench/generation/list/GenerationListDetail.tsx",
+      "reason": "仅消费 --nomi-shell-safe-bottom 变量给详情滚动内胆留底边距，自己不画球、不写安全区"
+    },
+    {
+      "file": "src/workbench/generation/list/GenerationListView.tsx",
+      "reason": "仅消费 --nomi-shell-safe-bottom 变量给虚拟列表容器补底部净空，自己不画球、不写安全区"
+    },
+    {
+      "file": "src/workbench/timeline/TimelineMiniPreview.tsx",
+      "reason": "仅消费 --nomi-shell-safe-bottom 与 --nomi-peer-dock-bottom（排除收起态胶囊避免双重计数）避让同层停靠件，自己不画球"
     }
   ]
 }
