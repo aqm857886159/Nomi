@@ -111,7 +111,7 @@ describe('付费卡投影 · 等人决定', () => {
       ])
       expect(card.slot.price?.subtotal).toEqual({
         label: 'generationCommon.batchPlan.estCost',
-        parts: [{ text: '≥0.7', unit: 'credits' }],
+        parts: [{ text: '≈0.7', unit: 'credits' }],
       })
       expect(card.slot.price?.summary).toBe('agentPanelV4.spendPriceUnknownMore(count=1)')
       expect(JSON.stringify(card)).not.toMatch(/¥0(?!\.\d*[1-9])/)
@@ -125,15 +125,15 @@ describe('付费卡投影 · 等人决定', () => {
     ])
     expect(sameKnown.slot.price?.subtotal).toEqual({
       label: 'generationCommon.batchPlan.estCost',
-      parts: [{ text: '≥1.4', unit: 'credits' }],
+      parts: [{ text: '≈1.4', unit: 'credits' }],
     })
     expect(sameKnown.slot.price?.summary).toBe('agentPanelV4.spendPriceUnknownMore(count=1)')
     // 中英文真实词典下小计前缀与未知项说明都准确且不标成总价。
     const zh = projectSpendCard(pending([shot(1), shot(2)]), [facts(1), facts(2, { price: null })], IDLE, i18n.getFixedT('zh-CN') as unknown as typeof t, { locale: 'zh-CN', unit: 'credits' })!
     const en = projectSpendCard(pending([shot(1), shot(2)]), [facts(1), facts(2, { price: null })], IDLE, i18n.getFixedT('en') as unknown as typeof t, { locale: 'en', unit: 'credits' })!
-    expect(zh.slot.price?.subtotal).toEqual({ label: '预估：', parts: [{ text: '≥0.7', unit: 'credits' }] })
+    expect(zh.slot.price?.subtotal).toEqual({ label: '预估：', parts: [{ text: '≈0.7', unit: 'credits' }] })
     expect(zh.slot.price?.summary).toBe('，另有 1 项没有价格')
-    expect(en.slot.price?.subtotal).toEqual({ label: 'Estimate:', parts: [{ text: '≥0.7', unit: 'credits' }] })
+    expect(en.slot.price?.subtotal).toEqual({ label: 'Estimate:', parts: [{ text: '≈0.7', unit: 'credits' }] })
     expect(en.slot.price?.summary).toBe(', 1 more without price')
     expect(zh.slot.price?.subtotal.label).not.toContain('总价')
     expect(en.slot.price?.subtotal.label).not.toMatch(/total/i)
@@ -164,7 +164,7 @@ describe('付费卡投影 · 等人决定', () => {
     ])
     expect(mixed.slot.price?.subtotal).toEqual({
       label: 'generationCommon.batchPlan.estCost',
-      parts: [{ text: '≥0.7', unit: 'credits' }],
+      parts: [{ text: '≈0.7', unit: 'credits' }],
     })
     expect(mixed.slot.price?.summary).toBe('agentPanelV4.spendPriceUnknownMore(count=1)')
     // 本机跑 + 未知价（无已知价）：整块不出。

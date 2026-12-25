@@ -12,7 +12,7 @@
 //   · 有镜没发出去 / 结果不确定，或者一段能发的都没有、却有本机判得出发不出去的 → 确认条说「镜 N 没有发出去」+「先不发了 / 再试一次」，原因只写在那一镜自己那一行（2026-11-16 起条上不重复）；
 //   · 其余 → 等人决定：「生成」/「生成 N 段」/「生成剩下 N 段」。
 // 钱：确认条按钮那一行左侧留白不变（同价 / 单段 / 全未知不印钱）；
-// 折叠明细统一一条规则（已知镜价不同、或混有算不出价的镜时出现；已知印 ≈，未知印 — 无硬币，底行经 `sumPricesByUnit` + `priceTotalsText` 印仅含已知项的小计，混有未知项时接「另有 N 项没有价格」，不写成总价；全未知整块不出）。
+// 折叠明细统一一条规则（已知镜价不同、或混有算不出价的镜时出现；已知印 ≈，未知印 — 无硬币，底行经 `sumPricesByUnit` + `priceTotalsText` 印仅含已知项的小计，混有未知项时仍用 ≈（只有已知项本身是下限口径才保留 ≥）并接「另有 N 项没有价格」，不写成总价；全未知整块不出）。
 import type { GenerationHandOverFailure, PendingSpendConfirm, PendingSpendShot } from '../../../desktop/productionRunBridgeTypes'
 import type { VendorPricePreview } from '../../../../electron/shared/contracts/vendorPricePreview'
 import { sumPricesByUnit } from '../../../../electron/shared/contracts/vendorPriceTotals'
@@ -353,7 +353,9 @@ export function projectSpendCard(
   })))
   const uniformKnown = known.length > 0 && known.every((item) => item.text === known[0]!.text && item.unit === known[0]!.unit)
   const showPerItem = totals.subtotals.length >= 1 && (totals.unknownCount > 0 || !uniformKnown)
-  const subtotalPrinted = showPerItem ? priceTotalsText(totals, options.locale, options.unit, t) : null
+  const subtotalPrinted = showPerItem
+    ? priceTotalsText({ ...totals, unknownCount: 0 }, options.locale, options.unit, t)
+    : null
   const notices: SpendCardNotice[] = []
   for (const entry of pick('blocked')) {
     notices.push({ tone: 'danger', text: t('agentPanelV4.spendCard.blockedNotice', { shot: entry.facts.shotRef, reason: handOverFailureText(entry.facts.blocked!, t) }) })
@@ -382,8 +384,8 @@ export function projectSpendCard(
               label: t('generationCommon.batchPlan.estCost'),
               parts: subtotalPrinted.parts,
             },
-            ...(subtotalPrinted.unknownCount > 0
-              ? { summary: t('agentPanelV4.spendPriceUnknownMore', { count: subtotalPrinted.unknownCount }) }
+            ...(totals.unknownCount > 0
+              ? { summary: t('agentPanelV4.spendPriceUnknownMore', { count: totals.unknownCount }) }
               : {}),
           },
         }

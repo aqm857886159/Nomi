@@ -612,8 +612,8 @@ async function expectSpendCardState(page, state, record) {
       }
       const est = tr(locale, 'generationCommon.batchPlan.estCost')
       const summary = tr(locale, 'agentPanelV4.spendPriceUnknownMore', { count: 1 })
-      if (!bar.perShot?.subtotal || !bar.perShot.subtotal.text.startsWith(est) || !bar.perShot.subtotal.amount.includes('≥') || !/\d/.test(bar.perShot.subtotal.amount)) {
-        record(`${state.id} ${A.perShot}: 部分有价应印已知小计（${est} ≥…）：${JSON.stringify(bar.perShot?.subtotal)}`)
+      if (!bar.perShot?.subtotal || !bar.perShot.subtotal.text.startsWith(est) || !bar.perShot.subtotal.amount.includes('≈') || bar.perShot.subtotal.amount.includes('≥') || !/\d/.test(bar.perShot.subtotal.amount)) {
+        record(`${state.id} ${A.perShot}: 部分有价应印已知小计（${est} ≈…）：${JSON.stringify(bar.perShot?.subtotal)}`)
       }
       if (/总价|\btotal\b/i.test(bar.perShot?.subtotal?.text ?? '')) {
         record(`${state.id} ${A.perShot}: 小计不许写成总价 / Total：${bar.perShot?.subtotal?.text}`)
