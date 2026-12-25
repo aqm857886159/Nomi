@@ -23,9 +23,15 @@ const ALWAYS_TRIGGER_FILES = new Set([
   ...TYPECHECK_SHARED_CONFIGS,
   ...Object.values(TYPECHECK_PROJECTS),
 ])
+const NON_TYPECHECK_JSON_FILES = new Set([
+  'scripts/self-written-loc-baseline.json',
+  'docs/engineering/generated-allowlist.json',
+])
+const NON_TYPECHECK_JSON_PREFIXES = Object.freeze(['tests/ux/full-walk/escapeLedger/'])
 const TSCONFIG_RE = /(?:^|\/)tsconfig[^/]*\.json$/
 const COMPILED_CODE_RE = /\.[cm]?[jt]sx?$/
-const TYPECHECK_FAILURE_RE = /类型检查未通过|\berror TS\d+:/
+const TS_DETAIL_RE = /\berror TS\d+:|\sTS\d+:/
+const TYPECHECK_FAILURE_RE = /类型检查未通过|\berror TS\d+:|\sTS\d+:/
 const TYPECHECK_SCRIPT_REL = 'scripts/typecheck.mjs'
 const TYPECHECK_TIMEOUT_MS = 300_000
 const UNTAR_TIMEOUT_MS = 60_000
@@ -34,7 +40,7 @@ const firstLine = (value) => String(value ?? '').split('\n').map((line) => line.
 
 function summarizeTypecheckError(output, status) {
   const lines = String(output ?? '').split('\n').map((line) => line.trim()).filter(Boolean)
-  const hit = lines.find((line) => /\berror TS\d+:/.test(line))
+  const hit = lines.find((line) => TS_DETAIL_RE.test(line))
     ?? lines.find((line) => line.includes('类型检查未通过'))
     ?? lines[0]
     ?? `typecheck exit ${String(status ?? 'null')}`
@@ -60,7 +66,7 @@ function checkoutBlobOid(git, root, file) {
     throw error
   }
   if (!stat.isFile()) return 'non-file'
-  return git(['hash-object', '--', abs]).trim() || null
+  return git(['hash-object', '--path', file, '--', abs]).trim() || null
 }
 
 function hasPathEntry(target) {
@@ -73,17 +79,22 @@ function hasPathEntry(target) {
   }
 }
 
-function removeSymlinkIfPresent(linkPath) {
+function removeSymlinkSafely(linkPath) {
+  if (!hasPathEntry(linkPath)) return true
+  if (!fs.lstatSync(linkPath).isSymbolicLink()) return false
   try {
-    if (fs.lstatSync(linkPath).isSymbolicLink()) fs.unlinkSync(linkPath)
+    fs.unlinkSync(linkPath)
   } catch {
-    // best-effort unlink before cleanupTestTemp
+    // Windows 目录 junction 需用 rmdirSync 摘除
+    fs.rmdirSync(linkPath)
   }
+  return !hasPathEntry(linkPath)
 }
 
 function defaultRunTypecheck(cwd) {
   const env = { ...process.env }
   delete env.NOMI_TYPECHECK_PATHS
+  delete env.NOMI_TSC_BUILDINFO_DIR
   return spawnSync(process.execPath, [path.join(cwd, TYPECHECK_SCRIPT_REL)], {
     cwd,
     env,
@@ -93,7 +104,23 @@ function defaultRunTypecheck(cwd) {
   })
 }
 
-function findTypecheckTriggerFile(changedFiles, root) {
+function headMayImportJson(git, forkSha, headSha) {
+  const headChanged = git(['diff-tree', '--no-commit-id', '-r', '--no-renames', '--name-only', '-z', forkSha, headSha])
+    .split('\0')
+    .filter(Boolean)
+  if (headChanged.some((file) => ALWAYS_TRIGGER_FILES.has(file) || TSCONFIG_RE.test(file))) return true
+  const codeFiles = headChanged.filter((file) => COMPILED_CODE_RE.test(file))
+  if (codeFiles.length === 0) return false
+  if (codeFiles.length > 64) return true
+  const diff = git(['diff', '--no-color', '--no-ext-diff', '--no-textconv', '--no-renames', '-U0', forkSha, headSha, '--', ...codeFiles])
+  return diff.split('\n').some((line) => line.startsWith('+') && !line.startsWith('+++') && /\.json['"]/.test(line))
+}
+
+function isKnownNonTypecheckJson(file) {
+  return NON_TYPECHECK_JSON_FILES.has(file) || NON_TYPECHECK_JSON_PREFIXES.some((prefix) => file.startsWith(prefix))
+}
+
+function findTypecheckTriggerFile(changedFiles, root, { git, forkSha, headSha }) {
   if (changedFiles.length === 0) return null
   const direct = changedFiles.find((file) => (
     ALWAYS_TRIGGER_FILES.has(file)
@@ -105,16 +132,22 @@ function findTypecheckTriggerFile(changedFiles, root) {
   const jsonFiles = changedFiles.filter((file) => file.endsWith('.json'))
   if (jsonFiles.length === 0) return null
 
-  // 源码目录里的 JSON 可能被合并树新增 import，保守触发；其余 JSON 只在任一真实 TS program 引进时触发。
-  const sourceJson = jsonFiles.find((file) => file.startsWith('src/') || file.startsWith('electron/'))
+  // PR 改了 tsconfig 或新增了 JSON import：哪怕跨目录 JSON（如 scripts/mcp-payload-baseline.json）也不能跳过。
+  if (headMayImportJson(git, forkSha, headSha)) return jsonFiles[0]
+
+  const candidateJsonFiles = jsonFiles.filter((file) => !isKnownNonTypecheckJson(file))
+  if (candidateJsonFiles.length === 0) return null
+
+  // 源码目录里的 JSON 可能被合并树引用，保守触发；找不到任何 tsconfig 时 fail-closed 触发。
+  const sourceJson = candidateJsonFiles.find((file) => file.startsWith('src/') || file.startsWith('electron/'))
   if (sourceJson) return sourceJson
 
   const existingConfigs = Object.values(TYPECHECK_PROJECTS).filter((config) => fs.existsSync(path.join(root, config)))
-  if (existingConfigs.length === 0) return null
+  if (existingConfigs.length === 0) return candidateJsonFiles[0]
 
   for (const config of existingConfigs) {
     const files = programFiles(config, root)
-    const hit = jsonFiles.find((file) => files.has(file))
+    const hit = candidateJsonFiles.find((file) => files.has(file))
     if (hit) return hit
   }
   return null
@@ -132,9 +165,12 @@ function resolveRootNodeModules(root) {
 }
 
 function materializeTree(git, treeOid, dir, rootNodeModules) {
-  const tarPath = path.join(dir, '.nomi-merged-tree.tar')
+  const tarName = '.nomi-merged-tree.tar'
+  const tarPath = path.join(dir, tarName)
   git(['archive', '--format=tar', '-o', tarPath, treeOid])
-  const untar = spawnSync('tar', ['-xf', tarPath, '-C', dir], {
+  // 用 cwd + 相对归档名，避免 Windows GNU/MSYS tar 误把盘符冒号解析为远程主机。
+  const untar = spawnSync('tar', ['-xf', tarName], {
+    cwd: dir,
     encoding: 'utf8',
     timeout: UNTAR_TIMEOUT_MS,
     maxBuffer: 16 * 1024 * 1024,
@@ -160,7 +196,14 @@ function materializeTree(git, treeOid, dir, rootNodeModules) {
  * 核对 `git merge-tree --write-tree baseSha headSha` 的合并树是否通过全量类型检查（5 份含 check:test-types）。
  * @returns {{ ok: boolean, state: 'unchanged' | 'ok' | 'conflict' | 'failed' | 'unverified', reason?: string, line: string | null }}
  */
-export function mergedTypecheckCheckVerdict({ git, baseSha, headSha, root, runTypecheck = defaultRunTypecheck }) {
+export function mergedTypecheckCheckVerdict({
+  git,
+  baseSha,
+  headSha,
+  root,
+  runTypecheck = defaultRunTypecheck,
+  removeLink = removeSymlinkSafely,
+}) {
   let treeOid
   try {
     treeOid = git(['merge-tree', '--write-tree', baseSha, headSha]).split('\n')[0].trim()
@@ -172,19 +215,30 @@ export function mergedTypecheckCheckVerdict({ git, baseSha, headSha, root, runTy
     }
   }
 
-  const headTreeOid = git(['rev-parse', '--verify', `${headSha}^{tree}`]).trim()
-  if (treeOid === headTreeOid) {
-    return { ok: true, state: 'unchanged', reason: 'head already on base', line: null }
+  let headTreeOid
+  let forkSha
+  let baseChanged
+  try {
+    headTreeOid = git(['rev-parse', '--verify', `${headSha}^{tree}`]).trim()
+    if (treeOid === headTreeOid) {
+      return { ok: true, state: 'unchanged', reason: 'head already on base', line: null }
+    }
+    forkSha = git(['merge-base', baseSha, headSha]).trim()
+    if (!forkSha) throw new Error('git merge-base 返回空提交号')
+    baseChanged = git(['diff-tree', '--no-commit-id', '-r', '--no-renames', '--name-only', '-z', forkSha, baseSha])
+      .split('\0')
+      .filter(Boolean)
+  } catch (error) {
+    return {
+      ok: false,
+      state: 'unverified',
+      line: `✖ 合并后全量类型检查没核成（读取基线与 PR 提交关系失败，不作通过放行）：${firstLine(error?.message ?? error)}`,
+    }
   }
-
-  const forkSha = git(['merge-base', baseSha, headSha]).trim()
-  const baseChanged = git(['diff-tree', '--no-commit-id', '-r', '--no-renames', '--name-only', '-z', forkSha, baseSha])
-    .split('\0')
-    .filter(Boolean)
 
   let triggerFile
   try {
-    triggerFile = findTypecheckTriggerFile(baseChanged, root)
+    triggerFile = findTypecheckTriggerFile(baseChanged, root, { git, forkSha, headSha })
   } catch (error) {
     return {
       ok: false,
@@ -228,18 +282,42 @@ export function mergedTypecheckCheckVerdict({ git, baseSha, headSha, root, runTy
   const dir = makeTempDir('nomi-merged-typecheck-')
   let nodeModulesLink = null
   let result
+  let execError = null
+  let linkRemoved = true
+  let cleanupError = null
   try {
     nodeModulesLink = materializeTree(git, treeOid, dir, rootNodeModules)
     result = runTypecheck(dir)
   } catch (error) {
+    execError = error
+  } finally {
+    if (nodeModulesLink) {
+      try {
+        linkRemoved = removeLink(nodeModulesLink) !== false && !hasPathEntry(nodeModulesLink)
+      } catch (error) {
+        linkRemoved = false
+        cleanupError = error
+      }
+    }
+    // 只有确认 node_modules 符号链接 / junction 已摘除才递归删除临时目录，绝不误删本地依赖。
+    if (linkRemoved) {
+      cleanupTestTemp(dir)
+    }
+  }
+  if (!linkRemoved) {
+    const reason = cleanupError ? firstLine(cleanupError?.message ?? cleanupError) : 'node_modules 链接仍存在'
     return {
       ok: false,
       state: 'unverified',
-      line: `✖ 合并后全量类型检查没核成（未能完成核对，不作通过放行）：${firstLine(error?.message ?? error)}`,
+      line: `✖ 合并后全量类型检查没核成（无法安全摘除临时 node_modules 链接，已跳过递归清理以避免误删本地依赖；请人工清理 ${dir}）：${reason}`,
     }
-  } finally {
-    if (nodeModulesLink) removeSymlinkIfPresent(nodeModulesLink)
-    cleanupTestTemp(dir)
+  }
+  if (execError) {
+    return {
+      ok: false,
+      state: 'unverified',
+      line: `✖ 合并后全量类型检查没核成（未能完成核对，不作通过放行）：${firstLine(execError?.message ?? execError)}`,
+    }
   }
 
   if (!result || typeof result !== 'object' || result.error || result.signal) {

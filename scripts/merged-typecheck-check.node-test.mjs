@@ -53,6 +53,10 @@ if (process.env.NOMI_TYPECHECK_PATHS !== undefined) {
   console.error('NOMI_TYPECHECK_PATHS must be cleared')
   process.exit(2)
 }
+if (process.env.NOMI_TSC_BUILDINFO_DIR !== undefined) {
+  console.error('NOMI_TSC_BUILDINFO_DIR must be cleared')
+  process.exit(2)
+}
 const lib = fs.readFileSync(path.join(root, 'src/lib.ts'), 'utf8')
 const caller = fs.readFileSync(path.join(root, 'src/caller.ts'), 'utf8')
 const decl = /export function greet\\(([^)]*)\\)/.exec(lib)
@@ -113,12 +117,16 @@ const BASE_FILES = {
 }
 
 test('反例：main 改导出函数签名、PR 新增旧签名调用 → 真实解包并运行 typecheck 后报 failed', (t) => {
-  const prevEnv = process.env.NOMI_TYPECHECK_PATHS
+  const prevPaths = process.env.NOMI_TYPECHECK_PATHS
+  const prevBuildInfo = process.env.NOMI_TSC_BUILDINFO_DIR
   t.after(() => {
-    if (prevEnv === undefined) delete process.env.NOMI_TYPECHECK_PATHS
-    else process.env.NOMI_TYPECHECK_PATHS = prevEnv
+    if (prevPaths === undefined) delete process.env.NOMI_TYPECHECK_PATHS
+    else process.env.NOMI_TYPECHECK_PATHS = prevPaths
+    if (prevBuildInfo === undefined) delete process.env.NOMI_TSC_BUILDINFO_DIR
+    else process.env.NOMI_TSC_BUILDINFO_DIR = prevBuildInfo
   })
   process.env.NOMI_TYPECHECK_PATHS = '["src/only-one.ts"]'
+  process.env.NOMI_TSC_BUILDINFO_DIR = 'stale-buildinfo-dir'
 
   const { dir, git, baseSha, headSha } = createFixture(t, {
     fork: BASE_FILES,
@@ -307,5 +315,95 @@ test('未核成：缺 node_modules / 依赖文件与本机检出漂移 / 缺 typ
     assert.equal(verdict.ok, false, label)
     assert.equal(verdict.state, 'unverified', label)
     assert.match(verdict.line ?? '', /没核成/, label)
+  }
+})
+
+test('P1 回归：跨目录 JSON 改动遇 PR 新增 JSON import → 必触发；junction 摘除失败 → 跳过递归删除并报 unverified', (t) => {
+  // 1. main 改 scripts/mcp-payload-baseline.json，PR 在测试里新增 import 该 JSON → 不能走快路径
+  const crossDir = createFixture(t, {
+    fork: { ...BASE_FILES, 'scripts/mcp-payload-baseline.json': { maxResultBytes: 100 } },
+    main: { 'scripts/mcp-payload-baseline.json': { maxResultBytes: 50 } },
+    pr: { 'electron/foo.test.ts': "import { maxResultBytes } from '../scripts/mcp-payload-baseline.json'\nexport const n = maxResultBytes\n" },
+  })
+  let calls = 0
+  const crossVerdict = mergedTypecheckCheckVerdict({
+    git: crossDir.git,
+    baseSha: crossDir.baseSha,
+    headSha: crossDir.headSha,
+    root: crossDir.dir,
+    runTypecheck: () => {
+      calls += 1
+      return { status: 1, stdout: 'electron/foo.test.ts:1  TS2305: Module has no exported member maxResultBytes.\n', stderr: '' }
+    },
+  })
+  assert.equal(calls, 1)
+  assert.equal(crossVerdict.ok, false)
+  assert.equal(crossVerdict.state, 'failed')
+  assert.match(crossVerdict.line ?? '', /electron\/foo\.test\.ts:1\s+TS2305:/)
+
+  // 1b. 无任何 tsconfig 时，非已知治理 JSON 改动仍 fail-closed 触发（即使 PR 没新增 JSON import）
+  const noCfg = createFixture(t, {
+    fork: { ...BASE_FILES, 'scripts/mcp-payload-baseline.json': { maxResultBytes: 100 }, 'docs/n.md': 'a\n' },
+    main: { 'scripts/mcp-payload-baseline.json': { maxResultBytes: 50 } },
+    pr: { 'docs/n.md': 'b\n' },
+  })
+  let noCfgCalls = 0
+  const noCfgVerdict = mergedTypecheckCheckVerdict({
+    git: noCfg.git,
+    baseSha: noCfg.baseSha,
+    headSha: noCfg.headSha,
+    root: noCfg.dir,
+    runTypecheck: () => {
+      noCfgCalls += 1
+      return { status: 0, stdout: '', stderr: '' }
+    },
+  })
+  assert.equal(noCfgCalls, 1)
+  assert.equal(noCfgVerdict.ok, true)
+  assert.equal(noCfgVerdict.state, 'ok')
+
+  // 2. node_modules 链接无法摘除 → 拒绝递归清理临时目录，返回明确 unverified，且本地 node_modules 完好
+  let seenDir = null
+  const unlinkFail = mergedTypecheckCheckVerdict({
+    git: crossDir.git,
+    baseSha: crossDir.baseSha,
+    headSha: crossDir.headSha,
+    root: crossDir.dir,
+    runTypecheck: (dir) => {
+      seenDir = dir
+      return { status: 0, stdout: '', stderr: '' }
+    },
+    removeLink: () => false,
+  })
+  t.after(() => {
+    if (seenDir) {
+      const linkPath = path.join(seenDir, 'node_modules')
+      try { fs.unlinkSync(linkPath) } catch { /* ignore */ }
+      cleanupTestTemp(seenDir)
+    }
+  })
+  assert.equal(unlinkFail.ok, false)
+  assert.equal(unlinkFail.state, 'unverified')
+  assert.match(unlinkFail.line ?? '', /无法安全摘除临时 node_modules 链接/)
+  assert.ok(seenDir && fs.existsSync(seenDir), '摘除失败时必须保留临时目录，不得递归删除')
+  assert.equal(fs.readFileSync(path.join(crossDir.dir, 'node_modules', '.keep'), 'utf8'), 'sentinel\n')
+})
+
+test('P2 回归：rev-parse / merge-base / diff-tree 抛错或 merge-base 返回空 → fail-closed unverified', (t) => {
+  const base = createFixture(t, {
+    fork: BASE_FILES,
+    main: { 'src/other.ts': 'export const x = 1\n' },
+    pr: { 'src/caller.ts': "import { greet } from './lib'\nexport const msg = greet('a')\n" },
+  })
+  for (const [label, override] of [
+    ['rev-parse 失败', (args) => { if (args[0] === 'rev-parse' && String(args.at(-1)).endsWith('^{tree}')) throw new Error('bad rev'); return base.git(args) }],
+    ['merge-base 失败', (args) => { if (args[0] === 'merge-base') throw new Error('no common ancestor'); return base.git(args) }],
+    ['merge-base 返回空', (args) => { if (args[0] === 'merge-base') return '\n'; return base.git(args) }],
+    ['diff-tree 失败', (args) => { if (args[0] === 'diff-tree') throw new Error('diff-tree failed'); return base.git(args) }],
+  ]) {
+    const verdict = mergedTypecheckCheckVerdict({ git: override, baseSha: base.baseSha, headSha: base.headSha, root: base.dir })
+    assert.equal(verdict.ok, false, label)
+    assert.equal(verdict.state, 'unverified', label)
+    assert.match(verdict.line ?? '', /读取基线与 PR 提交关系失败/, label)
   }
 })
