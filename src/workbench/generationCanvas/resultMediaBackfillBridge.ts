@@ -60,9 +60,13 @@ export function backfilledPreviewPatch(result: GenerationNodeResult, preview: Pr
   return Object.keys(fields).length ? withCanvasPreview(result, fields) : null
 }
 
+/** 换成本机地址：原链接会过期，存盘、进日志。补预览：下次打开还能再要一份，只留在屏幕上。 */
+const SAVED = { history: false, origin: 'runtime' } as const
+const ON_SCREEN = { history: false, persist: false, emit: false } as const
+
 /** 写回前的竞态核对：换了项目、节点没了、结果已被替换 → 放弃。版本列表里同一个 url 的条目一起补。 */
 function writeBack(
-  project: ProjectExecutionContext, nodeId: string, sourceUrl: string, persist: boolean,
+  project: ProjectExecutionContext, nodeId: string, sourceUrl: string, write: typeof SAVED | typeof ON_SCREEN,
   patchFor: (current: GenerationNodeResult) => GenerationNodeResult | null,
   metaFor?: (node: GenerationCanvasNode) => Record<string, unknown> | undefined,
 ): void {
@@ -85,7 +89,7 @@ function writeBack(
     ...(resultPatch ? { result: resultPatch } : {}),
     ...(meta ? { meta } : {}),
     ...(historyChanged && history ? { history } : {}),
-  }, { history: false, emit: false, persist })
+  }, write)
 }
 
 /** 一条网页素材存好了：当前项目里用到它的结果（含旧版本）都换成本机地址。 */
@@ -96,7 +100,7 @@ function writeBackSaved(project: ProjectExecutionContext, { projectId, sourceUrl
   const dimensions = readMediaDimensions(asset.data.width, asset.data.height)
   for (const { id, result, history } of useGenerationCanvasStore.getState().nodes) {
     if (result?.url !== sourceUrl && !history?.some((entry) => entry?.url === sourceUrl)) continue
-    writeBack(project, id, sourceUrl, true,
+    writeBack(project, id, sourceUrl, SAVED,
       (current) => relocalizedResult(current, asset),
       (node) => dimensions
         ? computeMediaMetaPatch({ resultType: node.result?.type, meta: node.meta || {}, ...dimensions, durationSeconds: saved.durationSeconds })?.meta
@@ -195,7 +199,7 @@ async function backfillPreview(candidate: PreviewCandidate, session: BackfillSes
     fields = { ...fields, thumbnailUrl: undefined, previewState: 'missing' }
   }
   if (!sessionLive(session)) return false
-  writeBack(project, candidate.nodeId, candidate.url, false, (current) => backfilledPreviewPatch(current, fields))
+  writeBack(project, candidate.nodeId, candidate.url, ON_SCREEN, (current) => backfilledPreviewPatch(current, fields))
   return true
 }
 

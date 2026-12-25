@@ -35,6 +35,7 @@ import {
   type LaneRepeatedFailureTracker,
 } from './laneRepeatedFailure.mjs';
 import { MalformedJsonArgumentError } from '../shared/agentCapabilities/modelArgumentTolerance.js';
+import { hasCredentialBearingDiagnostic } from '../shared/agentLane/laneToolFailureEnvelope.js';
 import type { LaneToolFailureEvent } from './laneRuntimePort.js';
 
 /** 被熔断拦下的那一次调用的码（立即结果没有 `details`，码写在正文首行）。 */
@@ -44,7 +45,7 @@ const LANE_TOOL_RETRY_STOPPED_CODE = 'tool_retry_stopped' satisfies LaneToolOwnF
 export function beforeToolRefusal(error: unknown): string | undefined {
   if (!(error instanceof Error) || error.constructor !== Error || 'code' in error || 'errorCode' in error) return;
   const text = error.message;
-  if (!text.trim() || toolField(text)) return;
+  if (!text.trim() || toolField(text) || hasCredentialBearingDiagnostic(text)) return;
   return sanitizeCapabilityErrorText(text) === text ? text : undefined;
 }
 
@@ -135,8 +136,7 @@ export function createLaneToolInputBoundary(options: Readonly<{
 
   function reject(toolName: string, failure: LaneToolFailureShape, args?: unknown, toolCallId?: string): string {
     const { stop } = settle(toolName, true, failure, args, toolCallId);
-    const text = renderLaneToolFailure(failure);
-    return stop ? `${text}\n${stop}` : text;
+    return renderLaneToolFailure(failure, stop);
   }
 
   function turnOver(toolName: string, toolCallId?: string): never {

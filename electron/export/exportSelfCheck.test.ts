@@ -128,14 +128,15 @@ it("两张坏图：开始前就一次点名，不建任务，也不卡住；换�
       clips: names.map((name, index) => ({ id: name, assetId: name, startFrame: index * 24, endFrame: (index + 1) * 24 })) }] },
     profile: { preset: "publish", container: "mp4", videoCodec: "h264", audioCodec: "none", audioMode: "mute", width: 160, height: 90, fps: 24, pixelFormat: "yuv420p", quality: "small" },
     assets: Object.fromEntries(names.map((name) => [name, { id: name, kind: "image", url: `nomi-local://asset/${projectId}/assets/imported/${name}.png` }])),
+    clipNames: Object.fromEntries(names.map((name) => [name, `「镜头 ${name}」`])),
     diagnostics: { warnings: [] },
   } }, identity);
 
   const refused = await start().then(() => null, (error: Error) => error);
-  expect(refused).toMatchObject({ name: "ExportFailedError", code: "asset_unreadable" });
-  expect(refused?.message).toContain("half.png");
-  expect(refused?.message).toContain("page.png");
-  expect(refused?.message).not.toContain("good.png");
+  expect(refused).toMatchObject({ name: "ExportClipError", code: "asset_unreadable" });
+  expect(refused?.message).toContain("「镜头 half」");
+  expect(refused?.message).toContain("「镜头 page」");
+  expect(refused?.message).not.toContain("镜头 good");
   expect(listExportJobs(identity)).toEqual([]);
 
   for (const name of ["half.png", "page.png"]) picture(name);

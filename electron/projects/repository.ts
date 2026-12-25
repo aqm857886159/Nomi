@@ -24,6 +24,7 @@ import {
 import { assertUserOwnedLocation } from "../workspace/workspaceLocationPolicy";
 import { resolveWorkspaceRelativePath, workspaceNomiDir } from "../workspace/workspacePaths";
 import { WorkspaceManifestLockBusyError } from "../workspace/workspaceManifestLock";
+import { logCanvasChange } from "./canvasChangeLog";
 import { moveProjectFolderToTrash } from "./projectTrash";
 import {
   PROJECT_DELETE_INTENTS,
@@ -309,6 +310,7 @@ async function writeUnregisteredProject(projectDir: string, record: ProjectRecor
 /**
  * 在盘上现值的基础上改项目（锁内读、锁内写）。`change` 必须同步：拿到现值，返回要写的记录；返回 null = 不用改。
  * 从调用到排进写盘队列之间没有 await。项目不在返回 null。
+ * 画布上改了什么一并记进日志（canvasChangeLog）：只有登记过的项目有日志。没登记的老项目在列项目库时才登记，之前没有日志可记。
  */
 export async function updateProject(
   projectId: string,
@@ -316,7 +318,16 @@ export async function updateProject(
 ): Promise<ProjectRecord | null> {
   const id = String(projectId || "").trim();
   const deps = getWorkspaceRepositoryDeps();
-  if (findRecentWorkspace(deps.settingsRoot, id)) return updateWorkspaceProject(id, change, deps);
+  if (findRecentWorkspace(deps.settingsRoot, id)) {
+    let before: ProjectRecord | undefined;
+    const written = await updateWorkspaceProject(id, (current) => {
+      const next = change(current);
+      if (next) before = current;
+      return next;
+    }, deps);
+    if (before && written) logCanvasChange(id, before, written);
+    return written;
+  }
   return enqueueProjectWrite(id, deps, async () => {
     const projectDir = legacyProjectDirById(id);
     if (!projectDir) return null;

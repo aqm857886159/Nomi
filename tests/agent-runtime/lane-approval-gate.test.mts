@@ -65,10 +65,10 @@ function toolResults(projection: LaneProjection) {
 test('G3a · fail-closed：审批模块自己抛异常 = 拒收，工具没跑，模型收到那句话', async (t: TestContext) => {
   const boom = 'Approval service unavailable: ask the user to reopen the Nomi window before writing.';
   const fixture = await createLaneFixture(t, [APPEND, CLOSING], {
-    hasUserInterface: true,
+    hasUserInterface: true, spendPolicy: () => ({ mode: 'request' }),
     // 「必抛版」审批：它模拟的是策略层任何一处坏掉。fail-closed 的定义就是这时候**拒**，
     // 而不是「闸坏了就放行」——后者不会报错，只会在某一天替用户点了头。
-    policy: () => { throw new Error(boom); },
+    workMode: () => { throw new Error(boom); },
   });
   const lane = await fixture.openLane(fixture.options);
   const before = fixture.document.text();
@@ -133,7 +133,7 @@ test('G3b ① · 「本会话允许这类」按能力记：同一个能力的下
   // 会话级放行今天只有一个来源：宿主要求当场确认、同时给得出可记住的命令模式（逃逸档 shell 命令，`laneNativeApproval.ts`）。
   const plan = (id: string) => ({ type: 'tool' as const, calls: [{ id, name: 'run_escaped', arguments: {} }] });
   const fixture = await createLaneFixture(t, [plan('call-plan-1'), plan('call-plan-2'), CLOSING], {
-    hasUserInterface: true, policy: () => ({ mode: 'request' }),
+    hasUserInterface: true, spendPolicy: () => ({ mode: 'request' }),
     resolveSubject: () => ({
       subject: { toolName: 'run_escaped', capabilityId: 'native:run_escaped:pattern', effect: 'reversible_write',
         effectClass: 'reversible_local', requiresPlanReview: false, destructiveHint: false },

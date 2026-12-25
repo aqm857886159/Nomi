@@ -48,8 +48,7 @@ export function applyCanvasEvent(projection: CanvasProjection, event: Replayable
       }
     }
     case 'canvas.node.removed': {
-      // 只删节点+其边;组成员清理由伴随的 group.updated 后态事件表达
-      // (store 里 deleteNode 清组、deleteSelectedNodes 不清——语义必须分开如实记账)。
+      // 只删节点+其边;组少了成员由伴随的 group.updated 后态事件表达(removeGroupsEmptiedByNodeDeletion 一并给出)。
       const nodeId = String(payload.nodeId || '')
       if (!nodeId) return projection
       const next = removeNodes(projection.nodes, projection.edges, [nodeId])

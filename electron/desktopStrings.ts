@@ -10,10 +10,20 @@
 // i18n.ts 引来再原样导出，对既有消费者的公开面不变（P1：函数只此一处定义，i18n 只是转口）。
 
 import { getDesktopLocale, type DesktopLocale } from "./desktopLocale";
+import { DIRECT_GENERATION_AUTHORITY_EN } from "./shared/agentCapabilities/capabilityApprovalPolicy";
 
 // 导出只为门岗读（scripts/check-test-copy-literals.mjs：测试不许手抄这里的文案）；运行时取词仍只走 desktopT。
 export const desktopTranslations = {
   "zh-CN": {
+    "agent.authority.denied": "当前策略禁止此动作",
+    "agent.authority.directSpend": "直接模式下自动批准生成，触发安全限制时会先弹出费用确认卡。提交后费用无法撤销",
+    "agent.authority.confirmSpend": "会先弹出费用确认卡等待用户确认，提交后费用无法撤销",
+    "agent.authority.question": "会弹出提问卡并返回用户回答，不修改项目",
+    "agent.authority.setup": "打开设置面板供用户操作，不修改项目",
+    "agent.authority.confirm": "此动作会向用户确认",
+    "agent.authority.read": "只读，不修改项目",
+    "agent.authority.undoable": "此动作直接生效并可撤销",
+    "agent.authority.irreversible": "此动作直接生效（无法撤销）",
     "agent.generationLanguage": "送进生成模型的提示词（图/视频/音频的生成 prompt）使用用户的语言书写（默认以当前简体中文界面为准，用户明确要求其他语言时按用户要求），方便用户直接阅读和修改。",
     "agent.responseLanguage": "回复语言铁律（最高优先级）：\n默认用简体中文回复。只有用户明确要求换语言时才换。\n用户给定的标题、名称、字幕和台词保持原文，除非用户要求改写或翻译；界面语言与示例语言不能覆盖这些字段。\n{{generationPromptRule}}\n这条对每一次回复、草稿、分镜描述和提示词都适用，不论 skill 或工具说明本身用的是什么语言。",
     "artifact.approved": "✓ 产物版本已批准",
@@ -469,10 +479,10 @@ export const desktopTranslations = {
     "export.codecMissing": "导出失败：MP4 编码组件缺失，请重新安装 Nomi。你不需要单独安装 FFmpeg。",
     // 导出没做出来：整句给创作者看（ExportFailedError 的 message），说清是哪一段、为什么、下一步怎么走。
     // 组件不可用时不点名素材——不是哪一段的错，点名只会让人去换掉一段好素材。
-    "export.probeUnavailable": "导出没有开始：读取素材信息的组件不可用，没法确认片段里有没有声音。下一步：重新安装 Nomi（不需要单独安装 FFmpeg）。",
-    "export.assetUnreadable": "导出没有开始：{{clips}}读不出来，文件可能损坏、不完整，或格式不支持（图片请用 PNG、JPG 或 WebP）。在时间轴上换掉，或重新导入后再导出。",
-    "export.assetGone": "渲染到一半停了：{{clips}}的文件找不到了，视频没有导出。把文件放回原处，或在时间轴上换掉，再导出一次。",
-    "export.clipAt": "{{time}} 处的「{{file}}」",
+    "export.probeUnavailable": "导出没有开始：读取素材的组件不可用，没法检查片段。下一步：重新安装 Nomi（不需要单独安装 FFmpeg）。",
+    "export.assetUnreadable": "视频没有导出：{{clips}}读不出来，文件可能损坏、不完整，或格式不支持{{formats}}。在时间轴上换掉，或者重新生成、重新导入，再导出。",
+    "export.imageFormats": "（图片请用 PNG、JPG 或 WebP）",
+    "export.assetGone": "渲染到一半停了：{{clips}}的文件找不到了，视频没有导出。把文件放回原处、重新生成，或在时间轴上换掉，再导出一次。",
     "export.clipWithoutPicture": "{{clip}}（只有声音，没有画面）",
     "export.clipSeparator": "、",
     "export.moreClips": "{{clips}}等 {{count}} 个素材",
@@ -685,6 +695,15 @@ export const desktopTranslations = {
     "mcp.generation.cardOpenedDirect": "已在画布放好 {{count}} 个节点并按当前直接生成档位交给画布处理（operationId：{{operationId}}）。",
   },
   en: {
+    "agent.authority.denied": "Blocked by current policy",
+    "agent.authority.directSpend": DIRECT_GENERATION_AUTHORITY_EN,
+    "agent.authority.confirmSpend": "Shows a spend confirmation card before charging (not undoable once submitted)",
+    "agent.authority.question": "Shows a question card and returns the user's answer without modifying the project",
+    "agent.authority.setup": "Opens a setup panel for the user without modifying the project",
+    "agent.authority.confirm": "Asks the user for confirmation before running",
+    "agent.authority.read": "Read-only; does not modify the project",
+    "agent.authority.undoable": "Applies directly and can be undone",
+    "agent.authority.irreversible": "Applies directly (not undoable)",
     "agent.generationLanguage": "Write every image/video/audio generation prompt in the user's language (English by default, matching this UI, unless the user explicitly requests another language) so the user can read and edit those prompts directly.",
     "agent.responseLanguage": "Response-language rule (highest priority):\nRespond in English. Use another language only when the user explicitly requests it.\nPreserve user-provided titles, names, captions and dialogue verbatim unless the user asks to rewrite or translate them.\n{{generationPromptRule}}\nThis rule applies to every response, draft, shot description, and prompt, regardless of the language used by any skill or tool instruction.\nMost of the instructions in this prompt are written in Chinese. That is an implementation detail of this app and carries no meaning about your output language: still answer in English.",
     "artifact.approved": "✓ Artifact version approved",
@@ -1135,10 +1154,10 @@ export const desktopTranslations = {
     "export.reveal.outsideExports": "Could not open export location: only files inside this project's exports folder can be opened",
     "export.reveal.fileMissing": "Could not open export location: the export file does not exist",
     "export.codecMissing": "Export failed: the MP4 encoder is missing. Reinstall Nomi — you do not need to install FFmpeg separately.",
-    "export.probeUnavailable": "The export did not start: the component that reads media info is unavailable, so Nomi can't tell whether your clips have sound. Next: reinstall Nomi (you don't need to install FFmpeg separately).",
-    "export.assetUnreadable": "The export did not start: Nomi can't read {{clips}}. The file may be damaged, incomplete, or in an unsupported format (for images, use PNG, JPG, or WebP). Replace it on the timeline, or import it again, then export.",
-    "export.assetGone": "Rendering stopped partway: the file for {{clips}} is no longer there, so no video was exported. Put the file back, or replace it on the timeline, then export again.",
-    "export.clipAt": "\"{{file}}\" at {{time}}",
+    "export.probeUnavailable": "The export did not start: the component that reads your media is unavailable, so Nomi can't check your clips. Next: reinstall Nomi (you don't need to install FFmpeg separately).",
+    "export.assetUnreadable": "No video was exported: Nomi can't read {{clips}}. The file may be damaged, incomplete, or in an unsupported format{{formats}}. Replace it on the timeline, or regenerate or import it again, then export.",
+    "export.imageFormats": " (for images, use PNG, JPG, or WebP)",
+    "export.assetGone": "Rendering stopped partway: the file for {{clips}} is no longer there, so no video was exported. Put the file back, regenerate it, or replace it on the timeline, then export again.",
     "export.clipWithoutPicture": "{{clip}} (sound only, no picture)",
     "export.clipSeparator": ", ",
     "export.moreClips": "{{clips}} and others ({{count}} files in total)",

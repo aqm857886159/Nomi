@@ -138,29 +138,36 @@ export function generationProblemFrom(input: GenerationProblemInput): Generation
 
 const list = (values: readonly string[] | undefined): string => (values ?? []).join(", ");
 
+export type GenerationHintTransport = "lane" | "mcp";
+
+const listModelsToolOf = (transport: GenerationHintTransport): string =>
+  transport === "mcp" ? 'nomi_read (target="models")' : "list_models";
+
 /**
  * 给**模型**读的英文正文：由码与事实生成，不由抛出点手写（`parameter_not_allowed` 例外：它的 `detail` 就是正文）。
  * 每句都说清「是什么不行 · 合法的是什么 · 该怎么改」，并且绝不把「点名的 id 不存在」说成「没配置默认模型」。
  */
-export function generationProblemModelText(input: GenerationProblemInput): string {
+export function generationProblemModelText(input: GenerationProblemInput, transport: GenerationHintTransport = "lane"): string {
+  const modelsTool = listModelsToolOf(transport);
   switch (input.code) {
     case "unknown_model":
       if (input.deletedProvider) {
+        const setupHint = transport === "mcp" ? "nomi_model_setup action=set_key" : "start_model_setup";
         return `${input.model ? `Model ${input.model}` : "The named model"} is not in the model catalog because the user deleted the ${input.deletedProvider} provider in Nomi.`
-          + ` Saving the ${input.deletedProvider} key again (Nomi's Settings page, or nomi_model_setup action=set_key) brings the provider back with its built-in models.`;
+          + ` Saving the ${input.deletedProvider} key again (Nomi's Settings page, or ${setupHint}) brings the provider back with its built-in models.`;
       }
       return `${input.model ? `Model ${input.model}` : "The named model"} is not in the model catalog`
         + (input.nearest ? `; the closest one is ${input.nearest}.` : ".")
-        + " Name a model exactly as list_models gives it, or ask the user which model they mean. A default model is not the problem here.";
+        + ` Name a model exactly as ${modelsTool} gives it, or ask the user which model they mean. A default model is not the problem here.`;
     case "no_default_model": {
       const kind = input.media === "video" ? "video" : "image";
       return `No ${kind} model was named and the user has no default ${kind} model. `
-        + PICK_MODEL_ACTION_EN;
+        + pickModelActionEn(transport);
     }
     case "mode_not_in_model":
       return `${input.model ? `Model ${input.model}` : "This model"} cannot do ${input.value ?? "this mode"}.`
         + (input.allowed?.length ? ` It does: ${list(input.allowed)}.` : "")
-        + ` Name a model that does ${input.value ?? "it"} (from list_models), or change the mode to one it does, or ask the user.`;
+        + ` Name a model that does ${input.value ?? "it"} (from ${modelsTool}), or change the mode to one it does, or ask the user.`;
     case "ratio_not_in_mode":
       return input.allowed?.length
         ? `${input.model ?? "This model"} cannot make ${input.value ?? "this ratio"} in this mode. Its ratio choices: ${list(input.allowed)}. Pick one of them, or ask the user.`
@@ -213,7 +220,10 @@ export function generationProblemModelText(input: GenerationProblemInput): strin
   }
 }
 
-const PICK_MODEL_ACTION_EN = "Call list_models, choose an available model, and retry the same tool. Tell the user which model you chose using its display name from the catalog, not its ids.";
+const pickModelActionEn = (transport: GenerationHintTransport): string =>
+  `Call ${listModelsToolOf(transport)}, choose an available model, and retry the same tool. Tell the user which model you chose using its display name from the catalog, not its ids.`;
+
+const PICK_MODEL_ACTION_EN = pickModelActionEn("lane");
 
 /** 给模型读的 `Next:`，按动作词表出。`fix_field` 不在这里——它沿用准入层按字段码给的那句。 */
 export const GENERATION_PROBLEM_NEXT_ACTION_EN: Readonly<Record<Exclude<GenerationProblemNext, "fix_field">, string>> = {
@@ -227,10 +237,16 @@ export const GENERATION_PROBLEM_NEXT_ACTION_EN: Readonly<Record<Exclude<Generati
   generate_on_canvas: "Tell the user this draft has reference cards and must be generated on the Nomi canvas (open the project, freeze the cards, then generate). Do not retry this gate.",
 };
 
-export function generationProblemNextActionEn(problem: GenerationProblem | undefined): string | undefined {
+export function generationProblemNextActionEn(
+  problem: GenerationProblem | undefined,
+  transport: GenerationHintTransport = "lane",
+): string | undefined {
   if (!problem?.next || problem.next === "fix_field") return undefined;
   if (problem.code === "duration_not_in_mode" && (problem.min !== undefined || problem.max !== undefined)) {
     return "Adjust the shot durations within the limits above. For a storyboard, update the plan before calling generate again.";
+  }
+  if (problem.next === "pick_from_list_models" || problem.next === "set_default_model") {
+    return pickModelActionEn(transport);
   }
   return GENERATION_PROBLEM_NEXT_ACTION_EN[problem.next];
 }

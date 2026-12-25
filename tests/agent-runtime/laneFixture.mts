@@ -53,7 +53,7 @@ export function mustConfirm(input: { toolNames?: readonly string[]; hasUserInter
   const toolNames = new Set(input.toolNames ?? ['write_script']);
   return {
     hasUserInterface: input.hasUserInterface ?? true,
-    policy: () => ({ mode: 'request' }),
+    spendPolicy: () => ({ mode: 'request' }),
     resolveSubject: (request) => toolNames.has(request.toolName) ? {
       subject: {
         toolName: request.toolName, capabilityId: `fixture-must-confirm:${request.toolName}`,
