@@ -63,24 +63,20 @@ import {
   openModelSettingsDialogPage,
   openModelSettingsConnectionPage,
   openModelSettingsPage,
-  pruneStaleIntegrationPages,
   replaceModelSettingsPage,
-  resolveSelfCheckBackNavigation,
-  type SelfCheckReturnOrigin,
   type ModelSettingsPage,
 } from './modelSettingsNavigation'
+import { useIntegrationHandoffNavigation, InterruptedHandoffSlots } from './useIntegrationHandoffNavigation'
 import { useModelPageRequest, type ModelPageRequest } from './useModelPageRequest'
 import { CertificationIntentKey } from './certificationIntentKey'
 import { CertificationUiError, certificationFailureMessage } from './certificationFailureMessage'
-import { IntegrationSelfCheckPanel, type IntegrationVerificationHandoff, type SelfCheckBackPayload } from './IntegrationSelfCheckPanel'
+import { IntegrationSelfCheckPanel, type IntegrationVerificationHandoff } from './IntegrationSelfCheckPanel'
 import { translateModelDisplayText } from '../../i18n/modelDisplayText'
 
 export function OnboardingDrawer({ pageRequest = null, dataSourceRequested = false }: { pageRequest?: ModelPageRequest; dataSourceRequested?: boolean } = {}): JSX.Element {
   const { t } = useTranslation()
   const adaptationIntentKey = React.useRef(new CertificationIntentKey())
   const [navigation, setNavigation] = React.useState(createModelSettingsNavigation)
-  const selfCheckReturnOriginRef = React.useRef<SelfCheckReturnOrigin | null>(null)
-  const workflowOpenRequestRef = React.useRef(0)
   const page = currentModelSettingsPage(navigation)
   const feedbackOwner = JSON.stringify(page)
   const [errors, setErrors] = React.useState<Record<string, string>>({})
@@ -118,39 +114,17 @@ export function OnboardingDrawer({ pageRequest = null, dataSourceRequested = fal
   } = useOnboardingDrawerCatalog()
   const { integrationHandoffs, assistedSession, setIntegrationHandoffs, reloadIntegrationHandoffs, refreshAfterIntegrationVerification } =
     useIntegrationHandoffs(loaded, refresh, openPage)
-  // Keep focus on the credential session that just exited until the user leaves
-  // home or explicitly opens a queued verification, regardless of list timing.
-  const [focusedCredentialSessionId, setFocusedCredentialSessionId] = React.useState<string | null>(null)
-  React.useEffect(() => {
-    if (page.type === 'home') return
-    if (page.type === 'add' && page.integrationSessionId) {
-      setFocusedCredentialSessionId(page.integrationSessionId)
-      return
-    }
-    setFocusedCredentialSessionId(null)
-  }, [page])
-  React.useEffect(() => {
-    const active = new Set(integrationHandoffs.filter(item => item.target === 'credential').map(item => item.sessionId))
-    setNavigation(current => pruneStaleIntegrationPages(current, active))
-  }, [integrationHandoffs])
-  const openVerificationHandoff = React.useCallback((origin?: SelfCheckReturnOrigin) => {
-    selfCheckReturnOriginRef.current = origin ?? null
-    setFocusedCredentialSessionId(null)
-    setNavigation(createModelSettingsNavigation())
-    void reloadIntegrationHandoffs()
-  }, [reloadIntegrationHandoffs])
-  const leaveIntegrationSelfCheck = React.useCallback(({ modelKey, baseUrl, requestId }: SelfCheckBackPayload) => {
-    setIntegrationHandoffs((cur) => cur.filter((item) => item.requestId !== requestId))
-    const origin = selfCheckReturnOriginRef.current
-    const workflowRequestId = ++workflowOpenRequestRef.current
-    const vendors = [...vendorMeta.entries()].map(([vendorKey, meta]) => ({ vendorKey, baseUrl: meta.baseUrl }))
-    setNavigation((cur) => resolveSelfCheckBackNavigation(cur, {
-      origin, sessionModelKey: modelKey, sessionBaseUrl: baseUrl, models, vendors, requestId: workflowRequestId,
-    }))
-    selfCheckReturnOriginRef.current = null
-    void reloadIntegrationHandoffs()
-    refresh()
-  }, [models, vendorMeta, setIntegrationHandoffs, reloadIntegrationHandoffs, refresh])
+  const { verificationHandoff, openVerificationHandoff, leaveIntegrationSelfCheck, clearReturnOrigin } =
+    useIntegrationHandoffNavigation({
+      page,
+      integrationHandoffs,
+      models,
+      vendorMeta,
+      setNavigation,
+      setIntegrationHandoffs,
+      reloadIntegrationHandoffs,
+      refresh,
+    })
   const [selectedVariants, setSelectedVariants] = React.useState<Record<string, string>>({})
   const antigravitySession = useAntigravitySettings(
     'vendorKey' in page && page.vendorKey === ANTIGRAVITY_VENDOR_KEY,
@@ -454,28 +428,16 @@ export function OnboardingDrawer({ pageRequest = null, dataSourceRequested = fal
   const handoff = page.type === 'add' && page.integrationSessionId ? page : null
   const interrupted = handoff ? navigation.stack.at(-2) : page
   if (handoff || interrupted?.type === 'add' || interrupted?.type === 'connection') {
-    // Keep the interrupted form (manual add, picker state, or saved connection)
-    // in its own React slot. The active page comes first for Back/Escape dispatch.
     return (
-      <>
-        {handoff && renderWizard(handoff)}
-        {interrupted?.type === 'add' && (
-          <div hidden={!!handoff} inert={!!handoff} className={handoff ? undefined : 'contents'}>
-            {renderWizard(interrupted)}
-          </div>
-        )}
-        {interrupted?.type === 'connection' && (
-          <div hidden={!!handoff} inert={!!handoff} className={handoff ? undefined : 'contents'}>
-            {renderConnectionWorkspace(interrupted.vendorKey, interrupted.focus)}
-          </div>
-        )}
-      </>
+      <InterruptedHandoffSlots
+        handoff={handoff}
+        interrupted={interrupted}
+        renderWizard={renderWizard}
+        renderConnectionWorkspace={renderConnectionWorkspace}
+      />
     )
   }
 
-  const verificationHandoff = integrationHandoffs.find(
-    item => item.target === 'verification' && (!focusedCredentialSessionId || item.sessionId === focusedCredentialSessionId),
-  )
   if (page.type === 'home' && verificationHandoff) {
     return (
       <IntegrationSelfCheckPanel
@@ -483,7 +445,7 @@ export function OnboardingDrawer({ pageRequest = null, dataSourceRequested = fal
         handoff={verificationHandoff as IntegrationVerificationHandoff}
         onBack={leaveIntegrationSelfCheck}
         onDone={() => {
-          selfCheckReturnOriginRef.current = null
+          clearReturnOrigin()
           void reloadIntegrationHandoffs()
           refreshAfterIntegrationVerification()
         }}

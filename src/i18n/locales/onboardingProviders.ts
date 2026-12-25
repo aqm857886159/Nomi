@@ -682,7 +682,7 @@ export const zhOnboardingProviders = {
       reason: '原因代码 {{code}}。',
       retryHint: '在本页检查连接，必要时更换 API Key，再让助手重试。',
       cancelledHint: '你可以在本页查看已有连接。要重新接入，请告诉助手。',
-      returnToGuide: '返回接入指引',
+      returnToGuide: '返回指引',
     },
   },
   assistant: {
@@ -2073,7 +2073,7 @@ export const enOnboardingProviders = {
       reason: 'Reason code {{code}}.',
       retryHint: 'Check your connections here and update your API key if needed. Then ask your assistant to retry.',
       cancelledHint: 'You can review your connections here. To start again, ask your assistant to reconnect.',
-      returnToGuide: 'Back to setup guide',
+      returnToGuide: 'Setup guide',
     },
   },
   assistant: {
