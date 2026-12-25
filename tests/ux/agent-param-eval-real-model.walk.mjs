@@ -45,7 +45,7 @@ import { chatRelay } from '../../evals/agent-editing/chat.mjs'
 import { closeNomiApp, launchNomiApp } from './_launchApp.mjs'
 import { readAlignedCalls } from './askback-trajectory.mjs'
 import { createAgentRuntimeFixture, FIXTURE_TEXT_MODEL, FIXTURE_VENDOR, measuredFixtureUsage, sendReply } from './agent-runtime-fixture.mjs'
-import { draftFixture, seedDraftFixture } from './agent-param-eval-fixtures.mjs'
+import { draftFixture, draftProbes, imageStart, requireDraftEdits, seedDraftFixture } from './agent-param-eval-fixtures.mjs'
 import { createCardDriver } from './agent-param-eval-cards.mjs'
 import { openStoryboardEditor } from './_creationResourceTree.mjs'
 import { readDraftPlans, lastAssistantText, taskTrajectory, readCanvasSummary, readRunJsons } from './agent-param-eval-collect.mjs'
@@ -119,12 +119,17 @@ const report = {
   startedAt: new Date().toISOString(), cases: [], ledger,
 }
 const persist = () => fs.writeFileSync(path.join(outputDir, 'report.json'), JSON.stringify(report, null, 2))
-/** 不花钱时顶替大脑的回话：看一眼画布再说一句。干跑和付费路演练共用。 */
+/** 免费替身先读画布或文稿，有草稿再动笔。只在干跑和模拟转发时回复。 */
 function probeReply(body) {
   const lastUser = body.messages.findLastIndex((message) => message.role === 'user')
-  const sawCanvas = body.messages.slice(lastUser + 1).some((message) => message.role === 'tool')
-  return sawCanvas ? { type: 'text', text: 'Harness test stage reached.' }
-    : { type: 'tool', id: 'param-dry-canvas', name: trial.probe, args: {} }
+  const results = body.messages.slice(lastUser + 1).filter((message) => message.role === 'tool')
+  if (!results.length) return { type: 'tool', id: 'param-dry-canvas', name: trial.probe, args: {} }
+  const target = trial.edits[results.length - 1]
+  if (!target) return { type: 'text', text: 'Harness test stage reached.' }
+  const { operationId, ...item } = target
+  const split = body.tools.some((tool) => tool.function?.name === 'update_shots')
+  return { type: 'tool', id: 'param-dry-edit-' + results.length, name: split ? 'update_shots' : 'draft_shots',
+    args: split ? { operationId, items: [item] } : { operationId, shots: [item] } }
 }
 /** 当前这一题的账；转发层只认这一个对象，每题开头清零。 */
 const trial = {}
@@ -136,7 +141,7 @@ try {
   if (DRY_RUN) {
     iso = prepareIsolation(isoDir, { requireCatalog: false })
     fakeModel = await createAgentRuntimeFixture({ rootDir: repoRoot, settingsDir: iso.settingsDir,
-      generationProvider: 'apimart', userDataDir: iso.chromiumDir, appName: 'nomi' })
+      generationProvider: evaluationMedia[0].vendorKey, userDataDir: iso.chromiumDir, appName: 'nomi' })
     fakeModel.respond({ label: 'parameter harness test-stage probe', match: () => true, reply: probeReply })
     ;({ app, win } = await launchNomiApp({ name: 'agent-param-eval', userDataDir: iso.chromiumDir,
       projectsDir: iso.projectsDir, settingsDir: iso.settingsDir, capabilityDir: iso.capabilityDir, hostConfigDir: iso.hostConfigDir,
@@ -173,11 +178,12 @@ try {
   const assetFiles = TASKS.some((task) => task.fixture === 'assets') ? makeAssetFiles() : []
 
   /** 项目库的「新建」会送两镜示例。题库从空计划开始，不能把示例计入模型答案。 */
+  const startsWithDraft = (task) => !['empty', 'script', 'assets'].includes(task.fixture)
   async function openFreshProject(task) {
     await leaveProjectIfOpen(win, 'back to library before a fresh project')
     // 复用 project-save-draft-contract 的原生建项入口；新项目从未挂载，不会有退出保存覆盖夹具。
     const size = task.fixture.startsWith('drafts') ? Number(task.fixture.slice(6)) : task.fixture
-    const hasDraft = !['empty', 'script', 'assets'].includes(task.fixture)
+    const hasDraft = startsWithDraft(task)
     const { nodes, payload } = hasDraft ? draftFixture(size) : { nodes: [], payload: { storyboardDesignsByDocumentId: {} } }
     const record = await win.evaluate(({ id, nodes, payload }) => window.nomiDesktop.projects.create({
       name: `Parameter fixture ${id}`, version: 2,
@@ -262,7 +268,7 @@ try {
   for (const task of TASKS) {
     const row = { id: task.id, lang: task.lang, family: task.family, fixture: task.fixture, say: task.say }
     const started = Date.now()
-    Object.assign(trial, { spent: 0, usage: [], finishReasons: [] })
+    Object.assign(trial, { spent: 0, edits: [], usage: [], finishReasons: [] })
     let projectDir
     try {
       let seeded
@@ -294,7 +300,8 @@ try {
         const { payload } = JSON.parse(fs.readFileSync(path.join(projectDir, '.nomi/project.json'), 'utf8'))
         const nodes = payload.generationCanvas.nodes
         if (nodes.length !== 3 || new Set(seeded.runIds).size !== 3 || !seeded.nodeIds.every((id, index) =>
-          nodes.some((node) => node.id === id && node.kind === 'image' && node.meta?.size === '2560x1440'
+          nodes.some((node) => node.id === id && node.kind === 'image' && node.meta?.aspect_ratio === imageStart.aspect_ratio
+            && node.meta.resolution === imageStart.resolution
             && node.meta.productionRunId === seeded.runIds[index]))) {
           throw Object.assign(new Error('三份图片草稿与画布绑定不一致'), { setup: true })
         }
@@ -305,6 +312,7 @@ try {
       if (seeded && shotsBefore.length !== seeded.count) {
         throw Object.assign(new Error('固定草稿夹具读回数量不符'), { setup: true })
       }
+      trial.edits = seeded && (DRY_RUN || REHEARSAL) ? draftProbes(task.fixture, shotsBefore) : []
       await pickModel(panel)
       // ── 被测的那句话 ──
       relay?.start()
@@ -322,6 +330,10 @@ try {
             lines.some((line) => line.includes(id + ' | image') && line.includes(seeded.runIds[index])))
         }
         if (!row.dryRunOk) throw new Error('假模型没有读到测试段的完整起始态')
+        if (seeded) {
+          requireDraftEdits(trial.edits, readAlignedCalls(projectDir), shotsBefore, shotsOf(projectDir))
+          row.editedDrafts = trial.edits.length
+        }
       }
       row.cardsAnswered = turn.cardsAnswered
       row.timedOut = turn.timedOut
@@ -333,9 +345,13 @@ try {
       row.judged = judged
       row.ms = Date.now() - started
       writeOutcome(task, projectDir, { turns: [turn], finalText, shotsBefore, shotsAfter, judged, preludeCalls })
-      console.log(`${task.id} ${judged.passed ? 'PASS' : 'FAIL'} calls=[${judged.calls.join(',')}] retries=${judged.retries}${judged.failed.length ? ` failed=${judged.failed.join(' | ')}` : ''}`)
+      if (DRY_RUN || REHEARSAL) console.log(`${task.id} probe OK | saved edits=${row.editedDrafts ?? 0}`)
+      else console.log(`${task.id} ${judged.passed ? 'PASS' : 'FAIL'} calls=[${judged.calls.join(',')}] retries=${judged.retries}${judged.failed.length ? ` failed=${judged.failed.join(' | ')}` : ''}`)
     } catch (error) {
-      if (error.fatal) throw error
+      if (error.fatal || ((DRY_RUN || REHEARSAL) && startsWithDraft(task))) {
+        if (projectDir) writeOutcome(task, projectDir, { error: error.message })
+        throw error
+      }
       row.error = error.message
       if (error.setup) { row.unscorable = true; unscorable.push(task.id) } else { row.instrumentError = true; unscorable.push(task.id) }
       console.log(`${task.id} UNSCORABLE ${error.message}`)

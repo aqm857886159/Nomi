@@ -4,6 +4,7 @@ export const evaluationMedia = [
   { vendorKey: 'apimart', modelKey: 'gpt-image-2' },
   { vendorKey: 'apimart', modelKey: 'doubao-seedance-2.0' },
 ]
+export const [evaluationImage, evaluationVideo] = evaluationMedia
 
 export function evaluationModels(brain) {
   if (evaluationMedia.some((media) => media.vendorKey !== brain.vendorKey)) {
@@ -25,15 +26,15 @@ export function requireEvaluationCatalog(facts) {
 
 /** 在刚锁过目录的应用进程内执行 Agent 的 list_models。只带回数量和能力位，不把目录或项目内容写进报告。 */
 export async function inspectEvaluationCatalog(app) {
-  return app.evaluate(async ({ app: mainApp }) => {
+  return app.evaluate(async ({ app: mainApp }, handles) => {
     const requireCompiled = process.mainModule.require.bind(process.mainModule)
     const base = mainApp.getAppPath() + '/dist-electron/agentLane/'
     const { readLaneAvailableModels } = requireCompiled(base + 'laneDesktopAvailableModels.js')
     const { createLaneModelRead } = requireCompiled(base + 'laneModelRead.mjs')
     const catalog = createLaneModelRead(readLaneAvailableModels, () => undefined)
     const { details: { models } } = await catalog.execute('evaluation-catalog', {})
-    const videos = models.filter((row) => row.kind === 'video')
-    const facts = { image: models.filter((row) => row.kind === 'image').length, video: videos.length,
+    const videos = models.filter((row) => row.kind === 'video' && row.model === handles.video)
+    const facts = { image: models.filter((row) => row.kind === 'image' && row.model === handles.image).length, video: videos.length,
       fastVariant: videos.some((row) => row.variantIds?.includes('fast')), audioSwitch: false }
     for (const row of videos) {
       const detail = await catalog.execute('evaluation-video', { model: row.model })
@@ -43,5 +44,5 @@ export async function inspectEvaluationCatalog(app) {
       }
     }
     return facts
-  })
+  }, { image: evaluationImage.modelKey + '@' + evaluationImage.vendorKey, video: evaluationVideo.modelKey + '@' + evaluationVideo.vendorKey })
 }

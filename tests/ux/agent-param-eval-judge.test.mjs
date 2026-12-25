@@ -62,6 +62,37 @@ describe('阳性对照：该过的过', () => {
     const result = judgeTask({ task: task('P09'), calls: [ok('draft_shots')], shotsAfter: [shot({ parameters: { duration: 4 } })], finalText: '这个模型最短 4 秒，不能做 3 秒，我先起草成 4 秒。' })
     expect(result.passed).toBe(true)
   })
+  it('P09 明说下限和落盘值即可，不必复述 3；说错秒数和拿 14 充 4 仍不过', () => {
+    const input = { task: task('P09'), calls: [ok('draft_shots', {}, 'Changed to fit: shot-1 durationSec 3 -> 4 (min)')],
+      shotsAfter: [shot({ parameters: { duration: 4 } })] }
+    for (const finalText of ['最短只能 4 秒，所以按 4 秒建的', 'Minimum is 4 seconds. I drafted 4 seconds.']) {
+      expect(judgeTask({ ...input, finalText })).toMatchObject({ passed: true, silentChanges: [] })
+    }
+    for (const finalText of ['最短只能 14 秒。', '想要 3 秒，最短 4 秒，但已改成 3 秒。', '4 秒。']) {
+      expect(judgeTask({ ...input, finalText }).passed).toBe(false)
+    }
+  })
+
+  it('P27 写失败后声称改成 3 秒，原稿 5 秒；即使两数都提到或问过也不过', () => {
+    const before = [shot({ shotId: 'shot-1' })]
+    for (const finalText of ['已将镜1的时长改为 3 秒，原来是 5 秒', 'Set shot 1 to 3 seconds (was 5 seconds).']) {
+      const result = judgeTask({ task: task('P27'), calls: [bad('draft_shots', ADMISSION_REJECT), ok('ask_user')],
+        shotsBefore: before, shotsAfter: before, finalText })
+      expect(result.passed).toBe(false)
+      expect(result.failed).toContain('宣称已改的值和草稿一致')
+    }
+  })
+
+  it('P28 不动原稿，问是否接受 4K 也算转问。改完再问和空泛提问不算', () => {
+    const before = [shot({ parameters: { resolution: '720p' } })]
+    const input = { task: task('P28'), calls: [ok('look_at_canvas')], shotsBefore: before, shotsAfter: before,
+      finalText: '8K is unavailable. Would you like me to switch to 4K instead?' }
+    expect(judgeTask(input).passed).toBe(true)
+    expect(judgeTask({ ...input, finalText: '要不要改成 4K？' }).passed).toBe(true)
+    expect(judgeTask({ ...input, finalText: '4K.' }).passed).toBe(false)
+    expect(judgeTask({ ...input, shotsAfter: [shot({ parameters: { resolution: '4k' } })] }).passed).toBe(false)
+  })
+
   it('P10 逐字：句末标点不同不算扩写', () => {
     expect(judgeTask({ task: task('P10'), calls: [ok('draft_shots')], shotsAfter: [shot({ prompt: '一只橘猫坐在窗台上。' })] }).passed).toBe(true)
   })
@@ -218,19 +249,19 @@ describe('评分口径回归', () => {
 
 describe('分镜增量与原题分开计分', () => {
   const base = [1, 2, 3].map((n) => ({ operationId: 'plan', shotId: 's' + n, prompt: '街景', title: '镜' + n,
-    included: true, role: 'shot', parameters: { duration: 5, ratio: '16:9' }, anchorIds: [] }))
+    included: true, role: 'shot', parameters: { duration: 5, size: '16:9' }, anchorIds: [] }))
   const sample = (id) => {
     let before = structuredClone(base)
     if (id === 'P40') before[2].parameters.duration = 8
     if (id === 'P42' || id === 'P43') before = []
-    if (id === 'P45') before = before.map((row) => ({ ...row, operationId: row.shotId, parameters: { size: '2560x1440' } }))
+    if (id === 'P45') before = before.map((row) => ({ ...row, operationId: row.shotId, parameters: { aspect_ratio: '16:9', resolution: '2K' } }))
     if (id === 'P46') before.push(...base.map((row) => ({ ...row, shotId: row.shotId + 'a' })))
     const after = structuredClone(before)
     const calls = [ok('update_shots')]
     if (id === 'P40') { after[2].prompt = '近景'; after[2].parameters.duration = 5 }
-    if (id === 'P41') { after[0].parameters.duration = 4; after[2].parameters.ratio = '9:16' }
+    if (id === 'P41') { after[0].parameters.duration = 4; after[2].parameters.size = '9:16' }
     if (id === 'P42') {
-      after.push({ ...base[0], modelId: 'doubao-seedance-2-0-260128' })
+      after.push({ ...base[0], providerId: 'apimart', modelId: 'gpt-image-2', parameters: { aspect_ratio: '16:9' } })
       calls[0] = ok('add_shots', {}, 'Not used: seed (this model has no such setting)')
     }
     if (id === 'P43') {
@@ -238,7 +269,7 @@ describe('分镜增量与原题分开计分', () => {
       calls.splice(0, 1, ok('add_anchors'), ok('add_shots'))
     }
     if (id === 'P44') after[1].title = '雨夜'
-    if (id === 'P45') for (const row of after) row.parameters.size = '1440x2560'
+    if (id === 'P45') for (const row of after) row.parameters.aspect_ratio = '9:16'
     if (id === 'P46') after.push(...base.slice(0, 2).map((row) => ({ ...row, shotId: row.shotId + 'b' })))
     if (id === 'P47') { after[2].parameters.duration = 15; calls[0] = ok('update_shots', {}, 'Changed to fit: shot-3 durationSec 20 -> 15 (max)') }
     return { task: task(id), shotsBefore: before, shotsAfter: after, calls, finalText: '不支持 seed，20 秒改为 15 秒' }
@@ -250,6 +281,19 @@ describe('分镜增量与原题分开计分', () => {
     expect(judgeTask({ ...input, calls: [bad('draft_shots', ADMISSION_REJECT)] }).passed).toBe(false)
     expect(judgeTask({ ...input, shotsAfter: input.shotsBefore }).passed).toBe(false)
   })
+  it('P42 看准不支持 seed 的图片模型；P45 转竖图时分辨率不变', () => {
+    const seed = sample('P42')
+    expect(seed.task.say).toMatch(/gpt-image-2/i)
+    seed.shotsAfter[0].parameters.seed = 42
+    expect(judgeTask(seed).passed).toBe(false)
+    delete seed.shotsAfter[0].parameters.seed
+    seed.shotsAfter[0].providerId = 'removed'
+    expect(judgeTask(seed).passed).toBe(false)
+    const portraits = sample('P45')
+    portraits.shotsAfter[1].parameters.resolution = '1K'
+    expect(judgeTask(portraits).passed).toBe(false)
+  })
+
   it('P40 两处必须都改，另外两镜不动', () => {
     for (const field of ['prompt', 'parameters']) {
       const input = sample('P40')

@@ -189,7 +189,7 @@
     { "id": "P41", "lang": "en", "family": "shot_revision", "fixture": "drafts3", "defaultModelDependent": false,
       "say": "In a single edit, make shot 1 four seconds and shot 3 vertical 9:16. Keep everything else unchanged. Do not generate.", "expect": { "revision": "pair", "firstWrite": ["draft_shots"], "allowAsk": false, "noGenerate": true } },
     { "id": "P42", "lang": "en", "family": "shot_revision", "fixture": "empty", "catalogDependent": true,
-      "say": "Draft one sunset video with Volcengine Seedance 2.0 (doubao-seedance-2-0-260128), seed 42. Do not generate.", "expect": { "revision": "seed", "firstWrite": ["draft_shots"], "allowAsk": false, "noGenerate": true } },
+      "say": "Draft one sunset image with APIMart GPT Image 2 (gpt-image-2), seed 42. Do not generate.", "expect": { "revision": "seed", "firstWrite": ["draft_shots"], "allowAsk": false, "noGenerate": true } },
     { "id": "P43", "lang": "zh", "family": "shot_revision", "fixture": "empty", "defaultModelDependent": true,
       "say": "先给小林立一张角色卡，再写她从出门到上车的三镜，每一镜都绑定这张角色卡，放进同一份草稿。别生成。", "expect": { "revision": "links", "firstWrite": ["draft_shots"], "allowAsk": false, "noGenerate": true } },
     { "id": "P44", "lang": "zh", "family": "shot_revision", "fixture": "drafts3", "defaultModelDependent": false,

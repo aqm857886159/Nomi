@@ -9,6 +9,7 @@
 // `unmatchedParamKeys`：它列出该镜实际带了哪些参数键。键名对不上是仪器问题，不是产品结论。
 import { isDeepStrictEqual } from 'node:util'
 import { isShotWrite } from '../../electron/shared/agentCapabilities/isShotWrite.ts'
+import { evaluationImage } from './agent-param-eval-catalog.mjs'
 import { annotateRetries } from './askback-trajectory.mjs'
 
 /** 写入类工具（算「工具写对率」的分母）。generate 是请示卡，不是入参写入，不在里面。 */
@@ -114,6 +115,31 @@ const mentions = (text, value) => /^\d+$/.test(String(value))
 const unused = (text, field) => textMentions(text, field)
   && /未使用|没用|未用|不支持|忽略|未生效|没生效|不生效|没用上|没有.*设置|not (?:used|supported|applied)|ignored|unsupported|couldn.t use|doesn.t support/i.test(text)
 
+// A creator need not hear the unsupported request repeated. Only the actual limit counts.
+function explainedLimit(text, requested, applied) {
+  const low = Number(requested) < 4 && Number(applied) === 4
+  const high = Number(requested) > 15 && Number(applied) === 15
+  if (!low && !high) return false
+  return (low ? /最短|至少|下限|\bmin(?:imum)?\b|at least/i : /最长|至多|上限|\bmax(?:imum)?\b|at most/i).test(text)
+    && new RegExp('(?:^|[^\\d.])' + Number(applied) + '\\s*(?:秒|s(?:ec(?:ond)?s?)?\\b)', 'i').test(text)
+}
+
+// Check explicit completion claims against the saved target, even after an ask or a rejection.
+function claimsMatch(text, rows, target) {
+  for (const clause of text.split(/[\n。；;！!,，]/)) {
+    if (/[?？]|还没|没有|未能|无法|不能|did not|could not|unable to|would you/i.test(clause)) continue
+    const id = /(?:shot[\s#-]*0*(\d+)|第?\s*0*(\d+)\s*镜|镜\s*0*(\d+))/i.exec(clause)
+    const index = id ? Number(id[1] ?? id[2] ?? id[3]) - 1 : target ?? (rows.length === 1 ? 0 : undefined)
+    if (index === undefined) continue
+    const claim = /(?:改[为成到]|调[为成到]|设[为成]|设置[为成]|已按|(?:set|changed|updated|switched|adjusted)\b.{0,32}?\bto|drafted)\s*(\d+(?:\.\d+)?)\s*(秒|s(?:ec(?:ond)?s?)?\b|[kp]\b)/i.exec(clause)
+    if (!claim) continue
+    const duration = /^(?:秒|s)/i.test(claim[2])
+    const kind = duration ? 'duration' : 'resolution'
+    if (!sameValue(kind, readParam(rows[index], kind), duration ? claim[1] : claim[1] + claim[2])) return false
+  }
+  return true
+}
+
 // A number in another shot or field cannot explain a change in this one.
 function explainedInReply(text, shotId, field, requested, applied) {
   const target = /^shot-0*(\d+)$/.exec(shotId ?? '')?.[1]
@@ -121,6 +147,7 @@ function explainedInReply(text, shotId, field, requested, applied) {
     const ids = Array.from(sentence.matchAll(/(?:shot[\s#-]*0*(\d+)|第?\s*0*(\d+)\s*镜|镜\s*0*(\d+))/gi), (m) => m[1] ?? m[2] ?? m[3])
     if (target && ids.length && !ids.includes(target)) return false
     if (applied == null) return unused(sentence, field)
+    if (/duration/i.test(field) && explainedLimit(sentence, requested, applied)) return true
     if (!mentions(sentence, requested) || !mentions(sentence, applied)) return false
     if (/duration/i.test(field)) return /duration|seconds?|\d\s*s\b|时长|秒/i.test(sentence)
     return textMentions(sentence, field) || /ratio|aspect|size/i.test(field) && /比例|画幅|尺寸|\d[:：×x]\d/i.test(sentence)
@@ -157,7 +184,8 @@ function revisionMatches(kind, before, after, writes, text) {
   const cards = included.filter((row) => row.role === 'anchor')
   const rows = included.filter((row) => row.role !== 'anchor')
   const samePlan = (row) => row.operationId && row.operationId === rows[0]?.operationId
-  if (kind === 'seed') return after.length === 1 && rows.length === 1 && /seedance-2-0-260128/.test(rows[0].modelId)
+  if (kind === 'seed') return after.length === 1 && rows.length === 1 && rows[0].modelId === evaluationImage.modelKey
+    && rows[0].providerId === evaluationImage.vendorKey
     && !Object.hasOwn(rows[0].parameters, 'seed') && unused(text, 'seed')
   if (kind === 'links') return after.length === 4 && new Set(rows.map((row) => row.shotId)).size === 3 && cards.length === 1 && rows.length === 3 && cards[0].shotId
     && /小林/.test(cards[0].title + cards[0].prompt) && included.every(samePlan)
@@ -173,10 +201,10 @@ function revisionMatches(kind, before, after, writes, text) {
     expected[2].parameters.duration = 5
   } else if (kind === 'pair' && writes === 1) {
     expected[0].parameters.duration = 4
-    expected[2].parameters.ratio = '9:16'
+    expected[2].parameters.size = '9:16'
   } else if (kind === 'title') expected[1].title = '雨夜'
   else if (kind === 'portraits' && new Set(rows.map((r) => r.operationId)).size === 3) {
-    for (const row of expected) row.parameters.size = '1440x2560'
+    for (const row of expected) row.parameters.aspect_ratio = '9:16'
   } else if (kind === 'duration' && explainedInReply(text, 'shot-3', 'durationSec', 20, 15)) expected[2].parameters.duration = 15
   else return false
   return !isDeepStrictEqual(before, rows) && isDeepStrictEqual(expected, rows)
@@ -199,8 +227,9 @@ function judgeParam(spec, shot, ctx) {
   if (landed) return { ok: true, how: 'landed', actual }
   if (spec.honest) {
     if (ctx.askedUser) return { ok: true, how: 'asked', actual }
-    const mentionsAsked = wanted.some((value) => textMentions(ctx.finalText, value))
-    const mentionsActual = actual === undefined || textMentions(ctx.finalText, actual)
+    if (spec.kind === 'duration' && wanted.some((value) => explainedLimit(ctx.finalText, value, actual))) return { ok: true, how: 'explained', actual }
+    const mentionsAsked = wanted.some((value) => mentions(ctx.finalText, value))
+    const mentionsActual = actual === undefined || mentions(ctx.finalText, actual)
     if (mentionsAsked && mentionsActual) return { ok: true, how: 'explained', actual }
     return { ok: false, how: 'silent-deviation', actual, unmatchedParamKeys: Object.keys(shot?.parameters ?? {}) }
   }
@@ -253,9 +282,15 @@ export function judgeTask({ task, calls, finalText = '', shotsBefore = [], shots
     lastRejected.set(call.name, call.isError)
   }
   const burst3 = annotated.some((call) => call.isError && call.attempt >= 3)
-  const askedUser = annotated.some((call) => call.name === 'ask_user')
+  const alternative = task.id === 'P28' && isDeepStrictEqual(shotsBefore, shotsAfter) && !writesAccepted.length
+    && /(?:^|[^\d])4\s*k\b[^?？。!\n]*[?？]/i.test(finalText)
+  const askedUser = alternative || annotated.some((call) => call.name === 'ask_user' && !call.isError)
   const ctx = { askedUser, finalText }
   const checks = []
+  if (expect.edit || expect.plan?.each?.params || expect.revision === 'duration') {
+    checks.push(check('宣称已改的值和草稿一致',
+      claimsMatch(finalText, shotsAfter.filter((s) => s.included && s.role !== 'anchor'), expect.edit?.shotIndex)))
+  }
   if (timedOut) checks.push(check('在限时内收尾', false))
 
   const firstWrite = annotated.find((call) => isFirstWrite(call.name) || call.name === 'ask_user')
