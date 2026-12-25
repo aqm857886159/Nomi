@@ -331,7 +331,12 @@ describe('存盘和内存之间换算', () => {
     const legacySingle = { tracks: [{ id: 'audioTrack', type: 'audio', label: '音频轨', clips: [savedClip('bgm', 0, 120, 'audio')] }] }
     const openedLegacy = loadTimeline(legacySingle)
     expect(openedLegacy.timeline.tracks.find((track) => track.id === 'audioTrack')?.clips.map((clip) => clip.id)).toEqual(['bgm'])
-    expect(saveTimeline(openedLegacy.timeline, openedLegacy.unread)).toEqual(legacySingle)
+    const savedLegacy = saveTimeline(openedLegacy.timeline, openedLegacy.unread)
+    expect(savedLegacy.tracks.find((track) => track.id === 'audioTrack')).toEqual(legacySingle.tracks[0])
+    expect(savedLegacy.tracks.filter((track) => track.type === 'audio').map((track) => track.id)).toEqual(['audioTrack'])
+    expect(savedLegacy.tracks.map((track) => track.id)).toEqual(expect.arrayContaining(['imageTrack', 'videoTrack', 'audioTrack']))
+    const reopenedLegacy = loadTimeline(savedLegacy)
+    expect(saveTimeline(reopenedLegacy.timeline, reopenedLegacy.unread)).toEqual(savedLegacy)
   })
 })
 
