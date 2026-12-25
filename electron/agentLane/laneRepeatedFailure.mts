@@ -109,12 +109,7 @@ type ToolFailureStreak = {
   identicalWall: boolean;
 };
 
-type BatchTool = {
-  remaining: number;
-  outcome: 'neutral' | 'failure' | 'success';
-  args: Set<string>;
-  allowed?: readonly string[];
-};
+type BatchTool = { remaining: number; failed: boolean; cleared: boolean; args: Set<string>; allowed?: readonly string[] };
 
 export function createLaneRepeatedFailureTracker(): LaneRepeatedFailureTracker {
   const streaks = new Map<string, ToolFailureStreak>();
@@ -168,7 +163,7 @@ export function createLaneRepeatedFailureTracker(): LaneRepeatedFailureTracker {
     for (const name of toolNames) {
       const tool = tools.get(name);
       if (tool) tool.remaining += 1;
-      else tools.set(name, { remaining: 1, outcome: 'neutral', args: new Set() });
+      else tools.set(name, { remaining: 1, failed: false, cleared: false, args: new Set() });
     }
 
     function consume(name: string) {
@@ -179,7 +174,7 @@ export function createLaneRepeatedFailureTracker(): LaneRepeatedFailureTracker {
     }
 
     function commit(name: string, tool: BatchTool) {
-      if (batchEpoch !== streakEpoch || tool.outcome !== 'failure') return 0;
+      if (batchEpoch !== streakEpoch || !tool.failed || tool.cleared) return 0;
       const previous = streaks.get(name);
       const count = (previous?.count ?? 0) + 1;
       if (tool.remaining) return count;
@@ -205,11 +200,11 @@ export function createLaneRepeatedFailureTracker(): LaneRepeatedFailureTracker {
       note(name, isError, failure, args) {
         const tool = consume(name);
         if (!isError) {
-          tool.outcome = 'success';
+          tool.cleared = true;
           streaks.delete(name);
           blockedOrder.delete(name);
-        } else if (tool.outcome !== 'success') {
-          tool.outcome = 'failure';
+        } else if (!tool.cleared) {
+          tool.failed = true;
           const allowed = identityOf(failure)?.allowed;
           if (allowed?.length) tool.allowed = allowed;
           if (args !== undefined) tool.args.add(stableArgsKey(args));
@@ -218,7 +213,7 @@ export function createLaneRepeatedFailureTracker(): LaneRepeatedFailureTracker {
       },
       skip(name) {
         const tool = consume(name);
-        if (tool.remaining || tool.outcome !== 'failure') return;
+        if (tool.remaining || !tool.failed || tool.cleared) return;
         commit(name, tool);
         return status.block(name)?.reason;
       },
