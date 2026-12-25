@@ -24,7 +24,7 @@
 // windows-install`（建 `srt-sandbox` 本地账户 + 装 WFP 出网过滤器）。我们不会替用户提权，
 // 所以那台机器上 `active` 就是 `false`，UI 明标「此平台无系统级沙箱」。R29 文档 §5 有实核表。
 import { spawn } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, realpathSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { asarUnpackedJoin } from '../shared/asarUnpackedPath.js';
@@ -91,7 +91,16 @@ export function sandboxPolicyFor(input: {
   settingsRoot: string
   allowedDomains?: readonly string[]
 }): LaneSandboxPolicy {
-  const projectDir = path.resolve(input.projectDir);
+  const resolved = path.resolve(input.projectDir);
+  let projectDir = resolved;
+  try {
+    // Canonicalize once so denyWrite for a not-yet-existing `.nomi` shares the real
+    // path prefix that Seatbelt compares against (sandbox-runtime@0.0.83 skips
+    // realpath on ENOENT, leaving e.g. `/var/...` unmatched under `/private/var/...`).
+    projectDir = realpathSync(resolved);
+  } catch {
+    // Directory may not exist yet (e.g. policy unit tests); keep resolved spelling.
+  }
   return {
     allowWrite: [projectDir, '/tmp'],
     denyRead: [
