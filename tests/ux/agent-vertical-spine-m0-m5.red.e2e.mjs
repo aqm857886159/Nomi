@@ -171,16 +171,12 @@ async function denyPendingProposalForRevision(panel) {
   const pending = panel.locator(APPROVAL_CARD).first()
   await pending.waitFor({ state: 'visible', timeout: 5_000 })
   const kind = await pending.getAttribute('data-kind')
-  if (kind === 'reject-reason') {
-    const confirmDeny = pending.locator(INTERVENTION_CONFIRM_REJECT).first()
-    await confirmDeny.waitFor({ state: 'visible', timeout: 5_000 })
-    await confirmDeny.click()
-    return `${APPROVAL_CARD} ${INTERVENTION_CONFIRM_REJECT}`
+  if (kind !== 'reject-reason') {
+    const deny = pending.locator(INTERVENTION_REJECT).first()
+    await deny.waitFor({ state: 'visible', timeout: 5_000 })
+    await deny.click()
+    if (kind !== 'spend') return `${APPROVAL_CARD} ${INTERVENTION_REJECT}`
   }
-  const deny = pending.locator(INTERVENTION_REJECT).first()
-  await deny.waitFor({ state: 'visible', timeout: 5_000 })
-  await deny.click()
-  if (kind !== 'spend') return `${APPROVAL_CARD} ${INTERVENTION_REJECT}`
   const confirmDeny = pending.locator(INTERVENTION_CONFIRM_REJECT).first()
   await confirmDeny.waitFor({ state: 'visible', timeout: 5_000 })
   await confirmDeny.click()
