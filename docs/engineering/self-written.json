@@ -435,6 +435,10 @@
       "reason": "能力契约与动词：画布 / 文稿 / 时间轴 / 生成的领域读写、审批语义"
     },
     {
+      "path": "electron/shared/agentCapabilities/filmSheet.ts",
+      "reason": "看成片的契约：按片段编号给「能用 / 坏 / 没看过」，挑哪几格、没给图怎么说"
+    },
+    {
       "path": "electron/shared/agentCapabilities/flatModelInput.ts",
       "reason": "能力契约与动词：画布 / 文稿 / 时间轴 / 生成的领域读写、审批语义"
     },
@@ -1987,6 +1991,10 @@
       "reason": "项目工作区：项目身份、清单、迁移的盘上形态"
     },
     {
+      "path": "electron/workspace/canvasLogDamageRepair.ts",
+      "reason": "项目工作区：修补 0.25.0 / 0.25.1 存坏的画布（0.30.0 起删）"
+    },
+    {
       "path": "electron/workspace/legacyProjectMigration.ts",
       "reason": "项目工作区：项目身份、清单、迁移的盘上形态"
     },
@@ -2085,6 +2093,14 @@
     {
       "path": "electron/promptLibrary/userPromptStore.ts",
       "reason": "创作提示词库：用户沉淀的提示词与模板"
+    },
+    {
+      "path": "electron/export/filmFindings.ts",
+      "reason": "成片 / 镜头评审与技术检查：按片段编号说哪几秒能用、坏、没看过，字幕出没出画"
+    },
+    {
+      "path": "electron/export/filmMeasure.ts",
+      "reason": "成片 / 镜头评审与技术检查：每个片段用到的那一截素材黑没黑、解不解得开、有没有声音，换算成时间轴第几帧"
     },
     {
       "path": "electron/review/reviewTrace.ts",
@@ -3942,10 +3958,6 @@
       "reason": "画布节点与连线的领域模型"
     },
     {
-      "path": "src/workbench/generationCanvas/model/nodeContext.ts",
-      "reason": "画布节点与连线的领域模型"
-    },
-    {
       "path": "src/workbench/generationCanvas/model/nodeMetaFields.ts",
       "reason": "画布节点与连线的领域模型"
     },
@@ -4982,8 +4994,8 @@
       "reason": "以时间轴修订号和审批回执校验 Agent 提案，再经采纳端口提交"
     },
     {
-      "path": "src/workbench/timeline/agent/timelineFrameRead.ts",
-      "reason": "按项目、修订号和播放源核对 Agent 预览帧，拒绝返回过期画面"
+      "path": "src/workbench/timeline/agent/timelineFilm.ts",
+      "reason": "为 Agent 看成片备料：和导出同一份清单、字幕框与帧号；看的途中时间轴变了就拒绝返回旧画面"
     },
     {
       "path": "src/workbench/timeline/agent/timelinePlanPreview.ts",
@@ -5152,6 +5164,10 @@
     {
       "path": "src/workbench/project/documentSessionPort.ts",
       "reason": "项目：分类、封面、备份、创建流程"
+    },
+    {
+      "path": "src/workbench/project/lostTextNotice.ts",
+      "reason": "打开项目时提醒哪几张卡的字被 0.25.0 / 0.25.1 换掉了，弹出走现成的提示件（0.30.0 起删）"
     },
     {
       "path": "src/workbench/project/projectAgentLaneOpen.ts",
@@ -9534,6 +9550,7 @@
         "electron/export/exportAuditManifest.ts",
         "electron/export/exportManifest.ts",
         "electron/export/exportTypes.ts",
+        "electron/export/renderManifestInput.ts",
         "src/workbench/export/exportTypes.ts",
         "src/workbench/export/renderManifest.ts"
       ],
@@ -9589,8 +9606,7 @@
         "electron/export/ffmpegFiltergraph.ts",
         "electron/export/ffmpegGraphPrimitives.ts",
         "electron/export/ffmpegProgress.ts",
-        "electron/export/ffmpegRunner.ts",
-        "src/workbench/export/timelineFrameCanvas.ts"
+        "electron/export/ffmpegRunner.ts"
       ],
       "alternativesChecked": [
         {
@@ -9610,8 +9626,32 @@
           "source": "https://github.com/Lightricks/LTX-Desktop/blob/main/docs/gen-space-and-video-editor.md"
         }
       ],
-      "whyNotIntegrated": "解码、合成、编码全归 FFmpeg，录屏那条已删（2026-12-23）。自写的只有把时间轴翻译成滤镜图；timelineFrameCanvas.ts 只剩 Agent 看单帧在用，「Agent 看成片」合入时删。",
+      "whyNotIntegrated": "解码、合成、编码全归 FFmpeg，录屏那条已删（2026-12-23）。自写的只有把时间轴翻译成滤镜图，导出和 Agent 看成片共用这一份。",
       "revisitWhen": "F0 对照 A4 成片，核验首尾帧、重复素材、音画同步、进度及取消，再裁决引擎与适配边界。"
+    },
+    {
+      "id": "film-look",
+      "capability": "看成片：用导出那份滤镜图只画几帧，拼成一张联系表",
+      "status": "justified",
+      "paths": [
+        "electron/export/filmSheet.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "FFmpeg tile / blackdetect / silencedetect：拼图和量黑、量静音直接用它，没有自写",
+          "source": "https://ffmpeg.org/ffmpeg-filters.html#tile-1"
+        },
+        {
+          "name": "FFmpeg freezedetect：在登记过的真录屏上 12 段误报 11 段，没有用",
+          "source": "https://ffmpeg.org/ffmpeg-filters.html#freezedetect"
+        },
+        {
+          "name": "Diffusion Studio editor 的 capture / check：做法照学（一张联系表最多 12 格、硬错由程序量），它绑在自己的合成引擎上，接不进 FFmpeg 滤镜图",
+          "source": "https://github.com/diffusionstudio/editor/blob/eea968f0145a4ce7661fd0325c5bd883e2a1c03b/docs/reference/tools/check.md"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：缩放、拼图、压图全用 FFmpeg；自写的只有从时间轴挑哪几帧、把画不出来的片段拿掉再画、没画成时写明没给图，这只有我们的时间轴知道。",
+      "revisitWhen": "导出引擎换掉，或剪辑引擎自带按片段编号的成片检查时"
     },
     {
       "id": "onboarding-provider-removal",

@@ -69,6 +69,31 @@ describe("resolveModelHandle", () => {
     expect(legacy.ok).toBe(false);
     if (!legacy.ok && legacy.reason === "unknown") expect(legacy.nearest[0]).toBe("bytedance/seedance-2@kie");
   });
+
+  it("still suggests a lone dated model when the caller writes only a prefix", () => {
+    const dated = [{ vendor: "volcengine", modelId: "doubao-seedream-4-5-251128", modelAlias: null }];
+    expect(resolveModelHandle(dated, "doubao-seedream-4")).toEqual({
+      ok: false,
+      reason: "unknown",
+      nearest: ["doubao-seedream-4-5-251128@volcengine"],
+    });
+  });
+
+  it("caps fuzzy model suggestions at three unique handles when four match", () => {
+    const four = [
+      { vendor: "volcengine", modelId: "doubao-seedream-4-1", modelAlias: null },
+      { vendor: "volcengine", modelId: "doubao-seedream-4-2", modelAlias: null },
+      { vendor: "volcengine", modelId: "doubao-seedream-4-3", modelAlias: null },
+      { vendor: "volcengine", modelId: "doubao-seedream-4-4", modelAlias: null },
+    ];
+    const result = resolveModelHandle(four, "doubao-seedream-4");
+    expect(result.ok).toBe(false);
+    if (!result.ok && result.reason === "unknown") {
+      expect(result.nearest).toHaveLength(3);
+      expect(new Set(result.nearest).size).toBe(3);
+      expect(result.nearest.every((handle) => handle.endsWith("@volcengine"))).toBe(true);
+    }
+  });
 });
 
 // U1（2026-11-17 协调拍 A）：同名多家时只多看「这一种任务」的用户默认，且只在已匹配的几行里挑。

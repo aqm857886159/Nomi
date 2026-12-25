@@ -151,13 +151,14 @@ export async function runTextTaskEntries(win, { report, snap, protocol = 'openai
     summary(report, { entry: '#4 提示词翻译（流式）', protocol, ...timing, result: 'ok', errorKind: null })
 
     await clickOrFail(win.locator(`${COMPOSER} [data-prompt-tool="optimize"]`).first(), label('优化钮', 'Optimize button'))
-    await win.getByRole('textbox', { name: english ? /idea/i : /想法/ }).first().fill(`${MARK.optimize} ${label('更有雨后的氛围', 'more after-rain mood')}`)
-    const runOptimize = win.getByRole('button', { name: english ? /^Optimize Prompt$/i : /^优化提示$/ }).first()
-    await clickOrFail(runOptimize, label('「优化提示词」', 'Optimize prompt'))
-    const apply = win.getByRole('button', { name: english ? /^Apply/i : /^应用/ }).first()
+    // 优化条和写作页的改写条是同一条：写一句要求按回车，段尾出 ✓ ✕，点 ✓ 才换进提示词。
+    const bar = win.locator('[data-rewrite-status]').first()
+    await bar.getByRole('textbox').fill(`${MARK.optimize} ${label('更有雨后的氛围', 'more after-rain mood')}`)
+    await bar.getByRole('textbox').press('Enter')
+    const apply = win.locator('[data-rewrite-status="result"]').first()
     const optimizeTiming = await timed(async () => (await apply.count()) > 0, async () => (await apply.count()) > 0, { operations })
     await snap(`${english ? 'en' : 'zh'}-06-optimize-result`)
-    await clickOrFail(apply, label('「应用」', 'Apply'))
+    await clickOrFail(win.locator('[data-rewrite-action="accept"]').first(), label('「接受」✓', 'Accept'))
     if (expected.optimize) await expect.poll(async () => (await prompt.innerText()).trim(), { message: '#3 优化结果应用进提示词' }).toBe(expected.optimize)
     summary(report, { entry: '#3 提示词优化（流式）', protocol, ...optimizeTiming, result: 'ok', errorKind: null })
   }

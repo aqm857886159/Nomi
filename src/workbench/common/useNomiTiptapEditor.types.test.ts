@@ -31,6 +31,8 @@ export function attemptsToHandAStaleCopy(): void {
   entry({ owner, codec, extensions: [], onCreate: () => undefined })
   // @ts-expect-error 没有 owner 就建不出编辑器
   entry({ codec, extensions: [] })
+  // @ts-expect-error owner 没说这是谁的字：换篇、换对话时编辑器不知道该换人，撤销会退到别人的字里
+  entry({ owner: { subscribe: owner.subscribe, getSnapshot: owner.getSnapshot, write: owner.write }, codec, extensions: [] })
 }
 
 describe('useNomiTiptapEditor 的参数类型', () => {

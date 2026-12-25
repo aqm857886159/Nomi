@@ -4,8 +4,9 @@ import React, { type JSX } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import type { Editor } from '@tiptap/react'
-import { IconArrowUp, IconBooks, IconChevronDown, IconRefresh } from '@tabler/icons-react'
+import { IconArrowUp, IconChevronDown, IconRefresh } from '@tabler/icons-react'
 import { WorkbenchButton, WorkbenchIconButton } from '../../../design/actions'
+import { WorkbenchMenu, WORKBENCH_MENU_TRIGGER_OPEN_CLASS } from '../../../design/menu'
 import { NomiLoadingMark, NomiLogoMark } from '../../../design/identity'
 import { cn } from '../../../utils/cn'
 import { listWorkbenchSkills, type SkillListItemDto } from '../../api/skillApi'
@@ -43,21 +44,24 @@ function useRewriteSlot(editor: Editor | null, sessionId: number | null): HTMLEl
   return slot
 }
 
-/** 创作写作区里可用的写作类 Skill（用户自己的、只要文本模型的单段 Skill）。 */
+/** 只在文稿改写菜单中加载可直接替换选区的技能。 */
 function useWritingSkills(enabled: boolean): SkillListItemDto[] {
   const [skills, setSkills] = React.useState<SkillListItemDto[]>([])
   React.useEffect(() => {
     if (!enabled) return undefined
-    let alive = true
+    let revision = 0
     const load = (): void => {
+      // 重新导入可能撤掉就地替换声明，旧目录和迟到的请求都不能再提供菜单项。
+      const current = ++revision
+      setSkills([])
       listWorkbenchSkills()
-        .then((all) => { if (alive) setSkills(all.filter(isWritingSkill)) })
-        .catch(() => { if (alive) setSkills([]) })
+        .then((all) => { if (current === revision) setSkills(all.filter(isWritingSkill)) })
+        .catch(() => { if (current === revision) setSkills([]) })
     }
     load()
     const off = onSkillLibraryChanged(load)
     return () => {
-      alive = false
+      revision++
       off()
     }
   }, [enabled])
@@ -65,7 +69,7 @@ function useWritingSkills(enabled: boolean): SkillListItemDto[] {
 }
 
 const CHIP_CLASS = cn(
-  'inline-flex h-7 items-center gap-1 rounded-workbench-control border-0 bg-transparent px-2.5',
+  'inline-flex h-7 items-center gap-1 rounded-workbench-control border-0 bg-transparent px-2',
   'cursor-pointer whitespace-nowrap text-caption text-workbench-ink',
   'hover:bg-workbench-hover',
 )
@@ -85,7 +89,7 @@ export function AiRewriteBar({ editor, rewrite, hasTextModel }: {
   const [openGroup, setOpenGroup] = React.useState<OpenGroup>(null)
   const prompt = Boolean(session?.promptIntent)
   const translating = session?.promptIntent === 'translate'
-  const skills = useWritingSkills(session !== null && !prompt)
+  const skills = useWritingSkills(session?.status === 'menu' && !prompt)
   const sessionId = session?.id ?? null
   const status = session?.status ?? null
   const slot = useRewriteSlot(editor, prompt ? null : sessionId)
@@ -150,7 +154,7 @@ export function AiRewriteBar({ editor, rewrite, hasTextModel }: {
       event.preventDefault()
       event.stopPropagation()
       controller.discard()
-      if (prompt && !editor.isDestroyed) editor.view.focus()
+      if (!editor.isDestroyed) editor.view.focus()
       return
     }
     if (event.key !== 'Enter' || event.shiftKey) return
@@ -160,7 +164,7 @@ export function AiRewriteBar({ editor, rewrite, hasTextModel }: {
     const unchanged = session.requirement !== null && draft.trim() === session.requirement.text.trim()
     if (session.status === 'result' && unchanged) {
       controller.accept()
-      if (prompt && !editor.isDestroyed) editor.view.focus()
+      if (!editor.isDestroyed) editor.view.focus()
     } else submitDraft()
   }
 
@@ -272,22 +276,32 @@ export function AiRewriteBar({ editor, rewrite, hasTextModel }: {
               {t('creationAi.rewrite.preset.translate')}
               <IconChevronDown size={14} />
             </button>
-            {skills.length > 0 ? <span className="mx-0.5 h-4 w-px bg-workbench-border" aria-hidden="true" /> : null}
-            {skills.map((skill) => {
-              const title = skillDisplayTitle(skill, i18n.language)
-              return (
-                <button
-                  key={skill.directoryName}
-                  type="button"
-                  className={cn(CHIP_CLASS, 'text-workbench-accent')}
-                  onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => submit({ text: title, instruction: modelText`按「${title}」的写作方法来改。`, skill: toRewriteSkillRef(skill, title) })}
-                >
-                  <IconBooks size={14} />
-                  {title}
-                </button>
-              )
-            })}
+            {skills.length > 0 ? (
+              <WorkbenchMenu
+                align="end"
+                className="max-w-xs"
+                ariaLabel={t('creationAi.rewrite.writingSkills')}
+                onOpenChange={open => { if (open) setOpenGroup(null) }}
+                trigger={
+                  <button type="button" className={cn(CHIP_CLASS, WORKBENCH_MENU_TRIGGER_OPEN_CLASS, 'text-workbench-accent')}>
+                    {t('creationAi.rewrite.writingSkills')}
+                    <IconChevronDown size={14} aria-hidden />
+                  </button>
+                }
+                items={() => skills.map(skill => {
+                  const title = skillDisplayTitle(skill, i18n.language)
+                  return {
+                    id: skill.directoryName,
+                    label: title,
+                    onSelect: () => submit({
+                      text: title,
+                      instruction: modelText`按「${title}」的写作方法来改。`,
+                      skill: toRewriteSkillRef(skill, title),
+                    }),
+                  }
+                })}
+              />
+            ) : null}
           </div>
           {openGroup === 'tone' ? (
             <div className="flex flex-wrap items-center gap-1 border-t border-workbench-border-soft pt-1.5">

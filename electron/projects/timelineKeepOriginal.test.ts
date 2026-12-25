@@ -1,13 +1,17 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import { notifications, notificationsStore } from '@mantine/notifications'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { buildWorld, seedOldUserData } from '../../tests/world'
 import { listOldUserData } from '../../tests/world/oldUserData.mjs'
 import { createProject, readProject, readProjectAsync, saveProject } from './repository'
+import { absolutePathFromLocalAssetUrl } from '../assets/localAssetFile'
 import { getWorkspaceRepositoryDeps } from '../runtimePaths'
 import { openWorkspaceFolder } from '../workspace/workspaceIpc'
 import { saveWorkspaceProject } from '../workspace/workspaceRepository'
+import type { GenerationCanvasSnapshot } from '../../src/workbench/generationCanvas/model/generationCanvasTypes'
+import { useGenerationCanvasStore } from '../../src/workbench/generationCanvas/store/generationCanvasStore'
 import { restoredTimelineHeight } from '../../src/workbench/preview/panelLayout'
 import { createWorkbenchProjectPersistenceService } from '../../src/workbench/project/projectPersistenceService'
 import { persistActiveWorkbenchProjectNow } from '../../src/workbench/project/workbenchProjectSession'
@@ -19,7 +23,7 @@ vi.mock('electron', () => ({ app: { isPackaged: false, getPath: (name: string) =
 
 /** 真磁盘、真主进程存盘函数、真打开和自动保存那条路；只替掉窗口桥。 */
 type Timeline = Omit<ReturnType<typeof newerTimeline>, 'scale'> & { scale: unknown }
-type Saved = { id: string; payload: Record<string, unknown> & { timeline: Timeline } }
+type Saved = { id: string; payload: Record<string, unknown> & { timeline: Timeline; generationCanvas: GenerationCanvasSnapshot } }
 let folder = ''
 const projectFile = () => path.join(folder, '.nomi', 'project.json')
 const onDisk = () => fs.readFileSync(projectFile(), 'utf8')
@@ -79,6 +83,39 @@ afterEach(async () => {
 })
 
 describe('新一点的 Nomi 存过的项目，用这一版改一刀', () => {
+  it('0.25.1 坏画布与新版时间轴共存，找回图片、提示丢字，重开再存仍保留未知内容', async () => {
+    // 用全新的设置目录打开旧资料库里的项目夹。
+    const old = seedOldUserData('projects/v0.25.1-canvas-log-damage')
+    const world = buildWorld({ projects: [], builtinSeeds: false })
+    dirs.root = world.rootDir
+    restores.push(world.activate(), world.cleanup, old.cleanup, () => notifications.clean())
+    folder = path.join(old.projectsDir, 'canvas-log-damage')
+    const before = await newerNomiSaves(newerTimeline)
+    const { id, payload } = parsed()
+    const imageUrl = (nodes: GenerationCanvasSnapshot['nodes']) => nodes.find(node => node.title === 'red-sun.png')?.result?.url
+    expect(imageUrl(payload.generationCanvas.nodes)).toBe('<path>')
+    const notice = `project-lost-text:${id}`
+
+    for (const [scale, next] of [[1, 2], [2, 3]] as const) {
+      const bytes = onDisk()
+      await open()
+      const { nodes } = useGenerationCanvasStore.getState()
+      const repaired = imageUrl(nodes)
+      expect(absolutePathFromLocalAssetUrl(repaired, id)).toMatch(/red-sun\.png$/)
+      expect(nodes.find(node => node.title === '片尾字幕')?.prompt).toContain('«redacted»')
+      expect(notificationsStore.getState().notifications.filter(item => item.id === notice)).toHaveLength(1)
+      expect(store().unreadTimelineContent?.file).toEqual({ ...newerTimeline(), scale })
+      expect(onDisk()).toBe(bytes)
+
+      await editAndSave(() => store().setTimelineZoom(next, 'user'))
+      const saved = parsed().payload
+      expect(imageUrl(saved.generationCanvas.nodes)).toBe(repaired)
+      expect(JSON.stringify(saved.timeline)).toBe(JSON.stringify({ ...newerTimeline(), scale: next }))
+      expect(originals().map(original)).toEqual([before])
+      notifications.hide(notice)
+    }
+  })
+
   it('挪片段保留新版的缩放设置，手动缩放才写入选定的数值', async () => {
     placeProject('v0.24.1-storyboard')
     const scale = { mode: 'fit', padding: 12 }
