@@ -196,7 +196,7 @@ export type DraftReceiptFields = {
   scriptBatch?: ScriptBatch;
 };
 
-export function draftNextAction(names: DraftReceiptFields) {
+export function draftContinuationNextAction(names: DraftReceiptFields) {
   return names.scriptBatch?.hasMore ? "nomi_operation_plan" : "preview";
 }
 
@@ -267,7 +267,7 @@ export function buildCreatedDraftReceipt(input: {
   return {
     operation: input.operation,
     taskRef: generationTaskReference(input.operation.operationId),
-    nextAction: draftNextAction(input.namesReceipt),
+    nextAction: draftContinuationNextAction(input.namesReceipt),
     ...(input.savedPlan ? { storyboardSaved: input.savedPlan } : {}),
     ...input.namesReceipt,
     ...(deviations.length ? { modelDeviatesFromUserDefault: deviations, defaultDeviationNote: DECLARED_DEFAULT_DEVIATION_NOTE } : {}),

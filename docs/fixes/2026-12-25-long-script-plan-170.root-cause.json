@@ -35,6 +35,7 @@
   "context": { "kind": "not-context-related", "evidence": "Reproduced with deterministic planning calls, including repeated cursors under one document request." },
   "recurrence_check_on": "2027-01-24",
   "doors": [
+    { "kind": "read", "path": "electron/capabilityCore/generationDocumentPlan.ts", "symbol": "projectDocumentPlan" },
     { "kind": "read", "path": "electron/capabilityCore/generationDomain.ts", "symbol": "planStoryboardFromScript" },
     { "kind": "read", "path": "electron/capabilityCore/generationDraftAdmission.ts", "symbol": "admitDraftShots" },
     { "kind": "read", "path": "electron/capabilityCore/generationDraftAdmission.ts", "symbol": "scriptBatch" },
@@ -50,26 +51,27 @@
     { "kind": "read", "path": "electron/capabilityCore/semanticGenerationCandidate.ts", "symbol": "DURATION_TOKEN" },
     { "kind": "read", "path": "electron/desktopStrings.ts", "symbol": "desktopTranslations" },
     { "kind": "read", "path": "electron/shared/agentCapabilities/generationPlanSchemas.ts", "symbol": "createFields" },
+    { "kind": "write", "path": "electron/capabilityCore/generationDocumentPlan.ts", "symbol": "projectDocumentPlan" },
     { "kind": "write", "path": "electron/capabilityCore/generationDraftAdmission.ts", "symbol": "buildCreatedDraftReceipt" },
-    { "kind": "write", "path": "electron/capabilityCore/generationDraftAdmission.ts", "symbol": "draftNextAction" },
+    { "kind": "write", "path": "electron/capabilityCore/generationDraftAdmission.ts", "symbol": "draftContinuationNextAction" },
     { "kind": "write", "path": "electron/capabilityCore/mcpGenerationMultiShot.ts", "symbol": "requestedVideoDurationSeconds" },
     { "kind": "write", "path": "electron/capabilityCore/mcpGenerationMultiShot.ts", "symbol": "planStoryboard" },
     { "kind": "write", "path": "electron/capabilityCore/mcpGenerationMultiShot.ts", "symbol": "storyboardDurationRange" },
     { "kind": "write", "path": "electron/capabilityCore/mcpGenerationTools.ts", "symbol": "admitDraftShots" },
-    { "kind": "write", "path": "electron/capabilityCore/mcpGenerationTools.ts", "symbol": "draftNextAction" },
+    { "kind": "write", "path": "electron/capabilityCore/mcpGenerationTools.ts", "symbol": "draftContinuationNextAction" },
     { "kind": "write", "path": "electron/capabilityCore/mcpGenerationTools.ts", "symbol": "storyboardDurationRange" },
     { "kind": "write", "path": "electron/capabilityCore/mcpGenerationVideoResolve.ts", "symbol": "modeDurationRange" },
     { "kind": "write", "path": "electron/capabilityCore/semanticGenerationCandidate.ts", "symbol": "requestedVideoDurationSeconds" },
     { "kind": "write", "path": "electron/capabilityCore/mcpStoryboardPlanner.ts", "symbol": "scriptSegments" }
   ],
-  "door_reduction": { "before": 9, "after": 26, "why_not": "The schema and catalog accept a cursor. Prompt promotion and script creation need the same duration parser. The planner needs the call's model limits to partition the script. Admission verifies saved seconds, and both receipt paths expose the same next action to the MCP output." },
+  "door_reduction": { "before": 9, "after": 28, "why_not": "The schema and catalog accept a cursor. Prompt promotion and script creation need the same duration parser. The planner needs the call's model limits to partition the script. Admission verifies saved seconds, and both receipt paths expose the same next action to the MCP output." },
   "generality_proof": "One cursor addresses the nonempty fragments after both splitting stages. The planner assigns global shot IDs and returns the range with the shots. The receipt never guesses coverage from shot count.",
   "shared_boundaries": [
     { "path": "electron/capabilityCore/mcpStoryboardPlanner.ts", "symbol": "planStoryboardFromScript", "responsibility": "Plan a bounded contiguous range and report the first remaining segment." },
     { "path": "electron/capabilityCore/mcpGenerationMultiShot.ts", "symbol": "resolveCreateShots", "responsibility": "Pass the range and its duration through admission for either source." },
     { "path": "electron/capabilityCore/mcpGenerationVideoResolve.ts", "symbol": "storyboardDurationRange", "responsibility": "Resolve the clip durations of the selected mode and its parameter choices." },
     { "path": "electron/capabilityCore/generationDraftAdmission.ts", "symbol": "admitDraftShots", "responsibility": "Check coverage and derive receipt seconds from normalized included shots." },
-    { "path": "electron/capabilityCore/generationDraftAdmission.ts", "symbol": "draftNextAction", "responsibility": "Use the same continuation decision for new and extended plans." }
+    { "path": "electron/capabilityCore/generationDraftAdmission.ts", "symbol": "draftContinuationNextAction", "responsibility": "Use the same continuation decision for new and extended plans." }
   ],
   "same_class_entry_points": [
     { "path": "electron/capabilityCore/generationDocumentPlan.ts", "entry_point": "projectDocumentPlan", "disposition": "enforced", "evidence": "Extension and preview derive mode and variant from each live storyboard subject. The 49-shot Hailuo test checks both MCP receipts for text_to_video and standard alongside the saved durations." },

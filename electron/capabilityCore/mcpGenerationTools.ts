@@ -34,7 +34,7 @@ import { resolveGenerationPlan } from "../shared/videoCapabilities/planResolver"
 import { generationResolveInputSchema } from "../shared/agentCapabilities/generation";
 import { executeCanvasPlanPatchBatch, normalizeStoredDraft, resolvePatchReferencesFor } from "./generationPlanPatch";
 import { declaredDefaultDeviations } from "./semanticGenerationCandidate";
-import { createDraftAdmission, draftNextAction, persistCreatedDraft, type DraftReceiptFields } from "./generationDraftAdmission";
+import { createDraftAdmission, draftContinuationNextAction, persistCreatedDraft, type DraftReceiptFields } from "./generationDraftAdmission";
 import type { DraftParameterAdjustment } from "./generationAuthoredDuration";
 import type { ResolvedModelName } from "../shared/agentCapabilities/modelHandle";
 import { projectGenerationOperationPreview } from "./mcpGenerationPreview";
@@ -493,16 +493,17 @@ function planningForCall(deps: GenerationPlanningCallDependencies, documentPlans
   /** 补进一份文稿方案后的回执：草稿还是那份（id 不变），补上的行与它们的 id 在 `storyboardExtended` 里。 */
   const extendedReceipt = async (operation: GenerationOperation, shots: readonly GenerationOperationDraftShot[], names: DraftReceiptFields, note?: string) => {
     const extended = await documentPlans.extendDocumentPlan(operation, shots);
-    return { ...extended, taskRef: generationTaskReference(operation.operationId), nextAction: draftNextAction(names), ...names, ...(note ? { note } : {}) };
+    return { ...extended, taskRef: generationTaskReference(operation.operationId), nextAction: draftContinuationNextAction(names), ...names, ...(note ? { note } : {}) };
   };
   // P4 S6.5 生产入口: the multi-shot create/seal helpers (resolveCreateShots + sealMultiShotFor) live in
   // mcpGenerationMultiShot.ts; wire them with this handler's shared derivations (all single source of truth).
+  const durationRangeForCandidate = (candidate: PlanCandidate) => storyboardDurationRange(candidate, deps.registry, deps.videoModelCandidates);
   const { resolveCreateShots, sealMultiShotFor } = createMultiShotCreateHelpers({
     registry: deps.registry,
     ...(deps.planStoryboard ? { planStoryboard: deps.planStoryboard } : {}),
     parsers: { candidateFrom, record },
     normalizeVideoCandidate: (candidate) => normalizeVideoCandidate(candidate, deps.videoModelCandidates),
-    storyboardDurationRange: (candidate) => storyboardDurationRange(candidate, deps.registry, deps.videoModelCandidates),
+    storyboardDurationRange: durationRangeForCandidate,
     compileContract: contractFor,
     priceForCandidate: deps.resolveShotPrice,
     ...(deps.defaultModelForTaskKind ? { defaultModelForTaskKind: deps.defaultModelForTaskKind } : {}),
