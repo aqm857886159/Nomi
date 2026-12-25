@@ -1,7 +1,9 @@
 import i18n from '../../../i18n'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, expectTypeOf, it } from 'vitest'
 import type { ModelOption } from '../../../config/models'
-import { resolveUnavailableModelChip } from './retiredModelChip'
+import { applyPushedCatalogSnapshot, peekCatalogLabelByModelOnly, peekExactCatalogRowLabel, resetCatalogStoreForTests } from '../../../config/modelCatalogCache'
+import { useGenerationCanvasStore } from '../store/generationCanvasStore'
+import { resolveUnavailableModelChip, savedModelName } from './retiredModelChip'
 
 const retiredSelection = {
   selectedOption: null, vendorKey: 'apimart', modelKey: 'gemini-2.5-flash-image-preview', candidateCount: 1,
@@ -39,5 +41,44 @@ describe('resolveUnavailableModelChip', () => {
     expect(resolveUnavailableModelChip({ ...saved, candidateCount: 3, catalogLabel: 'Seedream 4.0' })).toEqual({ label: 'Seedream 4.0', retired: false })
     expect(resolveUnavailableModelChip({ ...saved, candidateCount: 0 })).toEqual({ label: i18n.t('generationCommon.parameters.originalModel'), retired: false })
     expect(resolveUnavailableModelChip({ ...saved, candidateCount: 0, storedName: 'Seedream 4.0' })).toEqual({ label: 'Seedream 4.0', retired: false })
+  })
+})
+
+describe('供应商删掉后，同型号的别家仍在目录里', () => {
+  it('精确查名缺一家或空白时不能变成只按型号认首行', () => {
+    const models = [{ vendorKey: 'relay-b', modelKey: 'shared', labelZh: 'Shared B', kind: 'image' }]
+    resetCatalogStoreForTests()
+    try {
+      applyPushedCatalogSnapshot({ revision: 1, vendors: [], models })
+      expectTypeOf(peekExactCatalogRowLabel).parameters.toEqualTypeOf<[string, string]>()
+      expectTypeOf(peekCatalogLabelByModelOnly).parameters.toEqualTypeOf<[null | undefined | '', string]>()
+      expect(peekCatalogLabelByModelOnly(undefined, 'shared')).toBe('Shared B')
+      expect(peekExactCatalogRowLabel('relay-b', 'shared')).toBe('Shared B')
+      expect(peekExactCatalogRowLabel('relay-off', 'shared')).toBeUndefined()
+      expect(peekExactCatalogRowLabel('   ', 'shared')).toBeUndefined()
+    } finally { resetCatalogStoreForTests() }
+  })
+
+  it.each(['relay-b', 'relay-a'])('目录首行 %s，按原来的供应商认名字', (first) => {
+    const modelKey = 'zz-shared'
+    const others = [first, first === 'relay-b' ? 'relay-a' : 'relay-b']
+    const models = others.map((vendorKey) => ({ vendorKey, modelKey, labelZh: vendorKey === 'relay-a' ? 'Shared A' : 'Shared B', kind: 'image' }))
+    const oldCanvas = useGenerationCanvasStore.getState()
+    resetCatalogStoreForTests()
+    try {
+      const original = { vendorKey: 'relay-off', modelKey, labelZh: 'Shared OFF', kind: 'image' }
+      expect(applyPushedCatalogSnapshot({ revision: 1, vendors: [], models: [...models, original] })).toBe('applied')
+      expect(savedModelName('relay-off', modelKey)).toBe('Shared OFF')
+      expect(applyPushedCatalogSnapshot({ revision: 2, vendors: [], models })).toBe('applied')
+      expect(savedModelName('relay-b', modelKey)).toBe('Shared B')
+      expect(peekCatalogLabelByModelOnly(undefined, modelKey)).toBe(models[0]!.labelZh)
+      oldCanvas.addNode({ kind: 'image', meta: { modelVendor: first, modelKey, modelLabel: 'Other saved name' } })
+      expect.soft(savedModelName('relay-off', modelKey)).toBe(i18n.t('generationCommon.parameters.originalModel'))
+      oldCanvas.addNode({ kind: 'image', meta: { modelVendor: 'relay-off', modelKey, modelLabel: 'My saved name' } })
+      expect(savedModelName('relay-off', modelKey)).toBe('My saved name')
+    } finally {
+      useGenerationCanvasStore.setState(oldCanvas, true)
+      resetCatalogStoreForTests()
+    }
   })
 })

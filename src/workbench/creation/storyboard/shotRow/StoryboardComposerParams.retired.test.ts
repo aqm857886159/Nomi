@@ -43,7 +43,7 @@ function renderShot(modelKey: string, modelOptions: ModelOption[] = [GPT_IMAGE])
 }
 
 const row = (vendorKey: string, modelKey: string, labelZh: string, kind: 'image' | 'video' = 'image') => ({ vendorKey, modelKey, labelZh, kind, enabled: false, createdAt: '', updatedAt: '' }) as unknown as ModelCatalogModelDto
-beforeAll(() => seedModelCatalogForTests({ ok: true, counts: { vendors: 1, enabledVendors: 0, models: 1, enabledModels: 0, mappings: 0, enabledMappings: 0, enabledApiKeys: 0 }, byKind: [], issues: [] } as Parameters<typeof seedModelCatalogForTests>[0], [], [row('apimart', 'doubao-seedance-2.5', 'Seedance 2.5', 'video')]))
+beforeAll(() => seedModelCatalogForTests({ ok: true, counts: { vendors: 1, enabledVendors: 0, models: 2, enabledModels: 0, mappings: 0, enabledMappings: 0, enabledApiKeys: 0 }, byKind: [], issues: [] } as Parameters<typeof seedModelCatalogForTests>[0], [], [row('apimart', 'doubao-seedance-2.5', 'Seedance 2.5', 'video'), row('relay-b', 'zz-shared', 'Shared B')]))
 
 describe('分镜行：记着的模型已下架 → 原名 +「已下线」', () => {
   it('正例：Nano Banana 第一代（下架表登记、目录已无）→ 格子印原名带小标，下拉顶上一行置灰', () => {
@@ -96,6 +96,14 @@ describe('分镜行：模型胶囊只显示目录显示名（没接供应商也�
   it('还有别家候选、但这个模型那家没接 → 仍看得见是哪个模型（不退成「选择模型」）', () => {
     const { select } = renderShot('doubao-seedance-2.5', [GPT_IMAGE])
     expect(select.options.find((option) => option.value === select.value)?.label).toBe('Seedance 2.5')
+  })
+
+  it('已删供应商与其他候选同型号，也不能写成另一家的名字', () => {
+    const other: ModelOption = { ...GPT_IMAGE, modelKey: 'zz-shared', vendor: 'relay-b', value: 'zz-shared', label: 'Shared B' }
+    const { select } = renderShot('zz-shared', [other])
+    expect(select.options.find((option) => option.value === select.value)).toMatchObject({
+      label: i18n.t('generationCommon.parameters.originalModel'), disabled: true,
+    })
   })
 
   it('目录里找不到（真下架 / 第三方已删）写「原来的模型」，不露 id', () => {

@@ -10,8 +10,9 @@ export function plannedNameOrRefuse(models: Parameters<typeof plannedNodeIdentit
     return plannedNodeIdentity(models, model, vendor)
   } catch (error) {
     const allowed = (error as { details?: { allowedValues?: readonly string[] } }).details?.allowedValues ?? []
-    throw new SurfacePortWireError('capability_input_invalid', undefined, `${field}: unknown model name. ${allowed.length
-      ? `Use one of: ${allowed.join(', ')}.` : `${MODEL_NAME_CHECK_HINT.en}.`}`)
+    const fields = `${field}: unknown model name. ${allowed.length
+      ? `Use one of: ${allowed.join(', ')}.` : `${MODEL_NAME_CHECK_HINT.en}.`}`
+    throw new SurfacePortWireError({ code: 'capability_input_invalid', fields })
   }
 }
 

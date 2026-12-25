@@ -5,7 +5,7 @@ import { useSyncExternalStore } from 'react'
 import i18n from '../../../i18n'
 import { storedModelName } from './storedModelName'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
-import { getCatalogStoreState, peekCatalogRowLabel, subscribeCatalogStore } from '../../../config/modelCatalogCache'
+import { getCatalogStoreState, peekCatalogLabelByModelOnly, peekExactCatalogRowLabel, subscribeCatalogStore } from '../../../config/modelCatalogCache'
 
 export type UnavailableModelChip = { label: string; retired: boolean; icon?: NomiSelectOption['icon'] }
 
@@ -14,7 +14,7 @@ export type ModelSelection = {
   vendorKey: string | null | undefined
   modelKey: string | null | undefined
   modelAuto?: boolean
-  /** 目录行上的显示名（`peekCatalogRowLabel`，唯一来源）。调用方不传自己的名字。 */
+  /** 目录行上的显示名，指定过供应商只查该家。调用方不传自己的名字。 */
   catalogLabel?: string | undefined
   /** 节点上存下的显示名（`storedModelName`）；目录里查不到这一行时用。 */
   storedName?: string | undefined
@@ -36,8 +36,8 @@ export function resolveUnavailableModelChip({
 }
 
 /** 一个没有选项行的模型给创作者看什么名字：目录行 → 节点上存下的 →「原来的模型」。任何界面都不退回原始 id。 */
-export function savedModelName(vendorKey: string | null | undefined, modelKey: string): string {
-  return peekCatalogRowLabel(vendorKey, modelKey)
+export function savedModelName(vendorKey: string, modelKey: string): string {
+  return peekExactCatalogRowLabel(vendorKey, modelKey)
     || storedModelName(useGenerationCanvasStore.getState().nodes, vendorKey, modelKey)
     || i18n.t('generationCommon.parameters.originalModel')
 }
@@ -51,6 +51,9 @@ export function useSavedModelChip(input: Omit<ModelSelection, 'catalogLabel' | '
   const modelKey = input.modelKey?.trim() || ''
   const storedName = useGenerationCanvasStore((state) => (modelKey ? storedModelName(state.nodes, input.vendorKey, modelKey) : undefined))
   if (!modelKey) return undefined
-  const chip = resolveUnavailableModelChip({ ...input, storedName, catalogLabel: peekCatalogRowLabel(input.vendorKey, modelKey) })
+  const catalogLabel = input.vendorKey == null || input.vendorKey === ''
+    ? peekCatalogLabelByModelOnly(input.vendorKey, modelKey)
+    : peekExactCatalogRowLabel(input.vendorKey, modelKey)
+  const chip = resolveUnavailableModelChip({ ...input, storedName, catalogLabel })
   return chip && !chip.retired && catalog.status !== 'ready' ? undefined : chip
 }

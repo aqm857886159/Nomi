@@ -24,21 +24,29 @@
     "src/workbench/creation/storyboard/shotRow/StoryboardComposerParams.tsx",
     "src/workbench/generationCanvas/nodes/StoryboardOverrideBadge.tsx",
     "src/config/modelCatalogCache.ts",
-    "src/config/useModelOptions.ts"
+    "src/config/useModelOptions.ts",
+    "src/workbench/generationCanvas/agent/planModelNames.ts",
+    "src/workbench/observability/failureActionPorts.ts",
+    "src/workbench/creation/storyboard/shotPresentation.ts",
+    "src/workbench/generationCanvas/runner/catalogTaskResolve.ts"
   ],
   "entry_points": [
     "分镜行 / 参考卡落节点",
     "整方案与多镜落画布",
     "分镜底栏选模型",
     "Agent 改已落的镜头",
-    "模型格的回显"
+    "模型格的回显",
+    "删掉供应商或收到新目录之后的分镜、画布及失败按钮回显",
+    "外部助手提交分镜或改镜头"
   ],
   "external_sources": [],
   "internal_only_reason": "节点模型身份与模型清单的关系是本仓内部不变量，没有外部官方来源可裁决。",
   "invariants": [
     "给了 modelKey 就一定把 (vendor, modelKey) 写进节点，清单只补标签和参数",
     "记了供应商的选择不回落到别家的同名模型（落地索引与界面查找同一条）",
-    "只有没给 modelKey 时 buildPlannedNodeMeta 返回 undefined"
+    "只有没给 modelKey 时 buildPlannedNodeMeta 返回 undefined",
+    "模型格、悬停和失败动作显示名只从原供应商与型号一起命中的目录行或同一选择存下的名字取得。",
+    "模型名写错时，外部助手收到具体字段与查表或候选提示，原输入不回显。"
   ],
   "invariant_owner_layer": {
     "layer": "src/workbench/generationCanvas/agent/plannedNodeMeta.ts",
@@ -85,12 +93,12 @@
     {
       "kind": "read",
       "path": "src/workbench/capability/multiShotCanvasLanding.ts",
-      "symbol": "listCatalogModelEntries"
+      "symbol": "listAvailableModelsForAgent"
     },
     {
       "kind": "read",
       "path": "src/workbench/creation/storyboard/exec/storyboardRowDrafts.ts",
-      "symbol": "listCatalogModelEntries"
+      "symbol": "listAvailableModelsForAgent"
     },
     {
       "kind": "read",
@@ -126,12 +134,67 @@
       "kind": "read",
       "path": "src/config/useModelOptions.ts",
       "symbol": "findModelOptionByIdentifier"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/creation/storyboard/shotPresentation.ts",
+      "symbol": "peekCatalogLabelByModelOnly"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/retiredModelChip.ts",
+      "symbol": "peekExactCatalogRowLabel"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/observability/failureActionPorts.ts",
+      "symbol": "peekExactCatalogRowLabel"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/agent/applyCanvasToolCall.ts",
+      "symbol": "plannedNameOrRefuse"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/agent/planModelNames.ts",
+      "symbol": "plannedNameOrRefuse"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/agent/applyCanvasToolCall.ts",
+      "symbol": "resolvePlanModelNames"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/agent/availableModels.ts",
+      "symbol": "listAvailableModelsForAgent"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/catalogTaskResolve.ts",
+      "symbol": "resolveExecutableNodeFromCatalog"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/retiredModelChip.ts",
+      "symbol": "peekCatalogLabelByModelOnly"
+    },
+    {
+      "kind": "read",
+      "path": "src/config/modelCatalogCache.ts",
+      "symbol": "peekExactCatalogRowLabel"
+    },
+    {
+      "kind": "read",
+      "path": "src/config/modelCatalogCache.ts",
+      "symbol": "peekCatalogLabelByModelOnly"
     }
   ],
   "door_reduction": {
-    "before": 15,
-    "after": 15,
-    "why_not": "四个写入口是四种用户手势（落整方案、投影单镜、底栏选模型、Agent 改稿），身份规则已收进它们唯一共用的函数。另删掉无生产调用方的 resolvePlannedNodeArgs。"
+    "before": 24,
+    "after": 26,
+    "why_not": "补计实际存在的候选清单、发送前检查和目录定义。原有三个界面不能合掉。将一个可漏传供应商的名称查询拆为精确与仅型号两道，底栏在调用处显式选择。没有增加可切换或发送模型的地方。"
   },
   "generality_proof": "四个写节点模型的入口都只经 buildPlannedNodeMeta，身份在查清单之前就已定下，清单的任何过滤规则都影响不到它。",
   "shared_boundaries": [
@@ -174,18 +237,39 @@
     {
       "path": "src/workbench/generationCanvas/runner/catalogTaskResolve.ts",
       "entry_point": "resolveExecutableNodeFromCatalog",
-      "disposition": "not-affected",
-      "evidence": "对钉住的供应商本来就只停下、不跨家。"
+      "disposition": "enforced",
+      "evidence": "发出前精确找供应商和型号。目标停用、断开或删除都中止，并带上创作者认识的名字。"
+    },
+    {
+      "path": "src/config/modelCatalogCache.ts",
+      "entry_point": "peekExactCatalogRowLabel",
+      "disposition": "enforced",
+      "evidence": "签名要求传齐两个字符串。三家同型号、删一家、有无存名和空白供应商均有反例。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/agent/planModelNames.ts",
+      "entry_point": "plannedNameOrRefuse",
+      "disposition": "enforced",
+      "evidence": "拒绝未知模型时将具体字段交给端口，既有用例比对外部助手收到的文字。"
+    },
+    {
+      "path": "src/config/modelCatalogCache.ts",
+      "entry_point": "peekCatalogLabelByModelOnly",
+      "disposition": "enforced",
+      "evidence": "只有旧稿未指明供应商的分镜摘要和底栏读取首行的显示名，调用处显式写出只按型号。该路径不用于发出请求。"
     }
   ],
   "recurrence_of": "2026-09-05-model-identity-vendor-key",
   "recurrence": {
     "classification": "recurring",
-    "reason": "上次补的是比对处带上 vendor，身份仍由清单命中决定；清单每加一条过滤就再丢一次。",
+    "reason": "上次补的是比对处带上 vendor，身份仍由清单命中决定；清单每加一条过滤就再丢一次。 显示名也有只认型号的旧入口，删掉指定家会借到别家的名称。",
     "same_class_scan": [
       "node scripts/door-map.mjs buildPlannedNodeMeta（4 个写入口）",
       "node scripts/door-map.mjs findModelOptionByIdentifier（界面回显读者）",
-      "node scripts/door-map.mjs resolvePlannedNodeArgs（无生产调用方）"
+      "node scripts/door-map.mjs resolvePlannedNodeArgs（无生产调用方）",
+      "git grep 精确查询和按型号查询（分镜摘要、画布名称与失败处理三处，五个调用）",
+      "node scripts/door-map.mjs plannedNameOrRefuse（两个入口）",
+      "node scripts/door-map.mjs resolvePlanModelNames（一个入口，提案与改镜头都在其中）"
     ]
   },
   "prevention": {
@@ -205,10 +289,12 @@
   "regression_tests": [
     "src/workbench/generationCanvas/agent/chosenModelIsSent.test.ts",
     "src/config/modelOptionMappers.test.ts",
-    "src/workbench/generationCanvas/nodes/retiredModelChip.test.tsx"
+    "src/workbench/generationCanvas/nodes/retiredModelChip.test.tsx",
+    "src/workbench/creation/storyboard/shotRow/StoryboardComposerParams.retired.test.ts"
   ],
   "class_regression_tests": [
-    "src/workbench/generationCanvas/agent/chosenModelIsSent.test.ts"
+    "src/workbench/generationCanvas/agent/chosenModelIsSent.test.ts",
+    "src/workbench/generationCanvas/nodes/retiredModelChip.test.tsx"
   ],
   "legacy_paths": {
     "status": "removed",
@@ -226,6 +312,6 @@
   "migration": "不改数据格式。节点已记成别家的老项目不改已出的图；从分镜行再生成时行上的选择写回节点。",
   "residual_risks": [
     "盘上只有节点、行上选择已丢的老项目，直接在节点上点生成仍发给节点记着的那家（界面显示的也是它）。",
-    "真付费与 Windows 未验证。"
+    "隔离的 Windows 应用使用本机替身。真付费未验证。"
   ]
 }
