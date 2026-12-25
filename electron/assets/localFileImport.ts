@@ -25,7 +25,7 @@ import { createUploadStagingDir, removeScratchAfterUse } from "./scratchCleanup"
 import { contentTypeFromStoredFile } from "./storedAssetFile";
 import { readAssetSidecarMeta } from "./assetSidecar";
 import type { AssetSourceFact } from "./assetSourceEvidence";
-import { attachStoredAssetPreview, createStoredAssetPreview, type AssetPreviewOptions, type StoredAssetPreview } from "./assetPreview";
+import { attachStoredAssetPreview, boundedPngSize, createStoredAssetPreview, type AssetPreviewOptions, type StoredAssetPreview } from "./assetPreview";
 import { createAssetImportProgressReporter, type AssetCopyProgress } from "./assetImportProgress";
 import type { CanvasPreviewFields } from "../shared/canvas/canvasMediaPreview";
 import type { ProjectBinding } from "../shared/projectBinding";
@@ -130,6 +130,7 @@ async function prepareNativeImportFeedback(
     stagingDirectory = await createUploadStagingDir(projectRoot);
     const preview = await createStoredAssetPreview(sourcePath, contentType, {
       previewOwnerPath: path.join(stagingDirectory, "frame"),
+      localImport: true,
       signal,
     });
     if (preview.previewPath && !signal?.aborted) {
@@ -199,25 +200,18 @@ export async function importLocalFile<K extends string = string>(payload: LocalF
   const context = await captureAssetWriteContext(projectId, raw.projectBinding as ProjectBinding | undefined, options.assertCurrent, options.signal);
   const hintedContentType = String(raw.contentType || "application/octet-stream");
   const sourcePath = options.allowSourcePath ? String(raw.sourcePath || "").trim() : "";
-  // 画布预览（图片缩略 / 视频 poster）在落盘边界统一派生：本地导入与生成结果本地化走同一扇门。
-  // 原生路径那条已经在拷贝前先派生过一帧并沿路认领，这里不会再派生第二次。
-  return attachStoredAssetPreview(
-    await importLocalFileToStore(raw, kind, projectId, sourcePath, hintedContentType, context, options.signal),
-    undefined,
-    options.signal ? { signal: options.signal } : undefined,
-  );
-}
-
-async function importLocalFileToStore(raw: JsonRecord, kind: CheckedUserAssetKind, projectId: string, sourcePath: string, hintedContentType: string, context: AssetWriteContext, signal?: AbortSignal): Promise<unknown> {
+  const { signal } = options;
   if (sourcePath) {
     const rawName = String(raw.fileName || path.basename(sourcePath) || `asset-${Date.now()}.bin`);
     const feedback = await prepareNativeImportFeedback(raw, sourcePath, projectId, hintedContentType, context.root, signal);
+    let stored: unknown;
     try {
-      return await importNativeSourcePath(raw, kind, sourcePath, projectId, rawName, hintedContentType, context, feedback);
+      stored = await importNativeSourcePath(raw, kind, sourcePath, projectId, rawName, hintedContentType, context, feedback);
     } finally {
       // Cache hits and early failures may finish without adopting the temporary preview.
       await feedback.releasePreview?.();
     }
+    return attachStoredAssetPreview(stored, undefined, { signal, localImport: true });
   }
   const bytes = bytesFromPayload(raw.bytes);
   const rawFileName = String(raw.fileName || "").trim();
@@ -233,12 +227,13 @@ async function importLocalFileToStore(raw: JsonRecord, kind: CheckedUserAssetKin
     : undefined;
   reporter?.announce();
   context.assertCurrent();
+  const size = contentType === "image/png" ? boundedPngSize(bytes) : undefined;
   const stored = await writeAsset(projectId, bytes, fileName, contentType, {
-    kind, originalName: raw.fileName || null, sourceEvidence: USER_SOURCE,
+    kind, originalName: raw.fileName || null, sourceEvidence: USER_SOURCE, ...size,
   }, context, contentType.startsWith("video/") ? { onProgress: reporter?.convert } : undefined);
   reporter?.report(bytes.length, bytes.length);
   reporter?.finalize();
-  return stored;
+  return attachStoredAssetPreview(stored, size, { signal, localImport: Boolean(size) });
 }
 
 /**

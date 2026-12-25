@@ -590,19 +590,28 @@ function snapshotFromRawManifest(
 }
 
 export function readWorkspaceManifestSnapshot(rootPath: string): WorkspaceProjectRecordV2 | null {
-  try {
-    const canonicalRootPath = fs.realpathSync(rootPath);
-    const rawRecord = toProjectRecordObject(retryOnSharingViolation(() => readJsonFile(workspaceProjectFile(canonicalRootPath))));
-    if (!rawRecord) return null;
-    const backupPath = workspaceProjectBackupFile(canonicalRootPath);
-    const backup = fs.existsSync(backupPath)
-      ? { raw: toProjectRecordObject(retryOnSharingViolation(() => readJsonFile(backupPath))) }
-      : null;
-    return snapshotFromRawManifest(rawRecord, backup);
-  } catch (error) {
-    if (error instanceof WorkspaceProjectIdentityUnavailableError) throw error;
-    return null;
-  }
+  return createWorkspaceManifestSnapshotReader(rootPath)();
+}
+
+/** 同一次写入反复确认身份时，路径和文件每次重读，仅主备字节都未变才省去解析与校验。 */
+export function createWorkspaceManifestSnapshotReader(rootPath: string) {
+  let last: { main: Buffer; backup: Buffer; record: WorkspaceProjectRecordV2 } | undefined;
+  return (): WorkspaceProjectRecordV2 | null => {
+    try {
+      const root = fs.realpathSync(rootPath);
+      const main = retryOnSharingViolation(() => fs.readFileSync(workspaceProjectFile(root)));
+      const backupPath = workspaceProjectBackupFile(root);
+      const backup = fs.existsSync(backupPath) ? retryOnSharingViolation(() => fs.readFileSync(backupPath)) : null;
+      if (backup && last?.main.equals(main) && last.backup.equals(backup)) return last.record;
+      const raw = (bytes: Buffer) => toProjectRecordObject(JSON.parse(bytes.toString("utf8")));
+      const record = snapshotFromRawManifest(raw(main), backup && { raw: raw(backup) });
+      if (record && backup) last = { main, backup, record };
+      return record;
+    } catch (error) {
+      if (error instanceof WorkspaceProjectIdentityUnavailableError) throw error;
+      return null;
+    }
+  };
 }
 
 /** 快照读的异步版：走线程池读盘，不占主进程事件循环（项目库一次读几十份清单）；判定与同步版共用。 */
