@@ -3942,10 +3942,6 @@
       "reason": "画布节点与连线的领域模型"
     },
     {
-      "path": "src/workbench/generationCanvas/model/nodeContext.ts",
-      "reason": "画布节点与连线的领域模型"
-    },
-    {
       "path": "src/workbench/generationCanvas/model/nodeMetaFields.ts",
       "reason": "画布节点与连线的领域模型"
     },
