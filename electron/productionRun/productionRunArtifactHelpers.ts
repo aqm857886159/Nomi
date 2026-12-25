@@ -1,3 +1,6 @@
+import fs from 'node:fs'
+import path from 'node:path'
+
 import { sanitizeCapabilityErrorText } from '../shared/agentCapabilities/capabilityErrorProjection'
 import { buildProductionDeepLink } from './productionDeepLink'
 import { safeProjectRelativePath, type ArtifactProjection } from './artifactProjection'
@@ -137,4 +140,57 @@ export function metadataProjection(run: ProductionRun, artifact: ProductionArtif
     nomiUri: `nomi://project/${encodeURIComponent(run.projectId)}/run/${encodeURIComponent(run.runId)}/artifact/${encodeURIComponent(artifact.artifactId)}`,
     openInNomi: buildProductionDeepLink(run.projectId, run.runId, artifact.artifactId),
   }
+}
+
+export function writeProjectJson(
+  projectRootResolver: (projectId: string) => string | null,
+  projectId: string,
+  relativePath: string,
+  value: unknown,
+): void {
+  const root = projectRootResolver(projectId)
+  if (!root || relativePath.startsWith('/') || relativePath.split(/[\\/]+/).includes('..')) throw new Error('Production project artifact root unavailable')
+  const target = path.resolve(root, relativePath)
+  const rootWithSep = `${path.resolve(root)}${path.sep}`
+  if (target !== path.resolve(root) && !target.startsWith(rootWithSep)) throw new Error('Production artifact path escapes project')
+  fs.mkdirSync(path.dirname(target), { recursive: true })
+  fs.writeFileSync(target, `${JSON.stringify(value, null, 2)}\n`, 'utf8')
+}
+
+export function localAssetPath(projectId: string, rawUrl: unknown): string | undefined {
+  if (typeof rawUrl !== 'string' || !rawUrl.startsWith('nomi-local://asset/')) return undefined
+  const rest = rawUrl.slice('nomi-local://asset/'.length).split(/[?#]/, 1)[0]
+  const segments = rest.split('/').filter(Boolean)
+  if (segments.length < 2) return undefined
+  try {
+    const owner = decodeURIComponent(segments[0])
+    const relativePath = segments.slice(1).map((segment) => decodeURIComponent(segment)).join('/')
+    if (owner !== projectId || !relativePath || relativePath.split(/[\\/]+/).includes('..') || relativePath.startsWith('/')) return undefined
+    return relativePath
+  } catch {
+    return undefined
+  }
+}
+
+export function projectRelativePath(
+  projectRootResolver: (projectId: string) => string | null,
+  projectId: string,
+  rawPath: unknown,
+  options: { requireFile?: boolean } = {},
+): string {
+  const relativePath = typeof rawPath === 'string' ? rawPath.trim() : ''
+  const root = projectRootResolver(projectId)
+  if (!root || !relativePath || relativePath.includes('\0') || relativePath.startsWith('/') || relativePath.startsWith('\\') || /^[A-Za-z]:[\\/]/.test(relativePath) || /^[A-Za-z][A-Za-z0-9+.-]*:/.test(relativePath) || relativePath.split(/[\\/]+/).includes('..')) {
+    throw new Error('导出必须返回项目目录内的相对路径')
+  }
+  const target = path.resolve(root, relativePath)
+  const rootPath = path.resolve(root)
+  const rootWithSep = `${rootPath}${path.sep}`
+  if (target !== rootPath && !target.startsWith(rootWithSep)) throw new Error('导出路径不能离开项目目录')
+  if (options.requireFile) {
+    let stat: fs.Stats
+    try { stat = fs.statSync(target) } catch { throw new Error('导出文件不存在') }
+    if (!stat.isFile()) throw new Error('导出结果不是文件')
+  }
+  return relativePath.replace(/\\/g, '/')
 }

@@ -1,7 +1,5 @@
 import { markInterruptedSingleShotUnknown } from './singleShotRunLifecycle'
 import crypto from 'node:crypto'
-import fs from 'node:fs'
-import path from 'node:path'
 
 import { createProductionRunRepository, type ProductionRunRepository } from './productionRunRepository'
 import { resolveWorkspaceProjectDir } from '../workspace/workspaceRepository'
@@ -34,7 +32,10 @@ import { renewDispatchConsent } from './productionDispatchConsentEdits'
 import { recoverStoryboardContentHashes } from './productionRunStoryboardHashRecovery'
 import type { ApprovalReceiptAuthority } from '../capabilityCore/approvalReceipt'
 import {
+  localAssetPath,
+  projectRelativePath,
   storyboardMetadata,
+  writeProjectJson,
 } from './productionRunArtifactHelpers'
 import type {
   AutomationPolicy,
@@ -200,52 +201,15 @@ export function createProductionRunService(deps: ServiceDeps = {}) {
     })
   }
 
-  function writeProjectJson(projectId: string, relativePath: string, value: unknown): void {
-    const root = projectRootResolver(projectId)
-    if (!root || relativePath.startsWith('/') || relativePath.split(/[\\/]+/).includes('..')) throw new Error('Production project artifact root unavailable')
-    const target = path.resolve(root, relativePath)
-    const rootWithSep = `${path.resolve(root)}${path.sep}`
-    if (target !== path.resolve(root) && !target.startsWith(rootWithSep)) throw new Error('Production artifact path escapes project')
-    fs.mkdirSync(path.dirname(target), { recursive: true })
-    fs.writeFileSync(target, `${JSON.stringify(value, null, 2)}\n`, 'utf8')
-  }
+  const writeJson = (targetProjectId: string, relativePath: string, value: unknown) =>
+    writeProjectJson(projectRootResolver, targetProjectId, relativePath, value)
 
   function executeInternal(projectId: string, runId: string, current: ProductionRun, type: string, payload: Record<string, unknown>, commandId: string) {
     return repository.execute(projectId, runId, { commandId, expectedRevision: current.revision, type, payload, issuedAt: new Date().toISOString() })
   }
 
-  function localAssetPath(projectId: string, rawUrl: unknown): string | undefined {
-    if (typeof rawUrl !== 'string' || !rawUrl.startsWith('nomi-local://asset/')) return undefined
-    const rest = rawUrl.slice('nomi-local://asset/'.length).split(/[?#]/, 1)[0]
-    const segments = rest.split('/').filter(Boolean)
-    if (segments.length < 2) return undefined
-    try {
-      const owner = decodeURIComponent(segments[0])
-      const relativePath = segments.slice(1).map((segment) => decodeURIComponent(segment)).join('/')
-      if (owner !== projectId || !relativePath || relativePath.split(/[\\/]+/).includes('..') || relativePath.startsWith('/')) return undefined
-      return relativePath
-    } catch {
-      return undefined
-    }
-  }
-
-  function projectRelativePath(projectId: string, rawPath: unknown, options: { requireFile?: boolean } = {}): string {
-    const relativePath = typeof rawPath === 'string' ? rawPath.trim() : ''
-    const root = projectRootResolver(projectId)
-    if (!root || !relativePath || relativePath.includes('\0') || relativePath.startsWith('/') || relativePath.startsWith('\\') || /^[A-Za-z]:[\\/]/.test(relativePath) || /^[A-Za-z][A-Za-z0-9+.-]*:/.test(relativePath) || relativePath.split(/[\\/]+/).includes('..')) {
-      throw new Error('导出必须返回项目目录内的相对路径')
-    }
-    const target = path.resolve(root, relativePath)
-    const rootPath = path.resolve(root)
-    const rootWithSep = `${rootPath}${path.sep}`
-    if (target !== rootPath && !target.startsWith(rootWithSep)) throw new Error('导出路径不能离开项目目录')
-    if (options.requireFile) {
-      let stat: fs.Stats
-      try { stat = fs.statSync(target) } catch { throw new Error('导出文件不存在') }
-      if (!stat.isFile()) throw new Error('导出结果不是文件')
-    }
-    return relativePath.replace(/\\/g, '/')
-  }
+  const resolveRelativePath = (targetProjectId: string, rawPath: unknown, options?: { requireFile?: boolean }) =>
+    projectRelativePath(projectRootResolver, targetProjectId, rawPath, options)
 
   function stageValue(run: ProductionRun, stageId: string, patch: Record<string, unknown>): Record<string, unknown> {
     const stage = run.stages.find((candidate) => candidate.stageId === stageId)
@@ -262,9 +226,9 @@ export function createProductionRunService(deps: ServiceDeps = {}) {
     executeInternal,
     requestRenderer,
     executeProductionExport,
-    writeProjectJson,
+    writeProjectJson: writeJson,
     localAssetPath,
-    projectRelativePath,
+    projectRelativePath: resolveRelativePath,
     stageValue,
     reconcileProviderTask,
     inFlight,
@@ -672,7 +636,7 @@ export function createProductionRunService(deps: ServiceDeps = {}) {
     requestRenderer,
     requireRun,
     command,
-    writeProjectJson,
+    writeProjectJson: writeJson,
     runProjection: (run) => runProjection(run, projectRootResolver, previewSecret),
     identifier,
     buildDeepLink: buildProductionDeepLink,
