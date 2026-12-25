@@ -49,6 +49,7 @@ import {
   resetCatalogStoreForTests,
 } from '../../../config/modelCatalogCache'
 import TextNodeComposer from './TextNodeComposer'
+import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { hasSelectableCanvasScope } from '../runner/generationScopeFacts'
 
 const textRow = (modelKey: string) => ({
@@ -112,6 +113,7 @@ describe('TextNodeComposer catalog status actions', () => {
 
   async function renderTextComposer(node: GenerationCanvasNode = textNode) {
     await act(async () => {
+      useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [node], edges: [], groups: [], selectedNodeIds: [] })
       root.render(
         <MantineProvider env="test">
           <TextNodeComposer

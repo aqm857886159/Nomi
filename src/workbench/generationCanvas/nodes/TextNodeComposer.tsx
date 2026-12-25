@@ -28,6 +28,7 @@ import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { TEXT_PROCESS_PRESET_IDS, TEXT_PROCESS_PRESET_LABEL_KEY, readTextProcessPreset, type TextProcessPresetId } from '../runner/textProcessPresets'
 import { canSendText, chosenTextGenMode, type TextGenMode } from '../runner/textGenerationDocument'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
+import { selectCanvasNodeById } from '../store/canvasNodeGenerationIndex'
 import { ComposerAnchor } from './composerAnchor'
 import { presetBlockHint, runTextPreset, useTextPresetBlocks, writeFromPress } from './textProcessRun'
 import { GENERATE_BUTTON_CLASS } from './nodeComposerStyles'
@@ -143,7 +144,7 @@ export default function TextNodeComposer({ onFeedback, node, visualSize, readOnl
 
   const setMeta = React.useCallback((patch: Record<string, unknown>, remove: readonly string[] = []) => {
     if (readOnly) return
-    const latest = useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === nodeId)
+    const latest = selectCanvasNodeById(useGenerationCanvasStore.getState(), nodeId)
     useGenerationCanvasStore.getState().updateNode(nodeId, { meta: { ...withoutKeys((latest?.meta || {}) as Record<string, unknown>, remove), ...patch } })
   }, [readOnly, nodeId])
 
@@ -168,7 +169,8 @@ export default function TextNodeComposer({ onFeedback, node, visualSize, readOnl
     void start()
   }, [readOnly, running, setMeta, start])
 
-  const instruction = node.prompt || ''
+  // A controlled input must see its own write before the next keystroke, even between canvas frames.
+  const instruction = useGenerationCanvasStore(state => selectCanvasNodeById(state, nodeId)?.prompt ?? '')
 
   // ── 下拉：续写 / 改写 / 重写（原有三种写法）与文本模型 ────────────────────────────────────────
   const modeItems: WorkbenchMenuNode[] = [
@@ -192,7 +194,7 @@ export default function TextNodeComposer({ onFeedback, node, visualSize, readOnl
     || modelOptionsState.status === 'incomplete'
   )
   const noTextModelConnected = modelOptions.length === 0 && isConfirmedEmptyCatalogStatus(modelOptionsState.status)
-  const canSend = !readOnly && !running && !catalogBlocked && canSendText(node)
+  const canSend = !readOnly && !running && !catalogBlocked && canSendText({ meta: node.meta, prompt: instruction })
   const address = nodeSelectedModelAddress(meta)
   const selected = address.modelKey ? findModelOptionByIdentifier(modelOptions, address.modelKey, address.vendorKey) : null
   const modelLabel = noTextModelConnected

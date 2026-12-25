@@ -55,3 +55,13 @@ L1 [CodeMirror](https://github.com/codemirror/state/blob/main/src/transaction.ts
 ## 特征测试清单
 
 `src/workbench/generationCanvas/nodes/render/TextDocumentNode.browser.test.ts` 中的「续写落字当下就接着写」「往正文里落字，键盘在哪还在哪」和「退格只归正文」。无按键的直接输入和普通键盘分别测，真实输入法另走 Windows 窗口。写着时点击预览、选中改写与撤销分步沿用原有判据。
+
+## 2026-12-25　要求框的下一次输入
+
+快捷键启动写作后，保持要求框的焦点还不够。下一次输入读取的是框里的文本。若输入事件结束时框里还是旧字，后面的按键会盖掉刚打的字。固定画布上一帧的节点，从「短」开始逐次输入「一」「点」。改前第一笔结束时框里是「短」，节点是「短一」，第二笔之后节点是「短点」。把「一点」一次插入会漏掉中间这一步。
+
+### 先查别人
+
+[React 文本域](https://react.dev/reference/react-dom/components/textarea)要求同步交回当前值。[React 的受控值恢复](https://github.com/facebook/react/blob/main/packages/react-dom-bindings/src/client/ReactDOMTextarea.js)使用最近一次提交的属性。本地 React DOM 19.3.1 的 restoreStateOfTarget 也调用 updateTextarea。Zustand 4.5.7 已用[外部状态订阅](https://react.dev/reference/react/useSyncExternalStore)，画布的 selectCanvasNodeById 现成可用。核对日为 2026-12-25。
+
+复查 2026-09-21 的编辑器旧值回写问题。这次是原生输入框，延后发送会阻断连续输入，组件再存一份要求会跟撤销和外部改稿冲突。选用同一节点的同步订阅，输入框与发送条件一起读它。文字卡和列表详情共用输入组件，预览和正文不改。验收在两次 input 结束时各读一次框和节点，再由外部改写和清空。只验最终焦点或整段输入都不够。

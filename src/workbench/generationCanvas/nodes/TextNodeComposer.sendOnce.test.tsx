@@ -82,3 +82,30 @@ it.each([
   await vi.waitFor(() => expect(status()).toBe('success'))
   expect(calls.execute).toHaveBeenCalledTimes(1)
 })
+
+it('下一帧画布还没到时，要求框逐次输入不退回旧字，后续外部改动也能进来', async () => {
+  await session.open('project-a')
+  const canvas = useGenerationCanvasStore
+  const node = canvas.getState().addNode({ kind: 'text', meta: {}, prompt: '短' })
+  // React Flow keeps its last render during the input events. Read the next edit from the real DOM.
+  await act(async () => root.render(<MantineProvider env="test"><TextNodeComposer node={node} inFlow
+    visualSize={{ width: 360, height: 220 }} readOnly={false} onFeedback={() => {}} /></MantineProvider>))
+  const box = container.querySelector<HTMLTextAreaElement>('[data-text-composer="instruction"]')!
+  const current = () => canvas.getState().nodes.find(item => item.id === node.id)!.prompt
+  const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!
+  const observed: string[][] = []
+  box.focus()
+  for (const data of ['一', '点']) {
+    act(() => {
+      set.call(box, box.value + data)
+      box.dispatchEvent(new InputEvent('input', { data, inputType: 'insertText', bubbles: true }))
+      observed.push([box.value, current()])
+    })
+  }
+  expect(observed).toEqual([['短一', '短一'], ['短一点', '短一点']])
+  act(() => canvas.getState().updateNode(node.id, { prompt: '外部改写' }))
+  expect(box.value).toBe('外部改写')
+  act(() => canvas.getState().updateNode(node.id, { prompt: '' }))
+  expect(box.value).toBe('')
+  expect(document.activeElement).toBe(box)
+})
