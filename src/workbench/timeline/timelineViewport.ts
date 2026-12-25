@@ -30,6 +30,15 @@ export function createTimelineViewport(): TimelineViewport & { update: (left: nu
 const EVERYTHING = { left: 0, width: Number.MAX_SAFE_INTEGER }
 export const TimelineViewportContext = React.createContext<TimelineViewport>({ subscribe: () => () => undefined, read: () => EVERYTHING })
 
+/** 这一段开头滚出了左边、尾巴还在视口里：只有这一段需要 sticky 把字钉在左沿，其余段不挂 sticky 免生合成层。 */
+export function usePinsToViewportLeft(left: number, width: number): boolean {
+  const viewport = React.useContext(TimelineViewportContext)
+  return React.useSyncExternalStore(viewport.subscribe, () => {
+    const scrollLeft = viewport.read().left
+    return left < scrollLeft && left + width > scrollLeft
+  })
+}
+
 /** 这一段有多少像素滚出了左边。 */
 export function useHiddenLeft(left: number, width: number): number {
   const viewport = React.useContext(TimelineViewportContext)

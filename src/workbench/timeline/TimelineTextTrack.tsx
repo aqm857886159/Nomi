@@ -10,6 +10,7 @@ import { shortText } from './timelineClipFace'
 import { TIMELINE_ROW_HEIGHT } from './timelinePanelBounds'
 import { timelineTimecodePrecise } from './timelineTimecode'
 import type { TimelineTextClip } from './timelineTypes'
+import { usePinsToViewportLeft } from './timelineViewport'
 
 type BeginTextClipEdit = (event: React.PointerEvent<HTMLElement>, clip: TimelineTextClip, part: 'body' | 'left' | 'right') => void
 
@@ -23,7 +24,7 @@ type TimelineTextClipItemProps = {
   captionLabel: string
   resizeLeftLabel: string
   resizeRightLabel: string
-  onBeginEdit: BeginTextClipEdit
+  beginEdit: BeginTextClipEdit
   onSelectPlayhead: (frame: number) => void
 }
 
@@ -37,10 +38,12 @@ const TimelineTextClipItem = React.memo(function TimelineTextClipItem({
   captionLabel,
   resizeLeftLabel,
   resizeRightLabel,
-  onBeginEdit,
+  beginEdit,
   onSelectPlayhead,
 }: TimelineTextClipItemProps): JSX.Element {
+  const left = frameToPixel(clip.startFrame, scale)
   const width = Math.max(1, frameToPixel(clip.endFrame - clip.startFrame, scale) - 1)
+  const pinLeft = usePinsToViewportLeft(left, width)
   const text = clip.text || emptyText
   const face = shortText(text, width)
   return (
@@ -55,25 +58,25 @@ const TimelineTextClipItem = React.memo(function TimelineTextClipItem({
           'cursor-grab touch-none active:cursor-grabbing hover:shadow-[inset_0_0_0_1.5px_var(--nomi-ink)]',
           selected && 'shadow-[inset_0_0_0_1.5px_var(--nomi-ink)]',
         )}
-        style={{ left: frameToPixel(clip.startFrame, scale), width }}
+        style={{ left, width }}
         data-text-clip-id={clip.id}
         aria-label={text}
-        onPointerDown={(event) => onBeginEdit(event, clip, 'body')}
+        onPointerDown={(event) => beginEdit(event, clip, 'body')}
         onClick={() => onSelectPlayhead(clip.startFrame)}
       >
-        {face.text ? <span className={cn('sticky left-[var(--workbench-timeline-label-width)] max-w-full flex-none truncate', face.centered ? 'mx-auto' : 'px-1.5')}>{face.text}</span> : null}
+        {face.text ? <span className={cn(pinLeft && 'sticky left-[var(--workbench-timeline-label-width)]', 'max-w-full flex-none truncate', face.centered ? 'mx-auto' : 'px-1.5')}>{face.text}</span> : null}
         <span
           role="separator"
           aria-label={resizeLeftLabel}
           className="absolute inset-y-0 left-0 z-[2] w-1.5 max-w-[33%] cursor-ew-resize hover:bg-nomi-ink"
-          onPointerDown={(event) => onBeginEdit(event, clip, 'left')}
+          onPointerDown={(event) => beginEdit(event, clip, 'left')}
           onClick={(event) => event.stopPropagation()}
         />
         <span
           role="separator"
           aria-label={resizeRightLabel}
           className="absolute inset-y-0 right-0 z-[2] w-1.5 max-w-[33%] cursor-ew-resize hover:bg-nomi-ink"
-          onPointerDown={(event) => onBeginEdit(event, clip, 'right')}
+          onPointerDown={(event) => beginEdit(event, clip, 'right')}
           onClick={(event) => event.stopPropagation()}
         />
       </button>
@@ -154,7 +157,7 @@ export default function TimelineTextTrack(): JSX.Element | null {
             captionLabel={captionLabel}
             resizeLeftLabel={resizeLeftLabel}
             resizeRightLabel={resizeRightLabel}
-            onBeginEdit={beginEdit}
+            beginEdit={beginEdit}
             onSelectPlayhead={setTimelinePlayhead}
           />
         ))}
