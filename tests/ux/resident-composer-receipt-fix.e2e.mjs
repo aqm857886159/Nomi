@@ -289,9 +289,9 @@ try {
   const refusedResult = laneResults.find(message => message.toolCallId === 'resident-receipt-fix-rejected')
   expect(refusedResult?.isError).toBe(true)
   expect(laneMessageText(refusedResult)).toContain('The user declined this action.')
-  const rejectNoteMessage = readLaneTranscripts(projectRoot).flatMap(laneMessages)
-    .find(message => message.role === 'nomi.input' && laneMessageText(message).includes(REJECT_NOTE))
-  expect(rejectNoteMessage, '拒绝追问说明必须作为用户消息落在真实 lane JSONL').toBeTruthy()
+  await expect.poll(() => readLaneTranscripts(projectRoot).flatMap(laneMessages)
+    .some(message => message.role === 'nomi.input' && laneMessageText(message).includes(REJECT_NOTE)),
+  { message: '拒绝追问说明必须作为用户消息落在真实 lane JSONL', timeout: stationTimeout({ operations: 2 }) }).toBe(true)
   walk.report.matrix.E = { status: 'passed', evidence: ['irreversible action -> real approval card -> one-click refusal + follow-up note -> no project mutation'] }
   await clickOrFail(win.getByRole('button', { name: '创作', exact: true }), '返回创作工作区')
 
