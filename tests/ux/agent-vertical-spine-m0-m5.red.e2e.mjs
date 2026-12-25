@@ -166,16 +166,21 @@ async function waitForAgentTurnTerminalOrPendingProposal(panel, userText) {
   ])
 }
 
-/** #281 起非付费确认卡（V4Intervention）一击即拒；付费条（V4SpendBar）和 reject-reason 仍为两步确认。 */
+/** #281 起三类拒绝流：付费条（V4SpendBar）两步确认（slot-dismiss → confirm-reject）；reject-reason 挂载即展开确认行，直点 confirm-reject；其余 V4Intervention 一击即拒（slot-dismiss）。 */
 async function denyPendingProposalForRevision(panel) {
   const pending = panel.locator(APPROVAL_CARD).first()
   await pending.waitFor({ state: 'visible', timeout: 5_000 })
   const kind = await pending.getAttribute('data-kind')
-  const isTwoStep = kind === 'spend' || kind === 'reject-reason'
+  if (kind === 'reject-reason') {
+    const confirmDeny = pending.locator(INTERVENTION_CONFIRM_REJECT).first()
+    await confirmDeny.waitFor({ state: 'visible', timeout: 5_000 })
+    await confirmDeny.click()
+    return `${APPROVAL_CARD} ${INTERVENTION_CONFIRM_REJECT}`
+  }
   const deny = pending.locator(INTERVENTION_REJECT).first()
   await deny.waitFor({ state: 'visible', timeout: 5_000 })
   await deny.click()
-  if (!isTwoStep) return `${APPROVAL_CARD} ${INTERVENTION_REJECT}`
+  if (kind !== 'spend') return `${APPROVAL_CARD} ${INTERVENTION_REJECT}`
   const confirmDeny = pending.locator(INTERVENTION_CONFIRM_REJECT).first()
   await confirmDeny.waitFor({ state: 'visible', timeout: 5_000 })
   await confirmDeny.click()
