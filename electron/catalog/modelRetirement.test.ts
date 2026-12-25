@@ -102,6 +102,27 @@ describe("2026-12-05 那一批：老装机摘行回放", () => {
     expect(pruneRetiredBuiltins(models, mappings, [])).toBe(false);
     for (const row of BATCH) expect(models.find((m) => m.vendorKey === row.vendorKey && m.modelKey === row.modelKey)).toBeTruthy();
   });
+
+  it("老 Kie 装机里的停用 Suno V5.5（含 sounds）在启动对账时直接摘除，幂等且不碰用户自建路由", () => {
+    const oldKieSunoModels = [
+      { vendorKey: "kie", modelKey: "suno-v5.5", labelZh: "Suno V5.5", kind: "audio", enabled: true, createdAt: NOW, updatedAt: NOW },
+      { vendorKey: "kie", modelKey: "suno-sounds-v5-5", labelZh: "Suno Sounds V5.5", kind: "audio", enabled: true, createdAt: NOW, updatedAt: NOW },
+    ] as CatalogState["models"];
+    const oldKieSunoMappings = [
+      { id: "seed-kie-suno-v5-5-music", vendorKey: "kie", taskKind: "text_to_audio", modelKey: "suno-v5.5", modeId: "music", name: "music", enabled: true, create: { method: "POST", path: "/api/v1/generate", body: { model: "V5_5" } }, createdAt: NOW, updatedAt: NOW },
+      { id: "seed-kie-suno-v5-5-extend", vendorKey: "kie", taskKind: "text_to_audio", modelKey: "suno-v5.5", modeId: "extend", name: "extend", enabled: true, create: { method: "POST", path: "/api/v1/generate/upload-extend", body: { model: "V5_5" } }, createdAt: NOW, updatedAt: NOW },
+      { id: "seed-kie-suno-v5-5-cover", vendorKey: "kie", taskKind: "text_to_audio", modelKey: "suno-v5.5", modeId: "cover", name: "cover", enabled: true, create: { method: "POST", path: "/api/v1/generate/upload-cover", body: { model: "V5_5" } }, createdAt: NOW, updatedAt: NOW },
+      { id: "seed-kie-suno-sounds-v5-5-text_to_audio", vendorKey: "kie", taskKind: "text_to_audio", modelKey: "suno-sounds-v5-5", modeId: "sfx", name: "sfx", enabled: true, create: { method: "POST", path: "/api/v1/generate/sounds", body: { model: "V5_5" } }, createdAt: NOW, updatedAt: NOW },
+      { id: "user-kie-suno-custom", vendorKey: "kie", taskKind: "text_to_audio", modelKey: "suno-v5.5", name: "custom", enabled: true, create: { method: "POST", path: "/api/v1/custom" }, createdAt: NOW, updatedAt: NOW },
+    ] as unknown as CatalogState["mappings"];
+    const first = applyBuiltinSeeds({ ...fresh, models: [...fresh.models, ...oldKieSunoModels], mappings: [...fresh.mappings, ...oldKieSunoMappings] }, NOW);
+    expect(first.changed).toBe(true);
+    expect(first.state.models.filter((m) => m.vendorKey === "kie" && (m.modelKey === "suno-v5.5" || m.modelKey === "suno-sounds-v5-5"))).toEqual([]);
+    expect(first.state.mappings.filter((mp) => mp.id.startsWith("seed-kie-suno-"))).toEqual([]);
+    expect(JSON.stringify(first.state.mappings.filter((mp) => mp.id.startsWith("seed-")))).not.toContain("V5_5");
+    expect(first.state.mappings.find((mp) => mp.id === "user-kie-suno-custom")).toBeTruthy();
+    expect(applyBuiltinSeeds(first.state, NOW).changed).toBe(false);
+  });
 });
 
 describe("单一退役表收口与编译期后继闭环（Arch Wave W0-B）", () => {

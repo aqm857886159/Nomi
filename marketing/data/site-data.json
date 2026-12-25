@@ -2114,6 +2114,142 @@
       }
     },
     {
+      "slug": "suno-v6-1",
+      "canonicalId": "suno v6.1",
+      "label": "Suno V6.1",
+      "kind": "audio",
+      "lifecycle": "flagship",
+      "recognized": true,
+      "archetypeIds": [
+        "suno-v6.1"
+      ],
+      "family": "suno",
+      "identityGapWith": null,
+      "vendors": [
+        {
+          "key": "apimart",
+          "name": "APIMart",
+          "authType": "bearer"
+        }
+      ],
+      "facts": {
+        "intents": [
+          "text"
+        ],
+        "modeTerms": [
+          "音乐生成"
+        ],
+        "references": {},
+        "resolutions": [],
+        "aspectRatios": [],
+        "durationSeconds": null,
+        "audio": false,
+        "variants": []
+      }
+    },
+    {
+      "slug": "suno-sounds-v6-1",
+      "canonicalId": "suno sounds v6.1",
+      "label": "Suno Sounds V6.1",
+      "kind": "audio",
+      "lifecycle": "flagship",
+      "recognized": true,
+      "archetypeIds": [
+        "suno-sfx-v6.1"
+      ],
+      "family": "suno-sfx",
+      "identityGapWith": null,
+      "vendors": [
+        {
+          "key": "apimart",
+          "name": "APIMart",
+          "authType": "bearer"
+        }
+      ],
+      "facts": {
+        "intents": [
+          "text"
+        ],
+        "modeTerms": [
+          "音效生成"
+        ],
+        "references": {},
+        "resolutions": [],
+        "aspectRatios": [],
+        "durationSeconds": null,
+        "audio": false,
+        "variants": []
+      }
+    },
+    {
+      "slug": "suno-v6-1-wild",
+      "canonicalId": "suno v6.1 wild",
+      "label": "Suno V6.1 WILD",
+      "kind": "audio",
+      "lifecycle": "flagship",
+      "recognized": true,
+      "archetypeIds": [
+        "suno-v6.1-wild"
+      ],
+      "family": "suno",
+      "identityGapWith": null,
+      "vendors": [
+        {
+          "key": "apimart",
+          "name": "APIMart",
+          "authType": "bearer"
+        }
+      ],
+      "facts": {
+        "intents": [
+          "text"
+        ],
+        "modeTerms": [
+          "音乐生成"
+        ],
+        "references": {},
+        "resolutions": [],
+        "aspectRatios": [],
+        "durationSeconds": null,
+        "audio": false,
+        "variants": []
+      }
+    },
+    {
+      "slug": "suno-sounds-v6-1-wild",
+      "canonicalId": "suno sounds v6.1 wild",
+      "label": "Suno Sounds V6.1 WILD",
+      "kind": "audio",
+      "lifecycle": "flagship",
+      "recognized": true,
+      "archetypeIds": [
+        "suno-sfx-v6.1-wild"
+      ],
+      "family": "suno-sfx",
+      "identityGapWith": null,
+      "vendors": [
+        {
+          "key": "apimart",
+          "name": "APIMart",
+          "authType": "bearer"
+        }
+      ],
+      "facts": {
+        "intents": [
+          "text"
+        ],
+        "modeTerms": [
+          "音效生成"
+        ],
+        "references": {},
+        "resolutions": [],
+        "aspectRatios": [],
+        "durationSeconds": null,
+        "audio": false,
+        "variants": []
+      }
+    },
+    {
       "slug": "lyria-3-5",
       "canonicalId": "lyria 3.5",
       "label": "Lyria 3.5",
@@ -3855,82 +3991,6 @@
         "references": {
           "image_ref": 1
         },
-        "resolutions": [],
-        "aspectRatios": [],
-        "durationSeconds": null,
-        "audio": false,
-        "variants": []
-      }
-    },
-    {
-      "slug": "suno-v5-5",
-      "canonicalId": "suno v5.5",
-      "label": "Suno V5.5",
-      "kind": "audio",
-      "lifecycle": "companion",
-      "recognized": true,
-      "archetypeIds": [
-        "suno-v5.5"
-      ],
-      "family": "suno",
-      "identityGapWith": null,
-      "vendors": [
-        {
-          "key": "kie",
-          "name": "Kie.ai",
-          "authType": "bearer"
-        }
-      ],
-      "facts": {
-        "intents": [
-          "text",
-          "edit"
-        ],
-        "modeTerms": [
-          "音乐生成",
-          "上传续写",
-          "上传翻唱"
-        ],
-        "references": {
-          "audio_ref": 1
-        },
-        "resolutions": [],
-        "aspectRatios": [],
-        "durationSeconds": {
-          "min": 10,
-          "max": 360
-        },
-        "audio": false,
-        "variants": []
-      }
-    },
-    {
-      "slug": "suno-sounds-v5-5",
-      "canonicalId": "suno sounds v5.5",
-      "label": "Suno Sounds V5.5",
-      "kind": "audio",
-      "lifecycle": "companion",
-      "recognized": true,
-      "archetypeIds": [
-        "suno-sfx-v5.5"
-      ],
-      "family": "suno-sfx",
-      "identityGapWith": null,
-      "vendors": [
-        {
-          "key": "kie",
-          "name": "Kie.ai",
-          "authType": "bearer"
-        }
-      ],
-      "facts": {
-        "intents": [
-          "text"
-        ],
-        "modeTerms": [
-          "音效生成"
-        ],
-        "references": {},
         "resolutions": [],
         "aspectRatios": [],
         "durationSeconds": null,

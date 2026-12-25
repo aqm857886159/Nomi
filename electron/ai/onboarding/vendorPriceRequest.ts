@@ -29,7 +29,7 @@ function resolveSnapshot(vendorKey: string, snapshot?: VendorPriceSnapshot | nul
  * `layer_decomposition` / `layer_decomposition_options` 读成图层分离的开关与层数上限。
  */
 export const PRICE_QUERY_KEYS: ReadonlySet<string> = new Set([
-  'model', 'n', 'count', 'quality', 'resolution', 'duration', 'size', 'audio', 'generate_audio',
+  'model', 'n', 'count', 'quality', 'resolution', 'dynamic_range', 'duration', 'size', 'audio', 'generate_audio',
   'image_urls', 'images', 'content', 'first_frame_image', 'last_frame_image', 'image_with_roles',
   'layer_decomposition', 'layer_decomposition_options',
 ])
@@ -442,6 +442,7 @@ export function priceQueryFromFinalRequest(final: FinalPriceRequest | SnapshotOn
       size: typeof body.size === 'string' ? body.size : undefined,
       quality: typeof body.quality === 'string' ? body.quality : undefined,
       resolution: typeof resolution === 'string' ? resolution : undefined,
+      ...(typeof body.dynamic_range === 'string' ? { dynamicRange: body.dynamic_range } : {}),
       ...(assumedOptions || rendered?.roughOnlyTransform ? { assumedOptions: true } : {}),
       referenceCount, hasAudio: audio ?? undefined,
       hasVideoInput: contentMedia || [...PRICE_MEDIA_INPUT_KEYS].some(key => hasMediaValue(body[key])),

@@ -3,11 +3,12 @@ import type { ModelArchetype } from "./types";
 import { RUNWAY_GENERATE_AUDIO_CONTROL, runwayDurationControl, runwayRatioControl } from "./runwayWireFacts";
 
 // Veo 3.1（apimart 独占）视频档案。
-// 变体（官方 model 枚举 veo3.1-fast/quality/lite）：fast 默认。
-//   - lite：2026-12-25 核 https://docs.apimart.ai/en/api-reference/videos/veo3/generation.md，仅文生视频（固定 8s），
-//     由 variants[].allowedModeIds: ["t2v"] 源头门控，并在 apimart-veo31-contract 请求变换中省略
-//     generation_type / image_urls / official_fallback。
-//   - quality：独立参考图文档 URL（generation-quality.md / reference.md 等）返回 404，当前标注「未验证」并保持现状。
+// 变体（官方 model 枚举 veo3.1-fast/quality/lite，-ext 别名等价）：fast 默认。
+//   - lite：2026-12-25 核 https://docs.apimart.ai/en/api-reference/videos/veo3/generation.md 与 https://apimart.ai/model/veo-3-1，
+//     仅文生视频（固定 8s），由 variants[].allowedModeIds: ["t2v"] 源头门控，并在 apimart-veo31-contract 请求变换中省略
+//     generation_type / image_urls / official_fallback；identifierPatterns 含别名 veo3.1-lite-ext。
+//   - quality：2026-12-25 核 https://apimart.ai/model/veo-3-1（"reference images; not on veo3.1-quality"），
+//     仅允许 t2v 与 frame（首尾帧），由 variants[].allowedModeIds: ["t2v", "frame"] 源头门控。
 // APIMart Ext 固定 8s：请求省略 duration，约价和菜单从渠道固定输出读时长。
 // generation_type（C 类）：图模式分「参考图 reference」（≤3 张）与「首尾帧 frame」（image_urls[0]首[1]尾）。
 //   由模式 fixedParams 注入，不需用户选 1 项下拉（R2 极简）。
@@ -49,7 +50,9 @@ export const VEO_3_1_ARCHETYPE: ModelArchetype = {
   fixedOutputByVendor: { apimart: VEO_EXT_OUTPUT },
   sources: [
     { url: "https://docs.apimart.ai/en/api-reference/videos/veo3/generation.md", checkedAt: "2026-12-25", vendorKey: "apimart",
-      covers: "Veo 3.1 Lite: t2v only, fixed 8s, omit generation_type/image_urls/official_fallback; enable_gif (false default, mutually exclusive with 1080p/4k); nsfw_check (false default). Fast/quality ref-image doc URLs return 404 (unverified)." },
+      covers: "Veo 3.1 Lite (alias veo3.1-lite-ext): t2v only, fixed 8s, omit generation_type/image_urls/official_fallback; enable_gif (false default, mutually exclusive with 1080p/4k); nsfw_check (false default)." },
+    { url: "https://apimart.ai/model/veo-3-1", checkedAt: "2026-12-25", vendorKey: "apimart",
+      covers: "Ext variants (-ext aliases equivalent): generation_type reference excluded on veo3.1-quality; image_urls/generation_type/official_fallback excluded on veo3.1-lite; enable_gif and nsfw_check default false across Ext family." },
     { url: "https://api.apimart.ai/api/pricing/model?model=veo3.1-fast", checkedAt: "2026-12-06", vendorKey: "apimart", covers: "duration_options [8]; per-second pricing by resolution." },
   ],
   label: "Veo 3.1",
@@ -57,7 +60,7 @@ export const VEO_3_1_ARCHETYPE: ModelArchetype = {
   defaultModeId: "t2v",
   transportTaskKind: "text_to_video",
   // "veo3.1_fast" 是 Runway 的判别串（veo3.1 已在前面）。
-  identifierPatterns: ["veo-3.1", "veo3.1", "veo3.1-fast", "veo3.1-quality", "veo3.1-lite", "veo3.1_fast"],
+  identifierPatterns: ["veo-3.1", "veo3.1", "veo3.1-fast", "veo3.1-quality", "veo3.1-lite", "veo3.1-lite-ext", "veo3.1_fast"],
   modes: [
     { id: "t2v", intent: "text", vendorTerm: "文生视频", hint: "纯文字生成视频", promptRequired: true, transportTaskKind: "text_to_video", slots: [], params: PARAMS, vendorParams: { runway: RUNWAY_PARAMS } },
     {
@@ -83,9 +86,9 @@ export const VEO_3_1_ARCHETYPE: ModelArchetype = {
   // 变体：fast（默认）/ quality / lite。modelKey = 实际发请求的 model 字符串。
   variants: [
     { id: "fast", label: "快速", modelKey: "veo3.1-fast", identifierPatterns: ["veo3.1", "veo-3.1"] },
-    // quality 独立参考图文档 URL 2026-12-25 核为 404（未验证），保持原有模式集不动。
-    { id: "quality", label: "高质", modelKey: "veo3.1-quality", identifierPatterns: ["veo3.1-quality"] },
-    { id: "lite", label: "轻量", modelKey: "veo3.1-lite", identifierPatterns: ["veo3.1-lite"], allowedModeIds: ["t2v"] },
+    // 2026-12-25 核 https://apimart.ai/model/veo-3-1：generation_type=reference 不支持 veo3.1-quality（仅 t2v / frame）。
+    { id: "quality", label: "高质", modelKey: "veo3.1-quality", identifierPatterns: ["veo3.1-quality"], allowedModeIds: ["t2v", "frame"] },
+    { id: "lite", label: "轻量", modelKey: "veo3.1-lite", identifierPatterns: ["veo3.1-lite", "veo3.1-lite-ext"], allowedModeIds: ["t2v"] },
   ],
   defaultVariantId: "fast",
 };

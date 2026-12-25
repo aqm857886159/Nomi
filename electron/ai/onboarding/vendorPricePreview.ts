@@ -182,7 +182,9 @@ export function priceFromSnapshot(query: VendorPriceQuery, vendor: VendorPriceSn
     const audio = query.hasAudio === true
       ? unitRates[tier + "-audio"] ?? unitRates[tier + "-sound"] ?? (tier === "std" ? unitRates.sound : undefined)
       : undefined;
-    const rate = durationRate ?? audio ?? (sizeKey ? unitRates[sizeKey] : undefined) ?? unitRates[tier] ?? unitRates[defaultTier];
+    const dynamicRange = typeof query.dynamicRange === "string" ? query.dynamicRange.trim().toLowerCase() : "";
+    const dynamicRangeTier = dynamicRange && dynamicRange !== "sdr" ? `${tier}-${dynamicRange}` : undefined;
+    const rate = durationRate ?? audio ?? (dynamicRangeTier ? unitRates[dynamicRangeTier] : undefined) ?? (sizeKey ? unitRates[sizeKey] : undefined) ?? unitRates[tier] ?? unitRates[defaultTier];
     const price = rough(basis, rate * (perCall ? 1 : seconds) * query.count);
     return perCall && price.kind === "rough" ? { ...price, perCall } : price;
   }

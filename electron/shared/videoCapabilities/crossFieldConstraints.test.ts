@@ -70,12 +70,17 @@ describe('输入核对：槽下限、requiresAnyOf、slotEmpty（2026-11-14）',
 describe('Veo 3.1 Lite 门控与 GIF 分辨率互斥（2026-12-25）', () => {
   const t2v = VEO_3_1_ARCHETYPE.modes.find(m => m.id === 't2v')!;
   const lite = VEO_3_1_ARCHETYPE.variants!.find(v => v.id === 'lite')!;
+  const quality = VEO_3_1_ARCHETYPE.variants!.find(v => v.id === 'quality')!;
   const fast = VEO_3_1_ARCHETYPE.variants!.find(v => v.id === 'fast')!;
 
-  it('lite 仅允许 t2v，fast / quality 保持原模式集', () => {
+  it('lite 仅允许 t2v（含 veo3.1-lite-ext），quality 排除 reference，fast 保持全三模式', () => {
     expect(variantAllowsMode(lite, 't2v')).toBe(true);
     expect(variantAllowsMode(lite, 'reference')).toBe(false);
     expect(variantAllowsMode(lite, 'frame')).toBe(false);
+    expect(lite.identifierPatterns).toContain('veo3.1-lite-ext');
+    expect(variantAllowsMode(quality, 't2v')).toBe(true);
+    expect(variantAllowsMode(quality, 'frame')).toBe(true);
+    expect(variantAllowsMode(quality, 'reference')).toBe(false);
     expect(variantAllowsMode(fast, 'reference')).toBe(true);
     expect(variantAllowsMode(fast, 'frame')).toBe(true);
   });

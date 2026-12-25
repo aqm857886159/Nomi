@@ -34,6 +34,18 @@ describe("normalizeApimartModel", () => {
     expect(result).toMatchObject({ billing: "per-unit", unitRates: { "720p": 0.075, "1080p": 0.09375, "4k": 0.225 } });
     expect(result).toEqual(priceSnapshot.vendors.apimart.models[model_name]);
   });
+  it("normalizes happywan-prime with its documented 1080p default tier and 4k-hdr billing tier", () => {
+    const result = normalizeApimartModel("happywan-prime", { success: true, data: {
+      model_name: "happywan-prime", membership: { category: "video" }, billing_type: "per_second",
+      default_spec: "default", paid_price: 0.2571432,
+      billing_tiers: { "4K-HDR": 0.558823, "4K-HDR-input": 0.291176 },
+      billing_tier_paid_prices: { "4K-HDR": 0.5588232, "4K-HDR-input": 0.2911768 },
+      resolution_enabled: true,
+      resolution_paid_prices: { "480P": 0.0642856, "720P": 0.1285712, "1080P": 0.2571432, "4K": 0.4852944, "1080P-input": 0.1542856 },
+    } }, null);
+    expect(result).toEqual(priceSnapshot.vendors.apimart.models["happywan-prime"]);
+    expect(result).toMatchObject({ billing: "tiered", roughEstimate: { defaultTier: "1080p", unitRates: { "1080p": 0.2571432, "4k-hdr": 0.5588232 } } });
+  });
   it("Seedance 2.5: per-second tiers, input tier noted, image reference keeps the tier (doc-verified), 4K settled by tokens", () => {
     // 形状取自 2026-12-14 的真实响应：按秒计费 + token* 档位表 + 每秒单价（含 -input 档）。
     const detail = { success: true, data: { model_name: "seedance-2.5", membership: { category: "video" }, billing_type: "per_second",
@@ -184,7 +196,7 @@ describe("normalizeApimartModel", () => {
       "gemini-omni-1.2-flash": ["720p", 0.06],
       "gemini-omni-flash-preview": ["720p", 0.088],
       "gpt-image-2-official": ["1:1", 0.00488],
-      "happywan-prime": ["720p", 0.1285712],
+      "happywan-prime": ["1080p", 0.2571432],
       "kling-v2-6": ["std", 0.0368],
       "kling-v2-6-motion-control": ["std", 0.05712],
       "kling-v3": ["std", 0.0672],

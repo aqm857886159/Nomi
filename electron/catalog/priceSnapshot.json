@@ -64,7 +64,7 @@
         "happyhorse-1.0": {"billing":"per-unit","category":"video","unitRates":{"720p":0.13,"1080p":0.23,"edit-1080p":0.23,"edit-720p":0.13},"hasInputTier":false,"imageRefKeepsTier":false,"tokenSettledTiers":[]},
         "happyhorse-1.1": {"billing":"per-unit","category":"video","unitRates":{"720p":0.13,"1080p":0.172},"hasInputTier":false,"imageRefKeepsTier":false,"tokenSettledTiers":[]},
         "happywan": {"billing":"per-unit","category":"video","unitRates":{"480p":0.0428568,"720p":0.0857144,"1080p":0.1714288},"hasInputTier":false,"imageRefKeepsTier":false,"tokenSettledTiers":[],"unquotableFlags":["return_last_frame"]},
-        "happywan-prime": {"billing":"tiered","category":"video","roughEstimate":{"basis":"official-tier","unitRates":{"480p":0.0642856,"720p":0.1285712,"1080p":0.2571432,"4k":0.4852944,"4k-hdr":0.5588232},"defaultTier":"720p"}},
+        "happywan-prime": {"billing":"tiered","category":"video","roughEstimate":{"basis":"official-tier","unitRates":{"480p":0.0642856,"720p":0.1285712,"1080p":0.2571432,"4k":0.4852944,"4k-hdr":0.5588232},"defaultTier":"1080p"}},
         "hy-image-v3.5-preview": {"billing":"per-unit","category":"image","unitRates":{"1k":0.0192,"2k":0.0192,"4k":0.0256},"hasInputTier":false,"imageRefKeepsTier":false,"tokenSettledTiers":[]},
         "kling-3.0-turbo": {"billing":"per-unit","category":"video","unitRates":{"720p":0.1144,"1080p":0.1432},"hasInputTier":false,"imageRefKeepsTier":false,"tokenSettledTiers":[]},
         "kling-v2-6": {"billing":"tiered","category":"video","roughEstimate":{"basis":"official-tier","unitRates":{"pro":0.0625,"pro-sound":0.125,"pro-sound-voice":0.15,"std":0.0368},"defaultTier":"std"}},

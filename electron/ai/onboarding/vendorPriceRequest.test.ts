@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { applyBuiltinSeeds } from '../../catalog/seedBuiltins'
 import { classifyPriceKey, priceQueryFromFinalRequest, priceQueryFromRequest, renderFinalPriceRequest } from './vendorPriceRequest'
-import { quoteFinalRequest, quoteReferenceSpec, resolveCatalogShotPrice } from './vendorPricePreview'
+import { priceFromSnapshot, quoteFinalRequest, quoteReferenceSpec, resolveCatalogShotPrice } from './vendorPricePreview'
+import { parsePriceSnapshot } from '../../catalog/priceSnapshotShape'
+import priceSnapshotJson from '../../catalog/priceSnapshot.json'
 import type { VendorPriceRequest } from '../../shared/contracts/vendorPricePreview'
 import { sumPricesByUnit } from '../../shared/contracts/vendorPriceTotals'
 import { createGenerationNode } from '../../../src/workbench/generationCanvas/model/graphOps'
@@ -139,6 +141,22 @@ describe('image-to-video prices use the final image count and the selected input
     expect(price('happywan', fields).quote).toMatchObject({ kind: 'lower-bound' })
     // 2026-12-25 核对 APIMart 价目：happywan-prime 新增 billing_tiers（4K-HDR / 4K-HDR-input），归一为分档参考价。
     expect(price('happywan-prime', fields).quote).toMatchObject({ kind: 'rough', basis: 'official-tier' })
+  })
+
+  it('happywan-prime defaults omitted resolution to 1080p and prices dynamic_range=hdr at 4k-hdr', () => {
+    const apimartSnapshot = parsePriceSnapshot(priceSnapshotJson).vendors.apimart!
+    const quoteBody = (body: Record<string, unknown>) => {
+      const outcome = priceQueryFromFinalRequest({ vendorKey, modelId: 'happywan-prime', kind: 'video', body }, apimartSnapshot)
+      expect(outcome).toHaveProperty('query')
+      if (!('query' in outcome)) throw new Error(JSON.stringify(outcome))
+      return priceFromSnapshot(outcome.query, apimartSnapshot)
+    }
+    const omitted = quoteBody({ model: 'happywan-prime', duration: 5 })
+    expect(omitted && omitted.kind !== 'unknown' && omitted.kind !== 'local' ? omitted.usd : 0).toBeCloseTo(1.285716, 6)
+    const hdr = quoteBody({ model: 'happywan-prime', duration: 5, resolution: '4K', dynamic_range: 'hdr' })
+    expect(hdr && hdr.kind !== 'unknown' && hdr.kind !== 'local' ? hdr.usd : 0).toBeCloseTo(2.794116, 6)
+    const sdr = quoteBody({ model: 'happywan-prime', duration: 5, resolution: '4K', dynamic_range: 'sdr' })
+    expect(sdr && sdr.kind !== 'unknown' && sdr.kind !== 'local' ? sdr.usd : 0).toBeCloseTo(2.426472, 6)
   })
 
   it.each(['wan3.0-video', 'wan3.0-video-prime'])('keeps %s frame pricing formal and video references outside the budget', modelKey => {

@@ -140,10 +140,16 @@ describe("APIMart generation documents checked 2026-12-25", () => {
     expect(ref.slots.find((slot) => slot.kind === "audio_ref")?.requiresAnyOf).toEqual(["image_ref", "video_ref"]);
   });
 
-  it("gates veo3.1-lite to t2v only and omits forbidden wire keys on lite requests", () => {
+  it("gates veo3.1-lite (and veo3.1-lite-ext) to t2v only, veo3.1-quality to t2v/frame, and omits forbidden wire keys on lite requests", () => {
     const model = { modelKey: "veo3.1-fast", vendorKey: "apimart", meta: { archetypeId: "veo-3.1" } };
     const lite = resolveModelArchetype(model, { variant: { variantId: "lite", modelId: "veo3.1-lite" } })!;
     expect(lite.modes.map((m) => m.id)).toEqual(["t2v"]);
+    // 2026-12-25 回归：无显式 variantId 时别名 veo3.1-lite-ext 必须命中 Lite 而非回落 Fast。
+    const liteExt = resolveModelArchetype(model, { variant: { variantId: undefined, modelId: "veo3.1-lite-ext" } })!;
+    expect(liteExt.modes.map((m) => m.id)).toEqual(["t2v"]);
+    // 2026-12-25 核 https://apimart.ai/model/veo-3-1：quality 不支持 reference，仅 t2v / frame。
+    const quality = resolveModelArchetype(model, { variant: { variantId: undefined, modelId: "veo3.1-quality" } })!;
+    expect(quality.modes.map((m) => m.id)).toEqual(["t2v", "frame"]);
     const fast = resolveModelArchetype(model, { variant: { variantId: "fast", modelId: "veo3.1-fast" } })!;
     expect(fast.modes.map((m) => m.id)).toEqual(["t2v", "reference", "frame"]);
 

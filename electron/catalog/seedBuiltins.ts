@@ -64,7 +64,7 @@ import { MODELSCOPE_IMAGE_MODELS, MODELSCOPE_IMAGE_QUERY, MODELSCOPE_IMAGE_STATU
 import { MODELSCOPE_TEXT_MODELS } from "./modelscopeTexts";
 import { VOLCENGINE_VENDOR_SEED, VOLCENGINE_SPEECH_VENDOR_SEED } from "./volcengineVendor";
 import { BUILTIN_VENDOR_SEEDS, builtinVendorSeed, type VendorSeed } from "./builtinVendorSeeds";
-import { pruneRetiredBuiltins, restoreBuiltinOwnedFields, wholeVendorDeletions } from "./builtinOwnedFields";
+import { pruneRetiredBuiltins, purgeDiscontinuedBuiltins, restoreBuiltinOwnedFields, wholeVendorDeletions } from "./builtinOwnedFields";
 import { RETIRED_MODELS } from "../shared/modelRetirement";
 import { DREAMINA_VENDOR_SEED } from "./dreaminaVendor";
 import { DREAMINA_CURATED_MODELS, DREAMINA_CURATED_MAPPINGS } from "./dreaminaVideos";
@@ -489,6 +489,7 @@ export function applyBuiltinSeeds(
 
   // 下架表里的行与路由摘掉（对老装机同样生效：种子不碰 enabled，那是用户数据；只有走 prune 才摘得掉已落盘的行）。
   if (pruneRetiredBuiltins(models, mappings, RETIRED_MODELS)) changed = true;
+  if (purgeDiscontinuedBuiltins(models, mappings)) changed = true;
   // Explicit one-time migration: keep user configuration, including manual re-enabling afterwards.
   // 2026-09-21：这里原来连 `enabled: false` 一起写——和上面那行「种子不碰 enabled（那是用户数据）」
   // 自相矛盾，也和后台对账是同一个毛病：把「供应商不再列出」当成「替用户停用」。现在只落旁注，
