@@ -154,6 +154,57 @@ describe('project-scoped media Agent tools', () => {
     session.dispose()
   })
 
+  it('matches canvas node titles in search_media and resolves exact canvas version IDs within the open project', async () => {
+    const session = createProjectSessionTestHarness()
+    await session.open('project-1')
+    const deps = runtime()
+    const ownedVideo: DesktopAssetDto = {
+      ...videoAsset, id: 'asset-owned', name: 'raw-take-01.mp4',
+      data: { mediaType: 'video', contentType: 'video/mp4', ownerNodeId: 'node-d', url: 'nomi-local://project-1/assets/take-01.mp4' },
+    }
+    const oldVersionVideo: DesktopAssetDto = {
+      ...videoAsset, id: 'asset-old-take', name: 'raw-take-00.mp4',
+      data: { mediaType: 'video', contentType: 'video/mp4', ownerNodeId: 'node-d', url: 'nomi-local://project-1/assets/take-00.mp4' },
+    }
+    const linkedByRef: DesktopAssetDto = {
+      ...audioAsset, id: 'asset-ref', name: 'generated-sfx.wav',
+      data: { mediaType: 'audio', contentType: 'audio/wav', url: 'nomi-local://project-1/assets/sfx.wav' },
+    }
+    const otherProjectOwned: DesktopAssetDto = {
+      ...videoAsset, id: 'asset-p2-owned', projectId: 'project-2', name: 'raw-other.mp4',
+      data: { mediaType: 'video', contentType: 'video/mp4', ownerNodeId: 'node-d', url: 'nomi-local://project-2/assets/other.mp4' },
+    }
+    deps.listProjectAssets = vi.fn(async () => [oldVersionVideo, ownedVideo, linkedByRef, otherProjectOwned])
+    useGenerationCanvasStore.setState({ nodes: [
+      {
+        id: 'node-d', kind: 'video', title: '雨夜开场', position: { x: 0, y: 0 },
+        result: { id: 'node-d-r2', type: 'video', url: 'nomi-local://project-1/assets/take-01.mp4', createdAt: 2 },
+        history: [{ id: 'node-d-r1', type: 'video', url: 'nomi-local://project-1/assets/take-00.mp4', createdAt: 1 }],
+      },
+      {
+        id: 'node-s', kind: 'audio', title: '雨夜旁白', position: { x: 1, y: 0 },
+        result: { id: 'node-s-r1', type: 'audio', assetId: 'asset-ref', createdAt: 1 },
+      },
+    ] })
+    try {
+      const byTitle = await applyMediaToolCall('search_media', { projectId: 'project-1', query: '雨夜开场' }, deps) as { media: { id: string }[] }
+      expect(byTitle.media.map(({ id }) => id).sort()).toEqual(['asset-old-take', 'asset-owned'])
+      const byRefTitle = await applyMediaToolCall('search_media', { projectId: 'project-1', query: '雨夜旁白', kinds: ['audio'] }, deps) as { media: { id: string }[] }
+      expect(byRefTitle.media.map(({ id }) => id)).toEqual(['asset-ref'])
+      const otherKind = await applyMediaToolCall('search_media', { projectId: 'project-1', query: '雨夜旁白', kinds: ['video'] }, deps) as { total: number }
+      expect(otherKind.total).toBe(0)
+      const otherProject = await applyMediaToolCall('search_media', { projectId: 'project-2', query: '雨夜开场' }, deps) as { total: number }
+      expect(otherProject.total).toBe(0)
+      await expect(applyMediaToolCall('get_media', { projectId: 'project-1', assetId: 'node-d-r1' }, deps))
+        .resolves.toMatchObject({ media: { id: 'asset-old-take' } })
+      await expect(applyMediaToolCall('get_media', { projectId: 'project-1', assetId: 'node-d:node-d-r2' }, deps))
+        .resolves.toMatchObject({ media: { id: 'asset-owned' } })
+    } finally {
+      useGenerationCanvasStore.setState({ nodes: [] })
+      session.dispose()
+    }
+  })
+
   // 2026-09-06 根因回归：素材库按 projectId 寻址，跟 GUI 打开哪个项目无关。只认显式 projectId
   // （lease 或动作起点签发的项目）——旧代码只读 GUI，外部宿主查不到自己刚建的项目的素材。
   it('addresses the media library by the verified lease project, not by what the GUI has open', async () => {

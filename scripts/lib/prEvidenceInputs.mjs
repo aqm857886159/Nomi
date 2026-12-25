@@ -14,7 +14,8 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { loadManifests } from '../check-board-parity.mjs'
-import { BOARD_ASSET_PATH, ciApprovals, collectArtboardBlobs, pushApprovals, SUPPRESSIONS_FILE } from './coordApprovals.mjs'
+import { readTreeSnapshot } from './walkthroughBaselineGuard.mjs'
+import { BOARD_ASSET_PATH, BOARD_TEXT_ASSET, ciApprovals, collectArtboardBlobs, pushApprovals, SUPPRESSIONS_FILE } from './coordApprovals.mjs'
 
 const defaultRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 
@@ -146,19 +147,21 @@ export function suppressionsAt({ git, sha }) {
 export function boardsAtHead({ git, sha }) {
   const tmp = fs.mkdtempSync(path.join(process.env.TEMP || os.tmpdir(), 'pr-boards-'))
   try {
-    const entries = String(git(['ls-tree', '-r', '-z', sha, 'docs/design/boards/'])).split(String.fromCharCode(0)).filter(Boolean)
+    // 固定到同一棵树。文件清单保留全部资源的对象号，文本由现有批量读口按字节取，图片不解包。
+    const gitDir = String(git(['rev-parse', '--absolute-git-dir'])).replace(/\r?\n$/, '')
+    const { entries, texts } = readTreeSnapshot(gitDir, sha, ['docs/design/boards/'], BOARD_TEXT_ASSET)
+    const textOf = (name) => {
+      if (!texts.has(name)) throw new Error(`取不到拍板文件：${name}`)
+      return texts.get(name)
+    }
     const assets = new Map()
     const artboardDirs = new Set()
     const boards = []
-    for (const entry of entries) {
-      const tab = entry.indexOf('\t')
-      if (tab < 0) continue
-      const oid = entry.slice(0, tab).trim().split(/\s+/)[2]
-      const name = entry.slice(tab + 1)
+    for (const [name, oid] of entries) {
       if (/^docs\/design\/boards\/[^/]+\/[^/]+\.board\.json$/.test(name)) {
         const target = path.join(tmp, name)
         fs.mkdirSync(path.dirname(target), { recursive: true })
-        fs.writeFileSync(target, git(['show', `${sha}:${name}`]))
+        fs.writeFileSync(target, textOf(name))
         const dirRel = path.posix.dirname(name)
         const boardName = path.posix.basename(name, '.board.json')
         boards.push({ dirRel, boardName })
@@ -171,7 +174,6 @@ export function boardsAtHead({ git, sha }) {
       }
     }
     const manifests = loadManifests(path.join(tmp, 'docs/design/boards/2026-10-08'))
-    const texts = new Map()
     for (const { dirRel, boardName } of boards) {
       const manifest = manifests[boardName]
       if (!manifest || manifest.ambiguous) continue
@@ -182,11 +184,7 @@ export function boardsAtHead({ git, sha }) {
       })
       const repoPath = (file) => file.startsWith('docs/design/boards/') ? file : `${dirRel}/${file}`
       const blobs = { get: (file) => assets.get(repoPath(file)) }
-      const readText = (file) => {
-        const oid = blobs.get(file)
-        if (!texts.has(oid)) texts.set(oid, String(git(['show', `${sha}:${repoPath(file)}`])))
-        return texts.get(oid)
-      }
+      const readText = (file) => textOf(repoPath(file))
       const artboardBlobs = collectArtboardBlobs({ boardName, manifest, dirRel, blobs, readText })
       if (Object.keys(artboardBlobs).length) manifest.__artboardBlobs = artboardBlobs
     }
