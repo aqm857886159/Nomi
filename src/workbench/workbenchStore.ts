@@ -254,17 +254,25 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
   categories: cloneBuiltinCategories(),
   categoryViewports: {},
   setActiveCategoryId: (id) => {
-    if (typeof id !== 'string' || !id.trim()) return
-    set({ activeCategoryId: id })
+    if (typeof id !== 'string') return
+    const trimmed = id.trim()
+    if (!trimmed) return
+    set((state) => (state.categories.some((c) => c.id === trimmed) ? { activeCategoryId: trimmed } : state))
   },
   setCategories: (categories) => {
-    set({ categories: normalizeCategories(categories) })
+    const next = normalizeCategories(categories)
+    set((state) => ({
+      categories: next,
+      activeCategoryId: next.some((c) => c.id === state.activeCategoryId)
+        ? state.activeCategoryId
+        : DEFAULT_CATEGORY_ID,
+    }))
   },
   addCategory: (name) => {
     const current = get().categories
     const id = createCustomCategoryId(current.map((c) => c.id))
     const order = current.reduce((max, c) => Math.max(max, c.order), 0) + 1
-    const category = createCustomCategory({ id, name: (name || '').trim() || '新分组', order })
+    const category = createCustomCategory({ id, name: (name || '').trim(), order })
     set((state) => ({
       categories: [...state.categories, category],
       persistRevision: state.persistRevision + 1,
