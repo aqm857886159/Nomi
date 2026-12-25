@@ -20,6 +20,13 @@
 
 ## ★0 先查别人
 
+- Vercel AI SDK：模型号写成「供应商:型号」，先拆出供应商去找，找不到就报「没有这家」，家里没有这个型号就报「没有这个型号」，不去别家找同名的。https://github.com/vercel/ai/blob/main/packages/ai/src/registry/provider-registry.ts
+- OpenCode：到处都写「供应商/型号」，同一个型号经不同供应商是两个不同的选择。https://opencode.ai/docs/models/
+- OpenRouter：换备用供应商是一个写在请求里的开关，关掉以后指定的那几家不行就直接失败。它默认开着，因为它卖的就是转发；我们的创作者是自己挑了哪家付钱，所以默认不换。https://openrouter.ai/docs/guides/routing/provider-selection
+
+出口：https://openrouter.ai/docs/guides/routing/provider-selection · 指定的那家不行就报失败，由人改选 · 确认了我们停下说清、让创作者自己换，不替他换
+
+
 A/B 分流：B 单源演进（根因明确，唯一主人是 `buildPlannedNodeMeta` 与目录解析），不引外部库，不免「出口」。
 出口：本仓现成的 `resolveUnavailableModelChip`（下架模型那套「用不了」胶囊）· 保留原名、置灰、让人自己换 · 确认：停用 / 删除走同一套样子，不新增界面。
 
