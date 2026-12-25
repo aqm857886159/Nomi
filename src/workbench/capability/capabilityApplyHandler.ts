@@ -667,7 +667,15 @@ export async function handleCapabilityApply(op: string, payload: unknown): Promi
         : []
       const result = await arrangeStoryboardToTimeline(shotNodeIds.length ? { nodeIds: shotNodeIds } : {})
       if (result.scopeError) throw new Error(result.scopeError)
-      if (!result.ok && result.total === 0) throw new Error('No shots are available to arrange on the timeline.')
+      if (!result.ok) {
+        if (result.total === 0) throw new Error('No shots are available to arrange on the timeline.')
+        const detail = 'error' in result.outcome && result.outcome.error
+          ? result.outcome.error
+          : 'reason' in result.outcome && result.outcome.reason
+            ? result.outcome.reason
+            : result.outcome.status
+        throw new Error(`Failed to arrange shots on the timeline: ${detail}`)
+      }
       return {
         arranged: result.sent.length,
         total: result.total,
