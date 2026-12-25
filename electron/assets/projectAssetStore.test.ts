@@ -118,6 +118,7 @@ describe("#165 video completeness", () => {
       };
       derive("av.mp4", ["-f", "lavfi", "-i", "sine=duration=5", "-c:v", "copy", "-c:a", "aac", "-b:a", "112k", "-movflags", "faststart"], "audio");
       derive("fragments.mp4", ["-c", "copy", "-movflags", "empty_moov+default_base_moof", "-frag_duration", "2000000"], "video");
+      derive("indexed.mp4", ["-c", "copy", "-movflags", "dash+skip_trailer", "-frag_duration", "2000000"], "video");
       derive("shot.mkv", ["-c", "copy"]);
       derive("shot.webm", ["-an", "-vf", "scale=160:90", "-c:v", "libvpx", "-threads", "1", "-deadline", "realtime"]);
     });
@@ -129,6 +130,27 @@ describe("#165 video completeness", () => {
       expect(stagingLeftovers()).toEqual([]);
       const complete = await generated.writeGeneratedAsset(bytes) as Receipt;
       expect(fs.readFileSync(complete.data.absolutePath).equals(bytes)).toBe(true);
+    });
+
+    it.each([
+      ["indexed.mp4", 120], ["fragments.mp4", 149],
+    ] as const)("#165 rejects %s cut at %i/150 packets even when every top-level box fits", async (name, count) => {
+      const { bytes, cut } = fixtures.get(name)!;
+      const complete = Buffer.from(bytes);
+      const sidx = complete.lastIndexOf("sidx") - 4;
+      const mdat = complete.lastIndexOf("mdat") - 4;
+      const end = name === "indexed.mp4" ? sidx + complete.readUInt32BE(sidx) : cut;
+      if (name === "fragments.mp4") complete.writeUInt32BE(0, mdat);
+      const truncated = complete.subarray(0, end);
+      fs.writeFileSync(source, truncated);
+      const probe = spawnSync(resolveFfprobePath(), ["-v", "error", "-count_packets", "-show_entries",
+        "stream=nb_read_packets", "-of", "json", source], { encoding: "utf8", timeout: 10_000 });
+      expect(Number(JSON.parse(probe.stdout).streams[0].nb_read_packets)).toBe(count);
+      await expect(generated.writeGeneratedAsset(truncated)).rejects.toMatchObject({ reason: "incomplete_video" });
+      expect(listProjectAssets({ projectId: "project-1" }).items).toEqual([]);
+      expect(stagingLeftovers()).toEqual([]);
+      const stored = await generated.writeGeneratedAsset(complete) as Receipt;
+      expect(fs.readFileSync(stored.data.absolutePath).equals(complete)).toBe(true);
     });
 
     it("rejects a corrupt final AAC packet even with the entire declared payload present", async () => {

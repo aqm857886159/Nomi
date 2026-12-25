@@ -20,9 +20,9 @@ export function isContentAddressedUpload(meta: unknown): boolean {
   return isJsonRecord(meta) && ['upload', 'imported', 'local'].includes(String(meta.kind || '').toLowerCase())
 }
 
-export async function contentHashForFile(filePath: string): Promise<string> {
+export async function contentHashForFile(filePath: string, signal?: AbortSignal): Promise<string> {
   const hash = crypto.createHash('sha256')
-  for await (const chunk of fs.createReadStream(filePath)) hash.update(chunk as Buffer)
+  for await (const chunk of fs.createReadStream(filePath, { signal })) hash.update(chunk as Buffer)
   return hash.digest('hex')
 }
 
@@ -39,10 +39,16 @@ export function storedAssetRecord(projectId: string, absolutePath: string, fileN
   }
 }
 
-// Publication is synchronous after native copying/hashing finishes. Byte and native callers
-// therefore cannot observe an incomplete file or choose separate identities in the main process.
-function publish(context: AssetWriteContext, fileName: string, contentType: string, meta: JsonRecord, hash: string, write: (target: string) => void) {
-  context.assertCurrent()
+type PreparedUpload = {
+  fileName: string
+  contentType: string
+  hash: string
+  size: number
+  write: (target: string) => void
+}
+
+// Called only in the synchronous commit section, after authorization and all reuse lookups.
+function publish(context: AssetWriteContext, { fileName, contentType, hash, write }: PreparedUpload, meta: JsonRecord) {
   const { projectId, root: projectDir } = context
   const directory = path.join(projectDir, 'assets', 'imported', 'sha256', hash)
   fs.mkdirSync(directory, { recursive: true })
@@ -59,9 +65,7 @@ function publish(context: AssetWriteContext, fileName: string, contentType: stri
     fs.rmSync(`${target}.meta`, { force: true })
     throw error
   }
-  broadcastAssetsUpdated(projectId)
   return storedAssetRecord(projectId, target, path.basename(target), contentType, storedMeta, hash, context)
-
 }
 
 async function findStoredUpload(context: AssetWriteContext, size: number, hash: string, incoming: JsonRecord) {
@@ -106,11 +110,11 @@ async function findStoredUpload(context: AssetWriteContext, size: number, hash: 
   return walk(path.join(projectDir, 'assets', 'imported'))
 }
 
-async function reuseStoredUpload(context: AssetWriteContext, size: number, hash: string, contentType: string, incoming: JsonRecord) {
+async function reuseStoredUpload(context: AssetWriteContext, { size, hash, contentType }: PreparedUpload, incoming: JsonRecord) {
   const found = await findStoredUpload(context, size, hash, incoming)
   if (!found) return null
   const meta: unknown = JSON.parse(await fs.promises.readFile(`${found}.meta`, 'utf8'))
-  if (!isJsonRecord(meta) || !isContentAddressedUpload(meta)) return null
+  if (!isJsonRecord(meta) || !isContentAddressedUpload(meta) || meta.originalRelativePath !== incoming.originalRelativePath) return null
   const decision = reconcileReuse(meta, incoming)
   if (!decision.reuse) return null
   context.assertCurrent()
@@ -135,15 +139,42 @@ async function fillSource(absolutePath: string, meta: JsonRecord, sourceEvidence
 
 type StoredAsset = ReturnType<typeof storedAssetRecord>
 const pendingUploads = new Map<string, Promise<StoredAsset>>()
-async function withUploadIdentity(context: AssetWriteContext, hash: string, persist: () => Promise<StoredAsset>) {
-  const key = `${context.root}:${context.binding.immutableProjectUuid}:${context.binding.projectGeneration}:${hash}`
-  const pending = pendingUploads.get(key)
-  // Serialize publication, never share a previous caller's authorization/result.
-  const result = (pending ? pending.catch(() => undefined) : Promise.resolve()).then(() => {
+// Reserve both identities together. Two imports sharing either hash cannot interleave their
+// reuse checks and publication, even when they arrive in opposite order.
+function commitUpload(context: AssetWriteContext, original: PreparedUpload, meta: JsonRecord, playback?: PreparedUpload & { reason: string }) {
+  const keys = (playback ? [original, playback] : [original]).map(({ hash }) =>
+    `${context.root}:${context.binding.immutableProjectUuid}:${context.binding.projectGeneration}:${hash}`)
+  const result = Promise.allSettled(keys.map(key => pendingUploads.get(key))).then(async () => {
     context.assertCurrent()
-    return persist()
-  }).finally(() => { if (pendingUploads.get(key) === result) pendingUploads.delete(key) })
-  pendingUploads.set(key, result)
+    const existing = await reuseStoredUpload(context, original, meta)
+    const playbackMeta = (source: StoredAsset) => ({
+      ...meta, playbackNormalizedFrom: playback?.reason, originalRelativePath: source.data.relativePath,
+    })
+    // A playback copy can only be reused with the same already stored original.
+    const reused = playback && existing ? await reuseStoredUpload(context, playback, playbackMeta(existing)) : null
+    context.assertCurrent()
+    context.signal?.throwIfAborted()
+    if (reused) return reused
+    if (!playback && existing) return existing
+
+    // No await or notification between the two links. Roll back only this import's own original.
+    const source = existing ?? publish(context, original, meta)
+    let receipt = source
+    try {
+      if (playback) receipt = publish(context, playback, playbackMeta(source))
+    } catch (error) {
+      if (!existing) {
+        retryOnSharingViolation(() => fs.unlinkSync(source.data.absolutePath))
+        retryOnSharingViolation(() => fs.unlinkSync(`${source.data.absolutePath}.meta`))
+      }
+      throw error
+    }
+    broadcastAssetsUpdated(context.projectId)
+    return receipt
+  }).finally(() => {
+    for (const key of keys) if (pendingUploads.get(key) === result) pendingUploads.delete(key)
+  })
+  for (const key of keys) pendingUploads.set(key, result)
   return result
 }
 
@@ -165,24 +196,24 @@ export async function persistUploadBytes(projectId: string, bytes: Buffer, fileN
   context.assertCurrent()
   if (videoImport) return importVideo(context, bytes, fileName, contentType, meta, videoImport)
   const hash = crypto.createHash('sha256').update(bytes).digest('hex')
-  const stored = await withUploadIdentity(context, hash, async () => {
-    const legacy = await reuseStoredUpload(context, bytes.byteLength, hash, contentType, meta)
-    return legacy ?? publish(context, fileName, contentType, meta, hash, target => fs.writeFileSync(target, bytes, { flag: 'wx' }))
-  })
+  const stored = await commitUpload(context, {
+    fileName, contentType, hash, size: bytes.byteLength,
+    write: target => fs.writeFileSync(target, bytes, { flag: 'wx' }),
+  }, meta)
   return uploadReceipt(stored, context)
 }
 
-async function commitSnapshot(context: AssetWriteContext, snapshot: string, fileName: string, contentType: string, meta: JsonRecord) {
-  const hash = await contentHashForFile(snapshot)
-  const stat = await fs.promises.stat(snapshot)
-  return withUploadIdentity(context, hash, async () => {
-    const legacy = await reuseStoredUpload(context, stat.size, hash, contentType, meta)
-    return legacy ?? publish(context, fileName, contentType, meta, hash, target => {
+async function prepareSnapshot(snapshot: string, fileName: string, contentType: string, signal?: AbortSignal): Promise<PreparedUpload> {
+  const hash = await contentHashForFile(snapshot, signal)
+  const { size } = await fs.promises.stat(snapshot)
+  return {
+    hash, size, fileName, contentType,
+    write(target) {
       retryOnSharingViolation(() => fs.linkSync(snapshot, target))
       // 立刻摘掉暂存名，以免延迟改变 ctime 让并发的同内容导入认不出这份。
       try { fs.unlinkSync(snapshot) } catch { /* 交给暂存目录清理 */ }
-    })
-  })
+    },
+  }
 }
 
 /** 原件只复制一次。校验、转换和最终发布用同一份私有快照，撤销时不发布半成品。 */
@@ -215,18 +246,12 @@ async function importVideo(
         }
       }
       scoped.assertCurrent()
-      const stored = await commitSnapshot(scoped, snapshot, fileName, contentType, meta)
-      let receipt = stored
-      if (playback) {
-        try {
-          receipt = await commitSnapshot(scoped, playback.outputPath, playableMp4FileName(fileName), 'video/mp4', {
-            ...meta, playbackNormalizedFrom: playback.reason, originalRelativePath: stored.data.relativePath,
-          })
-        } catch (error) {
-          scoped.assertCurrent()
-          logWarn('assets', 'video-playback-copy-failed', undefined, error)
-        }
-      }
+      const sourceUpload = await prepareSnapshot(snapshot, fileName, contentType, signal)
+      const derivative = playback ? {
+        ...await prepareSnapshot(playback.outputPath, playableMp4FileName(fileName), 'video/mp4', signal),
+        reason: playback.reason,
+      } : undefined
+      const receipt = await commitUpload(scoped, sourceUpload, meta, derivative)
       return await uploadReceipt(receipt, scoped, original)
     } catch (error) {
       if (signal.aborted) throw new BoundedProcessError('cancelled')
@@ -253,7 +278,7 @@ export async function persistUploadFile(
   const snapshot = path.join(staging, 'content')
   try {
     await copyFileWithProgress(source, snapshot, onCopyProgress)
-    const stored = await commitSnapshot(context, snapshot, fileName, contentType, meta)
+    const stored = await commitUpload(context, await prepareSnapshot(snapshot, fileName, contentType, context.signal), meta)
     return await uploadReceipt(stored, context)
   } finally {
     await removeScratchAfterUse(staging)

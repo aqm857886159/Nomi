@@ -195,33 +195,130 @@ function incomplete(message: string): DecodeFailure {
   return { verdict: "undecodable", reason: "incomplete_video", message };
 }
 
+type MediaBox = { type: string; start: number; data: number; end: number };
+class InvalidMediaExtent extends Error {}
+
 /**
- * 分片 MP4 常没有 nb_frames，末包短一个字节也可能仍计一包。按顶层 box 的边界 seek，
- * 核对每段 mdat 声明的末端。size=1 使用 64 位长度，size=0 表示一直到 EOF。
+ * 分片通常没有 nb_frames。按 MOV 索引寻址，跳过媒体负载，只分块读大小表。
+ * 即使 mdat 的 size=0（延伸至 EOF），sidx 和 trun 对后续字节的承诺仍须兑现。
  */
 async function missingMediaData(inputPath: string, signal: AbortSignal): Promise<DecodeFailure | null> {
   const file = await open(inputPath, "r");
   try {
     const { size } = await file.stat();
-    const header = Buffer.alloc(16);
-    let fragmentPending = false;
-    for (let offset = 0; offset + 8 <= size;) {
+    const defaults = new Map<number, number>();
+    const read = async (start: number, length: number, limit: number) => {
       signal.throwIfAborted();
-      const { bytesRead } = await file.read(header, 0, header.length, offset);
-      if (bytesRead < 8) return incomplete("Short box header");
-      const type = header.toString("latin1", 4, 8);
-      const length = header.readUInt32BE(0);
-      if (length === 1 && bytesRead < 16) return incomplete("Short extended box header");
-      const extent = length === 1 ? Number(header.readBigUInt64BE(8)) : length || size - offset;
-      if (extent < (length === 1 ? 16 : 8)) return incomplete("Invalid box size");
-      if (type === "moof") fragmentPending = true;
-      if (type === "mdat") {
-        if (extent > size - offset) return incomplete(`mdat at ${offset} extends beyond EOF`);
-        fragmentPending = false;
+      if (length > limit - start) throw new InvalidMediaExtent("Short MP4 index");
+      const buffer = Buffer.allocUnsafe(length);
+      const { bytesRead } = await file.read(buffer, 0, length, start);
+      if (bytesRead !== length) throw new InvalidMediaExtent("Short MP4 read");
+      return buffer;
+    };
+
+    async function* boxes(start: number, limit: number): AsyncGenerator<MediaBox> {
+      while (start + 8 <= limit) {
+        const header = await read(start, 8, limit);
+        const type = header.toString("latin1", 4, 8);
+        const length = header.readUInt32BE(0);
+        const data = start + (length === 1 ? 16 : 8);
+        const extent = length === 1 ? Number((await read(start + 8, 8, limit)).readBigUInt64BE()) : length || size - start;
+        const end = start + extent;
+        if (end < data || end > limit) throw new InvalidMediaExtent(`${type} at ${start} exceeds its bounds`);
+        yield { type, start, data, end };
+        start = end;
       }
-      offset += extent;
+    }
+
+    // sidx 和 trun 都是固定步长的表。单次至多读 4096 行，不按不可信的样本数分配内存。
+    const sumSizes = async (box: MediaBox, start: number, count: number, stride: number, field: number, mask: number) => {
+      if (start + count * stride > box.end) throw new InvalidMediaExtent(`Short ${box.type} table`);
+      let total = 0;
+      const rowsPerRead = 4096;
+      for (let row = 0; row < count; row += rowsPerRead) {
+        const chunk = await read(start + row * stride, Math.min(rowsPerRead, count - row) * stride, box.end);
+        for (let i = field; i < chunk.length; i += stride) total += (chunk.readUInt32BE(i) & mask) >>> 0;
+      }
+      return total;
+    };
+
+    const checkIndex = async (box: MediaBox) => {
+      const version = (await read(box.data, 1, box.end))[0];
+      if (version !== 0 && version !== 1) throw new InvalidMediaExtent("Unsupported sidx version");
+      const header = await read(box.data, version === 0 ? 24 : 32, box.end);
+      const offset = version === 0 ? header.readUInt32BE(16) : Number(header.readBigUInt64BE(20));
+      const count = header.readUInt16BE(header.length - 2);
+      // reference_type 占最高位。媒体段与下级索引都占用 referenced_size 个字节。
+      const length = await sumSizes(box, box.data + header.length, count, 12, 0, 0x7fffffff);
+      if (box.end + offset + length > size) throw new InvalidMediaExtent("sidx references bytes beyond EOF");
+    };
+
+    const checkFragment = async (moof: MediaBox) => {
+      let implicitBase = moof.start;
+      for await (const traf of boxes(moof.data, moof.end)) {
+        if (traf.type !== "traf") continue;
+        let base: number | undefined;
+        let sampleSize = 0;
+        let runEnd = implicitBase;
+        for await (const box of boxes(traf.data, traf.end)) {
+          if (box.type !== "tfhd" && box.type !== "trun") continue;
+          const header = await read(box.data, 8, box.end);
+          const flags = header.readUIntBE(1, 3);
+          let cursor = box.data + 8;
+          if (box.type === "tfhd") {
+            const trackId = header.readUInt32BE(4);
+            // 显式基址优先，其次 default-base-is-moof，否则接上一个 traf 的数据末端。
+            base = flags & 0x020000 ? moof.start : implicitBase;
+            if (flags & 1) {
+              base = Number((await read(cursor, 8, box.end)).readBigUInt64BE());
+              cursor += 8;
+            }
+            if (flags & 2) cursor += 4; // sample_description_index
+            if (flags & 8) cursor += 4; // default_sample_duration
+            sampleSize = flags & 0x10 ? (await read(cursor, 4, box.end)).readUInt32BE() : defaults.get(trackId) ?? 0;
+            runEnd = base;
+            continue;
+          }
+          if (base === undefined) throw new InvalidMediaExtent("trun without tfhd");
+          const count = header.readUInt32BE(4);
+          if (flags & 1) {
+            runEnd = base + (await read(cursor, 4, box.end)).readInt32BE();
+            cursor += 4;
+          }
+          if (flags & 4) cursor += 4; // first_sample_flags
+          // 每个样本依次可有 duration、size、flags、composition_time_offset，各占 4 字节。
+          const sizeOffset = flags & 0x100 ? 4 : 0;
+          const hasSize = (flags & 0x200) !== 0;
+          const stride = sizeOffset + (hasSize ? 4 : 0) + (flags & 0x400 ? 4 : 0) + (flags & 0x800 ? 4 : 0);
+          if (runEnd < 0 || cursor + count * stride > box.end) throw new InvalidMediaExtent("Invalid trun range");
+          runEnd += hasSize ? await sumSizes(box, cursor, count, stride, sizeOffset, 0xffffffff) : count * sampleSize;
+          if (runEnd > size) throw new InvalidMediaExtent("trun references samples beyond EOF");
+        }
+        implicitBase = runEnd;
+      }
+    };
+
+    let fragmentPending = false;
+    for await (const box of boxes(0, size)) {
+      if (box.type === "moov") {
+        for await (const mvex of boxes(box.data, box.end)) {
+          if (mvex.type !== "mvex") continue;
+          for await (const trex of boxes(mvex.data, mvex.end)) {
+            if (trex.type !== "trex") continue;
+            const header = await read(trex.data, 20, trex.end);
+            defaults.set(header.readUInt32BE(4), header.readUInt32BE(16));
+          }
+        }
+      } else if (box.type === "sidx") await checkIndex(box);
+      else if (box.type === "moof") {
+        await checkFragment(box);
+        fragmentPending = true;
+      } else if (box.type === "mdat") fragmentPending = false;
     }
     return fragmentPending ? incomplete("Missing fragment media data") : null;
+  } catch (error) {
+    if (error instanceof InvalidMediaExtent) return incomplete(error.message);
+    throw error;
   } finally {
     await file.close();
   }

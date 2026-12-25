@@ -22,6 +22,7 @@ const {
   interpretDecodeRun,
   runDecoder,
   verifyGeneratedMediaDecodes,
+  videoSampleFailure,
 } = await import("./generatedMediaDecode");
 
 const work = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-decode-verdict-"));
@@ -291,6 +292,41 @@ describe("review #165 — evidence and process bounds", () => {
     const openEnded = Buffer.alloc(8);
     openEnded.write("mdat", 4);
     expect((await inspect(Buffer.concat([openEnded, header]))).verdict).toBe("decodable");
+  });
+
+  // Isolate the index from codec behavior. The real fragmented fixtures exercise the decoder separately.
+  const words = (...values: number[]) => {
+    const buffer = Buffer.alloc(values.length * 4);
+    values.forEach((value, i) => buffer.writeUInt32BE(value >>> 0, i * 4));
+    return buffer;
+  };
+  const box = (name: string, ...parts: Buffer[]) => {
+    const body = Buffer.concat(parts);
+    return Buffer.concat([words(8 + body.length), Buffer.from(name), body]);
+  };
+  const checkIndex = (bytes: Buffer) => videoSampleFailure({ kind: "video", ...stage(bytes), contentType: "video/mp4" },
+    async () => ({ ...success, stdout: JSON.stringify({ streams: [{ codec_type: "video" }] }) }));
+
+  it.each(["trex", "tfhd", "trun"])("honors %s sample sizes, signed data offset and implicit second run", async source => {
+    const defaults = box("moov", box("mvex", box("trex", words(0, 7, 1, 1, source === "trex" ? 3 : 9, 0))));
+    const fragment = (base: number) => {
+      const tfhd = box("tfhd", source === "trex" ? words(1, 7, 0, base) : words(0x1b, 7, 0, base, 1, 1, source === "tfhd" ? 3 : 8));
+      const run = (first: boolean) => box("trun", words((first ? 5 : 0) | (source === "trun" ? 0xf00 : 0), 1,
+        ...(first ? [-1, 0] : []), ...(source === "trun" ? [1, 3, 0, 0] : [])));
+      return box("moof", box("traf", tfhd, run(true), run(false)));
+    };
+    const header = Buffer.concat([words(0), Buffer.from("mdat")]);
+    const bytes = Buffer.concat([defaults, fragment(defaults.length + fragment(0).length + header.length + 1), header, Buffer.alloc(6)]);
+    expect(await checkIndex(bytes)).toBeNull();
+    expect(await checkIndex(bytes.subarray(0, -1))).toMatchObject({ reason: "incomplete_video", message: expect.stringContaining("trun") });
+  });
+
+  it.each([0, 1])("honors sidx v%i first_offset and all reference sizes", async version => {
+    const reference = box("free", words(1));
+    const index = box("sidx", words(version << 24, 7, 1, ...(version ? [0, 0, 0] : [0]), reference.length, 2,
+      reference.length, 1, 0, 0x80000000 | reference.length, 1, 0));
+    expect(await checkIndex(Buffer.concat([index, reference, reference, reference]))).toBeNull();
+    expect(await checkIndex(Buffer.concat([index, reference, reference]))).toMatchObject({ reason: "incomplete_video", message: expect.stringContaining("sidx") });
   });
 
   it("allows genuinely advancing FFmpeg progress past the stall interval", async () => {

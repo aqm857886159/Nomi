@@ -50,8 +50,9 @@ export function createAssetImportProgressReporter(input: {
   let lastRatio = 0;
   // 阶段词表的唯一 owner 是事件契约（`AssetLocalizationEvent["phase"]`）——
   // 在这里抄一份同样的联合，就是等着两边哪天不一样。
-  let phase: NonNullable<AssetLocalizationEvent["phase"]> = "preparing";
-  const send = (ratio: number, previewUrl?: string) => {
+  type Phase = NonNullable<AssetLocalizationEvent["phase"]>;
+  let phase: Phase = "copying";
+  const send = (ratio: number, previewUrl?: string, eventPhase: Phase = phase) => {
     lastSentAt = Date.now();
     lastRatio = ratio;
     void broadcastAssetImportProgress({
@@ -59,12 +60,13 @@ export function createAssetImportProgressReporter(input: {
       nodeId: input.nodeId,
       copiedBytes: Math.round(ratio * sourceBytes),
       totalBytes: sourceBytes,
-      phase,
+      phase: eventPhase,
       ...(previewUrl ? { previewUrl } : {}),
     });
   };
   return {
-    announce: () => send(0, input.previewUrl),
+    // preparing 唯一标识一轮的开始。迟到的预览与转换进度都不能重新开场。
+    announce: () => send(0, input.previewUrl, "preparing"),
     report: (copiedBytes, totalBytes) => {
       phase = "copying";
       const ratio = totalBytes > 0 ? Math.min(1, copiedBytes / totalBytes) : 0;

@@ -60,6 +60,19 @@ L1 [ffprobe 源码](https://ffmpeg.org/doxygen/6.1/ffprobe_8c_source.html#l03194
 
 `inspectMediaDecode` 检查实际音视频、每段媒体数据的边界和适用的样本表。项目暂存件在转换前给出判决，只有完整原件能进入转换。播放副本单独验证并记录项目内的原件路径，代价是同时保存两份文件。解码和探包交给 `runBoundedProcess`，视频停滞和总时限分开计，探包另留时间。坏头、超时都保留原任务取回入口。
 
+## REV-TRUNCATED-VIDEO-165-02 第三轮复盘
+
+创作者要能剪到最后一帧。已付费的任务取回残片时，重开项目后仍能按原任务号找回完整片，新增付费提交为零。这是可复发的交付缺陷，分别漏在容器声明和 Run 落账两处。
+
+| 第二轮漏检 | 最早该拦住的验收 | 第三轮的结构约束 |
+|---|---|---|
+| 顶层只查 `moof` 后有 `mdat` 和显式长度。最后一段只有 `sidx` 时没有待配对的 `moof`，开放长度的 `mdat` 又会随截断一起缩短。 | `electron/assets/projectAssetStore.test.ts` 只覆盖显式长度分片。解码器对剩下的包可以正常退出，分片也可没有静态总帧数。 | `generatedMediaDecode.ts` 统一核对 `sidx` 的首偏移及各引用末端，沿 `moof/traf/trun` 按轨解析数据起点和样本大小，依次取显式值、`tfhd`、`trex` 默认值，对照实际 EOF。 |
+| `acceptedTaskResult.ts` 把校验失败交回 failed，`productionGenerationSubmission.ts` 当成 `provider_task_failed`，`appIntegrationCanvasShot.ts` 再读到终态就直接返回。 | `retrievalRecovery.ts` 的分类用例绕过了已保存的画布 Run。渲染层能认取回码也无法重开写错的作业。 | 已受理任务的校验诊断和远端任务号随结果保留。轮询落账时统一记为 `OUTPUT_RETRIEVAL_FAILED`，由 `jobAwaitsRetrieval()` 决定重开。真实供应商拒绝仍为终态。 |
+
+对照 [FFmpeg 6.1 MOV 读取实现](https://ffmpeg.org/doxygen/6.1/mov_8c_source.html#l05260) 核对轨道默认值和分片寻址。沿用顶层长度或在界面补判都无法恢复已丢的信息。删掉分片支持会误拒完整作品。保留现有解码与取回入口，在第一次读到索引和第一次写入作业时维护约束，代价是多读分片元数据。原件与播放副本一起发布，跨项目复制先接续原件。下载开始即通知界面，校验与清理时间计入等待，导入预览和警告随同一回执到达调用方。
+
+⑫ 复查以评审给出的两个独立切点为准。末个 `sidx` 后截断剩 120/150 包、开放 `mdat` 少末包剩 149/150 包均须拒收，两份完整对照均须通过。用 `electron/tasks/retrievalKindGate.test.ts` 和真实画布 Run 服务从受理回执走到持久化、重读、免费取回，逐项核诊断、任务号、作业状态和提交次数。2027-01-08 按同一矩阵复查，任一漏收、误拒、诊断丢失或重复付费即重开。
+
 ## 特征测试清单
 
 ⑫ 类检查挂 `electron/assets/projectAssetStore.test.ts`（三入口、认证、上传原件与警告）、`electron/tasks/retrievalKindGate.test.ts`（同任务取回，零 POST）和 `electron/assets/generatedMediaDecode.test.ts`（旧图片案）。回执断言不能证明提示可见，需另走真实窗口。2027-01-08 复查上述矩阵，任一残片发布、完整片误拒、重复提交或提示缺失即重开。

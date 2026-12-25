@@ -11,6 +11,12 @@ import { ensurePlayableAsset, importLocalFile } from "./localFileImport";
 import { resolveFfmpegPath } from "../export/ffmpegRunner";
 import { transcodeFileToPlayableMp4IfNeeded } from "./videoImportNormalize";
 import { probeMediaMetadata } from "../export/mediaProbe";
+import { copyProjectAsset, listProjectAssets, writeAsset } from "./projectAssetStore";
+import { broadcastAssetsUpdated } from "./assetEvents";
+
+vi.mock("./assetEvents", async importOriginal => ({
+  ...await importOriginal<typeof import("./assetEvents")>(), broadcastAssetsUpdated: vi.fn(),
+}));
 
 const tempRoots: string[] = [];
 let mockedDocumentsRoot = "";
@@ -91,6 +97,67 @@ function videoPacketMd5(filePath: string): string {
 }
 
 describe("导入归一化（importLocalFile）", () => {
+  it("#165 cancels during playback hashing without publishing an orphan, then publishes once on retry", async () => {
+    const rootPath = makeTempDir("nomi-video-cancel-");
+    const { id: projectId } = createProject({ rootPath, name: "Pair", payload: {} });
+    const input = { projectId, bytes: mkvBytes, fileName: "pair.mkv", contentType: "video/x-matroska" };
+    const controller = new AbortController();
+    const readStream = fs.createReadStream;
+    const stream = vi.spyOn(fs, "createReadStream").mockImplementation((file, options) => {
+      const reader = readStream(file, options);
+      if (String(file).endsWith("-playable.mp4")) reader.once("end", () => controller.abort());
+      return reader;
+    });
+    vi.mocked(broadcastAssetsUpdated).mockClear();
+    try {
+      await expect(importLocalFile(input, { signal: controller.signal })).rejects.toMatchObject({ code: "cancelled" });
+    } finally { stream.mockRestore(); }
+    expect(listProjectAssets({ projectId }).items).toEqual([]);
+    expect(broadcastAssetsUpdated).not.toHaveBeenCalled();
+    const stored = await importLocalFile(input) as AssetRecord;
+    expect(fs.readFileSync(path.join(rootPath, stored.data.originalRelativePath!)).equals(mkvBytes)).toBe(true);
+    expect(fs.existsSync(stored.data.absolutePath)).toBe(true);
+    expect(broadcastAssetsUpdated).toHaveBeenCalledTimes(1);
+    expect(broadcastAssetsUpdated).toHaveBeenCalledWith(projectId);
+  });
+
+  it("#165 rolls back only a newly published original if linking the playback file fails", async () => {
+    const rootPath = makeTempDir("nomi-video-rollback-");
+    const { id: projectId } = createProject({ rootPath, name: "Rollback", payload: {} });
+    const input = { projectId, bytes: mkvBytes, fileName: "pair.mkv", contentType: "video/x-matroska" };
+    const link = fs.linkSync;
+    const failPlayback = vi.spyOn(fs, "linkSync").mockImplementation((source, target) => {
+      if (String(source).endsWith("-playable.mp4")) throw new Error("playback link failed");
+      link(source, target);
+    });
+    try {
+      await expect(importLocalFile(input)).rejects.toThrow("playback link failed");
+      expect(listProjectAssets({ projectId }).items).toEqual([]);
+      const existing = await writeAsset(projectId, mkvBytes, "existing.mkv", input.contentType, { kind: "upload" }) as AssetRecord;
+      await expect(importLocalFile(input)).rejects.toThrow("playback link failed");
+      expect(fs.readFileSync(existing.data.absolutePath).equals(mkvBytes)).toBe(true);
+      expect(listProjectAssets({ projectId }).items).toHaveLength(1);
+    } finally { failPlayback.mockRestore(); }
+  });
+
+  it.each([false, true])("#165 copies a normalized MP4 with its destination original (reuse=%s)", async reuse => {
+    const rootPath = makeTempDir("nomi-video-target-");
+    const { id: targetProjectId } = createProject({ rootPath, name: "Target", payload: {} });
+    const source = await importLocalFile({ projectId: workspaceId, bytes: mkvBytes,
+      fileName: "clip.mkv", contentType: "video/x-matroska" }) as AssetRecord;
+    const existing = reuse ? await writeAsset(targetProjectId, mkvBytes, "existing.mkv", "video/x-matroska", { kind: "upload" }) as AssetRecord : null;
+    const copy = () => copyProjectAsset({ sourceProjectId: workspaceId, targetProjectId,
+      relativePath: path.relative(projectRoot, source.data.absolutePath) }) as Promise<AssetRecord>;
+    const target = await copy();
+    const meta = JSON.parse(fs.readFileSync(target.data.absolutePath + ".meta", "utf8"));
+    expect(meta.originalRelativePath).toBe(target.data.originalRelativePath);
+    const original = path.join(rootPath, meta.originalRelativePath);
+    if (existing) expect(original).toBe(existing.data.absolutePath);
+    expect(fs.readFileSync(original).equals(mkvBytes)).toBe(true);
+    expect(fs.readFileSync(target.data.absolutePath).equals(fs.readFileSync(source.data.absolutePath))).toBe(true);
+    expect((await copy()).data.absolutePath).toBe(target.data.absolutePath);
+  });
+
   it.each(["bytes", "native"])("review #165 — %s keeps the source linked to its playable MP4", async entry => {
     const sourcePath = path.join(makeTempDir("nomi-video-original-"), "keep.mkv");
     fs.writeFileSync(sourcePath, mkvBytes);

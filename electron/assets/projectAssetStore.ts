@@ -313,35 +313,43 @@ export async function copyProjectAsset(input: {
   const targetProjectId = String(input.targetProjectId || '').trim()
   const relativePath = String(input.relativePath || '').replace(/\\/g, '/').trim()
   if (!sourceProjectId || !targetProjectId || !relativePath) throw new Error('sourceProjectId, targetProjectId and relativePath are required')
-  if (path.posix.isAbsolute(relativePath) || relativePath.split('/').some((segment) => segment === '..')) {
-    throw new Error('asset relativePath is unsafe')
-  }
   const sourceRoot = projectDirById(sourceProjectId)
   if (!sourceRoot) throw new Error('Source project not found')
-  const targetRoot = projectDirById(targetProjectId)
-  if (!targetRoot) throw new Error('Target project not found')
-  const resolvedRoot = path.resolve(sourceRoot)
-  const sourcePath = path.resolve(resolvedRoot, relativePath)
-  if (sourcePath !== resolvedRoot && !sourcePath.startsWith(`${resolvedRoot}${path.sep}`)) {
-    throw new Error('asset path escapes source project')
+  if (!projectDirById(targetProjectId)) throw new Error('Target project not found')
+  const context = await captureAssetWriteContext(targetProjectId)
+  const realRoot = await fs.promises.realpath(sourceRoot)
+
+  // A sidecar's originalRelativePath is just as untrusted as the requested path.
+  const resolveSource = async (relative: string) => {
+    const name = relative.replace(/\\/g, '/')
+    if (path.isAbsolute(name) || name.split('/').includes('..')) throw new Error('asset relativePath is unsafe')
+    const resolved = path.resolve(realRoot, name)
+    if (!resolved.startsWith(`${realRoot}${path.sep}`)) throw new Error('asset path escapes source project')
+    const absolutePath = await fs.promises.realpath(resolved)
+    if (!absolutePath.startsWith(`${realRoot}${path.sep}`)) throw new Error('asset path escapes source project')
+    if (!(await fs.promises.stat(absolutePath)).isFile()) throw new Error('source asset is not a file')
+    return { absolutePath, fileName: path.basename(name), contentType: contentTypeFromStoredFile(absolutePath),
+      meta: readAssetSidecarMeta(absolutePath) }
   }
-  const realRoot = await fs.promises.realpath(resolvedRoot)
-  const realSourcePath = await fs.promises.realpath(sourcePath)
-  if (realSourcePath !== realRoot && !realSourcePath.startsWith(`${realRoot}${path.sep}`)) {
-    throw new Error('asset path escapes source project')
-  }
-  const stat = await fs.promises.stat(realSourcePath)
-  if (!stat.isFile()) throw new Error('source asset is not a file')
-  const storedContentType = contentTypeFromStoredFile(realSourcePath)
-  return copyAssetFileByMeta(
-    targetProjectId,
-    realSourcePath,
-    path.basename(relativePath),
-    storedContentType,
-    readAssetSidecarMeta(realSourcePath),
-    // 跨项目复制一份已落过关的产物：它该是的就是它存着的那一类（关口照样重核字节）。
-    localizedAssetTypeOf(mediaKindFromContentType(storedContentType)),
+  const copy = (source: Awaited<ReturnType<typeof resolveSource>>) => copyAssetFileByMeta(
+    targetProjectId, source.absolutePath, source.fileName, source.contentType, source.meta,
+    localizedAssetTypeOf(mediaKindFromContentType(source.contentType)), context,
   )
+
+  const asset = await resolveSource(relativePath)
+  const { originalRelativePath } = asset.meta
+  if (sourceProjectId !== targetProjectId && typeof originalRelativePath === 'string' && originalRelativePath) {
+    const original = await resolveSource(originalRelativePath)
+    if (!projectAssetPath(realRoot, original.absolutePath).startsWith('assets/') || !original.contentType.startsWith('video/')
+      || original.absolutePath === asset.absolutePath || original.meta.originalRelativePath) {
+      throw new Error('Invalid playback original')
+    }
+    // The destination may already own the original under a different name. Resolve it
+    // before comparing playback identities, which include the original's project path.
+    const stored = await copy(original) as { data: { relativePath: string } }
+    asset.meta.originalRelativePath = stored.data.relativePath
+  }
+  return copy(asset)
 }
 
 export function moveAssetFile<K extends string = string>(
