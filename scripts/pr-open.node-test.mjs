@@ -17,11 +17,8 @@ const card = [
   '- CLAUDE.md：更新并行纪律',
 ].join('\n')
 
-// Do not let a missed test double find the installed CLI or its account, even on Windows.
-const tools = (process.env.PATH ?? '').split(path.delimiter).filter(dir =>
-  dir && !['gh', 'gh.exe', 'gh.cmd', 'gh.bat'].some(name => fs.existsSync(path.join(dir, name))),
-).join(path.delimiter)
-const isolated = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(?:path|gh_.*|github_token)$/i.test(key)))
+// A call that slips past the test double must not reach a real account. Leave PATH alone: on Linux git lives next to gh.
+const isolated = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(?:gh_.*|github_token)$/i.test(key)))
 
 function fixture() {
   const cwd = makeTempDir('pr-open-')
@@ -57,7 +54,7 @@ process.exitCode = Number(process.env.GH_EXIT)
     fs.writeFileSync(calls, '')
     const result = spawnSync(process.execPath, ['--require', preload, path.join(import.meta.dirname, 'pr-open.mjs'), '--', ...args, '--body-file', 'draft file.md'], {
       cwd, encoding: 'utf8',
-      env: { ...isolated, PATH: tools, GH_CONFIG_DIR: cwd, GH_CALLS: calls, GH_EXIT: String(exit),
+      env: { ...isolated, GH_CONFIG_DIR: cwd, GH_TOKEN: 'no-account', GH_CALLS: calls, GH_EXIT: String(exit),
         PR_JUDGEMENT_REPO_ROOT: cwd, NOMI_PR_BODY: card, PR_JUDGEMENT_CREATED_AT: '2020-01-01' },
     })
     return { status: result.status, output: result.stdout + result.stderr,
