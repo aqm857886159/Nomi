@@ -426,6 +426,8 @@ describe('hook 不许动工作树', () => {
     [String.raw`\\NAS\Artists'\legacy`, String.raw`\model-radar\latest.json`],
     ['/volumes/cache`v2`/legacy', '/model-radar/latest.json'],
     ["/volumes/艺术家'/legacy", '/model-radar/latest.json'],
+    ["/volumes/𠮷'/legacy", '/model-radar/latest.json'],
+    ["/volumes/Cafe\u0301'/legacy", '/model-radar/latest.json'],
   ]) {
     test(`旧摘要只替换缓存根 ${root}`, async () => {
       const text = `报告 ${root}${suffix}`

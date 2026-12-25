@@ -100,10 +100,10 @@ export function cacheSummary(text, cacheDir) {
     }
     if (groups.root) {
       const prev = index > 0 ? summary[index - 1] : ''
-      const prev2 = index > 1 ? summary[index - 2] : ''
+      const beforeQuote = index > 1 ? summary.slice(Math.max(0, index - 5), index - 1) : ''
       const insideDoubleQuotes = root > 0 && summary[root - 1] === '"'
       const interiorQuote = (prev === "'" || prev === '`') && root !== -1
-        && (insideDoubleQuotes || (index > 1 && /[\p{L}\p{N}_`'-]/u.test(prev2)))
+        && (insideDoubleQuotes || /[\p{L}\p{M}\p{N}_`'-]$/u.test(beforeQuote))
       if (!interiorQuote) root = index
       continue
     }
