@@ -66,7 +66,6 @@ const IMAGE_NODE: GenerationCanvasNode = {
 }
 
 describe('Batch U-2 canvas toolbar, menu & view nav invariants', () => {
-  it('道具卡（图片节点 + 锚）：「定妆」在工具条最左，排在「生成视频」前面，与角色卡一致', async () => {
   it('anchor cards do not render a prominent direct "定妆" button; finalize lives in the more menu (#277)', async () => {
     await i18n.changeLanguage('zh-CN')
     const { container, cleanup } = await renderDom(

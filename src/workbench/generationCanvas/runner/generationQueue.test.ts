@@ -306,7 +306,7 @@ describe('生成队列外化', () => {
 
     it('missing-upstream 同样走等待桶（留 idle，不进 failures）', async () => {
       const [shotId] = addImageNodes(1)
-      const upstream = { id: 'upstream', kind: 'image', title: '前置镜', position: { x: 0, y: 0 } } as unknown as GenerationCanvasNode
+      const upstream = { id: 'upstream', kind: 'image', title: '前置镜', position: { x: 0, y: 0 }, status: 'running' } as unknown as GenerationCanvasNode
       const plan = planFor([shotId], { nodes: [upstream], edges: [dependsOn(upstream.id, shotId)] })
       expect(plan.blocked).toMatchObject([{ nodeId: shotId, reason: 'missing-upstream' }])
       const result = await runGenerationNodesByPlan(plan, { target: projectTarget, executor: async () => [fakeResult('x')] as const })

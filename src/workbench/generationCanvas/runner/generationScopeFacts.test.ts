@@ -29,10 +29,15 @@ describe('依赖分波', () => {
     expect(waveIndexByNode(plan).get('镜头2')).toBe(3)
   })
 
-  it('选择集外上游:有结果=满足;无结果=拦下且下游传染(杜绝静默裸跑)', () => {
-    const nodes = [node('外部有果', true), node('外部无果'), node('A'), node('B')]
+  it('选择集外上游:有结果=满足;无结果且空闲=组生成自动补进第 1 波;无结果且忙碌=拦下(杜绝静默裸跑)', () => {
+    const idleNodes = [node('外部有果', true), node('外部无果'), node('A'), node('B')]
     const edges = [edge('外部有果', 'A'), edge('外部无果', 'B')]
-    const plan = waves(['A', 'B'], { nodes, edges })
+    const expanded = waves(['A', 'B'], { nodes: idleNodes, edges })
+    expect(expanded.waves).toEqual([['外部无果', 'A'], ['B']])
+    expect(expanded.blocked).toEqual([])
+
+    const busyNodes = [node('外部有果', true), { ...node('外部无果'), status: 'running' as const }, node('A'), node('B')]
+    const plan = waves(['A', 'B'], { nodes: busyNodes, edges })
     expect(plan.waves).toEqual([['A']])
     expect(plan.blocked).toHaveLength(1)
     expect(plan.blocked[0]).toMatchObject({ nodeId: 'B', reason: 'missing-upstream' })
@@ -96,7 +101,7 @@ describe('依赖分波', () => {
   })
 
   it('依赖本批被拦节点的,跟着标 blocked 而不是死等', () => {
-    const nodes = [node('外部无果'), node('A'), node('A的下游')]
+    const nodes = [{ ...node('外部无果'), status: 'running' as const }, node('A'), node('A的下游')]
     const edges = [edge('外部无果', 'A'), edge('A', 'A的下游')]
     const plan = waves(['A', 'A的下游'], { nodes, edges })
     expect(plan.waves).toEqual([])
