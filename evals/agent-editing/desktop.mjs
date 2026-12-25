@@ -12,7 +12,7 @@ import { settledTiming } from './timing.mjs'
 import { lastAssistantText } from '../../tests/ux/agent-param-eval-collect.mjs'
 import { uiText } from '../../tests/ux/full-walk/invariants.mjs'
 import { stationTimeout } from '../../tests/ux/_station-budget.mjs'
-import { kernel, tasks } from './fixture.mjs'
+import { isTimelineTool, kernel, tasks } from './fixture.mjs'
 import { probe } from './film.mjs'
 import { applied, generationIds, mediaSizes, regeneratedShotUrl } from './score.mjs'
 import { loopback } from './rehearsal.mjs'
@@ -84,7 +84,7 @@ async function play({ win, panel, project, id, relay, fixture }) {
       if (kind === 'question') { question = await card.innerText(); return true }
       const pending = readAlignedCalls(root).findLast(c => !c.hasResult)
       if (!pending || cards.some(c => c.id === pending.toolCallId)) return false
-      const plan = kind === 'plan' && pending.name === 'edit_timeline'
+      const plan = kind === 'plan' && isTimelineTool(pending.name)
       const localExport = id === 'T11' && pending.name === 'export_video' && kind?.startsWith('approval-')
       const simulated = id === 'T06' && kind === 'spend' && pending.name === 'generate'
       if (!plan && !localExport && !simulated) throw Error('Unhandled intervention ' + kind + '/' + pending.name)
@@ -133,8 +133,9 @@ async function play({ win, panel, project, id, relay, fixture }) {
   const rendered = await timeline.locator('[data-testid="timeline-clip"]:visible').evaluateAll(items =>
     items.map(item => item.getAttribute('data-clip-id')))
   let receipt = Boolean(receiptKind) && after.timeline.tracks.every(track => track.clips.every(clip => rendered.includes(clip.id)))
-  if (id === 'T07') receipt &&= await timeline.locator('[data-timeline-transition]:visible').count() === 2
-  if (id === 'T08' || id === 'T12') receipt &&= await timeline.locator('[data-text-clip-id]').filter({ hasText: '灯亮了' }).isVisible()
+  const joins = { T07: 2, T20: 1 }[id], line = { T08: '灯亮了', T12: '灯亮了', T20: '未完待续' }[id]
+  if (joins) receipt &&= await timeline.locator('[data-timeline-transition]:visible').count() === joins
+  if (line) receipt &&= await timeline.locator('[data-text-clip-id]').filter({ hasText: line }).isVisible()
   let undo
   if (kernel.timelineRevision(after.timeline) !== initial) {
     const button = timeline.getByRole('button', { name: uiText('zh-CN', 'timelineEditor.undo'), exact: true })

@@ -14,11 +14,14 @@
 //   ④ 第一次打开 → 不点 → 关：只被补写一次身份（immutableProjectUuid、projectGeneration 两个字段，别的不动）；
 //      同一台机器第二次打开：项目卡不报「另一台电脑有新版本」、照常打开，关后项目文件逐字节不变；
 //   ⑤ 真冲突反例：第一次打开关掉后，手工改项目文件（模拟另一台电脑改过）再开 → 项目卡照报「另一台电脑有新版本」。
+// 夹具三：时间轴里有东西的老项目（v0.24.1 / v0.25.0 / v0.25.1）和一份更新版本写的项目（手写时间轴）。
+//   ⑥ 预览页 × 1440 和 1100 宽，打开 → 不点 → 关：逐字节不变，旁边也不多出 project.original-*。
 // 隔离资料、关网，一笔都不花。
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { require as tsxRequire } from 'tsx/cjs/api'
 import { cleanupTestTemp, makeTempDir } from '../../scripts/_test-temp.mjs'
 import { clickOrFail, expect, expectAbsent, proveProbe } from './_assert.mjs'
 import { closeNomiApp, launchNomiApp } from './_launchApp.mjs'
@@ -27,9 +30,17 @@ import { AGENT_PANEL, NOMI_ENTRY_COLLAPSED, collapseAgentPanel, switchWorkspace 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const FIXTURE = path.join(repoRoot, 'tests/fixtures/old-user-data/projects/v0.24.1-storyboard/project')
 const LEGACY_FIXTURE = path.join(repoRoot, 'tests/fixtures/old-user-data/projects/v0.20.0-library/home/Elsewhere/External Project')
+const oldProject = (name) => path.join(repoRoot, 'tests/fixtures/old-user-data/projects', name, 'project')
+const TIMELINE_PROJECTS = {
+  'v0.24.1': { fixture: FIXTURE },
+  'v0.25.0': { fixture: oldProject('v0.25.0-timeline') },
+  'v0.25.1': { fixture: oldProject('v0.25.1-timeline') },
+  更新的版本: { fixture: oldProject('v0.25.1-timeline'), timeline: tsxRequire(path.join(repoRoot, 'src/workbench/timeline/kernel/timelineNewerFile.testkit.ts'), import.meta.url).newerTimeline() },
+}
 const PLACEHOLDER = '__OLD_USER_ROOT__'
 const NETWORK_GUARD = path.join(repoRoot, 'scripts/walkthrough-network-guard.cjs')
 const VIEWPORT = { width: 1440, height: 900 }
+const NARROW = { width: 1100, height: 900 }
 const PAGES = ['creation', 'storyboard', 'generation', 'preview']
 const SURFACES = ['creation', 'storyboard', 'generation', 'preview']
 const MACHINES = {
@@ -74,7 +85,7 @@ async function cardSyncStatus(win, machine) {
   return badge.getAttribute('data-sync-status')
 }
 
-async function launchMachine(machine, { seed }) {
+async function launchMachine(machine, { seed, viewportSize = VIEWPORT }) {
   const localStorage = {
     'nomi:locale:v1': 'zh-CN', 'nomi-color-scheme': 'light',
     'nomi:splash:v1': 'seen', 'nomi:journey-tour:v1': 'seen', 'nomi:canvas-gesture-hint:v1': 'seen',
@@ -86,7 +97,7 @@ async function launchMachine(machine, { seed }) {
     userDataDir: path.join(machine.base, 'user-data'),
     settingsDir: machine.settingsDir,
     projectsDir: path.join(machine.base, 'projects'),
-    viewportSize: VIEWPORT,
+    viewportSize,
     settleMs: 0,
     initialLocalStorage: localStorage,
     mainRequire: [NETWORK_GUARD],
@@ -96,8 +107,8 @@ async function launchMachine(machine, { seed }) {
   return { app, win }
 }
 
-async function openProject(machine, { seed }) {
-  const { app, win } = await launchMachine(machine, { seed })
+async function openProject(machine, { seed, viewportSize }) {
+  const { app, win } = await launchMachine(machine, { seed, viewportSize })
   await clickOrFail(win.locator('[data-project-card="true"]').filter({ hasText: machine.projectName }).first(), `打开项目卡「${machine.projectName}」`)
   return { app, win }
 }
@@ -205,10 +216,30 @@ try {
     console.log(`${reported ? '✓' : '✗'} 反例：别处改过项目文件 → 项目卡同步状态 ${conflict}（期望 external-change）`)
     await closeNomiApp(app)
   }
+
+  // ⑥ 时间轴里有东西的项目：窗口宽窄都不写
+  for (const [name, { fixture, timeline }] of Object.entries(TIMELINE_PROJECTS)) {
+    for (const viewportSize of [VIEWPORT, NARROW]) {
+      const machine = prepareMachine(`timeline-${Object.keys(TIMELINE_PROJECTS).indexOf(name)}-${viewportSize.width}`, fixture)
+      if (timeline) {
+        const project = JSON.parse(fs.readFileSync(machine.projectFile, 'utf8'))
+        fs.writeFileSync(machine.projectFile, JSON.stringify({ ...project, payload: { ...project.payload, timeline } }, null, 2))
+      }
+      const before = sha(machine.projectFile)
+      const { app, win } = await openProject(machine, { seed: null, viewportSize })
+      await switchWorkspace(win, 'preview', '去预览页')
+      await close(app, win)
+      const label = `时间轴项目 · ${name} · ${viewportSize.width} 宽`
+      record(label, before, sha(machine.projectFile), false)
+      const extra = fs.readdirSync(path.dirname(machine.projectFile)).filter((file) => file.startsWith('project.original-'))
+      results.push({ name: `${label} · 没多出文件`, ok: extra.length === 0 })
+      if (extra.length) console.log(`✗ ${label}：多出了 ${extra.join('、')}`)
+    }
+  }
 } finally {
   const seconds = Math.round((Date.now() - started) / 1000)
   const failed = results.filter((item) => !item.ok)
   console.log(`\n${results.length - failed.length}/${results.length} 项通过 · 用时 ${seconds} 秒`)
   cleanupTestTemp(root)
-  if (failed.length > 0 || results.length !== PAGES.length * Object.keys(MACHINES).length + 8) process.exitCode = 1
+  if (failed.length > 0 || results.length !== PAGES.length * Object.keys(MACHINES).length + 8 + Object.keys(TIMELINE_PROJECTS).length * 4) process.exitCode = 1
 }

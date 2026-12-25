@@ -181,8 +181,11 @@ fs.writeFileSync(projectFile, `${JSON.stringify(project, null, 2)}\n`)
   const alternateTile = grid.locator('[data-version-card="2"]')
   await alternateTile.hover()
   await shot(win, '06-result-stack-actions.png')
+  const tileProof = await proveProbe(alternateTile, '删除前网格中的版本 2')
   await alternateTile.locator('[data-toolbar-action="delete"]').click()
-  await expect(alternateTile).toHaveCount(0)
+  await expectAbsent(alternateTile, {
+    provenBy: tileProof, message: '删除后版本卡离开网格',
+  })
   await expect(cards).toHaveCount(2)
   await expect(stackButton).toHaveText('2')
 

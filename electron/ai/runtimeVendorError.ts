@@ -65,6 +65,7 @@ export function vendorErrorFromRuntimeFacts(error: RuntimeErrorFacts, vendorKey:
     ...(error.status !== undefined ? { httpStatus: error.status } : {}),
     ...(sseLogicalCode ? { logicalCode: sseLogicalCode } : {}),
     ...(error.kind === 'timeout' ? { reasonCode: 'response_timeout' as const } : {}),
+    ...(error.kind === 'network' || error.kind === 'timeout' ? { neverSent: error.neverSent } : {}),
     upstreamMsg: upstreamMsg.slice(0, 256), ...(upstreamCode ? { upstreamCode } : {}),
     ...categorizeVendorFailure(error.status, sseLogicalCode, { ...identifiers, message: error.kind === 'http' ? upstreamMsg : undefined }),
   });
@@ -85,7 +86,7 @@ function withoutClassifierMarker(text: string): string {
  * 上一次的）：重试之前那次 429 不许串成这一次断流的原因（独立验收 V-textmigrate F1）。
  *   · 服务商回了非 2xx：状态码 + 原话 + 上游自己的码（传输层记下的事实）；
  *   · 看门狗到点 / 整体兜底到点 / 流中途断了：我们自己的话（按相位说），结构化成 network，可重试；
- *   · 压根没连上：network + 连接层原因（已抹密钥）；
+ *   · 没拿到响应：network + 连接层原因（已抹密钥）+ 请求出没出门（传输层抓错当场认的）；
  *   · 其余（SSE 里包着的错误等，服务商给了原话但没有状态码）：原话。
  * 用户点的停止不经这里（调用方先认 AbortError）。
  * `redact`：传输层收集的、这次调用真正发出去的秘密——原话进错误文案（用户会在错误卡上看到）之前都过它（F2）。
@@ -104,7 +105,7 @@ export function modelCallFailure(input: {
   if (input.error instanceof Error && input.error.name === MODEL_CALL_CEILING_ERROR) {
     const milliseconds = (input.error as Error & { milliseconds?: number }).milliseconds ?? 600_000;
     const message = desktopT('textTask.stall.overall', { minutes: Math.round(milliseconds / 60_000) });
-    return vendorErrorFromRuntimeFacts({ kind: 'timeout', message }, vendorKey)!;
+    return vendorErrorFromRuntimeFacts({ kind: 'timeout', neverSent: false, message }, vendorKey)!;
   }
   if (attempt?.kind === 'http') {
     return vendorErrorFromRuntimeFacts({ kind: 'http', status: attempt.status, body: redact(attempt.body), url: redact(attempt.url), message: `HTTP ${attempt.status}` }, vendorKey)!;
@@ -120,14 +121,14 @@ export function modelCallFailure(input: {
   }
   const fault = laneAssistantFaultOf(raw);
   if (fault?.kind === 'model-timeout') {
-    return vendorErrorFromRuntimeFacts({ kind: 'timeout', timeoutPhase: fault.phase,
+    return vendorErrorFromRuntimeFacts({ kind: 'timeout', neverSent: false, timeoutPhase: fault.phase,
       message: desktopT(STALL_KEYS[fault.phase], { seconds: fault.seconds }) }, vendorKey)!;
   }
-  if (fault?.kind === 'stream-cut') return vendorErrorFromRuntimeFacts({ kind: 'timeout', message: desktopT('textTask.streamCut') }, vendorKey)!;
+  if (fault?.kind === 'stream-cut') return vendorErrorFromRuntimeFacts({ kind: 'timeout', neverSent: false, message: desktopT('textTask.streamCut') }, vendorKey)!;
   // 拿到了 2xx、读响应体时连接断了（传输层的事实）：同一句「中途断了」，不是 SDK 冒出来的裸 terminated（独立验收 N1）。
   if (attempt?.kind === 'response' && attempt.bodyBroken) {
-    return vendorErrorFromRuntimeFacts({ kind: 'timeout', message: desktopT('textTask.streamCut') }, vendorKey)!;
+    return vendorErrorFromRuntimeFacts({ kind: 'timeout', neverSent: false, message: desktopT('textTask.streamCut') }, vendorKey)!;
   }
-  if (attempt?.kind === 'thrown') return vendorErrorFromRuntimeFacts({ kind: 'network', message: redact(attempt.reason) }, vendorKey)!;
+  if (attempt?.kind === 'thrown') return vendorErrorFromRuntimeFacts({ kind: 'network', neverSent: attempt.neverSent, message: redact(attempt.reason) }, vendorKey)!;
   return new Error(withoutClassifierMarker(raw) || 'agent_lane_provider_error');
 }

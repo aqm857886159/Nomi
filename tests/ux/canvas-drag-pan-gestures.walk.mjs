@@ -552,8 +552,11 @@ try {
       visibleOverlays: Array.from(
         document.querySelectorAll('.generation-canvas-v2-node__composer, [data-node-floating-toolbar="true"]'),
       ).filter((el) => getComputedStyle(el).visibility !== 'hidden').length,
-      marquee: document.querySelectorAll('.react-flow__selection').length,
     }
+  })
+  await expectAbsent(getWin().locator('.react-flow__selection'), {
+    provenBy: await proveProbe(getWin().locator('.generation-canvas-v2__stage[data-dragging="true"]'), '鼠标仍按下，画布正在平移'),
+    message: '空白左键拖不再拉出框选矩形',
   })
   await snap('01-panning.png')
   await getWin().mouse.up()
@@ -566,7 +569,6 @@ try {
   assert(duringPan.panningAttr === null, '左键平移不写 data-panning（光标交给 CSS :active）')
   assert(duringPan.draggingAttr === 'true', '平移期间画布进入拖动态')
   assert(duringPan.visibleOverlays === 0, '平移期间浮层也收起来了', JSON.stringify(duringPan))
-  assert(duringPan.marquee === 0, '空白左键拖不再拉出框选矩形')
   assert(
     panMoved,
     '画布确实跟着鼠标移动了',
@@ -621,10 +623,12 @@ try {
   await getWin().waitForTimeout(300)
   assert((await selectedNodeIds()).length === 1, '点节点会选中它')
 
+  const selectedCards = getWin().locator('.generation-canvas-v2-node[data-selected="true"]')
+  const clickProof = await proveProbe(selectedCards, '点卡片后该卡已选中')
   const blankForClick = await findBlankPoint()
   await getWin().mouse.click(blankForClick.x, blankForClick.y)
   await getWin().waitForTimeout(250)
-  assert((await selectedNodeIds()).length === 0, '点一下空白就取消选中（没拖动=不算平移）')
+  await expectAbsent(selectedCards, { provenBy: clickProof, message: '点一下空白就取消选中（没拖动=不算平移）' })
 
   // 选区已空时再点一次：这一下什么都没变，就不该有任何 DOM 写入
   // （2026-08-08 用户报「点空白连线也会渲染，松开还刷一次」的回归判据）。
@@ -699,10 +703,11 @@ try {
   // ── ① 框选「扫到即选」：框只盖住一张卡的一半，那张卡照样被选上 ─────────────
   // 用户的习惯动作是扫一下就选上。React Flow 默认 selectionMode=Full＝必须整张卡落进框里，
   // 窄画布下等于选不中（审计 ③ 表第 5 行）。这一笔是那条语义的唯一判据。
+  const marqueeProof = await proveProbe(selectedCards, '框选后有选中的卡片')
   const clearBeforePartial = await findBlankPoint()
   await getWin().mouse.click(clearBeforePartial.x, clearBeforePartial.y)
   await getWin().waitForTimeout(250)
-  assert((await selectedNodeIds()).length === 0, '半扫之前先把选区清空（否则选上了也说明不了问题）')
+  await expectAbsent(selectedCards, { provenBy: marqueeProof, message: '半扫之前先把选区清空（否则选上了也说明不了问题）' })
 
   // 2026-09-25 起新卡优先落进可见区的空位——used 夹具里那常是贴着底边的一条缝，四周没有起手的空白。
   // 像用户一样中键把两张卡拖到舞台中间再扫（用户自己的平移，允许动画布）。
@@ -1400,8 +1405,9 @@ try {
     const chip = dialog.locator(`[data-canvas-gesture-scheme="${scheme}"]`)
     await chip.click()
     await expect(chip).toHaveAttribute('aria-checked', 'true')
+    const dialogProof = await proveProbe(dialog, '切换手势的设置窗口已打开')
     await clickPastToasts(dialog.locator('[data-settings-close]'))
-    await expect(dialog).toHaveCount(0)
+    await expectAbsent(dialog, { provenBy: dialogProof, message: '切换手势后关闭设置窗口' })
     await getWin().waitForTimeout(360)
   }
 

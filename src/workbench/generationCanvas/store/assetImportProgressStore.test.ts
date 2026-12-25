@@ -40,11 +40,25 @@ describe('导入进度是渐显的唯一驱动', () => {
     expect(useAssetImportProgressStore.getState().byNode['node-3']).toBeUndefined()
   })
 
-  it('「重试导入」的开场白（copiedBytes=0）能把上一轮的收尾标记抹掉', () => {
+  it('转换从零开始保留预览，收尾后迟到的零进度也不能重开', () => {
+    const store = useAssetImportProgressStore.getState()
+    const previewUrl = 'nomi-local://p/clip.jpg'
+    store.report('clip', { phase: 'preparing', copiedBytes: 0, totalBytes: 100 })
+    store.report('clip', { phase: 'copying', copiedBytes: 100, totalBytes: 100, previewUrl })
+    store.report('clip', { phase: 'converting', copiedBytes: 0, totalBytes: 100 })
+    expect(useAssetImportProgressStore.getState().byNode.clip).toMatchObject({ phase: 'converting', copiedBytes: 0, previewUrl })
+    store.report('clip', { phase: 'converting', copiedBytes: 25, totalBytes: 100 })
+    expect(useAssetImportProgressStore.getState().byNode.clip).toMatchObject({ copiedBytes: 25, previewUrl })
+    store.clear('clip')
+    store.report('clip', { phase: 'converting', copiedBytes: 0, totalBytes: 100 })
+    expect(useAssetImportProgressStore.getState().byNode.clip).toBeUndefined()
+  })
+
+  it('「重试导入」的开场白（preparing）能把上一轮的收尾标记抹掉', () => {
     const store = useAssetImportProgressStore.getState()
     store.report('node-4', { copiedBytes: 4, totalBytes: 8 })
     store.clear('node-4')
-    store.report('node-4', { copiedBytes: 0, totalBytes: 8 })
+    store.report('node-4', { copiedBytes: 0, totalBytes: 8, phase: 'preparing' })
     store.report('node-4', { copiedBytes: 8, totalBytes: 8 })
     expect(useAssetImportProgressStore.getState().byNode['node-4']?.copiedBytes).toBe(8)
   })

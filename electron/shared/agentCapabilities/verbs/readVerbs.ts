@@ -73,7 +73,7 @@ export function readVerbs(): VerbDeclaration[] {
     name: "read_timeline", contractId: "timeline.read", effect: "read", nextAction: "none",
     describe: {
       does: "Read timeline metadata and revision, optionally by startFrame and endFrame.",
-      useWhen: `Before edit_timeline, and when the user talks about a moment ("the part around 0:30" — pass startFrame and endFrame to read only that range).`,
+      useWhen: `Before editing the timeline, and when the user talks about a moment ("the part around 0:30" — pass startFrame and endFrame to read only that range).`,
       notWhen: "Not for canvas shots that are not on the timeline yet (look_at_canvas). Frames, not seconds: convert with the fps this verb returns.",
       params: "startFrame and endFrame are optional integer frames at the project fps; give both to read one range, neither to read the whole timeline (which is the only call that returns the revision).",
     },
@@ -101,7 +101,7 @@ export function readVerbs(): VerbDeclaration[] {
     name: "look_at_media", contractId: "asset.read", effect: "read", nextAction: "none", internalGroup: "media",
     describe: {
       does: "Search project media or inspect one asset's record, codec, frame usage or waveform.",
-      useWhen: "The user asks whether a kind of footage exists, or you need the id of library media. A canvas shot needs no lookup: its id from look_at_canvas goes straight into edit_timeline.",
+      useWhen: "The user asks whether a kind of footage exists, or you need the id of library media. A canvas shot needs no lookup: its id from look_at_canvas goes straight into add_clips.",
       notWhen: "It reports container facts only and never describes what is visible or audible. Not for canvas nodes (look_at_canvas) or timeline clips (read_timeline).",
       params: "Give query, kinds and limit to search; give assetId alone to read one asset's record and facts; add startFrame and endFrame to validate a source-frame range; add waveform to read amplitude buckets for a seconds range.",
     },
@@ -156,6 +156,7 @@ export function readVerbs(): VerbDeclaration[] {
   const laneModelDetail = laneModelRow.extend({
     archetypeId: entry.archetypeId!, modelAlias: entry.modelAlias!, defaultModeId: entry.defaultModeId!, defaultVariantId: entry.defaultVariantId!,
     modes: entry.modes!, variants: z.array(z.object({ id: z.string(), label: z.string(),
+      modeIds: z.array(z.string()).optional(),
       parameterOverridesByMode: z.record(z.record(z.unknown())).optional() }).strict()).optional(),
   });
   const listModels: VerbDeclaration = {

@@ -14,8 +14,14 @@ export type TimelineClipType = 'image' | 'video' | 'audio'
  */
 export type TimelineTransitionType = 'cut' | 'dissolve' | 'fade' | 'match_cut' | 'whip_pan'
 
+/**
+ * 片段、字幕、转场在文件里的原样，只在带着这一版认不出的内容时有。
+ * 它长在东西自己身上，跟着切开、复制、换接缝走；存盘照它写回，界面和 Agent 都看不到。
+ */
+type FromFile = { unseen?: Record<string, unknown> }
+
 /** Explicit visual transition metadata between adjacent media clips. */
-export type TimelineTransition = {
+export type TimelineTransition = FromFile & {
   fromClipId: string
   toClipId: string
   type: TimelineTransitionType
@@ -31,7 +37,7 @@ export type TimelineClipAudio = {
   fadeOutFrames?: number
 }
 
-export type TimelineClip = {
+export type TimelineClip = FromFile & {
   id: string
   type: TimelineClipType
   sourceNodeId: string
@@ -63,7 +69,7 @@ export type TimelineTrack = {
 // 文字叠加层：字幕 / 标题卡。独立于生成节点（无 sourceNodeId/url），是后期叠加的一等公民。
 export type TimelineTextStyle = 'caption' | 'title'
 
-export type TimelineTextClip = {
+export type TimelineTextClip = FromFile & {
   id: string
   /** Optional provenance for captions materialized from a storyboard shot. */
   sourceNodeId?: string
@@ -96,6 +102,8 @@ export type TimelineState = {
   textClips: TimelineTextClip[]
   /** Only authored transitions are recorded. Ordinary clip boundaries need no entry. */
   transitions?: TimelineTransition[]
+  /** 项目文件里这一版看不到的内容占着的编号：新编号要避开它们。挂在时间轴上才跟着撤销、预览和深拷贝走；不存盘、不进版本号。 */
+  unseen?: readonly string[]
 }
 
 /**

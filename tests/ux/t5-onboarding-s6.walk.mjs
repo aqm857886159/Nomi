@@ -6,7 +6,7 @@ import path from 'node:path'
 import { uiText, uiTextWith } from './full-walk/invariants.mjs'
 import { launchVisibilityWalk } from './t5-onboarding-s6-native.mjs'
 import { launchNomiApp, repoRoot } from './_launchApp.mjs'
-import { applyColorSchemeForShot, DEFAULT_TIMEOUT_MS, expect } from './_assert.mjs'
+import { applyColorSchemeForShot, DEFAULT_TIMEOUT_MS, expect, expectAbsent, proveProbe } from './_assert.mjs'
 import { createBlankProject, collapseAgentPanel, selectedNodeComposer, selectOrAddCanvasNode, switchWorkspace } from './_shell.mjs'
 import { walkEvidenceDir } from './_walkEvidence.mjs'
 
@@ -88,6 +88,8 @@ async function run(locale, theme, width, scenario = 'draft') {
     const unlimited = uiText(locale, 'modelSetup.apimartVerification.unlimited')
     const topup = win.locator('[data-apimart-topup]')
     if (scenario !== 'draft') {
+      const connectPage = win.locator('[data-apimart-connect-page]')
+      const pageProof = await proveProbe(connectPage, '从项目库打开接入页')
       response = scenario
       await input.fill('sk-loopback-account-check')
       await input.press('Enter')
@@ -104,11 +106,19 @@ async function run(locale, theme, width, scenario = 'draft') {
       } else {
         const funds = scenario === 'unknown-account' ? uiText(locale, 'modelSetup.apimartVerification.unknown') : credits(52.3)
         await expect(rows.nth(1)).toContainText(funds)
-        if (scenario === 'unknown-account') await expect(rows.nth(1).locator('.text-workbench-success')).toHaveCount(0)
+        if (scenario === 'unknown-account') {
+          await expectAbsent(rows.nth(1).locator('.text-workbench-success'), {
+            provenBy: await proveProbe(rows.nth(1), '账户余额行已显示未知状态'),
+            message: '未知余额不能标为成功',
+          })
+        }
         await expect(rows.nth(2)).toContainText(credits(0))
         await expect(rows.nth(2).locator('.text-nomi-warning')).toBeVisible()
-        await expect(topup).toHaveCount(0)
-        await expect(win.getByText(uiText(locale, 'modelSetup.apimartVerification.afterPaste'), { exact: true })).toHaveCount(0)
+        const keyProof = await proveProbe(rows.nth(2).locator('.text-nomi-warning'), '密钥额度为零的警告已渲染')
+        await expectAbsent(topup, { provenBy: keyProof, message: '密钥额度为零不显示账户充值卡' })
+        await expectAbsent(win.getByText(uiText(locale, 'modelSetup.apimartVerification.afterPaste'), { exact: true }), {
+          provenBy: keyProof, message: '密钥额度为零时不显示粘贴后的通用提示',
+        })
         await shoot(win, 'o4a-' + scenario)
       }
       const beforeRefresh = requests.length
@@ -118,11 +128,14 @@ async function run(locale, theme, width, scenario = 'draft') {
       nativeVisibility('restore')
       await expect(rows.nth(1)).toContainText(credits(52.3))
       await expect(rows.nth(2)).toContainText(unlimited)
-      await expect(topup).toHaveCount(0)
-      if (scenario === 'topup') await shoot(win, 'o5-refreshed-' + theme)
+      const refreshed = await proveProbe(rows.nth(2), '刷新后密钥额度已显示无限制')
+      await Promise.all([
+        expectAbsent(topup, { provenBy: refreshed, message: '刷新后余额充足不显示充值卡' }),
+        ...(scenario === 'topup' ? [shoot(win, 'o5-refreshed-' + theme)] : []),
+      ])
       assert.deepEqual(requests.slice(beforeRefresh).map((req) => req.path).sort(), ['/v1/balance', '/v1/user/balance'])
       await expect(win.locator('[data-library-tab]')).toBeVisible()
-      await expect(win.locator('[data-apimart-connect-page]')).toHaveCount(0)
+      await expectAbsent(connectPage, { provenBy: pageProof, message: '回到项目库后接入页关闭' })
       if (scenario === 'topup') {
         await compare(win, 'board-vs-impl-o5-' + theme, [['O5-topup', 'o5-' + theme], ['O4a-check', 'o5-refreshed-' + theme]])
       }

@@ -1,37 +1,11 @@
-// 「这个生成产物能不能解码」的**唯一**判定（2026-09-29，Seedream 5.0：供应商出了图，Nomi 判 decode_failed）。
-//
-// 病根不在某一家供应商，在这条判定的**定义**：它问的是「解码器一句抱怨都没有」——
-// `-xerror`（任何一个解码错误、包括第一张图之后的尾包错误，都让 ffmpeg 退出 1）叠 `-err_detect explode`
-// （解码器碰到最轻微的异常就中止）。用户要的是另一件事：「我能不能拿到这张图」。
-//
-// 历史样本见 docs/fixes/2026-09-29-generated-media-decode-verdict.root-cause.json 的 generality_proof。
-// 同目录的 generatedMediaDecode.test.ts 用 ffmpeg-static b6.1.1 中的二进制复验这些场景：
-//   · PNG 后面多了几个字节（IEND 之后的尾数据，常见于带水印 / 元数据 / CDN 补丁的产物）：`-xerror` 判 1，
-//     而它是一张完整、可显示的图——旧判定把已经付了钱的图当成失败；
-//   · JPEG 的畸形 EXIF / APP 段、XMP、JSON 元数据、尾部垃圾：解码器只是抱怨或干脆不吭声，图完好；
-//   · 真损坏（随机字节顶着 JPEG 魔数、PNG 内部位翻转、WebP 截半）：解码器一帧都出不来。
-// 所以新定义 = **解码器把第一帧画面拿出来了，且宽高是真的**。这是一个**事实**（有没有一帧、多大），
-// 不是对解码器措辞的评价：抱怨照样记进日志（下面 `recordDecode`），但不再决定判决。
-//
-// 三态判决，因为「没法检查」和「检查了、读不出来」对用户是两件事、对日志也是：
-//   · decodable   —— 出了一帧且宽高为正；
-//   · undecodable —— ffmpeg 跑完了（或自己退出了）却没有产出一帧；
-//   · unverified  —— 我们这边没能把检查跑完（超时 / 解码器起不来）。仍然拒收（不是评判已经验证过的图），
-//                    但日志里写明是「没验证成」而不是「读不出来」。
-//
-// 超时随文件大小放宽：以前固定 12 秒，一张大图在忙的机器上（杀毒实时扫描、同时别的进程占满磁盘）就会被判失败。
-// 判决不再拿超时当「文件有问题」的证据——超时是「没验证成」，且有随大小放宽的余量。
-//
-// 校验是**异步**的（2026-10-16，0.23.1 用户反馈「卡的时候点什么都没反应，点设置也不立即响应」）：以前用 spawnSync，
-// 主进程在等 ffmpeg 的整段时间里一个事件都处理不了——同步 IPC 把渲染层一起卡住，窗口不动。Electron 官方性能指南
-// 要求主进程不做阻塞的子进程等待。现在 ffmpeg 是受控的异步子进程（execFile：自带超时击杀与输出上限），
-// 判决、超时上限、「先校验、通过才发布」都不变。
-//
-// 它校验的是**暂存件**（2026-10-16 方向 B）：生成产物先由 generatedAssetStaging 异步写进本项目根下的私有暂存，
-// 在那份文件上校验，通过后同步 rename 发布——校验的就是发布的那一份。这里不收调用方的字节、也不另拷临时文件。
-import { execFile } from "node:child_process";
+// 图片只需产出一帧且宽高为正，尾部元数据损坏不影响已解出的图片（2026-09-29）。
+// 视频必须整段能播（#165）。生成校验私有暂存件，上传检查已保留的原件。两者只在失败后的处理上有别。
+// 解码用异步子进程，超时或启动失败单列 unverified，不能当作文件损坏。
+import { open } from "node:fs/promises";
+import { GENERATED_VIDEO_DECODE_MAX_MS, VIDEO_DECODE_STALL_MS, VIDEO_PACKET_PROBE_MAX_MS } from "../shared/assets/providerMediaRetrievalBudget";
+import { parseFfmpegProgressChunk } from "../export/ffmpegProgress";
 import { resolveFfmpegPath } from "../export/ffmpegRunner";
-import { MEDIA_DECODER_PROTOCOL_WHITELIST } from "../export/mediaProbe";
+import { BoundedProcessError, MEDIA_DECODER_PROTOCOL_WHITELIST, resolveFfprobePath, runBoundedProcess } from "../export/mediaProbe";
 import { logInfo, logWarn } from "../logging/logger";
 import { tagNomiError } from "../shared/nomiErrorCodes";
 import { desktopT } from "../desktopStrings";
@@ -41,14 +15,14 @@ export type GeneratedMediaKind = "image" | "video" | "audio";
 /** 判决的全部可能。`message` 是 ffmpeg 的原话（截断后），只给日志，不给用户界面。 */
 export type DecodeVerdict =
   | Readonly<{ verdict: "decodable"; width?: number; height?: number; message: string }>
-  | Readonly<{ verdict: "undecodable"; reason: "decoder_exit" | "no_frame" | "no_dimensions"; message: string }>
+  | Readonly<{ verdict: "undecodable"; reason: "decoder_exit" | "no_frame" | "no_dimensions" | "incomplete_video"; message: string }>
   | Readonly<{ verdict: "unverified"; reason: "timeout" | "decoder_unavailable"; message: string }>;
 
 /** 12 秒是旧的固定上限，留作**底**：小文件的行为不变；大文件在这上面按大小加。 */
 export const DECODE_TIMEOUT_BASE_MS = 12_000;
 /** 使用 ffmpeg-static b6.1.1 单线程解码大 PNG 时，每 MiB 多给 1 秒，给杀毒扫描与磁盘排队留余量。 */
 const DECODE_TIMEOUT_PER_MIB_MS = 1_000;
-/** 天花板：再大的文件，「没验证成」也要在两分钟内给出结论（等待是异步的，不冻主进程；但产物不能无限期挂着不落盘）。 */
+/** 图片和短音频采样的时限。视频单独按进度判停滞。 */
 export const DECODE_TIMEOUT_CAP_MS = 120_000;
 
 export function decodeTimeoutMs(byteLength: number): number {
@@ -56,17 +30,17 @@ export function decodeTimeoutMs(byteLength: number): number {
   return Math.min(DECODE_TIMEOUT_CAP_MS, Math.round(DECODE_TIMEOUT_BASE_MS + mib * DECODE_TIMEOUT_PER_MIB_MS));
 }
 
-/**
- * 解码这一段字节要跑的 ffmpeg 参数。刻意**没有** `-xerror` / `-err_detect explode`：
- * 判决看「出没出画面」，不看解码器有没有抱怨。`framehash` 把「第几帧、多大」打到 stdout，
- * 判决据此读事实；`-v error` 让真正的错误仍然写进 stderr，供日志记录。
- */
-export function decodeInvocation(kind: GeneratedMediaKind, inputPath: string): string[] {
+// 视频解到 EOF。默认 ffmpeg 在坏包后仍可能退出 0，故只给视频开 -xerror。
+// null 丢弃已解码画面，progress 只报进度，避免逐帧 framehash 撑爆长片的输出上限。
+export function decodeInvocation(kind: GeneratedMediaKind, inputPath: string, pictureStream = "0:v:0"): string[] {
+  const input = ["-hide_banner", "-v", "error", "-protocol_whitelist", MEDIA_DECODER_PROTOCOL_WHITELIST];
+  if (kind === "video") return [
+    ...input, "-xerror", "-threads", "2", "-i", inputPath, "-map", "0:V:0", "-map", "0:a?",
+    "-nostats", "-progress", "pipe:2", "-f", "null", "-",
+  ];
   return [
-    "-hide_banner", "-v", "error",
-    "-protocol_whitelist", MEDIA_DECODER_PROTOCOL_WHITELIST,
-    "-i", inputPath,
-    "-map", kind === "audio" ? "0:a:0" : "0:v:0",
+    ...input, "-i", inputPath,
+    "-map", kind === "audio" ? "0:a:0" : pictureStream,
     ...(kind === "audio" ? ["-t", "1"] : ["-frames:v", "1"]),
     "-f", "framehash", "-hash", "crc32", "-",
   ];
@@ -75,6 +49,7 @@ export function decodeInvocation(kind: GeneratedMediaKind, inputPath: string): s
 type DecodeRun = {
   status: number | null;
   signal: NodeJS.Signals | null;
+  frame?: number;
   stdout: string;
   stderr: string;
   error?: { code?: string; message?: string };
@@ -92,6 +67,14 @@ export function interpretDecodeRun(kind: GeneratedMediaKind, run: DecodeRun): De
       reason: timedOut ? "timeout" : "decoder_unavailable",
       message: message || String(run.error.message ?? run.error.code ?? ""),
     };
+  }
+  if (kind === "video") {
+    const played = (run.frame ?? parseFfmpegProgressChunk(run.stdout).frame ?? 0) > 0;
+    // Matroska 提前结束、AAC 末包解码线程失败时，随包 FFmpeg 6.1.1 都可能正常退出。
+    const failed = /\b(?:file ended prematurely|premature EOF|unexpected end of file|decoder thread returned error|error (?:submitting|processing) packet (?:to|in) decoder)\b/i.test(run.stderr);
+    if (run.status !== 0 || failed) return { verdict: "undecodable", reason: played ? "incomplete_video" : "decoder_exit", message };
+    if (!played) return { verdict: "undecodable", reason: "no_frame", message };
+    return { verdict: "decodable", message };
   }
   if (run.status !== 0) return { verdict: "undecodable", reason: "decoder_exit", message };
   const stdout = String(run.stdout ?? "");
@@ -120,8 +103,12 @@ export class GeneratedMediaValidationError extends Error {
 }
 
 /** 生成产物校验失败的**唯一**抛法：带机器码，渲染层按码归类，不靠这句英文。 */
-export function generatedMediaValidationError(reason: string): GeneratedMediaValidationError {
-  return new GeneratedMediaValidationError(reason);
+export function generatedMediaValidationError(reason: string, expectedKind?: string): GeneratedMediaValidationError {
+  if (expectedKind !== "video") return new GeneratedMediaValidationError(reason);
+  const unverified = reason === "timeout" || reason === "decoder_unavailable";
+  const code = reason === "timeout" ? "retrieval-timeout" : "retrieval-download";
+  const message = desktopT(unverified ? "tasks.unverifiedVideo" : "tasks.incompleteVideo");
+  return new GeneratedMediaValidationError(reason, tagNomiError(code, message));
 }
 
 /**
@@ -140,10 +127,7 @@ export function generatedMediaKindMismatchError(expected: string, got: string): 
 
 export type GeneratedMediaDecodeInput = {
   kind: GeneratedMediaKind;
-  /**
-   * 要校验的文件：只能是 generatedAssetStaging 的私有暂存件（MP4 的 moov 常在尾部，管道读不了，必须是可 seek 的文件）。
-   * 不收调用方自己的路径——校验是异步的，调用方的文件在等待期间可能被改写（V-1208-1）。
-   */
+  /** 可 seek 的项目文件或本次上传、生成的私有暂存件。 */
   stagedPath: string;
   byteLength: number;
   /** 受控退出 / 取消：中止时击杀解码子进程，抛中止（不是判决，不记「拒收」）。 */
@@ -151,44 +135,40 @@ export type GeneratedMediaDecodeInput = {
   contentType: string;
 };
 
+type DecoderOptions = { timeout: number; timeoutMode?: "stalled"; maxRuntimeMs?: number; signal?: AbortSignal };
 export type GeneratedMediaDecodeDeps = {
-  run?: (command: string, args: string[], options: { timeout: number; signal?: AbortSignal }) => Promise<DecodeRun>;
+  run?: (command: string, args: string[], options: DecoderOptions) => Promise<DecodeRun>;
   resolveFfmpeg?: () => string;
+  videoMaxRuntimeMs?: number;
 };
 
-/** stdout 只有几行 framehash；stderr 给足空间（一个糟糕的文件可以逐包报错），爆了算「一团糟」，见 interpretDecodeRun。 */
 const DECODE_OUTPUT_MAX_BYTES = 1024 * 1024;
 
-/**
- * 跑一次解码器，把异步子进程的结局翻成事实（DecodeRun），不在这里下判决。execFile 里「我们自己结束了它」的两种：
- * 超时（killed）→ ETIMEDOUT；输出超上限 → ENOBUFS。起不来（ENOENT 等字符串码）原样带上；
- * 正常退出码、被外部信号杀掉，按 status / signal 交给 interpretDecodeRun。
- */
-export function runDecoder(command: string, args: string[], options: { timeout: number; signal?: AbortSignal }): Promise<DecodeRun> {
-  return new Promise((resolve) => {
-    execFile(command, args, {
-      encoding: "utf8",
-      timeout: options.timeout,
-      maxBuffer: DECODE_OUTPUT_MAX_BYTES,
-      windowsHide: true,
-      ...(options.signal ? { signal: options.signal } : {}),
-    }, (error, stdout, stderr) => {
-      const out = { stdout: String(stdout ?? ""), stderr: String(stderr ?? "") };
-      if (!error) return resolve({ status: 0, signal: null, ...out });
-      const failure = error as Error & { code?: unknown; killed?: boolean; signal?: NodeJS.Signals | null };
-      const message = failure.message;
-      if (failure.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER") return resolve({ status: null, signal: null, ...out, error: { code: "ENOBUFS", message } });
-      if (failure.killed) return resolve({ status: null, signal: failure.signal ?? null, ...out, error: { code: "ETIMEDOUT", message } });
-      if (typeof failure.code === "number") return resolve({ status: failure.code, signal: null, ...out });
-      if (typeof failure.code === "string") return resolve({ status: null, signal: null, ...out, error: { code: failure.code, message } });
-      return resolve({ status: null, signal: failure.signal ?? null, ...out });
+/** 与探测、转码共用进程组终止和清理期限。长片只累计帧数，不缓存逐条进度。 */
+export async function runDecoder(command: string, args: string[], options: DecoderOptions): Promise<DecodeRun> {
+  const deadline = options.maxRuntimeMs ? AbortSignal.timeout(options.maxRuntimeMs) : undefined;
+  const signal = deadline && options.signal ? AbortSignal.any([options.signal, deadline]) : deadline ?? options.signal;
+  let frame = 0;
+  try {
+    const result = await runBoundedProcess(command, args, {
+      timeoutMs: options.timeout, signal,
+      maxStdoutBytes: DECODE_OUTPUT_MAX_BYTES, maxStderrBytes: DECODE_OUTPUT_MAX_BYTES,
+      ...(options.timeoutMode === "stalled" ? {
+        timeoutMode: "stalled", stderrMode: "tail",
+        onProgress: (progress: { frame?: number }) => { frame = Math.max(frame, progress.frame ?? 0); },
+      } : {}),
     });
-  });
+    return { status: result.code, signal: null, stdout: result.stdout, stderr: result.stderr, frame };
+  } catch (error) {
+    options.signal?.throwIfAborted();
+    const failure = error instanceof BoundedProcessError ? error.code : "spawn_failed";
+    const code = deadline?.aborted || failure === "timeout" ? "ETIMEDOUT" : failure === "output_limit" ? "ENOBUFS" : failure;
+    return { status: null, signal: null, stdout: "", stderr: "", frame, error: { code, message: failure } };
+  }
 }
 
 /**
- * ffmpeg 的原话进日志，判决不受它左右。「抱怨了但出图」也记一笔：以后真实供应商的产物长什么样、
- * 解码器对它说了什么，日志里有据可查——不用再等下一次用户报障才去猜。
+ * 图片解码器的原话仅进日志。视频额外识别提前结束的诊断。
  */
 function recordDecode(input: GeneratedMediaDecodeInput, verdict: DecodeVerdict, timeoutMs: number, elapsedMs: number): void {
   const fields = {
@@ -209,23 +189,218 @@ function recordDecode(input: GeneratedMediaDecodeInput, verdict: DecodeVerdict, 
   logWarn("assets", "generated-media-decode-rejected", fields);
 }
 
+type DecodeFailure = Exclude<DecodeVerdict, { verdict: "decodable" }>;
+
+function incomplete(message: string): DecodeFailure {
+  return { verdict: "undecodable", reason: "incomplete_video", message };
+}
+
+type MediaBox = { type: string; start: number; data: number; end: number };
+class InvalidMediaExtent extends Error {}
+
 /**
- * 校验一份**生成产物**的字节能不能被解码。不能 → 抛带机器码的错（渲染层说「生成的文件没能读出来」，
- * 不说「服务商失败了」、不劝换一家）。能 → 静默返回。
+ * 分片通常没有 nb_frames。按 MOV 索引寻址，跳过媒体负载，只分块读大小表。
+ * 即使 mdat 的 size=0（延伸至 EOF），sidx 和 trun 对后续字节的承诺仍须兑现。
  */
-export async function verifyGeneratedMediaDecodes(input: GeneratedMediaDecodeInput, deps: GeneratedMediaDecodeDeps = {}): Promise<DecodeVerdict> {
-  input.signal?.throwIfAborted();
-  const timeoutMs = decodeTimeoutMs(input.byteLength);
+async function missingMediaData(inputPath: string, signal: AbortSignal): Promise<DecodeFailure | null> {
+  const file = await open(inputPath, "r");
+  try {
+    const { size } = await file.stat();
+    const defaults = new Map<number, number>();
+    const read = async (start: number, length: number, limit: number) => {
+      signal.throwIfAborted();
+      if (length > limit - start) throw new InvalidMediaExtent("Short MP4 index");
+      const buffer = Buffer.allocUnsafe(length);
+      const { bytesRead } = await file.read(buffer, 0, length, start);
+      if (bytesRead !== length) throw new InvalidMediaExtent("Short MP4 read");
+      return buffer;
+    };
+
+    async function* boxes(start: number, limit: number): AsyncGenerator<MediaBox> {
+      while (start + 8 <= limit) {
+        const header = await read(start, 8, limit);
+        const type = header.toString("latin1", 4, 8);
+        const length = header.readUInt32BE(0);
+        const data = start + (length === 1 ? 16 : 8);
+        const extent = length === 1 ? Number((await read(start + 8, 8, limit)).readBigUInt64BE()) : length || size - start;
+        const end = start + extent;
+        if (end < data || end > limit) throw new InvalidMediaExtent(`${type} at ${start} exceeds its bounds`);
+        yield { type, start, data, end };
+        start = end;
+      }
+    }
+
+    // sidx 和 trun 都是固定步长的表。单次至多读 4096 行，不按不可信的样本数分配内存。
+    const sumSizes = async (box: MediaBox, start: number, count: number, stride: number, field: number, mask: number) => {
+      if (start + count * stride > box.end) throw new InvalidMediaExtent(`Short ${box.type} table`);
+      let total = 0;
+      const rowsPerRead = 4096;
+      for (let row = 0; row < count; row += rowsPerRead) {
+        const chunk = await read(start + row * stride, Math.min(rowsPerRead, count - row) * stride, box.end);
+        for (let i = field; i < chunk.length; i += stride) total += (chunk.readUInt32BE(i) & mask) >>> 0;
+      }
+      return total;
+    };
+
+    const checkIndex = async (box: MediaBox) => {
+      const version = (await read(box.data, 1, box.end))[0];
+      if (version !== 0 && version !== 1) throw new InvalidMediaExtent("Unsupported sidx version");
+      const header = await read(box.data, version === 0 ? 24 : 32, box.end);
+      const offset = version === 0 ? header.readUInt32BE(16) : Number(header.readBigUInt64BE(20));
+      const count = header.readUInt16BE(header.length - 2);
+      // reference_type 占最高位。媒体段与下级索引都占用 referenced_size 个字节。
+      const length = await sumSizes(box, box.data + header.length, count, 12, 0, 0x7fffffff);
+      if (box.end + offset + length > size) throw new InvalidMediaExtent("sidx references bytes beyond EOF");
+    };
+
+    const checkFragment = async (moof: MediaBox) => {
+      let implicitBase = moof.start;
+      for await (const traf of boxes(moof.data, moof.end)) {
+        if (traf.type !== "traf") continue;
+        let base: number | undefined;
+        let sampleSize = 0;
+        let runEnd = implicitBase;
+        for await (const box of boxes(traf.data, traf.end)) {
+          if (box.type !== "tfhd" && box.type !== "trun") continue;
+          const header = await read(box.data, 8, box.end);
+          const flags = header.readUIntBE(1, 3);
+          let cursor = box.data + 8;
+          if (box.type === "tfhd") {
+            const trackId = header.readUInt32BE(4);
+            // 显式基址优先，其次 default-base-is-moof，否则接上一个 traf 的数据末端。
+            base = flags & 0x020000 ? moof.start : implicitBase;
+            if (flags & 1) {
+              base = Number((await read(cursor, 8, box.end)).readBigUInt64BE());
+              cursor += 8;
+            }
+            if (flags & 2) cursor += 4; // sample_description_index
+            if (flags & 8) cursor += 4; // default_sample_duration
+            sampleSize = flags & 0x10 ? (await read(cursor, 4, box.end)).readUInt32BE() : defaults.get(trackId) ?? 0;
+            runEnd = base;
+            continue;
+          }
+          if (base === undefined) throw new InvalidMediaExtent("trun without tfhd");
+          const count = header.readUInt32BE(4);
+          if (flags & 1) {
+            runEnd = base + (await read(cursor, 4, box.end)).readInt32BE();
+            cursor += 4;
+          }
+          if (flags & 4) cursor += 4; // first_sample_flags
+          // 每个样本依次可有 duration、size、flags、composition_time_offset，各占 4 字节。
+          const sizeOffset = flags & 0x100 ? 4 : 0;
+          const hasSize = (flags & 0x200) !== 0;
+          const stride = sizeOffset + (hasSize ? 4 : 0) + (flags & 0x400 ? 4 : 0) + (flags & 0x800 ? 4 : 0);
+          if (runEnd < 0 || cursor + count * stride > box.end) throw new InvalidMediaExtent("Invalid trun range");
+          runEnd += hasSize ? await sumSizes(box, cursor, count, stride, sizeOffset, 0xffffffff) : count * sampleSize;
+          if (runEnd > size) throw new InvalidMediaExtent("trun references samples beyond EOF");
+        }
+        implicitBase = runEnd;
+      }
+    };
+
+    let fragmentPending = false;
+    for await (const box of boxes(0, size)) {
+      if (box.type === "moov") {
+        for await (const mvex of boxes(box.data, box.end)) {
+          if (mvex.type !== "mvex") continue;
+          for await (const trex of boxes(mvex.data, mvex.end)) {
+            if (trex.type !== "trex") continue;
+            const header = await read(trex.data, 20, trex.end);
+            defaults.set(header.readUInt32BE(4), header.readUInt32BE(16));
+          }
+        }
+      } else if (box.type === "sidx") await checkIndex(box);
+      else if (box.type === "moof") {
+        await checkFragment(box);
+        fragmentPending = true;
+      } else if (box.type === "mdat") fragmentPending = false;
+    }
+    return fragmentPending ? incomplete("Missing fragment media data") : null;
+  } catch (error) {
+    if (error instanceof InvalidMediaExtent) return incomplete(error.message);
+    throw error;
+  } finally {
+    await file.close();
+  }
+}
+
+type PacketStream = {
+  codec_type?: string; codec_name?: string; nb_frames?: string; nb_read_packets?: string;
+  disposition?: { attached_pic?: number };
+};
+
+/** 忽略剪辑列表以便数原始样本。PCM 等按块读取的音轨，一个包可以含多个样本。 */
+export async function videoSampleFailure(input: GeneratedMediaDecodeInput, run: typeof runDecoder = runDecoder): Promise<DecodeFailure | null> {
+  const { contentType, stagedPath, signal } = input;
+  if (contentType !== "video/mp4" && contentType !== "video/quicktime" && contentType !== "video/x-m4v") return null;
+  const budget = AbortSignal.timeout(VIDEO_PACKET_PROBE_MAX_MS);
+  const probeSignal = signal ? AbortSignal.any([signal, budget]) : budget;
+  try {
+    const missing = await missingMediaData(stagedPath, probeSignal);
+    if (missing) return missing;
+    const probe = resolveFfprobePath();
+    if (!probe) return { verdict: "unverified", reason: "decoder_unavailable", message: "ffprobe not found" };
+    const result = await run(probe, [
+      "-v", "error", "-protocol_whitelist", MEDIA_DECODER_PROTOCOL_WHITELIST, "-ignore_editlist", "1",
+      "-count_packets", "-show_entries", "stream=codec_type,codec_name,nb_frames,nb_read_packets:stream_disposition=attached_pic",
+      "-of", "json", stagedPath,
+    ], { timeout: VIDEO_PACKET_PROBE_MAX_MS, signal: probeSignal });
+    probeSignal.throwIfAborted();
+    if (result.status !== 0 || result.error) return {
+      verdict: "unverified", reason: result.error?.code === "ETIMEDOUT" ? "timeout" : "decoder_unavailable",
+      message: result.stderr.slice(0, 400) || result.error?.message || "Packet probe failed",
+    };
+    const { streams } = JSON.parse(result.stdout) as { streams: PacketStream[] };
+    if (!streams.some(stream => stream.codec_type === "video" && !stream.disposition?.attached_pic)) {
+      return { verdict: "unverified", reason: "decoder_unavailable", message: "No video stream in packet probe" };
+    }
+    for (const stream of streams) {
+      if (stream.disposition?.attached_pic || (stream.codec_type !== "video" && stream.codec_type !== "audio")) continue;
+      if (/^(?:ad)?pcm_/.test(stream.codec_name ?? "")) continue;
+      const indexed = Number(stream.nb_frames);
+      const read = Number(stream.nb_read_packets) || 0;
+      if (read < indexed) return incomplete(`Read ${read} of ${indexed} indexed ${stream.codec_type} samples`);
+    }
+    return null;
+  } catch {
+    signal?.throwIfAborted();
+    return { verdict: "unverified", reason: budget.aborted ? "timeout" : "decoder_unavailable", message: "Could not verify video samples" };
+  }
+}
+
+export async function inspectMediaDecode(input: GeneratedMediaDecodeInput, deps: GeneratedMediaDecodeDeps = {}): Promise<DecodeVerdict> {
+  const { kind, signal, stagedPath } = input;
+  signal?.throwIfAborted();
   const ffmpeg = (deps.resolveFfmpeg ?? resolveFfmpegPath)();
+  if (!ffmpeg) return { verdict: "unverified", reason: "decoder_unavailable", message: "ffmpeg not found" };
+  const run = deps.run ?? runDecoder;
+  const options: DecoderOptions = kind === "video"
+    ? { timeout: VIDEO_DECODE_STALL_MS, timeoutMode: "stalled", maxRuntimeMs: deps.videoMaxRuntimeMs, signal }
+    : { timeout: decodeTimeoutMs(input.byteLength), signal };
+  const result = await run(ffmpeg, decodeInvocation(kind, stagedPath), options);
+  signal?.throwIfAborted();
+  const verdict = interpretDecodeRun(kind, result);
+  if (kind !== "video" || verdict.verdict === "unverified") return verdict;
+  if (verdict.verdict === "decodable") return await videoSampleFailure(input, run) ?? verdict;
+  if (verdict.reason === "incomplete_video") return verdict;
+
+  // 严格解码可能在第一次进度报告前就退出。首帧只用来区分两种提醒，绝不据此放行。
+  const sample = await run(ffmpeg, decodeInvocation("image", stagedPath, "0:V:0"), { timeout: DECODE_TIMEOUT_BASE_MS, signal });
+  signal?.throwIfAborted();
+  const prefix = interpretDecodeRun("image", sample);
+  if (prefix.verdict === "unverified") return prefix;
+  return prefix.verdict === "decodable" ? incomplete(verdict.message) : verdict;
+}
+
+/** 生成视频的校验失败保留原任务的免费取回入口。 */
+export async function verifyGeneratedMediaDecodes(input: GeneratedMediaDecodeInput, deps: GeneratedMediaDecodeDeps = {}): Promise<DecodeVerdict> {
   const startedAt = Date.now();
-  const run = ffmpeg
-    ? await (deps.run ?? runDecoder)(ffmpeg, decodeInvocation(input.kind, input.stagedPath), { timeout: timeoutMs, ...(input.signal ? { signal: input.signal } : {}) })
-    : ({ status: null, signal: null, stdout: "", stderr: "", error: { code: "ENOENT", message: "ffmpeg not found" } } satisfies DecodeRun);
-  input.signal?.throwIfAborted();
-  const verdict = interpretDecodeRun(input.kind, run);
-  recordDecode(input, verdict, timeoutMs, Date.now() - startedAt);
+  const verdict = await inspectMediaDecode(input, { ...deps, videoMaxRuntimeMs: GENERATED_VIDEO_DECODE_MAX_MS });
+  const timeout = input.kind === "video" ? GENERATED_VIDEO_DECODE_MAX_MS + VIDEO_PACKET_PROBE_MAX_MS : decodeTimeoutMs(input.byteLength);
+  recordDecode(input, verdict, timeout, Date.now() - startedAt);
   if (verdict.verdict !== "decodable") {
-    throw generatedMediaValidationError(verdict.verdict === "unverified" ? "decode_unverified" : "decode_failed");
+    const reason = input.kind === "video" ? verdict.reason : verdict.verdict === "unverified" ? "decode_unverified" : "decode_failed";
+    throw generatedMediaValidationError(reason, input.kind);
   }
   return verdict;
 }

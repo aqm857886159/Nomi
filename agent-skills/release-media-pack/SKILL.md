@@ -14,7 +14,8 @@ metadata:
       - arrange_canvas
       - generate
       - read_timeline
-      - edit_timeline
+      - add_clips
+      - set_transitions
     required-providers:
       - text
       - image
@@ -96,7 +97,8 @@ metadata:
         tools:
           - look_at_canvas
           - read_timeline
-          - edit_timeline
+          - add_clips
+          - set_transitions
         depends-on:
           - generate
         pause: true
@@ -214,7 +216,7 @@ Nomi 当前没有 TikHub 工具。若用户已提供研究包，就读取并提�
 2. 用户确认后，用 `draft_shots` 落节点；角色/道具/风格锚用 `arrange_canvas` 共用，避免跨镜漂移。
 3. 提示词只写该镜独有的动作、环境、光线、构图、运镜和时间演进；出入点要为相邻剪辑服务。
 4. `generate` 先跑一张锚和一个代表镜头；质量成立后再按依赖波次扩批。失败只返工受影响镜头。
-5. 质量成立的镜头用 `edit_timeline` 的 `place` 按镜序放上时间轴，回执里说漏了哪一镜就补哪一镜；没放上去的不要说排好了。
+5. 质量成立的镜头用 `add_clips` 按镜序放上时间轴，回执里说漏了哪一镜就补哪一镜；没放上去的不要说排好了。
 
 ## 视频剪辑
 

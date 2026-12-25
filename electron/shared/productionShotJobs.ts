@@ -112,6 +112,34 @@ export function effectiveJobForShot(run: ProductionRun, address?: ProductionShot
   return latest;
 }
 
+/**
+ * An anchor's effective job for its current contract: when the current attempt (and any preceding rework
+ * attempts) were rejected before submission (`status === "detached"` and `errorCode === "production_gate_rejected"`),
+ * fall back to the latest earlier non-rejected job so a rejected rework over an already ready/adopted anchor
+ * does not deadlock the checkpoint at `pending_anchors`. Other detached states (`canvas_detached`, `canvas_claimed`),
+ * uncreated attempts, and active/failed attempts remain authoritative.
+ */
+export function effectiveAnchorJobForContract(
+  run: Pick<ProductionRun, "generationPlan" | "jobs">,
+  shotId: string,
+  currentAttempt: number | undefined,
+  jobIdForAttempt: (attempt: number) => string,
+): ProductionJob | undefined {
+  const attempt = Number.isInteger(currentAttempt) && (currentAttempt as number) >= 1 ? (currentAttempt as number) : 1;
+  const candidates = jobsForShot(run, shotId)
+    .filter((job) => job.jobId === jobIdForAttempt(job.attempt))
+    .slice()
+    .sort((a, b) => (b.attempt - a.attempt) || (Date.parse(b.createdAt) - Date.parse(a.createdAt)));
+  const currentId = jobIdForAttempt(attempt);
+  const current = candidates.find((job) => job.jobId === currentId);
+  if (!current) return undefined;
+  if (current.status === "detached" && current.errorCode === "production_gate_rejected") {
+    return candidates.find((job) => job.attempt < attempt
+      && !(job.status === "detached" && job.errorCode === "production_gate_rejected")) ?? current;
+  }
+  return current;
+}
+
 /** Unaddressable legacy records cannot grant permission to send the same shot again. */
 export function hasUnresolvedShotSubmission(run: ProductionRun, address?: string): boolean {
   if (run.generationPlan?.shots?.length || run.jobs.length === 0) return false;

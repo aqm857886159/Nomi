@@ -152,7 +152,31 @@ describe("每次尝试一份事实（F1）", () => {
     const observed = observeModelFetch(scripted(rateLimited, reset), { modelId: "m" });
     await observed.fetch("https://relay.example/v1/chat/completions");
     await expect(observed.fetch("https://relay.example/v1/chat/completions")).rejects.toThrow("socket hang up");
-    expect(observed.lastAttempt()).toEqual({ kind: "thrown", reason: "fetch failed: socket hang up" });
+    // 掐断说明不了请求出没出门（供应商可能已经收下），所以不许说「没发出去」。
+    expect(observed.lastAttempt()).toEqual({ kind: "thrown", reason: "fetch failed: socket hang up", neverSent: false });
+  });
+
+  it("真的连不上（端口没人听）：抓错当场就记下「没发出去」，不是事后从那句英文里猜", async () => {
+    const server = http.createServer();
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const { port } = server.address() as AddressInfo;
+    await new Promise((resolve) => server.close(resolve));
+    const observed = observeModelFetch(globalThis.fetch, { modelId: "m" });
+    await expect(observed.fetch(`http://127.0.0.1:${port}/v1/chat/completions`, { method: "POST", body: "{}" })).rejects.toThrow();
+    expect(observed.lastAttempt()).toMatchObject({ kind: "thrown", neverSent: true });
+  });
+
+  it("收下了请求、一个字没回就挂断：分不清，记「证明不了没发出去」", async () => {
+    const server = http.createServer((request) => { request.on("data", () => undefined); request.on("end", () => request.socket.destroy()); });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const { port } = server.address() as AddressInfo;
+    try {
+      const observed = observeModelFetch(globalThis.fetch, { modelId: "m" });
+      await expect(observed.fetch(`http://127.0.0.1:${port}/v1/chat/completions`, { method: "POST", body: "{}" })).rejects.toThrow();
+      expect(observed.lastAttempt()).toMatchObject({ kind: "thrown", neverSent: false });
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
   });
 });
 

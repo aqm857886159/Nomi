@@ -47,6 +47,7 @@ import { parseLaneComposerContext, createDesktopLaneInput } from './laneDesktopI
 import { formatLaneModelDelta, formatLaneModelIndex } from './laneModelContext'
 import { replayLaneInput } from './laneOriginalInput.mjs'
 import { openLane } from './laneHost.mjs'
+import { createLaneEditMemory } from './laneEditMemory'
 import { createLaneExtendedDesktopPorts, type LaneExtendedDesktopPortsInput } from './laneExtendedDesktopPorts'
 
 const cleanups: Array<() => Promise<unknown> | unknown> = []
@@ -243,6 +244,7 @@ describe('P0-1: main-process single-owner availableModels eliminates 263KB IPC o
     const generationTryExecute = vi.fn(async (..._args: unknown[]) => ({ ok: true as const, result: { operation: { operationId: 'op-1' } } }))
     const portsInput: LaneExtendedDesktopPortsInput = {
       binding: { projectId: 'proj-1', immutableProjectUuid: '00000000-0000-4000-8000-000000000001', projectGeneration: 1 },
+      memory: createLaneEditMemory(),
       timelineRead: { tryExecute: vi.fn(async () => ({ ok: true as const, result: {} })), dispose: vi.fn() },
       timelineWrite: { prepare: vi.fn(), execute: vi.fn(), dispose: vi.fn() },
       canvasWrite: { prepare: vi.fn(), execute: vi.fn(), dispose: vi.fn() },

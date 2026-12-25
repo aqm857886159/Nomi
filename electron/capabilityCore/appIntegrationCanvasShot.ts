@@ -569,7 +569,8 @@ export function createCanvasShotRuns(deps: CanvasShotDeps) {
         job = latestJob(repository().read(projectId, runId) ?? run) ?? job;
         settle(projectId, projectRoot, runId, job);
         const failure = canvasResult(polled.raw);
-        return failure?.status === "failed" ? failure : failedResult(job, kind, projectRoot, run);
+        // 可找回的那一笔首次返回和重开后重放都读同一份任务号与诊断。
+        return failure?.status === "failed" && !jobAwaitsRetrieval(job) ? failure : failedResult(job, kind, projectRoot, run);
       }
     }
     if (awaitsRetrieval && transient) reopenRetrieval();

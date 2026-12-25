@@ -288,6 +288,35 @@ describe("P4 S4 deriveBatchPlan — anchor + checkpoint", () => {
     expect(result.anchorDispatch[0]?.attempt).toBe(2);
     expect(result.shotDispatch).toEqual([]);
   });
+
+  it("does not deadlock at pending_anchors when a rework attempt was rejected over an approved ready anchor", () => {
+    const result = deriveBatchPlan(baseInput({
+      plan: planWithAnchor({ attemptCount: 2 }),
+      jobs: [
+        anchorJobReady("anchor-1", 1),
+        { ...jobFor("anchor-1", ANCHOR_HASH, "detached", 2), errorCode: "production_gate_rejected" },
+        ...authorizedJobsFor(planWithAnchor().shots!.slice(1)),
+      ],
+      anchorGate: anchorCheckpointGate("approved"),
+    }));
+    expect(result.checkpoint.status).toBe("approved");
+    expect(result.checkpoint.readyAnchorJobIds).toEqual([anchorJobReady("anchor-1", 1).jobId]);
+    expect(result.shotDispatch.map((s) => s.shotId)).toEqual(["shot-a", "shot-b"]);
+  });
+
+  it("keeps checkpoint pending for non-rejection detached states over a prior ready anchor", () => {
+    const result = deriveBatchPlan(baseInput({
+      plan: planWithAnchor({ attemptCount: 2 }),
+      jobs: [
+        anchorJobReady("anchor-1", 1),
+        { ...jobFor("anchor-1", ANCHOR_HASH, "detached", 2), errorCode: "canvas_detached" },
+        ...authorizedJobsFor(planWithAnchor().shots!.slice(1)),
+      ],
+      anchorGate: anchorCheckpointGate("approved"),
+    }));
+    expect(result.checkpoint.status).toBe("pending_anchors");
+    expect(result.shotDispatch).toEqual([]);
+  });
 });
 
 // ── 2026-10-01 付费卡① 删掉了 Run 级的预算停批 ──

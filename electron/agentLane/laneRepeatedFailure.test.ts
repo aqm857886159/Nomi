@@ -35,7 +35,7 @@ describe('lane repeated-failure tracker', () => {
 
   it('settles refusals without adding a failure, clearing a streak, or losing a pending warning', () => {
     const tracker = createLaneRepeatedFailureTracker();
-    const name = 'edit_timeline';
+    const name = 'move_clips';
     const args = { invalid: true };
     singleCall(tracker, name, true, WALL_FAILURE, args);
     tracker.forMessage([name]).skip(name);

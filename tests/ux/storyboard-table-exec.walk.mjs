@@ -209,9 +209,12 @@ try {
   await scrollTop()
   const s1Head = win.getByRole('button', { name: /^第一场 · 天台对峙/ })
   await expectVisible(s1Head, '第一场组头没渲染')
+  const firstRowProof = await proveProbe(win.locator('[data-storyboard-row="1"]'), '第一场展开时显示镜 1')
   await clickOrFail(s1Head, '折叠第一场')
   await expect(s1Head).toHaveAttribute('aria-expanded', 'false')
-  await expect(win.locator('[data-storyboard-row="1"]')).toHaveCount(0)
+  await expectAbsent(win.locator('[data-storyboard-row="1"]'), {
+    provenBy: firstRowProof, message: '折叠第一场后隐藏镜 1',
+  })
   await snap('02-scene-fold.png')
   await clickOrFail(s1Head, '展开第一场')
   await expect(s1Head).toHaveAttribute('aria-expanded', 'true')
