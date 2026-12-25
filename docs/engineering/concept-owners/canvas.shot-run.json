@@ -56,6 +56,10 @@
       "symbol": "readCanvasAdmissions"
     },
     {
+      "path": "electron/capabilityCore/canvasShotAdmission.ts",
+      "symbol": "createCanvasShotRelease"
+    },
+    {
       "path": "electron/capabilityCore/canvasDerivedSubmission.ts",
       "symbol": "createCanvasShotSubmitter"
     },

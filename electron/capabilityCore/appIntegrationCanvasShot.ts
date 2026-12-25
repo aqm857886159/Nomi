@@ -32,7 +32,6 @@ import { canvasProviderId, canvasResult } from "./canvasTransportProvider";
 import type { CanvasTaskResult, CanvasWireRequest } from "./canvasTransportProvider";
 import { blockingReason, failedResult, latestJob, readyArtifacts, readSettledCanvasResult, unretrievedJob } from "./canvasShotResult";
 import { createCanvasShotSettledBell, type CanvasShotSettledBellDeps } from "./canvasShotSettledBell";
-import type { CanvasReleasePayload } from "../shared/canvas/canvasResendDecide";
 import type { CanvasScopeStamp } from "../shared/canvas/canvasNodeScopeSnapshot";
 import { freezeCanvasExecutionContract } from "./executionContract";
 import type { GenerationProvider } from "./generationRuntimeAdapter";
@@ -59,7 +58,7 @@ import type { SpendQuoteInput } from "../shared/contracts/spendQuote";
 import type { TaskRequest } from "../taskTypes";
 import { admitShotsForDispatch } from "../productionRun/shotLandingAdmission";
 import { jobAwaitsRetrieval, productionJobOpenAs, productionJobPhase } from "../shared/productionShotPhase";
-import { createCanvasAdmissionReader } from "./canvasShotAdmission";
+import { createCanvasAdmissionReader, createCanvasShotRelease } from "./canvasShotAdmission";
 import { createCanvasShotResend } from "./canvasResendDecision";
 import { isTerminalTaskStatus } from "../shared/taskStatus";
 import type { WorkspaceProjectRecordV2 } from "../workspace/workspaceTypes";
@@ -740,26 +739,7 @@ export function createCanvasShotRuns(deps: CanvasShotDeps) {
       }
       return pollRun(input.projectId, runId, undefined, Boolean(input.transient));
     },
-    /** 渲染层不再等这一笔（点了停）：还在路上的交给观察者收完，钱花了的结果照样进项目；还没交的同意收回。 */
-    async release(input: CanvasReleasePayload): Promise<void> {
-      const click = canvasRunIdFor(input.runRecordId);
-      const direct = leases.has(click) || consents.has(click) || repository().read(input.projectId, click)?.jobs.length;
-      const runId = direct ? click : await attachedCanvasRunId(identity(input.projectId).projectRoot, click);
-      if (input.dismiss) {
-        // 放弃的是这张卡上的这一笔。普通放手、在途、旧卡指向另一笔时都不能免确认。
-        const run = repository().read(input.projectId, runId);
-        const job = run && latestJob(run);
-        if (run && run.origin.nodeId === input.dismiss.nodeId && !blockingReason(run) &&
-            job && jobAwaitsRetrieval(job) && job.providerTaskId === input.dismiss.taskId) {
-          leases.delete(runId);
-          markCanvasRunSettled(identity(input.projectId).projectRoot, runId);
-        }
-        return;
-      }
-      leases.delete(runId);
-      consents.delete(runId);
-      handOff(input.projectId, runId);
-    },
+    release: createCanvasShotRelease({ identity, repository, leases, consents, handOff }),
     /** 发起的窗口没了：它在等的每一笔都交给观察者；它在批量卡上同意了、还没交的收回出价。 */
     releaseSender(senderId: number): void {
       resend.dropSender(senderId);
