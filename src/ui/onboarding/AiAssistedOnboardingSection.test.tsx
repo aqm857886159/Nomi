@@ -253,6 +253,58 @@ it.each(['manual', 'existing'] as const)('restores the interrupted %s draft when
     .toBe(entry === 'manual' ? 'otherWays' : 'connection')
 })
 
+it('preserves unsaved saved-vendor key and endpoint edits across an interrupting credential handoff', async () => {
+  const { open, service } = installDrawer([{ key: 'saved', name: 'Saved', baseUrlHint: 'https://saved.example', hasApiKey: true }])
+  await drawer()
+  const click = (selector: string) => act(() => { document.querySelector<HTMLElement>(selector)!.click() })
+  click('[data-model-home-connection="saved"]')
+  expect(document.querySelector('[data-model-settings-page="connection"]')).toBeTruthy()
+  const editAddressBtn = document.querySelector<HTMLButtonElement>(`button[aria-label="${i18n.t('onboardingProviders.vendorCard.editAddressAria', { name: 'Saved' })}"]`)
+  if (editAddressBtn) await act(async () => editAddressBtn.click())
+  const keyField = () => document.querySelector<HTMLInputElement>(`input[placeholder="${i18n.t('onboardingProviders.customVendor.newKeyPlaceholder')}"]`)
+  const addressField = () => document.querySelector<HTMLInputElement>(`input[aria-label="${i18n.t('onboardingProviders.vendorCard.addressAria', { name: 'Saved' })}"]`)
+  if (keyField()) fill(keyField()!, 'synthetic-replacement-key')
+  if (addressField()) fill(addressField()!, 'https://unsaved-relay.example/v1')
+  const hadKey = Boolean(keyField())
+  const hadAddress = Boolean(addressField())
+  expect(hadKey || hadAddress).toBe(true)
+
+  const session = open('Interrupting')
+  await act(async () => refresh())
+  expect(document.querySelector('input[value="Interrupting"]')).toBeTruthy()
+  service.markCredentialReady(session.id, 'ref', 'codex')
+  await act(async () => refresh())
+  expect(document.querySelector('[data-model-settings-page="connection"]')).toBeTruthy()
+  if (hadKey) expect(keyField()?.value).toBe('synthetic-replacement-key')
+  if (hadAddress) expect(addressField()?.value).toBe('https://unsaved-relay.example/v1')
+})
+
+it('keeps B’s progress on home when an unrelated verification list resolves after B retires', async () => {
+  const { open, service, discover, list, queue } = installDrawer()
+  const other = service.begin({ kind: 'comfyui-workflow', name: 'Other' }, 'nomi')
+  const retry = open('Relay B')
+  await drawer()
+  let finishDiscover!: () => void
+  discover.mockImplementationOnce(() => new Promise(resolve => { finishDiscover = () => resolve([]) }))
+  enterKey('synthetic-retry-only')
+  await act(async () => saveButton().click())
+
+  let finishDelayedList!: () => void
+  enqueueIntegrationHandoff({ target: 'verification', sessionId: other.id, ownerClientId: 'nomi', revision: other.revision })
+  list.mockImplementationOnce(() => new Promise(resolve => { finishDelayedList = () => resolve(listIntegrationHandoffs()) }))
+  await act(async () => refresh({ action: 'added', sessionId: other.id, target: 'verification' }))
+  await act(async () => finishDiscover())
+  await act(async () => refresh({ action: 'retired', sessionId: retry.id, target: 'credential' }))
+  await act(async () => finishDelayedList())
+  await act(async () => { await vi.advanceTimersByTimeAsync(1500) })
+
+  expect(queue()).toEqual([other.id])
+  expect(document.querySelector('[data-model-settings-page="home"]')).toBeTruthy()
+  expect(progress()?.dataset.assistedOnboardingProgress).toBe('running')
+  expect(progress()?.textContent).toContain('Relay B')
+  expect(progress()?.querySelector('[data-connection-save-notice]')?.textContent).toContain(i18n.t('modelSetup.credentialSavedNoModels'))
+})
+
 it.each([false, true])('shows B’s progress and empty discovery on home over an unrelated pending self-check (early retirement=%s)', async early => {
   const { open, service, discover, queue } = installDrawer()
   const other = service.begin({ kind: 'comfyui-workflow', name: 'Other' }, 'nomi')

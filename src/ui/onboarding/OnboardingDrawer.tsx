@@ -118,26 +118,24 @@ export function OnboardingDrawer({ pageRequest = null, dataSourceRequested = fal
   } = useOnboardingDrawerCatalog()
   const { integrationHandoffs, assistedSession, setIntegrationHandoffs, reloadIntegrationHandoffs, refreshAfterIntegrationVerification } =
     useIntegrationHandoffs(loaded, refresh, openPage)
-  // Retirement can pop the wizard before save resolves. Keep unrelated checks queued
-  // across either exit, without letting them take over this visit to the progress page.
-  const [deferredChecks, setDeferredChecks] = React.useState<ReadonlySet<string> | null>(null)
+  // Keep focus on the credential session that just exited until the user leaves
+  // home or explicitly opens a queued verification, regardless of list timing.
+  const [focusedCredentialSessionId, setFocusedCredentialSessionId] = React.useState<string | null>(null)
   React.useEffect(() => {
     if (page.type === 'home') return
-    if (page.type !== 'add' || !page.integrationSessionId) {
-      setDeferredChecks(null)
+    if (page.type === 'add' && page.integrationSessionId) {
+      setFocusedCredentialSessionId(page.integrationSessionId)
       return
     }
-    const pending = integrationHandoffs.filter(item => item.target === 'verification' && item.sessionId !== page.integrationSessionId)
-    setDeferredChecks(current => pending.length === current?.size && pending.every(item => current.has(item.requestId))
-      ? current : new Set(pending.map(item => item.requestId)))
-  }, [integrationHandoffs, page])
+    setFocusedCredentialSessionId(null)
+  }, [page])
   React.useEffect(() => {
     const active = new Set(integrationHandoffs.filter(item => item.target === 'credential').map(item => item.sessionId))
     setNavigation(current => pruneStaleIntegrationPages(current, active))
   }, [integrationHandoffs])
   const openVerificationHandoff = React.useCallback((origin?: SelfCheckReturnOrigin) => {
     selfCheckReturnOriginRef.current = origin ?? null
-    setDeferredChecks(null)
+    setFocusedCredentialSessionId(null)
     setNavigation(createModelSettingsNavigation())
     void reloadIntegrationHandoffs()
   }, [reloadIntegrationHandoffs])
@@ -453,24 +451,31 @@ export function OnboardingDrawer({ pageRequest = null, dataSourceRequested = fal
     )
   }
 
-  if (page.type === 'add') {
-    const handoff = page.integrationSessionId ? page : null
-    const draft = handoff ? navigation.stack.at(-2) : page
-    // Keep the interrupted form (including picker state) in its own React slot.
-    // The active page comes first for the workspace Back/Escape dispatcher.
+  const handoff = page.type === 'add' && page.integrationSessionId ? page : null
+  const interrupted = handoff ? navigation.stack.at(-2) : page
+  if (handoff || interrupted?.type === 'add' || interrupted?.type === 'connection') {
+    // Keep the interrupted form (manual add, picker state, or saved connection)
+    // in its own React slot. The active page comes first for Back/Escape dispatch.
     return (
       <>
         {handoff && renderWizard(handoff)}
-        {draft?.type === 'add' && (
+        {interrupted?.type === 'add' && (
           <div hidden={!!handoff} inert={!!handoff} className={handoff ? undefined : 'contents'}>
-            {renderWizard(draft)}
+            {renderWizard(interrupted)}
+          </div>
+        )}
+        {interrupted?.type === 'connection' && (
+          <div hidden={!!handoff} inert={!!handoff} className={handoff ? undefined : 'contents'}>
+            {renderConnectionWorkspace(interrupted.vendorKey, interrupted.focus)}
           </div>
         )}
       </>
     )
   }
 
-  const verificationHandoff = integrationHandoffs.find(item => item.target === 'verification' && !deferredChecks?.has(item.requestId))
+  const verificationHandoff = integrationHandoffs.find(
+    item => item.target === 'verification' && (!focusedCredentialSessionId || item.sessionId === focusedCredentialSessionId),
+  )
   if (page.type === 'home' && verificationHandoff) {
     return (
       <IntegrationSelfCheckPanel
@@ -585,10 +590,6 @@ export function OnboardingDrawer({ pageRequest = null, dataSourceRequested = fal
         enableAfterSave={enableAfterCapability === `${page.vendorKey}/${page.modelKey}`}
       />,
     )
-  }
-
-  if (page.type === 'connection') {
-    return renderConnectionWorkspace(page.vendorKey, page.focus)
   }
 
   if (page.type === 'model') {
