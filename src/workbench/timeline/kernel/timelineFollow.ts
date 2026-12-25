@@ -140,44 +140,111 @@ function spaceCaptions(riders: Rider<TimelineTextClip>[], homeOf: (rider: Rider<
   })
 }
 
-/** 别的轨跟着镜头走，唯一的入口。没有要挪的轨原样返回，引用不变。 */
-export function followShots(before: TimelineState, { after, time = (frame) => frame, rearranged }: ShotsChanged, notes: Notes): TimelineState {
-  if (!rearranged && before.textClips.length === 0 && after.textClips.length === 0) {
-    let beforeCount = 0
-    let videoOnly = true
-    for (const track of before.tracks) {
-      for (const clip of track.clips) {
-        if (clip.type !== 'video') { videoOnly = false; break }
-        beforeCount += 1
-      }
-      if (!videoOnly) break
+/**
+ * 通用按镜重算快路径（不看整条片是不是纯视频）：
+ * 仅当 `!time` 且只有部分镜头改了起止帧（没增删片段、没改轨、没重排先后、没有受影响的铺底/叠图/配音）时，
+ * 只挑出落在改动镜头旧区间里的字幕重算（复用 `fitCaption`），未受影响的轨与片段全部保留原引用；
+ * 任一少见情况（重叠、换序、碰撞、增删、音频变动）返回 `null` 交回完整 `followShots` 单源处理。
+ */
+function followChangedShots(before: TimelineState, after: TimelineState, notes: Notes): TimelineState | null {
+  if (before.textClips !== after.textClips || before.tracks.length !== after.tracks.length) return null
+  for (let i = 0; i < before.tracks.length; i += 1) {
+    if (before.tracks[i]!.id !== after.tracks[i]!.id || before.tracks[i]!.type !== after.tracks[i]!.type) return null
+  }
+  const changedShots: { old: TimelineClip; now: TimelineClip }[] = []
+  for (let ti = 0; ti < after.tracks.length; ti += 1) {
+    const oldTrack = before.tracks[ti]!
+    const newTrack = after.tracks[ti]!
+    if (newTrack === oldTrack) continue
+    if (oldTrack.clips.length !== newTrack.clips.length) return null
+    for (let ci = 0; ci < newTrack.clips.length; ci += 1) {
+      const oldClip = oldTrack.clips[ci]!
+      const newClip = newTrack.clips[ci]!
+      if (newClip === oldClip) continue
+      if (oldClip.id !== newClip.id || oldClip.type !== newClip.type) return null
+      if (oldClip.startFrame === newClip.startFrame && oldClip.endFrame === newClip.endFrame) continue
+      if (oldClip.type === 'audio') return null
+      changedShots.push({ old: oldClip, now: newClip })
     }
-    if (videoOnly) {
-      let afterCount = 0
-      for (const track of after.tracks) {
-        for (const clip of track.clips) {
-          if (clip.type !== 'video') { videoOnly = false; break }
-          afterCount += 1
-        }
-        if (!videoOnly) break
-      }
-      if (videoOnly && afterCount === beforeCount) {
-        if (!after.transitions?.length) return after
-        const nowIds = new Set<string>()
-        for (const track of after.tracks) {
-          for (const clip of track.clips) nowIds.add(clip.id)
-        }
-        let removed = false
-        for (const track of before.tracks) {
-          for (const clip of track.clips) {
-            if (!nowIds.has(clip.id)) { removed = true; break }
-          }
-          if (removed) break
-        }
-        if (!removed) return after
+  }
+  if (changedShots.length === 0) return after
+
+  let hasOverlappingImage = false
+  for (const track of before.tracks) {
+    for (const clip of track.clips) {
+      if (clip.type === 'video') continue
+      const len = lengthOf(clip)
+      for (const shot of changedShots) {
+        if (clip.type === 'image' && overlapOf(shot.old, clip) > 0) hasOverlappingImage = true
+        if (clip.id !== shot.old.id && overlapOf(shot.old, clip) * 2 > len) return null
       }
     }
   }
+
+  const captions = after.textClips
+  if (captions.length === 0) return after
+
+  const halfSecond = Math.round(after.fps / 2)
+  const patched: { index: number; was: TimelineTextClip; own: TimelineTextClip; now: TimelineTextClip }[] = []
+  for (let index = 0; index < captions.length; index += 1) {
+    const caption = captions[index]!
+    const start = caption.startFrame
+    let owner: (typeof changedShots)[number] | undefined
+    for (const shot of changedShots) {
+      if (start >= shot.old.startFrame && start < shot.old.endFrame) {
+        if (owner) return null
+        owner = shot
+      }
+    }
+    if (!owner) continue
+    if (owner.old.type !== 'video' || hasOverlappingImage) return null
+    // 若还有其它视频片段也覆盖同一开头帧，交回完整路径判定归属。
+    for (let ti = 0; ti < before.tracks.length; ti += 1) {
+      const clips = before.tracks[ti]!.clips
+      for (let ci = 0; ci < clips.length; ci += 1) {
+        const other = clips[ci]!
+        if (other.type !== 'video' || other.id === owner.old.id) continue
+        if (start >= other.startFrame && start < other.endFrame) return null
+      }
+    }
+    const moved = lengthOf(owner.now) === lengthOf(owner.old)
+      ? (owner.now.startFrame === owner.old.startFrame ? caption : moveTo(caption, caption.startFrame + owner.now.startFrame - owner.old.startFrame))
+      : caption
+    const fitted = fitCaption(moved, owner.now, caption, owner.old, halfSecond)
+    if (fitted.startFrame !== caption.startFrame || fitted.endFrame !== caption.endFrame) {
+      patched.push({ index, was: caption, own: moved, now: fitted })
+    }
+  }
+  if (patched.length === 0) return after
+
+  // 确认改动的字幕没打乱先后、也没制造新重叠；若发生碰撞则交回完整 spaceCaptions。
+  const nextByIndex = new Map(patched.map((entry) => [entry.index, entry.now]))
+  for (const { index, was: oldCap, now: newCap } of patched) {
+    for (let otherIndex = 0; otherIndex < captions.length; otherIndex += 1) {
+      if (otherIndex === index) continue
+      const otherOld = captions[otherIndex]!
+      const otherNew = nextByIndex.get(otherIndex) ?? otherOld
+      if (overlapOf(newCap, otherNew) > 0 && overlapOf(oldCap, otherOld) === 0) return null
+      if (otherIndex < index && otherNew.startFrame > newCap.startFrame) return null
+      if (otherIndex > index && otherNew.startFrame < newCap.startFrame) return null
+    }
+  }
+  const textClips = captions.slice()
+  for (const { index, own, now: newCap } of patched) {
+    textClips[index] = newCap
+    if (lengthOf(newCap) < lengthOf(own)) notes.yielded.set(newCap.id, 'shortened')
+    else if ((newCap.startFrame !== own.startFrame || newCap.endFrame !== own.endFrame) && !notes.yielded.has(newCap.id)) notes.yielded.set(newCap.id, 'moved')
+  }
+  return { ...after, textClips }
+}
+
+/** 别的轨跟着镜头走，唯一的入口。没有要挪的轨原样返回，引用不变。 */
+export function followShots(before: TimelineState, { after, time, rearranged }: ShotsChanged, notes: Notes): TimelineState {
+  if (!time) {
+    const fast = followChangedShots(before, after, notes)
+    if (fast !== null) return fast
+  }
+  const mapTime = time ?? ((frame: number) => frame)
   const shots = shotsOf(before)
   const stills = new Set(shots.stills.clips.map((clip) => clip.id))
   const was = new Map(itemsOf(before).map((item) => [item.id, item]))
@@ -194,8 +261,8 @@ export function followShots(before: TimelineState, { after, time = (frame) => fr
     if (!old || old.startFrame !== item.startFrame) return [{ was: old ?? item, now: item, owner, shot }]
     if (owner && !shot) return []
     const backdrop = kind !== 'caption' && !stills.has(item.id)
-    const start = owner && shot ? (lengthOf(shot) === lengthOf(owner) ? old.startFrame + shot.startFrame - owner.startFrame : time(old.startFrame))
-      : backdrop && (rearranged || old.startFrame === 0) ? old.startFrame : time(old.startFrame)
+    const start = owner && shot ? (lengthOf(shot) === lengthOf(owner) ? old.startFrame + shot.startFrame - owner.startFrame : mapTime(old.startFrame))
+      : backdrop && (rearranged || old.startFrame === 0) ? old.startFrame : mapTime(old.startFrame)
     return [{ was: old, now: moveTo(item, start), owner, shot }]
   }).map((rider) => { place.set(rider.now.id, rider.now); return rider })
   const same = <T extends Item>(items: readonly T[], riders: Rider<T>[]) => riders.length === items.length && riders.every((rider, index) => rider.now === items[index])

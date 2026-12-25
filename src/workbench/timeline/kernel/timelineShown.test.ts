@@ -93,16 +93,89 @@ describe('looksSame reference-preserving fast path (#214)', () => {
   })
 })
 
-describe('followShots video-only fast path (#214)', () => {
-  it('returns after directly when both timelines are video-only with no text clips and no removed ids', () => {
-    const before = makeTimeline(20)
+describe('followShots general per-changed-shot fast path (#214)', () => {
+  function makeMixedTimeline(count: number): TimelineState {
+    const videos = Array.from({ length: count }, (_, i) => ({
+      ...makeClip(i),
+      startFrame: i * 60,
+      endFrame: i * 60 + 60,
+      offsetEndFrame: 0,
+      frameCount: 60,
+    }))
+    const textClips = Array.from({ length: count }, (_, i) => ({
+      id: `cap-${i}`,
+      text: `Line ${i}`,
+      style: 'caption' as const,
+      startFrame: i * 60 + 6,
+      endFrame: i * 60 + 54,
+    }))
+    const bgm: TimelineClip = {
+      id: 'bgm-0',
+      type: 'audio',
+      sourceNodeId: 'bgm-src',
+      label: 'BGM',
+      url: 'nomi-local://bgm.mp3',
+      startFrame: 0,
+      endFrame: count * 60,
+      offsetStartFrame: 0,
+      offsetEndFrame: 0,
+      frameCount: count * 60,
+    }
+    return {
+      version: 1,
+      fps: 24,
+      scale: 2,
+      playheadFrame: 0,
+      tracks: [
+        { id: 'v1', label: 'V1', type: 'visual', clips: videos },
+        { id: 'a1', label: 'A1', type: 'audio', clips: [bgm] },
+      ],
+      textClips,
+      transitions: [],
+    }
+  }
+
+  it('returns after directly on mixed film (video + captions + BGM) when trim does not touch owned caption', () => {
+    const before = makeMixedTimeline(40)
     const clips = before.tracks[0]!.clips.slice()
     clips[5] = { ...clips[5]!, endFrame: clips[5]!.endFrame - 4 }
-    const after: TimelineState = { ...before, tracks: [{ ...before.tracks[0]!, clips }] }
+    const after: TimelineState = { ...before, tracks: [{ ...before.tracks[0]!, clips }, before.tracks[1]!] }
     const notes: FollowNotes = { had: new Set(), yielded: new Map() }
 
-    expect(followShots(before, { after, resized: true }, notes)).toBe(after)
+    const result = followShots(before, { after, resized: true }, notes)
+    expect(result).toBe(after)
+    expect(result.tracks[1]).toBe(before.tracks[1])
     expect(notes.yielded.size).toBe(0)
+  })
+
+  it('trims only the owned caption (#249 fitCaption) while preserving all other captions and BGM by reference', () => {
+    const before = makeMixedTimeline(20)
+    const clips = before.tracks[0]!.clips.slice()
+    // Shot 0 is [0, 60], caption 0 is [6, 54]. Shrink shot 0 to [0, 36] -> caption 0 trims to [6, 36].
+    clips[0] = { ...clips[0]!, endFrame: 36 }
+    const after: TimelineState = { ...before, tracks: [{ ...before.tracks[0]!, clips }, before.tracks[1]!] }
+    const notes: FollowNotes = { had: new Set(), yielded: new Map() }
+
+    const result = followShots(before, { after, resized: true }, notes)
+    expect(result.tracks).toBe(after.tracks)
+    expect(result.textClips[0]).toEqual({ ...before.textClips[0]!, startFrame: 6, endFrame: 36 })
+    for (let i = 1; i < before.textClips.length; i += 1) {
+      expect(result.textClips[i]).toBe(before.textClips[i])
+    }
+    expect(notes.yielded.get('cap-0')).toBe('shortened')
+    expect(notes.yielded.size).toBe(1)
+  })
+
+  it('matches full followShots when a caption owned by a shifted shot collides with a neighbor', () => {
+    const before = makeMixedTimeline(3)
+    // Shift shot 0 right into gap/neighbor territory so caption 0 collides with caption 1 -> falls through cleanly.
+    const clips = before.tracks[0]!.clips.slice()
+    clips[0] = { ...clips[0]!, startFrame: 50, endFrame: 110 }
+    const after: TimelineState = { ...before, tracks: [{ ...before.tracks[0]!, clips }, before.tracks[1]!] }
+    const notes: FollowNotes = { had: new Set(), yielded: new Map() }
+
+    const result = followShots(before, { after, resized: true }, notes)
+    expect(result.textClips[0]!.endFrame).toBeLessThanOrEqual(result.textClips[1]!.startFrame)
   })
 
   it('still falls through when a video clip id is removed while transitions exist', () => {

@@ -1,0 +1,27 @@
+{
+  "id": "timeline-trim-script-400-real",
+  "feature": "400 段视频 + 400 条字幕 + 1 条全程配乐的创作者真实长片里连续拖修剪 2 秒，统计渲染线程脚本耗时：修剪只该重算被改动镜头及其名下字幕，不该随片长猛涨",
+  "script": "tests/perf/canvas-scale-bench.mjs",
+  "args": [
+    "--scales",
+    "CLIPS400REAL",
+    "--scenarios",
+    "timeline-trim-history",
+    "--warmup",
+    "1"
+  ],
+  "scale": "时间轴 400 个视频片段 + 400 条字幕 + 1 条全程配乐（项目里 96 节点）",
+  "metrics": [
+    "scriptMs",
+    "frameGapP95",
+    "longTasks"
+  ],
+  "budget": 450,
+  "group": "⑩ 时间轴拖动",
+  "budgetStatus": "proposed",
+  "budgetBasis": "与 timeline-trim-script-400 同机同预算（450ms 暂定）：混排长片里拖修剪一段，耗时不应随片长与字幕数量明显增长；待本分支提交后静机实测回填基线",
+  "measurement": {
+    "state": "pending",
+    "reason": "待本分支提交后在干净工作树静机实测 5 轮并回填基线"
+  }
+}
