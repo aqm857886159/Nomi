@@ -374,25 +374,29 @@ export function ShellAgentHost({
       scope.style.setProperty(SHELL_SAFE_AREA_BOTTOM_VAR, `${bottom}px`)
       scope.style.setProperty(SHELL_SAFE_AREA_RIGHT_VAR, `${right}px`)
     }
+    const clear = () => {
+      scope.style.removeProperty(SHELL_SAFE_AREA_BOTTOM_VAR)
+      scope.style.removeProperty(SHELL_SAFE_AREA_RIGHT_VAR)
+    }
     if (!showCollapsedCapsule || !capsuleNode || !layer || typeof capsuleNode.getBoundingClientRect !== 'function') {
-      write(0, 0)
+      clear()
       return undefined
     }
     const measure = () => {
       const layerRect = layer.getBoundingClientRect()
       const capsuleRect = capsuleNode.getBoundingClientRect()
-      if (!(layerRect.width > 0 && layerRect.height > 0)) return write(0, 0)
+      if (!(layerRect.width > 0 && layerRect.height > 0)) return clear()
       const next = resolveCornerSafeAreaInsets(layerRect, capsuleRect)
       write(next.bottom, next.right)
     }
     measure()
-    if (typeof ResizeObserver === 'undefined') return () => write(0, 0)
+    if (typeof ResizeObserver === 'undefined') return clear
     const observer = new ResizeObserver(measure)
     observer.observe(capsuleNode)
     observer.observe(layer)
     return () => {
       observer.disconnect()
-      write(0, 0)
+      clear()
     }
   }, [capsuleNode, layer, ownLayer, showCollapsedCapsule])
   // 收起入口：只剩一个 36×36 形象小方（NomiCornerEntry 板）。状态靠脸和脸上唯一的槽位（点 / 数字），整句话只在悬停与读屏。

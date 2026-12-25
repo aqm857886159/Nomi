@@ -43,6 +43,8 @@ export const BOTTOM_DOCK_SCOPE_SELECTOR = '.workbench-generation'
 /** 单源 CSS 变量：外壳右下角收起态 Nomi 入口占据的底 / 右安全区（仅由 ShellAgentHost 发布在 `[data-shell-content]` 上）。 */
 export const SHELL_SAFE_AREA_BOTTOM_VAR = '--nomi-shell-safe-bottom'
 export const SHELL_SAFE_AREA_RIGHT_VAR = '--nomi-shell-safe-right'
+/** 外壳右下角收起态 Nomi 胶囊标记（其底边安全区已由 `--nomi-shell-safe-bottom` 单源发布）。 */
+export const SHELL_COLLAPSED_CAPSULE_SELECTOR = '[data-shell-agent-collapsed-capsule]'
 /** 单源 CSS 变量：底部停靠件为避让同层其它非让位停靠件（如窄屏抬升的画布工具条）所需的最小底距。 */
 export const PEER_DOCK_BOTTOM_VAR = '--nomi-peer-dock-bottom'
 
@@ -77,12 +79,13 @@ export function resolveBottomDockScope(host: Element): Element {
 function collectBottomDockElements(
   host: Element,
   exclude?: Element | null,
-  options?: Readonly<{ skipAvoiders?: boolean }>,
+  options?: Readonly<{ skipAvoiders?: boolean; excludeSelector?: string }>,
 ): Element[] {
   const found: Element[] = []
   for (const element of Array.from(resolveBottomDockScope(host).querySelectorAll(BOTTOM_DOCK_SELECTOR))) {
     if (exclude && (element === exclude || element.contains(exclude) || exclude.contains(element))) continue
     if (options?.skipAvoiders && element.hasAttribute(BOTTOM_DOCK_AVOIDER_ATTR)) continue
+    if (options?.excludeSelector && element.matches(options.excludeSelector)) continue
     if (element.closest('[inert]')) continue
     if (typeof getComputedStyle === 'function' && getComputedStyle(element).visibility === 'hidden') continue
     const rect = element.getBoundingClientRect()
@@ -96,7 +99,7 @@ export function collectBottomDockRects(
   host: Element,
   origin: Readonly<{ left: number; top: number }>,
   exclude?: Element | null,
-  options?: Readonly<{ skipAvoiders?: boolean }>,
+  options?: Readonly<{ skipAvoiders?: boolean; excludeSelector?: string }>,
 ): BottomDockRect[] {
   return collectBottomDockElements(host, exclude, options).map((element) => {
     const rect = element.getBoundingClientRect()
@@ -181,7 +184,8 @@ export function observePeerDockBottomOffset(dock: HTMLElement, clearance = 12): 
   const scope = resolveBottomDockScope(dock)
   const parent = dock.offsetParent instanceof HTMLElement ? dock.offsetParent : dock.parentElement
   const previous = dock.style.getPropertyValue(PEER_DOCK_BOTTOM_VAR)
-  const options = { skipAvoiders: true }
+  // 收起态 Nomi 胶囊的安全区已由 `--nomi-shell-safe-bottom` 单源发布，这里跳过避免重复计算及收起→浮窗残留。
+  const options = { skipAvoiders: true, excludeSelector: SHELL_COLLAPSED_CAPSULE_SELECTOR }
   const observedDocks = new Set<Element>()
 
   let resizeObserver: ResizeObserver | null = null
@@ -193,7 +197,8 @@ export function observePeerDockBottomOffset(dock: HTMLElement, clearance = 12): 
           element !== dock &&
           !element.contains(dock) &&
           !dock.contains(element) &&
-          !element.hasAttribute(BOTTOM_DOCK_AVOIDER_ATTR),
+          !element.hasAttribute(BOTTOM_DOCK_AVOIDER_ATTR) &&
+          !element.matches(SHELL_COLLAPSED_CAPSULE_SELECTOR),
       ),
     )
     let membershipChanged = false
@@ -248,7 +253,14 @@ export function observePeerDockBottomOffset(dock: HTMLElement, clearance = 12): 
     }
   }
 
+  const containsPeerDock = (node: Node): boolean => {
+    if (!(node instanceof Element)) return false
+    if (node.matches(BOTTOM_DOCK_SELECTOR) && !node.matches(SHELL_COLLAPSED_CAPSULE_SELECTOR)) return true
+    return Boolean(node.querySelector(`${BOTTOM_DOCK_SELECTOR}:not(${SHELL_COLLAPSED_CAPSULE_SELECTOR})`))
+  }
+
   let inertMutationObserver: MutationObserver | null = null
+  let dockTreeObserver: MutationObserver | null = null
   if (typeof MutationObserver !== 'undefined') {
     peerMutationObserver = new MutationObserver(() => {
       syncObservedDocks()
@@ -263,6 +275,17 @@ export function observePeerDockBottomOffset(dock: HTMLElement, clearance = 12): 
       attributes: true,
       attributeFilter: ['inert'],
     })
+    dockTreeObserver = new MutationObserver((records) => {
+      const touched = records.some(
+        (record) =>
+          Array.from(record.addedNodes).some(containsPeerDock) ||
+          Array.from(record.removedNodes).some(containsPeerDock),
+      )
+      if (!touched) return
+      syncObservedDocks()
+      measure()
+    })
+    dockTreeObserver.observe(scope, { subtree: true, childList: true })
   }
 
   if (typeof ResizeObserver !== 'undefined') {
@@ -280,6 +303,7 @@ export function observePeerDockBottomOffset(dock: HTMLElement, clearance = 12): 
     resizeObserver?.disconnect()
     peerMutationObserver?.disconnect()
     inertMutationObserver?.disconnect()
+    dockTreeObserver?.disconnect()
     if (previous) dock.style.setProperty(PEER_DOCK_BOTTOM_VAR, previous)
     else dock.style.removeProperty(PEER_DOCK_BOTTOM_VAR)
   }

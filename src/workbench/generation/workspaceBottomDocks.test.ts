@@ -174,6 +174,21 @@ it('excludes inert and visibility:hidden docks and updates peer offset reactivel
   expect(collectBottomDockRects(mini, { left: 0, top: 0 }, mini, { skipAvoiders: true })).toHaveLength(0)
   expect(mini.style.getPropertyValue(PEER_DOCK_BOTTOM_VAR)).toBe('0px')
 
+  // collapsed Nomi capsule is owned solely by --nomi-shell-safe-bottom, never double-counted here
+  toolbar.style.visibility = 'visible'
+  const capsule = document.createElement('button')
+  capsule.setAttribute(BOTTOM_DOCK_ATTR, 'true')
+  capsule.setAttribute('data-shell-agent-collapsed-capsule', '')
+  capsule.getBoundingClientRect = () => new DOMRect(580, 668, 36, 36)
+  scope.append(capsule)
+  await Promise.resolve()
+  expect(mini.style.getPropertyValue(PEER_DOCK_BOTTOM_VAR)).toBe('112px')
+
+  // removing peer toolbar resets peer offset to 0px immediately even while capsule remains mounted
+  toolbar.remove()
+  await Promise.resolve()
+  expect(mini.style.getPropertyValue(PEER_DOCK_BOTTOM_VAR)).toBe('0px')
+
   release()
   expect(mini.style.getPropertyValue(PEER_DOCK_BOTTOM_VAR)).toBe('')
 })
