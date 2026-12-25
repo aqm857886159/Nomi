@@ -142,6 +142,50 @@ describe("导入归一化（importLocalFile）", () => {
     } finally { failPlayback.mockRestore(); }
   });
 
+  it.each([
+    { code: "EIO", reuse: false }, { code: "ENOSPC", reuse: false },
+    { code: "EIO", reuse: true }, { code: "ENOSPC", reuse: true },
+  ])("#165 rolls back playback publication on $code (reuse=$reuse)", async ({ code, reuse }) => {
+    const rootPath = makeTempDir("nomi-video-publication-");
+    const { id: projectId } = createProject({ rootPath, name: "Pair", payload: {} });
+    const input = { projectId, bytes: mkvBytes, fileName: "pair.mkv", contentType: "video/x-matroska" };
+    const existing = reuse ? await writeAsset(projectId, mkvBytes, "existing.mkv", input.contentType, { kind: "upload" }) as AssetRecord : null;
+    const files = () => collectFilesRecursively(rootPath).sort();
+    const before = files();
+    const fault = Object.assign(new Error(code), { code });
+    const stat = fs.statSync;
+    const write = fs.writeFileSync;
+    const failPlayback = code === "EIO"
+      ? vi.spyOn(fs, "statSync").mockImplementation((file, options) => {
+        if (String(file).startsWith(rootPath) && path.basename(String(file)) === "pair.mp4") throw fault;
+        return stat(file, options);
+      })
+      : vi.spyOn(fs, "writeFileSync").mockImplementation((file, data, options) => {
+        if (typeof data === "string" && data.includes('"originalRelativePath"')) {
+          write(file, "{", options);
+          const sidecar = files().find(name => path.basename(name) === "pair.mp4.meta");
+          expect(sidecar && fs.readFileSync(sidecar, "utf8")).toBe("{");
+          throw fault;
+        }
+        write(file, data, options);
+      });
+    vi.mocked(broadcastAssetsUpdated).mockClear();
+    try {
+      await expect(importLocalFile(input)).rejects.toBe(fault);
+    } finally { failPlayback.mockRestore(); }
+    expect(broadcastAssetsUpdated).not.toHaveBeenCalled();
+    expect.soft(files()).toEqual(before);
+    expect(listProjectAssets({ projectId }).items.map(item => item.data.absolutePath))
+      .toEqual(existing ? [existing.data.absolutePath] : []);
+    if (existing) expect(fs.readFileSync(existing.data.absolutePath).equals(mkvBytes)).toBe(true);
+    const retried = await importLocalFile(input) as AssetRecord;
+    const original = path.join(rootPath, retried.data.originalRelativePath!);
+    if (existing) expect(original).toBe(existing.data.absolutePath);
+    expect(fs.readFileSync(original).equals(mkvBytes)).toBe(true);
+    expect(fs.existsSync(retried.data.absolutePath)).toBe(true);
+    expect(broadcastAssetsUpdated).toHaveBeenCalledTimes(1);
+  });
+
   it.each(["copy", "link"])("#165 leaves no cross-project original when playback %s fails", async failure => {
     const rootPath = makeTempDir("nomi-video-copy-failure-");
     const { id: targetProjectId } = createProject({ rootPath, name: "Target", payload: {} });
@@ -207,9 +251,19 @@ describe("导入归一化（importLocalFile）", () => {
     const source = await writeGeneratedAsset(workspaceId, aviBytes, "generated.avi", "video/x-msvideo",
       { kind: "generated", providerTaskId: "task-165" }, "video") as AssetRecord;
     const healed = await ensurePlayableAsset({ url: source.data.url }) as AssetRecord;
+    const request = { sourceProjectId: workspaceId, targetProjectId, relativePath: path.relative(projectRoot, healed.data.absolutePath) };
+    const stat = fs.statSync;
+    const failOriginal = vi.spyOn(fs, "statSync").mockImplementation((file, options) => {
+      if (String(file).startsWith(rootPath) && String(file).endsWith("generated.avi")) throw new Error("original stat failed");
+      return stat(file, options);
+    });
     vi.mocked(broadcastAssetsUpdated).mockClear();
-    const copied = await copyProjectAsset({ sourceProjectId: workspaceId, targetProjectId,
-      relativePath: path.relative(projectRoot, healed.data.absolutePath) }) as AssetRecord;
+    try {
+      await expect(copyProjectAsset(request)).rejects.toThrow("original stat failed");
+    } finally { failOriginal.mockRestore(); }
+    expect(collectFilesRecursively(path.join(rootPath, "assets"))).toEqual([]);
+    expect(broadcastAssetsUpdated).not.toHaveBeenCalled();
+    const copied = await copyProjectAsset(request) as AssetRecord;
     expect(copied.data.originalRelativePath).toMatch(/^assets\/generated\//);
     const original = path.join(rootPath, copied.data.originalRelativePath!);
     expect(fs.readFileSync(original).equals(aviBytes)).toBe(true);

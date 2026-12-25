@@ -11,7 +11,7 @@ import { copyFileWithProgress, type AssetCopyProgress } from './assetImportProgr
 import { renameSyncOnce, renameWithRetry, retryOnSharingViolation } from '../jsonFile'
 import { createUploadStagingDirSync, reapAbandonedUploadStaging, removeScratchAfterUse } from './scratchCleanup'
 import { finalizeAssetMeta, reconcileReuse } from './assetSourceEvidence'
-import { isGeneratedAssetMeta } from './generatedAssetStaging'
+import { isGeneratedAssetMeta, type VerifiedStagedAsset } from './generatedAssetStaging'
 import { inspectMediaDecode, type DecodeVerdict } from './generatedMediaDecode'
 import { inspectVideoForImport, normalizeToPlayableMp4, playableMp4FileName, withVideoImportScratchDir } from './videoImportNormalize'
 import { logWarn } from '../logging/logger'
@@ -29,7 +29,7 @@ export async function contentHashForFile(filePath: string, signal?: AbortSignal)
 }
 
 export function storedAssetRecord(projectId: string, absolutePath: string, fileName: string, contentType: string, meta: JsonRecord, contentHash: string, context?: AssetWriteContext) {
-  // DTO construction is after commit; authorization belongs before publication/reuse.
+  // Authorization belongs before publication/reuse. Reading the record can still fail.
   const projectDir = context?.root ?? projectDirById(projectId)
   if (!projectDir) throw new Error('Project not found')
   const relativePath = path.relative(projectDir, absolutePath).replace(/\\/g, '/')
@@ -41,13 +41,12 @@ export function storedAssetRecord(projectId: string, absolutePath: string, fileN
   }
 }
 
-type PreparedUpload = {
+type PublicationFiles = { meta: JsonRecord } & ({ stagedPath: string } | { bytes: Buffer })
+type PreparedUpload = PublicationFiles & {
   fileName: string
   contentType: string
-  meta: JsonRecord
   hash: string
   size: number
-  write: (target: string) => void
 }
 
 function uploadPath(context: AssetWriteContext, { fileName, contentType, hash, meta }: PreparedUpload) {
@@ -65,17 +64,26 @@ function uploadPath(context: AssetWriteContext, { fileName, contentType, hash, m
 }
 
 // Called only in the synchronous commit section, after authorization and all reuse lookups.
-function publish(context: AssetWriteContext, upload: PreparedUpload) {
-  const { contentType, hash, write, meta } = upload
+function publish(context: AssetWriteContext, upload: PreparedUpload | PreparedGeneratedOriginal, created: string[]) {
+  function writeNewFile(file: string, data: string | Buffer) {
+    // An exclusive open proves ownership even if the first write runs out of space.
+    const fd = fs.openSync(file, 'wx')
+    created.push(file)
+    try { fs.writeFileSync(fd, data) } finally { fs.closeSync(fd) }
+  }
+  function writeFiles(target: string, files: PublicationFiles) {
+    writeNewFile(`${target}.meta`, JSON.stringify(files.meta))
+    if ('bytes' in files) return writeNewFile(target, files.bytes)
+    retryOnSharingViolation(() => fs.linkSync(files.stagedPath, target))
+    created.push(target)
+    // 立刻摘掉暂存名，以免延迟改变 ctime 让并发的同内容导入认不出这份。
+    try { unlinkFile(files.stagedPath) } catch { /* 交给暂存目录清理 */ }
+  }
+  if ('publish' in upload) return upload.publish(writeFiles)
+  const { contentType, hash, meta } = upload
   const target = uploadPath(context, upload)
   const storedMeta = { ...meta, contentHash: hash, contentType }
-  fs.writeFileSync(`${target}.meta`, JSON.stringify(storedMeta), { flag: 'wx' })
-  try {
-    write(target)
-  } catch (error) {
-    fs.rmSync(`${target}.meta`, { force: true })
-    throw error
-  }
+  writeFiles(target, { ...upload, meta: storedMeta })
   return storedAssetRecord(context.projectId, target, path.basename(target), contentType, storedMeta, hash, context)
 }
 
@@ -150,7 +158,8 @@ async function fillSource(absolutePath: string, meta: JsonRecord, sourceEvidence
 }
 
 type StoredAsset = ReturnType<typeof storedAssetRecord>
-type PreparedGeneratedOriginal = { hash: string; publish: () => StoredAsset }
+export type WritePairedOriginal = (target: string, staged: VerifiedStagedAsset) => void
+type PreparedGeneratedOriginal = { hash: string; publish: (write: WritePairedOriginal) => StoredAsset }
 const pendingUploads = new Map<string, Promise<{ source: StoredAsset; receipt: StoredAsset }>>()
 
 function unlinkFile(file: string) {
@@ -174,21 +183,20 @@ function commitUpload(context: AssetWriteContext, original: PreparedUpload | Pre
     context.signal?.throwIfAborted()
     if (existing && (reused || !playback)) return { source: existing, receipt: reused ?? existing }
 
-    // No await or notification between the two links. Roll back only this import's own original.
-    const source = existing ?? ('publish' in original ? original.publish() : publish(context, original))
-    let receipt = source
+    // Both records must be ready before notifying readers. Reused paths never enter this list.
+    const created: string[] = []
     try {
-      if (playback) receipt = publish(context, linked(playback, source))
+      const source = existing ?? publish(context, original, created)
+      const receipt = playback ? publish(context, linked(playback, source), created) : source
+      broadcastAssetsUpdated(context.projectId)
+      return { source, receipt }
     } catch (error) {
-      if (!existing) {
-        for (const file of [source.data.absolutePath, `${source.data.absolutePath}.meta`]) {
-          retryOnSharingViolation(() => unlinkFile(file))
-        }
+      for (const file of created.reverse()) {
+        try { retryOnSharingViolation(() => unlinkFile(file)) }
+        catch (cleanupError) { logWarn('assets', 'upload-rollback-failed', { file }, cleanupError) }
       }
       throw error
     }
-    broadcastAssetsUpdated(context.projectId)
-    return { source, receipt }
   }).finally(() => {
     for (const key of keys) if (pendingUploads.get(key) === result) pendingUploads.delete(key)
   })
@@ -215,8 +223,7 @@ export async function persistUploadBytes(projectId: string, bytes: Buffer, fileN
   if (videoImport) return importVideo(context, bytes, fileName, contentType, meta, videoImport)
   const hash = crypto.createHash('sha256').update(bytes).digest('hex')
   const { receipt } = await commitUpload(context, {
-    fileName, contentType, meta, hash, size: bytes.byteLength,
-    write: target => fs.writeFileSync(target, bytes, { flag: 'wx' }),
+    fileName, contentType, meta, hash, size: bytes.byteLength, bytes,
   })
   return uploadReceipt(receipt, context)
 }
@@ -224,14 +231,7 @@ export async function persistUploadBytes(projectId: string, bytes: Buffer, fileN
 async function prepareSnapshot(snapshot: string, fileName: string, contentType: string, meta: JsonRecord, signal?: AbortSignal): Promise<PreparedUpload> {
   const hash = await contentHashForFile(snapshot, signal)
   const { size } = await fs.promises.stat(snapshot)
-  return {
-    hash, size, fileName, contentType, meta,
-    write(target) {
-      retryOnSharingViolation(() => fs.linkSync(snapshot, target))
-      // 立刻摘掉暂存名，以免延迟改变 ctime 让并发的同内容导入认不出这份。
-      try { unlinkFile(snapshot) } catch { /* 交给暂存目录清理 */ }
-    },
-  }
+  return { hash, size, fileName, contentType, meta, stagedPath: snapshot }
 }
 
 /** 原件只复制一次。校验、转换和最终发布用同一份私有快照，撤销时不发布半成品。 */

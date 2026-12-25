@@ -81,6 +81,14 @@ L1 [ffprobe 源码](https://ffmpeg.org/doxygen/6.1/ffprobe_8c_source.html#l03194
 
 2027-01-08 复查复制和发布失败、工作区自愈、路径逃逸与已有原片复用。另用 `videoCompletenessDoors.test.mjs` 比对完整门表，替换 `core.ts` 的 `warning` 必须失败。任一孤件、误删、越界或漏检即重开。
 
+## REV-TRUNCATED-VIDEO-165-04 · P2-1
+
+⑫ 创作者导入或复制视频失败后，项目应仍能使用已有原件，重试成功后能读回原件和播放副本，且只收到一次更新。
+
+`videoImportNormalize.integration.test.ts` 的故障注入止于链接失败，漏掉了写了一部分的侧车和链接成功后构造回执失败。`commitUpload` 应在独占创建或链接成功时登记文件，原件和副本共用一次回滚。等回执返回才登记会漏件，按目标路径猜测归属可能误删旧文件。
+
+2027-01-08 复查链接失败、播放副本 stat 报 EIO 和侧车写入报 ENOSPC。撤掉故障后核对磁盘、素材列表和广播，任一残留、误删、误报或重试失败即重开。
+
 ## 特征测试清单
 
 ⑫ 类检查挂 `electron/assets/projectAssetStore.test.ts`（三入口、认证、上传原件与警告）、`electron/tasks/retrievalKindGate.test.ts`（同任务取回，零 POST）和 `electron/assets/generatedMediaDecode.test.ts`（旧图片案）。回执断言不能证明提示可见，需另走真实窗口。2027-01-08 复查上述矩阵，任一残片发布、完整片误拒、重复提交或提示缺失即重开。

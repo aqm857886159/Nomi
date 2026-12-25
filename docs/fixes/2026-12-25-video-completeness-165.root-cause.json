@@ -103,7 +103,7 @@
   "shared_boundaries": [
     { "path": "electron/productionRun/productionGenerationSubmission.ts", "symbol": "createProductionGenerationSubmission", "responsibility": "在 poll 落账时按已受理任务的校验结论持久化可找回状态和原诊断。" },
     { "path": "electron/assets/storedAssetFile.ts", "symbol": "resolveProjectAssetSources", "responsibility": "请求文件和播放副本引用的原件按同一项目根目录核对真实路径与类型。" },
-    { "path": "electron/assets/uploadContentStore.ts", "symbol": "commitUpload", "responsibility": "本地导入与跨项目复制均在所有异步准备完成后一次提交原件与播放副本，失败只回滚本次新增的原件。" },
+    { "path": "electron/assets/uploadContentStore.ts", "symbol": "commitUpload", "responsibility": "本地导入与跨项目复制共用一次提交。独占创建或链接成功即登记，写入或构造回执失败时回滚本次新建的原件、副本及各自的侧车，保留复用文件，不广播。" },
     { "path": "electron/assets/generatedMediaDecode.ts", "symbol": "inspectMediaDecode", "responsibility": "统一核验视频从头到尾的可解码性。" }
   ],
   "same_class_entry_points": [

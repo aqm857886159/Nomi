@@ -1,5 +1,5 @@
 import { assetIdentityOf, findProjectAssetById } from "./assetReferenceIdentity";
-import { contentHashForFile, isContentAddressedUpload, persistPlaybackCopy, persistUploadBytes, persistUploadFile, storedAssetRecord, type VideoImportOptions } from './uploadContentStore';
+import { contentHashForFile, isContentAddressedUpload, persistPlaybackCopy, persistUploadBytes, persistUploadFile, storedAssetRecord, type VideoImportOptions, type WritePairedOriginal } from './uploadContentStore';
 import { captureAssetWriteContext, type AssetWriteContext } from './assetWriteContext';
 import type { ProjectBinding } from '../shared/projectBinding';
 import type { ProjectAgentAttachmentClaim, ProjectAgentAttachmentResolution } from '../shared/workbenchInput'
@@ -154,9 +154,9 @@ async function storeAssetBytes(
 
 /**
  * 生成产物落盘的第二步，**同步**：复验项目身份 → 选路径 → renameSync 原子发布（暂存与正式路径同卷）→ sidecar → 广播。
- * 只收 VerifiedStagedAsset；整段不 await，所以并发发布同一资产不会交错。与播放副本成对复制时由外层统一广播、清暂存。
+ * 只收 VerifiedStagedAsset；整段不 await，所以并发发布同一资产不会交错。成对复制时由外层统一写入、回滚、广播和清暂存。
  */
-function publishVerifiedGeneratedAsset(staged: VerifiedStagedAsset, options: { materializationKey?: string; paired?: boolean } = {}): ReturnType<typeof storedAssetRecord> {
+function publishVerifiedGeneratedAsset(staged: VerifiedStagedAsset, options: { materializationKey?: string; writePairedOriginal?: WritePairedOriginal } = {}): ReturnType<typeof storedAssetRecord> {
   try {
     const { context, meta, fileName } = staged;
     const { projectId } = context;
@@ -165,9 +165,12 @@ function publishVerifiedGeneratedAsset(staged: VerifiedStagedAsset, options: { m
     if (options.materializationKey === undefined) {
       const storageFileName = canonicalAssetFileName(fileName, actualContentType);
       const { absolutePath } = uniqueAssetPath(projectId, storageFileName, actualContentType, assetBucketFromMeta(meta), context);
-      renameSyncWithRetry(staged.stagedPath, absolutePath);
-      writeAssetSidecarMeta(absolutePath, meta);
-      if (!options.paired) broadcastAssetsUpdated(projectId);
+      if (options.writePairedOriginal) options.writePairedOriginal(absolutePath, staged);
+      else {
+        renameSyncWithRetry(staged.stagedPath, absolutePath);
+        writeAssetSidecarMeta(absolutePath, meta);
+        broadcastAssetsUpdated(projectId);
+      }
       return storedAssetRecord(projectId, absolutePath, sanitizeName(fileName, "asset"), actualContentType, meta, staged.contentHash, context);
     }
     const { stem, ext } = storedAssetFileParts(fileName, actualContentType);
@@ -204,7 +207,7 @@ function publishVerifiedGeneratedAsset(staged: VerifiedStagedAsset, options: { m
       },
     };
   } finally {
-    if (!options.paired) removeScratchAfterUseSync(staged.stagingDir);
+    if (!options.writePairedOriginal) removeScratchAfterUseSync(staged.stagingDir);
   }
 }
 
@@ -317,7 +320,7 @@ export async function copyProjectAsset(input: ProjectAssetCopy): Promise<unknown
   }) : undefined
   try {
     const { source, receipt } = await persistPlaybackCopy(context, staged ? {
-      hash: staged.contentHash, publish: () => publishVerifiedGeneratedAsset(staged, { paired: true }),
+      hash: staged.contentHash, publish: writePairedOriginal => publishVerifiedGeneratedAsset(staged, { writePairedOriginal }),
     } : original, asset)
     await attachStoredAssetPreview(source)
     return attachStoredAssetPreview(receipt)
