@@ -7,6 +7,7 @@
 // 复用同一组注入依赖（requireRun / executeInternal / requestRenderer / 路径工具 / in-flight 去重集）。
 import crypto from 'node:crypto'
 
+import { buildScriptProposal, isPendingScriptAttempt, scriptFailureCommands, scriptRetryDecision } from './productionRunScriptPlanning'
 import { desktopT } from '../i18n'
 import { adoptedGenerationShotNodeIds, buildQaRetryPlans, buildQaStageOutcome, buildQaStagePatch, type QaVerifyResponse } from './productionQaVerdict'
 import type { ProductionRunRepository } from './productionRunRepository'
@@ -18,7 +19,7 @@ import { ExportFailedError } from '../shared/contracts/exportTypes'
 import { artifactIdentifierForOutput } from './productionArtifactIdentity'
 
 export type DriverOpsDeps = {
-  repository: Pick<ProductionRunRepository, 'execute' | 'read'>
+  repository: Pick<ProductionRunRepository, 'execute' | 'executeBatch' | 'read'>
   sleep: (delayMs: number) => Promise<void>
   requireRun: (projectId: string, runId: string) => ProductionRun
   executeInternal: (
@@ -113,6 +114,8 @@ export function semanticGenerationReadiness(run: Pick<ProductionRun, 'jobs' | 'a
   return { ready: true }
 }
 
+type NonEmptyShotNodeIds = readonly [string, ...string[]]
+
 export type DriverOps = {
   proposeDirections: (run: ProductionRun) => Promise<void>
   proposeScript: (run: ProductionRun) => Promise<void>
@@ -131,6 +134,17 @@ export function createDriverOps(deps: DriverOpsDeps): DriverOps {
     directionsInFlight,
   } = deps
   const generationRerunRequested = new Set<string>()
+  const scriptRequests = new Map<string, { projectId: string; retryRequested: boolean }>()
+
+  // 作业全都收尾不代表有片可排（零作业、全部移除、未落到节点）。只有非空列表能交给审片和组装。
+  function requireShotNodeIds(run: ProductionRun): NonEmptyShotNodeIds | undefined {
+    const [first, ...rest] = adoptedGenerationShotNodeIds(run)
+    if (first) return [first, ...rest]
+    executeInternal(run.projectId, run.runId, run, 'run.status', {
+      status: 'needs_attention', reason: 'failed', detail: desktopT('production.generationNoAdoptedShots'),
+    }, `driver-${run.runId}-no-shots-${run.revision}`)
+    return undefined
+  }
 
   /**
    * W1.5 qa 阶段：对本次已 adopted 的生成镜头发 production.verify-shots 给渲染层（复用现成
@@ -139,19 +153,15 @@ export function createDriverOps(deps: DriverOpsDeps): DriverOps {
    * direction/legacy 流程在渲染层不可达时可记录「审片跳过」；语义多镜
    * 交付则必须拿到验证结果，失败进入 needs_attention，禁止假装完成。
    */
-  async function runQaStage(projectId: string, runId: string, incoming: ProductionRun): Promise<ProductionRun> {
+  async function runQaStage(projectId: string, runId: string, incoming: ProductionRun, shotNodeIds: NonEmptyShotNodeIds): Promise<ProductionRun> {
     let current = incoming
-    const shotNodeIds = adoptedGenerationShotNodeIds(current)
     let response: QaVerifyResponse | null = null
     let verificationFailed = false
-    if (shotNodeIds.length > 0) {
-      try {
-        response = await requestRenderer('production.verify-shots', { projectId, runId, shotNodeIds }, 10 * 60_000) as QaVerifyResponse
-      } catch (error) {
-        verificationFailed = true
-        logError('production-run', 'shot-verify-failed-qa-skipped', error)
-        response = null
-      }
+    try {
+      response = await requestRenderer('production.verify-shots', { projectId, runId, shotNodeIds }, 10 * 60_000) as QaVerifyResponse
+    } catch (error) {
+      verificationFailed = true
+      logError('production-run', 'shot-verify-failed-qa-skipped', error)
     }
     if (verificationFailed && isSemanticMultiShotRun(current)) {
       current = requireRun(projectId, runId)
@@ -163,7 +173,7 @@ export function createDriverOps(deps: DriverOpsDeps): DriverOps {
       }
       return current
     }
-    const outcome = buildQaStageOutcome(shotNodeIds.length === 0 ? { skipped: true, skipReason: '本次没有可审片的已生成镜头' } : response)
+    const outcome = buildQaStageOutcome(response)
     current = requireRun(projectId, runId)
     const retryPlans = Array.isArray(response?.verdicts) ? buildQaRetryPlans(current, response.verdicts) : []
     let verdictIndex = 0
@@ -262,57 +272,72 @@ export function createDriverOps(deps: DriverOpsDeps): DriverOps {
     return text
   }
 
+  function resumeScriptAttempt(attempt: ProductionRun, hasDraft: boolean): ProductionRun | undefined {
+    const { projectId, runId } = attempt
+    let current = requireRun(projectId, runId)
+    if (!isPendingScriptAttempt(current, attempt)) return
+    const script = current.stages.find(stage => stage.stageId === 'script')
+    if (current.status === 'needs_attention' && current.stop?.reason === 'failed') {
+      // 手动继续已把 run 改回 running。只拦明确不可重试的自动请求，旧记录和已到手的有效回信仍可接续。
+      if (!hasDraft && script && 'retryable' in script && script.retryable === false) return
+      const resumeId = `driver:${runId}:script-resume:${current.revision}`
+      current = executeInternal(projectId, runId, current, 'run.status', { status: 'running' }, resumeId).run
+    }
+    if (current.status !== 'running') return
+    if (!script || !('retryable' in script)) return current
+    const { retryable: _retryable, ...stage } = script
+    const retryId = `driver:${runId}:script-retry:${current.revision}`
+    const payload = { stage: { ...stage, status: 'running' } }
+    return executeInternal(projectId, runId, current, 'stage.upsert', payload, retryId).run
+  }
+
   async function proposeScript(run: ProductionRun): Promise<void> {
-    if (inFlight.has(run.runId)) return
-    if (run.status !== 'running' || run.stageId !== 'direction') return
-    inFlight.add(run.runId)
+    const { projectId, runId } = run
+    if (run.status !== 'running' && run.status !== 'needs_attention') return
+    if (inFlight.has(runId)) {
+      const request = scriptRequests.get(runId)
+      if (request?.projectId === projectId) request.retryRequested = true
+      return
+    }
+    inFlight.add(runId)
+    let retryOnRelease = false
     try {
-      const planResult = await requestRenderer('production.plan-script', {
-        projectId: run.projectId, runId: run.runId, brief: run.brief, playbook: run.playbook,
-      }, 5 * 60_000)
+      const active = resumeScriptAttempt(run, false)
+      if (!active) return
+      scriptRequests.set(runId, { projectId, retryRequested: false })
+      const payload = { projectId, runId, brief: active.brief, playbook: active.playbook }
+      const planResult = await requestRenderer('production.plan-script', payload, 5 * 60_000)
+      scriptRequests.delete(runId)
       const content = scriptText(planResult)
       const hash = crypto.createHash('sha256').update(content).digest('hex')
-      const current = requireRun(run.projectId, run.runId)
-      const version = Math.max(0, ...current.artifacts.filter((item) => item.kind === 'script').map((item) => item.version || 0)) + 1
-      const artifactId = `artifact-script-v${version}`
-      const skillEvidence = await loadPlaybookStageEvidence(run.playbook.name, run.playbook.version, 'script')
-      const scriptPath = `.nomi/runs/${run.runId}/script-v${version}.json`
+      const skillEvidence = await loadPlaybookStageEvidence(active.playbook.name, active.playbook.version, 'script')
+      // 最后一次 await 后才取修订号。窗口切走或别的命令推进修订不作废回信，已有首稿则连文件也不覆写。
+      const current = resumeScriptAttempt(active, true)
+      if (!current) return
       const timestamp = new Date().toISOString()
-      writeProjectJson(run.projectId, scriptPath, {
-        schemaVersion: 1, kind: 'script', projectId: run.projectId, runId: run.runId, artifactId,
-        version, source: 'nomi-agent', content, contentHash: hash, createdAt: timestamp,
-      })
-      const result = repository.execute(run.projectId, run.runId, {
-        commandId: `driver:${run.runId}:script-proposed:${hash.slice(0, 16)}`,
-        expectedRevision: current.revision, type: 'plan.proposed',
-        payload: { artifacts: [{
-          artifactId, stageId: 'script', kind: 'script' as const, status: 'candidate' as const,
-          version, source: 'nomi-agent' as const, contentHash: hash, reviewStatus: 'waiting' as const,
-          skillEvidence,
-          projectRelativePath: scriptPath, createdAt: timestamp,
-        }] }, issuedAt: timestamp,
-      })
-      repository.execute(run.projectId, run.runId, {
-        commandId: `driver:${run.runId}:script-skill:${hash.slice(0, 16)}`,
-        expectedRevision: result.run.revision, type: 'skill.evidence',
-        payload: { skillName: run.playbook.name, version: run.playbook.version, artifactId, stageId: 'script', skillEvidence }, issuedAt: timestamp,
-      })
+      const proposal = buildScriptProposal(projectId, runId, active.playbook, content, hash, skillEvidence, timestamp)
+      writeProjectJson(projectId, proposal.scriptPath, proposal.document)
+      repository.executeBatch(projectId, runId, current.revision, proposal.commands)
     } catch (error) {
-      const current = repository.read(run.projectId, run.runId)
-      if (current && current.status === 'running') {
+      const failure = scriptRetryDecision(error, scriptRequests.get(runId))
+      retryOnRelease = failure.retryOnRelease
+      const current = repository.read(projectId, runId)
+      if (current?.status === 'running' && isPendingScriptAttempt(current, run)) {
         try {
-          repository.execute(run.projectId, run.runId, {
-            commandId: `driver:${run.runId}:script-error:${current.revision}`,
-            expectedRevision: current.revision, type: 'run.status', payload: { status: 'needs_attention', reason: 'failed' }, issuedAt: new Date().toISOString(),
-          })
+          const issuedAt = new Date().toISOString()
+          const stage = stageValue(current, 'script', { status: 'needs_attention', retryable: failure.retryable })
+          const commands = scriptFailureCommands(runId, current.revision, stage, issuedAt)
+          repository.executeBatch(projectId, runId, current.revision, commands)
         } catch { /* Preserve the original planning failure; the run remains inspectable. */ }
       }
       logError('production-run', 'script-planning-failed', error)
     } finally {
-      inFlight.delete(run.runId)
-      if (generationRerunRequested.delete(run.runId)) {
-        const latest = repository.read(run.projectId, run.runId)
-        if (latest) void driveGeneration(latest)
+      scriptRequests.delete(runId)
+      inFlight.delete(runId)
+      if (retryOnRelease) void proposeScript(run)
+      if (generationRerunRequested.delete(runId)) {
+        const latest = repository.read(projectId, runId)
+        if (latest && latest.stageId !== 'direction') void driveGeneration(latest)
       }
     }
   }
@@ -460,12 +485,14 @@ export function createDriverOps(deps: DriverOpsDeps): DriverOps {
           return
         }
       }
+      const shotNodeIds = requireShotNodeIds(current)
+      if (!shotNodeIds) return
       current = executeInternal(run.projectId, run.runId, current, 'stage.upsert', { stage: stageValue(current, 'generate', { status: 'completed', completedAt: new Date().toISOString() }) }, `driver-${run.runId}-stage-generate-${current.revision}`).run
       const qaWasCompleted = current.stages.find((stage) => stage.stageId === 'qa')?.status === 'completed'
       if (!qaWasCompleted) {
         current = executeInternal(run.projectId, run.runId, current, 'run.stage', { stageId: 'qa' }, `driver-${run.runId}-stage-qa-start-${current.revision}`).run
         current = executeInternal(run.projectId, run.runId, current, 'stage.upsert', { stage: stageValue(current, 'qa', { status: 'running', startedAt: new Date().toISOString() }) }, `driver-${run.runId}-stage-qa-running-${current.revision}`).run
-        current = await runQaStage(run.projectId, run.runId, current)
+        current = await runQaStage(run.projectId, run.runId, current, shotNodeIds)
         if (current.status !== 'running') return
       }
       if (current.jobs.some((job) => job.status === 'authorized' && job.retryCount !== undefined)) {
@@ -474,21 +501,10 @@ export function createDriverOps(deps: DriverOpsDeps): DriverOps {
         generationRerunRequested.add(run.runId)
         return
       }
-      current = executeInternal(run.projectId, run.runId, current, 'run.stage', { stageId: 'assemble' }, `driver-${run.runId}-stage-assemble-start-${current.revision}`).run
-      current = executeInternal(run.projectId, run.runId, current, 'stage.upsert', { stage: stageValue(current, 'assemble', { status: 'running', startedAt: new Date().toISOString() }) }, `driver-${run.runId}-stage-assemble`).run
-      const arrangement = await requestRenderer('production.arrange', {
-        projectId: run.projectId,
-        runId: run.runId,
-        shotNodeIds: adoptedGenerationShotNodeIds(current),
-      }, 5 * 60_000) as Record<string, unknown>
-      const timelinePath = `.nomi/runs/${run.runId}/timeline-v${current.planVersion}.json`
-      writeProjectJson(run.projectId, timelinePath, { schemaVersion: 1, kind: 'timeline', arrangement, timelineContract: arrangement.timelineContract })
-      current = requireRun(run.projectId, run.runId)
-      current = executeInternal(run.projectId, run.runId, current, 'artifact.add', { artifact: { artifactId: `artifact-timeline-v${current.planVersion}`, stageId: 'assemble', kind: 'timeline', status: 'adopted', projectRelativePath: timelinePath, createdAt: new Date().toISOString(), adoptedAt: new Date().toISOString() } }, `driver-${run.runId}-timeline`).run
-      const exportGate = { gateId: `gate-export-v${current.planVersion}`, scope: 'export' as const, status: 'waiting' as const, planHash: crypto.createHash('sha256').update(JSON.stringify(arrangement)).digest('hex'), jobIds: [], title: 'Review rough cut and approve export', summary: 'Check pacing and media in Preview before explicitly approving the MP4 export.', createdAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString() }
-      current = executeInternal(run.projectId, run.runId, current, 'gate.add', { gate: exportGate }, `driver-${run.runId}-export-gate`).run
-      current = executeInternal(run.projectId, run.runId, current, 'stage.upsert', { stage: stageValue(current, 'assemble', { status: 'completed', completedAt: new Date().toISOString() }) }, `driver-${run.runId}-stage-assemble-complete`).run
-      current = executeInternal(run.projectId, run.runId, current, 'run.status', { status: 'awaiting_rough_cut_review' }, `driver-${run.runId}-rough-cut`).run
+      // 审片等待期间节点可能被移除。重开时已审完的批次直接沿用本轮刚核过的镜头。
+      const assemblyShots = qaWasCompleted ? shotNodeIds : requireShotNodeIds(current)
+      if (!assemblyShots) return
+      await driveAssembly(current, assemblyShots)
     } catch (error) {
       logError('production-run', 'generation-assembly-driver-failed', error)
     } finally {
@@ -498,6 +514,27 @@ export function createDriverOps(deps: DriverOpsDeps): DriverOps {
         if (latest) void driveGeneration(latest)
       }
     }
+  }
+
+  async function driveAssembly(run: ProductionRun, shotNodeIds: NonEmptyShotNodeIds): Promise<void> {
+    const startId = `driver-${run.runId}-stage-assemble-start-${run.revision}`
+    const started = executeInternal(run.projectId, run.runId, run, 'run.stage', { stageId: 'assemble' }, startId).run
+    const stage = stageValue(started, 'assemble', { status: 'running', startedAt: new Date().toISOString() })
+    executeInternal(run.projectId, run.runId, started, 'stage.upsert', { stage }, `driver-${run.runId}-stage-assemble`)
+    const arrangement = await requestRenderer('production.arrange', {
+      projectId: run.projectId,
+      runId: run.runId,
+      shotNodeIds,
+    }, 5 * 60_000) as Record<string, unknown>
+    let current = requireRun(run.projectId, run.runId)
+    if (current.status !== 'running' || current.stageId !== 'assemble' || !requireShotNodeIds(current)) return
+    const timelinePath = `.nomi/runs/${run.runId}/timeline-v${current.planVersion}.json`
+    writeProjectJson(run.projectId, timelinePath, { schemaVersion: 1, kind: 'timeline', arrangement, timelineContract: arrangement.timelineContract })
+    current = executeInternal(run.projectId, run.runId, current, 'artifact.add', { artifact: { artifactId: `artifact-timeline-v${current.planVersion}`, stageId: 'assemble', kind: 'timeline', status: 'adopted', projectRelativePath: timelinePath, createdAt: new Date().toISOString(), adoptedAt: new Date().toISOString() } }, `driver-${run.runId}-timeline`).run
+    const exportGate = { gateId: `gate-export-v${current.planVersion}`, scope: 'export' as const, status: 'waiting' as const, planHash: crypto.createHash('sha256').update(JSON.stringify(arrangement)).digest('hex'), jobIds: [], title: 'Review rough cut and approve export', summary: 'Check pacing and media in Preview before explicitly approving the MP4 export.', createdAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString() }
+    current = executeInternal(run.projectId, run.runId, current, 'gate.add', { gate: exportGate }, `driver-${run.runId}-export-gate`).run
+    current = executeInternal(run.projectId, run.runId, current, 'stage.upsert', { stage: stageValue(current, 'assemble', { status: 'completed', completedAt: new Date().toISOString() }) }, `driver-${run.runId}-stage-assemble-complete`).run
+    executeInternal(run.projectId, run.runId, current, 'run.status', { status: 'awaiting_rough_cut_review' }, `driver-${run.runId}-rough-cut`)
   }
 
   /**
