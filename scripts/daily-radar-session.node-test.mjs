@@ -415,6 +415,20 @@ describe('hook 不许动工作树', () => {
     assert.ok(report.includes('参考 docs/research/model-radar/kie.json 和 https://example.org/model-radar/help'))
   })
 
+  test('旧摘要隐藏含撇号和空格的 POSIX 与 Windows 缓存根', async () => {
+    const text = [
+      "报告 /volumes/O'Brien/old-cache/model-radar/latest.json",
+      String.raw`失败 D:\O'Brien Cache\legacy\daily-radar\report.json`,
+      String.raw`共享 \\server\O'Brien Cache\model-radar\latest.json`,
+    ].join('\n')
+    const state = { radars: { models: { success: { at: NOW.toISOString(), text } } } }
+    const report = await sessionReport({ root: '/x', now: NOW, state, cacheDir: '/different/cache' })
+    assert.doesNotMatch(report, /volumes|O'Brien|old-cache|legacy|server/)
+    assert.ok(report.includes('报告 $NOMI_INTAKE_CACHE/model-radar/latest.json'))
+    assert.ok(report.includes(String.raw`失败 $NOMI_INTAKE_CACHE\daily-radar\report.json`))
+    assert.ok(report.includes(String.raw`共享 $NOMI_INTAKE_CACHE\model-radar\latest.json`))
+  })
+
   test('缓存摘要、失败详情和旧版会话结果只显示相对缓存位置', async () => {
     const cache = tmp('nomi-radar-cache-')
     const env = { NOMI_INTAKE_CACHE: cache }

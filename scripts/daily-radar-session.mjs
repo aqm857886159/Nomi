@@ -85,7 +85,7 @@ function cacheSummary(text, cacheDir) {
   return String(text || '').replaceAll(path.resolve(cacheDir), '$NOMI_INTAKE_CACHE')
     .replace(/(?:[A-Za-z]:)?[\\/](?:Users|home)[\\/][^\\/\r\n]+[\\/](?:Library[\\/]Caches|\.cache|AppData[\\/]Local)[\\/]nomi-intake/g, '$NOMI_INTAKE_CACHE')
     // Older summaries can predate a custom cache move. Keep relative paths and URLs intact.
-    .replace(/(?<![\w./\\:$-])(?:[A-Za-z]:)?[\\/](?!\s)[^\r\n"'<>|]*?(?=[\\/](?:model-radar|daily-radar)\b)/g, '$NOMI_INTAKE_CACHE')
+    .replace(/(?<![\w./\\:$-])(?:[A-Za-z]:)?[\\/](?!\s)[^\r\n"`<>|]*?(?=[\\/](?:model-radar|daily-radar)\b)/g, '$NOMI_INTAKE_CACHE')
 }
 
 const tail = (text, cacheDir, { tailLines = TAIL_LINES, tailChars = TAIL_CHARS } = {}) => {

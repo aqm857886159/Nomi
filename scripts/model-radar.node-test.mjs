@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { test } from 'node:test'
 import { require as tsxRequire } from 'tsx/cjs/api'
 import { makeTempDir } from './_test-temp.mjs'
@@ -22,7 +23,7 @@ function run(command, { cache = makeTempDir('model-radar-'), args = [], env = ke
     env: { HOME: cache, USERPROFILE: cache, NOMI_REAL_PROFILE_USER_DATA: cache, NOMI_INTAKE_CACHE: cache, ...env },
   })
   if (result.error) throw result.error
-  const output = result.stdout + result.stderr
+  const output = result.stdout + result.stderr.replace(/^.*ExperimentalWarning: SQLite.*\n/gm, '')
   assert.doesNotMatch(output, /stub-secret|stub-id|second-fragment|invalid header value/i)
   assert.ok(!output.includes(cache), 'CLI disclosed the host cache directory')
   assert.doesNotMatch(output, /PROFILE (lookup|read)/)
@@ -31,7 +32,7 @@ function run(command, { cache = makeTempDir('model-radar-'), args = [], env = ke
     assert.equal(redirect, 'error', request.url)
     return request
   })
-  return { status: result.status, output, requests, dir: path.join(cache, 'model-radar') }
+  return { status: result.status, signal: result.signal, output, requests, dir: path.join(cache, 'model-radar') }
 }
 
 for (const scenario of ['no credentials', 'new cache', 'fresh receipts', 'expired receipts']) {
@@ -99,6 +100,41 @@ for (const [scenario, echo, apimartKey = 'other-key'] of [
   })
 }
 
+test('a key matching only the final report blocks latest.json and every baseline', () => {
+  const cache = makeTempDir('model-baseline-')
+  const result = run('radar:models', {
+    cache, args: ['--update-baseline'], env: { APIMART_API_KEY: '"apimartDocumentationMissing"' },
+  })
+  assert.equal(result.status, 1, result.output)
+  assert.match(result.output, /目录回显凭据，已丢弃响应。/)
+  assert.equal(fs.existsSync(path.join(result.dir, 'latest.json')), false)
+  assert.deepEqual(fs.readdirSync(cache).filter(file => file.endsWith('.json')), [])
+})
+
+test('--update-baseline refuses an echo present only in a covered model’s serialized snapshot', () => {
+  const cache = makeTempDir('model-baseline-')
+  const args = ['--with-authenticated-catalogs', '--update-baseline']
+  // Only the serialized snapshot contains the literal backslash-n. The raw catalog
+  // uses a Unicode escape, the decoded title a newline, and the diff omits this model.
+  const catalog = String.raw`{"items":[{"slug":"flux2","title":"other\u000akey"}],"padding":"${'x'.repeat(200)}"}`
+  const env = { ...keys, HIGGSFIELD_CATALOG: catalog }
+  const blocked = run('radar:models', { cache, args, env: { ...env, APIMART_API_KEY: String.raw`other\nkey` } })
+  assert.equal(blocked.status, 1, blocked.output)
+  assert.match(blocked.output, /目录回显凭据，已丢弃响应。/)
+  assert.doesNotMatch(blocked.output, /other\\nkey/)
+  assert.equal(fs.existsSync(path.join(blocked.dir, 'latest.json')), false)
+  assert.deepEqual(fs.readdirSync(cache).filter(file => file.endsWith('.json')), [])
+
+  const allowed = run('radar:models', { cache, args, env })
+  assert.equal(allowed.status, 0, allowed.output)
+  const { diffs } = JSON.parse(fs.readFileSync(path.join(allowed.dir, 'latest.json'), 'utf8'))
+  const covered = diffs.find(d => d.vendor === 'higgsfield')
+  assert.equal(covered.total, 1)
+  assert.deepEqual([...covered.added, ...covered.uncovered], [])
+  const { entries } = JSON.parse(fs.readFileSync(path.join(cache, 'higgsfield.json'), 'utf8'))
+  assert.equal(entries[0].title, 'other\nkey')
+})
+
 function checkDisclosure(text) {
   assert.ok(models.length > 0)
   assert.match(text, new RegExp(`${models.length} 次 POST`))
@@ -126,26 +162,26 @@ for (const args of [['--help'], ['--dry-run'], ['--spend-ok=true'], ['--offline'
   })
 }
 
-test('a second paid run cannot dispatch while another process owns the receipt lock', () => {
+test('another process holding BEGIN EXCLUSIVE prevents receipt reads and POSTs until close', () => {
   const cache = makeTempDir('model-probe-')
-  const lock = path.join(cache, 'model-radar', 'liveness.json.lock')
-  fs.mkdirSync(path.dirname(lock))
-  fs.writeFileSync(lock, String(process.pid))
-  const result = run('radar:models:probe', { cache, args: ['--spend-ok'] })
-  assert.equal(result.status, 1, result.output)
-  assert.match(result.output, /收据/)
-  assert.deepEqual(result.requests, [])
-  assert.equal(fs.readFileSync(lock, 'utf8'), String(process.pid))
-})
-
-test('losing the lock after the dispatch checkpoint stops the POST and keeps the new lock', () => {
-  const result = run('radar:models:probe', { args: ['--spend-ok'], env: { ...keys, REPLACE_LOCK_AFTER_CHECKPOINT: '1' } })
-  assert.deepEqual(result.requests, [])
-  assert.equal(result.status, 1, result.output)
-  assert.match(result.output, /锁/)
-  assert.match(fs.readFileSync(path.join(result.dir, 'liveness.json.lock'), 'utf8'), /^\d+:replacement$/)
-  const { receipts } = JSON.parse(fs.readFileSync(path.join(result.dir, 'liveness.json'), 'utf8'))
-  assert.deepEqual(receipts.map(row => row.reason), ['dispatched'])
+  const options = { cache, args: ['--spend-ok'] }
+  const file = path.join(cache, 'model-radar', 'liveness.json')
+  fs.mkdirSync(path.dirname(file))
+  fs.writeFileSync(file, '{"receipts":[]}')
+  const holder = new DatabaseSync(`${file}.lock.sqlite`)
+  try {
+    holder.exec('BEGIN EXCLUSIVE; CREATE TABLE held (id INTEGER);')
+    const blocked = run('radar:models:probe', options)
+    assert.equal(blocked.status, 1, blocked.output)
+    assert.match(blocked.output, /无法独占探活收据，未发送请求。/)
+    assert.doesNotMatch(blocked.output, /RECEIPTS read/)
+    assert.deepEqual(blocked.requests, [])
+  } finally {
+    holder.close()
+  }
+  const resumed = run('radar:models:probe', options)
+  assert.equal(resumed.status, 0, resumed.output)
+  assert.deepEqual(resumed.requests.map(r => r.model), models)
 })
 
 test('opt-in discloses before sending just the listed probes and reuses weekly receipts', () => {
@@ -187,12 +223,13 @@ for (const [scenario, env] of [
 for (const [scenario, fault, sent] of [
   ['first write fails', { FAIL_AFTER_POSTS: '0' }, 0],
   ['completion write fails', { FAIL_AFTER_POSTS: '1' }, 1],
-  ['process exits during the second POST', { CRASH_AT_POST: '2' }, 2],
+  ['SIGKILL interrupts the second POST', { CRASH_AT_POST: '2' }, 2],
 ]) {
   test(`retry only sends undispatched probes when ${scenario}`, () => {
     const options = { cache: makeTempDir('model-probe-'), args: ['--spend-ok'] }
     const first = run('radar:models:probe', { ...options, env: { ...keys, ...fault } })
-    assert.equal(first.status, fault.CRASH_AT_POST ? 86 : 1)
+    if (fault.CRASH_AT_POST) assert.equal(first.signal, 'SIGKILL')
+    else assert.equal(first.status, 1)
     assert.deepEqual(first.requests.map(r => r.model), models.slice(0, sent))
     if (sent) {
       const { generatedAt, receipts } = JSON.parse(fs.readFileSync(path.join(first.dir, 'liveness.json'), 'utf8'))

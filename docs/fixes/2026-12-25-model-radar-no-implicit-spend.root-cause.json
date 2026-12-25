@@ -2,20 +2,21 @@
   "schema_version": 3,
   "id": "2026-12-25-model-radar-no-implicit-spend",
   "problem_type": "只读发现命令隐式取得用户资料和付费请求权限",
-  "symptom": "查清单可引发 24 次生成请求。REV-MODEL-RADAR-188-01 又发现请求头报错回显密钥、摘要带本机缓存路径，名单变化或写盘失败后重试可能重复扣费。",
-  "direct_cause": "原清单默认查本机凭据并执行探活。拆分后仍透传异常原文、允许跟随重定向，只在批末保存当前名单的收据。",
-  "class_root": "入口把可用凭据当成了授权，发送和记账分离。REV-MODEL-RADAR-188-02 表明原文检查、批次时间、首次持锁和当前缓存位置都可能在使用时失效。原验收缺少解码、推进或回拨时钟、换锁和换目录后再读写的用例。",
+  "symptom": "旧清单在隔离复现中触发 24 次模拟生成。REV-MODEL-RADAR-188-03 又发现快照可能写出合成密钥、回拨或并发时可能重复探活、旧摘要暴露缓存路径。",
+  "direct_cause": "原清单默认查本机凭据并探活。拆分后快照绕过最终字符串检查，完成时间覆盖派发时间，文件令牌检查与发送、改名、删除分离，摘要匹配遇撇号中断。",
+  "class_root": "授权、输出和记账依赖先前的判断持续有效。验收检查了差异报告和持锁令牌，漏掉完整快照、请求中回拨、跨进程互斥与旧目录的合法字符。",
   "context": { "kind": "not-context-related" },
-  "affected_population": ["每日开工钩子、手动查清单和更新基线的操作者"],
+  "affected_population": ["每日开工钩子、手动查清单、更新基线和执行每周探活的操作者"],
   "scope_paths": ["scripts/model-radar.ts", "scripts/model-liveness.ts", "scripts/daily-radar-session.mjs", "package.json"],
   "entry_points": ["SessionStart 的 models 项", "radar:models", "radar:models:probe"],
   "external_sources": [],
   "internal_only_reason": "命令授权、七日收据和离线行为由本仓定义。估价复用内置模型的 tokenPricing 和探针声明，不改供应商协议。",
   "invariants": [
-    "默认命令必须产出公开索引差异，资料查询、付费请求、探活收据读写均为零。额外鉴权清单只取环境变量。",
-    "探活先列到期模型、请求数和美元估算，只有 --spend-ok 且不超过 32 次才允许发送。每次先落盘再 POST，七日内即使名单变化、进程退出或结果写失败也不重发。",
-    "索引和探活拒绝重定向与含控制字符的环境密钥。原文、解码字段和最终报告均检查目录密钥及其分段。旧摘要也隐藏自定义缓存绝对路径。",
-    "派发与完成分别取时。时钟回拨不能使收据过期。每次公布收据和发起 POST 前必须仍持有同一把锁，旧持有者不能解开接手者的锁。"
+    "默认命令只查公开索引，成功来源产出差异，不查用户资料、不探活、不读写探活收据。额外鉴权目录只取环境密钥。索引与探活使用 redirect: error。",
+    "逐源检查响应原文和解析出的 slug、title、url。latest.json 和待更新基线全部通过同一组有效目录密钥及选定分段的字面检查后才开始写文件。",
+    "探活 CLI 列出可估价批次的到期模型、请求上限和美元估算。仅 --spend-ok 且至多 32 个目标可发送。读收据、派发前落盘、POST 和结果落盘均在同一 SQLite 独占事务持锁期间完成。",
+    "按供应商和模型保留距当前时间不足七天的有效收据，包括未来时间。完成记录取派发与完成时间较晚者。中断后依据已写入的派发或完成时间去重。",
+    "写摘要前和显示旧摘要时隐藏匹配的缓存根，覆盖带撇号、空格且后接 model-radar 或 daily-radar 的 POSIX 和 Windows 示例。"
   ],
   "invariant_owner_layer": {
     "layer": "scripts",
@@ -27,25 +28,25 @@
   "doors": [
     { "kind": "read", "path": "scripts/daily-radar-session.mjs", "symbol": "cacheSummary" },
     { "kind": "read", "path": "scripts/daily-radar-session.mjs", "symbol": "ownsLock" },
-    { "kind": "read", "path": "scripts/model-liveness.ts", "symbol": "ownsLock" },
     { "kind": "read", "path": "scripts/model-radar.ts", "symbol": "resolveApimartApiKey" },
     { "kind": "read", "path": "scripts/model-radar.ts", "symbol": "resolveHiggsfieldApiKey" },
     { "kind": "read", "path": "scripts/model-radar.ts", "symbol": "fetchIndex" },
     { "kind": "read", "path": "scripts/model-radar.ts", "symbol": "collectVendors" },
     { "kind": "write", "path": "scripts/daily-radar-session.mjs", "symbol": "tryLock" },
     { "kind": "write", "path": "scripts/daily-radar-session.mjs", "symbol": "unlock" },
-    { "kind": "write", "path": "scripts/model-liveness.ts", "symbol": "tryLock" },
     { "kind": "write", "path": "scripts/model-liveness.ts", "symbol": "probeWeeklyModels" },
-    { "kind": "write", "path": "scripts/model-liveness.ts", "symbol": "unlock" }
+    { "kind": "write", "path": "scripts/model-radar.ts", "symbol": "writeRadarFiles" }
   ],
-  "door_reduction": { "before": 10, "after": 12, "why_not": "两种鉴权共用采集与报告检查。开场抓取和探活分别锁定各自文件。新增两处读取同一锁身份，分别保护探活的写入和发送、退出时的解锁。缓存摘要同时处理新输出与旧记录。" },
-  "generality_proof": "所有来源在进入差异和快照前检查解码结果，最终报告在打印和写入前检查。所有探活共用逐次记账和验锁，去重依据持久化的单次操作时间。新旧摘要按雷达目录识别旧缓存根。",
+  "door_reduction": { "before": 13, "after": 10 },
+  "generality_proof": "报告与快照共用序列化、检查和写入循环，覆盖未出现在差异中的条目。探活在同一锁库独占期间从磁盘读取并更新收据，无令牌接管或按路径删锁。新旧摘要共用路径替换。",
   "shared_boundaries": [
-    { "path": "scripts/model-radar.ts", "symbol": "runModelRadar", "responsibility": "只查索引，通过 collectVendors 隔离回显凭据的来源，检查最终报告后才输出差异和更新快照。" },
-    { "path": "scripts/model-liveness.ts", "symbol": "probeWeeklyModels", "responsibility": "每次派发和完成分别取时，写入收据和发送前均通过 ownsLock 核验本轮持锁令牌。" },
+    { "path": "scripts/model-radar.ts", "symbol": "runModelRadar", "responsibility": "逐源隔离采集与差异检查失败，交给 writeRadarFiles 统一检查并写入报告和可选基线。" },
+    { "path": "scripts/model-liveness.ts", "symbol": "probeWeeklyModels", "responsibility": "先取得 SQLite 独占锁再读收据，逐次记账，完成时间回拨时保留派发时间，结束时关闭连接。" },
     { "path": "scripts/daily-radar-session.mjs", "symbol": "fetchRadars", "responsibility": "写入摘要或失败详情前通过 cacheSummary 隐藏缓存根，与旧摘要显示共用同一规则。" }
   ],
   "same_class_entry_points": [
+    { "path": "scripts/model-radar.ts", "entry_point": "--update-baseline", "disposition": "enforced", "evidence": "与 latest.json 共用写入路径。已覆盖模型的标题仅在快照序列化时形成合成密钥，整批拒写。" },
+    { "path": "scripts/model-liveness.ts", "entry_point": "probeWeeklyModels", "disposition": "enforced", "evidence": "同进程第二连接及另一进程竞争时均不能发送。关闭或 SIGKILL 后重跑根据已记账的模型决定派发。" },
     { "path": "scripts/daily-radar-session.mjs", "entry_point": "sessionReport", "disposition": "enforced", "evidence": "重读旧摘要时再次调用 cacheSummary，换目录后仍能识别旧缓存根。" },
     { "path": "scripts/daily-radar-session.mjs", "entry_point": "RADARS", "disposition": "enforced", "evidence": "SessionStart 直接运行与手动清单相同的脚本，无需额外跳过参数。" },
     { "path": "scripts/model-radar.ts", "entry_point": "fetchIndex", "disposition": "enforced", "evidence": "显式查询鉴权目录时 APIMart 与 Higgsfield 都只用环境变量，缺失时逐源报告失败。" },
@@ -54,21 +55,21 @@
   "recurrence_of": null,
   "recurrence": {
     "classification": "recurring",
-    "reason": "每次采集和重试都可能跨过解码、时钟或锁的变化。复查 CLI 与探活测试，默认只查公开索引，32 个到期模型发送 32 次，33 个零发送。接管前后 24 个模型各一次，604791 秒内和回拨时均不重发，输出无凭据和旧缓存根，任一不符重开。",
+    "reason": "采集、重试和缓存迁移可反复发生。复跑雷达测试，仅报告或仅快照命中密钥须整批零写入，干净标题可读回，争锁零发送，SIGKILL 后只补未记账模型，回拨一小时后第 604791 秒跳过、第 604800 秒到期，含撇号的旧路径示例只留缓存占位和后缀。任一不符重开。",
     "same_class_scan": [
-      "node scripts/door-map.mjs --roots=scripts --read=resolveApimartApiKey,resolveHiggsfieldApiKey,fetchIndex,collectVendors,cacheSummary,ownsLock probeWeeklyModels tryLock unlock",
-      "rg 'radar:models|--no-liveness|livenessProbe|realNomiProfile' scripts electron/catalog package.json，核对手动命令、开工钩子和独立的 credentialProbe。"
+      "node scripts/door-map.mjs --roots=scripts --read=resolveApimartApiKey,resolveHiggsfieldApiKey,fetchIndex,collectVendors,cacheSummary,ownsLock probeWeeklyModels tryLock unlock writeRadarFiles",
+      "修前同范围改查 writeSnapshot，14 处扣除 stats-downloads.mjs 的同名无关入口得 13。核对 probeWeeklyModels 的调用方、两处 JSON 写入和 cacheSummary 的写入及重读调用。"
     ]
   },
   "prevention": {
     "kind": "centralized-boundary",
-    "poka_yoke_tier": "post-hoc-gate",
-    "why_not_impossible_by_construction": "外部目录的实际字节、旧摘要的路径、系统时钟和另一进程替换的锁只能在运行时核验，类型和入口拆分无法保证这些值不变。",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
     "enforcement_path": "scripts/model-radar.ts",
-    "invariant": "密钥不授予付费权限、不进报告。只有已确认且已持久记录的到期模型才能发送。",
-    "failure_mode": "目录回显凭据只让该来源失败。缺少确认只展示计划并非零退出。无效密钥不占七日窗口。失锁或写盘失败立即停止整批，已派发的尝试仍按七日去重。",
+    "invariant": "清单无付费入口，基线无独立写口。探活共享同一锁库时，只有持锁且已记录派发的批次可发送。",
+    "failure_mode": "采集或差异检查命中逐源隔离，最终文件检查命中整批拒写。未确认或锁冲突时零发送并以非零状态退出。无效密钥不记时间。收据写入失败停止后续派发。",
     "exception_policy": "none",
-    "strategy": "删除资料查找、清单到探活的调用边、原始异常透传和仅批末记账路径。逐来源检查原文和解析结果，输出前检查序列化报告。每次记账和发送前核对进程与持锁令牌。",
+    "strategy": "删除独立快照写口和可接管的探活文件锁。共用写口预检整批最终字符串，探活用 BEGIN EXCLUSIVE 覆盖读改写与发送，完成时间按 Date.parse 取较晚值。摘要写入和显示共用 cacheSummary。结构保证入口共用，密钥字面和旧路径仍需运行时匹配。",
     "artifacts": ["scripts/model-radar.ts", "scripts/model-liveness.ts", "scripts/daily-radar-session.mjs"]
   },
   "regression_tests": ["scripts/model-radar.node-test.mjs", "scripts/model-radar.test.ts", "scripts/model-liveness.test.ts", "scripts/daily-radar-session.node-test.mjs"],
@@ -76,13 +77,17 @@
   "legacy_paths": {
     "status": "removed",
     "removed_paths": ["scripts/model-radar.ts", "scripts/model-liveness.ts", "scripts/daily-radar-session.mjs"],
-    "rationale": "删除明文目录回退和默认付费分支，钩子也不再负责关掉付费行为。"
+    "rationale": "移除资料回退、默认付费、单独写快照和探活的令牌锁路径。每日抓取继续使用原锁。"
   },
   "dependency_lifecycle": {
     "decision": "not-applicable",
-    "rationale": "复用仓库的供应商请求、内置价目和缓存边界，无第三方依赖变更。",
+    "rationale": "使用 Node 内置 node:sqlite，离线环境为 Node 22.23.5、SQLite 3.54.1。无第三方包变更。",
     "exit_criteria": []
   },
-  "migration": "旧 --no-liveness 调用仍只查清单。需要鉴权清单时显式加 --with-authenticated-catalogs。独立探活沿用原收据路径与七日窗口，基线无需迁移。",
-  "residual_risks": ["用合成凭据和替身验证请求，未核对真实账单。实际用量和供应商计费可能偏离估算。", "写入派发记录后、请求到达供应商前若进程退出，该模型也要等七天再试，以避免重复扣费。"]
+  "migration": "沿用收据和基线格式。探活新增 liveness.json.lock.sqlite，旧 .lock 不参与互斥，切换前应结束旧版探活。旧 --no-liveness 调用仍只查清单。",
+  "residual_risks": [
+    "合成凭据和模拟请求未验证真实计费。预记派发后未送达的模型也会占用七日窗口。",
+    "互斥要求进程共用稳定的锁库且文件系统支持 SQLite 锁。收据丢失、手动改动或时钟向前跳可能影响去重。",
+    "密钥检查限有效目录密钥及所选冒号分段的字面匹配。路径替换只覆盖匹配形式。预检后逐文件写入，磁盘故障时没有跨文件回滚。"
+  ]
 }

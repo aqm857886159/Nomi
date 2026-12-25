@@ -54,28 +54,31 @@ export function radarApiKey(raw = ""): string | undefined {
   return /[^\x20-\x7e]/u.test(raw) ? undefined : raw.trim();
 }
 
+function assertNoSecrets(serialized: string, activeSecrets: ReadonlySet<string>): void {
+  for (const secret of activeSecrets) {
+    if (serialized.includes(secret)) throw new RadarError("目录回显凭据，已丢弃响应。");
+  }
+}
+
 // Capture one set for both request headers and every source's output, including offline replays.
 function catalogCredentials() {
   const apimart = radarApiKey(process.env.APIMART_API_KEY);
   const higgsfield = radarApiKey(process.env.HIGGSFIELD_API_KEY);
-  const secrets = new Set<string>();
+  const activeSecrets = new Set<string>();
   for (const key of [apimart, higgsfield]) {
     if (!key) continue;
-    secrets.add(key);
+    activeSecrets.add(key);
     const parts = key.split(":");
     for (const part of parts) {
-      if (part && (parts.length === 2 || part.length >= 4)) secrets.add(part);
-    }
-  }
-  function assertNoEcho(...values: string[]) {
-    for (const secret of secrets) {
-      if (values.some(value => value.includes(secret))) throw new RadarError("目录回显凭据，已丢弃响应。");
+      if (part && (parts.length === 2 || part.length >= 4)) activeSecrets.add(part);
     }
   }
   function assertEntries(entries: RadarEntry[]) {
-    for (const { slug, title, url } of entries) assertNoEcho(slug, title, url);
+    for (const { slug, title, url } of entries) {
+      for (const value of [slug, title, url]) assertNoSecrets(value, activeSecrets);
+    }
   }
-  return { apimart, higgsfield, assertNoEcho, assertEntries };
+  return { apimart, higgsfield, activeSecrets, assertEntries };
 }
 
 /** 盯的类别（2026-08-27 用户拍板：生图 + 生视频 + 音频/TTS；不含 3D）。
@@ -389,7 +392,7 @@ export async function collectVendors(
   const failures: VendorFailure[] = [];
   const checkedFetch: FetchText = async (url) => {
     const text = await fetchText(url);
-    credentials.assertNoEcho(text);
+    assertNoSecrets(text, credentials.activeSecrets);
     if (minLength && text.trim().length < minLength) throw new RadarError(`抓到的索引异常短（${text.length} 字节），疑似被拦截。`);
     return text;
   };
@@ -644,10 +647,19 @@ export function readSnapshot(vendor: string): RadarEntry[] | null {
   return Array.isArray(parsed.entries) ? parsed.entries : null;
 }
 
-function writeSnapshot(vendor: string, entries: RadarEntry[]): void {
-  fs.mkdirSync(SNAPSHOT_DIR, { recursive: true });
-  const sorted = [...entries].sort((a, b) => `${a.category}${a.slug}`.localeCompare(`${b.category}${b.slug}`));
-  fs.writeFileSync(snapshotPath(vendor), `${JSON.stringify({ generatedAt: new Date().toISOString(), vendor, entries: sorted }, null, 2)}\n`);
+type RadarFile = { file: string; data: unknown };
+
+function writeRadarFiles(files: RadarFile[], activeSecrets: ReadonlySet<string>): void {
+  // A covered model can appear only in a snapshot. Validate the entire batch before the first write.
+  const checked = files.map(({ file, data }) => {
+    const serialized = `${JSON.stringify(data, null, 2)}\n`;
+    assertNoSecrets(serialized, activeSecrets);
+    return { file, serialized };
+  });
+  for (const { file, serialized } of checked) {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, serialized);
+  }
 }
 
 /** 离线样本文件名：URL 的 host+path 压平成一个安全文件名（`/`→`_`）。
@@ -724,7 +736,7 @@ async function runModelRadar(): Promise<void> {
     // Removed entries come from a previous snapshot. Isolate the source before publishing anything.
     try {
       credentials.assertEntries(annotated.removed);
-      credentials.assertNoEcho(JSON.stringify(annotated, null, 2));
+      assertNoSecrets(JSON.stringify(annotated, null, 2), credentials.activeSecrets);
       diffs.push(annotated);
     } catch (error) {
       if (!(error instanceof RadarError)) throw error;
@@ -732,11 +744,17 @@ async function runModelRadar(): Promise<void> {
     }
   }
 
-  const latest = `${JSON.stringify({ generatedAt: new Date().toISOString(), diffs, failures, apimartDocumentationMissing }, null, 2)}\n`;
-  credentials.assertNoEcho(latest);
+  const generatedAt = new Date().toISOString();
+  const files: RadarFile[] = [
+    { file: path.join(RESULT_DIR, "latest.json"), data: { generatedAt, diffs, failures, apimartDocumentationMissing } },
+  ];
   if (updateBaseline) {
-    for (const { vendor } of diffs) writeSnapshot(vendor, entries[vendor]);
+    for (const { vendor } of diffs) {
+      const sorted = [...entries[vendor]].sort((a, b) => `${a.category}${a.slug}`.localeCompare(`${b.category}${b.slug}`));
+      files.push({ file: snapshotPath(vendor), data: { generatedAt, vendor, entries: sorted } });
+    }
   }
+  writeRadarFiles(files, credentials.activeSecrets);
 
   // 类别行只列这条车道真有的类别（LLM 车道只有 text，文档车道没有 text），别印一排恒 0。
   const byCat = (list: RadarEntry[], present: ReadonlySet<RadarCategory>) =>
@@ -778,8 +796,6 @@ async function runModelRadar(): Promise<void> {
     console.log("  （这不是「没有新模型」——该家快照未动，修好后重跑）");
   }
 
-  fs.mkdirSync(RESULT_DIR, { recursive: true });
-  fs.writeFileSync(path.join(RESULT_DIR, "latest.json"), latest);
   const totalNew = diffs.reduce((n, d) => n + d.added.length, 0);
   const totalUnlisted = diffs.reduce((n, d) => n + d.unlisted.length, 0);
   const totalUncovered = diffs.reduce((n, d) => n + d.uncovered.length, 0);

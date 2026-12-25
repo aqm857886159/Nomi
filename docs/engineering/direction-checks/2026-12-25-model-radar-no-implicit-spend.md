@@ -4,7 +4,7 @@
 
 ### 0. 一句话根因
 
-查询命令同时持有查本机凭据和生成的能力，安全性依赖每个调用者传对参数。
+原查询命令同时持有查本机凭据和生成的能力。拆分后，快照写入和探活记账仍依赖上一步的检查一直有效。
 
 ### 1. 归类表
 
@@ -12,7 +12,8 @@
 |---|---|---|
 | 98f842d2a5 | 钩子单独传跳过参数 | 授权放在调用方 |
 | 2d3185e8f6 | 开场钩子等外部抓取完成 | 读结果和执行耦合 |
-| 本次隔离复现 | 缺密钥查资料，有环境密钥且无近期收据发起 24 次模拟 POST | 查询带出付费执行 |
+| 首轮隔离复现 | 缺密钥查资料，有环境密钥且无近期收据发起 24 次模拟 POST | 查询带出付费执行 |
+| REV-MODEL-RADAR-188-03 | 快照未检查最终字符串，请求期间时间可倒退，令牌可被替换，路径匹配漏撇号 | 输出和记账未守住实际写入边界 |
 
 ### 2. 为什么这一类会一直出现
 
@@ -24,15 +25,15 @@
 
 ### 4. 靶子独立性检查
 
-验收条件取自协调给出的隔离复现。修改前先在 CLI 子进程拦截资料查找和请求，同时要求真的写出索引差异，明确确认后能发出与预告一致的模拟请求。全部拦截也过不了。
+验收条件取自协调给出的隔离复现和评审案例。CLI 子进程拦截资料查找和请求，用合成数据检查实际写出的报告、基线和收据。确认后需发出与预告一致的模拟请求，安全的基线更新也必须成功。
 
 ### 5. 这一整块归谁（P0）
 
-这一整块：模型雷达的来源选择、探活批次与授权。
-归谁：清单由 scripts/model-radar.ts:1 负责，每周探活由 scripts/model-liveness.ts:1 负责，端点和最小请求由 electron/catalog/apimartVendor.ts:34 声明。
-我们哪里绕开了它：修前 scripts/model-radar.ts:277 回退本机资料，scripts/model-radar.ts:700 默认启动探活，环境凭据足以触发生成。
+这一整块：模型雷达的来源选择、报告和基线发布、探活授权与记账、会话摘要。
+归谁：scripts/model-radar.ts 的 runModelRadar 组织清单与快照，scripts/model-liveness.ts 的 probeWeeklyModels 负责探活与收据，electron/catalog/apimartVendor.ts:34 声明探针，scripts/daily-radar-session.mjs 的 cacheSummary 处理摘要路径。
+我们哪里绕开了它：最初清单能回退本机资料并默认启动探活。到 f8732289a5 时，writeSnapshot 仍单独序列化写盘，收据由调用者预读，探活沿用每日抓取可过期的文件锁。
 
-**成熟实现对照**　[L1 Terraform plan](https://developer.hashicorp.com/terraform/cli/commands/plan) 先列计划，[apply](https://developer.hashicorp.com/terraform/cli/commands/apply) 在无法取得批准时停止。L2 和 L3 参考 [GitHub CLI 的独立删除命令和确认参数](https://github.com/cli/cli/blob/trunk/pkg/cmd/release/delete/delete.go)。本仓沿用 `scripts/eval-run.mjs` 的 `--spend-ok`，复用供应商请求构造、缓存锁和原子写。到期模型和价目由 Nomi 种子与收据决定。
+**成熟实现对照**　[L1 Terraform plan](https://developer.hashicorp.com/terraform/cli/commands/plan) 先列计划，[apply](https://developer.hashicorp.com/terraform/cli/commands/apply) 在无法取得批准时停止。L2 和 L3 参考 [GitHub CLI 的独立删除命令和确认参数](https://github.com/cli/cli/blob/trunk/pkg/cmd/release/delete/delete.go)。本仓沿用 `scripts/eval-run.mjs` 的 `--spend-ok`，复用供应商请求构造和收据原子写。到期模型和价目由 Nomi 种子与收据决定。
 
 ### 6. 三条路与推荐
 
@@ -44,17 +45,21 @@
 
 ### 7. 用户要权衡的核心
 
-每天开工只读公开索引。操作者自行决定何时提供环境密钥查更多目录，何时按列明的批次和估算费用执行探活。
+每天开工的模型清单只请求公开索引。操作者自行决定何时提供环境密钥查更多目录，何时按列明的批次和估算费用执行探活。
 
-### 8. Round 3 · REV-MODEL-RADAR-188-02
+### 8. REV-MODEL-RADAR-188-02 与 REV-MODEL-RADAR-188-03
 
-第一轮拆开清单与付费命令，第二轮检查响应原文、批次锁和派发前落盘。两轮验收都默认入口处看到的内容、时间和归属会一直有效，漏掉了从采集到输出、从派发到恢复之间的变化。
+操作者要能更新干净的基线、从中断处继续已确认的探活，并在换机器后读懂旧摘要。上一轮测试覆盖了转义、慢批次、令牌被换和缓存搬迁，漏掉了完整快照的最终字节、请求期间回拨、验锁与写入之间的竞争和带撇号的路径。
 
-| 漏掉的变化 | 现在由哪一步拦住 |
+| 在 f8732289a5 上的隔离复现 | 修复与验收 |
 |---|---|
-| JSON 转义能绕过原文比对，目录也可能只回显半把密钥 | `collectVendors` 用同一组环境密钥及分段检查原文和解码字段，逐家隔离。打印和写盘前再检查序列化报告。 |
-| 慢批次的后续派发共用旧时间，时钟回拨会丢弃收据 | `probeWeeklyModels` 在每次派发和完成时取时，只有已满七天的有效收据才过期。 |
-| 进程暂停期间锁可被接管，恢复时仍握有旧账本 | 每轮令牌与进程号共同标识持有者。写收据、发送和解锁前都核对，失锁即停止。 |
-| 切换缓存目录后，旧摘要里的自定义绝对路径仍可见 | `cacheSummary` 在截断前和重读时按雷达目录识别 Windows 与 POSIX 缓存根。 |
+| 已覆盖的 `flux2` 标题包含换行。只有快照序列化后才出现合成密钥中的字面 `\n`。命令仍成功写入。 | `collectVendors` 逐源检查原文与解析出的 slug、标题和 URL。`writeRadarFiles` 用 `assertNoSecrets` 检查 `latest.json` 和所有待更新快照的最终字符串。仅报告或仅快照命中时都应整批零写入。换掉合成密钥后要能读回完整标题。 |
+| POST 中途回拨一小时，派发后第 604,791 秒重试再次发送。 | 派发前先写 `dispatched`。完成收据取派发和完成时间中较晚的一个。此例在第 604,791 秒跳过，第 604,800 秒重新到期。完成写失败则沿用派发时间。 |
+| 令牌检查和后续动作分开。另一个 SQLite 连接独占时，旧命令仍读收据、发送。 | `probeWeeklyModels` 从读取收据到最后一次写入持有 `liveness.json.lock.sqlite` 的 `BEGIN EXCLUSIVE` 事务。锁冲突立即退出。关闭连接或进程被 SIGKILL 后可重新取得锁，重跑跳过已记账的模型。每日抓取仍用原锁。 |
+| `O'Brien` 中的撇号截断匹配，旧摘要暴露部分目录。 | 写摘要前和显示旧摘要时都用 `cacheSummary`。测试覆盖 POSIX 路径、Windows 盘符和共享路径，保留雷达文件后缀、示例相对路径和 HTTPS 链接。 |
 
-2027-01-24 复跑雷达的 Vitest 和 Node 用例。正常目录要有差异，回显来源只进失败列表。完成写入失败后第 604,791 秒重试不得重发，接管前后 24 个模型各发一次，旧持有者恢复后账本逐字节不变。任一不符即重开。
+密钥检查按字面匹配本次有效的 APIMart 和 Higgsfield 环境密钥。按冒号分成两段时还检查每个非空段，其他情况检查长度至少为 4 的段。文件逐个写入，磁盘故障可能只更新部分文件。
+
+探活预览也打开锁库，未确认时不写探活收据、不发送。互斥要求各进程使用同一锁库且文件系统支持 SQLite 锁，运行期间不能删除或替换锁库。去重依赖可读的有效收据和本机时间，向前跳时可能提前到期。测试只使用合成凭据和模拟请求，未核对真实计费。
+
+2027-01-24 复跑 `scripts/model-liveness.test.ts`、`scripts/model-radar.test.ts` 和两个雷达 Node 测试文件。表中任一正反例不符或默认查询发出 POST 即重开。

@@ -3,6 +3,15 @@ import fs from 'node:fs'
 import { registerHooks } from 'node:module'
 import path from 'node:path'
 
+// Exercise the CLI's first baseline update without touching checked-in snapshots.
+const snapshots = path.resolve(import.meta.dirname, '../../docs/research/model-radar')
+const inSandbox = file => process.argv.includes('--update-baseline') && typeof file === 'string' && path.dirname(file) === snapshots
+  ? path.join(process.env.NOMI_INTAKE_CACHE, path.basename(file)) : file
+const exists = fs.existsSync
+const write = fs.writeFileSync
+fs.existsSync = file => exists(inSandbox(file))
+fs.writeFileSync = (file, ...args) => write(inSandbox(file), ...args)
+
 registerHooks({
   resolve(specifier, context, nextResolve) {
     // Fail even if a new caller loads realNomiProfile but skips the file read.
@@ -18,7 +27,7 @@ fs.readFileSync = (file, ...args) => {
     throw new Error('Profile reads forbidden')
   }
   if (path.basename(String(file)) === 'liveness.json') console.log('RECEIPTS read')
-  return read(file, ...args)
+  return read(inSandbox(file), ...args)
 }
 
 // Simulate a disk failure on publication, without interfering with the lock or temp file cleanup.
@@ -29,9 +38,6 @@ fs.renameSync = (source, target) => {
     throw new Error(`Cannot write ${target}`)
   }
   rename(source, target)
-  if (path.basename(target) === 'liveness.json' && process.env.REPLACE_LOCK_AFTER_CHECKPOINT && !posts) {
-    fs.writeFileSync(`${target}.lock`, `${process.pid}:replacement`)
-  }
 }
 
 globalThis.fetch = async (url, init = {}) => {
@@ -42,7 +48,7 @@ globalThis.fetch = async (url, init = {}) => {
   const auth = init.headers ? (init.headers.Authorization === expected ? 'exact' : 'wrong') : false
   console.log('HTTP', JSON.stringify({ method: init.method ?? 'GET', url, auth, model: body?.model, redirect: init.redirect }))
   if (body) posts++
-  if (body && process.env.CRASH_AT_POST === String(posts)) process.exit(86)
+  if (body && process.env.CRASH_AT_POST === String(posts)) process.kill(process.pid, 'SIGKILL')
   if (init.headers && process.env.THROW_HEADER_ERROR) {
     throw new TypeError(`Invalid header value: ${init.headers.Authorization}`)
   }
