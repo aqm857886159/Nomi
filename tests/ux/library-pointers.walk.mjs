@@ -15,7 +15,7 @@ import { expect, clickOrFail, proveProbe, expectAbsent, applyColorSchemeForShot,
 import { stationTimeout } from './_station-budget.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 import { newProjectEntry, closeRailDrawer, switchWorkspace, setAppLanguage, canvasAddBar, canvasAddMoreMenu } from './_shell.mjs'
-import { COMPOSER_SKILL, agentSlashMenu, clearComposerText } from './agent-runtime-walk-support.mjs'
+import { COMPOSER_SKILL, agentSlashMenu, clearComposerText, expectComposerText } from './agent-runtime-walk-support.mjs'
 import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const zh = (key) => uiText('zh-CN', key)
@@ -105,7 +105,9 @@ try {
   const plannerRow = skillPopover.locator('[data-v4-command="skill:workbench-storyboard-planner"]').first()
   await expect(plannerRow, 'board:LibraryPointers/pointers.agent-slash.row').toBeVisible()
   // 行内不再印内部 `/id` <code>
-  await expect(plannerRow.locator('code')).toHaveCount(0)
+  await expectAbsent(plannerRow.locator('code'), {
+    provenBy: await proveProbe(plannerRow, '分镜技能行已显示'), message: '技能行露出内部命令',
+  })
   // 键盘下键移动高亮态，并确认缩略图已真实解码（非空框）
   const active = list.locator('[aria-selected="true"]')
   const firstId = await active.getAttribute('id')
@@ -131,8 +133,9 @@ try {
   await shot('chip-skill-zh-light')
 
   // 点芯片 × 移除
+  const chipProof = await proveProbe(skillChip, '已选技能芯片')
   await skillChip.locator('button').click()
-  await expect(page.locator('[data-v4-chip="skill"]')).toHaveCount(0)
+  await expectAbsent(page.locator('[data-v4-chip="skill"]'), { provenBy: chipProof, message: '移除后仍显示技能芯片' })
 
   // 验证空结果态与 Esc 关闭
   await composerInput().click()
@@ -145,6 +148,7 @@ try {
 
   // 验证与 `@` 引用互不打架
   await page.keyboard.type('@')
+  await expectComposerText(composerInput(), '@', '输入框已收到 @ 引用触发符')
   await expectAbsent(skillPopover, { provenBy: skillPopoverProof, message: '输入 @ 时不应弹出技能菜单' })
   await page.keyboard.press('Escape')
   await clearComposerText(composerInput())
@@ -156,7 +160,9 @@ try {
   await expect(list.getByText(zh('generationCommon.slash.builtin'), { exact: true })).toBeVisible()
   const effectRow = skillPopover.locator('[data-v4-command="prompt:effect-character-three-view"]').first()
   await expect(effectRow).toBeVisible()
-  await expect(effectRow.locator('code')).toHaveCount(0)
+  await expectAbsent(effectRow.locator('code'), {
+    provenBy: await proveProbe(effectRow, '人物三视图提示词行已显示'), message: '提示词行露出内部命令',
+  })
   await effectRow.click()
   const promptChip = page.locator('[data-v4-chip="prompt"]').first()
   await expect(promptChip).toBeVisible()
