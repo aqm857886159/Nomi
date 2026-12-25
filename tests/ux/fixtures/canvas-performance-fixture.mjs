@@ -171,19 +171,8 @@ function ensureSyntheticAssets(projectRoot) {
     }
     fs.copyFileSync(cached, path.join(outputDir, asset.name))
   }
-  const bgmName = 'canvas-perf-bgm.mp3'
-  const cachedBgm = path.join(cacheDir, bgmName)
-  if (!fs.existsSync(cachedBgm)) {
-    runFfmpeg([
-      '-f', 'lavfi',
-      '-i', 'anullsrc=r=22050:cl=mono',
-      '-t', '6',
-      '-c:a', 'libmp3lame',
-      '-b:a', '16k',
-      cachedBgm,
-    ])
-  }
-  fs.copyFileSync(cachedBgm, path.join(outputDir, bgmName))
+  const bgmName = 'real-narration.mp3'
+  fs.copyFileSync(path.join(fixtureDir, bgmName), path.join(outputDir, bgmName))
   return {
     imageUrls: IMAGE_ASSETS.map((asset) => `assets/generated/canvas-performance/${asset.name}`),
     videoUrls: VIDEO_ASSETS.map((asset) => `assets/generated/canvas-performance/${asset.name}`),
