@@ -79,7 +79,7 @@ describe('制作流程导出没做出来', () => {
     useWorkbenchStore.setState({ timeline: loadTimeline({ tracks: [{ id: 'videoTrack', type: 'video', clips }] }).timeline })
     const run = await approveExport()
     expect(buildProductionRunView(run).detail).toContain('海边')
-    expect(run.stop?.detail).toMatch(/换掉|重新导入|replace|import/i)
+    expect(run.stop?.detail).toBe(desktopT('export.assetUnreadable', { clips: '0:00 处的「海边」', formats: '' }))
     expect(run.artifacts.some((artifact) => artifact.kind === 'export')).toBe(false)
   })
 
