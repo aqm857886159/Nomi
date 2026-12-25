@@ -323,7 +323,7 @@ describe("SubmissionOutbox", () => {
 
   describe("同一段脚本出错，只有确实答过且没有远端编号的才当场收场", () => {
     function interrupted(statuses: ("ok" | "error" | "pending")[], method = "POST", kind: CustomCallSandboxError["kind"] = "stalled") {
-      return new CustomCallScriptError("余额不足", statuses.map((status) => ({
+      return new CustomCallScriptError("账户余额不足，请充值", statuses.map((status) => ({
         method, status, durationMs: 1, url: "https://api.example/jobs",
       })), new CustomCallSandboxError(kind, "script interrupted"));
     }
@@ -336,8 +336,8 @@ describe("SubmissionOutbox", () => {
       ["另一次连接断开", interrupted(["error", "ok"])],
       ["普通等待超时", interrupted(["ok"], "POST", "timeout")],
       ["脚本运行报错", interrupted(["ok"], "POST", "runtime")],
-      ["只有文字相同", new Error("余额不足")],
-      ["伪造的请求记录", Object.assign(new Error("余额不足"), {
+      ["只有文字相同", new Error("账户余额不足，请充值")],
+      ["伪造的请求记录", Object.assign(new Error("账户余额不足，请充值"), {
         transcript: [{ method: "POST", status: "ok" }], causeError: new CustomCallSandboxError("stalled", "script interrupted"),
       })],
       ["回话在停住之后才到", (() => {

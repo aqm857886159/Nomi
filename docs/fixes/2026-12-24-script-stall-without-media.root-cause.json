@@ -15,7 +15,9 @@
     "electron/catalog/customCallRunner.ts",
     "electron/catalog/customCallScriptError.ts",
     "electron/productionRun/productionGenerationSubmission.ts",
+    "electron/productionRun/productionGenerationMaterialization.ts",
     "electron/capabilityCore/appIntegrationCanvasShot.ts",
+    "electron/capabilityCore/canvasShotAdmission.ts",
     "electron/capabilityCore/canvasResendDecision.ts",
     "electron/capabilityCore/canvasShotSettledBell.ts",
     "electron/capabilityCore/canvasShotResult.ts",
@@ -56,12 +58,12 @@
   "doors": [
     {
       "kind": "read",
-      "path": "electron/capabilityCore/appIntegrationCanvasShot.ts",
+      "path": "electron/capabilityCore/canvasShotAdmission.ts",
       "symbol": "readCanvasAdmissions"
     },
     {
       "kind": "read",
-      "path": "electron/capabilityCore/appIntegrationCanvasShot.ts",
+      "path": "electron/capabilityCore/canvasShotAdmission.ts",
       "symbol": "CanvasAdmission"
     },
     {
@@ -363,12 +365,102 @@
       "kind": "write",
       "path": "src/workbench/generationCanvas/store/nodeRunOutcome.ts",
       "symbol": "hostOpenRunPatch"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/canvasShotAdmission.ts",
+      "symbol": "canvasOpenRuns"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/appIntegrationCanvasShot.ts",
+      "symbol": "readCanvasAdmissions"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/appIntegrationCanvasShot.ts",
+      "symbol": "canvasOpenRuns"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/api/taskApi.ts",
+      "symbol": "canvasOpenRuns"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/appIntegrationCanvasShot.ts",
+      "symbol": "createCanvasAdmissionReader"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/canvasShotAdmission.ts",
+      "symbol": "stalledScriptJob"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/canvasShotRunApi.ts",
+      "symbol": "canvasOpenRuns"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/productionGenerationSubmission.ts",
+      "symbol": "polledJobChange"
+    },
+    {
+      "kind": "write",
+      "path": "electron/tasks/taskIpcHandlers.ts",
+      "symbol": "canvasOpenRuns"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/api/canvasResendDecideTestUtils.ts",
+      "symbol": "canvasOpenRuns"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/creation/storyboard/exec/storyboardRowActions.ts",
+      "symbol": "canvasOpenRuns"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/components/batchPlanPreview.ts",
+      "symbol": "canvasOpenRuns"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/generationRunController.ts",
+      "symbol": "canvasOpenRuns"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/production/ProductionCanvasLandingHost.tsx",
+      "symbol": "canvasOpenRuns"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/productionGenerationMaterialization.ts",
+      "symbol": "polledFailureMessage"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/appIntegrationCanvasShot.ts",
+      "symbol": "settledOutside"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/appIntegrationCanvasShot.ts",
+      "symbol": "settledOutside"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/canvasShotAdmission.ts",
+      "symbol": "settledOutside"
     }
   ],
   "door_reduction": {
     "before": 37,
-    "after": 62,
-    "why_not": "The same live and replay exits still own submission and retrieval. The extra entries are shared receipt helpers, typed evidence and delivery checks, not new routes to send a request. The runner freezes its transcript. The outbox records the original result. The reducer validates any downgrade. An observation cannot claim the original reply was complete. The host reconciles the job and its reservation together. Both the active window and background observer can notify one renderer. A single host decision guards retries for both. The IPC reader validates the notice and the node projection checks its owner."
+    "after": 80,
+    "why_not": "The same live and replay exits still own submission and retrieval. The extra entries are shared receipt helpers, typed evidence and delivery checks, not new routes to send a request. The runner freezes its transcript. The outbox records the original result. The reducer validates any downgrade. An observation cannot claim the original reply was complete. The host reconciles the job and its reservation together. Both the active window and background observer can notify one renderer. A single host decision guards retries for both. The IPC reader validates the notice and the node projection checks its owner. The shared admissions reader still calls settledOutside to deliver or clear an old marker. It keeps the marker for stalled scripts until a confirmed resend. Only the poll projection is pure. The scan includes all canvasOpenRuns consumers and labels the factory and projection calls as writes by name."
   },
   "generality_proof": "Both the live exit and recovery classify the typed failure through one function. The transcript of the failing script is local to this attempt. No content keys, provider names or locale-specific messages authorize terminal treatment. Queryability is derived from the same mapping as the retrieval path. The thrown script error captures the write summary before a pending request can complete.",
   "shared_boundaries": [

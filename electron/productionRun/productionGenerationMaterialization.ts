@@ -4,7 +4,10 @@ import { vendorFailureFacts } from "../logging/diskSafeFailure";
 import { parseVendorErrorFromMessage } from "../shared/generationFailureWire";
 import { encodeStructuredErrorMessage } from "../shared/vendorFailure";
 import { classifyUpstreamTaskStatus } from "../shared/taskStatus";
-import { OUTPUT_RETRIEVAL_FAILED, type ProductionArtifact, type ProductionRun } from "./productionRunTypes";
+import { isReferenceFetchRefusal } from "../shared/assets/referenceFetchRefusal";
+import { taskFailureMessageFromResponse } from "../tasks/responseParsing";
+import type { ProductionRunRuntimeEnvelope } from "./productionRunRuntimeEnvelope";
+import { OUTPUT_RETRIEVAL_FAILED, type ProductionArtifact, type ProductionJob, type ProductionRun } from "./productionRunTypes";
 
 export type GenerationSubmissionMaterializeResult = {
   operationId: string;
@@ -94,6 +97,40 @@ export function classifyProviderStatus(status: string): ProviderPollStatusClass 
   if (cls === "succeeded") return "succeeded";
   if (cls === "failed" || cls === "cancelled") return "failed";
   return "unknown";
+}
+
+/** 查询只描述作业变化。账户未确认、回执补登与真正写入仍由提交入口决定。 */
+export function polledJobChange(
+  job: Pick<ProductionJob, "jobId" | "status" | "providerStatus">,
+  poll: NonNullable<ProductionRunRuntimeEnvelope["lastPoll"]>,
+  localFailure?: string,
+) {
+  const { status: providerStatus, observedAt } = poll;
+  const statusClass = classifyProviderStatus(providerStatus);
+  const changed = job.providerStatus !== providerStatus;
+  const nextStatus = statusClass === "pending" ? "polling"
+    : statusClass === "failed" || statusClass === "unknown" ? "needs_attention" : job.status;
+  if (statusClass === "pending" && !changed && nextStatus === job.status) return null;
+
+  const failure = statusClass === "failed" && !localFailure ? taskFailureMessageFromResponse(poll.raw, null) : "";
+  const patch = {
+    providerStatus,
+    lastPollAt: observedAt,
+    ...(changed ? { lastVendorStateChangeAt: observedAt } : {}),
+    ...(statusClass === "failed" && localFailure
+      ? { errorCode: OUTPUT_RETRIEVAL_FAILED, errorMessage: localFailure, providerTaskId: "" }
+      : statusClass === "failed"
+        ? { errorCode: "provider_task_failed", errorMessage: isReferenceFetchRefusal({ text: failure }) ? failure : polledFailureMessage(failure) }
+        : statusClass === "unknown"
+          ? { errorCode: "provider_status_unknown", errorMessage: "供应商返回了未识别的任务状态，需要人工核对" }
+          : {}),
+  };
+  const transition = nextStatus !== job.status;
+  return {
+    statusClass,
+    type: transition ? "job.status" : "job.patch",
+    payload: { jobId: job.jobId, ...(transition ? { status: nextStatus } : {}), patch },
+  };
 }
 
 export function isPendingProviderStatus(status: string): boolean {

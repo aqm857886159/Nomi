@@ -52,12 +52,16 @@
       "symbol": "markInterruptedSingleShotUnknown"
     },
     {
-      "path": "electron/capabilityCore/appIntegrationCanvasShot.ts",
-      "symbol": "readCanvasOpenRuns"
+      "path": "electron/capabilityCore/canvasShotAdmission.ts",
+      "symbol": "readCanvasAdmissions"
     },
     {
       "path": "electron/capabilityCore/canvasDerivedSubmission.ts",
       "symbol": "createCanvasShotSubmitter"
+    },
+    {
+      "path": "electron/capabilityCore/canvasResendDecision.ts",
+      "symbol": "createCanvasShotResend"
     }
   ],
   "forbidden_derivations": [],

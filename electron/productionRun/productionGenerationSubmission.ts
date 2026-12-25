@@ -1,4 +1,4 @@
-import { readyJobMedia, localizedCanvasResult, isSettledTranscript, artifactFromMaterializationReceipt, type GenerationMaterializationReceipt, catchUpJobToArtifact, GenerationMaterializationUnsupportedError, GenerationMaterializationError, GenerationOutputRetrievalFailedError, deterministicRetrievalFailure, polledFailureMessage, classifyProviderStatus, isPendingProviderStatus, isSuccessfulProviderStatus, isFailedProviderStatus, type GenerationSubmissionMaterializeResult } from "./productionGenerationMaterialization";
+import { readyJobMedia, localizedCanvasResult, isSettledTranscript, artifactFromMaterializationReceipt, type GenerationMaterializationReceipt, catchUpJobToArtifact, GenerationMaterializationUnsupportedError, GenerationMaterializationError, GenerationOutputRetrievalFailedError, deterministicRetrievalFailure, polledJobChange, classifyProviderStatus, isPendingProviderStatus, isSuccessfulProviderStatus, isFailedProviderStatus, type GenerationSubmissionMaterializeResult } from "./productionGenerationMaterialization";
 import { addressedGenerationAttempt, readGenerationExecution, requiredGenerationContract } from "./productionGenerationHistory";
 export { addressedGenerationAttempt } from "./productionGenerationHistory";
 import path from "node:path";
@@ -36,8 +36,6 @@ import {
 import { ensureBinding, envelopeRefFor, sealedBindingFor } from "./productionGenerationBinding";
 import { OUTPUT_RETRIEVAL_FAILED, type ProductionArtifact, type ProductionJob, type ProductionRun, type RunCommand } from "./productionRunTypes";
 import { matchNomiErrorCode, tagNomiError } from "../shared/nomiErrorCodes";
-import { isReferenceFetchRefusal } from "../shared/assets/referenceFetchRefusal";
-import { taskFailureMessageFromResponse } from "../tasks/responseParsing";
 import { markInterruptedSingleShotUnknown, restoreEnvelopeAcceptance, singleShotRunningCommand } from "./singleShotRunLifecycle";
 import { assertShotAdmission, type LandedShotAdmission } from "./shotLandingAdmission";
 import { createProductionShotDispatchGuard } from "./productionShotDispatchGuard";
@@ -481,27 +479,16 @@ export function createProductionGenerationSubmission(deps: ProductionGenerationS
         current = restoreEnvelopeAcceptance(deps.repository, current, currentJob, stored, now);
         currentJob = current.jobs.find((candidate) => candidate.jobId === job.jobId)!;
       }
-      const providerStatus = next.lastPoll!.status;
-      const statusClass = classifyProviderStatus(providerStatus);
+      const poll = next.lastPoll!;
+      const change = polledJobChange(currentJob, poll, localFailure);
+      if (!change) return;
       // Replaying the first saved answer cannot prove the original script received every answer.
-      if (statusClass === "failed" && localFailure && matchNomiErrorCode(localFailure) === "custom-script-stalled"
+      if (change.statusClass === "failed" && localFailure && matchNomiErrorCode(localFailure) === "custom-script-stalled"
         && stored.acceptance?.source === "script" && currentJob.scriptWritesAnswered !== true) {
         markSubmissionUnconfirmed(deps.repository, current, currentJob, now(), "unconfirmed_script");
         return;
       }
-      const observedAt = next.lastPoll!.observedAt;
-      const statusChanged = currentJob.providerStatus !== providerStatus;
-      const nextStatus = statusClass === "pending" ? "polling" : statusClass === "failed" || statusClass === "unknown" ? "needs_attention" : currentJob.status;
-      const failure = statusClass === "failed" && !localFailure ? taskFailureMessageFromResponse(next.lastPoll!.raw, null) : "";
-      const patch = { providerStatus, lastPollAt: observedAt,
-        ...(statusChanged ? { lastVendorStateChangeAt: observedAt } : {}),
-        ...(statusClass === "failed" && localFailure ? { errorCode: OUTPUT_RETRIEVAL_FAILED, errorMessage: localFailure, providerTaskId: "" }
-          : statusClass === "failed" ? { errorCode: "provider_task_failed", errorMessage: isReferenceFetchRefusal({ text: failure }) ? failure : polledFailureMessage(failure) }
-          : statusClass === "unknown" ? { errorCode: "provider_status_unknown", errorMessage: "供应商返回了未识别的任务状态，需要人工核对" } : {}),
-      };
-      if (statusClass !== "pending" || statusChanged || nextStatus !== currentJob.status) command(current, nextStatus === currentJob.status ? "job.patch" : "job.status", {
-        jobId: currentJob.jobId, ...(nextStatus === currentJob.status ? { patch } : { status: nextStatus, patch }),
-      }, `poll:${current.revision}:${providerStatus}`);
+      command(current, change.type, change.payload, `poll:${current.revision}:${poll.status}`);
     };
     const pollOutcome = await (async () => {
       let observation: { status: string; raw?: unknown } | { error: unknown };

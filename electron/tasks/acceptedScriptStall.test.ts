@@ -119,7 +119,7 @@ describe("脚本收到回话后停不下来", () => {
   });
 
   it("明确拒绝付款的回话不会被说成脚本卡住", async () => {
-    const { fx, card } = await submitAndPoll({ message: "余额不足", code: 402 }, SCRIPT);
+    const { fx, card } = await submitAndPoll({ message: "账户余额不足，请充值", code: 402 }, SCRIPT);
     expect(jobOf(fx).errorCode).toBe("provider_rejected");
     expect(card.kind).toBe("balance");
     expect(fx.runs.resend.decideResend(scope)).toEqual({ action: "send" });
@@ -128,8 +128,8 @@ describe("脚本收到回话后停不下来", () => {
 
   it.each([
     { name: "带图片", reply: { url: "https://cdn.example/a.png" }, script: SCRIPT },
-    { name: "只有余额不足", reply: { message: "余额不足" },
-      script: "const r = await http.post('/generate', { prompt }); if (r.message === '余额不足') { while (true) {} }" },
+    { name: "只有余额不足", reply: { message: "账户余额不足，请充值" },
+      script: "const r = await http.post('/generate', { prompt }); if (r.message === '账户余额不足，请充值') { while (true) {} }" },
   ])("$name，提交当场收场：脚本只跑 1 次、付费请求 1 次，卡上说停不下来和可能计费，再发先问", async ({ reply, script }) => {
     const { fx, card } = await submitAndPoll(reply, script);
     expect(jobOf(fx)).toMatchObject({ status: "needs_attention", errorCode: "output_retrieval_failed", scriptWritesAnswered: true });

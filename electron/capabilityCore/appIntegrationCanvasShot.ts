@@ -38,7 +38,6 @@ import type { GenerationProvider } from "./generationRuntimeAdapter";
 import { mainProcessGateApproval } from "./runOwnedGenerationGateAuthority";
 import {
   canvasRunIdFor,
-  canvasRunRecordIdOf,
   attachedCanvasRunId,
   markCanvasRunOpen,
   markCanvasRunSettled,
@@ -59,7 +58,8 @@ import type { SpendQuoteInput } from "../shared/contracts/spendQuote";
 import type { TaskRequest } from "../taskTypes";
 import { admitShotsForDispatch } from "../productionRun/shotLandingAdmission";
 import { jobAwaitsRetrieval, productionJobOpenAs, productionJobPhase } from "../shared/productionShotPhase";
-import { createCanvasShotResend, type CanvasAdmission } from "./canvasResendDecision";
+import { createCanvasAdmissionReader } from "./canvasShotAdmission";
+import { createCanvasShotResend } from "./canvasResendDecision";
 import { isTerminalTaskStatus } from "../shared/taskStatus";
 import type { WorkspaceProjectRecordV2 } from "../workspace/workspaceTypes";
 
@@ -151,13 +151,15 @@ export function createCanvasShotRuns(deps: CanvasShotDeps) {
   const leases = new Map<string, { projectId: string; senderId: number; touchedAt: number }>();
   /** 批量卡上同意了、还没交的那几镜是哪个窗口点的：窗口没了，它们的出价跟着收回（不留给下一次启动去猜）。 */
   const consents = new Map<string, { projectId: string; senderId: number }>();
-  /** 「再发一次」要不要问、放行哪几笔：只在这里判（决定号只在这里铸、只在这里认）。 */
-  const resend = createCanvasShotResend(readCanvasAdmissions, () => repository());
-
   const repository = () => deps.service.repository;
   const identity = (projectId: string) => readCanvasProjectIdentity(deps.readProject, deps.resolveProjectRoot, projectId);
 
   const bell = createCanvasShotSettledBell({ ...deps, identity });
+  const admissions = createCanvasAdmissionReader({
+    identity, repository, nodesInFlight, settledOutside: bell.settledOutside,
+  });
+  /** 「再发一次」要不要问、放行哪几笔：只在这里判（决定号只在这里铸、只在这里认）。 */
+  const resend = createCanvasShotResend(admissions.readCanvasAdmissions, repository);
   /** 交给观察者的每一笔都记下，它一收尾就摇渲染层（渲染层拿回去查了就不记）。 */
   function observe(submission: ProductionGenerationSubmission, projectId: string, runId: string): void {
     bell.handedOff(projectId, runId);
@@ -177,38 +179,9 @@ export function createCanvasShotRuns(deps: CanvasShotDeps) {
    * 同一节点：进程内有一笔正在交 → 拒；盘上有没收尾的 Run → 拒（收尾了的标记顺手删掉）。
    * 批量卡上同意了、还没轮到的那一镜不算在途（它什么都还没交）；`ownRunId` 是这一次自己要交的那个 Run。
    */
-  function readCanvasAdmissions(input: { projectId: string; nodeId?: string }, projectRoot = identity(input.projectId).projectRoot) {
-    const { projectId, nodeId } = input;
-    // 同一笔可能既在盘上又在交。按号合并后只读一次，正在交优先。
-    const open = new Map<string, string | undefined>();
-    for (const { runId } of openCanvasRuns(projectRoot, nodeId)) open.set(runId, undefined);
-    for (const [key, runIds] of nodesInFlight) {
-      const [owner, node] = key.split("\u0000");
-      if (owner === projectId && (!nodeId || nodeId === node)) for (const id of runIds) open.set(id, node);
-    }
-    const entries: CanvasAdmission[] = [];
-    for (const [runId, pending] of open) {
-      const run = repository().read(projectId, runId);
-      const reason = pending ? "in_flight" : consentedDraft(run) ? null : blockingReason(run);
-      if (!reason) {
-        if (!consentedDraft(run)) bell.settledOutside(projectRoot, runId, run);
-        const stalled = stalledScriptJob(run);
-        if (stalled && run?.origin.nodeId === nodeId) entries.push({ runId, jobId: stalled.jobId, reason: "script_stalled" });
-        continue;
-      }
-      const job = run ? latestJob(run) : undefined;
-      entries.push({
-        runId, runRecordId: canvasRunRecordIdOf(runId), startedAt: run ? Date.parse(run.createdAt) : Date.now(),
-        ...(job ? { jobId: job.jobId } : {}), reason, hasTaskId: Boolean(job?.providerTaskId),
-        nodeId: pending ?? run?.origin.nodeId ?? nodeId ?? "",
-      });
-    }
-    return entries;
-  }
-
   function assertNodeIdle(input: CanvasShotSubmitInput, project: ReturnType<typeof identity>, ownRunId: string, trusted: boolean, providers: CanvasShotDeps["providers"]) {
     const { projectRoot } = project;
-    const open = readCanvasAdmissions(input, projectRoot).filter(entry => entry.runId !== ownRunId);
+    const open = admissions.readCanvasAdmissions(input, projectRoot).filter(entry => entry.runId !== ownRunId);
     // 只有受信窗口里人点的单镜提交认决定号；批量卡上的同意、交给画布的那一镜永远不放行别人的在途。
     const blocked = resend.firstBlocked(open, input, trusted);
     if (blocked) {
@@ -789,7 +762,7 @@ export function createCanvasShotRuns(deps: CanvasShotDeps) {
     },
     /** 打开项目：只看还挂着「没收尾」标记的画布 Run；没人在等的交给观察者，没人会再交的同意收回，收尾了的删标记。 */
     /** Read the same occupancy as admission; rejected renderer records are not Run identities. */
-    canvasOpenRuns: (input: { projectId: string; nodeId?: string }) => readCanvasAdmissions(input).filter(entry => entry.reason !== "script_stalled"),
+    canvasOpenRuns: admissions.canvasOpenRuns,
     /** 「我想再发一次」的判定（`decideResend`）和放行结果未知那一笔前的核对（`covers`）。 */
     resend,
     /** 仓库每一次耐久变化（appIntegration 的事件旁路）：交给观察者的那一笔收尾了就摇渲染层。 */
