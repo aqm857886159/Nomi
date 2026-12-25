@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { arrangeStoryboardToTimeline, partitionUnitsByTimelinePresence, sendStoryboardToTimeline, storyboardCaptionText } from './sendStoryboardToTimeline'
+import { arrangeStoryboardToTimeline, partitionUnitsByTimelinePresence, storyboardCaptionText } from './sendStoryboardToTimeline'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { workbenchStoreLifetime } from '../../workbenchStoreLifetime'
 import { resetAdoptionRegistry } from '../../adoption/adoptionProposalRegistry'
 
-it.each(['selection', 'design'] as const)('uses the %s target aspect even when another board was edited last', async mode => {
+it('uses the target aspect even when another board was edited last', async () => {
   workbenchStoreLifetime.releaseProject?.()
   resetAdoptionRegistry()
   const store = useWorkbenchStore.getState
@@ -19,9 +19,7 @@ it.each(['selection', 'design'] as const)('uses the %s target aspect even when a
     meta: { storyboardDesignId: target.id },
     result: { id: 'still', type: 'image', url: 'opening.png', createdAt: 1 },
   }] })
-  const result = mode === 'selection'
-    ? await sendStoryboardToTimeline(['first'])
-    : await arrangeStoryboardToTimeline({ storyboardDesignId: target.id })
+  const result = await arrangeStoryboardToTimeline({ storyboardDesignId: target.id })
   expect(result.placed).toBe(1)
   expect(store().timeline).toMatchObject({ aspect: '16:9', aspectAuthority: 'storyboard' })
   store().undoTimeline()
@@ -29,9 +27,15 @@ it.each(['selection', 'design'] as const)('uses the %s target aspect even when a
   expect(store().timeline.aspect).toBe('16:9')
 })
 
-// arrange_storyboard_to_timeline 的 append 幂等地基（issue #5）：
-// 重复触发不应把已在时间轴上的节点再复制一份到末尾。clip id 含 startFrame，
-// 末尾 startFrame 每次不同 → 不加去重会生成「重复 clip」。这里锁 sourceNodeId 去重的纯逻辑。
+it('refuses shots that belong to two storyboards before touching the timeline', async () => {
+  const shot = (id: string, storyboardDesignId: string) => ({ id, kind: 'video' as const, shotIndex: 1, title: id, position: { x: 0, y: 0 }, meta: { storyboardDesignId } })
+  useGenerationCanvasStore.setState({ edges: [], nodes: [shot('a1', 'design-a'), shot('b1', 'design-b')] })
+  const before = useWorkbenchStore.getState().timeline
+  expect(await arrangeStoryboardToTimeline({ nodeIds: ['a1', 'b1'] })).toMatchObject({ ok: false, scopeError: 'mixed_storyboard_scope' })
+  expect(useWorkbenchStore.getState().timeline).toBe(before)
+})
+
+// 「按顺序排好」的幂等地基（issue #5）：重复触发不应把已在时间轴上的节点再复制一份到末尾。
 describe('partitionUnitsByTimelinePresence — append 幂等去重', () => {
   it('已在时间轴上的单位被跳过（reason=already_on_timeline），其余保留', () => {
     const units = [{ nodeId: 'a' }, { nodeId: 'b' }, { nodeId: 'c' }]

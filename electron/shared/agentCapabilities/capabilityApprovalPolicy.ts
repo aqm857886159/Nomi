@@ -73,7 +73,7 @@ export type CapabilityApprovalSubject = Readonly<{
   effect: CapabilityEffect | undefined;
   /** 契约（或它的 `operationEffectClasses`）为这次调用定的效果类。 */
   effectClass: CapabilityEffectClass | undefined;
-  /** 契约自己说「这份载荷是一份用户必须先读的计划」。 */
+  /** 契约自己说「这份载荷是一份用户必须先读的计划」——每一次都当次确认，不借用之前的授权。 */
   requiresPlanReview: boolean;
   /**
    * 契约自己说「这个能力的全部内容就是问用户一句话」（`CapabilityContract.alwaysAsksUser`）。
@@ -81,8 +81,6 @@ export type CapabilityApprovalSubject = Readonly<{
    * `capabilityIsHardGated` 的第 ⑥ 条。
    */
   alwaysAsksUser?: true;
-  /** False means this specific plan must be reviewed each time, even with a session grant. */
-  planReviewAllowsReuse?: boolean;
   /**
    * 外部 MCP 服务器在工具声明上打的 `destructiveHint`。
    *
@@ -149,7 +147,7 @@ export function capabilityIsHardGated(subject: CapabilityApprovalSubject): boole
   // ⑥ 「这个能力就是问用户一句」（`CapabilityContract.alwaysAsksUser`）。它是**唯一**一条
   //    不是因为后果严重而硬闸的：不问就没有答案，自动放行等于替用户编一句他没说过的话。
   if (subject.alwaysAsksUser) return true;
-  if (subject.requiresPlanReview && subject.planReviewAllowsReuse === false) return true;
+  if (subject.requiresPlanReview) return true;
   return subject.effectClass !== "reversible_local";
 }
 
@@ -178,26 +176,17 @@ export function capabilityWorkModeDecision(
 }
 
 /**
- * 两档（`request` / `direct`）都允许契约标记的本地可撤销动作不弹确认卡。花钱、不可逆、
- * 认不出的动作在**每一档**都保留逐次闸（花钱的宿主面代答另见 `spendDecidedByPolicy`）。
- *
- * 一个例外由能力自己声明、不在这里裁决：带 `requiresPlanReview` 的契约，它的载荷是一份
- * 用户必须先读的计划（一次时间轴编辑是一笔多操作事务，效果从调用本身根本看不出来）。
- * 这一族在 `request` 下每次执行先问一次，之后的复用只能由用户自己的「本会话 / 不再问」
- * 答案授予——否则计划会在高亮画出来之前就提交，介入槽里那几个逐级升级的选项也就没东西可改了。
+ * 两档（`request` / `direct`）对本地可撤销动作一样：直接做、不弹确认卡。花钱、不可逆、认不出的动作和
+ * 逐次计划审阅在**每一档**都保留逐次闸（花钱的宿主面代答另见 `spendDecidedByPolicy`），所以这里不读档位。
  */
 export function capabilityMayReuseSafeApproval(
-  policy: ProjectAgentApprovalPolicy | undefined,
   subject: CapabilityApprovalSubject,
   safeApprovalGranted: boolean,
 ): boolean {
-  const normalized = projectAgentApprovalPolicyOf(policy);
   // 宿主说这一次必须当次确认（逃逸档 shell 命令）。用户自己答过「这类以后别问」的那一条
   // 仍然算数——那是他本人给的授权，不是档位替他给的。
   if (subject.hostMustConfirm && !safeApprovalGranted) return false;
-  if (capabilityIsHardGated(subject)) return false;
-  if (normalized.mode === "direct") return true;
-  return !subject.requiresPlanReview || safeApprovalGranted;
+  return !capabilityIsHardGated(subject);
 }
 
 /**
@@ -214,5 +203,5 @@ export function capabilityApprovalDecision(
   if (subject.effectClass === "spend" && !subject.destructiveHint && !subject.alwaysAsksUser) {
     return spendDecidedByPolicy(policy) ? "run" : "ask";
   }
-  return capabilityMayReuseSafeApproval(policy, subject, false) ? "run" : "ask";
+  return capabilityMayReuseSafeApproval(subject, false) ? "run" : "ask";
 }

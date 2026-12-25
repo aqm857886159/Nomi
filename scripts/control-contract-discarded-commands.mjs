@@ -61,7 +61,7 @@ import { createRequire } from 'node:module'
 const require = createRequire(import.meta.url)
 const ts = require('typescript')
 
-/** 顺着 await 往下追的层数上限。追不动就当「会 reject」（宁可多问一句，也别放过）。 */
+/** 顺着 await 往下追的层数上限。还有下一层却追不动，就当「会 reject」（宁可多问一句，也别放过）。 */
 const MAX_AWAIT_DEPTH = 6
 
 /**
@@ -258,7 +258,6 @@ class Scanner {
     stack.add(key)
 
     const settles = (expr) => {
-      if (depth >= MAX_AWAIT_DEPTH) return true
       if (!ts.isCallExpression(expr)) return true
       if (ts.isPropertyAccessExpression(expr.expression) && (expr.expression.name.text === 'catch' || expr.expression.name.text === 'then')) {
         return false
@@ -268,7 +267,8 @@ class Scanner {
       // 而**主进程的拒绝正是从这儿回来的**——#519 的 `thread_read_only` 就走这条路。
       // 再往里追只会追进 ipc 壳里，得出「不会 reject」的错结论。
       if (target?.file === this.bridge) return true
-      if (target) return this.canReject(target.fn, target.file, depth + 1, stack)
+      // 层数只管「还有没有下一层可追」：最里面那句是 `Promise.resolve(null)` 时已经到底，答案和浅处一样。
+      if (target) return depth >= MAX_AWAIT_DEPTH || this.canReject(target.fn, target.file, depth + 1, stack)
       // 解析不到声明的两种情况，答案相反，不能一刀切：
       //   `await api.update(…)`（api 来自 getDesktopBridge()）= 走 IPC，主进程说不就是 reject
       //   `await deps.prompt(…)`（注入进来的对话框）= 我们看不见它是什么，不能凭空说它会 reject

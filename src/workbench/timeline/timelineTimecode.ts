@@ -1,8 +1,8 @@
-/** 帧 → `0:03.40`。时间轴、预览条、属性栏写时间都用这一个写法。先算成整的百分之一秒再拆，59.999 秒进位到 `1:00.00`。 */
-export function timelineTimecodePrecise(frame: number, fps: number): string {
+/** 帧 → `0:03.40`。时间轴、预览条、属性栏写时间都用这一个写法；句子里只说到秒（`wholeSeconds`，`0:03`，只舍不入）。先算成整的百分之一秒再拆，59.999 秒进位到 `1:00.00`。 */
+export function timelineTimecodePrecise(frame: number, fps: number, wholeSeconds = false): string {
   const hundredths = Math.round((Math.max(0, frame) / (fps > 0 ? fps : 30)) * 100)
   const pad = (value: number) => String(value).padStart(2, '0')
-  return `${Math.floor(hundredths / 6000)}:${pad(Math.floor(hundredths / 100) % 60)}.${pad(hundredths % 100)}`
+  return `${Math.floor(hundredths / 6000)}:${pad(Math.floor(hundredths / 100) % 60)}${wholeSeconds ? '' : `.${pad(hundredths % 100)}`}`
 }
 
 /** `0:00.50`、`0.5`、`1:02` → 帧数；认不出给 null。 */

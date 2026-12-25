@@ -16,7 +16,7 @@ import {
 } from "../shared/agentCapabilities/modelOnboarding";
 import { ASSET_READ_CAPABILITY } from "../shared/agentCapabilities/assetRead";
 import { EXPORT_READ_CAPABILITY, exportReadPiInputSchemaForAlias } from "../shared/agentCapabilities/exportCapabilities";
-import { TIMELINE_READ_CAPABILITY, type TimelineReadResult, splitPreview, timelineEditPlanSchema, timelineEditPlanModelSchema, timelineTextRequirements } from "../shared/agentCapabilities/timelineRead";
+import { TIMELINE_READ_CAPABILITY, type TimelineReadResult, splitPreview, timelineEditPlanSchema, timelineEditPlanModelSchema, timelineOperationRequirements } from "../shared/agentCapabilities/timelineRead";
 import { TIMELINE_WRITE_CAPABILITY, timelineWritePiInputSchemaForAlias } from "../shared/agentCapabilities/timelineWrite";
 import { TRANSCRIPT_READ_CAPABILITY } from "../shared/agentCapabilities/transcriptRead";
 import {
@@ -266,7 +266,7 @@ const TIMELINE_EDIT_MCP_ADAPTER: McpCapabilityAdapter = Object.freeze({
   authority: Object.freeze({ kind: "project_session", requiredScope: "timeline:write" }),
   port: Object.freeze({ kind: "timeline", access: "write" }),
   transportInputSchema: timelineEditTransportSchema,
-  ...editPublication(timelineEditMcpInput, { detail: timelineTextRequirements }),
+  ...editPublication(timelineEditMcpInput, { detail: timelineOperationRequirements }),
   outputSchema: z.unknown(),
   parseCall(args) {
     const input = timelineEditMcpInput.parse(args);

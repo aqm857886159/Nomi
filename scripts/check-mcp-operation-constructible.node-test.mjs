@@ -33,12 +33,12 @@ const MUTATIONS = [
   ], /运行时必填字段 summary/],
   ['可填 · 删掉一条来源登记（这个字段外面从哪拿到，没人答得出）', [
     ['scripts/check-mcp-operation-constructible.mjs',
-      "  'nomi_canvas_edit :: nodeIds': 'from-tool:nomi_read',\n", ''],
+      "  'nomi_canvas_edit :: nodeId': 'from-tool:nomi_read',\n", ''],
   ], /答不出|从哪拿到/],
   ['可填 · 来源指向一个 tools\\/list 上没有的工具（那个工具后来被删了/改名了）', [
     ['scripts/check-mcp-operation-constructible.mjs',
-      "  'nomi_canvas_edit :: nodeIds': 'from-tool:nomi_read',",
-      "  'nomi_canvas_edit :: nodeIds': 'from-tool:nomi_read_canvas',"],
+      "  'nomi_canvas_edit :: nodeId': 'from-tool:nomi_read',",
+      "  'nomi_canvas_edit :: nodeId': 'from-tool:nomi_read_canvas',"],
   ], /没有这个工具/],
   ['可填 · 过期的登记（那个字段已经不必填了，或者那个 operation 没了）', [
     ['scripts/check-mcp-operation-constructible.mjs',

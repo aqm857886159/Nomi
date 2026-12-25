@@ -61,7 +61,7 @@
       "path": "src/workbench/timeline/timelineEdit.ts",
       "symbol": "moveClipToLegalFrame / resolveLegalInsertStart",
       "anchor": {
-        "path": "src/workbench/timeline/kernel/timelineOperationRules.ts",
+        "path": "src/workbench/timeline/kernel/timelineOrder.ts",
         "symbol": "insertInOrder"
       },
       "reason": "手动侧自带的一套移动规则整份删掉，拖动、微移、剪辑节点和 Agent 都递内核的 move，落在哪只由 insertInOrder 定。"
@@ -121,7 +121,7 @@
       "path": "src/workbench/timeline/kernel/timelineInsertInOrder.ts",
       "symbol": "insertInOrder",
       "anchor": {
-        "path": "src/workbench/timeline/kernel/timelineOperationRules.ts",
+        "path": "src/workbench/timeline/kernel/timelineOrder.ts",
         "symbol": "insertInOrder"
       },
       "reason": "按序插入从单独一个文件并进内核的 move 操作，规则只剩这一份。"
@@ -2038,6 +2038,12 @@
       "path": "src/workbench/ai/lane/laneTaskCandidateActions.ts",
       "symbol": "adoptLaneTaskCandidate",
       "reason": "pb05-b（设计卡 docs/plan/2026-12-18-agent-task-card-removal.md）删掉 Agent 面板「生成任务」卡整条分叉，卡上的「采用候选」（laneTaskCandidateActions.ts）随卡删：D2 以后计划 Run 不产出产物，这个按钮已不会出现。镜头成品在画布节点上，用节点自己的动作；领域里的采用命令本身没动。"
+    },
+    {
+      "contract": "docs/fixes/2026-09-24-stale-tool-name-lists.root-cause.json",
+      "path": "electron/shared/agentCapabilities/modelFacingToolRegistry.ts",
+      "symbol": "modelToolShowsReviewCard",
+      "reason": "时间轴改动不再先问（设计卡 docs/plan/2026-12-23-agent-timeline-no-ask.md）：「这个工具应用前先给审阅卡」这一类工具整类没有了，回答它的函数随最后一个使用者删掉。面板认计划卡改为只看调用里有没有分镜行。"
     }
   ],
   "unverified": [

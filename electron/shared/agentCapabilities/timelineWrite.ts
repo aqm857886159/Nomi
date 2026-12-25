@@ -1,7 +1,8 @@
 import { z } from "zod";
 
 import type { CapabilityContract } from "./capabilityContract";
-import { timelineDiffResultSchema, timelineEditPlanSchema } from "./timelineRead";
+import { timelineEditPlanSchema } from "./timelineRead";
+import type { ModelTimelineOperation } from "../timeline/timelineOperations";
 
 const canonicalIdSchema = z.string().trim().min(1);
 const revisionSchema = canonicalIdSchema.max(64);
@@ -31,6 +32,27 @@ const timelineDiagnosticSchema = z
   })
   .strict();
 
+/** 每一列最多列这么多段；再多就在 notes 里说还有几段、重新读一次。 */
+export const TIMELINE_RECEIPT_LIMIT = 30;
+const frameSchema = z.number().int().safe().nonnegative();
+const shiftedSchema = z.array(z.object({ clipId: canonicalIdSchema, startFrame: frameSchema, wasStartFrame: frameSchema }).strict()).max(TIMELINE_RECEIPT_LIMIT).optional();
+/** 改完以后时间轴上哪几段成了什么样。没有内容的列不写。 */
+export const timelineReceiptSchema = z.object({
+  timelineId: z.literal("main"),
+  totalFrames: frameSchema,
+  /** 点名改的。删掉的没有起止帧。 */
+  changed: z.array(z.object({
+    op: z.string(), clipId: canonicalIdSchema, sourceId: canonicalIdSchema.optional(),
+    startFrame: frameSchema.optional(), endFrame: frameSchema.optional(),
+  }).strict()).max(TIMELINE_RECEIPT_LIMIT).optional(),
+  /** 没点名、被带着动了的画面和声音。 */
+  pushed: shiftedSchema,
+  captionsMoved: shiftedSchema,
+  captionsRemoved: z.array(z.object({ clipId: canonicalIdSchema, text: z.string() }).strict()).max(TIMELINE_RECEIPT_LIMIT).optional(),
+  notes: z.array(z.string().max(1_000)).optional(),
+}).strict();
+export type TimelineReceipt = z.infer<typeof timelineReceiptSchema>;
+
 export const timelineWriteResultSchema = z.discriminatedUnion("operation", [
   z
     .object({
@@ -46,9 +68,9 @@ export const timelineWriteResultSchema = z.discriminatedUnion("operation", [
       baseRevision: revisionSchema.optional(),
       appliedOperationCount: z.number().int().safe().nonnegative().optional(),
       diagnostics: z.array(timelineDiagnosticSchema).optional(),
-      diff: timelineDiffResultSchema.optional(),
       changeId: changeIdSchema.optional(),
     })
+    .merge(timelineReceiptSchema.partial())
     .strict(),
   z
     .object({
@@ -108,12 +130,15 @@ export const TIMELINE_WRITE_CAPABILITY = {
   outputSchema: timelineWriteResultSchema,
   effect: "reversible_write",
   effectClass: "reversible_local",
-  // 只有「一份编辑计划」要用户先读（高亮、再批）；撤销没有可读的载荷，它就是把上一笔放回去——
-  // 真实测试 ④：撤销一笔画布改动弹出「调整时间线」确认卡，用户没法撤销。认不出 operation 时仍按整契约要复审（fail-closed）。
-  requiresPlanReview: true,
-  operationPlanReview: Object.freeze({ [TIMELINE_WRITE_ALIASES.applyPlan]: Object.freeze({ allowReuse: true }) }),
   execution: { port: "timeline", availability: "renderer_required" },
   exposure: "mcp_safe",
   requiredScope: "timeline:write",
   targetKind: "timeline",
 } as const satisfies CapabilityContract<TimelineWriteInput, TimelineWriteResult>;
+
+/** 告诉外部助手「把这些镜头排上时间轴」怎么调。工具名和写法都取自声明：工具改名这里跟着变，操作改名、删掉或换了写法，这里编译不过。 */
+export const placeShotsCall = (sourceIds: readonly string[]) => ({
+  tool: TIMELINE_WRITE_CAPABILITY.aliases.mcp,
+  field: "plan.operations",
+  operations: JSON.stringify([{ kind: "place", items: sourceIds.map((sourceId) => ({ sourceId })) }] satisfies ModelTimelineOperation[]),
+});

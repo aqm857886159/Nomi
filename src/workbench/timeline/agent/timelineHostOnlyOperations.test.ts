@@ -22,7 +22,7 @@ describe('只给我们自己代码用的操作', () => {
     ['成组平移', { kind: 'shift', clipIds: ['a', 'b'], deltaFrame: 5 }],
     ['静音整轨', { kind: 'mute-track', trackId: 'audioTrack', muted: true }],
     ['放上轨', { kind: 'place', clips: [{ clip, startFrame: 0 }] }],
-    ['换来源', { kind: 'set-source', clipId: 'a', clip }],
+    ['换来源', { kind: 'replace', clipId: 'a', clip }],
     ['删一段后全部接紧', { kind: 'remove', clipId: 'a', closeAllGaps: true }],
     ['删几段后全部接紧', { kind: 'remove', clipIds: ['a', 'b'], closeAllGaps: true }],
   ])('%s：模型填了，解析时就拒', (_name, operation) => {

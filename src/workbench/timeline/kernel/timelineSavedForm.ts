@@ -14,7 +14,7 @@ import {
   type TimelineTextClip,
   type TimelineTransition,
 } from '../timelineTypes'
-import { nearestLegalStart } from './timelineGeometry'
+import { byStart, nearestLegalStart } from './timelineGeometry'
 
 // 存盘那份（version 1，轨道类型写旧名 image / video / audio）和内存那份之间只在这里换算。
 // 认不出的内容不丢：读的时候单独留着，存的时候原样放回原位。
@@ -152,8 +152,6 @@ function separateDuplicateIds<T extends { id: string }>(items: T[], seen: Set<st
     return { ...item, id }
   })
 }
-
-const byStart = (left: { startFrame: number }, right: { startFrame: number }) => left.startFrame - right.startFrame
 
 /** 读入唯一入口。legacy：旧项目没有画幅字段时用来推断画幅的两份旧数据，只在缺字段时用一次。 */
 export function loadTimeline(saved?: unknown, legacy: { previewAspect?: unknown; storyboardAspect?: unknown } = {}): LoadedTimeline {

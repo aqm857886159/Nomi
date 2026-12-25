@@ -21,9 +21,8 @@ import { ICON_TIERS } from '../../design/iconTiers'
 import { platformModifier } from '../../design/platformShortcut'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../design/tooltip'
 import { getGenerationNodeExecutionKind } from '../generationCanvas/model/generationNodeKinds'
-import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { useWorkbenchStore } from '../workbenchStore'
-import { countArrangeableShots } from './arrangeableShots'
+import { arrangeMenuItem } from './arrangeableShots'
 import { minTimelineScale, TIMELINE_MAX_SCALE } from './kernel/timelineGeometry'
 import { computeTimelineDuration } from './timelineMath'
 import { useTimelineGestureActive } from './timelineGesture'
@@ -246,15 +245,12 @@ export const TimelineToolbar = React.memo(function TimelineToolbar({ run, viewpo
             align="end"
             ariaLabel={t('timelineEditor.toolbar.more')}
             trigger={<WorkbenchIconButton size="sm" className={cn(TOOL, WORKBENCH_MENU_TRIGGER_OPEN_CLASS)} label={t('timelineEditor.toolbar.more')} title="" data-toolbar-item="more" icon={<IconDots />} />}
-            items={() => {
-              const { count, blocked } = countArrangeableShots(useGenerationCanvasStore.getState(), useWorkbenchStore.getState())
-              return [
-                { id: 'duplicate', label: t('timelineEditor.context.duplicate'), shortcut: mac ? '⌘D' : 'Ctrl+D', disabled: !primary, disabledReason: t('timelineEditor.toolbar.selectFirst'), onSelect: () => run({ type: 'duplicate-primary' }) },
-                { id: 'add-music', label: t('timelineEditor.toolbar.addMusic'), onSelect: onAddMusic },
-                { id: 'arrange', label: count > 0 ? t('timelineEditor.toolbar.arrange', { count }) : t('timelineEditor.toolbar.arrangeShots'), disabled: count === 0, disabledReason: blocked && t(blocked), onSelect: onArrange },
-                { id: 'shortcuts', label: t('timelineEditor.shortcuts.title'), shortcut: '?', onSelect: onOpenShortcuts },
-              ]
-            }}
+            items={() => [
+              { id: 'duplicate', label: t('timelineEditor.context.duplicate'), shortcut: mac ? '⌘D' : 'Ctrl+D', disabled: !primary, disabledReason: t('timelineEditor.toolbar.selectFirst'), onSelect: () => run({ type: 'duplicate-primary' }) },
+              { id: 'add-music', label: t('timelineEditor.toolbar.addMusic'), onSelect: onAddMusic },
+              { ...arrangeMenuItem(), onSelect: onArrange },
+              { id: 'shortcuts', label: t('timelineEditor.shortcuts.title'), shortcut: '?', onSelect: onOpenShortcuts },
+            ]}
           />
         </Hint>
         {onCollapse ? (

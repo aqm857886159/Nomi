@@ -4,10 +4,12 @@
 //   song / song-deaf   配乐节点第一次打开就是 00:15，盘上也有；链接死了重开还是。deaf：播放器一声不响也一样。
 //   placed             配乐放进时间轴是 15 秒的声音段（「镜头」分类点图标、「声音」分类拖过去）；老项目没记长度的打开就补上；
 //                      老项目里已经放成图片的配乐：不替创作者改，导出点名，删掉就能导出。
+//   music-early(-drag) 配乐还在存就点进、拖进时间轴，两个次序都走：落下来就是 15 秒，存完也没变；刚放好又点一次，不多放、马上说一声。
 //   sound-*            视频有没有声音：本机、网页各一条有声音但波形画不出来的、各一条真没有声轨的，
 //                      再加一条网页那头 12 秒才答话的（问不出来就说不知道，不说成没有声音），中英各一份。
 //   clip-fill          视频连进、拖进剪辑节点，正在存时、存完后都是 15 秒；链接死了照样导出，片长和节点显示的一样。
 //   clip-dead          剪辑节点导出、链接死了没存过：点名、不出片；链接好了再点一次就有。
+//   clip-edited        剪辑节点导出、有一段坏了：只导单段时也按节点上的位置点名；准备时把那段删掉就不再点名，说时间轴刚改过；再点一次就有。
 //   pictures           正在存时就放上去的，存完有小图；链接死了重开，四处小图都在，来源节点删了也一样。
 //   quiet              素材全在本机、长度小图都齐的老项目，打开不写盘。
 //   run-*              制作流程导出：链接正常、死了但存过、死了没存过（停在这一步，任务卡点名，中英各一份）。
@@ -15,7 +17,7 @@
 // 用法：pnpm run build && node tests/ux/web-media-length.walk.mjs [--only <情形,情形>]
 import fs from 'node:fs'
 import path from 'node:path'
-import { clickOrFail, expect, expectText, expectVisibleText } from './_assert.mjs'
+import { clickOrFail, expect, expectAbsent, expectText, expectVisibleText, proveProbe } from './_assert.mjs'
 import { ENDLESS_SECONDS } from './_longTimeline.mjs'
 import { soundVideos } from './_soundVideos.mjs'
 import { EXPORT_GATE_ID, writeAwaitingExportRun } from './_awaitingExportRun.mjs'
@@ -26,6 +28,8 @@ import { FPS, ID, check, checkFilm, finish, local, outDir, passedChecks, scene, 
 import { uiText, uiTextWith } from './full-walk/invariants.mjs'
 
 const LONG = 15
+/** 点了按钮多久之内要有一句话。 */
+const SAYS_WITHIN = 2_000
 /** 剪辑节点自己那条轴每秒几帧。 */
 const CLIP_NODE_FPS = 30
 const near = (value, seconds) => typeof value === 'number' && Math.abs(value - seconds) < 0.1
@@ -151,6 +155,49 @@ try {
     checkFilm(film(films()[0]), '删掉放错的那段以后', LONG * 2)
   })
 
+  // 两个次序都走：先点后拖、先拖后点。时间轴没再动过就又点一次：不多放一份，马上说一声，不能一声不响。
+  for (const [name, order] of [['music-early', ['点', '拖', '再点']], ['music-early-drag', ['拖', '再点']]]) {
+    await scene(name, {
+      into: 'generation', whileOpening: 'hold',
+      clips: (origin) => [
+        ['video', 'video', '镜头一', local('video.mp4'), true],
+        ['old', 'audio', '片头曲', local('music.m4a'), true],
+        ['music', 'audio', '配乐', `${origin}/music.m4a`, true],
+      ],
+      // 时间轴上先只有片头曲那 4 秒：空着的声音轨不画出来，没有地方可拖。
+      change: (payload) => { for (const track of payload.timeline.tracks) track.clips = track.clips.filter((clip) => clip.id !== 'c-music') },
+    }, async ({ win, release, onDisk, shot }) => {
+      const saved = () => nodeOnDisk(onDisk(), 'music').result.url.startsWith('nomi-local://')
+      const placed = () => clipsOn(onDisk(), 'audio').filter((clip) => clip.id !== 'c-old').map((clip) => (clip.endFrame - clip.startFrame) / FPS)
+      const add = async (label) => clickOrFail(await timelineButton(win(), 'music'), label)
+      await win().locator('[data-timeline-strip]').click()
+      const lane = win().locator('.workbench-generation__timeline [data-testid="timeline-track"][data-track-type="audio"]')
+      const steps = {
+        点: async () => add('还在存就点「加入时间轴」'),
+        拖: async () => (await timelineButton(win(), 'music')).dragTo(lane, { targetPosition: { x: 520, y: 20 } }),
+      }
+      let count = 0
+      for (const step of order) {
+        if (step !== '再点') {
+          await steps[step]()
+          count += 1
+          await until(`${step}进去的那段放上去`, () => placed().length === count)
+          continue
+        }
+        check(!saved(), '到这里还没存完')
+        check(placed().every((one) => near(one, LONG)), `还在存就放进时间轴（${order.slice(0, -1).join('、')}）：都是 15 秒`, placed())
+        await add('刚放好又点一次「加入时间轴」')
+        const said = win().locator('[data-toast-message]').filter({ hasText: uiText('zh-CN', 'timelineEditor.adoption.alreadyOnTimeline') })
+        await expect(said.first(), '刚放好又点一次：马上说已在时间轴上').toBeVisible({ timeout: SAYS_WITHIN })
+        await shot('again')
+        check(placed().length === count, '刚放好又点一次：没有多放一份', placed())
+      }
+      release()
+      await until('存完了', saved)
+      check(placed().length === count && placed().every((one) => near(one, LONG)), '存完以后：还是 15 秒', placed())
+    })
+  }
+
   const SOUND = { 'local-long': 'unreadable', 'local-silent': 'none', 'web-long': 'unreadable', 'web-silent': 'none', 'web-slow': 'unknown' }
   for (const locale of ['zh-CN', 'en']) {
     await scene(`sound-${locale}`, {
@@ -252,6 +299,42 @@ try {
     checkFilm(film(films()[0]), '剪辑节点导出、链接正常', LONG)
   })
 
+  await scene('clip-edited', {
+    into: 'generation', whileOpening: 200, probeCanWait: true,
+    clips: () => [['video', 'video', '镜头一', local('video.mp4'), true]],
+    prepare: (home) => { const imported = path.join(home, 'assets', 'imported'); fs.writeFileSync(path.join(imported, '雨夜.mp4'), fs.readFileSync(path.join(imported, 'video.mp4')).subarray(0, 2_000)) },
+    change: (payload) => { emptyTimeline(payload); payload.generationCanvas.nodes.push(clipNode([inClipNode('video', '镜头一', local('video.mp4')), inClipNode('rain', '雨夜', local('雨夜.mp4'))])) },
+  }, async ({ win, holdProbe, films, film, jobEnds, shot }) => {
+    const [first, second] = [0, 1].map((index) => node(win(), 'cut').locator('[data-testid="clip-node-clip"]').nth(index))
+    const menu = win().getByTestId('clip-node-export-menu')
+    await first.click()
+    await clickOrFail(node(win(), 'cut').getByTestId('clip-node-export'), '剪辑节点的导出')
+    await clickOrFail(menu.getByText(uiTextWith('zh-CN', 'generationCommon.clipNode.exportSegments', { count: 2 })), '选一段一段导出')
+    await toCanvas(win())
+    await expectText(clipNodeSays(win()), /^视频没有导出：0:15 处的「雨夜」读不出来/, '一段一段导出，坏的是第二段：说它在节点上的第几秒', stationTimeout({ operations: 12 }))
+    check(films().length === 1, '一段一段导出：好的那段照样出片', films())
+    await shot('named')
+    const named = await proveProbe(clipNodeSays(win()), '上一次没导出来的那句')
+    const broken = await proveProbe(second, '坏的那段')
+
+    await clickOrFail(menu.getByText(uiText('zh-CN', 'generationCommon.clipNode.exportFull')), '选整条导出')
+    const probe = holdProbe()
+    await toCanvas(win())
+    await until('正在准备', () => probe.stopped())
+    await expectAbsent(clipNodeSays(win()), { provenBy: named, message: '再点导出，上一次那句就收掉' })
+    await second.click()
+    await win().keyboard.press('Delete')
+    await expectAbsent(second, { provenBy: broken, message: '坏的那段删掉了' })
+    probe.letGo()
+    await expectText(clipNodeSays(win()), uiText('zh-CN', 'runtime.export.timelineChanged'), '准备时把坏的那段删了：不再点名，说时间轴刚改过', stationTimeout({ operations: 4 }))
+    check(films().length === 1 && !jobEnds().includes('failed'), '准备时把坏的那段删了：没有新的成片，也没开过任务', { films: films(), jobs: jobEnds() })
+    await shot('changed')
+    await exportFromClipNode(win())
+    await until('照说的再点一次：有成片', () => films().length === 2)
+    checkFilm(film(films().find((file) => file.startsWith('nomi-cut'))), '照说的再点一次', LONG)
+    await shot('exported')
+  })
+
   await scene('pictures', {
     into: 'generation', whileOpening: 'hold',
     clips: (origin) => [['kept', 'video', '来源还在', `${origin}/video.mp4`, true], ['gone', 'video', '来源已删', `${origin}/video-b.mp4`, false]],
@@ -341,8 +424,8 @@ try {
   })
 
   const DEAD = {
-    'zh-CN': '「海边3」的视频链接已失效，这次没有开始。到画布重新生成或换掉，再来一次。',
-    en: "海边3: the video link has expired, so this didn't start. Regenerate or replace on the canvas, then try again.",
+    'zh-CN': '0:10 处的「海边3」的视频链接已失效，这次没有开始。到画布重新生成或换掉，再来一次。',
+    en: "\"海边3\" at 0:10: the video link has expired, so this didn't start. Regenerate or replace on the canvas, then try again.",
   }
   for (const locale of ['zh-CN', 'en']) {
     await run(`run-dead-${locale}`, { locale, whileOpening: 503 }, async ({ web, approve, ends, openTasks, tasks, status, films, shot }) => {

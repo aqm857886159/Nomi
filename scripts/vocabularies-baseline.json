@@ -94,6 +94,7 @@
         "generation_input_invalid",
         "generation_provider_unavailable",
         "generation_surface_unavailable",
+        "media_not_found",
         "move_overlap",
         "plan_id_conflict",
         "project_scope_required",
@@ -1420,6 +1421,7 @@
         "capability_target_stale",
         "capability_unsupported",
         "document_position_unavailable",
+        "media_not_found",
         "project_binding_stale",
         "project_identity_unavailable",
         "surface_owner_mismatch",
@@ -1428,7 +1430,7 @@
         "surface_port_unavailable",
         "undo_conflict"
       ],
-      "reason": "C4 的 canonical owner 本体：端口线上错误码的唯一手写元组，同文件的 SurfacePortWireErrorCode 类型与 SURFACE_PORT_WIRE_ERROR_CODES 集合都从它 derive，transport adapter 一律 spread CAPABILITY_TRANSPORT_PUBLIC_ERROR_CODES。它就是本条规则要求大家收敛过来的那一份。 2026-10-06（NF-1001-0001）：加 document_position_unavailable——文稿此刻没有选区 / 光标（创作页编辑器没挂），与泛泛的 capability_unsupported 分开，模型与用户各拿到能做的下一步。",
+      "reason": "C4 的 canonical owner 本体：端口线上错误码的唯一手写元组，同文件的 SurfacePortWireErrorCode 类型与 SURFACE_PORT_WIRE_ERROR_CODES 集合都从它 derive，transport adapter 一律 spread CAPABILITY_TRANSPORT_PUBLIC_ERROR_CODES。它就是本条规则要求大家收敛过来的那一份。 2026-10-06（NF-1001-0001）：加 document_position_unavailable——文稿此刻没有选区 / 光标（创作页编辑器没挂），与泛泛的 capability_unsupported 分开，模型与用户各拿到能做的下一步。 2026-12-23：加 media_not_found——素材库里没有这个编号，随它带一句「这是哪个画布镜头」或「哪都没有」；以前落到 capability_execution_failed，Agent 只收到一句付费提醒。",
       "site": "electron/shared/surfacePortBinding.ts::variable:SURFACE_PORT_WIRE_ERROR_CODE_LIST/as-const"
     },
     {
@@ -2167,6 +2169,15 @@
     },
     {
       "members": [
+        "buried",
+        "latest",
+        "undone"
+      ],
+      "reason": "撤销历史对「这一轮改动所在的那一步现在在哪」的唯一回答：还能直接退（latest）、后面又改过（buried）、已经撤掉（undone）。聊天回执只读它，没有别的地方持有同一组含义；拆成两个布尔会允许「已撤销又在栈顶」这种不存在的状态。",
+      "site": "src/workbench/history/historyMiddleware.ts::function:createSessionHistory/method:stepOf/property:state/type-union"
+    },
+    {
+      "members": [
         "failed",
         "finalizing",
         "generating",
@@ -2329,6 +2340,22 @@
       ],
       "reason": "官网活演示轨迹自己的播放状态（src/siteDemo）：自动演示播放中 / 被暂停 / 播完 / 访客接手 / 还没开播。只活在演示页内存里，应用里没有同一件事（时间轴播放头只有播放 / 暂停，没有「交给访客」），不与它合并。",
       "site": "src/siteDemo/kit/demoTrack.ts::type:TrackStatus/type-union"
+    },
+    {
+      "members": [
+        "capability_target_stale",
+        "plan_id_conflict",
+        "project_scope_required",
+        "stale_revision",
+        "surface_port_unavailable",
+        "timeline_plan_invalid",
+        "undo_conflict",
+        "undo_stale_revision",
+        "undo_token_invalid",
+        "undo_verification_failed"
+      ],
+      "reason": "时间轴写入失败记录里「真正原因」中操作表管不到的几个：计划、撤销和通道的错误。操作做不成的原因直接取自 timelineOperations.ts 那张表，不在这里再列一遍；只让这些固定词进记录（不带创作者的字和入参）。模型和外部客户端看到的公开错误码不变。",
+      "site": "electron/shared/agentLane/timelineFailureRecord.ts::variable:OUTSIDE_THE_TABLE/as-const"
     },
     {
       "members": [

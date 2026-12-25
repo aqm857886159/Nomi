@@ -9,8 +9,11 @@ metadata:
       - look_at_canvas
       - draft_shots
       - arrange_canvas
+      - look_at_media
       - read_timeline
       - edit_timeline
+      - preview_timeline
+      - generate
     required-providers:
       - text
       - image
@@ -32,7 +35,7 @@ metadata:
         url: https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/workbench-generation/SKILL.md
         revision: 7a072f12d4e35d1bf341403d942e5c0c702e6c7b
         author: Nomi contributors
-        changes: Nomi adds library metadata and clarifies timeline handoff.
+        changes: Nomi adds library presentation metadata and rewrites the section on laying shots on the timeline.
         evidence:
         - https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/workbench-generation/SKILL.md
       preview:
@@ -48,7 +51,13 @@ license: AGPL-3.0-only
 
 ## 时间轴剪辑
 
-用户要拼成片时，用 `read_timeline` 读完整时间轴。缺镜头请用户先添加，再重读；用 `edit_timeline` 移动或修剪已有片段。不要用画布工具模拟剪辑。
+用户说「排好 / 拼成片 / 剪成 30 秒」时：
+
+1. 先弄清素材。生成的镜头看 `look_at_canvas`；素材库里的用 `look_at_media` 看画面和台词，没看过就不要凭文件名描述内容。
+2. 定下顺序、每镜用哪一段、总时长，用两三句话告诉用户，不用等他回答。
+3. `read_timeline` 之后用一次 `edit_timeline` 提交整批：`place` 按分镜号顺序放，要截取就写起止帧；裁短要接上就写 `ripple`。
+4. 看回执里的漏放和重复，再用 `preview_timeline` 看一遍，只修黑屏、缺口、出画这类硬伤。
+5. 手上的素材够用就不要提议生成。不够时说清第几秒缺多长，用 `draft_shots` 起草缺的几镜，由价格卡征得同意。
 
 ## 默认行为约定（与「拆镜头」主链路保持一致，用户明确要求时才偏离）
 

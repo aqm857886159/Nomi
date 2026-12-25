@@ -257,7 +257,7 @@ it('retains the sanitized failure reason from the verified renderer reply', asyn
   const invocation = await harness.mint();
   const registry = createMainCapabilityExecutorRegistry({
     resolveCanvasReadPort: async () => ({
-      read: async () => { throw new SurfacePortError('capability_execution_failed', 'no-disk-space'); },
+      read: async () => { throw new SurfacePortError({ code: 'capability_execution_failed', reason: 'no-disk-space' }); },
     }),
   });
   await expect(registry.execute(invocation)).rejects.toMatchObject({

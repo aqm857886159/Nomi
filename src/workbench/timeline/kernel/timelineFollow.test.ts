@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createTimelineHistory } from '../../history/historyMiddleware'
 import { useWorkbenchStore } from '../../workbenchStore'
+import { timelineNotes, timelineReceipt } from '../agent/timelineReceipt'
 import { commitTimelineEdit } from '../timelineCommit'
 import type { TimelineClip, TimelineState, TimelineTransition } from '../timelineTypes'
 import { editTimeline, type TimelineOperation } from './timelineKernel'
@@ -38,8 +39,10 @@ function open(timeline: KernelTimeline): void {
   useWorkbenchStore.setState({ timeline, timelinePlayheadFrame: timeline.playheadFrame, timelineHistory: createTimelineHistory(), selectedTimelineClipIds: [], detachedTimelineClips: {} })
 }
 const commit = (operations: TimelineOperation[]) => useWorkbenchStore.setState((state) => commitTimelineEdit(state, operations) ?? state)
-const warned = (timeline: KernelTimeline, operations: TimelineOperation[], code: string) =>
-  editTimeline(timeline, operations).diagnostics.filter((item) => item.code === code).map((item) => item.message).join('\n')
+/** 回执里这一类的那句话。 */
+const noted = (timeline: KernelTimeline, operations: TimelineOperation[], kind: string) =>
+  timelineNotes(timeline, operations, editTimeline(timeline, operations)).filter((note) => note.includes(kind)).join('\n')
+const NO_ROOM = 'No room at their own place'
 
 const ABC: Lanes = { video: 'a 0-100 | b 100-200 | c 200-300', text: 'ta 10-60 | tb 110-160 | tc 210-260' }
 const ABCD: Lanes = { video: 'a 0-100 | b 100-200 | c 200-300 | d 300-400' }
@@ -59,9 +62,10 @@ const D_FIRST = 'd 0-60 | a 60-150 | b 150-220 | c 220-260'
 const move = (clipId: string, startFrame: number): TimelineOperation[] => [{ kind: 'move', clipId, startFrame }]
 const cut = (clipIds: string[]): TimelineOperation[] => [{ kind: 'remove', clipIds, ripple: true }]
 const lift = (clipIds: string[]): TimelineOperation[] => [{ kind: 'remove', clipIds }]
-const trim = (edge: 'left' | 'right', deltaFrame: number): TimelineOperation[] => [{ kind: 'trim', clipId: 'b', edge, deltaFrame }]
+const trim = (edge: 'left' | 'right', deltaFrame: number, clipId = 'b'): TimelineOperation[] => [{ kind: 'trim', clipId, edge, deltaFrame }]
+const trimClose = (edge: 'left' | 'right', deltaFrame: number, clipId = 'b'): TimelineOperation[] => [{ kind: 'trim', clipId, edge, deltaFrame, ripple: true }]
 const insert = (id: string, duration: number, startFrame: number): TimelineOperation[] =>
-  [{ kind: 'place', clips: [{ clip: clip('video', { id, startFrame: 0, endFrame: duration }), startFrame }], whenOccupied: 'push' }]
+  [{ kind: 'place', sequence: [{ clip: clip('video', { id, startFrame: 0, endFrame: duration }) }], startFrame }]
 
 /** yielded：回执里点名「没待在该在的位置、或长短变了」的那几段。不写就是一句都不该有。 */
 type Row = [name: string, before: Lanes, operations: TimelineOperation[], after: Lanes, yielded?: string]
@@ -118,6 +122,9 @@ const INSERT: Row[] = [
     { video: 'a 0-100 | n 100-160 | b 160-260 | c 260-360 | d 360-460', audio: 'm 170-450' }],
   ['铺底正好从插入处开始：跟着后移，还从第 2 镜响起', { ...ABCD, audio: 'm 100-380' }, insert('n', 60, 100),
     { video: 'a 0-100 | n 100-160 | b 160-260 | c 260-360 | d 360-460', audio: 'm 160-440' }],
+  ['插入自带字幕的一镜：前一镜的字幕拖过了插入处，让到新字幕开头，回执点名', { ...ABC, text: 'ta 60-130 | tb 140-190' },
+    [{ kind: 'place', startFrame: 100, sequence: [{ clip: clip('video', { id: 'n', startFrame: 0, endFrame: 60 }), caption: { id: 'tn', sourceNodeId: 'node-n', text: 'tn', style: 'caption' } }] }],
+    { video: 'a 0-100 | n 100-160 | b 160-260 | c 260-360', text: 'ta 60-100 | tn 100-160 | tb 200-250' }, 'ta'],
   ['老项目里两段视频叠着，往叠着的地方插：插到这一叠的外面', { video: 'a 0-100 | b 90-200 | c 200-300' }, insert('n', 60, 110),
     { video: 'a 0-100 | b 90-200 | n 200-260 | c 260-360' }],
 ]
@@ -179,13 +186,28 @@ const TRIM: Row[] = [
     { video: 'a 0-100 | b 100-140 | c 200-300', text: 'tb 110-140' }, 'tb'],
   ['图片镜头上叠着一段短视频，裁掉图片的头：两句字幕各跟各的，都不变短', { image: 'b 6-89', video: 'v 20-36', text: 'tb 12-24 | tv 24-36' }, trim('left', 37),
     { image: 'b 43-89', text: 'tv 24-36 | tb 43-55' }, 'tb'],
-  ['老项目里叠着的一镜换结果：不会被压在上面的那段挤成一帧', { video: 'a 0-100 | b 0-60' }, [{ kind: 'set-source', clipId: 'a', clip: clip('video', { id: 'a', startFrame: 0, endFrame: 140 }) }],
+  ['老项目里叠着的一镜换结果：不会被压在上面的那段挤成一帧', { video: 'a 0-100 | b 0-60' }, [{ kind: 'replace', clipId: 'a', clip: clip('video', { id: 'a', startFrame: 0, endFrame: 140 }) }],
     { video: 'a 0-100 | b 0-60' }],
-  ['换成更短的结果：只有这一镜变短，它的字幕、图片、配音一帧不动', { ...ABC, image: 'pb 110-190', audio: 'vb 105-195', text: 'tb 150-180' }, [{ kind: 'set-source', clipId: 'b', clip: clip('video', { id: 'b', startFrame: 0, endFrame: 40 }) }],
+  ['画布上重新生成的更短：只动那一镜，字幕、图片、配音一帧不动', { ...ABC, text: 'tb 150-180', image: 'pb 110-190', audio: 'vb 110-160' }, [{ kind: 'replace', clipId: 'b', clip: clip('video', { id: 'b', startFrame: 0, endFrame: 40 }), regenerated: true }],
     { video: 'a 0-100 | b 100-140 | c 200-300' }],
 ]
 
+const TRIM_RIPPLE: Row[] = [
+  ['裁短片尾并合拢：后面的镜头、字幕、配音靠拢，铺满全片的配乐不动', { ...ABC, audio: 'm 0-300' }, trimClose('right', -50),
+    { video: 'a 0-100 | b 100-150 | c 150-250', text: 'ta 10-60 | tb 110-160 | tc 160-210' }],
+  ['后一镜的配音早开头几帧：跟着它那一镜靠拢，早几帧还是早几帧', { ...ABC, audio: 'vc 190-280' }, trimClose('right', -50),
+    { video: 'a 0-100 | b 100-150 | c 150-250', text: 'ta 10-60 | tb 110-160 | tc 160-210', audio: 'vc 140-230' }],
+  ['裁掉片头并合拢：这一镜起点不动，画面里的字幕和配音跟着往前', { ...ABC, text: 'ta 10-60 | tb 140-180 | tc 210-260', audio: 'vb 135-190' }, trimClose('left', 30),
+    { video: 'a 0-100 | b 100-170 | c 170-270', text: 'ta 10-60 | tb 110-150 | tc 180-230', audio: 'vb 105-160' }],
+  ['图片镜头加长并推开：后面的镜头和字幕往后，前面的不动', PICTURE_SHOT, trimClose('right', 50, 'p'),
+    { video: 'a 0-100 | c 250-350', image: 'p 100-250', text: 'ta 10-60 | tp 110-160 | tc 260-310' }],
+  ['空当里的字幕也跟着靠拢', { video: 'a 0-100 | b 100-200 | c 250-350', text: 'tg 210-240' }, trimClose('right', -20),
+    { video: 'a 0-100 | b 100-180 | c 230-330', text: 'tg 190-220' }],
+]
 const OTHERS: Row[] = [
+  ['一批里放、换、删都有：后推、原地不动、一起删，字幕、配音、图片各照各的规则走', { ...ABC, audio: 'vb 110-170', image: 'pc 210-290' },
+    [...insert('n', 60, 100), { kind: 'replace', clipId: 'b', clip: clip('video', { id: 'other', startFrame: 0, endFrame: 200 }) }, ...cut(['a'])],
+    { video: 'n 0-60 | b 60-160 | c 160-260', text: 'tb 70-120 | tc 170-220', audio: 'vb 70-130', image: 'pc 170-250' }],
   ['切开：什么都不挪', { ...ABC, audio: 'vb 110-160' }, [{ kind: 'split', clipId: 'b', atFrame: 150 }], { video: 'a 0-100 | b 100-150 | b-split 150-200 | c 200-300' }],
   ['成组移：选中镜头的字幕和配音自动跟着，落点上原有的字幕不动', { ...ABC, text: `${ABC.text} | tg 340-370`, audio: 'vc 220-280' }, [{ kind: 'shift', clipIds: ['b', 'c'], deltaFrame: 100 }],
     { video: 'a 0-100 | b 200-300 | c 300-400', text: 'ta 10-60 | tb 210-260 | tc 310-340 | tg 340-370', audio: 'vc 320-380' }, 'tc'],
@@ -197,24 +219,20 @@ const OTHERS: Row[] = [
     { video: 'a 0-100 | b 150-250 | c 250-350', text: 'ta 10-60 | tb 160-210 | tc 260-310' }],
   ['ripple 从第 0 帧起：铺在片头的背景图和配乐一样不动', { video: 'a 0-34 | b 34-66', image: 'bg 0-97', audio: 'm 0-97' }, [{ kind: 'ripple', fromFrame: 0, deltaFrame: 56 }],
     { video: 'a 56-90 | b 90-122' }],
-  ['ripple 指画面轨：图片、字幕、配音照样跟', { ...ABC, image: 'pc 210-290', audio: 'vb 110-170' }, [{ kind: 'ripple', fromFrame: 100, deltaFrame: 50, trackId: 'videoTrack' }],
+  ['ripple：图片、字幕、配音照样跟', { ...ABC, image: 'pc 210-290', audio: 'vb 110-170' }, [{ kind: 'ripple', fromFrame: 100, deltaFrame: 50 }],
     { video: 'a 0-100 | b 150-250 | c 250-350', image: 'pc 260-340', text: 'ta 10-60 | tb 160-210 | tc 260-310', audio: 'vb 160-220' }],
-  ['ripple 指图片轨：图片和它的字幕挪，视频是另外的镜头，不动', PICTURE_SHOT, [{ kind: 'ripple', fromFrame: 100, deltaFrame: 50, trackId: 'imageTrack' }],
-    { image: 'p 150-250', text: 'ta 10-60 | tp 160-210 | tc 210-260' }],
-  ['ripple 指声音轨：只挪声音', { ...ABC, audio: 'va 10-60 | vb 110-160' }, [{ kind: 'ripple', fromFrame: 100, deltaFrame: 50, trackId: 'audioTrack' }], { audio: 'va 10-60 | vb 160-210' }],
-  ['ripple 指声音轨：镜头没动，横跨起点的那段留下', { ...ABC, audio: 'vb 90-190 | vc 210-260' }, [{ kind: 'ripple', fromFrame: 100, deltaFrame: 50, trackId: 'audioTrack' }], { audio: 'vb 90-190 | vc 260-310' }],
   ['ripple：配音早开头几帧、起点切到它，还是跟着它那一镜', { ...ABC, audio: 'vb 90-190' }, [{ kind: 'ripple', fromFrame: 100, deltaFrame: 50 }],
     { video: 'a 0-100 | b 150-250 | c 250-350', text: 'ta 10-60 | tb 160-210 | tc 260-310', audio: 'vb 140-240' }],
 ]
 
-describe.each([['换次序', REORDER], ['插入', INSERT], ['删除', REMOVE], ['裁剪和换素材', TRIM], ['切开、成组移、ripple', OTHERS]])('跟着镜头走：%s', (_group, rows) => {
+describe.each([['换次序', REORDER], ['插入', INSERT], ['删除', REMOVE], ['裁剪和换素材', TRIM], ['裁剪并合拢', TRIM_RIPPLE], ['切开、成组移、ripple', OTHERS]])('跟着镜头走：%s', (_group, rows) => {
   it.each(rows)('%s', (_name, before, operations, after, yielded) => {
     const base = film(before)
     const untouched = saved(base)
     const result = editTimeline(base, operations)
     expect(result.diagnostics.filter((item) => item.severity === 'error')).toEqual([])
     expect(table(result.timeline)).toEqual({ ...table(base), ...Object.fromEntries(Object.entries(after).map(([lane, spans]) => [lane, print(parse(spans))])) })
-    expect([...warned(base, operations, 'follower_yielded').matchAll(/(\S+) (?:shortened|moved) to/g)].map(([, id]) => id).join(' ')).toBe(yielded ?? '')
+    expect([...noted(base, operations, NO_ROOM).matchAll(/(\S+) (?:shortened|moved) to/g)].map(([, id]) => id).join(' ')).toBe(yielded ?? '')
     // 传进来的那份不许改；工作台里做同一件事，一步撤销逐字节回到原样。
     expect(saved(base)).toBe(untouched)
     open(base)
@@ -236,25 +254,27 @@ describe('跟着镜头走：其余', () => {
 
   it('回执说清一起删了几段、一起挪了几段', () => {
     const base = film({ ...ABC, image: 'pa 10-90', audio: 'va 0-60 | vb 100-160 | vc 200-260' })
-    expect(warned(base, cut(['a']), 'followers_removed')).toMatch(/1 caption\D+1 image\D+1 audio/)
-    expect(warned(base, cut(['a']), 'followers_moved')).toMatch(/2 captions\D+2 audio/)
+    const result = editTimeline(base, cut(['a']))
+    const { changed, pushed, captionsMoved, captionsRemoved } = timelineReceipt(base, result.timeline, cut(['a']), result, [])
+    const ids = (list: readonly { clipId: string }[] = []) => list.map(({ clipId }) => clipId).sort().join(' ')
+    expect([changed, pushed, captionsMoved, captionsRemoved].map(ids)).toEqual(['a pa va', 'b c vb vc', 'tb tc', 'ta'])
   })
 
   it('回执说清谁被压短、谁挪开了，现在几帧到几帧：字幕、声音、图片同一句话；条数多时写前五条和总数', () => {
-    const yielded = (lanes: Lanes, operations: TimelineOperation[]) => warned(film(lanes), operations, 'follower_yielded')
+    const yielded = (lanes: Lanes, operations: TimelineOperation[]) => noted(film(lanes), operations, NO_ROOM)
     expect(yielded({ ...ABC, text: 'ta 0-50 | tb 150-220 | tc 230-260' }, move('a', 140))).toBe('No room at their own place (1): tb shortened to 50-100')
     expect(yielded({ ...ABC, text: 'tb 120-140 | tb2 170-190' }, trim('right', -50)))
-      .toBe('No room at their own place (2): tb shortened to 115-130, tb2 moved to 130-150')
+      .toBe('No room at their own place (2): tb shortened to 115-130; tb2 moved to 130-150')
     expect(yielded({ ...MUSIC_THEN_VOICE, audio: 'm 0-200 | vd 210-250' }, move('d', 0))).toBe('No room at their own place (1): vd moved to 200-240')
     expect(yielded({ video: 'b 0-300', text: 't1 160-170 | t2 180-190 | t3 200-210 | t4 220-230 | t5 240-250 | t6 260-270 | t7 280-290' }, trim('right', -230)))
-      .toBe('No room at their own place (7): t1 moved to 0-10, t2 moved to 10-20, t3 moved to 20-30, t4 moved to 30-40, t5 moved to 40-50, …')
+      .toBe('No room at their own place (7): t1 moved to 0-10; t2 moved to 10-20; t3 moved to 20-30; t4 moved to 30-40; t5 moved to 40-50; …')
   })
 
   it('回执说清声音比最后一个画面长出多少；这次没让它更长就不说', () => {
     const base = film({ ...ABC, audio: 'm 0-300' })
-    expect(warned(base, cut(['a']), 'sound_outlasts_picture')).toMatch(/\bm\b.*\b100 frames/)
-    expect(warned(base, [...cut(['a']), ...cut(['b'])], 'sound_outlasts_picture')).toMatch(/\bm\b.*\b200 frames/)
-    expect(warned(film({ ...ABC, audio: 'm 0-350' }), move('a', 250), 'sound_outlasts_picture')).toBe('')
+    expect(noted(base, cut(['a']), 'past the last picture')).toMatch(/\bm\b.*\b100 frames/)
+    expect(noted(base, [...cut(['a']), ...cut(['b'])], 'past the last picture')).toMatch(/\bm\b.*\b200 frames/)
+    expect(noted(film({ ...ABC, audio: 'm 0-350' }), move('a', 250), 'past the last picture')).toBe('')
   })
 
   it('一起删掉的图片带着的转场也一起删，不会因此整步被拒', () => {
@@ -287,7 +307,7 @@ describe('画布上换结果、删节点、恢复节点：时间轴这边没有�
   const store = () => useWorkbenchStore.getState()
 
   it('内核：10 秒换成 5 秒，别的一帧不动；再换回 10 秒，整条时间轴和最初一样', () => {
-    const swap = (frames: number): TimelineOperation[] => [{ kind: 'set-source', clipId: 'b', clip: clip('video', { id: 'b', startFrame: 0, endFrame: frames }) }]
+    const swap = (frames: number): TimelineOperation[] => [{ kind: 'replace', clipId: 'b', clip: clip('video', { id: 'b', startFrame: 0, endFrame: frames }), regenerated: true }]
     const base = film(TEN_SECONDS)
     const short = editTimeline(base, swap(150))
     expect(table(short.timeline)).toEqual({ ...table(base), video: 'a 0-60 | b 60-210 | c 360-460' })
@@ -303,6 +323,13 @@ describe('画布上换结果、删节点、恢复节点：时间轴这边没有�
     expect(table(live())).toEqual({ ...table(base), video: 'a 0-60 | b 60-210 | c 360-460' })
     regenerate(10)
     expect(table(live())).toEqual(table(base))
+  })
+
+  it('配乐重新生成成 9 秒：轴上那段跟着变 9 秒，起点不动，别的一帧不动', () => {
+    const base = film({ video: 'a 0-460', audio: 'm 10-460' })
+    open(base)
+    store().reconcileTimelineForUpdatedNodes('node-m', { id: 'r9', type: 'audio', url: 'nomi-local://b.mp3', createdAt: 1, durationSeconds: 9 })
+    expect(table(live())).toEqual({ ...table(base), audio: 'm 10-280' })
   })
 
   it('删掉节点：留出空当，别的一帧不动', () => {
@@ -321,11 +348,11 @@ describe('画布上换结果、删节点、恢复节点：时间轴这边没有�
 
     open(base)
     store().reconcileTimelineForDeletedNodes(['node-b'])
-    commit([{ kind: 'place', clips: [{ clip: clip('video', { id: 'd', startFrame: 0, endFrame: 90 }), startFrame: 60 }] }])
+    commit(insert('d', 40, 60))
     const taken = table(live())
-    expect(taken).toEqual({ ...table(base), video: 'a 0-60 | d 60-150 | c 360-460' })
+    expect(taken).toEqual({ ...table(base), video: 'a 0-60 | d 60-100 | c 360-460' })
     store().reconcileTimelineForRestoredNodes(['node-b'])
-    expect(table(live())).toEqual({ ...taken, video: 'a 0-60 | d 60-150 | c 360-460 | b 460-760' })
+    expect(table(live())).toEqual({ ...taken, video: 'a 0-60 | d 60-100 | c 360-460 | b 460-760' })
   })
 })
 
@@ -415,12 +442,13 @@ describe('跟着镜头走：随机操作', () => {
           { kind: 'remove', clipIds: [shot.id], ripple: true },
           { kind: 'remove', clipIds: [shot.id] },
           { kind: 'trim', clipId: shot.id, edge: pick(2) ? 'left' : 'right', deltaFrame: pick(81) - 40 },
+          { kind: 'trim', clipId: shot.id, edge: pick(2) ? 'left' : 'right', deltaFrame: pick(81) - 40, ripple: true },
           { kind: 'source-window', clipId: shot.id, sourceStartFrame: pick(10), sourceEndFrame: 20 + pick(40) },
           { kind: 'split', clipId: shot.id, atFrame: shot.startFrame + 1 + pick(50) },
           { kind: 'shift', clipIds: [shot.id, shots[pick(shots.length)].id], deltaFrame: pick(81) - 40 },
-          ...insert(`n${round}-${turn}`, 30 + pick(60), seam),
+          { ...insert(`n${round}-${turn}`, 30 + pick(60), seam)[0], ...(pick(2) ? { startFrame: undefined, beforeClipId: shots[pick(shots.length)].id } : {}) } as TimelineOperation,
           { kind: 'ripple', fromFrame: seam, deltaFrame: pick(60) },
-          { kind: 'set-source', clipId: shot.id, clip: { ...clip(shot.type, { id: shot.id, startFrame: 0, endFrame: 20 + pick(80) }) } },
+          { kind: 'replace', clipId: shot.id, clip: { ...clip(shot.type, { id: shot.id, startFrame: 0, endFrame: 20 + pick(80) }) }, regenerated: true },
         ]
         const operation = operations[pick(operations.length)]
         const report = editTimeline(before, [operation])
@@ -435,24 +463,29 @@ describe('跟着镜头走：随机操作', () => {
           expect(moved > passed, `${shot.id} 挪到一样长的 ${mate.id} 开头，该换到它另一边\n${JSON.stringify(table(before))}\n${JSON.stringify(table(after))}`).toBe(shot.startFrame < mate.startFrame)
         }
         if (after === before) continue
-        const name = ontoMate ? 'move 到一样长的邻居开头' : operation.kind === 'remove' ? `remove ${operation.ripple ? '靠拢' : '留空当'}` : operation.kind
+        const name = ontoMate ? 'move 到一样长的邻居开头' : operation.kind === 'remove' ? `remove ${operation.ripple ? '靠拢' : '留空当'}` : operation.kind === 'trim' && operation.ripple ? 'trim 合拢' : operation.kind
         accepted.set(name, (accepted.get(name) ?? 0) + 1)
 
         const where = `第 ${steps} 步 ${JSON.stringify(operation)}\n之前 ${JSON.stringify(table(before))}\n之后 ${JSON.stringify(table(after))}`
-        const said = report.diagnostics.filter((item) => item.code === 'follower_yielded').map((item) => item.message).join(' ')
+        const said = timelineNotes(before, [operation], report).filter((note) => note.startsWith(NO_ROOM)).join(' ')
         const named = (id: string) => new RegExp(`(^|[^\\w-])${id}([^\\w-]|$)`).test(said)
         // 回执只写前五条和总数。
         const yielded = (id: string) => named(id) || Number(/\((\d+)\)/.exec(said)?.[1] ?? 0) > 5
         const now = new Map<string, Span>([...after.tracks.flatMap((track) => track.clips), ...after.textClips].map((item) => [item.id, item]))
         const closing = operation.kind === 'remove' && operation.ripple
-        const inPlace = ['trim', 'source-window', 'split', 'set-source'].includes(operation.kind)
+        const inPlace = ['trim', 'source-window', 'split', 'replace'].includes(operation.kind)
         const videos = laneOf(before, 'video')
+        const shotNow = now.get(shot.id)
+        const longer = operation.kind === 'trim' && operation.ripple ? shotNow!.endFrame - shotNow!.startFrame - shot.endFrame + shot.startFrame : 0
+        const fromTail = operation.kind === 'trim' && (operation.edge === 'right' || shot.type === 'image')
         /** 铺底该落在哪一帧：真正空出来的一帧一帧数，插入和 ripple 从变化处（含）起整体挪，片头那段不动。 */
         const landing = (start: number): number => {
+          if (longer < 0) return start - bareFrames({ startFrame: fromTail ? shot.endFrame + longer : shot.startFrame, endFrame: Math.min(start, fromTail ? shot.endFrame : shot.startFrame - longer) }, shots.filter((other) => other !== shot))
+          if (longer > 0) return start > 0 && start >= (fromTail ? shot.endFrame : shot.startFrame) ? start + longer : start
           if (closing) return start - bareFrames({ startFrame: shot.startFrame, endFrame: Math.min(start, shot.endFrame) }, shots.filter((other) => other !== shot))
           const from = operation.kind === 'place' ? now.get(`n${round}-${turn}`)!.startFrame : operation.kind === 'ripple' ? operation.fromFrame : Infinity
           if (start === 0 || start < from) return start
-          const pushed = videos.find((video) => video.startFrame >= from)
+          const pushed = shots.find((other) => other.startFrame >= from)
           return start + (operation.kind === 'ripple' ? operation.deltaFrame : pushed ? now.get(pushed.id)!.startFrame - pushed.startFrame : 0)
         }
 
@@ -478,7 +511,7 @@ describe('跟着镜头走：随机操作', () => {
           // 动的就是图片轨时，那条轨先按自己的规则排好，被推开的图片不算跟丢。
           if (yielded(item.id) || (item.type === 'image' && shot.type === 'image')) continue
           const ownerNow = owner && now.get(owner.id)
-          if (owner && ownerNow) expect(next.startFrame, `${item.id} 要跟着 ${owner.id}\n${where}`).toBe(Math.max(0, item.startFrame + (inPlace ? 0 : ownerNow.startFrame - owner.startFrame)))
+          if (owner && ownerNow) expect(next.startFrame, `${item.id} 要跟着 ${owner.id}\n${where}`).toBe(longer !== 0 && owner.id === shot.id ? landing(item.startFrame) : Math.max(0, item.startFrame + (inPlace && longer === 0 ? 0 : ownerNow.startFrame - owner.startFrame)))
           else if (!owner) expect(next.startFrame, `铺底 ${item.id} 落错地方\n${where}`).toBe(landing(item.startFrame))
         }
         /** 这一镜的帧数比挤在这里的字幕还少：一句一帧也放不下。 */
@@ -491,9 +524,9 @@ describe('跟着镜头走：随机操作', () => {
           // 短了、挪开了都要说；镜头没挪、字幕也没变，就不提它。
           const [shorter, unchanged] = [next.endFrame - next.startFrame < item.endFrame - item.startFrame, next.startFrame === item.startFrame && next.endFrame === item.endFrame]
           if (shorter) squeezed += 1
-          if (shorter || (inPlace && !unchanged)) expect(yielded(item.id), `${item.id} 变了，回执没说：${said}\n${where}`).toBe(true)
-          else if (inPlace) expect(named(item.id), `${item.id} 没变，回执多说了：${said}\n${where}`).toBe(false)
-          if (operation.kind === 'split' || operation.kind === 'set-source') expect(next, where).toEqual(item)
+          if (shorter || (inPlace && longer === 0 && !unchanged)) expect(yielded(item.id), `${item.id} 变了，回执没说：${said}\n${where}`).toBe(true)
+          else if (inPlace && longer === 0) expect(named(item.id), `${item.id} 没变，回执多说了：${said}\n${where}`).toBe(false)
+          if (operation.kind === 'split' || operation.kind === 'replace') expect(next, where).toEqual(item)
           else if (ownerNow && !packed(ownerNow)) expect(next.startFrame >= ownerNow.startFrame && next.startFrame < ownerNow.endFrame, `${item.id} 要还在 ${owner.id} 上\n${where}`).toBe(true)
         }
         expect(captionsClear(after), `字幕重叠\n${where}`).toBe(true)
@@ -505,7 +538,7 @@ describe('跟着镜头走：随机操作', () => {
       }
     }
     // 每种操作都真的做成过很多次，不是一路被拒。
-    expect([...accepted.keys()].sort()).toEqual(['move', 'move 到一样长的邻居开头', 'place', 'remove 留空当', 'remove 靠拢', 'ripple', 'set-source', 'shift', 'source-window', 'split', 'trim'])
+    expect([...accepted.keys()].sort()).toEqual(['move', 'move 到一样长的邻居开头', 'place', 'remove 留空当', 'remove 靠拢', 'replace', 'ripple', 'shift', 'source-window', 'split', 'trim', 'trim 合拢'])
     expect(Math.min(...accepted.values())).toBeGreaterThan(8)
     expect(movesChecked).toBeGreaterThan(20)
     expect(spanning).toBeGreaterThan(20)
