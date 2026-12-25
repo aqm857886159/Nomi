@@ -165,9 +165,9 @@ export type PlanPatchResolution = DraftSettingReceipt & {
 export type PlanPatchEnvelope = ShotAuthorPatch;
 
 /**
- * 两种参数，两种待遇（这条分界线是本刀的核心）：
- *  · 调用方**这一次点名**的参数 → 当场判，错了就结构化拒绝（模型才有得自纠）；
- *  · 换模型带来的**上个模型的残留** → 清掉并如实上报，不拒（它不是谁刚写错的）。
+ * 两种参数，两种待遇（与 `admitAuthoredSettings` 同一条边界）：
+ *  · 不认识的参数键（无论换模型带来的旧残留还是这一次传的）→ 清掉并经 `clearedParameters` 如实上报，落盘无残留；
+ *  · 认识的参数键但类型 / 取值不合法 → 当场拒绝；直编合同（`compileExecutionContract`）仍拒 `unknown_parameter`。
  */
 export function resolvePlanPatch(input: {
   documentRow?: boolean;
@@ -229,7 +229,7 @@ export function resolvePlanPatch(input: {
   // Editing an old shot may be the first use after its provider was removed.
   // Validate before pruning parameters so a missing catalog row retains the provider and a corrective action.
   admitShotIdentity(identityCandidate, registry, input.role);
-  // 原有参数里新身份不接受的（换模型带来的残留）清掉并上报；这一次点名的参数不走这里，在下面准入时当场判。
+  // 原有参数里新身份不接受的（换模型带来的残留）清掉并上报；这一次传的未知键也在 `normalizeAuthoredCandidate` → `admitAuthoredSettings` 里清掉并上报，认识但非法的取值仍由下面准入当场拒。
   const stripped = stripParametersNotAccepted(identityCandidate, registry, videoModelCandidates);
   const kept = stripped.candidate.parameters;
   // ── 改草稿 = 只改被点名的参数，其余不动（2026-10-05 协调会话定的规则）──
