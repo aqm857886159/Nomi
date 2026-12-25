@@ -10,7 +10,7 @@
   "entry_points": ["工作台采集待存内容", "主进程覆盖项目清单前留底"],
   "external_sources": [],
   "internal_only_reason": "缩放合并与留底复用条件均由项目保存流程定义。",
-  "invariants": ["片段移动落盘，未动的缩放保留原值，手动改过的缩放写入新数值。", "同名留底缺失或为空时，先原子写入覆盖前的项目字节。"],
+  "invariants": ["片段移动落盘，未动的缩放（含非数字或超档位原值）保留原值，手动改到非默认档的缩放写入新数值。", "同名留底缺失或为空时，先原子写入覆盖前的项目字节。"],
   "invariant_owner_layer": {"layer": "electron/workspace/workspaceRepository.ts", "tests": ["electron/projects/timelineKeepOriginal.test.ts"]},
   "detected_by": "review",
   "context": {"kind": "not-context-related"},

@@ -5,7 +5,9 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { buildWorld, seedOldUserData } from '../../tests/world'
 import { listOldUserData } from '../../tests/world/oldUserData.mjs'
 import { createProject, readProject, readProjectAsync, saveProject } from './repository'
+import { getWorkspaceRepositoryDeps } from '../runtimePaths'
 import { openWorkspaceFolder } from '../workspace/workspaceIpc'
+import { saveWorkspaceProject } from '../workspace/workspaceRepository'
 import { restoredTimelineHeight } from '../../src/workbench/preview/panelLayout'
 import { createWorkbenchProjectPersistenceService } from '../../src/workbench/project/projectPersistenceService'
 import { persistActiveWorkbenchProjectNow } from '../../src/workbench/project/workbenchProjectSession'
@@ -90,6 +92,44 @@ describe('新一点的 Nomi 存过的项目，用这一版改一刀', () => {
 
     await editAndSave(() => store().setTimelineZoom(2, 'user'))
     expect(parsed().payload.timeline.scale).toBe(2)
+  })
+
+  it.each([32, '32'])('视口缩放到 4 后挪片段，超档位的缩放 %j 原样写回', async (scale) => {
+    placeProject('v0.24.1-storyboard')
+    await newerNomiSaves(() => ({ ...newerTimeline(), scale }))
+    await open()
+    store().setTimelineZoom(4, 'viewport')
+    expect(store().timeline.scale).toBe(4)
+    await editAndSave(nudge('shot-4'))
+    const moved = parsed().payload.timeline
+    expect(moved.tracks[0].clips.find(clip => clip.id === 'shot-4')?.startFrame).toBe(240)
+    expect(moved.scale).toBe(scale)
+  })
+
+  it('检查已有留底时遇到 EACCES，存盘失败，留底和项目文件都不动', async () => {
+    placeProject('v0.24.1-storyboard')
+    const backup = await newerNomiSaves(newerTimeline)
+    const { id, payload } = parsed()
+    const deps = getWorkspaceRepositoryDeps()
+    const keepOriginal = { reason: 'timeline', content: 'unknown-track' }
+    const save = (scale: number) => saveWorkspaceProject(id, {
+      payload: { ...payload, timeline: { ...payload.timeline, scale } },
+      keepOriginal,
+    }, deps)
+    await save(2)
+    const [name] = originals()
+    const target = path.join(folder, '.nomi', name)
+    const before = onDisk()
+    expect(original(name)).toBe(backup)
+    expect(before).not.toBe(backup)
+
+    const denied = Object.assign(new Error('permission denied'), { code: 'EACCES' })
+    const stat = fs.promises.stat
+    vi.spyOn(fs.promises, 'stat').mockImplementation((file, options) =>
+      file === target ? Promise.reject(denied) : stat(file, options))
+    await expect(save(3)).rejects.toBe(denied)
+    expect(original(name)).toBe(backup)
+    expect(onDisk()).toBe(before)
   })
 
   it('留底文件为零字节时，先原子替换为存盘前的完整原文，再覆盖项目文件', async () => {

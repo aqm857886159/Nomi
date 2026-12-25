@@ -2,7 +2,6 @@ import { persistableCategoryViewports } from '../../../electron/shared/canvas/ca
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { useWorkbenchStore } from '../workbenchStore'
 import { getCanvasEventLastSeq } from '../generationCanvas/events/canvasEventEmitter'
-import { withTimelineView } from '../timeline/kernel/timelineKernel'
 import { saveTimeline } from '../timeline/kernel/timelineSavedForm'
 import { liveTimeline } from '../timeline/timelineCommit'
 import type { WorkbenchProjectPayload } from './projectRecordSchema'
@@ -20,10 +19,7 @@ export function readCurrentWorkbenchProjectContent(): WorkbenchProjectContent {
   return {
     workbenchDocuments: workbench.workbenchDocuments,
     activeDocumentId: workbench.activeDocumentId,
-    timeline: saveTimeline(
-      withTimelineView(liveTimeline(workbench), { scale: workbench.persistedTimelineScale }),
-      workbench.unreadTimelineContent,
-    ),
+    timeline: saveTimeline(liveTimeline(workbench), workbench.unreadTimelineContent, workbench.persistedTimelineScale),
     // S5-b-0:持久化走 document 视图(选区是会话态不进项目文件)
     generationCanvas: generation.readDocumentSnapshot(),
     categories: workbench.categories,

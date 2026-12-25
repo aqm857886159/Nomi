@@ -331,7 +331,7 @@ function writeRows<T extends SavedItem>(rows: SavedRow<T>[], items: readonly T[]
 const orMalformed = (written: unknown[], saved: unknown, empty = written.length === 0) => empty && saved && !Array.isArray(saved) ? saved as unknown[] : written
 
 /** 写回旧格式。没有认不出的内容时，字段名、顺序和以前一样；有就照文件的行和字段写，轨也按文件里的次序。 */
-export function saveTimeline(timeline: KernelTimeline, unread: UnreadTimelineContent | null): SavedTimeline {
+export function saveTimeline(timeline: KernelTimeline, unread: UnreadTimelineContent | null, scale = (timeline as Composition).scale): SavedTimeline {
   const { tracks: _tracks, textClips: _textClips, transitions: _transitions, unseen: _unseen, ...settings } = timeline as Composition & KernelTimeline
   const file = unread?.file ?? {}
   const rows = unread?.tracks ?? []
@@ -351,6 +351,7 @@ export function saveTimeline(timeline: KernelTimeline, unread: UnreadTimelineCon
   const transitions = writeRows(unread?.transitions ?? [], timeline.transitions ?? [], readTransition, seamOf)
   const now = {
     ...settings,
+    scale,
     tracks: orMalformed(tracks, file.tracks, timeline.tracks.every((track) => track.clips.length === 0)),
     textClips: orMalformed(writeRows(unread?.textClips ?? [], timeline.textClips, readTextClip, idOf), file.textClips),
     ...(timeline.transitions || file.transitions ? { transitions: orMalformed(transitions, file.transitions) } : {}),
