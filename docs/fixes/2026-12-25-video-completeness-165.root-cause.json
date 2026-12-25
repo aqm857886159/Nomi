@@ -1,0 +1,151 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-25-video-completeness-165",
+  "problem_type": "视频只验首帧就算交付",
+  "symptom": "#165 的 67203 字节片段只能播 61/150 帧，生成却显示成功，拖入也没有提醒。",
+  "direct_cause": "分片可能只剩 sidx 或长度延伸到 EOF 的 mdat，探包仍能正常退出。已受理任务落账时把本地校验错误归为供应商失败。上传在两次发布之间仍会等待哈希，跨项目复用沿用源路径。",
+  "class_root": "验收只看局部成功，遗漏媒体声明的完整字节范围和付费任务的持久身份。原件、可播放副本及诊断在发布、复制和重开时缺少共同约束。",
+  "affected_population": ["接收生成视频或拖入本地视频的创作者"],
+  "scope_paths": [
+    "electron/assets/generatedMediaDecode.ts", "electron/assets/generatedAssetStaging.ts", "electron/assets/uploadContentStore.ts",
+    "electron/assets/assetBytes.ts", "electron/assets/assetWriteContext.ts", "electron/assets/localFileImport.ts", "electron/assets/videoImportNormalize.ts",
+    "electron/assets/projectAssetStore.ts", "electron/assets/storedAssetFile.ts", "electron/assets/assetImportProgress.ts", "electron/export/mediaProbe.ts", "electron/shared/assets/providerMediaRetrievalBudget.ts",
+    "electron/tasks/acceptedTaskResult.ts", "electron/productionRun/productionGenerationSubmission.ts", "electron/capabilityCore/appIntegrationCanvasShot.ts",
+    "electron/capabilityCore/generationOutputMaterializer.ts", "electron/capabilityCore/core.ts", "src/workbench/generationCanvas/store/assetImportProgressStore.ts",
+    "src/workbench/generationCanvas/runner/generationPhaseDeadline.ts", "electron/desktopStrings.ts", "src/desktop/bridgeMedia.ts", "src/workbench/api/assetUploadApi.ts", "src/workbench/assets/assetLibraryLocalImport.ts"
+  ],
+  "entry_points": ["生成字节、确定性写入、原生复制和无长度 HTTP 取回", "用户字节和 Finder 拖入"],
+  "external_sources": [
+    { "kind": "official-doc", "url": "https://ffmpeg.org/ffmpeg.html", "checked_at": "2026-12-25", "purpose": "核实 -xerror 与默认解码错误容忍率。" },
+    { "kind": "official-doc", "url": "https://ffmpeg.org/ffprobe.html", "checked_at": "2026-12-25", "purpose": "核对 count_packets 按流计数的语义。" },
+    { "kind": "source-code", "url": "https://ffmpeg.org/doxygen/6.1/matroskadec_8c_source.html", "checked_at": "2026-12-25", "purpose": "核对 MKV 和 WebM 提前结束的诊断。" },
+    { "kind": "source-code", "url": "https://ffmpeg.org/doxygen/6.1/mov_8c_source.html", "checked_at": "2026-12-25", "purpose": "核实 MOV 样本读取、缺包和 EOF 的区别，以及 sidx 引用、tfhd 与 trex 默认值和 trun 偏移。" }
+  ],
+  "invariants": [
+    "创作者能取回整段成片。读不全时不发布，原任务可免费再取，用户原件保留并提醒。",
+    "本地视频在验收原件后才可转换。可播放副本能追溯到原字节。持续推进的解码有独立探包时间，停滞时结束进程树，保留原任务号。",
+    "校验失败时带远端任务号的 Run 保留原诊断和免费找回入口。转换前后沿用预览，发布前取消不留下原件，跨项目副本只指向目标项目内的原件，MCP 回执保留警告。",
+    "复查时重跑同一矩阵，预期截断发布、静默损坏、重提请求、完整片误报均为零，任一失败重开。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/assets/generatedMediaDecode.ts",
+    "tests": ["electron/assets/projectAssetStore.test.ts", "electron/tasks/retrievalKindGate.test.ts"]
+  },
+  "detected_by": "review",
+  "context": { "kind": "not-context-related" },
+  "recurrence_check_on": "2027-01-08",
+  "doors": [
+    { "kind": "read", "path": "electron/assets/generatedAssetStaging.ts", "symbol": "verifyGeneratedMediaDecodes" },
+    { "kind": "read", "path": "electron/assets/generatedAssetStaging.ts", "symbol": "readAssetHeader" },
+    { "kind": "read", "path": "electron/assets/generatedMediaDecode.ts", "symbol": "videoSampleFailure" },
+    { "kind": "read", "path": "electron/assets/generatedMediaDecode.ts", "symbol": "inspectMediaDecode" },
+    { "kind": "read", "path": "electron/assets/localFileImport.ts", "symbol": "readAssetHeader" },
+    { "kind": "read", "path": "electron/assets/projectAssetStore.ts", "symbol": "readAssetHeader" },
+    { "kind": "read", "path": "electron/assets/storedAssetFile.ts", "symbol": "readAssetHeader" },
+    { "kind": "read", "path": "electron/assets/uploadContentStore.ts", "symbol": "inspectMediaDecode" },
+    { "kind": "read", "path": "electron/assets/uploadContentStore.ts", "symbol": "inspectVideoForImport" },
+    { "kind": "read", "path": "electron/assets/videoImportNormalize.ts", "symbol": "inspectVideoForImport" },
+    { "kind": "read", "path": "electron/assets/videoImportNormalize.ts", "symbol": "readAssetHeader" },
+    { "kind": "read", "path": "electron/assets/videoImportNormalize.ts", "symbol": "inspectMediaDecode" },
+    { "kind": "write", "path": "electron/assets/projectAssetStore.ts", "symbol": "persistUploadBytes" },
+    { "kind": "write", "path": "electron/assets/projectAssetStore.ts", "symbol": "prepareVerifiedGeneratedAsset" },
+    { "kind": "write", "path": "electron/assets/projectAssetStore.ts", "symbol": "persistUploadFile" },
+    { "kind": "write", "path": "electron/assets/uploadContentStore.ts", "symbol": "normalizeToPlayableMp4" },
+    { "kind": "write", "path": "electron/assets/videoImportNormalize.ts", "symbol": "normalizeToPlayableMp4" },
+    { "kind": "read", "path": "electron/assets/assetWriteContext.ts", "symbol": "signal" },
+    { "kind": "write", "path": "electron/assets/localFileImport.ts", "symbol": "captureAssetWriteContext" },
+    { "kind": "read", "path": "electron/desktopStrings.ts", "symbol": "desktopTranslations" },
+    { "kind": "write", "path": "src/desktop/bridgeMedia.ts", "symbol": "warning" },
+    { "kind": "read", "path": "src/workbench/api/assetUploadApi.ts", "symbol": "warning" },
+    { "kind": "read", "path": "src/workbench/assets/assetLibraryLocalImport.ts", "symbol": "warning" },
+    { "kind": "read", "path": "electron/assets/assetBytes.ts", "symbol": "HEADER_BYTES" },
+    { "kind": "read", "path": "electron/capabilityCore/appIntegrationCanvasShot.ts", "symbol": "jobAwaitsRetrieval" },
+    { "kind": "read", "path": "electron/capabilityCore/canvasDerivedSubmission.ts", "symbol": "jobAwaitsRetrieval" },
+    { "kind": "read", "path": "electron/capabilityCore/canvasShotSettledBell.ts", "symbol": "jobAwaitsRetrieval" },
+    { "kind": "read", "path": "electron/export/mediaProbe.ts", "symbol": "STALL_TICKS" },
+    { "kind": "read", "path": "electron/productionRun/productionGenerationSubmission.ts", "symbol": "polledFailureMessage" },
+    { "kind": "read", "path": "electron/productionRun/productionRetrievalReopen.ts", "symbol": "jobAwaitsRetrieval" },
+    { "kind": "read", "path": "electron/productionRun/productionRetrievalReopen.ts", "symbol": "reopenSingleShotRetrieval" },
+    { "kind": "read", "path": "electron/productionRun/singleShotRunLifecycle.ts", "symbol": "jobAwaitsRetrieval" },
+    { "kind": "read", "path": "electron/productionRun/submissionOutbox.ts", "symbol": "deterministicMediaLandingFailure" },
+    { "kind": "read", "path": "electron/shared/assets/providerMediaRetrievalBudget.ts", "symbol": "retrievalTotalMs" },
+    { "kind": "read", "path": "electron/shared/productionShotPhase.ts", "symbol": "jobAwaitsRetrieval" },
+    { "kind": "read", "path": "electron/tasks/acceptedTaskResult.ts", "symbol": "deterministicMediaLandingFailure" },
+    { "kind": "read", "path": "electron/vendor/vendorHttp.ts", "symbol": "providerMediaFileRetrievalTotalMs" },
+    { "kind": "read", "path": "src/devlab/designLab/processFeedback/processFeedbackLabKit.tsx", "symbol": "useAssetImportProgressStore" },
+    { "kind": "read", "path": "src/workbench/assets/assetLibraryMaterialize.ts", "symbol": "copyProjectAsset" },
+    { "kind": "read", "path": "src/workbench/generationCanvas/adapters/assetImportAdapter.ts", "symbol": "useAssetImportProgressStore" },
+    { "kind": "read", "path": "src/workbench/generationCanvas/nodes/NodeImportingOverlay.tsx", "symbol": "useAssetImportProgressStore" },
+    { "kind": "read", "path": "src/workbench/generationCanvas/runner/generationPhaseDeadline.ts", "symbol": "MEDIA_TRANSFER_STEP_MAX_MS" },
+    { "kind": "read", "path": "src/workbench/generationCanvas/store/assetImportProgressStore.ts", "symbol": "useAssetImportProgressStore" },
+    { "kind": "read", "path": "src/workbench/production/productionRunView.ts", "symbol": "jobAwaitsRetrieval" },
+    { "kind": "write", "path": "electron/assets/assetImportProgress.ts", "symbol": "broadcastAssetImportProgress" },
+    { "kind": "write", "path": "electron/assets/assetsIpc.ts", "symbol": "copyProjectAsset" },
+    { "kind": "write", "path": "electron/assets/localizeTaskAsset.ts", "symbol": "broadcastAssetLocalizationStarted" },
+    { "kind": "write", "path": "electron/capabilityCore/appIntegrationCanvasShot.ts", "symbol": "reopenSingleShotRetrieval" },
+    { "kind": "write", "path": "electron/capabilityCore/assetImportRoute.ts", "symbol": "importProjectAsset" },
+    { "kind": "write", "path": "electron/capabilityCore/canvasTransportProvider.ts", "symbol": "recoverAcceptedTask" },
+    { "kind": "write", "path": "electron/capabilityCore/modelOnboarding/tryModel.ts", "symbol": "recoverAcceptedTask" },
+    { "kind": "write", "path": "electron/productionRun/productionRetrievalReopen.ts", "symbol": "reopenSingleShotRetrieval" },
+    { "kind": "write", "path": "electron/assets/assetsIpc.ts", "symbol": "importLocalFile" },
+    { "kind": "write", "path": "electron/assets/localFileCopy.ts", "symbol": "importLocalFile" },
+    { "kind": "write", "path": "electron/assets/uploadContentStore.ts", "symbol": "commitUpload" },
+    { "kind": "write", "path": "electron/capabilityCore/core.ts", "symbol": "importLocalFile" },
+    { "kind": "read", "path": "electron/capabilityCore/core.ts", "symbol": "warning" },
+    { "kind": "write", "path": "electron/capabilityCore/generationOutputMaterializer.ts", "symbol": "broadcastAssetLocalizationStarted" },
+    { "kind": "read", "path": "src/workbench/generationCanvas/runner/generationPhaseDeadline.ts", "symbol": "providerMediaFileRetrievalTotalMs" }
+  ],
+  "door_reduction": {
+    "before": 58, "after": 59,
+    "why_not": "保留第三轮的校验、发布、回执、导入进度及 Run 读写入口。跨项目解析原片与副本时在 storedAssetFile 核对文件头，两个项目各自的相对路径不能互用。"
+  },
+  "generality_proof": "覆盖音频尾包短缺、仅剩 sidx 的末段、开放长度 mdat 缺包、按轨默认样本大小、没有静态帧数的分片、正常退出却明确提前结束的 MKV 和 WebM。只改 mvhd 为 17 秒仍能解完 150 帧。判据不依赖供应商、HTTP 长度或时长估算。",
+  "shared_boundaries": [
+    { "path": "electron/productionRun/productionGenerationSubmission.ts", "symbol": "createProductionGenerationSubmission", "responsibility": "在 poll 落账时按已受理任务的校验结论持久化可找回状态和原诊断。" },
+    { "path": "electron/assets/storedAssetFile.ts", "symbol": "resolveProjectAssetSources", "responsibility": "请求文件和播放副本引用的原件按同一项目根目录核对真实路径与类型。" },
+    { "path": "electron/assets/uploadContentStore.ts", "symbol": "commitUpload", "responsibility": "本地导入与跨项目复制共用一次提交。独占创建或链接成功即登记，写入或构造回执失败时回滚本次新建的原件、副本及各自的侧车，保留复用文件，不广播。" },
+    { "path": "electron/assets/generatedMediaDecode.ts", "symbol": "inspectMediaDecode", "responsibility": "统一核验视频从头到尾的可解码性。" }
+  ],
+  "same_class_entry_points": [
+    { "path": "electron/assets/projectAssetStore.ts", "entry_point": "copyProjectAsset", "disposition": "enforced", "evidence": "实测工作区自愈副本、路径和软链逃逸、复制与链接失败、已有原片复用，核对目标文件、回执与通知。" },
+    { "path": "electron/capabilityCore/appIntegrationCanvasShot.ts", "entry_point": "pollRun", "disposition": "enforced", "evidence": "保存的 Run 经同一轮询入口落账并重开，失败和成功都核对远端任务号与提交次数。" },
+    { "path": "electron/assets/generatedAssetStaging.ts", "entry_point": "verifyStagedGeneratedContent", "disposition": "enforced", "evidence": "三条生成写入都在签发暂存件前检查视频，包括有认证证据的字节。" },
+    { "path": "electron/assets/uploadContentStore.ts", "entry_point": "importVideo", "disposition": "enforced", "evidence": "字节和路径同走原件快照。新写和重复导入都按原片判决提醒，成功转换的副本用项目相对路径关联原件。" }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "任意来源的前置索引视频都能在尾部损坏时仍解出首帧。",
+    "same_class_scan": ["door-map 核对 prepareVerifiedGeneratedAsset、persistUploadBytes、persistUploadFile 与 commitUpload 的调用。", "追踪 localizeTaskAsset、generationOutputMaterializer 和 importLocalFile 的下载与拖入分支。", "从 recoverAcceptedTask 经画布传输跟到 Run 作业写入和重开，核对 jobAwaitsRetrieval 在观察器与任务面板的读法。"]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "electron/assets/generatedMediaDecode.ts",
+    "invariant": "同一份视频字节只用一个完整性判据，图片继续只看首帧。",
+    "failure_mode": "生成视频失败带 retrieval-download 或 retrieval-timeout 并清暂存，用户原片照收并区分部分可播、完全不可播和未验证。",
+    "exception_policy": "none",
+    "strategy": "移除视频的单帧快捷路径和凭认证跳过检查的路径。原生与字节上传复用同一解码结论。分片索引及样本范围按实测文件长度验证，已受理的取回失败由 Run 保存原诊断，原件与播放副本在同步提交前一起核准。",
+    "artifacts": ["electron/tasks/acceptedTaskResult.ts", "electron/productionRun/productionGenerationSubmission.ts", "electron/assets/projectAssetStore.ts", "electron/assets/storedAssetFile.ts", "electron/assets/generatedMediaDecode.ts", "electron/assets/generatedAssetStaging.ts", "electron/assets/uploadContentStore.ts", "electron/assets/videoImportNormalize.ts", "electron/assets/localFileImport.ts", "electron/export/mediaProbe.ts"]
+  },
+  "regression_tests": [
+    "electron/tasks/acceptedTaskResult.test.ts", "electron/assets/assetSourceExits.parity.test.ts", "src/workbench/generationCanvas/store/assetImportProgressStore.test.ts",
+    "electron/assets/projectAssetStore.test.ts", "electron/tasks/retrievalKindGate.test.ts", "electron/assets/generatedMediaDecode.test.ts",
+    "electron/assets/videoImportNormalize.integration.test.ts", "electron/assets/videoImportNormalize.test.ts", "electron/assets/assetImportProgress.test.ts",
+    "electron/assets/importTranscodeLifecycle.integration.test.ts", "electron/assets/generatedAssetStaging.quit.test.ts", "electron/export/mediaProbe.test.ts",
+    "src/workbench/generationCanvas/runner/generationPhaseDeadline.test.ts", "src/workbench/generationCanvas/runner/retrievalRecoverable.test.ts",
+    "scripts/check-import-ffmpeg-owner.test.mjs", "scripts/videoCompletenessDoors.test.mjs", "src/workbench/api/assetUploadApi.test.ts"
+  ],
+  "class_regression_tests": ["electron/assets/videoImportNormalize.integration.test.ts", "electron/assets/projectAssetStore.test.ts", "electron/tasks/retrievalKindGate.test.ts"],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": ["electron/assets/generatedMediaDecode.ts", "electron/assets/generatedAssetStaging.ts", "electron/assets/localFileImport.ts", "electron/assets/videoImportNormalize.ts"],
+    "rationale": "删除单帧放行、独立 execFile 和先转换再丢弃原件的导入路径。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable", "rationale": "应用选择了错误的检查范围，现有随包工具已能提供需要的证据，无需更换依赖。", "exit_criteria": []
+  },
+  "migration": "不改历史文件和任务。新取回、重新导入时应用新判据。",
+  "residual_risks": ["没有样本索引、恰好在完整包后正常结束且解码无错的流，无法仅凭现有字节判断原来是否更长。"]
+}

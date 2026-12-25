@@ -43,7 +43,7 @@ import { readProject, saveProject } from '../../../electron/projects/repository'
 import { createProjectSessionTestHarness, type ProjectSessionTestHarness } from '../project/projectSessionTestHarness'
 import { setActiveWorkbenchProjectSaveTarget } from '../project/workbenchProjectSession'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
-import { nodeRunOutcomePatch, type NodeRunOutcome } from '../generationCanvas/store/nodeRunOutcome'
+import { nodeRunOutcomePatch } from '../generationCanvas/store/nodeRunOutcome'
 import { deliverRunOutcome, type RunProjectTarget } from '../generationCanvas/runner/runProjectDelivery'
 import type { GenerationCanvasNode, GenerationNodeResult, TiptapDocJson } from '../generationCanvas/model/generationCanvasTypes'
 
@@ -72,7 +72,7 @@ type Mode = Readonly<{
   name: string
   setup: () => Promise<{ projectId: string; gateway: ProjectGateway }>
   /** 落一次结局：A = 渲染层真实投递（store）；B = 后台项目的盘上投递（同一个 nodeRunOutcomePatch 写盘）。 */
-  land: (projectId: string, nodeId: string, outcome: NodeRunOutcome) => Promise<void>
+  land: (projectId: string, nodeId: string, outcome: Parameters<typeof deliverRunOutcome>[2]) => Promise<void>
   /** 用户此刻新建一个节点（读图之后）。 */
   createNode: (projectId: string, node: GenerationCanvasNode) => Promise<void>
   read: (projectId: string) => Promise<GenerationCanvasNode[]>
@@ -159,8 +159,8 @@ const LANDINGS: readonly Landing[] = [
   {
     name: 'text finalisation',
     land: async (mode, projectId) => {
-      await mode.land(projectId, TEXT, { kind: 'run-started', run: { id: 'run-t', status: 'running', startedAt: 10, updatedAt: 10 } })
-      await mode.land(projectId, TEXT, { kind: 'content', contentJson: DOC, runId: 'run-t' })
+      await mode.land(projectId, TEXT, { kind: 'run-started', run: { id: 'run-t', status: 'running', startedAt: 10, updatedAt: 10, writing: { text: '', into: 'end', before: '' } } })
+      await mode.land(projectId, TEXT, { kind: 'result', result: { id: 'r-text', type: 'text', text: 'paid text', createdAt: 3 }, runId: 'run-t' })
     },
     assertLanded: (nodes) => expect(find(nodes, TEXT)?.contentJson).toEqual(DOC),
   },

@@ -379,6 +379,23 @@ describe("runBoundedProcess", () => {
     expect(error).toMatchObject({ code: "timeout" });
   });
 
+  it("bounds cleanup even when tree termination never settles", async () => {
+    const forceAttempts: boolean[] = [];
+    await expect(runBoundedProcess(
+      process.execPath, ["-e", "setTimeout(() => {}, 3000)"],
+      { timeoutMs: 100, maxStdoutBytes: 1024, maxStderrBytes: 1024 },
+      {
+        terminateTree: (child, force) => {
+          forceAttempts.push(force);
+          if (force) child.kill("SIGKILL");
+          return new Promise<void>(() => {});
+        },
+        cleanupGraceMs: 20, cleanupDeadlineMs: 150,
+      },
+    )).rejects.toMatchObject({ code: "process_cleanup_failed" });
+    expect(forceAttempts).toEqual([false, true]);
+  });
+
   it("observes teardown rejection on the real stop path without an unhandled promise", async () => {
     const unhandled = vi.fn();
     process.on("unhandledRejection", unhandled);

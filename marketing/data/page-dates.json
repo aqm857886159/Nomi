@@ -76,8 +76,8 @@
     "date": "2026-12-24"
   },
   "/en/features": {
-    "hash": "6ca9ddc092ebe8a8",
-    "date": "2026-12-24"
+    "hash": "6b1516378d531385",
+    "date": "2026-12-25"
   },
   "/en/models": {
     "hash": "5f0694da94447cf3",
@@ -464,8 +464,8 @@
     "date": "2026-12-24"
   },
   "/en/skills/skill-author": {
-    "hash": "50cbe11b800d11e9",
-    "date": "2026-12-24"
+    "hash": "6964a878d018593e",
+    "date": "2026-12-25"
   },
   "/en/skills/veo-prompt-guide": {
     "hash": "f9676f5dec18e36b",
@@ -484,8 +484,8 @@
     "date": "2026-12-24"
   },
   "/en/skills/workbench-generation": {
-    "hash": "02edafc9aadd2d22",
-    "date": "2026-12-24"
+    "hash": "92531ec9bbb1a3db",
+    "date": "2026-12-25"
   },
   "/en/skills/workbench-storyboard-planner": {
     "hash": "1fc576d969a506ce",
@@ -539,13 +539,25 @@
     "hash": "6aa888b27ac674f6",
     "date": "2026-12-24"
   },
+  "/en/watch/ai-unboxing": {
+    "hash": "d40d7dd57ef9ff83",
+    "date": "2026-12-25"
+  },
+  "/en/watch/camera-angle": {
+    "hash": "df6d26fa33985782",
+    "date": "2026-12-25"
+  },
+  "/en/watch/sound-bridge": {
+    "hash": "749352f020a7a295",
+    "date": "2026-12-25"
+  },
   "/faq": {
     "hash": "ee0c1aed8544e509",
     "date": "2026-12-24"
   },
   "/features": {
-    "hash": "c7672258f40a6214",
-    "date": "2026-12-24"
+    "hash": "9865e43219491379",
+    "date": "2026-12-25"
   },
   "/ja/": {
     "hash": "a104ed8844cc2467",
@@ -560,8 +572,8 @@
     "date": "2026-12-24"
   },
   "/ja/features": {
-    "hash": "ff104e23206be251",
-    "date": "2026-12-24"
+    "hash": "512d99178796ee5e",
+    "date": "2026-12-25"
   },
   "/ja/models": {
     "hash": "8057454d8e69358e",
@@ -960,8 +972,8 @@
     "date": "2026-12-24"
   },
   "/skills/skill-author": {
-    "hash": "1d464c62f714ffba",
-    "date": "2026-12-24"
+    "hash": "9137479d5476042c",
+    "date": "2026-12-25"
   },
   "/skills/veo-prompt-guide": {
     "hash": "b979c33fd4090a21",
@@ -980,8 +992,8 @@
     "date": "2026-12-24"
   },
   "/skills/workbench-generation": {
-    "hash": "fad23dff02a2ae28",
-    "date": "2026-12-24"
+    "hash": "67b9aae0f7009db1",
+    "date": "2026-12-25"
   },
   "/skills/workbench-storyboard-planner": {
     "hash": "610d26f1727aac2a",
@@ -1034,5 +1046,17 @@
   "/tools/ai-video-cost-calculator": {
     "hash": "1ec3eb246bb7e3d3",
     "date": "2026-12-24"
+  },
+  "/watch/ai-unboxing": {
+    "hash": "37756f496a034a88",
+    "date": "2026-12-25"
+  },
+  "/watch/camera-angle": {
+    "hash": "5e45c77a548644a8",
+    "date": "2026-12-25"
+  },
+  "/watch/sound-bridge": {
+    "hash": "e68fcb0609d6475d",
+    "date": "2026-12-25"
   }
 }

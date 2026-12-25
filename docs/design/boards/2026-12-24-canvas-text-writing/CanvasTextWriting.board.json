@@ -1,0 +1,280 @@
+{
+  "board": "CanvasTextWriting",
+  "approvedOn": "2026-12-24",
+  "stage": "built",
+  "approval": {
+    "status": "已拍板",
+    "approver": "协调",
+    "quote": "五格看了，批。你补的两处也对：错误提示卡里「看结果」跟在「重试」后面、英文 280 宽「换个模型」收进「⋯」，照这样做。",
+    "source": "2026-12-24 协调（小改动自批）",
+    "canvas": "用生产组件画的中英、明暗 16 张，preview 里是其中 6 张；没有另外的画布稿"
+  },
+  "artboards": [
+    "four-zh-light",
+    "four-en-dark",
+    "whole-zh-light",
+    "changed-zh-light",
+    "changed-en-dark",
+    "edge-zh-light"
+  ],
+  "designIntent": "模型在画布文字卡里写的时候，创作者的原文一直在、照样能改。写完才并进去；没并进去的字不丢，点「看结果」就能看、能复制。",
+  "priorArt": [
+    {
+      "kind": "same-surface",
+      "product": "TapNow",
+      "absent": "2026-12-25 查了 docs.tapnow.ai 四页公开文档（create-text-and-3d、know-the-node-types、generate-on-a-node、approve-stop-and-retry）：文本节点「就是一篇文档」，可以自己写或让 Agent 写；没写到模型正在写时节点里是什么样、停下和原文改过时怎么办，也没有这几处的截图。应用里要登录，没看"
+    },
+    {
+      "url": "https://docs.tapnow.ai/zh/docs/new-canvas/generate-on-a-node",
+      "takeaway": "重新生成会做出新版本，之前的结果会保留下来",
+      "decisionImpact": "确认了：没换进正文的那份不丢，留在「看结果」里"
+    },
+    {
+      "url": "https://tiptap.dev/docs/content-ai/capabilities/generation/text-generation/manage-responses",
+      "takeaway": "模型的回应可以先不进正文，单独给看，接受了再插进去",
+      "decisionImpact": "确认了：正在写的字先放在正文旁边，写完一次并进去。改了：不多一步「接受」，写完、原文没动过就直接换，换错了撤一步"
+    },
+    {
+      "url": "https://github.com/stackblitz-labs/use-stick-to-bottom",
+      "takeaway": "内容变长时跟到底，人一往上滚就不再跟",
+      "decisionImpact": "照用：Nomi 对话里已经是它，卡里的新字也用同一个"
+    }
+  ],
+  "boundarySheet": [
+    {
+      "where": "正在写的字比一张卡长",
+      "max": "一次运行写多长就多长",
+      "source": "运行记录上的 writing.text，没有字数上限",
+      "layout": "在正文同一个滚动区里往下跟；创作者往上滚或打字就停在原处",
+      "board": "CanvasTextWriting",
+      "element": "writing.body"
+    },
+    {
+      "where": "「看结果」里的字",
+      "max": "同上",
+      "source": "运行记录上的 writing.text",
+      "layout": "浮层宽 256、字区最高 160，里面滚；靠边时由现成浮层避让",
+      "board": "CanvasTextWriting",
+      "element": "writing.result"
+    },
+    {
+      "where": "最窄的卡上，英文那句最长的话",
+      "max": "You edited the text, so it was not replaced",
+      "source": "generationCommon.textDocument.edited",
+      "layout": "折成两行，右边「See result」不缩",
+      "board": "CanvasTextWriting",
+      "element": "writing.kept"
+    },
+    {
+      "where": "英文错误提示最窄 280 宽，四颗钮",
+      "max": "重试、看结果、换个模型、更多",
+      "source": "NodeErrorReport 的动作列表",
+      "layout": "「换个模型」先收进「⋯」，「看结果」留在外面",
+      "board": "CanvasTextWriting",
+      "element": "error.see-result"
+    }
+  ],
+  "elements": [
+    {
+      "id": "writing.body",
+      "label": "正在写的字：接在正文后面，浅一档，不进正文（现有标记 [data-text-writing]）",
+      "anchor": "未定",
+      "status": "implemented",
+      "owner": "I-timeline-keep-unknown",
+      "component": {
+        "file": "src/workbench/generationCanvas/nodes/render/TextWriting.tsx",
+        "action": "create"
+      },
+      "states": [
+        "loading",
+        "long-text",
+        "zh-en",
+        "dark"
+      ]
+    },
+    {
+      "id": "writing.running",
+      "label": "底部「正在写 · 停止」：写的时候正文照样能改（现有标记 [data-text-node-footer=\"running\"]）",
+      "anchor": "未定",
+      "status": "implemented",
+      "owner": "I-timeline-keep-unknown",
+      "component": {
+        "file": "src/workbench/generationCanvas/nodes/render/TextDocumentNode.tsx",
+        "action": "modify"
+      },
+      "states": [
+        "loading",
+        "zh-en",
+        "dark"
+      ]
+    },
+    {
+      "id": "writing.kept",
+      "label": "底部一句：没写完 / 原文改过，都没有换；不是红色（现有标记 [data-text-node-footer=\"kept\"]）",
+      "anchor": "未定",
+      "status": "implemented",
+      "owner": "I-timeline-keep-unknown",
+      "component": {
+        "file": "src/workbench/generationCanvas/nodes/render/TextWriting.tsx",
+        "action": "create"
+      },
+      "states": [
+        "narrow",
+        "long-text",
+        "zh-en",
+        "dark"
+      ]
+    },
+    {
+      "id": "writing.see-result",
+      "label": "「看结果」（现有标记 [data-text-see-result]）",
+      "anchor": "未定",
+      "status": "implemented",
+      "owner": "I-timeline-keep-unknown",
+      "component": {
+        "file": "src/workbench/generationCanvas/nodes/render/TextWriting.tsx",
+        "action": "create"
+      },
+      "states": [
+        "hover",
+        "narrow",
+        "zh-en",
+        "dark"
+      ]
+    },
+    {
+      "id": "writing.result",
+      "label": "点开的浮层：没进正文的字，能选（现有标记 [data-text-written-result]）",
+      "anchor": "未定",
+      "status": "implemented",
+      "owner": "I-timeline-keep-unknown",
+      "component": {
+        "file": "src/workbench/generationCanvas/nodes/render/TextWriting.tsx",
+        "action": "create"
+      },
+      "states": [
+        "long-text",
+        "zh-en",
+        "dark"
+      ]
+    },
+    {
+      "id": "writing.copy",
+      "label": "浮层里的「复制」：带格式，贴回来表格还是表格（现有标记 [data-text-written-copy]）",
+      "anchor": "未定",
+      "status": "implemented",
+      "owner": "I-timeline-keep-unknown",
+      "component": {
+        "file": "src/workbench/generationCanvas/nodes/render/TextWriting.tsx",
+        "action": "create"
+      },
+      "states": [
+        "zh-en",
+        "dark"
+      ]
+    },
+    {
+      "id": "error.see-result",
+      "label": "断线时，错误提示里「重试」后面多一颗「看结果」（现有标记 [data-status=\"error\"] [data-text-see-result]）",
+      "anchor": "未定",
+      "status": "implemented",
+      "owner": "I-timeline-keep-unknown",
+      "component": {
+        "file": "src/workbench/generationCanvas/nodes/NodeErrorReport.tsx",
+        "action": "modify"
+      },
+      "states": [
+        "error",
+        "narrow",
+        "long-text",
+        "zh-en",
+        "dark"
+      ]
+    }
+  ],
+  "functionCensus": [
+    {
+      "function": "看着模型写",
+      "before": "字直接长在正文里，写的时候正文不能改、改了会丢",
+      "after": "writing.body",
+      "placement": "direct",
+      "ifRemoved": "不知道写到哪了"
+    },
+    {
+      "function": "停下",
+      "before": "停下后半截留在正文里",
+      "after": "writing.running",
+      "placement": "direct",
+      "ifRemoved": "写错了也只能等它写完"
+    },
+    {
+      "function": "知道有没有换",
+      "before": "不说，创作者自己对",
+      "after": "writing.kept",
+      "placement": "direct",
+      "ifRemoved": "以为换了，拿旧的去出图；或者以为丢了"
+    },
+    {
+      "function": "找回没换进去的字",
+      "before": "找不回",
+      "after": "writing.see-result",
+      "placement": "direct",
+      "ifRemoved": "花了钱写的字没了"
+    },
+    {
+      "function": "看没换进去的字",
+      "before": "没有",
+      "after": "writing.result",
+      "placement": "direct",
+      "ifRemoved": "同上"
+    },
+    {
+      "function": "拿走没换进去的字",
+      "before": "没有",
+      "after": "writing.copy",
+      "placement": "direct",
+      "ifRemoved": "要自己一段段选"
+    },
+    {
+      "function": "断线以后找回收到的字",
+      "before": "半截留在正文里",
+      "after": "error.see-result",
+      "placement": "direct",
+      "ifRemoved": "收到一半的字没了"
+    }
+  ],
+  "components": [
+    "src/workbench/generationCanvas/nodes/render/TextWriting.tsx"
+  ],
+  "appearsIn": [
+    {
+      "place": "画布文字卡",
+      "files": [
+        "src/workbench/generationCanvas/nodes/render/TextDocumentNode.tsx"
+      ],
+      "board": "CanvasTextWriting",
+      "element": "writing.body"
+    },
+    {
+      "place": "文字卡的错误提示",
+      "files": [
+        "src/workbench/generationCanvas/nodes/NodeErrorReport.tsx"
+      ],
+      "board": "CanvasTextWriting",
+      "element": "error.see-result"
+    }
+  ],
+  "appearsInExcluded": [],
+  "priorDecisions": [
+    {
+      "what": "底部那一行说没换，但不能像失败",
+      "source": "2026-12-24 协调",
+      "stillValid": "有效，照做：灰字，不红，不带警告图标"
+    },
+    {
+      "what": "写的时候把草稿直接写进正文",
+      "source": "textActions.ts 里旧代码的注释，没有拍板记录",
+      "stillValid": "推翻：创作者这时改的字会被下一段盖掉，停下时半截译文会喂给后面的图"
+    }
+  ]
+}

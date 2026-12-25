@@ -67,7 +67,8 @@ vi.mock("node:child_process", async (importOriginal) => {
     const pid = child.pid;
     const command = String(args[0]);
     if (/(?:^|[\\/])ff(?:mpeg|probe)(?:\.exe)?$/i.test(command)) harness.spawned.push(command);
-    if (/(?:^|[\\/])ffmpeg(?:\.exe)?$/i.test(command) && pid !== undefined) {
+    // 原件校验也会报告进度。等到写入播放副本的那一次，才能证明退出确实打断了转码。
+    if (/(?:^|[\\/])ffmpeg(?:\.exe)?$/i.test(command) && pid !== undefined && Array.isArray(args[1]) && args[1].at(-1)?.endsWith("-playable.mp4")) {
       child.stderr?.once("data", () => harness.markRunning(pid));
     }
     return child;

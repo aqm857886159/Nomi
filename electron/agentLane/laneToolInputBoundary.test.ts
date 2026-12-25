@@ -18,7 +18,7 @@ import { DEFAULT_PROJECT_AGENT_APPROVAL_POLICY } from '../shared/agentCapabiliti
 import { resetSpendFixture, spendWorld } from '../capabilityCore/agentPanelSpendConfirmTestUtils'
 import { laneToolMetaOf, laneToolTextOf, type LaneHandle } from '../shared/agentLane/laneContracts'
 import { LaneDomainFailure } from '../shared/agentLane/laneToolContract'
-import { editTimelineModelSchema } from '../shared/agentCapabilities/verbs/verbProjections'
+import { timelineEditPlanModelSchema } from '../shared/agentCapabilities/timelineRead'
 import type { GenerationProblemCode } from '../shared/generationProblem'
 import { buildVideoModelCandidates } from '../shared/videoCapabilities'
 import { createExtendedLaneTools } from './laneExtendedTools'
@@ -289,9 +289,9 @@ describe('同一个工具连败熔断：同参 2 次即停、渐进换字段纠�
   it.each([
     [2, '2 times with identical arguments'],
     [5, '5 times in a row'],
-  ] as const)('同批 edit_timeline 政策拒绝不抵消错参，第 %i 批警告，下一批停', async (limit, warning) => {
-    const name = 'edit_timeline'
-    const denied = named(name, { baseRevision: 'r', summary: '剪一下', operations: [{ kind: 'remove', clipIds: ['a'] }] })
+  ] as const)('同批 move_clips 政策拒绝不抵消错参，第 %i 批警告，下一批停', async (limit, warning) => {
+    const name = 'move_clips'
+    const denied = named(name, { moves: [{ clipId: 'a', beforeClipId: 'end' }] })
     const messages = Array.from({ length: 6 }, (_, i) =>
       batch(denied, named(name, { bad: limit === 2 ? 0 : i })))
     const { requests, bodies, results, events } = await runLane([messages], {
@@ -302,8 +302,8 @@ describe('同一个工具连败熔断：同参 2 次即停、渐进换字段纠�
     expect(results[0]!.text).toContain('Ask mode only permits read-only Agent actions')
     expect(failureOf(results[1]!)?.code).toBe('tool_arguments_invalid')
     expect(requests).toBe(limit + 1)
-    expect(bodies[limit - 1]).not.toContain('edit_timeline has failed')
-    expect(bodies[limit]).toContain(`edit_timeline has failed ${warning}`)
+    expect(bodies[limit - 1]).not.toContain('move_clips has failed')
+    expect(bodies[limit]).toContain(`move_clips has failed ${warning}`)
     expect(events.filter(event => event.code === 'tool_arguments_invalid').map(event => event.attempt))
       .toEqual(Array.from({ length: limit }, (_, i) => i + 1))
     expect(codes(results.slice(-2))).toEqual(['tool_retry_stopped', 'tool_retry_stopped'])
@@ -637,15 +637,15 @@ describe('正对照：做成的工作不被停', () => {
 
 // 一格参数有好几种填法时，说明只认模型写的那一种：给错的可填值，它会照着再错一次。
 it.each([
-  ['删字幕写成了 text remove', { kind: 'text', action: 'remove', clipId: 'c' }, 'action', 'Use one of: add, edit.'],
+  ['改字写错动作', { kind: 'text', action: 'delete', clipId: 'c' }, 'action', 'Use one of: add, edit, style, time, layout, remove.'],
   ['转场写错动作', { kind: 'transition', action: 'add', fromClipId: 'a', toClipId: 'b' }, 'action', 'Use one of: set, remove.'],
-  ['没有这种操作：列出全部', { kind: 'caption', action: 'remove', clipId: 'a' }, 'kind', 'Use one of: place, replace, move, remove, split, trim, transition, text, clip-audio, clip-framing.'],
+  ['没有这种操作：列出全部', { kind: 'caption', action: 'remove', clipId: 'a' }, 'kind', 'Use one of: place, replace, move, remove, split, trim, source-window, ripple, transition, text, clip-audio, clip-framing.'],
   ['多写一格：只列这种操作能填的', { kind: 'move', clipId: 'a', startFrame: 3, targetTrackId: 'v' }, 'targetTrackId', 'Fields allowed here: kind, clipId, beforeClipId, startFrame.'],
 ])('%s', (_name, operation, field, says) => {
-  const boundary = createLaneToolInputBoundary({ turn: { batch: createLaneRepeatedFailureTracker().forMessage(['edit_timeline']), isOver: () => false, end: () => {} }, specs: [] })
-  const [tool] = boundary.wrap([{ name: 'edit_timeline', parameters: toModelVisibleSchema(editTimelineModelSchema, { toolName: 'edit_timeline' }) }] as never)
+  const boundary = createLaneToolInputBoundary({ turn: { batch: createLaneRepeatedFailureTracker().forMessage(['edit_plan']), isOver: () => false, end: () => {} }, specs: [] })
+  const [tool] = boundary.wrap([{ name: 'edit_plan', parameters: toModelVisibleSchema(timelineEditPlanModelSchema, { toolName: 'edit_plan' }) }] as never)
   let text = ''
-  try { (tool as unknown as { prepareArguments(args: unknown): unknown }).prepareArguments({ baseRevision: 'r', summary: 's', operations: [operation] }) } catch (error) { text = String(error) }
+  try { (tool as unknown as { prepareArguments(args: unknown): unknown }).prepareArguments({ planId: 'p', baseRevision: 'r', summary: 's', operations: [operation] }) } catch (error) { text = String(error) }
   const lines = text.split('\n').filter((line) => line.includes('operations.0.'))
   expect(lines).toHaveLength(1)
   expect(lines[0]).toContain(`operations.0.${field}:`)

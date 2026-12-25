@@ -8,7 +8,8 @@ import type { Notes } from './timelineInspect'
 // 每个操作先把被动的那几条轨排好，再交出一张「旧时间 → 新时间」的对照；别的轨上每一段拿自己的归属查一次，挪一次。
 
 export type Item = TimelineClip | TimelineTextClip
-export const itemsOf = ({ tracks, textClips }: TimelineState): Item[] => [...tracks.flatMap((track) => track.clips), ...textClips]
+export const itemsOf = <C, T>({ tracks, textClips }: { tracks: readonly { clips: readonly C[] }[]; textClips: readonly T[] }): (C | T)[] =>
+  [...tracks.flatMap((track) => track.clips), ...textClips]
 
 /** 旧的一帧，改完在哪一帧。只由下面「收掉」和「插进」两种拼出来。 */
 export type TimeMap = (frame: number) => number

@@ -30,6 +30,7 @@ import { evaluateSelfWrittenCapacityIncrease, localApprovals, parseLocBaseline }
 import { mergedLockfileCheckVerdict } from './lib/mergedLockfileCheck.mjs'
 import { prBodyCheckVerdict } from './lib/prBodyCheck.mjs'
 import { prChanges } from './lib/prChanges.mjs'
+import { verifyChecksGreen } from './lib/statusCheckRollup.mjs'
 import { dueSoonReportLines } from './lib/datedDebts.mjs'
 import { boardsAtHead, checkHeadAncestry, isRepoRelativeRef, suppressionsAt } from './lib/prEvidenceInputs.mjs'
 import { execGhReadSync, retryTransientSync } from './lib/transientRetry.mjs'
@@ -325,6 +326,7 @@ export function runPreflight(argv = process.argv.slice(2), exec = execGhReadSync
   // 取不到（字段缺失、不是列表）= 取数失败，不当「没有检查」，更不当绿。
   if (!Array.isArray(view.statusCheckRollup)) throw new PreflightDataError('PR 当前 head 上的检查列表（statusCheckRollup）')
   const prBodyCheck = prBodyCheckVerdict(view.statusCheckRollup)
+  const checksVerdict = verifyChecksGreen(view.statusCheckRollup)
   const workersBuildCheck = workersBuildCheckVerdict(view.statusCheckRollup)
 
   // 「这个 PR 改了什么」只来自本地 git：fetch 基线分支末端和 PR head，本地算 merge-base 与 diff。
@@ -463,6 +465,7 @@ export function runPreflight(argv = process.argv.slice(2), exec = execGhReadSync
   const lockfileCheck = must('合并后依赖锁文件核验', () => mergedLockfileCheckVerdict({ git, baseSha, headSha }))
   const checkLines = [
     prBodyCheck.line,
+    checksVerdict.line,
     ...(workersBuildCheck.line ? [workersBuildCheck.line] : []),
     ...(capacityCheck.line ? [capacityCheck.line] : []),
     ...(lockfileCheck.line ? [lockfileCheck.line] : []),
@@ -470,7 +473,7 @@ export function runPreflight(argv = process.argv.slice(2), exec = execGhReadSync
   const report = mergeReport(prArg, {
     // 到期清单置顶：不进 blocked（判据取本检出，和其余判据代码同一份）。
     lines: [...dueSoonReportLines(root), ...judged.lines, ...checkLines],
-    blocked: judged.blocked || !prBodyCheck.ok || !workersBuildCheck.ok || !capacityCheck.ok || !lockfileCheck.ok,
+    blocked: judged.blocked || !prBodyCheck.ok || !checksVerdict.ok || !workersBuildCheck.ok || !capacityCheck.ok || !lockfileCheck.ok,
   })
   console.log(report.text)
   return { code: report.blocked ? 1 : 0, blocked: report.blocked, headSha, baseSha, report }

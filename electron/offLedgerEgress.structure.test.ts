@@ -46,7 +46,6 @@ const REGISTRY: Record<string, Entry> = {
   "electron/providerAdapter/tests/serviceReservationRaceFixture.ts#child-process": CHILD_ASYNC,
   "electron/productionRun/productionRunE2eFixture.ts#child-process": CHILD_ASYNC,
   "electron/productionRun/productionRunE2eFixture.ts#child-process-sync": { disposition: "outside-paid-dispatch", reason: "测试夹具里同步跑 ffmpeg 造片源，不进生产包的付费路径" },
-  "electron/assets/generatedMediaDecode.ts#child-process": CHILD_ASYNC,
   "electron/ai/fixtures/antigravity.mjs#child-process": { disposition: "outside-paid-dispatch", reason: "测试用的 Antigravity CLI 替身脚本（它自己就是被 spawn 的那个进程），不进生产付费路径" },
   "electron/ai/fixtures/antigravity.mjs#child-process-sync": { disposition: "outside-paid-dispatch", reason: "同上：替身脚本内部同步探环境，不是 Nomi 主进程的出网口" },
   "electron/comfyuiProgressSocket.ts#websocket": { disposition: "outside-paid-dispatch", reason: "本机 ComfyUI 的进度推送（只听不交）；本机 ComfyUI 不进制作 Run（登记的例外），提交走 HTTP" },

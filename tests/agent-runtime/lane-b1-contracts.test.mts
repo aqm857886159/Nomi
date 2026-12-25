@@ -104,8 +104,8 @@ test('C27 · the spend sentence in the prompt follows the current approval mode'
   assert.deepEqual(said(0, 'generate'), ['confirmSpend']);
   assert.deepEqual(said(1, 'generate'), ['directSpend']);
   // 改时间轴两挡一样：直接做、能撤销。
-  assert.deepEqual(said(0, 'edit_timeline'), ['undoable']);
-  assert.deepEqual(said(1, 'edit_timeline'), ['undoable']);
+  assert.deepEqual(said(0, 'add_clips'), ['undoable']);
+  assert.deepEqual(said(1, 'add_clips'), ['undoable']);
 });
 
 test('C42 · steer immediately releases approval and precedes the next assistant request', async t => {
