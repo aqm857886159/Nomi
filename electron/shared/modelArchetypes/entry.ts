@@ -110,8 +110,12 @@ export type ArchetypeVariantPick =
 
 /** 每份基础档案按（供应商, 型号名来源）作用域后的结果；同一组输入同一个对象（渲染层靠引用相等省重渲染）。 */
 const scopedCache = new WeakMap<ModelArchetype, Map<string, ModelArchetype>>();
-/** 作用域后的档案按档收窄的结果；记着收窄时那份 paramOverrides（测试夹具会临时装卸），换了就重算。 */
-const narrowedCache = new WeakMap<ModelArchetype, Map<string, { overrides: ModelArchetypeVariant["paramOverrides"]; value: ModelArchetype }>>();
+/** 作用域后的档案按档收窄的结果；记着收窄时那份 paramOverrides 与 allowedModeIds（测试夹具会临时装卸），换了就重算。 */
+const narrowedCache = new WeakMap<ModelArchetype, Map<string, {
+  overrides: ModelArchetypeVariant["paramOverrides"];
+  allowedModeIds: ModelArchetypeVariant["allowedModeIds"];
+  value: ModelArchetype;
+}>>();
 /** 收窄结果 → 它的全部档版本（换档 / 并集问题从这里回到同一份全集，不在收窄过的上面再收一遍）。 */
 const everyVariantOf = new WeakMap<ModelArchetype, ModelArchetype>();
 /**
@@ -171,32 +175,35 @@ function scopedArchetype(base: ModelArchetype, model: ArchetypeModelLike): Model
 }
 
 /**
- * 按档收窄——**唯一一份写法**：各方式的 params 叠上这一档的 paramOverrides（如 Seedance fast 的清晰度只 480/720）。
- * 身份 / 方式 / 参考槽不变（这一刀只收参数；「这一档能用哪些方式」是下一刀）。没有档、这一档没有改写 → 原样返回全集那个对象。
- * 改写按档案原文写，所以叠在声明门之前那份上，叠完的方式再过声明门；没改写的方式沿用全集里已过门的那个。
+ * 按档收窄——**唯一一份写法**：按 `allowedModeIds` 收窄可用方式（如 Veo 3.1 Lite 仅 t2v），再给各方式的 params
+ * 叠上这一档的 paramOverrides（如 Seedance fast 的清晰度只 480/720）。没有档、这一档没有改写且不限方式 →
+ * 原样返回全集那个对象。改写按档案原文写，所以叠在声明门之前那份上，叠完的方式再过声明门；没改写的方式沿用全集里已过门的那个。
  */
 function narrowToVariant(every: ModelArchetype, pick: ArchetypeVariantPick): ModelArchetype {
   if (pick === EVERY_VARIANT) return every;
   const request = typeof pick === "function" ? pick(every) : pick;
   const variant = resolveArchetypeVariant(every, { variantId: request.variantId, modelId: request.modelId });
   const overrides = variant?.paramOverrides;
-  if (!variant || !overrides) return every;
+  const allowedModeIds = variant?.allowedModeIds;
+  if (!variant || (!overrides && !allowedModeIds)) return every;
   let byVariant = narrowedCache.get(every);
   const hit = byVariant?.get(variant.id);
-  if (hit && hit.overrides === overrides) return hit.value;
+  if (hit && hit.overrides === overrides && hit.allowedModeIds === allowedModeIds) return hit.value;
   const raw = declaredRawOf.get(every) ?? every;
-  const value: ModelArchetype = {
-    ...every,
-    modes: every.modes.map((mode, index) => {
-      const fn = overrides[mode.id];
-      if (!fn) return mode;
-      const rawMode = raw.modes[index]?.id === mode.id ? raw.modes[index] : mode;
-      const params = normalizeDeclaredControls(fn(rawMode.params));
-      return { ...mode, params: [...params] };
-    }),
-  };
+  const modes = every.modes.flatMap((mode, index) => {
+    if (allowedModeIds && !allowedModeIds.includes(mode.id)) return [];
+    const fn = overrides?.[mode.id];
+    if (!fn) return [mode];
+    const rawMode = raw.modes[index]?.id === mode.id ? raw.modes[index] : mode;
+    const params = normalizeDeclaredControls(fn(rawMode.params));
+    return [{ ...mode, params: [...params] }];
+  });
+  const defaultModeId = modes.some((mode) => mode.id === every.defaultModeId)
+    ? every.defaultModeId
+    : (modes[0]?.id ?? every.defaultModeId);
+  const value: ModelArchetype = { ...every, modes, defaultModeId };
   if (!byVariant) narrowedCache.set(every, (byVariant = new Map()));
-  byVariant.set(variant.id, { overrides, value });
+  byVariant.set(variant.id, { overrides, allowedModeIds, value });
   const scope = resolvedScope.get(every);
   if (scope) resolvedScope.set(value, { ...scope, variant: request });
   everyVariantOf.set(value, every);

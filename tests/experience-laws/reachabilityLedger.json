@@ -14,10 +14,6 @@
       "ledgerId": "LAW11-EMPTY-INPUT"
     },
     {
-      "class": "node-bar|continueAt|param:number",
-      "ledgerId": "LAW11-EMPTY-INPUT"
-    },
-    {
       "class": "node-bar|guidance_scale|param:number",
       "ledgerId": "LAW11-EMPTY-INPUT"
     },
@@ -35,14 +31,6 @@
     },
     {
       "class": "node-bar|sound_tempo|param:number",
-      "ledgerId": "LAW11-EMPTY-INPUT"
-    },
-    {
-      "class": "node-bar|style|param:text",
-      "ledgerId": "LAW11-EMPTY-INPUT"
-    },
-    {
-      "class": "node-bar|title|param:text",
       "ledgerId": "LAW11-EMPTY-INPUT"
     },
     {

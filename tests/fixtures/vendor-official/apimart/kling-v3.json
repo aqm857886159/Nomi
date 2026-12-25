@@ -125,9 +125,9 @@
     },
     {
       "name": "mode",
-      "quote": "Generation mode: std (720P) / pro (1080P)",
+      "quote": "Generation mode: std (720P) / pro (1080P) / 4k (default: std)",
       "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v3/generation.md",
-      "fetchedAt": "2026-12-06"
+      "fetchedAt": "2026-12-25"
     },
     {
       "name": "duration",
