@@ -80,11 +80,8 @@ export const LEGACY_COMPONENT_BASELINE_FILE = 'scripts/board-component-legacy.js
 export const BOARD_DEBT_OVERDUE_DAYS = 3
 const COMPONENT_EXEMPT_CHANGES = new Set(['remove', 'removed'])
 
-const isNonEmptyString = (value) => typeof value === 'string' && value.trim().length > 0
-/** 板的日期：目录名开头的 YYYY-MM-DD（带后缀也认），取不到就取清单的 approvedOn。 */
-export const boardDay = (date, manifest) => /^(\d{4}-\d{2}-\d{2})(?:$|-)/.exec(String(date ?? ''))?.[1] ?? (/^\d{4}-\d{2}-\d{2}$/.test(String(manifest?.approvedOn ?? '')) ? manifest.approvedOn : null)
-/** 板的拍板日期：优先取清单的 approvedOn（精确拍板日），取不到再退回日期目录名前缀。 */
-const approvedDateOf = (date, manifest) => (/^\d{4}-\d{2}-\d{2}$/.test(String(manifest?.approvedOn ?? '')) ? manifest.approvedOn : /^(\d{4}-\d{2}-\d{2})(?:$|-)/.exec(String(date ?? ''))?.[1] ?? null)
+import { ISO_DAY, approvedDateOf, boardDay, checkBrand, checkBrandPlacesRegistry, isNonEmptyString } from './lib/brandRule.mjs'
+export * from './lib/brandRule.mjs'
 const designInputsRequired = (date, manifest) => {
   const day = boardDay(date, manifest)
   return Boolean(day) && day >= DESIGN_INPUTS_REQUIRED_FROM
@@ -199,11 +196,9 @@ export function checkPriorArt({ board, manifest, date }) {
  * boardNames = 同目录里存在的板名。
  */
 export function checkBoundarySheet({ board, manifest, date, boardNames }) {
-  // 目录名带后缀（`2026-11-13-mode-bar`）也认：取开头的日期。取不到就取清单的 approvedOn。
-  const dirDay = /^(\d{4}-\d{2}-\d{2})(?:$|-)/.exec(String(date ?? ''))?.[1]
-  const day = dirDay ?? manifest?.approvedOn
+  const day = boardDay(date, manifest)
   const sheet = manifest?.boundarySheet
-  const required = /^\d{4}-\d{2}-\d{2}$/.test(String(day ?? '')) && day >= BOUNDARY_SHEET_REQUIRED_FROM
+  const required = Boolean(day) && day >= BOUNDARY_SHEET_REQUIRED_FROM
   const tag = (msg) => `[${board}] ${msg}`
   if (sheet === undefined || sheet === null) {
     return required ? [tag(`${day} 起的板必须有 boundarySheet（会被数据撑开的地方：数组，每行 ${BOUNDARY_SHEET_FIELDS.join(' / ')}；确实没有就写 { "none": "原因" }）`)] : []
@@ -231,7 +226,6 @@ export function boardNamesIn(dir) {
 }
 
 const SHA256_HEX = /^[0-9a-f]{64}$/i
-const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/
 
 /**
  * R11：先例第一项是最接近的成熟同类产品同一处（2026-11-14 用户拍板第 1 句）。日期 ≥ 2026-11-15 的板才查。纯函数、可测。
@@ -271,40 +265,8 @@ export function checkSameSurfacePriorArt({ board, manifest, date }) {
  * 两条都可以由这一项带 userApproved: { quote: 用户原话, date: YYYY-MM-DD } 放行（用户亲口同意的例外）。
  * 日期 ≥ PEER_REGISTRY_REQUIRED_FROM 的板才查，更早的板不追溯。纯函数、可测。
  */
-import {
-  CROSS_DOMAIN_ALLOWED_LAYERS,
-  PEER_REGISTRY_FILE,
-  PEER_REGISTRY_REQUIRED_FROM,
-  PRIOR_ART_LAYERS,
-  checkPeerRegistry,
-  checkPeerRegistryFile,
-  loadPeerRegistry as loadPeerRegistryFromRoot,
-} from './lib/peerRegistry.mjs'
-
-export {
-  CROSS_DOMAIN_ALLOWED_LAYERS,
-  PEER_REGISTRY_FILE,
-  PEER_REGISTRY_REQUIRED_FROM,
-  PRIOR_ART_LAYERS,
-  checkPeerRegistry,
-  checkPeerRegistryFile,
-}
-
-import {
-  BRAND_PLACES_FILE,
-  BRAND_REQUIRED_FROM,
-  BRAND_THREE_QUESTIONS,
-  checkBrand,
-  checkBrandPlacesRegistry,
-} from './lib/brandRule.mjs'
-
-export {
-  BRAND_PLACES_FILE,
-  BRAND_REQUIRED_FROM,
-  BRAND_THREE_QUESTIONS,
-  checkBrand,
-  checkBrandPlacesRegistry,
-}
+import { PEER_REGISTRY_FILE, checkPeerRegistry, checkPeerRegistryFile, loadPeerRegistry as loadPeerRegistryFromRoot } from './lib/peerRegistry.mjs'
+export { CROSS_DOMAIN_ALLOWED_LAYERS, PEER_REGISTRY_FILE, PEER_REGISTRY_REQUIRED_FROM, PRIOR_ART_LAYERS, checkPeerRegistry, checkPeerRegistryFile } from './lib/peerRegistry.mjs'
 
 export function loadPeerRegistry(root = REPO_ROOT) {
   return loadPeerRegistryFromRoot(root)
@@ -995,9 +957,7 @@ export function formatBoardDebtReport(summary, { color = false } = {}) {
 
 export async function runBoardParity({ repoRoot = REPO_ROOT, baseRef = 'origin/main', dir = BOARDS_DIR, root = path.dirname(dir), peerRegistry, legacyComponentCounts, brandPlaces } = {}) {
   const errors = []
-  if (legacyComponentCounts === undefined) {
-    legacyComponentCounts = loadLegacyComponentBaseline()
-  }
+  legacyComponentCounts ??= loadLegacyComponentBaseline()
   errors.push(...checkBrandPlacesRegistry(brandPlaces))
   // R16：同类产品登记表只有一份（仓库根下 docs/design/peers.json），先查它本身，再交给每张板用。
   if (peerRegistry === undefined) {

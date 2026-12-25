@@ -16,12 +16,19 @@ export const BRAND_THREE_QUESTIONS = [
   '  外面的画面多一条：第一次见面的人看得到的地方（官网、封面、README、社媒），纸人旁边一定有 Nomi 这个名字。',
 ].join('\n')
 
-const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/
-const isNonEmptyString = (value) => typeof value === 'string' && value.trim().length > 0
+export const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/
+export const isNonEmptyString = (value) => typeof value === 'string' && value.trim().length > 0
 const isPlainObject = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value)
-const boardDay = (date, manifest) => (
+/** 板的日期：目录名开头的 YYYY-MM-DD（带后缀也认），取不到就取清单的 approvedOn。 */
+export const boardDay = (date, manifest) => (
   /^(\d{4}-\d{2}-\d{2})(?:$|-)/.exec(String(date ?? ''))?.[1]
   ?? (ISO_DAY.test(String(manifest?.approvedOn ?? '')) ? manifest.approvedOn : null)
+)
+/** 板的拍板日期：优先取清单的 approvedOn（精确拍板日），取不到再退回日期目录名前缀。 */
+export const approvedDateOf = (date, manifest) => (
+  ISO_DAY.test(String(manifest?.approvedOn ?? ''))
+    ? manifest.approvedOn
+    : /^(\d{4}-\d{2}-\d{2})(?:$|-)/.exec(String(date ?? ''))?.[1] ?? null
 )
 
 /** 登记表本身：每行 shows 合法、why 非空，figure 必带合法 as，非 figure 不带 as。 */
