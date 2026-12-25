@@ -77,6 +77,16 @@ describe("production job state", () => {
     expect(transitionJob(accepted, "submission_unknown", NOW, reason).status).toBe("submission_unknown");
   });
 
+  it("only an unresolved retrieval may move from attention into script reconciliation", () => {
+    const known = { ...job("needs_attention"), providerTaskId: "local-1", errorCode: "output_retrieval_failed" };
+    const evidence = { errorCode: "script_writes_unconfirmed", scriptWritesAnswered: false, providerTaskId: "" };
+    expect(transitionJob(known, "submission_unknown", NOW, evidence).status).toBe("submission_unknown");
+    for (const other of [{ ...known, providerTaskId: "" }, { ...known, scriptWritesAnswered: true }, { ...known, errorCode: "provider_rejected" }]) {
+      expect(() => transitionJob(other, "submission_unknown", NOW, evidence)).toThrow(IllegalProductionTransitionError);
+    }
+    expect(() => transitionJob(known, "submission_unknown", NOW)).toThrow(IllegalProductionTransitionError);
+  });
+
   it("allows reconciliation to recover the original provider task", () => {
     expect(transitionJob(job("submission_unknown"), "reconciling", NOW).status).toBe("reconciling");
     expect(transitionJob(job("reconciling"), "provider_accepted", NOW).status).toBe("provider_accepted");

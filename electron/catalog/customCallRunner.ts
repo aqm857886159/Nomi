@@ -13,7 +13,7 @@ import { createHash } from "node:crypto";
 import { isJsonRecord, type JsonRecord } from "../jsonUtils";
 import { requestBinary, vendorResponseLimitForKind, VendorRequestError, type BinaryVendorResponse } from "../vendor/vendorHttp";
 import { CustomCallSandboxError, runCustomCallSandbox } from "./customCallSandbox";
-import { CustomCallScriptError } from "./customCallScriptError";
+import { CustomCallScriptError, hasPendingWrite, isScriptWrite } from "./customCallScriptError";
 import type { Model, ProfileKind, Vendor } from "./types";
 import { desktopT } from "../i18n";
 import { PAID_SUBMIT_OUTER_TIMEOUT_MS } from "../shared/vendorSubmitTimeout";
@@ -310,7 +310,7 @@ export async function runCustomCallScript(input: {
     const body = restoredForm ?? init.body;
     const method = restoredForm ? "POST" : String(init.method || "POST");
     const requestHash = createHash("sha256").update(JSON.stringify([method.toUpperCase(), url, init.query, init.body])).digest("hex");
-    if (input.replayCreate && !["GET", "HEAD"].includes(method.toUpperCase())) {
+    if (input.replayCreate && isScriptWrite(method)) {
       if (requestHash !== input.replayCreate.requestHash) throw new Error("Script recovery requires a new write");
       return Promise.resolve(structuredClone(input.replayCreate.response));
     }
@@ -318,7 +318,7 @@ export async function runCustomCallScript(input: {
     return record(method, url, body, async () => {
       const wire = await requestBinary(vendor, apiKey, method, url, headers, init.query || {}, body, controller.signal, {
           maxResponseBytes: vendorResponseLimitForKind(input.model.kind),
-          paidSubmit: !["GET", "HEAD"].includes(method.toUpperCase()),
+          paidSubmit: isScriptWrite(method),
         });
       const response = decodeCustomCallHttpResponse(wire);
       input.onHttpResponse?.({ method, url, requestHash, contentType: wire.contentType }, response);
@@ -360,6 +360,7 @@ export async function runCustomCallScript(input: {
       },
       redact,
     });
+    if (hasPendingWrite(transcript)) throw new Error(desktopT("customCall.mayBeBilled"));
     // 文本先看：文本模型 return { text } 不产出资产，走 assets 那条会被当成 URL 去下载。
     const text = collectCustomCallText(raw);
     if (text) return { assets: [], text, transcript };
@@ -397,6 +398,8 @@ export async function runCustomCallScript(input: {
       : undefined;
     throw Object.assign(new CustomCallScriptError(message, transcript, scriptFault && causeError instanceof Error ? Object.assign(causeError, scriptFault) : causeError), scriptFault);
   } finally {
+    // 未 await 的桥接也到这里为止。中止不能证明请求未送达，裁决读的是退出时的快照。
+    controller.abort();
     clearTimeout(timer);
     input.signal?.removeEventListener("abort", relayAbort);
   }

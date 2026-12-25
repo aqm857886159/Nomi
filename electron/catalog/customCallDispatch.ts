@@ -20,7 +20,9 @@ import { unlocalizedTaskAsset } from "../tasks/unlocalizedTaskAsset";
 import { assertLayerSplitNotScriptRouted, taskTemplateParams } from "./taskParams";
 import { LAYER_SPLIT_MODE_ID } from "../shared/modelArchetypes/modeForInputs";
 import { resolveModelArchetype } from "../shared/modelArchetypes";
-import { collectCustomCallAssets, CustomCallScriptError, joinCustomCallUrl, runCustomCallScript } from "./customCallRunner";
+import { collectCustomCallAssets, joinCustomCallUrl, runCustomCallScript } from "./customCallRunner";
+import { CustomCallScriptError, isScriptWrite } from "./customCallScriptError";
+import { VendorRequestError } from "../shared/vendorFailure";
 import { readCatalog } from "./catalogStore";
 import { readAutomationPolicySettings } from "../settings/automationPolicySettings";
 import { assetLocalizationOptions, localizeForSend } from "./assetTransportRuntime";
@@ -138,7 +140,7 @@ export async function runCustomCallTask(input: CustomCallDispatchInput): Promise
       customConfig,
       script,
       onHttpResponse: (call, response) => {
-        if (["GET", "HEAD"].includes(call.method.toUpperCase())) return;
+        if (!isScriptWrite(call.method)) return;
         const create = input.operation;
         const declaredUrl = create && new URL(joinCustomCallUrl(vendor.baseUrlHint || "", create.path));
         const actualUrl = new URL(call.url);
@@ -174,8 +176,8 @@ export async function runCustomCallTask(input: CustomCallDispatchInput): Promise
     });
   } catch (error) {
     traceVendorCompleted(projectId, { runId: taskId, nodeId, status: "failed", assetCount: 0 });
-    // 解包结构化 vendor 错误（401→auth/402→balance 等分类靠它），脚本级错误原样抛。
-    if (error instanceof CustomCallScriptError && error.causeError instanceof Error && error.causeError.name === "VendorRequestError") {
+    // 只把本次提交自身的拒绝交给鉴权与余额分类。查询失败不能覆盖前一笔提交。
+    if (error instanceof CustomCallScriptError && !error.unconfirmedSubmission && error.causeError instanceof VendorRequestError) {
       throw error.causeError;
     }
     throw error;

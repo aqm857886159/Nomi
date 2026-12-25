@@ -17,7 +17,8 @@ import { resetSpendFixture } from "../capabilityCore/agentPanelSpendConfirmTestU
 import { runCustomCallTask } from "../catalog/customCallDispatch";
 import { checkpointPaidResponse } from "../productionRun/paidSubmissionReceipt";
 import { canvasRunIdFor } from "../productionRun/canvasShotRunIndex";
-import { applySystemProxy } from "../systemProxy";
+import * as proxy from "../systemProxy";
+import * as localization from "../assets/localizeTaskAsset";
 import type { TaskRequest } from "../taskTypes";
 import type { Model, Vendor } from "../catalog/types";
 import { MAY_STILL_BE_BILLED, matchNomiErrorCode, tagNomiError } from "../shared/nomiErrorCodes";
@@ -32,17 +33,20 @@ const servers: http.Server[] = [];
 
 async function loopback(reply: Record<string, unknown> = { url: "https://cdn.example/a.png" }) {
   const paid: string[] = [];
+  const seen: string[] = [];
   const server = http.createServer((request, response) => {
     request.resume();
     request.on("end", () => {
       paid.push(String(request.method));
-      response.writeHead(200, { "content-type": "application/json", connection: "close" });
-      response.end(JSON.stringify(reply));
+      seen.push(`${request.method} ${request.url}`);
+      const status = request.method === "GET" ? 404 : request.url === "/refuse" ? 402 : 200;
+      response.writeHead(status, { "content-type": "application/json", connection: "close" });
+      response.end(JSON.stringify(status === 200 ? reply : { message: "not found" }));
     });
   });
   servers.push(server);
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  return { origin: `http://127.0.0.1:${(server.address() as net.AddressInfo).port}`, paid };
+  return { origin: `http://127.0.0.1:${(server.address() as net.AddressInfo).port}`, paid, seen };
 }
 
 function connection(origin: string) {
@@ -61,9 +65,10 @@ function transport(execute: CanvasTransport["execute"]): CanvasTransport {
 }
 
 beforeAll(async () => {
-  await applySystemProxy({ setProxy: async () => undefined } as unknown as Session, { mode: "off", customUrl: "" });
+  await proxy.applySystemProxy({ setProxy: async () => undefined } as unknown as Session, { mode: "off", customUrl: "" });
 });
 afterEach(async () => {
+  vi.restoreAllMocks();
   sandbox.runs = 0;
   for (const server of servers.splice(0)) await new Promise<void>((resolve) => server.close(() => resolve()));
   resetSpendFixture();
@@ -75,17 +80,22 @@ const poll = (fx: ReturnType<typeof setupCanvasShots>) =>
   fx.runs.poll({ projectId: CANVAS_TEST_PROJECT, runRecordId: "rr-1", senderId: 7 });
 
 describe("脚本收到回话后停不下来", () => {
-  async function submitAndPoll(reply: Record<string, unknown>, script: string) {
-    const stand = await loopback(reply);
+  function scriptSubmission(origin: string, script: string) {
     const connectionToVendor = transport(async (payload, options) => {
       await options?.beforeSend?.();
       return await runCustomCallTask({
-        ...connection(stand.origin), apiKey: "", customConfig: {}, script, taskKind: "text_to_image", kind: "text_to_image", wantedKind: "image",
+        ...connection(origin), apiKey: "", customConfig: {}, script, taskKind: "text_to_image", kind: "text_to_image", wantedKind: "image",
         request: payload.request as TaskRequest, projectId: CANVAS_TEST_PROJECT, nodeId: "node-1", grantId: "g", taskId: "task-stall",
         spendGate: (async () => undefined) as never, localizeTaskAsset: (async () => { throw new Error("unreachable"); }) as never,
       }) as CanvasTaskResult;
     });
     const fx = setupCanvasShots({ transport: connectionToVendor });
+    return { fx, connectionToVendor };
+  }
+
+  async function submitAndPoll(reply: Record<string, unknown>, script: string) {
+    const stand = await loopback(reply);
+    const { fx, connectionToVendor } = scriptSubmission(stand.origin, script);
 
     const shown = await runTaskIpcGuard({}, async () => {
       await fx.submit("node-1", "rr-1");
@@ -101,6 +111,69 @@ describe("脚本收到回话后停不下来", () => {
 
   const scope = { projectId: CANVAS_TEST_PROJECT, nodeId: "node-1", resend: false, initiator: "user", senderId: 7 };
   const runId = canvasRunIdFor("rr-1");
+  const held = (fx: ReturnType<typeof setupCanvasShots>) =>
+    Object.values(fx.repository.readBudgetLedger(scope.projectId, runId).reservations).map(r => r.status);
+  function expectUnconfirmed(fx: ReturnType<typeof setupCanvasShots>) {
+    expect.soft(jobOf(fx).status).toBe("submission_unknown");
+    expect.soft(held(fx)).toEqual(["unsettled"]);
+    expect.soft(fx.runs.resend.decideResend(scope)).toMatchObject({ action: "ask", resultUnknown: true });
+    expect.soft(fx.runs.resend.decideResend({ ...scope, initiator: "agent" }).action).toBe("refuse");
+  }
+
+  it.each([
+    { delay: 0, end: "return r.data[0].url" },
+    { delay: 400, end: "return r.data[0].url" },
+    { delay: 400, end: "return {url: 'https://cdn.example/unrelated.png'}" },
+  ])("脚本收场：漏等提交，网络准备 $delay ms，$end 退出后不准迟发", async ({ delay, end }) => {
+    const stand = await loopback({ ok: true });
+    const fresh = proxy.createFreshConnectionDispatcher;
+    const route = vi.spyOn(proxy, "createFreshConnectionDispatcher").mockImplementation(async (...args) => {
+      if (delay) await new Promise(resolve => setTimeout(resolve, delay));
+      return fresh(...args);
+    });
+    const { fx } = scriptSubmission(stand.origin, `const r = http.post('/generate', { prompt }); ${end}`);
+    await expect(fx.submit(scope.nodeId, "rr-1")).rejects.toThrow();
+    const atEnd = stand.seen.slice();
+    expectUnconfirmed(fx);
+    await Promise.allSettled(route.mock.results.map(r => r.value));
+    await new Promise(resolve => setTimeout(resolve, 150));
+    if (delay) expect(route).toHaveBeenCalled();
+    expect(stand.seen).toEqual(atEnd);
+    expect(stand.seen.length).toBeLessThanOrEqual(1);
+  }, 30_000);
+
+  it("脚本收场：提交成功，查进度 404 不等于拒单", async () => {
+    const stand = await loopback({ ok: true });
+    const { fx } = scriptSubmission(stand.origin, "await http.post('/generate', { prompt }); await http.get('/status/1')");
+    await expect(fx.submit(scope.nodeId, "rr-1")).rejects.toThrow();
+    expect(stand.seen).toEqual(["POST /generate", "GET /status/1"]);
+    expectUnconfirmed(fx);
+    await expect(fx.submit(scope.nodeId, "rr-2")).rejects.toMatchObject({ code: "production_shot_claimed" });
+    expect(stand.seen).toHaveLength(2);
+  }, 30_000);
+
+  it("脚本收场：上传成功，提交 402 依然可以直接重试", async () => {
+    const stand = await loopback({ ok: true });
+    const { fx } = scriptSubmission(stand.origin, "await http.post('/upload', { prompt }); await http.post('/refuse', { prompt })");
+    await expect(fx.submit(scope.nodeId, "rr-1")).rejects.toThrow();
+    expect(stand.seen).toEqual(["POST /upload", "POST /refuse"]);
+    expect(jobOf(fx).errorCode).toBe("provider_rejected");
+    expect(held(fx)).toEqual(["released"]);
+    expect(fx.runs.resend.decideResend(scope).action).toBe("send");
+  }, 30_000);
+
+  it.each(["连接被拒", "网络设置未就绪"])("脚本收场：确实没发出，%s", async mode => {
+    const stand = await loopback({ ok: true });
+    if (mode === "网络设置未就绪") vi.spyOn(proxy, "createFreshConnectionDispatcher").mockRejectedValue(new Error(mode));
+    else await new Promise<void>(resolve => servers.pop()!.close(() => resolve()));
+    const { fx } = scriptSubmission(stand.origin, "await http.post('/generate', { prompt })");
+    await expect(fx.submit(scope.nodeId, "rr-1")).rejects.toThrow();
+    expect(stand.seen).toEqual([]);
+    expect(jobOf(fx).errorCode).toBe("provider_not_reached");
+    expect(held(fx)).toEqual(["released"]);
+    expect(fx.runs.resend.decideResend(scope).action).toBe("send");
+  }, 30_000);
+
   it("服务商失败文案写着脚本卡住，不能代替本机回放或抹掉远端编号", async () => {
     const fx = setupCanvasShots();
     const error = tagNomiError("custom-script-stalled", "script stalled");
@@ -175,7 +248,7 @@ describe("脚本收到回话后停不下来", () => {
   }, 60_000);
 
   // 旧项目拿到一份回话，不代表脚本的全部写入都已回答。只重读原回话，不给新写入。
-  it.each(["没有记录", "未全部回答"])("旧项目%s：读原回话一次，仍不明就进入任务中心；不提交、不把预留释放掉", async (kind) => {
+  async function interruptedScript(script = "while (true) {}") {
     const stand = await loopback();
     const { vendor, model } = connection(stand.origin);
     let saved = false;
@@ -183,7 +256,7 @@ describe("脚本收到回话后停不下来", () => {
       transport: transport(async (_payload, options) => {
         await options?.beforeSend?.();
         checkpointPaidResponse({ vendor, model, modeId: "text_to_image", source: "script", taskId: "task-old", remoteTaskId: null,
-          rawAcceptance: { url: "https://cdn.example/a.png" }, scriptCall: { requestHash: "old", script: "while (true) {}", params: {}, taskKind: "text_to_image" } });
+          rawAcceptance: { url: "https://cdn.example/a.png" }, scriptCall: { requestHash: "old", script, params: {}, taskKind: "text_to_image" } });
         saved = true;
         return new Promise<never>(() => undefined); // 进程卡死、被强退
       }),
@@ -191,6 +264,40 @@ describe("脚本收到回话后停不下来", () => {
     void before.submit("node-1", "rr-1").catch(() => undefined);
     await vi.waitFor(() => expect(saved).toBe(true));
 
+    return { before, stand, model };
+  }
+
+  it.each(["卡死", "正常"])("脚本收场：旧单需要处理，后台取回%s", async mode => {
+    const url = `nomi-local://asset/${scope.projectId}/assets/out.png`;
+    // 画布夹具的 out.png 已在临时项目。只跳过再次导入它，仍走脚本重放、取回、落盘与结清。
+    const localize = localization.localizeTaskAssets;
+    if (mode === "正常") vi.spyOn(localization, "localizeTaskAssets").mockImplementationOnce((_project, urls, type) => localize(null, urls, type));
+    const { before, stand } = await interruptedScript(mode === "正常" ? `return {url: "${url}"}` : undefined);
+    const row = before.repository.read(scope.projectId, runId)!;
+    before.repository.execute(scope.projectId, runId, { commandId: "old-attention", type: "job.status", expectedRevision: row.revision,
+      issuedAt: row.updatedAt, payload: { jobId: jobOf(before).jobId, status: "needs_attention",
+        patch: { errorCode: "output_retrieval_failed", errorMessage: "NOMI_ERR::retrieval-download:: x" } } });
+    const execute = vi.fn(async () => { throw new Error("旧单不得重交"); });
+    const reopen = () => setupCanvasShots({ root: before.root, transport: transport(execute) });
+    const after = reopen();
+    const background = () => after.runs.poll({ projectId: scope.projectId, runRecordId: "rr-1", senderId: 7, transient: true });
+    const first = await background();
+    if (mode === "正常") {
+      expect(first).toMatchObject({ status: "succeeded", assets: [{ url }] });
+    } else {
+      expect(matchNomiErrorCode(first?.error ?? "")).toBe("submission-unknown");
+      await background();
+      await poll(after);
+      await background();
+      expectUnconfirmed(reopen());
+    }
+    expect(sandbox.runs).toBe(1);
+    expect(stand.seen).toEqual([]);
+    expect(execute).not.toHaveBeenCalled();
+  }, 60_000);
+
+  it.each(["没有记录", "未全部回答"])("旧项目%s：读原回话一次，仍不明就进入任务中心；不提交、不把预留释放掉", async kind => {
+    const { before, stand, model } = await interruptedScript();
     if (kind === "未全部回答") {
       const row = before.repository.read(scope.projectId, runId)!;
       before.repository.execute(scope.projectId, runId, { commandId: "partial-script", type: "job.patch", expectedRevision: row.revision,
