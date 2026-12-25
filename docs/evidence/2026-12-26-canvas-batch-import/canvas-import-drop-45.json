@@ -1,0 +1,76 @@
+{
+  "machine": "darwin arm64 Apple M5 x10 / 24GB",
+  "commit": "93f2121989",
+  "head": "93f2121989a904eed82382fef98d87ee91cb340c",
+  "dirty": false,
+  "sourceTree": "eea27f0a349dbd95b830f242b42b8750f18f4715",
+  "date": "2026-12-25",
+  "runs": 5,
+  "results": [
+    {
+      "id": "canvas-import-drop-45",
+      "machine": "darwin arm64 Apple M5 x10 / 24GB",
+      "metrics": {
+        "response": {
+          "runs": 5,
+          "median": 55.9,
+          "p95": 63.8
+        },
+        "longTasks": {
+          "runs": 5,
+          "median": 0,
+          "p95": 0
+        }
+      },
+      "samples": {
+        "frameGapP95": [
+          13.6,
+          14.5,
+          13.4,
+          14.6,
+          14
+        ],
+        "longTasks": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "scriptMs": [
+          172.9,
+          180.4,
+          169,
+          180.9,
+          162.4
+        ],
+        "response": [
+          65.2,
+          58.2,
+          55.9,
+          54.4,
+          55.7
+        ],
+        "keyP50Ms": [],
+        "keyMaxMs": [],
+        "mainRoundTripMax": [],
+        "mediaRequests": [],
+        "blankCardPct": []
+      },
+      "budget": 400,
+      "baseline": {
+        "median": 59.4,
+        "p95": 69.1,
+        "runs": 5,
+        "machine": "darwin arm64 Apple M5 x10 / 24GB",
+        "date": "2026-12-24",
+        "commit": "9e05fc4cff",
+        "noisy": true
+      },
+      "verdict": {
+        "status": "ok",
+        "note": ""
+      }
+    }
+  ]
+}
