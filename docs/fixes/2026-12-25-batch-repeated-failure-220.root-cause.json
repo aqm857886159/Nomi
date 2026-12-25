@@ -40,7 +40,7 @@
       "electron/agentLane/laneHostRecovery.test.ts"
     ]
   },
-  "detected_by": "user",
+  "detected_by": "walkthrough",
   "context": { "kind": "not-context-related" },
   "recurrence_check_on": "2027-01-08",
   "doors": [
