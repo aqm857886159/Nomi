@@ -8,7 +8,7 @@ import { launchNomiApp, repoRoot } from './_launchApp.mjs'
 import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
-import { expect, expectVisible, screenshotSettled } from './_assert.mjs'
+import { expect, expectVisible, screenshotSettled, expectAbsent, proveProbe } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { openCustomApiWizard, openModelSettings } from './_shell.mjs'
 
@@ -85,7 +85,9 @@ try {
   // 填合法 Key，验证失焦不提前入库、点击「保存连接」后进入「拉取/手填」两出口。
   await keyInput.fill('sk-mock')
   await title.click()
-  check('失焦不会绕过保存直接进选模型列表', (await wizard.locator('[data-model-connection-saved]').count()) === 0)
+  await expectAbsent(wizard.locator('[data-model-connection-saved]'), {
+    provenBy: await proveProbe(saveConnBtn, '失焦后仍有保存连接按钮'), message: '失焦不会绕过保存直接进选模型列表',
+  })
   await saveConnBtn.click()
   await wizard.locator('[data-model-connection-saved]').waitFor({ state: 'visible', timeout: stationTimeout({ operations: 2 }) })
   const manualExitBtn = wizard.getByRole('button', { name: uiText('zh-CN', 'modelSetup.manualEnter'), exact: true })

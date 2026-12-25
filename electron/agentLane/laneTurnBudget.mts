@@ -14,8 +14,13 @@ export interface LaneQueuedTurnItem {
 export function createLaneTurnBudget(failures: LaneRepeatedFailureTracker, maxModelRequests: number | undefined) {
   const turn = { runId: '', requests: 0, over: false };
   const unconsumed: LaneQueuedTurnItem[] = [];
+  let batch = failures.forMessage([]);
 
   return {
+    get batch() { return batch; },
+    beginToolBatch(calls: readonly { name: string }[], registered: ReadonlySet<string>) {
+      batch = failures.forMessage(calls.map(({ name }) => registered.has(name) ? name : LANE_UNKNOWN_TOOL));
+    },
     isOver: (runId?: string) => (runId !== undefined && turn.runId !== runId ? false : turn.over),
     end: () => { turn.over = true; },
     onRunStart: (runId: string): void => {
@@ -48,10 +53,13 @@ export function createLaneTurnBudget(failures: LaneRepeatedFailureTracker, maxMo
       failures.reset();
       if (runId === turn.runId) turn.over = false;
     },
-    onToolEnd: (toolName: string, isError: boolean, registeredToolNames: ReadonlySet<string>): void => {
-      if (registeredToolNames.has(toolName) || !isError) return;
-      if (failures.block(LANE_UNKNOWN_TOOL)) turn.over = true;
-      else failures.note(LANE_UNKNOWN_TOOL, true);
+    unknownToolReply(): string {
+      if (batch.block(LANE_UNKNOWN_TOOL)) {
+        turn.over = true;
+        batch.skip(LANE_UNKNOWN_TOOL);
+      } else batch.note(LANE_UNKNOWN_TOOL, true);
+      const next = batch.block(LANE_UNKNOWN_TOOL)?.reason ?? 'Use a tool from the current tool list.';
+      return `This tool is unavailable. Next: ${next}`;
     },
     drainUnconsumed: (): LaneQueuedTurnItem[] => unconsumed.splice(0),
   };

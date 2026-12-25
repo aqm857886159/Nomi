@@ -87,14 +87,14 @@ export async function runTextTaskEntries(win, { report, snap, protocol = 'openai
     summary(report, { entry: '#1 文本节点扩写（流式）', protocol, ...timing, result: 'ok', errorKind: null })
   }
 
-  // ── #2 文本节点「改写」选区（文本流式门，增量不往画布写，完成后一次性替换选区）────────────────────────
+  // ── #2 文本节点「改写」选区（文本流式门，写完才替换选区）────────────────────────
   // 2026-10-21 之前改写走一次性 nomi:tasks:run，撞上令牌付费闸、每次 SpendNotAuthorizedError（本演练发现，协调定 A：
   // 对齐 paidNodeLedger「文本不进 Run、不要授权」）。现在不该再出现任何付费确认框——出现即回归，当场红。
   {
     const { id, editor } = await addTextNode(win, `${MARK.rewrite} 她把纸条展开了，慢慢地，像是害怕它会碎掉一样小心翼翼。`)
     await clickOrFail(editor, '点进正文')
     await win.keyboard.press('ControlOrMeta+A')
-    await expect.poll(() => win.evaluate((nodeId) => window.__nomiCanvasStore.getState().nodes.find((node) => node.id === nodeId)?.meta?.textGenSelection ?? '', id),
+    await expect.poll(() => win.evaluate((nodeId) => window.__nomiCanvasStore.getState().nodes.find((node) => node.id === nodeId)?.meta?.textGenSelection?.text ?? '', id),
       { message: '选区已记进节点' }).toContain(MARK.rewrite)
     await clickOrFail(win.locator(`${COMPOSER} [data-text-composer="mode-menu"]:visible`).last(), label('「续写 / 改写」菜单', 'Revise menu'))
     await clickOrFail(win.getByRole('menuitemradio', { name: english ? 'Revise' : '改写', exact: true }).first(), label('选「改写」', 'Choose Revise'))

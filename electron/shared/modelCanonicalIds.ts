@@ -151,8 +151,4 @@ export const CANONICAL_MODEL_IDS: Record<string, string> = {
   "muse_image": "muse image",
   // APIMart 的 Muse Image Ext 和 Runway 的 muse_image 是同一个模型的两条接入线：组里有渠道行，这一行也要显式写身份。
   "muse-image-ext": "muse image",
-  "suno-v5-5": "suno v5.5",
-  "suno-v5.5": "suno v5.5",
-  "suno-sounds-v5-5": "suno sounds v5.5",
-  "suno-sounds-v5.5": "suno sounds v5.5",
 };

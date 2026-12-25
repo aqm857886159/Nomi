@@ -135,7 +135,6 @@
     "src/workbench/generationCanvas/runner/runProjectDelivery.background.test.ts",
     "src/workbench/generationCanvas/runner/shotResultOwnership.test.ts",
     "src/workbench/generationCanvas/runner/spendConfirmEtaAsync.test.ts",
-    "src/workbench/generationCanvas/runner/textActions.test.ts",
     "src/workbench/generationCanvas/spend/spendConfirm.test.ts",
     "src/workbench/generationCanvas/spend/spendQuoteCard.test.ts",
     "src/workbench/generationCanvas/spend/useNodePricePreview.test.tsx",

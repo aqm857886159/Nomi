@@ -4,6 +4,7 @@ description: 创意孵化——在有故事骨架之前，基于 Truby 有机结
 metadata:
   nomi:
     selectable-in-workbench: true
+    rewrite-in-place: false
     library:
       kind: skill
       title:

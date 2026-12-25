@@ -4,6 +4,7 @@ description: 结构师（John Truby 方法论）——故事有机结构设计 /
 metadata:
   nomi:
     selectable-in-workbench: true
+    rewrite-in-place: false
     library:
       kind: skill
       title:

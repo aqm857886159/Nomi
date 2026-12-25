@@ -133,7 +133,6 @@ export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<Lane
     const turn = createLaneTurnBudget(failures, options.limits?.maxModelRequests ?? LANE_MAX_MODEL_REQUESTS);
     const traceBridge = createLaneTraceBridge(options, pricingBasis, turn);
     const toolInput = createLaneToolInputBoundary({
-      failures,
       specs: options.tools,
       onFailure: traceBridge.onFailure,
       turn,
@@ -391,7 +390,6 @@ export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<Lane
       compactionSettings,
       retryPolicy: LANE_RETRY_POLICY,
       turn,
-      failures,
       toolInput,
       gate,
       toolAccessDenial: async (toolName) => native?.toolAccessDenial(toolName),

@@ -1,0 +1,154 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-25-localized-lesson-edits",
+  "context": {
+    "kind": "not-context-related",
+    "evidence": "在同一个生成器测试进程中仅改变英文版字幕数量就得到缺失时间码，原因是访问了两种语言共用的剪辑表。"
+  },
+  "problem_type": "课程的不同语言剪法有各自的片长与字幕时间轴",
+  "symptom": "在未上线的课程模板加一条中英分别为 100 和 112 秒的片子。英文字幕数量不同，构建取不到时间码。直接带秒数换语言还会跳到另一个情节，横片被套用竖屏比例。",
+  "direct_cause": "字幕、话题卡和播放器仅取一份时间，切换语言时原样携带秒数。布局只为第一批竖屏设计。",
+  "class_root": "同一课程的每个本地化剪法没有统一投影。文字稿、字幕文件、片段、站内入口、布局和跳转各自猜测媒体属性。",
+  "affected_population": [
+    "从功能页、搜索结果、分镜课章节或字幕进入的创作者",
+    "依赖片长、分段与文字稿的站点构建和检索系统"
+  ],
+  "scope_paths": [
+    "scripts/marketing/watch-pages.mjs",
+    "scripts/marketing/watch-lessons.mjs",
+    "scripts/marketing/features.mjs",
+    "scripts/marketing/llms.mjs",
+    "scripts/marketing/pages.mjs",
+    "scripts/build-marketing-site.mjs",
+    "worker/mediaAssetSizes.ts"
+  ],
+  "entry_points": [
+    "功能卡→课程播放器→字幕时间→语言切换",
+    "站点构建→WebVTT 和 VideoObject/Clip→媒体"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "错位由项目原有课程模板的数据投影产生。实际中英文母版和章节对应关系由课程作者掌握，不涉及第三方播放器的版本行为。",
+  "invariants": [
+    "进入各语言的成片时，章节、文字稿、WebVTT、结构化数据与实际片长一致。不同剪法按同一情节定位。",
+    "全体播放器按视频宽高排版，不能拉伸或用竖屏尺寸挤压横片。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "scripts/marketing/watch-pages.mjs",
+    "tests": [
+      "scripts/marketing/watch-pages.node-test.mjs"
+    ]
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2027-01-08",
+  "doors": [
+    {
+      "kind": "write",
+      "path": "scripts/build-marketing-site.mjs",
+      "symbol": "lessonTracks"
+    },
+    {
+      "kind": "write",
+      "path": "scripts/marketing/features.mjs",
+      "symbol": "lessonLink"
+    },
+    {
+      "kind": "write",
+      "path": "scripts/marketing/llms.mjs",
+      "symbol": "lessonIndex"
+    },
+    {
+      "kind": "write",
+      "path": "scripts/marketing/pages.mjs",
+      "symbol": "watchPages"
+    },
+    {
+      "kind": "write",
+      "path": "scripts/marketing/watch-pages.mjs",
+      "symbol": "renderWatch"
+    }
+  ],
+  "door_reduction": {
+    "before": 5,
+    "after": 5,
+    "why_not": "站点构建生成字幕、功能页放入口、索引列课程、页面清单注册路由、播放器生成正文，这些是同一份课程数据面向不同读者的输出，均需保留。"
+  },
+  "generality_proof": "缩短任何一种语言、改变字幕数量、在两段之间插入旁白，都经过按语言读取媒体时间和按章节转换的同一条路径。相同剪法保留原始时间，不按片名选择逻辑。",
+  "shared_boundaries": [
+    {
+      "path": "scripts/marketing/watch-pages.mjs",
+      "symbol": "lessonTimeline",
+      "responsibility": "以课程和语言选择自己的入出时间、长度及章节位置。播放器、入口文案和字幕只读这一个结果。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "scripts/build-marketing-site.mjs",
+      "entry_point": "lessonTracks",
+      "disposition": "enforced",
+      "evidence": "构建脚本收集各语言字幕文件。使用同一语言的时间和文字。"
+    },
+    {
+      "path": "scripts/marketing/pages.mjs",
+      "entry_point": "watchPages",
+      "disposition": "enforced",
+      "evidence": "页面注册调用 renderWatch，读取字幕、关键时刻和视频宽高。"
+    },
+    {
+      "path": "scripts/marketing/features.mjs",
+      "entry_point": "lessonLink",
+      "disposition": "enforced",
+      "evidence": "功能页入口要显示所选语言的时长并列出全部相关课程。"
+    },
+    {
+      "path": "scripts/marketing/llms.mjs",
+      "entry_point": "lessonIndex",
+      "disposition": "not-affected",
+      "evidence": "索引仅展示课程的固定路径、标题和操作建议，不携带偏移。"
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "任何单独改配音与镜头长度的双语课程都能触发，新课已经包含三种画幅。",
+    "same_class_scan": [
+      "node scripts/door-map.mjs scripts/marketing/watch-pages.mjs renderWatch --roots=scripts 覆盖构建、功能、索引、路由和页面。",
+      "检索 item.times、lessonTracks、lessonLink、data-cue、durationSeconds 和视频比例。另查同名模型计费秒数，仅用于定价，未关联课程。",
+      "检索设计记录、概念归属、修复清单和提交历史，未找到先前已公开的 watch 课程实现。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "scripts/marketing/watch-pages.mjs",
+    "invariant": "每个面向用户的课程时间和字幕位置都从当前语言版本读取。",
+    "failure_mode": "生成时校验字幕入点、出点、章节数量与顺序，不允许跨语言借用另一版的时间。未通过时给出课程、语言及问题，不发布错误的跳转。",
+    "exception_policy": "none",
+    "strategy": "移除直接按全片通用时间表、硬编码 9/16 与只取一个功能课的路径，统一读取本语言课程投影。切换时按对应章节换算，相同剪法不改变位置。",
+    "artifacts": [
+      "scripts/marketing/watch-pages.mjs"
+    ]
+  },
+  "regression_tests": [
+    "scripts/marketing/watch-pages.node-test.mjs"
+  ],
+  "class_regression_tests": [
+    "scripts/marketing/watch-pages.node-test.mjs"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "scripts/marketing/watch-pages.mjs"
+    ],
+    "rationale": "删除本地预览的固定画幅和跨语言原秒数跳转，各输出消费同一课程投影。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "网站为项目内静态生成器，剪辑时间由本地媒体与课程资料决定，依赖升级不会补齐另一版的章节。",
+    "exit_criteria": []
+  },
+  "migration": "课程初次交付。只保留各语言各自的时间表，统一用对应章节定位。同剪法也由各自版本定义时间。未迁移用户数据或改变已有公开 URL。",
+  "residual_risks": [
+    "本地测试不能证明公网 CDN、搜索收录或切换语言后的网络延迟。"
+  ]
+}

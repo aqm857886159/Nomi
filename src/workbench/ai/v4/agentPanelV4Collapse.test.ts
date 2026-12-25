@@ -348,7 +348,7 @@ it('forces running=false on historical and crashed turns when projection.running
   const crashed: V4FlowItem[] = [
     { kind: 'user', text: '历史轮' },
     { kind: 'thinking', label: '思考中', meta: '', streaming: true },
-    tool('edit_timeline', 'input-available'),
+    tool('move_clips', 'input-available'),
     { kind: 'error', reason: zhAgentPanelV4.capErrSurfacePortStaleSummary, failure: { code: 'surface_port_stale', recoveryAction: 'feedback', targetSurface: 'preview' } },
     { kind: 'user', text: '新一轮' },
     { kind: 'thinking', label: '思考中', meta: '', streaming: true },

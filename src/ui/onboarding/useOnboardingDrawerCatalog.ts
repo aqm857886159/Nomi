@@ -1,11 +1,23 @@
 import React from 'react'
+import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { confirmDialog } from '../../design'
 import type { Mapping } from '../../../electron/catalog/types'
 import { getDesktopBridge } from '../../desktop/bridge'
 import type { IntegrationHandoff } from '../../desktop/onboardingBridgeTypes'
 import { logRendererWarn } from '../../desktop/rendererLog'
-import type { ModelSettingsPage } from './modelSettingsNavigation'
+import {
+  createModelSettingsNavigation,
+  pruneStaleIntegrationPages,
+  resolveSelfCheckBackNavigation,
+  type ModelSettingsNavigation,
+  type ModelSettingsPage,
+  type SelfCheckReturnOrigin,
+} from './modelSettingsNavigation'
+import type { DesktopHttpCertificationRun } from '../../desktop/onboardingBridgeTypes'
+import { isAdapterRunTerminal } from './adapterVerificationViewModel'
+import type { CertificationIntentKey } from './certificationIntentKey'
+import { CertificationUiError, certificationFailureMessage } from './certificationFailureMessage'
 import type { DreaminaStatus } from './DreaminaMemberCard'
 import type { ChipModel } from './ModelChipGroups'
 import { projectModelSettingsCatalog } from './modelSettingsCatalogProjection'
@@ -18,6 +30,7 @@ import {
 } from '../../config/modelCatalogCache'
 import { useCatalogStoreState } from '../../config/useModelOptions'
 import { assertNever } from '../../../electron/shared/contracts/remoteState'
+import { INTEGRATION_STAGES, type IntegrationStage } from '../../../electron/shared/integrationContract'
 
 export type OnboardingVendorMeta = {
   name: string
@@ -255,6 +268,18 @@ export function useOnboardingCatalogActions(
   return { handleDelete, handleSetEnabled, handleRetype }
 }
 
+type ObservedHandoff = {
+  entry: IntegrationHandoff
+  order: number
+  stage?: IntegrationStage | 'checking'
+}
+
+async function readHandoffStage(getSession: (id: string) => Promise<unknown>, id: string) {
+  const value = await getSession(id).catch(() => null)
+  if (!value || typeof value !== 'object' || !('stage' in value)) return undefined
+  return INTEGRATION_STAGES.find(stage => stage === value.stage)
+}
+
 export function useIntegrationHandoffs(
   loaded: boolean,
   refresh: () => void,
@@ -262,24 +287,59 @@ export function useIntegrationHandoffs(
 ) {
   const [integrationHandoffs, setIntegrationHandoffs] = React.useState<IntegrationHandoff[]>([])
   const pendingList = React.useRef<symbol | null>(null)
-  const openedIntegrationHandoff = React.useRef<string | null>(null)
+  const [assisted, setAssisted] = React.useState<Pick<ObservedHandoff, 'entry' | 'order'> | null>(null)
+  const knownRequests = React.useRef(new Map<string, ObservedHandoff>())
+  const nextOrder = React.useRef(0)
+  const openedOrder = React.useRef(0)
   const verificationRefreshTimer = React.useRef<number | null>(null)
 
+  const publish = React.useCallback(() => {
+    setIntegrationHandoffs(Array.from(knownRequests.current.values())
+      .filter(item => item.entry.target !== 'credential' || item.stage === 'needs_credential')
+      .map(item => item.entry))
+  }, [])
+
   const reloadIntegrationHandoffs = React.useCallback(async () => {
-    const list = getDesktopBridge()?.onboarding?.integrationHandoffList
+    const { integrationHandoffList: list, integrationSessionGet: getSession } = getDesktopBridge()?.onboarding ?? {}
     if (!list) return
     const request = Symbol()
     pendingList.current = request
     try {
       const entries = await list()
-      // A poll started before acknowledgement must not restore a dismissed request.
-      if (pendingList.current === request) setIntegrationHandoffs(entries)
+      if (pendingList.current !== request) return
+      // 先按落盘顺序登记，重叠刷新复用在途查询。列表版本只决定待办，不能撤销已观察到的会话。
+      const pending = new Map<string, ObservedHandoff>()
+      for (const entry of entries) {
+        pending.set(entry.requestId, knownRequests.current.get(entry.requestId) ?? { entry, order: ++nextOrder.current })
+      }
+      knownRequests.current = pending
+      pendingList.current = null
+      publish()
+      if (!getSession) return
+      const check = async (item: ObservedHandoff) => {
+        const { entry, order } = item
+        if (item.stage || (entry.target !== 'credential' && entry.ownerClientId === 'nomi')) return
+        item.stage = 'checking'
+        let stage = await readHandoffStage(getSession, entry.sessionId)
+        // 撤单前的旧快照无法区分「已保存」与「已取消」，向会话主人再确认一次。
+        if (stage === 'needs_credential' && (pendingList.current || knownRequests.current.get(entry.requestId) !== item)) {
+          stage = await readHandoffStage(getSession, entry.sessionId)
+        }
+        item.stage = stage
+        if (!stage || stage === 'cancelled') return
+        if (stage === 'needs_credential' && knownRequests.current.get(entry.requestId) !== item) return
+        if (entry.ownerClientId !== 'nomi') {
+          setAssisted(current => current && current.order >= order ? current : { entry, order })
+        }
+        if (stage === 'needs_credential') publish()
+      }
+      await Promise.all(Array.from(pending.values(), check))
     } catch (error) {
       logRendererWarn('onboarding-handoff-refresh-failed', undefined, error)
     } finally {
       if (pendingList.current === request) pendingList.current = null
     }
-  }, [])
+  }, [publish])
 
   const refreshAfterIntegrationVerification = React.useCallback(() => {
     if (verificationRefreshTimer.current !== null) {
@@ -303,7 +363,18 @@ export function useIntegrationHandoffs(
     if (!loaded) return
     void reloadIntegrationHandoffs()
     const subscribe = getDesktopBridge()?.onboarding?.integrationHandoffSubscribe
-    const unsubscribe = subscribe?.(() => { void reloadIntegrationHandoffs() })
+    const unsubscribe = subscribe?.(event => {
+      // Retirement is durable before this event. Invalidate membership synchronously,
+      // even if the next list call stalls or fails while a session read is in flight.
+      if (event && typeof event === 'object' && 'action' in event && event.action === 'retired'
+        && 'target' in event && event.target === 'credential' && 'sessionId' in event) {
+        for (const [id, { entry }] of knownRequests.current) {
+          if (entry.target === 'credential' && entry.sessionId === event.sessionId) knownRequests.current.delete(id)
+        }
+        publish()
+      }
+      void reloadIntegrationHandoffs()
+    })
     const timer = window.setInterval(() => {
       if (!pendingList.current) void reloadIntegrationHandoffs()
     }, 1000)
@@ -312,14 +383,150 @@ export function useIntegrationHandoffs(
       unsubscribe?.()
       window.clearInterval(timer)
     }
-  }, [loaded, reloadIntegrationHandoffs])
+  }, [loaded, publish, reloadIntegrationHandoffs])
   React.useEffect(() => {
     if (!loaded) return
-    const credential = integrationHandoffs.find((item) => item.target === 'credential')
-    if (!credential || openedIntegrationHandoff.current === credential.requestId) return
-    openedIntegrationHandoff.current = credential.requestId
+    const credential = integrationHandoffs.filter(item => item.target === 'credential').at(-1)
+    if (!credential) return
+    const order = knownRequests.current.get(credential.requestId)?.order
+    if (!order || order <= openedOrder.current || (assisted && order < assisted.order)) return
+    openedOrder.current = order
     openPage({ type: 'add', integrationSessionId: credential.sessionId })
-  }, [loaded, integrationHandoffs, openPage])
+  }, [loaded, integrationHandoffs, openPage, assisted])
 
-  return { integrationHandoffs, setIntegrationHandoffs, reloadIntegrationHandoffs, refreshAfterIntegrationVerification }
+  return { integrationHandoffs, assistedSession: assisted?.entry ?? null, setIntegrationHandoffs, reloadIntegrationHandoffs, refreshAfterIntegrationVerification }
 }
+
+export function useIntegrationHandoffNavigation({
+  page,
+  integrationHandoffs,
+  setNavigation,
+  reloadIntegrationHandoffs,
+}: {
+  page: ModelSettingsPage
+  integrationHandoffs: readonly IntegrationHandoff[]
+  setNavigation: React.Dispatch<React.SetStateAction<ModelSettingsNavigation>>
+  reloadIntegrationHandoffs: () => Promise<void>
+}) {
+  const selfCheckReturnOriginRef = React.useRef<SelfCheckReturnOrigin | null>(null)
+  const workflowOpenRequestRef = React.useRef(0)
+  // Keep focus on the credential session that just exited until the user leaves
+  // home or explicitly opens a queued verification, regardless of list timing.
+  const [focusedCredentialSessionId, setFocusedCredentialSessionId] = React.useState<string | null>(null)
+
+  React.useEffect(() => {
+    if (page.type === 'home') return
+    if (page.type === 'add' && page.integrationSessionId) {
+      setFocusedCredentialSessionId(page.integrationSessionId)
+      return
+    }
+    setFocusedCredentialSessionId(null)
+  }, [page])
+
+  React.useEffect(() => {
+    const active = new Set(integrationHandoffs.filter((item) => item.target === 'credential').map((item) => item.sessionId))
+    setNavigation((current) => pruneStaleIntegrationPages(current, active))
+  }, [integrationHandoffs, setNavigation])
+
+  const openVerificationHandoff = React.useCallback(
+    (origin?: SelfCheckReturnOrigin) => {
+      selfCheckReturnOriginRef.current = origin ?? null
+      setFocusedCredentialSessionId(null)
+      setNavigation(createModelSettingsNavigation())
+      void reloadIntegrationHandoffs()
+    },
+    [reloadIntegrationHandoffs, setNavigation],
+  )
+
+  const clearReturnOrigin = React.useCallback(() => {
+    selfCheckReturnOriginRef.current = null
+  }, [])
+
+  const verificationHandoff = integrationHandoffs.find(
+    (item) => item.target === 'verification' && (!focusedCredentialSessionId || item.sessionId === focusedCredentialSessionId),
+  )
+
+  return {
+    selfCheckReturnOriginRef,
+    workflowOpenRequestRef,
+    verificationHandoff,
+    openVerificationHandoff,
+    clearReturnOrigin,
+  }
+}
+
+export async function executeModelAdaptation({
+  model,
+  adapt,
+  adapterRuns,
+  adaptationIntentKey,
+  confirmConsent,
+  openPage,
+  recordAdapterRun,
+  refresh,
+  reportError,
+  setAdaptStartingModel,
+  t,
+}: {
+  model: ChipModel
+  adapt: NonNullable<NonNullable<ReturnType<typeof getDesktopBridge>>['onboarding']>['httpCertificationStartExisting'] | undefined
+  adapterRuns: readonly DesktopHttpCertificationRun[]
+  adaptationIntentKey: CertificationIntentKey
+  confirmConsent: () => Promise<boolean>
+  openPage: (next: Exclude<ModelSettingsPage, { type: 'home' }>) => void
+  recordAdapterRun: (run: DesktopHttpCertificationRun) => void
+  refresh: () => void
+  reportError: (reason: string, message: string) => void
+  setAdaptStartingModel: React.Dispatch<React.SetStateAction<string | null>>
+  t: TFunction
+}): Promise<void> {
+  reportError('adaptation', '')
+  const alreadyRunning = adapterRuns.find(
+    (run) =>
+      run.vendorKey === model.vendorKey &&
+      run.selectedModelKeys.includes(model.modelKey) &&
+      !isAdapterRunTerminal(run.stage),
+  )
+  if (alreadyRunning) {
+    openPage({ type: 'verification', runId: alreadyRunning.id })
+    return
+  }
+  if (!adapt) {
+    reportError('adaptation', t('onboardingProviders.workspace.adapter.unavailable'))
+    return
+  }
+  if (!(await confirmConsent())) return
+  const identity = `${model.vendorKey}/${model.modelKey}`
+  setAdaptStartingModel(identity)
+  try {
+    const result = await adapt({
+      entryPoint: 'manual-ui',
+      idempotencyKey: adaptationIntentKey.for({
+        action: 'start',
+        vendorKey: model.vendorKey,
+        models: [{ modelKey: model.modelKey, kind: model.kind }],
+      }),
+      vendorKey: model.vendorKey,
+      models: [{ modelKey: model.modelKey, labelZh: model.labelZh, kind: model.kind }],
+    })
+    if (!result.ok) {
+      adaptationIntentKey.rotate()
+      throw new CertificationUiError(result.code)
+    }
+    adaptationIntentKey.rotate()
+    recordAdapterRun(result.run)
+    refresh()
+    openPage({ type: 'verification', runId: result.run.id })
+  } catch (error) {
+    reportError(
+      'adaptation',
+      error instanceof CertificationUiError
+        ? certificationFailureMessage(t, error.code)
+        : t('modelSetup.saveFailedHint'),
+    )
+  } finally {
+    setAdaptStartingModel((current) => (current === identity ? null : current))
+  }
+}
+
+export { resolveSelfCheckBackNavigation }

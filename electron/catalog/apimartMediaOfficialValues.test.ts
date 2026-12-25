@@ -123,7 +123,7 @@ export const OFFICIAL_VALUES: Record<string, Official> = {
   "magi-2": { aspect_ratio: ["16:9", "9:16", "1:1", "4:3", "3:4", "21:9", "auto"], duration: { min: 4, max: 30 }, enhance_prompt: ["auto", "true", "false"], seed: { min: 0, max: 2147483647 } },
   // HappyWan / Prime（videos/happywan/generation，2026-12-10）：两档同一组取值。比例含 adaptive 与 21:9；清晰度大写 P；时长 2–45。
   "happywan": { aspect_ratio: ["adaptive", "21:9", "16:9", "4:3", "1:1", "3:4", "9:16"], resolution: ["480p", "720p", "1080p"], duration: { min: 2, max: 45 } },
-  "happywan-prime": { aspect_ratio: ["adaptive", "21:9", "16:9", "4:3", "1:1", "3:4", "9:16"], resolution: ["480p", "720p", "1080p"], duration: { min: 2, max: 45 } },
+  "happywan-prime": { aspect_ratio: ["adaptive", "21:9", "16:9", "4:3", "1:1", "3:4", "9:16"], resolution: ["480p", "720p", "1080p", "4k"], dynamic_range: ["sdr", "hdr"], duration: { min: 2, max: 45 } },
   // 可灵 4.0 Flash（videos/kling-v4-flash/generation）：时长 3–20；只有 720p 所以不声明清晰度；auto 比例仅参考 / 编辑方式有（经 omitAuto 不发）。
   "kling-v4-flash": { aspect_ratio: ["16:9", "9:16", "1:1", "21:9", "auto"], duration: { min: 3, max: 20 }, audio_setting: ["auto", "origin"] },
   // 可灵 4.5 Preview（videos/kling-v4.5-preview/generation，2026-12-20）：比例只文生、6 档无 auto；「480p / 1080p」，720p 等返回 400；时长 3–45。

@@ -7,6 +7,7 @@ import i18n from '../../../i18n'
 // 注意：这是 store 专用的深度归一化（过滤未知 kind、position 兜底、groups 走 zod、edges 校验端点），
 // 与 workbenchPersistence.ts 的轻量直通版 normalizeGenerationCanvasSnapshot 行为不同，故改名 normalizeStoreSnapshot。
 import { isRetiredShotTableNode, normalizeShotTableMeta } from '../../../../electron/shared/canvas/shotTable'
+import { parseRichText } from '../../common/richTextContent'
 import { convergeDeconstructionNodes } from '../nodes/shotTable/deconstructionLifecycle'
 import { isGenerationNodeKind } from '../model/generationNodeKinds'
 import { normalizeParameterEdges } from '../model/parameterReferenceSlots'
@@ -31,7 +32,7 @@ import type {
 import { isCanvasWorkflowTemplate } from '../plugins/canvasWorkflowTemplates'
 import { assetUrlForProductionPreview } from '../../../../electron/shared/productionPreviewUrl'
 import { isProductionRunRecord } from '../../../../electron/shared/productionShotPhase'
-import { projectNodeDisplay, retrievalReopenedPatch } from './nodeRunOutcome'
+import { nodeRunOutcomePatch, projectNodeDisplay, retrievalReopenedPatch } from './nodeRunOutcome'
 
 /**
  * 重启收敛：磁盘里 status 仍是 running/queued 的节点 = 上次退出时正在生成（没活着的轮询循环了）。
@@ -68,6 +69,8 @@ function convergeStuckMidFlightNode<T extends Omit<GenerationCanvasNode, 'catego
     return { ...node, ...projectNodeDisplay({ ...node, progress: undefined }, runs) }
   }
   const live = runs[liveIndex]
+  // 写到一半窗口没了：和停下一样收尾，收到的字照停下的规矩办。文本没有可取回的远端任务。
+  if (live?.writing) return { ...node, ...nodeRunOutcomePatch(node as unknown as GenerationCanvasNode, { kind: 'status', status: 'idle', runId: live.id }) }
   const taskId = (live?.taskId || (node.progress as GenerationNodeProgress | undefined)?.taskId || '').trim()
   const nextRunStatus: GenerationNodeRunStatus = taskId ? 'recoverable' : 'cancelled'
   const nextRuns = live
@@ -116,6 +119,16 @@ function migrateProductionPreviewResults(node: Omit<GenerationCanvasNode, 'categ
   return { ...node, ...(result ? { result } : {}), ...(history ? { history } : {}) }
 }
 
+/**
+ * v0.25.1 及以前，从素材盒拖进来的提示词写了两遍：正文一份，「要怎么改」那一栏又一份。那一栏现在是「叫没叫它写」的依据，
+ * 留着会把创作者自己的提示词当成要求整篇换掉。两份还一字不差的清掉那一栏；差一个字、一个空格、一个空行都算改过，分不出哪句是他写的，不动。
+ */
+export function withoutDroppedPromptCopy<T extends Omit<GenerationCanvasNode, 'categoryId'>>(node: T): T {
+  if (node.kind !== 'text' || node.meta?.source !== 'browser-asset' || !node.prompt) return node
+  const body = parseRichText(node.contentJson)
+  return body?.textBetween(0, body.content.size, '\n', '\n') === node.prompt.replace(/\r\n/g, '\n') ? { ...node, prompt: '' } : node
+}
+
 function colorTokenField(value: unknown): { colorToken?: string } {
   const token = normalizeGroupColorToken(value)
   return token ? { colorToken: token } : {}
@@ -162,7 +175,7 @@ export function normalizeStoreSnapshot(input: unknown): GenerationCanvasSnapshot
         // 这里只是它的三条读路径之一（另两条是事件尾巴重放与外部图应用），
         // 且必须在**重放之后**再收敛一次——2026-09-10 那句只在这里收敛的 `running → idle`
         // 会被事件尾巴原样盖回去，等于没收敛（T-ED-06）。
-        const convergedNode = convergeStuckMidFlightNode(migrateProductionPreviewResults(normalizedNode))
+        const convergedNode = convergeStuckMidFlightNode(migrateProductionPreviewResults(withoutDroppedPromptCopy(normalizedNode)))
         return [categoryId ? { ...convergedNode, categoryId } : convergedNode]
       })
     : []

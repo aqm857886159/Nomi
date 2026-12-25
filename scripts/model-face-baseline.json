@@ -1,5 +1,5 @@
 {
-  "verbCount": 34,
+  "verbCount": 43,
   "tools": [
     {
       "aliasBoundInput": null,
@@ -90,7 +90,7 @@
       "aliasBoundInput": null,
       "alsoCovers": null,
       "contractId": "timeline.read",
-      "description": "Read timeline metadata and revision, optionally by startFrame and endFrame. Before edit_timeline, and when the user talks about a moment (\"the part around 0:30\" — pass startFrame and endFrame to read only that range). Not for canvas shots that are not on the timeline yet (look_at_canvas). Frames, not seconds: convert with the fps this verb returns. startFrame and endFrame are optional integer frames at the project fps; give both to read one range, neither to read the whole timeline (which is the only call that returns the revision). Nothing changes; it only reads.",
+      "description": "Read timeline metadata and revision, optionally by startFrame and endFrame. Before editing the timeline, and when the user talks about a moment (\"the part around 0:30\" — pass startFrame and endFrame to read only that range). Not for canvas shots that are not on the timeline yet (look_at_canvas). Frames, not seconds: convert with the fps this verb returns. startFrame and endFrame are optional integer frames at the project fps; give both to read one range, neither to read the whole timeline (which is the only call that returns the revision). Nothing changes; it only reads.",
       "effect": "read",
       "effectGroups": null,
       "examples": [
@@ -188,7 +188,7 @@
       "aliasBoundInput": null,
       "alsoCovers": null,
       "contractId": "asset.read",
-      "description": "Search project media or inspect one asset's record, codec, frame usage or waveform. The user asks whether a kind of footage exists, or you need the id of library media. A canvas shot needs no lookup: its id from look_at_canvas goes straight into edit_timeline. It reports container facts only and never describes what is visible or audible. Not for canvas nodes (look_at_canvas) or timeline clips (read_timeline). Give query, kinds and limit to search; give assetId alone to read one asset's record and facts; add startFrame and endFrame to validate a source-frame range; add waveform to read amplitude buckets for a seconds range. Nothing changes; it only reads.",
+      "description": "Search project media or inspect one asset's record, codec, frame usage or waveform. The user asks whether a kind of footage exists, or you need the id of library media. A canvas shot needs no lookup: its id from look_at_canvas goes straight into add_clips. It reports container facts only and never describes what is visible or audible. Not for canvas nodes (look_at_canvas) or timeline clips (read_timeline). Give query, kinds and limit to search; give assetId alone to read one asset's record and facts; add startFrame and endFrame to validate a source-frame range; add waveform to read amplitude buckets for a seconds range. Nothing changes; it only reads.",
       "effect": "read",
       "effectGroups": null,
       "examples": [
@@ -592,7 +592,7 @@
       "aliasBoundInput": null,
       "alsoCovers": null,
       "contractId": "document.write",
-      "description": "Write prose at the cursor, over the selection or at document end. The user asks you to write, rewrite, tighten or extend script text. Never write a diff, a summary of the change, or a plan to write later. Not for shot prompts (draft_shots). Read the selection first (read_script) unless the user told you exactly what to replace. content is the exact text; where is cursor, selection or end. The change lands in the project as a reversible local edit (it applies right away). This local edit grants no new spending permission; use the tool result for any generation status.",
+      "description": "Write prose at the cursor, over the selection or at document end. The user asks you to write, rewrite, tighten or extend script text. Never write a diff, a summary of the change, or a plan to write later. Not for shot prompts (draft_shots). Read the selection first (read_script) unless the user told you exactly what to replace. content is the exact text; where is cursor, selection or end.",
       "effect": "reversible_local",
       "effectGroups": null,
       "examples": [
@@ -982,7 +982,7 @@
       "aliasBoundInput": null,
       "alsoCovers": null,
       "contractId": "canvas.write",
-      "description": "Link existing nodes as references or tidy layout. The user asks to connect, link or tidy. It cannot create shots or any generating node — such a request is rejected and draft_shots is named instead. Not for hand-authored artifacts (make_artifact) or staging and camera references (stage_shot). links[] (fromId, toId, role) connect existing nodes; tidy true re-lays out the canvas (optionally one categoryId). All ids from look_at_canvas. The change lands in the project as a reversible local edit (it applies right away). This local edit grants no new spending permission; use the tool result for any generation status.",
+      "description": "Link existing nodes as references or tidy layout. The user asks to connect, link or tidy. It cannot create shots or any generating node — such a request is rejected and draft_shots is named instead. Not for hand-authored artifacts (make_artifact) or staging and camera references (stage_shot). links[] (fromId, toId, role) connect existing nodes; tidy true re-lays out the canvas (optionally one categoryId). All ids from look_at_canvas.",
       "effect": "reversible_local",
       "effectGroups": [
         "canvas-node-creation"
@@ -1074,7 +1074,7 @@
       "aliasBoundInput": null,
       "alsoCovers": null,
       "contractId": "canvas.write",
-      "description": "Add your own SVG, HTML, Markdown, table or text to the canvas. The user wants a chart, table, mood board, comparison sheet or diagram that you can author directly without a generation model. Not for images or video that need a model (draft_shots), not for links or layout (arrange_canvas), not for staging references (stage_shot). fileType, title and content; the content is the whole file. The change lands in the project as a reversible local edit (it applies right away). This local edit grants no new spending permission; use the tool result for any generation status.",
+      "description": "Add your own SVG, HTML, Markdown, table or text to the canvas. The user wants a chart, table, mood board, comparison sheet or diagram that you can author directly without a generation model. Not for images or video that need a model (draft_shots), not for links or layout (arrange_canvas), not for staging references (stage_shot). fileType, title and content; the content is the whole file.",
       "effect": "reversible_local",
       "effectGroups": [
         "canvas-node-creation"
@@ -1141,7 +1141,7 @@
       "aliasBoundInput": null,
       "alsoCovers": null,
       "contractId": "canvas.write",
-      "description": "Replace or append node text for free without generation. The user asks you to write or revise the words inside a text node. Not for shot prompts (draft_shots), the script (write_script) or new nodes (make_artifact); never to start generation. nodeId of a text node from look_at_canvas; text is the exact body; mode replace (default) or append. The change lands in the project as a reversible local edit (it applies right away). This local edit grants no new spending permission; use the tool result for any generation status.",
+      "description": "Replace or append node text for free without generation. The user asks you to write or revise the words inside a text node. Not for shot prompts (draft_shots), the script (write_script) or new nodes (make_artifact); never to start generation. nodeId of a text node from look_at_canvas; text is the exact body; mode replace (default) or append.",
       "effect": "reversible_local",
       "effectGroups": null,
       "examples": [
@@ -1201,7 +1201,7 @@
       "aliasBoundInput": null,
       "alsoCovers": null,
       "contractId": "director.write",
-      "description": "Build or change a 3D-BOX director plan; Nomi compiles a gray 3D preview with blocking and cameras and attaches it to the shot as reference video. The user describes a scene, blocking or camera coverage, or asks to change part of an existing preview. Not for producing the final shot: once the user approves the preview, that is generate. Not for prompt edits or new shots (draft_shots), links or layout (arrange_canvas), or hand-made artifacts (make_artifact). Create: plan (+ target.shotId). Change: target.directorNodeId, baseRevision and edits from look_at_canvas or the last stage_shot result. The change lands in the project as a reversible local edit (it applies right away). This local edit grants no new spending permission; use the tool result for any generation status.",
+      "description": "Build or change a 3D-BOX director plan; Nomi compiles a gray 3D preview with blocking and cameras and attaches it to the shot as reference video. The user describes a scene, blocking or camera coverage, or asks to change part of an existing preview. Not for producing the final shot: once the user approves the preview, that is generate. Not for prompt edits or new shots (draft_shots), links or layout (arrange_canvas), or hand-made artifacts (make_artifact). Create: plan (+ target.shotId). Change: target.directorNodeId, baseRevision and edits from look_at_canvas or the last stage_shot result.",
       "effect": "reversible_local",
       "effectGroups": [
         "canvas-node-creation"
@@ -2064,25 +2064,18 @@
       },
       "alsoCovers": null,
       "contractId": "timeline.write",
-      "description": "Apply one edit at the read revision. Put shots on the timeline, cut, reframe, mix audio, edit text or add transitions. Not without a fresh read_timeline — a stale revision is rejected and resending it cannot succeed. Not for shot content (draft_shots). To revert use undo. Use baseRevision, summary and 1-128 operations. place adds shots or assets in play order: pictures at the end, sound at frame 0, or where beforeClipId or startFrame says. replace swaps what a clip shows and keeps its position and length. move takes one of those two. Later clips shift by themselves; captions, stills and audio follow their shot. trim cuts one end and leaves a gap; with ripple:true the later shots follow. text edit takes only the fields that change. The change lands in the project as a reversible local edit (it applies right away). This local edit grants no new spending permission; use the tool result for any generation status.",
+      "description": "Put shots or assets on the timeline in the order given. Pictures go after the last one and sound starts at frame 0 unless startFrame is given. To push into the middle use insert_clips.",
       "effect": "reversible_local",
       "effectGroups": null,
       "examples": [
         {
           "arguments": {
-            "baseRevision": "revision-1",
-            "operations": [
+            "clips": [
               {
-                "items": [
-                  {
-                    "sourceEndFrame": 90,
-                    "sourceId": "node-4"
-                  }
-                ],
-                "kind": "place"
+                "sourceEndFrame": 90,
+                "sourceId": "node-4"
               }
-            ],
-            "summary": "Add the ending"
+            ]
           },
           "when": "Put the first 3 seconds of a shot at the end:"
         }
@@ -2092,675 +2085,769 @@
       },
       "internalGroup": "timeline",
       "mcpTransportFields": null,
-      "name": "edit_timeline",
+      "name": "add_clips",
       "nextAction": "none",
-      "profileReason": "mcpHandwrittenTransport",
+      "profileReason": "headlessHost",
       "profiles": [
         "internal"
       ],
       "promptGuidelines": [
-        "Use integer frames at the timeline fps for all positions and durations.",
-        "Read the timeline first. Plan from that read and pass its revision as baseRevision."
+        "Use integer frames at the timeline fps for all positions and durations."
       ],
-      "promptSnippet": "Apply one edit at the read revision.",
+      "promptSnippet": "Put shots or assets on the timeline in the order given.",
       "publishedJsonSchema": {
-        "$defs": {
-          "d0": {
-            "additionalProperties": false,
-            "description": "Text center",
-            "properties": {
-              "x": {
-                "description": "Center from left, fraction of width.",
-                "maximum": 1,
-                "minimum": 0,
-                "type": "number"
-              },
-              "y": {
-                "description": "Center from top, fraction of height.",
-                "maximum": 1,
-                "minimum": 0,
-                "type": "number"
-              }
-            },
-            "required": [
-              "x",
-              "y"
-            ],
-            "type": "object"
-          },
-          "d1": {
-            "description": "Clips and captions",
+        "additionalProperties": false,
+        "properties": {
+          "clips": {
+            "description": "In order",
             "items": {
-              "pattern": "\\S",
-              "type": "string"
+              "additionalProperties": false,
+              "properties": {
+                "sourceEndFrame": {
+                  "description": "Source frame to stop before; default the whole source",
+                  "exclusiveMinimum": 0,
+                  "type": "integer"
+                },
+                "sourceId": {
+                  "description": "A shot, shot:version or asset id",
+                  "pattern": "\\S",
+                  "type": "string"
+                },
+                "sourceStartFrame": {
+                  "description": "First source frame; default 0",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "startFrame": {
+                  "description": "Where this one lands; the others are not affected",
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "sourceId"
+              ],
+              "type": "object"
             },
+            "maxItems": 48,
             "minItems": 1,
             "type": "array"
           }
         },
+        "required": [
+          "clips"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "aliasBoundInput": {
+        "operation": "apply_edit_plan"
+      },
+      "alsoCovers": null,
+      "contractId": "timeline.write",
+      "description": "Insert shots or assets in front of a clip. Everything from that clip on moves later; nothing is covered.",
+      "effect": "reversible_local",
+      "effectGroups": null,
+      "examples": [],
+      "execution": {
+        "timeoutMs": 60000
+      },
+      "internalGroup": "timeline",
+      "mcpTransportFields": null,
+      "name": "insert_clips",
+      "nextAction": "none",
+      "profileReason": "headlessHost",
+      "profiles": [
+        "internal"
+      ],
+      "promptGuidelines": [
+        "Use integer frames at the timeline fps for all positions and durations."
+      ],
+      "promptSnippet": "Insert shots or assets in front of a clip.",
+      "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
-          "baseRevision": {
-            "description": "Current revision from read_timeline.\nmaxLength=64.",
+          "beforeClipId": {
+            "description": "Insert before",
             "pattern": "\\S",
             "type": "string"
           },
-          "operations": {
-            "description": "Ordered edits",
+          "clips": {
+            "description": "In order",
             "items": {
-              "anyOf": [
-                {
-                  "additionalProperties": false,
-                  "properties": {
-                    "beforeClipId": {
-                      "description": "Insert before",
-                      "pattern": "\\S",
-                      "type": "string"
-                    },
-                    "items": {
-                      "description": "Play order",
-                      "items": {
-                        "additionalProperties": false,
-                        "properties": {
-                          "clipId": {
-                            "description": "New clip",
-                            "pattern": "\\S",
-                            "type": "string"
-                          },
-                          "sourceEndFrame": {
-                            "description": "Source out",
-                            "exclusiveMinimum": 0,
-                            "type": "integer"
-                          },
-                          "sourceId": {
-                            "description": "Shot, shot:version or asset",
-                            "pattern": "\\S",
-                            "type": "string"
-                          },
-                          "sourceStartFrame": {
-                            "description": "Source in",
-                            "minimum": 0,
-                            "type": "integer"
-                          }
-                        },
-                        "required": [
-                          "sourceId"
-                        ],
-                        "type": "object"
-                      },
-                      "maxItems": 48,
-                      "minItems": 1,
-                      "type": "array"
-                    },
-                    "kind": {
-                      "description": "Edit",
-                      "enum": [
-                        "place"
-                      ],
-                      "type": "string"
-                    },
-                    "startFrame": {
-                      "description": "First frame",
-                      "minimum": 0,
-                      "type": "integer"
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "items"
-                  ],
-                  "type": "object"
+              "additionalProperties": false,
+              "properties": {
+                "sourceEndFrame": {
+                  "description": "Source frame to stop before; default the whole source",
+                  "exclusiveMinimum": 0,
+                  "type": "integer"
                 },
-                {
-                  "additionalProperties": false,
-                  "properties": {
-                    "clipId": {
-                      "description": "Target",
-                      "pattern": "\\S",
-                      "type": "string"
-                    },
-                    "kind": {
-                      "description": "Edit",
-                      "enum": [
-                        "replace"
-                      ],
-                      "type": "string"
-                    },
-                    "sourceId": {
-                      "description": "Shot, shot:version or asset",
-                      "pattern": "\\S",
-                      "type": "string"
-                    },
-                    "sourceStartFrame": {
-                      "description": "Source in",
-                      "minimum": 0,
-                      "type": "integer"
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "clipId"
-                  ],
-                  "type": "object"
+                "sourceId": {
+                  "description": "A shot, shot:version or asset id",
+                  "pattern": "\\S",
+                  "type": "string"
                 },
-                {
-                  "additionalProperties": false,
-                  "properties": {
-                    "beforeClipId": {
-                      "description": "Insert before",
-                      "pattern": "\\S",
-                      "type": "string"
-                    },
-                    "clipId": {
-                      "description": "Target",
-                      "pattern": "\\S",
-                      "type": "string"
-                    },
-                    "kind": {
-                      "description": "Edit",
-                      "enum": [
-                        "move"
-                      ],
-                      "type": "string"
-                    },
-                    "startFrame": {
-                      "description": "First frame",
-                      "minimum": 0,
-                      "type": "integer"
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "clipId"
-                  ],
-                  "type": "object"
-                },
-                {
-                  "additionalProperties": false,
-                  "properties": {
-                    "clipId": {
-                      "description": "Target",
-                      "pattern": "\\S",
-                      "type": "string"
-                    },
-                    "clipIds": {
-                      "$ref": "#/$defs/d1"
-                    },
-                    "kind": {
-                      "description": "Edit",
-                      "enum": [
-                        "remove"
-                      ],
-                      "type": "string"
-                    },
-                    "ripple": {
-                      "description": "Close gap",
-                      "type": "boolean"
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "clipId"
-                  ],
-                  "type": "object"
-                },
-                {
-                  "additionalProperties": false,
-                  "properties": {
-                    "clipIds": {
-                      "$ref": "#/$defs/d1"
-                    },
-                    "kind": {
-                      "description": "Edit",
-                      "enum": [
-                        "remove"
-                      ],
-                      "type": "string"
-                    },
-                    "ripple": {
-                      "description": "Close gap",
-                      "type": "boolean"
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "clipIds"
-                  ],
-                  "type": "object"
-                },
-                {
-                  "additionalProperties": false,
-                  "properties": {
-                    "atFrame": {
-                      "description": "Cut point",
-                      "minimum": 0,
-                      "type": "integer"
-                    },
-                    "clipId": {
-                      "description": "Target",
-                      "pattern": "\\S",
-                      "type": "string"
-                    },
-                    "kind": {
-                      "description": "Edit",
-                      "enum": [
-                        "split"
-                      ],
-                      "type": "string"
-                    },
-                    "rightClipId": {
-                      "description": "New segment",
-                      "pattern": "\\S",
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "clipId",
-                    "atFrame"
-                  ],
-                  "type": "object"
-                },
-                {
-                  "additionalProperties": false,
-                  "properties": {
-                    "clipId": {
-                      "description": "Target",
-                      "pattern": "\\S",
-                      "type": "string"
-                    },
-                    "deltaFrame": {
-                      "description": "Frames to move, minus = earlier",
-                      "type": "integer"
-                    },
-                    "edge": {
-                      "description": "Trim side",
-                      "enum": [
-                        "left",
-                        "right"
-                      ],
-                      "type": "string"
-                    },
-                    "kind": {
-                      "description": "Edit",
-                      "enum": [
-                        "trim"
-                      ],
-                      "type": "string"
-                    },
-                    "ripple": {
-                      "description": "Later shots follow",
-                      "type": "boolean"
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "clipId",
-                    "edge",
-                    "deltaFrame"
-                  ],
-                  "type": "object"
-                },
-                {
-                  "additionalProperties": false,
-                  "properties": {
-                    "action": {
-                      "description": "Mode",
-                      "enum": [
-                        "set"
-                      ],
-                      "type": "string"
-                    },
-                    "durationFrames": {
-                      "description": "Length",
-                      "exclusiveMinimum": 0,
-                      "type": "integer"
-                    },
-                    "fromClipId": {
-                      "description": "Outgoing",
-                      "pattern": "\\S",
-                      "type": "string"
-                    },
-                    "kind": {
-                      "description": "Edit",
-                      "enum": [
-                        "transition"
-                      ],
-                      "type": "string"
-                    },
-                    "toClipId": {
-                      "description": "Incoming",
-                      "pattern": "\\S",
-                      "type": "string"
-                    },
-                    "type": {
-                      "description": "Effect",
-                      "enum": [
-                        "cut",
-                        "dissolve",
-                        "fade",
-                        "match_cut",
-                        "whip_pan"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "fromClipId",
-                    "toClipId",
-                    "action",
-                    "type"
-                  ],
-                  "type": "object"
-                },
-                {
-                  "additionalProperties": false,
-                  "properties": {
-                    "action": {
-                      "description": "Mode",
-                      "enum": [
-                        "remove"
-                      ],
-                      "type": "string"
-                    },
-                    "fromClipId": {
-                      "description": "Outgoing",
-                      "pattern": "\\S",
-                      "type": "string"
-                    },
-                    "kind": {
-                      "description": "Edit",
-                      "enum": [
-                        "transition"
-                      ],
-                      "type": "string"
-                    },
-                    "toClipId": {
-                      "description": "Incoming",
-                      "pattern": "\\S",
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "fromClipId",
-                    "toClipId",
-                    "action"
-                  ],
-                  "type": "object"
-                },
-                {
-                  "additionalProperties": false,
-                  "properties": {
-                    "action": {
-                      "description": "Mode",
-                      "enum": [
-                        "add"
-                      ],
-                      "type": "string"
-                    },
-                    "endFrame": {
-                      "description": "End frame",
-                      "minimum": 0,
-                      "type": "integer"
-                    },
-                    "fontFamily": {
-                      "description": "Typeface",
-                      "enum": [
-                        "default",
-                        "songti",
-                        "kaiti",
-                        "yuanti",
-                        "serif-en"
-                      ],
-                      "type": "string"
-                    },
-                    "id": {
-                      "description": "New clip",
-                      "pattern": "\\S",
-                      "type": "string"
-                    },
-                    "kind": {
-                      "description": "Edit",
-                      "enum": [
-                        "text"
-                      ],
-                      "type": "string"
-                    },
-                    "position": {
-                      "$ref": "#/$defs/d0"
-                    },
-                    "scale": {
-                      "description": "Text zoom",
-                      "maximum": 5,
-                      "minimum": 0.2,
-                      "type": "number"
-                    },
-                    "sourceNodeId": {
-                      "description": "Canvas source",
-                      "pattern": "\\S",
-                      "type": "string"
-                    },
-                    "startFrame": {
-                      "description": "First frame",
-                      "minimum": 0,
-                      "type": "integer"
-                    },
-                    "style": {
-                      "description": "Preset",
-                      "enum": [
-                        "caption",
-                        "title"
-                      ],
-                      "type": "string"
-                    },
-                    "text": {
-                      "description": "Display text",
-                      "pattern": "\\S",
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "action",
-                    "id",
-                    "text",
-                    "style",
-                    "startFrame",
-                    "endFrame"
-                  ],
-                  "type": "object"
-                },
-                {
-                  "additionalProperties": false,
-                  "properties": {
-                    "action": {
-                      "description": "Mode",
-                      "enum": [
-                        "edit"
-                      ],
-                      "type": "string"
-                    },
-                    "clipId": {
-                      "description": "Target",
-                      "pattern": "\\S",
-                      "type": "string"
-                    },
-                    "endFrame": {
-                      "description": "End frame",
-                      "minimum": 0,
-                      "type": "integer"
-                    },
-                    "fontFamily": {
-                      "description": "Typeface",
-                      "enum": [
-                        "default",
-                        "songti",
-                        "kaiti",
-                        "yuanti",
-                        "serif-en"
-                      ],
-                      "type": "string"
-                    },
-                    "kind": {
-                      "description": "Edit",
-                      "enum": [
-                        "text"
-                      ],
-                      "type": "string"
-                    },
-                    "position": {
-                      "$ref": "#/$defs/d0"
-                    },
-                    "scale": {
-                      "description": "Text zoom",
-                      "maximum": 5,
-                      "minimum": 0.2,
-                      "type": "number"
-                    },
-                    "startFrame": {
-                      "description": "First frame",
-                      "minimum": 0,
-                      "type": "integer"
-                    },
-                    "style": {
-                      "description": "Preset",
-                      "enum": [
-                        "caption",
-                        "title"
-                      ],
-                      "type": "string"
-                    },
-                    "text": {
-                      "description": "Display text",
-                      "pattern": "\\S",
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "clipId",
-                    "action"
-                  ],
-                  "type": "object"
-                },
-                {
-                  "additionalProperties": false,
-                  "properties": {
-                    "audio": {
-                      "additionalProperties": false,
-                      "description": "Mix patch",
-                      "properties": {
-                        "fadeInFrames": {
-                          "description": "Fade in",
-                          "minimum": 0,
-                          "type": "integer"
-                        },
-                        "fadeOutFrames": {
-                          "description": "Fade out",
-                          "minimum": 0,
-                          "type": "integer"
-                        },
-                        "gainDb": {
-                          "description": "Gain in dB",
-                          "type": "number"
-                        },
-                        "muted": {
-                          "description": "Silence",
-                          "type": "boolean"
-                        }
-                      },
-                      "type": "object"
-                    },
-                    "clipId": {
-                      "description": "Target",
-                      "pattern": "\\S",
-                      "type": "string"
-                    },
-                    "kind": {
-                      "description": "Edit",
-                      "enum": [
-                        "clip-audio"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "clipId",
-                    "audio"
-                  ],
-                  "type": "object"
-                },
-                {
-                  "additionalProperties": false,
-                  "properties": {
-                    "clipId": {
-                      "description": "Target",
-                      "pattern": "\\S",
-                      "type": "string"
-                    },
-                    "framing": {
-                      "additionalProperties": false,
-                      "description": "View patch",
-                      "properties": {
-                        "fit": {
-                          "description": "Contain the whole image or cover the frame.",
-                          "enum": [
-                            "contain",
-                            "cover"
-                          ],
-                          "type": "string"
-                        },
-                        "offsetX": {
-                          "description": "Frame widths right of center.",
-                          "type": "number"
-                        },
-                        "offsetY": {
-                          "description": "Frame heights below center.",
-                          "type": "number"
-                        },
-                        "scale": {
-                          "description": "Zoom relative to fit.",
-                          "maximum": 4,
-                          "minimum": 0.25,
-                          "type": "number"
-                        }
-                      },
-                      "type": "object"
-                    },
-                    "kind": {
-                      "description": "Edit",
-                      "enum": [
-                        "clip-framing"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "clipId",
-                    "framing"
-                  ],
-                  "type": "object"
+                "sourceStartFrame": {
+                  "description": "First source frame; default 0",
+                  "minimum": 0,
+                  "type": "integer"
                 }
-              ]
+              },
+              "required": [
+                "sourceId"
+              ],
+              "type": "object"
+            },
+            "maxItems": 48,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "beforeClipId",
+          "clips"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "aliasBoundInput": {
+        "operation": "apply_edit_plan"
+      },
+      "alsoCovers": null,
+      "contractId": "timeline.write",
+      "description": "Move clips. Pictures: name the clip to land in front of, or \"end\" to go after every clip; the rest closes up. Sound, captions and titles: give startFrame.",
+      "effect": "reversible_local",
+      "effectGroups": null,
+      "examples": [],
+      "execution": {
+        "timeoutMs": 60000
+      },
+      "internalGroup": "timeline",
+      "mcpTransportFields": null,
+      "name": "move_clips",
+      "nextAction": "none",
+      "profileReason": "headlessHost",
+      "profiles": [
+        "internal"
+      ],
+      "promptGuidelines": [
+        "Use integer frames at the timeline fps for all positions and durations."
+      ],
+      "promptSnippet": "Move clips.",
+      "publishedJsonSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "moves": {
+            "description": "In order",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "beforeClipId": {
+                  "description": "\"end\" = last",
+                  "pattern": "\\S",
+                  "type": "string"
+                },
+                "clipId": {
+                  "description": "Target",
+                  "pattern": "\\S",
+                  "type": "string"
+                },
+                "startFrame": {
+                  "description": "Start",
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "clipId"
+              ],
+              "type": "object"
+            },
+            "maxItems": 64,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "moves"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "aliasBoundInput": {
+        "operation": "apply_edit_plan"
+      },
+      "alsoCovers": null,
+      "contractId": "timeline.write",
+      "description": "Remove clips, captions or titles by id. ripple closes the gap; without it the gap stays.",
+      "effect": "reversible_local",
+      "effectGroups": null,
+      "examples": [],
+      "execution": {
+        "timeoutMs": 60000
+      },
+      "internalGroup": "timeline",
+      "mcpTransportFields": null,
+      "name": "remove_clips",
+      "nextAction": "none",
+      "profileReason": "headlessHost",
+      "profiles": [
+        "internal"
+      ],
+      "promptGuidelines": [
+        "Use integer frames at the timeline fps for all positions and durations."
+      ],
+      "promptSnippet": "Remove clips, captions or titles by id.",
+      "publishedJsonSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "clipIds": {
+            "description": "In order",
+            "items": {
+              "description": "Target",
+              "pattern": "\\S",
+              "type": "string"
             },
             "maxItems": 128,
             "minItems": 1,
             "type": "array"
           },
-          "summary": {
-            "description": "maxLength=500.",
-            "pattern": "\\S",
-            "type": "string"
+          "ripple": {
+            "description": "Later shots follow",
+            "type": "boolean"
           }
         },
         "required": [
-          "baseRevision",
-          "summary",
-          "operations"
+          "clipIds"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "aliasBoundInput": {
+        "operation": "apply_edit_plan"
+      },
+      "alsoCovers": null,
+      "contractId": "timeline.write",
+      "description": "Cut clips in two without moving anything. Returns the new ids.",
+      "effect": "reversible_local",
+      "effectGroups": null,
+      "examples": [],
+      "execution": {
+        "timeoutMs": 60000
+      },
+      "internalGroup": "timeline",
+      "mcpTransportFields": null,
+      "name": "split_clips",
+      "nextAction": "none",
+      "profileReason": "headlessHost",
+      "profiles": [
+        "internal"
+      ],
+      "promptGuidelines": [
+        "Use integer frames at the timeline fps for all positions and durations."
+      ],
+      "promptSnippet": "Cut clips in two without moving anything.",
+      "publishedJsonSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "splits": {
+            "description": "In order",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "atFrame": {
+                  "description": "Timeline frame",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "clipId": {
+                  "description": "Clip to cut; repeat the same id for several cuts",
+                  "pattern": "\\S",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "clipId",
+                "atFrame"
+              ],
+              "type": "object"
+            },
+            "maxItems": 64,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "splits"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "aliasBoundInput": {
+        "operation": "apply_edit_plan"
+      },
+      "alsoCovers": null,
+      "contractId": "timeline.write",
+      "description": "Change length, sound or framing of clips; each item has its own values and only the fields you write change. A new length is cut from or given back at the end. For other footage use swap_clip_media.",
+      "effect": "reversible_local",
+      "effectGroups": null,
+      "examples": [
+        {
+          "arguments": {
+            "items": [
+              {
+                "clipId": "c1",
+                "durationFrames": 90,
+                "ripple": true
+              },
+              {
+                "clipId": "c2",
+                "gainDb": -12
+              }
+            ]
+          },
+          "when": "Cut one clip to 3 seconds and turn another down:"
+        }
+      ],
+      "execution": {
+        "timeoutMs": 60000
+      },
+      "internalGroup": "timeline",
+      "mcpTransportFields": null,
+      "name": "set_clip_properties",
+      "nextAction": "none",
+      "profileReason": "headlessHost",
+      "profiles": [
+        "internal"
+      ],
+      "promptGuidelines": [
+        "Use integer frames at the timeline fps for all positions and durations."
+      ],
+      "promptSnippet": "Change length, sound or framing of clips; each item has its own values and only the fields you write change.",
+      "publishedJsonSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "description": "In order",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "clipId": {
+                  "description": "Target",
+                  "pattern": "\\S",
+                  "type": "string"
+                },
+                "durationFrames": {
+                  "description": "New length on the timeline",
+                  "exclusiveMinimum": 0,
+                  "type": "integer"
+                },
+                "fadeInFrames": {
+                  "description": "Fade in",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "fadeOutFrames": {
+                  "description": "Fade out",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "fit": {
+                  "description": "Contain the whole image or cover the frame.",
+                  "enum": [
+                    "contain",
+                    "cover"
+                  ],
+                  "type": "string"
+                },
+                "gainDb": {
+                  "description": "0 = as recorded, lower is quieter",
+                  "type": "number"
+                },
+                "muted": {
+                  "description": "Silence",
+                  "type": "boolean"
+                },
+                "offsetX": {
+                  "description": "Frame widths right of center.",
+                  "type": "number"
+                },
+                "offsetY": {
+                  "description": "Frame heights below center.",
+                  "type": "number"
+                },
+                "ripple": {
+                  "description": "Later shots follow the new end",
+                  "type": "boolean"
+                },
+                "scale": {
+                  "description": "Zoom relative to fit.",
+                  "maximum": 4,
+                  "minimum": 0.25,
+                  "type": "number"
+                },
+                "trimStartFrames": {
+                  "description": "Take this many frames off the start; negative gives them back",
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "clipId"
+              ],
+              "type": "object"
+            },
+            "maxItems": 64,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "aliasBoundInput": {
+        "operation": "apply_edit_plan"
+      },
+      "alsoCovers": null,
+      "contractId": "timeline.write",
+      "description": "Show another shot or asset in a clip, or another part of the same one. Its place, length and framing stay. If the source is too short nothing changes and the answer says by how many frames.",
+      "effect": "reversible_local",
+      "effectGroups": null,
+      "examples": [],
+      "execution": {
+        "timeoutMs": 60000
+      },
+      "internalGroup": "timeline",
+      "mcpTransportFields": null,
+      "name": "swap_clip_media",
+      "nextAction": "none",
+      "profileReason": "headlessHost",
+      "profiles": [
+        "internal"
+      ],
+      "promptGuidelines": [
+        "Use integer frames at the timeline fps for all positions and durations."
+      ],
+      "promptSnippet": "Show another shot or asset in a clip, or another part of the same one.",
+      "publishedJsonSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "clipId": {
+            "description": "Target",
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "sourceId": {
+            "description": "A shot, shot:version or asset id",
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "sourceStartFrame": {
+            "description": "First source frame; default 0",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "clipId"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "aliasBoundInput": {
+        "operation": "apply_edit_plan"
+      },
+      "alsoCovers": null,
+      "contractId": "timeline.write",
+      "description": "Set the transition on cuts between neighbouring clips. cut removes it.",
+      "effect": "reversible_local",
+      "effectGroups": null,
+      "examples": [],
+      "execution": {
+        "timeoutMs": 60000
+      },
+      "internalGroup": "timeline",
+      "mcpTransportFields": null,
+      "name": "set_transitions",
+      "nextAction": "none",
+      "profileReason": "headlessHost",
+      "profiles": [
+        "internal"
+      ],
+      "promptGuidelines": [
+        "Use integer frames at the timeline fps for all positions and durations."
+      ],
+      "promptSnippet": "Set the transition on cuts between neighbouring clips.",
+      "publishedJsonSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "description": "In order",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "durationFrames": {
+                  "description": "Length in frames; leave it out for cut",
+                  "exclusiveMinimum": 0,
+                  "type": "integer"
+                },
+                "fromClipId": {
+                  "description": "Outgoing",
+                  "pattern": "\\S",
+                  "type": "string"
+                },
+                "toClipId": {
+                  "description": "Incoming",
+                  "pattern": "\\S",
+                  "type": "string"
+                },
+                "type": {
+                  "description": "Effect",
+                  "enum": [
+                    "cut",
+                    "dissolve",
+                    "fade",
+                    "match_cut",
+                    "whip_pan"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "fromClipId",
+                "toClipId",
+                "type"
+              ],
+              "type": "object"
+            },
+            "maxItems": 64,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "aliasBoundInput": {
+        "operation": "apply_edit_plan"
+      },
+      "alsoCovers": null,
+      "contractId": "timeline.write",
+      "description": "Add captions or titles. A subtitle is a caption; use title only when a title is asked for.",
+      "effect": "reversible_local",
+      "effectGroups": null,
+      "examples": [],
+      "execution": {
+        "timeoutMs": 60000
+      },
+      "internalGroup": "timeline",
+      "mcpTransportFields": null,
+      "name": "add_texts",
+      "nextAction": "none",
+      "profileReason": "headlessHost",
+      "profiles": [
+        "internal"
+      ],
+      "promptGuidelines": [
+        "Use integer frames at the timeline fps for all positions and durations."
+      ],
+      "promptSnippet": "Add captions or titles. A subtitle is a caption; use title only when a title is asked for.",
+      "publishedJsonSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "texts": {
+            "description": "In order",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "endFrame": {
+                  "description": "Stops before this frame",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "fontFamily": {
+                  "description": "Typeface",
+                  "enum": [
+                    "default",
+                    "songti",
+                    "kaiti",
+                    "yuanti",
+                    "serif-en"
+                  ],
+                  "type": "string"
+                },
+                "scale": {
+                  "description": "Text zoom",
+                  "maximum": 5,
+                  "minimum": 0.2,
+                  "type": "number"
+                },
+                "startFrame": {
+                  "description": "Start",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "style": {
+                  "description": "caption: bottom; title: centered",
+                  "enum": [
+                    "caption",
+                    "title"
+                  ],
+                  "type": "string"
+                },
+                "text": {
+                  "description": "Text",
+                  "pattern": "\\S",
+                  "type": "string"
+                },
+                "x": {
+                  "description": "0-1 of the width",
+                  "maximum": 1,
+                  "minimum": 0,
+                  "type": "number"
+                },
+                "y": {
+                  "description": "0-1 of the height",
+                  "maximum": 1,
+                  "minimum": 0,
+                  "type": "number"
+                }
+              },
+              "required": [
+                "text",
+                "startFrame",
+                "endFrame",
+                "style"
+              ],
+              "type": "object"
+            },
+            "maxItems": 128,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "texts"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "aliasBoundInput": {
+        "operation": "apply_edit_plan"
+      },
+      "alsoCovers": null,
+      "contractId": "timeline.write",
+      "description": "Change wording, time or look of captions and titles; only the fields you write change. Remove them with remove_clips.",
+      "effect": "reversible_local",
+      "effectGroups": null,
+      "examples": [],
+      "execution": {
+        "timeoutMs": 60000
+      },
+      "internalGroup": "timeline",
+      "mcpTransportFields": null,
+      "name": "update_texts",
+      "nextAction": "none",
+      "profileReason": "headlessHost",
+      "profiles": [
+        "internal"
+      ],
+      "promptGuidelines": [
+        "Use integer frames at the timeline fps for all positions and durations."
+      ],
+      "promptSnippet": "Change wording, time or look of captions and titles; only the fields you write change.",
+      "publishedJsonSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "description": "In order",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "clipId": {
+                  "description": "Target",
+                  "pattern": "\\S",
+                  "type": "string"
+                },
+                "endFrame": {
+                  "description": "End",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "fontFamily": {
+                  "description": "Typeface",
+                  "enum": [
+                    "default",
+                    "songti",
+                    "kaiti",
+                    "yuanti",
+                    "serif-en"
+                  ],
+                  "type": "string"
+                },
+                "scale": {
+                  "description": "Text zoom",
+                  "maximum": 5,
+                  "minimum": 0.2,
+                  "type": "number"
+                },
+                "startFrame": {
+                  "description": "Start",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "style": {
+                  "description": "caption: bottom; title: centered",
+                  "enum": [
+                    "caption",
+                    "title"
+                  ],
+                  "type": "string"
+                },
+                "text": {
+                  "description": "Text",
+                  "pattern": "\\S",
+                  "type": "string"
+                },
+                "x": {
+                  "description": "0-1 of the width",
+                  "maximum": 1,
+                  "minimum": 0,
+                  "type": "number"
+                },
+                "y": {
+                  "description": "0-1 of the height",
+                  "maximum": 1,
+                  "minimum": 0,
+                  "type": "number"
+                }
+              },
+              "required": [
+                "clipId"
+              ],
+              "type": "object"
+            },
+            "maxItems": 128,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
         ],
         "type": "object"
       }
@@ -2771,16 +2858,13 @@
       },
       "alsoCovers": null,
       "contractId": "timeline.write",
-      "description": "Undo your reversible change by returned changeId. The user says undo, go back, or that the last change was wrong. It cannot un-spend money or un-export; those are not undoable and check_job or cancel_job are the verbs there. If a later edit touched the same object, undo is rejected with the conflict reason. changeId from any reversible Agent write; expectedRevision is required only for a timeline change and may be omitted for a canvas change. The change lands in the project as a reversible local edit (it applies right away). This local edit grants no new spending permission; use the tool result for any generation status.",
+      "description": "Take back your last change; everything on the timeline from one user request goes together. changeId takes back an earlier canvas change. If the user edited the timeline since, nothing changes and the answer says so.",
       "effect": "reversible_local",
       "effectGroups": null,
       "examples": [
         {
-          "arguments": {
-            "changeId": "timeline:v1:receipt-1",
-            "expectedRevision": "revision-2"
-          },
-          "when": "Revert the last plan:"
+          "arguments": {},
+          "when": "Take back the last change:"
         }
       ],
       "execution": {
@@ -2795,24 +2879,16 @@
         "internal"
       ],
       "promptGuidelines": null,
-      "promptSnippet": "Undo your reversible change by returned changeId.",
+      "promptSnippet": "Take back your last change; everything on the timeline from one user request goes together.",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
           "changeId": {
-            "description": "The changeId returned by the reversible write you are reverting.\nmaxLength=200.",
-            "pattern": "\\S",
-            "type": "string"
-          },
-          "expectedRevision": {
-            "description": "Current timeline revision from read_timeline.\nmaxLength=64.",
+            "description": "The changeId a canvas write returned. Omit for your last change.\nmaxLength=200.",
             "pattern": "\\S",
             "type": "string"
           }
         },
-        "required": [
-          "changeId"
-        ],
         "type": "object"
       }
     },
@@ -3430,7 +3506,7 @@
       },
       "alsoCovers": null,
       "contractId": "model.onboarding.setup",
-      "description": "Register provider and models from a full card. You have read the provider's API documentation. You do not need an API key or a handle first: the card is checked, and registered, without either. It never proves a model can produce anything: the reply keeps that claim in its unverified list until one real generation has run, which is what try_model is for. It does not delete anything; use remove_model_provider for that. declaration is the whole card as JSON text, provider block included; ask nomi_read for the onboarding kit and it returns the exact schema plus worked examples. Submitting is a full overwrite of the models it names, never a patch. vendorKey targets a connection that already exists; otherwise the connection id is derived from the declared base URL, and name is its display name. The change lands in the project as a reversible local edit (it applies right away). This local edit grants no new spending permission; use the tool result for any generation status.",
+      "description": "Register provider and models from a full card. You have read the provider's API documentation. You do not need an API key or a handle first: the card is checked, and registered, without either. It never proves a model can produce anything: the reply keeps that claim in its unverified list until one real generation has run, which is what try_model is for. It does not delete anything; use remove_model_provider for that. declaration is the whole card as JSON text, provider block included; ask nomi_read for the onboarding kit and it returns the exact schema plus worked examples. Submitting is a full overwrite of the models it names, never a patch. vendorKey targets a connection that already exists; otherwise the connection id is derived from the declared base URL, and name is its display name.",
       "effect": "reversible_local",
       "effectGroups": null,
       "examples": [
@@ -3488,7 +3564,7 @@
       },
       "alsoCovers": null,
       "contractId": "model.onboarding.setup",
-      "description": "Save a user-provided key. The user has explicitly given you the key and asked you to put it in, instead of pasting it themselves. Never ask the user for a key they have not offered, never read one out of a file or an environment variable, never print it back and never put it in a message. If the user would rather paste it themselves, use connect_model_provider, which opens Nomi's own page. This call cannot decide where the key is sent: the address comes from the connection, and changing it needs the user on that page. vendorKey is the connection id. apiKey is the key exactly as the provider issued it. The change lands in the project as a reversible local edit (it applies right away). This local edit grants no new spending permission; use the tool result for any generation status.",
+      "description": "Save a user-provided key. The user has explicitly given you the key and asked you to put it in, instead of pasting it themselves. Never ask the user for a key they have not offered, never read one out of a file or an environment variable, never print it back and never put it in a message. If the user would rather paste it themselves, use connect_model_provider, which opens Nomi's own page. This call cannot decide where the key is sent: the address comes from the connection, and changing it needs the user on that page. vendorKey is the connection id. apiKey is the key exactly as the provider issued it.",
       "effect": "reversible_local",
       "effectGroups": null,
       "examples": [
@@ -3542,7 +3618,7 @@
       },
       "alsoCovers": null,
       "contractId": "model.onboarding.setup",
-      "description": "Set picker visibility. The user asks to tidy up the model list, or to bring a hidden model back. Hiding is not deleting and frees nothing: to remove a model or a whole connection use remove_model_provider. To add new models use submit_model_declaration. Use management.vendorKey and management.modelKey from nomi_read target=models. visible=false hides them. The change lands in the project as a reversible local edit (it applies right away). This local edit grants no new spending permission; use the tool result for any generation status.",
+      "description": "Set picker visibility. The user asks to tidy up the model list, or to bring a hidden model back. Hiding is not deleting and frees nothing: to remove a model or a whole connection use remove_model_provider. To add new models use submit_model_declaration. Use management.vendorKey and management.modelKey from nomi_read target=models. visible=false hides them.",
       "effect": "reversible_local",
       "effectGroups": null,
       "examples": [
@@ -3609,7 +3685,7 @@
       },
       "alsoCovers": null,
       "contractId": "model.onboarding.setup",
-      "description": "Cancel pending setup. The user changes their mind before the declaration is accepted. It leaves an already-saved key and an already-connected provider untouched; to delete those use remove_model_provider. To carry on instead, use submit_model_declaration. setupId comes from connect_model_provider. The change lands in the project as a reversible local edit (it applies right away). This local edit grants no new spending permission; use the tool result for any generation status.",
+      "description": "Cancel pending setup. The user changes their mind before the declaration is accepted. It leaves an already-saved key and an already-connected provider untouched; to delete those use remove_model_provider. To carry on instead, use submit_model_declaration. setupId comes from connect_model_provider.",
       "effect": "reversible_local",
       "effectGroups": null,
       "examples": [

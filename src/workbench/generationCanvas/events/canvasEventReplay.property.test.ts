@@ -5,6 +5,7 @@ import fc from 'fast-check'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { useGenerationCanvasStore, __resetGenerationCanvasHistoryForTests } from '../store/generationCanvasStore'
 import { beginCanvasEventSession, setCanvasEventProjectIdProvider, setCanvasEventSinkForTests, type CanvasShadowEvent } from './canvasEventEmitter'
+import { startWriting } from '../runner/textGenerationDocument'
 import { openEventDisk } from '../store/testSupport/canvasEventDisk'
 import { applyCanvasEvent, replayCanvasEvents, type CanvasProjection } from './canvasEventReducer'
 import type { CanvasWriteAction } from './canvasWriteBoundary'
@@ -100,8 +101,15 @@ const DRIVE: Record<CanvasWriteAction, (d: Dice) => unknown> = {
   setNodeProgress: (d) => { const run = store().appendNodeRun(node(d), { status: 'running', startedAt: d.a }); store().setNodeProgress(node(d), { runId: run.id, taskId: `task-${d.b}` }) },
   appendNodeRun: (d) => store().appendNodeRun(node(d), { status: 'queued', startedAt: d.b }),
   trackNodeRun: (d) => { const run = store().appendNodeRun(node(d), { status: 'running', startedAt: d.b }); store().trackNodeRun(node(d), run.id, { status: 'error', error: d.text }) },
-  addNodeResult: (d) => store().addNodeResult(node(d), media(`${d.flag ? 'movie' : 'still'}-${d.b}`, d.flag ? 'video' : 'image'), { width: 640, height: 360 }),
-  landNodeContent: (d) => store().landNodeContent(node(d), doc(d.text)),
+  addNodeResult: (d) => {
+    const target = at(store().nodes, d.a)
+    if (target?.kind === 'text') {
+      const run = store().appendNodeRun(target.id, { status: 'running', writing: startWriting(target) })
+      store().addNodeResult(target.id, { type: 'text', id: run.id, text: d.text, createdAt: 2 }, undefined, run.id)
+    } else {
+      store().addNodeResult(node(d), media(`${d.flag ? 'movie' : 'still'}-${d.b}`, d.flag ? 'video' : 'image'), { width: 640, height: 360 })
+    }
+  },
   holdRunOutcome: (d) => { const id = node(d); store().deleteNode(id); store().holdRunOutcome(id, { kind: 'result', result: media(`late-${d.b}`) }); store().undo() },
 
   undo: (d) => { store().renameGroup(group(d), `${d.text}!`); store().undo() },
@@ -229,6 +237,16 @@ describe('存了盘的都写进了日志：断开重开 = 正常存盘再打开'
       ),
       { numRuns: 200 },
     )
+  })
+
+  it('文字随运行结果一起定稿，重放到旧快照或重放两次都只写一份', async () => {
+    const a = OPENED.nodes.findIndex((candidate) => candidate.id === 'words')
+    const saves = await walk([{ action: 'addNodeResult', dice: { ...DICE, a } }])
+    const tail = disk.readBack(0)
+    const expected = reopened(saves[1].document, [])
+    expect(expected.nodes.find((candidate) => candidate.id === 'words')?.contentJson).toEqual(doc(DICE.text))
+    expect(reopened(saves[0].document, tail)).toEqual(expected)
+    expect(reopened(saves[1].document, tail)).toEqual(expected)
   })
 
   it('打开项目、还没动过手，付费结果先到：重开还在', async () => {

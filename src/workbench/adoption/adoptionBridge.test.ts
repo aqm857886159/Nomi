@@ -1,6 +1,6 @@
 import { createTimelineHistory } from '../history/historyMiddleware'
 import { describe, expect, it, beforeEach } from 'vitest'
-import { createDefaultTimeline, loadTimeline, type KernelTimeline } from '../timeline/kernel/timelineSavedForm'
+import { createDefaultTimeline, loadTimeline, saveTimeline, type KernelTimeline } from '../timeline/kernel/timelineSavedForm'
 import type { TimelineClip, TimelineState } from '../timeline/timelineTypes'
 import { applyAdoption, buildAdoptedTimeline } from './adoptionApply'
 import { adoptGenerationNode } from './adoptGenerationNode'
@@ -129,6 +129,13 @@ describe('P5 E1 adoption bridge', () => {
     expect(() => buildAdoptedTimeline(withVideo(clip('existing', 0)), dropped('new', 12))).toThrow(/重叠/)
   })
 
+  it('镜头自带的字幕编号被占了就换一个号照样放上，不连累整批', () => {
+    const base = loadTimeline({ textClips: [{ id: 't1', text: '第一句', style: 'caption', startFrame: 0, endFrame: 24 }] }).timeline
+    const next = buildAdoptedTimeline(base, { kind: 'place', sequence: [{ clip: clip('a', 0), caption: { id: 't1', sourceNodeId: 'node-a', text: '第二句', style: 'caption' } }], startFrame: 24 })
+    expect(next.textClips.map(({ id, text }) => ({ id, text }))).toEqual([{ id: 't1', text: '第一句' }, { id: 't1-2', text: '第二句' }])
+    expect(videoClips(next)).toHaveLength(1)
+  })
+
   it('replays a landed single artifact at the identical append slot', async () => {
     let live: KernelTimeline = createDefaultTimeline()
     const node = {
@@ -248,6 +255,27 @@ describe('P5 E1 adoption bridge', () => {
     expect(first.status === 'applied' ? first.proposal.placedCount : 0).toBe(2)
     const replay = await adoptStoryboardBatch({ units, readNodes: () => nodes, ports })
     expect(replay).toMatchObject({ status: 'applied', replayed: true })
+  })
+
+  it('50 镜带台词从分镜排好：看不到的轨上占着同样的编号，也没有两个一样，一句不少', async () => {
+    const hidden = ['storyboard-caption-board-7', 'storyboard-caption-board-7-2', 'storyboard-caption-board-50']
+    const opened = loadTimeline({ tracks: [{ id: 'text-2', kind: 'text', clips: hidden.map((id) => ({ id })) }] })
+    let live: KernelTimeline = opened.timeline
+    const shots = Array.from({ length: 50 }, (_, index) => index + 1)
+    const nodes = shots.map((shot) => ({
+      id: `board-${shot}`, kind: 'image', title: `镜头 ${shot}`, status: 'success', shotIndex: shot, position: { x: 0, y: 0 },
+      meta: { dialogue: `第 ${shot} 句` }, result: { id: `shot-${shot}`, type: 'image', url: `data:image/svg+xml,${shot}`, createdAt: shot },
+    })) as never
+    const result = await adoptStoryboardBatch({
+      units: shots.map((shot) => ({ nodeId: `board-${shot}`, shotIndex: shot, role: 'still' as const })), readNodes: () => nodes,
+      ports: { readTimeline: () => live, commitTimeline: (next) => { live = next }, restoreTimeline: (old) => { live = old; return true } },
+    })
+    expect(result).toMatchObject({ status: 'applied', replayed: false })
+    const saved = JSON.parse(JSON.stringify(saveTimeline(live, opened.unread))) as { tracks: { clips: { id: string }[] }[]; textClips: { id: string; text: string }[] }
+    expect(saved.textClips.map((clip) => clip.text)).toEqual(shots.map((shot) => `第 ${shot} 句`))
+    const ids = [...saved.tracks.flatMap((track) => track.clips), ...saved.textClips].map((clip) => clip.id)
+    expect(ids).toHaveLength(50 + 50 + hidden.length)
+    expect(ids.filter((id, at) => ids.indexOf(id) !== at)).toEqual([])
   })
 
   it('emits timeline.adopted only on newly landed clips and skips idempotent replays', async () => {

@@ -5,7 +5,7 @@ export type DurationMultiplierNotice = { afterSeconds: number; multiplier: numbe
 export type VendorPriceRequest = { vendorKey: string; request: TaskRequest };
 /** Preview of a public rate, never a consumable approval or a record of actual billing. */
 export type VendorPriceQuery = {
-  vendorKey: string; modelId: string; kind: "image" | "video" | "audio"; resolution?: string; size?: string; quality?: string;
+  vendorKey: string; modelId: string; kind: "image" | "video" | "audio"; resolution?: string; dynamicRange?: string; size?: string; quality?: string;
   audioTier?: "text" | "reference" | "reference-video" | "separate" | "dubbing";
   durationSec?: number; count: number; referenceCount: number; hasAudio?: boolean; hasVideoInput?: boolean;
   flags?: Readonly<Record<string, boolean>>;

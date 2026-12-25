@@ -20,7 +20,9 @@ import { LANE_RECEIPT_AUTHORITY_NOTE } from '../shared/agentLane/laneReceiptAuth
 import { LANE_DEFERRED_TOOL_CATALOG, LANE_DEFERRED_TOOL_GROUPS } from './laneToolCatalog'
 import { createExtendedLaneTools } from './laneExtendedTools'
 import { LaneDomainFailure, type OpenLaneOptions } from './laneRuntimePort'
-import { verbToTransportCall, type VerbTransportCall } from './laneVerbTransport'
+import type { LaneEditMemory } from './laneEditMemory'
+import { verbToTransportCall, withTimelineHost, type TimelineVerbCall, type VerbTransportCall } from './laneVerbTransport'
+import { TIMELINE_READ_ALIASES } from '../shared/agentCapabilities/timelineRead'
 import { taskReferenceSchema } from '../shared/agentCapabilities/taskReference'
 import { GENERATE_USER_DECISION_KEY, type GenerateUserDecision } from '../shared/agentLane/generateUserDecision'
 import type { GenerationInvocationContext } from '../shared/agentCapabilities/generationInvocationContext'
@@ -51,6 +53,8 @@ function awaitsUserOnSpendCard(result: unknown): boolean {
 
 export interface LaneExtendedDesktopPortsInput {
   binding: ProjectBinding
+  /** 这条对话看到的是哪一版时间轴、动过哪几处：写和撤都从它这里补。 */
+  memory: LaneEditMemory
   /** These adapters must be minted by the committed Surface/main domain owner. */
   timelineRead: PiTimelineReadTransportAdapter
   timelineWrite: PiTimelineWriteTransportAdapter
@@ -145,7 +149,7 @@ function rejectPreparation(code: string): never {
     message: 'The task reference has no verified domain (task_reference_required).',
     nextAction: 'Read the task result or canvas and copy domain and jobId from taskRef. Do not infer a task ID from a node ID.' })
   throw new LaneDomainFailure({ code, message: `Nomi could not prepare this domain action (${code}).`,
-    nextAction: 'Read the current project again and request a new action with its current identifiers and revision.' })
+    nextAction: 'Read the current project again and request a new action with the ids it shows now.' })
 }
 
 function captureGenerationContext(
@@ -193,6 +197,18 @@ export function createLaneExtendedDesktopPorts(input: LaneExtendedDesktopPortsIn
     return translated
   }
 
+  /** 改，按 Agent 看到的那一版（没看过就按现在）；撤，一律按现在：那一步之后有没有别人动过，由撤销历史自己判。 */
+  async function withHost(call: TimelineVerbCall, signal: AbortSignal): Promise<RuntimeToolCall> {
+    const seen = 'operations' in call.args ? input.memory.seen() : undefined
+    return withTimelineHost(call, { revision: seen ?? await currentRevision(call.toolCallId, signal), lastChange: input.memory.lastChange })
+  }
+  const readNow = (toolCallId: string, signal: AbortSignal) => input.timelineRead.tryExecute({ toolCallId, toolName: TIMELINE_READ_ALIASES.read, args: {} }, signal)
+  async function currentRevision(toolCallId: string, signal: AbortSignal): Promise<string> {
+    const now = await readNow(toolCallId, signal)
+    if (!now?.ok) rejectPreparation(now?.code ?? 'capability_unsupported')
+    return (now.result as { revision: string }).revision
+  }
+
   const toolLifecycle: Required<NonNullable<OpenLaneOptions['toolLifecycle']>> = {
     async prepare(wire, signal) {
       const spec = byName.get(wire.toolName)
@@ -210,10 +226,11 @@ export function createLaneExtendedDesktopPorts(input: LaneExtendedDesktopPortsIn
       if (contract.effect === 'read') return
       const models = currentModels()
       const defaults = currentDefaults()
-      const { lane, call: transport } = translate(call, models, defaults)
+      const translated = translate(call, models, defaults)
+      const { lane, call: transport } = translated
       let prepared: Prepared
-      if (lane === 'timeline') {
-        const value = await input.timelineWrite.prepare(transport, signal)
+      if (translated.lane === 'timeline') {
+        const value = await input.timelineWrite.prepare(await withHost(translated.call, signal), signal)
         if (!value) rejectPreparation('capability_unsupported')
         prepared = { kind: 'timeline', value }
       } else if (lane === 'canvas') {
@@ -386,7 +403,16 @@ export function createLaneExtendedDesktopPorts(input: LaneExtendedDesktopPortsIn
     } else {
       if (approved === true) return failure('capability_authority_invalid')
       switch (prepared.kind) {
-        case 'timeline': result = await input.timelineWrite.execute(prepared.value, approved, signal); break
+        case 'timeline':
+          input.memory.startTurn(approved.turnId)
+          result = await input.timelineWrite.execute(prepared.value, approved, signal)
+          if (!result.ok) input.memory.refused(result, prepared.value.invocation.input)
+          // 他中途动过：没落，把现在的时间轴一起交回去。读不到就照原样拒，也不算看过。
+          if (!result.ok && result.code === 'stale_revision') {
+            const now = await readNow(call.toolCallId, signal)
+            if (now?.ok) result = { ok: false, code: 'timeline_edited_since_seen', now: input.memory.show(now.result) }
+          }
+          break
         case 'canvas': result = await input.canvasWrite.execute(prepared.value, approved, signal); break
         case 'export': result = await input.phase4.executeWrite(prepared.value, approved, signal); break
         case 'skill': result = await input.skillWrite.execute(prepared.value, approved, signal); break

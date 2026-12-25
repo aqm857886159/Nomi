@@ -14,6 +14,7 @@ import { runStopReason } from '../shared/productionRunStop'
 import { shotLandingFacts, shotStopFacts } from './shotLandingAdmission'
 import { createArtifactProjection, type ArtifactProjection } from './artifactProjection'
 import { metadataProjection } from './productionRunArtifactHelpers'
+import { nodesOnTimeline } from './nodesOnTimeline'
 import type { ProductionRun, RunEvent } from './productionRunTypes'
 import {
   knownRunBudget,
@@ -92,11 +93,13 @@ export type MaterializeStoryboardResult = ProductionRunProjection & {
 export function safeRunProjection(
   run: ProductionRun,
   readCanvasRun?: (canvasRunId: string) => ProductionRun | null | undefined,
+  readNodesOnTimeline?: (projectId: string) => ReadonlySet<string>,
 ): Omit<ProductionRunProjection, 'artifacts' | 'openInNomi'> {
   const batchProgress = projectHandedOverBatchProgress({
     plan: run.generationPlan,
     currency: run.budget.currency,
     readCanvasRun,
+    nodesOnTimeline: readNodesOnTimeline && (() => readNodesOnTimeline(run.projectId)),
   })
   const activeBatch = batchProgress && batchProgress.state !== 'awaiting_user' && batchProgress.state !== 'not_started'
     ? batchProgress
@@ -187,7 +190,7 @@ export function runProjection(
         try { return readRun(run.projectId, canvasRunId) } catch { return null }
       }
     : undefined
-  const safeRun = safeRunProjection(run, readCanvasRun)
+  const safeRun = safeRunProjection(run, readCanvasRun, nodesOnTimeline)
   const artifactSources: Array<{ ownerRun: ProductionRun; artifact: ProductionRun['artifacts'][number] }> =
     run.artifacts.length > 0 || !safeRun.batchProgress || !readCanvasRun
       ? run.artifacts.map((artifact) => ({ ownerRun: run, artifact }))

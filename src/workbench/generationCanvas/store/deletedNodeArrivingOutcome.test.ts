@@ -85,12 +85,9 @@ const ARRIVALS: readonly Arrival[] = [
   {
     name: 'text finalisation',
     nodeId: TEXT,
-    start: async () => { await deliverRunOutcome(TARGET, TEXT, { kind: 'run-started', run: { id: 'run-t', status: 'running', startedAt: 10, updatedAt: 10 } }) },
-    // 真实流程：generateText 先落定稿，runGenerationNode 再投递文本结果收尾（状态收成 success）。
-    arrive: async () => {
-      await deliverRunOutcome(TARGET, TEXT, { kind: 'content', contentJson: DOC, runId: 'run-t' })
-      return deliverRunOutcome(TARGET, TEXT, { kind: 'result', result: { id: 'r-text', type: 'text', text: 'paid text', createdAt: 3 }, runId: 'run-t' })
-    },
+    start: async () => { await deliverRunOutcome(TARGET, TEXT, { kind: 'run-started', run: { id: 'run-t', status: 'running', startedAt: 10, updatedAt: 10, writing: { text: '', into: 'end', before: '' } } }) },
+    // 正文和结果是同一笔。
+    arrive: () => deliverRunOutcome(TARGET, TEXT, { kind: 'result', result: { id: 'r-text', type: 'text', text: 'paid text', createdAt: 3 }, runId: 'run-t' }),
     assertLanded: (landed) => {
       expect(landed?.contentJson).toEqual(DOC)
       expect(landed?.status).toBe('success')

@@ -13,6 +13,7 @@ beforeEach(() => {
 });
 import { IntegrationSessionService } from "./integrationSession";
 import { createRuntimeIntegrationSessionService } from "./integrationSession";
+import { enqueueIntegrationHandoff, listIntegrationHandoffs, retireIntegrationHandoffs } from "./handoffQueue";
 
 describe("IntegrationSessionService", () => {
   async function proposeHttp(service: IntegrationSessionService, sessionId: string, revision: number, owner: "codex" | "claude", modelKey = "text-1", kind = "text") {
@@ -296,6 +297,29 @@ describe("IntegrationSessionService", () => {
     );
     const payload = JSON.stringify(enqueueHandoff.mock.calls[0]?.[0]);
     expect(payload).not.toContain("api.example/v1");
+  });
+
+  it("retires only the cancelled session's credential requests after persisting cancellation", () => {
+    const { filePath } = make();
+    const service = new IntegrationSessionService({
+      filePath,
+      enqueueHandoff: enqueueIntegrationHandoff,
+      retireHandoff: (sessionId, target) => {
+        expect(new IntegrationSessionService({ filePath }).get(sessionId).stage).toBe("cancelled");
+        return retireIntegrationHandoffs(sessionId, target);
+      },
+    });
+    const input = { kind: "http-api-provider", name: "Relay", baseUrl: "https://api.example" } as const;
+    const first = service.begin(input, "codex");
+    const opened = service.openCredentials(first.id, first.revision, "codex");
+    const again = service.openCredentials(first.id, opened.revision, "codex");
+    const other = service.begin(input, "claude");
+    service.openCredentials(other.id, other.revision, "claude");
+    const queued = () => listIntegrationHandoffs().map(entry => entry.sessionId);
+    expect(() => service.cancel(first.id, opened.revision, "codex")).toThrow(/behind the session/);
+    expect(queued()).toEqual([first.id, first.id, other.id]);
+    expect(service.cancel(first.id, again.revision, "codex").stage).toBe("cancelled");
+    expect(queued()).toEqual([other.id]);
   });
 
   it("retires the queued credential handoff once the key lands through the MCP loopback page", () => {

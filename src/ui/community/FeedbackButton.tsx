@@ -1,5 +1,6 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
+import { WorkbenchButton } from '../../design/actions'
 import type { FeedbackOpenRequest } from './feedbackTypes'
 
 // 四个失败面上那**同一颗**「反馈」钮。
@@ -24,16 +25,17 @@ export function FeedbackButton({
 }): JSX.Element {
   const { t } = useTranslation()
   return (
-    <button
-      type="button"
+    <WorkbenchButton
+      variant="text"
+      size="sm"
+      className={className ?? 'shrink-0'}
       data-feedback-open
       onClick={(event) => {
         event.stopPropagation()
         openFeedbackFor(request)
       }}
-      className={className ?? 'shrink-0 whitespace-nowrap border-0 bg-transparent px-0 text-caption text-nomi-ink-40 hover:text-nomi-ink'}
     >
       {t('generationCommon.error.feedback')}
-    </button>
+    </WorkbenchButton>
   )
 }

@@ -24,7 +24,7 @@ export async function runGenerationNodesByPlan(
 ): Promise<RunGenerationNodesBatchResult> {
   const successes: RunGenerationNodesBatchResult['successes'] = []
   const failures: RunGenerationNodesBatchResult['failures'] = []
-  const skipped: string[] = []
+  const skipped: RunGenerationNodesBatchResult['skipped'] = []
   // Register all waves and blocked nodes together so queued work remains visible in the task center.
   const batchId = useGenerationQueueStore
     .getState()
@@ -66,10 +66,10 @@ export async function runGenerationNodesByPlan(
     }
 
     const plannedIds = new Set(plan.waves.flat())
-    const internalDeps = new Map<string, string[]>()
+    const internalDeps = new Map<string, GenerationScopePlan['edgesUsed']>()
     for (const edge of plan.edgesUsed) {
       if (!plannedIds.has(edge.source) || !plannedIds.has(edge.target)) continue
-      internalDeps.set(edge.target, [...(internalDeps.get(edge.target) ?? []), edge.source])
+      internalDeps.set(edge.target, [...(internalDeps.get(edge.target) ?? []), edge])
     }
 
     const failedIds = new Set(plan.blocked.map((blocked) => blocked.nodeId))
@@ -77,8 +77,14 @@ export async function runGenerationNodesByPlan(
       // 上游本批失败 → 下游显式失败(不裸跑、不死等),其余照常并行。
       const runnable: string[] = []
       for (const nodeId of wave) {
-        if ((internalDeps.get(nodeId) ?? []).some(dep => skipped.includes(dep))) { await waitNode(nodeId); continue }
-        const failedDep = (internalDeps.get(nodeId) ?? []).find((dep) => failedIds.has(dep))
+        const deps = internalDeps.get(nodeId) ?? []
+        // 上游没做出来；或者要接进提示词的那段字没写成（写失败也算）：不拿旧的字去花钱，这一个不发，算没生成。
+        if (deps.some(({ source, gives }) => skipped.some(entry => entry.nodeId === source) || (gives === 'words' && failedIds.has(source)))) {
+          skipped.push({ nodeId, because: 'upstream' })
+          await waitNode(nodeId)
+          continue
+        }
+        const failedDep = deps.find(({ source }) => failedIds.has(source))?.source
         if (failedDep) {
           failedIds.add(nodeId)
           const depTitle =

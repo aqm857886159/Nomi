@@ -30,8 +30,14 @@ const ACCEPTED_BY_LANE: Record<VerbTransportCall["lane"], (method: string) => bo
 /** 一份能过每个动词 schema 的最小参数：翻译只改形状不改语义，所以这里只要字段齐。 */
 const SAMPLE_FIELDS: Record<string, unknown> = {
   domain: "generation", shots: [{ prompt: "海上日出" }], operationId: "op-1", jobId: "op-1", name: "ugc-ad", nodeIds: ["node-1"],
-  baseRevision: "revision-1", summary: "move", operations: [{ kind: "move", clipId: "clip-1", startFrame: 0 }], changeId: "timeline:v1:undo-1", expectedRevision: "revision-1",
+  changeId: "timeline:v1:undo-1", expectedRevision: "revision-1",
   dirName: "talking-head", skillMarkdown: "---\nname: x\n---\nbody", provider: "DeepSeek", query: "rain",
+  clips: [{ sourceId: "node-1" }], beforeClipId: "clip-1", moves: [{ clipId: "clip-1", startFrame: 0 }], clipIds: ["clip-1"],
+  splits: [{ clipId: "clip-1", atFrame: 1 }], clipId: "clip-1", sourceId: "node-1", texts: [{ text: "x", startFrame: 0, endFrame: 9, style: "caption" }],
+};
+/** `items` 是几个动词共用的字段名，里面装的各不相同。 */
+const SAMPLE_ITEMS: Record<string, unknown> = {
+  set_clip_properties: { clipId: "clip-1", gainDb: -6 }, set_transitions: { fromClipId: "clip-1", toClipId: "clip-2", type: "cut" }, update_texts: { clipId: "clip-1", text: "x" },
 };
 
 /**
@@ -44,7 +50,7 @@ const SAMPLE_FIELDS: Record<string, unknown> = {
 function sampleArgsFor(verb: string): Record<string, unknown> {
   const spec = modelFacingToolSpecs("internal").find((item) => item.name === verb);
   const keys = spec ? objectFieldKeys(spec.schema, `verb ${verb}`) : [];
-  return Object.fromEntries(Object.entries(SAMPLE_FIELDS).filter(([key]) => keys.includes(key)));
+  return Object.fromEntries(Object.entries({ ...SAMPLE_FIELDS, items: [SAMPLE_ITEMS[verb]] }).filter(([key]) => keys.includes(key)));
 }
 
 /**

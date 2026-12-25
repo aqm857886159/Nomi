@@ -23,13 +23,14 @@ import type { PreparedExportWrite } from '../capabilityCore/phase4SurfaceTranspo
 import type { PreparedSkillWrite } from '../capabilityCore/skillWriteTransportAdapters'
 import type { RuntimeToolCall } from '../shared/agentCapabilities/transportContracts'
 import type { ProjectAgentProposalReceiptView } from '../shared/projectAgentProposalReceipt'
+import { createLaneEditMemory } from './laneEditMemory'
 import { createLaneApprovalGate } from './laneApprovalGate'
 import { holdsTurnGeneration } from './turnGenerationHold'
 
 const binding = { projectId: 'project-1', immutableProjectUuid: '00000000-0000-4000-8000-000000000001', projectGeneration: 1 }
 const signal = new AbortController().signal
-const plan = { baseRevision: 'revision-1', summary: 'Move clip', operations: [{ kind: 'move', clipId: 'clip-1', startFrame: 0 }] }
-const call = (toolName: string, args: unknown = plan): RuntimeToolCall => ({ toolName, args, toolCallId: 'call-1' })
+const moved = { moves: [{ clipId: 'clip-1', startFrame: 0 }] }
+const call = (toolName: string, args: unknown = moved): RuntimeToolCall => ({ toolName, args, toolCallId: 'call-1' })
 
 /** 「这一次出价关了没有」的替身：测试手动把卡关掉（生产里是 Run 账本写下的那一笔，见 `laneDesktopSpend.watchSpendCardClose`）。 */
 function fakeSpendCard() {
@@ -49,8 +50,8 @@ function setup() {
   let receipt: ProjectAgentProposalReceiptView | null = null
   const prepared = (value: RuntimeToolCall) => ({ call: value, invocation: { actionHash: 'action-hash' } })
   const input: LaneExtendedDesktopPortsInput = {
-    binding,
-    timelineRead: { tryExecute: vi.fn(async () => ({ ok: true as const, result: { operation: 'propose_edit_plan' } })), dispose: vi.fn() },
+    binding, memory: createLaneEditMemory(),
+    timelineRead: { tryExecute: vi.fn(async () => ({ ok: true as const, result: { operation: 'read_timeline', revision: 'revision-1' } })), dispose: vi.fn() },
     timelineWrite: { prepare: vi.fn(async value => prepared(value) as unknown as PreparedTimelineWrite),
       execute: vi.fn(async () => { order.push('execute'); return { ok: true as const, result: { applied: true } } }), dispose: vi.fn() },
     canvasWrite: { prepare: vi.fn(async value => prepared(value) as unknown as PreparedCanvasWrite),
@@ -236,8 +237,8 @@ describe('deferred desktop domain authority', () => {
     // （真实轨迹里以 `[` 开头的那几条）。2026-11-07 起端口不再自己包一层：契约 parse 的 ZodError 原样抛出，
     // 由 lane 宿主 `before_tool` 里的入参边界（`laneToolInputBoundary.prepare`）换成和 pi 形状校验
     // 同一份正文、记进同一个熔断。断言的是**模型真正读到的那份**：码 + 字段路径 + 该填什么。
-    const text = await createLaneToolInputBoundary({ failures: createLaneRepeatedFailureTracker(), specs: [],
-      turn: { isOver: () => false, end: () => undefined } })
+    const text = await createLaneToolInputBoundary({ specs: [],
+      turn: { batch: createLaneRepeatedFailureTracker().forMessage(['cancel_job']), isOver: () => false, end: () => undefined } })
       .prepare('cancel_job', value.args, () => f.prepareAndApprove(value))
     expect(text).toMatch(/^Validation failed for tool "cancel_job" \(tool_arguments_invalid\)/)
     expect(text).toMatch(/^ {2}- domain: required, but missing/m)
@@ -247,14 +248,14 @@ describe('deferred desktop domain authority', () => {
     expect(generation.tryExecute).not.toHaveBeenCalled()
   })
   it('never executes an unprepared or unapproved timeline write', async () => {
-    const f = setup(), value = call('edit_timeline')
+    const f = setup(), value = call('move_clips')
     expect(await f.execute(value)).toMatchObject({ ok: false, failure: { code: 'capability_authority_invalid' } })
     await f.assembly.toolLifecycle.prepare(value, signal)
     expect(await f.execute(value)).toMatchObject({ ok: false })
     expect(f.input.timelineWrite.execute).not.toHaveBeenCalled()
   })
   it('persists the prepared hash before execution and consumes authority once', async () => {
-    const f = setup(), value = call('edit_timeline')
+    const f = setup(), value = call('move_clips')
     await f.prepareAndApprove(value)
     expect(await f.execute(value)).toMatchObject({ ok: true })
     expect(f.order).toEqual(['record', 'execute'])
@@ -263,16 +264,16 @@ describe('deferred desktop domain authority', () => {
     expect(f.input.timelineWrite.execute).toHaveBeenCalledTimes(1)
   })
   it('does not execute when authority persistence fails', async () => {
-    const f = setup(), value = call('edit_timeline')
+    const f = setup(), value = call('move_clips')
     await f.assembly.toolLifecycle.prepare(value, signal)
     await expect(f.assembly.toolLifecycle.approved(value, async () => { throw new Error('disk unavailable') })).rejects.toThrow('disk unavailable')
     expect(await f.execute(value)).toMatchObject({ ok: false })
     expect(f.input.timelineWrite.execute).not.toHaveBeenCalled()
   })
   it('rejects changed parameters under an approved tool call identity', async () => {
-    const f = setup(), value = call('edit_timeline')
+    const f = setup(), value = call('move_clips')
     await f.prepareAndApprove(value)
-    expect(await f.execute({ ...value, args: { ...plan, baseRevision: 'other' } })).toMatchObject({ ok: false })
+    expect(await f.execute({ ...value, args: { moves: [{ clipId: 'clip-1', startFrame: 9 }] } })).toMatchObject({ ok: false })
     expect(f.input.timelineWrite.execute).not.toHaveBeenCalled()
   })
   it.each(['export_video', 'delete_from_canvas'])('requires the correlated committed G5 receipt for %s', async name => {
@@ -307,7 +308,7 @@ describe('deferred desktop domain authority', () => {
     expect(adapter.tryExecute).toHaveBeenCalledTimes(1)
   })
   it('settlement cancels an authority whose journal write is still in flight', async () => {
-    const f = setup(), value = call('edit_timeline')
+    const f = setup(), value = call('move_clips')
     await f.assembly.toolLifecycle.prepare(value, signal)
     let release!: () => void
     const persisted = new Promise<void>(resolve => { release = resolve })

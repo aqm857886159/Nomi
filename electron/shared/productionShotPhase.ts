@@ -12,7 +12,7 @@
 // 同一个输入，两端的判定逐字相同，不会一个说在生成、一个说已停。
 //
 // 真相源 = Run 的 jobs[] + status（纯派生，无第二份状态）。
-import { OUTPUT_RETRIEVAL_FAILED, type ProductionJob, type ProductionJobStatus, type ProductionRun, type ProductionRunStopReason } from "../productionRun/productionRunTypes";
+import { OUTPUT_RETRIEVAL_FAILED, type ProductionArtifact, type ProductionJob, type ProductionJobStatus, type ProductionRun, type ProductionRunStopReason } from "../productionRun/productionRunTypes";
 import { runStopReason } from "./productionRunStop";
 import { tagNomiError } from "./nomiErrorCodes";
 export { productionShotIdForNode } from "./productionShotJobs";
@@ -157,6 +157,14 @@ const PRODUCTION_RUN_RECORD_PREFIX = "production-";
 /** 制作投影写进画布节点的那条运行记录的身份：这一镜那次任务（同一任务反复投影幂等，返工 = 新任务 = 新记录）。 */
 export function productionRunRecordId(jobId: string): string {
   return `${PRODUCTION_RUN_RECORD_PREFIX}${jobId}`;
+}
+
+/** 一笔作业落成的每一份图 / 视频，配上它在画布上的结果编号：编号由运行记录号派生，按落账顺序第 k 份加 `-k`。 */
+export function productionJobResults<A extends Pick<ProductionArtifact, "jobId" | "kind" | "status">>(artifacts: readonly A[], jobId: string): { id: string; artifact: A }[] {
+  const recordId = productionRunRecordId(jobId);
+  return artifacts
+    .filter((candidate) => candidate.jobId === jobId && (candidate.kind === "image" || candidate.kind === "video") && (candidate.status === "ready" || candidate.status === "adopted"))
+    .map((artifact, index) => ({ id: index === 0 ? recordId : `${recordId}-${index + 1}`, artifact }));
 }
 
 /**

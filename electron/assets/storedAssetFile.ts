@@ -4,10 +4,13 @@
 // 2026-11-07 从 projectAssetStore 按职责拆出（文件体积冻结线，配音落盘修复那一轮）。
 import fs from "node:fs";
 import path from "node:path";
+import type { JsonRecord } from "../jsonUtils";
 import { projectDirById, sanitizeName, SANITIZED_NAME_MAX_LENGTH } from "../projects/repository";
 import { ensureDir } from "../runtimePaths";
+import { readAssetHeader } from "./assetBytes";
 import { canonicalAssetFileName, contentTypeFromPath, type AssetBucket } from "./assetPaths";
-import type { AssetWriteContext } from "./assetWriteContext";
+import { readAssetSidecarMeta } from "./assetSidecar";
+import { captureAssetWriteContext, type AssetWriteContext } from "./assetWriteContext";
 import { contentTypeFromMagicBytes, resolveContentType } from "./mediaTypes";
 
 /** 已落盘文件的内容类型：先按扩展名，认不出再嗅文件头。列表与补封面共用这一份判定。 */
@@ -23,6 +26,47 @@ export function contentTypeFromStoredFile(absolutePath: string): string {
   } catch {
     return extensionType;
   }
+}
+
+export type ProjectAssetSource = { absolutePath: string; fileName: string; contentType: string; meta: JsonRecord };
+export type ProjectAssetCopy = { sourceProjectId: string; targetProjectId: string; relativePath: string };
+
+/** The requested path and a playback sidecar's originalRelativePath are equally untrusted. */
+export async function resolveProjectAssetSources(input: ProjectAssetCopy) {
+  const sourceProjectId = String(input.sourceProjectId || "").trim();
+  const targetProjectId = String(input.targetProjectId || "").trim();
+  const relativePath = String(input.relativePath || "").trim();
+  if (!sourceProjectId || !targetProjectId || !relativePath) throw new Error("sourceProjectId, targetProjectId and relativePath are required");
+  const sourceRoot = projectDirById(sourceProjectId);
+  if (!sourceRoot) throw new Error("Source project not found");
+  if (!projectDirById(targetProjectId)) throw new Error("Target project not found");
+  const context = await captureAssetWriteContext(targetProjectId);
+  const realRoot = await fs.promises.realpath(sourceRoot);
+  async function resolveSource(relative: string) {
+    const name = relative.replace(/\\/g, "/");
+    if (path.isAbsolute(name) || name.split("/").includes("..")) throw new Error("asset relativePath is unsafe");
+    const resolved = path.resolve(realRoot, name);
+    if (!resolved.startsWith(`${realRoot}${path.sep}`)) throw new Error("asset path escapes source project");
+    const absolutePath = await fs.promises.realpath(resolved);
+    if (!absolutePath.startsWith(`${realRoot}${path.sep}`)) throw new Error("asset path escapes source project");
+    if (!(await fs.promises.stat(absolutePath)).isFile()) throw new Error("source asset is not a file");
+    return { absolutePath, fileName: path.basename(name), meta: readAssetSidecarMeta(absolutePath) };
+  }
+
+  const asset = await resolveSource(relativePath);
+  const { originalRelativePath } = asset.meta;
+  if (sourceProjectId === targetProjectId || typeof originalRelativePath !== "string" || !originalRelativePath) {
+    return { context, asset: { ...asset, contentType: contentTypeFromStoredFile(asset.absolutePath) } };
+  }
+  // ensurePlayableAsset also repairs workspace files outside assets/. Check the video itself.
+  const original = await resolveSource(originalRelativePath);
+  if (original.absolutePath === asset.absolutePath || original.meta.originalRelativePath) throw new Error("Invalid playback original");
+  async function video(source: typeof asset): Promise<ProjectAssetSource> {
+    const contentType = resolveContentType(source.absolutePath, await readAssetHeader(source.absolutePath));
+    if (!contentType.startsWith("video/")) throw new Error("Invalid playback original");
+    return { ...source, contentType, fileName: canonicalAssetFileName(source.fileName, contentType) };
+  }
+  return { context, asset: await video(asset), original: await video(original) };
 }
 
 /**

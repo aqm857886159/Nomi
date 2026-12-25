@@ -3,11 +3,11 @@ import { LANE_CODING_TOOL_NAMES } from '../electron/agentLane/laneCodingTools.mt
 import { LANE_TOOL_REQUEST_TOOL_NAME } from '../electron/agentLane/laneToolGroups.mts'
 import { plannedEdgeSchema } from '../electron/shared/agentCapabilities/canvasWrite'
 import { mcpToolNames } from '../electron/shared/agentCapabilities/registry'
-import { timelineOperationSchema } from '../electron/shared/agentCapabilities/timelineRead'
+import { timelineEditPlanModelSchema, timelineOperationSchema } from '../electron/shared/agentCapabilities/timelineRead'
 import { TIMELINE_WRITE_ALIASES } from '../electron/shared/agentCapabilities/timelineWrite'
 import { draftShotSchema } from '../electron/shared/agentCapabilities/verbs/writeVerbs'
 import { faceByTool } from './skill-tool-binding-faces'
-import { allKeyNames, declaredToolsOf } from './skill-tool-binding-lib.mjs'
+import { allKeyNames, declaredToolsOf, faceTreeOf } from './skill-tool-binding-lib.mjs'
 
 // faceByTool 由 VERB_DECLARATIONS 装配。外部技能还会引用 MCP 别名，读子技能用 pi 的 read。
 const tools = new Set([...faceByTool.keys(), ...mcpToolNames(), ...LANE_CODING_TOOL_NAMES, LANE_TOOL_REQUEST_TOOL_NAME])
@@ -24,13 +24,14 @@ const values = new Set<string>([
   'start_video', 'draft_enhance', 'draft_cache', 'generate_audio',
 ])
 
-const timelineFields = allKeyNames(faceByTool.get('edit_timeline'))
-const timeline = /\b(?:edit_timeline|nomi_timeline_edit)\b/
+// 应用内的小工具没有 kind，只核名字；一次写几种操作的只剩外部这一个。
+const timelineFields = allKeyNames(faceTreeOf(timelineEditPlanModelSchema))
+const timeline = /\bnomi_timeline_edit\b/
 const warning = /不(?:要|能|支持|可|允许|存在)|无法|禁止|\b(?:cannot|can't|do not|does not|doesn't|not supported|unsupported|never)\b/i
 const assignment = /\b(kind|op|operation)\b["'`]?\s*[:=：]\s*["'`]?([\w-]+)/g
-const shorthand = /\bedit_timeline(?:\.|\(\s*["']?)([\w-]+)(?=["']?\s*(?:\)|`|\())/g
+const shorthand = /\bnomi_timeline_edit(?:\.|\(\s*["']?)([\w-]+)(?=["']?\s*(?:\)|`|\())/g
 
-type Finding = { line: number, kind: 'verb' | 'edit_timeline', name: string, text: string }
+type Finding = { line: number, kind: 'verb' | 'operation', name: string, text: string }
 
 export function findInvalidSkillReferences(source: string, declared: string[] = declaredToolsOf(source)): Finding[] {
   const lines = source.split('\n')
@@ -59,11 +60,11 @@ export function findInvalidSkillReferences(source: string, declared: string[] = 
       // 显式 kind/op 包括内联调用和跨行 JSON。operation 是传输层方法，不能拿它充当 kind。
       if (timelineExample && !negative) {
         for (const match of clause.matchAll(shorthand)) {
-          if (!kinds.has(match[1]!)) report('edit_timeline', match[1]!)
+          if (!kinds.has(match[1]!)) report('operation', match[1]!)
         }
         for (const match of clause.matchAll(assignment)) {
           const name = match[2]!
-          if (!(match[1] === 'operation' ? methods : kinds).has(name)) report('edit_timeline', name)
+          if (!(match[1] === 'operation' ? methods : kinds).has(name)) report('operation', name)
         }
       }
 
@@ -85,7 +86,7 @@ export function findInvalidSkillReferences(source: string, declared: string[] = 
           if (timeline.test(before) && !call && (namedOperation || !tools.has(name))) {
             if (negative || kinds.has(name)) continue
             if (!namedOperation && (timelineFields.has(name) || methods.has(name))) continue
-            report('edit_timeline', name)
+            report('operation', name)
           } else if (!tools.has(name) && (call || ((singleVerb || name.includes('_')) && !values.has(name)))) {
             report('verb', name)
           }
