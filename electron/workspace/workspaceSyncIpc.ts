@@ -27,6 +27,12 @@ async function inspectProjectSync(
   const inspection = await inspect(rootPath, id, baseline ?? undefined);
   if (inspection.observedRevision !== null && inspection.contentHash) {
     const current = { rootPath, revision: inspection.observedRevision, contentHash: inspection.contentHash };
+    // 取登记与读正本之间，本机可能刚好保存或完成首次登记。只用最新的本机凭据复查一次。
+    if (!adopt && (baseline === null || inspection.status === "external-change")) {
+      const latest = readWorkspaceSyncBaseline(settingsRoot, id, rootPath);
+      if (latest && (!baseline || latest.contentHash !== baseline.contentHash
+        || latest.pending?.contentHash !== baseline.pending?.contentHash)) return inspect(rootPath, id, latest);
+    }
     if (baseline === null || adopt) {
       writeWorkspaceSyncBaseline(settingsRoot, id, current);
       return inspect(rootPath, id, undefined);

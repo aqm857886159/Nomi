@@ -71,6 +71,89 @@ describe("library after manifest replacement but before local sync acknowledgeme
     expect(fs.readFileSync(f.manifest)).toEqual(saved);
   });
 
+  it.each([false, true])("accepts a second local save after a missed acknowledgement without reopening (view only: %s)", async viewportsOnly => {
+    const f = setup();
+    const payload = viewportsOnly ? { categoryViewports: { cast: { zoom: 0.5, offset: { x: 1, y: 2 } } } } : { cut: 1 };
+    await f.interrupt({ viewportsOnly, payload });
+    const first = f.read();
+    await saveWorkspaceProject(f.id, { payload: { cut: 2 } }, f.deps);
+    const final = f.read();
+    expect(final.revision).toBe(first.revision + 1);
+    expect(final.payload).toMatchObject({ cut: 2 });
+    const beforeInspection = readWorkspaceSyncBaseline(f.deps.settingsRoot, f.id, f.root);
+    expect(beforeInspection).not.toHaveProperty("pending");
+    const inspection = await f.inspect();
+    expect(inspection.status).toBe("ready");
+    expect(beforeInspection).toMatchObject({ revision: final.revision, contentHash: inspection.contentHash });
+  });
+
+  it("can recover the later write after two interrupted acknowledgements without inspecting in between", async () => {
+    const f = setup();
+    await f.interrupt({ payload: { cut: 1 } });
+    const previous = f.read();
+    await f.interrupt({ payload: { cut: 2 } });
+    expect((await f.inspect()).status).toBe("ready");
+    expect(f.read().payload).toMatchObject({ cut: 2 });
+    await f.replace(previous);
+    expect((await f.inspect()).status).toBe("external-change");
+  });
+
+  it("refreshes an old baseline if a local save finishes before inspection reads the project", async () => {
+    const f = setup();
+    let calls = 0;
+    const result = await inspectProjectsSyncBatch(f.deps.settingsRoot, [f.id], {
+      rootPathOf: () => f.root,
+      inspect: async (...args) => {
+        if (++calls === 1) await saveWorkspaceProject(f.id, { payload: { cut: 1 } }, f.deps);
+        return inspectWorkspaceSync(...args);
+      },
+    });
+    expect(result[f.id]).toMatchObject({ status: "ready", observedRevision: 1 });
+    expect(calls).toBeLessThanOrEqual(2);
+  });
+
+  it("keeps the newest registration if an initial inspection comes back late", async () => {
+    const f = setup();
+    const other = path.join(f.base, "other");
+    let calls = 0;
+    const result = await inspectProjectsSyncBatch(other, [f.id], {
+      rootPathOf: () => f.root,
+      inspect: async (...args) => {
+        const info = await inspectWorkspaceSync(...args);
+        if (++calls === 1) {
+          await saveWorkspaceProject(f.id, { payload: { cut: 1 } }, f.deps);
+          await f.inspect(other);
+        }
+        return info;
+      },
+    });
+    expect(result[f.id]).toMatchObject({ status: "ready", observedRevision: 1 });
+    expect(readWorkspaceSyncBaseline(other, f.id, f.root)).toMatchObject({ revision: 1, contentHash: result[f.id]?.contentHash });
+  });
+
+  it("rejects a stored pending revision that does not match the locked manifest", async () => {
+    const f = setup();
+    await f.interrupt({ payload: { cut: 1 } });
+    const store = JSON.parse(fs.readFileSync(f.baseline, "utf8"));
+    store.projects[f.id].pending.revision = 0;
+    fs.writeFileSync(f.baseline, JSON.stringify(store));
+    await saveWorkspaceProject(f.id, { payload: { cut: 2 } }, f.deps);
+    expect((await f.inspect()).status).toBe("external-change");
+  });
+
+  it("preserves a prepared predecessor if the second publication fails", async () => {
+    const f = setup();
+    await f.interrupt({ payload: { cut: 1 } });
+    const pending = readWorkspaceSyncBaseline(f.deps.settingsRoot, f.id, f.root)!.pending!;
+    await expect(writeWorkspaceSyncBaselineAsync(f.deps.settingsRoot, f.id,
+      { rootPath: f.root, revision: 2, contentHash: "a".repeat(64) }, {
+        beforeHash: pending.contentHash, beforeRevision: 1,
+        publish: async () => { throw new Error("publication failed"); },
+      })).rejects.toThrow("publication failed");
+    expect(readWorkspaceSyncBaseline(f.deps.settingsRoot, f.id, f.root)).toEqual({ rootPath: f.root, ...pending });
+    expect((await f.inspect()).status).toBe("ready");
+  });
+
   it("keeps other installations, a missing preparation and old content external", async () => {
     const f = setup();
     const other = path.join(f.base, "other");

@@ -242,7 +242,11 @@ function createTransaction(
           if (sync && beforeHash) {
             const { settingsRoot, rootPath, id, revision, registerIfMissing } = sync;
             const contentHash = contentHashes.get(operation.target)!;
-            await writeWorkspaceSyncBaselineAsync(settingsRoot, id, { rootPath, revision, contentHash }, { beforeHash, publish, registerIfMissing });
+            const old = initial.value as { id?: unknown; revision?: number } | null;
+            const beforeRevision = old?.id === id ? old.revision : undefined;
+            await writeWorkspaceSyncBaselineAsync(settingsRoot, id, { rootPath, revision, contentHash }, {
+              beforeHash, beforeRevision, publish, registerIfMissing,
+            });
           } else await publish();
           await assertWorkspaceManifestLockOwnedAsync(lease);
         } else if (operation.type === "copy-file") {

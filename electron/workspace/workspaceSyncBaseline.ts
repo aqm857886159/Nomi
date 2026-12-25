@@ -1,4 +1,5 @@
 import path from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import pLimit from "p-limit";
 import { readJsonFile, readJsonFileAsync, writeJsonFileAtomic, writeJsonFileAtomicAsync } from "../jsonFile";
 
@@ -113,7 +114,7 @@ export async function writeWorkspaceSyncBaselineAsync(
   settingsRoot: string,
   projectId: string,
   baseline: WorkspaceSyncBaseline,
-  publication?: { beforeHash: string; publish: () => Promise<void>; registerIfMissing?: boolean },
+  publication?: { beforeHash: string; beforeRevision?: number; publish: () => Promise<void>; registerIfMissing?: boolean },
 ): Promise<void> {
   const id = String(projectId || "").trim();
   if (!id) throw new Error("projectId is required");
@@ -127,19 +128,30 @@ export async function writeWorkspaceSyncBaselineAsync(
         activeAsyncBaselineWrites.set(target, concurrentSync);
         try {
           const store = await readStoreAsync(settingsRoot);
-          const prior = concurrentSync.get(id) ?? store.projects[id];
+          const registered = concurrentSync.get(id) ?? store.projects[id];
           const rootPath = path.resolve(baseline.rootPath);
           const { revision, contentHash } = baseline;
           const persist = async (entry: WorkspaceSyncBaseline) => {
             store.projects[id] = entry;
-            for (;;) {
+            const mergeSync = () => {
               for (const [syncId, syncBaseline] of concurrentSync) store.projects[syncId] = syncBaseline;
               concurrentSync.clear();
+            };
+            mergeSync();
+            for (;;) {
               await writeJsonFileAtomicAsync(target, store);
               if (concurrentSync.size === 0) break;
+              // 同步登记可能在异步替换前或后发生。只有前者需要补写，后者已经保留了两份。
+              const disk = await readStoreAsync(settingsRoot);
+              mergeSync();
+              if (isDeepStrictEqual(disk, store)) break;
             }
           };
           if (publication) {
+            // 上次正本已落盘但确认没写完，编辑器可能不经过项目库就直接重试。
+            const prior = registered?.pending?.contentHash === publication.beforeHash
+              && registered.pending.revision === publication.beforeRevision
+              ? { rootPath: registered.rootPath, ...registered.pending } : registered;
             if (!prior || prior.rootPath !== rootPath || prior.contentHash !== publication.beforeHash) {
               await publication.publish();
               if (!prior && publication.registerIfMissing) await persist({ rootPath, revision, contentHash });
