@@ -35,7 +35,9 @@ export async function sampleObservation(shot, state, mode) {
     const button = shot.getByRole('button', { name: /生成\s*3\s*镜/ })
     change = await button.evaluate((el) => {
       const before = getComputedStyle(el).backgroundColor
+      el.style.setProperty('transition', 'none', 'important')
       el.style.setProperty('background-color', '#dd0055', 'important')
+      void el.offsetWidth
       return { before, after: getComputedStyle(el).backgroundColor }
     })
     assert.notEqual(change.before, change.after)
