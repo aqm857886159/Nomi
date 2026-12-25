@@ -11,7 +11,7 @@
 > **这份文档要回答三个「确定性」问题（v2 起每节都对齐这三问）：**
 > 1. **它长什么样？** — 不只给 token 名，给**真实色值 + 一句话视觉描述**（§2）。
 > 2. **从哪 import / 在哪定义？** — 每个组件给文件路径（§3、§4）。
-> 3. **谁在用它 / 我该照谁抄？** — 看 §0.5 全景；品牌位置看登记表 `src/design/brandPlaces.ts`（§3.9）。新做一个东西先去真源查，别另起一套。
+> 3. **谁在用它 / 我该照谁抄？** — 看 §0.5 全景；品牌位置看登记表 `src/design/brandPlaces.mts`（§3.9）。新做一个东西先去真源查，别另起一套。
 
 ---
 
@@ -892,9 +892,9 @@ Tailwind 标准 spacing 已经是 4 的倍数（`p-1` = 4px、`gap-3` = 12px）�
 那时才有真实调用点来验它（`DesignPagination` 此前就是因为没人用，坏了整整一轮都没人发现——
 实验室基线 `ps-13` 里 `value=1` 和 `value=4` 渲染完全一样）。
 
-### 3.9 品牌规则：每个新画面答一题（登记表 `src/design/brandPlaces.ts`，组件 `src/design/identity.tsx`）
+### 3.9 品牌规则：每个新画面答一题（登记表 `src/design/brandPlaces.mts`，组件 `src/design/identity.tsx`）
 
-> 这是 Nomi 的脸。**所有「Nomi」字样、logo、纸人、加载动画都必须用 `src/design/identity.tsx` 的组件**，禁止手画 svg、禁止手写 `No<span>m</span>i`、禁止用通用 logo/羽毛/火花图标冒充（违 P1 + 2026-06-20 用户已纠）。从 `../../design` import。**每个地方放什么看登记表 `src/design/brandPlaces.ts`**（软件和官网读同一份；没有登记行的地方放不了形象）。
+> 这是 Nomi 的脸。**所有「Nomi」字样、logo、纸人、加载动画都必须用 `src/design/identity.tsx` 的组件**，禁止手画 svg、禁止手写 `No<span>m</span>i`、禁止用通用 logo/羽毛/火花图标冒充（违 P1 + 2026-06-20 用户已纠）。从 `../../design` import。**每个地方放什么看登记表 `src/design/brandPlaces.mts`**（软件和官网读同一份；没有登记行的地方放不了形象）。
 
 #### 一题三问
 
@@ -924,7 +924,7 @@ Tailwind 标准 spacing 已经是 4 的倍数（`p-1` = 4px、`gap-3` = 12px）�
 
 #### 一份登记表
 
-看登记表 [`src/design/brandPlaces.ts`](../../src/design/brandPlaces.ts)，软件和官网读同一份。每个地方一行：在哪、放什么（`logo` / `figure` / `wordmark` / `none`）、哪一档、为什么。`none` 也要写为什么。
+看登记表 [`src/design/brandPlaces.mts`](../../src/design/brandPlaces.mts)，软件和官网读同一份。每个地方一行：在哪、放什么（`logo` / `figure` / `wordmark` / `none`）、哪一档、为什么。`none` 也要写为什么。
 
 #### 三道闸，都接在现成的检查上，不新开检查名
 
@@ -962,7 +962,7 @@ mark 是 **28×28 viewBox 的圆角方块**：深色底（`oklch(0.22 0.01 80)` 
 | `NomiAILabel` | mark +「Nomi {suffix}」，suffix 灰字 | `markSize=22 wordSize=14`，`suffix='AI'` | 标注「这是 Nomi 的某个 AI 助手」，suffix 传 `生成`/`创作` |
 | `NomiLoadingMark` | **全仓唯一的加载动画**：旋转的 logo mark | `size=18` | 一切 loading/spinner——别自己用 `IconLoader2`+`animate-spin`（`check:icon-semantics` 规则五拦新增，存量在 `design-bypass-baseline.json` 的 `loadingSpinners`）|
 | `NomiStepper` | 创作/生成/预览 三段 pill 切换器 | — | 顶栏工作区切换，唯一处 |
-| `NomiAgentFace` | **Agent 形象（Nomi 这个角色）**：当前为过渡实现（logo 底色方块 + 两只眼）；#125 拍板板 `docs/design/boards/2026-12-26-brand-figure/` 替换旧的 `2026-10-27-agent-persona/` 与 `2026-12-16-nomi-corner-entry/`，第二步换为折纸小人（米白折纸、珊瑚色左耳、两只黑圆眼、往左歪头），只收登记表 `src/design/brandPlaces.ts` 的 `place` | 现行过渡 live `size=28` / mark `size=16`；第二步按登记表四档：全身 84（项目库 60）、探头 52、头 40、小图标 16–20 | 用在哪只看登记表 `src/design/brandPlaces.ts`。App 图标、营销字标、加载标照旧用 logo |
+| `NomiAgentFace` | **Agent 形象（Nomi 这个角色）**：当前为过渡实现（logo 底色方块 + 两只眼）；#125 拍板板 `docs/design/boards/2026-12-26-brand-figure/` 替换旧的 `2026-10-27-agent-persona/` 与 `2026-12-16-nomi-corner-entry/`，第二步换为折纸小人（米白折纸、珊瑚色左耳、两只黑圆眼、往左歪头），只收登记表 `src/design/brandPlaces.mts` 的 `place` | 现行过渡 live `size=28` / mark `size=16`；第二步按登记表四档：全身 84（项目库 60）、探头 52、头 40、小图标 16–20 | 用在哪只看登记表 `src/design/brandPlaces.mts`。App 图标、营销字标、加载标照旧用 logo |
 
 #### 3.9.3 App 图标 / favicon（打包层，非组件）
 

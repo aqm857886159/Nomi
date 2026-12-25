@@ -8,8 +8,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { BRAND_REQUIRED_FROM, BOARD_NAME, BOARD_NAMES, BOARD_STATES, PEER_REGISTRY_REQUIRED_FROM, checkBoardManifest, checkBoundarySheet, checkBrand, checkBrandPlacesRegistry, checkElementComponents, checkPeerRegistry, checkPeerRegistryFile, checkPriorArt, checkPrBoardClaims, compareBoardManifests, findDatedBoards, formatBoardDebtReport, listBoardManifests, loadLegacyComponentBaseline, loadManifests, loadPeerRegistry, makeReferrerScanner, matchBoardActiveWork, parsePrBoardClaims, runBoardParity, summarizeBoardDebt } from './check-board-parity.mjs'
-import { createRequire } from 'node:module'
-const { BRAND_PLACES } = createRequire(import.meta.url)('../src/design/brandPlaces.ts')
+import { BRAND_PLACES } from '../src/design/brandPlaces.mts'
 import { makeTempDir } from './_test-temp.mjs'
 const base = () => ({
   board: 'Main',
@@ -923,7 +922,7 @@ describe('用户拍板来源只查相对共同祖先新增或修改的板', () =
 })
 
 describe('R18 品牌规则（一题三问，2026-12-27 起的板必填 brand）', () => {
-  it('登记表本身：src/design/brandPlaces.ts 合法（shows / as / why）且能拦截非法条目', () => {
+  it('登记表本身：src/design/brandPlaces.mts 合法（shows / as / why）且能拦截非法条目', () => {
     assert.deepEqual(checkBrandPlacesRegistry(BRAND_PLACES), [])
     const bad = {
       a: { shows: 'badge', why: '错类型' },
@@ -941,13 +940,13 @@ describe('R18 品牌规则（一题三问，2026-12-27 起的板必填 brand）'
   it('例 1（红）：「存提示词」按钮挂着 N → 未登记，红', () => {
     assert.equal(Object.hasOwn(BRAND_PLACES, 'savePrompt'), false)
     const errors = checkBrand({ board: 'PromptSave', manifest: { brand: { shows: 'logo', place: 'savePrompt' } }, date: BRAND_REQUIRED_FROM })
-    assert.match(errors.join('\n'), /savePrompt.*未在 src\/design\/brandPlaces\.ts 登记/)
+    assert.match(errors.join('\n'), /savePrompt.*未在 src\/design\/brandPlaces\.mts 登记/)
   })
 
   it('例 2（红）：新加一个 /showcase/ 页面族，没登记 → 红', () => {
     assert.equal(Object.hasOwn(BRAND_PLACES, 'siteShowcase'), false)
     const errors = checkBrand({ board: 'SiteShowcase', manifest: { brand: { shows: 'figure', place: 'siteShowcase' } }, date: BRAND_REQUIRED_FROM })
-    assert.match(errors.join('\n'), /siteShowcase.*未在 src\/design\/brandPlaces\.ts 登记/)
+    assert.match(errors.join('\n'), /siteShowcase.*未在 src\/design\/brandPlaces\.mts 登记/)
   })
 
   it('例 3（红）：新样张清单不写 brand → 红，且报错里直接印一题三问', () => {
@@ -962,7 +961,7 @@ describe('R18 品牌规则（一题三问，2026-12-27 起的板必填 brand）'
   it('例 4（红）：花钱确认卡里放纸人 → 未登记，红（编译期拦截随 #125 第二步落地）', () => {
     assert.equal(Object.hasOwn(BRAND_PLACES, 'spendConfirm'), false)
     const errors = checkBrand({ board: 'SpendConfirm', manifest: { brand: { shows: 'figure', place: 'spendConfirm' } }, date: BRAND_REQUIRED_FROM })
-    assert.match(errors.join('\n'), /spendConfirm.*未在 src\/design\/brandPlaces\.ts 登记/)
+    assert.match(errors.join('\n'), /spendConfirm.*未在 src\/design\/brandPlaces\.mts 登记/)
   })
 
   it('例 5（登记表结构）：聊天面板里全身和头分别登记为两档（同一状态互斥推导随 #125 第二步落地）', () => {

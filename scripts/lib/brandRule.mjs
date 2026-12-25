@@ -1,13 +1,12 @@
-import { createRequire } from 'node:module'
-const { BRAND_FIGURE_FORMS, BRAND_PLACES, BRAND_SHOWS } = createRequire(import.meta.url)('../../src/design/brandPlaces.ts')
+import { BRAND_FIGURE_FORMS, BRAND_PLACES, BRAND_SHOWS } from '../../src/design/brandPlaces.mts'
 
 /**
  * R18 品牌规则（一题三问，从 check-board-parity.mjs 拆出以控制单文件体积）。
- * 正本：docs/design/nomi-design-system.md §3.9；位置登记表：src/design/brandPlaces.ts。
+ * 正本：docs/design/nomi-design-system.md §3.9；位置登记表：src/design/brandPlaces.mts。
  * 日期 ≥ BRAND_REQUIRED_FROM 的板必须写 brand: { shows, place 或 why }；更早的板不追溯，但写了就照样查。
  */
 export const BRAND_REQUIRED_FROM = '2026-12-27'
-export const BRAND_PLACES_FILE = 'src/design/brandPlaces.ts'
+export const BRAND_PLACES_FILE = 'src/design/brandPlaces.mts'
 
 export const BRAND_THREE_QUESTIONS = [
   '先按顺序答一题三问（第一个答得出的就停）：',

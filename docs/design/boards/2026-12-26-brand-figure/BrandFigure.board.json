@@ -1,5 +1,5 @@
 {
-  "$comment": "折纸小人整套用法与品牌规则（#125）。第一步（本 PR）只落规则、登记表 src/design/brandPlaces.ts 与 check:board-parity R18 门岗；第二步换上纸人排在 #169 后面。",
+  "$comment": "折纸小人整套用法与品牌规则（#125）。第一步（本 PR）只落规则、登记表 src/design/brandPlaces.mts 与 check:board-parity R18 门岗；第二步换上纸人排在 #169 后面。",
   "board": "BrandFigure",
   "approvedOn": "2026-12-26",
   "stage": "explored",
@@ -7,7 +7,7 @@
   "brand": {
     "shows": "figure",
     "place": "corner",
-    "why": "整套品牌规则与纸人四档用法的总板；各位置放什么统一看 src/design/brandPlaces.ts"
+    "why": "整套品牌规则与纸人四档用法的总板；各位置放什么统一看 src/design/brandPlaces.mts"
   },
   "approval": {
     "status": "已拍板",
@@ -17,7 +17,7 @@
     "canvas": "纸人用法.html（用户 2026-12-26 看过点头，源图与几何随第二步落仓）",
     "source": "#125"
   },
-  "designIntent": "1) 创作者打开 Nomi，角上是折纸小人从时间轴或底边探头，不再是方块两个点；它在做、等你点头、做完、没成，看一眼分得出。2) 以后谁加新页面、新封面、新设计，都会在 check:board-parity（R18）被问一次「一题三问」，不答过不去；放什么统一查 src/design/brandPlaces.ts。",
+  "designIntent": "1) 创作者打开 Nomi，角上是折纸小人从时间轴或底边探头，不再是方块两个点；它在做、等你点头、做完、没成，看一眼分得出。2) 以后谁加新页面、新封面、新设计，都会在 check:board-parity（R18）被问一次「一题三问」，不答过不去；放什么统一查 src/design/brandPlaces.mts。",
   "priorArt": [
     {
       "kind": "same-surface",
@@ -68,13 +68,13 @@
     }
   ],
   "components": [
-    "src/design/brandPlaces.ts"
+    "src/design/brandPlaces.mts"
   ],
   "appearsIn": [
     {
       "place": "品牌位置登记表唯一真源（软件、官网、封面共用；第二步由 identity.tsx 消费）",
       "files": [
-        "src/design/brandPlaces.ts"
+        "src/design/brandPlaces.mts"
       ],
       "board": "BrandFigure",
       "element": "brand.registry"
@@ -126,12 +126,12 @@
     {
       "id": "brand.registry",
       "region": "真源 · 品牌位置登记表",
-      "label": "src/design/brandPlaces.ts：软件、官网、封面共用这一份，每行写放什么（logo / figure / wordmark / none）、哪一档与为什么",
+      "label": "src/design/brandPlaces.mts：软件、官网、封面共用这一份，每行写放什么（logo / figure / wordmark / none）、哪一档与为什么",
       "change": "added",
       "states": [
         "zh-en"
       ],
-      "component": "src/design/brandPlaces.ts",
+      "component": "src/design/brandPlaces.mts",
       "status": "implemented",
       "anchor": "未定",
       "assertions": [
@@ -157,7 +157,7 @@
     {
       "id": "brand.design-system",
       "region": "文档 · 设计系统 §3.9",
-      "label": "§3.9 换成一题三问 + 什么能变 + 三道闸 + 看登记表 src/design/brandPlaces.ts；删除过期的 §3.9.2 手写调用点地图",
+      "label": "§3.9 换成一题三问 + 什么能变 + 三道闸 + 看登记表 src/design/brandPlaces.mts；删除过期的 §3.9.2 手写调用点地图",
       "change": "changed",
       "states": [
         "zh-en"

@@ -27,7 +27,7 @@
 //  R17 元素 component 必填（2026-11-22 建闸）：批过的板里，元素既不是 dropped、也不是 change=remove/removed，必须写 component（非空字符串或 { file, action }）；
 //      存量 49 块历史板冻结在 scripts/board-component-legacy.json（棘轮只减不增），不在此表的任何新板（含付费确认板）或新增元素一律严格拦截
 //  R18 品牌规则（2026-12-27 起）：日期目录 ≥ 2026-12-27 的板必须写 brand: { shows, place 或 why }，报错直接印一题三问；
-//      位置与放什么只认 src/design/brandPlaces.ts（更早的板不追溯，写了就照样查）
+//      位置与放什么只认 src/design/brandPlaces.mts（更早的板不追溯，写了就照样查）
 //  R8 PR 正文 `## 拍板图` 认领的元素：在 PR 头上必须是 implemented，或带 userDecision 的 deferred / dropped
 //     （认领可以指向任何日期目录里的板；发现到的每张新日期板都跑完整规则：同名板分别查）
 //
