@@ -145,8 +145,6 @@ describe('summarizeToolCall — English locale', () => {
       summarizeToolCall('delete_canvas_nodes', { nodeIds: ['n1'] }),
       summarizeToolCall('run_generation_batch', { nodeIds: ['n1'] }),
       summarizeToolCall('read_canvas_state', {}),
-      summarizeToolCall('arrange_storyboard_to_timeline', { nodeIds: ['n1'] }),
-      summarizeToolCall('arrange_storyboard_to_timeline', {}),
       summarizeToolCall('tidy_canvas', { categoryId: 'cast' }),
       summarizeToolCall('tidy_canvas', {}),
       summarizeToolCall('create_staging_reference', { characters: [1, 2], camera: { shot: 'wide' } }),

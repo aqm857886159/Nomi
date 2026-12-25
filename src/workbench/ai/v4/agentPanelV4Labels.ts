@@ -35,7 +35,7 @@ function buildV4Labels(t: TFunction) {
       feedback: t('agentPanelV4.feedback'),
       stopped: t('agentPanelV4.stoppedNotice'),
     },
-    task: { undo: t('agentPanelV4.undo') },
+    task: { undo: t('agentPanelV4.undo'), view: t('agentResident.timelineEditView') },
     intervention: {
       confirm: t('agentPanelV4.confirm'),
       reject: t('agentPanelV4.reject'),

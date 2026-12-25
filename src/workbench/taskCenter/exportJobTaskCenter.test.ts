@@ -94,9 +94,9 @@ it('projects known safe causes without copying private messages, across current 
   }
 })
 
-it('主进程写给创作者的整句原样显示，和预览页是同一句', () => {
+it.each(['ExportFailedError', 'ExportClipError'])('主进程写给创作者的整句（%s）原样显示，和预览页是同一句', (name) => {
   const message = '导出失败，时间轴没有变：0:03 处的「a.mp4」已经不在原来的位置'
-  const [row] = buildExportJobTaskRows([snapshot({ status: 'failed', error: { name: 'ExportFailedError', code: 'missing_file', message } })], labels)
+  const [row] = buildExportJobTaskRows([snapshot({ status: 'failed', error: { name, code: 'missing_file', message } })], labels)
   expect(row.error).toBe(message)
 })
 

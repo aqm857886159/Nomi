@@ -77,24 +77,24 @@ export function ScreenshotCropOverlay({ capture, project, basePosition, category
       const resultId = `screenshot-${createdAt}`
       const dimensions = cropped ? { width: cropped.width, height: cropped.height } : { width: capture.width, height: capture.height }
       const mediaMeta = computeMediaMetaPatch({ resultType: 'image', meta: created.meta || {}, ...dimensions })?.meta
-      useGenerationCanvasStore.getState().updateNode(created.id, {
-        result: { id: resultId, type: 'image', url, createdAt },
+      const shown = (resultUrl: string) => ({
+        result: { id: resultId, type: 'image' as const, url: resultUrl, createdAt },
         ...(mediaMeta ? { meta: mediaMeta } : {}),
       })
-      useGenerationCanvasStore.getState().selectNode(created.id)
-      // 裁过的图是 base64 → 落盘换成 nomi-local://（别让 PNG base64 常驻 store）。
+      // 裁过的图是 base64：先只在屏幕上，落盘换成 nomi-local:// 再存盘、进日志；存不成才把 base64 存下来。
+      store.updateNode(created.id, shown(url), cropped ? { persist: false, emit: false } : undefined)
+      store.selectNode(created.id)
       if (cropped) {
-        const file = dataUrlToFile(cropped.dataUrl, `screenshot-${createdAt}.png`)
-        if (file) {
+        let savedUrl: string | null = null
+        try {
+          const file = dataUrlToFile(cropped.dataUrl, `screenshot-${createdAt}.png`)
           // 只拿门牌号（它的契约测试住在白板目录，归草稿 #1189）：结果没有预览事实，由打开 / 变更后补预览补齐。
-          const localUrl = await persistNodeImageFile(file, created.id, project)
-          project.assertCurrent()
-          const latest = useGenerationCanvasStore.getState()
-          const node = latest.nodes.find((candidate) => candidate.id === created.id)
-          if (localUrl && node?.result?.id === resultId) {
-            latest.updateNode(created.id, { result: { ...node.result, url: localUrl } })
-          }
+          savedUrl = file && await persistNodeImageFile(file, created.id, project)
+        } finally {
+          const onCard = useGenerationCanvasStore.getState().nodes.find((node) => node.id === created.id)?.result?.id
+          if (!project.signal.aborted && onCard === resultId) store.updateNode(created.id, shown(savedUrl || url), { history: false })
         }
+        project.assertCurrent()
       }
     } catch (error) {
       if (!project.signal.aborted && !isProjectImportCancellation(error)) throw error

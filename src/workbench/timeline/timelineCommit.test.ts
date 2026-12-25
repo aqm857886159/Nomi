@@ -79,3 +79,53 @@ describe('拖动时，值没变就不写；没动的片段还是原来那个对�
     expect(store().timelineHistory.temporal.getState().pastStates).toHaveLength(steps - 1)
   })
 })
+
+describe('手动改：没变就不算改过，上一步真改动还能撤', () => {
+  const steps = () => store().timelineHistory.entries.pastStates.length
+  /** 按下、动几下、松手。 */
+  const gesture = (...moves: (() => void)[]) => {
+    const token = store().captureTimelineUndo()
+    moves.forEach((move) => move())
+    store().commitTimelineGesture(token)
+  }
+  const audio = (gainDb: number) => () => store().setTimelineClipAudio(['c1'], { gainDb })
+  const trimmed = (amount: number) => () => store().resizeTimelineClip('c1', 'right', amount)
+  const joined = { fromClipId: 'c0', toClipId: 'c1', type: 'dissolve' as const, durationFrames: 15 }
+
+  beforeEach(() => {
+    store().cancelTimelineGesture()
+    store().setTimelineTransition(joined)
+  })
+
+  it.each<[string, () => void]>([
+    ['拖出去又放回原位', () => gesture(() => store().dragTimelineClipTo('c4', 700), () => store().dragTimelineClipTo('c4', 400))],
+    ['裁短又拉回', () => gesture(trimmed(-20), trimmed(0))],
+    ['音量推走又推回', () => gesture(audio(-9), audio(0))],
+    ['音量直接写成同一个值', audio(0)],
+    ['取景写成同一个值', () => store().setTimelineClipFraming('c1', { scale: 1 })],
+    ['同一个转场再点一次', () => store().setTimelineTransition(joined)],
+    ['去掉本来就没有的转场', () => store().removeTimelineTransition('c3', 'c4')],
+  ])('%s：撤销步数不变，按一下撤掉的是上一步', (_name, act) => {
+    const [before, timeline] = [steps(), store().timeline]
+    act()
+    expect(steps()).toBe(before)
+    expect(store().timeline.tracks).toEqual(timeline.tracks)
+    expect(store().timeline.transitions).toEqual(timeline.transitions)
+    store().undoTimeline()
+    expect(store().timeline.transitions ?? []).toEqual([])
+  })
+
+  it.each<[string, () => void]>([
+    ['裁短 1 帧', () => gesture(trimmed(-1))],
+    ['往后挪 1 帧', () => gesture(() => store().shiftTimelineClips(['c5'], 1))],
+    ['音量小 1 dB', audio(-1)],
+    ['转场短 1 帧', () => store().setTimelineTransition({ ...joined, durationFrames: 14 })],
+  ])('%s：真改了就留一步，撤得回来', (_name, act) => {
+    const [before, timeline] = [steps(), store().timeline]
+    act()
+    expect(steps()).toBe(before + 1)
+    store().undoTimeline()
+    expect(store().timeline.tracks).toEqual(timeline.tracks)
+    expect(store().timeline.transitions).toEqual(timeline.transitions)
+  })
+})

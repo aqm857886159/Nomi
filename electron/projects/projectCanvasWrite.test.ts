@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeTempDir } from "../../scripts/_test-temp.mjs";
@@ -5,8 +6,10 @@ import { makeTempDir } from "../../scripts/_test-temp.mjs";
 const dirs = vi.hoisted(() => ({ root: "" }));
 vi.mock("electron", () => ({ app: { isPackaged: false, getPath: (name: string) => path.join(dirs.root, name), getAppPath: () => process.cwd(), getName: () => "Nomi", getVersion: () => "0.25.1", on: () => undefined } }));
 
-import { applyCanvasNodePatch } from "./projectCanvasWrite";
-import { createProject, readProject, readProjectAsync, saveProject, updateProject } from "./repository";
+import { replayCanvasEvents, type CanvasProjection } from "../../src/workbench/generationCanvas/events/canvasEventReducer";
+import { appendEvents, readRecoveryTail } from "../events/eventLogRepository";
+import { applyCanvasNodePatch, withCanvasOnDisk } from "./projectCanvasWrite";
+import { createProject, legacyProjectDirById, listProjects, readProject, readProjectAsync, saveProject, updateProject } from "./repository";
 
 type Payload = { generationCanvas: { nodes: Array<Record<string, unknown>> } } & Record<string, unknown>;
 const payloadOf = (id: string) => readProject(id)!.payload as Payload;
@@ -56,6 +59,23 @@ describe("changing a project on disk", () => {
     expect(change).not.toHaveBeenCalled();
   });
 
+  it("an old project not registered yet is tidied before the write, and opens with the change", async () => {
+    // 登记表里没有、只有根目录 project.json：走 updateProject 的另一支。这时没有画布日志，改动只在项目文件里。
+    const record = readProject(id)!;
+    vi.stubEnv("NOMI_SETTINGS_DIR", path.join(dirs.root, "settings-without-it"));
+    await saveProject(id, record);
+    const folder = legacyProjectDirById(id)!;
+    fs.rmSync(path.join(folder, ".nomi"), { recursive: true });
+    await updateProject(id, (current) => ({
+      ...withCanvasOnDisk(current, (now) => ({ ...now, nodes: [titled("n1", "renamed")] }))!, name: "My/Film", revision: undefined,
+    }));
+    expect(JSON.parse(fs.readFileSync(path.join(folder, "project.json"), "utf8"))).toMatchObject({ id, name: "My_Film", revision: 0 });
+    await listProjects();
+    const opened = (await readProjectAsync(id))!;
+    expect((opened.payload as Payload).generationCanvas.nodes[0].title).toBe("renamed");
+    expect(readRecoveryTail(id, 0)).toEqual([]);
+  });
+
   it("a read for opening sees every change queued before it", async () => {
     const writing = addNode("n2");
     const read = (await readProjectAsync(id))!.payload as Payload;
@@ -72,5 +92,48 @@ describe("a result delivered to a project that is not open", () => {
     await expect(applyCanvasNodePatch({ projectId: "no-such-project", nodeId: "n1", patch: {} })).resolves.toEqual({ applied: false });
     await expect(applyCanvasNodePatch({ projectId: id, nodeId: "n1", patch: { prompt: "stale" },
       expectedBinding: { projectId: id, immutableProjectUuid: "11111111-1111-4111-8111-111111111111", projectGeneration: 9 } })).rejects.toThrow("project_binding_stale");
+  });
+});
+
+// 上次断开留下的尾巴里有一份整张画布：项目关着时改的盘，重开会被它整个盖掉——除非这一改也在日志里。
+describe("a change made while the project is closed survives the tail the last crash left behind", () => {
+  const edge = (from: string, to: string, mode = "reference") => ({ id: `edge-${from}::${to}::0`, source: from, target: to, mode, order: 0 });
+  const canvas: CanvasProjection = {
+    nodes: ["n1", "n2", "n3"].map((nodeId) => ({ ...titled(nodeId, nodeId), categoryId: "shots", error: "old" })) as unknown as CanvasProjection["nodes"],
+    edges: [edge("n1", "n2"), edge("n1", "n3")] as CanvasProjection["edges"],
+    groups: [{ id: "g1", name: "g1", nodeIds: ["n1"] }, { id: "g2", name: "g2", nodeIds: ["n2"] }] as unknown as CanvasProjection["groups"],
+  };
+  const reopened = () => {
+    const { nodes, edges, groups } = payloadOf(id).generationCanvas as unknown as CanvasProjection;
+    return replayCanvasEvents(readRecoveryTail(id, 0), { nodes, edges, groups });
+  };
+  beforeEach(async () => {
+    await saveProject(id, { ...readProject(id)!, payload: { ...payloadOf(id), generationCanvas: canvas } });
+    appendEvents(id, [{ id: "open", source: "runtime", type: "canvas.snapshot.restored", payload: { snapshot: canvas } }]);
+  });
+
+  it("a paid result landing on one node", async () => {
+    appendEvents(id, [{ id: "last", source: "user", type: "canvas.node.prompt-changed", payload: { nodeId: "n1", prompt: "last words" } }]);
+    const result = { id: "paid", type: "image", url: "nomi-local://asset/p/paid.png" };
+    await applyCanvasNodePatch({ projectId: id, nodeId: "n1", patch: { result, status: "success", error: undefined } });
+    const node = reopened().nodes[0];
+    expect(node).toMatchObject({ result, status: "success", prompt: "last words" });
+    expect(node).not.toHaveProperty("error");
+  });
+
+  it("an outside agent adding, removing and rewiring", async () => {
+    await updateProject(id, (current) => withCanvasOnDisk(current, () => ({
+      nodes: [canvas.nodes[0], { ...canvas.nodes[1], title: "renamed" }, { ...titled("n4", "new"), categoryId: "shots" }],
+      edges: [edge("n1", "n2", "first_frame"), edge("n2", "n4")],
+      groups: [{ ...canvas.groups[0], name: "renamed", nodeIds: ["n1", "n4"] }, { id: "g3", name: "g3", nodeIds: ["n2"] }],
+    })));
+    const { nodes, edges, groups } = payloadOf(id).generationCanvas as unknown as CanvasProjection;
+    expect(reopened()).toEqual({ nodes, edges, groups });
+    expect(nodes.map((node) => node.title)).toEqual(["n1", "renamed", "new"]);
+  });
+
+  it("nothing changed on the canvas, nothing logged", async () => {
+    await updateProject(id, (current) => ({ ...current, name: "renamed" }));
+    expect(readRecoveryTail(id, 0)).toHaveLength(1);
   });
 });

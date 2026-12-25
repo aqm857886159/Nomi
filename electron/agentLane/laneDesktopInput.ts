@@ -9,7 +9,7 @@ import { LANE_COMPOSER_CONTEXT_LIMITS, type LaneComposerContext } from '../share
 import { LaneCommandError } from './laneCommandCodec'
 import type { OpenLaneOptions } from './laneRuntimePort'
 import { PROJECT_AGENT_APPROVAL_MODES } from '../shared/agentCapabilities/capabilityApprovalPolicy';
-import { AGENT_CONTEXT_SNAPSHOT_VERSION, formatAgentContextSnapshot } from '../shared/agentContextSnapshot'
+import { AGENT_CONTEXT_SNAPSHOT_VERSION } from '../shared/agentContextSnapshot'
 import { resolveProjectAgentAttachmentClaims } from '../assets/projectAssetStore'
 import type { ProjectAgentAttachmentResolution } from '../shared/workbenchInput'
 import { requireLaneAttachments } from './laneDesktopAttachments'
@@ -198,7 +198,7 @@ export function createDesktopLaneInput(input: {
       const missing = (why: 'gone' | 'unread') => refs.filter((ref) => ref.missing === why).length
       const { model } = selected
       const content = await buildAgentUserContent({
-        prompt: [projectAcceptedPrompt(message.content, attachments), formatLaneAmbientFocus(message.context), formatAgentContextSnapshot(message.context.contextSnapshot), formatStoryboardRequestTarget(message.context.storyboardTarget), formatLaneModelDelta(message.context, previous)].filter(Boolean).join('\n\n'),
+        prompt: [projectAcceptedPrompt(message.content, attachments), formatLaneAmbientFocus(message.context), formatStoryboardRequestTarget(message.context.storyboardTarget), formatLaneModelDelta(message.context, previous)].filter(Boolean).join('\n\n'),
         attachments,
         missing: { gone: missing('gone'), unread: missing('unread') },
         imageInput: modelImageInputSupport(model, selected.kind),

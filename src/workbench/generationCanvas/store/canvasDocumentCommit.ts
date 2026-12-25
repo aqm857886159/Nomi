@@ -20,6 +20,7 @@ import { replayCanvasEvents } from '../events/canvasEventReducer'
 import { emitCanvasGesture } from '../events/canvasEventEmitter'
 import { getHistoryFlags, popRedo, popUndo, pushUndoSnapshot, clearHistory, type ProductionCanvasHistoryIntent, type UndoRestore } from '../events/canvasPatchHistory'
 import { mergeExternalCanvasWrite, type CanvasDocLike } from '../../../../electron/shared/canvas/externalCanvasWrite'
+import type { CanvasRecoveryEvent } from '../../../../electron/shared/canvas/canvasRecoveryEvent'
 import { withLiveNodeFacts, withLiveRunState } from '../../../../electron/shared/canvas/landedNodeFields'
 import { convergeDeconstructionNodes } from '../nodes/shotTable/deconstructionLifecycle'
 import type { GenerationCanvasEdge, GenerationCanvasNode, NodeGroup } from '../model/generationCanvasTypes'
@@ -37,8 +38,8 @@ import { assertProductionCanvasProjectIdentity, emitProductionCanvasSignal } fro
 type CanvasDocumentWrite =
   /** 打开项目：没有活的画布可比，事实就是快照里的（含重启收敛）；暂存清空，撤销基线从这里起。 */
   | Readonly<{ kind: 'load'; snapshot: unknown; projectId?: string }>
-  /** 打开项目时重放快照之后落盘的事件尾巴（崩溃恢复）。 */
-  | Readonly<{ kind: 'load-tail'; events: readonly { type: string; payload: Record<string, unknown> }[] }>
+  /** 打开项目时重放快照之后落盘的事件尾巴（崩溃恢复）。只收主进程判过、一字不差的恢复事件。 */
+  | Readonly<{ kind: 'load-tail'; events: readonly CanvasRecoveryEvent[] }>
   /** 撤销 / 重做：目标位置的投影 + 之后的落地。 */
   | Readonly<{ kind: 'rewind'; restore: UndoRestore; direction: 'undo' | 'redo' }>
   /** 外部 MCP 整张写回：base = 外部读到的那份，next = 它算出的整张；只合它自己改了的编辑。 */

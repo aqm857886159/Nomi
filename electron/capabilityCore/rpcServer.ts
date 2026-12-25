@@ -44,6 +44,7 @@ import { isMcpEditingMethod } from './mcpCapabilityProjection'
 import type { ProjectBinding } from '../shared/projectBinding'
 import type { ProjectAgentProposalReceiptService } from './projectAgentProposalReceiptStore'
 import { executeMcpDocumentWriteWithReceipt } from './mcpDocumentWriteReceipt'
+import { timelineEditNeedsConfirmation } from './mcpTimelineConfirmation'
 import { getDesktopLocale } from '../desktopLocale'
 
 export type RpcServerOptions = {
@@ -320,8 +321,11 @@ export function startRpcServer(options: RpcServerOptions): Promise<RpcServerHand
               capability: 'document.write' as never,
             })
           }
-          if (method === 'timeline.write' && (operation === 'apply' || operation === 'undo') && parsed.planConfirmed !== true) {
-            throw new RpcError('Host approval is required before applying a timeline edit', 403)
+          if (
+            method === 'timeline.write' && (operation === 'apply' || operation === 'undo') && parsed.planConfirmed !== true &&
+            await timelineEditNeedsConfirmation(params, createProjectGateway(lease.projectId, requestController.signal).readDoc)
+          ) {
+            throw new RpcError('Host approval is required before applying a timeline edit', 403, { code: 'human_approval_required' })
           }
           const rendererOp = isLiveRendererCanvasWrite
             ? 'canvas.write'
@@ -350,7 +354,7 @@ export function startRpcServer(options: RpcServerOptions): Promise<RpcServerHand
             : {
                 ...params,
                 projectId: lease.projectId,
-                // These values are minted only after the verified lease and (for writes) Host approval.
+                // These values are minted only after the verified lease and (for writes) the confirmation gate above.
                 ...(method === 'timeline.write' && (operation === 'apply' || operation === 'undo')
                   ? { receiptProposalId: `mcp-edit:${crypto.randomUUID()}`, approvalId: `mcp-host:${crypto.randomUUID()}`, actionHash: crypto.randomUUID() }
                   : {}),
