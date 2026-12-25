@@ -12,6 +12,7 @@ import {
   type ScriptProvenance,
 } from './productionRunArtifactHelpers'
 import type { ProductionRunRepository } from './productionRunRepository'
+import { PAID_SUBMIT_OUTER_TIMEOUT_MS } from '../shared/vendorSubmitTimeout'
 import type { ProductionRunProjection, ProductionArtifactProjection, MaterializeStoryboardResult } from './productionRunService'
 import type { ProductionArtifact, ProductionRun, RunCommand } from './productionRunTypes'
 
@@ -144,7 +145,7 @@ export function createArtifactOperations(deps: ArtifactOperationsDeps) {
     const result = await requestRenderer(input.kind === 'script' ? 'production.revise-script' : 'production.revise-storyboard', {
       projectId: input.projectId, runId: input.runId, artifactId: input.artifactId, expectedVersion: input.expectedVersion, instruction: input.instruction, source: artifact.projectRelativePath,
       sourceContent: input.kind === 'storyboard' ? JSON.stringify(sourceContent.plan && typeof sourceContent.plan === 'object' ? sourceContent.plan : sourceContent) : sourceContent.content,
-    }, 5 * 60_000)
+    }, PAID_SUBMIT_OUTER_TIMEOUT_MS)
     const current = requireRun(input.projectId, input.runId)
     const currentTarget = current.artifacts.find((candidate) => candidate.artifactId === input.artifactId)
     if (!currentTarget || currentTarget.kind !== input.kind || (currentTarget.version || 1) !== sourceVersion

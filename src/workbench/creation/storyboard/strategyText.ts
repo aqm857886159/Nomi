@@ -45,7 +45,6 @@ export function aggregateIssues(issues: readonly PlanIssue[]): AggregatedIssue[]
  */
 const ISSUE_KEYS: Record<PlanIssue['code'], string> = {
   'no.candidates': 'storyboardEditor.strategy.issue.noCandidates',
-  'model.missing': 'storyboardEditor.strategy.issue.modelMissing',
   'mode.fallback': 'storyboardEditor.strategy.issue.modeFallback',
   'mode.missing': 'storyboardEditor.strategy.issue.modeMissing',
   'param.unknown': 'storyboardEditor.strategy.issue.paramUnknown',

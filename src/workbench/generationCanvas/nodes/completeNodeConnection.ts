@@ -15,8 +15,42 @@ import { FOCUS_GENERATION_NODE_EVENT } from './nodeSizing'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { isTextPromptEdge } from '../agent/referenceEdgeCapability'
 import { resolveReferenceSlots } from '../runner/referenceSlots'
+import { findNodeResultUrl } from '../runner/referenceUrl'
+import { connectNodes } from '../model/graphOps'
+import { resolveCanvasReferenceConnection } from '../model/canvasReferenceConnection'
+import { referenceAssetKindForNode } from '../agent/referenceEdgeCapability'
+import type { GenerationCanvasEdge, GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { readParameterReferenceSlots, resolveParameterReferenceAssignments } from '../model/parameterReferenceSlots'
 import i18n from '../../../i18n'
+
+/** 目标上由连线占住的格子数（声明槽 + 参数槽）。 */
+function edgeFillCount(target: GenerationCanvasNode, nodes: GenerationCanvasNode[], edges: GenerationCanvasEdge[]): number {
+  return resolveReferenceSlots(target, nodes, edges).flatMap((slot) => slot.fills).filter((fill) => fill.origin.type === 'edge').length
+    + resolveParameterReferenceAssignments(target, nodes, edges).filter(({ edge }) => edge).length
+}
+
+/**
+ * 这张素材（同一张卡，或地址相同的另一张）是不是已经连在目标上、再连一次什么都不会多出来。
+ * 能补进一个还空着的格子（同一张图首尾帧各连一次）不算重复。
+ */
+function isAlreadyConnected(source: GenerationCanvasNode, target: GenerationCanvasNode, nodes: GenerationCanvasNode[], edges: GenerationCanvasEdge[]): boolean {
+  const nodesById = new Map(nodes.map((node) => [node.id, node]))
+  const url = findNodeResultUrl(nodesById, source.id)
+  const connected = edges.some((edge) => edge.target === target.id
+    && (edge.source === source.id || Boolean(url && findNodeResultUrl(nodesById, edge.source) === url)))
+  if (!connected) return false
+  const connection = resolveCanvasReferenceConnection(source, target, nodes, edges)
+  if (!connection.ok) return true
+  const next = connectNodes(edges, source.id, target.id, connection.mode, connection.targetParamKey)
+  return next === edges || edgeFillCount(target, nodes, next) <= edgeFillCount(target, nodes, edges)
+}
+
+function alreadyConnectedMessage(source: GenerationCanvasNode | undefined): string {
+  const kind = source && referenceAssetKindForNode(source)
+  if (kind === 'video') return i18n.t('connection.alreadyConnectedVideo')
+  if (kind === 'audio') return i18n.t('connection.alreadyConnectedAudio')
+  return i18n.t(kind === 'image' ? 'connection.alreadyConnectedImage' : 'connection.alreadyConnectedOther')
+}
 
 export function completeNodeConnection(connectedNodeId: string, present?: (message: string) => void): void {
   const reportFeedback = (message: string) => {
@@ -29,8 +63,18 @@ export function completeNodeConnection(connectedNodeId: string, present?: (messa
   const pendingNodeId = before.pendingConnectionSourceId
   const sourceNodeId = before.pendingConnectionSourceSide === 'left' ? connectedNodeId : pendingNodeId
   const targetNodeId = before.pendingConnectionSourceSide === 'left' ? pendingNodeId : connectedNodeId
+  const pendingSource = before.nodes.find((node) => node.id === sourceNodeId)
+  const pendingTarget = before.nodes.find((node) => node.id === targetNodeId)
+  const multiSelected = before.selectedNodeIds.length > 1 && before.selectedNodeIds.includes(pendingNodeId)
+  if (before.pendingConnectionSourceKind === 'node' && !multiSelected && pendingSource && pendingTarget
+    && isAlreadyConnected(pendingSource, pendingTarget, before.nodes, before.edges)) {
+    before.cancelConnection()
+    reportFeedback(alreadyConnectedMessage(pendingSource))
+    return
+  }
   const verdict = before.connectToNode(connectedNodeId)
   if ('skipped' in verdict) {
+    if (!verdict.skipped && !verdict.connected && verdict.alreadyConnected) reportFeedback(alreadyConnectedMessage(pendingSource))
     if (verdict.skipped > 0) reportFeedback(i18n.t(
       verdict.ok ? 'generationCommon.canvas.group.connectedWithSkips' : 'generationCommon.canvas.group.connectAllSkipped',
       { connected: verdict.connected, skipped: verdict.skipped, count: verdict.skipped },

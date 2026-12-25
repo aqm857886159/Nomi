@@ -175,8 +175,9 @@ describe('agent draft lands on the canvas as one ledger', () => {
       shots: [draftShot(1, '一只猫', 'model-not-in-catalog')],
     })
     const meta = landedNodes()[0].meta as Record<string, unknown>
-    // 不在可用清单 → 不写 modelKey（写了就是编一个身份），但候选戳仍在，用户看得到 agent 要的是哪个。
-    expect(meta.modelKey).toBeUndefined()
+    // 清单里此刻查不到也记成 agent 要的那一对（不带档案、不换家），发送那一步停下说清。
+    expect(meta).toMatchObject({ modelKey: 'model-not-in-catalog', modelVendor: 'agent-picked-vendor', vendor: 'agent-picked-vendor' })
+    expect(meta.archetype).toBeUndefined()
     expect(meta[CANDIDATE_META_KEYS.candidateModelKey]).toBe('model-not-in-catalog')
     expect(meta[CANDIDATE_META_KEYS.candidateModelVendor]).toBe('agent-picked-vendor')
   })

@@ -87,7 +87,7 @@ describe('分镜行搬进高级设置后：存的、发的字段改前改后一�
   it('发出去的字段（meta）逐项冻结：老镜头存的种子 / 水印照发，没写的取档案默认，不多不少', () => {
     const { archetype: _archetype, ...fields } = meta
     expect(fields).toEqual({
-      modelKey: 'doubao-seedance-2.5', modelLabel: 'Seedance 2.5', modelVendor: 'apimart', vendor: 'apimart',
+      modelKey: 'doubao-seedance-2.5', modelAlias: 'doubao-seedance-2.5', modelLabel: 'Seedance 2.5', modelVendor: 'apimart', vendor: 'apimart',
       size: 'adaptive', resolution: '720p', duration: 5, generate_audio: true,
       return_last_frame: false, watermark: true, output_format: 'mp4', nsfw_check: false, seed: 7,
     })
