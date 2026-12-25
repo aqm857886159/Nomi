@@ -3,12 +3,12 @@
 //
 // 为什么单独成文件：`mcpGenerationTools.ts` 贴着 800 行门岗（R9），而这段逻辑本身是一个
 // 完整的单元（两种参数两种待遇那条分界线就住在这里），拆出来比塞在 handler 里更好读、可单测。
-import { admitDraftSettings, admitPlanCandidate, type PlanCandidate } from "./executionContract";
+import { ContractCompilationError, admitDraftSettings, admitPlanCandidate, type PlanCandidate } from "./executionContract";
 import { rejectInvalidShots, settingReceipt, type DraftIssue, type DraftStage, type DraftSettingReceipt } from "./generationAuthoredSettings";
 import type { GenerationPlanningCoreDependencies } from "./generationPlanningDependencies";
 import { admitExplicitModeInputs, normalizeAuthoredCandidate, normalizeVideoCandidate, seedVideoCandidateAspect, stripParametersNotAccepted, videoCompileOptions } from "./mcpGenerationVideoResolve";
 import { admitShotIdentity, declaredModeForModel, pinAssetReference, resolvePatchedModel, type ResolveAssetReferenceIdentity, type SemanticGenerationCandidateDeps } from "./semanticGenerationCandidate";
-import { refuseArgument } from "./transportFailure";
+import { GenerationRefusal, refuseArgument } from "./transportFailure";
 import type { ModuleRegistry } from "./moduleRegistry";
 import type { VideoModelCandidate } from "../shared/videoCapabilities/recommendation";
 import { resolveModelArchetype } from "../shared/modelArchetypes";
@@ -16,12 +16,97 @@ import { modeTransportFor } from "../shared/videoCapabilities/modeTransport";
 import { statedMode } from "../shared/modelArchetypes/modeForInputs";
 import type { ResolvedModelName } from "../shared/agentCapabilities/modelHandle";
 import { shotAuthorFields, type ShotAuthorPatch } from "../shared/generationShotEnvelope";
-import { generationCandidateSchema, type StoryboardAuthorFields } from "../shared/agentCapabilities/generationPlanSchemas";
+import type { GenerationInvocationContext } from "../shared/agentCapabilities/generationInvocationContext";
+import { generationCandidateSchema, type ShotAddress, type ShotRevision, type StoryboardAuthorFields } from "../shared/agentCapabilities/generationPlanSchemas";
 import { generationTaskReference } from "../shared/agentCapabilities/taskReference";
 import { mergeNamedParameters, parameterChanges } from "../shared/generationParameterPatch";
 import type { ReferenceDemand } from "../shared/canvas/edgeAdmission";
 import { resolveAnchorIds } from "../shared/visualAnchorKind";
 import { resolveGenerationPatchTarget } from "../productionRun/productionGenerationPlanEdits";
+
+type RevisionItem = ShotRevision["items"][number];
+function mergeEdit(left: RevisionItem["patch"], right: RevisionItem["patch"]): RevisionItem["patch"] {
+  const fields = { ...left.storyboard, ...right.storyboard };
+  if (left.storyboard?.keyframe && right.storyboard?.keyframe) fields.keyframe = { ...left.storyboard.keyframe, ...right.storyboard.keyframe };
+  return { ...left, ...right, ...(Object.keys(fields).length ? { storyboard: fields } : {}),
+    ...(left.parameters || right.parameters ? { parameters: { ...left.parameters, ...right.parameters } } : {}) };
+}
+
+/** A node id is an address, never an instruction to pick the latest plan. */
+function collectShotEdits(revision: ShotRevision, target: GenerationInvocationContext["storyboardTarget"], options: ShotAddress[]) {
+  const { items } = revision;
+  const choices = options.filter(row => !revision.operationId || row.operationId === revision.operationId);
+  const groups = new Map<string, { sourceDocumentId?: string; edits: Map<string, RevisionItem> }>();
+  const unchanged: string[] = [], issues: string[] = [];
+  for (const [index, { shotId: id, patch }] of items.entries()) {
+    const matches = choices.filter(row => row.shotId === id || row.nodeIds.includes(id));
+    const path = `items[${index}].shotId: ${id}`, hit = matches[0];
+    if (!hit) {
+      const known = [...new Set(choices.map(row => row.shotId))].slice(0, 40);
+      issues.push(/^(shot|anchor)-\d+$/.test(id) || target
+        ? `${path} is not in this plan. Next: use one of ${known.join(", ") || "the ids in the selected storyboard"}.`
+        : `${path} has no matching draft. Next: change it on its card, or write a new one with add_shots.`);
+    } else if (matches.length > 1) {
+      issues.push(`${path} is in multiple plans. Next: add operationId ${matches.map(row => row.operationId + " (" + JSON.stringify(row.title ?? "") + ")").join(" or ")}.`);
+    } else if (target?.shotIds && (target.designId !== hit.operationId || !target.shotIds.includes(hit.shotId))) {
+      issues.push(`${path} is outside this selection. Next: use only ${target.shotIds.join(", ")}.`);
+    } else if (Object.keys(patch).length === 0) {
+      unchanged.push(id);
+    } else {
+      const { operationId, shotId, sourceDocumentId } = hit;
+      const group = groups.get(operationId) ?? { sourceDocumentId, edits: new Map<string, RevisionItem>() };
+      if (group.sourceDocumentId !== sourceDocumentId) issues.push(`${path} has conflicting plan addresses. Next: check the current plan before retrying.`);
+      group.edits.set(shotId, { shotId, patch: mergeEdit(group.edits.get(shotId)?.patch ?? {}, patch) });
+      groups.set(operationId, group);
+    }
+  }
+  return { groups, unchanged, issues };
+}
+
+/** Validate all edits, including document and canvas batches, before committing the first group. */
+export async function applyShotRevision(
+  projectId: string,
+  revision: ShotRevision,
+  target: GenerationInvocationContext["storyboardTarget"],
+  { operations, requestRenderer }: Pick<GenerationPlanningCoreDependencies, "operations" | "requestRenderer">,
+  prepare: (params: { operationId: string; patches: RevisionItem[] }, sourceDocumentId: string | undefined, stage: DraftStage) => Promise<void>,
+) {
+  const { items } = revision;
+  const options: ShotAddress[] = target ? [] : operations.canvasShots?.(projectId, items.map(item => item.shotId)) ?? [];
+  if (requestRenderer) {
+    const docs = await requestRenderer("storyboard.has-design", { projectId, inspectTargets: true,
+      documentId: target?.sourceDocumentId, designId: revision.operationId ?? target?.designId }, 15_000);
+    if (!Array.isArray(docs)) refuseArgument("Could not verify which plan owns these shots. Next: check the current shot ids before retrying.", { field: "items" });
+    for (const row of docs as ShotAddress[]) {
+      if (target && (projectId !== target.projectId || row.sourceDocumentId !== target.sourceDocumentId
+        || !target.plans.some(plan => plan.id === row.operationId) || (target.designId && target.designId !== row.operationId))) continue;
+      options.push(row);
+    }
+  }
+  const { groups, unchanged, issues } = collectShotEdits(revision, target, options);
+  const pending = new Map<string, Parameters<DraftStage>[0]>();
+  for (const [operationId, { edits, sourceDocumentId }] of groups) {
+    const params = { operationId, patches: [...edits.values()] };
+    const stage: DraftStage = apply => pending.set(operationId, apply);
+    try {
+      await prepare(params, sourceDocumentId, stage);
+    } catch (error) {
+      if (!(error instanceof GenerationRefusal || error instanceof ContractCompilationError)) throw error;
+      issues.push(`${operationId}: ${error.message}`);
+    }
+  }
+  if (issues.length) refuseArgument(issues.join("\n"), { field: "items" });
+  const revised = [], written: string[] = [];
+  for (const [operationId, apply] of pending) {
+    try {
+      revised.push({ operationId, ...await apply(id => written.push(operationId + "/" + id)) });
+    } catch (error) {
+      if (!written.length) throw error;
+      refuseArgument(`Edit interrupted. Confirmed saved: ${written.join(", ")}. Next: read ${operationId} before retrying the remaining edits.`);
+    }
+  }
+  return { revised, unchanged };
+}
 
 /** patch 入口的参考素材身份补齐。与 create 那条同一个解析器，只是调用点不同。 */
 export function resolvePatchReferencesFor(

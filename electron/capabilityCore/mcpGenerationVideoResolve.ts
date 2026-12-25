@@ -5,6 +5,8 @@
 // 槽 / candidate 带不带角色参考 / 时长估计。全是纯函数（吃 candidate + 候选快照，零副作用、零 provider 调用），
 // preview/gate/多镜密封都靠它当单一真相源。mcpGenerationTools.ts 与 mcpGenerationMultiShot.ts 单向 import。
 
+import { resolveGenerationPlan } from "../shared/videoCapabilities/planResolver";
+import { generationResolveInputSchema } from "../shared/agentCapabilities/generation";
 import { refuseArgument, refuseGeneration } from "./transportFailure";
 import { ContractCompilationError, type ExecutionContractCompileOptions, type PlanCandidate } from "./executionContract";
 import type { ParameterField } from "./moduleManifest";
@@ -421,5 +423,36 @@ export function stripParametersNotAccepted(
       parameters: Object.fromEntries(Object.entries(candidate.parameters).filter(([key]) => !cleared.includes(key))),
     },
     cleared,
+  };
+}
+
+/** 只按本轮真实目录给出拆并建议。文稿和 Agent 均由同一份输入契约校验，不创建草稿、报价或派发。 */
+export function resolvePlanAdvisory(candidates: readonly VideoModelCandidate[] | undefined, params: Record<string, unknown>): unknown {
+  const parsed = generationResolveInputSchema.safeParse(params);
+  if (!parsed.success) {
+    const first = parsed.error.issues[0];
+    const where = first?.path?.length ? ` at ${first.path.join(".")}` : "";
+    throw Object.assign(new Error(`resolve input is invalid${where}: ${first?.message ?? "unknown"}`), { code: "generation_input_invalid" });
+  }
+  const planResolution = resolveGenerationPlan({
+    shots: parsed.data.shots,
+    candidates: candidates ?? [],
+    ...(parsed.data.goals ? { goals: parsed.data.goals } : {}),
+  });
+  return {
+    resolvedShots: planResolution.shots.map((shot) => ({
+      id: shot.id,
+      modelKey: shot.candidate?.modelKey ?? null,
+      modeId: shot.modeId,
+      modeLabel: shot.modeLabel,
+      durationMin: shot.durationMin,
+      durationMax: shot.durationMax,
+      params: shot.params,
+      issues: shot.issues,
+    })),
+    mergeProposals: planResolution.mergeProposals,
+    splitProposals: planResolution.splitProposals,
+    planIssues: planResolution.issues,
+    nextAction: "create",
   };
 }

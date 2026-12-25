@@ -200,14 +200,11 @@ function refusalProblem(value: unknown): GenerationProblem {
  * 按 `operation` 字面量取分支而不是按下标（`options[1]`）：下标会因为联合重排而**静默指到别的分支**，
  * 那正是这条 fix 要消灭的失效方式。取不到就抛——宁可装配期炸，也不要悄悄退回一个更窄的形状。
  */
-const PLAN_BRANCH_FOR_METHOD: Readonly<Record<string, string>> = {
-  [GENERATION_METHODS.create]: "create",
-  [GENERATION_METHODS.patch]: "patch",
-  [GENERATION_METHODS.present]: "present",
-  [GENERATION_METHODS.preview]: "preview",
-  [GENERATION_METHODS.context]: "context",
-  [GENERATION_METHODS.extend]: "extend",
-};
+const PLAN_OPERATION_METHOD: Readonly<Record<string, GenerationMethodName>> = Object.freeze({
+  context: GENERATION_METHODS.context, create: GENERATION_METHODS.create, patch: GENERATION_METHODS.patch,
+  present: GENERATION_METHODS.present, preview: GENERATION_METHODS.preview, extend: GENERATION_METHODS.extend,
+});
+const PLAN_BRANCH_FOR_METHOD = Object.fromEntries(Object.entries(PLAN_OPERATION_METHOD).map(([action, method]) => [method, action]));
 
 function branchByOperation(
   union: typeof generationPlanInputSchema | typeof generationStatusInputSchema,
@@ -221,9 +218,7 @@ function branchByOperation(
   return found;
 }
 
-export function legacyMethodSchemaForTest(toolName: string): z.ZodTypeAny {
-  return legacyMethodSchema(toolName);
-}
+export { legacyMethodSchema as legacyMethodSchemaForTest };
 
 function legacyMethodSchema(toolName: string): z.ZodTypeAny {
   const planOperation = PLAN_BRANCH_FOR_METHOD[toolName];
@@ -257,10 +252,6 @@ function parsedArgs(call: RuntimeToolCall): Record<string, unknown> {
 }
 
 /** 语义入口的 `operation` → 方法名。两张小表都只引用 `GENERATION_METHODS`，不再出现字符串字面量。 */
-const PLAN_OPERATION_METHOD: Readonly<Record<string, GenerationMethodName>> = Object.freeze({
-  context: GENERATION_METHODS.context, create: GENERATION_METHODS.create, patch: GENERATION_METHODS.patch,
-  present: GENERATION_METHODS.present, preview: GENERATION_METHODS.preview, extend: GENERATION_METHODS.extend,
-});
 const STATUS_OPERATION_METHOD: Readonly<Record<string, GenerationMethodName>> = Object.freeze({
   read: GENERATION_METHODS.read, cancel: GENERATION_METHODS.cancel, reconcile: GENERATION_METHODS.reconcile,
 });
@@ -278,12 +269,8 @@ function canonicalGenerationCall(call: RuntimeToolCall, args: Record<string, unk
 /** 方法名 → planning 的 capability 名（`mcpGenerationTools.ts` 那张 if 链认的词）。 */
 const CAPABILITY_BY_METHOD: Readonly<Partial<Record<GenerationMethodName, string>>> = Object.freeze({
   [GENERATION_METHODS.start]: "start",
-  [GENERATION_METHODS.context]: "context",
-  [GENERATION_METHODS.create]: "create",
+  ...PLAN_BRANCH_FOR_METHOD,
   [GENERATION_METHODS.patch]: "plan",
-  [GENERATION_METHODS.present]: "present",
-  [GENERATION_METHODS.preview]: "preview",
-  [GENERATION_METHODS.extend]: "extend",
   [GENERATION_METHODS.read]: "read",
   [GENERATION_METHODS.cancel]: "cancel",
   [GENERATION_METHODS.reconcile]: "reconcile",
@@ -326,12 +313,10 @@ function receiptFromConfirmation(
   throw Object.assign(new Error("generation_approval_required"), { code: "generation_approval_required" });
 }
 
-/** planning 返回的 `operation.cardHidden`：草稿建好但卡还没摆出来（`add_shots` 建的那种）。 */
-function planCardHidden(result: unknown): boolean {
-  const operation = result && typeof result === "object" && !Array.isArray(result)
-    ? (result as { operation?: { cardHidden?: unknown } }).operation
+function draftedOperation(result: unknown) {
+  return result && typeof result === "object" && !Array.isArray(result)
+    ? (result as { operation?: { cardHidden?: unknown; operationId?: unknown } }).operation
     : undefined;
-  return operation?.cardHidden === true;
 }
 
 function confirmed(value: unknown): boolean {
@@ -349,9 +334,7 @@ function trialFirst(value: unknown): boolean {
  * `patch` 的在入参里。两处都读不到就抛——**不许拿一个猜出来的 id 去开付费门**。
  */
 function draftedOperationId(drafted: unknown, args: Record<string, unknown>): string {
-  const operation = drafted && typeof drafted === "object" && !Array.isArray(drafted)
-    ? (drafted as { operation?: { operationId?: unknown } }).operation
-    : undefined;
+  const operation = draftedOperation(drafted);
   const fromResult = operation && typeof operation.operationId === "string" ? operation.operationId.trim() : "";
   if (fromResult) return fromResult;
   return operationId(args);
@@ -612,7 +595,7 @@ export function createPiGenerationTransportAdapter(
           // 代答只发生在出价时：`present`，或建草稿时直接出价（`cardHidden` 不为 true）。
           // 修改已出价的草稿只更新候选。下一次代答仍要从 `present` 进。
           const cardShown = capability === "present"
-            || (capability === "create" && args.cardHidden !== true && !planCardHidden(result));
+            || (capability === "create" && args.cardHidden !== true && draftedOperation(result)?.cardHidden !== true);
           const verdict = cardShown ? policyVerdict(result, args, currentLease) : undefined;
           if (verdict && !verdict.decided && verdict.brake && deps.markPolicyDecisionFailed) {
             // 刹车成立：这一次不代答。把这份出价标成「要人工决定」，报价卡立刻摆出来（否则它会一直藏到代答期限过完），
