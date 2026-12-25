@@ -9,6 +9,8 @@ import { resolveFfprobePath } from "../export/mediaProbe";
 import { desktopT } from "../desktopStrings";
 import { writeWorkspaceManifest } from '../workspace/workspaceManifest';
 import { matchNomiErrorCode } from '../shared/nomiErrorCodes';
+import { ensurePlayableAsset, importLocalFile } from "./localFileImport";
+import { importLocalFilePaths } from "./localFileCopy";
 
 const projectRoot = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-asset-store-"));
 
@@ -169,7 +171,6 @@ describe("#165 video completeness", () => {
     });
 
     it.each(["fragments.mp4", "shot.mkv"])("keeps the exact %s prefix and warning through byte import, native reuse and playback repair", async name => {
-      const { importLocalFile, ensurePlayableAsset } = await import("./localFileImport");
       const { bytes, cut } = fixtures.get(name)!;
       const prefix = bytes.subarray(0, cut);
       const sourcePath = path.join(projectRoot, "short.mkv");
@@ -238,7 +239,6 @@ describe("#165 video completeness", () => {
     });
 
   it("Finder drag/drop and repeat imports keep the same original and return the warning on every receipt", async () => {
-    const { importLocalFilePaths } = await import("./localFileCopy");
     fs.writeFileSync(source, half);
     const batch = await importLocalFilePaths("project-1", [source]);
     const stored = batch.created[0] as Receipt;
@@ -249,7 +249,6 @@ describe("#165 video completeness", () => {
   });
 
   it.each([67_203, 134_274])("remuxing cannot hide a partial original of %i bytes behind a shorter MP4", async length => {
-    const { importLocalFile } = await import("./localFileImport");
     const bytes = shot.subarray(0, length);
     const result = await importLocalFile({
       projectId: "project-1", fileName: "shot.mkv", contentType: "video/x-matroska", bytes,

@@ -73,6 +73,14 @@ L1 [ffprobe 源码](https://ffmpeg.org/doxygen/6.1/ffprobe_8c_source.html#l03194
 
 ⑫ 复查以评审给出的两个独立切点为准。末个 `sidx` 后截断剩 120/150 包、开放 `mdat` 少末包剩 149/150 包均须拒收，两份完整对照均须通过。用 `electron/tasks/retrievalKindGate.test.ts` 和真实画布 Run 服务从受理回执走到持久化、重读、免费取回，逐项核诊断、任务号、作业状态和提交次数。2027-01-08 按同一矩阵复查，任一漏收、误拒、诊断丢失或重复付费即重开。
 
+## REV-TRUNCATED-VIDEO-165-03 第四轮复查
+
+⑫ 创作者跨项目复制播放副本后，目标项目要能独立读回原片和副本。复制失败时不新增文件、不广播，目标已有原片必须保留。原片可以来自项目工作区，越界路径和指向项目外的软链必须拒绝。
+
+最早漏在 `videoImportNormalize.integration.test.ts`，只在本地导入注入失败，跨项目只测了素材目录里的成功复制。`projectAssetStore.ts` 逐个复制绕开了 `commitUpload`，事后删除无法区分复用与新建，限制目录又会拒绝 `ensurePlayableAsset` 记录的工作区原片。两份文件先暂存，再由同一提交点决定复用、回滚和通知。代价是提交前需要容纳两份快照。
+
+2027-01-08 复查复制和发布失败、工作区自愈、路径逃逸与已有原片复用。另用 `videoCompletenessDoors.test.mjs` 比对完整门表，替换 `core.ts` 的 `warning` 必须失败。任一孤件、误删、越界或漏检即重开。
+
 ## 特征测试清单
 
 ⑫ 类检查挂 `electron/assets/projectAssetStore.test.ts`（三入口、认证、上传原件与警告）、`electron/tasks/retrievalKindGate.test.ts`（同任务取回，零 POST）和 `electron/assets/generatedMediaDecode.test.ts`（旧图片案）。回执断言不能证明提示可见，需另走真实窗口。2027-01-08 复查上述矩阵，任一残片发布、完整片误拒、重复提交或提示缺失即重开。

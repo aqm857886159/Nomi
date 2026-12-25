@@ -11,8 +11,10 @@ import { ensurePlayableAsset, importLocalFile } from "./localFileImport";
 import { resolveFfmpegPath } from "../export/ffmpegRunner";
 import { transcodeFileToPlayableMp4IfNeeded } from "./videoImportNormalize";
 import { probeMediaMetadata } from "../export/mediaProbe";
-import { copyProjectAsset, listProjectAssets, writeAsset } from "./projectAssetStore";
+import { copyProjectAsset, listProjectAssets, writeAsset, writeGeneratedAsset } from "./projectAssetStore";
 import { broadcastAssetsUpdated } from "./assetEvents";
+import { localAssetUrl } from "./assetPaths";
+import { collectFilesRecursively } from "./assetBytes";
 
 vi.mock("./assetEvents", async importOriginal => ({
   ...await importOriginal<typeof import("./assetEvents")>(), broadcastAssetsUpdated: vi.fn(),
@@ -138,6 +140,81 @@ describe("导入归一化（importLocalFile）", () => {
       expect(fs.readFileSync(existing.data.absolutePath).equals(mkvBytes)).toBe(true);
       expect(listProjectAssets({ projectId }).items).toHaveLength(1);
     } finally { failPlayback.mockRestore(); }
+  });
+
+  it.each(["copy", "link"])("#165 leaves no cross-project original when playback %s fails", async failure => {
+    const rootPath = makeTempDir("nomi-video-copy-failure-");
+    const { id: targetProjectId } = createProject({ rootPath, name: "Target", payload: {} });
+    const source = await importLocalFile({ projectId: workspaceId, bytes: mkvBytes,
+      fileName: "clip.mkv", contentType: "video/x-matroska" }) as AssetRecord;
+    const request = { sourceProjectId: workspaceId, targetProjectId, relativePath: path.relative(projectRoot, source.data.absolutePath) };
+    const copy = fs.promises.copyFile;
+    const link = fs.linkSync;
+    const failPlayback = failure === "copy"
+      ? vi.spyOn(fs.promises, "copyFile").mockImplementation(async (from, to, mode) => {
+        if (String(from) === source.data.absolutePath) throw new Error("playback copy failed");
+        await copy(from, to, mode);
+      })
+      : vi.spyOn(fs, "linkSync").mockImplementation((from, to) => {
+        if (String(to).endsWith(".mp4")) throw new Error("playback link failed");
+        link(from, to);
+      });
+    vi.mocked(broadcastAssetsUpdated).mockClear();
+    try {
+      await expect(copyProjectAsset(request)).rejects.toThrow(`playback ${failure} failed`);
+      expect(collectFilesRecursively(path.join(rootPath, "assets"))).toEqual([]);
+      expect(fs.readdirSync(rootPath).filter(name => name.startsWith(".nomi-upload-"))).toEqual([]);
+      expect(broadcastAssetsUpdated).not.toHaveBeenCalled();
+    } finally { failPlayback.mockRestore(); }
+    const retried = await copyProjectAsset(request) as AssetRecord;
+    expect(fs.readFileSync(path.join(rootPath, retried.data.originalRelativePath!)).equals(mkvBytes)).toBe(true);
+    expect(broadcastAssetsUpdated).toHaveBeenCalledTimes(1);
+  });
+
+  it("#165 copies a healed workspace video and rejects escaping original paths and symlinks", async () => {
+    const rootPath = makeTempDir("nomi-video-workspace-target-");
+    const { id: targetProjectId } = createProject({ rootPath, name: "Target", payload: {} });
+    const relative = "footage/legacy.avi";
+    fs.mkdirSync(path.join(projectRoot, "footage"), { recursive: true });
+    fs.writeFileSync(path.join(projectRoot, relative), aviBytes);
+    const healed = await ensurePlayableAsset({ url: localAssetUrl(workspaceId, relative) }) as AssetRecord;
+    expect(healed.data.originalRelativePath).toBe(relative);
+    const request = { sourceProjectId: workspaceId, targetProjectId, relativePath: path.relative(projectRoot, healed.data.absolutePath) };
+    const sidecar = healed.data.absolutePath + ".meta";
+    const original = fs.readFileSync(sidecar, "utf8");
+    const outside = path.join(makeTempDir("nomi-video-external-"), "outside.avi");
+    fs.writeFileSync(outside, aviBytes);
+    fs.symlinkSync(outside, path.join(projectRoot, "escape.avi"));
+    fs.writeFileSync(path.join(projectRoot, "fake.avi"), "not a video");
+    try {
+      for (const originalRelativePath of [outside, path.relative(projectRoot, outside), "escape.avi"]) {
+        fs.writeFileSync(sidecar, JSON.stringify({ ...JSON.parse(original), originalRelativePath }));
+        await expect(copyProjectAsset(request)).rejects.toThrow(/unsafe|escapes source project/);
+      }
+      fs.writeFileSync(sidecar, JSON.stringify({ ...JSON.parse(original), originalRelativePath: "fake.avi" }));
+      await expect(copyProjectAsset(request)).rejects.toThrow("Invalid playback original");
+      expect(collectFilesRecursively(path.join(rootPath, "assets"))).toEqual([]);
+    } finally { fs.writeFileSync(sidecar, original); }
+    const copied = await copyProjectAsset(request) as AssetRecord;
+    expect(fs.readFileSync(path.join(rootPath, copied.data.originalRelativePath!)).equals(aviBytes)).toBe(true);
+    expect(fs.readFileSync(copied.data.absolutePath).equals(fs.readFileSync(healed.data.absolutePath))).toBe(true);
+    expect(copied.data.playbackNormalizedFrom).toBe("codec:mpeg4");
+  });
+
+  it("#165 keeps a repaired generated original in its verified bucket and publishes the pair once", async () => {
+    const rootPath = makeTempDir("nomi-video-generated-target-");
+    const { id: targetProjectId } = createProject({ rootPath, name: "Target", payload: {} });
+    const source = await writeGeneratedAsset(workspaceId, aviBytes, "generated.avi", "video/x-msvideo",
+      { kind: "generated", providerTaskId: "task-165" }, "video") as AssetRecord;
+    const healed = await ensurePlayableAsset({ url: source.data.url }) as AssetRecord;
+    vi.mocked(broadcastAssetsUpdated).mockClear();
+    const copied = await copyProjectAsset({ sourceProjectId: workspaceId, targetProjectId,
+      relativePath: path.relative(projectRoot, healed.data.absolutePath) }) as AssetRecord;
+    expect(copied.data.originalRelativePath).toMatch(/^assets\/generated\//);
+    const original = path.join(rootPath, copied.data.originalRelativePath!);
+    expect(fs.readFileSync(original).equals(aviBytes)).toBe(true);
+    expect(JSON.parse(fs.readFileSync(original + ".meta", "utf8"))).toMatchObject({ kind: "generated", providerTaskId: "task-165" });
+    expect(broadcastAssetsUpdated).toHaveBeenCalledTimes(1);
   });
 
   it.each([false, true])("#165 copies a normalized MP4 with its destination original (reuse=%s)", async reuse => {

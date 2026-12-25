@@ -9,7 +9,7 @@
   "scope_paths": [
     "electron/assets/generatedMediaDecode.ts", "electron/assets/generatedAssetStaging.ts", "electron/assets/uploadContentStore.ts",
     "electron/assets/assetBytes.ts", "electron/assets/assetWriteContext.ts", "electron/assets/localFileImport.ts", "electron/assets/videoImportNormalize.ts",
-    "electron/assets/projectAssetStore.ts", "electron/assets/assetImportProgress.ts", "electron/export/mediaProbe.ts", "electron/shared/assets/providerMediaRetrievalBudget.ts",
+    "electron/assets/projectAssetStore.ts", "electron/assets/storedAssetFile.ts", "electron/assets/assetImportProgress.ts", "electron/export/mediaProbe.ts", "electron/shared/assets/providerMediaRetrievalBudget.ts",
     "electron/tasks/acceptedTaskResult.ts", "electron/productionRun/productionGenerationSubmission.ts", "electron/capabilityCore/appIntegrationCanvasShot.ts",
     "electron/capabilityCore/generationOutputMaterializer.ts", "electron/capabilityCore/core.ts", "src/workbench/generationCanvas/store/assetImportProgressStore.ts",
     "src/workbench/generationCanvas/runner/generationPhaseDeadline.ts", "electron/desktopStrings.ts", "src/desktop/bridgeMedia.ts", "src/workbench/api/assetUploadApi.ts", "src/workbench/assets/assetLibraryLocalImport.ts"
@@ -41,6 +41,7 @@
     { "kind": "read", "path": "electron/assets/generatedMediaDecode.ts", "symbol": "inspectMediaDecode" },
     { "kind": "read", "path": "electron/assets/localFileImport.ts", "symbol": "readAssetHeader" },
     { "kind": "read", "path": "electron/assets/projectAssetStore.ts", "symbol": "readAssetHeader" },
+    { "kind": "read", "path": "electron/assets/storedAssetFile.ts", "symbol": "readAssetHeader" },
     { "kind": "read", "path": "electron/assets/uploadContentStore.ts", "symbol": "inspectMediaDecode" },
     { "kind": "read", "path": "electron/assets/uploadContentStore.ts", "symbol": "inspectVideoForImport" },
     { "kind": "read", "path": "electron/assets/videoImportNormalize.ts", "symbol": "inspectVideoForImport" },
@@ -95,16 +96,18 @@
     { "kind": "read", "path": "src/workbench/generationCanvas/runner/generationPhaseDeadline.ts", "symbol": "providerMediaFileRetrievalTotalMs" }
   ],
   "door_reduction": {
-    "before": 54, "after": 58,
-    "why_not": "以第三轮相同口径复数父提交，纳入原有的校验时限、回执、导入进度及 Run 读写者。新增同步发布入口、MCP 警告投影、二进制下载开场广播和渲染层文件预算读取。项目、画布和 MCP 各自保留入口，共用同一校验、发布及找回判据。"
+    "before": 58, "after": 59,
+    "why_not": "保留第三轮的校验、发布、回执、导入进度及 Run 读写入口。跨项目解析原片与副本时在 storedAssetFile 核对文件头，两个项目各自的相对路径不能互用。"
   },
   "generality_proof": "覆盖音频尾包短缺、仅剩 sidx 的末段、开放长度 mdat 缺包、按轨默认样本大小、没有静态帧数的分片、正常退出却明确提前结束的 MKV 和 WebM。只改 mvhd 为 17 秒仍能解完 150 帧。判据不依赖供应商、HTTP 长度或时长估算。",
   "shared_boundaries": [
     { "path": "electron/productionRun/productionGenerationSubmission.ts", "symbol": "createProductionGenerationSubmission", "responsibility": "在 poll 落账时按已受理任务的校验结论持久化可找回状态和原诊断。" },
-    { "path": "electron/assets/uploadContentStore.ts", "symbol": "commitUpload", "responsibility": "在所有异步准备完成后一次提交原件与播放副本。" },
+    { "path": "electron/assets/storedAssetFile.ts", "symbol": "resolveProjectAssetSources", "responsibility": "请求文件和播放副本引用的原件按同一项目根目录核对真实路径与类型。" },
+    { "path": "electron/assets/uploadContentStore.ts", "symbol": "commitUpload", "responsibility": "本地导入与跨项目复制均在所有异步准备完成后一次提交原件与播放副本，失败只回滚本次新增的原件。" },
     { "path": "electron/assets/generatedMediaDecode.ts", "symbol": "inspectMediaDecode", "responsibility": "统一核验视频从头到尾的可解码性。" }
   ],
   "same_class_entry_points": [
+    { "path": "electron/assets/projectAssetStore.ts", "entry_point": "copyProjectAsset", "disposition": "enforced", "evidence": "实测工作区自愈副本、路径和软链逃逸、复制与链接失败、已有原片复用，核对目标文件、回执与通知。" },
     { "path": "electron/capabilityCore/appIntegrationCanvasShot.ts", "entry_point": "pollRun", "disposition": "enforced", "evidence": "保存的 Run 经同一轮询入口落账并重开，失败和成功都核对远端任务号与提交次数。" },
     { "path": "electron/assets/generatedAssetStaging.ts", "entry_point": "verifyStagedGeneratedContent", "disposition": "enforced", "evidence": "三条生成写入都在签发暂存件前检查视频，包括有认证证据的字节。" },
     { "path": "electron/assets/uploadContentStore.ts", "entry_point": "importVideo", "disposition": "enforced", "evidence": "字节和路径同走原件快照。新写和重复导入都按原片判决提醒，成功转换的副本用项目相对路径关联原件。" }
@@ -124,7 +127,7 @@
     "failure_mode": "生成视频失败带 retrieval-download 或 retrieval-timeout 并清暂存，用户原片照收并区分部分可播、完全不可播和未验证。",
     "exception_policy": "none",
     "strategy": "移除视频的单帧快捷路径和凭认证跳过检查的路径。原生与字节上传复用同一解码结论。分片索引及样本范围按实测文件长度验证，已受理的取回失败由 Run 保存原诊断，原件与播放副本在同步提交前一起核准。",
-    "artifacts": ["electron/tasks/acceptedTaskResult.ts", "electron/productionRun/productionGenerationSubmission.ts", "electron/assets/projectAssetStore.ts", "electron/assets/generatedMediaDecode.ts", "electron/assets/generatedAssetStaging.ts", "electron/assets/uploadContentStore.ts", "electron/assets/videoImportNormalize.ts", "electron/assets/localFileImport.ts", "electron/export/mediaProbe.ts"]
+    "artifacts": ["electron/tasks/acceptedTaskResult.ts", "electron/productionRun/productionGenerationSubmission.ts", "electron/assets/projectAssetStore.ts", "electron/assets/storedAssetFile.ts", "electron/assets/generatedMediaDecode.ts", "electron/assets/generatedAssetStaging.ts", "electron/assets/uploadContentStore.ts", "electron/assets/videoImportNormalize.ts", "electron/assets/localFileImport.ts", "electron/export/mediaProbe.ts"]
   },
   "regression_tests": [
     "electron/tasks/acceptedTaskResult.test.ts", "electron/assets/assetSourceExits.parity.test.ts", "src/workbench/generationCanvas/store/assetImportProgressStore.test.ts",

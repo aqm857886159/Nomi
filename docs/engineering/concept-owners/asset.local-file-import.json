@@ -36,6 +36,10 @@
       "symbol": "prepareNativeImportFeedback"
     },
     {
+      "path": "electron/assets/storedAssetFile.ts",
+      "symbol": "resolveProjectAssetSources"
+    },
+    {
       "path": "electron/assets/uploadContentStore.ts",
       "symbol": "commitUpload"
     }
