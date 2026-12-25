@@ -246,19 +246,20 @@ test('an older-page request for a different anchor is refused, not answered with
   await Promise.allSettled([pending, afterReset]);
 });
 
-test('safe timeline replay stores the native frame and only metadata in text and details', async t => {
+test('safe timeline replay stores the contact sheet and only metadata in text and details', async t => {
   const fixture = await createLaneFixture(t, []);
   const opened = await openLaneSession({ projectDir: fixture.projectDir });
   fixture.after(() => opened.release());
   const { session } = opened;
   const image = { type: 'image', data: '/9j/2Q==', mimeType: 'image/jpeg' };
-  const metadata = { operation: 'preview_timeline', frame: 1, projectId: 'p', revision: 'a',
-    width: 768, height: 432, aspectRatio: '16:9' };
-  const tools = createLaneTools(createTimelineLaneTools({ read: async () => ({ ...metadata, image }) }));
+  const metadata = { operation: 'preview_timeline', projectId: 'p', revision: 'a', aspectRatio: '16:9', fps: 30,
+    startFrame: 0, endFrame: 90, captionsChecked: 0, findings: [], findingsOmitted: 0,
+    picture: { given: true, width: 768, height: 432, cells: [{ frame: 89, clipId: 'c' }] } };
+  const tools = createLaneTools(createTimelineLaneTools({ read: async () => ({ ...metadata, picture: { ...metadata.picture, image } }) }));
   await replayInterruptedToolCalls({
     laneName: 'main', session, history: await openLaneHistoryPage(session),
     interrupted: { ids: ['preview'], unpairedCalls: [
-      { id: 'preview', type: 'toolCall', name: 'preview_timeline', arguments: { frame: 1 } },
+      { id: 'preview', type: 'toolCall', name: 'preview_timeline', arguments: { startFrame: 0, endFrame: 90 } },
     ] },
     executableTools: () => tools, runBeforeToolHook: async () => undefined,
     flushDeferredNotes: async () => {}, publish: () => {}, driveOperation: async () => {},

@@ -1,4 +1,5 @@
 import type { ExportJobEvent, ExportJobSnapshot, ExportJobVerification } from '../../electron/export/exportJobManager'
+import type { FilmSheetReply, FilmSheetRequest } from '../../electron/shared/agentCapabilities/filmSheet'
 import type { DesktopMp4ExportResult } from '../../electron/shared/contracts/exportTypes'
 import type { UpdateEvent, UpdateReminderMemory, UpdateSnapshot } from '../../electron/shared/updateReminder'
 import type { WorkspaceFileListResult } from '../../electron/workspace/workspaceFileIndex'
@@ -7,6 +8,7 @@ import type { ProviderKind } from './providerKind'
 import type { ProjectDeleteIntent } from '../../electron/shared/projectDeleteIntent'
 import type { DesktopMediaBridge, DesktopVideoDepthBridge } from './bridgeMedia'
 import type { DeleteAssetResultOutcome } from '../workbench/assets/deleteAssetResult'
+import type { ExportableManifest } from '../workbench/export/exportTypes'
 import type { DesktopConnectorBridge } from './bridgeConnector'
 import type { McpClientProfile, McpClientUsage, McpInfo, McpInstallResult, McpMigrationResult, McpMigrationState, McpUninstallResult, McpVerifyResult } from './mcpBridgeTypes'
 import type { DesktopSettingsBridge } from './settingsBridge'
@@ -74,7 +76,7 @@ export type { DesktopMp4ExportResult }
 
 export type DesktopExportJobStartPayload = {
   projectId: string
-  manifest: unknown
+  manifest: ExportableManifest
   outputName?: string
 }
 
@@ -246,6 +248,9 @@ export type DesktopBridge = DesktopMediaBridge &
     cancel: (jobId: string) => Promise<{ ok: boolean }>
     onEvent: (callback: (event: ExportJobEvent) => void) => () => void
     showInFolder: (payload: { projectId: string; relativePath: string }) => Promise<{ ok: boolean }>
+    /** 看成片：渲染层备料，主进程用导出那份滤镜图画联系表、逐段量素材。 */
+    filmSheet: (request: FilmSheetRequest) => Promise<FilmSheetReply>
+    cancelFilmSheet: (requestId: string) => Promise<void>
   }
   tasks: {
     cancel?: (taskId: string) => Promise<{ ok: boolean }>

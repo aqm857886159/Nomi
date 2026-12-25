@@ -97,7 +97,7 @@ describe("probeExportAssets: a successful probe gives every sound-capable asset 
   });
 
   it("lets an image through when reading it only ran out of time: slow is not broken", async () => {
-    vi.mocked(decodeMediaFile).mockRejectedValue(new MediaDecodeError(true));
+    vi.mocked(decodeMediaFile).mockRejectedValue(new MediaDecodeError("timeout"));
     const still = asset("still", "image", "poster.png");
     await expect(probeExportAssets(onTimeline(still))).resolves.toMatchObject({ assets: { still } });
   });
