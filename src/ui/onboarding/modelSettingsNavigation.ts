@@ -41,11 +41,23 @@ export function currentModelSettingsPage(navigation: ModelSettingsNavigation): M
   return navigation.stack.at(-1) ?? { type: 'home' }
 }
 
+export function pruneStaleIntegrationPages(
+  navigation: ModelSettingsNavigation,
+  activeSessionIds: ReadonlySet<string>,
+): ModelSettingsNavigation {
+  const stack = navigation.stack.filter(page =>
+    page.type !== 'add' || !page.integrationSessionId || activeSessionIds.has(page.integrationSessionId),
+  )
+  return stack.length === navigation.stack.length ? navigation : { stack }
+}
+
 export function openModelSettingsPage(
   navigation: ModelSettingsNavigation,
   page: Exclude<ModelSettingsPage, { type: 'home' }>,
 ): ModelSettingsNavigation {
   if (samePage(currentModelSettingsPage(navigation), page)) return navigation
+  // An external handoff always returns to its progress on home, never to another form.
+  if (page.type === 'add' && page.integrationSessionId) return createModelSettingsNavigation(page)
   return { stack: [...navigation.stack, page] }
 }
 

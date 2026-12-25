@@ -63,6 +63,7 @@ import {
   openModelSettingsDialogPage,
   openModelSettingsConnectionPage,
   openModelSettingsPage,
+  pruneStaleIntegrationPages,
   replaceModelSettingsPage,
   resolveSelfCheckBackNavigation,
   type SelfCheckReturnOrigin,
@@ -93,7 +94,10 @@ export function OnboardingDrawer({ pageRequest = null, dataSourceRequested = fal
     setNavigation((current) => openModelSettingsPage(current, next))
   }, [])
   useModelPageRequest(pageRequest, openPage, dataSourceRequested)
-  const goBack = React.useCallback(() => setNavigation((current) => backModelSettingsPage(current)), [])
+  const goBack = React.useCallback(() => {
+    // A late save can only pop the page that started it.
+    setNavigation(current => currentModelSettingsPage(current) === page ? backModelSettingsPage(current) : current)
+  }, [page])
   useModelSettingsPageFocus(page, goBack)
   const openWizard = React.useCallback(
     (preset?: string, existingVendorKey?: string, initialScreen?: 'form' | 'scriptDraft') => {
@@ -114,6 +118,10 @@ export function OnboardingDrawer({ pageRequest = null, dataSourceRequested = fal
   } = useOnboardingDrawerCatalog()
   const { integrationHandoffs, assistedSession, setIntegrationHandoffs, reloadIntegrationHandoffs, refreshAfterIntegrationVerification } =
     useIntegrationHandoffs(loaded, refresh, openPage)
+  React.useEffect(() => {
+    const active = new Set(integrationHandoffs.filter(item => item.target === 'credential').map(item => item.sessionId))
+    setNavigation(current => pruneStaleIntegrationPages(current, active))
+  }, [integrationHandoffs])
   const openVerificationHandoff = React.useCallback((origin?: SelfCheckReturnOrigin) => {
     selfCheckReturnOriginRef.current = origin ?? null
     setNavigation({ stack: [{ type: 'home' }] })
@@ -409,6 +417,7 @@ export function OnboardingDrawer({ pageRequest = null, dataSourceRequested = fal
   if (page.type === 'add') {
     return (
       <OnboardingWizard
+        key={page.integrationSessionId ?? page.existingVendorKey ?? page.preset ?? 'add'}
         opened
         presentation="page"
         onClose={goBack}

@@ -10,6 +10,7 @@ import { IconAlertCircle, IconAlertTriangle, IconCircleCheck, IconCircleDashed }
 import { DesignButton, ICON_TIERS, NomiLoadingMark } from '../../design'
 
 import { cn } from '../../utils/cn'
+import { credentialSaveNotice } from './modelDiscovery'
 import type {
   AssistedProgressOutcome,
   AssistedProgressRowState,
@@ -75,6 +76,9 @@ export function AssistedIntegrationProgress({
   const { t } = useTranslation()
   const stepTitle = (step: AssistedProgressStep): string => t(`onboardingProviders.assistedOnboarding.progress.steps.${step}.title`)
   const failed = view.outcome === 'failed'
+  const notice = view.outcome === 'running' && reasonCode?.startsWith('model_discovery_')
+    ? credentialSaveNotice({ blockingReason: { code: reasonCode } })
+    : null
   const status = {
     running: t('onboardingProviders.assistedOnboarding.progress.running'),
     completed: t('onboardingProviders.assistedOnboarding.progress.done'),
@@ -108,6 +112,16 @@ export function AssistedIntegrationProgress({
           </div>
         ) : null}
       </div>
+
+      {notice ? (
+        <div
+          data-connection-save-notice
+          role="status"
+          className="border-l-2 border-nomi-warning bg-nomi-ink-05 px-3 py-2 text-caption leading-relaxed text-nomi-ink-60"
+        >
+          {t(notice.key, notice.values)}
+        </div>
+      ) : null}
 
       {failed || view.outcome === 'cancelled' ? (
         <div className={cn('flex items-start gap-2 rounded-nomi-sm px-3 py-2.5', failed ? 'bg-workbench-danger-soft' : 'bg-nomi-ink-05')}>

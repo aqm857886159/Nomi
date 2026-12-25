@@ -18,6 +18,10 @@
     {
       "path": "src/ui/onboarding/AiAssistedOnboardingCard.tsx",
       "symbol": "AiAssistedOnboardingCard"
+    },
+    {
+      "path": "src/ui/onboarding/AssistedIntegrationProgress.tsx",
+      "symbol": "AssistedIntegrationProgress"
     }
   ],
   "forbidden_derivations": [],

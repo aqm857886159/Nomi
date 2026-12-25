@@ -18,6 +18,7 @@ import {
 } from '../../config/modelCatalogCache'
 import { useCatalogStoreState } from '../../config/useModelOptions'
 import { assertNever } from '../../../electron/shared/contracts/remoteState'
+import { INTEGRATION_STAGES, type IntegrationStage } from '../../../electron/shared/integrationContract'
 
 export type OnboardingVendorMeta = {
   name: string
@@ -255,6 +256,18 @@ export function useOnboardingCatalogActions(
   return { handleDelete, handleSetEnabled, handleRetype }
 }
 
+type ObservedHandoff = {
+  entry: IntegrationHandoff
+  order: number
+  stage?: IntegrationStage | 'checking'
+}
+
+async function readHandoffStage(getSession: (id: string) => Promise<unknown>, id: string) {
+  const value = await getSession(id).catch(() => null)
+  if (!value || typeof value !== 'object' || !('stage' in value)) return undefined
+  return INTEGRATION_STAGES.find(stage => stage === value.stage)
+}
+
 export function useIntegrationHandoffs(
   loaded: boolean,
   refresh: () => void,
@@ -262,9 +275,10 @@ export function useIntegrationHandoffs(
 ) {
   const [integrationHandoffs, setIntegrationHandoffs] = React.useState<IntegrationHandoff[]>([])
   const pendingList = React.useRef<symbol | null>(null)
-  const [assistedSession, setAssistedSession] = React.useState<IntegrationHandoff | null>(null)
-  const knownRequests = React.useRef(new Map<string, boolean>())
-  const openedIntegrationHandoff = React.useRef<string | null>(null)
+  const [assisted, setAssisted] = React.useState<Pick<ObservedHandoff, 'entry' | 'order'> | null>(null)
+  const knownRequests = React.useRef(new Map<string, ObservedHandoff>())
+  const nextOrder = React.useRef(0)
+  const openedOrder = React.useRef(0)
   const verificationRefreshTimer = React.useRef<number | null>(null)
 
   const reloadIntegrationHandoffs = React.useCallback(async () => {
@@ -275,31 +289,37 @@ export function useIntegrationHandoffs(
     try {
       const entries = await list()
       if (pendingList.current !== request) return
-      // 旧版会把已取消的凭据请求留在磁盘。只核对新请求，缓存范围限于本次队列。
-      const previous = knownRequests.current
-      const pending = new Map<string, boolean>()
-      const unchecked: IntegrationHandoff[] = []
+      // 先按落盘顺序登记，重叠刷新复用在途查询。列表版本只决定待办，不能撤销已观察到的会话。
+      const pending = new Map<string, ObservedHandoff>()
       for (const entry of entries) {
-        const known = previous.get(entry.requestId)
-        if (entry.target !== 'credential') pending.set(entry.requestId, true)
-        else if (known !== undefined) pending.set(entry.requestId, known)
-        else unchecked.push(entry)
+        pending.set(entry.requestId, knownRequests.current.get(entry.requestId) ?? { entry, order: ++nextOrder.current })
       }
-      if (getSession && unchecked.length) {
-        await Promise.all(unchecked.map(async ({ requestId, sessionId }) => {
-          const session = await getSession(sessionId).catch(() => null)
-          if (session && typeof session === 'object' && 'stage' in session) {
-            pending.set(requestId, session.stage === 'needs_credential')
-          }
-        }))
-        if (pendingList.current !== request) return
-      }
-      const active = entries.filter(entry => pending.get(entry.requestId))
       knownRequests.current = pending
-      setIntegrationHandoffs(active)
-      // 队列按追加顺序落盘。只跟进新交接单，凭据就绪移除请求时继续跟踪同一会话。
-      const next = active.filter(entry => entry.ownerClientId !== 'nomi' && !previous.has(entry.requestId)).at(-1)
-      if (next) setAssistedSession(next)
+      pendingList.current = null
+      const publish = () => setIntegrationHandoffs(Array.from(knownRequests.current.values())
+        .filter(item => item.entry.target !== 'credential' || item.stage === 'needs_credential')
+        .map(item => item.entry))
+      publish()
+      if (!getSession) return
+      const check = async (item: ObservedHandoff) => {
+        const { entry, order } = item
+        if (item.stage || (entry.target !== 'credential' && entry.ownerClientId === 'nomi')) return
+        item.stage = 'checking'
+        let stage = await readHandoffStage(getSession, entry.sessionId)
+        // 撤单前的旧快照无法区分「已保存」与「已取消」，向会话主人再确认一次。
+        if (stage === 'needs_credential' && !knownRequests.current.has(entry.requestId)) {
+          stage = await readHandoffStage(getSession, entry.sessionId)
+        }
+        item.stage = stage
+        if (!stage || stage === 'cancelled') return
+        if (entry.ownerClientId !== 'nomi') {
+          setAssisted(current => current && current.order >= order ? current : { entry, order })
+        }
+        if (stage === 'needs_credential' && knownRequests.current.get(entry.requestId) === item) {
+          publish()
+        }
+      }
+      await Promise.all(Array.from(pending.values(), check))
     } catch (error) {
       logRendererWarn('onboarding-handoff-refresh-failed', undefined, error)
     } finally {
@@ -341,11 +361,13 @@ export function useIntegrationHandoffs(
   }, [loaded, reloadIntegrationHandoffs])
   React.useEffect(() => {
     if (!loaded) return
-    const credential = integrationHandoffs.find((item) => item.target === 'credential')
-    if (!credential || openedIntegrationHandoff.current === credential.requestId) return
-    openedIntegrationHandoff.current = credential.requestId
+    const credential = integrationHandoffs.filter(item => item.target === 'credential').at(-1)
+    if (!credential) return
+    const order = knownRequests.current.get(credential.requestId)?.order
+    if (!order || order <= openedOrder.current || (assisted && order < assisted.order)) return
+    openedOrder.current = order
     openPage({ type: 'add', integrationSessionId: credential.sessionId })
-  }, [loaded, integrationHandoffs, openPage])
+  }, [loaded, integrationHandoffs, openPage, assisted])
 
-  return { integrationHandoffs, assistedSession, setIntegrationHandoffs, reloadIntegrationHandoffs, refreshAfterIntegrationVerification }
+  return { integrationHandoffs, assistedSession: assisted?.entry ?? null, setIntegrationHandoffs, reloadIntegrationHandoffs, refreshAfterIntegrationVerification }
 }

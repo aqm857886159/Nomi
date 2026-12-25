@@ -2,12 +2,14 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { safeStorage } from 'electron'
 import React, { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MantineProvider } from '@mantine/core'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { IntegrationSessionService } from '../../../electron/integrationCertification/integrationSession'
-import { enqueueIntegrationHandoff, listIntegrationHandoffs, retireIntegrationHandoffs } from '../../../electron/integrationCertification/handoffQueue'
+import { createRuntimeIntegrationSessionService } from '../../../electron/integrationCertification/integrationSession'
+import { enqueueIntegrationHandoff, listIntegrationHandoffs } from '../../../electron/integrationCertification/handoffQueue'
+import { ConnectionCertificationService } from '../../../electron/integrationCertification/service'
 import type { IntegrationStage } from '../../../electron/shared/integrationContract'
 import { resetCatalogStoreForTests } from '../../config/modelCatalogCache'
 import type { DesktopHttpCertificationRun, IntegrationHandoff } from '../../desktop/onboardingBridgeTypes'
@@ -66,6 +68,7 @@ afterEach(async () => {
   vi.useRealTimers()
   resetCatalogStoreForTests()
   getSession.mockReset()
+  vi.restoreAllMocks()
   vi.unstubAllGlobals()
   await i18n.changeLanguage('zh-CN')
 })
@@ -99,10 +102,18 @@ function returnToGuide() {
   expect(copy()?.closest('details')?.dataset.modelHomeAssistedOnboarding).toBe('codex')
 }
 
+async function cancelTrackedSession(runs: DesktopHttpCertificationRun[]) {
+  vi.useFakeTimers()
+  snapshot('certifying')
+  await renderSection(runs)
+  expect(progress()?.dataset.assistedOnboardingProgress).toBe('running')
+  snapshot('cancelled', runs.length ? 'child' : '')
+  await act(async () => { await vi.advanceTimersByTimeAsync(1500) })
+}
+
 it.each(['en', 'zh-CN'])('shows cancellation without a red failure and returns to the initiating assistant’s guide (%s)', async locale => {
   await i18n.changeLanguage(locale)
-  snapshot('cancelled')
-  await renderSection([{ ...run, stage: 'cancelled' }])
+  await cancelTrackedSession([{ ...run, stage: 'cancelled' }])
   expect(progress()?.dataset.assistedOnboardingProgress).toBe('cancelled')
   expect(progress()?.querySelector('[class*="danger"]')).toBeNull()
   expect(progress()?.textContent).toContain(i18n.t('onboardingProviders.assistedOnboarding.progress.cancelledHint'))
@@ -124,8 +135,7 @@ it.each([
 })
 
 it('keeps the guide on refresh but shows the next live session', async () => {
-  snapshot('cancelled', '')
-  await renderSection([])
+  await cancelTrackedSession([])
   returnToGuide()
   await act(async () => refresh())
   expect(progress()).toBeNull()
@@ -142,32 +152,179 @@ it('keeps the guide on refresh but shows the next live session', async () => {
   expect(progress()?.dataset.assistedOnboardingProgress).toBe('running')
 })
 
-it.each([
-  { legacy: false, readyInWizard: false },
-  { legacy: true, readyInWizard: false },
-  { legacy: true, readyInWizard: true },
-])('keeps the live retry across the drawer credential page (legacy=$legacy, readyInWizard=$readyInWizard)', async ({ legacy, readyInWizard }) => {
+const drawer = () => act(async () => root.render(<MantineProvider env="test"><OnboardingDrawer /></MantineProvider>))
+const back = () => document.querySelector<HTMLButtonElement>('[data-model-settings-back]')
+const keyInput = () => document.querySelector<HTMLInputElement>('input[type="password"]')
+const saveButton = () => Array.from(document.querySelectorAll('button')).find(item => item.textContent === i18n.t('modelSetup.saveConnection'))!
+
+function enterKey(value: string) {
+  const input = keyInput()!
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value)
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  expect(saveButton().disabled).toBe(false)
+}
+
+function installDrawer() {
   vi.useFakeTimers()
   vi.stubEnv('NOMI_CAPABILITY_DIR', fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-retry-')))
-  const service = new IntegrationSessionService({
-    enqueueHandoff: enqueueIntegrationHandoff,
-    retireHandoff: retireIntegrationHandoffs,
+  vi.spyOn(safeStorage, 'isEncryptionAvailable').mockReturnValue(true)
+  const certification = new ConnectionCertificationService()
+  const candidates: Awaited<ReturnType<typeof certification.discoverHttpModels>> = [{
+    modelKey: 'model', label: 'Model', kind: 'text', modes: ['chat'], evidence: ['remote'], classification: 'supported', estimatedCalls: 1,
+  }]
+  const discover = vi.spyOn(certification, 'discoverHttpModels').mockResolvedValue(candidates)
+  const service = createRuntimeIntegrationSessionService({
+    certification, runTask: vi.fn(), fetchTaskResult: vi.fn(),
   })
-  const open = (name: string) => {
-    const session = service.begin({ kind: 'http-api-provider', name, baseUrl: 'https://relay.example' }, 'codex')
+  const open = (name: string, baseUrl = 'https://relay.example') => {
+    const session = service.begin({ kind: 'http-api-provider', name, baseUrl }, 'codex')
     return service.openCredentials(session.id, session.revision, 'codex')
   }
   const queue = () => listIntegrationHandoffs().map(entry => entry.sessionId)
+  getSession.mockImplementation(async (id: string) => service.get(id))
   vi.stubGlobal('nomiDesktop', {
     modelCatalog: { snapshot: async () => ({ revision: 1, vendors: [], models: [], mappings: [] }) },
     onboarding: {
       integrationHandoffList: async () => listIntegrationHandoffs(),
       integrationHandoffSubscribe: subscribe,
-      integrationSessionGet: async (id: string) => service.get(id),
+      integrationSessionGet: getSession,
+      integrationSessionSaveCredential: async ({ sessionId, expectedRevision, apiKey }: { sessionId: string; expectedRevision: number; apiKey: string }) => {
+        const saved = service.saveCredential(sessionId, expectedRevision, 'nomi', apiKey)
+        return service.propose(saved.id, saved.revision, saved.ownerClientId, {})
+      },
     },
   })
-  const drawer = () => act(async () => root.render(<MantineProvider env="test"><OnboardingDrawer /></MantineProvider>))
-  const back = () => document.querySelector<HTMLButtonElement>('[data-model-settings-back]')
+  return { open, queue, service, discover, candidates }
+}
+
+it.each([true, false])('isolates credentials across vendors in the same drawer, through discovery headers (cancel=%s)', async cancelled => {
+  const { open, service, discover } = installDrawer()
+  const original = open('Original', 'https://original.example')
+  await drawer()
+  const originalInput = keyInput()
+  const marker = 'synthetic-original-marker'
+  enterKey(marker)
+  // A single refresh can replace the target, even while both requests are still listed.
+  if (cancelled) service.cancel(original.id, original.revision, 'codex')
+  const retry = open('Retry', 'https://retry.example')
+  await act(async () => refresh())
+  expect(document.querySelector('input[value="https://retry.example"]')).toBeTruthy()
+  expect.soft(keyInput()).not.toBe(originalInput)
+  expect.soft(keyInput()?.value).toBe('')
+  expect.soft(saveButton().disabled).toBe(true)
+  enterKey(keyInput()!.value + 'synthetic-retry-only')
+  await act(async () => saveButton().click())
+  expect(discover).toHaveBeenCalledTimes(1)
+  for (const [request] of discover.mock.calls) {
+    expect(JSON.stringify(request.headers)).not.toContain(marker)
+    expect(request).toMatchObject({ baseUrl: retry.config.baseUrl, headers: { Authorization: 'Bearer synthetic-retry-only' } })
+  }
+  await act(async () => refresh())
+  expect(keyInput()).toBeNull()
+  expect(progress()?.textContent).toContain('Retry')
+})
+
+it('saves the retry directly back to its running progress in the same drawer', async () => {
+  const { open, service, queue } = installDrawer()
+  const original = open('Original')
+  await drawer()
+  expect(document.querySelector('input[value="Original"]')).toBeTruthy()
+  service.cancel(original.id, original.revision, 'codex')
+  await act(async () => refresh())
+  expect.soft(keyInput()).toBeNull()
+  const retry = open('Retry')
+  await act(async () => refresh())
+  expect(document.querySelector('input[value="Retry"]')).toBeTruthy()
+  enterKey('synthetic-retry-only')
+  await act(async () => saveButton().click())
+  expect(queue()).toEqual([])
+  expect(service.get(retry.id).stage).toBe('needs_selection')
+  expect(back()).toBeNull()
+  expect(document.querySelector('[data-model-settings-page="home"]')).toBeTruthy()
+  expect(progress()?.dataset.assistedOnboardingProgress).toBe('running')
+  expect(progress()?.textContent).toContain('Retry')
+})
+
+it('keeps discovery feedback on home when the request retires before discovery finishes', async () => {
+  const { open, discover } = installDrawer()
+  let finish!: () => void
+  discover.mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve([]) }))
+  open('Retry')
+  await drawer()
+  enterKey('synthetic-retry-only')
+  await act(async () => saveButton().click())
+  await act(async () => refresh())
+  expect(keyInput()).toBeNull()
+  await act(async () => finish())
+  await act(async () => { await vi.advanceTimersByTimeAsync(1500) })
+  expect(progress()?.textContent).toContain(i18n.t('modelSetup.credentialSavedNoModels'))
+})
+
+it('does not let a late save from a retired wizard close the next credential page', async () => {
+  const { open, discover, candidates } = installDrawer()
+  let finish!: () => void
+  discover.mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve(candidates) }))
+  open('Original')
+  await drawer()
+  enterKey('synthetic-original-only')
+  await act(async () => saveButton().click())
+  open('Retry', 'https://retry.example')
+  await act(async () => refresh())
+  expect(document.querySelector('input[value="Retry"]')).toBeTruthy()
+  await act(async () => finish())
+  expect(document.querySelector('input[value="Retry"]')).toBeTruthy()
+  expect(keyInput()?.value).toBe('')
+})
+
+it.each(['ready', 'cancelled', 'stale-cancelled', 'superseded'] as const)('handles a delayed first session query after retirement (%s)', async outcome => {
+  const { open, service, queue } = installDrawer()
+  const original = open('Original')
+  const [legacy] = listIntegrationHandoffs()
+  service.cancel(original.id, original.revision, 'codex')
+  enqueueIntegrationHandoff(legacy)
+  expect(queue()).toEqual([original.id])
+  await drawer()
+  expect(progress()).toBeNull()
+
+  const retry = open('Retry')
+  expect(queue()).toEqual([original.id, retry.id])
+  let resolve!: (value: unknown) => void
+  getSession.mockReturnValueOnce(new Promise(done => { resolve = done }))
+  await act(async () => refresh())
+  expect(getSession).toHaveBeenLastCalledWith(retry.id)
+  const cancelled = outcome === 'cancelled' || outcome === 'stale-cancelled'
+  if (cancelled) service.cancel(retry.id, retry.revision, 'codex')
+  else service.markCredentialReady(retry.id, 'ref', 'codex')
+  expect(queue()).toEqual([original.id])
+  await act(async () => refresh())
+  if (outcome === 'superseded') {
+    const newer = open('Newer', 'https://newer.example')
+    expect(newer.id).not.toBe(retry.id)
+    await act(async () => refresh())
+    service.markCredentialReady(newer.id, 'ref', 'codex')
+    await act(async () => refresh())
+  }
+  await act(async () => resolve(outcome === 'stale-cancelled' ? retry : service.get(retry.id)))
+  await act(async () => { await vi.advanceTimersByTimeAsync(1500) })
+  expect(back()).toBeNull()
+  if (cancelled) {
+    expect(progress()).toBeNull()
+    expect(copy()).toBeTruthy()
+  } else {
+    expect(progress()?.dataset.assistedOnboardingProgress).toBe('running')
+    expect(progress()?.textContent).toContain(outcome === 'ready' ? 'Retry' : 'Newer')
+    expect(progress()?.textContent).not.toContain('Original')
+  }
+})
+
+it.each([
+  { legacy: false, readyInWizard: false },
+  { legacy: true, readyInWizard: false },
+  { legacy: true, readyInWizard: true },
+])('keeps the live retry across the drawer credential page (legacy=$legacy, readyInWizard=$readyInWizard)', async ({ legacy, readyInWizard }) => {
+  const { open, service, queue } = installDrawer()
   const original = open('Original')
   const [persisted] = listIntegrationHandoffs()
   await drawer()
@@ -198,7 +355,7 @@ it.each([
   service.markCredentialReady(retry.id, 'ref', 'codex')
   expect(queue()).toEqual(stale)
   await act(async () => refresh())
-  if (readyInWizard) await act(async () => back()!.click())
+  expect(back()).toBeNull()
   await act(async () => { await vi.advanceTimersByTimeAsync(1500) })
   expect(service.get(retry.id).stage).toBe('draft')
   if (!readyInWizard) expect(progress()).toBe(running)

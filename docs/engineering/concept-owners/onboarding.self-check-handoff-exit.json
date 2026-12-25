@@ -1,5 +1,5 @@
 {
-  "name": "设置模型抽屉自检交接单与统一退出边界",
+  "name": "设置模型抽屉的凭据、自检交接单与统一退出边界",
   "subject": "onboarding.self-check-handoff-exit",
   "lifecycle": "projection",
   "authority_kind": "decision",
@@ -24,6 +24,18 @@
       "symbol": "resolveSelfCheckBackNavigation"
     },
     {
+      "path": "src/ui/onboarding/OnboardingDrawer.tsx",
+      "symbol": "OnboardingDrawer"
+    },
+    {
+      "path": "src/ui/onboarding/modelSettingsNavigation.ts",
+      "symbol": "openModelSettingsPage"
+    },
+    {
+      "path": "src/ui/onboarding/modelSettingsNavigation.ts",
+      "symbol": "pruneStaleIntegrationPages"
+    },
+    {
       "path": "electron/integrationCertification/handoffQueue.ts",
       "symbol": "notifyHandoffSubscribers"
     },
@@ -34,7 +46,6 @@
   ],
   "forbidden_derivations": [],
   "allowed_consumers": [
-    "src/ui/onboarding/OnboardingDrawer.tsx",
     "src/ui/onboarding/AiAssistedOnboardingSection.tsx",
     "src/workbench/capability/useIntegrationSelfCheckNotice.ts",
     "src/ui/onboarding/CustomCallEditor.tsx",
@@ -42,5 +53,5 @@
     "src/ui/onboarding/OnboardingWizard.tsx"
   ],
   "since": "2026-12-21",
-  "notes": "所有非首页设置子页（含自检交接屏）共享 ModelSettingsPageSurface 的返回与 Escape 链；队列增删确认统一经 notifyHandoffSubscribers 广播，前端经 useIntegrationHandoffs 读取与防乱序覆盖，退出路由统一由 resolveSelfCheckBackNavigation 计算。"
+  "notes": "所有设置子页共享 ModelSettingsPageSurface 的返回与 Escape 链。队列变动由 notifyHandoffSubscribers 广播，useIntegrationHandoffs 独立跟踪待办与会话。自检退出由 resolveSelfCheckBackNavigation 计算。OnboardingDrawer 按目标隔离向导，openModelSettingsPage 从首页打开凭据页，pruneStaleIntegrationPages 随撤单清理。"
 }
