@@ -1,5 +1,6 @@
 import { persistableCategoryViewports } from '../../../electron/shared/canvas/canvasViewports'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
+import { saveCanvas } from '../generationCanvas/store/canvasSavedForm'
 import { useWorkbenchStore } from '../workbenchStore'
 import { getCanvasEventLastSeq } from '../generationCanvas/events/canvasEventEmitter'
 import { saveTimeline } from '../timeline/kernel/timelineSavedForm'
@@ -21,7 +22,7 @@ export function readCurrentWorkbenchProjectContent(): WorkbenchProjectContent {
     activeDocumentId: workbench.activeDocumentId,
     timeline: saveTimeline(liveTimeline(workbench), workbench.unreadTimelineContent, workbench.persistedTimelineScale),
     // S5-b-0:持久化走 document 视图(选区是会话态不进项目文件)
-    generationCanvas: generation.readDocumentSnapshot(),
+    generationCanvas: saveCanvas(generation.readDocumentSnapshot(), generation.unreadCanvasContent),
     categories: workbench.categories,
     // 当前已确认游标；保存队列会等待这份快照所覆盖的追加回执。
     generationCanvasLastSeq: getCanvasEventLastSeq(),
@@ -66,7 +67,7 @@ export const PROJECT_SESSION_FIELD_ROLES: Readonly<Record<string, Readonly<Recor
     metadata: { none: 'Agent 回执授权身份与 revision，不装素材地址' },
   },
   'useGenerationCanvasStore': {
-    nodes: 'content', edges: 'content', groups: 'content',
+    nodes: 'content', edges: 'content', groups: 'content', unreadCanvasContent: 'content',
     generationAiDraft: 'pending', heldNodeOutcomes: 'pending',
     generationAiMessages: { none: '画布 AI 已发出的对话记录：记的是过去说过什么，同助手对话历史' },
     projectId: UI_STATE, isReady: UI_STATE, selectedNodeIds: UI_STATE, pendingConnectionSourceId: UI_STATE,
