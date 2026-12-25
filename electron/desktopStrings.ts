@@ -10,6 +10,7 @@
 // i18n.ts 引来再原样导出，对既有消费者的公开面不变（P1：函数只此一处定义，i18n 只是转口）。
 
 import { getDesktopLocale, type DesktopLocale } from "./desktopLocale";
+import { MAY_STILL_BE_BILLED } from "./shared/nomiErrorCodes";
 import { DIRECT_GENERATION_AUTHORITY_EN } from "./shared/agentCapabilities/capabilityApprovalPolicy";
 
 // 导出只为门岗读（scripts/check-test-copy-literals.mjs：测试不许手抄这里的文案）；运行时取词仍只走 desktopT。
@@ -646,6 +647,8 @@ export const desktopTranslations = {
     "review.silenceRatio": "静音占比 {{percent}}%",
     "review.probeFailed": "媒体探测失败：{{detail}}",
     "customCall.timeout": "自定义调用脚本超时（{{seconds}}s）",
+    "customCall.stalled": "脚本连续算了超过 {{seconds}} 秒没有停下，已经中断。检查有没有停不下来的循环。",
+    "customCall.mayBeBilled": MAY_STILL_BE_BILLED["zh-CN"],
     "customCall.formDataEntry": "FormData 条目无效",
     "customCall.formDataBytes": "FormData 字段 {{name}} 的二进制内容无效",
     "customCall.formDataValue": "FormData 字段 {{name}} 的值无效",
@@ -1326,6 +1329,8 @@ export const desktopTranslations = {
     "review.silenceRatio": "Silent audio: {{percent}}%",
     "review.probeFailed": "Media inspection failed: {{detail}}",
     "customCall.timeout": "Custom call script timed out ({{seconds}}s)",
+    "customCall.stalled": "The script computed for more than {{seconds}} seconds without stopping and was interrupted. Check for a loop that never ends.",
+    "customCall.mayBeBilled": MAY_STILL_BE_BILLED.en,
     "customCall.formDataEntry": "Invalid FormData entry",
     "customCall.formDataBytes": "Invalid binary content in FormData field {{name}}",
     "customCall.formDataValue": "Invalid value in FormData field {{name}}",

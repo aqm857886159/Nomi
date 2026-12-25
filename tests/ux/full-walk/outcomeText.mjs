@@ -86,7 +86,7 @@ export const NOT_MONEY = Object.freeze({
   'knownVendors.replicate.promoText': '服务商账户前置条件与用量、计费由 Replicate 账户决定，不是 Nomi 对某一步花费的断言',
 })
 /**
- * 结果不明时的扣费风险提示：只说「可能」，不断言扣没扣。用户 2026-11-03 拍板保留，只限下面这几个键。
+ * 结果不明时的扣费风险提示：只说「可能」，不断言扣没扣。用户 2026-11-03 拍板保留，按键精确放行，只限下面这几个键。
  * 精确原句锁在 check:i18n（scripts/check-i18n-no-cost-claims.mjs 的 CHARGE_RISK_DISCLOSURE_EXACT）：值一改就红；
  * 走查监视器按同一批键从词典取值豁免。
  */
@@ -96,6 +96,8 @@ export const CHARGE_RISK_DISCLOSURE_KEYS = Object.freeze([
   'generationCommon.observability.error.shotClaimed.needsReconcile.reason',
   'generationCommon.spend.resend.unknown',
   'generationCommon.spend.resend.waiting',
+  // 协调 2026-12-24 登记；依据用户 11-03 定的「结果不明的扣费提示保留原句、按键精确放行」和 11-15 定的「不断言实扣」。
+  'onboardingProviders.customCall.testCancelled',
 ])
 /** 非金钱同形词：这些 key 的 free 只描述空间、方向、视图或惯用语，不表达费用。 */
 export const NON_MONEY_KEYS = Object.freeze([

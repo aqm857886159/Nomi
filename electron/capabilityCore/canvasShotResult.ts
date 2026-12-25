@@ -1,4 +1,6 @@
-export { latestJobForShot as latestJob } from '../shared/productionShotJobs'
+import { jobEndedAfterProviderAnswer, latestJobForShot as latestJob } from '../shared/productionShotJobs'
+import { jobAwaitsRetrieval } from '../shared/productionShotPhase'
+export { latestJob }
 import { productionJobOpenAs } from '../shared/productionJobOpenAs'
 /** 画布单镜从 Run 账本读出来的那一份结果：最新一笔作业、它的产物、交回渲染层的形状。只读，不写账本。 */
 import path from "node:path";
@@ -69,7 +71,7 @@ export function failedResult(job: ProductionJob, kind: string, projectRoot?: str
     ? canvasResult(createProductionRunRuntimeEnvelope({ filePath: path.join(projectRoot, envelopeRefFor(run.runId, job.jobId)) }).read()?.lastPoll?.raw)
     : undefined;
   return {
-    id: job.providerTaskId ?? job.jobId,
+    id: job.providerTaskId || job.jobId,
     kind,
     status: "failed",
     assets: [],
@@ -79,6 +81,18 @@ export function failedResult(job: ProductionJob, kind: string, projectRoot?: str
     ...(observed?.status === "failed" && typeof observed.settledUsd === "number" ? { settledUsd: observed.settledUsd } : {}),
     ...(observed?.status === "failed" && typeof observed.actualDurationSec === "number" ? { actualDurationSec: observed.actualDurationSec } : {}),
   };
+}
+
+/** Not running does not mean free to replace. Keep the exact job until pickup or a confirmed replacement. */
+export function unretrievedJob(run: ProductionRun | null): ProductionJob | undefined {
+  const job = run && latestJob(run);
+  return job && jobAwaitsRetrieval(job) ? job : stalledScriptJob(run);
+}
+
+/** Only the original completed-write evidence can identify this terminal script result. */
+export function stalledScriptJob(run: ProductionRun | null): ProductionJob | undefined {
+  const job = run && latestJob(run);
+  return job && !job.providerTaskId && job.scriptWritesAnswered === true && jobEndedAfterProviderAnswer(job) ? job : undefined;
 }
 
 /** 同节点还有一笔没收尾：在路上的说「还在生成」，可能已扣钱、结果不明的说「先去核对」。 */

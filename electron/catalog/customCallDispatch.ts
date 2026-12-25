@@ -20,7 +20,9 @@ import { unlocalizedTaskAsset } from "../tasks/unlocalizedTaskAsset";
 import { assertLayerSplitNotScriptRouted, taskTemplateParams } from "./taskParams";
 import { LAYER_SPLIT_MODE_ID } from "../shared/modelArchetypes/modeForInputs";
 import { resolveModelArchetype } from "../shared/modelArchetypes";
-import { collectCustomCallAssets, CustomCallScriptError, joinCustomCallUrl, runCustomCallScript } from "./customCallRunner";
+import { collectCustomCallAssets, joinCustomCallUrl, runCustomCallScript } from "./customCallRunner";
+import { CustomCallScriptError, isScriptWrite } from "./customCallScriptError";
+import { VendorRequestError } from "../shared/vendorFailure";
 import { readCatalog } from "./catalogStore";
 import { readAutomationPolicySettings } from "../settings/automationPolicySettings";
 import { assetLocalizationOptions, localizeForSend } from "./assetTransportRuntime";
@@ -138,7 +140,7 @@ export async function runCustomCallTask(input: CustomCallDispatchInput): Promise
       customConfig,
       script,
       onHttpResponse: (call, response) => {
-        if (["GET", "HEAD"].includes(call.method.toUpperCase())) return;
+        if (!isScriptWrite(call.method)) return;
         const create = input.operation;
         const declaredUrl = create && new URL(joinCustomCallUrl(vendor.baseUrlHint || "", create.path));
         const actualUrl = new URL(call.url);
@@ -167,7 +169,6 @@ export async function runCustomCallTask(input: CustomCallDispatchInput): Promise
       params,
       taskKind,
       modeId,
-      timeoutMs: wantedKind === "video" ? 15 * 60 * 1000 : 5 * 60 * 1000,
       // 上游只给字节流时的落地口：经生成产物关口（暂存 → 按任务种类解码校验 → 原子发布）写进本项目，脚本拿回
       // 一个能用的本地 URL——比拼 data URL 靠谱（几十 MB 的视频拼成 base64 会把整条链路撑爆）。期望类型只看任务种类，
       // 不信脚本给的后缀和 content-type。没项目的任务走不到这里：用到 saveFile 的脚本，runTask 在付费前就拒了（projectFileResult）。
@@ -175,8 +176,8 @@ export async function runCustomCallTask(input: CustomCallDispatchInput): Promise
     });
   } catch (error) {
     traceVendorCompleted(projectId, { runId: taskId, nodeId, status: "failed", assetCount: 0 });
-    // 解包结构化 vendor 错误（401→auth/402→balance 等分类靠它），脚本级错误原样抛。
-    if (error instanceof CustomCallScriptError && error.causeError instanceof Error && error.causeError.name === "VendorRequestError") {
+    // 只把本次提交自身的拒绝交给鉴权与余额分类。查询失败不能覆盖前一笔提交。
+    if (error instanceof CustomCallScriptError && !error.unconfirmedSubmission && error.causeError instanceof VendorRequestError) {
       throw error.causeError;
     }
     throw error;

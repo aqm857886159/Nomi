@@ -413,3 +413,14 @@ export function missingDeclaredCapabilityFields(meta: unknown): string[] {
   if (!isRecord(meta)) return [];
   return isRecord(meta.declarationProjection) && meta.declarationProjection.hasMediaContract === true && !parseCustomCapabilityContract(meta) ? ["customCapabilityContract"] : [];
 }
+
+/** 请求脚本发出的一笔请求（主进程记、编辑器照着列）。pending = 已经发出、还没等到回话（脚本没 await 就返回、或发完卡死时停在这里）。 */
+export type CustomCallTranscriptEntry = {
+  method: string;
+  url: string;
+  status: "ok" | "error" | "pending";
+  durationMs: number;
+  requestPreview?: string;
+  responsePreview?: string;
+  errorMessage?: string;
+};

@@ -3,7 +3,7 @@ import { productionRunPaths } from "./productionRunPaths";
 import { envelopeRefFor } from "./productionGenerationBinding";
 import { createProductionRunRuntimeEnvelope, type ProductionRunRuntimeEnvelope } from "./productionRunRuntimeEnvelope";
 import { matchNomiErrorCode, RETRIEVAL_UNAVAILABLE_MESSAGE, tagNomiError } from "../shared/nomiErrorCodes";
-import { jobAwaitsRetrieval } from "../shared/productionShotPhase";
+import { jobAwaitsRetrieval, productionJobOpenAs } from "../shared/productionShotPhase";
 import { classifyUpstreamTaskStatus } from "../shared/taskStatus";
 import { ProductionRunLockBusyError, ProductionRunLockLostError, runLockHeldByOtherLiveProcess } from "./productionRunLock";
 import { OUTPUT_RETRIEVAL_FAILED, type ProductionJob, type ProductionRun, type RunCommand, type RunCommandResult } from "./productionRunTypes";
@@ -225,10 +225,12 @@ export function markSingleShotAttention(
   if (!run || !isSemanticSingleShot(run) || ["completed", "cancelled"].includes(run.status)) return run;
   if (jobId) {
     const job = run.jobs.find((candidate) => candidate.jobId === jobId);
+    // A late observer is not the person who checked the provider and released this attempt.
+    if (job && productionJobOpenAs(job.status) === "needs_reconcile") return run;
     if (job && NON_TERMINAL_JOB_STATUSES.has(job.status) && job.status !== "needs_attention") {
       run = mutate(repository, projectId, runId, (current) => {
         const currentJob = current.jobs.find((candidate) => candidate.jobId === jobId);
-        if (!currentJob || !NON_TERMINAL_JOB_STATUSES.has(currentJob.status) || currentJob.status === "needs_attention") return null;
+        if (!currentJob || productionJobOpenAs(currentJob.status) === "needs_reconcile" || !NON_TERMINAL_JOB_STATUSES.has(currentJob.status) || currentJob.status === "needs_attention") return null;
         return {
           type: "job.status",
           payload: {

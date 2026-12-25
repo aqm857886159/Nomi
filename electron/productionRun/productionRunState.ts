@@ -1,3 +1,4 @@
+import { jobAwaitsRetrieval } from "../shared/productionShotPhase";
 import type {
   ProductionJob,
   ProductionJobStatus,
@@ -73,8 +74,13 @@ export function transitionJob(
   current: ProductionJob,
   status: ProductionJobStatus,
   updatedAt: string,
+  patch?: Partial<ProductionJob>,
 ): ProductionJob {
-  if (!JOB_TRANSITIONS[current.status].includes(status)) {
+  // Only an unconfirmed script without a query route may put an accepted local receipt in reconciliation.
+  const unresolved = status === "submission_unknown" && (current.status === "provider_accepted" || current.status === "polling" || jobAwaitsRetrieval(current))
+    && current.scriptWritesAnswered !== true && patch?.scriptWritesAnswered === false
+    && patch.errorCode === "script_writes_unconfirmed" && patch.providerTaskId === "";
+  if (!unresolved && !JOB_TRANSITIONS[current.status].includes(status)) {
     throw new IllegalProductionTransitionError("job", current.status, status);
   }
   return { ...current, status, updatedAt };

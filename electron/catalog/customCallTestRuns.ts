@@ -1,6 +1,6 @@
 import crypto from 'node:crypto'
 import type { JsonRecord } from '../jsonUtils'
-import type { CustomCallTranscriptEntry } from './customCallRunner'
+import type { CustomCallTranscriptEntry } from '../shared/customCapabilityContract'
 import type { ProfileKind } from './types'
 
 export type CustomCallTestRunResult = {
