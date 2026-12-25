@@ -75,7 +75,7 @@ metadata:
 
 ### `rewrite-in-place`（可选）
 
-只有当技能只输出可直接替换选区的正文时，才在 `metadata.nomi` 中写 `rewrite-in-place: true`。审稿、分析、追问或输出表格的技能请设为 `false`。内置和自建技能遵循同一规则。省略此字段不影响旧技能在技能库中的可见性和使用方式，但技能不会出现在「AI 编辑 → 编剧技能」里。
+只有当技能只输出可直接替换选区的正文时，才在 `metadata.nomi` 中写 `rewrite-in-place: true`。审稿、分析、追问或输出表格的技能请设为 `false`。内置技能必须显式写 `rewrite-in-place: true` 才会出现在「AI 编辑 → 编剧技能」里；用户自建技能省略此字段时保持既有兼容行为（仍可见），显式设为 `false` 才会从改写栏隐藏。两种来源下，省略或设为 `false` 都不影响技能在技能库中的可见性和 Agent 对话使用方式。
 
 改写栏只接收工作台可见、清单有效的单段文本技能。`required-providers` 可填 `[]` 或 `[text]`。如有 `library`，`appliesTo` 需包含 `text`。`rewrite-in-place` 只接受布尔值，填入 `"yes"` 或 `1` 会导致清单校验失败。`metadata.nomi` 和各个 `stages` 条目中的未知字段会被忽略。
 

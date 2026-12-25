@@ -24,7 +24,7 @@
 |---|---|
 | ⑩ 说的=摆的 | 不适用（不涉及生成参数草稿） |
 | ⑪ 能选到 | 适用：内置可就地改写技能通过 `SKILL.md` frontmatter 自动投递进改写栏，不硬编码名单；老用户未声明字段的自建技能保持可选 |
-| ⑫ 点了=以为的 | 适用：菜单项与测试通过 i18n 字典取值，不抄写字面量 |
+| ⑫ 点了=以为的 | 适用：菜单触发器与无障碍标签通过 i18n 字典取值（`AiRewriteBar.tsx`），各技能菜单项标题来自技能自身元数据（`skillDisplay.ts`）；测试不再抄写触发器字典字面量 |
 
 ### 3. 不改结构的话，接下来会冒出什么
 
@@ -44,7 +44,7 @@
 归谁：唯一主人：`src/workbench/creation/aiRewrite/rewritePrompt.ts:39`（`isWritingSkill`）与 `electron/skills/skillManifestSchema.ts:136`（`rewrite-in-place` 字段校验）。
 我们哪里绕开了它：`src/workbench/creation/aiRewrite/rewritePrompt.ts:40` 之前用单一 `skill.rewriteInPlace !== true` 丢掉了 `origin === 'user' && rewriteInPlace === undefined` 的既有语义。
 
-**成熟实现对照**　L1（JSON Schema / SemVer 可选布尔字段默认兼容模式，https://json-schema.org/understanding-json-schema/reference/object#additionalproperties）：新增可选字段对既有外部配置保持向后兼容，仅显式设为 `false` 才关闭；L2（Claude Code / VS Code 扩展清单 `capabilities`）：内置能力显式声明，用户自定义项保留缺省行为；L3（现有 `WorkbenchMenu` + i18n 键 `creationAi.rewrite.writingSkills`）。
+**成熟实现对照**　L1（向后兼容的可选布尔开关：仅显式 `false` 关闭既有用户配置，新增内置项默认关闭、显式开启；不把具体外部标准误写成「按来源区分缺省值」的来源）；L2（内部约定：根据协调单 `#82` 的明确要求，保护未声明字段的老用户自建技能）；L3（现有 `WorkbenchMenu` + 触发器 i18n 键 `creationAi.rewrite.writingSkills` + `skillDisplay.ts` 技能标题）。
 
 ### 6. 三条路对比表 + 推荐
 

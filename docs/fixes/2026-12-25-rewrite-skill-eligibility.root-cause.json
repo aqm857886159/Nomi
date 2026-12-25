@@ -15,7 +15,7 @@
   "entry_points": ["技能目录扫描和导入", "文稿选区的 AI 编辑菜单"],
   "external_sources": [],
   "internal_only_reason": "直接替换是 Nomi 文稿改写的约定，技能作者在自己的 SKILL.md 声明。",
-  "invariants": ["创作者能选到显式声明可直接替换的单段文本技能，未声明或声明为假的技能在两种来源下都不出现。", "清单和阶段的额外字段不改变工作台可见性，也不丢失阶段。"],
+  "invariants": ["内置单段文本技能只在显式声明 rewrite-in-place: true 时进入改写栏；用户自建技能未声明该字段时保持既有可见行为，显式声明 false 时退出。", "清单和阶段的额外字段不改变工作台可见性，也不丢失阶段。"],
   "invariant_owner_layer": {
     "layer": "src/workbench/creation/aiRewrite/rewritePrompt.ts",
     "tests": ["src/workbench/creation/aiRewrite/aiRewrite.test.ts"]
@@ -60,10 +60,10 @@
     "poka_yoke_tier": "impossible-by-construction",
     "source_mechanism": "shared-core",
     "enforcement_path": "src/workbench/creation/aiRewrite/rewritePrompt.ts",
-    "invariant": "两种来源都必须显式声明 rewrite-in-place 为真。",
-    "failure_mode": "缺失、为假、清单错误或模态不符时不生成菜单项。",
+    "invariant": "内置技能必须显式声明 rewrite-in-place 为真；用户自建技能缺省保留既有可见行为，显式为假则退出。",
+    "failure_mode": "内置缺失、任一来源显式为假、清单错误或模态不符时不生成菜单项。",
     "exception_policy": "none",
-    "strategy": "移除来源放行路径，所有菜单项共用同一谓词。复查时重跑清单兼容性、两种来源的正反例及真实目录测试，可见性改变、阶段丢失、误收或漏收一项即重开。",
+    "strategy": "移除硬编码名单，所有菜单项共用同一谓词 isWritingSkill；按来源区分缺省值以保护未声明字段的老用户自建技能。复查时重跑清单兼容性、两种来源三态（undefined/false/true）及真实目录测试，可见性改变、阶段丢失、误收或漏收一项即重开。",
     "artifacts": ["electron/skills/skillManifestSchema.ts", "electron/skills/skillIpc.ts", "src/workbench/creation/aiRewrite/rewritePrompt.ts"]
   },
   "regression_tests": [
