@@ -14,6 +14,9 @@ import { sealAndApproveProductionGeneration } from "./productionGenerationAuthor
 import { createProductionRunRepository } from "./productionRunRepository";
 import type { ProductionGenerationShot, ProductionRun } from "./productionRunTypes";
 import { landedAdmission } from "./landFirstTestUtils";
+import { currentShotAttempt, shotCountsTowardBatch } from "../shared/productionShotJobs";
+import { deriveProductionShotState } from "../shared/productionShotPhase";
+import { decideShotClaim } from "../shared/decideShotClaim";
 
 // P4 S1: multi-shot generationPlan schema + shot addressing.
 // TDD: these lock the contract that S1 must satisfy — shot-grained keys never collide, legacy
@@ -302,7 +305,7 @@ describe("P4 S1 reducer shot addressing", () => {
     const shotA = effect.run.generationPlan?.shots?.find((s) => s.shotId === "shot-a");
     const shotB = effect.run.generationPlan?.shots?.find((s) => s.shotId === "shot-b");
     expect(shotA?.approvedReceiptId).toBeUndefined();
-    expect(shotA?.attemptCount).toBe(2);
+    expect(shotA?.attemptCount).toBe(1);
     expect(shotB?.approvedReceiptId).toBe("receipt-x");
     expect(effect.run.jobs).toContainEqual(expect.objectContaining({
       jobId: authorization.envelope.jobs[0].jobId,
@@ -318,7 +321,23 @@ describe("P4 S1 reducer shot addressing", () => {
     }, now).run;
     expect(approved.jobs.find((job) => job.jobId === authorization.envelope.jobs[0].jobId)?.status).toBe("authorized");
     expect(approved.generationPlan?.shots?.find((shot) => shot.shotId === "shot-a")?.approvedReceiptId).toBe("receipt-rework-a");
+    expect(approved.generationPlan?.shots?.find((shot) => shot.shotId === "shot-a")?.attemptCount).toBe(2);
     expect(approved.generationPlan?.shots?.find((shot) => shot.shotId === "shot-b")?.approvedReceiptId).toBe("receipt-x");
+  });
+
+  it("rejecting a rework gate over a ready shot preserves batch membership and done phase while keeping gate_rejected claim and max attempt", () => {
+    const run = sealedTwoShotRun();
+    const { authorization, effect } = reauthorize(run, "shot-a");
+    const rejected = applyProductionCommand(effect.run, {
+      commandId: "reject-shot-a-rework", expectedRevision: effect.run.revision, type: "gate.decide",
+      payload: { gateId: authorization.envelope.gateId, status: "rejected" }, issuedAt: now,
+    }, now).run;
+    const shotA = rejected.generationPlan!.shots!.find((shot) => shot.shotId === "shot-a")!;
+    expect(shotA.attemptCount).toBe(1);
+    expect(shotCountsTowardBatch(rejected, shotA)).toBe(true);
+    expect(deriveProductionShotState(rejected, "shot-a")).toMatchObject({ phase: "done", job: { attempt: 1, status: "ready" } });
+    expect(currentShotAttempt(rejected, "shot-a")).toBe(2);
+    expect(decideShotClaim(rejected, "shot-a", "canvas")).toMatchObject({ granted: true, holder: "canvas", reason: "gate_rejected" });
   });
 
   // 2026-09-30：授权按门存（每点一次一份）。重做一镜是「又一份」，不替掉别的镜那一份，所以旁边还在排队的镜

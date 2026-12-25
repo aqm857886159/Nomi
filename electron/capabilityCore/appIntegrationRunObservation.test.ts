@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { createRunObservationDrivers } from './appIntegrationRunObservation'
+import { createRunObservationDrivers, reconcileOpenProjectRuns } from './appIntegrationRunObservation'
 import { ProductionRunLockBusyError } from '../productionRun/productionRunLock'
 import type { ProductionRun } from '../productionRun/productionRunTypes'
 
@@ -170,4 +170,91 @@ describe('batch scheduler kicks', () => {
   })
 
   // 「一趟驱动在跑时又被踢，不丢这一下」搬进了调度器本身（drivesInFlight，#1139）：见 landFirstMultiShot.test.ts 的 one drive 两条。
+})
+
+describe('reconcileOpenProjectRuns startup recovery ordering', () => {
+  function singleShotRun(overrides: Partial<ProductionRun> = {}): ProductionRun {
+    const base = pollingRun('polling')
+    return {
+      ...base,
+      generationPlan: {
+        operationId: 'run-1',
+        state: 'submitted',
+        candidate: { candidateId: 'c1', revision: 1, moduleId: 'm', providerId: 'apimart', modelId: 'kling-v3', mode: 'i2v', prompt: '', parameters: {}, references: [] },
+        updatedAt: '2026-09-25T00:00:00.000Z',
+      },
+      ...overrides,
+    }
+  }
+
+  it('runs resumeUnfinishedRuns before listing, reconciling canvas, or observing runs', async () => {
+    const order: string[] = []
+    let current = singleShotRun()
+    await reconcileOpenProjectRuns({
+      projectId: 'proj-1',
+      recoverOrphans: () => { order.push('recoverOrphans') },
+      resumeUnfinishedRuns: async () => {
+        order.push('resumeUnfinishedRuns')
+        current = singleShotRun({
+          status: 'needs_attention',
+          jobs: [{ ...current.jobs[0], status: 'submission_unknown', providerTaskId: undefined }],
+        })
+      },
+      listRuns: () => {
+        order.push('listRuns')
+        return [current]
+      },
+      readRun: () => current,
+      withdrawStale: async () => {
+        order.push('withdrawStale')
+        return new Set()
+      },
+      reconcileExistingCanvas: async () => { order.push('reconcileExistingCanvas') },
+      settleSingleShotCompleted: () => { order.push('settleCompleted') },
+      settleSingleShotAttention: () => { order.push('settleAttention') },
+      observeSingleShot: () => { order.push('observe') },
+      kickSchedulerForRun: () => { order.push('kick') },
+    })
+    expect(order).toEqual([
+      'recoverOrphans',
+      'resumeUnfinishedRuns',
+      'listRuns',
+      'withdrawStale',
+      'reconcileExistingCanvas',
+      'settleAttention',
+    ])
+  })
+
+  it('checks hasWorkToWatch before prior ready/needs_attention short-circuits', async () => {
+    const runWithPriorReadyAndInFlight = singleShotRun({
+      status: 'needs_attention',
+      jobs: [
+        { jobId: 'job-1', stageId: 'generate', status: 'ready', attempt: 1, provider: 'apimart', model: 'kling-v3', idempotencyKey: 'k1', createdAt: '2026-09-25T00:00:00.000Z', updatedAt: '2026-09-25T00:00:00.000Z' },
+        { jobId: 'job-2', stageId: 'generate', status: 'needs_attention', attempt: 2, provider: 'apimart', model: 'kling-v3', idempotencyKey: 'k2', createdAt: '2026-09-25T00:01:00.000Z', updatedAt: '2026-09-25T00:01:00.000Z' },
+        { jobId: 'job-3', stageId: 'generate', status: 'polling', attempt: 3, provider: 'apimart', model: 'kling-v3', idempotencyKey: 'k3', providerTaskId: 'task-3', createdAt: '2026-09-25T00:02:00.000Z', updatedAt: '2026-09-25T00:02:00.000Z' },
+      ],
+      artifacts: [
+        { artifactId: 'art-1', stageId: 'generate', kind: 'video', jobId: 'job-1', status: 'ready', contentHash: 'hash-1', projectRelativePath: 'assets/v.mp4', createdAt: '2026-09-25T00:00:30.000Z' },
+      ],
+    })
+    const settleSingleShotCompleted = vi.fn()
+    const settleSingleShotAttention = vi.fn()
+    const observeSingleShot = vi.fn()
+    await reconcileOpenProjectRuns({
+      projectId: 'proj-1',
+      recoverOrphans: () => undefined,
+      resumeUnfinishedRuns: async () => undefined,
+      listRuns: () => [runWithPriorReadyAndInFlight],
+      readRun: () => runWithPriorReadyAndInFlight,
+      withdrawStale: async () => new Set(),
+      reconcileExistingCanvas: async () => undefined,
+      settleSingleShotCompleted,
+      settleSingleShotAttention,
+      observeSingleShot,
+      kickSchedulerForRun: () => undefined,
+    })
+    expect(observeSingleShot).toHaveBeenCalledTimes(1)
+    expect(settleSingleShotCompleted).not.toHaveBeenCalled()
+    expect(settleSingleShotAttention).not.toHaveBeenCalled()
+  })
 })

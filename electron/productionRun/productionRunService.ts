@@ -1,5 +1,4 @@
 import { markInterruptedSingleShotUnknown } from './singleShotRunLifecycle'
-import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 
@@ -33,9 +32,7 @@ import { retryJobRetrieval } from './productionRetrievalReopen'
 import { renewDispatchConsent } from './productionDispatchConsentEdits'
 import { recoverStoryboardContentHashes } from './productionRunStoryboardHashRecovery'
 import type { ApprovalReceiptAuthority } from '../capabilityCore/approvalReceipt'
-import {
-  storyboardMetadata,
-} from './productionRunArtifactHelpers'
+import { buildPlanAttachPayload } from './productionRunArtifactHelpers'
 import type {
   AutomationPolicy,
   CreateProductionRunInput,
@@ -410,59 +407,19 @@ export function createProductionRunService(deps: ServiceDeps = {}) {
       if (artifact.status !== 'adopted' || (artifact.reviewStatus !== undefined && artifact.reviewStatus !== 'approved')) throw new Error('Approved storyboard artifact required before attach')
       assertStoryboardSourceApproved(current, artifact.artifactId)
       const source = assertStoryboardSourceFresh(projectRootResolver, current, artifact, runCommand.payload)
-      const bindings = Array.isArray(runCommand.payload.bindings) ? runCommand.payload.bindings : []
-      const jobs = bindings.map((value, index) => {
-        if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error(`Invalid storyboard binding ${index}`)
-        const binding = value as Record<string, unknown>
-        const nodeId = typeof binding.nodeId === 'string' ? binding.nodeId.trim() : ''
-        const provider = typeof binding.provider === 'string' ? binding.provider.trim() : ''
-        const model = typeof binding.model === 'string' ? binding.model.trim() : ''
-        const stageId = typeof binding.stageId === 'string' && binding.stageId.trim() ? binding.stageId.trim() : 'generate'
-        if (!nodeId || !provider || !model) throw new Error('Every production shot must have a provider and model before approval')
-        const metadata = storyboardMetadata(binding.metadata ?? binding)
-        return {
-          jobId: `job:${safeRunId}:${nodeId}`,
-          stageId,
-          status: 'authorization_required' as const,
-          attempt: 0,
-          provider,
-          model,
-          idempotencyKey: `production:${safeRunId}:${nodeId}`,
-          nodeId,
-          ...(source.artifactId ? { sourceScriptArtifactId: source.artifactId } : {}),
-          ...(source.version ? { sourceScriptVersion: source.version } : {}),
-          ...(source.hash ? { sourceScriptHash: source.hash } : {}),
-          ...(metadata ? { metadata } : {}),
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString(),
-        }
-      })
-      const maxSpend = current.policy.maxSpend
-      const gate = {
-        gateId: `gate-contract-v${current.planVersion}`,
-        scope: 'budget_envelope' as const,
-        status: 'waiting' as const,
-        planHash: typeof runCommand.payload.planHash === 'string' ? runCommand.payload.planHash : crypto.createHash('sha256').update(JSON.stringify(runCommand.payload.bindings)).digest('hex'),
-        jobIds: jobs.map((job) => job.jobId),
-        title: 'Approve production contract and budget',
-        summary: 'Review shots, models, and the hard spend limit before Nomi submits any paid generation.',
+      const payload = buildPlanAttachPayload({
+        runId: safeRunId,
+        current,
         artifactId,
-        artifactVersion: artifact.version || 1,
-        contract: {
-          specs: { durationSeconds: current.brief?.durationSeconds, shotCount: jobs.length },
-          claims: (current.brief?.sellingPoints || []).map((text, index) => ({ text, evidenceIds: [`brief-${index + 1}`] })),
-          evidence: (current.brief?.sellingPoints || []).map((label, index) => ({ evidenceId: `brief-${index + 1}`, label })),
-          // 取**本 run 的** playbook 名（W4：此前硬编码 'brand.promo'——换任何 playbook 都会在合同里谎报技能名）。
-          skills: [{ name: current.playbook.name, version: current.playbook.version }],
-          ...(maxSpend !== null ? { estimatedCost: { currency: current.budget.currency, minimum: 0, maximum: maxSpend } } : {}),
-        },
-        createdAt: new Date().toISOString(),
-        expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
-      }
+        artifact,
+        source,
+        bindings: runCommand.payload.bindings,
+        planHash: runCommand.payload.planHash,
+      })
       const result = repository.execute(safeProjectId, safeRunId, {
         ...runCommand,
         type: 'plan.attach',
-        payload: { artifactId, jobs, gate },
+        payload,
       })
       return result
     }
@@ -582,7 +539,9 @@ export function createProductionRunService(deps: ServiceDeps = {}) {
     if (recoveryInFlight.has(safeProjectId)) return
     recoveryInFlight.add(safeProjectId)
     try {
-      const summaries = typeof repository.list === 'function' ? repository.list(safeProjectId) : []
+      const summaries = typeof repository.listRunsForRecovery === 'function'
+        ? repository.listRunsForRecovery(safeProjectId).map((run) => ({ runId: run.runId }))
+        : typeof repository.list === 'function' ? repository.list(safeProjectId) : []
       for (const summary of summaries) {
         let current = repository.read(safeProjectId, summary.runId)
         // 要不要处理只问生命周期 owner：停稳了而手上没有交给供应商的活就跳过。以前这里自己按状态挑、已取消一律跳过——
