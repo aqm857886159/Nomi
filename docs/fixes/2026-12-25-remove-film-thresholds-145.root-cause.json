@@ -1,0 +1,79 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-25-remove-film-thresholds-145",
+  "problem_type": "样片验收条件侵入制作流程的导出入口",
+  "symptom": "同一条时间轴手动能导出，任务卡批准导出却没有文件。15 秒和 60 秒都被要求改成约 30 秒，叠轨被报为不连续，缺素材的原因也没传到任务卡。",
+  "direct_cause": "能力处理器见到 runId 就先把时间轴投影成单列镜头，再按示例的时长、数量、字幕、转场、镜头唯一性与连续性拦截。",
+  "class_root": "制作流程拿排片回执另判能否导出。投影丢失轨道和裁切信息，镜头来源也不能唯一标识片段。验收只用了满足样片条件的时间轴。",
+  "affected_population": ["通过制作任务导出任意剪辑的创作者和 Agent"],
+  "scope_paths": ["src/workbench/capability/capabilityApplyHandler.ts", "src/workbench/export/exportApi.ts", "electron/export/exportJobs.ts"],
+  "entry_points": ["任务卡批准导出 → production.export → executeProductionRunExport", "手动导出与 Agent 导出工具 → exportTimelineToMp4 → startExportJob"],
+  "external_sources": [],
+  "internal_only_reason": "#145 取消样片规格。原验收对象见 docs/superpowers/plans/2026-08-21-agentic-production-draft-film.md 的任务 8。导出能力和失败信息已有仓内主人。",
+  "invariants": [
+    "相同项目、时间轴和输出参数生成同一份导出清单（创建时间除外），保留全部轨道、裁切和空档。没有字幕只在清单中记明。",
+    "空时间轴和不可读素材不生成导出产物，任务卡明确指出要添加或更换什么。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "src/workbench/export/exportApi.ts",
+    "tests": ["src/workbench/capability/productionExport.test.ts", "electron/productionRun/productionExportFailure.e2e.test.ts"]
+  },
+  "detected_by": "user",
+  "context": { "kind": "not-context-related", "evidence": "同一份编辑状态只改变 runId 就能复现，拒绝由固定的样片规则触发。" },
+  "recurrence_check_on": "2027-01-24",
+  "doors": [
+    { "kind": "read", "path": "electron/export/exportJobs.ts", "symbol": "prepareFilm" },
+    { "kind": "read", "path": "src/workbench/capability/capabilityApplyHandler.ts", "symbol": "prepareTimelineExport" },
+    { "kind": "read", "path": "src/workbench/capability/capabilityApplyHandler.ts", "symbol": "productionExportManifest" },
+    { "kind": "read", "path": "src/workbench/export/exportApi.ts", "symbol": "createTimelineExportManifest" },
+    { "kind": "read", "path": "src/workbench/export/exportApi.ts", "symbol": "prepareTimelineExport" },
+    { "kind": "write", "path": "src/workbench/export/exportApi.ts", "symbol": "saveTimelineMedia" },
+    { "kind": "write", "path": "src/workbench/timeline/agent/exportToolCall.ts", "symbol": "saveTimelineMedia" }
+  ],
+  "door_reduction": { "before": 8, "after": 7 },
+  "generality_proof": "导出准备只接收时间轴、项目、素材及导出选项，无法按运行号挑选标准。主进程两条写文件路径共用 prepareFilm。排片回执只留给制作记录。",
+  "shared_boundaries": [
+    { "path": "src/workbench/export/exportApi.ts", "symbol": "prepareTimelineExport", "responsibility": "统一保存素材、生成清单和字幕说明。" },
+    { "path": "electron/export/exportJobs.ts", "symbol": "prepareFilm", "responsibility": "检查实际渲染输入，拒绝空内容，探测素材并编译滤镜图。" }
+  ],
+  "same_class_entry_points": [
+    { "path": "src/workbench/capability/capabilityApplyHandler.ts", "entry_point": "production.export", "disposition": "enforced", "evidence": "项目归属检查后传入当前时间轴，素材错误通过 stopped 交给制作任务。" },
+    { "path": "src/workbench/export/exportApi.ts", "entry_point": "exportTimelineToMp4", "disposition": "enforced", "evidence": "预览和导出工具使用同一准备步骤，然后创建桌面导出作业。" },
+    { "path": "electron/productionRun/productionRunDriverOps.ts", "entry_point": "production.arrange", "disposition": "not-affected", "evidence": "排片结果随 timelineContract 写进分版本的项目文件并参与审批摘要，不作为输出清单。" }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "任何制作任务都可能在排片后再剪辑，项目、片长、片段来源和轨道组合不受样片限制。",
+    "same_class_scan": [
+      "door-map.mjs --read=assertDraftFilmReady,prepareTimelineExport,createTimelineExportManifest,productionExportManifest,prepareFilm --write=saveTimelineMedia 覆盖制作、手动与工具调用。",
+      "检索 timelineContract 和成片数量、时长比较。真实样片测试独立检查其固定素材，生产代码只有能力处理器按运行号拦截。",
+      "原 web-media-length.walk.mjs 为导出预置六镜、字幕和转场。改用三段视频和配乐后，修前批准导出得到 needs_attention 且没有 MP4。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "route-deletion",
+    "enforcement_path": "src/workbench/export/exportApi.ts",
+    "invariant": "制作与手动导出共享准备流程，剪辑选择不参与可导出性检查。",
+    "failure_mode": "准备时缺素材仍点名片段，主进程检查空内容和坏文件，制作任务保留可操作的失败说明。",
+    "exception_policy": "none",
+    "strategy": "删除按运行号执行的验片分支及其验证器。共用已有素材保存和清单构造方法。复查时运行清单对照、失败回执测试及真窗 run-web，预期无入口差异、无错误产物，出现一例即重开。",
+    "artifacts": ["src/workbench/capability/capabilityApplyHandler.ts", "src/workbench/export/exportApi.ts"]
+  },
+  "regression_tests": ["src/workbench/capability/productionExport.test.ts", "src/workbench/capability/shotsToTimelineEntrances.test.ts", "electron/productionRun/productionExportFailure.e2e.test.ts", "tests/ux/web-media-length.walk.mjs"],
+  "class_regression_tests": ["src/workbench/capability/productionExport.test.ts", "electron/productionRun/productionExportFailure.e2e.test.ts"],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": ["src/workbench/preview/timelineSubtitleTransitionContract.ts", "src/workbench/preview/timelineSubtitleTransitionContract.test.ts", "src/workbench/capability/capabilityApplyHandler.ts"],
+    "rationale": "删掉样片校验及其专用测试，排片只投影存档所需的镜头、字幕和显式转场。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "限制发生在调用现有导出器之前，无需更换渲染或编码依赖。",
+    "exit_criteria": []
+  },
+  "migration": "不改项目与历史排片文件。已保存的时间轴按原格式读取，重新导出即使用统一规则。",
+  "residual_risks": ["验证从已有时间轴和等待导出审批的制作任务开始，不覆盖付费生成阶段。"]
+}

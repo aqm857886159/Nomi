@@ -1,0 +1,19 @@
+{
+  "id": "USER-20261225-film-thresholds-145",
+  "since": "2026-12-25",
+  "source": "#145",
+  "category": "interaction-semantics",
+  "problem": "手动能导出的片子，在制作任务里批准导出后却因时长、镜头数、字幕、转场或正常剪辑被拒绝。",
+  "context": { "kind": "not-context-related", "evidence": "同一条时间轴只改变导出入口就触发样片限制。" },
+  "existingInvariants": [],
+  "ironLaws": [],
+  "useCases": [],
+  "fullWalkJourneys": [],
+  "status": "candidate",
+  "evidence": [
+    "docs/fixes/2026-12-25-remove-film-thresholds-145.root-cause.json",
+    "src/workbench/capability/productionExport.test.ts",
+    "tests/ux/web-media-length.walk.mjs --only run-web"
+  ],
+  "completionCommits": []
+}

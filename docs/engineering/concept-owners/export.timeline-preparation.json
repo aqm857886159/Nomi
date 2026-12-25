@@ -1,0 +1,23 @@
+{
+  "name": "手动和制作流程导出 MP4 前的准备与可渲染性判断",
+  "subject": "export.timeline-preparation",
+  "lifecycle": "execution",
+  "authority_kind": "gateway",
+  "trust_domain": "main",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": { "path": "electron/export/exportJobs.ts", "symbol": "prepareFilm" },
+  "write_api": [
+    { "path": "src/workbench/export/exportApi.ts", "symbol": "prepareTimelineExport" },
+    { "path": "electron/export/exportJobs.ts", "symbol": "prepareFilm" }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "src/workbench/capability/productionExport.test.ts",
+  "allowed_consumers": [
+    "src/workbench/capability/capabilityApplyHandler.ts",
+    "src/workbench/export/exportApi.ts",
+    "electron/export/exportJobs.ts"
+  ],
+  "since": "2026-12-25",
+  "notes": "#145 两个入口都用 prepareTimelineExport 保存素材和生成清单。主进程用 prepareFilm 判断有无内容、素材能否读取和渲染。片长、镜头数、字幕和转场由创作者决定，排片回执只用于留存当时的剪辑。"
+}

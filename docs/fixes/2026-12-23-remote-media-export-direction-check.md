@@ -168,6 +168,14 @@
 
 2027-01-06 用 `previewExportLayout.test.tsx` 和 `export-web-media.walk.mjs` 复查。中英文任一组丢失、正常或最小窗口需要滚动、失败仍建任务或留下成片，任一出现就重开。
 
+## 2026-12-25 复查 · 制作任务批准导出后没有成片（#145）
+
+同一条时间轴应当交出和手动导出相同的片子，做不出来时任务卡应当说清缺什么。修前跑 `web-media-length.walk.mjs --only run-web`，三段视频加配乐共 15 秒，确认后只有 needs_attention。原走查给每条用例凑齐样片条件，连素材丢失的测试也绕过了这种失败。
+
+排片回执只记来源镜头，不能区分同一镜头的两段裁切，也没保留轨道。放宽数字仍会拒绝叠轨，给回执加字段再判一遍仍会和导出器分歧。删掉制作入口的判断，和手动导出共用素材准备、清单和主进程的 prepareFilm。保留审批和旧项目的排片记录。沿用上面的 `export-job-lifecycle` 和 `timeline-edit-operations`，不增加任务状态或剪辑规则。
+
+2027-01-24 复查 `src/workbench/capability/productionExport.test.ts` 的清单对照、`productionExportFailure.e2e.test.ts` 的失败说明和上述真窗导出。任一入口丢片段、缺素材却报成功、空轴没有下一步或可导出却无文件，重开。
+
 ## 特征测试清单（动结构前先锁住）
 
 `resultAssetLocalization.test.ts`、`resultMediaBackfillBridge.test.ts`（同一条地址全程只下一遍、失败可重试、换项目不写回）；`timelineMedia.test.ts`、`exportApi.test.ts`、`exportJobs.probeFailure.test.ts`（存不下来不开任务、点名、取消就停）；`savedLinkReuse.test.ts`、`savedLinkPlayback.test.tsx`、`webVideoFailureSurfaces.test.tsx`（存过的从磁盘认、每个播放处都换成本机那份、说同一个原因）；真 App：`tests/ux/export-web-media.walk.mjs`、`tests/ux/project-asset-healthcheck.walk.mjs`。2027-01-06 复查：每个导出入口各导一条网页片段，时长、音轨、请求次数任一不对就重开。

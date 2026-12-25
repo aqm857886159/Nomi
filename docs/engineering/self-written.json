@@ -5038,10 +5038,6 @@
       "reason": "按画布镜头身份及出片结果选择可采纳镜头，复用分镜标号"
     },
     {
-      "path": "src/workbench/preview/timelineSubtitleTransitionContract.ts",
-      "reason": "按片段来源还原镜头并验收成片的连续镜头、字幕和显式转场"
-    },
-    {
       "path": "src/workbench/assets/Asset*",
       "reason": "素材库界面：项目素材的浏览、分组、拖入画布"
     },

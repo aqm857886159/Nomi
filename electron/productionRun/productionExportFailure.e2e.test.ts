@@ -1,13 +1,15 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { EXPORT_GATE_ID, writeAwaitingExportRun } from '../../tests/ux/_awaitingExportRun.mjs'
+import { buildWorld } from '../../tests/world'
 import { handleCapabilityApply } from '../../src/workbench/capability/capabilityApplyHandler'
 import { createProjectSessionTestHarness } from '../../src/workbench/project/projectSessionTestHarness'
 import { buildProductionRunView } from '../../src/workbench/production/productionRunView'
 import { loadTimeline } from '../../src/workbench/timeline/kernel/timelineSavedForm'
 import { useWorkbenchStore } from '../../src/workbench/workbenchStore'
+import { desktopT } from '../i18n'
 import { ExportFailedError } from '../shared/contracts/exportTypes'
 import { createProductionRunRepository } from './productionRunRepository'
 import { createProductionRunService } from './productionRunService'
@@ -18,17 +20,15 @@ const PROJECT = 'project-1'
 const RUN = 'run-export'
 const SECONDS = 5
 
-/** 六镜各 5 秒、一条字幕、两处转场：制作流程要求的最小成片。每镜都还挂着网页链接。 */
+/** 第三段链接失效时，前两段仍然可用。 */
 function film() {
-  const clips = Array.from({ length: 6 }, (_, index) => ({
+  const clips = Array.from({ length: 3 }, (_, index) => ({
     id: `c${index + 1}`, type: 'video' as const, sourceNodeId: `n${index + 1}`, label: `海边${index + 1}`, url: `https://cdn.test/${index + 1}.mp4`,
     startFrame: index * SECONDS * 24, endFrame: (index + 1) * SECONDS * 24, frameCount: SECONDS * 24, offsetStartFrame: 0, offsetEndFrame: 0,
   }))
   return loadTimeline({
     fps: 24,
     tracks: [{ id: 'videoTrack', type: 'video', clips }],
-    textClips: [{ id: 't1', text: '到海边了', startFrame: 0, endFrame: 48, style: 'caption' }],
-    transitions: [{ fromClipId: 'c1', toClipId: 'c2', type: 'dissolve', durationFrames: 6 }, { fromClipId: 'c3', toClipId: 'c4', type: 'dissolve', durationFrames: 6 }],
   }).timeline
 }
 
@@ -45,11 +45,16 @@ describe('制作流程导出没做出来', () => {
     await projectSession.open(PROJECT)
     useWorkbenchStore.setState({ timeline: film() })
   })
-  afterEach(() => { projectSession.dispose(); vi.unstubAllGlobals(); useWorkbenchStore.setState({ timeline: before }) })
+  afterEach(() => { projectSession.dispose(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); useWorkbenchStore.setState({ timeline: before }) })
 
   async function approveExport(executeProductionExport?: () => Promise<never>) {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-run-export-'))
-    writeAwaitingExportRun({ projectDir: root, projectId: PROJECT, runId: RUN, shots: 6 })
+    onTestFinished(() => fs.rmSync(root, { recursive: true, force: true }))
+    vi.stubEnv('NOMI_PROJECTS_DIR', root)
+    vi.stubEnv('NOMI_SETTINGS_DIR', path.join(root, '.settings'))
+    buildWorld({ rootDir: root, projectsDir: root, settingsDir: path.join(root, '.settings'), builtinSeeds: false,
+      projects: [{ id: PROJECT, rootPath: root, name: 'Export', version: 1 }] })
+    writeAwaitingExportRun({ projectDir: root, projectId: PROJECT, runId: RUN, shots: 3 })
     const service = createProductionRunService({
       repository: createProductionRunRepository({ projectDirResolver: () => root }),
       projectRootResolver: () => root,
@@ -60,6 +65,23 @@ describe('制作流程导出没做出来', () => {
     await vi.waitFor(() => expect(service.readFull(PROJECT, RUN).status).toBe('needs_attention'), 5_000)
     return service.readFull(PROJECT, RUN)
   }
+
+  it('排片后清空时间轴，任务卡提示先放素材或标题', async () => {
+    useWorkbenchStore.setState({ timeline: loadTimeline().timeline })
+    const run = await approveExport()
+    expect(buildProductionRunView(run).detail).toBe(desktopT('export.emptyTimeline'))
+    expect(run.artifacts.some((artifact) => artifact.kind === 'export')).toBe(false)
+  })
+
+  it('本机文件已丢失，任务卡点名片段并给出换掉或重新导入的办法', async () => {
+    const clips = [{ id: 'lost', type: 'video', sourceNodeId: 'n1', label: '海边', startFrame: 0, endFrame: 24,
+      frameCount: 24, offsetStartFrame: 0, offsetEndFrame: 0, url: `nomi-local://asset/${PROJECT}/assets/imported/lost.mp4` }]
+    useWorkbenchStore.setState({ timeline: loadTimeline({ tracks: [{ id: 'videoTrack', type: 'video', clips }] }).timeline })
+    const run = await approveExport()
+    expect(buildProductionRunView(run).detail).toContain('海边')
+    expect(run.stop?.detail).toMatch(/换掉|重新导入|replace|import/i)
+    expect(run.artifacts.some((artifact) => artifact.kind === 'export')).toBe(false)
+  })
 
   it('有一段网页素材存不下来：点名那一段和原因，任务卡说的就是这句', async () => {
     importRemoteUrl.mockImplementation(async ({ url }: { url: string }) => url.endsWith('/3.mp4')
