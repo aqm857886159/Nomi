@@ -1,0 +1,139 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-25-tailwind-token-consumers",
+  "problem_type": "工作台绕过已有设计 token 和按钮变体",
+  "context": { "kind": "multi-source-drift", "evidence": "主题镜像和 main.tsx 已采用 Inter Variable，但运行时 token 与 body 仍各写一份旧字栈。" },
+  "symptom": "预览舞台和三个浮层缺阴影，正文没用随包字体，反馈等次动作颜色不一致。",
+  "direct_cause": "Tailwind 3 把 shadow-[var(--…)] 编成颜色。body 另写字栈，五处动作各写样式。",
+  "class_root": "调用点重复解释设计值。scripts/check-dangling-tailwind.mjs 检查命名键，无法证明最终 CSS 设置了预期属性。",
+  "affected_population": [
+    "在明暗主题中剪辑、更新、反馈、改写或管理工作流的创作者"
+  ],
+  "scope_paths": [
+    "tailwind.config.ts",
+    "src/workbench/timeline/TimelineTransitionPicker.tsx",
+    "src/workbench/preview/EditingLayoutMenu.tsx",
+    "src/workbench/preview/PreviewControlBar.tsx",
+    "src/workbench/preview/TimelinePreview.tsx",
+    "src/ui/app-shell/UpdateDialog.tsx",
+    "src/ui/community/FeedbackButton.tsx",
+    "src/ui/community/FeedbackReportCard.tsx",
+    "src/workbench/creation/aiRewrite/AiRewriteBar.tsx",
+    "src/workbench/library/WorkflowLibraryContent.tsx",
+    "src/design/actions.tsx"
+  ],
+  "entry_points": [
+    "转场选择器、布局和字幕菜单、预览舞台",
+    "重新下载、反馈、查看清单、模型设置、删除工作流"
+  ],
+  "external_sources": [
+    { "kind": "official-doc", "url": "https://v3.tailwindcss.com/docs/box-shadow", "checked_at": "2026-12-25", "purpose": "核对命名阴影的 theme.boxShadow 扩展点。" },
+    { "kind": "source-code", "url": "https://github.com/tailwindlabs/tailwindcss/blob/v3.4.19/src/corePlugins.js#L2400-L2457", "checked_at": "2026-12-25", "purpose": "核对安装版 boxShadow 与 boxShadowColor 的声明差异。" }
+  ],
+  "invariants": [
+    "四处阴影生成 box-shadow，body 从 --nomi-font-sans 取 Inter Variable。",
+    "五处次动作使用 WorkbenchButton 的 text 变体，ink-60 在两种纸面上的对比度均至少 4.5:1。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "tailwind.config.ts",
+    "tests": [
+      "scripts/tailwindTokens.test.mjs"
+    ]
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2027-01-24",
+  "doors": [
+    { "kind": "write", "path": "tailwind.config.ts", "symbol": "addBase" },
+    { "kind": "read", "path": "src/workbench/preview/EditingLayoutMenu.tsx", "symbol": "cn" },
+    { "kind": "read", "path": "src/workbench/preview/PreviewControlBar.tsx", "symbol": "cn" },
+    { "kind": "read", "path": "src/workbench/preview/TimelinePreview.tsx", "symbol": "cn" },
+    { "kind": "read", "path": "src/workbench/timeline/TimelineTransitionPicker.tsx", "symbol": "cn" },
+    { "kind": "read", "path": "src/ui/app-shell/UpdateDialog.tsx", "symbol": "WorkbenchButton" },
+    { "kind": "read", "path": "src/ui/community/FeedbackButton.tsx", "symbol": "WorkbenchButton" },
+    { "kind": "read", "path": "src/ui/community/FeedbackReportCard.tsx", "symbol": "WorkbenchButton" },
+    { "kind": "read", "path": "src/workbench/creation/aiRewrite/AiRewriteBar.tsx", "symbol": "WorkbenchButton" },
+    { "kind": "read", "path": "src/workbench/library/WorkflowLibraryContent.tsx", "symbol": "WorkbenchButton" }
+  ],
+  "door_reduction": {
+    "before": 10,
+    "after": 10,
+    "why_not": "保留基础样式注册和九处不同交互，合并它们对样式的选择。"
+  },
+  "generality_proof": "基础字体和命名阴影由同一 Tailwind 配置生成。按钮共享组件内的文字颜色、按压和禁用态。扫描 src 并编译实际消费点，删除阴影类或改回任意值都会失败。",
+  "shared_boundaries": [
+    { "path": "tailwind.config.ts", "symbol": "workbenchBasePlugin", "responsibility": "注册字体和阴影变量，让 body 引用同一份字栈。" },
+    { "path": "tailwind.config.ts", "symbol": "theme.extend.boxShadow", "responsibility": "将命名阴影编译为 box-shadow。" },
+    { "path": "src/design/actions.tsx", "symbol": "WorkbenchButton", "responsibility": "text 变体统一文字次动作的外观和交互。" }
+  ],
+  "same_class_entry_points": [
+    { "path": "src/workbench/timeline/TimelineTransitionPicker.tsx", "entry_point": "TimelineTransitionPicker", "disposition": "enforced", "evidence": "转场弹层采用 shadow-nomi-lg。" },
+    { "path": "src/workbench/preview/EditingLayoutMenu.tsx", "entry_point": "EditingLayoutMenu", "disposition": "enforced", "evidence": "布局菜单与字幕菜单共用 shadow-workbench-pop。" },
+    { "path": "src/ui/community/FeedbackButton.tsx", "entry_point": "FeedbackButton", "disposition": "enforced", "evidence": "反馈按钮从 text 变体取得 ink-60。" }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "多个组件各自写类名会重复选错 Tailwind 工具或绕过已打包的字体。",
+    "same_class_scan": [
+      "src 的 shadow-[var(-- 命中四处，涉及三种阴影。",
+      "对照 main.tsx、nomi-tokens.css 和 Tailwind 的 body、:root，并逐一核查五处次动作。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "tailwind.config.ts",
+    "invariant": "命名阴影、正文字栈与次动作由各自现有定义生成。",
+    "failure_mode": "去掉独立字栈和手写按钮外观，命名阴影按 boxShadow 键生成，避开任意值类型推断。",
+    "exception_policy": "none",
+    "strategy": "复用现有 token 与按钮。复查日重跑编译测试，预期 src 零处旧写法且全部断言通过，复发则重开。",
+    "artifacts": [
+      "tailwind.config.ts",
+      "src/workbench/timeline/TimelineTransitionPicker.tsx",
+      "src/workbench/preview/EditingLayoutMenu.tsx",
+      "src/workbench/preview/PreviewControlBar.tsx",
+      "src/workbench/preview/TimelinePreview.tsx",
+      "src/ui/app-shell/UpdateDialog.tsx",
+      "src/ui/community/FeedbackButton.tsx",
+      "src/ui/community/FeedbackReportCard.tsx",
+      "src/workbench/creation/aiRewrite/AiRewriteBar.tsx",
+      "src/workbench/library/WorkflowLibraryContent.tsx"
+    ]
+  },
+  "regression_tests": [
+    "scripts/tailwindTokens.test.mjs"
+  ],
+  "class_regression_tests": [
+    "scripts/tailwindTokens.test.mjs"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "tailwind.config.ts",
+      "src/workbench/timeline/TimelineTransitionPicker.tsx",
+      "src/workbench/preview/EditingLayoutMenu.tsx",
+      "src/workbench/preview/PreviewControlBar.tsx",
+      "src/workbench/preview/TimelinePreview.tsx",
+      "src/ui/app-shell/UpdateDialog.tsx",
+      "src/ui/community/FeedbackButton.tsx",
+      "src/ui/community/FeedbackReportCard.tsx",
+      "src/workbench/creation/aiRewrite/AiRewriteBar.tsx",
+      "src/workbench/library/WorkflowLibraryContent.tsx"
+    ],
+    "rationale": "删除四处歧义阴影、body 独立字栈和五处次动作样式。"
+  },
+  "dependency_lifecycle": {
+    "decision": "retain-with-exit",
+    "current": "Tailwind CSS 3.4.19",
+    "target": "Tailwind CSS 4",
+    "rationale": "仓库使用 3.x 插件与 CLI，现有命名阴影即可正确输出，无需改构建链。",
+    "exit_criteria": [
+      "迁移 CLI 和基础样式插件后，编译测试与双主题走查通过。"
+    ]
+  },
+  "migration": "纯渲染修正，项目文件与用户设置无需迁移。",
+  "residual_risks": [
+    "未改变全局 ink-40。对比度断言只覆盖 ink-60 和 paper。"
+  ]
+}

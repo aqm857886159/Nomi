@@ -40,7 +40,7 @@ export function TimelineTransitionPicker({
   return (
     <AnchoredPopover anchorRef={anchorRef} align="center" gap={6} onClose={onClose}>
     <div
-      className={cn('w-64 p-3', 'rounded-[var(--nomi-radius-lg)] border border-[var(--workbench-border)] bg-[var(--nomi-paper)] shadow-[var(--nomi-shadow-lg)]')}
+      className={cn('w-64 p-3', 'rounded-[var(--nomi-radius-lg)] border border-[var(--workbench-border)] bg-[var(--nomi-paper)] shadow-nomi-lg')}
       role="dialog"
       aria-label={t('timelineEditor.transition.pickerTitle')}
       onClick={(event) => event.stopPropagation()}
