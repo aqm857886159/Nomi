@@ -177,8 +177,8 @@ const createFields = {
     references: z.array(planReferenceInput).optional(),
   }).strict()).optional(),
   scriptText: z.string().trim().min(1).optional(),
-  startSegment: z.number().int().min(1).optional().describe("1-based, inclusive. Omit for the first draft. While scriptBatch.hasMore, repeat the same full script or long prompt and options without operationId, using scriptBatch.nextStartSegment."),
-  targetDurationSeconds: z.number().positive().optional().describe("Total seconds for the entire script across all batches."),
+  startSegment: z.number().int().min(1).optional().describe("1-based; omit initially. If scriptBatch.hasMore, repeat full input without operationId using scriptBatch.nextStartSegment."),
+  targetDurationSeconds: z.number().positive().optional().describe("Total script seconds."),
   /**
    * 建草稿时先不把报价卡摆到用户面前（`draft_shots` 动词：草稿落画布、带单价角标、不出卡、不花钱）；
    * `present` 再翻成可见。缺省 = 卡立刻可见（外部 MCP 宿主与面板自己的路径，行为逐字不变）。
