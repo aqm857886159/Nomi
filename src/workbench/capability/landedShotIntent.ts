@@ -12,7 +12,7 @@
 //
 // 指纹只存比较用的摘要（参考存地址，删一张要知道删的是哪张），不存第二份参数：发出永远读节点本身。
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
-import { buildPlannedNodeMeta } from '../generationCanvas/agent/plannedNodeMeta'
+import { buildPlannedNodeMeta, MODEL_IDENTITY_META_KEYS, replacePlannedModel } from '../generationCanvas/agent/plannedNodeMeta'
 import { archetypeForNode } from '../generationCanvas/agent/referenceEdgeCapability'
 import type { AgentModelEntry } from '../generationCanvas/agent/availableModels'
 import { CANDIDATE_META_KEYS, plannedInputFromCandidate, type LandedShotCandidate } from '../generationCanvas/agent/candidateNodeMeta'
@@ -39,9 +39,6 @@ type IntentStamp = Readonly<{
    */
   anchors?: readonly string[]
 }>
-
-const MODEL_IDENTITY_META_KEYS = ['modelKey', 'modelAlias', 'modelLabel', 'archetype', 'modelVendor', 'vendor',
-  'imageModel', 'imageModelVendor', 'videoModel', 'videoModelVendor', 'modelAuto', 'modelFromDefault'] as const
 
 function fingerprint(value: unknown): string {
   return stableHash(JSON.stringify(value ?? null))
@@ -202,14 +199,17 @@ export function applyAgentRevision(
     for (const key of oldAspectKeys) {
       if (!(key in replacement)) delete meta[key]
     }
-    Object.assign(meta, replacement)
+    if (full) replacePlannedModel(meta, full)
   } else if (full) {
     const derivedKey = input?.derivedVideoAspectKey
     const preserveExplicitAspect = derivedKey && currentMeta[ASPECT_EXPLICIT_META_KEY] === true
     const modeChanged = changed.has('modeId') || changed.has('variantId')
-    if (modeChanged) meta.archetype = full.archetype
+    if (modeChanged) {
+      if (full.archetype) meta.archetype = full.archetype
+      else delete meta.archetype
+    }
     for (const [key, value] of Object.entries(full)) {
-      if ((MODEL_IDENTITY_META_KEYS as readonly string[]).includes(key) || key === ASPECT_EXPLICIT_META_KEY) continue
+      if (MODEL_IDENTITY_META_KEYS.includes(key) || key === ASPECT_EXPLICIT_META_KEY) continue
       if (preserveExplicitAspect && key === derivedKey) continue
       // 新方式里这个键还没有值 → 取构造器给的（默认或 Agent 写的）。
       if (modeChanged && !(key in currentMeta)) meta[key] = value

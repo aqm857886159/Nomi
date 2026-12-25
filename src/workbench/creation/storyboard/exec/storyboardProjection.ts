@@ -2,12 +2,11 @@ import type { StoryboardDesign } from '../../../workbenchTypes'
 import type { useGenerationCanvasStore } from '../../../generationCanvas/store/generationCanvasStore'
 import { findShotNode, findShotKeyframeNode } from './storyboardNodeBinding'
 import { buildAgentModelEntries } from '../../../generationCanvas/agent/availableModels'
-import { buildModelEntryIndex } from '../../../generationCanvas/agent/plannedNodeMeta'
+import { buildModelEntryIndex, buildPlannedNodeMeta, replacePlannedModel } from '../../../generationCanvas/agent/plannedNodeMeta'
 import { resolveModelArchetype } from '../../../../../electron/shared/modelArchetypes'
 import type { GenerationCanvasNode } from '../../../generationCanvas/model/generationCanvasTypes'
 import { overriddenShotFields, nodeShotField } from '../../../generationCanvas/model/storyboardOverrides'
 import { effectiveShotValue } from '../shotRow/shotRowModel'
-import { buildPlannedNodeMeta } from '../../../generationCanvas/agent/plannedNodeMeta'
 import type { AgentModelEntry } from '../../../generationCanvas/agent/availableModels'
 import { storedModelName } from '../../../generationCanvas/nodes/storedModelName'
 import { renderShotNodePrompt, renderShotKeyframePrompt, effectiveShotDurationSec, stableShotId, type PlanShot, type StoryboardPlan } from '../../../generationCanvas/agent/storyboardPlan'
@@ -47,7 +46,7 @@ export function projectShotNode(
     )
     // 清单里此刻查不到它时 planned 不带名字：节点上原来给同一个模型存下的显示名留着。
     const keptName = planned && !planned.modelLabel ? storedModelName([node], rowModelVendor, rowModelKey) : undefined
-    if (planned) Object.assign(meta, planned, keptName ? { modelLabel: keptName } : {})
+    if (planned) replacePlannedModel(meta, keptName ? { ...planned, modelLabel: keptName } : planned)
   } else {
     // 模型没换：参数直接写回节点。比例意图同样先按节点这个模式的比例控件翻成真实键（与落画布同一个判据），
     // 不然 Z-Image 节点上会多一个它不认的 `aspect_ratio`，而真正发出去的 `size` 还是旧值。

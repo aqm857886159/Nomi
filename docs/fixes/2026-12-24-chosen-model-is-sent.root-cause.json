@@ -45,6 +45,7 @@
     "给了 modelKey 就一定把 (vendor, modelKey) 写进节点，清单只补标签和参数",
     "记了供应商的选择不回落到别家的同名模型（落地索引与界面查找同一条）",
     "只有没给 modelKey 时 buildPlannedNodeMeta 返回 undefined",
+    "模型身份可直接原样进入删除撤销记录。更换模型移除旧身份，不写值为 undefined 的占位键。",
     "模型格、悬停和失败动作显示名只从原供应商与型号一起命中的目录行或同一选择存下的名字取得。",
     "模型名写错时，外部助手收到具体字段与查表或候选提示，原输入不回显。"
   ],
@@ -265,6 +266,7 @@
     "reason": "上次补的是比对处带上 vendor，身份仍由清单命中决定；清单每加一条过滤就再丢一次。 显示名也有只认型号的旧入口，删掉指定家会借到别家的名称。",
     "same_class_scan": [
       "node scripts/door-map.mjs buildPlannedNodeMeta（4 个写入口）",
+      "删除新建镜头与更换供应商的旧镜头时，提交的 restore-graph 直接携带节点。prepare 快照先经过 JSON 序列化，不能证明原对象能通过同一解析器。",
       "node scripts/door-map.mjs findModelOptionByIdentifier（界面回显读者）",
       "node scripts/door-map.mjs resolvePlannedNodeArgs（无生产调用方）",
       "git grep 精确查询和按型号查询（分镜摘要、画布名称与失败处理三处，五个调用）",
@@ -277,13 +279,15 @@
     "poka_yoke_tier": "impossible-by-construction",
     "source_mechanism": "shared-core",
     "enforcement_path": "src/workbench/generationCanvas/agent/plannedNodeMeta.ts",
-    "invariant": "给了 modelKey 的计划一定产出带同一 (vendor, modelKey) 的节点 meta。",
+    "invariant": "给了 modelKey 的计划一定产出带同一 (vendor, modelKey) 的节点 meta。节点身份只含可持久化的字段，删除后可按原选择恢复。",
     "failure_mode": "清单查不到时只缺标签与参数，身份照写；发送侧对不可用的供应商停下。",
     "exception_policy": "none",
-    "strategy": "删掉「查不到就丢身份」这条路（shared-core）。",
+    "strategy": "清单未命中也保留选择。在写身份的同一处区分新建和覆盖，旧身份直接移除。向提交回执传原节点时无需再做 JSON 清洗。",
     "artifacts": [
       "src/workbench/generationCanvas/agent/plannedNodeMeta.ts",
-      "src/config/modelOptionResolvers.ts"
+      "src/config/modelOptionResolvers.ts",
+      "src/workbench/capability/landedShotIntent.ts",
+      "src/workbench/creation/storyboard/exec/storyboardProjection.ts"
     ]
   },
   "regression_tests": [

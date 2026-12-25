@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { parseProjectAgentCommittedProposal } from '../../../../electron/shared/projectAgentProposalReceipt'
 import { buildAgentModelEntries } from './availableModels'
-import { buildModelEntryIndex, buildPlannedNodeMeta } from './plannedNodeMeta'
+import { buildModelEntryIndex, buildPlannedNodeMeta, replacePlannedModel } from './plannedNodeMeta'
 import { findModelOptionByIdentifier } from '../../../config/modelOptionResolvers'
 import type { ModelOption } from '../../../config/models'
 import { applyCanvasToolCall } from './applyCanvasToolCall'
@@ -36,9 +37,26 @@ describe('选过的模型身份一定写进节点', () => {
     expect(buildPlannedNodeMeta({ modelKey: 'zz-house-painter', modelVendor: 'vendor-a' }, entries)).toMatchObject(identity('vendor-a'))
   })
 
+  it.each([true, false])('选模型后删除，撤销原图仍能恢复原选择（目录可用 %s）', (available) => {
+    const entries = buildModelEntryIndex(buildAgentModelEntries(available ? [chosen] : [other]))
+    const meta = buildPlannedNodeMeta({ modelKey: chosen.modelKey, modelVendor: chosen.vendor }, entries)
+    expect(meta).toMatchObject(identity('vendor-a'))
+    const node = { id: 'shot-3', kind: 'image', title: '备用镜头', position: { x: 0, y: 24 }, meta }
+    const proposal = {
+      proposalId: 'delete-shot', summary: '删除镜头卡', stepLabels: ['备用镜头'], watchNodes: [], reconciliationOk: true,
+      compensation: [{ kind: 'restore-graph', nodes: [node], edges: [] }],
+    }
+    // prepare uses a JSON snapshot. Commit must also work on the live object,
+    // with no lossy round trip and no discarded identity or vendor.
+    expect(parseProjectAgentCommittedProposal(JSON.parse(JSON.stringify(proposal)))).not.toBeNull()
+    expect(parseProjectAgentCommittedProposal(proposal)?.compensation).toStrictEqual(proposal.compensation)
+  })
+
   it('覆盖上一个模型时不留它的档案和别名', () => {
     const meta = { archetype: { id: 'gpt-image-2', modeId: 't2i' }, modelAlias: 'gpt-image-2', modelAuto: true, imageModelVendor: 'vendor-b',
-      ...buildPlannedNodeMeta({ modelKey: 'zz-house-painter', modelVendor: 'vendor-a' }, new Map()) }
+      modelLabel: 'Old', videoModel: 'old', modelFromDefault: true, note: 'keep' }
+    replacePlannedModel(meta, buildPlannedNodeMeta({ modelKey: 'zz-house-painter', modelVendor: 'vendor-a' }, new Map())!)
+    expect(meta).toStrictEqual({ ...identity('vendor-a'), modelAlias: 'zz-house-painter', note: 'keep' })
     expect(meta.archetype).toBeUndefined()
     expect(meta.modelAlias).toBe('zz-house-painter')
     expect(meta.modelAuto).toBeUndefined()
@@ -119,8 +137,8 @@ describe('默认填进去的镜头和从前一样', () => {
     const node = storyboardPlanToCreateNodesArgs(plan as never, { defaultImageModelKey: 'zz-house-painter', defaultImageModelVendor: 'vendor-b' }).nodes[0]!
     const meta = buildPlannedNodeMeta(node, new Map())!
     expect(meta).toMatchObject(identity('vendor-b'))
-    expect(JSON.parse(JSON.stringify(meta))).not.toHaveProperty('modelAuto')
-    expect(JSON.parse(JSON.stringify(meta))).not.toHaveProperty('modelFromDefault')
+    expect(meta).not.toHaveProperty('modelAuto')
+    expect(meta).not.toHaveProperty('modelFromDefault')
     expect(plan.shots[0]).not.toHaveProperty('modelKey')
   })
 })
@@ -131,7 +149,8 @@ describe('老项目：行上选的是 A、节点落成了 B', () => {
     const node = { id: 'n', kind: 'image', title: 't', position: { x: 0, y: 0 }, prompt: 'A', meta: { modelKey: 'zz-house-painter', modelVendor: 'vendor-b', vendor: 'vendor-b', modelAuto: true }, result: { id: 'r', type: 'image' as const, url: 'nomi-local://old.png' } }
     const next = projectShotNode({ title: 't', anchors: [], shots: [shot] } as never, shot as never, node as never, 'shot', new Map())
     expect(next.meta).toMatchObject(identity('vendor-a'))
-    expect(next.meta?.modelAuto).toBeUndefined()
+    expect(next.meta).not.toHaveProperty('modelAuto')
+    expect(next.meta).toStrictEqual(JSON.parse(JSON.stringify(next.meta)))
     // 返回的是补丁：不带 result，已经出好的图原样留在节点上。
     expect(next).not.toHaveProperty('result')
   })

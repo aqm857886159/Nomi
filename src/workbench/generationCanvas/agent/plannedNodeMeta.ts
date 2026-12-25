@@ -70,6 +70,16 @@ export function buildModelEntryIndex(entries: readonly AgentModelEntry[], ordere
   return index;
 }
 
+export const MODEL_IDENTITY_META_KEYS: readonly string[] = ['modelKey', 'modelAlias', 'modelLabel', 'archetype', 'modelVendor', 'vendor',
+  'imageModel', 'imageModelVendor', 'videoModel', 'videoModelVendor', 'modelAuto', 'modelFromDefault'];
+
+// Replace a prior choice on the caller's private copy. An own property with an
+// undefined value would make the live node impossible to restore after delete.
+export function replacePlannedModel(meta: Record<string, unknown>, planned: Record<string, unknown>) {
+  for (const key of MODEL_IDENTITY_META_KEYS) delete meta[key];
+  Object.assign(meta, planned);
+}
+
 export function buildPlannedNodeMeta(
   planned: PlannedNodeModelInput,
   entryByKey: ReadonlyMap<string, AgentModelEntry>,
@@ -87,23 +97,12 @@ export function buildPlannedNodeMeta(
   const entry = requestedVendor
     ? entryByKey.get(`${requestedVendor}::${modelKey}`) ?? (bare && (!bare.vendor || bare.vendor === requestedVendor) ? bare : undefined)
     : bare;
-  const persistedVendor = requestedVendor || entry?.vendor || undefined;
-  // 身份只来自创作者的选择；清单只补标签和档案参数。节点上一个模型留下的别名 / 档案 / 自动标记一起盖掉。
+  const persistedVendor = requestedVendor || entry?.vendor;
   const identity: Record<string, unknown> = {
     modelKey,
     modelAlias: entry?.modelAlias || modelKey,
-    // 清单里查不到就不写名字：不拿 id 冒充显示名（同一个模型原来存下的名字由覆盖方留着）。
-    modelLabel: entry?.label,
-    modelVendor: persistedVendor,
-    vendor: persistedVendor,
-    archetype: undefined,
-    imageModel: undefined,
-    imageModelVendor: undefined,
-    videoModel: undefined,
-    videoModelVendor: undefined,
-    // 置空而不是写 false：新节点上与「从没写过」一字不差（默认补上的镜头行为不变），覆盖旧节点时把自动标记去掉。
-    modelAuto: undefined,
-    modelFromDefault: undefined,
+    ...(entry?.label && { modelLabel: entry.label }),
+    ...(persistedVendor && { modelVendor: persistedVendor, vendor: persistedVendor }),
   };
   if (!entry) return identity;
 
