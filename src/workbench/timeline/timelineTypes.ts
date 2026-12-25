@@ -94,7 +94,7 @@ export type TimelineState = {
   tracks: TimelineTrack[]
   // 文字轨（字幕/标题卡）。独立层，不挂 tracks[]（它没有媒体 clip 心智）。
   textClips: TimelineTextClip[]
-  /** Optional for old projects; production export requires explicit non-cut entries. */
+  /** Only authored transitions are recorded. Ordinary clip boundaries need no entry. */
   transitions?: TimelineTransition[]
 }
 

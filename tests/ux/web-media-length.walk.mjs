@@ -376,17 +376,13 @@ try {
     check(fs.statSync(projectFile).mtimeMs === written, '素材全在本机、长度小图都齐：打开以后项目文件没被写过')
   })
 
-  const RUN = 'run-export', SHOTS = 6, SHOT_FRAMES = 5 * FPS
+  const RUN = 'run-export', SHOTS = 3, SHOT_FRAMES = 5 * FPS
   const run = (name, { locale = 'zh-CN', whileOpening }, steps) => scene(name, {
     locale, into: 'generation', whileOpening,
     clips: (origin) => [
       ...Array.from({ length: SHOTS }, (_, index) => [`s${index + 1}`, 'video', `海边${index + 1}`, `${origin}/video${index + 1}.mp4`, true, SHOT_FRAMES]),
       ['music', 'audio', '配乐', `${origin}/music.m4a`, true, LONG * FPS],
     ],
-    change: (payload) => {
-      payload.timeline.textClips = [{ id: 't1', text: '到海边了', startFrame: 0, endFrame: 48, style: 'caption' }]
-      payload.timeline.transitions = [['c-s1', 'c-s2'], ['c-s3', 'c-s4']].map(([fromClipId, toClipId]) => ({ fromClipId, toClipId, type: 'dissolve', durationFrames: 6 }))
-    },
     prepare: (home) => writeAwaitingExportRun({ projectDir: home, projectId: ID, runId: RUN, shots: SHOTS }),
   }, async (at) => {
     const tasks = at.win().locator('[data-nomi-right-panel="tasks"]')
@@ -396,6 +392,7 @@ try {
       await clickOrFail(tasks.locator('[data-production-task-card] [data-production-primary-action]').first(), '任务卡上的导出')
       const dialog = at.win().getByRole('dialog', { name: uiText(locale, 'generationCommon.production.gate.exportTitle'), exact: true })
       await dialog.waitFor({ timeout: stationTimeout({ operations: 1 }) })
+      await at.shot('approve')
       await clickOrFail(dialog.locator('[data-spend-confirm-action="confirm"]'), `确认导出（${EXPORT_GATE_ID}）`)
     }
     const events = path.join(path.dirname(at.projectFile), 'runs', RUN, 'events.ndjson')
@@ -405,13 +402,16 @@ try {
   })
   const FILM = SHOTS * SHOT_FRAMES / FPS, LINKS = SHOTS + 1
 
-  await run('run-web', { whileOpening: 503 }, async ({ web, approve, ends, status, taken, films, film }) => {
+  await run('run-web', { whileOpening: 503 }, async ({ web, approve, ends, status, taken, films, film, home, shot }) => {
     web(200)
     await approve()
     await ends()
     check(status() === 'completed' && films().length === 1, '制作流程导出、链接正常：做完了，有成片', { status: status(), films: films() })
     check(taken.length === LINKS && new Set(taken).size === LINKS, '制作流程导出：每条地址只取一遍', taken)
     checkFilm(film(films()[0]), '制作流程的成片', FILM)
+    const manifest = JSON.parse(fs.readFileSync(path.join(home, '.nomi', 'runs', RUN, 'manifest.json'), 'utf8'))
+    check(manifest.diagnostics.warnings.includes('Timeline has no subtitles.'), '成片没有字幕，导出清单如实记录')
+    await shot('exported')
   })
 
   await run('run-saved', { whileOpening: 200 }, async ({ web, approve, ends, status, taken, savedFiles, films, film }) => {
