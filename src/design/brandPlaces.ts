@@ -1,10 +1,7 @@
 // 每个能看见品牌的地方一行。软件、官网、封面都读这一份；没有这一行的地方放不了形象。
 // 大小和从哪条边探头由 as 决定，调用处不传数字。
 export const BRAND_SHOWS = ['logo', 'figure', 'wordmark', 'none'] as const
-export type BrandShow = (typeof BRAND_SHOWS)[number]
-
 export const BRAND_FIGURE_FORMS = ['full', 'peek', 'head', 'glyph'] as const
-export type BrandFigureForm = (typeof BRAND_FIGURE_FORMS)[number]
 
 export const BRAND_PLACES = {
   // —— 软件自己说话：N
@@ -33,9 +30,3 @@ export const BRAND_PLACES = {
   siteCompare: { shows: 'none', why: '讲事实' },
   siteChangelog: { shows: 'none', why: '列表页，封面里已经有' },
 } as const
-
-export type BrandPlace = keyof typeof BRAND_PLACES
-export type BrandPlaceEntry = (typeof BRAND_PLACES)[BrandPlace]
-export type BrandFigurePlace = {
-  [K in BrandPlace]: (typeof BRAND_PLACES)[K]['shows'] extends 'figure' ? K : never
-}[BrandPlace]
