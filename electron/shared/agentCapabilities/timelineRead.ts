@@ -76,12 +76,12 @@ export const timelineRangeArgs = z.object(optionalRangeFields).strict().superRef
 export const readTimelineArgs = z
   .object({
     ...optionalRangeFields,
-    offset: z.number().int().min(0).optional().describe("From nextOffset."),
+    offset: z.number().int().safe().min(0).optional(),
   })
   .strict()
   .superRefine((value, context) => {
     wholeOrRange(value, context);
-    if (value.offset !== undefined && value.startFrame !== undefined && value.endFrame !== undefined) {
+    if (value.offset !== undefined && (value.startFrame !== undefined || value.endFrame !== undefined)) {
       context.addIssue({
         code: z.ZodIssueCode.custom,
         path: ["offset"],

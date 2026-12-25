@@ -35,8 +35,16 @@ describe("timeline.read capability contract", () => {
     expect(() => timelineReadInputForAlias("read_timeline", { offset: 1.5 })).toThrow();
     expect(() => timelineReadInputForAlias("preview_timeline", { offset: 0 })).toThrow();
     expect(readTimelineArgs.safeParse({ offset: 10 }).success).toBe(true);
+    expect(readTimelineArgs.safeParse({ offset: Number.MAX_SAFE_INTEGER + 1 }).success).toBe(false);
     expect(readTimelineArgs.safeParse({ startFrame: 0, endFrame: 24 }).success).toBe(true);
     expect(readTimelineArgs.safeParse({ startFrame: 0, endFrame: 24, offset: 10 }).success).toBe(false);
+    for (const half of [{ offset: 10, startFrame: 0 }, { offset: 10, endFrame: 24 }]) {
+      const parsed = readTimelineArgs.safeParse(half);
+      expect(parsed.success).toBe(false);
+      if (!parsed.success) {
+        expect(parsed.error.issues.some((issue) => issue.message === "offset applies to whole-timeline reads; omit startFrame and endFrame")).toBe(true);
+      }
+    }
     expect(
       timelineReadInputForAlias("inspect_timeline_range", { startFrame: 12, endFrame: 24 }),
     ).toEqual({ operation: "inspect_timeline_range", startFrame: 12, endFrame: 24 });

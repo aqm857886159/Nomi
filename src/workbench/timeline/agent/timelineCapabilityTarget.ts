@@ -28,7 +28,7 @@ import { byStart, type Span } from '../kernel/timelineGeometry'
 import { LANE_MODEL_OUTPUT_MAX_BYTES } from '../../../../electron/shared/agentLane/laneContracts'
 import { isDefaultFraming, resolveClipFraming } from '../clipFraming'
 import { isFramableClip } from '../framingTarget'
-import { resolveOverlayTransform } from '../textLayout'
+import { DEFAULT_TEXT_POSITION, resolveOverlayTransform } from '../textLayout'
 import { DEFAULT_TEXT_FONT_ID, normalizeTextFontId } from '../textFonts'
 import { isDefaultClipAudio, resolveClipAudio } from '../clipAudio'
 import { liveTimelineAgentStep, rememberTimelineAgentEdit } from './timelineAgentEdits'
@@ -82,10 +82,70 @@ function assertExecutionCurrent(request: TimelineWriteTargetExecution): void {
 const utf8Encoder = new TextEncoder()
 const utf8Bytes = (text: string): number => utf8Encoder.encode(text).length
 const PAGINATION_ENVELOPE_MARGIN_BYTES = 1024
-const DEFAULT_TEXT_POSITION = {
-  caption: { x: 0.5, y: 0.86 },
-  title: { x: 0.5, y: 0.5 },
-} as const
+const TRUNCATED_FIELD_SUFFIX = '…[truncated]'
+const compareCodeUnit = (left: string, right: string): number => (left < right ? -1 : left > right ? 1 : 0)
+
+function truncationNotice(path: 'diagnostics' | 'transitions', shown: number, total: number): TimelineDiagnostic {
+  return {
+    code: 'read_page_truncated',
+    severity: 'warning',
+    path,
+    message: `Showing ${shown} of ${total} ${path} (omitted ${total - shown} to fit page byte limit).`,
+  }
+}
+
+/** 按 JSON UTF-8 字节上限二分截断字符串，避免拆开代理对或误估转义字节。 */
+function truncateStringField(item: JsonRecord, key: 'text' | 'label', maxItemBytes: number): string {
+  const raw = item[key] as string
+  let low = 0
+  let high = raw.length
+  while (low < high) {
+    let mid = Math.ceil((low + high) / 2)
+    if (mid < raw.length && raw.charCodeAt(mid - 1) >= 0xd800 && raw.charCodeAt(mid - 1) <= 0xdbff) mid -= 1
+    if (mid <= low) break
+    if (utf8Bytes(JSON.stringify({ ...item, [key]: raw.slice(0, mid) + TRUNCATED_FIELD_SUFFIX })) <= maxItemBytes) {
+      low = mid
+    } else {
+      high = mid - 1
+    }
+  }
+  return raw.slice(0, low) + TRUNCATED_FIELD_SUFFIX
+}
+
+function fitSingleItem(item: JsonRecord, maxItemBytes: number): JsonRecord {
+  if (utf8Bytes(JSON.stringify(item)) <= maxItemBytes) return item
+  const fitted: JsonRecord = { ...item }
+  for (const key of ['text', 'label'] as const) {
+    if (typeof fitted[key] !== 'string') continue
+    if (utf8Bytes(JSON.stringify({ ...fitted, [key]: TRUNCATED_FIELD_SUFFIX })) <= maxItemBytes) {
+      fitted[key] = truncateStringField(fitted, key, maxItemBytes)
+      return fitted
+    }
+    fitted[key] = TRUNCATED_FIELD_SUFFIX
+  }
+  if (utf8Bytes(JSON.stringify(fitted)) <= maxItemBytes) return fitted
+  throw new Error('read_timeline single item exceeds output byte limit')
+}
+
+function fitArrayWithinBytes<T>(
+  entries: readonly T[],
+  maxBytes: number,
+  noticeReserveBytes: number,
+): { kept: T[]; truncated: boolean } {
+  if (entries.length === 0) return { kept: [], truncated: false }
+  const kept: T[] = []
+  let used = 2 // "[]"
+  for (let index = 0; index < entries.length; index++) {
+    const entry = entries[index]!
+    const entryBytes = utf8Bytes(JSON.stringify(entry)) + (kept.length > 0 ? 1 : 0)
+    const isLast = index === entries.length - 1
+    const limit = isLast ? maxBytes : Math.max(0, maxBytes - noticeReserveBytes)
+    if (used + entryBytes > limit) return { kept, truncated: true }
+    kept.push(entry)
+    used += entryBytes
+  }
+  return { kept, truncated: false }
+}
 
 type PagedItem = {
   kind: 'pictures' | 'sounds' | 'textClips'
@@ -151,8 +211,8 @@ function projectedItemsOf({ tracks, textClips }: TimelineState, shown: (item: Sp
   ]
   return items.sort((left, right) =>
     left.startFrame - right.startFrame
-    || left.id.localeCompare(right.id)
-    || left.kind.localeCompare(right.kind))
+    || compareCodeUnit(left.id, right.id)
+    || compareCodeUnit(left.kind, right.kind))
 }
 
 /** 画面、声音、文字三列，各按先后排。图片和视频是同一条先后，不分轨。 */
@@ -167,6 +227,7 @@ function projectTimeline(timeline: TimelineState, offset = 0, paginate = false):
   const validation = validateTimeline(normalized)
   const durationFrames = computeTimelineDuration(normalized)
   const start = Math.max(0, offset)
+  const items = projectedItemsOf(normalized)
   const base: JsonRecord = {
     revision: timelineRevision(normalized),
     fps: normalized.fps,
@@ -174,31 +235,66 @@ function projectTimeline(timeline: TimelineState, offset = 0, paginate = false):
     playheadFrame: normalized.playheadFrame,
     durationFrames,
     valid: validation.ok,
-    ...(validation.ok || (paginate && start > 0) ? {} : { diagnostics: validation.diagnostics }),
     pictures: [],
     sounds: [],
     textClips: [],
-    transitions: paginate && start > 0 ? [] : (normalized.transitions ?? []).map(({ unseen: _unseen, ...item }) => item),
+    transitions: [],
   }
-  const items = projectedItemsOf(normalized)
   if (!paginate) {
+    if (!validation.ok) base.diagnostics = validation.diagnostics
+    base.transitions = (normalized.transitions ?? []).map(({ unseen: _unseen, ...item }) => item)
     for (const entry of items) (base[entry.kind] as JsonRecord[]).push(entry.item)
     return base
   }
   const budget = LANE_MODEL_OUTPUT_MAX_BYTES - PAGINATION_ENVELOPE_MARGIN_BYTES
-  let usedBytes = utf8Bytes(JSON.stringify({
+  const overhead = (target: JsonRecord): number => utf8Bytes(JSON.stringify({
     operation: 'read_timeline',
-    ...base,
+    ...target,
     remainingCount: items.length,
     nextOffset: items.length,
   }))
+  if (start === 0) {
+    const allDiagnostics = validation.ok ? [] : validation.diagnostics
+    const allTransitions = (normalized.transitions ?? []).map(({ unseen: _unseen, ...item }) => item)
+    const emptyBytes = overhead(base)
+    const availableMetaBytes = Math.max(0, budget - emptyBytes)
+    // 首屏仍有待翻页条目时，元数据最多占一半预算，避免转场或诊断饿死第 1 页导致游标不前进。
+    const metaCap = items.length > 0 ? Math.floor(availableMetaBytes / 2) : availableMetaBytes
+    const diagNoticeBytes = utf8Bytes(JSON.stringify(truncationNotice('diagnostics', allDiagnostics.length, allDiagnostics.length))) + 1
+    const transNoticeBytes = utf8Bytes(JSON.stringify(truncationNotice('transitions', allTransitions.length, allTransitions.length))) + 1
+    const diagnosticsKeyOverhead = allDiagnostics.length > 0 ? utf8Bytes(',"diagnostics":[]') : 0
+    const fittedDiag = fitArrayWithinBytes(
+      allDiagnostics,
+      Math.max(0, metaCap - diagnosticsKeyOverhead),
+      diagNoticeBytes,
+    )
+    const diagnostics: TimelineDiagnostic[] = [...fittedDiag.kept]
+    if (fittedDiag.truncated) {
+      diagnostics.push(truncationNotice('diagnostics', fittedDiag.kept.length, allDiagnostics.length))
+    }
+    const diagBytes = diagnostics.length > 0 ? utf8Bytes(JSON.stringify({ diagnostics })) - 1 : 0
+    const remainingForTransitions = Math.max(0, metaCap - diagBytes - (diagnostics.length === 0 ? utf8Bytes(',"diagnostics":[]') : 0))
+    const fittedTrans = fitArrayWithinBytes(allTransitions, remainingForTransitions, transNoticeBytes)
+    if (fittedTrans.truncated) {
+      diagnostics.push(truncationNotice('transitions', fittedTrans.kept.length, allTransitions.length))
+    }
+    if (diagnostics.length > 0) base.diagnostics = diagnostics
+    base.transitions = fittedTrans.kept
+  }
+  let usedBytes = overhead(base)
   let count = 0
   for (let index = start; index < items.length; index++) {
     const entry = items[index]!
     const bucket = base[entry.kind] as JsonRecord[]
-    const itemBytes = utf8Bytes(JSON.stringify(entry.item)) + (bucket.length > 0 ? 1 : 0)
-    if (count > 0 && usedBytes + itemBytes > budget) break
-    bucket.push(entry.item)
+    const comma = bucket.length > 0 ? 1 : 0
+    let candidate = entry.item
+    let itemBytes = utf8Bytes(JSON.stringify(candidate)) + comma
+    if (usedBytes + itemBytes > budget) {
+      if (count > 0) break
+      candidate = fitSingleItem(candidate, Math.max(0, budget - usedBytes - comma))
+      itemBytes = utf8Bytes(JSON.stringify(candidate)) + comma
+    }
+    bucket.push(candidate)
     usedBytes += itemBytes
     count += 1
   }

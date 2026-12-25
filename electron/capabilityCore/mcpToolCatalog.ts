@@ -24,7 +24,7 @@ import { MCP_CAPABILITY_RESOLVER, TIMELINE_READ_MCP_ADAPTER, immutableSchemaSnap
 import { MCP_GENERATION_TOOL_CATALOG, OPERATION_WAIT_MS } from './mcpGenerationToolCatalog'
 import { MCP_PROJECT_SESSION_TOOL } from './mcpProjectSessionTool'
 import { MCP_READ_TOOL_NAME } from '../shared/agentCapabilities/mcpTransportNames'
-import { TIMELINE_READ_ALIASES } from '../shared/agentCapabilities/timelineRead'
+import { TIMELINE_READ_ALIASES, timelineRangeArgs } from '../shared/agentCapabilities/timelineRead'
 
 const str = (value: unknown): string => (typeof value === 'string' ? value : '')
 
@@ -174,8 +174,11 @@ const READ_TOOL = {
       case 'timeline_picture': {
         const { target: _target, ...args } = a
         const { transport } = TIMELINE_READ_MCP_ADAPTER.parseCall(args)
-        // 读时间轴和看成片是同一套参数、同一次校验，只差要的是哪一种。
-        return target === 'timeline' ? transport : { ...transport, operation: TIMELINE_READ_ALIASES.preview }
+        if (target === 'timeline') return transport
+        // target=timeline_picture 与内部 preview_timeline 共用 timelineRangeArgs，严格拒收 offset 等专属字段。
+        const { leaseHandle: _lease, projectId: _project, operation: _operation, ...range } = transport
+        timelineRangeArgs.parse(range)
+        return { ...transport, operation: TIMELINE_READ_ALIASES.preview }
       }
       case 'canvas':
         // 与旧 nomi_read_canvas 的 canvasReadTransportInputSchema 同形：leaseHandle（必填）+ 可选 projectId。

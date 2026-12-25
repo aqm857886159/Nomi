@@ -332,6 +332,96 @@ describe('canonical Timeline capability target', () => {
     expect(new Set(seenIds)).toEqual(expectedIds)
   })
 
+  it('bounds 700 transitions on page 0 within the byte budget and still advances clip pagination', () => {
+    const encoder = new TextEncoder()
+    const totalShots = 701
+    const shots = Array.from({ length: totalShots }, (_, index) => {
+      const id = `clip-${String(index).padStart(3, '0')}`
+      return {
+        id,
+        type: 'video' as const,
+        sourceNodeId: `node-${String(index).padStart(3, '0')}`,
+        label: `Shot ${index}`,
+        startFrame: index * 30,
+        endFrame: (index + 1) * 30,
+        frameCount: 30,
+        offsetStartFrame: 0,
+        offsetEndFrame: 0,
+        url: `nomi://project/project-a/assets/${id}.mp4`,
+      }
+    })
+    const transitions = Array.from({ length: totalShots - 1 }, (_, index) => ({
+      fromClipId: `clip-${String(index).padStart(3, '0')}`,
+      toClipId: `clip-${String(index + 1).padStart(3, '0')}`,
+      type: 'dissolve' as const,
+      durationFrames: 6,
+    }))
+    useWorkbenchStore.setState({
+      timeline: loadTimeline({
+        tracks: [{ id: 'videoTrack', type: 'video', clips: shots }],
+        textClips: [],
+        transitions,
+      }).timeline,
+    })
+
+    const raw = JSON.stringify(executeTimelineReadTarget({ operation: 'read_timeline' }))
+    expect(encoder.encode(raw).length).toBeLessThanOrEqual(LANE_MODEL_OUTPUT_MAX_BYTES)
+    const parsed = timelineReadResultSchema.parse(JSON.parse(raw))
+    if (parsed.operation !== 'read_timeline') throw new Error('expected read_timeline result')
+    expect(parsed.transitions.length).toBeGreaterThan(0)
+    expect(parsed.transitions.length).toBeLessThan(transitions.length)
+    expect(parsed.diagnostics).toEqual(expect.arrayContaining([
+      expect.objectContaining({ code: 'read_page_truncated', severity: 'warning', path: 'transitions' }),
+    ]))
+    expect(parsed.pictures.length).toBeGreaterThan(0)
+    expect(parsed.nextOffset).toBeGreaterThan(0)
+  })
+
+  it('bounds a single oversized text clip and orders equal startFrame deterministically by code unit', () => {
+    const encoder = new TextEncoder()
+    const oversized = {
+      id: 'B-giant',
+      style: 'caption' as const,
+      text: '字'.repeat(30_000),
+      startFrame: 0,
+      endFrame: 60,
+    }
+    const normal = {
+      id: 'a-small',
+      type: 'audio' as const,
+      sourceNodeId: 'node-a',
+      label: 'After B',
+      startFrame: 0,
+      endFrame: 60,
+      frameCount: 60,
+      offsetStartFrame: 0,
+      offsetEndFrame: 0,
+      url: 'nomi://project/project-a/assets/a.mp3',
+    }
+    useWorkbenchStore.setState({
+      timeline: loadTimeline({
+        tracks: [{ id: 'audioTrack', type: 'audio', clips: [normal] }],
+        textClips: [oversized],
+      }).timeline,
+    })
+
+    const firstRaw = JSON.stringify(executeTimelineReadTarget({ operation: 'read_timeline' }))
+    expect(encoder.encode(firstRaw).length).toBeLessThanOrEqual(LANE_MODEL_OUTPUT_MAX_BYTES)
+    const first = timelineReadResultSchema.parse(JSON.parse(firstRaw))
+    if (first.operation !== 'read_timeline') throw new Error('expected read_timeline result')
+    expect(first.textClips[0]?.id).toBe('B-giant')
+    expect(first.textClips[0]?.text.endsWith('…[truncated]')).toBe(true)
+    expect(first.sounds).toEqual([])
+    expect(first.nextOffset).toBe(1)
+
+    const secondRaw = JSON.stringify(executeTimelineReadTarget({ operation: 'read_timeline', offset: 1 }))
+    expect(encoder.encode(secondRaw).length).toBeLessThanOrEqual(LANE_MODEL_OUTPUT_MAX_BYTES)
+    const second = timelineReadResultSchema.parse(JSON.parse(secondRaw))
+    if (second.operation !== 'read_timeline') throw new Error('expected read_timeline result')
+    expect(second.sounds.map((clip) => clip.id)).toEqual(['a-small'])
+    expect(second.nextOffset).toBeUndefined()
+  })
+
   it('lists pictures and sounds in play order and never names a track', async () => {
     const piece = (id: string, type: 'image' | 'video' | 'audio', startFrame: number) => ({ id, type, sourceNodeId: `node-${id}`, label: id, startFrame, endFrame: startFrame + 20, frameCount: 20, offsetStartFrame: 0, offsetEndFrame: 0, url: `nomi-local://asset/${id}` })
     const base = loadTimeline({ version: 1, fps: 30, tracks: [
