@@ -478,7 +478,7 @@ async function keepOriginalProjectFile(rootPath: string, record: unknown): Promi
   if (!keepOriginal) return;
   const contentHash = crypto.createHash("sha256").update(keepOriginal.content).digest("hex").slice(0, 12);
   const target = workspaceProjectOriginalFile(rootPath, keepOriginal.reason, contentHash);
-  if (await fs.promises.access(target).then(() => true, () => false)) return;
+  if (await fs.promises.stat(target).then((stat) => stat.size > 0, () => false)) return;
   await writeJsonBytesAtomicAsync(target, await fs.promises.readFile(workspaceProjectFile(rootPath)));
 }
 

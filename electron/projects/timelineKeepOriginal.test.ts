@@ -16,7 +16,7 @@ const dirs = vi.hoisted(() => ({ root: '' }))
 vi.mock('electron', () => ({ app: { isPackaged: false, getPath: (name: string) => path.join(dirs.root, name), getAppPath: () => process.cwd(), getName: () => 'Nomi', getVersion: () => '0.25.1', on: () => undefined } }))
 
 /** 真磁盘、真主进程存盘函数、真打开和自动保存那条路；只替掉窗口桥。 */
-type Timeline = ReturnType<typeof newerTimeline>
+type Timeline = Omit<ReturnType<typeof newerTimeline>, 'scale'> & { scale: unknown }
 type Saved = { id: string; payload: Record<string, unknown> & { timeline: Timeline } }
 let folder = ''
 const projectFile = () => path.join(folder, '.nomi', 'project.json')
@@ -77,6 +77,40 @@ afterEach(async () => {
 })
 
 describe('新一点的 Nomi 存过的项目，用这一版改一刀', () => {
+  it('挪片段保留新版的缩放设置，手动缩放才写入选定的数值', async () => {
+    placeProject('v0.24.1-storyboard')
+    const scale = { mode: 'fit', padding: 12 }
+    await newerNomiSaves(() => ({ ...newerTimeline(), scale }))
+    await open()
+    store().setTimelineZoom(4, 'viewport')
+    await editAndSave(nudge('shot-4'))
+    const moved = parsed().payload.timeline
+    expect(moved.tracks[0].clips.find(clip => clip.id === 'shot-4')?.startFrame).toBe(240)
+    expect(moved.scale).toEqual(scale)
+
+    await editAndSave(() => store().setTimelineZoom(2, 'user'))
+    expect(parsed().payload.timeline.scale).toBe(2)
+  })
+
+  it('留底文件为零字节时，先原子替换为存盘前的完整原文，再覆盖项目文件', async () => {
+    placeProject('v0.24.1-storyboard')
+    await newerNomiSaves(newerTimeline)
+    await open()
+    await editAndSave(nudge('shot-4'))
+    const [name] = originals()
+    const before = onDisk()
+    fs.truncateSync(path.join(folder, '.nomi', name))
+
+    await open()
+    const renames = vi.spyOn(fs, 'rename')
+    await editAndSave(nudge('shot-4'))
+    expect(original(name)).not.toBe('')
+    expect(original(name)).toBe(before)
+    const targets = renames.mock.calls.map(([, to]) => path.basename(String(to)))
+    expect(targets.filter(target => target === name || target === 'project.json')).toEqual([name, 'project.json'])
+    expect(onDisk()).not.toBe(before)
+  })
+
   it('第一次覆盖之前另留一份原文件，和存盘前逐字节相同；再存、重开再存都不多出来，新版又改过才再留一份', async () => {
     placeProject('v0.24.1-storyboard')
     const before = await newerNomiSaves(newerTimeline)
