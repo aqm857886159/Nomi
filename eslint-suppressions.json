@@ -76,7 +76,7 @@
   },
   "electron/assets/videoImportNormalize.ts": {
     "hot-path-sync-fs/no-restricted-syntax": {
-      "count": 3
+      "count": 1
     }
   },
   "electron/capabilityCore/apimartGenerationProvider.ts": {

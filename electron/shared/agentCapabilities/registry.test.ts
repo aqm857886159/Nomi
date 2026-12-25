@@ -158,7 +158,7 @@ describe("capability contract registry", () => {
       "write_script", "nomi_document_edit", "insert_at_cursor",
       "nomi_export_job", "inspect_export_job", "export_video", "export_timeline",
       "read_timeline", "inspect_timeline_range",
-      "edit_timeline", "nomi_timeline_edit", "apply_edit_plan",
+      "undo", "nomi_timeline_edit", "apply_edit_plan",
       "read_transcript", "nomi_transcript_read", "find_transcript",
       "get_production_run",
       "start_production_run", "revise_production_artifact", "search_library", "query_library",

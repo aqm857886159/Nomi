@@ -8,6 +8,8 @@ import path from "node:path";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { buildWorld } from "../../tests/world";
+import { nodesOnTimeline } from "../productionRun/nodesOnTimeline";
 import { runProjection } from "../productionRun/productionRunProjections";
 import type { ProductionRun } from "../productionRun/productionRunTypes";
 import type { GenerationOperation } from "./generationOperationTypes";
@@ -170,6 +172,7 @@ describe("external MCP batch progress over real loopback HTTP transport", () => 
     childRuns = new Map();
     const opDeps = {
       readCanvasRun: (_op: GenerationOperation, _lease: ProjectLeaseV2, id: string) => childRuns.get(id),
+      nodesOnTimeline,
     } as GenerationPlanningCallDependencies;
     rpc = await startRpcServer({
       runTask: async () => { throw new Error("zero paid calls"); },
@@ -252,6 +255,25 @@ describe("external MCP batch progress over real loopback HTTP transport", () => 
       expect(text).not.toContain("尚未花费");
       expect(text).not.toContain("定创意方向");
       for (let i = 1; i <= 6; i += 1) expect(text).toContain(`node-${i}`);
+    }
+
+    // 3b. The creator already has some, then all, of these shots on the timeline saved in the project
+    for (const placed of [2, 6]) {
+      const clips = Array.from({ length: placed }, (_, i) => ({ id: `clip-${i + 1}`, sourceNodeId: `node-${i + 1}` }));
+      const world = buildWorld({ builtinSeeds: false, projects: [{ id: PROJECT_ID, name: "film", payload: { timeline: { tracks: [{ id: "videoTrack", type: "video", clips }] } } }] });
+      const restore = world.activate();
+      try {
+        const both = await readBoth();
+        for (const text of [both.runText, both.opText]) {
+          expect(text).toContain("已完成 6/6 镜");
+          expect(text.includes("nomi_timeline_edit")).toBe(placed < 6);
+          expect(text.includes('{"sourceId":"node-1"}')).toBe(false);
+          expect(text.includes('{"sourceId":"node-6"}')).toBe(placed < 6);
+        }
+      } finally {
+        restore();
+        world.cleanup();
+      }
     }
 
     // 4. Counterexample: 5 completed + 1 failed (needs_attention)

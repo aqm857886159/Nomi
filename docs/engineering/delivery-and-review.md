@@ -15,7 +15,7 @@ CI 按风险面分层：contracts 始终跑（全跑完再汇总；`check:concep
 
 开工跑 `delivery:preflight`。只由协调会话合并，CI 绿且扫描干净即合（`strict=false`），待验上限见手册 §19.3。合完即在干净树跑 `pnpm run delivery:verify-merged -- --expected-sha <merge SHA>`。
 
-- 并发：同 PR 或 main 组内取消旧班，队列和手动按 SHA 隔离。
+- 并发：同 PR 取消旧班；`main` push 同组排队（`cancel-in-progress: false`），不取消正在跑的主线班；队列和手动按 SHA 隔离。
 - 基线：main 选档、focused Unit、Contracts 比第一父链最近绿点（Quality Gate 绿且 Mac Package 绿/跳过）；缺绿则全量，Contracts 增量用 `contracts_base_sha` 比 `HEAD^1`，仅查本次作业。
 - 收据：逐笔取证，仅取消可沿第一父链取首个全绿后继，须覆盖整批分片（需打包时必绿，非纯文档 `empty` 必绿、`used` 只记）。v4 记 `verifiedOnSha`，兼容 v3。
 - 红灯：**立刻停合**，人工定修或回滚，冒烟红不自动回滚。按 `git bisect start --first-parent <失败> <上次绿>` 定位；`unknown-base` 人工查。

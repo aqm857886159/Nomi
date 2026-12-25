@@ -11,7 +11,7 @@ import {
   timelineReadInputForAlias,
   timelineReadPiInputSchemaForAlias,
 } from "./timelineRead";
-import { inAppTimelineOperationSchema } from "../timeline/timelineOperations";
+import { TIMELINE_TOOLS } from "../timeline/timelineTools";
 
 describe("timeline.read capability contract", () => {
   it("owns the four strict Pi projections", () => {
@@ -77,11 +77,13 @@ describe("timeline.read capability contract", () => {
 
   it.each([
     { action: 'style', style: 'title' }, { action: 'time', startFrame: 10, endFrame: 50 }, { action: 'layout', scale: 2 }, { action: 'remove' },
-  ])('改字幕的旧写法 $action：外部照旧收，应用内只有 edit 和 remove', (old) => {
+  ])('改字幕的旧写法 $action：外部照旧收，应用内没有动作这一格', (old) => {
     const op = { kind: 'text', clipId: 'caption-b', ...old }
-    expect([timelineOperationSchema, inAppTimelineOperationSchema].map((schema) => schema.safeParse(op).success)).toEqual([true, false])
-    const now = old.action === 'remove' ? { kind: 'remove', clipIds: ['caption-b'] } : { ...op, action: 'edit' }
-    expect([timelineOperationSchema, inAppTimelineOperationSchema].map((schema) => schema.safeParse(now).success)).toEqual([true, true])
+    expect([timelineOperationSchema.safeParse(op).success, TIMELINE_TOOLS.update_texts.schema.safeParse({ items: [op] }).success]).toEqual([true, false])
+    const { action, ...patch } = { clipId: 'caption-b', ...old }
+    const now = action === 'remove' ? { kind: 'remove', clipIds: ['caption-b'] } : { kind: 'text', action: 'edit', ...patch }
+    expect(timelineOperationSchema.safeParse(now).success).toBe(true)
+    expect(TIMELINE_TOOLS.update_texts.schema.safeParse({ items: [patch] }).success).toBe(action !== 'remove')
   })
 
   it('enforces framing and action-specific text fields in nested plans', () => {
@@ -93,14 +95,14 @@ describe("timeline.read capability contract", () => {
       { ...layout, text: 'Updated' }, { ...layout, style: 'caption' }, { ...layout, endFrame: 10 },
       { ...layout, text: 'Updated', style: 'title', startFrame: 0, endFrame: 10, position: { x: 0, y: 0 }, scale: 1, fontFamily: 'kaiti' },
       { ...add, sourceNodeId: 'source', position: { x: 0, y: 1 }, scale: 0.2, fontFamily: 'default' },
-      { ...layout, fontFamily: 'serif-en' }, { ...layout, scale: 5 }, { ...layout, action: 'remove' },
+      { ...layout, fontFamily: 'serif-en' }, { ...layout, scale: 5 }, { ...layout, position: { y: 0.2 } }, { ...add, position: { y: 0.2 } }, { ...layout, action: 'remove' },
     ]
     const plan = { planId: 'visual', baseRevision: 'rev', summary: 'Visuals', operations: valid }
     expect(timelineEditPlanModelSchema.parse(plan)).toEqual(plan)
     for (const op of [
       frame({}), frame({ fit: 'stretch' }), frame({ scale: 4.1 }), frame({ offsetX: Infinity }), frame({ y: 0 }),
       layout, { ...layout, scale: 0.19 }, { ...layout, scale: 5.1 }, { ...layout, position: { x: 1.1, y: 0 } },
-      { ...layout, position: { y: 0.2 } }, { ...layout, fontFamily: 'Arial, sans-serif' },
+      { ...layout, position: {} }, { ...layout, fontFamily: 'Arial, sans-serif' },
       { ...layout, action: 'layout' }, { ...add, clipId: 'c' }, { ...add, fontFamily: 'Georgia' },
       { ...layout, text: 'X', id: 'c' }, { ...layout, action: 'remove', fontFamily: 'kaiti' },
       { kind: 'text', action: 'remove' }, { kind: 'add-clip', clipId: 'c' },

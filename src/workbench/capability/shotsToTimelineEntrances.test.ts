@@ -77,6 +77,14 @@ it('排片回执保留镜头来源、字幕和明确写下的转场，不给普�
   } })
 })
 
+it('production.arrange rejects whenever batch apply is not ok even when total > 0', async () => {
+  open([clip('old', 0, 30)])
+  await expect(arrangeForProduction()).resolves.toMatchObject({ arranged: 2, total: 2 })
+  useWorkbenchStore.getState().undoTimeline()
+  useGenerationCanvasStore.setState({ nodes: [shot('two', 2), { ...shot('one', 1), result: { ...shot('one', 1).result!, createdAt: 2 } }] })
+  await expect(arrangeForProduction()).rejects.toThrow(/artifact_version_changed/)
+})
+
 describe.each(ENTRANCES)('%s', (_name, send) => {
   it('两镜按顺序接在后面，一步撤销回到原样', async () => {
     const before = open([clip('old', 0, 90)])

@@ -162,6 +162,21 @@ export type GenerationNodeRunAttempt = {
   draftTaskId?: string
 }
 
+/**
+ * 文本运行写着的字。写完之前一个字都不进正文，跟着这条运行记录存盘；写完（或停下、断掉）由
+ * runner/textGenerationDocument 的 landWriting 并进当时的正文。并进去了就没有这一栏；还在 = 没换上，原文没动。
+ */
+export type TextWriting = {
+  /** 已经收到的字。 */
+  text: string
+  /** 起跑时定好的落处：接在末尾 / 换掉整篇 / 换掉选的那段（位置跟着编辑走，字对不上就不换）。 */
+  into: 'end' | 'whole' | { from: number; to: number; text: string }
+  /** 起跑时的正文指纹：换掉整篇之前拿它问原文动过没有。 */
+  before: string
+  /** 写完了，但原文动过，没换上。没有 = 没写完。 */
+  done?: true
+}
+
 export type GenerationNodeRunRecord = {
   id: string
   status: GenerationNodeRunStatus
@@ -179,6 +194,9 @@ export type GenerationNodeRunRecord = {
   resultIds?: string[]
   /** Sealed atomically with this run's generated document, never ordinary editing. */
   textDocumentDigest?: string
+  writing?: TextWriting
+  /** 这次把原文换掉了：换之前的那一篇。落地时节点没开着，编辑器里没有撤销步，打开时靠它补。下一次运行起跑时清掉。 */
+  replaced?: TiptapDocJson
   settledCredits?: number
   settledUsd?: number
   remoteExpiresAt?: number

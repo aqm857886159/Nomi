@@ -3,6 +3,7 @@ import fs from "node:fs";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { copyAssetFile } from "../assets/projectAssetStore";
+import { broadcastAssetLocalizationStarted } from "../assets/assetEvents";
 import { captureAssetWriteContext } from "../assets/assetWriteContext";
 import { createUploadStagingDir, removeScratchAfterUse } from "../assets/scratchCleanup";
 import { requestMediaFile } from "../vendor/vendorHttp";
@@ -291,6 +292,7 @@ async function materializeProfileMediaResult(input: {
   const temporary = await createUploadStagingDir(context.root);
   const filePath = path.join(temporary, "output.mp4");
   try {
+    if (input.nodeId) await broadcastAssetLocalizationStarted({ projectId: input.projectId, nodeId: input.nodeId });
     await requestMediaFile({ ...input, consume: (response, signal, progress) => streamProfileMediaToFile(response, filePath, signal, undefined, progress) });
     input.signal?.throwIfAborted();
     const stored = await copyAssetFile(input.projectId, filePath, "generation-output.mp4", "video/mp4", {

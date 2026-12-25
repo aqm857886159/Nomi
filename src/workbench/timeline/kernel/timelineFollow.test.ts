@@ -174,6 +174,20 @@ const TRIM: Row[] = [
   ['左裁：两句都挤到新开头，就在这一镜里平分', { ...ABC, text: 'tb 110-130 | tb2 140-170' }, trim('left', 60),
     { video: 'a 0-100 | b 160-200 | c 200-300', text: 'tb 160-180 | tb2 180-200' }, 'tb tb2'],
   ['右裁：裁掉那截里开头的字幕挪到在新末尾结束', { ...ABC, text: 'tb 150-180' }, trim('right', -60), { video: 'a 0-100 | b 100-140 | c 200-300', text: 'tb 110-140' }, 'tb'],
+  ['末镜右裁到字幕中间：尾巴跟着收到新镜尾（#249）', { video: 'a 0-90 | b 90-180', text: 'tb 100-140' }, trim('right', -60),
+    { video: 'a 0-90 | b 90-120', text: 'tb 100-120' }, 'tb'],
+  ['后面还有镜头，右裁到字幕中间：同样收到新镜尾，后镜和其字幕不动', { video: 'a 0-90 | b 90-180 | c 180-270', text: 'tb 100-140 | tc 190-230' }, trim('right', -60),
+    { video: 'a 0-90 | b 90-120 | c 180-270', text: 'tb 100-120 | tc 190-230' }, 'tb'],
+  ['右裁到只剩 5 帧（不足半秒）：开头往前补到半秒（15 帧）', { video: 'a 0-90 | b 90-180', text: 'tb 115-155' }, trim('right', -60),
+    { video: 'a 0-90 | b 90-120', text: 'tb 105-120' }, 'tb'],
+  ['右裁到不足半秒且往前补碰镜首：最多补到这一镜开头', { video: 'a 0-90 | b 90-180', text: 'tb 95-140' }, trim('right', -80),
+    { video: 'a 0-90 | b 90-100', text: 'tb 90-100' }, 'tb'],
+  ['字幕原本比半秒短，右裁到尾巴中间：开头往前补但不拉长', { video: 'a 0-90 | b 90-180', text: 'tb 115-125' }, trim('right', -60),
+    { video: 'a 0-90 | b 90-120', text: 'tb 110-120' }, 'tb'],
+  ['本来就跨到下一镜的字幕：右裁到字幕中间不动', { video: 'a 0-90 | b 90-180 | c 180-270', text: 'tb 100-200' }, trim('right', -60),
+    { video: 'a 0-90 | b 90-120 | c 180-270', text: 'tb 100-200' }],
+  ['末镜原本就拖出片尾的独立字幕：右裁到字幕中间不动', { video: 'a 0-90 | b 90-180', text: 'tb 100-200' }, trim('right', -60),
+    { video: 'a 0-90 | b 90-120', text: 'tb 100-200' }],
   ['右裁撞上：前一条让到不足半秒，开头往前补够', { ...ABC, text: 'tb 120-140 | tb2 170-190' }, trim('right', -50),
     { video: 'a 0-100 | b 100-150 | c 200-300', text: 'tb 115-130 | tb2 130-150' }, 'tb tb2'],
   ['右裁撞上：补到这一镜开头还不够，平分', { ...ABC, text: 'tb 110-130 | tb2 150-180' }, trim('right', -60),
@@ -194,9 +208,9 @@ const TRIM: Row[] = [
 
 const TRIM_RIPPLE: Row[] = [
   ['裁短片尾并合拢：后面的镜头、字幕、配音靠拢，铺满全片的配乐不动', { ...ABC, audio: 'm 0-300' }, trimClose('right', -50),
-    { video: 'a 0-100 | b 100-150 | c 150-250', text: 'ta 10-60 | tb 110-160 | tc 160-210' }],
+    { video: 'a 0-100 | b 100-150 | c 150-250', text: 'ta 10-60 | tb 110-150 | tc 160-210' }, 'tb'],
   ['后一镜的配音早开头几帧：跟着它那一镜靠拢，早几帧还是早几帧', { ...ABC, audio: 'vc 190-280' }, trimClose('right', -50),
-    { video: 'a 0-100 | b 100-150 | c 150-250', text: 'ta 10-60 | tb 110-160 | tc 160-210', audio: 'vc 140-230' }],
+    { video: 'a 0-100 | b 100-150 | c 150-250', text: 'ta 10-60 | tb 110-150 | tc 160-210', audio: 'vc 140-230' }, 'tb'],
   ['裁掉片头并合拢：这一镜起点不动，画面里的字幕和配音跟着往前', { ...ABC, text: 'ta 10-60 | tb 140-180 | tc 210-260', audio: 'vb 135-190' }, trimClose('left', 30),
     { video: 'a 0-100 | b 100-170 | c 170-270', text: 'ta 10-60 | tb 110-150 | tc 180-230', audio: 'vb 105-160' }],
   ['图片镜头加长并推开：后面的镜头和字幕往后，前面的不动', PICTURE_SHOT, trimClose('right', 50, 'p'),
@@ -477,7 +491,7 @@ describe('跟着镜头走：随机操作', () => {
         const videos = laneOf(before, 'video')
         const shotNow = now.get(shot.id)
         const longer = operation.kind === 'trim' && operation.ripple ? shotNow!.endFrame - shotNow!.startFrame - shot.endFrame + shot.startFrame : 0
-        const fromTail = operation.kind === 'trim' && (operation.edge === 'right' || shot.type === 'image')
+        const fromTail = operation.kind === 'trim' && (!('edge' in operation) || operation.edge === 'right' || shot.type === 'image')
         /** 铺底该落在哪一帧：真正空出来的一帧一帧数，插入和 ripple 从变化处（含）起整体挪，片头那段不动。 */
         const landing = (start: number): number => {
           if (longer < 0) return start - bareFrames({ startFrame: fromTail ? shot.endFrame + longer : shot.startFrame, endFrame: Math.min(start, fromTail ? shot.endFrame : shot.startFrame - longer) }, shots.filter((other) => other !== shot))
@@ -527,7 +541,11 @@ describe('跟着镜头走：随机操作', () => {
           if (shorter || (inPlace && longer === 0 && !unchanged)) expect(yielded(item.id), `${item.id} 变了，回执没说：${said}\n${where}`).toBe(true)
           else if (inPlace && longer === 0) expect(named(item.id), `${item.id} 没变，回执多说了：${said}\n${where}`).toBe(false)
           if (operation.kind === 'split' || operation.kind === 'replace') expect(next, where).toEqual(item)
-          else if (ownerNow && !packed(ownerNow)) expect(next.startFrame >= ownerNow.startFrame && next.startFrame < ownerNow.endFrame, `${item.id} 要还在 ${owner.id} 上\n${where}`).toBe(true)
+          else if (owner && ownerNow && !packed(ownerNow)) {
+            expect(next.startFrame >= ownerNow.startFrame && next.startFrame < ownerNow.endFrame, `${item.id} 要还在 ${owner.id} 上\n${where}`).toBe(true)
+            const leftTrim = operation.kind === 'trim' && operation.edge === 'left'
+            if (item.endFrame <= owner.endFrame && !leftTrim) expect(next.endFrame <= ownerNow.endFrame, `${item.id} 不该拖出 ${owner.id} 末尾\n${where}`).toBe(true)
+          }
         }
         expect(captionsClear(after), `字幕重叠\n${where}`).toBe(true)
 

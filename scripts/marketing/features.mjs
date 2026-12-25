@@ -4,6 +4,7 @@ import { localizedRoutes } from './routes.mjs'
 import { agentPermissions } from './agent-permissions.mjs'
 import { contentByLocale } from './content.mjs'
 import { libraryPaths } from './library/data.mjs'
+import { lessonLink } from './watch-pages.mjs'
 import { renderDownloadBand, renderLibraryHero } from './library/common.mjs'
 import { libraryCss } from './library/styles.mjs'
 import { buildMetadata } from './metadata.mjs'
@@ -344,7 +345,7 @@ export function renderFeatures(locale, runtimeFacts) {
     <h2>${escapeText(item.title)}</h2>
     <p class="body">${escapeText(item.body)}</p>
     <ul class="feature-points">${item.points.map((point) => `<li>${escapeText(point)}</li>`).join('')}</ul>
-    ${link}
+    ${link}${lessonLink(item.id, locale)}
   </div>
   <figure class="feature-shot"><img src="${escapeAttr(shot.src)}" alt="${escapeAttr(item.title)}" width="${shot.width}" height="${shot.height}" loading="${index === 0 ? 'eager' : 'lazy'}" decoding="async" /></figure>
 </article>`
@@ -410,6 +411,7 @@ const featuresCss = `
   font-family: var(--font-ui); font-size: 14px; font-weight: 500; color: var(--accent); text-decoration: none;
 }
 .feature-link:hover { text-decoration: underline; }
+.feature-link + .feature-link { display: flex; width: fit-content; margin-top: 12px; }
 .feature-shot {
   margin: 0; border-radius: var(--radius-lg); overflow: hidden;
   border: 1px solid var(--line); background: var(--paper);

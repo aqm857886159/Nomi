@@ -44,7 +44,8 @@ export function onTaskCancelRequested(nodeId: string, listener: () => void): () 
 }
 
 export class LocalTaskCancelledError extends Error {
-  constructor() {
+  /** textKept = 不是谁喊停的：字写完了，但原文这段时间改过，没有替换。 */
+  constructor(readonly textKept = false) {
     super('已取消')
     this.name = 'LocalTaskCancelledError'
   }

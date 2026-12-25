@@ -68,6 +68,7 @@ import { ensureTelemetryMigrated, hasSeenJourneyTour } from './onboarding/onboar
 import { subscribeCatalogStore } from '../config/modelCatalogCache'
 import { buildStudioUrl } from '../utils/appRoutes'
 import { openWorkspaceFromLibrary } from './library/openWorkspaceFlow'
+import { markLibraryUsed } from './library/libraryDiscovery'
 import { lazyWithChunkBoundary } from '../ui/chunkBoundary'
 import { releaseWorkbenchProjectRuntimeState } from './project/releaseWorkbenchProjectSession'
 import { readDocumentThroughSessionPort, writeDocumentThroughSessionPort } from './project/documentSessionPort'
@@ -161,6 +162,7 @@ export default function NomiStudioApp(): JSX.Element {
   const { hasTextModel, refresh: refreshModelStatus } = useHasTextModel()
   const hydratingProjectRef = React.useRef(false)
   const hydrationSequenceRef = React.useRef(0)
+  const openingProjectIdRef = React.useRef<string | null>(null)
   const activeProjectIdRef = React.useRef<string | null>(null)
   const initialHydrationAttemptedRef = React.useRef(false)
   const projectPersistenceModuleRef = React.useRef<ProjectPersistenceModule | null>(null)
@@ -301,6 +303,7 @@ export default function NomiStudioApp(): JSX.Element {
       markProjectOpenStart()
       const hydrationSequence = ++hydrationSequenceRef.current
       hydratingProjectRef.current = true
+      openingProjectIdRef.current = projectId
       // The old/new Canvas must not accept user writes between disk hydration
       // and receipt recovery. React unmounts the studio before the first await;
       // it is exposed again only after lane open + pending compensation finish.
@@ -340,6 +343,7 @@ export default function NomiStudioApp(): JSX.Element {
           // The lane projection is the sole conversation display source.
         }
         surfaceEpoch.assertCurrent()
+        markLibraryUsed('project', hydrated.id)
         setView('studio')
         markProjectOpenMoment('studio-visible')
         navigate(buildStudioUrl(hydrated.id), { replace: options.replaceUrl ?? false })
@@ -363,7 +367,10 @@ export default function NomiStudioApp(): JSX.Element {
           ? laneFailureText(error, t) : projectOperationFailureText('restore', error, t))
         return false
       } finally {
-        if (hydrationSequenceRef.current === hydrationSequence) hydratingProjectRef.current = false
+        if (hydrationSequenceRef.current === hydrationSequence) {
+          hydratingProjectRef.current = false
+          openingProjectIdRef.current = null
+        }
         await opening?.releaseUnlessCommitted().catch((error: unknown) => logRendererWarn('project-opening-release-failed', undefined, error))
       }
       return true
@@ -373,6 +380,7 @@ export default function NomiStudioApp(): JSX.Element {
 
   const openProject = React.useCallback(
     (projectId: string) => {
+      if (openingProjectIdRef.current === projectId) return
       // 常规打开默认落「生成」画布。显式设，避免继承上一个示例残留的 creation
       // （WorkbenchShell 挂载在 URL 无 step 时会沿用 store 当前模式）。
       useWorkbenchStore.getState().setWorkspaceMode('generation')

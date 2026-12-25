@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { importWorkbenchLocalAssetFile, importWorkbenchRemoteAssetUrl } from './assetUploadApi'
+import { reportCanvasFeedback } from '../generationCanvas/components/canvasFeedback'
+import { desktopT } from '../../../electron/desktopStrings'
+
+vi.mock('../generationCanvas/components/canvasFeedback', () => ({ reportCanvasFeedback: vi.fn() }))
 
 /** 上传的项目绑定由动作起点签发后显式传入；这里给一个仍然有效的签发替身。 */
 const issued = (projectId: string, assertCurrent: () => void = () => undefined) => ({
@@ -12,6 +16,17 @@ afterEach(() => {
 })
 
 describe('local asset upload transport', () => {
+  it.each([['zh-CN', 'importFile'], ['en', 'importNativeFile']] as const)('shows the %s playback warning from %s while returning the imported asset', async (locale, method) => {
+    const warning = desktopT('assets.partialVideo', { name: 'shot.mp4' }, locale)
+    const asset = { id: 'shot', data: { url: 'nomi-local://asset/p/shot.mp4' }, warning }
+    const importFile = vi.fn(async () => ({ ok: true, asset }))
+    const assets = { [method]: importFile }
+    Object.defineProperty(globalThis, 'window', { configurable: true, value: { nomiDesktop: { assets } } })
+    const result = await importWorkbenchLocalAssetFile(new File(['x'], 'shot.mp4'), 'shot.mp4', { ...issued('p'), ownerNodeId: 'node' })
+    expect(result).toBe(asset)
+    expect(reportCanvasFeedback).toHaveBeenCalledWith(warning, 'warning', expect.objectContaining({ projectId: 'p', nodeIds: ['node'] }))
+  })
+
   it('carries remote import identity and preserves cancellation from the main session', async () => {
     const binding = { projectId: 'original', immutableProjectUuid: '11111111-1111-4111-8111-111111111111', projectGeneration: 1 }
     const importRemoteUrl = vi.fn(async () => ({ ok: false, failure: { code: 'project_binding_stale', reason: 'import-failed' } }))

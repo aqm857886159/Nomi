@@ -114,6 +114,22 @@ describe('服务商报文 → 面板红字（原始 JSON / 分类标记不进界
     expect(leaksInternals(shown)).toBe(false)
   })
 
+  // Agent 对话的断线和画布节点走同一处判断：收过字、或分不清出没出门，都不许说「连不上服务商」。
+  it('主进程铸的断线载荷：没连上照旧说连不上，断在半路说没等到完整回复', () => {
+    const shownFor = (attempt: Parameters<typeof modelCallFailure>[0]['attempt']) =>
+      providerFailureText(describeAgentError(modelCallFailure({ vendorKey: 'provider', attempt })), key, { transient: true })
+    const never = shownFor({ kind: 'thrown', reason: 'connect ECONNREFUSED', neverSent: true })
+    expect(never).toBe(classifyGenerationError('fetch failed').reason)
+    for (const shown of [
+      shownFor({ kind: 'thrown', reason: 'socket hang up', neverSent: false }),
+      shownFor({ kind: 'response', status: 200, bodyBroken: true }),
+    ]) {
+      expect(shown).not.toBe(never)
+      expect(shown).toBe(classifyGenerationError(describeAgentError(modelCallFailure({ vendorKey: 'provider',
+        attempt: { kind: 'response', status: 200, bodyBroken: true } }))).reason)
+    }
+  })
+
   it('没有载荷的旧转录（本卡之前落盘的 pi 展示串）：仍按原文分，fail-closed 不变', () => {
     const raw = '404: {"error":{"code":"model_not_found","message":"The model deepseek-v3.2 does not exist","type":"invalid_request_error"}}'
     expect(providerFailureText(raw, key)).toBe('agentResident.providerUnknownError')

@@ -46,7 +46,7 @@ export type BoundedProcessOptions = {
    */
   stderrMode?: "limit" | "tail";
   input?: Uint8Array;
-  onProgress?: (progress: { outTimeMs?: number; stage?: string }) => void;
+  onProgress?: (progress: { frame?: number; outTimeMs?: number; stage?: string }) => void;
   lowPriority?: boolean;
 };
 
@@ -182,6 +182,7 @@ export async function runBoundedProcess(
     let progressBuffer = "";
     let progressRecordLines: string[] = [];
     let furthestOutTimeMs = 0;
+    let furthestFrame = 0;
     let ticksWithoutProgress = 0;
     let stdoutBytes = 0;
     /** 进程一共写了多少 stderr（limit 模式按它判超限）。 */
@@ -302,13 +303,15 @@ export async function runBoundedProcess(
         const parsed = parseFfmpegProgressChunk(progressRecordLines.join("\n"));
         progressRecordLines = [];
         if (parsed.outTimeMs === undefined && parsed.progress === undefined) continue;
-        const { outTimeMs = 0 } = parsed;
-        if (outTimeMs > furthestOutTimeMs) {
-          furthestOutTimeMs = outTimeMs;
+        const { frame = 0, outTimeMs = 0 } = parsed;
+        if (outTimeMs > furthestOutTimeMs || frame > furthestFrame) {
+          furthestOutTimeMs = Math.max(furthestOutTimeMs, outTimeMs);
+          furthestFrame = Math.max(furthestFrame, frame);
           ticksWithoutProgress = 0;
         }
         try {
           onProgress?.({
+            ...(parsed.frame !== undefined ? { frame: parsed.frame } : {}),
             ...(parsed.outTimeMs !== undefined ? { outTimeMs: parsed.outTimeMs } : {}),
             ...(parsed.progress !== undefined ? { stage: parsed.progress } : {}),
           });

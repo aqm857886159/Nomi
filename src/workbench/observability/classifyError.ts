@@ -95,7 +95,7 @@ export function describeSurfaceFailure(message: string, transient?: boolean) {
   const defaults = narrateGenerationError(problem.kind)
   const reason = 'key' in problem.reason && !problem.reason.params?.detail ? narrateFailureText(problem.reason) : defaults.reason
   const hintText = problem.detailsHint ?? problem.hint
-  const hint = 'key' in hintText ? narrateFailureText(hintText) : defaults.hint
+  const hint = 'key' in hintText || hintText.ours ? narrateFailureText(hintText) : defaults.hint
   return {
     identity: { class: problem.class, code: problem.code } as NomiProblemIdentity,
     kind: problem.kind,

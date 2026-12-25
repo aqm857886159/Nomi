@@ -12,10 +12,13 @@ import { buildNormalizedRecipe } from "../vendor/provenance";
 import { settleGenerationPoll } from "./generationSettlement";
 import { executeTaskQuery } from "./taskResultQuery";
 import { expectedMediaKind, readTaskResponse } from "./taskResultReading";
-import { RETRIEVAL_UNAVAILABLE_MESSAGE } from "../shared/nomiErrorCodes";
+import { OUTPUT_RETRIEVAL_FAILED } from "../productionRun/productionRunTypes";
+import { isRetrievalStageCode, matchNomiErrorCode, RETRIEVAL_UNAVAILABLE_MESSAGE } from "../shared/nomiErrorCodes";
 import { profileAcceptanceIdentity } from "./responseParsing";
 
-export async function recoverAcceptedTask(receipt: PaidSubmissionReceipt, request: TaskRequest): Promise<TaskResult> {
+type AcceptedTaskResult = TaskResult & { errorCode?: typeof OUTPUT_RETRIEVAL_FAILED };
+
+export async function recoverAcceptedTask(receipt: PaidSubmissionReceipt, request: TaskRequest): Promise<AcceptedTaskResult> {
   try {
     const result = await recoverAcceptedTaskInner(receipt, request);
     settleGenerationPoll(result);
@@ -23,15 +26,17 @@ export async function recoverAcceptedTask(receipt: PaidSubmissionReceipt, reques
   } catch (error) {
     const validationError = deterministicMediaLandingFailure(error);
     if (!validationError) throw error;
-    // 同一份已落盘响应的字节校验/类型校验确定性失败：立刻返回终态 failed（带上 NOMI_ERR 码），
-    // 防止轮询器把校验异常当暂时性网络错无限重查。暂时性下载中断仍照常抛出以便重试取回。
-    const failed: TaskResult = {
+    // 停止本轮自动轮询。只有确有远端任务的取回校验失败才可手动再取，
+    // 同步回执的本地合成号不能充当远端任务号。
+    const retrievable = trim(receipt.remoteTaskId) && isRetrievalStageCode(matchNomiErrorCode(validationError.message));
+    const failed: AcceptedTaskResult = {
       id: receipt.taskId,
       kind: request.kind,
       status: "failed",
       assets: [],
       raw: receipt.rawAcceptance,
       error: validationError.message,
+      ...(retrievable ? { errorCode: OUTPUT_RETRIEVAL_FAILED } : {}),
     };
     settleGenerationPoll(failed);
     return failed;
