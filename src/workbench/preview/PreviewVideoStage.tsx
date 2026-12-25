@@ -73,6 +73,7 @@ function PreviewStageSlot({
   const resumeAt = React.useRef<number | null>(null)
   const { failureText, playAgain } = heal
   const mending = Boolean(heal.healingText)
+  const retry = compact && visible && failureText ? playAgain : undefined
   React.useEffect(() => {
     const pressedPlay = playing && last.current.visible && !last.current.playing
     last.current = { visible, playing }
@@ -161,7 +162,7 @@ function PreviewStageSlot({
 
   return (
     <>
-      <div ref={wrapperRef} {...slotFrame(slot, transition)}>
+      <div ref={wrapperRef} {...slotFrame(slot, transition, retry)}>
         {heal.playbackUrl && (
           <PreviewVideoHost
             ref={videoRef}
@@ -198,7 +199,7 @@ function PreviewStageSlot({
           'py-2 px-2 bg-[color-mix(in_srgb,var(--nomi-paper)_90%,transparent)]',
           'text-[var(--workbench-danger)] text-caption leading-snug',
           compact && 'inset-0',
-        )} role="alert" onClick={compact ? heal.playAgain : undefined}>
+        )} role="alert" onClick={retry}>
           {heal.healingText || (heal.failureSettled ? heal.failureText : renderPlaybackFailure(heal.failureText || playbackError))}
         </div>
       ) : null}
@@ -206,11 +207,12 @@ function PreviewStageSlot({
   )
 }
 
-function slotFrame(slot: PreviewVideoSlot, transition: PreviewVideoStagePlan['transition']) {
+function slotFrame(slot: PreviewVideoSlot, transition: PreviewVideoStagePlan['transition'], onClick?: () => void) {
   const outgoing = slot.clip.id === transition?.fromClip.id
   const black = outgoing || (slot.stageRole === 'visible' && transition?.backdrop === 'black')
   return {
-    className: cn('absolute inset-0', outgoing && 'z-[2]'),
+    onClick,
+    className: cn('absolute inset-0', outgoing && 'z-[2]', onClick && 'pointer-events-auto'),
     style: { opacity: slot.opacity, backgroundColor: black ? filmFrame.background : undefined },
   }
 }
