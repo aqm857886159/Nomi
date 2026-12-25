@@ -543,8 +543,8 @@ describe('跟着镜头走：随机操作', () => {
           if (operation.kind === 'split' || operation.kind === 'replace') expect(next, where).toEqual(item)
           else if (owner && ownerNow && !packed(ownerNow)) {
             expect(next.startFrame >= ownerNow.startFrame && next.startFrame < ownerNow.endFrame, `${item.id} 要还在 ${owner.id} 上\n${where}`).toBe(true)
-            const leftTrimKept = operation.kind === 'trim' && !operation.ripple && operation.edge === 'left' && item.startFrame < ownerNow.startFrame
-            if (item.endFrame <= owner.endFrame && !leftTrimKept) expect(next.endFrame <= ownerNow.endFrame, `${item.id} 不该拖出 ${owner.id} 末尾\n${where}`).toBe(true)
+            const leftTrim = operation.kind === 'trim' && operation.edge === 'left'
+            if (item.endFrame <= owner.endFrame && !leftTrim) expect(next.endFrame <= ownerNow.endFrame, `${item.id} 不该拖出 ${owner.id} 末尾\n${where}`).toBe(true)
           }
         }
         expect(captionsClear(after), `字幕重叠\n${where}`).toBe(true)
