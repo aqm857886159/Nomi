@@ -4,15 +4,29 @@
   "source": "User reproduction for #161",
   "category": "claims-and-outcomes",
   "problem": "Closing the window during brand.promo script planning left reopening stuck and manual resume offered an empty rough cut.",
-  "context": { "kind": "runtime-stale", "evidence": "A concurrent run update during skill loading could invalidate a valid script reply." },
+  "context": {
+    "kind": "runtime-stale",
+    "evidence": "A concurrent run update during skill loading could invalidate a valid script reply."
+  },
   "existingInvariants": [],
   "ironLaws": [],
   "useCases": [],
   "fullWalkJourneys": [],
-  "status": "reviewed",
+  "status": "fixed",
   "manualReview": "reviewed",
   "rootCauseContract": "docs/fixes/2026-12-25-promo-script-resume-161.root-cause.json",
-  "classCheck": { "kind": "matrix", "file": "electron/productionRun/productionScriptResume.test.ts" },
-  "evidence": ["electron/productionRun/productionScriptResume.test.ts"],
-  "completionCommits": ["6e7373c028066315817962260d6cfd3302bd12aa", "7d1e79d919e1ada9fa61450e93ecc01ad8ce25fc", "ebfe208cef23b2d898d59beadfdff3b5115e2506", "cf189d8e1eb16faf58102d608f2ece45ed37f0d4"]
+  "classCheck": {
+    "kind": "matrix",
+    "file": "electron/productionRun/productionScriptResume.test.ts"
+  },
+  "evidence": [
+    "electron/productionRun/productionScriptResume.test.ts"
+  ],
+  "completionCommits": [
+    "6e7373c028066315817962260d6cfd3302bd12aa",
+    "7d1e79d919e1ada9fa61450e93ecc01ad8ce25fc",
+    "ebfe208cef23b2d898d59beadfdff3b5115e2506",
+    "cf189d8e1eb16faf58102d608f2ece45ed37f0d4"
+  ],
+  "fixedInPr": 2331
 }
