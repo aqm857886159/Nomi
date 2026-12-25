@@ -232,10 +232,25 @@ export function renderPriceTable(locale, { full = false, withNote = locale !== '
   return renderVerifiedTable(full ? VERIFIED_PRICING_ROWS : PRICE_ROWS, locale, copy, withNote)
 }
 
-export function renderReferencePriceTable(locale, { withNote = locale !== 'ja' } = {}) {
+const PRICE_GROUPS = [
+  { unit: 'second', label: { 'zh-CN': '视频', en: 'Video', ja: '動画' } },
+  { unit: 'image', label: { 'zh-CN': '图片', en: 'Images', ja: '画像' } },
+  { unit: 'megatoken', label: null },
+  { unit: 'generation', label: { 'zh-CN': '音乐', en: 'Music', ja: '音楽' } },
+]
+
+/** 价格页唯一的单价表：全部型号一张表，按用途分组。官方价只有核对过的行才写。 */
+export function renderAllPricesTable(locale, modelHref) {
   const copy = COPY[locale]
   if (!copy) throw new Error(`Unknown price-table locale: ${locale}`)
-  return renderReferenceOnlyTable(REFERENCE_ONLY_ROWS, locale, copy, withNote)
+  const rowHtml = (row) => `<tr><th scope="row"><a href="${escapeHtml(modelHref(row.slug))}">${escapeHtml(row.label[locale])}</a></th><td class="price-official">${row.official ? `<s>${escapeHtml(row.official)}</s>` : ''}</td><td class="price-apimart">${escapeHtml(row.apimart)}<span class="price-unit">${escapeHtml(UNITS[row.unit][locale])}</span></td></tr>`
+  const body = PRICE_GROUPS.map((group) => {
+    const rows = ALL_PRICING_ROWS.filter((row) => row.unit === group.unit).map(rowHtml).join('')
+    return `${group.label ? `<tr class="price-group"><th scope="rowgroup" colspan="3">${escapeHtml(group.label[locale])}</th></tr>` : ''}${rows}`
+  }).join('')
+  return `<div class="price-table" data-price-table data-checked="${PRICE_CHECKED}" data-board="pricing.table">
+  <div class="price-scroll"><table><caption class="visually-hidden">${escapeHtml(copy.caption)}</caption><thead><tr><th scope="col">${escapeHtml(copy.model)}</th><th scope="col">${escapeHtml(copy.official)}</th><th scope="col">${escapeHtml(copy.apimart)}</th></tr></thead><tbody>${body}</tbody></table></div>
+</div>`
 }
 
 export function renderModelPriceCard(slug, locale) {
@@ -285,9 +300,9 @@ export function buildCalculatorCatalog(rows = ALL_PRICING_ROWS) {
 export const CALCULATOR_CATALOG = buildCalculatorCatalog()
 
 export const CALCULATOR_PRESETS = Object.freeze([
-  Object.freeze({ id: 'p15', shots: 3, secs: 5, label: Object.freeze({ 'zh-CN': '15 秒广告', en: '15s ad' }) }),
-  Object.freeze({ id: 'p60', shots: 12, secs: 5, label: Object.freeze({ 'zh-CN': '60 秒产品片', en: '60s product video' }) }),
-  Object.freeze({ id: 'p180', shots: 36, secs: 5, label: Object.freeze({ 'zh-CN': '3 分钟漫剧一集', en: '3-min episode' }) }),
+  Object.freeze({ id: 'p15', shots: 3, secs: 5, label: Object.freeze({ 'zh-CN': '15 秒广告', en: '15s ad', ja: '15秒の広告' }) }),
+  Object.freeze({ id: 'p60', shots: 12, secs: 5, label: Object.freeze({ 'zh-CN': '60 秒产品片', en: '60s product video', ja: '60秒の商品動画' }) }),
+  Object.freeze({ id: 'p180', shots: 36, secs: 5, label: Object.freeze({ 'zh-CN': '3 分钟漫剧一集', en: '3-min episode', ja: '3分のドラマ1話' }) }),
   Object.freeze({ id: 'custom', shots: null, secs: null, label: Object.freeze({ 'zh-CN': '自定义', en: 'Custom' }) }),
 ])
 
@@ -364,6 +379,30 @@ export const CALCULATOR_ALLOWED_AMOUNTS = Object.freeze([
     ...(CALCULATOR_DEFAULT_ESTIMATE.music ? [CALCULATOR_DEFAULT_ESTIMATE.formatted.musicCost] : []),
   ]),
 ])
+
+/** 价格页「拍一条大概多少钱」：三种片型套用计算器的默认算法，不另写数。 */
+export const PRICE_EXAMPLES = Object.freeze(CALCULATOR_PRESETS.filter((preset) => preset.shots).map((preset) => Object.freeze({
+  id: preset.id,
+  label: preset.label,
+  shots: preset.shots,
+  total: computeCalculatorEstimate({ ...CALCULATOR_DEFAULT_STATE, shots: preset.shots, secs: preset.secs }).formatted.total,
+})))
+
+const PRICE_EXAMPLE_COPY = {
+  'zh-CN': { shots: (n) => `${n} 个镜头`, note: (model, takes) => `预估：${model}，每个镜头出 ${takes} 次，含首帧图和配乐` },
+  en: { shots: (n) => `${n} shots`, note: (model, takes) => `Estimate: ${model}, ${takes} takes per shot, first frames and music included` },
+  ja: { shots: (n) => `${n}カット`, note: (model, takes) => `概算：${model}、各カット${takes}回生成、最初のフレーム画像と音楽を含む` },
+}
+
+export function renderPriceExamples(locale) {
+  const copy = PRICE_EXAMPLE_COPY[locale]
+  if (!copy) throw new Error(`Unknown price-example locale: ${locale}`)
+  const model = VERIFIED_PRICING_ROWS.find((row) => row.id === CALCULATOR_DEFAULT_STATE.video).label[locale]
+  return `<section class="price-examples" data-price-examples data-checked="${PRICE_CHECKED}" data-board="pricing.examples">
+  <ul>${PRICE_EXAMPLES.map((item) => `<li><span class="price-example-name">${escapeHtml(item.label[locale])}</span><strong>${escapeHtml(item.total)}</strong><span class="price-example-shots">${escapeHtml(copy.shots(item.shots))}</span></li>`).join('')}</ul>
+  <p>${escapeHtml(copy.note(model, CALCULATOR_DEFAULT_STATE.takes))}</p>
+</section>`
+}
 
 const CALCULATOR_COPY = {
   'zh-CN': {

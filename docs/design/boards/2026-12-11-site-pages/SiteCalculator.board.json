@@ -163,13 +163,13 @@
       "assertions": ["写出三项公式与 PRICE_CHECKED 日期，链向 /pricing（/en/pricing），无块外报价"]
     },
     {
-      "id": "pricing.calculator-link-card",
-      "label": "/pricing（中英）新增指向成本计算器的链接卡片（原页无旧估算代码）",
-      "anchor": "[data-board=\"pricing.calculator-link-card\"]",
+      "id": "pricing.calculator-link",
+      "label": "/pricing 三种片型预估下面，一行字进成本计算器",
+      "anchor": "[data-board=\"pricing.calculator-link\"]",
       "component": "scripts/marketing/pricing-page.mjs (renderPricingPage)",
       "status": "implemented",
       "states": ["zh-en", "dark", "narrow"],
-      "assertions": ["中英 /pricing 页均在表格上方展示计算器链接卡，直达 /tools/ai-video-cost-calculator"]
+      "assertions": ["/pricing 页在单价表上方有一行链接，直达 /tools/ai-video-cost-calculator"]
     }
   ],
   "functionCensus": [
@@ -183,7 +183,7 @@
     {
       "function": "从 /pricing 价格页进入成本计算器",
       "before": "无入口",
-      "after": "pricing.calculator-link-card",
+      "after": "pricing.calculator-link",
       "placement": "direct",
       "ifRemoved": "看单价表的创作者找不到整片计算器入口，只能手算乘法"
     }

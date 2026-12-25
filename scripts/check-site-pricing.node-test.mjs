@@ -6,6 +6,7 @@ import {
   estimateVideo10s1080p,
   renderModelDetailPriceTable,
   renderPriceCalculator,
+  renderPriceExamples,
   renderPriceTable,
 } from './marketing/prices.mjs'
 
@@ -230,5 +231,17 @@ test('green: the price table is clean with only the column mark and one source l
     const table = renderPriceTable(locale)
     assert.deepEqual(priceBlockProblems(page(table)), [], locale)
     assert.equal((table.match(new RegExp(PRICE_CHECKED, 'g')) ?? []).length, 2, `${locale}: 日期只在 data-checked 与出处一行各出现一次`)
+  }
+})
+
+test('价格页的片型预估：现算的数放行，改过的数、块外的数都拦下', () => {
+  const page = (body) => `<html><head><title>x</title></head><body>${body}</body></html>`
+  for (const locale of ['zh-CN', 'en', 'ja']) {
+    const block = renderPriceExamples(locale)
+    assert.deepEqual(priceBlockProblems(page(block)), [])
+    assert.deepEqual(findPriceMentions(pageText(page(block))), [])
+    const amount = /\$\d+\.\d{2}/.exec(block)[0]
+    assert.equal(priceBlockProblems(page(block.replace(amount, '$0.01'))).length, 1)
+    assert.ok(findPriceMentions(pageText(page(`${block}<p>${amount}</p>`))).length > 0)
   }
 })
