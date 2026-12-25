@@ -112,7 +112,7 @@ export function OnboardingDrawer({ pageRequest = null, dataSourceRequested = fal
     reloadFromError,
     refresh,
   } = useOnboardingDrawerCatalog()
-  const { integrationHandoffs, setIntegrationHandoffs, reloadIntegrationHandoffs, refreshAfterIntegrationVerification } =
+  const { integrationHandoffs, assistedSession, setIntegrationHandoffs, reloadIntegrationHandoffs, refreshAfterIntegrationVerification } =
     useIntegrationHandoffs(loaded, refresh, openPage)
   const openVerificationHandoff = React.useCallback((origin?: SelfCheckReturnOrigin) => {
     selfCheckReturnOriginRef.current = origin ?? null
@@ -628,6 +628,7 @@ export function OnboardingDrawer({ pageRequest = null, dataSourceRequested = fal
     footer={comfyuiConnected.length > 0 && <AddComfyuiInstanceButton onAdded={refresh} />} />
   return (
     <ModelSettingsHome
+      assistedSession={assistedSession}
       connections={homeConnections}
       groups={groups}
       onOpenModel={openModelPage}

@@ -262,18 +262,44 @@ export function useIntegrationHandoffs(
 ) {
   const [integrationHandoffs, setIntegrationHandoffs] = React.useState<IntegrationHandoff[]>([])
   const pendingList = React.useRef<symbol | null>(null)
+  const [assistedSession, setAssistedSession] = React.useState<IntegrationHandoff | null>(null)
+  const knownRequests = React.useRef(new Map<string, boolean>())
   const openedIntegrationHandoff = React.useRef<string | null>(null)
   const verificationRefreshTimer = React.useRef<number | null>(null)
 
   const reloadIntegrationHandoffs = React.useCallback(async () => {
-    const list = getDesktopBridge()?.onboarding?.integrationHandoffList
+    const { integrationHandoffList: list, integrationSessionGet: getSession } = getDesktopBridge()?.onboarding ?? {}
     if (!list) return
     const request = Symbol()
     pendingList.current = request
     try {
       const entries = await list()
-      // A poll started before acknowledgement must not restore a dismissed request.
-      if (pendingList.current === request) setIntegrationHandoffs(entries)
+      if (pendingList.current !== request) return
+      // 旧版会把已取消的凭据请求留在磁盘。只核对新请求，缓存范围限于本次队列。
+      const previous = knownRequests.current
+      const pending = new Map<string, boolean>()
+      const unchecked: IntegrationHandoff[] = []
+      for (const entry of entries) {
+        const known = previous.get(entry.requestId)
+        if (entry.target !== 'credential') pending.set(entry.requestId, true)
+        else if (known !== undefined) pending.set(entry.requestId, known)
+        else unchecked.push(entry)
+      }
+      if (getSession && unchecked.length) {
+        await Promise.all(unchecked.map(async ({ requestId, sessionId }) => {
+          const session = await getSession(sessionId).catch(() => null)
+          if (session && typeof session === 'object' && 'stage' in session) {
+            pending.set(requestId, session.stage === 'needs_credential')
+          }
+        }))
+        if (pendingList.current !== request) return
+      }
+      const active = entries.filter(entry => pending.get(entry.requestId))
+      knownRequests.current = pending
+      setIntegrationHandoffs(active)
+      // 队列按追加顺序落盘。只跟进新交接单，凭据就绪移除请求时继续跟踪同一会话。
+      const next = active.filter(entry => entry.ownerClientId !== 'nomi' && !previous.has(entry.requestId)).at(-1)
+      if (next) setAssistedSession(next)
     } catch (error) {
       logRendererWarn('onboarding-handoff-refresh-failed', undefined, error)
     } finally {
@@ -321,5 +347,5 @@ export function useIntegrationHandoffs(
     openPage({ type: 'add', integrationSessionId: credential.sessionId })
   }, [loaded, integrationHandoffs, openPage])
 
-  return { integrationHandoffs, setIntegrationHandoffs, reloadIntegrationHandoffs, refreshAfterIntegrationVerification }
+  return { integrationHandoffs, assistedSession, setIntegrationHandoffs, reloadIntegrationHandoffs, refreshAfterIntegrationVerification }
 }

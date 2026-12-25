@@ -1,29 +1,27 @@
 import { adapterFailureIsObsolete } from './adapterTaskVisibility'
 import type { ModelSettingsHomeConnection } from './ModelSettingsHome'
-import type { DesktopHttpCertificationRun } from '../../desktop/onboardingBridgeTypes'
+import type { DesktopHttpCertificationRun, IntegrationHandoff } from '../../desktop/onboardingBridgeTypes'
 /**
  * 「用 AI 帮我接入」卡在模型页上的接线层。
  *
  * 分成容器 + 卡两层的理由：卡要能被设计实验室用**真实 props** 陈列（UI 交付定义 = 实验室截图拍板），
- * 所以它一行桥都不许读；桥、订阅与轮询这些只在真产品里成立的东西住这里。
+ * 所以它一行桥都不许读；抽屉负责订阅交接队列，本组件按选中的会话轮询。
  *
  * 进度**不新造状态机**：会话真相源是主进程（`integrationSessionGet` 的投影），
- * 这里只做「哪个会话是外部 Agent 在推」+「stage → 五步」两件事。
+ * 凭据页会卸载本组件，返回时从抽屉继续跟踪同一会话，不从剩余请求里重选。
  */
 import React, { type JSX } from 'react'
 
 import { getDesktopBridge } from '../../desktop/bridge'
-import { logRendererWarn } from '../../desktop/rendererLog'
 import type { McpInfo } from '../../desktop/mcpBridgeTypes'
 import type { IntegrationStage } from '../../../electron/shared/integrationContract'
-import type { AssistantClientKey } from './assistantActivationState'
+import { ASSISTANT_CLIENT_ORDER } from './assistantActivationState'
 import { AiAssistedOnboardingCard } from './AiAssistedOnboardingCard'
 import { projectAssistedProgress, type AssistedProgressView } from './assistedProgressProjection'
 
 /** 会话轮询间隔。事件驱动拿不到 stage 变化（握手队列只在「要用户做点什么」时才响）。 */
 const SESSION_POLL_MS = 1500
 
-type LiveSession = { sessionId: string; host: AssistantClientKey | 'external' }
 type SessionSnapshot = {
   sessionId: string
   stage: IntegrationStage
@@ -51,16 +49,17 @@ function readSnapshot(value: unknown, sessionId: string): SessionSnapshot | null
   }
 }
 
-export function AiAssistedOnboardingSection({ connections = [], runs = [] }: { connections?: readonly ModelSettingsHomeConnection[]; runs?: readonly DesktopHttpCertificationRun[] }): JSX.Element | null {
+export function AiAssistedOnboardingSection({ session, connections = [], runs = [] }: {
+  session: IntegrationHandoff | null
+  connections?: readonly ModelSettingsHomeConnection[]
+  runs?: readonly DesktopHttpCertificationRun[]
+}): JSX.Element | null {
   const [info, setInfo] = React.useState<McpInfo | null>(null)
-  const [session, setSession] = React.useState<LiveSession | null>(null)
   const [snapshot, setSnapshot] = React.useState<SessionSnapshot | null>(null)
   const lastLiveStage = React.useRef<IntegrationStage | null>(null)
 
   const bridge = getDesktopBridge()
   const readMcpInfo = bridge?.capability?.mcpInfo
-  const listHandoffs = bridge?.onboarding?.integrationHandoffList
-  const subscribeHandoffs = bridge?.onboarding?.integrationHandoffSubscribe
   const getSession = bridge?.onboarding?.integrationSessionGet
 
   // MCP 快照：卡只拿它判「这家连上没」和「其它」那段配置，读不到就整段状态行不显。
@@ -77,38 +76,6 @@ export function AiAssistedOnboardingSection({ connections = [], runs = [] }: { c
     window.addEventListener('nomi-automation-policy-changed', refresh)
     return () => window.removeEventListener('nomi-automation-policy-changed', refresh)
   }, [readMcpInfo])
-
-  // 谁在推这次接入：握手队列里 ownerClientId 不是 'nomi' 的那条 = 外部 Agent 发起的。
-  React.useEffect(() => {
-    if (!listHandoffs) return
-    let alive = true
-    const reload = () => {
-      void listHandoffs()
-        .then((entries) => {
-          if (!alive) return
-          const external = [...entries]
-            .filter((entry) => entry.ownerClientId !== 'nomi')
-            .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
-            .at(-1)
-          if (!external) return
-          setSession((current) => (
-            current?.sessionId === external.sessionId
-              ? current
-              : { sessionId: external.sessionId, host: external.ownerClientId as LiveSession['host'] }
-          ))
-        })
-        .catch((error) => {
-          // 老 preload / 桥异常：不显进度，也不谎报失败。
-          logRendererWarn('onboarding-handoff-list-failed', undefined, error)
-        })
-    }
-    reload()
-    const unsubscribe = subscribeHandoffs?.(reload)
-    return () => {
-      alive = false
-      unsubscribe?.()
-    }
-  }, [listHandoffs, subscribeHandoffs])
 
   // 会话本体：轮询到终态为止。终态没有步号，所以要记住它出事之前停在哪一步。
   React.useEffect(() => {
@@ -152,7 +119,7 @@ export function AiAssistedOnboardingSection({ connections = [], runs = [] }: { c
     return {
       view,
       name: snapshot.name,
-      clientKey: session.host !== 'external' ? session.host : null,
+      clientKey: ASSISTANT_CLIENT_ORDER.find(key => key === session.ownerClientId) ?? null,
       reasonCode: snapshot.reasonCode,
     }
   }, [connections, runs, session, snapshot])

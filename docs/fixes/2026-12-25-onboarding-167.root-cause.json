@@ -6,9 +6,9 @@
     "evidence": "注册站与 API 各列一次备用域。会话投影已区分取消与失败，展示却把两者都当作红色错误。"
   },
   "problem_type": "模型接入页面重复定义连接事实，且终态占用接入指引",
-  "symptom": "#167 取消接入后卡片仍以红色提示失败。没有可关联任务的终态也无法回到复制指引。官网和 API 的备用域可单边改动。",
-  "direct_cause": "进度与指引互斥，轮询在终态停止，旧卡只依赖任务过时或完成来退出。空运行 ID 还可能命中另一条空引用。备用域在两个进程分别列举。",
-  "class_root": "接入界面没有沿用唯一的域名表和会话结果来决定可用操作。ApimartConnectPage.test.tsx 只逐项检查邀请码，assistedOnboardingOwnership.test.ts 只查代码边界，均未验证从受阻状态重新开始。",
+  "symptom": "#167 取消接入后卡片仍以红色提示失败。没有可关联任务的终态也无法回到复制指引。官网和 API 的备用域可单边改动。REV-ONBOARDING-167-01 发现重开设置会再次索要已取消会话 A 的凭据，重试 B 的凭据就绪后又显示 A 已取消。",
+  "direct_cause": "进度与指引互斥，轮询在终态停止，旧卡只依赖任务过时或完成来退出。空运行 ID 还可能命中另一条空引用。备用域在两个进程分别列举。取消未撤销凭据交接单。抽屉打开队首凭据页，首页每次从剩余队列重选会话，B 出队后又选到 A。",
+  "class_root": "接入界面没有沿用唯一的域名表和会话结果来决定可用操作。ApimartConnectPage.test.tsx 只逐项检查邀请码，assistedOnboardingOwnership.test.ts 只查代码边界，均未验证从受阻状态重新开始。交接队列记录待办，不能代表当前会话。原 AiAssistedOnboardingSection.test.tsx 只替换一条交接单，漏掉多条共存及凭据页卸载首页的过程。",
   "affected_population": [
     "从官网备用入口注册的创作者及使用 API 换线的用户",
     "在模型设置查看外部助手接入进度，含取消、部分失败和已清理的运行记录"
@@ -22,26 +22,33 @@
     "src/ui/onboarding/AiAssistedOnboardingCard.tsx",
     "src/ui/onboarding/AssistedIntegrationProgress.tsx",
     "src/i18n/locales/onboardingProviders.ts",
-    "src/devlab/designLab/settings/states/02-assisted-onboarding.tsx"
+    "src/devlab/designLab/settings/states/02-assisted-onboarding.tsx",
+    "electron/integrationCertification/integrationSession.ts",
+    "src/ui/onboarding/OnboardingDrawer.tsx",
+    "src/ui/onboarding/ModelSettingsHome.tsx",
+    "src/ui/onboarding/useOnboardingDrawerCatalog.ts"
   ],
   "entry_points": [
     "APIMart 注册页及主进程官方备用地址探测",
-    "设置中外部助手会话进度与复制指引"
+    "设置中外部助手会话进度与复制指引",
+    "外部助手请求凭据、取消和重试，模型抽屉重开与返回首页"
   ],
   "external_sources": [],
   "internal_only_reason": "沿用 #167 指定的现有域名和优先级。官网、网关及会话投影如何在应用内共享信息由本仓代码决定。",
   "invariants": [
     "注册与 API 只取同一组有序域名，官网保留邀请参数。",
     "取消无红色失败提示。已停止的接入可返回展开的指引，下一会话仍显示进度。",
+    "取消落盘后仅撤销该会话的全部凭据请求。旧版遗留的取消请求不能再打开凭据页。队列从 [A] 到 [A, B] 再到 [A] 时，B 凭据就绪后仍显示 B 的实际运行进度。",
     "完成自动收起。失败自动消退必须有非空子任务身份及原可用性证据，显示名或空模型列表均无效。",
     "返回时用发起会话的客户端标识匹配宿主选项，不自动选取附带 MCP 凭证的其它选项。"
   ],
   "invariant_owner_layer": {
-    "layer": "src/ui/onboarding/AiAssistedOnboardingSection.tsx",
+    "layer": "src/ui/onboarding/useOnboardingDrawerCatalog.ts",
     "tests": [
       "electron/vendor/vendorBaseFallback.test.ts",
       "src/ui/onboarding/ApimartConnectPage.test.tsx",
-      "src/ui/onboarding/AiAssistedOnboardingSection.test.tsx"
+      "src/ui/onboarding/AiAssistedOnboardingSection.test.tsx",
+      "electron/integrationCertification/integrationSession.test.ts"
     ]
   },
   "detected_by": "review",
@@ -161,14 +168,79 @@
       "kind": "read",
       "path": "src/i18n/locales/onboardingProviders.ts",
       "symbol": "returnToGuide"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/AiAssistedOnboardingSection.tsx",
+      "symbol": "integrationSessionGet"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/IntegrationSelfCheckPanel.tsx",
+      "symbol": "integrationSessionGet"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/ModelSettingsHome.tsx",
+      "symbol": "AiAssistedOnboardingSection"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/OnboardingDrawer.tsx",
+      "symbol": "useIntegrationHandoffs"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/OnboardingWizard.tsx",
+      "symbol": "integrationSessionGet"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/useOnboardingDrawerCatalog.ts",
+      "symbol": "integrationHandoffList"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/useOnboardingDrawerCatalog.ts",
+      "symbol": "integrationSessionGet"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/capability/useIntegrationSelfCheckNotice.ts",
+      "symbol": "integrationHandoffList"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/dispatcher.ts",
+      "symbol": "openCredentials"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/modelOnboarding/dispatch.ts",
+      "symbol": "openCredentials"
+    },
+    {
+      "kind": "write",
+      "path": "electron/integrationCertification/integrationSession.ts",
+      "symbol": "enqueueHandoff"
+    },
+    {
+      "kind": "write",
+      "path": "electron/integrationCertification/integrationSession.ts",
+      "symbol": "retireIntegrationHandoffs"
+    },
+    {
+      "kind": "write",
+      "path": "electron/integrationCertification/integrationSession.ts",
+      "symbol": "retireHandoff"
     }
   ],
   "door_reduction": {
-    "before": 15,
-    "after": 23,
-    "why_not": "增加的是共享域名、返回动作及其文案的引用。官网和探测梯子必须分别构建网站和 API 链接。余额、报价、目录、反馈、成本和出站守卫继续读取同一白名单。设计实验室与真实卡片都展示进度，只有容器有任务与连接信息。"
+    "before": 28,
+    "after": 36,
+    "why_not": "增加的是共享域名、返回动作及其文案的引用。官网和探测梯子必须分别构建网站和 API 链接。余额、报价、目录、反馈、成本和出站守卫继续读取同一白名单。设计实验室与真实卡片都展示进度，只有容器有任务与连接信息。接入服务负责撤销凭据请求。抽屉统一读取队列，凭据页、自检页与进度卡按各自的会话 ID 读取投影。全局通知只处理自检。"
   },
-  "generality_proof": "替换共享域名表时官网和 API 同步变化。各种宿主都通过同一张卡处理已停止的会话，用户返回只改变视图，不改交接队列或认证结果。",
+  "generality_proof": "替换共享域名表时官网和 API 同步变化。各种宿主都通过同一张卡处理已停止的会话，用户返回只改变视图，不改交接队列或认证结果。抽屉保存新交接单指向的会话，返回首页或移除请求均不会让旧请求重新接管进度。",
   "shared_boundaries": [
     {
       "path": "electron/shared/vendorDomains.ts",
@@ -178,12 +250,22 @@
     {
       "path": "src/ui/onboarding/AiAssistedOnboardingSection.tsx",
       "symbol": "AiAssistedOnboardingSection",
-      "responsibility": "按会话投影进度，只对真实子任务调用既有过时判定。"
+      "responsibility": "按抽屉选中的会话 ID 轮询与投影。只对真实子任务调用既有过时判定。"
     },
     {
       "path": "src/ui/onboarding/AiAssistedOnboardingCard.tsx",
       "symbol": "AiAssistedOnboardingCard",
       "responsibility": "只切换本会话的进度与指引，保留唯一的复制入口。"
+    },
+    {
+      "path": "electron/integrationCertification/integrationSession.ts",
+      "symbol": "cancel",
+      "responsibility": "与凭据就绪共用持久化和撤销逻辑，只移除该会话的凭据交接单。"
+    },
+    {
+      "path": "src/ui/onboarding/useOnboardingDrawerCatalog.ts",
+      "symbol": "useIntegrationHandoffs",
+      "responsibility": "抽屉统一读取交接队列。新凭据请求须核对会话阶段。只在收到新的外部交接单时切换进度，移除请求时保留会话。"
     }
   ],
   "same_class_entry_points": [
@@ -209,27 +291,46 @@
       "path": "src/ui/onboarding/adapterTaskVisibility.ts",
       "entry_point": "visibleAdapterRuns",
       "disposition": "not-affected",
-      "evidence": "任务条只显示非终态，本次只切换接入卡内容。"
+      "evidence": "任务条只显示非终态，读取认证任务，不消费凭据交接单。"
+    },
+    {
+      "path": "electron/capabilityCore/dispatcher.ts",
+      "entry_point": "sessions.cancel",
+      "disposition": "enforced",
+      "evidence": "会话操作经同一服务校验所有者和版本，取消落盘后才撤销请求。"
+    },
+    {
+      "path": "electron/capabilityCore/modelOnboarding/dispatch.ts",
+      "entry_point": "cancelSetup",
+      "disposition": "enforced",
+      "evidence": "模型接入取消也走会话服务。凭据写入与取消后都不再需要用户填密钥。"
+    },
+    {
+      "path": "src/ui/onboarding/OnboardingDrawer.tsx",
+      "entry_point": "OnboardingDrawer",
+      "disposition": "enforced",
+      "evidence": "从凭据页回到首页仍跟踪同一重试。真实会话服务和磁盘队列同时覆盖新版和旧版遗留请求。"
     }
   ],
   "recurrence_of": null,
   "recurrence": {
     "classification": "recurring",
-    "reason": "任何新会话都可能在分配运行 ID 前取消。每次调整备用域也都可能导致两处配置分离。",
+    "reason": "任何新会话都可能在分配运行 ID 前取消。每次调整备用域也都可能导致两处配置分离。旧版队列可以跨设置重开保留先前取消的请求。",
     "same_class_scan": [
       "搜索 apib.ai、aiuxu.com、aishuch.com 并核对官网注册入口与主进程探测。",
-      "跟踪 integrationHandoffList、integrationSessionGet、childRunRef、adapterFailureIsObsolete 与设计实验室进度样例。"
+      "跟踪 integrationHandoffList、integrationSessionGet、childRunRef、adapterFailureIsObsolete 与设计实验室进度样例。",
+      "核对 openCredentials、retireHandoff、两处 sessions.cancel 与 useIntegrationHandoffs。useIntegrationSelfCheckNotice 只消费 verification。"
     ]
   },
   "prevention": {
     "kind": "centralized-boundary",
     "poka_yoke_tier": "impossible-by-construction",
     "source_mechanism": "shared-core",
-    "enforcement_path": "src/ui/onboarding/AiAssistedOnboardingSection.tsx",
-    "invariant": "域名只声明一次。会话的展示选择与任务有效性分开，任何已停止的进度都有回到指引的出口。",
-    "failure_mode": "无子任务证据时不推断接入成功。保留真实原因，允许用户自行返回。",
+    "enforcement_path": "src/ui/onboarding/useOnboardingDrawerCatalog.ts",
+    "invariant": "域名只声明一次。会话的展示选择与任务有效性分开，任何已停止的进度都有回到指引的出口。取消与凭据就绪都结束同一会话的凭据待办。撤销待办不能切换当前会话。",
+    "failure_mode": "无子任务证据时不推断接入成功。保留真实原因，允许用户自行返回。旧版已取消的凭据请求不能占用凭据页或顶替重试。",
     "exception_policy": "none",
-    "strategy": "移除独立域名列表和取消共用失败色的分支。复用现有会话投影、任务身份判定与指引。复查时运行三组回归测试，预期域名顺序差异、错误隐藏和无法返回均为零。",
+    "strategy": "移除独立域名列表和取消共用失败色的分支。复用现有会话投影、任务身份判定与指引。由抽屉统一跟踪交接单的新增和移除。复查时运行域名、进度和服务测试，预期误消退、无法返回、取消后残留和重试被顶替均为零。",
     "artifacts": [
       "electron/shared/vendorDomains.ts",
       "electron/vendor/vendorBaseFallback.ts",
@@ -237,18 +338,24 @@
       "src/ui/onboarding/apimartConnectRoute.ts",
       "src/ui/onboarding/AiAssistedOnboardingSection.tsx",
       "src/ui/onboarding/AiAssistedOnboardingCard.tsx",
-      "src/ui/onboarding/AssistedIntegrationProgress.tsx"
+      "src/ui/onboarding/AssistedIntegrationProgress.tsx",
+      "electron/integrationCertification/integrationSession.ts",
+      "src/ui/onboarding/OnboardingDrawer.tsx",
+      "src/ui/onboarding/ModelSettingsHome.tsx",
+      "src/ui/onboarding/useOnboardingDrawerCatalog.ts"
     ]
   },
   "regression_tests": [
     "electron/vendor/vendorBaseFallback.test.ts",
     "src/ui/onboarding/ApimartConnectPage.test.tsx",
-    "src/ui/onboarding/AiAssistedOnboardingSection.test.tsx"
+    "src/ui/onboarding/AiAssistedOnboardingSection.test.tsx",
+    "electron/integrationCertification/integrationSession.test.ts"
   ],
   "class_regression_tests": [
     "electron/vendor/vendorBaseFallback.test.ts",
     "src/ui/onboarding/ApimartConnectPage.test.tsx",
-    "src/ui/onboarding/AiAssistedOnboardingSection.test.tsx"
+    "src/ui/onboarding/AiAssistedOnboardingSection.test.tsx",
+    "electron/integrationCertification/integrationSession.test.ts"
   ],
   "legacy_paths": {
     "status": "removed",
@@ -256,17 +363,19 @@
       "electron/vendor/vendorBaseFallback.ts",
       "src/ui/onboarding/apimartConnectRoute.ts",
       "src/config/knownVendors.ts",
-      "src/ui/onboarding/AssistedIntegrationProgress.tsx"
+      "src/ui/onboarding/AssistedIntegrationProgress.tsx",
+      "electron/integrationCertification/integrationSession.ts",
+      "src/ui/onboarding/AiAssistedOnboardingSection.tsx"
     ],
-    "rationale": "移除各自硬编码的域名和把取消当作失败、断言密钥一定已保存的旧展示。"
+    "rationale": "移除各自硬编码的域名和把取消当作失败、断言密钥一定已保存的旧展示。删除取消时单独写盘的路径和进度卡按剩余队列重选会话的独立订阅。"
   },
   "dependency_lifecycle": {
     "decision": "not-applicable",
     "rationale": "仅涉及应用内域名配置、会话身份与视图选择，没有第三方依赖行为变化。",
     "exit_criteria": []
   },
-  "migration": "域名顺序、邀请参数和持久化格式不变。既有会话沿用子任务引用，无需迁移。",
+  "migration": "域名顺序、邀请参数和持久化格式不变。抽屉读取旧版交接单时核对会话，不再要求给已取消的会话填凭据。无需改写旧记录。",
   "residual_risks": [
-    "测试使用本地探测响应和会话数据，不覆盖供应商实时连通性或第三方助手的实际操作。"
+    "回归使用真实会话服务和隔离磁盘队列，渲染测试用模拟的桌面桥。不覆盖供应商实时连通性或第三方助手的实际操作。"
   ]
 }
