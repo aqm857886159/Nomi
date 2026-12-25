@@ -235,7 +235,7 @@ export function AiRewriteBar({ editor, rewrite, hasTextModel }: {
       {missingModel ? (
         <div role="alert" data-board="assist.no-text-model" className="flex items-center gap-2 px-2.5 text-caption text-workbench-muted">
           <span>{t('creationAi.rewrite.noTextModel')}</span>
-          <WorkbenchButton size="sm" className="h-auto shrink-0 border-0 bg-transparent px-0 text-workbench-accent" onClick={() => openModelSettingsHome()}>{t('creationAi.noTextModel.settings')}</WorkbenchButton>
+          <WorkbenchButton variant="text" size="sm" className="shrink-0" onClick={() => openModelSettingsHome()}>{t('creationAi.noTextModel.settings')}</WorkbenchButton>
         </div>
       ) : status === 'stale' ? (
         <div role="status" data-board="assist.stale" className="px-2.5 text-caption text-workbench-danger-ink">{t('generationCommon.optimizer.stale')}</div>

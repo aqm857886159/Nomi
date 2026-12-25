@@ -41,12 +41,26 @@ export function currentModelSettingsPage(navigation: ModelSettingsNavigation): M
   return navigation.stack.at(-1) ?? { type: 'home' }
 }
 
+export function pruneStaleIntegrationPages(
+  navigation: ModelSettingsNavigation,
+  activeSessionIds: ReadonlySet<string>,
+): ModelSettingsNavigation {
+  const stack = navigation.stack.filter(page =>
+    page.type !== 'add' || !page.integrationSessionId || activeSessionIds.has(page.integrationSessionId),
+  )
+  return stack.length === navigation.stack.length ? navigation : { stack }
+}
+
 export function openModelSettingsPage(
   navigation: ModelSettingsNavigation,
   page: Exclude<ModelSettingsPage, { type: 'home' }>,
 ): ModelSettingsNavigation {
   if (samePage(currentModelSettingsPage(navigation), page)) return navigation
-  return { stack: [...navigation.stack, page] }
+  // A handoff supersedes other credential requests, not the user's editing history.
+  const base = page.type === 'add' && page.integrationSessionId
+    ? pruneStaleIntegrationPages(navigation, new Set())
+    : navigation
+  return { stack: [...base.stack, page] }
 }
 
 export function replaceModelSettingsPage(

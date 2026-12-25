@@ -477,11 +477,9 @@ export function createDriverOps(deps: DriverOpsDeps): DriverOps {
     inFlight.add(run.runId)
     try {
       let current = requireRun(run.projectId, run.runId)
-      current = executeInternal(run.projectId, run.runId, current, 'run.status', { status: 'exporting' }, `driver-${run.runId}-export-start`).run
-      const result = isSemanticMultiShotRun(current)
-        ? await executeProductionExport({ projectId: run.projectId, runId: run.runId, outputName: `nomi-${run.runId}.mp4` })
-        : await requestRenderer('production.export', { projectId: run.projectId, runId: run.runId, outputName: `nomi-${run.runId}.mp4` }, 30 * 60_000) as { relativePath?: string; size?: number; jobId?: string }
-      const relativePath = projectRelativePath(run.projectId, result?.relativePath, { requireFile: true })
+      executeInternal(run.projectId, run.runId, current, 'run.status', { status: 'exporting' }, `driver-${run.runId}-export-start`)
+      const result = await executeProductionExport({ projectId: run.projectId, runId: run.runId, outputName: `nomi-${run.runId}.mp4` })
+      const relativePath = projectRelativePath(run.projectId, result.relativePath, { requireFile: true })
       current = requireRun(run.projectId, run.runId)
       const exportVersion = Math.max(0, ...current.artifacts.filter((artifact) => artifact.kind === 'export').map((artifact) => artifact.version || 0)) + 1
       const exportJobId = typeof result?.jobId === 'string' && result.jobId.trim() ? result.jobId.trim() : `export:${run.runId}:v${exportVersion}`
