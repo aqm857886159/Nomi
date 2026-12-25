@@ -339,7 +339,6 @@ export async function landObservedCanvasRun(notice: CanvasShotSettledNotice): Pr
   const record = node?.runs?.find((run) => run.id === notice.runRecordId)
   const { runRecordId, stalledAt } = notice
   if (!node || (!record && !stalledAt) || record?.status === 'success') return
-  if (record?.projectId && record.projectId !== target.projectId) return
   if (stalledAt && record?.status === 'error' && !record.taskId && matchNomiErrorCode(record.error ?? '') === 'custom-script-stalled') return
   const current = await pollCanvasShotRun({ projectId: target.projectId, runRecordId })
   if (!current) return
