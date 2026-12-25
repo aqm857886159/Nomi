@@ -97,7 +97,7 @@ export const exportWriteResultSchema = z.union([
     .object({
       operation: z.literal("export_timeline"),
       accepted: z.literal(false),
-      code: z.enum(["stale_revision", "empty_timeline", "media_unavailable", "media_saving", "cannot_export"]),
+      code: z.enum(["stale_revision", "media_unavailable", "media_saving", "cannot_export"]),
       /** 给创作者看的整句：哪几段、为什么、怎么办。 */
       message: z.string().trim().min(1).max(4_000).optional(),
       expectedRevision: revisionSchema.optional(),

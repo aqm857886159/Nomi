@@ -646,8 +646,8 @@ export async function probeMediaBytes(
 export class MediaDecodeError extends Error {
   code: "decode_failed";
 
-  /** timedOut：没来得及读完，不等于文件坏了。 */
-  constructor(readonly timedOut = false) {
+  /** stopped：没读完就停了（到点、组件起不来……），不等于文件坏了。 */
+  constructor(readonly stopped?: string) {
     super("Media decoder rejected the payload");
     this.name = "MediaDecodeError";
     this.code = "decode_failed";
@@ -673,7 +673,7 @@ async function decodeMediaInput(
   inputBytes?: Uint8Array,
 ): Promise<void> {
   const ffmpegPath = resolveFfmpegPath(options.ffmpegPath);
-  if (!ffmpegPath) throw new MediaDecodeError();
+  if (!ffmpegPath) throw new MediaDecodeError("spawn_failed");
   const args = [
     "-hide_banner", "-v", "error", ...(options.lenient ? [] : ["-xerror", "-err_detect", "explode"]),
     "-protocol_whitelist", MEDIA_DECODER_PROTOCOL_WHITELIST, "-i", input,
@@ -694,7 +694,7 @@ async function decodeMediaInput(
     if (result.code !== 0) throw new MediaDecodeError();
   } catch (error) {
     if (error instanceof MediaDecodeError) throw error;
-    throw new MediaDecodeError(error instanceof BoundedProcessError && error.code === "timeout");
+    throw new MediaDecodeError(error instanceof BoundedProcessError ? error.code : undefined);
   }
 }
 

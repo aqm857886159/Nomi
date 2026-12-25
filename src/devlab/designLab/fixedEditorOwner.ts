@@ -6,7 +6,7 @@ import type { NomiEditorOwner } from '../../workbench/common/useNomiRichTextEdit
  * 编辑器入口文件不提供「拿一份值当 owner」的便捷口——拿渲染时的值包一层交进去，就又是一个拿着旧副本的编辑器。
  */
 export function fixedEditorOwner<V>(value: V): NomiEditorOwner<V> {
-  return { subscribe: NO_SUBSCRIPTION, getSnapshot: () => value, write: NOOP_WRITE }
+  return { id: 'fixed', subscribe: NO_SUBSCRIPTION, getSnapshot: () => value, write: NOOP_WRITE }
 }
 const NO_SUBSCRIPTION = (): (() => void) => () => undefined
 const NOOP_WRITE = (): void => undefined

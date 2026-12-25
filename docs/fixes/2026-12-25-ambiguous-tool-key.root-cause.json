@@ -1,0 +1,150 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-25-ambiguous-tool-key",
+  "context": {
+    "kind": "not-context-related"
+  },
+  "problem_type": "多个合法键共享前后缀时，纠错建议误导下一次调用",
+  "symptom": "nomi_read(target=timeline_picture) 和 preview_timeline 收到 frame: 1 都提示改成 endFrame，照做又因缺 startFrame 被拒。",
+  "direct_cause": "closestKey 在前后缀匹配中按原文长度取最短项，endFrame 比 startFrame 短。",
+  "class_root": "建议生成时没有要求候选唯一。laneToolInputBoundary.test.ts 还把 video 猜成 text_to_video 当作正确，漏掉了同样匹配的 image_to_video。",
+  "affected_population": [
+    "按字段、枚举值、生成参数或模型名提示重试的内外部 Agent"
+  ],
+  "scope_paths": [
+    "electron/shared/agentLane/toolInputIssues.ts"
+  ],
+  "entry_points": [
+    "pi、Zod、MCP JSON Schema 的字段与枚举校验",
+    "模型参数准入与模型名建议"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "哪些工具键可以互相替代由 Nomi 的字段契约决定，校验器只提供原始键与合法值。",
+  "invariants": [
+    "前后缀只命中一个不同的原始键才建议它。命中多个时保留合法列表并停止，不能再按编辑距离挑选。",
+    "用 frame、video 检查歧义，duration、ratio 和 aspect_ratio 都须得到唯一建议。两端按合法区间重试须一次拿到指定帧。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/shared/agentLane/toolInputIssues.ts",
+    "tests": [
+      "electron/shared/agentLane/toolInputIssues.test.ts",
+      "electron/agentLane/laneToolInputBoundary.test.ts"
+    ]
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2027-01-08",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/executionContract.ts",
+      "symbol": "closestKey"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentLane/toolInputIssues.ts",
+      "symbol": "closestKey"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/executionContract.ts",
+      "symbol": "nearestKeyOf"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/agentCapabilities/modelHandle.ts",
+      "symbol": "closestKey"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/agentLane/toolInputIssues.ts",
+      "symbol": "closestKey"
+    }
+  ],
+  "door_reduction": {
+    "before": 5,
+    "after": 5,
+    "why_not": "校验器、参数准入和模型目录各自提供不同的候选集。准入错误和工具提示各自读取同一份建议，只有 closestKey 决定是否唯一。"
+  },
+  "generality_proof": "所有调用先按同一规则折叠比较，再按可直接提交的字符串判重。同名重复项只计一次，大小写或分隔符不同的合法键仍可分别提交。",
+  "shared_boundaries": [
+    {
+      "path": "electron/shared/agentLane/toolInputIssues.ts",
+      "symbol": "closestKey",
+      "responsibility": "按匹配层级决定是否有唯一的前后缀建议。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/shared/agentLane/toolInputIssues.ts",
+      "entry_point": "unknownFieldIssue",
+      "disposition": "enforced",
+      "evidence": "pi、Zod 和 MCP 的未知字段共用本层字段表，歧义时省略 nearest。"
+    },
+    {
+      "path": "electron/shared/agentLane/toolInputIssues.ts",
+      "entry_point": "issuesFromPiSchema",
+      "disposition": "enforced",
+      "evidence": "enum、const 和联合类型的合法值仍列全，video 不再指向某一种视频任务。"
+    },
+    {
+      "path": "electron/capabilityCore/executionContract.ts",
+      "entry_point": "nearestKeyOf",
+      "disposition": "enforced",
+      "evidence": "closestKey 的导入别名。多项时保留 allowedKeys，原有 useField 指引优先。"
+    },
+    {
+      "path": "electron/shared/agentCapabilities/modelHandle.ts",
+      "entry_point": "nearestModelHandles",
+      "disposition": "enforced",
+      "evidence": "同 ID、日期和同系列的优先结果保留，剩余近似候选有歧义就停止补选。"
+    }
+  ],
+  "recurrence_of": [
+    "2026-12-16-mcp-self-healing-errors"
+  ],
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "任何新字段对或枚举值都可能共享一个前缀或后缀。",
+    "same_class_scan": [
+      "git grep -n closestKey electron src 和 node scripts/door-map.mjs closestKey nearestKeyOf 覆盖五个校验调用点、准入别名与模型名建议。",
+      "git grep -n nearestModelHandles electron src 确认目录和画布都读同一份模型建议。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "electron/shared/agentLane/toolInputIssues.ts",
+    "invariant": "前后缀匹配到两个不同的可提交字符串就不生成建议。",
+    "failure_mode": "仍拒绝非法输入，返回本层合法选项，只有零匹配时才继续比较编辑距离。",
+    "exception_policy": "none",
+    "strategy": "删除按长度选最短键的分支，所有校验入口复用唯一性判断。",
+    "artifacts": [
+      "electron/shared/agentLane/toolInputIssues.ts"
+    ]
+  },
+  "regression_tests": [
+    "electron/shared/agentLane/toolInputIssues.test.ts",
+    "electron/agentLane/laneToolInputBoundary.test.ts"
+  ],
+  "class_regression_tests": [
+    "electron/shared/agentLane/toolInputIssues.test.ts",
+    "electron/agentLane/laneToolInputBoundary.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "electron/shared/agentLane/toolInputIssues.ts"
+    ],
+    "rationale": "删除按长度猜测的逻辑，不恢复已退役的 frame 输入。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "修正的是本仓建议策略，不改变第三方校验规则或依赖版本。",
+    "exit_criteria": []
+  },
+  "migration": "只改变后续拒收的提示。项目、转录和工具参数格式不变。",
+  "residual_risks": [
+    "模型名的多个不同写法即使指向同一行，也可能减少末档近似建议。折叠全等和编辑距离档的既有排序不变。"
+  ]
+}
