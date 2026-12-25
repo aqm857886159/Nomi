@@ -14,5 +14,5 @@
   "rootCauseContract": "docs/fixes/2026-12-25-promo-script-resume-161.root-cause.json",
   "classCheck": { "kind": "matrix", "file": "electron/productionRun/productionScriptResume.test.ts" },
   "evidence": ["electron/productionRun/productionScriptResume.test.ts"],
-  "completionCommits": ["6e7373c028066315817962260d6cfd3302bd12aa"]
+  "completionCommits": ["6e7373c028066315817962260d6cfd3302bd12aa", "7d1e79d919e1ada9fa61450e93ecc01ad8ce25fc"]
 }
