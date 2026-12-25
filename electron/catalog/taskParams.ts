@@ -19,7 +19,8 @@ import { chatImageParts, jsonImageEditInput } from "./referenceCarrierShapes";
 import type { ParameterReferenceSelection } from "./parameterReferenceContract";
 import { resolveWireModel, WIRE_MODEL_PARAM } from "../shared/modelArchetypes/wireModelIdentity";
 import { serializeReferenceParams } from "./outboundReferenceUrl";
-import { referenceValueCount, slotsOmittedByExcludes, validateModeConstraints, type ModeInputEvidence, type ReferenceCounts } from "../shared/videoCapabilities/crossFieldConstraints";
+import { referenceValueCount, slotsOmittedByExcludes, validateModeConstraints, variantAllowsMode, type ModeInputEvidence, type ReferenceCounts } from "../shared/videoCapabilities/crossFieldConstraints";
+import { modeTransportFor } from "../shared/videoCapabilities/modeTransport";
 import type { ArchetypeMode, ArchetypeReferenceSlotKind, ModelArchetype } from "../shared/modelArchetypes/types";
 import { declarationForMode } from "../shared/generationLowering/declarationForMode";
 import { SLOT_ACCEPTS } from "../shared/modelArchetypes/anchorPolicy";
@@ -146,13 +147,28 @@ export function applyHeadlessParamDefaults(
   const archetype = selected.modeId || archetypeId ? resolveModelArchetype({
     modelKey: selected.modelKey, modelAlias: selected.modelAlias, vendorKey, meta: selected.modelMeta,
   }, { variant }) : null;
-  // 方式：请求里记着的为准；没有记录的只在目录行自己声明了档案时按主方式补（自建中转按模型名认出的档案不在这里补，老报文被升级测试钉住）。
+  // 方式：请求里记着的为准；若当前变体限制了 allowedModeIds，显式禁用方式必须在 modeWhenUnrecorded 兜底前直接拒发
+  // （否则 veo3.1-quality+reference 会静默落成 frame，veo3.1-lite 图片请求会静默落成文生）。
+  const resolvedVariant = archetype ? resolveArchetypeVariant(archetype, variant(archetype)) : null;
+  const variantIsModeRestricted = Boolean(resolvedVariant?.allowedModeIds);
+  if (archetype && selected.modeId && !variantAllowsMode(resolvedVariant, selected.modeId)) {
+    throw new ModeRouteMissingError(
+      `Mode "${selected.modeId}" is not supported by variant "${resolvedVariant?.modelKey ?? resolvedVariant?.id ?? selected.modelKey}".`,
+    );
+  }
   const mode = archetype
     ? findArchetypeMode(archetype, selected.modeId)
-      ?? (archetypeId ? modeWhenUnrecorded(archetype, taskKind, vendorKey) : undefined)
+      ?? (variantIsModeRestricted
+        ? archetype.modes.find((candidate) => modeTransportFor(candidate, archetype, vendorKey) === taskKind)
+        : (archetypeId ? modeWhenUnrecorded(archetype, taskKind, vendorKey) : undefined))
     : undefined;
+  if (archetype && variantIsModeRestricted && (!mode || modeTransportFor(mode, archetype, vendorKey) !== taskKind)) {
+    throw new ModeRouteMissingError(
+      `Task kind "${taskKind}" is not supported by variant "${resolvedVariant?.modelKey ?? resolvedVariant?.id ?? selected.modelKey}".`,
+    );
+  }
   const modeSelection = archetype && mode
-    ? { archetype, modeId: mode.id, variantId: resolveArchetypeVariant(archetype, variant(archetype))?.id }
+    ? { archetype, modeId: mode.id, variantId: resolvedVariant?.id }
     : null;
   // extras.size 是比例形（调用方 aspect_ratio 铺来的）、但本模式的 size 是像素语义 → 剥掉，让档案像素默认接管。
   // 只针对「比例形的 caller size」，UI 路自己填的真实像素 size 不受影响（它不匹配 RATIO_VALUE_RE）。

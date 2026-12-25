@@ -29,7 +29,7 @@ function resolveSnapshot(vendorKey: string, snapshot?: VendorPriceSnapshot | nul
  * `layer_decomposition` / `layer_decomposition_options` 读成图层分离的开关与层数上限。
  */
 export const PRICE_QUERY_KEYS: ReadonlySet<string> = new Set([
-  'model', 'n', 'count', 'quality', 'resolution', 'dynamic_range', 'duration', 'size', 'audio', 'generate_audio',
+  'model', 'n', 'count', 'quality', 'resolution', 'duration', 'size', 'audio', 'generate_audio',
   'image_urls', 'images', 'content', 'first_frame_image', 'last_frame_image', 'image_with_roles',
   'layer_decomposition', 'layer_decomposition_options',
 ])
@@ -118,6 +118,8 @@ const CONTENT_MEDIA_TYPES = new Set(['video_url', 'input_video', 'video', 'audio
 export type PriceKeyClass = 'query' | 'ignored' | 'unquotable' | 'unclassified'
 export function classifyPriceKey(wireModel: string, key: string, snapshot?: VendorPriceSnapshot | null): PriceKeyClass {
   if (PRICE_QUERY_KEYS.has(key) || PRICE_MEDIA_INPUT_KEYS.has(key)) return 'query'
+  // 2026-12-25 核 /en/api-reference/videos/happywan/generation.md：dynamic_range 仅 happywan-prime 支持。
+  if (wireModel === 'happywan-prime' && key === 'dynamic_range') return 'query'
   if (PRICE_IGNORED_KEYS.has(key)
       || PRICE_IGNORED_KEYS_BY_WIRE_MODEL[wireModel]?.has(key)
       || snapshot?.requestShape?.ignoredKeys?.includes(key)) return 'ignored'
@@ -420,6 +422,18 @@ export function priceQueryFromFinalRequest(final: FinalPriceRequest | SnapshotOn
   const resolution = body.resolution === undefined
     ? (roughOnly ? body.mode : defaults?.defaultResolution)
     : body.resolution
+  // 2026-12-25 核 /en/api-reference/videos/happywan/generation.md：
+  // dynamic_range 仅 happywan-prime 支持，且 hdr 须配 resolution="4K"。
+  let dynamicRange: string | undefined
+  if (body.dynamic_range !== undefined) {
+    if (modelId !== 'happywan-prime' || typeof body.dynamic_range !== 'string') return { reason: 'not-listed' }
+    const normalizedRange = body.dynamic_range.trim().toLowerCase()
+    if (normalizedRange !== 'sdr' && normalizedRange !== 'hdr') return { reason: 'not-listed' }
+    if (normalizedRange === 'hdr' && (typeof resolution !== 'string' || resolution.trim().toLowerCase() !== '4k')) {
+      return { reason: 'not-listed' }
+    }
+    dynamicRange = normalizedRange
+  }
   const durationSec = duration == null || duration === 'auto' ? undefined : Number(duration)
   if (durationSec != null && (!Number.isFinite(durationSec) || durationSec <= 0)) return { reason: 'auto-param' }
   const audio = body.generate_audio ?? body.audio
@@ -442,7 +456,7 @@ export function priceQueryFromFinalRequest(final: FinalPriceRequest | SnapshotOn
       size: typeof body.size === 'string' ? body.size : undefined,
       quality: typeof body.quality === 'string' ? body.quality : undefined,
       resolution: typeof resolution === 'string' ? resolution : undefined,
-      ...(typeof body.dynamic_range === 'string' ? { dynamicRange: body.dynamic_range } : {}),
+      ...(dynamicRange ? { dynamicRange } : {}),
       ...(assumedOptions || rendered?.roughOnlyTransform ? { assumedOptions: true } : {}),
       referenceCount, hasAudio: audio ?? undefined,
       hasVideoInput: contentMedia || [...PRICE_MEDIA_INPUT_KEYS].some(key => hasMediaValue(body[key])),

@@ -110,11 +110,11 @@ export const HAPPYWAN = videoModel({
 export const HAPPYWAN_PRIME = videoModel({
   modelKey: "happywan-prime", labelZh: "HappyWan Prime", archetypeId: "happywan-prime",
   t2vBody: {
-    aspect_ratio: ASPECT, resolution: RESOLUTION, duration: DURATION, audio: AUDIO, watermark: WATERMARK,
+    aspect_ratio: ASPECT, resolution: RESOLUTION, dynamic_range: "{{request.params.dynamic_range}}", duration: DURATION, audio: AUDIO, watermark: WATERMARK,
     return_last_frame: RETURN_LAST_FRAME, nsfw_check: "{{request.params.nsfw_check}}",
   },
   i2vBody: {
-    aspect_ratio: ASPECT, resolution: RESOLUTION, duration: DURATION, audio: AUDIO, watermark: WATERMARK,
+    aspect_ratio: ASPECT, resolution: RESOLUTION, dynamic_range: "{{request.params.dynamic_range}}", duration: DURATION, audio: AUDIO, watermark: WATERMARK,
     return_last_frame: RETURN_LAST_FRAME, nsfw_check: "{{request.params.nsfw_check}}",
     generation_type: GENERATION_TYPE, omni_reference_task_type: "{{request.params.omni_reference_task_type}}",
     image_urls: IMAGE_URLS, image_with_roles: IMAGE_WITH_ROLES, video_urls: VIDEO_URLS, audio_urls: AUDIO_URLS,

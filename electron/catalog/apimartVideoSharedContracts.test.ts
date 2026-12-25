@@ -150,8 +150,33 @@ describe("APIMart generation documents checked 2026-12-25", () => {
     // 2026-12-25 核 https://apimart.ai/model/veo-3-1：quality 不支持 reference，仅 t2v / frame。
     const quality = resolveModelArchetype(model, { variant: { variantId: undefined, modelId: "veo3.1-quality" } })!;
     expect(quality.modes.map((m) => m.id)).toEqual(["t2v", "frame"]);
+    const qualityExt = resolveModelArchetype(model, { variant: { variantId: undefined, modelId: "veo3.1-quality-ext" } })!;
+    expect(qualityExt.modes.map((m) => m.id)).toEqual(["t2v", "frame"]);
     const fast = resolveModelArchetype(model, { variant: { variantId: "fast", modelId: "veo3.1-fast" } })!;
     expect(fast.modes.map((m) => m.id)).toEqual(["t2v", "reference", "frame"]);
+    const fastExt = resolveModelArchetype(model, { variant: { variantId: undefined, modelId: "veo3.1-fast-ext" } })!;
+    expect(fastExt.modes.map((m) => m.id)).toEqual(["t2v", "reference", "frame"]);
+
+    // 2026-12-25 回归：applyHeadlessParamDefaults 必须拒发 Quality reference 与 Lite 图生请求，不得静默改写。
+    const veoMapping = APIMART_VIDEO_MODELS.find((m) => m.modelKey === "veo3.1-fast")!.mappings.find((mp) => mp.taskKind === "image_to_video")!;
+    expect(() => applyHeadlessParamDefaults(
+      { modelKey: "veo3.1-quality", referenceImages: ["https://example.com/1.png", "https://example.com/2.png", "https://example.com/3.png"] },
+      modelReferenceSelection("apimart", { modelKey: "veo3.1-fast", meta: { archetypeId: "veo-3.1" } }, "image_to_video", "reference"),
+      veoMapping.create.defaultParams,
+      veoMapping.create.body,
+    )).toThrow(/not supported by variant/i);
+    expect(() => applyHeadlessParamDefaults(
+      { modelKey: "veo3.1-lite", referenceImages: ["https://example.com/1.png"] },
+      modelReferenceSelection("apimart", { modelKey: "veo3.1-fast", meta: { archetypeId: "veo-3.1" } }, "image_to_video"),
+      veoMapping.create.defaultParams,
+      veoMapping.create.body,
+    )).toThrow(/not supported by variant/i);
+    expect(() => applyHeadlessParamDefaults(
+      { modelKey: "veo3.1-lite-ext", referenceImages: ["https://example.com/1.png"] },
+      modelReferenceSelection("apimart", { modelKey: "veo3.1-fast", meta: { archetypeId: "veo-3.1" } }, "image_to_video"),
+      veoMapping.create.defaultParams,
+      veoMapping.create.body,
+    )).toThrow(/not supported by variant/i);
 
     const liteBody = applyRequestTransformSync("apimart-veo31-contract", {
       model: "veo3.1-lite", prompt: "hi", generation_type: "frame", image_urls: ["https://example.com/a.png"], official_fallback: true,

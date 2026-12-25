@@ -60,7 +60,7 @@ export const VEO_3_1_ARCHETYPE: ModelArchetype = {
   defaultModeId: "t2v",
   transportTaskKind: "text_to_video",
   // "veo3.1_fast" 是 Runway 的判别串（veo3.1 已在前面）。
-  identifierPatterns: ["veo-3.1", "veo3.1", "veo3.1-fast", "veo3.1-quality", "veo3.1-lite", "veo3.1-lite-ext", "veo3.1_fast"],
+  identifierPatterns: ["veo-3.1", "veo3.1", "veo3.1-fast", "veo3.1-fast-ext", "veo3.1-quality", "veo3.1-quality-ext", "veo3.1-lite", "veo3.1-lite-ext", "veo3.1_fast"],
   modes: [
     { id: "t2v", intent: "text", vendorTerm: "文生视频", hint: "纯文字生成视频", promptRequired: true, transportTaskKind: "text_to_video", slots: [], params: PARAMS, vendorParams: { runway: RUNWAY_PARAMS } },
     {
@@ -85,9 +85,9 @@ export const VEO_3_1_ARCHETYPE: ModelArchetype = {
   ],
   // 变体：fast（默认）/ quality / lite。modelKey = 实际发请求的 model 字符串。
   variants: [
-    { id: "fast", label: "快速", modelKey: "veo3.1-fast", identifierPatterns: ["veo3.1", "veo-3.1"] },
+    { id: "fast", label: "快速", modelKey: "veo3.1-fast", identifierPatterns: ["veo3.1", "veo-3.1", "veo3.1-fast-ext"] },
     // 2026-12-25 核 https://apimart.ai/model/veo-3-1：generation_type=reference 不支持 veo3.1-quality（仅 t2v / frame）。
-    { id: "quality", label: "高质", modelKey: "veo3.1-quality", identifierPatterns: ["veo3.1-quality"], allowedModeIds: ["t2v", "frame"] },
+    { id: "quality", label: "高质", modelKey: "veo3.1-quality", identifierPatterns: ["veo3.1-quality", "veo3.1-quality-ext"], allowedModeIds: ["t2v", "frame"] },
     { id: "lite", label: "轻量", modelKey: "veo3.1-lite", identifierPatterns: ["veo3.1-lite", "veo3.1-lite-ext"], allowedModeIds: ["t2v"] },
   ],
   defaultVariantId: "fast",

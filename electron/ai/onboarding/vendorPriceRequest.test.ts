@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { applyBuiltinSeeds } from '../../catalog/seedBuiltins'
 import { classifyPriceKey, priceQueryFromFinalRequest, priceQueryFromRequest, renderFinalPriceRequest } from './vendorPriceRequest'
-import { priceFromSnapshot, quoteFinalRequest, quoteReferenceSpec, resolveCatalogShotPrice } from './vendorPricePreview'
+import { quoteFinalRequest, quoteReferenceSpec, resolveCatalogShotPrice } from './vendorPricePreview'
 import { parsePriceSnapshot } from '../../catalog/priceSnapshotShape'
 import priceSnapshotJson from '../../catalog/priceSnapshot.json'
 import type { VendorPriceRequest } from '../../shared/contracts/vendorPricePreview'
@@ -143,20 +143,18 @@ describe('image-to-video prices use the final image count and the selected input
     expect(price('happywan-prime', fields).quote).toMatchObject({ kind: 'rough', basis: 'official-tier' })
   })
 
-  it('happywan-prime defaults omitted resolution to 1080p and prices dynamic_range=hdr at 4k-hdr', () => {
-    const apimartSnapshot = parsePriceSnapshot(priceSnapshotJson).vendors.apimart!
-    const quoteBody = (body: Record<string, unknown>) => {
-      const outcome = priceQueryFromFinalRequest({ vendorKey, modelId: 'happywan-prime', kind: 'video', body }, apimartSnapshot)
-      expect(outcome).toHaveProperty('query')
-      if (!('query' in outcome)) throw new Error(JSON.stringify(outcome))
-      return priceFromSnapshot(outcome.query, apimartSnapshot)
-    }
-    const omitted = quoteBody({ model: 'happywan-prime', duration: 5 })
+  it('happywan-prime defaults omitted resolution to 1080p, prices 4K HDR via quoteFinalRequest, and rejects invalid HDR combos', () => {
+    const omitted = quoteFinalRequest({ vendorKey, request: { kind: 'text_to_video', prompt: 'Waves', extras: { modelKey: 'happywan-prime', duration: 5 } } }, catalog)
     expect(omitted && omitted.kind !== 'unknown' && omitted.kind !== 'local' ? omitted.usd : 0).toBeCloseTo(1.285716, 6)
-    const hdr = quoteBody({ model: 'happywan-prime', duration: 5, resolution: '4K', dynamic_range: 'hdr' })
+    const hdr = quoteFinalRequest({ vendorKey, request: { kind: 'text_to_video', prompt: 'Waves', extras: { modelKey: 'happywan-prime', duration: 5, resolution: '4K', dynamic_range: 'hdr' } } }, catalog)
     expect(hdr && hdr.kind !== 'unknown' && hdr.kind !== 'local' ? hdr.usd : 0).toBeCloseTo(2.794116, 6)
-    const sdr = quoteBody({ model: 'happywan-prime', duration: 5, resolution: '4K', dynamic_range: 'sdr' })
+    const sdr = quoteFinalRequest({ vendorKey, request: { kind: 'text_to_video', prompt: 'Waves', extras: { modelKey: 'happywan-prime', duration: 5, resolution: '4K', dynamic_range: 'sdr' } } }, catalog)
     expect(sdr && sdr.kind !== 'unknown' && sdr.kind !== 'local' ? sdr.usd : 0).toBeCloseTo(2.426472, 6)
+    // 非法的 720P + HDR（包括标准 happywan）必须拒绝为 not-listed，不能返回错误金额。
+    const apimartSnapshot = parsePriceSnapshot(priceSnapshotJson).vendors.apimart!
+    expect(priceQueryFromFinalRequest({ vendorKey, modelId: 'happywan', kind: 'video', body: { model: 'happywan', duration: 5, resolution: '720P', dynamic_range: 'hdr' } }, apimartSnapshot)).toEqual({ reason: 'not-listed' })
+    expect(priceQueryFromFinalRequest({ vendorKey, modelId: 'happywan-prime', kind: 'video', body: { model: 'happywan-prime', duration: 5, resolution: '720P', dynamic_range: 'hdr' } }, apimartSnapshot)).toEqual({ reason: 'not-listed' })
+    expect(priceQueryFromFinalRequest({ vendorKey, modelId: 'happywan-prime', kind: 'video', body: { model: 'happywan-prime', duration: 5, dynamic_range: 'hdr' } }, apimartSnapshot)).toEqual({ reason: 'not-listed' })
   })
 
   it.each(['wan3.0-video', 'wan3.0-video-prime'])('keeps %s frame pricing formal and video references outside the budget', modelKey => {
