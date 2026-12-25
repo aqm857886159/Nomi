@@ -135,7 +135,7 @@ function projectTimeline(timeline: TimelineState): JsonRecord {
     valid: validation.ok,
     ...(validation.ok ? {} : { diagnostics: validation.diagnostics }),
     ...contentsOf(normalized),
-    transitions: normalized.transitions ?? [],
+    transitions: (normalized.transitions ?? []).map(({ unseen: _unseen, ...item }) => item),
   }
 }
 

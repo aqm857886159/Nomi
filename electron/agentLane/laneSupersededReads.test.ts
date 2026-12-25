@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { AgentMessage } from '@earendil-works/pi-agent-core'
 import type { ModelFacingToolSpec } from '../shared/agentCapabilities/modelFacingTools'
-import { PREVIEW_MAX_BASE64 } from '../shared/agentCapabilities/timelineRead'
+import { FILM_IMAGE_MAX_BASE64, noPicture } from '../shared/agentCapabilities/filmSheet'
 import { LANE_MODEL_TOOL_CATALOG } from './laneToolCatalog'
 import { recordSupersededReadEdits, supersededReadNote } from './laneContextBudget.mjs'
 import { openLaneSession, type LaneSession } from './laneSession.mjs'
@@ -159,11 +159,13 @@ describe('recordSupersededReadEdits via SessionManager.appendContextEdit', () =>
   })
 })
 
-it('bounds projected preview count and bytes while keeping revision and frame comparisons', async () => {
-  const preview = (id: string, revision: string, frame = 0, size = 8): AgentMessage => ({
+it('bounds projected preview count and bytes while keeping revision and range comparisons', async () => {
+  const preview = (id: string, revision: string, startFrame = 0, size = 8): AgentMessage => ({
     role: 'toolResult', toolName: 'preview_timeline', toolCallId: id, timestamp: 0, isError: false,
-    details: { operation: 'preview_timeline', projectId: 'p', frame, revision, aspectRatio: '16:9', width: 768, height: 432 },
-    content: [{ type: 'image', mimeType: 'image/jpeg', data: '/9j/' + 'A'.repeat(size - 4) }],
+    details: { operation: 'preview_timeline', projectId: 'p', revision, aspectRatio: '16:9', fps: 30,
+      startFrame, endFrame: 90, captionsChecked: 0, findings: [], findingsOmitted: 0,
+      picture: size ? { given: true, width: 768, height: 432, cells: [{ frame: startFrame }] } : noPicture('No image input.') },
+    content: size ? [{ type: 'image', mimeType: 'image/jpeg', data: '/9j/' + 'A'.repeat(size - 4) }] : [{ type: 'text', text: id }],
   })
   const visible = (messages: readonly AgentMessage[]) => messages.flatMap(msg =>
     msg.role === 'toolResult' && msg.content.some(part => part.type === 'image') ? [msg.toolCallId] : [])
@@ -175,7 +177,11 @@ it('bounds projected preview count and bytes while keeping revision and frame co
   expect(targets).toHaveLength(2)
   expect(visible(rawBranch)).toHaveLength(6)
   const full = await projectAfterRecording([
-    preview('old', 'a'), preview('before', 'b', 0, PREVIEW_MAX_BASE64), preview('after', 'c', 0, PREVIEW_MAX_BASE64),
+    preview('old', 'a'), preview('before', 'b', 0, FILM_IMAGE_MAX_BASE64), preview('after', 'c', 0, FILM_IMAGE_MAX_BASE64),
   ], [])
   expect(visible(full.projected)).toEqual(['before', 'after'])
+  // 没给图的那次也是一次有效的看片：逐段结果留着，同一截再看一次才让位。
+  const blind = await projectAfterRecording([preview('stale', 'a', 0, 0), preview('kept', 'a', 0, 0), preview('later', 'b', 0, 0)], [])
+  expect(blind.targets).toHaveLength(1)
+  expect(texts(blind.projected).slice(1)).toEqual(['kept', 'later'])
 })

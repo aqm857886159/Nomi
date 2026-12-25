@@ -12,6 +12,7 @@
  * （apimart → APIMART_VENDOR_SEED.key、kie → KIE_VENDOR_SEED.key）。
  */
 
+import { APIMART_PRIMARY_DOMAIN } from '../../electron/shared/vendorDomains'
 import i18n from '../i18n'
 import { VENDOR_LOGOS } from '../assets/vendor-logos'
 
@@ -90,7 +91,7 @@ export type KnownVendor = Omit<KnownVendorEntry, 'promoUrl' | 'credentialFields'
   credentialFields?: readonly CredentialField[]
 }
 
-export const APIMART_REGISTER_URL = 'https://apimart.ai/register?aff=t55VtP'
+export const APIMART_REGISTER_URL = `https://${APIMART_PRIMARY_DOMAIN}/register?aff=t55VtP`
 
 /** 目录数据（顺序即卡片顺序）。没有界面文字；要显示的一律走 getLocalizedKnownVendors / getKnownVendor。 */
 export const KNOWN_VENDORS: readonly KnownVendorEntry[] = [

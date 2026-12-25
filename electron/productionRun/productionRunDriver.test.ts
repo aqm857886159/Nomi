@@ -2,8 +2,14 @@ import fs from 'node:fs'
 import crypto from 'node:crypto'
 import os from 'node:os'
 import path from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, onTestFinished } from 'vitest'
 
+import { handleCapabilityApply } from '../../src/workbench/capability/capabilityApplyHandler'
+import { createProjectSessionTestHarness } from '../../src/workbench/project/projectSessionTestHarness'
+import { loadTimeline } from '../../src/workbench/timeline/kernel/timelineSavedForm'
+import { useWorkbenchStore } from '../../src/workbench/workbenchStore'
+import { buildWorld } from '../../tests/world'
+import { desktopT } from '../i18n'
 import { createProductionRunRepository } from './productionRunRepository'
 import { createProductionRunService } from './productionRunService'
 import { approveLatestScript, approveLatestStoryboard, finishLegacyGenerationJobs, waitForProduction as waitFor } from './productionRunTestHelpers'
@@ -322,11 +328,21 @@ describe('ProductionRunService driver round 1', () => {
     expect(retired.budget).toMatchObject({ reserved: 0, actual: 0, unsettled: 0 })
   })
 
-  it('drives already generated jobs through rough-cut review and an approved export only', async () => {
+  const promoShot = { id: 'c1', type: 'video', sourceNodeId: 'shot-1', label: 'Opening', startFrame: 0, endFrame: 24 }
+
+  async function approvePromoExport(clips: (typeof promoShot & { url?: string })[]) {
     const root = makeRoot()
+    const world = buildWorld({ rootDir: root, projectsDir: root, builtinSeeds: false,
+      projects: [{ id: 'project-1', rootPath: root, name: 'Promo', version: 1 }] })
+    onTestFinished(world.cleanup)
+    onTestFinished(world.activate())
+    const session = createProjectSessionTestHarness()
+    onTestFinished(session.dispose)
+    await session.open('project-1')
+    const before = useWorkbenchStore.getState().timeline
+    onTestFinished(() => useWorkbenchStore.setState({ timeline: before }))
     fs.mkdirSync(path.join(root, 'assets/generated'), { recursive: true })
-    fs.writeFileSync(path.join(root, 'assets/generated/shot.mp4'), 'video', 'utf8')
-    fs.mkdirSync(path.join(root, 'exports'), { recursive: true })
+    fs.copyFileSync(path.resolve('tests/ux/fixtures/fixture-video.mp4'), path.join(root, 'assets/generated/shot.mp4'))
     const calls: string[] = []
     const requestRenderer = async (op: string, payload: unknown) => {
       calls.push(op)
@@ -337,10 +353,7 @@ describe('ProductionRunService driver round 1', () => {
         expect((payload as Record<string, unknown>)?.shotNodeIds).toEqual(['shot-1'])
         return { arranged: 1, total: 1 }
       }
-      if (op === 'production.export') {
-        fs.writeFileSync(path.join(root, 'exports/nomi-run-driver-3.mp4'), 'mp4', 'utf8')
-        return { relativePath: 'exports/nomi-run-driver-3.mp4', size: 3 }
-      }
+      if (op === 'production.export') return structuredClone(await handleCapabilityApply(op, payload))
       throw new Error(`unexpected renderer op: ${op}`)
     }
     const repository = createProductionRunRepository({ projectDirResolver: () => root })
@@ -376,16 +389,34 @@ describe('ProductionRunService driver round 1', () => {
     expect(exportGate?.status).toBe('waiting')
     await expect(service.command('project-1', 'run-driver-3', { commandId: 'export-too-early-3', expectedRevision: roughCut.revision, type: 'gate.decide', humanGesture: true, payload: { gateId: exportGate?.gateId, status: 'approved' }, issuedAt: new Date().toISOString() })).rejects.toThrow(/粗剪/)
     const reviewed = await service.command('project-1', 'run-driver-3', { commandId: 'rough-cut-3', expectedRevision: roughCut.revision, type: 'run.status', payload: { status: 'awaiting_export' }, issuedAt: new Date().toISOString() })
+    useWorkbenchStore.setState({ timeline: loadTimeline({ fps: 24, tracks: [{ id: 'videoTrack', type: 'video', clips }] }).timeline })
     await service.command('project-1', 'run-driver-3', { commandId: 'export-3', expectedRevision: reviewed.run.revision, type: 'gate.decide', humanGesture: true, payload: { gateId: exportGate?.gateId, status: 'approved' }, issuedAt: new Date().toISOString() })
-    await waitFor(() => calls.includes('production.export'))
-    await waitFor(() => service.readFull('project-1', 'run-driver-3').status === 'completed')
-    const completed = service.readFull('project-1', 'run-driver-3')
-    expect(completed.status).toBe('completed')
-    expect(completed.artifacts.find((item) => item.kind === 'export')).toMatchObject({
-      projectRelativePath: 'exports/nomi-run-driver-3.mp4',
+    await waitFor(() => ['completed', 'needs_attention'].includes(service.readFull('project-1', 'run-driver-3').status))
+    expect(calls.filter((op) => op === 'production.export')).toHaveLength(1)
+    return { root, run: service.readFull('project-1', 'run-driver-3') }
+  }
+
+  it('exports an approved brand.promo rough cut through the production exporter', async () => {
+    const { root, run } = await approvePromoExport([{ ...promoShot, url: 'nomi-local://asset/project-1/assets/generated/shot.mp4' }])
+    expect(run.status).toBe('completed')
+    const artifact = run.artifacts.find((item) => item.kind === 'export')
+    expect(artifact).toMatchObject({
+      projectRelativePath: expect.stringMatching(/^exports\/nomi-run-driver-3-.*\.mp4$/),
       jobId: 'export:run-driver-3:v1',
       version: 1,
     })
+    const receipt = JSON.parse(fs.readFileSync(path.join(root, '.nomi/runs', run.runId, 'export-execution.json'), 'utf8'))
+    expect(receipt.output.relativePath).toBe(artifact?.projectRelativePath)
+    expect(fs.statSync(path.join(root, receipt.output.relativePath)).size).toBeGreaterThan(0)
+  })
+
+  it.each([
+    { problem: 'empty timeline', clips: [], detail: desktopT('export.emptyTimeline') },
+    { problem: 'missing media', clips: [promoShot], detail: expect.stringMatching(/Opening.*(换掉|重新导入|replace|import)/i) },
+  ])('preserves the brand.promo export instructions for $problem', async ({ clips, detail }) => {
+    const { run } = await approvePromoExport(clips)
+    expect(run).toMatchObject({ status: 'needs_attention', stop: { reason: 'failed', detail } })
+    expect(run.artifacts.some((item) => item.kind === 'export')).toBe(false)
   })
 
   it('turns a submission in progress into submission_unknown after recovery instead of resubmitting', async () => {

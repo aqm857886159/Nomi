@@ -14,7 +14,7 @@ import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { screenshotSettled } from './_assert.mjs'
+import { proveProbe, screenshotSettled } from './_assert.mjs'
 import { newProjectEntry } from './_shell.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { walkEvidenceDir } from './_walkEvidence.mjs'
@@ -99,14 +99,9 @@ try {
     stage.dispatchEvent(new DragEvent('dragover', opts))
     stage.dispatchEvent(new DragEvent('drop', opts))
   }, b64)
-  let nodes = 0
-  for (let i = 0; i < 30; i++) {
-    nodes = await getWin().evaluate(() => document.querySelectorAll('[data-node-id]').length)
-    if (nodes >= 1) break
-    await getWin().waitForTimeout(600)
-  }
-  console.log(`  · 画布节点数 ${nodes}`)
-  if (nodes === 0) throw new Error('画布投放失败：0 个节点')
+  const nodes = getWin().locator('[data-node-id]')
+  await proveProbe(nodes, '画布投放后至少有一个节点', stationTimeout({ operations: 2 }))
+  console.log(`  · 画布节点数 ${await nodes.count()}`)
 
   // ========== ① 未选中：画面区域上不能有浮动按钮 ==========
   await getWin().waitForTimeout(1500)

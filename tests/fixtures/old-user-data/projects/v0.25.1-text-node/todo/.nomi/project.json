@@ -1,0 +1,461 @@
+{
+  "id": "g11",
+  "name": "续写-待办-不碰",
+  "version": 2,
+  "createdAt": 1798064588495,
+  "updatedAt": 1798064616788,
+  "savedAt": 1798064616788,
+  "revision": 3,
+  "immutableProjectUuid": "2c82a66f-bffd-4da0-8f37-bb70b5a5db7e",
+  "projectGeneration": 1,
+  "lastKnownRootPath": "__OLD_USER_ROOT__/todo",
+  "payload": {
+    "workbenchDocuments": [
+      {
+        "id": "d1",
+        "version": 1,
+        "title": "第一集",
+        "contentJson": {
+          "type": "doc",
+          "content": [
+            {
+              "type": "heading",
+              "attrs": {
+                "level": 1
+              },
+              "content": [
+                {
+                  "type": "text",
+                  "text": "第一场 雨夜码头"
+                }
+              ]
+            },
+            {
+              "type": "paragraph",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "林夏把"
+                },
+                {
+                  "type": "text",
+                  "text": "旧船票",
+                  "marks": [
+                    {
+                      "type": "bold"
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "text": "攥在手里。"
+                }
+              ]
+            },
+            {
+              "type": "bulletList",
+              "content": [
+                {
+                  "type": "listItem",
+                  "content": [
+                    {
+                      "type": "paragraph",
+                      "content": [
+                        {
+                          "type": "text",
+                          "text": "雨声"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "listItem",
+                  "content": [
+                    {
+                      "type": "paragraph",
+                      "content": [
+                        {
+                          "type": "text",
+                          "text": "汽笛"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "table",
+              "content": [
+                {
+                  "type": "tableRow",
+                  "content": [
+                    {
+                      "type": "tableHeader",
+                      "attrs": {
+                        "colspan": 1,
+                        "rowspan": 1,
+                        "colwidth": null
+                      },
+                      "content": [
+                        {
+                          "type": "paragraph",
+                          "content": [
+                            {
+                              "type": "text",
+                              "text": "镜号"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "tableHeader",
+                      "attrs": {
+                        "colspan": 1,
+                        "rowspan": 1,
+                        "colwidth": null
+                      },
+                      "content": [
+                        {
+                          "type": "paragraph",
+                          "content": [
+                            {
+                              "type": "text",
+                              "text": "景别"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "tableRow",
+                  "content": [
+                    {
+                      "type": "tableCell",
+                      "attrs": {
+                        "colspan": 1,
+                        "rowspan": 1,
+                        "colwidth": null
+                      },
+                      "content": [
+                        {
+                          "type": "paragraph",
+                          "content": [
+                            {
+                              "type": "text",
+                              "text": "1"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "tableCell",
+                      "attrs": {
+                        "colspan": 1,
+                        "rowspan": 1,
+                        "colwidth": null
+                      },
+                      "content": [
+                        {
+                          "type": "paragraph",
+                          "content": [
+                            {
+                              "type": "text",
+                              "text": "远景"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "paragraph",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "尾声：灯灭。"
+                }
+              ]
+            }
+          ]
+        },
+        "updatedAt": 1
+      }
+    ],
+    "activeDocumentId": "d1",
+    "timeline": {
+      "version": 1,
+      "fps": 30,
+      "aspect": "16:9",
+      "aspectAuthority": "default",
+      "resolution": "1080p",
+      "quality": "standard",
+      "scale": 1,
+      "playheadFrame": 0,
+      "tracks": [
+        {
+          "id": "imageTrack",
+          "type": "image",
+          "label": "图片轨",
+          "clips": []
+        },
+        {
+          "id": "videoTrack",
+          "type": "video",
+          "label": "视频轨",
+          "clips": []
+        },
+        {
+          "id": "audioTrack",
+          "type": "audio",
+          "label": "音频轨",
+          "clips": []
+        }
+      ],
+      "textClips": []
+    },
+    "generationCanvas": {
+      "nodes": [
+        {
+          "id": "gen-v2-text-my0p8vd3-vtef",
+          "kind": "text",
+          "title": "文本",
+          "position": {
+            "x": 521.36,
+            "y": 227.36
+          },
+          "size": {
+            "width": 280,
+            "height": 200
+          },
+          "prompt": "",
+          "references": [],
+          "history": [
+            {
+              "id": "gen-v2-text-my0p8vd3-vtef-task-c6460b43-424a-4873-92c2-8dc7643829a5",
+              "type": "text",
+              "text": "她数了三遍。\n\n- [ ] 拍雨夜\n- [x] 拍天台",
+              "model": "agent-runtime-text",
+              "taskId": "task-c6460b43-424a-4873-92c2-8dc7643829a5",
+              "taskKind": "text",
+              "raw": {
+                "choices": [
+                  {
+                    "message": {
+                      "role": "assistant",
+                      "content": "她数了三遍。\n\n- [ ] 拍雨夜\n- [x] 拍天台"
+                    }
+                  }
+                ]
+              },
+              "createdAt": 1798064616739,
+              "versionNo": 1
+            }
+          ],
+          "status": "success",
+          "meta": {
+            "textGenMode": "append",
+            "previewHeight": 200
+          },
+          "categoryId": "shots",
+          "contentJson": {
+            "type": "doc",
+            "content": [
+              {
+                "type": "paragraph",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "林夏把旧船票攥在手里。"
+                  }
+                ]
+              },
+              {
+                "type": "paragraph",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "远处汽笛响了两声。"
+                  }
+                ]
+              },
+              {
+                "type": "paragraph",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "她数了三遍。"
+                  }
+                ]
+              },
+              {
+                "type": "taskList",
+                "content": [
+                  {
+                    "type": "taskItem",
+                    "attrs": {
+                      "checked": false
+                    },
+                    "content": [
+                      {
+                        "type": "paragraph",
+                        "content": [
+                          {
+                            "type": "text",
+                            "text": "拍雨夜"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "type": "taskItem",
+                    "attrs": {
+                      "checked": true
+                    },
+                    "content": [
+                      {
+                        "type": "paragraph",
+                        "content": [
+                          {
+                            "type": "text",
+                            "text": "拍天台"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          "runs": [
+            {
+              "id": "run-gen-v2-text-my0p8vd3-vtef-1798064616698-ne1gnj",
+              "status": "success",
+              "startedAt": 1798064616702,
+              "updatedAt": 1798064616739,
+              "projectId": "g11",
+              "taskId": "task-c6460b43-424a-4873-92c2-8dc7643829a5",
+              "taskKind": "text",
+              "completedAt": 1798064616739,
+              "durationSeconds": 0.037,
+              "textDocumentDigest": "sha256-ebd9077ebe7d88291b31e6000beea9386efc15ff09fff42a05f2bfb5904f50e7",
+              "resultId": "gen-v2-text-my0p8vd3-vtef-task-c6460b43-424a-4873-92c2-8dc7643829a5",
+              "resultIds": [
+                "gen-v2-text-my0p8vd3-vtef-task-c6460b43-424a-4873-92c2-8dc7643829a5"
+              ],
+              "raw": {
+                "choices": [
+                  {
+                    "message": {
+                      "role": "assistant",
+                      "content": "她数了三遍。\n\n- [ ] 拍雨夜\n- [x] 拍天台"
+                    }
+                  }
+                ]
+              }
+            }
+          ],
+          "resultVersionMax": 1,
+          "result": {
+            "id": "gen-v2-text-my0p8vd3-vtef-task-c6460b43-424a-4873-92c2-8dc7643829a5",
+            "type": "text",
+            "text": "她数了三遍。\n\n- [ ] 拍雨夜\n- [x] 拍天台",
+            "model": "agent-runtime-text",
+            "taskId": "task-c6460b43-424a-4873-92c2-8dc7643829a5",
+            "taskKind": "text",
+            "raw": {
+              "choices": [
+                {
+                  "message": {
+                    "role": "assistant",
+                    "content": "她数了三遍。\n\n- [ ] 拍雨夜\n- [x] 拍天台"
+                  }
+                }
+              ]
+            },
+            "createdAt": 1798064616739,
+            "versionNo": 1
+          }
+        }
+      ],
+      "edges": [],
+      "selectedNodeIds": [],
+      "groups": [],
+      "workflowTemplates": []
+    },
+    "generationCanvasScopeStamp": {
+      "epoch": "e8f34d8b-33aa-4288-8ff2-b1d00f621328",
+      "seq": 21
+    },
+    "categories": [
+      {
+        "id": "shots",
+        "name": "分镜",
+        "icon": "🎬",
+        "iconName": "IconLayoutRows",
+        "defaultNodeRenderKind": "shot-frame",
+        "order": 1,
+        "isBuiltin": true
+      },
+      {
+        "id": "cast",
+        "name": "角色",
+        "icon": "👥",
+        "iconName": "IconUser",
+        "defaultNodeRenderKind": "character-card",
+        "order": 2,
+        "isBuiltin": true
+      },
+      {
+        "id": "scene",
+        "name": "场景",
+        "icon": "🌍",
+        "iconName": "IconPhoto",
+        "defaultNodeRenderKind": "scene-card",
+        "order": 3,
+        "isBuiltin": true
+      },
+      {
+        "id": "prop",
+        "name": "道具",
+        "icon": "🧰",
+        "iconName": "IconBox",
+        "defaultNodeRenderKind": "prop-card",
+        "order": 4,
+        "isBuiltin": true
+      },
+      {
+        "id": "audio",
+        "name": "声音",
+        "icon": "🎵",
+        "iconName": "IconChartBar",
+        "defaultNodeRenderKind": "audio-strip",
+        "order": 5,
+        "isBuiltin": true
+      }
+    ],
+    "generationCanvasLastSeq": 30,
+    "editingPanelLayout": {
+      "sourceWidth": 300,
+      "inspectorWidth": 240,
+      "assistantWidth": 390,
+      "timelineHeight": 260,
+      "visibility": {
+        "source": true,
+        "inspector": true,
+        "assistant": true
+      },
+      "preset": "default"
+    }
+  }
+}

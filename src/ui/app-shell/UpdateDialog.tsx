@@ -180,9 +180,9 @@ export function UpdateDialogCard({
             <DecisionBar
               leading={(
                 <WorkbenchButton
+                  variant="text"
                   size="sm"
                   iconTier="corner"
-                  className="border-0 bg-transparent px-0 text-nomi-ink-60 hover:bg-transparent hover:text-nomi-ink"
                   onClick={onOpenDownload}
                 >
                   {t('updateReminder.dialog.reopenDownload')}

@@ -1,0 +1,84 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-25-rewrite-skill-eligibility",
+  "problem_type": "改写栏按技能来源推断产出格式",
+  "symptom": "创作者选中文字后用不了内置对白方法，却能选到自建审稿技能，接受结果会把原文换成评语。",
+  "direct_cause": "isWritingSkill 按 origin 放行用户文本技能，清单到界面的投影没有表达输出能否直接替换选区。",
+  "class_root": "设计时把技能来源和输出用途混为一谈。引入显式声明时又把布尔校验扩大到整份清单和阶段，skillManifestSchema.test.ts 把拒绝旧字段当作预期行为，漏测了可见性和阶段保留。",
+  "affected_population": ["使用内置或自行导入的技能改写文稿选区的创作者"],
+  "scope_paths": [
+    "electron/skills/skillManifestSchema.ts",
+    "electron/skills/skillIpc.ts",
+    "src/workbench/creation/aiRewrite/rewritePrompt.ts",
+    "src/workbench/creation/aiRewrite/AiRewriteBar.tsx"
+  ],
+  "entry_points": ["技能目录扫描和导入", "文稿选区的 AI 编辑菜单"],
+  "external_sources": [],
+  "internal_only_reason": "直接替换是 Nomi 文稿改写的约定，技能作者在自己的 SKILL.md 声明。",
+  "invariants": ["内置单段文本技能只在显式声明 rewrite-in-place: true 时进入改写栏；用户自建技能未声明该字段时保持既有可见行为，显式声明 false 时退出。", "清单和阶段的额外字段不改变工作台可见性，也不丢失阶段。"],
+  "invariant_owner_layer": {
+    "layer": "src/workbench/creation/aiRewrite/rewritePrompt.ts",
+    "tests": ["src/workbench/creation/aiRewrite/aiRewrite.test.ts"]
+  },
+  "context": {"kind": "not-context-related"},
+  "detected_by": "review",
+  "recurrence_check_on": "2027-01-08",
+  "doors": [
+    {"kind": "read", "path": "electron/agentLane/laneSkillCatalog.mts", "symbol": "readSkillManifest"},
+    {"kind": "read", "path": "electron/skills/skillPackage.ts", "symbol": "readSkillManifest"},
+    {"kind": "read", "path": "src/workbench/ai/v4/useAgentPanelV4Data.ts", "symbol": "listWorkbenchSkills"},
+    {"kind": "read", "path": "src/workbench/creation/aiRewrite/AiRewriteBar.tsx", "symbol": "listWorkbenchSkills"},
+    {"kind": "read", "path": "src/workbench/creation/aiRewrite/AiRewriteBar.tsx", "symbol": "isWritingSkill"},
+    {"kind": "read", "path": "src/workbench/creation/aiRewrite/rewritePrompt.ts", "symbol": "skillBodyText"},
+    {"kind": "read", "path": "src/workbench/skillLibrary/useWorkbenchSkills.ts", "symbol": "listWorkbenchSkills"},
+    {"kind": "write", "path": "electron/skills/skillIpc.ts", "symbol": "projectSkillsForRenderer"},
+    {"kind": "write", "path": "electron/skills/skillManifestSchema.ts", "symbol": "parseSkillManifest"}
+  ],
+  "door_reduction": {
+    "before": 9,
+    "after": 9,
+    "why_not": "导入和扫描都要读清单，IPC 为技能库、Agent、改写栏提供同一目录，只有改写栏需要过滤后提取方法正文。"
+  },
+  "generality_proof": "目录和导入共用清单解析，只投影已知字段，IPC 携带声明。改写栏只读声明和文本能力，新技能无需更改代码。",
+  "shared_boundaries": [
+    {"path": "electron/skills/skillManifestSchema.ts", "symbol": "parseSkillManifest", "responsibility": "严格校验可选布尔字段 rewrite-in-place，忽略清单和阶段对象的未知字段。"},
+    {"path": "src/workbench/creation/aiRewrite/rewritePrompt.ts", "symbol": "isWritingSkill", "responsibility": "统一判断单段文本技能可否用于选区替换。"}
+  ],
+  "same_class_entry_points": [
+    {"path": "electron/agentLane/laneSkillCatalog.mts", "entry_point": "discoverSkillRecords", "disposition": "enforced", "evidence": "内置和用户目录都经 readSkillManifest 生成记录。"},
+    {"path": "electron/skills/skillPackage.ts", "entry_point": "importSkillPackageToUserDir", "disposition": "enforced", "evidence": "导入包的 SKILL.md 走同一解析，重新列目录时按声明筛选。"},
+    {"path": "src/workbench/generationCanvas/nodes/NodeGenerationComposer.tsx", "entry_point": "NodeGenerationComposer", "disposition": "not-affected", "evidence": "提示词模式不显示文稿技能菜单。"}
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "任意用户都能导入文本审查或问答技能，来源无法约束输出。",
+    "same_class_scan": ["检索 readSkillManifest 核对目录与导入，检索 listWorkbenchSkills 核对三个界面读者，检索 AiRewriteBar 核对文稿与提示词两个宿主。"]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "src/workbench/creation/aiRewrite/rewritePrompt.ts",
+    "invariant": "内置技能必须显式声明 rewrite-in-place 为真；用户自建技能缺省保留既有可见行为，显式为假则退出。",
+    "failure_mode": "内置缺失、任一来源显式为假、清单错误或模态不符时不生成菜单项。",
+    "exception_policy": "none",
+    "strategy": "移除硬编码名单，所有菜单项共用同一谓词 isWritingSkill；按来源区分缺省值以保护未声明字段的老用户自建技能。复查时重跑清单兼容性、两种来源三态（undefined/false/true）及真实目录测试，可见性改变、阶段丢失、误收或漏收一项即重开。",
+    "artifacts": ["electron/skills/skillManifestSchema.ts", "electron/skills/skillIpc.ts", "src/workbench/creation/aiRewrite/rewritePrompt.ts"]
+  },
+  "regression_tests": [
+    "electron/skills/skillManifestSchema.test.ts",
+    "electron/skills/skillIpc.test.ts",
+    "src/workbench/creation/aiRewrite/aiRewrite.test.ts",
+    "src/workbench/creation/aiRewrite/AiRewriteBar.test.tsx"
+  ],
+  "class_regression_tests": ["electron/skills/skillManifestSchema.test.ts", "electron/skills/skillIpc.test.ts", "src/workbench/creation/aiRewrite/aiRewrite.test.ts"],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": ["src/workbench/creation/aiRewrite/rewritePrompt.ts", "src/workbench/creation/aiRewrite/AiRewriteBar.tsx"],
+    "rationale": "删除按来源放行和直接平铺技能按钮的路径。"
+  },
+  "dependency_lifecycle": {"decision": "not-applicable", "rationale": "资格由本地技能声明决定，不涉及依赖变更。", "exit_criteria": []},
+  "migration": "旧用户技能保留原有的工作台可见性和阶段，无需删除清单或阶段中的额外字段。确认只返回替换正文后，作者可在有效的 metadata.nomi 中加入 rewrite-in-place: true。",
+  "residual_risks": ["声明不能保证模型遵守输出格式。专业编剧和行为心理学方法含审查或分析内容，需另做真模型冒烟验证。"]
+}

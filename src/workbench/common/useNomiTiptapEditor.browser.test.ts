@@ -51,14 +51,15 @@ function makeStore(initial) {
   }
 }
 
-/** 宿主交给编辑器的 owner：读口就是 store，写口记一笔再写回 store（和生产宿主一样）。 */
-function ownerOf(store, rig) {
-  return { subscribe: store.subscribe, getSnapshot: store.get, write: (next) => { rig.changes.push(next); store.set(next) } }
+/** 宿主交给编辑器的 owner：说明是谁的字，读口就是 store，写口记一笔再写回 store（和生产宿主一样）。 */
+function ownerOf(store, rig, id = 'a') {
+  return { id, subscribe: store.subscribe, getSnapshot: store.get, write: (next) => { rig.changes.push(next); store.set(next) } }
 }
 
 function PlainEditor({ rig, owner, rebuildKey }) {
   const editor = useNomiTiptapEditor({ owner, codec: TEXT_CODEC, extensions: EXTENSIONS }, [rebuildKey])
   rig.editor = editor
+  React.useLayoutEffect(() => rig.onRender?.())
   return React.createElement(EditorContent, { editor })
 }
 
@@ -79,10 +80,11 @@ function memoOf(Editor) {
   return MEMOIZED.get(Editor)
 }
 
-function Host({ rig, owner, Editor, memoBoundary }) {
+function Host({ rig, owner: first, Editor, memoBoundary }) {
   const [visible, setVisible] = React.useState(true)
   const [rebuildKey, setRebuildKey] = React.useState(0)
-  rig.setters = { setVisible, setRebuildKey }
+  const [owner, setOwner] = React.useState(first)
+  rig.setters = { setVisible, setRebuildKey, setOwner }
   const Child = memoBoundary ? memoOf(Editor) : Editor
   return React.createElement(React.Activity, { mode: visible ? 'visible' : 'hidden' }, React.createElement(Child, { rig, owner, rebuildKey }))
 }
@@ -195,6 +197,37 @@ const scenarios = {
     const { rig, store } = await mount({ initial: '', Editor: PromptBox, memoBoundary: true })
     return read(rig, { rebuilt: await hideChangeReveal(rig, store, 'A') })
   },
+  /** 换成另一份字（换篇、换对话）：新的实例，出生就是那一份的值。 */
+  async ownerSwapped() {
+    const { rig } = await mount({ initial: 'A', Editor: PlainEditor })
+    rig.editor.commands.insertContent('X')
+    const first = rig.editor
+    const changesBefore = rig.changes.length
+    await act(() => rig.setters.setOwner(ownerOf(makeStore('B'), rig, 'b')))
+    const result = read(rig, { rebuilt: rig.editor !== first })
+    return { ...result, changes: result.changes - changesBefore }
+  },
+  /** 还是同一份字，只是宿主重新造了 owner 对象：实例和撤销记录都留着，之后写给新的那个。 */
+  async ownerRecreated() {
+    const { rig, store } = await mount({ initial: 'A', Editor: PlainEditor })
+    rig.editor.commands.insertContent('X')
+    await settle()
+    const first = rig.editor
+    let writes = 0
+    await act(() => rig.setters.setOwner({ ...ownerOf(store, rig), write: (next) => { writes += 1; store.set(next) } }))
+    rig.editor.commands.insertContent('Y')
+    await settle()
+    return read(rig, { rebuilt: rig.editor !== first, changes: writes, stored: store.get() })
+  },
+  /** 换到一半：新的 owner 已经交进来、旧实例还没拆，这时旧实例里来的字写给它自己那一份。 */
+  async lateEditGoesHome() {
+    const { rig, store } = await mount({ initial: 'A', Editor: PlainEditor })
+    const old = rig.editor
+    const other = makeStore('B')
+    rig.onRender = () => { rig.onRender = null; if (!old.isDestroyed) old.commands.insertContent('X') }
+    await act(() => rig.setters.setOwner(ownerOf(other, rig, 'b')))
+    return read(rig, { rebuilt: rig.editor !== old, stored: store.get(), other: other.get() })
+  },
 }
 
 /** 场景里抛的错（修前入口不认 owner 时会抛）也带回 Node，由断言判红，不让整份文件加载不起来。 */
@@ -216,6 +249,8 @@ type ScenarioResult = {
   rebuilt?: boolean
   typed?: string
   afterWrite?: string | null
+  stored?: string
+  other?: string
   error?: string
 }
 
@@ -257,6 +292,7 @@ const BIRTHS = [
   'richTextNonCanonical',
   'promptEditorActivity',
   'promptEditorBehindMemo',
+  'ownerSwapped',
 ]
 
 describe('useNomiTiptapEditor：每个实例出生时文档就是 owner 此刻的值', () => {
@@ -274,12 +310,18 @@ describe('useNomiTiptapEditor：每个实例出生时文档就是 owner 此刻�
       richTextBehindMemo: 'Doc B',
       promptEditorActivity: 'A',
       promptEditorBehindMemo: 'A',
+      ownerSwapped: 'B',
     }
     for (const [name, text] of Object.entries(expected)) {
       const result = await run(name)
       expect({ name, rebuilt: result.rebuilt, text: result.text, error: result.error }).toEqual({ name, rebuilt: true, text, error: undefined })
     }
     expect((await run('activityAfterTyping')).typed).toBe('AX')
+  })
+
+  it('一个实例只属于一份字：同一份字重新交一遍 owner，实例和撤销都留着；换到一半来的字写给它自己', async () => {
+    expect(await run('ownerRecreated')).toMatchObject({ rebuilt: false, canUndo: true, text: 'XYA', changes: 1, stored: 'XYA' })
+    expect(await run('lateEditGoesHome')).toMatchObject({ rebuilt: true, text: 'B', stored: 'XA', other: 'B' })
   })
 
   it('框开着时 owner 被外部改了：框跟上新值', async () => {

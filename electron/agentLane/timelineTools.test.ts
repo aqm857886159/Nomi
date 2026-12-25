@@ -6,6 +6,9 @@ import { timelineRevision } from '../../src/workbench/timeline/kernel/timelineKe
 import { loadTimeline } from '../../src/workbench/timeline/kernel/timelineSavedForm'
 import { useWorkbenchStore } from '../../src/workbench/workbenchStore'
 import type { z } from 'zod'
+import { cleanupTestTemp, makeTempDir } from '../../scripts/_test-temp.mjs'
+import { createHttpFixture } from '../../tests/agent-runtime/httpFixture.mjs'
+import { openLane } from './laneHost.mjs'
 import { toPublishedJsonSchema } from '../shared/agentCapabilities/modelVisibleJsonSchema'
 import { timelineEditPlanModelSchema } from '../shared/agentCapabilities/timelineRead'
 import { TIMELINE_TOOLS, type TimelineToolName } from '../shared/timeline/timelineTools'
@@ -68,6 +71,33 @@ describe('add_clips', () => {
     expect(receipt).toMatchObject({ totalFrames: 360, revision: timelineRevision(timeline()) })
     expect(JSON.stringify(receipt)).not.toContain('not on the timeline')
   })
+
+  it('同一条消息查六镜都未命中，下一次请求收到六条指引，照着把六镜放上时间轴', async ({ onTestFinished }) => {
+    const nodes = [...'abcdef'].map((letter) => shot(letter))
+    useGenerationCanvasStore.setState({ nodes })
+    useWorkbenchStore.setState({ timeline: loadTimeline({ version: 1, fps: 30, tracks: [], textClips: [] }).timeline })
+    const projectDir = makeTempDir('nomi-lookup-batch-')
+    onTestFinished(() => cleanupTestTemp(projectDir))
+    const lookups = nodes.map(({ id }) => ({ id: `lookup-${id}`, name: 'look_at_media', arguments: { assetId: id } }))
+    const http = await createHttpFixture([
+      { type: 'tool', calls: lookups },
+      { type: 'tool', calls: [{ id: 'place', name: 'add_clips', arguments: { clips: nodes.map(({ id }) => ({ sourceId: id, sourceEndFrame: 60 })) } }] },
+      { type: 'text', text: 'done' },
+    ])
+    onTestFinished(http.close)
+    const ports = await openTimelineLane([], { phase4: { tryExecuteRead: async ({ args: { assetId } }: { args: { assetId: string } }) => ({
+      ok: false, code: 'media_not_found', message: `Canvas shot: write ${assetId} as sourceId in add_clips.` }) } })
+    const lane = await openLane({ projectDir, fetch: globalThis.fetch, systemPrompt: 'Edit the timeline.',
+      model: { kind: 'openai-compatible', providerId: 'fixture', modelId: 'fixture', baseURL: http.baseURL, authType: 'api-key', apiKey: 'fixture' },
+      tools: ports.tools.filter((tool) => ['look_at_media', 'add_clips'].includes(tool.name)), toolLifecycle: ports.toolLifecycle })
+    onTestFinished(() => lane.close())
+    await lane.execute({ kind: 'prompt', text: '把六个镜头按顺序剪到时间轴上。' })
+    expect(http.requests).toHaveLength(3)
+    const messages = http.requests[1]!.body.messages as { role: string; tool_call_id?: string; content: string }[]
+    expect(messages.filter((message) => message.role === 'tool')).toMatchObject(lookups.map(({ id, arguments: { assetId } }) => ({
+      tool_call_id: id, content: expect.stringContaining(`write ${assetId} as sourceId in add_clips`) })))
+    expect(timeline().tracks.flatMap((track) => track.clips.map((clip) => clip.sourceNodeId))).toEqual(nodes.map((node) => node.id))
+  }, 60_000)
 
   it('旁白默认从头放，写了起点的只管自己；别的一处不动', async () => {
     const { changed } = await edit('add_clips', { clips: [{ sourceId: 'node-s', sourceEndFrame: 90, startFrame: 390 }, { sourceId: 'node-s', sourceEndFrame: 60 }] })

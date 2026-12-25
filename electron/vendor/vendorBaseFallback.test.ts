@@ -2,8 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import * as sharedDomains from "../shared/vendorDomains";
 import {
   activeVendorBaseOverride,
+  codeDeclaredFallbackOrigins,
   configureVendorBaseFallback,
   fetchVendorWithBaseFallback,
   isConnectPhaseError,
@@ -63,6 +65,33 @@ describe("isConnectPhaseError（换线重发的安全闸）", () => {
 });
 
 describe("探测梯子 + rewrite", () => {
+  it("probes exactly the shared APIMart mirrors in website order after the primary fails", async () => {
+    const { APIMART_PRIMARY_DOMAIN, APIMART_MIRROR_DOMAINS } = sharedDomains;
+    const origins = [APIMART_PRIMARY_DOMAIN, ...APIMART_MIRROR_DOMAINS].map((domain) => `https://api.${domain}`);
+    expect(codeDeclaredFallbackOrigins("apimart")).toEqual(origins);
+    const probes = vi.fn(async (_url: string) => { throw connectFail(); });
+    vi.stubGlobal("fetch", probes);
+    await maybeResolveVendorBase(`${PRIMARY}/v1/models`, connectFail());
+    expect(probes.mock.calls.map(([url]) => url)).toEqual(origins.slice(1).map((base) => `${base}/v1/models`));
+  });
+
+  it("follows a change to the shared domain list without a second API allowlist", async () => {
+    vi.resetModules();
+    vi.doMock("../shared/vendorDomains", () => ({
+      ...sharedDomains,
+      APIMART_PRIMARY_DOMAIN: "primary.test",
+      APIMART_MIRROR_DOMAINS: ["mirror.test"],
+    }));
+    try {
+      // 重新初始化 FAMILIES，验证域名表变化后真实的主进程白名单也会变化。
+      const fallback = await vi.importActual<typeof import("./vendorBaseFallback")>("./vendorBaseFallback");
+      expect(fallback.codeDeclaredFallbackOrigins("apimart")).toEqual(["https://api.primary.test", "https://api.mirror.test"]);
+    } finally {
+      vi.doUnmock("../shared/vendorDomains");
+      vi.resetModules();
+    }
+  });
+
   it("主域连接失败 → 探测跳过刚失败域、采纳首个带 apimart 特征的备用域；rewrite 保 path+query", async () => {
     const calls: string[] = [];
     vi.stubGlobal("fetch", vi.fn(async (url: string | URL) => {

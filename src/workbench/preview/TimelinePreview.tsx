@@ -370,7 +370,7 @@ export default function TimelinePreview({
           'workbench-preview-player__stage',
           'relative max-w-full max-h-full grid place-items-center overflow-hidden',
           'rounded-[var(--nomi-radius-lg)] border border-[var(--workbench-border)]',
-          'shadow-[var(--workbench-shadow-md)]',
+          'shadow-workbench-md',
           'cursor-default touch-none',
           hasMedia && 'cursor-grab active:cursor-grabbing',
         )}

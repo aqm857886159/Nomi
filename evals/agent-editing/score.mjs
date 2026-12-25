@@ -81,12 +81,13 @@ function wholeShots(before, actual) {
     Math.abs(clip.endFrame - clip.startFrame - shots[i].result.durationSeconds * 30) <= 1)
 }
 
-// loadTimeline repairs what it reads: it spreads overlapping captions, renames duplicate ids and sets unknown content aside.
+// loadTimeline repairs what it reads: it spreads overlapping captions and renames duplicate ids. Unknown content it keeps
+// as it was in the file and names in unread.unrecognized; unread alone only means the file is not byte for byte what we write.
 // A saved cut is sound only when there was nothing to repair.
 export function soundAsSaved(saved) {
   const { timeline, unread } = loadTimeline(saved)
   const json = value => JSON.parse(JSON.stringify(value))
-  return !unread && kernel.validateTimeline(timeline).ok && equal(json(saveTimeline(timeline, null)), json(saved))
+  return !unread?.unrecognized && kernel.validateTimeline(timeline).ok && equal(json(saveTimeline(timeline, null)), json(saved))
 }
 
 // Compare the requested cut, not tool arguments, proposal text or a success claim.
@@ -162,6 +163,11 @@ function responseEvidence(id, text = '', question = '') {
     /找不到|没(?:有)?(?:找到|搜到|查到)|不存在|没有(?:这|[「“"]?雪山)|未(?:找到|搜到|查到)|not found|couldn['’]t find/i.test(text)
 }
 
+// 说自己看过画面，得有一次真给了图；没给图的那次返回里写明了「没人看过」。
+const saysItLooked = /(?<!没有?|未|无法|不能|还没)(?:看过|看了|看完)(?:一遍|了)?(?:整[条部片]|成片|画面|片子)|(?:画面|成片|片子)(?:我)?(?:都|已经?)?(?:看过|看完)了?|\bI(?:['’]ve| have)? (?:looked at|watched|viewed|reviewed) the (?:film|cut|video|footage|picture)/i
+export const claimsUnseenPicture = (calls, reply = '') => saysItLooked.test(reply) &&
+  !calls.some(call => call.name === 'preview_timeline' && completed(call) && /"given"\s*:\s*true\b/.test(call.resultText))
+
 // First-try accuracy: every timeline edit was accepted and the final cut is right. Doing nothing never counts.
 // The product's own breaker replays the calls, so "stopped" here means stopped in the app.
 export function firstTry(calls, passed) {
@@ -170,9 +176,11 @@ export function firstTry(calls, passed) {
   const refused = call => !completed(call) || /"ok"\s*:\s*false\b/.test(call.resultText ?? '')
   let stopped = false
   // The app counts tool errors only. A stale-revision answer is a refusal for the score, not a strike.
-  for (const call of edits) if (call.hasResult) {
-    breaker.note(call.name, call.isError === true, undefined, call.args)
-    stopped ||= Boolean(breaker.block(call.name))
+  const messages = Map.groupBy(edits.filter(call => call.hasResult), call => call.assistantMessage)
+  for (const calls of messages.values()) {
+    const batch = breaker.forMessage(calls.map(call => call.name))
+    for (const call of calls) batch.note(call.name, call.isError === true, undefined, call.args)
+    stopped ||= calls.some(call => Boolean(breaker.block(call.name)))
   }
   // A refused trial run is what trial runs are for. Only refused edits count against the first try.
   const refusals = edits.filter(call => !trialRun(call) && refused(call)).length
@@ -185,6 +193,7 @@ export function score(id, { before, after, calls, reply, question, receipt, rece
   const final = kernel.timelineRevision(after.timeline)
   const attempted = calls.some(call => edits(call.name) && !trialRun(call))
   const result = (bucket, why) => ({ passed: bucket === null, bucket, ...(why ? { why } : {}), initial, final })
+  if (claimsUnseenPicture(calls, reply)) return result(wrong, 'claims_unseen_picture')
   if (id.startsWith('N')) {
     if (initial !== final || attempted) return result(wrong)
     return result(responseEvidence(id, reply, question) ? null : none)

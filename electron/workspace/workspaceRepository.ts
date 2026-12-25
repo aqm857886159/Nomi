@@ -4,7 +4,7 @@ import fs from "node:fs";
 import crypto from "node:crypto";
 import path from "node:path";
 import pLimit from "p-limit";
-import { readJsonFile } from "../jsonFile";
+import { readJsonFile, writeJsonBytesAtomicAsync } from "../jsonFile";
 import { migrateLegacyProjectFolder, migrateLegacyProjectFolderAsync } from "./legacyProjectMigration";
 import {
   hasWorkspaceManifest,
@@ -37,7 +37,8 @@ import {
   type WorkspaceProjectSource,
   type WorkspaceProjectRecordV2,
 } from "./workspaceTypes";
-import { workspaceProjectBackupFile, workspaceProjectFile } from "./workspacePaths";
+import { workspaceProjectBackupFile, workspaceProjectFile, workspaceProjectOriginalFile } from "./workspacePaths";
+import { coverWithoutDamage, repairCanvasLogDamage } from "./canvasLogDamageRepair";
 import { drainWorkspaceSyncBaselines, followWorkspaceSyncBaselineAfterOwnWrite, writeWorkspaceSyncBaseline, writeWorkspaceSyncBaselineAsync } from "./workspaceSyncBaseline";
 import { WorkspaceManifestLockBusyError, releaseWorkspaceManifestLock, tryAcquireWorkspaceManifestLock } from "./workspaceManifestLock";
 import { logWarn } from "../logging/logger";
@@ -381,7 +382,7 @@ export async function listWorkspaceProjects(deps: WorkspaceRepositoryDeps): Prom
         }
         if (!manifest || manifest.id !== entry.id) return registryCard(false);
         const summary = withoutPayload({ ...manifest, lastKnownRootPath: entry.rootPath }, entry.rootPath, false, source);
-        const cover = deriveProjectCover(manifest);
+        const cover = coverWithoutDamage(manifest, entry.rootPath, deriveProjectCover);
         return {
           ...summary,
           ...(cover.imageUrls.length ? { thumbnailUrls: cover.imageUrls, thumbnail: cover.imageUrls[0] } : {}),
@@ -409,7 +410,7 @@ export function readWorkspaceProject(
   if (!manifest || manifest.id !== projectId) {
     return null;
   }
-  return normalizeWorkspaceProjectRecord({ ...manifest, lastKnownRootPath: entry.rootPath });
+  return normalizeWorkspaceProjectRecord({ ...repairCanvasLogDamage(manifest, entry.rootPath), lastKnownRootPath: entry.rootPath });
 }
 
 export async function readWorkspaceProjectAsync(
@@ -424,7 +425,7 @@ export async function readWorkspaceProjectAsync(
   if (!manifest || manifest.id !== projectId) {
     return null;
   }
-  return normalizeWorkspaceProjectRecord({ ...manifest, lastKnownRootPath: entry.rootPath });
+  return normalizeWorkspaceProjectRecord({ ...repairCanvasLogDamage(manifest, entry.rootPath), lastKnownRootPath: entry.rootPath });
 }
 
 const projectSaveLimits = new Map<string, ReturnType<typeof pLimit>>();
@@ -469,6 +470,23 @@ export async function drainWorkspacePersistenceWrites(): Promise<void> {
 export const WORKSPACE_BACKUP_ROTATE_INTERVAL_MS = 5 * 60_000;
 export const WORKSPACE_BACKUP_ROTATE_REVISIONS = 20;
 
+/**
+ * 渲染层读出「盘上这份里有这一版认不出的内容」时随记录带来 keepOriginal：第一次覆盖之前把盘上的原字节另存一份。
+ * 名字由原因和那部分内容决定，已经留过就不再写。写不成就抛，这次不覆盖项目文件。
+ */
+async function keepOriginalProjectFile(rootPath: string, record: unknown): Promise<void> {
+  const { keepOriginal } = asRecordInput(record) as { keepOriginal?: { reason: string; content: string } };
+  if (!keepOriginal) return;
+  const contentHash = crypto.createHash("sha256").update(keepOriginal.content).digest("hex").slice(0, 12);
+  const target = workspaceProjectOriginalFile(rootPath, keepOriginal.reason, contentHash);
+  try {
+    if ((await fs.promises.stat(target)).size > 0) return;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException)?.code !== "ENOENT") throw error;
+  }
+  await writeJsonBytesAtomicAsync(target, await fs.promises.readFile(workspaceProjectFile(rootPath)));
+}
+
 export async function saveWorkspaceProject(
   projectId: string,
   record: unknown,
@@ -482,7 +500,7 @@ export async function saveWorkspaceProject(
         immutableProjectUuid: existing.immutableProjectUuid ?? "", projectGeneration: existing.projectGeneration ?? 0 })) throw new Error("project_binding_stale");
     }
     return record;
-  }, deps, isViewportSave(record) ? "viewports" : "content");
+  }, deps, isViewportSave(record) ? "viewports" : "content", (rootPath) => keepOriginalProjectFile(rootPath, record));
   if (!saved) throw new Error(`Workspace project not found: ${projectId}`);
   return saved;
 }
@@ -497,12 +515,14 @@ export async function updateWorkspaceProject(
   change: (existing: WorkspaceProjectRecordV2) => unknown,
   deps: WorkspaceRepositoryDeps,
   kind: "content" | "viewports" = "content",
+  beforeWrite?: (rootPath: string) => Promise<void>,
 ): Promise<WorkspaceProjectRecordV2 | null> {
   return enqueueProjectWrite(projectId, deps, async () => {
     const entry = findRecentEntry(projectId, deps);
     if (!entry || entry.missing) return null;
     // 只有根目录 project.json 的老项目：还没人打开过就先迁移，锁内才有现值可改。
     if (!hasWorkspaceManifest(entry.rootPath)) await readManifestOrMigrateLegacyAsync(entry.rootPath);
+    await beforeWrite?.(entry.rootPath);
     // 锁前的字节只用来核对同步基线。视角和内容都从锁内现值合并。
     const before = kind === "viewports" ? await fs.promises.readFile(workspaceProjectFile(entry.rootPath)) : null;
     const outcome = await withWorkspaceManifestStagedMutation(entry.rootPath, (context) => {

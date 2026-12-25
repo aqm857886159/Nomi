@@ -53,7 +53,7 @@
   "cases": [
     {
       "id": "U23",
-      "userSays": "看一下时间轴第 0 帧，字幕有没有挡住人物？",
+      "userSays": "剪完了你先看一遍，有没有黑屏，字幕有没有出画？",
       "firstTool": "preview_timeline",
       "proof": [
         "trajectory",

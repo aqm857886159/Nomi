@@ -193,11 +193,12 @@ try {
   if (overlayWin) {
     await overlayWin.waitForLoadState('domcontentloaded').catch(() => {})
     await overlayWin.waitForTimeout(900)
-    check('托盘无「提示词库」tab', (await overlayWin.getByText('提示词库', { exact: true }).count()) === 0)
-    check('托盘无「上传」按钮', (await overlayWin.locator('button[aria-label*="上传"]').count()) === 0)
-    check('托盘无文件夹瓦片', (await overlayWin.getByText('主角参考', { exact: false }).count()) === 0)
     check('托盘标注「捕捞收件箱」', await overlayWin.getByText('捕捞收件箱', { exact: false }).first().waitFor({ state: 'visible' }).then(() => true, () => false))
     check('托盘可见捕捞素材', await overlayWin.getByText('捕捞样例一', { exact: false }).first().waitFor({ state: 'visible' }).then(() => true, () => false))
+    const inboxProof = await proveProbe(overlayWin.getByText('捕捞样例一', { exact: false }), '独立托盘已渲染捕捞样例')
+    await expectAbsent(overlayWin.getByText('提示词库', { exact: true }), { provenBy: inboxProof, message: '托盘无「提示词库」tab' })
+    await expectAbsent(overlayWin.locator('button[aria-label*="上传"]'), { provenBy: inboxProof, message: '托盘无「上传」按钮' })
+    await expectAbsent(overlayWin.getByText('主角参考', { exact: false }), { provenBy: inboxProof, message: '托盘无文件夹瓦片' })
     await snap(overlayWin, '07-tray-capture-inbox')
   }
   await snap(win, '08-studio-with-browser')

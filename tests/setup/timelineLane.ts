@@ -41,8 +41,8 @@ export const texts = () => timeline().textClips.map(({ text, startFrame, endFram
 // 调用编号在整个项目里各不相同，和真模型给的一样。
 let calls = 0
 
-/** 打开一条对话。`beside` 是和时间轴工具并排的别的工具（画布、文稿）。 */
-export async function openTimelineLane(beside: readonly LaneToolDescriptor[] = []) {
+/** 打开一条对话。`beside` 是和时间轴工具并排的别的工具（画布、文稿），`extra` 是别的读口（看素材）。 */
+export async function openTimelineLane(beside: readonly LaneToolDescriptor[] = [], extra: object = {}) {
   const owners = createSurfaceOwnerAuthority()
   const owner = owners.capture({ contents: {}, frame: {}, webContentsId: 1, processId: 2, frameRoutingId: 3, origin: 'file://', isLive: () => true })
   let sequence = 0
@@ -61,7 +61,7 @@ export async function openTimelineLane(beside: readonly LaneToolDescriptor[] = [
   const shared = { registry, session: registry.openProjectSession(owner, binding), requestId: 'request', executor }
   const timelineRead = createPiTimelineReadTransportAdapter(shared)
   const memory = createLaneEditMemory()
-  const ports = createLaneExtendedDesktopPorts({ binding, memory, timelineRead, timelineWrite: createPiTimelineWriteTransportAdapter(shared),
+  const ports = createLaneExtendedDesktopPorts({ ...extra, binding, memory, timelineRead, timelineWrite: createPiTimelineWriteTransportAdapter(shared),
     generation: () => undefined, receipts: { read: () => null } } as unknown as LaneExtendedDesktopPortsInput)
   const tools = [...createTimelineLaneTools({ read: async ({ operation, ...args }, { toolCallId, signal }) => {
     const decision = await timelineRead.tryExecute({ toolCallId, toolName: operation, args }, signal)

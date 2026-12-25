@@ -67,7 +67,7 @@ beforeAll(async () => {
 /** 组件测试用的固定 owner：值写死、编辑不写回。设计实验室那份（src/devlab/designLab/fixedEditorOwner.ts）只给实验室用，
  *  src/ 里实验室以外的文件（含测试）引它会被 check:design-lab 拦，所以测试就地写一份。 */
 function fixedEditorOwner<V>(value: V): NomiEditorOwner<V> {
-  return { subscribe: () => () => undefined, getSnapshot: () => value, write: () => undefined }
+  return { id: 'fixed', subscribe: () => () => undefined, getSnapshot: () => value, write: () => undefined }
 }
 
 describe('① 用户气泡', () => {

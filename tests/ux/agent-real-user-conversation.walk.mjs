@@ -497,6 +497,8 @@ try {
   const queue = canvas.locator(QUEUE)
   await expect(canvas.locator(QUEUE_ROW), '只有尚未消费的两句列入队列').toHaveCount(2)
   await expect(canvas, '取消后重发的语义必须明说').toContainText('排队的指令可以取消后重发')
+  const queuedRows = canvas.locator(`${QUEUE_ROW}:not([data-status="draft"])`)
+  const queuedProof = await proveProbe(queuedRows, '取消前队列中有未消费的指令')
   for (const marker of ['K_QB：', 'K_QC：']) {
     // 行尾那颗钮的字是「取消这条指令」（b65296add，2026-09-09；此前叫「删」）。
     await clickOrFail(canvas.locator(QUEUE_ROW).filter({ hasText: marker }).getByRole('button', { name: '取消这条指令', exact: true }), `取消 ${marker}`)
@@ -508,9 +510,10 @@ try {
   const draftRow = canvas.locator(`${QUEUE_ROW}[data-status="draft"]`)
   await expect(draftRow, '第二条被取消的指令成了一行未发送草稿，没有丢').toHaveCount(1)
   await expect(draftRow).toContainText('K_QC：')
-  await expect(canvas.locator(`${QUEUE_ROW}:not([data-status="draft"])`), '真正排着队的一条都不剩').toHaveCount(0)
+  await expectAbsent(queuedRows, { provenBy: queuedProof, message: '真正排着队的一条都不剩' })
+  const draftProof = await proveProbe(draftRow, '丢弃前队列中还有 K_QC 草稿')
   await clickOrFail(draftRow.getByRole('button', { name: '丢弃这条草稿', exact: true }), '丢弃 K_QC 那行草稿')
-  await expect(canvas.locator(QUEUE_ROW)).toHaveCount(0)
+  await expectAbsent(canvas.locator(QUEUE_ROW), { provenBy: draftProof, message: '丢弃草稿后队列清空' })
   // 输入框里还是被取消的 K_QB：用户改主意先插一句更急的，直接把它换掉。
   await enqueue(INSERT_D)
   await enqueue(QUEUE_B)

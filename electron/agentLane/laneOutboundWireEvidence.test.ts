@@ -151,7 +151,7 @@ it('accounts for both profiles, native factories, shared verb identities and the
     'read_script', 'read_timeline', 'read_transcript', 'write_script'])
   expect(new Set(inputs.map(([name]) => name))).toEqual(new Set(published.keys()))
   expect(inputs.filter(row => row[3] === 'normal').map(row => row[0])).toEqual(Object.keys(optional))
-  expect(new Set(inputs.map(([name, id]) => name + '/' + id)).size).toBe(106)
+  expect(new Set(inputs.map(([name, id]) => name + '/' + id)).size).toBe(108)
   for (const name of published.keys()) {
     const samples = inputs.filter(row => row[0] === name)
     expect(new Set(samples.map(row => row[4] === 'ok')), name).toEqual(new Set([true, false]))
@@ -231,7 +231,7 @@ function checkSchemas(rows: WireTool[], protocol: number, enabled: boolean) {
     expect(wireAccepts(rows.find(t => t.name === 'move_clips')!, { moves: [{ clipId: value, startFrame: 0 }] })).toBe(false)
     expect(wireAccepts(rows.find(t => t.name === 'update_texts')!, { items: [{ clipId: 'c', text: value }] })).toBe(false)
   }
-  expect(identical).toBe(protocol === 3 ? (enabled ? 20 : 24) : (enabled ? 26 : 34))
+  expect(identical).toBe(protocol === 3 ? (enabled ? 19 : 23) : (enabled ? 26 : 34))
 }
 
 function wireAccepts(tool: WireTool, args: JsonObject): boolean {
@@ -289,9 +289,9 @@ function checkCorpus(rows: WireTool[], enabled: boolean) {
   // Optional scope:null is dropped on normal schemas. In strict mode pi can coerce "" to
   // the null branch of outputName or changeId, but the actual pattern must still reject that string.
   expect(coercions).toEqual(enabled ? ['undo/blank', 'export_video/blank'] : ['read_script/null'])
-  expect([inputs.length, rawGap, preparedGap, reverse]).toEqual(enabled ? [106, 28, 31, 9] : [106, 27, 30, 2])
+  expect([inputs.length, rawGap, preparedGap, reverse]).toEqual(enabled ? [108, 30, 33, 9] : [108, 29, 32, 2])
   expect(gaps).toEqual({
-    ...(enabled ? { read_script: 1 } : {}), read_timeline: 2, arrange_canvas: 3, stage_shot: 5, look_at_media: 4,
+    ...(enabled ? { read_script: 1 } : {}), read_timeline: 2, preview_timeline: 2, arrange_canvas: 3, stage_shot: 5, look_at_media: 4,
     read_transcript: 1, draft_shots: 10, move_clips: 1, set_clip_properties: 1, swap_clip_media: 1, update_texts: 1, delete_from_canvas: 1,
   })
 }
@@ -336,7 +336,7 @@ it('distinguishes wire acceptance from validation after local coercion and nativ
     expect(accepted, name + '/' + id).toBe(prepared === 'ok' || (name === 'read_script' && id === 'null'))
     if (!accepted) gap++
   }
-  expect(gap).toBe(30)
+  expect(gap).toBe(32)
 })
 
 it('keeps the native lookup error for a blank model even when the wire rejects it', async () => {
@@ -408,8 +408,10 @@ const inputs: Sample[] = [
   ['ask_user', 'ask', {"questions":[{"question":"x"}]}, 'normal', 'ok', '问题非空'],
   ['ask_user', 'option', {"questions":[{"question":"x","options":[{"label":" "}]}]}, 'neither', 'too_small:questions.0.options.0.label', '选项去空白后为空'],
   ['ask_user', 'empty', {"questions":[]}, 'neither', 'too_small:questions', '至少一个问题'],
-  ['preview_timeline', 'first', {"frame":0}, 'both', 'ok', '首帧'],
-  ['preview_timeline', 'negative', {"frame":-1}, 'neither', 'too_small:frame', '帧号非负'],
+  ['preview_timeline', 'range', {"startFrame":0,"endFrame":1}, 'both', 'ok', '有效区间'],
+  ['preview_timeline', 'negative', {"startFrame":-1,"endFrame":1}, 'neither', 'too_small:startFrame', '帧号非负'],
+  ['preview_timeline', 'half', {"startFrame":1}, 'both', 'custom:endFrame', '缺右端'],
+  ['preview_timeline', 'reverse', {"startFrame":2,"endFrame":1}, 'both', 'custom:endFrame', '范围倒置'],
   ['look_at_media', 'search', {"query":"x"}, 'both', 'ok', '搜索'],
   ['look_at_media', 'frames', {"assetId":"a","startFrame":0,"endFrame":1}, 'both', 'ok', '有效素材区间'],
   ['look_at_media', 'wave', {"assetId":"a","waveform":{"startSeconds":0,"endSeconds":1}}, 'both', 'ok', '有效波形区间'],

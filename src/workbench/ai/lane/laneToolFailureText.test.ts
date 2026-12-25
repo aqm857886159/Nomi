@@ -3,7 +3,11 @@ import { enAgentToolFailure, zhAgentToolFailure } from '../../../i18n/locales/ag
 import { laneToolFailureOf, type LaneToolPublicFailure } from '../../../../electron/shared/agentLane/laneToolFailureEnvelope'
 import { generationProblemFrom, type GenerationProblem } from '../../../../electron/shared/generationProblem'
 import { GENERATION_PROBLEM_CODE_LIST } from '../../../../electron/shared/observability/errorTaxonomy'
-import { laneToolFailureDetail, laneToolFailureSummary } from './laneToolFailureText'
+import { AGENT_TOOL_FAILURE_CODES, AGENT_TOOL_FAILURE_TEXT_KEY, laneToolFailureDetail, laneToolFailureSummary } from './laneToolFailureText'
+
+it('每个登记的工具失败码都有对应文案键，且没有多余的键', () => {
+  expect(AGENT_TOOL_FAILURE_CODES).toEqual(new Set(Object.keys(AGENT_TOOL_FAILURE_TEXT_KEY)))
+})
 
 // 用真词典插值（不是 key 回显）：钉住的是创作者真正读到的那句话由哪几块拼成，zh / en 两轨。
 // 期望值也按键从词典取（`check:test-copy-literals`：测试里不抄文案）。
@@ -74,6 +78,14 @@ describe.each(tracks)('面板说「哪个字段 · 该填什么」，不说「�
     expect(laneToolFailureSummary(t, { code: 'generation_input_invalid', issues: [{ path: 'aspectRatio', kind: 'not_allowed', allowed: ['16:9', '9:16'] }] }))
       .toBe(k('argumentsWithField', { issue: k('issueNotAllowed', { field: 'aspectRatio', values: values(['16:9', '9:16']) }) }))
     expect(laneToolFailureSummary(t, { code: 'generation_input_invalid' })).toBe(k('generation_input_invalid'))
+  })
+
+  it('界面写好了整句（哪一段、为什么、怎么办）：那一行和展开体都原样用它；没有整句才说码的那句', () => {
+    const sentence = '「雨夜」的视频链接已失效，这次没有开始。'
+    const refused = laneToolFailureOf({ failure: { code: 'export_not_started', creatorSentence: sentence } })!
+    expect([laneToolFailureSummary(t, refused), laneToolFailureDetail(t, refused)]).toEqual([sentence, sentence])
+    const bare = laneToolFailureOf({ failure: { code: 'export_not_started', creatorSentence: 'cannot_export' } })!
+    expect([laneToolFailureSummary(t, bare), laneToolFailureDetail(t, bare)]).toEqual([k('export_not_started'), k('export_not_started')])
   })
 
   it('熔断拦下有自己的那句', () => {

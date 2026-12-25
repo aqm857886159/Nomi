@@ -24,7 +24,6 @@ export const OWNER_SYMBOLS = [
   'deriveModelAvailability',
   'createCatalogAvailability',
   'catalogModelAvailability',
-  'catalogModelIsUsable',
   'keepUsableModelRows',
   'availability',
 ]

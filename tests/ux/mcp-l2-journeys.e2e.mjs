@@ -81,7 +81,7 @@ try {
       // In packaged mode app.isPackaged===true guards the fixture; opt back in
       // with the three-flag escape hatch (NOMI_E2E + NOMI_E2E_PRODUCTION_FIXTURE
       // + NOMI_E2E_PACKAGED_FIXTURE) so the export driver uses the fixture path
-      // instead of assertDraftFilmReady against the renderer timeline state.
+      // instead of reading the open project's timeline.
       ...(mcpRuntime ? { NOMI_E2E_PACKAGED_FIXTURE: '1' } : {}),
       NOMI_E2E_FIXTURE_BASE_URL: provider.origin,
       NOMI_E2E_FIXTURE_API_KEY: 'mcp-l2-loopback-key',

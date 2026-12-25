@@ -4,7 +4,7 @@
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { prepareIsolation, launchIsolatedApp, dismissSplashIfPresent } from '../../evals/lib/isoApp.mjs'
-import { screenshotSettled } from './_assert.mjs'
+import { screenshotSettled, expectAbsent, proveProbe } from './_assert.mjs'
 import { openSettings, closeSettings, readAppLanguage, setAppLanguage } from './_shell.mjs'
 import { walkEvidenceDir } from './_walkEvidence.mjs'
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
@@ -41,15 +41,17 @@ try {
   await screenshotSettled(win, { path: path.join(shotsDir, '01-library-zh.png') })
 
   // 设置 → 通用 → 选 English
+  const zhCta = win.getByText('新建空白项目', { exact: false })
+  const zhProof = await proveProbe(zhCta, '切换前起始页显示中文新建入口')
   await setAppLanguage(win, 'en', '起始页切英文')
   await win.waitForTimeout(1000)
 
   // 起始页整页翻英文（无需先建项目进工作台）
   const langEn = await readAppLanguage(win)
   const enCtaVisible = await win.getByText('New blank project', { exact: false }).first().waitFor({ state: 'visible' }).then(() => true, () => false)
-  const zhCta = await win.getByText('新建空白项目', { exact: false }).count()
   check('切换后语言分段落在 English', langEn === 'en', `当前=${langEn}`)
-  check('起始页翻英文（New blank project 在、中文入口不在）', enCtaVisible && zhCta === 0, `en=${enCtaVisible ? 1 : 0} zh=${zhCta}`)
+  check('起始页翻英文（New blank project 在）', enCtaVisible)
+  await expectAbsent(zhCta, { provenBy: zhProof, message: '切英文后中文新建入口消失' })
   await screenshotSettled(win, { path: path.join(shotsDir, '02-library-en.png') })
 } finally {
   await app.close().catch(() => {})

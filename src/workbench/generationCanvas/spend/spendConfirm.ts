@@ -421,7 +421,7 @@ export function describeGenerationCost(runs: number, kind: GenerationCostKind = 
  * await，任务卡就此停在「等待确认」）。所以这里逐个 `resolve(false)`：
  * 离开项目 = 没有人会去答这张卡了，那就是「不确认」。
  */
-export const spendConfirmStoreLifetime = declareStoreLifetime({
+declareStoreLifetime({
   store: 'useSpendConfirmStore',
   fields: { pending: 'project', queue: 'project' },
   releaseProject: () => {

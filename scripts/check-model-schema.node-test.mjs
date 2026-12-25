@@ -314,7 +314,7 @@ test('显式单面别名不误报，未声明的缺失和广播漂移仍被拦�
   const published = MCP_TOOL_RESOLVER.resolve('nomi_read').inputSchema
   assert.equal(facing.mcpProjectionDrift(TIMELINE_READ_CAPABILITY, tool.specs, published), undefined)
   const changed = structuredClone(published)
-  changed.properties.frame.minimum = -1
+  changed.properties.startFrame.minimum = -1
   assert.match(facing.mcpProjectionDrift(TIMELINE_READ_CAPABILITY, tool.specs, changed), /共享描述符重算的结果不同/)
   assert.ok(internal.some(spec => spec.name === 'read_timeline' && (spec.profiles ?? ['internal', 'mcp']).includes('internal')))
   assert.deepEqual(facing.declaredProfileDrift(internal, tool), [])

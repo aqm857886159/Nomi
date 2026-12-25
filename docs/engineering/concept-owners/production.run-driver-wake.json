@@ -14,11 +14,27 @@
     {
       "path": "electron/productionRun/productionRunService.ts",
       "symbol": "wakeRunDriver"
+    },
+    {
+      "path": "electron/productionRun/productionRunService.ts",
+      "symbol": "driveScriptPlanning"
+    },
+    {
+      "path": "electron/productionRun/productionRunDriverOps.ts",
+      "symbol": "proposeScript"
+    },
+    {
+      "path": "electron/productionRun/productionRunDriverOps.ts",
+      "symbol": "driveGeneration"
+    },
+    {
+      "path": "electron/productionRun/productionRunDriverOps.ts",
+      "symbol": "driveAssembly"
     }
   ],
   "forbidden_derivations": [],
   "parity_test": "electron/capabilityCore/appIntegrationRunObservation.test.ts",
   "allowed_consumers": [],
   "since": "2026-09-29",
-  "notes": "2026-09-29：任务卡 / MCP / 画布的「继续」都经 run.control resume；以前服务只踢 driveGeneration，多镜批次状态回到 running 却一镜都不派（派发归批次调度器）。「谁来驱动」只在 wakeRunDriver 判：多镜批次踢批次调度器（批次收齐后它自己交给 driveGeneration 收尾），其余归 driveGeneration。一趟驱动还在跑时来的踢由 appIntegrationRunObservation 记一笔、收尾时补踢（与 driveGeneration 的 generationRerunRequested 同一个做法），不丢唤醒。"
+  "notes": "任务卡、MCP 和画布的「继续」都经 run.control resume 进入 wakeRunDriver。手动继续、重开项目和方向获批共用 driveScriptPlanning，方向阶段交给 proposeScript 拟首稿。其他阶段的手动继续仍由批次调度器派发多镜批次，其余交给 driveGeneration。批次收齐后也由 driveGeneration 收尾，只有已采纳的镜头非空才交给 driveAssembly。驱动期间收到的唤醒由 appIntegrationRunObservation 或 generationRerunRequested 记录，收尾时补发。"
 }
