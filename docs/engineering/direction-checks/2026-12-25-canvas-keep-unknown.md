@@ -1,7 +1,7 @@
 # 方向检查：旧版打开含新版节点/连线/分组的画布后保存会静默丢内容（类根因复盘，RW）
 
 - 日期：2026-12-25
-- 触发：`nomi-collab#153`（旧版打开含未知节点/连线的画布并保存会丢失内容）。`node scripts/fix-churn.mjs` 提示 `projectNormalize.ts`、`projectRepository.ts`、`workbenchProjectContent.ts`、`timelineSavedForm.ts`、`workspaceRepository.ts`、`repository.ts` 及自写登记 `timeline-edit-operations` 为反复修热点。
+- 触发：`#153`（旧版打开含未知节点/连线的画布并保存会丢失内容）。`node scripts/fix-churn.mjs` 提示 `projectNormalize.ts`、`projectRepository.ts`、`workbenchProjectContent.ts`、`timelineSavedForm.ts`、`workspaceRepository.ts`、`repository.ts` 及自写登记 `timeline-edit-operations` 为反复修热点。
 - 相关前作：`docs/engineering/direction-checks/2026-12-23-timeline-content-on-the-item.md`、`docs/plan/2026-12-23-timeline-keep-unknown.md`。
 
 ### 0. 一句话根因

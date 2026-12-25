@@ -163,6 +163,55 @@ describe('canvasSavedForm — 保留新版画布未知内容', () => {
     expect(emptied.groups).toEqual([expect.objectContaining({ id: 'g-mixed', nodeIds: ['u1'] })])
   })
 
+  it('混合组改名、改框大小不改变 unrecognized 哈希；未知 mode 入参和整组不可解析的组都能原样留着', () => {
+    const unknownOnlyBad = { id: 'g-unparseable', name: 'Bad', categoryId: 'shots', nodeIds: ['n1'], createdAt: 'not-a-number', updatedAt: 1 }
+    const file = {
+      nodes: [knownImage('n1'), unknownNode('u1')],
+      edges: [],
+      groups: [
+        {
+          id: 'g-mixed',
+          name: 'Mixed',
+          categoryId: 'shots',
+          nodeIds: ['n1', 'u1'],
+          frameBounds: { x: 0, y: 0, w: 600, h: 300 },
+          inputLinks: [{ sourceNodeId: 'n1', mode: 'reference' }, { sourceNodeId: 'u1', mode: 'motion_guide' }],
+          outputLinks: [{ targetNodeId: 'u1' }],
+          createdAt: 1,
+          updatedAt: 1,
+        },
+        unknownOnlyBad,
+      ],
+    }
+
+    const first = loadCanvas(file)
+    expect(first.snapshot.groups.map((g) => g.id)).toEqual(['g-mixed'])
+    expect(first.snapshot.groups[0].inputLinks).toEqual([{ sourceNodeId: 'n1', mode: 'reference' }])
+
+    const saved = saveCanvas({
+      ...first.snapshot,
+      groups: first.snapshot.groups.map((g) => ({
+        ...g,
+        name: 'Renamed Mixed',
+        frameBounds: { x: 20, y: 30, w: 700, h: 350 },
+        updatedAt: 999,
+      })),
+    }, first.unread) as { groups: Array<Record<string, unknown>> }
+
+    const reopened = loadCanvas(saved)
+    expect(reopened.unread?.unrecognized).toBe(first.unread?.unrecognized)
+    expect(saved.groups[0]).toMatchObject({
+      id: 'g-mixed',
+      name: 'Renamed Mixed',
+      frameBounds: { x: 20, y: 30, w: 700, h: 350 },
+      updatedAt: 999,
+      nodeIds: ['n1', 'u1'],
+      inputLinks: [{ sourceNodeId: 'n1', mode: 'reference' }, { sourceNodeId: 'u1', mode: 'motion_guide' }],
+      outputLinks: [{ targetNodeId: 'u1' }],
+    })
+    expect(saved.groups[1]).toEqual(unknownOnlyBad)
+  })
+
   it('认不出的内容字符串与顺序无关、改已知节点不变，改未知内容才变', () => {
     const a = {
       nodes: [knownImage('n1'), unknownNode('u1'), unknownNode('u2')],

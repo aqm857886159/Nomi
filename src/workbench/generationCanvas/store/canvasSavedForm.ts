@@ -123,8 +123,29 @@ function readKnownEdge(input: unknown): GenerationCanvasEdge | null {
   return { ...(knownFields as GenerationCanvasEdge), id, source, target }
 }
 
+function isUnknownInputLink(entry: unknown, unknownNodeIds: ReadonlySet<string>): boolean {
+  const link = asSavedRecord(entry)
+  return Boolean(link && ((typeof link.sourceNodeId === 'string' && unknownNodeIds.has(link.sourceNodeId)) || isUnknownEdgeMode(link.mode)))
+}
+
+function isUnknownOutputLink(entry: unknown, unknownNodeIds: ReadonlySet<string>): boolean {
+  const link = asSavedRecord(entry)
+  return Boolean(link && typeof link.targetNodeId === 'string' && unknownNodeIds.has(link.targetNodeId))
+}
+
+/** 从入参里摘掉当前版本不认识的 mode，避免整组因为一条未来入参过不了 zod 而从画布消失。 */
+function sanitizeGroupForKnownSchema(input: unknown): unknown {
+  const raw = asSavedRecord(input)
+  if (!raw || !Array.isArray(raw.inputLinks)) return input
+  const filtered = raw.inputLinks.filter((entry) => {
+    const link = asSavedRecord(entry)
+    return !(link && isUnknownEdgeMode(link.mode))
+  })
+  return filtered.length === raw.inputLinks.length ? input : { ...raw, inputLinks: filtered }
+}
+
 function readKnownGroup(input: unknown, knownNodeIds?: ReadonlySet<string>): NodeGroup | null {
-  const parsed = nodeGroupSchema.safeParse(input)
+  const parsed = nodeGroupSchema.safeParse(sanitizeGroupForKnownSchema(input))
   if (!parsed.success) return null
   const { colorToken, ...groupFields } = parsed.data
   const token = normalizeGroupColorToken(colorToken)
@@ -138,17 +159,20 @@ function readKnownGroup(input: unknown, knownNodeIds?: ReadonlySet<string>): Nod
   }
 }
 
+/** 只抽出组里真正认不出的引用子集（不含 name/frameBounds 等可变已知字段），保证改组不漂移 unrecognized 哈希。 */
+function unknownGroupRefSubset(raw: SavedRecord, unknownNodeIds: ReadonlySet<string>): SavedRecord {
+  const subset: SavedRecord = {}
+  const nodeIds = asSavedArray(raw.nodeIds).filter((id) => typeof id === 'string' && unknownNodeIds.has(id))
+  if (nodeIds.length) subset.nodeIds = nodeIds
+  const inputLinks = asSavedArray(raw.inputLinks).filter((entry) => isUnknownInputLink(entry, unknownNodeIds))
+  if (inputLinks.length) subset.inputLinks = inputLinks
+  const outputLinks = asSavedArray(raw.outputLinks).filter((entry) => isUnknownOutputLink(entry, unknownNodeIds))
+  if (outputLinks.length) subset.outputLinks = outputLinks
+  return subset
+}
+
 function groupReferencesUnknown(raw: SavedRecord, unknownNodeIds: ReadonlySet<string>): boolean {
-  if (asSavedArray(raw.nodeIds).some((id) => typeof id === 'string' && unknownNodeIds.has(id))) return true
-  if (asSavedArray(raw.inputLinks).some((entry) => {
-    const link = asSavedRecord(entry)
-    return Boolean(link && ((typeof link.sourceNodeId === 'string' && unknownNodeIds.has(link.sourceNodeId)) || isUnknownEdgeMode(link.mode)))
-  })) return true
-  if (asSavedArray(raw.outputLinks).some((entry) => {
-    const link = asSavedRecord(entry)
-    return Boolean(link && typeof link.targetNodeId === 'string' && unknownNodeIds.has(link.targetNodeId))
-  })) return true
-  return false
+  return Object.keys(unknownGroupRefSubset(raw, unknownNodeIds)).length > 0
 }
 
 /** 组里只要有指向未知节点的成员或入/出参引用，改组时就原样保住，不让它们随 known 列表一起被滤掉。 */
@@ -162,53 +186,31 @@ function preserveGroupUnknownRefs(raw: SavedRecord, merged: SavedRecord, unknown
     const added = merged.nodeIds.filter((id): id is string => typeof id === 'string' && !seen.has(id))
     result = { ...result, nodeIds: [...kept, ...added] }
   }
-  const rawInputLinks = asSavedArray(raw.inputLinks)
-  const keptInputLinks = rawInputLinks.filter((entry) => {
-    const link = asSavedRecord(entry)
-    return Boolean(link && ((typeof link.sourceNodeId === 'string' && unknownNodeIds.has(link.sourceNodeId)) || isUnknownEdgeMode(link.mode)))
-  })
-  if (keptInputLinks.length) {
+  const subset = unknownGroupRefSubset(raw, unknownNodeIds)
+  if (Array.isArray(subset.inputLinks) && subset.inputLinks.length) {
     const existing = Array.isArray(result.inputLinks) ? result.inputLinks : []
     const existingKeys = new Set(existing.map((entry) => JSON.stringify(entry)))
-    const missing = keptInputLinks.filter((entry) => !existingKeys.has(JSON.stringify(entry)))
+    const missing = subset.inputLinks.filter((entry) => !existingKeys.has(JSON.stringify(entry)))
     if (missing.length) result = { ...result, inputLinks: [...existing, ...missing] }
   }
-  const rawOutputLinks = asSavedArray(raw.outputLinks)
-  const keptOutputLinks = rawOutputLinks.filter((entry) => {
-    const link = asSavedRecord(entry)
-    return Boolean(link && typeof link.targetNodeId === 'string' && unknownNodeIds.has(link.targetNodeId))
-  })
-  if (keptOutputLinks.length) {
+  if (Array.isArray(subset.outputLinks) && subset.outputLinks.length) {
     const existing = Array.isArray(result.outputLinks) ? result.outputLinks : []
     const existingKeys = new Set(existing.map((entry) => JSON.stringify(entry)))
-    const missing = keptOutputLinks.filter((entry) => !existingKeys.has(JSON.stringify(entry)))
+    const missing = subset.outputLinks.filter((entry) => !existingKeys.has(JSON.stringify(entry)))
     if (missing.length) result = { ...result, outputLinks: [...existing, ...missing] }
   }
   return result
 }
 
 function unknownGroupRefsAsRecord(raw: SavedRecord, unknownNodeIds: ReadonlySet<string>): SavedRecord {
-  const next: SavedRecord = {
-    ...raw,
-    nodeIds: asSavedArray(raw.nodeIds).filter((id) => typeof id === 'string' && unknownNodeIds.has(id)),
+  const subset = unknownGroupRefSubset(raw, unknownNodeIds)
+  const { inputLinks: _inputLinks, outputLinks: _outputLinks, ...rest } = raw
+  return {
+    ...rest,
+    nodeIds: subset.nodeIds ?? [],
+    ...(subset.inputLinks ? { inputLinks: subset.inputLinks } : {}),
+    ...(subset.outputLinks ? { outputLinks: subset.outputLinks } : {}),
   }
-  if (Array.isArray(raw.inputLinks)) {
-    const kept = raw.inputLinks.filter((entry) => {
-      const link = asSavedRecord(entry)
-      return Boolean(link && ((typeof link.sourceNodeId === 'string' && unknownNodeIds.has(link.sourceNodeId)) || isUnknownEdgeMode(link.mode)))
-    })
-    if (kept.length) next.inputLinks = kept
-    else delete next.inputLinks
-  }
-  if (Array.isArray(raw.outputLinks)) {
-    const kept = raw.outputLinks.filter((entry) => {
-      const link = asSavedRecord(entry)
-      return Boolean(link && typeof link.targetNodeId === 'string' && unknownNodeIds.has(link.targetNodeId))
-    })
-    if (kept.length) next.outputLinks = kept
-    else delete next.outputLinks
-  }
-  return next
 }
 
 /** 读入唯一入口（保留未知内容）：实时画布归一化仍由 normalizeStoreSnapshot 负责，零重复逻辑。 */
@@ -222,11 +224,13 @@ export function loadCanvas(saved?: unknown): LoadedCanvas {
     return asSavedArray(value)
   }
 
-  const normalized = normalizeStoreSnapshot(saved)
+  const rawGroups = listAt(file.groups, 'groups')
+  const sanitizedGroups = rawGroups.map(sanitizeGroupForKnownSchema)
+  const hasSanitizedGroup = sanitizedGroups.some((group, index) => group !== rawGroups[index])
+  const normalized = normalizeStoreSnapshot(hasSanitizedGroup ? { ...file, groups: sanitizedGroups } : saved)
   const knownNodeIds = new Set(normalized.nodes.map((node) => node.id))
   const rawNodes = listAt(file.nodes, 'nodes')
   const rawEdges = listAt(file.edges, 'edges')
-  const rawGroups = listAt(file.groups, 'groups')
 
   const unseen: unknown[] = [...unknownEntriesOf(file, KNOWN_CANVAS_TOP_KEYS)]
   const unknownNodeIds = new Set<string>()
@@ -314,9 +318,10 @@ export function loadCanvas(saved?: unknown): LoadedCanvas {
       unseen.push(['group', rawGroup])
       return { raw, before: null, key: '' }
     }
+    const refSubset = unknownGroupRefSubset(rawGroup, unknownNodeIds)
     const groupUnseen = [
       ...unknownEntriesOf(rawGroup, KNOWN_GROUP_KEYS),
-      ...(groupReferencesUnknown(rawGroup, unknownNodeIds) ? [['refs', unknownGroupRefsAsRecord(rawGroup, unknownNodeIds)]] : []),
+      ...(Object.keys(refSubset).length ? [['refs', refSubset]] : []),
     ]
     if (groupUnseen.length) unseen.push(['groupField', { id, unseen: groupUnseen }])
     return { raw, before, key: id }

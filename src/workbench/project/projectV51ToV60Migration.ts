@@ -61,17 +61,20 @@ function inferRenderKind(categoryId: string | undefined): NodeRenderKind | undef
   return DEFAULT_RENDER_KIND_BY_CATEGORY[categoryId]
 }
 
+const isKnownMigratableNode = (node: GenerationCanvasNode): boolean =>
+  isGenerationNodeKind(node.kind) || isLegacyScene3DNode(node)
+
 function recordNeedsV51ToV60Migration(nodes: readonly GenerationCanvasNode[]): boolean {
+  const knownNodes = nodes.filter(isKnownMigratableNode)
   const derivedFromCandidates: GenerationCanvasNode[] = []
-  for (const node of nodes) {
-    if (!isGenerationNodeKind(node.kind) && !isLegacyScene3DNode(node)) continue
+  for (const node of knownNodes) {
     if (!node.renderKind && inferRenderKind(node.categoryId)) return true
     if (isShotNumberedNode(node) && typeof node.shotIndex !== 'number') return true
     if (node.derivedFrom && !node.regeneratedFrom) derivedFromCandidates.push(node)
   }
   // 步骤 4 的目标数据：数组参考 meta.referenceImageUrls → 边。旧闸漏查它，导致
   // 「其余字段干净、只剩数组参考」的记录被误判 alreadyMigrated、永不收敛成边。
-  if (hasMigratableReferenceImageUrls(nodes)) return true
+  if (hasMigratableReferenceImageUrls(knownNodes)) return true
   if (!derivedFromCandidates.length) return false
 
   const categoryById = new Map<string, string | undefined>()
@@ -108,9 +111,16 @@ export function migrateProjectV51ToV60(record: WorkbenchProjectRecordV1): {
   let derivedFromClearedOrphan = 0
   let shotIndicesAssigned = 0
 
-  const upgradedNodes: GenerationCanvasNode[] = canvas.nodes.map((rawNode) => {
+  const knownIndices: number[] = []
+  const knownNodes: GenerationCanvasNode[] = []
+  canvas.nodes.forEach((rawNode, index) => {
     const node = rawNode as GenerationCanvasNode
-    if (!isGenerationNodeKind(node.kind) && !isLegacyScene3DNode(node)) return node
+    if (!isKnownMigratableNode(node)) return
+    knownIndices.push(index)
+    knownNodes.push(node)
+  })
+
+  const upgradedKnown: GenerationCanvasNode[] = knownNodes.map((node) => {
     let next: GenerationCanvasNode = node
 
     // 1. renderKind 补齐——kind 自带专属卡的节点（画板/声音/角色/场景）不吃分类默认值：
@@ -146,19 +156,19 @@ export function migrateProjectV51ToV60(record: WorkbenchProjectRecordV1): {
   })
 
   // 3. Missing shot identities use the same owner as normal hydration; views never receive numbers.
-  const numbered = backfillShotIndexes(upgradedNodes)
+  const numbered = backfillShotIndexes(upgradedKnown)
   numbered.nodes.forEach((node, index) => {
-    if (node.shotIndex !== upgradedNodes[index].shotIndex) shotIndicesAssigned += 1
-    upgradedNodes[index] = node
+    if (node.shotIndex !== upgradedKnown[index].shotIndex) shotIndicesAssigned += 1
+    upgradedKnown[index] = node
   })
 
   // 4. 数组参考 meta.referenceImageUrls → 有序 character_ref 边（反查不到源的 URL 保留 meta）。
   const existingEdges = Array.isArray(canvas.edges) ? canvas.edges : []
-  const refEdgeResult = migrateReferenceImageUrlsToEdges(upgradedNodes, existingEdges)
+  const refEdgeResult = migrateReferenceImageUrlsToEdges(upgradedKnown, existingEdges)
   const referenceEdgesCreated = refEdgeResult.edgesCreated
   // 节点 meta 被参考迁移改过（清掉已表达成边的 URL）——即便 edgesCreated=0（边已存在、纯去重）也算变化，
   // 否则 meta 残留的旧 URL 会和边重复显示。
-  const referenceMetaChanged = refEdgeResult.nodes !== upgradedNodes
+  const referenceMetaChanged = refEdgeResult.nodes !== upgradedKnown
 
   const anyChange =
     renderKindBackfilled +
@@ -180,6 +190,11 @@ export function migrateProjectV51ToV60(record: WorkbenchProjectRecordV1): {
     }
   }
 
+  const mergedNodes = [...canvas.nodes] as GenerationCanvasNode[]
+  knownIndices.forEach((originalIndex, knownIndex) => {
+    mergedNodes[originalIndex] = refEdgeResult.nodes[knownIndex]
+  })
+
   const upgradedRecord: WorkbenchProjectRecordV1 = {
     ...record,
     payload: {
@@ -187,7 +202,7 @@ export function migrateProjectV51ToV60(record: WorkbenchProjectRecordV1): {
       generationCanvas: {
         ...canvas,
         // 参考迁移可能改了节点 meta（清掉已建边的 referenceImageUrls）+ 加了边。
-        nodes: refEdgeResult.nodes,
+        nodes: mergedNodes,
         edges: refEdgeResult.edges,
       },
     },
