@@ -226,15 +226,18 @@ const TOOL_USER_ACTION_HINT: Record<string, { action: string; zh: string; en: st
   lease_revoked: { action: 'reselect_project', zh: '项目连接已撤销，请重新选择当前项目。', en: 'The project connection was revoked; select the current project again.' },
 }
 
+/** 模型名认不出、又没有可选的几个时指的那一步（`nomi_operation_plan` 与方案写入口同一句）。 */
+export const MODEL_NAME_CHECK_HINT = {
+  zh: '用 nomi_read（target=models）核对 model 完整名称',
+  en: 'Check the full model name with nomi_read (target=models)',
+}
+
 export function toolErrorHint(code: string, toolName?: string) {
   if (!isToolHintCode(code)) return undefined
   const hint = TOOL_ERROR_HINT[code]
   // Drafts use the exact name printed in the model list.
   if (code !== 'capability_input_invalid' || toolName !== 'nomi_operation_plan') return hint
-  return { ...hint, recover: [...hint.recover, {
-    zh: '用 nomi_read（target=models）核对 model 完整名称',
-    en: 'Check the full model name with nomi_read (target=models)',
-  }] }
+  return { ...hint, recover: [...hint.recover, MODEL_NAME_CHECK_HINT] }
 }
 
 export function toolUserActionHint(code: string) {

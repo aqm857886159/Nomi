@@ -309,7 +309,6 @@ export const zhStoryboardEditor = {
     // 机器判据的人话模板（引擎只产 code + 数值，句子在这里成形 —— R15）。
     issue: {
       noCandidates: '没有可用的视频模型，这一镜没法定模式和参数。',
-      modelMissing: '清单里没有模型「{{requested}}」，已改用 {{modelLabel}}。',
       modeFallback: '{{modelLabel}} 没有「{{requested}}」这种模式，已回到默认的「{{modeLabel}}」。',
       modeMissing: '{{modelLabel}} 没有可用的生成模式。',
       paramUnknown: '「{{modeLabel}}」没有参数「{{key}}」，已丢弃（取值只能来自模型清单）。',
@@ -642,7 +641,6 @@ export const enStoryboardEditor = {
     projectStale: 'The project changed. Reopen this storyboard to keep checking.',
     issue: {
       noCandidates: 'No video model is available, so this shot has no mode or parameters yet.',
-      modelMissing: 'The catalog has no model named "{{requested}}", so {{modelLabel}} is used instead.',
       modeFallback: '{{modelLabel}} has no "{{requested}}" mode, so it fell back to the default "{{modeLabel}}".',
       modeMissing: '{{modelLabel}} has no usable generation mode.',
       paramUnknown: '"{{modeLabel}}" has no parameter "{{key}}", so it was dropped (values must come from the model catalog).',
