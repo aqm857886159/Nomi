@@ -622,7 +622,8 @@ async function expectSpendCardState(page, state, record) {
       if (!bar.perShot?.subtotal?.text.endsWith(summary)) record(`${state.id} ${A.perShot}: 小计行应接上未知项说明「${summary}」，实际「${bar.perShot?.subtotal?.text}」`)
       break
     }
-    case 'spend-price-unknown': {
+    case 'spend-price-unknown':
+    case 'spend-price-unknown-en-dark': {
       await expectDecide(page, state, record, bar, { confirm: all(3) })
       if (MONEY.test(bar.text) || /\b0\.0+\b/.test(bar.text)) record(`${state.id} ${A.total}: 算不出价时条上一个钱字都不许印（更不许是 0）：${bar.text}`)
       break

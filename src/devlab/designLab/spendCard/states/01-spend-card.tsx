@@ -524,6 +524,14 @@ export const SPEND_CARD_STATES: readonly LabState[] = [
     render: () => <Cell scenario={SCENARIOS.priceUnknown} />,
   },
   {
+    id: 'spend-price-unknown-en-dark',
+    name: '价格算不出（English · dark）',
+    source: SOURCE,
+    coverage: 'shell',
+    scheme: 'dark',
+    render: () => <Cell scenario={SCENARIOS.priceUnknown} locale="en" />,
+  },
+  {
     id: 'spend-model-changed',
     name: '节点里换过模型：共同参数不再说「Nomi 选的」',
     source: SOURCE,
