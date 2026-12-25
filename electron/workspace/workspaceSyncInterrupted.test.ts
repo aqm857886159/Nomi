@@ -98,18 +98,23 @@ describe("library after manifest replacement but before local sync acknowledgeme
     expect((await f.inspect()).status).toBe("external-change");
   });
 
-  it("refreshes an old baseline if a local save finishes before inspection reads the project", async () => {
+  it.each([false, true])("keeps one inspection consistent during continuous local saves (missing asset: %s)", async missing => {
     const f = setup();
     let calls = 0;
     const result = await inspectProjectsSyncBatch(f.deps.settingsRoot, [f.id], {
       rootPathOf: () => f.root,
       inspect: async (...args) => {
-        if (++calls === 1) await saveWorkspaceProject(f.id, { payload: { cut: 1 } }, f.deps);
+        const asset = missing ? `nomi-local://asset/${f.id}/lost.png` : undefined;
+        await saveWorkspaceProject(f.id, { payload: { cut: ++calls, asset } }, f.deps);
         return inspectWorkspaceSync(...args);
       },
     });
-    expect(result[f.id]).toMatchObject({ status: "ready", observedRevision: 1 });
-    expect(calls).toBeLessThanOrEqual(2);
+    expect(result[f.id]).toMatchObject({
+      status: missing ? "missing-assets" : "ready",
+      observedRevision: 1,
+      missingAssetCount: missing ? 1 : 0,
+    });
+    expect(calls).toBe(1);
   });
 
   it("keeps the newest registration if an initial inspection comes back late", async () => {
