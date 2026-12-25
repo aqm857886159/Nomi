@@ -44,6 +44,8 @@ export type NomiEditorOwner<V> = {
   write: (next: V, previous: () => V, mapping: Mapping) => void
   /** 外面每写一次都是一整份（节点：一次运行落一次），退一步退一份。不给 = 可能一截一截长出来（引导在稿子里逐字写），挨着的几截算一份。 */
   wholeWrites?: { followEnd: () => boolean }
+  /** 一笔逐字回放的逻辑起点。按键、普通远端写入和其它稿子仍按各自的事务时间计算。 */
+  externalWriteStart?: () => number | undefined
   /** 要让撤销记录活过实例的才给（文稿）。按那一版值的对象记：值换过就认不到；没人再用那个对象，记录跟着回收。 */
   leftUndo?: WeakMap<object, EditorState>
   /** 编辑器没开着时，此刻的值整个换掉过原来的：换之前的那一版。实例出生时补成一个撤销步，退一步就是它。 */
@@ -250,13 +252,17 @@ export function useNomiTiptapEditor<V>(options: NomiTiptapEditorOptions<V>, deps
     // 外部写入（切节点 / AI / Agent 写入 / 撤销）是 owner 的值，不是用户编辑：不发 update，不回写。
     editor.commands.command(({ tr }) => {
       const picked = tr.selection.content()
-      replaceChanged(tr, doc)
+      const started = ownerRef.current.externalWriteStart?.()
+      // 在段落外插入下一段和在上一段末输入，位置隔着一个结束标记。
+      // 预置回放在同一范围更新，避免历史把换段看作另一笔。普通写入仍只替换差异。
+      if (started === undefined) replaceChanged(tr, doc)
+      else tr.replaceWith(0, tr.doc.content.size, doc.content).setTime(started)
       if (ownerRef.current.wholeWrites?.followEnd()) tr.setMeta(followEnd, true)
       else if (!keepSelectionRef.current) tr.setSelection(Selection.atEnd(tr.doc))
       // 选着的那段字换掉了就不再选着，光标落到它后面：接着打字不会把刚写好的抹掉。
       else if (!picked.eq(tr.selection.content())) tr.setSelection(Selection.near(tr.doc.resolve(tr.selection.to), -1))
       tr.setMeta('preventUpdate', true)
-      tr.setMeta(WRITER, ownerRef.current.wholeWrites ? Symbol('whole') : '')
+      tr.setMeta(WRITER, ownerRef.current.wholeWrites ? Symbol('whole') : started ?? '')
       return true
     })
   }, [editor, valueKey, sync])

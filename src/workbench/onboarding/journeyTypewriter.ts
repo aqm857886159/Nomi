@@ -6,7 +6,7 @@
  * useNomiRichTextEditor 里已处理。零额度、零网络、永不崩。
  */
 import type { WorkbenchDocument } from '../workbenchTypes'
-import { buildStoryDocument } from '../library/tryNowExamples'
+import { buildStoryDocument, storyContent } from '../library/tryNowExamples'
 
 const CHAR_MS = 26
 const NEWLINE_MS = 200
@@ -15,10 +15,10 @@ function delay(ms: number): Promise<void> {
   return new Promise((resolve) => window.setTimeout(resolve, ms))
 }
 
-/**
- * 逐字回放 story 进编辑器。每个 tick 用 buildStoryDocument(前缀) 重建文档并 setDocument，
- * 编辑器随受控内容增长。shouldAbort 返回 true 立即停（用户跳过引导）。
- */
+// 一次播放是一笔外部写入。让编辑器只把这一篇、这一轮的相邻片段并起来。
+const started = new Map<string, number>()
+export const typewriterStart = (documentId: string): number | undefined => started.get(documentId)
+
 export async function playTypewriter(options: {
   story: string
   title: string
@@ -27,9 +27,21 @@ export async function playTypewriter(options: {
   charMs?: number
 }): Promise<void> {
   const { story, title, setDocument, shouldAbort, charMs = CHAR_MS } = options
-  for (let i = 1; i <= story.length; i += 1) {
-    if (shouldAbort()) return
-    setDocument(buildStoryDocument(story.slice(0, i), title))
-    await delay(story[i - 1] === '\n' ? NEWLINE_MS : charMs)
+  if (!story || shouldAbort()) return
+  const draft = buildStoryDocument('', title)
+  started.set(draft.id, draft.updatedAt)
+  try {
+    setDocument(draft)
+    // 空稿先成为该编辑器的撤销起点。后台窗口也能播放，沿用定时器。
+    await delay(0)
+    let text = ''
+    for (const character of story) {
+      if (shouldAbort()) return
+      text += character
+      setDocument({ ...draft, contentJson: storyContent(text), updatedAt: Date.now() })
+      await delay(character === '\n' ? NEWLINE_MS : charMs)
+    }
+  } finally {
+    started.delete(draft.id)
   }
 }

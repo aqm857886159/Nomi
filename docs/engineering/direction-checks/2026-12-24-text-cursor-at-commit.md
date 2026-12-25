@@ -65,3 +65,13 @@ L1 [CodeMirror](https://github.com/codemirror/state/blob/main/src/transaction.ts
 [React 文本域](https://react.dev/reference/react-dom/components/textarea)要求同步交回当前值。[React 的受控值恢复](https://github.com/facebook/react/blob/main/packages/react-dom-bindings/src/client/ReactDOMTextarea.js)使用最近一次提交的属性。本地 React DOM 19.3.1 的 restoreStateOfTarget 也调用 updateTextarea。Zustand 4.5.7 已用[外部状态订阅](https://react.dev/reference/react/useSyncExternalStore)，画布的 selectCanvasNodeById 现成可用。核对日为 2026-12-25。
 
 复查 2026-09-21 的编辑器旧值回写问题。这次是原生输入框，延后发送会阻断连续输入，组件再存一份要求会跟撤销和外部改稿冲突。选用同一节点的同步订阅，输入框与发送条件一起读它。文字卡和列表详情共用输入组件，预览和正文不改。验收在两次 input 结束时各读一次框和节点，再由外部改写和清空。只验最终焦点或整段输入都不够。
+
+## 2026-12-25 独立验收 12b 补查引导写稿
+
+目标是看见示例逐字写在一篇新稿上，随时能停，回到稿子能一键撤销整段、一次重做。原有文稿一个字都不能变。旧版真窗写完五段，撤销灰掉。真实浏览器测试在甲乙两篇旁播放“海边”、空行、“日出”，结果额外出现六篇，包含四份以“海边”结尾的中间稿。原测试把三段写进已打开的 A，且冻结时钟，无法抓到这次问题。
+
+从 e61a5be893 到 cb8e456324，前者按帧建稿，后者按写入方给历史分组。setWorkbenchDocument 对新号追加，WorkbenchEditor 随编号重建。按 [Tiptap 撤销设置](https://tiptap.dev/docs/editor/extensions/functionality/undo-redo)与 [ProseMirror 实现](https://github.com/ProseMirror/prosemirror-history/blob/master/src/history.ts)核对本地 3.35.2 与 history 1.5.3，同一写入者的相邻编辑仍会在相隔 500 毫秒后另开一步。调大这个全局间隔会把别的编辑并到一起。删掉按帧建稿的入口，给一篇示例一个写入起点。普通键入、正文其他写入、分镜和画布保持原规则。已产生的旧稿不清理，无法可靠判断哪些被创作者接着改过。
+
+守在真实回放入口。验旧例时核对两篇切换各自的撤销，再验引导有可见前缀、换行暂停超过一秒、完整正文只进一篇、一步撤销和重做，原来的甲乙两篇都要原样。2027-01-08 复查，有一次混篇或拆步就重开。
+
+首轮把稿子数量修为一篇，跨段撤销仍留“海边”。上段末字和新增整段在文档树上隔着段落结束符，单改写入时间仍不相邻。只有引导的短示例在同一个正文范围内回放，普通输入和外部改稿仍按最小差异替换。

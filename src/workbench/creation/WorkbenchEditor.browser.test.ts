@@ -13,6 +13,7 @@ import { createRoot } from 'react-dom/client'
 import { Notifications } from '@mantine/notifications'
 import { NomiPreviewHost } from './src/design/previewHost'
 import WorkbenchEditor from './src/workbench/creation/WorkbenchEditor'
+import { playTypewriter } from './src/workbench/onboarding/journeyTypewriter'
 import { useWorkbenchStore } from './src/workbench/workbenchStore'
 import { getDocumentSessionPort } from './src/workbench/project/documentSessionPort'
 import { workbenchStoreLifetime } from './src/workbench/workbenchStoreLifetime'
@@ -44,6 +45,23 @@ window.stamps = () => Object.fromEntries(store().workbenchDocuments.map((item) =
 window.open = (id) => store().setActiveDocumentId(id)
 window.remove = (id) => store().deleteWorkbenchDocument(id)
 window.addDocument = () => store().addWorkbenchDocument()
+window.typeDemo = async (story) => {
+  const started = Date.now
+  let delay = 0
+  const seen = []
+  Date.now = () => started() + delay
+  try {
+    await playTypewriter({
+      title: '引导', story, charMs: 15, shouldAbort: () => false,
+      setDocument: document => {
+        store().setWorkbenchDocument(document)
+        seen.push(docToPlainText(document.contentJson))
+        if (seen.at(-1) === '海边') delay = 1200
+      },
+    })
+    return seen
+  } finally { Date.now = started }
+}
 /** 编辑器以外的一方（Agent、外部工具）把整篇换成这几行；不是字的那行是现成的一块（表格）。 */
 window.writeFromOutside = (id, lines) => {
   const current = store().workbenchDocuments.find((item) => item.id === id)
@@ -236,6 +254,20 @@ describe('写作页：两篇文稿各是各的', () => {
     await page.requestGC()
     // 现在这个在用，刚离开的那个还有人拿着，乙篇的第一个也留着（乙篇的撤销记录用的是它那份 schema）；中间的都得放掉。
     expect(await call('window.seen.slice(1, -2).filter((ref) => ref.deref()).length')).toBe(0)
+  })
+
+  it('引导逐字写入只增加一篇，跨段暂停后一次撤销回到空稿、一次重做恢复整段', async () => {
+    const before = await bodies()
+    const story = '海边\n\n日出'
+    const seen = await call<string[]>(`window.typeDemo(${JSON.stringify(story)})`)
+    const { A: first, B: second, ...added } = await bodies()
+    expect({ first, second, added: Object.values(added) }).toEqual({ first: before.A, second: before.B, added: ['海边\n日出'] })
+    expect(seen).toEqual(expect.arrayContaining(['海', '海边', '海边\n日']))
+    await page.locator(`${EDITOR} p`).first().click()
+    await press(UNDO)
+    expect(await bodies()).toEqual({ ...before, [Object.keys(added)[0]]: '' })
+    await press(REDO)
+    expect(await bodies()).toEqual({ ...before, ...added })
   })
 
   it('新建一篇以后撤销，新的那篇还是空的', async () => {

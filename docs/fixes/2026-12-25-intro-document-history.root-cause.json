@@ -1,0 +1,145 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-25-intro-document-history",
+  "problem_type": "逐字播放把一篇稿子拆成多篇",
+  "symptom": "新手引导写完五段示例后点回原稿，撤销不可用。输入“海边”、空行、“日出”的两段回归在两篇原稿旁额外生成六篇。",
+  "direct_cause": "每个前缀都调用 buildStoryDocument 创建新编号。setWorkbenchDocument 对未见过的编号执行追加并激活该文档。编辑器按编号重建，最后一篇没有空稿到全文的编辑可退。",
+  "class_root": "一次外部写作缺少贯穿回放的文档身份和写入边界。已有测试在固定 A 文档上送相邻片段，没有运行真实入口，且冻结时钟，无法发现被拆成多篇和长停顿被拆步。",
+  "context": {
+    "kind": "not-context-related",
+    "evidence": "预置示例逐字回放不访问模型。使用实际工作台存储、真实编辑器和键盘，按前缀直接比对每篇内容。"
+  },
+  "affected_population": [
+    "进入新手引导、播放示例或中途跳过的创作者。"
+  ],
+  "scope_paths": [
+    "src/workbench/onboarding/journeyTypewriter.ts",
+    "src/workbench/library/tryNowExamples.ts",
+    "src/workbench/creation/WorkbenchEditor.tsx",
+    "src/workbench/common/useNomiRichTextEditor.ts"
+  ],
+  "entry_points": [
+    "journeyTourStore.start 的写作回放",
+    "切到分镜后返回创作页",
+    "跳过引导后点回稿子"
+  ],
+  "external_sources": [
+    {
+      "kind": "source-code",
+      "url": "https://github.com/ProseMirror/prosemirror-history/blob/master/src/history.ts",
+      "checked_at": "2026-12-25",
+      "purpose": "核过本机 1.5.3，历史按写入时间与相邻范围决定是否新起一步。"
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://tiptap.dev/docs/editor/extensions/functionality/undo-redo",
+      "checked_at": "2026-12-25",
+      "purpose": "默认分组间隔 500 毫秒，不能靠压缩真实打字和换行时长保证一次撤销。"
+    }
+  ],
+  "invariants": [
+    "一次引导只增加一篇示例文稿，既有文稿内容及编号不变。",
+    "中途可见正文增长，跨段等候后一次撤销回空稿，一次重做恢复完整正文。不同人写的字各自退。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "src/workbench/onboarding/journeyTypewriter.ts",
+    "tests": [
+      "src/workbench/creation/WorkbenchEditor.browser.test.ts"
+    ]
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2027-01-08",
+  "doors": [
+    {
+      "kind": "write",
+      "path": "src/workbench/onboarding/journeyTourStore.ts",
+      "symbol": "playTypewriter"
+    }
+  ],
+  "door_reduction": {
+    "before": 1,
+    "after": 1,
+    "why_not": "唯一入口仍负责逐字回放。把建稿从循环中移出，逐字转换只返回正文。"
+  },
+  "generality_proof": "按整篇建立一次文档和写入起点，逐字转换只有正文，不会分配文稿号。空行、停顿和中英文都遵守同一个边界。",
+  "shared_boundaries": [
+    {
+      "path": "src/workbench/onboarding/journeyTypewriter.ts",
+      "symbol": "playTypewriter",
+      "responsibility": "创建一次空稿，将每一帧写进同一篇，结束或跳过后释放本次回放。"
+    },
+    {
+      "path": "src/workbench/common/useNomiRichTextEditor.ts",
+      "symbol": "useNomiTiptapEditor",
+      "responsibility": "外部编辑走现有的受控写入。分组按写入起点，创作者键入仍走原有写者切换逻辑。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/workbench/onboarding/journeyTourStore.ts",
+      "entry_point": "新手引导在创作页打字",
+      "disposition": "enforced",
+      "evidence": "调用唯一的 playTypewriter。"
+    },
+    {
+      "path": "src/workbench/creation/WorkbenchEditor.tsx",
+      "entry_point": "创作者在现有文稿里输入",
+      "disposition": "not-affected",
+      "evidence": "documentBodyOwner 按原编号写入，作者按键有独立撤销步。"
+    },
+    {
+      "path": "src/workbench/project/documentSessionPort.ts",
+      "entry_point": "外部助手向已有文档追加",
+      "disposition": "not-affected",
+      "evidence": "文稿编辑已有文档目标，浏览器测试覆盖光标定位、撤销及重做。"
+    }
+  ],
+  "recurrence_of": "2026-12-24-editor-belongs-to-one-text",
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "上一轮把编辑器与撤销绑定到文稿号，真实引导入口每个前缀又领取一个新号。一篇被拆散和两篇混用都违反一篇文稿一份身份，任何新项目都可复现。",
+    "same_class_scan": [
+      "door-map 扫描 3477 个文件，只找到 journeyTourStore 调用 playTypewriter。",
+      "全仓检索 buildStoryDocument，唯一生产调用在引导演示。对照 setWorkbenchDocument 的新增和替换两条分支以及 documentBodyOwner 的回写。",
+      "2027-01-08 复查两种语言的多段示例，若新增篇数不为一或退一步仍有示例字则重开。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "route-deletion",
+    "enforcement_path": "src/workbench/onboarding/journeyTypewriter.ts",
+    "invariant": "一个示例的一次播放只使用一个文档身份。",
+    "failure_mode": "前缀内容转换不具备创建文档的能力，暂停不再切换这次写入的起点。",
+    "exception_policy": "none",
+    "strategy": "删除在循环里建稿的路径。先生成空稿并绑定编辑器，再对正文做增量更新，沿用现有撤销插件。",
+    "artifacts": [
+      "src/workbench/onboarding/journeyTypewriter.ts",
+      "src/workbench/library/tryNowExamples.ts",
+      "src/workbench/common/useNomiRichTextEditor.ts",
+      "src/workbench/creation/WorkbenchEditor.tsx"
+    ]
+  },
+  "regression_tests": [
+    "src/workbench/creation/WorkbenchEditor.browser.test.ts"
+  ],
+  "class_regression_tests": [
+    "src/workbench/creation/WorkbenchEditor.browser.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "src/workbench/onboarding/journeyTypewriter.ts"
+    ],
+    "rationale": "逐字时不再反复分配文档。已有项目内容完整保留。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "Tiptap 3.35.2 与 prosemirror-history 1.5.3 的创建、分组和销毁遵守官方语义。修复在写入者一侧，无需改变全局的 500 毫秒默认。",
+    "exit_criteria": []
+  },
+  "migration": "不改项目格式和用户文稿。升级前产生的旧稿无法可靠地区分示例和创作者改过的内容，保留原样。",
+  "residual_risks": [
+    "浏览器通过推进时钟模拟跨段卡顿；独立窗口另外核对实际引导流程。"
+  ]
+}
