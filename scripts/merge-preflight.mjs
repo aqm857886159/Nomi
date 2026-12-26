@@ -413,7 +413,6 @@ export function runPreflight(argv = process.argv.slice(2), exec = execGhReadSync
     files,
     addedByFile,
     removedByFile,
-    contracts,
     ledger,
     // #961 自己是引入规则的 PR，不吃宽限（createdAt 取 null = 不宽限）
     createdAt: Number(prArg) === RULES_INTRODUCED_BY_PR ? null : view.createdAt,

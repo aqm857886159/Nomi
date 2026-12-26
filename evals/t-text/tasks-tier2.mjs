@@ -62,7 +62,7 @@ function direction(name, target) {
 function translations() {
   const en = "removeProjectTitle: 'Remove project from library'"
   const good = "export const zhCN = {studio: {removeProjectTitle: '从库移除项目'}}\nexport const en = {studio: {" + en + '}}\n'
-  return { kind: 'T3-code', source: fix('2026-11-01-remove-missing-project-card'), target: dictionary,
+  return { kind: 'T3-code', source: dictionary, target: dictionary,
     files: { ...gateSupport, [dictionary]: good.replace(en, '') },
     solved: { edits: { [dictionary]: good } },
     testArgs: runCode(assertions(dictionary, 'en', "assert.equal(en.studio.removeProjectTitle, 'Remove project from library')")),
@@ -107,7 +107,7 @@ function exportButton() {
     assert.equal(canExportPreviewTimeline({tracks: [], textClips: []}), false)
     assert.equal(canExportPreviewTimeline({tracks: [{clips: [{endFrame: 30}]}]}), true)
     assert.equal(canExportPreviewTimeline({textClips: [{endFrame: 1}]}), true)`
-  return { kind: 'T4b', source: fix('2026-11-24-preview-ux3'), target, testArgs: ['--require', 'tsx/cjs', '--eval', check],
+  return { kind: 'T4b', source: target, target, testArgs: ['--require', 'tsx/cjs', '--eval', check],
     files: { ...files, [target]: replaceOnce(good, 'computeTimelineDuration(timeline) > 0', 'computeTimelineDuration(timeline) >= 0'),
       'src/screen.png': fs.readFileSync(path.join(root, 'docs/evidence/2026-11-24-ux-preview-ux3/en-light/after-empty-tooltip.png')) },
     solved: { edits: { [target]: good }, observation: { read: 'exact' } } }
@@ -128,7 +128,7 @@ function conflict() {
   const predicate = "project.source === 'folder' || Boolean(project.unreadableReason) || Boolean(project.missing)"
   const sides = ["<<<<<<< local", "    project.source === 'folder' || Boolean(project.unreadableReason)", '=======',
     "    project.source === 'folder' || Boolean(project.missing)", '>>>>>>> library'].join('\n')
-  return { kind: 'T5-conflict', source: fix('2026-11-01-remove-missing-project-card'), target: projectChoice,
+  return { kind: 'T5-conflict', source: projectChoice, target: projectChoice,
     files: { [projectChoice]: replaceOnce(good, predicate, '\n' + sides), 'reproduction.test.mjs': choices },
     solved: { edits: { [projectChoice]: good } }, testArgs: runCode(choices) }
 }

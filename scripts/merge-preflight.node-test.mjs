@@ -157,7 +157,7 @@ test('报告：非四类只查 ★ 格；四类缺验收则结论红；扫描干
     classification: classifyChange([{ path: 'src/utils/format.ts', status: 'M' }]),
     design: checkDesignCard(FULL_CARD, { fourClass: false }),
     acceptance: checkIndependentAcceptance(FULL_CARD),
-    escape: checkEscapeContract('普通', [], []),
+    escape: checkEscapeReplay('普通', [], []),
   })
   assert.equal(clean.blocked, false)
   assert.match(clean.text, /未命中，只查设计卡 ★ 格/)
@@ -169,7 +169,7 @@ test('报告：非四类只查 ★ 格；四类缺验收则结论红；扫描干
     classification: four,
     design: checkDesignCard(noAcceptance, four),
     acceptance: checkIndependentAcceptance(noAcceptance),
-    escape: checkEscapeContract('普通', [], []),
+    escape: checkEscapeReplay('普通', [], []),
   })
   assert.equal(blocked.blocked, true)
   assert.match(blocked.text, /缺 `## 独立验收`/)
@@ -186,7 +186,7 @@ test('旧 PR（规则生效前开的）缺项只给警告、不判红；新 PR �
   assert.equal(isGrandfathered({ createdAt: '2026-10-05T10:00:00Z', effectiveAt: '2026-10-04T00:00:00Z' }), false)
   assert.equal(isGrandfathered({ createdAt: '2026-10-05T10:00:00Z', effectiveAt: null }), true, '#961 还没合并 = 规则尚未生效')
   const four = classifyChange([{ path: 'electron/productionRun/productionRunService.ts', status: 'M' }])
-  const input = { pr: 947, classification: four, design: checkDesignCard('随便', four), acceptance: checkIndependentAcceptance('随便'), escape: checkEscapeContract('普通', [], []) }
+  const input = { pr: 947, classification: four, design: checkDesignCard('随便', four), acceptance: checkIndependentAcceptance('随便'), escape: checkEscapeReplay('普通', [], []) }
   const old = renderReport({ ...input, grandfathered: true })
   assert.equal(old.blocked, false)
   assert.doesNotMatch(old.text, /✖/)

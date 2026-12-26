@@ -49,7 +49,6 @@ import {
 } from './concept-owners-scan.mjs'
 import { CONCEPT_OWNERS_DIR, loadConceptRegistry } from './concept-registry-lib.mjs'
 import { todayUtc } from './lib/datedDebts.mjs'
-import { trackedFiles } from './lib/gitPaths.mjs'
 
 export const BASELINE_PATH = 'scripts/concept-owners-baseline.json'
 

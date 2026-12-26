@@ -126,7 +126,6 @@ test('script closure follows real transitive helpers and multi-layer relative im
     'scripts/lib/atomicFile.mjs',
     'scripts/lib/context-attribution.mjs',
     'scripts/lib/context-attribution.json',
-    'scripts/lib/root-cause-contract-helpers.mjs',
   ]) {
     assert.ok(dep in overlay, `armOverlay missing transitive dependency: ${dep}`)
   }
