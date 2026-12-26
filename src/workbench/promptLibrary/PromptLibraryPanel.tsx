@@ -36,6 +36,7 @@ import {
   librarySectionsView,
   type LibraryHost,
 } from '../library/libraryLayout'
+import { LibraryFilterReset } from '../library/LibraryDiscoveryToolbar'
 import { LibraryCategoryMenu, LibraryCategoryNav } from '../library/LibraryCategoryNav'
 import { LibrarySectionList, type LibraryGridSpec } from '../library/LibrarySectionList'
 import { useElementWidth } from '../creation/storyboard/shotRow/useElementWidth'
@@ -232,7 +233,7 @@ export function PromptLibraryContent({ host, toolbarHost, className }: PromptLib
     </div>
   ) : null
   const hasRows = views.some((view) => view.items.length > 0)
-  const mineEmpty = category === LIBRARY_SECTION_MINE && !trimmedQuery && !composer && !user.items.some((prompt) => type === 'all' || prompt.promptType === type)
+  const mineEmpty = category === LIBRARY_SECTION_MINE && !trimmedQuery && !composer && user.items.length === 0
   const emptyState = mineEmpty ? (
     <div className="flex min-h-full items-center justify-center" data-library-mine-empty>
       <DesignEmptyState
@@ -243,7 +244,17 @@ export function PromptLibraryContent({ host, toolbarHost, className }: PromptLib
     </div>
   ) : !hasRows && !composer && !status ? (
     <div data-library-no-match>
-      <DesignEmptyState title={t('libraries.prompt.noMatch')} description={t('libraries.prompt.tryAnotherFilter')} density="inline" />
+      <DesignEmptyState
+        title={t('libraries.prompt.noMatch')}
+        description={t('libraries.prompt.tryAnotherFilter')}
+        density="inline"
+        action={trimmedQuery || type !== 'all' || category !== LIBRARY_CATEGORY_ALL ? (
+          <LibraryFilterReset setQuery={setQuery} resetFilters={() => {
+            setCategory(LIBRARY_CATEGORY_ALL)
+            setType('all')
+          }} />
+        ) : undefined}
+      />
     </div>
   ) : null
 
