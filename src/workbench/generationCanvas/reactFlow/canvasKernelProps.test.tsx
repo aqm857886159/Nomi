@@ -6,6 +6,7 @@ import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ReactFlow, type AriaLabelConfig, type Node } from '@xyflow/react'
 import i18n from '../../../i18n'
+import { resources } from '../../../i18n/resources'
 import { applyNomiColorScheme } from '../../../theme/colorScheme'
 import { reportCanvasKernelError, resetCanvasKernelErrorLogForTest, useCanvasKernelAriaLabels } from './canvasKernelProps'
 
@@ -79,11 +80,11 @@ describe('onError → 渲染层日志主人', () => {
 })
 
 /** 词典里的值（按语言取，不抄文案）。 */
-function dict(language: 'zh-CN' | 'en', key: string): string {
-  return i18n.getFixedT(language)(key)
+function dict(language: 'zh-CN' | 'en', key: typeof NODE_DESCRIPTION_KEY | typeof EDGE_DESCRIPTION_KEY): string {
+  return resources[language].translation.generationCommon.canvas.aria.kernel[key]
 }
-const NODE_DESCRIPTION_KEY = 'generationCommon.canvas.aria.kernel.nodeDescription'
-const EDGE_DESCRIPTION_KEY = 'generationCommon.canvas.aria.kernel.edgeDescription'
+const NODE_DESCRIPTION_KEY = 'nodeDescription'
+const EDGE_DESCRIPTION_KEY = 'edgeDescription'
 /** 内核缺省英文（@xyflow/system defaultAriaLabelConfig），换掉了就不该再出现。 */
 const KERNEL_DEFAULT_NODE_DESCRIPTION = 'Press enter or space to select a node. You can then use the arrow keys to move the node around. Press delete to remove it and escape to cancel.'
 
