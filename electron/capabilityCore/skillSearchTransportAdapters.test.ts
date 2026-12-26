@@ -374,6 +374,31 @@ describe("search_library capability transport adapter", () => {
     expect(ids.some((id) => id.startsWith("effect-"))).toBe(false);
   });
 
+  // 用真技能包、照创作者会说的话搜：先讲道理的归 explain-first-ad，一上来亮产品的仍归 brand-promo。
+  it.each([
+    ["照讲道理那种拍法", "explain-first-ad"],
+    ["先讲原理再带产品", "explain-first-ad"],
+    ["像科普一样的广告", "explain-first-ad"],
+    ["产品宣传片", "brand-promo"],
+    ["产品视频", "brand-promo"],
+  ])("ranks the right ad skill first for %s", async (query, expected) => {
+    const skillsRoot = path.resolve(process.cwd(), "skills");
+    const { records } = await discoverSkillRecords([{ path: skillsRoot, origin: "builtin" }]);
+    const adapter = createPiLibrarySearchTransportAdapter({
+      readPrompts: async () => [],
+      readUserPrompts: () => [],
+      readSkills: async () => records,
+      getLocale: () => "zh-CN",
+    });
+    const res = await adapter.tryExecute({
+      toolCallId: "search-ad-skill",
+      toolName: LIBRARY_SEARCH_CAPABILITY.aliases.method,
+      args: { query, kind: "skill" },
+    });
+    if (!res || !res.ok) throw new Error("expected ad skill search success");
+    expect(res.result.items[0]?.id).toBe(expected);
+  });
+
   it("still returns creator-visible search-only Tier 1 skills from search_library(kind=skill)", async () => {
     const tier1Skill: SkillRecord = {
       name: "flux-3-prompt-guide",

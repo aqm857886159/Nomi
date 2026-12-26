@@ -89,7 +89,7 @@ describe('private pi build and test wiring', () => {
 
   test('all four native suites run once outside Vitest against private production modules', () => {
     expect(pkg.scripts['test:agent-runtime']).toBe(
-      'python3 scripts/with-gates-lock.py --command "tsc -p tests/agent-runtime/tsconfig.json && node --test --test-concurrency=1 --test-timeout=60000 .tmp/agent-runtime-tests/tests/agent-runtime/*.test.mjs"',
+      'python3 scripts/with-gates-lock.py --command "node scripts/lib/tsc-run.mjs -p tests/agent-runtime/tsconfig.json && node --test --test-concurrency=1 --test-timeout=60000 .tmp/agent-runtime-tests/tests/agent-runtime/*.test.mjs"',
     )
     expect(reachable('test').has('test:agent-runtime')).toBe(true)
     // 2026-09-12 起 gates 经 scripts/run-gates-tests.mjs 分档，两档的目标脚本由 TIER_COMMANDS

@@ -14,7 +14,7 @@ import { isParameterControl, type DynamicModelControl } from './parameterControl
  * D-1220-duration-auto：文档列了「交给模型自选」（-1）的型号，时长控件里多一档「自动」；没列的型号不出。
  * 控件从真档案经画布同一个投影（resolveRenderedControls）拿，证明 autoValue 一路带到面板，不是手搭的假控件。
  */
-const option = (modelKey: string): ModelOption => ({ value: modelKey, label: modelKey, vendor: 'apimart', modelKey }) as ModelOption
+const option = (modelKey: string): ModelOption => ({ value: modelKey, label: modelKey, vendor: 'apimart', modelKey })
 
 function controlsOf(modelKey: string, archetypeId: string) {
   const meta = { modelKey, modelVendor: 'apimart', archetype: { id: archetypeId, modeId: 't2v' } }
@@ -56,11 +56,14 @@ describe('时长控件里的「自动」档', () => {
   })
 
   it.each(['zh-CN', 'en'] as const)('%s 底栏区分自动比例和自动时长，挤到只剩时长时仍能认出', (locale) => {
-    const t = i18n.getFixedT(locale)
-    const ratio = t('generationCommon.parameters.auto')
-    const duration = t('generationCommon.composerBarV1.autoSeconds')
+    const ratio = i18n.t('generationCommon.parameters.auto', { lng: locale })
+    const duration = i18n.t('generationCommon.composerBarV1.autoSeconds', { lng: locale })
     const summary = composerBarSummary({
-      t, workflowParamCount: undefined, mode: null, sendCost: null,
+      t: (key, values) => {
+        expect(i18n.exists(key, { lng: locale, fallbackLng: false }), key).toBe(true)
+        return i18n.t(key, { ...values, lng: locale, defaultValue: key })
+      },
+      workflowParamCount: undefined, mode: null, sendCost: null,
       isImageLike: false, isVideoLike: true, controls, meta: { size: 'adaptive', duration: -1 },
     })
     expect(summary.summaryOverride).toBe(`${ratio} · 720p · ${duration}`)
