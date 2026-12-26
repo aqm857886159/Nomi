@@ -1,0 +1,27 @@
+{
+  "name": "每个型号换方式时参数键对不对：样本怎么列、两条发送路怎么各走一遍、快照怎么比",
+  "subject": "test-harness.mode-parameter-matrix",
+  "lifecycle": "delivery",
+  "authority_kind": "gateway",
+  "trust_domain": "test",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "tests/parity/paramsKeysByMode.testkit.ts",
+    "symbol": "testParamsKeysByMode"
+  },
+  "write_api": [
+    {
+      "path": "tests/parity/paramsKeysByMode.testkit.ts",
+      "symbol": "testParamsKeysByMode"
+    },
+    {
+      "path": "electron/parity/generationParityTestUtils.ts",
+      "symbol": "driveEngineB"
+    }
+  ],
+  "forbidden_derivations": [],
+  "allowed_consumers": [],
+  "since": "2026-12-26",
+  "notes": "合同 docs/fixes/2026-12-25-mode-matrix-coverage.root-cause.json：按供应商拆成几份测试，样本枚举、逐次授权和快照断言只在这一处；拆分前后全部样本逐字相同。"
+}
