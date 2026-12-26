@@ -2,7 +2,8 @@
 // E2E 分片计划的命令行入口。CI 的 `Plan shard` 步调用它，把本片要跑的单元写进 $GITHUB_OUTPUT；
 // 本地 `--table` 打整张分配表（看均衡），`--manifest` 打平的「全部走查项」清单（改前改后 diff 为空 = 一条没少）。
 //
-//   node scripts/e2e-shards.mjs --shard 2/4 [--github-output]
+//   node scripts/e2e-shards.mjs --shard 2/4 [--github-output] [--walks-only]
+//     --walks-only：这一轮没选中弹层普查，只排走查（否则走查按「旁边还有普查格」摊，会全挤在一片）
 //   node scripts/e2e-shards.mjs --table 4
 //   node scripts/e2e-shards.mjs --manifest
 import fs from 'node:fs'
@@ -22,7 +23,8 @@ if (args.includes('--manifest')) {
   })
 } else if (args.includes('--shard')) {
   const { index, total } = parseShardArg(value('--shard'))
-  const bin = assertPartition(total)[index - 1]
+  const items = listShardItems().filter((item) => !args.includes('--walks-only') || item.kind === 'unit')
+  const bin = assertPartition(total, items)[index - 1]
   console.log(`E2E 分片 ${index}/${total}：约 ${bin.seconds}s；单元 [${bin.units.join(', ')}]；普查 ${bin.census.length} 格`)
   if (args.includes('--github-output')) {
     const out = process.env.GITHUB_OUTPUT
@@ -31,6 +33,6 @@ if (args.includes('--manifest')) {
     fs.appendFileSync(out, `units=|${bin.units.join('|')}|\n`)
   }
 } else {
-  console.error('用法：--shard i/n [--github-output] | --table n | --manifest')
+  console.error('用法：--shard i/n [--github-output] [--walks-only] | --table n | --manifest')
   process.exit(2)
 }

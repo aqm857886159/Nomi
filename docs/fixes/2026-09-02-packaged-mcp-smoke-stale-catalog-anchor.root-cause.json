@@ -23,7 +23,7 @@
     "workflow_dispatch full-validation and desktop-rc release builds invoking the packaged smoke"
   ],
   "internal_only_reason": "Entirely between our own test harness, our own catalog module, and our own CI scope classifier; no external API, vendor contract, or third-party behaviour is involved.",
-  "structural_guarantee": "The smoke now derives its expected catalog from the same compiled module electron-builder packs into app.asar (dist-electron/capabilityCore/mcpToolCatalog.js → MCP_TOOL_RESOLVER.list()) and asserts set equality per client, so the expectation can never drift from the truth source while still catching packaging drops (actual comes from the asar, expected from dist-electron). Negative control verified: perturbing only the expected set fails with 'packaged catalog drifted from the dist-electron truth source (missing: nomi_negative_control_probe)' and exit code 1. The escape path is closed by PACKAGE_PATTERNS additions (electron/capabilityCore/, electron/harness/tools/, tests/ux/packaged-mcp-smoke) pinned by scripts/validation-policy.node-test.mjs, so surface-truth-source PRs select the mac-package lane on the PR path.",
+  "structural_guarantee": "The smoke now derives its expected catalog from the same compiled module electron-builder packs into app.asar (dist-electron/capabilityCore/mcpToolCatalog.js → MCP_TOOL_RESOLVER.list()) and asserts set equality per client, so the expectation can never drift from the truth source while still catching packaging drops (actual comes from the asar, expected from dist-electron). Negative control verified: perturbing only the expected set fails with 'packaged catalog drifted from the dist-electron truth source (missing: nomi_negative_control_probe)' and exit code 1. The escape path is closed by PACKAGE_PATTERNS additions (electron/capabilityCore/, electron/harness/tools/, tests/ux/packaged-mcp-smoke) pinned by scripts/validation-policy.node-test.mjs. Since 2026-12-27 those surface truth sources select mac-package on the main push only; pull requests select it for packaging inputs, the launch chain and the smoke itself (PULL_REQUEST_PACKAGE_PATTERNS), because the derived expectation already makes the original drift impossible.",
   "verification": [
     "positive control: unmodified smoke against a locally packaged release/mac-arm64/Nomi.app reproduced the exact CI failure string 'claude expected the legacy catalog baseline, got 19'",
     "fixed smoke against the same packaged app: 'PACKAGED MCP SMOKE PASS: 19 tools, 34 resources, director body 7885 chars, origins claude/codex/cursor/external; unsigned generic writes rejected', exit code 0 checked without pipe masking",
@@ -36,7 +36,7 @@
     "tests/ux/packaged-mcp-smoke.e2e.mjs"
   ],
   "residual_risks": [
-    "every PR touching electron/capabilityCore/ now pays a mac-package round (~4-5 min job) on the PR path; accepted deliberately because the alternative is exactly this class of main-push burn",
+    "since 2026-12-27 a PR that only edits the catalog or action list no longer pays a mac-package round (hosted macOS runners often went unassigned for 16-20 minutes); a packaged-only failure of such a PR would surface on the main push instead",
     "set equality proves packaged surface ≡ built catalog, not built catalog ≡ design intent; a wrong catalog edit still needs mcpSurfaceCollapse.test.ts and review to catch",
     "the smoke asserts the unsigned generic host sees the same unfiltered list as signed clients (current mcpProtocol behaviour); if a future design filters tools/list per tier, the smoke needs a per-tier expectation",
     "ten non-CI journey harnesses under tests/ux/ (mcp-journey, production-mcp-journey, mcp-draft-loop, model-integration-*, draft-journey, p4-s6p5-multishot-paid, mcp-generation-*) still call retired tool names and are stale against the collapsed surface; they are outside the merge path (eval-journey --ci runs only zero-quota evals journeys) and are tracked as follow-up work, not silently blessed"
@@ -65,7 +65,7 @@
       "path": "scripts/validation-policy.mjs",
       "entry_point": "PACKAGE_PATTERNS omitting the packaged surface truth sources and the smoke instrument",
       "disposition": "enforced",
-      "evidence": "electron/capabilityCore/, electron/harness/tools/ and tests/ux/packaged-mcp-smoke now select the package lane; scripts/validation-policy.node-test.mjs pins all three expectations so removing them fails the Contracts job."
+      "evidence": "electron/capabilityCore/ and electron/shared/agentCapabilities/ select the package lane on the main push; tests/ux/packaged-mcp-smoke and the launch chain also select it on pull requests; scripts/validation-policy.node-test.mjs pins both so removing them fails the Contracts job."
     },
     {
       "path": "tests/ux/packaged-mcp-smoke.e2e.mjs",
@@ -89,7 +89,7 @@
   "prevention": {
     "kind": "static-gate",
     "enforcement_path": "scripts/validation-policy.mjs",
-    "invariant": "Changing the packaged MCP surface truth sources (electron/capabilityCore/, electron/harness/tools/) or the packaged smoke itself always selects the mac-package lane on the PR path, and the smoke's expected catalog is always the compiled catalog that gets packed, never a hand copy.",
+    "invariant": "Changing the packaged MCP surface truth sources (electron/capabilityCore/, electron/shared/agentCapabilities/) always selects the mac-package lane on the main push, changing the packaged smoke itself or the launch chain also selects it on the PR path, and the smoke's expected catalog is always the compiled catalog that gets packed, never a hand copy.",
     "failure_mode": "Removing the new PACKAGE_PATTERNS entries fails scripts/validation-policy.node-test.mjs in the Contracts job; a packaged surface that diverges from the built catalog fails the smoke's set-equality assert with the missing/unexpected names spelled out; running the smoke without a dist-electron build fails fast with the build instruction.",
     "exception_policy": "none",
     "strategy": "Expectations about generated surfaces must be derived from the module that generates them, and every lane instrument plus its truth sources must appear in the scope patterns of the lane that runs the instrument (the PERFORMANCE_INSTRUMENT_PATTERNS rule, now applied to the package lane).",
@@ -119,7 +119,7 @@
   "migration": "No persisted data, consumer, or check-name migration. Required checks stay 'Quality Gate' and 'Mac Package'; the smoke's CLI contract (node tests/ux/packaged-mcp-smoke.e2e.mjs <bundle>) is unchanged for quality-gate.yml and desktop-rc.yml; the only new precondition — a fresh dist-electron build — is already satisfied by both workflows' build steps and enforced locally by a fail-fast message.",
   "invariants": [
     "The packaged server's tools/list equals the compiled catalog packed into the artifact, for signed and unsigned clients alike, asserted as set equality with named diffs.",
-    "PRs that change electron/capabilityCore/, electron/harness/tools/, or the packaged smoke run the mac-package lane before merge.",
+    "PRs that change the packaged smoke, packaging inputs or the launch chain run the mac-package lane before merge; changes to the rest of electron/capabilityCore/ or electron/shared/agentCapabilities/ run it on the main push.",
     "The smoke never encodes tool names or counts by hand; its only catalog input is dist-electron/capabilityCore/mcpToolCatalog.js.",
     "Unsigned generic hosts still connect, see the public catalog, are denied the internal creative skill resources, and have integration writes rejected."
   ]

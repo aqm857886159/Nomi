@@ -31,6 +31,9 @@ const FULL_POLICY = Object.freeze({
   performance: true,
   package: true,
   visual: true,
+  popup: true,
+  orphan: true,
+  hooks: true,
 })
 
 // Validation infrastructure changes exercise the gate itself. They still run
@@ -47,6 +50,9 @@ const VALIDATION_INFRASTRUCTURE_POLICY = Object.freeze({
   performance: false,
   package: false,
   visual: false,
+  popup: false,
+  orphan: false,
+  hooks: false,
 })
 
 const VALIDATION_INFRASTRUCTURE_PATTERNS = [
@@ -115,6 +121,14 @@ const RECOGNIZED_ROOT_PATTERNS = [
   /^(?:LICENSE|\.gitignore|\.gitattributes|\.prettierignore|\.prettierrc\.json|\.mcp\.json)$/,
 ]
 
+// 只有静态检查读的清单：Contracts 每轮都跑，它就是判它们的那道门。以前没登记，合并请求一碰就按「不认识」开全套
+// （30 天 60 轮只因为 eslint-suppressions.json）。主干不收窄，照旧全开。
+const STATIC_ONLY_ROOT_PATTERNS = [
+  /^(?:eslint-suppressions\.json|\.dependency-cruiser\.mjs|knip\.jsonc|\.rgignore|\.github\/(?:pull_request_template\.md|dependabot\.yml))$/,
+  // 官网的，进不了桌面应用；官网重建由 shouldRunSiteDeployRebuild 开。
+  /^(?:marketing-docs\/|wrangler\.json$)/,
+]
+
 const PACKAGE_PATTERNS = [
   /^(?:package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|\.pnpmrc)$/,
   /^electron-builder(?:\.[^/]+)?\.(?:cjs|js|json|ya?ml)$/,
@@ -122,18 +136,39 @@ const PACKAGE_PATTERNS = [
   /^tsconfig[^/]*\.json$/,
   /^electron\/(?:main|preload|runtimePaths|mainProcessLifecycle)\.(?:ts|tsx|js|mjs|cjs)$/,
   /^scripts\/(?:electron-install-identity|release-contract)(?:\.|$)/,
-  // The packaged MCP smoke (dist:mac:dir) asserts the packaged server's behaviour and tool
-  // surface. The truth sources of that surface — capability-core (catalog/collapse/stdio
-  // server/launcher) and the harness tool-surface manifest — must select the package lane on
-  // the PR path, or a surface change rides the fast path green and burns the next main push
-  // (2026-09-02: surface-16-collapse escaped exactly this way; see docs/fixes/
-  // 2026-09-02-packaged-mcp-smoke-stale-catalog-anchor.root-cause.json).
+  // 打好的包里那条 MCP 冒烟要对的东西：起服务的整个目录和动作清单。合入主干后碰到就打一次包；
+  // 合并请求上只看下面那张表。来由和 2026-12-27 的改动见
+  // docs/fixes/2026-09-02-packaged-mcp-smoke-stale-catalog-anchor.root-cause.json。
   /^electron\/capabilityCore\//,
   /^electron\/shared\/agentCapabilities\/(?:verbDeclarations\.ts$|verbs\/)/,
   // The smoke instrument itself: editing the packaged smoke must re-run the packaged smoke
   // (same rule as PERFORMANCE_INSTRUMENT_PATTERNS — instrument edits re-run the instrument).
   /^tests\/ux\/packaged-mcp-smoke/,
 ]
+
+// 合并请求上只有这些才开那台 Mac：决定包怎么打、里面装哪些二进制、装好以后从哪起的文件。
+// 上面那张表多出来的两行（整个 capabilityCore/ 和动作清单）只改包里装的代码，Linux 那几台已经测过，合入后那一遍再打包。
+// 来由：30 天 1300 轮合并请求有 505 轮开了打包，真红 6 次，6 次都落在这张表里；托管的 Mac 夜里常常分不到，白等一轮 16 到 20 分钟。
+const PULL_REQUEST_PACKAGE_PATTERNS = [
+  /^(?:package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|\.pnpmrc|\.npmrc)$/,
+  /^electron-builder(?:\.[^/]+)?\.(?:cjs|js|json|ya?ml)$/,
+  /^(?:build|patches)\//,
+  /^vite\.config\.(?:ts|mts|cts|js|mjs|cjs)$/,
+  /^tsconfig[^/]*\.json$/,
+  /^scripts\/(?:packaging\/|(?:after-pack-mac|build-electron|package-build-stamp|check-packaged-deps|audit-package|ensure-electron-signature|ensure-ffmpeg-binary|install-electron-runtime|electron-install-identity|release-contract)(?:\.|$))/,
+  /^electron\/(?:main|preload|runtimePaths|mainProcessLifecycle|shared\/asarUnpackedPath)\.(?:ts|tsx|js|mjs|cjs)$/,
+  // 装好以后，外部助手从包里起的那一串：起动脚本、转发、端口和本机登记。只有真打了包才走得到（12-23 #2246 就红在这）。
+  /^electron\/capabilityCore\/(?:mcpNodeLauncher|mcpHttpForwarder|mcpHttpEndpoint|mcpInstanceBoot|mcpConfig|instanceAdvert)\.ts$/,
+  /^tests\/ux\/packaged-mcp-smoke/,
+]
+
+/** package.json 里决定怎么打包的那部分：除了 scripts 全算，scripts 里只算打包这条路上跑到的。 */
+const PACKAGING_SCRIPT = /^(?:build(?::(?:renderer|electron))?|dist(?::.*)?|postinstall|check:electron-install)$/
+export function packagingManifest(text) {
+  const manifest = JSON.parse(text)
+  const scripts = Object.fromEntries(Object.entries(manifest.scripts ?? {}).filter(([name]) => PACKAGING_SCRIPT.test(name)))
+  return JSON.stringify({ ...manifest, scripts })
+}
 
 const JOURNEY_PATTERNS = [
   /^(?:tests\/agent-runtime|evals\/model-integration)(?:\/|$)/,
@@ -200,6 +235,52 @@ const VISUAL_PATTERNS = [
   /^(?:tailwind\.config\.ts|postcss\.config\.js|design-lab\.html)$/,
   /^tests\/ux\/design-lab\//,
   /^scripts\/(?:check-design-lab|design-lab-accept|lib\/orphanLineProbe)\.mjs$/,
+]
+
+// 合并请求只在碰到「被看的东西」时才开的三道检查（2026-12-27，依据
+// docs/engineering/direction-checks/2026-12-27-ci-second-cut.md）。收窄只对 pull_request：push / merge_group 仍按原来的宽规矩开
+// （见 classifyValidationPolicy 末尾），合并请求没跑到的由合入后那一遍补上，红了合后收据（delivery:verify-merged）点名、停合并。
+// 改了「哪种改动开哪几台」本身，三道都要真跑一次，免得开关写坏了要到主干才知道。
+const RUN_SELECTION_PATTERNS = [/^(?:\.github\/workflows\/quality-gate\.yml|scripts\/validation-policy\.mjs)$/]
+
+// 应用样式：任何一条都可能挪动弹层的位置，或盖掉根上的换行规则。
+const APP_STYLE_PATTERNS = [
+  /^src\/.*\.css$/,
+  /^src\/(?:styles|theme)\//,
+  /^(?:tailwind\.config\.ts|postcss\.config\.js|design-lab\.html)$/,
+]
+
+// 弹层几何普查：设计件（弹层都长在 src/design 的壳上）、名字里带弹层的组件、依赖与打包配置、普查自己。
+const POPUP_PATTERNS = [
+  ...RUN_SELECTION_PATTERNS,
+  ...APP_STYLE_PATTERNS,
+  /^src\/design\//,
+  /^src\/.*(?:Dialog|Popover|Menu|Dropdown|Tooltip|Modal)[^/]*\.tsx$/,
+  /^(?:pnpm-lock\.yaml|vite\.config\.ts)$/,
+  /^tests\/ux\/design-lab\/popup/,
+  /^scripts\/(?:e2e-shards|lib\/e2eShardPlan)\.mjs$/,
+]
+
+// 短末行：量的是「根上的换行规则有没有被盖掉」，不是某一格的字；所以只认样式、放行名单、量具自己。
+const ORPHAN_PATTERNS = [
+  ...RUN_SELECTION_PATTERNS,
+  ...APP_STYLE_PATTERNS,
+  /^src\/design\/unbalancedText\.json$/,
+  /^scripts\/(?:check-design-lab|lib\/orphanLineProbe)\.mjs$/,
+  /^tests\/ux\/design-lab\/(?:[^/]*orphan-lines[^/]*|lab(?:Budget|Bundle|Page|Server|States)\.mjs|vite\.lab\.config\.mjs)$/,
+]
+
+// 钩子真入口测试（scripts/pre-push-contracts.node-test.mjs）起真的 pre-push / pre-commit。
+// 它的 import 闭包不在这里猜：validation-policy.node-test.mjs 用 implementationFiles() 现读，漏一个就红。
+const HOOK_ENTRY_PATTERNS = [
+  ...RUN_SELECTION_PATTERNS,
+  /^scripts\/(?:lib|ci)\//,
+  /^scripts\/(?:pre-push|git-|install-git-hooks|typecheck|concept-registry-lib|_test-temp)/,
+  /^scripts\/check-(?:board-parity|fresh-base|supply-chain-pins|vocabularies)/,
+  /^scripts\/vocabularies-baseline\.json$/,
+  /^docs\/engineering\/supply-chain-pins\.json$/,
+  /^src\/design\/brandPlaces\.mts$/,
+  /^(?:package\.json|tsconfig[^/]*\.json|electron\/tsconfig[^/]*\.json|vitest\.config\.ts)$/,
 ]
 
 // 官网与模拟无标签浅克隆部署重建的触发范围：覆盖官网产物、教程站、生成器、技能、发版说明、导出用到的模型/提示词目录及部署配置。
@@ -325,7 +406,12 @@ function normalizeEntries(changedFiles) {
   return changedFiles.map((entry) =>
     typeof entry === 'string'
       ? { status: 'M', path: normalizePath(entry) }
-      : { status: String(entry.status || 'M'), path: normalizePath(entry.path) },
+      : {
+          status: String(entry.status || 'M'),
+          path: normalizePath(entry.path),
+          ...(entry.oldPath ? { oldPath: normalizePath(entry.oldPath) } : {}),
+          ...(entry.packagingUnchanged ? { packagingUnchanged: true } : {}),
+        },
   )
 }
 
@@ -364,9 +450,9 @@ export function classifyValidationPolicy(changedFiles, options = {}) {
     return failClosed(files, 'workflow_dispatch_release_boundary', { release: true })
   }
   if (files.length === 0) return failClosed(files, 'empty_diff_fail_closed')
+  const pullRequest = eventName === 'pull_request'
   // Prove the whole diff is documentation before exempting deletion uncertainty.
-  // Image extensions alone cannot distinguish docs from shipped/test assets;
-  // renames retain fail-closed because an entry may omit the source path.
+  // Image extensions alone cannot distinguish docs from shipped/test assets.
   const docsOnly = files.every(({ path, status }) =>
     /^(?:A|M|D)$/.test(status) && DOCS_ONLY_PATTERN.test(path),
   )
@@ -379,15 +465,19 @@ export function classifyValidationPolicy(changedFiles, options = {}) {
       !docsOnly &&
       !matchesAny(entry.path, VALIDATION_INFRASTRUCTURE_PATTERNS),
   )
-  if (ambiguousStructuralChange) {
+  // 合并请求上，删掉和改名也按路径归类：改名看新旧两个路径，说不出原来在哪的照旧全开。
+  // 删掉的文件没法顺着依赖找到该跑的单测，所以单测仍全跑。合入后那一遍照旧全开。
+  if (ambiguousStructuralChange && (!pullRequest || files.some(({ status, oldPath }) => status.startsWith('R') && !oldPath))) {
     return failClosed(files, 'deletion_or_rename_fail_closed')
   }
+  const touched = files.flatMap((entry) => (entry.oldPath ? [entry, { ...entry, path: entry.oldPath }] : [entry]))
   if (!docsOnly) {
-    const unrecognized = files.find((entry) =>
+    const unrecognized = touched.find((entry) =>
       !DOCS_ONLY_PATTERN.test(entry.path)
       && !matchesAny(entry.path, RECOGNIZED_ROOT_PATTERNS)
       && !matchesAny(entry.path, VALIDATION_INFRASTRUCTURE_PATTERNS)
-      && !matchesAny(entry.path, PACKAGE_PATTERNS))
+      && !matchesAny(entry.path, PACKAGE_PATTERNS)
+      && !(pullRequest && (matchesAny(entry.path, PULL_REQUEST_PACKAGE_PATTERNS) || matchesAny(entry.path, STATIC_ONLY_ROOT_PATTERNS))))
     if (unrecognized) return failClosed(files, `unrecognized_path_fail_closed:${unrecognized.path}`)
   }
   const policy = validationInfrastructure.length > 0
@@ -410,6 +500,9 @@ export function classifyValidationPolicy(changedFiles, options = {}) {
         performance: false,
         package: false,
         visual: false,
+        popup: false,
+        orphan: false,
+        hooks: false,
         release: false,
         failClosed: false,
         reason: docsOnly ? 'docs_only' : 'isolated_change',
@@ -417,7 +510,12 @@ export function classifyValidationPolicy(changedFiles, options = {}) {
         files,
       }
 
-  for (const { path } of files) {
+  if (ambiguousStructuralChange) {
+    policy.unit = 'full'
+    policy.reasons.push(`deletion_or_rename:${ambiguousStructuralChange.path}`)
+  }
+
+  for (const { path, packagingUnchanged } of touched) {
     if (matchesAny(path, PERFORMANCE_INSTRUMENT_PATTERNS)) {
       policy.unit = 'full'
       policy.desktop = true
@@ -425,7 +523,12 @@ export function classifyValidationPolicy(changedFiles, options = {}) {
       policy.performance = true
       policy.reasons.push(`performance-instrument:${path}`)
     }
-    if (eventName === 'pull_request' && isPureTestOrDocFile(path)) continue
+    // 钩子入口的实现就是一份测试文件，要在「纯测试跳过」之前判。
+    if (matchesAny(path, HOOK_ENTRY_PATTERNS)) policy.hooks = true
+    if (pullRequest && isPureTestOrDocFile(path)) continue
+    // 这两道和视觉道一样并行，不进 reasons。
+    if (matchesAny(path, POPUP_PATTERNS)) policy.popup = true
+    if (matchesAny(path, ORPHAN_PATTERNS)) policy.orphan = true
     // 视觉道是并行的一条，不进 reasons：reason 取 reasons[0]，下游（核心冒烟的 docs_only 判据等）读它，
     // 普通 src 改动的 reason 仍应是 isolated_change。
     if (matchesAny(path, VISUAL_PATTERNS)) policy.visual = true
@@ -468,18 +571,25 @@ export function classifyValidationPolicy(changedFiles, options = {}) {
       policy.performance = true
       policy.reasons.push(`performance:${path}`)
     }
-    if (matchesAny(path, PACKAGE_PATTERNS)) {
+    if (matchesAny(path, pullRequest ? PULL_REQUEST_PACKAGE_PATTERNS : PACKAGE_PATTERNS)) {
       policy.unit = 'full'
       policy.desktop = true
-      policy.package = true
+      policy.package ||= !(pullRequest && packagingUnchanged)
       policy.reasons.push(`package:${path}`)
     }
+  }
+
+  // 合入后那一遍不收窄：三道都按收窄之前的规矩开。
+  if (!pullRequest) {
+    policy.popup = policy.desktop || policy.journeys || policy.canvas === 'critical'
+    policy.orphan = policy.visual
+    policy.hooks = true
   }
 
   // 先合并全部风险，再豁免。基础设施、打包、量具、视觉等任何已有选道都优先。
   // 本机 gates 默认按 PR 判；push / merge_group 仍跑冒烟，合后收据不变。
   if (
-    eventName === 'pull_request' && !policy.failClosed && !policy.visual && policy.reasons.length === 0 &&
+    pullRequest && !policy.failClosed && !policy.visual && policy.reasons.length === 0 &&
     files.every(({ status, path }) => (status === 'A' || status === 'M') && STATIC_CHECK_FILES.has(path))
   ) {
     policy.coreSmoke = false
@@ -502,6 +612,9 @@ export const VALIDATION_POLICY_OUTPUTS = Object.freeze([
   'performance',
   'package',
   'visual',
+  'popup',
+  'orphan',
+  'hooks',
   'release',
   'failClosed',
 ])
