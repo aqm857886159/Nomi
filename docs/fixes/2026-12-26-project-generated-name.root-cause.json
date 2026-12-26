@@ -13,9 +13,6 @@
     "electron/workspace/workspaceRepository.ts",
     "src/workbench/project/projectRepository.ts",
     "electron/workspace/workspaceRegistry.ts",
-    "electron/workspace/workspaceManifestInit.ts",
-    "electron/workspace/workspaceTypes.ts",
-    "src/workbench/project/projectRecordSchema.ts",
     "src/workbench/project/projectNormalize.ts"
   ],
   "entry_points": [
@@ -37,6 +34,11 @@
   "detected_by": "review",
   "recurrence_check_on": "2027-01-09",
   "doors": [
+    {
+      "kind": "read",
+      "path": "electron/workspace/workspaceRegistry.ts",
+      "symbol": "readRecentWorkspaceEntries"
+    },
     {
       "kind": "read",
       "path": "src/workbench/NomiStudioApp.tsx",
@@ -134,8 +136,8 @@
     }
   ],
   "door_reduction": {
-    "before": 19,
-    "after": 19,
+    "before": 20,
+    "after": 20,
     "why_not": "Creation, explicit rename, script reads, storage and backup cleanup have distinct responsibilities. Both save paths share naming semantics."
   },
   "generality_proof": "Persisting eligibility independently of draft promotion lets any later save claim the first new title without guessing ownership from localized text.",

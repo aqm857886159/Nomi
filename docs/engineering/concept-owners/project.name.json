@@ -22,6 +22,10 @@
     {
       "path": "src/workbench/project/projectRepository.ts",
       "symbol": "saveProjectRecord"
+    },
+    {
+      "path": "electron/shared/projectNaming.ts",
+      "symbol": "projectNameAfterSave"
     }
   ],
   "forbidden_derivations": [],
