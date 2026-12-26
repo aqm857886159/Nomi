@@ -125,14 +125,14 @@ describe('分镜方案生命周期（单一 owner）', () => {
       const starter = createEmptyStoryboardPlan('4:5')
       store().addStoryboardDesign({ initiator: 'user', source: starter })
       store().setStoryboardPlan(starter)
-      expect(store().timeline).toMatchObject({ aspect: '16:9', aspectAuthority: 'default' })
+      expect(store().timeline).toMatchObject({ aspects: ['16:9'], aspectAuthority: 'default' })
       store().addStoryboardDesign({ initiator: 'agent', source: { ...plan, aspectRatio: '9:16' } })
-      expect(store().timeline).toMatchObject({ aspect: '9:16', aspectAuthority: 'storyboard' })
+      expect(store().timeline).toMatchObject({ aspects: ['9:16'], aspectAuthority: 'storyboard' })
       store().setStoryboardPlan({ ...plan, aspectRatio: '4:3' })
-      expect(store().timeline).toMatchObject({ aspect: '4:3', aspectAuthority: 'storyboard' })
+      expect(store().timeline).toMatchObject({ aspects: ['4:3'], aspectAuthority: 'storyboard' })
       store().setCompositionAspect('3:4')
       store().setStoryboardPlan({ ...plan, aspectRatio: '1:1' })
-      expect(store().timeline).toMatchObject({ aspect: '3:4', aspectAuthority: 'explicit' })
+      expect(store().timeline).toMatchObject({ aspects: ['3:4'], aspectAuthority: 'explicit' })
     })
 
     it('migrates the most recent authored ratio, ignoring empty starters and preserving manual choices', () => {

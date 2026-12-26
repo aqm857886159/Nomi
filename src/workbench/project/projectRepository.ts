@@ -180,7 +180,7 @@ export function createLocalProject(
         updatedAt: now,
       }
     : docDefaults
-  const starterPlan = isDraft ? createEmptyStoryboardPlan(DEFAULT_TIMELINE_PROFILE.aspect) : null
+  const starterPlan = isDraft ? createEmptyStoryboardPlan(DEFAULT_TIMELINE_PROFILE.aspects[0]) : null
   const record = createProjectRecord(summary, {
     // Keep the starter attached to the seeded document so the editor can open
     // with its two empty structural rows.

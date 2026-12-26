@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { buildRenderManifestRequest } from '../../export/renderManifest'
 import { editTimeline, withTimelineProfile, type TimelineOperation } from './timelineKernel'
 import type { LocalTimeline } from '../../export/timelineMedia'
+import { primaryAspect } from '../composition'
 import type { TimelineClip, TimelineState } from '../timelineTypes'
 import { newerTimeline } from './timelineNewerFile.testkit'
 import { createDefaultTimeline, loadTimeline, saveTimeline } from './timelineSavedForm'
@@ -73,10 +74,10 @@ describe('用这一版打开新一点的 Nomi 存的项目', () => {
   it('认得的字段、不认得的值也留着；创作者在这一版改了它，才换成他选的', () => {
     const { timeline, unread } = loadTimeline({ ...newerTimeline(), aspect: '32:9' })
     const save = (now: typeof timeline) => saveTimeline(now, unread) as unknown as SavedFile
-    expect([timeline.aspect, timeline.resolution, timeline.textClips[1].style]).toEqual(['16:9', '1080p', 'caption'])
+    expect([primaryAspect(timeline), timeline.resolution, timeline.textClips[1].style]).toEqual(['16:9', '1080p', 'caption'])
     const kept = save(timeline)
     expect([kept.aspect, kept.resolution, kept.textClips[2].style]).toEqual(['32:9', '2160p', 'karaoke'])
-    const chosen = save(withTimelineProfile(timeline, { aspect: '9:16', resolution: '720p' }))
+    const chosen = save(withTimelineProfile(timeline, { aspects: ['9:16'], resolution: '720p' }))
     expect([chosen.aspect, chosen.resolution]).toEqual(['9:16', '720p'])
   })
 

@@ -13,39 +13,23 @@ import {
   type EditingSidePanel,
 } from './panelLayout'
 
-/**
- * 剪辑面五块面板的布局状态（合同 §2.1）。从 workbenchStore 拆出来守 R9/R12 巨壳门。
- *
- * 两样东西，别混：
- *  - `editingPanelLayout`：**随项目落盘**的那一份（projectRecordSchema.editingPanelLayout，整份写进项目文件）。
- *  - Nomi 栏此刻开没开：**显示态** `projectAgentDockCollapsed`。它由这台机器每页的形态偏好（agentFormStore：人存的摆法与开合，经唯一读函数 shownForm）
- *    驱动，谁都能读，但永远不让项目落盘（用户 2026-11-13 拍板「跟机器走」）。
- *
- * 所以 `editingPanelLayout.visibility.assistant` 是**项目里原来那个值**：只在打开项目还原时赋值，
- * 其余任何动作都改不到它（commitLayout 一处钉住）——老版本照读这个字段，格式不变。
- * 界面和 Agent 要的「此刻的整份布局」用 `displayEditingPanelLayout(state)` 拼出来。
- * 复盘：docs/engineering/direction-checks/2026-11-13-open-writes-project.md。
- */
-/** 左栏两个 tab。住在 store 而不是 PreviewSourcePanel 的局部 state：时间轴空轨右键的
- *  「从素材库添加…」要能把它切过去，两处够不着彼此就只能各留一份真相。不落盘。 */
+// 剪辑面的布局。`editingPanelLayout` 随项目存盘；Nomi 栏此刻开没开是 `projectAgentDockCollapsed`，跟这台机器走（agentFormStore），不进项目。
+// 所以 `editingPanelLayout.visibility.assistant` 一直是项目里原来那个值，只有 commitLayout 一处钉住它；此刻的整份用 `displayEditingPanelLayout(state)` 拼。
+// 为什么这么分：docs/engineering/direction-checks/2026-11-13-open-writes-project.md。
+
+/** 左栏两个 tab。时间轴空轨右键的「从素材库添加…」也要切它，所以放在 store。不存盘。 */
 export type PreviewSourceTab = 'shots' | 'assets'
 
 export type EditingPanelLayoutPatch = Partial<Omit<EditingPanelLayout, 'visibility'>> & { visibility?: Partial<EditingPanelLayout['visibility']> }
 
 export type EditingPanelLayoutSlice = {
   editingPanelLayout: EditingPanelLayout
-  /**
-   * 常驻 Nomi 栏此刻收起没有（显示态）。2026-09-06 用户拍板：**默认展开**，并**记住用户上次的开合**；
-   * 2026-11-13 拍板「跟机器走」：记住的是这台机器每页的形态（agentFormStore 的 shownForm，外壳单向同步到这里），
-   * 不再写进项目文件。改它不让项目落盘。
-   */
+  /** 常驻 Nomi 栏此刻收起没有。外壳从 agentFormStore 的 shownForm 单向同步过来；改它不让项目存盘。 */
   projectAgentDockCollapsed: boolean
   setProjectAgentDockCollapsed: (collapsed: boolean) => void
   /**
-   * 「有人要把 Nomi 叫回来」的计数：收起 → 展开的**用户 / Agent 动作**（setProjectAgentDockCollapsed、切预设、翻可见性、撤销、
-   * layout.write）各 +1；**打开项目时的还原（setEditingPanelLayout(…, false)）和关项目时的整体重置不算**。
-   * 外壳（ShellAgentHost）靠它决定收着的 Agent 要不要自己展开——不能靠 `projectAgentDockCollapsed` 的翻转去猜，
-   * 因为重开项目时这个投影会被还原 / 重置翻一下，面板就会在用户什么也没点时自己弹成浮窗（评测 j5 重开项目后浮窗盖住生成钮）。
+   * 「有人要把 Nomi 叫回来」的计数：用户或 Agent 把它从收起翻成展开各 +1，打开、关掉项目时的还原和重置不算。
+   * 外壳（ShellAgentHost）照它决定要不要自己展开。不能看 `projectAgentDockCollapsed` 翻没翻：重开项目也会翻它，没人点就弹出来。
    */
   agentRecallNonce: number
   previewSourceTab: PreviewSourceTab
@@ -64,12 +48,7 @@ export type EditingPanelLayoutSlice = {
   keepEditingPanel: (panel: EditingSidePanel) => void
   /** 打开 / 关掉一块面板。打开侧栏 = 它成为放不下时留下的那一栏（点收起条一定看得到它展开，C1）。 */
   showEditingPanel: (panel: keyof EditingPanelLayout['visibility'], visible: boolean) => void
-  /**
-   * 时间轴吸附开关。必须住在 store：预览面（full）与生成画布（compact）两个 TimelinePanel
-   * 因 keep-alive **同时挂载**，各注册一个 window keydown。放在组件局部 state 时，按 N 只翻了
-   * 「先注册的那个」——很可能是屏幕上看不见的那一个，用户看到的工具条纹丝不动，而拖动时的
-   * 吸附行为却偷偷变了。一个开关必须只有一份真相。
-   */
+  /** 时间轴吸附开关。预览页和生成页的两个 TimelinePanel 同时挂着、各听一次 N 键，所以只能有这一份。 */
   timelineSnapEnabled: boolean
   setTimelineSnapEnabled: (next: boolean | ((previous: boolean) => boolean)) => void
   editingPanelHistory: ReturnType<typeof createLayoutHistory>

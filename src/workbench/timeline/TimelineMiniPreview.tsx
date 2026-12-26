@@ -8,7 +8,7 @@ import { isTimelineBlank, shownFrameAt } from './timelineMath'
 import { timelineTimecodePrecise } from './timelineTimecode'
 import type { TimelineState } from './timelineTypes'
 import { previewRatioOf } from '../preview/previewAspectRatios'
-import { selectCompositionAspectRatio } from './composition'
+import { selectViewedAspect } from './composition'
 import { PreviewVideoStage } from '../preview/PreviewVideoStage'
 import { usePreviewStagePlan } from '../preview/usePreviewVideoPlayheadSync'
 import { usePlayableTimeline } from './timelinePlaybackUrl'
@@ -61,7 +61,7 @@ function TimelineMiniPreviewLive({ onCollapse }: { onCollapse: () => void }): JS
   const playing = useWorkbenchStore((state) => state.timelinePlaying)
   const timeline = useWorkbenchStore((state) => state.timeline)
   const { fps } = timeline
-  const aspectRatio = selectCompositionAspectRatio({ timeline })
+  const aspectRatio = selectViewedAspect({ timeline })
   const ratio = previewRatioOf(aspectRatio)
   const isEmpty = isTimelineBlank(timeline)
   const { plan, hasMedia, visibleMediaClip } = usePreviewStagePlan(usePlayableTimeline(timeline), shownFrameAt(timeline, playheadFrame), playing)

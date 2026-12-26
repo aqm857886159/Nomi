@@ -7,7 +7,7 @@ export function toFiniteNonNegativeInteger(value: unknown, fallback: number): nu
 }
 
 export const DEFAULT_TIMELINE_PROFILE = {
-  aspect: '16:9', aspectAuthority: 'default', resolution: '1080p', quality: 'standard',
+  aspects: ['16:9'], aspectAuthority: 'default', resolution: '1080p', quality: 'standard',
 } as const
 
 export function computeTimelineDuration(timeline: Pick<TimelineState, 'tracks' | 'textClips'>): number {

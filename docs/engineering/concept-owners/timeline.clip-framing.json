@@ -30,5 +30,5 @@
     "src/workbench/timeline/kernel/timelineSavedForm.ts"
   ],
   "since": "2026-12-26",
-  "notes": "合同 docs/fixes/2026-12-26-portrait-clip-framing.root-cause.json：视频和图片与成片画幅差 3% 以内就填满，差得多仍留边；手动选过的不动。画幅是必填参数，漏传编译不过。导出的尺寸由 FFmpeg 自带的 force_original_aspect_ratio 算。"
+  "notes": "同一段在每种画幅里各记各的（TimelineClip.framings），取和写只走 framingAt、withFramingAt。合同 docs/fixes/2026-12-26-portrait-clip-framing.root-cause.json：视频和图片与成片画幅差 3% 以内就填满，差得多仍留边；手动选过的不动。画幅是必填参数，漏传编译不过。导出的尺寸由 FFmpeg 自带的 force_original_aspect_ratio 算。"
 }

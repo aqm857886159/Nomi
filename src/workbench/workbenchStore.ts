@@ -14,7 +14,7 @@ import { clampCenter, clampScale, type Vec2 } from './timeline/overlayTransform'
 import type { CaptionEdit } from './timeline/kernel/timelineOperationRules'
 import { DEFAULT_TEXT_CLIP_SECONDS } from './timeline/textLayout'
 import type { TextFontId } from './timeline/textFonts'
-import { resolveCompositionAspect, type CompositionQuality, type CompositionResolution } from './timeline/composition'
+import { selectViewedAspect, type CompositionQuality, type CompositionResolution } from './timeline/composition'
 import type { TimelineClip, TimelineState, TimelineTextStyle, TimelineTransition } from './timeline/timelineTypes'
 import { copyOf, cutOf, cutSideOperation, itemsOf, withTimelineProfile, withTimelineView, type TimelineClipboard } from './timeline/kernel/timelineKernel'
 import { clampInteger, clipUnderFrame, fitTimelineScale, minTimelineScale, primaryClipIdOf } from './timeline/kernel/timelineGeometry'
@@ -122,6 +122,8 @@ type WorkbenchState = WorkbenchDocumentSlice & EditingPanelLayoutSlice & Timelin
   timelinePanelHeight: number | null
   setTimelinePanelHeight: (height: number | null) => void
   setCompositionAspect: (aspect: PreviewAspectRatio, authority?: 'explicit' | 'storyboard') => void
+  /** 换着看片子留着的几种画幅。只是看，不记撤销。 */
+  viewCompositionAspect: (aspect: PreviewAspectRatio) => void
   setCompositionResolution: (resolution: CompositionResolution) => void
   setCompositionQuality: (quality: CompositionQuality) => void
   timelineHistory: ReturnType<typeof createTimelineHistory>
@@ -235,8 +237,9 @@ function stillThere(timeline: TimelineState, ids: readonly string[]): string[] {
 function travelTimeline(state: WorkbenchState, direction: HistoryDirection): Partial<WorkbenchState> {
   const traveled = state.timelineHistory.travel(liveTimeline(state), direction)
   if (!traveled) return state
-  // 撤销只退内容，看到多大不跟着退。
-  const timeline = withTimelineView(withTimelineProfile(traveled, resolveCompositionAspect({ kind: 'travel', current: state.timeline, traveled })), { scale: state.timeline.scale })
+  // 撤销只退内容（画幅也是内容）；看到多大、正在看哪种画幅、导出的清晰度和质量不跟着退。
+  const { resolution, quality, scale } = state.timeline
+  const timeline = withTimelineView(withTimelineProfile(traveled, { resolution, quality }), { scale, viewAspect: selectViewedAspect(state) })
   return {
     timeline,
     timelinePlayheadFrame: timeline.playheadFrame,
@@ -435,8 +438,9 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
   setTimelinePlaying: (timelinePlaying) => {
     set({ timelinePlaying: Boolean(timelinePlaying) })
   },
-  setCompositionAspect: (aspectRatio, kind = 'explicit') => set(state => {
-    const timeline = withTimelineProfile(state.timeline, resolveCompositionAspect({ kind, current: state.timeline, aspectRatio }))
+  setCompositionAspect: (aspectRatio, authority = 'explicit') => set(state => commitTimelineEdit(state, [{ kind: 'aspect', aspectRatio, authority }]) ?? state),
+  viewCompositionAspect: viewAspect => set(state => {
+    const timeline = withTimelineView(state.timeline, { viewAspect })
     return timeline === state.timeline ? state : { timeline, persistRevision: state.persistRevision + 1 }
   }),
   setCompositionResolution: resolution => set(state => state.timeline.resolution === resolution ? state

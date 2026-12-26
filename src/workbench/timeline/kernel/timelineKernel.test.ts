@@ -250,9 +250,9 @@ describe('timeline kernel operations', () => {
       { kind: 'clip-framing', clipId: 'i', framing: { scale: 0.25 } },
     ])
     expect(result.ok).toBe(true)
-    expect(result.timeline.tracks[0].clips[0].framing).toEqual({ fit: 'cover', scale: 4, offsetX: -0.3, offsetY: 0.2 })
-    expect(result.timeline.tracks[2].clips[0].framing).toMatchObject({ fit: 'contain', scale: 0.25 })
-    expect(state.tracks[0].clips[0].framing).toBeUndefined()
+    expect(result.timeline.tracks[0].clips[0].framings?.['16:9']).toEqual({ fit: 'cover', scale: 4, offsetX: -0.3, offsetY: 0.2 })
+    expect(result.timeline.tracks[2].clips[0].framings?.['16:9']).toMatchObject({ fit: 'contain', scale: 0.25 })
+    expect(state.tracks[0].clips[0].framings).toBeUndefined()
   })
 
   it('rejects missing targets, empty or unsafe patches and audio framing atomically', () => {

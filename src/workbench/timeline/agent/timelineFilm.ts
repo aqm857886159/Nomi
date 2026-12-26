@@ -12,7 +12,7 @@ import { buildRenderManifestRequest } from '../../export/renderManifest'
 import { drawTextOverlay } from '../../export/textOverlayPng'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
 import { useWorkbenchStore } from '../../workbenchStore'
-import { selectCompositionAspectRatio, selectCompositionResolution } from '../composition'
+import { selectViewedAspect, selectCompositionResolution } from '../composition'
 import { timelineRevision } from '../kernel/timelineKernel'
 import { drawTextBox } from '../textOverlayCanvas'
 import { timelineTimecodePrecise } from '../timelineTimecode'
@@ -22,7 +22,7 @@ import { executeTimelineReadTarget, previewTimelineEditPlan } from './timelineCa
 function snapshot() {
   const state = useWorkbenchStore.getState()
   const timeline = resolveTimelinePlaybackUrls(state.timeline, useGenerationCanvasStore.getState().nodes, useSavedLinks.getState().local)
-  const aspectRatio = selectCompositionAspectRatio(state)
+  const aspectRatio = selectViewedAspect(state)
   const revision = timelineRevision(state.timeline)
   const key = JSON.stringify([revision, aspectRatio, timelineRevision(timeline)])
   return { timeline, aspectRatio, resolution: selectCompositionResolution(state), revision, key }

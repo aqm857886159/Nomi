@@ -19,7 +19,7 @@ describe('readTimeline — the one read-only entry for exporters', () => {
       { id: 'audioTrack', type: 'audio', clips: [clip('music', 'audio', 0, { sourceNodeId: 'asset:assets/audio/m.mp3', audio: { gainDb: 0, muted: true } })] },
     ],
   })
-  const reading = readTimeline(timeline)
+  const reading = readTimeline(timeline, { aspectRatio: '9:16' })
 
   it('says how big, how fast and how long the film is', () => {
     expect(reading).toMatchObject({ fps: 24, width: 1080, height: 1920, durationFrames: 90 })
@@ -49,14 +49,14 @@ describe('readTimeline — the one read-only entry for exporters', () => {
     const { tracks, assets } = readTimeline(load({ tracks: [
       { id: 'imageTrack', type: 'image', clips: [clip('stray', 'image', 96, { url })] },
       { id: 'audioTrack', type: 'audio', clips: [clip('music', 'audio', 0, { url }), clip('music-again', 'audio', 30, { url })] },
-    ] }))
+    ] }), { aspectRatio: '16:9' })
     expect(tracks.flatMap((track) => track.clips.map((item) => assets[item.assetId].type))).toEqual(['image', 'audio', 'audio'])
     expect(Object.keys(assets)).toHaveLength(2)
   })
 
   it('reads without touching the timeline', () => {
     const before = JSON.stringify(timeline)
-    readTimeline(timeline)
+    readTimeline(timeline, { aspectRatio: '9:16' })
     expect(JSON.stringify(timeline)).toBe(before)
   })
 })

@@ -205,11 +205,11 @@ describe('canonical Timeline capability target', () => {
 
   it('reports the same portrait fit in full and range reads without authoring it', () => {
     const timeline = fixture()
-    timeline.aspect = '9:16'
+    timeline.aspects = ['9:16']
     const [first, second] = timeline.tracks.flatMap(track => track.clips)
     first.sourceAspectRatio = 480 / 832
     second.sourceAspectRatio = 480 / 832
-    second.framing = { fit: 'contain', scale: 1, offsetX: 0, offsetY: 0 }
+    second.framings = { '9:16': { fit: 'contain', scale: 1, offsetX: 0, offsetY: 0 } }
     useWorkbenchStore.setState({ timeline })
     for (const read of [
       executeTimelineReadTarget({ operation: 'read_timeline' }),
@@ -219,7 +219,7 @@ describe('canonical Timeline capability target', () => {
       expect(result).toMatchObject({ pictures: [{ id: first.id, framing: { fit: 'cover' } }, { id: second.id }] })
       expect(result).not.toHaveProperty('pictures.1.framing')
     }
-    expect(first.framing).toBeUndefined()
+    expect(first.framings).toBeUndefined()
   })
 
   it('omits default layout, framing and audio while preserving non-default values in full, range and proposed reads', async () => {
