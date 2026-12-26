@@ -7,20 +7,33 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("electron", () => ({ app: { getPath: () => os.tmpdir(), getAppPath: () => process.cwd() } }));
-const bridge = vi.hoisted(() => ({ current: null as null | { window: { onProjectFlushRequest: (cb: () => Promise<void>) => () => void } } }));
-vi.mock("../src/desktop/bridge", async (importOriginal) => ({ ...(await importOriginal<object>()), getDesktopBridge: () => bridge.current }));
 
+import * as jsonFile from "./jsonFile";
 import { installQuitTeardown, requestQuit, resetQuitTeardownForTests } from "./quitTeardown";
-import { createProject, readProject, saveProject } from "./projects/repository";
+import { createProject, projectDirById, readProject, readProjectAsync, saveProject } from "./projects/repository";
+import { workspaceProjectFile } from "./workspace/workspacePaths";
 import { installShutdownProjectFlush, SHUTDOWN_FLUSH_REQUEST_CHANNEL, SHUTDOWN_FLUSH_RESPONSE_CHANNEL } from "./shutdownProjectFlush";
-import { subscribeWorkbenchProjectPersistence } from "../src/workbench/project/workbenchProjectSession";
+import { saveProjectRecord } from "../src/workbench/project/projectRepository";
+import { subscribeWorkbenchProjectPersistence, type WorkbenchProjectSaveFn } from "../src/workbench/project/workbenchProjectSession";
 import { bindShutdownProjectFlush } from "../src/workbench/project/useProjectWindowLifecycle";
 import { useWorkbenchStore } from "../src/workbench/workbenchStore";
 
 type SessionListener = (event?: { preventDefault?: () => void }) => void;
 
+const saveFromRenderer: WorkbenchProjectSaveFn = (id, payload, options) => saveProjectRecord(id, payload, undefined, options);
+
 function createHarness(options: { renderer?: "answers" | "silent"; windows?: Array<"answers" | "silent">; platform?: NodeJS.Platform }) {
   const kinds = options.windows ?? [options.renderer ?? "answers"];
+  let signalAt: number | undefined;
+  const timeline: Array<{ event: string; at: number; fields: object }> = [];
+  const mark = (event: string, fields: object = {}) => {
+    const at = performance.now();
+    timeline.push({ event, at, fields });
+    return at;
+  };
+  const details = () => JSON.stringify(timeline.map(({ event, at, fields }) => ({
+    event, fromSignalMs: at - (signalAt ?? at), ...fields,
+  })));
   const appListeners = new Map<string, (...args: never[]) => void>();
   const app = {
     on: vi.fn((event: string, listener: (...args: never[]) => void) => { appListeners.set(event, listener); return app; }),
@@ -29,14 +42,40 @@ function createHarness(options: { renderer?: "answers" | "silent"; windows?: Arr
     exit: vi.fn(),
   };
   const sessionListeners = new Map<string, SessionListener>();
+  const sessionEnd = () => {
+    signalAt ??= mark("session-end");
+    sessionListeners.get("session-end")?.();
+  };
   const osWindow = { on: vi.fn((event: string, listener: SessionListener) => { sessionListeners.set(event, listener); return osWindow; }) };
   const responseListeners: Array<(payload: unknown) => void> = [];
   let rendererHandler: (() => Promise<void>) | undefined;
-  bridge.current = { window: { onProjectFlushRequest: (cb) => { rendererHandler = cb; return () => { rendererHandler = undefined; }; } } };
+  vi.stubGlobal("window", {
+    ...window,
+    nomiDesktop: {
+      window: { onProjectFlushRequest: (cb: () => Promise<void>) => { rendererHandler = cb; return () => { rendererHandler = undefined; }; } },
+      projects: {
+        readAsync: async (id: string) => {
+          mark("pre-read", { id });
+          const previous = await readProjectAsync(id);
+          mark("pre-read-resolved", { id, revision: previous?.revision });
+          return previous;
+        },
+        save: async (id: string, record: unknown) => {
+          mark("save-request", { id });
+          const value = await saveProject(id, structuredClone(record));
+          mark("save-resolved", { id, revision: value.revision });
+          return { ok: true, value };
+        },
+      },
+    },
+  });
   // The preload wiring: run the renderer handler, answer on the response channel.
   const replies: Promise<void>[] = [];
-  const windows = kinds.map((kind) => ({
+  const responses: Array<{ index: number; ok: boolean; ms: number }> = [];
+  const elapsed = () => performance.now() - (signalAt ?? NaN);
+  const windows = kinds.map((kind, index) => ({
     send: vi.fn((channel: string, payload: { requestId: string }) => {
+      mark("flush-request", { index, kind });
       expect(channel).toBe(SHUTDOWN_FLUSH_REQUEST_CHANNEL);
       if (kind === "silent") return;
       const handler = rendererHandler;
@@ -44,6 +83,8 @@ function createHarness(options: { renderer?: "answers" | "silent"; windows?: Arr
       replies.push((async () => {
         let ok = true;
         try { await handler(); } catch { ok = false; }
+        responses.push({ index, ok, ms: elapsed() });
+        mark("flush-response", { index, ok });
         responseListeners.forEach((listener) => listener({ requestId: payload.requestId, ok }));
         expect(SHUTDOWN_FLUSH_RESPONSE_CHANNEL).toBeTruthy();
       })());
@@ -51,40 +92,53 @@ function createHarness(options: { renderer?: "answers" | "silent"; windows?: Arr
   }));
   const webContents = windows[0]!;
   const errors: string[] = [];
-  const onError = (stage: string) => { errors.push(stage); };
-  let recordExit!: () => void;
-  const exitReceipt = new Promise<void>((resolve) => { recordExit = resolve; });
+  const onError = (stage: string) => { mark(stage); errors.push(stage); };
+  let recordExit!: (fields: Record<string, string | number>) => void;
+  const exitReceipt = new Promise<Record<string, string | number>>((resolve) => { recordExit = resolve; });
   installQuitTeardown(app, {
     disposeBackgroundLifecycle: vi.fn(),
     stopDesktopCapabilityCore: vi.fn(),
     disposeDesktopLaneIpc: vi.fn(async () => undefined),
     abortAllActiveExports: vi.fn(() => 0),
     onError,
-    onReceipt: (event) => { if (event === "quit-exit") recordExit(); },
+    onReceipt: (event, fields) => {
+      mark(event, fields);
+      if (event === "quit-exit") recordExit(fields);
+    },
     systemSession: { platform: options.platform ?? "win32", powerMonitor: () => ({ on: vi.fn() }) },
   });
   installShutdownProjectFlush({ windows: () => windows, onResponse: (listener) => { responseListeners.push(listener); }, onError });
   (appListeners.get("browser-window-created") as unknown as ((event: unknown, window: unknown) => void) | undefined)?.({}, osWindow);
   const emitApp = (event: "before-quit" | "will-quit") => (appListeners.get(event) as unknown as (e: { preventDefault: () => void }) => void)({ preventDefault: vi.fn() });
   const unbind = bindShutdownProjectFlush();
+  const finishReplies = () => Promise.all(replies);
   const settle = async () => {
     try {
       if (windows.some(({ send }) => send.mock.calls.length)) await exitReceipt;
-      await Promise.all(replies);
+      await finishReplies();
     } finally {
       unbind?.();
     }
   };
-  return { app, errors, webContents, windows, emitApp, sessionEnd: () => sessionListeners.get("session-end")?.(), settle };
+  return {
+    app, errors, webContents, windows, emitApp, sessionEnd, settle, mark, details, responses,
+    elapsed, exitReceipt, finishReplies,
+  };
+}
+
+function manifestSnapshot(raw: string) {
+  const record = JSON.parse(raw) as { id: string; revision: number; payload: { categories?: Array<{ name: string }> } };
+  return { id: record.id, revision: record.revision, names: record.payload.categories?.map(({ name }) => name) ?? [] };
 }
 
 describe("OS session end silently saves the project", () => {
   let projectsRoot = "";
   let settingsRoot = "";
   let projectId = "";
-  let saveSpy: ReturnType<typeof vi.fn>;
+  const saveSpy = vi.fn(saveFromRenderer);
   let dispose: () => Promise<void>;
   let releaseWrite: (() => void) | undefined;
+  let stopObserving: (() => Promise<void>) | undefined;
   let current: ReturnType<typeof createHarness> | undefined;
   const initialWorkbench = useWorkbenchStore.getState();
   const harness = (options: Parameters<typeof createHarness>[0]) => {
@@ -92,15 +146,86 @@ describe("OS session end silently saves the project", () => {
     return current;
   };
 
+  function observeProject(run: ReturnType<typeof createHarness>, measureVisibility = false) {
+    const file = fs.realpathSync(workspaceProjectFile(projectDirById(projectId)!));
+    const write = jsonFile.writeJsonBytesAtomicAsync;
+    let read: Promise<void> | undefined;
+    type Visibility = { ms: number; disk: ReturnType<typeof manifestSnapshot> };
+    let reportRead!: (result: Visibility) => void;
+    const firstRead = new Promise<Visibility>((resolve) => { reportRead = resolve; });
+    let atExit: {
+      ms: number;
+      disk: ReturnType<typeof manifestSnapshot>;
+      writes: number;
+      replies: typeof run.responses;
+      errors: string[];
+    } | undefined;
+    let writes = 0;
+
+    // Observe the real writer returning, before sync bookkeeping and onSaved. This is an
+    // upper bound on publication. Only a completed read of the primary file proves visibility.
+    const spy = vi.spyOn(jsonFile, "writeJsonBytesAtomicAsync").mockImplementation((target, ...args) => {
+      const pending = write(target, ...args);
+      if (target === file) {
+        void pending.then(() => {
+          run.mark("manifest-write-resolved", { write: ++writes });
+          if (!measureVisibility || read || atExit) return;
+          read = fs.promises.readFile(file, "utf8").then((raw) => {
+            const disk = manifestSnapshot(raw);
+            reportRead({ ms: run.elapsed(), disk });
+            run.mark("manifest-read", disk);
+          }).catch((error: unknown) => { run.mark("manifest-read-failed", { error: String(error) }); });
+        }, () => { run.mark("manifest-write-failed"); });
+      }
+      return pending;
+    });
+    stopObserving = async () => { spy.mockRestore(); await read; };
+    run.app.exit.mockImplementationOnce(() => {
+      const ms = run.elapsed();
+      run.mark("app.exit");
+      try {
+        const disk = manifestSnapshot(fs.readFileSync(file, "utf8"));
+        atExit = { ms, disk, writes, replies: [...run.responses], errors: [...run.errors] };
+        run.mark("exit-file", disk);
+      } catch (error) {
+        run.mark("exit-read-failed", { error: String(error) });
+      }
+    });
+    return {
+      firstRead,
+      async exit(receipt: Record<string, string | number>, answeringWindow: number) {
+        // Include late work in diagnostics only. Neither disposal nor a late reply can change atExit.
+        await run.finishReplies();
+        await read;
+        const details = run.details();
+        expect(run.app.exit, details).toHaveBeenCalledWith(0);
+        expect(run.app.exit, details).toHaveBeenCalledOnce();
+        if (!atExit) throw new Error(`Missing project snapshot at exit: ${details}`);
+        expect(atExit.disk.id, details).toBe(projectId);
+        expect(atExit.ms, details).toBeLessThanOrEqual(500);
+        expect(receipt.reason, details).toBe("session-end");
+        expect(run.windows.every(({ send }) => send.mock.calls.length === 1), details).toBe(true);
+        expect(atExit.replies, details).toMatchObject([{ index: answeringWindow, ok: true }]);
+        expect(atExit.replies[0]?.ms, details).toBeLessThanOrEqual(400);
+        return atExit;
+      },
+    };
+  }
+
   function holdFirstSave() {
     let release!: () => void;
     const gate = new Promise<void>((resolve) => { release = resolve; });
-    saveSpy.mockImplementationOnce(async (id: string, payload: unknown) => {
+    saveSpy.mockImplementationOnce(async (...args) => {
+      current?.mark("first-save-held");
       await gate;
-      return saveProject(id, { ...readProject(id)!, payload }) as never;
+      return saveFromRenderer(...args);
     });
     releaseWrite = release;
-    return release;
+    return () => {
+      current?.mark("first-save-released");
+      release();
+      releaseWrite = undefined;
+    };
   }
 
   beforeEach(() => {
@@ -111,10 +236,10 @@ describe("OS session end silently saves the project", () => {
     vi.stubEnv("NOMI_PROJECTS_DIR", projectsRoot);
     vi.stubEnv("NOMI_SETTINGS_DIR", settingsRoot);
     projectId = createProject({ name: "shutdown-save" }).id;
-    saveSpy = vi.fn(async (id: string, payload: unknown) => saveProject(id, { ...readProject(id)!, payload }) as never);
+    saveSpy.mockReset();
     dispose = subscribeWorkbenchProjectPersistence({
       projectId, isHydrating: () => false, canPersist: () => true,
-      saveProject: saveSpy as never, onSaved: vi.fn(),
+      saveProject: saveSpy, onSaved: ({ revision }) => { current?.mark("onSaved", { revision }); },
     });
   });
   afterEach(async () => {
@@ -122,10 +247,12 @@ describe("OS session end silently saves the project", () => {
     releaseWrite?.();
     releaseWrite = undefined;
     try {
-      try { await current?.settle(); } finally { await dispose(); }
+      try { await current?.settle(); } finally {
+        try { await stopObserving?.(); } finally { await dispose(); }
+      }
     } finally {
+      stopObserving = undefined;
       current = undefined;
-      bridge.current = null;
       resetQuitTeardownForTests();
       useWorkbenchStore.setState(initialWorkbench, true);
       vi.unstubAllGlobals();
@@ -193,25 +320,29 @@ describe("OS session end silently saves the project", () => {
   it("waits for the save already in flight, then writes the newest edit once, losing nothing", async () => {
     const release = holdFirstSave();
     const run = harness({ renderer: "answers" });
+    const observation = observeProject(run);
     useWorkbenchStore.getState().addCategory("在途那次的分组");
     await vi.waitFor(() => expect(saveSpy).toHaveBeenCalledTimes(1), { timeout: 2000 }); // debounce fired, write blocked
     useWorkbenchStore.getState().addCategory("存盘途中新改的分组");
 
     run.sessionEnd();
     await new Promise((resolve) => setTimeout(resolve, 80));
-    expect(run.app.exit).not.toHaveBeenCalled(); // receipt waits for the in-flight write
+    expect(run.app.exit, run.details()).not.toHaveBeenCalled(); // receipt waits for the in-flight write
     release();
-    await vi.waitFor(() => expect(run.app.exit).toHaveBeenCalledWith(0));
-    expect(savedCategoryNames()).toEqual(expect.arrayContaining(["在途那次的分组", "存盘途中新改的分组"]));
-    expect(saveSpy).toHaveBeenCalledTimes(2); // the in-flight one + exactly one catch-up write
-    expect(run.errors).toEqual([]);
+    const receipt = await vi.waitFor(() => run.exitReceipt);
+    const exit = await observation.exit(receipt, 0);
+    const details = run.details();
+    expect(exit.disk.names, details).toEqual(expect.arrayContaining(["在途那次的分组", "存盘途中新改的分组"]));
+    expect(saveSpy, details).toHaveBeenCalledTimes(2); // the in-flight one + exactly one catch-up write
+    expect(exit.writes, details).toBe(2);
+    expect(run.errors, details).toEqual([]);
   });
 
   it("saves every window's project when two windows both answer, writing each once", async () => {
     const secondId = createProject({ name: "shutdown-save-2" }).id;
-    const secondSave = vi.fn(async (id: string, payload: unknown) => saveProject(id, { ...readProject(id)!, payload }) as never);
+    const secondSave = vi.fn(saveFromRenderer);
     const disposeSecond = subscribeWorkbenchProjectPersistence({
-      projectId: secondId, isHydrating: () => false, canPersist: () => true, saveProject: secondSave as never, onSaved: vi.fn(),
+      projectId: secondId, isHydrating: () => false, canPersist: () => true, saveProject: secondSave, onSaved: vi.fn(),
     });
     try {
       const run = harness({ windows: ["answers", "answers"] });
@@ -232,11 +363,25 @@ describe("OS session end silently saves the project", () => {
 
   it("one silent window does not hold back the other window's save, and the whole thing stays in budget", async () => {
     const run = harness({ windows: ["silent", "answers"] });
-    useWorkbenchStore.getState().addCategory("另一个窗口没回执的分组");
+    const observation = observeProject(run, true);
+    const name = "另一个窗口没回执的分组";
+    useWorkbenchStore.getState().addCategory(name);
     run.sessionEnd();
-    await vi.waitFor(() => expect(savedCategoryNames()).toContain("另一个窗口没回执的分组"), { timeout: 300 });
-    await vi.waitFor(() => expect(run.app.exit).toHaveBeenCalledWith(0), { timeout: 1500 });
-    expect(run.errors).toContain("renderer-project-flush-timeout");
+    // Both waits subscribe to one-shot signals. Keep collecting the exit evidence on a missed read.
+    const [visibility, receipt] = await Promise.allSettled([
+      vi.waitFor(() => observation.firstRead, { timeout: 300 }),
+      vi.waitFor(() => run.exitReceipt, { timeout: 1500 }),
+    ]);
+    if (receipt.status === "rejected") throw new Error(run.details(), { cause: receipt.reason });
+    const exit = await observation.exit(receipt.value, 1);
+    const details = run.details();
+    if (visibility.status === "rejected") throw new Error(`No project read within 300 ms: ${details}`, { cause: visibility.reason });
+    expect(visibility.value.disk.id, details).toBe(projectId);
+    expect(visibility.value.disk.names, details).toContain(name);
+    expect(visibility.value.ms, details).toBeLessThanOrEqual(300);
+    expect(visibility.value.ms, details).toBeLessThanOrEqual(exit.ms);
+    expect(exit.disk.names, details).toContain(name);
+    expect(exit.errors, details).toContain("renderer-project-flush-timeout");
   });
 
   it("a flush held up by an in-flight write still catches an edit made after the flush began", async () => {
