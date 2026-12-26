@@ -9,7 +9,6 @@ import type { Api, JsonValue, Model, RetryPolicy, Usage } from '@earendil-works/
 import type { SessionEntry, SessionProjection } from '@earendil-works/pi-coding-agent';
 import { isLaneInputMessage } from '../shared/agentLane/laneInputMessage.js';
 import type { LaneInputMessage } from '../shared/agentLane/laneDesktopContracts.js';
-import { FILM_IMAGE_MAX_BASE64 } from '../shared/agentCapabilities/filmSheet.js';
 import { previewMetadataSchema } from '../shared/agentCapabilities/timelineRead.js';
 import { mentionAsFileName, projectPromptForSend } from '../shared/storyboard/promptMentions.js';
 import { toSemanticInput, type ModelFacingToolSpec } from '../shared/agentCapabilities/modelFacingTools.js';
@@ -260,6 +259,23 @@ export function supersededReadNote(toolName: string): string {
 export interface SupersededReadEdit {
   readonly targetId: string;
   readonly note: string;
+  /** 留在原处的部分：看画面只去图，逐段结论和格子文字还在。 */
+  readonly kept?: ReadonlyArray<{ type: 'text'; text: string }>;
+}
+
+// 协议里整个请求上限最小的是 Gemini 内联图片 20 MB（ai.google.dev/gemini-api/docs/image-understanding），画面过一半才清；
+// 一次清到 6 MB（opencode `session/model-request.ts` 25→15 MiB 的同一比例），不每步挪一张打断缓存。
+export const FILM_PICTURES_HIGH_WATER = 10_000_000;
+export const FILM_PICTURES_LOW_WATER = 6_000_000;
+export const FILM_PICTURE_DROPPED_NOTE = '[Pictures of this earlier look dropped.]';
+
+/** 本回合从上一段回复收场后的那句话开始；回复进行中插进来的话不算。 */
+function currentTurnStart(branch: ReadonlyArray<{ readonly message?: AgentMessage }>): number {
+  const said = branch.flatMap(({ message }, index) => (message ? [{ message, index }] : []));
+  return said.filter(({ message }, at) => {
+    const before = said[at - 1]?.message;
+    return (message.role === 'user' || isLaneInputMessage(message)) && before?.role === 'assistant' && before.stopReason !== 'toolUse';
+  }).pop()?.index ?? 0;
 }
 
 export function collectSupersededReadEdits(
@@ -282,29 +298,27 @@ export function collectSupersededReadEdits(
     if (entry.type === 'context_edit' && typeof entry.targetId === 'string') editedTargets.add(entry.targetId);
   }
   if (editedTargets.has(latestEntry.id)) return [];
-  // The same range at two revisions can be a deliberate before/after pair, so the key is what
-  // came back, not the call arguments. Newest first; a result without a picture still counts.
+  // Two revisions of one range can be a before/after pair: key on what came back, not the arguments.
   if (latestEntry.message.toolName === 'preview_timeline') {
-    const seen = new Set<string>();
-    const edits: SupersededReadEdit[] = [];
-    let remaining = 2 * FILM_IMAGE_MAX_BASE64;
-    for (const entry of branch.slice(0, branch.indexOf(latestEntry) + 1).reverse()) {
+    const upToLatest = branch.slice(0, branch.indexOf(latestEntry) + 1);
+    const turnStart = currentTurnStart(upToLatest);
+    const looks = upToLatest.flatMap((entry, index) => {
       const msg = entry.message;
-      if (msg?.role !== 'toolResult' || msg.isError || msg.toolName !== 'preview_timeline'
-        || editedTargets.has(entry.id)) continue;
-      const images = msg.content.filter(part => part.type === 'image');
-      const size = images.reduce((sum, image) => sum + image.data.length, 0);
+      if (msg?.role !== 'toolResult' || msg.isError || msg.toolName !== 'preview_timeline' || editedTargets.has(entry.id)) return [];
+      const size = msg.content.reduce((sum, part) => sum + (part.type === 'image' ? part.data.length : 0), 0);
+      if (!size) return [];
       const meta = previewMetadataSchema.safeParse(msg.details);
-      const key = meta.success
-        ? stableJson([meta.data.projectId, meta.data.revision, meta.data.aspectRatio, meta.data.startFrame, meta.data.endFrame]) : undefined;
-      if (!key || images.length > 1 || size > FILM_IMAGE_MAX_BASE64 || seen.has(key) || seen.size >= 4 || size > remaining) {
-        edits.push({ targetId: entry.id, note: '[Earlier look at the film omitted. Call preview_timeline again to see it as it is now.]' });
-      } else {
-        remaining -= size;
-        seen.add(key);
-      }
+      const key = meta.success ? stableJson([meta.data.projectId, meta.data.revision, meta.data.aspectRatio, meta.data.startFrame, meta.data.endFrame]) : entry.id;
+      return [{ id: entry.id, index, size, key, kept: msg.content.filter(part => part.type === 'text') }];
+    });
+    const newest = new Map(looks.map(look => [look.key, look]));
+    const dropped = new Set(looks.filter(look => newest.get(look.key) !== look));
+    let total = looks.reduce((sum, look) => sum + (dropped.has(look) ? 0 : look.size), 0);
+    for (const look of total > FILM_PICTURES_HIGH_WATER ? looks : []) {
+      if (total <= FILM_PICTURES_LOW_WATER || look.index >= turnStart) break;
+      if (!dropped.has(look)) { dropped.add(look); total -= look.size; }
     }
-    return edits;
+    return [...dropped].map(look => ({ targetId: look.id, note: FILM_PICTURE_DROPPED_NOTE, kept: look.kept }));
   }
   // Verb assembly ties alwaysAsksUser to the question card in both directions.
   const snapshots = specs.filter((spec): spec is SnapshotRead => spec.effect === 'read' && spec.nextAction === 'none');
@@ -334,12 +348,7 @@ export function collectSupersededReadEdits(
   return edits;
 }
 
-/**
- * 当一条读动词的成功 `toolResult` 落入 `SessionManager` 分支时，将同一语义资源的更早成功读取结果
- * 通过原生 `SessionManager.appendContextEdit` 标记为简短引用说明：
- *   - 原始转录（`getEntries` / `getBranch`）一字不改，UI 历史与轨迹仍见完整原文；
- *   - 模型投影（`buildSessionProjection` / `buildSessionContext`）与压缩预估（`estimateProjectedContextTokens`）原生生效。
- */
+/** 读结果落进分支时，用原生 `appendContextEdit` 换掉更早的同资源结果：原始转录一字不改，只有模型投影和压缩预估生效。 */
 export async function recordSupersededReadEdits(
   session: LaneSession,
   specs: readonly ModelFacingToolSpec[],
@@ -347,7 +356,7 @@ export async function recordSupersededReadEdits(
 ): Promise<boolean> {
   const edits = collectSupersededReadEdits(session.activeTranscript(), specs, latestToolResultEntryId);
   for (const edit of edits) {
-    await session.appendContextEdit(edit.targetId, { content: [{ type: 'text', text: edit.note }] });
+    await session.appendContextEdit(edit.targetId, { content: [...(edit.kept ?? []), { type: 'text', text: edit.note }] });
   }
   return edits.length > 0;
 }
