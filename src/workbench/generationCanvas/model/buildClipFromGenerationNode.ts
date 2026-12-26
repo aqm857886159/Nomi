@@ -74,6 +74,12 @@ function resolveFrameCount(
   return Math.max(1, Math.round(seconds * fps))
 }
 
+export function hasRecordedGenerationDuration(node: GenerationCanvasNode, resultId?: string): boolean {
+  const result = resolveSelectedResult(node, resultId)
+  const meta = node.meta as Record<string, unknown> | undefined
+  return readPositiveNumber(result?.durationSeconds) !== null || readPositiveNumber(meta?.videoDuration) !== null
+}
+
 function isBlockedByActiveStatus(node: GenerationCanvasNode, resultId?: string): boolean {
   if (node.status !== 'queued' && node.status !== 'running' && node.status !== 'error') return false
   return !readString(resultId)
@@ -130,12 +136,11 @@ export function applyRegeneratedResultToClip(
 ): TimelineClip {
   const url = pickClipUrl(result)
   if (!url || result?.type !== clip.type) return clip
-  const thumbnailUrl = readString(result?.thumbnailUrl) || (clip.type === 'image' ? url : clip.thumbnailUrl || '')
-
-  if (clip.type === 'image') {
-    return { ...clip, url, ...(thumbnailUrl ? { thumbnailUrl } : {}) }
-  }
-
-  const safeFps = readPositiveNumber(fps) || 30
-  return { ...clip, url, ...(thumbnailUrl ? { thumbnailUrl } : {}), frameCount: resolveFrameCount(clip.type, result, safeFps) }
+  const thumbnailUrl = readString(result.thumbnailUrl) || (clip.type === 'image' ? url : '')
+  const { thumbnailUrl: _oldPoster, ...source } = clip
+  const seconds = readPositiveNumber(result.durationSeconds)
+  const frameCount = clip.type !== 'image' && seconds
+    ? resolveFrameCount(clip.type, result, readPositiveNumber(fps) || 30)
+    : clip.frameCount
+  return { ...source, url, frameCount, ...(thumbnailUrl ? { thumbnailUrl } : {}) }
 }

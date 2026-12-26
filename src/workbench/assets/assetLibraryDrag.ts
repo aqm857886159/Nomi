@@ -16,6 +16,7 @@ export type AssetLibraryDragPayload = {
   /** 落盘边界派生的画布预览（图片缩略 / 视频 poster）；落到画布的节点挂它而不是 renderUrl。 */
   thumbUrl?: string
   dimensions?: AssetDimensions
+  durationSeconds?: number
   origin: AssetOrigin
   dragAnchor?: {
     xRatio: number
@@ -27,7 +28,7 @@ export function serializeAssetLibraryDrag(payload: AssetLibraryDragPayload | rea
   return JSON.stringify(payload)
 }
 
-/** 从素材库拖出去。first 是选中的第一份：落到时间轴的只有它（见 parseAssetLibraryDrag）。 */
+/** 从素材库拖出去。first 是选中的第一份：它决定落轨预告，实际落下整批。 */
 export function startAssetLibraryDrag(data: DataTransfer, payloads: readonly AssetLibraryDragPayload[], first: AssetRef): void {
   data.effectAllowed = 'copy'
   data.setData(ASSET_LIBRARY_DRAG_MIME, serializeAssetLibraryDrag(payloads))
@@ -56,12 +57,16 @@ function normalizeAssetLibraryDragItem(value: unknown): AssetLibraryDragPayload 
       && Number.isFinite(Number(rawDimensions.height)) && Number(rawDimensions.height) > 0
       ? { width: Number(rawDimensions.width), height: Number(rawDimensions.height) }
       : undefined
+    const durationSeconds = typeof item.durationSeconds === 'number' && Number.isFinite(item.durationSeconds) && item.durationSeconds > 0
+      ? item.durationSeconds
+      : undefined
     return {
       kind,
       name: typeof item.name === 'string' ? item.name : '',
       renderUrl,
       ...(thumbUrl ? { thumbUrl } : {}),
       ...(dimensions ? { dimensions } : {}),
+      ...(durationSeconds !== undefined ? { durationSeconds } : {}),
       origin: item.origin as AssetOrigin,
       ...(dragAnchor ? { dragAnchor } : {}),
     }
@@ -82,8 +87,4 @@ export function parseAssetLibraryDragItems(raw: string | null | undefined): Asse
     // ignore malformed payloads
   }
   return []
-}
-
-export function parseAssetLibraryDrag(raw: string | null | undefined): AssetLibraryDragPayload | null {
-  return parseAssetLibraryDragItems(raw)[0] ?? null
 }

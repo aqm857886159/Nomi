@@ -84,12 +84,16 @@ export function assetToDragPayload(
   asset: AssetRef,
   dragAnchor?: AssetLibraryDragPayload['dragAnchor'],
 ): AssetLibraryDragPayload {
+  const durationSeconds = typeof asset.durationSeconds === 'number' && Number.isFinite(asset.durationSeconds) && asset.durationSeconds > 0
+    ? asset.durationSeconds
+    : undefined
   return {
     kind: asset.kind,
     name: asset.name,
     renderUrl: asset.renderUrl,
     ...(asset.thumbUrl && asset.thumbUrl !== asset.renderUrl ? { thumbUrl: asset.thumbUrl } : {}),
     ...(asset.dimensions ? { dimensions: asset.dimensions } : {}),
+    ...(durationSeconds !== undefined ? { durationSeconds } : {}),
     origin: asset.origin,
     ...(dragAnchor ? { dragAnchor } : {}),
   }
@@ -101,8 +105,6 @@ export function assetsForLibraryDrag(
   draggedAsset: AssetRef,
 ): AssetRef[] {
   if (!selectedIds.has(draggedAsset.id)) return [draggedAsset]
-  return [
-    draggedAsset,
-    ...visibleAssets.filter((asset) => asset.id !== draggedAsset.id && selectedIds.has(asset.id)),
-  ]
+  const visible = new Map(visibleAssets.map((asset) => [asset.id, asset]))
+  return Array.from(selectedIds).flatMap((id) => visible.get(id) ?? [])
 }

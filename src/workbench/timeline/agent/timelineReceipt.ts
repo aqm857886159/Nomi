@@ -72,14 +72,14 @@ type Why = 'taken' | 'freed' | 'closes_up' | 'shortest' | 'source_end' | 'film_s
 export type Miss = { /** 现在的样子。 */ item: Item; why: Why; holders: readonly Item[]; canRipple?: boolean }
   & ({ kind: 'place'; asked: Span } | { kind: 'length'; edge: 'left' | 'right'; asked: number; got: number })
 
-/** 想放的地方现在是谁占着。没人占着：排在最后的片段会紧接前一段；字幕从不往前靠，只会是当时被占着。 */
-function whoIsThere(after: TimelineState, { id, startFrame, endFrame }: Placed): Pick<Miss, 'why' | 'holders'> {
+/** 想放的地方现在是谁占着。没人占着：按次序插入且排在最后的会紧接前一段；其余是当时被占着。 */
+function whoIsThere(after: TimelineState, { id, startFrame, endFrame }: Placed, canCloseUp: boolean): Pick<Miss, 'why' | 'holders'> {
   const isText = after.textClips.some((clip) => clip.id === id)
   const lane: readonly Item[] = isText ? after.textClips
     : after.tracks.find((track) => track.type === 'audio')?.clips.find((clip) => clip.id === id) ? after.tracks.flatMap((track) => track.type === 'audio' ? track.clips : []) : shotsOf(after).all
   const others = lane.filter((other) => other.id !== id)
   const holders = others.filter((other) => other.startFrame < endFrame && other.endFrame > startFrame)
-  return { holders, why: holders.length > 0 ? 'taken' : !isText && startFrame >= lastEndOf(others) ? 'closes_up' : 'freed' }
+  return { holders, why: holders.length > 0 ? 'taken' : canCloseUp && startFrame >= lastEndOf(others) ? 'closes_up' : 'freed' }
 }
 
 /** 裁剪要的长短没全给：先碰到了哪条边界。 */
@@ -103,14 +103,24 @@ function trimGot(before: TimelineState, done: TimelineState, { clipId }: { clipI
 function askedAndLanded(operations: readonly TimelineOperation[], states: readonly TimelineState[]): Map<string, Miss | undefined> {
   const after = states[states.length - 1]
   const said = new Map<string, Miss | undefined>()
+  const laneOf = (id: string) => after.textClips.some((clip) => clip.id === id) ? 'text'
+    : after.tracks.find((track) => track.type === 'audio')?.clips.some((clip) => clip.id === id) ? 'audio' : 'visual'
+  const takenLater = (fromIndex: number, target: Placed) => {
+    const lane = laneOf(target.id)
+    return operations.slice(fromIndex + 1).some((later, offset) => {
+      const next = placeAsked(later, states[fromIndex + 1 + offset])
+      return Boolean(next && next.id !== target.id && laneOf(next.id) === lane && next.startFrame < target.endFrame && next.endFrame > target.startFrame)
+    })
+  }
   operations.forEach((operation, index) => {
     const [before, done] = [states[index], states[index + 1]]
     const asked = placeAsked(operation, before)
     const missing = (timeline: TimelineState) => asked && itemsOf(timeline).find((item) => item.id === asked.id && (item.startFrame !== asked.startFrame || (!('type' in item) && item.endFrame !== asked.endFrame)))
     const landed = missing(after)
     if (asked) said.delete(asked.id)
+    const canCloseUp = operation.kind === 'move' || (operation.kind === 'text' && operation.action !== 'add')
     if (asked && !landed) said.set(asked.id, undefined)
-    else if (asked && landed && missing(done)) said.set(asked.id, { kind: 'place', item: landed, asked, ...whoIsThere(after, asked) })
+    else if (asked && landed && (missing(done) || !takenLater(index, asked))) said.set(asked.id, { kind: 'place', item: landed, asked, ...whoIsThere(after, asked, canCloseUp) })
     if (operation.kind !== 'trim') return
     const want = trimAsked(requireClip(before, operation.clipId).clip, operation)
     const wanted = want.edge === 'left' ? -want.deltaFrame : want.deltaFrame

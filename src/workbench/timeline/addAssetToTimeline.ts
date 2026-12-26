@@ -1,7 +1,9 @@
 import { isProjectExecutionContextCurrent, withProjectAction, type ProjectExecutionContext } from '../project/projectCanvasReadSurface'
 import { readAudioDurationSeconds } from '../../media/audioDurationProbe'
 import { readImageAspectRatio, readVideoMetadata } from '../../media/videoDurationProbe'
-import { parseAssetLibraryDrag, type AssetLibraryDragPayload } from '../assets/assetLibraryDrag'
+import { applyAdoption } from '../adoption/adoptionApply'
+import { createWorkbenchAdoptionPorts } from '../adoption/adoptionStorePorts'
+import { parseAssetLibraryDragItems, type AssetLibraryDragPayload } from '../assets/assetLibraryDrag'
 import { materializeAssetLibraryItems } from '../assets/assetLibraryMaterialize'
 import type { AssetKind, AssetRef } from '../assets/assetTypes'
 import { useWorkbenchStore } from '../workbenchStore'
@@ -28,6 +30,10 @@ const DEFAULT_PROBES: MediaProbes = {
   readAudioDuration: readAudioDurationSeconds,
 }
 
+function validDurationSeconds(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : undefined
+}
+
 /** Normalize the drag contract back to the shared AssetRef contract. */
 export function assetRefFromDragPayload(payload: AssetLibraryDragPayload): TimelineAssetRef | null {
   const renderUrl = typeof payload.renderUrl === 'string' ? payload.renderUrl.trim() : ''
@@ -35,11 +41,13 @@ export function assetRefFromDragPayload(payload: AssetLibraryDragPayload): Timel
   if (payload.kind !== 'image' && payload.kind !== 'video' && payload.kind !== 'audio') return null
   const id = payload.origin.source === 'project' ? payload.origin.relativePath : payload.origin.nodeId
   if (!id) return null
+  const durationSeconds = validDurationSeconds(payload.durationSeconds)
   return {
     id,
     kind: payload.kind,
     name: payload.name,
     renderUrl,
+    ...(durationSeconds !== undefined ? { durationSeconds } : {}),
     source: payload.origin.source === 'project' ? 'project' : 'canvas',
     origin: payload.origin,
   }
@@ -62,15 +70,24 @@ export async function buildAssetTimelineClip(
   probes: MediaProbes = DEFAULT_PROBES,
 ): Promise<TimelineClip | null> {
   if (asset.kind === 'model3d') return null
-  const video = asset.kind === 'video' ? await probes.readVideoMetadata(asset.renderUrl) : null
-  const durationSeconds = asset.kind === 'audio' ? await probes.readAudioDuration(asset.renderUrl) : video?.durationSeconds
+  const knownDuration = validDurationSeconds(asset.durationSeconds)
+  let video: Awaited<ReturnType<MediaProbes['readVideoMetadata']>> = null
+  let probedDuration: number | null | undefined
+  try {
+    video = asset.kind === 'video' ? await probes.readVideoMetadata(asset.renderUrl) : null
+    probedDuration = asset.kind === 'audio' ? await probes.readAudioDuration(asset.renderUrl) : video?.durationSeconds
+  } catch (error) {
+    if (knownDuration === undefined) throw error
+  }
+  const durationSeconds = validDurationSeconds(probedDuration) ?? knownDuration
+  if (asset.kind !== 'image' && durationSeconds === undefined) return null
   const sourceAspectRatio = asset.kind === 'image' ? await readImageAspectRatio(asset.renderUrl) : video?.aspectRatio
   const clip = buildClipFromAssetRef(asset, { ...options, durationSeconds })
   return clip && sourceAspectRatio ? { ...clip, sourceAspectRatio } : clip
 }
 
 /**
- * Add one asset at an explicit timeline position. Drag and picker paths share this.
+ * Add one asset at an explicit timeline position. Drag and picker share buildAssetTimelineClip.
  * project: issued at the drop / pick; a probe that outlives it never writes the next project's timeline.
  */
 export async function addAssetToTimeline(
@@ -110,7 +127,8 @@ export function tryAddAssetFromDragData(
   raw: string | null | undefined,
   options: { fps: number; startFrame: number; targetTrackType: TimelineClipType; onFailure: (error: unknown) => void },
 ): ({ status: 'accept'; kind: AssetKind } | { status: 'reject'; expectedTrack: TimelineClipType }) | null {
-  const payload = parseAssetLibraryDrag(raw)
+  const payloads = parseAssetLibraryDragItems(raw)
+  const [payload] = payloads
   if (!payload) return null
   // 拖放即动作起点：签发此刻打开的项目，复制与之后写时间轴都只认它。
   const project = withProjectAction((issued) => issued)
@@ -119,13 +137,27 @@ export function tryAddAssetFromDragData(
   if (!resolution) return null
   if (resolution.status === 'reject') return resolution
   // 别的项目的素材先复制进本项目（materializeAssetLibraryItems 是画布 / 时间轴共用的唯一关口）。
-  void materializeAssetLibraryItems([payload], project)
-    .then(({ items }) => {
-      const local = items[0] ? assetRefFromDragPayload(items[0]) : null
-      if (!local) throw new Error(i18n.t('assetLibrary.copyIntoProjectFailed', { count: 1 }))
-      return addAssetToTimeline(local, options, project)
+  void materializeAssetLibraryItems(payloads, project)
+    .then(async ({ items, failed }) => {
+      if (failed) throw new Error(i18n.t('assetLibrary.copyIntoProjectFailed', { count: failed }))
+      const sequence = await Promise.all(items.map(async (item) => {
+        const asset = assetRefFromDragPayload(item)
+        const clip = asset && await buildAssetTimelineClip(asset, options)
+        if (!clip) throw new Error(i18n.t('timelineEditor.adoption.failedRecovered'))
+        return { clip }
+      }))
+      if (!isProjectExecutionContextCurrent(project)) return
+      // 单件仍由内核找最近空位，整批按勾选顺序插入，已有镜头一起让位。
+      const { startFrame } = options
+      const applied = applyAdoption(createWorkbenchAdoptionPorts(), sequence.length === 1
+        ? { kind: 'place', clips: [{ clip: sequence[0].clip, startFrame }] }
+        : { kind: 'place', sequence, startFrame })
+      if (!applied.ok) throw new Error(applied.error)
+      useWorkbenchStore.getState().setTimelineSelection(applied.clipIds)
+      sequence.forEach(({ clip }, index) => {
+        trackTimelineAdopted(clip.type, items[index].origin.source === 'project' ? 'import' : 'canvas')
+      })
     })
-    .then((clip) => { if (!clip && isProjectExecutionContextCurrent(project)) options.onFailure(null) })
     .catch((error: unknown) => { if (isProjectExecutionContextCurrent(project)) options.onFailure(error) })
   return { status: 'accept', kind: resolution.asset.kind }
 }

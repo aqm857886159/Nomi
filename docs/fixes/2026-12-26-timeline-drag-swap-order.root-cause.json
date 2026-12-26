@@ -1,0 +1,221 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-26-timeline-drag-swap-order",
+  "problem_type": "Timeline drag, caption reorder, and shot swap boundaries diverge from shared kernel and history invariants",
+  "symptom": "Multi-selected asset drags drop only the first item, unmeasured media fabricates fallback durations, multi-caption swaps slide to wrong slots, and shot replacements extend trimmed windows or skip undo and stale-poster clearing.",
+  "direct_cause": "The asset drag consumer read only item zero, probing helpers fell back to default video/audio durations, caption moves bypassed insertInOrder, and shot replacement expanded free tails while bypassing paired canvas/timeline undo and preserving old thumbnails.",
+  "class_root": "User-facing timeline actions bypassed the shared ordered placement, measured-duration, and reversible replacement boundaries.",
+  "affected_population": [
+    "Creators dragging multi-selected assets, reordering captions via UI or Agent, or regenerating and switching versions of timeline-linked shots"
+  ],
+  "scope_paths": [
+    "src/workbench/assets/assetLibraryDrag.ts",
+    "src/workbench/assets/assetLibraryUsage.ts",
+    "src/workbench/generationCanvas/events/canvasPatchHistory.ts",
+    "src/workbench/generationCanvas/model/buildClipFromGenerationNode.ts",
+    "src/workbench/generationCanvas/runner/generationRunController.ts",
+    "src/workbench/generationCanvas/store/canvasDocumentCommit.ts",
+    "src/workbench/generationCanvas/store/canvasNodeActions.ts",
+    "src/workbench/generationCanvas/store/canvasTimelineBridge.ts",
+    "src/workbench/timeline/addAssetToTimeline.ts",
+    "src/workbench/timeline/agent/mediaToolCall.ts",
+    "src/workbench/timeline/agent/timelineReceipt.ts",
+    "src/workbench/timeline/buildGenerationNodeTimelineClip.ts",
+    "src/workbench/timeline/kernel/timelineOperationRules.ts",
+    "src/workbench/timeline/kernel/timelineOrder.ts",
+    "src/workbench/timeline/timelineCommit.ts",
+    "src/workbench/workbenchStore.ts"
+  ],
+  "entry_points": [
+    "Asset library multi-selection drag and end-append",
+    "Generation node timeline adoption and media source range inspection",
+    "UI and Agent caption move and retime operations",
+    "Single/batch regeneration and version card primary switching"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "Selection order, clip window retention, caption ordering, duration probing admission, and paired panel history are internal Nomi editor contracts.",
+  "invariants": [
+    "Multi-selected asset drags land every item in check order as one undoable sequence and reject unmeasured non-still media instead of fabricating fallback durations.",
+    "Caption moves and retimes share insertInOrder with picture and audio clips so 2-way swaps and 3-way rotations land accurately and revert in one undo step.",
+    "Shot replacements never extend trimmed windows, clear stale posters when the new source lacks one, and pair canvas primary switches with one timeline undo step."
+  ],
+  "invariant_owner_layer": {
+    "layer": "src/workbench/timeline/kernel/timelineOperationRules.ts",
+    "tests": [
+      "src/workbench/timeline/addAssetToTimeline.test.ts",
+      "src/workbench/timeline/buildGenerationNodeTimelineClip.test.ts",
+      "src/workbench/timeline/agent/mediaToolCall.test.ts",
+      "src/workbench/timeline/kernel/timelineTextClips.test.ts",
+      "src/workbench/timeline/kernel/timelineReplace.test.ts",
+      "src/workbench/generationCanvas/runner/multiResultOwnership.test.ts"
+    ]
+  },
+  "detected_by": "user",
+  "recurrence_check_on": "2027-01-09",
+  "doors": [
+    { "kind": "read", "path": "src/workbench/adoption/adoptStoryboardBatch.ts", "symbol": "UntimedCaption" },
+    { "kind": "read", "path": "src/workbench/adoption/adoptStoryboardBatch.ts", "symbol": "PlaceInOrder" },
+    { "kind": "read", "path": "src/workbench/timeline/addAssetToTimeline.ts", "symbol": "AssetDropResolution" },
+    { "kind": "read", "path": "src/workbench/timeline/addAssetToTimeline.ts", "symbol": "resolveAssetDrop" },
+    { "kind": "read", "path": "src/workbench/timeline/agent/resolveTimelinePlan.ts", "symbol": "PlaceInOrder" },
+    { "kind": "read", "path": "src/workbench/timeline/kernel/timelineOperationRules.ts", "symbol": "PlaceInOrder" },
+    { "kind": "read", "path": "src/workbench/timeline/kernel/timelineOrder.ts", "symbol": "UntimedCaption" },
+    { "kind": "read", "path": "src/workbench/timeline/kernel/timelineOrder.ts", "symbol": "PlaceInOrder" },
+    { "kind": "read", "path": "src/workbench/timeline/kernel/timelinePaste.ts", "symbol": "PlaceInOrder" },
+    { "kind": "write", "path": "src/workbench/adoption/adoptGenerationNode.ts", "symbol": "buildGenerationNodeTimelineClip" },
+    { "kind": "write", "path": "src/workbench/adoption/adoptStoryboardBatch.ts", "symbol": "buildGenerationNodeTimelineClip" },
+    { "kind": "write", "path": "src/workbench/assets/AssetLibraryPanel.tsx", "symbol": "assetRefFromDragPayload" },
+    { "kind": "write", "path": "src/workbench/assets/AssetLibraryPanel.tsx", "symbol": "addAssetToTimelineEnd" },
+    { "kind": "write", "path": "src/workbench/generationCanvas/nodes/ClipNode.tsx", "symbol": "assetRefFromDragPayload" },
+    { "kind": "write", "path": "src/workbench/generationCanvas/runner/generationRunController.ts", "symbol": "reconcilePrimaryChange" },
+    { "kind": "write", "path": "src/workbench/generationCanvas/store/canvasDocumentCommit.ts", "symbol": "reconcileTimelineForNodeSetChange" },
+    { "kind": "write", "path": "src/workbench/generationCanvas/store/canvasDocumentCommit.ts", "symbol": "reconcileTimelineForRestoredNodes" },
+    { "kind": "write", "path": "src/workbench/generationCanvas/store/canvasDocumentCommit.ts", "symbol": "travelPrimaryChange" },
+    { "kind": "write", "path": "src/workbench/generationCanvas/store/canvasGraphActions.ts", "symbol": "reconcileTimelineForDeletedNodes" },
+    { "kind": "write", "path": "src/workbench/generationCanvas/store/canvasNodeActions.ts", "symbol": "reconcilePrimaryChange" },
+    { "kind": "write", "path": "src/workbench/generationCanvas/store/canvasNodeActions.ts", "symbol": "reconcileTimelineForDeletedNodes" },
+    { "kind": "write", "path": "src/workbench/generationCanvas/store/canvasTimelineBridge.ts", "symbol": "reconcileTimelineForDeletedNodes" },
+    { "kind": "write", "path": "src/workbench/generationCanvas/store/canvasTimelineBridge.ts", "symbol": "reconcileTimelineForRestoredNodes" },
+    { "kind": "write", "path": "src/workbench/generationCanvas/store/generationCanvasStore.ts", "symbol": "reconcileTimelineForDeletedNodes" },
+    { "kind": "write", "path": "src/workbench/timeline/addAssetToTimeline.ts", "symbol": "assetRefFromDragPayload" },
+    { "kind": "write", "path": "src/workbench/timeline/addAssetToTimeline.ts", "symbol": "buildAssetTimelineClip" },
+    { "kind": "write", "path": "src/workbench/timeline/agent/resolveTimelinePlan.ts", "symbol": "measureClip" },
+    { "kind": "write", "path": "src/workbench/timeline/buildGenerationNodeTimelineClip.ts", "symbol": "measureClip" },
+    { "kind": "write", "path": "src/workbench/timeline/kernel/timelineOperationRules.ts", "symbol": "insertInOrder" },
+    { "kind": "write", "path": "src/workbench/timeline/kernel/timelineOperationRules.ts", "symbol": "frameBefore" },
+    { "kind": "write", "path": "src/workbench/timeline/kernel/timelineOperationRules.ts", "symbol": "reorder" },
+    { "kind": "write", "path": "src/workbench/timeline/kernel/timelineOperationRules.ts", "symbol": "placeInOrder" },
+    { "kind": "write", "path": "src/workbench/timeline/kernel/timelineOrder.ts", "symbol": "frameBefore" },
+    { "kind": "write", "path": "src/workbench/timeline/kernel/timelineOrder.ts", "symbol": "reorder" },
+    { "kind": "write", "path": "src/workbench/timeline/kernel/timelinePaste.ts", "symbol": "placeInOrder" },
+    { "kind": "write", "path": "src/workbench/timeline/TimelineTrack.tsx", "symbol": "tryAddAssetFromDragData" },
+    { "kind": "write", "path": "src/workbench/workbenchStore.ts", "symbol": "travelPrimaryChange" },
+    { "kind": "write", "path": "src/workbench/workbenchStore.ts", "symbol": "registerTimelineReconciler" },
+    { "kind": "write", "path": "src/workbench/assets/assetLibraryDrag.ts", "symbol": "serializeAssetLibraryDrag" },
+    { "kind": "read", "path": "src/workbench/assets/assetLibraryUsage.ts", "symbol": "AssetLibraryDragPayload" },
+    { "kind": "write", "path": "src/workbench/generationCanvas/events/canvasPatchHistory.ts", "symbol": "pushUndoSnapshot" },
+    { "kind": "read", "path": "src/workbench/generationCanvas/model/buildClipFromGenerationNode.ts", "symbol": "DEFAULT_IMAGE_SECONDS" },
+    { "kind": "read", "path": "src/workbench/timeline/agent/mediaToolCall.ts", "symbol": "MediaToolRuntime" },
+    { "kind": "write", "path": "src/workbench/timeline/agent/timelineReceipt.ts", "symbol": "timelineNotes" },
+    { "kind": "write", "path": "src/workbench/timeline/timelineCommit.ts", "symbol": "withFilmShape" }
+  ],
+  "door_reduction": {
+    "before": 46,
+    "after": 45,
+    "why_not": "Removed the single-item drag parser and unified regeneration reconciliation into runGenerationNode; remaining doors correspond to distinct UI, Agent, adoption, paste, and canvas lifecycle triggers that all route into the shared kernel and bridge."
+  },
+  "generality_proof": "All multi-asset drops go through ordered adoption, all media probes gate non-still duration before landing or range validation, all caption moves share insertInOrder with clips, and all regeneration or version-card primary changes flow through reconcilePrimaryChange and RULES.replace.",
+  "shared_boundaries": [
+    {
+      "path": "src/workbench/timeline/kernel/timelineOperationRules.ts",
+      "symbol": "applyOperationRule",
+      "responsibility": "Enforces shared insertInOrder caption movement and visible-window-bounded shot replacement across UI and Agent operations."
+    },
+    {
+      "path": "src/workbench/timeline/addAssetToTimeline.ts",
+      "symbol": "tryAddAssetFromDragData",
+      "responsibility": "Materializes and commits the complete ordered selection through one ordered adoption call while rejecting unmeasured non-still assets."
+    },
+    {
+      "path": "src/workbench/timeline/kernel/timelineOrder.ts",
+      "symbol": "insertInOrder",
+      "responsibility": "Provides one shared ordered insertion rule for pictures, audio, and captions so swaps and rotations land consistently without overlap."
+    },
+    {
+      "path": "src/workbench/generationCanvas/store/canvasTimelineBridge.ts",
+      "symbol": "reconcilePrimaryChange",
+      "responsibility": "Reconciles linked timeline clips for regeneration and primary-version switches while pairing the exact canvas and timeline undo steps."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/workbench/generationCanvas/runner/generationRunController.ts",
+      "entry_point": "runGenerationNode",
+      "disposition": "enforced",
+      "evidence": "Single and batch generation completion route through reconcilePrimaryChange instead of separate non-undoable store calls."
+    },
+    {
+      "path": "src/workbench/generationCanvas/store/canvasNodeActions.ts",
+      "entry_point": "setNodeMainResult",
+      "disposition": "enforced",
+      "evidence": "Version card primary selection reconciles linked timeline clips through reconcilePrimaryChange in the same paired undo step."
+    },
+    {
+      "path": "src/workbench/timeline/kernel/timelineOperationRules.ts",
+      "entry_point": "RULES.move",
+      "disposition": "enforced",
+      "evidence": "Caption moves and retimes share insertInOrder with media clips instead of sliding via freeTextSpan."
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Any multi-asset drag, unmeasured media drop, caption swap/rotation, or shot regeneration/primary switch hits these shared editor paths.",
+    "same_class_scan": [
+      "Audited assetLibraryDrag, assetLibraryUsage, addAssetToTimeline, buildGenerationNodeTimelineClip, resolveTimelinePlan, and mediaToolCall for drag order and duration probing",
+      "Audited timelineOrder, timelineOperationRules, and timelineReceipt for caption move/retime parity with clips",
+      "Audited generationRunController, canvasNodeActions, canvasPatchHistory, canvasTimelineBridge, buildClipFromGenerationNode, and workbenchStore for replacement length, poster clearing, and paired undo"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "src/workbench/timeline/kernel/timelineOperationRules.ts",
+    "invariant": "Drops commit the full checked sequence with measured durations, captions reorder via insertInOrder, and replacements preserve visible windows, clear stale posters, and record paired undo.",
+    "failure_mode": "Deleted parseAssetLibraryDrag, unmeasured media returns null or valid:false, caption moves cannot diverge from insertInOrder, and replacement cannot extend visible windows or skip undo.",
+    "exception_policy": "none",
+    "strategy": "Eliminated divergent first-item drag parsing, freeTextSpan caption moves, tail-expanding replacement, stale thumbnail carryover, and unrecorded regeneration sync at their shared core boundaries.",
+    "artifacts": [
+      "src/workbench/assets/assetLibraryDrag.ts",
+      "src/workbench/timeline/addAssetToTimeline.ts",
+      "src/workbench/timeline/buildGenerationNodeTimelineClip.ts",
+      "src/workbench/timeline/kernel/timelineOrder.ts",
+      "src/workbench/timeline/kernel/timelineOperationRules.ts",
+      "src/workbench/generationCanvas/store/canvasTimelineBridge.ts",
+      "src/workbench/workbenchStore.ts"
+    ]
+  },
+  "regression_tests": [
+    "src/workbench/assets/AssetLibraryPanel.classify.test.ts",
+    "src/workbench/timeline/addAssetToTimeline.test.ts",
+    "src/workbench/timeline/buildGenerationNodeTimelineClip.test.ts",
+    "src/workbench/timeline/agent/mediaToolCall.test.ts",
+    "src/workbench/timeline/agent/timelineCapabilityTarget.test.ts",
+    "src/workbench/timeline/agent/timelineReceipt.test.ts",
+    "src/workbench/timeline/kernel/timelineTextClips.test.ts",
+    "src/workbench/timeline/kernel/timelineReplace.test.ts",
+    "src/workbench/timeline/kernel/timelineFollow.test.ts",
+    "src/workbench/generationCanvas/runner/multiResultOwnership.test.ts"
+  ],
+  "class_regression_tests": [
+    "src/workbench/timeline/addAssetToTimeline.test.ts",
+    "src/workbench/timeline/buildGenerationNodeTimelineClip.test.ts",
+    "src/workbench/timeline/kernel/timelineTextClips.test.ts",
+    "src/workbench/timeline/kernel/timelineReplace.test.ts",
+    "src/workbench/generationCanvas/runner/multiResultOwnership.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "src/workbench/assets/assetLibraryDrag.ts",
+      "src/workbench/timeline/addAssetToTimeline.ts",
+      "src/workbench/timeline/kernel/timelineOperationRules.ts",
+      "src/workbench/workbenchStore.ts"
+    ],
+    "rationale": "Deleted parseAssetLibraryDrag single-item projection, freeTextSpan caption-move divergence, tail-expanding replacement branch, stale poster carryover, and non-undoable regeneration sync."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "All invariants live in internal timeline kernel, asset drag, and canvas/timeline history bridge boundaries.",
+    "exit_criteria": []
+  },
+  "migration": "No persisted timeline or project format changes; existing clips retain their visible window and source node ids.",
+  "residual_risks": [
+    "Interactive desktop drag-and-drop and live paid regeneration require separate real-window verification."
+  ],
+  "context": {
+    "kind": "not-context-related",
+    "evidence": "Asset drag ordering, media duration probing, caption reorder geometry, and shot replacement history are local editor operations independent of model context."
+  }
+}
