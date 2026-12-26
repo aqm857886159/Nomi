@@ -1,17 +1,18 @@
 #!/usr/bin/env node
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
-// 「我选中了什么」在预览面发给助手时只算一遍：芯片显示的、发送带的目标、助手这一轮收到的快照是同一批。
+// 「我选中了什么」在预览面发给助手时只算一遍：屏幕上写着选中的、发送带的目标、助手这一轮收到的快照是同一批。
+// 屏幕上写在哪（剪辑页 2026-12-27）：只选一段，右边那张卡的头就是它；选了好几段，输入框上一段一颗芯片。
 // 真窗口、本机 loopback 假模型、隔离资料目录；零额度。
 //
-// 三个情形（每个情形：真点选 → 看芯片 → 真点发送 → 读假模型收到的那一轮请求）：
-//   1 只选一段字幕（没选素材）——修前：芯片亮着、助手收不到这段文字；修后：收得到。
+// 三个情形（每个情形：真点选 → 看屏幕上写的 → 真点发送 → 读假模型收到的那一轮请求）：
+//   1 只选一段字幕（没选素材）——修前：屏幕上写着、助手收不到这段文字；修后：收得到。
 //   2 只选一段素材——前后都收得到。
 //   4 停止后改选再发：草稿带回旧选区，改选另一段后发送，请求里是新选的
-//   5 拖动片段：芯片不带「已变更」，发送带它拖动后的新位置
+//   5 拖动片段：名字后面不带「已变更」，发送带它拖动后的新位置
 //   3 媒体后改选字幕（含 Shift）——只保留字幕，维持既有互斥选择规则。
 // 运行：pnpm run build && NOMI_WALK_LOCALE=zh-CN|en NOMI_WALK_OUT=<目录> node tests/ux/agent-selection-one-home.walk.mjs
-// 结果写进 <目录>/result.json（每个情形：芯片文字、请求里有没有字幕正文 / 素材名），截图 <目录>/*.png。
-// 拍板图断言：board:AgentSelectionChip/chip.selection（芯片显示什么助手就收到什么）
+// 结果写进 <目录>/result.json（每个情形：屏幕上写的名字、请求里有没有字幕正文 / 素材名），截图 <目录>/*.png。
+// 拍板图断言：board:AgentSelectionChip/chip.selection（屏幕上写着选中什么，助手就收到什么）
 // 这条走查不对「修前」的行为下断言（修前版本就是拿它量出 D1 的）：断言只在 NOMI_WALK_EXPECT=after 时开。
 import fs from 'node:fs'
 import path from 'node:path'
@@ -143,21 +144,25 @@ try {
     await screenshotSettled(win, { path: path.join(out, `${name}-2-after-send.png`) })
     return text
   }
-  async function chipTexts() {
-    return (await chips.allTextContents()).map((value) => value.trim())
-  }
+  const head = agent.locator('[data-testid="preview-inspector-object"]')
 
   // board:AgentSelectionChip/chip.selection — 真点选、真 ×、真发送；只比较最后新输入的 timelineClip。
   const clipBTarget = timelinePanel.locator('[data-clip-id="clip-b"]')
   const clipC = timelinePanel.locator('[data-clip-id="clip-c"]')
-  const readChips = () => chips.evaluateAll(elements => elements.map(el => ({
-    id: el.getAttribute('data-v4-chip-id'),
-    title: el.querySelector(':scope > span:last-of-type')?.textContent ?? '',
-  })))
   const readSelection = async () => ({
     media: await timelinePanel.locator('[data-clip-id][data-selected="true"]').evaluateAll(elements => elements.map(el => el.getAttribute('data-clip-id'))),
     text: await caption.evaluate(el => el.className.includes('shadow-[0_0_0_1px')),
   })
+  const readShown = async () => {
+    const many = await chips.evaluateAll(elements => elements.map(el => ({
+      id: el.getAttribute('data-v4-chip-id'),
+      title: el.querySelector(':scope > span:last-of-type')?.textContent ?? '',
+    })))
+    if (many.length) return many
+    const selection = await readSelection()
+    return head.locator('h3').evaluateAll((names, id) => names.map((name) => ({ id, title: name.title })), selection.media[0] ?? 'caption-1')
+  }
+  const shownTitles = async () => (await readShown()).map(({ title }) => title)
   const requestMembers = text => {
     const json = text.split('[Nomi current selection — read-only ContextSnapshot v1]\n')[1]?.split('\n')[0]
     return (json ? JSON.parse(json).handles : []).filter(handle => handle.kind === 'timelineClip')
@@ -169,7 +174,9 @@ try {
     await win.mouse.click(last.x + last.width + 40, last.y + 15)
   }
   await clipA.click()
-  const chipProbe = await proveProbe(chips, '选中视频后，当前芯片探针确实能找到芯片')
+  const headProbe = await proveProbe(head, '选中一段视频后，右边那张卡的头找得到')
+  await clipBTarget.click({ modifiers: ['Shift'] })
+  const chipProbe = await proveProbe(chips, '选中两段视频后，输入框上的芯片找得到')
   for (const [name, select, removeIndex, remaining] of [
     ['two-videos', async () => { await clipA.click(); await clipBTarget.click({ modifiers: ['Shift'] }) }, 0, [{ id: 'clip-b', title: 'Reaction', startMs: 4000 }]],
     ['same-name', async () => { await clipA.click(); await clipC.click({ modifiers: ['Shift'] }) }, 0, [{ id: 'clip-c', title: CLIP_LABEL, startMs: 8000 }]],
@@ -178,20 +185,21 @@ try {
   ]) {
     await clickBlankLane()
     await expectAbsent(chips, { provenBy: chipProbe, message: `${name}: start from a visibly empty selection` })
+    await expectAbsent(head, { provenBy: headProbe, message: `${name}: start from a visibly empty selection` })
     await select()
-    const before = await readChips()
+    const before = await readShown()
     await screenshotSettled(win, { path: path.join(out, `${name}-before-x.png`) })
     const beforeRequest = requestMembers(await sendAndRecord(`${name}-before`, `Target ${name} before`))
-    // 发出不会取消工作台选中；× 的身份由正在显示的那颗决定，同名也不按文字找。
+    // 发出不会取消工作台选中；× 的身份由正在显示的那一段决定，同名也不按文字找。
     let buttonPresent = true
     if (removeIndex === null) {
       await clickBlankLane()
     } else {
-      const button = chips.nth(removeIndex).getByRole('button')
+      const button = before.length > 1 ? chips.nth(removeIndex).getByRole('button') : head.locator('[data-inspector-close]')
       buttonPresent = await button.first().waitFor({ state: 'visible' }).then(() => true, () => false)
       if (buttonPresent) await clickOrFail(button, `${name}: remove one selected object`)
     }
-    const after = await readChips()
+    const after = await readShown()
     const selection = await readSelection()
     const members = requestMembers(await sendAndRecord(`${name}-after`, `Target ${name} after`))
     const sourceClipIds = await timelinePanel.locator('[data-clip-id]').evaluateAll(elements => elements.map(el => el.getAttribute('data-clip-id')))
@@ -203,26 +211,26 @@ try {
   if (process.env.NOMI_WALK_TARGET_ONLY !== '1') {
   // 情形 1：只选字幕
   await caption.click()
-  await expect(chips.first(), 'chip for the selected caption').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
+  await expect(head, 'the card names the selected caption').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
   const textOnly = await sendAndRecord('case1-text-only', 'Case one: tidy this up')
-  results.push({ case: 'text-only', chips: await chipTexts(), requestHasCaption: textOnly.includes(CAPTION_TEXT), requestHasClip: textOnly.includes(CLIP_LABEL) })
+  results.push({ case: 'text-only', shown: await shownTitles(), requestHasCaption: textOnly.includes(CAPTION_TEXT), requestHasClip: textOnly.includes(CLIP_LABEL) })
 
   // 情形 2：只选素材
   await clipA.click()
-  await expect(chips.first(), 'chip for the selected clip').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
+  await expect(head, 'the card names the selected clip').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
   const mediaOnly = await sendAndRecord('case2-media-only', 'Case two: shorten this')
-  results.push({ case: 'media-only', chips: await chipTexts(), requestHasCaption: mediaOnly.includes(CAPTION_TEXT), requestHasClip: mediaOnly.includes(CLIP_LABEL) })
+  results.push({ case: 'media-only', shown: await shownTitles(), requestHasCaption: mediaOnly.includes(CAPTION_TEXT), requestHasClip: mediaOnly.includes(CLIP_LABEL) })
 
   // 情形 3：媒体后 Shift 改选字幕——仍只选字幕，维持既有规则，不造混选。
   await clipA.click()
   await caption.click({ modifiers: ['Shift'] })
   await win.waitForTimeout(300)
   const both = await sendAndRecord('case3-media-then-caption', 'Case three: what is selected')
-  results.push({ case: 'media-then-caption', chips: await chipTexts(), requestHasCaption: both.includes(CAPTION_TEXT), requestHasClip: both.includes(CLIP_LABEL) })
+  results.push({ case: 'media-then-caption', shown: await shownTitles(), requestHasCaption: both.includes(CAPTION_TEXT), requestHasClip: both.includes(CLIP_LABEL) })
 
   // 情形 4：停止后改选再发——先发一句让这一轮卡住，再排一条带「Door push」选区的指令，取消它（草稿带回），改选「Reaction」后发送。
   await clipA.click()
-  await expect(chips.first(), 'chip for the clip before the held turn').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
+  await expect(head, 'the card names the clip before the held turn').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
   const input = win.locator(`${PREVIEW_PANEL} ${COMPOSER_INPUT}`)
   const hold = fixture.expectText({ label: 'case four: held turn', match: (body) => flattenRequestText(body).includes('Case four hold'),
     reply: { type: 'hold', text: 'Working on it.' } })
@@ -238,7 +246,7 @@ try {
   await expectComposerText(input, reselectPrompt, 'draft restored into the composer')
   const clipB = await clipByTime(timelinePanel.locator('[data-testid="timeline-clip"]'), 1)
   await clipB.click()
-  await expect.poll(async () => (await chipTexts()).join('|'), { message: 'chip follows the new selection', timeout: DEFAULT_TIMEOUT_MS }).toContain('Reaction')
+  await expect.poll(async () => (await shownTitles()).join('|'), { message: 'the card follows the new selection', timeout: DEFAULT_TIMEOUT_MS }).toContain('Reaction')
   const answer = fixture.expectText({ label: 'case four: send after reselect', match: (body) => flattenRequestText(body).includes(reselectPrompt),
     reply: { type: 'text', text: 'WALK_case4_DONE' } })
   await screenshotSettled(win, { path: path.join(out, 'case4-reselect-1-restored-draft-new-chip.png') })
@@ -249,12 +257,12 @@ try {
   const case4Text = lastUserText(case4Wire)
   await win.waitForTimeout(600)
   await screenshotSettled(win, { path: path.join(out, 'case4-reselect-2-after-send.png') })
-  results.push({ case: 'stop-reselect-send', chips: await chipTexts(), requestHasNewSelection: case4Text.includes('Reaction'), requestHasOldSelection: case4Text.includes(CLIP_LABEL) })
+  results.push({ case: 'stop-reselect-send', shown: await shownTitles(), requestHasNewSelection: case4Text.includes('Reaction'), requestHasOldSelection: case4Text.includes(CLIP_LABEL) })
 
-  // 情形 5：拖动末段（前面新增了同名第三段，末段右侧才有可移动的空白）——芯片照常显示（没有「已变更」），发送带它拖动后的新位置。
+  // 情形 5：拖动末段（前面新增了同名第三段，末段右侧才有可移动的空白）——名字照常显示（没有「已变更」），发送带它拖动后的新位置。
   await win.waitForTimeout(800)
   await clipC.click()
-  await expect(chips.first(), 'chip for the clip before dragging').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
+  await expect(head, 'the card names the clip before dragging').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
   const beforeDrag = await sendAndRecord('case5-before-drag', 'Case five: before dragging the last clip')
   const startBefore = startMsOf(beforeDrag)[0]
   const box = await clipC.boundingBox()
@@ -264,13 +272,13 @@ try {
   await win.mouse.move(box.x + box.width / 2 + 70, box.y + box.height / 2, { steps: 8 })
   await win.mouse.up()
   await win.waitForTimeout(500)
-  // 松手后时间轴会清空选区（既有行为）；重新点选这段，芯片和发送都应带它拖动后的位置。
+  // 松手后时间轴会清空选区（既有行为）；重新点选这段，发送应带它拖动后的位置。
   await clipC.click()
-  await expect(chips.first(), 'chip for the clip after dragging').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
-  const draggedChips = await chipTexts()
+  await expect(head, 'the card names the clip after dragging').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
+  const draggedTitles = await shownTitles()
   const dragged = await sendAndRecord('case5-dragged', 'Case five: where is it now')
   const startAfter = startMsOf(dragged)[0]
-  results.push({ case: 'dragged-clip', chips: draggedChips, chipHasChangedMark: draggedChips.some((value) => /已变更|changed/i.test(value)),
+  results.push({ case: 'dragged-clip', shown: draggedTitles, shownHasChangedMark: draggedTitles.some((value) => /已变更|changed/i.test(value)),
     requestHasClip: dragged.includes(CLIP_LABEL), requestClipIds: requestMembers(dragged).map(item => item.id), startMsBefore: startBefore, startMsAfter: startAfter, startMsMoved: startAfter > startBefore })
 
   }
@@ -288,11 +296,11 @@ try {
   console.log(JSON.stringify(results, null, 2))
   if (expectAfter && process.env.NOMI_WALK_TARGET_ONLY !== '1') {
     expect(results[0].requestHasCaption, '只选字幕时，助手这一轮收得到字幕正文').toBe(true)
-    expect(results[0].chips.length, '只选字幕时芯片 1 枚').toBe(1)
+    expect(results[0].shown, '只选字幕时屏幕上写的就是这一句').toEqual([CAPTION_TEXT])
     expect(results[1].requestHasClip, '只选素材时，助手收得到素材名').toBe(true)
     expect(results[2].requestHasCaption && !results[2].requestHasClip, '视频和字幕仍互斥，只发送当前字幕').toBe(true)
     expect(results[3].requestHasNewSelection && !results[3].requestHasOldSelection, '停止后改选再发，发出去的是新选的').toBe(true)
-    expect(results[4].chipHasChangedMark, '拖动后芯片不带「已变更」').toBe(false)
+    expect(results[4].shownHasChangedMark, '拖动后名字后面不带「已变更」').toBe(false)
     expect(results[4].requestHasClip && results[4].startMsBefore !== undefined && results[4].startMsMoved, '拖动后发送带这段片段的新位置').toBe(true)
     expect(results[4].requestClipIds, '同名也按末段身份发送').toEqual(['clip-c'])
   }

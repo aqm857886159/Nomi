@@ -79,7 +79,7 @@
     },
     {
       "where": "「12 镜都这样」一次改几镜",
-      "max": "整条片里画面和画幅合不上的镜数",
+      "max": "和它同一排的镜头数，叠在上面的图不算",
       "source": "从时间轴现算",
       "layout": "按钮上写真的镜数",
       "board": "EditingDesk",
@@ -333,6 +333,11 @@
     }
   ],
   "priorDecisions": [
+    {
+      "what": "屏幕上写着选中什么，助手就收到什么，对不上时以屏幕上写的为准",
+      "source": "docs/design/boards/2026-11-17-agent-selection（用户 2026-11-17）",
+      "stillValid": "算数，只换了写在哪：只选一段时名字在右边那张卡的头上，输入框上不再重复写一遍；选了好几段照旧一段一颗芯片"
+    },
     {
       "what": "窄窗先收属性，左栏留着",
       "source": "docs/design/boards/2026-11-04-preview-narrow-panels（用户 2026-11-04）",

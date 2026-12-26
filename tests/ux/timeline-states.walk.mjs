@@ -46,7 +46,7 @@ const readPanel = (panel) => panel.evaluate((root) => {
   const box = (element) => { const { left, top, width, height } = element.getBoundingClientRect(); return { left, top, width, height } }
   const row = root.querySelector('[data-timeline-toolbar-row]')
   return {
-    bar: { ...box(root.querySelector('.workbench-timeline__controls-row')), text: row.innerText, hidden: row.scrollWidth - row.clientWidth, slider: Boolean(row.querySelector('[role="slider"]')?.getClientRects().length), groups: root.querySelectorAll('[data-control-scope], .workbench-preview-player__control-group').length },
+    bar: { ...box(root.querySelector('.workbench-timeline__controls-row')), text: row.innerText, hidden: row.scrollWidth - row.clientWidth, slider: Boolean(row.querySelector('[role="slider"]')?.getClientRects().length), groups: root.querySelectorAll('[data-control-scope]').length },
     tools: [...root.querySelectorAll('[data-toolbar-item], [data-timeline-collapse]')].map((tool) => ({
       item: tool.dataset.toolbarItem ?? 'collapse', ...box(tool), disabled: Boolean(tool.disabled), text: tool.innerText.replace(/\s+/g, ' '), name: tool.getAttribute('aria-label') ?? tool.innerText, pressed: tool.getAttribute('aria-pressed'),
     })).sort((a, b) => a.left - b.left),

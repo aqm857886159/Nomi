@@ -15,7 +15,7 @@ import { launchNomiApp, repoRoot } from './_launchApp.mjs'
 import { clickOrFail, expect, expectAbsent, proveProbe, screenshotSettled, DEFAULT_TIMEOUT_MS } from './_assert.mjs'
 import { createAgentRuntimeFixture, FIXTURE_TEXT_MODEL_LABEL, flattenRequestText } from './agent-runtime-fixture.mjs'
 import {
-  COLLAPSED_DOCK, COLLAPSED_SHELL, COLLAPSE_BUTTON, COMPOSER, COMPOSER_INPUT,
+  COLLAPSED_DOCK, COLLAPSED_SHELL, COLLAPSE_BUTTON, COMPOSER_INPUT,
   COMPOSER_SEND, PREVIEW_PANEL,
   chooseAssistantModel, hasToolResult, recorded,
 } from './agent-runtime-walk-support.mjs'
@@ -193,17 +193,16 @@ try {
   await expect(agent, '剪辑面常驻 Agent 未挂载').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
   await chooseAssistantModel(win, FIXTURE_TEXT_MODEL_LABEL, PREVIEW_PANEL)
 
-  // ① 选中镜头 2 → 输入框出现可见 chip（v4：composer 自己的 [data-v4-chip="clip"]）
+  // ① 选中镜头 2 → 右边那张卡就是它的属性，头上写着它的名字（剪辑页 2026-12-27：输入框上不再重复写一遍）
   const clipB = timelinePanel.locator('[data-testid="timeline-clip"]').filter({ hasText: '推门近景' }).first()
   await expect(clipB, '镜头 2 未渲染').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
   await clipB.click()
-  const chip = agent.locator(`${COMPOSER} [data-v4-chip="clip"]`).first()
-  await expect(chip, '选中片段必须在输入框上出现可见 chip').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
-  // v4 的 chip 上只有人话名字（clipId / trackId / revision 三个工程串已不再挂在 DOM 上）。
-  // 判据换成「它指的就是这一段」：名字对得上，且没有把内部 id 印给用户看。
-  await expect(chip, 'chip 必须写片段名，不是 clipId').toContainText('推门近景')
-  await expect(chip, 'chip 上不该出现内部 id').not.toContainText('clip-b')
-  await screenshotSettled(win, { path: path.join(shotsDir, '01-selection-chip.png') })
+  const selected = agent.locator('[data-testid="preview-inspector-object"]')
+  await expect(selected, '选中片段后右边必须写着选中的是哪一段').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
+  // 判据是「它指的就是这一段」：名字对得上，且没有把内部 id 印给用户看。
+  await expect(selected, '写的是片段名，不是 clipId').toContainText('推门近景')
+  await expect(selected, '不该出现内部 id').not.toContainText('clip-b')
+  await screenshotSettled(win, { path: path.join(shotsDir, '01-selected-clip.png') })
 
   // ② 第一轮：修剪 —— 不出确认卡，话说完就落盘
   const trimmed = await proposePlan({

@@ -13,7 +13,7 @@
 // 不花钱：片子是仓库里那段真拍素材拼的，助手一句话都不发。
 // Run: pnpm run build && node tests/ux/editing-one-right-card.walk.mjs [--out <目录>]
 //      英文、深色：NOMI_WALK_LOCALE=en NOMI_WALK_SCHEME=dark
-import { clickOrFail, expect, expectVisible } from './_assert.mjs'
+import { clickOrFail, expect, expectAbsent, expectVisible, proveProbe } from './_assert.mjs'
 import { uiText, uiTextWith } from './full-walk/invariants.mjs'
 import { longTimeline } from './_longTimeline.mjs'
 import { NOMI_ENTRY_COLLAPSED, switchWorkspace } from './_shell.mjs'
@@ -149,7 +149,9 @@ try {
   await expectRow('1440', ROWS[1440])
   await expectSide('chat', '什么都没选，右边是对话')
   await expectVisible(win.locator('[data-shell-topbar] [data-shell-export]').first(), '「导出」在顶栏')
-  check('布局和导出不在右边那张卡里', await card.locator(`[data-shell-export], [aria-label="${words('timelinePreview.previewLayout.title')}"]`).count() === 0)
+  const topbarOnly = `[data-shell-export], [aria-label="${words('timelinePreview.previewLayout.title')}"]`
+  const inTopbar = await proveProbe(win.locator('[data-shell-topbar]').locator(topbarOnly), '顶栏上有「布局」和「导出」')
+  await expectAbsent(card.locator(topbarOnly), { provenBy: inTopbar, message: '「布局」和「导出」不该在右边那张卡里' })
   const heads = await win.locator('.workbench-preview [data-track-head]').evaluateAll((all) => all.map((head) => ({ name: head.querySelector('[role="img"]')?.getAttribute('aria-label') || '', overflow: head.scrollWidth > head.clientWidth + 1 })))
   check('每一行的行头都说得出是哪种轨，图标不挤出去', heads.length > 0 && heads.every((head) => head.name && !head.overflow), JSON.stringify(heads))
   const cards = await win.evaluate(() => {

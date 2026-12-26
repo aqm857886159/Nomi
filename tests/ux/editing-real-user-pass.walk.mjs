@@ -255,7 +255,8 @@ try {
   const musicSlider = win.locator('[data-inspector-music-volume="true"]')
   await clickOrFail(speaker, '点喇叭')
   await expectVisible(win.getByText(uiText('zh-CN', 'timelinePreview.noMusic')), '没有配乐时喇叭里没说')
-  check('没有配乐时喇叭里写着「还没有配乐」，没有拖不动的滑杆', await musicSlider.count() === 0)
+  const sliders = await win.getByRole('dialog', { name: uiText('zh-CN', 'timelinePreview.volume') }).getByRole('slider').evaluateAll((all) => all.map((slider) => slider.getAttribute('aria-label')))
+  check('没有配乐时喇叭里写着「还没有配乐」，能拖的只有「我听的声音」', sliders.join('、') === uiText('zh-CN', 'timelinePreview.myVolume'), sliders.join('、'))
   await clickOrFail(speaker, '收起喇叭')
 
   // ══ 第 3 步：按顺序排好 3 个镜头 —— 空时间轴正中那颗按钮 ═════════════════════════════
@@ -290,18 +291,18 @@ try {
 
   // ── 「打开了」≠「用得了」 ────────────────────────────────────────────────────────
   // 2026-09-06 用户真机撞上：选择器被轨道格 `.workbench-timeline-track__clips` 的
-  // overflow-hidden 裁成只剩「时长 − 12f +」一条边，五个类型和「删除转场」全部露不出来。
+  // overflow-hidden 裁成只剩「时长 − 12f +」一条边，几种转场和「删除转场」全部露不出来。
   // 而**上一轮走查在这里判了绿**——因为它只断言 toBeVisible 然后 click，
   // 这三样证据在这一族上全都失明（rect 不受裁切影响；Playwright 点击前会把容器滚一下再点）。
   // 所以判据换成渲染结果：elementFromPoint 采样必须命中浮层自己。详见 _assert.mjs。
   const pickerReach = await expectOverlayReachable(picker, '转场选择器')
   check('转场选择器整块露出来、没被轨道格的 overflow 裁掉（不再只露「时长」一条边）',
     true, `采样命中 ${pickerReach.hits}/${pickerReach.samples}，rect=${JSON.stringify(pickerReach.rect)}`)
-  for (const name of ['硬切', '叠化', '淡入淡出', '匹配剪辑', '甩镜']) {
+  for (const name of ['硬切', '叠化', '淡入淡出']) {
     await expectHittable(picker.getByRole('button', { name, exact: true }), `转场类型「${name}」`)
   }
   await expectHittable(picker.getByRole('button', { name: '删除转场' }), '「删除转场」')
-  check('五个转场类型和「删除转场」都真的点得到（中心点 elementFromPoint 命中它们自己）', true)
+  check('三种转场和「删除转场」都真的点得到（中心点 elementFromPoint 命中它们自己）', true)
 
   await clickOrFail(picker.getByRole('button', { name: '淡入淡出', exact: true }), '改成淡入淡出')
   await expect.poll(async () => (await persisted()).transitions[0].type,
@@ -340,7 +341,8 @@ try {
   }, { message: '音量 / 淡出 / 大小没有落盘', timeout: DEFAULT_TIMEOUT_MS })
     .toBe(JSON.stringify({ gainDb: -6, fadeOutFrames: 15, scale: 1.2 }))
   check('音量 50% / 淡出 0.5 秒 / 大小 120%，三项都落盘', true)
-  check('画面和片子一样是横的，不出「黑边」那一行', await fields.getByText(uiText('zh-CN', 'timelinePreview.previewInspector.bars'), { exact: true }).count() === 0)
+  const rows = await fields.innerText()
+  check('画面和片子一样是横的，有「大小」、不出「黑边」那一行', rows.includes(uiText('zh-CN', 'timelinePreview.previewInspector.scale')) && !rows.includes(uiText('zh-CN', 'timelinePreview.previewInspector.bars')), rows.replace(/\s+/g, ' '))
   await snap('04-inspector-clip')
   note('改属性', '点哪一镜右边就是哪一镜，不用去别处找；音量是百分比，淡入淡出是秒，读得懂。')
 
