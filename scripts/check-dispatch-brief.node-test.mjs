@@ -154,6 +154,14 @@ describe('Claude 派线执行点', () => {
     const file = path.join(makeTempDir('dispatch-brief'), 'briefs', 'x', 'I-missing.md')
     assert.equal(runHook(`读任务书 ${file}`).status, 0)
   })
+  test('检查脚本坏了：没提任务书的派工照样放行，提了的才拦', () => {
+    const hook = path.join(makeTempDir('dispatch-brief'), 'scripts', 'claude-hooks', 'dispatch-brief-gate.sh')
+    fs.mkdirSync(path.dirname(hook), { recursive: true })
+    fs.copyFileSync(HOOK, hook)
+    const run = (prompt) => spawnSync('bash', [hook], { input: JSON.stringify({ tool_input: { prompt } }), encoding: 'utf8' })
+    assert.equal(run('请分析这个问题').status, 0)
+    assert.equal(run(`读任务书 ${writeBrief(GOOD)}`).status, 2)
+  })
   test('审方案：只读任务书齐全就放行，被审的方案不当任务书查；任务书自己缺项照拦并点名是哪一份', () => {
     const brief = writeBrief('# 换人审一次方案\n声明：只读。\n范围：方案本体；结论写到 `reports/a.md`。\n停点：写完就停。', 'R-review.md')
     const plan = path.join(path.dirname(brief), 'storage-89.md')
