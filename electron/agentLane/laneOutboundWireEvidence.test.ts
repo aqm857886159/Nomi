@@ -88,8 +88,8 @@ async function capture(protocol: number, enabled: boolean, tools: Tool[]) {
 }
 
 const preferred = [
-  'look_at_canvas', 'read_script', 'write_script', 'make_artifact', 'write_node_text', 'start_model_setup', 'take_apart_video',
-  'ask_user', 'check_job', 'search_library', 'undo', 'export_video', 'cancel_job', 'save_skill',
+  'look_at_canvas', 'read_script', 'write_script', 'make_artifact', 'write_node_text', 'start_model_setup',
+  'ask_user', 'check_job', 'search_library', 'undo', 'export_video', 'cancel_job', 'save_skill', 'take_apart_video',
   'read', 'edit', 'write', 'bash', 'powershell',
 ]
 const optional: Record<string, JsonObject> = {
@@ -97,6 +97,7 @@ const optional: Record<string, JsonObject> = {
   write_node_text: { mode: null },
   start_model_setup: { provider: null },
   ask_user: { questions: [{ question: 'x', options: null, multiSelect: null, note: null }] },
+  check_job: { untilDone: null },
   search_library: { kind: null, language: null, model: null },
   undo: { changeId: null },
   export_video: { outputName: null, aspectRatio: null, resolution: null, quality: null },
@@ -108,7 +109,7 @@ beforeAll(async () => { tools = await declarations() })
 it('accounts for both profiles, native factories, shared verb identities and the group selector', () => {
   const mcp = MCP_TOOL_RESOLVER.list().map(tool => tool.name)
   expect([LANE_MODEL_TOOL_CATALOG.length, LANE_DEFERRED_TOOL_CATALOG.length, LANE_NATIVE_TOOL_CATALOG.length, mcp.length])
-    .toEqual([11, 25, 1, 26])
+    .toEqual([10, 26, 1, 26])
   expect(new Set([...published.keys(), ...mcp]).size).toBe(63)
   expect(new Set([...tools.map(t => t.name), ...mcp]).size).toBe(72)
   expect(tools.filter(t => !published.has(t.name)).map(t => t.name))
@@ -231,7 +232,7 @@ function checkSchemas(rows: WireTool[], protocol: number, enabled: boolean) {
     expect(wireAccepts(rows.find(t => t.name === 'move_clips')!, { moves: [{ clipId: value, startFrame: 0 }] })).toBe(false)
     expect(wireAccepts(rows.find(t => t.name === 'update_texts')!, { items: [{ clipId: 'c', text: value }] })).toBe(false)
   }
-  expect(identical).toBe(protocol === 3 ? (enabled ? 22 : 26) : (enabled ? 29 : 37))
+  expect(identical).toBe(protocol === 3 ? (enabled ? 21 : 26) : (enabled ? 28 : 37))
 }
 
 function wireAccepts(tool: WireTool, args: JsonObject): boolean {
@@ -289,7 +290,7 @@ function checkCorpus(rows: WireTool[], enabled: boolean) {
   // Optional scope:null is dropped on normal schemas. In strict mode pi can coerce "" to
   // the null branch of outputName or changeId, but the actual pattern must still reject that string.
   expect(coercions).toEqual(enabled ? ['undo/blank', 'export_video/blank'] : ['read_script/null'])
-  expect([inputs.length, rawGap, preparedGap, reverse]).toEqual(enabled ? [112, 22, 23, 9] : [112, 21, 22, 2])
+  expect([inputs.length, rawGap, preparedGap, reverse]).toEqual(enabled ? [112, 22, 23, 10] : [112, 21, 22, 2])
   expect(gaps).toEqual({
     ...(enabled ? { read_script: 1 } : {}), read_timeline: 2, preview_timeline: 2, arrange_canvas: 3, stage_shot: 5, look_at_media: 4,
     read_transcript: 1, move_clips: 1, set_clip_properties: 1, swap_clip_media: 1, update_texts: 1, delete_from_canvas: 1,
@@ -421,7 +422,7 @@ const inputs: Sample[] = [
   ['look_at_media', 'half', {"assetId":"a","startFrame":1}, 'both', 'custom:endFrame', '帧缺右端'],
   ['look_at_media', 'reverse', {"assetId":"a","waveform":{"startSeconds":2,"endSeconds":1}}, 'both', 'custom:waveform.endSeconds', '波形范围倒置'],
   ['look_at_media', 'mix', {"query":"x","assetId":"a","waveform":{}}, 'both', 'custom:assetId', '搜索与波形互斥'],
-  ['check_job', 'job', {"domain":"generation","jobId":"a"}, 'both', 'ok', '任务号非空'],
+  ['check_job', 'job', {"domain":"generation","jobId":"a"}, 'normal', 'ok', '任务号非空'],
   ['check_job', 'blank', {"domain":"generation","jobId":""}, 'neither', 'too_small:jobId', '任务号为空'],
   ['search_library', 'query', {"query":"x"}, 'normal', 'ok', '仅给关键词'],
   ['search_library', 'full', {"query":"x","kind":"video","language":"en","model":"m"}, 'both', 'ok', '过滤条件齐全'],

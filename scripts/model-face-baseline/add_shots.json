@@ -2,7 +2,7 @@
   "aliasBoundInput": null,
   "alsoCovers": null,
   "contractId": "generation.plan",
-  "description": "Draft new shots (stills or clips) in a plan. Creating new shots or splitting text into shots. Edit existing shots with update_shots. Create recurring subjects first with add_anchors. Not for links/layout (arrange_canvas), artifacts (make_artifact) or staging (stage_shot). Call generate only when asked. Ordered shots; top-level settings apply to all. Unsupported values snap or drop (report both). Only the user can undo it (Cmd+Z / Ctrl+Z).",
+  "description": "Draft new shots (stills or clips) in a plan. New shots, or text split into shots. Edit existing shots with update_shots. Create recurring subjects first with add_anchors. Not for links/layout (arrange_canvas), artifacts (make_artifact) or staging (stage_shot). Call generate only when asked. Top-level settings apply to all. Unsupported values snap or drop (report both). Only the user can undo it (Cmd+Z / Ctrl+Z).",
   "effect": "reversible_local",
   "effectGroups": [
     "canvas-node-creation"
@@ -58,13 +58,18 @@
         "description": "Seconds",
         "type": "number"
       },
+      "filmTableId": {
+        "description": "Shot table of the film these learn from",
+        "pattern": "\\S",
+        "type": "string"
+      },
       "firstFrameModel": {
         "description": "Image model for firstFramePrompt",
         "pattern": "\\S",
         "type": "string"
       },
       "media": {
-        "description": "image or video",
+        "description": "Media",
         "enum": [
           "image",
           "video"
@@ -82,7 +87,7 @@
         "type": "string"
       },
       "operationId": {
-        "description": "Plan id, or \"new\" (default current plan)\nmaxLength=160.",
+        "description": "Plan id, or \"new\" (default current plan)",
         "pattern": "\\S",
         "type": "string"
       },
@@ -125,6 +130,14 @@
             "durationSec": {
               "description": "Seconds",
               "type": "number"
+            },
+            "filmRowIds": {
+              "description": "Its rows there, e.g. fact-3",
+              "items": {
+                "pattern": "\\S",
+                "type": "string"
+              },
+              "type": "array"
             },
             "firstFramePrompt": {
               "description": "First-frame still prompt\nmaxLength=8000.",

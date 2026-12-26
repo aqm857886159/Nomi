@@ -30,7 +30,7 @@
     "additionalProperties": false,
     "properties": {
       "aspectRatio": {
-        "description": "Output aspect ratio.",
+        "description": "Aspect ratio.",
         "enum": [
           "16:9",
           "9:16",
@@ -43,7 +43,7 @@
         "type": "string"
       },
       "expectedRevision": {
-        "description": "The timeline revision from read_timeline.\nmaxLength=64.",
+        "description": "From read_timeline.\nmaxLength=64.",
         "pattern": "\\S",
         "type": "string"
       },
@@ -53,7 +53,7 @@
         "type": "string"
       },
       "quality": {
-        "description": "Encoding quality preset.",
+        "description": "Quality.",
         "enum": [
           "small",
           "standard",
@@ -62,7 +62,7 @@
         "type": "string"
       },
       "resolution": {
-        "description": "Output resolution.",
+        "description": "Resolution.",
         "enum": [
           "720p",
           "1080p"

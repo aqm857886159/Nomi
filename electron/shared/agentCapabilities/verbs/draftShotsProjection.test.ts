@@ -30,6 +30,16 @@ describe("写镜头的三个动作在进入同一份计划前只做词汇转换"
     expect(write({ options: setting("resolution", "2K"), aspectRatio: "16:9" }, { durationSec: 5 }))
       .toMatchObject({ shots: [{ parameters: { duration: 5, aspectRatio: "16:9", resolution: "2K" } }] });
   });
+  it("照着一条拆过的片子写：每一镜记上学的是哪几行；新加的不记；说了行没说哪张表就点明缺什么", () => {
+    const { shots } = send("add_shots", { media: "video", filmTableId: "table-1", shots: [
+      { prompt: "挤一条", filmRowIds: ["fact-3", "fact-4"] }, { prompt: "新加的一镜" },
+    ] }) as { shots: Array<{ storyboard?: unknown }> };
+    expect(shots[0]!.storyboard).toEqual({ learnedFrom: { tableNodeId: "table-1", rowIds: ["fact-3", "fact-4"] } });
+    expect(shots[1]).not.toHaveProperty("storyboard");
+    expect(() => write({}, { filmRowIds: ["fact-3"] })).toThrow(expect.objectContaining({
+      failure: expect.objectContaining({ issues: [expect.objectContaining({ path: "shots[0].filmRowIds", note: expect.stringContaining("add filmTableId") })] }),
+    }));
+  });
   it("完整名字带供应商，略去名字由宿主补，引用只递 assetId", () => {
     expect(write({ model: "video-1@apimart" }, { references: ["asset-1"] }))
       .toMatchObject({ shots: [{ providerId: "apimart", modelId: "video-1", references: [{ assetId: "asset-1" }] }] });

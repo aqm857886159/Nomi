@@ -70,7 +70,7 @@ export const askUserQuestionSchema = z.object({
   question: z.string().trim().min(1)
     .describe("One self-contained sentence in the user's language."),
   options: z.array(askUserOptionSchema).optional()
-    .describe("2-4 clickable choices; omit for free text."),
+    .describe("Clickable choices."),
   multiSelect: z.boolean().optional()
     .describe("Allow multiple picks (default single)."),
   note: z.string().trim().min(1).optional()
@@ -93,7 +93,7 @@ export const ASK_USER_QUESTION_RANGE = Object.freeze({ min: 1, max: 3 });
 
 export const askUserInputSchema = z.object({
   questions: z.array(askUserQuestionSchema).min(1)
-    .describe("1-3 related questions shown one at a time on one card."),
+    .describe("Shown one at a time."),
 }).strict();
 
 type AskUserInput = z.infer<typeof askUserInputSchema>;

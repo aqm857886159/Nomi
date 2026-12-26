@@ -33,7 +33,7 @@ export function ShotTableFarCard({ title, rows, totalSeconds, remade, remadeSeco
     totalSeconds !== undefined ? t('shotTable.duration', { duration: totalSeconds }) : null,
     unread ? t('shotTable.node.farUnread', { count: unread }) : null,
   ].filter(Boolean).join(' · ')
-  return <div data-testid="shot-table-far-card" className="flex min-h-0 flex-1 items-center justify-center overflow-hidden p-3">
+  return <div data-testid="shot-table-far-card" data-board="zoom.far-card" className="flex min-h-0 flex-1 items-center justify-center overflow-hidden p-3">
     <div className="flex flex-col gap-2.5" style={{ width: FAR_CARD_WIDTH, transform: `scale(${1 / FAR_CARD_ZOOM})` }}>
       <span className="truncate text-body font-medium">{title}</span>
       <span className={unread ? 'text-caption text-nomi-danger' : 'text-caption text-nomi-ink-60'}>{meta}</span>

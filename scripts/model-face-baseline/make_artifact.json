@@ -35,12 +35,12 @@
     "additionalProperties": false,
     "properties": {
       "content": {
-        "description": "The whole artifact content.",
+        "description": "Whole content.",
         "pattern": "[\\s\\S]",
         "type": "string"
       },
       "fileType": {
-        "description": "Which kind of file the content is.",
+        "description": "File kind.",
         "enum": [
           "svg",
           "html",

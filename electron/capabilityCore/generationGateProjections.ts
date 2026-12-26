@@ -261,6 +261,12 @@ export function handleReadOperation(
   lease: ProjectLeaseV2,
   operationId: string,
 ): unknown {
+  const batchProgress = projectHandedOverBatchProgress({
+    plan: current,
+    readCanvasRun: deps.readCanvasRun ? (canvasRunId) => deps.readCanvasRun!(current, lease, canvasRunId) : undefined,
+    canvasRunStatusOf: deps.canvasRunStatusOf ? (canvasRunId) => deps.canvasRunStatusOf!(current, lease, canvasRunId) : undefined,
+    nodesOnTimeline: deps.nodesOnTimeline && (() => deps.nodesOnTimeline!(lease.projectId)),
+  });
   // 结果未知的镜：executionState 仍是 submitted、看上去在等，Agent 会当成「在跑」而去 observe 或自己重新 generate。
   // 这里逐镜点名并把 nextAction 改成明确的话：让用户去服务商后台核对，不要再 generate（重复提交可能重复扣费）。
   const unknownShots = deps.unknownShotsOf?.(current, lease) ?? [];
@@ -270,16 +276,12 @@ export function handleReadOperation(
       taskRef: generationTaskReference(operationId),
       executionState: current.state,
       unknownShots,
+      // 一条说不清不该让别的条也看不见：哪几条好了、哪几条还在跑照样报。
+      ...(batchProgress ? { batchProgress } : {}),
       nextAction: "ask_user_to_check_provider_do_not_generate",
       notice: unknownShots.map((shot) => `${shot}: outcome unknown, the provider may have already received it; do not call generate for it again; ask the user to check the provider dashboard, and leave the decision to generate again to the user in the task center.`).join(" "),
     };
   }
-  const batchProgress = projectHandedOverBatchProgress({
-    plan: current,
-    readCanvasRun: deps.readCanvasRun ? (canvasRunId) => deps.readCanvasRun!(current, lease, canvasRunId) : undefined,
-    canvasRunStatusOf: deps.canvasRunStatusOf ? (canvasRunId) => deps.canvasRunStatusOf!(current, lease, canvasRunId) : undefined,
-    nodesOnTimeline: deps.nodesOnTimeline && (() => deps.nodesOnTimeline!(lease.projectId)),
-  });
   if (batchProgress) {
     const hasUnsubmitted = batchProgress.unsubmittedShots.length > 0 && batchProgress.state !== "not_started";
     return {

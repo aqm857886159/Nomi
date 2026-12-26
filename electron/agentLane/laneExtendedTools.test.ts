@@ -127,6 +127,20 @@ describe('工具回执从真实审批结论派生', () => {
     expect(outcome.nextAction?.userSees).not.toMatch(/card|approv|confirm/i)
   })
 
+  it('等出完回来：剪好的、点名没好的；他插了话就先答他，不说任务停了', async () => {
+    const check = async (result: unknown) => (await runVerb('check_job', result, undefined, { domain: 'generation', jobId: 'plan-1' })).nextAction?.userSees
+    const progress = (running: string[], ready: string[], failed: string[]) => {
+      const named = (titles: string[]) => titles.map((title) => ({ shotId: `id-${title}`, title }))
+      return { inFlightShots: named(running), completedShots: named(ready), attentionShots: named(failed) }
+    }
+    const partly = await check({ batchProgress: progress([], ['挤一条', '刷牙'], ['照镜子']) })
+    expect(partly).toMatch(/^Ready: 挤一条, 刷牙\. Carry on with these\. Did not come out: 照镜子\./)
+    expect(partly).toMatch(/do not generate them again on your own/)
+    const interrupted = await check({ waitEnded: 'user_wrote', batchProgress: progress(['刷牙'], ['挤一条'], []) })
+    expect(interrupted).toMatch(/Nothing was stopped.*Answer him first/)
+    expect(await check({ batchProgress: progress([], ['挤一条'], []) })).toBeUndefined()
+  })
+
   it('停生成：有镜已经发给供应商时，回执不许说取消了', async () => {
     const shot = (number: number) => ({ shotId: `shot-${number}`, number })
     const receipt = async (alreadySent: unknown[], notSent: unknown[]) => (await runVerb('cancel_job',

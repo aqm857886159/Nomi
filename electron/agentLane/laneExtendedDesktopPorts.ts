@@ -18,8 +18,8 @@ import { modelToolCapabilityId } from '../shared/agentCapabilities/modelFacingTo
 import { residentGenerationUnavailableMessage } from '../capabilityCore/residentSurfaceLifecycle'
 import { capabilityContractById } from '../shared/agentCapabilities/registry'
 import { LANE_RECEIPT_AUTHORITY_NOTE } from '../shared/agentLane/laneReceiptAuthority'
-import { LANE_DEFERRED_TOOL_CATALOG, LANE_DEFERRED_TOOL_GROUPS } from './laneToolCatalog'
-import { createExtendedLaneTools } from './laneExtendedTools'
+import { LANE_DEFERRED_TOOL_GROUPS } from './laneToolCatalog'
+import { createExtendedLaneTools, LANE_EXTENDED_TOOL_CATALOG } from './laneExtendedTools'
 import { LaneDomainFailure, type OpenLaneOptions } from './laneRuntimePort'
 import type { LaneEditMemory } from './laneEditMemory'
 import { verbToTransportCall, withTimelineHost, type TimelineVerbCall, type VerbTransportCall } from './laneVerbTransport'
@@ -30,6 +30,7 @@ import type { GenerationInvocationContext } from '../shared/agentCapabilities/ge
 import type { LaneComposerContext } from '../shared/agentLane/laneDesktopContracts'
 import type { AgentModelEntry } from '../shared/agentCapabilities/availableModels'
 import type { DraftShotModelDefaults } from '../shared/agentCapabilities/verbs/draftShotsProjection'
+import { waitForJob } from './laneWaitForJob'
 import { recordTurnGenerationHold, TURN_GENERATION_HOLD_MESSAGE, TURN_GENERATION_HOLD_NEXT } from './turnGenerationHold'
 
 type Prepared =
@@ -182,16 +183,19 @@ function captureGenerationContext(
  * 模型面是 20 个动词；这里按 `verbToTransportCall` 把动词翻成传输层方法，再交给各领域适配器。
  */
 export function createLaneExtendedDesktopPorts(input: LaneExtendedDesktopPortsInput) {
-  const byName = new Map(LANE_DEFERRED_TOOL_CATALOG.map(spec => [spec.name, spec]))
+  const byName = new Map(LANE_EXTENDED_TOOL_CATALOG.map(spec => [spec.name, spec]))
   const pending = new Map<string, Pending>()
+  /** `check_job` 带 `untilDone` 时等到的那一次读：等在预检期，执行只把它交出去。 */
+  const waited = new Map<string, RuntimeToolDecision>()
   let disposed = false
 
   /** 模型在索引与 list_models 里看到的那份清单：显式随消息传入的优先，缺席走主进程目录源；都没有才退回空清单。 */
   const currentModels = (): readonly AgentModelEntry[] => input.context?.()?.availableModels ?? input.availableModels?.() ?? []
   const currentDefaults = (): DraftShotModelDefaults => input.modelDefaults?.() ?? {}
   const translate = (wire: RuntimeToolCall, models: readonly AgentModelEntry[], defaults: DraftShotModelDefaults): VerbTransportCall => {
-    if ((wire.toolName === 'check_job' || wire.toolName === 'cancel_job') && !taskReferenceSchema.safeParse(wire.args).success) {
-      rejectPreparation('task_reference_required')
+    if (wire.toolName === 'check_job' || wire.toolName === 'cancel_job') {
+      const { domain, jobId } = (wire.args ?? {}) as { domain?: unknown; jobId?: unknown }
+      if (!taskReferenceSchema.safeParse({ domain, jobId }).success) rejectPreparation('task_reference_required')
     }
     const translated = verbToTransportCall(wire, models, defaults)
     if (!translated) rejectPreparation('capability_unsupported')
@@ -255,6 +259,10 @@ export function createLaneExtendedDesktopPorts(input: LaneExtendedDesktopPortsIn
       pending.set(call.toolCallId, { call, prepared, models, defaults, generationContext: captureGenerationContext(input.context?.(), models) })
     },
     async approved(call, record, host) {
+      if (host && call.toolName === 'check_job' && (call.args as { untilDone?: unknown } | null)?.untilDone === true) {
+        waited.set(call.toolCallId, await waitForJob({ look: () => executeRead(call, host.signal), userWrote: host.userWrote, signal: host.signal }))
+        return
+      }
       const entry = pending.get(call.toolCallId)
       if (!entry) return
       if (entry.approved || disposed || entry.call.toolName !== call.toolName) rejectPreparation('capability_authority_invalid')
@@ -275,7 +283,7 @@ export function createLaneExtendedDesktopPorts(input: LaneExtendedDesktopPortsIn
       // 时间轴写入的轮次编号不进审批日志。
       entry.approved = entry.prepared.kind === 'timeline' && host?.turnId ? { ...approval, turnId: host.turnId } : approval
     },
-    settled(call) { pending.delete(call.toolCallId) },
+    settled(call) { pending.delete(call.toolCallId); waited.delete(call.toolCallId) },
     nothingToRevoke(toolCallId) {
       const entry = pending.get(toolCallId)
       // 只有停「生成」问得出这一句；导出和别的任务照旧弹卡。
@@ -380,7 +388,7 @@ export function createLaneExtendedDesktopPorts(input: LaneExtendedDesktopPortsIn
     // 不再是这里按 `internalGroup` 手写的分支树。`origin/main` 那棵树里的 `production` 一支随
     // 37 个内部名一起退役（v2 的声明里没有 `production` 组）；生成面不在时的那句相由
     // `generationSurfaceUnavailable()` 说（#785 的 owner），在 `executeRead` 里。
-    if (contract.effect === 'read') return executeRead(normalizedCall, signal)
+    if (contract.effect === 'read') return waited.get(call.toolCallId) ?? executeRead(normalizedCall, signal)
     const entry = pending.get(call.toolCallId)
     if (!entry?.approved || entry.call.toolName !== normalizedCall.toolName
       || JSON.stringify(entry.call.args) !== JSON.stringify(normalizedCall.args)) return failure('capability_authority_invalid')
@@ -428,6 +436,6 @@ export function createLaneExtendedDesktopPorts(input: LaneExtendedDesktopPortsIn
   }
 
   return { tools: createExtendedLaneTools({ execute, isGenerationHeld: () => Boolean(input.context?.()?.generationHeld) }), toolLifecycle, groups: LANE_DEFERRED_TOOL_GROUPS,
-    dispose() { disposed = true; pending.clear() },
+    dispose() { disposed = true; pending.clear(); waited.clear() },
   }
 }

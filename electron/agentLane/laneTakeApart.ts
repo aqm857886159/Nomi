@@ -74,7 +74,7 @@ function outcomeOf(state: TakeApartVideoState) {
   switch (state.stage) {
     case 'ready':
       return { ok: true as const, details: state,
-        text: `The film is taken apart: ${state.shots} shots in ${table}.${state.unreadShots ? ` ${state.unreadShots} of them could not be read; their rows say why.` : ''} Read the table with look_at_canvas before you write anything from it.` }
+        text: `The film is taken apart: ${state.shots} shots in ${table}.${state.unreadShots ? ` ${state.unreadShots} of them could not be read; their rows say why.` : ''} Read the table with look_at_canvas before you write anything from it. The film is only for study: never put it or its frames in a shot's references.` }
     case 'preparing':
     case 'reading':
       return { ok: true as const, details: state,

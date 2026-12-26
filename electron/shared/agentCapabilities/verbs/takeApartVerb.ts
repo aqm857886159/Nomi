@@ -1,16 +1,16 @@
 import { TAKE_APART_VIDEO_CAPABILITY, takeApartVideoInputSchema } from "../takeApartVideo";
 import type { VerbDeclaration } from "../verbDeclaration";
 
-/** 常驻（没有 `internalGroup`）：他把片子拖进来说「照这个拍」时，这是第一步，不能先等模型去翻工具组。 */
+/** 和看素材、看对白同组。分组只是目录，每条说明一直都在模型面前，他一说「照这个拍」就能直接用。 */
 export function takeApartVerbs(): VerbDeclaration[] {
   return [{
     name: TAKE_APART_VIDEO_CAPABILITY.aliases.pi, contractId: TAKE_APART_VIDEO_CAPABILITY.id,
-    profiles: ["internal"], profileReason: "headlessHost", effect: "reversible_local", nextAction: "none",
+    profiles: ["internal"], profileReason: "headlessHost", effect: "reversible_local", nextAction: "none", internalGroup: "media",
     describe: {
-      does: "Take a finished film on the canvas apart into a shot table: every shot's length, picture, spoken words and on-screen text.",
-      useWhen: "The user wants something made like an existing film, or asks for its shots, rhythm or script. Do it yourself; never ask him to press the button.",
-      notWhen: "If the canvas already shows a finished table for this film, read that with look_at_canvas. For one clip's speech use read_transcript.",
-      params: "A short film starts at once. For a long one Nomi shows the user a quote first and this call waits for his answer. While it reports that shots are still being read, call it again with the same nodeId.",
+      does: "Take a finished film on the canvas apart into a shot table: each shot's length, picture, spoken words and on-screen text.",
+      useWhen: "To make something like an existing film, or to study its shots, rhythm or script. Do it yourself.",
+      notWhen: "A finished table is on the canvas: look_at_canvas. One clip's speech: read_transcript.",
+      params: "Long films show the user a quote first. While shots are still being read, call again.",
     },
     schema: takeApartVideoInputSchema,
     examples: [{ when: "Study the film the user dropped in:", arguments: { nodeId: "node-video-1" } }],

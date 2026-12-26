@@ -133,7 +133,7 @@ export interface LaneApprovalOptions {
 }
 
 /**
- * 领域端口在预检期能向宿主借的两样东西。等待的 owner 是审批闸（`laneApprovalGate.hold`）；
+ * 领域端口在预检期能向宿主借的三样东西。等人点头的 owner 是审批闸（`laneApprovalGate.hold`）；
  * 端口只说「替我等这一次」，拿回结局——它自己不 race signal、不管关窗。
  */
 type LaneToolPreflightHost = Readonly<{
@@ -144,6 +144,8 @@ type LaneToolPreflightHost = Readonly<{
   canAskUser: boolean
   /** 开始替一张画在别处的卡等用户。`settle` 把那张卡上的结论递进来（只认第一次）。 */
   waitForUser(): Readonly<{ outcome: Promise<LaneHoldOutcome>; settle(outcome: Exclude<LaneHoldOutcome, { kind: 'cancelled' }>): boolean }>
+  /** 他有没有新打字、还排在队里没轮到。等片子出完的人看见是，就放手，让 Agent 先答他。 */
+  userWrote(): boolean
 }>
 
 type LaneProviderContentMode = 'provider' | 'compaction'

@@ -41,7 +41,7 @@ export function readVerbs(): VerbDeclaration[] {
       does: "Read canvas nodes, shot rows, links, groups and selection.",
       useWhen: "Before editing shots, links or groups, or when resolving shot numbers.",
       notWhen: "Not for script (read_script), timeline (read_timeline) or media (look_at_media).",
-      params: "No arguments. Source of all canvas ids.",
+      params: "Source of all canvas ids.",
     },
     mcpGuidelines: READ_GUIDELINES, schema: NO_ARGUMENTS_SCHEMA,
     examples: [{ when: "Always call it with no arguments:", arguments: {} }], prepareArguments: noArgumentTolerance,
@@ -111,13 +111,13 @@ export function readVerbs(): VerbDeclaration[] {
       kinds: z.array(z.enum(["image", "video", "audio"])).max(3).optional().describe("Kind filter."),
       limit: z.number().int().min(1).max(100).optional().describe("Max results."),
       assetId: assetId.optional(),
-      startFrame: z.number().int().min(0).optional().describe("Start source frame (with assetId)."),
+      startFrame: z.number().int().min(0).optional().describe("Start source frame."),
       endFrame: z.number().int().min(1).optional().describe("Exclusive end source frame."),
       waveform: z.object({
         startSeconds: z.number().min(0).optional().describe("Start (s)."),
         endSeconds: z.number().positive().optional().describe("End (s)."),
         buckets: z.number().int().min(1).max(256).optional().describe("Bucket count."),
-      }).strict().superRefine(rangeRefinement("startSeconds", "endSeconds")).optional().describe("Peak/RMS buckets (with assetId)."),
+      }).strict().superRefine(rangeRefinement("startSeconds", "endSeconds")).optional().describe("Peak/RMS buckets."),
     }).strict().superRefine((value, context) => {
       rangeRefinement("startFrame", "endFrame")(value as Record<string, unknown>, context);
       // 五合一读**按参数形状**派生方法名，所以「同时给两套参数」不是更精确，是有一套会被静默忽略。
@@ -188,9 +188,9 @@ export function readVerbs(): VerbDeclaration[] {
     effectGroups: ["job-status-cancel"],
     describe: {
       does: "Read a generation or export job's stage, progress, result ref and cost.",
-      useWhen: "Checking job status/cost or before cancel_job.",
+      useWhen: "Checking status/cost, before cancel_job, or untilDone to wait when the next step needs the results.",
       notWhen: "Never starts or retries work; not for stopping a job (cancel_job).",
-      params: "Copy domain and jobId from taskRef (generate, export_video, look_at_canvas). Node IDs are not task IDs.",
+      params: "taskRef comes from generate, export_video or look_at_canvas.",
     },
     mcpGuidelines: READ_GUIDELINES,
     // **双域动词**：模型面投在导出域上（`export.read` 的 `inspect_export_job` 分支减掉 `operation`，
@@ -203,8 +203,8 @@ export function readVerbs(): VerbDeclaration[] {
     name: "search_library", profiles: ["internal"], profileReason: "headlessHost", contractId: "skill.read", effect: "read", nextAction: "none", internalGroup: "skills",
     describe: {
       does: "Search Nomi's prompt library and creator skills by keyword (up to 5 matches).",
-      useWhen: "Looking for prompt recipes, camera moves, styles or on-demand creator skills before drafting or reading a full skill file.",
-      notWhen: "Not for project media (look_at_media) or models (list_models); save new skills with save_skill, read full skill files with read.",
+      useWhen: "For prompt recipes, camera moves, styles or creator skills before drafting.",
+      notWhen: "Not for project media (look_at_media) or models (list_models); save with save_skill, read files with read.",
     },
     schema: searchLibraryModelSchema,
     examples: [{ when: "Search video prompt recipes for product turntable:", arguments: { query: "turntable", kind: "video" } }],

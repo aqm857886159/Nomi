@@ -36,7 +36,7 @@
     "additionalProperties": false,
     "properties": {
       "content": {
-        "description": "Exact prose or Markdown. No diffs or summaries.",
+        "description": "Exact prose or Markdown.",
         "pattern": "[\\s\\S]",
         "type": "string"
       },

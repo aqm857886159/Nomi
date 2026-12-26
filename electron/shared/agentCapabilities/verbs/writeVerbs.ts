@@ -32,7 +32,7 @@ const text = z.string().trim().min(1);
 const names = z.array(text);
 const title = text.max(120);
 const prompt = z.string().min(1).max(8_000);
-const planId = text.max(160);
+const planId = text;
 const newPlan = planId.optional().describe("Plan id, or \"new\" (default current plan)");
 const media = z.enum(["image", "video"]);
 const option = z.object({
@@ -62,13 +62,15 @@ const shotFields = {
   anchorIds: names.optional().describe("Cards from add_anchors"),
   firstFramePrompt: prompt.optional().describe("First-frame still prompt"),
   sceneId: text.optional().describe("Shared scene id"),
+  filmRowIds: names.optional().describe("Its rows there, e.g. fact-3"),
 };
 export const addShotsSchema = z.object({
   shots: z.array(z.object(shotFields).strict()).min(1).max(40).describe("In story order"),
-  media: media.describe("image or video"),
+  media: media.describe("Media"),
   durationSec: shotFields.durationSec,
   ...shotModelSettings,
   firstFrameModel: text.optional().describe("Image model for firstFramePrompt"),
+  filmTableId: text.optional().describe("Shot table of the film these learn from"),
   operationId: newPlan,
 }).strict();
 export const addAnchorsSchema = z.object({
@@ -91,7 +93,7 @@ export const updateShotsSchema = z.object({
     firstFramePrompt: prompt.optional().describe("First-frame still prompt"),
     firstFrameModel: text.optional().describe("Image model for first frame"),
     sceneId: text.optional().describe("Scene id"),
-    media: media.optional().describe("image or video"),
+    media: media.optional().describe("Media"),
     ...shotModelSettings,
     card: cardDetails.optional().describe("Card fields only"),
     reset: names.optional().describe("Fields/settings to reset"),
@@ -153,7 +155,7 @@ export function writeVerbs(): VerbDeclaration[] {
     },
     mcpGuidelines: ["Write finished prose. Never send a diff, summary or plan."],
     schema: z.object({
-      content: z.string().min(1).describe("Exact prose or Markdown. No diffs or summaries."),
+      content: z.string().min(1).describe("Exact prose or Markdown."),
       where: z.enum(["cursor", "selection", "end"]).describe("cursor inserts, selection replaces, end appends."),
     }).strict(),
     examples: [{ when: "Append a closing line:", arguments: { content: "The rain had not stopped for three days.", where: "end" } }],
@@ -170,9 +172,9 @@ export function writeVerbs(): VerbDeclaration[] {
     ...writing, name: "add_shots", schema: addShotsSchema, effectGroups: ["canvas-node-creation"],
     describe: {
       does: "Draft new shots (stills or clips) in a plan.",
-      useWhen: "Creating new shots or splitting text into shots.",
+      useWhen: "New shots, or text split into shots.",
       notWhen: "Edit existing shots with update_shots. Create recurring subjects first with add_anchors. Not for links/layout (arrange_canvas), artifacts (make_artifact) or staging (stage_shot). Call generate only when asked.",
-      params: "Ordered shots; top-level settings apply to all. Unsupported values snap or drop (report both).",
+      params: "Top-level settings apply to all. Unsupported values snap or drop (report both).",
     },
     examples: [{ when: "Write two new shots.", arguments: {"media":"video","aspectRatio":"16:9","options":[{"name":"resolution","value":"720p"}],"shots":[{"title":"雨夜街口","prompt":"远景，雨夜街口，镜头缓慢推近一盏路灯","durationSec":5},{"title":"推门","prompt":"近景，手推开店门，暖光涌出","durationSec":4}]} }],
     prepareArguments: modelArgumentTolerance({ arrayFields: ["shots"] }),
@@ -191,7 +193,7 @@ export function writeVerbs(): VerbDeclaration[] {
     ...writing, name: "update_shots", schema: updateShotsSchema,
     describe: {
       does: "Edit existing shots or reference cards.",
-      useWhen: "Changing prompt, title, duration, ratio, model, settings or references.",
+      useWhen: "Changing any field of a shot or card.",
       notWhen: "New shots: add_shots; links/layout: arrange_canvas; text nodes: write_node_text.",
       params: "Patch only supplied fields per item; shotId from look_at_canvas or last reply. reset restores defaults; prompts/lists replace; options merge by name.",
     },
@@ -219,18 +221,18 @@ export function writeVerbs(): VerbDeclaration[] {
     name: "arrange_canvas", profiles: ["internal"], profileReason: "mcpHandwrittenTransport", contractId: "canvas.write", effect: "reversible_local", nextAction: "none",
     effectGroups: ["canvas-node-creation"],
     describe: {
-      does: "Link existing nodes as references or tidy canvas layout.",
-      useWhen: "Connecting nodes or tidying layout.",
+      does: "Link existing nodes as references, or tidy the layout.",
+      useWhen: "Linking or tidying.",
       notWhen: "Cannot create generating nodes (add_shots, add_anchors), artifacts (make_artifact) or 3D staging (stage_shot).",
       params: "Give either links[] (ids from look_at_canvas) or tidy: true.",
     },
     mcpGuidelines: [...READ_GUIDELINES, ...CANVAS_WRITE_GUIDELINES],
     schema: z.object({
       links: z.array(z.object({
-        fromId: z.string().trim().min(1).describe("Source node id."),
-        toId: z.string().trim().min(1).describe("Target node id."),
+        fromId: z.string().trim().min(1).describe("Source node."),
+        toId: z.string().trim().min(1).describe("Target node."),
         role: plannedEdgeSchema.shape.mode,
-      }).strict()).max(48).optional().describe("Reference links between existing nodes."),
+      }).strict()).max(48).optional().describe("Reference links."),
       tidy: z.boolean().optional().describe("Re-lay out the canvas."),
       categoryId: z.string().trim().min(1).optional().describe("With tidy: only this canvas category."),
     }).strict().superRefine((value, context) => {
@@ -261,9 +263,9 @@ export function writeVerbs(): VerbDeclaration[] {
     },
     mcpGuidelines: CANVAS_WRITE_GUIDELINES,
     schema: z.object({
-      fileType: z.enum(["svg", "html", "markdown", "table", "text"]).describe("Which kind of file the content is."),
+      fileType: z.enum(["svg", "html", "markdown", "table", "text"]).describe("File kind."),
       title: z.string().trim().min(1).max(120).describe("Node title in the user's language."),
-      content: z.string().min(1).describe("The whole artifact content."),
+      content: z.string().min(1).describe("Whole content."),
     }).strict(),
     examples: [{ when: "A shot comparison table:", arguments: { fileType: "table", title: "Shot comparison", content: "| Shot | Content |\n|---|---|\n| 1 | Opening |" } }],
     prepareArguments: rejectGeneratingNodes("make_artifact", modelArgumentTolerance({ fieldAliases: { content: ["text", "body"] } })),
@@ -297,7 +299,7 @@ export function writeVerbs(): VerbDeclaration[] {
     describe: {
       does: "Build or change a 3D-BOX director plan for blocking and camera reference video.",
       useWhen: "Describing 3D scene blocking/cameras or patching an existing preview.",
-      notWhen: "Not final output (generate), prompt edits (update_shots), shots/cards (add_shots, add_anchors), links (arrange_canvas) or artifacts (make_artifact).",
+      notWhen: "Not for final output (generate), prompts (update_shots), add_shots, add_anchors, arrange_canvas or make_artifact.",
       params: `Create: plan (+ target.shotId). Edit: target.directorNodeId, baseRevision and edits. ${DIRECTOR_PLAN_MODEL_GUIDELINES}`,
     },
     schema: directorStageShotModelSchema,
@@ -384,7 +386,6 @@ export function writeVerbs(): VerbDeclaration[] {
       does: "Cancel a running generation or export job.",
       useWhen: "Only when the user asks.",
       notWhen: "Not for drafts (delete_from_canvas). Inspect first with check_job; spent credit is not refunded.",
-      params: "Copy domain and jobId from taskRef (never guess from node IDs).",
     },
     // **投影原型（2026-09-18，只有这一个动词）**：模型面不再手写，而是从它声明的那份宿主契约 schema
     // 派生——`.omit()` 掉宿主自补的分支判别值，只覆写描述。宿主字段改名时这里是 tsc 红。

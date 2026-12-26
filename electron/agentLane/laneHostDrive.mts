@@ -95,6 +95,7 @@ export function createLaneHostDrive(deps: {
   const toolHooks = createLaneToolHooks({
     session, options, tools, registeredToolNames, gate, turn, toolInput, toolAccessDenial: deps.toolAccessDenial, trace,
     getLiveOperation: () => liveOperation, consumedContext: composer.consumedContext,
+    hasQueuedMessages: () => pi?.agent.hasQueuedMessages() ?? false,
     appendCustomDuringOrAfterRun: deps.appendCustomDuringOrAfterRun, publish,
   });
   const summaryStreamFn = createLaneStreamFn(models, options, { rewritePayload: false });

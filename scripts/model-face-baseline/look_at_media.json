@@ -79,13 +79,13 @@
         "type": "string"
       },
       "startFrame": {
-        "description": "Start source frame (with assetId).",
+        "description": "Start source frame.",
         "minimum": 0,
         "type": "integer"
       },
       "waveform": {
         "additionalProperties": false,
-        "description": "Peak/RMS buckets (with assetId).",
+        "description": "Peak/RMS buckets.",
         "properties": {
           "buckets": {
             "description": "Bucket count.",

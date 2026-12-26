@@ -2,7 +2,7 @@
   "aliasBoundInput": null,
   "alsoCovers": null,
   "contractId": "video.take-apart",
-  "description": "Take a finished film on the canvas apart into a shot table: every shot's length, picture, spoken words and on-screen text. The user wants something made like an existing film, or asks for its shots, rhythm or script. Do it yourself; never ask him to press the button. If the canvas already shows a finished table for this film, read that with look_at_canvas. For one clip's speech use read_transcript. A short film starts at once. For a long one Nomi shows the user a quote first and this call waits for his answer. While it reports that shots are still being read, call it again with the same nodeId.",
+  "description": "Take a finished film on the canvas apart into a shot table: each shot's length, picture, spoken words and on-screen text. To make something like an existing film, or to study its shots, rhythm or script. Do it yourself. A finished table is on the canvas: look_at_canvas. One clip's speech: read_transcript. Long films show the user a quote first. While shots are still being read, call again.",
   "effect": "reversible_local",
   "effectGroups": null,
   "examples": [
@@ -16,7 +16,8 @@
   "execution": {
     "timeoutMs": 60000
   },
-  "internalGroup": null,
+  "internalGroup": "media",
+  "mcpGuidelines": null,
   "mcpTransportFields": null,
   "name": "take_apart_video",
   "nextAction": "none",
@@ -24,13 +25,11 @@
   "profiles": [
     "internal"
   ],
-  "promptGuidelines": null,
-  "promptSnippet": "Take a finished film on the canvas apart into a shot table: every shot's length, picture, spoken words and on-screen text.",
   "publishedJsonSchema": {
     "additionalProperties": false,
     "properties": {
       "nodeId": {
-        "description": "The film's node id on the canvas, as look_at_canvas gives it.\nmaxLength=200.",
+        "description": "Film node id (look_at_canvas).\nmaxLength=200.",
         "pattern": "\\S",
         "type": "string"
       }

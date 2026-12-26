@@ -119,7 +119,7 @@ export function ShotTableGrid({ rows, remade, film, compact, rowHeight, selected
       <thead className="sticky top-0 z-10 bg-nomi-bg text-micro text-nomi-ink-60"><tr>
         <th aria-label={t('common.select')} className="sticky z-20 bg-nomi-bg" style={{ left: 0 }} />
         <th className={cn(headClass, 'sticky z-20 bg-nomi-bg')} style={{ left: stickyLeft.index }}>{t('shotTable.columns.index')}</th>
-        <th className={cn(headClass, 'sticky z-20 bg-nomi-bg')} style={{ left: stickyLeft.thumbnail }}>{t(pairing ? 'shotTable.remade.original' : 'shotTable.columns.thumbnail')}</th>
+        <th data-board="table.keyframe-column" className={cn(headClass, 'sticky z-20 bg-nomi-bg')} style={{ left: stickyLeft.thumbnail }}>{t(pairing ? 'shotTable.remade.original' : 'shotTable.columns.thumbnail')}</th>
         {pairing && <th className={headClass}>{t('shotTable.remade.column')}</th>}
         {!compact && <th className={headClass}>{t('shotTable.columns.duration')}</th>}
         {facts.map(column => <th key={column.columnId} onContextMenu={event => { event.preventDefault(); event.stopPropagation(); onColumnMenu?.(column, { x: event.clientX, y: event.clientY }) }} className={headClass}>{column.kind === 'custom' ? column.labelKey : t(`shotTable.facts.${column.columnId}`)}</th>)}

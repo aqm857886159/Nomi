@@ -421,8 +421,9 @@ describe("ACP S1: non-blocking MCP generation unified onto PendingSpendConfirm",
       },
     };
     expect(unknownSubmissionShotLabels(unknownRun)).toEqual(["shot-1"]);
+    // 一条说不清，不挡着看见别的条做到哪了。
     expect(handleReadOperation(deps({ unknownShotsOf: () => ["shot-1"] }), settledAccepted, lease, baseOp.operationId))
-      .toMatchObject({ unknownShots: ["shot-1"], nextAction: "ask_user_to_check_provider_do_not_generate" });
+      .toMatchObject({ unknownShots: ["shot-1"], nextAction: "ask_user_to_check_provider_do_not_generate", batchProgress: { completedShots: [{ shotId: "shot-1" }] } });
   });
 
   it("reports unsubmittedShots across all presentations without claiming full success", () => {

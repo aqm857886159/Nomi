@@ -4,7 +4,7 @@
     "export.read"
   ],
   "contractId": "generation.run.read",
-  "description": "Read a generation or export job's stage, progress, result ref and cost. Checking job status/cost or before cancel_job. Never starts or retries work; not for stopping a job (cancel_job). Copy domain and jobId from taskRef (generate, export_video, look_at_canvas). Node IDs are not task IDs.",
+  "description": "Read a generation or export job's stage, progress, result ref and cost. Checking status/cost, before cancel_job, or untilDone to wait when the next step needs the results. Never starts or retries work; not for stopping a job (cancel_job). taskRef comes from generate, export_video or look_at_canvas.",
   "effect": "read",
   "effectGroups": [
     "job-status-cancel"
@@ -36,7 +36,7 @@
     "additionalProperties": false,
     "properties": {
       "domain": {
-        "description": "Domain from taskRef (never infer from node ID).",
+        "description": "From taskRef.",
         "enum": [
           "generation",
           "export"
@@ -44,9 +44,13 @@
         "type": "string"
       },
       "jobId": {
-        "description": "Job id from taskRef.\nmaxLength=160.",
+        "description": "From taskRef.\nmaxLength=160.",
         "pattern": "\\S",
         "type": "string"
+      },
+      "untilDone": {
+        "description": "Wait for it to finish.",
+        "type": "boolean"
       }
     },
     "required": [

@@ -97,7 +97,7 @@ describe("动词声明 · 装配期不变量", () => {
     const description = renderVerbDescription(generate);
     expect(description).toContain(verbConsequence(generate));
     // 2026-09-22 裁决 A：这次调用**等**用户答完那张卡再返回，结果里写着他做了什么。
-    expect(description).toContain("this call waits for him");
+    expect(description).toContain("this call waits;");
     expect(description).toContain("Say generation started only when the result says so");
     expect(description).not.toMatch(/nothing is generated and nothing is spent until the user approves/);
   });
@@ -117,9 +117,8 @@ describe("动词声明 · 装配期不变量", () => {
     expect(description("delete_from_canvas")).not.toMatch(/undone/i);
     expect(description("write_script")).not.toMatch(/cannot be undone/i);
     // 先不先问是用户的设置，工具说明不替它预告哪一档；此刻是哪一档由系统提示照实说。
-    expect(description("generate")).toContain("If the user's current setting shows him a priced confirmation card first");
+    expect(description("generate")).toContain("If his setting shows a priced card first");
     expect(description("generate")).not.toMatch(/always requires confirmation|auto-approves/i);
-    expect(description("generate")).toContain("confirmation card");
   });
 
   it("profile 差异只能来自声明：缺 profileReason 抛；付费边界一个名字都不进内部面", () => {

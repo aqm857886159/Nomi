@@ -23,7 +23,7 @@ type Plan = z.infer<typeof generationPlanInputSchema>;
 type PlanShot = NonNullable<Extract<Plan, { operation: "create" }>["shots"]>[number];
 type Update = z.infer<typeof updateShotsSchema>["items"][number];
 type LaneModelRow = ModelHandleRow & Readonly<{ kind?: string }>;
-type Input = Omit<Update, "shotId"> & { kind?: StoryboardAuthorFields["kind"] };
+type Input = Omit<Update, "shotId"> & { kind?: StoryboardAuthorFields["kind"]; filmTableId?: string; filmRowIds?: string[] };
 const LIST_MODELS_NEXT = "Copy a full name exactly as list_models or the model index prints it.";
 
 function modelNameRejected(tool: ShotWrite, issues: readonly ToolInputIssue[], unknown: Readonly<{ path: string; written: string; nearest?: string }> | undefined): LaneDomainFailure {
@@ -74,7 +74,7 @@ export function projectShotWrite(tool: ShotWrite, args: unknown, rows: readonly 
   };
   const project = (item: Input, index: number): ShotRevision["items"][number]["patch"] => {
     const { title, prompt, media, references, anchorIds, model, modeId, variantId, options, reset, aspectRatio, durationSec,
-      firstFramePrompt, firstFrameModel, sceneId, kind, card, ...unhandled } = item;
+      firstFramePrompt, firstFrameModel, sceneId, kind, card, filmTableId, filmRowIds, ...unhandled } = item;
     void (unhandled satisfies Record<string, never>);
     const path = tool === "update_shots" ? `items[${index}].` : "";
     const refs = Boolean(references?.length);
@@ -101,8 +101,12 @@ export function projectShotWrite(tool: ShotWrite, args: unknown, rows: readonly 
       }
       parameters[ASPECT_RATIO_SEMANTIC_KEY] = aspectRatio;
     }
+    if (filmRowIds?.length && !filmTableId) {
+      issues.push({ path: at + "filmRowIds", kind: "not_allowed", note: "Row ids need the table they belong to. Next: add filmTableId, the shot table's node id from look_at_canvas." });
+    }
     const storyboard: StoryboardAuthorFields = {
       ...card, ...(kind && { kind }), ...(anchorIds && { anchorIds }), ...(sceneId && { sceneId }),
+      ...(filmTableId && filmRowIds?.length && { learnedFrom: { tableNodeId: filmTableId, rowIds: filmRowIds } }),
       ...(firstFramePrompt || still ? { keyframe: {
         ...(firstFramePrompt && { enabled: true, prompt: firstFramePrompt }),
         ...(still && planModelChoiceOf({ modelKey: still.modelId, modelVendor: still.providerId, modeId: still.modeId, variantId: still.variantId })),

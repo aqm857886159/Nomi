@@ -131,7 +131,7 @@
         "type": "string"
       },
       "operationId": {
-        "description": "Plan id, or \"new\" (default current plan)\nmaxLength=160.",
+        "description": "Plan id, or \"new\" (default current plan)",
         "pattern": "\\S",
         "type": "string"
       },

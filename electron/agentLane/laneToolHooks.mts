@@ -45,12 +45,13 @@ export function createLaneToolHooks(deps: {
   trace: ReturnType<typeof attachLaneTrace>;
   getLiveOperation: () => LiveLaneOperation | null;
   consumedContext: () => LaneComposerContext | undefined;
+  hasQueuedMessages: () => boolean;
   appendCustomDuringOrAfterRun: (customType: string, data?: JsonValue) => Promise<void>;
   publish: () => void;
 }) {
   const {
     session, options, tools, registeredToolNames, gate, turn, toolInput, toolAccessDenial, trace,
-    getLiveOperation, consumedContext, appendCustomDuringOrAfterRun, publish,
+    getLiveOperation, consumedContext, hasQueuedMessages, appendCustomDuringOrAfterRun, publish,
   } = deps;
   const directlyApplied = new Set<string>();
   const refuseTool = (name: string, reason: string): ToolRefusal => ({ block: true, reason: toolInput.refuse(name, reason) });
@@ -139,6 +140,7 @@ export function createLaneToolHooks(deps: {
             settle: (outcome) => gate.settleHold(toolCallId, outcome),
           };
         },
+        userWrote: hasQueuedMessages,
       },
     );
     if (!signal?.aborted && op) {

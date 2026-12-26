@@ -42,7 +42,7 @@ const readTranscriptFields = {
     .int()
     .min(0)
     .optional()
-    .describe("Start frame (inclusive, >= 0) at project fps."),
+    .describe("Start frame (inclusive) at project fps."),
   toFrame: z
     .number()
     .int()
@@ -55,7 +55,7 @@ const readTranscriptFields = {
     .min(1)
     .max(500)
     .optional()
-    .describe("Max segments per page (default 200, max 500)."),
+    .describe("Max segments per page (default 200)."),
 };
 
 function validateTranscriptRange(

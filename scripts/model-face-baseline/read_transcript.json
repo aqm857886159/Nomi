@@ -32,12 +32,12 @@
     "additionalProperties": false,
     "properties": {
       "fromFrame": {
-        "description": "Start frame (inclusive, >= 0) at project fps.",
+        "description": "Start frame (inclusive) at project fps.",
         "minimum": 0,
         "type": "integer"
       },
       "maxSegments": {
-        "description": "Max segments per page (default 200, max 500).",
+        "description": "Max segments per page (default 200).",
         "maximum": 500,
         "minimum": 1,
         "type": "integer"

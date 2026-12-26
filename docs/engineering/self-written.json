@@ -535,6 +535,10 @@
       "reason": "能力契约与动词：画布 / 文稿 / 时间轴 / 生成的领域读写、审批语义"
     },
     {
+      "path": "electron/shared/agentCapabilities/takeApartVideo.ts",
+      "reason": "能力契约与动词：画布 / 文稿 / 时间轴 / 生成的领域读写、审批语义"
+    },
+    {
       "path": "electron/shared/agentCapabilities/taskReference.ts",
       "reason": "能力契约与动词：画布 / 文稿 / 时间轴 / 生成的领域读写、审批语义"
     },
@@ -576,6 +580,10 @@
     },
     {
       "path": "electron/shared/agentCapabilities/verbs/readVerbs.ts",
+      "reason": "能力契约与动词：画布 / 文稿 / 时间轴 / 生成的领域读写、审批语义"
+    },
+    {
+      "path": "electron/shared/agentCapabilities/verbs/takeApartVerb.ts",
       "reason": "能力契约与动词：画布 / 文稿 / 时间轴 / 生成的领域读写、审批语义"
     },
     {
@@ -992,6 +1000,10 @@
     },
     {
       "path": "electron/shared/canvas/externalCanvasWrite.ts",
+      "reason": "画布节点状态、镜头顺序与时间的领域规则"
+    },
+    {
+      "path": "electron/shared/canvas/filmRhythm.ts",
       "reason": "画布节点状态、镜头顺序与时间的领域规则"
     },
     {
@@ -1933,6 +1945,10 @@
     {
       "path": "electron/assets/windowProjectCapture.ts",
       "reason": "项目素材库：导入、本地化、解码判定、素材声明与引用"
+    },
+    {
+      "path": "electron/agentLane/laneTakeApart.ts",
+      "reason": "拆参考片：助手起拆、等报价点头、陪着读到第几镜、停了读过的留着"
     },
     {
       "path": "electron/video/deconstruct*",
@@ -3834,6 +3850,10 @@
       "reason": "画布节点：各类生成节点的界面与状态呈现"
     },
     {
+      "path": "src/workbench/generationCanvas/nodes/shotTable/RemadeShotCell.tsx",
+      "reason": "画布节点：各类生成节点的界面与状态呈现"
+    },
+    {
       "path": "src/workbench/generationCanvas/nodes/shotTable/Shot*",
       "reason": "画布节点：各类生成节点的界面与状态呈现"
     },
@@ -3847,6 +3867,10 @@
     },
     {
       "path": "src/workbench/generationCanvas/nodes/shotTable/factBridge.ts",
+      "reason": "画布节点：各类生成节点的界面与状态呈现"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/shotTable/remadeShots.ts",
       "reason": "画布节点：各类生成节点的界面与状态呈现"
     },
     {
@@ -4811,6 +4835,10 @@
     },
     {
       "path": "src/workbench/capability/uncertainPriorTrialSpendCard.ts",
+      "reason": "能力落地到画布 / 分镜的渲染层写入点"
+    },
+    {
+      "path": "src/workbench/capability/takeApartVideoOp.ts",
       "reason": "能力落地到画布 / 分镜的渲染层写入点"
     },
     {
@@ -9188,11 +9216,12 @@
     },
     {
       "id": "video-transcript-asset-cache",
-      "capability": "按源文件身份（contentHash 或 file:size:mtimeNs:path）落盘持久化视频语音转写片段，并在不同项目 fps 下直接重投影帧区间而不重跑付费 ASR",
+      "capability": "按源文件身份（contentHash 或 file:size:mtimeNs:path）落盘保存一条片子已经付过钱读出来的东西：语音转写片段（在不同项目 fps 下直接重投影帧区间）和拆解时每一镜的读图结果，重开不重跑付费读取",
       "status": "justified",
       "plan": "docs/plan/2026-12-13-e-edit-slice2b-transcript.md",
       "paths": [
-        "electron/video/transcriptCache.ts"
+        "electron/video/transcriptCache.ts",
+        "electron/video/shotReadingCache.ts"
       ],
       "alternativesChecked": [
         {
@@ -9235,6 +9264,30 @@
       ],
       "whyNotIntegrated": "领域约束：Nomi 同时维护对话文本模型偏好与图片/视频默认生成模型目录；通用设置库不认识 assistantModelPref 下架或停用后的自动续任规则与单发入口静音切换，必须由 1 份薄适配收口全部 4 处单发调用。",
       "revisitWhen": "主进程将文本模型偏好对账与自动续任下沉为统一目录读口时，删除渲染层该解析器。"
+    },
+    {
+      "id": "lane-wait-for-paid-job",
+      "capability": "助手在同一轮里等已经发出去的出图 / 出片 / 导出做完，再接着做下一步；他打了字就放手，按停只是不等，已付的照出",
+      "status": "justified",
+      "paths": [
+        "electron/agentLane/laneWaitForJob.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "pi 的 sendMessage + triggerTurn（活做完时另起一轮叫醒助手）",
+          "source": "node_modules/@earendil-works/pi-coding-agent/docs/extensions.md:1648"
+        },
+        {
+          "name": "p-wait-for（按间隔问一次直到成立，带总时限）",
+          "source": "https://github.com/sindresorhus/p-wait-for"
+        },
+        {
+          "name": "画布那边的查结果等待 catalogTaskPolling（管的是一个供应商任务的收尾，在渲染层）",
+          "source": "src/workbench/generationCanvas/runner/catalogTaskPolling.ts"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：等的是已经付过钱的活，放手的三种结局各有花钱上的意思——他插话 = 先答他、活照跑；按停 = 不等了、不取消；有一条没出来 = 别的照剪、不自己重拍。计时只用 Node 自带的 timers/promises，看进度只读任务账本那一份，没有第二套轮询供应商的代码。pi 的 triggerTurn 是一轮结束以后另起一轮，他会看到助手先说「做完了」又自己冒出来，而且这一轮记着的剧本和点头要重新交代；通用等待库只有「成立 / 超时」两种结局。",
+      "revisitWhen": "pi 提供「工具在后台跑、做完再把结果递回同一轮」的原语时"
     },
     {
       "id": "catalog-task-result-wait",

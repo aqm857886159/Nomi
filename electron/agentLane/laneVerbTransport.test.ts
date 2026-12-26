@@ -12,7 +12,7 @@ import { isPiGenerationToolName } from "../capabilityCore/generationTransportAda
 import { resolveCapabilityAlias } from "../shared/agentCapabilities/registry";
 import { modelFacingToolSpecs } from "../shared/agentCapabilities/modelFacingToolRegistry";
 import { objectFieldKeys } from "../shared/agentCapabilities/verbs/verbProjections";
-import { LANE_DEFERRED_TOOL_CATALOG } from "./laneToolCatalog";
+import { LANE_EXTENDED_TOOL_CATALOG } from "./laneExtendedTools";
 import { exportJobTransportCall, verbToTransportCall, type VerbTransportCall } from "./laneVerbTransport";
 
 /** 每个 lane 的「适配器认不认这个方法名」判据——与各适配器的路由谓词同源。 */
@@ -68,9 +68,7 @@ const MODELS = [
 const translate = (call: Parameters<typeof verbToTransportCall>[0]) => verbToTransportCall(call, MODELS);
 
 function transportedVerbs(): string[] {
-  const deferred = LANE_DEFERRED_TOOL_CATALOG
-    .filter((spec) => spec.contractId !== "timeline.read")
-    .map((spec) => spec.name);
+  const deferred = LANE_EXTENDED_TOOL_CATALOG.map((spec) => spec.name);
   const checkJob = modelFacingToolSpecs("internal").find((spec) => spec.name === "check_job");
   return checkJob && !deferred.includes(checkJob.name) ? [...deferred, checkJob.name] : deferred;
 }

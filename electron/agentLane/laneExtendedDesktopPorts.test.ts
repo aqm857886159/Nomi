@@ -220,6 +220,30 @@ describe('deferred desktop domain authority', () => {
     expect(f.input.phase4.prepareWrite).toHaveBeenCalledTimes(domain === 'export' ? 1 : 0)
     expect(f.input.phase4.executeWrite).toHaveBeenCalledTimes(domain === 'export' ? 1 : 0)
   })
+  it('check_job 要等：等在准备那一段，执行只交出等到的那次读；没说要等的照旧读一次就回', async () => {
+    const f = setup()
+    const at = (...running: string[]) => ({ inFlightShots: running.map(shotId => ({ shotId })), completedShots: [], attentionShots: [] })
+    const seen = [at('a'), at()]
+    const read = vi.fn(async (_call: RuntimeToolCall) => ({ ok: true as const, result: { batchProgress: seen.shift() ?? at() } }))
+    vi.mocked(f.input.generation).mockReturnValue({ tryExecute: read, withdrawPresentation: vi.fn(async () => undefined), readPresentationOutcome: vi.fn(async () => undefined), dispose: vi.fn() })
+    const host = { signal, canAskUser: true, userWrote: () => false, waitForUser: vi.fn() }
+    const waiting = call('check_job', { domain: 'generation', jobId: 'plan-1', untilDone: true })
+    await f.assembly.toolLifecycle.prepare(waiting, signal)
+    await f.assembly.toolLifecycle.approved(waiting, f.record, host as never)
+    expect(read).toHaveBeenCalledTimes(2)
+    expect(await f.execute(waiting)).toMatchObject({ ok: true, details: { batchProgress: { inFlightShots: [] } } })
+    expect(read).toHaveBeenCalledTimes(2)
+    expect(read.mock.calls.every(([sent]) => JSON.stringify(sent.args) === JSON.stringify({ operation: 'read', operationId: 'plan-1' }))).toBe(true)
+    // 等的是任务，不是他：不借「等人点卡」那一处，他打的字才不会被当成对卡片的答复。
+    expect(host.waitForUser).not.toHaveBeenCalled()
+    f.assembly.toolLifecycle.settled(waiting)
+
+    seen.push(at('a'))
+    const glance = call('check_job', { domain: 'generation', jobId: 'plan-1' })
+    await f.assembly.toolLifecycle.approved(glance, f.record, host as never)
+    expect(await f.execute(glance)).toMatchObject({ ok: true, details: { batchProgress: { inFlightShots: [{ shotId: 'a' }] } } })
+    expect(read).toHaveBeenCalledTimes(3)
+  })
   it('C17: explicit export permission failure never prepares or cancels generation', async () => {
     const f = setup()
     const generation = { tryExecute: vi.fn(), withdrawPresentation: vi.fn(async () => undefined), readPresentationOutcome: vi.fn(async () => undefined), dispose: vi.fn() }
@@ -334,7 +358,7 @@ describe('generate：等用户住在预检期，结局以成功形状交给 exec
     vi.mocked(f.input.generation).mockReturnValue(generation as never)
     const gate = createLaneApprovalGate({ specs: [], hasUserInterface: true, spendPolicy: () => ({ mode: 'request' }) })
     const controller = new AbortController()
-    const host = { signal: controller.signal, canAskUser: true,
+    const host = { signal: controller.signal, canAskUser: true, userWrote: () => false,
       waitForUser: () => ({ outcome: gate.hold({ toolCallId: generateCall.toolCallId, toolName: 'generate' }, controller.signal),
         settle: (outcome: Parameters<typeof gate.settleHold>[1]) => gate.settleHold(generateCall.toolCallId, outcome) }) }
     return { gate, controller, host }
@@ -535,7 +559,7 @@ describe('generate：等用户住在预检期，结局以成功形状交给 exec
 // ── 3D-BOX 花钱闸：出卡之前问预演；挡着就不出卡、不花钱，原因交给模型 ──
 describe('generate × 3D-BOX 预演闸', () => {
   const generateCall: RuntimeToolCall = { toolName: 'generate', args: { operationId: 'op-1', shotIds: ['shot-1'] }, toolCallId: 'call-generate' }
-  const host = { signal, canAskUser: true, waitForUser: () => { throw new Error('must not wait: no card is shown') } }
+  const host = { signal, canAskUser: true, userWrote: () => false, waitForUser: () => { throw new Error('must not wait: no card is shown') } }
 
   async function run(directorPreviewBlocks: LaneExtendedDesktopPortsInput['directorPreviewBlocks'], presented: Record<string, unknown> = { nextAction: 'await_user' }, candidateReferences: Record<string, string[]> = { 'shot-1': [] }, durationSeconds: Record<string, number> = {}) {
     const f = setup()

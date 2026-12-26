@@ -9,7 +9,7 @@ import type { CapabilityContract } from "./capabilityContract";
  * 超过 `DECONSTRUCT_ASK_ABOVE_CALLS` 次调用先弹报价卡、等他点头；这里不另判一次。
  */
 export const takeApartVideoInputSchema = z.object({
-  nodeId: z.string().trim().min(1).max(200).describe("The film's node id on the canvas, as look_at_canvas gives it."),
+  nodeId: z.string().trim().min(1).max(200).describe("Film node id (look_at_canvas)."),
 }).strict();
 
 /** 拆到哪一步。`preparing` = 找切点 / 等他看报价；`reading` = 一镜一镜读画面和对白。 */

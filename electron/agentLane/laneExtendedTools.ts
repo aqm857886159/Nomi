@@ -1,14 +1,16 @@
 import { isCurrentShotWrite } from '../shared/agentCapabilities/isShotWrite'
 import { describeDraftCanvasLanding, draftCanvasLandingOf, summarizeDraftedShotsForModel } from '../shared/agentLane/draftCanvasLanding'
-import { describeGenerateOutcome } from '../shared/agentLane/generateOutcomeReceipt'
+import { AFTER_GENERATION_STARTED, describeGenerateOutcome } from '../shared/agentLane/generateOutcomeReceipt'
 import type { RuntimeToolCall, RuntimeToolDecision } from '../shared/agentCapabilities/transportContracts'
 import type { LaneApprovalDecision } from '../shared/agentLane/laneContracts'
 import type { LaneToolNextAction } from '../shared/agentLane/laneToolContract'
 import { laneFailureFromDecision, toolMaySubmitGeneration } from '../shared/agentLane/laneFailureFromDecision'
 import { creatorSentenceOf } from '../shared/agentLane/laneToolFailureEnvelope'
 import { generateUserDecisionOf } from '../shared/agentLane/generateUserDecision'
+import type { HandedOverBatchProgress } from '../shared/productionGenerationPresentation'
 import { LANE_DEFERRED_TOOL_CATALOG } from './laneToolCatalog'
 import { bindLaneTool, LaneDomainFailure, type LaneToolDescriptor } from './laneRuntimePort'
+import { TAKE_APART_VIDEO_CAPABILITY } from '../shared/agentCapabilities/takeApartVideo'
 import { parseChangeId } from '../shared/agentCapabilities/changeId'
 import { isTimelineTool } from '../shared/timeline/timelineTools'
 import { TURN_GENERATION_HOLD_MESSAGE, TURN_GENERATION_HOLD_NEXT } from './turnGenerationHold'
@@ -60,7 +62,7 @@ function operationIdOf(result: unknown): string | undefined {
 function startedGenerationAction(result: unknown): LaneToolNextAction {
   const jobId = operationIdOf(result)
   return { kind: 'job_running', ...(jobId ? { jobId, operationId: jobId } : {}),
-    userSees: 'The user is in full-auto approval mode, so Nomi approved the spend on the authorisation they gave when switching in: generation has started and their provider credit is being spent. No card is waiting for them. Live generation status and results appear automatically in the chat and on the canvas; do not tell the user it is still running or point them elsewhere to check progress.' }
+    userSees: `The user is in full-auto approval mode, so Nomi approved the spend on the authorisation they gave when switching in: generation has started and their provider credit is being spent. No card is waiting for them. ${AFTER_GENERATION_STARTED}` }
 }
 
 /**
@@ -159,11 +161,25 @@ function nextActionFor(
           ? 'The job was cancelled after the user confirmed; credit already spent is not refunded.'
           : 'The job was cancelled; credit already spent is not refunded.' }
     }
+    case 'check_job':
+      return checkedJobAction(result)
     case 'save_skill':
       return { kind: 'none', userSees: 'The skill is in the user\'s library and can be deleted there.' }
     default:
       return undefined
   }
+}
+
+/** 等出完那一次读回来之后怎么接：他插了话先答他；有没出来的，剪好的、点名问剩下的，不自己重拍。 */
+function checkedJobAction(result: unknown): LaneToolNextAction | undefined {
+  const read = (result ?? {}) as { waitEnded?: string; batchProgress?: HandedOverBatchProgress }
+  if (read.waitEnded === 'user_wrote') return { kind: 'none',
+    userSees: 'The user wrote a message, so the wait ended early. Nothing was stopped: everything already sent keeps running and will land on its own. Answer him first, then call check_job with untilDone again if he still wants the rest of the work done.' }
+  const progress = read.batchProgress
+  if (!progress?.attentionShots.length || progress.inFlightShots.length) return undefined
+  const named = (shots: HandedOverBatchProgress['completedShots']) => shots.map((shot) => shot.title ?? shot.shotId).join(', ')
+  return { kind: 'none',
+    userSees: `${progress.completedShots.length ? `Ready: ${named(progress.completedShots)}. Carry on with these.` : 'None of them is ready.'} Did not come out: ${named(progress.attentionShots)}. Name these to the user and ask whether to make them again; do not generate them again on your own.` }
 }
 
 /**
@@ -207,7 +223,7 @@ function generateDecisionAction(result: unknown, decision: ReturnType<typeof gen
   }
   if (decision?.outcome === 'approved') {
     return { kind: 'job_running', ...(operationId ? { jobId: operationId, operationId } : {}),
-      userSees: 'The user approved the priced card, so generation has started and their provider credit is being spent. No card is waiting any more. Live generation status and results appear automatically in the chat and on the canvas; do not tell the user it is still running or point them elsewhere to check progress. Do not call generate again for this draft.' }
+      userSees: `The user approved the priced card, so generation has started and their provider credit is being spent. No card is waiting any more. Do not call generate again for this draft. ${AFTER_GENERATION_STARTED}` }
   }
   if (decision?.outcome === 'declined') {
     return { kind: 'none',
@@ -243,11 +259,16 @@ function throwIfExportRefused(toolName: string, result: unknown): void {
   })
 }
 
+/**
+ * 经领域端口执行的那些。Visibility groups do not transfer execution ownership: timeline reads keep their typed port
+ * (`laneTimelineTools.ts`) and taking a film apart keeps its own (`laneTakeApart.ts`);
+ * `list_models` is native-assembled (`laneModelRead.mts`) and never reaches here.
+ */
+export const LANE_EXTENDED_TOOL_CATALOG = Object.freeze(LANE_DEFERRED_TOOL_CATALOG
+  .filter(spec => spec.contractId !== 'timeline.read' && spec.contractId !== TAKE_APART_VIDEO_CAPABILITY.id))
+
 export function createExtendedLaneTools(port: LaneExtendedPort): LaneToolDescriptor[] {
-  // Visibility groups do not transfer execution ownership: timeline reads keep their typed port
-  // (`laneTimelineTools.ts`); `list_models` is native-assembled (`laneModelRead.mts`) and never reaches here.
-  return LANE_DEFERRED_TOOL_CATALOG
-    .filter(spec => spec.contractId !== 'timeline.read')
+  return LANE_EXTENDED_TOOL_CATALOG
     .map(spec => bindLaneTool(spec, async (args, context) => {
       const decision = await port.execute({ toolCallId: context.toolCallId, toolName: spec.name, args }, context.signal)
       // 域端口给了一句比 code 更具体的话（#785：常驻生成面此刻的相——按配置关掉 / 还在起 / 装配抛了）
