@@ -1,3 +1,5 @@
+import { enGenerationCommon, zhGenerationCommon } from './generationCommon'
+
 // Agent 工具失败码 → 用户读到的那句话（C5，2026-09-18）。
 //
 // 为什么要这张表：失败正文由主进程的 `renderLaneToolFailure` 拼成**英文散文**给模型读
@@ -36,6 +38,7 @@ export const zhAgentToolFailure = {
   capability_target_stale: '它针对的那个对象已经变了，这一步没有执行。',
   capability_unsupported: '这件事在当前页面做不了，它会换一种做法。要做的话，到对应的页面再说一次。',
   media_not_found: '素材库里没有它要找的这份素材，它会换个办法找。',
+  document_read_only: zhGenerationCommon.textDocument.unread,
   document_position_unavailable: '找不到文稿里的选区或光标位置。请在创作页选中文字或放好光标，再发送请求。',
   capability_receipt_unresolved: '这一步不确定做成了没有。先看一眼改动在不在，再决定要不要让它重做。',
   capability_invocation_unverified: '这次调用没通过校验，什么都没改。',
@@ -117,6 +120,7 @@ export const enAgentToolFailure = {
   capability_target_stale: 'What it targeted has changed, so the step did not run.',
   capability_unsupported: 'That cannot be done on the current page; it will try another way. To do it, ask again from the page it belongs to.',
   media_not_found: 'The media library does not have what it looked for; it will look another way.',
+  document_read_only: enGenerationCommon.textDocument.unread,
   document_position_unavailable: 'The requested selection or cursor is unavailable. Select the text or place the cursor on the creation page, then send a new request.',
   capability_receipt_unresolved: 'Not sure whether that step went through. Check whether the change is there before asking it to redo it.',
   capability_invocation_unverified: 'That call failed verification. Nothing was changed.',

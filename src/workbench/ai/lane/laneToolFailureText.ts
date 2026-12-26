@@ -51,6 +51,7 @@ export const AGENT_TOOL_FAILURE_TEXT_KEY = {
   capability_target_stale: 'agentToolFailure.capability_target_stale',
   capability_unsupported: 'agentToolFailure.capability_unsupported',
   document_position_unavailable: 'agentToolFailure.document_position_unavailable',
+  document_read_only: 'agentToolFailure.document_read_only',
   media_not_found: 'agentToolFailure.media_not_found',
   capability_receipt_unresolved: 'agentToolFailure.capability_receipt_unresolved',
   capability_invocation_unverified: 'agentToolFailure.capability_invocation_unverified',

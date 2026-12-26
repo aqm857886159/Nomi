@@ -1,0 +1,189 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-26-document-read-only",
+  "problem_type": "项目会话的整篇写绕开编辑器的内容规则",
+  "symptom": "文稿提示更新后再改，助手仍在末尾添字并说能撤销。按撤销没有效果。",
+  "direct_cause": "编辑器认不出正文时不接管，基线端口跳过内容检查直接写入。成功回执触发撤销说明。",
+  "class_root": "只读只约束能否交出编辑器，没有约束拥有正文的项目会话能否写回同一篇稿。",
+  "context": {
+    "kind": "not-context-related",
+    "evidence": "固定相同写入和纯文字，只换待办里的块类型即可区分，无需模型推理。"
+  },
+  "affected_population": [
+    "打开的项目中有本版编辑器无法编辑的文稿，创作者从写作页或其他页请求助手修改，或外部写入转给该窗口。"
+  ],
+  "scope_paths": [
+    "src/workbench/project/documentSessionPort.ts",
+    "src/workbench/common/richTextContent.ts",
+    "src/workbench/common/useNomiRichTextEditor.ts",
+    "electron/shared/surfacePortBinding.ts",
+    "electron/shared/generationFailureCopy.ts",
+    "src/i18n/locales/agentToolFailure.ts",
+    "src/workbench/ai/lane/laneToolFailureText.ts"
+  ],
+  "entry_points": [
+    "write_script 文末续写",
+    "窗口处理 document.write 的整篇追加、替换"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "写作页与画布文字卡的写入范围由产品决定。沿用 2026-12-24 已核的编辑器规则和退出提示，不改变第三方行为。",
+  "invariants": [
+    "已打开项目的只读稿在整篇写失败前后序列化内容和修订一致，不回成功或撤销说明。",
+    "同文可编辑稿及零块空稿可跨页写。读和画布文字卡的续写不受影响。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "src/workbench/project/documentSessionPort.ts",
+    "tests": [
+      "electron/capabilityCore/documentWriteTransportAdapters.selection.test.ts"
+    ]
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2027-01-09",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "src/workbench/creation/WorkbenchEditor.tsx",
+      "symbol": "readFullText"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/NomiStudioApp.tsx",
+      "symbol": "readDocumentThroughSessionPort"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/project/documentSessionPort.ts",
+      "symbol": "readFullText"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/capability/capabilityApplyHandler.ts",
+      "symbol": "applyDocumentWrite"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/creation/WorkbenchEditor.tsx",
+      "symbol": "setWorkbenchDocument"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/NomiStudioApp.tsx",
+      "symbol": "writeDocumentThroughSessionPort"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/onboarding/journeyTourStore.ts",
+      "symbol": "setWorkbenchDocument"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/project/documentSessionPort.ts",
+      "symbol": "setWorkbenchDocument"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/project/documentSessionPort.ts",
+      "symbol": "applyDocumentWrite"
+    }
+  ],
+  "door_reduction": {
+    "before": 9,
+    "after": 9,
+    "why_not": "保留编辑器和基线的读、窗口转交、内外助手的写入及手打和引导演示。整篇基线写本来就在同一个函数，收口的是它与编辑器认定格式的规则。"
+  },
+  "generality_proof": "已核身份与版本的目标在同一同步写口先按编辑器内容规则解析，再允许追加或替换。切篇后重新取正文，不缓存页面状态，不按纯文字或某种块名判断。",
+  "shared_boundaries": [
+    {
+      "path": "src/workbench/project/documentSessionPort.ts",
+      "symbol": "baselineDocumentPort",
+      "responsibility": "整篇写前核目标当前内容，只读失败不触发 store 或成功回执。"
+    },
+    {
+      "path": "src/workbench/common/richTextContent.ts",
+      "symbol": "parseRichText",
+      "responsibility": "按 TipTap 扩展的 schema 检查整棵树，包括已知块不合法的嵌套。"
+    },
+    {
+      "path": "src/workbench/common/useNomiRichTextEditor.ts",
+      "symbol": "useNomiTiptapEditor",
+      "responsibility": "挂载时用 TipTap 内容检查，后续更新与基线解析共用校验。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/workbench/NomiStudioApp.tsx",
+      "entry_point": "writeDocumentThroughSessionPort",
+      "disposition": "enforced",
+      "evidence": "应用内写经会话端口。失败码经传输和面板送达，不走成功分支。"
+    },
+    {
+      "path": "src/workbench/capability/capabilityApplyHandler.ts",
+      "entry_point": "handleCapabilityApply",
+      "disposition": "enforced",
+      "evidence": "打开项目的外部写同样调用 applyDocumentWrite，失败先于 projectSavedForReceipt。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/runner/textGenerationDocument.ts",
+      "entry_point": "landWriting",
+      "disposition": "not-affected",
+      "evidence": "文字卡另有规则，续写照旧接在原块之后。"
+    },
+    {
+      "path": "electron/capabilityCore/documentSurface.ts",
+      "entry_point": "writeDocumentContent",
+      "disposition": "not-affected",
+      "evidence": "未打开项目的磁盘网关不经写作页会话，本次不改变该路径。"
+    }
+  ],
+  "recurrence_of": [
+    "2026-12-24-text-node-keeps-every-format"
+  ],
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "原合同保障未知格式不回写，漏了不给编辑器时仍能执行的基线写。不同稿、前后台和两个调用方都可到达。",
+    "same_class_scan": [
+      "door-map.mjs --write=applyDocumentWrite --write=writeDocumentThroughSessionPort --read=readDocumentThroughSessionPort --write=setWorkbenchDocument --read=readFullText",
+      "对照 WorkbenchEditor、useNomiRichTextEditor、parseRichText、writeDocumentContent 与 landWriting。",
+      "追到 laneDesktopTools 的 resultOf、laneDocumentTools 和 laneHostRecovery，错误须走失败通道。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "src/workbench/project/documentSessionPort.ts",
+    "invariant": "同一份稿在会话整篇写与编辑器按同一内容规则判断。",
+    "failure_mode": "在改动原文和修订之前抛出 document_read_only，指向更新，保留原文可读。",
+    "exception_policy": "none",
+    "strategy": "删去独立解析实现，复用编辑器对旧空稿的补齐和 schema 校验。拒写从源头走现有失败码链。",
+    "artifacts": [
+      "src/workbench/project/documentSessionPort.ts",
+      "src/workbench/common/richTextContent.ts",
+      "src/workbench/common/useNomiRichTextEditor.ts",
+      "electron/shared/surfacePortBinding.ts"
+    ]
+  },
+  "regression_tests": [
+    "electron/capabilityCore/documentWriteTransportAdapters.selection.test.ts"
+  ],
+  "class_regression_tests": [
+    "electron/capabilityCore/documentWriteTransportAdapters.selection.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "src/workbench/common/useNomiRichTextEditor.ts",
+      "src/workbench/project/documentSessionPort.ts"
+    ],
+    "rationale": "去掉重复的编辑器校验逻辑和基线整篇无条件写入。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "问题是应用没有调用已有解析，未变更 TipTap 扩展或依赖版本。",
+    "exit_criteria": []
+  },
+  "migration": "无需迁移。保留已存正文，零块稿仍可写第一段，只读稿仍可选取和复制。",
+  "residual_risks": [
+    "进程内测试不覆盖真实键盘、系统剪贴板、落盘重开或模型最终转述。"
+  ]
+}

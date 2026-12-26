@@ -2,7 +2,7 @@ import React from 'react'
 import { useEditor, useEditorState, type Editor, type JSONContent, type UseEditorOptions } from '@tiptap/react'
 import { createNodeFromContent, Extension, selectionToInsertionEnd, type EditorOptions } from '@tiptap/core'
 import { closeHistory } from '@tiptap/pm/history'
-import { Fragment, Slice, type Node as ProseMirrorNode } from '@tiptap/pm/model'
+import { Fragment, Slice } from '@tiptap/pm/model'
 import { EditorState, Plugin, PluginKey, Selection, TextSelection } from '@tiptap/pm/state'
 import { Mapping } from '@tiptap/pm/transform'
 import Placeholder from '@tiptap/extension-placeholder'
@@ -11,7 +11,7 @@ import { sanitizePastedHtml } from './sanitizePastedHtml'
 import { PersistentSelectionExtension } from './persistentSelection'
 import { createControlledEditorSync, type ControlledEditorSync } from './controlledEditorSync'
 import { AiRewriteExtension } from '../creation/aiRewrite/rewriteSession'
-import { RICH_TEXT_CONTENT_EXTENSIONS, replaceChanged, replaceWithBlocks, trimmedRange, type TextSpan } from './richTextContent'
+import { RICH_TEXT_CONTENT_EXTENSIONS, editorDocumentContent, parseRichText, replaceChanged, replaceWithBlocks, trimmedRange, type TextSpan } from './richTextContent'
 
 const EMPTY_EDITOR_PROPS: EditorOptions['editorProps'] = {}
 
@@ -141,20 +141,9 @@ const RedoStopsAtEnd = Extension.create({
   },
 })
 
-/** owner 的内容按编辑器自己的 schema 读成文档；有这一版不认识的格式就是 null。 */
-function readDoc({ schema }: Editor, content: JSONContent): ProseMirrorNode | null {
-  try {
-    const doc = schema.nodeFromJSON(content)
-    doc.check()
-    return doc
-  } catch {
-    return null
-  }
-}
-
 /** 换掉的那一刻编辑器没开着：从换之前的那一版写到现在这一版，和开着时写进来的一样是一个撤销步。 */
 function stateAfterReplacing(editor: Editor, before: JSONContent, truth: JSONContent): EditorState | undefined {
-  const [doc, now] = [readDoc(editor, before), readDoc(editor, truth)]
+  const [doc, now] = [parseRichText(before, editor.schema), parseRichText(truth, editor.schema)]
   if (!doc || !now) return undefined
   const state = EditorState.create({ doc, plugins: editor.extensionManager.plugins })
   const { tr } = state
@@ -203,7 +192,7 @@ export function useNomiTiptapEditor<V>(options: NomiTiptapEditorOptions<V>, deps
   const editor = useEditor(
     {
       extensions: [...extensions, RedoStopsAtEnd, UndoStepPerWriter, ...(owner.wholeWrites ? [FollowWriteEnd] : [])],
-      // 出生时认不认得由 TipTap 自己查，发 contentError；之后写进来的由 readDoc 查。
+      // 出生时认不认得由 TipTap 自己查，发 contentError；之后写进来的由 parseRichText 查。
       enableContentCheck: true,
       onContentError: ({ editor: current }) => { if (!current.isInitialized) unreadRef.current = current },
       editorProps,
@@ -228,7 +217,7 @@ export function useNomiTiptapEditor<V>(options: NomiTiptapEditorOptions<V>, deps
       onUnmount: ({ editor: gone }) => {
         const { leftUndo, getSnapshot } = ownerRef.current
         const truth = getSnapshot()
-        if (!leftUndo || !readDoc(gone, codecRef.current.toDoc(truth, gone.schema))?.eq(gone.state.doc)) return
+        if (!leftUndo || !parseRichText(codecRef.current.toDoc(truth, gone.schema), gone.schema)?.eq(gone.state.doc)) return
         // 只留撤销记录：选区、改写会话这些不跟着回来。
         const plugins = gone.state.plugins.filter((plugin) => (plugin as unknown as { key: string }).key === 'history$')
         const { tr } = gone.state
@@ -262,7 +251,7 @@ export function useNomiTiptapEditor<V>(options: NomiTiptapEditorOptions<V>, deps
     if (!isEditorReady(editor)) return
     const truth = ownerRef.current.getSnapshot()
     if (!sync.receive(codecRef.current.keyOf(truth))) return
-    const doc = readDoc(editor, codecRef.current.toDoc(truth, editor.schema))
+    const doc = parseRichText(codecRef.current.toDoc(truth, editor.schema), editor.schema)
     const wasUnread = unreadRef.current === editor
     unreadRef.current = doc ? null : editor
     if (wasUnread === Boolean(doc)) refresh()
@@ -328,10 +317,7 @@ function readSelection({ state: { doc, selection } }: Editor): TextSpan | null {
 
 /** 文稿的编解码：值就是 TipTap JSON，比较键是它的 JSON 串。 */
 const DOC_CODEC: NomiEditorCodec<JSONContent> = {
-  // Persisted drafts may have zero blocks. Fill the root before history can record its first paragraph.
-  toDoc: (doc, schema) => doc.type === schema.topNodeType.name && !doc.content?.length
-    ? schema.topNodeType.createAndFill(doc.attrs)!.toJSON()
-    : doc,
+  toDoc: editorDocumentContent,
   fromDoc: (doc) => doc,
   keyOf: JSON.stringify,
 }

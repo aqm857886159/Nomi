@@ -20,7 +20,10 @@ import { useWorkbenchStore, type WorkspaceMode } from "../../src/workbench/workb
 import { createDefaultWorkbenchDocument } from "../../src/workbench/workbenchTypes";
 import { createDesktopLaneTools } from "../agentLane/laneDesktopTools";
 import type { LaneToolOutcome } from "../agentLane/laneRuntimePort";
-import { laneFailureOfThrown } from "../shared/agentLane/laneToolContract";
+import i18n from "../../src/i18n";
+import { landWriting, startWriting } from "../../src/workbench/generationCanvas/runner/textGenerationDocument";
+import { laneToolFailureSummary } from "../../src/workbench/ai/lane/laneToolFailureText";
+import { laneFailureOfThrown, laneToolPublicFailure, renderLaneToolFailure } from "../shared/agentLane/laneToolContract";
 import type { PreconditionSet, TargetRef } from "../shared/capabilityTargeting";
 import type { DesktopCanvasReadRuntime } from "./canvasReadMainRuntime";
 import { createCanvasReadSurfaceRegistry, createSurfaceOwnerAuthority, type CanvasReadSurfaceRegistry } from "./canvasReadSurfaceRegistry";
@@ -28,6 +31,7 @@ import { createMainCapabilityExecutorRegistry } from "./capabilityExecutorRegist
 import { createProjectAgentProposalReceiptService } from "./projectAgentProposalReceiptStore";
 import { resolveVerifiedCapabilityExecutionTarget } from "./verifiedCapabilityInvocation";
 import { openAndCommit } from "./canvasReadSurfaceTestSupport";
+import { buildToolErrorOutcome } from "./mcpToolErrorResults";
 
 // Give the desktop lane a real registry scoped to this test's project.
 const desktop = vi.hoisted(() => ({ registry: undefined as CanvasReadSurfaceRegistry | undefined }));
@@ -172,6 +176,87 @@ function goTo(host: HTMLElement, page: WorkspaceMode) {
   host.hidden = page !== "creation";
   act(() => { useWorkbenchStore.getState().setWorkspaceMode(page); });
 }
+
+describe("whole-script format protection", () => {
+  const addition = "船票留在码头。";
+  // Same words and revision. The editor requires the first block of a task to be a paragraph.
+  function draft(type: "codeBlock" | "paragraph") {
+    const [first, last] = script("第一场 雨夜码头\n\n林夏跳上船。").content;
+    const middle = { type, content: [{ type: "text", text: "EXT. PIER" }] };
+    const task = { type: "taskList", content: [{ type: "taskItem", attrs: { checked: false }, content: [middle] }] };
+    return { ...createDefaultWorkbenchDocument(), updatedAt: 1000, contentJson: { type: "doc" as const, content: [first, task, last] } };
+  }
+
+  it("still appends from the canvas before opening the writing page and to a text card with the same unknown format", async () => {
+    const previous = useWorkbenchStore.getState();
+    onTestFinished(() => useWorkbenchStore.setState(previous));
+    const writable = draft("paragraph");
+    useWorkbenchStore.setState({ workspaceMode: "generation", workbenchDocuments: [writable], activeDocumentId: writable.id });
+    const text = getDocumentSessionPort().readFullText();
+    const result = await writeScript(captureResidentSendContext("generation", "Append", []), { where: "end", content: addition });
+    expect(result).toMatchObject({ ok: true, details: { applied: true } });
+    expect(getDocumentSessionPort().readFullText()).toBe(text + "\n" + addition);
+
+    const { contentJson } = draft("codeBlock");
+    const writing = startWriting({ contentJson, prompt: "" });
+    expect(landWriting(contentJson, { ...writing, text: addition }, true).contentJson?.content)
+      .toEqual([...contentJson.content, ...script(addition).content]);
+  });
+
+  it("leaves the editor's read-only script intact and reports its update instruction to the Agent and panel", async () => {
+    const { host } = await openScript();
+    const locked = draft("codeBlock");
+    const before = JSON.stringify(locked);
+    act(() => useWorkbenchStore.setState({ workbenchDocuments: [locked], activeDocumentId: locked.id }));
+    expect(host.querySelector("[data-document-unread]")?.textContent).toContain("EXT. PIER");
+    expect(host.querySelector('[contenteditable="true"]')).toBeNull();
+    const text = getDocumentSessionPort().readFullText();
+    expect(text).toMatch(/第一场 雨夜码头\s+EXT\. PIER\s+林夏跳上船。/);
+    const result = await writeScript(captureResidentSendContext("creation", "Append", []), { where: "end", content: addition });
+    expect.soft(JSON.stringify(useWorkbenchStore.getState().workbenchDocuments[0])).toBe(before);
+    expect.soft(getDocumentSessionPort().readFullText()).toBe(text);
+    expect(result).toMatchObject({ ok: false, failure: { code: "document_read_only" } });
+    if (result.ok) return;
+    const receipt = renderLaneToolFailure(result.failure);
+    expect(receipt).toContain(i18n.t("generationCommon.textDocument.unread", { lng: "en" }));
+    expect(receipt).not.toMatch(/applied|undo|cmd\+z|ctrl\+z/i);
+    for (const lng of ["zh-CN", "en"]) {
+      const t = i18n.getFixedT(lng);
+      expect(laneToolFailureSummary((key) => t(key as never), laneToolPublicFailure(result.failure))).toBe(t("generationCommon.textDocument.unread"));
+    }
+  });
+
+  it("rechecks the active script off page, refusing both whole writes but saving an ordinary continuation", async () => {
+    const previous = useWorkbenchStore.getState();
+    onTestFinished(() => useWorkbenchStore.setState(previous));
+    const { write, saved } = await connectOutside();
+    const locked = draft("codeBlock");
+    const writable = draft("paragraph");
+    const before = JSON.stringify(locked);
+    useWorkbenchStore.setState({ workspaceMode: "generation", workbenchDocuments: [writable, locked], activeDocumentId: locked.id });
+    const read = () => getDocumentSessionPort().readFullText();
+    const text = read();
+    for (const operation of ["append", "replace"]) {
+      const reply = await write(operation, addition);
+      expect.soft(reply).toMatchObject({ code: "document_read_only" });
+      for (const lng of ["zh-CN", "en"] as const) {
+        const message = buildToolErrorOutcome("nomi_document_edit", reply, lng).text;
+        expect.soft(message).toContain(i18n.t("generationCommon.textDocument.unread", { lng }));
+      }
+      expect.soft(read()).toBe(text);
+    }
+    expect.soft(saved).not.toHaveBeenCalled();
+    useWorkbenchStore.getState().setActiveDocumentId(writable.id);
+    expect(read()).toBe(text);
+    expect(await write("append", addition)).toMatchObject({ applied: true });
+    expect(read()).toBe(text + "\n" + addition);
+    expect(saved).toHaveBeenCalledOnce();
+    useWorkbenchStore.getState().setActiveDocumentId(locked.id);
+    expect(read()).toBe(text);
+    expect(JSON.stringify(useWorkbenchStore.getState().workbenchDocuments[1])).toBe(before);
+    expect(await write("replace_selection")).toMatchObject({ code: "document_position_unavailable" });
+  });
+});
 
 function expectSafeRefusal(result: LaneToolOutcome) {
   expect(stored()).toEqual(script(original));
