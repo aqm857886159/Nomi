@@ -103,7 +103,7 @@ export function renderLibraryHero({ eyebrow, titleLead, titleEmphasis, lede, anc
   return `<section class="lib-hero">
   <div class="wrap">
     ${crumbs ? renderBreadcrumbs(crumbs, locale) : ''}
-    <p class="eyebrow">${escapeText(eyebrow)}</p>
+    ${eyebrow ? `<p class="eyebrow">${escapeText(eyebrow)}</p>` : ''}
     <h1 class="display lib-title"><span>${escapeText(titleLead)}</span>${emphasis}</h1>
     ${lede ? `<p class="lede">${escapeText(lede)}</p>` : ''}
     ${actionRow}
