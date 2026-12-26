@@ -584,7 +584,7 @@ body.mp-lock { overflow: hidden; }
 <p>五阶段（系统按依赖逐段放行，每段完成即暂停审阅）：</p>
 <ol>
 <li><strong>script 剧本审阅</strong> —— 把文案改写为编号脚本和镜头意图，用户应用或拒绝写入候选。<strong>不碰画布、不花额度。</strong></li>
-<li><strong>storyboard 拆镜头</strong>　从已确认的脚本提取产品和风格，用 <code>add_anchors</code> 保存需要复用的参考卡。用 <code>add_shots</code> 写入镜头，引用返回的真实卡号，交给用户审阅。</li>
+<li><strong>storyboard 拆镜头</strong>　从已确认的脚本提取产品和风格，用 <code>add_anchors</code> 保存产品参考卡。用 <code>add_shots</code> 写入镜头，引用返回的真实卡号，每一镜都带上同一句风格，交给用户审阅。</li>
 <li><strong>build 落画布</strong>　用户确认后沿用原镜头。用 <code>update_shots</code> 改指定字段，额外连线交给 <code>arrange_canvas</code>。</li>
 <li><strong>generate 生成</strong> —— 用 <code>generate</code> 按波次生成：先生成产品参考图锁住一致性，再出各镜关键帧与视频。</li>
 <li><strong>assemble 排时间轴</strong> —— 做法照 <code>workbench-generation</code> 的「排片到时间轴」。这类片子的要求：前 3 秒给钩子，结尾停在行动号召上。</li>
@@ -602,7 +602,7 @@ body.mp-lock { overflow: hidden; }
 <li><strong>产品是什么</strong>：形态、材质、核心功能（决定主视觉）。</li>
 <li><strong>卖点（2–4 个）</strong>：每个卖点 = 一个镜头的主角。卖点多于 4 个就挑最强的 3 个，广告忌贪多。</li>
 <li><strong>目标受众 + 使用场景</strong>：决定画面里的人、环境、情绪。</li>
-<li><strong>品牌调性 / 品牌色</strong>：高级感 / 活力 / 性冷淡 / 国潮…决定全片风格锚。</li>
+<li><strong>品牌调性 / 品牌色</strong>：高级感 / 活力 / 性冷淡 / 国潮…决定全片那句风格。</li>
 <li><strong>画幅</strong>：竖屏 9:16（抖音/Reels）还是横屏 16:9（官网/电视）。默认问，不默认横屏。</li>
 </ul>
 <p>用户<strong>上传了产品图</strong>就把它当产品锚的参考（生成时挂上去锁长相），别凭空想象产品外形。</p>
@@ -614,12 +614,12 @@ body.mp-lock { overflow: hidden; }
 <li><strong>场景镜</strong>：产品在真实使用场景里被用起来，让受众代入。</li>
 <li><strong>尾镜 = 行动号召（CTA）</strong>：产品全貌 + 品牌 logo/名 + 一句号召（「现在就试」）。</li>
 </ul>
-<p>anchors（跨镜头一致）：</p>
+<p>跨镜头怎么保持一致：<strong>一镜发给模型的只有它自己的提示词和连上的图。</strong> 连上的卡管长相，不用重写脸和衣服；没有图的，把认得出它的几处写进这一镜。风格、色调、画质没有卡，用同一句原话写进每一镜。</p>
 <ul>
-<li><strong>产品</strong> → <code>kind: &quot;prop&quot;</code>、<code>carrier: &quot;visual&quot;</code>、<code>scope: &quot;selective&quot;</code>：生成一张中性产品图锁住外形，之后每个产品镜都连它当参考。</li>
-<li><strong>品牌风格/色</strong> → <code>kind: &quot;style&quot;</code>、<code>carrier: &quot;text&quot;</code>、<code>scope: &quot;all&quot;</code>：把品牌色（如 #C0392B）、质感词（高级哑光/通透/暖光）写进 description，自动拼进每镜。</li>
+<li><strong>产品</strong> → 用 <code>add_anchors</code> 建一张 <code>kind: &quot;prop&quot;</code> 的卡，先出一张中性产品图锁住外形，之后每个产品镜都连它当参考。</li>
+<li><strong>品牌风格/色</strong> → 不建卡。定一句原话，写清品牌色的叫法和质感（如「砖红点缀，高级哑光，柔和暖光」），一字不改地放进每一镜的 <code>prompt</code>。</li>
 </ul>
-<p>镜头数 6–10，时长每镜 2–4 秒（广告节奏比叙事快）。所有面向用户的文字（title/name/description/prompt）使用用户的语言。</p>
+<p>镜头数 6–10，时长每镜 2–4 秒（广告节奏比叙事快）。所有面向用户的文字（<code>title</code>、<code>prompt</code>）使用用户的语言。</p>
 <h2 id="媒体生成">媒体生成</h2>
 <ul>
 <li><strong>波次</strong>：第一波先生成 <code>prop</code> 产品参考图（image 模型）锁住产品；第二波再生成各镜（关键帧 image → 镜头视频 i2v）。别一上来全量跑。</li>
@@ -627,7 +627,7 @@ body.mp-lock { overflow: hidden; }
 <li><strong>产品一致性</strong>：每个产品镜都要连到产品锚的参考边，确保同一个产品不会每镜长得不一样。</li>
 </ul>
 <h2 id="提示词写法">提示词写法</h2>
-<p>广告画面提示词 = <strong>运镜 + 光线 + 质感 + 节奏</strong>，写这一镜独有的画面，别复述产品静态外貌（那由参考图负责）：</p>
+<p>广告画面提示词 = <strong>运镜 + 光线 + 质感 + 节奏 + 全片那句风格</strong>，写这一镜独有的画面。连上产品卡的镜头不用重写产品长相（由参考图管）：</p>
 <ul>
 <li><strong>运镜</strong>：产品特写常用「缓慢环绕/推近/微距细节」；钩子镜用「快速推入/手持跟随」制造张力。</li>
 <li><strong>光线质感</strong>：广告靠光卖质感——「柔和顶光勾勒边缘」「逆光通透」「暖色调氛围」。</li>
