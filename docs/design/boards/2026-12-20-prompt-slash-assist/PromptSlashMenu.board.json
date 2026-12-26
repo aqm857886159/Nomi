@@ -15,7 +15,7 @@
     "A2-slash-agent",
     "S1-states"
   ],
-  "designIntent": "@ 与 / 共用一个浮层内核：光标处弹出、焦点不离开编辑器、↑↓ Enter Esc，Tab 不选；只读本地数据，零延迟不花钱。画布节点生成框分组 = 工具（帮写、翻译）/ 我的提示词 / 内置提示词；Agent 320 浮窗分组 = 技能 / 我的提示词 / 内置提示词，底部「去 Skill 库」，不放帮写。",
+  "designIntent": "@ 与 / 共用一个浮层内核：光标处弹出、焦点不离开编辑器、↑↓ Enter Esc，Tab 不选（2026-12-26 起画布生成框里开着列表时 Tab 和回车一样，见 PromptReferenceTab；助手输入框不变）；只读本地数据，零延迟不花钱。画布节点生成框分组 = 工具（帮写、翻译）/ 我的提示词 / 内置提示词；Agent 320 浮窗分组 = 技能 / 我的提示词 / 内置提示词，底部「去 Skill 库」，不放帮写。",
   "priorArt": [
     {
       "kind": "same-surface",
@@ -191,7 +191,7 @@
     },
     {
       "id": "slash.placeholder-hint",
-      "label": "画布空框按节点类型展示内容占位词（12-23 方案 B，@ 改为常驻按钮）",
+      "label": "画布空框按节点类型展示内容占位词（@ 按钮 12-23 加、12-26 撤，打 @ 或点 + 打开列表）",
       "anchor": "[data-board=\"slash.placeholder-hint\"]",
       "status": "implemented",
       "owner": "#2108",
@@ -283,6 +283,14 @@
     {
       "file": "src/devlab/designLab/v4/states/02-composer.tsx",
       "reason": "设计实验室用生产列表展示同一个 Agent 浮层样例，没有独立的产品入口。"
+    },
+    {
+      "file": "src/workbench/assets/AssetMentionSuggestion.ts",
+      "reason": "选中一条之后怎么写进字里，没有自己的界面"
+    },
+    {
+      "file": "src/workbench/assets/referenceTagExtension.ts",
+      "reason": "只问列表开没开着，开着时那颗标签不出；标签另有板 PromptReferenceTab"
     }
   ],
   "priorDecisions": [

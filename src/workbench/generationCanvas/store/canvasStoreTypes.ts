@@ -22,6 +22,8 @@ import type { EdgeCapabilityResult } from '../agent/referenceEdgeCapability'
 import type { CanvasMutationOptions } from './canvasGuards'
 import type { UnreadCanvasContent } from './canvasSavedForm'
 import type { HeldNodeOutcome } from './nodeRunOutcome'
+import type { ReferenceChange } from './referenceChange'
+import type { PatchDirection } from '../events/canvasDocumentPatches'
 import type { MediaDimensions } from '../nodes/nodeSizing'
 import type { CanvasDocLike } from '../../../../electron/shared/canvas/externalCanvasWrite'
 import type { CanvasRecoveryEvent } from '../../../../electron/shared/canvas/canvasRecoveryEvent'
@@ -192,6 +194,8 @@ export type CanvasDocumentActions = {
   restoreGraph: (nodes: readonly GenerationCanvasNode[], edges: readonly GenerationCanvasEdge[]) => void
   /** 把一个仍在的节点的 meta / prompt 放回某一刻；结果、运行态、跟主图走的媒体尺寸取此刻的。 */
   restoreNodeFields: (nodeId: string, meta: Readonly<Record<string, unknown>>, prompt: string) => void
+  /** 提示词框里撤销 / 重做一笔带着参考的改动：线、组连线、跟着线变的设置回到那一笔之前 / 之后；他后来改过的不动。 */
+  replayReferenceChange: (change: ReferenceChange, direction: PatchDirection) => void
 }
 
 export type GenerationCanvasState = {

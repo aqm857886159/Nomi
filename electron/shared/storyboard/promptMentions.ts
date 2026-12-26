@@ -169,32 +169,96 @@ function isWordChar(char: string | undefined): boolean {
   return Boolean(char) && /[A-Za-z0-9_]/.test(char as string)
 }
 
-/**
- * 在一段**纯文字**里找 name 第一次完整出现的位置（拉丁字母要整词，中文按字面），返回它的结束下标。
- * `longer` 是别的、更长且包含 name 的候选名字：落在它们某次出现里面的那一处不算（「林」不命中「林薇」里的「林」）。
- */
-function firstNameEnd(text: string, name: string, longer: readonly string[] = []): number {
-  const masked = longer.flatMap((other) => {
-    const spans: Array<[number, number]> = []
-    for (let at = text.indexOf(other); at >= 0; at = text.indexOf(other, at + 1)) spans.push([at, at + other.length])
-    return spans
-  })
-  let from = 0
-  while (from <= text.length) {
-    const at = text.indexOf(name, from)
-    if (at < 0) return -1
-    const end = at + name.length
-    const latinEdges = isWordChar(name[0]) || isWordChar(name[name.length - 1])
-    const wholeWord = !latinEdges || (!isWordChar(text[at - 1]) && !isWordChar(text[end]))
-    const insideLonger = masked.some(([start, stop]) => at >= start && end <= stop)
-    if (wholeWord && !insideLonger) return end
-    from = at + 1
-  }
-  return -1
+type Span = readonly [start: number, end: number]
+
+function rawSpans(text: string, name: string): Span[] {
+  const spans: Span[] = []
+  for (let at = text.indexOf(name); at >= 0; at = text.indexOf(name, at + 1)) spans.push([at, at + name.length])
+  return spans
 }
 
 /**
- * **自动引用的唯一 owner**（分镜与画布共用，2026-10-06 用户拍板方向：「小张@」）。
+ * name 在一段**纯文字**里每一处完整出现（拉丁字母要整词，中文按字面）。
+ * `longer` 是别的、更长且包含 name 的名字：落在它们某次出现里面的那一处不算（「林」不命中「林薇」里的「林」）。
+ */
+function nameSpans(text: string, name: string, longer: readonly string[] = []): Span[] {
+  const spans = rawSpans(text, name)
+  if (!spans.length) return spans
+  const masked = longer.flatMap((other) => rawSpans(text, other))
+  const latinEdges = isWordChar(name[0]) || isWordChar(name[name.length - 1])
+  return spans.filter(([start, end]) => (!latinEdges || (!isWordChar(text[start - 1]) && !isWordChar(text[end])))
+    && !masked.some(([from, to]) => start >= from && end <= to))
+}
+
+function firstNameEnd(text: string, name: string, longer: readonly string[] = []): number {
+  return nameSpans(text, name, longer)[0]?.[1] ?? -1
+}
+
+/** 从电脑拖进来的图，卡名带着文件后缀（「林夏.jpg」）：字里不会那么写，给人看也不用露。 */
+export function withoutImageSuffix(title: string): string {
+  return title.trim().replace(/(?<=.)\.(?:jpe?g|png|webp|gif|avif|heic|heif|bmp|tiff?)$/i, '')
+}
+
+/** 卡名里被叫到的只有分隔号前那一截：「林夏 · 定妆」在字里叫「林夏」。冒号不算：「角色：陈默」前面那截是分类。 */
+export function calledName(title: string): string {
+  return withoutImageSuffix(title).split(/\s*[·・•|｜/／—–(（[【]|\s+-\s+/, 1)[0]!.trim() || title.trim()
+}
+
+/** 字里的一处名字；`name` 是名单里的全名，`start`–`end` 是字里实际写的那几个字。 */
+export type NameHit = Readonly<{ name: string; start: number; end: number }>
+
+/**
+ * 字里写到的每一处名字。一个名字能写成全名，也能只写后半截（「便利店」叫「深夜便利店」）：两个字起、名单里只对得上一个。
+ * 后半截只认中文：英文的最后一个词（Store、Room）几乎总是普通词。
+ */
+function nameHits(text: string, names: readonly string[]): NameHit[] {
+  return names.flatMap((name) => Array.from({ length: Math.max(1, name.length - 1) }, (_, from) => name.slice(from))
+    .filter((call) => text.includes(call) && (call === name || !/^[\w\s的]/.test(call)))
+    .flatMap((call) => {
+      if (call !== name && names.some((other) => other !== name && other.endsWith(call))) return []
+      return nameSpans(text, call, names.filter((other) => other !== call && other.includes(call)))
+        .map(([start, end]) => ({ name, start, end }))
+    }))
+}
+
+/** 一段字里写到了谁：每个名字算第一次写到的地方（写了全名就不看后半截），按先后排。 */
+export function namesInText(text: string, names: readonly string[]): NameHit[] {
+  const first = new Map<string, NameHit>()
+  for (const hit of nameHits(text, names)) {
+    const seen = first.get(hit.name)
+    if (!seen || hit.end - hit.start > seen.end - seen.start) first.set(hit.name, hit)
+  }
+  return [...first.values()].sort((a, b) => a.start - b.start)
+}
+
+/** 光标前正好写完的那个名字；几个都对得上取写得最长的。 */
+export function nameEndingAt(text: string, at: number, names: readonly string[]): NameHit | null {
+  return nameHits(text, names).filter((hit) => hit.end === at).sort((a, b) => a.start - b.start)[0] ?? null
+}
+
+/** 长名字写过了一半（「深夜便」→「深夜便利店」）；只写了「深夜」、或对得上两个名字都不猜。 */
+export function nameStartedAt(text: string, at: number, names: readonly string[]): NameHit | null {
+  if (at < text.length && !/[\s\p{P}]/u.test(text[at]!)) return null
+  const before = text.slice(0, at)
+  const started = names.flatMap((name) => {
+    for (let length = name.length - 1; length >= 2 && length * 2 > name.length; length -= 1) {
+      const start = at - length
+      if (before.endsWith(name.slice(0, length)) && !(isWordChar(name[0]) && isWordChar(text[start - 1]))) return [{ name, start, end: at }]
+    }
+    return []
+  })
+  return started.length === 1 ? started[0]! : null
+}
+
+/** 光标前写的「图2」「image 2」：第几张参考图（1 起）。 */
+export function referenceNumberAt(text: string, at: number): { index: number; start: number; end: number } | null {
+  const match = /(?:图片?|\bimage ?)(\d{1,2})$/i.exec(text.slice(0, at))
+  return match && !/\d/.test(text[at] ?? '') ? { index: Number(match[1]), start: match.index, end: at } : null
+}
+
+/**
+ * **分镜出图后自动补 @ 的唯一 owner**（2026-10-06 用户拍板方向：「小张@」）。画布不走它：2026-12-26 起写到名字按 Tab 才连，
+ * 问的是上面的 `namesInText` / `nameEndingAt`。
  *
  * 一张图出来了 → 在引用它的提示词里，**紧跟在它名字第一次出现的地方**插一枚现有的 @ 引用标记
  * （`@[asset:url]`，与手动 @ 同一种持久化格式），不插末尾、不加任何说明文字。
@@ -205,10 +269,9 @@ function firstNameEnd(text: string, name: string, longer: readonly string[] = []
  *   ③ 名字没出现在提示词的文字里（只搜文字段，不搜已有标记内部）——不往末尾塞。
  * 名字出现几次只补一次，补在第一次；名字互相包含（「小张」与「小张三」）时，短名字不命中长名字里的那一段。
  *
- * 「更长的名字」要从 `knownNames`（这一侧**所有**已知名字：分镜 = 全部参考卡名，画布 = 全部用户起的节点标题，
- * 不管出没出图）里找，不能只看这一轮出图的候选——2026-10-06 独立验收 V-1042：「小张」出图、「小张三」还没出图时，
+ * 「更长的名字」要从 `knownNames`（方案里**全部**参考卡名，不管出没出图）里找，不能只看这一轮出图的候选——2026-10-06 独立验收 V-1042：「小张」出图、「小张三」还没出图时，
  * 只看候选会把「小张三走进巷子」改成「小张@三走进巷子」。
- * 纯函数：调用方负责把 `inserted` 那几张绑进参考框（分镜 = referenceBindings，画布 = 连边 / 上传槽）。
+ * 纯函数：调用方负责把 `inserted` 那几张绑进参考框（referenceBindings）。
  */
 export function insertAutoMentions(
   prompt: string,

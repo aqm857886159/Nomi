@@ -8,6 +8,7 @@ import { ICON_TIERS } from '../../design/iconTiers'
 import { NOMI_OVERLAY_Z_INDEX } from '../../design/overlayLayers'
 import { AssetVideoCover } from './AssetVideoCover'
 import type { AssetRef } from './assetTypes'
+import { useFaceView } from './faceView'
 import { ThumbCornerX } from './ThumbCornerX'
 
 // hover 放大浮层（#52 群反馈「鼠标放置参考图自动弹出放大图片」）：参考块太小（56px）看不清细节，
@@ -156,8 +157,10 @@ function RemoveButton({ label, onRemove }: { label: string; onRemove: () => void
 }
 
 // 形态自明的内层渲染,被 56px 参考块和 48px picker 项共用(单一真相源,避免两份渲染逻辑)。
-export function AssetThumb({ asset, playSize = 22 }: { asset: AssetRef; playSize?: number }): JSX.Element {
+/** `face`：小方格里认人用，有脸就只取脸；看整张图的地方（素材库、悬停大图）不带。 */
+export function AssetThumb({ asset, playSize = 22, face = false }: { asset: AssetRef; playSize?: number; face?: boolean }): JSX.Element {
   const { t } = useTranslation()
+  const faceView = useFaceView(face && asset.kind === 'image' ? asset.thumbUrl || asset.renderUrl : undefined)
   if (asset.kind === 'audio') {
     return (
       <span className={cn('flex items-center gap-[2px] h-[22px]')} aria-hidden>
@@ -185,7 +188,9 @@ export function AssetThumb({ asset, playSize = 22 }: { asset: AssetRef; playSize
   }
   return (
     <NomiImage
-      className={cn('w-full h-full object-cover')}
+      // 竖图取上部：人站着的图，方格里留的是脸。横图上下本来就不裁。
+      className={cn('w-full h-full object-cover object-top')}
+      style={faceView ? { objectViewBox: faceView } : undefined}
       thumbnailSrc={asset.thumbUrl}
       src={asset.renderUrl}
       alt={asset.name}
@@ -225,7 +230,7 @@ export default function AssetTile({ asset, tag, sourceLabel, tipText, removeLabe
         onMouseLeave={hover.onMouseLeave}
       >
         <span className={cn('relative flex size-full items-center justify-center overflow-hidden rounded-nomi-sm bg-nomi-ink-05', clickable && 'group-hover/tile:ring-2 group-hover/tile:ring-nomi-ink-30 group-hover/tile:ring-offset-1')}>
-          <AssetThumb asset={asset} />
+          <AssetThumb asset={asset} face />
           {tag ? <TagBadge tag={tag} /> : null}
         </span>
         {onRemove ? <RemoveButton label={removeLabel ?? t('assetLibrary.removeNamed', { name: asset.name })} onRemove={onRemove} /> : null}
@@ -235,7 +240,7 @@ export default function AssetTile({ asset, tag, sourceLabel, tipText, removeLabe
   )
 }
 
-/** 40×40 浅底方块：画布点选与「+」都是它，只换图标和动作（参考入口，图标条档 18 / 1.8，见 §6；无虚线）。 */
+/** 40×40 浅底方块：参考那一排的「+」（图标条档 18 / 1.8，见 §6；无虚线）。 */
 export function AssetActionTile({ selected, className, children, ...props }: React.ButtonHTMLAttributes<HTMLButtonElement> & { selected?: boolean }): JSX.Element {
   return <button type="button" {...props} className={cn(
     'flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-nomi-sm border-0 bg-nomi-ink-05 p-0 text-nomi-ink-80 hover:bg-nomi-ink-10 disabled:cursor-not-allowed disabled:opacity-50',
@@ -245,10 +250,9 @@ export function AssetActionTile({ selected, className, children, ...props }: Rea
 }
 
 // 空态/添加块:浅底「+」，点开统一选择器。
-export function AssetAddTile({ onClick, selected, label, className }: { onClick: () => void; selected?: boolean; label?: string; className?: string }): JSX.Element {
+export function AssetAddTile({ label, ...props }: Omit<React.ComponentProps<typeof AssetActionTile>, 'children'> & { label?: string }): JSX.Element {
   const { t } = useTranslation()
-  return <AssetActionTile data-asset-add-tile="true" aria-label={label ?? t('assetLibrary.addReference')}
-    onClick={onClick} selected={selected} className={className}>
+  return <AssetActionTile data-asset-add-tile="true" aria-label={label ?? t('assetLibrary.addReference')} {...props}>
     <IconPlus size={ICON_TIERS.bar.size} stroke={ICON_TIERS.bar.stroke} />
   </AssetActionTile>
 }

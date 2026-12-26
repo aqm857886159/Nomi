@@ -39,7 +39,7 @@ const ARRAY_SLOT = { key: 'referenceImageUrls', label: '角色参考', accept: '
 function composerHtml(props) {
   const row = renderToStaticMarkup(React.createElement(AssetReference, {
     projectId: PROJECT, openSlotKey: '', uploadingSlotKey: '',
-    onTogglePicker: vi.fn(), onPick: vi.fn(), onUpload: vi.fn(), onRemove: vi.fn(), onPickOnCanvas: vi.fn(),
+    onTogglePicker: vi.fn(), onPick: vi.fn(), onUpload: vi.fn(), onRemove: vi.fn(),
     ...props,
   }))
   return { composers: 1, html: `<div class="generation-canvas-v2-node__composer nokey" data-composer-host="canvas"><div data-node-composer-references>${row}</div></div>` }

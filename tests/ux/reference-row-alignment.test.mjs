@@ -1,7 +1,7 @@
 // 生成框参考区「同一排所有虚线框」必须按框本身对齐：顶边与高度一致（误差 <= 1px）。
 //
-// 2026-10-18 用户指出：首尾帧方式下，鼠标点选框（无标签）比「首帧 / 尾帧」加号框（头上有标签）高出一截。
-// #1183 把鼠标入口放进这一排时，清单只核了「同排」，没核框的顶边 / 底边，所以门岗没拦住。
+// 2026-10-18 用户指出：首尾帧方式下，行首那颗（无标签）比「首帧 / 尾帧」加号框（头上有标签）高出一截。
+// 清单当时只核了「同排」，没核框的顶边 / 底边，所以门岗没拦住。
 // 这里遍历这一排的全部生产形态（真 NodeParameterControls / NodeInputReferenceEntry，零额度，目录桥是桩）：
 //   视频：文生 / 首帧 / 首尾帧 / 全能参考（空与已填）；图片：有参考槽与泛用入口；文本节点；每种中英两轨。
 // 设 NOMI_ROW_SHOTS=<目录> 会把每种情况的整排截图存下来（人眼对账用）。
@@ -48,11 +48,11 @@ afterAll(async () => {
 
 /** 在页面里量：这一排每个虚线框 / 已填缩略图的顶边与高度。 */
 function measureRow() {
-  return [...document.querySelectorAll('[data-reference-row-stage] [data-reference-entry], [data-reference-row-stage] [data-asset-add-tile], [data-reference-row-stage] [data-reference-add-entry], [data-reference-row-stage] [data-asset-tile]')]
+  return [...document.querySelectorAll('[data-reference-row-stage] [data-reference-entry], [data-reference-row-stage] [data-asset-add-tile], [data-reference-row-stage] [data-asset-tile]')]
     .map((element) => {
       const rect = element.getBoundingClientRect()
       return {
-        what: element.hasAttribute('data-reference-entry') ? 'pointer' : (element.hasAttribute('data-asset-add-tile') || element.hasAttribute('data-reference-add-entry')) ? 'add' : 'tile',
+        what: element.hasAttribute('data-reference-entry') ? 'entry' : element.hasAttribute('data-asset-add-tile') ? 'add' : 'tile',
         top: rect.top, height: rect.height, left: rect.left,
       }
     })
@@ -74,12 +74,14 @@ for (const locale of ['zh-CN', 'en']) {
           await page.locator('[data-reference-row-stage]').screenshot({ path: path.join(shotsDir, `${name}-${locale === 'en' ? 'en' : 'zh'}.png`) })
         }
         const boxes = await page.evaluate(measureRow)
-        expect(boxes.some((box) => box.what === 'pointer'), `${name}: 这一排应有鼠标点选框`).toBe(true)
-        expect(boxes.length, `${name}: 鼠标框之外应还有加号框或已填缩略图`).toBeGreaterThanOrEqual(2)
-        const head = boxes[0]
+        // 加参考只有一个入口，排在最左。
+        expect(boxes.map((box) => box.what).filter((what) => what === 'entry'), `${name}: 这一排应只有一个加号入口`).toHaveLength(1)
+        const head = boxes.reduce((left, box) => (box.left < left.left ? box : left))
+        expect(head.what, `${name}: 加号应排在最左`).toBe('entry')
+        if (query.fill) expect(boxes.length, `${name}: 加号之外应还有已填缩略图`).toBeGreaterThanOrEqual(2)
         for (const box of boxes) {
-          expect(Math.abs(box.top - head.top), `${name}/${locale}: ${box.what} 顶边 ${box.top} 与鼠标框 ${head.top} 不齐（整排 ${JSON.stringify(boxes)}）`).toBeLessThanOrEqual(1)
-          expect(Math.abs(box.height - head.height), `${name}/${locale}: ${box.what} 高度 ${box.height} 与鼠标框 ${head.height} 不一致`).toBeLessThanOrEqual(1)
+          expect(Math.abs(box.top - head.top), `${name}/${locale}: ${box.what} 顶边 ${box.top} 与加号 ${head.top} 不齐（整排 ${JSON.stringify(boxes)}）`).toBeLessThanOrEqual(1)
+          expect(Math.abs(box.height - head.height), `${name}/${locale}: ${box.what} 高度 ${box.height} 与加号 ${head.height} 不一致`).toBeLessThanOrEqual(1)
         }
       } finally { await page.close() }
     }, 180000)

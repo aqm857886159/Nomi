@@ -14,7 +14,7 @@
 //   2. 改时长、再改清晰度：数字各变一次，等于快照对应规格；中途不闪 0、新数出现后旧数不再回来。
 //   4. 下限与粗估依据（板 2026-12-14 01-spend）：
 //      a. Seedance 2.5 · 720P · 5 秒（文生）：有数 = 0.216 × 5 × 10 = 10.8；
-//      b. 同一节点放进 1 张参考图（真走「+」选择器上传）：键上变「≥ 10.8」，悬停是「至少约…参考素材另计」+ 日期（不再是只剩箭头）；
+//      b. 同一节点放进 1 张参考图（真走「+」上传）：键上变「≥ 10.8」，悬停是「至少约…参考素材另计」+ 日期（不再是只剩箭头）；
 //      c. 同一节点改 4K：按预扣档粗估，悬停说明实际按 token 结算；
 //      d. 分档视频按默认档粗估，悬停说明档位和日期。
 //   5. 整轮价目端点被问 0 次（不联网问价）；发送照常可点。
@@ -39,6 +39,7 @@ import { expect } from '@playwright/test'
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { ACCEPTANCE_VIEWPORT, launchNomiApp, seedSavedFixtureCredentials } from './_launchApp.mjs'
 import { clickOrFail, expectAbsent, expectVisible, proveProbe, screenshotSettled } from './_assert.mjs'
+import { uploadThroughPlus } from './_composerPlus.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { sendTooltipLines } from './_sendTooltip.mjs'
 import { addCanvasNode, newProjectEntry, switchWorkspace } from './_shell.mjs'
@@ -328,12 +329,8 @@ try {
       await expect(pill, 'board:ModelSurfaces/cost.send-pill').toHaveText(approxCredits(locale, s25), { timeout: stationTimeout() })
       record.task4a = { pill: await pill.innerText() }
       // b. 放进 1 张参考图 → 「≥ 数」，悬停是下限那一句 + 日期；不再是只剩箭头。
-      await composer.locator('[data-reference-add-entry]').click()
-      const refPicker = win.locator('[data-testid="asset-picker"]').first()
-      await expectVisible(refPicker, 'reference picker')
-      await refPicker.locator('input[type="file"]').setInputFiles(path.resolve('resources/onboarding-demo/shot-5.jpg'))
+      await uploadThroughPlus(composer, path.resolve('resources/onboarding-demo/shot-5.jpg'), 'add 1 reference image')
       await expect(pill, 'board:ModelSurfaces/cost.send-pill').toHaveText(`≥${credits(s25)}`, { timeout: stationTimeout() })
-      await win.keyboard.press('Escape')
       const lowerHover = await hoverText()
       assert(lowerHover.text.includes(credits(s25)), `lower-bound hover carries the number: ${lowerHover.text}`)
       assert(lowerHover.text.endsWith(asOfSentence(locale)), `lower-bound hover ends with the price-list date: ${lowerHover.text}`)

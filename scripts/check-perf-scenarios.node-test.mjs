@@ -374,11 +374,36 @@ test('Node JSON driver reads non-UI metrics without a script-specific adapter', 
   assert.deepEqual(validateScenarios([{ file: 'tests/perf/scenarios/sample-drag.json', data: scenario }], { exists: () => true }), [])
 })
 
-test('Node JSON driver rejects noisy, dropped, invalid and missing measurements instead of filtering', () => {
+test('Node JSON driver counts a busy round when every sample is within budget, and voids it when one is over', () => {
+  const driver = DRIVERS[NODE_JSON_SCRIPT]
+  const scenario = { metrics: ['pauseMs', 'other'], budget: 5 }
+  const busy = (pauseMs) => ({ runs: 5, noisy: true, metrics: { pauseMs, other: [90, 90, 90, 90, 90] } })
+  // 2026-12-27 同一台机器上的两轮：负载都在 10 以上，一轮全在 5 以内，一轮有两次被别的活挤慢。
+  const within = busy([1.94, 1.97, 3.11, 2.11, 5])
+  assert.deepEqual(driver.readRuns(within, scenario).pauseMs, within.metrics.pauseMs)
+  assert.equal(driver.isNoisy(within), true)
+  assert.equal(driver.isNoisy({ ...within, noisy: false }), false)
+  assert.throws(() => driver.readRuns(busy([2.31, 2.42, 2.6, 4.36, 214.52]), scenario), /noisy.*1 of 5.*measure again/i)
+  assert.deepEqual(driver.readRuns({ ...busy([2.31, 2.42, 2.6, 4.36, 214.52]), noisy: false }, scenario).pauseMs.length, 5)
+})
+
+test('perf-scenarios stops on an option it does not know instead of running every scenario', () => {
+  for (const args of [['--help'], ['--id'], ['--id', '--runs', '7'], ['canvas-drag-300'], ['--list', '--updatebaseline']]) {
+    const run = spawnSync(process.execPath, [path.join(here, 'perf-scenarios.mjs'), ...args], { encoding: 'utf8', timeout: 20_000 })
+    assert.equal(run.status, 2, `${args.join(' ')}: ${run.stdout}`)
+    assert.equal(run.stdout, '')
+  }
+  const listed = spawnSync(process.execPath, [path.join(here, 'perf-scenarios.mjs'), '--', '--list'], { encoding: 'utf8', timeout: 20_000 })
+  assert.equal(listed.status, 0, listed.stderr)
+  assert.match(listed.stdout, /canvas-prompt-name-pause-500/)
+})
+
+test('Node JSON driver rejects dropped, invalid and missing measurements instead of filtering', () => {
   const driver = DRIVERS[NODE_JSON_SCRIPT]
   const good = { runs: 5, noisy: false, metrics: { rssMiB: [11, 12, 13, 14, 15] } }
   for (const [payload, message] of [
-    [{ ...good, noisy: true }, /noisy/i],
+    [{ ...good, noisy: true }, /noisy/i], // 没给预算，判不了忙的这一轮算不算
+    [{ ...good, noisy: undefined }, /noise result/i],
     [{ ...good, metrics: { rssMiB: [11, 12, 13, 14] } }, /sample|count|runs/i],
     [{ ...good, metrics: { rssMiB: [11, 12, null, 14, 15] } }, /finite|numeric/i],
     [{ ...good, metrics: { rssMiB: [11, 12, Infinity, 14, 15] } }, /finite|numeric/i],
@@ -408,7 +433,7 @@ test('Node JSON wrapper rejects good files from failed children and bad JSON or 
   for (const [source, message] of [
     [`fs.writeFileSync(out,JSON.stringify({runs,noisy:false,metrics:{rssMiB:[1,2,3,4,5]}}));process.exit(9)`, /instrument exited 9/i],
     [`fs.writeFileSync(out,'<html>upstream error</html>')`, /JSON/i],
-    [`fs.writeFileSync(out,JSON.stringify({runs,noisy:true,metrics:{rssMiB:[1,2,3,4,5]}}))`, /noisy/i],
+    [`fs.writeFileSync(out,JSON.stringify({runs,metrics:{rssMiB:[1,2,3,4,5]}}))`, /noise result/i],
     [`fs.writeFileSync(out,JSON.stringify({runs,noisy:false,metrics:{rssMiB:[1,2,3,4]}}))`, /sample|count|runs/i],
   ]) {
     const run = nodeJsonProbe(source)

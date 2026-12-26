@@ -203,7 +203,10 @@ try {
   assert.match(noImageLines.slice(1).join(en ? ' ' : ''), L.upperBound, `hover second line states the upper-bound cost: ${JSON.stringify(noImageLines)}`)
   shot('LS02b-no-image-hint')
   ui('move', '12', '12')
+  // 参考入口只有「+」：点开和打 @ 同一张列表，底下第一颗是「从画布点选」。
   ui('click', 'css:[data-composer-host] [data-reference-entry="true"]')
+  await until(visible('[data-mention-list] [data-board="mention.actions"]'), 'the + opens the mention list')
+  ui('click', 'css:[data-mention-list] [data-board="mention.actions"] button')
   clickNodeCenter(sourceId)
   clickNodeCenter(derived.id)
   await until(`document.querySelector('[aria-label=${JSON.stringify(L.generate)}]')?.disabled === false`, 'reconnecting the source image re-enables send')

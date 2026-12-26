@@ -16,6 +16,7 @@ import { decideArrayReferenceRemoval, resolveReferencePlacement } from '../../ru
 import { resolveGenericFrames } from '../../runner/generationReferenceResolver'
 import { firstFrameLeftEmpty, putInReferenceSlot, readReferenceList, removeFromReferenceList, swapInReferenceList, withReferenceList } from './referenceList'
 import { removeMention } from '../../../assets/promptMentions'
+import { removeByHand, withDismissedReferences } from '../../store/canvasAutoReference'
 import { moveArrayItem } from '../../../assets/assetTypes'
 import { resultPreviewUrl as resultPreviewUrlOf } from './parameterControlModel'
 import { nodeReferenceCapacity } from './nodeCrossFieldConstraints'
@@ -28,7 +29,7 @@ type Access = ReturnType<typeof useNodeWriteAccess>
 type ArchMode = Parameters<typeof nodeReferenceCapacity>[0]
 
 /** 参考删除是一个用户手势：画布写口先打一次快照，再用同一个 updateNode 落下全部字段，避免被前一笔导演台写入吞掉 Cmd+Z。面板草稿写口不碰画布历史。 */
-function updateReferenceNode(ctx: ReferenceWriteContext, patch: Partial<GenerationCanvasNode>, barrier: 'new' | 'existing' = 'new'): void {
+function updateReferenceNode(ctx: Pick<ReferenceWriteContext, 'node' | 'updateNode'>, patch: Partial<GenerationCanvasNode>, barrier: 'new' | 'existing' = 'new'): void {
   const canvas = useGenerationCanvasStore.getState()
   // NodeParameterControls is read-only in the panel host, so a deletion can only reach this path from the canvas.
   // Keep the snapshot explicit: the director's preceding attach runs in a suppressed transaction and must not swallow Cmd+Z.
@@ -90,7 +91,7 @@ type ReferencePatch = { meta?: Record<string, unknown>; prompt?: string }
  * 两个删除入口共用：删掉的若是导演台此刻挂着的那份预演 = 用户不要这份预演，同一次写入记退出、抹掉运镜句。
  * 「挂着的是哪份」只问挂接核的读口；用户自己加的同网址参考不算退出。
  */
-function withDirectorPreviewDismissal(ctx: ReferenceWriteContext, nodes: readonly GenerationCanvasNode[], currentNode: GenerationCanvasNode, patch: ReferencePatch, url: string): ReferencePatch {
+function withDirectorPreviewDismissal(ctx: Pick<ReferenceWriteContext, 'getLatestMeta'>, nodes: readonly GenerationCanvasNode[], currentNode: GenerationCanvasNode, patch: ReferencePatch, url: string): ReferencePatch {
   if (!directorPreviewReferenceRemoval(nodes, currentNode, url, lastAttachedCameraMoveUrl(currentNode))) return patch
   const prompt = withoutPreviewLines(withoutVideoDirective(patch.prompt ?? currentNode.prompt ?? ''))
   return {
@@ -100,8 +101,25 @@ function withDirectorPreviewDismissal(ctx: ReferenceWriteContext, nodes: readonl
   }
 }
 
-export function removeFromArray(ctx: ReferenceWriteContext, metaKey: string, index: number): void {
+/** 他叉掉的这张，名字还在字里就不再提（和删头像、删线同一本账）。 */
+function withReferenceDismissed(ctx: Pick<ReferenceWriteContext, 'getLatestMeta'>, nodes: readonly GenerationCanvasNode[], currentNode: GenerationCanvasNode, patch: ReferencePatch, url: string): ReferencePatch {
+  const meta = patch.meta ?? ctx.getLatestMeta()
+  const next = withDismissedReferences({ ...currentNode, meta }, nodes, [url])
+  return next && next !== meta ? { ...patch, meta: next } : patch
+}
+
+/** 参考行上的 ×。 */
+export const removeFromArray = (ctx: ArrayRemovalContext, metaKey: string, index: number) => removeByHand(() => takeFromArray(ctx, metaKey, index, 'erase'))
+
+type ArrayRemovalContext = Pick<ReferenceWriteContext, 'node' | 'archMode' | 'latestNode' | 'updateNode' | 'getLatestMeta' | 'storeDisconnectEdge'>
+
+/** `mentions`：参考行上的 × 连字里的头像一起抹（erase）；头像是他在字里删的，字已经是他要的样子，不再动（keep）。 */
+export function takeFromArray(ctx: ArrayRemovalContext, metaKey: string, index: number, mentions: 'erase' | 'keep'): void {
   const { node } = ctx
+  const write = ({ prompt, ...patch }: ReferencePatch, url: string | null, barrier?: 'existing') => {
+    const kept = mentions === 'keep' ? patch : url ? withReferenceDismissed(ctx, state.nodes, currentNode, { ...patch, ...(prompt === undefined ? {} : { prompt }) }, url) : patch
+    if (Object.keys(kept).length > 0) updateReferenceNode(ctx, kept, barrier)
+  }
   // 「×」按这一项的来源分流（单一真相源 decideArrayReferenceRemoval）：
   // 来自连边 → 断边（之前只删 meta 不断边，边来源的图重渲染又被解析回来 = 「叉不掉」根因）；
   // 来自上传 → 按 url 删 meta（显示 index 是「边+上传」合并列表的下标，不能直接拿去 filter meta 数组）。
@@ -121,11 +139,10 @@ export function removeFromArray(ctx: ReferenceWriteContext, metaKey: string, ind
     const metaArr = readArchetypeArrayForWrite(latestMeta, metaKey, ctx.archMode)
     const cleanedMeta = decision.url ? metaArr.filter((u) => u !== decision.url) : metaArr
     const nextPrompt = promptAfterRemovingMention(decision.url)
-    const patch: { meta?: Record<string, unknown>; prompt?: string } = {}
+    const patch: ReferencePatch = {}
     if (cleanedMeta.length !== metaArr.length) patch.meta = archetypeArrayWrite(latestMeta, metaKey, cleanedMeta)
     if (nextPrompt != null && nextPrompt !== (currentNode.prompt || '')) patch.prompt = nextPrompt
-    const finalPatch = decision.url ? withDirectorPreviewDismissal(ctx, state.nodes, currentNode, patch, decision.url) : patch
-    if (Object.keys(finalPatch).length > 0) updateReferenceNode(ctx, finalPatch, 'existing')
+    write(decision.url ? withDirectorPreviewDismissal(ctx, state.nodes, currentNode, patch, decision.url) : patch, decision.url, 'existing')
     return
   }
   if (decision.kind === 'noop') return
@@ -134,17 +151,19 @@ export function removeFromArray(ctx: ReferenceWriteContext, metaKey: string, ind
   const latestMeta = ctx.getLatestMeta()
   const next = readArchetypeArrayForWrite(latestMeta, metaKey, ctx.archMode).filter((u) => u !== decision.url)
   const nextPrompt = promptAfterRemovingMention(decision.url)
-  updateReferenceNode(ctx, withDirectorPreviewDismissal(ctx, state.nodes, currentNode, {
+  write(withDirectorPreviewDismissal(ctx, state.nodes, currentNode, {
     meta: archetypeArrayWrite(latestMeta, metaKey, next),
     ...(nextPrompt != null && nextPrompt !== (currentNode.prompt || '') ? { prompt: nextPrompt } : {}),
-  }, decision.url))
+  }, decision.url), decision.url)
 }
 
 /**
  * 删一张「未用到」的图（参考行淡显那张上的 ×，用户 10-22 拍板 ⑫）。上传的：从节点参考列表里删；连线来的（首尾帧已满、
  * 多出来的那条）：断开那条线。提示词里指向它的 @ 一起删，和删在用的那张同一个规矩。
  */
-export function removeUnusedReference(ctx: ReferenceWriteContext, url: string): void {
+export const removeUnusedReference = (ctx: ReferenceWriteContext, url: string) => removeByHand(() => takeUnusedReference(ctx, url))
+
+function takeUnusedReference(ctx: ReferenceWriteContext, url: string): void {
   const { node } = ctx
   const state = useGenerationCanvasStore.getState()
   const currentNode = ctx.latestNode(node.id) ?? node
@@ -154,7 +173,7 @@ export function removeUnusedReference(ctx: ReferenceWriteContext, url: string): 
   const promptPatch = nextPrompt !== (currentNode.prompt || '') ? { prompt: nextPrompt } : {}
   if (edge) {
     ctx.storeDisconnectEdge(edge.id)
-    const finalPatch = withDirectorPreviewDismissal(ctx, state.nodes, currentNode, promptPatch, url)
+    const finalPatch = withReferenceDismissed(ctx, state.nodes, currentNode, withDirectorPreviewDismissal(ctx, state.nodes, currentNode, promptPatch, url), url)
     if (Object.keys(finalPatch).length > 0) updateReferenceNode(ctx, finalPatch, 'existing')
     return
   }
@@ -167,7 +186,8 @@ export function removeUnusedReference(ctx: ReferenceWriteContext, url: string): 
     if (slot) updateReferenceNode(ctx, { meta: { ...latestMeta, ...parameterReferenceMetaPatch(slot, slots, null) }, ...promptPatch })
     return
   }
-  updateReferenceNode(ctx, withDirectorPreviewDismissal(ctx, state.nodes, currentNode, { meta: withReferenceList(latestMeta, removeFromReferenceList(list, url)), ...promptPatch }, url))
+  updateReferenceNode(ctx, withReferenceDismissed(ctx, state.nodes, currentNode,
+    withDirectorPreviewDismissal(ctx, state.nodes, currentNode, { meta: withReferenceList(latestMeta, removeFromReferenceList(list, url)), ...promptPatch }, url), url))
 }
 
 function existingEdgeOf(ctx: ReferenceWriteContext, slot: ImageUrlSlot) {

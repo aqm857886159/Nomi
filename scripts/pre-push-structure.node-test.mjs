@@ -42,6 +42,7 @@ import {
   runNode,
   runRelatedGate,
   runWithDeadline,
+  withUnfinished,
   scanGuardsToRun,
   selectGates,
 } from './pre-push-contracts.mjs'
@@ -561,14 +562,11 @@ test('慢变异门岗自检不进相关单测，且仍由 gates:contracts 执行
   }
 })
 
-test('必红：假慢测试（永不退出）→ 到上限被终止、**非零**、note 照实写「超时，结果未知」并点名文件；真红的测试照样红', async (t) => {
-  // 2026-12-05 复盘（docs/engineering/direction-checks/2026-12-05-pre-push-timeout-soft-pass.md）：以前这里断言「超时不算红」，
-  // 把「没跑完」写成了通过。超时是「不知道」，不是「过了」——推送前不知道就不放行，照实说结果未知。
+test('假慢测试（永不退出）→ 到上限被终止、状态保持 124（不改成 0）、note 点名文件；真红的测试照样红', async (t) => {
+  // 没跑完就写没跑完：这里只交状态，拦不拦由 formatSummary 一处定。
   const { result: timedOut, file: slow } = await readyTreeTimeout(t, (file, budgetMs) =>
     runRelatedTests({ vitest: [], node: [file], browser: [], skipped: [], truncated: 0 }, isolatedRun, { budgetMs }))
-  assert.notEqual(timedOut.status, 0, '超时不许当通过')
-  assert.match(timedOut.note, /超时，结果未知/)
-  assert.doesNotMatch(timedOut.note, /CI 会跑/, '不许用「CI 会跑」把没跑完说成没事')
+  assert.equal(timedOut.status, 124, '没跑完不许写成通过')
   assert.ok(timedOut.note.includes(slow), '要点名没跑完的文件')
   const dir = makeTempDir('nomi-related-red-')
   const red = path.join(dir, 'red.node-test.mjs')
@@ -676,37 +674,47 @@ test('正例：挑得出来时照常先挑再跑，跑的结果原样返回（�
   assert.equal(result.status, 0)
 })
 
-// ── 超时 = 结果未知 = 不放行（2026-12-05 #1799：负载 35 + 冷缓存，typecheck 超时被软化成通过，TS2345 漏到 CI）──────────────
-// 以前（10-10）这里断言「typecheck 超时 → 状态 0、写『本机没跑完，CI 会跑』」，是把错误当正例守着的靶子（复盘第 4 节）。
+// ── 没跑完不拦，真红才拦（2026-12-27 换掉 2026-12-05 的「超时不放行」：机器一忙就把没错的代码拦在外面）──────────────
 
-test('必红：任何门岗超时（含 typecheck）→ 非零，照实报「超时，结果未知」并给重跑命令；没有软超时这条路', async () => {
-  const typecheck = SCAN_TESTS.find((scan) => scan.name === 'typecheck')
-  assert.ok(typecheck, 'typecheck 要在推送前门岗里')
-  assert.deepEqual(SCAN_TESTS.filter((scan) => 'softTimeout' in scan).map((scan) => scan.name), [], '没有哪道门可以软超时')
-  assert.doesNotMatch(read('scripts/pre-push-contracts.mjs'), /softTimeout|softenTimeout/, '入口里不许留把超时改判成通过的函数')
-  assert.doesNotMatch(read('scripts/pre-push-related-tests.mjs'), /status === 124\)\s*\{[^}]*continue/, '相关单测不许跳过超时')
-  const hung = await isolatedRun(['-e', 'setInterval(() => {}, 1000)'], {}, { timeoutMs: 1000, name: 'typecheck' })
-  assert.equal(hung.status, 124, '先确认这是真超时')
-  const { text, failed } = formatSummary([{ name: 'typecheck', ...hung }])
-  assert.deepEqual(failed.map((result) => result.name), ['typecheck'], '超时的门必须让钩子非零')
-  assert.match(text, /typecheck[^\n]*超时，结果未知/)
-  assert.doesNotMatch(text, /✅ typecheck/, '超时不许打绿勾')
-  assert.doesNotMatch(text, /✖ typecheck/, '超时也不许写成「没过」——它是不知道')
-  assert.ok(text.includes(typecheck.rerun), '要给出手动重跑这一道的命令')
-})
+const hungGate = (name) => isolatedRun(['-e', 'setInterval(() => {}, 1000)'], {}, { timeoutMs: 1000, name }).then((result) => ({ name, ...result }))
+const NOT_FINISHED = /⏱ typecheck[^\n]*没跑完，云端会跑完整的，红了照样合不进主线/
 
-test('旧案 #1799 + 模拟超时：typecheck 经真实路径（runScanTest）超时 → 124，汇总非零、写「超时，结果未知」；改动清单真的交给了 typecheck', async () => {
+test('只有没跑完、没有真红 → 放行；照实写没跑完，不打绿勾', async () => {
+  // 走和钩子同一个 runScanTest；改动清单真的交给了 typecheck（#1799 的三个文件）
   const files = ['electron/agentLane/laneProviderGuard.mts', 'electron/agentLane/laneHostDrive.mts', 'electron/agentLane/laneModelProvider.mts']
   assert.ok(selectGates(files).includes('typecheck'), '这三个文件必须选中 typecheck')
   const typecheck = SCAN_TESTS.find((scan) => scan.name === 'typecheck')
   assert.deepEqual(JSON.parse(typecheck.envFor(files).NOMI_TYPECHECK_PATHS), files, '按改动挑份：改动清单要交给 typecheck.mjs')
   assert.deepEqual(typecheck.envFor(null), {}, '算不出改动就不交，五份全跑')
-  // 负载 35 + 冷缓存那次的形状：门岗本身跑不完。用永不退出的进程顶替 typecheck，走和钩子同一个 runScanTest。
   const hung = await runScanTest({ ...typecheck, argv: ['-e', 'setInterval(() => {}, 1000)'] }, files, { timeoutMs: 1000 })
-  assert.equal(hung.status, 124)
-  const { text, failed } = formatSummary([hung])
-  assert.deepEqual(failed.map((result) => result.name), ['typecheck'], '超时必须让钩子非零（以前这里是 0，TS2345 漏到 CI）')
-  assert.match(text, /BLOCKED：1 项超时，结果未知：typecheck/)
+  assert.equal(hung.status, 124, '状态照实是 124，不改成 0')
+  const { text, failed } = formatSummary([hung, { name: 'check:filesize', status: 0, output: '', ms: 5 }])
+  assert.deepEqual(failed, [], '没有真红就不拦')
+  assert.match(text, NOT_FINISHED)
+  assert.doesNotMatch(text, /✅ typecheck|BLOCKED/)
+})
+
+test('没跑完加一条真红 → 拦，只点名真红的；只有真红 → 拦', async () => {
+  const red = { name: 'check:filesize', status: 1, output: '超了 3 行', ms: 5 }
+  const mixed = formatSummary([await hungGate('typecheck'), red])
+  assert.deepEqual(mixed.failed.map((result) => result.name), ['check:filesize'])
+  assert.match(mixed.text, NOT_FINISHED)
+  assert.match(mixed.text, /BLOCKED：1 项没过：check:filesize/)
+  assert.deepEqual(formatSummary([red]).failed, [red])
+})
+
+test('整个钩子到总时限：期限前跑出的真红还在、照拦；被终止的和没轮到的都算没跑完、不算红', async () => {
+  const tasks = (first) => [async () => first, () => hungForever('typecheck'), async () => ({ name: 'lint:changed', status: 1, output: '', ms: 1 })]
+  const hungForever = async (name) => ({ name, ...(await isolatedRun(['-e', 'setInterval(() => {}, 1000)'], {}, { timeoutMs: 60_000, name })) })
+  const names = ['check:filesize', 'typecheck', 'lint:changed']
+  for (const [status, blocked] of [[1, ['check:filesize']], [0, []]]) {
+    // 同时只跑一个：到期时第二道正在跑，第三道还没轮到
+    const outcome = await runWithDeadline(tasks({ name: 'check:filesize', status, output: '', ms: 1 }), 1, 1500)
+    assert.equal(outcome.timedOut, true)
+    const results = withUnfinished(outcome.results, names)
+    assert.deepEqual(results.map((result) => [result.name, result.status]), [['check:filesize', status], ['typecheck', 124], ['lint:changed', 124]])
+    assert.deepEqual(formatSummary(results).failed.map((result) => result.name), blocked)
+  }
 })
 
 // ── 扫全仓 / 扫目录的守卫测试必须有去处（2026-10-10 一天漏 4 个：#1156 offLedgerEgress.structure、#1142 fileIdentity / mcpClientRegistry / check-network-entry）──

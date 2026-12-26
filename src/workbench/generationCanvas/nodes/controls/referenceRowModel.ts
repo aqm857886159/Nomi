@@ -19,6 +19,10 @@ export function computeReferenceRowModel(args: {
   assetSlots: AssetSlot[]
   assetValuesByKey: Record<string, string | string[] | undefined>
   arraySlots: ArchetypeArraySlot[]
+  /** 每个数组格占了几个位置（连着、还没出图的也占）。 */
+  occupiedByKey?: ReadonlyMap<string, number>
+  /** 参考总数到顶了：上限是几。没到顶不给。 */
+  totalLimit?: number | undefined
   /** 节点参考列表里这次发不出去的图（resolveReferencePlacement 的 unused，和请求组装同一个推导）。 */
   unusedUploads: readonly string[]
   /** unusedUploads 里「先放一边」的旧工程残留（resolveReferencePlacement 的 parked）：点一下放回在用。 */
@@ -59,5 +63,10 @@ export function computeReferenceRowModel(args: {
   for (const { slot, count } of filled) arrayCounts[slot.accept] += count
   const arrayCount = arrayCounts.image + arrayCounts.video + arrayCounts.audio
   const arrayFull = filled.length > 0 && filled.every(({ slot, count }) => slot.max !== undefined && count >= slot.max)
-  return { unusedUrls, parkedUrls, referenceInfos, arrayCount, arrayCounts, arrayFull }
+  // 放满了写「3/3」：总数到顶写总数；只放了一种又放满了写这一种。几种各有各的上限时，由行尾按类型报数。
+  const used = arraySlots.map((slot) => ({ max: slot.max, count: args.occupiedByKey?.get(slot.metaKey) ?? 0 })).filter(({ count }) => count > 0)
+  const only = used.length === 1 ? used[0]! : null
+  const fullMark = args.totalLimit !== undefined ? `${args.totalLimit}/${args.totalLimit}`
+    : only?.max !== undefined && only.count >= only.max ? `${only.max}/${only.max}` : ''
+  return { unusedUrls, parkedUrls, referenceInfos, arrayCount, arrayCounts, arrayFull, fullMark }
 }

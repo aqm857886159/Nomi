@@ -366,7 +366,7 @@ try {
   const mentionChip = row6.locator('[data-storyboard-mention-chip="true"]')
   await expectVisible(mentionChip, '@ 胶囊没有落在提示词里')
   await mentionChip.hover()
-  await expectVisible(mentionChip.locator('[data-storyboard-mention-preview="true"]'), '@ 胶囊悬停预览没有出现')
+  await expectVisible(win.locator('[data-storyboard-mention-preview="true"]'), '@ 胶囊悬停预览没有出现')
   await snap('20-mention-hover-preview.png')
   await mentionChip.dblclick()
   await expectVisible(win.locator('[role="dialog"][aria-modal="true"]').last(), '@ 胶囊双击没有打开全屏预览')

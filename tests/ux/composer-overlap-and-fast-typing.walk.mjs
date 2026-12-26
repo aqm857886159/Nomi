@@ -10,8 +10,8 @@
 //
 // 2026-10-27 按 B3 生成框重写（设计卡 docs/plan/2026-10-27-composer-walk-b3.md，含逐条断言的保留 / 改 / 退役对账表）：
 //   · 模型从界面上选：底栏模型芯片 → 菜单里点一个能选、又收参考图的模型。不在数据层钉模型——钉出来的是界面上选不到的假现场；
-//   · 参考图：画布底部「导入」经系统文件选择器导入真实 4K 图，再用生成框参考行的「画布点选」把那张卡接进来
-//     （B3 去掉了「改图」方式钮，原来那一颗「加参考」拆成「画布点选」和「+」两颗，方式跟着输入走）；
+//   · 参考图：画布底部「导入」经系统文件选择器导入真实 4K 图，再用生成框参考行的「+」→「从画布点选」把那张卡接进来
+//     （2026-12-26 起参考入口只有「+」这一颗，方式跟着输入走）；
 //   · 生成供应商、「帮写」用的文本模型都是本机回环夹具（tests/ux/agent-runtime-fixture.mjs）：零 key、零花费、出网闸只放行本机；
 //   · 「生成方式模式栏完整、tab 点得中」那条退役：B3 图片节点没有这一组，视频的在参数面板顶部（对账表写了依据）。
 //
@@ -39,6 +39,7 @@ import { stationTimeout } from './_station-budget.mjs'
 import { NODE_COMPOSER_WIDTH } from './_composerWidth.mjs'
 import { MIN_WINDOW } from './_minWindow.mjs'
 import { clickOrFail, expect, expectAbsent, expectHittable, expectVisible, proveProbe } from './_assert.mjs'
+import { PICK_BAR, composerPlus, pickThroughPlus } from './_composerPlus.mjs'
 import { waitForCanvasViewportSettled } from './_canvasHit.mjs'
 import { addCanvasNode, canvasAddBar, canvasFitView, newProjectEntry, setAppLanguage, switchWorkspace } from './_shell.mjs'
 import { FIXTURE_APIMART_MODEL_LABEL, flattenRequestText } from './agent-runtime-fixture.mjs'
@@ -147,22 +148,18 @@ async function pickModelInComposer(win, nodeId, locale, label) {
   await walk.snap(`${locale === 'en' ? 'en' : 'zh'}-model-menu-checked`)
   await clickOrFail(chip, `${label}：再点芯片收起菜单`)
   await expect(menu, `${label}：模型菜单收起`).toBeHidden()
-  await expect(composer.locator('[data-reference-entry]'), `${label}：参考行「画布点选」可点（选中的模型收参考图）`).toBeEnabled()
-  await expect(composer.locator('[data-reference-add-entry], [data-asset-add-tile]').first(), `${label}：参考行「+」可点`).toBeEnabled()
+  await expect(composerPlus(composer), `${label}：参考行「+」可点（选中的模型收参考图）`).toBeEnabled()
   report.modelPick.push({ label, before, picked: PICKED_MODEL })
 }
 
 /**
- * 加参考（B3）：生成框参考行的「画布点选」→ 画布进点选态 → 点导入好的素材卡 → 接进来，参考行出现在用的小图。
- * 为什么不走「+」→「上传本地文件」：在还停在文生图的新建图片节点上，那条导入出来的素材卡会被选中、生成框跟着收起，
- * 结果只建了卡、没接上（2026-10-27 走查实测，产品问题另报）。这条走查守的是浮框位置与输入，不是上传；
- * 画布点选同样是生成框里真有的入口（板 ComposerB3 ref.tool.canvas-pick）。
+ * 加参考：生成框参考行的「+」→ 列表底下「从画布点选」→ 画布进点选态 → 点导入好的素材卡 → 接进来，参考行出现在用的小图。
+ * 图已经导入在画布上，所以点它，不再上传一份。
  */
 async function attachReferenceByCanvasPick(win, nodeId, assetId, label) {
   const composer = win.locator(composerOf(nodeId))
-  const pickBar = win.locator('[data-canvas-pick-bar]')
-  await clickOrFail(composer.locator('[data-reference-entry]'), `${label}：参考行「画布点选」`)
-  await expectVisible(pickBar, `${label}：画布进了点选态`)
+  const pickBar = win.locator(PICK_BAR)
+  await pickThroughPlus(composer, `${label}：参考行「+」`)
   await clickOrFail(win.locator(nodeOf(assetId)), `${label}：点导入好的素材卡`)
   const inUse = composer.locator(IN_USE_TILE)
   await expect(inUse, `${label}：真实 4K 图接进来了，是参考行里在用的小图`).toHaveCount(1, { timeout: IMPORT_TIMEOUT })

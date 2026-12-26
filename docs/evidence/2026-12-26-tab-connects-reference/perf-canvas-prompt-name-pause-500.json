@@ -1,0 +1,41 @@
+{
+  "machine": "darwin arm64 Apple M5 x10 / 24GB",
+  "commit": "26d4f94f11",
+  "head": "26d4f94f1118b8927cc0a8155e42077873bc0ca1",
+  "dirty": true,
+  "sourceTree": "9f4555138877f972137a35a260a7e92d77b0c767",
+  "date": "2026-12-26",
+  "runs": 9,
+  "results": [
+    {
+      "id": "canvas-prompt-name-pause-500",
+      "machine": "darwin arm64 Apple M5 x10 / 24GB",
+      "metrics": {
+        "pauseMs": {
+          "runs": 9,
+          "median": 2.2,
+          "p95": 3.9
+        }
+      },
+      "samples": {
+        "pauseMs": [
+          2.37,
+          2.26,
+          2.19,
+          4.99,
+          2.16,
+          2.01,
+          2.02,
+          2.01,
+          1.99
+        ]
+      },
+      "noisy": true,
+      "budget": 5,
+      "verdict": {
+        "status": "no-same-machine-baseline",
+        "note": ""
+      }
+    }
+  ]
+}

@@ -16,10 +16,12 @@
 // 结构约束：store 里 layer 为 'document' 的动作只能在这个文件里实现（canvasWriteBoundary 的动作分层表 +
 // CanvasDocumentActions 的键与之相等的类型断言）；它们只构造一份 CanvasDocumentWrite 交给 commit。
 import { backfillShotIndexes } from '../model/shotNumbering'
-import { replayCanvasEvents } from '../events/canvasEventReducer'
+import { applyCanvasEvent, replayCanvasEvents } from '../events/canvasEventReducer'
 import { emitCanvasGesture } from '../events/canvasEventEmitter'
 import { getHistoryFlags, popRedo, popUndo, pushUndoSnapshot, clearHistory, type ProductionCanvasHistoryIntent, type UndoRestore } from '../events/canvasPatchHistory'
 import { mergeExternalCanvasWrite, type CanvasDocLike } from '../../../../electron/shared/canvas/externalCanvasWrite'
+import type { PatchDirection } from '../events/canvasDocumentPatches'
+import { referenceReplayEvents, type ReferenceChange } from './referenceChange'
 import type { CanvasRecoveryEvent } from '../../../../electron/shared/canvas/canvasRecoveryEvent'
 import { withLiveNodeFacts, withLiveRunState } from '../../../../electron/shared/canvas/landedNodeFields'
 import { convergeDeconstructionNodes } from '../nodes/shotTable/deconstructionLifecycle'
@@ -49,6 +51,8 @@ type CanvasDocumentWrite =
   | Readonly<{ kind: 'put-back'; nodes: readonly GenerationCanvasNode[]; edges: readonly GenerationCanvasEdge[] }>
   /** 把一个仍在的节点的 meta / prompt 放回某一刻（编辑层），事实层取活的。 */
   | Readonly<{ kind: 'node-fields'; nodeId: string; meta: Readonly<Record<string, unknown>>; prompt: string }>
+  /** 提示词框里撤销 / 重做：这张卡的参考（线、组连线、跟着线变的设置）回到那一笔之前 / 之后，之后改过的别的设置不动。 */
+  | Readonly<{ kind: 'reference-change'; change: ReferenceChange; direction: PatchDirection }>
 
 type Returned = Readonly<{ node: GenerationCanvasNode; outcomes: HeldNodeOutcome[] }>
 type FactRule = (target: GenerationCanvasNode, live: GenerationCanvasNode) => GenerationCanvasNode
@@ -307,6 +311,16 @@ export const createCanvasDocumentActions: CanvasSliceCreator<CanvasDocumentActio
         get().updateNode(write.nodeId, { meta: settled.meta, prompt: settled.prompt })
         return
       }
+      case 'reference-change': {
+        const live = get()
+        const events = referenceReplayEvents(live, write.change, write.direction)
+        if (!events.length) return
+        const next = events.reduce(applyCanvasEvent, { nodes: live.nodes, edges: live.edges, groups: live.groups })
+        pushUndoSnapshot(live)
+        restoring(() => replaceDocument(next, live.heldNodeOutcomes))
+        emitCanvasGesture(events)
+        return
+      }
       default: {
         const unhandled: never = write
         throw new Error(`canvas document write not handled: ${JSON.stringify(unhandled)}`)
@@ -328,5 +342,6 @@ export const createCanvasDocumentActions: CanvasSliceCreator<CanvasDocumentActio
     applyExternalGraph: ({ base, next, restoredEdgeIds }) => commit({ kind: 'external', base, next, ...(restoredEdgeIds ? { restoredEdgeIds } : {}) }),
     restoreGraph: (nodes, edges) => commit({ kind: 'put-back', nodes, edges }),
     restoreNodeFields: (nodeId, meta, prompt) => commit({ kind: 'node-fields', nodeId, meta, prompt }),
+    replayReferenceChange: (change, direction) => commit({ kind: 'reference-change', change, direction }),
   }
 }

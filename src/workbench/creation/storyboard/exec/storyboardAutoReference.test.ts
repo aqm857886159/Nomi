@@ -125,3 +125,21 @@ describe('普查：所有档案 × 所有起步模式，@ 与绑定一起成、�
     }
   }
 })
+
+/** 画布 2026-12-26 改成写到名字按 Tab 连、只认「· 定妆」前面那一截、同名只连一张；分镜表这一刀不跟着变，老方案打开不许多出参考。 */
+describe('分镜表还按老规矩：整个卡名对得上才补', () => {
+  const ready = (anchorId: string, name: string) => ({ anchorId, name, url: `nomi-local://asset/${anchorId}.png` })
+  const chip = (anchorId: string) => encodeMention(`nomi-local://asset/${anchorId}.png`)
+
+  it.each([['林夏 · 定妆', '林夏推开门'], ['深夜便利店', '便利店的灯亮着'], ['林夏', '看图1 的人']])('卡叫「%s」、字里写「%s」：不动', (name, prompt) => {
+    const before = shot({ prompt })
+    expect(autoReferenceShot(before, [ready('a', name)])).toBe(before)
+  })
+
+  it('整个卡名写在字里就补；两张卡同名，两张都补（老方案里存着的就是这样）', () => {
+    expect(autoReferenceShot(shot({ prompt: '林夏 · 定妆推开门' }), [ready('a', '林夏 · 定妆')]).prompt).toBe(`林夏 · 定妆${chip('a')}推开门`)
+    const both = autoReferenceShot(shot({ prompt: '陈默回头' }), [ready('a', '陈默'), ready('b', '陈默')])
+    expect(both.prompt).toBe(`陈默${chip('b')}${chip('a')}回头`)
+    expect(both.referenceBindings?.image_ref).toHaveLength(2)
+  })
+})

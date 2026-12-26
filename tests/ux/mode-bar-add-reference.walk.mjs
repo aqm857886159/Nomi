@@ -16,6 +16,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { launchNomiApp } from './_launchApp.mjs'
 import { DEFAULT_TIMEOUT_MS, expect, expectAbsent, expectVisible, clickOrFail, proveProbe, screenshotSettled } from './_assert.mjs'
+import { composerPlus, plusFileInput } from './_composerPlus.mjs'
 import { canvasAddBar, newProjectEntry } from './_shell.mjs'
 import { closeModeMenu, modeName, openModeMenu, pickMode, readModeCell } from './_modeMenu.mjs'
 import { uiText } from './full-walk/invariants.mjs'
@@ -57,7 +58,7 @@ let passed = 0
 const record = (label) => { passed += 1; console.log(`  ✓ ${label}`) }
 const shot = (name) => screenshotSettled(win, { path: path.join(shotsDir, `${name}.png`) })
 const composer = win.locator('.generation-canvas-v2-node__composer').first()
-const plus = () => composer.locator('button[data-reference-add-entry]').first()
+const plus = () => composerPlus(composer)
 
 async function newSeedanceNode(locale) {
   await clickOrFail(canvasAddBar(win).locator('button[data-node-kind="video"]'), '工具条「视频」')
@@ -75,11 +76,9 @@ async function newSeedanceNode(locale) {
   await expect.poll(() => readModeCell(composer, locale), { message: '新节点的方式格应是文生视频' }).toBe(modeName(locale, 'text'))
 }
 
-/** 点「+」打开素材选择器，返回上传口的 accept（=「+」给的类别）。 */
-async function openPlus(locale) {
-  await clickOrFail(plus(), '参考行的「+」')
-  const input = win.locator(`input[type="file"][aria-label="${uiText(locale, 'assetLibrary.picker.uploadLocal')}"]`).first()
-  await input.waitFor({ state: 'attached' })
+/** 点「+」走到上传那一步，返回上传口和它的 accept（=「+」给的类别）。 */
+async function openPlus() {
+  const input = await plusFileInput(composer, '参考行的「+」')
   return { input, accept: (await input.getAttribute('accept')) ?? '' }
 }
 
@@ -92,19 +91,18 @@ async function scenario(lang, locale) {
   const tryIds = await win.locator('[data-node-try-recipe]').evaluateAll((els) => els.map((el) => el.getAttribute('data-node-try-recipe')))
   if (JSON.stringify(tryIds) !== JSON.stringify(['video.firstFrame', 'video.firstLast'])) throw new Error(`WALK FAIL: Seedance 空节点「试试」应只列首帧、首尾帧两项，实际 ${JSON.stringify(tryIds)}`)
   record(`${lang} · 空节点「试试」只列 ${tryIds.join(' / ')}`)
-  const empty = await openPlus(locale)
+  const empty = await openPlus()
   if (!/audio/.test(empty.accept) || !/image/.test(empty.accept) || !/video/.test(empty.accept)) throw new Error(`WALK FAIL: 空节点「+」给的类别应含图 / 视频 / 音频，实际 accept=${empty.accept}`)
   record(`${lang} · 文生视频空节点「+」给图 / 视频 / 音频（accept=${empty.accept}）`)
   await shot(`${lang}-01-text-plus-picker`)
   await empty.input.setInputFiles(wav)
   await expect.poll(() => readModeCell(composer, locale), { message: '放了音频后方式格应自己换成全能参考', timeout: DEFAULT_TIMEOUT_MS }).toBe(modeName(locale, 'reference'))
-  await win.keyboard.press('Escape')
   record(`${lang} · 「+」上传音频 → 方式格「${modeName(locale, 'reference')}」`)
   await shot(`${lang}-02-audio-to-reference`)
 
   // ② 放一张图 → 菜单点图生视频 →「+」还在 → 再放一张 → 方式自己换走。
   await newSeedanceNode(locale)
-  const first = await openPlus(locale)
+  const first = await openPlus()
   await first.input.setInputFiles(pngA)
   await expect.poll(() => readModeCell(composer, locale), { message: '放了一张图后方式格应离开文生视频', timeout: DEFAULT_TIMEOUT_MS }).not.toBe(modeName(locale, 'text'))
   await win.keyboard.press('Escape')
@@ -113,7 +111,7 @@ async function scenario(lang, locale) {
   await expectVisible(plus(), '图生视频放了首帧之后「+」还在（以前这里没有「+」）')
   record(`${lang} · 图生视频放了首帧后「+」还在`)
   await shot(`${lang}-03-i2v-plus-still-there`)
-  const second = await openPlus(locale)
+  const second = await openPlus()
   await second.input.setInputFiles(pngB)
   // 图生视频只收 1 张：再放一张就放不下了，方式格自己换到收得下两张的那一种（换到哪种由 modeForInputs 定，
   // Seedance 2.0 首尾帧 / 全能参考都收得下，它取全能参考；只有首尾帧格的模型换成首尾帧——类测试逐格覆盖），行尾说一句「已改成 X」。

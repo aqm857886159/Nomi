@@ -42,7 +42,6 @@ import { createSlotFileUploads } from './controls/slotFileUploads'
 import { addAssetUrlToNode } from './nodeAssetWrite'
 import { addableReferenceKinds, type AssetDropKind } from '../model/nodeAssetDrop'
 import { resolveReferenceRowSlots } from './controls/referenceRowSlots'
-import { pickCanvasInputFor } from '../quickActions/nodeInputActions'
 import { assignSlotSource, removeFromArray, removeUnusedReference, reorderArray, restoreParkedReference, setSlotUrl, frameSwapControl, type ReferenceWriteContext } from './controls/referenceWrites'
 import {
   applyArchetypeVariantSwitch,
@@ -81,7 +80,6 @@ import QuantitySelect from './controls/QuantitySelect'
 import referenceRowTail, { modelLimitNotice } from './controls/referenceRowTail'
 import { computeReferenceRowModel } from './controls/referenceRowModel'
 import type { AssetRef, AssetKind } from '../../assets/assetTypes'
-import { pickNodeSlotReference } from './nodeSlotReferencePick'
 import InlineParameterBar, { type ComposerFooterSlots } from './InlineParameterBar'
 import { composerBarSummary } from './composerBarSummary'
 import { isLayerSplitMode } from '../../../../electron/shared/modelArchetypes/modeForInputs'
@@ -103,6 +101,8 @@ type NodeParameterControlsProps = {
   section?: 'all' | 'mode' | 'references' | 'parameters' | 'quantity' | 'model' | 'controls'
   /** 点参考 tile → 在描述框光标处插入 @ 引用 chip(主路径,由 composer 注入 editor 命令)。 */
   onInsertMention?: (url: string) => void
+  /** 「+」开打 @ 那张列表（composer 判：有提示词框、@ 收得下东西才给）。 */
+  onOpenMentions?: () => void
   /** 以下三件由生成框各算一份往下传（2026-10-16 可疑点 f / g）：控件不自己订整表、不各算一遍模型清单。 */
   graph: ComposerGraph; modelOptionsState: ModelOptionsState; readMappings: VendorMappingsReader
   /** section="parameters"：整条生成底栏（见 InlineParameterBar 的 `footer`）。 */
@@ -112,7 +112,7 @@ type NodeParameterControlsProps = {
 export default function NodeParameterControls({
   node,
   section = 'all',
-  onInsertMention,
+  onInsertMention, onOpenMentions,
   graph, modelOptionsState, readMappings,
   footer,
 }: NodeParameterControlsProps): JSX.Element | null {
@@ -131,7 +131,6 @@ export default function NodeParameterControls({
   const meta = React.useMemo<Record<string, unknown>>(() => node.meta || {}, [node.meta])
   const [uploadingSlotKey, setUploadingSlotKey] = React.useState('')
   const [uploadError, setUploadError] = React.useState('')
-  const cancelReferencePick = React.useRef<(() => void) | undefined>(undefined)
   const [openSlotKey, setOpenSlotKey] = React.useState('')
   const [uploadingArrayKey, setUploadingArrayKey] = React.useState('')
   const isImageLike = isImageLikeGenerationNodeKind(node.kind)
@@ -159,8 +158,6 @@ export default function NodeParameterControls({
     node, graph, isVideoLike, model: selectedModelOption, imageCatalogConfig,
     frameLabels: { first: t('generationCommon.parameters.firstFrame'), last: t('generationCommon.parameters.lastFrame') },
   })
-  // A point-pick belongs to the slot configuration that opened it.
-  React.useEffect(() => () => cancelReferencePick.current?.(), [node.id, openProjectId, referenceMode?.id, node.meta, edges])
   const renderedControls = resolveRenderedControls(selectedModelOption, meta, isImageLike, isVideoLike, { node, graph })
 
   const modeBodySpecs = React.useMemo(
@@ -549,10 +546,12 @@ export default function NodeParameterControls({
   // 视频节点的参考行一直在（文生视频也在）：「+」放进来什么，方式跟着现算——以前文生视频这里是建画布卡的旧入口，放不了音频。
   const videoAddRow = isVideoLike && addKinds !== null && !refsUnsupported
   const inputReferenceEntry = !assetSlots.length && !videoAddRow && canConnect && potentialReferenceKinds.length
-    ? <NodeInputReferenceEntry nodeId={node.id} accept={potentialReferenceKinds} /> : null
+    ? <NodeInputReferenceEntry nodeId={node.id} accept={potentialReferenceKinds} onOpenMentions={onOpenMentions} /> : null
 
-  const { unusedUrls, parkedUrls, referenceInfos, arrayCount, arrayCounts, arrayFull } = computeReferenceRowModel({
+  const remainingCapacity = referenceMode ? nodeReferenceCapacity(referenceMode, node, nodes, edges) : undefined
+  const { unusedUrls, parkedUrls, referenceInfos, arrayCount, arrayCounts, arrayFull, fullMark } = computeReferenceRowModel({
     node, nodes, edges, meta, assetSlots, assetValuesByKey, arraySlots, showReferences,
+    occupiedByKey: arrayOccupiedByKey, totalLimit: remainingCapacity === 0 ? referenceMode?.maxTotalReferences : undefined,
     unusedUploads: referencePlacement.unused, parkedUploads: referencePlacement.parked,
     fallbackName: (kind) => t(kind === 'video' ? 'assetLibrary.referenceVideo' : kind === 'audio' ? 'assetLibrary.referenceAudio' : 'assetLibrary.referenceImage'),
   })
@@ -578,7 +577,7 @@ export default function NodeParameterControls({
   const switchedRow = modeMenu && archMode ? modeMenu.rows.find((row) => row.id === archMode.id) : undefined
   const switchNoticeMeta = modeInputs && archMode ? liveModeSwitchNotice(meta, inputCount, archMode.id) : null
   const tail = referenceRowTail(t, {
-    unusedListReason: refsUnsupported ? 'model' : referenceArm.kind === 'declared-only' ? 'workflow' : null, unusedCount: unusedUrls.length, counts: arrayCounts, full: arrayFull, guidanceNote, modelLimit,
+    unusedListReason: refsUnsupported ? 'model' : referenceArm.kind === 'declared-only' ? 'workflow' : null, unusedCount: unusedUrls.length, counts: arrayCounts, full: arrayFull, marked: Boolean(fullMark), guidanceNote, modelLimit,
     switchNotice: switchNoticeMeta && switchedRow
       ? { count: switchNoticeMeta.count, allImages: Boolean(modeInputs?.inputs.every((input) => input.asset === 'image')), modeName: modeRowName(t, switchedRow) }
       : null,
@@ -619,7 +618,8 @@ export default function NodeParameterControls({
       {hasReferenceRow ? (
         <AssetReference
           slots={assetSlots}
-          remainingCapacity={referenceMode ? nodeReferenceCapacity(referenceMode, node, nodes, edges) : undefined}
+          remainingCapacity={remainingCapacity}
+          {...(fullMark ? { fullMark } : {})}
           capacityMessage={referenceMode?.maxTotalReferences === undefined ? undefined : t('generationCommon.parameters.referenceTotal', { max: referenceMode.maxTotalReferences })}
           valuesByKey={assetValuesByKey}
           occupiedByKey={arrayOccupiedByKey}
@@ -627,19 +627,7 @@ export default function NodeParameterControls({
           openSlotKey={openSlotKey}
           uploadingSlotKey={uploadingSlotKey || uploadingArrayKey}
           onTogglePicker={(key) => setOpenSlotKey((prev) => (prev === key ? '' : key))}
-          onPickOnCanvas={(slots) => {
-            setOpenSlotKey('')
-            // 有方式可换、又握着连线权能：点中哪张卡就按画布连线那个判据接进来（放进去之后现算方式），不按现在这个方式的格挑。
-            if (addKinds && canConnect) {
-              cancelReferencePick.current = pickCanvasInputFor(node.id)
-              return
-            }
-            cancelReferencePick.current = pickNodeSlotReference({
-              nodeId: node.id, slots, valuesByKey: assetValuesByKey, occupiedByKey: arrayOccupiedByKey,
-              remainingCapacity: referenceMode ? nodeReferenceCapacity(referenceMode, node, nodes, edges) : Infinity,
-              onPick: handleAssetPick,
-            })
-          }}
+          onOpenMentions={onOpenMentions}
           onPick={handleAssetPick}
           onUpload={(slot, file) => {
             void handleAssetUpload(slot, file)

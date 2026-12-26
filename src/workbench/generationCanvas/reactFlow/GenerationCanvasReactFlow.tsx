@@ -22,6 +22,7 @@ import { WORKSPACE_FILE_DRAG_MIME } from '../../explorer/workspaceFileDrag'
 import { ASSET_LIBRARY_DRAG_MIME } from '../../assets/assetLibraryDrag'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
+import { disconnectByHand } from '../store/canvasAutoReference'
 import { useStableCategoryNodes } from './useStableCategoryNodes'
 import { getCanvasGroupBoxes } from '../components/generationCanvasGeometry'
 import { projectCollapsedGroups } from '../model/canvasCardStackModel'
@@ -127,7 +128,6 @@ function GenerationCanvasReactFlowInner({ readOnly = false }: { readOnly?: boole
   const moveGroupNodes = useGenerationCanvasStore((state) => state.moveGroupNodes)
   const cancelConnection = useGenerationCanvasStore((state) => state.cancelConnection)
   const deleteSelectedNodes = useGenerationCanvasStore((state) => state.deleteSelectedNodes)
-  const disconnectEdge = useGenerationCanvasStore((state) => state.disconnectEdge)
   const copySelectedNodes = useGenerationCanvasStore((state) => state.copySelectedNodes)
   const cutSelectedNodes = useGenerationCanvasStore((state) => state.cutSelectedNodes)
   const pasteNodes = useGenerationCanvasStore((state) => state.pasteNodes)
@@ -429,15 +429,15 @@ function GenerationCanvasReactFlowInner({ readOnly = false }: { readOnly?: boole
 
   const handleEdgesDelete: OnEdgesDelete<GenerationFlowEdge> = React.useCallback((deletedEdges) => {
     if (readOnly) return
-    for (const edge of deletedEdges) disconnectEdge(edge.id)
+    disconnectByHand(deletedEdges.map((edge) => edge.id))
     setSelectedEdgeId(null)
-  }, [disconnectEdge, readOnly])
+  }, [readOnly])
 
   const deleteActiveEdge = React.useCallback(() => {
     if (readOnly || !selectedEdgeId) return
-    disconnectEdge(selectedEdgeId)
+    disconnectByHand([selectedEdgeId])
     setSelectedEdgeId(null)
-  }, [disconnectEdge, readOnly, selectedEdgeId])
+  }, [readOnly, selectedEdgeId])
 
   const restoreFlowNodes = React.useCallback(() => flowStore.optionsStore.getState().setNodes(projectedFlowNodesRef.current), [flowStore])
 

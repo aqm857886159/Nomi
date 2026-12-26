@@ -78,7 +78,7 @@
 }
 ```
 
-`budgetStatus`：`proposed` = 实现线提议的预算（必须在 `budgetBasis` 写依据：人的感知阈值、现有同类场景的数字），安静窗口量完基线后由协调改成 `approved`；不写 = 已定。
+`budgetStatus`：`proposed` = 实现线提议的预算（必须在 `budgetBasis` 写依据：人的感知阈值、现有同类场景的数字），量完基线后由协调改成 `approved`；不写 = 已定。
 
 **已知超预算（欠账）**：基线量出来就比预算慢、修复线还没修完的，登记 `budgetDebt`：
 
@@ -96,7 +96,9 @@
 
 **预算比哪个统计层级**（2026-10-21）：`budget` 默认比「跨轮中位数」；场景写 `"budgetStatistic": "p95"` 就比「跨轮 p95」（按键到上屏这类本身是每轮 p95 的指标，要声明按哪层比，别靠猜）。`response` 类另有 p95 尾部预算：显式 `"p95Budget": N`，不写 = 预算 × 1.5（即默认预算表的「≤100ms，p95 ≤150ms」）；登记了欠账的存量场景不判尾部预算。不要把所有场景机械改成「p95 的 p95」。
 
-3. `pnpm run perf:scenarios -- --smoke --id <id>`（1 次冒烟，确认脚本跑得通），再 `pnpm run perf:scenarios -- --id <id> --update-baseline` 写基线（≥5 次；跑的时候别的线在忙就加 `--noisy`，基线标 `noisy: true`，退化只提示）。写基线只许协调会话或验收线做，实现线把冒烟和 5 次的数字贴进 PR 即可。
+3. `pnpm run perf:scenarios -- --smoke --id <id>`（1 次冒烟，确认脚本跑得通），再 `pnpm run perf:scenarios -- --id <id> --update-baseline` 写基线（≥5 次）。谁写的场景谁量，数字贴进 PR 正文。
+   - 机器忙只会把数量大，不会量小。忙的时候每一次都在预算内就算数，基线自动标 `noisy: true`（退化只提示）；有一次超了，分不清是慢还是忙，这一轮作废，重量。
+   - 自己不报忙不忙的量具（窗口类），跑的时候别的线在忙就手加 `--noisy`。
 4. `pnpm run check:perf-scenarios` 通过（登记表结构门岗）。
 
 ## 统一跑法
@@ -137,7 +139,7 @@ Windows 上 `pnpm run perf:scenarios` 外面那层 `python3 scripts/with-gates-l
 
 - **需真素材的场景**：场景自己在登记表里写 `needsRealMedia`（一句话理由，字段算政策）声明它要本机登记过的真素材（`NOMI_REAL_MEDIA_DIR`，不进仓库）。夜跑机器没有，汇总里单列一类「需真素材，夜里不量」，写清几条、哪几条，不算没数、不算红；设了素材目录的机器照常量。这不是跳过开关：结构测试要求带这个字段的场景脚本真的依赖真素材。
 - **待测场景**不在冒烟里（统一跑法本来就跳过）。
-- **判预算和基线仍然手动全量跑**：要一台固定的安静机器，`pnpm run build && pnpm run perf:scenarios -- --out perf-nightly.json`；退化（中位数比基线差 >20%）或超预算输出报告并开待办，不自动改任何东西；基线只在安静窗口里更新（`--update-baseline`，不加 `--noisy`），由协调会话或验收线做。同一条命令也是 `Full Experience Run` 全量跑里的 `perf-real-scale` 层。
+- **判预算和基线仍然手动全量跑**：在同一台机器上量，`pnpm run build && pnpm run perf:scenarios -- --out perf-nightly.json`；退化（中位数比基线差 >20%）或超预算输出报告并开待办，不自动改任何东西；改了场景或修了性能的人自己更新基线（`--update-baseline`）。同一条命令也是 `Full Experience Run` 全量跑里的 `perf-real-scale` 层。
 - 为什么加：2026-12 一次实测 15 条场景悄悄判 no-data（选择器过时、入口挪了位置），一个月没人发现。2026-10-06「不设定时触发」那条是针对体验类全量跑；夜跑走查 10-07 上线后这个前提变了，冒烟没有花钱、不判预算，放进现有夜跑。
 
 ## 内联画板场景（2026-10-17，#1189 审查 F7）

@@ -6,6 +6,7 @@ import path from 'node:path'
 import { createRuntimeWalk } from './agent-runtime-walk-support.mjs'
 import { openCustomApiWizard, openModelSettings } from './_shell.mjs'
 import { expect, expectAbsent, proveProbe } from './_assert.mjs'
+import { uploadThroughPlus } from './_composerPlus.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { startRelayVideoFixture, relayDeclaration, FAKE_RELAY_KEY } from './_relayVideoFixture.mjs'
@@ -79,8 +80,9 @@ try {
   expect(textBody.resolution).toBe('360p')
   // The picker follows current inputs. Add a real reference through its existing input owner.
   await win.keyboard.press('Escape')
-  await node.locator('[data-reference-add-entry], [data-asset-add-tile]').first().click()
-  await win.locator('[data-testid="asset-picker"]').first().locator('input[type="file"]').setInputFiles(path.resolve('resources/onboarding-demo/shot-5.jpg'))
+  // Rewrite the prompt first: the added image also sits in the text, so replacing the whole text later would drop it.
+  await node.locator('[contenteditable="true"]').last().fill('A glass marble rolls slowly')
+  await uploadThroughPlus(node, path.resolve('resources/onboarding-demo/shot-5.jpg'), 'add the reference')
   await expect(node.locator('[data-asset-slot] img').first()).toBeVisible({ timeout: stationTimeout() })
   await expect(node.getByRole('button', { name: uiText(locale, 'generationCommon.modeMenu.heading'), exact: true })).toContainText(uiText(locale, 'generationCommon.modeMenu.name.image'))
   await win.keyboard.press('Escape')
@@ -88,7 +90,6 @@ try {
   await node.locator('[data-bar-segment="model-params"] button').first().click()
   await relayModelOption(win, models[1].id).click()
   await expect(node.locator('[data-asset-slot] img').first()).toBeVisible({ timeout: stationTimeout() })
-  await node.locator('[contenteditable="true"]').last().fill('A glass marble rolls slowly')
   const runButton = node.locator('[data-bar-segment="generate"]')
   await expect(node.locator('[data-asset-slot] img').first()).toBeVisible()
   const referenceProof = await proveProbe(node.locator('[data-asset-slot] img'), 'the required reference image is present before removal')

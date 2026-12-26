@@ -23,6 +23,7 @@ import { WorkbenchIconButton } from '../../../design'
 import { selectionOutline, selectFlowZoom } from './canvasViewportScale'
 import { cn } from '../../../utils/cn'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
+import { disconnectByHand } from '../store/canvasAutoReference'
 import { getGenerationNodeComponentForNode } from '../nodes/renderRegistry'
 import { NodeEmptyStateProvider } from '../nodes/render/NodeEmptyStateProvider'
 import { canvasPluginRegistry } from '../plugins/defaultCanvasPluginRegistry'
@@ -528,7 +529,6 @@ function GenerationFlowEdgeView({ id, sourceX, sourceY, targetX, targetY, source
   const readOnly = Boolean(data?.readOnly)
   const [hovered, setHovered] = React.useState(false)
   const leaveTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null)
-  const { disconnectEdge } = useCanvasNodeActions()
   const source = data?.sourceNode
   const target = data?.targetNode
   const incident = Boolean(data?.incident)
@@ -608,7 +608,7 @@ function GenerationFlowEdgeView({ id, sourceX, sourceY, targetX, targetY, source
             onPointerDown={(event) => event.stopPropagation()}
             onClick={(event) => {
               event.stopPropagation()
-              if (edge) disconnectEdge(edge.id)
+              if (edge) disconnectByHand([edge.id])
             }}
           />
         </EdgeDisconnectLayer>
