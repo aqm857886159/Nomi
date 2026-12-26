@@ -126,7 +126,7 @@ try {
   check(await rows.count() === 3, '逐镜清单渲染出 3 行')
   check(cardText.includes('雨夜，阿雨推开便利店玻璃门') && cardText.includes('即梦（文生图）'), '逐镜行显示画面一句 + 模型·模式人话')
   const priceOf = (index) => rows.nth(index).locator('[data-production-shot-price]')
-  check(await priceOf(0).innerText() === batch('shotPrice', { amount: 4 }) && await priceOf(1).innerText() === batch('shotPrice', { amount: 6 }), '已定价镜显示单价（¥4 / ¥6）')
+  check(await priceOf(0).innerText() === batch('shotPrice', { amount: '¥4' }) && await priceOf(1).innerText() === batch('shotPrice', { amount: '¥6' }), '已定价镜显示单价（¥4 / ¥6）')
   // 估不出价的那镜说「还不知道」，不伪造 ¥0。
   check(await priceOf(2).getAttribute('data-production-shot-price') === 'unknown' && await priceOf(2).innerText() === batch('shotPriceUnknown') && !cardText.includes('¥0'), '未定价镜如实说还不知道，绝不伪造 ¥0')
 

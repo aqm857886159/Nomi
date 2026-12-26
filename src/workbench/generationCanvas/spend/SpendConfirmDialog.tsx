@@ -327,10 +327,14 @@ function useSpendBatch(price: readonly PriceCandidate[], planRows: readonly Plan
   const items = usePriceCandidates(price)
   return spendBatch(planRows, { skippedCount, selected: planRowTicked }, ticked => {
     const tickedIds = new Set(ticked.map((row) => row.id))
-    const outputCount = ticked.length + price.reduce(
-      (extra, candidate) => tickedIds.has(candidate.rowId) ? extra + Math.max(1, candidate.outputCount ?? 1) - 1 : extra,
-      0,
-    )
+    const tickedCandidates = price.filter((candidate) => tickedIds.has(candidate.rowId))
+    const tickedCandidateIds = new Set(tickedCandidates.map((candidate) => candidate.rowId))
+    const allTickedImages = ticked.length > 0
+      && ticked.every((row) => row.id !== undefined && tickedCandidateIds.has(row.id))
+      && tickedCandidates.every((candidate) => candidate.request?.request.kind === 'text_to_image' || candidate.request?.request.kind === 'image_edit')
+    const outputCount = allTickedImages
+      ? ticked.length + tickedCandidates.reduce((extra, candidate) => extra + Math.max(1, candidate.outputCount ?? 1) - 1, 0)
+      : ticked.length
     if (!items) return { estimate: null, displayPrices: undefined, outputCount }
     if (!planRows.length) return { estimate: sumPricesByUnit(items), displayPrices: items, outputCount }
     const priced = new Set(price.map((candidate) => candidate.rowId))

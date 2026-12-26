@@ -207,6 +207,7 @@ it.each(['zh-CN', 'en'])('keeps the selected rows, total and action together in 
       void confirmGenerationGateForAgent({
         shots: {
           currency: 'USD',
+          anchorChips: [{ label: 'Lead', price: { known: true, amount: 0.5 } }],
           shots: [
             { shotId: 'u1', index: 1, sceneOneLiner: 'A', providerModelText: 'm', durationSeconds: 2, price: { known: true, amount: 3.5 }, degradations: [] },
             { shotId: 'u2', index: 2, sceneOneLiner: 'B', providerModelText: 'm', durationSeconds: 2, price: { known: true, amount: 4 }, degradations: [] },
@@ -215,9 +216,13 @@ it.each(['zh-CN', 'en'])('keeps the selected rows, total and action together in 
         },
       })
     })
+    expect(row('u1').querySelector('[data-production-shot-price]')?.textContent).toBe('$3.50')
+    expect(row('u2').querySelector('[data-production-shot-price]')?.textContent).toBe('$4')
+    expect(container.querySelector('[data-production-anchor-chip]')?.textContent).toContain('$0.50')
     const partialTotal = container.querySelector('[data-production-estimate-total]')?.textContent
     expect(partialTotal).toContain('$7.50')
     expect(partialTotal).toContain(i18n.t('generationCommon.production.batch.estimateTotalWithUnknown', { amount: '$7.50', count: 1 }))
+    expect(content()).not.toContain('¥')
   } finally {
     await act(() => root.unmount())
     container.remove()
@@ -283,6 +288,67 @@ it('shows the same rough estimate as the canvas button and renders attached refe
     expect(dialog.querySelector('[data-batch-plan-cost]')?.getAttribute('title')).toBeTruthy()
     await act(() => store.resolvePending(false))
     await expect(decision).resolves.toBe(false)
+  } finally {
+    await act(() => root.unmount())
+    container.remove()
+    while (useSpendConfirmStore.getState().pending) store.resolvePending(false)
+    await i18n.changeLanguage(previous)
+    vi.unstubAllGlobals()
+  }
+})
+
+it.each(['zh-CN', 'en'] as const)('%s omits image output count when mixed with video, and shows it when all ticked rows are images', async (locale) => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+  const quote = vi.fn(async () => ({ kind: 'estimate', unit: 'usd', usd: 1, origin: 'catalog', source: 'fixture' }))
+  vi.stubGlobal('nomiDesktop', { onboarding: { vendorPricePreview: quote } })
+  const previous = i18n.language
+  const container = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(container)
+  const store = useSpendConfirmStore.getState()
+  const confirmText = () => container.querySelector('[data-spend-confirm-action="confirm"]')?.textContent ?? ''
+  try {
+    await i18n.changeLanguage(locale)
+    const mixed = store.requestConfirm({
+      title: i18n.t('generationCommon.spend.startGeneration'),
+      message: '',
+      planRows: [
+        { id: 'img', label: 'img', checked: true },
+        { id: 'vid', label: 'vid', checked: true },
+      ],
+      price: [
+        { rowId: 'img', outputCount: 3, request: { vendorKey: 'live', request: { kind: 'text_to_image', prompt: '' } } },
+        { rowId: 'vid', request: { vendorKey: 'live', request: { kind: 'text_to_video', prompt: '' } } },
+      ],
+    })
+    await act(() => root.render(<MantineProvider env="test"><SpendConfirmDialog /></MantineProvider>))
+    expect(confirmText()).toContain(i18n.t('storyboardEditor.batch.confirm', { count: 2 }))
+    expect(confirmText()).not.toContain(i18n.t('storyboardEditor.batch.confirmWithOutputs', { count: 2, outputs: 4 }))
+    expect(confirmText()).not.toMatch(/4\s*(?:张|images)/i)
+
+    // Unticking the video row leaves only the 3-image row, so image output count surfaces.
+    await act(() => container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')[1]!.click())
+    expect(confirmText()).toContain(i18n.t('storyboardEditor.batch.confirmWithOutputs', { count: 1, outputs: 3 }))
+    await act(() => store.resolvePending(false))
+    await expect(mixed).resolves.toBe(false)
+
+    const allImages = store.requestConfirm({
+      title: i18n.t('generationCommon.spend.startGeneration'),
+      message: '',
+      planRows: [
+        { id: 'img1', label: 'img1', checked: true },
+        { id: 'img2', label: 'img2', checked: true },
+      ],
+      price: [
+        { rowId: 'img1', outputCount: 3, request: { vendorKey: 'live', request: { kind: 'text_to_image', prompt: '' } } },
+        { rowId: 'img2', request: { vendorKey: 'live', request: { kind: 'image_edit', prompt: '' } } },
+      ],
+    })
+    await act(() => root.render(<MantineProvider env="test"><SpendConfirmDialog /></MantineProvider>))
+    expect(confirmText()).toContain(i18n.t('storyboardEditor.batch.confirmWithOutputs', { count: 2, outputs: 4 }))
+    await act(() => store.resolvePending(false))
+    await expect(allImages).resolves.toBe(false)
   } finally {
     await act(() => root.unmount())
     container.remove()

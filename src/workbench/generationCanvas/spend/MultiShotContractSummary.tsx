@@ -4,7 +4,8 @@ import { useTranslation } from 'react-i18next'
 
 import { peekVendorDisplayName } from '../../../config/modelCatalogCache'
 import { cn } from '../../../utils/cn'
-import type { ShotDegradation, ShotPrice } from '../../../../electron/productionRun/shotPricing'
+import type { ShotDegradation } from '../../../../electron/productionRun/shotPricing'
+import { ContractShotPrice } from './PriceTotalsEstimate'
 import { ambiguousModelLabels, type MultiShotContractProjection, type ProductionContractView } from './productionContractView'
 
 // P4 S3a — 多镜确认卡的「可滚动内容区」：规格条 4 格 + 主角形象 chips + 汇总行 + 逐镜清单（随弹窗中间区滚动）。
@@ -12,12 +13,6 @@ import { ambiguousModelLabels, type MultiShotContractProjection, type Production
 // 好让它不随清单滚动（NodeErrorReport 2026-07-31 同款「动作固定、内容滚动」教训）。
 // 逐镜行**只读**：改内容走「返回修改」（一功能一个家，卡内不加编辑控件）。
 // 术语零内部词（「锚/封存/物化/合同」不上卡）；降级从 S2 结构化 code 经 t() 翻人话。
-
-function formatShotPrice(price: ShotPrice, t: (key: string, opts?: Record<string, unknown>) => string): string {
-  return price.known
-    ? t('generationCommon.production.batch.shotPrice', { amount: price.amount })
-    : t('generationCommon.production.batch.shotPriceUnknown')
-}
 
 function degradationText(
   degradations: ShotDegradation[],
@@ -111,7 +106,7 @@ export function MultiShotContractSummary({ view }: { view: ProductionContractVie
                 )}
               >
                 <span className={cn('truncate')}>{chip.label}</span>
-                <span className={cn('text-micro text-nomi-ink-60 tabular-nums')}>{formatShotPrice(chip.price, t)}</span>
+                <span className={cn('text-micro text-nomi-ink-60 tabular-nums')}><ContractShotPrice price={chip.price} currency={list.currency} /></span>
               </span>
             ))}
           </div>
@@ -177,7 +172,7 @@ export function MultiShotContractSummary({ view }: { view: ProductionContractVie
                     shot.price.known ? 'text-nomi-ink' : 'text-nomi-warning',
                   )}
                 >
-                  {formatShotPrice(shot.price, t)}
+                  <ContractShotPrice price={shot.price} currency={list.currency} />
                 </span>
               </div>
             </div>

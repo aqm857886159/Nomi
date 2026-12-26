@@ -56,17 +56,14 @@ export function PriceTotalsEstimate({ totals, displayPrices, className, board }:
   )
 }
 
-export function ContractEstimateTotal({
-  knownSubtotal, unknownShotCount, count, currency,
-}: { knownSubtotal: number; unknownShotCount: number; count: number; currency: string }): JSX.Element {
+export function ContractEstimateTotal({ knownSubtotal, unknownShotCount, count, currency }: { knownSubtotal: number; unknownShotCount: number; count: number; currency: string }): JSX.Element {
   const { t, i18n } = useTranslation()
   if (unknownShotCount === count) return <>{t('generationCommon.production.batch.shotPriceUnknown')}</>
   const amount = formatContractAmount(i18n.language, currency, knownSubtotal)
-  return (
-    <>
-      {unknownShotCount > 0
-        ? t('generationCommon.production.batch.estimateTotalWithUnknown', { amount, count: unknownShotCount })
-        : t('generationCommon.production.batch.estimateTotal', { amount })}
-    </>
-  )
+  return <>{unknownShotCount > 0 ? t('generationCommon.production.batch.estimateTotalWithUnknown', { amount, count: unknownShotCount }) : t('generationCommon.production.batch.estimateTotal', { amount })}</>
+}
+
+export function ContractShotPrice({ price, currency }: { price: { known: true; amount: number } | { known: false }; currency: string }): JSX.Element {
+  const { t, i18n } = useTranslation()
+  return <>{price.known ? t('generationCommon.production.batch.shotPrice', { amount: formatContractAmount(i18n.language, currency, price.amount) }) : t('generationCommon.production.batch.shotPriceUnknown')}</>
 }
