@@ -42,10 +42,9 @@ describe("能力目录不落到真实主目录", () => {
     const previous = [process.env.HOME, process.env.USERPROFILE];
     const world = buildWorld({ projects: [] });
     const restore = world.activate();
-    let home = "";
+    const home = os.homedir();
     try {
-      expect(os.homedir()).toContain("nomi-vitest-run-");
-      home = os.homedir();
+      expect(home).toContain("nomi-vitest-run-");
       expect([process.env.HOME, process.env.USERPROFILE]).toEqual([home, home]);
       expect(fs.readdirSync(home)).toEqual([]);
       // 正用着的世界往同一个根重建（改完设置再读一次的写法），不会被「不删家目录」拦下。
