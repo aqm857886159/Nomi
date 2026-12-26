@@ -9,7 +9,7 @@ import { libtv } from './alternatives/libtv.mjs'
 import { contentByLocale } from './content.mjs'
 import { note } from './note.mjs'
 import { libraryGroups, publicModels } from './library/data.mjs'
-import { renderBreadcrumbs } from './library/common.mjs'
+import { renderBreadcrumbs, renderCompareTable } from './library/common.mjs'
 import { libraryCss } from './library/styles.mjs'
 import { buildMetadata } from './metadata.mjs'
 import { clipDescription } from './seo-limits.mjs'
@@ -222,11 +222,17 @@ export function renderAlternativesPage(siteData, locale, runtimeFacts, { routes 
     : `LibTV facts were checked on ${libtv.checkedOn}, all from ${hosts}; sources are listed at the bottom.`
 
   const cell = (verdict, detail) => `<strong>${escapeText(verdict)}</strong>${detail}`
-  const rowHtml = Object.keys(page.rowHeads).map((key) => {
+  const tableRows = Object.keys(page.rowHeads).map((key) => {
     const own = `<span>${escapeText(copy.rows[key])}</span>${key === 'pricing' ? `<a href="${escapeAttr(localizedPath(locale, '/tools/ai-video-cost-calculator'))}">${escapeText(page.calculator)}</a>` : ''}`
     const other = libtv.rows[key]
-    return `<tr><th scope="row">${escapeText(page.rowHeads[key])}</th><td>${cell(page.verdicts[key], own)}</td><td class="alt-other">${cell(other.verdict[locale], `<details><summary>${escapeText(page.detail)}</summary><p>${escapeText(other.text[locale])}</p></details>`)}</td></tr>`
-  }).join('\n')
+    return {
+      headHtml: escapeText(page.rowHeads[key]),
+      cells: [
+        { html: cell(page.verdicts[key], own) },
+        { className: 'alt-other', html: cell(other.verdict[locale], `<details><summary>${escapeText(page.detail)}</summary><p>${escapeText(other.text[locale])}</p></details>`) },
+      ],
+    }
+  })
   const list = (items) => items.map((item) => `<li>${escapeText(item)}</li>`).join('')
   const faqHtml = copy.faq.map((item) => {
     const link = item.link ? ` <a href="${escapeAttr(localizedPath(locale, item.link.href))}">${escapeText(item.link.label)}</a>` : ''
@@ -245,12 +251,12 @@ export function renderAlternativesPage(siteData, locale, runtimeFacts, { routes 
     </header>
     <section aria-labelledby="alt-table-title" data-board="alt.table">
       <h2 id="alt-table-title">${escapeText(page.tableTitle)}</h2>
-      <div class="alt-scroll" tabindex="0"><table>
-        <thead><tr><th scope="col"><span class="visually-hidden">${escapeText(zh ? '项目' : 'Item')}</span></th><th scope="col">Nomi</th><th scope="col">LibTV</th></tr></thead>
-        <tbody>
-${rowHtml}
-        </tbody>
-      </table></div>
+      <div class="alt-scroll cmp-wrap" tabindex="0">${renderCompareTable({
+        locale,
+        headHtml: `<th scope="col"><span class="visually-hidden">${escapeText(zh ? '项目' : 'Item')}</span></th><th scope="col">Nomi</th><th scope="col">LibTV</th>`,
+        cols: ['', 'Nomi', 'LibTV'],
+        rows: tableRows,
+      })}</div>
       <img class="alt-shot" loading="lazy" width="2400" height="1008" src="/assets/home-2026-12-07/canvas-${zh ? 'zh' : 'en'}.webp" alt="${escapeAttr(page.shotAlt)}" />
     </section>
     <section aria-labelledby="alt-pick-title" data-board="alt.pick">

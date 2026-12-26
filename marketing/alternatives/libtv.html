@@ -341,6 +341,18 @@ aside.attribution > a { display: inline-block; margin-top: 10px; font-family: va
 .compare-matrix tbody th a:hover { text-decoration: underline; }
 .compare-tier { display: block; margin-top: 3px; font-family: var(--font-mono, var(--font-ui)); font-size: 11px; font-weight: 400; color: var(--ink-4); }
 .compare-faq-list { margin-top: 22px; }
+@media (max-width: 720px) {
+  .cmp-wrap { overflow: visible; }
+  .cmp-wrap .cmp-table, .cmp-wrap .cmp-table tbody, .cmp-wrap .cmp-table tr, .cmp-wrap .cmp-table th, .cmp-wrap .cmp-table td { display: block; width: auto; min-width: 0; }
+  .cmp-wrap .cmp-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .cmp-wrap .cmp-table tr { padding: 16px; border-bottom: 1px solid var(--line); }
+  .cmp-wrap .cmp-table tbody tr:last-child { border-bottom: 0; }
+  .cmp-wrap .cmp-table th, .cmp-wrap .cmp-table td { padding: 0; border: 0; overflow-wrap: anywhere; }
+  .cmp-wrap .cmp-table th { margin-bottom: 8px; font-weight: 600; color: var(--ink); }
+  .cmp-wrap .cmp-table td + td { margin-top: 10px; }
+  .cmp-wrap .cmp-table td::before { content: attr(data-label); font-weight: 600; color: var(--ink); }
+  .cmp-wrap .cmp-table td > strong { display: inline; }
+}
 .compare-faq-list .faq-item { border-top: 1px solid var(--line); padding-block: 16px; }
 .compare-faq-list .faq-item:last-child { border-bottom: 1px solid var(--line); }
 .compare-faq-list .faq-item summary { cursor: pointer; font-weight: 600; font-size: 17px; line-height: 1.5; list-style: none; display: flex; justify-content: space-between; align-items: baseline; gap: 16px; color: var(--ink); }
@@ -619,19 +631,19 @@ body.mp-lock { overflow: hidden; }
     </header>
     <section aria-labelledby="alt-table-title" data-board="alt.table">
       <h2 id="alt-table-title">逐项对比</h2>
-      <div class="alt-scroll" tabindex="0"><table>
+      <div class="alt-scroll cmp-wrap" tabindex="0"><table class="cmp-table">
         <thead><tr><th scope="col"><span class="visually-hidden">项目</span></th><th scope="col">Nomi</th><th scope="col">LibTV</th></tr></thead>
         <tbody>
-<tr><th scope="row">用在哪</th><td><strong>桌面应用</strong><span>macOS、Windows 桌面应用</span></td><td class="alt-other"><strong>网页、手机、桌面都有</strong><details><summary>原话与细节</summary><p>有网页端（官网建议复杂工作流在网页端完成），另有手机 App、Windows 客户端和 macOS 桌面端</p></details></td></tr>
-<tr><th scope="row">项目存哪</th><td><strong>你电脑上的文件夹</strong><span>你自己电脑上的一个普通文件夹，不用 Nomi 账号</span></td><td class="alt-other"><strong>官网没写</strong><details><summary>原话与细节</summary><p>项目存在哪，官网没写（只写了移动端和电脑端项目互通；桌面端可直连本地或 NAS 的素材文件夹）</p></details></td></tr>
-<tr><th scope="row">开源</th><td><strong>开源</strong><span>开源，AGPL-3.0-only</span></td><td class="alt-other"><strong>没找到主平台源码</strong><details><summary>原话与细节</summary><p>没有找到主平台的公开源码（官方 GitHub 组织 liblib-ai 目前只有一个公开仓库：Agent 插件和技能目录）；GitHub 上另有名为 LibTV 的 libtv-labs 组织，有一个 MIT 许可的技能仓库 libtv-skills，组织主页写的网址是 liblib.tv（会跳转到 libtv.com），但已核对的页面没有链到它，未核实是否官方</p></details></td></tr>
-<tr><th scope="row">怎么付钱</th><td><strong>不订阅，直付渠道</strong><span>软件不收订阅费、不抽成；生成费用由你直接和接入的渠道（如 APIMart）结算，点生成前按 APIMart 公开价预估</span><a href="/tools/ai-video-cost-calculator">算一算整条片</a></td><td class="alt-other"><strong>会员分档加积分</strong><details><summary>原话与细节</summary><p>创作会员分五档（入门版/标准版、进阶版、高级版、豪华版、至尊版）加积分充值，另有按席位售卖的团队版；会员协议和已核对的页面没写能不能用自己的 Key</p></details></td></tr>
-<tr><th scope="row">模型</th><td><strong>接自己的渠道</strong><span>官网模型库收录 50 个图片、视频、音频模型，可经 APIMart 等渠道或本地 ComfyUI 接入</span></td><td class="alt-other"><strong>聚合 50 多个</strong><details><summary>原话与细节</summary><p>官网写有聚合 50 多个模型，点名的有 Seedance、Kling、MiniMax、HappyWan、PixVerse、MAGI-2 等</p></details></td></tr>
-<tr><th scope="row">画布、分镜表、时间轴</th><td><strong>三样都有</strong><span>都有；3D 导演台做机位预演</span></td><td class="alt-other"><strong>三样都有</strong><details><summary>原话与细节</summary><p>都有：无限画布（节点连线）、剧本与分镜表、时间线剪辑；另有 3D 导演台，以及跨项目复用的角色、音色和资产库</p></details></td></tr>
-<tr><th scope="row">导出</th><td><strong>本机出 MP4</strong><span>在你电脑上合成 MP4，最高 1080p</span></td><td class="alt-other"><strong>能导出，上限没写</strong><details><summary>原话与细节</summary><p>有导出（支持变速、转场、中文字幕烧录）；页面内置的导出设置有格式和分辨率选项，还有 Premiere 工程和剪映草稿的导出（来源是 libtv.com 页面内置的界面文案）；具体有哪些格式、最高多少分辨率，页面没写</p></details></td></tr>
-<tr><th scope="row">Agent 和 MCP</th><td><strong>内置，加本机 MCP</strong><span>内置 Agent；本机 MCP 可接 Claude Code、Codex 等；46 个 Agent 技能</span></td><td class="alt-other"><strong>远程 MCP 和 CLI</strong><details><summary>原话与细节</summary><p>远程 MCP 和 CLI；插件页列了 OpenAI、Claude、Claude Code、OpenClaw、Hermes、CodeBuddy 六个页签；官网写有 100 多个 AI 导演 Skill</p></details></td></tr>
-<tr><th scope="row">团队协作</th><td><strong>没有</strong><span>目前没有团队协作，一台电脑一个人用</span></td><td class="alt-other"><strong>有团队版</strong><details><summary>原话与细节</summary><p>有团队版：按席位售卖，团队空间与个人空间相互独立，团队积分由创建者统一分配</p></details></td></tr>
-<tr><th scope="row">不登录能体验什么</th><td><strong>不用账号</strong><span>官网上不用登录就能看功能介绍、50 个模型的资料、提示词和技能库，还能用成本计算器估整条片的钱；要用工作台，需要下载安装</span></td><td class="alt-other"><strong>能看作品</strong><details><summary>原话与细节</summary><p>不登录能在官网看精选作品、成片播放、作品介绍和评论区；会员协议和已核对的页面没写能不能不登录进画布</p></details></td></tr>
+<tr><th scope="row">用在哪</th><td data-label="Nomi："><strong>桌面应用</strong><span>macOS、Windows 桌面应用</span></td><td class="alt-other" data-label="LibTV："><strong>网页、手机、桌面都有</strong><details><summary>原话与细节</summary><p>有网页端（官网建议复杂工作流在网页端完成），另有手机 App、Windows 客户端和 macOS 桌面端</p></details></td></tr>
+<tr><th scope="row">项目存哪</th><td data-label="Nomi："><strong>你电脑上的文件夹</strong><span>你自己电脑上的一个普通文件夹，不用 Nomi 账号</span></td><td class="alt-other" data-label="LibTV："><strong>官网没写</strong><details><summary>原话与细节</summary><p>项目存在哪，官网没写（只写了移动端和电脑端项目互通；桌面端可直连本地或 NAS 的素材文件夹）</p></details></td></tr>
+<tr><th scope="row">开源</th><td data-label="Nomi："><strong>开源</strong><span>开源，AGPL-3.0-only</span></td><td class="alt-other" data-label="LibTV："><strong>没找到主平台源码</strong><details><summary>原话与细节</summary><p>没有找到主平台的公开源码（官方 GitHub 组织 liblib-ai 目前只有一个公开仓库：Agent 插件和技能目录）；GitHub 上另有名为 LibTV 的 libtv-labs 组织，有一个 MIT 许可的技能仓库 libtv-skills，组织主页写的网址是 liblib.tv（会跳转到 libtv.com），但已核对的页面没有链到它，未核实是否官方</p></details></td></tr>
+<tr><th scope="row">怎么付钱</th><td data-label="Nomi："><strong>不订阅，直付渠道</strong><span>软件不收订阅费、不抽成；生成费用由你直接和接入的渠道（如 APIMart）结算，点生成前按 APIMart 公开价预估</span><a href="/tools/ai-video-cost-calculator">算一算整条片</a></td><td class="alt-other" data-label="LibTV："><strong>会员分档加积分</strong><details><summary>原话与细节</summary><p>创作会员分五档（入门版/标准版、进阶版、高级版、豪华版、至尊版）加积分充值，另有按席位售卖的团队版；会员协议和已核对的页面没写能不能用自己的 Key</p></details></td></tr>
+<tr><th scope="row">模型</th><td data-label="Nomi："><strong>接自己的渠道</strong><span>官网模型库收录 50 个图片、视频、音频模型，可经 APIMart 等渠道或本地 ComfyUI 接入</span></td><td class="alt-other" data-label="LibTV："><strong>聚合 50 多个</strong><details><summary>原话与细节</summary><p>官网写有聚合 50 多个模型，点名的有 Seedance、Kling、MiniMax、HappyWan、PixVerse、MAGI-2 等</p></details></td></tr>
+<tr><th scope="row">画布、分镜表、时间轴</th><td data-label="Nomi："><strong>三样都有</strong><span>都有；3D 导演台做机位预演</span></td><td class="alt-other" data-label="LibTV："><strong>三样都有</strong><details><summary>原话与细节</summary><p>都有：无限画布（节点连线）、剧本与分镜表、时间线剪辑；另有 3D 导演台，以及跨项目复用的角色、音色和资产库</p></details></td></tr>
+<tr><th scope="row">导出</th><td data-label="Nomi："><strong>本机出 MP4</strong><span>在你电脑上合成 MP4，最高 1080p</span></td><td class="alt-other" data-label="LibTV："><strong>能导出，上限没写</strong><details><summary>原话与细节</summary><p>有导出（支持变速、转场、中文字幕烧录）；页面内置的导出设置有格式和分辨率选项，还有 Premiere 工程和剪映草稿的导出（来源是 libtv.com 页面内置的界面文案）；具体有哪些格式、最高多少分辨率，页面没写</p></details></td></tr>
+<tr><th scope="row">Agent 和 MCP</th><td data-label="Nomi："><strong>内置，加本机 MCP</strong><span>内置 Agent；本机 MCP 可接 Claude Code、Codex 等；46 个 Agent 技能</span></td><td class="alt-other" data-label="LibTV："><strong>远程 MCP 和 CLI</strong><details><summary>原话与细节</summary><p>远程 MCP 和 CLI；插件页列了 OpenAI、Claude、Claude Code、OpenClaw、Hermes、CodeBuddy 六个页签；官网写有 100 多个 AI 导演 Skill</p></details></td></tr>
+<tr><th scope="row">团队协作</th><td data-label="Nomi："><strong>没有</strong><span>目前没有团队协作，一台电脑一个人用</span></td><td class="alt-other" data-label="LibTV："><strong>有团队版</strong><details><summary>原话与细节</summary><p>有团队版：按席位售卖，团队空间与个人空间相互独立，团队积分由创建者统一分配</p></details></td></tr>
+<tr><th scope="row">不登录能体验什么</th><td data-label="Nomi："><strong>不用账号</strong><span>官网上不用登录就能看功能介绍、50 个模型的资料、提示词和技能库，还能用成本计算器估整条片的钱；要用工作台，需要下载安装</span></td><td class="alt-other" data-label="LibTV："><strong>能看作品</strong><details><summary>原话与细节</summary><p>不登录能在官网看精选作品、成片播放、作品介绍和评论区；会员协议和已核对的页面没写能不能不登录进画布</p></details></td></tr>
         </tbody>
       </table></div>
       <img class="alt-shot" loading="lazy" width="2400" height="1008" src="/assets/home-2026-12-07/canvas-zh.webp" alt="Nomi 生成画布真实界面" />

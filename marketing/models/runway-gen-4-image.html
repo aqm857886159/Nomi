@@ -341,6 +341,18 @@ aside.attribution > a { display: inline-block; margin-top: 10px; font-family: va
 .compare-matrix tbody th a:hover { text-decoration: underline; }
 .compare-tier { display: block; margin-top: 3px; font-family: var(--font-mono, var(--font-ui)); font-size: 11px; font-weight: 400; color: var(--ink-4); }
 .compare-faq-list { margin-top: 22px; }
+@media (max-width: 720px) {
+  .cmp-wrap { overflow: visible; }
+  .cmp-wrap .cmp-table, .cmp-wrap .cmp-table tbody, .cmp-wrap .cmp-table tr, .cmp-wrap .cmp-table th, .cmp-wrap .cmp-table td { display: block; width: auto; min-width: 0; }
+  .cmp-wrap .cmp-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .cmp-wrap .cmp-table tr { padding: 16px; border-bottom: 1px solid var(--line); }
+  .cmp-wrap .cmp-table tbody tr:last-child { border-bottom: 0; }
+  .cmp-wrap .cmp-table th, .cmp-wrap .cmp-table td { padding: 0; border: 0; overflow-wrap: anywhere; }
+  .cmp-wrap .cmp-table th { margin-bottom: 8px; font-weight: 600; color: var(--ink); }
+  .cmp-wrap .cmp-table td + td { margin-top: 10px; }
+  .cmp-wrap .cmp-table td::before { content: attr(data-label); font-weight: 600; color: var(--ink); }
+  .cmp-wrap .cmp-table td > strong { display: inline; }
+}
 .compare-faq-list .faq-item { border-top: 1px solid var(--line); padding-block: 16px; }
 .compare-faq-list .faq-item:last-child { border-bottom: 1px solid var(--line); }
 .compare-faq-list .faq-item summary { cursor: pointer; font-weight: 600; font-size: 17px; line-height: 1.5; list-style: none; display: flex; justify-content: space-between; align-items: baseline; gap: 16px; color: var(--ink); }
