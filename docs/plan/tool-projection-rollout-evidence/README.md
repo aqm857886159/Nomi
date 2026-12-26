@@ -12,6 +12,8 @@
 | before（`origin/main` = `2a35523aa` 的代码上采的） | `model-face-before.json` | `70a4c04633887cde44bd4ce9534851d467b3fad150fe124825794cf5070c3087` |
 | after（本分支最终状态；它同时是门岗基线） | `../../../scripts/model-face-baseline.json` | `70a4c04633887cde44bd4ce9534851d467b3fad150fe124825794cf5070c3087` |
 
+（2026-12-26 起基线拆成目录 `scripts/model-face-baseline/`，一个工具一份。下面说的单个文件和重算命令，都指这个分支当时的代码。）
+
 两个 sha256 相同 ⇒ `diff` 为空 ⇒ 20 个动词广播出去的 JSON Schema、描述、示例、提示词片段、效果与
 时限，**一个字节都没变**。
 

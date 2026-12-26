@@ -1,0 +1,45 @@
+{
+  "aliasBoundInput": {
+    "action": "cancel"
+  },
+  "alsoCovers": null,
+  "contractId": "model.onboarding.setup",
+  "description": "Cancel pending setup. The user changes their mind before the declaration is accepted. It leaves an already-saved key and an already-connected provider untouched; to delete those use remove_model_provider. To carry on instead, use submit_model_declaration. setupId comes from connect_model_provider.",
+  "effect": "reversible_local",
+  "effectGroups": null,
+  "examples": [
+    {
+      "arguments": {
+        "setupId": "setup-1"
+      },
+      "when": "Drop the setup:"
+    }
+  ],
+  "execution": {
+    "timeoutMs": 60000
+  },
+  "internalGroup": null,
+  "mcpTransportFields": null,
+  "name": "cancel_model_setup",
+  "nextAction": "none",
+  "profileReason": "headlessHost",
+  "profiles": [
+    "mcp"
+  ],
+  "promptGuidelines": null,
+  "promptSnippet": "Cancel pending setup.",
+  "publishedJsonSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "setupId": {
+        "description": "From connect_provider. Check via nomi_read target=setup.\nmaxLength=200.",
+        "pattern": "\\S",
+        "type": "string"
+      }
+    },
+    "required": [
+      "setupId"
+    ],
+    "type": "object"
+  }
+}

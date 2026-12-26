@@ -1,0 +1,92 @@
+{
+  "aliasBoundInput": null,
+  "alsoCovers": null,
+  "contractId": "canvas.write",
+  "description": "Link existing nodes as references or tidy layout. The user asks to connect, link or tidy. It cannot create shots or any generating node — such a request is rejected and points to add_shots or add_anchors. Not for hand-authored artifacts (make_artifact) or staging and camera references (stage_shot). links[] (fromId, toId, role) connect existing nodes; tidy true re-lays out the canvas (optionally one categoryId). All ids from look_at_canvas.",
+  "effect": "reversible_local",
+  "effectGroups": [
+    "canvas-node-creation"
+  ],
+  "examples": [
+    {
+      "arguments": {
+        "links": [
+          {
+            "fromId": "node-char",
+            "role": "character_ref",
+            "toId": "node-shot-2"
+          }
+        ]
+      },
+      "when": "Use the character sheet as a reference for a shot:"
+    }
+  ],
+  "execution": {
+    "timeoutMs": 60000
+  },
+  "internalGroup": null,
+  "mcpTransportFields": null,
+  "name": "arrange_canvas",
+  "nextAction": "none",
+  "profileReason": "mcpHandwrittenTransport",
+  "profiles": [
+    "internal"
+  ],
+  "promptGuidelines": [
+    "Read before you write: use only IDs read in this conversation.",
+    "Local and reversible. Report only what userSees confirms."
+  ],
+  "promptSnippet": "Link existing nodes as references or tidy layout.",
+  "publishedJsonSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "categoryId": {
+        "description": "With tidy: only this canvas category.",
+        "pattern": "\\S",
+        "type": "string"
+      },
+      "links": {
+        "description": "Reference links between existing nodes.",
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "fromId": {
+              "description": "Source node id.",
+              "pattern": "\\S",
+              "type": "string"
+            },
+            "role": {
+              "description": "Default reference. Keyframes use character_ref for cast, style_ref for style. first_frame uses an image or an explicitly approved video end frame. Check model slots per mode. Text nodes supply only prompt context to: text, character, scene, image, keyframe, video, model3d. Only the generic reference mode works for text. These kinds produce nothing to reference: shot_table, clip, shot, output, model3d, agent-artifact. Unsupported edges appear in skippedEdges.",
+              "enum": [
+                "reference",
+                "first_frame",
+                "last_frame",
+                "style_ref",
+                "character_ref",
+                "composition_ref"
+              ],
+              "type": "string"
+            },
+            "toId": {
+              "description": "Target node id.",
+              "pattern": "\\S",
+              "type": "string"
+            }
+          },
+          "required": [
+            "fromId",
+            "toId"
+          ],
+          "type": "object"
+        },
+        "maxItems": 48,
+        "type": "array"
+      },
+      "tidy": {
+        "description": "Re-lay out the canvas.",
+        "type": "boolean"
+      }
+    },
+    "type": "object"
+  }
+}

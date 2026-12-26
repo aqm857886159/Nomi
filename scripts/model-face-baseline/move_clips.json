@@ -1,0 +1,65 @@
+{
+  "aliasBoundInput": {
+    "operation": "apply_edit_plan"
+  },
+  "alsoCovers": null,
+  "contractId": "timeline.write",
+  "description": "Move clips. Pictures: name the clip to land in front of, or \"end\" to go after every clip; the rest closes up. Sound, captions and titles: give startFrame.",
+  "effect": "reversible_local",
+  "effectGroups": null,
+  "examples": [],
+  "execution": {
+    "timeoutMs": 60000
+  },
+  "internalGroup": "timeline",
+  "mcpTransportFields": null,
+  "name": "move_clips",
+  "nextAction": "none",
+  "profileReason": "headlessHost",
+  "profiles": [
+    "internal"
+  ],
+  "promptGuidelines": [
+    "Use integer frames at the timeline fps for all positions and durations."
+  ],
+  "promptSnippet": "Move clips.",
+  "publishedJsonSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "moves": {
+        "description": "In order",
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "beforeClipId": {
+              "description": "\"end\" = last",
+              "pattern": "\\S",
+              "type": "string"
+            },
+            "clipId": {
+              "description": "Target",
+              "pattern": "\\S",
+              "type": "string"
+            },
+            "startFrame": {
+              "description": "Start",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "clipId"
+          ],
+          "type": "object"
+        },
+        "maxItems": 64,
+        "minItems": 1,
+        "type": "array"
+      }
+    },
+    "required": [
+      "moves"
+    ],
+    "type": "object"
+  }
+}
