@@ -795,16 +795,6 @@ describe('派工通用规则（原协调本机检查）', () => {
     assert.match(run(read), /金丝雀两句/)
     assert.doesNotMatch(run(`${read}\n用 NOMI_TEST_NETWORK_REDIRECTS。先跑金丝雀；金丝雀不过就停这一步。`), /没点名现成改道|金丝雀两句/)
   })
-  test('12 Claude 子线要写临时文件不进草稿目录', () => {
-    const bad = IMPL_OK.replace('不写草稿目录（scratchpad）', '临时文件随便放')
-    assert.match(run(bad), /不写草稿目录/)
-    assert.doesNotMatch(run(IMPL_OK), /不写草稿目录/)
-  })
-  test('13 Claude 写代码子线要写独立工作树', () => {
-    const bad = IMPL_OK.replace('在你自己的独立工作树里做。', '用别人的工作树。')
-    assert.match(run(bad), /独立工作树里做（派时/)
-    assert.doesNotMatch(run(IMPL_OK), /独立工作树里做（派时/)
-  })
 })
 
 describe('T-8 自动发现触点 2：派工书范围路径自动输出已有主人与现成库', () => {
@@ -936,5 +926,47 @@ describe('调用到它的地方', () => {
     assert.deepEqual(work.callerNames('调用方：改 foo_bar；数法 x'), ['foo_bar'])
     assert.deepEqual(work.callerNames('调用方：改 draftNode、patchSubject 和 fooBar.ts 里的 record；数法 x'), ['draftNode', 'patchSubject'])
     assert.deepEqual(work.callerNames('调用方：不改已有函数的行为'), [])
+  })
+})
+
+describe('⑯ 不另派一个人判别人做过、发现的东西', () => {
+  const brief = (title, goal, scope = '只写一份报告。') => `${title}\n\n目标：${goal}\n\n## 范围\n${scope}\n\n不碰：产品代码。停点：写完就停。`
+  const said = (text, options) => checker.secondCheckProblems(text, options).join()
+  const OLD = brief('# Mac 二说「没人管」的六十条毛病，逐条对着主干判真假，真的进单子', '创作者真会撞上的坏事（丢东西、多花钱、密钥漏出去），一条不漏地有单子接着。')
+
+  test('旧案：逐条判别人扫出来的清单被拦；目标里提到多花钱不算碰扣钱', () => {
+    assert.match(said(OLD), /在主线上写一条会红的测试/)
+    assert.match(checkDispatchBrief(OLD, { name: 'R-blitz.md' }).join(), /在主线上写一条会红的测试/)
+    assert.match(said(brief('# 五百多条旧账，一条一条对着现在的代码下结论', '旧账一次理清。')), /会红的测试/)
+    assert.match(said(brief('# 复核伙伴交的报告', '知道他说得对不对。')), /会红的测试/)
+  })
+
+  test('正例不拦：调研同类、合几份验过的、普通实现、写明不另派人', () => {
+    for (const ok of [
+      brief('# 只读核查：拆做广告片最好的账号', '创作者看完立刻明白怎么搭出来的。'),
+      brief('# 只读核查：长对话别人怎么管，我们那两份补丁还要不要', '定下两份改动怎么收。'),
+      brief('# 验过的九份草稿并成一车', '以后验过的草稿最多等一轮检查，不再一份一份排队。'),
+      brief('# 改掉验出来的三处', '规矩只有一个家。'),
+      brief('# 画一版确认卡', '创作者一眼看到逐项价格，核心改动只有一张卡。'),
+      brief('# 毛病谁发现谁证', '协调不另派人复核别人的清单。'),
+    ]) assert.equal(said(ok), '', ok.split('\n')[0])
+    assert.equal(said(brief('# 两份并一份', '一轮检查、一次复验就能合。'), { name: 'I-compact.txt' }), '')
+  })
+
+  test('范围里写明碰那四件事就放行；验收线看标题和目标', () => {
+    assert.equal(said(brief('# 复核扣费这一刀的改动', '不重复扣钱。', '扣钱那一处的改动。')), '')
+    assert.equal(said(brief('# V-x 复验：付费确认', '不会重复扣钱。'), { acceptance: true }), '')
+    assert.match(said(brief('# V-y 复验：按钮配色', '按钮看得清。'), { acceptance: true }), /会红的测试/)
+  })
+
+  test('派工钩子：不在 briefs 目录的任务书也拦得住', () => {
+    const dir = makeTempDir('dispatch-brief')
+    const file = path.join(dir, 'R-old.txt')
+    fs.writeFileSync(file, OLD)
+    const script = fileURLToPath(new URL('./check-dispatch-brief.mjs', import.meta.url))
+    const run = () => spawnSync(process.execPath, [script, '--prompt'], { input: JSON.stringify({ tool_input: { prompt: `完整任务书：${file}` } }), encoding: 'utf8' })
+    const blocked = run()
+    assert.equal(blocked.status, 2)
+    assert.match(blocked.stderr, /在主线上写一条会红的测试/)
   })
 })

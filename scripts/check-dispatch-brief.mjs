@@ -13,11 +13,13 @@
 // ⑪ 11-22 起从协调本机私有脚本搬进来的通用规则（不读计划表 / 决定账本 / 创作者动作图的那些），见 orchestrationProblems：
 //    不许叫子线本机跑全量（放行写「本机全量：<理由>」）；实现线要写量到它的走查、推送前快检、eslint、正文判据；
 //    出图、方向复盘、碰热点的要写「难在哪：」（不许写不适用），改模型看得见的工具、改默认值的再写「凭什么是它：」；界面验收要真点；起真窗要提 verify-nomi；
-//    登记自写要提先查别人；照板做界面要写对照表；本机回环要写 NO_PROXY 与改道；Claude 子线要写临时文件去处与独立工作树。
+//    登记自写要提先查别人；照板做界面要写对照表；本机回环要写 NO_PROXY 与改道。
 //    报错文字直接写「补哪一句」；「证据目录」由任务书自己写，检查只认句式不认路径。
 // ⑫ 实现线和设计线派工前用「归谁：」点名一个现成库或唯一主人文件，避免同一判断各写一份。
 // ⑮ 只读线（文件名 R- 开头，或标题 /「声明：」行自称只读：普查、对账、走一遍找毛病、审方案）交的是报告、不改仓库，只要求范围和停点；
 //    「不许做」的几条照查（本机全量、搜到就删、「难在哪：」「凭什么是它：」）。实现 / 设计 / 验收 / 落地线、正文叫它动代码或开 PR 的，贴「只读」也不算。
+// ⑯ 别人做过或发现的东西，不另派一条线去判对不对（12-27）：只看标题行和「目标：」那句；碰那四件收不回来的事，在「范围」里写明才放行。
+//    文件名 I- / L- 开头的建造线不查：它交的是改动，提到复核、复验多半是在说验收那一步。这一条连放在别处的任务书（派工词里写「任务书：<路径>」的 .txt / .md）也查，见 checkPrompt。
 // 派出去之前，这件事现在有几处、谁正在改同样的文件，自动写进任务书末尾；只摆不拦，也不要人写，见 brief-work.mjs。
 // 另查范围内存在文件的热点（复用原计数器；文件热点缺方向文档拦，目录 / 概念只提示）。
 // 界面任务还须引用设计系统。声明用关键词判，热点只读 Git，不调模型；退出码 1 = 缺项（派工前补齐）。
@@ -94,11 +96,37 @@ const DISCLAIMED = /一分钱不花|(?:不|别|无需|不用)(?:花钱|付费)|(
 export function irreversibleTouched(text) {
   const body = text.replace(/```[\s\S]*?```/g, '')
   const scope = briefSection(body, '范围|scope|只许改').split(/^\s*(?:不在范围|范围外)[：:]|不碰[^：:\n]{0,8}[：:]/m, 1)[0]
-  const work = [...body.split('\n').filter((line) => GOAL_LINE.test(line) || /^\s*[-*]?\s*\**归谁/.test(line)), scope].join('\n')
+  return irreversibleIn([...body.split('\n').filter((line) => GOAL_LINE.test(line) || /^\s*[-*]?\s*\**归谁/.test(line)), scope].join('\n'))
+}
+
+function irreversibleIn(work) {
   const said = work.replace(DISCLAIMED, '')
   const files = (work.match(/(?:src|electron)\/[\w./-]+\.\w+/g) ?? []).map((file) => ({ path: file, status: 'M' }))
   const spends = files.length > 0 && inferRoutes(files).categories.some((route) => route.id === 'spend')
   return IRREVERSIBLE.filter(([name, re]) => re.test(said) || (spends && name === '扣钱')).map(([name]) => name)
+}
+
+// ⑯ 三种写法都要既有「判 / 核」的动作、又有别人的东西：判真假、复核重验本身就是冲着别人的；
+// 「逐条…下结论」和「核…清单」要两样挨在一起。单说「核查同类」「验过的几份并一车」「验收」不算。
+const SECOND_CHECK = [
+  /(?:判定?|辨)真假/,
+  /复核|重验|复验|重新验证?|再(?:核|验)(?:一遍|一次)/,
+  /(?:逐[条份项个]|一[条份项个]一[条份项个])[^。；]{0,30}(?:核(?!心)|判(?!据)|下结论)/,
+  /核(?!心)(?:对|查|一遍)?[^。，；：:]{0,10}(?:清单|报告|改动|毛病|旧账|结论)/,
+]
+const NOT_SECOND_CHECK = /(?:不|别|无需|不用|不必|不再)[^，。；;\n]{0,10}(?:复核|重验|复验|核|验)/g
+
+/** ⑯ 这份任务书是不是另派一个人去判别人做过、发现的东西（空数组 = 不是，或放行）。 */
+export function secondCheckProblems(text, { name = '', acceptance = false } = {}) {
+  if (/^[IL]-/.test(path.basename(name))) return []
+  const body = text.replace(/```[\s\S]*?```/g, '')
+  const asked = [body.split('\n', 1)[0], ...body.split('\n').filter((line) => GOAL_LINE.test(line))].join('\n')
+  const said = SECOND_CHECK.map((re) => re.exec(asked.replace(NOT_SECOND_CHECK, ''))?.[0]).find(Boolean)
+  if (!said) return []
+  // 只认「范围」：目标里写「多花钱」是在排轻重，不是这条线要碰扣钱。验收线常常没有范围一节，连标题和目标一起看。
+  const scope = briefSection(body, '范围|scope|只许改').split(/^\s*(?:不在范围|范围外)[：:]|不碰[^：:\n]{0,8}[：:]/m, 1)[0]
+  if (irreversibleIn(acceptance ? `${asked}\n${scope}` : scope).length) return []
+  return [`这是另派一个人去判别人做过或发现的东西（「${said}」）：让发现的人自己证：在主线上写一条会红的测试，同一份里修掉。碰规则 COORD 那四类的，在「范围」里写明才放行`]
 }
 
 export function roundNumber(text) {
@@ -296,7 +324,6 @@ function hardPartProblems(text, { name = '', needed = false } = {}) {
  */
 export function orchestrationProblems(text, { name = '', hotspot = false } = {}) {
   const problems = []
-  const lines = text.split(/\r?\n/)
   const baseName = name.replace(/\.md$/, '')
   const isBuildLine = /^[IL]-/.test(baseName)
   const isAcceptance = /^V-/.test(baseName)
@@ -386,16 +413,6 @@ export function orchestrationProblems(text, { name = '', hotspot = false } = {})
       problems.push('这份任务书要读替身报文，缺金丝雀两句：「先跑一条金丝雀，替身日志里有一行带方法、路径、请求体」和停点「金丝雀不过（替身收不到）就停这一步、写卡在哪，不许改用函数级探针顶替」')
     }
   }
-  // 12 / 13 派给 Claude 子线（标题写 Claude）的任务书。
-  const firstLine = lines[0] ?? ''
-  // 12 临时文件不进共用草稿目录（来由：2026-11-21 两条 Claude 线都往协调会话的 scratchpad 写 commit-msg.txt，互相覆盖）。
-  if (/Claude/.test(firstLine) && !/不(写|进|放)[^\n]{0,8}(草稿目录|scratchpad)/.test(text)) {
-    problems.push('派给 Claude 子线的任务书缺一句：「提交说明、正文草稿、临时脚本和证据一律放 <证据目录>/<线名>/，不写草稿目录（scratchpad，几条线共用、会互相覆盖）」（<证据目录> 写任务书自己指定的目录）')
-  }
-  // 13 写代码的要在独立工作树里干，不能指定别人的现成工作树去写（来由：2026-11-21 L-editor-owner-door 指定别人的工作树，钩子拦了写）。
-  if (/Claude/.test(firstLine) && /实现线|修补线|写代码/.test(firstLine) && !/独立工作树|isolation/.test(text)) {
-    problems.push('派给 Claude 写代码子线的任务书要写明「在你自己的独立工作树里做（派时 isolation: worktree）；要接已有分支就 git checkout -b <分支>-2 <旧头>，旧工作树只读」，不要指定别人的工作树去写')
-  }
   return problems
 }
 
@@ -412,6 +429,7 @@ export function checkDispatchBrief(text, {
   const instructions = text.replace(/```[\s\S]*?```/g, '').replace(/「[^」\n]*」/g, '')
   const wide = WHOLE_REPO_DELETE.exec(instructions)
   if (wide) problems.push(`删除范围写成了「搜到就删」（${wide[0].slice(0, 40)}）：按归属列出只许改的文件，搜索只用来最后核对剩下什么`)
+  problems.push(...secondCheckProblems(text, { name, acceptance: acceptance || isAcceptanceBrief(text, name) }))
   if (!implementation && !design && !acceptance && isReadOnlyBrief(text, name)) {
     for (const c of CHECKS) if (c.key !== '不碰清单' && !c.re.test(text)) problems.push(`缺${c.key}：${c.readOnlyHint ?? c.hint}`)
     return [...problems, ...localFullRunProblems(text), ...hardPartProblems(text, { name })]
@@ -515,11 +533,21 @@ async function checkPrompt() {
   let prompt
   try { prompt = JSON.parse(fs.readFileSync(0, 'utf8'))?.tool_input?.prompt } catch { return 0 }
   let blocked = false
-  for (const file of dispatchBriefFiles(prompt).filter((candidate) => fs.existsSync(candidate))) {
-    const { warnings, problems } = checkFile(file)
-    if (!problems.length) continue
+  const block = (file, problems, warnings = []) => {
+    if (!problems.length) return
     blocked = true
     console.error([...warnings, report(file, problems)].join('\n'))
+  }
+  const checked = dispatchBriefFiles(prompt).filter((candidate) => fs.existsSync(candidate))
+  for (const file of checked) {
+    const { warnings, problems } = checkFile(file)
+    block(file, problems, warnings)
+  }
+  // 不在 briefs/ 下的任务书只查 ⑯ 这一条。
+  for (const file of briefsToTell(prompt).filter((candidate) => !checked.includes(candidate))) {
+    if (!fs.statSync(file, { throwIfNoEntry: false })?.isFile()) continue
+    const text = ownText(fs.readFileSync(file, 'utf8'))
+    block(file, secondCheckProblems(text, { name: file, acceptance: isAcceptanceBrief(text, file) }))
   }
   if (!blocked) for (const file of briefsToTell(prompt)) if (fs.statSync(file, { throwIfNoEntry: false })?.isFile()) await addWhatIsThere(file, REPO_ROOT)
   return blocked ? 2 : 0
