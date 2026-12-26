@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { docToPlainText, tiptapDocFromPlainText } from '../canvas/textNodeBody'
+import { checkSeenWrite, stamp, type EditReader, type Target } from './seenWrite'
 
 import type { PreconditionSet, TargetRef } from "../capabilityTargeting";
 import { synchronousSha256 } from "../synchronousSha256";
@@ -28,6 +30,12 @@ const canvasWriteResultPointerEvidenceSchema = z
   })
   .strict();
 
+const groups = z.array(z.object({
+  id: canonicalIdSchema,
+  categoryId: canonicalIdSchema,
+  nodeIds: z.array(canonicalIdSchema).max(20_000),
+}).strict()).max(16);
+
 export const canvasWriteRawEvidenceSchema = z
   .object({
     node: z
@@ -38,42 +46,36 @@ export const canvasWriteRawEvidenceSchema = z
         prompt: z.string().max(CANVAS_WRITE_MAX_PROMPT_CHARS),
         /** 文本节点正文的指纹（只有文本节点带）：取证之后用户又改了正文，这次写就是过期的。 */
         bodyHash: z.string().max(128).optional(),
+        // Private capture, never a model argument. Only the hash is part of the approval.
+        bodyText: z.string().optional(),
         categoryId: optionalCanonicalIdSchema,
         groupId: optionalCanonicalIdSchema,
         model: canvasWriteModelEvidenceSchema,
         currentResult: canvasWriteResultPointerEvidenceSchema.nullable(),
       })
       .strict(),
-    groups: z
-      .array(
-        z
-          .object({
-            id: canonicalIdSchema,
-            categoryId: canonicalIdSchema,
-            nodeIds: z.array(canonicalIdSchema).max(20_000),
-          })
-          .strict(),
-      )
-      .max(16),
+    groups,
   })
   .strict();
 
 export type CanvasWriteRawEvidence = z.infer<typeof canvasWriteRawEvidenceSchema>;
 
+export function checkCanvasBody(input: Extract<CanvasWriteInput, { operation: 'set_node_text' }>, body: { id: string; text: string }, reader: EditReader) {
+  const { id, text } = body
+  const target: Target = ['canvas', id]
+  const append = input.mode === 'append' && text.length > 0
+  const added = docToPlainText(tiptapDocFromPlainText(input.text))
+  const after = append ? [text, added].filter(Boolean).join('\n') : added
+  return checkSeenWrite(reader.origin, reader.capture([target]), [{
+    target, field: 'body', stamp: stamp(text || undefined), effect: !text ? 'create' : append ? 'append' : 'replace',
+    next: stamp(after || undefined), result: 'exact',
+  }])
+}
+
 const canvasWritePositionEvidenceSchema = z.object({ x: z.number().finite(), y: z.number().finite() }).strict();
-const canvasWriteBatchNodeEvidenceSchema = z
-  .object({
-    id: canonicalIdSchema,
-    kind: z.string().trim().min(1).max(128),
-    title: z.string().max(4_096),
-    prompt: z.string().max(CANVAS_WRITE_MAX_PROMPT_CHARS),
-    categoryId: optionalCanonicalIdSchema,
-    groupId: optionalCanonicalIdSchema,
-    position: canvasWritePositionEvidenceSchema,
-    model: canvasWriteModelEvidenceSchema,
-    currentResult: canvasWriteResultPointerEvidenceSchema.nullable(),
-  })
-  .strict();
+const canvasWriteBatchNodeEvidenceSchema = canvasWriteRawEvidenceSchema.shape.node
+  .omit({ bodyHash: true, bodyText: true })
+  .extend({ position: canvasWritePositionEvidenceSchema });
 const canvasWriteBatchEdgeEvidenceSchema = z
   .object({
     id: canonicalIdSchema,
@@ -87,32 +89,13 @@ export const canvasWriteBatchRawEvidenceSchema = z
   .object({
     nodes: z.array(canvasWriteBatchNodeEvidenceSchema).max(20_000),
     edges: z.array(canvasWriteBatchEdgeEvidenceSchema).max(40_000),
-    groups: z
-      .array(
-        z
-          .object({
-            id: canonicalIdSchema,
-            categoryId: canonicalIdSchema,
-            nodeIds: z.array(canonicalIdSchema).max(20_000),
-          })
-          .strict(),
-      )
-      .max(16),
+    groups,
     storyboard: z.object({
       documentId: canonicalIdSchema,
       storyboardId: canonicalIdSchema.nullable(),
       contentHash: canonicalIdSchema,
     }).strict().optional(),
-    resolvedReferences: z
-      .array(
-        z
-          .object({
-            requestedId: canonicalIdSchema,
-            nodeId: canonicalIdSchema,
-          })
-          .strict(),
-      )
-      .max(96),
+    resolvedReferences: z.array(z.object({ requestedId: canonicalIdSchema, nodeId: canonicalIdSchema }).strict()).max(96),
   })
   .strict();
 export type CanvasWriteBatchRawEvidence = z.infer<typeof canvasWriteBatchRawEvidenceSchema>;
@@ -165,7 +148,7 @@ function assertUnique(values: readonly string[]): void {
  * newly added operation from silently receiving an empty target (the old
  * failure mode for storyboard/staging/camera tools).
  */
-function requestedReferenceIds(
+export function requestedReferenceIds(
   input: Exclude<CanvasWriteInput, { operation: NodeTargetedWriteOperation }>,
 ): string[] {
   switch (input.operation) {
@@ -182,6 +165,10 @@ function requestedReferenceIds(
   }
 }
 
+function frozenEntry<T extends object>(value: T) {
+  return Object.freeze([Object.freeze(value)]);
+}
+
 export function buildCanvasWriteAdmission(value: unknown): CanvasWriteAdmission {
   const parsed = canvasWriteRawEvidenceSchema.safeParse(value);
   if (!parsed.success) throw new CanvasWriteEvidenceError("capability_input_invalid");
@@ -190,13 +177,8 @@ export function buildCanvasWriteAdmission(value: unknown): CanvasWriteAdmission 
   for (const group of evidence.groups) assertUnique(group.nodeIds);
 
   const containingGroups = evidence.groups.filter((group) => group.nodeIds.includes(evidence.node.id));
-  let group: CanvasWriteRawEvidence["groups"][number] | undefined;
-  if (evidence.node.groupId === null) {
-    if (containingGroups.length > 0) stale();
-  } else {
-    group = evidence.groups.find((candidate) => candidate.id === evidence.node.groupId);
-    if (!group || containingGroups.length !== 1 || containingGroups[0]?.id !== group.id) stale();
-  }
+  const group = containingGroups[0];
+  if (containingGroups.length > 1 || (group?.id ?? null) !== evidence.node.groupId) stale();
   if (group && evidence.node.categoryId !== null && evidence.node.categoryId !== group.categoryId) stale();
 
   const effectiveCategoryId = group?.categoryId ?? evidence.node.categoryId;
@@ -221,29 +203,22 @@ export function buildCanvasWriteAdmission(value: unknown): CanvasWriteAdmission 
     nodeIds: Object.freeze([evidence.node.id]),
     ...(group ? { groupIds: Object.freeze([group.id]) } : {}),
   });
+  const result = evidence.node.currentResult;
   const preconditions: PreconditionSet = Object.freeze({
-    nodes: Object.freeze([Object.freeze({ nodeId: evidence.node.id, contentHash: nodeContentHash })]),
-    ...(group
-      ? {
-          groups: Object.freeze([
-            Object.freeze({
-              groupId: group.id,
-              membershipHash: canvasWriteEvidenceHash("membership", membership),
-            }),
-          ]),
-        }
-      : {}),
-    ...(evidence.node.currentResult
-      ? {
-          results: Object.freeze([
-            Object.freeze({
-              nodeId: evidence.node.id,
-              resultId: evidence.node.currentResult.id,
-              pointerHash: canvasWriteEvidenceHash("result", evidence.node.currentResult),
-            }),
-          ]),
-        }
-      : {}),
+    nodes: frozenEntry({ nodeId: evidence.node.id, contentHash: nodeContentHash }),
+    ...(group ? {
+      groups: frozenEntry({
+        groupId: group.id,
+        membershipHash: canvasWriteEvidenceHash("membership", membership),
+      }),
+    } : {}),
+    ...(result ? {
+      results: frozenEntry({
+        nodeId: evidence.node.id,
+        resultId: result.id,
+        pointerHash: canvasWriteEvidenceHash("result", result),
+      }),
+    } : {}),
   });
   return Object.freeze({ target, preconditions });
 }
@@ -267,14 +242,13 @@ function verifiedBatchEvidence(value: unknown): Readonly<{ evidence: CanvasWrite
   assertUnique(evidence.resolvedReferences.map((reference) => reference.requestedId));
   const resolved = new Map(evidence.resolvedReferences.map((reference) => [reference.requestedId, reference.nodeId]));
   if (evidence.resolvedReferences.some((reference) => !nodeIds.has(reference.nodeId))) stale();
-  const relationHash = canvasWriteEvidenceHash("canvas", {
-    nodes: evidence.nodes,
-    edges: evidence.edges,
-    groups: evidence.groups,
-    resolvedReferences: evidence.resolvedReferences,
-    ...(evidence.storyboard ? { storyboard: evidence.storyboard } : {}),
-  });
-  return { evidence, resolved, relationHash };
+  return { evidence, resolved, relationHash: canvasWriteEvidenceHash("canvas", evidence) };
+}
+
+function canvasBatch(targetNodeIds: string[], relationHash: string): CanvasWriteAdmission {
+  const target = Object.freeze({ kind: "canvas" as const, nodeIds: Object.freeze(targetNodeIds) });
+  const preconditions = Object.freeze({ edges: frozenEntry({ relationHash }) });
+  return Object.freeze({ target, preconditions });
 }
 
 function buildBatchCanvasWriteAdmission(
@@ -292,11 +266,7 @@ function buildBatchCanvasWriteAdmission(
           .filter((node) => (node.categoryId ?? "shots") === (input.categoryId ?? "shots"))
           .map((node) => node.id)
       : Array.from(new Set(inputReferenceIds.map((id) => resolved.get(id)).filter((id): id is string => Boolean(id))));
-  const target = Object.freeze({ kind: "canvas" as const, nodeIds: Object.freeze(targetNodeIds) });
-  const preconditions: PreconditionSet = Object.freeze({
-    edges: Object.freeze([Object.freeze({ relationHash })]),
-  });
-  return Object.freeze({ target, preconditions });
+  return canvasBatch(targetNodeIds, relationHash);
 }
 
 export function buildCanvasWriteAdmissionForOperation(value: unknown, input: CanvasWriteInput): CanvasWriteAdmission {
@@ -305,19 +275,19 @@ export function buildCanvasWriteAdmissionForOperation(value: unknown, input: Can
     : buildBatchCanvasWriteAdmission(value, input as Exclude<CanvasWriteInput, { operation: NodeTargetedWriteOperation }>);
 }
 
+function verifyAdmission(admission: CanvasWriteAdmission, expected: { target: unknown; preconditions: unknown }) {
+  if (stableJson(admission.target) !== stableJson(expected.target) ||
+      stableJson(admission.preconditions) !== stableJson(expected.preconditions)) stale();
+  return admission;
+}
+
 export function assertCanvasWriteAdmissionMatches(
   value: unknown,
   expected: Readonly<{ target: unknown; preconditions: unknown }>,
   input?: CanvasWriteInput,
 ): CanvasWriteAdmission {
   const admission = input ? buildCanvasWriteAdmissionForOperation(value, input) : buildCanvasWriteAdmission(value);
-  if (
-    stableJson(admission.target) !== stableJson(expected.target) ||
-    stableJson(admission.preconditions) !== stableJson(expected.preconditions)
-  ) {
-    stale();
-  }
-  return admission;
+  return verifyAdmission(admission, expected);
 }
 
 /**
@@ -328,9 +298,7 @@ export function buildDirectorWriteAdmission(value: unknown, referenceIds: readon
   const { resolved, relationHash } = verifiedBatchEvidence(value);
   const targetNodeIds = Array.from(new Set(referenceIds.map((id) => resolved.get(id))));
   if (targetNodeIds.some((id) => !id)) stale();
-  const target = Object.freeze({ kind: "canvas" as const, nodeIds: Object.freeze(targetNodeIds as string[]) });
-  const preconditions: PreconditionSet = Object.freeze({ edges: Object.freeze([Object.freeze({ relationHash })]) });
-  return Object.freeze({ target, preconditions });
+  return canvasBatch(targetNodeIds as string[], relationHash);
 }
 
 export function assertDirectorWriteAdmissionMatches(
@@ -339,11 +307,5 @@ export function assertDirectorWriteAdmissionMatches(
   referenceIds: readonly string[],
 ): CanvasWriteAdmission {
   const admission = buildDirectorWriteAdmission(value, referenceIds);
-  if (
-    stableJson(admission.target) !== stableJson(expected.target) ||
-    stableJson(admission.preconditions) !== stableJson(expected.preconditions)
-  ) {
-    stale();
-  }
-  return admission;
+  return verifyAdmission(admission, expected);
 }

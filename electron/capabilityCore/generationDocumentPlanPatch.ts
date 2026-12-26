@@ -1,4 +1,5 @@
 // 能力核 · 文稿方案的逐镜/批量改稿、回执过滤与拒绝翻译（从 generationDocumentPlan.ts 按职责拆出）。
+import { UnseenEdit, type Target, type WriteFeedback, type EditReader } from '../shared/agentCapabilities/seenWrite';
 import { readEditEffects, SAVED_STORYBOARD_ROWS, type DocumentRowReceipt } from '../shared/agentLane/draftCanvasLanding';
 import { storyboardAuthorFieldsSchema } from '../shared/agentCapabilities/generationPlanSchemas';
 import { aspectRatioControlsOf, placeAspectRatio } from '../shared/aspectRatioValue';
@@ -20,24 +21,22 @@ export const STORYBOARD_RENDERER_TIMEOUT_MS = 15_000;
 
 // Keep the renderer’s committed rows out of external MCP JSON and out of the stored Run.
 export function documentReceipt(reply: unknown, ids: readonly string[]): DocumentRowReceipt {
-  const response = reply as { savedRows?: SavedStoryboardRows; editEffects?: unknown } | null;
+  const response = reply as { savedRows?: SavedStoryboardRows; editEffects?: unknown; notice?: string } | null;
   const allowed = new Set(ids);
   const rows = response?.savedRows;
   const effects = readEditEffects(response?.editEffects, allowed);
   return { [SAVED_STORYBOARD_ROWS]: Array.isArray(rows) ? rows.filter(row => allowed.has(row.shotId)) : [],
+    ...(response?.notice ? { notice: response.notice } : {}),
     ...(effects.length ? { editEffects: effects } : {}) };
 }
 
 export function refuseIfStoryboardRejected(reply: unknown): void {
-  if (!reply || typeof reply !== 'object' || (reply as { status?: unknown }).status !== 'rejected') return;
-  const raw = (reply as { issues?: unknown }).issues;
-  const issues = (Array.isArray(raw) ? raw : []).flatMap((item) => {
-    const path = item && typeof item === 'object' ? (item as { path?: unknown }).path : undefined;
-    const problem = item && typeof item === 'object' ? (item as { problem?: unknown }).problem : undefined;
-    return typeof path === 'string' && typeof problem === 'string'
-      ? [{ path: path.slice(0, 120), problem: problem.slice(0, 160) }]
-      : [];
-  }).slice(0, 8);
+  const response = reply as { status?: unknown; feedback?: WriteFeedback; issues?: unknown } | null;
+  if (response?.status === 'changed' && response.feedback) throw new UnseenEdit(response.feedback);
+  if (response?.status !== 'rejected' || !Array.isArray(response.issues)) return;
+  const issues = response.issues.flatMap(item =>
+    typeof item?.path === 'string' && typeof item.problem === 'string'
+      ? [{ path: item.path.slice(0, 120), problem: item.problem.slice(0, 160) }] : []).slice(0, 8);
   if (!issues.length) return;
   refuseArgument(
     `The storyboard plan was not saved and nothing changed. Fix these fields and send it again: ${issues.map((issue) => `${issue.path} ${issue.problem}`).join('; ')}.`,
@@ -55,7 +54,7 @@ function shotNotFoundMessage(shotId: string, reply: { shots?: unknown; anchorHol
 }
 
 export async function patchStoryboardAuthoring(
-  current: { sourceDocumentId?: string },
+  current: { sourceDocumentId?: string; editReader?: EditReader },
   params: Record<string, unknown>,
   projectId: string,
   designId: string,
@@ -67,23 +66,18 @@ export async function patchStoryboardAuthoring(
 ): Promise<DraftSettingReceipt> {
   if (!current.sourceDocumentId) refuseArgument('This storyboard revision needs a document-backed plan.');
   if (!request) throw new Error('storyboard_renderer_required');
-  const rawBatch = Array.isArray(params.patches) ? params.patches : undefined;
-  const entries: Array<{ shotId: string; patch: Record<string, unknown> }> = rawBatch
-    ? rawBatch.map((item, idx) => {
-        const rec = item && typeof item === 'object' && !Array.isArray(item) ? item as Record<string, unknown> : {};
-        if (typeof rec.shotId !== 'string' || !rec.shotId.trim()) refuseArgument(`patches[${idx}] requires shotId.`);
-        if (!rec.patch || typeof rec.patch !== 'object' || Array.isArray(rec.patch)) refuseArgument(`patches[${idx}].patch must be an object.`);
-        return { shotId: rec.shotId.trim(), patch: rec.patch as Record<string, unknown> };
-      })
-    : (() => {
-        if (typeof params.shotId !== 'string' || !params.shotId.trim()) {
-          refuseArgument('This storyboard revision needs the shotId of the shot you are changing. To add a new shot to this plan instead, give it a title and leave shotId out.');
-        }
-        if (!params.patch || typeof params.patch !== 'object' || Array.isArray(params.patch)) {
-          refuseArgument('patch must be an object holding the fields you are changing.');
-        }
-        return [{ shotId: params.shotId.trim(), patch: params.patch as Record<string, unknown> }];
-      })();
+  const batch = Array.isArray(params.patches) ? params.patches : undefined;
+  const entries = (batch ?? [params]).map((item, index) => {
+    const rec = item && typeof item === 'object' && !Array.isArray(item) ? item as Record<string, unknown> : {};
+    if (typeof rec.shotId !== 'string' || !rec.shotId.trim()) {
+      refuseArgument(batch ? `patches[${index}] requires shotId.`
+        : 'This storyboard revision needs the shotId of the shot you are changing. To add a new shot to this plan instead, give it a title and leave shotId out.');
+    }
+    if (!rec.patch || typeof rec.patch !== 'object' || Array.isArray(rec.patch)) {
+      refuseArgument(batch ? `patches[${index}].patch must be an object.` : 'patch must be an object holding the fields you are changing.');
+    }
+    return { shotId: rec.shotId.trim(), patch: rec.patch as Record<string, unknown> };
+  });
 
   const address = { projectId, documentId: current.sourceDocumentId, designId };
   const checkSettings = stage || entries.some(({ patch }) => patch.parameters || patch.modelId || patch.providerId || patch.modeId || patch.taskKind || patch.storyboard);
@@ -91,7 +85,9 @@ export async function patchStoryboardAuthoring(
     ...address, inspectShots: entries.map(entry => entry.shotId),
   }, STORYBOARD_RENDERER_TIMEOUT_MS) as StoryboardPatchRead : undefined;
   if (checkSettings && (basis?.status !== 'inspected' || basis.rows.length !== entries.length)) refuseArgument('The storyboard could not be read. Next: check the current plan and shot ids before retrying.');
-  const target = basis ? { ...address, expectedUpdate: basis.updatedAt } : address;
+  const target = current.editReader ? { ...address, seen: current.editReader.capture(entries.flatMap(({ shotId }): Target[] => [
+    ['shot', address.documentId, designId, shotId], ['anchor', address.documentId, designId, shotId],
+  ])) } : basis ? { ...address, expectedUpdate: basis.updatedAt } : address;
   const receipts: Array<{ shotId: string } & DraftSettingReceipt> = [];
   const prepared: Array<{ shotId: string; patch: Record<string, unknown>; references?: Record<string, Array<{ url: string }>> }> = [];
   const prepErrors: DraftIssue[] = [];
@@ -149,32 +145,18 @@ export async function patchStoryboardAuthoring(
   }
   rejectInvalidShots(prepErrors);
 
-  const edited = (reply: unknown) => ({ ...settingReceipt(receipts), ...documentReceipt(reply, prepared.map(row => row.shotId)) });
-  if (!stage && prepared.length === 1) {
-    const entry = prepared[0]!;
-    const reply = await request(
-      'storyboard.patch-design',
-      { ...target, shotId: entry.shotId, patch: entry.patch, ...(entry.references ? { references: entry.references } : {}) },
-      STORYBOARD_RENDERER_TIMEOUT_MS,
-    ) as { status?: unknown; shotId?: unknown; shots?: unknown; anchorHoldsShotNumber?: unknown } | null;
-    if (reply?.status === 'shot-not-found') refuseArgument(shotNotFoundMessage(entry.shotId, reply));
-    refuseIfStoryboardRejected(reply);
-    if (!reply || reply.status !== 'saved' || reply.shotId !== entry.shotId) throw new Error('storyboard_design_save_rejected');
-    return edited(reply);
-  }
-
-  const batch = async (validateOnly = false) => {
-    const batchReply = await request(
-      'storyboard.patch-design',
-      { ...target, patches: prepared, ...(validateOnly ? { validateOnly } : {}) },
-      STORYBOARD_RENDERER_TIMEOUT_MS,
-    ) as {
-      status?: unknown;
-      shotIds?: unknown;
+  const single = !stage && prepared.length === 1 ? prepared[0] : undefined;
+  const ids = prepared.map(row => row.shotId);
+  const submit = async (validateOnly = false) => {
+    const reply = await request('storyboard.patch-design', {
+      ...target, ...(single ?? { patches: prepared }), ...(validateOnly ? { validateOnly } : {}),
+    }, STORYBOARD_RENDERER_TIMEOUT_MS) as {
+      status?: unknown; shotId?: unknown; shotIds?: unknown; shots?: unknown; anchorHoldsShotNumber?: unknown;
       failures?: Array<{ index?: unknown; kind?: unknown; shotId?: unknown; shots?: unknown; anchorHoldsShotNumber?: unknown; issues?: Array<{ path?: unknown; problem?: unknown }> }>;
     } | null;
-    if (batchReply?.status === 'batch-failed' && Array.isArray(batchReply.failures) && batchReply.failures.length > 0) {
-      const applyErrors = batchReply.failures.map((failure) => {
+    if (single && reply?.status === 'shot-not-found') refuseArgument(shotNotFoundMessage(single.shotId, reply));
+    if (reply?.status === 'batch-failed' && Array.isArray(reply.failures) && reply.failures.length > 0) {
+      const applyErrors = reply.failures.map((failure) => {
         const idx = typeof failure.index === 'number' ? failure.index : 0;
         const shotId = typeof failure.shotId === 'string' ? failure.shotId : prepared[idx]?.shotId ?? 'unknown';
         if (failure.kind === 'shot-not-found') {
@@ -187,21 +169,22 @@ export async function patchStoryboardAuthoring(
       });
       refuseArgument(`${applyErrors.length} storyboard shots could not be revised (nothing changed): ${applyErrors.join('; ')}`);
     }
-    refuseIfStoryboardRejected(batchReply);
+    refuseIfStoryboardRejected(reply);
     if (validateOnly) {
-      if (batchReply?.status !== 'validated') refuseArgument('The storyboard could not accept this edit. Next: check the current shots before retrying.');
+      if (reply?.status !== 'validated') refuseArgument('The storyboard could not accept this edit. Next: check the current shots before retrying.');
       return {};
     }
-    if (!batchReply || batchReply.status !== 'saved' || !Array.isArray(batchReply.shotIds) || batchReply.shotIds.length !== prepared.length) {
+    const saved = single ? [reply?.shotId] : reply?.shotIds;
+    if (reply?.status !== 'saved' || !Array.isArray(saved) || saved.length !== ids.length || saved.some((id, i) => id !== ids[i])) {
       throw new Error('storyboard_design_save_rejected');
     }
-    return edited(batchReply);
+    return { ...settingReceipt(receipts), ...documentReceipt(reply, ids) };
   };
-  if (!stage) return batch();
-  await batch(true);
+  if (!stage) return submit();
+  await submit(true);
   stage(async saved => {
-    const result = await batch();
-    for (const entry of prepared) saved(entry.shotId);
+    const result = await submit();
+    for (const id of ids) saved(id);
     return { ...result };
   });
   return {};

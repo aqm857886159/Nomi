@@ -17,7 +17,7 @@
 import { buildMaterializeShotsPayload, landCanvasForRun, landCanvasForRunOrThrow, materializeShotsSignature, runHasBeenOnCanvas, type CanvasLandingDeps, type ResolveLandingReferenceUrl } from "./multiShotCanvasLanding";
 import type { ProductionRun } from "./productionRunTypes";
 import { ProductionRunRevisionConflictError } from "./productionRunRepository";
-import type { DraftCanvasLanding, GenerationEditEffect } from "../shared/agentLane/draftCanvasLanding";
+import type { DraftCanvasLanding, GenerationEditEffect, CanvasLandingEdit } from "../shared/agentLane/draftCanvasLanding";
 import { openProjectLease, type LandingProjectAccess, type LandingProjectLease } from "./landingProjectAccess";
 
 export type CanvasLandingHostDeps = {
@@ -46,7 +46,7 @@ export type CanvasLandingHost = {
    */
   landBeforeDispatch: (projectId: string, runId: string) => Promise<void>;
   /** 草稿账本的投影钩子：agent 一建/一改草稿就投影一次。永不 await（落地不得阻断草稿命令）。 */
-  landDraftOnCanvas: (projectId: string, runId: string) => void;
+  landDraftOnCanvas: (projectId: string, runId: string, edit?: CanvasLandingEdit) => void;
   /**
    * Run 一次耐久变化之后调（挂在仓库 execute 的事件旁路上）。**只跟落过画布的 Run**
    * （有节点绑定，或记过 detached——见 runHasBeenOnCanvas）——还没落过的由 ①②③ 负责建节点，
@@ -83,11 +83,9 @@ type LandingFacts = { edges: ReadonlyArray<{ source: string; target: string }>; 
 function draftCanvasLandingOfRun(run: ProductionRun, projectOpen: boolean, facts?: LandingFacts): DraftCanvasLanding | undefined {
   const plan = run.generationPlan;
   if (!plan) return undefined;
-  const shots = plan.shots && plan.shots.length > 0
-    ? plan.shots.map((shot) => ({ shotId: shot.shotId, nodeId: shot.nodeId }))
-    : [{ shotId: plan.candidate.candidateId, nodeId: plan.nodeId }];
+  const shots = plan.shots?.length ? plan.shots : [{ shotId: plan.candidate.candidateId, nodeId: plan.nodeId, candidate: plan.candidate }];
   const nodes = shots.flatMap((shot) => shot.nodeId ? [{ shotId: shot.shotId, nodeId: shot.nodeId }] : []);
-  const editEffects = projectOpen ? facts?.effects.filter(item => plan.shots?.some(shot =>
+  const editEffects = projectOpen ? facts?.effects.filter(item => shots.some(shot =>
     shot.shotId === item.shotId && shot.nodeId === item.nodeId && shot.candidate.revision === item.revision)) : undefined;
   if (nodes.length > 0) return { state: "placed", nodes, shotCount: shots.length,
     ...(facts ? { edges: facts.edges.map(edge => ({ anchorNodeId: edge.source, shotNodeId: edge.target })) } : {}),
@@ -123,30 +121,38 @@ export function createCanvasLandingHost(deps: CanvasLandingHostDeps): CanvasLand
     });
   };
   // 同一个 Run 的落地排成一队（见文件头）；以及每个 Run 最近一次成功投影的指纹（跟随者据此去重）。
-  const chainByRun = new Map<string, Promise<unknown>>();
+  const chainByRun = new Map<string, { tail: Promise<void>; edits: Map<string, CanvasLandingEdit> }>();
   const projectedSignature = new Map<string, string>();
   const runKey = (projectId: string, runId: string): string => `${projectId}\u0000${runId}`;
   const signatureOf = (run: ProductionRun, projectId: string): string | null => {
     const payload = buildMaterializeShotsPayload(run, { projectRoot: deps.resolveProjectRoot(projectId) });
     return payload ? materializeShotsSignature(payload) : null;
   };
-  const enqueue = (key: string, work: () => Promise<boolean>): Promise<boolean> => {
-    const previous = chainByRun.get(key) ?? Promise.resolve();
-    const next = previous.then(work, work);
-    const settled = next.then(() => undefined, () => undefined);
-    chainByRun.set(key, settled);
-    void settled.then(() => { if (chainByRun.get(key) === settled) chainByRun.delete(key); });
+  const enqueue = (key: string, work: () => Promise<boolean>, edit?: CanvasLandingEdit): Promise<boolean> => {
+    const queue = chainByRun.get(key) ?? { tail: Promise.resolve(), edits: new Map<string, CanvasLandingEdit>() };
+    if (edit) queue.edits.set(edit.shotId, edit);
+    const next = queue.tail.then(work);
+    queue.tail = next.then(() => undefined, () => undefined);
+    chainByRun.set(key, queue);
+    const tail = queue.tail;
+    void tail.then(() => { if (chainByRun.get(key)?.tail === tail) chainByRun.delete(key); });
     return next;
   };
-  const runLanding = (projectId: string, runId: string): Promise<boolean> =>
-    enqueue(runKey(projectId, runId), () => landOnce(projectId, runId, false));
   // 每个 Run 最近一次落地后，渲染层报回的画布上真有的「锚 → 视频」边（节点 id 对）。回执读它，不读计划里的意图。
   const landingByRun = new Map<string, LandingFacts>();
   /** 一份落地依赖：渲染层、项目根、计划名，以及把绑定写回 Run 的那条命令。投影与派发前落地共用（P1 一个家）。 */
   const landingDeps = (projectId: string, landing: ProductionRun): CanvasLandingDeps => ({
     requestRenderer: deps.requestRenderer,
     projectRoot: deps.resolveProjectRoot(projectId),
-    anchorEdgesReported: (edges, effects) => { landingByRun.set(runKey(projectId, landing.runId), { edges, effects }); },
+    anchorEdgesReported: (edges, effects) => {
+      const key = runKey(projectId, landing.runId);
+      // 同一批多镜可被逐镜投影，后面的只读跟随不能清掉前一镜的保留事实。
+      const last = draftCanvasLandingOfRun(landing, true, landingByRun.get(key));
+      if (last?.state === "placed") for (const prior of last.editEffects ?? []) {
+        if (prior.effect === "kept" && !effects.some(edit => edit.effect === "kept" && edit.shotId === prior.shotId)) effects.push(prior);
+      }
+      landingByRun.set(key, { edges, effects });
+    },
     planName: landing.authoring?.title ?? landing.brief?.goal,
     ...(deps.resolveReferenceUrl ? { resolveReferenceUrl: deps.resolveReferenceUrl } : {}),
     bindShotNodes: async (boundProjectId, boundRunId, expectedRevision, bindings) => {
@@ -192,7 +198,7 @@ export function createCanvasLandingHost(deps: CanvasLandingHostDeps): CanvasLand
     const signature = signatureOf(run, projectId);
     const landed = await landCanvasForRun(run, {
       ...landingDeps(projectId, run),
-      ...(existingOnly ? { existingOnly: true } : {}),
+      ...(existingOnly ? { existingOnly: true } : { edits: chainByRun.get(runKey(projectId, runId))?.edits }),
       ...(reportUnmatched ? { reportUnmatched: true } : {}),
     });
     if (landed && signature) projectedSignature.set(runKey(projectId, runId), signature);
@@ -280,9 +286,9 @@ export function createCanvasLandingHost(deps: CanvasLandingHostDeps): CanvasLand
     landBeforeDispatch,
     followRunChange,
     reconcileExistingCanvas,
-    landDraftOnCanvas: (projectId, runId) => {
+    landDraftOnCanvas: (projectId, runId, edit) => {
       if (!deps.isProjectOpen(projectId)) return;
-      track(projectId, runLanding(projectId, runId));
+      track(projectId, enqueue(runKey(projectId, runId), () => landOnce(projectId, runId, false), edit));
     },
     draftLandingOutcome: async (projectId, runId) => {
       try {

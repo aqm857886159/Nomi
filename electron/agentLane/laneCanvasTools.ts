@@ -34,7 +34,7 @@ export function createCanvasLaneTools(port: CanvasLanePort): LaneToolDescriptor[
       return bindLaneTool(spec, async (_args, context) => {
         const result: CanvasReadResult = canvasReadResultSchema.parse(await port.read(context));
         const projection = projectCanvasForAgent(result);
-        return { ok: true, text: projection.text, details: { nodeCount: result.nodes.length, selection: projection.selection } };
+        return { ok: true, text: projection.text, observed: projection.observed, details: { nodeCount: result.nodes.length, selection: projection.selection } };
       });
     }
     if (spec.contractId === DIRECTOR_WRITE_CAPABILITY.id) {

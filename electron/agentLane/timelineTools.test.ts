@@ -11,6 +11,8 @@ import { createHttpFixture } from '../../tests/agent-runtime/httpFixture.mjs'
 import { openLane } from './laneHost.mjs'
 import { toPublishedJsonSchema } from '../shared/agentCapabilities/modelVisibleJsonSchema'
 import { timelineEditPlanModelSchema } from '../shared/agentCapabilities/timelineRead'
+import { TIMELINE_RECEIPT_LIMIT } from '../shared/agentCapabilities/timelineWrite'
+import { renderLaneToolFailure } from '../shared/agentLane/laneToolContract'
 import { TIMELINE_TOOLS, type TimelineToolName } from '../shared/timeline/timelineTools'
 import { clips, openTimelineLane, seedTimeline, shot, texts, timeline } from '../../tests/setup/timelineLane'
 
@@ -28,8 +30,8 @@ vi.mock('../../src/media/audioDurationProbe', () => ({ readAudioDurationSeconds:
 type Args<T extends TimelineToolName> = z.input<(typeof TIMELINE_TOOLS)[T]['schema']>
 type Receipt = { changed: { op: string; clipId: string; startFrame: number; endFrame: number }[]; notes?: string[] }
 /** 做成了的一次，交回回执。 */
-async function edit<T extends TimelineToolName>(tool: T, args: Args<T>): Promise<Receipt> {
-  const outcome = await (await openTimelineLane()).call(tool, args)
+async function edit<T extends TimelineToolName>(tool: T, args: Args<T>, lane?: Awaited<ReturnType<typeof openTimelineLane>>): Promise<Receipt> {
+  const outcome = await (lane ?? await openTimelineLane()).call(tool, args)
   if (!outcome.ok) throw new Error(JSON.stringify(outcome))
   return JSON.parse(outcome.text) as Receipt
 }
@@ -257,12 +259,136 @@ describe('转场和文字', () => {
   })
 
   it('加两条字幕：各有各的编号，回执给出来，拿着就能改；只写了高低的，左右还在正中', async () => {
-    const { changed } = await edit('add_texts', { texts: [{ text: '灯亮了', startFrame: 300, endFrame: 330, style: 'caption' }, { text: '完', startFrame: 420, endFrame: 480, style: 'title', y: 0.2 }] })
+    const lane = await openTimelineLane()
+    expect(await lane.call('read_timeline', { startFrame: 0, endFrame: 30 })).toMatchObject({ ok: true, text: expect.stringContaining('归途') })
+    const { changed } = await edit('add_texts', { texts: [{ text: '灯亮了', startFrame: 300, endFrame: 330, style: 'caption' }, { text: '完', startFrame: 420, endFrame: 480, style: 'title', y: 0.2 }] }, lane)
+    expect(changed.map(row => row.clipId)).toEqual(timeline().textClips.slice(2).map(clip => clip.id))
     expect(texts()).toEqual(['归途 0-30', '旧字幕 250-290', '灯亮了 300-330', '完 420-480'])
     expect(timeline().textClips.at(-1)).toMatchObject({ position: { x: 0.5, y: 0.2 } })
-    await edit('update_texts', { items: [{ clipId: changed[0].clipId, text: '回来了' }, { clipId: 'title', scale: 1.5 }] })
+    await edit('update_texts', { items: [{ clipId: changed[0].clipId, text: '回来了' }, { clipId: 'title', scale: 1.5 }] }, lane)
     expect(texts()).toEqual(['归途 0-30', '旧字幕 250-290', '回来了 300-330', '完 420-480'])
     expect(timeline().textClips[0]).toMatchObject({ scale: 1.5 })
+    await edit('update_texts', { items: [{ clipId: changed[1].clipId, y: 0.3 }] }, lane)
+    expect(timeline().textClips.at(-1)).toMatchObject({ position: { x: 0.5, y: 0.3 } })
+  })
+})
+
+describe('字幕回执只代表这条对话实际收到的那段字', () => {
+  const add = { texts: [{ text: '灯亮了', startFrame: 300, endFrame: 330, style: 'caption' }] } as const
+  const change = (clipId: string) => ({ items: [{ clipId, text: '回来了' }] })
+
+  it('同一轮从实际收到的新增回执取编号，下一次调用直接改成', async ({ onTestFinished }) => {
+    const projectDir = makeTempDir('nomi-added-caption-')
+    onTestFinished(() => cleanupTestTemp(projectDir))
+    let receivedId: string | undefined
+    const http = await createHttpFixture([
+      { type: 'tool', calls: [{ id: 'add', name: 'add_texts', arguments: add }] },
+      { type: 'deferred', beforeReply: async () => {
+        const messages = http.requests.at(-1)?.body.messages as { role: string; tool_call_id?: string; content: string }[]
+        const receipt = messages.find(message => message.role === 'tool' && message.tool_call_id === 'add')
+        receivedId = receipt && (JSON.parse(receipt.content.split('\n')[0]) as Receipt).changed[0].clipId
+        return receivedId ? { type: 'tool', calls: [{ id: 'edit', name: 'update_texts', arguments: change(receivedId) }] }
+          : { type: 'text', text: '没有收到编号' }
+      } },
+      { type: 'text', text: '完成' },
+    ])
+    onTestFinished(http.close)
+    const { tools, toolLifecycle } = await openTimelineLane()
+    const lane = await openLane({ projectDir, fetch: globalThis.fetch, systemPrompt: 'Edit the timeline.',
+      model: { kind: 'openai-compatible', providerId: 'fixture', modelId: 'fixture', baseURL: http.baseURL, authType: 'api-key', apiKey: 'fixture' },
+      tools: tools.filter(tool => ['add_texts', 'update_texts'].includes(tool.name)), toolLifecycle })
+    onTestFinished(() => lane.close())
+    await lane.execute({ kind: 'prompt', text: '加上灯亮了，再改成回来了。' })
+    expect(http.requests).toHaveLength(3)
+    expect(lane.projection().parts.flatMap(part => part.kind === 'tool' ? [part.toolCall.status] : [])).toEqual(['completed', 'completed'])
+    expect(timeline().textClips.at(-1)).toMatchObject({ id: receivedId, text: '回来了' })
+  }, 60_000)
+
+  it('不能用新增字幕的回执改未读的旧字幕，回给现状后可以续改', async () => {
+    const lane = await openTimelineLane()
+    expect(await lane.call('add_texts', add)).toMatchObject({ ok: true })
+    const before = timelineRevision(timeline())
+    const refused = await lane.call('update_texts', change('caption'))
+    if (refused.ok) throw new Error('未读的旧字幕被覆盖')
+    expect(refused.failure.code).toBe('timeline_text_unseen')
+    const said = renderLaneToolFailure(refused.failure)
+    expect(said).toContain('not seen')
+    expect(said).not.toMatch(/user edited|user changed/i)
+    expect(refused.failure.now).toContain('旧字幕')
+    expect(timelineRevision(timeline())).toBe(before)
+    expect(await lane.call('update_texts', change('caption'))).toMatchObject({ ok: true })
+    expect(texts()).toEqual(['归途 0-30', '回来了 250-290', '灯亮了 300-330'])
+  })
+
+  it('同批实际加上但回执没列出编号的那段字不能凭空续改', async () => {
+    const lane = await openTimelineLane()
+    const batch = Array.from({ length: TIMELINE_RECEIPT_LIMIT + 1 }, (_, i) => ({
+      style: 'caption' as const, text: `第${i}句`, startFrame: 500 + i * 30, endFrame: 530 + i * 30,
+    }))
+    const { changed } = await edit('add_texts', { texts: batch }, lane)
+    expect(changed).toHaveLength(TIMELINE_RECEIPT_LIMIT)
+    const listed = new Set(changed.map(row => row.clipId))
+    const omitted = timeline().textClips.slice(2).filter(clip => !listed.has(clip.id))
+    expect(omitted).toHaveLength(1)
+    const before = timelineRevision(timeline())
+    expect(await lane.call('update_texts', change(omitted[0].id))).toMatchObject({ ok: false, failure: {
+      code: 'timeline_text_unseen', now: expect.stringContaining(omitted[0].text),
+    } })
+    expect(timelineRevision(timeline())).toBe(before)
+  })
+
+  it('新增后创作者手改同一段，保留手写内容并告知变动', async () => {
+    const lane = await openTimelineLane()
+    const { changed: [{ clipId }] } = await edit('add_texts', { texts: [...add.texts] }, lane)
+    useWorkbenchStore.getState().updateTimelineTextClip(clipId, '手写的灯光')
+    const refused = await lane.call('update_texts', change(clipId))
+    expect(refused).toMatchObject({ ok: false, failure: { code: 'timeline_edited_since_seen',
+      message: expect.stringContaining('The user edited'), now: expect.stringContaining('手写的灯光') } })
+    expect(texts().at(-1)).toBe('手写的灯光 300-330')
+  })
+
+  it('没人动过，读到现有字幕后一次就改成', async () => {
+    const lane = await openTimelineLane()
+    expect(await lane.call('read_timeline')).toMatchObject({ ok: true, text: expect.stringContaining('旧字幕') })
+    expect(await lane.call('update_texts', change('caption'))).toMatchObject({ ok: true })
+    expect(texts()).toEqual(['归途 0-30', '回来了 250-290'])
+  })
+
+  it('首页没有的字幕也必须先看到，跨页混改整批保留，收到该页后一次写入', async () => {
+    const pages = Array.from({ length: 6 }, (_, i) => ({
+      id: `long-${i}`, style: 'caption', text: 'a'.repeat(10_000), startFrame: 500 + i * 30, endFrame: 530 + i * 30,
+    }))
+    const last = { id: 'last', style: 'caption', text: '末页原文', startFrame: 700, endFrame: 730 }
+    useWorkbenchStore.setState({ timeline: loadTimeline({ ...timeline(), textClips: [...timeline().textClips, ...pages, last] }).timeline })
+    const lane = await openTimelineLane()
+    const first = await lane.call('read_timeline')
+    if (!first.ok) throw new Error('首页读取失败')
+    expect(first.text).toContain('旧字幕')
+    expect(first.text).not.toContain(last.text)
+    const args = { items: [...change('caption').items, ...change(last.id).items] }
+    const before = timelineRevision(timeline())
+    expect(await lane.call('update_texts', args)).toMatchObject({ ok: false, failure: {
+      code: 'timeline_text_unseen', now: expect.stringContaining(last.text),
+    } })
+    expect(timelineRevision(timeline())).toBe(before)
+    expect(await lane.call('update_texts', args)).toMatchObject({ ok: true })
+    expect([texts()[1], texts().at(-1)]).toEqual(['回来了 250-290', '回来了 700-730'])
+  })
+
+  it.each(['truncated', 'wrong-call', 'other-session'])('回执没交付给这一轮时，猜中编号也不能写 (%s)', async mode => {
+    const lane = await openTimelineLane()
+    const prepare = vi.spyOn(lane.toolLifecycle, 'prepare')
+    await lane.toolLifecycle.modelInput('original', [])
+    const added = await lane.call('add_texts', add)
+    if (!added.ok) throw new Error('没有加上字幕')
+    const { toolCallId } = prepare.mock.calls[0][0]
+    await lane.toolLifecycle.modelInput(mode === 'other-session' ? 'other' : 'original', [{
+      role: 'toolResult', toolCallId: mode === 'wrong-call' ? 'other' : toolCallId,
+      content: [{ type: 'text', text: mode === 'truncated' ? added.text.slice(0, -1) : added.text }],
+    }])
+    const { changed: [{ clipId }] } = JSON.parse(added.text) as Receipt
+    expect(await lane.call('update_texts', change(clipId))).toMatchObject({ ok: false, failure: { code: 'timeline_text_unseen' } })
+    expect(texts().at(-1)).toBe('灯亮了 300-330')
   })
 })
 
@@ -312,9 +438,11 @@ it('参数一眼看得完：没有分支、没有随便填的格子、最多两�
 
 it('一轮里用了四个工具：一步撤回，逐字节回到动手之前', async () => {
   const [before, lane] = [timelineRevision(timeline()), await openTimelineLane()]
+  expect(await lane.call('read_timeline')).toMatchObject({ ok: true, text: expect.stringContaining('归途') })
   for (const [tool, args] of [['add_clips', { clips: [{ sourceId: 'node-d' }] }], ['remove_clips', { clipIds: ['clip-b'], ripple: true }], ['set_clip_properties', { items: [{ clipId: 'clip-a', durationFrames: 90, ripple: true }] }], ['update_texts', { items: [{ clipId: 'title', text: '回家' }] }]] as const) {
     expect(await lane.call(tool, args)).toMatchObject({ ok: true })
   }
+  expect(timeline().textClips.find(clip => clip.id === 'title')?.text).toBe('回家')
   expect(await lane.call('undo')).toMatchObject({ ok: true })
   expect(timelineRevision(timeline())).toBe(before)
 })

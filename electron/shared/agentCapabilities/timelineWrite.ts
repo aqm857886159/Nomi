@@ -3,7 +3,8 @@ import { z } from "zod";
 import type { CapabilityContract } from "./capabilityContract";
 import { timelineOperationSchema } from "../timeline/timelineOperations";
 import { TIMELINE_TOOLS } from "../timeline/timelineTools";
-import { timelineEditPlanSchema } from "./timelineRead";
+import { timelineEditPlanSchema, timelineTextFields } from "./timelineRead";
+import type { EditReader } from "./seenWrite";
 import type { ModelTimelineOperation } from "../timeline/timelineOperations";
 
 const canonicalIdSchema = z.string().trim().min(1);
@@ -92,6 +93,26 @@ export const timelineWriteResultSchema = z.discriminatedUnion("operation", [
 
 export type TimelineWriteInput = z.infer<typeof timelineWriteSemanticInputSchema>;
 export type TimelineWriteResult = z.infer<typeof timelineWriteResultSchema>;
+
+/** The model supplied the words, but learns their generated ids only from this receipt.
+ * Join by id, since rows can be reordered or omitted and the kernel can move the span. */
+export function offerAddedTimelineTexts(reader: EditReader, input: TimelineWriteInput, result: unknown) {
+  if (input.operation !== "apply_edit_plan") return;
+  const parsed = timelineWriteResultSchema.safeParse(result);
+  if (!parsed.success) return;
+  const receipt = parsed.data;
+  if (receipt.operation !== input.operation || !receipt.ok || !receipt.applied || receipt.replayed || receipt.validateOnly
+    || receipt.planId !== input.planId || receipt.baseRevision !== input.baseRevision) return;
+  const landed = new Map(receipt.changed?.filter(row => row.op === "text").map(row => [row.clipId, row]));
+  const fields = input.operations.flatMap(op => {
+    if (op.kind !== "text" || op.action !== "add") return [];
+    const row = landed.get(op.id);
+    if (row?.startFrame === undefined || row.endFrame === undefined) return [];
+    const { kind: _kind, action: _action, id, ...values } = op;
+    return timelineTextFields(id, { ...values, startFrame: row.startFrame, endFrame: row.endFrame });
+  });
+  if (fields.length) reader.show({ now: JSON.stringify(result), fields });
+}
 
 export function projectTimelineWriteResult(
   source: unknown,

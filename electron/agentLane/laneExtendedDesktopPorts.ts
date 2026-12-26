@@ -23,7 +23,10 @@ import { createExtendedLaneTools } from './laneExtendedTools'
 import { LaneDomainFailure, type OpenLaneOptions } from './laneRuntimePort'
 import type { LaneEditMemory } from './laneEditMemory'
 import { verbToTransportCall, withTimelineHost, type TimelineVerbCall, type VerbTransportCall } from './laneVerbTransport'
-import { TIMELINE_READ_ALIASES } from '../shared/agentCapabilities/timelineRead'
+import { laneFailureFromDecision } from '../shared/agentLane/laneFailureFromDecision'
+import type { EditReader, OwnWrites } from '../shared/agentCapabilities/seenWrite'
+import { checkTimelineText, projectTimelineReadResult, TIMELINE_READ_ALIASES } from '../shared/agentCapabilities/timelineRead'
+import { offerAddedTimelineTexts } from '../shared/agentCapabilities/timelineWrite'
 import { taskReferenceSchema } from '../shared/agentCapabilities/taskReference'
 import { GENERATE_USER_DECISION_KEY, type GenerateUserDecision } from '../shared/agentLane/generateUserDecision'
 import type { GenerationInvocationContext } from '../shared/agentCapabilities/generationInvocationContext'
@@ -33,7 +36,7 @@ import type { DraftShotModelDefaults } from '../shared/agentCapabilities/verbs/d
 import { recordTurnGenerationHold, TURN_GENERATION_HOLD_MESSAGE, TURN_GENERATION_HOLD_NEXT } from './turnGenerationHold'
 
 type Prepared =
-  | { kind: 'timeline'; value: PreparedTimelineWrite }
+  | { kind: 'timeline'; value: PreparedTimelineWrite; writes: OwnWrites | undefined; additions?: EditReader }
   | { kind: 'canvas'; value: PreparedCanvasWrite }
   | { kind: 'export'; value: PreparedExportWrite }
   | { kind: 'skill'; value: PreparedSkillWrite }
@@ -199,18 +202,63 @@ export function createLaneExtendedDesktopPorts(input: LaneExtendedDesktopPortsIn
   }
 
   /** 改，按 Agent 看到的那一版（没看过就按现在）；撤，一律按现在：那一步之后有没有别人动过，由撤销历史自己判。 */
-  async function withHost(call: TimelineVerbCall, signal: AbortSignal): Promise<RuntimeToolCall> {
-    const seen = 'operations' in call.args ? input.memory.seen() : undefined
-    return withTimelineHost(call, { revision: seen ?? await currentRevision(call.toolCallId, signal), lastChange: input.memory.lastChange })
+  const readNow = (toolCallId: string, signal: AbortSignal, offset = 0) =>
+    input.timelineRead.tryExecute({ toolCallId, toolName: TIMELINE_READ_ALIASES.read, args: offset ? { offset } : {} }, signal)
+  async function readPage(toolCallId: string, signal: AbortSignal, offset = 0) {
+    const now = await readNow(toolCallId, signal, offset)
+    if (!now?.ok) throw new LaneDomainFailure({ code: 'capability_target_stale',
+      message: 'The current timeline could not be checked. Nothing was changed.',
+      nextAction: 'Use read_timeline before retrying.' })
+    const page = projectTimelineReadResult(now.result, TIMELINE_READ_ALIASES.read)
+    if (page.operation !== 'read_timeline' || (page.nextOffset !== undefined && page.nextOffset <= offset)) rejectPreparation('capability_target_stale')
+    return page
   }
-  const readNow = (toolCallId: string, signal: AbortSignal) => input.timelineRead.tryExecute({ toolCallId, toolName: TIMELINE_READ_ALIASES.read, args: {} }, signal)
-  async function currentRevision(toolCallId: string, signal: AbortSignal): Promise<string> {
-    const now = await readNow(toolCallId, signal)
-    if (!now?.ok) rejectPreparation(now?.code ?? 'capability_unsupported')
-    return (now.result as { revision: string }).revision
+  async function prepareTimeline(call: TimelineVerbCall, signal: AbortSignal): Promise<Prepared> {
+    const operations = 'operations' in call.args ? call.args.operations : undefined
+    const missing = new Set(operations?.flatMap(op => op.kind === 'text' && op.action === 'edit' ? [op.clipId] : []))
+    const additions = operations?.some(op => op.kind === 'text' && op.action === 'add') ? input.memory.reader(call.toolCallId) : undefined
+    let revision = operations ? input.memory.seen() : undefined
+    let writes: OwnWrites | undefined
+    if (missing.size || !revision) {
+      const read = await readPage(call.toolCallId, signal)
+      if (missing.size && operations) {
+        // A missing id may be on a later page. Check all named rows against one revision,
+        // but only offer the actual page containing the conflict to this conversation.
+        const pages = new Map<string, typeof read>()
+        const textClips: typeof read.textClips = []
+        let page = read
+        for (;;) {
+          for (const clip of page.textClips) if (missing.delete(clip.id)) {
+            pages.set(clip.id, page)
+            textClips.push(clip)
+          }
+          if (!missing.size || page.nextOffset === undefined) break
+          page = await readPage(call.toolCallId, signal, page.nextOffset)
+          if (page.revision !== read.revision) rejectPreparation('capability_target_stale')
+        }
+        const check = checkTimelineText(operations, { ...read, textClips }, input.memory.reader(call.toolCallId), revision)
+        if (check.action === 'refresh') {
+          const conflict = check.conflicts.find(item => item.why === 'changed') ?? check.conflicts[0]
+          const target = conflict.target
+          const current = target[0] === 'timeline' && target[1] === 'text' ? pages.get(target[2]) : read
+          throw new LaneDomainFailure(laneFailureFromDecision({
+            toolName: call.toolName, code: conflict.why === 'changed' ? 'timeline_edited_since_seen' : 'timeline_text_unseen',
+            message: undefined, now: input.memory.show(current, call.toolCallId),
+            fallbackCode: 'capability_target_stale', nextAction: 'Use the current timeline to revise the edit.',
+          }))
+        }
+        writes = check.permit
+      }
+      if (!revision || operations?.every(op => op.kind === 'text' && op.action === 'edit')) revision = read.revision
+    }
+    if (!revision) rejectPreparation("capability_target_stale")
+    const prepared = await input.timelineWrite.prepare(withTimelineHost(call, { revision, lastChange: input.memory.lastChange }), signal)
+    if (!prepared) rejectPreparation('capability_unsupported')
+    return { kind: 'timeline', value: prepared, writes, additions }
   }
 
   const toolLifecycle: Required<NonNullable<OpenLaneOptions['toolLifecycle']>> = {
+    modelInput: input.memory.modelInput,
     async prepare(wire, signal) {
       const spec = byName.get(wire.toolName)
       if (!spec) return
@@ -231,9 +279,7 @@ export function createLaneExtendedDesktopPorts(input: LaneExtendedDesktopPortsIn
       const { lane, call: transport } = translated
       let prepared: Prepared
       if (translated.lane === 'timeline') {
-        const value = await input.timelineWrite.prepare(await withHost(translated.call, signal), signal)
-        if (!value) rejectPreparation('capability_unsupported')
-        prepared = { kind: 'timeline', value }
+        prepared = await prepareTimeline(translated.call, signal)
       } else if (lane === 'canvas') {
         const value = await input.canvasWrite.prepare(transport, signal)
         if (!value) rejectPreparation('capability_unsupported')
@@ -261,8 +307,8 @@ export function createLaneExtendedDesktopPorts(input: LaneExtendedDesktopPortsIn
       if (entry.prepared.kind === 'direct') {
         // The lane's approval note is already durable before this callback; no G5 journal is fabricated.
         entry.approved = true
-        if (host?.turnId && isCurrentShotWrite(entry.call.toolName)) {
-          entry.generationContext = { ...entry.generationContext, turnId: host.turnId }
+        if (isCurrentShotWrite(entry.call.toolName)) {
+          entry.generationContext = { ...entry.generationContext, turnId: host?.turnId, editReader: input.memory.reader(call.toolCallId) }
         }
         if (entry.call.toolName === 'generate' && host) entry.decided = await preflightGenerate(entry, host)
         return
@@ -407,11 +453,15 @@ export function createLaneExtendedDesktopPorts(input: LaneExtendedDesktopPortsIn
         case 'timeline':
           input.memory.startTurn(approved.turnId)
           result = await input.timelineWrite.execute(prepared.value, approved, signal)
+          if (result.ok && prepared.additions && !signal.aborted) {
+            offerAddedTimelineTexts(prepared.additions, prepared.value.invocation.input, result.result)
+          }
+          if (result.ok && prepared.writes) input.memory.written(prepared.writes)
           if (!result.ok) input.memory.refused(result, prepared.value.invocation.input)
           // 他中途动过：没落，把现在的时间轴一起交回去。读不到就照原样拒，也不算看过。
           if (!result.ok && result.code === 'stale_revision') {
             const now = await readNow(call.toolCallId, signal)
-            if (now?.ok) result = { ok: false, code: 'timeline_edited_since_seen', now: input.memory.show(now.result) }
+            if (now?.ok) result = { ok: false, code: 'timeline_edited_since_seen', now: input.memory.show(now.result, call.toolCallId) }
           }
           break
         case 'canvas': result = await input.canvasWrite.execute(prepared.value, approved, signal); break

@@ -27,6 +27,7 @@ export type CapabilityProjectedCode =
   | "move_overlap"
   | "stale_revision"
   | "timeline_edited_since_seen"
+  | "timeline_text_unseen"
   | "clip_not_found"
   | "text_clip_not_found"
   | "media_not_found"
@@ -303,6 +304,18 @@ const PROJECTION_SPECS = {
     defaultSurface: "preview",
   },
   // 只有应用内的对话会收到：外部客户端自己带版本号，照旧是 stale_revision。
+  timeline_text_unseen: {
+    external: {
+      zhLine: '助手还没看过这段文字，原文已保留。',
+      enLine: 'The assistant had not seen this text yet. The original was kept.',
+      zhSteps: ['按当前文字继续修改'],
+      enSteps: ['Continue from the current text'],
+    },
+    modelMessage: () => "You have not seen this timeline text yet. Nothing was changed. Here is the current timeline:",
+    nextAction: "Use the text and clip ids shown here to revise the edit and retry.",
+    recoveryAction: "retry-turn",
+    defaultSurface: "preview",
+  },
   timeline_edited_since_seen: {
     external: {
       zhLine: '你刚改过时间轴，这一步没有执行；它会照现在的样子再来一次。',

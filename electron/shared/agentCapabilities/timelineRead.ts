@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { changedFields, checkSeenWrite, stamp, type EditReader, type Evidence, type Observation, type Target } from './seenWrite'
 import { framingSchema, textLayoutSchema } from "./timelineVisuals";
 import { timelineOperationSchema } from "../timeline/timelineOperations";
 
@@ -290,6 +291,59 @@ export function projectTimelineReadResult(
   const result = timelineReadResultSchema.parse(source);
   if (result.operation !== expectedOperation) throw new Error("timeline operation mismatch");
   return result;
+}
+
+const textTarget = (id: string): Target => ['timeline', 'text', id]
+const structure: Target = ['timeline', 'layout', 'main']
+
+// A one-axis move leaves the other axis to the renderer. Its default is not an
+// observed value, and comparing the partial position to both axes fakes a change.
+function textValues({ position, ...rest }: Record<string, unknown>) {
+  if (position && typeof position === 'object') {
+    for (const [axis, value] of Object.entries(position)) if (value !== undefined) rest[axis] = value
+  }
+  return rest
+}
+
+export function timelineTextFields(id: string, values: Record<string, unknown>): Evidence[] {
+  return Object.entries(textValues(values)).map(([field, value]) =>
+    ({ target: textTarget(id), field, stamp: stamp(value), coverage: 'full' }))
+}
+
+function sequence(read: Extract<TimelineReadResult, { operation: 'read_timeline' }>) {
+  return stamp([read.fps, read.pictures, read.sounds, read.transitions])
+}
+
+export function timelineObservation(read: TimelineReadResult): Observation {
+  if (read.operation !== 'read_timeline' && read.operation !== 'inspect_timeline_range') return { fields: [] }
+  const fields = read.textClips.flatMap(clip => timelineTextFields(clip.id, clip))
+  // A range describes these clips only. Only the complete read anchors structural edits.
+  if (read.operation === 'inspect_timeline_range') return { fields }
+  fields.push({ target: structure, field: 'sequence', stamp: sequence(read), coverage: 'full' })
+  return { fields, revision: read.revision }
+}
+
+/** Re-evaluate independent text edits against their actual clips. Keep the structural
+ * revision check in the kernel, including for edits arriving after this inspection. */
+export function checkTimelineText(operations: TimelineEditPlanInput['operations'], read: TimelineReadResult, reader: EditReader, lastRevision?: string) {
+  if (read.operation !== 'read_timeline') throw new Error('timeline_read_required')
+  const patches = new Map<string, Record<string, unknown>>()
+  for (const op of operations) {
+    if (op.kind !== 'text' || op.action !== 'edit') continue
+    const { clipId, kind: _kind, action: _action, ...patch } = op
+    patches.set(clipId, { ...patches.get(clipId), ...textValues(patch) })
+  }
+  const edits = read.textClips.flatMap(clip => {
+    const patch = patches.get(clip.id)
+    const before = textValues(clip)
+    return patch ? changedFields(textTarget(clip.id), before, { ...before, ...patch }) : []
+  })
+  if (!edits.some(edit => edit.effect !== 'keep')) return { action: 'apply' as const, permit: undefined }
+  const basis = reader.capture([structure, ...Array.from(patches.keys(), textTarget)])
+  if (read.revision !== lastRevision && basis.fields.some(field => field.field === 'sequence')) {
+    edits.push({ target: structure, field: 'sequence', stamp: sequence(read), effect: 'depends' })
+  }
+  return checkSeenWrite(reader.origin, basis, edits)
 }
 
 export const TIMELINE_READ_ALIASES = Object.freeze({

@@ -25,7 +25,8 @@ import { registerCanvasReadSurfaceIpc } from '../capabilityCore/canvasReadSurfac
 import { createCanvasReadSurfaceRegistry, createSurfaceOwnerAuthority } from '../capabilityCore/canvasReadSurfaceRegistry'
 import { createPiPhase4SurfaceTransportAdapter } from '../capabilityCore/phase4SurfaceTransportAdapters'
 import { createCanvasReadSurfacePreloadBridge } from '../surfacePortPreloadBridge'
-import { createLaneExtendedDesktopPorts, type LaneExtendedDesktopPortsInput } from './laneExtendedDesktopPorts'
+import { createLaneExtendedDesktopPorts } from './laneExtendedDesktopPorts'
+import { extendedLaneInputs } from '../../tests/setup/extendedLanePorts'
 
 let closeWindow: () => void = () => undefined
 let library: () => Promise<{ items: unknown[]; cursor: null }>
@@ -64,7 +65,7 @@ async function openWindow() {
 
   const session = surface.openBoundProjectSession(event, binding)
   const phase4 = createPiPhase4SurfaceTransportAdapter({ registry, session, requestId: 'request', executor })
-  const lane = createLaneExtendedDesktopPorts({ binding: binding.binding, phase4, generation: () => undefined, receipts: { read: () => null } } as unknown as LaneExtendedDesktopPortsInput)
+  const lane = createLaneExtendedDesktopPorts({ ...extendedLaneInputs(binding.binding), phase4 })
   return lane.tools.find(({ name }) => name === 'look_at_media')!
 }
 

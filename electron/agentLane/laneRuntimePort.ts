@@ -43,7 +43,7 @@ export { LaneDomainFailure }
  * 一个 `LaneToolFailureShape`，两个投影。
  */
 export type LaneToolOutcome =
-  | { ok: true; text: string; images?: readonly { type: 'image'; mimeType: string; data: string }[]; details?: unknown; nextAction?: LaneToolNextAction }
+  | { ok: true; text: string; observed?: import('../shared/agentCapabilities/seenWrite').Observation; images?: readonly { type: 'image'; mimeType: string; data: string }[]; details?: unknown; nextAction?: LaneToolNextAction }
   | { ok: false; failure: LaneToolFailureShape }
 
 /**
@@ -217,6 +217,8 @@ export interface OpenLaneOptions {
   tools: readonly LaneToolDescriptor[]
   /** Domain ports prepare before confirmation, then persist the accepted authority in the lane. */
   toolLifecycle?: {
+    /** The conversation and actual provider-bound tool responses, after compaction and clipping. */
+    modelInput?(sessionId: string, messages: readonly { role: string; toolCallId?: string; content?: unknown }[]): void | Promise<string | void>
     prepare(call: RuntimeToolCall, signal: AbortSignal): Promise<void>
     /**
      * 闸放行之后、工具执行之前。它跑在 `before_tool` 里，所以**不计入工具超时**——需要等用户的那一步

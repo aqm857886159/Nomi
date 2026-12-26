@@ -64,6 +64,8 @@ export function formatStoryboardRequestTarget(target: StoryboardRequestTarget | 
 export type GenerationInvocationContext = Readonly<{
   /** 由宿主发放，同一次用户消息的多次起草只补一份画布方案。 */
   turnId?: string;
+  /** Main-process only. Never parse the read basis out of tool arguments. */
+  editReader?: import('./seenWrite').EditReader;
   storyboardTarget?: StoryboardRequestTarget;
   /**
    * `${vendor}/${modelId}` → 用户在界面上看到的模型名（渲染层随这条消息给的 `AgentModelEntry.displayName`）。

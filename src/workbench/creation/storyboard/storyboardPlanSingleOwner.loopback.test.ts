@@ -4,10 +4,21 @@
 // 三段轨迹逐字来自审计线 A-sb 的脚本化大脑（`tests/ux/audit-storyboard.walk.mjs` P10，PR #1030），中英各走一遍。
 //
 // 修之前这里三条都红：①同一请求第二次起草多出一份方案 ②2 镜方案行号是 3、4 ③「改第 1 镜」改到角色参考卡。
+import { createLaneExtendedDesktopPorts, type LaneExtendedDesktopPortsInput } from '../../../../electron/agentLane/laneExtendedDesktopPorts'
+import { createLaneEditMemory } from '../../../../electron/agentLane/laneEditMemory'
+import { stableShotId } from '../../../../electron/shared/storyboard/storyboardSubjectIdentity'
+import { createSeenWriteMemory, stamp as fieldStamp } from '../../../../electron/shared/agentCapabilities/seenWrite'
+import { LaneDomainFailure, renderLaneToolFailure } from '../../../../electron/shared/agentLane/laneToolContract'
+import { readCurrentWorkbenchProjectPayload, restoreWorkbenchProjectPayload } from '../../project/workbenchProjectSession'
+import { normalizePayload } from '../../project/projectNormalize'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
+import { intentStampMeta } from '../../capability/landedShotIntent'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { extendAgentStoryboardDesign, hasAgentStoryboardDesign, patchAgentStoryboardDesign, readAgentStoryboardDesign, upsertAgentStoryboardDesign } from './agentStoryboardDesign'
+import type { PlanCandidate } from '../../../../electron/capabilityCore/executionContract'
+import { executeCanvasPlanPatchBatch } from '../../../../electron/capabilityCore/generationPlanPatch'
 import { createModuleRegistry } from '../../../../electron/capabilityCore/moduleRegistry'
 import { createGenerationPlanningHandler, createInMemoryGenerationOperationStore } from '../../../../electron/capabilityCore/mcpGenerationTools'
 import { createPiGenerationTransportAdapterForTest as createPiGenerationTransportAdapter } from '../../../../electron/capabilityCore/generationPlanning.testkit'
@@ -23,18 +34,21 @@ import { withFixedCatalog } from '../../../../electron/capabilityCore/generation
 
 vi.mock('../../project/projectCanvasReadSurface', () => ({
   withProjectAction: (action: (value: unknown) => unknown) => action({
-    binding: { projectId: 'project-1' }, signal: new AbortController().signal, assertCurrent: () => undefined,
+    binding, signal: new AbortController().signal, assertCurrent: () => undefined,
   }),
 }))
 
-const registry = createModuleRegistry([{
+const testRegistry = (imageModes = ['text-to-image']) => createModuleRegistry([{
   moduleId: 'generation.single-shot', version: '1.0.0', inputKinds: ['text', 'image'], outputKinds: ['image', 'video'],
-  modes: ['text-to-image', 'text-to-video'], parameterSchema: {}, assetInputSchema: { references: { kind: 'image', max: 4 } },
-  providers: [{ providerId: 'apimart', models: [{ modelId: 'gpt-image-2', modes: ['text-to-image'], parameterSchema: {},
+  modes: [...imageModes, 'text-to-video'], parameterSchema: {}, assetInputSchema: { references: { kind: 'image', max: 4 } },
+  providers: [{ providerId: 'apimart', models: [{ modelId: 'gpt-image-2', modes: imageModes, parameterSchema: {},
     capabilities: { submitIdempotency: true, query: true, reconcile: true, cancel: true } },
+    { modelId: 'z-image-turbo', modes: ['text-to-image'], parameterSchema: {},
+      capabilities: { submitIdempotency: true, query: true, reconcile: true, cancel: true } },
     { modelId: 'video-model', modes: ['text-to-video'], parameterSchema: { aspect_ratio: { type: 'string', enum: ['16:9', '9:16'] } },
       capabilities: { submitIdempotency: true, query: true, reconcile: true, cancel: true } }] }],
 }])
+const registry = testRegistry()
 
 const binding = { projectId: 'project-1', immutableProjectUuid: '11111111-1111-4111-8111-111111111111', projectGeneration: 1 }
 const lease = { ...binding, version: 2, keyId: 'k', algorithm: 'HMAC-SHA256', issuer: 'nomi-main', canonicalRootDigest: 'r',
@@ -343,3 +357,613 @@ for (const lang of LANGS) {
     }
   })
 }
+
+// The existing renderer fixture goes through production stores and production planning.
+
+function guardedDraft(afterInspect?: () => void, canvas = false, afterValidation?: () => void, library = false) {
+  const operations = createInMemoryGenerationOperationStore()
+  let pending = afterInspect
+  const requestRenderer: typeof renderer = async (op, data) => {
+    if (library && op === 'canvas.resolve-asset-ids') return { resolved: { 'version-a': 'asset-a' } }
+    const result = await renderer(op, data)
+    if (op === 'storyboard.patch-design' && (data as { validateOnly?: unknown }).validateOnly) afterValidation?.()
+    if (op === 'storyboard.patch-design' && (data as { inspectShots?: unknown }).inspectShots) {
+      const edit = pending
+      pending = undefined
+      edit?.()
+    }
+    return result
+  }
+  const planning = createGenerationPlanningHandler(withFixedCatalog({ registry: library ? testRegistry(['text-to-image', 'image_edit']) : registry,
+    operations, requestRenderer,
+    resolveAssetReferenceIdentity: library ? (projectId, id) => projectId === binding.projectId && /^asset-[abc]$/.test(id)
+      ? { kind: 'image', version: 1, contentHash: id.slice(-1).repeat(64) } : undefined : undefined,
+    now: () => '2026-10-05T00:00:00.000Z' }))
+  const generation = createPiGenerationTransportAdapter(binding, { planning, leaseFor: () => lease })
+  const memory = createLaneEditMemory(binding)
+  let seq = 0
+  let turn = 1
+  const ports = createLaneExtendedDesktopPorts({ binding, memory, generation: () => generation,
+    context: () => canvas ? { approvalPolicy: { mode: 'direct' }, admissionSurface: 'canvas',
+      availableModels: [...MODELS, { vendor: 'apimart', modelId: 'z-image-turbo' }] } : ({
+      approvalPolicy: { mode: 'direct' }, admissionSurface: 'document', availableModels: MODELS,
+      storyboardTarget: { projectId: binding.projectId, sourceDocumentId: 'doc', sourceDocumentRevision: 1,
+        sourceDocumentContentHash: 'hash', targetKind: 'storyboard', requestId: 'story-turn-' + turn,
+        plans: designs().map(({ id, title }) => ({ id, title })) },
+    }),
+    receipts: { read: () => null },
+  } as unknown as LaneExtendedDesktopPortsInput)
+  const tools = ports.tools.map(memory.watch)
+  const signal = new AbortController().signal
+  async function call(toolName: string, args: Record<string, unknown>) {
+    const wire = { toolName, args, toolCallId: 'case-' + ++seq }
+    try {
+      await ports.toolLifecycle.prepare(wire, signal)
+      await ports.toolLifecycle.approved(wire, async () => undefined, { turnId: 'story-turn-' + turn } as Parameters<typeof ports.toolLifecycle.approved>[2])
+      const result = await tools.find(tool => tool.name === toolName)!.execute(args, { signal, toolCallId: wire.toolCallId })
+      return { ok: result.ok, text: result.ok ? result.text : renderLaneToolFailure(result.failure) }
+    } catch (error) {
+      if (!(error instanceof LaneDomainFailure)) throw error
+      return { ok: false, text: renderLaneToolFailure(error.failure) }
+    } finally { ports.toolLifecycle.settled(wire) }
+  }
+  return {
+    nextTurn() { turn++ },
+    operations, call,
+    modelInput(text?: string, thread = 'thread') {
+      memory.modelInput(thread, text ? [{ role: 'toolResult', toolCallId: 'case-' + seq, content: [{ type: 'text', text }] }] : [])
+    },
+    async create() {
+      const result = await call('add_shots', { media: 'image', model: img, shots: [{ prompt: '阿桥跑进巷子' }, { prompt: '停在门外' }] })
+      expect(result, result.text).toMatchObject({ ok: true })
+      if (canvas) return operations.canvasShots!(binding.projectId, [])[0].operationId
+      expect(designs()).toHaveLength(1)
+      return designs()[0].id
+    },
+    edit(operationId: string, ...items: Record<string, unknown>[]) { return call('update_shots', { operationId, items }) },
+    dispose() { ports.dispose(); generation.dispose() },
+  }
+}
+
+function byHand(id: string, patch: Partial<StoryboardPlan['shots'][number]>, index = 0) {
+  const current = planOf(id)
+  const shots = current.shots.map((row, at) => at === index ? { ...row, ...patch } : row)
+  const saved = useWorkbenchStore.getState().setStoryboardPlan({ ...current, shots }, 'doc', id)
+  expect(saved?.plan.shots[index]).toMatchObject(patch)
+}
+
+describe('Preserve manual changes in a document plan', () => {
+  const next = (prompt: string) => ({ shotId: 'shot-1', prompt })
+  const hand = '阿桥跑进巷子，她左手缠着纱布'
+  const stale = '夜里，阿桥跑进巷子'
+  const accepted = '夜里，' + hand
+
+  for (const reopen of [false, true]) {
+    it('S' + (reopen ? '02' : '01') + ' protects a stale prompt and the next call uses the model-visible correction', async () => {
+      let lane = guardedDraft()
+      try {
+        const id = await lane.create()
+        byHand(id, { prompt: hand })
+        if (reopen) {
+          const snapshot = JSON.stringify(readCurrentWorkbenchProjectPayload())
+          lane.dispose()
+          useWorkbenchStore.getState().hydrateStoryboardDesigns({})
+          expect(designs()).toHaveLength(0)
+          restoreWorkbenchProjectPayload(normalizePayload(JSON.parse(snapshot)))
+          lane = guardedDraft()
+        }
+        expect(planOf(id).shots[0].prompt).toBe(hand)
+        lane.nextTurn()
+        const refusal = await lane.edit(id, next(stale))
+        expect(planOf(id).shots[0].prompt).toBe(hand)
+        expect(refusal.ok).toBe(false)
+        expect(refusal.text).toContain(hand)
+        const current = refusal.text.slice(refusal.text.indexOf(hand), refusal.text.indexOf(hand) + hand.length)
+        const edited = await lane.edit(id, next('夜里，' + current))
+        expect(edited, edited.text).toMatchObject({ ok: true })
+        expect(planOf(id).shots.map(({ prompt }) => prompt)).toEqual([accepted, '停在门外'])
+      } finally { lane.dispose() }
+    })
+  }
+
+  it('S21 rechecks a staged edit after validation and permits an unrelated change', async () => {
+    let id: string
+    let row = 0
+    const lane = guardedDraft(undefined, false, () => byHand(id, { prompt: hand }, row))
+    try {
+      id = await lane.create()
+      expect(await lane.edit(id, next(stale))).toMatchObject({ ok: false, text: expect.stringContaining(hand) })
+      expect(planOf(id).shots[0].prompt).toBe(hand)
+      row = 1
+      expect(await lane.edit(id, next(accepted))).toMatchObject({ ok: true })
+      expect(planOf(id).shots.map(shot => shot.prompt)).toEqual([accepted, hand])
+    } finally { lane.dispose() }
+  })
+
+  it('S22 a replacement checks both the edited row and a row omitted from the incoming plan before saving', async () => {
+    const lane = guardedDraft()
+    try {
+      const designId = await lane.create()
+      const plan = planOf(designId)
+      const memory = createSeenWriteMemory({ ...binding, sessionId: 'thread' })
+      memory.delivered(plan.shots.map(shot => ({ target: ['shot', 'doc', designId, stableShotId(shot)] as const,
+        field: 'prompt', stamp: fieldStamp(shot.prompt), coverage: 'full' as const })))
+      expect(memory.capture([['plan', 'another-doc', designId]]).fields).toHaveLength(0)
+      const seen = memory.capture([['plan', 'doc', designId]])
+      expect(seen.fields).toHaveLength(plan.shots.length)
+      const replace = (value: StoryboardPlan) => upsertAgentStoryboardDesign({
+        projectId: binding.projectId, documentId: 'doc', designId, plan: value, initiator: 'agent', seen,
+      })
+      byHand(designId, { prompt: hand }, 1)
+      const current = planOf(designId)
+      const revised = { ...plan.shots[0], prompt: stale }
+      expect(replace({ ...plan, shots: [revised, plan.shots[1]] })).toMatchObject({ status: 'changed' })
+      expect(replace({ ...plan, shots: [revised] })).toMatchObject({ status: 'changed' })
+      expect(planOf(designId)).toBe(current)
+      expect(replace({ ...current, shots: [revised, current.shots[1]] })).toMatchObject({ status: 'saved' })
+      expect(planOf(designId).shots.map(shot => shot.prompt)).toEqual([stale, hand])
+    } finally { lane.dispose() }
+  })
+
+  it('S03 allows three consecutive writes on an unmodified row in the same turn', async () => {
+    const lane = guardedDraft()
+    try {
+      const id = await lane.create()
+      for (const prompt of ['清晨', '正午', '夜里']) {
+        const reply = await lane.edit(id, next(prompt))
+        expect(reply, reply.text).toMatchObject({ ok: true })
+        expect(planOf(id).shots[0].prompt).toBe(prompt)
+      }
+    } finally { lane.dispose() }
+  })
+
+  it('S04 manual duration survives a prompt edit and the model hears what changed', async () => {
+    const lane = guardedDraft()
+    try {
+      const id = await lane.create()
+      byHand(id, { durationSec: 7 })
+      lane.nextTurn()
+      const reply = await lane.edit(id, next(stale))
+      expect(reply, reply.text).toMatchObject({ ok: true })
+      expect(planOf(id).shots[0]).toMatchObject({ prompt: stale, durationSec: 7 })
+      expect(reply.text).toMatch(/(?:user|creator|manually|you|手动|刚改).{0,85}(?:duration|length|时长)|(?:duration|length|时长).{0,85}(?:user|creator|manually|you|手动|刚改)/i)
+    } finally { lane.dispose() }
+  })
+
+  it('S05 late duplicate shot id cannot hide a conflict in a batch, no unrelated edit is applied', async () => {
+    const lane = guardedDraft()
+    try {
+      const id = await lane.create()
+      byHand(id, { prompt: hand })
+      const before = structuredClone(planOf(id))
+      const reply = await lane.edit(id, { shotId: 'shot-2', prompt: '开门' }, { shotId: 'shot-1', sceneId: 'alley' }, next(stale))
+      expect(planOf(id)).toEqual(before)
+      expect(reply.ok).toBe(false)
+      expect(reply.text).toContain(hand)
+    } finally { lane.dispose() }
+  })
+
+  it('S06 a manual change between inspection and commit is protected even within a single millisecond', async () => {
+    let id = ''
+    const lane = guardedDraft(() => byHand(id, { prompt: hand }))
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(1777777777777)
+    try {
+      id = await lane.create()
+      const reply = await lane.edit(id, next(stale))
+      expect(planOf(id).shots[0].prompt).toBe(hand)
+      expect(reply.ok).toBe(false)
+      expect(reply.text).toContain(hand)
+    } finally { clock.mockRestore(); lane.dispose() }
+  })
+
+  it('S07 a concurrent change on another shot does not block a write or get rolled back', async () => {
+    let id = ''
+    const lane = guardedDraft(() => byHand(id, { prompt: '手写第二镜' }, 1))
+    let tick = 1777777777777
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => ++tick)
+    try {
+      id = await lane.create()
+      const reply = await lane.edit(id, next(stale))
+      expect(reply, reply.text).toMatchObject({ ok: true })
+      expect(planOf(id).shots.map(({ prompt }) => prompt)).toEqual([stale, '手写第二镜'])
+    } finally { clock.mockRestore(); lane.dispose() }
+  })
+})
+
+describe('Scope of a storyboard correction', () => {
+  it('S08 a successful neighboring edit never grants permission to replace a hidden prompt tail', async () => {
+    const lane = guardedDraft()
+    try {
+      const id = await lane.create()
+      const start = '小巷中的风吹过竹筐。'.repeat(6)
+      const changed = start + '左手纱布别动'
+      byHand(id, { prompt: changed })
+      lane.nextTurn()
+      const other = await lane.edit(id, { shotId: 'shot-1', sceneId: 'alley' })
+      expect(other, other.text).toMatchObject({ ok: true })
+      expect(planOf(id).shots[0]).toMatchObject({ prompt: changed, sceneId: 'alley' })
+      if (!other.text.includes(changed)) {
+        const stale = await lane.edit(id, { shotId: 'shot-1', prompt: '夜里，' + start })
+        expect(planOf(id).shots[0].prompt).toBe(changed)
+        expect(stale.ok).toBe(false)
+        expect(stale.text).toContain(changed)
+      }
+    } finally { lane.dispose() }
+  })
+  it('S09 an anchor title writes name, its hand-edited description is a separate field', async () => {
+    const lane = guardedDraft()
+    try {
+      const initial = await lane.call('add_anchors', { model: img, anchors: [{ kind: 'character', title: '阿桥', prompt: '蓝色短袖' }] })
+      expect(initial, initial.text).toMatchObject({ ok: true })
+      const id = designs()[0].id
+      const before = planOf(id)
+      const anchor = before.anchors[0]
+      const after = { ...anchor, name: '手改的阿桥' }
+      const hand = useWorkbenchStore.getState().setStoryboardPlan({ ...before, anchors: [after] }, 'doc', id)
+      expect(hand?.plan.anchors[0].name).toBe(after.name)
+      lane.nextTurn()
+      const reply = await lane.edit(id, { shotId: anchor.id, title: '新名字' })
+      expect(planOf(id).anchors[0].name).toBe(after.name)
+      expect(reply.ok).toBe(false)
+      expect(reply.text).toContain(after.name)
+      expect(await lane.edit(id, { shotId: anchor.id, prompt: '红色短袖' })).toMatchObject({ ok: true })
+      expect(planOf(id).anchors[0]).toMatchObject({ name: after.name, description: '红色短袖' })
+    } finally { lane.dispose() }
+  })
+  it('S10 append to a manual plan preserves edited rows with no forced confirmation', async () => {
+    const lane = guardedDraft()
+    try {
+      const id = await lane.create()
+      byHand(id, { prompt: '手改不动' })
+      lane.nextTurn()
+      const reply = await lane.call('add_shots', { operationId: id, media: 'image', model: img, shots: [{ prompt: '后来一镜' }] })
+      expect(reply, reply.text).toMatchObject({ ok: true })
+      expect(planOf(id).shots.map(s => s.prompt)).toEqual(['手改不动', '停在门外', '后来一镜'])
+      expect(await lane.edit(id, { shotId: 'shot-3', prompt: '后来的一镜' })).toMatchObject({ ok: true })
+      expect(planOf(id).shots[0].prompt).toBe('手改不动')
+    } finally { lane.dispose() }
+  })
+  it('S23 both append tools use the ids assigned after a manual insertion and grant no rights over the inserted shot', async () => {
+    const lane = guardedDraft()
+    try {
+      const id = await lane.create()
+      const plan = planOf(id)
+      const inserted = { ...plan.shots[1], index: 3, shotId: 'shot-3', prompt: '手写的第三镜' }
+      expect(useWorkbenchStore.getState().setStoryboardPlan({ ...plan, shots: [...plan.shots, inserted] }, 'doc', id)).toBeTruthy()
+      lane.nextTurn()
+      const anchors = await lane.call('add_anchors', { operationId: id, model: img, anchors: [{ kind: 'scene', title: '海边', prompt: '浪花' }] })
+      expect(anchors.text).toContain('shotId=anchor-1')
+      const shots = await lane.call('add_shots', { operationId: id, model: img, media: 'image', shots: [{ prompt: '新增一镜' }] })
+      expect(shots.text).toContain('Shot 4')
+      expect(shots.text).toContain('shotId=shot-4')
+      expect(shots.text).not.toContain('手写的第三镜')
+      expect(await lane.edit(id, { shotId: 'shot-4', prompt: '夜色' }, { shotId: 'anchor-1', prompt: '蓝色浪花' })).toMatchObject({ ok: true })
+      expect((await lane.edit(id, { shotId: 'shot-3', prompt: '旧稿' })).ok).toBe(false)
+      expect(planOf(id).shots.map(shot => shot.prompt)).toEqual(['阿桥跑进巷子', '停在门外', '手写的第三镜', '夜色'])
+      expect(planOf(id).anchors[0].description).toBe('蓝色浪花')
+    } finally { lane.dispose() }
+  })
+
+  it('S19 two calls in one assistant message cannot treat an undispatched draft refusal as a reread', async () => {
+    const lane = guardedDraft()
+    lane.modelInput()
+    try {
+      const id = await lane.create()
+      const hand = '她左手扶着伞柄'
+      byHand(id, { prompt: hand })
+      const old = { shotId: 'shot-1', prompt: '夜里推门' }
+      for (let call = 0; call < 2; call++) {
+        const refused = await lane.edit(id, old)
+        expect(refused.ok).toBe(false)
+        expect(refused.text).toContain(hand)
+        expect(planOf(id).shots[0].prompt).toBe(hand)
+      }
+      lane.modelInput('A clipped message with no current prompt')
+      const fresh = await lane.edit(id, old)
+      expect(fresh.ok).toBe(false)
+      lane.modelInput(fresh.text)
+      const merged = '夜里，' + hand
+      const result = await lane.edit(id, { shotId: 'shot-1', prompt: merged })
+      expect(result, result.text).toMatchObject({ ok: true })
+      expect(planOf(id).shots[0].prompt).toBe(merged)
+    } finally { lane.dispose() }
+  })
+
+  it('S25 only delivery of the current safe binding identities permits a whole-list edit', async () => {
+    const lane = guardedDraft()
+    lane.modelInput()
+    try {
+      const id = await lane.create()
+      const swap = (suffix: string) => byHand(id, { referenceBindings: {
+        image_ref: [{ url: 'nomi-local://asset/private/' + suffix, name: 'private-name' }],
+      } })
+      const clear = () => lane.edit(id, { shotId: 'shot-1', references: [] })
+      swap('one')
+      const first = await clear()
+      expect(first.ok).toBe(false)
+      expect(first.text).toContain('image_ref')
+      expect(first.text).not.toMatch(/nomi-local|private/)
+      lane.modelInput('references changed')
+      expect((await clear()).ok).toBe(false)
+      const prior = await clear()
+      lane.modelInput(prior.text)
+      swap('two')
+      const latest = await clear()
+      expect(latest.ok).toBe(false)
+      expect(latest.text).not.toBe(first.text)
+      expect(latest.text).not.toMatch(/nomi-local|private/)
+      lane.modelInput(latest.text)
+      expect(await clear()).toMatchObject({ ok: true })
+      expect(planOf(id).shots[0].referenceBindings).toEqual({})
+    } finally { lane.dispose() }
+  })
+
+  it('S17 an old project generation cannot reuse a valid-looking receipt in the reopened renderer', async () => {
+    const lane = guardedDraft()
+    try {
+      const designId = await lane.create()
+      const before = planOf(designId)
+      const seen = { origin: { kind: 'desktop', scope: { ...binding, projectGeneration: 0, sessionId: 'prior' } }, fields: [] }
+      expect(() => patchAgentStoryboardDesign({ projectId: binding.projectId, documentId: 'doc', designId,
+        shotId: 'shot-1', patch: { prompt: '旧会话要改的字' }, seen })).toThrow('storyboard_project_changed')
+      expect(planOf(designId)).toEqual(before)
+    } finally { lane.dispose() }
+  })
+
+  it('S11 independent alias-free edits on another shot preserve the manual row', async () => {
+    const lane = guardedDraft()
+    try {
+      const id = await lane.create()
+      byHand(id, { prompt: '第一镜保留' })
+      lane.nextTurn()
+      const reply = await lane.edit(id, { shotId: 'shot-2', prompt: '改第二镜' })
+      expect(reply, reply.text).toMatchObject({ ok: true })
+      expect(planOf(id).shots.map(s => s.prompt)).toEqual(['第一镜保留', '改第二镜'])
+    } finally { lane.dispose() }
+  })
+})
+describe('Canvas drafts have a current operation and may have a hand-edited landed node', () => {
+  const hand = '她的袖口绣着一株野菊花'
+  const old = '阿桥跑进巷子'
+  const edit = (prompt: string) => ({ shotId: 'shot-1', prompt })
+  const graph = () => useGenerationCanvasStore.getState()
+
+  it.each(['reordered', 'unchanged', 'alias', 'empty'])('R311 ordered canvas references %s', async scenario => {
+    const lane = guardedDraft(undefined, true, undefined, true)
+    graph().restoreSnapshot({ nodes: [], edges: [], groups: [] })
+    lane.modelInput()
+    try {
+      const assets = scenario === 'empty' ? [] : scenario === 'alias' ? ['asset-a'] : ['asset-a', 'asset-b']
+      const added = await lane.call('add_shots', { media: 'image', model: img, shots: [{ prompt: old, title: old, references: assets }] })
+      expect(added, added.text).toMatchObject({ ok: true })
+      const id = lane.operations.canvasShots!(binding.projectId, [])[0].operationId
+      const read = async () => (await lane.operations.read(binding.projectId, id))!.shots![0].candidate
+      const candidate = await read()
+      const urls = assets.map(asset => 'nomi-local://asset/project-1/private/' + asset + '.png')
+      const current = scenario === 'reordered' ? [...urls].reverse() : urls
+      const node = graph().addNode({ kind: 'image', title: old })
+      graph().updateNode(node.id, { prompt: old, meta: { ...node.meta, productionRunId: id, productionShotId: 'shot-1',
+        productionCandidateRevision: candidate.revision, modelVendor: 'apimart', modelKey: 'gpt-image-2', referenceImageUrls: current,
+        ...intentStampMeta({ candidate: { candidateId: candidate.candidateId, revision: candidate.revision,
+          references: urls.map(url => ({ url, kind: 'image' })) } }) } })
+      if (scenario === 'alias') {
+        const result = await lane.edit(id, { shotId: 'shot-1', title: '月台', references: ['version-a'] })
+        expect(result, result.text).toMatchObject({ ok: true })
+        expect((await read()).references).toEqual(candidate.references)
+        expect(result.text).toContain('references=1')
+        expect(result.text).toContain('changed=shot-1 [title]')
+        const same = await lane.edit(id, { shotId: 'shot-1', references: ['version-a'] })
+        expect(same, same.text).toMatchObject({ ok: true })
+        expect(same.text).not.toContain('changed=')
+        return
+      }
+      const change = () => lane.edit(id, { shotId: 'shot-1', references: ['asset-c'] })
+      if (scenario === 'reordered') {
+        const blocked = await change()
+        expect(blocked, blocked.text).toMatchObject({ ok: false })
+        expect(blocked.text).not.toMatch(/nomi-local|private|asset-[ab]|contentHash|\.png/)
+        expect(blocked.text).toContain(JSON.stringify(current.map(fieldStamp)))
+        expect((await read()).references).toEqual(candidate.references)
+        const retry = await change()
+        expect(retry.ok).toBe(false)
+        expect((await read()).revision).toBe(candidate.revision)
+        lane.modelInput(retry.text)
+      }
+      let checked: unknown
+      const { patch } = lane.operations
+      lane.operations.patch = (...args) => {
+        const verify = args[7]!
+        args[7] = latest => { const result = verify(latest); checked = result; return result }
+        return patch(...args)
+      }
+      const result = await change()
+      expect(result, result.text).toMatchObject({ ok: true })
+      expect(checked).toMatchObject({ nodeId: node.id, fields: { references: fieldStamp(current) } })
+      expect((await read()).references).toMatchObject([{ assetId: 'asset-c' }])
+    } finally {
+      lane.dispose()
+      graph().restoreSnapshot({ nodes: [], edges: [], groups: [] })
+    }
+  })
+
+  for (const landed of [false, true]) {
+    it(landed ? 'S13 reads the bound node, not the old operation or an identically named node'
+      : 'S12 protects the stored canvas draft when its owner has changed the prompt', async () => {
+      const lane = guardedDraft(undefined, true)
+      graph().restoreSnapshot({ nodes: [], edges: [], groups: [] })
+      try {
+        const id = await lane.create()
+        const prompts = async () => (await lane.operations.read(binding.projectId, id))!.shots!.map(row => row.candidate.prompt)
+        expect(await prompts()).toEqual([old, '停在门外'])
+        if (landed) {
+          for (const run of ['another', id]) {
+            const node = graph().addNode({ kind: 'image', title: old })
+            graph().updateNode(node.id, { prompt: run === id ? hand : '另一个项目中的同名镜头',
+              meta: { ...node.meta, productionRunId: run, productionShotId: 'shot-1' } })
+          }
+        } else await lane.operations.patch(binding.projectId, id, { prompt: hand }, '2026-10-05T00:00:00.000Z', 'shot-1')
+        const before = await prompts()
+        const refused = await lane.edit(id, { shotId: 'shot-2', prompt: '散场' }, edit('夜里，' + old))
+        expect(await prompts()).toEqual(before)
+        expect(refused.ok).toBe(false)
+        expect(refused.text).toContain(hand)
+        expect(refused.text).not.toContain('另一个项目中的同名镜头')
+        expect(await lane.edit(id, edit('夜里，' + hand))).toMatchObject({ ok: true })
+        expect(await prompts()).toEqual(['夜里，' + hand, '停在门外'])
+      } finally {
+        lane.dispose()
+        graph().restoreSnapshot({ nodes: [], edges: [], groups: [] })
+      }
+    })
+  }
+
+  for (const landed of [false, true]) {
+    it(landed ? 'S16 a stale canvas mirror cannot override a new operation value at commit'
+      : 'S15 the final store verifies the shot again when another writer arrives after preflight', async () => {
+      const lane = guardedDraft(undefined, true)
+      graph().restoreSnapshot({ nodes: [], edges: [], groups: [] })
+      try {
+        const id = await lane.create()
+        if (landed) {
+          const node = graph().addNode({ kind: 'image', title: old })
+          graph().updateNode(node.id, { prompt: old, meta: { ...node.meta, productionRunId: id, productionShotId: 'shot-1' } })
+        }
+        const { patch } = lane.operations
+        lane.operations.patch = (...args) => {
+          lane.operations.patch = patch
+          patch(binding.projectId, id, { prompt: hand }, '2026-10-05T00:00:00.000Z', 'shot-1')
+          return patch(...args)
+        }
+        const result = await lane.edit(id, edit('夜里，' + old))
+        expect((await lane.operations.read(binding.projectId, id))!.shots![0].candidate.prompt).toBe(hand)
+        expect(result.ok).toBe(false)
+        expect(result.text).toContain(hand)
+      } finally {
+        lane.dispose()
+        graph().restoreSnapshot({ nodes: [], edges: [], groups: [] })
+      }
+    })
+  }
+
+  it('S24 applying a normalized patch to a newer candidate keeps a concurrent change to a different setting', async () => {
+    const memory = createSeenWriteMemory({ ...binding, sessionId: 'thread' })
+    const operationId = 'canvas-draft'
+    const candidate: PlanCandidate = { candidateId: 'flat-one', revision: 1, moduleId: 'generation.single-shot', providerId: 'apimart',
+      modelId: 'video-model', mode: 'text-to-video', prompt: old, parameters: { aspect_ratio: '16:9' }, references: [] }
+    memory.delivered([{ target: ['draft', operationId, candidate.candidateId], field: 'prompt', coverage: 'full', stamp: fieldStamp(old) }])
+    const latest = { ...candidate, revision: 2, parameters: { aspect_ratio: '9:16' } }
+    const result = await executeCanvasPlanPatchBatch({
+      operationId, projectId: binding.projectId, current: { operationId, candidate }, registry,
+      now: () => '2026-10-05T00:00:00.000Z', resolvePatchReferences: () => [], editReader: { ...memory, show: vi.fn() },
+      params: { patch: { prompt: '夜色', parameters: {} } },
+      applyPatch(patch, _now, _id, _envelope, verify) {
+        verify!({ operationId, candidate: latest })
+        return { operationId, candidate: { ...latest, ...patch } }
+      },
+    })
+    expect(result.operation).toMatchObject({ candidate: { prompt: '夜色', parameters: { aspect_ratio: '9:16' } } })
+    expect(result.editedShots).toMatchObject([{ shotId: 'flat-one', changedFields: ['prompt'] }])
+  })
+
+  it('Q08 only the checked fields of the addressed node travel from preflight to the patch owner', async () => {
+    const lane = guardedDraft(undefined, true)
+    graph().restoreSnapshot({ nodes: [], edges: [], groups: [] })
+    try {
+      const id = await lane.create()
+      const node = graph().addNode({ kind: 'image', title: old })
+      graph().updateNode(node.id, { prompt: hand, meta: { ...node.meta,
+        productionRunId: id, productionShotId: 'shot-1', productionCandidateRevision: 1, privateNote: 'unsent' } })
+      const retry = edit('夜里，' + hand)
+      const stale = await lane.edit(id, retry)
+      expect(stale.ok).toBe(false)
+      expect(stale.text).toContain(hand)
+      const { patch } = lane.operations
+      let seen: unknown
+      lane.operations.patch = (...args) => {
+        const verify = args[7]!
+        args[7] = latest => {
+          const checked = verify(latest)
+          seen = checked
+          return checked
+        }
+        return patch(...args)
+      }
+      expect(await lane.edit(id, retry)).toMatchObject({ ok: true })
+      expect(seen).toMatchObject({ nodeId: node.id, shotId: 'shot-1', prior: 1, fields: { prompt: fieldStamp(hand) } })
+      expect(JSON.stringify(seen)).not.toMatch(/unsent|野菊花|阿桥跑进巷子/)
+    } finally {
+      lane.dispose()
+      graph().restoreSnapshot({ nodes: [], edges: [], groups: [] })
+    }
+  })
+
+  it('S26 a pre-queue model choice requires a delivered correction and passes one selection stamp to the queue', async () => {
+    const lane = guardedDraft(undefined, true)
+    graph().restoreSnapshot({ nodes: [], edges: [], groups: [] })
+    lane.modelInput()
+    try {
+      const id = await lane.create()
+      const node = graph().addNode({ kind: 'image', title: old })
+      graph().updateNode(node.id, { prompt: old, meta: { ...node.meta, productionRunId: id, productionShotId: 'shot-1',
+        productionCandidateRevision: 1, modelVendor: 'other', modelKey: 'gpt-image-2', modelLabel: 'private-label' } })
+      const change = () => lane.edit(id, { shotId: 'shot-1', model: 'z-image-turbo@apimart' })
+      const first = await change()
+      expect(first.ok).toBe(false)
+      expect(first.text).toContain('other')
+      expect(first.text).not.toContain('private-label')
+      const blocked = await change()
+      expect(blocked.ok).toBe(false)
+      lane.modelInput(blocked.text)
+      let checked: unknown
+      const { patch } = lane.operations
+      lane.operations.patch = (...args) => {
+        const verify = args[7]!
+        args[7] = latest => {
+          const edit = verify(latest)
+          checked = edit
+          return edit
+        }
+        return patch(...args)
+      }
+      expect(await change()).toMatchObject({ ok: true })
+      expect(checked).toMatchObject({ nodeId: node.id, prior: 1, fields: { model: expect.stringMatching(/^sha256-/) } })
+      expect(JSON.stringify(checked)).not.toMatch(/other|private-label|gpt-image-2/)
+      expect((await lane.operations.read(binding.projectId, id))!.shots![0].candidate.modelId).toBe('z-image-turbo')
+    } finally {
+      lane.dispose()
+      graph().restoreSnapshot({ nodes: [], edges: [], groups: [] })
+    }
+  })
+
+  it('S20 an automatic shot label change cannot erase the title an artist typed on the bound node', async () => {
+    const lane = guardedDraft(undefined, true)
+    graph().restoreSnapshot({ nodes: [], edges: [], groups: [] })
+    try {
+      const id = await lane.create()
+      const title = '主角入巷，左袖露出野菊'
+      const node = graph().addNode({ kind: 'image', title })
+      graph().updateNode(node.id, { prompt: old, meta: { ...node.meta, productionRunId: id, productionShotId: 'shot-1' } })
+      const reply = await lane.edit(id, edit('夜里，' + old))
+      expect(reply, reply.text).toMatchObject({ ok: true })
+      expect((await lane.operations.read(binding.projectId, id))!.shots![0].candidate.prompt).toBe('夜里，' + old)
+      expect(graph().nodes.find(n => n.id === node.id)?.title).toBe(title)
+    } finally {
+      lane.dispose()
+      graph().restoreSnapshot({ nodes: [], edges: [], groups: [] })
+    }
+  })
+
+  it('S14 three edits to a new operation do not open unseen cells on another shot', async () => {
+    const lane = guardedDraft(undefined, true)
+    try {
+      const id = await lane.create()
+      await lane.operations.patch(binding.projectId, id, { prompt: hand }, '2026-10-05T00:00:00.000Z', 'shot-2')
+      for (const prompt of ['早餐', '午休', '夜里']) {
+        const reply = await lane.edit(id, edit(prompt))
+        expect(reply, reply.text).toMatchObject({ ok: true })
+      }
+      expect((await lane.edit(id, { shotId: 'shot-2', prompt: '旧的' })).ok).toBe(false)
+      expect((await lane.operations.read(binding.projectId, id))!.shots!.map(row => row.candidate.prompt)).toEqual(['夜里', hand])
+    } finally { lane.dispose() }
+  })
+})

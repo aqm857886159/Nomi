@@ -1,9 +1,19 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { canvasWriteSemanticInputSchema } from '../../../../electron/shared/agentCapabilities/canvasWrite'
+import { buildCanvasWriteAdmissionForOperation, buildDirectorWriteAdmission } from '../../../../electron/shared/agentCapabilities/canvasWriteEvidence'
 import { directorWriteSemanticInputSchema } from '../../../../electron/shared/agentCapabilities/directorWrite'
 import { JSON_TEXT_BRANCH_MARKER } from '../../../../electron/shared/agentCapabilities/jsonArgTolerance'
+import { useWorkbenchStore } from '../../workbenchStore'
+import { useGenerationCanvasStore } from '../store/generationCanvasStore'
+import { captureCanvasWriteRawEvidence, captureDirectorWriteRawEvidence, executeCanvasWriteTarget } from './canvasWriteTarget'
+import { readGenerationCanvasSnapshot } from './generationCanvasTools'
+
+vi.mock('./proposalUndo', async original => ({
+  ...await original<typeof import('./proposalUndo')>(),
+  createProposalReceiptCoordinator: () => ({ prepare: async () => true, commit: async () => true, abort: async () => undefined }),
+}))
 
 // 2026-11-07：`applyCanvasToolCall` 里 director / patch_shots 两个分支原来各自再 safeParse 一次，失败只抛
 // 一句「参数无效」——Zod 说了哪个字段错，这一句全吞了。删掉它的根据是下面两条，缺一条就该把校验搬回来：
@@ -53,17 +63,63 @@ describe('applyCanvasToolCall 不再做第二次校验：等价证明', () => {
   it('① applyProposalBatch 只有 canvasWriteTarget 一个生产调用者；带变量工具名调 applyCanvasToolCall 的只有 proposalTxn', () => {
     const files = productionSources(path.join(ROOT, 'src'))
     const batchCallers = files.filter((file) => /\bapplyProposalBatch\(/.test(fs.readFileSync(file, 'utf8')))
-      .map((file) => path.relative(ROOT, file)).sort()
+      .map((file) => path.relative(ROOT, file).split(path.sep).join('/')).sort()
     expect(batchCallers).toEqual([
       'src/workbench/generationCanvas/agent/canvasWriteTarget.ts',
       'src/workbench/generationCanvas/agent/proposalTxn.ts',
     ])
     const dynamicCallers = files.filter((file) => /\bawait applyCanvasToolCall\(\s*[a-z]/.test(fs.readFileSync(file, 'utf8')))
-      .map((file) => path.relative(ROOT, file))
+      .map((file) => path.relative(ROOT, file).split(path.sep).join('/'))
     expect(dynamicCallers).toEqual(['src/workbench/generationCanvas/agent/proposalTxn.ts'])
-    const target = fs.readFileSync(path.join(ROOT, 'src/workbench/generationCanvas/agent/canvasWriteTarget.ts'), 'utf8')
-    expect(target).toMatch(/directorWriteSemanticInputSchema\.safeParse\(request\.input\)/)
-    expect(target).toMatch(/canvasWriteSemanticInputSchema\.safeParse\(request\.input\)/)
+  })
+
+  // 取证和执行是两条独立请求。只量执行，从入口联合校验一直到真实事务和工具分支。
+  // Zod 的联合分支和独立 parse / safeParse 都会进入该分支的 _parse。
+  const execution = () => ({ receiptProposalId: 'receipt-test', approvalId: 'approval-test',
+    signal: new AbortController().signal, assertCurrent: () => undefined })
+
+  it('patch_shots 从执行入口到实际改稿只解析一次', async ({ onTestFinished }) => {
+    const doc = 'single-parse'
+    const store = useWorkbenchStore.getState()
+    onTestFinished(() => { useWorkbenchStore.setState(store) })
+    store.hydrateWorkbenchDocuments([{ id: doc, version: 1, title: '雨夜', contentJson: { type: 'doc', content: [] }, updatedAt: 1 }], doc)
+    store.hydrateStoryboardDesigns({ [doc]: [{ id: 'story', documentId: doc, title: '雨夜', committed: false,
+      sourceDocumentUpdatedAt: 1, createdAt: 1, updatedAt: 1, status: 'draft',
+      plan: { title: '雨夜', anchors: [], shots: [{ index: 1, durationSec: 5, anchorIds: [], prompt: '街口' }] } }] })
+    const input = { operation: 'patch_shots' as const, select: { kind: 'indexes' as const, indexes: [1] }, patch: { promptAppend: '雨天' } }
+    const evidence = captureCanvasWriteRawEvidence(readGenerationCanvasSnapshot(), { operation: input.operation, input })
+    const request = { ...execution(), input, ...buildCanvasWriteAdmissionForOperation(evidence, input) }
+    const parse = vi.spyOn(canvasWriteSemanticInputSchema, '_parse')
+    onTestFinished(() => { parse.mockRestore() })
+    expect(await executeCanvasWriteTarget(request, readGenerationCanvasSnapshot)).toMatchObject({ applied: true, changedShotIndexes: [1] })
+    expect(useWorkbenchStore.getState().storyboardDesignsByDocumentId[doc][0].plan.shots[0].prompt).toBe('街口，雨天')
+    expect(parse).toHaveBeenCalledTimes(1)
+  })
+
+  it('导演补丁只解析一次，规范化后的编号送到领域判断', async ({ onTestFinished }) => {
+    const canvas = useGenerationCanvasStore.getState()
+    const before = readGenerationCanvasSnapshot()
+    onTestFinished(() => { canvas.restoreSnapshot(before) })
+    canvas.restoreSnapshot({ nodes: [{ id: 'shot', title: '镜头', kind: 'image', position: { x: 0, y: 0 } }],
+      selectedNodeIds: [], edges: [], groups: [] })
+    const input = { operation: 'patch_director_plan' as const, directorNodeId: 'shot', baseRevision: 'rev',
+      edits: [{ op: 'remove' as const, path: '/scene' }] }
+    const evidence = captureDirectorWriteRawEvidence(readGenerationCanvasSnapshot(), input)
+    const request = { ...execution(), ...buildDirectorWriteAdmission(evidence, [input.directorNodeId]),
+      input: { ...input, directorNodeId: '  shot  ' } }
+    const parse = vi.spyOn(directorWriteSemanticInputSchema, '_parse')
+    onTestFinished(() => { parse.mockRestore() })
+    expect(await executeCanvasWriteTarget(request, readGenerationCanvasSnapshot)).toMatchObject({
+      operation: input.operation, applied: false, rejected: 'target_missing', messages: [expect.stringContaining('node shot on the canvas')],
+    })
+    expect(parse).toHaveBeenCalledTimes(1)
+  })
+
+  it.each(['patch_shots', 'patch_director_plan'])('缺参数的 %s 在读取现场和写入前被拒', async operation => {
+    const read = vi.fn(readGenerationCanvasSnapshot)
+    await expect(executeCanvasWriteTarget({ ...execution(), input: { operation }, target: {}, preconditions: {} }, read))
+      .rejects.toMatchObject({ code: 'capability_input_invalid' })
+    expect(read).not.toHaveBeenCalled()
   })
 
   it('② 两个 schema 里没有会改值的节点，parse 对自己的输出恒等', () => {

@@ -9,7 +9,7 @@ import { getDefaultCategoryForNodeKind, type GenerationCanvasNode, type NodeGrou
 import { resolveNodeVisualSize } from '../nodes/nodeSizing'
 import { resultIdentity, setNodeMainResultPatch } from '../model/nodeResultLifecycle'
 import { assignClonedShotIndexes, backfillShotIndexes, changesShotIdentity, isShotNumberedNode, nextShotIndex } from '../model/shotNumbering'
-import { docToPlainText, tiptapDocFromPlainText } from '../../../../electron/shared/canvas/textNodeBody'
+import { docToPlainText, textNodeBody, tiptapDocFromPlainText } from '../../../../electron/shared/canvas/textNodeBody'
 import { buildCanvasNode } from '../../../../electron/shared/canvas/canvasNodeFactory'
 import { RENDERER_NODE_FACTORY_DEPS } from './rendererNodeFactoryDeps'
 import { CLIPBOARD_OFFSET, createClipboardNodeId, createNodeId } from './canvasIds'
@@ -291,7 +291,9 @@ export const createCanvasNodeActions: CanvasSliceCreator<CanvasNodeActions> = (s
     const existing = get().nodes.find((candidate) => candidate.id === nodeId)
     if (!existing) return
     const added = tiptapDocFromPlainText(text) as TiptapDocJson
-    const kept = mode === 'append' && docToPlainText(existing.contentJson) ? (existing.contentJson?.content ?? []) : []
+    const prior = mode === 'append' ? textNodeBody(existing) : ''
+    const base = prior && !docToPlainText(existing.contentJson) ? tiptapDocFromPlainText(prior) as TiptapDocJson : existing.contentJson
+    const kept = prior ? base?.content ?? [] : []
     get().writeNodeBody(nodeId, { type: 'doc', content: [...kept, ...(added.content ?? [])] }, { undoPoint: true })
   },
   moveNode: (nodeId, position, options) => {

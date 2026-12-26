@@ -1,15 +1,4 @@
-// 写镜头 的回执里「这份草稿到底有没有落到画布上」这一格——宿主写、回执读，形状只有这一份。
-//
-// 为什么存在：草稿落画布是宿主的另一条旁路（`productionGenerationOperationStore` 的 `onPlanChanged` →
-// `canvasLandingHost.landDraftOnCanvas`）：画布 Agent 的草稿每次改动都当场落成节点，文稿来源的草稿不落
-// （要用户点「放入画布」），项目没开着也不落。回执原先是一句写死的话，模型照着它对用户说反话
-// （节点明明建好了，却说「画布上还没有节点」）。现在回执只渲染这一格——落没落、落成哪几个节点，
-// 都来自落地之后读到的那份 Run 账本，不是回执自己猜。
-//
-// 本文件放 写镜头 回执的两块共享纯投影：
-//   · `draftCanvasLandingOf` / `describeDraftCanvasLanding`：宿主写、回执读的画布落地状态；
-//   · `summarizeDraftedShotsForModel`：回执第 1 行置顶的「实际落成摘要」，直接问方式主人（`modeForInputs`）
-//     与参数主人（`effectiveModeParams`），暴露显式值、档案默认补上的值（如 `generate_audio: true`）与未填缺口。
+// 草稿事实来自文稿正本或落地后的 Run 和节点。逐镜回执和会话已写字段共用同一份保留记录。
 import { resolveModelArchetype, type ArchetypeMode } from "../modelArchetypes";
 import { modeForInputs, slotCountsForMode } from "../modelArchetypes/modeForInputs";
 import { effectiveModeParams } from "../modelArchetypes/modeParams";
@@ -17,24 +6,35 @@ import { referenceDemandForRole, referenceDemandsForCandidate, type ReferenceDem
 import { validateModeConstraints } from "../videoCapabilities/crossFieldConstraints";
 import type { SavedStoryboardRows } from "../storyboard/storyboardSubjectAdapter";
 import { modelHandleOf } from "../agentCapabilities/modelHandle";
+import { SECONDS_KEYS } from "../videoCapabilities/paramValue";
 
 export const DRAFT_CANVAS_LANDING_KEY = "canvasLanding";
 
 // 内置 Agent 与规划器在同一进程。跨出主进程的 MCP JSON 保持原有形状。
 export const SAVED_STORYBOARD_ROWS = Symbol("savedStoryboardRows");
+export const WRITTEN_DRAFT_FIELDS = Symbol('writtenDraftFields');
 export const WRITTEN_SHOT_IDS = Symbol("writtenShotIds");
-export type DocumentRowReceipt = { [SAVED_STORYBOARD_ROWS]?: SavedStoryboardRows; editEffects?: readonly GenerationEditEffect[] };
+export type DocumentRowReceipt = { notice?: string; [SAVED_STORYBOARD_ROWS]?: SavedStoryboardRows; editEffects?: readonly GenerationEditEffect[] };
+
+export type CheckedCanvasEdit = {
+  shotId: string; nodeId: string; prior?: number; fields: Record<string, string | null>;
+};
+export type CanvasLandingEdit = CheckedCanvasEdit & { revision: number };
 
 export type GenerationEditEffect = {
-  shotId: string; nodeId: string; effect: "withheld" | "restored" | "running"; revision?: number;
+  shotId: string; nodeId: string; effect: "withheld" | "restored" | "running" | "kept"; revision?: number; fields?: string[];
+  referenceCount?: number;
 };
 export function readEditEffects(value: unknown, ids?: ReadonlySet<unknown>): GenerationEditEffect[] {
   if (!Array.isArray(value)) return [];
   return value.flatMap((item): GenerationEditEffect[] => {
-    const { shotId, nodeId, effect, revision } = item ?? {};
+    const { shotId, nodeId, effect, revision, fields, referenceCount } = item ?? {};
     if (ids && !ids.has(shotId)) return [];
-    if (typeof shotId !== "string" || typeof nodeId !== "string" || !["withheld", "restored", "running"].includes(effect)) return [];
-    return [{ shotId, nodeId, effect, ...(typeof revision === "number" ? { revision } : {}) }];
+    if (typeof shotId !== "string" || typeof nodeId !== "string" || !["withheld", "restored", "running", "kept"].includes(effect)) return [];
+    const kept = effect === "kept" && Array.isArray(fields) ? fields.filter(field => typeof field === "string") : [];
+    const counted = kept.includes("references") && Number.isSafeInteger(referenceCount) && referenceCount >= 0;
+    return [{ shotId, nodeId, effect, ...(typeof revision === "number" ? { revision } : {}), ...(kept.length ? { fields: kept } : {}),
+      ...(counted ? { referenceCount } : {}) }];
   });
 }
 
@@ -57,33 +57,28 @@ export type DraftCanvasLanding =
   | Readonly<{ state: "not_placed"; reason: "document_plan" | "project_closed" | "not_landed" }>;
 
 export function draftCanvasLandingOf(result: unknown): DraftCanvasLanding | undefined {
-  if (!result || typeof result !== "object") return undefined;
-  const value = (result as Record<string, unknown>)[DRAFT_CANVAS_LANDING_KEY];
-  if (!value || typeof value !== "object") return undefined;
-  const record = value as Record<string, unknown>;
+  const record = isRecord(result) && result[DRAFT_CANVAS_LANDING_KEY];
+  if (!isRecord(record)) return undefined;
   if (record.state === "not_placed") {
     return record.reason === "document_plan" || record.reason === "project_closed" || record.reason === "not_landed"
       ? { state: "not_placed", reason: record.reason } : undefined;
   }
   if (record.state !== "placed" || !Array.isArray(record.nodes) || typeof record.shotCount !== "number") return undefined;
-  const nodes = record.nodes.flatMap((entry) => {
-    const node = entry && typeof entry === "object" ? entry as Record<string, unknown> : {};
-    return typeof node.shotId === "string" && typeof node.nodeId === "string" ? [{ shotId: node.shotId, nodeId: node.nodeId }] : [];
-  });
-  const edges = Array.isArray(record.edges)
-    ? record.edges.flatMap((entry) => {
-        const edge = entry && typeof entry === "object" ? entry as Record<string, unknown> : {};
-        return typeof edge.anchorNodeId === "string" && typeof edge.shotNodeId === "string" ? [{ anchorNodeId: edge.anchorNodeId, shotNodeId: edge.shotNodeId }] : [];
-      })
-    : undefined;
+  const nodes = record.nodes.flatMap(node => isRecord(node) && typeof node.shotId === "string" && typeof node.nodeId === "string"
+    ? [{ shotId: node.shotId, nodeId: node.nodeId }] : []);
+  const edges = Array.isArray(record.edges) ? record.edges.flatMap(edge =>
+    isRecord(edge) && typeof edge.anchorNodeId === "string" && typeof edge.shotNodeId === "string"
+      ? [{ anchorNodeId: edge.anchorNodeId, shotNodeId: edge.shotNodeId }] : []) : undefined;
   const editEffects = readEditEffects(record.editEffects);
   return { state: "placed", nodes, shotCount: record.shotCount, ...(edges ? { edges } : {}), ...(editEffects.length ? { editEffects } : {}) };
 }
 
 /** 给模型转述的一句话（英文，对模型说、带下一步）。`undefined` = 宿主没报落地结果，回执就不提画布。 */
+const KEPT_NOTICE = "The user's changes were kept on the canvas. Read the current node before describing or editing it.";
 export function describeDraftCanvasLanding(landing: DraftCanvasLanding | undefined): string | undefined {
   if (!landing) return undefined;
   if (landing.state === "placed") {
+    if (landing.editEffects?.some(effect => effect.effect === "kept")) return KEPT_NOTICE + " This edit did not start generation or incur a charge.";
     const ids = landing.nodes.map((node) => node.nodeId).join(", ");
     const partial = landing.nodes.length < landing.shotCount
       ? ` Only ${landing.nodes.length} of the ${landing.shotCount} shots have a node so far; do not claim the rest are on the canvas.`
@@ -145,30 +140,21 @@ function asDraftCandidate(value: unknown): DraftCandidateLike | undefined {
   };
 }
 
-function draftShotsFromResult(result: unknown): DraftShotLike[] {
-  const record = isRecord(result) ? result : undefined;
-  const container = record && isRecord(record.drafted) ? record.drafted : record;
-  const operation = container && isRecord(container.operation) ? container.operation : undefined;
-  if (!operation) return [];
-  if (Array.isArray(operation.shots) && operation.shots.length > 0) {
-    const out: DraftShotLike[] = [];
-    for (const [index, entry] of operation.shots.entries()) {
-      if (!isRecord(entry)) continue;
-      const candidate = asDraftCandidate(entry.candidate);
-      if (!candidate) continue;
-      const shotId = typeof entry.shotId === "string" && entry.shotId.trim() ? entry.shotId.trim() : `shot-${index + 1}`;
-      out.push({
-        shotId,
-        ...(typeof entry.title === "string" && entry.title.trim() ? { title: entry.title.trim() } : {}),
-        ...(typeof entry.role === "string" ? { role: entry.role } : {}),
-        candidate,
-        ...(isRecord(entry.storyboard) ? { storyboard: entry.storyboard as DraftShotLike["storyboard"] } : {}),
-      });
-    }
-    return out;
-  }
-  const single = asDraftCandidate(operation.candidate);
-  return single ? [{ shotId: single.candidateId ?? "shot-1", candidate: single }] : [];
+function draftShotsFromResult(record: Record<string, unknown>): DraftShotLike[] {
+  const op = record.operation;
+  if (!isRecord(op)) return [];
+  const multi = Array.isArray(op.shots) && op.shots.length > 0;
+  const rows = multi ? op.shots as unknown[] : [{ candidate: op.candidate }];
+  return rows.flatMap((entry, index): DraftShotLike[] => {
+    if (!isRecord(entry)) return [];
+    const candidate = asDraftCandidate(entry.candidate);
+    if (!candidate) return [];
+    const id = multi ? entry.shotId : candidate.candidateId;
+    return [{ shotId: typeof id === "string" && id.trim() ? id.trim() : `shot-${index + 1}`, candidate,
+      title: typeof entry.title === "string" ? entry.title.trim() : undefined,
+      role: typeof entry.role === "string" ? entry.role : undefined,
+      storyboard: isRecord(entry.storyboard) ? entry.storyboard as DraftShotLike["storyboard"] : undefined }];
+  });
 }
 
 function formatParamPairs(entries: ReadonlyArray<readonly [string, unknown]>): string {
@@ -198,14 +184,11 @@ function anchorDemandsForDraftShot(
   onCanvas?: (anchorShotId: string) => boolean,
 ): { demands: ReferenceDemand[]; unresolvedExternalIds: string[]; usedAnchorNodeIds: Set<string> } {
   const anchorIds = shot.storyboard?.anchorIds;
-  if (!Array.isArray(anchorIds) || anchorIds.length === 0) {
-    return { demands: [], unresolvedExternalIds: [], usedAnchorNodeIds: new Set() };
-  }
   const anchors = new Map(allShots.filter((item) => item.role === "anchor").map((item) => [item.shotId, item] as const));
   const demands: ReferenceDemand[] = [];
   const unresolvedExternalIds: string[] = [];
   const usedAnchorNodeIds = new Set<string>();
-  for (const id of anchorIds) {
+  for (const id of Array.isArray(anchorIds) ? anchorIds : []) {
     const anchor = anchors.get(id);
     if (!anchor) {
       if (!onCanvas) unresolvedExternalIds.push(id);
@@ -222,56 +205,56 @@ function anchorDemandsForDraftShot(
 }
 
 function editedShotsOf(record: Record<string, unknown>): Array<{ shotId: string; changedFields: string[]; changeset?: Record<string, unknown> }> {
-  const raw = Array.isArray(record.editedShots) ? record.editedShots : [];
-  if (raw.length > 0) {
-    return raw.flatMap((entry) => {
-      if (!isRecord(entry) || typeof entry.shotId !== "string" || !entry.shotId.trim()) return [];
-      const changedFields = Array.isArray(entry.changedFields) ? entry.changedFields.filter((item): item is string => typeof item === "string" && item.trim() !== "") : [];
-      return [{ shotId: entry.shotId.trim(), changedFields, ...(isRecord(entry.changeset) ? { changeset: entry.changeset } : {}) }];
-    });
-  }
-  const changesets = Array.isArray(record.changesets) ? record.changesets : [];
-  return changesets.flatMap((entry) => {
+  const edits = Array.isArray(record.editedShots) && record.editedShots.length ? record.editedShots : undefined;
+  const rows = edits ?? (Array.isArray(record.changesets) ? record.changesets : []);
+  return rows.flatMap(entry => {
     if (!isRecord(entry) || typeof entry.shotId !== "string" || !entry.shotId.trim()) return [];
-    return [{ shotId: entry.shotId.trim(), changedFields: [], changeset: entry }];
+    const fields = edits && Array.isArray(entry.changedFields) ? entry.changedFields : [];
+    const changedFields = fields.filter((item): item is string => typeof item === "string" && !!item.trim());
+    return [{ shotId: entry.shotId.trim(), changedFields, changeset: !edits ? entry : isRecord(entry.changeset) ? entry.changeset : undefined }];
   });
 }
 
-function formatEditDiff(entry: { shotId: string; changedFields: string[]; changeset?: Record<string, unknown> }): string {
-  const parts = [...entry.changedFields];
-  const changeset = entry.changeset;
-  if (changeset && Array.isArray(changeset.changedParameters)) {
-    for (const item of changeset.changedParameters) {
-      if (!isRecord(item) || typeof item.key !== "string") continue;
-      const diff = `${item.key}: ${JSON.stringify(item.before)} -> ${JSON.stringify(item.after)}`;
-      const idx = parts.indexOf(item.key);
-      if (idx >= 0) parts[idx] = diff;
-      else parts.push(diff);
-    }
-  }
-  if (changeset?.modelChanged && typeof changeset.nextModel === "string") {
-    const idx = parts.indexOf("model");
-    const diff = `model: ${String(changeset.previousModel ?? "")} -> ${changeset.nextModel}`;
-    if (idx >= 0) parts[idx] = diff;
-    else parts.push(diff);
-  }
-  return parts.length ? `${entry.shotId} [${parts.join(", ")}]` : `${entry.shotId}`;
+function semanticField(field: string) {
+  const key = field.replace(/^parameters\./, "");
+  if (SECONDS_KEYS.some(name => name === key)) return "durationSec";
+  return ["modelId", "providerId", "mode", "modeId", "variantId", "derivedVideoAspectKey",
+    "modelKey", "modelVendor", "archetype"].includes(key) ? "model" : key;
 }
 
-function draftParameterAdjustmentsOf(result: unknown): Array<{ shotId?: string; field: string; requested: unknown; applied: unknown; reason?: string }> {
-  const record = isRecord(result) ? result : undefined;
-  const container = record && isRecord(record.drafted) ? record.drafted : record;
-  const raw = Array.isArray(container?.adjustments) ? container.adjustments : Array.isArray(record?.adjustments) ? record.adjustments : [];
-  return raw.flatMap((entry) => {
-    if (!isRecord(entry) || typeof entry.field !== "string") return [];
-    return [{
-      ...(typeof entry.shotId === "string" ? { shotId: entry.shotId } : {}),
-      field: entry.field,
-      requested: entry.requested,
-      applied: entry.applied,
-      ...(typeof entry.reason === "string" ? { reason: entry.reason } : {}),
-    }];
-  });
+function retained(edit: GenerationEditEffect, key: string) {
+  return !edit.fields || edit.fields.some(field => semanticField(field) === semanticField(key));
+}
+
+function formatEditDiff(entry: ReturnType<typeof editedShotsOf>[number], kept?: GenerationEditEffect): string {
+  const parts = new Map(entry.changedFields.map(key => [key, key]));
+  const changes = entry.changeset;
+  for (const item of Array.isArray(changes?.changedParameters) ? changes.changedParameters : []) {
+    if (isRecord(item) && typeof item.key === "string") parts.set(item.key, `${item.key}: ${JSON.stringify(item.before)} -> ${JSON.stringify(item.after)}`);
+  }
+  if (changes?.modelChanged && typeof changes.nextModel === "string") parts.set("model", `model: ${String(changes.previousModel ?? "")} -> ${changes.nextModel}`);
+  if (kept) for (const key of parts.keys()) if (retained(kept, key)) parts.delete(key);
+  return parts.size ? `${entry.shotId} [${[...parts.values()].join(", ")}]` : "";
+}
+
+function documentReceiptOf(record: Record<string, unknown>) {
+  return [record, record.storyboardExtended, record.storyboardSaved].find(
+    (entry): entry is DocumentRowReceipt => isRecord(entry) && SAVED_STORYBOARD_ROWS in entry,
+  );
+}
+
+export function writtenDraftFields(result: unknown): readonly import('../agentCapabilities/seenWrite').Evidence[] {
+  if (!isRecord(result)) return [];
+  if (Array.isArray(result.revised)) return result.revised.flatMap(writtenDraftFields);
+  const record = isRecord(result.drafted) ? result.drafted : result;
+  if (WRITTEN_DRAFT_FIELDS in record) {
+    const writes = record[WRITTEN_DRAFT_FIELDS] as readonly import('../agentCapabilities/seenWrite').Evidence[];
+    const landing = draftCanvasLandingOf(record);
+    const effects = landing?.state === "placed" && landing.editEffects;
+    return !effects ? writes : writes.filter(write => !effects.some(edit => edit.effect === "kept"
+      && edit.shotId === write.target.at(-1) && retained(edit, write.field)));
+  }
+  return documentReceiptOf(record)?.[SAVED_STORYBOARD_ROWS]?.flatMap(row => row.written ?? []) ?? [];
 }
 
 /**
@@ -289,11 +272,9 @@ export function summarizeDraftedShotsForModel(result: unknown, operationId?: str
     return lines.filter(Boolean).join("\n");
   }
   const operation = isRecord(record.operation) ? record.operation : record;
-  const document = [record, record.storyboardExtended, record.storyboardSaved].find(
-    (entry): entry is DocumentRowReceipt => isRecord(entry) && SAVED_STORYBOARD_ROWS in entry,
-  );
+  const document = documentReceiptOf(record);
   const rows = document?.[SAVED_STORYBOARD_ROWS];
-  const allShots = rows ? [] : draftShotsFromResult(result);
+  const allShots = rows ? [] : draftShotsFromResult(record);
   const written = (record as { [WRITTEN_SHOT_IDS]?: readonly string[] })[WRITTEN_SHOT_IDS];
   const editedShots = editedShotsOf(record);
   const effectiveWritten = written?.length ? written : editedShots.map((entry) => entry.shotId);
@@ -302,13 +283,16 @@ export function summarizeDraftedShotsForModel(result: unknown, operationId?: str
   const shots = allShots.flatMap((shot, index) => !ids || ids.has(shot.shotId) ? [{ shot, index }] : []);
   const id = operationId ?? operation.operationId;
   if (!rows?.length && shots.length === 0 && !id) return undefined;
-  const landing = draftCanvasLandingOf(result);
-  const adjustments = draftParameterAdjustmentsOf(result);
+  const landing = draftCanvasLandingOf(record);
+  const adjustments = Array.isArray(record.adjustments) ? record.adjustments : isRecord(result) && Array.isArray(result.adjustments) ? result.adjustments : [];
   const nodeByShot = new Map(landing?.state === "placed" ? landing.nodes.map((node) => [node.shotId, node.nodeId] as const) : []);
   // 已经落在画布上的草稿：锚算不算参考，看画布上有没有那条边（创作者删了边 = 不再参考）；没落的草稿、以及宿主没报边的（老 Run / 重启后，edges 缺省）按计划里的意图数——「不知道」与「报了零条」不是一回事。
   const landingEdges = landing?.state === "placed" ? landing.edges : undefined;
   const connected = landingEdges ? new Set(landingEdges.map((edge) => `${edge.anchorNodeId}\u0000${edge.shotNodeId}`)) : undefined;
-  const editDiffByShot = new Map(editedShots.map((entry) => [entry.shotId, formatEditDiff(entry)] as const));
+  const effects = document ? readEditEffects(document.editEffects) : readEditEffects(
+    landing?.state === "placed" ? landing.editEffects : record.editEffects, ids);
+  const kept = effects.filter(edit => edit.effect === "kept");
+  const editDiffByShot = new Map(editedShots.map(entry => [entry.shotId, entry]));
   const lines = rows ? rows.map(row => {
     const model = row.modelId && row.providerId ? modelHandleOf({ vendor: row.providerId, modelId: row.modelId }) : row.modelId ?? "not selected";
     const facts = [
@@ -323,6 +307,14 @@ export function summarizeDraftedShotsForModel(result: unknown, operationId?: str
     const label = shot.role === "anchor" ? `Anchor ${index + 1}` : `Shot ${index + 1}`;
     const nodeId = nodeByShot.get(shot.shotId);
     const targetId = nodeId ? `shotId=${shot.shotId}, nodeId=${nodeId}` : `shotId=${shot.shotId}`;
+    const preserved = kept.find(edit => edit.shotId === shot.shotId);
+    const entry = editDiffByShot.get(shot.shotId);
+    const editDiff = entry && formatEditDiff(entry, preserved);
+    const diffSuffix = editDiff ? `, changed=${editDiff}` : "";
+    if (preserved) {
+      const count = preserved.referenceCount === undefined ? "" : `, references=${preserved.referenceCount}`;
+      return `- ${label} (${targetId}): ${KEPT_NOTICE}${count}${diffSuffix}`;
+    }
     const handle = modelHandleOf({ vendor: candidate.providerId, modelId: candidate.modelId });
     const modelHandle = candidate.variantId ? `${handle} (variant=${candidate.variantId})` : handle;
     const stored = candidate.parameters ?? {};
@@ -338,27 +330,17 @@ export function summarizeDraftedShotsForModel(result: unknown, operationId?: str
     const demands = [...referenceDemandsForCandidate(refs), ...anchorInfo.demands, ...externalEdgeDemands];
     const totalRefs = demands.length;
     const refsAreUnknown = totalRefs === 0 && (anchorInfo.unresolvedExternalIds.length > 0 || (!refsKnown && !landingEdges));
-    const editDiff = editDiffByShot.get(shot.shotId);
-    const diffSuffix = editDiff ? `, changed=${editDiff}` : "";
     const archetype = resolveModelArchetype(
       { modelKey: candidate.modelId, vendorKey: candidate.providerId },
       { variant: { variantId: candidate.variantId, modelId: candidate.modelId } },
     );
-    if (!archetype) {
+    if (!archetype || refsAreUnknown) {
       const explicitEntries = Object.entries(stored).filter(([, value]) => value !== undefined);
+      const missing = anchorInfo.unresolvedExternalIds.length;
       const refText = refsAreUnknown
-        ? `references=unknown${anchorInfo.unresolvedExternalIds.length ? ` (${anchorInfo.unresolvedExternalIds.length} external ref(s) not in this plan)` : " (references not reported)"}`
-        : totalRefs === 0
-          ? "references=0 (none attached)"
-          : `references=${totalRefs}`;
-      return `- ${label}${shortQuote(shot)} (${targetId}): model=${modelHandle}, mode=${candidate.modeId ?? candidate.mode ?? "unknown"}, ${refText}, explicitParams={${formatParamPairs(explicitEntries)}}${diffSuffix}`;
-    }
-    if (refsAreUnknown) {
-      const explicitEntries = Object.entries(stored).filter(([, value]) => value !== undefined);
-      const refText = anchorInfo.unresolvedExternalIds.length
-        ? `references=unknown (${anchorInfo.unresolvedExternalIds.length} external ref(s) not in this plan)`
-        : "references=unknown (references not reported)";
-      const modeText = candidate.modeId ? `mode=${candidate.modeId}` : "effectiveMode=unknown (references not reported)";
+        ? `references=unknown${missing ? ` (${missing} external ref(s) not in this plan)` : " (references not reported)"}`
+        : totalRefs === 0 ? "references=0 (none attached)" : `references=${totalRefs}`;
+      const modeText = archetype && !candidate.modeId ? "effectiveMode=unknown (references not reported)" : `mode=${candidate.modeId ?? candidate.mode ?? "unknown"}`;
       return `- ${label}${shortQuote(shot)} (${targetId}): model=${modelHandle}, ${modeText}, ${refText}, explicitParams={${formatParamPairs(explicitEntries)}}${diffSuffix}`;
     }
     const modeResult = modeForInputs(
@@ -394,15 +376,21 @@ export function summarizeDraftedShotsForModel(result: unknown, operationId?: str
       : "";
     return `- ${label}${shortQuote(shot)} (${targetId}): model=${modelHandle}, effectiveMode=${effectiveMode.id} (${effectiveMode.vendorTerm}), ${refText}, explicitParams={${formatParamPairs(explicitEntries)}}, defaultedParams={${formatParamPairs(defaultedEntries)}}${needsInput}${diffSuffix}`;
   });
-  const placed = shots.length > 0 && shots.every(({ shot }) => nodeByShot.has(shot.shotId));
+  const placed = !kept.length && shots.length > 0 && shots.every(({ shot }) => nodeByShot.has(shot.shotId));
   const heading = `${placed ? "Landed" : "Saved"} draft summary${id ? ` operationId=${id}` : ""}`;
-  const changed = adjustments.map(adj =>
-    `Changed to fit: ${adj.shotId ? adj.shotId + " " : ""}${adj.field} ${JSON.stringify(adj.requested)} -> ${JSON.stringify(adj.applied)}${adj.reason ? ` (${adj.reason})` : ""}`);
-  const unused = Array.isArray(record.clearedParameters) ? record.clearedParameters.flatMap(key => typeof key === "string"
-    ? [`Not used: ${key} (${key === "keyframe" ? "an image has no first frame" : "not available for this shot or model"})`] : []) : [];
-  const effects = document ? readEditEffects(document.editEffects) : readEditEffects(
-    landing?.state === "placed" ? landing.editEffects : record.editEffects, ids);
-  const outcomes = effects.map(({ shotId, nodeId, effect }) => `${shotId} (${nodeId}): ` + (effect === "withheld"
+  const changed = adjustments.flatMap(item => {
+    if (!isRecord(item)) return [];
+    const { shotId, field, requested, applied, reason } = item;
+    if (typeof field !== "string" || kept.some(edit => (typeof shotId !== "string" || edit.shotId === shotId) && retained(edit, field))) return [];
+    return [`Changed to fit: ${typeof shotId === "string" ? shotId + " " : ""}${field} ${JSON.stringify(requested)} -> ${JSON.stringify(applied)}${typeof reason === "string" && reason ? ` (${reason})` : ""}`];
+  });
+  const unused = Array.isArray(record.clearedParameters) ? record.clearedParameters.flatMap(key => {
+    if (typeof key !== "string") return [];
+    const sources = editedShots.filter(({ changeset }) => Array.isArray(changeset?.clearedParameters) && changeset.clearedParameters.includes(key));
+    if (sources.length && sources.every(row => kept.some(edit => edit.shotId === row.shotId && retained(edit, key)))) return [];
+    return [`Not used: ${key} (${key === "keyframe" ? "an image has no first frame" : "not available for this shot or model"})`];
+  }) : [];
+  const outcomes = effects.filter(edit => edit.effect !== "kept").map(({ shotId, nodeId, effect }) => `${shotId} (${nodeId}): ` + (effect === "withheld"
     ? "The queued request no longer matches and will not be sent. It was not charged. Choose Generate again for this edit."
     : effect === "restored" ? "The original settings are back. The previously approved request is queued again and will be charged when sent."
     : "Generation is already in progress. The edit applies to the next run."));
@@ -419,6 +407,6 @@ export function summarizeDraftedShotsForModel(result: unknown, operationId?: str
     }
     if (typeof record.defaultDeviationNote === "string") lines.push(record.defaultDeviationNote);
   }
-  for (const note of [record.note, record.notice]) if (typeof note === "string") lines.push(note);
+  for (const note of [record.note, !kept.length && record.notice, document !== record && document?.notice]) if (typeof note === "string") lines.push(note);
   return [heading, ...lines, ...changed, ...unused, ...(changed.length || unused.length ? ["Tell the user in one sentence."] : []), ...outcomes].join("\n");
 }

@@ -1,3 +1,4 @@
+import { stamp, type Evidence, type Observation } from './seenWrite'
 import type { CanvasReadResult } from "./canvasRead";
 import { SHOT_TABLE_COMPACT_CHARACTERS, formatShotTableForAgent } from "./canvasReadShotTable";
 
@@ -90,9 +91,28 @@ function createPromptWriter(maxCharacters: number) {
 }
 
 /** 紧凑文本，加上它对选区做的账（让调用方 / 测试读事实，而不是反过来解析排版）。 */
-type CanvasAgentProjection = Readonly<{ text: string; selection: CanvasSelectionAccount }>;
+type CanvasAgentProjection = Readonly<{ text: string; selection: CanvasSelectionAccount; observed?: Observation }>;
 
 const EMPTY_SELECTION: CanvasSelectionAccount = Object.freeze({ total: 0, listed: 0, omitted: 0 });
+
+export function canvasBody(id: string, text: string, partial = false): Evidence {
+  return { target: ['canvas', id], field: 'body', stamp: stamp(text || undefined), coverage: partial ? 'partial' : 'full' }
+}
+
+export function selectedBodiesForAgent(result: CanvasReadResult, ids: ReadonlySet<string>) {
+  const selectedText: Record<string, string> = Object.create(null)
+  const fields: Evidence[] = []
+  let text = ''
+  for (const node of result.nodes) {
+    if (node.kind !== 'text' || !ids.has(node.id) || !node.text || node.textTruncated) continue
+    selectedText[node.id] = node.text
+    const next = JSON.stringify({ selectedText })
+    if (next.length > MAX_CANVAS_PROMPT_CHARACTERS) break
+    fields.push(canvasBody(node.id, node.text))
+    text = next
+  }
+  return { text, fields }
+}
 
 /** Compact Pi presentation of the canonical, already-safe canvas.read result. */
 export function formatCanvasForAgent(result: CanvasReadResult): string {
@@ -145,6 +165,8 @@ export function projectCanvasForAgent(result: CanvasReadResult): CanvasAgentProj
       node.director ? ` | 3D-BOX revision=${node.director.revision} shots=${boundedJoin(node.director.shots, 120, ",", (name) => compactHead(name, 40)).text} actors=${boundedJoin(node.director.actors, 80, ",", (name) => compactHead(name, 40)).text}${node.director.setPieces.length ? ` setPieces=${boundedJoin(node.director.setPieces, 60, ",", (name) => compactHead(name, 40)).text}` : ""} issues=${node.director.issueCount} preview=${node.director.preview}${node.director.previewTargetNodeId ? `→${compactHead(node.director.previewTargetNodeId, 120)}` : ""}${node.director.previewAssetId ? ` previewAssetId=${compactHead(node.director.previewAssetId, 120)}` : ""}` : "",
     ].join("");
   });
+  const shown = orderedNodes.slice(0, nodes.listed).filter(node => node.text)
+  const fullBodies = new Set(shown.filter(node => node.text === compactHead(node.text!, 60)).map(node => node.id))
   const listedSelected = orderedNodes.slice(0, nodes.listed).filter((node) => selectedIds.has(node.id)).length;
   const selection: CanvasSelectionAccount = selectedAll.length === 0
     ? EMPTY_SELECTION
@@ -169,32 +191,26 @@ export function projectCanvasForAgent(result: CanvasReadResult): CanvasAgentProj
   });
 
   // 完整提示词 / 正文跟所有选中的节点走；预算不够时沿用正文截断提示。
-  let promptTruncated = false;
-  let promptsOmitted = false;
   const coreTruncated = nodes.truncated || edges.truncated || tableBudgetTruncated;
-  for (const node of result.nodes) {
-    if (!selectedIds.has(node.id) || node.prompt.length <= 60) continue;
-    const heading = `「${compactHead(node.title, 80)}」(${compactHead(node.id, 120)}) 完整提示词:`;
-    if (writer.remaining() <= heading.length + 2) {
-      promptsOmitted = true;
-      break;
+  const selected = result.nodes.filter(node => selectedIds.has(node.id))
+  let truncated = false
+  let omitted = false
+  for (const field of ['prompt', 'text'] as const) {
+    for (const node of selected) {
+      const value = node[field]
+      if (!value || value === compactHead(value, 60)) continue
+      const label = field === 'prompt' ? '完整提示词' : '文本正文' + (node.textTruncated ? '(已截断)' : '')
+      const heading = `「${compactHead(node.title, 80)}」(${compactHead(node.id, 120)}) ${label}:`
+      if (writer.remaining() <= heading.length + 2) { omitted = true; break }
+      writer.appendLine('')
+      writer.appendLine(heading)
+      truncated = writer.appendRemaining(value, coreTruncated ? 2 : 0)
+      if (truncated) break
+      if (field === 'text') fullBodies.add(node.id)
     }
-    writer.appendLine("");
-    writer.appendLine(heading);
-    promptTruncated = writer.appendRemaining(node.prompt, coreTruncated ? 2 : 0);
-    if (promptTruncated) break;
+    if (truncated) break
   }
-  for (const node of result.nodes) {
-    if (promptTruncated || !selectedIds.has(node.id) || !node.text || node.text.length <= 60) continue;
-    const heading = `「${compactHead(node.title, 80)}」(${compactHead(node.id, 120)}) 文本正文${node.textTruncated ? "(已截断)" : ""}:`;
-    if (writer.remaining() <= heading.length + 2) {
-      promptsOmitted = true;
-      break;
-    }
-    writer.appendLine("");
-    writer.appendLine(heading);
-    promptTruncated = writer.appendRemaining(node.text, coreTruncated ? 2 : 0);
-  }
-  if ((coreTruncated || promptsOmitted) && !promptTruncated) writer.appendLine("…");
-  return { text: writer.text(), selection };
+  if ((coreTruncated || omitted) && !truncated) writer.appendLine("…");
+  const fields = shown.map(node => canvasBody(node.id, node.text!, !fullBodies.has(node.id) || node.textTruncated))
+  return { text: writer.text(), selection, observed: { fields } };
 }

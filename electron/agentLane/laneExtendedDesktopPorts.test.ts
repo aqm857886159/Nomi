@@ -22,6 +22,7 @@ import type { PreparedCanvasWrite } from '../capabilityCore/canvasWriteTransport
 import type { PreparedExportWrite } from '../capabilityCore/phase4SurfaceTransportAdapters'
 import type { PreparedSkillWrite } from '../capabilityCore/skillWriteTransportAdapters'
 import type { RuntimeToolCall } from '../shared/agentCapabilities/transportContracts'
+import type { TimelineReadResult } from '../shared/agentCapabilities/timelineRead'
 import type { ProjectAgentProposalReceiptView } from '../shared/projectAgentProposalReceipt'
 import { createLaneEditMemory } from './laneEditMemory'
 import { createLaneApprovalGate } from './laneApprovalGate'
@@ -50,8 +51,11 @@ function setup() {
   let receipt: ProjectAgentProposalReceiptView | null = null
   const prepared = (value: RuntimeToolCall) => ({ call: value, invocation: { actionHash: 'action-hash' } })
   const input: LaneExtendedDesktopPortsInput = {
-    binding, memory: createLaneEditMemory(),
-    timelineRead: { tryExecute: vi.fn(async () => ({ ok: true as const, result: { operation: 'read_timeline', revision: 'revision-1' } })), dispose: vi.fn() },
+    binding, memory: createLaneEditMemory(binding),
+    timelineRead: { tryExecute: vi.fn(async () => ({ ok: true as const, result: {
+      operation: 'read_timeline', revision: 'revision-1', fps: 30, scale: 1, playheadFrame: 0, durationFrames: 0,
+      valid: true, pictures: [], sounds: [], textClips: [], transitions: [],
+    } satisfies TimelineReadResult })), dispose: vi.fn() },
     timelineWrite: { prepare: vi.fn(async value => prepared(value) as unknown as PreparedTimelineWrite),
       execute: vi.fn(async () => { order.push('execute'); return { ok: true as const, result: { applied: true } } }), dispose: vi.fn() },
     canvasWrite: { prepare: vi.fn(async value => prepared(value) as unknown as PreparedCanvasWrite),

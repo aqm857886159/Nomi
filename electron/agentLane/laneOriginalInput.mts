@@ -1,3 +1,6 @@
+import type { AgentMessage } from '@earendil-works/pi-agent-core';
+import type { OpenLaneOptions } from './laneRuntimePort.js';
+import { appendLaneContinuation, laneContinuationText } from './laneContinuation.mjs';
 import type { LaneBranchQuery, LaneEntry } from '../shared/agentLane/laneSnapshotTypes.js';
 import { isLaneInputMessage } from '../shared/agentLane/laneInputMessage.js';
 import type { LaneComposerContext, LaneInputMessage } from '../shared/agentLane/laneDesktopContracts.js';
@@ -70,6 +73,28 @@ export function laneOriginalText(entry: LaneEntry): string | undefined {
   if (typeof message.content === 'string') return message.content;
   if (message.content.some((part) => part.type !== 'text')) throw new Error('agent_lane_original_media_unavailable');
   return message.content.map((part) => (part.type === 'text' ? part.text : '')).join('');
+}
+
+/** Resolve recorded inputs before projecting the messages actually sent to the model. */
+export function resolveLaneProviderInputs(messages: readonly AgentMessage[], input: OpenLaneOptions['input'], session: { getEntry(id: string): LaneEntry | undefined }) {
+  input?.resetPdfStash?.();
+  let prior: LaneInputMessage['context'] | undefined;
+  return Promise.all(messages.map(async message => {
+    if (!isLaneInputMessage(message)) return message;
+    if (!input) throw new Error('This lane cannot resolve its recorded input context.');
+    // Capture the preceding input before the first await, in original message order.
+    const previous = prior;
+    prior = message.context;
+    const { continueFromEntryId: reference, retryFromEntryId: retry } = message.context;
+    const source = reference && retry ? session.getEntry(retry) : undefined;
+    const original = source && laneOriginalText(source);
+    const next = original ? { ...message, content: `${message.content}\n\nOriginal task to continue:\n${original}` } : message;
+    const content = await input.providerContent(next, previous);
+    return {
+      role: 'user' as const, timestamp: message.timestamp,
+      content: reference === undefined ? content : appendLaneContinuation(content, laneContinuationText(session.getEntry(reference))),
+    };
+  }));
 }
 
 /** Follow only validated ancestry, normalizing repeated Continue/Retry to the canonical input. */

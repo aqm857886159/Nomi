@@ -27,7 +27,9 @@ import {
 } from '../generationCanvas/agent/materializationStamp'
 import { CANDIDATE_META_KEYS, plannedInputFromCandidate, type LandedShotCandidate } from '../generationCanvas/agent/candidateNodeMeta'
 import { shotAuthorFields, type ShotAuthorFields } from '../../../electron/shared/generationShotEnvelope'
+import type { CanvasLandingEdit } from '../../../electron/shared/agentLane/draftCanvasLanding'
 import { applyAgentRevision, intentStampMeta, placeLandedReferences, projectAnchorEdges } from './landedShotIntent'
+import { resolveReferenceSlots } from '../generationCanvas/runner/referenceSlots'
 import { ANCHOR_KIND_META_KEY, anchorKindToNodeKind, type VisualAnchorKind } from '../../../electron/shared/visualAnchorKind'
 import { withCanvasGestureContext } from '../generationCanvas/events/canvasGestureContext'
 import { pushUndoSnapshot } from '../generationCanvas/events/canvasPatchHistory'
@@ -63,9 +65,11 @@ export type MaterializeShotInput = ShotAuthorFields & {
   /** 视频镜引用的视觉锚的 shotId（起草 / 改稿准入已解析）：落地据它建「锚 → 视频」的边。 */
   anchorIds?: readonly string[]
   title?: string
+  autoTitle?: boolean
   prompt?: string
   /** 这一镜候选的模型身份与选择（主进程线类型的同一份，见 electron/shared/canvas/materializeShotCandidate.ts）。它在则节点模型以它为准。 */
   candidate?: LandedShotCandidate
+  checked?: CanvasLandingEdit | null
   /**
    * 已完成镜的全部结果（这一镜那笔作业账上的每一份产物，按落账顺序；打开项目补齐时一并回填；确认即落时为空）。
    * 一次出几张就有几张，都进这一镜的版本历史，最后一张是最新的版本。
@@ -165,20 +169,16 @@ export async function materializeShots(payload: MaterializeShotsPayload): Promis
   // A landing main addressed to a project may arrive while this window is still adopting it
   // (open-project reconciliation fires on main's commit, before our commit reply): wait for the
   // adoption instead of failing, then require it to be the addressed project.
-  const adoption = payload.projectId
-    ? whenProjectAdopted(PROJECT_ADOPTION_WAIT_MS)
-    : Promise.resolve(withProjectAction(current => current))
-  const project = await adoption
+  const project = withProjectAction(current => current)
+    ?? (payload.projectId ? await whenProjectAdopted(PROJECT_ADOPTION_WAIT_MS) : undefined)
   if (!project) throw new Error('storyboard_project_unavailable')
   if (payload.projectId && payload.projectId !== project.binding.projectId) throw new Error('storyboard_project_changed')
   project.assertCurrent()
   interruptPendingCanvasWrite()
   // 本 op 章已经落过的 shotId → 节点 id。**只用来决定撤销步与重绑定**：
   // 「这次要不要真建节点」的判据不在这里，在写边界 applyCanvasToolCall（P1 一个 owner）。
-  const stampedByShot = materializedNodeIdsByClientId(
-    useGenerationCanvasStore.getState().nodes,
-    materializationOperationId,
-  )
+  const beforeEdit = useGenerationCanvasStore.getState()
+  const stampedByShot = materializedNodeIdsByClientId(beforeEdit.nodes, materializationOperationId)
   // 按镜头身份去重：文稿方案的那一镜如果用户已经经分镜行「放到画布」落过节点（方案 id = 这个 Run 的 id，
   // 节点身份 = storyboardDesignId × shotId / anchorId，唯一判据在 storyboardNodeBinding），就认那个节点、
   // 把它绑到 Run 上——不再落第二份。认来的节点不重绑定候选、不拉进分镜组（它归分镜行管）。
@@ -196,13 +196,16 @@ export async function materializeShots(payload: MaterializeShotsPayload): Promis
   const missing = ordered.filter((shot) => !existingByShot.has(shot.shotId))
   // 已落的节点里，候选意图**变新了**的那些（Agent 改稿 generation.patch 之后）。revision 没变就一个字不动——
   // 这条闸是「打开项目补齐」这类幂等重放不会覆盖用户手改的原因；变了也只写 Agent 真改了的键（landedShotIntent）。
-  const beforeEdit = useGenerationCanvasStore.getState()
-  const rebindable = ordered.filter((shot) => {
-    const nodeId = existingByShot.get(shot.shotId)
-    if (existingOnly(shot) || !nodeId || !shot.candidate || adoptedByShot.has(shot.shotId)) return false
-    const node = useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === nodeId)
-    const stored = nodeCandidateRevision(node?.meta as Record<string, unknown> | undefined)
-    return stored === null || shot.candidate.revision > stored
+  const revisionTarget = (shot: MaterializeShotInput, bindings: ReadonlyMap<string, string>) => {
+    const id = bindings.get(shot.shotId)
+    if (existingOnly(shot) || !id || !shot.candidate) return
+    const node = useGenerationCanvasStore.getState().nodes.find(item => item.id === id)
+    const stored = nodeCandidateRevision(node?.meta)
+    return stored === null || shot.candidate.revision > stored ? node : undefined
+  }
+  const pending = ordered.flatMap(shot => {
+    const before = revisionTarget(shot, stampedByShot)
+    return before ? [{ shot, before }] : []
   })
 
   // 事务边界（proposalTxn 同款）：在 ctx 外**先打一个** barrier（不被抑制），整批 N 节点 + 边 + 组全部
@@ -221,7 +224,7 @@ export async function materializeShots(payload: MaterializeShotsPayload): Promis
   // 「这次落地结构性地改了画布吗」——一个判据两处用：打不打撤销步、要不要立刻落盘（见末尾 flush 注释）。
   // 回填已完成镜的 result **不算**：那是「打开项目补齐」每次都会做的幂等重放，把它算进来等于每开一次
   // 项目就白推高一次 revision（projectPersistenceService 头注释里那条「漂到 706」的自激振荡）。
-  const changedCanvasStructure = missing.length > 0 || rebindable.length > 0 || willCreateGroup
+  const changedCanvasStructure = missing.length > 0 || pending.length > 0 || willCreateGroup
   if (changedCanvasStructure) pushUndoSnapshot()
 
   if (missing.length > 0) {
@@ -286,16 +289,23 @@ export async function materializeShots(payload: MaterializeShotsPayload): Promis
 
   // Agent 改稿之后：只把它这一次真改了的那几样写进已落的节点（节点是唯一 owner，用户在节点上的改动不被冲掉；
   // 以前这里用「档案默认 ⊕ 候选」整份重绑，2026-10-22 落地默认值核查，D2 第③步换掉）。
-  if (rebindable.length > 0) {
-    const needsModels = rebindable.some((shot) => Boolean(shot.candidate?.modelKey))
+  const rebindable: MaterializeShotInput[] = []
+  const editEffects: ReturnType<typeof generationEditEffects> = []
+  if (pending.length > 0) {
+    const needsModels = pending.some(({ shot }) => Boolean(shot.candidate?.modelKey))
     const entryByKey = needsModels
       ? buildModelEntryIndex(await listAvailableModelsForAgent(), (await getVendorPreference()).orderedVendorKeys)
       : buildModelEntryIndex([])
     project.assertCurrent()
-    for (const shot of rebindable) {
-      const nodeId = existingByShot.get(shot.shotId)
-      if (!nodeId) continue
-      applyAgentRevision(nodeId, shot, entryByKey, candidateStamp(shot.candidate), inLandingTxn)
+    const live = useGenerationCanvasStore.getState().nodes
+    const bindings = live === beforeEdit.nodes ? stampedByShot : materializedNodeIdsByClientId(live, materializationOperationId)
+    for (const { shot, before } of pending) {
+      const node = revisionTarget(shot, bindings)
+      if (!node || node.id !== before.id) continue
+      const sameNode = !shot.checked || shot.checked.nodeId === node.id
+      const kept = sameNode ? applyAgentRevision(before, node, shot, entryByKey, candidateStamp(shot.candidate), inLandingTxn) : undefined
+      if (!kept || kept.length) editEffects.push({ shotId: shot.shotId, nodeId: node.id, revision: shot.candidate!.revision, effect: 'kept', fields: kept })
+      if (sameNode) rebindable.push(shot)
     }
   }
   project.assertCurrent()
@@ -315,9 +325,31 @@ export async function materializeShots(payload: MaterializeShotsPayload): Promis
   }
   const anchorNodeIds = new Set(anchorNodeIdByShot.values())
   const shotNodeIds = new Set(ordered.filter((shot) => shot.role !== 'anchor' && !adoptedByShot.has(shot.shotId)).map((shot) => clientIdToNodeId[shot.shotId]).filter((id): id is string => Boolean(id)))
-  const anchorEdges = useGenerationCanvasStore.getState().edges
+  const { nodes, edges } = useGenerationCanvasStore.getState()
+  const anchorEdges = edges
     .filter((edge) => anchorNodeIds.has(edge.source) && shotNodeIds.has(edge.target))
     .map((edge) => ({ source: edge.source, target: edge.target }))
+  // Read actual slots after anchor projection. A hand-connected source is neither a plan
+  // anchor nor an extra copy of a pinned candidate that happens to be supplied by an edge.
+  for (const shot of rebindable) {
+    const nodeId = clientIdToNodeId[shot.shotId]
+    if (!edges.some(edge => edge.target === nodeId && !anchorNodeIds.has(edge.source))) continue
+    const node = nodes.find(item => item.id === nodeId)
+    if (!node) continue
+    const refs = shot.candidate?.references ?? []
+    const fills = resolveReferenceSlots(node, nodes, edges).flatMap(slot => slot.fills).filter(fill => fill.url)
+    const extraEdge = fills.some(({ origin, url }) => origin.type === 'edge'
+      && !anchorNodeIds.has(origin.sourceNodeId) && !refs.some(ref => ref.url === url))
+    if (!extraEdge) continue
+    const kept = editEffects.find(item => item.nodeId === nodeId && item.effect === 'kept')
+    if (kept) {
+      if (kept.fields && !kept.fields.includes('references')) kept.fields.push('references')
+      kept.referenceCount = fills.length
+    } else {
+      editEffects.push({ shotId: shot.shotId, nodeId, revision: shot.candidate!.revision,
+        effect: 'kept', fields: ['references'], referenceCount: fills.length })
+    }
+  }
   project.assertCurrent()
 
   // 编组（幂等章）：先按 op 章找已建的分镜组复用；没有才建。名字即时命名「分镜组·<计划名>」。
@@ -390,9 +422,9 @@ export async function materializeShots(payload: MaterializeShotsPayload): Promis
   if (changedCanvasStructure) await persistActiveWorkbenchProjectNow().catch((error) => logRendererWarn('multishot-landing-persist-failed', undefined, error))
   project.assertCurrent()
 
-  const editEffects = generationEditEffects(project.binding.projectId, rebindable.map(shot => ({
+  editEffects.push(...generationEditEffects(project.binding.projectId, rebindable.map(shot => ({
     shotId: shot.shotId, nodeId: existingByShot.get(shot.shotId)!, revision: shot.candidate!.revision,
-  })), beforeEdit)
+  })), beforeEdit))
   return { bindings, createdNodeIds, groupId, anchorEdges, ...(editEffects.length ? { editEffects } : {}) }
 }
 

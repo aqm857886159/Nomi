@@ -7,8 +7,8 @@
 //   · 派发之后的投影（草稿投影 / Run 跟随 / 打开项目对账，`landCanvasForRun`）：只让画布跟上账本，失败只记 warn。
 //
 // 幂等（§3.4）：materializationOperationId = `canvas-landing:{runId}`（每 Run 一个稳定 op），跑两次不重复建节点/组。
-import { readEditEffects, type GenerationEditEffect } from "../shared/agentLane/draftCanvasLanding";
-import { shotAuthorFields, type ShotAuthorFields } from "../shared/generationShotEnvelope";
+import { readEditEffects, type GenerationEditEffect, type CanvasLandingEdit } from "../shared/agentLane/draftCanvasLanding";
+import { shotAuthorFields, shotLabel, type ShotAuthorFields } from "../shared/generationShotEnvelope";
 import { generationShotKind, type GenerationShotKind } from "../shared/generationShotKind";
 import { resolveOwnedArtifactFile, safeProjectRelativePath } from "./artifactProjection";
 import { localAssetUrl } from "../assets/assetPaths";
@@ -50,8 +50,10 @@ type MaterializeShotWire = ShotAuthorFields & {
   /** 视频镜引用的视觉锚的 shotId（起草 / 改稿准入已解析）：渲染层据它把「锚 → 视频」的边建出来。 */
   anchorIds?: string[];
   title?: string;
+  autoTitle?: boolean;
   prompt?: string;
   candidate?: MaterializeShotCandidateWire;
+  checked?: CanvasLandingEdit | null;
   /** 这一镜那笔作业账上的每一份产物（一次出几张就有几张，按落账顺序）。 */
   results?: MaterializeShotResultWire[];
   /** 带 results 时：这些结果归哪条节点运行记录（这笔作业的运行记录号）。每份都按这个号结账，和画布单镜同一条归属规则。 */
@@ -139,24 +141,6 @@ export function runHasBeenOnCanvas(run: ProductionRun): boolean {
 /** 该 Run 的画布落地稳定 op id（每 Run 一个 → 崩溃/重开补齐都对同一章去重）。 */
 export function canvasLandingOperationId(runId: string): string {
   return `canvas-landing:${runId}`;
-}
-
-/**
- * 这一镜落到画布上的标签。
- *
- * 优先用**模型自己拟的标题**（`add_shots` 的 `title`，如「日落前的一分钟」）。以前这里读不到它：
- * 动词收下了，翻译层扔了，草稿信封没有装它的口袋，于是主进程只能自己编一个「镜头 N」。
- *
- * 编不出来时**返回空**，让渲染层用它那份带 zh/en 的 i18n 兜底
- * （`generationCommon.production.canvasLanding.shotFallbackTitle`）。主进程再合成一份就是第二份兜底，
- * 而且是硬编码中文——它会盖过 i18n 那份，英文用户因此在画布上看到「镜头 1」（R15）。
- * 只保留「图片镜/锚用提示词前缀」这一条派生：它随输入 derive，不是写死的语言。
- */
-function shotLabel(shot: ProductionGenerationShot): string {
-  const authored = shot.title?.trim() ?? "";
-  if (authored) return authored;
-  const isStill = shot.role === "anchor" || /image/i.test(shot.candidate?.mode ?? "");
-  return isStill ? (shot.candidate?.prompt?.trim().slice(0, 24) ?? "") : "";
 }
 
 /** 候选参数里能过线的那一半：标量。非标量（引用、嵌套对象）由参考槽那条路自己走。 */
@@ -318,6 +302,7 @@ export function buildMaterializeShotsPayload(
   }
 
   const shots: MaterializeShotWire[] = sourceShots.map((shot) => {
+    const title = shotLabel(shot);
     const results = resultsByShot.get(shot.shotId);
     const generation = results ? undefined : shotGeneration(run, shot.shotId);
     return {
@@ -328,7 +313,7 @@ export function buildMaterializeShotsPayload(
       ...(shot.role !== "anchor" ? shotAuthorFields(shot) : {}),
       ...(shot.role !== "anchor" && shot.anchorIds?.length ? { anchorIds: [...shot.anchorIds] } : {}),
       // 空标题**不发**：发空串会盖掉渲染层的 i18n 兜底，和发硬编码中文是同一个 bug。
-      ...(shotLabel(shot) ? { title: shotLabel(shot) } : {}),
+      ...(title ? { title, ...(!shot.title?.trim() && { autoTitle: true }) } : {}),
       prompt: shot.candidate?.prompt ?? "",
       ...(shot.candidate ? { candidate: candidateWire(shot.candidate, { projectId: run.projectId, ...(deps.resolveReferenceUrl ? { resolveReferenceUrl: deps.resolveReferenceUrl } : {}) }) } : {}),
       ...(results ? { results, runRecordId: productionRunRecordId(jobByShot.get(shot.shotId)!) } : {}),
@@ -352,6 +337,7 @@ export function buildMaterializeShotsPayload(
 }
 
 export type CanvasLandingDeps = {
+  edits?: ReadonlyMap<string, CanvasLandingEdit>;
   requestRenderer: (op: string, payload: unknown, timeoutMs: number) => Promise<unknown>;
   /** 渲染层报回的、此刻画布上真有的「锚 → 视频」边（节点 id 对）：草稿回执读它（见 draftCanvasLanding）。 */
   anchorEdgesReported?: (edges: ReadonlyArray<{ source: string; target: string }>, effects: GenerationEditEffect[]) => void;
@@ -399,6 +385,11 @@ export async function landCanvasForRunOrThrow(run: ProductionRun, deps: CanvasLa
     ...(deps.resolveReferenceUrl ? { resolveReferenceUrl: deps.resolveReferenceUrl } : {}),
   });
   if (!payload) return false;
+  // 投影可能在同一 run 的前一笔后面排队。核对证据必须精确匹配要落的版本。
+  if (deps.edits) for (const shot of payload.shots) {
+    const edit = deps.edits.get(shot.shotId);
+    shot.checked = edit && edit.revision === shot.candidate?.revision ? edit : null;
+  }
   if (deps.isCurrent && !deps.isCurrent()) return false;
   const rendered = (await deps.requestRenderer("production.materialize-shots", payload, 60_000)) as { bindings?: unknown; anchorEdges?: unknown; editEffects?: unknown } | null;
   if (deps.anchorEdgesReported && Array.isArray(rendered?.anchorEdges)) {

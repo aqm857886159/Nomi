@@ -1,4 +1,6 @@
 // 版本号和撤销编号都不归模型抄：它看到哪一版、自己动过什么，由这条对话记着。
+import { readCurrentWorkbenchProjectPayload, restoreWorkbenchProjectPayload } from '../../src/workbench/project/workbenchProjectSession'
+import { normalizePayload } from '../../src/workbench/project/projectNormalize'
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
@@ -7,6 +9,7 @@ import { createHttpFixture } from '../../tests/agent-runtime/httpFixture.mjs'
 import { useWorkbenchStore } from '../../src/workbench/workbenchStore'
 import { renderLaneToolFailure } from '../shared/agentLane/laneToolContract'
 import { writeVerbs } from '../shared/agentCapabilities/verbs/writeVerbs'
+import { createLaneEditMemory } from './laneEditMemory'
 import { openLane } from './laneHost.mjs'
 import type { LaneToolDescriptor, LaneToolOutcome } from './laneRuntimePort'
 import { clips, openTimelineLane, seedTimeline, texts } from '../../tests/setup/timelineLane'
@@ -47,7 +50,8 @@ describe('看到哪一版由通道记着', () => {
   it('一条消息里连着三个调用：后一个接着前一个的结果改，不用等下一条消息', async () => {
     const projectDir = await fs.mkdtemp(path.join(os.tmpdir(), 'nomi-lane-memory-'))
     cleanups.push(() => fs.rm(projectDir, { recursive: true, force: true }))
-    const http = await createHttpFixture([{ type: 'tool', calls: [
+    const http = await createHttpFixture([{ type: 'tool', calls: [{ id: 'look', name: 'read_timeline', arguments: {} }] },
+      { type: 'tool', calls: [
       { id: 'one', name: 'remove_clips', arguments: remove('clip-c') },
       { id: 'two', name: 'update_texts', arguments: retitle('回家') },
       { id: 'three', name: 'move_clips', arguments: { moves: [{ clipId: 'clip-b', beforeClipId: 'clip-a' }] } },
@@ -59,7 +63,9 @@ describe('看到哪一版由通道记着', () => {
       approval: { hasUserInterface: true, spendPolicy: () => ({ mode: 'request' as const }) } })
     cleanups.push(() => lane.close())
     await lane.execute({ kind: 'prompt', text: '去掉最后一段，标题改成回家，近景放开头' })
-    expect(lane.projection().parts.flatMap((part) => part.kind === 'tool' ? [part.toolCall.status] : [])).toEqual(['completed', 'completed', 'completed'])
+    expect(http.requests[1].raw).toContain('归途')
+    expect(lane.projection().parts.flatMap((part) => part.kind === 'tool' ? [part.toolCall.status] : []))
+      .toEqual(['completed', 'completed', 'completed', 'completed'])
     expect(clips()).toEqual(['clip-b 0-120', 'clip-a 120-360'])
     expect(texts()).toContainEqual(expect.stringMatching(/^回家 /))
   })
@@ -107,8 +113,10 @@ describe('创作者中途动过', () => {
 describe('撤销不用带编号', () => {
   it('同一轮改了两次：一次撤回两处', async () => {
     const lane = await openTimelineLane()
+    await lane.call('read_timeline')
     await lane.call('remove_clips', remove('clip-c'))
-    await lane.call('update_texts', retitle('回家'))
+    expect(await lane.call('update_texts', retitle('回家'))).toMatchObject({ ok: true })
+    expect(texts()[0]).toBe('回家 0-30')
     expect(await lane.call('undo')).toMatchObject({ ok: true })
     expect([clips(), texts()[0]]).toEqual([START, '归途 0-30'])
     // 两处并成了一步，撤完就没有了：不会再指着已经不在的那一个。
@@ -117,9 +125,11 @@ describe('撤销不用带编号', () => {
 
   it('两轮时间轴中间夹一次画布：从最近的往前退，退完了说没有了', async () => {
     const lane = await openTimelineLane([beside('make_artifact', { changeId: 'canvas:v1:card' })])
+    await lane.call('read_timeline')
     await lane.call('remove_clips', remove('clip-c'), 'turn-1')
     await lane.call('make_artifact')
-    await lane.call('update_texts', retitle('回家'), 'turn-2')
+    expect(await lane.call('update_texts', retitle('回家'), 'turn-2')).toMatchObject({ ok: true })
+    expect(texts()[0]).toBe('回家 0-30')
     expect(await lane.call('undo', {}, 'turn-3')).toMatchObject({ ok: true })
     expect([clips(), texts()[0]]).toEqual([START.slice(0, 2), '归途 0-30'])
     // 画布那边没有这一条记录：如实说撤不了，下一次不再卡在它上面。
@@ -163,4 +173,168 @@ describe('撤销不用带编号', () => {
     expect(saidNo(await (await openTimelineLane()).call('undo'))).toContain('no change of yours left to undo')
     expect(clips()).toEqual(START.slice(0, 2))
   })
+})
+
+// Append to electron/agentLane/laneEditMemory.test.ts.
+// Use the established openTimelineLane fixture, including the desktop adapters and the real timeline kernel.
+
+describe('Model-visible timeline text and manual edits', () => {
+  const byHand = '归途，留着纱布'
+  it('T01 hand-edited current title is shown before a retry, then permits an informed change', async () => {
+    const lane = await openTimelineLane()
+    expect(await lane.call('read_timeline')).toMatchObject({ ok: true })
+    creator().updateTimelineTextClip('title', byHand)
+    expect(texts()[0]).toBe(byHand + ' 0-30')
+    const conflict = await lane.call('update_texts', retitle('夜里归途'), 'another-turn')
+    expect(texts()[0]).toBe(byHand + ' 0-30')
+    if (conflict.ok) throw new Error('a stale edit was accepted')
+    const shown = renderLaneToolFailure(conflict.failure)
+    expect(shown).toContain(byHand)
+    const current = shown.slice(shown.indexOf(byHand), shown.indexOf(byHand) + byHand.length)
+    expect(await lane.call('update_texts', retitle('夜里' + current), 'another-turn')).toMatchObject({ ok: true })
+    expect(texts()[0]).toBe('夜里' + byHand + ' 0-30')
+  })
+
+  it('T02 title overwrite after reopening a project requires its actual title, without a second confirmation', async () => {
+    const first = await openTimelineLane()
+    expect(await first.call('read_timeline')).toMatchObject({ ok: true })
+    creator().updateTimelineTextClip('title', byHand)
+    const saved = JSON.stringify(readCurrentWorkbenchProjectPayload())
+    seedTimeline()
+    expect(texts()[0]).toBe('归途 0-30')
+    restoreWorkbenchProjectPayload(normalizePayload(JSON.parse(saved)))
+    expect(texts()[0]).toBe(byHand + ' 0-30')
+    const reopened = await openTimelineLane()
+    const conflict = await reopened.call('update_texts', retitle('夜里归途'))
+    expect(texts()[0]).toBe(byHand + ' 0-30')
+    if (conflict.ok) throw new Error('a fresh revision was confused with a read')
+    expect(renderLaneToolFailure(conflict.failure)).toContain(byHand)
+    expect(await reopened.call('update_texts', retitle('夜里' + byHand))).toMatchObject({ ok: true })
+    expect(texts()[0]).toBe('夜里' + byHand + ' 0-30')
+  })
+
+  it('T03 title edit is independent of a hand-edited caption, preserving both in one call', async () => {
+    const lane = await openTimelineLane()
+    expect(await lane.call('read_timeline')).toMatchObject({ ok: true })
+    creator().updateTimelineTextClip('caption', '手改字幕')
+    expect(texts()[1]).toBe('手改字幕 250-290')
+    const reply = await lane.call('update_texts', retitle('夜里归途'))
+    expect(reply).toMatchObject({ ok: true })
+    expect(texts()).toEqual(['夜里归途 0-30', '手改字幕 250-290'])
+  })
+
+  it('T04 current title, then three consecutive writes, no self-conflict or forced reread', async () => {
+    const lane = await openTimelineLane()
+    expect(await lane.call('read_timeline')).toMatchObject({ ok: true })
+    for (const name of ['第一稿', '第二稿', '定稿']) {
+      expect(await lane.call('update_texts', retitle(name))).toMatchObject({ ok: true })
+      expect(texts()[0]).toBe(name + ' 0-30')
+    }
+  })
+})
+
+describe('Timeline read visibility', () => {
+  it('T05 inspecting a distant range does not grant access to an out-of-range hand edit', async () => {
+    const lane = await openTimelineLane()
+    const original = await lane.call('read_timeline')
+    if (!original.ok) throw new Error('fixture must see the original title')
+    expect(original.text).toContain('归途')
+    creator().updateTimelineTextClip('title', '标题手改留下')
+    const distant = await lane.call('read_timeline', { startFrame: 250, endFrame: 290 })
+    if (!distant.ok) throw new Error(renderLaneToolFailure(distant.failure))
+    expect(distant.text).toContain('旧字幕')
+    expect(distant.text).not.toContain('标题手改留下')
+    const stale = await lane.call('update_texts', retitle('归途修改'))
+    expect(texts()[0]).toBe('标题手改留下 0-30')
+    if (stale.ok) throw new Error('inspection granted permission outside its range')
+    expect(renderLaneToolFailure(stale.failure)).toContain('标题手改留下')
+  })
+  it('T06 after a hand edit, a fresh read of this exact range permits a single successful edit', async () => {
+    const lane = await openTimelineLane()
+    expect(await lane.call('read_timeline')).toMatchObject({ ok: true })
+    creator().updateTimelineTextClip('title', '标题手改留下')
+    const here = await lane.call('read_timeline', { startFrame: 0, endFrame: 30 })
+    if (!here.ok) throw new Error(renderLaneToolFailure(here.failure))
+    expect(here.text).toContain('标题手改留下')
+    expect(await lane.call('update_texts', retitle('夜里标题手改留下'))).toMatchObject({ ok: true })
+    expect(texts()[0]).toBe('夜里标题手改留下 0-30')
+  })
+})
+
+describe('Precomputed calls versus an actual follow-up response', () => {
+  for (const stale of [true, false]) {
+    it(stale ? 'T07 the second stale call in one assistant message has not seen the first refusal'
+      : 'T08 two consecutive writes from the same assistant succeed when no creator intervenes', async () => {
+      const projectDir = await fs.mkdtemp(path.join(os.tmpdir(), 'nomi-batch-edit-'))
+      cleanups.push(async () => {
+        if (path.dirname(path.resolve(projectDir)) !== path.resolve(os.tmpdir()) || !path.basename(projectDir).startsWith('nomi-batch-edit-')) throw new Error('test root')
+        await fs.rm(projectDir, { recursive: true, force: true })
+      })
+      const hand = '手写的标题不要抹掉'
+      const http = await createHttpFixture([
+        { type: 'tool', calls: [{ id: 'first', name: 'read_timeline', arguments: {} }] },
+        { type: 'tool', calls: [
+          { id: 'second', name: 'update_texts', arguments: retitle('第一个写法') },
+          { id: 'third', name: 'update_texts', arguments: retitle('第二个写法') },
+        ], beforeFinish: async () => { if (stale) creator().updateTimelineTextClip('title', hand) } },
+        { type: 'text', text: '结束' },
+      ])
+      cleanups.push(http.close)
+      const { tools, toolLifecycle } = await openTimelineLane()
+      const lane = await openLane({ fetch: globalThis.fetch, projectDir, systemPrompt: '剪辑', tools, toolLifecycle,
+        model: { kind: 'openai-compatible', providerId: 'fixture', modelId: 'fixture', baseURL: http.baseURL, authType: 'api-key', apiKey: 'fixture' },
+        approval: { hasUserInterface: true, spendPolicy: () => ({ mode: 'request' as const }) } })
+      cleanups.push(() => lane.close())
+      await lane.execute({ kind: 'prompt', text: '请读时间轴再依次修改标题两次。' })
+      expect(http.requests[1].raw).toContain('归途')
+      expect(http.requests[1].raw).not.toContain(hand)
+      expect(http.requests).toHaveLength(3)
+      if (stale) expect(http.requests[2].raw).toContain(hand)
+      expect(texts()[0]).toBe((stale ? hand : '第二个写法') + ' 0-30')
+      if (!stale) expect(lane.projection().parts.flatMap((part) => part.kind === 'tool' ? [part.toolCall.status] : []))
+        .toEqual(['completed', 'completed', 'completed'])
+    })
+  }
+})
+it('T09 removing a video never shows the model an unrelated title', async () => {
+  const lane = await openTimelineLane()
+  expect(await lane.call('remove_clips', remove('clip-c'))).toMatchObject({ ok: true })
+  expect(await lane.call('update_texts', retitle('回家'))).toMatchObject({ ok: false, failure: { now: expect.stringContaining('归途') } })
+  expect(texts()[0]).toBe('归途 0-30')
+  expect(await lane.call('update_texts', retitle('回家'))).toMatchObject({ ok: true })
+})
+
+it('T11 an earlier read dispatched after a sibling write cannot undo that receipt in memory', () => {
+  const memory = createLaneEditMemory()
+  memory.modelInput('first', [])
+  const reader = memory.reader('read')
+  const target = ['timeline', 'text', 'title'] as const
+  const cell = { target, field: 'text', stamp: 'original', coverage: 'full' as const }
+  reader.show({ now: 'earlier', fields: [cell] })
+  const saved = { ...cell, stamp: 'my change' }
+  memory.written({ origin: reader.origin, writes: [saved] })
+  memory.modelInput('first', [{ role: 'toolResult', toolCallId: 'read', content: [{ type: 'text', text: 'earlier' }] }])
+  expect(reader.capture([target]).fields).toEqual([saved])
+})
+
+it('T10 only a complete correction sent to the same conversation grants a retry', () => {
+  const memory = createLaneEditMemory({ immutableProjectUuid: 'one', projectGeneration: 1 })
+  const target = ['timeline', 'text', 'title'] as const
+  const now = '归途中我给自己取了个新名字'
+  const fields = [{ target, field: 'text', stamp: 'same', coverage: 'full' as const }]
+  const push = (text: string, id = 'one') => memory.modelInput(id, [{ role: 'toolResult', toolCallId: 'look', content: [{ type: 'text', text }] }])
+  memory.modelInput('one', [])
+  const reader = memory.reader('look')
+  reader.show({ now, fields })
+  push(now.slice(0, 8))
+  expect(reader.capture([target]).fields).toEqual([])
+  reader.show({ now, fields })
+  push(now)
+  expect(reader.capture([target]).fields).toEqual(fields)
+  push(now, 'two')
+  reader.show({ now, fields })
+  memory.written({ origin: reader.origin, writes: fields })
+  memory.delivered({ fields }, 'one')
+  push(now, 'two')
+  expect(memory.reader('look').capture([target]).fields).toEqual([])
 })

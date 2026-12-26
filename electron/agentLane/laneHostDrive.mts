@@ -21,7 +21,6 @@ import { laneToolFailureOf } from '../shared/agentLane/laneToolFailureEnvelope.j
 
 const NATIVE_TOOL_ERROR_FALLBACK = new Set(['read', 'edit', 'write', 'bash', 'ls', 'grep', 'find']);
 import type { createLaneApprovalGate } from './laneApprovalGate.js';
-import { appendLaneContinuation, laneContinuationText } from './laneContinuation.mjs';
 import {
   maybeCompactLaneSession,
   recordSupersededReadEdits,
@@ -44,7 +43,7 @@ import { logWarn } from '../logging/logger.js';
 import { wrapTimedExecutableTools } from './lanePhaseTiming.mjs';
 import { createLaneStreamFn, laneErrorAssistant, isLaneNoAnswerTimeout, LANE_NO_ANSWER_MAX_RESENDS } from './laneProviderGuard.mjs';
 import { laneInputIntent, type LaneActiveRunMeta } from './laneInputIntent.mjs';
-import { laneOriginalText } from './laneOriginalInput.mjs';
+import { resolveLaneProviderInputs } from './laneOriginalInput.mjs';
 import type { OpenLaneOptions } from './laneRuntimePort.js';
 import type { LaneSession } from './laneSession.mjs';
 import { checkedExecutableTools, type LaneExecutableTool } from './laneTools.mjs';
@@ -324,31 +323,15 @@ export function createLaneHostDrive(deps: {
     toolExecution: 'sequential',
     identity: { attribution: null },
     convertToLlm: async (messages) => {
-      options.input?.resetPdfStash?.();
-      const mapped = await Promise.all(messages.map(async (message, index) => {
-        if (!isLaneInputMessage(message)) return message;
-        if (!options.input) throw new Error('This lane cannot resolve its recorded input context.');
-        const source = message.context.continueFromEntryId && message.context.retryFromEntryId
-          ? session.getEntry(message.context.retryFromEntryId)
-          : undefined;
-        const originalText = source ? laneOriginalText(source) : undefined;
-        const providerInput = originalText
-          ? { ...message, content: `${message.content}\n\nOriginal task to continue:\n${originalText}` }
-          : message;
-        const content = await options.input.providerContent(
-          providerInput,
-          messages.slice(0, index).reverse().find(isLaneInputMessage)?.context,
-        );
-        const reference = message.context.continueFromEntryId;
-        return {
-          role: 'user' as const,
-          content: reference === undefined
-            ? content
-            : appendLaneContinuation(content, laneContinuationText(session.getEntry(reference))),
-          timestamp: message.timestamp,
-        };
-      }));
-      return convertCodingAgentMessagesToLlm(mapped);
+      const mapped = await resolveLaneProviderInputs(messages, options.input, session);
+      const visible = convertCodingAgentMessagesToLlm(mapped);
+      const selection = await options.toolLifecycle?.modelInput?.(sessionId, visible);
+      const last = visible.at(-1);
+      if (selection && last?.role === 'user') {
+        visible[visible.length - 1] = { ...last, content: typeof last.content === 'string'
+          ? last.content + '\n\n' + selection : [...last.content, { type: 'text', text: selection }] };
+      }
+      return visible;
     },
     prepareRequest: async () => {
       const runId = liveOperation?.id ?? 'idle';

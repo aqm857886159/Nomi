@@ -13,6 +13,7 @@
 // 这是 2026-09-18 当天第三次撞见同一个形状：修在一个调用点，兄弟调用点没跟上，而且两边都不报错。
 // 所以这次不补那一行，把两个出口收敛到这里：**裸码进不来，出去的一定是人话 + 下一步。**
 
+import type { RuntimeToolDecision } from "../agentCapabilities/transportContracts";
 import { VERB_DECLARATIONS } from "../agentCapabilities/verbDeclarations";
 import { verbMaySubmitGeneration, type VerbEffect, type VerbNextAction } from "../agentCapabilities/verbDeclaration";
 import { safeLaneFailure, scrubGenerationProblem, type LaneToolFailureShape } from "./laneToolContract";
@@ -46,6 +47,13 @@ function submissionFacetsOf(toolName: string): readonly [VerbEffect, VerbNextAct
 export const toolMaySubmitGeneration = (toolName: string): boolean => verbMaySubmitGeneration(...submissionFacetsOf(toolName));
 
 export { isBareCodeMessage } from "../agentCapabilities/capabilityErrorProjection";
+
+/** The two lane ports must forward the same evidence, including the current content. */
+export function laneDecisionFacts(decision: Extract<RuntimeToolDecision, { ok: false }> | null) {
+  const { code, message, now, admission, issues, problem, diagnostics, submissionStarted } = decision ?? {};
+  return { code, message, now, admission, issues, problem, diagnostics,
+    submissionStarted: typeof submissionStarted === 'boolean' ? submissionStarted : undefined };
+}
 
 export type LaneFailureAdvice = Pick<LaneToolFailureShape, 'message' | 'nextAction' | 'preserveNextActionOnStop'>;
 

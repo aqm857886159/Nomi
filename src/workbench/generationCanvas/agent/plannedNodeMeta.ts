@@ -4,6 +4,8 @@
 // modelKey 空时跑）就不会再自动补 vendor/label/默认参数——所以这里必须**自铺全**：
 // modelVendor / modelLabel / archetype.{id,modeId} / 该 mode 的默认参数，再用 agent 的合法参数覆盖。
 import type { AgentModelEntry } from "./availableModels";
+import { stamp } from "../../../../electron/shared/agentCapabilities/seenWrite";
+import { parameterReferenceModelIdentity } from "../../../../electron/shared/contracts/parameterReferenceContract";
 import { resolveModelParams } from "../../../../electron/shared/videoCapabilities/resolveModelParams";
 import {
   canonicalArchetypeVariantId,
@@ -72,6 +74,17 @@ export function buildModelEntryIndex(entries: readonly AgentModelEntry[], ordere
 
 export const MODEL_IDENTITY_META_KEYS: readonly string[] = ['modelKey', 'modelAlias', 'modelLabel', 'archetype', 'modelVendor', 'vendor',
   'imageModel', 'imageModelVendor', 'videoModel', 'videoModelVendor', 'modelAuto', 'modelFromDefault'];
+
+// Show only the addressable choice. The queue must also detect changes to picker metadata.
+export function nodeModelSelection(meta: Record<string, unknown> = {}) {
+  const { modelKey: modelId, vendorKey: providerId } = parameterReferenceModelIdentity(meta);
+  const { modeId, variantId, modeChosenBy } = (meta.archetype ?? {}) as Record<string, unknown>;
+  return {
+    model: { providerId, modelId, modeId: nonBlankString(modeId) || undefined, variantId: nonBlankString(variantId) || undefined },
+    automaticMode: modeChosenBy !== 'human',
+    modelStamp: stamp(MODEL_IDENTITY_META_KEYS.map(key => meta[key]))!,
+  };
+}
 
 // Replace a prior choice on the caller's private copy. An own property with an
 // undefined value would make the live node impossible to restore after delete.

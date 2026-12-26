@@ -531,6 +531,10 @@
       "reason": "写镜拒绝的诊断词表只认三个动词和随包模型档案中的字段，不采集用户设置名或值"
     },
     {
+      "path": "electron/shared/agentCapabilities/seenWrite.ts",
+      "reason": "创作对象手改保护。核对分镜草稿及其画布投影、文本节点和时间轴字幕可见字段，区分局部读取、作者新改与 Agent 本次写入。"
+    },
+    {
       "path": "electron/shared/agentCapabilities/skillWrite.ts",
       "reason": "能力契约与动词：画布 / 文稿 / 时间轴 / 生成的领域读写、审批语义"
     },

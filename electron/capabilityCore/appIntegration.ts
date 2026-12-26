@@ -200,7 +200,7 @@ export async function startCapabilityCore(
       runs: generationService,
       renderer: { request: requestRenderer, requestDecision: requestRendererDecision },
       landShots: (projectId, runId) => wired(landingHost, 'canvas landing').landBeforeDispatch(projectId, runId),
-      onPlanChanged: (projectId, operationId) => landingHost?.landDraftOnCanvas(projectId, operationId),
+      onPlanChanged: (...args) => landingHost?.landDraftOnCanvas(...args),
       // 封信封前先等 Nomi 自己在飞的画布落地落完（草稿投影是 fire-and-forget，它会让 project.revision 前进）。
       // 不等的话信封盖的是旧 revision，用户点确认时收据已被自家的写作废，报「此确认已失效」——
       // 付费闸对**用户**改项目才该 fail-closed，对我们自己的投影不该。

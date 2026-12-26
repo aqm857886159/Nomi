@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it } from "vitest";
 
 import { createLaneApprovalGate } from "../agentLane/laneApprovalGate";
-import { createLaneExtendedDesktopPorts, type LaneExtendedDesktopPortsInput } from "../agentLane/laneExtendedDesktopPorts";
+import { createLaneExtendedDesktopPorts } from "../agentLane/laneExtendedDesktopPorts";
+import { extendedLaneInputs } from "../../tests/setup/extendedLanePorts";
+import type { PreparedExportWrite } from "./phase4SurfaceTransportAdapters";
 import { GENERATION_METHODS } from "../shared/agentCapabilities/generation";
 import { OPERATION_ID, PROJECT_ID, callTool, resetSpendFixture, settleMicrotasks, shotsDraft, spendWorld } from "./agentPanelSpendConfirmTestUtils";
 
@@ -86,11 +88,12 @@ describe("Agent 停生成：交给画布之后", () => {
  */
 async function asksFirst(world: ReturnType<typeof spendWorld>, args: Record<string, unknown> = { domain: "generation", jobId: OPERATION_ID },
   transport = world.transport()) {
+  const input = extendedLaneInputs({ projectId: PROJECT_ID, immutableProjectUuid: "uuid-1", projectGeneration: 1 });
   const ports = createLaneExtendedDesktopPorts({
-    binding: { projectId: PROJECT_ID, immutableProjectUuid: "uuid-1", projectGeneration: 1 },
+    ...input,
     generation: () => transport,
-    phase4: { prepareWrite: async () => ({ invocation: { actionHash: "hash" } }) },
-  } as unknown as LaneExtendedDesktopPortsInput);
+    phase4: { ...input.phase4, prepareWrite: async call => ({ call, invocation: { actionHash: "hash" } as PreparedExportWrite["invocation"] }) },
+  });
   const call = { toolCallId: "stop-1", toolName: "cancel_job", args };
   const abort = new AbortController();
   await ports.toolLifecycle.prepare(call, abort.signal);

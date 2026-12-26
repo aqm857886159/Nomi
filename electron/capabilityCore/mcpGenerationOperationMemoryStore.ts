@@ -51,10 +51,11 @@ export function createInMemoryGenerationOperationStore(): GenerationOperationSto
       operations.set(keyFor(projectId, operationId), next);
       return next;
     },
-    patch(projectId, operationId, patch, now, shotId, _target, envelope) {
+    patch(projectId, operationId, patch, now, shotId, _target, envelope, verify) {
       const current = read(projectId, operationId);
       if (!current) throw new Error(`Generation operation not found: ${operationId}`);
       if (current.state !== "draft") throw new Error("new_draft_required: edit a new generation draft");
+      verify?.(current);
       const { shot, baseCandidate, mirrorsCandidate } = resolveGenerationPatchTarget(current, shotId);
       const candidate = applyPlanCandidatePatch(baseCandidate, patch);
       const shots = current.shots?.map((row) => row === shot ? { ...withShotAuthorFields(row, envelope), candidate } : row);

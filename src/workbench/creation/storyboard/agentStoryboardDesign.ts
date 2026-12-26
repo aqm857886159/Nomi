@@ -1,5 +1,9 @@
 import type { ShotAddress } from '../../../../electron/shared/agentCapabilities/generationPlanSchemas'
-import { planAnchorSchema, planShotSchema, storyboardPlanSchema } from '../../../../electron/shared/storyboard/storyboardPlanSchema'
+import { generationShotEnvelopeOf } from '../../../../electron/shared/generationShotEnvelope'
+import { inspectLandedReferences } from '../../capability/landedShotIntent'
+import { nodeModelSelection } from '../../generationCanvas/agent/plannedNodeMeta'
+import { checkDraftRows, type Basis, type DraftRow, type WriteFeedback } from '../../../../electron/shared/agentCapabilities/seenWrite'
+import { planAnchorSchema, planShotSchema, reconcilePlanShotDurations, storyboardPlanSchema } from '../../../../electron/shared/storyboard/storyboardPlanSchema'
 import { patchStoryboardSubject, storyboardRows, storyboardPatchBasis, type SavedStoryboardRows, type StoryboardPatchRead } from '../../../../electron/shared/storyboard/storyboardSubjectAdapter'
 import {
   appendStoryboardSubjects, stableShotId, StoryboardSubjectNotFoundError, type AppendedStoryboardSubject,
@@ -11,16 +15,13 @@ import { selectCompositionAspectRatio } from '../../timeline/composition'
 import { withProjectAction } from '../../project/projectCanvasReadSurface'
 import { generationEditEffects } from '../../generationCanvas/runner/generationEditEffects'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
+import { CANDIDATE_META_KEYS } from '../../generationCanvas/agent/candidateNodeMeta'
 import { findAnchorNode, findShotKeyframeNode, findShotNode } from './exec/storyboardNodeBinding'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { ZodError } from 'zod'
 import { issuesOfZodError, storyboardPlanIssues, type SchemaFieldIssue } from './storyboardDesignSchema'
 
-/**
- * store 的写入口拒收一份存不下的方案（`storyboardDesignSchema`）时，这里把**同一份校验**的字段路径带回给主进程，
- * 主进程换成给模型的「哪个字段、要什么」。判官只有 store 写入口一个；这里只负责解释，不再判一次。
- * 方案本身没问题（拒收是别的原因：方案已删等）时返回 null，沿用原来的错误。
- */
+// 保存失败时只翻译 store 的校验，方案已删等其他失败保持原错误。
 type StoryboardRejectedReply = { status: 'rejected'; issues: SchemaFieldIssue[] }
 /** 模型给的方案 / 镜头过不了严格解析：同样回「哪个字段、要什么」，不让裸 zod 原文出去。 */
 function rejectionOfZod(error: unknown, prefix = ''): StoryboardRejectedReply | null {
@@ -32,27 +33,28 @@ function explainRejection(plan: StoryboardPlan): StoryboardRejectedReply | null 
   const issues = storyboardPlanIssues(plan)
   return issues.length ? { status: 'rejected', issues } : null
 }
-
-/**
- * Agent 产出的分镜**落地点**：它写的就是用户手建方案住的那一份 `storyboardDesign`。
- *
- * 为什么由渲染层拥有：方案正本是项目记录的一部分（跟着项目导出、跟着 undo、跟着侧栏的改名/删除/复制）。
- * 主进程手里只有一次性的作者载荷，没有第二份分镜存储——那正是这一刀要消掉的东西。
- *
- * 身份：`designId` = 模型手里那个 draft id。模型指名哪一份，用户就看到哪一行被改，
- * 没有「当前打开的是哪份」这种隐式推断（推断错＝悄悄覆盖用户的另一份方案）。
- */
-
-function targetDocument(projectId: unknown, documentId: unknown, designId: unknown): { documentId: string; designId: string } {
-  if (typeof projectId !== 'string' || typeof documentId !== 'string' || typeof designId !== 'string'
-    || !projectId || !documentId || !designId) throw new Error('storyboard_target_required')
-  return { documentId, designId }
+function saveFailure(plan: StoryboardPlan): StoryboardRejectedReply {
+  const rejected = explainRejection(plan)
+  if (rejected) return rejected
+  throw new Error('storyboard_design_save_rejected')
 }
 
-function assertProject(projectId: string): void {
+// 分镜正本随项目保存和撤销。只按请求中的文稿和方案 id 定位，不跟随活动页。
+function targetDocument({ projectId, documentId, designId, seen }: Record<string, unknown>) {
+  if (typeof projectId !== 'string' || typeof documentId !== 'string' || typeof designId !== 'string'
+    || !projectId || !documentId || !designId) throw new Error('storyboard_target_required')
+  const basis = seen as Basis | undefined
+  assertProject(projectId, basis)
+  return { documentId, designId, seen: basis }
+}
+
+function assertProject(projectId: string, seen?: Basis): void {
   const project = withProjectAction(current => current, () => { throw new Error('storyboard_project_unavailable') })
   project.assertCurrent()
-  if (project.binding.projectId !== projectId) throw new Error('storyboard_project_changed')
+  const { binding } = project
+  if (binding.projectId !== projectId || (seen && (seen.origin.kind !== 'desktop'
+    || seen.origin.scope.immutableProjectUuid !== binding.immutableProjectUuid
+    || seen.origin.scope.projectGeneration !== binding.projectGeneration))) throw new Error('storyboard_project_changed')
 }
 
 function findDocumentDesign(documentId: string, designId: string) {
@@ -61,17 +63,32 @@ function findDocumentDesign(documentId: string, designId: string) {
 
 /** Check the request's named design against the live document before routing a command without a Run. */
 export function hasAgentStoryboardDesign(data: Record<string, unknown>): boolean | ShotAddress[] {
-  assertProject(data.projectId as string)
   const store = useWorkbenchStore.getState()
   if (data.inspectTargets === true) {
-    return store.workbenchDocuments.flatMap(({ id }) => (!data.documentId || id === data.documentId ? store.storyboardDesignsByDocumentId[id] ?? [] : []).flatMap(({ id: operationId, plan }) => {
+    assertProject(data.projectId as string)
+    const addresses: ShotAddress[] = store.workbenchDocuments.flatMap(({ id }) => (!data.documentId || id === data.documentId ? store.storyboardDesignsByDocumentId[id] ?? [] : []).flatMap(({ id: operationId, plan }) => {
       if (data.designId && data.designId !== operationId) return []
       const ids = [...plan.anchors.map(a => a.id), ...plan.shots.map(stableShotId)]
-      return storyboardRows(plan, ids).map(row => ({ operationId, sourceDocumentId: id, title: row.saved.title,
-        shotId: row.saved.shotId, nodeIds: rowNodes(operationId, row) }))
+      return storyboardRows(plan, ids).map(row => {
+        const { shotId, title } = generationShotEnvelopeOf(row.saved)
+        return { operationId, sourceDocumentId: id, title, shotId, nodeIds: rowNodes(operationId, row) }
+      })
     }))
+    if (Array.isArray(data.canvasTargets)) {
+      const { nodes } = useGenerationCanvasStore.getState()
+      for (const { operationId, shotId, parameterKeys = [] } of data.canvasTargets as ShotAddress[]) {
+        const node = nodes.find(item => item.meta?.productionRunId === operationId && item.meta.productionShotId === shotId)
+        if (!node) continue
+        const prior = node.meta?.[CANDIDATE_META_KEYS.candidateRevision]
+        const parameters = Object.fromEntries(parameterKeys.map(key => ['parameters.' + key, node.meta?.[key]]))
+        addresses.push({ operationId, shotId, nodeIds: [node.id], prior: typeof prior === 'number' ? prior : undefined,
+          live: { prompt: node.prompt ?? '', title: node.title, ...inspectLandedReferences(node),
+            ...nodeModelSelection(node.meta), ...parameters } })
+      }
+    }
+    return addresses
   }
-  const { documentId, designId } = targetDocument(data.projectId, data.documentId, data.designId)
+  const { documentId, designId } = targetDocument(data)
   return store.workbenchDocuments.some(document => document.id === documentId)
     && Boolean(findDocumentDesign(documentId, designId))
 }
@@ -82,26 +99,48 @@ function rowNodes(designId: string, row: ReturnType<typeof storyboardRows>[numbe
     : [findAnchorNode(nodes, designId, row.anchor)]).flatMap(node => node ? [node.id] : [])
 }
 
-type SavedRows = { savedRows: SavedStoryboardRows }
+type SavedRows = { savedRows: SavedStoryboardRows; notice?: string }
+type ChangedReply = { status: 'changed'; feedback: WriteFeedback }
+
+function rowChanges(documentId: string, designId: string, plan: StoryboardPlan, seen?: Basis, before?: StoryboardPlan, ids?: string[]) {
+  const changes: DraftRow[] = []
+  const normalized = reconcilePlanShotDurations(plan)
+  const rows = storyboardRows(normalized, ids ?? [...plan.anchors.map(a => a.id), ...plan.shots.map(stableShotId)])
+  // A replacement includes omitted rows and defaults. A patch or append affects only its named rows.
+  const split = ({ shots, anchors, ...header }: StoryboardPlan) => ({
+    header, shot: new Map(shots.map(s => [stableShotId(s), s])), anchor: new Map(anchors.map(a => [a.id, a])),
+  })
+  const prior = before && split(before), next = split(normalized)
+  if (!ids) changes.push({ target: ['plan', documentId, designId], before: prior?.header ?? {}, after: next.header })
+  for (const kind of ['shot', 'anchor'] as const) {
+    const keys = ids ? rows.filter(row => row.kind === kind).map(row => row.saved.shotId)
+      : new Set([...(prior?.[kind].keys() ?? []), ...next[kind].keys()])
+    for (const id of keys) changes.push({ target: [kind, documentId, designId, id],
+      before: prior?.[kind].get(id) ?? {}, after: next[kind].get(id) ?? {} })
+  }
+  const check = checkDraftRows(changes, seen)
+  if (check.status === 'changed') return check
+  const savedRows = rows.map(({ saved }, index) => ({ ...saved, written: check.written.filter(({ target }) =>
+    target[0] === 'plan' ? index === 0 : target[0] === saved.role && target.at(-1) === saved.shotId) }))
+  return { status: 'ready' as const, rows, receipt: { savedRows, ...(check.notice ? { notice: check.notice } : {}) } }
+}
 
 function storyboardSnapshot(design: { id: string; plan: StoryboardPlan }) {
   return { designId: design.id, plan: design.plan, durationSeconds: totalDurationSec(design.plan.shots) }
 }
 
 export function readAgentStoryboardDesign(data: Record<string, unknown>) {
-  const { documentId, designId } = targetDocument(data.projectId, data.documentId, data.designId)
-  assertProject(data.projectId as string)
+  const { documentId, designId } = targetDocument(data)
   const design = findDocumentDesign(documentId, designId)
   if (!design) throw new Error('storyboard_design_missing')
   return storyboardSnapshot(design)
 }
 
 /** 建或整份替换一份 Agent 方案。替换只在模型**指名**了已有 id 时发生。 */
-export function upsertAgentStoryboardDesign(data: Record<string, unknown>): ({ status: 'saved'; designId: string } & SavedRows) | StoryboardRejectedReply {
-  const { documentId, designId } = targetDocument(data.projectId, data.documentId, data.designId)
+export function upsertAgentStoryboardDesign(data: Record<string, unknown>): ({ status: 'saved'; designId: string } & SavedRows) | StoryboardRejectedReply | ChangedReply {
+  const { documentId, designId, seen } = targetDocument(data)
   // 谁发起的由主进程按用户那句话的目标显式给出；缺了或不认识就拒——不在这里猜。
   if (data.initiator !== 'user' && data.initiator !== 'agent') throw new Error('storyboard_initiator_required')
-  assertProject(data.projectId as string)
   const parsedPlan = storyboardPlanSchema.safeParse(data.plan)
   if (!parsedPlan.success) return rejectionOfZod(parsedPlan.error) ?? (() => { throw parsedPlan.error })()
   const plan = parsedPlan.data as StoryboardPlan
@@ -109,13 +148,14 @@ export function upsertAgentStoryboardDesign(data: Record<string, unknown>): ({ s
   if (!store.workbenchDocuments.some(document => document.id === documentId)) throw new Error('storyboard_document_missing')
   const existing = findDocumentDesign(documentId, designId)
   const createdPlan = existing ? plan : withDefaultStoryboardAspect(plan, selectCompositionAspectRatio(store))
+  const result = rowChanges(documentId, designId, createdPlan, seen, existing?.plan)
+  if (result.status === 'changed') return result
   const saved = existing
     ? store.setStoryboardPlan(plan, documentId, designId, true)
     : store.addStoryboardDesign({ initiator: data.initiator, documentId, source: createdPlan, identity: { id: designId, title: createdPlan.title } })
-  if (!saved) { const rejected = explainRejection(plan); if (rejected) return rejected }
-  if (!saved || saved.id !== designId) throw new Error('storyboard_design_save_rejected')
-  const ids = [...saved.plan.anchors.map(row => row.id), ...saved.plan.shots.map(stableShotId)]
-  return { status: 'saved', designId, savedRows: storyboardRows(saved.plan, ids).map(row => row.saved) }
+  if (!saved) return saveFailure(plan)
+  if (saved.id !== designId) throw new Error('storyboard_design_save_rejected')
+  return { status: 'saved', designId, ...result.receipt }
 }
 
 /** 改一镜时按 id 没找到那一行：回给主进程真实的镜头清单，由它如实告诉模型（不是一个看不懂的异常）。 */
@@ -155,9 +195,8 @@ function applyOneStoryboardPatch(
 }
 
 /** 改一份 Agent 方案里的一镜或多镜（批量路径在副本上全量校验通过后单次写回，任一镜失败则整批零落盘、零 undo）。方案不存在就拒——绝不「顺手新建一份」。 */
-export function patchAgentStoryboardDesign(data: Record<string, unknown>): ({ status: 'saved'; shotId: string } & EditReceipt) | ShotNotFoundReply | StoryboardRejectedReply | BatchPatchReply | StoryboardPatchRead | { status: 'validated' } {
-  const { documentId, designId } = targetDocument(data.projectId, data.documentId, data.designId)
-  assertProject(data.projectId as string)
+export function patchAgentStoryboardDesign(data: Record<string, unknown>): ({ status: 'saved'; shotId: string } & EditReceipt) | ShotNotFoundReply | StoryboardRejectedReply | BatchPatchReply | StoryboardPatchRead | { status: 'validated' } | ChangedReply {
+  const { documentId, designId, seen } = targetDocument(data)
   const store = useWorkbenchStore.getState()
   const design = findDocumentDesign(documentId, designId)
   if (!design) throw new Error('storyboard_design_missing')
@@ -169,70 +208,44 @@ export function patchAgentStoryboardDesign(data: Record<string, unknown>): ({ st
   if (data.expectedUpdate !== undefined && design.updatedAt !== data.expectedUpdate) {
     throw new Error('The storyboard changed during editing. Next: read it again and retry with the current shots.')
   }
-  const graph = useGenerationCanvasStore.getState()
-  const effects = (after: StoryboardPlan, shotIds: string[]): EditReceipt => {
-    const rows = storyboardRows(after, shotIds)
-    const bindings = rows.flatMap(row => rowNodes(designId, row).map(nodeId => ({ shotId: row.saved.shotId, nodeId })))
-    const editEffects = generationEditEffects(data.projectId as string, bindings, graph, { before: design.plan, after })
-    return { savedRows: rows.map(row => row.saved), ...(editEffects.length ? { editEffects } : {}) }
-  }
-  if (Array.isArray(data.patches)) {
-    if (data.patches.length === 0) throw new Error('Invalid generation patch')
-    let workingPlan = design.plan
-    const shotIds: string[] = []
-    const failures: BatchPatchFailureItem[] = []
-    for (const [index, rawEntry] of data.patches.entries()) {
-      const entry = rawEntry && typeof rawEntry === 'object' && !Array.isArray(rawEntry) ? rawEntry as Record<string, unknown> : null
-      const shotId = typeof entry?.shotId === 'string' && entry.shotId.trim() ? entry.shotId.trim() : ''
-      if (!shotId) throw new Error('storyboard_shot_id_required')
-      const patch = entry?.patch && typeof entry.patch === 'object' && !Array.isArray(entry.patch) ? entry.patch as Record<string, unknown> : null
-      if (!patch) throw new Error('Invalid generation patch')
-      const references = entry?.references as Record<string, Array<{ url: string }>> | undefined
-      const step = applyOneStoryboardPatch(workingPlan, shotId, patch, references)
-      if (!step.ok) {
-        if (step.reply.status === 'shot-not-found') {
-          failures.push({ index, kind: 'shot-not-found', shotId: step.reply.shotId, shots: step.reply.shots, anchorHoldsShotNumber: step.reply.anchorHoldsShotNumber })
-        } else {
-          failures.push({ index, kind: 'rejected', shotId, issues: step.reply.issues })
-        }
-        continue
-      }
-      workingPlan = step.next
+  const batch = Array.isArray(data.patches)
+  const entries = Array.isArray(data.patches) ? data.patches : [data]
+  if (!entries.length) throw new Error('Invalid generation patch')
+  let plan = design.plan
+  const shotIds: string[] = []
+  const failures: BatchPatchFailureItem[] = []
+  for (const [index, entry] of entries.entries()) {
+    const shotId = typeof entry?.shotId === 'string' ? entry.shotId.trim() : ''
+    if (!shotId) throw new Error('storyboard_shot_id_required')
+    if (!entry.patch || typeof entry.patch !== 'object' || Array.isArray(entry.patch)) throw new Error('Invalid generation patch')
+    const step = applyOneStoryboardPatch(plan, shotId, entry.patch, entry.references)
+    if (!step.ok) {
+      if (!batch) return step.reply
+      if (step.reply.status === 'shot-not-found') {
+        const { status: kind, ...details } = step.reply
+        failures.push({ index, kind, ...details })
+      } else failures.push({ index, kind: 'rejected', shotId, issues: step.reply.issues })
+    } else {
+      plan = step.next
       shotIds.push(shotId)
     }
-    if (failures.length > 0) return { status: 'batch-failed', failures }
-    if (data.validateOnly === true) return explainRejection(workingPlan) ?? { status: 'validated' }
-    if (!store.setStoryboardPlan(workingPlan, documentId, designId, true)) {
-      const rejected = explainRejection(workingPlan)
-      if (rejected) return rejected
-      throw new Error('storyboard_design_save_rejected')
-    }
-    return { status: 'saved', shotIds, ...effects(workingPlan, shotIds) }
   }
-
-  const shotId = typeof data.shotId === 'string' && data.shotId.trim() ? data.shotId.trim() : ''
-  if (!shotId) throw new Error('storyboard_shot_id_required')
-  const patch = data.patch && typeof data.patch === 'object' && !Array.isArray(data.patch) ? data.patch as Record<string, unknown> : null
-  if (!patch) throw new Error('Invalid generation patch')
-  const references = data.references as Record<string, Array<{ url: string }>> | undefined
-  const step = applyOneStoryboardPatch(design.plan, shotId, patch, references)
-  if (!step.ok) return step.reply
-  if (!store.setStoryboardPlan(step.next, documentId, designId, true)) {
-    const rejected = explainRejection(step.next)
-    if (rejected) return rejected
-    throw new Error('storyboard_design_save_rejected')
-  }
-  return { status: 'saved', shotId, ...effects(step.next, [shotId]) }
+  if (failures.length) return { status: 'batch-failed', failures }
+  const result = rowChanges(documentId, designId, plan, seen, design.plan, shotIds)
+  if (result.status === 'changed') return result
+  if (data.validateOnly === true) return explainRejection(plan) ?? { status: 'validated' }
+  const graph = useGenerationCanvasStore.getState()
+  const saved = store.setStoryboardPlan(plan, documentId, designId, true)
+  if (!saved) return saveFailure(plan)
+  const bindings = result.rows.flatMap(row => rowNodes(designId, row).map(nodeId => ({ shotId: row.saved.shotId, nodeId })))
+  const editEffects = generationEditEffects(data.projectId as string, bindings, graph, { before: design.plan, after: saved.plan })
+  const receipt = { ...result.receipt, ...(editEffects.length ? { editEffects } : {}) }
+  return batch ? { status: 'saved', shotIds, ...receipt } : { status: 'saved', shotId: shotIds[0]!, ...receipt }
 }
 
-/**
- * 在一份已有的 Agent 方案后面补镜头 / 参考卡（「先立角色、再补镜头」「再加两镜」）。方案不存在就拒，
- * 绝不新建。新行的 id 与镜号由分镜主体身份的唯一 owner 按**这份方案此刻的样子**发——主进程不知道
- * 用户在编辑器里又加删过什么，所以发号只能在方案正本这一侧做；发出的 id 原样回给主进程，模型据此改它们。
- */
-export function extendAgentStoryboardDesign(data: Record<string, unknown>): (ReturnType<typeof storyboardSnapshot> & { status: 'saved'; added: AppendedStoryboardSubject[] } & SavedRows) | StoryboardRejectedReply {
-  const { documentId, designId } = targetDocument(data.projectId, data.documentId, data.designId)
-  assertProject(data.projectId as string)
+// 补镜只由实时方案发号。回传新增行的写入依据和整份方案的预览快照。
+export function extendAgentStoryboardDesign(data: Record<string, unknown>): (ReturnType<typeof storyboardSnapshot> & { status: 'saved'; added: AppendedStoryboardSubject[] } & SavedRows) | StoryboardRejectedReply | ChangedReply {
+  const { documentId, designId, seen } = targetDocument(data)
   if (!Array.isArray(data.subjects) || data.subjects.length === 0) throw new Error('storyboard_subjects_required')
   const subjects: Array<PlanAnchor | PlanShot> = []
   for (const [position, value] of data.subjects.entries()) {
@@ -246,11 +259,9 @@ export function extendAgentStoryboardDesign(data: Record<string, unknown>): (Ret
   const design = findDocumentDesign(documentId, designId)
   if (!design) throw new Error('storyboard_design_missing')
   const { plan, added } = appendStoryboardSubjects(design.plan, subjects, { assignIds: true })
+  const result = rowChanges(documentId, designId, plan, seen, design.plan, added.map(row => row.id))
+  if (result.status === 'changed') return result
   const saved = store.setStoryboardPlan(plan, documentId, designId, true)
-  if (!saved) {
-    const rejected = explainRejection(plan)
-    if (rejected) return rejected
-    throw new Error('storyboard_design_save_rejected')
-  }
-  return { status: 'saved', ...storyboardSnapshot(saved), added, savedRows: storyboardRows(saved.plan, added.map(row => row.id)).map(row => row.saved) }
+  if (!saved) return saveFailure(plan)
+  return { status: 'saved', ...storyboardSnapshot(saved), added, ...result.receipt }
 }

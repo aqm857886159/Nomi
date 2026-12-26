@@ -1,24 +1,16 @@
-// 一镜的「起草意图」落到画布节点之后怎么跟着 Agent 改稿走（D2 第③步）。
-//
-// ── 为什么有这个文件 ──
-//
-// 节点是镜头参数的唯一 owner：卡只读节点，发出也只读节点。以前候选一变新，落地就用「档案默认 ⊕ 候选」把整个节点
-// 盖掉（`rebindLandedShots`，2026-10-22 落地默认值核查）：用户在节点上改过的时长、声音、比例，Agent 一改提示词就全回去了。
-// 可直接删掉它也不行——Agent 改稿（`update_shots` 带 shotId）今天就靠这一步落到节点上，删了「把第二段改成竖版」会静默不生效。
-//
-// 所以换成：落地那一刻在节点上记下「这一次是从起草写进来的哪几样」的指纹；候选再变新时，**只把 Agent 这次真改了的那几样**
-// 写进节点（模型身份、方式、变体、参数逐键，提示词、标题、参考），Agent 没碰的键一个不动——不管用户在节点上改没改过。
-// 参考的增删走画布那一条规则（`planReferenceProjection`：画布上已有的图连真边，其余进节点那一份参考列表）。
-//
-// 指纹只存比较用的摘要（参考存地址，删一张要知道删的是哪张），不存第二份参数：发出永远读节点本身。
+// 节点是发出参数的唯一来源。上次落地的指纹用来找出本次改稿的差量，参考另记地址用于增删。
+// 排队或等模型时再次手改的字段保留当前值，其余字段继续按差量落地。
+import { stamp as fieldStamp } from '../../../electron/shared/agentCapabilities/seenWrite'
+import type { CanvasLandingEdit } from '../../../electron/shared/agentLane/draftCanvasLanding'
+import type { GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
 import { shotAuthorFields, type ShotAuthorFields } from '../../../electron/shared/generationShotEnvelope'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
-import { buildPlannedNodeMeta, MODEL_IDENTITY_META_KEYS, replacePlannedModel } from '../generationCanvas/agent/plannedNodeMeta'
+import { buildPlannedNodeMeta, MODEL_IDENTITY_META_KEYS, nodeModelSelection, replacePlannedModel } from '../generationCanvas/agent/plannedNodeMeta'
 import { archetypeForNode } from '../generationCanvas/agent/referenceEdgeCapability'
 import type { AgentModelEntry } from '../generationCanvas/agent/availableModels'
 import { CANDIDATE_META_KEYS, plannedInputFromCandidate, type LandedShotCandidate } from '../generationCanvas/agent/candidateNodeMeta'
 import { generationCanvasTools } from '../generationCanvas/agent/generationCanvasTools'
-import { planReferenceProjection, type CandidateReferenceInput } from '../generationCanvas/model/referenceInputSlots'
+import { nodeReferenceUrls, planReferenceProjection, type CandidateReferenceInput } from '../generationCanvas/model/referenceInputSlots'
 import { readReferenceList, removeFromReferenceList, withReferenceList } from '../generationCanvas/nodes/controls/referenceList'
 import { resultUrl } from '../generationCanvas/runner/referenceUrl'
 import { ASPECT_EXPLICIT_META_KEY } from '../generationCanvas/nodes/aspectExplicit'
@@ -28,16 +20,15 @@ import { resolveMentionReference } from '../generationCanvas/model/canvasReferen
 import { isVisualAnchorNode } from '../generationCanvas/model/anchorBibleKeys'
 
 /** 一镜从起草写进节点的那一份意图：候选（模型身份 / 方式 / 变体 / 参数 / 参考）+ 提示词 + 标题。 */
-type LandedShotIntent = Readonly<ShotAuthorFields & { candidate?: LandedShotCandidate; prompt?: string; title?: string }>
+type LandedShotIntent = Readonly<ShotAuthorFields & {
+  candidate?: LandedShotCandidate; prompt?: string; title?: string; autoTitle?: boolean; checked?: CanvasLandingEdit | null
+}>
 
 /** 节点上记着的指纹：字段 → 摘要；参考另存地址（删一张要知道是哪张）。 */
 type IntentStamp = Readonly<{
   fields: Readonly<Record<string, string>>
   references: readonly string[]
-  /**
-   * 上一次**连上**的锚（锚的 shotId，已排序）。落地比对它与这一次的锚 id：新增的连、去掉的断、没变的不碰；
-   * 创作者手动删掉的边不会因为「锚还在」被补回来。缺这一项 = 这一版之前落的节点（读时归一：不连不断，见 `anchorEdgeDiff`）。
-   */
+  /** 旧节点缺这一项时不连不断。已有记录只投影差量，不补回人手删除的边。 */
   anchors?: readonly string[]
 }>
 
@@ -65,10 +56,7 @@ function intentStampOf(intent: LandedShotIntent): IntentStamp {
   return { fields, references: (candidate?.references ?? []).map(referenceKey) }
 }
 
-/**
- * 写进节点 meta 的那一格（字符串：meta 会随请求过 IPC，不放嵌套对象）。
- * `anchors`：视频镜首次落地写 `[]`（新节点，什么都还没连）；改稿重写指纹时由 `applyAgentRevision` 沿用旧值。
- */
+/** IPC meta 只放字符串。视频镜首落用空锚列表，改稿沿用旧值。 */
 export function intentStampMeta(intent: LandedShotIntent, anchors?: readonly string[]): Record<string, string> {
   return { [CANDIDATE_META_KEYS.candidateIntent]: JSON.stringify({ ...intentStampOf(intent), ...(anchors ? { anchors } : {}) }) }
 }
@@ -78,48 +66,33 @@ function readIntentStamp(meta: Record<string, unknown> | undefined): IntentStamp
   const raw = meta?.[CANDIDATE_META_KEYS.candidateIntent]
   if (typeof raw !== 'string' || !raw) return null
   try {
-    const parsed = JSON.parse(raw) as { fields?: unknown; references?: unknown }
+    const parsed = JSON.parse(raw) as { fields?: unknown; references?: unknown; anchors?: unknown }
     const fields = parsed.fields && typeof parsed.fields === 'object' && !Array.isArray(parsed.fields)
       ? Object.fromEntries(Object.entries(parsed.fields as Record<string, unknown>).filter((entry): entry is [string, string] => typeof entry[1] === 'string'))
       : {}
-    const references = Array.isArray(parsed.references) ? parsed.references.filter((item): item is string => typeof item === 'string') : []
-    const rawAnchors = (parsed as { anchors?: unknown }).anchors
-    const anchors = Array.isArray(rawAnchors) ? rawAnchors.filter((item): item is string => typeof item === 'string') : undefined
-    return { fields, references, ...(anchors ? { anchors } : {}) }
-  } catch {
-    return null
-  }
+    const strings = (value: unknown) => Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : undefined
+    return { fields, references: strings(parsed.references) ?? [], anchors: strings(parsed.anchors) }
+  } catch { return null }
 }
 
-/**
- * 这一版之前落的节点没有指纹（旧数据读时归一，唯一一处）：模型身份 / 方式 / 变体按节点**此刻**的值算——同一个模型
- * 不算换了模型；参数、提示词、标题、参考没有可比的旧值，按「Agent 这一次写出来的每一样都算改了」处理。
- * 起草从没写过的参数仍不碰，所以用户改过、Agent 从没写过的键照样留着。
- */
-function legacyStampOf(meta: Record<string, unknown>): IntentStamp {
-  const fields: Record<string, string> = {}
-  const modelKey = typeof meta.modelKey === 'string' ? meta.modelKey : ''
-  const vendor = typeof meta.modelVendor === 'string' ? meta.modelVendor : typeof meta.vendor === 'string' ? meta.vendor : ''
-  if (modelKey) fields.model = fingerprint([vendor, modelKey])
-  const archetype = meta.archetype && typeof meta.archetype === 'object' ? meta.archetype as { modeId?: unknown; variantId?: unknown } : {}
-  if (typeof archetype.modeId === 'string' && archetype.modeId) fields.modeId = fingerprint(archetype.modeId)
-  if (typeof archetype.variantId === 'string' && archetype.variantId) fields.variantId = fingerprint(archetype.variantId)
-  return { fields, references: [] }
+/** The candidate owns only the references it placed. Compare its ordered local projection
+ * with the current list before allowing a replacement. An edge may supply a pinned image. */
+export function inspectLandedReferences(node: GenerationCanvasNode) {
+  const local = readReferenceList(node.meta)
+  const previous = readIntentStamp(node.meta)?.references.map(key => key.split('\u0000')[0]!)
+  const { nodes, edges } = useGenerationCanvasStore.getState()
+  const other = [...nodeReferenceUrls(node, nodes, edges)].filter(url => !local.includes(url))
+  const expected = previous?.filter(url => !other.includes(url)) ?? []
+  const referenceListStamp = fieldStamp(local)
+  if (fieldStamp(expected) === referenceListStamp && (previous || !other.length)) return { referenceListStamp }
+  return { referenceListStamp, references: { node: fieldStamp(node.id), identities: local.map(fieldStamp), other: other.map(fieldStamp) } }
 }
 
-/** Agent 这一次改了哪几样：新指纹里与旧指纹不同的字段，加上旧指纹里有、新的没有的（Agent 删掉了那个参数）。 */
-function changedIntentFields(previous: IntentStamp | null, next: IntentStamp, meta: Record<string, unknown> = {}): Set<string> {
-  if (!previous) {
-    const legacy = legacyStampOf(meta)
-    const identity = ['model', 'modeId', 'variantId'].filter((key) => key in next.fields && legacy.fields[key] !== next.fields[key])
-    const rest = Object.keys(next.fields).filter((key) => !['model', 'modeId', 'variantId'].includes(key))
-    return new Set([...identity, ...rest, ...(next.references.length ? ['references'] : [])])
-  }
-  const changed = new Set<string>()
-  for (const key of new Set([...Object.keys(previous.fields), ...Object.keys(next.fields)])) {
-    if (previous.fields[key] !== next.fields[key]) changed.add(key)
-  }
-  if (previous.references.join('\u0001') !== next.references.join('\u0001')) changed.add('references')
+/** 无指纹的旧节点按当前模型身份算差量，其余只处理本次声明的值。 */
+function changedIntentFields(previous: IntentStamp | null, next: IntentStamp, live: Record<string, string>) {
+  const keys = new Set([...Object.keys(previous?.fields ?? {}), ...Object.keys(next.fields)])
+  const changed = new Set([...keys].filter(key => (previous?.fields ?? live)[key] !== next.fields[key]))
+  if ((previous?.references ?? []).join('\u0001') !== next.references.join('\u0001')) changed.add('references')
   return changed
 }
 
@@ -164,30 +137,48 @@ function removeLandedReferences(nodeId: string, removed: readonly string[], inTx
   })
 }
 
-/**
- * 候选变新了：把 Agent 这一次真改了的那几样写进已经落在画布上的节点（见文件头）。
- * 模型换了 → 按新模型整份铺（新模型的档案默认 ⊕ Agent 写的参数，与首次落地同一个构造器）；
- * 方式 / 变体换了 → 档案身份换成新的，当前值在新方式里不合法的参数取新方式的默认；
- * 参数改了 → 只写那几个键（非法值由构造器丢回默认）；Agent 删掉的参数回到默认。
- */
+/** 换模型整组铺新默认。换方式只补缺值。其余参数、文本、标题和参考按差量更新。 */
 export function applyAgentRevision(
-  nodeId: string,
+  basis: GenerationCanvasNode,
+  node: GenerationCanvasNode,
   intent: LandedShotIntent,
   entryByKey: ReadonlyMap<string, AgentModelEntry>,
   stamp: Record<string, unknown>,
   inTxn: InTxn,
-): void {
-  const node = useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === nodeId)
-  if (!node) return
-  const currentMeta = (node.meta as Record<string, unknown> | undefined) ?? {}
+): string[] {
+  const nodeId = node.id
+  const currentMeta = node.meta ?? {}
   const next = intentStampOf(intent)
   const previous = readIntentStamp(currentMeta)
-  const changed = changedIntentFields(previous, next, currentMeta)
-  const input = plannedInputFromCandidate(intent.candidate)
+  const { checked } = intent
+  const kept = new Set<string>()
+  const revisionKey = CANDIDATE_META_KEYS.candidateRevision
+  const revised = (checked?.prior ?? basis.meta?.[revisionKey]) !== currentMeta[revisionKey]
+  const { model, modelStamp, automaticMode } = nodeModelSelection(currentMeta)
+  const live: Record<string, string> = {
+    model: fingerprint([model.providerId, model.modelId]), modeId: fingerprint(model.modeId), variantId: fingerprint(model.variantId),
+  }
+  const changed = changedIntentFields(previous, next, live)
+  const identity = Object.keys(live)
+  const ownChoice = previous?.fields.model && identity.every(key => !previous.fields[key] || previous.fields[key] === live[key])
+  const switching = identity.some(key => changed.has(key))
+  const selection = checked?.fields.model
+  // A picker writes the whole selection and resets its controls. Never mix another profile's defaults into it.
+  const differentModel = next.fields.model && live.model !== next.fields.model
+  const preservedMode = !switching && ((!automaticMode && live.modeId !== next.fields.modeId)
+    || (model.variantId && live.variantId !== next.fields.variantId))
+  const keepModel = (!changed.has('model') && differentModel) || (switching && !(revised && ownChoice) && (
+    (basis !== node && modelStamp !== nodeModelSelection(basis.meta).modelStamp)
+    || (checked !== undefined && (selection === undefined ? !ownChoice : selection !== modelStamp))
+  ))
+  if (keepModel || preservedMode) kept.add('model')
+  if (keepModel) for (const key of [...changed, ...Object.keys(next.fields)]) {
+    if (key.startsWith('param:')) kept.add('parameters.' + key.slice(6))
+  }
+  const input = keepModel ? null : plannedInputFromCandidate(intent.candidate)
   const full = input ? buildPlannedNodeMeta(input, entryByKey) : undefined
   const meta: Record<string, unknown> = { ...currentMeta }
-  if (changed.has('model')) {
-    const replacement = full ?? {}
+  if (full && changed.has('model')) {
     const oldAspectKeys = new Set<string>([ASPECT_EXPLICIT_META_KEY])
     // 切方式会保留隐藏参数，换模型时按旧档案各方式的控件选项认比例（size 也可能是清晰度）。
     for (const mode of archetypeForNode(node)?.modes ?? []) {
@@ -197,10 +188,8 @@ export function applyAgentRevision(
         oldAspectKeys.add(ASPECT_RATIO_ALIAS_KEY)
       }
     }
-    for (const key of oldAspectKeys) {
-      if (!(key in replacement)) delete meta[key]
-    }
-    if (full) replacePlannedModel(meta, full)
+    for (const key of oldAspectKeys) if (!(key in full)) delete meta[key]
+    replacePlannedModel(meta, full)
   } else if (full) {
     const derivedKey = input?.derivedVideoAspectKey
     const preserveExplicitAspect = derivedKey && currentMeta[ASPECT_EXPLICIT_META_KEY] === true
@@ -212,9 +201,7 @@ export function applyAgentRevision(
     for (const [key, value] of Object.entries(full)) {
       if (MODEL_IDENTITY_META_KEYS.includes(key) || key === ASPECT_EXPLICIT_META_KEY) continue
       if (preserveExplicitAspect && key === derivedKey) continue
-      // 新方式里这个键还没有值 → 取构造器给的（默认或 Agent 写的）。
-      if (modeChanged && !(key in currentMeta)) meta[key] = value
-      if (changed.has(`param:${key}`)) meta[key] = value
+      if ((modeChanged && !(key in currentMeta)) || changed.has(`param:${key}`)) meta[key] = value
     }
     // Agent 删掉的参数，这个方式没有默认值 → 键也删掉（没写 = 档案默认；没有默认 = 不填）。
     for (const field of changed) {
@@ -226,17 +213,72 @@ export function applyAgentRevision(
     if (full[ASPECT_EXPLICIT_META_KEY] === true && [...changed].some((field) => field.startsWith('param:'))) meta[ASPECT_EXPLICIT_META_KEY] = true
   }
   const title = intent.title?.trim()
-  inTxn(() => useGenerationCanvasStore.getState().updateNode(nodeId, {
+  if (intent.autoTitle && changed.has('title') && previous?.fields.title !== fingerprint(node.title)) {
+    changed.delete('title')
+    if (node.title !== title) kept.add('title')
+  }
+  const text = {
     ...(changed.has('prompt') && typeof intent.prompt === 'string' ? { prompt: intent.prompt } : {}),
     ...(changed.has('title') && title ? { title } : {}),
-    meta: { ...meta, ...shotAuthorFields(intent), ...stamp, ...intentStampMeta(intent, previous?.anchors) },
+  }
+  Object.assign(meta, shotAuthorFields(intent))
+  // 等模型或新节点时，创作者也能改稿。只保留这段时间实际改过的字段，仍消费本次候选版本。
+  if (basis !== node || checked !== undefined) {
+    const preserve = (start: Record<string, unknown>, live: Record<string, unknown>, update: Record<string, unknown>, parameter: boolean) => {
+      const desired = parameter ? update : { ...live, ...update }
+      const declared = parameter ? intent.candidate?.parameters ?? {} : live
+      const fields = new Set([...Object.keys(live), ...Object.keys(desired), ...Object.keys(declared)])
+      for (const field of fields) {
+        if (parameter && MODEL_IDENTITY_META_KEYS.includes(field)) continue
+        if (!(field in declared) && Object.is(live[field], desired[field])) continue
+        const current = fieldStamp(live[field])
+        const key = parameter ? 'parameters.' + field : field
+        const intentKey = parameter ? 'param:' + field : field
+        if (current === fieldStamp(desired[field])) {
+          // 已保留的手改也不能在下一次改别处时，把候选值报成实值。
+          if (next.fields[intentKey] && !changed.has(intentKey)
+            && current !== fieldStamp(parameter ? full?.[field] : field === 'title' ? title : intent.prompt)) kept.add(key)
+          continue
+        }
+        const prior = previous?.fields[intentKey]
+        const own = prior === fingerprint(live[field])
+        if (revised && own) continue
+        const observed = checked?.fields[key]
+        const queued = checked !== undefined && changed.has(intentKey)
+          && (observed === undefined ? !own && (prior !== undefined || current !== null) : observed !== current)
+        if (!queued && fieldStamp(start[field]) === current) continue
+        if (field in live) update[field] = live[field]
+        else delete update[field]
+        kept.add(key)
+      }
+    }
+    const body = (source: GenerationCanvasNode) => ({ prompt: source.prompt, title: source.title })
+    preserve(body(basis), body(node), text, false)
+    if (!keepModel) preserve(basis.meta ?? {}, currentMeta, meta, true)
+    if (changed.has('references')) {
+      const from = (!revised && checked?.fields.references) || fieldStamp(readReferenceList(basis.meta))
+      if (from !== fieldStamp(readReferenceList(currentMeta))) kept.add('references')
+    }
+  }
+  inTxn(() => useGenerationCanvasStore.getState().updateNode(nodeId, {
+    ...text, meta: { ...meta, ...stamp, ...intentStampMeta(intent, previous?.anchors) },
   }))
-  if (!changed.has('references')) return
-  const before = new Set(previous?.references ?? [])
-  const after = new Set(next.references)
-  removeLandedReferences(nodeId, [...before].filter((key) => !after.has(key)), inTxn)
-  const added = (intent.candidate?.references ?? []).filter((reference) => !before.has(referenceKey(reference)))
-  placeLandedReferences(nodeId, added, inTxn)
+  const refs = intent.candidate?.references ?? []
+  if (changed.has('references') && !kept.has('references')) {
+    const before = new Set(previous?.references ?? [])
+    const after = new Set(next.references)
+    removeLandedReferences(nodeId, [...before].filter(key => !after.has(key)), inTxn)
+    placeLandedReferences(nodeId, refs.filter(ref => !before.has(referenceKey(ref))), inTxn)
+  }
+  // Re-evaluate follow-up revisions too. A real edge can supply a candidate without a local upload.
+  const { nodes, edges } = useGenerationCanvasStore.getState()
+  const actual = nodes.find(item => item.id === nodeId)
+  if (actual && !kept.has('references')) {
+    const present = refs.length ? nodeReferenceUrls(actual, nodes, edges) : undefined
+    if ((present && refs.some(ref => !present.has(ref.url)))
+      || readReferenceList(actual.meta).some(url => !refs.some(ref => ref.url === url))) kept.add('references')
+  }
+  return [...kept]
 }
 
 /**

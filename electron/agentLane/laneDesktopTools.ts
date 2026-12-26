@@ -4,15 +4,18 @@ import type { CanvasWriteApprovalAuthority } from '../shared/agentCapabilities/t
 import { randomUUID } from 'node:crypto'
 import type { ProjectSurfaceSession } from '../capabilityCore/canvasReadSurfaceRegistry'
 import type { ProjectBinding } from '../shared/projectBinding'
-import { CANVAS_READ_CAPABILITY } from '../shared/agentCapabilities/canvasRead'
+import type { OwnWrites } from '../shared/agentCapabilities/seenWrite'
+import { checkCanvasBody } from '../shared/agentCapabilities/canvasWriteEvidence'
+import { canvasBody, selectedBodiesForAgent } from '../shared/agentCapabilities/canvasReadCompact'
+import { CANVAS_READ_CAPABILITY, canvasReadResultSchema, MAX_CANVAS_TEXT_NODE_CHARACTERS } from '../shared/agentCapabilities/canvasRead'
 import type { LaneComposerContext } from '../shared/agentLane/laneDesktopContracts'
 import type { ProjectAgentApprovalPolicy } from '../shared/agentCapabilities/capabilityApprovalPolicy'
 import type { RuntimeToolCall, RuntimeToolDecision } from '../shared/agentCapabilities/transportContracts'
 import type { CanvasWriteResult } from '../shared/agentCapabilities/canvasWrite'
 import { DIRECTOR_WRITE_CAPABILITY, type DirectorWriteResult } from '../shared/agentCapabilities/directorWrite'
 import type { DocumentWriteResult } from '../shared/agentCapabilities/documentWrite'
-import { LaneDomainFailure, type OpenLaneOptions } from './laneRuntimePort'
-import { laneFailureFromDecision } from '../shared/agentLane/laneFailureFromDecision'
+import { LaneDomainFailure, type LaneToolExecutionContext, type OpenLaneOptions } from './laneRuntimePort'
+import { laneDecisionFacts, laneFailureFromDecision } from '../shared/agentLane/laneFailureFromDecision'
 import { createDocumentLaneTools } from './laneDocumentTools'
 import { createCanvasLaneTools } from './laneCanvasTools'
 import { createTimelineLaneTools } from './laneTimelineTools'
@@ -42,32 +45,14 @@ import type { ProjectAgentProposalReceiptService } from '../capabilityCore/proje
 import type { ResidentGenerationAdapterFactory } from '../capabilityCore/residentGenerationAdapterFactory'
 import { documentProposalReceiptFor, prepareDocumentProposalReceipt, commitDocumentProposalReceipt, abandonDocumentProposalReceipt } from '../capabilityCore/projectAgentDocumentReceipt'
 
-/**
- * 判决 → 结果，失败就抛成模型看得懂的那种失败。
- *
- * 2026-09-18：这里原本写的是 `message: advice?.message ?? decision?.message ?? '…'`，
- * **少了一道判断**——兄弟出口 `laneExtendedTools.ts` 有 `decision.message !== decision.code`，
- * 认出裸码就丢掉；这里没有。于是当它不是 surface-port 失败（拿不到 advice）、而 `decision.message`
- * 恰好是裸码时（传输适配器里有 9 处写着 `message: code`），**裸码原样抵达模型**。
- * 文档 / 画布 / 时间轴三条 lane 走的正是这个出口。
- *
- * 同一件事修在一个调用点、兄弟调用点没跟上，而且两边都不报错——这是 09-18 当天撞见的第三次同一形状。
- * 所以两个出口现在都收敛到 `laneFailureFromDecision`，判断只有一份。
- */
+/** 与扩展工具共用失败字段与模型文案，防止任一出口丢掉新值或把裸错误码直接交给模型。 */
 function resultOf(decision: RuntimeToolDecision | null, toolName: string): unknown {
   if (!decision?.ok) {
     const failure = parseSurfacePortFailure(decision)
     const advice = failure ? surfacePortFailureAdvice(failure) : undefined
     throw new LaneDomainFailure(laneFailureFromDecision({
       toolName,
-      code: decision?.code,
-      message: decision?.message,
-      // 准入码与字段事实两个出口一起带（2026-11-07）：只在一个出口带，就是 09-18 那个「兄弟出口没跟上」的形状。
-      admission: decision?.admission,
-      issues: decision?.issues,
-      problem: decision?.problem,
-      diagnostics: decision?.diagnostics,
-      ...(decision && typeof decision.submissionStarted === 'boolean' ? { submissionStarted: decision.submissionStarted } : {}),
+      ...laneDecisionFacts(decision),
       fallbackCode: 'capability_unsupported',
       ...(advice ? { advice } : {}),
       nextAction: 'Review the requested action and select a supported capability before trying again.',
@@ -118,6 +103,44 @@ export function createDesktopLaneTools(input: {
   const approvedCalls = new Set<string>()
   const documentReceipts = new Map<string, { proposal: ReturnType<typeof documentProposalReceiptFor>; prepared: ReturnType<typeof prepareDocumentProposalReceipt>; approvalId: string }>()
 
+  const readCanvas = (toolCallId: string, signal: AbortSignal) => canvasRead.tryExecute({
+    toolCallId, toolName: CANVAS_READ_CAPABILITY.aliases.pi, args: {},
+  }, signal)
+  async function writeCanvas<T extends CanvasWriteResult | DirectorWriteResult>(context: LaneToolExecutionContext, tool: string): Promise<T> {
+    const prepared = preparedCanvases.get(context.toolCallId)
+    const approval = approvals.get(context.toolCallId)
+    if (!prepared || !approval || !approvedCalls.delete(context.toolCallId)) throw new Error('capability_authority_invalid')
+    preparedCanvases.delete(context.toolCallId)
+    const value = prepared.invocation.input
+    const reader = memory.reader(context.toolCallId)
+    function refresh(id: string, body: string, clipped = false): never {
+      const partial = clipped || body.length > MAX_CANVAS_TEXT_NODE_CHARACTERS
+      const text = body.slice(0, MAX_CANVAS_TEXT_NODE_CHARACTERS)
+      const now = `Current text of ${id}${partial ? ' (partial)' : ''}:\n${text}`
+      reader.show({ now, fields: [canvasBody(id, body, partial)] })
+      throw new LaneDomainFailure({ code: 'capability_target_stale', now,
+        message: 'The current node text was not in your last complete view. Nothing changed.',
+        nextAction: partial ? 'Do not replace an incomplete body. Append to the current text if appropriate.' : 'Revise your edit using the current text.' })
+    }
+    let written: OwnWrites | undefined
+    if (value.operation === 'set_node_text') {
+      if (!prepared.body) throw new Error('capability_target_stale')
+      const verdict = checkCanvasBody(value, prepared.body, reader)
+      if (verdict.action === 'refresh') refresh(prepared.body.id, prepared.body.text)
+      written = verdict.permit
+    }
+    const decision = await canvasWrite.execute(prepared, approval, context.signal)
+    if (!decision.ok && decision.code === 'capability_target_stale' && prepared.body) {
+      const read = await readCanvas(context.toolCallId, context.signal)
+      const current = read?.ok && canvasReadResultSchema.parse(read.result).nodes.find(node => node.id === prepared.body!.id)
+      if (current && current.kind === 'text') refresh(current.id, current.text ?? '', current.textTruncated)
+    }
+    if (decision.ok && !committedProjectAgentReceiptMatchesApproval(input.binding, input.receipts.read(), approval)) {
+      throw new Error('capability_receipt_unresolved')
+    }
+    if (decision.ok && written) memory.written(written)
+    return resultOf(decision, tool) as T
+  }
   const tools = [
     ...createDocumentLaneTools({
       read: async (scope, context) => resultOf(await documentRead.tryExecute({
@@ -140,32 +163,9 @@ export function createDesktopLaneTools(input: {
       },
     }),
     ...createCanvasLaneTools({
-      read: async (context) => resultOf(await canvasRead.tryExecute({
-        toolCallId: context.toolCallId, toolName: CANVAS_READ_CAPABILITY.aliases.pi, args: {},
-      }, context.signal), 'look_at_canvas'),
-      write: async (_value, context) => {
-        const prepared = preparedCanvases.get(context.toolCallId)
-        const approval = approvals.get(context.toolCallId)
-        if (!prepared || !approval || !approvedCalls.delete(context.toolCallId)) throw new Error('capability_authority_invalid')
-        preparedCanvases.delete(context.toolCallId)
-        const decision = await canvasWrite.execute(prepared, approval, context.signal)
-        if (decision.ok && !committedProjectAgentReceiptMatchesApproval(input.binding, input.receipts.read(), approval)) {
-          throw new Error('capability_receipt_unresolved')
-        }
-        return resultOf(decision, 'canvas write') as CanvasWriteResult
-      },
-      // 3D-BOX：同一条审批 → 收据 → 渲染端写口，只是契约换成 `director.write`。
-      writeDirector: async (_value, context) => {
-        const prepared = preparedCanvases.get(context.toolCallId)
-        const approval = approvals.get(context.toolCallId)
-        if (!prepared || !approval || !approvedCalls.delete(context.toolCallId)) throw new Error('capability_authority_invalid')
-        preparedCanvases.delete(context.toolCallId)
-        const decision = await canvasWrite.execute(prepared, approval, context.signal)
-        if (decision.ok && !committedProjectAgentReceiptMatchesApproval(input.binding, input.receipts.read(), approval)) {
-          throw new Error('capability_receipt_unresolved')
-        }
-        return resultOf(decision, 'stage_shot') as DirectorWriteResult
-      },
+      read: async (context) => resultOf(await readCanvas(context.toolCallId, context.signal), 'look_at_canvas'),
+      write: (_value, context) => writeCanvas<CanvasWriteResult>(context, 'canvas write'),
+      writeDirector: (_value, context) => writeCanvas<DirectorWriteResult>(context, 'stage_shot'),
     }),
     ...createTimelineLaneTools({ imageInput: input.imageInput, read: async ({ operation, ...args }, context) => resultOf(await timelineRead.tryExecute({
       // The alias transport owns operation binding; its strict args exclude that semantic field.
@@ -197,14 +197,10 @@ export function createDesktopLaneTools(input: {
         }, signal)
         if (!prepared) throw new Error('capability_unsupported')
         preparedDocuments.set(call.toolCallId, prepared)
-      } else if (tool.contractId === DIRECTOR_WRITE_CAPABILITY.id) {
-        // `stage_shot`（3D-BOX）→ `director.write` 语义输入；传输层按契约 id 认路，证据与审批同画布写。
-        const prepared = await canvasWrite.prepare({ ...call, toolName: DIRECTOR_WRITE_CAPABILITY.id, args: toSemanticInput(tool, verbArgs as Record<string, unknown>) }, signal)
-        if (!prepared) throw new Error('capability_unsupported')
-        preparedCanvases.set(call.toolCallId, prepared)
-      } else if (tool.contractId === 'canvas.write') {
-        // 三个画布写动词 → 契约 operation（声明上的 `semanticInputOf`）；传输层按 `nomi_canvas_edit` + operation 认路。
-        const prepared = await canvasWrite.prepare({ ...call, toolName: 'nomi_canvas_edit', args: toSemanticInput(tool, verbArgs as Record<string, unknown>) }, signal)
+      } else if (tool.contractId === DIRECTOR_WRITE_CAPABILITY.id || tool.contractId === 'canvas.write') {
+        const toolName = tool.contractId === 'canvas.write' ? 'nomi_canvas_edit' : DIRECTOR_WRITE_CAPABILITY.id
+        const args = toSemanticInput(tool, verbArgs as Record<string, unknown>)
+        const prepared = await canvasWrite.prepare({ ...call, toolName, args }, signal)
         if (!prepared) throw new Error('capability_unsupported')
         preparedCanvases.set(call.toolCallId, prepared)
       }
@@ -236,7 +232,7 @@ export function createDesktopLaneTools(input: {
   }
   let installedFactory: ResidentGenerationAdapterFactory['factory'] | undefined
   let generation: PiGenerationTransportAdapter | undefined
-  const memory = createLaneEditMemory()
+  const memory = createLaneEditMemory(input.binding)
   const extended = createLaneExtendedDesktopPorts({ binding: input.binding, memory,
     timelineRead, timelineWrite, canvasWrite, phase4, transcriptRead, librarySearch, skillWrite, receipts: input.receipts, spendCard: input.spendCard,
     generation: () => {
@@ -258,6 +254,19 @@ export function createDesktopLaneTools(input: {
   return {
     tools: [...tools, ...extended.tools].map(memory.watch),
     toolLifecycle: {
+      async modelInput(id, messages) {
+        memory.modelInput(id, messages)
+        if (messages.at(-1)?.role !== 'user') return
+        const { target, contextSnapshot } = input.context()
+        const ids = new Set(target?.kind === 'canvas' ? target.nodeIds : [])
+        for (const handle of contextSnapshot?.handles ?? []) if (handle.kind === 'canvasNode') ids.add(handle.targetId)
+        if (!ids.size) return
+        const read = await readCanvas(randomUUID(), new AbortController().signal)
+        if (!read?.ok) return
+        const selected = selectedBodiesForAgent(canvasReadResultSchema.parse(read.result), ids)
+        if (selected.text) memory.delivered(selected, id)
+        return selected.text
+      },
       prepare: async (call, signal) => { await toolLifecycle.prepare(call, signal); await extended.toolLifecycle.prepare(call, signal) },
       approved: async (call, record, host) => { await toolLifecycle.approved(call, record, host); await extended.toolLifecycle.approved(call, record, host) },
       settled: (call) => { toolLifecycle.settled(call); extended.toolLifecycle.settled(call) },

@@ -1,0 +1,333 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-25-landing-interleaved-edits",
+  "problem_type": "overlapping-canvas-projection-overwrites-creator-edit",
+  "symptom": "A creator edits an existing shot while the next projection is queued or resolving models. A delayed edit can overwrite the newer text or tell the assistant that the proposed title and duration landed despite the node retaining its own values.",
+  "direct_cause": "The renderer admitted a revision before asynchronous work, after time in the host queue, and assumed each bound node reflected the whole proposed candidate. The tool receipt repeated that assumption.",
+  "class_root": "A candidate revision orders operations. It cannot establish that the live fields of the receiving node have remained unchanged during projection.",
+  "context": {
+    "kind": "runtime-stale",
+    "evidence": "R01, R04 and R05 exercise renderer timing. Q01 delays a real landing reply, Q02 compares the actual canvas values to a model receipt, and Q10–Q13 cover cleared fields, single-shot plans, unchanged declarations and rebound nodes."
+  },
+  "affected_population": [
+    "Creators editing a bound canvas shot while another draft revision is being projected."
+  ],
+  "scope_paths": [
+    "src/workbench/generationCanvas/model/referenceInputSlots.ts",
+    "src/workbench/generationCanvas/agent/plannedNodeMeta.ts",
+    "electron/shared/agentLane/draftCanvasLanding.ts",
+    "electron/shared/agentCapabilities/generationPlanSchemas.ts",
+    "src/workbench/creation/storyboard/agentStoryboardDesign.ts",
+    "electron/capabilityCore/generationPlanPatch.ts",
+    "electron/capabilityCore/generationOperationTypes.ts",
+    "electron/productionRun/productionGenerationOperationStore.ts",
+    "electron/capabilityCore/generationDomain.ts",
+    "electron/capabilityCore/appIntegration.ts",
+    "electron/productionRun/canvasLandingHost.ts",
+    "electron/productionRun/multiShotCanvasLanding.ts",
+    "src/workbench/capability/landedShotIntent.ts",
+    "src/workbench/capability/multiShotCanvasLanding.ts"
+  ],
+  "entry_points": [
+    "production.materialize-shots on an open canvas",
+    "A mixed batch that creates some nodes before refreshing existing ones",
+    "A replay or an overlapping revision targeting an already materialized shot",
+    "One or more shot revisions serialized behind another landing in the main process",
+    "A draft receipt after a partially applied edit or a replay of the same revision"
+  ],
+  "external_sources": [
+    {
+      "kind": "official-doc",
+      "url": "https://datatracker.ietf.org/doc/html/rfc6902#section-4.6",
+      "checked_at": "2026-12-25",
+      "purpose": "Use the current value at the specific field as a condition on a replacement."
+    },
+    {
+      "kind": "source-code",
+      "url": "https://github.com/ProseMirror/prosemirror-collab/blob/master/src/collab.ts#L12-L29",
+      "checked_at": "2026-12-25",
+      "purpose": "Rebasing text requires mapped, invertible steps. A whole replacement string does not supply them."
+    }
+  ],
+  "invariants": [
+    "A model selection is indivisible across inspection, queueing and projection. Its defaults cannot overwrite a different live selection. Duration adjustments follow the actual seconds control of the same shot.",
+    "An implicit label follows only the previous automatic label. A later revision must not report candidate references that differ from the actual input list.",
+    "A creator edit made while resolving a revision remains on the exact node and field that changed.",
+    "Uncontested fields and sibling shots still update. Retrying the same revision cannot undo the preservation.",
+    "An older projection cannot lower the stored candidate revision.",
+    "Only the exact committed shot revision may consume its checked node fields. The transient projection input never persists in the plan.",
+    "Receipts and own-write memory must exclude candidate values the renderer preserved for the creator. Generation delivery effects remain independently visible."
+  ],
+  "invariant_owner_layer": {
+    "layer": "src/workbench/capability/landedShotIntent.ts",
+    "tests": [
+      "src/workbench/capability/landedShotIntent.test.ts",
+      "src/workbench/creation/storyboard/storyboardPlanSingleOwner.loopback.test.ts",
+      "electron/productionRun/productionGenerationOperationStore.test.ts"
+    ]
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2027-01-25",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/generationOperationTypes.ts",
+      "symbol": "GenerationOperation"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/generationPlanPatch.ts",
+      "symbol": "checkDraftRows"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/multiShotCanvasLanding.ts",
+      "symbol": "readEditEffects"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentCapabilities/generationPlanSchemas.ts",
+      "symbol": "shotRevisionSchema"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentLane/draftCanvasLanding.ts",
+      "symbol": "readEditEffects"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/capability/landedShotIntent.ts",
+      "symbol": "changedIntentFields"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/capability/landedShotIntent.ts",
+      "symbol": "intentStampMeta"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/capability/landedShotIntent.ts",
+      "symbol": "nodeModelSelection"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/capability/landedShotIntent.ts",
+      "symbol": "nodeReferenceUrls"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/capability/multiShotCanvasLanding.ts",
+      "symbol": "generationEditEffects"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/capability/multiShotCanvasLanding.ts",
+      "symbol": "intentStampMeta"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/capability/multiShotCanvasLanding.ts",
+      "symbol": "materializedNodeIdsByClientId"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/capability/multiShotCanvasLanding.ts",
+      "symbol": "nodeCandidateRevision"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/creation/storyboard/agentStoryboardDesign.ts",
+      "symbol": "generationEditEffects"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/creation/storyboard/agentStoryboardDesign.ts",
+      "symbol": "nodeModelSelection"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/agent/plannedNodeMeta.ts",
+      "symbol": "parameterReferenceModelIdentity"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/model/referenceInputSlots.ts",
+      "symbol": "nodeReferenceUrls"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/appIntegration.ts",
+      "symbol": "landDraftOnCanvas"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/generationDomain.ts",
+      "symbol": "onPlanChanged"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/canvasLandingHost.ts",
+      "symbol": "landCanvasForRun"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/productionGenerationOperationStore.ts",
+      "symbol": "onPlanChanged"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/capability/landedShotIntent.ts",
+      "symbol": "placeLandedReferences"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/capability/multiShotCanvasLanding.ts",
+      "symbol": "applyAgentRevision"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/capability/multiShotCanvasLanding.ts",
+      "symbol": "materializeShots"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/capability/multiShotCanvasLanding.ts",
+      "symbol": "placeLandedReferences"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/capability/multiShotCanvasLanding.ts",
+      "symbol": "projectAnchorEdges"
+    }
+  ],
+  "door_reduction": {
+    "before": 22,
+    "after": 26,
+    "why_not": "The extra references read existing model choices and actual reference inputs. The same host queue, renderer operation and draft receipt cover the checked interval. No new persistence, tool or confirmation path is introduced."
+  },
+  "generality_proof": "Use the actual bound node and stable shot ID. Carry only the checked field fingerprints through the pending run queue and use the previous candidate intent for legacy queued inputs. Compare live fields and binding at the synchronous write. Preserve those facts by node and revision across follow-up projections.",
+  "shared_boundaries": [
+    {
+      "path": "src/workbench/capability/landedShotIntent.ts",
+      "symbol": "applyAgentRevision",
+      "responsibility": "Project only the intended, still-current parts of a revision into its bound node."
+    },
+    {
+      "path": "src/workbench/capability/multiShotCanvasLanding.ts",
+      "symbol": "materializeShots",
+      "responsibility": "Capture the active project and graph and reject outdated bindings before mutating an existing shot."
+    },
+    {
+      "path": "electron/productionRun/canvasLandingHost.ts",
+      "symbol": "createCanvasLandingHost",
+      "responsibility": "Keep checked fields transient and scoped to their run and shot. Preserve current kept receipts across replays."
+    },
+    {
+      "path": "electron/shared/agentLane/draftCanvasLanding.ts",
+      "symbol": "summarizeDraftedShotsForModel",
+      "responsibility": "Describe only confirmed live values. Ask for a read when the proposed values diverge from the current node."
+    },
+    {
+      "path": "electron/capabilityCore/generationPlanPatch.ts",
+      "symbol": "executeCanvasPlanPatchBatch",
+      "responsibility": "Supply checked field fingerprints for the addressed node while confirming the latest operation."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/workbench/capability/multiShotCanvasLanding.ts",
+      "entry_point": "materializeShots",
+      "disposition": "enforced",
+      "evidence": "R01 through R06 cover a delayed model list, sibling nodes, immediate editing, parameters, replays and revision order."
+    },
+    {
+      "path": "src/workbench/capability/landedShotIntent.ts",
+      "entry_point": "applyAgentRevision",
+      "disposition": "enforced",
+      "evidence": "The sole renderer owner preserves intervening edits and independently applies other fields."
+    },
+    {
+      "path": "electron/productionRun/canvasLandingHost.ts",
+      "entry_point": "landDraftOnCanvas",
+      "disposition": "enforced",
+      "evidence": "Q01 and Q03–Q05 serialize interleaved IPC, accept an observed manual edit and reject a mismatched revision."
+    },
+    {
+      "path": "electron/shared/agentLane/draftCanvasLanding.ts",
+      "entry_point": "summarizeDraftedShotsForModel",
+      "disposition": "enforced",
+      "evidence": "Q02, Q07 and Q11 separate live facts from rejected candidate fields across sibling shots and a replay."
+    },
+    {
+      "path": "electron/productionRun/productionGenerationOperationStore.ts",
+      "entry_point": "createProductionGenerationOperationStore",
+      "disposition": "enforced",
+      "evidence": "Q08–Q09 verify field fingerprints, the committed revision and absence of the checked material in the stored plan."
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "All incoming revisions and all projects that wait for model data or earlier placements can interleave with canvas edits.",
+    "same_class_scan": [
+      "node scripts/door-map.mjs --write=materializeShots,applyAgentRevision,projectAnchorEdges,placeLandedReferences --read=intentStampMeta,changedIntentFields,nodeCandidateRevision,generationEditEffects,materializedNodeIdsByClientId",
+      "git grep -n -E 'applyAgentRevision|materializeShots|intentStampMeta' -- src/workbench/capability electron/productionRun",
+      "git grep -n -E 'landDraftOnCanvas|draftLandingOutcome|onPlanChanged|readEditEffects|checkDraftRows' -- electron src/workbench"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "src/workbench/capability/landedShotIntent.ts",
+    "invariant": "A delayed revision can update only the bound fields that still match what was checked or a verified intervening self-write. A kept field cannot be claimed in the draft summary.",
+    "failure_mode": "The changed field retains the current creator value. Other compatible edits still land and the revision is consumed exactly once.",
+    "exception_policy": "none",
+    "strategy": "Use the active run queue for revision-specific field stamps. Recheck binding, revision and live edits once at synchronous projection. Reuse the existing edit receipt to tell the model to reread a partially applied shot.",
+    "artifacts": [
+      "src/workbench/generationCanvas/model/referenceInputSlots.ts",
+      "src/workbench/generationCanvas/agent/plannedNodeMeta.ts",
+      "electron/shared/agentLane/draftCanvasLanding.ts",
+      "electron/shared/agentCapabilities/generationPlanSchemas.ts",
+      "src/workbench/creation/storyboard/agentStoryboardDesign.ts",
+      "electron/capabilityCore/generationPlanPatch.ts",
+      "electron/capabilityCore/generationOperationTypes.ts",
+      "electron/productionRun/productionGenerationOperationStore.ts",
+      "electron/capabilityCore/generationDomain.ts",
+      "electron/capabilityCore/appIntegration.ts",
+      "electron/productionRun/canvasLandingHost.ts",
+      "electron/productionRun/multiShotCanvasLanding.ts",
+      "src/workbench/capability/landedShotIntent.ts",
+      "src/workbench/capability/multiShotCanvasLanding.ts"
+    ]
+  },
+  "regression_tests": [
+    "src/workbench/capability/landedShotIntent.test.ts",
+    "src/workbench/creation/storyboard/storyboardPlanSingleOwner.loopback.test.ts",
+    "electron/productionRun/productionGenerationOperationStore.test.ts"
+  ],
+  "class_regression_tests": [
+    "src/workbench/capability/landedShotIntent.test.ts",
+    "src/workbench/creation/storyboard/storyboardPlanSingleOwner.loopback.test.ts",
+    "electron/productionRun/productionGenerationOperationStore.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "src/workbench/capability/landedShotIntent.ts",
+      "src/workbench/capability/multiShotCanvasLanding.ts"
+    ],
+    "rationale": "Remove the unguarded refresh and once-only eligibility decision. Existing stamps remain readable without a second ledger."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "Only the product owner knows the matching shot, candidate ordering and projection boundary. No third-party package controls this decision.",
+    "exit_criteria": []
+  },
+  "migration": "Existing materialization ids and intent stamps are unchanged. No project rewrite, new tool or approval step is required.",
+  "residual_risks": [
+    "Queued model switches, picker defaults, adjusted seconds, automatic labels and follow-up reference reports still need integrated desktop verification.",
+    "Unmarked legacy renderer calls without an upstream observation can only establish the interval since their own entry. Queued calls with missing evidence conservatively preserve existing edits against prior intent.",
+    "References and graph edges retain their existing add and remove semantics. The projection does not attempt a textual three-way merge."
+  ]
+}
