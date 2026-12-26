@@ -1355,10 +1355,6 @@
       ]
     },
     {
-      "path": "electron/catalog/imageEditProbe.ts",
-      "reason": "多供应商模型目录、中转地址、单价换算与各家供应商适配：Nomi 的供应商面，没有第三方等价物"
-    },
-    {
       "path": "electron/catalog/imageRouteFallback.ts",
       "reason": "多供应商模型目录、中转地址、单价换算与各家供应商适配：Nomi 的供应商面，没有第三方等价物"
     },
@@ -1448,10 +1444,6 @@
     },
     {
       "path": "electron/catalog/multipartOperation.ts",
-      "reason": "多供应商模型目录、中转地址、单价换算与各家供应商适配：Nomi 的供应商面，没有第三方等价物"
-    },
-    {
-      "path": "electron/catalog/nativeEndpointProbe.ts",
       "reason": "多供应商模型目录、中转地址、单价换算与各家供应商适配：Nomi 的供应商面，没有第三方等价物"
     },
     {
@@ -2235,10 +2227,6 @@
       "reason": "供应商调用的领域追踪"
     },
     {
-      "path": "electron/events/agentChatTrace*",
-      "reason": "Agent 回合的领域追踪"
-    },
-    {
       "path": "electron/settings/agentApprovalPolicy*",
       "reason": "Agent 审批档位设置"
     },
@@ -2488,10 +2476,6 @@
     },
     {
       "path": "src/workbench/ai/resident/residentPromptSelection.ts",
-      "reason": "常驻 Agent 的领域显示：提案、镜头参考、时间轴选择、工具文案、镜头校验反馈"
-    },
-    {
-      "path": "src/workbench/ai/resident/residentProposalDisplay.ts",
       "reason": "常驻 Agent 的领域显示：提案、镜头参考、时间轴选择、工具文案、镜头校验反馈"
     },
     {
@@ -4886,10 +4870,6 @@
       "reason": "创作：文稿与分镜的编辑与编译"
     },
     {
-      "path": "src/workbench/creation/scriptDraftSnapshot.ts",
-      "reason": "创作：文稿与分镜的编辑与编译"
-    },
-    {
       "path": "src/workbench/creation/selectionActions.ts",
       "reason": "创作：文稿与分镜的编辑与编译"
     },
@@ -5798,10 +5778,6 @@
       "reason": "产品引导页面：首次使用的旅程与示例"
     },
     {
-      "path": "src/ui/onboarding/comfyCandidateUiFlow.ts",
-      "reason": "产品引导页面：首次使用的旅程与示例"
-    },
-    {
       "path": "src/ui/onboarding/comfyui*",
       "reason": "产品引导页面：首次使用的旅程与示例"
     },
@@ -5915,10 +5891,6 @@
     },
     {
       "path": "src/ui/onboarding/workflowPage/roleTone.ts",
-      "reason": "产品引导页面：首次使用的旅程与示例"
-    },
-    {
-      "path": "src/ui/onboarding/workflowPage/runTestGeneration.ts",
       "reason": "产品引导页面：首次使用的旅程与示例"
     },
     {

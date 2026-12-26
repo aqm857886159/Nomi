@@ -136,11 +136,6 @@ export function extensionFromContentType(contentType: string): string | null {
   return BY_CONTENT_TYPE.get(type)?.ext.replace(/^\./, '') ?? null
 }
 
-/** 某 kind 的全部扩展名(不含点),如 audio → ['mp3','wav',...]。 */
-export function extensionsForKind(kind: MediaKind): string[] {
-  return MEDIA_TYPES.filter((e) => e.kind === kind).map((e) => e.ext.replace(/^\./, ''))
-}
-
 /**
  * **文件头魔数 → contentType**；认不出返回 null。
  *

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { arrangeStoryboardToTimeline, partitionUnitsByTimelinePresence, storyboardCaptionText } from './sendStoryboardToTimeline'
+import { arrangeStoryboardToTimeline } from './sendStoryboardToTimeline'
+import { partitionUnitsByTimelinePresence, storyboardCaptionText } from '../../adoption/adoptStoryboardBatch'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { workbenchStoreLifetime } from '../../workbenchStoreLifetime'

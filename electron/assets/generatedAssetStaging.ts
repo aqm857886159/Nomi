@@ -176,7 +176,7 @@ export function registerGeneratedAssetStagingQuitDrain(): () => void {
 }
 registerGeneratedAssetStagingQuitDrain();
 
-/** Vitest isolation hook. */
+/** Vitest isolation hook. @internal 只给测试用 */
 export function resetGeneratedAssetStagingForTests(): void {
   quitting = false;
   inflight.clear();

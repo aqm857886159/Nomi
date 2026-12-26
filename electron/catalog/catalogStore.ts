@@ -4,7 +4,6 @@ import { deepFreeze, findNonHeaderSafeChar, isJsonRecord, nowIso, type JsonRecor
 import { sanitizeName } from "../projects/repository";
 import * as config from "../configFileStore";
 import * as file from "./catalogFileAccess";
-export { modelCatalogReadOnlyStatus, type ModelCatalogReadOnlyStatus } from "./catalogFileAccess";
 import * as secrets from "./secrets";
 import { humanizeModelKey } from "./modelLabel";
 import { applyModelDeletion } from "./modelDeletion";
@@ -36,12 +35,6 @@ import { invalidateProviderAdapterRunsForVendors } from "../providerAdapter/stor
 import { modelFormatInProgress } from "../providerAdapter/formatProgress";
 import { invalidateVendorValidation, normalizedConnectionScope } from "./vendorValidationInvalidation";
 import { assertNoCredentialBindingRewrite, bindCredentialDestination } from "./credentialBinding"; // §6.1
-export type { CustomCallConfigPatchEntry, CustomCallConfigPublicEntry } from "./customConfigStore";
-// 各版 relay 迁移各住独立模块（R9 分层：迁移与读写盘/事务无关）。这里只做接线 + 再导出，
-// 测试与既有调用方按原路径 import 不变。
-export { migrateRelayImageEditProtocols } from "./relayImageEditMigration";
-export { migrateRelayVideoImageToVideo } from "./relayVideoI2vMigration";
-export { migrateRelayImageEditCapability, migrateRelayParamMaps } from "./relayLegacyMigrations";
 function defaultCatalog(): CatalogState {
   // v0.8: empty catalog. Fresh users add their own models via the Wizard.
   // No more phantom seed entries (chatfire/sora/gpt-4o-mini) that have no keys.
@@ -65,6 +58,7 @@ function defaultCatalog(): CatalogState {
 // 缓存本体深冻结：哪个读口的调用方误改了它，严格模式下当场抛，而不是静默污染下一次读。
 let catalogReadCache: { path: string; bytes: string; state: CatalogState } | null = null;
 const catalogReadStats = { byteReads: 0, parses: 0, clones: 0 };
+/** @internal 只给测试用 */
 export const __catalogReadStatsForTests = () => ({ ...catalogReadStats });
 
 export function readCatalog(): CatalogState {

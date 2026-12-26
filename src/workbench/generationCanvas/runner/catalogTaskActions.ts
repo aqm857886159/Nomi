@@ -70,7 +70,7 @@ import { modelText } from '../../ai/systemPrompt/modelText'
 // catalogTaskResultParse（raw/asset/failure/provenance 解析），但 catalogTaskActions
 // 对外公共导出面保持不变，外部 import 路径无需改动。
 export type { CatalogTaskActionOptions, CatalogTaskRunOptions } from './catalogTaskResolve'
-export { normalizeCatalogTaskResults, type GenerationNodeResults } from './catalogTaskResultParse'
+export { type GenerationNodeResults } from './catalogTaskResultParse'
 
 // 文本 kind(与 catalogTaskResultParse 的 TEXT_TASK_KINDS 同语义):一律走文本流式门(nomi:tasks:text:*)。
 // 画布文本不进 Run、不要授权(generationNodeLedger):走哪扇门只看 kind,不看调用方要不要逐字——

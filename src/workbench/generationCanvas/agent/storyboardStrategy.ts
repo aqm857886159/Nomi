@@ -186,7 +186,7 @@ function scopeResolveStrategy(view: ResolveStrategyView, shotIds?: readonly stri
 
 export type { ResolveBlocker } from "../../../../electron/shared/videoCapabilities/planResolver";
 
-/** 执行闸判据：本次镜头集合里是否存在「原样生成即截断/无模型」的阻断（效率合并不算）。 */
+/** 执行闸判据：本次镜头集合里是否存在「原样生成即截断/无模型」的阻断（效率合并不算）。 @internal 只给测试用 */
 export function hasResolveBlockers(value: GenerationResolvePlanValue, shotIds?: readonly string[]): boolean {
   return firstResolveBlocker(value, shotIds) !== null;
 }

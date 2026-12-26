@@ -226,7 +226,7 @@ export function logVendorCall(summary: VendorCallSummary): void {
   });
 }
 
-/** 当前正在写哪个文件（诊断包与走查用）。 */
+/** 当前正在写哪个文件（诊断包与走查用）。 @internal 只给测试用 */
 export function currentLogFile(): string {
   return ensureSink().currentFile();
 }

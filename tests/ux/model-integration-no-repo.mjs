@@ -64,7 +64,7 @@ async function run() {
     assertNoCredentialMaterial(begin.json, 'signed draft')
     runtimeInfo.packaged = Boolean(signed.runtime.packaged)
     // M1 round-2 (0b6441c6) hardened the boundary: an UNVERIFIED client is refused at TRANSPORT
-    // startup (mcpStdioProjectSessionBinding) — no tools/list, no session, nothing. Assert that
+    // startup (mcpConnectionContext) — no tools/list, no session, nothing. Assert that
     // fail-closed refusal instead of the pre-cutover "read-only public surface" behavior.
     unsigned = spawnModelIntegrationMcp({ dirs, client: 'generic', signed: false, runtime: signed.runtime })
     const refusal = await new Promise((resolve) => {

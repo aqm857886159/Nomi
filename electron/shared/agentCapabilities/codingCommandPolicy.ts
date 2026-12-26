@@ -417,7 +417,7 @@ export function classifyCommand(input: CommandPolicyInput): CommandVerdict {
   return { tier: "sandboxed", decision: "auto-allow", because: "sandbox-confined" };
 }
 
-/** 三档 → 用户面那两句话。UI 拿它挑文案（i18n key 在渲染层，这里只给稳定的语义档）。 */
+/** 三档 → 用户面那两句话。UI 拿它挑文案（i18n key 在渲染层，这里只给稳定的语义档）。 @internal 只给测试用 */
 export function approvalPromptKindOf(verdict: CommandVerdict): "none" | "session-scoped" | "every-time" {
   if (verdict.decision === "auto-allow") return "none";
   if (verdict.tier === "hard-list") return "every-time";

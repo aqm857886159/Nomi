@@ -49,7 +49,6 @@
   "src/workbench/ai/v4/agentPanelV4Mechanics.test.ts": 2,
   "src/workbench/ai/v4/useDirectorPatchNotices.test.ts": 2,
   "src/workbench/common/useDedupedModelSelect.test.ts": 6,
-  "src/workbench/creation/creationIntentRouting.test.ts": 2,
   "src/workbench/creation/storyboard/agentStoryboardDesign.test.ts": 1,
   "src/workbench/creation/storyboard/exec/shotOutbound.parity.test.ts": 1,
   "src/workbench/creation/storyboard/exec/storyboardExec.test.ts": 1,

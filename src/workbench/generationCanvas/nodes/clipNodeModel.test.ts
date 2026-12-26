@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { AssetRef } from '../../assets/assetTypes'
-import { appendClipNodeSource, clipNodeSourceFromAsset, clipNodeTimeline, emptyClipNodeMeta, removeClipNodeSource, updateClipNodeSource } from './clipNodeModel'
+import { appendClipNodeSource, clipNodeSourceFromAsset, clipNodeTimeline, emptyClipNodeMeta } from './clipNodeModel'
 
 const asset = (kind: 'image' | 'video', id: string): AssetRef => ({
   id,
@@ -12,18 +12,6 @@ const asset = (kind: 'image' | 'video', id: string): AssetRef => ({
 })
 
 describe('clip node model', () => {
-  it('builds an image/video source and preserves ordered timeline state', () => {
-    const image = clipNodeSourceFromAsset(asset('image', 'a.png'))!
-    const video = clipNodeSourceFromAsset(asset('video', 'b.mp4'))!
-    let meta = appendClipNodeSource(emptyClipNodeMeta(), image)
-    meta = appendClipNodeSource(meta, video)
-    expect(meta.sourceNodeIds).toEqual(['a.png', 'b.mp4'])
-    expect(meta.selectedClipId).toBe('b.mp4')
-    meta = updateClipNodeSource(meta, 'b.mp4', { trimStart: 1, trimEnd: 4 })
-    expect(meta.clips[1]).toMatchObject({ trimStart: 1, trimEnd: 4 })
-    expect(removeClipNodeSource(meta, 'a.png').sourceNodeIds).toEqual(['b.mp4'])
-  })
-
   it('rejects audio as a visual clip source', () => {
     expect(clipNodeSourceFromAsset(asset('image', 'image.png'))).toBeTruthy()
   })

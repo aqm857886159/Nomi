@@ -172,16 +172,6 @@ export function splitClipAt<T extends ClipLike & { startFrame: number; endFrame:
   return right
 }
 
-// 「紧贴最后连续复制」：把片段复制到轨道上最后一段之后
-export function duplicateClipAfter<T extends ClipLike & { startFrame: number; endFrame: number }>(clip: T, siblings: ClipLike[], newId: string, maxEnd: number): T | null {
-  const duration = clip.endTime - clip.startTime
-  const tail = siblings.reduce((max, item) => Math.max(max, item.endTime), 0)
-  const start = findFreeStart(siblings, tail, duration, maxEnd)
-  if (start === null) return null
-  const end = quantizeToFrame(start + duration)
-  return { ...clip, id: newId, startTime: quantizeToFrame(start), endTime: end, startFrame: secondsToFrame(start), endFrame: secondsToFrame(end) }
-}
-
 // 相邻路标的最小时间间隔（帧）——拖路标时的夹紧
 export function waypointTimeBounds(waypoints: Waypoint[], clip: TrajectoryClip, waypointId: string, time: number): { minTime: number; maxTime: number } {
   const others = waypointsOfClip(waypoints, clip).filter((waypoint) => waypoint.id !== waypointId).sort((a, b) => a.time - b.time)

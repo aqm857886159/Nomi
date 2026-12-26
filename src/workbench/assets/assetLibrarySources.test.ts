@@ -1,10 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { AssetRef } from './assetTypes'
-import {
-  filterCanvasLibraryAssets,
-  filterImageVideoAssets,
-  filterPlayableAssets,
-} from './assetLibrarySources'
+import { filterCanvasLibraryAssets, filterPlayableAssets } from './assetLibrarySources'
 import { buildNomiLocalAssetUrl, parseNomiLocalAssetUrl } from '../../media/nomiLocalAssetUrl'
 
 function projectAsset(input: {
@@ -24,15 +20,6 @@ function projectAsset(input: {
 }
 
 describe('asset library sources', () => {
-  it('全部素材只保留所有项目中的图片和视频', () => {
-    const assets = [
-      projectAsset({ id: 'image', projectId: 'a', relativePath: 'a.png' }),
-      projectAsset({ id: 'video', projectId: 'b', relativePath: 'b.mp4', kind: 'video' }),
-      projectAsset({ id: 'audio', projectId: 'b', relativePath: 'b.mp3', kind: 'audio' }),
-    ]
-    expect(filterImageVideoAssets(assets).map((asset) => asset.id)).toEqual(['image', 'video'])
-  })
-
   it('includes 3D in the canvas library but keeps it out of timeline-playable assets', () => {
     const assets = [
       projectAsset({ id: 'image', projectId: 'a', relativePath: 'a.png' }),

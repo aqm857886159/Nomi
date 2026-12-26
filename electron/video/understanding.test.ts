@@ -123,17 +123,8 @@ vi.mock("../textTaskRunner", () => ({
 import { writeAsset } from "../assets/projectAssetStore";
 import { readProject, saveProject } from "../projects/repository";
 import { deconstructVideo } from "./deconstructVideo";
-import {
-  TranscriptServiceError,
-  findTranscript,
-  frameToSeconds,
-  projectTranscriptSegments,
-  readTranscript,
-  resetTranscriptCacheForTests,
-  secondsToFrame,
-  transcribeProjectAsset,
-  transcribeVideo,
-} from "./understanding";
+import { TranscriptServiceError, findTranscript, readTranscript, resetTranscriptCacheForTests, transcribeProjectAsset, transcribeVideo } from "./understanding";
+import { frameToSeconds, projectTranscriptSegments, secondsToFrame } from "./transcriptCache";
 
 let world: World | null = null;
 let deactivateWorld: (() => void) | null = null;

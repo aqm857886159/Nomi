@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { logWarn } from "../logging/logger";
 import { MODEL_TOOL_READ_TIMEOUT_MS_VALUE } from "../shared/agentCapabilities/verbDeclaration";
 import { projectCanvasRead } from "../shared/agentCapabilities/canvasRead";
-import { createInternalDocumentReadVerifiedInvocationFactory } from "./verifiedCapabilityInvocation";
+import { createInternalDocumentReadVerifiedInvocationFactory } from "./verifiedCapabilityInvocationSessionFactories";
 import type { WorkspaceProjectIdentity } from "../workspace/workspaceProjectIdentity";
 import { createMcpConnectionContext } from "./mcpConnectionContext";
 import { createProjectSessionRuntime, createVerifiedProjectSessionBinding } from "./projectSessionRuntime";

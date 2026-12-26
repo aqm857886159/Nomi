@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { CAMERA_MOVE_LABEL, CAMERA_MOVE_LABEL_EN, CAMERA_MOVES } from './cameraMoveVocab'
+import { CAMERA_MOVES } from '../../../../../../electron/shared/director/vocab'
+import { CAMERA_MOVE_LABEL, CAMERA_MOVE_LABEL_EN } from './cameraMoveVocab'
 
 const DISPLAY_MOTION_KEYS = ['static', 'follow', 'pan', 'tilt', 'whip', 'rack_focus', ...CAMERA_MOVES]
 

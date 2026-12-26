@@ -8,7 +8,7 @@ import { clearHistory } from '../events/canvasPatchHistory'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { readGenerationCanvasSnapshot } from './generationCanvasTools'
-import { resetClientIdRegistry } from './applyCanvasToolCall'
+import { resetClientIdRegistry } from './clientIdRegistry'
 import type { StoryboardPlan } from './storyboardPlan'
 
 const receiptHarness = vi.hoisted(() => ({

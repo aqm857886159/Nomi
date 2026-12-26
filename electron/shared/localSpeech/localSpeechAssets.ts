@@ -246,7 +246,7 @@ export function localSpeechEngineForPlatform(
   return LOCAL_SPEECH_ENGINE_PLATFORMS.find((entry) => entry.platformKey === key);
 }
 
-/** 清单里所有下载源的 origin——出站白名单与 `check:outbound-policy` 共用。 */
+/** 清单里所有下载源的 origin——出站白名单与 `check:outbound-policy` 共用。 @internal 只给测试用 */
 export function localSpeechAssetOrigins(): readonly string[] {
   const urls = [
     ...LOCAL_SPEECH_ENGINE_PLATFORMS.map((entry) => entry.archive.downloadUrl),

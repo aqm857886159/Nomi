@@ -13,6 +13,6 @@
 
 - [agentContext.ts](context/agentContext.ts) 的 `buildAgentSystemPrompt` 组合语言规则与身份。`resolveRequestedSkill` 在可见目录查找技能，选中技能的正文由 [laneSkillPrompt.mts](../agentLane/laneSkillPrompt.mts) 注入。
 - [agentChatContracts.ts](agentChatContracts.ts) 经 [共享契约](../shared/contracts/agentChatContracts.ts) 提供请求与响应类型。桌面命令与工作区投影见 [laneContracts.ts](../shared/agentLane/laneContracts.ts)。
-- [contextBinding.ts](context/contextBinding.ts) 描述上下文绑定。[provenance.ts](context/provenance.ts) 与 [provenanceActionGuard.ts](context/provenanceActionGuard.ts) 定义来源标记和动作判定。审批行为以实际工具调用链为准。
+- [provenance.ts](context/provenance.ts) 定义来源标记。审批行为以实际工具调用链为准。
 
 运行 `pnpm exec vitest run electron/harness/ electron/agentLane/` 检查提示词与会话。旧档转换、冷开模块图和重启审批另见 [运行时测试](../../tests/agent-runtime/)。

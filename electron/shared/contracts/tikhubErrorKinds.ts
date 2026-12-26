@@ -15,11 +15,6 @@ export function formatTikhubErrorMessage(kind: TikhubErrorKind, message: string)
   return `[tikhub:${kind}] ${message}`;
 }
 
-/** 去掉机读前缀，只留人话（渲染层若要直接显示 message 时用）。 */
-export function stripTikhubErrorMarker(message: string): string {
-  return String(message || "").replace(MARKER_RE, "");
-}
-
 /**
  * 从桥抛出的错误里取 connector kind。三级兜底，跨 IPC 必中其一：
  *   ① 同进程（未过 IPC）：直读 `.kind` 字段；

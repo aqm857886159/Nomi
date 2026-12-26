@@ -57,19 +57,6 @@ export type LandingProjectAccessDeps = Readonly<{
   pollMs?: number;
 }>;
 
-/** (b) 没有渲染层的进程内 stdio 路：落不了画布，一律拒（带项目名）。 */
-export function refuseLandingWithoutRenderer(projectName: (projectId: string) => string | undefined): LandingProjectAccess {
-  return async (projectId) => {
-    let name: string | undefined;
-    try {
-      name = projectName(projectId);
-    } catch {
-      name = undefined;
-    }
-    throw new LandingProjectNotOpenError(projectId, name);
-  };
-}
-
 /** 项目本来就开着（用户自己开的，或之前已经认下的）：租约只看「它还开着」。 */
 export function openProjectLease(projectId: string, committedProjectId: () => string | null): LandingProjectLease {
   const isCurrent = () => committedProjectId() === projectId;

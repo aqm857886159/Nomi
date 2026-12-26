@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 import { shotTaskKind } from "./semanticGenerationCandidate";
 
 const kindOf = (params: Record<string, unknown>) => shotTaskKind({ params });
-import { transportTaskKindForModeId } from "../shared/videoCapabilities";
+import { transportTaskKindForModeId } from "../shared/videoCapabilities/registry";
 
 describe("modeId 定了，taskKind 就定了", () => {
   it("i2v / t2v / firstlast 各自决定种类（从档案扫出来，不是手抄的表）", () => {

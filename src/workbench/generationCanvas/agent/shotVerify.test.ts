@@ -9,7 +9,6 @@ import {
   deviationsFromVerdict,
   contentDeviationsToReconcile,
   formatQaUnverifiedReason,
-  normalizeShotScore,
   type ShotVerifyContext,
 } from './shotVerify'
 import i18n from '../../../i18n/index'
@@ -150,12 +149,6 @@ describe('contentDeviationsToReconcile', () => {
 })
 
 describe('normalizeShotScore + 常量', () => {
-  it('1→0 / 3→0.5 / 5→1', () => {
-    expect(normalizeShotScore(1)).toBe(0)
-    expect(normalizeShotScore(3)).toBe(0.5)
-    expect(normalizeShotScore(5)).toBe(1)
-  })
-
   it('阈值与三轴定义稳定', () => {
     expect(SHOT_VERIFY_PASS_THRESHOLD).toBe(3)
     expect(SHOT_VERIFY_DIMENSIONS.map((d) => d.key)).toEqual(['identity', 'composition', 'continuity'])

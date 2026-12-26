@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { isAnchorFrozen, isVisualAnchorNode } from '../model/anchorBibleKeys'
-import { confirmAnchorLook, undoAnchorLook, toggleAnchorLook, isAnchorLookConfirmed } from './freezeAnchor'
+import { confirmAnchorLook, undoAnchorLook } from './freezeAnchor'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 
 // F15 冻结门的**操作者**：这是全仓第一处写 meta.frozen 的生产代码。判据仍走 anchorBibleKeys 镜像。
@@ -54,14 +54,6 @@ describe('freezeAnchor — 冻结门操作者', () => {
     expect(undoAnchorLook('scene1')).toBe(true)
     expect(isAnchorFrozen(useGenerationCanvasStore.getState().nodes[0])).toBe(false)
     expect((useGenerationCanvasStore.getState().nodes[0].meta as Record<string, unknown>).frozen).toBeUndefined()
-  })
-
-  it('toggle：未冻结→冻结→未冻结', () => {
-    seed([sceneAnchor()])
-    toggleAnchorLook('scene1')
-    expect(isAnchorLookConfirmed(useGenerationCanvasStore.getState().nodes[0])).toBe(true)
-    toggleAnchorLook('scene1')
-    expect(isAnchorLookConfirmed(useGenerationCanvasStore.getState().nodes[0])).toBe(false)
   })
 
   it('幂等：对已冻结再定妆 → 仍 true、不重写时间戳语义（返回已冻结）', () => {

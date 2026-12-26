@@ -4,13 +4,10 @@ import { describe, it, expect } from 'vitest'
 import { canvasReadResultSchema, projectCanvasRead } from '../shared/agentCapabilities/canvasRead'
 import { safeRunProjection } from '../productionRun/productionRunProjections'
 import type { ProductionRun } from '../productionRun/productionRunTypes'
-import {
-  buildCanonicalMcpToolResult,
-  buildToolOutcome,
-  buildToolErrorOutcome,
-  buildProgressStartMessage,
-} from './mcpToolResults'
-import { validateToolArguments } from './mcpProtocol'
+import { buildToolOutcome, buildToolErrorOutcome, buildProgressStartMessage } from './mcpToolResults'
+import { buildCanonicalMcpToolResult } from './mcpCanonicalToolResult'
+import { validateToolArguments } from './mcpInputValidationDetails'
+
 import { MCP_TOOL_RESOLVER, READ_TARGETS } from './mcpToolCatalog'
 
 describe('buildToolOutcome (A2 结果重写：转述原材料 + 参数回显)', () => {

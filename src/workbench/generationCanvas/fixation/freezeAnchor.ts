@@ -13,11 +13,6 @@ import { hasUsableResult } from '../runner/generationScopeFacts'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 
-/** 这个节点现在是不是「已定妆」的视觉锚（供 UI 决定按钮态；非锚恒 false）。 */
-export function isAnchorLookConfirmed(node: GenerationCanvasNode | undefined | null): boolean {
-  return isVisualAnchorNode(node) && isAnchorFrozen(node)
-}
-
 /** 定妆：把这张视觉锚标记为「形象已确认」。非视觉锚 = no-op（防误调）。返回是否真的写入。 */
 export function confirmAnchorLook(nodeId: string): boolean {
   const store = useGenerationCanvasStore.getState()

@@ -424,7 +424,7 @@ export function vendorOriginatedText(structured: VendorErrorStructuredLite | nul
 /**
  * 服务商这次回了话：回了非 2xx（`httpStatus`），或 200 里带着业务错误码（`logicalCode`）。`upstreamMsg` 这个字段名不是证据——
  * 服务商没回话时（连不上 / 超时 / 本机拒发 / 跳转被拒 / 请求头守卫 / 响应超限），vendorHttp 与 runtimeVendorError 也把本机的话写进去
- * （`fetch failed`、`ECONNRESET: read ECONNRESET`、我们自己的超时句）。主进程 audioTaskRunner / relayNativeWireUpgrade 同样按
+ * （`fetch failed`、`ECONNRESET: read ECONNRESET`、我们自己的超时句）。主进程 audioTaskRunner 同样按
  * httpStatus 认（2026-10-27 用户拍板：只认有来源的原话）。
  */
 export function vendorAnswered(structured: VendorErrorStructuredLite): boolean {

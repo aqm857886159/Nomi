@@ -3,7 +3,8 @@
 // 每个会改项目文档的动作都在 DRIVE 里（类型逼着写全）：存了盘、没写日志的写法在这里现形。
 import fc from 'fast-check'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { useGenerationCanvasStore, __resetGenerationCanvasHistoryForTests } from '../store/generationCanvasStore'
+import { useGenerationCanvasStore } from '../store/generationCanvasStore'
+import { clearHistory as __resetGenerationCanvasHistoryForTests } from './canvasPatchHistory'
 import { beginCanvasEventSession, setCanvasEventProjectIdProvider, setCanvasEventSinkForTests, type CanvasShadowEvent } from './canvasEventEmitter'
 import { startWriting } from '../runner/textGenerationDocument'
 import { openEventDisk } from '../store/testSupport/canvasEventDisk'

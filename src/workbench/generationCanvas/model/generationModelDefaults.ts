@@ -106,7 +106,7 @@ export async function saveGenerationModelDefaults(
   }
 }
 
-/** 仅供单测复位模块级状态。 */
+/** 仅供单测复位模块级状态。 @internal 只给测试用 */
 export function resetGenerationModelDefaultsForTest(
   next: { defaults?: GenerationModelDefaultMap; loaded?: boolean } = {},
 ): void {

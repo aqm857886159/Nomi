@@ -39,7 +39,7 @@ export function connectionHomeStatus(connection: {
   })
 }
 
-/** 页头「N 个可使用 · M 个待设置」用：逐档计数，口径与每行同一个投影。 */
+/** 页头「N 个可使用 · M 个待设置」用：逐档计数，口径与每行同一个投影。 @internal 只给测试用 */
 export function countModelHomeStates(models: readonly StatusRow[]): Record<ModelStatusState, number> {
   const counts: Record<ModelStatusState, number> = { ready: 0, configuring: 0, needsSetup: 0, disabled: 0, notConnected: 0 }
   for (const model of models) counts[modelHomeStatus(model).state] += 1

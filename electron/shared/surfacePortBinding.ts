@@ -119,25 +119,11 @@ export type CanvasReadSurfaceRequestWire = Readonly<{
   binding: SurfacePortBindingWire;
 }>;
 
-export type CanvasReadSurfaceReplyWire = Readonly<{
-  requestId: string;
-  binding: SurfacePortBindingWire;
-  result?: unknown;
-  error?: SurfacePortFailure;
-}>;
-
 export type DocumentReadSurfaceRequestWire = Readonly<{
   requestId: string;
   binding: SurfacePortBindingWire;
   documentId: string;
   scope: "full" | "selection";
-}>;
-
-export type DocumentReadSurfaceReplyWire = Readonly<{
-  requestId: string;
-  binding: SurfacePortBindingWire;
-  result?: unknown;
-  error?: SurfacePortFailure;
 }>;
 
 export type DocumentWriteSurfaceRequestWire = Readonly<DocumentWriteMutation & {
@@ -148,26 +134,12 @@ export type DocumentWriteSurfaceRequestWire = Readonly<DocumentWriteMutation & {
   preconditions: unknown;
 }>;
 
-export type DocumentWriteSurfaceReplyWire = Readonly<{
-  requestId: string;
-  binding: SurfacePortBindingWire;
-  result?: unknown;
-  error?: SurfacePortFailure;
-}>;
-
 export type CanvasWriteCaptureSurfaceRequestWire = Readonly<{
   requestId: string;
   binding: SurfacePortBindingWire;
   operation: CanvasWriteOperation | CanvasDeleteInput["operation"] | DirectorWriteOperation;
   input?: unknown;
   nodeId?: string;
-}>;
-
-export type CanvasWriteCaptureSurfaceReplyWire = Readonly<{
-  requestId: string;
-  binding: SurfacePortBindingWire;
-  result?: unknown;
-  error?: SurfacePortFailure;
 }>;
 
 export type CanvasWriteExecuteSurfaceRequestWire = Readonly<{
@@ -181,26 +153,12 @@ export type CanvasWriteExecuteSurfaceRequestWire = Readonly<{
   actionHash: string;
 }>;
 
-export type CanvasWriteExecuteSurfaceReplyWire = Readonly<{
-  requestId: string;
-  binding: SurfacePortBindingWire;
-  result?: unknown;
-  error?: SurfacePortFailure;
-}>;
-
 export type TimelineReadSurfaceRequestWire = Readonly<{
   requestId: string;
   binding: SurfacePortBindingWire;
   input: TimelineReadInput;
   target: unknown;
   preconditions: unknown;
-}>;
-
-export type TimelineReadSurfaceReplyWire = Readonly<{
-  requestId: string;
-  binding: SurfacePortBindingWire;
-  result?: unknown;
-  error?: SurfacePortFailure;
 }>;
 
 export type TimelineWriteSurfaceRequestWire = Readonly<{
@@ -213,13 +171,6 @@ export type TimelineWriteSurfaceRequestWire = Readonly<{
   approvalId: string;
   actionHash: string;
   turnId?: string;
-}>;
-
-export type TimelineWriteSurfaceReplyWire = Readonly<{
-  requestId: string;
-  binding: SurfacePortBindingWire;
-  result?: unknown;
-  error?: SurfacePortFailure;
 }>;
 
 export type AssetReadSurfaceRequestWire = Readonly<{

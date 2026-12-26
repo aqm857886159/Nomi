@@ -38,8 +38,6 @@
     "electron/catalog/executableModel.test.ts",
     "electron/catalog/hostingSettingOnly.test.ts",
     "electron/catalog/referenceLinkDelivery.matrix.test.ts",
-    "electron/catalog/relayNativeWireReconcile.test.ts",
-    "electron/catalog/relayNativeWireUpgrade.startup.test.ts",
     "electron/catalog/rendererCatalogMutation.test.ts",
     "electron/catalog/vendorAuthSpecReadPaths.test.ts",
     "electron/comfyuiProgressSocket.route.test.ts",

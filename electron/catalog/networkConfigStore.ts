@@ -49,12 +49,12 @@ function encryptExtraHeaders(plain: Record<string, string>): Record<string, Encr
   return Object.keys(out).length > 0 ? out : undefined;
 }
 
-/** 解出整串 proxyUrl 明文（解不开 → 空串，与 apiKey 解密同容错）。 */
+/** 解出整串 proxyUrl 明文（解不开 → 空串，与 apiKey 解密同容错）。 @internal 只给测试用 */
 export function decryptProxyUrl(record: EncryptedNetworkConfig | undefined): string {
   return decryptCustomSecretValue(record?.proxyUrl);
 }
 
-/** 解出 extraHeaders 明文 map（逐值解密，头名保留）。 */
+/** 解出 extraHeaders 明文 map（逐值解密，头名保留）。 @internal 只给测试用 */
 export function decryptExtraHeaders(record: EncryptedNetworkConfig | undefined): Record<string, string> {
   const out: Record<string, string> = {};
   for (const [name, secret] of Object.entries(record?.extraHeaders || {})) {

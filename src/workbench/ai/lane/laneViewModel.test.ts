@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type {
-  LaneMetric, LaneMetricUnknownReason, LanePart, LaneProjection, LaneToolMeta, LaneUsage, ToolCall, ToolCallStatus,
+  LaneMetric, LaneMetricUnknownReason, LanePart, LaneProjection, LaneToolMeta, LaneUsage, ToolCall,
 } from '../../../../electron/shared/agentLane/laneContracts'
 import { LANE_APPROVAL_NOTE_TYPE } from '../../../../electron/shared/agentLane/laneContracts'
 import { projectLaneSnapshot } from '../../../../electron/shared/agentLane/laneProjection'
@@ -42,7 +42,7 @@ const toolRow = (input: {
   toolCallId: string
   toolName: string
   args?: unknown
-  status: ToolCallStatus
+  status: NonNullable<ToolCall['status']>
   text?: string
   meta?: LaneToolMeta
 }): LanePart => {

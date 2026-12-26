@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { z } from 'zod'
-import { createInternalDocumentReadVerifiedInvocationFactory } from '../capabilityCore/verifiedCapabilityInvocation'
+import { createInternalDocumentReadVerifiedInvocationFactory } from '../capabilityCore/verifiedCapabilityInvocationSessionFactories'
 import { createMainCapabilityExecutorRegistry } from '../capabilityCore/capabilityExecutorRegistry'
 import { logWarn } from '../logging/logger'
 import { modelFacingToolSpecs } from '../shared/agentCapabilities/modelFacingToolRegistry'

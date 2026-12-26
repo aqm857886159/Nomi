@@ -1,11 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '../../../i18n'
 import { classifyGenerationError } from '../../observability/classifyError'
-import {
-  buildCatalogTaskRequest,
-  normalizeCatalogTaskResults,
-  runCatalogGenerationTask,
-} from './catalogTaskActions'
+import { buildCatalogTaskRequest, runCatalogGenerationTask } from './catalogTaskActions'
+import { normalizeCatalogTaskResults } from './catalogTaskResultParse'
 import {
   isRateLimitedPollError,
   isSlowLaneBackend,

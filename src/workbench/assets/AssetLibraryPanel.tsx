@@ -69,8 +69,6 @@ const COMPACT_ESTIMATED_ROW_HEIGHT = 113
 // 从准入 owner 派生：这个面收哪些 kind 由 MEDIA_IMPORT_SURFACES 声明（不许自己写 accept 字面量）。
 const UPLOAD_ACCEPT = acceptAttrForSurface('asset-library')
 
-// 上传文件分流住在 ./uploadClassification（R9：面板是壳）；re-export 保住既有 import 面。
-export { classifyUploadFiles,  } from './uploadClassification'
 import { classifyUploadFiles } from './uploadClassification'
 
 type AssetLibraryContentProps = {

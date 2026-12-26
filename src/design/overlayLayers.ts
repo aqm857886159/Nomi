@@ -42,6 +42,7 @@ export function overlayZIndexCssVar(layer: NomiOverlayLayer): string {
  * className 侧**没有合法出口**——于是画布里五处浮层只能硬写 `z-[9999]`/`z-[10000]`，
  * 结果全部压过 `dialog: 9100` 的花钱确认卡（2026-09-07 实测）。这不是懒，是没得选。
  * 数字仍只有 `NOMI_OVERLAY_Z_INDEX` 一份，CSS 变量与 Tailwind 刻度都从它派生（禁止两处各写一遍）。
+ * @internal 只给测试用
  */
 export const NOMI_OVERLAY_Z_INDEX_CSS_VARS: Record<string, string> = Object.fromEntries(
   (Object.keys(NOMI_OVERLAY_Z_INDEX) as NomiOverlayLayer[]).map((layer) => [
@@ -50,7 +51,7 @@ export const NOMI_OVERLAY_Z_INDEX_CSS_VARS: Record<string, string> = Object.from
   ]),
 )
 
-/** Tailwind `theme.extend.zIndex`：`z-dialog` / `z-confirmation` / `z-floating-panel` … */
+/** Tailwind `theme.extend.zIndex`：`z-dialog` / `z-confirmation` / `z-floating-panel` … @internal 只给测试用 */
 export const NOMI_OVERLAY_Z_INDEX_TAILWIND_SCALE: Record<string, string> = Object.fromEntries(
   (Object.keys(NOMI_OVERLAY_Z_INDEX) as NomiOverlayLayer[]).map((layer) => [
     overlayLayerToken(layer),

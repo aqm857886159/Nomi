@@ -35,8 +35,6 @@ import { isVendorOfBuiltin } from "../shared/builtinVendorIdentity";
 import { APIMART_VENDOR_SEED } from "./apimartVendor";
 import { pruneInactiveLocalAssets, stripTransportHints } from "./activeAssetPruning";
 
-export { resolveAssetIngestion } from "./assetIngestionRegistry";
-
 export { collectLocalAssetUrls } from "./assetValueScheme";
 
 function anonymousHostingEnabled(): boolean {

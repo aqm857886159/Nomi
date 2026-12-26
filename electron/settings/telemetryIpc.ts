@@ -14,12 +14,11 @@ import { mainStallCountBucket, mainStallMaxBucket } from '../shared/contracts/te
 
 const { app, ipcMain } = electron
 
-export type { TelemetrySettingsView } from '../shared/contracts/telemetry'
-
 export const TELEMETRY_CHANGED_IPC_CHANNEL = 'nomi:settings:telemetry-changed'
 
 let telemetryBroadcaster: ((channel: string, nextView: TelemetrySettingsView) => void) | undefined
 
+/** @internal 只给测试用 */
 export function registerTelemetryBroadcaster(
   broadcast: ((channel: string, nextView: TelemetrySettingsView) => void) | undefined,
 ): void {

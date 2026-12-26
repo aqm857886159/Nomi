@@ -176,4 +176,3 @@ export const FAL_OFFICIAL_MODELS: FalModel[] = [
   },
 ];
 
-export const FAL_OFFICIAL_ENDPOINT_COUNT = FAL_OFFICIAL_MODELS.reduce((count, model) => count + model.mappings.length, 0);

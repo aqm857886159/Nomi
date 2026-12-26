@@ -38,14 +38,6 @@ export function getSelectedBounds(nodes: readonly GenerationCanvasNode[], select
   }
 }
 
-export function centerNodeOffset(node: GenerationCanvasNode, stageSize: { width: number; height: number }, zoom: number): { x: number; y: number } {
-  const size = getCanvasNodeVisualSize(node)
-  return {
-    x: Math.round(stageSize.width / 2 - (node.position.x + size.width / 2) * zoom),
-    y: Math.round(stageSize.height / 2 - (node.position.y + size.height / 2) * zoom),
-  }
-}
-
 /**
  * 画布上要画出来的框。
  *

@@ -5,8 +5,8 @@
  *        resolveIkChain 把语义链翻成当前角色 rig 的骨名再查索引；
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
-import type { DirectorRig, Vec3 } from './directorTypes'
-import { boneName, type SemanticBone } from './rigs'
+import type { Vec3 } from './directorTypes'
+import { type SemanticBone } from './rigs'
 
 export type IkTargetKey = 'leftHand' | 'rightHand' | 'leftFoot' | 'rightFoot' | 'head'
 export type IkPoleKey = 'leftElbowPole' | 'rightElbowPole' | 'leftKneePole' | 'rightKneePole'
@@ -48,15 +48,3 @@ export const IK_POLES: Record<IkPoleKey, IkPoleConfig> = {
 
 export const IK_HANDLES: Record<'pelvis' | 'chest', SemanticBone> = { pelvis: 'hips', chest: 'spine2' }
 
-export type ResolvedIkChain = { effectorBoneName: string; linkBoneNames: string[]; iteration: number; minAngle: number; maxAngle: number }
-
-export function resolveIkChain(rig: DirectorRig, key: IkTargetKey): ResolvedIkChain {
-  const config = IK_TARGETS[key]
-  return {
-    effectorBoneName: boneName(rig, config.effector),
-    linkBoneNames: config.links.map((link) => boneName(rig, link)),
-    iteration: config.iteration,
-    minAngle: config.minAngle,
-    maxAngle: config.maxAngle,
-  }
-}

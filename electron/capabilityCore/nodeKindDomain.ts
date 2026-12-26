@@ -74,7 +74,7 @@ export function nodeKindFootprint(kind: string, size?: { width: number; height: 
   return { width: base.width + NODE_RENDER_SAFETY, height: base.height + NODE_RENDER_SAFETY }
 }
 
-/** per-kind 默认标题（英文回退）。 */
+/** per-kind 默认标题（英文回退）。 @internal 只给测试用 */
 export function nodeKindDefaultTitle(kind: string): string {
   return NODE_KIND_DEFAULT_TITLE[kind] ?? kind
 }

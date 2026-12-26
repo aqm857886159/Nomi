@@ -1,5 +1,5 @@
 // Node-only fixture producer: real resolver, pricing and ETA owners; no provider requests.
-import { coldstartEtaForGate } from '../../../electron/capabilityCore/mcpGenerationTools'
+import { coldstartEtaForGate } from '../../../electron/capabilityCore/generationGateProjections'
 import { fixedShotPriceResolver } from '../../../electron/capabilityCore/generationFixedCatalog.testkit'
 import { resolveGenerationPlan } from '../../../electron/shared/videoCapabilities/planResolver'
 import { MINIMAX_H3_ARCHETYPE } from '../../../electron/shared/videoCapabilities/minimaxH3'

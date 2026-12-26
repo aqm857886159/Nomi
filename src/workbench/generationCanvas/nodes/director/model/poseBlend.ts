@@ -5,7 +5,7 @@
  *        custom_pose 片段内关键帧对与插值系数。真正的四元数 slerp 在 scene 层做，这里给出「谁和谁、多少」。
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
-import type { ActionClip, BoneKeyframe, Vec3 } from './directorTypes'
+import type { ActionClip, BoneKeyframe } from './directorTypes'
 import { FRAME_EPSILON } from './timeGrid'
 
 const ACTION_FADE_SECONDS = 0.25
@@ -74,20 +74,3 @@ export function resolvePoseKeyframes(clip: ActionClip, time: number): PoseSample
   return { a: last, b: null, alpha: 0 }
 }
 
-function lerpDeg(from: number, to: number, alpha: number): number {
-  let delta = ((to - from + 540) % 360) - 180
-  if (delta < -180) delta += 360
-  return from + delta * alpha
-}
-
-// 欧拉度的逐骨插值（纯层 / 单测用；scene 层用四元数 slerp 得到同样的端点）
-export function blendBoneRotations(a: Record<string, Vec3>, b: Record<string, Vec3>, alpha: number): Record<string, Vec3> {
-  const result: Record<string, Vec3> = {}
-  const bones = new Set([...Object.keys(a), ...Object.keys(b)])
-  for (const bone of bones) {
-    const from = a[bone] ?? { x: 0, y: 0, z: 0 }
-    const to = b[bone] ?? { x: 0, y: 0, z: 0 }
-    result[bone] = { x: lerpDeg(from.x, to.x, alpha), y: lerpDeg(from.y, to.y, alpha), z: lerpDeg(from.z, to.z, alpha) }
-  }
-  return result
-}

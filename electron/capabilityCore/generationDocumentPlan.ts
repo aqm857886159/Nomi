@@ -27,7 +27,7 @@ import { documentReceipt, refuseIfStoryboardRejected, STORYBOARD_RENDERER_TIMEOU
 import type { GenerationOperationDraftShot } from './mcpGenerationMultiShot';
 import { refuseArgument, refuseGeneration } from './transportFailure';
 
-export { patchStoryboardAuthoring, refuseIfStoryboardRejected } from './generationDocumentPlanPatch';
+export { patchStoryboardAuthoring } from './generationDocumentPlanPatch';
 
 type DocumentAuthoringOperation = Readonly<{
   projectId: string;

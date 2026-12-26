@@ -218,7 +218,7 @@ export function clearHistory() {
   lastRestore = -1
 }
 
-/** Read-only view for byte accounting and access probes outside the input path. */
+/** Read-only view for byte accounting and access probes outside the input path. @internal 只给测试用 */
 export function inspectCanvasPatchHistory() {
   return { undo: undo as readonly Readonly<Step>[], redo: redo as readonly Readonly<Step>[],
     indexedNodes: affectedSteps.size, receipts: changes.size, hasCapture: Boolean(previous) }

@@ -484,7 +484,7 @@ export function priceQueryFromFinalRequest(final: FinalPriceRequest | SnapshotOn
   }
 }
 
-/** 渲染 + 读成询价（测试与「只要询价」的调用方用）。null = 不是入仓快照能覆盖的连接。 */
+/** 渲染 + 读成询价（测试与「只要询价」的调用方用）。null = 不是入仓快照能覆盖的连接。 @internal 只给测试用 */
 export function priceQueryFromRequest(
   payload: VendorPriceRequest,
   catalog: CatalogState,

@@ -231,12 +231,3 @@ export function findPosePreset(id: string | undefined): MannequinPosePreset | un
   return id ? MANNEQUIN_POSE_PRESETS.find((preset) => preset.id === id) : undefined
 }
 
-// V1 预设的骨骼偏移是弧度 [x,y,z]；导演台骨骼旋转统一用度 Vec3（写进 boneRotations / 骨骼关键帧）
-export function presetPoseRotations(presetId: string): Record<string, { x: number; y: number; z: number }> | null {
-  const preset = MANNEQUIN_POSE_PRESETS.find((item) => item.id === presetId)
-  if (!preset) return null
-  const toDegrees = (value: number) => Number(((value * 180) / Math.PI).toFixed(2))
-  const rotations: Record<string, { x: number; y: number; z: number }> = {}
-  for (const [bone, value] of Object.entries(preset.pose ?? {})) rotations[bone] = { x: toDegrees(value[0]), y: toDegrees(value[1]), z: toDegrees(value[2]) }
-  return rotations
-}

@@ -5,7 +5,6 @@ import {
   contentTypeFromExtension,
   contentTypeFromMagicBytes,
   extensionFromContentType,
-  extensionsForKind,
   isCertifiableMediaContentType,
   isMarkupMasquerade,
   mediaKindFromContentType,
@@ -79,12 +78,6 @@ describe("contentTypeFromExtension", () => {
 describe("extensionFromContentType", () => {
   it("strips charset params and is case-insensitive", () => {
     expect(extensionFromContentType("AUDIO/MPEG; charset=x")).toBe("mp3");
-  });
-});
-
-describe("extensionsForKind", () => {
-  it("returns audio extensions without dots", () => {
-    expect(extensionsForKind("audio")).toEqual(["mp3", "wav", "m4a", "aac", "ogg", "oga", "flac", "opus", "weba"]);
   });
 });
 
