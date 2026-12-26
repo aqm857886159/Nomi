@@ -274,16 +274,21 @@ export function touchesImplementation(name, files) {
   return files.some((file) => impl.has(file))
 }
 
-/** 选出本次要跑的门岗名（含 lint:changed）。files = 改动路径；null = 算不出改动 → 全跑。 */
-export function selectGates(files) {
-  if (files === null) return [...PRE_PUSH_GATES.map((gate) => gate.name), ...SCAN_TESTS.map((scan) => scan.name), LINT_GATE.name, RELATED_TESTS_GATE.name]
+/**
+ * 选出本次要跑的门岗名（含 lint:changed）。files = 改动路径；null = 算不出改动 → 全跑。
+ * Windows 上不选相关单测：那里有一批测试本来就跑不过（建不了符号链接、路径分隔符），每次推都红，
+ * 2026-12-25 到 26 九条分支因此一条都推不上来，只能打包给 Mac 代推。没选 = 没跑，不当通过；CI 对每次改动照跑全部测试。
+ */
+export function selectGates(files, platform = process.platform) {
+  const related = platform === 'win32' ? [] : [RELATED_TESTS_GATE.name]
+  if (files === null) return [...PRE_PUSH_GATES.map((gate) => gate.name), ...SCAN_TESTS.map((scan) => scan.name), LINT_GATE.name, ...related]
   // 纯文档改动：只跑「总跑」的登记类门岗（它们也管 docs 里的登记表），代码类不跑
   const policy = classifyValidationPolicy(files.map((file) => ({ path: file, status: 'M' })))
   const docsOnly = !policy.failClosed && policy.reason === 'docs_only'
   const picked = PRE_PUSH_GATES.filter((gate) => gate.when === null || ((!docsOnly || gate.docsToo) && (gate.when(files) || touchesImplementation(gate.name, files)))).map((gate) => gate.name)
   if (!docsOnly) picked.push(...SCAN_TESTS.filter((scan) => scan.when(files) || touchesImplementation(scan.name, files)).map((scan) => scan.name))
   // 相关单测：改了 src / electron / scripts / tests 下的源码才找（找法与不用 vitest related 的原因见 pre-push-related-tests.mjs）
-  if (!docsOnly && files.some((file) => SOURCE_FILE.test(file))) picked.push(RELATED_TESTS_GATE.name)
+  if (!docsOnly && files.some((file) => SOURCE_FILE.test(file))) picked.push(...related)
   if (!docsOnly && (LINT_GATE.when(files) || touchesImplementation(LINT_GATE.name, files))) picked.push(LINT_GATE.name)
   return picked
 }
