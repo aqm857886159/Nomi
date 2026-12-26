@@ -1,3 +1,4 @@
+import { TRANSITION_TYPES } from '../../../../electron/shared/timeline/transitionTypes'
 import {
   asSavedArray as asArray,
   asSavedRecord as asRecord,
@@ -65,7 +66,6 @@ export type UnreadTimelineContent = {
 type LoadedTimeline = { timeline: Composition & KernelTimeline; unread: UnreadTimelineContent | null }
 
 const DEFAULT_TIMELINE_FPS = 30
-const TRANSITION_TYPES: TimelineTransition['type'][] = ['cut', 'dissolve', 'fade', 'match_cut', 'whip_pan']
 const AUDIO_ROLES: readonly TimelineAudioRole[] = ['voiceover', 'bgm', 'sfx', 'other']
 const readAudioRole = (value: unknown): TimelineAudioRole | undefined => AUDIO_ROLES.find((role) => role === value)
 
@@ -105,7 +105,7 @@ function readClip(input: unknown, fallbackType: TimelineClipType): TimelineClip 
       : {}),
     // 取景随时间轴落盘：有才挂，缺省不挂 → 切项目 / 重载不蒸发。
     ...(raw.framing && typeof raw.framing === 'object'
-      ? { framing: resolveClipFraming({ framing: raw.framing as Partial<ClipFraming> }) }
+      ? { framing: resolveClipFraming({ framing: raw.framing as Partial<ClipFraming> }, undefined) }
       : {}),
   }
 }

@@ -19,6 +19,10 @@ export const PREVIEW_RATIOS: PreviewRatioOption[] = [
   { value: '21:9', label: '21:9', css: '21 / 9', width: 21, height: 9 },
 ]
 
+export function previewRatioOf(value: PreviewAspectRatio): PreviewRatioOption {
+  return PREVIEW_RATIOS.find(option => option.value === value) ?? PREVIEW_RATIOS[0]
+}
+
 export function isPreviewAspectRatio(value: unknown): value is PreviewAspectRatio {
   return PREVIEW_RATIOS.some(option => option.value === value)
 }

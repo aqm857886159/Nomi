@@ -1,7 +1,6 @@
 import React, { type JSX } from 'react'
 import { NodeGenerationStatus } from '../nodes/NodeGenerationStatus'
 import { NodeLabelRow } from '../nodes/NodeLabelRow'
-import { useShotIdentity } from '../hooks/useNodeRelationships'
 import { NodeShotLabel } from '../../generation/list/CanvasListLinks'
 import { useTranslation } from 'react-i18next'
 import { cn } from '../../../utils/cn'
@@ -37,7 +36,6 @@ export function LightweightGenerationNode({
   loading?: boolean
 }): JSX.Element {
   const { t } = useTranslation()
-  const shotIdentity = useShotIdentity(node.id)
   const size = getCanvasNodeVisualSize(node)
   const bodyHeight = size.height - readNodeCardInfoHeight(node)
   const preview = resolveLightweightNodePreview(node)
@@ -83,7 +81,7 @@ export function LightweightGenerationNode({
       }}
     >
       <NodeLabelRow reserveTimelineHandle={hovered && offersTimelineHandle}>
-        <NodeShotLabel node={node} shotRole={shotIdentity.shotRole}>
+        <NodeShotLabel node={node} canvas>
           <span className="min-w-0 flex-1 truncate font-normal text-nomi-ink-60">{node.title || t('generationCommon.lightweightNode.untitled')}</span>
         </NodeShotLabel>
       </NodeLabelRow>

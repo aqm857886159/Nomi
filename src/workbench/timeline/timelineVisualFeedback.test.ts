@@ -38,6 +38,7 @@ describe('resolveTimelineTransitionFeedback', () => {
     expect(feedback([videoTrack], { fromClipId: 'a', toClipId: 'b', type: 'cut' })).toMatchObject({
       placementTrackId: 'video',
       boundaryFrame: 60,
+      durationFrames: 0,
       connected: true,
       reason: null,
     })
@@ -47,13 +48,6 @@ describe('resolveTimelineTransitionFeedback', () => {
     expect(feedback([videoTrack], { fromClipId: 'a', toClipId: 'b', type, durationFrames: 12 })).toMatchObject({
       connected: true,
       reason: null,
-    })
-  })
-
-  it.each(['match_cut', 'whip_pan'] as const)('keeps authored %s markers visible but unsupported', (type) => {
-    expect(feedback([videoTrack], { fromClipId: 'a', toClipId: 'b', type, durationFrames: 12 })).toMatchObject({
-      connected: true,
-      reason: 'unsupported_type',
     })
   })
 

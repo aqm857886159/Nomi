@@ -8,7 +8,7 @@ import { authorizeSubmission } from "./approvalPolicy";
 import { explainedRefusalOf } from "../shared/generationDefiniteSendRefusal";
 import { ProductionRunRevisionConflictError, type ProductionRunRepository } from "./productionRunRepository";
 import type { ProductionRunIntentLog } from "./productionRunIntentLog";
-import type { ProductionRunLock, ProductionRunLockLease } from "./productionRunLock";
+import { ProductionRunLockBusyError, ProductionRunLockLostError, type ProductionRunLock, type ProductionRunLockLease } from "./productionRunLock";
 import { OUTPUT_RETRIEVAL_FAILED, type ProductionJob, type ProductionRun, type RunCommand } from "./productionRunTypes";
 
 /**
@@ -35,6 +35,28 @@ export class SubmissionReceiptUnknownError extends Error {
     super(matchNomiErrorCode(message) === "submission-unknown" ? message : tagNomiError("submission-unknown", message));
     this.name = "SubmissionReceiptUnknownError";
   }
+}
+
+function isLockConflict(error: unknown): boolean {
+  return error instanceof ProductionRunLockLostError || error instanceof ProductionRunLockBusyError;
+}
+
+export async function recoverFencedSubmission<T>(
+  error: unknown,
+  runLock: ProductionRunLock,
+  sentUnder: ProductionRunLockLease | undefined,
+  finish: () => T | null,
+): Promise<T> {
+  if (!sentUnder || !isLockConflict(error)) throw error;
+  // A PID cannot distinguish two writers in this host. Only recover our own
+  // expired attempt, under a fresh fence, without dispatching again.
+  try {
+    const accepted = await runLock.recoverExpired(sentUnder, finish);
+    if (accepted) return accepted;
+  } catch (recoveryError) {
+    if (!isLockConflict(recoveryError)) throw recoveryError;
+  }
+  throw new SubmissionReceiptUnknownError();
 }
 
 export class SubmissionReconciliationRequiredError extends Error {
@@ -93,6 +115,8 @@ export type SubmissionOutboxDependencies = {
    * 生产里由提交出口（`productionGenerationSubmission`）自己接上镜头认领闸（画布接手 / 删节点 / 急停），装配方换不掉。
    */
   beforeDispatch?: (input: ProviderDispatchInput) => void | Promise<void>;
+  /** Keep a paid reply in memory for fenced recovery only. */
+  onFencedReceipt?: (receipt: PaidSubmissionReceipt) => void;
   persistAcceptance?: (receipt: PaidSubmissionReceipt, input: ProviderDispatchInput) => void;
   afterDispatch?: (result: ProviderDispatchResult, input: ProviderDispatchInput) => void | Promise<void>;
   /** Callers with a durable cross-call retry budget can keep retries there instead. */
@@ -367,6 +391,7 @@ export function createSubmissionOutbox(deps: SubmissionOutboxDependencies) {
       preDispatch.push({ commandId: `${commandPrefix}:submit-intent`, type: "job.status", issuedAt, payload: { jobId: request.jobId, status: "submit_intent_persisted", patch: {} } });
     }
     preDispatch.push({ commandId: `${commandPrefix}:submitting`, type: "job.status", issuedAt, payload: { jobId: request.jobId, status: "submitting", patch: {} } });
+    assertOwned();
     run = deps.repository.executeBatch(request.projectId, request.runId, run.revision, preDispatch).at(-1)!.run;
     let acceptedId: string | undefined;
     function recordAcceptance(taskId: string): void {
@@ -447,6 +472,12 @@ export function createSubmissionOutbox(deps: SubmissionOutboxDependencies) {
       let canQuery = false;
       const dispatch = () => withPaidReceiptWriter((receipt) => {
         if (durableId || !deps.persistAcceptance) return;
+        try {
+          assertOwned();
+        } catch (error) {
+          deps.onFencedReceipt?.(receipt);
+          throw error;
+        }
         deps.persistAcceptance(receipt, dispatchInput);
         durableId = receipt.taskId;
         canQuery = Boolean(receipt.source === "script" ? receiptQueryMapping(receipt) : receipt.remoteTaskId);
@@ -456,6 +487,7 @@ export function createSubmissionOutbox(deps: SubmissionOutboxDependencies) {
       let response: ProviderDispatchResult;
       try {
         try {
+          assertOwned();
           response = await dispatch();
         } catch (error) {
           if (durableId || !(error instanceof SubmissionNotDispatchedError) || error.reason !== "connect_failed" || deps.safeRetryLimit === 0) throw error;
@@ -464,10 +496,12 @@ export function createSubmissionOutbox(deps: SubmissionOutboxDependencies) {
         }
         if (durableId) response = { ...response, providerTaskId: durableId };
         if (!response.providerTaskId.trim()) throw new Error("Provider returned an empty task id");
+        assertOwned();
         await deps.afterDispatch?.(response, dispatchInput);
         recordAcceptance(response.providerTaskId);
         return { ...response, run };
       } catch (error) {
+        assertOwned();
         const outcome = submissionFailureOutcome(error, false);
         // 同步供应商先落盘受理收据（防崩溃/网络中断时重复下单）后，若同一份回话再取一次结果一样（坏图、脚本停不下来），
         // 不能因已有 durableId 吞错并返回 queued；暂时性下载中断仍走下方 durableId 恢复路，保住零重扣。
@@ -476,7 +510,6 @@ export function createSubmissionOutbox(deps: SubmissionOutboxDependencies) {
           : canQuery ? "queryable" : durableId ? "answered" : "unconfirmed";
         const replies = error instanceof CustomCallScriptError ? error.writeReplies : "none";
         if (durableId && !canQuery && replies === "incomplete") {
-          assertOwned();
           markSubmissionUnknown(request, "unconfirmed_script");
           throw new SubmissionReceiptUnknownError();
         }
@@ -489,7 +522,6 @@ export function createSubmissionOutbox(deps: SubmissionOutboxDependencies) {
             recordAcceptance(durableId);
             return { providerTaskId: durableId, run };
           }
-          assertOwned();
           const recovered = requiredRun(deps.repository, request.projectId, request.runId);
           const recoveredJob = requiredJob(recovered, request.jobId);
           if (recoveredJob.status === "provider_accepted" && recoveredJob.providerTaskId) {
