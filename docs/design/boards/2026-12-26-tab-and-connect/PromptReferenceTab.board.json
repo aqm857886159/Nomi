@@ -3,6 +3,18 @@
   "board": "PromptReferenceTab",
   "approvedOn": "2026-12-26",
   "stage": "built",
+  "artboardFiles": [
+    "preview/04-name-zh-light.png",
+    "preview/05-linked-zh-light.png",
+    "preview/06-all-linked-zh-light.png",
+    "preview/07-full-zh-light.png",
+    "preview/08-complete-zh-light.png",
+    "preview/10-list-zh-light.png",
+    "preview/14-link-many-zh-light.png",
+    "preview/16-thirty-zh-light.png",
+    "preview/17-name-zh-dark.png",
+    "preview/19-name-en-dark.png"
+  ],
   "approval": {
     "status": "已拍板",
     "date": "2026-12-26",
@@ -97,6 +109,14 @@
       "layout": "菜单自己滚，名字写全名",
       "board": "PromptReferenceTab",
       "element": "tab.swap"
+    },
+    {
+      "where": "@ 清单里卡名很长，后面还写着角色",
+      "max": "卡名没有上限；后面那个词最长是英文 Character",
+      "source": "src/workbench/assets/AssetMentionSuggestionList.tsx",
+      "layout": "名字截断，角色 / 场景 / 道具不缩、不换行",
+      "board": "PromptReferenceTab",
+      "element": "tab.role"
     }
   ],
   "elements": [
