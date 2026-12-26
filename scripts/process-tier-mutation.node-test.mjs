@@ -118,7 +118,7 @@ test('反例 ⑥：夹具丢掉 diff 规则要读的新增行（压缩有损）�
 })
 
 test('反例 ⑦：短档连清单合同的批准一起免掉（把 strict 又绑回档位）→ 对应单测红', () => {
-  const run = mutate([[BODY, 'strict: strictEvidence, claimsRequired: !short,', 'strict: strictEvidence && !short, claimsRequired: !short,']])
+  const run = mutate([[BODY, 'checkBoardContracts({ strict: strictEvidence, boards: inputs.boards ?? null', "checkBoardContracts({ strict: strictEvidence && processTier.tier !== 'short', boards: inputs.boards ?? null"]])
   redAt(run, BOARD, '短档改拍板清单不用协调确认，单测必须红')
   assert.equal(runTests().status, 0, '还原后回绿')
 })

@@ -18,7 +18,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import {
   allowlistApprovalSubject, APPROVAL_ENV, boardApprovalSubject, describeBoardDiff, describeSelfWrittenLocIncrease,
   describeSuppressionGrowth, evaluateSelfWrittenCapacityIncrease, GENERATED_ALLOWLIST_PATH, parseLocBaseline,
-  selfWrittenLocApprovalSubject, suppressionApprovalSubject, SUPPRESSIONS_FILE,
+  resolveApprovalsPath, selfWrittenLocApprovalSubject, suppressionApprovalSubject, SUPPRESSIONS_FILE,
 } from './lib/coordApprovals.mjs'
 import { boardsAtHead } from './lib/prEvidenceInputs.mjs'
 import { scenarioPolicyHash, scenarioRemovedHash } from './perf-scenarios-lib.mjs'
@@ -135,8 +135,8 @@ function buildSelfWrittenLocApproval({ argv, pr, git, now, fetch }) {
 }
 
 function main() {
-  const file = process.env[APPROVAL_ENV]
-  if (!file) { console.error(`✖ 环境变量 ${APPROVAL_ENV} 没设置（协调确认记录文件的路径，本机文件，不进仓库）`); return 1 }
+  const file = resolveApprovalsPath({ env: process.env, root: repoRoot })
+  if (!file) { console.error(`✖ 环境变量 ${APPROVAL_ENV} 没设置且未找到兄弟目录 approvals.jsonl（协调确认记录文件路径，不进仓库）`); return 1 }
   try {
     const record = buildApproval({ argv: process.argv.slice(2) })
     fs.appendFileSync(file, `${JSON.stringify(record)}\n`)

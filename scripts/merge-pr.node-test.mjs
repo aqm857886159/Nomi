@@ -164,20 +164,16 @@ function makeFakeGh({
   body = FULL_CARD,
   checks = GREEN_CHECKS,
   mergeStateStatus = 'CLEAN',
-  secondViewOverrides = null,
+  isCrossRepository = false,
 }) {
   const reads = []
   const writes = []
-  let viewCount = 0
   const execRead = (args) => {
     reads.push(args)
     if (args[0] === 'pr' && args[1] === 'view') {
-      viewCount += 1
       const jsonIdx = args.indexOf('--json')
       const fields = jsonIdx >= 0 ? args[jsonIdx + 1] : ''
-      // 第 1 次是 merge-pr 的扫描前读；第 2 次是 runPreflight 读；第 3 次是 merge-pr 的合并前复核
-      const isFinalView = viewCount >= 3 && fields.includes('mergeStateStatus')
-      const base = {
+      const view = {
         title,
         body,
         headRefOid: headSha,
@@ -186,10 +182,9 @@ function makeFakeGh({
         statusCheckRollup: checks,
         state: 'OPEN',
         isDraft: false,
+        isCrossRepository,
         mergeStateStatus,
       }
-      // 只返回 --json 点名的字段，漏取标题时让真实预检拦下。
-      const view = isFinalView && secondViewOverrides ? { ...base, ...secondViewOverrides } : base
       return JSON.stringify(Object.fromEntries(fields.split(',').map(key => [key, view[key]])))
     }
     throw new Error(`unexpected gh read: ${args.join(' ')}`)
@@ -290,16 +285,13 @@ test('反例 2b：非入口本地相对依赖缺失时 checkCheckoutFresh fail-c
   assert.match(fresh.line, /self-written-lib\.mjs/)
 })
 
-test('反例 3：PR headRefOid 在扫描与合并之间变动必拒，永不调用 gh pr merge', (t) => {
+test('反例 3：PR headRefOid 与 fetch 到的提交不一致（或扫描期间移动）必拒，永不调用 gh pr merge', (t) => {
   const fixture = createMergeFixture(t, {
     base: { 'docs/a.md': 'a\n' },
     head: { 'docs/a.md': 'b\n' },
   })
   const movedSha = 'f'.repeat(40)
-  const gh = makeFakeGh({
-    headSha: fixture.headSha,
-    secondViewOverrides: { headRefOid: movedSha },
-  })
+  const gh = makeFakeGh({ headSha: movedSha })
   const out = captureLogs()
   const code = mergePrMain(['42'], {
     execRead: gh.execRead,
@@ -310,11 +302,11 @@ test('反例 3：PR headRefOid 在扫描与合并之间变动必拒，永不调�
     err: out.err,
   })
   assert.equal(code, 1, out.text())
-  assert.deepEqual(gh.writes, [], 'head 移动后绝不能调用 gh pr merge')
-  assert.match(out.text(), /发生了变动/)
+  assert.deepEqual(gh.writes, [], 'head 不一致时绝不能调用 gh pr merge')
+  assert.match(out.text(), /和正文同一版的 PR head|发生了变动|变化或无效/)
 })
 
-test('正例：干净 PR 通过真实 merge-preflight 后，精确执行 gh pr merge --merge --match-head-commit <scannedSha>', (t) => {
+test('正例：干净 PR 仅调 1× gh pr view、1× git fetch、1× merge-tree，同仓自动带 --delete-branch，fork 省去 --delete-branch', (t) => {
   const fixture = createMergeFixture(t, {
     base: {
       'docs/engineering/self-written.json': SELF_WRITTEN_REGISTRY,
@@ -327,17 +319,40 @@ test('正例：干净 PR 通过真实 merge-preflight 后，精确执行 gh pr m
   })
   const pr = { headSha: fixture.headSha, ...GLUE_PR }
   const gh = makeFakeGh(pr)
+  let fetchCount = 0
+  let mergeTreeCount = 0
+  const countingGit = (args) => {
+    if (args[0] === 'fetch') fetchCount += 1
+    if (args[0] === 'merge-tree') mergeTreeCount += 1
+    return fixture.git(args)
+  }
   const out = captureLogs()
   const code = mergePrMain(['42'], {
     execRead: gh.execRead,
     execWrite: gh.execWrite,
-    git: fixture.git,
+    git: countingGit,
     root: fixture.work,
     log: out.log,
     err: out.err,
   })
   assert.equal(code, 0, out.text())
-  assert.deepEqual(gh.writes, [['pr', 'merge', '42', '--merge', '--match-head-commit', fixture.headSha]])
+  assert.equal(gh.reads.length, 1, `gh pr view 应只调 1 次，实际 ${gh.reads.length}`)
+  assert.equal(fetchCount, 1, `git fetch 应只调 1 次，实际 ${fetchCount}`)
+  assert.equal(mergeTreeCount, 1, `git merge-tree 应只算 1 次，实际 ${mergeTreeCount}`)
+  assert.deepEqual(gh.writes, [['pr', 'merge', '42', '--merge', '--delete-branch', '--match-head-commit', fixture.headSha]])
+
+  // fork PR (isCrossRepository: true) 省略 --delete-branch
+  const forkGh = makeFakeGh({ ...pr, isCrossRepository: true })
+  const forkOut = captureLogs()
+  assert.equal(mergePrMain(['42'], {
+    execRead: forkGh.execRead,
+    execWrite: forkGh.execWrite,
+    git: fixture.git,
+    root: fixture.work,
+    log: forkOut.log,
+    err: forkOut.err,
+  }), 0, forkOut.text())
+  assert.deepEqual(forkGh.writes, [['pr', 'merge', '42', '--merge', '--match-head-commit', fixture.headSha]])
 
   // --dry-run 不调 execWrite
   const dryGh = makeFakeGh(pr)
@@ -352,7 +367,7 @@ test('正例：干净 PR 通过真实 merge-preflight 后，精确执行 gh pr m
   })
   assert.equal(dryCode, 0, dryOut.text())
   assert.deepEqual(dryGh.writes, [])
-  assert.match(dryOut.text(), new RegExp(`DRY-RUN: gh pr merge 42 --merge --match-head-commit ${fixture.headSha}`))
+  assert.match(dryOut.text(), new RegExp(`DRY-RUN \\([0-9.]+s\\): gh pr merge 42 --merge --delete-branch --match-head-commit ${fixture.headSha}`))
 })
 
 test('参数与检查守卫：拒绝危险参数、空/失败/取消/在跑检查与非 CLEAN 状态，支持重跑后变绿', (t) => {

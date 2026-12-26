@@ -1,9 +1,39 @@
 // scripts/pr-body-criteria.mjs（推送前与合并前共用的 PR 正文判据库）的总入口测试。
 // 单项判据（设计卡格子、独立验收、逃逸合同、报告）的细节测试在 scripts/merge-preflight.node-test.mjs（判据从那里搬过来，测试没丢）。
 import assert from 'node:assert/strict'
+import { execFileSync, spawnSync } from 'node:child_process'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import test from 'node:test'
 
-import { checkBoardClaim, checkEscapeContract, checkIndependentAcceptance, classifyAcceptanceVerdict, englishHeadingHint, evaluatePrBody, isGrandfathered, mergeReport } from './pr-body-criteria.mjs'
+import {
+  PR_BODY_TEMPLATE,
+  checkBoardClaim,
+  checkBodySecrets,
+  checkBottomLineReview,
+  checkEscapeContract,
+  checkIndependentAcceptance,
+  checkPaidRunId,
+  checkSaveFormatEvidence,
+  classifyAcceptanceVerdict,
+  classifyBottomLine,
+  englishHeadingHint,
+  evaluatePrBody,
+  isGrandfathered,
+  mergeReport,
+} from './pr-body-criteria.mjs'
+import { checkHeadAncestry, isNonProductReviewPath } from './lib/prEvidenceInputs.mjs'
+
+const FIVE_LINE = [
+  '1. 做了什么：优化画布连线样式。',
+  '2. 创作者感觉到什么：连线更清晰，拖动无残影。',
+  '3. 怎么验的（带图）：本地运行单测与桌面预览确认。',
+  '4. 碰没碰钱和老项目：没碰钱，没碰老项目。',
+  '5. 删了什么：删掉旧的未用辅助函数。',
+].join('\n')
+
+const HEAD40 = 'abcdef1234567890abcdef1234567890abcdef12'
 
 const STAR = [
   '## 设计卡',
@@ -16,41 +46,245 @@ const STAR = [
 
 const docsChange = [{ path: 'docs/engineering/x.md', status: 'M' }]
 
-const ownerResult = (title, path, declaration = '', options = {}) => evaluatePrBody({
-  title, files: [{ path, status: 'M' }], body: [STAR, declaration].join('\n'), evidence: {}, ...options,
-})
-
-test('归谁 · 旧案：产品 feat / fix 缺主人、拿占位符或示例充数均红，旧 PR 也要补', () => {
-  for (const [title, path] of [['feat(canvas): 缩放', 'src/utils/scale.ts'], ['fix!: 读盘', 'electron/parse.ts']]) {
-    for (const line of ['', '归谁：', '归谁:\n下一行', '归谁：无', '归谁：待定', '归谁：不适用', '归谁：自行实现',
-      '归谁：现成库（无）', '归谁：唯一主人（待定）', '归谁：唯一主人（../outside.ts）', '归谁：唯一主人（/outside.ts）',
-      '归谁：现成库（src/a.ts）', '归谁：唯一主人（zod）', '归谁：现成库 / 唯一主人（文件）',
-      '<!--\n归谁：现成库（zod）\n-->', '```md\n归谁：现成库（zod）\n```']) {
-      const result = ownerResult(title, path, line)
-      assert.equal(result.blocked, true, line)
-      assert.match(result.lines.join('\n'), /✖ .*归谁/, line)
-    }
-    const old = ownerResult(title, path, '', { createdAt: '2026-09-01T00:00:00Z', stage: 'push' })
-    assert.equal(old.blocked, true)
-    assert.match(old.lines.join('\n'), /✖ .*归谁/)
+test('5 行极简正文与旧版长正文：不碰底线时一律放行，不再要求设计卡/归谁/功能分类/先查别人', () => {
+  for (const files of [
+    docsChange,
+    [{ path: 'src/workbench/generationCanvas/nodes/TextNode.tsx', status: 'M' }],
+    [{ path: 'src/design/tokens.ts', status: 'M' }],
+    [{ path: 'scripts/check-x.mjs', status: 'M' }],
+    [{ path: 'electron/generation/spendLedger.test.ts', status: 'M' }],
+  ]) {
+    const slim = evaluatePrBody({ title: 'feat(ui): 调样式', body: FIVE_LINE, files, evidence: { headSha: HEAD40 } })
+    assert.equal(slim.blocked, false, `${files[0].path}\n${slim.lines.join('\n')}`)
+    assert.equal(slim.bottomLine.hit, false, files[0].path)
+    const legacy = evaluatePrBody({ title: 'feat(ui): 调样式', body: STAR, files, evidence: { headSha: HEAD40 } })
+    assert.equal(legacy.blocked, false, `${files[0].path}\n${legacy.lines.join('\n')}`)
+  }
+  for (const line of ['1. 做了什么：', '2. 创作者感觉到什么：', '3. 怎么验的（带图）：', '4. 碰没碰钱和老项目：', '5. 删了什么：']) {
+    assert.ok(PR_BODY_TEMPLATE.includes(line), line)
   }
 })
 
-test('归谁 · 正例：现成库包名、唯一主人文件和两种冒号均绿', () => {
-  for (const line of ['归谁：现成库（zod）', '- 归谁: 现成库(@xyflow/react)', '归谁：唯一主人（path/to/file.ts）', '归谁: 唯一主人（`src/utils/scale.ts`）']) {
-    const result = ownerResult('feat(canvas): 缩放', 'src/utils/scale.ts', line)
-    assert.equal(result.blocked, false, result.lines.join('\n'))
-    assert.match(result.lines.join('\n'), /✅ .*归谁/, line)
+test('阻断 1（碰底线四样）：扣钱 / 权限放行 / 存盘格式 / 动用户文件均需非作者「通过」+ 提交号（不认模型/机器/编号格式）', () => {
+  const cases = [
+    ['spend', 'electron/generation/spendLedger.ts'],
+    ['permission', 'electron/security/permissionPolicy.ts'],
+    ['save-format', 'electron/workspace/legacyProjectMigration.ts'],
+    ['user-files', 'electron/assets/projectAssetStore.ts'],
+  ]
+  for (const [cat, filePath] of cases) {
+    const bl = classifyBottomLine([{ path: filePath, status: 'M' }])
+    assert.equal(bl.hit, true, filePath)
+    assert.ok(bl.categories.includes(cat), `${filePath} -> ${bl.categories}`)
+
+    // 没写通过 → 合并档拦，推送档提醒不拦
+    const saveNote = cat === 'save-format' ? '\n4. 碰没碰钱和老项目：老项目迁移跑过 electron/projects/v0251LegacyRoundtrip.oldUser.test.ts' : ''
+    const missingMerge = evaluatePrBody({ body: `${FIVE_LINE}${saveNote}`, files: [{ path: filePath, status: 'M' }], stage: 'merge', evidence: { headSha: HEAD40 } })
+    assert.equal(missingMerge.blocked, true, `${cat} merge should block without review`)
+    const missingPush = evaluatePrBody({ body: `${FIVE_LINE}${saveNote}`, files: [{ path: filePath, status: 'M' }], stage: 'push', evidence: { headSha: HEAD40 } })
+    assert.equal(missingPush.blocked, false, `${cat} push should allow pending review\n${missingPush.lines.join('\n')}`)
+
+    // 一行极简「通过 + 7 位提交号」（无模型名、无机器名、无 REV 编号、无 ## 独立验收标题）→ 放行！
+    const minimalOk = evaluatePrBody({
+      body: `${FIVE_LINE}${saveNote}\n通过：已核对边界 ${HEAD40.slice(0, 8)}\n`,
+      files: [{ path: filePath, status: 'M' }],
+      stage: 'merge',
+      evidence: { headSha: HEAD40 },
+    })
+    assert.equal(minimalOk.blocked, false, `${cat} minimal approval should pass\n${minimalOk.lines.join('\n')}`)
+
+    // 旧版 ## 独立验收格式 + 完整 40 位提交号 → 放行！
+    const legacyOk = evaluatePrBody({
+      body: `${STAR}${saveNote}\n## 独立验收\n报告首行：通过：已核对\n验收 HEAD：${HEAD40}\n验收线：线 B\n实现线：线 A\n报告链接：https://github.com/o/r/pull/1#issuecomment-1\n`,
+      files: [{ path: filePath, status: 'M' }],
+      stage: 'merge',
+      evidence: { headSha: HEAD40 },
+    })
+    assert.equal(legacyOk.blocked, false, `${cat} legacy approval should pass\n${legacyOk.lines.join('\n')}`)
+  }
+
+  // 反例：不通过、有条件通过、缺提交号、提交号错、同作者自验均必拦
+  const spendFiles = [{ path: 'electron/generation/spendLedger.ts', status: 'M' }]
+  for (const [badReview, why] of [
+    [`不通过：多扣费 ${HEAD40}`, '不通过'],
+    [`有条件通过：待补测 ${HEAD40}`, '有条件通过'],
+    [`通过：仍有阻断 B1 ${HEAD40}`, '带未解除阻断'],
+    ['通过：核对完成', '缺提交号'],
+    [`通过：核对完成 ${'0'.repeat(40)}`, '提交号不匹配'],
+    [`作者：Mac2\n【Mac2】通过：核对完成 ${HEAD40}`, '作者自验'],
+  ]) {
+    const res = evaluatePrBody({ body: `${FIVE_LINE}\n${badReview}`, files: spendFiles, stage: 'merge', evidence: { headSha: HEAD40 } })
+    assert.equal(res.blocked, true, `${why} must block\n${res.lines.join('\n')}`)
   }
 })
 
-test('归谁 · 正例：非 feat / fix 或仅改文档、脚本均绿', () => {
-  for (const [title, path] of [['docs: 示例', 'src/utils/scale.ts'], ['chore: 同步', 'electron/parse.ts'],
-    ['refactor(fix): 整理', 'src/utils/scale.ts'], ['feat: 方案', 'docs/plan/a.md'], ['fix: 脚本', 'scripts/helper.mjs']]) {
-    const result = ownerResult(title, path)
-    assert.equal(result.blocked, false, result.lines.join('\n'))
-    assert.doesNotMatch(result.lines.join('\n'), /归谁/)
+test('阻断 2（真花过钱必须有运行号）：声称真花钱却无运行号或写占位词必拦，带具体运行号放行，没花钱放行', () => {
+  assert.equal(checkPaidRunId(FIVE_LINE).ok, true)
+  assert.equal(checkPaidRunId('4. 碰没碰钱和老项目：碰了钱，仅零花费单测，未真花钱').ok, true)
+  assert.equal(checkPaidRunId('4. 碰没碰钱和老项目：真花过钱实跑 1 条，运行号：paid-20261226-01').ok, true)
+  assert.equal(checkPaidRunId('- spend-paid-sample：https://github.com/o/r/actions/runs/51738603865').ok, true)
+
+  for (const bad of [
+    '4. 碰没碰钱和老项目：真花过钱跑了一次验证',
+    '4. 碰没碰钱和老项目：真付费抽检通过，运行号：待填',
+    '4. 碰没碰钱和老项目：real spend ok, run id: TBD',
+    '运行号：pending',
+  ]) {
+    const res = checkPaidRunId(bad)
+    assert.equal(res.ok, false, `should block: ${bad}`)
+    const viaEntry = evaluatePrBody({ body: bad, files: docsChange, evidence: { headSha: HEAD40 } })
+    assert.equal(viaEntry.blocked, true, `evaluatePrBody should block: ${bad}`)
   }
+})
+
+test('阻断 3（改了存盘格式必须有老项目打开/迁移实证）：无实证或占位词必拦，附测试文件/运行凭据放行', () => {
+  const saveFiles = [{ path: 'electron/workspace/legacyProjectMigration.ts', status: 'M' }]
+  const reviewLine = `通过：已核对迁移逻辑 ${HEAD40}`
+
+  for (const badBody of [
+    `${FIVE_LINE}\n${reviewLine}`,
+    `4. 碰没碰钱和老项目：老项目试过能打开\n${reviewLine}`,
+    `4. 碰没碰钱和老项目：老项目迁移 未验证：缺数据\n${reviewLine}`,
+    `4. 碰没碰钱和老项目：老项目迁移 TBD\n${reviewLine}`,
+  ]) {
+    const res = evaluatePrBody({ body: badBody, files: saveFiles, stage: 'merge', evidence: { headSha: HEAD40 } })
+    assert.equal(res.blocked, true, `should block save-format without proof:\n${badBody}`)
+    assert.equal(res.blockers.saveFormat.ok, false)
+  }
+
+  for (const goodBody of [
+    `4. 碰没碰钱和老项目：老项目跑过 electron/projects/v0251LegacyRoundtrip.oldUser.test.ts 全绿\n${reviewLine}`,
+    `3. 怎么验的（带图）：跑过 tests/ux/core-a-old-project.packaged.mjs，截图 old-open.png\n${reviewLine}`,
+    `## 验收证据\n- upgrade-path：electron/catalog/upgradeKeepsWorkingModels.test.ts 绿\n${reviewLine}`,
+  ]) {
+    const res = evaluatePrBody({ body: goodBody, files: saveFiles, stage: 'merge', evidence: { headSha: HEAD40 } })
+    assert.equal(res.blocked, false, `should pass save-format with proof:\n${res.lines.join('\n')}`)
+  }
+})
+
+test('阻断 4（密钥与本机个人路径）：明文 API key / token / 私钥 / 本地路径一律拦截（含代码块内）', () => {
+  assert.equal(checkBodySecrets(FIVE_LINE).ok, true)
+  assert.equal(checkBodySecrets('```ts\nconst apiKey = "placeholder"\n```').ok, true)
+
+  const fakeOpenAiKey = ['sk', 'live9X4kQ8mP2vR7nT1wY5zA3bC6dE8fG0hJ'].join('-')
+  const fakeGhToken = ['ghp', 'A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8'].join('_')
+  const fakePem = ['-----BEGIN', 'RSA PRIVATE', 'KEY-----\nMIIE...'].join(' ')
+  const fakeMacUser = ['', 'Users', 'alice', 'Nomi', 'log.txt'].join('/')
+  const fakeMacTmp = ['', 'private', 'tmp', 'dump.json'].join('/')
+  const fakeWinUser = ['C:', 'Users', 'alice', 'Desktop', 'out.log'].join('\\')
+
+  for (const [label, text] of [
+    ['OpenAI key', `测试时用了 ${fakeOpenAiKey}`],
+    ['GitHub token in fence', `\`\`\`\n${fakeGhToken}\n\`\`\``],
+    ['Private key PEM', fakePem],
+    ['macOS user path', `截图在 ${fakeMacUser}`],
+    ['macOS tmp path', `日志 ${fakeMacTmp}`],
+    ['Windows user path', `报告 ${fakeWinUser}`],
+    ['Keyword secret assignment', ['api_key', '=', '"a9F2kL8mQ4xZ7pW1nR6vT3yB"'].join(' ')],
+  ]) {
+    const res = evaluatePrBody({ body: `${FIVE_LINE}\n${text}`, files: docsChange, evidence: { headSha: HEAD40 } })
+    assert.equal(res.blocked, true, `${label} must be blocked`)
+    assert.equal(res.blockers.secrets.ok, false, label)
+  }
+})
+
+test('基于内容的验收有效性（验过的东西不因提交号变了重验）：主干合并/rebase、合车 merge-tree、纯文档测试提交均放行；改产品代码必拦', (t) => {
+  const root = fs.mkdtempSync(path.join(process.env.TEMP || os.tmpdir(), 'content-review-'))
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
+  const runGit = (args) => execFileSync('git', args, {
+    cwd: root,
+    encoding: 'utf8',
+    env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' },
+  })
+  const write = (rel, content) => {
+    fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true })
+    fs.writeFileSync(path.join(root, rel), content)
+  }
+  runGit(['init', '-q', '-b', 'main'])
+  write('src/a.ts', 'export const a = 1\n')
+  write('src/b.ts', 'export const b = 1\n')
+  write('src/mainOnly.ts', 'export const m = 1\n')
+  runGit(['add', '-A'])
+  runGit(['commit', '-q', '-m', 'base'])
+  runGit(['update-ref', 'refs/remotes/origin/main', 'HEAD'])
+
+  // 分支 A：改 src/a.ts，拿到验收 HEAD A
+  runGit(['checkout', '-q', '-b', 'feat-a'])
+  write('src/a.ts', 'export const a = 2\n')
+  runGit(['add', '-A'])
+  runGit(['commit', '-q', '-m', 'feat a'])
+  const reviewedA = runGit(['rev-parse', 'HEAD']).trim()
+
+  // 情形 3：验收后只改文档、测试、登记表 → 原「通过」照算
+  write('docs/notes.md', 'doc update\n')
+  write('src/a.test.ts', 'export const t = 1\n')
+  write('scripts/test-types-baseline.json', '{}\n')
+  runGit(['add', '-A'])
+  runGit(['commit', '-q', '-m', 'docs and tests only'])
+  const headAfterDocs = runGit(['rev-parse', 'HEAD']).trim()
+  assert.equal(isNonProductReviewPath('docs/notes.md'), true)
+  assert.equal(isNonProductReviewPath('src/a.test.ts'), true)
+  assert.equal(isNonProductReviewPath('src/a.ts'), false)
+  const docRes = checkHeadAncestry({ git: runGit, accepted: reviewedA, head: headAfterDocs })
+  assert.equal(docRes.ok, true, JSON.stringify(docRes))
+
+  // 情形 1：主干推进了 src/mainOnly.ts，分支 A rebase 到最新主干（提交号全变，但产品改动一字未变）→ 原「通过」照算
+  runGit(['checkout', '-q', 'main'])
+  write('src/mainOnly.ts', 'export const m = 2\n')
+  runGit(['add', '-A'])
+  runGit(['commit', '-q', '-m', 'main advances'])
+  runGit(['update-ref', 'refs/remotes/origin/main', 'HEAD'])
+  runGit(['checkout', '-q', 'feat-a'])
+  runGit(['rebase', '-q', 'main'])
+  const headAfterRebase = runGit(['rev-parse', 'HEAD']).trim()
+  assert.notEqual(headAfterRebase, reviewedA)
+  const rebaseRes = checkHeadAncestry({ git: runGit, accepted: reviewedA, head: headAfterRebase })
+  assert.equal(rebaseRes.ok, true, JSON.stringify(rebaseRes))
+
+  // 反例：产品代码真变了 → 必须拦截要求按新 HEAD 重验
+  write('src/a.ts', 'export const a = 999\n')
+  runGit(['add', '-A'])
+  runGit(['commit', '-q', '-m', 'real product change after review'])
+  const headAfterProdEdit = runGit(['rev-parse', 'HEAD']).trim()
+  const prodEditRes = checkHeadAncestry({ git: runGit, accepted: reviewedA, head: headAfterProdEdit })
+  assert.equal(prodEditRes.ok, false, JSON.stringify(prodEditRes))
+
+  // 情形 2：合车（train 分支从 main 拉出，干净自动合并已验分支 A 与已验分支 B）→ 整车自动通过
+  runGit(['checkout', '-q', '-b', 'feat-b', 'main'])
+  write('src/b.ts', 'export const b = 2\n')
+  runGit(['add', '-A'])
+  runGit(['commit', '-q', '-m', 'feat b'])
+  const reviewedB = runGit(['rev-parse', 'HEAD']).trim()
+
+  runGit(['checkout', '-q', '-b', 'train', 'main'])
+  runGit(['merge', '-q', '--no-ff', reviewedA, '-m', 'merge feat-a'])
+  runGit(['merge', '-q', '--no-ff', reviewedB, '-m', 'merge feat-b'])
+  const trainHead = runGit(['rev-parse', 'HEAD']).trim()
+  const trainRes = checkHeadAncestry({ git: runGit, accepted: reviewedA, head: trainHead, acceptedHeads: [reviewedA, reviewedB] })
+  assert.equal(trainRes.ok, true, JSON.stringify(trainRes))
+
+  // 合车反例：如果合车里混进了未验收的分支 C → 必拦！
+  runGit(['checkout', '-q', '-b', 'feat-c', 'main'])
+  write('src/c.ts', 'export const c = 1\n')
+  runGit(['add', '-A'])
+  runGit(['commit', '-q', '-m', 'unreviewed c'])
+  const unreviewedC = runGit(['rev-parse', 'HEAD']).trim()
+  runGit(['checkout', '-q', 'train'])
+  runGit(['merge', '-q', '--no-ff', unreviewedC, '-m', 'merge unreviewed c'])
+  const badTrainHead = runGit(['rev-parse', 'HEAD']).trim()
+  const badTrainRes = checkHeadAncestry({ git: runGit, accepted: reviewedA, head: badTrainHead, acceptedHeads: [reviewedA, reviewedB] })
+  assert.equal(badTrainRes.ok, false, JSON.stringify(badTrainRes))
+
+  // 经 checkBottomLineReview / evaluatePrBody 端到端验证合车多提交号放行
+  const trainBody = `${FIVE_LINE}\n通过：合车均已核对\n合车验收 HEAD：${reviewedA} ${reviewedB}\n`
+  const trainVerdict = checkBottomLineReview(trainBody, {
+    bottomLine: { hit: true, labels: ['扣钱'] },
+    stage: 'merge',
+    headSha: trainHead,
+    headRelation: (acc, hd, opts) => checkHeadAncestry({ git: runGit, accepted: acc, head: hd, ...opts }),
+  })
+  assert.equal(trainVerdict.ok, true, trainVerdict.lines.join('\n'))
+  void spawnSync
 })
 
 const review = (verifier) => checkIndependentAcceptance(
@@ -227,103 +461,28 @@ test('用户发现的问题转 fixed 的 PR 要有真实场景复现一节：五
   for (const notUser of ['review', 'walkthrough', 'ci']) assert.equal(foundBy(notUser).ok, true, notUser)
   assert.doesNotMatch(foundBy('review').lines.join('\n'), /真实场景复现/)
   assert.equal(foundBy('post-release').ok, false)
-  assert.equal(checkEscapeContract('', [{ ...contract, detected_by: 'review' }, contract], ['REV-a', 'USER-a'], [], []).ok, false, '混着用户发现的也要')
+  // 整车多份用户合同时，不能因只结了一份就放过另一份无账本条目的合同（反例红、两份都结绿）
+  const c1 = { file: 'docs/fixes/2026-12-26-a.root-cause.json', added: true, detected_by: 'user' }
+  const c2 = { file: 'docs/fixes/2026-12-26-b.root-cause.json', added: true, detected_by: 'user' }
+  const halfSettled = checkEscapeContract(section(), [c1, c2], ['USER-a'], [], [], { transitionContracts: [c1.file] })
+  assert.equal(halfSettled.ok, false, '两份用户合同只结了一份必须红')
+  assert.match(halfSettled.lines.join('\n'), /2026-12-26-b\.root-cause\.json/)
+  const bothSettled = checkEscapeContract(section(), [c1, c2], ['USER-a', 'USER-b'], [], [], { transitionContracts: [c1.file, c2.file] })
+  assert.equal(bothSettled.ok, true, bothSettled.lines.join('\n'))
 })
 
-test('同一份正文、同一份改动 → 总入口只给一个结论（推送前与合并前调的就是它）', () => {
-  const good = evaluatePrBody({ body: STAR, files: docsChange, createdAt: '2026-10-08T00:00:00Z' })
-  assert.equal(good.blocked, false, good.lines.join('\n'))
-  const bad = evaluatePrBody({ body: '## 做了什么\n随便', files: docsChange, createdAt: '2026-10-08T00:00:00Z' })
-  assert.equal(bad.blocked, true)
-  assert.match(bad.lines.join('\n'), /没有 `## 设计卡` 一节/)
-})
-
-test('英文标题：判据只认中文，但报错里点明是标题语言的问题', () => {
-  const english = STAR.replace('## 设计卡', '## Design card')
-  const result = evaluatePrBody({ body: english, files: docsChange, createdAt: '2026-10-08T00:00:00Z' })
-  assert.equal(result.blocked, true)
-  assert.match(result.lines.join('\n'), /英文标题/)
+test('英文标题提示函数与规则生效宽限辅助仍保持行为一致', () => {
   assert.equal(englishHeadingHint('## Independent acceptance\nx', '独立验收').includes('英文标题'), true)
   assert.equal(englishHeadingHint('## 设计卡', '设计卡'), '')
-})
-
-test('四类改动的 9 格与独立验收在推送前同样要求', () => {
-  const four = [{ path: 'electron/productionRun/productionRunService.ts', status: 'M' }]
-  const result = evaluatePrBody({ body: STAR, files: four, createdAt: '2026-10-08T00:00:00Z' })
-  assert.equal(result.blocked, true)
-  assert.match(result.lines.join('\n'), /设计卡缺格：5、6、7、8/)
-  assert.match(result.lines.join('\n'), /缺 `## 独立验收`/)
-})
-
-test('规则生效宽限：写死了 #961 的合并时刻，推送前没有 gh 也能判；拿不到创建时间 = 不宽限（fail-closed）', () => {
   assert.equal(isGrandfathered({ createdAt: '2026-10-02T00:00:00Z' }), true)
   assert.equal(isGrandfathered({ createdAt: '2026-10-08T00:00:00Z' }), false)
   assert.equal(isGrandfathered({ createdAt: null }), false)
-  const blocked = evaluatePrBody({ body: '随便', files: docsChange, createdAt: null })
-  assert.equal(blocked.blocked, true)
-})
-
-test('package.json 删掉的门岗命令经总入口从 removedByFile 取：正文没点名判红，写明删除理由才过', () => {
-  const files = [{ path: 'package.json', status: 'M' }]
-  const removedByFile = new Map([['package.json', '-    "check:x": "node scripts/check-x.mjs",\n-    "lint": "eslint ."']])
-  const judge = (body) => evaluatePrBody({ body, files, removedByFile, createdAt: '2026-10-08T00:00:00Z' }).judgement.scope
-  assert.equal(judge(STAR).ok, false)
-  assert.match(judge(STAR).lines.join('\n'), /package\.json/)
-  assert.equal(judge(`${STAR}\n## 碰到的规则与门岗\n- package.json：删除 check:x，已被 check:y 取代`).ok, true)
-  // 没删门岗命令（只删普通脚本）不算碰门岗
-  const plain = new Map([['package.json', '-    "lint": "eslint ."']])
-  assert.equal(evaluatePrBody({ body: STAR, files, removedByFile: plain, createdAt: '2026-10-08T00:00:00Z' }).judgement.scope.ok, true)
 })
 
 test('合并前报告：抬头 + 判据行 + 结论', () => {
-  const report = mergeReport(7, evaluatePrBody({ body: STAR, files: docsChange, createdAt: '2026-10-08T00:00:00Z' }))
+  const report = mergeReport(7, evaluatePrBody({ body: FIVE_LINE, files: docsChange, evidence: { headSha: HEAD40 } }))
   assert.match(report.text, /^合并前扫描 · PR #7/)
   assert.match(report.text, /扫描干净/)
-})
-
-// 2026-10-10：#1136 正文写「加节点条等 #1133 合入后作为本 PR 后续提交」，没做就合了（逃逸账本 FB-20261010-shell-canvas-chrome-parity）。
-// 承诺必须落实或移交，否则合并档判红——必红测试（先证它会红，再证两种标法放行）。
-const PROMISE_BODY = (line) => `${STAR}\n\n## 做了什么\n${line}\n`
-const FRESH = '2026-10-11T00:00:00Z'
-
-test('必红：正文承诺「后续提交 / 等 X 合入后再做」又没标已完成或移交 → 合并档判红', () => {
-  for (const line of [
-    '- 加节点条等 #1133 合入后作为本 PR 后续提交，长相用 #1133 的。',
-    '- 列表视图的细节后续 PR 再补。',
-    '- 项目库横幅待更新线合并后接。',
-    '- 这块后面再做。',
-  ]) {
-    const result = evaluatePrBody({ body: PROMISE_BODY(line), files: docsChange, createdAt: FRESH, stage: 'merge' })
-    assert.equal(result.blocked, true, `没拦住：${line}\n${result.lines.join('\n')}`)
-    assert.match(result.lines.join('\n'), /没落实的承诺/)
-  }
-})
-
-test('标法放行：已完成 <提交号>、移交 <#PR / 待办编号 / docs 路径> 都算落实；只写「已完成」没提交号、只写「移交」没去处照样红', () => {
-  for (const line of [
-    '- 加节点条等 #1133 合入后作为后续提交——已完成 82c87d82e。',
-    '- 列表视图细节后续 PR 再补：移交 #1128。',
-    '- 项目库横幅等更新线合入后接：移交 待办 T-123。',
-    '- 后面再做，移交 docs/plan/2026-10-10-list-view.md。',
-  ]) {
-    const result = evaluatePrBody({ body: PROMISE_BODY(line), files: docsChange, createdAt: FRESH, stage: 'merge' })
-    assert.equal(result.blocked, false, `误拦：${line}\n${result.lines.join('\n')}`)
-  }
-  for (const line of ['- 后续提交——已完成。', '- 后续 PR 再补，移交。']) {
-    assert.equal(evaluatePrBody({ body: PROMISE_BODY(line), files: docsChange, createdAt: FRESH, stage: 'merge' }).blocked, true, line)
-  }
-})
-
-test('推送档只警告不判红；生效日之前开的 PR 只警告；代码块里的示例不算；没有承诺措辞的正文不受影响', () => {
-  const promise = PROMISE_BODY('- 后续提交再补。')
-  const push = evaluatePrBody({ body: promise, files: docsChange, createdAt: FRESH, stage: 'push' })
-  assert.equal(push.blocked, false)
-  assert.match(push.lines.join('\n'), /⚠ PR 正文里有没落实的承诺/)
-  const old = evaluatePrBody({ body: promise, files: docsChange, createdAt: '2026-10-08T00:00:00Z', stage: 'merge' })
-  assert.equal(old.blocked, false)
-  const fenced = evaluatePrBody({ body: PROMISE_BODY('```\n后续提交再补\n```'), files: docsChange, createdAt: FRESH, stage: 'merge' })
-  assert.equal(fenced.blocked, false)
-  assert.equal(evaluatePrBody({ body: PROMISE_BODY('- 全部做完，没有遗留。'), files: docsChange, createdAt: FRESH, stage: 'merge' }).blocked, false)
 })
 
 test('拍板图认领还没 implemented：推送档只提醒，合并档判红（翻 implemented 是验收线的事）', () => {

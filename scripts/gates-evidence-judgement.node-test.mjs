@@ -13,7 +13,8 @@ import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 
-import { checkIndependentAcceptance, evaluatePrBody } from './pr-body-criteria.mjs'
+import { checkBoardClaim, checkIndependentAcceptance, evaluatePrBody } from './pr-body-criteria.mjs'
+import { evidenceJudgementEnforced, inferRoutes } from './pr-judgement-lib.mjs'
 import { parsePerfEvidence } from './perf-scenarios-lib.mjs'
 import { checkPrBoardClaims } from './check-board-parity.mjs'
 import { boardsAtHead, checkHeadAncestry } from './lib/prEvidenceInputs.mjs'
@@ -227,60 +228,63 @@ const judge = (body, files, { createdAt = '2026-10-23T00:00:00Z', boards = BOARD
   body, files, createdAt, table: TABLE, scenarios: SCENARIOS,
   evidence: { headSha: HEAD, readReport: () => undefined, readRaw: () => null, boards },
 })
+const claimJudge = (body, files, { createdAt = '2026-10-23T00:00:00Z', boards = BOARDS } = {}) => {
+  const res = checkBoardClaim(body, { inferred: inferRoutes(files, '', TABLE), files, strict: evidenceJudgementEnforced(TABLE, createdAt), table: TABLE, boards })
+  return { blocked: !res.ok, lines: res.lines }
+}
 const modifiedTsx = [{ path: 'src/workbench/Foo.tsx', status: 'M' }]
 const text = (result) => result.lines.join('\n')
 
 test('独立验收按 PR 创建日切换首行格式，含生效日当天', () => {
-  const body = [FULL_CARD, acceptanceBody({ first: '结论：通过' }), '## 拍板图', '- Foo: a, b'].join('\n')
-  const files = [{ path: 'src/workbench/NewPanel.tsx', status: 'A' }]
-  assert.equal(judge(body, files, { createdAt: '2026-10-21T23:59:59Z' }).blocked, false)
-  const strictResult = judge(body, files, { createdAt: '2026-10-22T00:00:00Z' })
-  assert.equal(strictResult.blocked, true)
+  const body = acceptanceBody({ first: '结论：通过' })
+  assert.equal(checkIndependentAcceptance(body, { stage: 'merge', strict: evidenceJudgementEnforced(TABLE, '2026-10-21T23:59:59Z'), headSha: HEAD }).ok, true)
+  const strictResult = checkIndependentAcceptance(body, { stage: 'merge', strict: evidenceJudgementEnforced(TABLE, '2026-10-22T00:00:00Z'), headSha: HEAD })
+  assert.equal(strictResult.ok, false)
   assert.match(text(strictResult), /报告第一行要以『通过』或『不通过』开头/)
 })
 
 test('改界面·好例：认领拍板图清单里的元素，且元素都 implemented → 过', () => {
-  const result = judge(`${CARD}\n## 拍板图\n- Foo: a, b`, modifiedTsx)
+  const result = claimJudge(`${CARD}\n## 拍板图\n- Foo: a, b`, modifiedTsx)
   assert.equal(result.blocked, false, text(result))
 })
 
 test('改界面·既没认领清单也没写例外 → 红（旧判据：没有这一节就不报）', () => {
-  const result = judge(CARD, modifiedTsx)
+  const result = claimJudge(CARD, modifiedTsx)
   assert.equal(result.blocked, true)
   assert.match(text(result), /拍板图/)
 })
 
 test('改界面·写「不适用」但理由不在已登记的例外里 → 红', () => {
-  const result = judge(`${CARD}\n## 拍板图\n- 不适用：这次改动很小不用清单`, modifiedTsx)
+  const result = claimJudge(`${CARD}\n## 拍板图\n- 不适用：这次改动很小不用清单`, modifiedTsx)
   assert.equal(result.blocked, true)
   assert.match(text(result), /已登记的例外/)
 })
 
 test('改界面·已登记的例外 + 具体理由 → 过；理由太空 → 红', () => {
-  const good = judge(`${CARD}\n## 拍板图\n- 不适用：pure-bugfix：点击生成按钮没有反应，只修事件绑定`, modifiedTsx)
+  const good = claimJudge(`${CARD}\n## 拍板图\n- 不适用：pure-bugfix：点击生成按钮没有反应，只修事件绑定`, modifiedTsx)
   assert.equal(good.blocked, false, text(good))
-  const empty = judge(`${CARD}\n## 拍板图\n- 不适用：pure-bugfix：修了`, modifiedTsx)
+  const empty = claimJudge(`${CARD}\n## 拍板图\n- 不适用：pure-bugfix：修了`, modifiedTsx)
   assert.equal(empty.blocked, true)
 })
 
 test('改界面·新增了界面文件时不许用「纯 bug 修复」之类的例外（新界面必须有清单）', () => {
   const files = [{ path: 'src/workbench/NewPanel.tsx', status: 'A' }]
-  const result = judge(`${FULL_CARD}\n${ACCEPT}\n## 拍板图\n- 不适用：pure-bugfix：点击生成按钮没有反应，只修事件绑定`, files)
+  const result = claimJudge(`${FULL_CARD}\n${ACCEPT}\n## 拍板图\n- 不适用：pure-bugfix：点击生成按钮没有反应，只修事件绑定`, files)
   assert.equal(result.blocked, true)
   assert.match(text(result), /新增|新界面/)
-  const claimed = judge(`${FULL_CARD}\n${ACCEPT}\n## 拍板图\n- Foo: a`, files)
+  const claimed = claimJudge(`${FULL_CARD}\n${ACCEPT}\n## 拍板图\n- Foo: a`, files)
   assert.equal(claimed.blocked, false, text(claimed))
 })
 
 test('改界面·认领了不存在的板 / 元素还没 implemented → 红', () => {
-  assert.equal(judge(`${CARD}\n## 拍板图\n- Ghost: a`, modifiedTsx).blocked, true)
+  assert.equal(claimJudge(`${CARD}\n## 拍板图\n- Ghost: a`, modifiedTsx).blocked, true)
   const boards = { Foo: { elements: [{ id: 'a', status: 'missing', owner: '#1' }] } }
-  assert.equal(judge(`${CARD}\n## 拍板图\n- Foo: a`, modifiedTsx, { boards }).blocked, true)
+  assert.equal(claimJudge(`${CARD}\n## 拍板图\n- Foo: a`, modifiedTsx, { boards }).blocked, true)
 })
 
 test('改界面·不碰界面的 PR 不要求清单；规则生效日之前开的 PR 不追溯', () => {
-  assert.equal(judge(CARD.replace('- [x] 新界面 / 改交互', ''), [{ path: 'docs/x.md', status: 'M' }]).blocked, false)
-  const old = judge(CARD, modifiedTsx, { createdAt: '2026-10-21T00:00:00Z' })
+  assert.equal(claimJudge(CARD.replace('- [x] 新界面 / 改交互', ''), [{ path: 'docs/x.md', status: 'M' }]).blocked, false)
+  const old = claimJudge(CARD, modifiedTsx, { createdAt: '2026-10-21T00:00:00Z' })
   assert.equal(old.blocked, false, text(old))
 })
 
@@ -291,7 +295,7 @@ function git(cwd, ...args) {
   return run.stdout
 }
 
-test('#1807 · check-pr-judgement 合并档核验收 HEAD，报告首行只有明确通过才绿', (t) => {
+test('#1807 · check-pr-judgement 合并档核底线验收 HEAD，首行只有明确通过才绿', (t) => {
   const root = fs.mkdtempSync(path.join(process.env.TEMP || os.tmpdir(), 'gates-evidence-'))
   t.after(() => fs.rmSync(root, { recursive: true, force: true }))
   const write = (rel, content) => { fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true }); fs.writeFileSync(path.join(root, rel), content) }
@@ -299,17 +303,17 @@ test('#1807 · check-pr-judgement 合并档核验收 HEAD，报告首行只有�
   write('docs/engineering/generated-allowlist.json', '[]')
   write('docs/engineering/self-written.json', '{"entries":[]}')
   write('docs/engineering/test-routing.json', JSON.stringify(TABLE))
-  write('src/design/tokens.ts', 'export const v = 0\n')
+  write('electron/generation/spendLedger.ts', 'export const v = 0\n')
   git(root, 'add', '-A'); git(root, 'commit', '-q', '-m', 'base')
   const base = git(root, 'rev-parse', 'HEAD').trim()
-  write('src/design/tokens.ts', 'export const v = 1\n')
-  git(root, 'commit', '-qam', 'change design token')
+  write('electron/generation/spendLedger.ts', 'export const v = 1\n')
+  git(root, 'commit', '-qam', 'change spend ledger')
   const head = git(root, 'rev-parse', 'HEAD').trim()
   const run = (body) => spawnSync(process.execPath, [path.join(here, 'check-pr-judgement.mjs')], {
     encoding: 'utf8',
     env: { ...process.env, PR_JUDGEMENT_REPO_ROOT: root, PR_JUDGEMENT_BASE_REF: base, PR_JUDGEMENT_CREATED_AT: '2026-10-23T00:00:00Z', NOMI_PR_BODY: body, GITHUB_EVENT_NAME: '', GITHUB_EVENT_PATH: '', CI: '1' },
   })
-  const body = (head, first = '通过：核对完成') => [FULL_CARD, acceptanceBody({ head, first }), '## 拍板图', '- 不适用：single-element-restyle：只调了一个令牌的颜色值'].join('\n')
+  const body = (commit, first = '通过：核对完成') => [FULL_CARD, acceptanceBody({ head: commit, first })].join('\n')
   const stale = run(body(base.slice(0, 12)))
   assert.equal(stale.status, 1, stale.stdout + stale.stderr)
   assert.match(stale.stdout, /验收 HEAD/)

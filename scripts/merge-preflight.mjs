@@ -174,15 +174,17 @@ function readOptionalBlob(git, ref, file) {
  * 防止两个并行 PR 各自在旧基线上绿灯、合入后叠加突破 scripts/self-written-loc-baseline.json（如 #2181 + #2182），
  * 并核验任何 maxLoc 上调都同时具备 increases 台账（delta ≤ ledgerLines ≤ actualIncrease）与协调确认记录（self-written-loc-increase）。
  */
-export function selfWrittenCapacityCheckVerdict({ git, baseSha, headSha, approvals = null }) {
-  let treeOid
-  try {
-    treeOid = git(['merge-tree', '--write-tree', baseSha, headSha]).split('\n')[0].trim()
-  } catch (error) {
-    return {
-      ok: false,
-      state: 'conflict',
-      line: `✖ 合并树检查失败（base 与 PR 存在合并冲突或无法合并，无法核对合并后自写源码容量）：${String(error?.message ?? error).split('\n')[0]}`,
+export function selfWrittenCapacityCheckVerdict({ git, baseSha, headSha, treeOid: precomputedTreeOid = null, approvals = null }) {
+  let treeOid = precomputedTreeOid
+  if (!treeOid) {
+    try {
+      treeOid = git(['merge-tree', '--write-tree', baseSha, headSha]).split('\n')[0].trim()
+    } catch (error) {
+      return {
+        ok: false,
+        state: 'conflict',
+        line: `✖ 合并树检查失败（base 与 PR 存在合并冲突或无法合并，无法核对合并后自写源码容量）：${String(error?.message ?? error).split('\n')[0]}`,
+      }
     }
   }
   const mergedBaselineRaw = readOptionalBlob(git, treeOid, SELF_WRITTEN_LOC_FILE)
@@ -311,7 +313,7 @@ export function main(argv = process.argv.slice(2), exec = execGhReadSync, git = 
 }
 
 /** 结构化入口（供 merge-pr.mjs 复用同一套判据与取数结果，不复制逻辑）：返回 { code, blocked, headSha, baseSha, report }。 */
-export function runPreflight(argv = process.argv.slice(2), exec = execGhReadSync, git = realGit, root = repoRoot) {
+export function runPreflight(argv = process.argv.slice(2), exec = execGhReadSync, git = realGit, root = repoRoot, options = {}) {
   const gh = (args, { repo } = {}) => exec(repo ? [...args, '--repo', repo] : args, { cwd: repoRoot, maxBuffer: 64 * 1024 * 1024 })
   const prArg = argv.find((arg) => /^\d+$/.test(arg))
   const repoIndex = argv.indexOf('--repo')
@@ -320,7 +322,8 @@ export function runPreflight(argv = process.argv.slice(2), exec = execGhReadSync
     console.error('用法：node scripts/merge-preflight.mjs <PR 号> [--repo owner/name]')
     return { code: 2, blocked: true, headSha: null, baseSha: null, report: null }
   }
-  const view = must('PR 基本信息', () => JSON.parse(gh(['pr', 'view', prArg, '--json', 'title,body,headRefOid,baseRefName,createdAt,statusCheckRollup'], { repo })))
+  const view = options?.prView
+    ?? must('PR 基本信息', () => JSON.parse(gh(['pr', 'view', prArg, '--json', 'title,body,headRefOid,baseRefName,createdAt,statusCheckRollup'], { repo })))
   if (typeof view.title !== 'string' || !view.title.trim()) throw new PreflightDataError('PR 标题')
   const body = view.body ?? ''
   // 检查列表和正文 / head 同一次取：下面核过 fetch 到的 head 就是 headRefOid，所以这份列表就是这个 head 上的。
@@ -330,10 +333,12 @@ export function runPreflight(argv = process.argv.slice(2), exec = execGhReadSync
   const checksVerdict = verifyChecksGreen(view.statusCheckRollup)
   const workersBuildCheck = workersBuildCheckVerdict(view.statusCheckRollup)
 
-  // 「这个 PR 改了什么」只来自本地 git：fetch 基线分支末端和 PR head，本地算 merge-base 与 diff。
-  // 判据代码与政策表仍取本检出（main），数据取 PR 头 / 本 PR 的 diff（「政策取 main、数据取 PR 头」不变）。
+  // 「这个 PR 改了什么」只来自本地 git：优先复用 merge-pr 已 fetch 的提交（避免重复 fetch），否则本地 fetch 一次。
   const baseBranch = view.baseRefName || 'main'
-  const { baseSha, headSha } = must('PR head 与基线分支的提交（git fetch）', () => fetchPrCommits(git, prArg, baseBranch))
+  const preFetched = options?.preFetched
+  const { baseSha, headSha } = preFetched && preFetched.baseBranch === baseBranch && preFetched.baseSha && preFetched.headSha
+    ? { baseSha: preFetched.baseSha, headSha: preFetched.headSha }
+    : must('PR head 与基线分支的提交（git fetch）', () => fetchPrCommits(git, prArg, baseBranch))
   // fetch 到的必须就是正文对应的那一版：取数这几秒里 PR 又推了，就不拿新 head 去判旧正文
   if (headSha !== view.headRefOid) {
     throw new PreflightDataError('和正文同一版的 PR head', new Error(`fetch 到的 pull/${prArg}/head 是 ${headSha.slice(0, 12)}，gh pr view 给的是 ${String(view.headRefOid).slice(0, 12)}（取数这几秒里 PR 又推了？）`))
@@ -423,7 +428,10 @@ export function runPreflight(argv = process.argv.slice(2), exec = execGhReadSync
   })()
   const sameRepo = originRepo && repo && originRepo.toLowerCase() !== repo.toLowerCase() ? null : (originRepo ?? repo ?? null)
   const readComment = (endpoint, expectedPath) => extractSameRepoCommentBody(JSON.parse(gh(['api', endpoint])), expectedPath)
-  const approvals = localApprovals({ pr: Number(prArg) })
+  const approvals = localApprovals({ pr: Number(prArg), root })
+  const boardsCache = new Map()
+  const touchesBoards = files.some((row) => String(row.path).replaceAll('\\', '/').startsWith('docs/design/boards/'))
+  const cachedBoardsAt = (sha, label) => () => (touchesBoards ? must(label, () => boardsAtHead({ git, sha, cache: boardsCache })) : null)
   const judged = evaluatePrBody({
     title: view.title,
     table,
@@ -439,7 +447,7 @@ export function runPreflight(argv = process.argv.slice(2), exec = execGhReadSync
     createdAt: Number(prArg) === RULES_INTRODUCED_BY_PR ? null : view.createdAt,
     enforce: argv.includes('--enforce'), // --enforce：假设路由规则已生效，看这个 PR 会不会红（回放用）
     scenarios,
-    // 花钱类的真付费抽检与 CI 共用唯一解析器；合并档（paidStrict: true）不放行「未验证」并醒目打印协调豁免（#1203 就是写「未验证」被合进来的）
+    // 真花钱运行号核验（合并档严格核对）
     paidStrict: true,
     // 证据判「对不对」的输入（取数在这里，判据在 pr-body-criteria）：PR 当前 head、报告 / 原始结果怎么读、拍板图清单
     evidence: {
@@ -447,31 +455,46 @@ export function runPreflight(argv = process.argv.slice(2), exec = execGhReadSync
       // 协调目录的报告在本机读（读不到 = null = 红）；仓库内路径从 PR 头读；同仓库评论链接用 gh api 读；其余外部链接读不了
       readReport: (ref) => readReportRef(ref, (file) => showAt(headSha, file), undefined, { repoSlug: sameRepo, readComment }),
       readRaw: (ref) => (isRepoRef(ref) ? showAt(headSha, ref) : null),
-      // 拍板图清单和提交历史都取 PR head（PR 自己新增的板在 main 检出里读不到）；规则与判据仍从 base 读。取不到 = 取数失败（红）
-      headRelation: (accepted, head) => {
-        const result = checkHeadAncestry({ git, accepted, head })
+      // 基于内容的验收有效性：干净合主干/rebase 产品代码未变、合车 merge-tree 自动合并、仅改文档/测试/登记表均照算
+      headRelation: (accepted, head, opts = {}) => {
+        const result = checkHeadAncestry({ git, accepted, head, ...opts })
         // 本机必须算得出：算不了（浅克隆、没有历史）不能当通过
         return result.unknown ? { ok: false, reason: `读不到提交历史：${result.reason}` } : result
       },
-      // 批准身份看 base（merge-base）或协调确认记录（NOMI_COORD_APPROVALS，本机、不进仓库）：PR 自己新增的板 / 元素 / 政策字段没有记录就红
+      // 批准身份看 base（merge-base）或协调确认记录（NOMI_COORD_APPROVALS / 兄弟目录 approvals.jsonl）
       approvals,
-      baseBoards: () => must('base 上的拍板图清单', () => boardsAtHead({ git, sha: forkSha })),
-      boards: () => must('PR 头上的拍板图清单', () => boardsAtHead({ git, sha: headSha })),
+      baseBoards: touchesBoards ? cachedBoardsAt(forkSha, 'base 上的拍板图清单') : undefined,
+      boards: touchesBoards ? cachedBoardsAt(headSha, 'PR 头上的拍板图清单') : undefined,
       // ESLint 批量抑制的冻结数上涨：没有协调确认记录就红
       suppressions: () => must('PR 头上的 eslint-suppressions.json', () => suppressionsAt({ git, sha: headSha })),
       baseSuppressions: () => must('base 上的 eslint-suppressions.json', () => suppressionsAt({ git, sha: forkSha })),
     },
   })
-  const capacityCheck = must('合并后自写源码容量核验', () => selfWrittenCapacityCheckVerdict({ git, baseSha, headSha, approvals }))
-  const lockfileCheck = must('合并后依赖锁文件核验', () => mergedLockfileCheckVerdict({ git, baseSha, headSha }))
-  const typecheckCheck = must('合并后全量类型检查核验', () => mergedTypecheckCheckVerdict({ git, baseSha, headSha, root }))
+  // 只算一次 git merge-tree --write-tree，结果复用给容量 / 锁文件 / 类型检查三项核验（消除 3× 重复 merge-tree）
+  let sharedTreeOid = null
+  let sharedMergeConflict = null
+  try {
+    sharedTreeOid = git(['merge-tree', '--write-tree', baseSha, headSha]).split('\n')[0].trim()
+  } catch (error) {
+    sharedMergeConflict = String(error?.message ?? error).split('\n')[0]
+  }
+  const capacityCheck = sharedMergeConflict !== null
+    ? { ok: false, state: 'conflict', line: `✖ 合并树检查失败（base 与 PR 存在合并冲突或无法合并，无法核对合并后自写源码容量）：${sharedMergeConflict}` }
+    : must('合并后自写源码容量核验', () => selfWrittenCapacityCheckVerdict({ git, baseSha, headSha, treeOid: sharedTreeOid, approvals }))
+  const lockfileCheck = sharedMergeConflict !== null
+    ? { ok: false, state: 'conflict', line: `✖ 合并树检查失败（base 与 PR 存在合并冲突，无法核对合并后依赖锁文件）：${sharedMergeConflict}` }
+    : must('合并后依赖锁文件核验', () => mergedLockfileCheckVerdict({ git, baseSha, headSha, treeOid: sharedTreeOid }))
+  const typecheckCheck = sharedMergeConflict !== null
+    ? { ok: false, state: 'conflict', line: `✖ 合并树检查失败（base 与 PR 存在合并冲突，无法核对合并后全量类型检查）：${sharedMergeConflict}` }
+    : must('合并后全量类型检查核验', () => mergedTypecheckCheckVerdict({ git, baseSha, headSha, forkSha, treeOid: sharedTreeOid, checksGreen: checksVerdict.ok, root }))
+  const typecheckLine = typecheckCheck.line ?? (typecheckCheck.state === 'unchanged' ? `✅ 合并后类型检查快路径跳过（${typecheckCheck.reason}）` : null)
   const checkLines = [
     prBodyCheck.line,
     checksVerdict.line,
     ...(workersBuildCheck.line ? [workersBuildCheck.line] : []),
     ...(capacityCheck.line ? [capacityCheck.line] : []),
     ...(lockfileCheck.line ? [lockfileCheck.line] : []),
-    ...(typecheckCheck.line ? [typecheckCheck.line] : []),
+    ...(typecheckLine ? [typecheckLine] : []),
   ]
   const report = mergeReport(prArg, {
     // 到期清单置顶：不进 blocked（判据取本检出，和其余判据代码同一份）。

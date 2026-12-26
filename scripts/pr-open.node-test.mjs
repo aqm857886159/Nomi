@@ -6,21 +6,18 @@ import test from 'node:test'
 import { makeTempDir } from './_test-temp.mjs'
 import { ROUTING_FILE } from './pr-judgement-lib.mjs'
 
-const card = [
-  '## 设计卡',
-  '- ★1 用户怎么用：协调在推送前核对分支。',
-  '- ★2 谁做得最好：复用 GitHub Actions 的运行状态。',
-  '- ★3 约束与全部的家：并行规则从 CLAUDE.md 生成。',
-  '- ★4 全状态：有冲突先合并，文件互不相干就放行。',
-  '- ★9 验收与回滚：本地运行测试，回滚用 revert。',
-  '## 碰到的规则与门岗',
-  '- CLAUDE.md：更新并行纪律',
+const FIVE_LINE_BODY = [
+  '1. 做了什么：更新说明文档。',
+  '2. 创作者感觉到什么：文案更清晰。',
+  '3. 怎么验的（带图）：本地运行 node:test 通过。',
+  '4. 碰没碰钱和老项目：没碰钱，没碰老项目。',
+  '5. 删了什么：无。',
 ].join('\n')
 
 // A call that slips past the test double must not reach a real account. Leave PATH alone: on Linux git lives next to gh.
 const isolated = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(?:gh_.*|github_token)$/i.test(key)))
 
-function fixture() {
+function fixture(changedRel = 'CLAUDE.md', content = '更新说明') {
   const cwd = makeTempDir('pr-open-')
   const git = (...args) => execFileSync('git', args, { cwd, encoding: 'utf8' })
   const commit = () => {
@@ -33,8 +30,10 @@ function fixture() {
   fs.writeFileSync(path.join(cwd, 'docs/engineering/self-written.json'), '{"entries":[]}\n')
   commit()
   git('update-ref', 'refs/remotes/origin/main', 'HEAD')
-  fs.writeFileSync(path.join(cwd, 'CLAUDE.md'), '并行纪律')
+  fs.mkdirSync(path.dirname(path.join(cwd, changedRel)), { recursive: true })
+  fs.writeFileSync(path.join(cwd, changedRel), content)
   commit()
+  const headSha = git('rev-parse', 'HEAD').trim()
 
   const calls = path.join(cwd, 'calls')
   const preload = path.join(cwd, 'use fake gh.cjs')
@@ -55,80 +54,59 @@ process.exitCode = Number(process.env.GH_EXIT)
     const result = spawnSync(process.execPath, ['--require', preload, path.join(import.meta.dirname, 'pr-open.mjs'), '--', ...args, '--body-file', 'draft file.md'], {
       cwd, encoding: 'utf8',
       env: { ...isolated, GH_CONFIG_DIR: cwd, GH_TOKEN: 'no-account', GH_CALLS: calls, GH_EXIT: String(exit),
-        PR_JUDGEMENT_REPO_ROOT: cwd, NOMI_PR_BODY: card, PR_JUDGEMENT_CREATED_AT: '2020-01-01' },
+        PR_JUDGEMENT_REPO_ROOT: cwd, PR_JUDGEMENT_CREATED_AT: '2026-12-26T00:00:00Z' },
     })
-    return { status: result.status, output: result.stdout + result.stderr,
+    return { status: result.status, output: result.stdout + result.stderr, headSha,
       calls: fs.readFileSync(calls, 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line)) }
-  }
-  // 用户报的问题：根因合同 + 账本条目。编号还没有，条目只能停在 reviewed。
-  run.commitLedger = (overrides) => {
-    const contract = 'docs/fixes/2026-10-12-fixture.root-cause.json'
-    const check = 'tests/ux/fixture.walk.mjs'
-    const write = (file, value) => {
-      fs.mkdirSync(path.dirname(path.join(cwd, file)), { recursive: true })
-      fs.writeFileSync(path.join(cwd, file), typeof value === 'string' ? value : JSON.stringify(value))
-    }
-    write(contract, { detected_by: 'user', prevention: { kind: 'centralized-boundary' }, class_regression_tests: [check] })
-    write(check, 'const matrix = []; for (const row of matrix) verify(row)')
-    write('tests/ux/full-walk/escapeLedger/FB-fixture.json', { id: 'FB-fixture', status: 'reviewed', manualReview: 'reviewed',
-      rootCauseContract: contract, classCheck: { kind: 'matrix', file: check }, evidence: ['real task receipt'],
-      completionCommits: [git('rev-parse', 'origin/main').trim()], ...overrides })
-    commit()
   }
   return run
 }
 
-test('pr:open create admits a reviewed escape entry because no PR number exists yet; edit does not', () => {
-  const run = fixture()
-  run.commitLedger()
-  const created = run(card, ['create'])
-  assert.equal(created.status, 0, created.output)
-  assert.deepEqual(created.calls, [['pr', 'create', '--body-file', 'draft file.md']])
-  const edited = run(card, ['edit', '2134'])
-  assert.equal(edited.status, 1, edited.output)
-  assert.deepEqual(edited.calls, [])
-  assert.match(edited.output, /转成 fixed/)
-})
-
-test('pr:open create still rejects an escape entry without a real commit or a class check, before any gh call', () => {
-  for (const missing of [{ completionCommits: [] }, { classCheck: undefined }]) {
-    const run = fixture()
-    run.commitLedger(missing)
-    const result = run(card, ['create'])
-    assert.equal(result.status, 1, `${JSON.stringify(missing)}\n${result.output}`)
-    assert.deepEqual(result.calls, [])
-    assert.match(result.output, /转成 fixed/)
+test('pr:open --print-template outputs the 5-line PR template', () => {
+  const res = spawnSync(process.execPath, [path.join(import.meta.dirname, 'pr-open.mjs'), '--', '--print-template'], { encoding: 'utf8' })
+  assert.equal(res.status, 0, res.stderr)
+  for (const line of ['1. 做了什么：', '2. 创作者感觉到什么：', '3. 怎么验的（带图）：', '4. 碰没碰钱和老项目：', '5. 删了什么：']) {
+    assert.ok(res.stdout.includes(line), `missing template line: ${line}`)
   }
 })
 
-test('pr:open replays #2134 and a merge-only rejection before any gh call', () => {
+test('pr:open create & edit accept a minimal 5-line body on non-bottom-line PRs and invoke gh once', () => {
   const run = fixture()
-  for (const args of [['create'], ['edit', '2134']]) {
-    const bad = run('## 设计卡\n短版：调整交付规则。', args)
-    assert.equal(bad.status, 1)
-    assert.deepEqual(bad.calls, [])
-    assert.match(bad.output, /设计卡缺格：1、2、3、4、9/)
-    assert.match(bad.output, /没点名：CLAUDE.md/)
-    const mergeOnly = run(card + '\n## 做了什么\n- 后续提交再补。', args)
-    assert.equal(mergeOnly.status, 1, mergeOnly.output)
-    assert.deepEqual(mergeOnly.calls, [])
-    assert.match(mergeOnly.output, /判据通过（推送档/)
-    assert.match(mergeOnly.output, /判据（合并档）没过/)
-  }
-})
-
-test('a valid body passes both judgements and gh gets exactly one create or edit, including on write failure', () => {
-  const run = fixture()
-  for (const args of [['create', '--draft', '--title', '分支规则'], ['edit', '2134']]) {
-    const result = run(card, args)
+  for (const args of [['create', '--draft', '--title', '更新说明'], ['edit', '2134']]) {
+    const result = run(FIVE_LINE_BODY, args)
     assert.equal(result.status, 0, result.output)
-    assert.match(result.output, /判据通过（推送档/)
-    assert.match(result.output, /判据通过（合并档/)
     assert.deepEqual(result.calls, [['pr', ...args, '--body-file', 'draft file.md']])
   }
-  const failed = run(card, ['--title', 'test'], 7)
+  const failed = run(FIVE_LINE_BODY, ['--title', 'test'], 7)
   assert.equal(failed.status, 7)
   assert.equal(failed.calls.length, 1)
   assert.equal(failed.calls[0][1], 'create')
-  assert.deepEqual(run(card, ['edit', '2134', '--body', 'other']).calls, [])
+  assert.deepEqual(run(FIVE_LINE_BODY, ['edit', '2134', '--body', 'other']).calls, [])
+})
+
+test('pr:open blocks leaked secrets or local paths before calling gh', () => {
+  const run = fixture()
+  const leaked = `${FIVE_LINE_BODY}\n日志见 ${['', 'Users', 'alice', 'run.log'].join('/')}\n`
+  for (const args of [['create'], ['edit', '2134']]) {
+    const blocked = run(leaked, args)
+    assert.equal(blocked.status, 1, blocked.output)
+    assert.deepEqual(blocked.calls, [])
+    assert.match(blocked.output, /敏感信息/)
+  }
+})
+
+test('pr:open create allows pending review on bottom-line PRs; edit blocks until non-author 通过 + commit SHA is added', () => {
+  const run = fixture('electron/generation/spendLedger.ts', 'export const cost = 1\n')
+  const created = run(FIVE_LINE_BODY, ['create'])
+  assert.equal(created.status, 0, created.output)
+  assert.equal(created.calls.length, 1)
+
+  const editWithoutReview = run(FIVE_LINE_BODY, ['edit', '2134'])
+  assert.equal(editWithoutReview.status, 1, editWithoutReview.output)
+  assert.deepEqual(editWithoutReview.calls, [])
+  assert.match(editWithoutReview.output, /碰底线（扣钱）/)
+
+  const editWithReview = run(`${FIVE_LINE_BODY}\n通过：已核对扣费边界 ${editWithoutReview.headSha.slice(0, 12)}\n`, ['edit', '2134'])
+  assert.equal(editWithReview.status, 0, editWithReview.output)
+  assert.deepEqual(editWithReview.calls, [['pr', 'edit', '2134', '--body-file', 'draft file.md']])
 })
