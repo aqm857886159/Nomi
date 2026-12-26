@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 
-import { decisionRecordOf, type ApprovalDecisionRef } from "./approvalReceiptDecision";
+import { decisionRecordOf, liveChallenge, type ApprovalDecisionRef } from "./approvalReceiptDecision";
 import { writeJsonFileAtomic } from "../jsonFile";
 import type { ProductionRunLock } from "../productionRun/productionRunLock";
 import type { MultiShotGateProjection } from "../productionRun/shotPricing";
@@ -486,19 +486,10 @@ export function createApprovalReceiptAuthority(deps: ApprovalReceiptAuthorityDep
     return { challenge, token: encode(challenge) };
   }
 
-  /**
-   * 同一个 challengeKey 现在还有效的那一条。过期的留在账上只供查账，不挡在前面：以前两处都取「第一条同号的」，
-   * 那条一旦过期，之后每重开一次就再造一条，同一份授权同时有好几条有效的挑战，各自都能铸出收据（#91）。
-   */
-  function liveChallenge(state: ApprovalReceiptState, challengeKey: string, at: string, usable: (record: ChallengeRecord) => boolean): ChallengeRecord | undefined {
-    return Object.values(state.challenges).find((record) => record.input.challengeKey === challengeKey
-      && Date.parse(at) < Date.parse(record.challenge.expiresAt) && usable(record));
-  }
-
   function requestChallenge(input: HumanApprovalChallengeInput): { input: HumanApprovalChallengeInput; token: string; challenge: HumanApprovalChallengeV1 } {
     return mutate<{ input: HumanApprovalChallengeInput; token: string; challenge: HumanApprovalChallengeV1 }>((state) => {
       const issuedAt = now();
-      const existing = liveChallenge(state, input.challengeKey, issuedAt, (record) => record.status !== "expired");
+      const existing = liveChallenge(state.challenges, input.challengeKey, issuedAt, (record) => record.status !== "expired");
       if (existing) {
         const { ttlMs: _existingTtl, ...existingBinding } = existing.input;
         const { ttlMs: _requestedTtl, ...requestedBinding } = input;
@@ -708,7 +699,7 @@ export function createApprovalReceiptAuthority(deps: ApprovalReceiptAuthorityDep
   function issueDecisionReceipt(input: HumanApprovalChallengeInput, decision: MainProcessDecision): HumanApprovalReceiptV1 {
     return mutate<HumanApprovalReceiptV1>((state) => {
       const issuedAt = now();
-      const existing = liveChallenge(state, input.challengeKey, issuedAt, (record) => record.status === "accepted" && Boolean(record.receiptToken));
+      const existing = liveChallenge(state.challenges, input.challengeKey, issuedAt, (record) => record.status === "accepted" && Boolean(record.receiptToken));
       if (existing?.receiptToken) {
         const { ttlMs: _existingTtl, ...existingBinding } = existing.input;
         const { ttlMs: _requestedTtl, ...requestedBinding } = input;
