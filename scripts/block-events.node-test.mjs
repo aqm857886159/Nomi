@@ -104,11 +104,11 @@ test('a deliberately red gate in the full suite appends one schema-valid line (r
   const dir = makeTempDir('block-events-e2e-')
   t.after(() => cleanupTestTemp(dir))
   const file = path.join(dir, 'events.jsonl')
-  // check:pr-judgement 拿到一份空正文（NOMI_PR_BODY=''）= 设计卡都没有 → 红；这是真门岗、真汇总出口
-  const result = spawnSync(process.execPath, [path.join(repoRoot, 'scripts/run-gates-contracts.mjs'), 'check:pr-judgement'], {
+  // check:root-cause-contracts 拿到一个不存在的比较基线 → 红（判不了就不放行）；这是真门岗、真汇总出口
+  const result = spawnSync(process.execPath, [path.join(repoRoot, 'scripts/run-gates-contracts.mjs'), 'check:root-cause-contracts'], {
     cwd: repoRoot,
     encoding: 'utf8',
-    env: { ...process.env, CI: '', GITHUB_ACTIONS: '', NOMI_PR_BODY: '', NOMI_BLOCK_EVENTS_FILE: file },
+    env: { ...process.env, CI: '', GITHUB_ACTIONS: '', ROOT_CAUSE_BASE_REF: 'refs/heads/does-not-exist', NOMI_BLOCK_EVENTS_FILE: file },
     timeout: 240_000,
   })
   assert.equal(result.status, 1, `${result.stdout}\n${result.stderr}`)
@@ -116,5 +116,5 @@ test('a deliberately red gate in the full suite appends one schema-valid line (r
   assert.equal(records.length, 1)
   assertValid(records[0])
   assert.equal(records[0].stage, 'gates')
-  assert.deepEqual(records[0].gates, ['check:pr-judgement'])
+  assert.deepEqual(records[0].gates, ['check:root-cause-contracts'])
 })

@@ -6,10 +6,14 @@ import { findModelOptionByIdentifier } from '../../../../config/modelOptionResol
 import { useModelOptionsState } from '../../../../config/useModelOptions'
 import { useVendorPreferenceOrder } from '../../../common/useVendorPreference'
 import InlineParameterBar, { type ComposerFooterSlots } from '../../../generationCanvas/nodes/InlineParameterBar'
-import { modelOptionIdentity } from '../../../common/useDedupedModelSelect'
+import { modelOptionIdentity, type ModelVariantMenu } from '../../../common/useDedupedModelSelect'
 import { resolveStoryboardImageDefault, resolveStoryboardVideoDefault } from '../../../generationCanvas/agent/availableModels'
 import { buildModeMenu } from '../../../generationCanvas/nodes/controls/modeMenuModel'
 import { imageModeOptions, modeMenuOptions } from '../../../generationCanvas/nodes/controls/modeMenuOptions'
+import { archetypeChoiceInMeta } from '../../../../../electron/shared/modelArchetypes'
+import { currentArchetypeVariant } from '../../../generationCanvas/nodes/controls/archetypeMeta'
+import { useVendorMappingsReader } from '../../../generationCanvas/nodes/controls/useChannelCreateBody'
+import { useVariantAxisLiveOf } from '../../../generationCanvas/nodes/controls/useVariantAxisLiveOf'
 import { useStoryboardRowDensity } from './storyboardRowDensity'
 import { composerHeadlineParts } from '../../../generationCanvas/nodes/composerHeadlineSummary'
 import { resolveArchetypeForOption } from '../../../generationCanvas/nodes/nodeModelArchetype'
@@ -21,6 +25,7 @@ import {
   storyboardComposerMeta,
   composerEntryIndex,
   type ComposerChange,
+  type ComposerModelPick,
   type ComposerTarget,
 } from './storyboardComposerModel'
 
@@ -30,8 +35,8 @@ import {
  * 2026-11-14 用户：「画布以及画布的列表形式 以及 分镜那里……应该是一套设计 都复用」。
  *
  * 分镜自己只多一样东西，走同一块面板，不另造控件：图片镜的「停留时长」（进时间轴停几秒）不是模型参数，
- * 作为面板里的一组选项出现（`extraControls`）。和画布的差别只剩宿主给的宽度、分镜不能选变体（没有存变体的字段）、
- * 图片方式也有方式格（分镜的方式是方案写明的，画布图片节点按放没放图现算、没有这一格）。
+ * 作为面板里的一组选项出现（`extraControls`）。模型菜单和画布一样按档位分行（Seedance 的 标准 / Fast / Mini 各一行）。
+ * 和画布的差别只剩宿主给的宽度、图片方式也有方式格（分镜的方式是方案写明的，画布图片节点按放没放图现算、没有这一格）。
  */
 
 type DefaultModelRef = { modelKey?: string; modelVendor?: string }
@@ -74,11 +79,10 @@ type Props = {
   kind: 'image' | 'video'
   modelGroupLabels?: Record<'image' | 'video', string> | undefined
   modelOptions: readonly ModelOption[]
-  /** 叠在画布 meta 上的分镜值（镜头的 `duration` 住 `durationSec`）。 */
-  metaOverrides?: Readonly<Record<string, unknown>>
   /** 面板里多一组分镜自己的选项（图片镜的停留时长）。 */
   extraControls?: readonly DynamicModelControl[]
-  onModelChange: (modelKey: string, vendor?: string) => void
+  /** 点了模型菜单的一行（分档的模型每档一行）；该写哪几样由 `storyboardModelPick` 定。 */
+  onModelChange: (picked: ComposerModelPick) => void
   onModeChange: (modeId: string) => void
   onChange: (change: ComposerChange) => void
   onExtraChange?: (key: string, value: string) => void
@@ -87,15 +91,12 @@ type Props = {
 }
 
 export default function StoryboardComposerParams({
-  target, kind, modelGroupLabels, modelOptions, metaOverrides, extraControls = [], onModelChange, onModeChange, onChange, onExtraChange, footer,
+  target, kind, modelGroupLabels, modelOptions, extraControls = [], onModelChange, onModeChange, onChange, onExtraChange, footer,
 }: Props): JSX.Element {
   const { t } = useTranslation()
   const orderedVendorKeys = useVendorPreferenceOrder()
   const option = findModelOptionByIdentifier(modelOptions, target.modelKey, target.modelVendor, orderedVendorKeys)
-  const meta = React.useMemo(
-    () => ({ ...storyboardComposerMeta(target, composerEntryIndex(option)), ...(metaOverrides ?? {}) }),
-    [target, option, metaOverrides],
-  )
+  const meta = React.useMemo(() => storyboardComposerMeta(target, composerEntryIndex(option)), [target, option])
   const modelControls = React.useMemo(() => storyboardComposerControls(option, meta, kind), [option, meta, kind])
   const controls: DynamicModelControl[] = React.useMemo(
     // 记着的模型此刻不可用时，分镜自己的选项（停留时长）仍可改。
@@ -104,8 +105,14 @@ export default function StoryboardComposerParams({
   )
   const extraKeys = React.useMemo(() => new Set(extraControls.map((control) => control.key)), [extraControls])
 
-  const archetype = resolveArchetypeForOption(option, { variantId: undefined, modelId: option?.modelKey })
-  const storedModeId = (meta.archetype as { modeId?: string } | undefined)?.modeId ?? ''
+  const archetype = resolveArchetypeForOption(option, { variantId: target.variantId, modelId: option?.modelKey })
+  const axisLiveOf = useVariantAxisLiveOf(useVendorMappingsReader())
+  const variantMenu: ModelVariantMenu = {
+    activeVariantId: archetype ? currentArchetypeVariant(archetype, meta)?.id ?? '' : '',
+    axisLiveOf,
+    onPick: ({ value, vendor }, variantId) => onModelChange({ modelKey: value, modelVendor: vendor, variantId }),
+  }
+  const storedModeId = archetypeChoiceInMeta(meta).modeId ?? ''
   // 没存方式的镜头照「这一镜实际会用的方式」显示（和发送同一个解析：存的 → 档案默认 → 第一种），
   // 不显示「选择」——以前分镜只在摘要前缀存了的方式名，没存就不写；换成方式格后空值会露出 NomiSelect 的「选择」。
   const modeId = storedModeId
@@ -173,7 +180,8 @@ export default function StoryboardComposerParams({
         selectedModelOption={option}
         archetype={archetype}
         meta={meta}
-        onModelChange={onModelChange}
+        onModelChange={(modelKey, modelVendor) => onModelChange({ modelKey, modelVendor })}
+        variantMenu={variantMenu}
         onCatalogControlChange={(control, value) => route({ key: control.key, type: undefined as never, options: [] }, value)}
         onParameterControlChange={(control, value) => route(control, value)}
         {...(headlineParts.length ? { summaryParts: headlineParts } : {})}

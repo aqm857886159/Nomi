@@ -28,7 +28,7 @@
 - `scripts/check-push-bypass.mjs` 审的是 push 记录，没有记录就没有可审的；
 - `scripts/claude-hooks/secret-guard.sh` 只看**子命令上的选项**（`commit --no-verify` / `add -f`），而 `-c core.hooksPath=` 是 **git 全局选项**、`HUSKY=0` 是**前置环境赋值**，两者都不在选项列里——它对这两种写法**完全失明**，不是漏判，是看不见。
 
-这正是 **R28**（防线建在最早能拦住的那层）的反面教材：能在 commit 前一秒零代价拦住的事，被留到了 push 之后靠人复核。
+这正是规则 R17「加门岗、门岗红了」的反面教材：能在 commit 前一秒零代价拦住的事，被留到了 push 之后靠人复核。
 
 ## 顺带两个「分列」的坑（同一次开发中各让全部拦截静默失效）
 

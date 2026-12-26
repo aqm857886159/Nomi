@@ -19,7 +19,7 @@ vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => k
  */
 const props = { label: '生成', ariaLabel: '生成第 3 镜', onClick: () => undefined }
 const render = (node: React.ReactElement, sendIconOnly?: boolean): string => renderToStaticMarkup(
-  sendIconOnly === undefined ? node : <ComposerBarYieldContext.Provider value={{ sendIconOnly }}>{node}</ComposerBarYieldContext.Provider>,
+  sendIconOnly === undefined ? node : <ComposerBarYieldContext.Provider value={{ sendIconOnly, statusIconOnly: false }}>{node}</ComposerBarYieldContext.Provider>,
 )
 
 describe('ComposerSendButton 让法', () => {

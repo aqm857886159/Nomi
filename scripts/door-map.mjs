@@ -102,9 +102,8 @@ function collectSourceFiles(roots, includeTests) {
 }
 
 /** 一个文件导出的全部符号名——把「给我这个文件的门」翻译成「给我它导出的这些符号的门」。 */
-function exportedSymbolsOf(relFile) {
-  const absolute = path.resolve(repoRoot, relFile)
-  const source = parse(relFile, fs.readFileSync(absolute, 'utf8'))
+export function exportedSymbolsOf(relFile, text = fs.readFileSync(path.resolve(repoRoot, relFile), 'utf8')) {
+  const source = parse(relFile, text)
   const names = new Set()
   const isExported = (node) => (ts.getCombinedModifierFlags(node) & ts.ModifierFlags.Export) !== 0
   for (const statement of source.statements) {
@@ -230,9 +229,11 @@ export function doorsForTargets(targets, { roots = DEFAULT_ROOTS, includeTests =
   })
 }
 
-/** 生产代码（src、electron，不含测试）的文件与读法。 */
-export function productionSources() {
-  return { files: collectSourceFiles(DEFAULT_ROOTS, false), readFile: (file) => fs.readFileSync(path.resolve(repoRoot, file), 'utf8') }
+/** 生产代码（src、electron，不含测试）的文件与读法；一趟要数好几个名字，读过的不再读第二遍。 */
+export function productionSources(roots = DEFAULT_ROOTS) {
+  const texts = new Map()
+  const readFile = (file) => texts.get(file) ?? texts.set(file, fs.readFileSync(path.resolve(repoRoot, file), 'utf8')).get(file)
+  return { files: collectSourceFiles(roots, false), readFile }
 }
 
 function main() {

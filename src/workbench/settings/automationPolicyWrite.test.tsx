@@ -42,7 +42,7 @@ describe('useAutomationPolicyWrite', () => {
     await act(async () => { api.update({ systemNotifications: !before }); await new Promise((resolve) => setTimeout(resolve, 0)) })
     expect(api.policy.systemNotifications).toBe(before)
     expect(api.error).toBe(i18n.t('settings.ai.policyWriteFailed'))
-    expect(i18n.getFixedT('en')('settings.ai.policyWriteFailed')).not.toMatch(/[\u3400-\u9fff]/)
+    expect(i18n.t('settings.ai.policyWriteFailed', { lng: 'en' })).not.toMatch(/[\u3400-\u9fff]/)
   })
 
   it('写成功：开关停在新值，不出失败说明；之后的失败说明在下一次成功时清掉', async () => {

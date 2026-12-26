@@ -139,8 +139,7 @@ describe('Agent slash rows and chip selection', () => {
     ['zh-CN', '推轨跟拍'],
     ['en', 'Dolly Tracking'],
   ])('keeps user entries first, effects with prompts and localized group labels in %s', async (language, dolly) => {
-    const t = i18n.getFixedT(language)
-    const sectionSkills = t('agentPanelV4.sectionSkills')
+    const sectionSkills = i18n.t('agentPanelV4.sectionSkills', { lng: language })
     await i18n.changeLanguage(language)
     const search = (query: string) => buildAgentSlashRows({ ...items, language, sectionSkills, query })
     const rows = search('')
@@ -148,7 +147,11 @@ describe('Agent slash rows and chip selection', () => {
       'skill:my-custom-writer', 'skill:brand-film-director', 'skill:storyboard-planner',
       'prompt:user-prompt-1', 'prompt:effect-dolly-track', 'prompt:public-over-shoulder',
     ])
-    expect([...new Set(rows.map(row => row.section))]).toEqual([sectionSkills, t('generationCommon.slash.mine'), t('generationCommon.slash.builtin')])
+    expect([...new Set(rows.map(row => row.section))]).toEqual([
+      sectionSkills,
+      i18n.t('generationCommon.slash.mine', { lng: language }),
+      i18n.t('generationCommon.slash.builtin', { lng: language }),
+    ])
     expect(rows[1]?.illustration).toBe(true)
     expect(rows[2]?.selected).toBe(true)
     expect(rows[4]).toMatchObject({ name: dolly, selected: true, illustration: true })
