@@ -12,6 +12,7 @@ metadata:
       - text
     library:
       kind: skill
+      indexTier: resident
       title:
         zh-CN: 文稿编辑
         en: Document editing

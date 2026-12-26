@@ -9,6 +9,7 @@ metadata:
       - add_anchors
     library:
       kind: skill
+      indexTier: resident
       title:
         zh-CN: 定妆定景
         en: Character and scene planning

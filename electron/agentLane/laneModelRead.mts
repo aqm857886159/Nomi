@@ -20,11 +20,11 @@ export function laneModelReadSpec(): LaneToolSpec {
 }
 
 /** pi 工具形状（描述取首句进 schema，全文进系统提示词——与 `laneTools.mts` 同一条纪律）。 */
-const laneModelReadDefinition = (() => {
+const laneModelReadBase = (() => {
   const spec = laneModelReadSpec();
   return {
+    spec,
     name: spec.name, label: 'Models',
-    description: laneToolModelDescription(spec),
     promptSnippet: spec.promptSnippet,
     parameters: toModelVisibleSchema(spec.schema, { toolName: spec.name }),
     ...laneExecutionFields(spec),
@@ -49,8 +49,10 @@ const laneModelReadDefinition = (() => {
 export function createLaneModelRead(
   resolve: () => readonly AgentModelEntry[],
   availabilityOf: (entry: AgentModelEntry) => ModelAvailabilityFacts | undefined,
+  options?: { readonly includeExamples?: boolean },
 ) {
-  return { ...laneModelReadDefinition, execute: async (toolCallId, raw) => {
+  const { spec, ...definition } = laneModelReadBase;
+  return { ...definition, description: laneToolModelDescription(spec, options), execute: async (toolCallId, raw) => {
     const kind = typeof raw === 'object' && raw !== null && 'kind' in raw && typeof raw.kind === 'string'
       ? raw.kind
       : undefined;

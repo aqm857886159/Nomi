@@ -5,7 +5,7 @@
       "aliasBoundInput": null,
       "alsoCovers": null,
       "contractId": "canvas.read",
-      "description": "Read all canvas nodes (id, kind, title, prompt, model, status), shot rows and checks, links, groups and selection. Before any change to shots, links or groups; whenever the user asks what is on the canvas or what is still waiting on them; and when they name shot-table shots by number (\"remake shots 2-3\"). Do not use it to read the script (read_script), the timeline (read_timeline) or the media library (look_at_media). It never changes anything. Takes no arguments. Every id you pass to a write verb comes from here; inventing an id is the most common way an edit fails. Nothing changes; it only reads.",
+      "description": "Read canvas nodes, shot rows, links, groups and selection. Before editing shots, links or groups, or when resolving shot numbers. Not for script (read_script), timeline (read_timeline) or media (look_at_media). No arguments. Source of all canvas ids. Nothing changes; it only reads.",
       "effect": "read",
       "effectGroups": null,
       "examples": [
@@ -26,7 +26,7 @@
       "promptGuidelines": [
         "Read before you write: use only IDs read in this conversation."
       ],
-      "promptSnippet": "Read all canvas nodes (id, kind, title, prompt, model, status), shot rows and checks, links, groups and selection.",
+      "promptSnippet": "Read canvas nodes, shot rows, links, groups and selection.",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {},
@@ -37,7 +37,7 @@
       "aliasBoundInput": null,
       "alsoCovers": null,
       "contractId": "document.read",
-      "description": "Read the full creation document or the user's current selection as plain text. Before editing the script, when splitting it into shots, and when the user is on the creation page and says \"this\" or \"here\" about the script (use scope selection — selection exists only there; on other pages those words mean what is selected on that page). Not for shots or canvas content (look_at_canvas). An empty selection means ask, not guess. scope is full (default) or selection. Long text is truncated to the first 2000 lines or 50KB; the result says so when that happens. Nothing changes; it only reads.",
+      "description": "Read the creation document or current selection as plain text. Before editing/splitting the script, or when the user on the creation page says \"this\" (scope selection). Not for canvas shots (look_at_canvas). Ask if selection is empty. scope: full (default) or selection. Truncated to 2000 lines or 50KB if longer. Nothing changes; it only reads.",
       "effect": "read",
       "effectGroups": null,
       "examples": [
@@ -70,12 +70,12 @@
       "promptGuidelines": [
         "Read before you write: use only IDs read in this conversation."
       ],
-      "promptSnippet": "Read the full creation document or the user's current selection as plain text.",
+      "promptSnippet": "Read the creation document or current selection as plain text.",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
           "scope": {
-            "description": "full (default) reads the whole document; selection reads only what the user selected.",
+            "description": "full (default) or selection.",
             "enum": [
               "full",
               "selection"
@@ -90,7 +90,7 @@
       "aliasBoundInput": null,
       "alsoCovers": null,
       "contractId": "timeline.read",
-      "description": "Read timeline metadata and revision, optionally by startFrame and endFrame. Before editing the timeline, and when the user talks about a moment (\"the part around 0:30\" — pass startFrame and endFrame to read only that range). Not for canvas shots that are not on the timeline yet (look_at_canvas). Frames, not seconds: convert with the fps this verb returns. startFrame and endFrame are optional integer frames at the project fps; give both to read one range, neither to read the whole timeline (both return revision). Default framing, audio, position, scale and fontFamily are omitted. Continue with offset=nextOffset, no range. If revision changes, discard pages and restart. Nothing changes; it only reads.",
+      "description": "Read timeline metadata and revision, optionally by frame range. Before editing the timeline or inspecting a specific moment. Not for canvas shots not on the timeline (look_at_canvas). Convert seconds using returned fps. Give both startFrame and endFrame, or neither; page with offset=nextOffset (mutually exclusive with frame range; restart if revision changes). Defaults omitted. Nothing changes; it only reads.",
       "effect": "read",
       "effectGroups": null,
       "examples": [
@@ -118,7 +118,7 @@
       "promptGuidelines": [
         "Read before you write: use only IDs read in this conversation."
       ],
-      "promptSnippet": "Read timeline metadata and revision, optionally by startFrame and endFrame.",
+      "promptSnippet": "Read timeline metadata and revision, optionally by frame range.",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
@@ -145,7 +145,7 @@
       "aliasBoundInput": null,
       "alsoCovers": null,
       "contractId": "timeline.read",
-      "description": "See the cut as exported: 6-12 frame sheet and findings per clip or gap. Report what's broken. After editing, before saying the cut is ready; and to check one stretch: a narrower range gives bigger, denser cells. Not for clip ids, text or the revision (read_timeline). Give both startFrame and endFrame, or neither for the whole film. findings are measured facts: broken (black, white, undecodable, missing, frozen past its source, silent, an empty gap, text outside the frame), usable (why may hold something to mention, such as empty borders), unchecked (nobody looked, not the same as fine; unfinished says what to do). Let the user decide what to do about a broken stretch; never delete or crop on your own. What you judge from the picture yourself only \"looks like\" it. When the result says no picture was given, you have not seen the film. Nothing changes; it only reads.",
+      "description": "Inspect the exported cut: 6-12 frame contact sheet and measured clip/gap findings. After editing before declaring ready, or to inspect a stretch closely. Not for clip ids, text or revision (read_timeline). Both startFrame and endFrame, or neither. findings report measured facts (broken/usable/unchecked); let the user decide fixes (never auto-delete/crop). Visual judgments only \"look like\" it; if no picture was given, you have not seen the film. Nothing changes; it only reads.",
       "effect": "read",
       "effectGroups": null,
       "examples": [
@@ -171,7 +171,7 @@
       "profileReason": null,
       "profiles": null,
       "promptGuidelines": null,
-      "promptSnippet": "See the cut as exported: 6-12 frame sheet and findings per clip or gap. Report what's broken.",
+      "promptSnippet": "Inspect the exported cut: 6-12 frame contact sheet and measured clip/gap findings.",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
@@ -193,7 +193,7 @@
       "aliasBoundInput": null,
       "alsoCovers": null,
       "contractId": "asset.read",
-      "description": "Search project media or inspect one asset's record, codec, frame usage or waveform. The user asks whether a kind of footage exists, or you need the id of library media. A canvas shot needs no lookup: its id from look_at_canvas goes straight into add_clips. It reports container facts only and never describes what is visible or audible. Not for canvas nodes (look_at_canvas) or timeline clips (read_timeline). Give query, kinds and limit to search; give assetId alone to read one asset's record and facts; add startFrame and endFrame to validate a source-frame range; add waveform to read amplitude buckets for a seconds range. Nothing changes; it only reads.",
+      "description": "Search project media or inspect one asset's metadata, frame range or waveform. Finding library footage or asset ids (canvas shots go straight into add_clips from look_at_canvas). Container facts only (no visual/audio content). Not for canvas (look_at_canvas) or timeline (read_timeline). One mode per call: search, assetId, assetId+range, or assetId+waveform. Nothing changes; it only reads.",
       "effect": "read",
       "effectGroups": null,
       "examples": [
@@ -233,7 +233,7 @@
       "promptGuidelines": [
         "Read before you write: use only IDs read in this conversation."
       ],
-      "promptSnippet": "Search project media or inspect one asset's record, codec, frame usage or waveform.",
+      "promptSnippet": "Search project media or inspect one asset's metadata, frame range or waveform.",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
@@ -243,12 +243,12 @@
             "type": "string"
           },
           "endFrame": {
-            "description": "Exclusive source frame after startFrame.",
+            "description": "Exclusive end source frame.",
             "minimum": 1,
             "type": "integer"
           },
           "kinds": {
-            "description": "Media kind filter.",
+            "description": "Kind filter.",
             "items": {
               "enum": [
                 "image",
@@ -261,37 +261,37 @@
             "type": "array"
           },
           "limit": {
-            "description": "Result count (host default and cap).",
+            "description": "Max results.",
             "maximum": 100,
             "minimum": 1,
             "type": "integer"
           },
           "query": {
-            "description": "Media search text.\nmaxLength=200.",
+            "description": "Search text.\nmaxLength=200.",
             "type": "string"
           },
           "startFrame": {
-            "description": "With assetId, validate from this frame at source fps.",
+            "description": "Start source frame (with assetId).",
             "minimum": 0,
             "type": "integer"
           },
           "waveform": {
             "additionalProperties": false,
-            "description": "With assetId, read peak and RMS by bucket.",
+            "description": "Peak/RMS buckets (with assetId).",
             "properties": {
               "buckets": {
-                "description": "Amplitude bucket count.",
+                "description": "Bucket count.",
                 "maximum": 256,
                 "minimum": 1,
                 "type": "integer"
               },
               "endSeconds": {
-                "description": "End in seconds, after startSeconds.",
+                "description": "End (s).",
                 "exclusiveMinimum": 0,
                 "type": "number"
               },
               "startSeconds": {
-                "description": "Seconds from asset start.",
+                "description": "Start (s).",
                 "minimum": 0,
                 "type": "number"
               }
@@ -306,7 +306,7 @@
       "aliasBoundInput": null,
       "alsoCovers": null,
       "contractId": "generation.context.read",
-      "description": "Read the models the user has connected: each model's modes, parameters with allowed values, and reference slots. Before choosing a model or any parameter in add_shots, add_anchors or update_shots, and when the user asks which models can do something. It cannot connect a model or take an API key (start_model_setup). Never invent a model name — copy the exact full name returned here. kind (image, video or audio) narrows the catalog; model (a full name from the list) returns that one model in full. Nothing changes; it only reads.",
+      "description": "Read connected models: modes, allowed parameter values and reference slots. Before picking a model or setting in add_shots, add_anchors or update_shots. Cannot connect providers (start_model_setup). Never invent a model name. Nothing changes; it only reads.",
       "effect": "read",
       "effectGroups": null,
       "examples": [
@@ -331,7 +331,7 @@
       "promptGuidelines": [
         "Read before you write: use only IDs read in this conversation."
       ],
-      "promptSnippet": "Read the models the user has connected: each model's modes, parameters with allowed values, and reference slots.",
+      "promptSnippet": "Read connected models: modes, allowed parameter values and reference slots.",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
@@ -345,7 +345,7 @@
             "type": "string"
           },
           "model": {
-            "description": "Full name of one model to read in full — the same name this verb returns and add_shots, add_anchors or update_shots takes.",
+            "description": "Full model name (id@vendor) to inspect in full.",
             "pattern": "\\S",
             "type": "string"
           }
@@ -359,7 +359,7 @@
         "export.read"
       ],
       "contractId": "generation.run.read",
-      "description": "Read one generation or export job: its stage, progress, result reference and what it has cost so far. The user asks whether something is done, what is still running, or what it cost; before cancel_job. It never starts, retries or reconciles provider work. Not for stopping a job (cancel_job). If a job id is unknown, say so — do not resubmit. Copy domain and jobId from taskRef returned by generate, export_video or look_at_canvas. A node ID is never a task ID. A draft has not executed; do not treat it as a failed execution. Nothing changes; it only reads.",
+      "description": "Read a generation or export job's stage, progress, result ref and cost. Checking job status/cost or before cancel_job. Never starts or retries work; not for stopping a job (cancel_job). Copy domain and jobId from taskRef (generate, export_video, look_at_canvas). Node IDs are not task IDs. Nothing changes; it only reads.",
       "effect": "read",
       "effectGroups": [
         "job-status-cancel"
@@ -387,12 +387,12 @@
       "promptGuidelines": [
         "Read before you write: use only IDs read in this conversation."
       ],
-      "promptSnippet": "Read one generation or export job: its stage, progress, result reference and what it has cost so far.",
+      "promptSnippet": "Read a generation or export job's stage, progress, result ref and cost.",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
           "domain": {
-            "description": "Copy domain from the taskRef returned by the task owner. Never infer it from a node ID.",
+            "description": "Domain from taskRef (never infer from node ID).",
             "enum": [
               "generation",
               "export"
@@ -400,7 +400,7 @@
             "type": "string"
           },
           "jobId": {
-            "description": "The job id returned by generate or export_video, or shown on a canvas node.\nmaxLength=160.",
+            "description": "Job id from taskRef.\nmaxLength=160.",
             "pattern": "\\S",
             "type": "string"
           }
@@ -416,7 +416,7 @@
       "aliasBoundInput": null,
       "alsoCovers": null,
       "contractId": "skill.read",
-      "description": "Search Nomi's prompt library and creator skill catalog by keyword, returning up to five compact entries with title, snippet, source and license. When looking for reference prompt recipes, camera moves, styles or creator skills matching the user's goal before drafting prompts or reading a full skill file. It searches reference prompts and skill summaries, not project media (look_at_media) or model specs (list_models); to store a new skill use save_skill, and load a matched skill's full file with the read tool. query is the search phrase; optional kind (image, video or skill) and model narrow the matches; optional language (zh-CN or en) boosts matching entries in ranking without filtering. Nothing changes; it only reads.",
+      "description": "Search Nomi's prompt library and creator skills by keyword (up to 5 matches). Looking for prompt recipes, camera moves, styles or on-demand creator skills before drafting or reading a full skill file. Not for project media (look_at_media) or models (list_models); save new skills with save_skill, read full skill files with read. Nothing changes; it only reads.",
       "effect": "read",
       "effectGroups": null,
       "examples": [
@@ -440,12 +440,12 @@
         "internal"
       ],
       "promptGuidelines": null,
-      "promptSnippet": "Search Nomi's prompt library and creator skill catalog by keyword, returning up to five compact entries with title, snippet, source and license.",
+      "promptSnippet": "Search Nomi's prompt library and creator skills by keyword (up to 5 matches).",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
           "kind": {
-            "description": "Optional filter: image, video or skill.",
+            "description": "Filter: image, video or skill.",
             "enum": [
               "image",
               "video",
@@ -454,7 +454,7 @@
             "type": "string"
           },
           "language": {
-            "description": "Optional preferred language (zh-CN or en). Only boosts matching entries in ranking; never filters results out. Omit to follow the query or active UI language.",
+            "description": "Preferred language rank boost (never filters).",
             "enum": [
               "zh-CN",
               "en"
@@ -462,12 +462,12 @@
             "type": "string"
           },
           "model": {
-            "description": "Optional model keyword to narrow recipes or skills (for example Seedance or GPT Image 2).\nmaxLength=120.",
+            "description": "Model keyword filter.\nmaxLength=120.",
             "pattern": "\\S",
             "type": "string"
           },
           "query": {
-            "description": "Keywords describing the subject, camera move, style, recipe or creator skill to find.\nmaxLength=200.",
+            "description": "Search keywords.\nmaxLength=200.",
             "pattern": "\\S",
             "type": "string"
           }
@@ -484,7 +484,7 @@
       },
       "alsoCovers": null,
       "contractId": "transcript.read",
-      "description": "Read cached timestamped dialogue segments of a video or audio asset on project frames. You need spoken lines, frame bounds, or whether dialogue is cached or absent. Not for keyword search (use find_transcript) or waveforms (use look_at_media). Optional sourceAssetId, fromFrame, toFrame, maxSegments (default 200). Nothing changes; it only reads.",
+      "description": "Read cached timestamped dialogue segments of a video or audio asset. Needing spoken lines, frame bounds, or transcript availability. Not for keyword search (find_transcript) or waveforms (look_at_media). Nothing changes; it only reads.",
       "effect": "read",
       "effectGroups": null,
       "examples": [
@@ -508,7 +508,7 @@
       "promptGuidelines": [
         "Read before you write: use only IDs read in this conversation."
       ],
-      "promptSnippet": "Read cached timestamped dialogue segments of a video or audio asset on project frames.",
+      "promptSnippet": "Read cached timestamped dialogue segments of a video or audio asset.",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
@@ -543,7 +543,7 @@
       },
       "alsoCovers": null,
       "contractId": "transcript.read",
-      "description": "Search cached transcripts for spoken phrases and return matching frame ranges. You need when a word or phrase was spoken in project media. Not for paging dialogue (use read_transcript) or media files (use look_at_media). Non-empty query; optional sourceAssetId and maxMatches (default 20). Nothing changes; it only reads.",
+      "description": "Search cached transcripts for spoken phrases and frame ranges. Finding when a phrase was spoken in project media. Not for paging dialogue (read_transcript) or media files (look_at_media). Nothing changes; it only reads.",
       "effect": "read",
       "effectGroups": null,
       "examples": [
@@ -566,7 +566,7 @@
       "promptGuidelines": [
         "Read before you write: use only IDs read in this conversation."
       ],
-      "promptSnippet": "Search cached transcripts for spoken phrases and return matching frame ranges.",
+      "promptSnippet": "Search cached transcripts for spoken phrases and frame ranges.",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
@@ -597,7 +597,7 @@
       "aliasBoundInput": null,
       "alsoCovers": null,
       "contractId": "document.write",
-      "description": "Write prose at the cursor, over the selection or at document end. The user asks you to write, rewrite, tighten or extend script text. Never write a diff, a summary of the change, or a plan to write later. Not for shot prompts (add_shots, add_anchors, update_shots). Read the selection first (read_script) unless the user told you exactly what to replace. content is the exact text; where is cursor, selection or end.",
+      "description": "Write prose at cursor, over selection, or at document end. Writing, rewriting, tightening or extending script text. No diffs, summaries or plans. Not for shots (add_shots, add_anchors, update_shots). Read selection first (read_script) unless told verbatim.",
       "effect": "reversible_local",
       "effectGroups": null,
       "examples": [
@@ -627,7 +627,7 @@
       "promptGuidelines": [
         "Write finished prose. Never send a diff, summary or plan."
       ],
-      "promptSnippet": "Write prose at the cursor, over the selection or at document end.",
+      "promptSnippet": "Write prose at cursor, over selection, or at document end.",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
@@ -657,7 +657,7 @@
       "aliasBoundInput": null,
       "alsoCovers": null,
       "contractId": "generation.plan",
-      "description": "Write new shots, stills or clips, as drafts in a plan. The user asks to make, draw or film something new, to split text into shots, or to add shots to a plan. Written shots and cards change with update_shots. Someone or somewhere that recurs needs add_anchors first. Not for links or layout (arrange_canvas), hand-made artifacts (make_artifact) or staging and camera references (stage_shot). Call generate only if the user asks to generate this turn. One item per shot in story order. Settings beside shots apply to all of them. A length, ratio or value the model lacks becomes its nearest one, and a setting it lacks is left out; the answer lists both, so tell the user. This local change cannot be undone in Nomi. This local edit grants no new spending permission; use the tool result for any generation status.",
+      "description": "Draft new shots (stills or clips) in a plan. Creating new shots or splitting text into shots. Edit existing shots with update_shots. Create recurring subjects first with add_anchors. Not for links/layout (arrange_canvas), artifacts (make_artifact) or staging (stage_shot). Call generate only when asked. Ordered shots; top-level settings apply to all. Unsupported values snap or drop (report both). This local change cannot be undone in Nomi. This local edit grants no new spending permission; use the tool result for any generation status.",
       "effect": "reversible_local",
       "effectGroups": [
         "canvas-node-creation"
@@ -704,12 +704,12 @@
         "Read before you write: use only IDs read in this conversation.",
         "When YOU compose a node prompt (the user asked you to write or polish it, or only described an idea): high-quality generation prompt, in the SAME language as the user (Chinese user → Chinese prompt). Write it as a STRUCTURED skeleton, not a run-on sentence. When the user supplied the exact prompt text, copy it verbatim instead and add nothing (no extra atmosphere, light or style words). The skeleton:\n- character/scene reference card: stable appearance/environment description + unified style keywords (neutral full-body pose for a character, empty wide establishing shot for a scene; no plot action).\n- image / keyframe shot: scene·time·light → subject·action·expression → shot language (wide / close-up / low-angle…) → style keywords.\n- video shot: camera move (push / pull / pan / track…) → on-screen action progression → rhythm & duration feel; do NOT restate the static keyframe description.\nKeep the same subject's appearance description consistent across shots. agent-artifact nodes carry no prompt: send an empty string."
       ],
-      "promptSnippet": "Write new shots, stills or clips, as drafts in a plan.",
+      "promptSnippet": "Draft new shots (stills or clips) in a plan.",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
           "aspectRatio": {
-            "description": "Such as 16:9, or auto",
+            "description": "e.g. 16:9 or auto",
             "pattern": "\\S",
             "type": "string"
           },
@@ -723,7 +723,7 @@
             "type": "string"
           },
           "media": {
-            "description": "Stills or clips",
+            "description": "image or video",
             "enum": [
               "image",
               "video"
@@ -731,32 +731,32 @@
             "type": "string"
           },
           "modeId": {
-            "description": "From list_models; default fits the references",
+            "description": "From list_models (default matches refs)",
             "pattern": "\\S",
             "type": "string"
           },
           "model": {
-            "description": "Full model name; default the user's own",
+            "description": "Full model name (default user's)",
             "pattern": "\\S",
             "type": "string"
           },
           "operationId": {
-            "description": "Plan to add to, or \"new\" for a separate one; default this request's plan\nmaxLength=160.",
+            "description": "Plan id, or \"new\" (default current plan)\nmaxLength=160.",
             "pattern": "\\S",
             "type": "string"
           },
           "options": {
-            "description": "Other settings of the model, such as resolution",
+            "description": "Model options (e.g. resolution)",
             "items": {
               "additionalProperties": false,
               "properties": {
                 "name": {
-                  "description": "As list_models prints it",
+                  "description": "From list_models",
                   "pattern": "\\S",
                   "type": "string"
                 },
                 "value": {
-                  "description": "As text",
+                  "description": "String value",
                   "type": "string"
                 }
               },
@@ -774,7 +774,7 @@
               "additionalProperties": false,
               "properties": {
                 "anchorIds": {
-                  "description": "Cards from add_anchors this shot shows",
+                  "description": "Card ids from add_anchors",
                   "items": {
                     "pattern": "\\S",
                     "type": "string"
@@ -786,12 +786,12 @@
                   "type": "number"
                 },
                 "firstFramePrompt": {
-                  "description": "Make this still first, then animate it\nmaxLength=8000.",
+                  "description": "First-frame still prompt\nmaxLength=8000.",
                   "pattern": "[\\s\\S]",
                   "type": "string"
                 },
                 "prompt": {
-                  "description": "What is seen, how it moves and is shot, in the user's language\nmaxLength=8000.",
+                  "description": "Visual, motion & camera prompt (user language)\nmaxLength=8000.",
                   "pattern": "[\\s\\S]",
                   "type": "string"
                 },
@@ -805,12 +805,12 @@
                   "type": "array"
                 },
                 "sceneId": {
-                  "description": "Same for shots of one scene",
+                  "description": "Shared scene id",
                   "pattern": "\\S",
                   "type": "string"
                 },
                 "title": {
-                  "description": "Short, in the user's language\nmaxLength=120.",
+                  "description": "Short title (user language)\nmaxLength=120.",
                   "pattern": "\\S",
                   "type": "string"
                 }
@@ -841,7 +841,7 @@
       "aliasBoundInput": null,
       "alsoCovers": null,
       "contractId": "generation.plan",
-      "description": "Write reference cards for a character, place, prop or style that several shots share. Before the shots that show them; then name the returned ids in anchorIds of add_shots. For a one-off, describe it in the shot with add_shots. Written cards change with update_shots. Not for links or layout (arrange_canvas), hand-made artifacts (make_artifact) or staging (stage_shot). Each card is one picture; carrier text keeps it as words. Settings beside anchors apply to all of them. This local change cannot be undone in Nomi. This local edit grants no new spending permission; use the tool result for any generation status.",
+      "description": "Create reference cards for recurring characters, places, props or styles. Before add_shots; pass returned ids in anchorIds. One-offs go in add_shots; edit cards with update_shots. Not for arrange_canvas, make_artifact or stage_shot. This local change cannot be undone in Nomi. This local edit grants no new spending permission; use the tool result for any generation status.",
       "effect": "reversible_local",
       "effectGroups": [
         "canvas-node-creation"
@@ -876,7 +876,7 @@
         "Read before you write: use only IDs read in this conversation.",
         "When YOU compose a node prompt (the user asked you to write or polish it, or only described an idea): high-quality generation prompt, in the SAME language as the user (Chinese user → Chinese prompt). Write it as a STRUCTURED skeleton, not a run-on sentence. When the user supplied the exact prompt text, copy it verbatim instead and add nothing (no extra atmosphere, light or style words). The skeleton:\n- character/scene reference card: stable appearance/environment description + unified style keywords (neutral full-body pose for a character, empty wide establishing shot for a scene; no plot action).\n- image / keyframe shot: scene·time·light → subject·action·expression → shot language (wide / close-up / low-angle…) → style keywords.\n- video shot: camera move (push / pull / pan / track…) → on-screen action progression → rhythm & duration feel; do NOT restate the static keyframe description.\nKeep the same subject's appearance description consistent across shots. agent-artifact nodes carry no prompt: send an empty string."
       ],
-      "promptSnippet": "Write reference cards for a character, place, prop or style that several shots share.",
+      "promptSnippet": "Create reference cards for recurring characters, places, props or styles.",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
@@ -886,7 +886,7 @@
               "additionalProperties": false,
               "properties": {
                 "carrier": {
-                  "description": "A picture, or words only",
+                  "description": "Image or text-only",
                   "enum": [
                     "visual",
                     "text"
@@ -894,11 +894,11 @@
                   "type": "string"
                 },
                 "dynamicFeatures": {
-                  "description": "Clothes and state",
+                  "description": "Clothes/state",
                   "type": "string"
                 },
                 "kind": {
-                  "description": "What it is",
+                  "description": "Card kind",
                   "enum": [
                     "character",
                     "scene",
@@ -922,7 +922,7 @@
                   "type": "array"
                 },
                 "scope": {
-                  "description": "Every shot, or only shots naming it",
+                  "description": "All or named shots",
                   "enum": [
                     "all",
                     "selective"
@@ -930,11 +930,11 @@
                   "type": "string"
                 },
                 "staticFeatures": {
-                  "description": "Looks that never change",
+                  "description": "Unchanging features",
                   "type": "string"
                 },
                 "title": {
-                  "description": "Name in the story\nmaxLength=120.",
+                  "description": "Name\nmaxLength=120.",
                   "pattern": "\\S",
                   "type": "string"
                 },
@@ -959,37 +959,37 @@
             "type": "array"
           },
           "aspectRatio": {
-            "description": "Such as 16:9, or auto",
+            "description": "e.g. 16:9 or auto",
             "pattern": "\\S",
             "type": "string"
           },
           "modeId": {
-            "description": "From list_models; default fits the references",
+            "description": "From list_models (default matches refs)",
             "pattern": "\\S",
             "type": "string"
           },
           "model": {
-            "description": "Full model name; default the user's own",
+            "description": "Full model name (default user's)",
             "pattern": "\\S",
             "type": "string"
           },
           "operationId": {
-            "description": "Plan to add to, or \"new\" for a separate one; default this request's plan\nmaxLength=160.",
+            "description": "Plan id, or \"new\" (default current plan)\nmaxLength=160.",
             "pattern": "\\S",
             "type": "string"
           },
           "options": {
-            "description": "Other settings of the model, such as resolution",
+            "description": "Model options (e.g. resolution)",
             "items": {
               "additionalProperties": false,
               "properties": {
                 "name": {
-                  "description": "As list_models prints it",
+                  "description": "From list_models",
                   "pattern": "\\S",
                   "type": "string"
                 },
                 "value": {
-                  "description": "As text",
+                  "description": "String value",
                   "type": "string"
                 }
               },
@@ -1017,7 +1017,7 @@
       "aliasBoundInput": null,
       "alsoCovers": null,
       "contractId": "generation.plan",
-      "description": "Change written shots or cards. The user asks to change the prompt, title, length, ratio, model, settings or references of one shot or many. New shots go through add_shots. Links and layout go through arrange_canvas, words in a text node through write_node_text. Only the fields you write change. Each item has its own values, so different shots can change differently in one call. shotId comes from look_at_canvas or the last answer. reset puts a field or setting back to default. A prompt or list replaces the old one; options change by name. This local change cannot be undone in Nomi. This local edit grants no new spending permission; use the tool result for any generation status.",
+      "description": "Edit existing shots or reference cards. Changing prompt, title, duration, ratio, model, settings or references. New shots: add_shots; links/layout: arrange_canvas; text nodes: write_node_text. Patch only supplied fields per item; shotId from look_at_canvas or last reply. reset restores defaults; prompts/lists replace; options merge by name. This local change cannot be undone in Nomi. This local edit grants no new spending permission; use the tool result for any generation status.",
       "effect": "reversible_local",
       "effectGroups": null,
       "examples": [
@@ -1053,7 +1053,7 @@
         "Read before you write: use only IDs read in this conversation.",
         "When YOU compose a node prompt (the user asked you to write or polish it, or only described an idea): high-quality generation prompt, in the SAME language as the user (Chinese user → Chinese prompt). Write it as a STRUCTURED skeleton, not a run-on sentence. When the user supplied the exact prompt text, copy it verbatim instead and add nothing (no extra atmosphere, light or style words). The skeleton:\n- character/scene reference card: stable appearance/environment description + unified style keywords (neutral full-body pose for a character, empty wide establishing shot for a scene; no plot action).\n- image / keyframe shot: scene·time·light → subject·action·expression → shot language (wide / close-up / low-angle…) → style keywords.\n- video shot: camera move (push / pull / pan / track…) → on-screen action progression → rhythm & duration feel; do NOT restate the static keyframe description.\nKeep the same subject's appearance description consistent across shots. agent-artifact nodes carry no prompt: send an empty string."
       ],
-      "promptSnippet": "Change written shots or cards.",
+      "promptSnippet": "Edit existing shots or reference cards.",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
@@ -1063,7 +1063,7 @@
               "additionalProperties": false,
               "properties": {
                 "anchorIds": {
-                  "description": "Whole new list",
+                  "description": "Replacement list",
                   "items": {
                     "pattern": "\\S",
                     "type": "string"
@@ -1071,16 +1071,16 @@
                   "type": "array"
                 },
                 "aspectRatio": {
-                  "description": "Such as 16:9, or auto",
+                  "description": "e.g. 16:9 or auto",
                   "pattern": "\\S",
                   "type": "string"
                 },
                 "card": {
                   "additionalProperties": false,
-                  "description": "Only for cards",
+                  "description": "Card fields only",
                   "properties": {
                     "carrier": {
-                      "description": "A picture, or words only",
+                      "description": "Image or text-only",
                       "enum": [
                         "visual",
                         "text"
@@ -1088,11 +1088,11 @@
                       "type": "string"
                     },
                     "dynamicFeatures": {
-                      "description": "Clothes and state",
+                      "description": "Clothes/state",
                       "type": "string"
                     },
                     "scope": {
-                      "description": "Every shot, or only shots naming it",
+                      "description": "All or named shots",
                       "enum": [
                         "all",
                         "selective"
@@ -1100,7 +1100,7 @@
                       "type": "string"
                     },
                     "staticFeatures": {
-                      "description": "Looks that never change",
+                      "description": "Unchanging features",
                       "type": "string"
                     },
                     "variants": {
@@ -1119,17 +1119,17 @@
                   "type": "number"
                 },
                 "firstFrameModel": {
-                  "description": "Image model for that still",
+                  "description": "Image model for first frame",
                   "pattern": "\\S",
                   "type": "string"
                 },
                 "firstFramePrompt": {
-                  "description": "Make this still first\nmaxLength=8000.",
+                  "description": "First-frame still prompt\nmaxLength=8000.",
                   "pattern": "[\\s\\S]",
                   "type": "string"
                 },
                 "media": {
-                  "description": "Turn into a still or a clip",
+                  "description": "image or video",
                   "enum": [
                     "image",
                     "video"
@@ -1137,27 +1137,27 @@
                   "type": "string"
                 },
                 "modeId": {
-                  "description": "From list_models; default fits the references",
+                  "description": "From list_models (default matches refs)",
                   "pattern": "\\S",
                   "type": "string"
                 },
                 "model": {
-                  "description": "Full model name; default the user's own",
+                  "description": "Full model name (default user's)",
                   "pattern": "\\S",
                   "type": "string"
                 },
                 "options": {
-                  "description": "Other settings of the model, such as resolution",
+                  "description": "Model options (e.g. resolution)",
                   "items": {
                     "additionalProperties": false,
                     "properties": {
                       "name": {
-                        "description": "As list_models prints it",
+                        "description": "From list_models",
                         "pattern": "\\S",
                         "type": "string"
                       },
                       "value": {
-                        "description": "As text",
+                        "description": "String value",
                         "type": "string"
                       }
                     },
@@ -1170,12 +1170,12 @@
                   "type": "array"
                 },
                 "prompt": {
-                  "description": "Whole new prompt\nmaxLength=8000.",
+                  "description": "New prompt\nmaxLength=8000.",
                   "pattern": "[\\s\\S]",
                   "type": "string"
                 },
                 "references": {
-                  "description": "Whole new list",
+                  "description": "Replacement list",
                   "items": {
                     "pattern": "\\S",
                     "type": "string"
@@ -1184,7 +1184,7 @@
                   "type": "array"
                 },
                 "reset": {
-                  "description": "Fields or settings",
+                  "description": "Fields/settings to reset",
                   "items": {
                     "pattern": "\\S",
                     "type": "string"
@@ -1192,12 +1192,12 @@
                   "type": "array"
                 },
                 "sceneId": {
-                  "description": "Scene",
+                  "description": "Scene id",
                   "pattern": "\\S",
                   "type": "string"
                 },
                 "shotId": {
-                  "description": "Shot, card or canvas node id",
+                  "description": "Shot, card or node id",
                   "pattern": "\\S",
                   "type": "string"
                 },
@@ -1222,7 +1222,7 @@
             "type": "array"
           },
           "operationId": {
-            "description": "Plan the ids belong to; not needed for node ids\nmaxLength=160.",
+            "description": "Plan id (omit for canvas node ids)\nmaxLength=160.",
             "pattern": "\\S",
             "type": "string"
           }
@@ -1237,7 +1237,7 @@
       "aliasBoundInput": null,
       "alsoCovers": null,
       "contractId": "generation.plan",
-      "description": "Request generation of a draft under the user's approval policy and report whether generation started. After add_shots, add_anchors or update_shots, when the user asked to generate; or when they ask to generate existing drafts (\"run all six\": name them in shotIds). Never to get a price — look_at_canvas already carries unit prices. Never when the user said \"don't generate yet\". It does not grant new spending permission; the existing approval policy controls execution. To change a shot first use update_shots. operationId is the plan id from add_shots, add_anchors or update_shots; shotIds names the shots for the card. Direct mode auto-approves generation unless a safety check requires a spend confirmation card. Submitted charges are not undoable. Request mode always requires confirmation. When the user sees a priced confirmation card, this call waits for him. The result reports approval, dismissal, or a new message that withdraws the quote. Say generation started only when the result says so. This request does not itself prove canvas placement.",
+      "description": "Request generation of drafted shots under the user's approval policy. After add_shots/add_anchors/update_shots when asked to generate, or to run existing drafts (shotIds). Not for prices (look_at_canvas) or when told not to generate. It does not grant new spending permission. Edit shots first with update_shots. Direct mode auto-approves generation unless a safety check requires a spend confirmation card. Submitted charges are not undoable. Request mode always requires confirmation. When the user sees a priced confirmation card, this call waits for him. The result reports approval, dismissal, or a new message that withdraws the quote. Say generation started only when the result says so. This request does not itself prove canvas placement.",
       "effect": "reversible_local",
       "effectGroups": null,
       "examples": [
@@ -1260,17 +1260,17 @@
         "internal"
       ],
       "promptGuidelines": null,
-      "promptSnippet": "Request generation of a draft under the user's approval policy and report whether generation started.",
+      "promptSnippet": "Request generation of drafted shots under the user's approval policy.",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
           "operationId": {
-            "description": "The operationId returned by add_shots, add_anchors or update_shots.\nmaxLength=160.",
+            "description": "Plan operationId.\nmaxLength=160.",
             "pattern": "\\S",
             "type": "string"
           },
           "shotIds": {
-            "description": "Shots for the card. Omit: only shots still undecided on the latest card (first card: all not yet generated). Name shots to retry or add others.",
+            "description": "Optional shot subset (default undecided/ungenerated).",
             "items": {
               "description": "maxLength=160.",
               "pattern": "\\S",
@@ -1290,7 +1290,7 @@
       "aliasBoundInput": null,
       "alsoCovers": null,
       "contractId": "canvas.write",
-      "description": "Link existing nodes as references or tidy layout. The user asks to connect, link or tidy. It cannot create shots or any generating node — such a request is rejected and points to add_shots or add_anchors. Not for hand-authored artifacts (make_artifact) or staging and camera references (stage_shot). links[] (fromId, toId, role) connect existing nodes; tidy true re-lays out the canvas (optionally one categoryId). All ids from look_at_canvas.",
+      "description": "Link existing nodes as references or tidy canvas layout. Connecting nodes or tidying layout. Cannot create generating nodes (add_shots, add_anchors), artifacts (make_artifact) or 3D staging (stage_shot). Give either links[] (ids from look_at_canvas) or tidy: true.",
       "effect": "reversible_local",
       "effectGroups": [
         "canvas-node-creation"
@@ -1324,7 +1324,7 @@
         "Read before you write: use only IDs read in this conversation.",
         "Local and reversible. Report only what userSees confirms."
       ],
-      "promptSnippet": "Link existing nodes as references or tidy layout.",
+      "promptSnippet": "Link existing nodes as references or tidy canvas layout.",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
@@ -1382,7 +1382,7 @@
       "aliasBoundInput": null,
       "alsoCovers": null,
       "contractId": "canvas.write",
-      "description": "Add your own SVG, HTML, Markdown, table or text to the canvas. The user wants a chart, table, mood board, comparison sheet or diagram that you can author directly without a generation model. Not for images or video that need a model (add_shots or add_anchors), not for links or layout (arrange_canvas), not for staging references (stage_shot). fileType, title and content; the content is the whole file.",
+      "description": "Add hand-authored SVG, HTML, Markdown, table or text to the canvas. Creating a chart, table, diagram or board without a generation model. Not for generated media (add_shots, add_anchors), links/layout (arrange_canvas) or 3D staging (stage_shot).",
       "effect": "reversible_local",
       "effectGroups": [
         "canvas-node-creation"
@@ -1411,7 +1411,7 @@
       "promptGuidelines": [
         "Local and reversible. Report only what userSees confirms."
       ],
-      "promptSnippet": "Add your own SVG, HTML, Markdown, table or text to the canvas.",
+      "promptSnippet": "Add hand-authored SVG, HTML, Markdown, table or text to the canvas.",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
@@ -1449,7 +1449,7 @@
       "aliasBoundInput": null,
       "alsoCovers": null,
       "contractId": "canvas.write",
-      "description": "Replace or append node text for free without generation. The user asks you to write or revise the words inside a text node. Not for shot prompts (add_shots, add_anchors, update_shots), the script (write_script) or new nodes (make_artifact); never to start generation. nodeId of a text node from look_at_canvas; text is the exact body; mode replace (default) or append.",
+      "description": "Replace or append text inside an existing canvas text node. Revising words inside a text node. Not for shots (add_shots, add_anchors, update_shots), script (write_script) or new nodes (make_artifact).",
       "effect": "reversible_local",
       "effectGroups": null,
       "examples": [
@@ -1475,7 +1475,7 @@
       "promptGuidelines": [
         "Local and reversible. Report only what userSees confirms."
       ],
-      "promptSnippet": "Replace or append node text for free without generation.",
+      "promptSnippet": "Replace or append text inside an existing canvas text node.",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
@@ -1509,7 +1509,7 @@
       "aliasBoundInput": null,
       "alsoCovers": null,
       "contractId": "director.write",
-      "description": "Build or change a 3D-BOX director plan; Nomi compiles a gray 3D preview with blocking and cameras and attaches it to the shot as reference video. The user describes a scene, blocking or camera coverage, or asks to change part of an existing preview. Not for producing the final shot: once the user approves the preview, that is generate. Not for prompt edits (update_shots) or creating shots and cards (add_shots, add_anchors), links or layout (arrange_canvas), or hand-made artifacts (make_artifact). Create: plan (+ target.shotId). Change: target.directorNodeId, baseRevision and edits from look_at_canvas or the last stage_shot result.",
+      "description": "Build or change a 3D-BOX director plan for blocking and camera reference video. Describing 3D scene blocking/cameras or patching an existing preview. Not final output (generate), prompt edits (update_shots), shots/cards (add_shots, add_anchors), links (arrange_canvas) or artifacts (make_artifact). Create: plan (+ target.shotId). Edit: target.directorNodeId, baseRevision and edits.",
       "effect": "reversible_local",
       "effectGroups": [
         "canvas-node-creation"
@@ -1618,28 +1618,177 @@
         "internal"
       ],
       "promptGuidelines": [
-        "A director plan states intent only: who is where relative to what, what they do over time, and how each shot frames and moves. Never write coordinates, distances or camera positions; Nomi's compiler solves all geometry and measures the result.",
-        "Copy every person, vehicle, product and named place from the user's words verbatim into actors[].desc, scene.tags or scene.setPieces[].kind, give each a readable ASCII id derived from that noun (\"waiter\" for a waiter, not \"actor1\"), and reuse exactly those ids in blocking, shots[].subject and placement refs.",
-        "Place actors and set pieces against the fixed template anchors: street = s1-street-ground, s1-street-road-left, s1-street-road-right, s1-street-building-left, s1-street-building-right; room = s1-room-floor, s1-room-back, s1-room-left; courtyard = s1-courtyard-ground, s1-courtyard-wall-north, s1-courtyard-wall-east, s1-courtyard-gate, s1-courtyard-tree; product_stage = s1-product-ground, s1-product-backdrop, s1-product-pedestal. Pick the closest template by spatial layout; keep the real place name in scene.tags.",
-        "Shots cover the brief in time order with second-based windows and no gaps. Use transitionIn continuous only when the camera should carry on from where the previous shot ended. Shot/reverse-shot coverage of two people keeps one side of the axis for the whole scene.",
-        "To change an existing plan, send only the edits the user asked for, addressed by name (/shots/<name>/size, /actors/<name>/placement); everything else stays as it is. If the result says unchanged, tell the user it already is that way instead of rewriting.",
-        "Read the returned issues and measured cuts. Fix real problems in at most two or three more calls, then tell the user what the preview now shows and what still differs.",
-        "The user may hand-adjust the preview in the editor; a patch keeps those adjustments. When a result lists reorderedOverrides, tell the user each one: it was his own adjustment that this instruction directly overrode, it has been recomputed for the new instruction, and undo brings it back. When it lists changedEntities, say in one sentence what moved along with the change; his adjustments on those are kept."
+        "Director plans state intent only (who, where, actions, framing, camera moves); never write coordinates or distances.",
+        "Copy named subjects/places verbatim into actors[].desc, scene.tags or scene.setPieces[].kind with readable ASCII ids, and reuse those ids in blocking, shots[].subject and placement refs.",
+        "Template anchors: street = s1-street-ground, s1-street-road-left, s1-street-road-right, s1-street-building-left, s1-street-building-right; room = s1-room-floor, s1-room-back, s1-room-left; courtyard = s1-courtyard-ground, s1-courtyard-wall-north, s1-courtyard-wall-east, s1-courtyard-gate, s1-courtyard-tree; product_stage = s1-product-ground, s1-product-backdrop, s1-product-pedestal.",
+        "Order shots by second-based windows without gaps; use transitionIn continuous only to carry camera motion; keep one side of the axis for two-person coverage.",
+        "Patch existing plans by name (/shots/<name>/size, /actors/<name>/placement); if unchanged, say so. Report measured cuts, reorderedOverrides (undoable), and changedEntities (kept)."
       ],
-      "promptSnippet": "Build or change a 3D-BOX director plan; Nomi compiles a gray 3D preview with blocking and cameras and attaches it to the shot as reference video.",
+      "promptSnippet": "Build or change a 3D-BOX director plan for blocking and camera reference video.",
       "publishedJsonSchema": {
         "$defs": {
           "d0": {
             "additionalProperties": false,
-            "description": "Camera movement intent.",
+            "properties": {
+              "angle": {
+                "$ref": "#/$defs/d5"
+              },
+              "height": {
+                "description": "Camera height.",
+                "enum": [
+                  "eye",
+                  "low",
+                  "high",
+                  "overhead"
+                ],
+                "type": "string"
+              },
+              "id": {
+                "description": "Shot id.",
+                "pattern": "[\\s\\S]",
+                "type": "string"
+              },
+              "move": {
+                "$ref": "#/$defs/d2"
+              },
+              "size": {
+                "description": "Shot size: \"远景\"..\"大特写\".",
+                "enum": [
+                  "远景",
+                  "全景",
+                  "中景",
+                  "中近景",
+                  "近景",
+                  "特写",
+                  "大特写"
+                ],
+                "type": "string"
+              },
+              "subject": {
+                "description": "Primary actor or actor.part.",
+                "pattern": "[\\s\\S]",
+                "type": "string"
+              },
+              "subjects": {
+                "description": "Other actors in frame.",
+                "items": {
+                  "pattern": "[\\s\\S]",
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "transitionIn": {
+                "description": "In transition.",
+                "enum": [
+                  "cut",
+                  "continuous"
+                ],
+                "type": "string"
+              },
+              "window": {
+                "$ref": "#/$defs/d7"
+              }
+            },
+            "required": [
+              "window",
+              "transitionIn",
+              "subject",
+              "size",
+              "angle",
+              "height",
+              "move"
+            ],
+            "type": "object"
+          },
+          "d1": {
+            "additionalProperties": false,
+            "properties": {
+              "anchors": {
+                "additionalProperties": {
+                  "additionalProperties": false,
+                  "description": "Local offset (m).",
+                  "properties": {
+                    "x": {
+                      "description": "X (m).",
+                      "type": "number"
+                    },
+                    "y": {
+                      "description": "Y (m).",
+                      "type": "number"
+                    },
+                    "z": {
+                      "description": "Z (m).",
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "x",
+                    "y",
+                    "z"
+                  ],
+                  "type": "object"
+                },
+                "description": "Local part offsets (actor.part).\npropertyNames={\"pattern\":\"^[a-z][a-z0-9_]*$\"}.",
+                "type": "object"
+              },
+              "desc": {
+                "description": "Verbatim noun from brief.",
+                "pattern": "[\\s\\S]",
+                "type": "string"
+              },
+              "id": {
+                "description": "ASCII id from noun.",
+                "pattern": "^[a-zA-Z][a-zA-Z0-9_-]*$",
+                "type": "string"
+              },
+              "kind": {
+                "description": "Actor kind.",
+                "enum": [
+                  "person",
+                  "vehicle",
+                  "product",
+                  "prop"
+                ],
+                "type": "string"
+              },
+              "placement": {
+                "additionalProperties": false,
+                "description": "Initial placement.",
+                "properties": {
+                  "ref": {
+                    "description": "Anchor, piece or actor id.",
+                    "pattern": "[\\s\\S]",
+                    "type": "string"
+                  },
+                  "relation": {
+                    "$ref": "#/$defs/d6"
+                  }
+                },
+                "required": [
+                  "relation",
+                  "ref"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "kind",
+              "desc",
+              "placement"
+            ],
+            "type": "object"
+          },
+          "d2": {
+            "additionalProperties": false,
+            "description": "Camera move.",
             "properties": {
               "amount": {
-                "description": "Orbit/arc/pan degrees, translation meters, zoom degrees of FOV.",
+                "description": "Degrees or meters.",
                 "exclusiveMinimum": 0,
                 "type": "number"
               },
               "direction": {
-                "description": "Move direction.",
+                "description": "Direction.",
                 "enum": [
                   "left",
                   "right",
@@ -1661,7 +1810,7 @@
                 "type": "string"
               },
               "kind": {
-                "description": "Camera movement.",
+                "description": "Move kind.",
                 "enum": [
                   "orbit_left",
                   "orbit_right",
@@ -1700,7 +1849,88 @@
             ],
             "type": "object"
           },
-          "d1": {
+          "d3": {
+            "additionalProperties": false,
+            "properties": {
+              "action": {
+                "description": "Optional action id.",
+                "pattern": "[\\s\\S]",
+                "type": "string"
+              },
+              "actor": {
+                "description": "Actor id.",
+                "pattern": "[\\s\\S]",
+                "type": "string"
+              },
+              "target": {
+                "description": "Target actor or piece id.",
+                "pattern": "[\\s\\S]",
+                "type": "string"
+              },
+              "verb": {
+                "description": "Movement or pose.",
+                "enum": [
+                  "walk_to",
+                  "run_to",
+                  "stop",
+                  "sidestep",
+                  "turn_to",
+                  "hold_pose",
+                  "drive_along",
+                  "chase",
+                  "static"
+                ],
+                "type": "string"
+              },
+              "window": {
+                "$ref": "#/$defs/d7"
+              }
+            },
+            "required": [
+              "verb",
+              "window"
+            ],
+            "type": "object"
+          },
+          "d4": {
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "description": "Piece id.",
+                "pattern": "[\\s\\S]",
+                "type": "string"
+              },
+              "kind": {
+                "description": "Piece noun from brief.",
+                "pattern": "[\\s\\S]",
+                "type": "string"
+              },
+              "relation": {
+                "additionalProperties": false,
+                "description": "Anchor relation.",
+                "properties": {
+                  "ref": {
+                    "description": "Anchor or piece id.",
+                    "pattern": "[\\s\\S]",
+                    "type": "string"
+                  },
+                  "type": {
+                    "$ref": "#/$defs/d6"
+                  }
+                },
+                "required": [
+                  "type",
+                  "ref"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          "d5": {
             "anyOf": [
               {
                 "enum": [
@@ -1716,7 +1946,7 @@
                 "additionalProperties": false,
                 "properties": {
                   "over_shoulder": {
-                    "description": "Actor whose shoulder is foreground.",
+                    "description": "Foreground actor.",
                     "pattern": "[\\s\\S]",
                     "type": "string"
                   }
@@ -1730,7 +1960,7 @@
                 "additionalProperties": false,
                 "properties": {
                   "pov": {
-                    "description": "Actor whose viewpoint is used.",
+                    "description": "Viewpoint actor.",
                     "pattern": "[\\s\\S]",
                     "type": "string"
                   }
@@ -1741,96 +1971,25 @@
                 "type": "object"
               }
             ],
-            "description": "Camera angle or actor-relative point of view."
+            "description": "Angle or POV."
           },
-          "d2": {
-            "additionalProperties": false,
-            "description": "Initial actor placement.",
-            "properties": {
-              "ref": {
-                "description": "Template anchor, set-piece id, or actor id.",
-                "pattern": "[\\s\\S]",
-                "type": "string"
-              },
-              "relation": {
-                "description": "Relation to ref.",
-                "enum": [
-                  "near",
-                  "in_front_of",
-                  "behind",
-                  "left_of",
-                  "right_of",
-                  "on",
-                  "between",
-                  "along",
-                  "at"
-                ],
-                "type": "string"
-              }
-            },
-            "required": [
-              "relation",
-              "ref"
+          "d6": {
+            "description": "Relation.",
+            "enum": [
+              "near",
+              "in_front_of",
+              "behind",
+              "left_of",
+              "right_of",
+              "on",
+              "between",
+              "along",
+              "at"
             ],
-            "type": "object"
+            "type": "string"
           },
-          "d3": {
-            "additionalProperties": false,
-            "description": "Relation to a scene anchor.",
-            "properties": {
-              "ref": {
-                "description": "Template anchor or earlier set-piece id.",
-                "pattern": "[\\s\\S]",
-                "type": "string"
-              },
-              "type": {
-                "description": "Relation to ref.",
-                "enum": [
-                  "near",
-                  "in_front_of",
-                  "behind",
-                  "left_of",
-                  "right_of",
-                  "on",
-                  "between",
-                  "along",
-                  "at"
-                ],
-                "type": "string"
-              }
-            },
-            "required": [
-              "type",
-              "ref"
-            ],
-            "type": "object"
-          },
-          "d4": {
-            "additionalProperties": false,
-            "description": "Named part offset relative to its actor.",
-            "properties": {
-              "x": {
-                "description": "Local horizontal offset in meters.",
-                "type": "number"
-              },
-              "y": {
-                "description": "Local vertical offset in meters.",
-                "type": "number"
-              },
-              "z": {
-                "description": "Local depth offset in meters.",
-                "type": "number"
-              }
-            },
-            "required": [
-              "x",
-              "y",
-              "z"
-            ],
-            "type": "object"
-          },
-          "d5": {
-            "description": "[start,end] seconds, end after start.",
+          "d7": {
+            "description": "[start,end] s.",
             "items": {
               "minimum": 0,
               "type": "number"
@@ -1838,30 +1997,22 @@
             "maxItems": 2,
             "minItems": 2,
             "type": "array"
-          },
-          "d6": {
-            "description": "Other actors in frame.",
-            "items": {
-              "pattern": "[\\s\\S]",
-              "type": "string"
-            },
-            "type": "array"
           }
         },
         "additionalProperties": false,
         "properties": {
           "baseRevision": {
-            "description": "Current node revision for edits.\nmaxLength=64.",
+            "description": "Current revision for edits.\nmaxLength=64.",
             "pattern": "\\S",
             "type": "string"
           },
           "edits": {
-            "description": "Requested changes in order.",
+            "description": "Ordered patches.",
             "items": {
               "additionalProperties": false,
               "properties": {
                 "op": {
-                  "description": "Change to a named item or field.",
+                  "description": "Patch op.",
                   "enum": [
                     "add",
                     "remove",
@@ -1870,7 +2021,7 @@
                   "type": "string"
                 },
                 "path": {
-                  "description": "/shots/<name>, /actors/<name>, /scene/setPieces/<name>, /scene/<field> or /blocking/<actor>. Append exact fields as in /shots/intro/move/kind.\nminLength=2.\nmaxLength=240.",
+                  "description": "/shots/<name>, /actors/<name>, /scene/setPieces/<name>, /scene/<field> or /blocking/<actor>, plus subfields like /shots/intro/move/kind.\nminLength=2.\nmaxLength=240.",
                   "pattern": "\\S",
                   "type": "string"
                 },
@@ -1898,190 +2049,28 @@
                       "type": "array"
                     },
                     {
+                      "$ref": "#/$defs/d2"
+                    },
+                    {
                       "$ref": "#/$defs/d0"
                     },
                     {
-                      "additionalProperties": false,
-                      "properties": {
-                        "angle": {
-                          "$ref": "#/$defs/d1"
-                        },
-                        "height": {
-                          "description": "Camera height relative to the subject.",
-                          "enum": [
-                            "eye",
-                            "low",
-                            "high",
-                            "overhead"
-                          ],
-                          "type": "string"
-                        },
-                        "id": {
-                          "description": "Stable shot name.",
-                          "pattern": "[\\s\\S]",
-                          "type": "string"
-                        },
-                        "move": {
-                          "$ref": "#/$defs/d0"
-                        },
-                        "size": {
-                          "description": "Widest \"远景\" to tightest \"大特写\".",
-                          "enum": [
-                            "远景",
-                            "全景",
-                            "中景",
-                            "中近景",
-                            "近景",
-                            "特写",
-                            "大特写"
-                          ],
-                          "type": "string"
-                        },
-                        "subject": {
-                          "description": "Primary actor id or actor.part reference.",
-                          "pattern": "[\\s\\S]",
-                          "type": "string"
-                        },
-                        "subjects": {
-                          "$ref": "#/$defs/d6"
-                        },
-                        "transitionIn": {
-                          "description": "Transition from the previous shot.",
-                          "enum": [
-                            "cut",
-                            "continuous"
-                          ],
-                          "type": "string"
-                        },
-                        "window": {
-                          "$ref": "#/$defs/d5"
-                        }
-                      },
-                      "required": [
-                        "window",
-                        "transitionIn",
-                        "subject",
-                        "size",
-                        "angle",
-                        "height",
-                        "move"
-                      ],
-                      "type": "object"
+                      "$ref": "#/$defs/d1"
                     },
                     {
-                      "additionalProperties": false,
-                      "properties": {
-                        "anchors": {
-                          "additionalProperties": {
-                            "$ref": "#/$defs/d4"
-                          },
-                          "description": "Named parts with local offsets; reference as actor.part.\npropertyNames={\"pattern\":\"^[a-z][a-z0-9_]*$\"}.",
-                          "type": "object"
-                        },
-                        "desc": {
-                          "description": "Actor noun copied verbatim from the user wording.",
-                          "pattern": "[\\s\\S]",
-                          "type": "string"
-                        },
-                        "id": {
-                          "description": "Stable ASCII id from the user noun.",
-                          "pattern": "^[a-zA-Z][a-zA-Z0-9_-]*$",
-                          "type": "string"
-                        },
-                        "kind": {
-                          "description": "Human=person, transport=vehicle, presented item=product, inert item=prop.",
-                          "enum": [
-                            "person",
-                            "vehicle",
-                            "product",
-                            "prop"
-                          ],
-                          "type": "string"
-                        },
-                        "placement": {
-                          "$ref": "#/$defs/d2"
-                        }
-                      },
-                      "required": [
-                        "kind",
-                        "desc",
-                        "placement"
-                      ],
-                      "type": "object"
-                    },
-                    {
-                      "additionalProperties": false,
-                      "properties": {
-                        "id": {
-                          "description": "Stable piece id.",
-                          "pattern": "[\\s\\S]",
-                          "type": "string"
-                        },
-                        "kind": {
-                          "description": "Scene-piece noun copied from the user wording.",
-                          "pattern": "[\\s\\S]",
-                          "type": "string"
-                        },
-                        "relation": {
-                          "$ref": "#/$defs/d3"
-                        }
-                      },
-                      "required": [
-                        "kind"
-                      ],
-                      "type": "object"
+                      "$ref": "#/$defs/d4"
                     },
                     {
                       "items": {
-                        "additionalProperties": false,
-                        "properties": {
-                          "action": {
-                            "description": "Optional action-library id; unavailable actions remain explicit gaps.",
-                            "pattern": "[\\s\\S]",
-                            "type": "string"
-                          },
-                          "actor": {
-                            "description": "Acting actor.",
-                            "pattern": "[\\s\\S]",
-                            "type": "string"
-                          },
-                          "target": {
-                            "description": "Destination or focus actor/set-piece id.",
-                            "pattern": "[\\s\\S]",
-                            "type": "string"
-                          },
-                          "verb": {
-                            "description": "Movement or pose intent.",
-                            "enum": [
-                              "walk_to",
-                              "run_to",
-                              "stop",
-                              "sidestep",
-                              "turn_to",
-                              "hold_pose",
-                              "drive_along",
-                              "chase",
-                              "static"
-                            ],
-                            "type": "string"
-                          },
-                          "window": {
-                            "$ref": "#/$defs/d5"
-                          }
-                        },
-                        "required": [
-                          "verb",
-                          "window"
-                        ],
-                        "type": "object"
+                        "$ref": "#/$defs/d3"
                       },
                       "type": "array"
                     },
                     {
-                      "$ref": "#/$defs/d1"
+                      "$ref": "#/$defs/d5"
                     }
                   ],
-                  "description": "Whole item or field value ([start,end] for /window, string for /move/kind). Omit for remove."
+                  "description": "Item or field value; omit for remove."
                 }
               },
               "required": [
@@ -2099,106 +2088,32 @@
             "description": "Full plan for a new preview.",
             "properties": {
               "actors": {
-                "description": "All subjects named in the brief.",
+                "description": "Brief subjects.",
                 "items": {
-                  "additionalProperties": false,
-                  "properties": {
-                    "anchors": {
-                      "additionalProperties": {
-                        "$ref": "#/$defs/d4"
-                      },
-                      "description": "Named parts with local offsets; reference as actor.part.\npropertyNames={\"pattern\":\"^[a-z][a-z0-9_]*$\"}.",
-                      "type": "object"
-                    },
-                    "desc": {
-                      "description": "Actor noun copied verbatim from the user wording.",
-                      "pattern": "[\\s\\S]",
-                      "type": "string"
-                    },
-                    "id": {
-                      "description": "Stable ASCII id from the user noun.",
-                      "pattern": "^[a-zA-Z][a-zA-Z0-9_-]*$",
-                      "type": "string"
-                    },
-                    "kind": {
-                      "description": "Human=person, transport=vehicle, presented item=product, inert item=prop.",
-                      "enum": [
-                        "person",
-                        "vehicle",
-                        "product",
-                        "prop"
-                      ],
-                      "type": "string"
-                    },
-                    "placement": {
-                      "$ref": "#/$defs/d2"
-                    }
-                  },
+                  "$ref": "#/$defs/d1",
                   "required": [
-                    "id",
-                    "kind",
-                    "desc",
-                    "placement"
-                  ],
-                  "type": "object"
+                    "id"
+                  ]
                 },
                 "minItems": 1,
                 "type": "array"
               },
               "blocking": {
-                "description": "Time-coded actor movement and pose.\ndefault=[].",
+                "description": "Timed actor movement.\ndefault=[].",
                 "items": {
-                  "additionalProperties": false,
-                  "properties": {
-                    "action": {
-                      "description": "Optional action-library id; unavailable actions remain explicit gaps.",
-                      "pattern": "[\\s\\S]",
-                      "type": "string"
-                    },
-                    "actor": {
-                      "description": "Acting actor.",
-                      "pattern": "[\\s\\S]",
-                      "type": "string"
-                    },
-                    "target": {
-                      "description": "Destination or focus actor/set-piece id.",
-                      "pattern": "[\\s\\S]",
-                      "type": "string"
-                    },
-                    "verb": {
-                      "description": "Movement or pose intent.",
-                      "enum": [
-                        "walk_to",
-                        "run_to",
-                        "stop",
-                        "sidestep",
-                        "turn_to",
-                        "hold_pose",
-                        "drive_along",
-                        "chase",
-                        "static"
-                      ],
-                      "type": "string"
-                    },
-                    "window": {
-                      "$ref": "#/$defs/d5"
-                    }
-                  },
+                  "$ref": "#/$defs/d3",
                   "required": [
-                    "actor",
-                    "verb",
-                    "window"
-                  ],
-                  "type": "object"
+                    "actor"
+                  ]
                 },
                 "type": "array"
               },
               "scene": {
                 "additionalProperties": false,
-                "description": "Setting, lighting, and scene objects.",
+                "description": "Setting, lighting and set pieces.",
                 "properties": {
                   "environment": {
-                    "description": "Lighting context.",
+                    "description": "Lighting.",
                     "enum": [
                       "day",
                       "night",
@@ -2207,34 +2122,17 @@
                     "type": "string"
                   },
                   "setPieces": {
-                    "description": "Named scene objects required by the brief.\ndefault=[].",
+                    "description": "Named scene objects.\ndefault=[].",
                     "items": {
-                      "additionalProperties": false,
-                      "properties": {
-                        "id": {
-                          "description": "Stable piece id.",
-                          "pattern": "[\\s\\S]",
-                          "type": "string"
-                        },
-                        "kind": {
-                          "description": "Scene-piece noun copied from the user wording.",
-                          "pattern": "[\\s\\S]",
-                          "type": "string"
-                        },
-                        "relation": {
-                          "$ref": "#/$defs/d3"
-                        }
-                      },
+                      "$ref": "#/$defs/d4",
                       "required": [
-                        "id",
-                        "kind"
-                      ],
-                      "type": "object"
+                        "id"
+                      ]
                     },
                     "type": "array"
                   },
                   "tags": {
-                    "description": "Scene nouns and constraints copied from the user wording.\ndefault=[].",
+                    "description": "Scene nouns from brief.\ndefault=[].",
                     "items": {
                       "pattern": "[\\s\\S]",
                       "type": "string"
@@ -2242,7 +2140,7 @@
                     "type": "array"
                   },
                   "template": {
-                    "description": "Closest supported scene template.",
+                    "description": "Scene template.",
                     "enum": [
                       "street",
                       "room",
@@ -2258,81 +2156,18 @@
                 "type": "object"
               },
               "shots": {
-                "description": "Ordered shots covering the whole brief.",
+                "description": "Ordered shots.",
                 "items": {
-                  "additionalProperties": false,
-                  "properties": {
-                    "angle": {
-                      "$ref": "#/$defs/d1"
-                    },
-                    "height": {
-                      "description": "Camera height relative to the subject.",
-                      "enum": [
-                        "eye",
-                        "low",
-                        "high",
-                        "overhead"
-                      ],
-                      "type": "string"
-                    },
-                    "id": {
-                      "description": "Stable shot name.",
-                      "pattern": "[\\s\\S]",
-                      "type": "string"
-                    },
-                    "move": {
-                      "$ref": "#/$defs/d0"
-                    },
-                    "size": {
-                      "description": "Widest \"远景\" to tightest \"大特写\".",
-                      "enum": [
-                        "远景",
-                        "全景",
-                        "中景",
-                        "中近景",
-                        "近景",
-                        "特写",
-                        "大特写"
-                      ],
-                      "type": "string"
-                    },
-                    "subject": {
-                      "description": "Primary actor id or actor.part reference.",
-                      "pattern": "[\\s\\S]",
-                      "type": "string"
-                    },
-                    "subjects": {
-                      "$ref": "#/$defs/d6"
-                    },
-                    "transitionIn": {
-                      "description": "Transition from the previous shot.",
-                      "enum": [
-                        "cut",
-                        "continuous"
-                      ],
-                      "type": "string"
-                    },
-                    "window": {
-                      "$ref": "#/$defs/d5"
-                    }
-                  },
+                  "$ref": "#/$defs/d0",
                   "required": [
-                    "id",
-                    "window",
-                    "transitionIn",
-                    "subject",
-                    "size",
-                    "angle",
-                    "height",
-                    "move"
-                  ],
-                  "type": "object"
+                    "id"
+                  ]
                 },
                 "minItems": 1,
                 "type": "array"
               },
               "version": {
-                "description": "Director plan version; always 2.\ndefault=2.",
+                "description": "Always 2.\ndefault=2.",
                 "maximum": 2,
                 "minimum": 2,
                 "type": "integer"
@@ -2347,7 +2182,7 @@
           },
           "target": {
             "additionalProperties": false,
-            "description": "One target only. Omit for standalone previews.",
+            "description": "One target, or omit for standalone.",
             "properties": {
               "directorNodeId": {
                 "description": "3D-BOX node to edit.\nmaxLength=160.",
@@ -2355,7 +2190,7 @@
                 "type": "string"
               },
               "shotId": {
-                "description": "Attach preview to this look_at_canvas or add_shots shot.\nmaxLength=160.",
+                "description": "Attach preview to this shot.\nmaxLength=160.",
                 "pattern": "\\S",
                 "type": "string"
               }
@@ -2372,7 +2207,7 @@
       },
       "alsoCovers": null,
       "contractId": "timeline.write",
-      "description": "Put shots or assets on the timeline in the order given. Pictures go after the last one and sound starts at frame 0 unless startFrame is given. To push into the middle use insert_clips.",
+      "description": "Append shots or assets to the timeline in order. Audio starts at frame 0 unless startFrame is set. Use insert_clips to insert mid-timeline.",
       "effect": "reversible_local",
       "effectGroups": null,
       "examples": [
@@ -2402,7 +2237,7 @@
       "promptGuidelines": [
         "Use integer frames at the timeline fps for all positions and durations."
       ],
-      "promptSnippet": "Put shots or assets on the timeline in the order given.",
+      "promptSnippet": "Append shots or assets to the timeline in order.",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
@@ -2412,22 +2247,22 @@
               "additionalProperties": false,
               "properties": {
                 "sourceEndFrame": {
-                  "description": "Source frame to stop before; default the whole source",
+                  "description": "Exclusive end frame (default full)",
                   "exclusiveMinimum": 0,
                   "type": "integer"
                 },
                 "sourceId": {
-                  "description": "A shot, shot:version or asset id",
+                  "description": "Shot, shot:version or asset id",
                   "pattern": "\\S",
                   "type": "string"
                 },
                 "sourceStartFrame": {
-                  "description": "First source frame; default 0",
+                  "description": "Start frame (default 0)",
                   "minimum": 0,
                   "type": "integer"
                 },
                 "startFrame": {
-                  "description": "Where this one lands; the others are not affected",
+                  "description": "Placement frame (optional)",
                   "minimum": 0,
                   "type": "integer"
                 }
@@ -2454,7 +2289,7 @@
       },
       "alsoCovers": null,
       "contractId": "timeline.write",
-      "description": "Insert shots or assets in front of a clip. Everything from that clip on moves later; nothing is covered.",
+      "description": "Insert shots or assets before a clip, shifting later clips.",
       "effect": "reversible_local",
       "effectGroups": null,
       "examples": [],
@@ -2472,7 +2307,7 @@
       "promptGuidelines": [
         "Use integer frames at the timeline fps for all positions and durations."
       ],
-      "promptSnippet": "Insert shots or assets in front of a clip.",
+      "promptSnippet": "Insert shots or assets before a clip, shifting later clips.",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
@@ -2487,17 +2322,17 @@
               "additionalProperties": false,
               "properties": {
                 "sourceEndFrame": {
-                  "description": "Source frame to stop before; default the whole source",
+                  "description": "Exclusive end frame (default full)",
                   "exclusiveMinimum": 0,
                   "type": "integer"
                 },
                 "sourceId": {
-                  "description": "A shot, shot:version or asset id",
+                  "description": "Shot, shot:version or asset id",
                   "pattern": "\\S",
                   "type": "string"
                 },
                 "sourceStartFrame": {
-                  "description": "First source frame; default 0",
+                  "description": "Start frame (default 0)",
                   "minimum": 0,
                   "type": "integer"
                 }
@@ -2525,7 +2360,7 @@
       },
       "alsoCovers": null,
       "contractId": "timeline.write",
-      "description": "Move clips. Pictures: name the clip to land in front of, or \"end\" to go after every clip; the rest closes up. Sound, captions and titles: give startFrame.",
+      "description": "Move clips. Pictures: beforeClipId or \"end\" (closes gaps). Audio, captions and titles: give startFrame.",
       "effect": "reversible_local",
       "effectGroups": null,
       "examples": [],
@@ -2640,7 +2475,7 @@
       },
       "alsoCovers": null,
       "contractId": "timeline.write",
-      "description": "Cut clips in two without moving anything. Returns the new ids.",
+      "description": "Split clips in two without moving anything. Returns the new clip ids.",
       "effect": "reversible_local",
       "effectGroups": null,
       "examples": [],
@@ -2658,7 +2493,7 @@
       "promptGuidelines": [
         "Use integer frames at the timeline fps for all positions and durations."
       ],
-      "promptSnippet": "Cut clips in two without moving anything.",
+      "promptSnippet": "Split clips in two without moving anything.",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
@@ -2701,7 +2536,7 @@
       },
       "alsoCovers": null,
       "contractId": "timeline.write",
-      "description": "Change length, sound or framing of clips; each item has its own values and only the fields you write change. A new length is cut from or given back at the end. For other footage use swap_clip_media.",
+      "description": "Patch clip length, audio or framing (only supplied fields change). New length trims/extends the end; use swap_clip_media to change footage.",
       "effect": "reversible_local",
       "effectGroups": null,
       "examples": [
@@ -2736,7 +2571,7 @@
       "promptGuidelines": [
         "Use integer frames at the timeline fps for all positions and durations."
       ],
-      "promptSnippet": "Change length, sound or framing of clips; each item has its own values and only the fields you write change.",
+      "promptSnippet": "Patch clip length, audio or framing (only supplied fields change).",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
@@ -2751,7 +2586,7 @@
                   "type": "string"
                 },
                 "durationFrames": {
-                  "description": "New length on the timeline",
+                  "description": "New length (frames)",
                   "exclusiveMinimum": 0,
                   "type": "integer"
                 },
@@ -2774,7 +2609,7 @@
                   "type": "string"
                 },
                 "gainDb": {
-                  "description": "0 = as recorded, lower is quieter",
+                  "description": "Gain dB (0=as recorded)",
                   "type": "number"
                 },
                 "muted": {
@@ -2790,7 +2625,7 @@
                   "type": "number"
                 },
                 "ripple": {
-                  "description": "Later shots follow the new end",
+                  "description": "Shift later clips",
                   "type": "boolean"
                 },
                 "scale": {
@@ -2800,7 +2635,7 @@
                   "type": "number"
                 },
                 "trimStartFrames": {
-                  "description": "Take this many frames off the start; negative gives them back",
+                  "description": "Trim frames from start (negative extends)",
                   "type": "integer"
                 }
               },
@@ -2826,7 +2661,7 @@
       },
       "alsoCovers": null,
       "contractId": "timeline.write",
-      "description": "Show another shot or asset in a clip, or another part of the same one. Its place, length and framing stay. If the source is too short nothing changes and the answer says by how many frames.",
+      "description": "Replace a clip's source media or source offset, keeping position, length and framing.",
       "effect": "reversible_local",
       "effectGroups": null,
       "examples": [],
@@ -2844,7 +2679,7 @@
       "promptGuidelines": [
         "Use integer frames at the timeline fps for all positions and durations."
       ],
-      "promptSnippet": "Show another shot or asset in a clip, or another part of the same one.",
+      "promptSnippet": "Replace a clip's source media or source offset, keeping position, length and framing.",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
@@ -2854,12 +2689,12 @@
             "type": "string"
           },
           "sourceId": {
-            "description": "A shot, shot:version or asset id",
+            "description": "Shot, shot:version or asset id",
             "pattern": "\\S",
             "type": "string"
           },
           "sourceStartFrame": {
-            "description": "First source frame; default 0",
+            "description": "Start frame (default 0)",
             "minimum": 0,
             "type": "integer"
           }
@@ -2876,7 +2711,7 @@
       },
       "alsoCovers": null,
       "contractId": "timeline.write",
-      "description": "Set the transition on cuts between neighbouring clips. cut removes it.",
+      "description": "Set transitions on cuts between neighbouring clips. Use type cut to remove a transition.",
       "effect": "reversible_local",
       "effectGroups": null,
       "examples": [],
@@ -2894,7 +2729,7 @@
       "promptGuidelines": [
         "Use integer frames at the timeline fps for all positions and durations."
       ],
-      "promptSnippet": "Set the transition on cuts between neighbouring clips.",
+      "promptSnippet": "Set transitions on cuts between neighbouring clips.",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
@@ -2904,7 +2739,7 @@
               "additionalProperties": false,
               "properties": {
                 "durationFrames": {
-                  "description": "Length in frames; leave it out for cut",
+                  "description": "Length in frames; omit for cut",
                   "exclusiveMinimum": 0,
                   "type": "integer"
                 },
@@ -2954,7 +2789,7 @@
       },
       "alsoCovers": null,
       "contractId": "timeline.write",
-      "description": "Add captions or titles. A subtitle is a caption; use title only when a title is asked for.",
+      "description": "Add captions or titles (use caption for subtitles; title only when asked).",
       "effect": "reversible_local",
       "effectGroups": null,
       "examples": [],
@@ -2972,7 +2807,7 @@
       "promptGuidelines": [
         "Use integer frames at the timeline fps for all positions and durations."
       ],
-      "promptSnippet": "Add captions or titles. A subtitle is a caption; use title only when a title is asked for.",
+      "promptSnippet": "Add captions or titles (use caption for subtitles; title only when asked).",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
@@ -2982,7 +2817,7 @@
               "additionalProperties": false,
               "properties": {
                 "endFrame": {
-                  "description": "Stops before this frame",
+                  "description": "Exclusive end frame",
                   "minimum": 0,
                   "type": "integer"
                 },
@@ -3022,13 +2857,13 @@
                   "type": "string"
                 },
                 "x": {
-                  "description": "0-1 of the width",
+                  "description": "0-1 width",
                   "maximum": 1,
                   "minimum": 0,
                   "type": "number"
                 },
                 "y": {
-                  "description": "0-1 of the height",
+                  "description": "0-1 height",
                   "maximum": 1,
                   "minimum": 0,
                   "type": "number"
@@ -3059,7 +2894,7 @@
       },
       "alsoCovers": null,
       "contractId": "timeline.write",
-      "description": "Change wording, time or look of captions and titles; only the fields you write change. Remove them with remove_clips.",
+      "description": "Patch captions or titles (supplied fields only; remove with remove_clips).",
       "effect": "reversible_local",
       "effectGroups": null,
       "examples": [],
@@ -3077,7 +2912,7 @@
       "promptGuidelines": [
         "Use integer frames at the timeline fps for all positions and durations."
       ],
-      "promptSnippet": "Change wording, time or look of captions and titles; only the fields you write change.",
+      "promptSnippet": "Patch captions or titles (supplied fields only; remove with remove_clips).",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
@@ -3132,13 +2967,13 @@
                   "type": "string"
                 },
                 "x": {
-                  "description": "0-1 of the width",
+                  "description": "0-1 width",
                   "maximum": 1,
                   "minimum": 0,
                   "type": "number"
                 },
                 "y": {
-                  "description": "0-1 of the height",
+                  "description": "0-1 height",
                   "maximum": 1,
                   "minimum": 0,
                   "type": "number"
@@ -3166,7 +3001,7 @@
       },
       "alsoCovers": null,
       "contractId": "timeline.write",
-      "description": "Take back your last change; everything on the timeline from one user request goes together. changeId takes back an earlier canvas change. If the user edited the timeline since, nothing changes and the answer says so.",
+      "description": "Undo your last change (or a canvas changeId); timeline edits from one request undo together.",
       "effect": "reversible_local",
       "effectGroups": null,
       "examples": [
@@ -3187,12 +3022,12 @@
         "internal"
       ],
       "promptGuidelines": null,
-      "promptSnippet": "Take back your last change; everything on the timeline from one user request goes together.",
+      "promptSnippet": "Undo your last change (or a canvas changeId); timeline edits from one request undo together.",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
           "changeId": {
-            "description": "The changeId a canvas write returned. Omit for your last change.\nmaxLength=200.",
+            "description": "Canvas changeId (omit for last change).\nmaxLength=200.",
             "pattern": "\\S",
             "type": "string"
           }
@@ -3204,7 +3039,7 @@
       "aliasBoundInput": null,
       "alsoCovers": null,
       "contractId": "canvas.delete",
-      "description": "Delete exact nodes (shots, artifacts, director references) from the canvas. The user names what to delete. Never to clean up on your own initiative (arrange_canvas tidies without removing); never for nodes you did not read in look_at_canvas. nodeIds are exact current ids from look_at_canvas; stale ids are rejected. The user always sees a confirmation card first, in every approval mode; once applied it cannot be undone by Nomi.",
+      "description": "Delete specific nodes from the canvas. The user names nodes to delete. Never auto-clean (arrange_canvas tidies) or delete unread nodes (look_at_canvas). The user always sees a confirmation card first, in every approval mode; once applied it cannot be undone by Nomi.",
       "effect": "irreversible",
       "effectGroups": null,
       "examples": [
@@ -3230,7 +3065,7 @@
         "internal"
       ],
       "promptGuidelines": null,
-      "promptSnippet": "Delete exact nodes (shots, artifacts, director references) from the canvas.",
+      "promptSnippet": "Delete specific nodes from the canvas.",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
@@ -3259,7 +3094,7 @@
       "aliasBoundInput": null,
       "alsoCovers": null,
       "contractId": "export.write",
-      "description": "Start exporting the timeline to an MP4 file at one exact revision. The user asks to export, render out or save the video. Not before reading the current timeline (read_timeline); stale revisions and empty timelines are rejected. To stop a running export use cancel_job; to follow it use check_job. expectedRevision from read_timeline; outputName, aspectRatio, resolution and quality are optional. After the user confirms, the job runs and can be followed with the matching status tool; it cannot be undone.",
+      "description": "Export the timeline to MP4 at an exact revision. The user asks to export or render the video. Read timeline first (read_timeline). Stop with cancel_job; track with check_job. After the user confirms, the job runs and can be followed with the matching status tool; it cannot be undone.",
       "effect": "irreversible",
       "effectGroups": null,
       "examples": [
@@ -3283,7 +3118,7 @@
         "internal"
       ],
       "promptGuidelines": null,
-      "promptSnippet": "Start exporting the timeline to an MP4 file at one exact revision.",
+      "promptSnippet": "Export the timeline to MP4 at an exact revision.",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
@@ -3340,7 +3175,7 @@
         "generation.control"
       ],
       "contractId": "export.write",
-      "description": "Cancel one running generation or export job. The user asks to stop it. Not for drafts (delete_from_canvas) and not for cards (the user closes them). Read it first with check_job; credit already spent is not refunded. Copy domain and jobId from taskRef returned by generate, export_video, check_job or look_at_canvas. Never guess a task ID from a node ID or retry cancellation in another domain. The user always sees a confirmation card first, in every approval mode; once applied it cannot be undone by Nomi.",
+      "description": "Cancel a running generation or export job. The user asks to stop a running job. Not for drafts (delete_from_canvas). Inspect first with check_job; spent credit is not refunded. Copy domain and jobId from taskRef (never guess from node IDs). The user always sees a confirmation card first, in every approval mode; once applied it cannot be undone by Nomi.",
       "effect": "irreversible",
       "effectGroups": [
         "job-status-cancel"
@@ -3366,12 +3201,12 @@
         "internal"
       ],
       "promptGuidelines": null,
-      "promptSnippet": "Cancel one running generation or export job.",
+      "promptSnippet": "Cancel a running generation or export job.",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
           "domain": {
-            "description": "Copy domain from the taskRef returned by the task owner. Required for cancellation.",
+            "description": "Domain from taskRef.",
             "enum": [
               "generation",
               "export"
@@ -3395,7 +3230,7 @@
       "aliasBoundInput": null,
       "alsoCovers": null,
       "contractId": "skill.write",
-      "description": "Save a validated skill package to the user's library. The user asks to save this way of working as a skill. Not for one-off instructions; to find existing skills or prompt recipes use search_library, and read an installed skill file with the read tool. dirName is an ASCII slug; skillMarkdown is the whole SKILL.md (frontmatter plus body). This local change cannot be undone in Nomi. This local edit grants no new spending permission; use the tool result for any generation status.",
+      "description": "Save a validated skill package to the user's library. The user asks to save a reusable workflow as a skill. Not for one-offs; find existing skills with search_library, read files with read. This local change cannot be undone in Nomi. This local edit grants no new spending permission; use the tool result for any generation status.",
       "effect": "reversible_local",
       "effectGroups": null,
       "examples": [
@@ -3424,12 +3259,12 @@
         "additionalProperties": false,
         "properties": {
           "dirName": {
-            "description": "Directory slug for the skill (ASCII letters, digits, . _ -).\nminLength=1.\nmaxLength=160.",
+            "description": "ASCII skill slug.\nminLength=1.\nmaxLength=160.",
             "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]*$",
             "type": "string"
           },
           "skillMarkdown": {
-            "description": "The complete SKILL.md content, frontmatter included.\nmaxLength=1048576.",
+            "description": "Full SKILL.md (with frontmatter).\nmaxLength=1048576.",
             "pattern": "\\S",
             "type": "string"
           }
@@ -3445,7 +3280,7 @@
       "aliasBoundInput": null,
       "alsoCovers": null,
       "contractId": "model.setup.open",
-      "description": "Open Nomi's model settings for one provider so the user can connect it. The user asks to connect, add or set up a model or provider. It never accepts, asks for, or stores an API key; keys are typed by the user in that panel only. To see what is already connected use list_models. provider is an optional hint (free text is fine). A Nomi panel opens for the user; this call stores nothing by itself.",
+      "description": "Open model settings for a provider so the user can connect it. The user asks to connect or set up a model/provider. Never accept or store API keys (entered only in that panel). Inspect connected models with list_models. A Nomi panel opens for the user; this call stores nothing by itself.",
       "effect": "reversible_local",
       "effectGroups": null,
       "examples": [
@@ -3468,7 +3303,7 @@
         "internal"
       ],
       "promptGuidelines": null,
-      "promptSnippet": "Open Nomi's model settings for one provider so the user can connect it.",
+      "promptSnippet": "Open model settings for a provider so the user can connect it.",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
@@ -3582,7 +3417,7 @@
       "aliasBoundInput": null,
       "alsoCovers": null,
       "contractId": "agent.ask",
-      "description": "Ask up to three related questions on one card and wait for his answers. Use it the moment one of these is true: (1) you just read the canvas, the document or the model list and MORE THAN ONE of the things you found matches what he pointed at (\"that one\", \"this\", \"the model\") — ask which, do not pick for him and do not stop; (2) you know exactly what he wants but one fact you cannot read anywhere would change the result (how long, who it is for, which look) — ask that one fact; (3) the next call spends his credit on something he has not described, or cannot be taken back; (4) there is more than one good way to do it and the results would not look the same — two approaches both worth taking, two of his own requirements pulling against each other (a cold look and a warm one), or a target that could sit on another surface or mean more than one thing — name the two or three you mean and let him pick. In all of them, asking costs one card; guessing wrong costs him a rerun, and stopping costs him the turn. Do not ask when a sensible default exists — take it, do the work and say which one you took. Do not ask for something you can look up: read it with look_at_canvas, read_script or list_models first, and when the read comes back with exactly ONE match, that is your answer, not a question. Never ask for confirmation of something you are allowed to do: a reversible edit (rewriting a line of the script, renaming a shot) just happens and the user can undo it, and what a generation costs and whether to pay for it is settled on generate's own card — asking \"shall I?\" about the price is one more click for nothing. Scope is not price: when \"all of them\" could mean the whole canvas or only what he selected, which shots he means is yours to ask before you draft, and no card downstream will ask it for you. Never end a turn on a question you only typed into your reply: prose is not a card — he cannot answer it, the turn is already over, and he is left reading a question nobody is waiting on. If you need his answer, ask it with this tool; if you do not, take a default and say which one you took. questions holds one to 3 questions; he sees them one at a time on one card. Each question is one sentence in his own language, naming the choice itself (\"which one do you want deleted?\"), never a yes/no about one candidate. options is two to four answers he can click: each label is one of the actual candidates, at most about twelve characters, and does not repeat the question. description is one short line that helps him tell this one apart — what he would recognise or what happens if he picks it. Mark at most one recommended. Set multiSelect when several answers can be true at once. Leave options out when there is no short list — he can always type instead. Nothing changes. The turn pauses on a question card in Nomi and this call's result is the user's own answer, so carry on in the same turn once you have it; if he stops the turn instead, you get no answer.",
+      "description": "Ask 1-3 related questions on one card and wait for answers. Call when: >1 candidate matches after reading; an unreadable fact changes the result; next step spends credit on unspecified scope or is irreversible; or distinct approaches/conflicting asks need user choice. Not when a default works, not for readable facts (look_at_canvas, read_script, list_models), and not to confirm reversible edits or generate price (ask ambiguous scope, not price). Never end a turn with prose questions. 1-3 direct-choice questions in the user's language; 2-4 short labels (<=12 chars, no internal names or cancel/skip/other) or omit for free text. Nothing changes. The turn pauses on a question card in Nomi and this call's result is the user's own answer, so carry on in the same turn once you have it; if he stops the turn instead, you get no answer.",
       "effect": "read",
       "effectGroups": null,
       "examples": [
@@ -3652,55 +3487,48 @@
         "internal"
       ],
       "promptGuidelines": [
-        "Ask when the answer changes what you produce and guessing wrong wastes the user's time or money: you cannot tell which of several things he means, a fact you need is missing and no project default supplies it, or you are about to spend his credit or do something that cannot be taken back. Ask once, in one question.",
-        "When two things he could mean are both plausible, the question names the choice — \"which one do you want removed?\" — and each option is one of the actual candidates. Never write a yes/no about one candidate and make the other options \"no, the other one\": that is two questions wearing one hat, and he has to read all of them to answer the first.",
-        "Never offer an option that means cancel, skip or none of these. Skipping is something the card already does (he can close it or just say something else), so spending one of your two to four slots on it takes a real answer away.",
-        "Write labels and descriptions the way he talks about his own work: a shot's title, a file he recognises, what he will see. Never put an internal name in front of him — node kinds, ids, field names, tool names, anything with an underscore in it. Keep each label to about twelve characters and do not repeat words from the question in it.",
-        "Do not ask when a sensible default exists — take it, do the work, and say in one line which default you took so he can correct it. Never ask for something the project already decided (aspect ratio, which document is open, the model in the picker), never ask permission for a reversible local edit, and never ask a second round of questions where one would have done.",
-        "Two to four options, each a real answer he could pick, and they must not overlap. More than 4 is a list to read, not a question to answer; fewer than 2 is a yes/no you could have decided yourself.",
-        "The card always lets him type his own answer, so never add an option that means \"something else\" or \"let me explain\". What comes back is his words, one entry per question: the labels he clicked, or whatever he typed. Carry on in the same turn.",
-        "Ask the related questions in one call — up to 3. He answers them on one card, one at a time. Asking one, waiting for the answer, then asking the next turns a single interruption into three."
+        "When asking with ask_user: combine related questions into one call; name the choice directly with 2-4 non-overlapping user-facing options (never cancel/skip/other, never internal ids or snake_case names)."
       ],
-      "promptSnippet": "Ask up to three related questions on one card and wait for his answers.",
+      "promptSnippet": "Ask 1-3 related questions on one card and wait for answers.",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
           "questions": {
-            "description": "One to three questions on one card, one at a time. Put related questions in a single call, not ask-wait-ask.",
+            "description": "1-3 related questions shown one at a time on one card.",
             "items": {
               "additionalProperties": false,
               "properties": {
                 "multiSelect": {
-                  "description": "True when he may pick several. Default is one answer, submitted on pick.",
+                  "description": "Allow multiple picks (default single).",
                   "type": "boolean"
                 },
                 "note": {
-                  "description": "Optional: why you ask. Not a second question.",
+                  "description": "Optional brief context.",
                   "pattern": "\\S",
                   "type": "string"
                 },
                 "options": {
-                  "description": "Two to four one-click answers; omit if there is no short list (he can always type).",
+                  "description": "2-4 clickable choices; omit for free text.",
                   "items": {
                     "additionalProperties": false,
                     "properties": {
                       "description": {
-                        "description": "One short line on what picking means; omit rather than restate the label.",
+                        "description": "Short detail; omit if redundant.",
                         "pattern": "\\S",
                         "type": "string"
                       },
                       "id": {
-                        "description": "Your id for this option, echoed back on pick. Omit and Nomi numbers them.",
+                        "description": "Optional option id echoed on pick.",
                         "pattern": "\\S",
                         "type": "string"
                       },
                       "label": {
-                        "description": "Chip text. Picking it sends exactly these words back.",
+                        "description": "Button text returned on pick.",
                         "pattern": "\\S",
                         "type": "string"
                       },
                       "recommended": {
-                        "description": "True on at most one option, the one you would pick. Only a mark: nothing is preselected or answered for him.",
+                        "description": "Mark at most one option as recommended.",
                         "type": "boolean"
                       }
                     },
@@ -3712,7 +3540,7 @@
                   "type": "array"
                 },
                 "question": {
-                  "description": "One sentence in the user's language, answerable on its own.",
+                  "description": "One self-contained sentence in the user's language.",
                   "pattern": "\\S",
                   "type": "string"
                 }

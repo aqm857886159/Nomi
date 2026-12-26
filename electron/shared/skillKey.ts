@@ -43,3 +43,86 @@ export function findSkillRecord<T extends SkillKeyed>(
     (normalizedName && normalizeSkillLookupKey(skill.name) === normalizedName) ||
     (normalizedName && normalizeSkillLookupKey(skill.directoryName) === normalizedName)) ?? null;
 }
+
+export const SKILL_LOCATION_SCHEME = "skill://";
+
+export function isSkillLogicalLocation(target: string): boolean {
+  return /^skill:/i.test(target);
+}
+
+function hasControlChar(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    if (value.charCodeAt(i) <= 0x1f) return true;
+  }
+  return false;
+}
+
+export function formatSkillLogicalLocation(skillId: string): string {
+  const id = skillId.trim();
+  if (!id || id === "." || id === ".." || id.includes("/") || id.includes("\\") || hasControlChar(id)) {
+    throw new Error(`Invalid skill identifier for logical location: ${skillId}`);
+  }
+  return `${SKILL_LOCATION_SCHEME}${id}`;
+}
+
+export function parseSkillLogicalLocation(
+  target: string,
+): { readonly skillId: string; readonly subpath: readonly string[] } | null {
+  if (!target.startsWith(SKILL_LOCATION_SCHEME)) return null;
+  const rest = target.slice(SKILL_LOCATION_SCHEME.length);
+  if (!rest || rest.includes("\\") || hasControlChar(rest)) return null;
+  const [skillId, ...subpath] = rest.split("/");
+  if (!skillId || skillId === "." || skillId === "..") return null;
+  if (subpath.some((segment) => !segment || segment === "." || segment === "..")) return null;
+  return { skillId, subpath };
+}
+
+export function resolveSkillLogicalTarget(
+  target: string,
+  locations: Readonly<Record<string, string>>,
+  writing: boolean,
+): { readonly filePath: string; readonly subpath: readonly string[] } | "deny" | null {
+  if (!isSkillLogicalLocation(target)) return null;
+  if (writing) return "deny";
+  const parsed = parseSkillLogicalLocation(target);
+  if (!parsed || !Object.prototype.hasOwnProperty.call(locations, parsed.skillId)) return "deny";
+  const filePath = locations[parsed.skillId];
+  if (!filePath) return "deny";
+  if (parsed.subpath.length > 0 && !/(?:^|[/\\])SKILL\.md$/.test(filePath)) return "deny";
+  return { filePath, subpath: parsed.subpath };
+}
+
+export function redactSkillHostPathText(text: string, hostPath: string, logicalLocation: string): string {
+  const candidates = [hostPath];
+  const lastSlash = Math.max(hostPath.lastIndexOf("/"), hostPath.lastIndexOf("\\"));
+  if (lastSlash > 0) {
+    const dir = hostPath.slice(0, lastSlash);
+    if (dir && dir !== hostPath) candidates.push(dir);
+  }
+  let next = text;
+  for (const candidate of candidates) {
+    if (candidate && next.includes(candidate)) {
+      next = next.split(candidate).join(logicalLocation);
+    }
+  }
+  return next;
+}
+
+export function redactSkillHostPath<T extends { content?: ReadonlyArray<{ type: string; text?: string }>; structuredContent?: unknown }>(
+  result: T,
+  hostPath: string,
+  logicalLocation: string,
+): T {
+  const replace = (text: string) => redactSkillHostPathText(text, hostPath, logicalLocation);
+  let changed = false;
+  const content = result.content?.map((block) => {
+    if (block.type !== "text" || typeof block.text !== "string") return block;
+    const next = replace(block.text);
+    if (next === block.text) return block;
+    changed = true;
+    return { ...block, text: next };
+  });
+  const structured = typeof result.structuredContent === "string" ? replace(result.structuredContent) : result.structuredContent;
+  if (structured !== result.structuredContent) changed = true;
+  return changed ? { ...result, ...(content ? { content } : {}), ...(structured !== undefined ? { structuredContent: structured } : {}) } : result;
+}

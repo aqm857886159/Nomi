@@ -6,6 +6,7 @@ metadata:
     selectable-in-workbench: true
     library:
       kind: skill
+      indexTier: resident
       title:
         zh-CN: 服化道设计
         en: Art direction

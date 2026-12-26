@@ -10,7 +10,7 @@ export type SkillIndexTier = z.infer<typeof skillIndexTierSchema>;
 /** One curation contract for both a reusable Skill and a one-click effect. */
 export const skillCurationSchema = z.object({
   kind: z.enum(["skill", "effect"]),
-  /** Whether a creator-visible Skill stays resident in `<available_skills>` or is discovered on demand via `search_library`. Defaults to `"resident"`. */
+  /** Whether a creator-visible curated Skill stays resident in `<available_skills>` or is discovered on demand via `search_library`. Curated Skills default to `"search-only"`. */
   indexTier: skillIndexTierSchema.optional(),
   summary: localizedText,
   title: localizedText,
@@ -44,7 +44,8 @@ export type SkillCuration = z.infer<typeof licensedCurationSchema>;
 export function resolveSkillIndexTier(
   record: { curation?: Pick<SkillCuration, "indexTier"> },
 ): SkillIndexTier {
-  return record.curation?.indexTier ?? "resident";
+  if (!record.curation) return "resident";
+  return record.curation.indexTier ?? "search-only";
 }
 
 /** Ordinary private/official Skills need no license. Only curated redistribution opts in. */

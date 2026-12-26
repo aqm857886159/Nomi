@@ -27,6 +27,7 @@ export async function openLaneNativeDesktop(input: {
   deferredGroups?: readonly LaneDeferredGroup[];
   availableModels?: () => readonly AgentModelEntry[];
   modelAvailability?: (entry: AgentModelEntry) => ModelAvailabilityFacts | undefined;
+  includeExamples?: boolean;
   platform?: NodeJS.Platform;
 }) {
   const source = input.skills;
@@ -38,13 +39,12 @@ export async function openLaneNativeDesktop(input: {
     ? adaptLocalShellOperations(createLocalPowerShellOperations())
     : undefined;
   const sandbox = await openLaneSandbox(sandboxPolicyFor(input), { manager: SandboxManager, localOperations });
-  if (sandbox.inactive) {
-    logWarn('agent', 'lane-sandbox-inactive', { code: sandbox.inactive.code, detail: sandbox.inactive.detail });
-  }
+  if (sandbox.inactive) logWarn('agent', 'lane-sandbox-inactive', { code: sandbox.inactive.code, detail: sandbox.inactive.detail });
   try {
     const assembly = await createLaneNativeAssembly({
       projectDir: input.projectDir,
       trustedSkillRoots: () => skillIndex.current().trustedSkillRoots,
+      trustedSkillLocations: () => skillIndex.current().skillLocations,
       sandbox,
       ...(powerShellOperations ? { powerShellOperations } : {}),
       platform,
@@ -52,6 +52,7 @@ export async function openLaneNativeDesktop(input: {
       deferredGroups: input.deferredGroups,
       availableModels: input.availableModels,
       modelAvailability: input.modelAvailability,
+      includeExamples: input.includeExamples,
     });
     return {
       ...assembly,

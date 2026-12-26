@@ -6,6 +6,7 @@ metadata:
     selectable-in-workbench: true
     library:
       kind: skill
+      indexTier: resident
       title:
         zh-CN: 镜头意图转译
         en: Shot prompt translation

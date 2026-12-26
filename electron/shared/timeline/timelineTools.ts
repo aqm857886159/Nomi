@@ -42,16 +42,16 @@ const { kind: _text, action: _edit, clipId: _clipId, position, ...text } = shape
 const { text: words, startFrame: textStart, endFrame, style } = shapeOf(TABLE.text.forms[0]);
 
 const source = {
-  sourceId: says(sourceId, "A shot, shot:version or asset id"),
-  sourceStartFrame: says(sourceStartFrame, "First source frame; default 0"),
-  sourceEndFrame: says(sourceEndFrame, "Source frame to stop before; default the whole source"),
+  sourceId: says(sourceId, "Shot, shot:version or asset id"),
+  sourceStartFrame: says(sourceStartFrame, "Start frame (default 0)"),
+  sourceEndFrame: says(sourceEndFrame, "Exclusive end frame (default full)"),
 };
 const length = {
-  durationFrames: says(durationFrames.optional(), "New length on the timeline"),
-  trimStartFrames: says(shapeOf(TABLE.trim.forms[0]).deltaFrame.optional(), "Take this many frames off the start; negative gives them back"),
+  durationFrames: says(durationFrames.optional(), "New length (frames)"),
+  trimStartFrames: says(shapeOf(TABLE.trim.forms[0]).deltaFrame.optional(), "Trim frames from start (negative extends)"),
 };
-const mix = { ...audio, gainDb: says(audio.gainDb, "0 = as recorded, lower is quieter") };
-const look = { x: says(shapeOf(position).x, "0-1 of the width"), y: says(shapeOf(position).y, "0-1 of the height"), scale: text.scale, fontFamily: text.fontFamily };
+const mix = { ...audio, gainDb: says(audio.gainDb, "Gain dB (0=as recorded)") };
+const look = { x: says(shapeOf(position).x, "0-1 width"), y: says(shapeOf(position).y, "0-1 height"), scale: text.scale, fontFamily: text.fontFamily };
 /** 字幕的两个方向在这里是平的，操作里合成一个位置。 */
 const placed = <V extends { x?: number; y?: number }>({ x, y, ...rest }: V) => ({ ...rest, ...((x ?? y) === undefined ? {} : { position: { x, y } }) });
 /** 从一条里挑出归这一种操作的几项；一项都没写就没有这一步。 */
@@ -59,8 +59,8 @@ const picked = <F extends z.ZodRawShape>(fields: F, item: object) => [z.object(f
 
 export const TIMELINE_TOOLS = {
   add_clips: tool("add_clips", {
-    describe: { does: "Put shots or assets on the timeline in the order given.", params: "Pictures go after the last one and sound starts at frame 0 unless startFrame is given. To push into the middle use insert_clips." },
-    schema: object({ clips: list(object({ ...source, startFrame: says(startFrame, "Where this one lands; the others are not affected") }), PLACE_MOST) }),
+    describe: { does: "Append shots or assets to the timeline in order.", params: "Audio starts at frame 0 unless startFrame is set. Use insert_clips to insert mid-timeline." },
+    schema: object({ clips: list(object({ ...source, startFrame: says(startFrame, "Placement frame (optional)") }), PLACE_MOST) }),
     example: { when: "Put the first 3 seconds of a shot at the end:", arguments: { clips: [{ sourceId: "node-4", sourceEndFrame: 90 }] } },
     source: { clips: fromCanvas },
     toOperations({ clips }, step) {
@@ -73,13 +73,13 @@ export const TIMELINE_TOOLS = {
     },
   }),
   insert_clips: tool("insert_clips", {
-    describe: { does: "Insert shots or assets in front of a clip.", params: "Everything from that clip on moves later; nothing is covered." },
+    describe: { does: "Insert shots or assets before a clip, shifting later clips." },
     schema: object({ beforeClipId: says(beforeClipId.unwrap(), "Insert before"), clips: list(object(source), PLACE_MOST) }),
     source: { beforeClipId: fromTimeline, clips: fromCanvas },
     toOperations: ({ beforeClipId, clips }, step) => [step({ kind: "place", items: clips, beforeClipId }, "beforeClipId", ...clips.map((_, index) => `clips[${index}]`))],
   }),
   move_clips: tool("move_clips", {
-    describe: { does: "Move clips.", params: 'Pictures: name the clip to land in front of, or "end" to go after every clip; the rest closes up. Sound, captions and titles: give startFrame.' },
+    describe: { does: "Move clips.", params: 'Pictures: beforeClipId or "end" (closes gaps). Audio, captions and titles: give startFrame.' },
     schema: object({ moves: list(object({ clipId, beforeClipId: move.beforeClipId, startFrame: move.startFrame }).refine(...exactlyOneLanding), 64) }),
     source: { moves: fromTimeline },
     toOperations: ({ moves }, step) => moves.map((each, index) => step({ kind: "move", ...each }, `moves[${index}]`)),
@@ -91,15 +91,15 @@ export const TIMELINE_TOOLS = {
     toOperations: (args, step) => [step({ kind: "remove", ...args }, "clipIds")],
   }),
   split_clips: tool("split_clips", {
-    describe: { does: "Cut clips in two without moving anything.", params: "Returns the new ids." },
+    describe: { does: "Split clips in two without moving anything.", params: "Returns the new clip ids." },
     schema: object({ splits: list(object({ clipId: says(clipId, "Clip to cut; repeat the same id for several cuts"), atFrame: says(TABLE.split.forms[0].shape.atFrame, "Timeline frame") }), 64) }),
     source: { splits: fromTimeline },
     // 从后往前切：先切前面那刀，后面的画面会换编号，第二刀就找不到了。
     toOperations: ({ splits }, step) => splits.map((split, index) => step({ kind: "split", ...split }, `splits[${index}]`)).sort((left, right) => right.operation.atFrame - left.operation.atFrame),
   }),
   set_clip_properties: tool("set_clip_properties", {
-    describe: { does: "Change length, sound or framing of clips; each item has its own values and only the fields you write change.", params: "A new length is cut from or given back at the end. For other footage use swap_clip_media." },
-    schema: object({ items: list(object({ clipId, ...length, ripple: says(ripple, "Later shots follow the new end"), ...mix, ...framing }).refine(...atLeastOne({ ...length, ...mix, ...framing })), 64) }),
+    describe: { does: "Patch clip length, audio or framing (only supplied fields change).", params: "New length trims/extends the end; use swap_clip_media to change footage." },
+    schema: object({ items: list(object({ clipId, ...length, ripple: says(ripple, "Shift later clips"), ...mix, ...framing }).refine(...atLeastOne({ ...length, ...mix, ...framing })), 64) }),
     example: { when: "Cut one clip to 3 seconds and turn another down:", arguments: { items: [{ clipId: "c1", durationFrames: 90, ripple: true }, { clipId: "c2", gainDb: -12 }] } },
     source: { items: fromTimeline },
     toOperations: ({ items }, step) => items.flatMap(({ clipId, durationFrames, trimStartFrames, ripple, ...patch }, index) => [
@@ -110,26 +110,26 @@ export const TIMELINE_TOOLS = {
     ].map((operation) => step(operation, `items[${index}]`))),
   }),
   swap_clip_media: tool("swap_clip_media", {
-    describe: { does: "Show another shot or asset in a clip, or another part of the same one.", params: "Its place, length and framing stay. If the source is too short nothing changes and the answer says by how many frames." },
+    describe: { does: "Replace a clip's source media or source offset, keeping position, length and framing." },
     schema: object({ clipId, sourceId: source.sourceId.optional(), sourceStartFrame: source.sourceStartFrame }).refine(...atLeastOne({ sourceId, sourceStartFrame })),
     source: { clipId: fromTimeline, sourceId: fromCanvas, sourceStartFrame: ["model-authored"] },
     toOperations: (args, step) => [step({ kind: "replace", ...args }, "")],
   }),
   set_transitions: tool("set_transitions", {
-    describe: { does: "Set the transition on cuts between neighbouring clips.", params: "cut removes it." },
-    schema: object({ items: list(object({ ...transition, durationFrames: says(transition.durationFrames, "Length in frames; leave it out for cut") }), 64) }),
+    describe: { does: "Set transitions on cuts between neighbouring clips.", params: "Use type cut to remove a transition." },
+    schema: object({ items: list(object({ ...transition, durationFrames: says(transition.durationFrames, "Length in frames; omit for cut") }), 64) }),
     source: { items: fromTimeline },
     toOperations: ({ items }, step) => items.map(({ type, durationFrames, ...cut }, index) => step(type === "cut"
       ? { kind: "transition", action: "remove", ...cut } : { kind: "transition", action: "set", type, durationFrames, ...cut }, `items[${index}]`)),
   }),
   add_texts: tool("add_texts", {
-    describe: { does: "Add captions or titles. A subtitle is a caption; use title only when a title is asked for." },
-    schema: object({ texts: list(object({ text: words, startFrame: textStart, endFrame: says(endFrame, "Stops before this frame"), style, ...look }), 128) }),
+    describe: { does: "Add captions or titles (use caption for subtitles; title only when asked)." },
+    schema: object({ texts: list(object({ text: words, startFrame: textStart, endFrame: says(endFrame, "Exclusive end frame"), style, ...look }), 128) }),
     source: { texts: ["model-authored"] },
     toOperations: ({ texts }, step) => texts.map((text, index) => step({ kind: "text", action: "add", id: `text-${crypto.randomUUID()}`, ...placed(text) }, `texts[${index}]`)),
   }),
   update_texts: tool("update_texts", {
-    describe: { does: "Change wording, time or look of captions and titles; only the fields you write change.", params: "Remove them with remove_clips." },
+    describe: { does: "Patch captions or titles (supplied fields only; remove with remove_clips)." },
     schema: object({ items: list(object({ clipId, ...text, ...look }).refine(...atLeastOne({ ...text, ...look })), 128) }),
     source: { items: fromTimeline },
     toOperations: ({ items }, step) => items.map((item, index) => step({ kind: "text", action: "edit", ...placed(item) }, `items[${index}]`)),

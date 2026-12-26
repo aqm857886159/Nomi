@@ -9,9 +9,11 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { z } from 'zod';
 
+import { compile as compileJsonSchema } from '@earendil-works/pi-schema';
 import { flattenDiscriminatedUnion, ConflictingBranchField } from '../../electron/shared/agentCapabilities/flatModelInput.js';
 import {
-  collectStructuralFailures, collectVendorCompatibilityFailures, toPublishedJsonSchema,
+  collectStructuralFailures, collectVendorCompatibilityFailures, resolveSchemaPointer, toPublishedJsonSchema,
+  type JsonSchemaObject,
 } from '../../electron/shared/agentCapabilities/modelVisibleJsonSchema.js';
 import { CANVAS_WRITE_OPERATIONS, canvasWriteSemanticInputSchema } from '../../electron/shared/agentCapabilities/canvasWrite.js';
 import { LANE_MODEL_TOOL_CATALOG, LANE_DEFERRED_TOOL_CATALOG, LANE_TOOL_BUDGET } from '../../electron/agentLane/laneToolCatalog.js';
@@ -69,14 +71,65 @@ test('每个示例都能通过它自己工具的 schema', () => {
   }
 });
 
-test('examples and complete guidance move losslessly from schema into the system prompt', () => {
+test('tool descriptions live once in the tool schema; system prompt carries only one-line menu + deduplicated guidelines', () => {
   for (const spec of LANE_MODEL_TOOL_CATALOG) {
-    const rendered = laneToolModelDescription(spec);
-    assert.ok(spec.description.startsWith(rendered));
+    assert.equal(laneToolModelDescription(spec), spec.description);
+    assert.ok(!laneToolModelDescription(spec).includes('\nExample'), `${spec.name} omits examples by default (reasoning models)`);
+    const withExamples = laneToolModelDescription(spec, { includeExamples: true });
+    for (const example of spec.examples) assert.ok(withExamples.includes(JSON.stringify(example.arguments)));
     const prompt = renderLanePromptSections([spec]);
-    assert.ok(prompt.includes(spec.description));
-    for (const example of spec.examples) assert.ok(prompt.includes(JSON.stringify(example.arguments)));
+    assert.ok(prompt.includes(`- ${spec.name}: ${spec.promptSnippet}`));
+    assert.ok(!prompt.includes('Tool usage:'), 'System prompt must not duplicate full tool descriptions');
+    for (const example of spec.examples) assert.ok(!prompt.includes(JSON.stringify(example.arguments)));
   }
+  // stage_shot deduplicates entity subschemas via $defs while preserving all 4 plan required fields in serialized JSON Schema.
+  const stageShot = LANE_MODEL_TOOL_CATALOG.find((spec) => spec.name === 'stage_shot')!;
+  const stageJson = toPublishedJsonSchema(stageShot.schema);
+  assert.ok(JSON.stringify(stageJson).length < 7_500, `stage_shot schema must stay compact (got ${JSON.stringify(stageJson).length})`);
+  const effectiveRequired = (node: JsonSchemaObject): Set<string> => {
+    const out = new Set<string>();
+    const collect = (cur: JsonSchemaObject | undefined) => {
+      if (!cur) return;
+      if (Array.isArray(cur.required)) for (const key of cur.required) if (typeof key === 'string') out.add(key);
+      if (typeof cur.$ref === 'string') collect(resolveSchemaPointer(stageJson, cur.$ref));
+    };
+    collect(node);
+    return out;
+  };
+  const planProps = (stageJson.properties as Record<string, JsonSchemaObject>).plan.properties as Record<string, JsonSchemaObject>;
+  const sceneProps = planProps.scene.properties as Record<string, JsonSchemaObject>;
+  assert.ok(effectiveRequired(planProps.actors.items as JsonSchemaObject).has('id'), 'serialized JSON Schema must require plan.actors[].id');
+  assert.ok(effectiveRequired(planProps.shots.items as JsonSchemaObject).has('id'), 'serialized JSON Schema must require plan.shots[].id');
+  assert.ok(effectiveRequired(sceneProps.setPieces.items as JsonSchemaObject).has('id'), 'serialized JSON Schema must require plan.scene.setPieces[].id');
+  assert.ok(effectiveRequired(planProps.blocking.items as JsonSchemaObject).has('actor'), 'serialized JSON Schema must require plan.blocking[].actor');
+  const stageValidator = compileJsonSchema(stageJson, { coerce: true, unresolvedRefs: 'reject' });
+  const validPlan = {
+    scene: { environment: 'day', template: 'room', tags: ['room'], setPieces: [{ id: 'desk', kind: 'desk' }] },
+    actors: [{ id: 'hero', kind: 'person', desc: 'hero', placement: { relation: 'at', ref: 's1-room-floor' } }],
+    blocking: [{ actor: 'hero', verb: 'walk_to', target: 'desk', window: [0, 3] }],
+    shots: [{ id: 's1', window: [0, 3], transitionIn: 'cut', subject: 'hero', size: '全景', angle: 'front', height: 'eye', move: { kind: 'static' } }],
+  };
+  assert.equal(stageValidator.parse({ plan: validPlan }).ok, true, 'valid plan must pass serialized JSON Schema');
+  assert.equal(stageValidator.parse({
+    plan: { ...validPlan, actors: [{ kind: 'person', desc: 'hero', placement: { relation: 'at', ref: 's1-room-floor' } }] },
+  }).ok, false, 'serialized JSON Schema must reject plan.actors[] missing id');
+  assert.equal(stageValidator.parse({
+    plan: { ...validPlan, shots: [{ window: [0, 3], transitionIn: 'cut', subject: 'hero', size: '全景', angle: 'front', height: 'eye', move: { kind: 'static' } }] },
+  }).ok, false, 'serialized JSON Schema must reject plan.shots[] missing id');
+  assert.equal(stageValidator.parse({
+    plan: { ...validPlan, scene: { ...validPlan.scene, setPieces: [{ kind: 'desk' }] } },
+  }).ok, false, 'serialized JSON Schema must reject plan.scene.setPieces[] missing id');
+  assert.equal(stageValidator.parse({
+    plan: { ...validPlan, blocking: [{ verb: 'walk_to', target: 'desk', window: [0, 3] }] },
+  }).ok, false, 'serialized JSON Schema must reject plan.blocking[] missing actor');
+  assert.equal(stageValidator.parse({
+    target: { directorNodeId: 'node-d1' },
+    baseRevision: 'dplan-0123456789abcdef',
+    edits: [
+      { op: 'add', path: '/scene/setPieces/desk', value: { kind: 'desk' } },
+      { op: 'add', path: '/blocking/hero', value: [{ verb: 'walk_to', target: 'desk', window: [0, 3] }] },
+    ],
+  }).ok, true, 'serialized JSON Schema must still accept partial edit values omitting path-derived id/actor');
 });
 
 test('工具预算是一条会挡人的规则，不是一句注释', () => {
@@ -354,6 +407,14 @@ test('原生权限、目录和两种命令执行器均有明确策略', async ()
   const { checkedExecutableTools } = await import('../../electron/agentLane/laneTools.mjs');
   for (const tool of checkedExecutableTools(tools)) checkPolicy(tool, expected[tool.name]!);
   assert.equal(effects.nomi_request_tools, 'reversible_local');
+
+  // Non-reasoning models (includeExamples: true) must receive list_models examples; reasoning models omit them.
+  const defaultListModels = tools.find((tool) => tool.name === 'list_models')!;
+  assert.ok(!defaultListModels.description.includes('\nExample'), 'list_models omits examples by default (reasoning models)');
+  const nonReasoning = await createLaneNativeAssembly({ ...nativeInput, includeExamples: true });
+  const nonReasoningListModels = nonReasoning.tools.find((tool) => tool.name === 'list_models')!;
+  assert.ok(nonReasoningListModels.description.includes('\nExample'), 'non-reasoning models receive list_models example header');
+  assert.ok(nonReasoningListModels.description.includes(JSON.stringify({ kind: 'video' })), 'non-reasoning models receive list_models example arguments');
 });
 
 test('原生工厂返回未登记的工具时拒绝装配', async () => {

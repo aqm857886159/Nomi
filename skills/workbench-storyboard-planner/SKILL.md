@@ -16,6 +16,7 @@ metadata:
       - image
     library:
       kind: skill
+      indexTier: resident
       title:
         zh-CN: 分镜规划
         en: Storyboard planning
