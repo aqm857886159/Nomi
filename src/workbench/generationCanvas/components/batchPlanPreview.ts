@@ -164,6 +164,7 @@ export async function confirmAndRunPlan(
   const ok = !asks
     ? true
     : await confirmGenerationSpend(ids.map((id) => nodesById.get(id)), {
+      project,
       initiator: options.initiator,
       changedSinceShown: Boolean(shown),
       title: i18n.t('generationCommon.batchPlan.startTitle'),
@@ -183,6 +184,8 @@ export async function confirmAndRunPlan(
     })
   // **这一行就是那个结局**：2026-09-22 之前它是一个裸 `return`，Agent 那一侧因此读不到
   // 「他点了取消」，`generate` 只好报 `generation_approval_unavailable`（见 `generationRunOutcome.ts`）。
+  // 换了项目被收走的卡没有人答过，不能算他取消。
+  if (!isProjectExecutionContextCurrent(project)) return 'unavailable'
   if (!ok) return 'declined'
   await options.assertCurrent?.()
   project.assertCurrent()

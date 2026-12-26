@@ -155,6 +155,30 @@ describe("shared durable submission intent", () => {
     }
   });
 
+  // 本机工作流首单不问；重开一单、上一单不知道成没成，档位代答也得问一次——问过答应了，就只发一次。
+  it.each([["explicit"], ["unknown"]])("a local order that had to be asked about is sent exactly once after yes (%s)", async (scenario) => {
+    const local = { ...request, vendor: "comfyui-local", spendDecidedBy: "user" };
+    const intent = createSubmissionIntent({ root, scope: ["model-trial", local.vendor, local.model] });
+    const first = intent.claim(local);
+    if (!first.owned) throw new Error("expected the first order");
+    const sent = vi.fn(async () => {
+      if (scenario === "unknown" && sent.mock.calls.length === 1) throw new Error("socket closed after the request left");
+      return { id: `task-${sent.mock.calls.length}`, status: "succeeded" };
+    });
+    const opened = intent.submit(first, sent);
+    if (scenario === "unknown") await expect(opened).rejects.toThrow();
+    else await opened;
+    expect(intent.read()?.accepted).toBe(scenario === "unknown" ? "unknown" : "accepted");
+    expect(decide).not.toHaveBeenCalled();
+    decide.mockResolvedValue({ confirmed: true });
+    const again = intent.claim({ ...local, spendDecidedBy: "policy:full_auto" }, first.job.jobId);
+    if (!again.owned) throw new Error("expected a new order");
+    await intent.submit(again, sent);
+    expect(decide).toHaveBeenCalledTimes(1);
+    expect(sent).toHaveBeenCalledTimes(2);
+    expect(intent.claim(local).owned).toBe(false);
+  });
+
   it("rejects a changed quote before asking or writing approval, even without a panel presentation", async () => {
     const intent = open();
     const attempt = claim();

@@ -20,6 +20,7 @@ import { generationFailureActions } from '../../../observability/generationFailu
 import { offersPaidRerun } from '../../../../../electron/shared/generationFailureCopy'
 import type { GenerationCanvasNode, GenerationNodeResult } from '../../../generationCanvas/model/generationCanvasTypes'
 import type { StoryboardPlan } from '../../../generationCanvas/agent/storyboardPlan'
+import { PRICED_SHOT } from './storyboardLandingTestUtils'
 
 const calls = vi.hoisted(() => ({ execute: vi.fn(), disk: new Map<string, unknown>(), consent: vi.fn(), unknown: vi.fn(), release: vi.fn(async (_input: { runRecordId: string }) => undefined), withdraw: vi.fn(), notify: vi.fn() }))
 vi.mock('../../../generationCanvas/runner/approvedCanvasRequest', async importOriginal => ({
@@ -38,14 +39,15 @@ vi.mock('../../../../config/useModelOptions', () => ({ preloadModelOptions: vi.f
 vi.mock('../../../../ui/notificationPolicy', async original => ({ ...await original<typeof import('../../../../ui/notificationPolicy')>(), notify: calls.notify }))
 vi.mock('../../../generationCanvas/agent/availableModels', async importOriginal => ({
   ...await importOriginal<typeof import('../../../generationCanvas/agent/availableModels')>(),
-  resolveStoryboardImageDefault: async () => ({}), resolveStoryboardVideoDefault: async () => ({}), listAvailableModelsForAgent: vi.fn(async () => []),
+  resolveStoryboardImageDefault: async () => ({}), resolveStoryboardVideoDefault: async () => ({}), listAvailableModelsForAgent: vi.fn(async () => (await import('./storyboardLandingTestUtils')).pricedCatalog()),
 }))
 vi.mock('../../../generationCanvas/agent/applyCanvasToolCall', () => ({
-  applyCanvasToolCall: async (_tool: string, args: { nodes: { clientId: string; prompt?: string; storyboardKeyframe?: boolean; metadata?: Record<string, unknown> }[] }, gesture?: CanvasGestureContext) => {
+  applyCanvasToolCall: async (_tool: string, args: { nodes: { clientId: string; prompt?: string }[] }, gesture?: CanvasGestureContext) => {
+    const { landedMeta } = await import('./storyboardLandingTestUtils')
     const write = () => {
       const clientIdToNodeId: Record<string, string> = {}
       for (const node of args.nodes) {
-        clientIdToNodeId[node.clientId] = useGenerationCanvasStore.getState().addNode({ kind: 'image', prompt: node.prompt ?? 'fixture', meta: { ...node.metadata, ...(node.storyboardKeyframe ? { storyboardKeyframe: true } : {}) } }).id
+        clientIdToNodeId[node.clientId] = useGenerationCanvasStore.getState().addNode({ kind: 'image', prompt: node.prompt ?? 'fixture', meta: landedMeta(node) }).id
       }
       return { clientIdToNodeId }
     }
@@ -62,7 +64,7 @@ const plan = (shots = 2): StoryboardPlan => ({
   shots: Array.from({ length: shots }, (_, i) => i + 1).map(index => ({ index, shotId: `shot-${index}`, shotKind: 'image' as const, durationSec: 2, anchorIds: ['actor'], prompt: `Actor walks ${index}` })),
 })
 /** 镜头带着真模型：卡上有问价单，才看得出后来换了清晰度。 */
-const priced = (shots = 2): StoryboardPlan => { const base = plan(shots); return { ...base, shots: base.shots.map(shot => ({ ...shot, modelKey: 'gpt-image-2', modelVendor: 'apimart', params: { resolution: '1K' } })) } }
+const priced = (shots = 2): StoryboardPlan => { const base = plan(shots); return { ...base, shots: base.shots.map(shot => ({ ...shot, ...PRICED_SHOT })) } }
 const store = () => useGenerationCanvasStore.getState()
 const nodes = () => store().nodes
 const nodeOfShot = (shotId: string) => nodes().find(node => node.meta?.shotId === shotId && !node.meta?.storyboardKeyframe) as GenerationCanvasNode
@@ -552,7 +554,7 @@ describe('A11 第二张卡', () => {
     expect(sends('shot-2')).toBe(1)
   })
   it('H-D3 Agent 发起的一镜整批：Agent 判据下有第二张卡（对照）', async () => {
-    const current = plan(1); seed(current)
+    const current = priced(1); seed(current)
     const guard = createStoryboardActionGuard({ plan: current, designId: 'design', shotIds: ['shot-1'], readPlan: async () => readCurrentPlan(), writePlan: next => useWorkbenchStore.getState().setStoryboardPlan(next, 'doc', 'design') })
     const release = holdAnchors()
     const batch = runStoryboardBatch({ initiator: 'agent', documentId: 'doc', designId: 'design', plan: current, actionGuard: guard, assertCurrent: () => guard.assertCurrent(), assertAuthorCurrent: guard.assertAuthorCurrent }, rowsOf(current))

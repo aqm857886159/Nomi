@@ -271,8 +271,9 @@ export function createDesktopLaneDependencies(surface: DesktopCanvasReadRuntime,
           if (next.thinkingLevel !== undefined && opened.projection().active.thinking.supportedLevels.includes(next.thinkingLevel)) {
             await opened.execute({ kind: 'thinking-level', level: next.thinkingLevel })
           }
-          // 幂等写盘只归唯一持久化写口 `writeAgentApprovalPolicy`，这里不做第二层内存短路。
-          composer = { ...next, approvalPolicy: writeAgentApprovalPolicy(next.approvalPolicy) }
+          // 随消息带来的档位是打字那一刻的旧样子，不写回去：消息在排队时创作者可能已经切走「直接生成」。
+          // 切档只有 `setPolicy` 一个写口，这里只读当下那一份。
+          composer = { ...next, approvalPolicy: readAgentApprovalPolicy() }
         },
       }
       let exposed: LaneWorkspaceHandle

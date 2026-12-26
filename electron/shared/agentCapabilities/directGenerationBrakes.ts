@@ -73,8 +73,8 @@ type RunFacts = Pick<ProductionRun, "generationPlan" | "jobs"> & Partial<Pick<Pr
 }>;
 
 /**
- * 刹车要看的事实：制作 Run 本身 + 它交给画布的那几镜在画布单镜 Run 里的尝试。读不到的画布 Run 跳过（只会让刹车少看一次失败，
- * 那一镜的交接记录本身仍在——它算进「说好的计划」）。
+ * 刹车要看的事实：制作 Run 本身 + 它交给画布的那几镜在画布单镜 Run 里的尝试。读不到画布 Run 时由调用方决定：
+ * 要代答花钱的（常驻传输、外部入口）当成读失败、退回给人；只是给卡上补一句「为什么停」的（出价投影）才跳过。
  */
 export function withHandedOverAttempts<T extends RunFacts>(run: T, readCanvasRun: (runId: string) => Pick<ProductionRun, "jobs"> | null | undefined): T {
   const attempts = new Map<string, HandedOverAttempt[]>();

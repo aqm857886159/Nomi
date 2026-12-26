@@ -13,6 +13,7 @@ import { deriveStoryboardRowRuntimes } from './storyboardRowStatus'
 import type { PlanShot } from '../../../generationCanvas/agent/storyboardPlan'
 import { buildAgentModelEntries } from '../../../generationCanvas/agent/availableModels'
 import type { ModelOption } from '../../../../config/models'
+import { PRICED_SHOT, pricedCatalog } from './storyboardLandingTestUtils'
 
 const calls = vi.hoisted(() => ({ gestures: [] as unknown[], confirm: vi.fn(), single: vi.fn(), regenerate: vi.fn(), onDefaults: vi.fn(), catalog: [] as unknown[] }))
 vi.mock('../../../generationCanvas/components/batchPlanPreview', () => ({ confirmAndRunPlan: calls.confirm }))
@@ -22,13 +23,14 @@ vi.mock('../../../generationCanvas/agent/availableModels', async importOriginal 
   resolveStoryboardImageDefault: async () => { calls.onDefaults(); return {} }, resolveStoryboardVideoDefault: async () => ({}), listAvailableModelsForAgent: async () => calls.catalog,
 }))
 vi.mock('../../../generationCanvas/agent/applyCanvasToolCall', () => ({
-  applyCanvasToolCall: async (_tool: string, args: { nodes: { clientId: string; storyboardKeyframe?: boolean; metadata?: Record<string, unknown> }[] }, gesture?: CanvasGestureContext) => {
+  applyCanvasToolCall: async (_tool: string, args: { nodes: { clientId: string }[] }, gesture?: CanvasGestureContext) => {
+    const { landedMeta } = await import('./storyboardLandingTestUtils')
     calls.gestures.push(gesture)
     expect(getActiveCanvasGestureContext()).toBeNull()
     const write = () => {
       const clientIdToNodeId: Record<string, string> = {}
       for (const node of args.nodes) {
-        clientIdToNodeId[node.clientId] = useGenerationCanvasStore.getState().addNode({ kind: 'image', meta: { ...node.metadata, ...(node.storyboardKeyframe ? { storyboardKeyframe: true } : {}) } }).id
+        clientIdToNodeId[node.clientId] = useGenerationCanvasStore.getState().addNode({ kind: 'image', meta: landedMeta(node) }).id
       }
       return { clientIdToNodeId }
     }
@@ -102,7 +104,7 @@ it('去掉参考卡的勾：用到它的镜头当场灰掉写明要先出哪张�
   let shown: readonly PlanRow[] = []
   useSpendConfirmStore.setState({ pending: null, queue: [], requestConfirm: async (request) => {
     // 真勾选口：去掉参考卡那一行，卡上其余的行跟着变成什么样。
-    useSpendConfirmStore.setState({ pending: { ...request, resolve: () => {} } })
+    useSpendConfirmStore.setState({ pending: { ...request, cardKey: 'card', resolve: () => {} } })
     useSpendConfirmStore.getState().togglePlanRow(request.planRows!.find((row) => row.id === 'anchor:actor')!, false)
     shown = useSpendConfirmStore.getState().pending!.planRows!
     return true
@@ -389,12 +391,13 @@ it.each(['shot', 'keyframe'] as const)('E4: an actual queued %s is excluded from
 
 it.each(['selected-spend', 'prompt-only', 'unselected-spend', 'late-spend'] as const)('A11: second phase uses the current selected rows and only skips confirmation for unchanged spend (%s)', async change => {
   let current = { title: 'Price', anchors: [{ id: 'actor', name: 'Actor', kind: 'character' as const, carrier: 'visual' as const, description: 'Actor' }],
-    shots: [1, 2, 3].map(index => ({ index, shotId: `price-${index}`, shotKind: 'image' as const, durationSec: 2, anchorIds: ['actor'], prompt: 'Actor walks', modelKey: 'gpt-image-2', modelVendor: 'apimart', params: { resolution: '1K' } })) }
+    shots: [1, 2, 3].map(index => ({ index, shotId: `price-${index}`, shotKind: 'image' as const, durationSec: 2, anchorIds: ['actor'], prompt: 'Actor walks', ...PRICED_SHOT })) }
   useSpendConfirmStore.setState({ requestConfirm: async request => {
     const third = request.planRows?.find(row => row.id === 'shot:price-3')
     if (third) request.onPlanToggle?.(third, false)
     return true
   } })
+  calls.catalog = pricedCatalog()
   let phaseStarted = false, phaseReads = 0
   const guard = createStoryboardActionGuard({ plan: current, designId: 'design', shotIds: current.shots.map(s => s.shotId), readPlan: async () => {
     if (change === 'late-spend' && phaseStarted && ++phaseReads === 2) current = { ...current, shots: current.shots.map(s => s.shotId === 'price-2' ? { ...s, params: { resolution: '4K' } } : s) }
@@ -409,12 +412,13 @@ it.each(['selected-spend', 'prompt-only', 'unselected-spend', 'late-spend'] as c
     return 'started'
   }).mockResolvedValue('declined')
   const context = { initiator: 'user' as const, documentId: 'doc', designId: 'design', plan: current, actionGuard: guard, assertCurrent: guard.assertCurrent, assertAuthorCurrent: guard.assertAuthorCurrent }
-  expect(await runStoryboardBatch(context, runtimeRows(current.shots))).toBe('declined')
+  try { expect(await runStoryboardBatch(context, runtimeRows(current.shots))).toBe('declined') } finally { calls.catalog = [] }
   const [scope, { shown }] = calls.confirm.mock.calls[1]
   const now = planQuotes(scope, useGenerationCanvasStore.getState())
   expect(now.every(quote => quote.request)).toBe(true)
   expect(now.every(quote => stillAsShown(shown.get(quote.rowId), quote))).toBe(change !== 'selected-spend' && change !== 'late-spend')
   expect(calls.confirm.mock.calls[1][0].waves.flat()).toHaveLength(2)
-  expect(context.plan.shots[1][change === 'prompt-only' ? 'prompt' : 'params']).toEqual(change === 'prompt-only' ? 'Actor reads' : { resolution: change === 'selected-spend' || change === 'late-spend' ? '4K' : '1K' })
+  if (change === 'prompt-only') expect(context.plan.shots[1].prompt).toContain('reads')
+  else expect(context.plan.shots[1].params).toEqual({ resolution: change === 'selected-spend' || change === 'late-spend' ? '4K' : '1K' })
   expect(useGenerationCanvasStore.getState().nodes.find(n => n.meta?.anchorId === 'actor')?.status).toBe('success')
 })

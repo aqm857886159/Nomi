@@ -3,6 +3,7 @@ import type { GenerationCanvasNode, GenerationNodeKind } from '../model/generati
 import { getGenerationNodeExecutionKind } from '../model/generationNodeKinds'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { declareStoreLifetime } from '../../project/storeLifetime'
+import { isProjectExecutionContextCurrent, type ProjectExecutionContext } from '../../project/projectCanvasReadSurface'
 import { DEFAULT_CANVAS_BATCH_CONCURRENCY } from '../components/canvasProductionScope'
 import { isComfyuiVendorKey } from '../model/comfyuiVendor'
 import { create } from 'zustand'
@@ -164,7 +165,8 @@ export type SpendConfirmRequest = {
   price?: readonly PriceCandidate[]
 }
 
-type Pending = SpendConfirmRequest & { resolve: (ok: boolean) => void }
+/** `cardKey` = 这一张卡是哪一张：换到下一张卡时，上一张卡上的勾选、大图、单选都跟着它走，不留给下一张。 */
+type Pending = SpendConfirmRequest & { cardKey: string; resolve: (ok: boolean) => void }
 
 export type SpendConfirmState = {
   /** 当前显示的确认（队首）。null = 无待确认。对话框只读这一个。 */
@@ -191,7 +193,7 @@ export const useSpendConfirmStore = create<SpendConfirmState>()((set, get) => ({
   queue: [],
   requestConfirm: (req) => {
     return new Promise<boolean>((resolve) => {
-      const entry = { ...req, resolve }
+      const entry = { ...req, cardKey: globalThis.crypto.randomUUID(), resolve }
       // 队首空着就直接显；否则排队（根治：绝不覆盖已在等待的 resolve）。
       if (get().pending) set((state) => ({ queue: [...state.queue, entry] }))
       else set({ pending: entry })
@@ -225,12 +227,9 @@ export const useSpendConfirmStore = create<SpendConfirmState>()((set, get) => ({
  * 付费确认卡的存在意义是「别让人意外花钱」；不花钱就没有要防的东西。
  */
 export function generationSpendsCredits(nodes: Array<{ meta?: Record<string, unknown> | null } | undefined>): boolean {
-  const vendors = nodes
-    .map((node) => parameterReferenceModelIdentity(node?.meta ?? undefined).vendorKey)
-    .filter(Boolean)
-  // 一个供应商都认不出 → 保守当付费（宁可多问一次，不可偷偷花钱）。
-  if (vendors.length === 0) return true
-  return !vendors.every((v) => isComfyuiVendorKey(v))
+  // 每一个都认得出是本机的才免问；有一个认不出供应商就当付费（宁可多问一次，不可偷偷花钱）。
+  if (nodes.length === 0) return true
+  return !nodes.every((node) => isComfyuiVendorKey(parameterReferenceModelIdentity(node?.meta ?? undefined).vendorKey))
 }
 
 /** 谁发起的这一下生成：用户自己在画布 / 分镜表上点的，还是 Agent（含外部 MCP）替他发起的。 */
@@ -260,6 +259,18 @@ export function spendConfirmationRequirement(input: {
 }
 
 /**
+ * 出卡前的最后一步：点的时候那个项目还在屏幕上才出卡。
+ *
+ * 从点下去到出卡，中间要等报价、等预计时长、等主进程说谁在生成。这几步里换了项目，换走时清掉的是**已经排上的**卡
+ * （文件末尾的 `release`），这一张还没排上，照样会冒出来：人已经在乙项目，弹的却是甲项目那一批，点了也什么都不发。
+ * `project` 是点击那一刻签发的身份，必填；一开始就没有打开的项目时传 undefined，那没有「离开」可言。
+ */
+function askInProject(project: ProjectExecutionContext | undefined, req: SpendConfirmRequest): Promise<boolean> {
+  if (project && !isProjectExecutionContextCurrent(project)) return Promise.resolve(false)
+  return useSpendConfirmStore.getState().requestConfirm(req)
+}
+
+/**
  * 付费确认（不花额度就直接放行，不弹卡；判据见 `spendConfirmationRequirement`）。返回 false = 用户取消。
  * 卡上印这一批的**预估**（用户 2026-11-15 改口：可以印标明「预估」的约数，不断言实扣、算不出不写 0）：
  * `price` 必填——每个入口都得说清这一批每一笔问的是哪一份请求（`priceCandidateOf`），漏了编译不过，
@@ -267,7 +278,7 @@ export function spendConfirmationRequirement(input: {
  */
 export async function confirmGenerationSpend(
   nodes: Array<{ meta?: Record<string, unknown> | null } | undefined>,
-  opts: { title: string; message: string; confirmLabel?: string; initiator: SpendInitiator; price: readonly PriceCandidate[]; changedSinceShown?: boolean; planRows?: readonly PlanRow[]; onPlanToggle?: (row: PlanRow, checked: boolean) => void },
+  opts: { project: ProjectExecutionContext | undefined; title: string; message: string; confirmLabel?: string; initiator: SpendInitiator; price: readonly PriceCandidate[]; changedSinceShown?: boolean; planRows?: readonly PlanRow[]; onPlanToggle?: (row: PlanRow, checked: boolean) => void },
 ): Promise<boolean> {
   if (!generationSpendsCredits(nodes)) return true
   const required = spendConfirmationRequirement({
@@ -276,7 +287,7 @@ export async function confirmGenerationSpend(
     changedSinceShown: opts.changedSinceShown,
   })
   if (!required) return true
-  return useSpendConfirmStore.getState().requestConfirm({
+  return askInProject(opts.project, {
     title: opts.title,
     message: opts.message,
     ...(opts.confirmLabel ? { confirmLabel: opts.confirmLabel } : {}),
@@ -295,6 +306,7 @@ export async function confirmGenerationSpend(
  * docs/plan/2026-10-16-manuscript-plan-own-run.md）。返回 false = 用户取消。
  */
 export async function confirmStoryboardPlanBatch(opts: {
+  project: ProjectExecutionContext | undefined
   title: string
   confirmLabel: string
   cancelLabel: string
@@ -303,7 +315,7 @@ export async function confirmStoryboardPlanBatch(opts: {
   /** 每一行要问的价（`rowId` = 行 id；一镜可以有首帧 + 镜头两笔）。同 `confirmGenerationSpend` 的 `price`，必填。 */
   price: readonly PriceCandidate[]
 }): Promise<boolean> {
-  return useSpendConfirmStore.getState().requestConfirm({
+  return askInProject(opts.project, {
     title: opts.title,
     message: '',
     kind: 'generation',

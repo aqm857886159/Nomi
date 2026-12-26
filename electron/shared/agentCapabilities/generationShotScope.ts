@@ -411,6 +411,11 @@ function sealPlan(intent: GenerationScopeIntent, explicit: readonly string[], ro
   return { intent, explicit: [...explicit], rows: [...rows], members: [...members], ...dependencyWaves(members, facts) } as unknown as GenerationScopePlan;
 }
 
+/** 这一刻还发得出去的才算一行。初选和确认后缩减问同一处：卡开着的工夫里变得发不出去的，不许混进要花钱的那一批。 */
+function generatableRow(intent: GenerationScopeIntent, item: ScopeFacts["items"][number] | undefined): ScopeRow[] {
+  return item?.generatable ? [scopeRowOf(intent, item)] : [];
+}
+
 /**
  * 入口唯一的问法：意图 + 人选的那几个 + 事实 → 规划。成员 = 默认勾上的行；`rows` 里还有可勾没勾的、灰着的（带原因）。
  * 单发：先补没出图的参考上游（它们在前，人点的那一个在后）。
@@ -423,10 +428,7 @@ export function planGenerationScope(input: Readonly<{ intent: GenerationScopeInt
   const expanded = SCOPE_INTENT_TABLE[intent].expandUngeneratedUpstream
     ? [...new Set(explicit.flatMap((id) => ungeneratedReferenceUpstream(id, facts)))].filter((id) => !explicitSet.has(id))
     : [];
-  const rows = [...expanded, ...explicit].flatMap((id) => {
-    const item = byId.get(id);
-    return item?.generatable ? [scopeRowOf(intent, item)] : [];
-  });
+  const rows = [...expanded, ...explicit].flatMap((id) => generatableRow(intent, byId.get(id)));
   return sealPlan(intent, explicit, rows, rows.filter((row) => row.state === "checked").map((row) => row.id), facts);
 }
 
@@ -440,8 +442,7 @@ export function narrowGenerationScope(plan: GenerationScopePlan, keep: readonly 
   const byId = new Map(facts.items.map((item) => [item.id, item]));
   const rows = plan.rows.flatMap((row) => {
     if (!kept.has(row.id) || (row.state !== "checked" && row.state !== "unchecked")) return [];
-    const item = byId.get(row.id);
-    return item ? [scopeRowOf(plan.intent, item)] : [];
+    return generatableRow(plan.intent, byId.get(row.id));
   });
   const members = rows.filter((row) => row.state === "checked" || row.state === "unchecked").map((row) => row.id);
   return sealPlan(plan.intent, plan.explicit.filter((id) => kept.has(id)), rows, members, facts);

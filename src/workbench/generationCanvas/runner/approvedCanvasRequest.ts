@@ -12,7 +12,7 @@ import type { CanvasConsentShot, TaskRequestDto } from '../../api/taskApi'
 import { isComfyuiVendorKey } from '../model/comfyuiVendor'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { getGenerationNodeCatalogKind, getGenerationNodeExecutionKind } from '../model/generationNodeKinds'
-import { isAspectRatioControl } from '../nodes/controls/parameterControlModel'
+import { isAspectRatioControl, optionValue } from '../nodes/controls/parameterControlModel'
 import { resolveRenderedControls } from '../nodes/nodeModelArchetype'
 import { generationNodeLedger } from '../spend/spendConfirm'
 import { connectedVideoAspectMeta } from '../store/canvasConnectDerivations'
@@ -83,7 +83,7 @@ function possibleSizes(node: GenerationCanvasNode, graph: RunGraph): Size[] {
   const kind = getGenerationNodeExecutionKind(node.kind)
   return resolveRenderedControls(option, meta, kind === 'image', kind === 'video', { node, graph })
     .filter(isAspectRatioControl)
-    .flatMap((control) => control.options.map((option) => option.value))
+    .flatMap((control) => control.options.map(optionValue))
     .flatMap((value) => {
       const ratio = readAspectRatioGeometry(value)
       return ratio ? [{ width: ratio.width * 100, height: ratio.height * 100 }] : []

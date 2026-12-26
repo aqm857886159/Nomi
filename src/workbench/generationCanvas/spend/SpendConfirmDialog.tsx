@@ -24,13 +24,7 @@ import { usePriceCandidates, type PriceCandidate } from './useNodePricePreview'
 // 审批卡**永不因空闲超时**（2026-09-11 用户拍板）：没有倒计时、没有到点自动决定。钱的闸只有真人能决，
 // 等多久都行——外部调用方那头的超时是它自己的事，不该由我们替用户按下「未确认」。
 export function SpendConfirmDialog() {
-  const { t } = useTranslation()
   const pending = useSpendConfirmStore((state) => state.pending)
-  const resolvePending = useSpendConfirmStore((state) => state.resolvePending)
-  const togglePlanRow = useSpendConfirmStore((state) => state.togglePlanRow)
-  // B1：方向门单选（默认选第一个候选）。换 pending 时重置到第一个。
-  const directionCandidates = pending?.directionCandidates ?? []
-  const [choiceKey, setChoiceKey] = React.useState<string | null>(null)
   // B3 无障碍保障（花钱确认比破坏性删除更重）：外壳是共用的 DesignModal（2026-11-09 起，设计系统 §3.5）——
   // 三种宽度给 size、内容区滚动 + 固定决定栏给 actions 插槽，于是原来那套手写壳（遮罩、焦点陷阱、Esc、
   // 输入层登记、高度上限）整套删掉，由外壳给：Esc 可关、焦点陷阱、role/aria-modal/aria-labelledby（名字 = 标题一句）、层级 dialog(9100)。
@@ -51,15 +45,21 @@ export function SpendConfirmDialog() {
     }
   }, [open])
 
-  const isMultiShot = pending?.kind === 'contract' && Boolean(pending.contract?.shotList)
+  // 每一张卡各挂各的：卡里选过什么只活在那一张里，排在后面的卡从头开始。
+  return pending ? <SpendConfirmCard key={pending.cardKey} pending={pending} /> : null
+}
+
+function SpendConfirmCard({ pending }: { pending: NonNullable<SpendConfirmState['pending']> }) {
+  const { t } = useTranslation()
+  const resolvePending = useSpendConfirmStore((state) => state.resolvePending)
+  const togglePlanRow = useSpendConfirmStore((state) => state.togglePlanRow)
+  // B1：方向门单选，默认选第一个候选。
+  const directionCandidates = pending.directionCandidates ?? []
+  const [choiceKey, setChoiceKey] = React.useState<string | null>(directionCandidates[0]?.key ?? null)
+
+  const isMultiShot = pending.kind === 'contract' && Boolean(pending.contract?.shotList)
   // P4 §3.2 形象确认卡：与多镜卡同款「滚动内容区 + 固定决定栏」（~560px），决定栏是它自己的（先不拍/开拍/重拍）。
-  const isAnchorCheckpoint = pending?.kind === 'anchorCheckpoint' && Boolean(pending.anchorCheckpoint)
-
-  React.useEffect(() => {
-    setChoiceKey(pending?.directionCandidates?.[0]?.key ?? null)
-  }, [pending])
-
-  if (!pending) return null
+  const isAnchorCheckpoint = pending.kind === 'anchorCheckpoint' && Boolean(pending.anchorCheckpoint)
 
   const isAgent = pending.source === 'agent'
   const incompletePolicy = pending.kind === 'contract' && pending.contract && !pending.contract.policy.ready
@@ -117,7 +117,8 @@ export function SpendConfirmDialog() {
   )
   // 外壳：层级用 dialog(9100)——高过任务中心(floatingPanel 4000)，低过破坏性 confirmation(9300) 好让它能叠在本卡之上。
   // 动画关掉：点下去的同一帧就出来（SpendConfirmHost 的约定），也不给卡里的看大图层（fixed）造出 transform 容器。
-  const frame = (content: JSX.Element, actions: JSX.Element): JSX.Element => (
+  // `onEnter` = 主按钮此刻做的那件事；主按钮会变的卡（形象卡勾了重拍）自己交进来，回车和它永远是同一件。
+  const frame = (content: JSX.Element, actions: JSX.Element, onEnter: () => void = primaryAction): JSX.Element => (
     <DesignModal
       opened
       onClose={close}
@@ -138,7 +139,7 @@ export function SpendConfirmDialog() {
         const target = event.target as HTMLElement | null
         if (target?.closest('button, input, textarea, select, [contenteditable="true"]')) return
         event.preventDefault()
-        primaryAction()
+        onEnter()
       }}
       // 存量锚点（冻结名单 dialogAnchorFreeze.test.ts）：几十个走查按它的取值认门类，落在对话框本体上。
       frozenAnchors={{ 'data-spend-confirm-dialog': pending.kind ?? 'generation' }}
@@ -165,7 +166,7 @@ export function SpendConfirmDialog() {
           resolvePending(false)
           cb?.(shotIds)
         }}
-        layout={({ content, footer }) => frame(content, footer)}
+        layout={({ content, footer, primary }) => frame(content, footer, primary)}
       />
     )
   }

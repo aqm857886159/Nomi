@@ -382,6 +382,29 @@ describe("P4 S4 J1 — full multi-shot batch over a real loopback vendor", () =>
   });
 });
 
+describe("看形象的门不催人", () => {
+  it("隔了 25 小时才回来看：同几张图照样点得了头，批次没有卡死", async () => {
+    const { root, repository } = setup([shotEntry("anchor-1", "阿雨 定妆照", "anchor"), shotEntry("shot-1", "雨夜推门", "shot")]);
+    const vendor = await startLoopbackVendor();
+    const startedAt = clock;
+    try {
+      const submits: string[] = [];
+      await scheduler(root, repository, vendor.origin, submits).runToQuiescence();
+      const gate = currentAnchorCheckpointGate(repository.read("project-1", "op-batch")!)!;
+      clock += 25 * 60 * 60 * 1000;
+      // 重新踢一趟不会替同几张图再开一道门：能放行的只有这一道，所以它不能过期。
+      await scheduler(root, repository, vendor.origin, submits).runToQuiescence();
+      expect(currentAnchorCheckpointGate(repository.read("project-1", "op-batch")!)!.gateId).toBe(gate.gateId);
+      expect(submits).toHaveLength(1); // 等着看形象的时候一镜都没发
+      approveCheckpoint(repository);
+      expect(currentAnchorCheckpointGate(repository.read("project-1", "op-batch")!)!.status).toBe("approved");
+    } finally {
+      clock = startedAt;
+      await vendor.close();
+    }
+  });
+});
+
 describe("P4 S4 J3 — crash recovery + detached driver over a real loopback vendor", () => {
   it("re-running the scheduler over the same durable Run submits nothing new (restart ≤1 submit per job)", async () => {
     const shots = [shotEntry("shot-1", "a", "shot"), shotEntry("shot-2", "b", "shot")];
@@ -596,6 +619,42 @@ describe("P4 slow provider — the batch waits (not spins) and still materialize
       const run = repository.read("project-1", "op-batch")!;
       expect(run.artifacts.filter((a) => a.status === "ready")).toHaveLength(2);
       expect(run.jobs.filter((j) => j.status === "ready")).toHaveLength(2);
+    } finally {
+      await vendor.close();
+    }
+  });
+
+  it("两张参考一张交不出去：已经受理的那张照样等到出图、只交一次；用到它们的镜头一镜都不放行", async () => {
+    const shots = [shotEntry("anchor-a", "阿雨 定妆照", "anchor"), shotEntry("anchor-b", "便利店 场景", "anchor"), shotEntry("shot-1", "雨夜推门", "shot")];
+    const { root, repository } = setup(shots);
+    const vendor = await startLoopbackVendor();
+    try {
+      const submits: string[] = [];
+      const slow = slowLoopbackProvider(vendor.origin, submits, 60_000, slowVendorState());
+      const refused: string[] = [];
+      const provider: GenerationProvider = {
+        ...slow,
+        submit: async (request, idempotencyKey) => {
+          if (idempotencyKey.includes("anchor-b")) {
+            refused.push(idempotencyKey);
+            throw new Error("socket hang up");
+          }
+          return slow.submit(request, idempotencyKey);
+        },
+      };
+
+      const outcome = await slowScheduler(root, repository, provider).runToQuiescence();
+
+      expect(outcome.quiescent).toBe(true);
+      expect(submits).toHaveLength(1);
+      expect(submits[0]).toContain("anchor-a");
+      expect(refused).toHaveLength(1); // 没出去的那张这一趟里不反复试
+      const run = repository.read("project-1", "op-batch")!;
+      const job = (shotId: string) => run.jobs.find((item) => item.metadata?.shotId === shotId);
+      expect(job("anchor-a")?.status).toBe("ready");
+      expect(job("anchor-b")?.status).toBe("submission_unknown");
+      expect(job("shot-1")).toMatchObject({ status: "authorized" });
+      expect(currentAnchorCheckpointGate(run)).toBeUndefined(); // 参考没出全，不请人看形象，更不放行镜头
     } finally {
       await vendor.close();
     }

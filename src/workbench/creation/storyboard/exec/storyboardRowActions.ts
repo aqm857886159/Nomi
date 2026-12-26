@@ -1,5 +1,5 @@
 import { canvasOpenRuns } from '../../../api/taskApi'
-import { withProjectAction } from '../../../project/projectCanvasReadSurface'
+import { isProjectExecutionContextCurrent, withProjectAction, type ProjectExecutionContext } from '../../../project/projectCanvasReadSurface'
 import { reportCanvasFeedback } from '../../../generationCanvas/components/canvasFeedback'
 import { groupGenerateRows } from '../../../generationCanvas/components/groupGenerate'
 import type { StoryboardActionGuard } from './storyboardActionGuard'
@@ -340,8 +340,8 @@ async function storyboardBatchRows(ctx: RowActionContext, { rows, anchors }: Sto
   ]))
 }
 
-async function confirmStoryboardBatch(ctx: RowActionContext, rows: readonly StoryboardRowRuntime[]): Promise<ConfirmedStoryboardBatch | null> {
-  const projectId = withProjectAction(project => project.binding.projectId)
+async function confirmStoryboardBatch(ctx: RowActionContext, rows: readonly StoryboardRowRuntime[], project: ProjectExecutionContext | undefined): Promise<ConfirmedStoryboardBatch | null> {
+  const projectId = project?.binding.projectId
   const occupied = new Set(projectId ? (await canvasOpenRuns({ projectId })).map(entry => entry.nodeId) : [])
   let skipped = 0
   if (projectId && occupied.size) {
@@ -357,6 +357,7 @@ async function confirmStoryboardBatch(ctx: RowActionContext, rows: readonly Stor
   const planRows = await storyboardBatchRows(ctx, selection, drafts)
   const checked = new Set(planRows.filter((row) => row.checked).map((row) => row.id))
   const ok = await confirmStoryboardPlanBatch({
+    project,
     title: i18n.t('storyboardEditor.batch.title', { count: planRows.length }),
     confirmLabel: i18n.t('storyboardEditor.batch.confirm', { count: planRows.length }),
     cancelLabel: i18n.t('storyboardEditor.batch.cancel'),
@@ -426,7 +427,8 @@ export async function runStoryboardBatch(
     const bound = existingRowBindings(ctx, row.shot)
     return bound.shotNode && (!(row.shot.shotKind !== 'image' && row.shot.keyframe?.enabled) || bound.keyframeNode)
   }) && ctx.plan.anchors.every(anchor => !isVisualAnchor(anchor) || anchorCarriesOwnMaterial(anchor) || anchorNodeFor(ctx, canvasState().nodes, anchor))) return 'nothing-to-run'
-  const projectId = withProjectAction(project => project.binding.projectId)
+  const project = withProjectAction(issued => issued)
+  const projectId = project?.binding.projectId
   const existingNodeIds = new Set(canvasState().nodes.map(node => node.id))
   if (landing) {
     const generation = getUndoJournalGeneration()
@@ -459,8 +461,8 @@ export async function runStoryboardBatch(
   }))
   const confirmed: ConfirmedStoryboardBatch | null = landing?.placementOnly
     ? { rows: [...rows], anchors: [], skipped: 0, drafts: new Map() }
-    : await confirmStoryboardBatch(ctx, rows)
-  if (!confirmed) return 'declined'
+    : await confirmStoryboardBatch(ctx, rows, project)
+  if (!confirmed) return project && !isProjectExecutionContextCurrent(project) ? 'unavailable' : 'declined'
   if (!landing?.placementOnly && confirmed.rows.length === 0 && confirmed.anchors.length === 0) {
     if (confirmed.skipped && projectId) reportOpenRunSkips(projectId, confirmed.skipped)
     return 'nothing-to-run'

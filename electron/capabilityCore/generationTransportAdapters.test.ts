@@ -159,6 +159,12 @@ describe("resident semantic generation transport", () => {
       expect(handOverToCanvas.handOver).not.toHaveBeenCalled();
       expect(markPolicyDecisionFailed).toHaveBeenCalledWith(expect.objectContaining({ params: expect.objectContaining({ operationId: "op-1" }) }));
     });
+    it("刹车要看的账读不出来：不能把「没看见失败」当「没失败过」，退回给人", async () => {
+      const { adapter, markPolicyDecisionFailed, handOverToCanvas } = make(() => { throw new Error("canvas run unreadable"); });
+      await expect(create(adapter)).resolves.toMatchObject({ ok: true });
+      expect(handOverToCanvas.handOver).not.toHaveBeenCalled();
+      expect(markPolicyDecisionFailed).toHaveBeenCalledTimes(1);
+    });
     it("计划外的新镜：同样退回确认卡", async () => {
       const { adapter, markPolicyDecisionFailed, handOverToCanvas } = make(() => run([job("s1", 1, "ready"), job("s2", 1, "ready")], ["s1", "s2", "s3"]));
       await expect(create(adapter)).resolves.toMatchObject({ ok: true });

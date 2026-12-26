@@ -76,6 +76,7 @@ export async function retryFailedGenerationRows(rows: readonly TaskCenterProject
     ...sampleFinals.map(({ nodeId, sampleFinal }) => { const node = nodesById.get(nodeId); return node ? priceCandidateOf(node, graph, { sampleFinal }) : { rowId: nodeId, request: null } }),
   ]
   const ok = await confirmGenerationSpend(spendNodes, {
+    project,
     initiator: 'user',
     price,
     title: i18n.t('generationCommon.batchPlan.startTitle'),

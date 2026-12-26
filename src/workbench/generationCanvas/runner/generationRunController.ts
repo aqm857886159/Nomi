@@ -526,8 +526,8 @@ export async function confirmAndRunNode(nodeId: string, opts: SingleNodeRunOptio
         secondSampleFinal = { resolution: final.resolution, ...(price ? { credits: price.text, unit: price.unit } : {}) }
       }
       const confirmed = await confirmGenerationResend({ resultUnknown: decision.resultUnknown, unretrieved: decision.unretrieved, kind: current ? spendCostKind(current.kind) : 'image', secondSampleFinal })
-      if (!confirmed) return 'declined'
       if (!isProjectExecutionContextCurrent(project)) return 'unavailable'
+      if (!confirmed) return 'declined'
       try {
         // 只放行主进程这一次列出的那几笔；卡开着时新冒出来的不在号里，主进程照旧拒。
         for (const entry of decision.release) await releaseUnknownSubmission(projectId, entry.runId, entry.jobId, productionRunApi, decision.decisionId)
@@ -553,6 +553,7 @@ export async function confirmAndRunNode(nodeId: string, opts: SingleNodeRunOptio
       ? [opts.deferredMaterialization.price]
       : [node ? priceCandidateOf(node, graph, opts.sampleFinal ? { sampleFinal: opts.sampleFinal } : {}) : { rowId: nodeId, request: null }]
     const ok = resending || await confirmGenerationSpend([node], {
+      project,
       initiator: opts.initiator,
       price,
       title: variant || opts.title || i18n.t('generationCommon.spend.startGeneration'),
@@ -560,7 +561,8 @@ export async function confirmAndRunNode(nodeId: string, opts: SingleNodeRunOptio
       confirmLabel: variant || opts.confirmLabel || i18n.t('generationCommon.spend.generate'),
     })
     // **这一行就是那个结局**：2026-09-22 之前它是一个裸 `return`，Agent 那一侧因此读不到
-    // 「他点了取消」（见 `generationRunOutcome.ts`）。
+    // 「他点了取消」（见 `generationRunOutcome.ts`）。换了项目被收走的卡没有人答过，不能算他取消。
+    if (!isProjectExecutionContextCurrent(project)) return 'unavailable'
     if (!ok) return 'declined'
     await opts.assertCurrent?.()
     if (!isProjectExecutionContextCurrent(project)) return 'unavailable'

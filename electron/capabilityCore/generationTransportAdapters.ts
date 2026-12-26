@@ -413,10 +413,17 @@ export function createPiGenerationTransportAdapter(
    *   · **不猜档位**：`approvalPolicy` 缺席按默认档走，也就是照旧弹卡。外部 MCP 宿主那条路
    *     从来不传它，所以它们的确认语义一个字没变（那条路自己有 elicitation 与收据门）。
    */
-  /** 这一次决定归不归档位：档位 + 刹车，带 Run 的入口只问这一处（刹车成立 = 退回报价卡，由真人点）。 */
-  const policyVerdict = (drafted: unknown, args: Record<string, unknown>, currentLease: ProjectLeaseV2): SpendDecisionByPolicy => {
-    const policy = deps.approvalPolicy?.();
-    return spendDecisionByPolicy(policy, () => deps.readRun?.(currentLease.projectId, draftedOperationId(drafted, args)));
+  /**
+   * 这一次决定归不归档位：档位 + 刹车，带 Run 的入口只问这一处（刹车成立 = 退回报价卡，由真人点）。
+   * 刹车要看的账读不出来也退回给人（`unreadable`）：不能把「没看见失败」当成「没失败过」去花钱。
+   */
+  const policyVerdict = (drafted: unknown, args: Record<string, unknown>, currentLease: ProjectLeaseV2): SpendDecisionByPolicy & { unreadable?: true } => {
+    try {
+      return spendDecisionByPolicy(deps.approvalPolicy?.(), () => deps.readRun?.(currentLease.projectId, draftedOperationId(drafted, args)));
+    } catch (error) {
+      logWarn("production-run", "direct-generation-brake-unreadable", undefined, error);
+      return { decided: false, unreadable: true };
+    }
   };
 
   /**
@@ -598,7 +605,7 @@ export function createPiGenerationTransportAdapter(
           const cardShown = capability === "present"
             || (capability === "create" && args.cardHidden !== true && draftedOperation(result)?.cardHidden !== true);
           const verdict = cardShown ? policyVerdict(result, args, currentLease) : undefined;
-          if (verdict && !verdict.decided && verdict.brake && deps.markPolicyDecisionFailed) {
+          if (verdict && !verdict.decided && (verdict.brake || verdict.unreadable) && deps.markPolicyDecisionFailed) {
             // 刹车成立：这一次不代答。把这份出价标成「要人工决定」，报价卡立刻摆出来（否则它会一直藏到代答期限过完），
             // 卡上多一行说明为什么停（`PendingSpendConfirm.brake`，由 Run 现派生）。用户在卡上点的就是正常的人为手势确认。
             // 标记写失败（如版本冲突）不改结论：这一次照样不代答；出价的代答期限一过，卡同样以「要人工决定」摆出来
