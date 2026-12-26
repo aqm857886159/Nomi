@@ -4,7 +4,7 @@
 // 所以这个声明就是「这一格有打开的浮层」的登记处。普查对它们逐格量；量出一个打开的浮层都没有的格单独报
 // （声明了有浮层却没打开 = 那一格的样张本身坏了，普查不能对它装绿）。
 //
-// 和视觉基线道不同，几何不随字体栅格化变，所以**所有平台都跑**（CI 的 linux 也跑）。
+// 和画面对照道不同，几何不随字体栅格化变，所以**所有平台都跑**（CI 的 linux 也跑）。
 //
 // 用法：node tests/ux/design-lab/popupGeometry.census.mjs   （SCREEN=node-quick-actions 只跑一屏）
 //       node tests/ux/design-lab/popupGeometry.census.mjs --shard 2/4   （CI 分片：只量计划分给第 2 片的格，计划见 scripts/lib/e2eShardPlan.mjs）
