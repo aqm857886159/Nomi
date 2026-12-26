@@ -2,7 +2,7 @@
   "aliasBoundInput": null,
   "alsoCovers": null,
   "contractId": "timeline.read",
-  "description": "Read timeline metadata and revision, optionally by frame range. Before editing the timeline or inspecting a specific moment. Not for canvas shots not on the timeline (look_at_canvas). Convert seconds using returned fps. Give both startFrame and endFrame, or neither; page with offset=nextOffset (mutually exclusive with frame range; restart if revision changes). Defaults omitted. Read-only.",
+  "description": "Read timeline metadata and revision, optionally by frame range. Before editing the timeline or inspecting a specific moment. Not for canvas shots not on the timeline (look_at_canvas). Convert seconds using returned fps. Give both startFrame and endFrame, or neither. Continue with offset=nextOffset, no range. If revision changes, discard pages and restart. Defaults omitted. Read-only.",
   "effect": "read",
   "effectGroups": null,
   "examples": [
