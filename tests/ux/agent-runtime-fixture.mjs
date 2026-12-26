@@ -648,6 +648,11 @@ export async function createAgentRuntimeFixture({ rootDir, settingsDir, generati
       }
       return
     }
+    // 出片后没带实扣点数时，App 会只读地问一次这笔的账（vendor/cost.ts）；没有这笔就回 404，产品按「没查到」静默略过。
+    if (apimartMode && request.method === 'GET' && record.path.startsWith('/v1/logs/requests/')) {
+      jsonResponse(response, 404, { error: { message: 'fixture has no settled log' } })
+      return
+    }
     if (request.method !== 'POST') {
       rejectRequest(record, response, `Unexpected route: ${request.method} ${record.path}`)
       return

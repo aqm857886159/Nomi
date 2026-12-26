@@ -4,6 +4,7 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 // 双击放大、⏳直达 全部真机截图 + 断言。生成走 agent-runtime loopback fixture：
 // **真跑完整执行通路（materialize → spendConfirm → runner → 结果回流 derive）但零真实额度**；
 // 批量那条用「确认卡 → 取消」验证不花钱路径。
+// 最后一段守「说的 = 报的 = 发的」：跟助手说 Mini、480p、竖屏、六段，拿确认卡和本机假 APIMart 真收到的六份请求对。
 // 注：「生成中」的进度覆盖态是瞬时的（fixture 秒回），不强拍——快照归一化会把预种的
 // running 洗掉（重启后没有活任务，产品正确行为），该态的渲染分支由单测锁。
 import fs from 'node:fs'
@@ -11,16 +12,18 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { launchNomiApp } from './_launchApp.mjs'
-import { createAgentRuntimeFixture, FIXTURE_IMAGE_MODEL } from './agent-runtime-fixture.mjs'
+import { createAgentRuntimeFixture, FIXTURE_IMAGE_MODEL, flattenRequestText } from './agent-runtime-fixture.mjs'
+import { hasToolResult, recorded, sendCreation } from './agent-runtime-walk-support.mjs'
 import { assertMockupContract, clickOrFail, expect, expectAbsent, expectCount, expectText, expectVisible, proveProbe, screenshotSettled } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import storyboardIntentContract from '../../docs/design/mockups/contracts/2026-09-01-storyboard-table-image-first.intent.mjs'
 import { openStoryboardEditor } from './_creationResourceTree.mjs'
-import { collapseAgentPanel } from './_shell.mjs'
+import { collapseAgentPanel, ensureAgentPanelOpen } from './_shell.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const tempRoot = makeTempDir('nomi-storyboard-exec-')
 const settingsDir = path.join(tempRoot, 'settings')
+const userDataDir = path.join(tempRoot, 'user-data')
 const projectsDir = path.join(tempRoot, 'projects')
 const projectId = 'storyboard-exec-walk'
 const projectRoot = path.join(projectsDir, projectId)
@@ -110,7 +113,7 @@ for (const target of [path.join(projectRoot, 'project.json'), path.join(projectR
 }
 
 // 零额度 loopback：真 SDK/IPC/renderer/存储，只有远端供应商是本地假的。
-const fixture = await createAgentRuntimeFixture({ rootDir: repoRoot, settingsDir })
+const fixture = await createAgentRuntimeFixture({ rootDir: repoRoot, settingsDir, generationProvider: 'apimart', userDataDir, appName: 'nomi' })
 
 async function closeAppHard(instance) {
   const child = instance.process()
@@ -125,7 +128,16 @@ async function closeAppHard(instance) {
 //   · 经渲染层 IPC 给一个 none 家存 key 是无意义操作，主进程**按设计**拒（validateCandidateCredential.ts:50），
 //     旧种入段因此恒红「暂时无法验证密钥」——那是走查过期，不是产品回归。
 //   镜 3 的 `missing-required` 红态就是「夹具模型经真实选项管道装进来了」的阳性信号，下面照常断言。
-const { app, win } = await launchNomiApp({ name: 'storyboard-table-exec', tempRoot, settingsDir, projectsDir, settleMs: 1200 })
+// APIMart 只靠出网重定向送到本机假件，不开 NOMI_E2E_PRODUCTION_FIXTURE：那个口子把供应商地址换成本机，官方价目按地址认不出来，卡上就只剩「价未知」。
+const { app, win } = await launchNomiApp({
+  name: 'storyboard-table-exec', tempRoot, settingsDir, userDataDir, projectsDir, settleMs: 1200,
+  mainRequire: [path.join(repoRoot, 'scripts/walkthrough-network-guard.cjs')],
+  env: {
+    NOMI_TEST_NETWORK_GUARD: '1',
+    NOMI_TEST_NETWORK_REDIRECTS: JSON.stringify([{ from: 'https://api.apimart.ai', to: fixture.baseURL }]),
+    NOMI_LAB_TRUSTED_PRIVATE_ORIGINS: fixture.baseURL,
+  },
+})
 const failures = []
 // 控制台错误留证（R16 报告用）：只记录不判红——平台/供应商噪音与真回归得由人眼分，
 // 但「没记录」和「没有错误」必须可区分。
@@ -313,8 +325,10 @@ try {
   await clickOrFail(win.locator('[data-storyboard-batch="true"]'), '点批量生成')
   await expectVisible(spendDialog(), '批量后没有弹花钱确认卡')
   if (fixture.images.length !== imagesBeforeBatch) failures.push('批量确认卡确认前不得有任何出站请求')
-  await expectText(spendDialog(), /生成这 4 项/, '真跑镜 4 与天台后剩 1 参考卡 + 3 镜头 = 4 项')
-  await expectText(spendDialog(), /镜头 3 个/, '镜 3 真缺必填被排除，确认卡应列出镜头 3 个')
+  // 陈默那张空卡没有哪一镜会真的带上（镜 2 只有遗留 anchorIds，不出站）：不出图、不扣钱，也就不在卡上。
+  await expectText(spendDialog(), /[≈≥≤]\s*[\d.]+|价未知/, '批量确认卡没有读回价格')
+  const batchCard = (await spendDialog().innerText()).replace(/\s+/g, ' ')
+  if (!/生成这 3 项.*镜头 3 个/.test(batchCard) || batchCard.includes('陈默')) failures.push(`真跑镜 4 与天台、排除缺必填的镜 3 后只剩 3 个镜头，没有镜头用得上的参考卡不该算进来；确认卡实为「${batchCard}」`)
   await snap('13-batch-spend-confirm.png')
   await clickOrFail(spendDialog().getByRole('button', { name: /取消|先不/ }).first(), '取消批量（不花钱路径）')
   await expect(spendDialog()).toBeHidden({ timeout: stationTimeout() })
@@ -414,6 +428,44 @@ try {
   await scrollToShot(7)
   await expectVisible(rowVisible(7).locator('[data-storyboard-mention-chip="true"]'), '镜 7 @ 胶囊应在视口内')
   await assertMockupContract(win, storyboardIntentContract)
+
+  // ── 说的 = 报的 = 发的（2026-12-26 创作者真遇到：助手说存好了 Mini、480p、竖屏，卡上按 720p 横屏报价，真要发的是 Fast）──
+  const ASK = 'SAID_IS_SENT：雨夜书店拆成六段，每段 5 秒，用 Seedance 2.0 Mini，480p，竖屏。先别生成。'
+  const CALL = 'said-is-sent'
+  const drafted = fixture.expectText({
+    label: '助手按说的写六段', match: (body) => flattenRequestText(body).includes('SAID_IS_SENT') && !hasToolResult(body, CALL),
+    reply: { type: 'tool', id: CALL, name: 'add_shots', args: {
+      media: 'video', model: 'doubao-seedance-2.0@apimart', variantId: 'mini', aspectRatio: '9:16', durationSec: 5,
+      options: [{ name: 'resolution', value: '480p' }], shots: [1, 2, 3, 4, 5, 6].map((n) => ({ prompt: `雨夜书店，第 ${n} 段` })),
+    } },
+  })
+  const saved = fixture.expectText({ label: '写好后收尾', match: (body) => hasToolResult(body, CALL), reply: { type: 'text', text: '六段写好了。' } })
+  await clickOrFail(win.getByRole('button', { name: '返回文稿', exact: true }), '回文稿跟助手说')
+  await ensureAgentPanelOpen(win)
+  await sendCreation(win, ASK)
+  await recorded(drafted.received, '助手写六段的请求')
+  const receipt = flattenRequestText((await recorded(saved.received, '写好六段的回执')).body)
+  await openStoryboardEditor(win, /operationId=(op-[\w-]+)/.exec(receipt)[1], '打开助手写的六段')
+  await snap('26-said-table.png')
+  await clickOrFail(win.locator('[data-storyboard-editor="true"]:visible [data-storyboard-batch="true"]'), '六段一起生成')
+  await expectText(spendDialog(), /[≈≥≤]\s*[\d.]+|价未知/, '确认卡上没有读回价格')
+  const card = await spendDialog().innerText()
+  await snap('27-said-quoted.png')
+  if (fixture.videos.length !== 0) failures.push('六段的确认卡点确认前不得有任何出站请求')
+  await clickOrFail(spendDialog().locator('[data-spend-confirm-action="confirm"]'), '确认生成六段')
+  await expect.poll(() => fixture.videos.length, { timeout: stationTimeout({ operations: 6 }), message: '确认后假 APIMart 没收到六份请求' }).toBe(6)
+  const sent = fixture.videos.map(({ body }) => ({ model: body.model, resolution: body.resolution, size: body.size, duration: body.duration }))
+  const said = { model: 'seedance-2.0-mini', resolution: '480p', size: '9:16', duration: 5 }
+  const apimartPrices = JSON.parse(fs.readFileSync(path.join(repoRoot, 'electron/catalog/priceSnapshot.json'), 'utf8')).vendors.apimart
+  // 该报多少按真收到的那六份算，不写死：哪天发出去的变了、卡上没跟着变，这里就红。
+  const sentPrice = Math.round(100 * apimartPrices.creditsPerUsd.rate
+    * sent.reduce((sum, one) => sum + apimartPrices.models[one.model].unitRates[one.resolution] * one.duration, 0)) / 100
+  const cardModels = card.match(/Seedance 2\.0[^\n]*/g) ?? []
+  const cardPrice = Number(/≈\s*([\d.]+)/.exec(card)?.[1])
+  if (sent.some((one) => JSON.stringify(one) !== JSON.stringify(said))) failures.push(`说的是 ${JSON.stringify(said)}，真发出去的是 ${JSON.stringify(sent)}`)
+  if (cardModels.length !== 6 || cardModels.some((line) => line !== 'Seedance 2.0 Mini · 480p')) failures.push(`确认卡上应是六行「Seedance 2.0 Mini · 480p」，实为 ${JSON.stringify(cardModels)}`)
+  if (cardPrice !== sentPrice) failures.push(`确认卡报 ${cardPrice} 点，按真发出去的六份算是 ${sentPrice} 点`)
+  console.log(`  · 说的 = 报的 = 发的：卡上 ${cardModels[0]} × ${cardModels.length}、${cardPrice} 点；真发 ${JSON.stringify(sent[0])} × ${sent.length}、${sentPrice} 点`)
 
   fixture.assertClean()
 } catch (error) {
