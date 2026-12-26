@@ -1,3 +1,5 @@
+import { tagNomiError } from '../../../../electron/shared/nomiErrorCodes'
+import { en, zhCN } from '../../../i18n/resources'
 import { createTimelineHistory } from '../../history/historyMiddleware'
 // 队列外化后的三条不变量（方案 docs/plan/2026-08-02-task-center-queue.md）：
 //   ① 取消排队中的条目 = **零 vendor 调用**（这是「取消不产生费用」的唯一凭据，不能靠嘴说）
@@ -518,14 +520,141 @@ describe('生成队列外化', () => {
     })
   })
 
+  it.each(['TypeError: fetch failed', tagNomiError('network-not-ready', 'Network settings unavailable')])(
+    '首镜网络失败暂停，继续只提交剩余镜头各一次：%s', async message => {
+      const ids = addImageNodes(3)
+      const sent: string[] = []
+      const queue = useGenerationQueueStore.getState
+      const run = runGenerationNodesByPlan(planOf([ids]), {
+        target: projectTarget, concurrency: 1,
+        executor: async node => {
+          sent.push(node.id)
+          if (node.id === ids[0]) throw new Error(message)
+          return [fakeResult(node.id)] as const
+        },
+      })
+      await vi.waitFor(() => expect(Object.values(queue().batches)[0]).toMatchObject({ paused: true, pauseReason: 'network' }))
+      const batchId = queue().entries[0]!.batchId
+      expect(queue().entries.map(entry => entry.state)).toEqual(['error', 'queued', 'queued'])
+      expect(sent).toEqual([ids[0]])
+      queue().resumeBatch(batchId)
+      expect(queue().batches[batchId].pauseReason).toBeUndefined()
+      const result = await run
+      expect(sent).toEqual(ids)
+      expect(result.successes.map(entry => entry.nodeId)).toEqual(ids.slice(1))
+      expect(result.failures.map(entry => entry.nodeId)).toEqual([ids[0]])
+    },
+  )
+
+  it.each(['resume', 'cancel'] as const)(
+    '异步派发前查询期间断网暂停，查完不提前进执行器（后续 %s）', async action => {
+      const [a, b, c] = addImageNodes(3)
+      const sent: string[] = []
+      const queue = useGenerationQueueStore.getState
+      let markBLookupStarted!: () => void
+      const bLookupStarted = new Promise<void>(resolve => { markBLookupStarted = resolve })
+      let releaseBLookup!: () => void
+      const bLookupGate = new Promise<void>(resolve => { releaseBLookup = resolve })
+      let bLookups = 0
+      vi.mocked(canvasOpenRuns).mockImplementation(async input => {
+        if (input.nodeId === b && bLookups++ === 0) {
+          markBLookupStarted()
+          await bLookupGate
+        }
+        return []
+      })
+      try {
+        const run = runGenerationNodesByPlan(planOf([[a, b, c]]), {
+          target: projectTarget, concurrency: 2,
+          executor: async node => {
+            sent.push(node.id)
+            if (node.id === a) {
+              await bLookupStarted
+              throw new Error('TypeError: fetch failed')
+            }
+            return [fakeResult(node.id)] as const
+          },
+        })
+        await vi.waitFor(() => expect(Object.values(queue().batches)[0]).toMatchObject({ paused: true, pauseReason: 'network' }))
+        const batchId = queue().entries[0]!.batchId
+        releaseBLookup()
+        await new Promise(resolve => setTimeout(resolve, 20))
+        expect(sent).toEqual([a])
+        expect(queue().entries.map(entry => [entry.nodeId, entry.state])).toEqual([[a, 'error'], [b, 'queued'], [c, 'queued']])
+        if (action === 'resume') queue().resumeBatch(batchId)
+        else queue().cancelBatchRemaining(batchId)
+        const result = await run
+        expect(result.failures.map(entry => entry.nodeId)).toEqual([a])
+        if (action === 'resume') {
+          expect(sent[0]).toBe(a)
+          expect([...sent].sort()).toEqual([a, b, c].sort())
+          expect(result.successes.map(entry => entry.nodeId).sort()).toEqual([b, c].sort())
+          expect(result.skipped).toEqual([])
+        } else {
+          expect(sent).toEqual([a])
+          expect(result.successes).toEqual([])
+          expect(result.skipped.map(entry => entry.nodeId).sort()).toEqual([b, c].sort())
+          expect(result.skipped.every(entry => entry.because === 'stopped')).toBe(true)
+        }
+      } finally {
+        vi.mocked(canvasOpenRuns).mockImplementation(async () => [])
+      }
+    },
+  )
+
+  it('默认并发（6）跑 7 镜：断网暂停后继续，无 nodeId=undefined 假失败且逐镜只算一次', async () => {
+    const ids = addImageNodes(7)
+    const sent: string[] = []
+    const queue = useGenerationQueueStore.getState
+    let markSixStarted!: () => void
+    const sixStarted = new Promise<void>(resolve => { markSixStarted = resolve })
+    const run = runGenerationNodesByPlan(planOf([ids]), {
+      target: projectTarget,
+      executor: async node => {
+        sent.push(node.id)
+        if (sent.length === 6) markSixStarted()
+        if (node.id === ids[0]) {
+          await sixStarted
+          throw new Error('TypeError: fetch failed')
+        }
+        await sixStarted
+        return [fakeResult(node.id)] as const
+      },
+    })
+    await vi.waitFor(() => {
+      const batch = Object.values(queue().batches)[0]
+      expect(batch).toMatchObject({ paused: true, pauseReason: 'network' })
+      expect(queue().entries.filter(entry => entry.state === 'running')).toHaveLength(0)
+    })
+    expect(sent).toHaveLength(6)
+    expect(sent).not.toContain(ids[6])
+    const batchId = queue().entries[0]!.batchId
+    queue().resumeBatch(batchId)
+    const result = await run
+    expect(result.failures.map(entry => entry.nodeId)).toEqual([ids[0]])
+    expect(result.successes.map(entry => entry.nodeId).sort()).toEqual(ids.slice(1).sort())
+    expect(result.skipped).toEqual([])
+    expect(sent).toHaveLength(7)
+    expect([...sent].sort()).toEqual([...ids].sort())
+  })
+
+  it.each([zhCN.taskCenter.networkBrake, en.taskCenter.networkBrake])('网络暂停提示说明网络问题：$title', copy => {
+    for (const text of [copy.title, copy.hint, copy.toast]) {
+      expect(text).toMatch(/网络|network/i)
+      expect(text).not.toMatch(/连续 3 个失败|3 failures in a row/i)
+    }
+  })
+
   it('不变量②：连续失败达阈值 → 队列暂停挂起，用户选「全部取消」才收工，剩下的一次都没提交', async () => {
     const ids = addImageNodes(8)
-    let attempts = 0
+    const pauses: boolean[] = []
     const plan = planOf([ids])
     const runPromise = runGenerationNodesByPlan(plan, { target: projectTarget,
       concurrency: 1,
+      onNodeResult: () => {
+        pauses.push(Object.values(useGenerationQueueStore.getState().batches)[0]!.paused)
+      },
       executor: async () => {
-        attempts += 1
         // 模拟上游整体挂掉（apimart Imagen 404 那种必死场景）。
         throw new Error('上游模型不可用')
       },
@@ -533,13 +662,14 @@ describe('生成队列外化', () => {
     // 刹车后 worker 会一直挂着等人拿主意（这正是「暂停并问我」的语义）——这里替用户点「全部取消」。
     await vi.waitFor(() => {
       const batch = Object.values(useGenerationQueueStore.getState().batches)[0]
-      expect(batch?.paused).toBe(true)
+      expect(batch).toMatchObject({ paused: true, pauseReason: 'consecutive-failures' })
     })
     const batchId = Object.values(useGenerationQueueStore.getState().batches)[0]?.id as string
     useGenerationQueueStore.getState().cancelBatchRemaining(batchId)
+    expect(useGenerationQueueStore.getState().batches[batchId].pauseReason).toBeUndefined()
     await runPromise
     // 刹车前最多跑 QUEUE_BRAKE_THRESHOLD 个，绝不会把 8 个全烧完。
-    expect(attempts).toBe(QUEUE_BRAKE_THRESHOLD)
+    expect(pauses).toEqual([false, false, true])
     expect(useGenerationQueueStore.getState().entries.filter((entry) => entry.state === 'cancelled')).toHaveLength(
       ids.length - QUEUE_BRAKE_THRESHOLD,
     )

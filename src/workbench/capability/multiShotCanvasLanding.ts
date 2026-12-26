@@ -23,6 +23,7 @@ import { getVendorPreference } from '../api/vendorPreferenceApi'
 import { buildModelEntryIndex } from '../generationCanvas/agent/plannedNodeMeta'
 import {
   materializedNodeIdsByClientId,
+  productionShotStampId,
   sanitizeMaterializationOperationId,
 } from '../generationCanvas/agent/materializationStamp'
 import { CANDIDATE_META_KEYS, plannedInputFromCandidate, type LandedShotCandidate } from '../generationCanvas/agent/candidateNodeMeta'
@@ -38,7 +39,7 @@ import { isProductionRunRecord } from '../../../electron/shared/productionShotPh
 import type { MediaDimensions } from '../generationCanvas/nodes/nodeSizing'
 import type { HeldNodeOutcome } from '../generationCanvas/store/nodeRunOutcome'
 import { findAnchorNode, findShotNode } from '../creation/storyboard/exec/storyboardNodeBinding'
-import { stableShotId, type PlanAnchor, type PlanShot } from '../generationCanvas/agent/storyboardPlan'
+import { stableShotId, type PlanAnchor } from '../generationCanvas/agent/storyboardPlan'
 import { modelText } from '../ai/systemPrompt/modelText'
 
 /**
@@ -129,6 +130,12 @@ function nodeCandidateRevision(meta: Record<string, unknown> | undefined): numbe
   return typeof value === 'number' && Number.isFinite(value) ? value : null
 }
 
+function targetShotNodeKind(shot: Pick<MaterializeShotInput, 'role' | 'anchorKind' | 'kind'>): GenerationNodeKind {
+  return shot.role === 'anchor' && shot.anchorKind
+    ? anchorKindToNodeKind(shot.anchorKind)
+    : shot.kind || (shot.role === 'anchor' ? 'image' : 'video')
+}
+
 /**
  * 文稿方案的镜头已经经分镜行落在画布上的那些节点（shotId → 节点 id）。只认本 op 章还没认领的镜；
  * 方案 id 就是 Run id（草稿与方案同一套 id，见 generationDocumentPlan）。镜头 id 不是稳定 id 时不猜（照常新建）。
@@ -139,9 +146,12 @@ function adoptStoryboardNodes(shots: readonly MaterializeShotInput[], runId: str
   const nodes = useGenerationCanvasStore.getState().nodes
   for (const shot of shots) {
     if (stamped.has(shot.shotId)) continue
+    const identity = { shotId: shot.shotId, index: -1 }
     const node = shot.role === 'anchor'
       ? findAnchorNode(nodes, runId, { id: shot.shotId, name: '' } as PlanAnchor)
-      : stableShotId({ shotId: shot.shotId, index: -1 }) === shot.shotId ? findShotNode(nodes, runId, { shotId: shot.shotId, index: -1 } as PlanShot) : null
+      : stableShotId(identity) === shot.shotId && (shot.kind === undefined || shot.kind === 'image' || shot.kind === 'video')
+        ? findShotNode(nodes, runId, { ...identity, shotKind: shot.kind })
+        : null
     if (node) adopted.set(shot.shotId, node.id)
   }
   return adopted
@@ -173,11 +183,15 @@ export async function materializeShots(payload: MaterializeShotsPayload): Promis
   if (payload.projectId && payload.projectId !== project.binding.projectId) throw new Error('storyboard_project_changed')
   project.assertCurrent()
   interruptPendingCanvasWrite()
-  // 本 op 章已经落过的 shotId → 节点 id。**只用来决定撤销步与重绑定**：
+  // 本 op 章已经落过的 shotId → 节点 id（按镜种核对，禁止异种复用）。**只用来决定撤销步与重绑定**：
   // 「这次要不要真建节点」的判据不在这里，在写边界 applyCanvasToolCall（P1 一个 owner）。
   const stampedByShot = materializedNodeIdsByClientId(
     useGenerationCanvasStore.getState().nodes,
     materializationOperationId,
+    incoming.map((shot) => {
+      const kind = targetShotNodeKind(shot)
+      return { clientId: shot.shotId, stampId: productionShotStampId(shot, kind), kind }
+    }),
   )
   // 按镜头身份去重：文稿方案的那一镜如果用户已经经分镜行「放到画布」落过节点（方案 id = 这个 Run 的 id，
   // 节点身份 = storyboardDesignId × shotId / anchorId，唯一判据在 storyboardNodeBinding），就认那个节点、
@@ -228,7 +242,7 @@ export async function materializeShots(payload: MaterializeShotsPayload): Promis
     const missingAnchorCount = missing.filter((shot) => shot.role === 'anchor').length
     const args = {
       nodes: missing.map((shot) => {
-        const kind: GenerationNodeKind = shot.role === 'anchor' && shot.anchorKind ? anchorKindToNodeKind(shot.anchorKind) : shot.kind || (shot.role === 'anchor' ? 'image' : 'video')
+        const kind = targetShotNodeKind(shot)
         return {
           clientId: shot.shotId,
           kind,
@@ -244,7 +258,7 @@ export async function materializeShots(payload: MaterializeShotsPayload): Promis
           // 幂等章 + 批次占位标记（三态占位组件据 productionRunId 找到对应 Run 的 job 派生态）+ 候选来源戳。
           metadata: {
             materializationOperationId,
-            materializationClientId: shot.shotId,
+            materializationClientId: productionShotStampId(shot, kind),
             ...(payload.runId ? { productionRunId: payload.runId } : {}),
             productionShotId: shot.shotId,
             ...shotAuthorFields(shot),

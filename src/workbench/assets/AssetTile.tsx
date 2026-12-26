@@ -7,6 +7,7 @@ import { NomiImage } from '../../design/media'
 import { ICON_TIERS } from '../../design/iconTiers'
 import { NOMI_OVERLAY_Z_INDEX } from '../../design/overlayLayers'
 import { AssetVideoCover } from './AssetVideoCover'
+import { isAssetGridActivationKey } from './assetLibraryUsage'
 import type { AssetRef } from './assetTypes'
 import { ThumbCornerX } from './ThumbCornerX'
 
@@ -63,13 +64,22 @@ function HoverLayer({ zoomed, rect, zoomSrc, name, source, tip }: {
 }): JSX.Element | null {
   if (zoomed === null || !rect) return null
   if (!zoomed) {
-    // 小提示在缩略图上方，深底白字（和 Tooltip 同一档），不拦鼠标。
+    // 小提示朝窗口内侧展开，深底白字（和 Tooltip 同一档），不拦鼠标。
     return createPortal(
       <div
         role="tooltip"
         data-asset-tile-tip="true"
-        className="pointer-events-none whitespace-nowrap rounded-nomi-sm bg-nomi-ink px-2.5 py-1.5 text-caption leading-snug text-nomi-paper"
-        style={{ position: 'fixed', zIndex: NOMI_OVERLAY_Z_INDEX.popover, left: Math.max(8, rect.left - 4), top: Math.max(8, rect.top - 36) }}
+        className="pointer-events-none max-w-sm whitespace-normal break-words rounded-nomi-sm bg-nomi-ink px-2.5 py-1.5 text-caption leading-snug text-nomi-paper"
+        style={{
+          position: 'fixed',
+          zIndex: NOMI_OVERLAY_Z_INDEX.popover,
+          ...(rect.left < window.innerWidth / 2
+            ? { left: Math.max(8, rect.left - 4), marginRight: 8 }
+            : { right: Math.max(8, window.innerWidth - rect.right - 4), marginLeft: 8 }),
+          ...(rect.top > window.innerHeight / 2
+            ? { bottom: window.innerHeight - rect.top + 6 }
+            : { top: rect.bottom + 6 }),
+        }}
       >
         {tip ?? (source ? `${name} · ${source}` : name)}
       </div>,
@@ -219,7 +229,11 @@ export default function AssetTile({ asset, tag, sourceLabel, tipText, removeLabe
         tabIndex={clickable ? 0 : undefined}
         aria-label={clickable ? asset.name : undefined}
         onClick={onClick}
-        onKeyDown={clickable ? (event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onClick?.() } } : undefined}
+        onKeyDown={clickable ? (event) => {
+          if (event.target !== event.currentTarget || !isAssetGridActivationKey(event.key)) return
+          event.preventDefault()
+          onClick?.()
+        } : undefined}
         {...dragProps}
         onMouseEnter={hover.onMouseEnter}
         onMouseLeave={hover.onMouseLeave}

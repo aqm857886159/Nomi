@@ -1,7 +1,8 @@
 import { validateAnchorModelFit, type AnchorModelFitIssue } from './storyboardAnchorPolicy'
-import type { CanvasWriteInput } from '../../../../electron/shared/agentCapabilities/canvasWrite'
+import { LEGACY_OMITTED_SHOT_KIND } from '../../../../electron/shared/storyboard/storyboardPlan'
+import { changedShotIndexesSchema, type CanvasWriteInput } from '../../../../electron/shared/agentCapabilities/canvasWrite'
 import type { PlanShot, StoryboardPlan } from './storyboardPlan'
-import { updateShotAt, type PlanShotPatch } from './storyboardPlanEdits'
+import { shotKindPatch, updateShotAt, type PlanShotPatch } from './storyboardPlanEdits'
 
 export type StoryboardPatchShotsInput = Extract<CanvasWriteInput, { operation: 'patch_shots' }>
 
@@ -43,8 +44,10 @@ function selectedPositions(plan: StoryboardPlan, input: StoryboardPatchShotsInpu
 }
 
 function patchShot(shot: PlanShot, patch: StoryboardPatchShotsInput['patch']): PlanShotPatch {
-  const next: Omit<Partial<PlanShot>, 'modelKey' | 'modelVendor'> = {}
-  if (patch.promptAppend !== undefined) {
+  const { shotKind } = patch
+  const changingKind = shotKind !== undefined && shotKind !== (shot.shotKind ?? LEGACY_OMITTED_SHOT_KIND)
+  const next: PlanShotPatch = changingKind ? shotKindPatch(shot, shotKind) : {}
+  if (patch.promptAppend !== undefined && !shot.prompt.endsWith(patch.promptAppend)) {
     next.prompt = `${shot.prompt}${shot.prompt ? '，' : ''}${patch.promptAppend}`
     next.promptSegments = undefined
   }
@@ -52,9 +55,10 @@ function patchShot(shot: PlanShot, patch: StoryboardPatchShotsInput['patch']): P
     next.prompt = patch.prompt
     next.promptSegments = undefined
   }
-  if (patch.shotKind !== undefined) next.shotKind = patch.shotKind
   if (patch.durationSec !== undefined) next.durationSec = patch.durationSec
-  if (patch.aspectRatio !== undefined) next.params = { ...(shot.params ?? {}), aspect_ratio: patch.aspectRatio }
+  if (patch.aspectRatio !== undefined) {
+    next.params = { ...(changingKind ? next.params : shot.params), aspect_ratio: patch.aspectRatio }
+  }
   // The capability schema already requires modelKey and modelVendor together; the pair is written as one
   // value here too (PlanShotPatch forbids a lone half). A model identity change cannot reuse a mode chosen
   // for the previous model; params stay because aspectRatio may arrive in the same patch.
@@ -68,6 +72,10 @@ export function previewStoryboardPatchShots(
   input: StoryboardPatchShotsInput,
 ): StoryboardPatchShotsPreview {
   const positions = selectedPositions(plan, input)
+  const changedShotIndexes = changedShotIndexesSchema.safeParse(positions.map(position => position + 1).sort((a, b) => a - b))
+  if (!changedShotIndexes.success) {
+    throw new StoryboardPatchShotsError('capability_input_invalid', '镜号必须是从 1 开始的整数。')
+  }
   let nextPlan = plan
   const changedFields = new Set<string>()
   for (const position of positions) {
@@ -78,7 +86,7 @@ export function previewStoryboardPatchShots(
   return {
     nextPlan,
     anchorIssues: validateAnchorModelFit(nextPlan),
-    changedShotIndexes: positions.map((position) => position + 1).sort((a, b) => a - b),
+    changedShotIndexes: changedShotIndexes.data,
     changedFields: [...changedFields],
   }
 }

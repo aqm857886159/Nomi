@@ -1,0 +1,36 @@
+{
+  "name": "分镜行与画布本体节点的绑定与物化（按 designId × shotId × kind 唯一对应）",
+  "subject": "storyboard.shot-node-binding",
+  "lifecycle": "projection",
+  "authority_kind": "decision",
+  "trust_domain": "renderer",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "src/workbench/creation/storyboard/exec/storyboardNodeBinding.ts",
+    "symbol": "findShotNode"
+  },
+  "write_api": [
+    {
+      "path": "src/workbench/creation/storyboard/exec/storyboardNodeBinding.ts",
+      "symbol": "findShotNode"
+    },
+    {
+      "path": "src/workbench/generationCanvas/agent/storyboardPlan.ts",
+      "symbol": "buildShotRowNodes"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "src/workbench/creation/storyboard/exec/storyboardProjection.test.ts",
+  "allowed_consumers": [
+    "src/workbench/capability/multiShotCanvasLanding.ts",
+    "src/workbench/creation/storyboard/exec/storyboardProjection.ts",
+    "src/workbench/creation/storyboard/exec/storyboardRowStatus.ts",
+    "src/workbench/creation/storyboard/exec/storyboardRowDrafts.ts",
+    "src/workbench/creation/storyboard/exec/storyboardActionGuard.ts",
+    "src/workbench/creation/storyboard/agentStoryboardDesign.ts",
+    "src/workbench/timeline/missingShots.ts"
+  ],
+  "since": "2026-12-26",
+  "notes": "合同 docs/fixes/2026-12-26-storyboard-kind-160.root-cause.json：分镜表行与画布本体节点按 (storyboardDesignId, shotId, kind) 绑定，切种后不认领异种节点，切回原种复用原节点。buildShotRowNodes 是整方案与单行落画布共用的唯一构造器，写入 kind 与按镜种生成的物化章（storyboardShotStampId）；所有表行状态、草稿、投影、动作校验、文稿认领、时间轴与制作落地只经 findShotNode 按有效镜种找本体。"
+}

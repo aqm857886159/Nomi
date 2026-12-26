@@ -171,8 +171,24 @@ test('Responses 由出品方与接口共同决定，缺省不丢声明，重复�
     assert.match(rejected.errors.join(' '), /textProtocol/)
   }
   const geminiOwner = models['gemini-4-neon']
-  assert.equal(resolveTextModelFact('gemini-4-neon', geminiOwner, { reasoning: true, input: ['text', 'image'] }).fact.textProtocol, 'google-generative-ai')
-  assert.equal(resolveTextModelFact('gemini-4-neon', { ...geminiOwner, api: 'openai-completions' }, { reasoning: true, input: ['text', 'image'] }).fact.textProtocol, null)
+  const geminiPiRow = {
+    reasoning: true,
+    thinkingLevelMap: { off: null, low: 'low', medium: 'medium', high: 'high', xhigh: 'xhigh' },
+    input: ['text', 'image'],
+  }
+  const geminiNative = resolveTextModelFact('gemini-4-neon', geminiOwner, geminiPiRow)
+  assert.deepEqual(geminiNative.errors, [])
+  assert.equal(geminiNative.fact.textProtocol, 'google-generative-ai')
+  assert.equal(geminiNative.fact.declareReasoning, geminiOwner.declareReasoning)
+  const geminiCompletions = resolveTextModelFact('gemini-4-neon', { ...geminiOwner, api: 'openai-completions' }, geminiPiRow)
+  assert.deepEqual(geminiCompletions.errors, [])
+  assert.equal(geminiCompletions.fact.textProtocol, null)
+  for (const declareReasoning of [false, true]) {
+    const toggled = resolveTextModelFact('gemini-4-neon', { ...geminiOwner, declareReasoning }, geminiPiRow)
+    assert.deepEqual(toggled.errors, [])
+    assert.equal(toggled.fact.textProtocol, 'google-generative-ai')
+    assert.equal(toggled.fact.declareReasoning, declareReasoning)
+  }
 })
 
 test('contextWindows 校验：pi-ai 引用、显式声明、诚实 null 与大小写冲突拦截', () => {
@@ -232,6 +248,54 @@ test('contextWindows 校验：pi-ai 引用、显式声明、诚实 null 与大�
     textFacts: { 'minimax-m3': { piModelId: 'MiniMax-M3' } },
   })
   assert.ok(collision.errors.some((e) => e.includes('conflicts with')))
+})
+
+test('默认助手实测证据校验：thinkingProbe 与 rulerBaseline 合法放行、畸形拦截', () => {
+  const piRow = {
+    id: 'gemini-4-neon',
+    api: 'google-generative-ai',
+    reasoning: true,
+    thinkingLevelMap: { off: null, minimal: null, low: 'low', medium: 'medium', high: 'high', xhigh: 'xhigh', max: null },
+    input: ['text', 'image'],
+    contextWindow: 1_048_576,
+    maxTokens: 65536,
+  }
+  const valid = resolveTextModelFact(
+    'gemini-4-neon',
+    {
+      file: 'google.json',
+      api: 'google-generative-ai',
+      declareReasoning: true,
+      thinkingProbe: {
+        checkedAt: '2026-12-26',
+        evidence: 'docs/evidence/2026-12-26-chat-thinking-levels/eval-single.json',
+        levels: ['low', 'high'],
+      },
+      rulerBaseline: {
+        checkedAt: '2026-12-26',
+        evidence: 'docs/evidence/2026-12-26-ruler/baseline.json',
+        metrics: { firstReplyMs: 1800, totalMs: 42000, turns: 7, costUsd: 0.42, cacheHitRate: 0.82 },
+      },
+    },
+    piRow,
+  )
+  assert.deepEqual(valid.errors, [])
+  assert.ok(valid.fact)
+
+  const invalid = resolveTextModelFact(
+    'gemini-4-neon',
+    {
+      file: 'google.json',
+      api: 'google-generative-ai',
+      declareReasoning: true,
+      thinkingProbe: { checkedAt: '2026-12-26', evidence: 'ok', levels: ['low'] },
+      rulerBaseline: { checkedAt: 'bad-date', evidence: 'docs/evidence/ruler.json', metrics: { firstReplyMs: 100 } },
+    },
+    piRow,
+  )
+  assert.equal(invalid.fact, null)
+  assert.ok(invalid.errors.some((e) => e.includes('thinkingProbe')))
+  assert.ok(invalid.errors.some((e) => e.includes('rulerBaseline')))
 })
 
 test('真仓校验：当前仓库生成文件与上游 pi-ai@1.10.0、piOwnerMap.json、curated 种子完全一致', async () => {

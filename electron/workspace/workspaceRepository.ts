@@ -1,3 +1,4 @@
+import { availableProjectName, projectNameAfterSave } from "../shared/projectNaming";
 import { isViewportSave, withSavedViewports } from "../shared/canvas/canvasViewports";
 import { assertProjectAgentBinding, sameProjectAgentBinding, type ProjectBinding } from "../shared/projectBinding";
 import fs from "node:fs";
@@ -24,6 +25,7 @@ import {
   bindWorkspaceLocation,
   bindWorkspaceLocationAsync,
   findRecentWorkspace,
+  registeredProjectNames,
   listRecentWorkspaces,
   listRecentWorkspacesAsync,
   readWorkspaceFolderProjectId,
@@ -199,6 +201,7 @@ type RecordInput = {
   id?: unknown;
   name?: unknown;
   seedKey?: unknown;
+  autoName?: unknown;
   draft?: unknown;
   payload?: unknown;
 };
@@ -207,9 +210,9 @@ function asRecordInput(input: unknown): RecordInput {
   return input && typeof input === "object" ? (input as RecordInput) : { payload: input };
 }
 
-function inputName(input: unknown, fallback?: string): string | undefined {
+function inputName(input: unknown): string | undefined {
   const value = asRecordInput(input).name;
-  return typeof value === "string" && value.trim() ? value.trim() : fallback;
+  return typeof value === "string" && value.trim() ? value.trim() : undefined;
 }
 
 function inputPayload(input: unknown): unknown {
@@ -268,11 +271,14 @@ async function readManifestOrMigrateLegacyAsync(rootPath: string): Promise<Works
   return migrateLegacyProjectFolderAsync(rootPath);
 }
 
-function workspaceCreateInitInput(recordInput: unknown) {
+function workspaceCreateInitInput(recordInput: unknown, settingsRoot: string) {
   const raw = asRecordInput(recordInput);
+  const name = inputName(raw);
   return {
     ...(typeof raw.id === "string" && raw.id.trim() ? { id: raw.id.trim() } : {}),
-    name: inputName(raw),
+    ...(raw.autoName === true && name
+      ? { autoName: true, name: availableProjectName(name, registeredProjectNames(settingsRoot)) }
+      : { name }),
     ...(typeof raw.seedKey === "string" && raw.seedKey.trim() ? { seedKey: raw.seedKey.trim() } : {}),
     ...(raw.draft === true ? { draft: true } : {}),
     payload: inputPayload(recordInput),
@@ -295,7 +301,7 @@ export function createWorkspaceProject(
   // 两个文件夹都不碰（收敛单不变量 ⑤）。
   const existingId = readWorkspaceFolderProjectId(rootPath);
   if (existingId) assertWorkspaceFolderBindable(deps.settingsRoot, { id: existingId, name: "", rootPath });
-  const initialized = initializeWorkspace(rootPath, workspaceCreateInitInput(input.record));
+  const initialized = initializeWorkspace(rootPath, workspaceCreateInitInput(input.record, deps.settingsRoot));
   const record = normalizeWorkspaceProjectRecord(initialized);
   const fallbackOrigin = resolveFallbackOrigin(rootPath, deps.defaultProjectsRoot);
   // 登记的是用户这次打开 / 新建的目录，不是清单里创建时写下的 lastKnownRootPath（改名 / 挪走后它就是旧路径）。
@@ -316,7 +322,7 @@ export async function createWorkspaceProjectAsync(
     const rootPath = path.resolve(input.rootPath);
     const existingId = readWorkspaceFolderProjectId(rootPath);
     if (existingId) assertWorkspaceFolderBindable(deps.settingsRoot, { id: existingId, name: "", rootPath });
-    const initialized = await initializeWorkspaceAsync(rootPath, workspaceCreateInitInput(input.record));
+    const initialized = await initializeWorkspaceAsync(rootPath, workspaceCreateInitInput(input.record, deps.settingsRoot));
     const record = normalizeWorkspaceProjectRecord(initialized);
     const fallbackOrigin = resolveFallbackOrigin(rootPath, deps.defaultProjectsRoot);
     await bindWorkspaceLocationAsync(deps.settingsRoot, { id: record.id, name: record.name, rootPath, origin: input.origin ?? fallbackOrigin });
@@ -543,15 +549,18 @@ export async function updateWorkspaceProject(
         return { written, existing, contentHash: context.manifestContentHash(), beforeHash };
       }
       const now = Date.now();
+      const payload = inputPayload(record);
+      const naming = projectNameAfterSave(existing, payload, inputName(record));
       const next = normalizeWorkspaceProjectRecord({
         ...existing,
         // 首次真实保存 = 从草稿态 promote 为持久态：清掉 draft 标记，此后它永远显示在项目库里。
         draft: undefined,
-        name: inputName(record, existing.name),
+        name: naming.name,
+        autoName: naming.autoName,
         updatedAt: now,
         savedAt: now,
         revision: existing.revision + 1,
-        payload: inputPayload(record),
+        payload,
         lastKnownRootPath: entry.rootPath,
       });
       const backup = context.currentBackup;
