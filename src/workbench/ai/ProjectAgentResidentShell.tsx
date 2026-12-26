@@ -201,6 +201,7 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
       : {
         onConfirm: confirmLaneSlot,
         onReject: actions.reject,
+        onRejectFollowUp: (note) => { void actions.send(note) },
         onEscalate: actions.stopAsking,
         onAnswer: actions.answerQuestion,
         onAlternate: () => openApimartConnect(),

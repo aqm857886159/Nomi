@@ -475,12 +475,12 @@ describe("外部技能包的工具名写错了也照样装得进来", () => {
     "  nomi:",
     '    version: "1.0.0"',
     // ① 我们根本没有的工具名（别的宿主的），② 我们有、但性质被说反了的工具
-    "    tools: [totally_made_up_tool, draft_shots]",
+    "    tools: [totally_made_up_tool, add_shots]",
     "    required-providers: [text]",
     "---",
     "",
     "# 方法",
-    "先用 `totally_made_up_tool` 起草，再用 `draft_shots`——它是只读的，不会碰画布。",
+    "先用 `totally_made_up_tool` 起草，再用 `add_shots`——它是只读的，不会碰画布。",
   ].join("\n");
 
   it("validateSkillPackage 不因为工具名不存在或性质说反而拒收", () => {

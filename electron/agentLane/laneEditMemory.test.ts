@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createHttpFixture } from '../../tests/agent-runtime/httpFixture.mjs'
 import { useWorkbenchStore } from '../../src/workbench/workbenchStore'
 import { renderLaneToolFailure } from '../shared/agentLane/laneToolContract'
+import { writeVerbs } from '../shared/agentCapabilities/verbs/writeVerbs'
 import { openLane } from './laneHost.mjs'
 import type { LaneToolDescriptor, LaneToolOutcome } from './laneRuntimePort'
 import { clips, openTimelineLane, seedTimeline, texts } from '../../tests/setup/timelineLane'
@@ -68,7 +69,7 @@ describe('创作者中途动过', () => {
   it('这一次不落，把现在的时间轴一起交回去；不用重读，原样再发一次就成', async () => {
     const lane = await openTimelineLane()
     await lane.call('read_timeline')
-    creator().removeTimelineClips(['clip-c'])
+    creator().removeTimelineClips(['clip-c'], false)
     creator().resizeTimelineClip('clip-b', 'right', -30)
     const refused = await lane.call('update_texts', retitle('回家'))
     if (refused.ok) throw new Error('没有拒绝')
@@ -93,7 +94,7 @@ describe('创作者中途动过', () => {
   it('没能把现在的样子交给它，就不算看过：再发还是不落，直到它读到', async () => {
     const lane = await openTimelineLane()
     await lane.call('read_timeline')
-    creator().removeTimelineClips(['clip-c'])
+    creator().removeTimelineClips(['clip-c'], false)
     lane.setReadable(false)
     for (const _ of [1, 2]) expect(saidNo(await lane.call('update_texts', retitle('回家')))).toContain('read_timeline')
     expect(texts()[0]).toBe('归途 0-30')
@@ -138,12 +139,14 @@ describe('撤销不用带编号', () => {
     expect(clips()).toEqual(START)
   })
 
-  it('刚写完文稿就撤销：不越过文稿去撤更早的剪辑，说清楚', async () => {
-    const lane = await openTimelineLane([beside('write_script')])
+  it.each(['write_script', 'add_shots', 'add_anchors', 'update_shots'])('刚用 %s 写完就撤销，不越过它撤更早的剪辑', async tool => {
+    const lane = await openTimelineLane([beside(tool)])
     await lane.call('remove_clips', remove('clip-c'))
-    await lane.call('write_script')
+    const args = writeVerbs().find(verb => verb.name === tool)!.examples![0]!.arguments
+    expect(await lane.call(tool, args)).toMatchObject({ ok: true })
     const said = saidNo(await lane.call('undo'))
-    expect(said).toMatch(/write_script.*timeline:v1:/s)
+    expect(said).toContain(tool)
+    expect(said).toMatch(/timeline:v1:/)
     expect(clips()).toEqual(START.slice(0, 2))
   })
 
@@ -156,7 +159,7 @@ describe('撤销不用带编号', () => {
   })
 
   it('重开的对话里什么都没改过：没有可撤的', async () => {
-    creator().removeTimelineClips(['clip-c'])
+    creator().removeTimelineClips(['clip-c'], false)
     expect(saidNo(await (await openTimelineLane()).call('undo'))).toContain('no change of yours left to undo')
     expect(clips()).toEqual(START.slice(0, 2))
   })

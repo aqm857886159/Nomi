@@ -53,6 +53,7 @@ export const GENERATION = {
   quota: generation('vendor', 'quota', RETRY_FIRST, true),
   'poll-timeout': generation('network', 'pollTimeout', RETRY_FIRST, true),
   network: generation('network', 'network', RETRY_FIRST, true),
+  'network-not-ready': generation('network', 'networkNotReady', { primary: 'retry', secondary: null, unchangedResend: 'same-request' }, false),
   // 请求出了门（或证明不了没出门）、回复没收全：连接断了、等太久、说到一半停了。
   'no-complete-reply': generation('network', 'noCompleteReply', RETRY_FIRST, true),
   'model-config': generation('user', 'modelConfig', ACCESS_FIRST, false),
@@ -334,6 +335,7 @@ const DOMAIN_PROBLEM_CLASSES = {
     'custom-script-stalled': GENERATION['custom-script-stalled'].class,
     'model-disabled': GENERATION['model-disabled'].class,
     'request-header-invalid': GENERATION['request-header-invalid'].class,
+    'network-not-ready': GENERATION['network-not-ready'].class,
     'connector-invalid': GENERATION['connector-invalid'].class,
     'reference-missing': GENERATION.input.class,
     'retrieval-query': 'unknown',
@@ -496,8 +498,7 @@ export type DomainProblemIdentity = {
 /** Project only an already-decoded, closed wire code. Identical spellings in different protocols retain their identity. */
 export function projectDomainProblem<D extends ProblemDomain, C extends DomainWireCode<D>>(domain: D, wireCode: C) {
   // The class and code come from this exact table cell, including when the caller has a union of wire codes.
-  return { class: DOMAIN_PROBLEM_CLASSES[domain][wireCode], code: `${domain}.${wireCode}` } as
-    DomainProjection<D, C>
+  return { class: DOMAIN_PROBLEM_CLASSES[domain][wireCode], code: `${domain}.${wireCode}` } as DomainProjection<D, C>
 }
 
 /** Look up a serialized identity using the same table that assigned its class. */

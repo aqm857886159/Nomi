@@ -5,7 +5,7 @@
 //
 // 为什么非要花这一次钱：`agent-spend-full-auto.walk.mjs` 的供应商是 loopback 夹具，它证得到
 // 「档位改变了宿主的行为」，证不到「档位代答之后图真的出来了」——那台夹具上封印那步必然被拒。
-// 2026-09-18 修完 `draft_shots` 丢 `candidate` 的根因之后，必须有人亲眼看见两件事在真供应商上成立：
+// 2026-09-18 修完 旧工具 丢 `candidate` 的根因之后，必须有人亲眼看见两件事在真供应商上成立：
 //
 //   ① 「只问花钱」（safe-auto）档：问一句 → 付费卡出现（指着草稿落下的那个节点）→ 点「生成」→ 交给画布那一台 → 真图落到画布上；
 //   ② 「全自动」（project）档：同一句话 → **一张卡都不出** → 真图照样落到画布上，
@@ -34,13 +34,13 @@ const BRAIN = DEFAULT_PAID_BRAIN
 const IMAGE = { vendorKey: 'apimart', modelKey: 'z-image-turbo' }
 
 // 真人会点名模型（「用 XX 生成」），而这正好是本条 lane 要证的那条路：
-// 模型把完整名字 `model`（modelId@vendor）填进 `draft_shots` → 宿主按它花钱。
+// 模型把完整名字 `model`（modelId@vendor）填进 `add_shots` → 宿主按它花钱。
 const ASK_PAID = '用 Z-Image Turbo 生成一张日出海面的图，16:9 横构图。'
 const ASK_AUTO = 'Make one more image with Z-Image Turbo: the same sea at dusk, 16:9 wide shot.'
 
 /**
  * 画布上这个项目现在有几张**真的出了图**的节点——按落盘产物 `result.url` 算，不按节点存在算。
- * 草稿节点建起来是免费副作用（`draft_shots` 就会建），只有 `result.url` 才证明供应商真的回了一张图。
+ * 草稿节点建起来是免费副作用（`add_shots` 就会建），只有 `result.url` 才证明供应商真的回了一张图。
  */
 async function renderedShots(win, projectId) {
   const nodes = (await readProject(win, projectId)).payload.generationCanvas.nodes ?? []

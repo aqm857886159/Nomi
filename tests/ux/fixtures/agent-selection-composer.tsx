@@ -65,7 +65,7 @@ function seed(kind: 'videos' | 'same-name' | 'caption', oldDraft = false) {
     startFrame: index * 90, endFrame: index * 90 + 60, frameCount: 60, offsetStartFrame: 0, offsetEndFrame: 0,
   }))
   timeline.textClips = [{ id: 'caption', text: 'Original caption', style: 'caption', startFrame: 0, endFrame: 60 }]
-  useWorkbenchStore.setState({ timeline, selectedTimelineClipIds: kind === 'caption' ? [] : ['b', 'a'], selectedTextClipId: kind === 'caption' ? 'caption' : '',
+  useWorkbenchStore.setState({ timeline, selectedTimelineClipIds: kind === 'caption' ? ['caption'] : ['b', 'a'],
     projectAgentDraft: '', projectAgentDraftIntent: null, projectAgentAdmissionId: null, projectAgentAttachments: [], creationActiveSkill: null, selectedLibraryPrompt: null })
   if (oldDraft) restoreProjectAgentInputs('fixture-uuid', { laneName: 'main', sessionId: 'session-a' }, [{ text: 'Shorten this', intent: {
     target: { kind: 'timeline', clipIds: ['old-a'] }, contextSnapshot: { version: 1, handles: [{ id: 'timeline-clip:old-a', kind: 'timelineClip', targetId: 'old-a', revision: '1', intentRole: 'target', locator: { type: 'timeRange', startMs: 9000, endMs: 10000 }, display: { title: 'Old A' } }] },
@@ -74,12 +74,12 @@ function seed(kind: 'videos' | 'same-name' | 'caption', oldDraft = false) {
 Object.assign(window, { __selectionFixture: {
   seed, commands, canary: blocked,
   seedReference: (kind: 'file' | 'skill' | 'prompt') => {
-    seed('caption'); useWorkbenchStore.getState().selectTimelineTextClip('')
+    seed('caption'); useWorkbenchStore.getState().setTimelineSelection([])
     if (kind === 'file') useWorkbenchStore.getState().setProjectAgentAttachments(['file-a', 'file-b'].map(id => ({ id, fileName: 'Same file', contentType: 'text/plain', sizeBytes: 1, kind: 'file', status: 'uploading' })))
     if (kind === 'skill') useWorkbenchStore.getState().setCreationActiveSkill({ key: 'skill-a' })
     if (kind === 'prompt') useWorkbenchStore.getState().setSelectedLibraryPrompt({ id: 'prompt-a', title: 'Prompt A', prompt: 'Original prompt' } as never)
   },
-  state: () => ({ media: useWorkbenchStore.getState().selectedTimelineClipIds, text: useWorkbenchStore.getState().selectedTextClipId, timeline: useWorkbenchStore.getState().timeline }),
+  state: () => ({ media: useWorkbenchStore.getState().selectedTimelineClipIds, text: useWorkbenchStore.getState().selectedTimelineClipIds.includes('caption') ? 'caption' : '', timeline: useWorkbenchStore.getState().timeline }),
   save: () => { saved = references }, removeSaved: (index: number) => saved[index].onRemove(),
   disconnect: () => laneClient.connect(undefined), unmount: () => root.unmount(),
   switchSession: () => { projection = { ...projection, lanes: [{ laneName: 'main', sessionId: 'session-b', createdAt: 1, updatedAt: 1 }], active: projection.active }; publish(projection) },

@@ -821,6 +821,7 @@ describe("semantic MCP generation tools", () => {
       return {
         create: () => operation,
         read: () => operation,
+        append: () => { throw new Error("gate_request must not append shots"); },
         patch: () => operation,
         seal: () => operation,
         cancel: () => ({ ...operation, state: "cancelled" as const }),

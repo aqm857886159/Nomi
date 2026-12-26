@@ -2,6 +2,7 @@ import React, { type JSX } from 'react'
 import { useTimelineEditSession } from './timelineGesture'
 import { useTranslation } from 'react-i18next'
 import { useWorkbenchStore } from '../workbenchStore'
+import { requestPreviewTextEdit } from '../preview/previewExportRequest'
 import { cn } from '../../utils/cn'
 import { clientXToFrame, frameToPixel, pixelToFrame } from './kernel/timelineGeometry'
 import { ClipHint } from './TimelineClipLayers'
@@ -20,20 +21,26 @@ export default function TimelineTextTrack(): JSX.Element | null {
   const textClips = useWorkbenchStore((state) => state.timeline.textClips)
   const scale = useWorkbenchStore((state) => state.timeline.scale)
   const fps = useWorkbenchStore((state) => state.timeline.fps)
-  const selectedTextClipId = useWorkbenchStore((state) => state.selectedTextClipId)
-  const selectTimelineTextClip = useWorkbenchStore((state) => state.selectTimelineTextClip)
+  const selectedClipIds = useWorkbenchStore((state) => state.selectedTimelineClipIds)
   const retimeTimelineTextClip = useWorkbenchStore((state) => state.retimeTimelineTextClip)
   const setTimelinePlayhead = useWorkbenchStore((state) => state.setTimelinePlayhead)
   const clipsRef = React.useRef<HTMLDivElement | null>(null)
 
   const startEditSession = useTimelineEditSession()
+  const draggedRef = React.useRef(false)
 
   // 拖中间 = 整条挪走；拖左 / 右边缘 = 改长短，钉住对侧。
   const beginEdit = React.useCallback(
     (event: React.PointerEvent<HTMLElement>, { id, startFrame, endFrame }: TimelineTextClip, part: 'body' | 'left' | 'right') => {
       event.preventDefault()
       event.stopPropagation()
-      selectTimelineTextClip(id)
+      draggedRef.current = false
+      // 和镜头同一套点选：带修饰键加选 / 减选；按在选区里不动选区，拖的是整组。
+      const store = useWorkbenchStore.getState()
+      if (event.shiftKey || event.metaKey || event.ctrlKey) return store.selectTimelineClip(id, { additive: true })
+      const selection = store.selectedTimelineClipIds
+      const group = part === 'body' && selection.length > 1 && selection.includes(id)
+      if (!selection.includes(id)) store.selectTimelineClip(id)
       const frameAt = (clientX: number) => {
         const rect = clipsRef.current?.getBoundingClientRect()
         return rect ? pixelToFrame(clientX - rect.left, scale) : startFrame
@@ -41,16 +48,19 @@ export default function TimelineTextTrack(): JSX.Element | null {
       const pressedAt = frameAt(event.clientX)
       startEditSession({
         event,
+        clickSlop: 3,
         onMove: (move) => {
+          draggedRef.current = true
           const moved = frameAt(move.clientX) - pressedAt
           if (part === 'right') return retimeTimelineTextClip(id, startFrame, Math.max(endFrame + moved, startFrame + 1))
           const start = Math.max(0, startFrame + moved)
           if (part === 'left') return retimeTimelineTextClip(id, Math.min(start, endFrame - 1), endFrame)
+          if (group) return useWorkbenchStore.getState().shiftTimelineClips(selection, moved)
           retimeTimelineTextClip(id, start, start + endFrame - startFrame)
         },
       })
     },
-    [retimeTimelineTextClip, scale, selectTimelineTextClip, startEditSession],
+    [retimeTimelineTextClip, scale, startEditSession],
   )
 
   if (textClips.length === 0) return null
@@ -67,7 +77,7 @@ export default function TimelineTextTrack(): JSX.Element | null {
       >
         {textClips.map((clip) => {
           const width = Math.max(1, frameToPixel(clip.endFrame - clip.startFrame, scale) - 1)
-          const selected = selectedTextClipId === clip.id
+          const selected = selectedClipIds.includes(clip.id)
           const text = clip.text || t('timelineEditor.textTrack.empty')
           const face = shortText(text, width)
           return (
@@ -86,7 +96,12 @@ export default function TimelineTextTrack(): JSX.Element | null {
                 data-text-clip-id={clip.id}
                 aria-label={text}
                 onPointerDown={(event) => beginEdit(event, clip, 'body')}
-                onClick={() => setTimelinePlayhead(clip.startFrame)}
+                onClick={(event) => {
+                  if (draggedRef.current || event.shiftKey || event.metaKey || event.ctrlKey) return
+                  useWorkbenchStore.getState().selectTimelineClip(clip.id)
+                  setTimelinePlayhead(clip.startFrame)
+                }}
+                onDoubleClick={() => requestPreviewTextEdit(clip.id)}
               >
                 {face.text ? <span className={cn('sticky left-[var(--workbench-timeline-label-width)] max-w-full flex-none truncate', face.centered ? 'mx-auto' : 'px-1.5')}>{face.text}</span> : null}
                 <span

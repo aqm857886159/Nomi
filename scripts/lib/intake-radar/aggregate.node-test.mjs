@@ -596,7 +596,7 @@ test('产品全链路漏斗：新手接入转化率、Agent 一次做对率与�
     mk('s1', 'agent.turn.completed', { result: 'success', durationBucket: '1-5s', modelClass: 'builtin', toolCallsBucket: '0', retryCount: 1, breakerTripped: false }),
     mk('s2', 'agent.turn.completed', { result: 'success', durationBucket: '>5s', modelClass: 'builtin', toolCallsBucket: '3-5', retryCount: 1, breakerTripped: false }),
     mk('s3', 'agent.turn.completed', { result: 'failure', durationBucket: '>5s', modelClass: 'custom', toolCallsBucket: '3-5', retryCount: 3, breakerTripped: true, faultCategory: 'tool_refused' }),
-    mk('s2', 'agent.tool.failed', { toolName: 'draft_shots', failureCode: 'tool_arguments_invalid', attempt: 1, breakerTripped: false, modelClass: 'builtin' }),
+    mk('s2', 'agent.tool.failed', { toolName: 'add_shots', failureCode: 'tool_arguments_invalid', attempt: 1, breakerTripped: false, modelClass: 'builtin' }),
     // 生成与时间轴采纳：4 次成功生成（3 视频 + 1 图片），2 次生成采纳上轴 + 1 次外部导入上轴
     mk('s1', 'generation.completed', { capability: 'video', durationBucket: '>5s', result: 'success', mode: 'text', modelClass: 'builtin', submitDuration: '1-5s', waitDuration: '30-120s', upstreamStatus: 'ok' }),
     mk('s1', 'generation.completed', { capability: 'video', durationBucket: '>5s', result: 'success', mode: 'text', modelClass: 'builtin', submitDuration: '1-5s', waitDuration: '30-120s', upstreamStatus: 'ok' }),

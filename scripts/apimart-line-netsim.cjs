@@ -46,7 +46,7 @@ const LISTED_MODELS = ['deepseek-v4-pro', 'deepseek-v4-flash', 'deepseek-v3.2', 
 
 // ── 脚本化的 Agent 大脑（NOMI_NETSIM_AGENT=1）──────────────────────────────────────────
 // 不花钱、不接真模型：国内线路上的 /v1/chat/completions 由这里按对话进度照剧本回。
-// 用户消息带 WALK_AGENT → 调 draft_shots（APIMart 的 GPT Image 2）；拿到草稿的 operationId → 调 generate；
+// 用户消息带 WALK_AGENT → 调 add_shots（APIMart 的 GPT Image 2）；拿到草稿的 operationId → 调 generate；
 // 生成那一步有了结果 → 一句收尾。其余请求（起标题之类）一律回一句短话。
 // 进度只看**最后一条用户消息之后**的那一段：同一段对话里再说一次，就是新的一轮（工具调用 id 也按轮区分）。
 const AGENT_ON = process.env.NOMI_NETSIM_AGENT === '1'
@@ -72,10 +72,10 @@ function agentReply(body) {
     return { kind: 'tool', id: GENERATE_CALL, name: 'generate', args: { operationId } }
   }
   if (lastUserAt >= 0 && messageText(messages[lastUserAt]).includes('WALK_AGENT')) {
-    return { kind: 'tool', id: DRAFT_CALL, name: 'draft_shots', args: { shots: [{
-      prompt: '一只橘猫坐在窗台上，水彩风格', taskKind: 'text_to_image',
-      model: 'gpt-image-2@apimart', parameters: { aspect_ratio: '1:1' },
-    }] } }
+    return { kind: 'tool', id: DRAFT_CALL, name: 'add_shots', args: {
+      media: 'image', model: 'gpt-image-2@apimart', aspectRatio: '1:1',
+      shots: [{ prompt: '一只橘猫坐在窗台上，水彩风格' }],
+    } }
   }
   return { kind: 'text', text: '好的。' }
 }

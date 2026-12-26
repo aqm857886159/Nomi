@@ -74,16 +74,26 @@ export function beginPointerSession(input: PointerSessionInput): PointerSession 
     onCancel: () => finish('interrupted', null),
   })
 
+  let lastMove: PointerEvent | null = null
   const handleMove = (event: PointerEvent) => {
     if (event.pointerId !== pointerId || finished) return
     if (!workspaceInputSurfaceIsActive(target)) { finish('interrupted', null); return }
+    lastMove = event
     input.onMove?.(event)
   }
   const handleUp = (event: PointerEvent) => {
     if (event.pointerId !== pointerId) return
     finish(workspaceInputSurfaceIsActive(target) ? 'release' : 'interrupted', event)
   }
+  // ⌘ / Ctrl / ⌥ 按下松开不产生指针事件：用最后一次的位置重放一遍，拖到一半也立刻生效。
+  const handleModifier = (event: KeyboardEvent) => {
+    if (!['Meta', 'Control', 'Alt'].includes(event.key) || !lastMove || finished) return
+    const { clientX, clientY } = lastMove
+    const { metaKey, ctrlKey, shiftKey, altKey } = event
+    input.onMove?.({ pointerId, clientX, clientY, metaKey, ctrlKey, shiftKey, altKey, preventDefault: () => {} } as PointerEvent)
+  }
   const handleKeyDown = (event: KeyboardEvent) => {
+    handleModifier(event)
     if (!workspaceInputSurfaceIsActive(target) || event.key !== 'Escape') return
     event.preventDefault()
     finish('escape', null)
@@ -96,6 +106,7 @@ export function beginPointerSession(input: PointerSessionInput): PointerSession 
     window.removeEventListener('pointermove', handleMove)
     window.removeEventListener('pointerup', handleUp)
     window.removeEventListener('keydown', handleKeyDown, true)
+    window.removeEventListener('keyup', handleModifier, true)
     lease.release()
     try { if (target?.hasPointerCapture(pointerId)) target.releasePointerCapture(pointerId) } catch { /* 已丢失 */ }
     try {
@@ -109,6 +120,7 @@ export function beginPointerSession(input: PointerSessionInput): PointerSession 
   window.addEventListener('pointermove', handleMove)
   window.addEventListener('pointerup', handleUp)
   window.addEventListener('keydown', handleKeyDown, true)
+  window.addEventListener('keyup', handleModifier, true)
 
   return {
     get active() { return !finished },

@@ -60,10 +60,10 @@ contextBridge.exposeInMainWorld("nomiDesktop", {
       ipcRenderer.on("nomi:project:shutdown-flush-request", listener);
       return () => ipcRenderer.removeListener("nomi:project:shutdown-flush-request", listener);
     },
-    onCanvasZoomShortcut: (cb: (direction: -1 | 1) => void) => {
+    onZoomShortcut: (cb: (direction: -1 | 1) => void) => {
       const listener = (_: unknown, direction: -1 | 1) => cb(direction);
-      ipcRenderer.on("nomi:canvas:zoom-shortcut", listener);
-      return () => ipcRenderer.removeListener("nomi:canvas:zoom-shortcut", listener);
+      ipcRenderer.on("nomi:window:zoom-shortcut", listener);
+      return () => ipcRenderer.removeListener("nomi:window:zoom-shortcut", listener);
     },
   },
   // 渲染层 → 主进程日志的唯一通道。渲染层只经 src/desktop/rendererLog.ts 调它；形状校验、脱敏、限流在主进程。

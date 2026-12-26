@@ -28,6 +28,10 @@
       "symbol": "createFreshConnectionDispatcher"
     },
     {
+      "path": "electron/systemProxy.ts",
+      "symbol": "getAppDispatcher"
+    },
+    {
       "path": "electron/outboundDispatchEvidence.ts",
       "symbol": "observeSubmissionHandoffs"
     },

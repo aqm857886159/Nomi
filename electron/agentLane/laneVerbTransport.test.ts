@@ -5,7 +5,7 @@
 // 白名单里，适配器 `return null`，lane 把它写成 `generation_surface_unavailable`——生成组 4 个动词恒 100% 死。
 // 第一层（编译器）：方法名是 `GenerationMethodName` 字面量联合；第二层（单一真相源）：白名单从契约
 // `method` surface 派生；这一层兜底：真跑一遍翻译表。加规则前先验它会红（R17）：对着手写九元素数组跑，
-// draft_shots / generate / check_job / cancel_job 四条红。
+// add_shots / generate / check_job / cancel_job 四条红。
 import { describe, expect, it } from "vitest";
 
 import { isPiGenerationToolName } from "../capabilityCore/generationTransportAdapters";
@@ -29,6 +29,7 @@ const ACCEPTED_BY_LANE: Record<VerbTransportCall["lane"], (method: string) => bo
 
 /** 一份能过每个动词 schema 的最小参数：翻译只改形状不改语义，所以这里只要字段齐。 */
 const SAMPLE_FIELDS: Record<string, unknown> = {
+  media: "image", anchors: [{ kind: "scene", title: "岸", prompt: "湖边" }],
   domain: "generation", shots: [{ prompt: "海上日出" }], operationId: "op-1", jobId: "op-1", name: "ugc-ad", nodeIds: ["node-1"],
   changeId: "timeline:v1:undo-1", expectedRevision: "revision-1",
   dirName: "talking-head", skillMarkdown: "---\nname: x\n---\nbody", provider: "DeepSeek", query: "rain",
@@ -37,6 +38,7 @@ const SAMPLE_FIELDS: Record<string, unknown> = {
 };
 /** `items` 是几个动词共用的字段名，里面装的各不相同。 */
 const SAMPLE_ITEMS: Record<string, unknown> = {
+  update_shots: { shotId: "shot-1", title: "晨" },
   set_clip_properties: { clipId: "clip-1", gainDb: -6 }, set_transitions: { fromClipId: "clip-1", toClipId: "clip-2", type: "cut" }, update_texts: { clipId: "clip-1", text: "x" },
 };
 
@@ -56,7 +58,7 @@ function sampleArgsFor(verb: string): Record<string, unknown> {
 /**
  * 延迟目录里经领域端口执行的动词 + `check_job`（它是读动词，同样走 `executeRead` 的生成→导出两跳）。
  */
-/** 这条消息带上来的可用模型清单（`draft_shots` 的完整名字在它里面查）。`video-1` 两家都有：只写 id 要拒。 */
+/** 这条消息带上来的可用模型清单（`add_shots` 的完整名字在它里面查）。`video-1` 两家都有：只写 id 要拒。 */
 const MODELS = [
   { vendor: "apimart", modelId: "image-1", modelAlias: null },
   { vendor: "apimart", modelId: "video-1", modelAlias: null },
@@ -95,81 +97,50 @@ describe("verbToTransportCall · every transported verb lands on a method its la
   //
   // 这一族比「被拒收」更险：模型点名「用 apimart 的 image-1」，翻译层把点名整只丢掉，宿主照用户的
   // 默认模型去**花钱**，而没有任何一层报错。所以这里断的是「值有没有到达宿主」，不是「有没有报错」。
-  it("逐镜点名的完整名字到得了宿主（拆回两件身份），而不是被悄悄换成用户的默认模型", () => {
-    const translated = translate({
-      toolCallId: "call-1", toolName: "draft_shots",
-      args: { shots: [{ prompt: "海上日出", model: "image-1@apimart" }] },
-    })!;
-    expect(translated.call.args).toMatchObject({ operation: "create", providerId: "apimart", modelId: "image-1" });
-    expect(translated).not.toHaveProperty("resolvedModels");
+  const create = (model?: string) => {
+    const translated = translate({ toolCallId: "one", toolName: "add_shots", args: { media: "image", model, shots: [{ prompt: "海上日出" }] } });
+    if (!translated || translated.lane !== "generation") throw new Error("Expected generation transport call");
+    return translated;
+  };
+  it("完整名字拆回两件身份，唯一的一家可补全，补全才写入回执", () => {
+    const full = create("image-1@apimart");
+    const short = create("image-1");
+    expect(full.call.args).toMatchObject({ operation: "create", shots: [{ providerId: "apimart", modelId: "image-1" }] });
+    expect(full).not.toHaveProperty("resolvedModels");
+    expect(short.call.args).toEqual(full.call.args);
+    expect(short.resolvedModels).toEqual([{ written: "image-1", model: "image-1@apimart" }]);
   });
-
-  it("顶层缺省只剩 taskKind，折进每一镜；逐镜自己写的值优先，模型各镜自己点名", () => {
-    const translated = translate({
-      toolCallId: "call-1", toolName: "draft_shots",
-      args: {
-        taskKind: "text_to_video",
-        shots: [
-          { role: "anchor", prompt: "角色卡", taskKind: "text_to_image", model: "image-1@apimart" },
-          { role: "shot", prompt: "第一镜", model: "video-1@kie" },
-        ],
-      },
-    })!;
-    const shots = (translated.call.args as { shots: Array<Record<string, unknown>> }).shots;
-    expect(shots[0]).toMatchObject({ taskKind: "text_to_image", providerId: "apimart", modelId: "image-1" });
-    expect(shots[1]).toMatchObject({ taskKind: "text_to_video", providerId: "kie", modelId: "video-1" });
+  it("参考卡恒为图片，镜头按整批选模型，每一镜按有没有参考定种类", () => {
+    const card = translate({ toolCallId: "a", toolName: "add_anchors", args: {
+      model: "image-1@apimart", anchors: [{ kind: "character", title: "小雨", prompt: "短发" }],
+    } });
+    expect(card?.call.args).toMatchObject({ shots: [{ role: "anchor", taskKind: "text_to_image", providerId: "apimart", modelId: "image-1" }] });
+    const batch = translate({ toolCallId: "b", toolName: "add_shots", args: {
+      media: "video", model: "video-1@kie", firstFrameModel: "image-1@apimart",
+      shots: [{ prompt: "第一镜", firstFramePrompt: "关键帧", durationSec: 3 }, { prompt: "第二镜", references: ["asset-1"] }],
+    } });
+    expect(batch?.call.args).toMatchObject({ shots: [
+      { taskKind: "text_to_video", providerId: "kie", modelId: "video-1", parameters: { duration: 3 },
+        storyboard: { keyframe: { enabled: true, prompt: "关键帧", modelKey: "image-1", modelVendor: "apimart" } } },
+      { taskKind: "image_to_video", providerId: "kie", modelId: "video-1", references: [{ assetId: "asset-1" }] },
+    ] });
   });
-
-  it("只写模型 id、目录里只有一家：放行，并把落成的完整名字带回去", () => {
-    const translated = translate({ toolCallId: "call-1", toolName: "draft_shots",
-      args: { shots: [{ prompt: "海上日出", model: "image-1" }] } })!;
-    expect(translated.call.args).toMatchObject({ providerId: "apimart", modelId: "image-1" });
-    expect(translated).toMatchObject({ resolvedModels: [{ written: "image-1", model: "image-1@apimart" }] });
+  it("同名多家、未知模型都指向 model，列出可抄回的完整名字", () => {
+    expect(() => create("video-1")).toThrow(expect.objectContaining({ failure: expect.objectContaining({
+      code: "tool_arguments_invalid", issues: [expect.objectContaining({ path: "model", allowed: ["video-1@apimart", "video-1@kie"] })],
+    }) }));
+    expect(() => create("image-1@kie")).toThrow(expect.objectContaining({ failure: expect.objectContaining({
+      code: "generation_input_invalid", problem: expect.objectContaining({ code: "unknown_model", field: "model", nearest: "image-1@apimart", next: "use_nearest_model" }),
+      message: expect.stringContaining("model image-1@kie is not in the model list"), nextAction: expect.stringContaining("list_models"),
+      issues: [expect.objectContaining({ allowed: expect.arrayContaining(["image-1@apimart"]) })],
+    }) }));
   });
-
-  it("只写模型 id、两家都有：拒一次，列出那几个完整名字，不替 Agent 挑", () => {
-    expect(() => translate({ toolCallId: "call-1", toolName: "draft_shots",
-      args: { shots: [{ prompt: "第一镜", model: "video-1" }] } })).toThrow(expect.objectContaining({
-      failure: expect.objectContaining({ code: "tool_arguments_invalid",
-        issues: [expect.objectContaining({ path: "shots.0.model", allowed: ["video-1@apimart", "video-1@kie"] })] }) }));
-  });
-
-  it("名字查不到：拒收并给最像的完整名字作下一步；码和闭合原因与宿主那一层的「目录里没有」同一个（面板、遥测不变）", () => {
-    let failure: { code: string; message: string; nextAction: string; issues: Array<{ allowed?: string[] }>; problem?: { code: string; field?: string; nearest?: string } } | undefined;
-    try {
-      translate({ toolCallId: "call-1", toolName: "draft_shots", args: { shots: [{ prompt: "第一镜", model: "image-1@kie" }] } });
-    } catch (error) { failure = (error as { failure: typeof failure }).failure; }
-    expect(failure?.code).toBe("generation_input_invalid");
-    expect(failure?.problem).toMatchObject({ code: "unknown_model", field: "shots.0.model", nearest: "image-1@apimart", next: "use_nearest_model" });
-    expect(failure?.message).toMatch(/model image-1@kie is not in the model list/);
-    expect(failure?.issues[0]?.allowed).toContain("image-1@apimart");
-    expect(failure?.nextAction).toMatch(/list_models/);
-  });
-
-  it("分镜子对象的独立关键帧：keyframe.model 换回宿主的 modelKey / modelVendor（落盘字段不变）", () => {
-    const translated = translate({ toolCallId: "call-1", toolName: "draft_shots", args: { shots: [
-      { prompt: "第一镜", title: "镜 1", storyboard: { keyframe: { enabled: true, prompt: "关键帧", model: "bytedance/seedance-2@kie" } } },
-      { prompt: "第二镜", title: "镜 2" },
-    ] } })!;
-    const shots = (translated.call.args as { shots: Array<{ storyboard?: { keyframe?: Record<string, unknown> } }> }).shots;
-    expect(shots[0]?.storyboard?.keyframe).toEqual({ enabled: true, prompt: "关键帧", modelKey: "bytedance/seedance-2", modelVendor: "kie" });
-  });
-
-  it("时长落在 parameters.duration 里（宿主读时长只认这一处），不是一个宿主没有的顶层字段", () => {
-    const translated = translate({
-      toolCallId: "call-1", toolName: "draft_shots",
-      args: { shots: [{ prompt: "第一镜", durationSec: 3 }] },
-    })!;
-    expect(translated.call.args).toMatchObject({ parameters: { duration: 3 } });
-    expect(translated.call.args).not.toHaveProperty("durationSeconds");
-  });
-
-  it("参考素材只带 assetId 递下去——身份由宿主按项目素材库补，不要模型发明", () => {
-    const translated = translate({
-      toolCallId: "call-1", toolName: "draft_shots",
-      args: { shots: [{ prompt: "第一镜", references: ["asset-1"] }] },
-    })!;
-    expect(translated.call.args).toMatchObject({ references: [{ assetId: "asset-1" }] });
+  it("有方案号时补一镜仍是追加，改稿只用稳定编号，不按镜数或有无标题猜动作", () => {
+    const args = { operationId: "op-1" };
+    expect(translate({ toolCallId: "a", toolName: "add_shots", args: { ...args, media: "image", shots: [{ prompt: "换一句" }] } })?.call.args)
+      .toMatchObject({ ...args, operation: "extend", shots: [{ prompt: "换一句" }] });
+    expect(translate({ toolCallId: "b", toolName: "update_shots", args: { ...args, items: [{ shotId: "shot-2", prompt: "逆光侧脸" }] } })?.call.args)
+      .toEqual({ ...args, operation: "patch", items: [{ shotId: "shot-2", patch: { prompt: "逆光侧脸" } }] });
   });
 
   it("start_model_setup 不经延迟组翻译（它是常驻动词；那条 modelSetup 分支是死的，已删）", () => {
@@ -180,23 +151,7 @@ describe("verbToTransportCall · every transported verb lands on a method its la
 
   it("a name that is not a generation method is rejected by the generation adapter", () => {
     // 阳性对照：谓词不是恒真。
-    expect(isPiGenerationToolName("draft_shots")).toBe(false);
+    expect(isPiGenerationToolName("add_shots")).toBe(false);
     expect(isPiGenerationToolName("nomi_generation_plan_v9")).toBe(false);
-  });
-});
-
-// 2026-09-18 单一账本：改多镜草稿里的一镜必须能经 Run 账本走通——动词契约的例子就是
-// `{ operationId, shots: [{ shotId, prompt }] }`，翻译层曾把 shotId 声明成 drop，于是「改第 2 镜」永远改的是顶层候选。
-describe("draft_shots with operationId · one shot of a multi-shot draft", () => {
-  it("lifts the shotId onto the plan patch envelope so the host edits that shot, not the top-level candidate", () => {
-    const translated = translate({ toolCallId: "call-1", toolName: "draft_shots",
-      args: { operationId: "op-1", shots: [{ shotId: "shot-2", prompt: "逆光侧脸" }] } });
-    expect(translated?.call.args).toEqual({ operation: "patch", operationId: "op-1", shotId: "shot-2", patch: { prompt: "逆光侧脸" } });
-  });
-
-  it("omits shotId for a single-shot draft (top-level candidate, unchanged)", () => {
-    const translated = translate({ toolCallId: "call-1", toolName: "draft_shots",
-      args: { operationId: "op-1", shots: [{ prompt: "换一句" }] } });
-    expect(translated?.call.args).toEqual({ operation: "patch", operationId: "op-1", patch: { prompt: "换一句" } });
   });
 });

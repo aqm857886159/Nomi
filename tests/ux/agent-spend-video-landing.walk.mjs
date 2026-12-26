@@ -17,6 +17,7 @@
 //
 // 只有远端供应商是 loopback 夹具（零额度）；SDK、IPC、ProductionRun、渲染层、落盘全是真的。
 // 产物是一段真供应商出的 mp4（docs/audit/2026-08-20-l3-f1-full-journey），不是合成色块。
+import { operationIdOf } from './full-walk/brain.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 
@@ -53,8 +54,8 @@ try {
   const planner = walk.fixture.expectText({
     label: 'the agent drafts one video shot',
     match: (body) => flattenRequestText(body).includes('S_VIDEO_LANDING'),
-    reply: { type: 'tool', id: PLAN_CALL, name: 'draft_shots', args: {
-      shots: [{ title: '镜头 58', prompt: '巨龙攻击村子，火光照亮夜空', taskKind: 'text_to_video', model: `${VIDEO_MODEL}@${FIXTURE_APIMART_VENDOR}` }],
+    reply: { type: 'tool', id: PLAN_CALL, name: 'add_shots', args: {
+      media: 'video', model: `${VIDEO_MODEL}@${FIXTURE_APIMART_VENDOR}`, shots: [{ title: '镜头 58', prompt: '巨龙攻击村子，火光照亮夜空' }],
     } },
   })
   let operationId
@@ -63,7 +64,7 @@ try {
     match: (body) => {
       const result = (body.messages ?? []).find((message) => message.role === 'tool' && message.tool_call_id === PLAN_CALL)
       if (!result) return false
-      operationId = /"operationId":"([^"]+)"/.exec(String(result.content))?.[1]
+      operationId = operationIdOf(result.content)
       return true
     },
     reply: { type: 'hold' },

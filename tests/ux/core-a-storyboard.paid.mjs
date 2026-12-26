@@ -229,13 +229,13 @@ async function firstFrameJourney() {
   await win.keyboard.press('Escape')
   const priorRuns = new Set(repository.list(projectId).map(item => item.runId))
   const before = trajectory()
-  await sendCreation(win, '请新建另一个独立分镜方案，只含1镜视频，不修改已有图片方案。镜头为窗前白瓷杯缓慢推进镜头。使用apimart/doubao-seedance-2.0，taskKind=image_to_video，modeId=i2v，variantId=fast，parameters和分镜params均包含model=doubao-seedance-2.0-fast、duration=4、resolution=480p、generate_audio=false；durationSec=4。首帧keyframe.enabled=true，keyframe.modelVendor=apimart，modelKey=z-image-turbo，modeId=t2i，params={size:"16:9",resolution:"1K"}，prompt描述窗前白瓷杯的静态构图。没有任何锚卡、anchorIds、外部参考图或referenceBindings。仅创建草稿，不执行、不报价、不申请付费，创建后停止。')
+  await sendCreation(win, '请新建另一个独立分镜方案，只含1镜视频，不修改已有图片方案。镜头为窗前白瓷杯缓慢推进镜头。用 doubao-seedance-2.0@apimart 的图生视频模式 i2v 和 fast 变体，16:9、4秒、480p、关闭音频。先用 z-image-turbo@apimart 文生图制作 16:9、1K 的首帧，首帧提示词描述窗前白瓷杯的静态构图。没有任何锚卡、外部参考图或参考绑定。仅创建草稿，不执行、不报价、不申请付费，创建后停止。')
   await waitForV4TurnIdle(win, { panel: AGENT_PANEL, doneTimeout: stationTimeout({ turns: 2 }) })
   const after = trajectory()
   const calls = after.calls.filter(call => !before.calls.some(item => item.id === call.id))
   const results = after.results.filter(result => calls.some(call => call.id === result.id))
   const created = repository.list(projectId).filter(item => !priorRuns.has(item.runId))
-  report.rounds.push({ purpose: 'optional-first-frame', calls, results, succeeded: created.length === 1 && results.some(result => result.name === 'draft_shots' && !result.isError) })
+  report.rounds.push({ purpose: 'optional-first-frame', calls, results, succeeded: created.length === 1 && results.some(result => result.name === 'add_shots' && !result.isError) })
   assert.equal(created.length, 1, 'Exactly one new first-frame plan must exist')
   runId = created[0].runId
   const validate = () => {
@@ -423,8 +423,8 @@ try {
     assert.equal(chosen?.vendorKey, 'apimart', 'UI must select the authorized provider')
     assert.equal(chosen?.modelKey, DEFAULT_PAID_BRAIN.modelKey)
     const requests = [
-      '请读取当前文稿，创建一个恰好两镜的分镜方案草稿。每镜都是纯图片，taskKind=text_to_image，均使用已配置 apimart 的 z-image-turbo。不要视频、首帧、参考图或参考卡。不执行生成、不报价、不请求付费；只创建这一个两镜分镜草稿，完成后停止。',
-      '上一轮尚未产生可选的两镜方案。请继续同一个任务：将当前文稿拆成恰好两镜图片分镜草稿，均使用 apimart/z-image-turbo，text_to_image，不要首帧或参考图。只创建草稿，不执行生成或付费。',
+      '请读取当前文稿，创建一个恰好两镜的分镜方案草稿。每镜都是纯图片，均使用已配置 apimart 的 z-image-turbo。不要视频、首帧、参考图或参考卡。不执行生成、不报价、不请求付费；只创建这一个两镜分镜草稿，完成后停止。',
+      '上一轮尚未产生可选的两镜方案。请继续同一个任务：将当前文稿拆成恰好两镜图片分镜草稿，均使用 apimart/z-image-turbo，纯文生图，不要首帧或参考图。只创建草稿，不执行生成或付费。',
     ]
     for (let index = 0; index < requests.length; index++) {
       const before = trajectory()
@@ -434,7 +434,7 @@ try {
       const calls = after.calls.filter(call => !before.calls.some(prior => prior.id === call.id))
       const results = after.results.filter(result => calls.some(call => call.id === result.id))
       const created = repository.list(projectId)
-      report.rounds.push({ round: index + 1, calls, results, createdRuns: created.map(item => item.runId), succeeded: created.length === 1 && results.some(result => result.name === 'draft_shots' && !result.isError) })
+      report.rounds.push({ round: index + 1, calls, results, createdRuns: created.map(item => item.runId), succeeded: created.length === 1 && results.some(result => result.name === 'add_shots' && !result.isError) })
       assert.equal(nodes().filter(node => node.result || node.runs?.length).length, 0, 'Agent draft must not execute media')
       if (created.length) { assert.equal(created.length, 1); runId = created[0].runId; break }
     }
@@ -523,7 +523,7 @@ try {
   report.trajectory = trajectory()
   const completedCalls = report.trajectory.calls.filter(call => report.trajectory.results.some(result => result.id === call.id && !result.isError)).length
   report.toolSuccessRate = { successful: completedCalls, total: report.trajectory.calls.length }
-  const draftCalls = report.trajectory.calls.filter(call => call.name === 'draft_shots')
+  const draftCalls = report.trajectory.calls.filter(call => call.name === 'add_shots')
   report.draftToolWriteRate = { successful: draftCalls.filter(call => report.trajectory.results.some(result => result.id === call.id && !result.isError)).length, total: draftCalls.length }
   report.roundSuccessRate = { successful: report.rounds.filter(round => round.succeeded).length, total: report.rounds.length }
   if (projectRoot) report.spend = spendReceipt(projectRoot)

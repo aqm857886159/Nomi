@@ -11,11 +11,21 @@ import { V4Row } from './AgentPanelV4Row'
 //
 // ⑥ 队列行：只在「运行中还继续输入」时出现在 composer 顶上；完成的划掉；空队列不渲染。
 import React, { type JSX } from 'react'
+import { useTranslation } from 'react-i18next'
 import { WorkbenchButton } from '../../../design'
 import { cn } from '../../../utils/cn'
 import { IconX } from './AgentPanelV4Icons'
 import { V4AskCard, type V4AskCardLabels } from './AgentPanelV4AskCard'
-import { SlotContent, SlotRejectActions, slotTitle, useSlotReject, V4SlotShell } from './AgentPanelV4SlotShell'
+import {
+  resolveSlotWithRejectFollowUp,
+  SlotContent,
+  SlotRejectActions,
+  slotTitle,
+  useSlotReject,
+  V4RejectFollowUp,
+  V4SlotShell,
+  type RejectFollowUpState,
+} from './AgentPanelV4SlotShell'
 import { V4SpendBar } from './AgentPanelV4SpendBar'
 import { askCardQuestions } from './agentPanelV4AskModel'
 import type { V4QuestionReply } from './agentPanelV4Question'
@@ -90,8 +100,8 @@ export function V4Intervention({
    */
   waiting?: boolean
 }): JSX.Element {
-  // 拒绝原因是**渐进披露**的（`useSlotReject`）：先点「不要」，才出现那一行输入和「确认不要」。
-  const reject = useSlotReject(data, onReject)
+  // 一击即拒（仅审批/命令卡；付费条 V4SpendBar 保留两步确认）。
+  const reject = useSlotReject(data, onReject, 'one-click')
   // 「不再问 →」只在**可撤销**的改动上出现（定稿 §3）：不可逆和花钱的永远逐次问。
   //
   // ⚠️ 作用域：它等价于现役 `approvalScope: 'always'`，即「**这一个能力**以后不用再问」，
@@ -232,6 +242,76 @@ export function V4Intervention({
       <SlotContent data={data} body={body} reject={reject} planCollapsed={planCollapsed} onPlanToggle={onPlanToggle} />
     </V4SlotShell>
   )
+}
+
+export type V4InterventionHandlers = Readonly<{
+  onConfirm?: () => void
+  onReject?: (reason?: string) => void
+  onRejectFollowUp?: (note: string) => void
+  onEscalate?: () => void
+  /** 次动作（「改一下」「换模型」「去配置」）。 */
+  onAlternate?: () => void
+  /** 用户答了反问（chip 或卡内那一行，同一个动作）。 */
+  onAnswer?: (reply: V4QuestionReply, questions: readonly string[]) => void
+  /** 计划行勾选 / 收起。**必填**——见 `V4Intervention` 里那段注释（R28）。 */
+  onPlanToggle: (label: string, checked: boolean) => void
+  onCollapsePlan: () => void
+  planCollapsed?: boolean
+}>
+
+export function V4InterventionSlot({
+  slot,
+  slotBody,
+  slotWaiting,
+  slotHandlers,
+  spendConfirmRef,
+  labels,
+  rejectFollowUp,
+  conversationKey,
+  setRejectFollowUp,
+}: {
+  slot?: InterventionData
+  slotBody?: React.ReactNode
+  slotWaiting?: boolean
+  slotHandlers: V4InterventionHandlers
+  spendConfirmRef?: React.Ref<HTMLButtonElement>
+  labels: React.ComponentProps<typeof V4Intervention>['labels']
+  rejectFollowUp: RejectFollowUpState
+  conversationKey?: string
+  setRejectFollowUp: React.Dispatch<React.SetStateAction<RejectFollowUpState>>
+}): JSX.Element | null {
+  const { t } = useTranslation()
+  const { onRejectFollowUp, effectiveSlotHandlers, showRejectFollowUp } = resolveSlotWithRejectFollowUp(
+    slot,
+    slotHandlers,
+    rejectFollowUp,
+    conversationKey,
+    setRejectFollowUp,
+  )
+  if (slot) {
+    return (
+      <div className="shrink-0 px-2.5 pb-2">
+        <V4Intervention data={slot} spendConfirmRef={spendConfirmRef} labels={labels} {...(slotBody ? { body: slotBody } : {})} {...(slotWaiting === undefined ? {} : { waiting: slotWaiting })} {...effectiveSlotHandlers} />
+      </div>
+    )
+  }
+  if (showRejectFollowUp) {
+    return (
+      <div className="shrink-0 px-2.5 pb-2">
+        <V4RejectFollowUp
+          placeholder={t('agentPanelV4.rejectFollowUpPlaceholder')}
+          submitLabel={t('agentPanelV4.askSend')}
+          dismissLabel={t('agentPanelV4.dismissError')}
+          onSubmit={(text) => {
+            setRejectFollowUp(null)
+            onRejectFollowUp?.(text)
+          }}
+          onDismiss={() => setRejectFollowUp(null)}
+        />
+      </div>
+    )
+  }
+  return null
 }
 
 export function V4Queue({

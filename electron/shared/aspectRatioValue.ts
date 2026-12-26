@@ -9,7 +9,7 @@
 
 /**
  * 模型面 / 宿主面上「比例」的**语义键**——不是任何一家供应商的参数名。
- * `draft_shots` 的 `shots[].aspectRatio` 投影成宿主候选里的 `parameters.aspectRatio`，
+ * `add_shots` 的 `aspectRatio` 投影成宿主候选里的 `parameters.aspectRatio`，
  * 宿主在看得见所选模式参数表的那一处把它翻成真实键（`size` / `aspect_ratio` / `ratio` …）。
  * 名字与 `{w}:{h}` 格式照 Vercel AI SDK `generateImage({ aspectRatio })`。
  */

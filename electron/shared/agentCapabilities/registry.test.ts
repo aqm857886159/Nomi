@@ -163,7 +163,7 @@ describe("capability contract registry", () => {
       "get_production_run",
       "start_production_run", "revise_production_artifact", "search_library", "query_library",
       "save_skill", "author_skill", "list_models", "nomi_get_generation_context",
-      "draft_shots", "nomi_resolve_generation_plan", "nomi_request_generation_gate",
+      "add_shots", "nomi_resolve_generation_plan", "nomi_request_generation_gate",
       "check_job", "nomi_operation_read", "nomi_generation_status",
       "start_model_setup", "nomi_open_model_setup",
       "connect_model_provider", "nomi_model_setup",
