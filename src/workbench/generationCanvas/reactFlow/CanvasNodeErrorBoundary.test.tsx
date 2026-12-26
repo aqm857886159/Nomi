@@ -7,6 +7,8 @@ import i18n from '../../../i18n'
 import type { GenerationCanvasEdge, GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { createCanvasKeydownHandler, registerCanvasHistoryShortcut, tabBelongsToCanvas } from '../components/useCanvasShortcuts'
 import { CanvasChromeOcclusionScope, useCanvasChromeOcclusion } from '../components/useCanvasChromeOcclusion'
+import { CanvasMinimap } from '../components/CanvasMinimap'
+import { anyNodeVisibleInViewport } from '../components/useAutoFitOnLoad'
 import { getSelectedBounds } from '../components/generationCanvasGeometry'
 import { projectCollapsedGroups } from '../model/canvasCardStackModel'
 import { resolveGroupFrameRect } from '../model/canvasGroupFrameRect'
@@ -704,6 +706,7 @@ describe('CanvasNodeErrorBoundary (dual-layer single-node isolation)', () => {
     }
     const rawUnknownEdge = { id: 'edge-to-future', source: 'healthy-shot', target: 'future-1', mode: 'reference' }
     const rawCastEdge = { id: 'edge-cast-only', source: 'cast-1', target: 'cast-2', mode: 'reference' }
+    const rawDanglingOtherCategory = { id: 'edge-dangling-other-cat', source: 'missing-for-cast', target: 'cast-1', mode: 'reference' }
     const rawFile = {
       nodes: [
         { id: 'healthy-shot', kind: 'image', title: 'Healthy Shot', categoryId: 'shots', position: { x: 10, y: 20 } },
@@ -712,7 +715,7 @@ describe('CanvasNodeErrorBoundary (dual-layer single-node isolation)', () => {
         rawBadCard,
         rawUnknownCard,
       ],
-      edges: [rawDanglingWithExtra, rawDanglingPlain, rawUnknownEdge, rawCastEdge],
+      edges: [rawDanglingWithExtra, rawDanglingPlain, rawUnknownEdge, rawCastEdge, rawDanglingOtherCategory],
       groups: [],
     }
 
@@ -724,6 +727,7 @@ describe('CanvasNodeErrorBoundary (dual-layer single-node isolation)', () => {
       'edge-dangling-extra',
       'edge-dangling-plain',
       'edge-cast-only',
+      'edge-dangling-other-cat',
     ])
 
     // Move and edit the unrelated healthy card, then serialize via saveCanvas.
@@ -742,7 +746,7 @@ describe('CanvasNodeErrorBoundary (dual-layer single-node isolation)', () => {
     }))
     expect(saved.nodes).toContainEqual(rawBadCard)
     expect(saved.nodes).toContainEqual(rawUnknownCard)
-    expect(saved.edges).toEqual([rawDanglingWithExtra, rawDanglingPlain, rawUnknownEdge, rawCastEdge])
+    expect(saved.edges).toEqual([rawDanglingWithExtra, rawDanglingPlain, rawUnknownEdge, rawCastEdge, rawDanglingOtherCategory])
 
     // Also verify the clean-unread path (only healthy node + plain dangling edge, unread === null).
     const plainDanglingOnly = {
@@ -762,14 +766,19 @@ describe('CanvasNodeErrorBoundary (dual-layer single-node isolation)', () => {
     expect(savedSolo.edges).toEqual([expect.objectContaining({ id: 'edge-dangling-solo', source: 'ghost-x', target: 'solo-shot' })])
 
     // Production RF edge path: selectCategoryFlowEdges hides other-category valid edges without warning,
-    // while routing dangling edges to the single adapter projection so the deduplicated warning fires.
+    // while routing ALL dangling edges (even when the surviving endpoint is in another category) to the
+    // single adapter projection so the deduplicated warning fires.
     useGenerationCanvasStore.getState().restoreSnapshot(rawFile as never, 'proj-preserve-rf')
     const liveState = useGenerationCanvasStore.getState()
     const shotsNodes = liveState.nodes.filter((n) => (n.categoryId || 'shots') === 'shots')
     const allNodeIds = new Set(liveState.nodes.map((n) => n.id))
     const visibleNodeIds = new Set(shotsNodes.map((n) => n.id))
     const categoryEdges = selectCategoryFlowEdges(liveState.edges, allNodeIds, visibleNodeIds)
-    expect(categoryEdges.map((e) => e.id)).toEqual(['edge-dangling-extra', 'edge-dangling-plain'])
+    expect(categoryEdges.map((e) => e.id)).toEqual([
+      'edge-dangling-extra',
+      'edge-dangling-plain',
+      'edge-dangling-other-cat',
+    ])
 
     const collapsed = projectCollapsedGroups(shotsNodes, categoryEdges, [])
     const projected = projectGenerationFlowEdges(null, {
@@ -791,11 +800,94 @@ describe('CanvasNodeErrorBoundary (dual-layer single-node isolation)', () => {
       { edgeId: 'edge-dangling-plain', sourceId: 'ghost-a', targetId: 'ghost-b' },
       undefined,
     )
+    expect(logRendererWarnMock).toHaveBeenCalledWith(
+      'canvas-edge-dangling-skipped',
+      { edgeId: 'edge-dangling-other-cat', sourceId: 'missing-for-cast', targetId: 'cast-1' },
+      undefined,
+    )
     expect(logRendererWarnMock).not.toHaveBeenCalledWith(
       'canvas-edge-dangling-skipped',
       expect.objectContaining({ edgeId: 'edge-cast-only' }),
       undefined,
     )
+  })
+
+  it('survives corrupt null position, throwing coordinate getter, and throwing coverNode.size across collapsed groups, minimap, and auto-fit', () => {
+    const nullPosNode = {
+      ...makeNode('corrupt-null-pos', 0),
+      position: null,
+    } as unknown as GenerationCanvasNode
+
+    const throwingPosNode = makeNode('corrupt-throw-pos', 120)
+    Object.defineProperty(throwingPosNode, 'position', {
+      enumerable: true,
+      get() {
+        throw new Error('corrupt position getter')
+      },
+    })
+
+    const throwingCoverSizeNode = makeNode('corrupt-cover-size', 240, {
+      result: { id: 'res-cover', type: 'image', url: 'nomi-local://asset/cover.png', createdAt: 1 },
+    })
+    Object.defineProperty(throwingCoverSizeNode, 'size', {
+      enumerable: true,
+      get() {
+        throw new Error('corrupt cover size getter')
+      },
+    })
+
+    const healthyNodes = [
+      makeNode('minimap-ok-1', 400),
+      makeNode('minimap-ok-2', 760),
+      makeNode('minimap-ok-3', 1120),
+    ]
+    const allSix = [nullPosNode, throwingPosNode, throwingCoverSizeNode, ...healthyNodes]
+
+    // 1. projectCollapsedGroups survives null position, throwing position getter, and throwing coverNode.size.
+    const collapsed = projectCollapsedGroups(allSix, [], [{
+      id: 'g-corrupt',
+      name: 'Collapsed Corrupt',
+      categoryId: 'shots',
+      nodeIds: ['corrupt-null-pos', 'corrupt-throw-pos', 'corrupt-cover-size'],
+      collapsed: true,
+      createdAt: 1,
+      updatedAt: 1,
+    }])
+    expect(collapsed.cards).toHaveLength(1)
+    expect(Number.isFinite(collapsed.cards[0].position.x)).toBe(true)
+    expect(Number.isFinite(collapsed.cards[0].position.y)).toBe(true)
+    const projectedCover = collapsed.edgeNodeById.get('corrupt-cover-size')
+    expect(projectedCover).toBeDefined()
+    expect(Number.isFinite(projectedCover!.position.x)).toBe(true)
+    expect(Number.isFinite(projectedCover!.position.y)).toBe(true)
+    expect(Number.isFinite(projectedCover!.size?.width ?? NaN)).toBe(true)
+    expect(Number.isFinite(projectedCover!.size?.height ?? NaN)).toBe(true)
+
+    // 2. CanvasMinimap renders 6 nodes including corrupt position/size with zero throws and zero NaN styles.
+    const minimapHost = mount(
+      <CanvasMinimap
+        nodes={allSix}
+        selectedIds={new Set(['corrupt-null-pos'])}
+        zoom={1}
+        offset={{ x: 0, y: 0 }}
+        stageSize={{ width: 1200, height: 800 }}
+        onJumpToCanvasPoint={() => {}}
+      />,
+    )
+    const minimap = minimapHost.querySelector('.generation-canvas-v2__minimap')
+    expect(minimap).not.toBeNull()
+    const dots = [...minimap!.querySelectorAll<HTMLElement>('.absolute')]
+    expect(dots.length).toBeGreaterThanOrEqual(6)
+    for (const dot of dots) {
+      expect(dot.style.left).not.toContain('NaN')
+      expect(dot.style.top).not.toContain('NaN')
+      expect(dot.style.width).not.toContain('NaN')
+      expect(dot.style.height).not.toContain('NaN')
+    }
+
+    // 3. anyNodeVisibleInViewport (useAutoFitOnLoad) survives corrupt position/size without throwing or NaN.
+    expect(anyNodeVisibleInViewport([nullPosNode, throwingPosNode, throwingCoverSizeNode], 1, { x: 0, y: 0 }, 1200, 800)).toBe(true)
+    expect(anyNodeVisibleInViewport([nullPosNode, throwingPosNode, throwingCoverSizeNode], 1, { x: -5000, y: -5000 }, 1200, 800)).toBe(false)
   })
 
   it('deduplicates 201 repeating dangling edges across renders without spamming and evicts LRU entries one-by-one', () => {

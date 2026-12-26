@@ -1,4 +1,5 @@
 import type { GenerationCanvasEdge, GenerationCanvasNode, NodeGroup } from './generationCanvasTypes'
+import { resolveNodeVisualSize, safeNodePosition } from '../nodes/nodeSizing'
 
 export type CollapsedGroupCardProjection = {
   groupId: string
@@ -34,9 +35,59 @@ export function getCardStackRearLayerCount(entryCount: number): 0 | 1 | 2 {
 function coverNodeForGroup(members: readonly GenerationCanvasNode[]): GenerationCanvasNode | undefined {
   for (let index = members.length - 1; index >= 0; index -= 1) {
     const node = members[index]
-    if (node?.result?.type === 'image' || node?.result?.type === 'video') return node
+    try {
+      if (node?.result?.type === 'image' || node?.result?.type === 'video') return node
+    } catch {
+      // Corrupt node result getter must not crash collapsed-group projection.
+    }
   }
   return members.at(-1)
+}
+
+function safeCoverNodeSize(coverNode: GenerationCanvasNode | undefined): { width: number; height: number } | undefined {
+  if (!coverNode) return undefined
+  try {
+    const raw = coverNode.size
+    if (!raw) return undefined
+    if (
+      typeof raw.width === 'number' && Number.isFinite(raw.width) && raw.width > 0 &&
+      typeof raw.height === 'number' && Number.isFinite(raw.height) && raw.height > 0
+    ) {
+      return { width: raw.width, height: raw.height }
+    }
+    return resolveNodeVisualSize(coverNode)
+  } catch {
+    return resolveNodeVisualSize(coverNode)
+  }
+}
+
+function projectCollapsedMemberNode(
+  member: GenerationCanvasNode,
+  position: { x: number; y: number },
+  coverSize: { width: number; height: number } | undefined,
+): GenerationCanvasNode {
+  try {
+    return {
+      ...member,
+      position,
+      ...(coverSize ? { size: { ...coverSize } } : {}),
+    }
+  } catch {
+    let title = member.id
+    try {
+      if (typeof member.title === 'string') title = member.title
+    } catch {
+      // Ignore corrupt title getter strictly in-memory.
+    }
+    return {
+      id: member.id,
+      kind: member.kind,
+      title,
+      ...(member.categoryId ? { categoryId: member.categoryId } : {}),
+      position,
+      size: coverSize ? { ...coverSize } : resolveNodeVisualSize(member),
+    }
+  }
 }
 
 export function projectCollapsedGroups(
@@ -67,11 +118,13 @@ export function projectCollapsedGroups(
       return node && (node.categoryId || 'shots') === group.categoryId ? [node] : []
     })
     if (members.length === 0) continue
+    const memberPositions = members.map((node) => safeNodePosition(node))
     const position = {
-      x: Math.min(...members.map((node) => node.position.x)),
-      y: Math.min(...members.map((node) => node.position.y)),
+      x: Math.min(...memberPositions.map((pos) => pos.x)),
+      y: Math.min(...memberPositions.map((pos) => pos.y)),
     }
     const coverNode = coverNodeForGroup(members)
+    const coverSize = safeCoverNodeSize(coverNode)
     cards.push({
       groupId: group.id,
       name: group.name,
@@ -91,11 +144,7 @@ export function projectCollapsedGroups(
     })
     for (const member of members) {
       groupByMemberId.set(member.id, group.id)
-      projectedNodeById.set(member.id, {
-        ...member,
-        position,
-        ...(coverNode?.size ? { size: { ...coverNode.size } } : {}),
-      })
+      projectedNodeById.set(member.id, projectCollapsedMemberNode(member, position, coverSize))
     }
   }
 

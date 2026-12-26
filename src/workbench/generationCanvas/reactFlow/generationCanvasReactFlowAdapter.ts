@@ -82,10 +82,10 @@ export function selectCategoryFlowEdges(
   allNodeIds: ReadonlySet<string>,
   visibleNodeIds: ReadonlySet<string>,
 ): GenerationCanvasEdge[] {
-  return allEdges.filter((edge) =>
-    (!allNodeIds.has(edge.source) || visibleNodeIds.has(edge.source)) &&
-    (!allNodeIds.has(edge.target) || visibleNodeIds.has(edge.target)),
-  )
+  return allEdges.filter((edge) => {
+    const dangling = !allNodeIds.has(edge.source) || !allNodeIds.has(edge.target)
+    return dangling || (visibleNodeIds.has(edge.source) && visibleNodeIds.has(edge.target))
+  })
 }
 
 function safeNodeId(node: GenerationCanvasNode): string {
