@@ -54,6 +54,7 @@ export function normalizeSummary(input: unknown): WorkbenchProjectSummary | null
           thumbnailUrls: raw.thumbnailUrls.filter((u): u is string => typeof u === 'string'),
         }
       : {}),
+    ...(raw.autoName === true ? { autoName: true } : {}),
     ...(typeof raw.seedKey === 'string' && raw.seedKey.trim() ? { seedKey: raw.seedKey.trim() } : {}),
     ...(raw.source === 'native' || raw.source === 'folder' ? { source: raw.source } : {}),
     ...(typeof raw.rootPath === 'string' && raw.rootPath.trim()

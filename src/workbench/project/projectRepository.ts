@@ -11,11 +11,11 @@ import {
 import { assertWorkbenchProjectMediaUrlsPersistable } from './projectMediaMigration'
 import { getDesktopBridge } from '../../desktop/bridge'
 import { buildTemplateCategories, getProjectTemplate } from '../library/projectTemplates'
+import { availableProjectName, projectNameAfterSave } from '../../../electron/shared/projectNaming'
 import { createDefaultWorkbenchDocument } from '../workbenchTypes'
 import { createEmptyStoryboardPlan } from '../generationCanvas/agent/storyboardPlan'
 import { DEFAULT_TIMELINE_PROFILE } from '../timeline/timelineMath'
 import {
-  PROJECT_BACKUP_INDEX_PREFIX,
   PROJECT_BACKUP_PREFIX,
   PROJECT_INDEX_KEY,
   PROJECT_RECORD_PREFIX,
@@ -77,13 +77,7 @@ export function formatDefaultProjectName(existing: readonly WorkbenchProjectSumm
     minute: '2-digit',
   })
   const base = i18n.t('runtime.project.untitledWithTime', { time })
-  const taken = new Set(existing.map((summary) => summary.name))
-  if (!taken.has(base)) return base
-  for (let ordinal = 2; ordinal <= taken.size + 2; ordinal += 1) {
-    const candidate = i18n.t('runtime.project.untitledWithTimeOrdinal', { time, ordinal })
-    if (!taken.has(candidate)) return candidate
-  }
-  return base
+  return availableProjectName(base, existing.map(item => item.name), ordinal => i18n.t('runtime.project.untitledWithTimeOrdinal', { time, ordinal }))
 }
 
 function readIndex(): WorkbenchProjectSummary[] {
@@ -161,10 +155,14 @@ export function createLocalProject(
   const template = getProjectTemplate(templateId || null)
   // 草稿态：用户手动「新建空白」（无 seedKey 播种、无 rootPath 外部绑定）。列表照常返回它；零编辑空壳的整理并进「离开只写欠着的」那条线（2026-10-22）。
   // example（seedKey）/打开文件夹（rootPath）不打标记，永不被回收。
+  const desktop = getDesktopBridge()
+  const explicitName = typeof name === 'string' ? name.trim() : ''
   const isDraft = !options.seedKey?.trim() && !options.rootPath?.trim()
+  const projects = desktop ? [] : readMergedProjectSummaries()
   const summary: WorkbenchProjectSummary = {
     id: createProjectId(),
-    name: typeof name === 'string' && name.trim() ? name.trim() : formatDefaultProjectName(readIndex()),
+    name: explicitName || formatDefaultProjectName(projects),
+    ...(isDraft && !explicitName ? { autoName: true } : {}),
     createdAt: now,
     updatedAt: now,
     revision: 0,
@@ -208,12 +206,11 @@ export function createLocalProject(
       : {}),
     categories: buildTemplateCategories(template),
   })
-  const desktop = getDesktopBridge()
   if (desktop) {
     return desktop.projects.create(record) as WorkbenchProjectRecordV1
   }
   writeJson(projectRecordKey(summary.id), record)
-  writeIndex([summary, ...readMergedProjectSummaries().filter((item) => item.id !== summary.id)])
+  writeIndex([summary, ...projects.filter((item) => item.id !== summary.id)])
   return record
 }
 
@@ -324,7 +321,7 @@ async function receiveProjectRecord(id: string, read: Readonly<{ record: unknown
 /**
  * 保存项目「内容」（画布 / 时间轴 / 文档等渲染层拥有的字段）。刻意没有 name 参数：项目名只有改名那一个主人
  * （renameLocalProject），自动保存等内容写口拿「打开那一刻的旧名」写回去会把别的路径改的名字盖掉。
- * 名字沿用盘上现有的；桌面端连 name 字段都不发，让主进程在清单锁内取盘上现值。
+ * 桌面端不发 name。只有创建时生成的默认名可由剧本命名一次，桌面端在清单锁内判断。
  */
 export type SaveProjectRecordOptions = {
   /** Pre-known previous record (e.g. unload flush): skips async pre-read so IPC save dispatches synchronously. */
@@ -367,10 +364,9 @@ export async function saveProjectRecord(
   // 原来同步 IPC 读回整份项目、再用完整 schema 校验一遍只为取 revision，每次在界面线程上卡 41–154ms。
   // 改为异步读（界面不等主进程读盘），版本号由 normalizeSummary 直接取。
   const hasPreviousHint = options?.previousRecord !== undefined
-  const existingRecord = hasPreviousHint ? options.previousRecord : (desktop ? null : readJson(projectRecordKey(id)))
   const existingRaw = hasPreviousHint
     ? options.previousRecord
-    : (desktop ? await (desktop.projects.readAsync ? desktop.projects.readAsync(id) : desktop.projects.read(id)) : existingRecord)
+    : (desktop ? await (desktop.projects.readAsync ? desktop.projects.readAsync(id) : desktop.projects.read(id)) : readJson(projectRecordKey(id)))
   const existing = desktop
     ? normalizeSummary(existingRaw)
     : readMergedProjectSummaries().find((item) => item.id === id)
@@ -409,20 +405,49 @@ export async function saveProjectRecord(
     rememberQuarantine(saved, normalized.quarantined)
     return saved
   }
-  if (expectedBinding) {
-    const current = workbenchProjectRecordSchema.safeParse(existingRecord)
-    if (!current.success || !sameProjectAgentBinding(expectedBinding, { projectId: current.data.id,
-      immutableProjectUuid: current.data.immutableProjectUuid ?? '', projectGeneration: current.data.projectGeneration ?? 0 })) throw new Error('project_binding_stale')
-    record.immutableProjectUuid = expectedBinding.immutableProjectUuid
-    record.projectGeneration = expectedBinding.projectGeneration
-  }
   await stashQuarantineBeforeWrite(id, normalized.quarantined)
-  if (existingRecord) rememberProjectBackup(id, existingRecord)
-  const nextIndex = [summary, ...readMergedProjectSummaries().filter((item) => item.id !== id)]
-  writeJson(projectRecordKey(id), record)
+  // 另存隔离项期间可能已改名、并发保存或删除；只对仍存在的记录基于最新已提交版本原子落盘。
+  const latest = readJson(projectRecordKey(id))
+  const current = normalizeSummary(latest)
+  if (!latest || typeof latest !== 'object' || !current || current.id !== id) throw new Error('Missing project')
+  const parsedLatest = workbenchProjectRecordSchema.safeParse(latest)
+  if (expectedBinding) {
+    if (!parsedLatest.success || !sameProjectAgentBinding(expectedBinding, {
+      projectId: parsedLatest.data.id,
+      immutableProjectUuid: parsedLatest.data.immutableProjectUuid ?? '',
+      projectGeneration: parsedLatest.data.projectGeneration ?? 0,
+    })) throw new Error('project_binding_stale')
+  }
+  const commitNow = Date.now()
+  const naming = projectNameAfterSave({ ...current, payload: (latest as { payload?: unknown }).payload }, payload)
+  const nextRevision = (current.revision ?? 0) + 1
+  const committedSummary: WorkbenchProjectSummary = {
+    id,
+    name: naming.name,
+    ...(naming.autoName ? { autoName: true } : {}),
+    createdAt: current.createdAt,
+    updatedAt: commitNow,
+    revision: nextRevision,
+    savedAt: commitNow,
+    ...(current.thumbStyle ? { thumbStyle: current.thumbStyle } : {}),
+    ...(current.seedKey ? { seedKey: current.seedKey } : {}),
+    ...(cover.imageUrls.length ? { thumbnail: cover.imageUrls[0], thumbnailUrls: cover.imageUrls } : {}),
+  }
+  const identity = expectedBinding
+    ? { immutableProjectUuid: expectedBinding.immutableProjectUuid, projectGeneration: expectedBinding.projectGeneration }
+    : parsedLatest.success
+      ? {
+          ...(parsedLatest.data.immutableProjectUuid ? { immutableProjectUuid: parsedLatest.data.immutableProjectUuid } : {}),
+          ...(parsedLatest.data.projectGeneration ? { projectGeneration: parsedLatest.data.projectGeneration } : {}),
+        }
+      : {}
+  const committedRecord: WorkbenchProjectRecordV1 = { ...committedSummary, ...identity, version: 1, payload }
+  rememberProjectBackup(id, latest)
+  const nextIndex = [committedSummary, ...readMergedProjectSummaries().filter((item) => item.id !== id)]
+  writeJson(projectRecordKey(id), committedRecord)
   writeIndex(nextIndex)
-  rememberQuarantine(record, normalized.quarantined)
-  return record
+  rememberQuarantine(committedRecord, normalized.quarantined)
+  return committedRecord
 }
 
 /**
@@ -444,11 +469,11 @@ export async function renameLocalProject(projectId: string, name: string): Promi
   if (!nextName || nextName === current.name) return raw as WorkbenchProjectRecordV1
   const now = Date.now()
   // 原样展开：payload 及所有未知字段照搬，只换名字与时间戳。
-  const next = { ...(raw as Record<string, unknown>), name: nextName, updatedAt: now, savedAt: now, revision: (current.revision ?? 0) + 1 }
+  const next = { ...(raw as Record<string, unknown>), name: nextName, autoName: undefined, updatedAt: now, savedAt: now, revision: (current.revision ?? 0) + 1 }
   if (desktop) return unwrapIpcResult(await desktop.projects.save(id, next), 'nomi:projects:save-async') as WorkbenchProjectRecordV1
   rememberProjectBackup(id, raw)
   writeJson(projectRecordKey(id), next)
-  writeIndex([{ ...current, name: nextName, updatedAt: now, savedAt: now, revision: next.revision }, ...readMergedProjectSummaries().filter((item) => item.id !== id)])
+  writeIndex([{ ...current, name: nextName, autoName: undefined, updatedAt: now, savedAt: now, revision: next.revision }, ...readMergedProjectSummaries().filter((item) => item.id !== id)])
   return next as unknown as WorkbenchProjectRecordV1
 }
 
@@ -475,7 +500,7 @@ export async function deleteLocalProject(projectId: string, intent: ProjectDelet
   }
   removeStorageKey(projectBackupIndexKey(id))
   for (const key of readStorageKeys()) {
-    if (key.startsWith(`${PROJECT_BACKUP_PREFIX}${id}:`) || key.startsWith(`${PROJECT_BACKUP_INDEX_PREFIX}${id}`)) {
+    if (key.startsWith(`${PROJECT_BACKUP_PREFIX}${id}:`)) {
       removeStorageKey(key)
     }
   }
