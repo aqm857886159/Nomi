@@ -2,12 +2,16 @@
 //
 // 只从对话投影现算：工具参数是一段段流出来的，写到哪算到哪。这里的镜头和参考卡**还不是方案**——不进 store、
 // 不存盘、不能改也不能生成；落地那一刻正本里有了，这里的就不再画（`stillBeingWritten`）。
+import React from 'react'
 import type { LanePart, LaneProjection } from '../../../../electron/shared/agentLane/laneContracts'
 import { laneToolMetaOf } from '../../../../electron/shared/agentLane/laneContracts'
 import { isCurrentShotWrite } from '../../../../electron/shared/agentCapabilities/isShotWrite'
 import { MalformedJsonArgumentError, modelArgumentTolerance } from '../../../../electron/shared/agentCapabilities/modelArgumentTolerance'
 import { isUntouchedStarterPlan, type PlanAnchor, type PlanShot, type StoryboardPlan } from '../../generationCanvas/agent/storyboardPlan'
 import { ANCHOR_KINDS, defaultCarrierForKind } from '../../generationCanvas/agent/storyboardPlanEdits'
+import { laneClient } from '../../ai/lane/laneClient'
+import type { StoryboardDesign } from '../../workbenchTypes'
+import { deriveAnchorCardRuntimes, type AnchorCardRuntime } from './exec/storyboardRowStatus'
 
 export type StoryboardWriting = Readonly<{
   /** 他那句话。左边跟不跟，一句话只判一次。 */
@@ -114,4 +118,47 @@ export function stillBeingWritten(writing: StoryboardWriting, plan: StoryboardPl
     anchors: writing.anchors.filter((anchor) => !names.has(anchor.name)),
     shots: writing.shots.filter((shot) => !prompts.has(shot.prompt)).map((shot, at) => ({ ...shot, index: landed + at + 1 })),
   }
+}
+
+let read: LaneProjection | undefined
+let writing: StoryboardWriting | null = null
+
+/** 助手此刻在写的那一份。同一份对话投影只拆一次；没在写时一直是同一个 null，不惊动读它的人。 */
+export function storyboardWritingNow(): StoryboardWriting | null {
+  const lane = laneClient.projection()
+  if (lane !== read) {
+    read = lane
+    writing = storyboardWritingOf(lane)
+  }
+  return writing
+}
+
+export type StoryboardBeingWritten = Readonly<{
+  /** 这份还是那份没人动过的起手式：两行空镜让位给正在写的这几行。 */
+  starting: boolean
+  shots: readonly PlanShot[]
+  aspectRatio?: string
+  cards: readonly AnchorCardRuntime[]
+}>
+
+/** 助手此刻往**这一份**里写的东西；写的不是它、或还不知道是哪份 → null。 */
+export function useStoryboardBeingWritten(design: StoryboardDesign | null): StoryboardBeingWritten | null {
+  const into = (): StoryboardWriting | null => {
+    const now = storyboardWritingNow()
+    if (!design || now?.documentId !== design.documentId) return null
+    return (now.designId ? now.designId === design.id : isUntouchedStarterPlan(design.plan)) ? now : null
+  }
+  const now = React.useSyncExternalStore(laneClient.subscribe, into, into)
+  return React.useMemo(() => {
+    if (!design || !now) return null
+    const { shots, anchors } = stillBeingWritten(now, design.plan)
+    // 有镜头了、这一刻又没有新的在写：回到平常的样子，助手还在说话不算在写。
+    if (!shots.length && !anchors.length && design.plan.shots.length && !isUntouchedStarterPlan(design.plan)) return null
+    return {
+      starting: isUntouchedStarterPlan(design.plan),
+      shots,
+      ...(now.aspectRatio ? { aspectRatio: now.aspectRatio } : {}),
+      cards: deriveAnchorCardRuntimes({ plan: { ...design.plan, anchors: [...anchors], shots: [] }, designId: design.id, nodes: [] }),
+    }
+  }, [design, now])
 }

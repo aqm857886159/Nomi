@@ -1,5 +1,5 @@
 import React from 'react'
-import { storyboardWritingNow } from '../creation/storyboard/useStoryboardBeingWritten'
+import { storyboardWritingNow } from '../creation/storyboard/storyboardWriting'
 import { useWorkbenchStore } from '../workbenchStore'
 import { laneClient } from './lane/laneClient'
 import { carryChatToStoryboard } from './pointer/revealStoryboardFromChat'

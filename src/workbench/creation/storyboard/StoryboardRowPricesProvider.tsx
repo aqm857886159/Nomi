@@ -30,37 +30,45 @@ export function StoryboardRowPricesProvider({ documentId, designId, plan, rows, 
   cards: readonly AnchorCardRuntime[]
   children: React.ReactNode
 }): JSX.Element {
-  const edges = useGenerationCanvasStore((state) => state.edges)
   const vendorOrder = useVendorPreferenceOrder()
   const [shown, setShown] = React.useState({ designId, prices: NO_PRICES })
   const asked = React.useRef<Asked>({ keys: new Map(), read: new Map() })
   React.useEffect(() => {
-    let active = true
-    let hold: ReturnType<typeof setTimeout> | undefined
-    const ask = async (): Promise<void> => {
-      const requests = await storyboardRowRequests({ documentId, designId, plan }, rowsToPrice(rows, cards))
-      if (!active) return
-      const keys = new Map([...requests].map(([row, list]) => [row, JSON.stringify(list)]))
-      const before = asked.current
-      hold = setTimeout(() => setShown((last) => (
-        { ...last, prices: new Map([...last.prices].filter(([row]) => before.keys.get(row) === keys.get(row))) }
-      )), PRICE_HOLD_MS)
-      const { prices, read } = await readStoryboardRowPrices(requests, before.read)
-      clearTimeout(hold)
-      if (!active) return
-      asked.current = { keys, read }
-      setShown((last) => {
-        const held = last.designId === designId ? last.prices : NO_PRICES
-        // 数没变的行沿用原来那份，那一行的钮不重画。
-        const next = new Map([...prices].map(([row, items]) => {
-          const prior = held.get(row)
-          return [row, prior && JSON.stringify(prior) === JSON.stringify(items) ? prior : items]
-        }))
-        return next.size === held.size && [...next].every(([row, items]) => held.get(row) === items) ? last : { designId, prices: next }
-      })
+    const askOnce = (): (() => void) => {
+      let active = true
+      let hold: ReturnType<typeof setTimeout> | undefined
+      const timer = setTimeout(async () => {
+        const requests = await storyboardRowRequests({ documentId, designId, plan }, rowsToPrice(rows, cards))
+        if (!active) return
+        const keys = new Map([...requests].map(([row, list]) => [row, JSON.stringify(list)]))
+        const before = asked.current
+        hold = setTimeout(() => setShown((last) => (
+          { ...last, prices: new Map([...last.prices].filter(([row]) => before.keys.get(row) === keys.get(row))) }
+        )), PRICE_HOLD_MS)
+        const { prices, read } = await readStoryboardRowPrices(requests, before.read)
+        clearTimeout(hold)
+        if (!active) return
+        asked.current = { keys, read }
+        setShown((last) => {
+          const held = last.designId === designId ? last.prices : NO_PRICES
+          // 数没变的行沿用原来那份，那一行的钮不重画。
+          const next = new Map([...prices].map(([row, items]) => {
+            const prior = held.get(row)
+            return [row, prior && JSON.stringify(prior) === JSON.stringify(items) ? prior : items]
+          }))
+          return next.size === held.size && [...next].every(([row, items]) => held.get(row) === items) ? last : { designId, prices: next }
+        })
+      }, PRICE_DEBOUNCE_MS)
+      return () => { active = false; clearTimeout(timer); clearTimeout(hold) }
     }
-    const timer = setTimeout(() => { void ask() }, PRICE_DEBOUNCE_MS)
-    return () => { active = false; clearTimeout(timer); clearTimeout(hold) }
-  }, [documentId, designId, plan, rows, cards, edges, vendorOrder])
+    let stop = askOnce()
+    // 画布上连着哪几张参考也算进请求：连线变了重问一轮。
+    const stopWatchingEdges = useGenerationCanvasStore.subscribe((state, before) => {
+      if (state.edges === before.edges) return
+      stop()
+      stop = askOnce()
+    })
+    return () => { stopWatchingEdges(); stop() }
+  }, [documentId, designId, plan, rows, cards, vendorOrder])
   return <StoryboardRowPricesContext.Provider value={shown.designId === designId ? shown.prices : NO_PRICES}>{children}</StoryboardRowPricesContext.Provider>
 }

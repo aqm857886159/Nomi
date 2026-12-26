@@ -6,7 +6,7 @@ import { planDefaultAspect } from '../../generationCanvas/agent/storyboardShotSc
 import { frameMediaBox } from './shotRow/shotFrameGeometry'
 import StoryboardShotRowPlaceholder from './shotRow/StoryboardShotRowPlaceholder'
 import { StoryboardRowsBox } from './shotRow/storyboardRowDensity'
-import type { StoryboardBeingWritten } from './useStoryboardBeingWritten'
+import type { StoryboardBeingWritten } from './storyboardWriting'
 
 /** 写到哪了：「正在写第 2 镜」。分镜表的标题旁和聊天里那条指向说的是同一句。 */
 export function StoryboardWritingProgress({ writing, className }: { writing: StoryboardBeingWritten; className?: string }): JSX.Element {

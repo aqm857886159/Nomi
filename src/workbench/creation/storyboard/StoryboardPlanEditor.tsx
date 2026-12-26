@@ -31,7 +31,7 @@ import { NodePointerReturnDock } from '../../ai/pointer/NodePointerReturnDock'
 import { requestResidentComposerFocus } from '../../ai/residentComposerFocus'
 import StoryboardShotTable from './StoryboardShotTable'
 import { StoryboardWritingProgress, StoryboardWritingRows } from './StoryboardWritingPreview'
-import { useStoryboardBeingWritten } from './useStoryboardBeingWritten'
+import { useStoryboardBeingWritten } from './storyboardWriting'
 import { ACTIVE_PLAN_SOURCE, selectActiveStoryboardDesign } from './activeStoryboardDesign'
 import {
   deriveAnchorCardRuntimes,

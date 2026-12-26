@@ -2355,11 +2355,7 @@
       "reason": "助手写分镜时左边跟着长、对话里指着那一份：分镜方案、谁正在用左边、对话怎么跟着过去，Nomi 独有"
     },
     {
-      "path": "src/workbench/ai/useFollowStoryboardWriting.ts",
-      "reason": "助手写分镜时左边跟着长、对话里指着那一份：分镜方案、谁正在用左边、对话怎么跟着过去，Nomi 独有"
-    },
-    {
-      "path": "src/workbench/creation/storyboard/useStoryboardBeingWritten.ts",
+      "path": "src/workbench/ai/followStoryboardWriting.ts",
       "reason": "助手写分镜时左边跟着长、对话里指着那一份：分镜方案、谁正在用左边、对话怎么跟着过去，Nomi 独有"
     },
     {
