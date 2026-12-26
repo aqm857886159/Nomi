@@ -66,7 +66,7 @@ export default function AssetInlineReference({ url, index: suppliedIndex, kind: 
       onDoubleClick={() => window.dispatchEvent(new CustomEvent('nomi:asset-mention-preview', { detail: { url, kind, label } }))}
     >
       <span className={cn('relative w-4 h-4 overflow-hidden rounded-nomi-sm bg-nomi-ink-05 shrink-0 flex items-center justify-center [[data-called]_&]:size-[18px]')} aria-hidden>
-        <AssetThumb asset={asset} playSize={8} />
+        <AssetThumb asset={asset} playSize={8} face />
       </span>
       <span className={cn('text-caption font-medium leading-none text-nomi-ink whitespace-nowrap [[data-called]_&]:hidden')}>{label}</span>
       {children}

@@ -331,7 +331,7 @@ it('ranks mentioned > anchor > nearest left before the menu limit, with no dupli
   const items = buildMentionCandidates({ target: shot, nodes, edges: [], libraryAssets: [], currentLabel: String, query: '', limit: Infinity })
   const { options } = canvasMentionOptions(shot, nodes, [], items)
   expect(options.slice(0, 3).map(item => item.sourceNodeId)).toEqual(['src', 'hero', 'near'])
-  expect(options.filter(item => 'reason' in item).map(item => item.reason)).toEqual(['mentionInPrompt', 'mentionAnchor', 'mentionNearby'])
+  expect(options.map(item => item.role).filter(Boolean)).toEqual(['character'])
   expect(new Set(options.map(item => item.key)).size).toBe(items.length)
 })
 

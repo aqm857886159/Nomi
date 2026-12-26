@@ -139,7 +139,7 @@
     },
     {
       "id": "tab.face",
-      "label": "字里的小头像：前面的字就是这个名字时只留头像，否则照旧带名字；定妆图从上边裁，看得到脸",
+      "label": "小方格里认得出人：有脸就只取脸（系统自带的找脸，本机算），没有脸取图的上部；字里前面的字就是这个名字时只留头像，否则照旧带名字",
       "anchor": "[data-board=\"tab.face\"]",
       "status": "in-progress",
       "owner": "feat/tab-connects-reference",
@@ -181,6 +181,23 @@
         "empty",
         "hover",
         "disabled"
+      ]
+    },
+    {
+      "id": "tab.role",
+      "label": "@ 清单里名字后面写它是角色、场景还是道具；普通图片和素材库的不写",
+      "anchor": "[data-board=\"tab.role\"]",
+      "status": "in-progress",
+      "owner": "feat/tab-connects-reference",
+      "component": {
+        "file": "src/workbench/assets/AssetMentionSuggestionList.tsx",
+        "action": "modify"
+      },
+      "states": [
+        "selected",
+        "long-text",
+        "dark",
+        "zh-en"
       ]
     },
     {
@@ -236,6 +253,13 @@
       "after": "tab.plus",
       "placement": "direct",
       "ifRemoved": "这几种卡放不进参考；+ 照旧打开挑图窗"
+    },
+    {
+      "function": "@ 清单里说明为什么推荐这张（正文提到 / 角色锚 / 左侧相邻）",
+      "before": "PromptAutoReference/mention.reason",
+      "after": "tab.role",
+      "placement": "direct",
+      "ifRemoved": "同名或名字看不懂时分不清是人还是地方"
     }
   ],
   "components": [

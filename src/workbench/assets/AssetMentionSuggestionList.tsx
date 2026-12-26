@@ -5,6 +5,7 @@ import { WorkbenchButton, ICON_TIERS } from '../../design'
 import { cn } from '../../utils/cn'
 import { AssetThumb } from './AssetTile'
 import type { AssetKind, AssetRef } from './assetTypes'
+import type { VisualAnchorKind } from '../../../electron/shared/visualAnchorKind'
 
 // @ suggestion 下拉：列出可引用的媒体，按来源分组，打字即过滤。
 // 键盘：↑↓ 移动、Enter 选、Esc 关（Esc 在扩展层处理）。
@@ -17,7 +18,8 @@ export type MentionSuggestionItem = {
   thumbnailUrl?: string
   group: 'current' | 'canvas' | 'library' | 'upload'
   sourceNodeId?: string
-  reason?: 'mentionInPrompt' | 'mentionAnchor' | 'mentionNearby'
+  /** 角色 / 场景 / 道具卡：名字后面写一句它是什么。 */
+  role?: VisualAnchorKind
   index?: number
   /** 分镜候选可把 canvas owner 的结果单独标成「某镜结果」，不复制 group 语义。 */
   groupLabelKey?: string
@@ -37,31 +39,25 @@ function displayAsset(url: string, kind: AssetKind, name: string, thumbnailUrl?:
   }
 }
 
-const MENTION_REASON_KEYS = {
-  mentionInPrompt: 'assetLibrary.mentionInPrompt',
-  mentionAnchor: 'assetLibrary.mentionAnchor',
-  mentionNearby: 'assetLibrary.mentionNearby',
-} as const satisfies Record<NonNullable<MentionSuggestionItem['reason']>, string>
-
 export function MentionContent({ item }: { item: MentionSuggestionItem }) {
   const { t } = useTranslation()
   return (
     <>
       <span className={cn('relative size-7 shrink-0 select-none overflow-hidden rounded-nomi-sm bg-nomi-ink-05 flex items-center justify-center')} aria-hidden>
-        <AssetThumb asset={displayAsset(item.url, item.kind ?? 'image', item.label, item.thumbnailUrl)} playSize={12} />
+        <AssetThumb asset={displayAsset(item.url, item.kind ?? 'image', item.label, item.thumbnailUrl)} playSize={12} face />
       </span>
-      <span className={cn('min-w-0 flex-1 truncate text-micro leading-none text-nomi-ink-80')}>{item.label}</span>
+      <span className={cn('min-w-0 truncate text-micro leading-none text-nomi-ink-80')}>{item.label}</span>
       {item.group === 'current' ? (
-        <span className={cn('shrink-0 rounded-nomi-sm bg-nomi-accent-soft px-[5px] py-[2px] text-micro text-nomi-accent')}>
+        <span className={cn('ml-auto shrink-0 rounded-nomi-sm bg-nomi-accent-soft px-[5px] py-[2px] text-micro text-nomi-accent')}>
           {(item.kind ?? 'image') === 'image'
             ? t('assetLibrary.referenceImageIndexed', { index: (item.index ?? 0) + 1 })
             : item.kind === 'video'
               ? t('assetLibrary.referenceVideoIndexed', { index: (item.index ?? 0) + 1 })
               : t('assetLibrary.referenceAudioIndexed', { index: (item.index ?? 0) + 1 })}
         </span>
-      ) : item.reason ? (
-        <span data-board="mention.reason" className="shrink-0 text-micro text-nomi-ink-60 group-aria-selected:text-nomi-accent">
-          {t(MENTION_REASON_KEYS[item.reason])}
+      ) : item.role ? (
+        <span data-board="tab.role" className="shrink-0 text-micro leading-none text-nomi-ink-60">
+          {t(`storyboardEditor.anchor.kind.${item.role}`)}
         </span>
       ) : null}
     </>
