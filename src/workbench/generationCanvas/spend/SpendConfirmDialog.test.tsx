@@ -9,6 +9,8 @@ import { expect, it, vi } from 'vitest'
 import { confirmGenerationGateForAgent } from '../../capability/generationGateConfirm'
 import { SpendConfirmDialog } from './SpendConfirmDialog'
 import { confirmGenerationResend, generationBatchCopy, useSpendConfirmStore } from './spendConfirm'
+import { sendCostRoughPrinted } from './sendCostFormat'
+import { sumPricesByUnit } from '../../../../electron/shared/contracts/vendorPriceTotals'
 
 it.each([
   ['zh-CN', '取消', 'single'],
@@ -192,6 +194,70 @@ it.each(['zh-CN', 'en'])('keeps the selected rows, total and action together in 
     await act(() => root.unmount())
     container.remove()
     catalog.resetCatalogStoreForTests()
+    while (useSpendConfirmStore.getState().pending) store.resolvePending(false)
+    await i18n.changeLanguage(previous)
+    vi.unstubAllGlobals()
+  }
+})
+
+it('shows the same rough estimate as the canvas button and renders attached reference thumbnails on the confirm card', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+  const rough = {
+    kind: 'rough' as const,
+    mediaKind: 'image' as const,
+    basis: 'official-token' as const,
+    sourceReason: 'token' as const,
+    origin: 'snapshot' as const,
+    source: 'fixture',
+    unit: 'usd' as const,
+    usd: 0.02688,
+    credits: 0.2688,
+    creditsConversionAsOf: '2026-11-23',
+    asOf: '2026-12-14',
+  }
+  expect(sumPricesByUnit([{ vendorKey: 'apimart', price: rough }])).toEqual({
+    subtotals: [], unknownCount: 1, includesLowerBound: false, itemCount: 1,
+  })
+  const quote = vi.fn(async () => rough)
+  vi.stubGlobal('nomiDesktop', { onboarding: { vendorPricePreview: quote } })
+  const previous = i18n.language
+  const container = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(container)
+  const store = useSpendConfirmStore.getState()
+  try {
+    await i18n.changeLanguage('zh-CN')
+    const decision = store.requestConfirm({
+      title: i18n.t('generationCommon.spend.startGeneration'),
+      message: '',
+      planRows: [{
+        id: 'shot:1',
+        label: '镜 1 · 护手霜大理石台面',
+        detail: i18n.t('storyboardEditor.batch.refCount', { count: 1 }),
+        thumbnails: ['nomi-local://asset/hand-cream.png'],
+        aside: 'Nano Banana 2.1',
+        checked: true,
+        groupKey: 'storyboardEditor.batch.groupShots',
+      }],
+      price: [{ rowId: 'shot:1', request: { vendorKey: 'apimart', request: { kind: 'image_edit', prompt: '' } } }],
+    })
+    await act(() => root.render(<MantineProvider env="test"><SpendConfirmDialog /></MantineProvider>))
+    await act(async () => { await Promise.resolve(); await Promise.resolve() })
+    const dialog = container.querySelector('[role="dialog"]')!
+    const expected = sendCostRoughPrinted(rough, 'zh-CN', 'credits').text
+    expect(dialog.querySelector('[data-batch-plan-cost-amount]')?.textContent).toBe(expected)
+    expect(dialog.textContent).not.toContain(i18n.t('generationCommon.composer.sendCost.unknownPill'))
+    expect(dialog.textContent).toContain('Nano Banana 2.1')
+    expect(dialog.textContent).not.toContain('gemini-nano-banana-2.1')
+    expect(dialog.querySelector('[data-v4-block="plan-refs"] img')?.getAttribute('src')).toBe('nomi-local://asset/hand-cream.png')
+    expect(dialog.querySelector('[data-v4-block="plan-refs"]')?.textContent).toContain(i18n.t('storyboardEditor.batch.refCount', { count: 1 }))
+    expect(dialog.querySelector('[data-batch-plan-cost]')?.getAttribute('title')).toBeTruthy()
+    await act(() => store.resolvePending(false))
+    await expect(decision).resolves.toBe(false)
+  } finally {
+    await act(() => root.unmount())
+    container.remove()
     while (useSpendConfirmStore.getState().pending) store.resolvePending(false)
     await i18n.changeLanguage(previous)
     vi.unstubAllGlobals()

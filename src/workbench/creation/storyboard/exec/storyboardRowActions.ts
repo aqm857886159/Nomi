@@ -14,7 +14,7 @@ import type { IgnoredAnchor } from '../../../generationCanvas/agent/storyboardAn
 import type { GenerationCanvasNode } from '../../../generationCanvas/model/generationCanvasTypes'
 import type { ArchetypeMode } from '../../../../../electron/shared/modelArchetypes/types'
 import type { PlanAnchor, PlanShot, StoryboardPlan } from '../../../generationCanvas/agent/storyboardPlan'
-import { anchorCarriesOwnMaterial, isVisualAnchor, buildAnchorSheetPrompt } from '../../../generationCanvas/agent/storyboardPromptCompiler'
+import { anchorCarriesOwnMaterial, compileShotOutbound, isVisualAnchor, buildAnchorSheetPrompt } from '../../../generationCanvas/agent/storyboardPromptCompiler'
 import { stableShotId, storyboardAnchorToCreateNodesArgs, type PlanCreateNodesArgs } from '../../../generationCanvas/agent/storyboardPlan'
 import { applyCanvasToolCall } from '../../../generationCanvas/agent/applyCanvasToolCall'
 import { useGenerationCanvasStore } from '../../../generationCanvas/store/generationCanvasStore'
@@ -45,7 +45,8 @@ import {
 import { deriveAnchorCardRuntimes, deriveStoryboardRowRuntimes, type StoryboardRowRuntime } from './storyboardRowStatus'
 import { storyboardComposerMeta } from '../shotRow/storyboardComposerModel'
 import { effectiveShotValue, missingRequiredSlots } from '../shotRow/shotRowModel'
-import { ambiguousModelLabels, spendBatch } from '../../../generationCanvas/spend/productionContractView'
+import { peekVendorDisplayName } from '../../../../config/modelCatalogCache'
+import { ambiguousModelLabels, spendBatch, spendModelLabel } from '../../../generationCanvas/spend/productionContractView'
 import { confirmStoryboardPlanBatch, planRowTicked } from '../../../generationCanvas/spend/spendConfirm'
 import type { PlanRow } from '../../../shared/PlanRows'
 
@@ -352,23 +353,43 @@ function storyboardBatchRows(ctx: RowActionContext, rows: readonly StoryboardRow
     const key = effectiveShotValue(shot, exec.node, 'modelKey')
     if (!key) return i18n.t('storyboardEditor.aspectScope.modelDefault')
     const label = modelOption?.label.trim()
-    return label && label !== key && label !== modelOption?.modelKey
-      ? label : i18n.t('generationCommon.parameters.originalModel')
+    if (label && label !== key && label !== modelOption?.modelKey) return label
+    const vendor = effectiveShotValue(shot, exec.node, 'modelVendor')
+    return spendModelLabel(String(key), typeof vendor === 'string' ? vendor : undefined)
+      ?? i18n.t('generationCommon.parameters.originalModel')
+  }
+  const vendorName = (row: StoryboardRowRuntime) => {
+    if (row.modelOption?.vendorName) return row.modelOption.vendorName
+    const vendor = effectiveShotValue(row.shot, row.exec.node, 'modelVendor')
+    return typeof vendor === 'string' ? peekVendorDisplayName(vendor) : undefined
+  }
+  const shotRefThumbs = (shot: PlanShot): string[] => {
+    const seen = new Set<string>()
+    for (const bindings of Object.values(compileShotOutbound(shot, 'shot').referenceBindings)) {
+      for (const binding of bindings) {
+        const url = binding.url?.trim()
+        if (url) seen.add(url)
+      }
+    }
+    return [...seen]
   }
   const names = rows.map(displayName)
   const ambiguous = ambiguousModelLabels(rows.map((row, index) => ({
     label: names[index],
     vendor: row.modelOption?.vendor,
   })))
-  const shotRows: PlanRow[] = rows.map((row, index) => ({
-    id: `shot:${stableShotId(row.shot)}`,
-    label: i18n.t('storyboardEditor.batch.shotLabel', { index: row.shot.index, text: row.shot.prompt.trim() || row.shot.shotKind }),
-    checked: true,
-    groupKey: 'storyboardEditor.batch.groupShots',
-    aside: ambiguous.has(names[index]) && row.modelOption?.vendorName
-      ? `${names[index]} · ${row.modelOption.vendorName}`
-      : names[index],
-  }))
+  const shotRows: PlanRow[] = rows.map((row, index) => {
+    const refs = shotRefThumbs(row.shot)
+    const asideVendor = ambiguous.has(names[index]) ? vendorName(row) : undefined
+    return {
+      id: `shot:${stableShotId(row.shot)}`,
+      label: i18n.t('storyboardEditor.batch.shotLabel', { index: row.shot.index, text: row.shot.prompt.trim() || row.shot.shotKind }),
+      ...(refs.length ? { detail: i18n.t('storyboardEditor.batch.refCount', { count: refs.length }), thumbnails: refs.slice(0, 3) } : {}),
+      checked: true,
+      groupKey: 'storyboardEditor.batch.groupShots',
+      aside: asideVendor ? `${names[index]} · ${asideVendor}` : names[index],
+    }
+  })
   return { planRows: [...anchorRows, ...shotRows], selection: { rows: [...rows], anchors } }
 }
 

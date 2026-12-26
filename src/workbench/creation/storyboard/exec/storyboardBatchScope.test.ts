@@ -2,6 +2,7 @@
 // 只假执行器、主进程 IPC 与付费卡的点击。成员由共用主人（generationShotScope）定，这里钉入口读到的结论。
 import { beforeEach, afterEach, expect, it, vi } from 'vitest'
 import i18n from '../../../../i18n'
+import * as catalog from '../../../../config/modelCatalogCache'
 import * as canvasFeedback from '../../../generationCanvas/components/canvasFeedback'
 import { runStoryboardBatch } from './storyboardRowActions'
 import { deriveStoryboardRowRuntimes } from './storyboardRowStatus'
@@ -253,4 +254,59 @@ it('reports a deleted provider separately from an occupied shot when neither can
   expect(cards).toHaveLength(0)
   expect(calls.consent).not.toHaveBeenCalled()
   expect(calls.execute).not.toHaveBeenCalled()
+})
+
+it('resolves catalog display name and attaches deduplicated reference count and thumbnails on the batch confirm card', async () => {
+  const current: StoryboardPlan = {
+    title: 'Product edit',
+    anchors: [],
+    shots: [{
+      index: 1,
+      shotId: 'product-1',
+      shotKind: 'image',
+      durationSec: 2,
+      anchorIds: [],
+      prompt: 'Morning bathroom marble vanity',
+      modelKey: 'gemini-nano-banana-2.1',
+      modelVendor: 'apimart',
+      referenceBindings: {
+        image_ref: [
+          { url: 'nomi-local://asset/hand-cream.png', name: 'Hand cream' },
+          { url: 'nomi-local://asset/hand-cream.png', name: 'Hand cream duplicate' },
+        ],
+      },
+    }],
+  }
+  seed(current)
+  catalog.resetCatalogStoreForTests()
+  catalog.applyPushedCatalogSnapshot({
+    revision: 1,
+    vendors: [{ key: 'apimart', name: 'APIMart' }],
+    models: [{
+      vendorKey: 'apimart',
+      modelKey: 'gemini-nano-banana-2.1',
+      kind: 'image',
+      labelZh: 'Nano Banana 2.1',
+      published: true,
+    }],
+  })
+  try {
+    const rows = deriveStoryboardRowRuntimes({
+      plan: current,
+      nodes: [],
+      designId: 'design',
+      videoModelOptions: [],
+      imageModelOptions: [{ value: 'gemini-nano-banana-2.1', label: 'gemini-nano-banana-2.1', vendor: 'apimart' }],
+    })
+    await runStoryboardBatch(context(current), rows)
+    expect(cards[0].planRows).toHaveLength(1)
+    expect(cards[0].planRows?.[0]).toMatchObject({
+      aside: 'Nano Banana 2.1',
+      detail: i18n.t('storyboardEditor.batch.refCount', { count: 1 }),
+      thumbnails: ['nomi-local://asset/hand-cream.png'],
+    })
+    expect(JSON.stringify(cards[0].planRows)).not.toContain('gemini-nano-banana-2.1')
+  } finally {
+    catalog.resetCatalogStoreForTests()
+  }
 })

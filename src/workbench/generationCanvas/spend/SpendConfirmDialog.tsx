@@ -291,7 +291,7 @@ export function SpendConfirmDialog() {
       ) : null}
     </>,
     <DecisionBar
-      leading={pending.price ? <PriceTotalsEstimate totals={batch.estimate} board="cost.batch-card" /> : undefined}
+      leading={pending.price ? <PriceTotalsEstimate totals={batch.estimate} displayPrices={batch.displayPrices} board="cost.batch-card" /> : undefined}
       cancelLabel={pending.cancelLabel || cancelLabel}
       onCancel={close}
       cancelProps={{ 'data-spend-confirm-action': 'cancel' }}
@@ -324,13 +324,14 @@ export function SpendConfirmDialog() {
 function useSpendBatch(price: readonly PriceCandidate[], planRows: readonly PlanRow[], skippedCount: number) {
   const items = usePriceCandidates(price)
   return spendBatch(planRows, { skippedCount, selected: planRowTicked }, ticked => {
-    if (!items) return { estimate: null }
-    if (!planRows.length) return { estimate: sumPricesByUnit(items) }
+    if (!items) return { estimate: null, displayPrices: undefined }
+    if (!planRows.length) return { estimate: sumPricesByUnit(items), displayPrices: items }
     const tickedIds = new Set(ticked.map((row) => row.id))
     const priced = new Set(price.map((candidate) => candidate.rowId))
     const unpriced = ticked.filter((row) => !row.id || !priced.has(row.id)).map(() => ({ vendorKey: '', price: null }))
     const selected = items.filter((_, index) => tickedIds.has(price[index]?.rowId))
-    return { estimate: sumPricesByUnit([...selected, ...unpriced]) }
+    const displayPrices = [...selected, ...unpriced]
+    return { estimate: sumPricesByUnit(displayPrices), displayPrices }
   })
 }
 
