@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { assignClonedShotIndexes, backfillShotIndexes, isShotNumberedNode, nextShotIndex, resolveShotIdentities } from './shotNumbering'
+import { assignClonedShotIndexes, backfillShotIndexes, isShotCategoryId, isShotNumberedNode, nextShotIndex, resolveShotIdentities } from './shotNumbering'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import type { GenerationCanvasNode, GenerationNodeKind } from './generationCanvasTypes'
 
@@ -250,4 +250,15 @@ it('copyNodeToCategory from shots to cat-6 assigns a unique shotIndex', () => {
   expect(copied?.shotIndex).toBe(2)
   const allShotIndexes = useGenerationCanvasStore.getState().nodes.map((node) => node.shotIndex)
   expect(new Set(allShotIndexes).size).toBe(2)
+})
+
+it('isShotCategoryId enforces exact categoryId without trimming or accepting empty strings', () => {
+  expect(isShotCategoryId(undefined)).toBe(true)
+  expect(isShotCategoryId('shots')).toBe(true)
+  expect(isShotCategoryId('cat-6')).toBe(true)
+  expect(isShotCategoryId('cast')).toBe(false)
+  expect(isShotCategoryId(' shots ')).toBe(false)
+  expect(isShotCategoryId(' cast ')).toBe(false)
+  expect(isShotCategoryId('')).toBe(false)
+  expect(isShotCategoryId('   ')).toBe(false)
 })
