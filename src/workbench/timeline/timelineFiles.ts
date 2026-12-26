@@ -8,13 +8,13 @@ import type { GenerationCanvasNode } from '../generationCanvas/model/generationC
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { declareStoreLifetime } from '../project/storeLifetime'
 import { useWorkbenchStore } from '../workbenchStore'
-import { playableClip, useSavedLinks, type SavedLinks } from './timelinePlaybackUrl'
+import { playableClipWithNode, useSavedLinks, type SavedLinks } from './timelinePlaybackUrl'
 import type { TimelineClip } from './timelineTypes'
 
 const KEY = 'timeline-files'
 
 /** 这一段放的那份文件在哪：听 `playableClip` 的，和预览、导出是同一份。 */
-export const clipFile = (clip: TimelineClip | null | undefined, node: GenerationCanvasNode | undefined, saved: SavedLinks): string => (clip && playableClip(clip, node ? [node] : [], saved).url) ?? ''
+export const clipFile = (clip: TimelineClip | null | undefined, node: GenerationCanvasNode | undefined, saved: SavedLinks): string => (clip && playableClipWithNode(clip, node, saved).url) ?? ''
 
 /** 时间轴用到的素材里，文件已经不在了的那几个地址。 */
 const useMissing = create<{ urls: ReadonlySet<string> }>(() => ({ urls: new Set() }))
