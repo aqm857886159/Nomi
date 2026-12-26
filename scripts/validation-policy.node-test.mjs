@@ -399,25 +399,25 @@ test('empty, main deletions, source-less renames, and explicit full requests fai
 })
 
 test('validation infrastructure changes exercise functional coverage without unrelated performance or packaging gates', () => {
-  for (const files of [
-    ['.github/workflows/quality-gate.yml'],
-    [{ status: 'R100', path: 'eslint.config.mjs' }],
-    ['scripts/select-quality-gate-profile.mjs'],
-    ['scripts/real-user-test-gates.mjs'],
-    ['scripts/check-test-waits.mjs'],
-    ['scripts/check-test-waits.node-test.mjs'],
-  ]) {
-    assert.deepEqual(surfaces(classifyValidationPolicy(files)), {
-      coreSmoke: true,
-      unit: 'full',
-      desktop: true,
-      journeys: true,
-      canvas: 'full',
-      performance: false,
-      package: false,
-      release: false,
-      failClosed: true,
-    })
+  const pullRequest = [['.github/workflows/quality-gate.yml'], ['scripts/select-quality-gate-profile.mjs'], ['scripts/real-user-test-gates.mjs']]
+  const contractsOnly = [[{ status: 'R100', path: 'eslint.config.mjs' }], ['vitest.config.ts'], ['scripts/check-test-waits.mjs'], ['scripts/check-test-waits.node-test.mjs']]
+  const expected = {
+    coreSmoke: true,
+    unit: 'full',
+    desktop: true,
+    journeys: true,
+    canvas: 'full',
+    performance: false,
+    package: false,
+    release: false,
+    failClosed: true,
+  }
+  for (const files of [...pullRequest, ...contractsOnly]) assert.deepEqual(surfaces(classifyValidationPolicy(files, { eventName: 'push' })), expected)
+  for (const files of pullRequest) assert.deepEqual(surfaces(classifyValidationPolicy(files)), expected)
+  // 合并请求上，静态检查和单测自己判得了的不开走查和画布；脚本和配置单测全跑，只改测试文件的跑相关的。
+  for (const files of contractsOnly) {
+    const unit = String(files[0].path ?? files[0]).includes('.node-test.') ? 'focused' : 'full'
+    assert.deepEqual(surfaces(classifyValidationPolicy(files)), { ...focusedOnly, unit })
   }
 })
 
@@ -662,12 +662,15 @@ test('钩子真入口测试读到的每个文件都会叫醒它（import 闭包�
 })
 
 test('只有静态检查读的清单不让合并请求开全套；主干照旧全开，混了产品改动就按产品改动算', () => {
-  for (const file of ['eslint-suppressions.json', '.dependency-cruiser.mjs', '.github/pull_request_template.md', '.github/dependabot.yml']) {
+  for (const file of ['eslint-suppressions.json', 'dependency-exceptions.json', '.dependency-cruiser.mjs', 'site-demo.html', '.github/pull_request_template.md', '.github/dependabot.yml']) {
     assert.deepEqual(surfaces(classifyValidationPolicy([file])), focusedOnly, file)
     assert.equal(classifyValidationPolicy([file], { eventName: 'push' }).failClosed, true, file)
   }
   assert.equal(classifyValidationPolicy(['eslint-suppressions.json', 'electron/preload.ts']).unit, 'full')
   assert.equal(classifyValidationPolicy(['eslint-suppressions.json', 'new-root/x.js']).failClosed, true)
+  // 样式配置挪得动每一屏：弹层位置、短末行、画面对照照开，不拖上打包和画布性能。
+  const style = classifyValidationPolicy(['tailwind.config.ts'])
+  assert.deepEqual([style.popup, style.orphan, style.visual, style.package, style.performance, style.failClosed], [true, true, true, false, false, false])
 })
 
 // ---- 画布显示归属：谁决定画布上显示什么，改了它就必须跑 full 画布验收 ----

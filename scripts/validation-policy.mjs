@@ -73,6 +73,16 @@ const VALIDATION_INFRASTRUCTURE_PATTERNS = [
   /^(?:eslint|playwright|vitest)\.config\.(?:ts|mts|cts|js|mjs|cjs)$/,
 ]
 
+// 上面那张表里，合并请求上只由静态检查和单测自己判的：检查脚本本身、它们的测试、代码风格和单测的配置。
+// 改它们动不了应用的任何一屏，不开走查和画布；合入主干那一遍照旧全开。来由：30 天里 60 轮只因为这几样多开了 7 台，没有一轮是走查或画布抓到的。
+const CONTRACTS_ONLY_INFRASTRUCTURE_PATTERNS = [
+  /^scripts\/[^/]+\.node-test\.mjs$/,
+  /^scripts\/(?:git-delivery|check-(?:quality-gate-workflow|test-waits|board-parity|error-registries))\.mjs$/,
+  /^(?:eslint|vitest)\.config\.(?:ts|mts|cts|js|mjs|cjs)$/,
+]
+const isValidationInfrastructure = (path, pullRequest) =>
+  matchesAny(path, VALIDATION_INFRASTRUCTURE_PATTERNS) && !(pullRequest && matchesAny(path, CONTRACTS_ONLY_INFRASTRUCTURE_PATTERNS))
+
 // 纯文档判据（docs_only）的唯一 owner。docs/ 与 marketing/ 是整棵子树；根目录另有三族
 // 不进桌面端打包产物、也不需要起 Electron 核心冒烟的文件：README*（含 README.zh-CN.md）、
 // 以及根目录的 AGENTS.md / CLAUDE.md。注意：它们仍会被多条单测直接读取以核对公开口径与契约
@@ -126,9 +136,12 @@ const RECOGNIZED_ROOT_PATTERNS = [
 // 只有静态检查读的清单：Contracts 每轮都跑，它就是判它们的那道门。以前没登记，合并请求一碰就按「不认识」开全套
 // （30 天 60 轮只因为 eslint-suppressions.json）。主干不收窄，照旧全开。
 const STATIC_ONLY_ROOT_PATTERNS = [
-  /^(?:eslint-suppressions\.json|\.dependency-cruiser\.mjs|knip\.jsonc|\.rgignore|\.github\/(?:pull_request_template\.md|dependabot\.yml))$/,
+  /^(?:eslint-suppressions\.json|dependency-exceptions\.json|\.dependency-cruiser\.mjs|knip\.jsonc|\.rgignore|\.github\/(?:pull_request_template\.md|dependabot\.yml))$/,
   // 官网的，进不了桌面应用；官网重建由 shouldRunSiteDeployRebuild 开。
-  /^(?:marketing-docs\/|wrangler\.json$)/,
+  /^(?:marketing-docs\/|(?:wrangler\.json|site-demo\.html|vite\.siteDemo\.config\.ts)$)/,
+  ...CONTRACTS_ONLY_INFRASTRUCTURE_PATTERNS,
+  // 只决定样式：弹层位置、短末行、画面对照三样按下面的 APP_STYLE_PATTERNS 和 LAB_GLOBAL_INPUTS 照开。
+  /^(?:tailwind\.config\.ts|postcss\.config\.js)$/,
 ]
 
 const PACKAGE_PATTERNS = [
@@ -498,9 +511,7 @@ export function classifyValidationPolicy(changedFiles, options = {}) {
   const docsOnly = files.every(({ path, status }) =>
     /^(?:A|M|D)$/.test(status) && DOCS_ONLY_PATTERN.test(path),
   )
-  const validationInfrastructure = files.filter((entry) =>
-    matchesAny(entry.path, VALIDATION_INFRASTRUCTURE_PATTERNS),
-  )
+  const validationInfrastructure = files.filter((entry) => isValidationInfrastructure(entry.path, pullRequest))
   const ambiguousStructuralChange = files.find(
     (entry) =>
       (entry.status.startsWith('D') || entry.status.startsWith('R')) &&
@@ -580,7 +591,14 @@ export function classifyValidationPolicy(changedFiles, options = {}) {
     // 这两道和画面对照一样并行，不进 reasons。
     if (matchesAny(path, POPUP_PATTERNS)) policy.popup = true
     if (matchesAny(path, ORPHAN_PATTERNS)) policy.orphan = true
-    if (matchesAny(path, VALIDATION_INFRASTRUCTURE_PATTERNS)) continue
+    if (matchesAny(path, VALIDATION_INFRASTRUCTURE_PATTERNS)) {
+      // 读这些脚本和配置的单测散在各处，按依赖找不全，所以单测全跑。
+      if (!isValidationInfrastructure(path, pullRequest)) {
+        policy.unit = 'full'
+        policy.reasons.push(`contracts_only:${path}`)
+      }
+      continue
+    }
     if (path.startsWith('electron/')) {
       policy.unit = 'full'
       policy.desktop = true
