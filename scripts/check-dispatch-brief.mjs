@@ -17,14 +17,19 @@
 // ⑫ 实现线和设计线派工前用「归谁：」点名一个现成库或唯一主人文件，避免同一判断各写一份。
 // ⑮ 只读线（标题或「声明：」行自称只读：普查、对账、走一遍找毛病、审方案）交的是报告、不改仓库，只要求范围和停点；
 //    「不许做」的几条照查（本机全量、搜到就删、写审分离、「难在哪：」「凭什么是它：」）。实现 / 设计 / 验收 / 落地线、范围写了要改代码的，贴「只读」也不算。
+// ⑯ 图里有的几件事（报价、一镜的内容……）：任务书写一行「哪件事：<名字>」，全部地方由检查写进末尾；要改到其中一处却没写，拦。
 // 另查范围内存在文件的热点（复用原计数器；文件热点缺方向文档拦，目录 / 概念只提示）。
 // 界面任务还须引用设计系统。声明用关键词判，热点只读 Git，不调模型；退出码 1 = 缺项（派工前补齐）。
+import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { directionMessage, findHotspots, loadHistory, seamFixCommits } from './fix-churn.mjs'
 import { loadSeams, SEAM_WINDOW_DAYS } from './fix-churn-units.mjs'
+import { CONCEPT_OWNERS_DIR, conceptFileName, loadConceptRegistry } from './concept-registry-lib.mjs'
+import { trackedFiles } from './lib/gitPaths.mjs'
+import { describeThing, guardsOf, membersOf } from './whole-map-view.mjs'
 
 const loadModule = createRequire(import.meta.url)
 let capabilityIndexCache
@@ -387,7 +392,7 @@ export function checkDispatchBrief(text, {
   implementation = isImplementationBrief(text, name),
   design = isDesignBrief(text, name),
   acceptance = false,
-  root = REPO_ROOT, ref = 'origin/main', warnings = [], seamOptions = {},
+  root = REPO_ROOT, ref = 'origin/main', warnings = [], seamOptions = {}, things,
 } = {}) {
   const problems = []
   // 「」引号里、代码块里的是举例（讲反面例子、测试样本），不是指令。
@@ -433,6 +438,7 @@ export function checkDispatchBrief(text, {
   }
   problems.push(...seamProblems(text, { root, ref, ...seamOptions }))
   problems.push(...orchestrationProblems(text, { name, hotspot: fileHits.length > 0 }))
+  problems.push(...mapProblems(text, { name, root, things }))
   return problems
 }
 
@@ -480,50 +486,48 @@ export function briefCapabilityHints(text, { root = REPO_ROOT, registries = null
   return `【动手前自动发现 · 已有主人与现成库（按任务范围 ${primary}${paths.length > 1 ? ` 等 ${paths.length} 处` : ''}）】\n${index.text}`
 }
 
-// 直接上游包含类型消费者；有界遍历只沿运行时依赖。
-// 调用到它的地方：按「调用方：改 <函数名>」跑两层 door-map，写进任务书末尾（线打开任务书就看得到，不用自己想起来查）。
-// 怎么算没用：接下来 10 件「漏另一处」里，清单本来就含漏点的少于 3 件就删掉，2027-01-07 复查。
-const SITES_HEADING = '## 调用到它的地方（自动）'
-const SITES_LIMIT = 20
-export const withoutCallerSites = (text) => text.split(`\n${SITES_HEADING}`)[0]
+// ⑯ 哪件事：图是概念登记里带 places 的那几份（判据 scripts/whole-map.mjs）。任务书写一行名字或说法，全部地方由检查写进末尾；
+//    写代码的任务书自己说要改图里的某一处却没写这一行，派不出去——动手的人手上就没有「还有哪几处」。
+const THING_LINE = /^[ \t]*(?:[-*][ \t]*)?\**哪件事\**[ \t]*[：:][ \t]*(\S.*)$/gm
+const MAP_HEADING = '## 这件事的全部地方（自动）'
+export const withoutMap = (text) => text.split(`\n${MAP_HEADING}`)[0]
+const allThings = (root) => loadConceptRegistry(root)?.things ?? []
 
-export function callerNames(text) {
-  const answer = CALLER_LINE.exec(text.replace(/```[\s\S]*?```/g, ''))?.[1] ?? ''
-  const changed = /^改\s*([^；;]+)/.exec(answer)?.[1] ?? ''
-  const quoted = [...changed.matchAll(/`([A-Za-z_$][\w$]*)(?:\(\))?`/g)].map((match) => match[1])
-  return quoted.length ? quoted : (/^[A-Za-z_$][\w$]{2,}(?![\w$./-])/.exec(changed) ?? [])
+/** 「哪件事：」点名的几件；认不出的名字单列。 */
+export function namedThings(text, things) {
+  const words = [...text.replace(/```[\s\S]*?```/g, '').matchAll(THING_LINE)].flatMap((match) => match[1].split(/[、，,；;]/)).map((word) => word.replace(/[「」`。\s]/g, '')).filter(Boolean)
+  const find = (word) => things.find((thing) => [thing.name, thing.subject, ...thing.says].includes(word))
+  return { named: [...new Set(words.map(find).filter(Boolean))], unknown: words.filter((word) => !find(word)) }
 }
 
-/** 两层调用点，一处 = 「文件:顶层函数或对象」。 */
-export async function callerSites(names, { files, readFile }) {
-  const { mapDoorOccurrences } = await import('./door-map.mjs')
-  const { default: ts } = await import('typescript')
-  const parsed = new Map()
-  const enclosing = ({ path: file, line }) => {
-    if (!parsed.has(file)) parsed.set(file, ts.createSourceFile(file, readFile(file), ts.ScriptTarget.Latest, true))
-    const source = parsed.get(file)
-    const at = source.getPositionOfLineAndCharacter(line - 1, 0)
-    const node = source.statements.find((statement) => statement.end > at)
-    return (node?.name ?? node?.declarationList?.declarations[0]?.name)?.getText(source)
-  }
-  const sites = new Set()
-  let targets = names
-  for (let layer = 0; layer < 2 && targets.length; layer++) {
-    const next = new Set()
-    for (const hit of mapDoorOccurrences({ files, readFile, targetSymbols: targets, includeKeys: true })) {
-      const owner = enclosing(hit)
-      if (names.includes(owner)) continue
-      sites.add(`${hit.path}:${owner ?? '（顶层）'}`)
-      if (owner) next.add(owner)
-    }
-    targets = [...next]
-  }
-  return [...sites].sort()
+/** 这份活自己说要改到图里的哪一处：函数名整词出现；短的通用名（`quote`、`dispatch`）还要点到它那个文件才算。 */
+export function mappedPlaces(work, things) {
+  const words = new Set(work.match(/[A-Za-z_$][\w$]*/g) ?? [])
+  return things.flatMap((thing) => {
+    const place = membersOf(thing).find(({ path: file, symbol }) =>
+      words.has(symbol) && ((/[a-z][A-Z]|_/.test(symbol) && symbol.length > 10) || work.includes(path.basename(file))))
+    return place ? [{ thing, place }] : []
+  })
 }
 
-export function withCallerSites(text, sites) {
-  const body = sites.length > SITES_LIMIT ? `太多（${sites.length} 处），自己按范围查` : sites.map((site) => `- ${site}`).join('\n') || '按名字没查到'
-  return `${withoutCallerSites(text).trimEnd()}\n\n${SITES_HEADING}\n\n${body}\n`
+function mapProblems(text, { name, root, things = allThings(root) }) {
+  const { named, unknown } = namedThings(text, things)
+  const problems = unknown.map((word) => `「哪件事：」写的「${word}」图里没有；现在有：${things.map((thing) => `${thing.name}（${thing.says.join(' / ')}）`).join('、')}。不是这几件就删掉这个名字`)
+  if (!isImplementationBrief(text, name)) return problems
+  const caller = CALLER_LINE.exec(text.replace(/```[\s\S]*?```/g, ''))?.[1] ?? ''
+  for (const { thing, place } of mappedPlaces([saidWork(text, name), CALLER_UNCHANGED.test(caller) ? '' : caller].join('\n'), things)) {
+    if (!named.includes(thing)) problems.push(`要改的 ${place.symbol} 是「${thing.name}」的一处，全图一共 ${thing.places.length} 处。加一行「哪件事：${thing.name}」，检查会把全部地方写进任务书末尾`)
+  }
+  return problems
+}
+
+/** 点名的几件事，全部地方写到末尾；再跑一次先去掉旧的那段。 */
+export function withMap(text, named, { root = REPO_ROOT } = {}) {
+  const files = trackedFiles({ cwd: root }).filter((file) => /^(?:src|electron)\//.test(file) && fs.existsSync(path.join(root, file)))
+  const read = (file) => fs.readFileSync(path.join(root, file), 'utf8')
+  const versionOf = (thing) => spawnSync('git', ['log', '-1', '--format=%h', '--', `${CONCEPT_OWNERS_DIR}/${conceptFileName(thing.subject)}`], { cwd: root, encoding: 'utf8' }).stdout.trim() || '还没提交'
+  const parts = named.map((thing) => describeThing(thing, { version: versionOf(thing), guards: guardsOf(thing, { files, read }) }))
+  return `${withoutMap(text).trimEnd()}\n\n${MAP_HEADING}\n\n${parts.join('\n\n')}\n`
 }
 
 // 哪几份是任务书：写在「任务书」「派工书」后面的绝对路径，不看目录、不看 .md 还是 .txt；中间只许隔「全文在」「先读完再照它做」这类话（BRIEF_LEAD）。
@@ -546,20 +550,18 @@ export function dispatchBriefFiles(prompt) {
   return [...new Set(picked.map(({ file }) => file))].map((file) => ({ file, named: picked.some((m) => m.file === file && m.named) }))
 }
 
-/** 查一份任务书；通过时顺手把「调用到它的地方」写进末尾。problems 空 = 通过。 */
-async function checkFile(file) {
-  const text = withoutCallerSites(fs.readFileSync(file, 'utf8'))
+/** 查一份任务书；通过时顺手把点名那几件事的全部地方写进末尾。problems 空 = 通过。 */
+function checkFile(file) {
+  const text = withoutMap(fs.readFileSync(file, 'utf8'))
   const name = path.basename(file)
   const warnings = []
   const problems = checkDispatchBrief(text, { name, acceptance: isAcceptanceBrief(text, file), warnings })
   if (problems.length) return { warnings, problems, notes: [] }
   const notes = [briefCapabilityHints(text)].filter(Boolean)
-  const names = callerNames(text)
-  if (names.length) {
-    const { productionSources } = await import('./door-map.mjs')
-    const sites = await callerSites(names, productionSources())
-    fs.writeFileSync(file, withCallerSites(text, sites))
-    notes.push(`调用到 ${names.join('、')} 的地方 ${sites.length} 处，已写进任务书末尾`)
+  const { named } = namedThings(text, allThings(REPO_ROOT))
+  if (named.length) {
+    fs.writeFileSync(file, withMap(text, named))
+    notes.push(`${named.map((thing) => `「${thing.name}」${thing.places.length} 处`).join('、')}，已写进任务书末尾`)
   }
   notes.push(isReadOnlyBrief(text, name)
     ? '派工书检查：按只读线查，范围和停点齐全。'
@@ -570,7 +572,7 @@ async function checkFile(file) {
 const report = (file, problems) => `派工书检查：${problems.length} 项缺失（${path.basename(file)}）\n${problems.map((p) => `  · ${p}`).join('\n')}`
 
 /** 派工钩子：stdin 是 Claude 给 PreToolUse 钩子的 JSON。缺项写 stderr、返回 2；通过不出声。 */
-async function checkPrompt() {
+function checkPrompt() {
   let prompt
   try { prompt = JSON.parse(fs.readFileSync(0, 'utf8'))?.tool_input?.prompt } catch { return 0 }
   let blocked = false
@@ -581,7 +583,7 @@ async function checkPrompt() {
       console.error(`派工书检查：读不到任务书 ${file}。路径写错了，或者还没写好；派出去的人也读不到，补上再派`)
       continue
     }
-    const { warnings, problems } = await checkFile(file)
+    const { warnings, problems } = checkFile(file)
     if (!problems.length) continue
     blocked = true
     console.error([...warnings, report(file, problems)].join('\n'))
@@ -589,11 +591,11 @@ async function checkPrompt() {
   return blocked ? 2 : 0
 }
 
-async function main() {
+function main() {
   const file = process.argv[2]
   if (file === '--prompt') return checkPrompt()
   if (!file || !fs.existsSync(file)) { console.error('用法：node scripts/check-dispatch-brief.mjs <任务书>'); return 2 }
-  const { warnings, problems, notes } = await checkFile(file)
+  const { warnings, problems, notes } = checkFile(file)
   for (const warning of warnings) console.warn(warning)
   if (problems.length) { console.error(report(file, problems)); return 1 }
   for (const note of notes) console.log(note)
@@ -601,5 +603,5 @@ async function main() {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  main().then((code) => { process.exitCode = code })
+  process.exitCode = main()
 }

@@ -5,7 +5,6 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { makeTempDir } from './_test-temp.mjs'
-import { gitPaths } from './lib/gitPaths.mjs'
 import * as checker from './check-dispatch-brief.mjs'
 import { checkDispatchBrief, roundNumber, seamProblems } from './check-dispatch-brief.mjs'
 import { loadSeams, seamUnits } from './fix-churn-units.mjs'
@@ -828,44 +827,38 @@ describe('T-8 自动发现触点 2：派工书范围路径自动输出已有主�
   })
 })
 
-describe('调用到它的地方', () => {
-  /** 某个旧提交上的生产代码（案子修之前的样子）。 */
-  function sourcesAt(sha) {
-    const root = fileURLToPath(new URL('..', import.meta.url))
-    const git = (args, input) => spawnSync('git', args, { cwd: root, input, maxBuffer: 1 << 28 }).stdout
-    const files = gitPaths(['ls-tree', '-r', '--name-only', sha, 'src', 'electron'], { cwd: root }).filter((file) => /\.(?:ts|tsx|mjs|cjs|js)$/.test(file) && !/\.(?:test|spec)\.|__tests__|(?:^|\/)tests?\//.test(file))
-    const blobs = git(['cat-file', '--batch'], files.map((file) => `${sha}:${file}`).join('\n'))
-    const text = new Map()
-    let at = 0
-    for (const file of files) {
-      const head = blobs.indexOf('\n', at)
-      const size = Number(String(blobs.subarray(at, head)).split(' ')[2])
-      text.set(file, String(blobs.subarray(head + 1, head + 1 + size)))
-      at = head + size + 2
-    }
-    return { files, readFile: (file) => text.get(file) }
-  }
+describe('哪件事：图里有的几件，派工时把全部地方带上', () => {
+  const QUOTE = { name: '报价', subject: 'spend.quote', says: ['多少钱'], owner: { path: 'electron/a/price.ts', symbol: 'quoteFinalRequest' },
+    places: [{ path: 'src/b/rowDrafts.ts', symbol: 'draftNodeFromPlanNode' }, { path: 'electron/c/integration.ts', symbol: 'quote' }] }
+  const things = [QUOTE, { ...QUOTE, name: '生成状态', subject: 'generation.status', says: ['一直转圈'], owner: '没有', places: [{ path: 'src/d/bar.tsx', symbol: 'StatusBar' }] }]
+  const brief = ({ scope = '只改 `src/a.ts`。', caller = '不改已有函数的行为', extra = '' } = {}) =>
+    `# I-x：某事${GOAL}\n${OWNER}\n删掉：不选，保留必要能力。\n调用方：${caller}\n范围：${scope}\n不碰：别的。\n停点：做完就停。\n${extra}${STAR9}`
+  const said = (parts, name = 'I-x.md') => checkDispatchBrief(brief(parts), { name, things }).filter((line) => /全图一共|图里没有/.test(line))
 
-  test('旧案：首帧参考 5/7、人偶名字 2/3（太少 = 没附上，太多 = 全附上，都红）', async () => {
-    for (const [sha, name, missed, found] of [
-      ['ff44ca475f', 'compileShotOutbound', ['buildShotRowNodes', 'projectShotNode', 'projectStoryboardDesign', 'projectPlanShotsOntoCreatedNodes', 'resolveStoryboardOverride', 'shotRowPrice', 'autoReferenceShot'], 5],
-      // 报告里不认对象键时是 2/3；`burnLabels: true` 这种键也算一处之后三处全中。
-      ['ffb06948f4', 'burnLabels', ['CameraMoveCaptureHost', 'StagingCaptureHost', 'useDirectorOutputs'], 3],
-    ]) {
-      const sites = await checker.callerSites([name], sourcesAt(sha))
-      assert.equal(missed.filter((owner) => sites.some((site) => site.endsWith(`:${owner}`))).length, found, sites.join('\n'))
-      assert.ok(sites.length <= 40, sites.join('\n'))
-    }
+  test('要改到其中一处却没写「哪件事：」→ 拦，说出是哪件、几处；写了（名字或说法都行）→ 过', () => {
+    assert.match(said({ scope: '只改 draftNodeFromPlanNode。' }).join(), /draftNodeFromPlanNode 是「报价」的一处，全图一共 2 处。加一行「哪件事：报价」/)
+    assert.equal(said({ caller: '改 `draftNodeFromPlanNode`；数法 `rg x`；共 1 个文件；后果表 docs/a.md' }).length, 1)
+    for (const line of ['哪件事：报价', '- **哪件事**：多少钱、生成状态', '哪件事：spend.quote']) assert.deepEqual(said({ scope: '只改 draftNodeFromPlanNode。', extra: line }), [], line)
   })
-
-  test('写进任务书末尾：跑两次仍是一段；超过 20 处只给一句；不改行为的不查', () => {
-    const once = checker.withCallerSites('目标：甲\n', ['a.ts:f'])
-    assert.equal(checker.withCallerSites(once, ['a.ts:f']), once)
-    assert.match(once, /## 调用到它的地方（自动）\n\n- a\.ts:f\n$/)
-    assert.match(checker.withCallerSites(once, Array.from({ length: 21 }, (_, i) => `a.ts:f${i}`)), /太多（21 处），自己按范围查\n$/)
-    assert.deepEqual([...checker.callerNames('调用方：改 `buildWorld` 默认的根、`cleanup()`；数法 x')], ['buildWorld', 'cleanup'])
-    assert.deepEqual([...checker.callerNames('调用方：改 foo_bar；数法 x')], ['foo_bar'])
-    assert.deepEqual([...checker.callerNames('调用方：不改已有函数的行为')], [])
+  test('按函数算：只提那个文件、写明不改它、背景里提一句、短的通用名没点到文件 → 都不拦；点到文件才拦', () => {
+    for (const scope of ['只改 `src/b/rowDrafts.ts` 里的排序。', '只改 `src/a.ts`，不碰 draftNodeFromPlanNode。', '只改 quote 的颜色。']) assert.deepEqual(said({ scope }), [], scope)
+    assert.deepEqual(said({ extra: '背景：draftNodeFromPlanNode 早就有了。' }), [])
+    assert.equal(said({ scope: '只改 `electron/c/integration.ts` 的 quote。' }).length, 1)
+  })
+  test('图里没有的名字 → 拦并列出现有哪几件；调研线不催，写错名字照样拦', () => {
+    assert.match(said({ extra: '哪件事：改版面' }).join(), /「改版面」图里没有；现在有：报价（多少钱）、生成状态（一直转圈）/)
+    assert.deepEqual(said({ scope: '只读 draftNodeFromPlanNode。' }, 'R-x.md'), [])
+    assert.equal(said({ extra: '哪件事：改版面' }, 'R-x.md').length, 1)
+  })
+  test('写进任务书末尾：真的四件都写得出，带提交号，跑两次仍是一段', () => {
+    const file = path.join(makeTempDir('brief-map-'), 'x.md')
+    fs.writeFileSync(file, brief({ extra: '哪件事：报价、一镜的内容' }))
+    const cli = () => spawnSync(process.execPath, [fileURLToPath(new URL('./check-dispatch-brief.mjs', import.meta.url)), file], { encoding: 'utf8' })
+    assert.match(cli().stdout, /「报价」\d+ 处、「一镜的内容」\d+ 处，已写进任务书末尾/)
+    const once = fs.readFileSync(file, 'utf8')
+    assert.match(once, /## 这件事的全部地方（自动）\n\n\*\*报价\*\*：\d+ 处，听 `electron\/ai\/onboarding\/vendorPricePreview\.ts` 的 quoteFinalRequest（图的版本 (?:[0-9a-f]{7,}|还没提交)）[\s\S]*draftNodeFromPlanNode[\s\S]*\*\*一镜的内容\*\*：\d+ 处，没有主人/)
+    cli()
+    assert.equal(fs.readFileSync(file, 'utf8'), once)
   })
 })
 

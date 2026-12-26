@@ -161,7 +161,7 @@ function classify(symbol, called, forced) {
  * 2026-09-11 到 09-18 之间，钉着行号的门表长出一整族「门表的行号跟上 xxx」提交
  * （批次 3 一次集成修了 16 处），而它们一次都没有发现过真正的门增删。
  */
-export function mapDoorOccurrences({ files, readFile, targetSymbols, forced = new Map(), includeKeys = false }) {
+export function mapDoorOccurrences({ files, readFile, targetSymbols, forced = new Map() }) {
   const wanted = new Set(targetSymbols)
   const occurrences = []
   for (const file of files) {
@@ -169,9 +169,7 @@ export function mapDoorOccurrences({ files, readFile, targetSymbols, forced = ne
     if (![...wanted].some((symbol) => text.includes(symbol))) continue
     const source = parse(file, text)
     const visit = (node) => {
-      // includeKeys：`{ burnLabels: true }` 这种对象键也算一处（默认不算，门表口径不变）。
-      const key = includeKeys && node.parent && ts.isPropertyAssignment(node.parent) && node.parent.name === node
-      if (ts.isIdentifier(node) && wanted.has(node.text) && (key || !isBindingOccurrence(node))) {
+      if (ts.isIdentifier(node) && wanted.has(node.text) && !isBindingOccurrence(node)) {
         const line = source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1
         occurrences.push({ kind: classify(node.text, isCallTarget(node), forced), path: file, line, symbol: node.text })
       }
@@ -228,11 +226,6 @@ export function doorsForTargets(targets, { roots = DEFAULT_ROOTS, includeTests =
     targetSymbols,
     forced: new Map(),
   })
-}
-
-/** 生产代码（src、electron，不含测试）的文件与读法。 */
-export function productionSources() {
-  return { files: collectSourceFiles(DEFAULT_ROOTS, false), readFile: (file) => fs.readFileSync(path.resolve(repoRoot, file), 'utf8') }
 }
 
 function main() {
