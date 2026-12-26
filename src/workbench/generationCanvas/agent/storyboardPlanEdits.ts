@@ -60,7 +60,7 @@ export function planModelSelection(modelKey: string | undefined, modelVendor: st
 }
 
 /** 运行时兜底：补丁换了模型却没写明供应商或档位 → 那一项置空，绝不沿用上一个模型的。 */
-function pairModelIdentity<T extends { modelKey?: unknown }>(patch: T): T {
+function pairModelIdentity<T extends { modelKey?: unknown; modelVendor?: unknown }>(patch: T): T {
   return Object.prototype.hasOwnProperty.call(patch, 'modelKey') ? { modelVendor: undefined, variantId: undefined, ...patch } : patch
 }
 
