@@ -174,6 +174,10 @@
     {
       "file": "src/workbench/creation/storyboard/StoryboardShotTable.tsx",
       "reason": "分镜列表滚动容器读取自身作用域内底部选中工具条高度并让位、自己不画球；已复用 observeBottomDockClearance 跳过 data-bottom-dock-avoids 单向让位者"
+    },
+    {
+      "file": "src/ui/app-shell/shell/ShellAgentHost.tsx",
+      "reason": "收起态右下角入口只引入 BOTTOM_DOCK_ATTR 把自己登记为生成页底部停靠区障碍物（#305），不读停靠区名单、也不改安全区几何（#125 替换为折纸小人探头档后仍是同一块登记区域）"
     }
   ]
 }

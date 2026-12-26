@@ -12,7 +12,7 @@ vi.mock('../../../design', async (importOriginal) => {
     TooltipTrigger: Pass,
     TooltipContent: () => null,
     TooltipProvider: Pass,
-    NomiAgentFace: () => null,
+    NomiAgentFigure: () => null,
   }
 })
 vi.mock('../../../workbench/assets/PromptEditor', () => ({ default: () => null }))

@@ -937,7 +937,7 @@ export default {
           '0%': { transform: 'translateX(24px)', opacity: '0' },
           '100%': { transform: 'none', opacity: '1' },
         },
-        // Agent 形象（NomiAgentFace）的动作周期。时长是这个组件的常量，不是全局 token（设计卡
+        // Agent 形象（NomiAgentFigure）的动作周期。时长是这个组件的常量，不是全局 token（设计卡
         // docs/plan/2026-10-27-agent-persona.md「实现时的取舍」第 4 条）；减弱动效时组件一律 motion-reduce:animate-none。
         // 在跑时眼睛低头左右扫（±0.8 个形象单位）。
         'nomi-agent-scan': {

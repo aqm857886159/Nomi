@@ -7,7 +7,7 @@ import type { Editor } from '@tiptap/react'
 import { IconArrowUp, IconChevronDown, IconRefresh } from '@tabler/icons-react'
 import { WorkbenchButton, WorkbenchIconButton } from '../../../design/actions'
 import { WorkbenchMenu, WORKBENCH_MENU_TRIGGER_OPEN_CLASS } from '../../../design/menu'
-import { NomiLoadingMark, NomiLogoMark } from '../../../design/identity'
+import { NomiAgentFigure, NomiLoadingMark } from '../../../design/identity'
 import { cn } from '../../../utils/cn'
 import { listWorkbenchSkills, type SkillListItemDto } from '../../api/skillApi'
 import { onSkillLibraryChanged } from '../../skillLibrary/skillLibraryChanged'
@@ -192,7 +192,7 @@ export function AiRewriteBar({ editor, rewrite, hasTextModel }: {
       data-rewrite-status={session.status}
     >
       <div className="flex h-8 items-center gap-2 rounded-workbench-control bg-workbench-hover pl-2.5 pr-1.5">
-        <NomiLogoMark size={16} />
+        <NomiAgentFigure place="aiRewrite" />
         <input
           ref={inputRef}
           type="text"

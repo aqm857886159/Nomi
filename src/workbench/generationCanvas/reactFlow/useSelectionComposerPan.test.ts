@@ -6,6 +6,8 @@ import { LIGHTWEIGHT_NODE_ZOOM_THRESHOLD } from '../components/canvasNodeLevelOf
 import { fitPaddingFromRatio } from '../model/canvasFitBounds'
 import { withCanvasGestureContext } from '../events/canvasGestureContext'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
+import { BRAND_FIGURE_GEOMETRY, resolveBrandFigureSize, type NomiAgentPose } from '../../../design/brandPlaces.mjs'
+import { BOTTOM_DOCK_ATTR, collectCanvasOverlayRects } from '../../generation/workspaceBottomDocks'
 import { editingBoundsFitInView, editingView, fitEditingBounds, selectedEditor } from './selectionComposerViewport'
 import { useCanvasEditingFit, useSelectionComposerPan } from './useSelectionComposerPan'
 
@@ -414,4 +416,105 @@ it.each(['batch', 'agent'] as const)('keeps a wired %s addition still even when 
     tick()
     expect(animate).not.toHaveBeenCalled()
   } finally { dispose() }
+})
+
+it('includes a corner-registered peek figure in overlay rects and computes exact 700×720 and 1280×800 free rects', () => {
+  viewportMockState.useRealHelpers = true
+  const rectOf = (left: number, top: number, right: number, bottom: number) => ({
+    left,
+    top,
+    right,
+    bottom,
+    width: right - left,
+    height: bottom - top,
+  })
+  const boxOf = ({ left, top, right, bottom }: ReturnType<typeof rectOf>) => ({ left, top, right, bottom })
+  const cornerDockRect = (right: number, bottom: number, pose: NomiAgentPose = 'idle') => {
+    const figure = resolveBrandFigureSize('corner', pose)
+    const width = Math.max(BRAND_FIGURE_GEOMETRY.cornerMinW, figure.width)
+    const height = Math.max(BRAND_FIGURE_GEOMETRY.cornerMinH, figure.height)
+    return rectOf(right - width, bottom - height, right, bottom)
+  }
+  const makeDock = (rect: ReturnType<typeof rectOf>, registered = true) => ({
+    attributes: registered ? { [BOTTOM_DOCK_ATTR]: 'true' } : {},
+    getBoundingClientRect: () => rect,
+  })
+  const makeHost = (stageRect: ReturnType<typeof rectOf>, docks: ReturnType<typeof makeDock>[]) => {
+    const scope = {
+      querySelectorAll: (selector: string) => {
+        if (selector === `[${BOTTOM_DOCK_ATTR}]`) return docks.filter(dock => dock.attributes[BOTTOM_DOCK_ATTR] !== undefined)
+        return []
+      },
+    }
+    return {
+      closest: (selector: string) => selector === '.workbench-generation' ? scope : null,
+      getBoundingClientRect: () => stageRect,
+    } as unknown as HTMLDivElement
+  }
+
+  // 700×720 window with 60px rail, 8px gutter, 44px topbar, and 1-video-track expanded timeline (175px) → 632×493 stage.
+  // TimelineMiniPreviewLive (src/workbench/timeline/TimelineMiniPreview.tsx): w-[248px] border-box + 1px border (2px) → 246px inner width;
+  // header py-1.5 (12px) + h-5 collapse button (20px) = 32px; aspect-video (16:9) of 246px = 138.375px → 172.375px total height.
+  const narrowStage = rectOf(0, 0, 632, 493)
+  const cornerRight = narrowStage.right - 12 // right-3
+  const cornerBottom = narrowStage.bottom - 12 // bottom-3
+  const cornerGap = 8 // gap-2
+  const miniPreviewWidth = 248
+  const miniPreviewBorder = 2
+  const miniPreviewHeaderHeight = 32
+  const miniPreviewHeight = miniPreviewBorder + miniPreviewHeaderHeight + ((miniPreviewWidth - miniPreviewBorder) * 9) / 16
+  const miniPreviewRect = rectOf(cornerRight - miniPreviewWidth, cornerBottom - miniPreviewHeight, cornerRight, cornerBottom)
+  const liftedToolbarRect = rectOf(16, 393, 368, 433)
+  expect(miniPreviewRect.height).toBe(172.375)
+  expect(miniPreviewRect.top).toBe(308.625)
+
+  const miniPreview = makeDock(miniPreviewRect)
+  const liftedToolbar = makeDock(liftedToolbarRect)
+  const unregisteredCapsule = makeDock(cornerDockRect(cornerRight, miniPreviewRect.top - cornerGap, 'idle'), false)
+  const narrowWithoutCapsule = makeHost(narrowStage, [miniPreview, liftedToolbar, unregisteredCapsule])
+  expect(collectCanvasOverlayRects(narrowWithoutCapsule, narrowStage)).toEqual([boxOf(miniPreviewRect), boxOf(liftedToolbarRect)])
+  // Mini preview cuts top to 308.625 (632×308.625 = 195,051 > 372×493 = 183,396).
+  expect(editingView(narrowWithoutCapsule)).toEqual({ left: 0, top: 0, width: 632, height: 308.625 })
+
+  // Stacked above the mini preview (bottom = 300.625), all three corner poses (idle ≈54.10px, needs-confirm ≈63.10px,
+  // failed clamped to 44px hit target) sit along the right edge, so cutting right to 620 - figureW (≈565.58) beats cutting top.
+  const narrowPoses: readonly [NomiAgentPose, number][] = [
+    ['idle', 246.53],
+    ['needs-confirm', 237.53],
+    ['failed', 256.63],
+  ]
+  for (const [pose, expectedTop] of narrowPoses) {
+    const stackedCapsuleRect = cornerDockRect(cornerRight, miniPreviewRect.top - cornerGap, pose)
+    expect(stackedCapsuleRect.top).toBeCloseTo(expectedTop, 2)
+    const narrowWithCapsule = makeHost(narrowStage, [miniPreview, liftedToolbar, makeDock(stackedCapsuleRect, true)])
+    expect(collectCanvasOverlayRects(narrowWithCapsule, narrowStage)).toEqual([
+      boxOf(miniPreviewRect),
+      boxOf(liftedToolbarRect),
+      boxOf(stackedCapsuleRect),
+    ])
+    expect(editingView(narrowWithCapsule)).toEqual({ left: 0, top: 0, width: stackedCapsuleRect.left, height: miniPreviewRect.top })
+    expect(editingView(narrowWithCapsule).width).toBeCloseTo(565.58, 2)
+  }
+
+  // 1280×800 wide stage (timeline collapsed): corner column sits at right-3 bottom-3 (1268, 788).
+  // Taller peek poses (idle ≈54.10px → top ≈733.90, needs-confirm ≈63.10px → top ≈724.90) rise above the 744px toolbar top,
+  // so free view keeps full width and trims height to the figure's top; failed clamps to the 44px hit target (top = 744).
+  const wideStage = rectOf(0, 0, 1280, 800)
+  const centeredToolbar = makeDock(rectOf(460, 744, 820, 784))
+  const wideWithoutCapsule = makeHost(wideStage, [centeredToolbar])
+  expect(editingView(wideWithoutCapsule)).toEqual({ left: 0, top: 0, width: 1280, height: 744 })
+
+  const wideIdleRect = cornerDockRect(1268, 788, 'idle')
+  const wideWithIdle = makeHost(wideStage, [centeredToolbar, makeDock(wideIdleRect, true)])
+  expect(editingView(wideWithIdle)).toEqual({ left: 0, top: 0, width: 1280, height: wideIdleRect.top })
+  expect(editingView(wideWithIdle).height).toBeCloseTo(733.9, 2)
+
+  const wideConfirmRect = cornerDockRect(1268, 788, 'needs-confirm')
+  const wideWithConfirm = makeHost(wideStage, [centeredToolbar, makeDock(wideConfirmRect, true)])
+  expect(editingView(wideWithConfirm)).toEqual({ left: 0, top: 0, width: 1280, height: wideConfirmRect.top })
+  expect(editingView(wideWithConfirm).height).toBeCloseTo(724.9, 2)
+
+  const wideFailedRect = cornerDockRect(1268, 788, 'failed')
+  const wideWithFailed = makeHost(wideStage, [centeredToolbar, makeDock(wideFailedRect, true)])
+  expect(editingView(wideWithFailed)).toEqual(editingView(wideWithoutCapsule))
 })

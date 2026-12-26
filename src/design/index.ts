@@ -46,7 +46,7 @@ export type {
   
   
 } from './menu'
-export { NomiBrand, NomiWordmark, NomiAILabel, NomiAgentFace, NomiLoadingMark, NomiLogoMark, NomiStepper } from './identity'
+export { NomiBrand, NomiWordmark, NomiAILabel, NomiAgentFigure, NomiLoadingMark, NomiLogoMark, NomiStepper } from './identity'
 
 export { NomiSelect } from './NomiSelect'
 export type {  NomiSelectOption,  } from './NomiSelect'

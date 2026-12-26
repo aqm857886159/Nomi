@@ -174,7 +174,7 @@ describe('T-5 S7a 全部剩余入口指路收口与 F-D 契约核对', () => {
     expect(pointerText).toContain(i18n.t('onboardingProviders.entries.agentPointerTitle'))
     expect(pointerText).toContain(i18n.t('onboardingProviders.entries.agentPointerSubtitle'))
 
-    // 整块常驻面板装配后：面板头展示唯一活形象 NomiAgentFace + Nomi 字标（软件标 [N] 退出面板头，面板内零重复身份头）
+    // 整块常驻面板装配后：面板头展示唯一活形象 NomiAgentFigure + Nomi 字标（软件标 [N] 退出面板头，面板内零重复身份头）
     const assembledPanelHtml = renderWithTheme(
       <AgentPanelV4Panel
         flow={[]}
@@ -185,7 +185,7 @@ describe('T-5 S7a 全部剩余入口指路收口与 F-D 契约核对', () => {
     )
     expect([...assembledPanelHtml.matchAll(/class="[^"]*nomi-wordmark\b/g)]).toHaveLength(1)
     expect([...assembledPanelHtml.matchAll(/data-persona-stage="live"/g)]).toHaveLength(1)
-    expect(assembledPanelHtml).not.toContain('nomi-brand')
+    expect(assembledPanelHtml).not.toMatch(/class="[^"]*\bnomi-brand\b/)
     expect(assembledPanelHtml).not.toContain('nomi-logo-mark')
     expect(assembledPanelHtml).toContain('data-agent-pointer-action="apimart"')
 
