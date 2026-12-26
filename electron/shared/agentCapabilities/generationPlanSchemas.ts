@@ -76,7 +76,7 @@ const describeAuthorFields = <T extends z.ZodRawShape>(shape:T):T => Object.from
 })) as T;
 const originalBindings=planShotSchema.shape.referenceBindings.unwrap();
 const authorBindings=z.record(z.array(z.object(describeAuthorFields(originalBindings.element.element.shape))));
-// 卡片的样子只写在 `prompt` 里：另开的 staticFeatures / dynamicFeatures / variants 从来不随这条路发出去，写了等于丢字。
+// 卡片的样子只写在 `prompt` 里，创作者在描述框里看得见：staticFeatures / dynamicFeatures 只存不发；variants 会拼进卡片提示词，框里却看不见。
 const authorShape=authoredPlanAnchorSchema.omit({id:true,name:true,description:true,staticFeatures:true,dynamicFeatures:true,variants:true,modelKey:true,modelVendor:true,modeId:true,params:true,referenceBindings:true})
   .merge(planShotSchema.omit({shotId:true,index:true,autoReferenced:true,prompt:true,shotKind:true,modelKey:true,modelVendor:true,modeId:true,params:true,referenceBindings:true,keyframe:true,continuity:true,promptSegments:true})).partial().extend({
     referenceBindings:authorBindings.optional(),
