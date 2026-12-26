@@ -38,6 +38,7 @@ import { recordNodeModelFailure, recordNodeModelSuccess } from './nodeModelHealt
 import {
   beginSingletonBatch,
   isEntryCancelled,
+  readQueueGate,
   useGenerationQueueStore,
   waitForQueueGate,
 } from './generationQueueStore'
@@ -127,6 +128,8 @@ type GenerationRunContext = {
   edges?: GenerationCanvasEdge[]
 }
 
+class QueueGateStoppedError extends Error {}
+
 // target 必填：运行属于哪个项目在提交那一刻就定死。
 export async function runGenerationNode(
   nodeId: string,
@@ -137,7 +140,14 @@ export async function runGenerationNode(
   const { target } = options
 
   // 读的是运行自己项目的图（在前台读 store，不在前台读盘），绝不读切换后新项目的图。
-  const initialState = await readRunGraph(target)
+  let initialState = await readRunGraph(target)
+  while (options.batchId) {
+    const gate = readQueueGate(options.batchId)
+    if (gate === 'stop' || isEntryCancelled(options.batchId, id)) throw new QueueGateStoppedError()
+    if (gate === 'go') break
+    if ((await waitForQueueGate(options.batchId)) === 'stop' || isEntryCancelled(options.batchId, id)) throw new QueueGateStoppedError()
+    initialState = await readRunGraph(target)
+  }
   const initialNode = initialState?.nodes.find((node) => node.id === id)
   if (!initialState || !initialNode) throw new Error('node not found')
   const sample = options.sampleFinal ? sampleByTaskId(initialNode, options.sampleFinal.draftTaskId) : null
@@ -385,28 +395,45 @@ export async function runGenerationNodesBatch(
   const skipped: RunGenerationNodesBatchResult['skipped'] = []
   let cursor = 0
 
+  const skipRemaining = () => {
+    while (cursor < queue.length) skipped.push({ nodeId: queue[cursor++]!, because: 'stopped' })
+  }
+
   async function worker(): Promise<void> {
     while (cursor < queue.length) {
       // 闸一：批次被整体取消 → 跳出；因网络或连续失败暂停 → 在此挂起，等用户「继续」或「全部取消」。
       // 不传 batchId 时恒 'go'，退化回接队列前的行为。
-      if ((await waitForQueueGate(options.batchId)) === 'stop') {
-        while (cursor < queue.length) skipped.push({ nodeId: queue[cursor++]!, because: 'stopped' })
-        break
-      }
-      const nextIndex = cursor
-      cursor += 1
-      const nodeId = queue[nextIndex]
+      if ((await waitForQueueGate(options.batchId)) === 'stop') { skipRemaining(); break }
+      if (readQueueGate(options.batchId) !== 'go') continue
+      if (cursor >= queue.length) break
+      const nodeId = queue[cursor++]!
       // 闸二：这一个被单独取消了 → 直接跳过。**零 vendor 调用零扣费**，这就是「取消不产生费用」的兑现处。
       if (isEntryCancelled(options.batchId, nodeId)) { skipped.push({ nodeId, because: 'stopped' }); continue }
       try {
-        const node = (await readRunGraph(options.target))?.nodes.find(value => value.id === nodeId)
-        if (generationNodeLedger(node) && (await canvasOpenRuns({ projectId: options.target.projectId, nodeId })).length) {
-          skipped.push({ nodeId, because: 'already-running' })
-          if (options.batchId) useGenerationQueueStore.getState().markSettled(options.batchId, nodeId, 'cancelled', { countsTowardBrake: false })
-          const record = options.canvasRunRecordIds?.get(nodeId)
-          if (record) withdrawCanvasShots({ projectId: options.target.projectId, runRecordIds: [record], by: 'stopped' })
-          continue
+        let ready = false
+        let stopped = false
+        while (!ready) {
+          const node = (await readRunGraph(options.target))?.nodes.find(value => value.id === nodeId)
+          const openRuns = generationNodeLedger(node) ? await canvasOpenRuns({ projectId: options.target.projectId, nodeId }) : []
+          const gate = readQueueGate(options.batchId)
+          if (gate === 'stop') { skipped.push({ nodeId, because: 'stopped' }); skipRemaining(); stopped = true; break }
+          if (gate === 'pause') {
+            if ((await waitForQueueGate(options.batchId)) === 'stop') { skipped.push({ nodeId, because: 'stopped' }); skipRemaining(); stopped = true; break }
+            if (isEntryCancelled(options.batchId, nodeId)) { skipped.push({ nodeId, because: 'stopped' }); break }
+            continue
+          }
+          if (isEntryCancelled(options.batchId, nodeId)) { skipped.push({ nodeId, because: 'stopped' }); break }
+          if (openRuns.length) {
+            skipped.push({ nodeId, because: 'already-running' })
+            if (options.batchId) useGenerationQueueStore.getState().markSettled(options.batchId, nodeId, 'cancelled', { countsTowardBrake: false })
+            const record = options.canvasRunRecordIds?.get(nodeId)
+            if (record) withdrawCanvasShots({ projectId: options.target.projectId, runRecordIds: [record], by: 'stopped' })
+            break
+          }
+          ready = true
         }
+        if (stopped) break
+        if (!ready) continue
         const result = await runGenerationNode(nodeId, {
           assertAuthorCurrent: options.assertAuthorCurrent,
           assertApprovedInputs: options.assertApprovedInputs,
@@ -424,6 +451,11 @@ export async function runGenerationNodesBatch(
         })
         options.onNodeResult?.({ ok: true, nodeId, result })
       } catch (error: unknown) {
+        if (error instanceof QueueGateStoppedError) {
+          skipped.push({ nodeId, because: 'stopped' })
+          if (readQueueGate(options.batchId) === 'stop') { skipRemaining(); break }
+          continue
+        }
         const normalizedError = error instanceof Error ? error : new Error(String(error))
         if (isOpenGenerationRefusal(normalizedError.message)) { skipped.push({ nodeId, because: 'already-running' }); continue }
         if (isLocalTaskCancelledError(error)) skipped.push({ nodeId, because: error.textKept ? 'text-kept' : 'stopped' })

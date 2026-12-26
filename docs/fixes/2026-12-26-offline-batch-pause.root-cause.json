@@ -83,7 +83,7 @@
     "after": 9,
     "why_not": "执行器、波次和撤回分别结算真实执行、依赖和取消，设计实验室复用结算，任务中心提供继续和取消，均须保留。"
   },
-  "generality_proof": "两种网络分类都经 markSettled 写入同一个批次，所有后续 worker 经过 waitForQueueGate，通知和面板读取同一原因。",
+  "generality_proof": "两种网络分类都经 markSettled 写入同一个批次，worker 在取任务前与异步派发前查询后均经队列闸门核对，继续时重核游标边界，通知和面板读取同一原因。",
   "shared_boundaries": [
     {
       "path": "src/workbench/generationCanvas/runner/generationQueueStore.ts",
@@ -151,6 +151,6 @@
   },
   "migration": "队列仅存在内存，新增可选原因无需持久化迁移。",
   "residual_risks": [
-    "已并发提交的任务继续执行。按任务约束未运行测试及真实断网走查。"
+    "已并发提交的任务继续执行；未做真实断网端到端走查。"
   ]
 }

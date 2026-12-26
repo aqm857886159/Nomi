@@ -290,24 +290,25 @@ export function isEntryCancelled(batchId: string | undefined, nodeId: string): b
 
 export type QueueGate = 'go' | 'stop'
 
+export function readQueueGate(batchId?: string): QueueGate | 'pause' {
+  if (!batchId) return 'go'
+  const batch = useGenerationQueueStore.getState().batches[batchId]
+  if (!batch) return 'go'
+  if (batch.cancelRequested) return 'stop'
+  return batch.paused ? 'pause' : 'go'
+}
+
 /**
  * worker 取下一个任务前的闸：批次被整体取消 → 'stop'（跳出循环）；被刹车暂停 → 挂起直到
  * 用户点「继续」或「全部取消」。不传 batchId（单发/测试路径）恒 'go'，退化回接队列前的行为。
  */
 export async function waitForQueueGate(batchId?: string): Promise<QueueGate> {
-  if (!batchId) return 'go'
-  const read = (): QueueGate | null => {
-    const batch = useGenerationQueueStore.getState().batches[batchId]
-    if (!batch) return 'go'
-    if (batch.cancelRequested) return 'stop'
-    return batch.paused ? null : 'go'
-  }
-  const immediate = read()
-  if (immediate) return immediate
+  const immediate = readQueueGate(batchId)
+  if (immediate !== 'pause') return immediate
   return new Promise<QueueGate>((resolve) => {
     const unsubscribe = useGenerationQueueStore.subscribe(() => {
-      const next = read()
-      if (!next) return
+      const next = readQueueGate(batchId)
+      if (next === 'pause') return
       unsubscribe()
       resolve(next)
     })

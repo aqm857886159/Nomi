@@ -546,6 +546,98 @@ describe('生成队列外化', () => {
     },
   )
 
+  it.each(['resume', 'cancel'] as const)(
+    '异步派发前查询期间断网暂停，查完不提前进执行器（后续 %s）', async action => {
+      const [a, b, c] = addImageNodes(3)
+      const sent: string[] = []
+      const queue = useGenerationQueueStore.getState
+      let markBLookupStarted!: () => void
+      const bLookupStarted = new Promise<void>(resolve => { markBLookupStarted = resolve })
+      let releaseBLookup!: () => void
+      const bLookupGate = new Promise<void>(resolve => { releaseBLookup = resolve })
+      let bLookups = 0
+      vi.mocked(canvasOpenRuns).mockImplementation(async input => {
+        if (input.nodeId === b && bLookups++ === 0) {
+          markBLookupStarted()
+          await bLookupGate
+        }
+        return []
+      })
+      try {
+        const run = runGenerationNodesByPlan(planOf([[a, b, c]]), {
+          target: projectTarget, concurrency: 2,
+          executor: async node => {
+            sent.push(node.id)
+            if (node.id === a) {
+              await bLookupStarted
+              throw new Error('TypeError: fetch failed')
+            }
+            return [fakeResult(node.id)] as const
+          },
+        })
+        await vi.waitFor(() => expect(Object.values(queue().batches)[0]).toMatchObject({ paused: true, pauseReason: 'network' }))
+        const batchId = queue().entries[0]!.batchId
+        releaseBLookup()
+        await new Promise(resolve => setTimeout(resolve, 20))
+        expect(sent).toEqual([a])
+        expect(queue().entries.map(entry => [entry.nodeId, entry.state])).toEqual([[a, 'error'], [b, 'queued'], [c, 'queued']])
+        if (action === 'resume') queue().resumeBatch(batchId)
+        else queue().cancelBatchRemaining(batchId)
+        const result = await run
+        expect(result.failures.map(entry => entry.nodeId)).toEqual([a])
+        if (action === 'resume') {
+          expect(sent[0]).toBe(a)
+          expect([...sent].sort()).toEqual([a, b, c].sort())
+          expect(result.successes.map(entry => entry.nodeId).sort()).toEqual([b, c].sort())
+          expect(result.skipped).toEqual([])
+        } else {
+          expect(sent).toEqual([a])
+          expect(result.successes).toEqual([])
+          expect(result.skipped.map(entry => entry.nodeId).sort()).toEqual([b, c].sort())
+          expect(result.skipped.every(entry => entry.because === 'stopped')).toBe(true)
+        }
+      } finally {
+        vi.mocked(canvasOpenRuns).mockImplementation(async () => [])
+      }
+    },
+  )
+
+  it('默认并发（6）跑 7 镜：断网暂停后继续，无 nodeId=undefined 假失败且逐镜只算一次', async () => {
+    const ids = addImageNodes(7)
+    const sent: string[] = []
+    const queue = useGenerationQueueStore.getState
+    let markSixStarted!: () => void
+    const sixStarted = new Promise<void>(resolve => { markSixStarted = resolve })
+    const run = runGenerationNodesByPlan(planOf([ids]), {
+      target: projectTarget,
+      executor: async node => {
+        sent.push(node.id)
+        if (sent.length === 6) markSixStarted()
+        if (node.id === ids[0]) {
+          await sixStarted
+          throw new Error('TypeError: fetch failed')
+        }
+        await sixStarted
+        return [fakeResult(node.id)] as const
+      },
+    })
+    await vi.waitFor(() => {
+      const batch = Object.values(queue().batches)[0]
+      expect(batch).toMatchObject({ paused: true, pauseReason: 'network' })
+      expect(queue().entries.filter(entry => entry.state === 'running')).toHaveLength(0)
+    })
+    expect(sent).toHaveLength(6)
+    expect(sent).not.toContain(ids[6])
+    const batchId = queue().entries[0]!.batchId
+    queue().resumeBatch(batchId)
+    const result = await run
+    expect(result.failures.map(entry => entry.nodeId)).toEqual([ids[0]])
+    expect(result.successes.map(entry => entry.nodeId).sort()).toEqual(ids.slice(1).sort())
+    expect(result.skipped).toEqual([])
+    expect(sent).toHaveLength(7)
+    expect([...sent].sort()).toEqual([...ids].sort())
+  })
+
   it.each([zhCN.taskCenter.networkBrake, en.taskCenter.networkBrake])('网络暂停提示说明网络问题：$title', copy => {
     for (const text of [copy.title, copy.hint, copy.toast]) {
       expect(text).toMatch(/网络|network/i)
