@@ -26,7 +26,7 @@
  *   pnpm exec tsx scripts/check-model-face-frozen.mjs --update-baseline   改基线（要在 PR 里逐条说明模型看到的什么变了）
  */
 import { repoRoot } from './lib/repoPaths.mjs'
-import { captureModelFace, entryProblems, MODEL_FACE_DIR, readModelFaceBaseline, rosterProblems, writeModelFaceEntries } from './model-face-snapshot.mjs'
+import { assemblyProblems, captureModelFace, declaredVerbs, entryProblems, MODEL_FACE_DIR, readModelFaceBaseline, rosterProblems, writeModelFaceEntries } from './model-face-snapshot.mjs'
 
 const UPDATE = 'pnpm exec tsx scripts/check-model-face-frozen.mjs --update-baseline'
 
@@ -44,6 +44,13 @@ try {
   fail('读不了模型面基线', [error.message], [])
 }
 const tools = await captureModelFace()
+
+const assembly = assemblyProblems(await declaredVerbs(repoRoot), tools)
+if (assembly.length > 0) {
+  fail(`声明的工具和装配出来的对不上（${assembly.length} 处）：`, assembly, [
+    '改名单、重算都过不了这一条：漏装的补进装配；真不要的工具，连声明一起删。',
+  ])
+}
 
 const roster = rosterProblems(baseline.order, tools)
 if (roster.length > 0) {
