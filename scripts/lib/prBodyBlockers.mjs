@@ -1,5 +1,5 @@
 // PR 正文 4 条硬阻断判据（唯一实现；Node 内置模块零依赖，供 PR Body 工作流 / check-pr-judgement / merge-preflight 共用）：
-//   1. 碰底线四样（扣钱、权限放行、存盘格式、动用户文件）要有一份不是作者写的「通过」加提交号（7–40 位，一份就够；
+//   1. 碰底线四样（扣钱、放行权限、改存盘格式、动用户文件）要有一份不是作者写的「通过」加提交号（7–40 位，一份就够；
 //      不认模型、不认机器、不要编号格式；基于内容的复验免除：干净合主干/rebase 产品代码未变、合车 merge-tree 自动合并、
 //      或验收后仅改文档/测试/登记表均照算）。没碰底线的，这一格直接没有。
 //   2. 真花过钱必须有具体运行号（禁止占位词）。
@@ -14,7 +14,7 @@ export const PR_BODY_TEMPLATE = [
   '4. 碰没碰钱和老项目：',
   '5. 删了什么：',
   '',
-  '<!-- 碰底线（扣钱、权限放行、存盘格式、动用户文件）时追加一行非作者「通过」+ 提交号；没碰底线不用写：',
+  '<!-- 碰到钱、权限放行、存盘、用户文件这几类底线时追加一行非作者「通过」+ 提交号；没碰底线不用写：',
   '通过：<一句话> <提交号>（可选附 PR 评论链接）',
   '-->',
   '',
@@ -37,7 +37,7 @@ const BOTTOM_LINE_RULES = Object.freeze([
   },
   {
     category: 'permission',
-    label: '权限放行',
+    label: '放行权限',
     patterns: [
       /^electron\/(?:security|preload)\//i,
       /^(?:src|electron)\/(?:.+\/)?[^/]*(?:permission|ipcSender|senderBinding|authGuard|accessControl|spendGrant|confirmGrant)[^/]*\.[cm]?[jt]sx?$/i,
@@ -45,7 +45,7 @@ const BOTTOM_LINE_RULES = Object.freeze([
   },
   {
     category: 'save-format',
-    label: '存盘格式',
+    label: '改存盘格式',
     patterns: [
       /^electron\/(?:catalog\/|jsonFile\.ts$|shared\/(?:document|catalog)\/)/i,
       /^electron\/(?:projects|workspace)\/.*(?:schema|migrat|persist|manifest|changelog|repository|open|save|write|repair|version|legacy|format)/i,
@@ -68,7 +68,7 @@ const BOTTOM_LINE_RULES = Object.freeze([
 const norm = (value) => String(value ?? '').replaceAll('\\', '/')
 
 /**
- * 判定改动是否碰到底线四样（扣钱、权限放行、存盘格式、动用户文件）。
+ * 判定改动是否碰到底线四样（扣钱、放行权限、改存盘格式、动用户文件）。
  * 纯 UI 样式/布局、重构、文档、测试、脚本、devlab、只读视图均不命中底线。
  */
 export function classifyBottomLine(files = []) {
@@ -233,13 +233,13 @@ function parseReviewBlock(body) {
 }
 
 /**
- * 阻断 1：碰底线四样（扣钱、权限放行、存盘格式、动用户文件）要有一份不是作者写的「通过」加提交号（7–40 位），一份就够；
+ * 阻断 1：碰底线四样（扣钱、放行权限、改存盘格式、动用户文件）要有一份不是作者写的「通过」加提交号（7–40 位），一份就够；
  * 不认模型、不认机器、不要编号格式。没碰底线的，这一格直接没有。
  * 支持基于内容的复验免除（干净合 main / rebase 产品代码未变、合车 merge-tree 自动合并、验收后仅改文档/测试/登记表）。
  */
 export function checkBottomLineReview(body, { bottomLine, stage = 'merge', headSha = null, readReport = undefined, headRelation = undefined } = {}) {
   if (!bottomLine?.hit) {
-    return { ok: true, applicable: false, lines: ['· 未碰底线（扣钱 / 权限放行 / 存盘格式 / 动用户文件），无需独立验收'] }
+    return { ok: true, applicable: false, lines: ['· 未碰底线（扣钱 / 放行权限 / 改存盘格式 / 动用户文件），无需独立验收'] }
   }
   const parsed = parseReviewBlock(body)
   const lines = []
@@ -522,7 +522,7 @@ export function runBodyBlockers({ body, files, stage = 'merge', paidStrict = fal
   const secrets = checkBodySecrets(body)
   const headerLine = bottomLine.hit
     ? `· 底线命中：${bottomLine.labels.join('、')}（${bottomLine.hits.slice(0, 4).map((h) => h.path).join('、')}${bottomLine.hits.length > 4 ? ' …' : ''}）`
-    : '· 未碰底线（扣钱 / 权限放行 / 存盘格式 / 动用户文件）'
+    : '· 未碰底线（扣钱 / 放行权限 / 改存盘格式 / 动用户文件）'
   return {
     bottomLine,
     blockers: { review, paidRun, saveFormat, secrets },
