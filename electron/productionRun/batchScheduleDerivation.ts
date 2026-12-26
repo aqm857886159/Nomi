@@ -63,12 +63,15 @@ export type DispatchTask = {
  * There is deliberately NO idle-timeout release (2026-09-11 ruling): an approval gate never decides
  * itself. `waiting` stays `waiting` for as long as it takes; only a real person moves it.
  */
-type NonPendingCheckpointStatus =
+type CheckpointStatus =
   | "not_required"
+  | "pending_anchors"
   | "should_open"
   | "waiting"
   | "approved"
   | "rejected";
+
+type NonPendingCheckpointStatus = Exclude<CheckpointStatus, "pending_anchors">;
 
 export type CheckpointState = {
   /** The anchor job ids that are ready (for the orchestrator to reference when opening the gate). */
