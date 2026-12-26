@@ -1,3 +1,4 @@
+import type { LandedWrite } from '../../../electron/shared/agentCapabilities/seenWrite'
 // 节点是发出参数的唯一来源。上次落地的指纹用来找出本次改稿的差量，参考另记地址用于增删。
 // 排队或等模型时再次手改的字段保留当前值，其余字段继续按差量落地。
 import { stamp as fieldStamp } from '../../../electron/shared/agentCapabilities/seenWrite'
@@ -86,6 +87,27 @@ export function inspectLandedReferences(node: GenerationCanvasNode) {
   const referenceListStamp = fieldStamp(local)
   if (fieldStamp(expected) === referenceListStamp && (previous || !other.length)) return { referenceListStamp }
   return { referenceListStamp, references: { node: fieldStamp(node.id), identities: local.map(fieldStamp), other: other.map(fieldStamp) } }
+}
+
+/** 节点此刻和核对有关的几格。改稿前问画布、落地时记自己写了什么，都读这一份。 */
+export function landedNodeLive(node: GenerationCanvasNode, parameterKeys: Iterable<string>): Record<string, unknown> & { prompt: string; title: string } {
+  return { prompt: node.prompt ?? '', title: node.title, ...inspectLandedReferences(node), ...nodeModelSelection(node.meta),
+    ...Object.fromEntries(Array.from(parameterKeys, key => ['parameters.' + key, node.meta?.[key]])) }
+}
+
+/** 一次同步写入前后各读一遍，只记这一下改动了的格子；`before` 缺 = 节点刚建出来。 */
+export function recordLandedWrite(writes: Map<string, LandedWrite>, shotId: string, before: Record<string, unknown> | undefined, after: Record<string, unknown>): void {
+  const entry = writes.get(shotId) ?? { shotId, created: !before, fields: [], live: {} }
+  const fields = new Set(entry.fields)
+  for (const field of new Set([...Object.keys(before ?? {}), ...Object.keys(after)])) {
+    if (before && fieldStamp(before[field]) === fieldStamp(after[field])) continue
+    fields.add(field)
+    if (field in after || field.startsWith('parameters.')) entry.live[field] = after[field]
+    else delete entry.live[field]
+  }
+  if (!fields.size) return
+  if ('automaticMode' in after) entry.live.automaticMode = after.automaticMode
+  writes.set(shotId, { ...entry, fields: [...fields] })
 }
 
 /** 无指纹的旧节点按当前模型身份算差量，其余只处理本次声明的值。 */

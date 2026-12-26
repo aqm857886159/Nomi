@@ -456,7 +456,8 @@ describe('Preserve manual changes in a document plan', () => {
         lane.nextTurn()
         const refusal = await lane.edit(id, next(stale))
         expect(planOf(id).shots[0].prompt).toBe(hand)
-        expect(refusal.ok).toBe(false)
+        // 看过旧的、他改了 → 拦（错误）；重开没记忆 → 普通结果。两种都不写。
+        expect(refusal.ok).toBe(reopen)
         expect(refusal.text).toContain(hand)
         const current = refusal.text.slice(refusal.text.indexOf(hand), refusal.text.indexOf(hand) + hand.length)
         const edited = await lane.edit(id, next('夜里，' + current))
@@ -638,7 +639,7 @@ describe('Scope of a storyboard correction', () => {
       expect(shots.text).toContain('shotId=shot-4')
       expect(shots.text).not.toContain('手写的第三镜')
       expect(await lane.edit(id, { shotId: 'shot-4', prompt: '夜色' }, { shotId: 'anchor-1', prompt: '蓝色浪花' })).toMatchObject({ ok: true })
-      expect((await lane.edit(id, { shotId: 'shot-3', prompt: '旧稿' })).ok).toBe(false)
+      expect((await lane.edit(id, { shotId: 'shot-3', prompt: '旧稿' })).text).toContain('nothing was changed')
       expect(planOf(id).shots.map(shot => shot.prompt)).toEqual(['阿桥跑进巷子', '停在门外', '手写的第三镜', '夜色'])
       expect(planOf(id).anchors[0].description).toBe('蓝色浪花')
     } finally { lane.dispose() }
@@ -679,12 +680,14 @@ describe('Scope of a storyboard correction', () => {
       } })
       const clear = () => lane.edit(id, { shotId: 'shot-1', references: [] })
       swap('one')
+      const kept = () => planOf(id).shots[0].referenceBindings
       const first = await clear()
-      expect(first.ok).toBe(false)
+      expect(first.text).toContain('nothing was changed')
       expect(first.text).toContain('image_ref')
       expect(first.text).not.toMatch(/nomi-local|private/)
       lane.modelInput('references changed')
-      expect((await clear()).ok).toBe(false)
+      expect((await clear()).text).toContain('nothing was changed')
+      expect(kept()).not.toEqual({})
       const prior = await clear()
       lane.modelInput(prior.text)
       swap('two')
@@ -842,6 +845,31 @@ describe('Canvas drafts have a current operation and may have a hand-edited land
         lane.dispose()
         graph().restoreSnapshot({ nodes: [], edges: [], groups: [] })
       }
+    })
+  }
+
+  // 重开以后没有记忆 ≠ 有人改过。全拦 → 第 1 条红；不看就写 → 两条都红。
+  for (const hasHand of [false, true]) {
+    it(hasHand ? 'S27 after reopening, a stale call first shows the hand edit and writes nothing'
+      : 'S28 after reopening, an untouched shot is shown once as an ordinary result, then written', async () => {
+      const lane = guardedDraft(undefined, true)
+      try {
+        lane.modelInput()
+        const id = await lane.create()
+        const prompts = async () => (await lane.operations.read(binding.projectId, id))!.shots!.map(row => row.candidate.prompt)
+        if (hasHand) await lane.operations.patch(binding.projectId, id, { prompt: hand }, '2026-10-05T00:00:00.000Z', 'shot-1')
+        const before = await prompts()
+        lane.modelInput(undefined, 'reopened')
+        const first = await lane.edit(id, edit('夜里，' + old))
+        expect(first, first.text).toMatchObject({ ok: true })
+        expect(first.text).toContain('You have not seen this yet, so nothing was changed.')
+        expect(first.text).toContain(before[0])
+        expect(await prompts()).toEqual(before)
+        lane.modelInput(first.text, 'reopened')
+        const second = await lane.edit(id, edit('夜里，' + before[0]))
+        expect(second, second.text).toMatchObject({ ok: true })
+        expect((await prompts())[0]).toBe('夜里，' + before[0])
+      } finally { lane.dispose() }
     })
   }
 

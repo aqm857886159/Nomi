@@ -1,3 +1,4 @@
+import type { LandedWrite } from '../../../electron/shared/agentCapabilities/seenWrite'
 // P4 S5 — 多镜产物画布落地（渲染层落点，capabilityApplyHandler 只做 dispatch）。
 //
 // 这里只管一件事，capabilityApplyHandler 保持精简：
@@ -28,7 +29,7 @@ import {
 import { CANDIDATE_META_KEYS, plannedInputFromCandidate, type LandedShotCandidate } from '../generationCanvas/agent/candidateNodeMeta'
 import { shotAuthorFields, type ShotAuthorFields } from '../../../electron/shared/generationShotEnvelope'
 import type { CanvasLandingEdit } from '../../../electron/shared/agentLane/draftCanvasLanding'
-import { applyAgentRevision, intentStampMeta, placeLandedReferences, projectAnchorEdges } from './landedShotIntent'
+import { landedNodeLive, recordLandedWrite, applyAgentRevision, intentStampMeta, placeLandedReferences, projectAnchorEdges } from './landedShotIntent'
 import { resolveReferenceSlots } from '../generationCanvas/runner/referenceSlots'
 import { ANCHOR_KIND_META_KEY, anchorKindToNodeKind, type VisualAnchorKind } from '../../../electron/shared/visualAnchorKind'
 import { withCanvasGestureContext } from '../generationCanvas/events/canvasGestureContext'
@@ -114,6 +115,7 @@ type MaterializeShotsResult = {
    */
   anchorEdges: Array<{ source: string; target: string }>
   editEffects?: ReturnType<typeof generationEditEffects>
+  wrote?: LandedWrite[]
 }
 
 /** 候选来源戳：节点从此**知道自己是谁的意图**（自愈 effect 据此不静默改写；重绑定据 revision 判断）。 */
@@ -213,9 +215,21 @@ export async function materializeShots(payload: MaterializeShotsPayload): Promis
   // create_canvas_nodes 一次建 N 个节点（内部 N 次 addNode），若不整体抑制会打 N 个 barrier（撤一次只退一个）。
   const txnId = `txn_materialize_shots_${materializationOperationId}`
   const ctx = { source: 'runtime' as const, txnId, suppressUndoBarriers: true }
+  // 这一笔自己写上去的格子：每个同步写入前后各读一遍节点。等待期间他改的格子不在任何一次前后差里。
+  const writes = new Map<string, LandedWrite>()
+  const readShots = () => {
+    const nodes = new Map(useGenerationCanvasStore.getState().nodes.map(node => [node.id, node]))
+    return new Map(incoming.flatMap((shot) => {
+      const node = nodes.get(clientIdToNodeId[shot.shotId] ?? '')
+      return node ? [[shot.shotId, landedNodeLive(node, new Set([...Object.keys(node.meta ?? {}), ...Object.keys(shot.candidate?.parameters ?? {})]))] as const] : []
+    }))
+  }
   const inLandingTxn = <T,>(fn: () => T): T => {
     project.assertCurrent()
-    return withCanvasGestureContext(ctx, fn)
+    const before = readShots()
+    const result = withCanvasGestureContext(ctx, fn)
+    for (const [shotId, after] of readShots()) recordLandedWrite(writes, shotId, before.get(shotId), after)
+    return result
   }
   // 只在本次真会落东西时打 barrier（有缺失节点 / 有要重绑定的 / 要新建分镜组）——纯回填/幂等空跑不该占一个撤销步。
   // 节点全落 groupCategoryId(shots) → ≥2 个就够建组（锚+镜同组，靠 referenceSheet 区分）。
@@ -281,6 +295,8 @@ export async function materializeShots(payload: MaterializeShotsPayload): Promis
       if (nodeId) {
         clientIdToNodeId[shot.shotId] = nodeId
         createdNodeIds.push(nodeId)
+        const created = readShots().get(shot.shotId)
+        if (created) recordLandedWrite(writes, shot.shotId, undefined, created)
         // 起草钉住的参考摆到节点上（D2 第③步）：发出读节点，节点上没有的就不会发出去。
         placeLandedReferences(nodeId, shot.candidate?.references ?? [], inLandingTxn)
       }
@@ -425,7 +441,7 @@ export async function materializeShots(payload: MaterializeShotsPayload): Promis
   editEffects.push(...generationEditEffects(project.binding.projectId, rebindable.map(shot => ({
     shotId: shot.shotId, nodeId: existingByShot.get(shot.shotId)!, revision: shot.candidate!.revision,
   })), beforeEdit))
-  return { bindings, createdNodeIds, groupId, anchorEdges, ...(editEffects.length ? { editEffects } : {}) }
+  return { bindings, createdNodeIds, groupId, anchorEdges, ...(editEffects.length ? { editEffects } : {}), ...(writes.size ? { wrote: [...writes.values()] } : {}) }
 }
 
 type AttachShotResultPayload = {

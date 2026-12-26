@@ -9,7 +9,7 @@ import { createCanvasLandingHost } from '../../../electron/productionRun/canvasL
 import type { ProductionRun } from '../../../electron/productionRun/productionRunTypes'
 import { describeDraftCanvasLanding, summarizeDraftedShotsForModel, writtenDraftFields, WRITTEN_DRAFT_FIELDS,
   type CanvasLandingEdit } from '../../../electron/shared/agentLane/draftCanvasLanding'
-import { stamp } from '../../../electron/shared/agentCapabilities/seenWrite'
+import { checkDraftRows, createSeenWriteMemory, landedCells, stamp } from '../../../electron/shared/agentCapabilities/seenWrite'
 import { admitAuthoredDurationWithAdjustment, settingReceipt } from '../../../electron/capabilityCore/generationAuthoredSettings'
 import { applyPickedNodeModel } from '../generationCanvas/nodes/buildNodeModelChangePatch'
 import { nodeModelSelection } from '../generationCanvas/agent/plannedNodeMeta'
@@ -36,6 +36,7 @@ vi.mock('../generationCanvas/agent/availableModels', async (importOriginal) => {
 
 import { listAvailableModelsForAgent } from '../generationCanvas/agent/availableModels'
 import { materializeShots, type MaterializeShotInput } from './multiShotCanvasLanding'
+import { landedNodeLive } from './landedShotIntent'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { resetClientIdRegistry } from '../generationCanvas/agent/applyCanvasToolCall'
 import { archetypeForNode } from '../generationCanvas/agent/referenceEdgeCapability'
@@ -694,4 +695,81 @@ describe('Agent 改稿只写它真改了的那几样（节点是唯一 owner）'
       expect(nodeAspectRatioValue(landedNode())).toBeNull()
     })
   })
+})
+
+// 「落画布这一笔自己写上去的格子才算见过」：写之前在画布上的、等待期间他改的，都不许被记成见过。
+// 反例：改成整个节点读回记见过 → 第 2、3 条红；什么都不记 → 第 1、4 条红。
+describe('落地带回自己写的格子', () => {
+  let landingProject: ProjectSessionTestHarness
+  beforeEach(async () => {
+    landingProject = createProjectSessionTestHarness()
+    await landingProject.open('project-a')
+    resetClientIdRegistry()
+    useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [], edges: [], groups: [] })
+  })
+  afterEach(() => landingProject.dispose())
+
+  const target = ['draft', 'run-intent', 'shot-1'] as const
+  const draftOf = (input: MaterializeShotInput) => ({ prompt: input.prompt, title: input.title, parameters: { ...input.candidate!.parameters },
+    model: { providerId: input.candidate!.vendor, modelId: input.candidate!.modelKey, modeId: input.candidate!.modeId, variantId: undefined } })
+  const conversation = () => createSeenWriteMemory({ immutableProjectUuid: 'p', projectGeneration: 1, sessionId: 's' })
+  type Memory = ReturnType<typeof conversation>
+  const remember = (memory: Memory, input: MaterializeShotInput, landed: Awaited<ReturnType<typeof land>>) =>
+    memory.delivered((landed.wrote ?? []).flatMap(entry => landedCells(target, draftOf(input), entry)))
+  /** 下一次只改时长：和写镜头工具同一个核对。 */
+  const changeDuration = (memory: Memory, input: MaterializeShotInput) => {
+    const before = draftOf(input)
+    const check = checkDraftRows([{ target, before, after: { ...before, parameters: { ...before.parameters, duration: 8 } },
+      live: landedNodeLive(landedNode(), ['duration']) }], memory.capture([target]))
+    return check.status === 'ready' ? 'ready' : check.feedback.unseenOnly ? 'unseen' : 'changed'
+  }
+
+  it('起草时程序补的时长记成见过：没人动过，下一次改一次就成', async () => {
+    const memory = conversation()
+    const first = shot(1)
+    remember(memory, first, await land([first]))
+    expect(metaOf(landedNode()).duration).not.toBeUndefined()
+    expect(changeDuration(memory, first)).toBe('ready')
+  })
+
+  it('他手改过时长，助手这一笔只改标题：时长不算见过，下一次改时长仍被拦', async () => {
+    const memory = conversation()
+    const first = shot(1)
+    remember(memory, first, await land([first]))
+    userSets('duration', 12)
+    const second = shot(2, {}, { title: '新标题' })
+    const landed = await land([second])
+    expect(landed.wrote![0].fields).not.toContain('parameters.duration')
+    remember(memory, second, landed)
+    expect(changeDuration(memory, second)).toBe('changed')
+  })
+
+  it('落画布的同一刻他改了另一格：那一格不算见过', async () => {
+    const memory = conversation()
+    const first = shot(1)
+    remember(memory, first, await land([first]))
+    await whileLoadingModels(() => userSets('duration', 12))
+    const second = shot(2, {}, { prompt: '她回头' })
+    const landed = await land([second])
+    expect(landed.wrote![0].fields).toContain('prompt')
+    expect(landed.wrote![0].fields).not.toContain('parameters.duration')
+    remember(memory, second, landed)
+    expect(metaOf(landedNode()).duration).toBe(12)
+    expect(changeDuration(memory, second)).toBe('changed')
+  })
+
+  it('换模型时重铺的默认值是自己写的：接着改时长一次就成', async () => {
+    const memory = conversation()
+    const first = shot(1)
+    remember(memory, first, await land([first]))
+    const second = shot(2, { vendor: 'apimart', modelKey: 'magi-2', modeId: undefined, mode: undefined })
+    remember(memory, second, await land([second]))
+    expect(metaOf(landedNode()).modelKey).toBe('magi-2')
+    expect(changeDuration(memory, second)).toBe('ready')
+  })
+
+  async function whileLoadingModels(mutate: () => unknown) {
+    const entries = await listAvailableModelsForAgent()
+    vi.mocked(listAvailableModelsForAgent).mockImplementationOnce(async () => { await mutate(); return entries })
+  }
 })

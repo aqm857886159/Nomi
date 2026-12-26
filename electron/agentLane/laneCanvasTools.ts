@@ -1,3 +1,4 @@
+import { seenFirstText } from "../shared/agentCapabilities/seenWrite";
 // Agent lane · `canvas.read` / `canvas.write` 的**执行那一半**。
 //
 // 说明书那一半是 `verbs/readVerbs.ts` 的 `look_at_canvas` 与 `verbs/writeVerbs.ts` 的
@@ -61,6 +62,7 @@ export function createCanvasLaneTools(port: CanvasLanePort): LaneToolDescriptor[
 }
 
 function canvasWriteNextAction(input: CanvasWriteInput, receipt: CanvasWriteResult): { kind: "none"; userSees: string; changeId?: string } {
+  if (seenFirstText(receipt)) return { kind: "none", userSees: "Nothing changed on the canvas." };
   if ("cancelled" in receipt) return { kind: "none", userSees: "Nothing changed: the user declined the proposal." };
   const what = input.operation === "connect_canvas_edges" ? "the new reference links"
     : input.operation === "tidy_canvas" ? "the tidied layout"
@@ -74,6 +76,8 @@ function canvasWriteNextAction(input: CanvasWriteInput, receipt: CanvasWriteResu
  * 模型看到的是一张**收据**，不是被写进去的正文——正文它自己刚写的，回显一遍只是在烧上下文。
  */
 function canvasWriteReceiptText(input: CanvasWriteInput, receipt: CanvasWriteResult): string {
+  const shownFirst = seenFirstText(receipt);
+  if (shownFirst) return shownFirst;
   if ("cancelled" in receipt) return `The user declined the ${input.operation} proposal. Nothing changed on the canvas.`;
   const lines = [`Applied directly (undoable).`];
   if ("clientIdToNodeId" in receipt) {

@@ -254,11 +254,12 @@ describe('Text visible to the model versus the canonical canvas', () => {
     store().writeNodeBody(id, tiptapDocFromPlainText(hand) as TiptapDocJson, { persist: false })
     expect(bodyOf(id)).toBe(hand)
   }
-  async function requireCurrent(lane: Awaited<ReturnType<typeof openTextLane>>, id: string, text: string, afterApproval?: () => void) {
+  async function requireCurrent(lane: Awaited<ReturnType<typeof openTextLane>>, id: string, text: string, afterApproval?: () => void, unseen = false) {
     const result = await lane.replace(id, '夜里，' + first, afterApproval)
     expect(bodyOf(id)).toBe(text)
     expect(receiptHarness.commits).toHaveLength(0)
-    expect(result.ok, result.text).toBe(false)
+    // 只是没看过 → 普通结果；他改过 → 拦。两种都不写。
+    expect(result.ok, result.text).toBe(unseen)
     expect(result.text).toContain(text)
     const shown = result.text.slice(result.text.indexOf(text), result.text.indexOf(text) + text.length)
     const retry = await lane.replace(id, '夜里，' + shown)
@@ -317,7 +318,7 @@ describe('Text visible to the model versus the canonical canvas', () => {
     expect(store().nodes).toHaveLength(0)
     restoreWorkbenchProjectPayload(normalizePayload(JSON.parse(saved)))
     expect(bodyOf(id)).toBe(hand)
-    await requireCurrent(await openTextLane(), id, hand)
+    await requireCurrent(await openTextLane(), id, hand, undefined, true)
   })
   it('C06 the transaction barrier rejects a write during receipt preparation and releases it afterwards', async () => {
     const id = addTextNode(first).id
@@ -410,7 +411,8 @@ describe('Text visible to the model versus the canonical canvas', () => {
     const id = addTextNode(text).id
     const lane = await openTextLane()
     const blocked = await lane.replace(id, '旧稿')
-    expect(blocked.ok).toBe(false)
+    expect(blocked.text).toContain('nothing was changed')
+    expect(bodyOf(id)).toBe(text)
     expect(blocked.text).toContain('(partial)')
     expect(blocked.text).not.toContain(hand)
     const append = await lane.append(id, '又一段')

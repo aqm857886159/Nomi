@@ -27,7 +27,7 @@ describe('The same gate for all three owners', () => {
       const prior = ledger.capture([target])
       const attempt = change(target, field, hand, stale)
       const result = checkSeenWrite(desktop, prior, [attempt])
-      expect(result).toEqual({ action: 'refresh', conflicts: [{ target, field, why: 'changed' }] })
+      expect(result).toEqual({ action: 'refresh', conflicts: [{ target, field, why: 'changed' }], unseenOnly: false })
       // The next precomputed call from the same assistant has not read the refusal.
       expect(checkSeenWrite(desktop, ledger.capture([target]), [attempt]).action).toBe('refresh')
       // Receiving no visible reply, an internal probe, or a canceled refresh grants no access.
@@ -58,10 +58,10 @@ describe('The same gate for all three owners', () => {
       const ledger = createSeenWriteMemory(scope)
       const attempt = change(target, field, hand, stale)
       const decision = () => checkSeenWrite(desktop, ledger.capture([target]), [attempt])
-      expect(decision()).toMatchObject({ action: 'refresh', conflicts: [{ why: 'unseen' }] })
+      expect(decision()).toMatchObject({ action: 'refresh', conflicts: [{ why: 'unseen' }], unseenOnly: true })
       for (const visibility of ['partial', 'notice-only'] as const) {
         ledger.delivered([evidence(target, field, hand, visibility)])
-        expect(decision()).toMatchObject({ action: 'refresh', conflicts: [{ why: 'incomplete' }] })
+        expect(decision()).toMatchObject({ action: 'refresh', conflicts: [{ why: 'incomplete' }], unseenOnly: false })
       }
       ledger.delivered([evidence(target, field, hand)])
       expect(decision().action).toBe('apply')
@@ -84,6 +84,13 @@ describe('The same gate for all three owners', () => {
     expect(checkSeenWrite(desktop, ledger.capture([row]), [change(row, 'durationSec', '7', '3')]).action).toBe('refresh')
   })
 
+  it('calls it merely unseen only when nothing seen has changed', () => {
+    const ledger = createSeenWriteMemory(scope)
+    ledger.delivered([evidence(row, 'prompt', oldText)])
+    expect(checkSeenWrite(desktop, ledger.capture([row, another]),
+      [change(row, 'prompt', hand, stale), change(another, 'prompt', '2', '3')])).toMatchObject({ action: 'refresh', unseenOnly: false })
+  })
+
   it('treats partial timeline inspection as evidence for that range alone', () => {
     const ledger = createSeenWriteMemory(scope)
     ledger.delivered([evidence(title, 'text', oldText), evidence(text, 'text', 'caption')])
@@ -98,7 +105,7 @@ describe('The same gate for all three owners', () => {
     ledger.delivered([evidence(row, 'prompt', oldText), evidence(row, 'promptSegments', 'initial'), evidence(another, 'prompt', '2')])
     const result = checkSeenWrite(desktop, ledger.capture([row, another]), [change(row, 'prompt', oldText, stale),
       change(row, 'promptSegments', 'manual', null), change(another, 'prompt', '2', '3')])
-    expect(result).toEqual({ action: 'refresh', conflicts: [{ target: row, field: 'promptSegments', why: 'changed' }] })
+    expect(result).toEqual({ action: 'refresh', conflicts: [{ target: row, field: 'promptSegments', why: 'changed' }], unseenOnly: false })
     expect('permit' in result).toBe(false)
   })
 

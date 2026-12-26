@@ -1,6 +1,6 @@
 import type { ShotAddress } from '../../../../electron/shared/agentCapabilities/generationPlanSchemas'
 import { generationShotEnvelopeOf } from '../../../../electron/shared/generationShotEnvelope'
-import { inspectLandedReferences } from '../../capability/landedShotIntent'
+import { landedNodeLive } from '../../capability/landedShotIntent'
 import { nodeModelSelection } from '../../generationCanvas/agent/plannedNodeMeta'
 import { checkDraftRows, type Basis, type DraftRow, type WriteFeedback } from '../../../../electron/shared/agentCapabilities/seenWrite'
 import { planAnchorSchema, planShotSchema, reconcilePlanShotDurations, storyboardPlanSchema } from '../../../../electron/shared/storyboard/storyboardPlanSchema'
@@ -80,10 +80,8 @@ export function hasAgentStoryboardDesign(data: Record<string, unknown>): boolean
         const node = nodes.find(item => item.meta?.productionRunId === operationId && item.meta.productionShotId === shotId)
         if (!node) continue
         const prior = node.meta?.[CANDIDATE_META_KEYS.candidateRevision]
-        const parameters = Object.fromEntries(parameterKeys.map(key => ['parameters.' + key, node.meta?.[key]]))
         addresses.push({ operationId, shotId, nodeIds: [node.id], prior: typeof prior === 'number' ? prior : undefined,
-          live: { prompt: node.prompt ?? '', title: node.title, ...inspectLandedReferences(node),
-            ...nodeModelSelection(node.meta), ...parameters } })
+          live: landedNodeLive(node, parameterKeys) })
       }
     }
     return addresses

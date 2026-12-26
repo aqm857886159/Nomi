@@ -1,4 +1,5 @@
 import { isCurrentShotWrite } from '../shared/agentCapabilities/isShotWrite'
+import { seenFirstText } from '../shared/agentCapabilities/seenWrite'
 import { describeDraftCanvasLanding, draftCanvasLandingOf, summarizeDraftedShotsForModel } from '../shared/agentLane/draftCanvasLanding'
 import { describeGenerateOutcome } from '../shared/agentLane/generateOutcomeReceipt'
 import type { RuntimeToolCall, RuntimeToolDecision } from '../shared/agentCapabilities/transportContracts'
@@ -260,6 +261,8 @@ export function createExtendedLaneTools(port: LaneExtendedPort): LaneToolDescrip
         nextAction: 'Read the current project state and review the current identifiers and approval before requesting a new action.'
           + (toolMaySubmitGeneration(spec.name) ? ' Do not repeat an unknown paid submission.' : ''),
       }))
+      const shownFirst = seenFirstText(decision.result)
+      if (shownFirst) return { ok: true, text: shownFirst, details: decision.result }
       throwIfExportRefused(spec.name, decision.result)
       const text = isCurrentShotWrite(spec.name)
         ? summarizeDraftedShotsForModel(decision.result, operationIdOf(decision.result)) ?? 'Draft saved. Read the project for its current shot identifiers.'

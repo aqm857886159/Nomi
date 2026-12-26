@@ -1,7 +1,8 @@
-import { UnseenEdit } from "../shared/agentCapabilities/seenWrite";
+import { showFirst, UnseenEdit } from "../shared/agentCapabilities/seenWrite";
 import { assertIssuedGenerationPlanning } from "./generationPlanningIssue";
 import { stopHasNothingToRecall } from "./canvasShotRunApi";
-import { DRAFT_CANVAS_LANDING_KEY, WRITTEN_SHOT_IDS, readEditEffects, type DraftCanvasLanding } from "../shared/agentLane/draftCanvasLanding";
+import { landedDraftReceipt } from "./generationPlanPatch";
+import { DRAFT_CANVAS_LANDING_KEY, WRITTEN_DRAFT_FIELDS, WRITTEN_SHOT_IDS, readEditEffects, type DraftCanvasLanding } from "../shared/agentLane/draftCanvasLanding";
 import { undecidedShotIds, type GeneratePresentationOutcome } from "../shared/productionGenerationPresentation";
 import { GenerationScopeRefusal, NO_CURRENT_OFFER, resolveUndecidedGenerationShotScope } from '../shared/agentCapabilities/generationShotScope';
 import { productionTaskAbsenceCode } from '../productionRun/productionRunErrors';
@@ -479,11 +480,16 @@ export function createPiGenerationTransportAdapter(
     if (!id || !deps.draftLanding || !result || typeof result !== "object" || Array.isArray(result)) return result;
     const landing = await deps.draftLanding(projectId, id);
     if (!landing) return result;
-    if (landing.state !== "placed" || !landing.editEffects) return { ...result, [DRAFT_CANVAS_LANDING_KEY]: landing };
-    const { editEffects, ...placement } = landing;
+    if (landing.state !== "placed") return { ...result, [DRAFT_CANVAS_LANDING_KEY]: landing };
+    const { wrote, ...placed } = landing;
+    const plan = wrote && deps.readRun?.(projectId, id);
+    if (wrote && plan?.generationPlan) result = { ...result, [WRITTEN_DRAFT_FIELDS]: [...((result as { [WRITTEN_DRAFT_FIELDS]?: [] })[WRITTEN_DRAFT_FIELDS] ?? []),
+      ...landedDraftReceipt(id, { ...plan.generationPlan, sourceDocumentId: plan.origin.sourceDocument ? "document" : undefined }, wrote)] };
+    if (!placed.editEffects) return { ...(result as object), [DRAFT_CANVAS_LANDING_KEY]: placed };
+    const { editEffects, ...placement } = placed;
     const single = landing.shotCount === 1 && changed.length === 1 && changed[0] === undefined;
     const current = readEditEffects(editEffects, single ? undefined : new Set(changed));
-    return { ...result, [DRAFT_CANVAS_LANDING_KEY]: current.length ? { ...placement, editEffects: current } : placement };
+    return { ...(result as object), [DRAFT_CANVAS_LANDING_KEY]: current.length ? { ...placement, editEffects: current } : placement };
   };
 
   return Object.freeze({
@@ -580,6 +586,7 @@ export function createPiGenerationTransportAdapter(
       } catch (error) {
         if (error instanceof UnseenEdit && context?.editReader) {
           context.editReader.show(error.feedback);
+          if (error.feedback.unseenOnly) return { ok: true, result: showFirst(error.feedback.now), silent: false };
           return { ok: false, code: "capability_target_stale", message: error.message, now: error.feedback.now };
         }
         if (policyDecisionAttempt && deps.markPolicyDecisionFailed) {

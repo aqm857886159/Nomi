@@ -15,6 +15,7 @@ import { localAssetUrl } from "../assets/assetPaths";
 import { canvasPreviewFieldsFromReceipt, type CanvasPreviewState } from "../shared/canvas/canvasMediaPreview";
 import type { ProductionRun, ProductionGenerationShot } from "./productionRunTypes";
 import type { PlanCandidate } from "../capabilityCore/executionContract";
+import type { LandedWrite } from "../shared/agentCapabilities/seenWrite";
 import type { MaterializeShotCandidateWire } from "../shared/canvas/materializeShotCandidate";
 import { logInfo, logWarn } from "../logging/logger";
 import { deriveProductionShotState, productionJobResults, productionRunRecordId } from "../shared/productionShotPhase";
@@ -341,6 +342,8 @@ export type CanvasLandingDeps = {
   requestRenderer: (op: string, payload: unknown, timeoutMs: number) => Promise<unknown>;
   /** 渲染层报回的、此刻画布上真有的「锚 → 视频」边（节点 id 对）：草稿回执读它（见 draftCanvasLanding）。 */
   anchorEdgesReported?: (edges: ReadonlyArray<{ source: string; target: string }>, effects: GenerationEditEffect[]) => void;
+  /** 渲染层这一笔自己写上去的格子（回执据它记成见过）。 */
+  writesReported?: (wrote: readonly LandedWrite[]) => void;
   /** 执行一条 Run 命令（bind-shot-nodes 写回 nodeId）。 */
   bindShotNodes: (projectId: string, runId: string, expectedRevision: number, bindings: Array<{ shotId: string; nodeId: string }>) => Promise<void>;
   projectRoot: string | null;
@@ -391,7 +394,8 @@ export async function landCanvasForRunOrThrow(run: ProductionRun, deps: CanvasLa
     shot.checked = edit && edit.revision === shot.candidate?.revision ? edit : null;
   }
   if (deps.isCurrent && !deps.isCurrent()) return false;
-  const rendered = (await deps.requestRenderer("production.materialize-shots", payload, 60_000)) as { bindings?: unknown; anchorEdges?: unknown; editEffects?: unknown } | null;
+  const rendered = (await deps.requestRenderer("production.materialize-shots", payload, 60_000)) as { bindings?: unknown; anchorEdges?: unknown; editEffects?: unknown; wrote?: LandedWrite[] } | null;
+  if (rendered?.wrote) deps.writesReported?.(rendered.wrote);
   if (deps.anchorEdgesReported && Array.isArray(rendered?.anchorEdges)) {
     deps.anchorEdgesReported(rendered!.anchorEdges.flatMap((raw) => {
       const edge = raw && typeof raw === "object" && !Array.isArray(raw) ? raw as Record<string, unknown> : {};

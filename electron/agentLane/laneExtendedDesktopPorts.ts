@@ -1,3 +1,4 @@
+import { showFirst } from '../shared/agentCapabilities/seenWrite'
 import { isCurrentShotWrite } from '../shared/agentCapabilities/isShotWrite'
 import type { watchSpendCardClose } from './laneSpendCardClose'
 import type { DirectorPreviewSpendBlockReason } from '../shared/director/directorPreviewStatus'
@@ -41,6 +42,8 @@ type Prepared =
   | { kind: 'export'; value: PreparedExportWrite }
   | { kind: 'skill'; value: PreparedSkillWrite }
   | { kind: 'direct'; value: { call: RuntimeToolCall } }
+  /** 这条对话还没看过要改的那几格：不写，执行时把现状当结果交回去。 */
+  | { kind: 'seenFirst'; now: string }
 
 type Pending = { call: RuntimeToolCall; prepared: Prepared; approved?: (CanvasWriteApprovalAuthority & { turnId?: string }) | true; generationContext?: GenerationInvocationContext
   /** 预检时这条消息带上来的可用模型清单：写镜头工具 的完整名字在它里面查表，执行期用同一份，不重新取。 */
@@ -241,9 +244,11 @@ export function createLaneExtendedDesktopPorts(input: LaneExtendedDesktopPortsIn
           const conflict = check.conflicts.find(item => item.why === 'changed') ?? check.conflicts[0]
           const target = conflict.target
           const current = target[0] === 'timeline' && target[1] === 'text' ? pages.get(target[2]) : read
+          const now = input.memory.show(current, call.toolCallId)
+          if (check.unseenOnly) return { kind: 'seenFirst', now }
           throw new LaneDomainFailure(laneFailureFromDecision({
-            toolName: call.toolName, code: conflict.why === 'changed' ? 'timeline_edited_since_seen' : 'timeline_text_unseen',
-            message: undefined, now: input.memory.show(current, call.toolCallId),
+            toolName: call.toolName, code: 'timeline_edited_since_seen',
+            message: undefined, now,
             fallbackCode: 'capability_target_stale', nextAction: 'Use the current timeline to revise the edit.',
           }))
         }
@@ -304,7 +309,7 @@ export function createLaneExtendedDesktopPorts(input: LaneExtendedDesktopPortsIn
       const entry = pending.get(call.toolCallId)
       if (!entry) return
       if (entry.approved || disposed || entry.call.toolName !== call.toolName) rejectPreparation('capability_authority_invalid')
-      if (entry.prepared.kind === 'direct') {
+      if (entry.prepared.kind === 'direct' || entry.prepared.kind === 'seenFirst') {
         // The lane's approval note is already durable before this callback; no G5 journal is fabricated.
         entry.approved = true
         if (isCurrentShotWrite(entry.call.toolName)) {
@@ -447,6 +452,8 @@ export function createLaneExtendedDesktopPorts(input: LaneExtendedDesktopPortsIn
       if (result.ok && resolvedModels?.length && result.result && typeof result.result === 'object') {
         result = { ...result, result: { ...(result.result as Record<string, unknown>), modelNamesResolved: resolvedModels } }
       }
+    } else if (prepared.kind === 'seenFirst') {
+      result = { ok: true, result: showFirst(prepared.now) }
     } else {
       if (approved === true) return failure('capability_authority_invalid')
       switch (prepared.kind) {

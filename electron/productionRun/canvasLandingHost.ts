@@ -1,3 +1,4 @@
+import type { LandedWrite } from "../shared/agentCapabilities/seenWrite";
 // 画布落地的**宿主装配**（从 appIntegration 拆出，守 800 行门岗 · R9）。
 //
 // 这里只做一件事：把「一个 Run → 落成画布占位/组/回填 result，并把 shotId→nodeId 写回 Run」这条链装配成可调用的口子，
@@ -140,6 +141,8 @@ export function createCanvasLandingHost(deps: CanvasLandingHostDeps): CanvasLand
   };
   // 每个 Run 最近一次落地后，渲染层报回的画布上真有的「锚 → 视频」边（节点 id 对）。回执读它，不读计划里的意图。
   const landingByRun = new Map<string, LandingFacts>();
+  // 还没交给回执的「自己写上去的格子」。跟随那几次落地也会写，所以攒着，问结果时一次取走。
+  const writesByRun = new Map<string, LandedWrite[]>();
   /** 一份落地依赖：渲染层、项目根、计划名，以及把绑定写回 Run 的那条命令。投影与派发前落地共用（P1 一个家）。 */
   const landingDeps = (projectId: string, landing: ProductionRun): CanvasLandingDeps => ({
     requestRenderer: deps.requestRenderer,
@@ -152,6 +155,10 @@ export function createCanvasLandingHost(deps: CanvasLandingHostDeps): CanvasLand
         if (prior.effect === "kept" && !effects.some(edit => edit.effect === "kept" && edit.shotId === prior.shotId)) effects.push(prior);
       }
       landingByRun.set(key, { edges, effects });
+    },
+    writesReported: (wrote) => {
+      const key = runKey(projectId, landing.runId);
+      writesByRun.set(key, [...(writesByRun.get(key) ?? []), ...wrote]);
     },
     planName: landing.authoring?.title ?? landing.brief?.goal,
     ...(deps.resolveReferenceUrl ? { resolveReferenceUrl: deps.resolveReferenceUrl } : {}),
@@ -294,7 +301,11 @@ export function createCanvasLandingHost(deps: CanvasLandingHostDeps): CanvasLand
       try {
         await settleLanding(projectId);
         const run = deps.readRun(projectId, runId);
-        return run ? draftCanvasLandingOfRun(run, deps.isProjectOpen(projectId), landingByRun.get(runKey(projectId, runId))) : undefined;
+        const key = runKey(projectId, runId);
+        const landing = run ? draftCanvasLandingOfRun(run, deps.isProjectOpen(projectId), landingByRun.get(key)) : undefined;
+        const wrote = writesByRun.get(key);
+        writesByRun.delete(key);
+        return landing?.state === "placed" && wrote ? { ...landing, wrote } : landing;
       } catch {
         return undefined;
       }

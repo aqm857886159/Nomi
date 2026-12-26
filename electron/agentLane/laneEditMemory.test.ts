@@ -93,8 +93,10 @@ describe('创作者中途动过', () => {
     const lane = await openTimelineLane()
     await lane.call('remove_clips', remove('clip-c'))
     creator().undoTimeline()
-    expect(await lane.call('update_texts', retitle('回家'))).toMatchObject({ ok: false, failure: { now: expect.stringContaining('clip-c') } })
+    expect(await lane.call('update_texts', retitle('回家'))).toMatchObject({ ok: true, text: expect.stringMatching(/nothing was changed[\s\S]*clip-c/) })
+    expect(texts()[0]).toBe('归途 0-30')
     expect(await lane.call('update_texts', retitle('回家'))).toMatchObject({ ok: true })
+    expect(texts()[0]).toBe('回家 0-30')
   })
 
   it('没能把现在的样子交给它，就不算看过：再发还是不落，直到它读到', async () => {
@@ -205,10 +207,12 @@ describe('Model-visible timeline text and manual edits', () => {
     restoreWorkbenchProjectPayload(normalizePayload(JSON.parse(saved)))
     expect(texts()[0]).toBe(byHand + ' 0-30')
     const reopened = await openTimelineLane()
-    const conflict = await reopened.call('update_texts', retitle('夜里归途'))
+    // 重开以后没有记忆：先把现状当普通结果给它，一个字不写。
+    const shown = await reopened.call('update_texts', retitle('夜里归途'))
     expect(texts()[0]).toBe(byHand + ' 0-30')
-    if (conflict.ok) throw new Error('a fresh revision was confused with a read')
-    expect(renderLaneToolFailure(conflict.failure)).toContain(byHand)
+    if (!shown.ok) throw new Error('没记忆被当成了有人改过')
+    expect(shown.text).toContain('nothing was changed')
+    expect(shown.text).toContain(byHand)
     expect(await reopened.call('update_texts', retitle('夜里' + byHand))).toMatchObject({ ok: true })
     expect(texts()[0]).toBe('夜里' + byHand + ' 0-30')
   })
@@ -299,7 +303,7 @@ describe('Precomputed calls versus an actual follow-up response', () => {
 it('T09 removing a video never shows the model an unrelated title', async () => {
   const lane = await openTimelineLane()
   expect(await lane.call('remove_clips', remove('clip-c'))).toMatchObject({ ok: true })
-  expect(await lane.call('update_texts', retitle('回家'))).toMatchObject({ ok: false, failure: { now: expect.stringContaining('归途') } })
+  expect(await lane.call('update_texts', retitle('回家'))).toMatchObject({ ok: true, text: expect.stringMatching(/nothing was changed[\s\S]*归途/) })
   expect(texts()[0]).toBe('归途 0-30')
   expect(await lane.call('update_texts', retitle('回家'))).toMatchObject({ ok: true })
 })

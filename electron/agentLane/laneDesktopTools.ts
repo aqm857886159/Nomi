@@ -1,3 +1,4 @@
+import { showFirst } from '../shared/agentCapabilities/seenWrite'
 import { parseSurfacePortFailure, surfacePortFailureAdvice } from '../shared/surfacePortBinding'
 import { committedProjectAgentReceiptMatchesApproval } from '../capabilityCore/projectAgentProposalReceiptCorrelation'
 import type { CanvasWriteApprovalAuthority } from '../shared/agentCapabilities/transportContracts'
@@ -113,11 +114,15 @@ export function createDesktopLaneTools(input: {
     preparedCanvases.delete(context.toolCallId)
     const value = prepared.invocation.input
     const reader = memory.reader(context.toolCallId)
-    function refresh(id: string, body: string, clipped = false): never {
+    function show(id: string, body: string, clipped = false) {
       const partial = clipped || body.length > MAX_CANVAS_TEXT_NODE_CHARACTERS
       const text = body.slice(0, MAX_CANVAS_TEXT_NODE_CHARACTERS)
       const now = `Current text of ${id}${partial ? ' (partial)' : ''}:\n${text}`
       reader.show({ now, fields: [canvasBody(id, body, partial)] })
+      return { now, partial }
+    }
+    function refresh(id: string, body: string, clipped = false): never {
+      const { now, partial } = show(id, body, clipped)
       throw new LaneDomainFailure({ code: 'capability_target_stale', now,
         message: 'The current node text was not in your last complete view. Nothing changed.',
         nextAction: partial ? 'Do not replace an incomplete body. Append to the current text if appropriate.' : 'Revise your edit using the current text.' })
@@ -126,7 +131,11 @@ export function createDesktopLaneTools(input: {
     if (value.operation === 'set_node_text') {
       if (!prepared.body) throw new Error('capability_target_stale')
       const verdict = checkCanvasBody(value, prepared.body, reader)
-      if (verdict.action === 'refresh') refresh(prepared.body.id, prepared.body.text)
+      if (verdict.action === 'refresh') {
+        if (!verdict.unseenOnly) refresh(prepared.body.id, prepared.body.text)
+        approvals.delete(context.toolCallId)
+        return showFirst(show(prepared.body.id, prepared.body.text).now) as unknown as T
+      }
       written = verdict.permit
     }
     const decision = await canvasWrite.execute(prepared, approval, context.signal)

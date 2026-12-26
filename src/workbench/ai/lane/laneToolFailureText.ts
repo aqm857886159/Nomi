@@ -201,10 +201,6 @@ const CAPABILITY_FAILURE_COPY = {
     summaryKey: 'agentPanelV4.capErrStaleRevisionSummary',
     hintKey: 'agentPanelV4.capErrStaleRevisionHint',
   },
-  timeline_text_unseen: {
-    summaryKey: 'agentPanelV4.capErrTimelineTextUnseenSummary',
-    hintKey: 'agentPanelV4.capErrTimelineTextUnseenHint',
-  },
   timeline_edited_since_seen: {
     summaryKey: 'agentPanelV4.capErrStaleRevisionSummary',
     hintKey: 'agentPanelV4.capErrStaleRevisionHint',

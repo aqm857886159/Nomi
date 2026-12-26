@@ -45,6 +45,8 @@ export type DraftCanvasLanding =
     nodes: ReadonlyArray<Readonly<{ shotId: string; nodeId: string }>>;
     shotCount: number;
     editEffects?: readonly GenerationEditEffect[];
+    /** 落地这一笔自己写上去的格子；只给主进程记「见过」，不进回执。 */
+    wrote?: readonly import('../agentCapabilities/seenWrite').LandedWrite[];
     /** 画布上此刻真有的「锚 → 视频」边（渲染层落地后报回的事实）。回执里「参考件数 / 接没接上」只读它，不读计划里的意图。 */
     edges?: ReadonlyArray<Readonly<{ anchorNodeId: string; shotNodeId: string }>>;
   }>

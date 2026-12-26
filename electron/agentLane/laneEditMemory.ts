@@ -1,6 +1,6 @@
 // 对话记着实际看过和写成的格子，以及尚未撤回的操作。工具和模型都不用持有版本参数。
 // 只在内存里：重开项目就是一条什么都没看过、没改过的对话。
-import { createSeenWriteMemory, key, type EditReader, type OwnWrites, type Observation, type Scope } from '../shared/agentCapabilities/seenWrite'
+import { createSeenWriteMemory, key, seenFirstText, type EditReader, type OwnWrites, type Observation, type Scope } from '../shared/agentCapabilities/seenWrite'
 import { writtenDraftFields } from '../shared/agentLane/draftCanvasLanding'
 import { isShotWrite } from '../shared/agentCapabilities/isShotWrite'
 import { parseChangeId } from '../shared/agentCapabilities/changeId'
@@ -115,7 +115,7 @@ export function createLaneEditMemory(binding?: Pick<Scope, 'immutableProjectUuid
     watch: (tool: LaneToolDescriptor): LaneToolDescriptor => ({ ...tool, async execute(args, context) {
       const current = ledger
       const outcome = await tool.execute(args, context)
-      if (outcome.ok && !context.signal.aborted && current === ledger) {
+      if (outcome.ok && !context.signal.aborted && current === ledger && !seenFirstText(outcome.details)) {
         if (isShotWrite(tool.name)) written({ origin: current.origin, writes: writtenDraftFields(outcome.details) })
         record(tool.name, outcome.details)
         if (outcome.observed) offer(context.toolCallId, outcome.text, outcome.observed)

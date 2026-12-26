@@ -19,7 +19,16 @@ export type Edit = Cell & (
 )
 export type Basis = { origin: Origin; fields: readonly Evidence[] }
 export type Observation = { fields: readonly Evidence[]; revision?: string }
-export type WriteFeedback = { now: string; fields: readonly Evidence[] }
+/** unseenOnly：没有一处是「看过以后又变了」，只是这条对话还没看过。给它看现状即可，不算失败。 */
+export type WriteFeedback = { now: string; fields: readonly Evidence[]; unseenOnly?: boolean }
+// 「还没看过，现在是这样」是一份普通结果：什么都没写。模型读到的正文只在这里拼，现状原样带上（记忆按原文认它送到了）。
+export const showFirst = (now: string) => ({ seenFirst: now })
+export function seenFirstText(result: unknown): string | undefined {
+  const now = (result as { seenFirst?: unknown } | null)?.seenFirst
+  return typeof now === 'string'
+    ? 'You have not seen this yet, so nothing was changed. Here is how it is now; make your change again from this:\n' + now
+    : undefined
+}
 export type EditReader = { origin: Origin; capture(targets: readonly Target[]): Basis; show(feedback: WriteFeedback): void }
 export class UnseenEdit extends Error {
   constructor(readonly feedback: WriteFeedback) { super('The current content differs from what you saw. Nothing was changed.') }
@@ -66,7 +75,9 @@ export function checkSeenWrite(origin: Origin, basis: Basis, edits: readonly Edi
       permit.writes.push({ ...ref(edit), stamp: edit.next, coverage: full ? 'full' : 'partial' })
     }
   }
-  return conflicts.length ? { action: 'refresh' as const, conflicts } : { action: 'apply' as const, permit }
+  return conflicts.length
+    ? { action: 'refresh' as const, conflicts, unseenOnly: conflicts.every(cell => cell.why === 'unseen') }
+    : { action: 'apply' as const, permit }
 }
 
 export function createSeenWriteMemory(scope: Scope, maxEntries = 2048) {
@@ -96,6 +107,8 @@ export function changedFields(target: Target, before: Record<string, unknown>, a
   })
 }
 
+/** 落画布这一笔自己写上去的格子和落地值；`created` = 节点是这一笔新建的。写之前就在画布上的手改不在里面。 */
+export type LandedWrite = { shotId: string; created: boolean; fields: string[]; live: Record<string, unknown> }
 export type DraftRow = { target: Target; before: object; after: object; live?: Record<string, unknown> }
 export type DraftCheck = { status: 'changed'; feedback: WriteFeedback }
   | { status: 'ready'; written: readonly Evidence[]; notice?: string }
@@ -107,10 +120,7 @@ export function checkDraftRows(rows: DraftRow[], seen: Basis | undefined): Draft
   const edits = rows.flatMap(({ target, before, after, live }) => {
     const prior = fieldsOf(before)
     return changedFields(target, prior, fieldsOf(after)).map(edit => {
-      const draft = prior[edit.field]
-      // A fresh operation can precede its canvas projection. Neither owner may hide the other.
-      const differs = live && Object.prototype.hasOwnProperty.call(live, edit.field) && edit.stamp !== stamp(live[edit.field])
-      const value = differs ? { draft, canvas: live[edit.field] } : draft
+      const { value, differs } = cellValue(edit.field, prior, live)
       current.set(key(edit), value)
       if (!differs) return edit
       const replacement = edit.effect === 'create' ? { ...edit, effect: 'replace' as const } : edit
@@ -135,12 +145,30 @@ export function checkDraftRows(rows: DraftRow[], seen: Basis | undefined): Draft
         })) : cell.field === 'referenceUrl' ? stamp(value) : value
       return label(cell) + ': ' + JSON.stringify(visible ?? null)
     })
-    return { status: 'changed', feedback: { now: lines.join('\n'), fields } }
+    return { status: 'changed', feedback: { now: lines.join('\n'), fields, unseenOnly: result.unseenOnly } }
   }
   const { changedElsewhere, overwritten, writes } = result.permit
   const notice = changedElsewhere.length ? 'Kept user changes to ' + changedElsewhere.map(label).join(', ')
     : overwritten.length ? 'Replaced ' + overwritten.map(label).join(', ') : undefined
   return { status: 'ready', written: writes, ...(notice ? { notice } : {}) }
+}
+
+// 一格此刻的值：画布上另有一份就两份一起算。核对和「落地后记成见过」只从这里取。
+function cellValue(field: string, draft: Record<string, unknown>, live?: Record<string, unknown>) {
+  const own = draft[field]
+  if (!live || !Object.prototype.hasOwnProperty.call(live, field)) return { value: own, differs: false }
+  let canvas = live[field]
+  // Do not turn a renderer-supplied default into a manual change on an unqualified model.
+  if (field === 'model' && live.automaticMode && canvas && typeof canvas === 'object'
+    && !(own as { modeId?: string } | undefined)?.modeId) canvas = { ...canvas, modeId: undefined }
+  const differs = stamp(own) !== stamp(canvas)
+  return { value: differs ? { draft: own, canvas } : own, differs }
+}
+
+export function landedCells(target: Target, draft: object, { created, fields, live }: LandedWrite): Evidence[] {
+  const own = fieldsOf(draft)
+  const names = new Set(created ? [...Object.keys(own), ...fields] : fields)
+  return Array.from(names, field => ({ target, field, stamp: stamp(cellValue(field, own, live).value), coverage: 'full' as const }))
 }
 
 function fieldsOf(row: object, prefix = ''): Record<string, unknown> {

@@ -12,7 +12,7 @@ import { resolveModelArchetype } from "../shared/modelArchetypes";
 import { modeTransportFor } from "../shared/videoCapabilities/modeTransport";
 import { statedMode } from "../shared/modelArchetypes/modeForInputs";
 import type { ResolvedModelName } from "../shared/agentCapabilities/modelHandle";
-import { checkDraftRows, stamp, UnseenEdit, type DraftRow, type EditReader } from "../shared/agentCapabilities/seenWrite";
+import { landedCells, type LandedWrite, checkDraftRows, stamp, UnseenEdit, type DraftRow, type EditReader } from "../shared/agentCapabilities/seenWrite";
 import { WRITTEN_DRAFT_FIELDS, type CheckedCanvasEdit } from "../shared/agentLane/draftCanvasLanding";
 import { shotLabel, generationShotEnvelopeOf, withShotAuthorFields, shotAuthorFields, type GenerationShotEnvelope, type ShotAuthorPatch } from "../shared/generationShotEnvelope";
 import type { GenerationInvocationContext } from "../shared/agentCapabilities/generationInvocationContext";
@@ -357,6 +357,19 @@ export function newDraftReceipt(operationId: string, shots: readonly StoredShot[
   return { [WRITTEN_DRAFT_FIELDS]: result.status === "ready" ? result.written : [] };
 }
 
+/** 落画布这一笔写上去的格子记成见过：草稿那一半和核对时是同一个投影。文稿方案的格子不在这儿记。 */
+export function landedDraftReceipt(operationId: string, operation: {
+  sourceDocumentId?: string; candidate: PlanCandidate; shots?: ReadonlyArray<StoredShot>;
+}, wrote: readonly LandedWrite[]) {
+  if (operation.sourceDocumentId) return [];
+  return wrote.flatMap((entry) => {
+    const stored = operation.shots?.find(shot => shot.shotId === entry.shotId);
+    if (!stored && entry.shotId !== operation.candidate.candidateId) return [];
+    const { candidate, ...shot } = stored ?? { candidate: operation.candidate };
+    return landedCells(["draft", operationId, entry.shotId], draftFields(candidate, stored ? shot as GenerationShotEnvelope : undefined), entry);
+  });
+}
+
 /**
  * 画布草稿的单镜或批量多镜原子改稿：全批先扫完准入（缺 shotId / 缺素材 / 非法参数一次合并报全且零脏写），
  * 全部通过后再按序写回 store 并汇总 modelNamesResolved 与 adjustments。
@@ -453,10 +466,7 @@ export async function executeCanvasPlanPatchBatch<Op extends {
       }
       const before = draftFields(baseCandidate, shot);
       const after = draftFields({ ...baseCandidate, ...patch }, shot && withShotAuthorFields(shot, item.envelope));
-      const node = addressOf(id)?.live;
-      // Do not turn a renderer-supplied default into a manual change on an unqualified model.
-      const live = node?.automaticMode && !before.model.modeId && node.model && typeof node.model === "object"
-        ? { ...node, model: { ...node.model, modeId: undefined } } : node;
+      const live = addressOf(id)?.live;
       if (!item.envelope?.title && live && live.title !== before.title) after.title = before.title;
       return { target: ["draft", operationId, id], before, after, live };
     });

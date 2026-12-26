@@ -308,13 +308,12 @@ describe('字幕回执只代表这条对话实际收到的那段字', () => {
     const lane = await openTimelineLane()
     expect(await lane.call('add_texts', add)).toMatchObject({ ok: true })
     const before = timelineRevision(timeline())
-    const refused = await lane.call('update_texts', change('caption'))
-    if (refused.ok) throw new Error('未读的旧字幕被覆盖')
-    expect(refused.failure.code).toBe('timeline_text_unseen')
-    const said = renderLaneToolFailure(refused.failure)
-    expect(said).toContain('not seen')
-    expect(said).not.toMatch(/user edited|user changed/i)
-    expect(refused.failure.now).toContain('旧字幕')
+    // 只是没看过：普通结果，不记失败；一个字不写。
+    const shown = await lane.call('update_texts', change('caption'))
+    if (!shown.ok) throw new Error('没看过被当成失败')
+    expect(shown.text).toContain('not seen this yet, so nothing was changed')
+    expect(shown.text).not.toMatch(/user edited|user changed/i)
+    expect(shown.text).toContain('旧字幕')
     expect(timelineRevision(timeline())).toBe(before)
     expect(await lane.call('update_texts', change('caption'))).toMatchObject({ ok: true })
     expect(texts()).toEqual(['归途 0-30', '回来了 250-290', '灯亮了 300-330'])
@@ -331,9 +330,8 @@ describe('字幕回执只代表这条对话实际收到的那段字', () => {
     const omitted = timeline().textClips.slice(2).filter(clip => !listed.has(clip.id))
     expect(omitted).toHaveLength(1)
     const before = timelineRevision(timeline())
-    expect(await lane.call('update_texts', change(omitted[0].id))).toMatchObject({ ok: false, failure: {
-      code: 'timeline_text_unseen', now: expect.stringContaining(omitted[0].text),
-    } })
+    expect(await lane.call('update_texts', change(omitted[0].id))).toMatchObject({ ok: true,
+      text: expect.stringMatching(new RegExp('nothing was changed[\\s\\S]*' + omitted[0].text)) })
     expect(timelineRevision(timeline())).toBe(before)
   })
 
@@ -367,9 +365,8 @@ describe('字幕回执只代表这条对话实际收到的那段字', () => {
     expect(first.text).not.toContain(last.text)
     const args = { items: [...change('caption').items, ...change(last.id).items] }
     const before = timelineRevision(timeline())
-    expect(await lane.call('update_texts', args)).toMatchObject({ ok: false, failure: {
-      code: 'timeline_text_unseen', now: expect.stringContaining(last.text),
-    } })
+    expect(await lane.call('update_texts', args)).toMatchObject({ ok: true,
+      text: expect.stringMatching(new RegExp('nothing was changed[\\s\\S]*' + last.text)) })
     expect(timelineRevision(timeline())).toBe(before)
     expect(await lane.call('update_texts', args)).toMatchObject({ ok: true })
     expect([texts()[1], texts().at(-1)]).toEqual(['回来了 250-290', '回来了 700-730'])
@@ -387,7 +384,7 @@ describe('字幕回执只代表这条对话实际收到的那段字', () => {
       content: [{ type: 'text', text: mode === 'truncated' ? added.text.slice(0, -1) : added.text }],
     }])
     const { changed: [{ clipId }] } = JSON.parse(added.text) as Receipt
-    expect(await lane.call('update_texts', change(clipId))).toMatchObject({ ok: false, failure: { code: 'timeline_text_unseen' } })
+    expect(await lane.call('update_texts', change(clipId))).toMatchObject({ ok: true, text: expect.stringContaining('nothing was changed') })
     expect(texts().at(-1)).toBe('灯亮了 300-330')
   })
 })
