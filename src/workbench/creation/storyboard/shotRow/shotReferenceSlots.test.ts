@@ -11,14 +11,13 @@ import { referenceColumnOf } from './shotReferenceCells'
 import { encodeMention, mentionUrlsInOrder } from '../../../assets/promptMentions'
 import {
   appendShotBinding,
-  dropBindingsForUrls,
-  linkReferences,
+  followMentions,
+  referenceFromAddress,
   removeReferenceWithMention,
   removeBinding,
   reorderShotBinding,
   shotReferenceMetaPatch,
   storyboardAssetSlots,
-  unlinkedMentionUrls,
 } from './shotReferenceSlots'
 import { modeWrittenInMeta } from '../../../generationCanvas/nodes/controls/modeTestHelpers'
 
@@ -328,39 +327,52 @@ describe('删参考 ↔ 删 @（反馈 #7：删掉参考时提示词里的 @ 一
   it('index 越界 → null（调用方跳过写入）', () => {
     expect(removeReferenceWithMention(prompt, { image_ref: [{ url: A }] }, 'image_ref', B)).toBeNull()
   })
-
-  it('删 @ → 那张图在所有槽里的绑定一起删；从没被 @ 过的参考不受影响；没变化返回同一个对象', () => {
-    const bindings = { image_ref: [{ url: A }, { url: B }], first_frame: [{ url: A }] }
-    expect(dropBindingsForUrls(bindings, [A])).toEqual({ image_ref: [{ url: B }], first_frame: [] })
-    expect(dropBindingsForUrls(bindings, [])).toBe(bindings)
-    expect(dropBindingsForUrls(bindings, ['nomi-local://asset/other.png'])).toBe(bindings)
-  })
 })
 
-describe('字里有、参考列里没有的图：说出来，按一下补进去（nomi-collab #461 的老项目）', () => {
+describe('字变了，参考列跟着变（打 @、粘贴、撤销回来、删掉是同一条路）', () => {
   const A = 'nomi-local://asset/a.png'
   const B = 'nomi-local://asset/b.png'
   const C = 'nomi-local://asset/c.png'
-  const image = (url: string) => ({ url, kind: 'image' as const })
+  const words = (...urls: string[]) => `走过${urls.map(encodeMention).join('，')}`
+  const follow = (mode: ArchetypeMode | null, latest: Pick<PlanShot, 'prompt' | 'referenceBindings'>, next: string) => followMentions(mode, latest, next, referenceFromAddress)
 
-  it('只数没在参考列里的；一张图 @ 了两次算一张', () => {
-    const prompt = `${encodeMention(A)} 走过 ${encodeMention(B)}，${encodeMention(B)} 亮着`
-    expect(unlinkedMentionUrls({ prompt, referenceBindings: { image_ref: [{ url: A }] } })).toEqual([B])
-    expect(unlinkedMentionUrls({ prompt: '没有图' })).toEqual([])
+  it('少一枚：那张图在所有槽里的绑定一起删；没被 @ 过的参考不受影响', () => {
+    expect(follow(SEEDANCE_OMNI, { prompt: words(A), referenceBindings: { image_ref: [{ url: A }, { url: B }], first_frame: [{ url: A }] } }, '走过'))
+      .toEqual({ bindings: { image_ref: [{ url: B }], first_frame: [] }, refused: [] })
   })
 
-  it('接在已有的参考后面，已有的不动', () => {
-    expect(linkReferences(SEEDANCE_OMNI, { image_ref: [{ url: A, name: '陈默' }] }, [image(B), image(C)]))
-      .toEqual({ image_ref: [{ url: A, name: '陈默' }, { url: B }, { url: C }] })
+  it('多一枚：接在已有的参考后面，已有的不动；已经摆着的不再放一次', () => {
+    expect(follow(SEEDANCE_OMNI, { prompt: words(A), referenceBindings: { image_ref: [{ url: A, name: '陈默' }, { url: B }] } }, words(A, B, C)))
+      .toEqual({ bindings: { image_ref: [{ url: A, name: '陈默' }, { url: B }, { url: C }] }, refused: [] })
+  })
+
+  it('按种类进各自的槽', () => {
+    const [clip, sound] = ['nomi-local://asset/p/run.mp4', 'nomi-local://asset/p/rain.mp3?v=2']
+    expect(follow(SEEDANCE_OMNI, { prompt: '' }, words(clip, sound, A)).bindings)
+      .toEqual({ video_ref: [{ url: clip }], audio_ref: [{ url: sound }], image_ref: [{ url: A }] })
   })
 
   it('首尾帧：先填空着的；都有图了就不换他摆好的那张', () => {
-    expect(linkReferences(SEEDANCE_FIRSTLAST, { first_frame: [{ url: A }] }, [image(B), image(C)]))
-      .toEqual({ first_frame: [{ url: A }], last_frame: [{ url: B }] })
-    expect(linkReferences(SEEDANCE_FIRSTLAST, { first_frame: [{ url: A }], last_frame: [{ url: B }] }, [image(C)])).toBeNull()
+    expect(follow(SEEDANCE_FIRSTLAST, { prompt: '', referenceBindings: { first_frame: [{ url: A }] } }, words(B, C)))
+      .toEqual({ bindings: { first_frame: [{ url: A }], last_frame: [{ url: B }] }, refused: [C] })
   })
 
-  it('这个模式收不了图：一张都不放', () => {
-    expect(linkReferences(SEEDANCE_T2V, undefined, [image(A)])).toBeNull()
+  it('用一张换另一张：先拿走旧的，腾出来的那一格放新的', () => {
+    expect(follow(SEEDANCE_FIRST, { prompt: words(A), referenceBindings: { first_frame: [{ url: A }] } }, words(B)))
+      .toEqual({ bindings: { first_frame: [{ url: B }] }, refused: [] })
+  })
+
+  it('这个模式收不了图，或不知道是什么模式：放不下', () => {
+    expect(follow(SEEDANCE_T2V, { prompt: '' }, words(A))).toEqual({ bindings: undefined, refused: [A] })
+    expect(follow(null, { prompt: '' }, words(A)).refused).toEqual([A])
+  })
+
+  it('老项目里字里有、参考列里没有的那枚：改别的字不动它', () => {
+    expect(follow(SEEDANCE_T2V, { prompt: words(A) }, `${words(A)}了`)).toEqual({ bindings: undefined, refused: [] })
+  })
+
+  it('没有变化返回同一个对象', () => {
+    const bindings = { image_ref: [{ url: A }] }
+    expect(follow(SEEDANCE_OMNI, { prompt: words(A), referenceBindings: bindings }, `${words(A)}了`).bindings).toBe(bindings)
   })
 })

@@ -22,15 +22,11 @@ import {
 } from '../../generationCanvas/agent/storyboardPlanEdits'
 import type { PlanShot } from '../../generationCanvas/agent/storyboardPlan'
 import type { AnchorCardRuntime, StoryboardRowRuntime } from './exec/storyboardRowStatus'
-import { useShotMentionPool, useShotMentionSource, type ShotMentionPool, type ShotReferencePick } from './shotRow/useShotMentionSource'
+import { useShotMentionPool, useShotMentionSource, type ShotMentionPool } from './shotRow/useShotMentionSource'
 import { StoryboardRowDensityContext, useStoryboardRowsDensity } from './shotRow/storyboardRowDensity'
 import { StoryboardPromptHistoryContext } from './shotRow/promptHistoryCarry'
 import StoryboardShotRowPlaceholder from './shotRow/StoryboardShotRowPlaceholder'
 import { planItemMounts, useStoryboardRowFocus } from './storyboardMountPlan'
-import { appendBinding, linkReferences, orderedReferenceUrls, slotForReference, unlinkedMentionUrls } from './shotRow/shotReferenceSlots'
-import { resolveShotArchetypeMode } from './shotRow/shotRowModel'
-import { findModelOptionByIdentifier } from '../../../config/modelOptionResolvers'
-import { useVendorPreferenceOrder } from '../../common/useVendorPreference'
 import StoryboardShotRow from './shotRow/StoryboardShotRow'
 import { densityBox, frameMediaBox, isPortraitBox, type FrameMediaBox } from './shotRow/shotFrameGeometry'
 import {
@@ -112,44 +108,17 @@ function ShotRowWithMention({
   anchorCards: AnchorCardRuntime[]
   pool: ShotMentionPool
 }): JSX.Element {
-  const orderedVendorKeys = useVendorPreferenceOrder()
-  const { shot, modelOptions, onUpdate } = rowProps
-  const resolvedMode = resolveShotArchetypeMode(findModelOptionByIdentifier(modelOptions ?? [], shot.modelKey, shot.modelVendor, orderedVendorKeys), shot)?.mode ?? null
-  // @ 一个素材 = 往这一行的参考列里放一张。这一行当前模式没有能收它的槽（如文生图）就不假装：拒绝插入。
-  const onBindReference = React.useCallback((reference: ShotReferencePick): number | null => {
-    const landed = onUpdate((latest) => {
-      const slot = slotForReference(resolvedMode, latest.referenceBindings, reference.kind)
-      if (!slot) return {}
-      const result = appendBinding(latest.referenceBindings, slot, {
-        url: reference.url, name: reference.name,
-        ...(reference.anchorId ? { anchorId: reference.anchorId } : {}),
-        ...(reference.sourceNodeId ? { sourceNodeId: reference.sourceNodeId } : {}),
-      }, reference.kind)
-      return result.status === 'added' ? { referenceBindings: result.next } : {}
-    })
-    // 看落下之后参考列里真有没有它（满了就没有），不看「我写过了」：字里那枚图和参考列一起成、一起不成。
-    const position = orderedReferenceUrls(landed?.referenceBindings).indexOf(reference.url.trim())
-    return position < 0 ? null : position + 1
-  }, [onUpdate, resolvedMode])
   const { mentionSearch, onMentionSelect, referenceByUrl, currentReferenceUrls, mentionUpload } = useShotMentionSource(
     rowProps.shot,
-    rowProps.anchors,
     anchorCards,
-    onBindReference,
     pool,
   )
-  // 字里有、参考列里没有的图：只说一句，按一下才连。不自动补——分不清是被冲掉的，还是他自己从参考列里拿走的。
-  const unlinked = unlinkedMentionUrls(shot)
-  const known = unlinked.flatMap((url) => referenceByUrl(url) ?? [])
   return (
     <StoryboardShotRow
       {...rowProps}
-      unlinkedMentions={unlinked.length}
-      onLinkMentions={linkReferences(resolvedMode, shot.referenceBindings, known) ? () => {
-        onUpdate((latest) => { const next = linkReferences(resolvedMode, latest.referenceBindings, known); return next ? { referenceBindings: next } : {} })
-      } : undefined}
       mentionSearch={mentionSearch}
       onMentionSelect={onMentionSelect}
+      referenceByUrl={referenceByUrl}
       currentRefUrls={currentReferenceUrls}
       mentionUpload={mentionUpload}
     />

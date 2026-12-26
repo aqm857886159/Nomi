@@ -23,7 +23,8 @@ export default function PromptSkeletonSegments({
     className?: string
     mentionCandidates?: string[]
     mentionSearch?: (query: string) => MentionSuggestionItem[]
-    onMentionSelect?: (item: MentionSuggestionItem) => number | null
+    refusedMentions?: (prompt: string) => readonly string[]
+    onMentionSelect?: (item: MentionSuggestionItem) => number
     mentionUpload?: MentionUploadControls
     onReady?: (editor: import('@tiptap/react').Editor) => void
   }

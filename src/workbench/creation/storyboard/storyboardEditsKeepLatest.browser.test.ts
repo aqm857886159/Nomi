@@ -147,25 +147,66 @@ describe('分镜表：移出分场', () => {
   })
 })
 
-describe('老项目：字里有图、参考那一排没有', () => {
-  const lost = async (): Promise<StoryboardPlan> => {
-    const [first, second] = [await urlOf('陈默'), await urlOf('雨夜')]
-    const prompt = `@[asset:${encodeURIComponent(first)}] 走进 @[asset:${encodeURIComponent(second)}]`
-    return { ...PLAN, shots: [{ ...PLAN.shots[0]!, prompt, referenceBindings: { image_ref: [{ url: first, name: '陈默' }] } }, PLAN.shots[1]!] }
+describe('分镜表：字里多一枚图，参考里跟着多一张；少一枚就少一张', () => {
+  const inReferences = async () => ((await plan()).shots[0]!.referenceBindings?.image_ref ?? []).map(binding => [binding.url, binding.name])
+  const inWords = () => row(1).locator('[data-storyboard-mention-chip]').count()
+  const putCaretAtEnd = async () => {
+    await row(1).locator('[contenteditable="true"]').click()
+    await page.keyboard.press('ControlOrMeta+End')
+    await page.keyboard.press('End')
+  }
+  /** 把别的镜头里带图的一段字粘进第一镜。走合成事件，不碰这台电脑的剪贴板。 */
+  const paste = async (words: string, ...names: string[]) => {
+    await putCaretAtEnd()
+    const pictures = (await Promise.all(names.map(urlOf))).map(url => `<span data-asset-mention="" data-kind="image" data-url="${url.replace(/"/g, '&quot;')}"></span>`)
+    await row(1).locator('[contenteditable="true"]').evaluate((box, html) => {
+      const data = new DataTransfer()
+      data.setData('text/html', html)
+      box.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: data }))
+    }, `<p>${words}${pictures.join('')}</p>`)
   }
 
-  it('打开只说一句、方案不动；按一下才放进参考，说的那句就没了', async () => {
-    const before = await lost()
-    await open(before)
-    const notice = page.locator('[data-storyboard-unlinked="1"]')
-    await notice.waitFor()
-    expect(await notice.textContent()).toContain('1')
-    expect((await plan()).shots[0]).toEqual(before.shots[0])
-    expect(await page.locator('[data-storyboard-unlinked="2"]').count()).toBe(0)
-    await notice.locator('button').click()
-    await notice.waitFor({ state: 'detached' })
+  it('粘贴带图的字：图进参考；撤回一次，字和参考一起回去', async () => {
+    await paste('跟着', '雨夜')
+    expect(await inReferences()).toEqual([[await urlOf('雨夜'), '雨夜']])
+    expect(await inWords()).toBe(1)
+    await page.keyboard.press('ControlOrMeta+z')
+    expect(await inReferences()).toEqual([])
+    expect((await plan()).shots[0]!.prompt).toBe('第一镜')
+  })
+
+  it('删掉一枚图再撤销：参考里那张也回来', async () => {
+    const url = await urlOf('陈默')
+    await open({ ...PLAN, shots: [{ ...PLAN.shots[0]!, prompt: `跟着@[asset:${encodeURIComponent(url)}]`, referenceBindings: { image_ref: [{ url, name: '陈默' }] } }, PLAN.shots[1]!] })
+    await putCaretAtEnd()
+    await page.keyboard.press('Backspace')
+    expect(await inWords()).toBe(0)
+    expect(await inReferences()).toEqual([])
+    await page.keyboard.press('ControlOrMeta+z')
+    expect(await inWords()).toBe(1)
+    expect(await inReferences()).toEqual([[url, '陈默']])
+  })
+
+  it('这个方式收不了图：字粘进来，图不留在字里；撤回一次就全回去', async () => {
+    await open({ ...PLAN, shots: [{ ...PLAN.shots[0]!, modeId: 't2i' }, PLAN.shots[1]!] })
+    await paste('跟着', '雨夜')
     const shot = (await plan()).shots[0]!
-    expect(shot.referenceBindings?.image_ref?.map(binding => [binding.url, binding.name])).toEqual([[await urlOf('陈默'), '陈默'], [await urlOf('雨夜'), '雨夜']])
-    expect(shot.prompt).toBe(before.shots[0]!.prompt)
+    expect(shot.prompt).toBe('第一镜跟着')
+    expect(shot.referenceBindings).toBeUndefined()
+    await page.keyboard.press('ControlOrMeta+z')
+    expect((await plan()).shots[0]!.prompt).toBe('第一镜')
+  })
+
+  it('老项目里字里有、参考里没有的图：打开不动，改别的字也不动', async () => {
+    const prompt = `@[asset:${encodeURIComponent(await urlOf('陈默'))}] 走进来`
+    const old = { ...PLAN, shots: [{ ...PLAN.shots[0]!, prompt }, PLAN.shots[1]!] }
+    await open(old)
+    await row(1).locator('[data-storyboard-mention-chip]').waitFor()
+    expect((await plan()).shots[0]).toEqual(old.shots[0])
+    await putCaretAtEnd()
+    await page.keyboard.type('了')
+    const shot = (await plan()).shots[0]!
+    expect(shot.prompt).toBe(`${prompt}了`)
+    expect(shot.referenceBindings).toBeUndefined()
   })
 })

@@ -18,7 +18,7 @@ import {
   type Icon,
 } from '../../../../vendor/tablerIcons'
 import { cn } from '../../../../utils/cn'
-import { AnchoredPopover, DesignSwitch, WorkbenchButton } from '../../../../design'
+import { AnchoredPopover, DesignSwitch } from '../../../../design'
 import type { MentionSuggestionItem, MentionUploadControls } from '../../../assets/AssetMentionSuggestionList'
 import { stableShotId, type PlanAnchor, type PlanShot } from '../../../generationCanvas/agent/storyboardPlan'
 import { NO_SCENE_VALUE, type PlanShotEdit } from '../../../generationCanvas/agent/storyboardPlanEdits'
@@ -38,9 +38,8 @@ import StoryboardFrameActions from './StoryboardFrameActions'
 import StoryboardVariantsDrawer from './StoryboardVariantsDrawer'
 import ShotReferenceStrip from './ShotReferenceStrip'
 import { modeDisplayLabel, referenceCapableSibling } from './shotReferenceCells'
-import { dropBindingsForUrls, removeReferenceWithMention } from './shotReferenceSlots'
+import { followMentions, referenceFromAddress, removeReferenceWithMention, type ShotReferencePick } from './shotReferenceSlots'
 import { ReferenceNamesContext, clipReferenceName, dedupeChipNames } from '../../../assets/referenceNames'
-import { droppedMentionUrls } from '../../../assets/promptMentions'
 import ShotComposerBar from './ShotComposerBar'
 import PromptSkeletonSegments from './PromptSkeletonSegments'
 import type { NomiEditorSource } from '../../../common/useNomiRichTextEditor'
@@ -82,13 +81,11 @@ type Props = {
   /** 这次产出的 `@tag`（§2.10）——下一镜靠它 @ 得出来。 */
   outputTag?: string | undefined
   mentionSearch?: (query: string) => MentionSuggestionItem[]
-  onMentionSelect?: (item: MentionSuggestionItem) => number | null
+  onMentionSelect?: (item: MentionSuggestionItem) => number
   currentRefUrls?: string[]
   mentionUpload?: MentionUploadControls
-  /** 提示词里有、参考列里没有的图有几张：出片时不会用，行上说一句。 */
-  unlinkedMentions?: number
-  /** 把认得出、这个模式收得了的那几张放进参考列；一张都放不了就不给按钮。 */
-  onLinkMentions?: (() => void) | undefined
+  /** 提示词里多出来的一张图是谁（参考卡 / 画布结果 / 项目文件）。没给就只按地址认。 */
+  referenceByUrl?: (url: string) => ShotReferencePick
   storyboardProfile?: StoryboardProfile
   onGenerate?: (() => void) | undefined
   onOpenPreview?: (() => void) | undefined
@@ -177,7 +174,7 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
     onGenerate, onOpenPreview, onRegenerate, onRecover, onToggleFrozen,
     onInsertBelow,
     onRerunFreshRefs, onUpdate, onRemove, promptInvalid, durationWarning,
-    mentionSearch, onMentionSelect, currentRefUrls, mentionUpload, storyboardProfile, sourceSegment,
+    mentionSearch, onMentionSelect, referenceByUrl = referenceFromAddress, currentRefUrls, mentionUpload, storyboardProfile, sourceSegment,
   } = props
   const orderedVendorKeys = useVendorPreferenceOrder()
   // 提示词里的引用块写「小图 + 名字」：名字就是参考框里这张图绑定时的名字（重名加「·2」）。
@@ -458,8 +455,7 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
           onChange={(edit) => {
             onUpdate((latest) => {
               const { prompt: nextPrompt, ranges } = edit(latest)
-              // 删掉一枚 @ = 这张图不要了：参考框里它的绑定一起删（反馈 #7 的另一半）。
-              const bindings = dropBindingsForUrls(latest.referenceBindings, droppedMentionUrls(latest.prompt, nextPrompt))
+              const { bindings } = followMentions(resolvedMode, latest, nextPrompt, referenceByUrl)
               return { prompt: nextPrompt, promptSegments: ranges, ...(bindings !== latest.referenceBindings ? { referenceBindings: bindings } : {}) }
             })
           }}
@@ -470,6 +466,10 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
             className: 'flex-1 px-2.5 py-2 text-body-sm leading-normal [&_.ProseMirror]:min-h-[42px] [&_.ProseMirror]:max-h-[105px] [&_.ProseMirror]:overflow-y-auto',
             mentionCandidates: currentRefUrls,
             mentionSearch,
+            refusedMentions: (nextPrompt) => {
+              const latest = onUpdate(() => ({}))
+              return latest ? followMentions(resolvedMode, latest, nextPrompt, referenceByUrl).refused : []
+            },
             onMentionSelect,
             mentionUpload,
             onReady: (editor) => { editorRef.current = editor; carryPromptHistory(editor) },
@@ -490,16 +490,6 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
           statusTag={statusTag}
         />
       </div>
-
-      {/* 字里有、参考列里没有的图：发出去的只有参考列里的，生成之前得让他看见（nomi-collab #461 老项目）。 */}
-      {props.unlinkedMentions ? (
-        <div className="flex min-w-0 items-center gap-2" data-storyboard-unlinked={shot.index}>
-          <span className="min-w-0 truncate text-micro text-workbench-danger">{t('storyboardEditor.row.unlinkedMentions', { count: props.unlinkedMentions })}</span>
-          {props.onLinkMentions ? (
-            <WorkbenchButton size="sm" className="shrink-0" onClick={props.onLinkMentions}>{t('storyboardEditor.row.linkMentions')}</WorkbenchButton>
-          ) : null}
-        </div>
-      ) : null}
 
       {/* 参考已变警示行：只报事实 + 给一键补跑，绝不自动跑。 */}
       {exec && exec.changedRefs.length > 0 ? (
