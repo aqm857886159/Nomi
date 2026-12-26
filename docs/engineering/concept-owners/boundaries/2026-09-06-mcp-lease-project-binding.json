@@ -1,0 +1,8 @@
+{
+  "unreadable_symbols": [
+    {
+      "path": "src/workbench/capability/capabilityApplyHandler.ts",
+      "symbol": "handleCapabilityApply project identity gate"
+    }
+  ]
+}

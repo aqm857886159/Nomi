@@ -1,0 +1,13 @@
+{
+  "reanchored": [
+    {
+      "path": "electron/productionRun/productionRunProjections.ts",
+      "symbol": "knownRunBudget",
+      "anchor": {
+        "path": "electron/shared/productionGenerationPresentation.ts",
+        "symbol": "knownRunBudget"
+      },
+      "reason": "2026-12-24 交给画布的批次进度聚合（projectHandedOverBatchProgress）需要与 safeRunProjection 复用同一份 knownRunBudget 判定，原样搬进 shared 模块并由 productionRunProjections.ts 重导出；判定口径与未知不为 0 的不变量不变。"
+    }
+  ]
+}

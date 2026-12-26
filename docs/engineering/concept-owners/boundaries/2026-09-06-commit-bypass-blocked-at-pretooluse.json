@@ -1,0 +1,8 @@
+{
+  "unreadable_symbols": [
+    {
+      "path": "scripts/claude-hooks/commit-bypass-check.sh",
+      "symbol": "commit-producing × bypass-spelling 判定循环"
+    }
+  ]
+}

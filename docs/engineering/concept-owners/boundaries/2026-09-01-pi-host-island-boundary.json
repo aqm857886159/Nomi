@@ -1,0 +1,9 @@
+{
+  "retirements": [
+    {
+      "path": "electron/ai/agentChatV2.ts",
+      "symbol": "runAgentChatV2",
+      "reason": "这份 owner 在 agent-lane 切换（commit 36f343204 一系「remove retired owners and retain active lane contracts」）中按 P1「加新必删旧」整体删除，旧 projectAgentHost/agentChatV2 运行时已无并行版；该合同针对旧运行时的那条不变量随之不再适用。"
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "unverified": [
+    {
+      "path": "electron/productionRun/productionRunApprovalReceipt.ts",
+      "symbol": "approvalReceiptForGate",
+      "note": "approvalReceiptForGate 已不在；同文件有 GateApprovalReceipt / createGateApprovalOwner 疑为后继，未核实项目 revision 绑定是否仍在那条路径上。"
+    }
+  ]
+}

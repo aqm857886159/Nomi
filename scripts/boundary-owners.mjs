@@ -1,22 +1,22 @@
 // 读根因合同里 `shared_boundaries` 声明的 owner，核对「这个主人今天是不是还在那儿」。
 //
 // 判据只从合同现读，本模块不另存一份 owner 名单——另写一份就又是一个手抄真相源，
-// 正是这批合同要消灭的东西。台账（boundary-owners-ledger.json）只对**已声明**的条目
-// 做三种处置：搬家了（换个地方接着核）／退役了（写明理由）／还没查（棘轮只减不增），
-// 它不能凭空增加一个 owner。台账只有 readLedger 一个读口，「搬家了」只有 reanchorResolver 一种读法：
-// check:concept-owners 核合同边界是不是写接口时也经它，两道门对同一条边界核的是同一个锚。
+// 正是这批合同要消灭的东西。归属账住在概念登记里（docs/engineering/concept-owners/boundaries/，一份合同一个文件），
+// 只对**已声明**的条目做三种处置：搬家了（换个地方接着核）／退役了（写明理由）／还没查（棘轮只减不增），
+// 它不能凭空增加一个 owner。账只有 readLedger 一个读口，「搬家了」只有 reanchorResolver 一种读法。
+// 唯一的检查是 check:concept-owners：声明过的主人今天在不在（evaluate）、受管合同的边界是不是写接口，核的是同一个锚。
 //
 // 「主人还在原地」有两档，按这条边界有没有登记改锚分：
 //   · 没登记改锚：旧锚的文件里还有这个词（resolveSymbol）就算在位；
 //   · 登记了改锚：要旧锚今天还**定义**着它（ownerDefinedAt）。定义搬走、旧文件还 import / 调用，词在、定义不在，
 //     那是搬了家，不是台账条目自己好了——这时接着核新锚。
-// 「谁定义了这个符号」只有 concept-owners-scan 的 collectDefinitions（TypeScript 解析）一个答案，check:concept-owners 也用它。
+// 「谁定义了这个符号」只有 concept-owners-scan 的 collectDefinitions（TypeScript 解析）一个答案，判写接口也用它。
 import fs from "node:fs";
 import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 import path from "node:path";
 
-import { readEntryDirectoryAtRef } from "./lib/entryDirectory.mjs";
+import { readEntryDirectory, readEntryDirectoryAtRef, refuseRetiredFile } from "./lib/entryDirectory.mjs";
 
 // 懒加载 concept-owners-scan.mjs（含 10 MB typescript 编译器），让只调 readLedger 的轻量钩子零 AST 冷启动开销。
 const loadModule = createRequire(import.meta.url);
@@ -116,11 +116,10 @@ export function boundaryIdentity(entry) {
   return `${entry.contract}::${entry.path}::${entry.symbol}`;
 }
 
-/** 换写法前的那份大文件：下一个提交起只当墓碑。 */
+/** 拆开前的大文件：墓碑，不是读口。合主干时把它留下了，readLedger 直接报红。 */
 export const RETIRED_LEDGER_FILE = "scripts/boundary-owners-ledger.json";
-export const LEDGER_PATH = RETIRED_LEDGER_FILE;
 
-/** 归属账的目录写法：住在概念登记里，一份合同一个文件，文件名就是合同名；同一份合同的行才会挤在一起。 */
+/** 归属账：住在概念登记里，一份合同一个文件，文件名就是合同名。两条分支只有动同一份合同时才会撞。 */
 export const BOUNDARIES_DIR = "docs/engineering/concept-owners/boundaries";
 const LEDGER_BUCKETS = ["reanchored", "retirements", "unverified", "unreadable_symbols"];
 
@@ -157,41 +156,35 @@ export function readLedgerAtRef(repoRoot, ref) {
 }
 
 /**
- * 台账的唯一读口：两道门（check:boundary-owners、check:concept-owners）都经它拿台账，别处不另读这个文件。
- * 读不到、根不是对象、改锚条目没写全新锚、退役条目没写理由，都在这里抛错、由入口报红——新锚写空了，哪道门都不能悄悄算它在位；
+ * 归属账的唯一读口，别处不另读这个目录。
+ * 目录不在、旧大文件还在、改锚条目没写全新锚、退役条目没写理由，都在这里抛错、由入口报红——新锚写空了，不能悄悄算它在位；
  * 退役是「这条不变量不再适用」的声明，没有理由的声明等于没有人为它负责。
  */
 export function readLedger(repoRoot) {
-  let ledger;
-  try {
-    ledger = JSON.parse(fs.readFileSync(path.join(repoRoot, LEDGER_PATH), "utf8"));
-  } catch (error) {
-    throw new Error(`边界主人台账 ${LEDGER_PATH} 读不了：${error instanceof Error ? error.message : String(error)}`, { cause: error });
-  }
-  if (!ledger || typeof ledger !== "object" || Array.isArray(ledger) || !Array.isArray(ledger.reanchored ?? []) || !Array.isArray(ledger.retirements ?? [])) {
-    throw new Error(`边界主人台账 ${LEDGER_PATH} 的根必须是对象，reanchored 与 retirements 必须是数组`);
-  }
-  const halfAnchored = (ledger.reanchored ?? []).filter((row) => !isText(row?.anchor?.path) || !isText(row?.anchor?.symbol));
+  refuseRetiredFile(repoRoot, RETIRED_LEDGER_FILE);
+  const directory = readEntryDirectory(path.join(repoRoot, BOUNDARIES_DIR));
+  if (!directory) throw new Error(`归属账目录不存在：${BOUNDARIES_DIR}/`);
+  const ledger = assembleLedger(directory);
+  const halfAnchored = ledger.reanchored.filter((row) => !isText(row.anchor?.path) || !isText(row.anchor?.symbol));
   if (halfAnchored.length) {
-    throw new Error(`边界主人台账 ${LEDGER_PATH} 的 reanchored 条目要写全新锚 anchor: { path, symbol }：${halfAnchored.map((row) => boundaryIdentity(row || {})).join("、")}`);
+    throw new Error(`归属账 ${BOUNDARIES_DIR} 的 reanchored 条目要写全新锚 anchor: { path, symbol }：${halfAnchored.map(boundaryIdentity).join("、")}`);
   }
-  const badMoves = (ledger.moved ?? []).filter((row) => !isText(row?.from) || !Array.isArray(row?.to) || row.to.length === 0 || !row.to.every(isText)
-    || !isText(row?.reason) || (row.symbols !== undefined && (!Array.isArray(row.symbols) || row.symbols.length === 0 || !row.symbols.every(isText))));
-  if (!Array.isArray(ledger.moved ?? []) || badMoves.length) {
-    throw new Error(`边界主人台账 ${LEDGER_PATH} 的 moved 必须是数组，每条要写 from（旧文件）、to（新文件数组，非空）、reason，symbols 可省（写了就只搬这些符号）：${badMoves.map((row) => String(row?.from)).join("、")}`);
+  const badMoves = Array.isArray(ledger.moved) ? ledger.moved.filter((row) => !isText(row?.from) || !Array.isArray(row?.to) || row.to.length === 0 || !row.to.every(isText)
+    || !isText(row?.reason) || (row.symbols !== undefined && (!Array.isArray(row.symbols) || row.symbols.length === 0 || !row.symbols.every(isText)))) : null;
+  if (!badMoves || badMoves.length) {
+    throw new Error(`归属账 ${BOUNDARIES_DIR}/_meta.json 的 moved 必须是数组，每条要写 from（旧文件）、to（新文件数组，非空）、reason，symbols 可省（写了就只搬这些符号）：${(badMoves ?? []).map((row) => String(row?.from)).join("、")}`);
   }
-  const unexplained = (ledger.retirements ?? []).filter((row) => !isText(row?.reason));
+  const unexplained = ledger.retirements.filter((row) => !isText(row.reason));
   if (unexplained.length) {
-    throw new Error(`边界主人台账 ${LEDGER_PATH} 的 retirements 条目要写理由 reason（那条不变量为什么不再适用）：${unexplained.map((row) => boundaryIdentity(row || {})).join("、")}`);
+    throw new Error(`归属账 ${BOUNDARIES_DIR} 的 retirements 条目要写理由 reason（那条不变量为什么不再适用）：${unexplained.map(boundaryIdentity).join("、")}`);
   }
   return ledger;
 }
 
 /**
  * 改锚解析：「合同声明的边界挪走了」记在台账 reanchored（符号级，按合同逐条）；旧文件仍在、只是代码纯搬进新文件的情形记在同一台账的 moved，
- * 由下面的 moveResolver 一并读（edit-time-index / eng-metrics 只走 moveResolver，它内部复用本解析）。reanchored 这一处（合同是立约当天的快照，不改），这里是它唯一的读法，
- * 两道门共用——check:boundary-owners 的 evaluate 拿它接着核新锚还在不在，check:concept-owners 的 evaluateContracts
- * 拿它核新锚是不是某个概念的写接口。
+ * 由下面的 moveResolver 一并读（edit-time-index / eng-metrics 只走 moveResolver，它内部复用本解析）。reanchored 这一处（合同是立约当天的快照，不改），这里是它唯一的读法——
+ * evaluate 拿它接着核新锚还在不在，concept-owners-lib 的 evaluateContracts 拿它核新锚是不是某个概念的写接口。
  *   resolve(合同里声明的一条边界 { contract, path, symbol })：按 合同::路径::symbol 整串认（和台账条目同一个身份）；
  *   台账登记了就返回登记的新锚，declared 带着合同里的旧锚（报错要写「旧锚 → 新锚」）；没登记原样返回，declared 为 null。
  *   rows：登记过的条目（evaluate 拿它判「台账指向的边界合同里已经没有了」）。
@@ -250,20 +243,41 @@ export function moveResolver(ledger) {
   };
 }
 
-/** moved 条目的陈旧检查（并入 check:boundary-owners）：新文件必须存在、写了的符号必须在其中某个新文件里、旧文件必须还有合同引用着，否则这行已无意义。 */
+/** docs/fixes 里读得懂的合同 → [{ file, contract }]；坏 JSON 由 check:root-cause-contracts 报，这里跳过。 */
+function contractsOnDisk(repoRoot) {
+  const dir = path.join(repoRoot, "docs", "fixes");
+  return (fs.existsSync(dir) ? fs.readdirSync(dir) : []).filter((name) => name.endsWith(".root-cause.json")).flatMap((name) => {
+    try { return [{ file: `docs/fixes/${name}`, contract: JSON.parse(fs.readFileSync(path.join(dir, name), "utf8")) }]; } catch { return []; }
+  });
+}
+
+/**
+ * 「这个文件是不是某份合同声明过的主人住的地方」（声明的是目录，目录下的都算）。推送前拿它挑要不要跑：
+ * 主人住在哪由合同说了算（测试、工作流、配置文件都有），不手抄一份目录名单。用到才读，一次进程只读一遍。
+ */
+export function declaredOwnerHomes(repoRoot) {
+  let homes;
+  return {
+    test(file) {
+      homes ??= new Set(declaredBoundaries(contractsOnDisk(repoRoot)).map((entry) => cleanBoundaryPath(entry.path)));
+      for (let at = file; at !== "."; at = path.posix.dirname(at)) if (homes.has(at)) return true;
+      return false;
+    },
+  };
+}
+
+/** moved 条目的陈旧检查：新文件必须存在、写了的符号必须在其中某个新文件里、旧文件必须还有合同引用着，否则这行已无意义。 */
 export function movedErrors(repoRoot, ledger) {
   const errors = [];
+  if (!ledger?.moved?.length) return errors;
   const referenced = new Set();
-  const dir = path.join(repoRoot, "docs", "fixes");
-  for (const file of fs.existsSync(dir) ? fs.readdirSync(dir).filter((name) => name.endsWith(".root-cause.json")) : []) {
-    let data;
-    try { data = JSON.parse(fs.readFileSync(path.join(dir, file), "utf8")); } catch { continue; }
+  for (const { contract: data } of contractsOnDisk(repoRoot)) {
     for (const scope of Array.isArray(data?.scope_paths) ? data.scope_paths : []) referenced.add(`${scope}::`);
     for (const row of [...(Array.isArray(data?.doors) ? data.doors : []), ...(Array.isArray(data?.shared_boundaries) ? data.shared_boundaries : [])]) {
       for (const part of row?.symbol ? splitSymbol(row.symbol) : [""]) referenced.add(`${row?.path}::${part}`);
     }
   }
-  for (const row of ledger?.moved || []) {
+  for (const row of ledger.moved) {
     const missing = row.to.filter((to) => !fs.existsSync(path.join(repoRoot, to)));
     if (missing.length) { errors.push(`台账 moved 指向不存在的新文件，请改正或删掉：${row.from} → ${missing.join("、")}`); continue; }
     const text = row.to.map((to) => readBoundaryText(repoRoot, to) ?? "").join("\n");
@@ -276,9 +290,8 @@ export function movedErrors(repoRoot, ledger) {
 }
 
 /**
- * 台账 retirements：主人确实没了、那条不变量不再适用。两道门读同一份：
- * check:boundary-owners 核主人真的不在（还在就报「台账条目已经自己好了」），check:concept-owners 在退役有凭据时
- * （retirementHasProof）不再要求它是写接口。
+ * 台账 retirements：主人确实没了、那条不变量不再适用。evaluate 核主人真的不在（还在就报「台账条目已经自己好了」），
+ * evaluateContracts 在退役有凭据时（retirementHasProof）不再要求它是写接口。
  */
 export function retiredBoundaries(ledger) {
   return new Map((ledger?.retirements || []).map((row) => [boundaryIdentity(row), row]));
@@ -286,12 +299,12 @@ export function retiredBoundaries(ledger) {
 
 /**
  * 退役凭据（2026-10-31，验收 V-relay-protocol 的 B1）。退役说的是「这条边界的主人没了」——前提是它**曾经在**。
- * check:boundary-owners 只核「主人今天不在」，而一个从来没存在过的符号天然「不在」：于是「新合同声明一个不存在的符号 +
- * 台账记一行退役」让两道门同时放行，「新合同的共享边界必须登记」那道闸就只剩一行台账的厚度（真符号写到它不在的文件，同理）。
+ * evaluate 只核「主人今天不在」，而一个从来没存在过的符号天然「不在」：于是「新合同声明一个不存在的符号 +
+ * 台账记一行退役」什么都不会报，「新合同的共享边界必须登记」那道闸就只剩一行台账的厚度（真符号写到它不在的文件，同理）。
  * 凭据只看棘轮参照提交（check:concept-owners 的 loadReference 那一个），不看今天这棵树自己怎么说：
  *  · 参照提交的台账已经记着这一行 → 是历史，照旧认；
  *  · 今天才冒出来的行 → 参照提交上那份合同已经声明过这条边界，且符号当时确实在那个文件里（resolveSymbol，同一套词匹配）。
- * 缺一条，概念门就当它没退役，按未登记报。`source` 是参照提交的只读视图（concept-owners-scan 的 gitRefSource：read / listAll），
+ * 缺一条，就当它没退役，按未登记报。`source` 是参照提交的只读视图（concept-owners-scan 的 gitRefSource：read / listAll），
  * 用到才建——台账里没有新行时一次多余的读取都没有。
  */
 export function retirementHasProof(row, { retiredAtRef, source }) {
@@ -308,24 +321,17 @@ export function retirementHasProof(row, { retiredAtRef, source }) {
   return resolveSymbol(row.symbol, files.map((file) => atRef.read(file) ?? "").join("\n")).verdict === VERDICT.OK;
 }
 
-export function readContracts(repoRoot) {
-  const dir = path.join(repoRoot, "docs", "fixes");
-  if (!fs.existsSync(dir)) return [];
-  const entries = [];
-  const seen = new Set();
-  for (const file of fs.readdirSync(dir).filter((name) => name.endsWith(".root-cause.json")).sort()) {
-    let parsed;
-    try { parsed = JSON.parse(fs.readFileSync(path.join(dir, file), "utf8")); } catch { continue; }
-    for (const boundary of Array.isArray(parsed?.shared_boundaries) ? parsed.shared_boundaries : []) {
+/** 一批合同 [{ file, contract }] 声明过的主人，一条一行（同一份合同里写重的只算一条）。 */
+export function declaredBoundaries(contracts) {
+  const entries = new Map();
+  for (const { file, contract } of contracts) {
+    for (const boundary of Array.isArray(contract?.shared_boundaries) ? contract.shared_boundaries : []) {
       if (!boundary?.path || !boundary?.symbol) continue;
-      const entry = { contract: `docs/fixes/${file}`, path: String(boundary.path), symbol: String(boundary.symbol) };
-      const identity = boundaryIdentity(entry);
-      if (seen.has(identity)) continue;
-      seen.add(identity);
-      entries.push(entry);
+      const entry = { contract: file, path: String(boundary.path), symbol: String(boundary.symbol) };
+      entries.set(boundaryIdentity(entry), entry);
     }
   }
-  return entries;
+  return [...entries.values()];
 }
 
 /** 核一条：主人还在不在那个路径上。 */
@@ -337,14 +343,14 @@ export function checkBoundary(repoRoot, entry, cache = new Map()) {
   return { ...entry, verdict: resolved.verdict, missing: resolved.missing };
 }
 
-export function auditBoundaries(repoRoot, entries = readContracts(repoRoot)) {
+export function auditBoundaries(repoRoot, entries) {
   const cache = new Map();
   return entries.map((entry) => checkBoundary(repoRoot, entry, cache));
 }
 
 /**
  * 这条边界的主人今天是不是**定义**在 entry.path 上——和「文件里有这个词」是两回事：定义搬走、旧文件还 import / 调用它，
- * 词在、定义不在。判法就是 check:concept-owners 的 evaluateOwnership 判「写接口在不在」的那一个：
+ * 词在、定义不在。判法就是 evaluateOwnership 判「写接口在不在」的那一个：
  * 标识符写法 + 可扫描源码 → 看 collectDefinitions（TypeScript 解析）在这些文件里找没找到定义，
  * import、调用、别名、重导出、环境声明、注释和字符串里的名字都不算。多段 symbol 要每一段都还定义在原地（和 resolveSymbol 同为「全部」）。
  * 没有「定义」可判的——symbol 是字面量写法，或路径下没有可扫描的源码（测试、夹具、类型声明、非代码文件）——

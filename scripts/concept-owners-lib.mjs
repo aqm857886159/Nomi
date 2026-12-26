@@ -548,14 +548,14 @@ function boundaryPathOf(file) {
  * 合同 → 概念。**没登记的新概念在合同检查里失败**：受管合同（日期 ≥ CONCEPT_OWNERS_SINCE）声明的每个
  * `shared_boundaries`（那条不变量的执行边界，也就是它的主人）都必须是某个登记概念的写接口。
  *
- * 边界挪走了（合同不改，挪动只记在边界主人台账 `reanchored`）：经 check:boundary-owners 同一个改锚解析
+ * 边界挪走了（合同不改，挪动只记在归属账 `reanchored`）：经同一个改锚解析
  * （boundary-owners.mjs 的 reanchorResolver）核今天的锚，新锚照样必须是写接口；不是，报错写明「合同里的旧锚 → 台账里的新锚」。
  * 欠账照旧记在合同声明的那条边界上——冻结账（unregistered_boundaries）和台账都按它认，锚再挪一次身份也不变。
  *
  * 边界退役了（台账 `retirements`）：那条不变量不再适用，也就不是谁的写接口，这里不报——**前提是退役有凭据**
  * （retirementStands = boundary-owners.mjs 的 retirementHasProof 配上棘轮参照）：退役的是参照提交上确实声明过、主人当时确实在位的边界。
  * 没凭据的退役（新合同声明的、从没存在过的符号，或符号根本不在声明的文件里）当它没写，照报未登记——这不是放行口。
- * 主人其实还在的，check:boundary-owners 报「台账条目已经自己好了」；退役条目本身要写理由（readLedger 强制），台账只能手改。
+ * 主人其实还在的，同一道检查报「台账条目已经自己好了」；退役条目本身要写理由（readLedger 强制），台账只能手改。
  * 调用方不给 retirementStands 就一条退役都不认（fail-closed）；没有参照可对的复验模式由调用方明说要全认。
  *
  * 刻意**不**拿合同门表的每一扇写门判红：门表是「宁可多数一扇」的普查（R21.3），拿它判红会逼作者少数门，
@@ -609,7 +609,7 @@ export function evaluateContracts({ concepts, contracts, ledger, retirementStand
           contract: file,
           path: declaredPath,
           symbol: part,
-          message: `${file} 声明的共享边界在边界主人台账改过锚：合同里的旧锚 ${declaredPath}#${anchor.declared.symbol}`
+          message: `${file} 声明的共享边界在归属账改过锚：合同里的旧锚 ${declaredPath}#${anchor.declared.symbol}`
             + ` → 台账里的新锚 ${anchorPath}#${anchor.symbol}，新锚里的 ${missing.join(' / ')} 不是任何登记概念的写接口`,
         }))
       }

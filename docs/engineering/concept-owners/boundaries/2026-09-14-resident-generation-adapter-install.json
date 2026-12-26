@@ -1,0 +1,19 @@
+{
+  "reanchored": [
+    {
+      "path": "electron/capabilityCore/appIntegrationSpendConfirm.ts",
+      "symbol": "listPendingSpendConfirmations",
+      "anchor": {
+        "path": "electron/capabilityCore/residentSurfaceLifecycle.ts",
+        "symbol": "readPendingSpend"
+      },
+      "reason": "2026-10-05 付费卡并进对话投影：按相回答「有没有待决出价」的读口搬进常驻生成面的相本身（ready 相自带读口），不变量（off ≠ 失败 ≠ 没有）原样保留，现由 readPendingSpend 负责。"
+    }
+  ],
+  "unreadable_symbols": [
+    {
+      "path": "electron/capabilityCore/residentSurfaceLifecycle.ts",
+      "symbol": "bootResidentSurfaceLifecycle / markResidentSurface* / readResidentSurfaceLifecycle / residentGenerationFactory / residentGenerationUnavailableMessage"
+    }
+  ]
+}

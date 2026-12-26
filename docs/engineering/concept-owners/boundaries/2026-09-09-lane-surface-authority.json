@@ -1,0 +1,8 @@
+{
+  "unreadable_symbols": [
+    {
+      "path": "electron/agentLane/laneHost.mts",
+      "symbol": "openLane before_tool"
+    }
+  ]
+}

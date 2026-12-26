@@ -1,0 +1,13 @@
+{
+  "reanchored": [
+    {
+      "path": "scripts/check-outbound-policy.mjs",
+      "symbol": "ERROR_LAUNDERING",
+      "anchor": {
+        "path": "eslint.config.mjs",
+        "symbol": "OUTBOUND_ERROR_LAUNDERING_SELECTORS"
+      },
+      "reason": "2026-11-28 SM-gates-B2：check:outbound-policy 规则 4（禁止通用失败文案兜底洗白）折入 eslint.config.mjs（outbound-error-laundering/no-restricted-syntax OUTBOUND_ERROR_LAUNDERING_SELECTORS），原独立脚本与私有基线同提交删除。"
+    }
+  ]
+}

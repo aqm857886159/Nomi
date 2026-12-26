@@ -1,0 +1,13 @@
+{
+  "reanchored": [
+    {
+      "path": "electron/skills/skillCuration.ts",
+      "symbol": "readSkillCuration",
+      "anchor": {
+        "path": "electron/shared/skillCuration.ts",
+        "symbol": "readSkillCuration"
+      },
+      "reason": "skillCuration 上移到 electron/shared，符号未改名。"
+    }
+  ]
+}

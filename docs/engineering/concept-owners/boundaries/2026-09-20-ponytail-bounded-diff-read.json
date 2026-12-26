@@ -1,0 +1,9 @@
+{
+  "retirements": [
+    {
+      "path": "scripts/ponytail-review-branch.mjs",
+      "symbol": "chunkBranchDiff",
+      "reason": "交工前评审整套已于 2026-10-02 删除，分块读 diff 的对象不复存在。"
+    }
+  ]
+}

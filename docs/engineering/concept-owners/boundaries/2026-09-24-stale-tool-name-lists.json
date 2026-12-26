@@ -1,0 +1,9 @@
+{
+  "retirements": [
+    {
+      "path": "electron/shared/agentCapabilities/modelFacingToolRegistry.ts",
+      "symbol": "modelToolShowsReviewCard",
+      "reason": "时间轴改动不再先问（设计卡 docs/plan/2026-12-23-agent-timeline-no-ask.md）：「这个工具应用前先给审阅卡」这一类工具整类没有了，回答它的函数随最后一个使用者删掉。面板认计划卡改为只看调用里有没有分镜行。"
+    }
+  ]
+}

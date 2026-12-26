@@ -1,0 +1,16 @@
+{
+  "unreadable_symbols": [
+    {
+      "path": "electron/catalog/runwayAudioIdentity.test.ts",
+      "symbol": "Runway 音频四条不变量"
+    },
+    {
+      "path": "electron/shared/audioCapabilities/runwayAudioWireFacts.ts",
+      "symbol": "RUNWAY_AUDIO_ENDPOINTS / RUNWAY_VOICE_PRESETS / runway*Params()"
+    },
+    {
+      "path": "scripts/check-platform-archetypes.mjs",
+      "symbol": "platformArchetypes 棘轮"
+    }
+  ]
+}

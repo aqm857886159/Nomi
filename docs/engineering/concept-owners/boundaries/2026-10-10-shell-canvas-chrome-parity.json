@@ -1,0 +1,13 @@
+{
+  "reanchored": [
+    {
+      "path": "scripts/pr-body-criteria.mjs",
+      "symbol": "checkDeferredPromises",
+      "anchor": {
+        "path": "scripts/lib/prBodyLines.mjs",
+        "symbol": "checkDeferredPromises"
+      },
+      "reason": "正文逐行判据迁至 scripts/lib/prBodyLines.mjs，原模块仅重导出 checkDeferredPromises，承诺须同行标明完成或移交的要求不变。"
+    }
+  ]
+}

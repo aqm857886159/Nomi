@@ -1,0 +1,14 @@
+{
+  "retirements": [
+    {
+      "path": "electron/capabilityCore/pendingSpendReferences.ts",
+      "symbol": "resolveSpendReferenceInputs",
+      "reason": "2026-10-24 D2 第③步（付费卡 = 指向元素 + 一行只读摘要，点「生成」交给画布那一台发动机）：卡上不再改参考图（revise 删除），没有「用户在卡上填的参考」要在 revise 前核身份；参考只住节点上，落地时经同文件的 resolveIndexedReferencePreview 按项目素材索引过线（解析不出跳过并记日志），随画布单节点提交发出。"
+    },
+    {
+      "path": "src/workbench/ai/v4/spendCardDraft.ts",
+      "symbol": "projectSpendNode",
+      "reason": "2026-10-24 D2 第③步（付费卡 = 指向元素 + 一行只读摘要，点「生成」交给画布那一台发动机）：卡上没有生成框了（NodeComposerHost 只剩 canvas | inline，panel 宿主同提交删除），「把待确认的候选投进生成框、不碰画布节点」这件事不存在；卡侧再引节点编辑器由依赖门 chat-card-no-import-node-editor（.dependency-cruiser.mjs，scripts/check-boundaries.chat-card.test.mjs 钉住）结构上拦住。同合同其余生成框生命周期边界在位。"
+    }
+  ]
+}

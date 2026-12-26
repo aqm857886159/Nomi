@@ -1,0 +1,13 @@
+{
+  "reanchored": [
+    {
+      "path": "src/workbench/generationCanvas/events/canvasUndoJournal.ts",
+      "symbol": "findCanvasChange",
+      "anchor": {
+        "path": "src/workbench/generationCanvas/events/canvasPatchHistory.ts",
+        "symbol": "findCanvasChange"
+      },
+      "reason": "Proposal compensation still obtains subsequent same-object conflicts from the Canvas history owner."
+    }
+  ]
+}

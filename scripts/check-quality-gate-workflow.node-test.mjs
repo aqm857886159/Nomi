@@ -1384,9 +1384,9 @@ function seedContractsHistory(remote) {
   write('scripts/concept-owners-baseline.json', {
     version: 1, second_write_ports: [], pending_write_doors: [], unregistered_boundaries: [],
   })
-  write('scripts/boundary-owners-ledger.json', {
-    version: 1, reanchored: [], unverified: [], unreadable_symbols: [],
-    retirements: [{ ...boundary, contract, reason: 'Retired before this push' }],
+  write('docs/engineering/concept-owners/boundaries/_meta.json', { moved: [] })
+  write('docs/engineering/concept-owners/boundaries/2026-10-16-retired.json', {
+    retirements: [{ ...boundary, reason: 'Retired before this push' }],
   })
   write('marketing/content/models/historical.md', ['T', 'QA', '123'].join('-'))
 }

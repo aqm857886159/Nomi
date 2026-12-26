@@ -1,0 +1,13 @@
+{
+  "reanchored": [
+    {
+      "path": "electron/skills/skillStore.ts",
+      "symbol": "isSkillSelectableInWorkbench",
+      "anchor": {
+        "path": "electron/skills/skillStore.ts",
+        "symbol": "isCreatorVisibleSkill"
+      },
+      "reason": "2026-12-13 将 Workbench 技能可选性与 Agent <available_skills>、read 可信技能根、MCP 创作者技能暴露收口为单一谓词 isCreatorVisibleSkill（排除 effect-* 与开发侧技能，保留用户技能与显式可选/多段创作者技能的原有不变量）。"
+    }
+  ]
+}

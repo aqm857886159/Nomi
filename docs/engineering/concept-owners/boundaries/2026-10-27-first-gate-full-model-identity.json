@@ -1,0 +1,13 @@
+{
+  "reanchored": [
+    {
+      "path": "electron/catalog/taskParams.ts",
+      "symbol": "projectReferencesOntoBodyKeys",
+      "anchor": {
+        "path": "electron/catalog/taskParams.ts",
+        "symbol": "headlessReferenceOverlay"
+      },
+      "reason": "2026-11-08 参考放置收成一个降级函数（docs/fixes/2026-11-08-generation-reference-lowering.root-cause.json）：同一个入口改名 headlessReferenceOverlay，留在 taskParams.ts。10-27 合同的不变量「显式值与携带值都按所选模型的声明容量数清、出网前拒」不变：显式 body 值那一圈原样在 headlessReferenceOverlay 里按 referenceKeyCapacityDeclarationFor 数、assertReferenceCapacity 拒；携带的参考由 lowerHeadlessReferences 按同一份声明容量数，超了作为 problems 交回，headlessReferenceOverlay 用同一个 assertReferenceCapacity 在出网前拒，报错原话不变。守它的测试：electron/catalog/taskParams.test.ts、electron/capabilityCore/apimartGenerationProvider.test.ts、electron/runtime.referenceSelection.test.ts、electron/catalog/referenceKeyProjectionCensus.test.ts。"
+    }
+  ]
+}

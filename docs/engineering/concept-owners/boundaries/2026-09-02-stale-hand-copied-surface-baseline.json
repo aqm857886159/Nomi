@@ -1,0 +1,9 @@
+{
+  "retirements": [
+    {
+      "path": "scripts/check-mcp-tool-references.ts",
+      "symbol": "CALL_SITE",
+      "reason": "声明的 owner 已从代码中删除（e1ad3d74a fix(gates): check:mcp-tool-refs 认全调用形态并清理退役走查）；该合同针对它的那条不变量不再适用。"
+    }
+  ]
+}

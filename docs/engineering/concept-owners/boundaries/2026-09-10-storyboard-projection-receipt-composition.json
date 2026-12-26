@@ -1,0 +1,12 @@
+{
+  "reanchored": [
+    {
+      "path": "src/workbench/creation/storyboard/exec/ensureStoryboardShotTable.ts",
+      "symbol": "applyStoryboardPlanProjection",
+      "anchor": {
+        "path": "src/workbench/creation/storyboard/exec/applyStoryboardPlanProjection.ts",
+        "symbol": "applyStoryboardPlanProjection"
+      }
+    }
+  ]
+}

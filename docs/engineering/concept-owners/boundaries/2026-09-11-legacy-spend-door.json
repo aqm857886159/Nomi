@@ -1,0 +1,13 @@
+{
+  "reanchored": [
+    {
+      "path": "electron/capabilityCore/gateway.ts",
+      "symbol": "createDiskGateway",
+      "anchor": {
+        "path": "electron/capabilityCore/gateway.ts",
+        "symbol": "createProjectGateway"
+      },
+      "reason": "2026-12-23 几种网关并成一个 createProjectGateway，走窗口还是走盘在动手那一刻才定。接口里仍然没有花钱确认这一项，收不进调用方自报的「已同意」，也读不到环境变量，那条不变量照旧。"
+    }
+  ]
+}

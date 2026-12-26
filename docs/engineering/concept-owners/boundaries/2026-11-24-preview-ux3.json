@@ -1,0 +1,13 @@
+{
+  "reanchored": [
+    {
+      "path": "src/workbench/preview/previewAspectRatios.ts",
+      "symbol": "matchFirstVisualAspect",
+      "anchor": {
+        "path": "src/workbench/timeline/composition.ts",
+        "symbol": "resolveCompositionAspect"
+      },
+      "reason": "首镜匹配归入成片画幅的统一判据，仅默认项目首次出现画面时生效，保留分镜和手动选择。"
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "reanchored": [
+    {
+      "path": "electron/productionRun/productionRunReducer.ts",
+      "symbol": "sealGenerationShots",
+      "anchor": {
+        "path": "electron/productionRun/productionGenerationSeal.ts",
+        "symbol": "sealGenerationShots"
+      },
+      "reason": "2026-10-01 付费卡逐镜：封印那一段（逐镜冻结子合同、封印范围）从 reducer 搬进 productionGenerationSeal.ts，同名同职责，reducer 的 generation.seal 只调用它。"
+    }
+  ]
+}

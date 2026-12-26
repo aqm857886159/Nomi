@@ -1,0 +1,13 @@
+{
+  "reanchored": [
+    {
+      "path": "scripts/file-size-baseline.json",
+      "symbol": "entries",
+      "anchor": {
+        "path": "scripts/check-file-sizes.mjs",
+        "symbol": "checkFileSizes"
+      },
+      "reason": "2026-12-13 Meta-Rules Wave A 按 P1 同提交删除共享静态基线 scripts/file-size-baseline.json，单文件体积棘轮改由 scripts/check-file-sizes.mjs#checkFileSizes 直接以 git merge-base 源码实时核算。"
+    }
+  ]
+}

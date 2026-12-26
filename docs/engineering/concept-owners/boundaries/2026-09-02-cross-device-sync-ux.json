@@ -1,0 +1,13 @@
+{
+  "reanchored": [
+    {
+      "path": "src/workbench/assets/assetResultDeletion.ts",
+      "symbol": "buildAssetResultDeletionPlan",
+      "anchor": {
+        "path": "src/workbench/assets/assetResultDeletion.ts",
+        "symbol": "planAssetDeletion"
+      },
+      "reason": "2026-10-24 素材删除判定换成显式的 planAssetDeletion（隐式计划 { matches, fileTarget } 的 buildAssetResultDeletionPlan 同提交删除，见 docs/fixes/2026-10-24-asset-library-delete-verdict.root-cause.json）。09-02 合同的不变量「先摘结果元数据；只要剩下的结果还引用同一份项目文件就不删文件」由它承担：planAssetDeletion 判本项目文件 trash / keep，keep 的依据仍是唯一引用判定 isProjectFileReferenced（摘完以后的画布 + 时间轴），执行口 deleteAssetResult 先摘结果、只对 trash 进回收站。守它的测试：assetDeletionMatrix.test.ts（共享文件 / 封面 / 白板图层各格）、assetResultDeletion.test.ts。"
+    }
+  ]
+}

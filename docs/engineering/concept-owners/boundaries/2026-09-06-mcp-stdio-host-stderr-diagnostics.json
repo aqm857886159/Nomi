@@ -1,0 +1,13 @@
+{
+  "reanchored": [
+    {
+      "path": "electron/capabilityCore/mcpStdioDiagnostics.ts",
+      "symbol": "MCP_OVERSIZED_LINE_EVENT / MCP_CANCELLED_IN_FLIGHT_EVENT",
+      "anchor": {
+        "path": "electron/capabilityCore/mcpStdioDiagnostics.ts",
+        "symbol": "MCP_TRANSPORT_ERROR_EVENT / MCP_CANCELLED_IN_FLIGHT_EVENT"
+      },
+      "reason": "2026-10-05 MCP 协议层换官方 SDK v2（PR #1011）：stdio 分帧归 SDK 的 StdioServerTransport，不再「丢弃超长行」，而是读缓冲超限报错并关连接；对应诊断事件改名 MCP_TRANSPORT_ERROR_EVENT（stdio-transport-error），仍在同一个文件里、仍是两条启动路共用的唯一名字定义，不变量（事件名单一定义、宿主经 stderr 看得见）不变。"
+    }
+  ]
+}

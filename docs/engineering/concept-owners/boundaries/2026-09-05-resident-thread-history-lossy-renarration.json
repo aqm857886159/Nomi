@@ -1,0 +1,24 @@
+{
+  "retirements": [
+    {
+      "path": "electron/projectAgentHost/projectAgentExecutionCoordinator.ts",
+      "symbol": "enqueue",
+      "reason": "这份 owner 在 agent-lane 切换（commit 36f343204 一系「remove retired owners and retain active lane contracts」）中按 P1「加新必删旧」整体删除，旧 projectAgentHost/agentChatV2 运行时已无并行版；该合同针对旧运行时的那条不变量随之不再适用。"
+    },
+    {
+      "path": "electron/projectAgentHost/projectAgentExecutionHelpers.ts",
+      "symbol": "steeredExecutionPrompt",
+      "reason": "这份 owner 在 agent-lane 切换（commit 36f343204 一系「remove retired owners and retain active lane contracts」）中按 P1「加新必删旧」整体删除，旧 projectAgentHost/agentChatV2 运行时已无并行版；该合同针对旧运行时的那条不变量随之不再适用。"
+    },
+    {
+      "path": "electron/projectAgentHost/projectAgentIpc.ts",
+      "symbol": "executionEnqueueField",
+      "reason": "这份 owner 在 agent-lane 切换（commit 36f343204 一系「remove retired owners and retain active lane contracts」）中按 P1「加新必删旧」整体删除，旧 projectAgentHost/agentChatV2 运行时已无并行版；该合同针对旧运行时的那条不变量随之不再适用。"
+    },
+    {
+      "path": "electron/shared/contracts/agentChatContracts.ts",
+      "symbol": "ProjectAgentExecutionRequest",
+      "reason": "2026-12-20 死代码清零：这个 Omit<AgentChatRequest, 'history'> 类型全仓 0 处使用（git grep -w 仅声明处）。它所防的路径（旧 projectAgentHost 运行时里渲染层往 enqueue 请求塞 history）已随 agent-lane 切换（commit 36f343204）整体删除，无现行入口，同合同另两个 owner（steeredExecutionPrompt、executionEnqueueField）的退役记录见本文件同合同的相邻条目。"
+    }
+  ]
+}

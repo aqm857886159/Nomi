@@ -1,0 +1,14 @@
+{
+  "retirements": [
+    {
+      "path": "electron/shared/agentLane/laneContracts.ts",
+      "symbol": "LaneTaskFacts",
+      "reason": "pb05-b（设计卡 docs/plan/2026-12-18-agent-task-card-removal.md）删掉 Agent 面板「生成任务」卡整条分叉：LaneTaskFacts / TaskCardData / taskCardFor / V4TaskCard 同 commit 删除，概念 agent-lane.task-card-facts 一并删。这张卡没了，「任务卡不印金额」这条不变量不再有载体；生成的进度和花钱由画布节点与任务中心各自的主人显示，聊天里只挂节点指向。"
+    },
+    {
+      "path": "src/workbench/ai/v4/agentPanelV4Types.ts",
+      "symbol": "TaskCardData",
+      "reason": "pb05-b（设计卡 docs/plan/2026-12-18-agent-task-card-removal.md）删掉 Agent 面板「生成任务」卡整条分叉：LaneTaskFacts / TaskCardData / taskCardFor / V4TaskCard 同 commit 删除，概念 agent-lane.task-card-facts 一并删。这张卡没了，「任务卡不印金额」这条不变量不再有载体；生成的进度和花钱由画布节点与任务中心各自的主人显示，聊天里只挂节点指向。"
+    }
+  ]
+}

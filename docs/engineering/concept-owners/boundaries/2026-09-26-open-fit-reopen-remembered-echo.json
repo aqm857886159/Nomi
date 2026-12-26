@@ -1,0 +1,13 @@
+{
+  "reanchored": [
+    {
+      "path": "src/workbench/generationCanvas/store/generationCanvasStore.ts",
+      "symbol": "restoreSnapshot",
+      "anchor": {
+        "path": "src/workbench/generationCanvas/store/canvasDocumentCommit.ts",
+        "symbol": "restoreSnapshot"
+      },
+      "reason": "2026-10-07 画布写边界统一：装载（restoreSnapshot，唯一置 isReady=true 的写口）随所有整写搬进统一提交口 store/canvasDocumentCommit.ts，仍是 store 的同名动作、仍是唯一写口（canvasReadyOwner.test.ts 守）。"
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "reanchored": [
+    {
+      "path": "electron/tasks/taskResultQuery.ts",
+      "symbol": "retrievalStageError",
+      "anchor": {
+        "path": "electron/tasks/retrievalStageError.ts",
+        "symbol": "retrievalStageError"
+      },
+      "reason": "2026-10-28 取回阶段的错误出口 retrievalStageError 从 taskResultQuery.ts 原样搬到 electron/tasks/retrievalStageError.ts：结果落地门 assets/localizeTaskAsset 失败时要经它挂取回阶段码（同步供应商在提交里落地），而 taskResultQuery 从运行时取执行器、运行时又引落地门，搬到不依赖运行时的模块才不成环。函数体一字未改，取回出口仍只有它一个（合同 docs/fixes/2026-10-28-sync-landing-not-unknown.root-cause.json）。"
+    }
+  ]
+}

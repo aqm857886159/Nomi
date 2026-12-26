@@ -1,0 +1,13 @@
+{
+  "reanchored": [
+    {
+      "path": "src/config/modelArchetypes/anchorPolicy.ts",
+      "symbol": "anchorsConsumedBy",
+      "anchor": {
+        "path": "electron/shared/modelArchetypes/anchorPolicy.ts",
+        "symbol": "anchorsConsumedBy"
+      },
+      "reason": "同上，2026-09-21 档案搬家：anchorsConsumedBy 原样跟着 anchorPolicy.ts 搬到 electron/shared/modelArchetypes，函数名与函数体都没动，「一个模式消费哪些锚」仍由它说了算。"
+    }
+  ]
+}

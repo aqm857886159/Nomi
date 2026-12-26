@@ -1,0 +1,22 @@
+{
+  "reanchored": [
+    {
+      "path": "scripts/check-model-identity.mjs",
+      "symbol": "check:model-identity",
+      "anchor": {
+        "path": "scripts/t8-structural-guards.mjs",
+        "symbol": "modelIdentityVendorRule / MODEL_IDENTITY_FROZEN_ALLOWLIST"
+      },
+      "reason": "2026-11-28 SM-gates-B2：check:model-identity 退役并折入 ESLint 单遍规则（scripts/t8-structural-guards.mjs modelIdentityVendorRule + MODEL_IDENTITY_FROZEN_ALLOWLIST，挂载于 eslint.config.mjs），原独立脚本与私有基线同提交删除。"
+    },
+    {
+      "path": "src/config/modelIdentity.ts",
+      "symbol": "dedupeModelOptions / resolveBestProvider / ModelProviderRef",
+      "anchor": {
+        "path": "src/config/modelIdentity.ts",
+        "symbol": "dedupeModelOptions / ModelProviderRef"
+      },
+      "reason": "resolveBestProvider 已从生产代码删除（现仅存于 modelSelectStructure.test.ts 的历史断言），其余两个仍在原文件担责。"
+    }
+  ]
+}

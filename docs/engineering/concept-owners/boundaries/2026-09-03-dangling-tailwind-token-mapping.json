@@ -1,0 +1,12 @@
+{
+  "unreadable_symbols": [
+    {
+      "path": "scripts/check-dangling-tailwind.mjs",
+      "symbol": "正向棘轮（offenders）+ 反向棘轮（unmapped）"
+    },
+    {
+      "path": "tailwind.config.ts",
+      "symbol": "theme.extend.colors + addBase(':root')"
+    }
+  ]
+}

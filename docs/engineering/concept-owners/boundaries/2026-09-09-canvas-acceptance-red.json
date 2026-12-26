@@ -1,0 +1,9 @@
+{
+  "retirements": [
+    {
+      "path": "src/workbench/generationCanvas/components/useCreatedNodeVisibilityPan.ts",
+      "symbol": "useCreatedNodeVisibilityPan",
+      "reason": "2026-09-25 画布手感三改（用户拍板「程序不再主动平移 / 缩放画布」）：这条不变量被**反转**了。原合同要新建节点后自动把画布平移到它能被看见；新不变量是「只有用户显式动作能移动视口，新东西落在可见区、落不下就出边缘提示、点了才过去」，由 `src/workbench/generationCanvas/store/canvasVisibleArea.ts#visibleInsertionPoint` + `src/workbench/generationCanvas/components/canvasArrivalModel.ts#resolveArrivalHint` 持有，`canvasViewportMovers.structure.test.ts`（移动视口入口名单 + 已删文件不许回来）钉住，合同 `docs/fixes/2026-09-25-canvas-no-auto-viewport.root-cause.json`。"
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "reanchored": [
+    {
+      "path": "scripts/site/released-version.mjs",
+      "symbol": "readCommittedReleasedVersion",
+      "anchor": {
+        "path": "scripts/site/released-version.mjs",
+        "symbol": "readSiteRelease"
+      },
+      "reason": "构建从已提交数据成对读取软件和 Electron 版本。导出、页面和标签刷新使用同一校验入口。"
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "reanchored": [
+    {
+      "path": "src/workbench/generationCanvas/reactFlow/focusViewportRecovery.ts",
+      "symbol": "resolveCanvasFocusZoom",
+      "anchor": {
+        "path": "src/workbench/generationCanvas/reactFlow/focusViewportRecovery.ts",
+        "symbol": "resolveCanvasFocusViewport"
+      },
+      "reason": "2026-10-22 对焦算式换成 resolveCanvasFocusViewport：把节点加选中后的生成框整体框进扣掉浮层的可见区，缩放封顶 100%；旧的只看节点的 resolveCanvasFocusZoom 同提交删除，「对焦给可读缩放、不保留总览的缩小比例」这条不变量由新算式继续守（单元测试 focusViewportRecovery.test.ts）。"
+    }
+  ]
+}

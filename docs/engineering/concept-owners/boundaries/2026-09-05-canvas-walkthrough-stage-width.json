@@ -1,0 +1,19 @@
+{
+  "retirements": [
+    {
+      "path": "src/workbench/generationCanvas/components/viewportTargetTracker.ts",
+      "symbol": "createViewportTargetTracker",
+      "reason": "2026-09-25 画布手感三改：视口目标追踪器只服务「程序动画每帧把中间视口写进 store / 走查读动画目标」，本分支把程序动画改成结束时写一次（`src/workbench/generationCanvas/reactFlow/useReactFlowViewportAnimation.ts#animateViewportTo` 的 onAnimationSettled），追踪器随之删除；走查改为读结算后的 store 视口。原不变量（走查读到的是动画目标而不是中间帧）已由「中间帧根本不进 store」取代，`canvasViewportMovers.structure.test.ts` 断言已删文件不许回来。合同 `docs/fixes/2026-09-25-canvas-no-auto-viewport.root-cause.json`。"
+    }
+  ],
+  "unreadable_symbols": [
+    {
+      "path": "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlowNodes.tsx",
+      "symbol": "React.Suspense around NodeComponent"
+    },
+    {
+      "path": "src/workbench/generationCanvas/reactFlow/useReactFlowViewportAnimation.ts",
+      "symbol": "useReactFlowViewportAnimation (animateViewportTo / readViewportTarget / readLastAutoTarget / cancelViewportAnimation / healViewport)"
+    }
+  ]
+}

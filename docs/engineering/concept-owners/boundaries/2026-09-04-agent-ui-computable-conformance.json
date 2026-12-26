@@ -1,0 +1,14 @@
+{
+  "retirements": [
+    {
+      "path": "scripts/extract-design-spec.mjs",
+      "symbol": "CLASS_TO_ANCHOR and generated contract output",
+      "reason": "旧常驻面板闭包在 3f5ca19e5「删掉旧面板闭包——无并行版、无 fallback、无逃生口（P1）」中整体删除，该组件不复存在。"
+    },
+    {
+      "path": "tests/ux/agent-ui-contract.mjs",
+      "symbol": "measureRuntimeContract and buildMismatchReport",
+      "reason": "声明的 owner 已从代码中删除（55c810702 test(ux): 走查迁到 v4 契约，并补一条「从零做一条 20 秒短片」的真实任务走查）；该合同针对它的那条不变量不再适用。"
+    }
+  ]
+}

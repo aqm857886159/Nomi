@@ -1,0 +1,19 @@
+{
+  "reanchored": [
+    {
+      "path": "electron/capabilityCore/mcpNodeLauncher.ts",
+      "symbol": "resolveLauncherLocale / refreshLauncherLocale",
+      "anchor": {
+        "path": "electron/capabilityCore/mcpInstanceBoot.ts",
+        "symbol": "resolveLauncherLocale"
+      },
+      "reason": "Slice A (PR #1924): mcpNodeLauncher.ts 收口为 mcpHttpForwarder.ts 薄壳，删除旧 RPC 专属的 createLauncherLocale；语言解析仍由 mcpInstanceBoot.ts#resolveLauncherLocale 承担。"
+    }
+  ],
+  "unreadable_symbols": [
+    {
+      "path": "electron/capabilityCore/mcpProtocol.ts",
+      "symbol": "tools/list projection"
+    }
+  ]
+}

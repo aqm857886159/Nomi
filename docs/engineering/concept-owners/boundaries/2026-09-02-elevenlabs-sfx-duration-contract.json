@@ -1,0 +1,15 @@
+{
+  "unverified": [
+    {
+      "path": "electron/catalog/elevenlabs.ts",
+      "symbol": "ELEVENLABS_SOUND_EFFECT_CREATE",
+      "note": "ELEVENLABS_SOUND_EFFECT_CREATE 已不在；同文件有 ELEVENLABS_OPERATIONS 疑为归并后的后继，未核实时长契约是否仍落在那里。"
+    }
+  ],
+  "unreadable_symbols": [
+    {
+      "path": "electron/catalog/elevenlabs.ts",
+      "symbol": "ElevenLabs sound-effect parameter controls"
+    }
+  ]
+}

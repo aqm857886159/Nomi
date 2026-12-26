@@ -1,0 +1,14 @@
+{
+  "retirements": [
+    {
+      "path": "electron/catalogReadChannelsReseed.test.ts",
+      "symbol": "model catalog read channels reseed builtins first",
+      "reason": "同上：这份测试钉的就是被反转掉的那条不变量，随 `c93863f1b` / `13d7c4d27` 一起删除，由 `electron/catalogReadChannelsPureRead.test.ts` 取代（它断言的是相反的那件事：读频道一个字都不许写）。"
+    },
+    {
+      "path": "electron/main.ts",
+      "symbol": "readCatalog",
+      "reason": "2026-09-21 合并 ①：这条不变量被**反转**了，不是搬了家。原合同说「每条读目录的 IPC 都要先补内置种子」，而批次 E（配置不许静默消失）的根因正是「读通道上挂着一个写函数」——降级运行时 `ensureBuiltinModelSeeds` 撞上「盘上版本更高 → 拒写」的保护抛错，IPC 回 {ok:false}，设置页裸 catch 置空，用户看到一片空白，以为自己的配置全没了。现在种子对账只在启动期做一次，读 IPC 是纯读；新不变量「读通道不许写」由 `electron/catalogReadChannelsPureRead.test.ts`（4 条，反向验过红）与门岗 `check:read-path-writes` / `check:no-default-overwrite` 持有。旧的那条与新的直接相抵，所以是退役，不是改锚——把它记成 reanchored 等于让两条相反的不变量同时在册。"
+    }
+  ]
+}

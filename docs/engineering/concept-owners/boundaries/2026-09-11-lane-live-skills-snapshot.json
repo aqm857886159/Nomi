@@ -1,0 +1,19 @@
+{
+  "reanchored": [
+    {
+      "path": "electron/agentLane/laneInstalledSkills.mts",
+      "symbol": "createLaneSkillIndexSource / LaneSkillIndexSource",
+      "anchor": {
+        "path": "electron/agentLane/laneSkillCatalog.mts",
+        "symbol": "createLaneSkillIndexSource / LaneSkillIndexSource"
+      },
+      "reason": "laneInstalledSkills.mts 是迁 pi 时删掉的两份自研遍历器之一；同名函数整体搬进 laneSkillCatalog.mts，签名与「索引是记录集的纯投影」那条不变量一字未动（lane-live-skill-index.test.mts 仍在测它）。"
+    }
+  ],
+  "unreadable_symbols": [
+    {
+      "path": "electron/agentLane/laneCodingPaths.mts",
+      "symbol": "createLaneCodingPaths 的 skillRoots 解析"
+    }
+  ]
+}

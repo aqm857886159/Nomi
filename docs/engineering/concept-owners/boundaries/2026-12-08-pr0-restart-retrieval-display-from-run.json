@@ -1,0 +1,13 @@
+{
+  "reanchored": [
+    {
+      "path": "electron/capabilityCore/appIntegrationCanvasShot.ts",
+      "symbol": "readCanvasOpenRuns",
+      "anchor": {
+        "path": "electron/capabilityCore/canvasShotAdmission.ts",
+        "symbol": "readCanvasAdmissions"
+      },
+      "reason": "项目重开和事件同步仍从主进程取每笔运行号与开始时间。读取移到画布单镜准入模块，公开视图过滤只需再发确认的脚本。"
+    }
+  ]
+}

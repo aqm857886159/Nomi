@@ -1,0 +1,12 @@
+{
+  "unreadable_symbols": [
+    {
+      "path": "src/workbench/WorkbenchShell.tsx",
+      "symbol": "workspaceMode URL synchronization effect"
+    },
+    {
+      "path": "src/workbench/creation/storyboard/StoryboardWorkspace.tsx",
+      "symbol": "StoryboardWorkspace plan projection"
+    }
+  ]
+}

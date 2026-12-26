@@ -1,0 +1,12 @@
+{
+  "unreadable_symbols": [
+    {
+      "path": "electron/catalog/runwayImageIdentity.test.ts",
+      "symbol": "Runway 图像身份三条不变量"
+    },
+    {
+      "path": "scripts/check-platform-archetypes.mjs",
+      "symbol": "platformArchetypes 棘轮"
+    }
+  ]
+}

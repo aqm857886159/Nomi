@@ -1,0 +1,13 @@
+{
+  "reanchored": [
+    {
+      "path": "electron/agentLane/laneVerbTransport.ts",
+      "symbol": "draftShotToPlanShot",
+      "anchor": {
+        "path": "electron/shared/agentCapabilities/verbs/draftShotsProjection.ts",
+        "symbol": "projectShotWrite"
+      },
+      "reason": "2026-12-25 draft_shots 拆分为 add_shots / add_anchors / update_shots，原 laneVerbTransport.ts 的 draftShotToPlanShot 已收口到 draftShotsProjection.ts 的 projectShotWrite；模型名仍经 resolveModelForTask 查表换回 providerId/modelId（缺失/歧义当场拒收），全部模型字段解构后落入 Record<string, never> 编译期防静默丢字段。"
+    }
+  ]
+}

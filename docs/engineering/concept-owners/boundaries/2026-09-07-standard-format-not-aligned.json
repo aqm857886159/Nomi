@@ -1,0 +1,25 @@
+{
+  "retirements": [
+    {
+      "path": "docs/engineering/standard-formats.json",
+      "symbol": "formats[]",
+      "reason": "同上：登记表随 check:standard-formats 一并删除。"
+    },
+    {
+      "path": "scripts/check-standard-formats.mjs",
+      "symbol": "check:standard-formats",
+      "reason": "2026-10-02 门岗清理：check:standard-formats 零红，R5.5 降为建议档，已整体删除；官方夹具仍留在 tests/fixtures/standard-formats/ 由对应单测引用。"
+    },
+    {
+      "path": "scripts/standard-formats-lib.mjs",
+      "symbol": "scanSources / validateRegistry / evaluateFixtures / evaluateTouchpoints",
+      "reason": "同上：判据库随 check:standard-formats 一并删除。"
+    }
+  ],
+  "unreadable_symbols": [
+    {
+      "path": "tests/fixtures/standard-formats/",
+      "symbol": "official fixtures plus SOURCES.md"
+    }
+  ]
+}

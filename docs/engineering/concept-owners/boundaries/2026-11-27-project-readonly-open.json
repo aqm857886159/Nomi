@@ -1,0 +1,13 @@
+{
+  "reanchored": [
+    {
+      "path": "src/workbench/timeline/timelineEdit.ts",
+      "symbol": "moveClipToLegalFrame",
+      "anchor": {
+        "path": "src/workbench/timeline/timelineCommit.ts",
+        "symbol": "sameTimelineContent"
+      },
+      "reason": "原位和夹紧到原位算不算改动，由提交口比较内容决定，对所有动作都成立，不再只管移动这一个。"
+    }
+  ]
+}

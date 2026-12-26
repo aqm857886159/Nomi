@@ -1,0 +1,13 @@
+{
+  "reanchored": [
+    {
+      "path": "electron/catalog/apimartVideos.ts",
+      "symbol": "videoModel",
+      "anchor": {
+        "path": "electron/catalog/apimartVideoBuilders.ts",
+        "symbol": "videoModel"
+      },
+      "reason": "apimartVideos.ts 按模型家族拆文件（只搬代码），行构造器 videoModel 原样搬进 apimartVideoBuilders.ts；各家族文件的目录行都经它造。"
+    }
+  ]
+}

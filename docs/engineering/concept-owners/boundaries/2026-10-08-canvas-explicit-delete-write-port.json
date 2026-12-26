@@ -1,0 +1,22 @@
+{
+  "reanchored": [
+    {
+      "path": "electron/projects/projectCanvasWrite.ts",
+      "symbol": "serializeProjectCanvasWrite",
+      "anchor": {
+        "path": "electron/workspace/workspaceRepository.ts",
+        "symbol": "updateWorkspaceProject"
+      },
+      "reason": "2026-12-23 画布自己的那把锁并进项目文件唯一的写盘队列：updateWorkspaceProject 在队列里读现值、同步算新值、写盘，仍按 projectId 排队。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/events/canvasUndoJournal.ts",
+      "symbol": "recordProductionCanvasSignal",
+      "anchor": {
+        "path": "src/workbench/generationCanvas/events/canvasPatchHistory.ts",
+        "symbol": "recordProductionCanvasSignal"
+      },
+      "reason": "Explicit deletion signals follow the patch step through Undo and Redo."
+    }
+  ]
+}

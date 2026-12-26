@@ -1,0 +1,13 @@
+{
+  "reanchored": [
+    {
+      "path": "electron/shared/generationFailure.ts",
+      "symbol": "decideGenerationFailure",
+      "anchor": {
+        "path": "electron/shared/observability/errorTaxonomy.ts",
+        "symbol": "decideProblem"
+      },
+      "reason": "O-loop Slice 1 将结构化错误事实投影、失败类别与展示决定收归 errorTaxonomy.decideProblem，五个出口继续消费同一决定。"
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "retirements": [
+    {
+      "path": "scripts/ponytail-review-hook.mjs",
+      "symbol": "runUnderPonytailLock",
+      "reason": "声明的 owner 已从代码中删除（54ca55d0e refactor(ponytail): 评审搬到交工前，钩子只查收据）；该合同针对它的那条不变量不再适用。"
+    }
+  ],
+  "unverified": [
+    {
+      "path": "scripts/check-ponytail-deferred.mjs",
+      "symbol": "module",
+      "note": "symbol 写的是 `module`（意指「整个文件」）而不是一个真实导出，机器无法核对；文件本身仍在、职责也仍成立，所以不是退役。正解是把 symbol 改写成具体导出名，但历史合同改不动（见 docs/audit/2026-09-18-…-structural-review.md §8.1），先记待查。"
+    },
+    {
+      "path": "scripts/ponytail-review-hook.mjs",
+      "symbol": "resolveReviewTimeoutMs",
+      "note": "resolveReviewTimeoutMs 已不在；ponytail-review-branch.mjs 有常量 REVIEW_TIMEOUT_MS 疑为后继，未核实超时饥饿那条不变量是否仍被守住。"
+    }
+  ]
+}

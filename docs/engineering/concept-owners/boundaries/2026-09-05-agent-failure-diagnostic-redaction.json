@@ -1,0 +1,9 @@
+{
+  "retirements": [
+    {
+      "path": "src/workbench/ai/ProjectAgentResidentShell.tsx",
+      "symbol": "safeAgentFailureCode / agentFailureCategory",
+      "reason": "v4 面板已删除这两个 DOM 诊断属性。旧版 agentFailureDiagnostics 的四个导出均无调用方，走查改读 v4 错误条并脱敏可见原因（tests/ux/agent-vertical-spine-m0-m5.red.e2e.mjs）。O-loop Slice 1 同时退役无读取者的猜类逻辑。"
+    }
+  ]
+}

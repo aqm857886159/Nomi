@@ -67,6 +67,6 @@
 
 ## 特征测试清单
 
-- `scripts/check-boundary-owners.node-test.mjs`、`scripts/boundary-moves.node-test.mjs`、`scripts/check-concept-owners.node-test.mjs`：归属账的全部判据，断言不改。
+- `scripts/boundary-owners.node-test.mjs`（原名 `check-boundary-owners.node-test.mjs`，检查并进概念登记后改名）、`scripts/boundary-moves.node-test.mjs`、`scripts/check-concept-owners.node-test.mjs`：归属账的全部判据，断言不改。
 - `scripts/check-root-cause-contracts.node-test.mjs`：历史校验和改动校验。
 - `scripts/check-model-face-frozen.node-test.mjs`：少一个、换顺序、改一句话都要红。

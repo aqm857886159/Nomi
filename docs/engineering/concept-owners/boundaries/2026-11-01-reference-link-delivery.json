@@ -1,0 +1,9 @@
+{
+  "retirements": [
+    {
+      "path": "electron/catalog/referenceLinkRefusals.ts",
+      "symbol": "noteConnectionRefused",
+      "reason": "#1586 RW-2 退役整条连接的拒收记忆。参考链逐条探测；旧设置文件不再参与派发。referenceLinkDelivery.matrix.test.ts 以旧文件与同连接活链核对。"
+    }
+  ]
+}

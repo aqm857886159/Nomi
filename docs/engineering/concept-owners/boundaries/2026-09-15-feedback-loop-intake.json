@@ -1,0 +1,13 @@
+{
+  "reanchored": [
+    {
+      "path": "electron/telemetry/intakeQueue.ts",
+      "symbol": "flushIntakeQueue / clearIntakeQueue",
+      "anchor": {
+        "path": "electron/telemetry/intakeQueue.ts",
+        "symbol": "flushIntakeQueue"
+      },
+      "reason": "2026-11-13 删掉从没有发送方的轨迹上报通道（逐个已发布 tag 查过：轨迹队列只出现在类型声明里，入队 / 发送的唯一调用方一直是反馈）。clearIntakeQueue 只用来「关掉开关时清轨迹队列」，全仓没有调用方，同提交删除；这一半不变量随轨迹队列整体退役。另一半「用户点过发送的反馈别丢：离线缓存、静默重试、不阻塞界面」仍由 flushIntakeQueue 持有，守它的测试：electron/telemetry/intakeQueue.test.ts。"
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "reanchored": [
+    {
+      "path": "electron/skills/skillStore.ts",
+      "symbol": "discoverSkillRecordsFromRoots",
+      "anchor": {
+        "path": "electron/agentLane/laneSkillCatalog.mts",
+        "symbol": "discoverSkillRecords"
+      },
+      "reason": "技能发现整体迁到 pi 的 loadSourcedSkills 之后，这条不变量的主人搬到了岛上的目录模块；旧名只剩 laneSkillCatalog.mts 文件头注释里的一处历史说明。同一条不变量、同一个职责，只是换了住处。"
+    }
+  ]
+}

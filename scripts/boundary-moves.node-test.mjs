@@ -7,7 +7,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { LEDGER_PATH, evaluate, moveResolver, movedErrors, readLedger } from './boundary-owners.mjs'
+import { boundaryLedgerFiles } from './_test-boundary-ledger.mjs'
+import { evaluate, moveResolver, movedErrors, readLedger } from './boundary-owners.mjs'
 import { buildEditTimeIndex } from './edit-time-index.mjs'
 import { readContracts } from './eng-metrics.mjs'
 
@@ -26,9 +27,7 @@ function sandbox(moved, contracts = REPLAY_SLUGS, extraFiles = {}) {
   const root = makeTempDir('boundary-moves-')
   fs.mkdirSync(path.join(root, 'docs/fixes'), { recursive: true })
   for (const slug of contracts) fs.copyFileSync(path.join(repo, 'docs/fixes', `${slug}.root-cause.json`), path.join(root, 'docs/fixes', `${slug}.root-cause.json`))
-  fs.mkdirSync(path.join(root, 'scripts'), { recursive: true })
-  fs.writeFileSync(path.join(root, LEDGER_PATH), JSON.stringify({ version: 1, reanchored: [], retirements: [], moved }, null, 2))
-  for (const [rel, body] of Object.entries(extraFiles)) {
+  for (const [rel, body] of Object.entries({ ...boundaryLedgerFiles({ moved }), ...extraFiles })) {
     fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true })
     fs.writeFileSync(path.join(root, rel), body)
   }
@@ -82,7 +81,7 @@ test('eng-metrics：新文件被算进旧合同的范围，台账不动合同本
   assert.equal(bare.filter((c) => c.paths.includes(FAMILY)).length, 0)
 })
 
-test('台账读口：moved 写不全就抛错；陈旧条目被 check:boundary-owners 判红', () => {
+test('台账读口：moved 写不全就抛错；陈旧条目判红', () => {
   const bad = sandbox([{ from: OLD_VIDEOS, to: [], reason: 'x' }])
   assert.throws(() => readLedger(bad), /moved/)
   const missingTo = sandbox([wholeFile])

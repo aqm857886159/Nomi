@@ -1,0 +1,9 @@
+{
+  "retirements": [
+    {
+      "path": "electron/harness/context/promptPipe.ts",
+      "symbol": "compilePromptPipe",
+      "reason": "2026-12-17 PR-W0-4 按 P1 删净零生产调用方的旧 compilePromptPipe 实现与未消费来源投影函数，运行时上下文入口统一归 electron/harness/context/agentContext.ts 与 agentLane，全仓残留调用方核验为 0。"
+    }
+  ]
+}

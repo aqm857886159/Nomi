@@ -1,0 +1,13 @@
+{
+  "reanchored": [
+    {
+      "path": "electron/integrationCertification/integrationSession.ts",
+      "symbol": "IntegrationSessionService.propose/discoverHttpCandidates",
+      "anchor": {
+        "path": "electron/integrationCertification",
+        "symbol": "IntegrationSessionService.propose/discoverHttpCandidates"
+      },
+      "reason": "discoverHttpCandidates 拆到同目录 httpModelDiscovery.ts，IntegrationSessionService 仍在 integrationSession.ts；锚放到目录以同时盖住两者。"
+    }
+  ]
+}

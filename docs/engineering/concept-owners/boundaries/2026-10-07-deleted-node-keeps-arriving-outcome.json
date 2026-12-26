@@ -1,0 +1,13 @@
+{
+  "reanchored": [
+    {
+      "path": "src/workbench/generationCanvas/events/canvasUndoJournal.ts",
+      "symbol": "popUndo",
+      "anchor": {
+        "path": "src/workbench/generationCanvas/events/canvasPatchHistory.ts",
+        "symbol": "popUndo"
+      },
+      "reason": "Undo restores the node container before the document owner claims its held outcome."
+    }
+  ]
+}

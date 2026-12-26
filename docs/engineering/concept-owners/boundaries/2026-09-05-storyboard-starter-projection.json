@@ -1,0 +1,9 @@
+{
+  "retirements": [
+    {
+      "path": "src/workbench/creation/storyboard/StoryboardPlanCard.tsx",
+      "symbol": "StoryboardPlanCard",
+      "reason": "声明的 owner 已从代码中删除（805096d41 feat(agent-ui): remove storyboard plan card and direct storyboard entry）；该合同针对它的那条不变量不再适用。"
+    }
+  ]
+}

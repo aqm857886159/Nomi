@@ -1,0 +1,19 @@
+{
+  "reanchored": [
+    {
+      "path": "electron/catalog/seedBuiltins.ts",
+      "symbol": "RETIRED_APIMART_TEXT_MODEL_KEYS",
+      "anchor": {
+        "path": "electron/shared/modelRetirement.ts",
+        "symbol": "RETIRED_MODELS"
+      },
+      "reason": "2026-12-13 Arch Wave W0-B 将 seedBuiltins.ts 的历史 APIMart 文本退役表 RETIRED_APIMART_TEXT_MODEL_KEYS 并入唯一退役表 electron/shared/modelRetirement.ts#RETIRED_MODELS（disposition: keep_unlisted），老装机仅落 unlisted 旁注且不覆写用户启用态的不变量原样保留。"
+    }
+  ],
+  "unreadable_symbols": [
+    {
+      "path": "scripts/model-radar.ts",
+      "symbol": "apimart-llm lane"
+    }
+  ]
+}

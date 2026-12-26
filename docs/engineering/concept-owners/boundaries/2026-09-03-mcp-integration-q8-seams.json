@@ -1,0 +1,13 @@
+{
+  "reanchored": [
+    {
+      "path": "electron/capabilityCore/mcpArgValidation.ts",
+      "symbol": "validateToolArguments",
+      "anchor": {
+        "path": "electron/capabilityCore/mcpProtocol.ts",
+        "symbol": "guardMcpTransport / validateToolArguments"
+      },
+      "reason": "2026-10-05 MCP 协议层换官方 SDK v2（PR #1011，设计卡 docs/plan/2026-10-05-mcp-official-sdk.md）：mcpArgValidation.ts 删除，tools/call 参数校验的唯一边界搬到 mcpProtocol.ts 的 validateToolArguments（引擎换成 SDK 自带的 JSON Schema 校验器，仍挂 capability_input_invalid），校验前的参数容忍钩子在同文件 guardMcpTransport 的入口跑。不变量与判据不变，只是主人搬家。 additionalProperties 拒绝凭据形字段的语义由 SDK 校验器原样执行（特征测试 mcpWireContract.test.ts「多余参数同样被拒在领域之外」）。"
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "reanchored": [
+    {
+      "path": "src/workbench/generationCanvas/nodes/controls/channelModeReach.ts",
+      "symbol": "archetypeModeIsVisible / archetypeVariantAxisIsLive / fallbackVisibleModeId",
+      "anchor": {
+        "path": "src/workbench/generationCanvas/nodes/controls/channelModeReach.ts",
+        "symbol": "archetypeModeIsVisible / archetypeVariantAxisIsLive"
+      },
+      "reason": "2026-11-12 方式按输入现算（docs/fixes/2026-11-12-mode-from-inputs.root-cause.json，用户 11-12 改向）：「存着的方式被收窄掉时退到哪一个可见方式」不再是一个要选的状态——这次用哪种方式由 modeForInputs 在可见方式里按输入现算，fallbackVisibleModeId 同提交删除。09-02 合同的不变量「档案能力轴 × 渠道的收窄判据只住这一处」不变，仍由 archetypeModeIsVisible / archetypeVariantAxisIsLive 持有；守它的测试：channelModeReach.test.ts、modeMenuModel.exhaustive.test.ts。"
+    }
+  ]
+}

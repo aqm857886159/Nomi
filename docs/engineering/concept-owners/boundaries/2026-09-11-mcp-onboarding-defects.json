@@ -1,0 +1,20 @@
+{
+  "reanchored": [
+    {
+      "path": "electron/capabilityCore/mcpToolErrorResults.ts",
+      "symbol": "ERROR_HINT / POLICY_CODES / buildToolErrorOutcome",
+      "anchor": {
+        "path": "electron/shared/generationFailureWire.ts",
+        "symbol": "confirmPublicError"
+      },
+      "reason": "2026-11-18 失败判定收成一处（docs/engineering/direction-checks/2026-11-18-failure-classify-one-home.md）：外部助手的「哪些码算公开码（POLICY_CODES）」与人话表（原 ERROR_HINT，现 generationFailureCopy.TOOL_ERROR_HINT）搬进共享叶子，确证码只在 confirmPublicError 判一次；buildToolErrorOutcome 仍留在原处，只做外部助手受众的投影，签名与 outcome 形状不变。不变量（外部助手只认确证的码、未知码原样透传）仍由 mcpToolResults.test.ts 与五出口对拍表守。"
+    }
+  ],
+  "retirements": [
+    {
+      "path": "electron/capabilityCore/mcpIntegrationTools.ts",
+      "symbol": "INTEGRATION_REQUIRED_BY_ACTION",
+      "reason": "2026-09-18（#754）：这条不变量的**来源**被删掉了，不是主人搬了家。那份合同守的是「广播的必填表要和运行时校验的那一份一致」，而它之所以需要一张手抄的表，是因为旧面广播 required:['action'] 而实现逐字段抛。新面（nomi_model_setup）的对外 schema 就是契约自己那个按 action 判别的 zod 联合——广播的那份**就是**运行时 parse 的那一份，没有第二张表可对齐，也就没有可漂移的东西。等价断言搬进 electron/capabilityCore/mcpOnboardingDefects.test.ts 的「必填只有一份」，它钉的是这条结构性质而不是那张表。"
+    }
+  ]
+}

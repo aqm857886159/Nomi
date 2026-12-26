@@ -1,0 +1,9 @@
+{
+  "retirements": [
+    {
+      "path": "electron/ai/onboarding/vendorPricePreview.ts",
+      "symbol": "readVendorPricePreview",
+      "reason": "「官方源站带鉴权读折后真价 + 单飞缓存」这条不变量不再适用：D-1213 起不读带密钥的折后价，A1 把联网问价连同两个缓存整体删除，价格改为按最终请求体读入仓带日期快照的唯一主人 quoteFinalRequest（设计卡 docs/plan/2026-12-15-spend-price-single-owner.md）。"
+    }
+  ]
+}

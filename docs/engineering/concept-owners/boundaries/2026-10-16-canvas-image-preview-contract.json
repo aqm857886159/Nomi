@@ -1,0 +1,13 @@
+{
+  "reanchored": [
+    {
+      "path": "electron/assets/previewRequests.ts",
+      "symbol": "createPreviewRequestRegistry",
+      "anchor": {
+        "path": "electron/ipcRequestRegistry.ts",
+        "symbol": "createIpcRequestRegistry"
+      },
+      "reason": "2026-10-27 拆解取消第一刀（docs/fixes/2026-10-27-deconstruct-cancel.root-cause.json，用户拍板「五件都按推荐办」第 5 题）：补预览的在途请求登记原样挪成中立模块 electron/ipcRequestRegistry.ts（补预览与视频拆解共用一份，加退出收摊 abortAll），旧文件同提交删除。10-16 合同的不变量「补预览在途请求的取消边界：发起窗口销毁、项目上下文失效、渲染层按请求号撤回，汇成一个 AbortSignal 交给预览 owner」不变，由 createIpcRequestRegistry 承担，assetsIpc 的 nomi:assets:ensure-preview / cancel-preview 照旧经它。守它的测试：electron/ipcRequestRegistry.test.ts（登记本身）、electron/assets/previewRequests.test.ts（补预览取消的行为用例原样保留，只改成从新模块取登记）。"
+    }
+  ]
+}

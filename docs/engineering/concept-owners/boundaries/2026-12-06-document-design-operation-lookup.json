@@ -1,0 +1,13 @@
+{
+  "reanchored": [
+    {
+      "path": "electron/capabilityCore/mcpGenerationTools.ts",
+      "symbol": "dispatchOperationCapability",
+      "anchor": {
+        "path": "electron/capabilityCore/mcpGenerationPlanning.ts",
+        "symbol": "dispatchOperationCapability"
+      },
+      "reason": "文稿方案的操作分派随生成规划迁移，仍由 dispatchOperationCapability 处理。"
+    }
+  ]
+}

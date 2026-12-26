@@ -5,7 +5,7 @@
 // 不另起真相源（R33）：清单每次现算，从现有真源读取——
 //   · docs/ARCHITECTURE-NOW.md                    —— 跨层入口（按目标路径最长匹配）；
 //   · docs/engineering/concept-owners/           —— 概念与唯一 owner + consumers/doors（经 loadConceptRegistry 读）；
-//   · scripts/boundary-owners.mjs                —— 边界主人台账（经唯一读口 readLedger 读，反查目标文件属于哪个边界）；
+//   · scripts/boundary-owners.mjs                —— 归属账（经唯一读口 readLedger 读，反查目标文件属于哪个边界）；
 //   · docs/engineering/framework-boundaries.json —— 依赖框架已经提供的能力（按 scope 前缀匹配目标路径）；
 //   · package.json                               —— dependencies + 已打包进渲染层的前端生产库（@mantine/hooks、swr、@floating-ui/dom 等）。
 //

@@ -1,0 +1,13 @@
+{
+  "reanchored": [
+    {
+      "path": "patches/playwright-core@1.60.0.patch",
+      "symbol": "_retainUntilDelivered",
+      "anchor": {
+        "path": "patches/playwright-core@1.66.0.patch",
+        "symbol": "_retainUntilDelivered"
+      },
+      "reason": "2026-12-20 #2142 将 playwright/@playwright/test 升到 1.66.0 后，将 playwright-core 一并升到 1.66.0 并把保活与协议报错补丁移植到 patches/playwright-core@1.66.0.patch（删除 1.60.0 旧补丁以消除双份 playwright-core），同一不变量原样保留。"
+    }
+  ]
+}

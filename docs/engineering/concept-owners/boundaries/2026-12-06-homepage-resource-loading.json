@@ -1,0 +1,13 @@
+{
+  "reanchored": [
+    {
+      "path": "scripts/marketing/content.mjs",
+      "symbol": "promoStill",
+      "anchor": {
+        "path": "scripts/marketing/contentShared.mjs",
+        "symbol": "promoStill"
+      },
+      "reason": "官网文案按语言拆分后，各语言共用 contentShared.mjs 定义的宣传片静帧路径，content.mjs 只保留重导出。"
+    }
+  ]
+}

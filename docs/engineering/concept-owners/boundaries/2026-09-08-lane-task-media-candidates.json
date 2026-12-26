@@ -1,0 +1,14 @@
+{
+  "retirements": [
+    {
+      "path": "electron/agentLane/laneDesktopTasks.ts",
+      "symbol": "createDesktopLaneTasks",
+      "reason": "pb05-b（设计卡 docs/plan/2026-12-18-agent-task-card-removal.md）删掉 Agent 面板「生成任务」卡整条分叉，laneDesktopTasks.ts 整个文件随卡删：它把计划 Run 的产物投成任务卡上的候选，D2 以后计划 Run 永远停在草稿、不产出任何产物，这条投影没有输入了。镜头的成品住在画布节点上，由节点自己显示；「只把有预览的媒体当候选」这条不变量不再有载体。"
+    },
+    {
+      "path": "src/workbench/ai/lane/laneTaskCandidateActions.ts",
+      "symbol": "adoptLaneTaskCandidate",
+      "reason": "pb05-b（设计卡 docs/plan/2026-12-18-agent-task-card-removal.md）删掉 Agent 面板「生成任务」卡整条分叉，卡上的「采用候选」（laneTaskCandidateActions.ts）随卡删：D2 以后计划 Run 不产出产物，这个按钮已不会出现。镜头成品在画布节点上，用节点自己的动作；领域里的采用命令本身没动。"
+    }
+  ]
+}

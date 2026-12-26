@@ -1,0 +1,13 @@
+{
+  "reanchored": [
+    {
+      "path": "electron/agentLane/laneHost.mts",
+      "symbol": "before_tool",
+      "anchor": {
+        "path": "electron/agentLane/laneHostDrive.mts",
+        "symbol": "beforeToolCall"
+      },
+      "reason": "2026-11-28 升级 pi 1.7.0 并将 Agent 驱动循环拆入 laneHostDrive.mts：0.85.1 harness 的 before_tool 钩子对位迁至 AgentOptions.beforeToolCall（调 runBeforeToolHook），coding 工具访问拦截先于审批卡弹出的不变量原样保留。"
+    }
+  ]
+}

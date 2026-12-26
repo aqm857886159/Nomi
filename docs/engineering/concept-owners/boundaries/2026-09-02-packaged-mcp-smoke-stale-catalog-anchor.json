@@ -1,0 +1,8 @@
+{
+  "unreadable_symbols": [
+    {
+      "path": "tests/ux/packaged-mcp-smoke.e2e.mjs",
+      "symbol": "EXPECTED_TOOL_NAMES set-equality assert"
+    }
+  ]
+}

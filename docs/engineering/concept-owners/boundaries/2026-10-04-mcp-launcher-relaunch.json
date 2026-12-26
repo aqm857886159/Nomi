@@ -1,0 +1,13 @@
+{
+  "reanchored": [
+    {
+      "path": "electron/capabilityCore/mcpNodeLauncher.ts",
+      "symbol": "ensureLiveInstance",
+      "anchor": {
+        "path": "electron/capabilityCore/mcpInstanceBoot.ts",
+        "symbol": "ensureLiveInstance"
+      },
+      "reason": "启动器与 HTTP 转发器共用实例判活、后台拉起和失败限次。"
+    }
+  ]
+}

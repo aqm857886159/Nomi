@@ -1,0 +1,13 @@
+{
+  "reanchored": [
+    {
+      "path": "src/workbench/generationCanvas/nodes/BaseGenerationNode.tsx",
+      "symbol": "updateMediaDimensions",
+      "anchor": {
+        "path": "src/workbench/generationCanvas/nodes/useNodeMediaMeasurement.ts",
+        "symbol": "useNodeMediaMeasurement"
+      },
+      "reason": "现有解码回填统一移到所有full/LOD/card宿主共用的hook，继续使用MEDIA_DIMENSION_UPDATE_OPTIONS禁止save/event/undo。"
+    }
+  ]
+}

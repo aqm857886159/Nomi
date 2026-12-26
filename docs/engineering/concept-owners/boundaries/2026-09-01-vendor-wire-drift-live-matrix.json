@@ -1,0 +1,20 @@
+{
+  "reanchored": [
+    {
+      "path": "electron/catalog/runwayOfficial.ts",
+      "symbol": "normalizeRunwayImageReferences",
+      "anchor": {
+        "path": "electron/catalog/runwayImage.ts",
+        "symbol": "normalizeRunwayImageReferences"
+      },
+      "reason": "Runway 图像归一化在 09-02 模块拆分中原样移到同目录 runwayImage.ts，符号未改名。"
+    }
+  ],
+  "unverified": [
+    {
+      "path": "electron/catalog/kieKling.ts",
+      "symbol": "KLING_3_CREATE_OP",
+      "note": "KLING_3_CREATE_OP 已不在；同文件有 KLING_3_T2V_CREATE_OP / KLING_3_I2V_CREATE_OP，疑为按 t2v/i2v 拆分后的后继，但未核实是否承担同一条线材不变量。"
+    }
+  ]
+}

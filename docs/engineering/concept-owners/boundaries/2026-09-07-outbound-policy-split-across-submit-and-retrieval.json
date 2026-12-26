@@ -1,0 +1,28 @@
+{
+  "reanchored": [
+    {
+      "path": "electron/hardenedFetch.ts",
+      "symbol": "resolvePublicAddresses and assertSafeUrl",
+      "anchor": {
+        "path": "electron/hardenedFetch.ts",
+        "symbol": "assertSafeUrl"
+      },
+      "reason": "resolvePublicAddresses 已删除，出站地址判定改由 check:outbound-policy 门岗与 classifyOutboundAddresses 承担；assertSafeUrl 仍在原文件守住 URL 闸。"
+    },
+    {
+      "path": "scripts/check-outbound-policy.mjs",
+      "symbol": "outbound policy ratchet",
+      "anchor": {
+        "path": "eslint.config.mjs",
+        "symbol": "OUTBOUND_ENV_ESCAPE_SELECTORS / PRIVATE_HOST_IMPORT_OWNERS"
+      },
+      "reason": "2026-11-28 SM-gates-B2：check:outbound-policy 规则 1（禁出站 env 逃生口）与规则 3（isPrivateHost 唯一分类主人）折入 eslint.config.mjs 与 .dependency-cruiser.mjs（private-host-classifier-single-owner），原独立脚本与私有基线同提交删除。"
+    }
+  ],
+  "unreadable_symbols": [
+    {
+      "path": "electron/shared/nomiErrorCodes.ts",
+      "symbol": "NomiErrorCode 'outbound-blocked'"
+    }
+  ]
+}

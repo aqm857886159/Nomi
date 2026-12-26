@@ -1,0 +1,13 @@
+{
+  "reanchored": [
+    {
+      "path": "scripts/check-renderer-sync-ipc.mjs",
+      "symbol": "decide",
+      "anchor": {
+        "path": "scripts/t8-structural-guards.mjs",
+        "symbol": "rendererSyncIpcSelectors"
+      },
+      "reason": "2026-11-23 T-8 门岗收口：check:renderer-sync-ipc 迁入 eslint.config.mjs（scripts/t8-structural-guards.mjs rendererSyncIpcSelectors + eslint-suppressions.json），原独立脚本与基线文件同提交删除。"
+    }
+  ]
+}

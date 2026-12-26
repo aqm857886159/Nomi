@@ -1,0 +1,9 @@
+{
+  "retirements": [
+    {
+      "path": "src/workbench/generationCanvas/nodes/ConvertShotToVideoButton.tsx",
+      "symbol": "ShotPreviewOverlays",
+      "reason": "画布标题行已移除首帧和视频角色标签，角色浮层与过程反馈争用位置的渲染路径随之删除。"
+    }
+  ]
+}

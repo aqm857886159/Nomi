@@ -1,0 +1,20 @@
+{
+  "reanchored": [
+    {
+      "path": "src/workbench/creation/storyboard/shotRow/ShotReferenceZone.tsx",
+      "symbol": "ShotReferenceZone",
+      "anchor": {
+        "path": "src/workbench/creation/storyboard/shotRow/ShotReferenceStrip.tsx",
+        "symbol": "ShotReferenceStrip"
+      },
+      "reason": "2026-10-06 分镜复用画布交互（#1042）：镜头行的参考区整块换成视觉列里的参考条 ShotReferenceStrip（缩略图带 ×、「+」开素材选择器）。dc24 的不变量「正常态不教学、只留可操作的状态」由它承担：没有参考时只有一格「+」，不摆说明文字。"
+    }
+  ],
+  "retirements": [
+    {
+      "path": "src/workbench/timeline/TimelineSecondaryAddRow.tsx",
+      "symbol": "TimelineSecondaryAddRow",
+      "reason": "2026-12-23 时间轴照剪映改版：「加配乐、加字幕」那一整行删掉（用户与协调拍板 D-1223-timeline-look-peers），重复的拖放说明没有地方再写。配乐从工具条「更多 → 添加配乐」或预览页左栏「素材」加，拎着配乐过来时那一行才亮出来；字幕从预览画面下面的「添加文字」加。timelineLanes.test.tsx 守着平时没有空行。"
+    }
+  ]
+}

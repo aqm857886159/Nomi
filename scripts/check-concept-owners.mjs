@@ -11,9 +11,12 @@
 //   · pending：不许新增生产写入口（写门冻结进基线），读者只许是 allowed_consumers 那本例外账；
 //   · 身份比对：每个「长得像身份比对」的函数都要登记、维度要对得上（原 check:identity-compare，2026-09-29 并入）；
 //   · 合同：09-27 起的根因合同，声明的每个共享边界都必须是某个登记概念的写接口（没登记的新概念 = 红）；
-//     边界挪走了（边界主人台账记了 reanchored）就核台账里的新锚——和 check:boundary-owners 经同一个改锚解析读台账；
-//     边界退役了（台账记了 retirements）只认有凭据的：参照提交上这份合同已经声明过它、主人当时确实在那个文件，或参照提交的台账已经记着这一行；
+//     边界挪走了（归属账记了 reanchored）就核账里的新锚；
+//     边界退役了（归属账记了 retirements）只认有凭据的：参照提交上这份合同已经声明过它、主人当时确实在那个文件，或参照提交的归属账已经记着这一行；
 //     否则按未登记报——否则「新合同声明一个不存在的符号 + 记一行退役」就能绕过这道闸；
+//   · 声明过的主人：所有根因合同声明过的主人，今天还得在原地，或者归属账写着它挪去哪、为什么退役（原 check:boundary-owners，2026-12-26 并入；
+//     起因见 docs/audit/2026-09-18-electron-unowned-state-structural-review.md §5：958 个声明过的主人只在立约那天被看过一眼）。
+//     归属账只能手改：没有 --update，红了不许一键洗绿；
 //   · 棘轮：基线存身份不存裸数字、只减不增；和参照提交比，已有概念的口子只许变少。
 //
 // 用法：
@@ -25,7 +28,7 @@ import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { boundaryIdentity, readLedger, readLedgerAtRef, retirementHasProof } from './boundary-owners.mjs'
+import { BOUNDARIES_DIR, auditBoundaries, boundaryIdentity, declaredBoundaries, evaluate as evaluateBoundaryOwners, readLedger, readLedgerAtRef, retirementHasProof } from './boundary-owners.mjs'
 import {
   CONCEPT_OWNERS_SINCE,
   definitionSymbols,
@@ -79,7 +82,8 @@ const RULE_TEXT = {
   'failure-decision-bypass': ['主人之外自己判失败（类别 / 公开码 / 动作）', '失败怎么判只归 electron/shared/observability/errorTaxonomy：改成调 decideProblem（或界面投影 classifyGenerationError），出口只做语言 / 受众的呈现；语言、pi 瞬时、任务来源作为输入事实传进去，不在出口对原文做子串 / 正则认码，也不在出口覆盖类别 / 公开码 / 动作。'],
   'identity-comparator': ['登记表之外又长出一份身份比对（原 check:identity-compare）', '改成 import 主人那一份比对函数；确实是另一种身份，就登记一个身份概念并写明 identity_fields。'],
   'identity-drift': ['身份维度漂了', '维度变了就是身份变了：改回去，或者更新登记的 identity_fields 并说明为什么。'],
-  'unregistered-boundary': ['合同里冒出了没登记的主人', 'R33.4：改动碰到还没登记的概念，同一个 commit 当场登记——把这个边界写进一个概念的 write_api（新概念就新建一条）；边界在边界主人台账改过锚的，登记的是台账里的新锚；主人确实没了、那条不变量不再适用的，记进边界主人台账 retirements 并写清理由——退役只认参照提交上已经声明过、主人当时在位的边界，今天才冒出来的边界（新合同、合同里新加的一条）没有「退役」这回事，要登记。'],
+  'unregistered-boundary': ['合同里冒出了没登记的主人', 'R33.4：改动碰到还没登记的概念，同一个 commit 当场登记——把这个边界写进一个概念的 write_api（新概念就新建一条）；边界在归属账改过锚的，登记的是账里的新锚；主人确实没了、那条不变量不再适用的，记进归属账 retirements 并写清理由——退役只认参照提交上已经声明过、主人当时在位的边界，今天才冒出来的边界（新合同、合同里新加的一条）没有「退役」这回事，要登记。'],
+  'declared-owner-gone': ['合同声明过的主人，和今天的代码对不上', `归属账写在 ${BOUNDARIES_DIR}/<合同名>.json，只能手改。按这个顺序处置：① 主人只是搬家或改名 → 记进 reanchored，检查会接着核新锚（这是真修）；② 主人确实没了、那条不变量不再适用 → 记进 retirements 并写清理由；③ 一时处理不了 → 才进 unverified，只许变少。`],
   'baseline-invalid': ['基线结构不对', '修正 scripts/concept-owners-baseline.json；结构坏了不能当放行。'],
   'baseline-stale': ['基线里有已经不存在的口子', '删掉那一条：棘轮只减不增，基线必须等于现状。'],
   'baseline-grew': ['基线比参照提交长了', '已登记概念的第二写口 / 冻结写门只许变少。修代码，别抬基线挤过门岗（R17.0 第 4 条）。'],
@@ -105,8 +109,8 @@ export function parseArgs(argv) {
   const known = new Set(['--repo-root', '--source-ref', '--concept', '--map'])
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index]
-    if (!arg.startsWith('--')) continue
-    if (!known.has(arg)) throw new Error(`不认识的选项：${arg}`)
+    // 位置参数也拒：悄悄忽略的结果是去查了脚本所在的这棵树，还报绿
+    if (!known.has(arg)) throw new Error(`不认识的参数：${arg}`)
     if (arg !== '--map') index += 1
   }
   const repoRoot = readOption(argv, '--repo-root').at(-1)
@@ -155,12 +159,12 @@ export function loadReference(repoRoot, environment) {
   }
   const baseline = show(BASELINE_PATH)
   if (baseline.invalid) return { error: `参照提交上的基线不是合法 JSON：${baseline.invalid}` }
-  // 参照提交上的边界主人台账：只用来认「这一行退役那时就在」（退役凭据，boundary-owners.mjs 的 retirementHasProof）。
+  // 参照提交上的归属账：只用来认「这一行退役那时就在」（退役凭据，boundary-owners.mjs 的 retirementHasProof）。
   let ledgerAtRef
   try {
     ledgerAtRef = readLedgerAtRef(repoRoot, ref)
   } catch (error) {
-    return { error: `参照提交上的边界主人台账读不了：${error instanceof Error ? error.message : String(error)}` }
+    return { error: `参照提交上的归属账读不了：${error instanceof Error ? error.message : String(error)}` }
   }
   let registry
   try {
@@ -321,6 +325,7 @@ export function run({ repoRoot, sourceRef = null, conceptFilter = [], printMap =
   // ⑥ 合同：受管合同的共享边界必须进账
   let mapping = []
   let governedCount = 0
+  let census = null
   const unregisteredBoundaries = []
   if (!diagnostic) {
     const { contracts, errors } = listContracts(source, repoRoot, sourceRef)
@@ -335,6 +340,14 @@ export function run({ repoRoot, sourceRef = null, conceptFilter = [], printMap =
     unregisteredBoundaries.push(...result.findings.filter((item) => item.rule === 'unregistered-boundary'))
     findings.push(...result.findings.filter((item) => item.rule !== 'unregistered-boundary'))
     mapping = result.mapping
+
+    // 声明过的主人今天在不在，核的是这棵工作树；--source-ref 判的是那份旧代码，不核这一条
+    if (!sourceRef) {
+      const owners = evaluateBoundaryOwners({ results: auditBoundaries(repoRoot, declaredBoundaries(contracts)), ledger: { ...ledger, __repoRoot: repoRoot } })
+      findings.push(...owners.errors.map((message) => ({ rule: 'declared-owner-gone', message })))
+      const { total, ok, reanchored, retired, unverified, unreadable } = owners.stats
+      census = `合同声明过的主人 ${total} 条：在位 ${ok} ｜ 改锚 ${reanchored} ｜ 退役 ${retired} ｜ 待查 ${unverified} ｜ symbol 机器读不了 ${unreadable}`
+    }
   }
 
   // ⑦ 基线：存身份，只减不增
@@ -374,7 +387,7 @@ export function run({ repoRoot, sourceRef = null, conceptFilter = [], printMap =
 
   // ⑧ 报告
   for (const line of deadlines.dueSoon) log(`⚠️ ${line}`)
-  if (sourceRef) log(`源码取自${source.label}；登记表、基线与边界主人台账用工作树里的——复验「现在这本账拦不拦得住那份代码」。`)
+  if (sourceRef) log(`源码取自${source.label}；登记表、基线与归属账用工作树里的——复验「现在这本账拦不拦得住那份代码」。`)
   if (diagnostic) log(`诊断模式：只判 ${selected.map((concept) => `「${concept.name}」`).join('、') || '（无）'} 的代码侧判据，合同与历史棘轮不判。`)
   if (printMap) {
     log(`\n受管合同（文件名日期 ≥ ${CONCEPT_OWNERS_SINCE}）→ 门表与共享边界碰到的概念：`)
@@ -383,6 +396,7 @@ export function run({ repoRoot, sourceRef = null, conceptFilter = [], printMap =
   if (findings.length > 0) {
     error(`✖ 概念 owner 门岗失败（${findings.length} 处）——一个概念只能有一个主人（R33）：`)
     render(findings, error)
+    if (census) error(`\n  ${census}`)
     error('\n  判据与字段表：docs/engineering-rules.md R33.4；方案：docs/plan/2026-09-26-architecture-single-owner-governance.md「横切治理层 §1」。')
     return 1
   }
@@ -399,6 +413,7 @@ export function run({ repoRoot, sourceRef = null, conceptFilter = [], printMap =
     + ` · pending 冻结写门 ${pendingWriteDoors.length}`
     + (diagnostic ? '' : ` · 身份比对 ${comparators.length} 处全部登记 · 受管合同 ${governedCount} 份，未登记的共享边界 ${effectiveBaseline.unregistered_boundaries?.length ?? 0} 处冻结在基线（只减不增）`)
     + ` · parity_test ${parityCount}/${selected.length}${historyNote}`)
+  if (census) log(`   ${census}`)
   return 0
 }
 

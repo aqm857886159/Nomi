@@ -1,0 +1,13 @@
+{
+  "reanchored": [
+    {
+      "path": "electron/shared/agentCapabilities/verbs/draftShotsProjection.ts",
+      "symbol": "draftShotToPlanShot",
+      "anchor": {
+        "path": "electron/shared/agentCapabilities/verbs/draftShotsProjection.ts",
+        "symbol": "projectShotWrite"
+      },
+      "reason": "2026-12-25 draft_shots 拆分为 add_shots / add_anchors / update_shots 后，同文件内的结构有损投影 draftShotToPlanShot 改名并收口为共享的 projectShotWrite；全字段解构 + unhandled satisfies Record<string, never> 与目标类型取自宿主 schema 的不变量原样保留。"
+    }
+  ]
+}

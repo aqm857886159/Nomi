@@ -1,0 +1,9 @@
+{
+  "retirements": [
+    {
+      "path": "electron/productionRun/productionGenerationPlanEdits.ts",
+      "symbol": "policyAdmittingUserRevisedIdentity",
+      "reason": "2026-10-24 D2 第③步（付费卡 = 指向元素 + 一行只读摘要，点「生成」交给画布那一台发动机）：卡上不再能改参数、换模型，generation.revise 这条命令随卡上改参一起删除（阶段 C 提交 a4b723c84）；真人换模型只在节点生成框里，卡上「生成」与节点 ↑ 都走画布单节点提交，不经过制作 Run 的 policy 冻结白名单，这条「真人在卡上换掉的身份算不算数」的判据没有调用者了。「agent 不能偷换身份」那一半照旧由 generation.patch 那条路守，同合同另一条边界 assertProductionPolicyReady 在位。"
+    }
+  ]
+}

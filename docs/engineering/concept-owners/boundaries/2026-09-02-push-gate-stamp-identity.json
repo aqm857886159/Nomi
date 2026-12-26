@@ -1,0 +1,19 @@
+{
+  "retirements": [
+    {
+      "path": "scripts/stamp-gates-ok.mjs",
+      "symbol": "戳的唯一签发者（写 sha/worktree/at 到 $GIT_DIR/nomi-gates-ok）",
+      "reason": "推送改由 CI 把关（用户 2026-10-24 拍板「改成 CI 把关：推分支前本机只跑快检，完整门岗交给 CI，合并照旧只认 CI 全绿和 main 上的收据」；设计卡 docs/plan/2026-10-24-push-gate-ci.md）：推送前不再要求本机 `pnpm run gates` 的通过凭据，签发脚本连同 package.json 里 gates / gates:full 末尾的调用、push 闸里的三项核验、check:push-bypass 的同 SHA 自动确认同一提交删除。凭据没了，「凭据格式与落点只有一处定义」这条不变量失去对象；「这次推送过没过」只剩 git pre-push 快检这一份事实，scripts/pre-push-check.node-test.mjs「种下一枚旧版本机门岗戳也不改变任何判决」与 scripts/check-push-bypass.node-test.mjs「有戳也不算数」钉住旧戳不再算数。"
+    }
+  ],
+  "unreadable_symbols": [
+    {
+      "path": "scripts/claude-hooks/pre-push-check.sh",
+      "symbol": "戳的三项核验（新鲜度 / STAMP_WT == ROOT / STAMP_SHA == HEAD_SHA）"
+    },
+    {
+      "path": "scripts/root-cause-contracts.mjs",
+      "symbol": "HIGH_RISK_EXACT 中的闸门执行体条目"
+    }
+  ]
+}

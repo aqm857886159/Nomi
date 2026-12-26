@@ -1,0 +1,13 @@
+{
+  "reanchored": [
+    {
+      "path": "electron/assets/localFileImport.ts",
+      "symbol": "importLocalFile / importLocalFiles",
+      "anchor": {
+        "path": "electron/assets/localFileImport.ts",
+        "symbol": "importLocalFile"
+      },
+      "reason": "复数入口 importLocalFiles 已并入单数 importLocalFile；单一导入 owner 仍在原文件。"
+    }
+  ]
+}

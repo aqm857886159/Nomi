@@ -1,0 +1,9 @@
+{
+  "retirements": [
+    {
+      "path": "src/workbench/ai/resident/ResidentReferenceChip.tsx",
+      "symbol": "ResidentReferenceChip",
+      "reason": "旧常驻面板闭包在 3f5ca19e5「删掉旧面板闭包——无并行版、无 fallback、无逃生口（P1）」中整体删除，该组件不复存在。"
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "reanchored": [
+    {
+      "path": "src/workbench/timeline/timelinePanelBounds.ts",
+      "symbol": "TIMELINE_PANEL_DEFAULT",
+      "anchor": {
+        "path": "src/workbench/timeline/timelinePanelBounds.ts",
+        "symbol": "generationTimelineHeight"
+      },
+      "reason": "默认高不再是一个写死的数：没拖过就按有内容的行逐行相加，几行都露得全，仍夹在同一对上下限里。"
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "reanchored": [
+    {
+      "path": "electron/capabilityCore/shotVerifyCore.ts",
+      "symbol": "buildShotVerifyPrompt",
+      "anchor": {
+        "path": "src/workbench/generationCanvas/agent/shotVerify.ts",
+        "symbol": "buildShotVerifyPrompt"
+      },
+      "reason": "2026-10-05 主进程那份审片纯核只服务于没有生产调用方的 core.generateOnProject（MCP 单发生成已退役），随它整族删除（docs/plan/2026-10-05-engine-convergence-cut1.md 第 0 步）。「判分提示词带理由语言、评分口径不变」这条不变量现在只有渲染层这一份在承担，合同里它本来就是声明过的另一个主人。"
+    }
+  ]
+}

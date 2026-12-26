@@ -1,0 +1,9 @@
+{
+  "retirements": [
+    {
+      "path": "electron/capabilityCore/agentPanelSpendConfirmTestUtils.ts",
+      "symbol": "startLoopbackVendor",
+      "reason": "2026-10-24 D2 第③步（付费卡 = 指向元素 + 一行只读摘要，点「生成」交给画布那一台发动机）：付费卡 e2e 夹具改写成 spendWorld（真仓库、真画布 store，渲染层替身实现 production.hand-over-shots 合同），卡上「生成」交给画布、不再由宿主直连供应商，夹具里不起 HTTP 服务器（文件里没有 createServer），空闲 socket 与客户端处理关闭的竞态无从发生；对应的 loopback socket idle 用例同步退役。"
+    }
+  ]
+}

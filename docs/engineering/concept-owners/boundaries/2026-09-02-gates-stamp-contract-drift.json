@@ -1,0 +1,9 @@
+{
+  "retirements": [
+    {
+      "path": "scripts/stamp-gates-ok.mjs",
+      "symbol": "MARKER_BASENAME / STAMP_KEYED_FIELDS / writeStamp",
+      "reason": "2026-10-24 推送改由 CI 把关（设计卡 docs/plan/2026-10-24-push-gate-ci.md）：写戳方删除，读戳方（push 闸的核验段）同一提交删除，「写戳方与读戳方指同一枚戳」这条不变量两端都没了；check:hook-behavior 的戳契约轴随之删除（P1），它现在验命令识别与绕口留痕，scripts/check-hook-behavior.node-test.mjs 的「推送前要一枚本机凭据」变异必须报红，防的是戳从别的门回来。"
+    }
+  ]
+}

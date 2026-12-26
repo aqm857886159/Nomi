@@ -1,0 +1,12 @@
+{
+  "unreadable_symbols": [
+    {
+      "path": "electron/catalog/profileHttpRequest.ts",
+      "symbol": "templateContext 的 wireModelKey"
+    },
+    {
+      "path": "electron/catalog/taskParams.ts",
+      "symbol": "taskTemplateParams 的 wireModel / params.model"
+    }
+  ]
+}

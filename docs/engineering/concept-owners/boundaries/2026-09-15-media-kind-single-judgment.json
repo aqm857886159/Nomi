@@ -1,0 +1,8 @@
+{
+  "unreadable_symbols": [
+    {
+      "path": "scripts/check-media-import-owner.mjs",
+      "symbol": "RULES.adhoc-media-kind-branch"
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "reanchored": [
+    {
+      "path": "src/workbench/timeline/timelinePanelBounds.ts",
+      "symbol": "deriveTimelinePanelDefaultHeight",
+      "anchor": {
+        "path": "src/workbench/timeline/timelinePanelBounds.ts",
+        "symbol": "generationTimelineHeight"
+      },
+      "reason": "生成页时间轴改成没拖过就贴着内容高，不再有一个固定的默认高度；由同一个文件里的这个函数按有内容的轨逐行相加，内边距、工具条、标尺和滚动条占位仍算在里面。"
+    }
+  ]
+}

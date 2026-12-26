@@ -1,0 +1,8 @@
+{
+  "unreadable_symbols": [
+    {
+      "path": "src/workbench/generationCanvas/runner/generationRunController.ts",
+      "symbol": "runGenerationNodesBatch worker"
+    }
+  ]
+}

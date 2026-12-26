@@ -1,0 +1,13 @@
+{
+  "reanchored": [
+    {
+      "path": "electron/settings/automationPolicyContract.ts",
+      "symbol": "normalizeAutomationPolicySettings",
+      "anchor": {
+        "path": "electron/shared/contracts/automationPolicyContract.ts",
+        "symbol": "normalizeAutomationPolicySettings"
+      },
+      "reason": "settings 层已删除未使用的转导出。设置读写仍调用共享契约中的归一化函数，丢弃旧的 mode、allowedProviders 和 allowedModels 字段。"
+    }
+  ]
+}

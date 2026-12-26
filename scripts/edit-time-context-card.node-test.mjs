@@ -5,7 +5,8 @@ import path from 'node:path'
 import { test } from 'node:test'
 import { pathToFileURL } from 'node:url'
 import { makeTempDir } from './_test-temp.mjs'
-import { LEDGER_PATH } from './boundary-owners.mjs'
+import { boundaryLedgerFiles } from './_test-boundary-ledger.mjs'
+import { RETIRED_LEDGER_FILE } from './boundary-owners.mjs'
 import { buildEditTimeContextCard, hookOutput } from './edit-time-context-card.mjs'
 import {
   buildEditTimeIndex, ensureEditTimeIndexCache, computeInputFingerprint, indexCachePath,
@@ -23,12 +24,16 @@ const payload = { tool_name: 'Edit', tool_input: { file_path: first.trigger_file
 // 卡片只列最近三条旧案。新旧出口共用回放基线的登记和源码，避免新合同挤掉预期旧案。
 const { dir: root, put: putBaseline } = fixture()
 const inputs = [
-  'package.json', 'docs/ARCHITECTURE-NOW.md', 'docs/fixes', LEDGER_PATH,
+  'package.json', 'docs/ARCHITECTURE-NOW.md', 'docs/fixes',
   'docs/engineering/concept-owners', 'docs/engineering/test-routing.json',
   'docs/engineering/framework-boundaries.json', 'docs/engineering/self-written.json',
   'electron/agentLane', 'electron/shared/agentCapabilities', 'scripts/edit-time-reminder.mjs',
 ]
 for (const file of readTreeTexts(repo, audit.baseline, inputs, /\.(?:json|md|[cm]?ts|mjs)$/)) putBaseline(file.path, file.text)
+// 回放基线那天的归属账还是一份大文件，按今天的写法摊开
+for (const { text } of readTreeTexts(repo, audit.baseline, [RETIRED_LEDGER_FILE], /\.json$/)) {
+  for (const [file, body] of Object.entries(boundaryLedgerFiles(JSON.parse(text)))) putBaseline(file, body)
+}
 const env = { root, exists: fs.existsSync, churn: () => null, registries: () => loadRegistries(root) }
 const pointers = [...first.expected_siblings, first.slug, ...first.expected_tests]
 const hits = message => pointers.filter(value => message.includes(value))

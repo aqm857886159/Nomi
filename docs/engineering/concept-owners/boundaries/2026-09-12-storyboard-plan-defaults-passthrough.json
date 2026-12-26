@@ -1,0 +1,19 @@
+{
+  "reanchored": [
+    {
+      "path": "src/workbench/generationCanvas/agent/storyboardShotScope.ts",
+      "symbol": "FILM_DEFAULTS / resolveShotParams / resolveKeyframeParams / unsupportedFilmDefaultKeys",
+      "anchor": {
+        "path": "electron/shared/storyboard/storyboardShotScope.ts",
+        "symbol": "FILM_DEFAULTS / resolveShotParams / resolveKeyframeParams / unsupportedFilmDefaultKeys"
+      },
+      "reason": "原分镜纯函数已原样搬至共享模块，renderer 原路径只 re-export 同一实现；不变量与原调用者保留，未另造编译器。"
+    }
+  ],
+  "unreadable_symbols": [
+    {
+      "path": "scripts/check-storyboard-owner.mjs",
+      "symbol": "film-level default census"
+    }
+  ]
+}

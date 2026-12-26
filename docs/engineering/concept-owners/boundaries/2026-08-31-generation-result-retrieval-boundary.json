@@ -1,0 +1,9 @@
+{
+  "retirements": [
+    {
+      "path": "electron/assets/projectAssetStore.ts",
+      "symbol": "importGeneratedBytes",
+      "reason": "此符号在仓库历史中从未出现过——`git log -S\"importGeneratedBytes\" --all` 只命中合同自身那次提交（17f9de6f2），生产代码里一次都没有。也就是说这份合同**立约当天声明的就是一个不存在的主人**；旧校验器只查 path 存在、不查 symbol，所以整整没人发现。同合同另外 5 条边界均在位。"
+    }
+  ]
+}

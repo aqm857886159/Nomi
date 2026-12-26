@@ -1,0 +1,13 @@
+{
+  "reanchored": [
+    {
+      "path": "src/workbench/export/timelineWebmExport.ts",
+      "symbol": "seekFrame",
+      "anchor": {
+        "path": "electron/export/ffmpegGraphPrimitives.ts",
+        "symbol": "placeOnTimeline"
+      },
+      "reason": "录屏导出和浏览器里画单帧都删了，画面只剩 FFmpeg 一条路；「要第几帧就拿到第几帧」归 placeOnTimeline，导出和看成片共用。"
+    }
+  ]
+}

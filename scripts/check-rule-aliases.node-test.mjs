@@ -154,10 +154,11 @@ test('已知问题清单：没登记的 baseline / allowlist / known-red / debt 
 })
 
 test('已知问题清单：历史与证据目录里撞名的文件不要求登记；非 .json 不管；清单缺失 → 红；清空清单 → 红', () => {
-  const tracked = ['docs/fixes/2026-09-02-x-baseline.root-cause.json', 'docs/evidence/w1/baseline.json', 'tests/ux/perf-results/canvas-baseline-hot.json', 'src/walkAllowlist.cjs']
+  const tracked = ['docs/fixes/2026-09-02-x-baseline.root-cause.json', 'docs/engineering/concept-owners/boundaries/2026-09-02-x-baseline.json', 'docs/evidence/w1/baseline.json', 'tests/ux/perf-results/canvas-baseline-hot.json', 'src/walkAllowlist.cjs']
   assert.deepEqual(checkDebtLists({ debt: { entries: [] }, files: tracked }), [])
   assert.match(checkDebtLists({ debt: null, files: tracked }).join('\n'), /缺 docs\/engineering\/debt-lists\.json/)
   assert.notEqual(checkDebtLists({ debt: { entries: [] }, files: ['scripts/a-baseline.json'] }).length, 0)
+  assert.notEqual(checkDebtLists({ debt: { entries: [] }, files: ['docs/engineering/concept-owners/x.some-baseline.json'] }).length, 0)
 })
 
 test('已知问题清单：kind:debt 比 merge-base 多 → 红；持平或减少 → 绿；登记的文件没了 → 红；删条目但文件还在 → 红', () => {

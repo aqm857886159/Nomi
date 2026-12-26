@@ -1,0 +1,13 @@
+{
+  "reanchored": [
+    {
+      "path": "electron/catalog/taskParams.ts",
+      "symbol": "imageEditGuardError / NO_MAPPING_FALLBACK_BODY",
+      "anchor": {
+        "path": "electron/catalog/taskParamsGuard.ts",
+        "symbol": "imageEditGuardError / NO_MAPPING_FALLBACK_BODY"
+      },
+      "reason": "2026-11-15 taskParams.ts 按职责拆三份（发送参数 / 携带参考读法 / 发前诚实护栏），函数体逐字搬：发前护栏 imageEditGuardError 与兜底 body 形状 NO_MAPPING_FALLBACK_BODY 一起搬进 taskParamsGuard.ts，行为零变化；唯一生产调用点 runtime.ts 与 capabilityCore 发送口改从新文件导入。守它的测试照旧是 taskParams.test.ts 的兜底 body 与次序用例。"
+    }
+  ]
+}

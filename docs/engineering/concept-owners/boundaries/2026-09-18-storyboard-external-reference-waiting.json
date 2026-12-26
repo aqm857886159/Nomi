@@ -1,0 +1,13 @@
+{
+  "reanchored": [
+    {
+      "path": "src/workbench/generationCanvas/agent/storyboardPromptCompiler.ts",
+      "symbol": "anchorCarriesOwnMaterial",
+      "anchor": {
+        "path": "electron/shared/storyboard/storyboardPromptCompiler.ts",
+        "symbol": "anchorCarriesOwnMaterial"
+      },
+      "reason": "原分镜纯函数已原样搬至共享模块，renderer 原路径只 re-export 同一实现；不变量与原调用者保留，未另造编译器。"
+    }
+  ]
+}

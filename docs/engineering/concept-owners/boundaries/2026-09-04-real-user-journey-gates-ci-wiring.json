@@ -1,0 +1,8 @@
+{
+  "unreadable_symbols": [
+    {
+      "path": "tests/system/profiles.mjs",
+      "symbol": "STAGES.real-user-journeys"
+    }
+  ]
+}

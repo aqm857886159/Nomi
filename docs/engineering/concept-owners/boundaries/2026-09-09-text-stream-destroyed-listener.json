@@ -1,0 +1,8 @@
+{
+  "unreadable_symbols": [
+    {
+      "path": "electron/ai/textStreamIpc.ts",
+      "symbol": "registerTextStreamIpc stream handle"
+    }
+  ]
+}

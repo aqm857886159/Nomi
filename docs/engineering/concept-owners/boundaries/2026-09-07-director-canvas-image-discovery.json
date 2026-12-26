@@ -1,0 +1,9 @@
+{
+  "retirements": [
+    {
+      "path": "src/workbench/generationCanvas/nodes/director/bridge/canvasImages.ts",
+      "symbol": "collectCanvasImages",
+      "reason": "这条锚守的是「导演台 AI 搭场景的『从画布选参考图』按结果语义收集全画布图片（含历史），不按节点种类筛」。它唯一的消费方 AI 搭场景（director/ai/）已随 8876f0c5d 删除（3D-BOX 成为唯一导演台，搭场景交给右侧 Agent 面板），之后 DirectorNode 仍订阅全画布节点表算这份列表、DirectorEditor 仍注入 CanvasImagesContext，但 useCanvasImages 一个调用方都没有（2026-10-24 导演台走查第 2 轮同类残留）。收集器 canvasImages.ts、它的单测、CanvasImagesContext 与两处接线同一提交删除；画布图片选择器这个功能已不存在，不变量失去对象。"
+    }
+  ]
+}

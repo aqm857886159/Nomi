@@ -1,0 +1,13 @@
+{
+  "reanchored": [
+    {
+      "path": "scripts/check-run-task-grant.mjs",
+      "symbol": "check:run-task-grant",
+      "anchor": {
+        "path": "electron/runtime.ts",
+        "symbol": "RunTaskPayload / GrantedTaskRequest"
+      },
+      "reason": "2026-11-28 SM-gates-B1：check:run-task-grant 退役并由 electron/runtime.ts runTask(RunTaskPayload / GrantedTaskRequest) 编译期必填 grantId 与 eslint.config.mjs run-task-grant AST 选择器双层接管，原独立脚本及单测同提交删除。"
+    }
+  ]
+}

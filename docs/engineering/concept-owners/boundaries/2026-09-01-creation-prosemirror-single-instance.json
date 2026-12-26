@@ -1,0 +1,8 @@
+{
+  "unreadable_symbols": [
+    {
+      "path": "vite.config.ts",
+      "symbol": "optimizeDeps.include (the @tiptap + @tiptap/pm pre-bundle set)"
+    }
+  ]
+}

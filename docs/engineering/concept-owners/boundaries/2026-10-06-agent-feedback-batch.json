@@ -1,0 +1,13 @@
+{
+  "reanchored": [
+    {
+      "path": "electron/agentLane/laneSupersededReads.mts",
+      "symbol": "omitSupersededReads",
+      "anchor": {
+        "path": "electron/agentLane/laneContextBudget.mts",
+        "symbol": "recordSupersededReadEdits"
+      },
+      "reason": "2026-11-28 升级 pi 1.7.0：删掉自写 laneSupersededReads.mts，回合内重复读同一资源的旧快照改由 laneContextBudget.mts 的 recordSupersededReadEdits 调用 SessionManager.appendContextEdit 原生写入持久投影。"
+    }
+  ]
+}

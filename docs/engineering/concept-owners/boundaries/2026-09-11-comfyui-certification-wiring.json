@@ -1,0 +1,9 @@
+{
+  "retirements": [
+    {
+      "path": "src/ui/onboarding/integrationConfirmationOutcome.ts",
+      "symbol": "integrationConfirmationOutcome",
+      "reason": "声明的 owner 已从代码中删除（bf9ae2555 refactor(ui): 那一屏改叫「开始自检」，不再叫「确认」）；该合同针对它的那条不变量不再适用。"
+    }
+  ]
+}

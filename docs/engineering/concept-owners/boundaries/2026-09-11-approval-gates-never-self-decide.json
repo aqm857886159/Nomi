@@ -1,0 +1,19 @@
+{
+  "reanchored": [
+    {
+      "path": "src/workbench/ai/v4/useAgentPanelSpendConfirm.ts",
+      "symbol": "act()",
+      "anchor": {
+        "path": "src/workbench/ai/v4/useAgentPanelSpendCard.ts",
+        "symbol": "act"
+      },
+      "reason": "2026-10-24 D2 第③步（付费卡 = 指向元素 + 一行只读摘要，点「生成」交给画布那一台发动机）：旧卡 hook 随旧卡删除；新卡 hook 的 act 是卡上会写宿主的动作（生成 / 不生成 × / 恢复）共用的执行口，也是宿主回答的出口：被拒或抛错时用户看到的是 spendActionFailureCopy 按事实挑的那一句 i18n，宿主原话只进 logRendererWarn（useAgentPanelSpendCard.test「没有别的一下在路上时，生成被宿主拒了」钉住）。「取消」故意不进这个队（不排队，同文件 discard），它的拒绝同样只弹 i18n、原话进日志。判据里没有时间这一维。"
+    }
+  ],
+  "unreadable_symbols": [
+    {
+      "path": "electron/productionRun/batchScheduleDerivation.ts",
+      "symbol": "CheckpointStatus 联合类型 + checkpointStatus()"
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "unreadable_symbols": [
+    {
+      "path": "scripts/check-canvas-gesture-determinism.mjs",
+      "symbol": "edge-hugging-drag-endpoint / literal-marquee-selection-count"
+    },
+    {
+      "path": "tests/ux/_canvasHit.mjs",
+      "symbol": "findCanvasBlankPoint inset option"
+    }
+  ]
+}

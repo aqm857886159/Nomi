@@ -1,0 +1,13 @@
+{
+  "reanchored": [
+    {
+      "path": "scripts/marketing/site-manifest.mjs",
+      "symbol": "marketingPages",
+      "anchor": {
+        "path": "scripts/marketing/pages.mjs",
+        "symbol": "sitePages"
+      },
+      "reason": "2026-10-01 手写的 5 页清单 site-manifest.mjs 删除（它只列了首页、快速上手和手册，模型库等页面从没进过），官网页面清单收进由生成器派生的 pages.mjs 的 sitePages；「干净地址在 sitemap、巡检、页面里只有一份真相」这条不变量现在由它承担（见 docs/fixes/2026-10-01-site-data-drift.root-cause.json）。"
+    }
+  ]
+}

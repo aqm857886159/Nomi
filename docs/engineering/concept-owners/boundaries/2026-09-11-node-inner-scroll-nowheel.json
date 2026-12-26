@@ -1,0 +1,12 @@
+{
+  "unreadable_symbols": [
+    {
+      "path": "src/design/NomiSelect.tsx",
+      "symbol": "Combobox.Options 的 className"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/nodeInnerScrollNoWheel.test.ts",
+      "symbol": "整份文件的两条静态扫描用例"
+    }
+  ]
+}

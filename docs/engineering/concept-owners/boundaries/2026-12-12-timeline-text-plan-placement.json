@@ -1,0 +1,13 @@
+{
+  "reanchored": [
+    {
+      "path": "src/workbench/timeline/kernel/timelineKernel.ts",
+      "symbol": "applyText",
+      "anchor": {
+        "path": "src/workbench/timeline/kernel/timelineOperationRules.ts",
+        "symbol": "retimeText"
+      },
+      "reason": "每个操作怎么改时间轴都放进操作规则文件，字幕落位从 applyText 拆成 retimeText，仍用同一个找空位的函数。"
+    }
+  ]
+}

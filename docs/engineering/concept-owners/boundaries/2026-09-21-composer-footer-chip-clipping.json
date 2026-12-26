@@ -1,0 +1,9 @@
+{
+  "retirements": [
+    {
+      "path": "src/workbench/generationCanvas/nodes/InlineParameterBar.tsx",
+      "symbol": "variantChipClass",
+      "reason": "2026-11-14 底栏的「变体」格整个删除，变体并进模型菜单里的行（样张 ModeBar model.menu）：底栏只剩模型这一枚身份 chip，「短枚举 chip 不收缩、只有模型 chip 让宽」这条不变量里「变体 chip」那半条不再有对象，同提交删掉 variantChipClass；模型 chip 让宽仍由 modelChipClass 一处说了算。"
+    }
+  ]
+}

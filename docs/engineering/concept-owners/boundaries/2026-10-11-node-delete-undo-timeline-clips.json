@@ -1,0 +1,13 @@
+{
+  "reanchored": [
+    {
+      "path": "src/workbench/timeline/timelineEdit.ts",
+      "symbol": "detachClipsBySourceNodeIds",
+      "anchor": {
+        "path": "src/workbench/timeline/timelineDetachedClips.ts",
+        "symbol": "clipsOfNodes"
+      },
+      "reason": "找出这些节点的片段和转场归它；摘下和放回改成内核的 remove / place，不再另写一套删除。"
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "retirements": [
+    {
+      "path": "src/workbench/generationCanvas/nodes/generationVariantCount.ts",
+      "symbol": "supportsGenerationVariants",
+      "reason": "生成浮框的「每次生成几个」×N 下拉于 2026-10-06 按用户拍板删除（按一次出一版，多版靠版本卡片铺开），判「支不支持 ×N」的这条不变量不再有对象。"
+    }
+  ]
+}

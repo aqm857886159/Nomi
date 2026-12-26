@@ -1,0 +1,9 @@
+{
+  "retirements": [
+    {
+      "path": "src/workbench/generationCanvas/nodes/director/useAiSceneBuilder.ts",
+      "symbol": "ownsRequest / saveToLibrary",
+      "reason": "用户 2026-10-16 拍板 3D-BOX 成为唯一导演台（「我觉得可以打开给大家用吧」「为什么要切回旧导演台？」），切换 PR 同一提交删掉旧导演台和构建开关（方向检查 docs/plan/2026-10-16-director-3dbox-sole-director-direction-check.md）。旧导演台视口底部「描述场景…」AI 输入条（AiSceneBar）连同它的请求 hook useAiSceneBuilder 一起删除，去处是右侧 Agent 面板的 stage_shot（director.write，走提议事务与撤销）。编辑器里不再有自己发起、可取消的 AI 搭场景请求，「取消 / 重置 / 卸载后的迟到请求不许落盘」这条不变量随入口一起不再存在；物化那一半 materializeAiScene 仍在 storeAiSceneActions.ts，锚点在位照常核。"
+    }
+  ]
+}

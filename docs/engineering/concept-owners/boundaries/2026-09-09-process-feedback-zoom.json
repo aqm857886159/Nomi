@@ -1,0 +1,9 @@
+{
+  "retirements": [
+    {
+      "path": "src/workbench/generationCanvas/nodes/useComposerViewportPlacement.ts",
+      "symbol": "useComposerViewportPlacement",
+      "reason": "2026-09-25 画布手感三改（用户拍板「固定在节点正下方、宽度固定、被挡就挡」）：这条不变量被**反转**了，不是搬家。原合同要浮框在视口里测量、避开节点 / 底部停靠区 / 屏幕边再定位；新不变量是「浮框只由节点尺寸 + 缩放决定，不测屏幕」，由 `src/workbench/generationCanvas/nodes/composerCanvasPlacement.ts#composerCanvasPlacement` 持有，`composerCanvasPlacement.test.ts`（尺寸 × 缩放全扫 + 源码不许再出现 getBoundingClientRect / requestAnimationFrame / resolveAnchoredPlacement）钉住，合同 `docs/fixes/2026-09-25-composer-pinned-below-node.root-cause.json`。两条相抵，所以是退役不是改锚。"
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "reanchored": [
+    {
+      "path": "src/workbench/generationCanvas/agent/referenceEdgeCapability.ts",
+      "symbol": "connectionCreateKindsForSource",
+      "anchor": {
+        "path": "src/workbench/generationCanvas/agent/referenceEdgeCapability.ts",
+        "symbol": "connectionCreateVerdictsForSource"
+      },
+      "reason": "节点快捷动作批次 1（#1001）把「这个节点能接给谁」收成一份带原因的判据 connectionCreateVerdictsForSource，旧的只给种类列表的 connectionCreateKindsForSource 由它取代后删除；同一文件，判据不变，只是多带了接不上的原因。"
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "reanchored": [
+    {
+      "path": "electron/agentLane/laneProjection.mts",
+      "symbol": "projectLaneSnapshot",
+      "anchor": {
+        "path": "electron/shared/agentLane/laneProjection.ts",
+        "symbol": "projectLaneSnapshot"
+      },
+      "reason": "lane 投影从 electron/agentLane/*.mts 移到 electron/shared/agentLane/*.ts，符号未改名。"
+    }
+  ],
+  "retirements": [
+    {
+      "path": "scripts/check-archetype-sources.mjs",
+      "symbol": "文本模型价目段",
+      "reason": "2026-10-02 门岗清理：check:archetype-sources 零红且 R5.1 降为建议档，已整体删除；价目「缺失不写成 0」由类型与单测守（electron/catalog/types.ts 的价目字段）。"
+    }
+  ]
+}

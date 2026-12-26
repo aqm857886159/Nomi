@@ -1,0 +1,13 @@
+{
+  "reanchored": [
+    {
+      "path": "scripts/check-transport-assembly.mjs",
+      "symbol": "SURFACES",
+      "anchor": {
+        "path": "electron/capabilityCore/mcpProtocol.ts",
+        "symbol": "createNomiMcpServer"
+      },
+      "reason": "2026-11-28 SM-gates-B1：check:transport-assembly 退役并由 createNomiMcpServer(host: Required<McpHost>) 编译期必填约束接管，原独立脚本同提交删除。"
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "reanchored": [
+    {
+      "path": "scripts/marketing/content.mjs",
+      "symbol": "macFloorForElectron",
+      "anchor": {
+        "path": "scripts/marketing/contentShared.mjs",
+        "symbol": "macFloorForElectron"
+      },
+      "reason": "官网按语言拆分后，中、英、日下载说明共用 contentShared.mjs 按 Electron 版本计算的最低 macOS 版本，content.mjs 保留重导出。"
+    }
+  ]
+}

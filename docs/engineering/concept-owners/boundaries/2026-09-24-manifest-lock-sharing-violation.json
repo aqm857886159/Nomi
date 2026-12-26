@@ -1,0 +1,13 @@
+{
+  "reanchored": [
+    {
+      "path": "electron/workspace/workspaceManifestLock.ts",
+      "symbol": "isOwnAbandonedRecord",
+      "anchor": {
+        "path": "electron/shared/fileLeaseLock.ts",
+        "symbol": "isOwnAbandonedRecord"
+      },
+      "reason": "2026-11-24 目录租约的存活记录与恢复判断迁入共享锁。工作区通过同一目录 owner.json 协议取锁，原有同主机同 PID 且 nonce 已注销才可回收的条件由共享层继续执行。workspaceManifestLock.transientRelease.test.ts 覆盖释放共享冲突与下一次取锁。"
+    }
+  ]
+}

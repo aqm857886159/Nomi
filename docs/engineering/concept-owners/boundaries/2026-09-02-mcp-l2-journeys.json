@@ -1,0 +1,9 @@
+{
+  "unverified": [
+    {
+      "path": "electron/export/exportJobs.ts",
+      "symbol": "runExportJob",
+      "note": "runExportJob 已不在；同文件有 startExportJob / executeProductionRunExport 疑为后继，未核实 L2 旅程那条不变量归谁。"
+    }
+  ]
+}

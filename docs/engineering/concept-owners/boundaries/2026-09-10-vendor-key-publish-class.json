@@ -1,0 +1,22 @@
+{
+  "reanchored": [
+    {
+      "path": "electron/catalog/builtinVendorSeeds.ts",
+      "symbol": "credentialValidationStrategy",
+      "anchor": {
+        "path": "electron/catalog/credentialProbePolicy.ts",
+        "symbol": "credentialProbePlan"
+      },
+      "reason": "旧名仅留在已删除的注释中。候选凭据与直连 key 均由 credentialProbePlan 按种子声明和探测费用选择免费探测、模型列表或首次使用验证。"
+    },
+    {
+      "path": "electron/catalog/directKeyCredential.ts",
+      "symbol": "publishBuiltinCuratedVendor",
+      "anchor": {
+        "path": "electron/catalog/directKeyCredential.ts",
+        "symbol": "publishConfiguredVendor"
+      },
+      "reason": "2026-11-17 按已批准的未验证可用规则，保存凭据后的连接发布扩展到所有供应商。旧名字与实现同提交删除；连接启用与模型请求格式分开，模型仍由 deriveModelAvailability 判定。directKeyCredential.test.ts 和 unverifiedUsable.test.ts 守本次、缺格式和手动停用反例。"
+    }
+  ]
+}

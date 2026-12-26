@@ -1,0 +1,14 @@
+{
+  "retirements": [
+    {
+      "path": "src/workbench/ai/v4/spendCardDraft.ts",
+      "symbol": "effectivePatchForShot",
+      "reason": "2026-10-24 D2 第③步（付费卡 = 指向元素 + 一行只读摘要，点「生成」交给画布那一台发动机）：同上一条——没有逐镜叠层的本地补丁，卡上摘要直接从节点现算（nodePointerSummaryFacts / spendCardSummary），发出去的就是节点此刻的参数（electron/parity/draftNodeSendParity.test.ts 对等矩阵）。"
+    },
+    {
+      "path": "src/workbench/ai/v4/spendCardDraft.ts",
+      "symbol": "spendDraftKey",
+      "reason": "2026-10-24 D2 第③步（付费卡 = 指向元素 + 一行只读摘要，点「生成」交给画布那一台发动机）：卡上不再有未提交的本地改动（改参数的家只有节点），本地草稿账本与它的地址派生同提交删除；节点上的改动就是这一镜的真相，不需要按 operationId 另开一本账。"
+    }
+  ]
+}

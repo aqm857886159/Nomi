@@ -1,0 +1,13 @@
+{
+  "reanchored": [
+    {
+      "path": "electron/shared/nomiErrorCodes.ts",
+      "symbol": "NomiErrorCode",
+      "anchor": {
+        "path": "electron/shared/observability/errorTaxonomy.ts",
+        "symbol": "NomiErrorCode"
+      },
+      "reason": "O-loop Slice 1 将 NomiErrorCode 的定义收进 errorTaxonomy，线协议编解码继续读取同一份注册表。"
+    }
+  ]
+}

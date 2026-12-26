@@ -1,0 +1,9 @@
+{
+  "retirements": [
+    {
+      "path": "scripts/nightly-walk-selection.mjs",
+      "symbol": "realMediaSkipReason",
+      "reason": "12-17 协调拍板：夜跑没有创作者真素材，两条真素材演练移出夜跑名单（归发版清单），「缺素材就跳过」机制整条删除；该不变量（缺目录时夜跑按名跳过）不再适用，新口径见 2026-12-17-nightly-verdict-owner 合同：夜跑清单 = 全部走查 − 登记的排除名单。"
+    }
+  ]
+}

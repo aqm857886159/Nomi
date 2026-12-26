@@ -1,0 +1,13 @@
+{
+  "reanchored": [
+    {
+      "path": "electron/productionRun/productionGenerationSubmission.ts",
+      "symbol": "settleWithArtifact",
+      "anchor": {
+        "path": "electron/productionRun/productionGenerationSubmission.ts",
+        "symbol": "settleWithArtifacts"
+      },
+      "reason": "2026-11-09 一次运行给几份就留几份（docs/fixes/2026-11-09-multi-result-landing.root-cause.json，用户 11-09 拍板「按结构」）：一个 job 可以有多份产物，收尾从带一份改成带这个 job 的全部产物，改名 settleWithArtifacts，旧名同提交删除；概念登记 docs/engineering/concept-owners/production.generation-observation-lifecycle.json 的写口跟着改。10-31 合同的不变量「已有产物时收尾只走这一处，先补 job 再收信封」不变；N=1 时行为与编号逐字不变。守它的测试：electron/productionRun/productionGenerationMultiOutput.test.ts、electron/productionRun/productionGenerationLifecycle.test.ts。"
+    }
+  ]
+}

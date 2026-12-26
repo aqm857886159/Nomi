@@ -1,0 +1,8 @@
+{
+  "unreadable_symbols": [
+    {
+      "path": "scripts/check-quality-gate-workflow.node-test.mjs",
+      "symbol": "quality gate workflow shape guard (node --test)"
+    }
+  ]
+}

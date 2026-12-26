@@ -1,0 +1,13 @@
+{
+  "reanchored": [
+    {
+      "path": "electron/capabilityCore/mcpNodeLauncher.ts",
+      "symbol": "invokeIfOpen",
+      "anchor": {
+        "path": "electron/capabilityCore/mcpHttpForwarder.ts",
+        "symbol": "offlineDiscovery"
+      },
+      "reason": "Slice A (PR #1924): mcpNodeLauncher.ts 收口为 mcpHttpForwarder.ts 薄壳；被动请求不冷启的不变量由 mcpHttpForwarder.ts#offlineDiscovery（answerPassiveRequest / isPassiveRequest）承担。"
+    }
+  ]
+}

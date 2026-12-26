@@ -1,0 +1,9 @@
+{
+  "retirements": [
+    {
+      "path": "electron/skills/skillFrontmatter.ts",
+      "symbol": "skillMarkdownWithoutFrontmatter",
+      "reason": "frontmatter 剥离整件事交给了 pi：进提示词的是 pi 给的 SkillRecord.content（已去 frontmatter），我们不再自己剥一遍。全仓零引用，那条「剥得干不干净」的不变量随之不再适用——它现在由 skillFrontmatter.test.ts 对 88 份真技能与 pi parseFrontmatter 的深相等断言兜住。"
+    }
+  ]
+}

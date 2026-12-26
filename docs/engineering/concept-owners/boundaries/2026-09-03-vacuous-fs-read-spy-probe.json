@@ -1,0 +1,8 @@
+{
+  "unreadable_symbols": [
+    {
+      "path": "scripts/check-test-waits.mjs",
+      "symbol": "RULES 里的 'fs-read-spy-path-filter' 规则 + context.spiesOnFsRead"
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "unreadable_symbols": [
+    {
+      "path": "src/workbench/creation/CreationWorkspace.tsx",
+      "symbol": "starter storyboard routing effect"
+    },
+    {
+      "path": "src/workbench/creation/storyboard/shotRow/StoryboardShotRow.tsx",
+      "symbol": "row surface click and data-selected"
+    }
+  ]
+}

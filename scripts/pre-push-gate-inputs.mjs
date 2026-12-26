@@ -7,6 +7,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { declaredOwnerHomes } from './boundary-owners.mjs'
 import { TEST_FILE } from './lib/scanGuardDetect.mjs'
 import { touchesTypecheck } from './lib/typecheckCoverage.mjs'
 
@@ -40,7 +41,8 @@ export const GATE_INPUTS = Object.freeze({
   // check-concept-owners.mjs（只跑检查本体，本机约 4 秒；单测在 CI）：读概念登记与根因合同声明的共享边界，二者任一改动都可能让「声明了没登记」红
   // 2026-12-20：#2082 在 scripts/ 里给参数起了个和写接口同名的键，推送前没触发、CI 才红——它扫的是 scripts / src / electron 全部源码，源码变了也要跑
   // 2026-12-17：#2026 第 2 轮合同声明了 editingView / readCanvasView 两个共享边界、没登记进任何概念的 write_api，CI 红
-  'check:concept-owners': { roots: ['scripts', 'src', 'electron'], exts: [...SOURCE_EXTS, 'mjs'], files: [], entries: ['scripts/check-concept-owners.mjs'], match: /^docs\/(?:fixes\/[^/]+\.root-cause|engineering\/concept-owners\/[^/]+)\.json$/ },
+  // 2026-12-26：原 check:boundary-owners 并入。合同声明过的主人还住在测试、工作流、配置文件里，改到那些文件也要跑；住在哪从合同现读
+  'check:concept-owners': { roots: ['scripts', 'src', 'electron'], exts: [...SOURCE_EXTS, 'mjs'], files: [], entries: ['scripts/check-concept-owners.mjs'], match: /^docs\/(?:fixes\/[^/]+\.root-cause|engineering\/concept-owners\/.+)\.json$/, homes: declaredOwnerHomes(repoRoot) },
   // check-test-copy-literals.mjs：src electron scripts tests evals packages 下的测试 / 走查文件，加词典（src/i18n、electron/desktopStrings 在这些根里）
   'check:test-copy-literals': { roots: ['src', 'electron', 'scripts', 'tests', 'evals', 'packages'], exts: [...SOURCE_EXTS, 'js', 'mjs', 'cjs', 'json'], files: [], entries: ['scripts/check-test-copy-literals.mjs'] },
   // check-control-contract.test.mjs：规则红绿证明，只依赖规则脚本本身
@@ -161,7 +163,7 @@ export function touchesGateInputs(name, changedFiles, root) {
   const fixed = new Set(input.files)
   return changedFiles.map((file) => file.split(path.win32.sep).join('/')).some((file) => {
     if (fixed.has(file) || impl.has(file)) return true
-    if (input.match?.test(file)) return true
+    if (input.match?.test(file) || input.homes?.test(file)) return true
     const ext = path.posix.extname(file).slice(1)
     return input.exts.includes(ext) && input.roots.some((dir) => file.startsWith(`${dir}/`))
   })

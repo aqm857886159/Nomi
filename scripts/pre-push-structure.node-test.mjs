@@ -126,7 +126,7 @@ test('命令选取：平时只跑检查脚本本体；改到门岗自己的单�
 
 test('按改动选门岗：该片地没动就不跑；纯文档只跑登记类；算不出改动全跑', () => {
   const always = PRE_PUSH_GATES.filter((gate) => gate.when === null).map((gate) => gate.name)
-  assert.ok(always.includes('check:filesize') && always.includes('check:self-written') && always.includes('check:boundary-owners'))
+  assert.ok(always.includes('check:filesize') && always.includes('check:self-written'))
   assert.deepEqual(selectGates(['docs/engineering/x.md']), always)
   const electron = selectGates(['electron/main.ts'])
   assert.ok(electron.includes('check:ipc-sender-binding') && electron.includes('check:test-waits') && electron.includes('lint:changed'))

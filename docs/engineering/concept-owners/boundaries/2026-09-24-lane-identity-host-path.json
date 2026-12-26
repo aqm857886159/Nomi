@@ -1,0 +1,13 @@
+{
+  "reanchored": [
+    {
+      "path": "electron/agentLane/laneFileSystem.mts",
+      "symbol": "createLaneFileSystem",
+      "anchor": {
+        "path": "electron/agentLane/laneFileSystem.mts",
+        "symbol": "ensureLaneSessionsRoot"
+      },
+      "reason": "2026-11-28 升级 pi 1.7.0 切至 SessionManager v3：删掉旧 JsonlSessionRepo 所需的 NodeExecutionEnv 胶水 createLaneFileSystem，0700 目录 / 0600 文件权限与无宿主绝对路径身份串（LANE_IDENTITY_ROOT）统一由 ensureLaneSessionsRoot 与 hardenLaneSessionFile 强制执行。"
+    }
+  ]
+}

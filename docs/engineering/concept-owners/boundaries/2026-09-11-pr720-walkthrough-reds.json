@@ -1,0 +1,20 @@
+{
+  "unreadable_symbols": [
+    {
+      "path": "electron/agentLane/laneHost.mts",
+      "symbol": "composeSystemPrompt + transform_context 钩子"
+    },
+    {
+      "path": "src/ui/onboarding/KnownVendorKeyConnectPage.tsx",
+      "symbol": "KnownVendorKeyConnectPage 成功卡的状态分支"
+    },
+    {
+      "path": "src/workbench/ai/v4/AgentPanelV4Composer.tsx",
+      "symbol": "AgentPanelV4Composer 的 measure（useLayoutEffect + ResizeObserver）"
+    },
+    {
+      "path": "src/workbench/generationCanvas/components/CanvasToolbar.tsx",
+      "symbol": "CanvasToolbar 根节点的 onPointerEnter/onPointerLeave + 更多菜单的间隙桥"
+    }
+  ]
+}

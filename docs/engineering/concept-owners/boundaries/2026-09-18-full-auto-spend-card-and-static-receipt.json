@@ -1,0 +1,13 @@
+{
+  "reanchored": [
+    {
+      "path": "electron/capabilityCore/policySpendDecision.ts",
+      "symbol": "beginPolicySpendDecision",
+      "anchor": {
+        "path": "electron/productionRun/productionGenerationPresentationEdits.ts",
+        "symbol": "presentGenerationPlan / markGenerationPolicyDecisionFailed"
+      },
+      "reason": "PR 1093 removed the process-local policySpendDecision map. ProductionRun now persists policySnapshot, policyDecisionState and policyDecisionDeadlineAt on the presentation; presentGenerationPlan starts that lifetime and markGenerationPolicyDecisionFailed records failure. productionPendingSpend reads the persisted state and expiry so restart or a failed marker write cannot permanently hide a paid card."
+    }
+  ]
+}

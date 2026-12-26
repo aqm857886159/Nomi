@@ -1,0 +1,13 @@
+{
+  "reanchored": [
+    {
+      "path": "electron/capabilityCore/generationDispatcher.ts",
+      "symbol": "spendDecidedByPolicy",
+      "anchor": {
+        "path": "electron/capabilityCore/generationDispatcher.ts",
+        "symbol": "spendDecisionByPolicy"
+      },
+      "reason": "2026-10-12 挡位收成两档：付费门这扇门不再直接问档位，改问带刹车的单一代答入口 spendDecisionByPolicy（directGenerationBrakes.ts，档位那一半仍是 spendDecidedByPolicy）；不变量「宿主递持久化档位、判据只有一份」不变，门还在同一个文件。"
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "reanchored": [
+    {
+      "path": "src/workbench/generationCanvas/components/useCanvasShortcuts.ts",
+      "symbol": "handlePaste",
+      "anchor": {
+        "path": "src/workbench/generationCanvas/components/useCanvasShortcuts.ts",
+        "symbol": "handleCanvasPaste"
+      },
+      "reason": "2026-12-01 将画布粘贴路由边界从通用名 handlePaste 改名为 handleCanvasPaste，避免与 AI 输入框附件粘贴 useComposerAttachments.ts#handlePaste 重名触发概念第二写口，画布粘贴归属不变量原样保留。"
+    }
+  ]
+}

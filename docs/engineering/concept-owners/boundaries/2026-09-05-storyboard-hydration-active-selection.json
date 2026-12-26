@@ -1,0 +1,13 @@
+{
+  "reanchored": [
+    {
+      "path": "src/workbench/workbenchDocumentSlice.ts",
+      "symbol": "hydrateStoryboardPlans and hydrateStoryboardDesigns",
+      "anchor": {
+        "path": "src/workbench/workbenchDocumentSlice.ts",
+        "symbol": "hydrateStoryboardDesigns"
+      },
+      "reason": "hydrateStoryboardPlans 在分镜单一真相源改造后删除，designs 那一半仍在原文件担责。"
+    }
+  ]
+}

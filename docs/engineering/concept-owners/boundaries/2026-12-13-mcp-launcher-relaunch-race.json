@@ -1,0 +1,13 @@
+{
+  "reanchored": [
+    {
+      "path": "electron/capabilityCore/mcpInstanceBoot.ts",
+      "symbol": "runWithLiveInstance",
+      "anchor": {
+        "path": "electron/capabilityCore/mcpInstanceBoot.ts",
+        "symbol": "ensureLiveInstance"
+      },
+      "reason": "Slice A (PR #1924): 删除旧 RPC 启动器专属的 runWithLiveInstance，实例判活、退出等待与重拉统一由 mcpInstanceBoot.ts#ensureLiveInstance 与 mcpHttpBridge.ts 承担。"
+    }
+  ]
+}

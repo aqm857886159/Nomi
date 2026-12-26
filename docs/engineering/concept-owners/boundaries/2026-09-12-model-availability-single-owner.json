@@ -1,0 +1,13 @@
+{
+  "reanchored": [
+    {
+      "path": "scripts/check-model-availability.mjs",
+      "symbol": "scanSource + READERS 普查表",
+      "anchor": {
+        "path": "scripts/model-status-one-home.mjs",
+        "symbol": "modelStatusOneHomeRule / scanSource / READERS"
+      },
+      "reason": "2026-11-28 SM-gates-B2：check:model-availability 退役并将同函数双判 scanSource 并入 scripts/model-status-one-home.mjs 的 ESLint 规则 modelStatusOneHomeRule，READERS 普查表存活断言并入 scripts/model-status-one-home.test.mjs，原独立 CLI 脚本与单测同提交删除。"
+    }
+  ]
+}

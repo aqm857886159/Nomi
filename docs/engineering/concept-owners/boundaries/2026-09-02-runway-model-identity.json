@@ -1,0 +1,9 @@
+{
+  "unverified": [
+    {
+      "path": "electron/shared/videoCapabilities/runwayWireFacts.ts",
+      "symbol": "RUNWAY_RATIO_FAMILIES",
+      "note": "RUNWAY_RATIO_FAMILIES 已不在；同文件有 RUNWAY_VIDEO_RATIO_ENUMS 疑为改名后继，未核实族表语义是否等价。"
+    }
+  ]
+}

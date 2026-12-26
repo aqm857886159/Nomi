@@ -1,0 +1,13 @@
+{
+  "reanchored": [
+    {
+      "path": "scripts/check-builtin-vendor-literals.mjs",
+      "symbol": "check-builtin-vendor-literals",
+      "anchor": {
+        "path": "scripts/t8-structural-guards.mjs",
+        "symbol": "builtinVendorLiteralsSelectors"
+      },
+      "reason": "2026-11-23 T-8 门岗收口：check:builtin-vendor-literals 迁入 eslint.config.mjs（scripts/t8-structural-guards.mjs builtinVendorLiteralsSelectors / builtinHostStepSelectors），原独立脚本同提交删除。"
+    }
+  ]
+}

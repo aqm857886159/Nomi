@@ -1,0 +1,16 @@
+{
+  "unreadable_symbols": [
+    {
+      "path": ".github/workflows/quality-gate.yml",
+      "symbol": "desktop-linux MCP elicitation-first journey step"
+    },
+    {
+      "path": "package.json",
+      "symbol": "scripts.test:mcp-elicitation"
+    },
+    {
+      "path": "scripts/check-quality-gate-workflow.node-test.mjs",
+      "symbol": "MCP elicitation-first script/workflow contract assertions"
+    }
+  ]
+}

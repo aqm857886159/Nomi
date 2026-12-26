@@ -1,0 +1,24 @@
+{
+  "retirements": [
+    {
+      "path": "src/workbench/creation/CreationResourceTreeToggle.tsx",
+      "symbol": "CreationResourceTreeToggle",
+      "reason": "同上：中间面板上的展开 / 收起钮随「创作内容」列一起删除，回来的那一步换成左栏「文稿」钮（ShellRail 的 RailButton，data-shell-rail-item=docs，aria-pressed 表开合）。"
+    },
+    {
+      "path": "src/workbench/creation/creationResourceTreeCollapse.ts",
+      "symbol": "creationResourceTreeCollapsedFor / DEFAULT_COLLAPSED_BY_MODE / createCreationResourceTreeSlice",
+      "reason": "2026-10-08 外壳重设计（用户拍板稿 CreationDoc）：创作页常驻的「创作内容」列整列删除，文稿树搬进左栏「文稿」抽屉（ShellRail），抽屉是浮层、不占列宽，没有「按模式默认收起」这份状态了。「树最多一步就回来」这条不变量改由 ShellRail 守：任何一页点左栏「文稿」即开（creationResourceTreeModes.test 钉住「只在 ShellRail 挂一次」，走查 helper _creationResourceTree.mjs 点的就是这颗钮）。"
+    }
+  ],
+  "unreadable_symbols": [
+    {
+      "path": "src/workbench/WorkbenchShell.tsx",
+      "symbol": "workbench-shell__body 的 p-4 gap-4 与树的挂载条件"
+    },
+    {
+      "path": "src/workbench/creation/DocumentListSidebar.tsx",
+      "symbol": "aside 外框"
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "reanchored": [
+    {
+      "path": "src/workbench/promptLibrary/promptDisplay.ts",
+      "symbol": "promptDisplayTitle and promptSourceLabel",
+      "anchor": {
+        "path": "src/workbench/promptLibrary/promptDisplay.ts",
+        "symbol": "promptDisplayTitle"
+      },
+      "reason": "2026-10-24 库改版删了来源标签三个函数；精选条目的分组名由 libraryGroup 按界面语言取双语组名，自建条目不再显示来源（落盘的「我的」不再出现在界面上）；「落盘值按当前界面语言投影成显示文字」这条不变量，标题仍由 promptDisplayTitle 守，分组名由 libraryGroup 守（libraryGroups.test.ts）。"
+    }
+  ]
+}

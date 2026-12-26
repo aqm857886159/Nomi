@@ -7,7 +7,7 @@ import { loadConceptRegistry, CONCEPT_OWNERS_DIR } from './concept-registry-lib.
 import { FRONTEND_RUNTIME_PACKAGES } from './build-capability-index.mjs'
 import { isFixSubject, isRevertOfFix, loadHistory } from './fix-churn.mjs'
 import { conceptUnits, selfWrittenUnits } from './fix-churn-units.mjs'
-import { readLedger, moveResolver, LEDGER_PATH } from './boundary-owners.mjs'
+import { readLedger, moveResolver, BOUNDARIES_DIR } from './boundary-owners.mjs'
 import { scanSymbols, sourceStamps } from './edit-time-symbols.mjs'
 
 const architecture = 'docs/ARCHITECTURE-NOW.md'
@@ -62,8 +62,9 @@ function parseArchitecture(source) {
 }
 
 export function computeInputFingerprint(root) {
-  const files = [architecture, routing, LEDGER_PATH, frameworks, selfWritten, 'package.json',
+  const files = [architecture, routing, frameworks, selfWritten, 'package.json',
     ...names(root, CONCEPT_OWNERS_DIR, '.json').map(n => CONCEPT_OWNERS_DIR + '/' + n),
+    ...names(root, BOUNDARIES_DIR, '.json').map(n => BOUNDARIES_DIR + '/' + n),
     ...names(root, fixes, suffix).map(n => fixes + '/' + n)]
   return hash(files.map(file => {
     const stat = fs.statSync(path.join(root, file), { throwIfNoEntry: false })

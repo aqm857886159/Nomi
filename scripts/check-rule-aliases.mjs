@@ -17,6 +17,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { BOUNDARIES_DIR } from './boundary-owners.mjs'
 import { trackedFiles } from './lib/gitPaths.mjs'
 import { renderView, RULES_JSON, RULES_VIEW } from './gen-rules-view.mjs'
 
@@ -192,7 +193,8 @@ export function checkDebtLists({ debt, baseDebt = null, files }) {
     if (!tracked.has(e.file)) errors.push(`${DEBT_LISTS}：${e.file} 已不存在——清零了就同一提交删掉这一项和读它的门岗代码`)
   }
   for (const f of files) {
-    if (f === DEBT_LISTS || !f.endsWith('.json') || DEBT_SCAN_EXCLUDED.test(f) || !DEBT_NAME.test(f.split('/').pop())) continue
+    // 归属账一份合同一个文件，文件名就是 docs/fixes 里那份合同的名字，和 docs/fixes 一样不是名单
+    if (f === DEBT_LISTS || !f.endsWith('.json') || DEBT_SCAN_EXCLUDED.test(f) || f.startsWith(`${BOUNDARIES_DIR}/`) || !DEBT_NAME.test(f.split('/').pop())) continue
     if (!registered.has(f)) errors.push(`${f} 是基线 / 白名单 / 已知红类文件，没登记进 ${DEBT_LISTS}（新门岗先清零再上线；确属合法名单就登记为 registry）`)
   }
   if (baseDebt) {

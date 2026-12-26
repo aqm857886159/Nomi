@@ -1,0 +1,13 @@
+{
+  "reanchored": [
+    {
+      "path": "electron/productionRun/productionGenerationPlanEdits.ts",
+      "symbol": "withdrawGenerationPresentation",
+      "anchor": {
+        "path": "electron/productionRun/productionGenerationPresentationEdits.ts",
+        "symbol": "withdrawGenerationPresentation"
+      },
+      "reason": "2026-10-01 付费卡逐镜：出价账的写口集中到 productionGenerationPresentationEdits.ts（present / 去掉一镜 / 收回 / 都决定完了自己关），收回出价同名搬家，现在多记一个关的原因。"
+    }
+  ]
+}

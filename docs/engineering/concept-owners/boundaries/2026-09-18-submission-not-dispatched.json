@@ -1,0 +1,13 @@
+{
+  "reanchored": [
+    {
+      "path": "electron/outboundDispatchEvidence.ts",
+      "symbol": "outboundDispatchEvidence",
+      "anchor": {
+        "path": "electron/outboundDispatchEvidence.ts",
+        "symbol": "outboundRequestWasNeverWritten"
+      },
+      "reason": "同一份判据，只是在 PR #810 的 Ponytail 评审里把两个表达同一个二元判断的导出收成一个：删掉 `outboundDispatchEvidence()` 与它的联合类型，只留 `outboundRequestWasNeverWritten()`。文件没搬、职责没变（仍是「这次出站请求有没有写出去」的唯一 owner），只有符号名换了。"
+    }
+  ]
+}

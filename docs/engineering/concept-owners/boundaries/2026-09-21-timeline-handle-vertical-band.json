@@ -1,0 +1,9 @@
+{
+  "retirements": [
+    {
+      "path": "src/workbench/generation/timelineHandlePlacement.ts",
+      "symbol": "resolveTimelineHandleLeft",
+      "reason": "2026-10-08 外壳重设计（用户拍板稿 Main）：生成页收起的时间轴不再是浮在画布上、要避让别的浮层的把手，而是工作面底边的一行窄条（TimelineStrip，画布之下的独立一格），结构上不会和画布浮层 / Agent 小球重叠，「把手横向落在哪」这件事不再存在。"
+    }
+  ]
+}

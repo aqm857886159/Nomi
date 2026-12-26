@@ -1,0 +1,9 @@
+{
+  "unverified": [
+    {
+      "path": "src/config/modelCatalogCache.ts",
+      "symbol": "getCatalogModelOptions and keepRunnableVendorOptions",
+      "note": "keepRunnableVendorOptions 已不在；同文件有 keepUsableModelRows 疑为改名后继，未核实供应商偏好过滤语义是否等价。"
+    }
+  ]
+}

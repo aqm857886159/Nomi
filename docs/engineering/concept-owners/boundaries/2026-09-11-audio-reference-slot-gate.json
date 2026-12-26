@@ -1,0 +1,13 @@
+{
+  "reanchored": [
+    {
+      "path": "src/config/modelArchetypes/anchorPolicy.ts",
+      "symbol": "SLOT_ACCEPTS",
+      "anchor": {
+        "path": "electron/shared/modelArchetypes/anchorPolicy.ts",
+        "symbol": "SLOT_ACCEPTS"
+      },
+      "reason": "2026-09-21 档案整体从渲染层搬进 electron/shared（主进程要读得到档案才能在准入层校验参数），59 个文件原样搬、零转发壳。anchorPolicy.ts 与 SLOT_ACCEPTS 都没改名也没改内容，槽位接受哪些素材类型这条不变量仍归它管。"
+    }
+  ]
+}

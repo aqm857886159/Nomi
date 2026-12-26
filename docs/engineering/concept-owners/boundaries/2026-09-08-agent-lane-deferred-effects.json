@@ -1,0 +1,9 @@
+{
+  "retirements": [
+    {
+      "path": "electron/shared/agentCapabilities/modelFacingTools.ts",
+      "symbol": "modelEffectsForCapability",
+      "reason": "声明的 owner 已从代码中删除（3ebde4ac2 refactor(agent): 注册表/派生层从声明派生；契约加 method surface，付费边界从它派生（4/10））；该合同针对它的那条不变量不再适用。"
+    }
+  ]
+}

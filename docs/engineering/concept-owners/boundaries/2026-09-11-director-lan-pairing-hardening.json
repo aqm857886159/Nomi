@@ -1,0 +1,12 @@
+{
+  "unreadable_symbols": [
+    {
+      "path": "electron/director/mobileBridgeIpc.ts",
+      "symbol": "nomi:director:mobile:start handler 的 consent 装配"
+    },
+    {
+      "path": "electron/director/mobileBridgeServer.ts",
+      "symbol": "MobileBridgeServer.start() 的同意闸 + admit()/ensurePairing()/rotatePairing() 的配对码"
+    }
+  ]
+}

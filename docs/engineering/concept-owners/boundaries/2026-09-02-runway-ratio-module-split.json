@@ -1,0 +1,13 @@
+{
+  "reanchored": [
+    {
+      "path": "electron/catalog/runwayOfficial.ts",
+      "symbol": "normalizeRunwaySeedance25Body / normalizeRunwayVideoContract / normalizeRunwayImageReferences",
+      "anchor": {
+        "path": "electron/catalog",
+        "symbol": "normalizeRunwaySeedance25Body / normalizeRunwayVideoContract / normalizeRunwayImageReferences"
+      },
+      "reason": "三个符号都还在，只是 normalizeRunwayImageReferences 拆到了同目录 runwayImage.ts；锚放到 electron/catalog 目录以同时盖住拆分后的两个文件。"
+    }
+  ]
+}

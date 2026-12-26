@@ -1,0 +1,13 @@
+{
+  "reanchored": [
+    {
+      "path": "electron/capabilityCore/canvasNodeLayout.ts",
+      "symbol": "resolveInsertionPositionWith",
+      "anchor": {
+        "path": "electron/shared/canvas/canvasNodeLayout.ts",
+        "symbol": "resolveInsertionPositionWith"
+      },
+      "reason": "2026-11-24 Q-smell 味道③（#1586）：零依赖纯画布布局数学整文件迁入中立层 electron/shared/canvas/canvasNodeLayout.ts（内容与不变量逐字未改），消除渲染层直连主进程边界违规；仍由 electron/capabilityCore/canvasNodeFactory.test.ts 守。"
+    }
+  ]
+}

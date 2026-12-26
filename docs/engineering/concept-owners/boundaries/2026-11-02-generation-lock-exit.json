@@ -1,0 +1,13 @@
+{
+  "reanchored": [
+    {
+      "path": "electron/capabilityCore/appIntegrationCanvasShot.ts",
+      "symbol": "readCanvasOpenRuns",
+      "anchor": {
+        "path": "electron/capabilityCore/canvasShotAdmission.ts",
+        "symbol": "readCanvasAdmissions"
+      },
+      "reason": "画布单镜主进程按运行号合并正在提交和盘上占用，统一供节点准入与再发决策使用。已停住的脚本只进再发确认，不作为未结任务返回。"
+    }
+  ]
+}

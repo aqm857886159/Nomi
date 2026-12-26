@@ -1,0 +1,20 @@
+{
+  "reanchored": [
+    {
+      "path": "scripts/check-prior-art.mjs",
+      "symbol": "the plan scan plus the pull-request evaluation",
+      "anchor": {
+        "path": "scripts/check-pr-judgement.mjs",
+        "symbol": "checkPriorArtAlongside"
+      },
+      "reason": "2026-11-23 T-8 门岗收口：check:prior-art 并入 scripts/check-pr-judgement.mjs（checkPriorArtAlongside），同一次扫描计划文档与自写登记表变更，原独立脚本同提交删除。"
+    }
+  ],
+  "retirements": [
+    {
+      "path": "scripts/symptom-cluster-lib.mjs",
+      "symbol": "findClusters and evaluateClusters",
+      "reason": "2026-10-02 门岗清理：check:symptom-cluster 红 11 次真拦 0 次，已整体删除；重写判据改由 RW 规则与 edit-time-reminder 提示承担。"
+    }
+  ]
+}

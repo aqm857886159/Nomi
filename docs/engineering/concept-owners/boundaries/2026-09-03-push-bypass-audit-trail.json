@@ -1,0 +1,12 @@
+{
+  "unreadable_symbols": [
+    {
+      "path": "scripts/check-push-bypass.mjs",
+      "symbol": "main gate logic"
+    },
+    {
+      "path": "scripts/claude-hooks/pre-push-check.sh",
+      "symbol": "push bypass detection block"
+    }
+  ]
+}

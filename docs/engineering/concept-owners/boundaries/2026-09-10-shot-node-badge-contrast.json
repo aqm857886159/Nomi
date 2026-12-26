@@ -1,0 +1,14 @@
+{
+  "retirements": [
+    {
+      "path": "src/workbench/generationCanvas/nodes/ConvertShotToVideoButton.tsx",
+      "symbol": "ShotPreviewOverlays",
+      "reason": "画布标题只保留名称和分镜编号，首帧和视频角色徽章已删除，不再绘制需要校验对比度的角色底色。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/render/ShotMountBadges.tsx",
+      "symbol": "ShotMountBadges",
+      "reason": "节点标题行已删除挂载设定卡的名称徽章和溢出计数，原有徽章前景与底色对比度约束随组件退役。"
+    }
+  ]
+}
