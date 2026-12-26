@@ -1,6 +1,7 @@
 import type { GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
 import type { GenerationCanvasState } from '../generationCanvas/store/canvasStoreTypes'
 import { isShotNumberedNode } from '../generationCanvas/model/shotNumbering'
+import { listStableNodeMediaResults } from '../generationCanvas/model/nodeResultLifecycle'
 
 /**
  * 剪辑页左栏「镜头」页签的数据源：画布上**已出片**的镜头。
@@ -9,7 +10,7 @@ import { isShotNumberedNode } from '../generationCanvas/model/shotNumbering'
  * 之后想单独补一个镜头进成片就没路了（只能切回生成页拖）。
  *
  * 口径：
- * - 只收有产物（result.url）且产物是图/视频的节点——音频不在这里（它属于「素材」页签的配乐）。
+ * - 只收有产物（result.url）且产物是图/视频的节点——音频不在这里（配乐在最左边的「素材」）。
  * - 镜号直接读 node.shotIndex（存储身份，见 shotNumbering 头注释），**绝不按位置重排自造编号**；
  *   没领号的节点（参考卡/首帧图/非分镜分类）不显示号，但仍可入轨。
  * - 排序：有镜号的按镜号升序在前，无号的按画布 y/x 稳定排在后——与用户在画布上看到的顺序一致。
@@ -25,6 +26,10 @@ export type CanvasShotSource = {
   /** 格子封面用（视频优先缩略图，缺则让封面组件自己抽帧）。 */
   thumbnailUrl: string
   url: string
+  /** 视频多长；图片没有。 */
+  seconds: number | null
+  /** 这一镜出过几版。 */
+  versions: number
 }
 
 function resultMediaType(node: GenerationCanvasNode): 'image' | 'video' | null {
@@ -52,6 +57,8 @@ export function selectCanvasShotSources(nodes: readonly GenerationCanvasNode[]):
       mediaType,
       thumbnailUrl: typeof node.result?.thumbnailUrl === 'string' ? node.result.thumbnailUrl.trim() : '',
       url,
+      seconds: mediaType === 'video' && node.result?.durationSeconds ? node.result.durationSeconds : null,
+      versions: listStableNodeMediaResults(node).length,
       y: node.position?.y ?? 0,
       x: node.position?.x ?? 0,
     })
@@ -109,7 +116,9 @@ function shotSourcesEqual(a: readonly CanvasShotSource[], b: readonly CanvasShot
       left.label !== right.label ||
       left.mediaType !== right.mediaType ||
       left.thumbnailUrl !== right.thumbnailUrl ||
-      left.url !== right.url
+      left.url !== right.url ||
+      left.seconds !== right.seconds ||
+      left.versions !== right.versions
     ) {
       return false
     }
