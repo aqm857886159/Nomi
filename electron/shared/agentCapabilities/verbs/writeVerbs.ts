@@ -59,7 +59,7 @@ const shotFields = {
   prompt: prompt.describe("Visual, motion & camera prompt (user language)"),
   durationSec: z.number().optional().describe("Seconds"),
   references,
-  anchorIds: names.optional().describe("Card ids from add_anchors"),
+  anchorIds: names.optional().describe("Cards from add_anchors"),
   firstFramePrompt: prompt.optional().describe("First-frame still prompt"),
   sceneId: text.optional().describe("Shared scene id"),
 };
