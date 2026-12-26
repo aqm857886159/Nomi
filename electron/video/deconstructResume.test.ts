@@ -23,7 +23,7 @@ vi.mock('./detectShotCuts', () => ({
 }))
 vi.mock('./extractVideoFrame', () => ({
   resolveVideoLocalPath: async () => ({ filePath: '/isolated/video.mp4', cleanup: () => undefined }),
-  extractVideoFrameToAsset: async ({ which }: { which: number }) => ({ url: `nomi-local://isolated/frame-${Math.floor(which / 2) + 1}.png` }),
+  extractFilmFrame: async ({ seconds }: { seconds: number }) => ({ url: `nomi-local://isolated/frame-${Math.floor(seconds / 2) + 1}.png` }),
 }))
 vi.mock('./extractAudioTrack', () => ({ extractAudioTrack: async () => ({ url: 'nomi-local://isolated/audio.mp3', hasAudio: true, durationSeconds: 8 }) }))
 // 任务、报价、记账、存盘都走真的；只有供应商那一头是假的。

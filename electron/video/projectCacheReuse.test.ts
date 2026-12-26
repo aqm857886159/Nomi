@@ -124,6 +124,37 @@ describe("重开项目用盘上那一份", () => {
   });
 });
 
+describe("拆解一条片子切出来的画面", () => {
+  const SHOTS = 66;
+  const cutAll = async () => {
+    const app = await reopened();
+    // 和拆解一样：四镜一起、每镜三帧一起切。
+    const urls: string[] = [];
+    for (let first = 0; first < SHOTS; first += 4) {
+      const seconds = Array.from({ length: Math.min(4, SHOTS - first) * 3 }, (_, index) => first * 0.15 + index * 0.05);
+      urls.push(...(await Promise.all(seconds.map((at) => app.extractFilmFrame({ ...payload, seconds: at })))).map((frame) => frame.url));
+    }
+    return urls;
+  };
+
+  it("66 镜拆完，每一镜的画面都还打得开；素材库里一张没多；重开再拆一张不用重切", async () => {
+    const urls = await cutAll();
+    expect(new Set(urls).size).toBe(SHOTS * 3);
+    for (const url of urls) expect(readUrl(url)).toBe("made from first cut");
+    expect(fs.readdirSync(path.join(mock.root, "assets"), { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile()).map((entry) => entry.name)).toEqual(["clip.mp4"]);
+    expect(await cutAll()).toEqual(urls);
+    expect(mock.spawns).toHaveLength(0);
+  });
+
+  it("片子换过再拆：新的一份切出来，表里已经存着的旧画面还打得开", async () => {
+    const before = await (await reopened()).extractFilmFrame({ ...payload, seconds: 1 });
+    fs.writeFileSync(source(), "second, longer cut");
+    const after = await (await reopened()).extractFilmFrame({ ...payload, seconds: 1 });
+    expect(readUrl(after.url)).toBe("made from second, longer cut");
+    expect(readUrl(before.url)).toBe("made from first cut");
+  });
+});
+
 describe("旧版随机名缓存", () => {
   it("打开项目后清掉 20 个老文件；在用的缓存、别人的缓存、素材一个字节不动", async () => {
     const app = await reopened();

@@ -14,7 +14,7 @@ import pLimit from "p-limit";
 // 为什么 maxTokens 给到 4000：gemini-3.5-flash 是**思考型**模型，回「可用」两个字都要烧 47
 // completion_tokens。给小了 → 正文为空 + finishReason='length'，看着像模型不行，其实是自己截断的。
 import { detectShotCuts } from "./detectShotCuts";
-import { extractVideoFrameToAsset, resolveVideoLocalPath } from "./extractVideoFrame";
+import { extractFilmFrame, resolveVideoLocalPath } from "./extractVideoFrame";
 import { probeMediaMetadata } from "../export/mediaProbe";
 import {
   assignSegmentsToShots,
@@ -455,7 +455,7 @@ async function runDeconstruction(payload: DeconstructVideoPayload, options: Deco
     let frameUrls: string[];
     try {
       frameUrls = await Promise.all(
-        seconds.map(async (s) => (await extractVideoFrameToAsset({ videoUrl, which: s, projectId }, { signal })).url),
+        seconds.map(async (s) => (await extractFilmFrame({ videoUrl, projectId, seconds: s }, { signal })).url),
       );
     } catch (error) {
       if (signal.aborted) return empty;

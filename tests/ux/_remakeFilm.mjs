@@ -98,5 +98,8 @@ export function readCanvasReceipt(text) {
   }
 }
 
-/** `look_at_media` 的回执里：他给的三张产品图。 */
+/** `look_at_media` 的回执里：素材库里都有什么。 */
+export const libraryNames = (text) => JSON.parse(String(text)).media.map((item) => item.name)
+
+/** 其中他给的三张产品图。 */
 export const productAssetIds = (text) => JSON.parse(String(text)).media.filter((item) => item.name.startsWith('product-')).map((item) => item.id)

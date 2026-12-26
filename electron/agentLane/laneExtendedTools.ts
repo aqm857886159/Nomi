@@ -1,6 +1,6 @@
 import { isCurrentShotWrite } from '../shared/agentCapabilities/isShotWrite'
 import { describeDraftCanvasLanding, draftCanvasLandingOf, summarizeDraftedShotsForModel } from '../shared/agentLane/draftCanvasLanding'
-import { AFTER_GENERATION_STARTED, describeGenerateOutcome } from '../shared/agentLane/generateOutcomeReceipt'
+import { describeGenerateOutcome } from '../shared/agentLane/generateOutcomeReceipt'
 import type { RuntimeToolCall, RuntimeToolDecision } from '../shared/agentCapabilities/transportContracts'
 import type { LaneApprovalDecision } from '../shared/agentLane/laneContracts'
 import type { LaneToolNextAction } from '../shared/agentLane/laneToolContract'
@@ -58,11 +58,17 @@ function operationIdOf(result: unknown): string | undefined {
   return typeof drafted.operationId === 'string' ? drafted.operationId : undefined
 }
 
+/**
+ * 开跑之后怎么收尾：不管是他点的、还是全自动代答的，只要真开跑了，回执末尾都是这一句。
+ * 只要这一批的，到这里就说完了；后面还要拿它们剪、配字幕、导出的，在同一轮里等到出完再接着做（`check_job` 的 `untilDone`）。
+ */
+const AFTER_GENERATION_STARTED = 'Live status and results appear automatically in the chat and on the canvas; do not tell the user it is still running or point them elsewhere to check progress. If his request goes on after these results (cutting, captions, export), call check_job with untilDone and carry on when it returns; otherwise finish here.'
+
 /** One receipt for an explicit policy decision that already started generation. */
 function startedGenerationAction(result: unknown): LaneToolNextAction {
   const jobId = operationIdOf(result)
   return { kind: 'job_running', ...(jobId ? { jobId, operationId: jobId } : {}),
-    userSees: `The user is in full-auto approval mode, so Nomi approved the spend on the authorisation they gave when switching in: generation has started and their provider credit is being spent. No card is waiting for them. ${AFTER_GENERATION_STARTED}` }
+    userSees: `The user is in full-auto approval mode, so Nomi approved the spend on the authorisation they gave when switching in: generation has started and their provider credit is being spent. No card is waiting for them.` }
 }
 
 /**
@@ -197,7 +203,8 @@ function checkedJobAction(result: unknown): LaneToolNextAction | undefined {
 function generateReceipt(result: unknown): LaneToolNextAction {
   const operationId = operationIdOf(result)
   const decision = generateUserDecisionOf(result)
-  const receipt = generateDecisionAction(result, decision, operationId)
+  const decided = generateDecisionAction(result, decision, operationId)
+  const receipt = decided.kind === 'job_running' ? { ...decided, userSees: `${decided.userSees} ${AFTER_GENERATION_STARTED}` } : decided
   // 有镜头发不出去时，「开始生成了」这句话不能单独说。
   const stopped = (result as { unavailableShots?: readonly unknown[] } | null)?.unavailableShots?.length
   const action = stopped
@@ -223,7 +230,7 @@ function generateDecisionAction(result: unknown, decision: ReturnType<typeof gen
   }
   if (decision?.outcome === 'approved') {
     return { kind: 'job_running', ...(operationId ? { jobId: operationId, operationId } : {}),
-      userSees: `The user approved the priced card, so generation has started and their provider credit is being spent. No card is waiting any more. Do not call generate again for this draft. ${AFTER_GENERATION_STARTED}` }
+      userSees: `The user approved the priced card, so generation has started and their provider credit is being spent. No card is waiting any more. Do not call generate again for this draft.` }
   }
   if (decision?.outcome === 'declined') {
     return { kind: 'none',

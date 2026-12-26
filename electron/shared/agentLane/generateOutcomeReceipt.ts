@@ -11,13 +11,6 @@
 import type { GeneratePresentationOutcome } from "../productionGenerationPresentation";
 import type { GenerationPresentationCloser } from "../../productionRun/productionRunTypes";
 
-/**
- * 开跑之后怎么收尾——开跑的三支回执都用这一句。
- * 只要这一批的，到这里就说完了；后面还要拿它们剪、配字幕、导出的，在同一轮里等到出完再接着做（`check_job` 的 `untilDone`）。
- */
-export const AFTER_GENERATION_STARTED = "Live status and results appear automatically in the chat and on the canvas; do not tell the user it is still running or point them elsewhere to check progress."
-  + " If his request goes on after these results (cutting, captions, export), call check_job with untilDone and carry on when it returns; otherwise finish here.";
-
 export type GenerateOutcomeReceipt = Readonly<{ kind: "job_running" | "none"; userSees: string }>;
 
 /** 没决定的那几镜为什么没决定：卡是怎么关的。 */
@@ -43,7 +36,6 @@ export function describeGenerateOutcome(shots: GeneratePresentationOutcome): Gen
     parts.push(shots.generating.length === total
       ? `All ${total} shot(s) on the card are generating; the user clicked generate for each (${shotList(shots.generating)}). His provider credit is being spent.`
       : `Generating now, because the user clicked generate for each of them: ${shotList(shots.generating)}. His provider credit is being spent for these.`);
-    parts.push(AFTER_GENERATION_STARTED);
   }
   if (shots.failedBeforeSending.length > 0) {
     parts.push(`The user clicked generate for ${shotList(shots.failedBeforeSending)}, but it failed before the provider accepted it (it was never sent, or the provider refused it on the spot): nothing was generated and nothing was spent for these.`);

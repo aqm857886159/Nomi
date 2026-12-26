@@ -77,7 +77,7 @@ function transportFor(mapping: Mapping): { vendor: Vendor; model: Model } {
 /** 和 runtime.runTask 同顺序建出这条 mapping 要发的东西（渲染结果，传输层之前）。 */
 function renderedRequest(mapping: Mapping, extras: Record<string, unknown>): string {
   const { vendor, model } = transportFor(mapping);
-  const guarded = assertNoReferenceResidueBeforeSend(structuredClone(extras), mapping.id);
+  const guarded = assertNoReferenceResidueBeforeSend(structuredClone(extras), mapping.id, mapping.taskKind);
   const defaulted = applyHeadlessParamDefaults(guarded, modelReferenceSelection(vendor.key, model, mapping.taskKind),
     mapping.create.defaultParams, mapping.create.body);
   const request = { kind: mapping.taskKind, prompt: "一个镜头", extras: defaulted } as TaskRequest;

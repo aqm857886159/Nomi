@@ -6,13 +6,26 @@
 // 悄悄剥掉会让「界面标的」与「用户以为发的」再次分家，拒在发出之前、说清楚，才是诚实的。
 // 抛的错带机器码 reference-not-in-use：渲染层 classifyError 认码，给「没发出去、服务商没被请求到、重新点生成」的人话（中英词典）。
 // 单独成文件是为了不喂 runtime.ts 这个巨壳，也让渲染层可 import 的 archetypeInput 不碰 logger。
+//
+// 还守一样：别人那条片子切出来的画面和音轨（`.nomi/cache/`）只拿来看、拿来听。所有出图、改图、出片、配音、自定义脚本、
+// 多段表单都从 runTask 进来，这里又知道这一次是「看」还是「生成」，所以只在这一处拦，不在每条发送路上各堵一遍。
 import type { JsonRecord } from "../jsonUtils";
+import { isProjectCacheUrl } from "../assets/projectCacheFile";
 import { findReferenceResidue } from "../catalog/archetypeInput";
+import { collectLocalAssetUrls } from "../catalog/assetValueScheme";
+import { billingKindForTaskKind, type ProfileKind } from "../catalog/types";
+import { desktopT } from "../desktopStrings";
 import { logDevDetail } from "../logging/logger";
+import { invalidAsset } from "../shared/generationDefiniteSendRefusal";
 import { tagNomiError } from "../shared/nomiErrorCodes";
 
-export function assertNoReferenceResidueBeforeSend(extras: JsonRecord | undefined, label: string): JsonRecord | undefined {
+const onlyLooksOrListens = (kind: ProfileKind): boolean => kind === "transcribe" || billingKindForTaskKind(kind) === "text";
+
+export function assertNoReferenceResidueBeforeSend(extras: JsonRecord | undefined, label: string, kind: ProfileKind): JsonRecord | undefined {
   if (!extras) return extras;
+  if (!onlyLooksOrListens(kind) && [...collectLocalAssetUrls(extras)].some(isProjectCacheUrl)) {
+    throw invalidAsset(desktopT("assetUpload.cutForLooking"));
+  }
   const residue = findReferenceResidue(extras);
   if (!residue.length) return extras;
   logDevDetail("tasks", `reference residue rejected before send (renderer contract broken): ${label} ${residue.join(",")}`);

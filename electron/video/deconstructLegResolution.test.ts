@@ -17,7 +17,7 @@ vi.mock('../runtime', () => ({ runTask }))
 vi.mock('./extractAudioTrack', () => ({ extractAudioTrack: vi.fn(async () => ({ hasAudio: true, url: 'nomi-local://asset/p/a.m4a' })) }))
 vi.mock('./extractVideoFrame', () => ({
   resolveVideoLocalPath: vi.fn(async () => ({ filePath: 'x.mp4', cleanup: () => undefined })),
-  extractVideoFrameToAsset: vi.fn(async () => ({ url: 'nomi-local://asset/p/frame.png' })),
+  extractFilmFrame: vi.fn(async () => ({ url: 'nomi-local://asset/p/frame.png' })),
 }))
 vi.mock('../export/mediaProbe', () => ({ probeMediaMetadata: vi.fn(async () => ({ durationSeconds: 6, hasAudio: true })) }))
 

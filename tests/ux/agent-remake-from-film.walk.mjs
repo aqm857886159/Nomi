@@ -17,7 +17,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 
 import { DEFAULT_TIMEOUT_MS, clickOrFail, expect, expectAbsent, proveProbe, waitForVisualQuiescence } from './_assert.mjs'
-import { ASK, FILM_SHOTS, canvasNodes, customerFiles, dropCustomerFiles, filmSeconds, productAssetIds, readCanvasReceipt, readFilmFrames } from './_remakeFilm.mjs'
+import { ASK, FILM_SHOTS, canvasNodes, customerFiles, dropCustomerFiles, filmSeconds, libraryNames, productAssetIds, readCanvasReceipt, readFilmFrames } from './_remakeFilm.mjs'
 import { canvasFitView, switchWorkspace } from './_shell.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import {
@@ -64,19 +64,19 @@ try {
   walk.fixture.holdTasks(true)
   const made = scriptTurn(walk.fixture, { label: 'make', marker: ASK, steps: [
     { name: 'look_at_canvas', args: {} },
-    { name: 'look_at_media', args: ({ previous }) => { seen.film = readCanvasReceipt(previous).filmNodeId; return { limit: 20 } } },
-    { name: 'take_apart_video', args: ({ previous }) => { seen.products = productAssetIds(previous); return { nodeId: seen.film } } },
+    { name: 'take_apart_video', args: ({ previous }) => ({ nodeId: readCanvasReceipt(previous).filmNodeId }) },
     { name: 'look_at_canvas', args: ({ previous }) => { seen.takenApart = previous; return {} } },
-    { name: 'write_script', args: ({ previous }) => { Object.assign(seen, readCanvasReceipt(previous)); return { where: 'end', content: SCRIPT } } },
+    // 拆完了才去找产品图：切出来对照的画面不许把它们挤没。
+    { name: 'look_at_media', args: ({ previous }) => { Object.assign(seen, readCanvasReceipt(previous)); return { limit: 20 } } },
+    { name: 'write_script', args: ({ previous }) => { seen.library = libraryNames(previous); seen.products = productAssetIds(previous); return { where: 'end', content: SCRIPT } } },
     { name: 'add_anchors', args: () => ({ model: IMAGE, aspectRatio: '9:16', anchors: [
       { kind: 'character', title: '阿慢', prompt: '三十岁，睡衣，头发翘着一撮，正面半身，纯色背景' },
-      { kind: 'prop', title: '变色牙膏', prompt: '他给的那支牙膏', references: seen.products },
     ] }) },
     { name: 'add_shots', args: ({ previous }) => {
       seen.operationId = operationIdOf(previous)
-      ;[seen.person, seen.product] = draftShotIdsOf(previous)
+      ;[seen.person] = draftShotIdsOf(previous)
       return { operationId: seen.operationId, media: 'video', model: VIDEO, variantId: 'mini', aspectRatio: '9:16', filmTableId: seen.tableNodeId,
-        shots: SHOTS.map((shot) => ({ title: shot.title, prompt: shot.prompt, durationSec: 4, filmRowIds: [shot.from], anchorIds: [seen.person, ...(shot.product ? [seen.product] : [])] })) }
+        shots: SHOTS.map((shot) => ({ title: shot.title, prompt: shot.prompt, durationSec: 4, filmRowIds: [shot.from], anchorIds: [seen.person], ...(shot.product ? { references: seen.products } : {}) })) }
     } },
     { name: 'generate', args: ({ previous }) => { seen.shots = draftShotIdsOf(previous).slice(-SHOTS.length); return { operationId: seen.operationId, shotIds: [seen.person] } } },
     { name: 'check_job', args: () => ({ domain: 'generation', jobId: seen.operationId, untilDone: true }) },
@@ -97,6 +97,9 @@ try {
   expect(reads.hits, `${FILM_SHOTS} 镜一镜读一次`).toBe(FILM_SHOTS)
   await made.arrivals[4]
   expect(seen.rowIds, '助手读得到拆出来的每一行').toHaveLength(FILM_SHOTS)
+  await made.arrivals[5]
+  expect(seen.library, '素材库里只有他自己放的一条片子和三张产品图').toHaveLength(4)
+  expect(seen.products, '三张产品图都点得到').toHaveLength(3)
 
   // 三下点头。每一下之前：供应商还没收到这一批；点完它才收到。
   const card = win.locator(`${CANVAS_PANEL} ${APPROVAL_CARD}[data-kind="spend"]`)
@@ -158,7 +161,9 @@ try {
   walk.report.videoRequests = walk.fixture.videos.map((record) => record.body)
   const uploaded = walk.fixture.uploads.flatMap((record) => record.uploadFileNames)
   walk.report.uploadedFiles = uploaded
-  expect(uploaded.filter((name) => /frame-at|fastcut/.test(name)), '原片的画面帧没有发给供应商').toEqual([])
+  const cutFrames = fs.readdirSync(path.join(projectRoot, '.nomi', 'cache', 'film-frames'))
+  expect(cutFrames.length, '每一镜的画面都还在盘上，没有后一张把前一张清掉').toBeGreaterThanOrEqual(FILM_SHOTS)
+  expect(uploaded.filter((name) => /fastcut/.test(name) || cutFrames.includes(name)), '原片和它的画面没有发给供应商').toEqual([])
   for (const shot of SHOTS) {
     const request = sent.find((record) => record.prompt.includes(shot.prompt.slice(0, 12)))
     expect(request, `${shot.title} 发出去了`).toBeTruthy()
@@ -224,6 +229,8 @@ try {
   failure = error
   process.exitCode = 1
 } finally {
+  walk.fixture.holdTasks(false)
+  walk.fixture.releaseVideos()
   walk.report.seen = { ...seen, takenApart: String(seen.takenApart ?? '').slice(0, 600) }
   await walk.finish(failure)
 }

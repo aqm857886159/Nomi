@@ -199,6 +199,7 @@ describe('工具回执从真实审批结论派生', () => {
     expect(action?.userSees).not.toMatch(/task list|progress shows/i)
     expect(action?.userSees).toContain('status and results appear automatically in the chat and on the canvas')
     expect(action?.userSees).toContain('do not tell the user it is still running or point them elsewhere to check progress')
+    expect(action?.userSees).toMatch(/call check_job with untilDone and carry on when it returns; otherwise finish here\.$/)
   }
 
   it('全自动档代答的 generate 已经开跑：不许再把模型停在一张不存在的报价卡上', async () => {

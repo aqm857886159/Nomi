@@ -15,7 +15,7 @@ import { maybeResolveVendorBase, rewriteVendorUrl } from "../vendor/vendorBaseFa
 import type { LocalAsset } from "../catalog/assetLocalization";
 
 /** nomi-local 地址里写着的：哪个项目、项目里的哪个文件；不是本机素材的地址就是 null。 */
-function readLocalAssetAddress(url: unknown): { projectId: string; relativePath: string } | null {
+export function readLocalAssetAddress(url: unknown): { projectId: string; relativePath: string } | null {
   const [, projectId, relativePath] = (typeof url === "string" && /^nomi-local:\/\/asset\/([^/]+)\/([^?#]+)/.exec(url)) || [];
   if (!projectId || !relativePath) return null;
   try {
