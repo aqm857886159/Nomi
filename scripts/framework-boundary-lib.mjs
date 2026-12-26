@@ -50,7 +50,7 @@ export function validateRegistry(registry) {
       errors.push(`${id}: packages 必须列出真实的包名`)
     }
     if (typeof framework.fourColumnTable !== 'string' || !framework.fourColumnTable.trim()) {
-      errors.push(`${id}: fourColumnTable 必须指向那份「它提供/我们用了/我们另写了/我们拆散了」四列表`)
+      errors.push(`${id}: fourColumnTable 必须指向那份四列表（列名见规则 R5.4「接框架 / SDK」）`)
     }
     const capabilities = framework.capabilities
     if (!Array.isArray(capabilities) || capabilities.length === 0) {
