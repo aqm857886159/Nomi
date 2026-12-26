@@ -5,10 +5,10 @@
       "maxBytes": 8000
     },
     "docs/engineering/rules.json": {
-      "maxBytes": 33000
+      "maxBytes": 26200
     },
     "docs/engineering-rules.md": {
-      "maxBytes": 33600
+      "maxBytes": 34000
     },
     "docs/engineering/agent-orchestration-playbook.md": {
       "maxBytes": 74768
@@ -17,7 +17,7 @@
       "maxBytes": 20434
     },
     "docs/engineering/design-card.md": {
-      "maxBytes": 17200
+      "maxBytes": 17900
     },
     "docs/engineering/execution-modes.md": {
       "maxBytes": 11877
@@ -26,22 +26,22 @@
       "maxBytes": 10047
     },
     "scripts/claude-hooks/self-check.sh": {
-      "maxBytes": 10500
+      "maxBytes": 12700
     },
     "scripts/claude-hooks/completion-check.sh": {
       "maxBytes": 5606
     },
     "scripts/claude-hooks/model-doc-check.sh": {
-      "maxBytes": 4289
+      "maxBytes": 2700
     },
     ".agents/skills/root-cause-remediation/SKILL.md": {
-      "maxBytes": 12000
+      "maxBytes": 11800
     },
     ".agents/skills/verify-nomi/SKILL.md": {
       "maxBytes": 7821
     },
     "docs/engineering/commands.md": {
-      "maxBytes": 13500
+      "maxBytes": 12400
     }
   }
 }

@@ -12,7 +12,7 @@
 - **一条一个文件**，文件名 = kebab-case 结论式短句（`expect-absent-passes-too-early`），不带日期前缀——日期写在文件头，文件名要能被 grep 到。
 - **新增一条就在本索引挂一行**（格式：`- [标题](<slug>.md) — 触发场景钩子`，写成真链接）。索引是入口，孤儿文件等于不存在。
 - **过期了就标，不要静默留着**：结论被推翻 → 头部状态改 `⛔ 已反转`，正文保留「当初为什么误判」（误判过程本身是教训）；已被门岗/代码结构消化 → 标 `✅ 已固化`，写清由哪个门岗接管。**删除只在这条彻底不再可能发生时**。
-- **不进本目录的三类**：① 战况快照 / 路线图（几天就过期，属 `docs/plan` 或 `docs/DELIVERY-LEDGER.md`）；② 本机环境与个人账号偏好（属本机记忆）；③ 当前架构事实（属 [`../ARCHITECTURE-NOW.md`](../ARCHITECTURE-NOW.md)）。
+- **不进本目录的三类**：① 战况快照 / 路线图（几天就过期，属 `docs/plan` 或本机生成的交付台账）；② 本机环境与个人账号偏好（属本机记忆）；③ 当前架构事实（属 [`../ARCHITECTURE-NOW.md`](../ARCHITECTURE-NOW.md)）。
 
 ## 规则编号映射
 
@@ -148,7 +148,7 @@
 - [RC 必须在 release 分支上触发，不能只把分支名填进 `ref` 输入](rc-must-be-dispatched-on-the-release-branch.md) — 手动触发 `Desktop Release Candidate` 时；漏了 `--ref`，RC 全绿、验收做完，发布却在最后一步报 `RC commit mismatch`
 
 - [Windows 上删 worktree 会顺着 junction 删掉目标](windows-worktree-remove-follows-junctions.md) — 删 / 归档任何含 mklink /J 的工作树前；先 rmdir 链接本身；测试成片「Cannot find package」时先看包目录是不是空的
-- [登记类核对必须由「新增被登记对象」触发](registry-checks-must-fire-on-the-registered-object-being-added.md) — ✅ 已固化；本机推送前全绿、CI 才红在「X 要在表里登记」的全集核对时读；`check:scan-guard-census` + GATE_INPUTS 的 `match`
+- [登记类核对必须由「新增被登记对象」触发](registry-checks-must-fire-on-the-registered-object-being-added.md) — ✅ 已固化；本机推送前全绿、CI 才红在「X 要在表里登记」的全集核对时读；由 GATE_INPUTS 的 `match` 触发
 
 ## D. 排查与平台故障
 
@@ -226,7 +226,7 @@
 
 - [按目录派工的并行 lane，会在合并之前各自长出同一概念的第二份实现](parallel-lanes-split-concepts-before-merge.md) — 开两条以上 lane、或看到「两边改的文件不重叠，应该不冲突」时必读；R33 的来源实例（参数准入两份判据 / 供应商落家两份规则 / 渲染层替账本做决定 / 草稿键绑错身份）
 - [`codex exec` 后台派工要关 stdin](codex-exec-background-needs-stdin-closed.md) — 缺 `</dev/null` 会永久挂起等输入；会话内后台工人全随 App 死
-- [查不查不能靠记性：先看别人做了没必须机器逼](prior-art-check-cannot-rely-on-memory.md) — 派实施前先派反方出 prior-art 报告；系统只奖励「做出来」，提醒在高负载下必漏（`check:prior-art` 已接管）
+- [查不查不能靠记性：先看别人做了没必须机器逼](prior-art-check-cannot-rely-on-memory.md) — 派实施前先派反方出 prior-art 报告；系统只奖励「做出来」，提醒在高负载下必漏（现由 `check:pr-judgement` 判「先查别人」）
 - [子 agent 起不来时的探针法](subagent-startup-400-probe-method.md) — 一次 harness 侧 400 故障的定位法与两次误诊，别照抄已过期的结论
 - [长等待交给 shell 哨兵，别交给子 agent](long-waits-belong-to-shell-sentinels-not-agents.md) — 同一天三种死法（Monitor 交卷 / 零 commit 等到超时 / `--watch` 挂死）；附哨兵模板与「CI 不替你跑新入库走查」
 - [设计派线和等待之前先读官方的缓存规则](read-official-cache-rules-before-designing-lines.md) — 写等待脚本、定上下文或线型、想改缓存时长时；子线缓存默认 5 分钟，单次等待压在 4 分钟内；取舍用真实轨迹算账，别凭印象

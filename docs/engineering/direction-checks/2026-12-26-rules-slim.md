@@ -26,9 +26,9 @@
 
 不适用：这次只动写给 AI 的规矩，不碰产品界面、参数和点击。
 
-### 3. 不改结构的话，接下来会冒出什么（2–3 个可验证预测）
+### 3. 什么会证明这次判断错了
 
-| 预测 | 怎么验证（命令或步骤） |
+| 出现什么就算判断错了（含不改结构会冒出的下一个） | 谁来发现：哪条回归用例或日巡条件 |
 |---|---|
 | 只删字、不改成生成的话，下一次改 AUTO 或 P5 时 CLAUDE.md 和正本又会不一样 | 改 `rules.json` 任一常驻条目不重新生成，`pnpm run check:rule-aliases` 必须红 |
 | 证据留在正本里，半年内又会涨回上限 | `docs/engineering/rule-homes.json` 里 `rules.json` 的上限只许往下调；案例写进 `rule-evidence.md` 不占开工的字数 |
@@ -42,12 +42,12 @@
 ### 5. 这一整块归谁（P0）
 
 这一整块：给 AI 的规矩怎么存、怎么送到它眼前。
-归谁：存在 `docs/engineering/rules.json:1`（我们唯一的正本）；送达用 Claude Code 自带的 CLAUDE.md 和按路径加载的 `.claude/rules/`（https://code.claude.com/docs/en/memory ，2026-12-26 查）
-我们哪里绕开了它：`CLAUDE.md:13` 起的「核心原则」和正本各手写一份；`scripts/claude-hooks/self-check.sh:81` 起用关键词匹配把「碰某块代码才需要的规矩」塞进每次对话，而按路径加载是现成能力；`docs/engineering/design-card.md` 抄了 `scripts/pr-judgement-lib.mjs:85` 和 `docs/engineering/test-routing.json` 的清单。
+归谁：存在 `docs/engineering/rules.json:1`（我们唯一的正本）；送达用 Claude Code 自带的 CLAUDE.md 和钩子（https://code.claude.com/docs/en/memory ，2026-12-26 查）
+我们哪里绕开了它：`CLAUDE.md:13` 起的「核心原则」和正本各手写一份；`scripts/claude-hooks/self-check.sh:81` 起每块提示都把规矩正文再写一遍，而不是给规则号和指针；`docs/engineering/design-card.md` 抄了 `scripts/pr-judgement-lib.mjs:85` 和 `docs/engineering/test-routing.json` 的清单。
 
 **成熟实现对照（必填）**
 
-- **L1 送达机制**：Claude Code 官方文档说每个 CLAUDE.md 以 200 行以内为目标，两条指令矛盾时模型可能随便挑一条，只管一部分代码的内容放进带 `paths` 的规则文件；块级 HTML 注释不进上下文。零例外的事放钩子（https://code.claude.com/docs/en/best-practices ）。改了我们的决定：生成段用注释做起止标记；按路径才需要的提醒搬去 `.claude/rules/`。
+- **L1 送达机制**：Claude Code 官方文档说每个 CLAUDE.md 以 200 行以内为目标，两条指令矛盾时模型可能随便挑一条，只管一部分代码的内容放进带 `paths` 的规则文件；块级 HTML 注释不进上下文。零例外的事放钩子（https://code.claude.com/docs/en/best-practices ）。改了我们的决定：生成段用注释做起止标记；按路径加载（`.claude/rules/` 带 `paths`）这次不接：压短后常驻正文里没有只管一块代码的句子，按文件触发的提醒只剩接模型一条，已由 `scripts/claude-hooks/model-doc-check.sh` 在改文件那一刻给出，再写一份就是两个家；要接就用它替掉那个钩子，先真起会话验过加载再删，另开一单。
 - **L2 同类取舍**：OpenAI 的 harness engineering（https://openai.com/index/harness-engineering/ ）把 AGENTS.md 当目录，约一百行，细节放 `docs/`，用检查和 CI 核文档有没有烂。Vercel 的实测（https://vercel.com/blog/agents-md-outperforms-skills-in-our-agent-evals ）：把 8 KB 的压缩索引放进 AGENTS.md 通过率 100%，靠模型自己想起来去读技能只有 53%，加了明确指示也只有 79%。改了我们的决定：钱、真实复现、停下问用户这类规矩仍留在常驻正文，只把细节换成指针；触发才查的规矩在 CLAUDE.md 留一行目录。
 - **L3 开源代码**：Ruler（https://github.com/intellectronica/ruler ，MIT，约 3000 星，2026-12-09 仍在更新）做的就是「一份正本分发给各家 AI」，说明方向对。没有直接接：它把整份 Markdown 拼起来发出去，不认「常驻 / 触发才查」这种档位，也不核执行点存不存在；它自己标着 Beta。我们已有的 `scripts/gen-agents-md.mjs`、`scripts/gen-rules-view.mjs` 只差把常驻条目写进 CLAUDE.md 这一段，扩它比多一个依赖省。哪天换：要多支持第三家 AI 的规则文件时，先回来看它。
 

@@ -4,7 +4,7 @@
 
 - **worktree / 分支**：`<worktree>`（`<branch>`，基于最新 `origin/main`），先 `pnpm install`。
 - **先读**：`docs/design/nomi-design-system.md`、`Design.md`、`docs/design/peers.json`、目标界面的真实当前外壳组件与截图。
-- **改动级别（AUTO）**：<小改（协调自批）/ 大改（交用户）>。
+- **谁批（P5 / AUTO）**：<没写这份改动的人：名字 / 命中 AUTO 停下清单，交用户：哪一条>。
 
 ## 四步流程（严格按 `design-pipeline.md`）
 1. **L1–L4 调研摘要 + 旧功能普查**：
