@@ -161,7 +161,7 @@ export const english = {
     macSteps: [
       'Open the DMG and drag Nomi onto Applications.',
       'Open Nomi. When macOS blocks it, close the prompt; don’t choose Move to Trash.',
-      `In System Settings → Privacy & Security, scroll down and click Open Anyway${macFloor <= 12 ? ' (macOS 12: System Preferences → Security & Privacy → General)' : ''}.`,
+      `In System Settings → Privacy & Security, scroll down and click Open Anyway${macFloor <= 12 ? ' (on macOS 12: System Preferences → Security & Privacy → General)' : ''}.`,
     ],
     macDamaged: 'If it says Nomi is “damaged”: check the installer came from an official link, then run in Terminal',
     macCommand: 'xattr -dr com.apple.quarantine "/Applications/Nomi.app"',

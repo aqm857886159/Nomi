@@ -162,7 +162,7 @@ export const zhCN = {
     macSteps: [
       '打开下载好的 DMG，把 Nomi 拖到“应用程序”。',
       '打开 Nomi。被系统拦下就关掉提示，别点“移到废纸篓”。',
-      `到“系统设置 → 隐私与安全性”往下找，点“仍要打开”${macFloor <= 12 ? '（macOS 12：系统偏好设置 → 安全性与隐私 → 通用）' : ''}。`,
+      `到“系统设置 → 隐私与安全性”往下找，点“仍要打开”${macFloor <= 12 ? '（macOS 12 在“系统偏好设置” → “安全性与隐私” → “通用”里）' : ''}。`,
     ],
     macDamaged: '提示“已损坏”时：确认包来自官方链接，在“终端”运行',
     macCommand: 'xattr -dr com.apple.quarantine "/Applications/Nomi.app"',
