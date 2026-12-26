@@ -24,7 +24,7 @@ import {
   requestPreviewExportCancel,
   usePreviewExportState,
 } from '../../../workbench/preview/previewExportRequest'
-import { selectCompositionAspectRatio, selectCompositionResolution } from '../../../workbench/timeline/composition'
+import { selectViewedAspect, selectCompositionResolution } from '../../../workbench/timeline/composition'
 import { useWorkbenchStore } from '../../../workbench/workbenchStore'
 import { isProjectOpen } from '../../../workbench/project/projectCanvasReadSurface'
 import { fullClipName } from '../../../workbench/timeline/timelineClipFace'
@@ -46,7 +46,7 @@ export function ShellExportButton({ compact, projectName }: { compact: boolean; 
   const cancelling = exportBusy && Boolean(previewExport.cancelling)
   const content = useWorkbenchStore(useShallow((state) => ({ tracks: state.timeline.tracks, textClips: state.timeline.textClips })))
   const empty = !canExportPreviewTimeline(content)
-  const aspect = useWorkbenchStore(selectCompositionAspectRatio)
+  const aspect = useWorkbenchStore(selectViewedAspect)
   const resolution = useWorkbenchStore(selectCompositionResolution)
   const stageKey = previewExportStageKey(previewExport.status)
   const percent = Math.round(previewExport.progress * 100)

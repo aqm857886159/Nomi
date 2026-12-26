@@ -11,7 +11,7 @@ import {
 } from '../../preview/previewExportRequest'
 import { withProjectAction } from '../../project/projectCanvasReadSurface'
 import { declareStoreLifetime } from '../../project/storeLifetime'
-import { selectCompositionAspectRatio, selectCompositionQuality, selectCompositionResolution } from '../../timeline/composition'
+import { selectViewedAspect, selectCompositionQuality, selectCompositionResolution } from '../../timeline/composition'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { isExportCancelledError, prepareTimelineRenderPlan, readExportFailure } from '../exportApi'
 import { TimelineMediaError } from '../timelineMedia'
@@ -63,7 +63,7 @@ export async function startJianyingHandoff(projectName: string): Promise<void> {
   try {
     const { timeline, manifest } = await prepareTimelineRenderPlan({
       timeline: workbench.timeline,
-      aspectRatio: selectCompositionAspectRatio(workbench),
+      aspectRatio: selectViewedAspect(workbench),
       projectId,
       resolution: selectCompositionResolution(workbench),
       quality: selectCompositionQuality(workbench),
