@@ -1,7 +1,6 @@
 // 取景（fit / 缩放 / 平移）——预览、WebM canvas、ffmpeg filtergraph 三处渲染共用的单一公式。
 //
-// 这是 P0-5「所见即所得」的真相源：取景从 `TimelinePreview` 局部 state 提升为 `TimelineClip.framing`
-// 的一等数据，导出据此复现预览构图。三处实现数学等价（已用真 ffmpeg 验证几何一致）：
+// 这是 P0-5「所见即所得」的真相源：取景存在 `TimelineClip.framings` 上（每种画幅一份），导出据此复现预览构图。三处实现数学等价（已用真 ffmpeg 验证几何一致）：
 //   - 预览（DOM/CSS）：object-fit contain/cover + transform translate/scale（px = frac × stageSize）。
 //   - WebM canvas：computeFramedRect() 数值计算 + drawImage。
 //   - filtergraph：ffmpeg 自带的 scale=…:force_original_aspect_ratio + overlay=x='(main_w-overlay_w)/2+ox*main_w'。
@@ -24,6 +23,9 @@ export type ClipFraming = {
   offsetY: number
 }
 
+/** 一镜在各种画幅里手调过的样子。`every`：几种画幅共用的那份，单独调过的那种不听它的。 */
+export type ClipFramings = Readonly<Partial<Record<PreviewAspectRatio | 'every', ClipFraming>>>
+
 export const DEFAULT_CLIP_FRAMING: ClipFraming = { fit: 'contain', scale: 1, offsetX: 0, offsetY: 0 }
 
 export function clampFramingScale(value: number): number {
@@ -35,19 +37,27 @@ function finiteOr(value: unknown, fallback: number): number {
   return typeof value === 'number' && Number.isFinite(value) ? value : fallback
 }
 
-type FramingSource = Partial<Pick<TimelineClip, 'type' | 'sourceAspectRatio'>> & { framing?: Partial<ClipFraming> }
+type FramingSource = Partial<Pick<TimelineClip, 'type' | 'sourceAspectRatio' | 'framings'>>
+
+/** 这一镜在这种画幅里手调过的那份；没调过就是 undefined。 */
+export const framingAt = (clip: FramingSource | undefined, aspect: PreviewAspectRatio): ClipFraming | undefined =>
+  clip?.framings?.[aspect] ?? clip?.framings?.every
+
+/** 把这一镜在这种画幅里的样子换成 framing；别的画幅不动。 */
+export const withFramingAt = <T extends Pick<TimelineClip, 'framings'>>(clip: T, aspect: PreviewAspectRatio, framing: ClipFraming): T =>
+  ({ ...clip, framings: { ...clip.framings, [aspect]: framing } })
 
 /** 手选与未设在当前画幅上可能相同，但换画幅、换素材时意义不同。 */
-export function usesAutomaticFit(clip: FramingSource | undefined): boolean {
-  return (clip?.type === 'video' || clip?.type === 'image') && !clip.framing
+export function usesAutomaticFit(clip: FramingSource | undefined, aspect: PreviewAspectRatio): boolean {
+  return (clip?.type === 'video' || clip?.type === 'image') && !framingAt(clip, aspect)
 }
 
 // 居中铺满至多裁去一个方向的 3%（每边 1.5%）。480×832 放入 9:16、832×480 放入 16:9 都保留 97.5%。只看差多少，横竖、图片视频一样。
 const MAX_AUTO_CROP = 0.03
 
-function automaticFit(clip: FramingSource | undefined, aspect: PreviewAspectRatio | undefined): ClipFit {
+function automaticFit(clip: FramingSource | undefined, aspect: PreviewAspectRatio): ClipFit {
   const source = finiteOr(clip?.sourceAspectRatio, 0)
-  if (!usesAutomaticFit(clip) || !aspect || source <= 0) return 'contain'
+  if (!usesAutomaticFit(clip, aspect) || source <= 0) return 'contain'
   const { width, height } = previewRatioOf(aspect)
   const target = width / height
   if (target === source) return 'contain'
@@ -55,10 +65,14 @@ function automaticFit(clip: FramingSource | undefined, aspect: PreviewAspectRati
   return retained + Number.EPSILON >= 1 - MAX_AUTO_CROP ? 'cover' : 'contain'
 }
 
-/** 缺省只在读时随成片画幅决定。已有取景（包括显式适应）不随画幅改变。 */
-export function resolveClipFraming(clip: FramingSource | undefined, aspect: PreviewAspectRatio | undefined): ClipFraming {
-  const framing = clip?.framing
-  if (!framing) return { ...DEFAULT_CLIP_FRAMING, fit: automaticFit(clip, aspect) }
+/** 这一镜在这种画幅里该怎么摆：手调过的照它，没调过的在读时按素材和画幅算，不写回。 */
+export function resolveClipFraming(clip: FramingSource | undefined, aspect: PreviewAspectRatio): ClipFraming {
+  const framing = framingAt(clip, aspect)
+  return framing ? cleanFraming(framing) : { ...DEFAULT_CLIP_FRAMING, fit: automaticFit(clip, aspect) }
+}
+
+/** 缺的补默认，大小收进范围。 */
+export function cleanFraming(framing: Partial<ClipFraming>): ClipFraming {
   return {
     fit: framing.fit === 'cover' ? 'cover' : 'contain',
     scale: clampFramingScale(finiteOr(framing.scale, DEFAULT_CLIP_FRAMING.scale)),

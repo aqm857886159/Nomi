@@ -1,4 +1,4 @@
-import { selectCompositionAspectRatio } from '../timeline/composition'
+import { selectViewedAspect } from '../timeline/composition'
 import { registerPreviewLayoutHistoryShortcut } from '../history/historyMiddleware'
 import { AssistantPane } from '../AssistantPane'
 import { assistantDockColumns } from '../assistantWidthBounds'
@@ -122,7 +122,7 @@ function useApplyGroupLayout(group: React.RefObject<GroupImperativeHandle | null
   }, [group, signature])
 }
 
-export function PreviewStagePlayer({ timeline, aspectRatio }: { timeline: ReturnType<typeof useWorkbenchStore.getState>['timeline']; aspectRatio: ReturnType<typeof selectCompositionAspectRatio> }): JSX.Element {
+export function PreviewStagePlayer({ timeline, aspectRatio }: { timeline: ReturnType<typeof useWorkbenchStore.getState>['timeline']; aspectRatio: ReturnType<typeof selectViewedAspect> }): JSX.Element {
   const playing = useWorkbenchStore((state) => state.timelinePlaying)
   const setTimelinePlaying = useWorkbenchStore((state) => state.setTimelinePlaying)
   const setTimelinePlayhead = useWorkbenchStore((state) => state.setTimelinePlayhead)
@@ -174,7 +174,7 @@ export default function PreviewWorkspace({ active = true, aiCollapsed = false, a
   // 关掉只管这一次打开：重新打开项目读出来的是另一份，会再说一次。
   const unread = useWorkbenchStore((state) => state.unreadTimelineContent)
   const [dismissedUnread, setDismissedUnread] = React.useState<typeof unread>(null)
-  const previewAspectRatio = useWorkbenchStore(selectCompositionAspectRatio)
+  const previewAspectRatio = useWorkbenchStore(selectViewedAspect)
   const layout = useWorkbenchStore((state) => state.editingPanelLayout)
   const keep = useWorkbenchStore((state) => state.editingPanelKeep)
   const syncSize = useWorkbenchStore((state) => state.syncEditingPanelSize)

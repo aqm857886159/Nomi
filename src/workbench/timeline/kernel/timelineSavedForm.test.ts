@@ -19,7 +19,7 @@ function videoTrackClips(timeline: KernelTimeline): TimelineClip[] {
 
 describe('timeline composition fields', () => {
   it('fills incomplete timelines and strips unsupported settings without dropping tracks', () => {
-    const defaults = { aspect: '16:9', aspectAuthority: 'default', resolution: '1080p', quality: 'standard' }
+    const defaults = { aspects: ['16:9'], aspectAuthority: 'default', resolution: '1080p', quality: 'standard' }
     expect(createDefaultTimeline()).toMatchObject(defaults)
     const legacy = { tracks: [{ id: 'imageTrack', type: 'image', label: '图片轨', clips: [
       { id: 'still', type: 'image', sourceNodeId: 'node-still', label: 'still', startFrame: 0, endFrame: 30, frameCount: 30, offsetStartFrame: 0, offsetEndFrame: 0 },

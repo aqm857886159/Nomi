@@ -2,7 +2,7 @@ import { mergeAgentTurn } from '../history/historyMiddleware'
 import { useWorkbenchStore } from '../workbenchStore'
 import type { KernelTimeline } from '../timeline/kernel/timelineSavedForm'
 import type { AdoptionApplyPorts } from './adoptionTypes'
-import { liveTimeline, timelineEditView, withFilmShape } from '../timeline/timelineCommit'
+import { liveTimeline, timelineEditView } from '../timeline/timelineCommit'
 
 export const readWorkbenchTimeline = () => useWorkbenchStore.getState().timeline
 
@@ -19,7 +19,7 @@ export function createWorkbenchAdoptionPorts(): AdoptionApplyPorts {
       const current = useWorkbenchStore.getState()
       if (current.timelineHistory !== history || current.timeline !== base) throw new Error('Timeline session changed')
       const before = liveTimeline(current)
-      const view = timelineEditView(current, withFilmShape(base, next))
+      const view = timelineEditView(current, next)
       const rollback = history.checkpoint(before)
       const merged = metadata && mergeAgentTurn(history.entries.pastStates.at(-1)?.metadata, metadata)
       if (merged) history.amend(view.timeline, merged)

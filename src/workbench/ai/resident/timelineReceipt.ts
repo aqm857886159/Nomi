@@ -31,7 +31,7 @@ const changesIn = (edit: TimelineAgentEdit) => timelineChanges(edit.states[0], l
 
 /** 那一行和展开后的几句，有话说的行就单独留着。整段连起来说：前一次没落到、后一次补上了的，不再说没落到。 */
 function receiptText(edit: TimelineAgentEdit, t: PlanTranslate): Pick<ToolReceipt, 'ownRow' | 'summary' | 'output'> {
-  const lines = timelinePlanLines(changesIn(edit), missesOf(edit.operations, edit.states), landedOf(edit).fps, t).map(redactResidentSensitiveText)
+  const lines = timelinePlanLines(changesIn(edit), missesOf(edit.operations, edit.states), landedOf(edit), t).map(redactResidentSensitiveText)
   return { ownRow: true, summary: lines.join(' · '), output: lines.map(line => `- ${line}`).join('\n') }
 }
 

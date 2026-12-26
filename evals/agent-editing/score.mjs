@@ -8,6 +8,7 @@ import { isTimelineTool, kernel, loadTimeline, saveTimeline, storyboard, tasks }
 
 const { require: load } = createRequire(import.meta.url)('tsx/cjs/api')
 const { computeFramedRect, resolveClipFraming } = load('../../src/workbench/timeline/clipFraming.ts', import.meta.url)
+const { viewedAspect } = load('../../src/workbench/timeline/composition.ts', import.meta.url)
 const { createLaneRepeatedFailureTracker } = load('../../electron/agentLane/laneRepeatedFailure.mts', import.meta.url)
 
 // A run that stopped before it was judged gets no verdict: not passed, not right, not wrong. A judged run keeps its verdict.
@@ -51,11 +52,13 @@ export function mediaSizes(projectDir) {
 
 // The product's own framing formula decides whether each shot fills the frame. Bar colour never matters.
 function exposed(t, sizes) {
-  const [w, h] = t.aspect.split(':').map(n => Number(n) * 120)
-  return video(t).filter(clip => {
+  const film = loadTimeline(t).timeline
+  const aspect = viewedAspect(film)
+  const [w, h] = aspect.split(':').map(n => Number(n) * 120)
+  return film.tracks.flatMap(track => track.clips).filter(clip => clip.type === 'video').filter(clip => {
     const size = sizes?.[path.basename(clip.url)]
     if (!size) throw Error('Missing picture size for ' + clip.url)
-    const r = computeFramedRect(resolveClipFraming(clip), w, h, size.width, size.height)
+    const r = computeFramedRect(resolveClipFraming(clip, aspect), w, h, size.width, size.height)
     return r.x > 1 || r.y > 1 || r.x + r.width < w - 1 || r.y + r.height < h - 1
   })
 }

@@ -2,7 +2,7 @@ import type { CaptionLook } from '../../../electron/shared/agentCapabilities/tim
 import type { TimelineTransitionType } from '../../../electron/shared/timeline/transitionTypes'
 import type { PreviewAspectRatio } from '../workbenchTypes'
 import type { CompositionAspectAuthority, CompositionQuality, CompositionResolution } from './composition'
-import type { ClipFraming } from './clipFraming'
+import type { ClipFramings } from './clipFraming'
 
 /** 轨道只分画面和声音；一条轨具体收哪种素材由下面的 TIMELINE_TRACK_DEFINITIONS 决定。 */
 export type TimelineTrackType = 'visual' | 'audio'
@@ -57,9 +57,11 @@ export type TimelineClip = FromFile & {
   sourceAspectRatio?: number
   /** Valid for audio clips and the source audio carried by video clips. */
   audio?: TimelineClipAudio
-  // 取景（适应/填充 + 缩放 + 平移）。未设时由 resolveClipFraming 按素材和成片画幅计算，不写回。
-  // 这是 P0-5「所见即所得」的关键：取景从预览局部 state 提升为时间轴数据，导出据此复现构图。
-  framing?: ClipFraming
+  /**
+   * 手调过的黑边、大小、位置，每种画幅各一份；`every` = 几种画幅共用。没有的那种由 resolveClipFraming 按素材算，不写回。
+   * 取用只走 clipFraming.ts 的 framingAt；存盘时怎么写在 kernel/timelineSavedForm.ts。
+   */
+  framings?: ClipFramings
 }
 
 export type TimelineTrack = {
@@ -91,9 +93,14 @@ export type TimelineTextClip = FromFile & {
   fontFamily?: string // 字体 id（见 textFonts.ts），缺省 = 默认黑体
 }
 
+/** 一条片子留着的几种画幅。第一种是主画幅：新镜头、分镜都照它，至少有一种。 */
+export type FilmAspects = readonly [PreviewAspectRatio, ...PreviewAspectRatio[]]
+
 export type TimelineState = {
-  // Optional for legacy input and edit literals. Normalized timelines carry all four fields.
-  aspect?: PreviewAspectRatio
+  // Optional for legacy input and edit literals. Normalized timelines carry aspects, authority, resolution and quality.
+  aspects?: FilmAspects
+  /** 正在看哪种；看着主画幅时没有。看的设置，和缩放、播放头一样不算内容。取用走 composition.ts 的 viewedAspect。 */
+  viewAspect?: PreviewAspectRatio
   aspectAuthority?: CompositionAspectAuthority
   resolution?: CompositionResolution
   quality?: CompositionQuality

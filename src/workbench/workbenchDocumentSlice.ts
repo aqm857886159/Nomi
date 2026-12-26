@@ -3,8 +3,8 @@ import i18n from '../i18n'
 import { createEmptyStoryboardPlan, isEmptyStoryboardPlan, type StoryboardPlan } from './generationCanvas/agent/storyboardPlan'
 import { isPreviewAspectRatio } from './preview/previewAspectRatios'
 import { planDefaultAspect } from './generationCanvas/agent/storyboardShotScope'
-import { resolveCompositionAspect, selectCompositionAspectRatio } from './timeline/composition'
-import type { TimelineState } from './timeline/timelineTypes'
+import { selectPrimaryAspect } from './timeline/composition'
+import { commitTimelineEdit, type TimelineHost } from './timeline/timelineCommit'
 import {
   createDefaultWorkbenchDocument,
   mintStoryboardDesignId,
@@ -110,17 +110,13 @@ export type WorkbenchDocumentSlice = {
 }
 
 type WorkbenchState = {
-  persistRevision: number
   activeDocumentId: string
-  timeline: TimelineState
-} & WorkbenchDocumentSlice
+} & TimelineHost & WorkbenchDocumentSlice
 
-function syncStoryboardAspect(current: TimelineState, plan: StoryboardPlan): TimelineState {
-  if (isEmptyStoryboardPlan(plan)) return current
-  const aspectRatio = planDefaultAspect(plan)
-  return isPreviewAspectRatio(aspectRatio)
-    ? resolveCompositionAspect({ kind: 'storyboard', current, aspectRatio })
-    : current
+/** 分镜定了画幅，片子跟着换，⌘Z 能退。没变就什么都不写。 */
+function filmFollowsPlan(state: TimelineHost, plan: StoryboardPlan) {
+  const aspectRatio = isEmptyStoryboardPlan(plan) ? undefined : planDefaultAspect(plan)
+  return isPreviewAspectRatio(aspectRatio) ? commitTimelineEdit(state, [{ kind: 'aspect', aspectRatio, authority: 'storyboard' }]) : null
 }
 
 type WorkbenchSliceCreator<T> = StateCreator<
@@ -278,7 +274,7 @@ export const createWorkbenchDocumentSlice = (
     const document = state.workbenchDocuments.find((item) => item.id === target)
     if (!document) return null
     if (identity && findDesign(state, identity.id, target)) return null
-    const plan = source ? reconcilePlanShotDurations(source) : createEmptyStoryboardPlan(selectCompositionAspectRatio(state))
+    const plan = source ? reconcilePlanShotDurations(source) : createEmptyStoryboardPlan(selectPrimaryAspect(state))
     const existing = state.storyboardDesignsByDocumentId[target] ?? []
     const fallback = i18n.t('storyboardEditor.planCard.defaultTitle')
     // 模型给了名字就用模型的（2026-09-21 拍板：Agent 方案标题 = 模型给的）；
@@ -296,7 +292,7 @@ export const createWorkbenchDocumentSlice = (
         [target]: [...(current.storyboardDesignsByDocumentId[target] ?? []), design],
       },
       ...activationAfterCreate(initiator, target, design.id),
-      timeline: syncStoryboardAspect(current.timeline, plan),
+      ...filmFollowsPlan(current, plan),
       persistRevision: current.persistRevision + 1,
     }))
     if (source) projectPlan(design)
@@ -413,7 +409,7 @@ export const createWorkbenchDocumentSlice = (
       const reveal = created && state.activeDocumentId === target && state.activeStoryboardId === null
       return {
         storyboardDesignsByDocumentId: { ...state.storyboardDesignsByDocumentId, [target]: nextDesigns },
-        timeline: syncStoryboardAspect(state.timeline, storyboardPlan),
+        ...filmFollowsPlan(state, storyboardPlan),
         ...(reveal ? activationAfterCreate(createNew || 'user', target, nextDesign.id) : {}),
         persistRevision: state.persistRevision + 1,
       }

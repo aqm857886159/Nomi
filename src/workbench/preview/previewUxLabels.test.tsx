@@ -13,7 +13,7 @@ import PreviewInspector from './inspector/PreviewInspector'
 
 const mockState = vi.hoisted(() => ({
   locale: 'en' as 'en' | 'zh',
-  timeline: { aspect: '16:9', aspectAuthority: 'default', resolution: '1080p', quality: 'standard' } as const,
+  timeline: { aspects: ['16:9'], aspectAuthority: 'default', resolution: '1080p', quality: 'standard' } as const,
   selectedTimelineClipIds: ['clip-video'] as string[],
   setCompositionAspect: vi.fn(),
   setTimelineClipFraming: vi.fn(),

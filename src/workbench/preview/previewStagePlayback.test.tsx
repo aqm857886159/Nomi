@@ -14,10 +14,10 @@ describe('PreviewVideoStage and backdrop playback', () => {
   it('uses each portrait clip’s fit on the outgoing freeze and incoming player', () => {
     const sourceAspectRatio = 480 / 832
     const from = makeVideoClip({ id: 'from', sourceAspectRatio, endFrame: 30 })
-    const to = makeVideoClip({ id: 'to', sourceAspectRatio, url: 'to.mp4', startFrame: 30, endFrame: 90,
-      framing: { fit: 'contain', scale: 1.25, offsetX: 0, offsetY: 0 } })
+    const to = makeVideoClip({ id: 'to', sourceAspectRatio, url: 'to.mp4', startFrame: 30, endFrame: 90 })
     const timeline = makeTimeline({ video: [from, to] })
-    timeline.aspect = '9:16'
+    timeline.tracks.flatMap((track) => track.clips)[1].framings = { '9:16': { fit: 'contain', scale: 1.25, offsetX: 0, offsetY: 0 } }
+    timeline.aspects = ['9:16']
     timeline.transitions = [{ type: 'dissolve', fromClipId: from.id, toClipId: to.id, durationFrames: 10 }]
     vi.spyOn(window, 'requestAnimationFrame').mockReturnValue(1)
     useWorkbenchStore.setState({ timeline, timelinePlayheadFrame: 29, timelinePlaying: true })

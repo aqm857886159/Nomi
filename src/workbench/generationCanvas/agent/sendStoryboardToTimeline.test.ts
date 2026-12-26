@@ -13,7 +13,7 @@ it('uses the target aspect even when another board was edited last', async () =>
     shots: [{ index: 1, durationSec: 3, anchorIds: [], prompt: 'First' }] }
   const target = store().addStoryboardDesign({ initiator: 'user', source })!
   store().addStoryboardDesign({ initiator: 'user', source: { ...source, title: 'Other', aspectRatio: '9:16' } })
-  expect(store().timeline.aspect).toBe('9:16')
+  expect(store().timeline.aspects).toEqual(['9:16'])
   useGenerationCanvasStore.setState({ edges: [], nodes: [{
     id: 'first', kind: 'image', shotIndex: 1, title: 'First', position: { x: 0, y: 0 },
     meta: { storyboardDesignId: target.id },
@@ -21,10 +21,11 @@ it('uses the target aspect even when another board was edited last', async () =>
   }] })
   const result = await arrangeStoryboardToTimeline({ storyboardDesignId: target.id })
   expect(result.placed).toBe(1)
-  expect(store().timeline).toMatchObject({ aspect: '16:9', aspectAuthority: 'storyboard' })
+  expect(store().timeline).toMatchObject({ aspects: ['16:9'], aspectAuthority: 'storyboard' })
+  // 排镜头和换画幅是同一步：按一次 ⌘Z 一起退。
   store().undoTimeline()
   expect(store().timeline.tracks[0].clips).toHaveLength(0)
-  expect(store().timeline.aspect).toBe('16:9')
+  expect(store().timeline.aspects).toEqual(['9:16'])
 })
 
 it('reports ok:false and leaves composition aspect untouched when batch adoption does not apply', async () => {
@@ -49,7 +50,7 @@ it('reports ok:false and leaves composition aspect untouched when batch adoption
   }] })
   const rejected = await arrangeStoryboardToTimeline({ storyboardDesignId: target.id })
   expect(rejected).toMatchObject({ ok: false, total: 1, placed: 0, sent: [], outcome: { status: 'needs_attention', reason: 'artifact_version_changed' } })
-  expect(store().timeline.aspect).toBe('9:16')
+  expect(store().timeline.aspects).toEqual(['9:16'])
 })
 
 it('refuses shots that belong to two storyboards before touching the timeline', async () => {

@@ -1,4 +1,5 @@
 import { DEFAULT_CLIP_FRAMING, resolveClipFraming, type ClipFraming } from './clipFraming'
+import type { PreviewAspectRatio } from '../workbenchTypes'
 import type { TimelineClip, TimelineState } from './timelineTypes'
 
 // 取景控件（显示 / 缩放 / 重置 / 舞台拖拽）作用于**哪个片段**——单一真相源。
@@ -30,7 +31,7 @@ export function isFramableClip(clip: TimelineClip): boolean {
 }
 
 /**
- * 从「时间轴 + 当前选中」解析取景控件的作用对象。
+ * 从「时间轴 + 当前选中 + 正在看的画幅」解析取景控件的作用对象。
  *
  * 规则（刻意保守，多选一律不给目标）：
  * - 恰好选中 1 个片段，且它是图/视频 → 目标就是它
@@ -40,9 +41,9 @@ export function isFramableClip(clip: TimelineClip): boolean {
  * 与其猜一个，不如诚实地不给——用户选单个即可编辑。
  */
 export function resolveFramingTarget(
-  timeline: Pick<TimelineState, 'tracks' | 'aspect'>,
+  timeline: Pick<TimelineState, 'tracks'>,
   selectedClipIds: readonly string[],
-  aspect = timeline.aspect,
+  aspect: PreviewAspectRatio,
 ): FramingTarget | null {
   if (selectedClipIds.length !== 1) return null
   const clipId = String(selectedClipIds[0] || '').trim()

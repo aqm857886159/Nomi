@@ -1,12 +1,13 @@
 import equal from 'fast-deep-equal'
 import type { zhTimelineEditor } from '../../../i18n/locales/timelineEditor'
 import type { zhTimelinePreview } from '../../../i18n/locales/timelinePreview'
-import { usesAutomaticFit } from '../clipFraming'
+import { cleanFraming, type ClipFramings } from '../clipFraming'
 import type { Item } from '../kernel/timelineFollow'
 import type { Span } from '../kernel/timelineGeometry'
 import { shownItem } from '../kernel/timelineShown'
 import { timelineSeconds, timelineTimecodePrecise } from '../timelineTimecode'
-import type { TimelineClip, TimelineTextClip } from '../timelineTypes'
+import { DEFAULT_TIMELINE_PROFILE } from '../timelineMath'
+import type { TimelineClip, TimelineState, TimelineTextClip } from '../timelineTypes'
 import { isClip, lengthOf, type TimelineChange } from './timelineChanges'
 import type { Miss } from './timelineReceipt'
 
@@ -16,15 +17,15 @@ export type PlanTranslate = (key: string, values?: Record<string, unknown>) => s
 type Sentence = keyof typeof zhTimelineEditor.agentPlan extends infer Key ? Key extends `${infer Base}_${'one' | 'other'}` ? Base : Key : never
 
 /** 画面和声音片段补齐默认值以后的样子。 */
-type ShownClip = Extract<ReturnType<typeof shownItem>, { automaticFit: boolean }>
+type ShownClip = Extract<ReturnType<typeof shownItem>, { framings: ClipFramings }>
 type Change<K extends TimelineChange['kind']> = Extract<TimelineChange, { kind: K }>
 
 const percent = (value: number) => Math.round(value * 10000) / 100 + '%'
 
 /** 除了位置、长短、取景、声音，还换了别的 = 换了一份素材。图片的 frameCount 就是它的长短。 */
 function sameSource(was: TimelineClip, now: TimelineClip): boolean {
-  const { id, startFrame, endFrame, offsetStartFrame, offsetEndFrame, frameCount, framing, audio } = was
-  const keep = { id, startFrame, endFrame, offsetStartFrame, offsetEndFrame, framing, audio, ...(was.type === 'image' && now.type === 'image' ? { frameCount } : {}) }
+  const { id, startFrame, endFrame, offsetStartFrame, offsetEndFrame, frameCount, framings, audio } = was
+  const keep = { id, startFrame, endFrame, offsetStartFrame, offsetEndFrame, framings, audio, ...(was.type === 'image' && now.type === 'image' ? { frameCount } : {}) }
   return equal(shownItem({ ...now, ...keep }), shownItem(was))
 }
 
@@ -39,7 +40,7 @@ function trimmed(was: TimelineClip, now: TimelineClip): Record<Extract<Miss, { k
  * 聊天回执里那几句，说给人看，不出帧数和编号。只念改动名单和「没照要求」那几处，不看操作：
  * 名单上没有的不说，说出来的位置、秒数、段数都是时间轴上现在的。
  */
-export function timelinePlanLines(changes: readonly TimelineChange[], misses: readonly Miss[], fps: number, t: PlanTranslate): string[] {
+export function timelinePlanLines(changes: readonly TimelineChange[], misses: readonly Miss[], { fps, aspects = DEFAULT_TIMELINE_PROFILE.aspects }: Pick<TimelineState, 'fps' | 'aspects'>, t: PlanTranslate): string[] {
   const say = (suffix: Sentence, values?: Record<string, unknown>) => t(`timelineEditor.agentPlan.${suffix}`, values)
   const seconds = (frames: number) => timelineSeconds(frames, fps)
   const time = (frame: number) => timelineTimecodePrecise(frame, fps)
@@ -123,20 +124,26 @@ export function timelinePlanLines(changes: readonly TimelineChange[], misses: re
       ...(current.audio.fadeInFrames !== old.audio.fadeInFrames ? [say('audioFadeIn', { seconds: seconds(current.audio.fadeInFrames ?? 0) })] : []),
       ...(current.audio.fadeOutFrames !== old.audio.fadeOutFrames ? [say('audioFadeOut', { seconds: seconds(current.audio.fadeOutFrames ?? 0) })] : []),
     ]
-    const fitChanged = current.framing.fit !== old.framing.fit || (usesAutomaticFit(was) && Boolean(now.framing))
-    const picture = [
-      ...(fitChanged ? [t(current.framing.fit === 'cover' ? 'timelinePreview.cover' : 'timelinePreview.contain')] : []),
-      ...(current.framing.scale !== old.framing.scale ? [say('scale', { scale: percent(current.framing.scale) })] : []),
-      ...(current.framing.offsetX !== old.framing.offsetX ? [say('offsetX', { offset: percent(current.framing.offsetX) })] : []),
-      ...(current.framing.offsetY !== old.framing.offsetY ? [say('offsetY', { offset: percent(current.framing.offsetY) })] : []),
-    ]
+    // 黑边、大小、位置每种画幅各一份：改了哪种说哪种；片子只有一种画幅时不提。
+    const picture = ([...aspects, 'every'] as const).flatMap((aspect) => {
+      const [from, to] = [old.framings[aspect], current.framings[aspect]]
+      if (equal(from, to)) return []
+      const [before, after] = [cleanFraming(from ?? {}), cleanFraming(to ?? {})]
+      const changes = [
+        ...(after.fit !== before.fit || !from ? [t(after.fit === 'cover' ? 'timelinePreview.cover' : 'timelinePreview.contain')] : []),
+        ...(after.scale !== before.scale ? [say('scale', { scale: percent(after.scale) })] : []),
+        ...(after.offsetX !== before.offsetX ? [say('offsetX', { offset: percent(after.offsetX) })] : []),
+        ...(after.offsetY !== before.offsetY ? [say('offsetY', { offset: percent(after.offsetY) })] : []),
+      ].join(' · ')
+      return [aspect !== 'every' && aspects.length > 1 ? say('framingIn', { clip, aspect, changes }) : say('framing', { clip, changes })]
+    })
     const miss = takeMiss(now, 'place')
     return [
       ...(swapped ? [kept(say('replace', { clip, source: now.label || say('untitled') }))] : []),
       ...(slid ? [kept(say('replaceWindow', { clip, seconds: seconds(now.offsetStartFrame) }))] : trims(was, now, follow)),
       ...(miss ? [missLine(miss)] : asked?.moved && now.startFrame !== was.startFrame ? [say('move', { clip, time: time(now.startFrame) })] : []),
       ...(sound.length > 0 ? [say('audio', { clip, changes: sound.join(' · ') })] : []),
-      ...(picture.length > 0 ? [say('framing', { clip, changes: picture.join(' · ') })] : []),
+      ...picture,
     ]
   }
 

@@ -3,7 +3,7 @@ import type { PreviewAspectRatio } from '../../workbenchTypes'
 import { resolveClipAudio, type ResolvedClipAudio } from '../clipAudio'
 import { resolveClipFraming, type ClipFraming } from '../clipFraming'
 import { clipSource, type ClipSource } from '../clipSource'
-import { selectCompositionAspectRatio, selectCompositionResolution, type CompositionResolution } from '../composition'
+import { selectCompositionResolution, type CompositionResolution } from '../composition'
 import { computeTimelineDuration } from '../timelineMath'
 import { savedTrackType, type TimelineClip, type TimelineClipType, type TimelineState, type TimelineTextClip, type TimelineTransition } from '../timelineTypes'
 
@@ -12,8 +12,7 @@ const RESOLUTION_SIZE: Record<CompositionResolution, { width: number; height: nu
   '1080p': { width: 1920, height: 1080 },
 }
 
-export const isPortrait = (aspect?: PreviewAspectRatio) => {
-  if (!aspect) return false
+export const isPortrait = (aspect: PreviewAspectRatio) => {
   const { width, height } = previewRatioOf(aspect)
   return width < height
 }
@@ -99,10 +98,10 @@ function readClip(clip: TimelineClip, assetId: string, aspectRatio: PreviewAspec
   }
 }
 
-/** 给导出器的只读入口：MP4、剪辑软件草稿都从这里拿，不各自去拆时间轴。只算不改，也不进存盘。 */
+/** 给导出器的只读入口：MP4、剪辑软件草稿都从这里拿，不各自去拆时间轴。只算不改，也不进存盘。导的是哪种画幅由要的人说清，不替他挑。 */
 export function readTimeline(
   timeline: TimelineState,
-  { aspectRatio = selectCompositionAspectRatio({ timeline }), resolution = selectCompositionResolution({ timeline }) }: { aspectRatio?: PreviewAspectRatio; resolution?: CompositionResolution } = {},
+  { aspectRatio, resolution = selectCompositionResolution({ timeline }) }: { aspectRatio: PreviewAspectRatio; resolution?: CompositionResolution },
 ): TimelineReading {
   const ids = new Map<string, Map<string, string>>()
   const assets: Record<string, ReadAsset> = {}

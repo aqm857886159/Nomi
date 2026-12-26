@@ -476,10 +476,8 @@ describe('preview iGPU playback clock sync and render isolation', () => {
   })
 
   it('attaches will-change-transform and inline transform only when video framing is non-identity, and writes video.volume only when changed', () => {
-    const transformedClip = makeVideoClip({
-      framing: { fit: 'contain', scale: 1.25, offsetX: 0.1, offsetY: 0 },
-    })
-    const timeline = makeTimeline({ video: [transformedClip] })
+    const timeline = makeTimeline({ video: [makeVideoClip()] })
+    timeline.tracks.flatMap((track) => track.clips)[0].framings = { every: { fit: 'contain', scale: 1.25, offsetX: 0.1, offsetY: 0 } }
     useWorkbenchStore.setState({ timeline, timelinePlayheadFrame: 0, timelinePlaying: false })
 
     const root = createRoot(host)
