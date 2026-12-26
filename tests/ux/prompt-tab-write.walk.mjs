@@ -137,7 +137,7 @@ async function journey(win, locale) {
   const second = walk.fixture.expectText({ label: `${locale}：照要求改`, match: (body) => flattenRequestText(body).includes(story.ask), reply: { type: 'text', text: story.want.replace(story.name, `${story.name}⟦1⟧`) } })
   await win.keyboard.press('Enter')
   await recorded(second.received, `${locale}：文本模型那头收到要求`, TEXT_TIMEOUT)
-  await expectVisible(box.locator('[data-board="assist.diff"]').first(), `${locale}：红删绿增`, TEXT_TIMEOUT)
+  await expectVisible(box.locator('[data-rewrite-add]').first(), `${locale}：红删绿增`, TEXT_TIMEOUT)
   await walk.snap(`${locale}-7-diff`)
   await win.keyboard.press('Tab')
   await expect.poll(() => written(win), { message: `${locale}：按 Tab 收下改好的字` }).toBe(story.want)
