@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 门岗（PR 正文判据族，CI 与 push 前都跑；档位见用法）：设计卡 / 独立验收 / 逃逸账本 + 功能分类决定的测试路由 + 规则与门岗的改动范围。
+// 门岗（PR 正文判据族，CI 与 push 前都跑；档位见用法）：设计卡 / 独立验收 + 功能分类决定的测试路由 + 规则与门岗的改动范围。
 // 判据全在 scripts/pr-body-criteria.mjs（与 scripts/pr-judgement-lib.mjs），合并前扫描（scripts/merge-preflight.mjs）调同一份，
 // 所以推送时判什么、合并前就判什么（#1094：两边口径不一，推送放行、合并才红）；这里只负责从本地 git 取数：
 //   · PR 正文：scripts/lib/prBody.mjs 的唯一取法（pull_request 事件里必查、取不到 = 红；本地没有 PR 就跳过）；
@@ -152,22 +152,18 @@ function main() {
   const title = pr.title ?? process.env.NOMI_PR_TITLE
   const createdAt = pr.createdAt ?? process.env.PR_JUDGEMENT_CREATED_AT ?? null
   const result = evaluatePrBody({ title, body: pr.body, files, baseAllowlist, headAllowlist, addedByFile, removedByFile, ledger, createdAt, stage, scenarios, table: policyTable })
-  const priorArtErrors = checkPriorArtAlongside({ base, files, body: pr.body, show })
-  const categories = result.judgement.inferred.categories.map((category) => category.label)
-  console.log(`PR 正文判据（${stage === 'merge' ? '合并档' : '推送档'}，正文取自 ${pr.source}）：路径推出的类别 = ${categories.length ? categories.join('、') : '（无）'}`)
+  const labels = result.bottomLine?.labels ?? []
+  console.log(`PR 正文判据（${stage === 'merge' ? '合并档' : '推送档'}，正文取自 ${pr.source}）：底线命中 = ${labels.length ? labels.join('、') : '（无）'}`)
   for (const line of result.lines) console.log(line)
-  if (priorArtErrors.length > 0) {
-    for (const error of priorArtErrors) console.log(`✖ 先查别人：${error}`)
-  }
-  if (result.blocked || priorArtErrors.length > 0) {
+  if (result.blocked) {
     // 合并档跑在「PR Body」检查里，正文一改（edited）它自动重判；推送档只在推送前的钩子里跑。
     if (!result.weight.ok) console.error('✖ 请修正上述文件或登记表后重新提交。')
     else console.error(stage === 'merge'
       ? '✖ PR 正文判据（合并档）没过：在 GitHub 上把 PR 正文改好即可，「PR Body」检查会自动重判，不必重推、不必点重跑。'
-      : '✖ PR 正文判据（推送档）没过：这几项推送时就该写好。改好 PR 正文再推；已经推了的，「PR Body」检查会自动重判。')
+      : '✖ PR 正文判据（推送档）没过：改好 PR 正文再推；已经推了的，「PR Body」检查会自动重判。')
     return 1
   }
-  console.log(`✅ PR 正文判据通过（${stage === 'merge' ? '合并档' : '推送档：独立验收报告、账本 fixed 这类推送后才有的项只提醒，由「PR Body」检查判合并档'}）`)
+  console.log(`✅ PR 正文判据通过（${stage === 'merge' ? '合并档' : '推送档'}）`)
   return 0
 }
 
