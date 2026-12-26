@@ -6,6 +6,7 @@ import { assertRemovableTestRoot, cleanupTestTemp, makeTempDir } from "../../scr
 // 写盘锁（tests/setup/world/fsLock.ts）按调用帧认这个目录：这里的写放行，别处手写主人文件的在写的那一刻报错。
 // 走查（plain node）用 tsx 加载本文件，调同一份实现；不存在第二份。
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { ensureBuiltinModelSeeds, mutateCatalog, readCatalog } from "../../electron/catalog/catalogStore";
 import { createProject } from "../../electron/projects/repository";
@@ -50,7 +51,7 @@ export type World = Readonly<{
   projects: ReadonlyArray<unknown>;
   /** 主人在设置根里产出的存盘文件名（damageWorldFile 只收这里面的）。 */
   producedFiles: ReadonlyArray<string>;
-  /** 把 NOMI_SETTINGS_DIR / NOMI_PROJECTS_DIR 指向这个世界（同进程里测产品代码用）；返回还原函数。 */
+  /** 把 NOMI_SETTINGS_DIR / NOMI_PROJECTS_DIR 和主目录指向这个世界（同进程里测产品代码用）；返回还原函数。 */
   activate: () => () => void;
   /** 删掉整个世界目录（rootDir）。 */
   cleanup: () => void;
@@ -60,15 +61,21 @@ export function isIssuedWorld(value: unknown): value is World {
   return isIssued(value) as boolean;
 }
 
+/**
+ * 主目录也换成这一轮测试自己的空目录：产品按主目录找命令行工具和它的登录（即梦 / Codex），不换就会真的启动开发者
+ * 装好、登录好的那一个去提交；装没装过的机器算出来的快照也不一样。
+ */
 function activateEnv(settingsDir: string, projectsDir: string): () => void {
-  const prev = { s: process.env.NOMI_SETTINGS_DIR, p: process.env.NOMI_PROJECTS_DIR };
-  process.env.NOMI_SETTINGS_DIR = settingsDir;
-  process.env.NOMI_PROJECTS_DIR = projectsDir;
+  const homeDir = path.join(os.tmpdir(), "nomi-world-home");
+  fs.mkdirSync(homeDir, { recursive: true });
+  const next = { NOMI_SETTINGS_DIR: settingsDir, NOMI_PROJECTS_DIR: projectsDir, HOME: homeDir, USERPROFILE: homeDir };
+  const previous = Object.keys(next).map((key) => [key, process.env[key]] as const);
+  Object.assign(process.env, next);
   return () => {
-    if (prev.s === undefined) delete process.env.NOMI_SETTINGS_DIR;
-    else process.env.NOMI_SETTINGS_DIR = prev.s;
-    if (prev.p === undefined) delete process.env.NOMI_PROJECTS_DIR;
-    else process.env.NOMI_PROJECTS_DIR = prev.p;
+    for (const [key, value] of previous) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
   };
 }
 

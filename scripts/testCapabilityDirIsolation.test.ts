@@ -11,6 +11,7 @@ import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { capabilityCoreDir } from "../electron/capabilityCore/security";
+import { buildWorld } from "../tests/world";
 
 const repoRoot = path.resolve(__dirname, "..");
 const read = (rel: string) => fs.readFileSync(path.join(repoRoot, rel), "utf8");
@@ -33,5 +34,19 @@ describe("能力目录不落到真实主目录", () => {
     const expr = source.slice(start, source.indexOf("\n\n", start));
     expect(expr).not.toMatch(/process\.env/);
     expect(expr).toMatch(/isolate \? path\.join\(tempRoot, 'capability'\)/);
+  });
+
+  it("测试世界里的主目录是空的：找不到开发者装好、登录好的命令行工具；用完还原", () => {
+    const real = os.homedir();
+    const world = buildWorld({ projects: [] });
+    const restore = world.activate();
+    try {
+      expect(os.homedir()).toContain("nomi-vitest-run-");
+      expect(fs.readdirSync(os.homedir())).toEqual([]);
+    } finally {
+      restore();
+      world.cleanup();
+    }
+    expect(os.homedir()).toBe(real);
   });
 });
