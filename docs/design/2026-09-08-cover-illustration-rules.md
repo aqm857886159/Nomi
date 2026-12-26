@@ -129,6 +129,7 @@
 | director-style-otomo-wright | 三条斜向纸色速度片间插入一条蓝色短片，形成切分节奏 | 1 |
 | director-transitions | 两个空画框在中间重叠，交界由蓝色窄片衔接 | 1 |
 | drama-short | 两个纸色场景框之间一条折线突然转向蓝色终点方块 | 1 |
+| explain-first-ad | 三张骨牌一张推一张倒过去，被最后一只蓝色瓶子稳稳挡住（本地绘制） | 1 |
 | model-integration | 两个相对的纸色接口由一块蓝色榫形几何块连接 | 1 |
 | release-media-pack | 一个纸色开口盒里露出一张蓝色卡片和两张纸色卡片 | 1 |
 | skill-author | 三条纸色横带汇入一张蓝色卡片 | 1 |
