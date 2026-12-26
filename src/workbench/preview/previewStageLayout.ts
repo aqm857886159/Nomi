@@ -1,6 +1,6 @@
 // 预览舞台尺寸计算(纯函数,从 TimelinePreview 拆出——巨壳门岗:该组件已达 800 行硬上限)。
 // 按容器尺寸 + 画幅比例 contain 适配出舞台像素宽高,带最大宽度上限。
-// 播放和画幅那两组按钮放哪也在这里定：竖片两边空着，就放在两个角上，片子不用让高度；放不下才落到片子下面一排，一排也放不下就叠成两排。
+// 播放和画幅那两组按钮放哪也在这里定：竖片两边空着，就放在两个角上，片子不用让高度；放不下才落到片子下面，一排站不开自己换行。
 
 const PREVIEW_MAX_STAGE_WIDTH = 1040
 
@@ -33,26 +33,22 @@ export function fitPreviewStageSize(params: {
   }
 }
 
-const STAGE_MARGIN = 12
-/** 两个角上各要这么宽，按钮才不压画面。 */
+/** 两个角上各要这么宽，按钮才不压画面；右下角站着纸人头时再宽一点。 */
 const CORNER_WIDTH = 200
-/** 按钮落到片子下面那一排，要占的高度。 */
-const CONTROLS_BELOW_HEIGHT = 84
-/** 叠成两排要占的高度。 */
-const CONTROLS_STACKED_HEIGHT = 116
-/** 两组按钮站一排要这么宽；右下角站着纸人头时还要让开它。 */
-const ONE_ROW_MIN_CARD = 384
 const CORNER_HEAD_WIDTH = 48
-/** 片子那张卡窄于这个数，两边放不下按钮。 */
-const CORNER_MIN_CARD = 692
+/** 片子那张卡窄于这个数，按钮里的字收成图标，也不上角。 */
+export const PREVIEW_ROOMY_CARD = 692
+/** 按钮落到下面一排大约要让出的高，只拿来比哪种摆法画面大；真让多少由那一排自己多高决定。 */
+const ROW_HEIGHT = 72
 
-export type PreviewControlsPlace = 'corner' | 'below' | 'stacked'
+type Size = { width: number; height: number }
 
-/** 这张卡这么大、这种画幅：画面多大，按钮在角上还是在下面。角上的画面矮不过一成就放角上。 */
-export function placePreviewStage(card: { width: number; height: number; headInCorner: boolean }, ratio: { width: number; height: number }): { controls: PreviewControlsPlace; stage: { width: number; height: number } } {
-  const fit = (containerWidth: number, containerHeight: number) => fitPreviewStageSize({ containerWidth, containerHeight, ratioWidth: ratio.width, ratioHeight: ratio.height })
-  const controls = card.width < ONE_ROW_MIN_CARD + (card.headInCorner ? CORNER_HEAD_WIDTH : 0) ? 'stacked' : 'below'
-  const below = fit(card.width - STAGE_MARGIN * 2, card.height - STAGE_MARGIN * 2 - (controls === 'stacked' ? CONTROLS_STACKED_HEIGHT : CONTROLS_BELOW_HEIGHT))
-  const corner = fit(card.width - CORNER_WIDTH * 2, card.height - STAGE_MARGIN * 2)
-  return card.width >= CORNER_MIN_CARD && corner.height >= below.height * 0.9 ? { controls: 'corner', stage: corner } : { controls, stage: below }
+/** 按钮站两个角，还是落到片子下面。画面在哪一块里摆（`room`）由页面量，按钮在下面时那一块已经不含按钮。 */
+export function placePreviewStage(params: { card: Size; room: Size; headInCorner: boolean; ratio: Size }): { controls: 'corner' | 'below'; stage: Size } {
+  const { card, room, headInCorner, ratio } = params
+  const fit = (width: number, height: number) => fitPreviewStageSize({ containerWidth: width, containerHeight: height, ratioWidth: ratio.width, ratioHeight: ratio.height })
+  const sides = (CORNER_WIDTH + (headInCorner ? CORNER_HEAD_WIDTH : 0)) * 2
+  // 角上的画面矮不过一成就放角上。
+  const corner = card.width >= PREVIEW_ROOMY_CARD && fit(card.width - sides, card.height).height >= fit(card.width, card.height - ROW_HEIGHT).height * 0.9
+  return corner ? { controls: 'corner', stage: fit(card.width - sides, room.height) } : { controls: 'below', stage: fit(room.width, room.height) }
 }

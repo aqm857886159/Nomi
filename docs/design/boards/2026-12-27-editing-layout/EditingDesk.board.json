@@ -431,13 +431,13 @@
       "owner": "I-edit-layout-329（本 PR）",
       "anchor": "未定",
       "assertions": [
-        "走查 editing-one-right-card：1440 宽、竖片时在右下角"
+        "走查 editing-one-right-card：1440 宽、竖片时在右下角，不压画面；横片时在片子下面"
       ]
     },
     {
       "id": "stage.below",
       "region": "片子那张卡 · 下面一排",
-      "label": "卡窄于 692，或者两边空不出 200：时间、播放、画幅、喇叭、全屏一起落到片子下面一排，不盖画面；一排站不开（窗口 700 又开着右边那张卡）就叠成两排",
+      "label": "卡窄于 692，或者两边空不出 200：时间、播放、画幅、喇叭、全屏一起落到片子下面，占它自己那么高，不盖画面；一排站不开就换行",
       "change": "changed",
       "states": [
         "zh-en",
@@ -449,7 +449,8 @@
       "owner": "I-edit-layout-329（本 PR）",
       "anchor": "未定",
       "assertions": [
-        "单测 previewStageLayout：竖片 692 放角上，691 放下面；横片放下面；窄于 384 叠成两排；怎么摆画面都整个在卡里"
+        "单测 previewStageLayout：竖片 692 放角上，691 放下面；横片放下面；角上两边各空出 200",
+        "走查 editing-one-right-card：五档窗口宽、横的竖的两种一起，画面、时间、每一颗按钮、右边那张卡谁也不压谁，画幅小图看得全"
       ]
     },
     {
