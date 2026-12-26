@@ -38,7 +38,7 @@ export function timelineEditView(state: TimelineHost, next: KernelTimeline, play
 /**
  * 工作台时间轴改内容的唯一写法：递操作给内核，成了就换上并记一步撤销。被拒绝或没变化返回 null。
  *  - whileDragging：拖动中的写入。从按下之前的时间轴重算，不逐次记撤销、不逐次落盘；没在拖时与普通写入一样。
- *  - undoable: false：不是创作者亲手做的改动（节点被删、换了新产物），跟着画布走，不占撤销。
+ *  - undoable: false：不是创作者亲手做的改动（节点被删或放回），跟着画布走，不占撤销。
  */
 export function commitTimelineEdit(
   state: TimelineHost,

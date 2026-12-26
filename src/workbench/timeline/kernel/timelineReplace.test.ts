@@ -1,4 +1,10 @@
 import { describe, it, expect } from 'vitest'
+import { createTimelineHistory } from '../../history/historyMiddleware'
+import { clearHistory } from '../../generationCanvas/events/canvasPatchHistory'
+import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
+import { switchNodeMainVersion } from '../../generationCanvas/nodes/versionCards/switchNodeMainVersion'
+import { resolveTimelineClipPreviewMedia } from '../timelineClipPreview'
+import { computeTimelineDuration } from '../timelineMath'
 import { useWorkbenchStore } from '../../workbenchStore'
 import type { TimelineClip } from '../timelineTypes'
 import { editTimeline } from './timelineKernel'
@@ -78,7 +84,7 @@ describe('画布上重新生成：时间轴上那一镜换上新结果', () => {
     textClips: [{ id: 'line', text: '一句', style: 'caption', startFrame: 220, endFrame: 290 }],
   }).timeline
   const regenerate = (timeline: KernelTimeline, seconds: number[]): KernelTimeline => {
-    useWorkbenchStore.setState({ timeline })
+    useWorkbenchStore.setState({ timeline, timelineHistory: createTimelineHistory(), timelinePlayheadFrame: 0 })
     seconds.forEach((durationSeconds, index) => useWorkbenchStore.getState().reconcileTimelineForUpdatedNodes('n', { id: `r${index}`, type: 'video', createdAt: index, url: `${durationSeconds}s.mp4`, durationSeconds }))
     return useWorkbenchStore.getState().timeline
   }
@@ -89,8 +95,8 @@ describe('画布上重新生成：时间轴上那一镜换上新结果', () => {
 
   it.each<[string, Partial<TimelineClip>, number, number[], string]>([
     ['变短：起点不动，后面留空', {}, 400, [4], '30-150 素材 0-120/120'],
-    ['变长，后面有空当：放到素材末尾', {}, 700, [15], '30-480 素材 0-450/450'],
-    ['变长，后面空当不够：到下一镜开头为止', {}, 400, [15], '30-400 素材 0-370/450'],
+    ['变长，后面有空当：不占空当', {}, 700, [15], '30-330 素材 0-300/450'],
+    ['变长，后面空当不够：保留原镜长度', {}, 400, [15], '30-330 素材 0-300/450'],
     ['变长，后面紧挨着：不压过去', {}, 330, [15], '30-330 素材 0-300/450'],
     ['本来就压着下一镜：最多还是现在这么长', {}, 200, [15], '30-330 素材 0-300/450'],
     ['裁掉过尾巴：新的更长也不拉长', TAIL_CUT, 400, [15], '30-150 素材 0-120/450'],
@@ -100,7 +106,7 @@ describe('画布上重新生成：时间轴上那一镜换上新结果', () => {
     ['紧挨着，4 秒换 9 秒再换 2 秒：露满 2 秒，不是 1 帧', whole(4), 150, [9, 2], '30-90 素材 0-60/60'],
     ['紧挨着，5 秒换 10 秒再换 5 秒：露满 5 秒', whole(5), 180, [10, 5], '30-180 素材 0-150/150'],
     ['裁到 4 秒，换 15 秒再换 8 秒：还是 4 秒', TAIL_CUT, 400, [15, 8], '30-150 素材 0-120/240'],
-    ['裁到 4 秒，换 3 秒再换 15 秒，后面紧挨着：回到 4 秒，不多露', TAIL_CUT, 150, [3, 15], '30-150 素材 0-120/450'],
+    ['裁到 4 秒，换 3 秒再换 15 秒，后面紧挨着：保持 3 秒', TAIL_CUT, 150, [3, 15], '30-120 素材 0-90/450'],
   ])('%s；下一镜、字幕、配音、叠图一帧不动', (_name, shot, nextStart, seconds, expected) => {
     const before = film(shot, nextStart)
     const after = regenerate(before, seconds)
@@ -111,8 +117,90 @@ describe('画布上重新生成：时间轴上那一镜换上新结果', () => {
     expect(others(after)).toEqual(others(before))
   })
 
-  it.each([['有空当', 400], ['紧挨着下一镜', 330]])('10 秒换 4 秒再换回 10 秒，后面%s：整条和最初逐段相同', (_name, nextStart) => {
+  it.each([['有空当', 400], ['紧挨着下一镜', 330]])('10 秒换 4 秒，后面%s：撤销后整条和最初逐段相同', (_name, nextStart) => {
     const before = film({}, nextStart)
-    expect(saveTimeline(regenerate(before, [4, 10]), null)).toEqual(saveTimeline(before, null))
+    const after = regenerate(before, [4])
+    expect(videoClips(after)[0].endFrame).toBe(150)
+    useWorkbenchStore.getState().undoTimeline()
+    expect(saveTimeline(useWorkbenchStore.getState().timeline, null)).toEqual(saveTimeline(before, null))
+  })
+})
+
+describe('换镜与设为主图共用一步历史，且清掉旧预览图', () => {
+  const store = useWorkbenchStore.getState
+  const canvas = useGenerationCanvasStore.getState
+  const old = { id: 'old', type: 'video' as const, url: 'old.mp4', durationSeconds: 10, createdAt: 1 }
+  const fresh = { ...old, id: 'fresh', url: 'fresh.mp4', durationSeconds: 15, createdAt: 2 }
+  const node = { id: 'n', kind: 'video' as const, title: 'shot', position: { x: 0, y: 0 }, result: old, history: [old] }
+  const open = (clips: TimelineClip[]) => {
+    clearHistory()
+    useGenerationCanvasStore.setState({ nodes: [node], edges: [], groups: [] })
+    const timeline = state(clips)
+    useWorkbenchStore.setState({ timeline, timelineHistory: createTimelineHistory(), timelinePlayheadFrame: 0 })
+    return timeline
+  }
+
+  it.each([
+    ['裁头', 60, 0, false],
+    ['裁尾', 0, 60, false],
+    ['末镜裁头', 60, 0, true],
+    ['末镜裁尾', 0, 60, true],
+    ['未裁剪直接重新生成', 0, 0, true],
+  ] as const)('%s 后替换，长度不变，一次撤销恢复原片', (_name, head, tail, last) => {
+    const shot = clip({ url: old.url, frameCount: 300, endFrame: 300 - head - tail, offsetStartFrame: head, offsetEndFrame: tail })
+    const next = clip({ id: 'other', sourceNodeId: 'other', startFrame: 500, endFrame: 600 })
+    const before = open(last ? [shot] : [shot, next])
+    store().reconcileTimelineForUpdatedNodes('n', fresh)
+    expect(videoClips(store().timeline)[0]).toMatchObject({
+      url: fresh.url, startFrame: 0, endFrame: shot.endFrame, offsetStartFrame: head, frameCount: 450,
+    })
+    expect(computeTimelineDuration(store().timeline)).toBe(computeTimelineDuration(before))
+    expect(store().timelineHistory.entries.pastStates).toHaveLength(1)
+    store().undoTimeline()
+    expect(videoClips(store().timeline)).toEqual(videoClips(before))
+  })
+
+  it('新版没有时长数据时保留原窗口，不拿默认五秒截短', () => {
+    open([clip({ url: old.url, endFrame: 240, frameCount: 300, offsetStartFrame: 60 })])
+    store().reconcileTimelineForUpdatedNodes('n', { ...fresh, durationSeconds: undefined })
+    expect(videoClips(store().timeline)[0]).toMatchObject({ url: fresh.url, endFrame: 240, offsetStartFrame: 60 })
+  })
+
+  it('旧版有缩略图、新版无缩略图时，手动替换和再生成同步都不残留旧图；新版有图则显示新图', () => {
+    const before = state([clip({ url: old.url, thumbnailUrl: 'old-poster.jpg' })])
+    const manualNoPoster = editTimeline(before, [{
+      kind: 'replace', clipId: 'c', clip: clip({ id: 'fresh-clip', url: fresh.url, frameCount: 450, endFrame: 450 }),
+    }])
+    expect(manualNoPoster.ok).toBe(true)
+    expect(videoClips(manualNoPoster.timeline)[0].thumbnailUrl).toBeUndefined()
+    expect(resolveTimelineClipPreviewMedia(videoClips(manualNoPoster.timeline)[0])).toEqual({ kind: 'placeholder' })
+
+    open([clip({ url: old.url, thumbnailUrl: 'old-poster.jpg' })])
+    store().reconcileTimelineForUpdatedNodes('n', fresh)
+    const regenNoPoster = videoClips(store().timeline)[0]
+    expect(regenNoPoster.thumbnailUrl).toBeUndefined()
+    expect(resolveTimelineClipPreviewMedia(regenNoPoster)).toEqual({ kind: 'placeholder' })
+
+    store().reconcileTimelineForUpdatedNodes('n', { ...fresh, id: 'fresh-with-poster', thumbnailUrl: 'new-poster.jpg' })
+    const regenWithPoster = videoClips(store().timeline)[0]
+    expect(regenWithPoster.thumbnailUrl).toBe('new-poster.jpg')
+    expect(resolveTimelineClipPreviewMedia(regenWithPoster)).toEqual({ kind: 'image', src: 'new-poster.jpg' })
+  })
+
+  it('版本卡设为主图同步所有引用，撤销从快照恢复短片截掉的部分', async () => {
+    const short = { ...fresh, durationSeconds: 1 }
+    const before = open([
+      clip({ url: old.url, thumbnailUrl: 'old.jpg' }),
+      clip({ id: 'second', url: old.url, startFrame: 100, endFrame: 200 }),
+    ])
+    useGenerationCanvasStore.setState({ nodes: [{ ...node, history: [short, old] }] })
+    expect(await switchNodeMainVersion('n', fresh.id)).toBe(true)
+    expect(videoClips(store().timeline).map((item) => [item.url, item.endFrame, item.thumbnailUrl])).toEqual([
+      [fresh.url, 30, undefined],
+      [fresh.url, 130, undefined],
+    ])
+    canvas().undo()
+    expect(videoClips(store().timeline)).toEqual(videoClips(before))
+    expect(store().timelineHistory.entries.pastStates).toHaveLength(0)
   })
 })

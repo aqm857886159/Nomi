@@ -94,11 +94,11 @@ function applyTextLayout(timeline: KeptTimeline, id: string, { position, scale, 
   return { ...timeline, textClips }
 }
 
-/** 字幕改时间：长短不变或新旧不挨着 = 整条挪走（被占滑到空位）；其余 = 改长短，碰到相邻字幕停住。 */
-function retimeText(timeline: KeptTimeline, clip: TimelineTextClip, startFrame: number, endFrame: number): KeptTimeline {
+/** 字幕改时间：长短不变或新旧不挨着 = 整条挪走（按次序插入，与镜头和配音走同一条路）；其余 = 改长短，碰到相邻字幕停住。 */
+function retimeText(timeline: KeptTimeline, clip: Kept<TimelineTextClip>, startFrame: number, endFrame: number): KeptTimeline {
+  const duration = endFrame - startFrame
+  if (duration === clip.endFrame - clip.startFrame || endFrame <= clip.startFrame || startFrame >= clip.endFrame) return { ...timeline, textClips: insertInOrder(timeline.textClips, clip, startFrame, duration).clips }
   const others = timeline.textClips.filter((item) => item.id !== clip.id)
-  const sameLength = endFrame - startFrame === clip.endFrame - clip.startFrame
-  if (sameLength || endFrame <= clip.startFrame || startFrame >= clip.endFrame) return withTextClip(timeline, clip.id, freeTextSpan(others, startFrame, endFrame))
   const previousEnd = lastEndOf(others.filter((item) => item.startFrame < clip.startFrame))
   const nextStart = others.reduce((start, item) => item.startFrame >= clip.startFrame ? Math.min(start, item.startFrame) : start, Number.MAX_SAFE_INTEGER)
   return withTextClip(timeline, clip.id, { startFrame: Math.max(startFrame, Math.min(clip.startFrame, previousEnd)), endFrame: Math.min(endFrame, Math.max(clip.endFrame, nextStart)) })
@@ -154,7 +154,7 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
     if (startFrame === undefined) return refuse('move_position_required', 'operation', `Nothing says where ${clipId} should go`)
     requireFrame(startFrame, 'operation.startFrame')
     if (startFrame === clip.startFrame) return timeline
-    if (!('type' in clip)) return retimeText(timeline, clip, startFrame, startFrame + clip.endFrame - clip.startFrame)
+    if (!('type' in clip)) return { ...timeline, textClips: insertInOrder(timeline.textClips, clip, startFrame).clips }
     const { track } = requireClip(timeline, clipId), { clips, time } = insertInOrder(track.clips, clip, startFrame)
     return { after: withTrackClips(timeline, track.id, clips), rearranged: true, time: shots.includes(clip) ? time : undefined }
   },
@@ -271,7 +271,7 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
     const { text = clip.text, style = clip.style, startFrame = clip.startFrame, endFrame = clip.endFrame } = operation
     requireTextRange(startFrame, endFrame)
     const next = layout(text === clip.text && style === clip.style ? timeline : withTextClip(timeline, id, { ...choose(clip, 'style', style), text }), id)
-    return startFrame === clip.startFrame && endFrame === clip.endFrame ? next : retimeText(next, clip, startFrame, endFrame)
+    return startFrame === clip.startFrame && endFrame === clip.endFrame ? next : retimeText(next, next.textClips.find((item) => item.id === id) ?? clip, startFrame, endFrame)
   },
   'clip-framing'(timeline, { clipId, framing }) {
     const at = requireClip(timeline, clipId)
@@ -365,7 +365,7 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
 
   /**
    * 只动这一段（起点和长短不变），多留素材、不够拒绝，取景与音量保留。
-   * 重新生成的结果一定换上：不够长从前放或缩短，原放末尾的到末尾或下一段开头（已压着的不加长）。
+   * 重新生成的结果一定换上：不够长从前放或缩短，即使原来放到素材末尾也不拉长剪好的镜头。
    */
   replace(timeline, operation) {
     const { clipId } = operation, at = requireClip(timeline, clipId), { clip: current, track } = at
@@ -378,8 +378,7 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
     const from = image ? 0 : regenerated ? Math.min(next.offsetStartFrame, Math.max(0, next.frameCount - length)) : next.offsetStartFrame
     const left = image ? length : next.frameCount - from
     if (left < length && !regenerated) refuse('replace_too_short', 'operation.sourceId', `The source has ${Math.max(0, left)} frames from its frame ${from} on, and ${clipId} is ${length} long: ${length - Math.max(0, left)} short`, clipId, { length, total: next.frameCount, from })
-    const nextStart = track.clips[at.index + 1]?.startFrame ?? Number.MAX_SAFE_INTEGER
-    const shown = Math.min(left, regenerated && current.offsetEndFrame === 0 ? Math.max(length, nextStart - current.startFrame) : length)
+    const shown = Math.min(left, length)
     const { audio: _audio, framing: _framing, ...source } = next
     const swapped: Kept<TimelineClip> = {
       ...source, unseen: current.unseen, id: clipId, startFrame: current.startFrame, endFrame: current.startFrame + shown, frameCount: image ? shown : next.frameCount,
