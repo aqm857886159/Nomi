@@ -1520,6 +1520,16 @@
         "symbol": "dispatchOperationCapability"
       },
       "reason": "文稿方案的操作分派随生成规划迁移，仍由 dispatchOperationCapability 处理。"
+    },
+    {
+      "contract": "docs/fixes/2026-09-22-self-check-timeout-uncertain-remnant.root-cause.json",
+      "path": "electron/integrationCertification/providerAdapterCoordinator.ts",
+      "symbol": "executeSubmission",
+      "anchor": {
+        "path": "electron/integrationCertification/providerAdapterCoordinator.ts",
+        "symbol": "executeSelfCheck"
+      },
+      "reason": "自检没有供应商那一头，不再走「已交出」那套记录：executeSelfCheck 有了结果才记一次，超时直接抛出去，不会再被当成说不清；以前真提交留下的旧记录照旧冻结。"
     }
   ],
   "retirements": [
