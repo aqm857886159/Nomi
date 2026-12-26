@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import i18next from 'i18next'
+import { toPosix } from '../../../../scripts/lib/repoPaths.mjs'
 import { ROUGH_PRICE_BASES, type VendorPriceRough, type VendorPriceQuote } from '../../../../electron/shared/contracts/vendorPricePreview'
 import { enGenerationCommon, zhGenerationCommon } from '../../../i18n/locales/generationCommon'
 import {
@@ -400,7 +401,15 @@ describe('约价链：一个读取处、一处格式化、链上不发生成也�
     return /\.(?:c|m)?[jt]sx?$/.test(entry.name) && !/\.d\.[cm]?ts$|\.test\.|\.node-test\.|TestUtils\./.test(entry.name) ? [rel] : []
   })
   const production = [...walk('src'), ...walk('electron')]
-  const users = (pattern: RegExp) => production.filter(file => pattern.test(fs.readFileSync(path.join(root, file), 'utf8'))).sort()
+  const users = (pattern: RegExp) => production
+    .filter(file => pattern.test(fs.readFileSync(path.join(root, file), 'utf8')))
+    .map(toPosix)
+    .sort()
+
+  it('两种分隔符指向同一出口时保留两次命中，异目录同名出口仍可区分', () => {
+    const paths = ['src\\spend\\sendCostFormat.ts', 'src/spend/sendCostFormat.ts', 'src\\other\\sendCostFormat.ts']
+    expect(paths.map(toPosix)).toEqual(['src/spend/sendCostFormat.ts', 'src/spend/sendCostFormat.ts', 'src/other/sendCostFormat.ts'])
+  })
 
   it('渲染层只有一个钩子问价，主进程只有一条 IPC 读公开价；余额走独立钩子与 IPC', () => {
     expect(users(/\.vendorPricePreview\b|vendorPricePreview\s*\(/)).toEqual([
