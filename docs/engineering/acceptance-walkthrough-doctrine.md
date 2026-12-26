@@ -50,4 +50,4 @@
 
 ## 四、证据留存
 
-轨迹全留：截图、store 快照、pi 原生转录（`.nomi/agent-sessions/**/*.jsonl`）、工具调用序列、R13.3 两个数字（工具写对率 / 回合成功率）、体感扫描命中。总账条目必须能回指到转录行或截图文件名。当天实例：`docs/plan/2026-09-09-sweep-ledger-triage.md`。
+轨迹全留：截图、store 快照、pi 原生转录（`.nomi/agent-sessions/**/*.jsonl`）、工具调用序列、任务做成没有、哪一步要人接手、体感扫描命中。总账条目必须能回指到转录行或截图文件名。当天实例：`docs/plan/2026-09-09-sweep-ledger-triage.md`。

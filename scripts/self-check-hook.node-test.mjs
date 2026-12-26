@@ -91,7 +91,6 @@ describe('调研时刻行：每个生命周期时刻一行，命中才出（R5 �
     ['导出文件格式要对齐 FCPXML', '【调研 · 外部格式】'],
     ['这块想自己写一个', '【调研 · 通用能力】'],
     ['去看看论坛上别人踩过的坑', '【调研 · 别人踩的坑】'],
-    ['这个指标拿什么量', '【调研 · 指标】'],
     ['我想加一条规则', '【调研 · 规则本身】'],
   ]
   for (const [prompt, expected] of cases) {
@@ -99,12 +98,12 @@ describe('调研时刻行：每个生命周期时刻一行，命中才出（R5 �
       const out = inject(prompt)
       assert.ok(out.includes(expected), out)
       assert.equal((out.match(/【调研 · /g) ?? []).length, 1, out)
-      assert.match(out, /≥3 个先例|点名量具/)
+      assert.match(out, /≥3 个先例/)
       assert.ok(out.includes('【动手前 · 到这三刻必停'), '常驻段不能被挤掉')
     })
   }
   test('中性消息与泛词（设计 / 格式 / 坑）不触发', () => {
-    for (const prompt of [NEUTRAL, '这个设计重做一下', '帮我改下这个界面的颜色', '修一个坑']) assert.doesNotMatch(inject(prompt), /【调研 · /, prompt)
+    for (const prompt of [NEUTRAL, '这个指标拿什么量', '这个设计重做一下', '帮我改下这个界面的颜色', '修一个坑']) assert.doesNotMatch(inject(prompt), /【调研 · /, prompt)
   })
 })
 
