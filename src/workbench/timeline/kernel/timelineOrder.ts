@@ -81,28 +81,28 @@ export function placeInOrder(timeline: KeptTimeline, { sequence, beforeClipId, s
  *  - 老项目里叠着的几段当一整段算：让到放得下它为止，不会插进一叠中间。
  * time 是同一次收和插的新旧对照：这条轨照它排，别的轨也照它跟。
  */
-export function reorder(clip: TimelineClip, blocks: readonly Span[], index: number, wanted: number): { stays: boolean; at: number; time: TimeMap } {
-  const duration = clip.endFrame - clip.startFrame
+export function reorder(clip: Span, blocks: readonly Span[], index: number, wanted: number, duration = clip.endFrame - clip.startFrame): { stays: boolean; at: number; time: TimeMap } {
   const stays = index === blocks.filter((block) => block.startFrame < clip.startFrame).length
   const close = closeTime(stays ? [] : uncovered(clip, blocks))
   const low = index > 0 ? close(blocks[index - 1].endFrame) : 0
   const next = index < blocks.length ? close(blocks[index].startFrame) : stays ? Number.MAX_SAFE_INTEGER : low
   const room = Math.max(0, clip.endFrame - close(clip.endFrame), low + duration - next)
   const at = Math.max(low, Math.min(next + room - duration, wanted))
-  return { stays, at, time: (frame) => openTime(at, room)(close(frame)) }
+  return { stays, at, time: (frame) => openTime(next, room)(close(frame)) }
 }
 
 /**
  * 把一段放到某一帧：落点是空位就原样放下，别的不动。压到别的片段，或到了片尾（正好等于片尾也算），看它的边到没到邻居的中点，
  * 到了就排到那一侧，正好压在中点上也算到了。往后挪看末尾，往前挪看开头。
  */
-export function insertInOrder<C extends TimelineClip>(clips: readonly C[], clip: C, startFrame: number): { clips: C[]; time?: TimeMap } {
-  const endFrame = startFrame + clip.endFrame - clip.startFrame
+export function insertInOrder<C extends Span & { id: string }>(clips: readonly C[], clip: C, startFrame: number, duration = clip.endFrame - clip.startFrame): { clips: C[]; time?: TimeMap } {
+  const endFrame = startFrame + duration
   const others = clips.filter((item) => item.id !== clip.id)
-  if (startFrame < lastEndOf(others) && others.every((item) => startFrame >= item.endFrame || item.startFrame >= endFrame)) return { clips: [...others, withClipStartFrame(clip, startFrame)] }
+  const place = (at: number): C => ({ ...clip, startFrame: at, endFrame: at + duration })
+  if (startFrame < lastEndOf(others) && others.every((item) => startFrame >= item.endFrame || item.startFrame >= endFrame)) return { clips: [...others, place(startFrame)] }
   const blocks = blocksOf(others)
   const onward = startFrame > clip.startFrame
   const index = blocks.map((block) => (block.startFrame + block.endFrame) / 2).filter((middle) => onward ? middle <= endFrame : middle < startFrame).length
-  const { at, time } = reorder(clip, blocks, index, startFrame)
-  return { clips: [...others.map((item) => moveTo(item, time(item.startFrame))), withClipStartFrame(clip, at)], time }
+  const { at, time } = reorder(clip, blocks, index, startFrame, duration)
+  return { clips: [...others.map((item) => moveTo(item, time(item.startFrame))), place(at)], time }
 }

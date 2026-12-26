@@ -105,6 +105,21 @@ describe('project-scoped media Agent tools', () => {
     })
   })
 
+  it('marks unmeasured video or audio source ranges as invalid instead of claiming valid', async () => {
+    const deps = runtime()
+    deps.inspectAsset = vi.fn(async () => ({ width: 1920, height: 1080 }))
+    const unknownVideo = await applyMediaToolCall('inspect_source_range', {
+      projectId: 'project-1', assetId: 'stable-video-id', startFrame: 0, endFrame: 150,
+    }, deps)
+    expect(unknownVideo).toMatchObject({ assetId: 'stable-video-id', valid: false })
+    expect(unknownVideo).not.toHaveProperty('knownSourceFrames')
+
+    const unknownAudio = await applyMediaToolCall('inspect_source_range', {
+      projectId: 'project-1', assetId: 'stable-audio-id', startFrame: 0, endFrame: 300,
+    }, deps)
+    expect(unknownAudio).toMatchObject({ assetId: 'stable-audio-id', valid: false })
+  })
+
   it('片段上写的还是网页链接，放的是存下来的这份：答得出用在哪（真运行时，不注入）', async () => {
     const webUrl = 'https://cdn.test/interview.mp4'
     const { timeline } = loadTimeline({ tracks: [{ id: 'videoTrack', type: 'video', clips: [{

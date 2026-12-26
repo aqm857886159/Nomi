@@ -64,7 +64,8 @@ describe('要的位置和落下的位置', () => {
     ['素材不够长', film(), { kind: 'trim', clipId: 'clip-a', edge: 'right', deltaFrame: 60 }, 'clip-a got 0 of the 60 frames longer: its source has no more frames on that side'],
     ['前面有一段挡着', film(), { kind: 'trim', clipId: 'clip-c', edge: 'left', deltaFrame: -60 }, 'clip-c got 0 of the 60 frames longer: clip-b (240-360) was in the way. Write ripple:true to make the later shots follow'],
     ['说裁到多长、素材不够', film(), { kind: 'trim', clipId: 'clip-b', durationFrames: 180, ripple: true }, 'clip-b got 0 of the 60 frames longer: its source has no more frames on that side'],
-    ['字幕整条挪、那里有别的字幕', film(CAPTIONED), { kind: 'move', clipId: 'caption-b', startFrame: 400 }, 'caption-b is at 450-510, not 400-460: caption-c (390-450) is there'],
+    ['字幕整条挪到片尾以后', film(CAPTIONED), { kind: 'move', clipId: 'caption-b', startFrame: 400 }, 'caption-b is at 390-450, not 400-460: the last one closes up to the one before it'],
+    ['字幕整条挪、没过前一条中点', film(CAPTIONED), { kind: 'move', clipId: 'caption-c', startFrame: 305 }, 'caption-c is at 330-390, not 305-365: caption-b (270-330) is there'],
     ['至少留一帧', film(), { kind: 'trim', clipId: 'clip-b', edge: 'right', deltaFrame: -500 }, 'clip-b got 119 of the 500 frames shorter: a clip keeps at least one frame, and one for each of its captions'],
   ] as [string, ReturnType<typeof film>, TimelineOperation, string][])('%s', (_name, base, operation, note) => {
     expect(edit(base, [operation]).receipt.notes).toContain(`Not as asked (1): ${note}`)

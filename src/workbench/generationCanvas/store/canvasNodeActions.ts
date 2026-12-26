@@ -17,7 +17,7 @@ import { bumpPersistRevision, isCategoryId, shouldEmitCanvasMutation, shouldPers
 import { getHistoryFlags, getActiveCanvasEditPosition, getUndoJournalGeneration, pushUndoSnapshot } from '../events/canvasPatchHistory'
 import { getActiveCanvasGestureContext } from '../events/canvasGestureContext'
 import { emitCanvasGesture } from '../events/canvasEventEmitter'
-import { reconcileTimelineForDeletedNodes } from './canvasTimelineBridge'
+import { reconcilePrimaryChange, reconcileTimelineForDeletedNodes } from './canvasTimelineBridge'
 import { isLiveRun } from './nodeRunOutcome'
 import type { CanvasNodeActions, CanvasSliceCreator } from './canvasStoreTypes'
 import i18n from '../../../i18n'
@@ -262,7 +262,7 @@ export const createCanvasNodeActions: CanvasSliceCreator<CanvasNodeActions> = (s
     const lifecycle = setNodeMainResultPatch(existing, identity)
     if (!lifecycle) return
     const patch: Partial<GenerationCanvasNode> = { ...lifecycle, ...(meta ? { meta } : {}) }
-    pushUndoSnapshot(get())
+    const selected = pushUndoSnapshot(get())
     set((state) => {
       const node = state.nodes.find((candidate) => candidate.id === nodeId)
       if (!node) return
@@ -271,6 +271,7 @@ export const createCanvasNodeActions: CanvasSliceCreator<CanvasNodeActions> = (s
       Object.assign(state, getHistoryFlags())
     })
     emitCanvasGesture([{ type: 'canvas.node.updated', payload: { nodeId, patch } }])
+    if (lifecycle.result) reconcilePrimaryChange(nodeId, lifecycle.result, { selected })
   },
   writeNodeBody: (nodeId, contentJson, options) => {
     const existing = get().nodes.find((candidate) => candidate.id === nodeId)

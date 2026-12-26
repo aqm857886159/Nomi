@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { timelineOperationSchema } from '../../../../electron/shared/timeline/timelineOperations'
 import { computeTimelineDuration, resolveActiveTextClipsAtFrame } from '../timelineMath'
+import { createTimelineHistory } from '../../history/historyMiddleware'
+import { useWorkbenchStore } from '../../workbenchStore'
+import { timelineReceipt } from '../agent/timelineReceipt'
 import { editTimeline, type TimelineOperation } from './timelineKernel'
 import { createDefaultTimeline, type KernelTimeline } from './timelineSavedForm'
 
@@ -37,21 +40,70 @@ describe('timeline 文字 clip 编辑', () => {
     expect(next.textClips[1]).toEqual(styled.textClips[1])
   })
 
-  it('整条挪走：保持时长，落到被占的位置就滑到最近的空位', () => {
+  it('整条挪走：按次序插入，越过中点换位，没越过停在邻居边上', () => {
     const base = add(add(createDefaultTimeline(), 'a', 'caption', 0), 'b', 'caption', 90)
     expect(spans(time(base, 'b', 200, 290).timeline)).toEqual([['a', 0, 90], ['b', 200, 290]])
-    expect(spans(time(base, 'b', 1, 91).timeline)).toEqual([['a', 0, 90], ['b', 90, 180]])
+    expect(spans(time(base, 'b', 1, 91).timeline)).toEqual([['b', 0, 90], ['a', 90, 180]])
+    expect(spans(time(base, 'b', 50, 140).timeline)).toEqual([['a', 0, 90], ['b', 90, 180]])
     expect(time(base, 'b', -50, 40).ok).toBe(false)
   })
 
-  it('move 写第几帧：整条挪走，和写两头一样；没有先后，写排在谁前面就拒绝', () => {
+  it('move 写第几帧：与写两头走同一条按次序插入；没有先后，写排在谁前面就拒绝', () => {
     const base = add(add(createDefaultTimeline(), 'a', 'caption', 0), 'b', 'title', 120)
     const move = (landing: { startFrame: number } | { beforeClipId: string }) => editTimeline(base, [{ kind: 'move', clipId: 'b', ...landing }])
     expect(spans(move({ startFrame: 200 }).timeline)).toEqual([['a', 0, 90], ['b', 200, 290]])
-    expect(spans(move({ startFrame: 40 }).timeline)).toEqual([['a', 0, 90], ['b', 90, 180]])
+    expect(spans(move({ startFrame: 40 }).timeline)).toEqual([['b', 0, 90], ['a', 90, 180]])
+    expect(spans(move({ startFrame: 50 }).timeline)).toEqual([['a', 0, 90], ['b', 90, 180]])
     expect(move({ startFrame: 120 }).timeline).toBe(base)
     expect(move({ beforeClipId: 'a' }).diagnostics).toMatchObject([{ code: 'position_needs_picture', message: 'b is a title, and only pictures have an order. Next: write startFrame 0 instead of beforeClipId' }])
     expect(editTimeline(base, [{ kind: 'move', clipId: 'z', startFrame: 0 }]).diagnostics[0].message).toContain('Clip not found: z. The timeline has a, b')
+  })
+
+  it('同一批里对调两条字幕、三条轮换都落对，回执无偏位，一次撤销全退', () => {
+    const two = add(add(createDefaultTimeline(), 't1', 'caption', 0, 60), 't2', 'caption', 60, 60)
+    for (const ops of [
+      [{ kind: 'move', clipId: 't1', startFrame: 60 }, { kind: 'move', clipId: 't2', startFrame: 0 }],
+      [{ kind: 'move', clipId: 't2', startFrame: 0 }, { kind: 'move', clipId: 't1', startFrame: 60 }],
+      [{ kind: 'text', action: 'edit', clipId: 't1', startFrame: 60, endFrame: 120 }, { kind: 'text', action: 'edit', clipId: 't2', startFrame: 0, endFrame: 60 }],
+    ] as TimelineOperation[][]) {
+      const res = editTimeline(two, ops)
+      expect(res.ok).toBe(true)
+      expect(spans(res.timeline)).toEqual([['t2', 0, 60], ['t1', 60, 120]])
+      expect(timelineReceipt(two, res.timeline, ops, res, []).notes).toBeUndefined()
+    }
+
+    const uneven = add(add(createDefaultTimeline(), 'short', 'caption', 0, 30), 'long', 'caption', 30, 90)
+    const swappedUneven = editTimeline(uneven, [
+      { kind: 'move', clipId: 'short', startFrame: 30 },
+      { kind: 'move', clipId: 'long', startFrame: 0 },
+    ])
+    expect(spans(swappedUneven.timeline)).toEqual([['long', 0, 90], ['short', 90, 120]])
+
+    const three = add(add(add(createDefaultTimeline(), 't1', 'caption', 0, 60), 't2', 'caption', 60, 60), 't3', 'caption', 120, 60)
+    const forwardOps: TimelineOperation[] = [
+      { kind: 'move', clipId: 't1', startFrame: 60 },
+      { kind: 'move', clipId: 't2', startFrame: 120 },
+      { kind: 'move', clipId: 't3', startFrame: 0 },
+    ]
+    const forward = editTimeline(three, forwardOps)
+    expect(spans(forward.timeline)).toEqual([['t3', 0, 60], ['t1', 60, 120], ['t2', 120, 180]])
+    expect(timelineReceipt(three, forward.timeline, forwardOps, forward, []).notes).toBeUndefined()
+
+    const backwardOps: TimelineOperation[] = [
+      { kind: 'text', action: 'edit', clipId: 't1', startFrame: 120, endFrame: 180 },
+      { kind: 'text', action: 'edit', clipId: 't2', startFrame: 0, endFrame: 60 },
+      { kind: 'text', action: 'edit', clipId: 't3', startFrame: 60, endFrame: 120 },
+    ]
+    const backward = editTimeline(three, backwardOps)
+    expect(spans(backward.timeline)).toEqual([['t2', 0, 60], ['t3', 60, 120], ['t1', 120, 180]])
+    expect(timelineReceipt(three, backward.timeline, backwardOps, backward, []).notes).toBeUndefined()
+
+    useWorkbenchStore.setState({ timeline: two, timelineHistory: createTimelineHistory(), timelinePlayheadFrame: 0 })
+    useWorkbenchStore.getState().retimeTimelineTextClip('t1', 60, 120)
+    expect(spans(useWorkbenchStore.getState().timeline)).toEqual([['t2', 0, 60], ['t1', 60, 120]])
+    expect(useWorkbenchStore.getState().timelineHistory.entries.pastStates).toHaveLength(1)
+    useWorkbenchStore.getState().undoTimeline()
+    expect(spans(useWorkbenchStore.getState().timeline)).toEqual([['t1', 0, 60], ['t2', 60, 120]])
   })
 
   it('只动一头 = 改长短：碰到相邻字幕停住，不改另一头，至少留 1 帧', () => {
@@ -67,8 +119,8 @@ describe('timeline 文字 clip 编辑', () => {
     const base = add(add(add(createDefaultTimeline(), 'a', 'caption', 0, 10), 'b', 'caption', 20, 50), 'c', 'caption', 110, 60)
     expect(spans(time(base, 'b', 0, 150).timeline)).toEqual([['a', 0, 10], ['b', 10, 110], ['c', 110, 170]])
     expect(spans(time(base, 'b', 15, 100).timeline)).toEqual([['a', 0, 10], ['b', 15, 100], ['c', 110, 170]])
-    // 新位置和原来不挨着就还是整条挪走，长短照给的。
-    expect(spans(time(base, 'b', 120, 200).timeline)).toEqual([['a', 0, 10], ['c', 110, 170], ['b', 170, 250]])
+    // 新位置和原来不挨着就按次序插入，长短照给的。
+    expect(spans(time(base, 'b', 120, 200).timeline)).toEqual([['a', 0, 10], ['c', 60, 120], ['b', 120, 200]])
   })
 
   it('新字幕落在别的字幕上：接在它后面', () => {

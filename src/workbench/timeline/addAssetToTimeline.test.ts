@@ -3,6 +3,7 @@ import type { AssetLibraryDragPayload } from '../assets/assetLibraryDrag'
 import { adoptGenerationNode } from '../adoption/adoptGenerationNode'
 import { resetAdoptionRegistry } from '../adoption/adoptionProposalRegistry'
 import type { GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
+import { createTimelineHistory } from '../history/historyMiddleware'
 import { useWorkbenchStore } from '../workbenchStore'
 import { withProjectAction } from '../project/projectCanvasReadSurface'
 import { createDefaultTimeline, loadTimeline } from './kernel/timelineSavedForm'
@@ -16,6 +17,10 @@ import {
 } from './addAssetToTimeline'
 
 vi.mock('../../media/audioDurationProbe', () => ({ readAudioDurationSeconds: vi.fn() }))
+vi.mock('../../media/videoDurationProbe', () => ({
+  readVideoMetadata: vi.fn(async () => ({ durationSeconds: 2, aspectRatio: 16 / 9 })),
+  readImageAspectRatio: vi.fn(async () => 16 / 9),
+}))
 // 复制通道（宿主桥替身）：别的项目的素材落时间轴前先复制进 project-a。
 const copyProjectAsset = vi.fn()
 vi.mock('../../desktop/bridge', () => ({ getDesktopBridge: () => ({ assets: { copyProjectAsset } }) }))
@@ -40,6 +45,57 @@ function payload(kind: AssetLibraryDragPayload['kind']): AssetLibraryDragPayload
 }
 
 describe('asset timeline actions', () => {
+  it('drops all five checked assets head-to-tail in check order as one undoable step', async () => {
+    const store = useWorkbenchStore.getState
+    const timeline = createDefaultTimeline()
+    useWorkbenchStore.setState({ timeline, timelineHistory: createTimelineHistory() })
+    const probe = vi.mocked((await import('../../media/audioDurationProbe')).readAudioDurationSeconds)
+    const items = ['e', 'b', 'a', 'd', 'c'].map((name) => ({
+      ...payload('audio'),
+      name,
+      renderUrl: `nomi-local://asset/project-a/assets/${name}.mp3`,
+      origin: { source: 'project' as const, projectId: 'project-a', relativePath: `assets/${name}.mp3` },
+    }))
+    let finishFirst!: (seconds: number) => void
+    probe.mockReset()
+      .mockReturnValueOnce(new Promise<number>((resolve) => { finishFirst = resolve }))
+      .mockResolvedValueOnce(2)
+      .mockResolvedValueOnce(1)
+      .mockResolvedValueOnce(3)
+      .mockResolvedValueOnce(2)
+    const onFailure = vi.fn()
+    const drop = tryAddAssetFromDragData(JSON.stringify(items), {
+      fps: 30, startFrame: 10, targetTrackType: 'audio', onFailure,
+    })
+    expect(drop?.status).toBe('accept')
+    await vi.waitFor(() => expect(probe).toHaveBeenCalledTimes(5))
+    expect(store().timeline).toBe(timeline)
+    finishFirst(1)
+    await vi.waitFor(() => expect(store().timelineHistory.entries.pastStates).toHaveLength(1))
+    const clips = store().timeline.tracks.flatMap((track) => track.clips)
+    expect(clips.map((item) => [item.label, item.startFrame, item.endFrame])).toEqual([
+      ['e', 10, 40],
+      ['b', 40, 100],
+      ['a', 100, 130],
+      ['d', 130, 220],
+      ['c', 220, 280],
+    ])
+    expect(onFailure).not.toHaveBeenCalled()
+    store().undoTimeline()
+    expect(store().timeline.tracks).toEqual(timeline.tracks)
+  })
+
+  it('returns null instead of fabricating 5s or 10s when video or audio duration probe returns empty or aspect-only', async () => {
+    const emptyProbes = { readVideoMetadata: vi.fn(async () => null), readAudioDuration: vi.fn(async () => null) }
+    const aspectOnlyProbes = { readVideoMetadata: vi.fn(async () => ({ durationSeconds: null, aspectRatio: 16 / 9 })), readAudioDuration: vi.fn(async () => null) }
+
+    expect(await buildAssetTimelineClip(assetRefFromDragPayload(payload('audio'))!, { fps: 30, startFrame: 0 }, emptyProbes)).toBeNull()
+    expect(await buildAssetTimelineClip(assetRefFromDragPayload(payload('video'))!, { fps: 30, startFrame: 0 }, emptyProbes)).toBeNull()
+    expect(await buildAssetTimelineClip(assetRefFromDragPayload(payload('video'))!, { fps: 30, startFrame: 0 }, aspectOnlyProbes)).toBeNull()
+    const still = await buildAssetTimelineClip(assetRefFromDragPayload(payload('image'))!, { fps: 30, startFrame: 0 }, emptyProbes)
+    expect(still?.frameCount).toBe(90)
+  })
+
   it('delivers asynchronous media probe rejection to the supplied local feedback host', async () => {
     const error = new Error('Media probe failed')
     const probe = vi.mocked((await import('../../media/audioDurationProbe')).readAudioDurationSeconds).mockRejectedValue(error)

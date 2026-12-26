@@ -27,7 +27,7 @@ export function serializeAssetLibraryDrag(payload: AssetLibraryDragPayload | rea
   return JSON.stringify(payload)
 }
 
-/** 从素材库拖出去。first 是选中的第一份：落到时间轴的只有它（见 parseAssetLibraryDrag）。 */
+/** 从素材库拖出去。first 是选中的第一份：它决定落轨预告，实际落下整批。 */
 export function startAssetLibraryDrag(data: DataTransfer, payloads: readonly AssetLibraryDragPayload[], first: AssetRef): void {
   data.effectAllowed = 'copy'
   data.setData(ASSET_LIBRARY_DRAG_MIME, serializeAssetLibraryDrag(payloads))
@@ -82,8 +82,4 @@ export function parseAssetLibraryDragItems(raw: string | null | undefined): Asse
     // ignore malformed payloads
   }
   return []
-}
-
-export function parseAssetLibraryDrag(raw: string | null | undefined): AssetLibraryDragPayload | null {
-  return parseAssetLibraryDragItems(raw)[0] ?? null
 }

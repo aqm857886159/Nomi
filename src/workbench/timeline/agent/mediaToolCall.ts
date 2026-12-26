@@ -434,7 +434,7 @@ export async function applyMediaToolCall(
         assetId: asset.id,
         timelineFps: timeline.fps,
         sourceRange: { startFrame, endFrame },
-        valid: knownSourceFrames === undefined || endFrame <= knownSourceFrames,
+        valid: asset.kind === 'image' ? true : knownSourceFrames !== undefined && endFrame <= knownSourceFrames,
         ...(knownSourceFrames !== undefined ? { knownSourceFrames } : {}),
         totalUsageCount: usages.length,
         truncated: usages.length > ASSET_SOURCE_USAGE_LIMIT,

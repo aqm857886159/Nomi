@@ -12,7 +12,8 @@ import type { GenerationRunOutcome, RunGenerationNodesBatchResult } from './gene
 import { persistActiveWorkbenchProjectNow } from '../../project/workbenchProjectSession'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { readCanvasScopeStamp } from '../store/canvasGuards'
-import { useWorkbenchStore } from '../../workbenchStore'
+import { reconcilePrimaryChange } from '../store/canvasTimelineBridge'
+import { getHistoryFlags } from '../events/canvasPatchHistory'
 import { useProductionCanvasLandingStore } from '../../production/productionCanvasLandingStore'
 import { isNodeGenerationOwnedByProduction } from '../../production/productionShotOwnership'
 import { directorPreviewSpendBlock, directorPreviewSpendBlockMessageKey } from '../nodes/director/model/directorPreviewState'
@@ -250,6 +251,9 @@ export async function runGenerationNode(
     const deliveryFailure = await own.drained()
     if (deliveryFailure) throw deliveryFailure
     // 一次运行交回几张就落几张：每张都按这次的运行记录号投（同一个合并规则），按上游顺序，最后一张是最新的版本。
+    const prior = isRunTargetLoaded(target)
+      ? useGenerationCanvasStore.getState().nodes.find(node => node.id === id)
+      : undefined
     let landedInOpenProject = false
     for (const result of results) {
       landedInOpenProject = await deliverOwnOutcome({ kind: 'result', result, runId: run.id, ...(mediaDimensions ? { mediaDimensions } : {}) })
@@ -265,13 +269,24 @@ export async function runGenerationNode(
           .catch(() => undefined)
       }
     }
+    // 批量重生成也要走回填闸（与单发路径同款）：位置不变、clip 换新产物 URL；无引用时 no-op。
+    // 只有这张图就是当前图才对账（D7）：比它新的运行已经成功时，它只进了版本历史，时间轴不动。
+    const latest = results[results.length - 1]!
+    whenRunTargetLoaded(target, () => {
+      const live = useGenerationCanvasStore.getState()
+      const current = live.nodes.find(node => node.id === id)
+      if (current?.result?.id !== latest.id) return
+      if (reconcilePrimaryChange(id, latest, { generated: prior?.result })) {
+        useGenerationCanvasStore.setState(getHistoryFlags())
+      }
+    })
     if (landedInOpenProject) recordNodeModelSuccess(run.attempt)
     // 写完了但原文动过、没换上：正文还是原来的，接着它的节点不该往下跑。
     if (writesText && (await readRunGraph(target))?.nodes.find((entry) => entry.id === id)?.runs?.find((entry) => entry.id === run.id)?.writing) throw new LocalTaskCancelledError(true)
     queue.markSettled(batchId, id, 'success')
     if (landedInOpenProject) await persistActiveWorkbenchProjectNow().catch((error) => logRendererWarn('generation-result-persist-failed', { nodeId: id }, error))
     // 返回这次最新的那张（成为当前图的就是它，时间轴据它对账）。
-    return results[results.length - 1]!
+    return latest
   } catch (caughtError: unknown) {
     const error = (await own.drained()) ?? caughtError
     runFailure = error
@@ -414,11 +429,6 @@ export async function runGenerationNodesBatch(
           ...(options.batchId ? { batchId: options.batchId } : {}),
         })
         successes.push({ nodeId, result })
-        // 批量重生成也要走回填闸（与单发路径同款）：位置不变、clip 换新产物 URL；无引用时 no-op。
-        // 只有这张图就是当前图才对账（D7）：比它新的运行已经成功时，它只进了版本历史，时间轴不动。
-        whenRunTargetLoaded(options.target, () => {
-          if (useGenerationCanvasStore.getState().nodes.find(node => node.id === nodeId)?.result?.id === result.id) useWorkbenchStore.getState().reconcileTimelineForUpdatedNodes(nodeId, result)
-        })
         options.onNodeResult?.({ ok: true, nodeId, result })
       } catch (error: unknown) {
         const normalizedError = error instanceof Error ? error : new Error(String(error))
@@ -582,7 +592,7 @@ export async function confirmAndRunNode(nodeId: string, opts: SingleNodeRunOptio
     }
     for (let attempt = 0; attempt < 2; attempt += 1) {
       try {
-        const result = await runGenerationNode(runId, {
+        await runGenerationNode(runId, {
           runRecordId: optimisticRunId,
           onAttemptOwned: () => {
             optimisticRunId = undefined
@@ -595,9 +605,6 @@ export async function confirmAndRunNode(nodeId: string, opts: SingleNodeRunOptio
           resendDecisionId,
           target: project.binding,
           ...(opts.sampleFinal ? { sampleFinal: opts.sampleFinal } : {}),
-        })
-        whenRunTargetLoaded(project.binding, () => {
-          if (useGenerationCanvasStore.getState().nodes.find(node => node.id === runId)?.result?.id === result.id) useWorkbenchStore.getState().reconcileTimelineForUpdatedNodes(runId, result)
         })
         break
       } catch (error) {

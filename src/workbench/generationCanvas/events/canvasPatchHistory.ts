@@ -2,6 +2,7 @@ import { getActiveCanvasGestureContext } from './canvasGestureContext'
 import { interruptPendingCanvasWrite } from './canvasWriteBoundary'
 import { emptyCanvasProjection, type CanvasProjection } from './canvasEventReducer'
 import { applyCanvasDocumentPatches, diffCanvasDocument, type CanvasPatchBatch, type PatchDirection } from './canvasDocumentPatches'
+import type { GenerationNodeResult } from '../model/generationCanvasTypes'
 import type { ProductionCanvasSignal } from '../../production/productionCanvasSignals'
 
 export type CanvasChangeConflict = Readonly<{
@@ -76,7 +77,7 @@ function discard(steps: Step[]) {
   for (const handler of evictionHandlers) void handler(eviction)
 }
 
-export function pushUndoSnapshot(state?: CanvasProjection): void {
+export function pushUndoSnapshot(state?: CanvasProjection): object | undefined {
   interruptPendingCanvasWrite()
   if (getActiveCanvasGestureContext()?.suppressUndoBarriers) return
   previous = state ?? read()
@@ -85,6 +86,7 @@ export function pushUndoSnapshot(state?: CanvasProjection): void {
   const discarded = redo.splice(0)
   if (undo.length > 80) discarded.push(undo.shift()!)
   discard(discarded)
+  return active
 }
 
 function recordEdit(step: Step, before: CanvasProjection, after: CanvasProjection) {
@@ -148,6 +150,16 @@ export function observeCanvasHistoryGesture(events: readonly HistoryEvent[]): vo
   }
 }
 
+export const canvasHistoryHead = (direction: 'undo' | 'redo'): object | undefined => (direction === 'undo' ? undo : redo).at(-1)
+/** 生成已经落账。撤销只切回先前的主图，版本历史和这次运行都留在节点上。 */
+export function recordPrimaryChange(nodeId: string, result: GenerationNodeResult): object | undefined {
+  const live = read(), before = { ...live, nodes: live.nodes.map(node => node.id === nodeId ? { ...node, result } : node) }
+  const step = pushUndoSnapshot(before)
+  if (!active || active !== step) return
+  recordEdit(active, before, live); active = previous = undefined
+  return step
+}
+
 export function recordProductionCanvasSignal(signal: ProductionCanvasSignal) { active?.signals.push(signal) }
 export function getHistoryFlags() { return { canUndo: undo.length > 0, canRedo: redo.length > 0 } }
 
@@ -155,8 +167,7 @@ function travel(from: Step[], to: Step[], direction: PatchDirection): UndoRestor
   interruptPendingCanvasWrite()
   const step = from.pop()
   if (!step) return
-  active = undefined
-  previous = undefined
+  active = previous = undefined
   to.push(step)
   return restoreStep(read(), step, direction, true)
 }
@@ -197,8 +208,7 @@ export function findCanvasChange(changeId: string): CanvasChangeConflict | null 
 }
 
 export function dropUndoBarriersAfter(start: number) {
-  active = undefined
-  previous = undefined
+  active = previous = undefined
   const dropped: Step[] = []
   for (const stack of [undo, redo]) {
     for (let i = stack.length - 1; i >= 0; i--) if (stack[i].position >= start) dropped.push(...stack.splice(i, 1))

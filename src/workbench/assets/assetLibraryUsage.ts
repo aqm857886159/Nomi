@@ -101,8 +101,6 @@ export function assetsForLibraryDrag(
   draggedAsset: AssetRef,
 ): AssetRef[] {
   if (!selectedIds.has(draggedAsset.id)) return [draggedAsset]
-  return [
-    draggedAsset,
-    ...visibleAssets.filter((asset) => asset.id !== draggedAsset.id && selectedIds.has(asset.id)),
-  ]
+  const visible = new Map(visibleAssets.map((asset) => [asset.id, asset]))
+  return Array.from(selectedIds).flatMap((id) => visible.get(id) ?? [])
 }

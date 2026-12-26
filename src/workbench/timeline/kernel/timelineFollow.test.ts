@@ -315,18 +315,18 @@ describe('跟着镜头走：其余', () => {
   })
 })
 
-describe('画布上换结果、删节点、恢复节点：时间轴这边没有撤销可按，只动那一镜自己', () => {
+describe('画布上换结果、删节点、恢复节点：换结果可撤销，删和恢复跟画布走，只动那一镜自己', () => {
   /** 第 2 镜 10 秒，上面叠着一张图片、一段配音、三句字幕。 */
   const TEN_SECONDS: Lanes = { video: 'a 0-60 | b 60-360 | c 360-460', image: 'pb 100-300', audio: 'vb 80-340', text: 't1 80-140 | t2 200-260 | t3 290-350' }
   const store = () => useWorkbenchStore.getState()
 
-  it('内核：10 秒换成 5 秒，别的一帧不动；再换回 10 秒，整条时间轴和最初一样', () => {
+  it('内核：10 秒换成 5 秒，别的一帧不动；再换回 10 秒也保持 5 秒', () => {
     const swap = (frames: number): TimelineOperation[] => [{ kind: 'replace', clipId: 'b', clip: clip('video', { id: 'b', startFrame: 0, endFrame: frames }), regenerated: true }]
     const base = film(TEN_SECONDS)
     const short = editTimeline(base, swap(150))
     expect(table(short.timeline)).toEqual({ ...table(base), video: 'a 0-60 | b 60-210 | c 360-460' })
     expect(short.diagnostics).toEqual([])
-    expect(saved(editTimeline(short.timeline, swap(300)).timeline)).toBe(saved(base))
+    expect(table(editTimeline(short.timeline, swap(300)).timeline)).toEqual(table(short.timeline))
   })
 
   it('重新生成：节点换回更短的结果，再换回原来那么长的', () => {
@@ -335,8 +335,13 @@ describe('画布上换结果、删节点、恢复节点：时间轴这边没有�
     const regenerate = (durationSeconds: number) => store().reconcileTimelineForUpdatedNodes('node-b', { id: `r${durationSeconds}`, type: 'video', url: 'nomi-local://b.mp4', createdAt: 1, durationSeconds })
     regenerate(5)
     expect(table(live())).toEqual({ ...table(base), video: 'a 0-60 | b 60-210 | c 360-460' })
+    const shorter = live()
     regenerate(10)
-    expect(table(live())).toEqual(table(base))
+    expect(table(live())).toEqual(table(shorter))
+    store().undoTimeline()
+    expect(saved(live())).toBe(saved(shorter))
+    store().undoTimeline()
+    expect(saved(live())).toBe(saved(base))
   })
 
   it('配乐重新生成成 9 秒：轴上那段跟着变 9 秒，起点不动，别的一帧不动', () => {

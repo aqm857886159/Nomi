@@ -18,6 +18,8 @@ vi.mock('./generationNodeExecutor', () => ({ generationNodeExecutor: calls.execu
 vi.mock('./nodeModelHealth', () => ({ recordNodeModelFailure: vi.fn(), recordNodeModelSuccess: vi.fn() }))
 vi.mock('../../library/localProjectStore', () => ({ readLocalProjectAsync: vi.fn(async () => null), saveLocalProject: vi.fn(async () => null) }))
 
+import { buildClipFromGenerationNode } from '../model/buildClipFromGenerationNode'
+import { createTimelineHistory } from '../../history/historyMiddleware'
 import { confirmAndRunNode } from './generationRunController'
 import { RecoverableTimeoutError } from './recoverableTimeout'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
@@ -64,7 +66,7 @@ beforeEach(async () => {
   calls.poll.mockReset().mockResolvedValue(null)
   calls.confirm.mockReset().mockResolvedValue(true)
   vi.spyOn(useSpendConfirmStore.getState(), 'requestConfirm').mockImplementation(calls.confirm)
-  timeline = vi.spyOn(useWorkbenchStore.getState(), 'reconcileTimelineForUpdatedNodes').mockImplementation(() => undefined)
+  timeline = vi.spyOn(useWorkbenchStore.getState(), 'reconcileTimelineForUpdatedNodes')
   session = createProjectSessionTestHarness()
   await session.open('project-a')
   store().restoreSnapshot({ nodes: [], edges: [], groups: [], selectedNodeIds: [] })
@@ -85,6 +87,54 @@ async function resendWhileOldRuns(): Promise<{ id: string; A: Attempt; C: Attemp
   C.ctx.onProgress?.({ taskId: 'task-c', heartbeat: { phase: 'generating', message: 'new' } })
   return { id, A, C, old, resend }
 }
+
+async function regenerateLinkedShot() {
+  const id = store().addNode({ kind: 'image', prompt: 'shot 1' }).id
+  const old = four('old')[0]
+  store().addNodeResult(id, old)
+  const workbench = useWorkbenchStore.getState
+  const shot = buildClipFromGenerationNode(live(id)!)!
+  workbench().addTimelineClipAtFrame(shot, 0)
+  useWorkbenchStore.setState({ timelineHistory: createTimelineHistory() })
+  clearHistory()
+  const clip = () => workbench().timeline.tracks.flatMap(track => track.clips).find(item => item.id === shot.id)
+
+  const run = confirmAndRunNode(id, { initiator: 'user' })
+  const attempt = await nextAttempt(1)
+  const results = four('fresh')
+  attempt.resolve(results)
+  await run
+  expect(clip()?.url).toBe(results.at(-1)!.url)
+  expect(workbench().timelineHistory.entries.pastStates).toHaveLength(1)
+  return { id, old, results, clip, workbench }
+}
+
+it('重新生成后直接移动节点，从时间轴撤销只恢复原片，保留移动后的位置', async () => {
+  const { id, old, clip, workbench } = await regenerateLinkedShot()
+  const { x, y } = live(id)!.position
+  const moved = { x: x + 32, y: y + 48 }
+  store().moveNode(id, moved)
+  expect(live(id)?.position).toEqual(moved)
+
+  workbench().undoTimeline()
+  expect(live(id)?.result?.id).toBe(old.id)
+  expect(clip()?.url).toBe(old.url)
+  expect(live(id)?.position).toEqual(moved)
+})
+
+it('未裁剪直接重新生成四个候选，从任一面板撤销一次切回原片，保留付费版本', async () => {
+  const { id, old, results, clip, workbench } = await regenerateLinkedShot()
+  store().undo()
+  expect(live(id)?.result?.id).toBe(old.id)
+  expect(clip()?.url).toBe(old.url)
+  expect(allIds(live(id))).toEqual(expect.arrayContaining(results.map(result => result.id)))
+  workbench().redoTimeline()
+  expect(live(id)?.result?.id).toBe('fresh-4')
+  expect(clip()?.url).toBe(results.at(-1)!.url)
+  workbench().undoTimeline()
+  expect(live(id)?.result?.id).toBe(old.id)
+  expect(clip()?.url).toBe(old.url)
+})
 
 describe('两次运行各出四份，倒序到达', () => {
   it('新的四份先成功、旧的四份后到：八份都在版本历史，当前选中和时间轴都留在新运行的最后一份，各归各的记录', async () => {

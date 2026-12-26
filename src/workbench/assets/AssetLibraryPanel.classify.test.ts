@@ -61,8 +61,8 @@ describe('assetsForLibraryDrag', () => {
     origin: { source: 'project', projectId: 'project-1', relativePath: `assets/${id}.png` },
   }))
 
-  it('drags the whole selection and keeps the grabbed asset first', () => {
-    expect(assetsForLibraryDrag(assets, new Set(['a', 'c']), assets[2]).map((asset) => asset.id)).toEqual(['c', 'a'])
+  it('drags the whole selection and keeps check order independently of grid and grabbed asset', () => {
+    expect(assetsForLibraryDrag(assets, new Set(['b', 'a', 'c']), assets[2]).map((asset) => asset.id)).toEqual(['b', 'a', 'c'])
   })
 
   it('drags only the grabbed asset when it is outside the selection', () => {

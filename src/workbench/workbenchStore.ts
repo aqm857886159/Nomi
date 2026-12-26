@@ -39,7 +39,7 @@ import { createEditingPanelLayoutSlice, type EditingPanelLayoutSlice } from './p
 import { createTimelineClipWritesSlice, type TimelineClipWritesSlice } from './timeline/timelineClipWritesSlice'
 import { readDockCollapsed, writeDockCollapsed } from './generation/dockCollapsePrefs'
 import { clampTimelinePanelHeight } from './timeline/timelinePanelBounds'
-import { registerTimelineReconciler } from './generationCanvas/store/canvasTimelineBridge'
+import { registerTimelineReconciler, travelPrimaryChange } from './generationCanvas/store/canvasTimelineBridge'
 
 /** 拖动中临时吸附辅助线（非持久化）。 */
 type TimelineSnapGuide = { frame: number; label: string }
@@ -463,8 +463,16 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
     set({})
     return token
   },
-  undoTimeline: () => set(state => travelTimeline(state, 'undo')),
-  redoTimeline: () => set(state => travelTimeline(state, 'redo')),
+  undoTimeline: () => travelPrimaryChange(
+    'undo',
+    () => set(state => travelTimeline(state, 'undo')),
+    () => useGenerationCanvasStore.getState().undo(),
+  ),
+  redoTimeline: () => travelPrimaryChange(
+    'redo',
+    () => set(state => travelTimeline(state, 'redo')),
+    () => useGenerationCanvasStore.getState().redo(),
+  ),
   cutTimelineClipAtPlayhead: (side, clipId) => set(state => {
     const { timeline, timelinePlayheadFrame: frame } = state
     const target = clipId ?? clipUnderFrame(timeline.tracks, frame, primaryClipIdOf(state.selectedTimelineClipIds, timeline.tracks))
@@ -514,7 +522,7 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
       const clip = current.sourceNodeId === id ? applyRegeneratedResultToClip(current, result, state.timeline.fps) : current
       return clip === current ? [] : [{ kind: 'replace' as const, clipId: current.id, clip, regenerated: true as const }]
     })
-    return commitTimelineEdit(state, operations, { undoable: false }) ?? state
+    return commitTimelineEdit(state, operations) ?? state
   }),
   splitTimelineClip: (clipId, frame) => set(state => ({
     ...commitTimelineEdit(state, [{ kind: 'split', clipId, atFrame: clampInteger(frame, 0) }]), selectedTimelineClipIds: [clipId],
