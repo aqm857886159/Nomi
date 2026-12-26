@@ -9,9 +9,10 @@ import { useGenerationViewStore } from '../../generation/list/generationViewStor
 import { useWorkbenchStore } from '../../workbenchStore'
 import { getActiveCanvasGestureContext } from '../events/canvasGestureContext'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
+import { shouldMountGenerationComposer } from '../nodes/generationComposerVisibility'
 import { nodeSelectedModelAddress } from '../nodes/controls/parameterControlModel'
 import { CANVAS_FOCUS_MAX_ZOOM } from './focusViewportRecovery'
-import { editingBoundsFitInView, editingView, fitEditingBounds, overviewBounds, revealEditor, selectedEditor, selectionRevealMode } from './selectionComposerViewport'
+import { composerMounted, editingBoundsFitInView, editingView, fitEditingBounds, overviewBounds, revealEditor, selectedEditor, selectionRevealMode } from './selectionComposerViewport'
 
 /** One reveal per selection change. Viewport motion, node edits and drag frames do not trigger reveals. */
 export function useSelectionComposerPan(
@@ -36,17 +37,26 @@ export function useSelectionComposerPan(
     if (readOnly) return
     let animating = false
     let pointerDownOnPane = false
+    let pressedSelection: { id: string; x: number; y: number } | undefined
     const hasMarqueeSelection = (el: HTMLDivElement) =>
       typeof el.querySelector === 'function' && Boolean(el.querySelector('.react-flow__selection'))
     const stop = () => {
+      pressedSelection = undefined
       cancelPending()
       if (animating) cancel()
       animating = false
     }
     const handlePointerDown = (event: Event) => {
-      const target = event.target as Element | null
-      pointerDownOnPane = Boolean(typeof target?.closest === 'function' && target.closest('.react-flow__pane'))
       stop()
+      const target = event.target as Element | null
+      const mouse = event as Partial<MouseEvent>
+      // The pane wraps every card. Only a press directly on the background starts a marquee.
+      pointerDownOnPane = target?.matches?.('.react-flow__pane') ?? false
+      const card = target?.closest?.<HTMLElement>('.react-flow__node')
+      const selection = useGenerationCanvasStore.getState().selectedNodeIds
+      if ((!mouse.button || mouse.button === 0) && selection.length === 1 && card?.dataset.id === selection[0]) {
+        pressedSelection = { id: selection[0], x: mouse.clientX ?? 0, y: mouse.clientY ?? 0 }
+      }
     }
     const clearPanePointer = () => { pointerDownOnPane = false }
     const host = hostRef.current
@@ -55,15 +65,9 @@ export function useSelectionComposerPan(
     const win = typeof window === 'undefined' ? null : window
     win?.addEventListener('pointerup', clearPanePointer, true)
     win?.addEventListener('pointercancel', clearPanePointer, true)
-    const unsubscribe = useGenerationCanvasStore.subscribe((state, previous) => {
-      const [id] = state.selectedNodeIds
-      if (state.selectedNodeIds === previous.selectedNodeIds ||
-        (state.selectedNodeIds.length === 1 && previous.selectedNodeIds.length === 1 && previous.selectedNodeIds[0] === id)) return
-      // Read the synchronous gesture before plan wiring can look like a user derivation.
-      const added = state.nodes.length - previous.nodes.length
-      if (added > 1 || (added === 1 && (getActiveCanvasGestureContext()?.source ?? 'user') !== 'user')) return
-      stop()
-      if (!id || state.selectedNodeIds.length !== 1 || dragging.current || pointerDownOnPane || (host && hasMarqueeSelection(host))) return
+    const scheduleReveal = (id: string) => {
+      const initial = useGenerationCanvasStore.getState().nodes.find(candidate => candidate.id === id)
+      if (!initial || !shouldMountGenerationComposer(initial)) return
       const previousNodes = renderedNodesRef.current
       const deadline = performance.now() + 500
       const reveal = (derived: boolean) => {
@@ -72,16 +76,18 @@ export function useSelectionComposerPan(
         if (!host || dragging.current || pointerDownOnPane || hasMarqueeSelection(host) || host.dataset.dragging === 'true' ||
           latest.selectedNodeIds.length !== 1 || latest.selectedNodeIds[0] !== id) return
         const node = latest.nodes.find(candidate => candidate.id === id)
-        if (!node || (node.categoryId || 'shots') !== useWorkbenchStore.getState().activeCategoryId) return
-        // A new video acquires its first-frame aspect with its model. An unavailable model or a virtualized
-        // card must still be reachable, so waiting for the initial layout has a bounded lifetime.
-        if (derived && node.kind === 'video' && !nodeSelectedModelAddress(node.meta).modelKey && performance.now() < deadline) {
-          frame.current = requestAnimationFrame(() => reveal(derived))
-          return
-        }
+        if (!node || (node.categoryId || 'shots') !== useWorkbenchStore.getState().activeCategoryId || !shouldMountGenerationComposer(node)) return
         const viewport = getViewport()
         const editor = selectedEditor(host, node, viewport.zoom)
         if (!editor) return
+        // Derived videos wait for model aspect; existing cards wait for deferred composer mount to measure true height.
+        const awaitingLayout = derived
+          ? node.kind === 'video' && !nodeSelectedModelAddress(node.meta).modelKey
+          : !composerMounted(host, id)
+        if (awaitingLayout && performance.now() < deadline) {
+          frame.current = requestAnimationFrame(() => reveal(derived))
+          return
+        }
         const next = revealEditor(viewport, editingView(host), editor, derived, latest.selectedNodeIds.length, dragging.current)
         if (next) {
           animating = true
@@ -89,13 +95,35 @@ export function useSelectionComposerPan(
         }
       }
       frame.current = requestAnimationFrame(() => {
-        // A derivation adds and connects the card in separate synchronous store writes.
-        // Use the graph at the first frame, before waiting for the editor or model.
         const mode = selectionRevealMode(id, previousNodes, useGenerationCanvasStore.getState().edges)
         if (mode) frame.current = requestAnimationFrame(() => reveal(mode === 'fit'))
       })
+    }
+    const unsubscribe = useGenerationCanvasStore.subscribe((state, previous) => {
+      const [id] = state.selectedNodeIds
+      if (state.selectedNodeIds === previous.selectedNodeIds ||
+        (state.selectedNodeIds.length === 1 && previous.selectedNodeIds.length === 1 && previous.selectedNodeIds[0] === id)) return
+      const added = state.nodes.length - previous.nodes.length
+      if (added > 1 || (added === 1 && (getActiveCanvasGestureContext()?.source ?? 'user') !== 'user')) return
+      stop()
+      if (!id || state.selectedNodeIds.length !== 1 || dragging.current || pointerDownOnPane || (host && hasMarqueeSelection(host))) return
+      scheduleReveal(id)
     })
+    // Fit View or panel resizes can push an already-selected editor off-screen; clicking the card reveals it again.
+    const handleClick = (event: Event) => {
+      const pressed = pressedSelection
+      pressedSelection = undefined
+      const target = event.target as Element | null
+      const mouse = event as Partial<MouseEvent>
+      if (!pressed || !target || dragging.current || host?.dataset.dragging === 'true') return
+      if (Math.hypot((mouse.clientX ?? 0) - pressed.x, (mouse.clientY ?? 0) - pressed.y) > 4) return
+      if (target.closest?.<HTMLElement>('.react-flow__node')?.dataset.id !== pressed.id) return
+      if (target.closest?.('button, input, textarea, select, [contenteditable], [data-composer-host], [data-node-floating-toolbar]')) return
+      scheduleReveal(pressed.id)
+    }
+    host?.addEventListener('click', handleClick, true)
     return () => {
+      host?.removeEventListener('click', handleClick, true)
       host?.removeEventListener('pointerdown', handlePointerDown, true)
       host?.removeEventListener('wheel', stop, true)
       win?.removeEventListener('pointerup', clearPanePointer, true)
@@ -125,23 +153,17 @@ export function useCanvasEditingFit({
 }) {
   const flow = useReactFlow()
   const flowStore = useReactFlowStoreApi()
-  // 全览计入节点外置标题，定位单组只取组框。框名已包含在框内，编辑模式另量标题和浮条。
-  // 「适应」= 让我看全（09-07），所以每一支都框进同一块现量空地 editingView(host)：舞台扣掉此刻的底部停靠条和浮动 Agent 窗。
-  // 手动适应时，先用 getViewportForBounds 在这块空地里按留白 0.12 算出 overview。无单选编辑器时保留全览。
-  // 多节点画布若全览缩放低于 LIGHTWEIGHT_NODE_ZOOM_THRESHOLD（isZoomedOutForLightweight），
-  // 或空地容不下 bounds ∪ editor，也保留 overview。
-  // 单选可编辑卡时，单节点画布或全览可读且能容纳编辑器的多节点画布与首进共用 fitEditingBounds(bounds, view, editor)。
+  // 全览计入外置标题，单组取组框；每支都框进现量空地 editingView(host)（扣掉底部停靠条、时间轴与助手面板）。
+  // 手动适应先算 0.12 留白 overview；单选且可读可容纳编辑器时，与首进共用 fitEditingBounds(bounds, view, editor)。
   const fitView = React.useCallback((animate = false, opening = false, frame?: CanvasGroupBox) => {
-    if (!nodes.length) return
+    if (!nodes.length || !hostRef.current) return
     const host = hostRef.current
-    if (!host) return
     const view = editingView(host)
     if (!view.width || !view.height) return
     const nodeBounds = frame ? null : flow.getNodesBounds(flow.getNodes())
-    const bounds = frame ? { x: frame.left, y: frame.top, width: frame.width, height: frame.height } : unionCanvasFitBounds([
-      nodeBounds,
-      ...groupBoxes.map((box) => ({ x: box.left, y: box.top, width: box.width, height: box.height })),
-    ])
+    const bounds = frame
+      ? { x: frame.left, y: frame.top, width: frame.width, height: frame.height }
+      : unionCanvasFitBounds([nodeBounds, ...groupBoxes.map((b) => ({ x: b.left, y: b.top, width: b.width, height: b.height }))])
     if (!bounds) return
     const target = nodeBounds ? overviewBounds(bounds, nodeBounds) : bounds
     const inView = getViewportForBounds(target, view.width, view.height, minZoom, Math.min(maxZoom, CANVAS_FOCUS_MAX_ZOOM), fitPaddingFromRatio(0.12))
@@ -149,39 +171,25 @@ export function useCanvasEditingFit({
     const ids = useGenerationCanvasStore.getState().selectedNodeIds
     const editor = ids.length === 1 ? selectedEditor(host, nodeById.get(ids[0]!), flow.getViewport().zoom) : null
     const fitEditor = !frame && Boolean(editor && (nodes.length === 1 || (!isZoomedOutForLightweight(overview.zoom) && editingBoundsFitInView(bounds, view, editor))))
-    const next = opening || fitEditor
-      ? fitEditingBounds(bounds, view, editor)
-      : overview
-    if (![next.x, next.y, next.zoom].every((value) => Number.isFinite(value))) return
+    const next = opening || fitEditor ? fitEditingBounds(bounds, view, editor) : overview
+    if (![next.x, next.y, next.zoom].every(Number.isFinite)) return
     cancelViewportAnimation()
-    if (animate) {
-      animateViewportTo(next.zoom, next, 200)
-      return
-    }
+    if (animate) { animateViewportTo(next.zoom, next, 200); return }
     void flow.setViewport(next, { duration: 0 })
     if (!opening) rememberManualViewport(flow.getViewport())
   }, [animateViewportTo, cancelViewportAnimation, flow, groupBoxes, hostRef, maxZoom, minZoom, nodeById, nodes.length, rememberManualViewport])
   useAutoFitOnLoad({
-    ready,
-    nodes,
-    activeCategoryId,
-    hasRememberedViewport,
-    fitView,
+    ready, nodes, activeCategoryId, hasRememberedViewport, fitView, stageRef: hostRef, zoomRef, offsetRef,
+    hasFlowNode: (id) => flowStore.nodesStore.getState().nodeLookup.has(id),
     revealRememberedSelection: () => {
       const host = hostRef.current
       const ids = useGenerationCanvasStore.getState().selectedNodeIds
       if (!host || ids.length !== 1 || readOnly || draggingRef.current) return
       const current = flow.getViewport()
       const editor = selectedEditor(host, nodeById.get(ids[0]!), current.zoom)
-      if (!editor) return
-      const view = editingView(host)
-      const next = revealEditor(current, view, editor, true, ids.length, draggingRef.current)
+      const next = editor ? revealEditor(current, editingView(host), editor, true, ids.length, draggingRef.current) : null
       if (next) animateViewportTo(next.zoom, next, 200)
     },
-    stageRef: hostRef,
-    zoomRef,
-    offsetRef,
-    hasFlowNode: (id) => flowStore.nodesStore.getState().nodeLookup.has(id),
   })
   const reveal = useGenerationViewStore((state) => state.reveal)
   React.useEffect(() => {
