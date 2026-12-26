@@ -13,6 +13,7 @@
 //  3. 声明了运行时下载资产的源文件（凭「downloadUrl + sha256 同时出现」认定）必须在登记表里
 //     有对应条目——新接一家却忘了登记，在这里红，而不是等到上游某天悄悄换了东西。
 import fs from 'node:fs'
+import { createRequire } from 'node:module'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
@@ -24,6 +25,33 @@ export const SCAN_DIRS = ['electron/shared']
 /** 一个源文件算不算「声明了运行时下载资产」：同时出现 downloadUrl 与 sha256 才算。 */
 export function declaresDownloadedAssets(source) {
   return /downloadUrl\s*:/.test(source) && /sha256\s*:/.test(source)
+}
+
+/**
+ * 锁文件里的钉按结构核：package.json 的地址、锁文件 importers 的地址、packages 里解析出的那一项
+ * （地址、版本、完整性摘要）都得等于登记值。按字符串找会被注释里的字骗过。
+ */
+export function lockEntryErrors({ entry, version, lockText, manifestText }) {
+  // 只有锁文件钉用得上 YAML 解析，别的调用方（工程三个数）不为它加载依赖。
+  const yaml = createRequire(import.meta.url)('js-yaml')
+  const { package: name, tarball, integrity, sha256 } = entry
+  const lock = yaml.load(lockText)
+  const errors = []
+  const expect = (label, actual, wanted) => {
+    if (actual !== wanted) errors.push(`${label} 是 ${actual ?? '(没有)'}，登记的是 ${wanted}`)
+  }
+  const declared = JSON.parse(manifestText).dependencies?.[name]
+  const imported = lock.importers?.['.']?.dependencies?.[name]
+  expect(`package.json 的 ${name}`, declared, tarball)
+  expect(`锁文件 importers 里 ${name} 的 specifier`, imported?.specifier, tarball)
+  expect(`锁文件 importers 里 ${name} 的 version`, imported?.version, tarball)
+  expect(`锁文件里所有的 ${name}`, Object.keys(lock.packages ?? {}).filter((key) => key.startsWith(`${name}@`)).join(', '), `${name}@${tarball}`)
+  const resolved = lock.packages?.[`${name}@${tarball}`]
+  expect(`${name} 解析出的版本`, resolved?.version, version)
+  expect(`${name} 解析出的地址`, resolved?.resolution?.tarball, tarball)
+  expect(`${name} 解析出的完整性摘要`, resolved?.resolution?.integrity, integrity)
+  if (!/^[0-9a-f]{64}$/.test(sha256 ?? '')) errors.push(`${name} 缺独立算的 sha256（64 位十六进制）`)
+  return errors
 }
 
 export function evaluate({ registry, sources, today }) {
@@ -51,7 +79,13 @@ export function evaluate({ registry, sources, today }) {
       errors.push(`${where}：sourceFile ${pin.sourceFile} 不存在`)
       continue
     }
-    if (typeof pin.pinnedVersion === 'string' && !source.includes(pin.pinnedVersion)) {
+    if (path.posix.basename(pin.sourceFile) === 'pnpm-lock.yaml') {
+      if (!pin.lockEntry) errors.push(`${where}：钉在锁文件上的要写 lockEntry（package / tarball / integrity / sha256）`)
+      else {
+        const manifestText = sources.get('package.json') ?? fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8')
+        errors.push(...lockEntryErrors({ entry: pin.lockEntry, version: pin.pinnedVersion, lockText: source, manifestText }).map((error) => `${where}：${error}`))
+      }
+    } else if (typeof pin.pinnedVersion === 'string' && !source.includes(pin.pinnedVersion)) {
       errors.push(`${where}：登记的版本 ${pin.pinnedVersion} 在 ${pin.sourceFile} 里找不到——代码改了钉，登记没跟上（或反过来）`)
     }
     const reviewBy = Date.parse(`${pin.reviewBy}T00:00:00Z`)

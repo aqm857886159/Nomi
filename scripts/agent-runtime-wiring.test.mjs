@@ -56,6 +56,8 @@ describe('private pi build and test wiring', () => {
     const mise = fs.readFileSync(new URL('../mise.toml', import.meta.url), 'utf8')
     expect(mise).toMatch(/^node = "24\.24\.0"$/m)
     expect(mise).toContain(`pnpm = "${pkg.packageManager.split('@')[1]}"`)
+    // 帮助文档站有自己的锁文件和 packageManager，corepack 在那个目录里认它自己那一行。
+    expect(json('marketing-docs/package.json').packageManager).toBe(pkg.packageManager)
   })
 
   test('uses an independent strict NodeNext island without changing the CommonJS host', () => {

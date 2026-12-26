@@ -68,13 +68,19 @@
       "id": "sheetjs-xlsx-tarball",
       "what": "读表格附件的 SheetJS（xlsx），从官方 CDN 装 tarball；锁文件里的 sha512 就是校验和，对不上 pnpm 直接装不下去",
       "sourceFile": "pnpm-lock.yaml",
-      "pinnedVersion": "sha512-oLDq3jw7AcLqKWH2AhCpVTZl8mf6X2YReP+Neh0SJUzV/BdZYjth94tG5toiMB1PPrYtxOCfaoUCkvtuH+3AJA==",
+      "pinnedVersion": "0.20.3",
+      "lockEntry": {
+        "package": "xlsx",
+        "tarball": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
+        "integrity": "sha512-oLDq3jw7AcLqKWH2AhCpVTZl8mf6X2YReP+Neh0SJUzV/BdZYjth94tG5toiMB1PPrYtxOCfaoUCkvtuH+3AJA==",
+        "sha256": "8dc73fc3b00203e72d176e85b50938627c7b086e607c682e8d3c22c02bb99fe8"
+      },
       "upstreamReleasesUrl": "https://docs.sheetjs.com/docs/getting-started/installation/nodejs/",
       "whyNotLatest": "钉的就是最新版。要钉是因为 npm 上的 xlsx 停在带两个高危漏洞的 0.18.5，上游只在自家 CDN 发修过的版本，自动升包工具和 pnpm 审计都不会提醒我们看它。",
       "pinnedAt": "2026-12-26",
       "lastReviewed": "2026-12-26",
       "upstreamSeen": "官方安装页给出的版本是 0.20.3。结论：用它。",
-      "reviewBy": "2027-03-26"
+      "reviewBy": "2027-03-23"
     },
     {
       "id": "osv-scanner",
@@ -86,7 +92,7 @@
       "pinnedAt": "2026-12-26",
       "lastReviewed": "2026-12-26",
       "upstreamSeen": "最新发布版 v2.8.1（2026-12-22）。结论：用它。",
-      "reviewBy": "2027-03-26"
+      "reviewBy": "2027-03-19"
     }
   ]
 }
