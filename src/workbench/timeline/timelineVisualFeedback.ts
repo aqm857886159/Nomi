@@ -1,8 +1,5 @@
 import type { TimelineClip, TimelineTrack, TimelineTransition } from './timelineTypes'
 
-/** 预览和导出都做得出来的转场。 */
-const RENDERED_TYPES = new Set<TimelineTransition['type']>(['cut', 'dissolve', 'fade'])
-
 export type TimelineTransitionFeedbackReason =
   | 'missing_endpoint'
   | 'non_visual'
@@ -12,7 +9,6 @@ export type TimelineTransitionFeedbackReason =
   | 'not_contiguous'
   | 'invalid_duration'
   | 'duplicate_connection'
-  | 'unsupported_type'
 
 export type TimelineTransitionFeedback = {
   transition: TimelineTransition
@@ -62,7 +58,7 @@ function resolvedTransitionDuration(
   from: LocatedClip | undefined,
   to: LocatedClip | undefined,
 ): number | null {
-  if (transition.type === 'cut') return 0
+  if (transition.type !== 'dissolve' && transition.type !== 'fade') return 0
   if (transition.durationFrames !== undefined) return transition.durationFrames
   return from && to ? defaultTransitionFrames(from.clip, to.clip) : null
 }
@@ -87,11 +83,7 @@ export function resolveTimelineTransitionFeedback(
     const durationFrames = resolvedTransitionDuration(transition, from, to)
     let reason = connectionReason
 
-    if (reason === null && !RENDERED_TYPES.has(transition.type)) {
-      reason = 'unsupported_type'
-    }
-
-    if (reason === null && transition.type !== 'cut') {
+    if (reason === null && (transition.type === 'dissolve' || transition.type === 'fade')) {
       const shortestClip = Math.min(
         (from?.clip.endFrame ?? 0) - (from?.clip.startFrame ?? 0),
         (to?.clip.endFrame ?? 0) - (to?.clip.startFrame ?? 0),
@@ -105,12 +97,10 @@ export function resolveTimelineTransitionFeedback(
         reason = 'invalid_duration'
       } else if (outgoing.has(transition.fromClipId) || incoming.has(transition.toClipId)) {
         reason = 'duplicate_connection'
+      } else {
+        outgoing.add(transition.fromClipId)
+        incoming.add(transition.toClipId)
       }
-    }
-
-    if (reason === null && transition.type !== 'cut') {
-      outgoing.add(transition.fromClipId)
-      incoming.add(transition.toClipId)
     }
 
     return {
