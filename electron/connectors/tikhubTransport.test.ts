@@ -10,6 +10,7 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 const hardenedFetch = vi.fn();
 vi.mock("../hardenedFetch", () => ({ hardenedFetch: (...args: unknown[]) => hardenedFetch(...args) }));
 
+import { handOffToNetwork } from "../outboundDispatchEvidence";
 import { resolveShareVideo, searchReferences } from "./tikhubConnector";
 
 /** 固定选路到主域，隔离出路由层：本套只验 fetchTikhubJson 的出站形状。 */
@@ -26,6 +27,13 @@ function bytesOf(obj: unknown): { bytes: Buffer; status: number; contentType: st
 }
 
 beforeEach(() => hardenedFetch.mockReset());
+
+type TestDeps = { resolveHost: () => Promise<string>; failover: (failed: string) => Promise<string | null> };
+const toBackup = async (failed: string) => (failed === "api.tikhub.io" ? "api.tikhub.dev" : null);
+const hostsAsked = () => hardenedFetch.mock.calls.map(([url]) => new URL(url as string).host);
+/** 和真出口一样先记进出网账再失败：账上靠这一笔分「没写出去」和「不知道」。 */
+const overTheWire = (code: string, syscall: string) => (url: string, init: RequestInit) =>
+  handOffToNetwork(url, init, async () => { throw Object.assign(new TypeError("fetch failed"), { cause: Object.assign(new Error(code), { code, syscall }) }); });
 
 describe("fetchTikhubJson 出站契约", () => {
   it("带 Bearer 头 + 敏感头声明 + 禁重定向，命中 api.tikhub.io 高画质端点", async () => {
@@ -107,12 +115,12 @@ describe("fetchTikhubJson 出站契约", () => {
     });
   });
 
-  it("5xx → upstream", async () => {
-    // 主选 host 5xx 会触发一次 failover 探测；此处桩 failover 返回 null，坐实分类为 upstream 前的切域尝试。
+  // 按次计费的查询：对方答了 5xx 也可能已经扣了，不换线路替他再查一次。
+  it("5xx → upstream，只发这一次、不换线路", async () => {
     hardenedFetch.mockResolvedValue({ ...bytesOf({ code: 502 }), status: 502 });
-    await expect(
-      resolveShareVideo("https://v.douyin.com/x/", "k", { ...routeToPrimary, failover: async () => null }),
-    ).rejects.toMatchObject({ kind: "no-route" });
+    await expect(resolveShareVideo("https://v.douyin.com/x/", "k", { ...routeToPrimary, failover: toBackup }))
+      .rejects.toMatchObject({ kind: "upstream", status: 502 });
+    expect(hostsAsked()).toEqual(["api.tikhub.io"]);
   });
 
   it("envelope.code 非 200 但 http 200 也按错分类（信封优先）", async () => {
@@ -135,7 +143,7 @@ describe("fetchTikhubJson 出站契约", () => {
     });
   });
 
-  it("非 2xx 且非 JSON（如 502 HTML 网关页）→ 切域失败后 no-route", async () => {
+  it("非 2xx 且非 JSON（如 502 HTML 网关页）→ upstream，同样只发这一次", async () => {
     hardenedFetch.mockResolvedValue({
       bytes: Buffer.from("<html>502 Bad Gateway</html>", "utf8"),
       status: 502,
@@ -143,21 +151,28 @@ describe("fetchTikhubJson 出站契约", () => {
       finalUrl: "https://api.tikhub.io/",
       truncated: false,
     });
-    await expect(
-      resolveShareVideo("https://v.douyin.com/x/", "k", { ...routeToPrimary, failover: async () => null }),
-    ).rejects.toMatchObject({ kind: "no-route" });
+    await expect(resolveShareVideo("https://v.douyin.com/x/", "k", { ...routeToPrimary, failover: toBackup }))
+      .rejects.toMatchObject({ kind: "upstream", status: 502 });
+    expect(hostsAsked()).toEqual(["api.tikhub.io"]);
   });
 
-  it("hardenedFetch 拒绝（网络失败）→ 切域失败后 no-route", async () => {
-    // 现实里 hardenedFetch 会 reject（非 sync throw）。用 mockReturnValueOnce + 预挂 catch 的
-    // rejected promise：既真实模拟拒绝，又不让 vitest 记成未处理拒绝。只发一次（主选 host 拒绝→
-    // failover 桩 null→no-route），故 Once 即可；主选拒绝归类 upstream 后触发一次切域尝试。
-    const rejected = Promise.reject(new Error("ECONNREFUSED"));
-    rejected.catch(() => {}); // 预挂空 catch：消除「未处理拒绝」告警，真实拒绝仍会被 fetchTikhubJson 的 await 接住
-    hardenedFetch.mockReturnValueOnce(rejected);
-    await expect(
-      resolveShareVideo("https://v.douyin.com/x/", "k", { ...routeToPrimary, failover: async () => null }),
-    ).rejects.toMatchObject({ kind: "no-route" });
+  // 真出口在握手前就失败时会记一笔「没写出去」。拿得出这个证据才换线路。
+  it.each([
+    ["解析", (deps: TestDeps) => resolveShareVideo("https://www.tiktok.com/t/x/", "k", deps)],
+    ["搜索", (deps: TestDeps) => searchReferences({ platform: "douyin", keyword: "护肤" }, "k", deps)],
+  ])("%s：连都没连上 → 换备用线路再发；两条都连不上 → no-route", async (_name, ask) => {
+    hardenedFetch.mockImplementation(overTheWire("ECONNREFUSED", "connect"));
+    await expect(ask({ ...routeToPrimary, failover: toBackup })).rejects.toMatchObject({ kind: "no-route" });
+    expect(hostsAsked()).toEqual(["api.tikhub.io", "api.tikhub.dev"]);
+  });
+
+  it.each([
+    ["解析", (deps: TestDeps) => resolveShareVideo("https://www.tiktok.com/t/x/", "k", deps)],
+    ["搜索", (deps: TestDeps) => searchReferences({ platform: "douyin", keyword: "护肤" }, "k", deps)],
+  ])("%s：发出去以后断了 → 可能已经扣了，照实说 upstream，不再发", async (_name, ask) => {
+    hardenedFetch.mockImplementation(overTheWire("ECONNRESET", "read"));
+    await expect(ask({ ...routeToPrimary, failover: toBackup })).rejects.toMatchObject({ kind: "upstream" });
+    expect(hostsAsked()).toEqual(["api.tikhub.io"]);
   });
 });
 

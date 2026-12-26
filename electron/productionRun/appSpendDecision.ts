@@ -17,7 +17,7 @@ export async function askForAppSpend(
   newAttemptRequiresUserConfirmation: boolean,
 ) {
   const { vendor, model: modelKey, source } = order;
-  if (source?.kind === "text" || source?.kind === "adapter-compile" || (source?.kind === "script-trial" && source.nth === 1)) return true;
+  if (source?.kind === "text" || source?.kind === "adapter-compile" || source?.kind === "connector" || (source?.kind === "script-trial" && source.nth === 1)) return true;
   const browser = source?.kind === "browser" ? source : undefined;
   const mustAsk = !!browser || order.priorOutcomeUnknown || (order.explicitNew && newAttemptRequiresUserConfirmation);
   const price = quoteFinalRequest({ vendorKey: vendor, request }, readCatalog());

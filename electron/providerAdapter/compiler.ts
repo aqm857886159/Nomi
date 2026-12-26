@@ -262,7 +262,7 @@ async function generateModelContract(input: {
       continue;
     }
     try {
-      const contract = parseAdapterContractText(outcome.text);
+      const contract = parseAdapterContractText(outcome.reply.text);
       input.validate?.(contract);
       return contract;
     } catch (error) {

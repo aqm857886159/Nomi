@@ -23,6 +23,10 @@
       "reason": "制作流程 ProductionRun：按镜头花钱的持久编排——调度、暂停收尾、返工与续拍、预算账本，Nomi 独有"
     },
     {
+      "path": "electron/productionRun/appOrder.ts",
+      "reason": "不属于项目的一单（试跑脚本、读接入说明、查参考）先记进 ProductionRun 再发，回来分答了、没收、不知道三种，决定能不能再花一次钱"
+    },
+    {
       "path": "electron/productionRun/appSpendDecision.ts",
       "reason": "读图、接入认证和试模型共用 ProductionRun 待批身份，按网页来源、原单结果、显式新单和本地报价决定是否请创作者确认。"
     },
@@ -1365,10 +1369,6 @@
         "electron/catalog/*FileAccess*",
         "electron/catalog/*Commit*"
       ]
-    },
-    {
-      "path": "electron/catalog/imageEditProbe.ts",
-      "reason": "多供应商模型目录、中转地址、单价换算与各家供应商适配：Nomi 的供应商面，没有第三方等价物"
     },
     {
       "path": "electron/catalog/imageRouteFallback.ts",

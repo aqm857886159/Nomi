@@ -24,6 +24,8 @@ export type AppSpendSource = { kind: "browser"; subject: string; projectId?: str
   | { kind: "text" }
   /** 接入模型时读文档写说明卡：跟着「接入」那一下走，不另弹卡。回答留在账上，重启后接着用，不再叫一次。 */
   | { kind: "adapter-compile" }
+  /** 主窗口里他亲手点的查参考、贴链接：那一下点击就是同意，不另弹卡。 */
+  | { kind: "connector" }
   /** 试跑请求脚本里会计费的第几单。第一单就是那一下「测试运行」批的，之后每一单都要问。 */
   | { kind: "script-trial"; nth: number };
 export type AppSpendRequest = { vendor: string; model: string; kind: string; prompt: string; params: Record<string, unknown>; spendDecidedBy?: string;

@@ -25,11 +25,11 @@ vi.mock("../catalog/catalogStore", () => ({
   clearModelCatalogVendorApiKey: vi.fn(),
 }));
 
-import { resolveTikhubShareUrl, importTikhubShareUrl } from "./tikhubConnectorService";
+import { importTikhubShareUrl, searchTikhubReferences } from "./tikhubConnectorService";
 
 describe("TikHub consumers honour the enabled gate", () => {
   it("a disabled key is not decrypted and nothing is probed", async () => {
-    await expect(resolveTikhubShareUrl({ shareUrl: "https://v.douyin.com/x/" })).rejects.toMatchObject({ kind: "missing-key" });
+    await expect(searchTikhubReferences({ platform: "douyin", keyword: "x" })).rejects.toMatchObject({ kind: "missing-key" });
     await expect(importTikhubShareUrl({ projectId: "p1", shareUrl: "https://v.douyin.com/x/" })).rejects.toMatchObject({ kind: "missing-key" });
     expect(decryptString).not.toHaveBeenCalled();
     expect(resolveShareVideo).not.toHaveBeenCalled();
