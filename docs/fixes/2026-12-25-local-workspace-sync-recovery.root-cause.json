@@ -41,7 +41,8 @@
   "invariants": [
     "A known local, uninterrupted or interrupted save opens with its latest committed data.",
     "Different installations, divergent source bytes, missing preparations and rollback retain external-change protection.",
-    "Serialize the manifest once. Only local settings may hold an expected fingerprint and revision until acknowledgement."
+    "Serialize the manifest once. Only local settings may hold an expected fingerprint and revision until acknowledgement.",
+    "A library repair cannot replace a newer in-flight preparation for the same project. Only the final staged manifest may publish under its receipt, including legacy revision zero and an in-root directory alias."
   ],
   "invariant_owner_layer": {
     "layer": "electron/workspace/workspaceSyncBaseline.ts",
@@ -130,6 +131,7 @@
     "same_class_scan": [
       "door-map.mjs found five writes and two reads before this change. Four writes and two reads remain. Both maintenance paths now share the staged manifest publication.",
       "Checked workspaceRepository view-only writes and workspaceProjectIdentity backfill against the same interruption window.",
+      "The synchronous library repair can finish while the following asynchronous save prepares its bytes. The embedded-media migration can stage a second replacement of the same canonical manifest. The regression tests observe both orderings at the atomic file boundary.",
       "The lastWriterId sidecar had no production writer. No new project fields are needed. Other installations have separate local settings."
     ]
   },

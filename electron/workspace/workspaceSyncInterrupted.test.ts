@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -47,9 +48,18 @@ function setup() {
     } finally {
       interrupted.mockRestore();
     }
-    expect(readWorkspaceSyncBaseline(deps.settingsRoot, id, root)?.pending?.revision).toBe(read().revision);
+    expect(readWorkspaceSyncBaseline(deps.settingsRoot, id, root)?.pending?.revision).toBe(read().revision ?? 0);
   };
   return { base, root, deps, id, manifest, baseline, inspect, read, replace, interrupt };
+}
+
+function beforeStage(target: string, observe: () => void | Promise<void>) {
+  const prefix = path.join(path.dirname(target), `.${path.basename(target)}.`);
+  const open = fs.open.bind(fs) as (...args: unknown[]) => void;
+  vi.spyOn(fs, "open").mockImplementation(((...args: unknown[]) => {
+    if (!String(args[0]).startsWith(prefix)) return open(...args);
+    void Promise.resolve().then(observe).then(() => open(...args), args.at(-1) as (error: Error) => void);
+  }) as typeof fs.open);
 }
 
 describe("library after manifest replacement but before local sync acknowledgement", () => {
@@ -96,6 +106,69 @@ describe("library after manifest replacement but before local sync acknowledgeme
     expect(f.read().payload).toMatchObject({ cut: 2 });
     await f.replace(previous);
     expect((await f.inspect()).status).toBe("external-change");
+  });
+
+  it("keeps the next preparation when the library repairs its predecessor before the rename", async () => {
+    const f = setup();
+    await f.interrupt({ payload: { cut: 1 } });
+    let observed: Awaited<ReturnType<typeof f.inspect>> | undefined;
+    beforeStage(f.baseline, async () => {
+      observed ??= await f.inspect();
+    });
+    await saveWorkspaceProject(f.id, { payload: { cut: 2 } }, f.deps);
+    expect(observed).toMatchObject({ status: "ready", observedRevision: 1 });
+    expect(f.read().payload).toMatchObject({ cut: 2 });
+    const inspection = await f.inspect();
+    expect(inspection).toMatchObject({ status: "ready", observedRevision: 2 });
+    expect(readWorkspaceSyncBaseline(f.deps.settingsRoot, f.id, f.root)).toEqual({
+      rootPath: f.root, revision: 2, contentHash: inspection.contentHash,
+    });
+  });
+
+  it("publishes only the prepared final manifest when saving an embedded-media project", async () => {
+    const f = setup();
+    await f.replace({ ...f.read(), extra: "data:image/png;base64,aGVsbG8=" });
+    fs.unlinkSync(f.baseline);
+    expect((await f.inspect()).status).toBe("ready");
+    const prepared: unknown[] = [];
+    const published: unknown[] = [];
+    const snapshot = () => ({
+      revision: f.read().revision,
+      contentHash: createHash("sha256").update(fs.readFileSync(f.manifest)).digest("hex"),
+    });
+    beforeStage(f.manifest, () => {
+      if (prepared.length) published.push(snapshot());
+      prepared.push(readWorkspaceSyncBaseline(f.deps.settingsRoot, f.id, f.root)?.pending);
+    });
+    await saveWorkspaceProject(f.id, { payload: { cut: 1 } }, f.deps);
+    published.push(snapshot());
+    expect(published).toEqual(prepared);
+    expect(published).toHaveLength(1);
+    expect(f.read().extra).toMatch(/^nomi-local:\/\/asset\//);
+    expect(await f.inspect()).toMatchObject({ status: "ready", referencedAssetCount: 1, missingAssetCount: 0 });
+  });
+
+  it("accepts a prepared legacy viewport save with an omitted revision as revision zero", async () => {
+    const f = setup();
+    await f.replace({ ...f.read(), revision: undefined });
+    fs.unlinkSync(f.baseline);
+    expect((await f.inspect()).observedRevision).toBe(0);
+    await f.interrupt({ viewportsOnly: true, payload: { categoryViewports: { cast: { zoom: 0.5, offset: { x: 1, y: 2 } } } } });
+    expect(f.read()).not.toHaveProperty("revision");
+    await saveWorkspaceProject(f.id, { payload: { cut: 2 } }, f.deps);
+    expect(await f.inspect()).toMatchObject({ status: "ready", observedRevision: 1 });
+    expect(f.read().payload).toMatchObject({ cut: 2 });
+  });
+
+  it("acknowledges the same manifest through an in-workspace metadata directory alias", async () => {
+    const f = setup();
+    const dir = path.dirname(f.manifest);
+    const actual = path.join(f.root, "metadata");
+    fs.renameSync(dir, actual);
+    fs.symlinkSync(actual, dir, "junction");
+    await saveWorkspaceProject(f.id, { payload: { cut: 1 } }, f.deps);
+    expect(f.read().payload).toMatchObject({ cut: 1 });
+    expect(await f.inspect()).toMatchObject({ status: "ready", observedRevision: 1 });
   });
 
   it.each([false, true])("keeps one inspection consistent during continuous local saves (missing asset: %s)", async missing => {

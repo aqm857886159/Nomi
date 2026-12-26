@@ -6,7 +6,7 @@ import { readJsonFile, readJsonFileAsync, writeJsonFileAtomic, writeJsonFileAtom
 const SCHEMA_VERSION = 1;
 const BASELINE_FILE = "workspace-sync-baseline.json";
 const baselineAsyncQueues = new Map<string, ReturnType<typeof pLimit>>();
-const activeAsyncBaselineWrites = new Map<string, Map<string, WorkspaceSyncBaseline>>();
+const activeAsyncBaselineWrites = new Map<string, { id: string; changes: Map<string, WorkspaceSyncBaseline> }>();
 const pendingAsyncBaselineWrites = new Set<Promise<void>>();
 
 function trackBaselineWrite<T>(promise: Promise<T>): Promise<T> {
@@ -99,6 +99,9 @@ export function writeWorkspaceSyncBaseline(
   const id = String(projectId || "").trim();
   if (!id) throw new Error("projectId is required");
   const target = baselinePath(settingsRoot);
+  const active = activeAsyncBaselineWrites.get(target);
+  // 保存已接手这一项。此时盘上的旧预记仍可能匹配，不能让项目库补记它而覆盖即将落盘的后继。
+  if (beforeHash && active?.id === id) return false;
   const store = readStore(settingsRoot);
   const prior = store.projects[id];
   const updated = { rootPath: path.resolve(baseline.rootPath), revision: baseline.revision, contentHash: baseline.contentHash };
@@ -106,7 +109,7 @@ export function writeWorkspaceSyncBaseline(
     || prior.pending?.contentHash !== updated.contentHash || prior.pending.revision !== updated.revision)) return false;
   store.projects[id] = updated;
   writeJsonFileAtomic(target, store);
-  activeAsyncBaselineWrites.get(target)?.set(id, updated);
+  active?.changes.set(id, updated);
   return true;
 }
 
@@ -125,7 +128,7 @@ export async function writeWorkspaceSyncBaselineAsync(
     try {
       await limit(async () => {
         const concurrentSync = new Map<string, WorkspaceSyncBaseline>();
-        activeAsyncBaselineWrites.set(target, concurrentSync);
+        activeAsyncBaselineWrites.set(target, { id, changes: concurrentSync });
         try {
           const store = await readStoreAsync(settingsRoot);
           const registered = concurrentSync.get(id) ?? store.projects[id];
