@@ -492,7 +492,7 @@ describe('厂商名只在看得出区别时才出现', () => {
   })
 })
 
-// 变体行只在调用方声明「我存得了变体」时出现（画布节点 / 画布列表声明；分镜行没有存变体的字段，不声明）。
+// 变体行只在调用方声明「我存得了变体」时出现（画布节点 / 画布列表 / 分镜行都声明）。
 describe('变体行由调用方的一处声明决定', () => {
   const seedance = [{ ...option('doubao-seedance-2.0', 'apimart', 'Seedance 2.0'), kind: 'video' as const, meta: { archetypeId: 'seedance-2-apimart' } }]
   const menu = (overrides: Partial<ModelVariantMenu> = {}): ModelVariantMenu => ({ activeVariantId: 'fast', onPick: vi.fn(), ...overrides })
@@ -507,7 +507,7 @@ describe('变体行由调用方的一处声明决定', () => {
     expect(declared.onPick).toHaveBeenCalledWith({ value: 'apimart:doubao-seedance-2.0', vendor: 'apimart' }, 'mini')
   })
 
-  it('没声明（分镜行）→ 每个模型只一行，点它走原来的 onChange，变体一个字都不碰', () => {
+  it('没声明 → 每个模型只一行，点它走原来的 onChange，变体一个字都不碰', () => {
     const onChange = vi.fn()
     let view!: DedupedModelSelectView
     renderToStaticMarkup(createElement(function Probe() { view = useDedupedModelSelect(seedance, '', onChange, 'apimart'); return null }))

@@ -8,7 +8,7 @@ import { isVisualAnchor } from '../../../generationCanvas/agent/storyboardPrompt
 import { isAnchorFrozen } from '../../../generationCanvas/model/anchorBibleKeys'
 import { hasUsableResult, storyboardRowScopeItem } from '../../../generationCanvas/runner/generationScopeFacts'
 import { classifyGenerationScope } from '../../../../../electron/shared/agentCapabilities/generationShotScope'
-import { effectiveShotValue, missingRequiredSlots, plannedFirstFrameSlot, referencedVisualAnchors, resolveShotArchetypeMode, shotBindsAnchor } from '../shotRow/shotRowModel'
+import { missingRequiredSlots, plannedFirstFrameSlot, referencedVisualAnchors, resolveShotArchetypeMode, shotBindsAnchor, shotModelChoice } from '../shotRow/shotRowModel'
 import { findAnchorNode, findShotKeyframeNode, findShotNode } from './storyboardNodeBinding'
 import { findModelOptionByIdentifier } from '../../../../config/modelOptionResolvers'
 import { peekVendorPreferenceOrder } from '../../../common/useVendorPreference'
@@ -260,11 +260,10 @@ export function deriveStoryboardRowRuntimes(input: {
   return plan.shots.map((shot) => {
     const options = shot.shotKind === 'image' ? imageModelOptions : videoModelOptions
     const node = findShotNode(nodes, designId, shot)
-    const modelKey = effectiveShotValue(shot, node, 'modelKey')
-    const vendor = effectiveShotValue(shot, node, 'modelVendor')
+    const choice = shotModelChoice(shot, node)
     // 与模型框回显、执行落地同一个判定口：记了 vendor 按 (key, vendor)；没记按 pickImplicitVendorMatch。
-    const modelOption = findModelOptionByIdentifier(options, modelKey as string | undefined, vendor as string | undefined, peekVendorPreferenceOrder())
-    const mode = resolveShotArchetypeMode(modelOption, effectiveShotValue(shot, node, 'modeId') as string | undefined)?.mode ?? null
+    const modelOption = findModelOptionByIdentifier(options, choice.modelKey, choice.modelVendor, peekVendorPreferenceOrder())
+    const mode = resolveShotArchetypeMode(modelOption, choice)?.mode ?? null
     return { shot, mode, exec: deriveShotRowExec({ plan, shot, designId, nodes, mode }) }
   })
 }

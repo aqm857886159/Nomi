@@ -23,6 +23,11 @@ vi.mock("electron", async () => {
   return electronStub(nodeFs.mkdtempSync(path.join(os.tmpdir(), "nomi-param-value-type-")));
 });
 // 付费确认等的是人：这里替他点头，钱闸本身照旧真跑。
+// 即梦 CLI 这类发送会启动本机装的程序、用创作者自己的账号；这个文件里一律启动不了。
+vi.mock("../catalog/processOperation", async (original) => ({
+  ...await original<typeof import("../catalog/processOperation")>(),
+  executeProcessOperation: async () => { throw new Error("对拍不启动本机程序"); },
+}));
 vi.mock("../capabilityCore/rendererBridge", () => ({
   requestRendererDecision: async () => ({ confirmed: true }),
   requestRenderer: async (operation: string) => { throw new Error(`no renderer bridge: ${operation}`); },
@@ -53,6 +58,7 @@ import { isParameterControl, type DynamicModelControl } from "../../src/workbenc
 import { priceRequest } from "../../src/workbench/generationCanvas/spend/useNodePricePreview";
 import { quoteFinalRequest } from "../ai/onboarding/vendorPricePreview";
 import { createEmptyStoryboardPlan, storyboardShotToCreateNodesArgs } from "../../src/workbench/generationCanvas/agent/storyboardPlan";
+import { planModelSelection, updateShotAt } from "../../src/workbench/generationCanvas/agent/storyboardPlanEdits";
 import { buildPlannedNodeMeta } from "../../src/workbench/generationCanvas/agent/plannedNodeMeta";
 import { projectShotOntoNodeByPlanMode } from "../../src/workbench/creation/storyboard/exec/storyboardProjection";
 import {
@@ -97,6 +103,9 @@ const { createGenerationRuntimeAdapter } = await import("../capabilityCore/gener
 const bootstrap = createGenerationProviderBootstrap(catalog, { catalogReader: () => store.readCatalog() });
 const registry = createCatalogModuleRegistry(catalog, { readinessByProvider: bootstrap.readinessByProvider });
 const videoCandidates = deriveUsableVideoModelCandidates();
+
+/** 不走网络、靠本机装的程序发的供应商（即梦 CLI 等）：抓不到报文，真跑又会用创作者自己的账号，一律不发。 */
+const sentByLocalProgram = new Set(catalog.mappings.filter((mapping) => mapping.create?.process).map((mapping) => mapping.vendorKey));
 
 type Row = { vendor: string; modelKey: string; kind: "video" | "image" | "audio"; archetype: ModelArchetype; option: ModelOption };
 const rows: Row[] = catalog.models.flatMap((model): Row[] => {
@@ -405,9 +414,9 @@ function rowShot(row: Row, modeId: string, durationSec: number, params: Record<s
 }
 const planWith = (shot: PlanShot): StoryboardPlan => ({ ...createEmptyStoryboardPlan(), shots: [shot] }) as StoryboardPlan;
 
-/** 分镜行底栏：和画布节点同一套控件，行级 meta 里时长来自 durationSec（ShotComposerBar 的 metaOverrides）。 */
+/** 分镜行底栏：和画布节点同一套控件，时长来自 durationSec，和别的参数一起交给落画布那个构造器（ShotComposerBar 的 target）。 */
 function rowSurface(row: Row, shot: PlanShot): { controls: DynamicModelControl[]; meta: Record<string, unknown> } {
-  const meta = { ...storyboardComposerMeta({ modelKey: shot.modelKey, modelVendor: shot.modelVendor, modeId: shot.modeId, params: shot.params ?? {} }, entriesFor(row)), duration: shot.durationSec };
+  const meta = storyboardComposerMeta({ modelKey: shot.modelKey, modelVendor: shot.modelVendor, modeId: shot.modeId, params: { ...(shot.params ?? {}), duration: shot.durationSec } }, entriesFor(row));
   return { controls: storyboardComposerControls(row.option, meta, "video"), meta };
 }
 function rowHeadlineSeconds(row: Row, shot: PlanShot): string | undefined {
@@ -459,6 +468,77 @@ describe("分镜行改时长 → 行上显示 → 新建节点 / 写回节点 �
     }
     expect(mismatches).toEqual([]);
   }, 300_000);
+});
+
+// 换了模型，旧模型留下的秒数新模型收不下：行上一处写 5，新建的节点按默认 8 发，写回的节点存着 5、照样发 8。
+describe("行上的秒数新模型收不下：行上写的 = 节点存的 = 约价算的 = 发出去的", () => {
+  /** 创作者写 seconds 秒，应该落在哪一档：收得下就是它，收不下取最近的，一样近取短的。只从档案原文算，不问产品代码。 */
+  function expectedSeconds(control: ModelParameterControl, seconds: number): number {
+    const values = control.type === "select" ? control.options.flatMap((option) => admitNumber(option.value) ?? []) : [];
+    const { min = -Infinity, max = Infinity, step } = control;
+    if (values.length === 0) {
+      const inside = Math.min(max, Math.max(min, seconds));
+      if (!step || !Number.isFinite(min)) return inside;
+      return min + Math.round((inside - min) / step) * step;
+    }
+    return [...values].sort((a, b) => Math.abs(a - seconds) - Math.abs(b - seconds) || a - b)[0]!;
+  }
+
+  /** 真发出过报文的方式：有几个方式在参数之外就被供应商规则拦下（例如还缺素材），那里只能比「拦得一样」。 */
+  const reachedTheWire = new Set<string>();
+
+  async function expectSameSeconds(row: Row, shot: PlanShot, seconds: number, send = true): Promise<string[]> {
+    const wrong: string[] = [];
+    const where = `${row.vendor}/${row.modelKey}/${shot.modeId} 写着 ${shot.durationSec} 秒，该是 ${seconds} 秒`;
+    const declared = rawDeclaration(row, shot.modeId!, "duration")!;
+    const headline = rowHeadlineSeconds(row, shot);
+    if (!headline || !new RegExp(`^${seconds}(\\D|$)`).test(headline)) wrong.push(`${where}：行上写 ${headline}`);
+    const plan = planWith(shot);
+    const exact = !send || sentByLocalProgram.has(row.vendor) ? null : await sendNode(createdNode(row, planWith({ ...shot, durationSec: seconds }), { ...shot, durationSec: seconds }));
+    if (exact && !exact.failure) reachedTheWire.add(blockedKey(row, shot.modeId!));
+    for (const [path, node] of [["新建节点", createdNode(row, plan, shot)], ["写回节点", writtenBackNode(row, plan, shot)]] as const) {
+      const stored = admitNumber(metaOf(node).duration);
+      if (stored !== seconds) wrong.push(`${where}：${path}存 ${stored}`);
+      if (declared.type === "select") {
+        const price = priceOnNode(row, node, pricingFor("duration", declared));
+        if (price !== 100 + seconds) wrong.push(`${where}：${path}约价按 ${price === undefined ? "报不出" : price - 100} 秒`);
+      }
+      if (!exact) continue;
+      const sent = await sendNode(node);
+      if (JSON.stringify(sent) !== JSON.stringify(exact)) wrong.push(`${where}：${path}发 ${sent.failure ?? JSON.stringify(sent.body)}`);
+    }
+    return wrong;
+  }
+
+  const SWITCHED = [["apimart", "veo3.1-fast-official"], ["apimart", "veo3.1-quality-official"], ["runway", "veo3.1"], ["runway", "veo3.1_fast"]] as const;
+  it.each(SWITCHED.flatMap(([vendor, modelKey]) => [4, 5].map((seconds) => ({ vendor, modelKey, seconds }))))(
+    "Seedance 选 $seconds 秒，换成 $vendor $modelKey：行上、节点、约价、发出都是 4 秒", async ({ vendor, modelKey, seconds }) => {
+      const seedance = rowShot(rowOf("runninghub", "bytedance/seedance-2.0-global"), "text", seconds);
+      const row = rowOf(vendor, modelKey);
+      const switched = updateShotAt(planWith(seedance), 0, planModelSelection(modelKey, vendor)).shots[0]!;
+      // 创作者写的秒数不改写：换回 Seedance 还是他选的那个。
+      expect(switched).toMatchObject({ modelKey, modelVendor: vendor, durationSec: seconds });
+      expect(await expectSameSeconds(row, { ...switched, modeId: row.archetype.defaultModeId }, 4)).toEqual([]);
+    });
+
+  it("目录里每个有时长的视频方式 × 1 到 20 秒：四处是同一个数", async () => {
+    const wrong: string[] = [];
+    let cells = 0;
+    for (const row of rows.filter((candidate) => candidate.kind === "video")) {
+      for (const mode of row.archetype.modes) {
+        const declared = rawDeclaration(row, mode.id, "duration");
+        if (!declared || BLOCKED_BEFORE_PARAMS.has(blockedKey(row, mode.id)) || !modeTransportFor(mode, row.archetype, row.vendor)) continue;
+        for (let seconds = 1; seconds <= 20; seconds += 1) {
+          cells += 1;
+          // 行上、节点、约价每一秒都比；报文比三处：低于下限、中间、高于上限。
+          wrong.push(...await expectSameSeconds(row, rowShot(row, mode.id, seconds), expectedSeconds(declared, seconds), [1, 5, 20].includes(seconds)));
+        }
+      }
+    }
+    expect(cells).toBeGreaterThan(3000);
+    expect(reachedTheWire.size, [...reachedTheWire].join(" ")).toBeGreaterThan(150);
+    expect(wrong.slice(0, 40), `${wrong.length} 处对不上`).toEqual([]);
+  }, 600_000);
 });
 
 describe("旧目录配置（时长键叫 durationSeconds）的模型在分镜行改时长（设计卡 ★9.12：先复现）", () => {

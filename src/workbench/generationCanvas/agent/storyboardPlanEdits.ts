@@ -1,5 +1,6 @@
 import { validateAnchorModelFit, type AnchorModelFitIssue } from './storyboardAnchorPolicy'
-import { effectiveShotDurationSec, type PlanAnchor, type PlanAnchorCarrier, type PlanAnchorKind, type PlanShot, type StoryboardPlan } from './storyboardPlan'
+import { effectiveShotDurationSec, type PlanAnchor, type PlanAnchorCarrier, type PlanAnchorKind, type PlanModelChoice, type PlanShot, type StoryboardPlan } from './storyboardPlan'
+import { planModelChoiceOf } from '../../../../electron/shared/storyboard/storyboardPlan'
 import { nextStoryboardSubjectIds, renumberStoryboardShots } from '../../../../electron/shared/storyboard/storyboardSubjectIdentity'
 
 /**
@@ -24,51 +25,48 @@ export const DURATION_OPTIONS_SEC: readonly number[] = [4, 5, 6, 8, 10, 12, 15]
 /** 切到视频档/空方案首镜的兜底时长（秒）。 */
 const DEFAULT_VIDEO_DURATION_SEC = 5
 
-// ── 模型身份：(modelKey, modelVendor) 永远成对写 ──
+// ── 模型身份：(modelKey, modelVendor, 档位) 永远一起写 ──
 //
 // 身份唯一键是 `(vendor, modelKey)`：两家供应商提供同名模型（自定义中转也叫 gpt-image-2）是**两个模型**。
 // 2026-09-21 群反馈：分镜三处模型框各自只写 modelKey——镜头保留着旧 modelVendor，界面选的是 APIMart，
 // 请求却发去了自定义那家（花错钱）。修法不是在三个组件里各补一行，而是让「写模型」只有一种形状：
-//   · 类型上：`PlanShotPatch` / `PlanAnchorPatch` 不允许单独出现 modelKey 或 modelVendor；
+//   · 类型上：`PlanShotPatch` / `PlanAnchorPatch` 写了 modelKey 就必须把供应商和档位一起写明；
 //   · 运行时：`updateShotAt` / `updateAnchor` 再兜一次（`any` / 旧 JS 调用者也逃不掉）——
-//     补丁里有 modelKey 却没有 modelVendor，就把 modelVendor 清掉（「不知道哪家」回到旧数据的解析规则，
-//     绝不留一个为别的模型记下的供应商）。
+//     补丁里有 modelKey 却没有供应商或档位，就把那一项清掉（「不知道哪家」回到旧数据的解析规则、
+//     「没点档位」就是新模型的默认档，绝不留一个为别的模型记下的）。
 
-/** 模型身份两半：要么都不写，要么一起写（值可以是 undefined = 回「默认模型」）。 */
+/** 换模型：三样一起写（值可以是 undefined = 回「默认模型」/ 默认档）；不换模型：只许单独换档位。 */
 type PairedModelIdentity =
-  | { modelKey?: never; modelVendor?: never }
-  | { modelKey: string | undefined; modelVendor: string | undefined }
+  | { modelKey?: never; modelVendor?: never; variantId?: string }
+  | { modelKey: string | undefined; modelVendor: string | undefined; variantId: string | undefined }
 
-export type PlanShotPatch = Omit<Partial<PlanShot>, 'modelKey' | 'modelVendor'> & PairedModelIdentity
-export type PlanAnchorPatch = Omit<Partial<PlanAnchor>, 'modelKey' | 'modelVendor'> & PairedModelIdentity
+export type PlanShotPatch = Omit<Partial<PlanShot>, 'modelKey' | 'modelVendor' | 'variantId'> & PairedModelIdentity
+export type PlanAnchorPatch = Omit<Partial<PlanAnchor>, 'modelKey' | 'modelVendor' | 'variantId'> & PairedModelIdentity
 
 /**
- * 「给这一镜/这张锚换模型」的**唯一**写法：(modelKey, vendor) 成对落盘，模式与参数随模型清空
- * （它们属于上一个模型）。空 modelKey = 回「默认模型」，供应商一起清。
+ * 「给这一镜/这张锚换模型」的**唯一**写法：模型、供应商、档位一起落盘，模式与参数随模型清空
+ * （它们属于上一个模型）。空 modelKey = 回「默认模型」，供应商和档位一起清；没点档位 = 新模型的默认档。
  * 镜卡底栏与锚行共用这个模型身份写口。
  */
-export function planModelSelection(modelKey: string | undefined, modelVendor: string | undefined): {
+export function planModelSelection(modelKey: string | undefined, modelVendor: string | undefined, variantId?: string): {
   modelKey: string | undefined
   modelVendor: string | undefined
+  variantId: string | undefined
   modeId: undefined
   params: undefined
 } {
-  const key = modelKey?.trim() || undefined
-  return { modelKey: key, modelVendor: key ? modelVendor?.trim() || undefined : undefined, modeId: undefined, params: undefined }
+  const { modelKey: key, ...rest } = planModelChoiceOf({ modelKey: modelKey?.trim(), modelVendor: modelVendor?.trim(), variantId })
+  return { modelKey: key, modelVendor: key ? rest.modelVendor : undefined, variantId: key ? rest.variantId : undefined, modeId: undefined, params: undefined }
 }
 
-/** 运行时兜底：补丁带了 modelKey 却没带 modelVendor → modelVendor 置空，绝不沿用上一个模型的供应商。 */
-function pairModelIdentity<T extends { modelKey?: unknown; modelVendor?: unknown }>(patch: T): T {
-  if (Object.prototype.hasOwnProperty.call(patch, 'modelKey') && !Object.prototype.hasOwnProperty.call(patch, 'modelVendor')) {
-    return { ...patch, modelVendor: undefined }
-  }
-  return patch
+/** 运行时兜底：补丁换了模型却没写明供应商或档位 → 那一项置空，绝不沿用上一个模型的。 */
+function pairModelIdentity<T extends { modelKey?: unknown }>(patch: T): T {
+  return Object.prototype.hasOwnProperty.call(patch, 'modelKey') ? { modelVendor: undefined, variantId: undefined, ...patch } : patch
 }
 
-/** 继承上一镜的模型时，两半一起继承（只继承 modelKey 会让新镜落到「同名里排第一的那家」）。 */
-function inheritedModelIdentity(source: PlanShot | undefined): Partial<Pick<PlanShot, 'modelKey' | 'modelVendor'>> {
-  if (!source?.modelKey) return {}
-  return { modelKey: source.modelKey, ...(source.modelVendor ? { modelVendor: source.modelVendor } : {}) }
+/** 继承上一镜的模型：整份选择一起继承（少继承一项，新镜就落到别的供应商或别的档位）。没选模型的行没有供应商和档位可继承。 */
+function inheritedModelChoice(source: PlanShot): PlanModelChoice {
+  return planModelChoiceOf(source.modelKey ? source : { modeId: source.modeId })
 }
 
 /** style 默认文本锚（每镜常驻，拼进 prompt）；character/scene/prop 默认视觉锚（生成参考图）。 */
@@ -179,8 +177,7 @@ export function addShot(plan: StoryboardPlan, reservedShotIds?: readonly string[
     ...(lastKind ? { shotKind: lastKind } : {}),
     ...(last?.sceneId ? { sceneId: last.sceneId } : {}),
     ...(lastKind === 'video' && lastKeyframeEnabled ? { keyframe: { enabled: true, prompt: '' } } : {}),
-    ...inheritedModelIdentity(last),
-    ...(last?.modeId ? { modeId: last.modeId } : {}),
+    ...(last ? inheritedModelChoice(last) : {}),
     // 画幅继承但不拷整份 params——其余参数（负向词/清晰度…）是那一镜的创作选择，新镜从默认起。
     ...(lastAspect !== undefined ? { params: { aspect_ratio: lastAspect } } : {}),
     // 时长继承（图片镜=停留时长语义，经 effectiveShotDurationSec 吃掉旧数据的 0）。
@@ -200,8 +197,7 @@ export function insertShotAt(plan: StoryboardPlan, pos: number, reservedShotIds?
         index: pos + 1,
         ...(previous.shotKind ? { shotKind: previous.shotKind } : {}),
         ...(previous.sceneId ? { sceneId: previous.sceneId } : {}),
-        ...inheritedModelIdentity(previous),
-        ...(previous.modeId ? { modeId: previous.modeId } : {}),
+        ...inheritedModelChoice(previous),
         ...(previous.params?.aspect_ratio !== undefined ? { params: { aspect_ratio: previous.params.aspect_ratio } } : {}),
         durationSec: effectiveShotDurationSec(previous) || DEFAULT_VIDEO_DURATION_SEC,
         anchorIds: [],

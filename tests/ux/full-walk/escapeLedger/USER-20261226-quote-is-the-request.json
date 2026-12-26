@@ -1,0 +1,35 @@
+{
+  "id": "USER-20261226-quote-is-the-request",
+  "since": "2026-12-26",
+  "source": "用户在自己的真项目里让助手做分镜",
+  "category": "parameter-contract",
+  "problem": "创作者说用 Seedance 2.0 Mini、480p、竖屏，助手说已保存；确认卡按 720p 横屏报价，真要发的是 Fast 档",
+  "context": {
+    "kind": "multi-source-drift",
+    "evidence": "没落画布的镜头另拼一份草稿去问价，落画布走另一个造法；档位在分镜方案里没有存处。"
+  },
+  "existingInvariants": [
+    3
+  ],
+  "ironLaws": [
+    "⑪"
+  ],
+  "useCases": [
+    "S2"
+  ],
+  "fullWalkJourneys": [
+    "J04-agent-multishot-spend"
+  ],
+  "status": "reviewed",
+  "manualReview": "reviewed",
+  "rootCauseContract": "docs/fixes/2026-12-26-quote-is-the-request.root-cause.json",
+  "classCheck": {
+    "kind": "matrix",
+    "file": "electron/parity/storyboardQuoteParity.matrix.test.ts"
+  },
+  "evidence": [
+    "electron/parity/storyboardQuoteParity.matrix.test.ts",
+    "src/workbench/creation/storyboard/unknownParameterKeys.docPlan.test.ts"
+  ],
+  "completionCommits": []
+}

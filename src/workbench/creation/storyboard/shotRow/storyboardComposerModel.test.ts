@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { ModelOption } from '../../../../config/models'
 import { planModelSelection } from '../../../generationCanvas/agent/storyboardPlanEdits'
 import { parameterPlacement } from '../../../generationCanvas/nodes/controls/parameterControlModel'
-import { composerEntryIndex, storyboardComposerChange, storyboardComposerControls, storyboardComposerMeta } from './storyboardComposerModel'
+import { composerEntryIndex, storyboardComposerChange, storyboardComposerControls, storyboardComposerMeta, storyboardModelPick } from './storyboardComposerModel'
 
 /**
  * 分镜行复用画布底栏的数据适配层：显示值走落画布同一个构造器，改一个控件写回分镜的那一处。
@@ -112,5 +112,36 @@ describe('分镜行搬进高级设置后：存的、发的字段改前改后一�
     const picked = planModelSelection('doubao-seedance-2.5', 'apimart')
     expect(picked).toMatchObject({ modelKey: 'doubao-seedance-2.5', modelVendor: 'apimart' })
     expect(planModelSelection('', picked.modelVendor)).toEqual({ modelKey: undefined, modelVendor: undefined, modeId: undefined, params: undefined })
+  })
+})
+
+/** 点模型菜单的一行：分档的模型每档一行（标准 / Fast / Mini），和画布节点同一条规则。 */
+describe('storyboardModelPick：点了哪一行，这一镜就写哪几样', () => {
+  const SEEDANCE_2 = { value: 'doubao-seedance-2.0', label: 'Seedance 2.0', vendor: 'apimart', modelKey: 'doubao-seedance-2.0', kind: 'video' } as ModelOption
+  const row = { modelKey: 'doubao-seedance-2.0', modelVendor: 'apimart', modeId: 'omni', variantId: 'standard', params: { resolution: '1080p', aspect_ratio: '9:16', seed: 7 } }
+  const mini = { modelKey: 'doubao-seedance-2.0', modelVendor: 'apimart', variantId: 'mini' }
+
+  it('只换档位：方式、画幅、种子留着；Mini 没有的 1080p 换成它收得下的那一档', () => {
+    const patch = storyboardModelPick(row, SEEDANCE_2, mini, 'video')
+    expect(patch).toMatchObject({ ...mini, modeId: 'omni', params: { aspect_ratio: '9:16', seed: 7 } })
+    expect(['480p', '720p']).toContain(patch.params?.resolution)
+  })
+
+  it('换档位时清晰度两档都有就不动', () => {
+    expect(storyboardModelPick({ ...row, params: { resolution: '480p' } }, SEEDANCE_2, mini, 'video').params).toEqual({ resolution: '480p' })
+  })
+
+  it('换了模型：和以前一样整份换，档位只认这次点的那一行', () => {
+    expect(storyboardModelPick(row, SEEDANCE_2, { modelKey: 'seedance-2-5', modelVendor: 'kie' }, 'video')).toEqual(planModelSelection('seedance-2-5', 'kie'))
+    const other = { ...mini, modelVendor: 'kie' }
+    expect(storyboardModelPick(row, SEEDANCE_2, other, 'video')).toEqual(planModelSelection('doubao-seedance-2.0', 'kie', 'mini'))
+  })
+
+  it('跟着默认模型的一行点了 Mini：模型和档位一起写下', () => {
+    expect(storyboardModelPick({}, SEEDANCE_2, mini, 'video')).toEqual(planModelSelection('doubao-seedance-2.0', 'apimart', 'mini'))
+  })
+
+  it('回到「默认模型」：档位跟着清掉', () => {
+    expect(storyboardModelPick(row, SEEDANCE_2, { modelKey: '' }, 'video')).toMatchObject({ modelKey: undefined, variantId: undefined, modeId: undefined, params: undefined })
   })
 })

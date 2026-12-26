@@ -98,7 +98,7 @@ export function RowStage(overrides: RowOverrides & { clip?: boolean; width?: num
   // 红格读 exec.missingSlots（与真机同一个 owner）：夹具不自己编「缺什么」，按这一行的模式问 missingRequiredSlots。
   // 场景要演别的状态时（如 sb-row-05）照样可以整份覆盖。
   const models = shot.shotKind === 'image' ? LAB_IMAGE_MODELS : LAB_VIDEO_MODELS
-  const mode = resolveShotArchetypeMode(findModelOptionByIdentifier(models, shot.modelKey, shot.modelVendor), shot.modeId)?.mode ?? null
+  const mode = resolveShotArchetypeMode(findModelOptionByIdentifier(models, shot.modelKey, shot.modelVendor), shot)?.mode ?? null
   const exec = labExec({ missingSlots: missingRequiredSlots(mode, shot, LAB_ANCHORS), ...overrides.exec })
   // 证据脚本用 ?lang=en 把同一格再截一遍英文（格子本身只登记中文一份）；不带参数 = 原样，不多包一层。
   const gate = (node: JSX.Element): JSX.Element => (new URL(window.location.href).searchParams.get('lang') === 'en' ? <LabLocaleGate locale="en">{node}</LabLocaleGate> : node)

@@ -52,7 +52,6 @@ const UNION_USERS = [
   'src/workbench/common/useDedupedModelSelect.ts',
   // 存不下档、今天读的是全部档的参数：按档给要先定「镜头记不记档 / 指纹分不分档」，下一刀（设计卡「下一刀」）。
   'electron/catalog/apimartModelHealth.ts',
-  'src/workbench/creation/storyboard/shotRow/shotRowModel.ts',
   'src/ui/onboarding/ModelCapabilityEditor.tsx',
   'src/ui/onboarding/customCallScriptModes.ts',
   'src/ui/onboarding/modelCapabilityProjection.ts',

@@ -28,6 +28,7 @@ export {
   rescopeArchetypeVariant,
   resolveModelArchetype,
   specializeArchetypeForVendor,
+  archetypeChoiceInMeta,
   variantRecordedInMeta,
 } from "./entry";
 export type { ArchetypeModelLike, ArchetypeVariantPick, ArchetypeVariantRequest } from "./entry";

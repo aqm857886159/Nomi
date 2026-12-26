@@ -22,6 +22,7 @@ import type { ResolvedModelName } from "../shared/agentCapabilities/modelHandle"
 import { generationTaskReference } from "../shared/agentCapabilities/taskReference";
 import type { VideoModelCandidate } from "../shared/videoCapabilities/recommendation";
 import { paramSeconds } from "../shared/videoCapabilities/paramValue";
+import { unsavedTitleNote } from "../shared/storyboard/storyboardSubjectAdapter";
 import type { GenerationDefaultTaskKind } from "../shared/contracts/generationModelDefaultsContract";
 import { referenceDemandForRole } from "../shared/canvas/edgeAdmission";
 import type { ProjectAgentApprovalPolicy } from "../shared/agentCapabilities/capabilityApprovalPolicy";
@@ -225,6 +226,7 @@ export async function persistCreatedDraft(input: {
     namesReceipt: input.namesReceipt,
     deviations: input.deviations,
     anchorsOnly: input.anchorsOnly,
+    titleNote: savedPlan && unsavedTitleNote(input.planShots),
     duplicateRunId: input.operations.findGeneratingDuplicate?.(input.projectId, operation),
   });
 }
@@ -236,6 +238,7 @@ export function buildCreatedDraftReceipt(input: {
   namesReceipt: DraftNamesReceipt;
   deviations: readonly DeclaredDefaultDeviation[];
   anchorsOnly?: boolean;
+  titleNote?: string;
   duplicateRunId?: string;
 }): Record<string, unknown> {
   const { deviations } = input;
@@ -249,7 +252,7 @@ export function buildCreatedDraftReceipt(input: {
     ...(input.savedPlan ? { storyboardSaved: input.savedPlan } : {}),
     ...input.namesReceipt,
     ...(deviations.length ? { modelDeviatesFromUserDefault: deviations, defaultDeviationNote: DECLARED_DEFAULT_DEVIATION_NOTE } : {}),
-    ...(input.anchorsOnly ? { note: anchorsNote } : {}),
+    ...(input.anchorsOnly ? { note: anchorsNote } : input.titleNote ? { note: input.titleNote } : {}),
     ...(input.duplicateRunId ? { notice: desktopT("operation.duplicateGenerating", { operationId: input.duplicateRunId }) } : {}),
   };
 }

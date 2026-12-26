@@ -1,0 +1,200 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-26-quote-is-the-request",
+  "problem_type": "The price shown before generating is computed from a second, hand-built request instead of the one that will be sent",
+  "symptom": "创作者说「用 Seedance 2.0 Mini、480p、竖屏」，六段。助手说已保存；确认卡按另一个清晰度和画幅算了价，真要发出去的又是第三样：Fast 档。三处没有两处一样。",
+  "direct_cause": "分镜方案没有放档位的格子，助手填的 variantId 收下就丢、回执不说；还没落画布的镜头另拼一份草稿去问价，清晰度和画幅放进没有任何地方读的 meta.params，问价读到的是默认值。",
+  "class_root": "「还没落画布的一镜」有两个造法：落画布走 plannedNodeMeta，报价走 draftNodeFromPlanNode。同一个意图（档位、清晰度、画幅、秒数、带哪几张参考）在草稿、节点、请求里各解释一遍，没有一处拿整个目录把两边摆在一起比。",
+  "affected_population": [
+    "在分镜表里点整批或单行生成、镜头还没落到画布的创作者（全目录 3099 种选法，修前 3099 种报价请求和真发的不是同一份）",
+    "让助手指定档位的创作者（软件里的助手和外部助手都丢）",
+    "方案里留着没有哪一镜用得上的参考卡的创作者（卡照样出图、照样花钱）"
+  ],
+  "context": {
+    "kind": "multi-source-drift",
+    "evidence": "同一镜的草稿（storyboardRowDrafts 自己拼）和落画布的节点（plannedNodeMeta 造）是两份；报价读前一份，发送读后一份。"
+  },
+  "scope_paths": [
+    "electron/capabilityCore/generationAuthoredSettings.ts",
+    "electron/capabilityCore/generationDocumentPlan.ts",
+    "electron/capabilityCore/generationDocumentPlanPatch.ts",
+    "electron/capabilityCore/generationDraftAdmission.ts",
+    "electron/capabilityCore/generationPlanPatch.ts",
+    "electron/capabilityCore/mcpGenerationPlanning.ts",
+    "electron/shared/agentCapabilities/canvasModelShapes.ts",
+    "electron/shared/agentCapabilities/canvasRead.ts",
+    "electron/shared/agentCapabilities/generationPlanSchemas.ts",
+    "electron/shared/agentCapabilities/verbs/draftShotsProjection.ts",
+    "electron/shared/agentLane/draftCanvasLanding.ts",
+    "electron/shared/modelArchetypes/entry.ts",
+    "electron/shared/storyboard/storyboardPlan.ts",
+    "electron/shared/storyboard/storyboardPlanSchema.ts",
+    "electron/shared/storyboard/storyboardShotScope.ts",
+    "electron/shared/storyboard/storyboardSubjectAdapter.ts",
+    "src/workbench/creation/storyboard/exec/storyboardAutoReference.ts",
+    "src/workbench/creation/storyboard/exec/storyboardProjection.ts",
+    "src/workbench/creation/storyboard/exec/storyboardRowActions.ts",
+    "src/workbench/creation/storyboard/exec/storyboardRowDrafts.ts",
+    "src/workbench/generationCanvas/agent/applyCanvasToolCall.ts",
+    "src/workbench/generationCanvas/agent/plannedNodeMeta.ts",
+    "src/workbench/generationCanvas/agent/storyboardPlan.ts",
+    "src/workbench/generationCanvas/model/storyboardOverrides.ts"
+  ],
+  "entry_points": [
+    "分镜表整批生成、单行生成、重生成的确认卡",
+    "软件里的助手 add_shots / update_shots，外部助手 propose_storyboard_plan",
+    "分镜行和参考卡底栏手动选档位",
+    "助手回头读画布"
+  ],
+  "external_sources": [
+    {
+      "kind": "official-doc",
+      "url": "https://github.com/stripe/openapi/blob/2b75040c793dde22a3382eed6054a4bdbcf6e028/openapi/spec3.json#L117156",
+      "checked_at": "2026-12-26",
+      "purpose": "create_preview 返回的就是真账单那个 invoice 形状，走同一段计算；要和真账单一样，就把预览时用的输入原样再传一次。"
+    },
+    {
+      "kind": "source-code",
+      "url": "https://github.com/Comfy-Org/ComfyUI_frontend/blob/7eefc0787fadc2d449da03ecd1d38c303c5aa379/src/composables/node/useNodePricing.ts#L45-L74",
+      "checked_at": "2026-12-26",
+      "purpose": "价签直接读节点此刻的控件和连线，也就是随后要发的那几个；等上游才知道的值写估不出，不猜。"
+    }
+  ],
+  "invariants": [
+    "一镜的草稿就是落画布会得到的那张节点：meta 只由 plannedNodeMetaOf 造，报价、卡上的模型名和清晰度、提交前检查都从这张节点读。",
+    "助手填的每一格要么存进方案，要么当场说没改；入参表里的键必须是方案里有的键。",
+    "批量卡上的参考卡，都是出图后真会绑进某一镜的卡。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "src/workbench/generationCanvas/agent/plannedNodeMeta.ts",
+    "tests": [
+      "electron/parity/storyboardQuoteParity.matrix.test.ts"
+    ]
+  },
+  "detected_by": "user",
+  "recurrence_check_on": "2027-01-09",
+  "doors": [
+    {
+      "kind": "write",
+      "path": "src/workbench/creation/storyboard/exec/storyboardRowDrafts.ts",
+      "symbol": "plannedNodeMetaOf"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/agent/applyCanvasToolCall.ts",
+      "symbol": "plannedNodeMetaOf"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/creation/storyboard/agentStoryboardDesign.ts",
+      "symbol": "patchStoryboardSubject"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/creation/storyboard/exec/storyboardRowActions.ts",
+      "symbol": "storyboardBatchDrafts"
+    }
+  ],
+  "door_reduction": {
+    "before": 5,
+    "after": 4,
+    "why_not": "删掉的是 draftNodeFromPlanNode 自己拼的那份 meta。剩下两个写口是同一个造法的两个时刻：确认前在内存里造一张草稿来报价，确认后落进画布；合成一个就得先写画布再报价，创作者点取消也会留下节点。"
+  },
+  "generality_proof": "对拍从目录和档案现取每个模型 × 方式 × 档位 × 清晰度 × 画幅，两边都走真函数：一边是报价问的请求，另一边是真把这一镜落到画布后由 buildCatalogTaskRequest 造的请求。目录加型号格子自己变多；谁再给草稿另拼一样，同一份对拍立刻红。助手那一侧按入参表的键逐格过，多一格不填期望就过不了类型。",
+  "shared_boundaries": [
+    {
+      "path": "src/workbench/generationCanvas/agent/plannedNodeMeta.ts",
+      "symbol": "plannedNodeMetaOf",
+      "responsibility": "计划里的一镜变成画布节点那份 meta 的唯一造法。"
+    },
+    {
+      "path": "electron/shared/storyboard/storyboardSubjectAdapter.ts",
+      "symbol": "patchStoryboardSubject",
+      "responsibility": "助手改一行：认识的格写进方案，不认识的当场拒收。"
+    },
+    {
+      "path": "electron/shared/modelArchetypes/entry.ts",
+      "symbol": "archetypeChoiceInMeta",
+      "responsibility": "画布节点上记着的方式和档位只有这一个读法。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/workbench/creation/storyboard/exec/storyboardRowDrafts.ts",
+      "entry_point": "shotRowDrafts",
+      "disposition": "enforced",
+      "evidence": "草稿的 meta 改由 plannedNodeMetaOf 造，自己拼的那份删掉；全目录对拍 169 组全绿，修前全红。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/agent/applyCanvasToolCall.ts",
+      "entry_point": "create_canvas_nodes",
+      "disposition": "enforced",
+      "evidence": "落画布用同一个 plannedNodeMetaOf，对拍的真发那一边走的就是它。"
+    },
+    {
+      "path": "electron/shared/agentCapabilities/canvasModelShapes.ts",
+      "entry_point": "storyboardPlanParamsSchema",
+      "disposition": "enforced",
+      "evidence": "入参表的键由 StoredBy<PlanShot> 在编译期判：方案里没有的键写不进来；台词、字幕、转场三格产品本来就不存，已从入参表拿掉。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/spend/useNodePricePreview.ts",
+      "entry_point": "priceCandidateOf",
+      "disposition": "not-affected",
+      "evidence": "画布节点问价直接读那张节点，本来就是要发的那一份（pricePreviewMatchesSubmittedWire 守着）。"
+    }
+  ],
+  "recurrence_of": "2026-09-26-generation-variant-single-owner",
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "同一个「卡上写的和真发的不是同一档」第三次出现：2026-09-26 是三处各推一遍档位，2026-10-06 分镜行明写没有档位选择器，这次是草稿另拼一份加方案没有档位。前两次都只修了各自那一处。",
+    "same_class_scan": [
+      "git grep draftNodeFromPlanNode / patchStoryboardSubject / patchStoryboardAuthoring：11 个文件逐个核过。",
+      "git grep meta.params / meta.modeId / meta.variantId：画布读取和分镜覆盖标记两处读错的键已改到 archetypeChoiceInMeta。",
+      "铁律 ⑪ 可达性矩阵：分镜行和参考卡的「变体」两类缺口从登记表删掉。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "src/workbench/generationCanvas/agent/plannedNodeMeta.ts",
+    "invariant": "报价用的草稿和落画布的节点由同一个函数造。",
+    "failure_mode": "草稿没有自己的拼法，少一个字段就两边一起少，对拍里「档位、清晰度、画幅就是方案里写的」那几条断言会红；助手填了方案没有的格，当场拒收并说是哪一格。",
+    "exception_policy": "none",
+    "strategy": "route-deletion：删掉 draftNodeFromPlanNode 自己拼的那份请求；shared-core：草稿和落画布共用 plannedNodeMetaOf；type-or-schema：入参表的键受方案类型约束。",
+    "artifacts": [
+      "src/workbench/generationCanvas/agent/plannedNodeMeta.ts",
+      "electron/shared/agentCapabilities/canvasModelShapes.ts"
+    ]
+  },
+  "regression_tests": [
+    "electron/parity/storyboardQuoteParity.matrix.test.ts",
+    "src/workbench/creation/storyboard/unknownParameterKeys.docPlan.test.ts",
+    "electron/parity/paramValueType.parity.test.ts",
+    "src/workbench/creation/storyboard/exec/storyboardBatchScope.test.ts"
+  ],
+  "class_regression_tests": [
+    "electron/parity/storyboardQuoteParity.matrix.test.ts",
+    "src/workbench/creation/storyboard/unknownParameterKeys.docPlan.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "src/workbench/creation/storyboard/exec/storyboardRowDrafts.ts",
+      "electron/shared/agentCapabilities/canvasModelShapes.ts"
+    ],
+    "rationale": "草稿自己拼的 meta.modeId / meta.params 删掉；入参表里产品本来就不存的台词、字幕、转场三格删掉。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "镜头怎么从分镜方案变成一次生成是 Nomi 自己的领域规则，没有第三方依赖决定它。",
+    "exit_criteria": []
+  },
+  "migration": "方案只多一个可选字段 variantId，旧项目没有它就照旧用默认档，不改写。0.25.1 能打开新版存的项目，打开不动盘；在 0.25.1 里存一次，方案里的档位会丢（别的字段都在），再回新版要重新选。",
+  "residual_risks": [
+    "对拍比的是两份请求，不比真扣的钱；真扣多少由协调用真项目发一条最便宜的来核。",
+    "点确认时还没有绑定是哪一份请求，下一刀做。",
+    "外部 patch_shots 没有单改档位的格，写了会被拒，要重新交整份方案。"
+  ]
+}

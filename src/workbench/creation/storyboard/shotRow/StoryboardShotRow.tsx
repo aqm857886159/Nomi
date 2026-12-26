@@ -26,7 +26,7 @@ import { findModelOptionByIdentifier } from '../../../../config/modelOptionResol
 import { useVendorPreferenceOrder } from '../../../common/useVendorPreference'
 import type { PromptSegmentRange, StoryboardProfile } from '../../../generationCanvas/agent/storyboardPlan'
 import type { ModelOption } from '../../../../config/models'
-import { resolveShotArchetypeMode } from './shotRowModel'
+import { modelChoiceOnNode, resolveShotArchetypeMode } from './shotRowModel'
 import { translateModelDisplayText } from '../../../../i18n/modelDisplayText'
 import { isPortraitBox, visualColumnWidth, type FrameMediaBox } from './shotFrameGeometry'
 import type { ShotRowExec } from '../exec/storyboardRowStatus'
@@ -215,7 +215,8 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
   const isImageShot = shot.shotKind === 'image'
   // 档案按 (modelKey, modelVendor) 取：同名两家的档案/参数可以不同，按名字取会拿到另一家的模式表。
   const modelOption = findModelOptionByIdentifier(modelOptions ?? [], shot.modelKey, shot.modelVendor, orderedVendorKeys)
-  const resolved = resolveShotArchetypeMode(modelOption, shot.modeId)
+  const { variantId } = modelChoiceOnNode(shot, exec?.node)
+  const resolved = resolveShotArchetypeMode(modelOption, { modeId: shot.modeId, variantId })
   const resolvedMode = resolved?.mode ?? null
   // 行上摆着、当前模式用不上的参考图：一句话点名（模式名与下拉同一个出口；换哪个模式才带得上也说出来）。
   const ignoredNames = (exec?.ignoredAnchors ?? []).map((anchor) => anchor.name).join(t('storyboardEditor.anchorPolicy.nameSeparator'))
@@ -468,6 +469,7 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
         </ReferenceNamesContext.Provider>
         <ShotComposerBar
           shot={shot}
+          variantId={variantId}
           modelOptions={modelOptions}
           aspect={aspect}
           onChangeAspect={onChangeAspect}

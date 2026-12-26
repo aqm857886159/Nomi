@@ -3,10 +3,13 @@ import type { ModelParameterControl } from '../../../../config/modelCatalogMeta'
 import { buildAgentModelEntries } from '../../../generationCanvas/agent/availableModels'
 import { buildModelEntryIndex, buildPlannedNodeMeta, reconcileModeSwitchParams } from '../../../generationCanvas/agent/plannedNodeMeta'
 import type { AgentModelEntry } from '../../../../../electron/shared/agentCapabilities/availableModels'
-import { resolveRenderedControls } from '../../../generationCanvas/nodes/nodeModelArchetype'
+import type { PlanModelChoice, PlanShot } from '../../../generationCanvas/agent/storyboardPlan'
+import { planModelSelection } from '../../../generationCanvas/agent/storyboardPlanEdits'
+import { resolveArchetypeForOption, resolveRenderedControls } from '../../../generationCanvas/nodes/nodeModelArchetype'
 import { isParameterControl, type DynamicModelControl } from '../../../generationCanvas/nodes/controls/parameterControlModel'
 import { admitNumber, parseControlInput } from '../../../../../electron/shared/videoCapabilities/paramValue'
 import { aspectRatioControlKey, aspectRatioControlsOf } from '../../../../../electron/shared/aspectRatioValue'
+import { archetypeChoiceInMeta } from '../../../../../electron/shared/modelArchetypes'
 
 /**
  * 分镜行（镜头 / 参考卡）复用画布节点底栏（`InlineParameterBar`）时的**数据适配层**——只做两件事：
@@ -21,10 +24,7 @@ import { aspectRatioControlKey, aspectRatioControlsOf } from '../../../../../ele
  * 控件长什么样、有几个、怎么摆，一律是 `InlineParameterBar` 的事（与画布节点同一套），这里不管。
  */
 
-export type ComposerTarget = Readonly<{
-  modelKey?: string
-  modelVendor?: string
-  modeId?: string
+export type ComposerTarget = Readonly<PlanModelChoice & {
   /** 这一行**发出去时**携带的参数（镜头 = `resolveShotParams` 合过整片默认的那份；锚 = `anchor.params`）。 */
   params?: Readonly<Record<string, unknown>>
 }>
@@ -51,6 +51,7 @@ export function storyboardComposerMeta(target: ComposerTarget, entries: Readonly
     modelKey: target.modelKey,
     ...(target.modelVendor ? { modelVendor: target.modelVendor } : {}),
     ...(target.modeId ? { modeId: target.modeId } : {}),
+    ...(target.variantId ? { variantId: target.variantId } : {}),
     params: { ...(target.params ?? {}) },
   }, entries) ?? {}
 }
@@ -65,7 +66,7 @@ export function storyboardComposerControls(
   kind: 'image' | 'video',
 ): DynamicModelControl[] {
   if (!option) return []
-  const plannedModeId = (meta.archetype as { modeId?: unknown } | undefined)?.modeId
+  const plannedModeId = archetypeChoiceInMeta(meta).modeId
   const controls = resolveRenderedControls(option, meta, kind === 'image', kind === 'video', { plannedModeId: typeof plannedModeId === 'string' ? plannedModeId : undefined })
   // 分镜行的时长住 durationSec（合计时长、时间轴都按它排，只收正秒数）：时长的「自动」档（-1）只在画布节点上出，
   // 分镜行的时长控件里没有这一档——点不出来，durationSec 就写不进 -1（D-1220-duration-auto）。
@@ -102,13 +103,13 @@ export function storyboardComposerChange(
 }
 
 /**
- * 分镜行 / 参考卡切换生成模式时的参数收敛（与画布/发送复查共用唯一核 `resolveModelParams`）：
+ * 分镜行 / 参考卡切换生成模式或档位时的参数收敛（与画布/发送复查共用唯一核 `resolveModelParams`）：
  * 保留目标模式合法参数、夹紧数值范围、回退非法枚举、剔除旧模式专属未知键，绝不粗暴写 `params: undefined` 把用户已选参数清空。
  */
 export function buildStoryboardModeChangeParams(
   option: ModelOption | null | undefined,
   currentParams: Readonly<Record<string, unknown>> | undefined,
-  nextModeId: string,
+  next: Readonly<Pick<PlanModelChoice, 'modeId' | 'variantId'>>,
   kind: 'image' | 'video',
 ): Record<string, unknown> | undefined {
   if (!currentParams || Object.keys(currentParams).length === 0) return undefined
@@ -117,9 +118,30 @@ export function buildStoryboardModeChangeParams(
   const nextMeta = storyboardComposerMeta({
     modelKey: option.modelKey || option.value,
     modelVendor: option.vendor,
-    modeId: nextModeId,
+    ...next,
     params: {},
   }, entries)
   const controls = storyboardComposerControls(option, nextMeta, kind).filter(isParameterControl)
   return reconcileModeSwitchParams(controls, currentParams)
+}
+
+/** 模型菜单里点中的那一行。`variantId` 缺省 = 点的是没分档的行。 */
+export type ComposerModelPick = Readonly<{ modelKey: string; modelVendor?: string | undefined; variantId?: string | undefined }>
+
+/**
+ * 点了模型菜单的一行，分镜行 / 参考卡要写的那几样。规则和画布节点点档位行一样（`applyArchetypeVariantSwitch`）：
+ * 只换档位 = 方式和参数留着，新档位没有的方式、收不下的值才收回；换了模型 = 整份换（`planModelSelection`）。
+ */
+export function storyboardModelPick(
+  row: ComposerTarget,
+  current: ModelOption | null | undefined,
+  picked: ComposerModelPick,
+  kind: 'image' | 'video',
+): Omit<ReturnType<typeof planModelSelection>, 'modeId' | 'params'> & Pick<PlanShot, 'modeId' | 'params'> {
+  const fresh = planModelSelection(picked.modelKey, picked.modelVendor, picked.variantId)
+  const sameModel = Boolean(row.modelKey) && current?.value === picked.modelKey && (!picked.modelVendor || current.vendor === picked.modelVendor)
+  if (!sameModel || !picked.variantId) return fresh
+  const archetype = resolveArchetypeForOption(current, { variantId: picked.variantId, modelId: current.modelKey })
+  const modeId = archetype?.modes.some((mode) => mode.id === row.modeId) ? row.modeId : undefined
+  return { ...fresh, modeId, params: buildStoryboardModeChangeParams(current, row.params, { modeId, variantId: picked.variantId }, kind) }
 }

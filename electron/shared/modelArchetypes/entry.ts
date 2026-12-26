@@ -228,16 +228,24 @@ export function resolveModelArchetype(
   return narrowToVariant(scopedArchetype(base, model), options.variant);
 }
 
+/** 节点 meta 里记着的那份选择（`meta.archetype`）：哪个档案、哪种方式、哪一档。读它的键只写在这一处。 */
+export function archetypeChoiceInMeta(meta: unknown): Readonly<{ id?: string; modeId?: string; variantId?: string }> {
+  const stored = meta && typeof meta === "object" ? (meta as { archetype?: unknown }).archetype : undefined;
+  if (!stored || typeof stored !== "object") return {};
+  const named = (key: "id" | "modeId" | "variantId") => {
+    const value = (stored as Record<string, unknown>)[key];
+    return typeof value === "string" && value.trim() ? { [key]: value.trim() } : {};
+  };
+  return { ...named("id"), ...named("modeId"), ...named("variantId") };
+}
+
 /**
  * 节点 / 分镜镜头上存着的那一档（函数形的档）：`meta.archetype.variantId` 只在记的就是这个档案时才算（换过模型留下的旧档不算），
  * 连同模型名交给唯一 owner resolveArchetypeVariant——渲染层 currentArchetypeVariant 的同一组输入。
  */
 export function variantRecordedInMeta(meta: unknown, modelId: unknown): (archetype: ModelArchetype) => ArchetypeVariantRequest {
-  const stored = meta && typeof meta === "object" ? (meta as { archetype?: unknown }).archetype : undefined;
-  const record = stored && typeof stored === "object" ? stored as { id?: unknown; variantId?: unknown } : {};
-  const id = typeof record.id === "string" ? record.id : "";
-  const variantId = typeof record.variantId === "string" ? record.variantId : "";
-  return (archetype) => ({ variantId: id && id === archetype.id ? variantId : undefined, modelId });
+  const { id, variantId } = archetypeChoiceInMeta(meta);
+  return (archetype) => ({ variantId: id === archetype.id ? variantId ?? "" : undefined, modelId });
 }
 
 /**

@@ -73,12 +73,16 @@ export function modelDisplayLabel(model: Pick<DedupedModel, 'label'>): string {
 /**
  * 一个已选模型在底栏模型钮上写的名字（= 模型框里它那一组的显示名）。界面别处要写模型名（参考行行尾
  * 「X 最多用 N 张」等）都问它，不直接拿 `option.label`——那是身份的输入、不翻译，英文界面会混进「可灵 4.0」（2026-11-12 验收 C1）。
+ * 给了 `variantId` = 要连档位一起说：写的就是菜单里那一档的行名（「Seedance 2.0 Mini」）。
  */
-export function modelOptionDisplayLabel(modelOptions: readonly ModelOption[], option: ModelOption | null | undefined): string {
+export function modelOptionDisplayLabel(modelOptions: readonly ModelOption[], option: ModelOption | null | undefined, variantId?: string): string {
   if (!option) return ''
   const group = dedupeModelOptions([...modelOptions]).find((model) => model.providers.some((provider) => provider.option === option
     || (provider.option.value === option.value && provider.vendor === option.vendor)))
-  return modelDisplayLabel(group ?? { label: option.label || option.value || '' })
+  const variantRow = group && variantId
+    ? expandModelRows(group, { activeVariantId: variantId, onPick: () => undefined }).find((row) => row.variant?.source === 'archetype' && row.variant.id === variantId)
+    : undefined
+  return variantRow ? menuRowLabel(variantRow) : modelDisplayLabel(group ?? { label: option.label || option.value || '' })
 }
 
 /** 一个目录项在模型菜单里那一行的名字和品牌图（别处要「画一行同样的模型」时问它，不另算）。 */
@@ -172,8 +176,8 @@ function unlistedByModel(model: DedupedModel): boolean {
 }
 
 /**
- * 变体行的**声明**：调用方（画布节点 / 画布列表）说「我存得了变体」，菜单里这类模型就把每个变体展成自己的一行。
- * 不声明（分镜行——它没有存变体的字段）→ 菜单里每个模型只一行，请求体与存档一个字节不变。
+ * 变体行的**声明**：调用方（画布节点 / 画布列表 / 分镜行）说「我存得了变体」，菜单里这类模型就把每个变体展成自己的一行。
+ * 不声明（没有存变体的字段）→ 菜单里每个模型只一行。
  * 判断只此一处（有没有这个参数），组件里不按页面名分支。
  */
 export type ModelVariantMenu = Readonly<{
@@ -428,7 +432,7 @@ export interface DedupedModelSelectView {
  * @param value        当前节点存的 option.value（某具体供应商的 modelKey）
  * @param onChange     原选模型回调（接收 option.value + 该家 vendor，写 node.meta 的 vendor+modelKey）
  * @param vendor       当前节点存的供应商 key（同名 modelKey 跨厂商时区分锁定哪家；缺省=首家）
- * @param variantMenu  调用方存得了变体就声明它（画布节点 / 列表）；不声明（分镜行）= 每个模型只一行
+ * @param variantMenu  调用方存得了变体就声明它（画布节点 / 列表 / 分镜行）；不声明 = 每个模型只一行
  */
 export function useDedupedModelSelect(
   modelOptions: readonly ModelOption[],

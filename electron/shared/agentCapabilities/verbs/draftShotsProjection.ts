@@ -12,6 +12,7 @@ import { admitNumber, SECONDS_KEYS } from "../../videoCapabilities/paramValue";
 import { ASPECT_RATIO_SEMANTIC_KEY, sameAspectRatio } from "../../aspectRatioValue";
 import { generationProblemFrom } from "../../generationProblem";
 import { GENERATION_INPUT_INVALID_CODE } from "../admissionRejectionHints";
+import { planModelChoiceOf } from "../../storyboard/storyboardPlan";
 import type { ShotWrite } from "../isShotWrite";
 import { addAnchorsSchema, addShotsSchema, updateShotsSchema } from "./writeVerbs";
 
@@ -104,7 +105,7 @@ export function projectShotWrite(tool: ShotWrite, args: unknown, rows: readonly 
       ...card, ...(kind && { kind }), ...(anchorIds && { anchorIds }), ...(sceneId && { sceneId }),
       ...(firstFramePrompt || still ? { keyframe: {
         ...(firstFramePrompt && { enabled: true, prompt: firstFramePrompt }),
-        ...(still && { modelKey: still.modelId, ...(still.providerId && { modelVendor: still.providerId }) }),
+        ...(still && planModelChoiceOf({ modelKey: still.modelId, modelVendor: still.providerId, modeId: still.modeId, variantId: still.variantId })),
       } } : {}),
     };
     return {
