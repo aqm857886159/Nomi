@@ -202,7 +202,7 @@
       "kind": "debt"
     },
     {
-      "file": "scripts/model-face-baseline.json",
+      "file": "scripts/model-face-baseline/_meta.json",
       "gate": "scripts/check-model-face-frozen.mjs",
       "kind": "debt"
     },

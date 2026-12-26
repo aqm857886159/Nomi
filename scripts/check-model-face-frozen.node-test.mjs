@@ -45,7 +45,7 @@ const MUTATIONS = [
     ['electron/shared/agentCapabilities/verbs/readVerbs.ts',
       'return [lookAtCanvas, readScript, readTimeline, previewTimeline, lookAtMedia, listModels, checkJob, searchLibrary, readTranscript, findTranscript];',
       'return [lookAtCanvas, readScript, readTimeline, previewTimeline, lookAtMedia, listModels, searchLibrary, checkJob, readTranscript, findTranscript];'],
-  ], /顺序/],
+  ], /目录\*\*顺序\*\*变了/],
 ]
 
 for (const [name, edits, expected] of MUTATIONS) {

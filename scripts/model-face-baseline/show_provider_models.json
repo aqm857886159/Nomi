@@ -1,0 +1,67 @@
+{
+  "aliasBoundInput": {
+    "action": "show_models"
+  },
+  "alsoCovers": null,
+  "contractId": "model.onboarding.setup",
+  "description": "Set picker visibility. The user asks to tidy up the model list, or to bring a hidden model back. Hiding is not deleting and frees nothing: to remove a model or a whole connection use remove_model_provider. To add new models use submit_model_declaration. Use management.vendorKey and management.modelKey from nomi_read target=models. visible=false hides them.",
+  "effect": "reversible_local",
+  "effectGroups": null,
+  "examples": [
+    {
+      "arguments": {
+        "modelKeys": [
+          "imagen-4",
+          "imagen-4-fast"
+        ],
+        "vendorKey": "apimart",
+        "visible": false
+      },
+      "when": "Hide two models the user never picks:"
+    }
+  ],
+  "execution": {
+    "timeoutMs": 60000
+  },
+  "internalGroup": null,
+  "mcpTransportFields": null,
+  "name": "show_provider_models",
+  "nextAction": "none",
+  "profileReason": "headlessHost",
+  "profiles": [
+    "mcp"
+  ],
+  "promptGuidelines": null,
+  "promptSnippet": "Set picker visibility.",
+  "publishedJsonSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "modelKeys": {
+        "description": "Exact model ids from nomi_read target=models.",
+        "items": {
+          "description": "maxLength=160.",
+          "pattern": "\\S",
+          "type": "string"
+        },
+        "maxItems": 200,
+        "minItems": 1,
+        "type": "array"
+      },
+      "vendorKey": {
+        "description": "Copy ID from nomi_read target=models.\nmaxLength=160.",
+        "pattern": "\\S",
+        "type": "string"
+      },
+      "visible": {
+        "description": "Show or hide in pickers.",
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "vendorKey",
+      "modelKeys",
+      "visible"
+    ],
+    "type": "object"
+  }
+}

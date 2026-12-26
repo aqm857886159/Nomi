@@ -1,0 +1,60 @@
+{
+  "aliasBoundInput": null,
+  "alsoCovers": null,
+  "contractId": "document.write",
+  "description": "Write prose at the cursor, over the selection or at document end. The user asks you to write, rewrite, tighten or extend script text. Never write a diff, a summary of the change, or a plan to write later. Not for shot prompts (add_shots, add_anchors, update_shots). Read the selection first (read_script) unless the user told you exactly what to replace. content is the exact text; where is cursor, selection or end.",
+  "effect": "reversible_local",
+  "effectGroups": null,
+  "examples": [
+    {
+      "arguments": {
+        "content": "The rain had not stopped for three days.",
+        "where": "end"
+      },
+      "when": "Append a closing line:"
+    }
+  ],
+  "execution": {
+    "timeoutMs": 60000
+  },
+  "internalGroup": null,
+  "mcpTransportFields": {
+    "documentId": {
+      "description": "Defaults to the active creation document.",
+      "minLength": 1,
+      "type": "string"
+    }
+  },
+  "name": "write_script",
+  "nextAction": "none",
+  "profileReason": null,
+  "profiles": null,
+  "promptGuidelines": [
+    "Write finished prose. Never send a diff, summary or plan."
+  ],
+  "promptSnippet": "Write prose at the cursor, over the selection or at document end.",
+  "publishedJsonSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "content": {
+        "description": "Exact prose or Markdown. No diffs or summaries.",
+        "pattern": "[\\s\\S]",
+        "type": "string"
+      },
+      "where": {
+        "description": "cursor inserts, selection replaces, end appends.",
+        "enum": [
+          "cursor",
+          "selection",
+          "end"
+        ],
+        "type": "string"
+      }
+    },
+    "required": [
+      "content",
+      "where"
+    ],
+    "type": "object"
+  }
+}
