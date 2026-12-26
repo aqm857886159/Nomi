@@ -556,7 +556,7 @@ const scenarios = {
     rig.editor.commands.focus('end'); await settle()
     const focused = read(rig)
     // 图刚存进项目，小头像换了个文件画：还是那张图，这一下照样收下。
-    store.setState((state) => ({ nodes: state.nodes.map((node) => node.kind === 'image' ? { ...node, result: { ...node.result, thumbnailUrl: undefined } } : node) }))
+    store.setState((state) => ({ nodes: state.nodes.map((node) => node.kind === 'image' ? { ...node, result: { ...node.result, thumbnailUrl: PICTURE + '#stored' } } : node) }))
     await press('Tab')
     const filled = read(rig)
     await undo(rig); await settle()
