@@ -20,6 +20,8 @@ import { replayCanvasEvents } from '../events/canvasEventReducer'
 import { emitCanvasGesture } from '../events/canvasEventEmitter'
 import { getHistoryFlags, popRedo, popUndo, pushUndoSnapshot, clearHistory, type ProductionCanvasHistoryIntent, type UndoRestore } from '../events/canvasPatchHistory'
 import { mergeExternalCanvasWrite, type CanvasDocLike } from '../../../../electron/shared/canvas/externalCanvasWrite'
+import { applyCanvasDocumentPatches, type PatchDirection } from '../events/canvasDocumentPatches'
+import { replayedMeta, type ReferenceChange } from './referenceChange'
 import type { CanvasRecoveryEvent } from '../../../../electron/shared/canvas/canvasRecoveryEvent'
 import { withLiveNodeFacts, withLiveRunState } from '../../../../electron/shared/canvas/landedNodeFields'
 import { convergeDeconstructionNodes } from '../nodes/shotTable/deconstructionLifecycle'
@@ -49,6 +51,8 @@ type CanvasDocumentWrite =
   | Readonly<{ kind: 'put-back'; nodes: readonly GenerationCanvasNode[]; edges: readonly GenerationCanvasEdge[] }>
   /** 把一个仍在的节点的 meta / prompt 放回某一刻（编辑层），事实层取活的。 */
   | Readonly<{ kind: 'node-fields'; nodeId: string; meta: Readonly<Record<string, unknown>>; prompt: string }>
+  /** 提示词框里撤销 / 重做：这张卡的参考（线、组连线、跟着线变的设置）回到那一笔之前 / 之后，之后改过的别的设置不动。 */
+  | Readonly<{ kind: 'reference-change'; change: ReferenceChange; direction: PatchDirection }>
 
 type Returned = Readonly<{ node: GenerationCanvasNode; outcomes: HeldNodeOutcome[] }>
 type FactRule = (target: GenerationCanvasNode, live: GenerationCanvasNode) => GenerationCanvasNode
@@ -307,6 +311,23 @@ export const createCanvasDocumentActions: CanvasSliceCreator<CanvasDocumentActio
         get().updateNode(write.nodeId, { meta: settled.meta, prompt: settled.prompt })
         return
       }
+      case 'reference-change': {
+        const live = get()
+        const { nodeId, graph, meta } = write.change
+        if (!live.nodes.some((node) => node.id === nodeId)) return
+        const known = new Set(live.nodes.map((node) => node.id))
+        const { edges, groups } = applyCanvasDocumentPatches(live, [graph], write.direction)
+        const next = {
+          nodes: live.nodes.map((node) => node.id === nodeId ? { ...node, meta: replayedMeta(node.meta, meta, write.direction) } : node),
+          // 来源卡在这期间被删了，它的线没有地方可回。
+          edges: edges.filter((edge) => known.has(edge.source) && known.has(edge.target)),
+          groups,
+        }
+        pushUndoSnapshot(live)
+        restoring(() => replaceDocument(next, live.heldNodeOutcomes))
+        emitCanvasGesture([{ type: 'canvas.snapshot.restored', payload: { snapshot: next } }])
+        return
+      }
       default: {
         const unhandled: never = write
         throw new Error(`canvas document write not handled: ${JSON.stringify(unhandled)}`)
@@ -328,5 +349,6 @@ export const createCanvasDocumentActions: CanvasSliceCreator<CanvasDocumentActio
     applyExternalGraph: ({ base, next, restoredEdgeIds }) => commit({ kind: 'external', base, next, ...(restoredEdgeIds ? { restoredEdgeIds } : {}) }),
     restoreGraph: (nodes, edges) => commit({ kind: 'put-back', nodes, edges }),
     restoreNodeFields: (nodeId, meta, prompt) => commit({ kind: 'node-fields', nodeId, meta, prompt }),
+    replayReferenceChange: (change, direction) => commit({ kind: 'reference-change', change, direction }),
   }
 }
