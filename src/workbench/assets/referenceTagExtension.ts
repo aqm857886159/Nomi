@@ -132,7 +132,7 @@ export const createPromptReferenceTag = (host: () => PromptReferenceHost | undef
       const { state } = editor
       const view = editor.view
       const none = { offer: null, choices: NONE }
-      if (!editor.isEditable || view.composing || isAnySuggestionOpen(state) || getRewriteSession(state)) return none
+      if (!editor.isEditable || isAnySuggestionOpen(state) || getRewriteSession(state)) return none
       const sheet = host()?.sheet()
       if (!sheet) return none
       const { whole, skipped } = referenceTagState(state)
@@ -143,7 +143,8 @@ export const createPromptReferenceTag = (host: () => PromptReferenceHost | undef
     const show = (): PromptOffer | null => {
       window.clearTimeout(timer)
       timer = undefined
-      if (editor.isDestroyed) return null
+      // 组字时一下都不动，字上屏了再看（promptCompositionEnd 会重新开始数）。
+      if (editor.isDestroyed || editor.view.composing) return null
       const seen = look()
       const now = referenceTagState(editor.state)
       if (now.hidden || JSON.stringify([seen.offer, ...seen.choices]) !== JSON.stringify([now.offer, ...now.choices])) {

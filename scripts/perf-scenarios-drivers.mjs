@@ -32,6 +32,7 @@ export const METRICS = Object.freeze([
   'probeBytesPerLink',
   'projectionMs',
   'convergeMs',
+  'pauseMs',
   'turnBoundaryMs',
   'projectionRecomputeMs',
   'rejectedPerTurn',

@@ -218,7 +218,10 @@ const scenarios = {
     await window.commit('陈默'); await pause()
     const committed = read(rig)
     await window.compose('ta'); await pause()
-    const again = read(rig)
+    // 输入法开着时的 Tab 归输入法（选词），不归标签。
+    const key = new KeyboardEvent('keydown', { key: 'Tab', keyCode: 229, isComposing: true, bubbles: true, cancelable: true })
+    rig.editor.view.dom.dispatchEvent(key); await settle()
+    const again = { ...read(rig), taken: key.defaultPrevented }
     await window.commit('他')
     return { composing, committed, again, after: read(rig) }
   },
@@ -552,11 +555,11 @@ describe('写到名字按 Tab 就连上', () => {
     expect(closed).toMatchObject({ tag: '', at: '框里', edges: [] })
     expect(left).toMatchObject({ at: 'after', edges: [] })
   })
-  it('组字时不出；字上屏停手才出；再组字就藏起来，不打断输入法', async () => {
+  it('组字时不出，Tab 归输入法；字上屏停手才出；再组字就藏起来，不打断输入法', async () => {
     const { composing, committed, again, after } = await run('composing')
     expect(composing.tag).toBe('')
     expect(committed).toMatchObject({ tag: '连上tab', prompt: '雨里的陈默' })
-    expect(again.tag).toBe('')
+    expect(again).toMatchObject({ tag: '', taken: false, edges: [] })
     expect(after.prompt).toBe('雨里的陈默他')
   })
   it('收满了：说满了，没有键帽；按 Tab 不连，也不跳走', async () => {

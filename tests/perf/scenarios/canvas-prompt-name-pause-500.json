@@ -1,0 +1,21 @@
+{
+  "id": "canvas-prompt-name-pause-500",
+  "feature": "在画布卡里写提示词，停手那一下算「字里叫得到谁、放得下几张」，好出「连上 tab」那颗标签",
+  "script": "tests/perf/node-json-bench.mjs",
+  "args": [
+    "--instrument",
+    "tests/perf/prompt-name-pause-bench.mjs",
+    "--"
+  ],
+  "scale": "500 张卡（400 张起了名的参考图、100 个镜头）、600 条线，提示词约 1700 字、写到 20 个名字",
+  "metrics": [
+    "pauseMs"
+  ],
+  "budget": 5,
+  "budgetStatus": "proposed",
+  "budgetBasis": "每停手一次只算一次，在渲染进程主线程上算；预算取一帧（60Hz 下 16ms）的三分之一，打字、拖动同时进行也不掉帧。放着不动不算。",
+  "measurement": {
+    "state": "pending",
+    "reason": "量具跑得通；本机一直很忙（负载 20 以上），等安静窗口量 5 次写基线"
+  }
+}
