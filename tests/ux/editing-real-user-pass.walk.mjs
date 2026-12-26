@@ -244,7 +244,7 @@ try {
   await snap('01-opened-empty-timeline')
   note('第一眼', '时间轴是空的，中间一句话说还没有生成好的镜头、一颗按钮带去画布。')
 
-  // ══ 第 2 步：空音频轨时，整片属性里的「配乐音量」必须是禁用+说明，而不是拖得动却没用 ══
+  // ══ 第 2 步：空音频轨时，整片属性里的「整体音量」必须是禁用+说明，而不是拖得动却没用 ══
   const inspectorPanel = win.getByTestId('editing-surface-inspector')
   await expectVisible(inspectorPanel, '预览没有挂载属性栏')
   const expandInspector = inspectorPanel.getByRole('button', { name: uiText('zh-CN', 'timelinePreview.previewInspector.expand'), exact: true })
@@ -256,9 +256,9 @@ try {
   await showInspector()
   const musicSlider = inspector.locator('[data-inspector-music-volume="true"]')
   const musicSliderOff = async () => await musicSlider.getAttribute('data-disabled') === 'true'
-  await expectVisible(musicSlider, '整片态没有「配乐音量」')
-  check('空音频轨时「配乐音量」禁用并说明为什么（不再是拖得动却不生效的死滑杆）',
-    await musicSliderOff() && /还没有配乐/.test(await musicSlider.getAttribute('title') ?? ''),
+  await expectVisible(musicSlider, '整片态没有「整体音量」')
+  check('空音频轨时「整体音量」禁用并说明为什么（不再是拖得动却不生效的死滑杆）',
+    await musicSliderOff() && (await musicSlider.getAttribute('title') ?? '') === uiText('zh-CN', 'timelinePreview.previewInspector.overallVolumeEmpty'),
     `disabled=${await musicSliderOff()} title=${await musicSlider.getAttribute('title')}`)
 
   // ══ 第 3 步：按顺序排好 3 个镜头 —— 空时间轴正中那颗按钮 ═════════════════════════════
@@ -497,7 +497,7 @@ try {
   check('轨道空白处右键「从素材库添加…」真的把左栏切到素材页（原来点了没反应）', true)
   await snap('09-assets-tab')
 
-  // ══ 第 11 步：配乐进音频轨 → 轨道头静音 → 配乐音量滑杆解禁并写盘 ══════════════════
+  // ══ 第 11 步：配乐进音频轨 → 轨道头静音 → 整体音量滑杆解禁并写盘 ══════════════════
   await clickOrFail(win.locator('.workbench-preview-source [role="tab"]').nth(0), '左栏切回镜头')
   await clickOrFail(timelinePanel.locator('[data-toolbar-item="more"]'), '点「更多」')
   await clickOrFail(win.getByRole('menuitem', { name: uiText('zh-CN', 'timelineEditor.toolbar.addMusic') }), '更多 → 添加配乐')
@@ -523,17 +523,17 @@ try {
   // 窄窗打开素材栏后，布局可以收起属性栏。先把它展开，再验证取消选择手势。
   await showInspector()
   // 点轨道区空白处取消选中，回到整片属性。选中过之后回不到整片属性，就等于画幅 / 导出分辨率
-  // / 配乐音量这三样再也改不了——这条手势是它们唯一的回头路。
+  // / 整体音量这三样再也改不了——这条手势是它们唯一的回头路。
   await clickTimelineBlank(win)
   await expect(inspector.locator('[data-testid="preview-inspector-object"]'),
     '点轨道空白处应当取消选中、回到整片属性').toHaveAttribute('data-object-type', 'film')
   check('点轨道空白处能取消选中、回到整片属性（原来选中后再也回不去）', true)
-  check('有了配乐之后「配乐音量」不再禁用', !(await musicSliderOff()))
+  check('有了音频片段之后「整体音量」不再禁用', !(await musicSliderOff()))
   await musicSlider.getByRole('slider').focus()
   for (let step = 0; step < 12; step++) await win.keyboard.press('ArrowLeft')
   await expect.poll(async () => ((await persisted()).tracks.find((track) => track.id === 'audioTrack')?.clips ?? [])[0]?.audio?.gainDb ?? null,
-    { message: '「配乐音量」滑杆没有写进 clip.audio', timeout: DEFAULT_TIMEOUT_MS }).toBe(-12)
-  check('「配乐音量」滑杆真的改配乐音量（原来它连 onChange 都没有）', true)
+    { message: '「整体音量」滑杆没有写进 clip.audio', timeout: DEFAULT_TIMEOUT_MS }).toBe(-12)
+  check('「整体音量」滑杆真的改音频音量（原来它连 onChange 都没有）', true)
   await snap('10-music-track')
   note('配乐', '拖进去就成了一条轨，静音钮在轨道头一眼看得到；空轨时那颗静音钮是灰的并写明原因，不用怀疑自己点错了。')
 
