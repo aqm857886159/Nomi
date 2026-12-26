@@ -344,7 +344,7 @@ describe('pi 1.7.0 runtime regression (fauxProvider + SessionManager v3 + Google
       expect(JSON.stringify(okResult.content)).toContain('PS_OUTPUT_OK')
 
       // Invalid PowerShell arguments rejected by pi-schema@1.7.0 validator before reaching exec
-      expect(laneCompactionSettings(128_000, 40_000).enabled).toBe(true)
+      expect(laneCompactionSettings(128_000).enabled).toBe(true)
       expect(() => psTool!.prepareArguments!({ command: { bad: true } })).toThrow(/Validation failed for tool "powershell"/)
       expect(psCalls).toHaveLength(1)
     } finally {

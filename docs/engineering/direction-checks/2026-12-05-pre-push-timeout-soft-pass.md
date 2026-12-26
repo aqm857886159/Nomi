@@ -1,5 +1,16 @@
 # 方向检查（类根因复盘）：推送前类型检查「超时被当成通过」
 
+> **2026-12-27 换掉：「超时不放行」这一条作废**（第 6、7 节的结论和第 4 节的靶子随之作废；按改动挑类型检查、杀进程归临时目录主人这两样照旧）。
+>
+> - 现在：只有没跑完、没有一条真红 → 放行，打一行「没跑完，云端会跑完整的，红了照样合不进主线」。有一条真红 → 照旧拦。整个钩子到总时限也一样，期限前跑出的真红还算数。
+> - 当初为什么拦：#1799 有一个类型错在本机没查完，漏到了云端。它多花了一轮红，没有进主线，因为合并的门在云端，不在这里。
+> - 为什么换：拦的代价算少了。12-26 一晚拦了五次（#2414 两次，换编译器、第一车、CI 提速各一次），五次代码都没错。机器一忙就超时，拦了就要重推，重推让机器更忙。
+> - 不走回头路的一点：以前是把没跑完改写成通过、打绿勾。现在状态照实是 124，打的是「没跑完」，拦不拦只由 `scripts/pre-push-contracts.mjs` 的 `formatSummary` 一处定。
+> - 哪里绕开了它：推送前那一套只是提前告诉人，云端才是裁判（`scripts/pre-push-contracts.mjs` 末尾自己就这么写）。拿「不知道」去拦，等于让本机的快慢当了裁判。
+> - 同类做法：git 自己的说法是推送前钩子非零就中止推送（https://git-scm.com/docs/githooks#_pre_push ），所以非零只留给确实有错的时候。
+> - 同一天补的：超时以后有子进程没杀掉，机器越超时越忙。一处是挨个杀时碰到刚退出的就报错跳出，一处是钩子自己被杀时各道门收不到信号；现在起一道门就登记给看守（`scripts/lib/processTree.mjs` 的 `startTreeGuard`），钩子没了就整组清掉。
+> - 复查 2027-01-10：看 `git rev-parse --git-common-dir` 下的 `nomi-block-events.jsonl`，只因类型检查或相关测试被拦的次数应当明显少；云端第一轮因这两样红的，两周超过五次就改成先缩小要跑的范围，不改回拦。
+
 **这一处的全图在哪**：表外（推送前与 CI 分工见 `docs/engineering/delivery-and-review.md` 与 `scripts/pre-push-gate-table.mjs`；临时目录归属见 `docs/engineering/concept-owners/delivery.test-temp-roots.json` 与 `docs/engineering/self-written.json` 条目 `test-temp-owner-reclaim`；前序临时目录复盘见 `docs/engineering/direction-checks/2026-10-28-test-temp-reclaim.md`）。
 
 ## 0. 一句话根因
