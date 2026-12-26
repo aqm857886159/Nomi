@@ -21,9 +21,13 @@ import { readParameterReferenceSlots } from '../model/parameterReferenceSlots'
 import { getGenerationNodeExecutionKind } from '../model/generationNodeKinds'
 import { applyRelayFirstFrame } from './relayFrameResolver'
 import { narrateProgress, type ProgressNarrationContext, type RunLifecyclePhase } from '../../observability/narrate'
-import { buildArchetypeInputParams, currentArchetypeVariant, fixDropdownsBeforeSend, orderedSentMediaReferenceUrls, sendArchetypeMode, uploadPlacementForMode, type ArchetypeMode, type ModelArchetype } from '../nodes/controls/archetypeMeta'
+import { buildArchetypeInputParams, currentArchetypeVariant, fixDropdownsBeforeSend, orderedSentMediaReferenceUrls, sendArchetypeMode, sentValueForSingleSlot, uploadPlacementForMode, type ArchetypeMode, type ModelArchetype } from '../nodes/controls/archetypeMeta'
 import { projectPromptForSend } from '../../assets/promptMentions'
 import { normalizeReferenceListMeta } from '../nodes/controls/referenceList'
+import { declaredReferenceArrays } from '../../../../electron/shared/capabilityModeManifest'
+import { assertReferenceCapacity } from '../../../../electron/catalog/referenceReachability'
+import { PreSendError } from '../../../../electron/shared/generationDefiniteSendRefusal'
+import { tagNomiError } from '../../../../electron/shared/nomiErrorCodes'
 import {
   type CatalogTaskActionOptions,
   type CatalogTaskRunOptions,
@@ -128,9 +132,30 @@ function buildReferenceExtras(
     const edgeReferences = {
       firstFrameUrl: asTrimmedString(references.firstFrameUrl) || null,
       lastFrameUrl: asTrimmedString(references.lastFrameUrl) || null,
+      sourceVideoUrl: references.sourceVideoUrl,
       referenceImages: uniqueStrings(references.referenceImages || []),
       referenceVideos: references.referenceVideos || [],
       referenceAudios: references.referenceAudios || [],
+    }
+    // 档案写槽时会截到上限。手填方式应在截取前说明哪种素材超了，不能让用户少发一份。
+    const placement = uploadPlacementForMode(meta, mode, edgeReferences)
+    const custom = sendMode.archetype.family === 'custom-capability'
+    if (custom) {
+      const uploads = placement.bySlot[mode.slots.findIndex((slot) => slot.kind === 'image_ref')] ?? []
+      const overflow = placement.unused.filter((url) => !placement.parked.includes(url))
+      const refs = {
+        image: [...edgeReferences.referenceImages, ...uploads, ...overflow],
+        video: [...edgeReferences.referenceVideos, ...readStringArray(meta.referenceVideoUrls)],
+        audio: [...edgeReferences.referenceAudios, ...readStringArray(meta.referenceAudioUrls)],
+      }
+      try {
+        for (const { asset, slot } of declaredReferenceArrays(mode)) {
+          if (slot.max !== undefined) assertReferenceCapacity(asset, slot.max, uniqueStrings(refs[asset]).length)
+        }
+      } catch (error) {
+        if (error instanceof PreSendError) error.message = tagNomiError(error.refusalCode, error.message, error.refusalParams)
+        throw error
+      }
     }
     const archetypeInput = buildArchetypeInputParams(meta, mode, edgeReferences)
     // 标准参考面（camelCase firstFrameUrl/lastFrameUrl/referenceImages）**与档案投影并存**——
@@ -142,7 +167,6 @@ function buildReferenceExtras(
     const declared = new Set((mode.slots || []).map((slot) => slot.kind))
     // 发出去哪些参考，只问一个主人：上传图按 uploadPlacementForMode（→ placeUploadedImages）落槽，和参考行同一个推导；
     // 连线按 references。首 / 尾帧：连线优先，否则是参考列表里落进这一格的那张上传图。
-    const placement = uploadPlacementForMode(meta, mode, edgeReferences)
     const uploadIn = (kind: string) => {
       const slotIndex = (mode.slots || []).findIndex((slot) => slot.kind === kind)
       return slotIndex >= 0 ? placement.bySlot[slotIndex]?.[0] ?? '' : ''
@@ -150,7 +174,7 @@ function buildReferenceExtras(
     const firstFrameUrl = declared.has('first_frame') ? asTrimmedString(references.firstFrameUrl) || uploadIn('first_frame') : ''
     const lastFrameUrl = declared.has('last_frame') ? asTrimmedString(references.lastFrameUrl) || uploadIn('last_frame') : ''
     const sourceVideoUrl = declared.has('source_video')
-      ? asTrimmedString(references.referenceVideos?.[0]) || asTrimmedString(meta.sourceVideoUrl)
+      ? sentValueForSingleSlot('source_video', edgeReferences) || asTrimmedString(meta.sourceVideoUrl)
       : ''
     // 数组参考（图 / 视频 / 音频）的标准面 = archetypeInput 那几个数组槽**同一份**有序列表（连线在前、上传按当前方式落槽、
     // 截到槽上限；orderedSentMediaReferenceUrls 的图片部分同样走 uploadPlacementForMode）。当前方式没有这种槽 → 空 → 不发。
@@ -176,9 +200,9 @@ function buildReferenceExtras(
       // 上传白名单由 buildCatalogTaskRequest 按清过的 extras 重算；meta 里若躺着旧的一份，不许它顶替。
       activeAssetUrls: undefined,
       referenceImages: sent.image.length ? sent.image : undefined,
-      referenceImageUrls: within(meta.referenceImageUrls, sent.image),
-      referenceVideoUrls: within(meta.referenceVideoUrls, sent.video),
-      referenceAudioUrls: within(meta.referenceAudioUrls, sent.audio),
+      referenceImageUrls: custom && sent.image.length ? sent.image : within(meta.referenceImageUrls, sent.image),
+      referenceVideoUrls: custom && sent.video.length ? sent.video : within(meta.referenceVideoUrls, sent.video),
+      referenceAudioUrls: custom && sent.audio.length ? sent.audio : within(meta.referenceAudioUrls, sent.audio),
       firstFrameUrl: firstFrameUrl || undefined,
       lastFrameUrl: lastFrameUrl || undefined,
       sourceVideoUrl: sourceVideoUrl || undefined,

@@ -3,13 +3,14 @@
 // 旧 listAvailableModels 只 filter(enabled) 就说「已接入且可用」——不验 key（kie 没配 key 也列为可用，
 // 调用它白白浪费一趟往返报「API key missing: kie」）、不说这个模型带不带得动参考。这里补两件真话：
 //   ① keyStatus：ok / missing / locked（复用 secrets.apiKeyDecryptStatus 的三态健康度，P1 不另写解密探测）；
-//   ② references：这个模型的 mapping body 到底带得动什么参考（复用 referenceReachability.bodyReferenceSupport，
-//      与第三闸/UI 收窄同源判据，P1 不另写一份），跨该模型所有 mapping 汇总，并记下「哪个 taskKind 模式能带」。
+//   ② references：按实际调用汇总参考种类。脚本走登记的方式，模板走与发送前检查相同的 bodyReferenceSupport。
 // 已发布模型即使没 key 也照列并带状态；adapter staging/failed 新行则不进入生产清单。
 import { desktopT } from "../desktopStrings";
 import { type ApiKeyDecryptStatus, type KeyStatusProbe } from "./secrets";
 import { bodyReferenceSupport, type BodyReferenceSupport, type ModelModeBody } from "./referenceReachability";
-import { type CatalogState, type Mapping, type ProfileKind } from "./types";
+import { type CatalogState, type Mapping, type Model, type ProfileKind } from "./types";
+import { customCallPlan } from "../shared/capabilityModeManifest";
+import { SLOT_ACCEPTS } from "../shared/modelArchetypes/anchorPolicy";
 import { modelHasPublishedExecution } from "../shared/modelPublication";
 import type { ModelAvailability } from "../shared/modelAvailability";
 import { createCatalogAvailability } from "./catalogModelAvailability";
@@ -17,7 +18,7 @@ import { SINGLE_SHOT_GENERATION_MODULE_ID } from "../shared/generationModuleId";
 import type { ReferenceModelContext } from "../shared/modelArchetypes/referenceKeys";
 import type { ParameterReferenceSelection } from "../shared/contracts/parameterReferenceContract";
 
-/** 一个模型跨其所有 mapping 汇总出的参考承载力 + 是哪些模式（taskKind）带得动。 */
+/** 汇总这个模型各方式的参考承载力，并列明哪些任务能带参考。 */
 export type ModelReferenceSupport = BodyReferenceSupport & {
   /** 携带参考的 taskKind 模式（如 image_to_video / image_edit）——供拒发建议/选型时点名"用哪个模式"。 */
   referenceModes: ProfileKind[];
@@ -45,7 +46,7 @@ export type ModelListingEntry = {
   usable: boolean;
   /** 一句人话状态（诚实敞口，D4）：可用就报可用；不可用各报缺口 + 该干什么。 */
   statusReason: string;
-  /** 该模型带得动的参考类别 + 承载模式（无 mapping 或纯文生 → 全 false / 空）。 */
+  /** 这个模型带得动的参考类别与承载方式，未声明且没有模板支持时为空。 */
   references: ModelReferenceSupport;
 };
 
@@ -141,12 +142,29 @@ export function modelReferenceSelection(
   };
 }
 
-/** 跨该模型所有 mapping 汇总参考承载力（任一 mapping 能发 = 能发；记下携带参考的 taskKind）。 */
-function referenceSupportForModel(modelMappings: Mapping[], context: ReferenceModelContext): ModelReferenceSupport {
+/** 汇总能实际接手的方式。手填脚本读声明，其余方式仍读实际模板。 */
+function referenceSupportForModel(modelMappings: Mapping[], model: Model): ModelReferenceSupport {
+  const context = modelReferenceSelection(model.vendorKey, model);
   const out: ModelReferenceSupport = { image: false, video: false, audio: false, multiImage: false, referenceModes: [] };
   const modes = new Set<ProfileKind>();
+  const plan = customCallPlan(model);
+  const declared = plan?.manifest?.declared ?? [];
+  for (const mode of declared) {
+    const call = plan?.modes.get(mode.id);
+    if (!call || !mode.slots.length) continue;
+    let images = 0;
+    for (const slot of mode.slots) {
+      const family = SLOT_ACCEPTS[slot.kind][0]!;
+      out[family] = true;
+      if (family === "image") images += slot.max ?? Infinity;
+    }
+    out.multiImage ||= images > 1;
+    modes.add(call.taskKind);
+  }
   for (const mapping of modelMappings) {
     if (!mapping.enabled) continue;
+    const matching = declared.filter((mode) => plan?.manifest?.modes[mode.id] === mapping.taskKind && (!mapping.modeId || mode.id === mapping.modeId));
+    if (matching.length && matching.every((mode) => plan?.modes.has(mode.id))) continue;
     const support = bodyReferenceSupport(mapping.create?.body, { ...context, taskKind: mapping.taskKind });
     out.image ||= support.image;
     out.video ||= support.video;
@@ -196,7 +214,7 @@ export function deriveModelListing(
         keyStatus,
         usable: modelAvailability.usable,
         statusReason: statusReasonFor(vendorName, modelAvailability, deps.locale),
-        references: referenceSupportForModel(modelMappings, modelReferenceSelection(model.vendorKey, model)),
+        references: referenceSupportForModel(modelMappings, model),
       };
     });
 }

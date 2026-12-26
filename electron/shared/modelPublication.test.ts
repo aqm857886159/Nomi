@@ -181,7 +181,7 @@ describe("published execution contract", () => {
           },
         ],
       } },
-    }))).toEqual({ published: true, publishedModes: ["image_edit"] });
+    }))).toEqual({ published: true, publishedModes: ["text_to_image", "image_edit"] });
   });
 
   it("does not publish mode scripts from a malformed capability contract the runtime cannot execute", () => {
@@ -316,10 +316,10 @@ describe("published execution contract", () => {
     });
   });
 
-  it("does not treat a model-level generic script as legacy fallback when an explicit contract exists", () => {
+  it("publishes all explicitly declared modes served by the general script", () => {
     expect(derivePublishedExecution(model("image", {
       customCall: { script: "return 'generic'" },
       meta: { customCapabilityContract: imageContract() },
-    }))).toEqual({ published: false, publishedModes: [] });
+    }))).toEqual({ published: true, publishedModes: ["text_to_image", "image_edit"] });
   });
 });

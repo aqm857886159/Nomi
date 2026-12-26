@@ -355,6 +355,7 @@ export type ResolvedReferenceValues = EdgeReferenceLists & {
   firstFrameUrl?: string | null
   lastFrameUrl?: string | null
   relayFromVideoUrl?: string | null
+  sourceVideoUrl?: string | null
 }
 
 /**
@@ -380,13 +381,15 @@ function edgeListForArraySlotAccept(
  * 首帧只认已解析好的 firstFrameUrl —— 绝不把 relayFromVideoUrl（还没抽帧的源视频）当首帧发出去，
  * 那条「不冒充」不变量由 relayFrameResolver 兜（它在提交前把真尾帧填进 firstFrameUrl）。
  */
-function sentValueForSingleSlot(
+export function sentValueForSingleSlot(
   kind: ArchetypeReferenceSlotKind,
   references: ResolvedReferenceValues | undefined,
 ): string {
   if (kind === 'first_frame') return references?.firstFrameUrl?.trim() || ''
   if (kind === 'last_frame') return references?.lastFrameUrl?.trim() || ''
-  if (kind === 'source_video') return references?.referenceVideos?.[0]?.trim() || ''
+  if (kind === 'source_video') return references?.sourceVideoUrl !== undefined
+    ? references.sourceVideoUrl?.trim() || ''
+    : references?.referenceVideos?.[0]?.trim() || ''
   return ''
 }
 
@@ -793,10 +796,7 @@ export function orderedSentMediaReferenceUrls(
 export function buildArchetypeInputParams(
   meta: Record<string, unknown>,
   mode: ArchetypeMode,
-  references?: EdgeReferenceLists & {
-    firstFrameUrl?: string | null
-    lastFrameUrl?: string | null
-  },
+  references?: ResolvedReferenceValues,
 ): Readonly<Record<string, unknown>> {
   const intent: IntentReference[] = []
   // 上传图落哪个槽：和参考行同一个函数（uploadPlacementForMode → placeUploadedImages），列表里用不上的图不进来。
