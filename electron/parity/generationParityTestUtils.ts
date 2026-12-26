@@ -233,16 +233,16 @@ export type EngineBTaskInput = {
   referenceUrls?: Readonly<Record<string, string>>;
 };
 
-/**
- * 引擎 B：先问 `createGenerationProviderBootstrap` 要 provider（这一步就是 A3/BL-1 的现场：
- * 非 APIMart 一律拿不到），再走 `compileExecutionContract` → `provider.buildRequest` → `submit`。
- */
+// 只复用同版目录的注册表和候选。裸 submit 靠请求体识别授权，同体不同档案不能共用有状态的 provider。
+let parityRuntime: import("../capabilityCore/liveGenerationRuntime").LiveGenerationRuntime | undefined;
+
 export async function driveEngineB(capture: FetchCapture, input: EngineBTaskInput): Promise<OutboundRecord> {
   capture.reset();
-  const store = await import("../catalog/catalogStore");
-  const state = store.readCatalog();
+  parityRuntime ??= (await import("../capabilityCore/liveGenerationRuntime")).createLiveGenerationRuntime();
+  const catalog = parityRuntime.openCall();
+  const { registry } = catalog;
   const { createGenerationProviderBootstrap } = await import("../capabilityCore/generationProviderBootstrap");
-  const bootstrap = createGenerationProviderBootstrap(state, { catalogReader: () => store.readCatalog() });
+  const bootstrap = createGenerationProviderBootstrap();
   const provider = bootstrap.providers.find((candidate) => candidate.providerId === input.vendorKey);
   if (!provider) {
     const readiness = bootstrap.readinessByProvider[input.vendorKey];
@@ -254,9 +254,7 @@ export async function driveEngineB(capture: FetchCapture, input: EngineBTaskInpu
       notes: { providersBuilt: bootstrap.providers.map((candidate) => candidate.providerId) },
     };
   }
-  const { createCatalogModuleRegistry } = await import("../capabilityCore/moduleCatalogBootstrap");
   const { compileExecutionContract } = await import("../capabilityCore/executionContract");
-  const registry = createCatalogModuleRegistry(state, { readinessByProvider: bootstrap.readinessByProvider });
   let contract;
   try {
     const references = input.references ?? [];
@@ -270,7 +268,6 @@ export async function driveEngineB(capture: FetchCapture, input: EngineBTaskInpu
     // 都在这一步定（`mcpGenerationTools.ts:330`，候选表 = `deriveUsableVideoModelCandidates`）。
     // 夹具以前跳过这一步，「宿主按哪个变体派」根本没进矩阵：2026-09-26 卡上 Fast、派出去 standard，矩阵一直是绿的。
     const { normalizeVideoCandidate } = await import("../capabilityCore/mcpGenerationVideoResolve");
-    const { deriveUsableVideoModelCandidates } = await import("../capabilityCore/usableVideoModelCandidates");
     const candidate = normalizeVideoCandidate({
       candidateId: "parity-candidate",
       revision: 1,
@@ -282,7 +279,7 @@ export async function driveEngineB(capture: FetchCapture, input: EngineBTaskInpu
       prompt: input.prompt,
       parameters: input.parameters,
       references,
-    }, deriveUsableVideoModelCandidates());
+    }, catalog.videoModelCandidates);
     contract = compileExecutionContract(candidate, registry, {
       ...(referenceSourceUrls.length ? { referenceSourceUrls } : {}),
     });

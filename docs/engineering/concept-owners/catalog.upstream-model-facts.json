@@ -32,6 +32,7 @@
     "electron/shared/agentLane/laneContracts.ts",
     "electron/shared/agentLane/laneModelConfig.ts",
     "electron/agentLane/laneModelProvider.mts",
+    "electron/shared/modelContextWindow.ts",
     "electron/shared/modelRetirement.ts"
   ],
   "since": "2026-12-13",

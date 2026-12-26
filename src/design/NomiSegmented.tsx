@@ -27,6 +27,8 @@ export type NomiSegmentedProps = {
   value: string
   options: NomiSegmentedOption[]
   onChange: (value: string) => void
+  /** 自动推算的当前项也可被明确选定。 */
+  allowReselect?: boolean
   ariaLabel: string
   className?: string
   /** 每个分段项的附加类（如比例组统一双行高，保证图形/文字跨项对齐）。 */
@@ -55,6 +57,7 @@ export function NomiSegmented({
   value,
   options,
   onChange,
+  allowReselect = false,
   ariaLabel,
   className,
   itemClassName,
@@ -86,7 +89,7 @@ export function NomiSegmented({
             aria-label={option.ariaLabel}
             title={option.title}
             disabled={option.disabled}
-            onClick={() => { if (!on) onChange(option.value) }}
+            onClick={() => { if (!on || allowReselect) onChange(option.value) }}
             // 换行点走 inline style 不用任意值类（与上面尺寸同理：dev 的 tailwind 缓存可能缺新类）。
             // 长模型文件名没有空格可断，不给 anywhere 就会横着溢出格子。
             style={{ minHeight: density === 'compact' ? 28 : 32, ...(fit === 'column' ? { overflowWrap: 'anywhere' } : {}) }}

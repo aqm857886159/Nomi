@@ -63,8 +63,7 @@ function clipAudioProcessingFilters(clip: NomiRenderClip, fps: number): string {
 }
 
 // ── 取景（fit / 缩放 / 平移）──────────────────────────────────────────────
-// 与预览 CSS 同一套公式，用 ffmpeg 运行期表达式实现
-// （iw/ih=源尺寸，main_w/overlay_w=帧/已缩放媒体）。offsetX/Y 为帧尺寸的归一化分数。
+// 与预览 CSS 同一个效果（main_w/overlay_w=帧/已缩放媒体）。offsetX/Y 为帧尺寸的归一化分数。
 type ClipFraming = {
   fit: "contain" | "cover";
   scale: number;
@@ -79,7 +78,7 @@ function finiteOr(value: unknown, fallback: number): number {
 }
 
 /** 从 clip.transform 读出取景（缺省补默认、清洗、缩放 clamp[0.25,4]，与 src 端 resolveClipFraming 同语义）。 */
-function resolveClipFraming(transform: NomiRenderClip["transform"]): ClipFraming {
+function readManifestFraming(transform: NomiRenderClip["transform"]): ClipFraming {
   if (!transform || typeof transform !== "object") return { ...DEFAULT_FRAMING };
   const raw = transform as Record<string, unknown>;
   const scale = finiteOr(raw.scale, DEFAULT_FRAMING.scale);
@@ -92,9 +91,8 @@ function resolveClipFraming(transform: NomiRenderClip["transform"]): ClipFraming
 }
 
 /**
- * 取景 → scale + overlay 表达式。
- * factor = (contain? min : max)(W/iw, H/ih) × scale；缩放后居中再加 offset(×帧尺寸)。
- * 表达式带单引号（ffmpeg 滤镜解析器识别），逗号转义 `\,`（已用真 ffmpeg 验证语法+几何）。
+ * 取景 → ffmpeg 自带的等比缩放：contain 放进框里，cover 盖满框，框先乘上 scale。
+ * 尺寸由 ffmpeg 算：自己拿小数去乘会被截掉一像素，填满时底边露一条黑线。
  */
 function framingFilters(
   framing: ClipFraming,
@@ -103,9 +101,8 @@ function framingFilters(
   segmentLabel: string,
   fittedLabel: string,
 ): string {
-  const fitFn = framing.fit === "cover" ? "max" : "min";
-  const factor = `${fitFn}(${width}/iw\\,${height}/ih)*${formatNumber(framing.scale)}`;
-  return `[${segmentLabel}]scale=w='${factor}*iw':h='${factor}*ih'[${fittedLabel}]`;
+  const ratio = framing.fit === "cover" ? "increase" : "decrease";
+  return `[${segmentLabel}]scale=w=${Math.round(width * framing.scale)}:h=${Math.round(height * framing.scale)}:force_original_aspect_ratio=${ratio}[${fittedLabel}]`;
 }
 
 function framingOverlayPosition(framing: ClipFraming): { x: string; y: string } {
@@ -417,7 +414,7 @@ function buildTransitionClipFrame(
   const backgroundLabel = labelForClip(clipKey, "background");
   const fullLabel = labelForClip(clipKey, "full");
   const duration = secondsFromFrames(resolved.clip.endFrame - resolved.clip.startFrame, fps);
-  const framing = resolveClipFraming(resolved.clip.transform);
+  const framing = readManifestFraming(resolved.clip.transform);
 
   filters.push(placeOnTimeline(resolved.clip, sourceLabel, fps, segmentLabel, 0));
   filters.push(framingFilters(framing, profile.width, profile.height, segmentLabel, fittedLabel));
@@ -495,7 +492,7 @@ function buildVisualGraph(
       const segmentLabel = labelForClip(first.clip.id, "segment");
       const fittedLabel = labelForClip(first.clip.id, "fitted");
       // 取景：按 contain/cover×scale 缩放（不补边），位置由下方 overlay 居中+偏移决定。
-      const framing = resolveClipFraming(first.clip.transform);
+      const framing = readManifestFraming(first.clip.transform);
       filters.push(placeOnTimeline(first.clip, sourceLabelForVisual(first), fps, segmentLabel));
       filters.push(framingFilters(framing, profile.width, profile.height, segmentLabel, fittedLabel));
       const { x, y } = framingOverlayPosition(framing);
