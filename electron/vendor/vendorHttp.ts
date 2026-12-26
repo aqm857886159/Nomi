@@ -249,6 +249,8 @@ async function requestVendor(
   let response: Response;
   let bytes: Buffer;
   let attempt = 0;
+  let allAttemptsNeverSent = true;
+  let firstAmbiguousError: unknown;
   try {
     while (true) {
       let received: Response | undefined;
@@ -288,9 +290,13 @@ async function requestVendor(
       } catch (error: unknown) {
         const cancellation = callerCancellation(signal);
         if (cancellation) throw cancellation;
+        const notWritten = !received && outboundRequestWasNeverWritten(error);
+        if (!notWritten) {
+          allAttemptsNeverSent = false;
+          firstAmbiguousError ??= error;
+        }
         // A server rejection is final even when its response stream breaks.
         if (attempt === 0 && canRetry && (!received || received.ok)) {
-          const notWritten = !received && outboundRequestWasNeverWritten(error);
           const isTimeoutAbort = controller.signal.aborted && controller.signal.reason?.name === "TimeoutError";
           if ((options.retryOnNotWritten && notWritten)
             || (options.retryOnIdempotentFailure
@@ -324,12 +330,12 @@ async function requestVendor(
             url: diagnosticUrl,
             upstreamMsg,
             category: "network",
-            neverSent: outboundRequestWasNeverWritten(error),
+            neverSent: allAttemptsNeverSent,
             ...transportEvidence,
             retryable: true,
           },
             // 出站证据（建连前失败 / 写出后失败）只存在于 cause 链里；丢了它，`outboundRequestWasNeverWritten` 永远答「不知道」。
-            undefined, { cause: error });
+            undefined, { cause: allAttemptsNeverSent ? error : (firstAmbiguousError ?? error) });
         }
         if (received.status === 409) {
           throw new VendorRequestError("Provider request failed (HTTP 409)", {

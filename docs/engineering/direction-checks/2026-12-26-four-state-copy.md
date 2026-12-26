@@ -34,6 +34,8 @@
 
 L1 复用 AbortSignal 表达本地等待取消。L2 沿用 pi 的 toolCallId 和持久化 toolResult。L3 复用 [Zustand 4 的订阅](https://github.com/pmndrs/zustand/blob/v4.5.4/src/react.ts) 与 React 19 的外部状态订阅。lane-host-seams 和 telemetry-pipeline 保留宿主映射，因为通用库不知道哪次交接对应哪张图、能否付费重发。2027-01-09 检查上游是否已能携带这组事实，具备时删除对应适配。
 
+自写登记 `send-cost-public-estimate`：#81 批量确认卡合计复用单一 `formatMoney`（`sendCostFormat.formatContractAmount` + `PriceTotalsEstimate.ContractEstimateTotal`），不另建并行币种格式化；因价目按 Nomi 按镜花钱语义与中转商公开价快照组织，现阶段无现成通用库可替代，2027-01-09 复查时再评估是否收口或替换。
+
 ### 6. 三条路
 
 | 选择 | 代价与风险 | 判断 |

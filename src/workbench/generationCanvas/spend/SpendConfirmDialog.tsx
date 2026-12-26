@@ -12,7 +12,7 @@ import { spendBatch, type MultiShotContractProjection } from './productionContra
 import { PlanRows } from '../../shared/PlanRows'
 import type { PlanRow } from '../../shared/PlanRows'
 import { sumPricesByUnit } from '../../../../electron/shared/contracts/vendorPriceTotals'
-import { PriceTotalsEstimate } from './PriceTotalsEstimate'
+import { ContractEstimateTotal, PriceTotalsEstimate } from './PriceTotalsEstimate'
 import { usePriceCandidates, type PriceCandidate } from './useNodePricePreview'
 
 // 付费生成确认对话框（单一收口，挂一次于工作区根）。极简：标题 + 一句人话 + 取消/确认。
@@ -71,7 +71,9 @@ export function SpendConfirmDialog() {
     ? { ...row, group: t(row.groupKey, { count: groupCounts.get(row.groupKey) ?? 0 }) }
     : row)
   const actionLabel = checklist
-    ? t('storyboardEditor.batch.confirm', { count: batch.count })
+    ? batch.outputCount > batch.count
+      ? t('storyboardEditor.batch.confirmWithOutputs', { count: batch.count, outputs: batch.outputCount })
+      : t('storyboardEditor.batch.confirm', { count: batch.count })
     : pending.confirmLabel || t('generationCommon.spend.confirm')
 
   const isAgent = pending.source === 'agent'
@@ -324,14 +326,18 @@ export function SpendConfirmDialog() {
 function useSpendBatch(price: readonly PriceCandidate[], planRows: readonly PlanRow[], skippedCount: number) {
   const items = usePriceCandidates(price)
   return spendBatch(planRows, { skippedCount, selected: planRowTicked }, ticked => {
-    if (!items) return { estimate: null, displayPrices: undefined }
-    if (!planRows.length) return { estimate: sumPricesByUnit(items), displayPrices: items }
     const tickedIds = new Set(ticked.map((row) => row.id))
+    const outputCount = ticked.length + price.reduce(
+      (extra, candidate) => tickedIds.has(candidate.rowId) ? extra + Math.max(1, candidate.outputCount ?? 1) - 1 : extra,
+      0,
+    )
+    if (!items) return { estimate: null, displayPrices: undefined, outputCount }
+    if (!planRows.length) return { estimate: sumPricesByUnit(items), displayPrices: items, outputCount }
     const priced = new Set(price.map((candidate) => candidate.rowId))
     const unpriced = ticked.filter((row) => !row.id || !priced.has(row.id)).map(() => ({ vendorKey: '', price: null }))
     const selected = items.filter((_, index) => tickedIds.has(price[index]?.rowId))
     const displayPrices = [...selected, ...unpriced]
-    return { estimate: sumPricesByUnit(displayPrices), displayPrices }
+    return { estimate: sumPricesByUnit(displayPrices), displayPrices, outputCount }
   })
 }
 
@@ -374,14 +380,12 @@ function multiShotCardParts(props: {
       <div className={cn('flex items-start justify-between gap-4')}>
         <div className={cn('min-w-0 grid gap-0.5')}>
           <span className={cn('text-body-sm font-semibold text-nomi-ink')} data-production-estimate-total>
-            {list.unknownShotCount === list.count
-              ? t('generationCommon.production.batch.shotPriceUnknown')
-              : list.unknownShotCount > 0
-                ? t('generationCommon.production.batch.estimateTotalWithUnknown', {
-                    amount: formatAmount(list.knownSubtotal),
-                    count: list.unknownShotCount,
-                  })
-                : t('generationCommon.production.batch.estimateTotal', { amount: formatAmount(list.knownSubtotal) })}
+            <ContractEstimateTotal
+              knownSubtotal={list.knownSubtotal}
+              unknownShotCount={list.unknownShotCount}
+              count={list.count}
+              currency={list.currency}
+            />
             {list.skippedCount > 0 ? (
               <span className={cn('ml-2 text-caption text-nomi-warning')}>
                 {' '}{t('generationCommon.production.batch.skipped', { count: list.skippedCount })}

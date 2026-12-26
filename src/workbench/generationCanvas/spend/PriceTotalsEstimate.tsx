@@ -2,7 +2,7 @@ import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { cn } from '../../../utils/cn'
 import { sumPricesByUnit, type PriceTotals, type PricedItem } from '../../../../electron/shared/contracts/vendorPriceTotals'
-import { priceTotalsText, printableRough, sendCostRoughDescription, sendCostRoughPrinted, sendCostUnknownPill } from './sendCostFormat'
+import { formatContractAmount, priceTotalsText, printableRough, sendCostRoughDescription, sendCostRoughPrinted, sendCostUnknownPill } from './sendCostFormat'
 import { SendCostTotalsAmount } from './SendCostAmount'
 import { useSendCostUnit } from './sendCostUnitStore'
 
@@ -53,5 +53,20 @@ export function PriceTotalsEstimate({ totals, displayPrices, className, board }:
         </span>
       ) : null}
     </span>
+  )
+}
+
+export function ContractEstimateTotal({
+  knownSubtotal, unknownShotCount, count, currency,
+}: { knownSubtotal: number; unknownShotCount: number; count: number; currency: string }): JSX.Element {
+  const { t, i18n } = useTranslation()
+  if (unknownShotCount === count) return <>{t('generationCommon.production.batch.shotPriceUnknown')}</>
+  const amount = formatContractAmount(i18n.language, currency, knownSubtotal)
+  return (
+    <>
+      {unknownShotCount > 0
+        ? t('generationCommon.production.batch.estimateTotalWithUnknown', { amount, count: unknownShotCount })
+        : t('generationCommon.production.batch.estimateTotal', { amount })}
+    </>
   )
 }

@@ -136,20 +136,30 @@ it.each(['zh-CN', 'en'])('keeps the selected rows, total and action together in 
     const small = store.requestConfirm({
       title: i18n.t('generationCommon.spend.startGeneration'), message: '', skippedCount: 2,
       planRows: ids.map(id => ({ id, label: id, checked: true, groupKey: 'storyboardEditor.batch.groupShots' as const })),
-      price: ids.map(rowId => ({ rowId, request: { vendorKey: 'live', request: { kind: 'text_to_image' as const, prompt: '' } } })),
+      price: ids.map((rowId, index) => ({
+        rowId,
+        ...(index === 0 ? { outputCount: 3 } : {}),
+        request: { vendorKey: 'live', request: { kind: 'text_to_image' as const, prompt: '' } },
+      })),
     })
     await act(() => root.render(<MantineProvider env="test"><SpendConfirmDialog /></MantineProvider>))
     const content = () => container.querySelector('[role="dialog"]')!.textContent!
-    const checkSmall = (count: number) => {
+    const checkSmall = (count: number, outputs: number) => {
       expect(content()).toContain(excluded)
       expect(content()).toContain(i18n.t('storyboardEditor.batch.groupShots', { count }))
       expect(content()).not.toContain(skipped)
-      expect(content()).toContain(i18n.t('storyboardEditor.batch.confirm', { count }))
+      const confirmLabel = outputs > count
+        ? i18n.t('storyboardEditor.batch.confirmWithOutputs', { count, outputs })
+        : i18n.t('storyboardEditor.batch.confirm', { count })
+      const confirmBtn = container.querySelector('[data-spend-confirm-action="confirm"]')?.textContent ?? ''
+      expect(confirmBtn).toContain(confirmLabel)
+      expect(confirmBtn).toContain(String(count))
+      if (outputs > count) expect(confirmBtn).toContain(String(outputs))
       expect(container.querySelector('[data-batch-plan-cost-amount]')?.textContent).toContain((2 * count).toFixed(2))
     }
-    checkSmall(4)
+    checkSmall(4, 6)
     await act(() => container.querySelector('input')!.click())
-    checkSmall(3)
+    checkSmall(3, 3)
     expect(quote).toHaveBeenCalledTimes(4)
     await act(() => store.resolvePending(false))
     await expect(small).resolves.toBe(false)
@@ -184,12 +194,30 @@ it.each(['zh-CN', 'en'])('keeps the selected rows, total and action together in 
     expect(container.querySelector('[data-production-shots-summary]')?.textContent)
       .toBe(i18n.t('generationCommon.production.batch.shotsSummary', { total: 4 }))
     const total = container.querySelector('[data-production-estimate-total]')?.textContent
-    expect(total).toContain(i18n.t('generationCommon.production.batch.estimateTotal', { amount: 8 }))
+    expect(total).toContain('¥8')
+    expect(total).toContain(i18n.t('generationCommon.production.batch.estimateTotal', { amount: '¥8' }))
     expect(total).toContain(skipped)
     expect(container.querySelector('[data-production-action="confirm"]')?.textContent)
       .toBe(i18n.t('generationCommon.production.batch.confirm', { count: 4 }))
     expect(content()).toContain(i18n.t('generationCommon.production.batch.retryPromise'))
     expect(content()).toContain(i18n.t('generationCommon.production.batch.frozen.price'))
+
+    await act(() => store.resolvePending(false))
+    await act(() => {
+      void confirmGenerationGateForAgent({
+        shots: {
+          currency: 'USD',
+          shots: [
+            { shotId: 'u1', index: 1, sceneOneLiner: 'A', providerModelText: 'm', durationSeconds: 2, price: { known: true, amount: 3.5 }, degradations: [] },
+            { shotId: 'u2', index: 2, sceneOneLiner: 'B', providerModelText: 'm', durationSeconds: 2, price: { known: true, amount: 4 }, degradations: [] },
+            { shotId: 'u3', index: 3, sceneOneLiner: 'C', providerModelText: 'm', durationSeconds: 2, price: { known: false }, degradations: [] },
+          ],
+        },
+      })
+    })
+    const partialTotal = container.querySelector('[data-production-estimate-total]')?.textContent
+    expect(partialTotal).toContain('$7.50')
+    expect(partialTotal).toContain(i18n.t('generationCommon.production.batch.estimateTotalWithUnknown', { amount: '$7.50', count: 1 }))
   } finally {
     await act(() => root.unmount())
     container.remove()

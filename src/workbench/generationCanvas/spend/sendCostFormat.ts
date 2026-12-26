@@ -101,6 +101,10 @@ export function publicEstimateCny(quote: VendorPriceQuoteAmount, locale: string)
   return formatMoney(locale, 'CNY', amount, precision)
 }
 
+export function formatContractAmount(locale: string, currency: string, amount: number): string {
+  return formatMoney(locale, currency, amount, Number.isInteger(amount) ? { maximumFractionDigits: 0 } : { maximumFractionDigits: 2 })
+}
+
 /** 参考汇率换算对（例如 `$1 ≈ ¥6.712`，按出处原样印到第 4 位小数），经唯一货币格式化函数出。 */
 export function builtinExchangeRatePair(locale: string): string {
   const oneUsd = formatMoney(locale, 'USD', 1, { maximumFractionDigits: 0 })

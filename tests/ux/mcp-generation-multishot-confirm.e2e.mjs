@@ -143,7 +143,7 @@ try {
   const footer = card.locator('[data-production-footer]')
   check(await expect(footer).toHaveCount(1).then(() => true, () => false), '固定 footer 存在')
   const footerText = await footer.innerText()
-  check(footerText.includes(batch('estimateTotalWithUnknown', { amount: 10, count: 1 })), '费用块：汇总一行 + 明示有 1 镜还不知道价')
+  check(footerText.includes('¥10') && footerText.includes(batch('estimateTotalWithUnknown', { amount: '¥10', count: 1 })), '费用块：汇总一行含 ¥10 + 明示有 1 镜还不知道价')
   check(footerText.includes(batch('retryPromise')), '费用块含单镜返工承诺句')
   check(await footer.locator('[data-production-hard-limit="set"]').innerText() === batch('maxSpend', { amount: 30 }), '右侧写明上限 30')
   check(footerText.includes(batch('frozenLead')) && MULTISHOT_PAYLOAD.frozenItems.every((item) => footerText.includes(batch(`frozen.${item}`))), '冻结项一行：确认后不可再改 镜头清单/模型/参考/价格')

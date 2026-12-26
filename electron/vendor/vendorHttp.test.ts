@@ -2,6 +2,7 @@ import { withHttpLoopback } from "../capabilityCore/generationProvider.testFixtu
 import { encodeVendorErrorMessage } from "../shared/vendorFailure";
 import { readGenerationFailureEvidence } from "../shared/generationFailureDetect";
 import { decideProblem } from "../shared/observability/errorTaxonomy";
+import { outboundRequestWasNeverWritten } from "../outboundDispatchEvidence";
 import { bindIdempotencyKey } from "../shared/generationIdempotencyKey";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -663,4 +664,42 @@ describe("bound create retries", () => {
       expect(fetchImpl).toHaveBeenCalledTimes(count);
     },
   );
+
+  it("requires every retry attempt to prove neverSent before marking a failed submission unsent", async () => {
+    const refused = () => new TypeError("fetch failed", {
+      cause: Object.assign(new Error("connect refused"), { syscall: "connect", code: "ECONNREFUSED" }),
+    });
+    const reset = () => new TypeError("fetch failed", {
+      cause: Object.assign(new Error("socket hang up"), { code: "ECONNRESET" }),
+    });
+    const mixedFetch = vi.fn<typeof fetch>()
+      .mockRejectedValueOnce(reset())
+      .mockRejectedValueOnce(refused());
+    const mixedError = await requestJson(local, "", "POST", "https://example.invalid/jobs", {}, {}, {}, undefined, {
+      ...bound, paidSubmit: true, fetchImpl: mixedFetch,
+    }).catch((e: unknown) => e);
+    expect(mixedFetch).toHaveBeenCalledTimes(2);
+    assert(mixedError instanceof VendorRequestError);
+    expect(mixedError.structured.neverSent).toBe(false);
+    expect(outboundRequestWasNeverWritten(mixedError)).toBe(false);
+    expect(decideProblem(readGenerationFailureEvidence({
+      message: encodeVendorErrorMessage(mixedError),
+      locale: "en",
+    }))).toMatchObject({ kind: "submission-unknown", primary: "release-regenerate" });
+
+    const refusedFetch = vi.fn<typeof fetch>()
+      .mockRejectedValueOnce(refused())
+      .mockRejectedValueOnce(refused());
+    const refusedError = await requestJson(local, "", "POST", "https://example.invalid/jobs", {}, {}, {}, undefined, {
+      ...bound, paidSubmit: true, fetchImpl: refusedFetch,
+    }).catch((e: unknown) => e);
+    expect(refusedFetch).toHaveBeenCalledTimes(2);
+    assert(refusedError instanceof VendorRequestError);
+    expect(refusedError.structured.neverSent).toBe(true);
+    expect(outboundRequestWasNeverWritten(refusedError)).toBe(true);
+    expect(decideProblem(readGenerationFailureEvidence({
+      message: encodeVendorErrorMessage(refusedError),
+      locale: "en",
+    }))).toMatchObject({ kind: "submission-not-sent", primary: "retry" });
+  });
 });
