@@ -99,8 +99,8 @@ metadata:
         zh-CN: 品牌宣传片
         en: Brand promo
       summary:
-        zh-CN: 产品/品牌宣传片：产品从头露到尾，一镜一个卖点。说「宣传片 / 产品视频 / promo / 广告片」用我；要先讲道理、最后才出产品，改用 explain-first-ad。
-        en: Product promo film. For ads that explain first, use explain-first-ad.
+        zh-CN: 产品/品牌宣传片：产品从头露到尾，一镜一个卖点。说「宣传片 / 产品视频 / promo / 广告片」用我；要先讲道理、最后才出产品，改用「讲道理的广告」。
+        en: Product promo film. For ads that explain first, use Explain-first ad.
       appliesTo:
       - text
       group:

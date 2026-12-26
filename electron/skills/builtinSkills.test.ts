@@ -132,10 +132,14 @@ describe("built-in skill packs", () => {
     };
     const target = "explain-first-ad";
     expect(dirs).toContain(target);
-    expect(curationOf(target).indexTier).toBe("search-only");
+    const { indexTier, title } = curationOf(target);
+    expect(indexTier).toBe("search-only");
+    // 这句说明也原样显示在技能库卡片和官网上：给人看的地方写技能的名字，编号留在正文里给助手用。
     const { summary } = curationOf("brand-promo");
-    expect(summary["zh-CN"]).toContain(target);
-    expect(summary.en).toContain(target);
+    for (const locale of ["zh-CN", "en"] as const) {
+      expect(summary[locale]).toContain(title[locale]);
+      expect(summary[locale]).not.toContain(target);
+    }
     const body = fs.readFileSync(path.join(SKILLS_DIR, "brand-promo", "SKILL.md"), "utf8").split("\n---\n")[1];
     expect(body).toContain(`改读 \`${target}\``);
   });
