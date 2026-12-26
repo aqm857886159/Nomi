@@ -1,4 +1,5 @@
 import type { StoryboardPlan, PlanShot } from '../../../generationCanvas/agent/storyboardPlan'
+import { shotOfNode } from './storyboardNodeBinding'
 import { projectShotNode } from './storyboardProjection'
 import { buildAgentModelEntries } from '../../../generationCanvas/agent/availableModels'
 import { buildModelEntryIndex } from '../../../generationCanvas/agent/plannedNodeMeta'
@@ -6,7 +7,7 @@ import { useWorkbenchStore } from '../../../workbenchStore'
 import { useGenerationCanvasStore } from '../../../generationCanvas/store/generationCanvasStore'
 import { overriddenShotFields } from '../../../generationCanvas/model/storyboardOverrides'
 import { effectiveShotValue } from '../shotRow/shotRowModel'
-import { renderShotNodePrompt, stableShotId } from '../../../generationCanvas/agent/storyboardPlan'
+import { renderShotNodePrompt } from '../../../generationCanvas/agent/storyboardPlan'
 import { pushUndoSnapshot } from '../../../generationCanvas/events/canvasPatchHistory'
 
 /** Resolve exactly one field on the bound original. Discard is one canvas undo step. */
@@ -16,9 +17,8 @@ export function resolveStoryboardOverride(nodeId: string, field: string, action:
   if (!node || !overriddenShotFields(node).includes(field)) return
   const legacyOwner = () => {
     const store = useWorkbenchStore.getState()
-    const design = Object.values(store.storyboardDesignsByDocumentId).flat().find(candidate => candidate.id === node.meta?.storyboardDesignId)
-    const shot = design?.plan.shots.find(candidate => stableShotId(candidate) === node.meta?.shotId)
-    return design && shot ? { plan: design.plan, shot, change: (plan: StoryboardPlan) => store.setStoryboardPlan(plan, design.documentId, design.id) } : null
+    const bound = shotOfNode(node, Object.values(store.storyboardDesignsByDocumentId).flat())
+    return bound && { plan: bound.design.plan, shot: bound.shot, change: (plan: StoryboardPlan) => store.setStoryboardPlan(plan, bound.design.documentId, bound.design.id) }
   }
   const authority = owner ?? legacyOwner()
   if (!authority) return

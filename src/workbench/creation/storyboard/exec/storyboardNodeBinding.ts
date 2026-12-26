@@ -1,6 +1,6 @@
 import type { GenerationCanvasNode } from '../../../generationCanvas/model/generationCanvasTypes'
-import type { PlanAnchor, PlanShot } from '../../../generationCanvas/agent/storyboardPlan'
-import { stableShotId } from '../../../generationCanvas/agent/storyboardPlan'
+import type { PlanAnchor, PlanShot, StoryboardPlan } from '../../../generationCanvas/agent/storyboardPlan'
+import { renderShotKeyframePrompt, renderShotNodePrompt, stableShotId } from '../../../generationCanvas/agent/storyboardPlan'
 
 /**
  * 分镜表 ↔ 画布节点的**绑定层**（纯函数，v5 B）：表是节点的表格表示版，绑定键落在节点 meta 里
@@ -51,6 +51,24 @@ export function findShotKeyframeNode(
     const meta = metaOf(node)
     return belongsToDesign(node, designId) && meta.shotId === shotId && meta.storyboardKeyframe === true
   }))
+}
+
+/** 反过来找：这张卡是哪份分镜的哪一镜。 */
+export function shotOfNode<Design extends { id: string; plan: StoryboardPlan }>(
+  node: GenerationCanvasNode,
+  designs: readonly Design[],
+): { design: Design; shot: PlanShot } | null {
+  const { storyboardDesignId, shotId } = metaOf(node)
+  const design = designs.find((candidate) => candidate.id === storyboardDesignId)
+  const shot = design?.plan.shots.find((candidate) => stableShotId(candidate) === shotId)
+  return design && shot ? { design, shot } : null
+}
+
+/** 这一镜已经写好、该落在这张卡上的字；首帧图卡是首帧那段。查不到是哪一镜就是空的。 */
+export function shotPromptOfNode(node: GenerationCanvasNode, designs: readonly { id: string; plan: StoryboardPlan }[]): string {
+  const bound = shotOfNode(node, designs)
+  if (!bound) return ''
+  return (metaOf(node).storyboardKeyframe === true ? renderShotKeyframePrompt : renderShotNodePrompt)(bound.design.plan, bound.shot)
 }
 
 /** 该参考卡绑定的画布节点（B 起按 meta.anchorId；旧项目回退 referenceSheet + 同名匹配）。 */

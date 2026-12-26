@@ -116,7 +116,7 @@ function usedByPreviousShot(images: readonly CalledImage[], target: Node, nodes:
 }
 
 /** 这张卡的字里现在叫得到谁。他停手了才问一次，不跟着画布重算。 */
-export function canvasCallSheet(nodes: readonly Node[], edges: readonly Edge[], targetId: string, busy: boolean): PromptCallSheet | null {
+export function canvasCallSheet(nodes: readonly Node[], edges: readonly Edge[], targetId: string, busy: boolean): Omit<PromptCallSheet, 'shot'> | null {
   const target = nodes.find(node => node.id === targetId)
   if (!isAutoReferenceTargetEligible(target, busy)) return null
   const byName = calledNodes(nodes, target)
