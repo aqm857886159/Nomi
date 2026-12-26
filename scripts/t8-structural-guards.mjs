@@ -545,7 +545,6 @@ export const t8StructuralGuardBlocks = [
     ignores: [
       ...TEST_IGNORES,
       'src/workbench/preview/previewAudioOutput.ts',
-      'src/workbench/timeline/agent/mediaToolCall.ts', // agent read_waveform 离线 decodeAudioData 后即 close，不创建播放音频图，不调用 createMediaElementSource。
     ],
     plugins: { 'preview-audio-context': syntaxPlugin() },
     rules: { 'preview-audio-context/no-restricted-syntax': ['error', ...previewAudioContextSelectors] },

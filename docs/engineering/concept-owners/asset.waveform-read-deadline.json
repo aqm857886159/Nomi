@@ -3,14 +3,18 @@
   "subject": "asset.waveform-read-deadline",
   "lifecycle": "execution",
   "authority_kind": "gateway",
-  "trust_domain": "renderer",
+  "trust_domain": "main",
   "fact_kind": "rule",
   "migration_status": "converged",
   "owner": {
-    "path": "src/workbench/timeline/agent/mediaToolCall.ts",
-    "symbol": "applyMediaToolCall"
+    "path": "electron/assets/assetSound.ts",
+    "symbol": "readAssetSound"
   },
   "write_api": [
+    {
+      "path": "electron/assets/assetSound.ts",
+      "symbol": "readAssetSound"
+    },
     {
       "path": "src/workbench/timeline/agent/mediaToolCall.ts",
       "symbol": "applyMediaToolCall"
@@ -19,5 +23,5 @@
   "forbidden_derivations": [],
   "allowed_consumers": [],
   "since": "2026-11-24",
-  "notes": "从素材分页开始为波形读取统一计时并释放资源。"
+  "notes": "波形改成了有声段的起止。一次读声音只有一个总期限：量时长、量响度、找静音都算在里面；到点或按了停，正在跑的 ffmpeg 一起结束。applyMediaToolCall 只负责把停传过去，自己不计时。"
 }
