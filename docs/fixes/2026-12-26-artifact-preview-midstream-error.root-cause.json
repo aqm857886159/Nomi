@@ -1,0 +1,150 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-26-artifact-preview-midstream-error",
+  "problem_type": "本地 HTTP 文件预览流在发头后读错或断连时未统一收尾与释放读流",
+  "symptom": "制作产物或画布素材预览在完整读取或 Range 分段播放中途遇到文件读错、或客户端提前断开时，本次传输可能抛出未处理流错误、悬挂或遗漏读流释放，且无法保证已发头后不再重复写响应头。",
+  "direct_cause": "handleArtifactPreviewHttpRequest 在完整 GET 和 Range GET 两处分别调用 res.writeHead 后直接执行 fs.createReadStream(...).pipe(res)，未挂载流错误与客户端断连收尾，也未等待传输完成；外层 catch 未检查 res.headersSent。",
+  "class_root": "将发起 pipe 当成传输完成，且完整 GET 与 Range GET 分叉为两处裸 pipe，缺少统一流生命周期边界来同时管理开读前错误、发头后中途读错与客户端提前关闭。",
+  "affected_population": [
+    "通过本地回环 HTTP 预览制作产物或画布素材的桌面端及外部 MCP 宿主客户端，尤其在拖动进度条（Range）、播放中途文件不可读或提前中断播放时。"
+  ],
+  "scope_paths": [
+    "electron/productionRun/artifactPreviewHttpServer.ts"
+  ],
+  "entry_points": [
+    "electron/capabilityCore/rpcServer.ts 在 127.0.0.1 回环服务上委托 handleArtifactPreviewHttpRequest 处理 /production-preview 请求",
+    "electron/productionRun/artifactPreviewHttpServer.ts 的 startArtifactPreviewHttpServer 在独立预览回环服务上调用 handleArtifactPreviewHttpRequest"
+  ],
+  "external_sources": [
+    {
+      "kind": "official-doc",
+      "url": "https://nodejs.org/api/stream.html#streampipelinesource-transforms-destination-options",
+      "checked_at": "2026-12-26",
+      "purpose": "核对 Node.js stream/promises.pipeline 在源读错与目标提前关闭时自动销毁上下游流并传递错误的语义，以及 readable.pipe 不自动关闭目标的限制。"
+    }
+  ],
+  "invariants": [
+    "完整 GET 与 Range GET 必须通过同一个 streamPreviewFile 边界执行，不再存在分叉的裸 .pipe(res) 调用。",
+    "从创建 fs.createReadStream 到移交 pipeline 期间始终存在 error 监听，异步 open 或读错不得逃逸为未处理异常。",
+    "未发送响应头前的解析、stat 或 open 失败按既有规则返回 404；已发送响应头后发生读错或客户端提前断开时，立即销毁读流并终止本次响应，绝不二次写头。",
+    "单次预览传输失败或中断仅影响当前请求，并发及后续健康预览继续保持原有 200、206、HEAD、416 与 404 语义。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/productionRun/artifactPreviewHttpServer.ts",
+    "tests": [
+      "electron/productionRun/artifactPreviewHttpServer.test.ts"
+    ]
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2027-01-26",
+  "context": {
+    "kind": "not-context-related",
+    "evidence": "问题位于本地 HTTP 静态文件预览流传输层，与模型上下文组装或上游提示词无关。"
+  },
+  "doors": [
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/rpcServer.ts",
+      "symbol": "withAssetPreview"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/rpcServer.ts",
+      "symbol": "handleArtifactPreviewHttpRequest"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/artifactPreviewHttpServer.ts",
+      "symbol": "handleArtifactPreviewHttpRequest"
+    }
+  ],
+  "door_reduction": {
+    "before": 3,
+    "after": 3,
+    "why_not": "rpcServer 负责主回环入口挂载与资产令牌能力装配（withAssetPreview），startArtifactPreviewHttpServer 负责独立预览服务装配；两者已共用唯一请求处理边界 handleArtifactPreviewHttpRequest，本次消除的是其内部完整 GET 与 Range GET 的双份裸 pipe 分叉。"
+  },
+  "generality_proof": "仓库内所有 /production-preview 请求都经 handleArtifactPreviewHttpRequest 进入，完整 GET 与 Range GET 现在共用唯一的 streamPreviewFile 边界（含 open 前等待、错误监听与 stream/promises.pipeline 收尾），同类发头前失败、发头后中途读错与客户端提前断连均在同一路径收敛。",
+  "shared_boundaries": [
+    {
+      "path": "electron/productionRun/artifactPreviewHttpServer.ts",
+      "symbol": "handleArtifactPreviewHttpRequest",
+      "responsibility": "统一校验预览令牌与字节范围，并通过唯一流传输边界完成开读校验、发头、pipeline 传输与错误/断连资源释放。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/capabilityCore/rpcServer.ts",
+      "entry_point": "startRpcServer",
+      "disposition": "enforced",
+      "evidence": "主进程回环 HTTP 服务通过 handleArtifactPreviewHttpRequest 处理所有 /production-preview 请求，自动继承统一 pipeline 传输与中途错误/断连清理。"
+    },
+    {
+      "path": "electron/productionRun/artifactPreviewHttpServer.ts",
+      "entry_point": "startArtifactPreviewHttpServer",
+      "disposition": "enforced",
+      "evidence": "独立预览 HTTP 服务直接委托 handleArtifactPreviewHttpRequest，完整 GET 与 Range GET 均走同一个 streamPreviewFile。"
+    },
+    {
+      "path": "electron/protocol/fileResponseStream.ts",
+      "entry_point": "createOwnedFileStream",
+      "disposition": "not-affected",
+      "evidence": "Electron 自定义协议本地文件流已使用带同步 closed 闸的 ReadableStream 封装 fs.createReadStream，在 end/error/cancel 上各自收尾，不走 HTTP .pipe(res)。"
+    },
+    {
+      "path": "electron/assets/assetImportProgress.ts",
+      "entry_point": "copyFileWithProgress",
+      "disposition": "not-affected",
+      "evidence": "文件导入拷贝已通过 node:stream/promises 的 pipeline(source, dest) 管理流错误与销毁，不涉及 HTTP 响应头。"
+    },
+    {
+      "path": "electron/events/eventLogRepository.ts",
+      "entry_point": "streamProjectEvents",
+      "disposition": "not-affected",
+      "evidence": "事件日志分段读取采用 for-await readline 并在 finally 中显式 input.destroy()，不是 HTTP 响应流。"
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "任何通过 /production-preview 发起的完整 GET 或 Range GET 请求，只要文件在校验后失去可读性、读盘中途出错或客户端提前断连，都会命中同一类无保护 .pipe(res) 缺陷。",
+    "same_class_scan": [
+      "node scripts/door-map.mjs electron/productionRun/artifactPreviewHttpServer.ts 枚举全部 3 扇入口（rpcServer 的 withAssetPreview / handleArtifactPreviewHttpRequest 与 startArtifactPreviewHttpServer）。",
+      "全仓扫描 electron/ 非测试文件的 createReadStream 与 .pipe(：仅 artifactPreviewHttpServer.ts 存在裸 .pipe(res)；fileResponseStream.ts 已做 closed 闸封装，assetImportProgress.ts 已用 stream/promises.pipeline，uploadContentStore.ts / generatedAssetStaging.ts / eventLogRepository.ts 均用 for-await 并释放流。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "electron/productionRun/artifactPreviewHttpServer.ts",
+    "invariant": "完整 GET 与 Range GET 共用唯一流传输内核 streamPreviewFile，始终挂接错误监听并通过 stream/promises.pipeline 绑定读写两端生命周期，未发头才允许写 404，已发头仅销毁资源。",
+    "failure_mode": "开读前不可读在未发头时返回 404；发头后中途读错或客户端断连立即销毁读流与本次响应，不二次写头、不泄露未处理异常，也不影响并发和后续请求。",
+    "exception_policy": "none",
+    "strategy": "删除完整 GET 与 Range GET 两处分叉的裸 fs.createReadStream(...).pipe(res)，收口到同一 streamPreviewFile 内核：open 前等待并护住 error 事件，发头后交由 node:stream/promises.pipeline 统一处理背压、错误销毁与 res.close 提前断连，外层 catch 按 res.headersSent 与可写状态防二次写头。",
+    "artifacts": [
+      "electron/productionRun/artifactPreviewHttpServer.ts"
+    ]
+  },
+  "regression_tests": [
+    "electron/productionRun/artifactPreviewHttpServer.test.ts"
+  ],
+  "class_regression_tests": [
+    "electron/productionRun/artifactPreviewHttpServer.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "electron/productionRun/artifactPreviewHttpServer.ts"
+    ],
+    "rationale": "删除完整 GET 与 Range GET 两处未接错误处理、未等待完成的裸 fs.createReadStream(...).pipe(res) 分支，以及不检查 res.headersSent 的外层 catch 写头路径。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "直接使用 Node.js 内置 node:stream/promises 的 pipeline 与 fs.ReadStream，无需引入或升级第三方依赖。",
+    "exit_criteria": []
+  },
+  "migration": "纯进程内 HTTP 响应流生命周期修复，保留原有 /production-preview URL、令牌校验、状态码与响应头契约，无存量数据迁移。",
+  "residual_risks": [
+    "当前测试在隔离临时目录通过受控流注入中途读错与断连，未依赖物理坏道或操作系统内核级 I/O 故障注入。"
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "name": "制作产物与画布素材本地 HTTP 预览流式传输",
+  "subject": "production.artifact-preview-http-stream",
+  "lifecycle": "materialized-artifact",
+  "authority_kind": "gateway",
+  "trust_domain": "main",
+  "fact_kind": "state-machine",
+  "migration_status": "converged",
+  "owner": {
+    "path": "electron/productionRun/artifactPreviewHttpServer.ts",
+    "symbol": "handleArtifactPreviewHttpRequest"
+  },
+  "write_api": [
+    {
+      "path": "electron/productionRun/artifactPreviewHttpServer.ts",
+      "symbol": "handleArtifactPreviewHttpRequest"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "electron/productionRun/artifactPreviewHttpServer.test.ts",
+  "allowed_consumers": [
+    "electron/capabilityCore/rpcServer.ts"
+  ],
+  "since": "2026-12-26",
+  "notes": "合同 docs/fixes/2026-12-26-artifact-preview-midstream-error.root-cause.json：所有 /production-preview HTTP 请求统一经 handleArtifactPreviewHttpRequest 与内部 streamPreviewFile 内核完成开读校验、响应头提交、pipeline 传输与中途错误/断连的资源销毁，避免完整 GET 与 Range GET 分叉为裸 .pipe(res)。"
+}
