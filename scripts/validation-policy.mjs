@@ -34,6 +34,7 @@ const FULL_POLICY = Object.freeze({
   popup: true,
   orphan: true,
   hooks: true,
+  evals: true,
 })
 
 // Validation infrastructure changes exercise the gate itself. They still run
@@ -53,6 +54,7 @@ const VALIDATION_INFRASTRUCTURE_POLICY = Object.freeze({
   popup: false,
   orphan: false,
   hooks: false,
+  evals: false,
 })
 
 const VALIDATION_INFRASTRUCTURE_PATTERNS = [
@@ -70,6 +72,16 @@ const VALIDATION_INFRASTRUCTURE_PATTERNS = [
   /^tests\/ux\/_[^/]+\.(?:mjs|cjs|js|ts|mts)$/,
   /^(?:eslint|playwright|vitest)\.config\.(?:ts|mts|cts|js|mjs|cjs)$/,
 ]
+
+// 上面那张表里，合并请求上只由静态检查和单测自己判的：检查脚本本身、它们的测试、代码风格和单测的配置。
+// 改它们动不了应用的任何一屏，不开走查和画布；合入主干那一遍照旧全开。来由：30 天里 60 轮只因为这几样多开了 7 台，没有一轮是走查或画布抓到的。
+const CONTRACTS_ONLY_INFRASTRUCTURE_PATTERNS = [
+  /^scripts\/[^/]+\.node-test\.mjs$/,
+  /^scripts\/(?:git-delivery|check-(?:quality-gate-workflow|test-waits|board-parity|error-registries))\.mjs$/,
+  /^(?:eslint|vitest)\.config\.(?:ts|mts|cts|js|mjs|cjs)$/,
+]
+const isValidationInfrastructure = (path, pullRequest) =>
+  matchesAny(path, VALIDATION_INFRASTRUCTURE_PATTERNS) && !(pullRequest && matchesAny(path, CONTRACTS_ONLY_INFRASTRUCTURE_PATTERNS))
 
 // 纯文档判据（docs_only）的唯一 owner。docs/ 与 marketing/ 是整棵子树；根目录另有三族
 // 不进桌面端打包产物、也不需要起 Electron 核心冒烟的文件：README*（含 README.zh-CN.md）、
@@ -124,9 +136,12 @@ const RECOGNIZED_ROOT_PATTERNS = [
 // 只有静态检查读的清单：Contracts 每轮都跑，它就是判它们的那道门。以前没登记，合并请求一碰就按「不认识」开全套
 // （30 天 60 轮只因为 eslint-suppressions.json）。主干不收窄，照旧全开。
 const STATIC_ONLY_ROOT_PATTERNS = [
-  /^(?:eslint-suppressions\.json|\.dependency-cruiser\.mjs|knip\.jsonc|\.rgignore|\.github\/(?:pull_request_template\.md|dependabot\.yml))$/,
+  /^(?:eslint-suppressions\.json|dependency-exceptions\.json|\.dependency-cruiser\.mjs|knip\.jsonc|\.rgignore|\.github\/(?:pull_request_template\.md|dependabot\.yml))$/,
   // 官网的，进不了桌面应用；官网重建由 shouldRunSiteDeployRebuild 开。
-  /^(?:marketing-docs\/|wrangler\.json$)/,
+  /^(?:marketing-docs\/|(?:wrangler\.json|site-demo\.html|vite\.siteDemo\.config\.ts)$)/,
+  ...CONTRACTS_ONLY_INFRASTRUCTURE_PATTERNS,
+  // 只决定样式：弹层位置、短末行、画面对照三样按下面的 APP_STYLE_PATTERNS 和 LAB_GLOBAL_INPUTS 照开。
+  /^(?:tailwind\.config\.ts|postcss\.config\.js)$/,
 ]
 
 const PACKAGE_PATTERNS = [
@@ -318,6 +333,12 @@ const HOOK_ENTRY_PATTERNS = [
   /^(?:package\.json|tsconfig[^/]*\.json|electron\/tsconfig[^/]*\.json|vitest\.config\.ts)$/,
 ]
 
+// 规矩文字评测的离线演练（evals/t-text 的 node 测试）：30 天在合并请求上真抓到 0 件、拦错 3 次，碰到它或它判分用的脚本才跑，合入主干那一遍带着。
+const EVAL_REHEARSAL_PATTERNS = [
+  /^evals\/t-text\//,
+  /^scripts\/(?:pr-body-criteria|pr-judgement-lib|check-direction-trailer|run-node-test-suites)\.mjs$/,
+]
+
 // 官网与模拟无标签浅克隆部署重建的触发范围：覆盖官网产物、教程站、生成器、技能、发版说明、导出用到的模型/提示词目录及部署配置。
 export const SITE_REBUILD_PATTERNS = Object.freeze([
   /^marketing(?:-docs)?\//,
@@ -491,9 +512,7 @@ export function classifyValidationPolicy(changedFiles, options = {}) {
   const docsOnly = files.every(({ path, status }) =>
     /^(?:A|M|D)$/.test(status) && DOCS_ONLY_PATTERN.test(path),
   )
-  const validationInfrastructure = files.filter((entry) =>
-    matchesAny(entry.path, VALIDATION_INFRASTRUCTURE_PATTERNS),
-  )
+  const validationInfrastructure = files.filter((entry) => isValidationInfrastructure(entry.path, pullRequest))
   const ambiguousStructuralChange = files.find(
     (entry) =>
       (entry.status.startsWith('D') || entry.status.startsWith('R')) &&
@@ -538,6 +557,7 @@ export function classifyValidationPolicy(changedFiles, options = {}) {
         popup: false,
         orphan: false,
         hooks: false,
+        evals: false,
         release: false,
         failClosed: false,
         reason: docsOnly ? 'docs_only' : 'isolated_change',
@@ -560,6 +580,11 @@ export function classifyValidationPolicy(changedFiles, options = {}) {
     }
     // 钩子入口的实现就是一份测试文件，要在「纯测试跳过」之前判。
     if (matchesAny(path, HOOK_ENTRY_PATTERNS)) policy.hooks = true
+    if (matchesAny(path, EVAL_REHEARSAL_PATTERNS)) {
+      policy.evals = true
+      policy.unit = 'full'
+      policy.reasons.push(`evals:${path}`)
+    }
     // 画面会印出几份文档的正文，也要在「纯文档跳过」之前判。它是并行的一条，不进 reasons：reason 取 reasons[0]，
     // 下游（核心冒烟的 docs_only 判据等）读它，普通 src 改动的 reason 仍应是 isolated_change。
     if (pullRequest ? isLabPictureInput(path) && !(path === 'package.json' && packagingUnchanged) : matchesAny(path, VISUAL_PATTERNS)) policy.visual = true
@@ -567,7 +592,14 @@ export function classifyValidationPolicy(changedFiles, options = {}) {
     // 这两道和画面对照一样并行，不进 reasons。
     if (matchesAny(path, POPUP_PATTERNS)) policy.popup = true
     if (matchesAny(path, ORPHAN_PATTERNS)) policy.orphan = true
-    if (matchesAny(path, VALIDATION_INFRASTRUCTURE_PATTERNS)) continue
+    if (matchesAny(path, VALIDATION_INFRASTRUCTURE_PATTERNS)) {
+      // 读这些脚本和配置的单测散在各处，按依赖找不全，所以单测全跑。
+      if (!isValidationInfrastructure(path, pullRequest)) {
+        policy.unit = 'full'
+        policy.reasons.push(`contracts_only:${path}`)
+      }
+      continue
+    }
     if (path.startsWith('electron/')) {
       policy.unit = 'full'
       policy.desktop = true
@@ -619,6 +651,7 @@ export function classifyValidationPolicy(changedFiles, options = {}) {
     policy.popup = policy.desktop || policy.journeys || policy.canvas === 'critical'
     policy.orphan = policy.visual
     policy.hooks = true
+    policy.evals = true
   }
 
   // 先合并全部风险，再豁免。基础设施、打包、量具、视觉等任何已有选道都优先。
@@ -650,6 +683,7 @@ export const VALIDATION_POLICY_OUTPUTS = Object.freeze([
   'popup',
   'orphan',
   'hooks',
+  'evals',
   'release',
   'failClosed',
 ])

@@ -183,3 +183,35 @@ fi
     }
   })
 }
+
+// 2026-12-26 运行 51999183900：镜像连不上时 apt-get update 只发警告、退出 0，旧重试只重装不重下清单，两次都是「找不到这个包」。
+for (const [name, broken, status, steps] of [
+  ['镜像连不上：第二次换官方主站，清单和字体一起重下', 'azure.archive.ubuntu.com', 0, ['update', 'install', 'update', 'install']],
+  ['两边都连不上：照样判失败', 'archive.ubuntu.com', 100, ['update', 'install', 'update', 'install']],
+  ['一次就通：不多跑', 'nowhere.invalid', 0, ['update', 'install']],
+]) {
+  test(`字体安装：${name}`, () => {
+    const root = makeTempDir('nomi-ci-fonts-')
+    const etc = path.join(root, 'etc')
+    const bin = path.join(root, 'bin')
+    fs.mkdirSync(path.join(etc, 'sources.list.d'), { recursive: true })
+    fs.mkdirSync(bin)
+    const sources = path.join(etc, 'sources.list.d', 'ubuntu.sources')
+    fs.writeFileSync(sources, 'URIs: http://azure.archive.ubuntu.com/ubuntu/\n')
+    const put = (file, text) => fs.writeFileSync(path.join(bin, file), text, { mode: 0o755 })
+    put('timeout', '#!/bin/sh\nshift 2\nexec "$@"\n')
+    put('apt-get', `#!/bin/sh
+case " $* " in
+  *' update '*) echo update >> "$FAKE_ROOT/steps"; grep -qF "$BROKEN" "$SOURCES" || touch "$FAKE_ROOT/index" ;;
+  *) echo install >> "$FAKE_ROOT/steps"; [ -f "$FAKE_ROOT/index" ] || { echo 'E: Unable to locate package fonts-inter' >&2; exit 100; } ;;
+esac
+`)
+    const body = fs.readFileSync(path.join(path.dirname(script), 'ci-install-lab-fonts.sh'), 'utf8').replaceAll('/etc/apt', etc)
+    const result = spawnSync('bash', ['-c', body, 'fonts', '4.0', '1:2023'], {
+      encoding: 'utf8', timeout: 15000,
+      env: { ...process.env, PATH: bin + path.delimiter + process.env.PATH, FAKE_ROOT: root, SOURCES: sources, BROKEN: broken },
+    })
+    assert.equal(result.status, status, result.stderr)
+    assert.deepEqual(fs.readFileSync(path.join(root, 'steps'), 'utf8').trim().split('\n'), steps)
+  })
+}

@@ -97,6 +97,7 @@ test('scope exposes every independent validation surface from the shared classif
     popup: '${{ steps.profile.outputs.popup }}',
     orphan: '${{ steps.profile.outputs.orphan }}',
     hooks: '${{ steps.profile.outputs.hooks }}',
+    evals: '${{ steps.profile.outputs.evals }}',
     release: '${{ steps.profile.outputs.release }}',
     fail_closed: '${{ steps.profile.outputs.fail_closed }}',
     reason: '${{ steps.profile.outputs.reason }}',
@@ -399,9 +400,16 @@ test('contracts-hooks 是 Contracts 拆出的并行作业：分类器选中才�
   // 切开的两半：一边 --except、一边 --only，点名同一道门；两边都走 gates:contracts（同一份清单）
   assert.deepEqual(STAGES.contracts.args, ['run', 'gates:contracts', '--except=check:claude-hooks-real-entry'])
   assert.deepEqual(STAGES['contracts-hooks'].args, ['run', 'gates:contracts', '--only=check:claude-hooks-real-entry'])
-  assert.deepEqual(hooks.strategy, { 'fail-fast': false, matrix: { shard: [1, 2, 3] } })
+  // 合并请求一台跑完整份，主干分三台；片数按真表达式算，两边都不许少跑一片。
+  const evaluate = (expression, context) => vm.runInNewContext(/^\$\{\{ (.+) \}\}$/.exec(expression)[1], { fromJSON: JSON.parse, ...context })
+  assert.equal(hooks.strategy['fail-fast'], false)
+  const shardsOf = (event) => [...evaluate(hooks.strategy.matrix.shard, { github: { event_name: event } })]
+  assert.deepEqual(shardsOf('pull_request'), ['all'])
+  assert.deepEqual(shardsOf('push'), [1, 2, 3])
   const hookStep = hooks.steps.find((step) => step.run === 'pnpm run test:system:contracts-hooks')
-  assert.equal(hookStep?.env?.HOOK_ENTRY_SHARD, '${{ matrix.shard }}')
+  const entryShard = (shard) => String(evaluate(hookStep.env.HOOK_ENTRY_SHARD, { matrix: { shard } }))
+  assert.equal(entryShard('all'), '', '空 = 不分片，整份都跑（pre-push-contracts.node-test.mjs 的 parseHookEntryShard）')
+  assert.deepEqual([1, 2, 3].map(entryShard), ['1', '2', '3'])
   // 两个作业的环境一致（同一批 *_BASE_REF / GH_*），否则「挪位置」会变成「换条件」
   assert.deepEqual(hooks.env, workflow.jobs.contracts.env)
 })
@@ -527,6 +535,7 @@ test('contracts run for all non-draft profiles and unit alone chooses focused or
   const nodeSuites = unit.steps.find((step) => step.run === 'node ./scripts/run-node-test-suites.mjs')
   assert.equal(agentRuntime?.if, shard3If)
   assert.equal(nodeSuites?.if, shard3If)
+  assert.deepEqual(nodeSuites?.env, { NOMI_EVAL_REHEARSAL: '${{ needs.scope.outputs.evals }}' })
   assert.equal(Object.hasOwn(unit, 'continue-on-error'), false, 'Unit job 不许出现 continue-on-error')
   for (const step of unit.steps) {
     assert.equal(Object.hasOwn(step, 'continue-on-error'), false, `Unit 步 ${step.name ?? step.uses} 不许出现 continue-on-error`)
@@ -588,6 +597,9 @@ test('Linux walkthrough job builds once and keeps only smoke, journey, and criti
   assert.equal(summary.if, 'always()')
   assert.equal(summary.run, 'node scripts/summarize-e2e-chain.mjs')
   assert.equal(summary['continue-on-error'], undefined, '汇总步本身不许 continue-on-error——它就是 job 的结论')
+  const named = spawnSync(process.execPath, [path.resolve(import.meta.dirname, 'summarize-e2e-chain.mjs')], { encoding: 'utf8', env: { ...process.env, GITHUB_ACTIONS: 'true', GITHUB_STEP_SUMMARY: '', CHAIN: 'smoke:success golden:failure journeys:cancelled' } })
+  assert.equal(named.status, 1)
+  assert.deepEqual(named.stdout.split('\n').filter((line) => line.startsWith('::')), ['::error title=golden::golden 没过'], '红的走查逐条报名字，被取消的不算它红')
   // 汇总必须**每一步都读到**：漏掉一个 id，那条走查就悄悄失去了决定 job 红绿的能力。
   for (const name of chainSteps) {
     assert.match(summary.env.CHAIN, new RegExp(`${selectedSteps[name].id}:\\$\\{\\{ steps\\.${selectedSteps[name].id}\\.outcome \\}\\}`))
@@ -1517,7 +1529,7 @@ test('H4b full receipt checks match the workflow matrix', scopeFixtureOptions, (
   // The rename selects full. Receipt checks must exactly match the current workflow matrix.
   const jobs = workflow.jobs
   const names = [jobs.quality.name, jobs.scope.name, jobs.contracts.name,
-    ...jobs['contracts-hooks'].strategy.matrix.shard.map((n) => `${jobs['contracts-hooks'].name} (${n})`),
+    ...[1, 2, 3].map((n) => `${jobs['contracts-hooks'].name} (${n})`),
     jobs['mac-package'].name, ...CORE_SMOKE_BLOCKING_CHECK_NAMES]
   for (const id of ['unit', 'desktop-linux', 'canvas-acceptance', 'canvas-performance']) {
     const job = jobs[id]

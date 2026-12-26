@@ -386,6 +386,7 @@ test('每条走查恰好落在一批里；不是批号的输入当场报错，�
 
 test('工作流的批次列表、它跑的清单、汇总脚本的应跑清单，都出自同一处', () => {
   const walks = nightlyWorkflow().jobs.walks
+  assert.ok(walks.strategy['max-parallel'] <= 5, '账号一共同时 20 台，夜跑不许占满')
   const scheduled = JSON.parse(walks.strategy.matrix.batch.match(/\|\| '(\[[^\]]*\])'\) \}\}$/)[1])
   assert.deepEqual(scheduled.map(String), [...nightlyWalkBatchIds(), PAID_REHEARSAL_BATCH], '工作流的批次列表要和 NIGHTLY_WALK_BATCH_COUNT 一致，演练单独一格')
   const run = walks.steps.find((step) => step.name === 'Run non-paid walkthrough batch').run

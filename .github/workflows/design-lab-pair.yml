@@ -93,7 +93,7 @@ jobs:
           retention-days: 1
           compression-level: 1
       - &runtime
-        name: Check the pinned browser and package index
+        name: Check the pinned browser
         if: steps.plan.outputs.parts == '1' || env.NOMI_LAB_SHARD != ''
         timeout-minutes: 2
         run: |
@@ -102,7 +102,6 @@ jobs:
             ln -s /ms-playwright "$PLAYWRIGHT_BROWSERS_PATH"
           fi
           node --input-type=module -e "import { chromium } from 'playwright'; import fs from 'node:fs'; fs.accessSync(chromium.executablePath())"
-          apt-get update -qq
       - &fonts
         name: Install fonts
         if: steps.plan.outputs.parts == '1' || env.NOMI_LAB_SHARD != ''

@@ -26,6 +26,8 @@ jobs:
     timeout-minutes: 120
     strategy:
       fail-fast: false
+      # 账号一共同时只有 20 台：夜跑最多占 5 台，留 15 台给白天没轮完的合并请求。
+      max-parallel: 5
       matrix:
         # 跑哪些走查只看 tests/ux/nightly-walks.json（一行一件守的事）；批次数在 scripts/nightly-walk-selection.mjs 定，这里的列表由结构测试核对与它一致。
         # 付费走查的免费演练自己占最后一格，不挤在某一批走查后面。
