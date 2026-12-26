@@ -518,11 +518,24 @@ describe("SubmissionOutbox", () => {
     });
   });
 
+  it("does not reserve or send if admission outlives ownership", async () => {
+    const repository = setup();
+    const filePath = productionRunPaths(root, request.runId).lock;
+    const lock = createProductionRunLock({ filePath });
+    const dispatch = vi.fn(async () => ({ providerTaskId: "task" }));
+    await expect(outbox({
+      repository, lock, dispatch, beforeDispatch: async () => fs.unlinkSync(filePath),
+    }).submit(request)).rejects.toBeInstanceOf(ProductionRunLockLostError);
+    expect(dispatch).not.toHaveBeenCalled();
+    expect(repository.read(request.projectId, request.runId)?.jobs[0].status).toBe("authorized");
+  });
+
   it("refuses acceptance recovery under assertOwned if the Run fencing lock was lost before recordAcceptance", async () => {
     const repository = setup();
     const paths = productionRunPaths(root, "run-1");
     const runLock = createProductionRunLock({ filePath: paths.lock, epochPath: paths.lockEpoch, ownerId: "worker-a" });
     const lease = runLock.acquire();
+    const persistAcceptance = vi.fn();
     const dispatch = vi.fn(async () => {
       // Simulate lock loss while dispatch was awaiting network before acceptance could be recorded.
       fs.rmSync(paths.lock, { force: true });
@@ -544,9 +557,10 @@ describe("SubmissionOutbox", () => {
         lock: runLock,
         lockLease: lease,
         dispatch,
-        persistAcceptance: () => undefined,
+        persistAcceptance,
       }).submit(request),
     ).rejects.toBeInstanceOf(ProductionRunLockLostError);
+    expect(persistAcceptance).not.toHaveBeenCalled();
     expect(repository.read("project-1", "run-1")?.jobs[0].status).toBe("submitting");
   });
 
