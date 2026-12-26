@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { primaryAspect, viewedAspect } from '../composition'
-import { fullTimeline } from './timelineFullForm.testkit'
+import { fullTimeline, newerClip } from './timelineNewerFile.testkit'
 import { editTimeline, timelineRevision, withTimelineView, type TimelineOperation } from './timelineKernel'
-import { newerClip } from './timelineNewerFile.testkit'
 import { loadTimeline, saveTimeline } from './timelineSavedForm'
 
 type SavedItem = Record<string, unknown>

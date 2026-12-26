@@ -9,12 +9,7 @@ export type TimelineTrackType = 'visual' | 'audio'
 export type TimelineAudioRole = 'voiceover' | 'bgm' | 'sfx' | 'other'
 export type TimelineClipType = 'image' | 'video' | 'audio'
 
-/**
- * `cut` is deliberately explicit metadata, even though it has no blend
- * effect.  A normal hard cut is a valid editorial transition; the contract
- * must distinguish an authored cut from an omitted transition so an Agent
- * cannot claim that arbitrary clip boundaries were planned.
- */
+/** 硬切也写成 `cut`：定过是硬切，和没定过要分得开。 */
 export type { TimelineTransitionType }
 
 /**
@@ -105,8 +100,7 @@ export type TimelineState = {
   resolution?: CompositionResolution
   quality?: CompositionQuality
   version: 1
-  // 帧率：默认 30，但允许持久化/导入携带其它值（导出维度/duration/adelay 都按它 derive）。
-  // 钉死字面量 30 会让任何非 30fps 的时间轴在类型层就装不下、在运行时被 normalize 抹平。
+  // 默认 30，但文件里可以是别的值：时长、导出都按它算。
   fps: number
   scale: number
   playheadFrame: number

@@ -117,14 +117,8 @@ describe('preview and timeline copy', () => {
   it('gives the collapsed clip library a distinct label and fits Latin text upright', () => {
     expect(zhPreviewSource.railLabel).toBe('片库')
     expect(enPreviewSource.railLabel).toBe('Clips')
-    const rail = renderToStaticMarkup(<PanelRail icon={null} label={enPreviewSource.railLabel} title={enPreviewSource.expand} horizontalLabel onClick={() => {}} />)
+    const rail = renderToStaticMarkup(<PanelRail icon={null} label={enPreviewSource.railLabel} title={enPreviewSource.expand} onClick={() => {}} />)
     expect(rail).toContain('>Clips</span>')
-    expect(rail).not.toContain('vertical-rl')
-  })
-
-  it('defaults PanelRail to upright horizontal text even when horizontalLabel is omitted', () => {
-    const rail = renderToStaticMarkup(<PanelRail icon={null} label="Props" title="Expand panel" onClick={() => {}} />)
-    expect(rail).toContain('>Props</span>')
     expect(rail).not.toContain('vertical-rl')
   })
 

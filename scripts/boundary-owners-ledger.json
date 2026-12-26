@@ -1500,6 +1500,16 @@
         "symbol": "dispatchOperationCapability"
       },
       "reason": "文稿方案的操作分派随生成规划迁移，仍由 dispatchOperationCapability 处理。"
+    },
+    {
+      "contract": "docs/fixes/2026-12-15-composition-aspect.root-cause.json",
+      "path": "src/workbench/timeline/composition.ts",
+      "symbol": "resolveCompositionAspect",
+      "anchor": {
+        "path": "src/workbench/timeline/composition.ts",
+        "symbol": "withAspectChosen"
+      },
+      "reason": "一条片子能留几种画幅以后，换画幅要连着把手调过的黑边搬过去，这条规矩改由 withAspectChosen 一处定；分镜不覆盖创作者选过的，照旧。"
     }
   ],
   "retirements": [

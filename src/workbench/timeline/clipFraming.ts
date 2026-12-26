@@ -1,10 +1,7 @@
-// 取景（fit / 缩放 / 平移）——预览、WebM canvas、ffmpeg filtergraph 三处渲染共用的单一公式。
-//
-// 这是 P0-5「所见即所得」的真相源：取景存在 `TimelineClip.framings` 上（每种画幅一份），导出据此复现预览构图。三处实现数学等价（已用真 ffmpeg 验证几何一致）：
-//   - 预览（DOM/CSS）：object-fit contain/cover + transform translate/scale（px = frac × stageSize）。
-//   - WebM canvas：computeFramedRect() 数值计算 + drawImage。
-//   - filtergraph：ffmpeg 自带的 scale=…:force_original_aspect_ratio + overlay=x='(main_w-overlay_w)/2+ox*main_w'。
+// 取景（fit / 缩放 / 平移）存在 `TimelineClip.framings` 上，每种画幅一份。预览（CSS object-fit + transform）、
+// WebM canvas（computeFramedRect）、ffmpeg filtergraph（force_original_aspect_ratio + overlay）三处照同一个公式画，看到的就是导出的。
 
+import equal from 'fast-deep-equal'
 import { FRAMING_SCALE_MIN as SCALE_MIN, FRAMING_SCALE_MAX as SCALE_MAX } from '../../../electron/shared/agentCapabilities/timelineVisuals'
 import { previewRatioOf } from '../preview/previewAspectRatios'
 import type { PreviewAspectRatio } from '../workbenchTypes'
@@ -82,14 +79,7 @@ export function cleanFraming(framing: Partial<ClipFraming>): ClipFraming {
 }
 
 /** framing 是否等同默认（用于 manifest 仅在非默认时才写 transform，省体积、保旧测试）。 */
-export function isDefaultFraming(framing: ClipFraming): boolean {
-  return (
-    framing.fit === DEFAULT_CLIP_FRAMING.fit &&
-    framing.scale === DEFAULT_CLIP_FRAMING.scale &&
-    framing.offsetX === DEFAULT_CLIP_FRAMING.offsetX &&
-    framing.offsetY === DEFAULT_CLIP_FRAMING.offsetY
-  )
-}
+export const isDefaultFraming = (framing: ClipFraming): boolean => equal(framing, DEFAULT_CLIP_FRAMING)
 
 export type FramedRect = { x: number; y: number; width: number; height: number }
 
