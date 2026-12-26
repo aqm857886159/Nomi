@@ -401,6 +401,27 @@ describe('方法别名的入参形状从语义联合现取，不手抄', () => {
 })
 
 describe("plan patch addressed to one shot survives the canonical seam", () => {
+  it("reports queue effects only for shots changed by this patch, and returns fresh node IDs for extensions", async () => {
+    const nodes = ["a", "b", "c"].map(shotId => ({ shotId, nodeId: "node-" + shotId }));
+    const effects = nodes.map(node => ({ ...node, revision: 2, effect: "withheld" as const }));
+    const adapter = createPiGenerationTransportAdapter(binding, {
+      planning: vi.fn().mockResolvedValue({ operation: { operationId: "op-1" } }), leaseFor: () => lease,
+      draftLanding: async () => ({ state: "placed", nodes, shotCount: nodes.length, editEffects: effects }),
+    });
+    const invoke = (args: Record<string, unknown>) => adapter.tryExecute(
+      call("nomi_generation_plan", { operationId: "op-1", ...args }), new AbortController().signal);
+    const change = (shotId: string) => ({ shotId, patch: { prompt: "sailing" } });
+    expect(await invoke({ operation: "patch", ...change("b") })).toMatchObject({
+      ok: true, result: { canvasLanding: { nodes, editEffects: [effects[1]] } },
+    });
+    expect(await invoke({ operation: "patch", patches: [change("b"), change("c")] })).toMatchObject({
+      ok: true, result: { canvasLanding: { nodes, editEffects: effects.slice(1) } },
+    });
+    const appended = await invoke({ operation: "extend", shots: [{ prompt: "at sea" }] });
+    expect(appended).toMatchObject({ ok: true, result: { canvasLanding: { nodes } } });
+    expect(appended).not.toHaveProperty("result.canvasLanding.editEffects");
+  });
+
   it("forwards shotId with the patch (the transport's only way to edit one shot of a multi-shot draft)", async () => {
     const planning = vi.fn(async ({ capability, params }) => ({ capability, params }));
     const adapter = createPiGenerationTransportAdapter(binding, { planning, leaseFor: () => lease });
@@ -438,7 +459,7 @@ describe('creation request target enforcement', () => {
     expect(await adapter.tryExecute(call('nomi_generation_plan', { operation: 'patch', operationId: 'op-existing', shotId: 's', patch: { prompt: 'second' } }), signal, context)).toMatchObject({ ok: true });
     expect(planning.mock.calls[1][0]).toMatchObject({ params: { operationId: 'op-existing' }, storyboardTarget: target });
   });
-  // 2026-09-22 · run2 的 A10 逐字：`draft_shots` 成功返回 op-9b2c…，用户在反问卡上答了「现在生成」，
+  // 2026-09-22 · run2 的 A10 逐字：`add_shots` 成功返回 op-9b2c…，用户在反问卡上答了「现在生成」，
   // 紧接着对**同一个 id** 调 `generate`，被回「That plan is not one of the storyboard plans this
   // request covers」。请求清单是发送那一刻拍下来的，本轮新起草的方案不可能在上面。
   it('lets the model generate the plan it just drafted from this document, in the same turn', async () => {
@@ -471,6 +492,19 @@ describe('creation request target enforcement', () => {
     expect(await adapter.tryExecute(call('nomi_generation_plan', { operation: 'create', prompt: 'first' }), signal, { storyboardTarget: { ...target, projectId: 'foreign-project' } })).toMatchObject({ ok: false });
     expect(planning).not.toHaveBeenCalled();
   });
+});
+
+it("checks every batch member against the user's selected shots before writing", async () => {
+  const planning = vi.fn().mockResolvedValue({ operation: { operationId: "run" } });
+  const adapter = createPiGenerationTransportAdapter(binding, { planning, leaseFor: () => lease });
+  const context={storyboardTarget:{projectId:binding.projectId,sourceDocumentId:'doc',sourceDocumentRevision:1,sourceDocumentContentHash:'hash',targetKind:'storyboard' as const,requestId:'selected',plans:[{id:'run',title:'Plan'}],designId:'run',shotIds:['stable-b','stable-c']}}
+  const invoke = (ids: string[]) => adapter.tryExecute(call("nomi_generation_plan", {
+    operation: "patch", operationId: "run", patches: ids.map(shotId => ({ shotId, patch: { prompt: "sunset" } })),
+  }), new AbortController().signal, context);
+  expect(await invoke(["stable-b", "stable-a"])).toMatchObject({ ok: false, code: "generation_input_invalid" });
+  expect(planning).not.toHaveBeenCalled();
+  expect(await invoke(["stable-b", "stable-c"])).toMatchObject({ ok: true });
+  expect(planning).toHaveBeenCalledTimes(1);
 });
 
 it('selected stable shot scope refuses unrelated patches and narrows generate before the owner',async()=>{

@@ -17,7 +17,7 @@ export const VIDEO = { vendorKey: 'apimart', modelKey: 'doubao-seedance-2.0' }
 /**
  * 被授权的那一档（Seedance 2.0 fast · 480p · 4 秒 · 无音频），像真人一样说给模型听。
  *
- * 2026-09-26 真机实测（Windows，DeepSeek V3.2）：Agent 这条路上**选不到 fast**——`draft_shots` 的模型面没有
+ * 2026-09-26 真机实测（Windows，DeepSeek V3.2）：Agent 这条路上**选不到 fast**——旧工具当时的模型面没有
  * variantId（`candidate` 里写了也被静默剥掉），宿主按目录模型名 `doubao-seedance-2.0` 推成 standard 档；
  * 付费卡上的「变体」却显示 Fast。所以下面 `cheapVideoProblems` 的核对在今天会拦下这一笔（一分钱不花），
  * 这是产品缺陷的证据，不是走查写错。

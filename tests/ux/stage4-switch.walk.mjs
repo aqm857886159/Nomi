@@ -15,8 +15,8 @@ const TASK = 'S4_TASK：为这段创作安排一个可审阅的制作任务。'
 const QUEUED = 'S4_QUEUE：接下来记住杯子保持红色。'
 const STEER = 'S4_STEER：请把这一句也带到下一次思考。'
 const TASK_SHOTS = [
-  { title: '清晨红杯', taskKind: 'text_to_image', model: FIXTURE_IMAGE_HANDLE, modeId: 't2i', prompt: '红色杯子放在窗边的白桌上，晨光，近景' },
-  { title: '杯沿光影', taskKind: 'text_to_image', model: FIXTURE_IMAGE_HANDLE, modeId: 't2i', prompt: '红色杯沿的阳光倒影，桌面特写' },
+  { title: '清晨红杯', prompt: '红色杯子放在窗边的白桌上，晨光，近景' },
+  { title: '杯沿光影', prompt: '红色杯沿的阳光倒影，桌面特写' },
 ]
 const walk = await createRuntimeWalk('stage4-switch')
 let failure
@@ -51,12 +51,12 @@ try {
   await expect.poll(async () => JSON.stringify((await readProject(win, projectId)).payload.workbenchDocuments)).toContain('阳光照亮杯沿')
   await walk.snap('applied-directly')
 
-  // 20 动词现役路径：用 draft_shots（不带 operationId）直接起草制作任务。聊天里不再挂 Agent 任务卡、转录里也不再写
+  // 20 动词现役路径：用 add_shots（不带 operationId）直接起草制作任务。聊天里不再挂 Agent 任务卡、转录里也不再写
   // nomi.ui.task（2026-12-18 删，设计卡 docs/plan/2026-12-18-agent-task-card-removal.md）：草稿只在任务中心和画布上有家。
   const runsBefore = new Set((await win.evaluate((pid) => window.nomiDesktop.productionRuns.list(pid), projectId)).map((run) => run.runId))
-  const task = walk.fixture.expectText({ label: 'create the actual production draft via draft_shots',
+  const task = walk.fixture.expectText({ label: 'create the actual production draft via add_shots',
     match: (body) => flattenRequestText(body).includes(TASK) && !hasToolResult(body, 's4-task'),
-    reply: { type: 'tool', id: 's4-task', name: 'draft_shots', args: { shots: TASK_SHOTS } } })
+    reply: { type: 'tool', id: 's4-task', name: 'add_shots', args: { media: 'image', model: FIXTURE_IMAGE_HANDLE, modeId: 't2i', shots: TASK_SHOTS } } })
   const taskDone = walk.fixture.expectText({ label: 'production draft result returns to the initiating lane',
     match: (body) => hasToolResult(body, 's4-task'), reply: { type: 'text', text: '制作任务已创建，等你审阅镜头草稿。' } })
   await sendCreation(win, TASK)
@@ -69,7 +69,7 @@ try {
     '新会话不再写 Agent 任务卡记录').toEqual([])
   const newRuns = (await win.evaluate((pid) => window.nomiDesktop.productionRuns.list(pid), projectId))
     .filter((run) => !runsBefore.has(run.runId))
-  expect(newRuns, 'draft_shots 真起了一份制作草稿').toHaveLength(1)
+  expect(newRuns, 'add_shots 真起了一份制作草稿').toHaveLength(1)
   const run = await win.evaluate(({ pid, rid }) => window.nomiDesktop.productionRuns.read(pid, rid),
     { pid: projectId, rid: newRuns[0].runId })
   expect(run.status).toBe('draft')

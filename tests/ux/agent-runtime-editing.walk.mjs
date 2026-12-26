@@ -106,7 +106,7 @@ try {
   expect(creationA.sessionId).toMatch(/^[a-f0-9-]{36}$/)
 
   await openCanvas(win)
-  // 20 动词：画布写动词造不出会生成的镜头（那只归 draft_shots）；这条走查证的是 canvas.write 的
+  // 20 动词：画布写动词造不出会生成的镜头（那只归 add_shots）；这条走查证的是 canvas.write 的
   // 收据/撤销通路，所以用 make_artifact 落一件手艺产物（同一条 canvas.write 契约、同一份收据）。
   const createArgs = { fileType: 'markdown', title: 'F_SOURCE', content: '# F_CANVAS\n清晨红色杯子，正面中景。' }
   const canvasRequest = walk.fixture.expectText({

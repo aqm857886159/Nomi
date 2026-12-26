@@ -281,12 +281,15 @@ describe("PR-0 验收 #9（主进程一侧）：改稿的锚依赖 → 信封 �
     const { vendor, shotOf, revise } = await drafted();
     try {
       const before = shotOf("shot-1").candidate.revision;
-      await revise({ storyboard: { anchorIds: ["anchor-1", "anchor-2", "ghost", "shot-1"] } });
+      const requested = ["anchor-1", "anchor-2", "ghost", "shot-1"];
+      expect(await revise({ storyboard: { anchorIds: requested } })).toMatchObject({ adjustments: [
+        { shotId: "shot-1", field: "anchorIds", requested, applied: ["anchor-1", "anchor-2"] },
+      ] });
       expect(anchorIdsOf(shotOf("shot-1"))).toEqual(["anchor-1", "anchor-2"]);
       expect(shotOf("shot-1").candidate.revision).toBeGreaterThan(before);
       await revise({ prompt: "只改提示词" });
       expect(anchorIdsOf(shotOf("shot-1"))).toEqual(["anchor-1", "anchor-2"]);
-      await revise({ storyboard: { anchorIds: ["anchor-2"] } });
+      expect(await revise({ storyboard: { anchorIds: ["anchor-2"] } })).not.toHaveProperty("adjustments");
       expect(anchorIdsOf(shotOf("shot-1"))).toEqual(["anchor-2"]);
       await revise({ storyboard: { anchorIds: [] } });
       expect(anchorIdsOf(shotOf("shot-1"))).toBeUndefined();

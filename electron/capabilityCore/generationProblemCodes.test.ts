@@ -138,24 +138,27 @@ describe("mode_not_in_model：这个模型没有要的这种", () => {
   });
 });
 
-describe("ratio_not_in_mode：这个模式出不了要的比例", () => {
-  it("Z-Image Turbo 要 21:9（它的比例档里没有）→ ratio_not_in_mode，带它的比例档", () => {
-    const { problem } = refusal(() => normalizeAuthoredCandidate(candidate("apimart", "z-image-turbo", "text_to_image", { aspectRatio: "21:9" }), registry, undefined));
-    expect(problem).toMatchObject({ code: "ratio_not_in_mode", field: "aspectRatio", next: "use_allowed_value" });
-    expect(problem?.allowed).toContain("1:1");
-    expect(problem?.allowed).not.toContain("21:9");
+describe("比例：能校正的同向取近，没控件时报告未采用", () => {
+  it("Z-Image Turbo 要 21:9，落最近的 16:9，保留要求值和结果", () => {
+    const result = normalizeAuthoredCandidate(candidate("apimart", "z-image-turbo", "text_to_image", { aspectRatio: "21:9" }), registry, undefined);
+    expect(result.candidate.parameters).toEqual({ size: "16:9" });
+    expect(result.adjustments).toMatchObject([{ field: "aspectRatio", requested: "21:9", applied: "16:9" }]);
   });
 
   it("火山 Seedream 的3:4有精确像素档 → 接受1728x2304", () => {
-    expect(normalizeAuthoredCandidate(candidate("volcengine", "doubao-seedream-5-0-260128", "text_to_image", { aspectRatio: "3:4" }), registry, undefined).parameters)
+    expect(normalizeAuthoredCandidate(candidate("volcengine", "doubao-seedream-5-0-260128", "text_to_image", { aspectRatio: "3:4" }), registry, undefined).candidate.parameters)
       .toEqual({ size: "1728x2304" });
   });
 
-  it("HappyHorse i2v没有比例控件 → ratio_not_in_mode，不带可选值，下一步是去掉比例", () => {
+  it("HappyHorse i2v 无比例控件，首帧仍必填，具备后去掉比例并报告", () => {
     const videos = buildVideoModelCandidates([{ provider: "kie", modelKey: "happyhorse", label: "HappyHorse" }]);
-    const { problem } = refusal(() => normalizeAuthoredCandidate(candidate("kie", "happyhorse", "image_to_video", { aspectRatio: "3:4" }, { modeId: "i2v" }), registry, videos));
-    expect(problem).toMatchObject({ code: "ratio_not_in_mode", field: "aspectRatio", next: "drop_field" });
-    expect(problem).not.toHaveProperty("allowed");
+    const empty = candidate("kie", "happyhorse", "image_to_video", { aspectRatio: "3:4" }, { modeId: "i2v" });
+    expect(() => normalizeAuthoredCandidate(empty, registry, videos)).toThrow();
+    const result = normalizeAuthoredCandidate({ ...empty,
+      references: [{ assetId: "asset-frame", contentHash: "a".repeat(64), version: 1, kind: "image" }],
+    }, registry, videos);
+    expect(result.clearedParameters).toEqual(["aspectRatio"]);
+    expect(result.candidate.parameters).not.toHaveProperty("aspectRatio");
   });
 });
 
@@ -166,24 +169,22 @@ describe("duration_not_in_mode：时长不在这个模式的档里", () => {
   ]);
 
   it("volcengine doubao-seedance-2-0-260128 要 3 秒（近界单镜，范围 4–15）→ 吸附到 4 秒并记 adjustment；成片级 99 秒 → duration_not_in_mode，带 min / max", () => {
-    const adjustments: unknown[] = [];
     const snapped = normalizeAuthoredCandidate(
       candidate("volcengine", "doubao-seedance-2-0-260128", "text_to_video", { duration: 3 }),
       registry,
       videos,
-      undefined,
-      { noteAdjustment: (item) => adjustments.push(item) },
     );
-    expect(snapped.parameters.duration).toBe(4);
-    expect(adjustments).toEqual([expect.objectContaining({ field: "durationSec", requested: 3, applied: 4 })]);
+    expect(snapped.candidate.parameters.duration).toBe(4);
+    expect(snapped.adjustments).toEqual([expect.objectContaining({ field: "durationSec", requested: 3, applied: 4 })]);
 
     const { problem } = refusal(() => normalizeAuthoredCandidate(candidate("volcengine", "doubao-seedance-2-0-260128", "text_to_video", { duration: 99 }), registry, videos));
     expect(problem).toMatchObject({ code: "duration_not_in_mode", field: "durationSec", min: 4, max: 15, next: "use_allowed_value" });
   });
 
-  it("apimart veo3.1-fast 这个模式没有时长参数 → duration_not_in_mode，下一步是去掉时长", () => {
-    const { problem } = refusal(() => normalizeAuthoredCandidate(candidate("apimart", "veo3.1-fast", "text_to_video", { duration: 8 }), registry, videos));
-    expect(problem).toMatchObject({ code: "duration_not_in_mode", field: "durationSec", next: "drop_field" });
+  it("apimart veo3.1-fast 没有时长参数，回执明确写未使用", () => {
+    const result = normalizeAuthoredCandidate(candidate("apimart", "veo3.1-fast", "text_to_video", { duration: 8 }), registry, videos);
+    expect(result.clearedParameters).toEqual(["durationSec"]);
+    expect(result.candidate.parameters).not.toHaveProperty("duration");
   });
 });
 

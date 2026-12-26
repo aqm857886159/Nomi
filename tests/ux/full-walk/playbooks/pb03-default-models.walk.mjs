@@ -66,9 +66,10 @@ try {
     label: 'pb03-draft',
     marker: 'PB03',
     steps: [
-      { name: 'draft_shots', args: ({ body }) => ({ shots: [omitCandidate
-        ? { prompt, taskKind: 'text_to_image', parameters: { aspect_ratio: '1:1' } }
-        : { prompt, taskKind: 'text_to_image', model: `${pickImageModel(body)}@${FIXTURE_APIMART_VENDOR}`, parameters: { aspect_ratio: '1:1' } }] }) },
+      { name: 'add_shots', args: ({ body }) => ({
+        media: 'image', aspectRatio: '1:1', shots: [{ prompt }],
+        ...(omitCandidate ? {} : { model: `${pickImageModel(body)}@${FIXTURE_APIMART_VENDOR}` }),
+      }) },
       { name: 'generate', args: ({ previous }) => ({ operationId: operationIdOf(previous) }) },
       { text: EN ? 'Started.' : '开始生成了。' },
     ],

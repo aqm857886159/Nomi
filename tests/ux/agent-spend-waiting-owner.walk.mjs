@@ -17,6 +17,7 @@
 // 本来也不是「90 秒」，是「等待不计入工具超时」——由 `tests/agent-runtime/lane-resilience.test.mts`（「waiting in the domain preflight…」）
 // 用一个 50ms 预算的工具 + 阳性对照证（等在 execute 里同样久 → 超时）。
 
+import { operationIdOf } from './full-walk/brain.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 
@@ -54,8 +55,8 @@ try {
   const drafting = walk.fixture.expectText({
     label: 'the agent drafts one shot',
     match: (body) => flattenRequestText(body).includes('S_WO_ASK'),
-    reply: { type: 'tool', id: 'wo-draft', name: 'draft_shots', args: {
-      shots: [{ prompt: '一个悬浮的六棱柱，柔和的演播室灯光', taskKind: 'text_to_image', model: `${FIXTURE_APIMART_MODEL}@${FIXTURE_APIMART_VENDOR}`, parameters: { aspect_ratio: '16:9' } }],
+    reply: { type: 'tool', id: 'wo-draft', name: 'add_shots', args: {
+      media: 'image', model: `${FIXTURE_APIMART_MODEL}@${FIXTURE_APIMART_VENDOR}`, aspectRatio: '16:9', shots: [{ prompt: '一个悬浮的六棱柱，柔和的演播室灯光' }],
     } },
   })
   let operationId
@@ -64,7 +65,7 @@ try {
     match: (body) => {
       const result = (body.messages ?? []).find((message) => message.role === 'tool' && message.tool_call_id === 'wo-draft')
       if (!result) return false
-      operationId = /"operationId":"([^"]+)"/.exec(String(result.content))?.[1]
+      operationId = operationIdOf(result.content)
       return true
     },
     reply: { type: 'hold' },

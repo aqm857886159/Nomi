@@ -91,7 +91,7 @@ describe('judgeSearchLibraryUsage · search_library 工具调用与结果采用�
 
   it('未调用 search_library → 判红', () => {
     const verdict = judgeSearchLibraryUsage({
-      calls: [{ name: 'draft_shots', isError: false, resultText: '{}' }],
+      calls: [{ name: 'add_shots', isError: false, resultText: '{}' }],
       draftPrompt: '琥珀玻璃大豆蜡烛放在橡木桌上，火柴点燃棉芯。',
       userAsk,
     })
@@ -167,7 +167,7 @@ describe('judgeOutboundPromptLanguageRequest · 免费演练请求体规则判�
           '拆镜头默认规划视频；用户明确只要图片时规划静帧。生成提示词一律用简体中文书写（用户要直接阅读与修改）。',
         ].join('\n'),
       }],
-      tools: [{ function: { name: 'draft_shots' } }, { function: { name: 'read_skill' } }],
+      tools: [{ function: { name: 'add_shots' } }, { function: { name: 'read_skill' } }],
     }
     const verdict = judgeOutboundPromptLanguageRequest(mainEnBody, 'en')
     expect(verdict.ok).toBe(false)
@@ -177,7 +177,7 @@ describe('judgeOutboundPromptLanguageRequest · 免费演练请求体规则判�
   })
 
   it('含 #1894 + #1896 的 en 与 zh 请求 → 全部判绿', () => {
-    const tools = [{ function: { name: 'draft_shots' } }, { function: { name: 'search_library' } }]
+    const tools = [{ function: { name: 'add_shots' } }, { function: { name: 'search_library' } }]
     const combinedEnBody = {
       messages: [{
         role: 'system',
@@ -283,7 +283,7 @@ describe('付费护栏与 brain-only 网络闸（零花费自测）', () => {
 })
 
 describe('转录抽取、LevelDB 偏好解析与报告零密钥/零本机路径脱敏', () => {
-  it('读 Agent 第一次 draft_shots 写下的生成提示词与 token 用量', () => {
+  it('读 Agent 第一次 add_shots 写下的生成提示词与 token 用量', () => {
     const sessions = [{
       entries: [
         {
@@ -297,8 +297,8 @@ describe('转录抽取、LevelDB 偏好解析与报告零密钥/零本机路径�
             content: [{
               type: 'toolCall',
               id: 'call-1',
-              name: 'draft_shots',
-              arguments: { shots: [{ title: 'First Shot', prompt: 'First drafted English candle prompt.' }] },
+              name: 'add_shots',
+              arguments: { media: 'video', shots: [{ title: 'First Shot', prompt: 'First drafted English candle prompt.' }] },
             }],
           },
         },
@@ -307,9 +307,9 @@ describe('转录抽取、LevelDB 偏好解析与报告零密钥/零本机路径�
           message: {
             role: 'toolResult',
             toolCallId: 'call-1',
-            toolName: 'draft_shots',
+            toolName: 'add_shots',
             isError: false,
-            content: [{ type: 'text', text: '{"operationId":"op-1"}' }],
+            content: [{ type: 'text', text: 'Saved draft summary operationId=op-1' }],
           },
         },
         {

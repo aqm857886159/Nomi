@@ -390,7 +390,7 @@ export const CANVAS_READ_MCP_ADAPTER: McpCapabilityAdapter = derivedAdapter(CANV
 //
 // 对外画布写面是**手写传输**（与 `nomi_timeline_edit` / `nomi_export_job` 同一族，`check:tool-face` 的
 // `mcp-transport-catalog` 棘轮登记）：一契约一工具，`operation` 是契约自己的判别字段（含分镜写入——它们在内部面
-// 归 `draft_shots`，MCP 侧的生成面还没收编，这里切了外部宿主就没地方写分镜），schema 从契约语义输入扁平派生；
+// 归 `add_shots`，MCP 侧的生成面还没收编，这里切了外部宿主就没地方写分镜），schema 从契约语义输入扁平派生；
 // 描述从 `arrange_canvas` / `make_artifact` / `stage_shot` 三个声明派生（`createMcpCapabilityResolver`）。
 // 外部画布面按动词拆名与 #754（接模型 4 工具）同一刀定，不在这里另造第 21 个动词声明去凑数。
 const canvasEditMcpInput = z.object({ ...leaseField }).passthrough();

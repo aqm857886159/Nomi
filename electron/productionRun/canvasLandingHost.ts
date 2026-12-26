@@ -17,7 +17,7 @@
 import { buildMaterializeShotsPayload, landCanvasForRun, landCanvasForRunOrThrow, materializeShotsSignature, runHasBeenOnCanvas, type CanvasLandingDeps, type ResolveLandingReferenceUrl } from "./multiShotCanvasLanding";
 import type { ProductionRun } from "./productionRunTypes";
 import { ProductionRunRevisionConflictError } from "./productionRunRepository";
-import type { DraftCanvasLanding } from "../shared/agentLane/draftCanvasLanding";
+import type { DraftCanvasLanding, GenerationEditEffect } from "../shared/agentLane/draftCanvasLanding";
 import { openProjectLease, type LandingProjectAccess, type LandingProjectLease } from "./landingProjectAccess";
 
 export type CanvasLandingHostDeps = {
@@ -72,21 +72,26 @@ export type CanvasLandingHost = {
    */
   settleCanvasLanding: (projectId: string) => Promise<void>;
   /**
-   * 草稿一建 / 一改之后，**落地落完了**再回「这份草稿此刻在画布上吗」——回执（`draft_shots`）只渲染它。
+   * 草稿一建 / 一改之后，**落地落完了**再回「这份草稿此刻在画布上吗」——回执（`add_shots`）只渲染它。
    * 事实取自落地之后读到的 Run 账本（有没有节点绑定），不是回执自己猜：落没落、落成哪几个节点。永不抛。
    */
   draftLandingOutcome: (projectId: string, runId: string) => Promise<DraftCanvasLanding | undefined>;
 };
 
 /** 纯函数：一份 Run + 项目开没开着 → 它此刻在画布上的真实状态。 */
-function draftCanvasLandingOfRun(run: ProductionRun, projectOpen: boolean, anchorEdges?: ReadonlyArray<{ source: string; target: string }>): DraftCanvasLanding | undefined {
+type LandingFacts = { edges: ReadonlyArray<{ source: string; target: string }>; effects: GenerationEditEffect[] };
+function draftCanvasLandingOfRun(run: ProductionRun, projectOpen: boolean, facts?: LandingFacts): DraftCanvasLanding | undefined {
   const plan = run.generationPlan;
   if (!plan) return undefined;
   const shots = plan.shots && plan.shots.length > 0
     ? plan.shots.map((shot) => ({ shotId: shot.shotId, nodeId: shot.nodeId }))
     : [{ shotId: plan.candidate.candidateId, nodeId: plan.nodeId }];
   const nodes = shots.flatMap((shot) => shot.nodeId ? [{ shotId: shot.shotId, nodeId: shot.nodeId }] : []);
-  if (nodes.length > 0) return { state: "placed", nodes, shotCount: shots.length, ...(anchorEdges ? { edges: anchorEdges.map((edge) => ({ anchorNodeId: edge.source, shotNodeId: edge.target })) } : {}) };
+  const editEffects = projectOpen ? facts?.effects.filter(item => plan.shots?.some(shot =>
+    shot.shotId === item.shotId && shot.nodeId === item.nodeId && shot.candidate.revision === item.revision)) : undefined;
+  if (nodes.length > 0) return { state: "placed", nodes, shotCount: shots.length,
+    ...(facts ? { edges: facts.edges.map(edge => ({ anchorNodeId: edge.source, shotNodeId: edge.target })) } : {}),
+    ...(editEffects?.length ? { editEffects } : {}) };
   if (run.origin.sourceDocument) return { state: "not_placed", reason: "document_plan" };
   return { state: "not_placed", reason: projectOpen ? "not_landed" : "project_closed" };
 }
@@ -136,12 +141,12 @@ export function createCanvasLandingHost(deps: CanvasLandingHostDeps): CanvasLand
   const runLanding = (projectId: string, runId: string): Promise<boolean> =>
     enqueue(runKey(projectId, runId), () => landOnce(projectId, runId, false));
   // 每个 Run 最近一次落地后，渲染层报回的画布上真有的「锚 → 视频」边（节点 id 对）。回执读它，不读计划里的意图。
-  const anchorEdgesByRun = new Map<string, ReadonlyArray<{ source: string; target: string }>>();
+  const landingByRun = new Map<string, LandingFacts>();
   /** 一份落地依赖：渲染层、项目根、计划名，以及把绑定写回 Run 的那条命令。投影与派发前落地共用（P1 一个家）。 */
   const landingDeps = (projectId: string, landing: ProductionRun): CanvasLandingDeps => ({
     requestRenderer: deps.requestRenderer,
     projectRoot: deps.resolveProjectRoot(projectId),
-    anchorEdgesReported: (edges) => { anchorEdgesByRun.set(runKey(projectId, landing.runId), edges); },
+    anchorEdgesReported: (edges, effects) => { landingByRun.set(runKey(projectId, landing.runId), { edges, effects }); },
     planName: landing.authoring?.title ?? landing.brief?.goal,
     ...(deps.resolveReferenceUrl ? { resolveReferenceUrl: deps.resolveReferenceUrl } : {}),
     bindShotNodes: async (boundProjectId, boundRunId, expectedRevision, bindings) => {
@@ -283,7 +288,7 @@ export function createCanvasLandingHost(deps: CanvasLandingHostDeps): CanvasLand
       try {
         await settleLanding(projectId);
         const run = deps.readRun(projectId, runId);
-        return run ? draftCanvasLandingOfRun(run, deps.isProjectOpen(projectId), anchorEdgesByRun.get(runKey(projectId, runId))) : undefined;
+        return run ? draftCanvasLandingOfRun(run, deps.isProjectOpen(projectId), landingByRun.get(runKey(projectId, runId))) : undefined;
       } catch {
         return undefined;
       }

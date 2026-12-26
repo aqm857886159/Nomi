@@ -1,3 +1,4 @@
+import { isCurrentShotWrite } from '../shared/agentCapabilities/isShotWrite'
 import { describeDraftCanvasLanding, draftCanvasLandingOf, summarizeDraftedShotsForModel } from '../shared/agentLane/draftCanvasLanding'
 import { describeGenerateOutcome } from '../shared/agentLane/generateOutcomeReceipt'
 import type { RuntimeToolCall, RuntimeToolDecision } from '../shared/agentCapabilities/transportContracts'
@@ -71,7 +72,7 @@ function startedGenerationAction(result: unknown): LaneToolNextAction {
  */
 function draftSavedAction(result: unknown, generationHeld: boolean): LaneToolNextAction {
   const canvas = describeDraftCanvasLanding(draftCanvasLandingOf(result))
-  const saved = canvas ?? 'Draft changes are saved in the project. Nothing was generated and nothing was spent. This host did not report whether the draft is on the canvas, so do not state what the canvas shows.'
+  const saved = canvas ?? 'Draft changes are saved in the project. This edit did not start generation or incur a charge. This host did not report whether the draft is on the canvas, so do not state what the canvas shows.'
   const holdNotice = generationHeld ? ` ${TURN_GENERATION_HOLD_MESSAGE} ${TURN_GENERATION_HOLD_NEXT}` : ''
   return { kind: 'none', userSees: `${saved} ${draftNextStep(operationIdOf(result))}${holdNotice}` }
 }
@@ -115,11 +116,12 @@ function nextActionFor(
     if (typeof record.changeId !== 'string') return { kind: 'none', userSees: 'Nothing on the timeline changed, so there is nothing to undo. The notes say what was not possible.' }
     return { kind: 'none', userSees: 'The timeline edit is applied and marked on the timeline. It is reversible: one undo takes back everything you changed on the timeline this turn.' }
   }
+  if (isCurrentShotWrite(verb)) {
+    if (Array.isArray(record.revised)) return { kind: 'none', userSees: record.revised.length
+      ? 'The listed edits were saved. This edit did not start generation or incur a charge.' : 'Nothing changed. Supply the fields to edit in items.' }
+    return { ...draftSavedAction(result, generationHeld), ...(draftOperationId ? { operationId: draftOperationId } : {}) }
+  }
   switch (verb) {
-    case 'draft_shots':
-      // 草稿 id 按 `draft_shots` / `generate` 收它的那个名字回给模型（这里曾经印 `jobId=`：
-      // 草稿的寻址字段仍为 operationId）。
-      return { ...draftSavedAction(result, generationHeld), ...(draftOperationId ? { operationId: draftOperationId } : {}) }
     case 'generate':
       return generateReceipt(result)
     case 'arrange_canvas':
@@ -201,7 +203,7 @@ function generateDecisionAction(result: unknown, decision: ReturnType<typeof gen
   if (decision?.outcome === 'redirected' && decision.shots) {
     const receipt = describeGenerateOutcome(decision.shots)
     return { kind: receipt.kind, ...(receipt.kind === 'job_running' && operationId ? { jobId: operationId } : {}),
-      userSees: `While the priced card was waiting, the user wrote: "${decision.userSaid}". That is his answer for the shots he had not decided yet. ${receipt.userSees} Do what he wrote (revise the draft with draft_shots if he asked for changes).` }
+      userSees: `While the priced card was waiting, the user wrote: "${decision.userSaid}". That is his answer for the shots he had not decided yet. ${receipt.userSees} Do what he wrote (revise the draft with update_shots if he asked for changes).` }
   }
   if (decision?.outcome === 'approved') {
     return { kind: 'job_running', ...(operationId ? { jobId: operationId, operationId } : {}),
@@ -209,11 +211,11 @@ function generateDecisionAction(result: unknown, decision: ReturnType<typeof gen
   }
   if (decision?.outcome === 'declined') {
     return { kind: 'none',
-      userSees: 'The user closed the priced card without approving it. Nothing was generated and nothing was spent. He withdrew this quote, not the draft: the shots, parameters and his own edits are all still there, and so are the placeholder nodes on the canvas. Do not call generate again right now and do not redraft on your own: acknowledge it briefly and ask what he would like instead. If he asks for it again later, call generate on this same draft (revise it first with draft_shots if he wants changes).' }
+      userSees: 'The user closed the priced card without approving it. Nothing was generated and nothing was spent. He withdrew this quote, not the draft: the shots, parameters and his own edits are all still there, and so are the placeholder nodes on the canvas. Do not call generate again right now and do not redraft on your own: acknowledge it briefly and ask what he would like instead. If he asks for it again later, call generate on this same draft (revise it first with update_shots if he wants changes).' }
   }
   if (decision?.outcome === 'redirected') {
     return { kind: 'none',
-      userSees: `While the priced card was waiting, the user wrote: "${decision.userSaid}". That is his answer to the card: this quote was withdrawn, nothing was generated and nothing was spent, and the draft is kept as it was. Do what he wrote (revise the draft with draft_shots if he asked for changes), then call generate again only if he still wants it generated.` }
+      userSees: `While the priced card was waiting, the user wrote: "${decision.userSaid}". That is his answer to the card: this quote was withdrawn, nothing was generated and nothing was spent, and the draft is kept as it was. Do what he wrote (revise the draft with update_shots if he asked for changes), then call generate again only if he still wants it generated.` }
   }
   if (policyStartedGeneration(result)) return startedGenerationAction(result)
   // 文稿方案：范围里一张卡都没弹过——该生成的都已经有结果了。没有决定可报，也没有东西坏了。
@@ -266,9 +268,9 @@ export function createExtendedLaneTools(port: LaneExtendedPort): LaneToolDescrip
           + (toolMaySubmitGeneration(spec.name) ? ' Do not repeat an unknown paid submission.' : ''),
       }))
       throwIfExportRefused(spec.name, decision.result)
-      const summary = spec.name === 'draft_shots' ? summarizeDraftedShotsForModel(decision.result) : undefined
-      const payload = JSON.stringify(decision.result ?? null)
-      const text = summary ? `${summary}\n${payload}` : payload
+      const text = isCurrentShotWrite(spec.name)
+        ? summarizeDraftedShotsForModel(decision.result, operationIdOf(decision.result)) ?? 'Draft saved. Read the project for its current shot identifiers.'
+        : JSON.stringify(decision.result ?? null)
       const nextAction = nextActionFor(spec.name, decision.result, context.approvalDecision, Boolean(port.isGenerationHeld?.()))
       return { ok: true, text, details: decision.result, ...(nextAction ? { nextAction } : {}) }
     }))

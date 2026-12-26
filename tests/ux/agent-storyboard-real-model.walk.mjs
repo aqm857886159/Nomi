@@ -23,7 +23,7 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 //
 // ── 它量四个数（这四个就是 PR 正文要写的） ──
 //
-//   调到 draft_shots  这一轮有没有真的去调那个唯一能造生成节点的动词
+//   调到 add_shots  这一轮有没有真的去调那个唯一能造生成节点的动词
 //   落到画布          `project.json` 里的节点数有没有真的变多（**这一列是别的腿量不到的**）
 //   工具名写对率      首调工具 ∈ 这句话合理的首调集合
 //   参数一次就对      这一轮没有任何一次工具调用因为参数被拒
@@ -256,14 +256,14 @@ try {
     row.nodesAfter = after
     row.toolCalls = calls.map((call) => call.name)
     row.firstTool = calls[0]?.name ?? null
-    row.calledDraftShots = calls.some((call) => call.name === 'draft_shots')
-    row.draftShotsAccepted = results.some((result) => result.name === 'draft_shots' && !result.isError)
+    row.calledDraftShots = calls.some((call) => call.name === 'add_shots')
+    row.draftShotsAccepted = results.some((result) => result.name === 'add_shots' && !result.isError)
     row.landedOnCanvas = after > before
     row.toolNameOk = row.firstTool !== null && CASES.expectedFirstTools.includes(row.firstTool)
     row.rejectedArgs = results.filter((result) => ARG_REJECTED.test(result.text)).map((result) => result.name)
     row.argsOkFirstTry = calls.length > 0 && row.rejectedArgs.length === 0
     report.cases.push(row)
-    console.log(`${item.id} tools=[${row.toolCalls.join(',')}] draft_shots=${row.calledDraftShots} canvas=${before}→${after} ${row.ms}ms`)
+    console.log(`${item.id} tools=[${row.toolCalls.join(',')}] add_shots=${row.calledDraftShots} canvas=${before}→${after} ${row.ms}ms`)
     fs.writeFileSync(path.join(outputDir, 'report.json'), JSON.stringify(report, null, 2))
   }
 

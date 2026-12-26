@@ -8,7 +8,7 @@
 //
 // ── 两条纪律 ──
 //
-// 1. **一处生成、一处查**：列表行、索引、默认段、`draft_shots` 准入、拒收里「最像的几个」全走这里。
+// 1. **一处生成、一处查**：列表行、索引、默认段、`add_shots` 准入、拒收里「最像的几个」全走这里。
 //    别处自己拼 `${modelId}@${vendor}` 由结构测试拦（modelHandle.structure.test.ts）。
 // 2. **不解析这串字**：模型 id 里本来就有 `/`、`.`、`_`；自定义中转的 id 什么字符都可能有。查表是整串比较，
 //    万一两行生成了同一串（自定义 id 里真带 `@`），查到两行 → 当歧义拒，不靠字符集保证正确。
@@ -196,7 +196,7 @@ export function resolveModelForTask<T extends ModelHandleRow, K extends string>(
 export type ResolvedModelName = Readonly<ModelWireSelection & { written: string; model: string; note?: string }>;
 
 /**
- * 这次认名字要不要写进回执（lane 的 `draft_shots` 与宿主的 create 同一个判据）。一字不差的不写；
+ * 这次认名字要不要写进回执（lane 的 `add_shots` 与宿主的 create 同一个判据）。一字不差的不写；
  * 结构化写法（说了供应商）一字不差地落在那一行也不写。
  */
 export function resolvedModelNameOf<T extends ModelHandleRow>(

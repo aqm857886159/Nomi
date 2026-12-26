@@ -47,11 +47,11 @@ describe("用户给了提示词原文，Agent 逐字落", () => {
     expect(guideline).not.toMatch(/提示词写|改成/);
   });
 
-  it("起草工具的说明（内部面与对外 MCP 面）都带适用条件", () => {
-    for (const profile of ["internal", "mcp"] as const) {
-      const spec = modelFacingToolSpecs(profile).find((item) => item.name === "draft_shots");
-      if (!spec) continue; // 对外面按契约改名，由下面的全量扫描覆盖
-      expect((spec.promptGuidelines ?? []).join("\n")).toMatch(SCOPE_CONDITION);
+  it("三个写镜头工具都存在并写明适用条件", () => {
+    for (const name of ["add_shots", "add_anchors", "update_shots"]) {
+      const spec = modelFacingToolSpecs("internal").find(item => item.name === name);
+      expect(spec, name).toBeDefined();
+      expect(spec!.promptGuidelines?.join("\n"), name).toMatch(SCOPE_CONDITION);
     }
   });
 
@@ -70,7 +70,7 @@ describe("用户给了提示词原文，Agent 逐字落", () => {
       if (STYLE_ADDING.test(text)) hits.push({ source: relative, text });
     }
     // 至少能扫到起草工具的那一处，否则这个扫描空转。
-    expect(hits.some((item) => item.source.includes("draft_shots"))).toBe(true);
+    for (const name of ["add_shots", "add_anchors", "update_shots"]) expect(hits.some(item => item.source === "tool:internal:" + name), name).toBe(true);
     const unscoped = hits.filter((item) => !SCOPE_CONDITION.test(item.text) && !/逐字用它/.test(item.text)).map((item) => item.source);
     expect(unscoped, "这些模型可见文字无条件地叫模型加风格 / 氛围：补上「由你来写时」的适用条件，或登记为只在用户让写时用的方法论").toEqual([]);
   });

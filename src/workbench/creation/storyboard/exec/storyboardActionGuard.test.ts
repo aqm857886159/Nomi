@@ -1,4 +1,5 @@
 import { beforeEach, expect, it } from 'vitest'
+import { generationEditEffects } from '../../../generationCanvas/runner/generationEditEffects'
 import { createStoryboardActionGuard } from './storyboardActionGuard'
 import { autoReferenceFromCanvas } from './storyboardAutoReference'
 import { useGenerationCanvasStore } from '../../../generationCanvas/store/generationCanvasStore'
@@ -105,4 +106,29 @@ it('B7: anchor/global optional fields and reordered JSON keys survive a disk rou
   current = { ...current, anchors: current.anchors.map(a => ({ ...a, optional: null })) }
   await expect(guard.assertCurrent()).rejects.toThrow('storyboard_content_conflict')
   await expect(guard.assertAuthorCurrent({ nodes: nodes(), edges: [] }, 'anchor')).rejects.toThrow('storyboard_content_conflict')
+})
+
+it('改稿看同一个派发判据，同一镜的首帧正在出，视频排队、改回和无凭据分别回话', async () => {
+  const original = plan()
+  const changed = plan()
+  changed.shots[2].prompt = 'New close-up'
+  const guard = createStoryboardActionGuard({ plan: original, designId: 'design', shotIds: ['s3'], readPlan: async () => changed, writePlan: () => {} })
+  const graph = useGenerationCanvasStore.getState()
+  const queue = useGenerationQueueStore.getState()
+  const batch = queue.enqueueBatch([['n3']], 'project')
+  const node = { shotId: 's3', nodeId: 'n3' }
+  const frame = { shotId: 's3', nodeId: 'keyframe' }
+  const read = (before: StoryboardPlan, after: StoryboardPlan) => generationEditEffects('project', [node, frame], graph, { before, after })
+  expect(read(original, changed)).toEqual([])
+  queue.attachCanvasConsent(batch, undefined, guard.assertAuthorCurrent.inspect)
+  useGenerationCanvasStore.setState({ nodes: graph.nodes.map(n => n.id === 'keyframe' ? { ...n, status: 'running' as const } : n) })
+  const running = { ...frame, effect: 'running' }
+  expect(read(original, changed)).toEqual([{ ...node, effect: 'withheld' }, running])
+  await expect(guard.assertAuthorCurrent(graph, node.nodeId)).rejects.toThrow('storyboard_content_conflict')
+  expect(read(changed, original)).toEqual([{ ...node, effect: 'restored' }, running])
+  expect(read(original, original)).toEqual([running])
+  queue.attachCanvasConsent(batch, undefined, () => 'upstream')
+  expect(read(original, changed)).toEqual([running])
+  queue.finishBatch(batch)
+  expect(useGenerationQueueStore.getState().batches[batch]?.inspectApproval).toBeUndefined()
 })

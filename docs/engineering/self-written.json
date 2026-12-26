@@ -459,6 +459,10 @@
       "reason": "能力契约与动词：画布 / 文稿 / 时间轴 / 生成的领域读写、审批语义"
     },
     {
+      "path": "electron/shared/agentCapabilities/isShotWrite.ts",
+      "reason": "能力契约与动词：统一识别镜头起草、参考卡、改稿与历史对话里的写镜记录"
+    },
+    {
       "path": "electron/shared/agentCapabilities/jsonArgTolerance.ts",
       "reason": "能力契约与动词：画布 / 文稿 / 时间轴 / 生成的领域读写、审批语义"
     },
@@ -517,6 +521,10 @@
     {
       "path": "electron/shared/agentCapabilities/registry.ts",
       "reason": "能力契约与动词：画布 / 文稿 / 时间轴 / 生成的领域读写、审批语义"
+    },
+    {
+      "path": "electron/shared/agentCapabilities/shotDiagnosticFields.ts",
+      "reason": "写镜拒绝的诊断词表只认三个动词和随包模型档案中的字段，不采集用户设置名或值"
     },
     {
       "path": "electron/shared/agentCapabilities/skillWrite.ts",
@@ -4096,6 +4104,10 @@
     {
       "path": "src/workbench/generationCanvas/runner/connectedTextPrompt.ts",
       "reason": "画布节点的生成执行：提交、轮询、失败归属"
+    },
+    {
+      "path": "src/workbench/generationCanvas/runner/generationEditEffects.ts",
+      "reason": "画布改镜后按实际派发与审批快照区分排队、已派发和未提交，决定本次改稿回执"
     },
     {
       "path": "src/workbench/generationCanvas/runner/generationNodeExecutor.ts",

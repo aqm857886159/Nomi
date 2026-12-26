@@ -29,9 +29,9 @@ import {
 const LOCALE = 'zh-CN'
 const FAILURES = `${CANVAS_PANEL} [data-v4-block="errorbar"], ${CANVAS_PANEL} [data-v4-block="tool"][data-status="failed"]`
 const present = createPresenter('S_AUTO')
+const settings = { kind: 'image', model: `${FIXTURE_APIMART_MODEL}@${FIXTURE_APIMART_VENDOR}`, aspectRatio: '1:1' }
 const oneImage = (angle) => (tag) => [{
-  title: `${tag} 六棱柱`, prompt: `${tag} 一个悬浮的六棱柱，${angle}，柔和的演播室灯光`, taskKind: 'text_to_image',
-  model: `${FIXTURE_APIMART_MODEL}@${FIXTURE_APIMART_VENDOR}`, parameters: { aspect_ratio: '1:1' },
+  title: `${tag} 六棱柱`, prompt: `${tag} 一个悬浮的六棱柱，${angle}，柔和的演播室灯光`,
 }]
 
 /** 记下此刻起付费卡有没有出现过（哪怕只闪一帧）：轮询会错过一闪而过的卡，挂观察者。 */
@@ -57,7 +57,7 @@ try {
 
   // ① 阳性对照：默认档下问一次，卡必须出现（没有这一步，③ 的「没有卡」在一个根本长不出卡的现场里恒真）。
   await expect(panel.locator(COMPOSER), '默认档是「请求批准」').toHaveAttribute('data-approval-mode', 'request')
-  const asked = await present(walk, win, { locale: LOCALE, kind: 'image', shots: oneImage('正面') })
+  const asked = await present(walk, win, { locale: LOCALE, ...settings, shots: oneImage('正面') })
   const askedFacts = await cardFacts(win)
   expect(askedFacts.cardText, '卡上不出钱（10-08「界面不谈钱」）').not.toMatch(MONEY)
   await expectAbsent(win.locator(FAILURES), {
@@ -85,7 +85,7 @@ try {
   // ③ 再问一次：策略替用户交给画布——一次都不出卡，供应商收到这一笔。
   const imagesBefore = walk.fixture.images.length
   await watchSpendCard(win)
-  const direct = await present(walk, win, { locale: LOCALE, kind: 'image', shots: oneImage('俯视'), waitForCard: false })
+  const direct = await present(walk, win, { locale: LOCALE, ...settings, shots: oneImage('俯视'), waitForCard: false })
   await recorded(direct.turnDone.received, 'the direct-tier generate returns once the policy handed the shot over', stationTimeout({ operations: 6 }))
   await expect.poll(() => walk.fixture.images.length - imagesBefore, { message: '供应商收到这一笔', timeout: stationTimeout({ operations: 6 }) }).toBe(1)
   await expect.poll(async () => (await offerFacts(win, projectId, direct.operationId)).handOvers.map((entry) => `${entry.by}:${entry.outcome}`),

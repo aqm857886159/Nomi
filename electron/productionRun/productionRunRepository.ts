@@ -442,7 +442,7 @@ export function createProductionRunRepository(deps: ProductionRunRepositoryDeps 
       generationPlan: {
         operationId,
         state: "draft",
-        // 草稿要不要当场摆上卡：`draft_shots` 建的不摆（空列表 = 从没摆过）；其余旧入口照旧当场摆上（旧默认「卡可见」）。
+        // 草稿要不要当场摆上卡：`add_shots` 建的不摆（空列表 = 从没摆过）；其余旧入口照旧当场摆上（旧默认「卡可见」）。
         presentations: input.cardHidden === true ? [] : [{
           presentationId: `${operationId}:presentation:1`,
           presentationEpoch: 1,

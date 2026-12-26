@@ -66,14 +66,15 @@ async function snap(walk, id, label, card) {
 /** 这一轮的几镜（标题 `${tag}-N`，提示词里带「第 N 镜」，供应商那一笔按它认回）。 */
 const shotsOf = (count, kind) => (tag) => [...Array(count).keys()].map((index) => ({
   title: `${tag}-${index + 1}`, prompt: `${tag} 第 ${index + 1} 镜：渔港清晨`,
-  ...(kind === 'video'
-    ? { taskKind: 'text_to_video', model: VIDEO, durationSec: 4, parameters: { resolution: '480p', generate_audio: false } }
-    : { taskKind: 'text_to_image', model: IMAGE }),
+  ...(kind === 'video' ? { durationSec: 4 } : {}),
 }))
 
 /** 起草 `count` 镜、`generate` 把它们摆上卡；顺带读回每一镜落在画布上的节点。 */
 async function presentShots(walk, win, projectId, locale, count, kind = 'image') {
-  const round = await present(walk, win, { locale: LOCALE[locale], kind, shots: shotsOf(count, kind) })
+  const round = await present(walk, win, {
+    locale: LOCALE[locale], kind, shots: shotsOf(count, kind), model: kind === 'video' ? VIDEO : IMAGE,
+    options: kind === 'video' ? [{ name: 'resolution', value: '480p' }, { name: 'generate_audio', value: 'false' }] : undefined,
+  })
   const nodes = await shotNodes(win, projectId, round.operationId)
   if (!nodes.every((shot) => shot.nodeId)) throw new Error(`${round.tag}：有镜没落到画布上`)
   return { ...round, nodes }

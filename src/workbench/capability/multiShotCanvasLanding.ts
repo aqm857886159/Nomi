@@ -12,6 +12,7 @@
 // 由 ProductionCanvasLandingHost 挂载，经渲染层唯一的制作命令口发 plan.detach-shot-nodes。
 //
 // ctx 纪律：canvasGestureContext 只包同步段（禁跨 await，见其头注释）——本模块每个 store 写入各自 inLandingTxn 包一次。
+import { generationEditEffects } from '../generationCanvas/runner/generationEditEffects'
 import { withProjectAction, whenProjectAdopted, isProjectExecutionContextCurrent } from '../project/projectCanvasReadSurface'
 import i18n from '../../i18n'
 import { logRendererWarn } from '../../desktop/rendererLog'
@@ -25,6 +26,7 @@ import {
   sanitizeMaterializationOperationId,
 } from '../generationCanvas/agent/materializationStamp'
 import { CANDIDATE_META_KEYS, plannedInputFromCandidate, type LandedShotCandidate } from '../generationCanvas/agent/candidateNodeMeta'
+import { shotAuthorFields, type ShotAuthorFields } from '../../../electron/shared/generationShotEnvelope'
 import { applyAgentRevision, intentStampMeta, placeLandedReferences, projectAnchorEdges } from './landedShotIntent'
 import { ANCHOR_KIND_META_KEY, anchorKindToNodeKind, type VisualAnchorKind } from '../../../electron/shared/visualAnchorKind'
 import { withCanvasGestureContext } from '../generationCanvas/events/canvasGestureContext'
@@ -51,7 +53,7 @@ type MaterializeShotGeneration =
   | { state: 'ended' }
 
 /** 一镜/一锚要落的占位节点（主进程从 Run 的 generationPlan.shots 投影而来）。clientId = shotId（稳定寻址）。 */
-export type MaterializeShotInput = {
+export type MaterializeShotInput = ShotAuthorFields & {
   shotId: string
   /** anchor=定妆/场景参考（落 cast/scene）；shot=视频镜头（落 shots）。 */
   role?: 'anchor' | 'shot'
@@ -107,6 +109,7 @@ type MaterializeShotsResult = {
    * 「接上了几条」是画布的事实，不是计划的意图——创作者删掉的边这里就没有。
    */
   anchorEdges: Array<{ source: string; target: string }>
+  editEffects?: ReturnType<typeof generationEditEffects>
 }
 
 /** 候选来源戳：节点从此**知道自己是谁的意图**（自愈 effect 据此不静默改写；重绑定据 revision 判断）。 */
@@ -193,6 +196,7 @@ export async function materializeShots(payload: MaterializeShotsPayload): Promis
   const missing = ordered.filter((shot) => !existingByShot.has(shot.shotId))
   // 已落的节点里，候选意图**变新了**的那些（Agent 改稿 generation.patch 之后）。revision 没变就一个字不动——
   // 这条闸是「打开项目补齐」这类幂等重放不会覆盖用户手改的原因；变了也只写 Agent 真改了的键（landedShotIntent）。
+  const beforeEdit = useGenerationCanvasStore.getState()
   const rebindable = ordered.filter((shot) => {
     const nodeId = existingByShot.get(shot.shotId)
     if (existingOnly(shot) || !nodeId || !shot.candidate || adoptedByShot.has(shot.shotId)) return false
@@ -243,6 +247,7 @@ export async function materializeShots(payload: MaterializeShotsPayload): Promis
             materializationClientId: shot.shotId,
             ...(payload.runId ? { productionRunId: payload.runId } : {}),
             productionShotId: shot.shotId,
+            ...shotAuthorFields(shot),
             ...(shot.role ? { productionShotRole: shot.role } : {}),
             // 道具没有自己的节点种类：落成图片节点，靠这一格被认成视觉锚（唯一判断见 `visualAnchorKindOf`）。
             ...(shot.role === 'anchor' && shot.anchorKind === 'prop' ? { [ANCHOR_KIND_META_KEY]: 'prop' } : {}),
@@ -290,7 +295,7 @@ export async function materializeShots(payload: MaterializeShotsPayload): Promis
     for (const shot of rebindable) {
       const nodeId = existingByShot.get(shot.shotId)
       if (!nodeId) continue
-      applyAgentRevision(nodeId, { candidate: shot.candidate, prompt: shot.prompt, title: shot.title }, entryByKey, candidateStamp(shot.candidate), inLandingTxn)
+      applyAgentRevision(nodeId, shot, entryByKey, candidateStamp(shot.candidate), inLandingTxn)
     }
   }
   project.assertCurrent()
@@ -385,7 +390,10 @@ export async function materializeShots(payload: MaterializeShotsPayload): Promis
   if (changedCanvasStructure) await persistActiveWorkbenchProjectNow().catch((error) => logRendererWarn('multishot-landing-persist-failed', undefined, error))
   project.assertCurrent()
 
-  return { bindings, createdNodeIds, groupId, anchorEdges }
+  const editEffects = generationEditEffects(project.binding.projectId, rebindable.map(shot => ({
+    shotId: shot.shotId, nodeId: existingByShot.get(shot.shotId)!, revision: shot.candidate!.revision,
+  })), beforeEdit)
+  return { bindings, createdNodeIds, groupId, anchorEdges, ...(editEffects.length ? { editEffects } : {}) }
 }
 
 type AttachShotResultPayload = {

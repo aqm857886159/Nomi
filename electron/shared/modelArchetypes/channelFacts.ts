@@ -27,17 +27,21 @@ const RESOLUTION_KEYS = new Set(['resolution', 'resolution_type', 'size', 'quali
 const AUDIO_KEYS = new Set(['audio', 'sound', 'generate_audio', 'generateAudio'])
 const RESOLUTION_TIER = /^(\d+(?:\.\d+)?)\s*([pk])$/i
 
+export function resolutionTier(value: unknown) {
+  const match = typeof value === 'string' && RESOLUTION_TIER.exec(value.trim())
+  if (!match) return undefined
+  const kilo = match[2].toLowerCase() === 'k'
+  return { weight: Number(match[1]) * (kilo ? 1000 : 1), label: match[1] + (kilo ? 'K' : 'p') }
+}
+
 export function highestResolution(values: Iterable<string>): string {
   let best = ''
   let rank = 0
   for (const value of values) {
-    const match = RESOLUTION_TIER.exec(value.trim())
-    if (!match) continue
-    const kilo = match[2].toLowerCase() === 'k'
-    const weight = Number(match[1]) * (kilo ? 1000 : 1)
-    if (weight > rank) {
-      rank = weight
-      best = match[1] + (kilo ? 'K' : 'p')
+    const tier = resolutionTier(value)
+    if (tier && tier.weight > rank) {
+      rank = tier.weight
+      best = tier.label
     }
   }
   return best
