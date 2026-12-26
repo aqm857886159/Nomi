@@ -6,7 +6,7 @@ import type { PromptOffer } from './promptReferenceOffer'
 
 /** 光标在框里才有键帽：不在框里，按 Tab 是去下一个控件。 */
 function Key({ children }: { children: string }) {
-  return <kbd className="hidden h-[17px] items-center rounded-[5px] border border-b-2 border-nomi-line bg-nomi-paper px-[5px] font-[inherit] text-micro font-semibold leading-none text-nomi-ink-60 [.ProseMirror-focused_&]:inline-flex">{children}</kbd>
+  return <kbd className="hidden h-[17px] items-center rounded-nomi-sm border border-b-2 border-nomi-line bg-nomi-paper px-[5px] font-[inherit] text-micro font-semibold leading-none text-nomi-ink-60 [.ProseMirror-focused_&]:inline-flex">{children}</kbd>
 }
 
 /**
@@ -30,14 +30,14 @@ export default function PromptReferenceTag({ offer, hidden, onTake }: { offer: P
       className={cn('select-none text-body-sm', offer.kind !== 'full' && 'cursor-pointer', hidden && 'hidden')}>
       {offer.kind === 'name' && offer.complete
         ? part('complete', false, 'align-baseline text-nomi-ink-40', <>
-          {offer.complete}<span className="-ml-0.5 inline-flex rounded-nomi-sm bg-nomi-ink-10 p-0.5 opacity-[0.55]"><ReferenceFace image={offer.picks[0].image} /></span><Key>tab</Key>
+          {offer.complete}<span className="-ml-0.5 inline-flex rounded-nomi-sm bg-nomi-ink-10 p-0.5 opacity-[0.55]"><ReferenceFace image={offer.picks[0].image} /></span><Key>{t('assetLibrary.referenceTag.keyTab')}</Key>
         </>)
         : part(offer.kind, false, cn(pill, offer.kind === 'full' ? 'pr-2' : 'pr-1 hover:bg-nomi-ink-10'), <>
           <span className="inline-flex">{faces.map((image, index) => <ReferenceFace key={image.key || image.url} image={image} className={index ? '-ml-1.5 shadow-[0_0_0_1.5px_var(--nomi-ink-05)]' : ''} />)}</span>
           <b className="max-w-[168px] truncate font-medium">{word}</b>
-          {offer.kind !== 'full' && <Key>tab</Key>}
+          {offer.kind !== 'full' && <Key>{t('assetLibrary.referenceTag.keyTab')}</Key>}
         </>)}
-      {offer.kind === 'name' && count > 1 && part('all', true, 'ml-2.5 text-nomi-ink-60', <>{t('assetLibrary.referenceTag.all', { count })}<Key>⇧ tab</Key></>)}
+      {offer.kind === 'name' && count > 1 && part('all', true, 'ml-2.5 text-nomi-ink-60', <>{t('assetLibrary.referenceTag.all', { count })}<Key>{t('assetLibrary.referenceTag.keyAll')}</Key></>)}
     </span>
   )
 }

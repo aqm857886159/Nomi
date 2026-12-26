@@ -2,7 +2,7 @@ import React, { type JSX } from 'react'
 import { IconChevronDown } from '@tabler/icons-react'
 import { NodeViewWrapper, type NodeViewProps } from '@tiptap/react'
 import { useTranslation } from 'react-i18next'
-import { ICON_TIERS, WorkbenchMenu } from '../../design'
+import { WorkbenchIconButton, WorkbenchMenu } from '../../design'
 import { useEditorValue } from '../common/useNomiRichTextEditor'
 import AssetInlineReference from './AssetInlineReference'
 import ReferenceFace from './ReferenceFace'
@@ -14,11 +14,10 @@ import { referenceChoices, referenceTagState } from './referenceTagExtension'
 function SwapReference({ editor, url }: { editor: NodeViewProps['editor']; url: string }) {
   const { t } = useTranslation()
   const label = t('assetLibrary.referenceTag.swap')
-  return <WorkbenchMenu ariaLabel={label} className="min-w-[180px]"
+  return <WorkbenchMenu ariaLabel={label}
     // 整枚头像都点得到，箭头只是说「这里能换」。
-    trigger={<button type="button" aria-label={label} title={label} data-board="tab.swap" className="flex h-full items-center border-0 bg-transparent p-0 text-nomi-ink-60 before:absolute before:inset-0">
-      <IconChevronDown size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} aria-hidden />
-    </button>}
+    trigger={<WorkbenchIconButton label={label} iconTier="corner" icon={<IconChevronDown aria-hidden />} data-board="tab.swap"
+      className="h-full w-auto text-nomi-ink-60 before:absolute before:inset-0 hover:bg-transparent" />}
     items={() => {
       const choices = referenceChoices(editor, url)
       return [{
