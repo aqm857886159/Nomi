@@ -250,10 +250,6 @@ function collectVisualTransitionGroups(
       warnings.push(`Transition ${transition.fromClipId}->${transition.toClipId} was ignored because a clip can only have one adjacent transition.`);
       continue;
     }
-    if (transition.type !== "dissolve" && transition.type !== "fade") {
-      warnings.push(`Transition ${transition.fromClipId}->${transition.toClipId} (${transition.type}) is not supported by the FFmpeg backend and remains a hard cut.`);
-      continue;
-    }
     outgoing.set(from.clip.id, { transition, to, durationFrames });
     incoming.add(to.clip.id);
   }

@@ -2919,9 +2919,7 @@
                   "enum": [
                     "cut",
                     "dissolve",
-                    "fade",
-                    "match_cut",
-                    "whip_pan"
+                    "fade"
                   ],
                   "type": "string"
                 }
