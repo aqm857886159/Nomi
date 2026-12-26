@@ -304,6 +304,38 @@ describe("P4 S4 deriveBatchPlan — anchor + checkpoint", () => {
     expect(result.shotDispatch.map((s) => s.shotId)).toEqual(["shot-a", "shot-b"]);
   });
 
+  it("finds deleted anchors even after another pending anchor, excluding canvas claims", () => {
+    const plan = sealedPlan([anchorShot("claimed"), anchorShot("deleted"), shot("video", "v".repeat(64))]);
+    const result = deriveBatchPlan(baseInput({ plan, jobs: [
+      { ...jobFor("claimed", ANCHOR_HASH, "detached"), errorCode: "canvas_claimed" },
+      { ...jobFor("deleted", ANCHOR_HASH, "detached"), errorCode: "canvas_detached" },
+      ...authorizedJobsFor(plan.shots!.slice(2)),
+    ] }));
+    expect(result.checkpoint).toMatchObject({ status: "pending_anchors", detachedAnchorIds: ["deleted"] });
+    expect(result.failedUnits).toEqual([]);
+    expect(result.shotDispatch).toEqual([]);
+  });
+
+  it.each(["provider_accepted", "polling"] as const)("keeps observing a deleted %s anchor", (status) => {
+    const result = deriveBatchPlan(baseInput({
+      plan: planWithAnchor({ canvasDetached: true }),
+      jobs: [{ ...jobFor("anchor-1", ANCHOR_HASH, status), providerTaskId: "paid" }],
+    }));
+    expect(result.observe.map((task) => task.shotId)).toEqual(["anchor-1"]);
+    expect(result.checkpoint).toMatchObject({ status: "pending_anchors", detachedAnchorIds: [] });
+    expect(result.anchorDispatch).toEqual([]);
+  });
+
+  it.each(["ready", "adopted"] as const)("counts a deleted %s anchor toward approval", (status) => {
+    const plan = planWithAnchor({ canvasDetached: true });
+    const result = deriveBatchPlan(baseInput({
+      plan, jobs: [jobFor("anchor-1", ANCHOR_HASH, status), ...authorizedJobsFor(plan.shots!.slice(1))],
+      anchorGate: anchorCheckpointGate("approved"),
+    }));
+    expect(result.checkpoint.status).toBe("approved");
+    expect(result.shotDispatch.map((task) => task.shotId)).toEqual(["shot-a", "shot-b"]);
+  });
+
   it("keeps checkpoint pending for non-rejection detached states over a prior ready anchor", () => {
     const result = deriveBatchPlan(baseInput({
       plan: planWithAnchor({ attemptCount: 2 }),

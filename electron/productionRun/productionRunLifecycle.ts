@@ -97,6 +97,7 @@ export function applyOwedLifecycleStep(current: ProductionRun, now: string): Pro
  */
 export function retryLiftsStop(reason: ProductionRunStopReason | "unknown"): boolean {
   switch (reason) {
+    case "anchor_detached":
     case "failed":
     case "unknown":
     case "consent_expired":

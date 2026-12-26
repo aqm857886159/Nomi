@@ -1,0 +1,128 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-26-detached-anchor-rest",
+  "problem_type": "Permanent checkpoint blockers mistaken for work in progress",
+  "symptom": "Deleting a queued reference leaves video shots waiting forever across reloads.",
+  "direct_cause": "The checkpoint returned on the first unfinished job and settlement only saw failed phases. Detached jobs have no phase.",
+  "class_root": "The checkpoint owner lost the distinction between pending provider work and deleted unsubmitted prerequisites.",
+  "affected_population": [
+    "Batches with an included sealed reference removed before submission"
+  ],
+  "scope_paths": [
+    "electron/productionRun/batchScheduleDerivation.ts",
+    "electron/productionRun/multiShotBatchScheduler.ts",
+    "electron/productionRun/productionRunLifecycle.ts",
+    "electron/shared/contracts/productionRunTypes.ts",
+    "electron/shared/productionRunStop.ts",
+    "electron/capabilityCore/mcpToolResultsRunHints.ts",
+    "electron/desktopStrings.ts",
+    "src/i18n/locales/generationCommon.ts",
+    "src/workbench/generationCanvas/nodes/productionShotCorner.ts"
+  ],
+  "entry_points": [
+    "Initial batch drive and re-drive from persisted jobs"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "Nomi owns both canvas deletion semantics and durable batch checkpoint settlement.",
+  "invariants": [
+    "At first rest a deleted effective anchor stops the run without releasing video or spending again. Submitted work stays observable and finished references still count."
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/productionRun/batchScheduleDerivation.ts",
+    "tests": [
+      "electron/productionRun/batchScheduleDerivation.test.ts",
+      "electron/productionRun/multiShotBatchScheduler.test.ts"
+    ]
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2027-01-09",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "electron/productionRun/multiShotBatchScheduler.ts",
+      "symbol": "deriveBatchPlan"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/multiShotBatchScheduler.ts",
+      "symbol": "settleAtRest"
+    }
+  ],
+  "door_reduction": {
+    "before": 2,
+    "after": 2,
+    "why_not": "Pure derivation reads effective attempts while settlement alone issues the durable status command after observation drains."
+  },
+  "generality_proof": "Every drive recomputes the same pending checkpoint from all included anchors, including later anchors behind a pending sibling and rejected rework histories.",
+  "shared_boundaries": [
+    {
+      "path": "electron/productionRun/batchScheduleDerivation.ts",
+      "symbol": "deriveCheckpoint",
+      "responsibility": "Identify all deleted effective anchors without granting approval."
+    },
+    {
+      "path": "electron/productionRun/multiShotBatchScheduler.ts",
+      "symbol": "settleAtRest",
+      "responsibility": "Persist an actionable stop after dispatch and polling drain."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/productionRun/productionRunCanvasLandingReducer.ts",
+      "entry_point": "detachShotNodes",
+      "disposition": "enforced",
+      "evidence": "Unsubmitted bound jobs become detached with canvas_detached while paid jobs keep their status."
+    },
+    {
+      "path": "electron/shared/productionShotJobs.ts",
+      "entry_point": "effectiveAnchorJobForContract",
+      "disposition": "enforced",
+      "evidence": "Rejected attempts resolve to the previous effective job before checking removal."
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Any new or reopened batch can lose a queued reference before dispatch.",
+    "same_class_scan": [
+      "Checked canvas_detached writes in detachShotNodes and detached phase in productionJobPhase.",
+      "Checked both settleAtRest calls and the rejected rework rule in effectiveAnchorJobForContract."
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "electron/productionRun/batchScheduleDerivation.ts",
+    "invariant": "Every pending checkpoint carries its deleted anchor IDs from the effective jobs.",
+    "failure_mode": "The checkpoint keeps videos blocked and settlement writes needs_attention on the first idle drive.",
+    "exception_policy": "none",
+    "strategy": "Replace the first pending early return with a full effective-job projection shared by initial dispatch and recovery.",
+    "artifacts": [
+      "electron/productionRun/batchScheduleDerivation.ts",
+      "electron/productionRun/multiShotBatchScheduler.ts"
+    ]
+  },
+  "regression_tests": [
+    "electron/productionRun/batchScheduleDerivation.test.ts",
+    "electron/productionRun/multiShotBatchScheduler.test.ts"
+  ],
+  "class_regression_tests": [
+    "electron/productionRun/batchScheduleDerivation.test.ts",
+    "electron/productionRun/multiShotBatchScheduler.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "not-applicable",
+    "removed_paths": [],
+    "rationale": "The existing checkpoint and run status command remain the only owners."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "No external library decides whether an anchor was submitted or deleted.",
+    "exit_criteria": []
+  },
+  "migration": "Existing running batches derive the blocker on their next drive. The stop reason uses the existing persisted stop record.",
+  "residual_risks": [
+    "Runtime regression tests and interactive recovery remain unverified in this worktree."
+  ]
+}

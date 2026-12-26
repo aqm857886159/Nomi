@@ -63,19 +63,20 @@ export type DispatchTask = {
  * There is deliberately NO idle-timeout release (2026-09-11 ruling): an approval gate never decides
  * itself. `waiting` stays `waiting` for as long as it takes; only a real person moves it.
  */
-type CheckpointStatus =
+type NonPendingCheckpointStatus =
   | "not_required"
-  | "pending_anchors"
   | "should_open"
   | "waiting"
   | "approved"
   | "rejected";
 
 export type CheckpointState = {
-  status: CheckpointStatus;
   /** The anchor job ids that are ready (for the orchestrator to reference when opening the gate). */
   readyAnchorJobIds: string[];
-};
+} & (
+  | { status: NonPendingCheckpointStatus }
+  | { status: "pending_anchors"; detachedAnchorIds: string[] }
+);
 
 /** Progress projection over the video shots (for stop status queries). All derived from jobs[]. */
 type BatchProgress = {
@@ -206,6 +207,8 @@ function videoShotsOf(run: ProductionRun, plan: ProductionGenerationPlan): Produ
 function deriveCheckpoint(input: BatchDerivationInput, anchors: ProductionGenerationShot[]): CheckpointState {
   if (anchors.length === 0) return { status: "not_required", readyAnchorJobIds: [] };
   const readyAnchorJobIds: string[] = [];
+  // A pending sibling must not hide a deleted reference later in plan order.
+  const detachedAnchorIds: string[] = [];
   for (const anchor of anchors) {
     const hash = anchor.contract?.contractHash;
     const job = hash
@@ -216,8 +219,11 @@ function deriveCheckpoint(input: BatchDerivationInput, anchors: ProductionGenera
           (attempt) => productionGenerationJobId(input.run.runId, hash, attempt, anchor.shotId),
         )
       : undefined;
-    if (!job || !TERMINAL_DONE.has(job.status)) return { status: "pending_anchors", readyAnchorJobIds };
-    readyAnchorJobIds.push(job.jobId);
+    if (job?.status === "detached" && job.errorCode === "canvas_detached") detachedAnchorIds.push(anchor.shotId);
+    if (job && TERMINAL_DONE.has(job.status)) readyAnchorJobIds.push(job.jobId);
+  }
+  if (readyAnchorJobIds.length !== anchors.length) {
+    return { status: "pending_anchors", readyAnchorJobIds, detachedAnchorIds };
   }
 
   const gate = input.anchorGate;

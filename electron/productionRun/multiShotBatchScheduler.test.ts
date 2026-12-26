@@ -121,7 +121,7 @@ function mockProvider(submit: ReturnType<typeof vi.fn>): GenerationProvider {
   };
 }
 
-function scheduler(root: string, repository: ReturnType<typeof createProductionRunRepository>, submit: ReturnType<typeof vi.fn>, options: Parameters<typeof createMultiShotBatchScheduler>[0]["options"] = {}) {
+function scheduler(root: string, repository: ReturnType<typeof createProductionRunRepository>, submit: ReturnType<typeof vi.fn>, options: Parameters<typeof createMultiShotBatchScheduler>[0]["options"] = {}, provider = mockProvider(submit)) {
   const submission = createProductionGenerationSubmission({
     repository,
     beforeDispatch: () => undefined,
@@ -129,7 +129,7 @@ function scheduler(root: string, repository: ReturnType<typeof createProductionR
     immutableProjectUuid: "project-uuid-1",
     projectGeneration: 1,
     intentMacKey: "test-intent-key",
-    provider: mockProvider(submit),
+    provider,
     materializeOutput: async ({ providerTaskId }) => ({ artifactId: `artifact-${providerTaskId}`, kind: "video", contentHash: `hash-${providerTaskId}`, projectRelativePath: `.nomi/out/${providerTaskId}.png` }),
     now: () => NOW,
   });
@@ -334,6 +334,55 @@ describe("P4 S4 batch scheduler — crash recovery", () => {
 });
 
 describe("P4 S4 batch scheduler — anchor checkpoint", () => {
+  function anchorBatch() {
+    const { root, repository } = setupBatch([
+      shotEntry("anchor-1", "hero look", { role: "anchor", modelId: "image-model", mode: "text-to-image" }),
+      shotEntry("shot-a", "a"),
+    ]);
+    const submit = vi.fn(async () => ({ providerTaskId: "anchor-task" }));
+    const detach = () => repository.execute("project-1", "op-batch", {
+      commandId: "delete-anchor", expectedRevision: repository.read("project-1", "op-batch")!.revision,
+      type: "plan.detach-shot-nodes", payload: { nodeIds: ["node-anchor-1"] }, issuedAt: NOW,
+    }).run;
+    return { root, repository, submit, detach };
+  }
+
+  it("stops on first rest after deleting an authorized anchor and stays stopped on reload", async () => {
+    const { root, repository, submit, detach } = anchorBatch();
+    await landingThatBinds(repository)("project-1", "op-batch");
+    expect(repository.read("project-1", "op-batch")!.jobs).toContainEqual(expect.objectContaining({
+      nodeId: "node-anchor-1", status: "authorized",
+    }));
+    expect(detach().jobs).toContainEqual(expect.objectContaining({ status: "detached", errorCode: "canvas_detached" }));
+    const first = await scheduler(root, repository, submit).runToQuiescence();
+    expect(first).toMatchObject({ quiescent: true, checkpoint: { status: "pending_anchors", detachedAnchorIds: ["anchor-1"] } });
+    const stopped = repository.read("project-1", "op-batch")!;
+    expect(stopped).toMatchObject({ status: "needs_attention", stop: { reason: "anchor_detached" } });
+    const reopened = createProductionRunRepository({ projectDirResolver: () => root, now: () => NOW });
+    expect(reopened.read("project-1", "op-batch")!.stop).toEqual(stopped.stop);
+    await scheduler(root, reopened, submit).runToQuiescence();
+    const after = reopened.read("project-1", "op-batch")!;
+    expect(after).toMatchObject({ status: "needs_attention", stop: stopped.stop, revision: stopped.revision });
+    expect(after.generationPlan!.shots![0].canvasDetached).toBe(true);
+    expect(after.generationPlan!.shots![0].nodeId).toBeUndefined();
+    expect(submit).not.toHaveBeenCalled();
+  });
+
+  it("observes a deleted in-flight anchor through completion without stopping or resubmitting", async () => {
+    const { root, repository, submit, detach } = anchorBatch();
+    const slow = { ...mockProvider(submit), query: async () => ({ status: "processing" }) };
+    const pending = await scheduler(root, repository, submit, { pollHorizonMs: 0 }, slow).runToQuiescence();
+    expect(pending.quiescent).toBe(false);
+    expect(detach().generationPlan!.shots![0].canvasDetached).toBe(true);
+    const observing = await scheduler(root, repository, submit, { pollHorizonMs: 0 }, slow).runToQuiescence();
+    expect(observing.quiescent).toBe(false);
+    expect(repository.read("project-1", "op-batch")!.status).toBe("running");
+    const done = await scheduler(root, repository, submit).runToQuiescence();
+    expect(done.checkpoint.status).toBe("waiting");
+    expect(repository.read("project-1", "op-batch")!.status).toBe("running");
+    expect(submit).toHaveBeenCalledTimes(1);
+  });
+
   it("opens the checkpoint gate after anchors are ready and blocks shots until it is decided", async () => {
     const shots = [
       shotEntry("anchor-1", "hero look", { role: "anchor", modelId: "image-model", mode: "text-to-image" }),
