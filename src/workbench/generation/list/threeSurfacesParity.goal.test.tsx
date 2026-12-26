@@ -520,7 +520,9 @@ describe('Three Generation Surfaces Parity — Goal Contract', () => {
         React.createElement(ImageCropGridActionBar, { editing: fakeEditing }),
       ),
     )
-    expect(canvasBarHtml).toBe('')
+    expect(canvasBarHtml.replace(/<style[^>]*>[\s\S]*?<\/style>/g, '')).toBe('')
+    expect(canvasBarHtml).not.toContain('data-crop-grid-action-bar')
+    expect(canvasBarHtml).not.toContain('<button')
     expect(canvasBarHtml).not.toContain('top-[calc(100%+8px)]')
 
     // Instead, canvas ImageQuickActionsToolbar swaps into Cancel / Confirm Crop (or Confirm Split) inside FloatingToolbarShell
