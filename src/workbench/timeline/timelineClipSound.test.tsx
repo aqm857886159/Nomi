@@ -64,12 +64,14 @@ describe('平线只给真静音', () => {
     expect(decode).not.toHaveBeenCalled()
   })
 
-  it('音轨已知存在或探测结果未知都尝试解码', async () => {
+  const audioTrackMatrix = [
+    { state: '已知存在', hasAudio: true, probes: 0 },
+    { state: '探测结果未知', hasAudio: undefined, probes: 1 },
+  ]
+  it.each(audioTrackMatrix)('音轨$state 时尝试解码', async ({ hasAudio, probes }) => {
     decode.mockReturnValue(SILENCE)
-    expect(await drawn('video', 5, true)).toBe('drawn 平线')
-    expect(hasSound).not.toHaveBeenCalled()
-    expect(await drawn('video')).toBe('drawn 平线')
-    expect(hasSound).toHaveBeenCalledTimes(1)
+    expect(await drawn('video', 5, hasAudio)).toBe('drawn 平线')
+    expect(hasSound).toHaveBeenCalledTimes(probes)
   })
 
   it('视频解不出来：没有声轨就不占那一层；有声音、问不出来都留底，两种分开', async () => {

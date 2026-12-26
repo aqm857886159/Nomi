@@ -1,0 +1,33 @@
+{
+  "id": "USER-20261226-timeline-fill",
+  "since": "2026-12-26",
+  "source": "#192",
+  "category": "performance-coverage",
+  "problem": "48 镜时间轴填充约 1.44 秒，超过 1.27 秒的目标。屏外片段先占用抽条名额，无声视频也会触发波形解码。",
+  "context": {
+    "kind": "not-context-related",
+    "evidence": "等待时间取决于视口位置、媒体读取顺序和音轨状态。"
+  },
+  "existingInvariants": [],
+  "ironLaws": [],
+  "useCases": [],
+  "fullWalkJourneys": [],
+  "status": "reviewed",
+  "manualReview": "reviewed",
+  "evidence": [
+    "src/media/useFilmstrip.test.ts",
+    "src/workbench/timeline/timelineClipSound.test.tsx",
+    "src/workbench/generationCanvas/nodes/render/audioPeaks.test.ts"
+  ],
+  "completionCommits": [
+    "ae01c174d2",
+    "005da93ac1",
+    "96d559b511"
+  ],
+  "rootCauseContract": "docs/fixes/2026-12-26-timeline-fill.root-cause.json",
+  "classCheck": {
+    "kind": "matrix",
+    "file": "src/workbench/timeline/timelineClipSound.test.tsx"
+  },
+  "notes": "同机重开 48 镜项目，复测时间轴填充是否在 1.27 秒内完成。"
+}
