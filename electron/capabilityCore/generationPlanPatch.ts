@@ -4,7 +4,8 @@
 // 为什么单独成文件：`mcpGenerationTools.ts` 贴着 800 行门岗（R9），而这段逻辑本身是一个
 // 完整的单元（两种参数两种待遇那条分界线就住在这里），拆出来比塞在 handler 里更好读、可单测。
 import { ContractCompilationError, admitDraftSettings, admitPlanCandidate, type PlanCandidate } from "./executionContract";
-import { noteUnlinkedCards, rejectInvalidShots, settingReceipt, type DraftIssue, type DraftStage, type DraftSettingReceipt } from "./generationAuthoredSettings";
+import { noteDroppedPromptContent, noteUnlinkedCards, rejectInvalidShots, settingReceipt, type DraftIssue, type DraftStage, type DraftSettingReceipt } from "./generationAuthoredSettings";
+import { catalogRowFor } from "./modelAdmissionSchema";
 import type { GenerationPlanningCoreDependencies } from "./generationPlanningDependencies";
 import { admitExplicitModeInputs, normalizeAuthoredCandidate, normalizeVideoCandidate, seedVideoCandidateAspect, stripParametersNotAccepted, videoCompileOptions } from "./mcpGenerationVideoResolve";
 import { admitShotIdentity, declaredModeForModel, pinAssetReference, resolvePatchedModel, type ResolveAssetReferenceIdentity, type SemanticGenerationCandidateDeps } from "./semanticGenerationCandidate";
@@ -146,7 +147,11 @@ function modeForArchetypeMode(
   modelId: string,
   modeId: string,
 ): string | undefined {
-  const archetype = resolveModelArchetype({ modelKey: modelId, vendorKey: providerId }, { variant: { variantId: undefined, modelId } });
+  const row = catalogRowFor(providerId, modelId);
+  const archetype = resolveModelArchetype(
+    { modelKey: modelId, modelAlias: row?.modelAlias ?? null, vendorKey: providerId, meta: row?.meta },
+    { variant: { variantId: undefined, modelId } },
+  );
   const mode = archetype ? statedMode(archetype, modeId) : undefined;
   const transport = mode && archetype ? modeTransportFor(mode, archetype, providerId) : undefined;
   if (!transport) return undefined;
@@ -378,7 +383,7 @@ export async function executeCanvasPlanPatchBatch<Op extends {
         rawPatch: recordObject(params.patch, "generation patch"),
       }];
 
-  const resolvedBatch: Array<{ shotId?: string; envelope?: PlanPatchEnvelope } & PlanPatchResolution> = [];
+  const resolvedBatch: Array<{ shotId?: string; envelope?: PlanPatchEnvelope; changedFields: string[] } & PlanPatchResolution> = [];
   const failures: DraftIssue[] = [];
 
   for (const [index, entry] of batchEntries.entries()) {
@@ -404,7 +409,22 @@ export async function executeCanvasPlanPatchBatch<Op extends {
         ...(story?.anchorIds ? { anchorIds: resolveAnchorIds(story.anchorIds, targetShot.shotId, current.shots ?? []) } : {}),
       } : undefined;
       noteUnlinkedCards(resolved, story?.anchorIds, envelope?.anchorIds);
-      resolvedBatch.push({ shotId: targetShot?.shotId, ...resolved, ...(envelope ? { envelope } : {}) });
+      const previousTitle = targetShot && "title" in targetShot && typeof (targetShot as { title?: unknown }).title === "string"
+        ? (targetShot as { title: string }).title
+        : undefined;
+      noteDroppedPromptContent(resolved, baseCandidate.prompt, userPatch.prompt, previousTitle, title);
+      const changedFields = [
+        ...(userPatch.prompt !== undefined && userPatch.prompt !== baseCandidate.prompt ? ["prompt"] : []),
+        ...(title !== undefined && title !== previousTitle ? ["title"] : []),
+        ...(userPatch.references !== undefined ? ["references"] : []),
+        ...(story && Object.keys(story).length ? ["storyboard"] : []),
+        ...(resolved.changeset?.modelChanged ? ["model"] : []),
+        ...(resolved.changeset?.modeChanged ? ["mode"] : []),
+        ...(Array.isArray(resolved.changeset?.changedParameters)
+          ? resolved.changeset.changedParameters.map((item) => (item as { key?: string }).key).filter((key): key is string => Boolean(key))
+          : []),
+      ];
+      resolvedBatch.push({ shotId: targetShot?.shotId, ...resolved, ...(envelope ? { envelope } : {}), changedFields: [...new Set(changedFields)] });
     } catch (error) {
       failures.push({ index, shotId: typeof entry.shotId === "string" ? entry.shotId : undefined, error });
     }
@@ -416,11 +436,17 @@ export async function executeCanvasPlanPatchBatch<Op extends {
     let operation = current;
     const resolvedNames: ResolvedModelName[] = [];
     const changesets: Array<Record<string, unknown>> = [];
+    const editedShots: Array<Record<string, unknown>> = [];
     for (const item of resolvedBatch) {
       operation = await input.applyPatch(item.normalizedPatch, input.now(), item.shotId, item.envelope);
       if (item.shotId) saved?.(item.shotId);
       if (item.modelNameResolved) resolvedNames.push(item.modelNameResolved);
       if (item.changeset) changesets.push(item.shotId ? { shotId: item.shotId, ...item.changeset } : item.changeset);
+      editedShots.push({
+        shotId: item.shotId ?? "shot-1",
+        changedFields: item.changedFields,
+        ...(item.changeset ? { changeset: item.changeset } : {}),
+      });
     }
 
     return {
@@ -429,6 +455,7 @@ export async function executeCanvasPlanPatchBatch<Op extends {
       nextAction: "preview",
       ...(batchEntries.length === 1 && resolvedBatch[0]?.changeset ? { changeset: resolvedBatch[0].changeset } : {}),
       ...(batchEntries.length > 1 && changesets.length ? { changesets } : {}),
+      ...(editedShots.length ? { editedShots } : {}),
       ...(resolvedNames.length ? { modelNamesResolved: resolvedNames } : {}),
       ...settingReceipt(resolvedBatch.map(item => ({ ...item, shotId: item.shotId ?? "shot-1" }))),
     };

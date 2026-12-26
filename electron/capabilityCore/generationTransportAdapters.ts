@@ -585,6 +585,15 @@ export function createPiGenerationTransportAdapter(
         // operationId is required by every non-create descriptor. Parsing it
         // here keeps malformed model calls out of the durable operation store.
         if (capability !== "context" && capability !== "create") operationId(args);
+        if (capability === "present" && typeof args.operationId === "string" && deps.readRun) {
+          const run = deps.readRun(currentLease.projectId, args.operationId);
+          const supersededBy = run?.generationPlan?.supersededBy;
+          if (supersededBy && supersededBy !== args.operationId) {
+            refuseArgument(`Plan ${args.operationId} is superseded by current plan ${supersededBy}. Next: use operationId ${supersededBy}.`, {
+              field: "operationId", allowed: [supersededBy],
+            });
+          }
+        }
         const result = await plan(capability, args, currentLease, signal, context);
           addressed = draftedOperationIdOrNone(result, args) ?? addressed;
           // 记下「这份方案是这条 lane 从哪份文稿起草的」。只记 create 成功的那一刻，键是宿主发的 id。

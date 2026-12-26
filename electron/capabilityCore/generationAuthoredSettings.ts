@@ -247,6 +247,80 @@ export function noteUnlinkedCards(receipt: DraftSettingReceipt, requested?: read
   }];
 }
 
+const ON_SCREEN_TEXT_RE = /【\s*(?:字幕|Subtitle|屏幕文字|画面文字|On-screen text)\s*[:：][^】]+】/gi;
+const DIALOGUE_LINE_RE = /(?:^|[\n。！？；;])\s*([^\n:：()（）【】]{1,24}?)\s*(?:[（(][^）)\n]{1,24}[）)])?\s*[:：]\s*([^\n]+)/gu;
+const QUOTED_DIALOGUE_RE = /[“「"]([^”」"\n]{2,})[”」"]/g;
+const NON_SPEAKER_LABEL_RE = /^(?:镜头|画面|景别|运镜|时长|比例|风格|场景|音乐|音效|备注|Shot|Camera|Style|Scene|Audio|SFX|BGM|Note|Action|Visual|Lighting|Prompt)$/i;
+
+const compactText = (text: string): string => text.replace(/\s+/g, " ").trim();
+
+export type PreservablePromptContent = Readonly<{
+  dialogue: readonly string[];
+  names: readonly string[];
+  onScreenText: readonly string[];
+}>;
+
+/** Extract dialogue lines, speaker names, and on-screen text/subtitle tags from a shot prompt. */
+export function extractPreservablePromptContent(prompt: string): PreservablePromptContent {
+  if (!prompt || !prompt.trim()) return { dialogue: [], names: [], onScreenText: [] };
+  const onScreenText = [...new Set((prompt.match(ON_SCREEN_TEXT_RE) ?? []).map(compactText))];
+  const dialogue = new Set<string>();
+  const names = new Set<string>();
+  for (const match of prompt.matchAll(DIALOGUE_LINE_RE)) {
+    const speaker = compactText(match[1] ?? "");
+    const line = compactText(match[2] ?? "");
+    if (!speaker || !line || NON_SPEAKER_LABEL_RE.test(speaker)) continue;
+    names.add(speaker);
+    dialogue.add(`${speaker}: ${line}`);
+  }
+  for (const match of prompt.matchAll(QUOTED_DIALOGUE_RE)) {
+    const quoted = compactText(match[1] ?? "");
+    if (quoted && ![...dialogue].some(item => item.includes(quoted))) dialogue.add(`"${quoted}"`);
+  }
+  return { dialogue: [...dialogue], names: [...names], onScreenText };
+}
+
+/**
+ * When a prompt rewrite explicitly removes dialogue, speaker names, or on-screen text tags that
+ * were present in the previous shot, record every dropped item loudly in the receipt instead of
+ * letting it vanish silently. Untouched edits (no prompt change) never trigger a drop notice.
+ */
+export function noteDroppedPromptContent(
+  receipt: DraftSettingReceipt,
+  previousPrompt: string | undefined,
+  nextPrompt: string | undefined,
+  previousTitle?: string,
+  nextTitle?: string,
+): void {
+  const dropped: string[] = [];
+  if (typeof previousPrompt === "string" && typeof nextPrompt === "string" && previousPrompt !== nextPrompt) {
+    const prior = extractPreservablePromptContent(previousPrompt);
+    const nextCompact = compactText(nextPrompt);
+    const nextLower = nextCompact.toLowerCase();
+    for (const tag of prior.onScreenText) {
+      if (!nextLower.includes(tag.toLowerCase())) dropped.push(`onScreenText ${tag}`);
+    }
+    for (const line of prior.dialogue) {
+      const colonIdx = line.indexOf(":");
+      const spoken = colonIdx >= 0 ? line.slice(colonIdx + 1).trim() : line.replace(/^[“「"]|[”」"]$/g, "");
+      if (spoken && !nextLower.includes(spoken.toLowerCase())) dropped.push(`dialogue ${line}`);
+    }
+    for (const name of prior.names) {
+      if (!nextLower.includes(name.toLowerCase())) dropped.push(`name ${name}`);
+    }
+  }
+  if (previousTitle && nextTitle !== undefined && compactText(nextTitle) !== compactText(previousTitle)) {
+    if (!nextTitle.trim()) dropped.push(`name ${compactText(previousTitle)}`);
+  }
+  if (dropped.length === 0) return;
+  receipt.adjustments = [...(receipt.adjustments ?? []), {
+    field: "prompt",
+    requested: dropped,
+    applied: "removed",
+    reason: `Explicitly dropped from shot: ${dropped.join("; ")}. Tell the user clearly if this removal was not requested.`,
+  }];
+}
+
 export function settingReceipt(shots: readonly ({ shotId: string } & DraftSettingReceipt)[]): DraftSettingReceipt {
   const adjustments = shots.flatMap(({ shotId, adjustments }) => adjustments?.map(item => ({ ...item, shotId })) ?? []);
   const cleared = new Set(shots.flatMap(shot => shot.clearedParameters ?? []));

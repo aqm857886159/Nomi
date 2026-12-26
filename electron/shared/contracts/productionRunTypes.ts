@@ -402,6 +402,10 @@ export type ProductionGenerationPlan = {
    * these"; the seal is still allowed when the hard cap is satisfied or unset — plan §3.1/§9).
    */
   costCertainty?: "known" | "partial";
+  /**
+   * 已被哪一份当前计划取代（单当前计划不变量）：老计划仍可读（历史 / 回执），但不再允许 present / 生成。
+   */
+  supersededBy?: string;
   updatedAt: string;
 };
 

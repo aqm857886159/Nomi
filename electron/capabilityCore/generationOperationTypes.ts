@@ -65,6 +65,8 @@ export type GenerationOperation = Readonly<{
     notSent: ReadonlyArray<Readonly<{ shotId: string; number: number }>>;
     note: string;
   }>;
+  /** 已被哪一份当前计划取代：老计划保持可读，但拒绝再次 present / 生成。 */
+  supersededBy?: string;
   updatedAt: string;
 }>;
 
