@@ -15,6 +15,7 @@
       "disease": "agent 默认爱造轮子；通用能力被写成供应商专用",
       "enforcement": [
         "gate:check:self-written(新增未认领模块 + 评估到期真拦 + 已替换要删登记)",
+        "gate:scripts/check-direction-trailer.mjs(自写登记连修第 2 次要带点名该登记的复盘)",
         "coordinator-tool:scripts/self-written-review.mjs(排版本计划时跑，到期清单给用户看)",
         "gate:check:pr-judgement(先查别人：新增或改动自写登记表必查 ≥3 条出处)",
         "hook:self-check(先查别人块)"
@@ -82,6 +83,7 @@
       "rule": "方向检查：同一文件（含 scripts/）、目录或同一概念（concept-owners 的 owner + write_api）14 天内第 3 个 fix、同一文件 60 天内第 10 个 fix（词典按「文件#顶层功能键」计数，中英同名算一个）、同一自写登记（under-review / to-replace 或通用区 justified，合计 paths）30 天内第 2 个 fix、出现 revert fix 的提交、修复因评测分数下降被回滚、同一条线派第 3 轮及以上修补、要加第三个特例分支，任一出现就先做类根因复盘（归类表、为什么一直冒、预测、靶子独立性检查、P0 现成方案、接入 / 补 / 重写 / 删对比；自写登记命中的复盘必须点名该条登记并写清现在换不了的理由与哪天换），结论是换或删（同提交删旧、不新增分支或特例）的由协调会话定、事后报用户，删用户看得到的功能和要沿原方向再补一刀的交用户拍板，复盘前先写特征测试钉住现状。复盘满 30 天且热点仍在修补须重开。交接处（docs/engineering/seams.json 的表，机器在写任务书前按表数）：同一个交接处两周内第 2 次修，先停下看它的全图，没有就先画；表外照旧。任务书点到的路径命中表里某一处、且这一处 14 天内已修过 ≥1 次时，任务书必须有一行「交接处：」，写明这一处的名字和「读了 <全图路径>」或「不算同一处：<理由>」（是不是同一处由写任务书的人定，机器只管数和拦）；这一条只在写任务书时拦，提交时的方向检查标记判法不变。同一 PR 的验收第二次不通过同样熔断（与「同一条线派第 3 轮修补」合并表述，不是两条规则）：停下，按 P2 ②③ 交。提交前缀如实写：修 bug 就是 fix，不许为了绕方向检查或其他门岗改前缀（fix 写成 feat 之类），评审发现就退回。用户看得到的坏结果（主按钮被换成别的动作、能力被收掉、走查只改点击才绿）不算沿原方向再补一刀：复盘与产品修复同一个提交交，不许只改测试把红灯挪走。",
       "disease": "同一处被反复补，没人回头问方向和靶子对不对（评测靶子由同一条线自己写、本身有错）",
       "enforcement": [
+        "gate:scripts/check-direction-trailer.mjs",
         "coordinator-tool:scripts/fix-churn.mjs",
         "coordinator-tool:scripts/check-dispatch-brief.mjs(第 3 轮引用复盘)",
         "hook:edit-time-reminder",
@@ -318,7 +320,8 @@
       "rule": "接框架 / SDK / 运行时：先出四列表（它提供 / 我们用了 / 我们另写了 / 我们拆散了）+ 参考实现逐层对照，逐字段裁决（一致 / 有意不同且理由是领域约束 / 没想到）。",
       "disease": "接了框架却只用一半、另写一份",
       "enforcement": [
-        "gate:check:framework-boundary"
+        "gate:check:framework-boundary",
+        "gate:check:framework-surface"
       ],
       "evidence": "framework-boundaries.json 登记；两道门岗在 contracts",
       "owner": "协调会话",
