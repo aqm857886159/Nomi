@@ -14,8 +14,13 @@
   "budget": 5,
   "budgetStatus": "proposed",
   "budgetBasis": "每停手一次只算一次，在渲染进程主线程上算；预算取一帧（60Hz 下 16ms）的三分之一，打字、拖动同时进行也不掉帧。放着不动不算。",
-  "measurement": {
-    "state": "pending",
-    "reason": "量具跑得通；本机一直很忙（负载 20 以上），等安静窗口量 5 次写基线"
+  "baseline": {
+    "median": 2.2,
+    "p95": 3.9,
+    "runs": 9,
+    "machine": "darwin arm64 Apple M5 x10 / 24GB",
+    "date": "2026-12-26",
+    "commit": "26d4f94f11",
+    "noisy": true
   }
 }

@@ -16,7 +16,7 @@ export function faceViewBox(faces: readonly FaceBox[], width: number, height: nu
   const short = Math.min(width, height)
   const largest = Math.max(0, ...faces.map(face => face.width))
   if (largest < short * SMALLEST_FACE) return undefined
-  const face = faces.filter(item => item.width >= largest * 0.9).sort((a, b) => (a.x + a.y) - (b.x + b.y))[0]
+  const face = faces.filter(item => item.width >= largest * 0.95).sort((a, b) => (a.x + a.y) - (b.x + b.y))[0]
   const side = Math.min(short, face.width * ROOM_AROUND)
   const clamp = (value: number, max: number) => Math.min(Math.max(0, value), max)
   const left = clamp(face.x + (face.width - side) / 2, width - side)
