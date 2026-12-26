@@ -34,6 +34,8 @@ function fixture(changedRel = 'CLAUDE.md', content = '更新说明') {
   fs.writeFileSync(path.join(cwd, changedRel), content)
   commit()
   const headSha = git('rev-parse', 'HEAD').trim()
+  // 「谁在改同样的文件」看的请求清单刚取过，测试不连网
+  fs.writeFileSync(path.join(cwd, '.git/nomi-open-work.json'), JSON.stringify({ at: Date.now(), prs: [] }))
 
   const calls = path.join(cwd, 'calls')
   const preload = path.join(cwd, 'use fake gh.cjs')
@@ -58,6 +60,16 @@ process.exitCode = Number(process.env.GH_EXIT)
     })
     return { status: result.status, output: result.stdout + result.stderr, headSha,
       calls: fs.readFileSync(calls, 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line)) }
+  }
+  // 另一条在途分支，从主线起，改了这个文件；做完回到自己的分支。
+  run.elsewhere = (name, file) => {
+    const mine = git('rev-parse', '--abbrev-ref', 'HEAD').trim()
+    git('checkout', '-q', '-b', name, 'origin/main')
+    fs.writeFileSync(path.join(cwd, file), name)
+    git('add', '--', file)
+    git('-c', 'user.name=Test', '-c', 'user.email=fixture@example.com', 'commit', '-qm', name, '--', file)
+    git('update-ref', `refs/remotes/origin/${name}`, 'HEAD')
+    git('checkout', '-q', mine)
   }
   return run
 }
@@ -109,4 +121,14 @@ test('pr:open create allows pending review on bottom-line PRs; edit blocks until
   const editWithReview = run(`${FIVE_LINE_BODY}\n通过：已核对扣费边界 ${editWithoutReview.headSha.slice(0, 12)}\n`, ['edit', '2134'])
   assert.equal(editWithReview.status, 0, editWithReview.output)
   assert.deepEqual(editWithReview.calls, [['pr', 'edit', '2134', '--body-file', 'draft file.md']])
+})
+
+test('pr:open create says who else is changing the same files and still opens the PR; edit stays quiet', () => {
+  const run = fixture()
+  run.elsewhere('fix/rules', 'CLAUDE.md')
+  const created = run(FIVE_LINE_BODY, ['create'])
+  assert.equal(created.status, 0, created.output)
+  assert.match(created.output, /还有人在改同样的文件（只是告诉你，不拦）[\s\S]*- `fix\/rules` .*撞 1 个文件：`CLAUDE\.md`/)
+  assert.equal(created.calls.length, 1)
+  assert.doesNotMatch(run(FIVE_LINE_BODY, ['edit', '2134']).output, /还有人在改/)
 })

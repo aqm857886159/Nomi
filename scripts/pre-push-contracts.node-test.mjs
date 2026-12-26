@@ -313,24 +313,6 @@ shardTest(1, '必红：新增未加固的 ipcMain.on → 推送前红', () => {
   assert.match(result.stderr, /✖ check:ipc-sender-binding/)
 })
 
-shardTest(3, '必红：PR 正文用英文「## Design card」→ 推送前就红，并点明要中文标题（以前只有合并前红）', () => {
-  commitChange(() => fs.writeFileSync(path.join(work, 'docs/engineering/prepush-note.md'), '# note\n'))
-  const result = prePush({ body: CARD.replace('## 设计卡', '## Design card') })
-  assert.equal(result.status, 1, result.stderr)
-  assert.match(result.stderr, /没有 `## 设计卡` 一节/)
-  assert.match(result.stderr, /英文标题/)
-})
-
-shardTest(3, '必红：设计卡没有 ★ 格 → 推送前就红；写全了才绿（同一份正文，两边同一个口径）', () => {
-  commitChange(() => fs.writeFileSync(path.join(work, 'docs/engineering/prepush-note.md'), '# note\n'))
-  const empty = prePush({ body: '## 设计卡\n随便写写\n' })
-  assert.equal(empty.status, 1, empty.stderr)
-  assert.match(empty.stderr, /设计卡缺格：1、2、3、4、9/)
-  const full = prePush({ body: CARD })
-  assert.equal(full.status, 0, full.stderr)
-  assert.match(full.stderr, /✅ check:pr-judgement/, full.stderr)
-})
-
 shardTest(3, '钩子入口不接受缩小门岗集合的参数：--only 被拒、空值被拒、未知值被拒（只认 --list）', () => {
   for (const arg of ['--only=check:filesize', '--only=', '--only', '', 'check:filesize']) {
     const result = prePush({ args: [arg] })

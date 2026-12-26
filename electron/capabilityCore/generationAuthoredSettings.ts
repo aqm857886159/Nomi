@@ -66,7 +66,7 @@ export function authorInputs(candidate: PlanCandidate, { role, storyboard }: Aut
   }
   for (const key of Object.keys(kept) as (keyof typeof kept)[]) {
     if ((key === "keyframe" && generationShotKind({ candidate, role }) === "image")
-      || (role !== "anchor" && key in planAnchorSchema.shape && !(key in planShotSchema.shape))) {
+      || !(key in (role === "anchor" ? planAnchorSchema : planShotSchema).shape)) {
       delete kept[key];
       clearedParameters.push(key);
     }

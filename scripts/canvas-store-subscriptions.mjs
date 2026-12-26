@@ -23,7 +23,7 @@ export const WHOLE_TABLE_SUBSCRIPTION_BASELINE = Object.freeze({
   'src/devlab/designLab/versionCards/versionCardsFlowLabKit.tsx': 1,
   'src/devlab/designLab/versionCards/versionCardsLabKit.tsx': 1,
   // 生产路径存量（交协调排期逐个收窄，见本线报告「整表订阅普查」）。
-  'src/workbench/generationCanvas/components/BatchPlanOverlay.tsx': 2,
+  'src/workbench/generationCanvas/components/BatchPlanOverlay.tsx': 1,
   // 画布壳：投影链的源头，nodes / edges 两处是它本职（卡片按 id 自取数据之前，见方向检查第 6 节）。
   [CANVAS_SHELL_FILE]: 2,
 })
