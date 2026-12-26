@@ -71,7 +71,7 @@ import { GenerationFlowHandleMenuScope } from './generationFlowNodeContext'
 import { GenerationCanvasReactFlowOverlays } from './GenerationCanvasReactFlowOverlays'
 import { GenerationCanvasReactFlowViewport } from './GenerationCanvasReactFlowViewport'
 import { useGenerationCanvasReactFlowPointer } from './useGenerationCanvasReactFlowPointer'
-import type { CanvasFlowProjectionInput } from './useGenerationCanvasReactFlowProjection'
+import { useCollapsedGroupEdges, type CanvasFlowProjectionInput } from './useGenerationCanvasReactFlowProjection'
 import { useGenerationCanvasReactFlowMenus } from './useGenerationCanvasReactFlowMenus'
 import { useDockCollapsed } from '../../generation/useDockCollapsed'
 import {
@@ -160,23 +160,8 @@ function GenerationCanvasReactFlowInner({ readOnly = false }: { readOnly?: boole
     ),
     [edges, nodes, readOnly, visibleGroups],
   )
-  const projectedEdges = React.useMemo(
-    () => collapsedProjection.visibleEdges.map((edge) => {
-      const aggregate = collapsedProjection.aggregateEdges.get(edge.id)
-      if (!aggregate) return edge
-      return aggregate.direction === 'output'
-        ? { ...edge, source: aggregate.groupId }
-        : { ...edge, target: aggregate.groupId }
-    }),
-    [collapsedProjection],
-  )
-  const aggregateByEdgeId = React.useMemo(
-    () => new Map(Array.from(collapsedProjection.aggregateEdges.entries()).map(([edgeId, aggregate]) => [edgeId, {
-      groupId: aggregate.groupId,
-      direction: aggregate.direction,
-    }])),
-    [collapsedProjection],
-  )
+  const projectedEdges = useCollapsedGroupEdges(collapsedProjection)
+  const aggregateByEdgeId = collapsedProjection.aggregateEdges
   const groupBoxes = React.useMemo(
     () => getCanvasGroupBoxes(visibleGroups.filter((group) => !group.collapsed), collapsedProjection.visibleNodes),
     [collapsedProjection.visibleNodes, visibleGroups],
@@ -239,7 +224,11 @@ function GenerationCanvasReactFlowInner({ readOnly = false }: { readOnly?: boole
 
   const { animateViewportTo, cancelViewportAnimation: cancelAnimation, isViewportAnimating, healViewport } = useReactFlowViewportAnimation({
     flow, zoomRef, offsetRef,
-    onAnimationActiveChange: (active) => active ? occlusion?.beginPause('viewport-animation') : occlusion?.endPause('viewport-animation'),
+    onAnimationActiveChange: (active) => {
+      hostRef.current?.toggleAttribute('data-viewport-animating', active)
+      if (active) occlusion?.beginPause('viewport-animation')
+      else occlusion?.endPause('viewport-animation')
+    },
     onAnimationSettled: rememberManualViewport,
   })
 

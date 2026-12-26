@@ -19,6 +19,10 @@
     {
       "path": "src/workbench/generationCanvas/reactFlow/canvasViewportScale.ts",
       "symbol": "useCanvasLiveZoom"
+    },
+    {
+      "path": "src/workbench/generationCanvas/reactFlow/canvasViewportScale.ts",
+      "symbol": "selectionOutline"
     }
   ],
   "forbidden_derivations": [

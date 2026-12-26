@@ -2570,10 +2570,6 @@
       "reason": "画布节点：各类生成节点的界面与状态呈现"
     },
     {
-      "path": "src/workbench/generationCanvas/nodes/ConvertShotToVideoButton.tsx",
-      "reason": "画布节点：各类生成节点的界面与状态呈现"
-    },
-    {
       "path": "src/workbench/generationCanvas/nodes/DeferredNodeMedia.tsx",
       "reason": "画布节点：各类生成节点的界面与状态呈现"
     },
@@ -3775,10 +3771,6 @@
     },
     {
       "path": "src/workbench/generationCanvas/nodes/render/SceneCardNode.tsx",
-      "reason": "画布节点：各类生成节点的界面与状态呈现"
-    },
-    {
-      "path": "src/workbench/generationCanvas/nodes/render/ShotMountBadges.tsx",
       "reason": "画布节点：各类生成节点的界面与状态呈现"
     },
     {
