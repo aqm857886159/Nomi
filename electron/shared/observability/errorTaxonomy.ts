@@ -8,9 +8,7 @@ import {
   projectDomainProblem,
   type DomainProblemIdentity,
   type GenerationErrorActions,
-  type NomiWireCode,
-  type ProviderQuotePlacement,
-  type UnchangedResend,
+  type NomiWireCode, type ProviderQuotePlacement, type UnchangedResend,
 } from './errorTaxonomyDomains'
 
 export {
@@ -205,6 +203,7 @@ function choosePresentation(facts: GenerationFailureEvidence): Draft {
     case 'aspect-ratio-unsupported':
     case 'outbound-blocked-credential-origin':
     case 'credential-redirect':
+    case 'network-not-ready':
     case 'output-unreadable':
     case 'submission-unknown':
     case 'output-retrieval-failed':
