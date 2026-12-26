@@ -162,7 +162,7 @@ test('只在发版 / 手动 / 打标签 PR 才跑的 workflow，用了日常没�
     const unexercised = findUnexercisedRunners(listWorkflowFiles(root), { root })
     assert.deepEqual(
       unexercised.map((item) => `${item.file}:${item.line} ${item.label}`),
-      [`${WORKFLOW_DIR}/desktop-preview.yml:5 macos-15`, `${WORKFLOW_DIR}/desktop-rc.yml:7 macos-14`],
+      [`${path.join(WORKFLOW_DIR, 'desktop-preview.yml')}:5 macos-15`, `${path.join(WORKFLOW_DIR, 'desktop-rc.yml')}:7 macos-14`],
     )
   })
 })
