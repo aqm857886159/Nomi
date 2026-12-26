@@ -209,7 +209,9 @@ export function buildProductionRunView(
   const base = {
     group: productionRunStatusGroup(run.status),
     playbookLabelKey: productionPlaybookLabelKey(run.playbook.name),
-    controls: [] as ProductionRunControl[],
+    controls: (run.status === 'needs_attention' && runStopReason(run) === 'anchor_detached'
+      ? ['cancel']
+      : []) as ProductionRunControl[],
     // 谁发起的谁决定：nomi 自主发起时没有 CLI 可用，门在 Nomi 是主路径。
     decisionHome: (originHost === 'nomi' || originHost === 'canvas' ? 'nomi' : 'origin') as ProductionDecisionHome,
     originHost,
@@ -378,9 +380,6 @@ export function buildProductionRunView(
     }
   }
   if (run.status === 'needs_attention' || job?.status === 'needs_attention') {
-    const controls: ProductionRunControl[] = run.status === 'needs_attention' && runStopReason(run) === 'anchor_detached'
-      ? ['cancel']
-      : []
     return {
       ...base,
       group: 'attention',
@@ -389,7 +388,6 @@ export function buildProductionRunView(
       descriptionKey: 'generationCommon.production.description.needsAttention',
       ...(run.status === 'needs_attention' && run.stop?.detail ? { detail: run.stop.detail } : {}),
       primaryAction: 'open-stage',
-      controls,
       targetId: job?.jobId ?? run.stageId,
     }
   }
