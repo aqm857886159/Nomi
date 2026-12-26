@@ -30,7 +30,7 @@
 ### 4. 靶子独立性检查
 
 - `scripts/check-i18n-no-cost-claims.mjs` 与 `tests/ux/full-walk/outcomeText.mjs` 为仓库既有守卫，非本 PR 新写靶子；键集同步断言（`scripts/check-i18n-no-cost-claims.mjs:194`）确保两边零漂移。
-- 改写后的中英原句去掉了「免费 / for free」，仅保留动作事实（「仍可直接查旧单取回 / can still be retrieved directly」）与 2026-11-03 拍板允许的「可能再扣一次钱」风险提示。
+- 改写后的中英原句去掉了「免费 / for free」，仅保留动作事实（「先取消，再点「重新取回」就行 / Cancel, then use "Retrieve again".」）与 2026-11-03 拍板允许的「可能再扣一次钱」风险提示。
 
 ### 5. 这一整块归谁（P0）
 
@@ -48,7 +48,7 @@
 | 选项 | 做什么 | 代价 | 选了以后同一类还会不会出现、从哪出现 | 风险 | 推荐 |
 |---|---|---|---|---|---|
 | 沿原方向修 | 去掉「免费 / for free」并把 `unretrieved` 同步登记到 `CHARGE_RISK_DISCLOSURE_EXACT` 与 `CHARGE_RISK_DISCLOSURE_KEYS` | 精确放行表多 1 条同族键 | 后续新增同类键仍需跑 `check:i18n` 同步登记，但改字/换键仍必红 | 低 | ✅ 推荐 |
-| 换一种做法 | 合并 `unretrieved` 回 `unknown` 文案 | 丢失「仍可直接查旧单取回」关键提示，易误导创作者重新花钱 | 不再加键，但损害创作者防双扣费体验 | 中 | |
+| 换一种做法 | 合并 `unretrieved` 回 `unknown` 文案 | 丢失「先取消，再点『重新取回』就行」关键提示，易误导创作者重新花钱 | 不再加键，但损害创作者防双扣费体验 | 中 | |
 | 删掉 | 删掉重发弹窗的风险提示句 | 创作者不知再发一次可能重复扣费 | 不适用，破坏核心防花钱语义 | 高 | |
 
 ### 7. 用户要权衡的核心
