@@ -4,6 +4,7 @@ import postcss from 'postcss'
 import tailwindcss from 'tailwindcss'
 import tailwindConfig from '../../../../tailwind.config'
 import { bundleProduct, openProductPage } from '../../../design/productPage.testkit'
+import i18n from '../../../i18n'
 import { encodeMention } from '../../assets/promptMentions'
 
 /**
@@ -1040,13 +1041,14 @@ describe('帮写：点一下 N 就写，要求打在同一个框里', () => {
     expect(written!.words).toBe('推门。tab')
     expect(typed).toMatchObject({ prompt: '陈默走来', words: '', notice: '' })
   })
+  const hint = i18n.t('generationCommon.optimizer.commandHint', { lng: 'zh-CN' })
   it('空框又查不到是哪一镜：点 N 是请他说一句，不调模型', async () => {
-    expect(await run('writeFromNothing')).toEqual({ command: '/帮写 ', hint: '换成黄昏、情绪更紧张…', asked: 0, card: '' })
+    expect(await run('writeFromNothing')).toEqual({ command: '/帮写 ', hint, asked: 0, card: '' })
   })
   it('「/帮写 换成黄昏」：整段蓝底，用输入法写，回车才跑；要求一个字都不进提示词；按 Tab 收下', async () => {
     const { half, opened, composing, wanted, running, result, taken, undone } = await run('command') as unknown as Record<string, Snapshot & Record<string, unknown>> & { half: string }
     expect(half).toBe('')
-    expect(opened).toMatchObject({ command: '/帮写 ', hint: '换成黄昏、情绪更紧张…', card: '陈默推开玻璃门 ' })
+    expect(opened).toMatchObject({ command: '/帮写 ', hint, card: '陈默推开玻璃门 ' })
     expect(composing).toEqual({ command: '/帮写 换成黄昏', asked: 0 })
     expect(wanted).toMatchObject({ command: '/帮写 换成黄昏', hint: '', asked: 0, card: '陈默推开玻璃门 ', list: false, tag: '' })
     expect(running).toMatchObject({ command: '', asked: 1, card: '陈默推开玻璃门 ' })
@@ -1066,6 +1068,6 @@ describe('帮写：点一下 N 就写，要求打在同一个框里', () => {
   it('「/」列表里选「帮写」：往框里填「/帮写 」，等他说', async () => {
     const { rows, ...rest } = await run('commandFromList') as unknown as { rows: string[] }
     expect(rows[0]).toContain('帮写')
-    expect(rest).toEqual({ command: '/帮写 ', hint: '换成黄昏、情绪更紧张…', asked: 0, card: '', at: '框里' })
+    expect(rest).toEqual({ command: '/帮写 ', hint, asked: 0, card: '', at: '框里' })
   })
 })

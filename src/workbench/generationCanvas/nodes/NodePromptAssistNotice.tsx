@@ -22,7 +22,7 @@ export function NodePromptAssistNotice({ assist: { session, controller } }: { as
   return (
     <div role={session.status === 'stale' || session.failureCode === 'unchanged' ? 'status' : 'alert'} data-board="write.notice" data-notice={why} className="flex shrink-0 items-center gap-2 text-caption text-nomi-ink-60">
       <div className="min-w-0 flex-1">{body}</div>
-      <WorkbenchIconButton size="sm" className="shrink-0" label={t('creationAi.rewrite.discard')} icon={<IconX size={14} />} onClick={() => controller?.discard()} />
+      <WorkbenchIconButton size="sm" iconTier="corner" className="shrink-0" label={t('common.close')} icon={<IconX aria-hidden />} onClick={() => controller?.discard()} />
     </div>
   )
 }
