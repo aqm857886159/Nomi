@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
-import { PassThrough } from 'node:stream'
+import { PassThrough, Readable } from 'node:stream'
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -17,10 +17,10 @@ afterEach(async () => {
   for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true })
 })
 
-function waitForStreamDestroyed(stream: { destroyed: boolean; once: (event: string, cb: () => void) => unknown }): Promise<void> {
-  if (stream.destroyed) return Promise.resolve()
+function waitForStreamClosed(stream: { closed: boolean; once: (event: string, cb: () => void) => unknown }): Promise<void> {
+  if (stream.closed) return Promise.resolve()
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error('Timed out waiting for preview read stream to be destroyed')), 3_000)
+    const timer = setTimeout(() => reject(new Error('Timed out waiting for preview read stream to close')), 3_000)
     stream.once('close', () => {
       clearTimeout(timer)
       resolve()
@@ -218,8 +218,9 @@ describe('production artifact preview HTTP server', () => {
       expect(brokenResult.statusCode).toBe(expectedStatus)
       expect(brokenResult.firstChunk).toBe(firstChunk)
       expect(brokenResult.aborted).toBe(true)
-      await waitForStreamDestroyed(failingStream)
+      await waitForStreamClosed(failingStream)
       expect(failingStream.destroyed).toBe(true)
+      expect(failingStream.closed).toBe(true)
 
       // Finish the concurrent healthy transfer after the broken stream failed.
       concurrentStream.end('FGHIJ')
@@ -287,8 +288,9 @@ describe('production artifact preview HTTP server', () => {
       })
     })
 
-    await waitForStreamDestroyed(slowStream)
+    await waitForStreamClosed(slowStream)
     expect(slowStream.destroyed).toBe(true)
+    expect(slowStream.closed).toBe(true)
 
     const nextRes = await fetch(`http://127.0.0.1:${server.port}/production-preview?preview=healthy`)
     expect(nextRes.status).toBe(200)
@@ -320,7 +322,86 @@ describe('production artifact preview HTTP server', () => {
     expect(await res.text()).toBe('Production preview not found')
   })
 
-  it('never double-writes response headers on mid-stream error and preserves 404/empty-file semantics', async () => {
+  it.each([
+    { label: 'full GET', headers: {} as Record<string, string> },
+    { label: 'Range GET', headers: { Range: 'bytes=0-4' } },
+  ])('absorbs delayed async open rejection after premature client disconnect during $label without uncaught errors', async ({ headers }) => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-preview-open-race-'))
+    roots.push(root)
+    const targetPath = path.join(root, 'race.mp4')
+    const healthyPath = path.join(root, 'healthy.mp4')
+    fs.writeFileSync(targetPath, '0123456789')
+    fs.writeFileSync(healthyPath, 'HEALTHY')
+
+    let markStreamCreated!: () => void
+    const streamCreated = new Promise<void>((resolve) => {
+      markStreamCreated = resolve
+    })
+    const pendingStream = new Readable({
+      read() {},
+      destroy(_err, cb) {
+        // Simulate an in-flight async fs.open failing with ENOENT after the client has disconnected.
+        setTimeout(() => {
+          cb(Object.assign(new Error('ENOENT: delayed open failure after client disconnect'), { code: 'ENOENT' }))
+        }, 20)
+      },
+    }) as unknown as fs.ReadStream
+    Object.defineProperty(pendingStream, 'pending', { value: true, configurable: true })
+
+    const realCreateReadStream = fs.createReadStream
+    vi.spyOn(fs, 'createReadStream').mockImplementation(((file: fs.PathLike, options?: Parameters<typeof fs.createReadStream>[1]) => {
+      if (String(file) === targetPath) {
+        markStreamCreated()
+        return pendingStream
+      }
+      return realCreateReadStream(file, options)
+    }) as typeof fs.createReadStream)
+
+    const service = {
+      resolveArtifactPreview(token: string) {
+        if (token === 'race') return { filePath: targetPath, expiresAt: new Date(Date.now() + 60_000).toISOString() }
+        if (token === 'healthy') return { filePath: healthyPath, expiresAt: new Date(Date.now() + 60_000).toISOString() }
+        throw new Error('invalid')
+      },
+    }
+    const server = await startArtifactPreviewHttpServer(service as never)
+    closes.push(server.close)
+
+    const uncaught: unknown[] = []
+    const unhandled: unknown[] = []
+    const onUncaught = (err: unknown) => uncaught.push(err)
+    const onUnhandled = (err: unknown) => unhandled.push(err)
+    process.on('uncaughtException', onUncaught)
+    process.on('unhandledRejection', onUnhandled)
+
+    try {
+      const req = http.get(`http://127.0.0.1:${server.port}/production-preview?preview=race`, { headers })
+      req.on('error', () => {
+        // Expected on client-side req.destroy()
+      })
+      await streamCreated
+      req.destroy()
+
+      await waitForStreamClosed(pendingStream)
+      expect(pendingStream.destroyed).toBe(true)
+      expect(pendingStream.closed).toBe(true)
+
+      const healthyRes = await fetch(`http://127.0.0.1:${server.port}/production-preview?preview=healthy`)
+      expect(healthyRes.status).toBe(200)
+      expect(await healthyRes.text()).toBe('HEALTHY')
+
+      expect(uncaught).toEqual([])
+      expect(unhandled).toEqual([])
+    } finally {
+      process.off('uncaughtException', onUncaught)
+      process.off('unhandledRejection', onUnhandled)
+    }
+  })
+
+  it.each([
+    { label: 'full GET', headers: {} as Record<string, string>, expectedStatus: 200 },
+    { label: 'Range GET', headers: { Range: 'bytes=0-9' }, expectedStatus: 206 },
+  ])('never double-writes response headers on mid-stream error during $label and preserves 404/empty-file semantics', async ({ headers, expectedStatus }) => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-preview-headers-'))
     roots.push(root)
     const filePath = path.join(root, 'clip.mp4')
@@ -366,13 +447,15 @@ describe('production artifact preview HTTP server', () => {
     queueMicrotask(() => failingStream.write('0123'))
     const result = await readFirstChunkThenFail(
       `http://127.0.0.1:${port}/production-preview?preview=clip`,
-      {},
+      headers,
       () => failingStream.destroy(new Error('EIO: disk failure after headers')),
     )
-    expect(result.statusCode).toBe(200)
+    expect(result.statusCode).toBe(expectedStatus)
     expect(result.aborted).toBe(true)
     await expect(handledPromise).resolves.toBe(true)
-    expect(writeHeadCalls).toEqual([200])
+    await waitForStreamClosed(failingStream)
+    expect(failingStream.closed).toBe(true)
+    expect(writeHeadCalls).toEqual([expectedStatus])
 
     const emptyRes = await fetch(`http://127.0.0.1:${port}/production-preview?preview=empty`)
     expect(emptyRes.status).toBe(200)

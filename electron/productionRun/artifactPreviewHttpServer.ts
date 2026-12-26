@@ -92,10 +92,15 @@ async function streamPreviewFile(
   const readStream = target.range
     ? fs.createReadStream(target.filePath, { start: target.range.start, end: target.range.end })
     : fs.createReadStream(target.filePath)
-  // 从建流到移交 pipeline 之间始终挂着 error 监听，避免异步 open/读错在空档逃逸成未处理异常。
+  // 从建流到移交 pipeline 之间始终挂着 error 监听；未移交 pipeline 时保留至实际 close，避免客户端提前断连后异步 open 报错逃逸。
+  let handedToPipeline = false
   let earlyError: unknown = null
   const captureEarlyError = (error: unknown) => {
     earlyError = error
+  }
+  const releaseEarlyErrorOnClose = () => {
+    if (readStream.closed) readStream.off('error', captureEarlyError)
+    else readStream.once('close', () => readStream.off('error', captureEarlyError))
   }
   readStream.on('error', captureEarlyError)
   try {
@@ -103,15 +108,18 @@ async function streamPreviewFile(
     if (earlyError) throw earlyError
     if (res.destroyed || res.writableEnded || res.closed) {
       readStream.destroy()
+      releaseEarlyErrorOnClose()
       return
     }
     res.writeHead(target.statusCode, target.headers)
     const transfer = pipeline(readStream, res)
+    handedToPipeline = true
     readStream.off('error', captureEarlyError)
     await transfer
   } catch (error) {
     readStream.destroy()
-    readStream.off('error', captureEarlyError)
+    if (handedToPipeline) readStream.off('error', captureEarlyError)
+    else releaseEarlyErrorOnClose()
     if (!res.headersSent) throw error
     if (!res.destroyed && !res.writableEnded) res.destroy()
   }
