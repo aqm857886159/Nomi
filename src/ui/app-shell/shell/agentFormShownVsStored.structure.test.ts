@@ -59,7 +59,8 @@ describe('Nomi 形态：人选的 / 此刻显示的 / 算出来的分开放', ()
   it('人的动作只在外壳、顶栏 Nomi 入口和「回到对话」里调；机器让位只在挑参考图、指向节点这两处机器流程里调', () => {
     const callers = (pattern: RegExp): string[] => production.filter(({ file, text }) => !owners.has(file) && pattern.test(text)).map(({ file }) => file).sort()
     // 顶栏 Nomi 入口（NomiEntryTopbar 板 nomi-entry）是人点的开 / 收：开着点 = collapseAgent，收着点 = openAgent。
-    expect(callers(/\b(collapseAgent|chooseAgentPlacement)\s*\(/)).toEqual(['src/ui/app-shell/shell/ShellAgentHost.tsx', 'src/ui/app-shell/shell/useNomiEntry.ts'])
+    // 剪辑页「对话在小窗里 · 放回来」也是人点的。
+    expect(callers(/\b(collapseAgent|chooseAgentPlacement)\s*\(/)).toEqual(['src/ui/app-shell/shell/ShellAgentHost.tsx', 'src/ui/app-shell/shell/useNomiEntry.ts', 'src/workbench/preview/PreviewWorkspace.tsx'])
     // 「回到对话」是人点的 = 打开这一页的 Nomi（协调 2026-11-15），不是撤掉机器让位。
     expect(callers(/\bopenAgent\s*\(/)).toEqual(['src/ui/app-shell/shell/ShellAgentHost.tsx', 'src/ui/app-shell/shell/useNomiEntry.ts', 'src/workbench/ai/pointer/revealNodeFromChat.ts'])
     expect(callers(/\bmachineHold\s*\(/)).toEqual(['src/workbench/ai/ProjectAgentResidentShell.tsx', 'src/workbench/ai/pointer/revealNodeFromChat.ts'])

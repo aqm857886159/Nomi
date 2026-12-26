@@ -1,0 +1,264 @@
+// 走查：剪辑页四块卡（设计板 docs/design/boards/2026-12-27-editing-layout/EditingDesk）。
+//
+// 真实用户任务：片子拼好了，从头看一遍，哪一镜不对就点它，在右边改掉，或者对着它说一句话；改完点「×」接着聊。
+// 每一步都量真实像素：
+//   ① 五档窗口宽，片库 / 片子 / 右边那张卡各多宽；放不下时谁先让；窗口宽回来摆法跟着回来，存档一个数不变；
+//   ② 片库要么是 32 的一条，要么不窄于 240；展开的卡里没有东西越出边、没有短名字被截断；
+//   ③ 右边只有一张卡：点一镜是它的属性，点「×」回到对话，没发出去的话还在，助手还是同一个（没有重新挂一遍）；
+//   ④ 只有人亲手拖才记宽：片库的宽跟项目走，右边那张卡的宽只留在这台电脑；
+//   ⑤ 布局菜单四种都点一遍，⌘Z 能撤回；助手自己关了再开，看得见；
+//   ⑥ 页面藏着时改窗口宽，再回来三块卡还对（面板库 4.12.3 在页面藏着时把宽套错列，2026-11）。
+// 不花钱：片子是仓库里那段真拍素材拼的，助手一句话都不发。
+// Run: pnpm run build && node tests/ux/editing-one-right-card.walk.mjs [--out <目录>]
+//      英文、深色：NOMI_WALK_LOCALE=en NOMI_WALK_SCHEME=dark
+import { clickOrFail, expect, expectVisible } from './_assert.mjs'
+import { uiText, uiTextWith } from './full-walk/invariants.mjs'
+import { longTimeline } from './_longTimeline.mjs'
+import { NOMI_ENTRY_COLLAPSED, switchWorkspace } from './_shell.mjs'
+import { stationTimeout } from './_station-budget.mjs'
+import { LOCALE, resizeWindow, snapTo, timelineProject } from './_timelineProject.mjs'
+
+const words = (key, values) => (values ? uiTextWith(LOCALE, key, values) : uiText(LOCALE, key))
+const GAP = 8
+const RAIL = 32
+/** 窗口多宽：片库、片子、右边那张卡（away = 收着）。前两档是 README「窗口变窄」写的，后三档右卡放不下自己收着。 */
+const ROWS = {
+  1440: [332, 692, 332], 1200: [240, 576, 300], 1000: [332, 592, 'away'], 850: [294, 480, 'away'], 700: [RAIL, 592, 'away'],
+}
+
+const failures = []
+const check = (name, ok, detail = '') => {
+  if (!ok) failures.push(`${name}${detail ? ` — ${detail}` : ''}`)
+  console.log(`  ${ok ? '✅' : '❌'} ${name}${detail ? ` — ${detail}` : ''}`)
+}
+
+const project = timelineProject('editing-one-right-card', (projectRoot) => longTimeline({ projectId: 'editing-one-right-card', projectRoot, locale: LOCALE, shotCount: 12 }), [], { width: 1440, height: 900 })
+const { app, win } = await project.open('[data-testid="timeline-clip"]', { __nomiE2E: '1' })
+win.on('pageerror', (error) => failures.push(`页面报错：${error.message}`))
+
+const CARD = '#editing-surface-assistant'
+const card = win.locator(CARD)
+const resident = '#project-agent-resident'
+const composer = win.locator(`${CARD} [data-v4-block="composer"] [data-v4-control="input"]`)
+const shot = (number) => win.locator(`.workbench-preview [data-track-type="video"] [data-testid="timeline-clip"]:visible`).nth(number - 1)
+
+const measure = () => win.evaluate(({ card, gap }) => {
+  const box = (selector) => document.querySelector(selector)?.getBoundingClientRect()
+  const right = document.querySelector(card)
+  return {
+    source: Math.round(box('[data-panel][data-testid="editing-surface-source"]')?.width ?? -1),
+    preview: Math.round(box('[data-panel][data-testid="editing-surface-preview"]')?.width ?? -1),
+    card: right ? Math.round(right.getBoundingClientRect().width - gap) : 'away',
+    place: right?.dataset.editingCard ?? 'away',
+    rail: Boolean(document.querySelector('[data-testid="editing-surface-source"] .workbench-panel-rail')),
+  }
+}, { card: CARD, gap: GAP })
+const said = (m) => `${m.rail ? `${m.source}（一条）` : m.source} / ${m.preview} / ${m.card}${m.place === 'over' ? '（盖着）' : ''}`
+
+/** 卡里越出左右边的字和东西；名字很短却被截断的也算（长片名、长镜名本来就截）。 */
+const cutOff = (selector) => win.evaluate((panelSelector) => {
+  const panel = document.querySelector(panelSelector)
+  if (!panel || panel.querySelector('.workbench-panel-rail')) return []
+  const box = panel.getBoundingClientRect()
+  const outside = (rect) => rect.width > 0 && rect.height > 0 && rect.bottom > box.top && rect.top < box.bottom && (rect.right > box.right + 0.5 || rect.left < box.left - 0.5)
+  /** 横着滚的那一排（一镜的几版）本来就有一截在外面。 */
+  const rolls = (element) => { for (let node = element; node && node !== panel; node = node.parentElement) if (/auto|scroll/.test(getComputedStyle(node).overflowX) && node.scrollWidth > node.clientWidth) return true; return false }
+  const found = []
+  const walker = document.createTreeWalker(panel, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT)
+  for (let node = walker.nextNode(); node && found.length < 5; node = walker.nextNode()) {
+    const element = node.nodeType === Node.TEXT_NODE ? node.parentElement : node
+    if (!element?.checkVisibility({ visibilityProperty: true, opacityProperty: true }) || rolls(element)) continue
+    const text = node.textContent.trim()
+    if (node.nodeType === Node.TEXT_NODE) {
+      if (!text) continue
+      const range = document.createRange()
+      range.selectNodeContents(node)
+      if ([...range.getClientRects()].some(outside)) found.push(`「${text.slice(0, 24)}」`)
+    } else if (outside(element.getBoundingClientRect())) found.push(`${element.tagName.toLowerCase()}[${element.getAttribute('aria-label') ?? ''}]`)
+    else if (getComputedStyle(element).textOverflow === 'ellipsis' && element.scrollWidth > element.clientWidth + 1 && text.length <= 6) found.push(`截断「${text}」`)
+  }
+  return found
+}, selector)
+
+/** 等三块卡落到这几个数，再看卡里有没有东西出边。 */
+async function expectRow(label, [source, preview, right], place = right === 'away' ? 'away' : 'beside') {
+  let m
+  const near = (actual, wanted) => (wanted === 'away' || actual === 'away' ? actual === wanted : Math.abs(actual - wanted) <= 1)
+  const holds = () => near(m.source, source) && near(m.preview, preview) && near(m.card, right) && m.place === place && m.rail === (source === RAIL)
+  await expect.poll(async () => { m = await measure(); return holds() }, { timeout: stationTimeout({ operations: 1 }) }).toBe(true).catch(() => {})
+  check(`${label}：${source} / ${preview} / ${right}`, holds(), `实际 ${said(m)}`)
+  for (const [name, selector] of [['片库', '[data-testid="editing-surface-source"]'], ['片子', '[data-testid="editing-surface-preview"]'], ['右边那张卡', CARD]]) {
+    const cut = await cutOff(selector)
+    check(`${label}：${name}里没有东西出边`, cut.length === 0, cut.join('、'))
+  }
+}
+const saved = async () => (await win.evaluate(() => window.__nomiCapabilityApply('layout.read', {}))).layout
+async function expectSaved(label, wanted) {
+  const now = await saved()
+  const actual = { sourceWidth: now.sourceWidth, source: now.visibility.source }
+  check(`${label}：存下的片库 ${JSON.stringify(wanted)}`, JSON.stringify(actual) === JSON.stringify(wanted), `实际 ${JSON.stringify(actual)}`)
+}
+const expectSide = (side, label) => expect(card, label).toHaveAttribute('data-editing-side', side)
+const summon = () => clickOrFail(win.locator(NOMI_ENTRY_COLLAPSED), '叫出右边那张卡')
+const putAway = () => clickOrFail(card.locator('[data-agent-form-to="collapse"]'), '收起右边那张卡')
+const layoutMenu = () => clickOrFail(win.locator(`[data-shell-topbar] [aria-label="${words('timelinePreview.previewLayout.title')}"]`), '打开布局菜单')
+const preset = async (name) => { await layoutMenu(); await clickOrFail(win.getByRole('menuitemradio', { name: words(`timelinePreview.previewLayout.presets.${name}`), exact: true }), `布局：${name}`) }
+async function drag(handle, dx) {
+  const box = await handle.boundingBox()
+  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2]
+  await win.mouse.move(x, y)
+  await win.mouse.down()
+  for (let step = 1; step <= 10; step += 1) await win.mouse.move(x + (dx * step) / 10, y)
+  await win.mouse.up()
+}
+
+try {
+  const untouched = { sourceWidth: 332, source: true }
+
+  console.log('\n── 刚打开 ──')
+  await expectRow('1440', ROWS[1440])
+  await expectSide('chat', '什么都没选，右边是对话')
+  await expectVisible(win.locator('[data-shell-topbar] [data-shell-export]').first(), '「导出」在顶栏')
+  check('布局和导出不在右边那张卡里', await card.locator(`[data-shell-export], [aria-label="${words('timelinePreview.previewLayout.title')}"]`).count() === 0)
+  const heads = await win.locator('.workbench-preview [data-track-head]').evaluateAll((all) => all.map((head) => ({ name: head.querySelector('[role="img"]')?.getAttribute('aria-label') || '', overflow: head.scrollWidth > head.clientWidth + 1 })))
+  check('每一行的行头都说得出是哪种轨，图标不挤出去', heads.length > 0 && heads.every((head) => head.name && !head.overflow), JSON.stringify(heads))
+  const cards = await win.evaluate(() => {
+    const box = (selector) => document.querySelector(selector).getBoundingClientRect()
+    const [source, preview, right, timeline] = ['#editing-surface-stage-row > [data-testid="editing-surface-source"]', '#editing-surface-stage-row > [data-testid="editing-surface-preview"]', '#editing-surface-assistant', '[data-testid="editing-surface-timeline"]'].map(box)
+    return { gaps: [preview.left - source.right, timeline.top - preview.bottom].map(Math.round), aligned: Math.round(right.bottom - preview.bottom), timelineWide: Math.round(timeline.right - right.right), timelineLeft: Math.round(timeline.left - source.left) }
+  })
+  check('四块卡之间都是 8 的缝，右边那张和片子一样高，时间轴铺满', cards.gaps.every((gap) => Math.abs(gap - GAP) <= 1) && Math.abs(cards.aligned) <= 1 && Math.abs(cards.timelineWide) <= 1 && Math.abs(cards.timelineLeft) <= 1, JSON.stringify(cards))
+  await snapTo(win, '01-chat')
+
+  console.log('\n── 点一镜，改它，再回来接着说 ──')
+  const remove = win.locator('[data-toolbar-item="delete"]')
+  const place = async () => { const box = await remove.boundingBox(); return `${Math.round(box.x)},${Math.round(box.y)}` }
+  const before = await place()
+  check('没选中时「删除」灰着', await remove.getAttribute('aria-disabled') === 'true' || await remove.isDisabled())
+  await remove.hover({ force: true })
+  await expectVisible(win.getByText(words('timelineEditor.toolbar.selectFirst')).first(), '停上去说得出为什么不能点')
+  const draft = LOCALE === 'en' ? 'Make the opening quieter' : '开头安静一点'
+  await composer.click()
+  await composer.pressSequentially(draft)
+  await win.locator(resident).evaluate((node) => { node.dataset.walkSame = 'yes' })
+  const kept = async (label) => {
+    check(`${label}：没发出去的话还在`, (await composer.innerText()).trim() === draft, await composer.innerText())
+    check(`${label}：助手还是同一个`, await win.locator(resident).getAttribute('data-walk-same') === 'yes')
+  }
+  await clickOrFail(shot(2), '点第 2 镜')
+  await expectSide('clip', '右边换成这一镜的属性')
+  await expectVisible(card.locator('[data-inspector-fields]'), '属性出来了')
+  check('对话只是藏起来，没有卸掉', await win.locator(`${CARD} [data-v4-flow]`).count() === 1 && !(await win.locator(`${CARD} [data-v4-flow]`).isVisible()))
+  check('选中以后「删除」能点，位置一点没挪', !(await remove.isDisabled()) && await remove.getAttribute('aria-disabled') !== 'true' && await place() === before, `${before} → ${await place()}`)
+  await kept('选中一镜')
+  await expectRow('1440 · 选中一镜', ROWS[1440])
+  await snapTo(win, '02-clip')
+  await clickOrFail(shot(5), '点第 5 镜')
+  await expectSide('clip', '直接换到另一镜')
+  await clickOrFail(win.locator('.workbench-preview .workbench-timeline-text-clip[data-text-clip-id]:visible').first(), '点一句字幕')
+  await expectSide('text', '右边换成这一句')
+  await snapTo(win, '03-caption')
+  await clickOrFail(win.locator('.workbench-preview [data-track-type="audio"] [data-testid="timeline-clip"]:visible').first(), '点配乐')
+  await expectSide('music', '右边换成配乐')
+  await snapTo(win, '04-music')
+  await shot(2).click()
+  await shot(4).click({ modifiers: ['Meta'] })
+  await expectSide('many', '选中两段，右边还是对话')
+  await expectVisible(card.getByText(words('timelinePreview.rightCard.many', { count: 2 })), '头上写着选中 2 段')
+  await clickOrFail(card.getByRole('button', { name: words('timelinePreview.previewInspector.close'), exact: true }), '点「×」')
+  await expectSide('chat', '点「×」回到对话')
+  await kept('回到对话')
+  await clickOrFail(shot(3), '再点一镜')
+  await expectSide('clip', '又换成属性')
+  await clickOrFail(card.locator('[data-inspector-close]'), '点「×」')
+  await expectSide('chat', '回到对话')
+  await kept('来回切了两次')
+
+  console.log('\n── 五档窗口宽 ──')
+  await resizeWindow(app, win, 1200)
+  await expectRow('1200', ROWS[1200])
+  await snapTo(win, '05-1200')
+  for (const [width, opened, openedPlace] of [[1000, [RAIL, 584, 300], 'beside'], [850, [294, 480, 300], 'over'], [700, [RAIL, 592, 300], 'over']]) {
+    await resizeWindow(app, win, width)
+    await expectRow(`${width}`, ROWS[width])
+    await expectVisible(win.locator('.workbench-preview [data-shell-agent-collapsed-capsule]'), `${width}：右下角站着纸人头`)
+    await clickOrFail(win.locator('.workbench-preview [data-shell-agent-collapsed-capsule]'), `${width}：点纸人头`)
+    await expectRow(`${width} · 点开右边那张卡`, opened, openedPlace)
+    await clickOrFail(shot(2), `${width}：点一镜`)
+    await expectSide('clip', `${width}：出它的属性`)
+    await snapTo(win, `06-${width}-clip`)
+    await clickOrFail(card.locator('[data-inspector-close]'), `${width}：点「×」`)
+    await kept(`${width}`)
+    await putAway()
+    await expectRow(`${width} · 收回去`, ROWS[width])
+  }
+  await clickOrFail(win.locator('[data-testid="editing-surface-source"] .workbench-panel-rail').first(), '700：点开片库')
+  await expectRow('700 · 点开片库', [240, 384, 'away'])
+  await resizeWindow(app, win, 1440)
+  await expectRow('宽回 1440', ROWS[1440])
+  await expectSaved('窗口窄了又宽、右边开了又关', untouched)
+
+  console.log('\n── 布局菜单 ──')
+  await preset('focus')
+  await expectRow('专注剪辑', [RAIL, 992, 332])
+  await preset('result')
+  await expectRow('结果全屏', [RAIL, 1332, 'away'])
+  await preset('portrait')
+  await expectRow('竖屏预览', [240, 784, 332])
+  await preset('default')
+  await expectRow('默认', ROWS[1440])
+  await layoutMenu()
+  await clickOrFail(win.getByRole('menuitemcheckbox', { name: words('timelinePreview.previewLayout.panels.source'), exact: true }), '布局菜单里收起片库')
+  await win.keyboard.press('Escape')
+  await expectRow('收起片库', [RAIL, 992, 332])
+  await win.keyboard.press('Meta+z')
+  await expectRow('⌘Z 撤回', ROWS[1440])
+  await win.evaluate(() => window.__nomiCapabilityApply('layout.write', { layout: { visibility: { source: false } } }))
+  await expectRow('助手收起片库', [RAIL, 992, 332])
+  await win.evaluate(() => window.__nomiCapabilityApply('layout.write', { layout: { visibility: { source: true } } }))
+  await expectRow('助手又打开片库', ROWS[1440])
+
+  console.log('\n── 亲手拖 ──')
+  await drag(card.locator('[data-assistant-resize]'), -40)
+  await expectRow('右边那张卡拖宽 40', [332, 652, 372])
+  await expectSaved('拖了右边那张卡', untouched)
+  await drag(win.locator('#editing-surface-stage-row > [role="separator"]').first(), 60)
+  await expectRow('片库拖宽 60', [392, 592, 372])
+  await expectSaved('拖了片库', { sourceWidth: 392, source: true })
+  await resizeWindow(app, win, 1200)
+  await resizeWindow(app, win, 1440)
+  await expectRow('窄了又宽', [392, 592, 372])
+  await expectSaved('窄了又宽', { sourceWidth: 392, source: true })
+  await drag(win.locator('#editing-surface-stage-row > [role="separator"]').first(), -300)
+  await expectRow('片库拖到底就收起', [RAIL, 952, 372])
+  await expectSaved('片库拖到底', { sourceWidth: 392, source: false })
+  await clickOrFail(win.locator('[data-testid="editing-surface-source"] .workbench-panel-rail').first(), '点开片库')
+  await expectRow('片库回到拖过的宽', [392, 592, 372])
+  await layoutMenu()
+  await clickOrFail(win.getByRole('menuitem', { name: words('timelinePreview.previewLayout.reset'), exact: true }), '恢复默认')
+  await expectRow('恢复默认', ROWS[1440])
+
+  console.log('\n── 页面藏着时改窗口宽 ──')
+  for (const [from, to] of [[1200, 1440], [1000, 850]]) {
+    await resizeWindow(app, win, from)
+    await expectRow(`${from}`, ROWS[from])
+    await switchWorkspace(win, 'creation')
+    await resizeWindow(app, win, to)
+    await switchWorkspace(win, 'preview')
+    await expectRow(`在创作页从 ${from} 改到 ${to}，再回来`, ROWS[to])
+  }
+  await resizeWindow(app, win, 1440)
+  if (await win.locator(NOMI_ENTRY_COLLAPSED).count()) await summon()
+  await expectRow('回到 1440', ROWS[1440])
+} catch (error) {
+  failures.push(`走到一半停了：${String(error?.stack || error).slice(0, 900)}`)
+  await snapTo(win, '99-stopped').catch(() => {})
+} finally {
+  await app.close().catch(() => {})
+}
+
+if (failures.length > 0) {
+  console.log(`\n❌ 剪辑页四块卡：${failures.length} 处不对\n${failures.map((line) => `  · ${line}`).join('\n')}`)
+  process.exit(1)
+}
+console.log('\n✅ 剪辑页四块卡全过')

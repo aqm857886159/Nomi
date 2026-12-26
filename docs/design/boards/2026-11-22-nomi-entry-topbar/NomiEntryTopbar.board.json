@@ -276,6 +276,26 @@
   ],
   "appearsInExcluded": [
     {
+      "file": "src/workbench/ai/resident/timelineAgentSurface.tsx",
+      "reason": "不画入口：只读此刻是不是放在小窗里，决定选中一段时右边那张卡换不换成属性"
+    },
+    {
+      "file": "src/workbench/ai/resident/timelineReceipt.ts",
+      "reason": "不画入口：只读此刻是不是放在小窗里，决定那句回执要不要再弹一次"
+    },
+    {
+      "file": "src/workbench/preview/EditingLayoutMenu.tsx",
+      "reason": "不画入口：「布局」菜单只读写剪辑页右边那张卡开没开"
+    },
+    {
+      "file": "src/workbench/preview/PreviewWorkspace.tsx",
+      "reason": "不画入口：只读那张卡开没开、多宽，给它留地方"
+    },
+    {
+      "file": "src/workbench/preview/editingPanelLayoutSlice.ts",
+      "reason": "不画入口：布局预设和撤销把那张卡的开合、宽写回这台机器"
+    },
+    {
       "file": "src/workbench/timeline/TimelineGenerationFeedback.tsx",
       "reason": "只取品牌加载标 NomiLoadingMark 给时间轴上正在生成的那一段转圈，不是顶栏入口，不算入口真身出现的一处"
     },

@@ -1510,6 +1510,16 @@
         "symbol": "withAspectChosen"
       },
       "reason": "一条片子能留几种画幅以后，换画幅要连着把手调过的黑边搬过去，这条规矩改由 withAspectChosen 一处定；分镜不覆盖创作者选过的，照旧。"
+    },
+    {
+      "contract": "docs/fixes/2026-11-04-preview-narrow-panels.root-cause.json",
+      "path": "src/workbench/preview/panelLayout.ts",
+      "symbol": "editingPanelDragIntent",
+      "anchor": {
+        "path": "src/workbench/preview/panelLayout.ts",
+        "symbol": "editingSourceDragIntent"
+      },
+      "reason": "属性栏并进右边那张卡以后，能从缝里拖的栏只剩片库，写回规则改由 editingSourceDragIntent 一处定；只有人亲手拖才写回，照旧。"
     }
   ],
   "retirements": [
@@ -2148,6 +2158,12 @@
       "path": "electron/shared/agentCapabilities/modelFacingToolRegistry.ts",
       "symbol": "modelToolShowsReviewCard",
       "reason": "时间轴改动不再先问（设计卡 docs/plan/2026-12-23-agent-timeline-no-ask.md）：「这个工具应用前先给审阅卡」这一类工具整类没有了，回答它的函数随最后一个使用者删掉。面板认计划卡改为只看调用里有没有分镜行。"
+    },
+    {
+      "contract": "docs/fixes/2026-11-04-preview-narrow-panels.root-cause.json",
+      "path": "src/workbench/preview/editingPanelLayoutSlice.ts",
+      "symbol": "keepAfterLayoutChange",
+      "reason": "「放不下两栏时留哪一栏」这条不再适用：右边只有一张卡，属性不再单独占一栏，没有两栏可选（docs/engineering/direction-checks/2026-12-27-editing-one-right-card.md）。放不下时谁让谁只由 resolveEditingStageFrame 算。"
     }
   ],
   "unverified": [

@@ -14,7 +14,7 @@ import { clampCenter, clampScale, type Vec2 } from './timeline/overlayTransform'
 import type { CaptionEdit } from './timeline/kernel/timelineOperationRules'
 import { DEFAULT_TEXT_CLIP_SECONDS } from './timeline/textLayout'
 import type { TextFontId } from './timeline/textFonts'
-import { selectViewedAspect, type CompositionQuality, type CompositionResolution } from './timeline/composition'
+import { sameAspects, selectViewedAspect, viewedAspect, type CompositionQuality, type CompositionResolution } from './timeline/composition'
 import type { TimelineClip, TimelineState, TimelineTextStyle, TimelineTransition } from './timeline/timelineTypes'
 import { copyOf, cutOf, cutSideOperation, itemsOf, withTimelineProfile, withTimelineView, type TimelineClipboard } from './timeline/kernel/timelineKernel'
 import { clampInteger, clipUnderFrame, fitTimelineScale, minTimelineScale, primaryClipIdOf } from './timeline/kernel/timelineGeometry'
@@ -121,7 +121,10 @@ type WorkbenchState = WorkbenchDocumentSlice & EditingPanelLayoutSlice & Timelin
   /** 生成页时间轴拖到的高度，没拖过是 null（会话级 UI 态，不写入项目）；真画多高见 generationTimelineHeight。 */
   timelinePanelHeight: number | null
   setTimelinePanelHeight: (height: number | null) => void
+  /** 片子要这种画幅：没有就加一种，已经留着就切过去看。 */
   setCompositionAspect: (aspect: PreviewAspectRatio, authority?: 'explicit' | 'storyboard') => void
+  /** 不要这种画幅了，它的黑边、大小、位置一起去掉。 */
+  dropCompositionAspect: (aspect: PreviewAspectRatio) => void
   /** 换着看片子留着的几种画幅。只是看，不记撤销。 */
   viewCompositionAspect: (aspect: PreviewAspectRatio) => void
   setCompositionResolution: (resolution: CompositionResolution) => void
@@ -237,9 +240,9 @@ function stillThere(timeline: TimelineState, ids: readonly string[]): string[] {
 function travelTimeline(state: WorkbenchState, direction: HistoryDirection): Partial<WorkbenchState> {
   const traveled = state.timelineHistory.travel(liveTimeline(state), direction)
   if (!traveled) return state
-  // 撤销只退内容（画幅也是内容）；看到多大、正在看哪种画幅、导出的清晰度和质量不跟着退。
+  // 撤销只退内容；看到多大、正在看哪种画幅、导出的清晰度和质量不跟着退。退掉的或找回来的就是一种画幅时，看它那时候看的那种。
   const { resolution, quality, scale } = state.timeline
-  const timeline = withTimelineView(withTimelineProfile(traveled, { resolution, quality }), { scale, viewAspect: selectViewedAspect(state) })
+  const timeline = withTimelineView(withTimelineProfile(traveled, { resolution, quality }), { scale, viewAspect: sameAspects(state.timeline, traveled) ? selectViewedAspect(state) : viewedAspect(traveled) })
   return {
     timeline,
     timelinePlayheadFrame: timeline.playheadFrame,
@@ -438,7 +441,11 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
   setTimelinePlaying: (timelinePlaying) => {
     set({ timelinePlaying: Boolean(timelinePlaying) })
   },
-  setCompositionAspect: (aspectRatio, authority = 'explicit') => set(state => commitTimelineEdit(state, [{ kind: 'aspect', aspectRatio, authority }]) ?? state),
+  setCompositionAspect: (aspectRatio, authority = 'explicit') => {
+    set(state => commitTimelineEdit(state, [{ kind: 'aspect', aspectRatio, authority }]) ?? state)
+    if (authority === 'explicit') get().viewCompositionAspect(aspectRatio)
+  },
+  dropCompositionAspect: aspectRatio => set(state => commitTimelineEdit(state, [{ kind: 'aspect-away', aspectRatio }]) ?? state),
   viewCompositionAspect: viewAspect => set(state => {
     const timeline = withTimelineView(state.timeline, { viewAspect })
     return timeline === state.timeline ? state : { timeline, persistRevision: state.persistRevision + 1 }
@@ -626,7 +633,7 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
     return commitTimelineEdit(state, [{ kind: 'text', action: 'edit', clipId: id, ...layout }], { whileDragging: true }) ?? state
   }),
   updateCaptions: (clipId, applyToAll, edit) =>
-    set(state => commitTimelineEdit(state, [{ kind: 'caption-look', clipId, applyToAll, edit }]) ?? state),
+    set(state => commitTimelineEdit(state, [{ kind: 'caption-look', clipId, applyToAll, edit }], { whileDragging: true }) ?? state),
   updateTimelineTextClipFont: (id, fontFamily) =>
     set(state => commitTimelineEdit(state, [{ kind: 'text', action: 'edit', clipId: id, fontFamily }]) ?? state),
   ...createTimelineClipWritesSlice(set, get, store),

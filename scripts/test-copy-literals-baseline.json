@@ -204,7 +204,6 @@
   "tests/ux/director-ual-mannequin.walk.mjs": 11,
   "tests/ux/director-ual-migration.walk.mjs": 1,
   "tests/ux/director-waypoint-aim.walk.mjs": 7,
-  "tests/ux/editing-panel-system.walk.mjs": 3,
   "tests/ux/editing-real-user-pass.walk.mjs": 16,
   "tests/ux/f3-f16b.walk.mjs": 1,
   "tests/ux/feedback-batch-hardening.walk.mjs": 4,

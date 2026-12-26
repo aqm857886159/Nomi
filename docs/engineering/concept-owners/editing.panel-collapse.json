@@ -1,5 +1,5 @@
 {
-  "name": "剪辑面板的收起状态",
+  "name": "剪辑页的布局：片库开没开、多宽，时间轴多高",
   "subject": "editing.panel-collapse",
   "lifecycle": "preference",
   "authority_kind": "writer",
@@ -8,12 +8,12 @@
   "migration_status": "converged",
   "owner": {
     "path": "src/workbench/preview/editingPanelLayoutSlice.ts",
-    "symbol": "setEditingPanelLayout"
+    "symbol": "commitEditingLayout"
   },
   "write_api": [
     {
       "path": "src/workbench/preview/editingPanelLayoutSlice.ts",
-      "symbol": "setEditingPanelLayout"
+      "symbol": "commitEditingLayout"
     }
   ],
   "forbidden_derivations": [],
@@ -22,5 +22,5 @@
     "src/workbench/preview/panelLayout.ts"
   ],
   "since": "2026-09-25",
-  "notes": "用户想要的开合只有 editingPanelLayout.visibility 一份（随项目落盘、Agent layout.read/write 的契约）；这一刻栏宽由 panelLayout.resolveEditingStageFrame 按舞台宽派生、不存，栏里画展开还是收起条按真实宽度（PreviewWorkspace 传给两栏）。只有用户亲手拖分隔条（onLayoutChanged.isUserInteraction）经 editingPanelDragIntent 写回；窗口变窄、开关 Nomi 不写（2026-11-04：此前栏里读存档开关、宽度由面板库按空间算，1280 宽开 Nomi 时左栏 32px 却画展开内容，空态一字一行）。"
+  "notes": "随项目存的只有 editingPanelLayout 这一份，落盘只经 commitEditingLayout。右边那张卡开没开、多宽跟这台机器走（agentFormStore），不进项目，也不在这里留第二份；读此刻的整份用 editingLayoutNow。窗口变窄、右卡进出只改 editing.stage-frame，不写这里。Agent 的 layout.read / layout.write 还是 source、inspector、nomi 三个名字，inspector 和 nomi 都说这张右卡。"
 }

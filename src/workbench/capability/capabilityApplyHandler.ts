@@ -67,7 +67,8 @@ import { landObservedCanvasRun } from '../generationCanvas/runner/recoverTaskAct
 import { extendAgentStoryboardDesign, hasAgentStoryboardDesign, patchAgentStoryboardDesign, readAgentStoryboardDesign, upsertAgentStoryboardDesign } from '../creation/storyboard/agentStoryboardDesign'
 import { spendModelLine } from './spendCardModelLine'
 import { dedicatedSpendCardFor } from './spendCardByIntent'
-import { displayEditingPanelLayout, type EditingPanelLayoutPatch } from '../preview/editingPanelLayoutSlice'
+import { editingLayoutNow } from '../preview/editingPanelLayoutSlice'
+import { layoutPatchOf } from '../../../electron/shared/agentCapabilities/layout'
 import { modelText } from '../ai/systemPrompt/modelText'
 
 // 能力核 A 模式实时桥 · 渲染层处理器。
@@ -458,21 +459,18 @@ export async function handleCapabilityApply(op: string, payload: unknown): Promi
         assertCurrent: () => { if (!loaded || !isProjectExecutionContextCurrent(loaded)) throw new SurfacePortWireError('surface_port_stale') },
       })
     }
-    // 返回的是此刻的整份布局：Nomi 栏开合读这台机器此刻有效的显示态（跟机器走，2026-11-13），不是项目里存的原值。
+    // 返回的是此刻的整份布局：右边那张卡开没开、多宽跟这台机器走（2026-11-13），不是项目里存的。
     case 'layout.read': {
-      const layout = displayEditingPanelLayout(useWorkbenchStore.getState())
-      return { operation: 'read_layout', ok: true, layout }
+      return { operation: 'read_layout', ok: true, layout: editingLayoutNow(useWorkbenchStore.getState()) }
     }
-    // Agent 动作（布局登记表里的 agent 层）：开合进显示态（展开照旧经「叫回」写本机形态），其余随项目落盘。
+    // Agent 动作（布局登记表里的 agent 层）：右卡写这台机器，其余随项目落盘。
     case 'layout.write': {
       const next = data.layout && typeof data.layout === 'object' && !Array.isArray(data.layout)
-        ? data.layout as EditingPanelLayoutPatch
+        ? layoutPatchOf(data.layout)
         : null
       if (!next) throw new SurfacePortWireError('capability_input_invalid')
-      const store = useWorkbenchStore.getState()
-      const previous = store.editingPanelLayout
-      store.writeEditingPanelLayoutFromAgent(next)
-      return { operation: 'write_layout', ok: true, layout: displayEditingPanelLayout(useWorkbenchStore.getState()), receipt: `布局已更新 · ⌘Z 可撤销`, undoToken: `layout:${Date.now()}:${previous.preset}` }
+      useWorkbenchStore.getState().writeEditingPanelLayoutFromAgent(next)
+      return { operation: 'write_layout', ok: true, layout: editingLayoutNow(useWorkbenchStore.getState()), receipt: `布局已更新 · ⌘Z 可撤销`, undoToken: `layout:${Date.now()}` }
     }
     case 'asset.read': {
       // 载荷是**传输形状**（leaseHandle / projectId / operation:'list'…），语义 schema 是 strict 的：

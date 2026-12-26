@@ -125,6 +125,8 @@ const LAYER_HOSTS: Readonly<Record<string, 'window' | 'canvas-cell'>> = {
 
 /** 长得像模态、但不登记的：每条写清为什么它开着时工作区仍然该接输入，或者为什么已经被别的层盖着。 */
 const NOT_A_LAYER: Readonly<Record<string, string>> = {
+  'src/ui/app-shell/shell/ShellExportCard.tsx': '顶栏「导出」按钮下面的锚定小卡，非模态，点外面就收',
+  'src/workbench/preview/PreviewControlBar.tsx': '喇叭按钮上面的音量小条，锚定、非模态，点外面就收',
   'src/ui/browser/overlay/BrowserAssetOverlayApp.tsx': '浏览器素材盒的独立透明窗口，根元素铺满自己那个窗口；那里没有工作区面，模块实例也和主窗口不是一份',
   'src/ui/browser/popover/BrowserAssetPopoverParts.tsx': '浏览器窗口里的素材盒面板，开着时用户还在网页和素材盒之间操作；外层浏览器对话框已登记',
   'src/ui/browser/popover/BrowserAssetPopoverView.tsx': '同上，素材盒主体，外层浏览器对话框已登记',
@@ -283,7 +285,6 @@ const GLOBAL_LISTENERS: Readonly<Record<string, { role: ListenerRole; why: strin
   'src/workbench/generationCanvas/nodes/parameterPanelPlacement.ts': { role: 'boundary', why: '参数面板的外点和 Esc' },
   'src/workbench/onboarding/HandbookPanel.tsx': { role: 'own-layer', why: '手册自己的 Esc' },
   'src/workbench/onboarding/OnboardingSpotlight.tsx': { role: 'own-layer', why: '教学聚光灯自己的 Esc / 外点' },
-  'src/workbench/preview/EditingLayoutMenu.tsx': { role: 'own-layer', why: '布局菜单自己的 Esc' },
   'src/workbench/project/useProjectWindowLifecycle.ts': { role: 'window-command', why: '窗口硬刷新前先存盘，和有没有弹层无关' },
   'src/workbench/taskCenter/TaskCenterPanel.tsx': { role: 'own-layer', why: '任务中心自己的 Esc' },
   'src/workbench/timeline/TimelinePanel.tsx': { role: 'boundary', why: '时间轴快捷键和帮助键' },

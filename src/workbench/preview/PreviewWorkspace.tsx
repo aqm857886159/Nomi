@@ -1,14 +1,16 @@
 import { selectViewedAspect } from '../timeline/composition'
 import { registerPreviewLayoutHistoryShortcut } from '../history/historyMiddleware'
 import { AssistantPane } from '../AssistantPane'
-import { assistantDockColumns } from '../assistantWidthBounds'
+import { workspacePanelFrame } from '../WorkspacePanelFrame'
+import { useEditingSide } from '../ai/resident/timelineAgentSurface'
+import { chooseAgentPlacement, previewCardShown, useAgentFormStore, useAgentNarrow, useShownForm } from '../../ui/app-shell/shell/agentFormStore'
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconInfoCircle, IconX } from '@tabler/icons-react'
 import { Group, Panel, Separator, useGroupRef, usePanelRef, type GroupImperativeHandle, type Layout, type LayoutChangedMeta } from 'react-resizable-panels'
 import { useWorkbenchStore } from '../workbenchStore'
 import { cn } from '../../utils/cn'
-import { WorkbenchIconButton } from '../../design'
+import { WorkbenchButton, WorkbenchIconButton } from '../../design'
 import TimelinePanel from '../timeline/TimelinePanel'
 import { computeTimelineDuration } from '../timeline/timelineMath'
 import { timelineHeightForRows } from '../timeline/timelinePanelBounds'
@@ -16,96 +18,87 @@ import TimelinePreview from './TimelinePreview'
 import PreviewSourcePanel from './PreviewSourcePanel'
 import PreviewInspector from './inspector/PreviewInspector'
 import {
+  EDITING_CARD_GAP,
   EDITING_PANEL_BOUNDS,
-  editingTimelineHeightMax,
   EDITING_PANEL_RAIL_WIDTH,
-  editingPanelDragIntent,
-  editingSidePanelDrawnOpen,
+  editingSourceDragIntent,
+  editingTimelineHeightMax,
   resolveEditingStageFrame,
   resolveEditingTimelineHeight,
-  type EditingSidePanel,
+  rightCardWidthMax,
 } from './panelLayout'
 import { useTimelinePlaybackClock } from '../timeline/useTimelinePlaybackClock'
 import { createPreviewVideoMediaClockBridge, type PlaybackRefresh, resolvePreviewMediaClockStatus } from './previewMediaSync'
 import { buildPreviewStageRenderKey } from './previewStageSnapshot'
 import { resumePreviewAudioOutput, suspendPreviewAudioOutput } from './previewAudioOutput'
 
-// 剪辑面板系统（合同 §2.1 布局 C′）。
+// 剪辑页的骨架：上面一排「片库 · 片子 · 右边那张卡」，下面时间轴铺满，四块各是一张卡，之间一条 8 的缝，把手藏在缝里。
 //
-// 两份东西、各一个出处（2026-11-04 窄窗修复）：
-//  · 用户想要的开合与宽度：workbenchStore.editingPanelLayout（Agent `layout.read/write` 的契约、随项目落盘）。
-//  · 这一刻实际怎么摆：resolveEditingStageFrame(舞台行宽, 意图, 放不下时留哪边) 派生，不存储。
-//    面板库只吃这份（整组 setLayout），栏里画展开还是收起条按面板的真实宽度（不到最小宽就画收起条）。
-// 此前两份各说各的：栏里画什么读存档开关、多宽由面板库按空间算，1280 宽开着 Nomi 时三栏最小宽 920 > 舞台 814，
-// 面板库把左栏吸成 32px，栏里仍画展开内容，空态一字一行竖排。
+// 怎么摆只有一个出处：resolveEditingStageFrame（这一排多宽、人想要什么）派生，不存储；这里照它摆，不自己判断谁让谁。
+// 片库开没开、多宽，时间轴多高随项目存；右边那张卡开没开、多宽记在这台机器上（agentFormStore）。
+// 右边那张卡里是属性还是对话，只看选中了什么（useEditingSide），由助手面板自己换，这里只给它留地方。
 //
-// 回写存档只有一个口：用户亲手拖完分隔条（Group.onLayoutChanged 的 isUserInteraction），规则见 editingPanelDragIntent。
-// 窗口变窄、开关 Nomi、约束重算都不写存档——它们不是用户改主意（同 assistantWidthBounds「窄窗不偷改当前宽」）。
-// 两侧栏 preserve-pixel-size：容器变宽变窄，差额全给预览。
-//
-// 顶栏「布局」菜单与「导出 MP4」不在这里：合同 §2.2 要求它们固定在**应用顶栏右上**，
-// 见 40px 合一顶栏（ShellTopBar）预览页右簇的「布局」与「导出 MP4」。
+// 写回存档只有一个口：人亲手拖完把手（Group.onLayoutChanged 的 isUserInteraction）。窗口变窄、开关右卡、约束重算都不写——
+// 它们不是人改主意（docs/design/boards/2026-12-27-editing-layout）。
 
-type PreviewWorkspaceProps = { active?: boolean; aiCollapsed?: boolean; agentDockRef?: React.Ref<HTMLDivElement> }
+type PreviewWorkspaceProps = {
+  active?: boolean
+  agentDockRef?: React.Ref<HTMLDivElement>
+  /** 右卡收着时纸人头站的地方。 */
+  agentCornerRef?: React.Ref<HTMLDivElement>
+}
 
-const STAGE_PANEL = { source: 'editing-surface-source', preview: 'editing-surface-preview', inspector: 'editing-surface-inspector' } as const
+const STAGE_PANEL = { source: 'editing-surface-source', preview: 'editing-surface-preview' } as const
 const COLUMN_PANEL = { stage: 'editing-surface-stage', timeline: 'editing-surface-timeline' } as const
 /** 套上去的布局和要求的差多少像素算没套上；没套上就下一帧再套，最多这么多帧（面板库改约束要多渲染一轮才生效）。 */
 const APPLY_TOLERANCE_PX = 1
 const APPLY_ATTEMPTS = 3
 
-function SplitHandle({ vertical = false, onGrab }: { vertical?: boolean; onGrab?: () => void }): JSX.Element {
+/** 卡和卡之间那条缝，就是把手。平时看不见，指上去、按着、键盘停在上面时出一根短条。 */
+function SplitHandle({ vertical = false }: { vertical?: boolean }): JSX.Element {
   return (
     <Separator
       className={cn(
-        'group relative z-10 flex flex-none items-center justify-center bg-[var(--workbench-border)]',
-        vertical ? 'w-px cursor-col-resize' : 'h-px cursor-row-resize',
+        'group relative z-10 flex flex-none items-center justify-center outline-none',
+        vertical ? 'w-2 cursor-col-resize' : 'h-2 cursor-row-resize',
       )}
       onPointerDownCapture={() => useWorkbenchStore.getState().editingPanelHistory.activate()}
       onFocusCapture={() => useWorkbenchStore.getState().editingPanelHistory.activate()}
-      onPointerDown={onGrab}
-      onKeyDown={onGrab}
     >
       <span
         className={cn(
-          'rounded-pill bg-[var(--workbench-muted-soft)] opacity-0 transition-opacity group-hover:opacity-100',
-          vertical ? 'h-8 w-1' : 'h-1 w-16',
+          'rounded-pill bg-nomi-ink-30 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100',
+          vertical ? 'h-9 w-1' : 'h-1 w-16',
         )}
       />
     </Separator>
   )
 }
 
-/** 一个面板组里各面板长度之和——面板库算百分比的基数（不含分隔条）。组没量到（页面藏着）是 0。 */
-function useGroupExtent(groupElement: React.RefObject<HTMLDivElement | null>, axis: 'width' | 'height'): number {
-  const [extent, setExtent] = React.useState(0)
+/** 一块地方此刻的宽和高。没量到（页面藏着）是 0。 */
+function useBox(element: React.RefObject<HTMLDivElement | null>): { width: number; height: number } {
+  const [box, setBox] = React.useState({ width: 0, height: 0 })
   React.useLayoutEffect(() => {
-    const element = groupElement.current
-    if (!element) return undefined
-    const measure = () => {
-      let sum = 0
-      for (const child of Array.from(element.children)) {
-        if (child instanceof HTMLElement && child.hasAttribute('data-panel')) sum += axis === 'width' ? child.offsetWidth : child.offsetHeight
-      }
-      setExtent(sum)
-    }
+    const node = element.current
+    if (!node) return undefined
+    const measure = () => setBox((before) => (before.width === node.clientWidth && before.height === node.clientHeight ? before : { width: node.clientWidth, height: node.clientHeight }))
     measure()
     const observer = new ResizeObserver(measure)
-    observer.observe(element)
+    observer.observe(node)
     return () => observer.disconnect()
-  }, [groupElement, axis])
-  return extent
+  }, [element])
+  return box
 }
 
-/** 把一组像素长度（按面板顺序）一次交给面板库。 */
+/** 把一组像素长度（按面板顺序）一次交给面板库；`extent` 是这一组此刻真有多长，它变了就再交一次。 */
 function useApplyGroupLayout(group: React.RefObject<GroupImperativeHandle | null>, extent: number, sizes: ReadonlyArray<readonly [string, number]> | null): void {
-  const latest = React.useRef({ extent, sizes })
-  latest.current = { extent, sizes }
+  const latest = React.useRef(sizes)
+  latest.current = sizes
   const signature = sizes && extent > 0 ? `${extent}|${sizes.map(([id, pixels]) => `${id}:${pixels}`).join('|')}` : ''
   React.useLayoutEffect(() => {
-    if (!signature) return undefined
-    const { extent: total, sizes: wanted } = latest.current
-    if (!wanted || total <= 0) return undefined
+    const wanted = latest.current
+    if (!signature || !wanted) return undefined
+    const total = wanted.reduce((sum, [, pixels]) => sum + pixels, 0)
     const requested: Layout = Object.fromEntries(wanted.map(([id, pixels]) => [id, (pixels / total) * 100]))
     let frame = 0
     let attempts = APPLY_ATTEMPTS
@@ -122,7 +115,7 @@ function useApplyGroupLayout(group: React.RefObject<GroupImperativeHandle | null
   }, [group, signature])
 }
 
-export function PreviewStagePlayer({ timeline, aspectRatio }: { timeline: ReturnType<typeof useWorkbenchStore.getState>['timeline']; aspectRatio: ReturnType<typeof selectViewedAspect> }): JSX.Element {
+export function PreviewStagePlayer({ timeline, aspectRatio, cornerTaken = false }: { timeline: ReturnType<typeof useWorkbenchStore.getState>['timeline']; aspectRatio: ReturnType<typeof selectViewedAspect>; cornerTaken?: boolean }): JSX.Element {
   const playing = useWorkbenchStore((state) => state.timelinePlaying)
   const setTimelinePlaying = useWorkbenchStore((state) => state.setTimelinePlaying)
   const setTimelinePlayhead = useWorkbenchStore((state) => state.setTimelinePlayhead)
@@ -164,11 +157,12 @@ export function PreviewStagePlayer({ timeline, aspectRatio }: { timeline: Return
       seekEpoch={seekEpoch}
       mediaClockRef={mediaClockRef}
       timeline={timeline}
+      cornerTaken={cornerTaken}
     />
   )
 }
 
-export default function PreviewWorkspace({ active = true, aiCollapsed = false, agentDockRef }: PreviewWorkspaceProps): JSX.Element {
+export default function PreviewWorkspace({ active = true, agentDockRef, agentCornerRef }: PreviewWorkspaceProps): JSX.Element {
   const { t } = useTranslation()
   const timeline = useWorkbenchStore((state) => state.timeline)
   // 关掉只管这一次打开：重新打开项目读出来的是另一份，会再说一次。
@@ -176,72 +170,64 @@ export default function PreviewWorkspace({ active = true, aiCollapsed = false, a
   const [dismissedUnread, setDismissedUnread] = React.useState<typeof unread>(null)
   const previewAspectRatio = useWorkbenchStore(selectViewedAspect)
   const layout = useWorkbenchStore((state) => state.editingPanelLayout)
-  const keep = useWorkbenchStore((state) => state.editingPanelKeep)
+  const sourceOpenedNow = useWorkbenchStore((state) => state.editingSourceOpenedNow)
   const syncSize = useWorkbenchStore((state) => state.syncEditingPanelSize)
-  const markCustom = useWorkbenchStore((state) => state.markEditingPanelLayoutCustom)
   const showEditingPanel = useWorkbenchStore((state) => state.showEditingPanel)
-  const keepEditingPanel = useWorkbenchStore((state) => state.keepEditingPanel)
-  const setEditingPanelLayout = useWorkbenchStore((state) => state.setEditingPanelLayout)
+  const setRightCardFits = useWorkbenchStore((state) => state.setEditingRightCardFits)
+  const cardWidth = useAgentFormStore((state) => state.previewCardWidth)
+  const setCardWidth = useAgentFormStore((state) => state.setPreviewCardWidth)
+  const agentForm = useShownForm('preview')
+  const cardShown = previewCardShown(agentForm, useAgentNarrow('preview'))
+  const side = useEditingSide()
   const inputHostRef = React.useRef<HTMLElement | null>(null)
   const sourcePanelRef = usePanelRef()
-  const inspectorPanelRef = usePanelRef()
   const timelinePanelRef = usePanelRef()
   const stageGroupRef = useGroupRef()
   const columnGroupRef = useGroupRef()
-  const stageRowElementRef = React.useRef<HTMLDivElement | null>(null)
-  const columnElementRef = React.useRef<HTMLDivElement | null>(null)
+  const rowRef = React.useRef<HTMLDivElement | null>(null)
+  const stageRef = React.useRef<HTMLDivElement | null>(null)
+  const columnRef = React.useRef<HTMLDivElement | null>(null)
   // defaultSize 只是挂载那一帧的初值；之后每一刻的布局都由下面的求解结果整组套上去。
   const initialLayout = React.useRef(layout).current
-  // Nomi 栏开合读显示态（跟机器走）；layout.visibility.assistant 是项目里存的原值，不拿来画。
-  const assistantShown = useWorkbenchStore((state) => !state.projectAgentDockCollapsed)
-  const assistantVisible = assistantShown && !aiCollapsed
 
-  const panelsWidth = useGroupExtent(stageRowElementRef, 'width')
-  const columnHeight = useGroupExtent(columnElementRef, 'height')
-  const frame = React.useMemo(
-    () => (panelsWidth > 0 ? resolveEditingStageFrame({ panelsWidth, layout: { sourceWidth: layout.sourceWidth, inspectorWidth: layout.inspectorWidth, visibility: layout.visibility }, keep }) : null),
-    [panelsWidth, layout.sourceWidth, layout.inspectorWidth, layout.visibility, keep],
-  )
+  const rowWidth = useBox(rowRef).width
+  const stageWidth = useBox(stageRef).width
+  const columnHeight = Math.max(0, useBox(columnRef).height - EDITING_CARD_GAP)
+  const frame = React.useMemo(() => (rowWidth > 0 ? resolveEditingStageFrame({
+    rowWidth,
+    source: { open: layout.visibility.source, width: layout.sourceWidth, openedNow: sourceOpenedNow },
+    rightCard: { shown: cardShown, width: cardWidth },
+  }) : null), [cardShown, cardWidth, layout.sourceWidth, layout.visibility.source, rowWidth, sourceOpenedNow])
   const frameRef = React.useRef(frame)
   frameRef.current = frame
-  useApplyGroupLayout(stageGroupRef, panelsWidth, frame ? [
-    [STAGE_PANEL.source, frame.source.width],
-    [STAGE_PANEL.preview, frame.preview],
-    [STAGE_PANEL.inspector, frame.inspector.width],
-  ] : null)
+  const place = frame?.rightCard.place ?? 'away'
+  const fits = frame?.rightCardFits
+  const alignedRef = React.useRef(false)
+  React.useLayoutEffect(() => {
+    if (fits === undefined) return
+    setRightCardFits(fits, !alignedRef.current)
+    alignedRef.current = true
+  }, [fits, setRightCardFits])
+  useApplyGroupLayout(stageGroupRef, stageWidth, frame ? [[STAGE_PANEL.source, frame.source.width], [STAGE_PANEL.preview, frame.preview]] : null)
   const timelineHeight = columnHeight > 0 ? resolveEditingTimelineHeight(columnHeight, layout.timelineHeight, timelineHeightForRows(timeline)) : 0
   useApplyGroupLayout(columnGroupRef, columnHeight, timelineHeight > 0 ? [
     [COLUMN_PANEL.stage, columnHeight - timelineHeight],
     [COLUMN_PANEL.timeline, timelineHeight],
   ] : null)
 
-  // 栏里画展开还是收起条，按面板此刻的真实宽度：不到最小宽就画收起条，展开内容永远不挤进窄列。
-  const [drawnOpen, setDrawnOpen] = React.useState<Record<EditingSidePanel, boolean>>(() => ({ source: layout.visibility.source, inspector: layout.visibility.inspector }))
-  const onSideResize = React.useCallback((panel: EditingSidePanel, pixels: number) => {
-    const open = editingSidePanelDrawnOpen(panel, pixels)
-    setDrawnOpen((previous) => (previous[panel] === open ? previous : { ...previous, [panel]: open }))
-  }, [])
-
-  // 用户抓的是哪条分隔线：拖宽哪一栏，放不下时就留哪一栏（不从布局变化里猜）。
-  const grabbedRef = React.useRef<EditingSidePanel | null>(null)
+  // 片库画展开还是画那一条，看它此刻真有多宽：不到最小宽就画那一条，展开的内容永远不挤进窄列。
+  const [sourceDrawnOpen, setSourceDrawnOpen] = React.useState(layout.visibility.source)
   const onStageLayoutChanged = React.useCallback((_layout: Layout, meta: LayoutChangedMeta) => {
-    if (!meta.isUserInteraction) return
-    markCustom()
-    const current = frameRef.current
-    const source = sourcePanelRef.current?.getSize().inPixels
-    const inspector = inspectorPanelRef.current?.getSize().inPixels
-    if (!current || source === undefined || inspector === undefined) return
-    const intent = editingPanelDragIntent(current, { source, inspector }, grabbedRef.current)
-    if (Object.keys(intent.sizes).length > 0) syncSize(intent.sizes)
-    if (Object.keys(intent.visibility).length > 0) setEditingPanelLayout({ visibility: intent.visibility })
-    if (intent.keep) keepEditingPanel(intent.keep)
-  }, [inspectorPanelRef, keepEditingPanel, markCustom, setEditingPanelLayout, sourcePanelRef, syncSize])
+    const pixels = sourcePanelRef.current?.getSize().inPixels
+    if (!meta.isUserInteraction || !frameRef.current || pixels === undefined) return
+    const { open, width } = editingSourceDragIntent(frameRef.current, pixels)
+    if (width !== undefined) syncSize({ sourceWidth: width })
+    if (open !== undefined) showEditingPanel('source', open)
+  }, [showEditingPanel, sourcePanelRef, syncSize])
   const onColumnLayoutChanged = React.useCallback((_layout: Layout, meta: LayoutChangedMeta) => {
-    if (!meta.isUserInteraction) return
-    markCustom()
     const height = timelinePanelRef.current?.getSize().inPixels
-    if (height !== undefined) syncSize({ timelineHeight: Math.round(height) })
-  }, [markCustom, syncSize, timelinePanelRef])
+    if (meta.isUserInteraction && height !== undefined) syncSize({ timelineHeight: Math.round(height) })
+  }, [syncSize, timelinePanelRef])
 
   React.useEffect(() => registerPreviewLayoutHistoryShortcut(inputHostRef, useWorkbenchStore.getState), [])
   React.useEffect(() => {
@@ -266,15 +252,14 @@ export default function PreviewWorkspace({ active = true, aiCollapsed = false, a
       aria-label={t('workspace.preview')}
     >
       {/* 行模板必须写：不写就是隐式 auto 行，行高按内容定。预览页开着时窗口从 900 缩到 720，内容还按上一次的高摆着，
-          这一行就留在原来的 852 高，Nomi 栏里付费卡的「生成」和时间轴掉出窗外、又没有滚动（实测）
+          这一行就留在原来的 852 高，右卡里付费卡的「生成」和时间轴掉出窗外、又没有滚动（实测）
           （2026-11-07 窄窗拍板 F2 / preview.grid-rows；四个工作区根网格同一条，见 workspaceRootGrid.structure.test.ts）。 */}
-      <div className="grid h-full w-full min-w-0" id="editing-surface-root"
-        style={{ gridTemplateColumns: assistantVisible ? assistantDockColumns(layout.assistantWidth) : 'minmax(0,1fr)', gridTemplateRows: 'minmax(0,1fr)' }}>
-        <div className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-panel bg-[var(--workbench-bg)] ring-1 ring-nomi-line-soft" id="editing-surface-main">
+      <div className="grid h-full w-full min-w-0" id="editing-surface-root" style={{ gridTemplateColumns: 'minmax(0,1fr)', gridTemplateRows: 'minmax(0,1fr)' }}>
+        <div className="flex min-h-0 min-w-0 flex-col" id="editing-surface-main">
           {unread?.unrecognized && unread !== dismissedUnread ? (
             <div
               role="status"
-              className="m-2 flex min-h-11 shrink-0 items-center gap-2.5 rounded-panel bg-nomi-info-soft py-1.5 pl-3.5 pr-2 text-body-sm text-nomi-info-ink ring-1 ring-inset ring-nomi-line"
+              className="mb-2 flex min-h-11 shrink-0 items-center gap-2.5 rounded-panel bg-nomi-info-soft py-1.5 pl-3.5 pr-2 text-body-sm text-nomi-info-ink ring-1 ring-inset ring-nomi-line"
               data-testid="timeline-newer-content"
             >
               <IconInfoCircle size={16} stroke={1.5} className="shrink-0" aria-hidden="true" />
@@ -282,56 +267,65 @@ export default function PreviewWorkspace({ active = true, aiCollapsed = false, a
               <WorkbenchIconButton size="sm" label={t('common.close')} icon={<IconX />} onClick={() => setDismissedUnread(unread)} className="shrink-0 border-0 bg-transparent" />
             </div>
           ) : null}
-          <Group orientation="vertical" className="min-h-0 flex-1" id="editing-surface-left" groupRef={columnGroupRef} elementRef={columnElementRef} onLayoutChanged={onColumnLayoutChanged}>
+          <Group orientation="vertical" className="min-h-0 flex-1" id="editing-surface-left" groupRef={columnGroupRef} elementRef={columnRef} onLayoutChanged={onColumnLayoutChanged}>
             <Panel id={COLUMN_PANEL.stage} minSize={EDITING_PANEL_BOUNDS.stage.min}>
-              <Group orientation="horizontal" className="h-full" id="editing-surface-stage-row" groupRef={stageGroupRef} elementRef={stageRowElementRef} onLayoutChanged={onStageLayoutChanged}>
-                {/* 剪辑页左边那栏「镜头 / 素材」原样保留（协调裁决：外壳只搬容器、不拆内容；布局菜单与 Agent 的 layout 契约都还认它）。
-                    同样的「拖进时间轴 / 点击追加」也在左栏「目录」抽屉里（第 32 项）。 */}
-                <Panel
-                  id={STAGE_PANEL.source}
-                  panelRef={sourcePanelRef}
-                  defaultSize={initialLayout.sourceWidth}
-                  minSize={EDITING_PANEL_BOUNDS.source.min}
-                  maxSize={EDITING_PANEL_BOUNDS.source.max}
-                  collapsible
-                  collapsedSize={EDITING_PANEL_RAIL_WIDTH}
-                  groupResizeBehavior="preserve-pixel-size"
-                  onResize={(size) => onSideResize('source', size.inPixels)}
-                >
-                  <div className="h-full min-w-0 overflow-hidden">
-                    <PreviewSourcePanel
-                      collapsed={!drawnOpen.source}
-                      onExpand={() => showEditingPanel('source', true)}
-                      onCollapse={() => showEditingPanel('source', false)}
-                    />
-                  </div>
-                </Panel>
-                <SplitHandle vertical onGrab={() => { grabbedRef.current = 'source' }} />
-                <Panel id={STAGE_PANEL.preview} minSize={frame?.previewMin ?? EDITING_PANEL_BOUNDS.preview.min}>
-                  <div className="relative h-full min-w-0 overflow-hidden">
-                    {active && <PreviewStagePlayer timeline={timeline} aspectRatio={previewAspectRatio} />}
-                  </div>
-                </Panel>
-                <SplitHandle vertical onGrab={() => { grabbedRef.current = 'inspector' }} />
-                <Panel
-                  id={STAGE_PANEL.inspector}
-                  panelRef={inspectorPanelRef}
-                  defaultSize={initialLayout.inspectorWidth}
-                  minSize={EDITING_PANEL_BOUNDS.inspector.min}
-                  maxSize={EDITING_PANEL_BOUNDS.inspector.max}
-                  collapsible
-                  collapsedSize={EDITING_PANEL_RAIL_WIDTH}
-                  groupResizeBehavior="preserve-pixel-size"
-                  onResize={(size) => onSideResize('inspector', size.inPixels)}
-                >
-                  <PreviewInspector
-                    timeline={timeline}
-                    collapsed={!drawnOpen.inspector}
-                    onExpand={() => showEditingPanel('inspector', true)}
-                    onCollapse={() => showEditingPanel('inspector', false)}
-                  />
-                </Panel>
-              </Group>
+              <div ref={rowRef} className="relative flex size-full min-w-0">
+                <Group orientation="horizontal" className="h-full min-w-0 flex-1" id="editing-surface-stage-row" groupRef={stageGroupRef} elementRef={stageRef} onLayoutChanged={onStageLayoutChanged}>
+                  <Panel
+                    id={STAGE_PANEL.source}
+                    panelRef={sourcePanelRef}
+                    defaultSize={initialLayout.sourceWidth}
+                    minSize={EDITING_PANEL_BOUNDS.source.min}
+                    maxSize={EDITING_PANEL_BOUNDS.source.max}
+                    collapsible
+                    collapsedSize={EDITING_PANEL_RAIL_WIDTH}
+                    groupResizeBehavior="preserve-pixel-size"
+                    onResize={(size) => setSourceDrawnOpen(size.inPixels >= EDITING_PANEL_BOUNDS.source.min - 0.5)}
+                  >
+                    <div className={cn('h-full min-w-0', workspacePanelFrame)}>
+                      <PreviewSourcePanel
+                        collapsed={!sourceDrawnOpen}
+                        onExpand={() => showEditingPanel('source', true)}
+                        onCollapse={() => showEditingPanel('source', false)}
+                      />
+                    </div>
+                  </Panel>
+                  <SplitHandle vertical />
+                  <Panel id={STAGE_PANEL.preview} minSize={Math.min(frame?.preview ?? EDITING_PANEL_BOUNDS.preview.min, EDITING_PANEL_BOUNDS.preview.min)}>
+                    <div className={cn('relative h-full min-w-0', workspacePanelFrame)}>
+                      {active && <PreviewStagePlayer timeline={timeline} aspectRatio={previewAspectRatio} cornerTaken={agentForm === 'collapsed'} />}
+                    </div>
+                  </Panel>
+                </Group>
+                {frame && place !== 'away' ? (
+                  <aside
+                    id="editing-surface-assistant"
+                    data-testid="editing-surface-assistant"
+                    data-editing-side={side}
+                    data-editing-card={place}
+                    className={cn('h-full min-w-0 flex-none', place === 'over' ? 'absolute inset-y-0 right-0 z-20 [&_[data-v4-panel]]:shadow-nomi-lg' : 'relative')}
+                    style={{ width: frame.rightCard.width + EDITING_CARD_GAP }}
+                    aria-label={t('timelinePreview.rightCard.label')}
+                  >
+                    <AssistantPane
+                      dockRef={agentDockRef}
+                      sizing={{ width: frame.rightCard.width, max: place === 'over' ? Math.max(EDITING_PANEL_BOUNDS.rightCard.min, Math.floor(rowWidth / 2)) : rightCardWidthMax(rowWidth, frame.source.open), onResize: setCardWidth }}
+                    >
+                      {agentForm === 'float' ? (
+                        <div className={cn('flex size-full min-h-0 flex-col', workspacePanelFrame)}>
+                          {side === 'chat' || side === 'many' ? (
+                            <p className="m-auto flex items-center gap-1 px-4 text-body-sm text-nomi-ink-60" data-editing-chat-floating="true">
+                              {t('timelinePreview.rightCard.floating')}
+                              <WorkbenchButton className="h-7 px-2 text-body-sm font-semibold" onClick={() => chooseAgentPlacement('preview', 'dock')}>{t('timelinePreview.rightCard.dock')}</WorkbenchButton>
+                            </p>
+                          ) : <PreviewInspector />}
+                        </div>
+                      ) : null}
+                    </AssistantPane>
+                  </aside>
+                ) : null}
+                <div ref={agentCornerRef} className="absolute bottom-3 right-3 z-10" />
+              </div>
             </Panel>
             <SplitHandle />
             <Panel
@@ -342,7 +336,7 @@ export default function PreviewWorkspace({ active = true, aiCollapsed = false, a
               maxSize={columnHeight > 0 ? editingTimelineHeightMax(columnHeight) : EDITING_PANEL_BOUNDS.timeline.max}
               groupResizeBehavior="preserve-pixel-size"
             >
-              <div className="relative h-full min-h-0 min-w-0 overflow-hidden border-t border-[var(--workbench-border)]">
+              <div className={cn('relative h-full min-h-0 min-w-0', workspacePanelFrame)}>
                 <TimelinePanel
                   density="full"
                   regionLabel={t('timelinePreview.timelineRegion')}
@@ -352,16 +346,6 @@ export default function PreviewWorkspace({ active = true, aiCollapsed = false, a
             </Panel>
           </Group>
         </div>
-          {assistantVisible ? (
-            <aside
-              id="editing-surface-assistant"
-              data-testid="editing-surface-assistant"
-              className="relative h-full min-w-0"
-              aria-label={t('timelinePreview.previewLayout.panels.assistant')}
-            >
-              <AssistantPane dockRef={agentDockRef} />
-            </aside>
-          ) : null}
       </div>
     </section>
   )
