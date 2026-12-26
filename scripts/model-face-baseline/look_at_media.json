@@ -1,0 +1,113 @@
+{
+  "aliasBoundInput": null,
+  "alsoCovers": null,
+  "contractId": "asset.read",
+  "description": "Search project media or inspect one asset's record, codec, frame usage or waveform. The user asks whether a kind of footage exists, or you need the id of library media. A canvas shot needs no lookup: its id from look_at_canvas goes straight into add_clips. It reports container facts only and never describes what is visible or audible. Not for canvas nodes (look_at_canvas) or timeline clips (read_timeline). Give query, kinds and limit to search; give assetId alone to read one asset's record and facts; add startFrame and endFrame to validate a source-frame range; add waveform to read amplitude buckets for a seconds range. Nothing changes; it only reads.",
+  "effect": "read",
+  "effectGroups": null,
+  "examples": [
+    {
+      "arguments": {
+        "kinds": [
+          "video"
+        ],
+        "query": "雨天"
+      },
+      "when": "Find rainy footage:"
+    },
+    {
+      "arguments": {
+        "assetId": "asset-1"
+      },
+      "when": "Read one asset's record and container facts:"
+    },
+    {
+      "arguments": {
+        "assetId": "asset-1",
+        "endFrame": 120,
+        "startFrame": 0
+      },
+      "when": "Validate source frames 0-120 of a clip:"
+    }
+  ],
+  "execution": {
+    "timeoutMs": 30000
+  },
+  "internalGroup": "media",
+  "mcpTransportFields": null,
+  "name": "look_at_media",
+  "nextAction": "none",
+  "profileReason": null,
+  "profiles": null,
+  "promptGuidelines": [
+    "Read before you write: use only IDs read in this conversation."
+  ],
+  "promptSnippet": "Search project media or inspect one asset's record, codec, frame usage or waveform.",
+  "publishedJsonSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "assetId": {
+        "description": "ID from media search, canvas or timeline. Never a path or filename.\nmaxLength=512.",
+        "pattern": "\\S",
+        "type": "string"
+      },
+      "endFrame": {
+        "description": "Exclusive source frame after startFrame.",
+        "minimum": 1,
+        "type": "integer"
+      },
+      "kinds": {
+        "description": "Media kind filter.",
+        "items": {
+          "enum": [
+            "image",
+            "video",
+            "audio"
+          ],
+          "type": "string"
+        },
+        "maxItems": 3,
+        "type": "array"
+      },
+      "limit": {
+        "description": "Result count (host default and cap).",
+        "maximum": 100,
+        "minimum": 1,
+        "type": "integer"
+      },
+      "query": {
+        "description": "Media search text.\nmaxLength=200.",
+        "type": "string"
+      },
+      "startFrame": {
+        "description": "With assetId, validate from this frame at source fps.",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "waveform": {
+        "additionalProperties": false,
+        "description": "With assetId, read peak and RMS by bucket.",
+        "properties": {
+          "buckets": {
+            "description": "Amplitude bucket count.",
+            "maximum": 256,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "endSeconds": {
+            "description": "End in seconds, after startSeconds.",
+            "exclusiveMinimum": 0,
+            "type": "number"
+          },
+          "startSeconds": {
+            "description": "Seconds from asset start.",
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "type": "object"
+      }
+    },
+    "type": "object"
+  }
+}
