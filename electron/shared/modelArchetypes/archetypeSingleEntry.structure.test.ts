@@ -110,6 +110,13 @@ describe('档案只有一个入口', () => {
     expect(offenders).toEqual([])
   })
 
+  // 节点和请求里的档位只记在 `archetype.variantId`；平铺的 `meta.variantId` / `extras.variantId` 没有人写。
+  // 读它的地方拿到的永远是「没选」，再各自按默认档往下走（助手读回画布、自定义脚本派发各漏过一次，2026-12-26）。
+  it('档位不从平铺的键读：没有人写它', () => {
+    const offenders = production.filter((file) => /\b(?:meta|extras)\??\.variantId\b/.test(read(file)))
+    expect(offenders).toEqual([])
+  })
+
   it('入口的档没有缺省值', () => {
     const source = readFileSync(`${OWNER_DIR}entry.ts`, 'utf8')
     expect(source).toMatch(/export function resolveModelArchetype\(\s*model: ArchetypeModelLike \| null \| undefined,\s*options: Readonly<\{ variant: ArchetypeVariantPick \}>,?\s*\)/)
