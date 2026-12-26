@@ -2,7 +2,8 @@ import React from 'react'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import '../../../i18n'
 import { AgentPanelV4Panel } from './AgentPanelV4Panel'
-import type { FlowItem } from './agentPanelV4Types'
+import type { V4InterventionHandlers } from './AgentPanelV4Cards'
+import type { V4FlowItem } from './agentPanelV4Types'
 import { createReactTestRenderer } from './testReactRenderer'
 
 vi.mock('../../assets/PromptEditor', () => ({ default: () => null }))
@@ -97,15 +98,13 @@ afterEach(() => {
   resizeCallback = undefined
 })
 
-const message = (id: string, text: string): FlowItem => ({
-  identity: id,
-  item: {
-    id,
-    kind: 'assistant-message',
-    parts: [{ kind: 'text', text }],
-    status: 'streaming',
-    timestamp: Date.now(),
-  } as FlowItem['item'],
+const slotHandlers = {
+  onPlanToggle: vi.fn<V4InterventionHandlers['onPlanToggle']>(),
+  onCollapsePlan: vi.fn<V4InterventionHandlers['onCollapsePlan']>(),
+}
+
+const message = (identity: string, text: string): V4FlowItem => ({
+  identity, kind: 'assistant', text, status: 'streaming',
 })
 
 describe('AgentPanelV4Panel synchronous bottom follow', () => {
@@ -120,14 +119,14 @@ describe('AgentPanelV4Panel synchronous bottom follow', () => {
     })
     const draft = { id: 'fixed', subscribe: () => () => {}, getSnapshot: () => '', write: () => {} }
     renderer.render(
-      <AgentPanelV4Panel flow={[message('m1', 'line 1')]} context={{}} emptyOverride={<span />} composer={{ draft, onSubmit: vi.fn() }} />,
+      <AgentPanelV4Panel flow={[message('m1', 'line 1')]} context={{}} slotHandlers={slotHandlers} emptyOverride={<span />} composer={{ draft, onSubmit: vi.fn() }} />,
     )
 
     // Simulate streaming text increasing target scrollTop by 96px (>70px) before stick-to-bottom's rAF fires
     stickMock.state.calculatedTargetScrollTop = 196
     stickMock.scrollEl.scrollHeight = 596
     renderer.render(
-      <AgentPanelV4Panel flow={[message('m1', 'line 1\nline 2\nline 3')]} context={{}} emptyOverride={<span />} composer={{ draft, onSubmit: vi.fn() }} />,
+      <AgentPanelV4Panel flow={[message('m1', 'line 1\nline 2\nline 3')]} context={{}} slotHandlers={slotHandlers} emptyOverride={<span />} composer={{ draft, onSubmit: vi.fn() }} />,
     )
     expect(stickMock.scrollEl.scrollTop).toBe(196)
 
@@ -152,7 +151,7 @@ describe('AgentPanelV4Panel synchronous bottom follow', () => {
     })
     const draft = { id: 'fixed', subscribe: () => () => {}, getSnapshot: () => '', write: () => {} }
     renderer.render(
-      <AgentPanelV4Panel flow={[message('m1', 'initial')]} context={{}} emptyOverride={<span />} composer={{ draft, onSubmit: vi.fn() }} />,
+      <AgentPanelV4Panel flow={[message('m1', 'initial')]} context={{}} slotHandlers={slotHandlers} emptyOverride={<span />} composer={{ draft, onSubmit: vi.fn() }} />,
     )
 
     // User scrolls up before state.isAtBottom updates
@@ -162,7 +161,7 @@ describe('AgentPanelV4Panel synchronous bottom follow', () => {
     stickMock.state.calculatedTargetScrollTop = 220
 
     renderer.render(
-      <AgentPanelV4Panel flow={[message('m1', 'initial + more streaming')]} context={{}} emptyOverride={<span />} composer={{ draft, onSubmit: vi.fn() }} />,
+      <AgentPanelV4Panel flow={[message('m1', 'initial + more streaming')]} context={{}} slotHandlers={slotHandlers} emptyOverride={<span />} composer={{ draft, onSubmit: vi.fn() }} />,
     )
     expect(stickMock.scrollEl.scrollTop).toBe(40)
   })
@@ -183,7 +182,7 @@ describe('AgentPanelV4Panel synchronous bottom follow', () => {
       stickMock.state.calculatedTargetScrollTop = 180
       stickMock.scrollEl.scrollHeight = 580
       renderer.render(
-        <AgentPanelV4Panel flow={[message('m1', 'line 1')]} context={{}} emptyOverride={<span />} composer={{ draft, onSubmit: vi.fn() }} />,
+        <AgentPanelV4Panel flow={[message('m1', 'line 1')]} context={{}} slotHandlers={slotHandlers} emptyOverride={<span />} composer={{ draft, onSubmit: vi.fn() }} />,
       )
       expect(stickMock.scrollEl.scrollTop).toBe(180)
     } finally {
