@@ -63,9 +63,9 @@
 ### 2.4 转场入口（挂在剪切点上的对象）
 
 - 接缝悬停（±8px）出虚线「+」把手；点一下直接落默认转场（叠化 · 15 帧，`timelineTransition.ts:3`），不弹表单。
-- （2026-12-23 起标记不再单占一行：有多长画多宽的斜线压在接缝上，小钮在 `TimelineSeam.tsx`，见 `docs/design/boards/2026-12-23-timeline/`）已有转场的标记 `⧉ 12f` 改成 `<button>`，hover 描边；点开选择器：5 种类型照 i18n 词表（`timelineEditor.ts:54-60`），叠化 / 淡入淡出可渲染，匹配剪辑 / 甩镜明标「预览与导出暂不支持，将保持硬切」；时长 stepper（帧，上限随两端片段 derive）；删除。
-- 放不了的接缝把手灰显，title 给 9 条理由之一（`timelineVisualFeedback.ts:119-186`）。
-- 标记四态：已连接（accent）/ hover / 类型不支持（`--nomi-warning`）/ 空接缝「+」。
+- （2026-12-23 起标记不再单占一行：有多长画多宽的斜线压在接缝上，小钮在 `TimelineSeam.tsx`，见 `docs/design/boards/2026-12-23-timeline/`）已有转场的标记 `⧉ 12f` 改成 `<button>`，hover 描边；点开选择器可选硬切、叠化、淡入淡出。后两种可逐帧调整时长，上限取决于两端片段。三种都可删除。
+- 无效转场在接缝上显示原因，见 `timelineVisualFeedback.ts`。
+- 标记四态：已连接（accent）/ hover / 接缝无效（`--nomi-warning`）/ 空接缝「+」。
 
 ### 2.5 右键菜单（只放动词，形态照 `CategoryTree.tsx:352-399`）
 

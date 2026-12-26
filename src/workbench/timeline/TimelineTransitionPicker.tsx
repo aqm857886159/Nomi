@@ -1,19 +1,17 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconCheck, IconTrash, IconX } from '@tabler/icons-react'
+import { TRANSITION_TYPES } from '../../../electron/shared/timeline/transitionTypes'
 import { AnchoredPopover } from '../../design'
 import { useWorkbenchStore } from '../workbenchStore'
 import { cn } from '../../utils/cn'
 import { timelineTimecodePrecise } from './timelineTimecode'
-import type { TimelineTransitionType } from './timelineTypes'
 import type { TimelineTransitionFeedback } from './timelineVisualFeedback'
-
-const TYPES: TimelineTransitionType[] = ['cut', 'dissolve', 'fade', 'match_cut', 'whip_pan']
 
 /**
  * 转场选择器。**必须走 AnchoredPopover（Portal 到 body）**，不许改回原地 absolute：
  * 它挂在接缝那颗方块上，而方块住在轨道格 `.workbench-timeline-track__clips` 里——那一格是
- * `overflow-hidden`，原地定位会把选择器裁成「时长 − 12f +」一条边，五个类型和「删除转场」
+ * `overflow-hidden`，原地定位会把选择器裁成「时长 − 12f +」一条边，转场类型和「删除转场」
  * 全部露不出来也点不到（2026-09-06 真机撞上；49 个采样点只命中 7 个）。
  * 走查判据在 tests/ux/_assert.mjs 的 expectOverlayReachable，别只断言 toBeVisible。
  */
@@ -35,7 +33,6 @@ export function TimelineTransitionPicker({
   const { from, to } = feedback
   const maxFrames = Math.max(1, Math.floor(Math.min((from?.endFrame ?? 1) - (from?.startFrame ?? 0), (to?.endFrame ?? 1) - (to?.startFrame ?? 0)) - 1))
   const currentDuration = feedback.transition.type === 'cut' ? 0 : Math.min(maxFrames, Math.max(1, feedback.durationFrames ?? 15))
-  const unsupported = feedback.transition.type === 'match_cut' || feedback.transition.type === 'whip_pan'
 
   return (
     <AnchoredPopover anchorRef={anchorRef} align="center" gap={6} onClose={onClose}>
@@ -49,20 +46,19 @@ export function TimelineTransitionPicker({
         <strong className="text-micro font-semibold">{t('timelineEditor.transition.pickerTitle')}</strong>
         <button type="button" className="text-[var(--workbench-muted)]" aria-label={t('timelineEditor.transition.close')} onClick={onClose}><IconX size={14} /></button>
       </div>
-      <div className="grid grid-cols-2 gap-1">
-        {TYPES.map((type) => (
+      <div className="grid gap-1">
+        {TRANSITION_TYPES.map((type) => (
           <button
             key={type}
             type="button"
             className={cn('flex items-center justify-between rounded-[var(--nomi-radius-sm)] px-2 py-1.5 text-left text-micro hover:bg-[var(--workbench-hover)]', type === feedback.transition.type && 'bg-[var(--workbench-accent-soft)] text-[var(--workbench-accent)]')}
-            onClick={() => setTimelineTransition({ ...feedback.transition, type, ...(type === 'cut' ? {} : { durationFrames: Math.min(maxFrames, Math.max(1, currentDuration)) }) })}
+            onClick={() => setTimelineTransition({ ...feedback.transition, type, ...(type === 'cut' ? {} : { durationFrames: currentDuration || undefined }) })}
           >
             {t(`timelineEditor.transition.types.${type}`)}
             {type === feedback.transition.type ? <IconCheck size={13} /> : null}
           </button>
         ))}
       </div>
-      {unsupported ? <p className="mt-2 text-micro text-[var(--nomi-warning)]">{t('timelineEditor.transition.unsupportedNotice')}</p> : null}
       {feedback.transition.type !== 'cut' ? (
         /* 这一行是 <div> 不是 <label>：里面有两颗按钮、没有输入框，<label> 会把自己的
            文本挂到第一个可标注后代上——实测「−」这颗按钮的无障碍名变成了「时长 +」

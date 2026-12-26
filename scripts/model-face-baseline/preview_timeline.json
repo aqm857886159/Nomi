@@ -1,0 +1,48 @@
+{
+  "aliasBoundInput": null,
+  "alsoCovers": null,
+  "contractId": "timeline.read",
+  "description": "Inspect the exported cut: 6-12 frame contact sheet and measured clip/gap findings. After editing before declaring ready, or to inspect a stretch closely. Not for clip ids, text or revision (read_timeline). Both startFrame and endFrame, or neither. findings report measured facts (broken/usable/unchecked); let the user decide fixes (never auto-delete/crop). Visual judgments only \"look like\" it; if no picture was given, you have not seen the film. Nothing changes; it only reads.",
+  "effect": "read",
+  "effectGroups": null,
+  "examples": [
+    {
+      "arguments": {},
+      "when": "Look at the whole film:"
+    },
+    {
+      "arguments": {
+        "endFrame": 120,
+        "startFrame": 0
+      },
+      "when": "Look closely at the first four seconds at 30fps:"
+    }
+  ],
+  "execution": {
+    "timeoutMs": 30000
+  },
+  "internalGroup": "timeline",
+  "mcpTransportFields": null,
+  "name": "preview_timeline",
+  "nextAction": "none",
+  "profileReason": null,
+  "profiles": null,
+  "promptGuidelines": null,
+  "promptSnippet": "Inspect the exported cut: 6-12 frame contact sheet and measured clip/gap findings.",
+  "publishedJsonSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "endFrame": {
+        "description": "Exclusive.",
+        "minimum": 1,
+        "type": "integer"
+      },
+      "startFrame": {
+        "description": "Inclusive.",
+        "minimum": 0,
+        "type": "integer"
+      }
+    },
+    "type": "object"
+  }
+}

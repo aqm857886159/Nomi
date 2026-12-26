@@ -1,0 +1,66 @@
+{
+  "aliasBoundInput": null,
+  "alsoCovers": null,
+  "contractId": "skill.read",
+  "description": "Search Nomi's prompt library and creator skills by keyword (up to 5 matches). Looking for prompt recipes, camera moves, styles or on-demand creator skills before drafting or reading a full skill file. Not for project media (look_at_media) or models (list_models); save new skills with save_skill, read full skill files with read. Nothing changes; it only reads.",
+  "effect": "read",
+  "effectGroups": null,
+  "examples": [
+    {
+      "arguments": {
+        "kind": "video",
+        "query": "turntable"
+      },
+      "when": "Search video prompt recipes for product turntable:"
+    }
+  ],
+  "execution": {
+    "timeoutMs": 30000
+  },
+  "internalGroup": "skills",
+  "mcpTransportFields": null,
+  "name": "search_library",
+  "nextAction": "none",
+  "profileReason": "headlessHost",
+  "profiles": [
+    "internal"
+  ],
+  "promptGuidelines": null,
+  "promptSnippet": "Search Nomi's prompt library and creator skills by keyword (up to 5 matches).",
+  "publishedJsonSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "kind": {
+        "description": "Filter: image, video or skill.",
+        "enum": [
+          "image",
+          "video",
+          "skill"
+        ],
+        "type": "string"
+      },
+      "language": {
+        "description": "Preferred language rank boost (never filters).",
+        "enum": [
+          "zh-CN",
+          "en"
+        ],
+        "type": "string"
+      },
+      "model": {
+        "description": "Model keyword filter.\nmaxLength=120.",
+        "pattern": "\\S",
+        "type": "string"
+      },
+      "query": {
+        "description": "Search keywords.\nmaxLength=200.",
+        "pattern": "\\S",
+        "type": "string"
+      }
+    },
+    "required": [
+      "query"
+    ],
+    "type": "object"
+  }
+}

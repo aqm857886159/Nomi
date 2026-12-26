@@ -32,7 +32,8 @@ import {
 import { ToolbarActionMenu, ToolbarActionPanel } from '../nodes/ToolbarActionMenu'
 import { GridSplitPanel, type GridSplitSpec } from '../nodes/GridSplitPicker'
 import type { ImageTransformOp } from '../nodes/useNodeImageEditing'
-import type { CropGridSize } from '../nodes/render/ImageCropGridOverlay'
+import { CropGridDecisionControls } from '../nodes/render/ImageCropGridActionBar'
+import type { CropGridResult, CropGridSize } from '../nodes/render/ImageCropGridOverlay'
 import { useNodeStageHost } from '../nodes/nodeStageHostContext'
 import { useResultDownload } from '../nodes/useResultDownload'
 import { openWhiteboard } from '../nodes/whiteboard/whiteboardSession'
@@ -49,7 +50,7 @@ import type { QuickActionGuide } from './capabilityGuide'
  * 画布态严格收敛到 ≤5 颗主控（+ 外壳自动追加的上时间轴钮 = ≤6 颗直出按钮），全部共享同一几何档（h-7 / 16px / rounded-nomi-sm），
  * 且所有下拉菜单统一走单一 `WorkbenchMenu`（`aria-haspopup="menu"`，无分体按钮、无 dialog 触发混用）：
  *
- *   [定妆* / 生成视频]  [抠图]  [改图 ▾]  [多机位与宫格 ▾]  [⋯ 更多]  [时间轴]
+ *   [生成视频]  [抠图]  [改图 ▾]  [多机位与宫格 ▾]  [⋯ 更多]  [时间轴]
  *
  *   · **改图 ▾**：生成新图（图层分离 / 高清 / 扩图）— 分隔线 — 本机处理（画板 / 裁剪 / 旋转翻转）
  *   · **多机位与宫格 ▾**：多机位与推演（多机位九宫格 / 下一刻 / 前一刻 / 三视图 / 剧情四宫格）— 分隔线 — 切宫格 / 切成 N 张*
@@ -60,15 +61,17 @@ export type ImageQuickActionsToolbarProps = {
   reportFeedback: (message: string) => void
   node: GenerationCanvasNode
   editGrid: CropGridSize | null
+  editDraft?: CropGridResult | null
   imageOpBusy: boolean
   onGridSplit: (spec: GridSplitSpec) => void
   onCrop: () => void
+  onCancelEdit?: () => void
+  onConfirmEdit?: (draft: CropGridResult) => void
   onTransform: (op: ImageTransformOp) => void
   onRemoveBackground?: () => void
   removeBackgroundBusy?: boolean
   onPreview: () => void
   onOpenProvenance: () => void
-  isAnchor?: boolean
   canFreezeShot?: boolean
   frozen?: boolean
   onToggleFreeze?: () => void
@@ -120,8 +123,8 @@ const menuIcon = (component: unknown): WorkbenchMenuIcon => component as Workben
 
 export default function ImageQuickActionsToolbar(props: ImageQuickActionsToolbarProps): JSX.Element {
   const {
-    reportFeedback, node, editGrid, imageOpBusy, onGridSplit, onCrop, onTransform, onRemoveBackground,
-    removeBackgroundBusy = false, onPreview, onOpenProvenance, isAnchor = false, canFreezeShot = false, frozen = false, onToggleFreeze,
+    reportFeedback, node, editGrid, editDraft = null, imageOpBusy, onGridSplit, onCrop, onCancelEdit, onConfirmEdit, onTransform, onRemoveBackground,
+    removeBackgroundBusy = false, onPreview, onOpenProvenance, canFreezeShot = false, frozen = false, onToggleFreeze,
     quickActionBlocked, quickActionGuides, onQuickAction,
   } = props
   const { t } = useTranslation()
@@ -207,6 +210,27 @@ export default function ImageQuickActionsToolbar(props: ImageQuickActionsToolbar
     )
   }
 
+  if (editGrid !== null) {
+    return (
+      <FloatingToolbarShell
+        ariaLabel={t('generationCommon.imageToolbar.aria')}
+        nodeId={null}
+        dataBoard="u2.image-toolbar.shell"
+        avoidBottomDocks
+      >
+        <div data-crop-grid-action-bar="canvas" className="inline-flex items-center">
+          <CropGridDecisionControls
+            editGrid={editGrid}
+            draft={editDraft}
+            busy={imageOpBusy}
+            onCancel={() => onCancelEdit?.()}
+            onConfirm={(confirmed) => onConfirmEdit?.(confirmed)}
+          />
+        </div>
+      </FloatingToolbarShell>
+    )
+  }
+
   const refineItems = makeRefineItems(undefined, true)
 
   const multiGridItems: WorkbenchMenuNode[] = [
@@ -264,7 +288,7 @@ export default function ImageQuickActionsToolbar(props: ImageQuickActionsToolbar
       icon: menuIcon(IconInfoCircle),
       onSelect: onOpenProvenance,
     },
-    ...(!isAnchor && canFreezeShot && onToggleFreeze
+    ...(canFreezeShot && onToggleFreeze
       ? [{
           id: 'toggle-frozen',
           label: frozen ? t('generationCommon.imageToolbar.shotFinalized') : t('generationCommon.imageToolbar.shotFinalize'),
@@ -282,16 +306,6 @@ export default function ImageQuickActionsToolbar(props: ImageQuickActionsToolbar
         nodeId={node.id}
         dataBoard="u2.image-toolbar.shell"
       >
-        {isAnchor && onToggleFreeze ? (
-          <ToolbarButton
-            actionId="toggle-frozen"
-            icon={frozen ? <IconCheck size={I.size} stroke={I.stroke} /> : <IconLock size={I.size} stroke={I.stroke} />}
-            label={frozen ? t('generationCommon.imageToolbar.frozen') : t('generationCommon.imageToolbar.freeze')}
-            accent={!frozen}
-            title={frozen ? t('generationCommon.imageToolbar.frozenHint') : t('generationCommon.imageToolbar.freezeHint')}
-            onClick={onToggleFreeze}
-          />
-        ) : null}
         {imageUrl && node.kind === 'image' ? (
           <ToolbarButton
             icon={<IconVideo size={I.size} stroke={I.stroke} />}

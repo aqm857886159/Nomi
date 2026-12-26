@@ -1,0 +1,176 @@
+{
+  "aliasBoundInput": null,
+  "alsoCovers": null,
+  "contractId": "generation.plan",
+  "description": "Create reference cards for recurring characters, places, props or styles. Before add_shots; pass returned ids in anchorIds. One-offs go in add_shots; edit cards with update_shots. Not for arrange_canvas, make_artifact or stage_shot. This local change cannot be undone in Nomi. This local edit grants no new spending permission; use the tool result for any generation status.",
+  "effect": "reversible_local",
+  "effectGroups": [
+    "canvas-node-creation"
+  ],
+  "examples": [
+    {
+      "arguments": {
+        "anchors": [
+          {
+            "kind": "character",
+            "prompt": "二十多岁女生，齐肩黑发，米色风衣，正面半身，纯色背景",
+            "staticFeatures": "齐肩黑发，左眉有一颗痣",
+            "title": "小林"
+          }
+        ]
+      },
+      "when": "Create a recurring character."
+    }
+  ],
+  "execution": {
+    "timeoutMs": 60000
+  },
+  "internalGroup": "generation",
+  "mcpTransportFields": null,
+  "name": "add_anchors",
+  "nextAction": "none",
+  "profileReason": "headlessHost",
+  "profiles": [
+    "internal"
+  ],
+  "promptGuidelines": [
+    "Read before you write: use only IDs read in this conversation.",
+    "When YOU compose a node prompt (the user asked you to write or polish it, or only described an idea): high-quality generation prompt, in the SAME language as the user (Chinese user → Chinese prompt). Write it as a STRUCTURED skeleton, not a run-on sentence. When the user supplied the exact prompt text, copy it verbatim instead and add nothing (no extra atmosphere, light or style words). The skeleton:\n- character/scene reference card: stable appearance/environment description + unified style keywords (neutral full-body pose for a character, empty wide establishing shot for a scene; no plot action).\n- image / keyframe shot: scene·time·light → subject·action·expression → shot language (wide / close-up / low-angle…) → style keywords.\n- video shot: camera move (push / pull / pan / track…) → on-screen action progression → rhythm & duration feel; do NOT restate the static keyframe description.\nKeep the same subject's appearance description consistent across shots. agent-artifact nodes carry no prompt: send an empty string."
+  ],
+  "promptSnippet": "Create reference cards for recurring characters, places, props or styles.",
+  "publishedJsonSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "anchors": {
+        "description": "Cards",
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "carrier": {
+              "description": "Image or text-only",
+              "enum": [
+                "visual",
+                "text"
+              ],
+              "type": "string"
+            },
+            "dynamicFeatures": {
+              "description": "Clothes/state",
+              "type": "string"
+            },
+            "kind": {
+              "description": "Card kind",
+              "enum": [
+                "character",
+                "scene",
+                "prop",
+                "style"
+              ],
+              "type": "string"
+            },
+            "prompt": {
+              "description": "Plain look, no action\nmaxLength=8000.",
+              "pattern": "[\\s\\S]",
+              "type": "string"
+            },
+            "references": {
+              "description": "Asset ids from look_at_media",
+              "items": {
+                "pattern": "\\S",
+                "type": "string"
+              },
+              "maxItems": 30,
+              "type": "array"
+            },
+            "scope": {
+              "description": "All or named shots",
+              "enum": [
+                "all",
+                "selective"
+              ],
+              "type": "string"
+            },
+            "staticFeatures": {
+              "description": "Unchanging features",
+              "type": "string"
+            },
+            "title": {
+              "description": "Name\nmaxLength=120.",
+              "pattern": "\\S",
+              "type": "string"
+            },
+            "variants": {
+              "description": "Other looks",
+              "items": {
+                "pattern": "\\S",
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "kind",
+            "title",
+            "prompt"
+          ],
+          "type": "object"
+        },
+        "maxItems": 40,
+        "minItems": 1,
+        "type": "array"
+      },
+      "aspectRatio": {
+        "description": "e.g. 16:9 or auto",
+        "pattern": "\\S",
+        "type": "string"
+      },
+      "modeId": {
+        "description": "From list_models (default matches refs)",
+        "pattern": "\\S",
+        "type": "string"
+      },
+      "model": {
+        "description": "Full model name (default user's)",
+        "pattern": "\\S",
+        "type": "string"
+      },
+      "operationId": {
+        "description": "Plan id, or \"new\" (default current plan)\nmaxLength=160.",
+        "pattern": "\\S",
+        "type": "string"
+      },
+      "options": {
+        "description": "Model options (e.g. resolution)",
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "name": {
+              "description": "From list_models",
+              "pattern": "\\S",
+              "type": "string"
+            },
+            "value": {
+              "description": "String value",
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "value"
+          ],
+          "type": "object"
+        },
+        "type": "array"
+      },
+      "variantId": {
+        "description": "From list_models",
+        "pattern": "\\S",
+        "type": "string"
+      }
+    },
+    "required": [
+      "anchors"
+    ],
+    "type": "object"
+  }
+}

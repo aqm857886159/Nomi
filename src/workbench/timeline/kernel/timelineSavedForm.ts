@@ -1,3 +1,5 @@
+import { captionLookSchema } from '../../../../electron/shared/agentCapabilities/timelineVisuals'
+import { TRANSITION_TYPES } from '../../../../electron/shared/timeline/transitionTypes'
 import {
   asSavedArray as asArray,
   asSavedRecord as asRecord,
@@ -65,7 +67,6 @@ export type UnreadTimelineContent = {
 type LoadedTimeline = { timeline: Composition & KernelTimeline; unread: UnreadTimelineContent | null }
 
 const DEFAULT_TIMELINE_FPS = 30
-const TRANSITION_TYPES: TimelineTransition['type'][] = ['cut', 'dissolve', 'fade', 'match_cut', 'whip_pan']
 const AUDIO_ROLES: readonly TimelineAudioRole[] = ['voiceover', 'bgm', 'sfx', 'other']
 const readAudioRole = (value: unknown): TimelineAudioRole | undefined => AUDIO_ROLES.find((role) => role === value)
 
@@ -135,6 +136,11 @@ function readTextClip(input: unknown): TimelineTextClip | null {
   if (x !== null && y !== null) clip.position = { x, y }
   if (Number.isFinite(Number(raw.scale))) clip.scale = clampScale(Number(raw.scale))
   if (Number.isFinite(Number(raw.rotation))) clip.rotation = Number(raw.rotation)
+  const look = asRecord(raw.look)
+  if (typeof look?.preset === 'string') {
+    const parsed = captionLookSchema.safeParse(look)
+    clip.look = parsed.success ? parsed.data : { preset: look.preset }
+  }
   if (typeof raw.fontFamily === 'string' && raw.fontFamily) clip.fontFamily = raw.fontFamily
   return clip
 }

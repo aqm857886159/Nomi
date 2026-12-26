@@ -1,0 +1,53 @@
+{
+  "aliasBoundInput": null,
+  "alsoCovers": null,
+  "contractId": "document.read",
+  "description": "Read the creation document or current selection as plain text. Before editing/splitting the script, or when the user on the creation page says \"this\" (scope selection). Not for canvas shots (look_at_canvas). Ask if selection is empty. scope: full (default) or selection. Truncated to 2000 lines or 50KB if longer. Nothing changes; it only reads.",
+  "effect": "read",
+  "effectGroups": null,
+  "examples": [
+    {
+      "arguments": {},
+      "when": "Read the whole document:"
+    },
+    {
+      "arguments": {
+        "scope": "selection"
+      },
+      "when": "Resolve \"this part\":"
+    }
+  ],
+  "execution": {
+    "timeoutMs": 30000
+  },
+  "internalGroup": null,
+  "mcpTransportFields": {
+    "documentId": {
+      "description": "Defaults to the active creation document.",
+      "minLength": 1,
+      "type": "string"
+    }
+  },
+  "name": "read_script",
+  "nextAction": "none",
+  "profileReason": null,
+  "profiles": null,
+  "promptGuidelines": [
+    "Read before you write: use only IDs read in this conversation."
+  ],
+  "promptSnippet": "Read the creation document or current selection as plain text.",
+  "publishedJsonSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "scope": {
+        "description": "full (default) or selection.",
+        "enum": [
+          "full",
+          "selection"
+        ],
+        "type": "string"
+      }
+    },
+    "type": "object"
+  }
+}

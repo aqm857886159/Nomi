@@ -1,0 +1,59 @@
+{
+  "aliasBoundInput": null,
+  "alsoCovers": [
+    "export.read"
+  ],
+  "contractId": "generation.run.read",
+  "description": "Read a generation or export job's stage, progress, result ref and cost. Checking job status/cost or before cancel_job. Never starts or retries work; not for stopping a job (cancel_job). Copy domain and jobId from taskRef (generate, export_video, look_at_canvas). Node IDs are not task IDs. Nothing changes; it only reads.",
+  "effect": "read",
+  "effectGroups": [
+    "job-status-cancel"
+  ],
+  "examples": [
+    {
+      "arguments": {
+        "domain": "generation",
+        "jobId": "op-1"
+      },
+      "when": "Check a running job:"
+    }
+  ],
+  "execution": {
+    "timeoutMs": 30000
+  },
+  "internalGroup": "generation",
+  "mcpTransportFields": null,
+  "name": "check_job",
+  "nextAction": "none",
+  "profileReason": "mcpHandwrittenTransport",
+  "profiles": [
+    "internal"
+  ],
+  "promptGuidelines": [
+    "Read before you write: use only IDs read in this conversation."
+  ],
+  "promptSnippet": "Read a generation or export job's stage, progress, result ref and cost.",
+  "publishedJsonSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "domain": {
+        "description": "Domain from taskRef (never infer from node ID).",
+        "enum": [
+          "generation",
+          "export"
+        ],
+        "type": "string"
+      },
+      "jobId": {
+        "description": "Job id from taskRef.\nmaxLength=160.",
+        "pattern": "\\S",
+        "type": "string"
+      }
+    },
+    "required": [
+      "jobId",
+      "domain"
+    ],
+    "type": "object"
+  }
+}

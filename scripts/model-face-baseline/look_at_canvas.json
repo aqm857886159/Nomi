@@ -1,0 +1,32 @@
+{
+  "aliasBoundInput": null,
+  "alsoCovers": null,
+  "contractId": "canvas.read",
+  "description": "Read canvas nodes, shot rows, links, groups and selection. Before editing shots, links or groups, or when resolving shot numbers. Not for script (read_script), timeline (read_timeline) or media (look_at_media). No arguments. Source of all canvas ids. Nothing changes; it only reads.",
+  "effect": "read",
+  "effectGroups": null,
+  "examples": [
+    {
+      "arguments": {},
+      "when": "Always call it with no arguments:"
+    }
+  ],
+  "execution": {
+    "timeoutMs": 30000
+  },
+  "internalGroup": null,
+  "mcpTransportFields": null,
+  "name": "look_at_canvas",
+  "nextAction": "none",
+  "profileReason": null,
+  "profiles": null,
+  "promptGuidelines": [
+    "Read before you write: use only IDs read in this conversation."
+  ],
+  "promptSnippet": "Read canvas nodes, shot rows, links, groups and selection.",
+  "publishedJsonSchema": {
+    "additionalProperties": false,
+    "properties": {},
+    "type": "object"
+  }
+}
