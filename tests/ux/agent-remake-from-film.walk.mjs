@@ -1,0 +1,229 @@
+#!/usr/bin/env node
+// 真实用户任务（R13）：接广告片的人把客户甩来的一条片子拖进画布，放三张产品图，说一句「照这个给我的产品拍一条」。
+// 从这一句到能导出的成片，他只点头三下（出场的人那张图 → 先拍最难的一镜 → 拍其余几镜），一个字不用再打。
+//
+// 走通要同时成立，少一样都算没做成：
+//   ① 助手自己拆片：没有人去点「拆解」，画布上长出那张拆解表；短片不弹报价；
+//   ② 出图、出片要等几分钟，等的是助手不是他：供应商压着不出片的那段时间里，助手没有接着往下做、也没有结束这一轮；
+//      一放开它自己接着剪；
+//   ③ 每一条有产品的镜头，供应商收到的请求里都带着他给的三张产品图；原片那条视频和它的画面帧一张都没有发出去；
+//   ④ 拆解表里每一镜都对得上学的是原片哪一镜；
+//   ⑤ 他按「导出」，磁盘上真有一条片子，长度等于剪出来的长度；
+//   ⑥ 他说「第三镜换成白天」：只重拍第三镜；他说行之前片子里还是旧的那条，说了行才换，别的镜头和位置一个不动。
+//
+// 两个反面都会红：什么都不做（助手只会说「请先点拆解」）过不了 ①；每一步都弹卡、走不到出片过不了点头次数和 ⑤。
+// 只有远端供应商是本机回环夹具（零额度）；大脑按剧本出牌，工具、写表、付费卡、画布、剪辑、导出全是真的。
+import fs from 'node:fs'
+import path from 'node:path'
+
+import { DEFAULT_TIMEOUT_MS, clickOrFail, expect, expectAbsent, proveProbe, waitForVisualQuiescence } from './_assert.mjs'
+import { ASK, FILM_SHOTS, canvasNodes, customerFiles, dropCustomerFiles, filmSeconds, productAssetIds, readCanvasReceipt, readFilmFrames } from './_remakeFilm.mjs'
+import { canvasFitView, switchWorkspace } from './_shell.mjs'
+import { stationTimeout } from './_station-budget.mjs'
+import {
+  APPROVAL_CARD, CANVAS_PANEL, INTERVENTION_CONFIRM, createRuntimeWalk, openCanvas, readProject, sendCanvas,
+} from './agent-runtime-walk-support.mjs'
+import { draftShotIdsOf, operationIdOf, scriptTurn, standingBackgroundResponders } from './full-walk/brain.mjs'
+
+process.env.NOMI_WALK_UNPRICED_MODEL = '1'
+
+const IMAGE = 'gpt-image-2@apimart'
+const VIDEO = 'doubao-seedance-2.0@apimart'
+const FPS = 30
+/** 新片四镜：学原片第几镜、剪成几秒、画面里有没有产品。第四镜是最难的那一镜，先拍它。 */
+const SHOTS = [
+  { title: '掰开吐司', from: 'fact-1', seconds: 3, prompt: '近景，手掰开一片吐司，断面朝镜头' },
+  { title: '拿起牙膏', from: 'fact-3', seconds: 2.5, prompt: '中景，她从台面拿起那支牙膏，盖子朝右', product: true },
+  { title: '挤出膏体', from: 'fact-5', seconds: 3.5, prompt: '特写，牙膏挤在刷毛上，膏体是蓝色', product: true },
+  { title: '蓝变白', from: 'fact-8', seconds: 3, prompt: '特写，刷头在水里转，泡沫由蓝变白，牙膏立在旁边', product: true },
+]
+const SCRIPT = '# 照着拍的新剧本\n一支会变色的牙膏：刷够时间，泡沫才变白。'
+
+const walk = await createRuntimeWalk('remake-from-film', { generationProvider: 'apimart', trustFixtureOrigin: true })
+standingBackgroundResponders(walk.fixture)
+const reads = readFilmFrames(walk.fixture)
+const seen = {}
+const promptOf = (record) => String(record.body?.prompt ?? '')
+const timelineOf = async (win, projectId) => {
+  const { tracks } = (await readProject(win, projectId)).payload.timeline
+  return tracks.filter((track) => track.type !== 'audio').flatMap((track) => track.clips)
+    .filter((clip) => clip.sourceNodeId).map((clip) => ({ id: clip.id, node: clip.sourceNodeId, start: clip.startFrame, end: clip.endFrame, url: clip.url }))
+    .sort((left, right) => left.start - right.start)
+}
+
+let failure
+try {
+  const { win } = await walk.start({ first: true })
+  const { projectId, projectRoot } = await walk.newProject()
+  await openCanvas(win)
+  await dropCustomerFiles(win, projectId, customerFiles())
+  await waitForVisualQuiescence(win)
+  await walk.snap('dropped')
+
+  // 图和片都先压着：助手等得住，才算「不用他回来催」。
+  walk.fixture.holdTasks(true)
+  const made = scriptTurn(walk.fixture, { label: 'make', marker: ASK, steps: [
+    { name: 'look_at_canvas', args: {} },
+    { name: 'look_at_media', args: ({ previous }) => { seen.film = readCanvasReceipt(previous).filmNodeId; return { limit: 20 } } },
+    { name: 'take_apart_video', args: ({ previous }) => { seen.products = productAssetIds(previous); return { nodeId: seen.film } } },
+    { name: 'look_at_canvas', args: ({ previous }) => { seen.takenApart = previous; return {} } },
+    { name: 'write_script', args: ({ previous }) => { Object.assign(seen, readCanvasReceipt(previous)); return { where: 'end', content: SCRIPT } } },
+    { name: 'add_anchors', args: () => ({ model: IMAGE, aspectRatio: '9:16', anchors: [
+      { kind: 'character', title: '阿慢', prompt: '三十岁，睡衣，头发翘着一撮，正面半身，纯色背景' },
+      { kind: 'prop', title: '变色牙膏', prompt: '他给的那支牙膏', references: seen.products },
+    ] }) },
+    { name: 'add_shots', args: ({ previous }) => {
+      seen.operationId = operationIdOf(previous)
+      ;[seen.person, seen.product] = draftShotIdsOf(previous)
+      return { operationId: seen.operationId, media: 'video', model: VIDEO, variantId: 'mini', aspectRatio: '9:16', filmTableId: seen.tableNodeId,
+        shots: SHOTS.map((shot) => ({ title: shot.title, prompt: shot.prompt, durationSec: 4, filmRowIds: [shot.from], anchorIds: [seen.person, ...(shot.product ? [seen.product] : [])] })) }
+    } },
+    { name: 'generate', args: ({ previous }) => { seen.shots = draftShotIdsOf(previous).slice(-SHOTS.length); return { operationId: seen.operationId, shotIds: [seen.person] } } },
+    { name: 'check_job', args: () => ({ domain: 'generation', jobId: seen.operationId, untilDone: true }) },
+    { name: 'generate', args: ({ previous }) => { seen.afterPictures = previous; return { operationId: seen.operationId, shotIds: [seen.shots[3]] } } },
+    { name: 'check_job', args: () => ({ domain: 'generation', jobId: seen.operationId, untilDone: true }) },
+    { name: 'generate', args: ({ previous }) => { seen.afterHardest = previous; return { operationId: seen.operationId, shotIds: seen.shots.slice(0, 3) } } },
+    { name: 'check_job', args: () => ({ domain: 'generation', jobId: seen.operationId, untilDone: true }) },
+    { name: 'look_at_canvas', args: ({ previous }) => { seen.afterRest = previous; return {} } },
+    { name: 'add_clips', args: () => ({ clips: SHOTS.map((shot, index) => ({ sourceId: seen.nodeIds[index], sourceEndFrame: shot.seconds * FPS })) }) },
+    { name: 'add_texts', args: () => ({ texts: [{ text: '刷够了，它才变白。', startFrame: 270, endFrame: 345, style: 'caption' }] }) },
+    { name: 'preview_timeline', args: {} },
+    { text: '片子好了。' },
+  ] })
+  await sendCanvas(win, ASK)
+
+  // ① 他什么都没点，拆解表自己长出来。
+  await made.arrivals[3]
+  expect(reads.hits, `${FILM_SHOTS} 镜一镜读一次`).toBe(FILM_SHOTS)
+  await made.arrivals[4]
+  expect(seen.rowIds, '助手读得到拆出来的每一行').toHaveLength(FILM_SHOTS)
+
+  // 三下点头。每一下之前：供应商还没收到这一批；点完它才收到。
+  const card = win.locator(`${CANVAS_PANEL} ${APPROVAL_CARD}[data-kind="spend"]`)
+  let nods = 0
+  let cardSeen
+  const nod = async (label) => {
+    await expect(card, `${label}：付费卡在对话里等他`).toBeVisible({ timeout: stationTimeout({ operations: 2 }) })
+    cardSeen = await proveProbe(card, label)
+    await waitForVisualQuiescence(win)
+    await walk.snap(label)
+    await clickOrFail(card.locator(INTERVENTION_CONFIRM), label, { noWaitAfter: true })
+    nods += 1
+  }
+
+  await made.arrivals[7]
+  await canvasFitView(win, '看整张画布')
+  await nod('nod-1-person')
+  await expect.poll(() => walk.fixture.images.length, { message: '只出人的那一张，产品不另外画', timeout: DEFAULT_TIMEOUT_MS }).toBe(1)
+
+  // ② 供应商压着：查了好几次，助手还停在「等」那一步，没有接着往下走。
+  const turnsSoFar = async () => walk.fixture.requests.length
+  await made.arrivals[8]
+  const waitingAt = await turnsSoFar()
+  const firstTask = walk.fixture.images[0].taskId
+  const pollsBefore = walk.fixture.taskPolls(firstTask)
+  await expect.poll(() => walk.fixture.taskPolls(firstTask), { message: '图还没出，宿主一直在问', timeout: stationTimeout({ operations: 2 }) }).toBeGreaterThan(pollsBefore + 2)
+  expect(await turnsSoFar(), '等图的时候助手没有往下走，也没有结束这一轮').toBe(waitingAt)
+  await walk.snap('waiting-for-the-picture')
+  walk.fixture.holdTasks(false)
+
+  await made.arrivals[9]
+  expect(seen.afterPictures, '等到的那次读说得出哪张好了').toContain(seen.person)
+  await nod('nod-2-hardest-shot')
+  await expect.poll(() => walk.fixture.videos.length, { message: '先只拍最难的那一镜', timeout: DEFAULT_TIMEOUT_MS }).toBe(1)
+  expect(promptOf(walk.fixture.videos[0])).toContain('泡沫由蓝变白')
+  await made.arrivals[10]
+  const waitingForVideo = await turnsSoFar()
+  await expect.poll(() => walk.fixture.videoTaskPolls()[0] ?? 0, { message: '片还没出，宿主一直在问', timeout: stationTimeout({ operations: 2 }) }).toBeGreaterThan(2)
+  expect(await turnsSoFar(), '等片的时候助手没有往下走').toBe(waitingForVideo)
+  walk.fixture.releaseVideos()
+
+  await made.arrivals[11]
+  await nod('nod-3-the-rest')
+  await expect.poll(() => walk.fixture.videos.length, { message: '其余三镜一次拍完，最难那一镜不再拍', timeout: DEFAULT_TIMEOUT_MS }).toBe(SHOTS.length)
+
+  // 四镜都落在画布上，每一镜记着学的是原片哪一镜。
+  const filmed = async () => (await canvasNodes(win, projectId)).filter((node) => node.kind === 'video' && node.meta?.learnedFrom)
+  await expect.poll(async () => (await filmed()).filter((node) => node.result?.url).length, { timeout: stationTimeout({ operations: 4 }) }).toBe(SHOTS.length)
+  const newShots = await filmed()
+  seen.nodeIds = SHOTS.map((shot) => newShots.find((node) => node.meta.learnedFrom.rowIds?.[0] === shot.from)?.id)
+  expect(seen.nodeIds.every(Boolean), '④ 四镜都对得上原片那一镜').toBe(true)
+
+  await made.done
+  expect(nods, '从那一句话到成片，他一共点了三下').toBe(3)
+  await expectAbsent(card, { provenBy: cardSeen, message: '片子好了，没有卡还在等他' })
+
+  // ③ 产品镜头每一镜都带着三张产品图；原片和它的帧一张没发。
+  const sent = walk.fixture.videos.map((record) => ({ prompt: promptOf(record), body: JSON.stringify(record.body) }))
+  walk.report.videoRequests = walk.fixture.videos.map((record) => record.body)
+  const uploaded = walk.fixture.uploads.flatMap((record) => record.uploadFileNames)
+  walk.report.uploadedFiles = uploaded
+  expect(uploaded.filter((name) => /frame-at|fastcut/.test(name)), '原片的画面帧没有发给供应商').toEqual([])
+  for (const shot of SHOTS) {
+    const request = sent.find((record) => record.prompt.includes(shot.prompt.slice(0, 12)))
+    expect(request, `${shot.title} 发出去了`).toBeTruthy()
+    const pictures = new Set(request.body.match(/https?:\/\/[^"]+\.(?:jpg|png)/g) ?? [])
+    expect(pictures.size, `${shot.title}：人 1 张${shot.product ? ' + 产品 3 张' : ''}`).toBe(shot.product ? 4 : 1)
+  }
+
+  await waitForVisualQuiescence(win)
+  await canvasFitView(win, '拆解表和四镜')
+  await walk.snap('film-done-canvas')
+
+  // ⑤ 他自己按「导出」。
+  const cut = await timelineOf(win, projectId)
+  expect(cut.map((clip) => clip.node), '四镜按剧本的次序排好').toEqual(seen.nodeIds)
+  await switchWorkspace(win, 'preview')
+  await expect(win.locator('.workbench-preview-player__stage').first()).toBeVisible({ timeout: stationTimeout() })
+  await waitForVisualQuiescence(win)
+  await walk.snap('film-done-preview')
+  await clickOrFail(win.locator('[data-export-busy="false"]').first(), '导出')
+  const exportsDir = path.join(projectRoot, 'exports')
+  const films = () => (fs.existsSync(exportsDir) ? fs.readdirSync(exportsDir).filter((file) => file.endsWith('.mp4')) : [])
+  await expect.poll(() => films().length, { message: '磁盘上有一条成片', timeout: stationTimeout({ operations: 8 }) }).toBe(1)
+  const wanted = SHOTS.reduce((sum, shot) => sum + shot.seconds, 0)
+  expect(Math.abs(filmSeconds(path.join(exportsDir, films()[0])) - wanted), `成片 ${wanted} 秒`).toBeLessThan(0.3)
+  walk.report.film = path.join(exportsDir, films()[0])
+
+  // ⑥ 「第三镜换成白天」：只动第三镜；他说行才换进片子。
+  await openCanvas(win)
+  const others = (nodes) => nodes.filter((node) => node.id !== seen.nodeIds[2]).map((node) => [node.id, node.prompt, node.result?.url])
+  const before = others(await filmed())
+  const day = '特写，白天，窗光里牙膏挤在刷毛上，膏体是蓝色'
+  const again = scriptTurn(walk.fixture, { label: 'again', marker: '第三镜换成白天', steps: [
+    { name: 'update_shots', args: () => ({ operationId: seen.operationId, items: [{ shotId: seen.shots[2], prompt: day }] }) },
+    { name: 'generate', args: () => ({ operationId: seen.operationId, shotIds: [seen.shots[2]] }) },
+    { name: 'check_job', args: () => ({ domain: 'generation', jobId: seen.operationId, untilDone: true }) },
+    { text: '第三镜的白天版拍好了，你先看。行的话我换进片子里。' },
+  ] })
+  await sendCanvas(win, '第三镜换成白天')
+  await nod('nod-again-third-shot')
+  await again.done
+  expect(walk.fixture.videos.slice(SHOTS.length).map(promptOf), '只重拍第三镜').toEqual([expect.stringContaining('白天')])
+  const remade = async () => (await filmed()).find((node) => node.id === seen.nodeIds[2])
+  await expect.poll(async () => (await remade()).prompt, { timeout: DEFAULT_TIMEOUT_MS }).toContain('白天')
+  expect(others(await filmed()), '别的镜头一个字没动').toEqual(before)
+  expect(await timelineOf(win, projectId), '他点头之前，片子里还是旧的那条').toEqual(cut)
+
+  const swap = scriptTurn(walk.fixture, { label: 'swap', marker: '行，换上', steps: [
+    { name: 'read_timeline', args: {} },
+    { name: 'swap_clip_media', args: () => ({ clipId: cut[2].id, sourceId: seen.nodeIds[2] }) },
+    { text: '换好了，第三镜现在是白天。' },
+  ] })
+  await sendCanvas(win, '行，换上')
+  await swap.done
+  await expect.poll(async () => (await timelineOf(win, projectId))[2].url, { message: '说了行，片子里换成新的那条', timeout: DEFAULT_TIMEOUT_MS }).not.toBe(cut[2].url)
+  const after = await timelineOf(win, projectId)
+  expect(after.map(({ start, end }) => [start, end]), '每一镜的位置和长短都没动').toEqual(cut.map(({ start, end }) => [start, end]))
+  expect(after.filter((_, index) => index !== 2), '另外三镜还是原来那几条').toEqual(cut.filter((_, index) => index !== 2))
+  await walk.snap('third-shot-swapped')
+
+  walk.report.verified = ['the-assistant-takes-the-film-apart-itself', 'it-waits-for-the-pictures-and-clips', 'every-product-shot-carries-the-product-pictures',
+    'three-nods-one-sentence-one-film', 'only-the-named-shot-is-remade-and-swapped-after-his-yes']
+} catch (error) {
+  failure = error
+  process.exitCode = 1
+} finally {
+  walk.report.seen = { ...seen, takenApart: String(seen.takenApart ?? '').slice(0, 600) }
+  await walk.finish(failure)
+}

@@ -1,0 +1,102 @@
+// 「照着一条片子拍」两条走查共用的几样：客户甩来的那条片子、三张产品图、把文件拖进画布、替读图模型回话。
+import { spawnSync } from 'node:child_process'
+import { createRequire } from 'node:module'
+import path from 'node:path'
+
+import { makeTempDir } from '../../scripts/_test-temp.mjs'
+import { DEFAULT_TIMEOUT_MS, expect } from './_assert.mjs'
+import { deriveFastCutClip } from './_deconstructRealSteps.mjs'
+import { readProject } from './agent-runtime-walk-support.mjs'
+import { requireRealMediaAssets } from './fixtures/realMedia.mjs'
+
+/** 那条快剪片切出来就是 8 镜：≤ 30 次读图，按 12-16 定的规矩短片直接拆、不弹报价。 */
+export const FILM_SHOTS = 8
+export const ASK = '照这个给我的产品拍一条'
+
+const ffmpeg = () => createRequire(import.meta.url)('ffmpeg-static')
+
+/** 片子和三张产品图都从登记过的真素材里切出来，落在同一个临时目录。 */
+export function customerFiles() {
+  const dir = makeTempDir('nomi-remake-film-')
+  const film = deriveFastCutClip({ dir })
+  const source = requireRealMediaAssets(['video-ai-shot-640x360']).assets.get('video-ai-shot-640x360').file
+  const products = [0.2, 1.2, 2.2].map((second, index) => {
+    const file = path.join(dir, `product-${index + 1}.png`)
+    const cut = spawnSync(ffmpeg(), ['-v', 'error', '-y', '-ss', String(second), '-i', source, '-frames:v', '1', file])
+    if (cut.status !== 0) throw new Error(`从登记真素材切产品图失败：${String(cut.stderr).slice(0, 300)}`)
+    return file
+  })
+  return { film, products }
+}
+
+/** 成片有多长（秒）。 */
+export function filmSeconds(file) {
+  const read = spawnSync(ffmpeg(), ['-hide_banner', '-i', file], { encoding: 'utf8' })
+  const [, h, m, s] = /Duration: (\d+):(\d+):([\d.]+)/.exec(read.stderr) ?? []
+  if (s === undefined) throw new Error(`读不出成片时长：${read.stderr.slice(0, 300)}`)
+  return Number(h) * 3600 + Number(m) * 60 + Number(s)
+}
+
+/** 从访达拖一个文件到画布上的某一点（和真拖放走同一个 drop 事件）。 */
+async function dropFile(win, file, point) {
+  await win.evaluate(() => {
+    const input = Object.assign(document.createElement('input'), { type: 'file' })
+    input.dataset.remakeDrop = '1'
+    input.style.display = 'none'
+    document.body.appendChild(input)
+  })
+  await win.locator('input[data-remake-drop="1"]').setInputFiles(file)
+  await win.evaluate(({ x, y }) => {
+    const input = document.querySelector('input[data-remake-drop="1"]')
+    const dataTransfer = new DataTransfer()
+    dataTransfer.items.add(input.files[0])
+    const init = { bubbles: true, cancelable: true, clientX: x, clientY: y, dataTransfer }
+    const target = document.elementFromPoint(x, y)
+    for (const type of ['dragenter', 'dragover', 'drop']) target.dispatchEvent(new DragEvent(type, init))
+    input.remove()
+  }, point)
+}
+
+export const canvasNodes = async (win, projectId) => (await readProject(win, projectId)).payload.generationCanvas.nodes
+
+/** 他做的头一件事：片子放左边，三张产品图放右边。 */
+export async function dropCustomerFiles(win, projectId, { film, products }) {
+  const box = await win.locator('.generation-canvas-v2__stage').boundingBox()
+  const y = box.y + box.height * 0.42
+  const landed = async () => (await canvasNodes(win, projectId)).filter((node) => node.result?.url).length
+  await dropFile(win, film, { x: box.x + box.width * 0.28, y })
+  await expect.poll(landed, { message: '片子落进画布', timeout: DEFAULT_TIMEOUT_MS }).toBe(1)
+  for (const [index, file] of products.entries()) await dropFile(win, file, { x: box.x + box.width * (0.5 + index * 0.13), y })
+  await expect.poll(landed, { message: '三张产品图也落进画布', timeout: DEFAULT_TIMEOUT_MS }).toBe(1 + products.length)
+}
+
+/** 替读图模型回话。`gate(第几次)` 可以回一个 promise，把这一次压住。 */
+export function readFilmFrames(fixture, { gate } = {}) {
+  let asked = 0
+  return fixture.respond({
+    label: 'reads one shot of the film',
+    match: (body) => JSON.stringify(body).includes('shotSize'),
+    reply: async () => {
+      asked += 1
+      const nth = asked
+      await gate?.(nth)
+      return { type: 'text', text: JSON.stringify({
+        shotSize: '近景', mood: '安静', visual: `第 ${nth} 次读到的画面：一个人站在镜前`, onScreenText: '',
+        imagePrompt: 'a person in front of a mirror', motionPrompt: 'slow push in',
+      }) }
+    },
+  })
+}
+
+/** `look_at_canvas` 的回执里：那条片子的节点、拆解表的节点、每一行的行号。 */
+export function readCanvasReceipt(text) {
+  const receipt = String(text ?? '')
+  return {
+    filmNodeId: /^- (\S+) \| asset \| \S+\.mp4 \|/m.exec(receipt)?.[1],
+    tableNodeId: /^- (\S+) \| shot_table \|/m.exec(receipt)?.[1],
+    rowIds: [...receipt.matchAll(/^镜 \d+ \((fact-\d+)\)/gm)].map((match) => match[1]),
+  }
+}
+
+/** `look_at_media` 的回执里：他给的三张产品图。 */
+export const productAssetIds = (text) => JSON.parse(String(text)).media.filter((item) => item.name.startsWith('product-')).map((item) => item.id)
