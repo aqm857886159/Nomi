@@ -140,6 +140,7 @@ import {
   secondsToFrame,
   transcribeVideo,
 } from "./understanding";
+import { persistCachedTranscriptAsset } from "./transcriptCache";
 
 let world: World | null = null;
 let deactivateWorld: (() => void) | null = null;
@@ -422,11 +423,12 @@ describe("understanding.ts · single transcription owner", () => {
     const video = writeVideoAsset(project.id, "old.mp4", "old-bytes");
     state.timed = false;
     state.nextRaw = { language: "zh", segments: [{ start: 2, end: 3, text: "只有句子" }] };
-    await transcribeVideo({
+    const { asset } = await transcribeVideo({
       projectId: project.id, videoUrl: video.url, sourceAssetId: video.id,
-      leg: { vendorKey, modelKey: "m", grantId: "g1", nodeId: "n1" },
+      leg: { vendorKey: "local-speech", modelKey: "whisper-cpp-local", grantId: "g1", nodeId: "n1" },
       admission: TOKEN_ADMISSION, signal: new AbortController().signal,
     });
+    persistCachedTranscriptAsset(project.id, { ...asset, vendorKey });
     expect(readTranscript({ projectId: project.id, sourceAssetId: video.id })).toMatchObject({ status, totalSegments: count });
     resetTranscriptCacheForTests();
     expect(readTranscript({ projectId: project.id, sourceAssetId: video.id })).toMatchObject({ status, totalSegments: count });

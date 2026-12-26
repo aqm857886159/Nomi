@@ -72,10 +72,10 @@ describe('加完字幕再剪', () => {
     expect(after(kept, { kind: 'trim', clipId: 'b', edge: 'right', deltaFrame: -20 })).toBe('a1 60-130')
     expect(after(TWO, { kind: 'text', action: 'edit', clipId: 'a2', text: '改过' }, { kind: 'trim', clipId: 'a', edge: 'left', deltaFrame: 120, ripple: true })).toBe('改过 0-60 | a3 80-160 | b1 200-260 | b2 300-440')
   })
-  it('手写的字幕混在里面：老规矩不变，留空当删时不动', () => {
+  it('手写的字幕混在里面：老规矩不变，留空当删时不动；裁得太短挤到一起，照老规矩平分', () => {
     const mixed = film([['a', 'A', 0, 300], ['b', 'B', 300, 600]], [['a1', 'A', 20, 80], ['手写', null, 100, 160], ['b1', 'B', 320, 380]])
     expect(after(mixed, { kind: 'remove', clipIds: ['a'] })).toBe('手写 100-160 | b1 320-380')
-    expect(after(mixed, { kind: 'trim', clipId: 'a', edge: 'right', deltaFrame: -240 })).toBe('手写 0-60 | b1 320-380')
+    expect(after(mixed, { kind: 'trim', clipId: 'a', edge: 'right', deltaFrame: -240 })).toBe('a1 0-30 | 手写 30-60 | b1 320-380')
   })
   it('剪走再贴、复制一份：字幕还跟着它，贴出来的再裁也对', () => {
     const cutAway = editTimeline(TWO, [{ kind: 'remove', clipIds: ['a'], ripple: true }]).timeline

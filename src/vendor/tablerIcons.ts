@@ -23,6 +23,7 @@ export { default as IconPlug } from '@tabler/icons-react/dist/esm/icons/IconPlug
 export { default as IconPlugConnectedX } from '@tabler/icons-react/dist/esm/icons/IconPlugConnectedX.mjs'
 export { default as IconTimeline } from '@tabler/icons-react/dist/esm/icons/IconTimeline.mjs'
 export { default as IconSubtitles } from '@tabler/icons-react/dist/esm/icons/IconSubtitles.mjs'
+export { default as IconSubtitlesAi } from '@tabler/icons-react/dist/esm/icons/IconSubtitlesAi.mjs'
 export { default as IconTransitionLeft } from '@tabler/icons-react/dist/esm/icons/IconTransitionLeft.mjs'
 export { default as IconTransitionRight } from '@tabler/icons-react/dist/esm/icons/IconTransitionRight.mjs'
 export { default as IconUserCheck } from '@tabler/icons-react/dist/esm/icons/IconUserCheck.mjs'

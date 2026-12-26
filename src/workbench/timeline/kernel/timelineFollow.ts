@@ -92,11 +92,11 @@ function playedThrough(clips: readonly TimelineClip[], clip: TimelineClip): Span
 }
 /** 听出来的字幕跟着话走：话在素材的第几帧，它就在第几帧；话被裁掉的那截跟着裁，剩不下四分之一秒就没了。原来就被拖出这一段的那头不收。 */
 function followWords<T extends Item>(caption: T, owner: TimelineClip, shot: TimelineClip, was: Span, now: Span, fps: number): T | null {
-  const moved = moveTo(caption, caption.startFrame + shot.startFrame - shot.offsetStartFrame - owner.startFrame + owner.offsetStartFrame)
-  const startFrame = caption.startFrame >= was.startFrame ? Math.max(moved.startFrame, now.startFrame) : moved.startFrame
-  const endFrame = caption.endFrame <= was.endFrame ? Math.min(moved.endFrame, now.endFrame) : moved.endFrame
+  const shift = shot.startFrame - shot.offsetStartFrame - owner.startFrame + owner.offsetStartFrame
+  const startFrame = Math.max(caption.startFrame + shift, caption.startFrame >= was.startFrame ? now.startFrame : 0)
+  const endFrame = Math.min(caption.endFrame + shift, caption.endFrame <= was.endFrame ? now.endFrame : Infinity)
   if (endFrame - startFrame < Math.min(lengthOf(caption), Math.round(fps / 4))) return null
-  return startFrame === caption.startFrame && endFrame === caption.endFrame ? caption : { ...moved, startFrame, endFrame }
+  return startFrame === caption.startFrame && endFrame === caption.endFrame ? caption : { ...caption, startFrame, endFrame }
 }
 
 /** 跟着走的一段：原来的样子、现在的样子、原来归哪一镜、现在归哪一镜。 */

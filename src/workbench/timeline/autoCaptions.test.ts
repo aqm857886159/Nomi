@@ -6,20 +6,18 @@ import { startAutoCaptions, stopAutoCaptions, useAutoCaptions } from './autoCapt
 import { loadTimeline } from './kernel/timelineSavedForm'
 
 type Ask = { requestId: string; clipUrl: string; allowDownload?: boolean; answer: (result: ListenResult | null) => void }
-const world = vi.hoisted(() => ({ asks: [] as unknown[], cancelled: [] as string[], progress: new Set<(event: unknown) => void>(), project: new AbortController() }))
-const asks = world.asks as Ask[]
-vi.mock('../../desktop/bridge', async (original) => ({
-  ...await original<object>(),
-  getDesktopBridge: () => ({ video: {
-    listen: (payload: Ask) => new Promise((resolve) => world.asks.push({ ...payload, answer: resolve })),
-    cancelDeconstruct: async ({ requestId }: { requestId: string }) => { world.cancelled.push(requestId); return { ok: true } },
-    onListenProgress: (callback: (event: unknown) => void) => { world.progress.add(callback); return () => world.progress.delete(callback) },
-  } }),
-}))
+const world = vi.hoisted(() => ({ cancelled: [] as string[], progress: new Set<(event: unknown) => void>(), project: new AbortController() }))
+const asks: Ask[] = []
 vi.mock('../project/projectCanvasReadSurface', async (original) => ({
   ...await original<object>(),
   withProjectAction: (run: (project: unknown) => unknown) => run({ binding: { projectId: 'p' }, signal: world.project.signal, assertCurrent: () => undefined }),
 }))
+
+const video = {
+  listen: (payload: Ask) => new Promise((resolve) => asks.push({ ...payload, answer: resolve })),
+  cancelDeconstruct: async ({ requestId }: { requestId: string }) => { world.cancelled.push(requestId); return { ok: true } },
+  onListenProgress: (callback: (event: unknown) => void) => { world.progress.add(callback); return () => world.progress.delete(callback) },
+}
 
 const film = (...urls: string[]) => loadTimeline({
   fps: 30,
@@ -38,8 +36,8 @@ const answer = async (result: ListenResult | null, tookSeconds = 0) => {
 const tell = (download: string | null) => world.progress.forEach((callback) => callback({ requestId: asks[asks.length - 1].requestId, download }))
 const load = (...urls: string[]) => useWorkbenchStore.setState({ timeline: film(...urls), timelineHistory: createTimelineHistory() })
 
-beforeEach(() => { vi.useFakeTimers(); asks.length = 0; world.cancelled.length = 0; world.project = new AbortController() })
-afterEach(() => { stopAutoCaptions(); vi.useRealTimers() })
+beforeEach(() => { vi.useFakeTimers(); vi.stubGlobal('window', { nomiDesktop: { video } }); asks.length = 0; world.cancelled.length = 0; world.project = new AbortController() })
+afterEach(() => { stopAutoCaptions(); vi.useRealTimers(); vi.unstubAllGlobals() })
 
 describe('自动字幕', () => {
   it('一份素材只听一次，全听完才上，一步撤销；一会儿自己收起来', async () => {

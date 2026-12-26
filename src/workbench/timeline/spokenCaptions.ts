@@ -12,7 +12,7 @@ export type HeardFilm = ReadonlyMap<string, readonly HeardSegment[]>
 type SpeakingClip = TimelineClip & { url: string }
 type Word = { start: number; end: number; from: number; to: number }
 
-/** 一行最多多宽：汉字算 1，拉丁字母算半个。竖屏一行正好放下，横屏也没超过通行的 16 个字。 */
+/** 一行最多多宽：汉字算 1，拉丁字母算半个。竖屏一行正好放下，也没超过中文字幕通行的一行 16 个字。 */
 const LINE_WIDTH = 14
 /** 一句最少停这么久，一眨眼的字看不清；后面有话接着说就让给后面。 */
 const LEAST_SECONDS = 0.8
@@ -58,6 +58,9 @@ function linesOf(text: string, words: readonly Word[]): Word[][] {
   return [...linesOf(text, words.slice(0, at)), ...linesOf(text, words.slice(at))]
 }
 
+/** 中文字幕的通行写法：句中的逗号句号换成一个空格，行尾的都不留；问号叹号照留。英文标点照原样。 */
+const asCaption = (line: string) => line.replace(/[，。]/gu, ' ').replace(/[\s、；：]+$/u, '')
+
 /** 要新上哪几条字幕。已经有字幕的地方不再上，所以再点一次什么都不会多。 */
 export function spokenLines(timeline: TimelineState, heard: HeardFilm): SpokenLine[] {
   const taken: Span[] = timeline.textClips.filter((clip) => clip.style === 'caption')
@@ -65,7 +68,7 @@ export function spokenLines(timeline: TimelineState, heard: HeardFilm): SpokenLi
     const frameAt = (seconds: number) => clip.startFrame - clip.offsetStartFrame + Math.round(seconds * timeline.fps)
     const shown = ({ start, end }: Word) => { const middle = (frameAt(start) + frameAt(end)) / 2; return middle >= clip.startFrame && middle < clip.endFrame }
     const lines = (heard.get(clip.url) ?? []).flatMap((segment) => linesOf(segment.text, wordsOf(segment).filter(shown)).map((words) => ({ segment, words }))).flatMap(({ segment, words }) => {
-      const text = segment.text.slice(words[0].from, words[words.length - 1].to).replace(/[，。、；：]+$/u, '')
+      const text = asCaption(segment.text.slice(words[0].from, words[words.length - 1].to))
       return text ? [{ text, startFrame: Math.max(clip.startFrame, frameAt(words[0].start)), endFrame: Math.min(clip.endFrame, frameAt(words[words.length - 1].end)) }] : []
     })
     return lines.flatMap(({ text, startFrame, endFrame }, index) => {

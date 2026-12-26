@@ -32,8 +32,8 @@ const shown = (base: ReturnType<typeof film>, byUrl: Record<string, HeardSegment
 describe('字幕落在话响的那一帧', () => {
   const talk = { a: [say('大家好', 1), say('今天讲三件事。', 10)] }
   it('从素材中间放起、放在片子后面的一段：按它在片子里响的时间上', () => {
-    expect(shown(film({ videos: [{ url: 'a', startFrame: 0, endFrame: 900 }] }), talk)).toEqual(['大家好 30-54', '今天讲三件事 300-342'])
-    expect(shown(film({ videos: [{ url: 'b', startFrame: 0, endFrame: 100 }, { url: 'a', startFrame: 100, endFrame: 200, offsetStartFrame: 270 }] }), talk)).toEqual(['今天讲三件事 130-172'])
+    expect(shown(film({ videos: [{ url: 'a', startFrame: 0, endFrame: 900 }] }), talk)).toEqual(['大家好 30-54', '今天讲三件事 300-336'])
+    expect(shown(film({ videos: [{ url: 'b', startFrame: 0, endFrame: 100 }, { url: 'a', startFrame: 100, endFrame: 200, offsetStartFrame: 270 }] }), talk)).toEqual(['今天讲三件事 130-166'])
   })
   it('没露出来的话不上；说到一半被裁掉的只上露出来的那几个字', () => {
     expect(shown(film({ videos: [{ url: 'a', startFrame: 0, endFrame: 318 }] }), talk)).toEqual(['大家好 30-54', '今天讲 300-318'])
@@ -51,9 +51,10 @@ describe('字幕落在话响的那一帧', () => {
 describe('一句一行', () => {
   const whole = film({ videos: [{ url: 'a', startFrame: 0, endFrame: 900 }] })
   const texts = (segment: HeardSegment) => spokenLines(whole, heard({ a: [segment] })).map(({ text }) => text)
-  it('太长的句子断在标点上，行尾的逗号句号不留，问号留着', () => {
+  it('太长的句子断在标点上；逗号句号不写出来，句中的换成空格，问号留着', () => {
     expect(texts(say('先把素材都听一遍，再挑出能用的几句。', 0))).toEqual(['先把素材都听一遍', '再挑出能用的几句'])
     expect(texts(say('你真的想好了吗？', 0))).toEqual(['你真的想好了吗？'])
+    expect(texts(say('先听一遍，再剪。', 0))).toEqual(['先听一遍 再剪'])
   })
   it('没有标点就断在换气的地方，再没有就断在一个词说完的地方，词不拆开', () => {
     const breath = say('我们先看第一个镜头然后再看后面的', 0)

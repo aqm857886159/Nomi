@@ -1,0 +1,211 @@
+{
+  "$comment": "剪辑页点一下「自动字幕」（2026-12-27）。小的可见改动：没走 Claude Design 画布，用生产组件在真窗口里画真图交协调审。换外壳以后「字幕」栏里用同一个按钮和同一条提示。 对标（剪映自动字幕、Premiere 字幕轨、Netflix 字幕规范）写在设计卡 docs/plan/2026-12-27-auto-captions.md。",
+  "board": "AutoCaptions",
+  "approvedOn": "2026-12-27",
+  "stage": "built",
+  "manifestOnly": true,
+  "approval": {
+    "status": "已拍板",
+    "date": "2026-12-27",
+    "approver": "Mac 协调（小的可见改动由协调自批，2026-12-14 决定）",
+    "quote": "「都同意，按你说的做：两处同一个小组件，四种样子，跳过已有字幕，不给助手加动作。」「加完字幕再剪：把一段裁短、挪走、删掉，那一段的字幕要跟着裁、跟着挪、跟着没」「头一段还没听完就只写『在听第 1 段，共 6 段』，不编数。」",
+    "canvas": "生产组件真图（不进仓库）：六段口播 × 二十段名字很长的最窄窗口，中英 × 深浅",
+    "source": "PR 正文的「拍板图」与「验收证据」"
+  },
+  "designIntent": "片子里有人说话，点一下，字幕自己落到时间轴上，再逐句改。听的时候说清在听第几段、还要多久，随时能停；听完说加了几句、哪几段没听成。加完接着剪，字幕跟着话走，不用重上。",
+  "brand": {
+    "shows": "none",
+    "why": "工具里的一条动作和进度，不是谁在说话；第一次下载、没听成时创作者会担心，也不放"
+  },
+  "priorArt": "designs/preview/2026-12-26-editing@bc4899f",
+  "boundarySheet": [
+    {
+      "where": "提示条 · 段数最多",
+      "max": "时间轴上带声音的片段数，没有上限；真图画到 20 段",
+      "source": "src/workbench/timeline/spokenCaptions.ts（speakingClips）",
+      "layout": "只写第几段、共几段，不列名字",
+      "board": "AutoCaptions",
+      "element": "auto.listening"
+    },
+    {
+      "where": "提示条 · 没听成的名字最长",
+      "max": "没听成的每一段都列名字，名字没有长度上限",
+      "source": "src/workbench/preview/AutoCaptions.tsx（noticeOf）",
+      "layout": "最多两行，多的省略，鼠标停上去看全",
+      "board": "AutoCaptions",
+      "element": "auto.done"
+    },
+    {
+      "where": "提示条 · 最窄",
+      "max": "窗口 700×720",
+      "source": "electron/shared/mainWindowSize.json",
+      "layout": "提示条不超过播放器的宽，字先折成两行，按钮不缩",
+      "board": "AutoCaptions",
+      "element": "auto.ask"
+    },
+    {
+      "where": "时间轴上的一条字幕",
+      "max": "14 个汉字或 28 个字母",
+      "source": "src/workbench/timeline/spokenCaptions.ts（LINE_WIDTH）",
+      "layout": "太长的一句分成几条，先在标点断，再在换气的地方断",
+      "board": "AutoCaptions",
+      "element": "auto.lines"
+    }
+  ],
+  "components": [
+    "src/workbench/preview/AutoCaptions.tsx"
+  ],
+  "appearsIn": [
+    {
+      "place": "剪辑页播放器底下「文字」菜单的第一项，和它上方的提示条",
+      "files": [
+        "src/workbench/preview/PreviewControlBar.tsx"
+      ],
+      "board": "AutoCaptions",
+      "element": "auto.action"
+    }
+  ],
+  "functionCensus": [
+    {
+      "censusId": "AC-1",
+      "function": "把整条片子说的话上成字幕",
+      "before": "没有。只能一条条手打，或在画布的声音卡里一段段转",
+      "after": "auto.action",
+      "placement": "menu",
+      "ifRemoved": "一分钟口播要手打二十来条",
+      "frequency": "不知道；说话的片子每条都要上一次",
+      "peerPlacement": "剪映、CapCut 放在「文本 / 字幕」一栏的头一项；Premiere 放在「文本」面板的「转录」"
+    },
+    {
+      "censusId": "AC-2",
+      "function": "知道听到哪了、还要多久，随时能停",
+      "before": "没有",
+      "after": "auto.listening",
+      "placement": "direct",
+      "ifRemoved": "点完没动静，不知道是卡住还是在听"
+    },
+    {
+      "censusId": "AC-3",
+      "function": "手动加一条字幕、加一条标题",
+      "before": "「文字」菜单里两项",
+      "after": "auto.action",
+      "placement": "menu",
+      "ifRemoved": "没人说话的片子加不了字",
+      "frequency": "不知道",
+      "peerPlacement": "剪映的「文本」栏：新建文本和自动字幕挨着"
+    }
+  ],
+  "priorDecisions": [
+    {
+      "what": "聊天里没有的动作不替助手新加",
+      "source": "协调 2026-12-27；docs/design/nomi-design-system.md §1.0",
+      "stillValid": "算数：这一版只有剪辑页能点，助手照旧用自己的读稿和加字幕"
+    },
+    {
+      "what": "通知先看原地，再看状态，视线之外才用提示件",
+      "source": "docs/design/nomi-design-system.md §4.5",
+      "stillValid": "算数：提示条贴着点它的那排按钮，不弹到窗口角上"
+    },
+    {
+      "what": "镜头挪了、裁了、删了以后字幕怎么跟，只在 timelineFollow.ts 一处算",
+      "source": "docs/engineering/concept-owners/timeline.content-edit.json",
+      "stillValid": "算数：听出来的字幕跟得更细，加在同一处"
+    }
+  ],
+  "elements": [
+    {
+      "id": "auto.action",
+      "region": "「文字」菜单第一项",
+      "label": "「自动字幕 / Auto captions」；片子里没有带声音的片段时灰掉，停上去说为什么；正在听时灰掉",
+      "change": "added",
+      "states": [
+        "zh-en",
+        "dark",
+        "disabled"
+      ],
+      "component": "src/workbench/preview/AutoCaptions.tsx（AutoCaptionsButton）",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "点一下就开始，不弹设置",
+        "没有带声音的片段时点不动，写明原因",
+        "「加字幕」「加标题」照旧在它后面，一步不多"
+      ]
+    },
+    {
+      "id": "auto.ask",
+      "region": "播放器控制条上方的提示条",
+      "label": "第一次用：写明要下多少 MB、大概几分钟，「先不下」「下载」",
+      "change": "added",
+      "states": [
+        "zh-en",
+        "dark",
+        "narrow"
+      ],
+      "component": "src/workbench/preview/AutoCaptions.tsx（AutoCaptionsNotice）",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "没点「下载」不联网、不加字幕",
+        "点「先不下」提示条收走"
+      ]
+    },
+    {
+      "id": "auto.listening",
+      "region": "同一条提示条",
+      "label": "「在听第 2 段，共 6 段 · 约还要 20 秒」和「停」；头一段没听完不报时间；第一次下载时写下到哪了",
+      "change": "added",
+      "states": [
+        "zh-en",
+        "dark",
+        "narrow",
+        "max-count"
+      ],
+      "component": "src/workbench/preview/AutoCaptions.tsx（AutoCaptionsNotice）",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "头一段没听完只写第几段",
+        "点「停」立刻停，一条字幕都不加，听过的下次不重听"
+      ]
+    },
+    {
+      "id": "auto.done",
+      "region": "同一条提示条",
+      "label": "「加了 38 句字幕」；没人说话、说话的地方都有字幕了、哪几段没听成各说各的；没听成的能「再试一次」，否则 8 秒后自己收走",
+      "change": "added",
+      "states": [
+        "zh-en",
+        "dark",
+        "narrow",
+        "long-text"
+      ],
+      "component": "src/workbench/preview/AutoCaptions.tsx（AutoCaptionsNotice）",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "再点一次不会叠出第二份",
+        "有一段没听成时别的照样上，说出是哪几段"
+      ]
+    },
+    {
+      "id": "auto.lines",
+      "region": "时间轴的字幕行",
+      "label": "一句一条，时间对着话；逐句能改；裁、挪、删那一段画面，字幕跟着裁、跟着挪、跟着没",
+      "change": "changed",
+      "states": [
+        "max-count",
+        "zh-en"
+      ],
+      "component": "src/workbench/timeline/TimelineTextTrack.tsx（样子没改）",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "裁短一段，最后一句跟着短",
+        "挪走一段，它的几句跟着走",
+        "删掉一段，它的几句跟着没",
+        "撤销一次全回来"
+      ]
+    }
+  ]
+}
