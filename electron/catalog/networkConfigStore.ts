@@ -47,6 +47,19 @@ export function clearApiKeyPreservingSecondarySecrets(state: CatalogState, key: 
   }
 }
 
+/** Clear only the customConfig slot while retaining apiKey or encrypted networkConfig if present. */
+export function clearCustomConfigPreservingSecondarySecrets(state: CatalogState, key: string, t: string): void {
+  const existing = state.apiKeysByVendor[key];
+  if (!existing) return;
+  if (existing.apiKey || hasEncryptedNetworkConfig(existing)) {
+    const rest = { ...existing };
+    delete rest.customConfig;
+    state.apiKeysByVendor[key] = { ...rest, updatedAt: t };
+  } else {
+    delete state.apiKeysByVendor[key];
+  }
+}
+
 export type VendorBasePatch = {
   key: string;
   name?: string;
@@ -91,9 +104,9 @@ function encryptProxyUrl(plain: string): EncryptedSecretValue | undefined {
 function encryptExtraHeaders(plain: Record<string, string>): Record<string, EncryptedSecretValue> | undefined {
   const out: Record<string, EncryptedSecretValue> = {};
   for (const [rawName, rawValue] of Object.entries(plain)) {
-    const name = String(rawName || "").trim();
-    if (!name) continue;
-    const value = String(rawValue ?? "").trim();
+    const name = rawName.trim();
+    if (!name || typeof rawValue !== "string") continue;
+    const value = rawValue.trim();
     if (!value) continue;
     out[name] = encryptCustomSecretValue(value);
   }
@@ -117,14 +130,27 @@ export function decryptExtraHeaders(record: EncryptedNetworkConfig | undefined):
   return out;
 }
 
+function canonicalHeaderName(name: string): string {
+  return name.trim().toLowerCase();
+}
+
+function safeDiagnosticKey(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed || /[\\/@\s]/.test(trimmed) || trimmed.length > 64 || /^(?:sk-|nomi-sentinel-)/i.test(trimmed)) {
+    return "[redacted-key]";
+  }
+  return trimmed;
+}
+
 function findEncryptedHeader(
   encryptedHeaders: Record<string, EncryptedSecretValue> | undefined,
-  trimmedName: string,
+  rawName: string,
 ): EncryptedSecretValue | undefined {
   if (!encryptedHeaders) return undefined;
-  if (encryptedHeaders[trimmedName]) return encryptedHeaders[trimmedName];
+  const target = canonicalHeaderName(rawName);
+  if (!target) return undefined;
   for (const [key, secret] of Object.entries(encryptedHeaders)) {
-    if (key.trim() === trimmedName) return secret;
+    if (canonicalHeaderName(key) === target) return secret;
   }
   return undefined;
 }
@@ -217,14 +243,14 @@ export function metaWithoutExtraHeaders(meta: unknown): unknown {
   return Object.keys(clean).length > 0 ? clean : undefined;
 }
 
-/** string→string, trimmed, dropping empty keys/values (matches extractVendorExtraHeaders shape). */
+/** string→string, trimmed, dropping non-strings and empty keys/values (never coerces hostile objects). */
 function normalizedExtraHeaders(raw: unknown): Record<string, string> {
   if (!isJsonRecord(raw)) return {};
   const out: Record<string, string> = {};
   for (const [rawName, rawValue] of Object.entries(raw)) {
-    const name = String(rawName || "").trim();
-    if (!name) continue;
-    const value = String(rawValue ?? "").trim();
+    const name = rawName.trim();
+    if (!name || typeof rawValue !== "string") continue;
+    const value = rawValue.trim();
     if (value) out[name] = value;
   }
   return out;
@@ -332,7 +358,7 @@ export function assertNoEncryptedNetworkPlaintextLeak(state: CatalogState): void
     const plainProxy = typeof vendor.network?.proxyUrl === "string" ? vendor.network.proxyUrl.trim() : "";
     if (plainProxy && encrypted.proxyUrl?.value) {
       throw new Error(
-        `[catalog] refusing to write: vendor "${vendor.key}" has both encrypted and plaintext proxyUrl (CATALOG_NETWORK_PLAINTEXT_LEAK_REFUSED).`,
+        `[catalog] refusing to write: vendor "${safeDiagnosticKey(vendor.key)}" has both encrypted and plaintext proxyUrl (CATALOG_NETWORK_PLAINTEXT_LEAK_REFUSED).`,
       );
     }
     const metaRec = isJsonRecord(vendor.meta) ? vendor.meta : undefined;
@@ -342,7 +368,7 @@ export function assertNoEncryptedNetworkPlaintextLeak(state: CatalogState): void
         const plainVal = typeof rawValue === "string" ? rawValue.trim() : "";
         if (name && plainVal && findEncryptedHeader(encrypted.extraHeaders, name)?.value) {
           throw new Error(
-            `[catalog] refusing to write: vendor "${vendor.key}" has both encrypted and plaintext extraHeaders["${name}"] (CATALOG_NETWORK_PLAINTEXT_LEAK_REFUSED).`,
+            `[catalog] refusing to write: vendor "${safeDiagnosticKey(vendor.key)}" has both encrypted and plaintext extraHeaders["${safeDiagnosticKey(name)}"] (CATALOG_NETWORK_PLAINTEXT_LEAK_REFUSED).`,
           );
         }
       }
@@ -558,11 +584,23 @@ export function projectPersistedCatalogState(
       if (proxyUrl) base.network = { ...vendor.network, proxyUrl };
       const legacyHeaders = normalizedExtraHeaders(isJsonRecord(vendor.meta) ? vendor.meta.extraHeaders : undefined);
       const decryptedHeaders: Record<string, string> = {};
+      const encryptedCanonical = new Set<string>();
       for (const [name, secret] of Object.entries(key?.networkConfig?.extraHeaders ?? {})) {
+        const trimmed = name.trim();
+        if (!trimmed) continue;
         const value = unlock(secret);
-        if (value && name.trim()) decryptedHeaders[name.trim()] = value;
+        if (value) {
+          decryptedHeaders[trimmed] = value;
+          encryptedCanonical.add(canonicalHeaderName(trimmed));
+        }
       }
-      const mergedHeaders = { ...legacyHeaders, ...decryptedHeaders };
+      const mergedHeaders: Record<string, string> = {};
+      for (const [name, value] of Object.entries(legacyHeaders)) {
+        if (!encryptedCanonical.has(canonicalHeaderName(name))) {
+          mergedHeaders[name] = value;
+        }
+      }
+      Object.assign(mergedHeaders, decryptedHeaders);
       if (Object.keys(mergedHeaders).length) base.meta = { ...(isJsonRecord(vendor.meta) && vendor.meta), extraHeaders: mergedHeaders };
       return base;
     }),

@@ -731,4 +731,138 @@ describe("credential-bearing network config secure persistence", () => {
     });
     expect(store.readCatalog().vendors[0]?.network?.proxyUrl).toBe("http://u:new-enc-proxy@127.0.0.1:8888");
   });
+
+  it("matches HTTP header names case-insensitively across conflict refusal, F29 recovery, partial set, and runtime projection", async () => {
+    const sealed = (plain: string) => ({ enc: "safeStorage" as const, value: seal(plain).toString("base64") });
+
+    // 1) Conflicting case-variant: plaintext `authorization` vs encrypted `Authorization` -> fail-closed & no duplicate in projection.
+    const conflicted = {
+      version: CURRENT_CATALOG_VERSION,
+      unverifiedUsableRecovered: true,
+      modelDeclarationDefaultsApplied: true,
+      vendors: [
+        vendor({ meta: { extraHeaders: { authorization: "Bearer plain-different", "X-Legacy": "keep-me" } } }, "relay"),
+        vendor({}, "other"),
+      ],
+      models: [],
+      mappings: [],
+      apiKeysByVendor: {
+        relay: {
+          vendorKey: "relay",
+          apiKey: "",
+          enc: "plain",
+          enabled: false,
+          createdAt: timestamp,
+          updatedAt: timestamp,
+          networkConfig: { extraHeaders: { Authorization: sealed("Bearer enc-real") } },
+        },
+      },
+    };
+    const rawConflicted = JSON.stringify(conflicted, null, 2);
+    fs.writeFileSync(catalogFile(), rawConflicted, "utf8");
+    const store1 = await import("./catalogStore");
+
+    // Runtime projection must NOT emit both `authorization` and `Authorization`; encrypted wins + legacy X-Legacy survives.
+    const projectedHeaders = store1.extractVendorExtraHeaders(store1.readCatalog().vendors[0]!)!;
+    expect(projectedHeaders).toEqual({ Authorization: "Bearer enc-real", "X-Legacy": "keep-me" });
+    expect(Object.keys(projectedHeaders).filter((k) => k.toLowerCase() === "authorization")).toEqual(["Authorization"]);
+
+    // Regular model write must be refused fail-closed, leaving raw bytes untouched.
+    expect(() =>
+      store1.upsertModelCatalogModel({ vendorKey: "other", modelKey: "m1", labelZh: "M1", kind: "text", enabled: true }),
+    ).toThrow(/CATALOG_NETWORK_PLAINTEXT_LEAK_REFUSED/);
+    expect(fs.readFileSync(catalogFile(), "utf8")).toBe(rawConflicted);
+    expect(fs.existsSync(path.join(mockedUserDataRoot, "model-catalog.bak.json"))).toBe(false);
+
+    // 2) Equal-value case-variant: plaintext `authorization` === encrypted `Authorization` -> reconciles cleanly, partial set preserves X-Legacy without case duplicates.
+    vi.resetModules();
+    const equalCase = {
+      ...conflicted,
+      vendors: [
+        vendor({ meta: { extraHeaders: { authorization: "Bearer enc-real", "X-Legacy": "keep-me" } } }, "relay"),
+        vendor({}, "other"),
+      ],
+    };
+    fs.writeFileSync(catalogFile(), JSON.stringify(equalCase, null, 2), "utf8");
+    const store2 = await import("./catalogStore");
+
+    safeStorageState.encryptString.mockClear();
+    store2.mutateCatalog((tx) => {
+      tx.upsertVendor({ key: "relay", networkCredentials: { mode: "set", proxyUrl: "http://u:set-proxy@127.0.0.1:7898" } });
+    });
+    expect(safeStorageState.encryptString).toHaveBeenCalledTimes(1);
+    const afterDisk = JSON.parse(fs.readFileSync(catalogFile(), "utf8"));
+    expect(afterDisk.vendors[0].meta.extraHeaders).toEqual({ "X-Legacy": "keep-me" });
+    expect(fs.readFileSync(catalogFile(), "utf8")).not.toContain("enc-real");
+    expect(store2.extractVendorExtraHeaders(store2.readCatalog().vendors[0]!)).toEqual({
+      Authorization: "Bearer enc-real",
+      "X-Legacy": "keep-me",
+    });
+  });
+
+  it("tolerates hostile non-string legacy header values without throwing and redacts path-like field keys in errors", async () => {
+    const sealed = (plain: string) => ({ enc: "safeStorage" as const, value: seal(plain).toString("base64") });
+    const syntheticPathKey = ["", "var", "secret", "alice", "private-header"].join("/");
+
+    // 1) Hostile header value `{ toString: 1 }` must never throw in readCatalog or getModelCatalogSnapshot.
+    writeCatalog({
+      version: CURRENT_CATALOG_VERSION,
+      unverifiedUsableRecovered: true,
+      modelDeclarationDefaultsApplied: true,
+      vendors: [
+        vendor({ meta: { extraHeaders: { "X-Hostile": { toString: 1 }, "X-Good": "ok-val" } } }, "relay"),
+      ],
+      models: [],
+      mappings: [],
+      apiKeysByVendor: {},
+    });
+    const store1 = await import("./catalogStore");
+    expect(() => store1.readCatalog()).not.toThrow();
+    expect(() => store1.getModelCatalogSnapshot()).not.toThrow();
+    expect(store1.extractVendorExtraHeaders(store1.readCatalog().vendors[0]!)).toEqual({ "X-Good": "ok-val" });
+
+    // 2) Path-like header name in conflict refusal must be redacted in both direct throws and import errors.
+    vi.resetModules();
+    writeCatalog({
+      version: CURRENT_CATALOG_VERSION,
+      unverifiedUsableRecovered: true,
+      modelDeclarationDefaultsApplied: true,
+      vendors: [
+        vendor({ meta: { extraHeaders: { [syntheticPathKey]: "plain-conflict" } } }, "relay"),
+        vendor({}, "other"),
+      ],
+      models: [],
+      mappings: [],
+      apiKeysByVendor: {
+        relay: {
+          vendorKey: "relay",
+          apiKey: "",
+          enc: "plain",
+          enabled: false,
+          createdAt: timestamp,
+          updatedAt: timestamp,
+          networkConfig: { extraHeaders: { [syntheticPathKey]: sealed("enc-value") } },
+        },
+      },
+    });
+    const store2 = await import("./catalogStore");
+
+    let thrownMessage = "";
+    try {
+      store2.upsertModelCatalogModel({ vendorKey: "other", modelKey: "m1", labelZh: "M1", kind: "text", enabled: true });
+    } catch (error) {
+      thrownMessage = error instanceof Error ? error.message : String(error);
+    }
+    expect(thrownMessage).toContain("CATALOG_NETWORK_PLAINTEXT_LEAK_REFUSED");
+    expect(thrownMessage).not.toContain(syntheticPathKey);
+    expect(thrownMessage).not.toContain("alice");
+
+    const importRes = store2.importModelCatalogPackage({
+      version: "desktop-local-v1",
+      vendors: [{ vendor: vendor({}, "new-v"), models: [], mappings: [] }],
+    });
+    expect(importRes.errors.length).toBeGreaterThan(0);
+    expect(importRes.errors.join("\n")).not.toContain(syntheticPathKey);
+    expect(importRes.errors.join("\n")).not.toContain("alice");
+  });
 });

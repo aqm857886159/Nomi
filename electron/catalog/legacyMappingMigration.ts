@@ -6,6 +6,10 @@ function isNonEmptyString(value: unknown): value is string {
   return typeof value === "string" && value.trim().length > 0;
 }
 
+function stringOrEmpty(value: unknown): string {
+  return typeof value === "string" ? value : "";
+}
+
 export function extractLegacyStages(raw: unknown): {
   create?: HttpOperation;
   query?: HttpOperation;
@@ -44,7 +48,7 @@ export function extractLegacyMappingRowStages(item: Record<string, unknown>): {
   query?: HttpOperation;
   statusMapping?: Record<string, string[]>;
 } {
-  const name = String(item.name || "");
+  const name = stringOrEmpty(item.name);
   const isQueryRow = /\bquery\b/i.test(name);
   const stages: { create?: HttpOperation; query?: HttpOperation; statusMapping?: Record<string, string[]> } = {};
   for (const stage of [
@@ -69,40 +73,60 @@ export function extractLegacyMappingRowStages(item: Record<string, unknown>): {
   return stages;
 }
 
+type LegacyMappingBucket = {
+  vendorKey: string;
+  taskKind: ProfileKind;
+  create?: HttpOperation;
+  query?: HttpOperation;
+  statusMapping?: Record<string, string[]>;
+  createItem?: Record<string, unknown>;
+  fallbackItem: Record<string, unknown>;
+};
+
 export function normalizeLegacyMappings(rawMappings: unknown): Mapping[] {
   const list = Array.isArray(rawMappings) ? rawMappings : [];
-  const grouped = new Map<string, Mapping>();
+  const grouped = new Map<string, LegacyMappingBucket>();
   for (const item of list) {
     if (!isJsonRecord(item)) continue;
-    const vendorKey = String(item.vendorKey || "").trim();
-    const taskKind = (item.taskKind as ProfileKind) || "chat";
+    const vendorKey = stringOrEmpty(item.vendorKey).trim();
+    const taskKind = (isNonEmptyString(item.taskKind) ? (item.taskKind as ProfileKind) : "chat");
     if (!vendorKey) continue;
-    const key = `${vendorKey}|${taskKind}`;
-    const existing = grouped.get(key);
-    const name = String(item.name || "");
-    const isQueryRow = /\bquery\b/i.test(name);
     const stages = extractLegacyMappingRowStages(item);
-    const id = String(item.id || "").trim() || `mapping-${crypto.randomUUID()}`;
-    if (!existing) {
-      if (!stages.create && !stages.query) continue;
-      grouped.set(key, {
-        id,
-        vendorKey,
-        taskKind,
-        name: name.replace(/\s*\((create|query)\)\s*$/i, "").trim() || taskKind,
-        enabled: typeof item.enabled === "boolean" ? item.enabled : true,
-        create: stages.create || (stages.query as HttpOperation),
-        ...(stages.query ? { query: stages.query } : {}),
-        ...(stages.statusMapping ? { statusMapping: stages.statusMapping } : {}),
-        createdAt: String(item.createdAt || nowIso()),
-        updatedAt: nowIso(),
-      });
-      continue;
+    if (!stages.create && !stages.query) continue;
+    const key = `${vendorKey}|${taskKind}`;
+    let bucket = grouped.get(key);
+    if (!bucket) {
+      bucket = { vendorKey, taskKind, fallbackItem: item };
+      grouped.set(key, bucket);
     }
-    if (!existing.query && stages.query) existing.query = stages.query;
-    if (!existing.query && stages.create && isQueryRow) existing.query = stages.create;
-    if (stages.statusMapping) existing.statusMapping = { ...(existing.statusMapping || {}), ...stages.statusMapping };
-    existing.updatedAt = nowIso();
+    if (stages.create && !bucket.create) {
+      bucket.create = stages.create;
+      bucket.createItem = item;
+    }
+    if (stages.query && !bucket.query) {
+      bucket.query = stages.query;
+    }
+    if (stages.statusMapping) {
+      bucket.statusMapping = { ...(bucket.statusMapping || {}), ...stages.statusMapping };
+    }
   }
-  return Array.from(grouped.values());
+  const now = nowIso();
+  return Array.from(grouped.values()).map((bucket) => {
+    const primary = bucket.createItem ?? bucket.fallbackItem;
+    const id = stringOrEmpty(primary.id).trim() || `mapping-${crypto.randomUUID()}`;
+    const rawName = stringOrEmpty(primary.name);
+    const createdAt = stringOrEmpty(primary.createdAt) || now;
+    return {
+      id,
+      vendorKey: bucket.vendorKey,
+      taskKind: bucket.taskKind,
+      name: rawName.replace(/\s*\((create|query)\)\s*$/i, "").trim() || bucket.taskKind,
+      enabled: typeof primary.enabled === "boolean" ? primary.enabled : true,
+      create: bucket.create ?? (bucket.query as HttpOperation),
+      ...(bucket.query ? { query: bucket.query } : {}),
+      ...(bucket.statusMapping ? { statusMapping: bucket.statusMapping } : {}),
+      createdAt,
+      updatedAt: now,
+    };
+  });
 }

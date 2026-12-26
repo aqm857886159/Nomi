@@ -433,4 +433,43 @@ describe("PersistedCatalogState vs ProjectedCatalogState isolation", () => {
     expect(store.modelCatalogReadOnlyStatus()).toBeNull();
     expect(store.readCatalog().vendors.map((v) => v.key)).toEqual(["vendor-a"]);
   });
+
+  it("preserves encrypted networkConfig across tx.deleteApiKey and clearing customConfig after clearing apiKey", async () => {
+    store.upsertModelCatalogVendor({
+      ...baseVendor("vendor-a"),
+      network: { proxyEnabled: true, proxyUrl: PROXY_SECRET },
+      meta: { extraHeaders: { Authorization: HEADER_SECRET } },
+    });
+    store.upsertModelCatalogVendorApiKey("vendor-a", { apiKey: "sk-vendor-a-del" });
+    store.upsertModelCatalogCustomCallConfig("vendor-a", [{ name: "region", value: "us-west" }]);
+
+    const cipherBefore = structuredClone(readDiskJson().apiKeysByVendor["vendor-a"]!.networkConfig);
+
+    // 1) tx.deleteApiKey clears apiKey while preserving both customConfig and encrypted networkConfig.
+    store.mutateCatalog((tx) => {
+      tx.deleteApiKey("vendor-a");
+    });
+    expect(readRawDisk()).not.toContain("proxypass-991");
+    expect(readRawDisk()).not.toContain("hdr-secret-token-882");
+    const afterDeleteKey = readDiskJson().apiKeysByVendor["vendor-a"]!;
+    expect(afterDeleteKey.apiKey).toBe("");
+    expect(afterDeleteKey.networkConfig).toEqual(cipherBefore);
+    expect(afterDeleteKey.customConfig).toBeDefined();
+
+    // 2) Clearing customConfig after apiKey is already empty STILL preserves encrypted networkConfig.
+    store.upsertModelCatalogCustomCallConfig("vendor-a", []);
+    expect(readRawDisk()).not.toContain("proxypass-991");
+    expect(readRawDisk()).not.toContain("hdr-secret-token-882");
+    const afterClearCustom = readDiskJson().apiKeysByVendor["vendor-a"]!;
+    expect(afterClearCustom.customConfig).toBeUndefined();
+    expect(afterClearCustom.networkConfig).toEqual(cipherBefore);
+
+    // Reloaded runtime projection still resolves encrypted proxyUrl & extraHeaders cleanly.
+    vi.resetModules();
+    // eslint-disable-next-line no-restricted-syntax -- simulate restart to verify clean disk reload without in-memory cache
+    const reloaded = await import("./catalogStore");
+    const projectedA = reloaded.readCatalog().vendors.find((v) => v.key === "vendor-a")!;
+    expect(projectedA.network).toEqual({ proxyEnabled: true, proxyUrl: PROXY_SECRET });
+    expect(reloaded.extractVendorExtraHeaders(projectedA)).toEqual({ Authorization: HEADER_SECRET });
+  });
 });

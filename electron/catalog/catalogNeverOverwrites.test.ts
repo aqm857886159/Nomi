@@ -373,4 +373,100 @@ describe("invalid catalog schemas fail closed in place without quarantine or ove
     expect(() => store.upsertModelCatalogVendor({ key: "fresh", name: "Fresh" })).not.toThrow();
     expect(store.readCatalog().vendors.map((v) => v.key)).toEqual(["fresh"]);
   });
+
+  it("preserves both create and query regardless of v2 row order ([create, query] vs [query, create]) and handles query-only rows", async () => {
+    const createRow = {
+      id: "m-job-create",
+      vendorKey: "v2ord",
+      taskKind: "text_to_image",
+      name: "Image (create)",
+      enabled: true,
+      requestMapping: { method: "POST", path: "/jobs" },
+      createdAt: "2026-01-01T00:00:00.000Z",
+    };
+    const queryRow = {
+      id: "m-job-query",
+      vendorKey: "v2ord",
+      taskKind: "text_to_image",
+      name: "Image (query)",
+      enabled: false,
+      requestMapping: { method: "GET", path: "/status" },
+      createdAt: "2026-01-02T00:00:00.000Z",
+    };
+    const makeV2 = (mappings: unknown[]) => ({
+      version: 2,
+      vendors: [{ key: "v2ord", name: "V2Ord", authType: "bearer", enabled: true, createdAt: "t", updatedAt: "t" }],
+      models: [],
+      mappings,
+      apiKeysByVendor: {},
+    });
+
+    // Order A: [create, query]
+    fs.writeFileSync(catalogFile(), JSON.stringify(makeV2([createRow, queryRow])), "utf8");
+    const storeA = await import("./catalogStore");
+    const migratedA = storeA.readCatalog();
+    expect(migratedA.mappings).toHaveLength(1);
+    expect(migratedA.mappings[0]).toMatchObject({
+      id: "m-job-create",
+      enabled: true,
+      create: { method: "POST", path: "/jobs" },
+      query: { method: "GET", path: "/status" },
+    });
+
+    // Order B: [query, create] -> must produce identical create + query + metadata!
+    vi.resetModules();
+    fs.writeFileSync(catalogFile(), JSON.stringify(makeV2([queryRow, createRow])), "utf8");
+    const storeB = await import("./catalogStore");
+    const migratedB = storeB.readCatalog();
+    expect(migratedB.mappings).toHaveLength(1);
+    expect(migratedB.mappings[0]).toMatchObject({
+      id: "m-job-create",
+      enabled: true,
+      create: { method: "POST", path: "/jobs" },
+      query: { method: "GET", path: "/status" },
+    });
+
+    // Order C: standalone query-only row -> preserved without silent drop.
+    vi.resetModules();
+    fs.writeFileSync(catalogFile(), JSON.stringify(makeV2([queryRow])), "utf8");
+    const storeC = await import("./catalogStore");
+    const migratedC = storeC.readCatalog();
+    expect(migratedC.mappings).toHaveLength(1);
+    expect(migratedC.mappings[0]?.query).toEqual({ method: "GET", path: "/status" });
+  });
+
+  it("handles hostile non-string mapping.name without throwing and redacts path-like apiKeysByVendor keys in validation details", async () => {
+    const { validateCatalogDiskShape } = await import("./catalogFileAccess");
+
+    // 1) Hostile `name: { toString: 1 }` on a v2 mapping must not throw during validation or migration.
+    const hostileNameV2 = {
+      version: 2,
+      vendors: [{ key: "v2h", name: "V2H", authType: "bearer", enabled: true, createdAt: "t", updatedAt: "t" }],
+      models: [],
+      mappings: [{ id: "m-h", vendorKey: "v2h", taskKind: "chat", name: { toString: 1 }, requestMapping: { method: "POST", path: "/chat" } }],
+      apiKeysByVendor: {},
+    };
+    expect(() => validateCatalogDiskShape(hostileNameV2)).not.toThrow();
+    expect(validateCatalogDiskShape(hostileNameV2).kind).toBe("ok");
+    fs.writeFileSync(catalogFile(), JSON.stringify(hostileNameV2), "utf8");
+    const store = await import("./catalogStore");
+    expect(() => store.readCatalog()).not.toThrow();
+    expect(store.readCatalog().mappings).toHaveLength(1);
+
+    // 2) Path-like key inside apiKeysByVendor must be redacted in invalid_schema detail.
+    const syntheticPathKey = ["", "var", "secret", "alice", "keys.json"].join("/");
+    const verdict = validateCatalogDiskShape({
+      version: 13,
+      vendors: [],
+      models: [],
+      mappings: [],
+      apiKeysByVendor: { [syntheticPathKey]: null },
+    });
+    expect(verdict.kind).toBe("invalid_schema");
+    if (verdict.kind === "invalid_schema") {
+      expect(verdict.detail).not.toContain(syntheticPathKey);
+      expect(verdict.detail).not.toContain("alice");
+      expect(verdict.detail).toContain("[redacted-key]");
+    }
+  });
 });

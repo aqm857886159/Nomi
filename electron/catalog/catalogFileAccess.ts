@@ -63,6 +63,14 @@ function describeInvalidVersion(version: unknown): string {
   return typeof version;
 }
 
+function safeDiagnosticFieldKey(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed || /[\\/@\s]/.test(trimmed) || trimmed.length > 64 || /^(?:sk-|nomi-sentinel-)/i.test(trimmed)) {
+    return "[redacted-key]";
+  }
+  return trimmed;
+}
+
 function validateCatalogCollections(
   raw: Record<string, unknown>,
   version: number,
@@ -112,7 +120,7 @@ function validateCatalogCollections(
   }
   for (const [vendorKey, record] of Object.entries(raw.apiKeysByVendor)) {
     if (!isJsonRecord(record)) {
-      return { ok: false, detail: `apiKeysByVendor.${vendorKey} must be an object` };
+      return { ok: false, detail: `apiKeysByVendor[${safeDiagnosticFieldKey(vendorKey)}] must be an object` };
     }
   }
   return { ok: true, normalized: raw as unknown as CatalogState };

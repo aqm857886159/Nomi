@@ -740,7 +740,7 @@ export function mutateCatalog<T>(fn: (tx: CatalogMutation, state: Readonly<Catal
     },
     deleteApiKey: (vendorKey) => {
       const key = String(vendorKey || "").trim();
-      delete state.apiKeysByVendor[key];
+      networkConfig.clearApiKeyPreservingSecondarySecrets(state, key, nowIso());
       invalidateVendorValidation(state, key);
       invalidatedVendors.add(key);
     },
