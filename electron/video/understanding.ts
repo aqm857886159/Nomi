@@ -212,6 +212,14 @@ function buildAssetEnvelope(
   };
 }
 
+/** 这条片子的话之前听写过、存着的那份还对得上，就在 `cached` 里。拆解报价也问它：有了就不再买一次转写。 */
+export function keptTranscript(projectId: string, videoUrl: string, wantedAssetId?: string) {
+  const matchedAsset = matchAssetIdentityForUrl(projectId, videoUrl, wantedAssetId);
+  const sourceAssetId = wantedAssetId || matchedAsset?.id || videoUrl;
+  const sourceFingerprint = computeSourceFingerprint(projectId, videoUrl, matchedAsset?.data);
+  return { sourceAssetId, sourceFingerprint, cached: readCachedTranscriptAsset(projectId, [sourceAssetId, videoUrl], sourceFingerprint) };
+}
+
 /**
  * Single Transcription Service Owner:
  * extractAudioTrack -> local/cloud whisper (`runTask({ kind: "transcribe" })`) -> normalized timed segments
@@ -220,13 +228,10 @@ function buildAssetEnvelope(
 export async function transcribeVideo(request: TranscribeVideoRequest): Promise<TranscribeVideoOutcome> {
   const { projectId, videoUrl, leg, admission, signal, forceRerun = false, persistCache = true, onDetail } = request;
   const language = trim(request.language) || transcribeLanguage();
-  const matchedAsset = matchAssetIdentityForUrl(projectId, videoUrl, request.sourceAssetId);
-  const sourceAssetId = request.sourceAssetId || matchedAsset?.id || videoUrl;
-  const sourceFingerprint = computeSourceFingerprint(projectId, videoUrl, matchedAsset?.data);
+  const { sourceAssetId, sourceFingerprint, cached } = keptTranscript(projectId, videoUrl, request.sourceAssetId);
   const fps = resolveProjectTranscriptFps(projectId);
 
   if (!forceRerun) {
-    const cached = readCachedTranscriptAsset(projectId, [sourceAssetId, videoUrl], sourceFingerprint);
     if (cached) {
       return {
         asset: cached.asset,

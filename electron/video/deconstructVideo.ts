@@ -22,7 +22,9 @@ import {
   sampleSecondsForShot,
   type ShotBoundary,
 } from "./shotTimeline";
+import { shotReadingCache } from "./shotReadingCache";
 import {
+  keptTranscript,
   resolveTranscribeLeg,
   transcribeLanguage,
   transcribeVideo,
@@ -115,7 +117,7 @@ export type DeconstructSpendPlan = {
   nodeId: string;
   shotCount: number;
   vision: { vendorKey: string; modelKey: string };
-  /** 这次转写用哪个模型；没有音轨 = 不转写 = null（报价卡上就不出「转写」那一行）。 */
+  /** 这次转写用哪个模型；没有音轨、或这条片子的话之前听写过 = 不再买一次 = null（报价卡上就不出「转写」那一行）。 */
   transcribe: { vendorKey: string; modelKey: string } | null;
   lines: DeconstructSpendLine[];
 };
@@ -387,25 +389,33 @@ async function runDeconstruction(payload: DeconstructVideoPayload, options: Deco
     throw new DeconstructError(desktopT("deconstruct.transcribeModelUnavailable", { model: transcribeResolution.requested.modelKey, detail: transcribeResolution.detail }));
   }
   const transcribeLeg = transcribeResolution?.ok ? { vendorKey: transcribeResolution.vendorKey, modelKey: transcribeResolution.modelKey } : null;
+  // 上次拆到一半停下的（关了软件 / 取消 / 供应商断了）：读过、付过的那几镜直接用，报价只算还没读的。
+  // 用户点名重读某一镜（shotIndexes）就是嫌那一镜没读好，不拿旧的顶。
+  const readings = shotReadingCache(projectId, videoUrl, visionIdentity);
+  const promptOf = (shot: ShotBoundary) => buildShotAnalysisPrompt(shot, sampleSecondsForShot(shot, framesPerShot).length, columns);
+  const kept = new Map(payload.shotIndexes ? [] : targets.map((shot) => [shot.index, readings.read(promptOf(shot))] as const));
+  const unread = targets.filter((shot) => !kept.get(shot.index));
+  const transcribeSpend = transcribeLeg && !keptTranscript(projectId, videoUrl).cached ? transcribeLeg : null;
   const plan: DeconstructSpendPlan = {
     projectId,
     nodeId,
     shotCount: targets.length,
     vision: visionIdentity,
-    transcribe: transcribeLeg,
+    transcribe: transcribeSpend,
     lines: [
-      ...targets.map(() => ({ ...visionIdentity, request: { kind: "image_to_prompt" as const, prompt: "", extras: visionParameters } })),
+      ...unread.map(() => ({ ...visionIdentity, request: { kind: "image_to_prompt" as const, prompt: "", extras: visionParameters } })),
       // 转写这一行也带上参数：报价卡看到的 language 与真实调用发出去的是同一个值
       // （2026-09-17；此前调用侧写死 "zh"，卡上什么都没写，两边对不上也看不出来）。
-      ...(transcribeLeg ? [{ ...transcribeLeg, request: { kind: "transcribe" as const, prompt: "", extras: { language: transcribeLanguage() } } }] : []),
+      ...(transcribeSpend ? [{ ...transcribeSpend, request: { kind: "transcribe" as const, prompt: "", extras: { language: transcribeLanguage() } } }] : []),
     ],
   };
   receipt.quotedCalls = plan.lines.length;
   // 报价卡之前、令牌回来之后各看一眼：已取消就不弹卡；卡上确认与取消同时到，也不发。
   stopIfCancelled(signal);
-  const grantId = await options.authorizeSpend(plan);
+  // 一次都不用再买（上次其实都读回来了）：没有要确认的钱，不问、不铸令牌。
+  const grantId = plan.lines.length ? await options.authorizeSpend(plan) : "";
   stopIfCancelled(signal);
-  if (!grantId) throw new DeconstructError(desktopT("deconstruct.spendDeclined"));
+  if (plan.lines.length && !grantId) throw new DeconstructError(desktopT("deconstruct.spendDeclined"));
   // 付费闸外层的「停」：已取消不进闸、不扣钱；闸里等人确认回来时已取消也不放行。
   // 过了闸的那一次照常发出、照常结算（在途不断开，runtime.ts 一行不动；断开是第二刀），这里只记「已发或未知」几次。
   const admission = stoppableAdmission(signal, TOKEN_ADMISSION, () => { receipt.sentOrUnknown += 1; });
@@ -449,12 +459,15 @@ async function runDeconstruction(payload: DeconstructVideoPayload, options: Deco
     }
     // 发读图之前再看一眼：抽帧那几秒里取消了，这一镜就不发。
     if (signal.aborted) return empty;
+    const before = kept.get(shot.index);
+    if (before) return { shot, frameUrls, parsed: before };
+    const prompt = promptOf(shot);
     try {
       const result = await runTask({
         vendor: brain.vendor,
         request: {
           kind: "image_to_prompt",
-          prompt: buildShotAnalysisPrompt(shot, frameUrls.length, columns),
+          prompt,
           extras: {
             ...visionParameters,
             referenceImages: frameUrls,
@@ -467,6 +480,8 @@ async function runDeconstruction(payload: DeconstructVideoPayload, options: Deco
         },
       }, admission);
       const parsed = parseLooseJsonObject(textFromTaskResult((result as { raw?: unknown }).raw));
+      // 付过钱的结果先存下，再看用户有没有取消：取消只是这张表不要了，这一镜的钱已经花了。
+      if (parsed) await readings.keep(prompt, parsed);
       // 模型回了但不是可解析的 JSON：也要留一句话，不让这一镜只剩空白。
       return { shot, frameUrls, parsed, ...(parsed ? {} : { failureReason: desktopT("deconstruct.visionUnparseable") }) };
     } catch (error) {

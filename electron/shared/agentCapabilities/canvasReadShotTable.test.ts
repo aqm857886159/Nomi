@@ -213,6 +213,36 @@ describe("应用内 Agent 的 look_at_canvas 文本（5 镜的表）", () => {
   });
 });
 
+describe("照着一条长片拍新的：骨架要读得全（161 秒的参考片切出 66 镜）", () => {
+  const film = Array.from({ length: 66 }, (_, index) => fact(index + 1, {
+    startSeconds: index * 2.5, endSeconds: (index + 1) * 2.5, durationSeconds: 2.5,
+    cells: { shotSize: "中景", motion: "固定", visual: `第${index + 1}镜：考官把一支牙膏推倒在桌上，男演员愣住，灯光从侧面打过来，背景是一面白墙和一排同样的牙膏`,
+      dialogue: `第${index + 1}句：你平时刷牙刷几秒，泡沫停在牙上几秒`, onScreenText: "", mood: "紧张" },
+    imagePrompt: `image ${index + 1} ${"a close shot of a toothpaste tube on a white table, soft side light, ".repeat(6)}`,
+  }));
+  const table = tableOf(canvasWith(tableMeta({ rows: film, source: { durationSeconds: 165 } })))!;
+
+  it("canonical 一镜不少；没勾选的镜让出 imagePrompt", () => {
+    expect(table.rows.map((row) => row.shot)).toEqual(film.map((row) => row.order));
+    expect(table.rows.every((row) => row.cells.dialogue && row.cells.visual)).toBe(true);
+    expect(table.rows.some((row) => row.imagePrompt)).toBe(false);
+  });
+
+  it("应用内文本 8 000 字里 66 镜都在，最后一镜和第一镜一样细，每镜说了什么都有", () => {
+    const text = formatShotTableForAgent({ id: "table-1", title: "参考片", table }, SHOT_TABLE_COMPACT_CHARACTERS);
+    expect(text.length).toBeLessThanOrEqual(SHOT_TABLE_COMPACT_CHARACTERS);
+    expect(text).not.toContain("未列出");
+    for (const shot of [1, 33, 66]) expect(text).toMatch(new RegExp(`镜 ${shot} \\(fact-${shot}\\)[^\\n]*visual: 第${shot}镜[^\\n]*dialogue: 第${shot}句`));
+  });
+
+  it("带上算出来的节奏；说清学什么、换什么，不再叫模型拿原片的 imagePrompt 起草", () => {
+    const text = formatShotTableForAgent({ id: "table-1", title: "参考片", table }, SHOT_TABLE_COMPACT_CHARACTERS);
+    expect(text).toContain("全长 165 秒，平均 2.5 秒换一镜（开头 2.5、中间 2.5、结尾 2.5），前 3 秒 2 镜");
+    expect(text).toMatch(/台词、牌子、商标、功效说法都换成用户自己的/);
+    expect(text).not.toMatch(/imagePrompt（没有就用 visual）/);
+  });
+});
+
 describe("分镜表给模型看的投影只有一个出口", () => {
   // P1：修复前分镜表在读面上只有标题；修复后如果别的 Agent 面文件再自己读 meta.shotTable 拼一份给模型，
   // MCP 与应用内 Agent 就会读到两种表。Agent 面三个目录里，readShotTable 只许 canvasReadShotTable.ts 调。
