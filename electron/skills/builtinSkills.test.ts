@@ -123,6 +123,27 @@ describe("built-in skill packs", () => {
     ]);
   });
 
+  // explain-first-ad 是搜到才有的（不进常驻清单），助手平时只看得见 brand-promo：指路断了，「先讲道理」的广告就会被拍成宣传片。
+  it("brand-promo hands explain-first ads over to explain-first-ad, in the index line and in the body", () => {
+    const curationOf = (dir: string) => {
+      const curation = readSkillCuration(parseSkillFrontmatter(fs.readFileSync(path.join(SKILLS_DIR, dir, "SKILL.md"), "utf8")).values);
+      if (!curation) throw new Error(`${dir}: no library metadata`);
+      return curation;
+    };
+    const target = "explain-first-ad";
+    expect(dirs).toContain(target);
+    const { indexTier, title } = curationOf(target);
+    expect(indexTier).toBe("search-only");
+    // 这句说明也原样显示在技能库卡片和官网上：给人看的地方写技能的名字，编号留在正文里给助手用。
+    const { summary } = curationOf("brand-promo");
+    for (const locale of ["zh-CN", "en"] as const) {
+      expect(summary[locale]).toContain(title[locale]);
+      expect(summary[locale]).not.toContain(target);
+    }
+    const body = fs.readFileSync(path.join(SKILLS_DIR, "brand-promo", "SKILL.md"), "utf8").split("\n---\n")[1];
+    expect(body).toContain(`改读 \`${target}\``);
+  });
+
   it("marks the storyboard planner as a user-selectable Workbench Skill", () => {
     expect(manifestOf("workbench-storyboard-planner").selectableInWorkbench).toBe(true);
   });
@@ -177,6 +198,12 @@ describe("built-in skill packs", () => {
     expect(generation).not.toMatch(/排时间轴：无对应动词|没有对应的动词/);
     expect(generation).toContain("read_timeline");
     expect(generation).toContain("add_clips");
+
+    // look_at_media 自己的说明写着只报文件数据、从不描述看得见听得见什么；技能说它能「看画面」，助手就会以为自己看过了。
+    for (const dir of dirs) {
+      const text = fs.readFileSync(path.join(SKILLS_DIR, dir, "SKILL.md"), "utf8");
+      expect(text, dir).not.toMatch(/`look_at_media`\s*(?:来)?(?:看|听|读)(?:画面|台词|内容|声音)/);
+    }
 
     for (const playbook of ["brand-promo", "drama-short"]) {
       const text = fs.readFileSync(path.join(SKILLS_DIR, playbook, "SKILL.md"), "utf8");

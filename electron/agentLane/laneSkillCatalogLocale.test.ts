@@ -45,7 +45,7 @@ describe("laneSkillCatalog locale projection and byte budget", () => {
     const indexSource = createLaneSkillIndexSource(() => visible);
     const enIndex = await indexSource.refresh();
     expect(enIndex.promptSection).toContain("<name>brand-promo</name>");
-    expect(enIndex.promptSection).toContain("Turn product benefits and brand stories into a short promotional film.");
+    expect(enIndex.promptSection).toContain("Product promo film. For ads that explain first, use Explain-first ad.");
     expect(enIndex.promptSection).toContain("Preserve character, prop and location identity across shots.");
     expect(enIndex.promptSection).not.toContain("治 AI 视频多镜头");
     // 入仓的第三方技能：两种界面语言各读到自己的简介（单一目录、一份正文，双语走 curation 的 title / summary）
@@ -57,7 +57,7 @@ describe("laneSkillCatalog locale projection and byte budget", () => {
     setDesktopLocale("zh-CN");
     const zhIndex = await indexSource.refresh();
     expect(zhIndex).not.toBe(enIndex);
-    expect(zhIndex.promptSection).toContain("做产品/品牌宣传片");
+    expect(zhIndex.promptSection).toContain("产品/品牌宣传片：产品从头露到尾");
     expect(zhIndex.promptSection).toContain("治 AI 视频多镜头");
     expect(zhIndex.promptSection).toContain("火山引擎官方 Seedance 2.0 提示词重构与排障指南");
     expect(zhIndex.promptSection).not.toContain("Official Volcano Engine Seedance 2.0 prompt engineering and troubleshooting guide");
