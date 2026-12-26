@@ -8,17 +8,15 @@ import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
 
-import { cleanupTestTemp, makeTempDir } from './_test-temp.mjs'
+import { makeTempDir } from './_test-temp.mjs'
 import { readyTreeTimeout } from './_test-ready-timeout.mjs'
 import { gitPaths } from './lib/gitPaths.mjs'
 import { TEST_FILE, scanEvidence, walkSites } from './lib/scanGuardDetect.mjs'
-import { clearTypecheckCoverageCache, programRootFiles, touchesTypecheck } from './lib/typecheckCoverage.mjs'
-import { TYPECHECK_PROJECTS, TYPECHECK_SHARED_CONFIGS } from './lib/typecheckProjects.mjs'
 
 import { scanGuardCensusInputs } from './check-scan-guard-census.mjs'
 import { judgeLint } from './lint-changed.mjs'
-import { DERIVED_INPUT_GATES, GATE_INPUTS, implementationFiles, touchesGateInputs } from './pre-push-gate-inputs.mjs'
-import { CI_ONLY, PARTIAL_LOCAL, PRE_PUSH_ALIASES, TYPECHECK_NOT_COVERED, declarationProblems, parseContractGates } from './pre-push-gate-table.mjs'
+import { GATE_INPUTS, implementationFiles, touchesGateInputs } from './pre-push-gate-inputs.mjs'
+import { CI_ONLY, PARTIAL_LOCAL, PRE_PUSH_ALIASES, declarationProblems, parseContractGates } from './pre-push-gate-table.mjs'
 import {
   BODY_GATES,
   HEAVY_GATES,
@@ -41,7 +39,7 @@ import {
   scanGuardsToRun,
   selectGates,
 } from './pre-push-contracts.mjs'
-import { failedGuardSummary, NOT_SOURCE_SCANS, SCAN_GUARDS, SCAN_GUARD_CI_ONLY, SCAN_GUARD_COVERED_BY_GATE, SCAN_GUARDS_GATE, SCAN_MODULES, gateImplementation, moduleScanGuards, scanGuardProblems, touchesScanGuard } from './pre-push-scan-guards.mjs'
+import { failedGuardSummary, NOT_SOURCE_SCANS, SCAN_GUARDS, SCAN_GUARD_CI_ONLY, SCAN_GUARD_COVERED_BY_GATE, SCAN_GUARDS_GATE, SCAN_MODULES, moduleScanGuards, scanGuardProblems, touchesScanGuard } from './pre-push-scan-guards.mjs'
 import { MAX_RELATED_FILES, NODE_TEST_ARGV_PREFIX, RELATED_TESTS_GATE, SLOW_TEST_FILES, relatedTests, runRelatedTests, startsBrowser, stemOf, tokenReferences } from './pre-push-related-tests.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -79,6 +77,7 @@ const SCANNER_READS = {
   'check:design-lab-mirrors': ['src/devlab/designLab/a.tsx', 'src/workbench/x/Y.tsx', 'tests/ux/design-lab/baselines/a.png', 'scripts/check-design-lab.mjs'],
   'check:site-data': ['skills/workbench-generation/SKILL.md', 'skills/x/assets/cover.svg', 'public/prompt-media/a.webp', 'electron/promptLibrary/promptLibrarySeed.json', 'electron/promptLibrary/builtinExpressionPack.json', 'marketing/data/site-data.json', 'marketing/data/site-media.json', 'scripts/site/export-site-data.mts', 'scripts/site/released-version.mjs', 'electron/shared/modelArchetypes/builtInCatalog.ts'],
   'check:walkthroughs': ['tests/ux/a.walk.mjs', 'tests/ux/g1/cases.node-test.mjs', 'tests/ux/x.json', 'src/a.css', 'src/b.tsx', 'scripts/walkthrough-baseline.json', 'scripts/check-walkthroughs.mjs'],
+  typecheck: ['src/a.ts', 'src/ui/A.tsx', 'electron/a.mts', 'electron/a.cts', 'tests/setup/a.ts', 'src/data.json', 'electron/tsconfig.pi.json', 'package.json', 'pnpm-lock.yaml', 'scripts/test-types-baseline.json', 'scripts/typecheck.mjs'],
   'check:tokens': ['src/theme/nomi-tokens.css', 'src/ui/A.tsx', 'src/a.ts', 'src/a.mts', 'electron/x.ts', 'electron/theme.css', 'tailwind.config.ts', 'scripts/check-design-tokens.mjs', 'scripts/lib/colorMixHue.mjs', 'scripts/lib/scopedTokenScan.mjs', 'scripts/lib/overlayZScan.mjs', 'scripts/overlay-z-baseline.json', 'scripts/lib/gitPaths.mjs'],
   'check:vocabularies': ['src/a.ts', 'src/a.tsx', 'src/a.mts', 'src/a.cts', 'electron/b.cts', 'electron/b.mts', 'scripts/check-vocabularies.mjs', 'scripts/check-vocabularies-scan.mjs', 'scripts/vocabularies-baseline.json'],
   'check:controls': ['src/ui/B.tsx', 'scripts/check-control-contract.mjs', 'scripts/control-contract-copy.mjs', 'scripts/control-contract-discarded-commands.mjs', 'scripts/control-copy-baseline.json', 'scripts/design-bypass-baseline.json', 'scripts/lib/designBypassScan.mjs', 'src/design/iconTiers.ts'],
@@ -198,6 +197,14 @@ test('lint 子集：错误一律拦；警告只在比 base 多时拦并指出新
   assert.equal(judgeLint([{ file: 'a.ts', head: [error('z', 'bad')], base: [error('z', 'bad')] }]).length, 1, '错误不看 base')
 })
 
+test('必红：单文件 .mts / .cts 改动必须触发 lint:changed（与 lint-changed.mjs 的 LINTABLE 一致，防漏跑 judgeComplexityReplacements）', () => {
+  for (const file of ['electron/foo.mts', 'electron/bar.cts']) {
+    assert.equal(LINT_GATE.when([file]), true, `${file} 应触发 LINT_GATE`)
+    assert.ok(selectGates([file]).includes('lint:changed'), `selectGates([${file}]) 应包含 lint:changed`)
+  }
+  assert.equal(LINT_GATE.when(['docs/engineering/x.md']), false, '纯文档不该触发 LINT_GATE')
+})
+
 test('判据库被两边共用：推送前入口（check-pr-judgement）与合并前扫描（merge-preflight）都从 pr-body-criteria.mjs 判，谁也没有自己的设计卡实现', () => {
   for (const file of ['scripts/check-pr-judgement.mjs', 'scripts/merge-preflight.mjs']) {
     assert.match(read(file), /from '\.\/pr-body-criteria\.mjs'/, `${file} 没有 import 判据库`)
@@ -251,7 +258,7 @@ test('契约：每道按路径选的新门岗都在 GATE_INPUTS 里登记，且�
 
 test('契约：选择器只用 GATE_INPUTS，pre-push-contracts.mjs 里没有手写的这七道门岗的路径正则', () => {
   const entry = read('scripts/pre-push-contracts.mjs')
-  for (const name of [...Object.keys(GATE_INPUTS), ...DERIVED_INPUT_GATES]) {
+  for (const name of Object.keys(GATE_INPUTS)) {
     const line = entry.split('\n').find((text) => text.includes(`name: '${name}'`))
     assert.ok(line, `${name} 应在入口里登记`)
     assert.match(line, /touchesGateInputs\(/, `${name} 的选择器必须来自 GATE_INPUTS`)
@@ -292,56 +299,6 @@ test('check:i18n 如实标成「只在 CI 跑」：不再有同名别名掩盖�
   assert.ok(CI_ONLY.some((group) => group.gates.includes('check:i18n')))
   assert.equal(PARTIAL_LOCAL['check:i18n'].by, 'check:test-copy-literals')
   assert.ok(PRE_PUSH_NAMES.has('check:test-copy-literals'))
-})
-
-function typecheckFixture(t) {
-  const root = makeTempDir('typecheck-selector-')
-  t.after(() => {
-    clearTypecheckCoverageCache()
-    cleanupTestTemp(root)
-  })
-  const roots = ['covered.ts', 'covered-js.js', 'covered-jsx.jsx', 'covered-mjs.mjs', 'covered.cjs']
-  for (const file of [...roots, 'uncovered.mjs']) fs.writeFileSync(path.join(root, file), 'export {}\n')
-  for (const config of TYPECHECK_SHARED_CONFIGS) fs.writeFileSync(path.join(root, config), '{}\n')
-  for (const [label, config] of Object.entries(TYPECHECK_PROJECTS)) {
-    const dir = path.dirname(path.join(root, config))
-    fs.mkdirSync(dir, { recursive: true })
-    const files = label === 'nativeTest' ? roots : ['covered.ts']
-    fs.writeFileSync(path.join(root, config), JSON.stringify({
-      compilerOptions: { allowJs: label === 'nativeTest', jsx: 'preserve' },
-      include: files.map((file) => path.relative(dir, path.join(root, file)).split(path.sep).join('/')),
-    }))
-  }
-  return { root, roots }
-}
-
-test('typecheck 夹具：allowJs 的 CJS 根文件单独改必须选中，所有 JS 根文件同样遵循真实覆盖', (t) => {
-  const { root, roots } = typecheckFixture(t)
-  const compiled = programRootFiles(TYPECHECK_PROJECTS.nativeTest, root)
-  for (const file of ['covered.cjs', ...roots]) {
-    assert.ok(compiled.includes(file), `${file} 必须先被真实 tsconfig 展开为根文件`)
-    assert.equal(touchesTypecheck([file], root), true, `${file} 是根文件，单独修改必须选中 typecheck`)
-  }
-})
-
-test('typecheck 夹具反例：未覆盖 MJS 不选中；TS、配置、side inputs 与混合输入保持原语义', (t) => {
-  const { root } = typecheckFixture(t)
-  assert.equal(touchesTypecheck(['uncovered.mjs'], root), false)
-  assert.equal(touchesTypecheck([], root), false)
-  for (const file of ['covered.ts', ...Object.values(TYPECHECK_PROJECTS), ...TYPECHECK_SHARED_CONFIGS,
-    'other/tsconfig.devlab.json', 'package.json', 'pnpm-lock.yaml', 'scripts/test-types-baseline.json']) {
-    assert.equal(touchesTypecheck([file], root), true, file)
-  }
-  assert.equal(touchesTypecheck(['uncovered.mjs', 'covered.cjs'], root), true)
-})
-
-test('typecheck 不覆盖的目录诚实地不选中（tests/ux 的 tsx、evals 非 test、packages 等），（tsconfig 配置文件本身另测：任何 tsconfig*.json 都选中）', () => {
-  for (const file of ['tests/ux/fixtures/foo.tsx', 'tests/ux/walk.ts', 'tests/agent-system/schema.mts', 'evals/director/binding.ts', 'packages/p/index.ts', 'workers/w.ts']) {
-    assert.equal(touchesGateInputs('typecheck', [file]), false, `${file} 不在任何 tsc program 里，不该选中 typecheck`)
-  }
-  assert.ok(TYPECHECK_NOT_COVERED.length >= 4, '不覆盖的目录要在选择表里如实标明')
-  // 影响结果的非根文件：依赖版本、棘轮基线、公共配置
-  for (const file of ['package.json', 'pnpm-lock.yaml', 'scripts/test-types-baseline.json', 'tsconfig.base.json', 'tsconfig.app.json']) assert.ok(touchesGateInputs('typecheck', [file]), file)
 })
 
 test('解析器：gates:contracts 的门不按名字前缀过滤（test: / run: 开头的新门也解析得出来），--advisory 是参数不是门', () => {
@@ -658,8 +615,6 @@ test('只有没跑完、没有真红 → 放行；照实写没跑完，不打绿
   const files = ['electron/agentLane/laneProviderGuard.mts', 'electron/agentLane/laneHostDrive.mts', 'electron/agentLane/laneModelProvider.mts']
   assert.ok(selectGates(files).includes('typecheck'), '这三个文件必须选中 typecheck')
   const typecheck = SCAN_TESTS.find((scan) => scan.name === 'typecheck')
-  assert.deepEqual(JSON.parse(typecheck.envFor(files).NOMI_TYPECHECK_PATHS), files, '按改动挑份：改动清单要交给 typecheck.mjs')
-  assert.deepEqual(typecheck.envFor(null), {}, '算不出改动就不交，五份全跑')
   const hung = await runScanTest({ ...typecheck, argv: ['-e', 'setInterval(() => {}, 1000)'] }, files, { timeoutMs: 1000 })
   assert.equal(hung.status, 124, '状态照实是 124，不改成 0')
   const { text, failed } = formatSummary([hung, { name: 'check:filesize', status: 0, output: '', ms: 5 }])
@@ -790,7 +745,7 @@ test('依赖图：夹具仓的入口没变，补齐、遮盖、移走被引用�
 test('依赖图：同一次推送再次查相同入口，不重读文件或检查路径，返回集合互不影响', (t) => {
   const entry = 'scripts/pre-push-gate-inputs.mjs'
   const first = implementationFiles([entry])
-  assert.ok(first.has('scripts/lib/typecheckCoverage.mjs'))
+  assert.ok(first.has('scripts/lib/typecheckProjects.mjs'))
   const expected = new Set(first)
   first.clear()
   const stat = t.mock.method(fs, 'statSync')

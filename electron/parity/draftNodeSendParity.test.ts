@@ -57,6 +57,7 @@ import { normalizeAuthoredCandidate, videoCompileOptions } from "../capabilityCo
 import { generationCandidateSchema } from "../shared/agentCapabilities/generationPlanSchemas";
 import type { ProductionGenerationShot, ProductionRun } from "../productionRun/productionRunTypes";
 import { buildMaterializeShotsPayload } from "../productionRun/multiShotCanvasLanding";
+import { projectCanvasRead } from "../shared/agentCapabilities/canvasRead";
 import {
   EVERY_VARIANT,
   resolveModelArchetype,
@@ -396,10 +397,15 @@ describe("起草 → 落地节点 → 生成框显示 → 节点上发出：四�
 
           // ② 落地：方式 / 变体 / 起草写出的每个参数，节点上一个不差。
           expect(modeWrittenInMeta(meta, row.archetype).id, `${label}：节点上的方式`).toBe(candidate.modeId ?? mode.id);
+          // 助手再读一遍画布，读到的方式 / 变体就是节点上这一份（它拿这份跟创作者说「现在用的是哪一档」）。
+          const readBack = projectCanvasRead({ nodes: [node], edges: [] }).nodes[0]!;
+          expect(readBack.modeId, `${label}：助手读回来的方式`).toBe(candidate.modeId ?? mode.id);
           if ((row.archetype.variants?.length ?? 0) > 1) {
             // 起草没写变体时，宿主与节点问的是同一个 owner（`resolveArchetypeVariant`）：落到默认变体。
             const drafted = resolveArchetypeVariant(row.archetype, { ...(candidate.variantId ? { variantId: candidate.variantId } : {}), modelId: candidate.modelId })?.id;
             expect(currentArchetypeVariant(row.archetype, meta)?.id, `${label}：节点上的变体`).toBe(drafted);
+            // 起草写了变体，读回来就得是它；没写（千问图片的默认稿），读回来可以是「没写」，不许说成别的档。
+            expect(candidate.variantId ? readBack.variantId : readBack.variantId ?? drafted, `${label}：助手读回来的变体`).toBe(drafted);
           }
           for (const [key, value] of Object.entries(candidate.parameters)) {
             expect(meta[key], `${label}：节点上的 ${key}`).toEqual(value);

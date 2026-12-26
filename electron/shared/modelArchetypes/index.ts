@@ -27,6 +27,7 @@ export {
   EVERY_VARIANT,
   rescopeArchetypeVariant,
   resolveModelArchetype,
+  archetypeChoiceInMeta,
   variantRecordedInMeta,
 } from "./entry";
 export type { ArchetypeVariantPick, ArchetypeVariantRequest } from "./entry";

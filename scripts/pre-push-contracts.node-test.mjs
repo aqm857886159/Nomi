@@ -48,12 +48,8 @@ function fakeEveryGate() {
   }
   write('package.json', JSON.stringify(pkg, null, 2))
   for (const scan of SCAN_TESTS) {
-    if (scan.name === 'typecheck') continue // 入口要 import 它；假的是它唯一的 tsc 门（下一行）
     for (const file of scan.argv.filter((arg) => /^(?:scripts|electron|src|tests|evals)\//.test(arg))) write(file, fakeCommand(scan.name))
   }
-  write('scripts/lib/tsc-run.mjs', "export const tscCommand = (args) => [process.execPath, ['scripts/fake/tsc.mjs', ...args]]\n")
-  write('scripts/fake/tsc.mjs', fakeCommand('tsc'))
-  write('scripts/check-test-types.mjs', fakeCommand('check:test-types'))
   write(LINT_GATE.script, fakeCommand(LINT_GATE.name))
 }
 
@@ -139,9 +135,7 @@ test('改了代码：选中的每道门都真叫到；一道红就拦，点名�
   for (const name of ['typecheck', 'test:scan-guards', 'test:related', 'lint:changed', 'check:vocabularies']) assert.ok(selected.includes(name), `改了 src 应选中 ${name}`)
   assert.deepEqual(new Set([...marked(stderr, '✅'), 'check:filesize']), new Set(selected), '选中的门每道都要有结果，不能悄悄少一道')
   for (const name of selected.filter((item) => item.startsWith('check:') && item !== 'check:pr-judgement')) assert.ok(names.has(name), `${name} 选中了却没被叫到`)
-  assert.ok(names.has('lint:changed'))
-  assert.ok(called.some((line) => /^tsc -p tsconfig\.app\.json /.test(line)), '类型检查要叫到界面那一份')
-  assert.ok(!called.some((line) => /^tsc -p electron\//.test(line)), '没碰主进程就不叫主进程那几份')
+  for (const name of ['lint:changed', 'typecheck']) assert.ok(names.has(name), `${name} 选中了却没被叫到`)
   assert.ok(called.some((line) => line.startsWith('vitest ') && line.includes('src/prepushProbe.test.ts')), '相关单测要带上同名的那份')
 })
 
@@ -150,7 +144,7 @@ test('只改文档：代码那几道一道不叫；全过就放行', () => {
   const { status, stderr, names } = prePush()
   assert.equal(status, 0, stderr)
   assert.match(stderr, /✅ check:filesize/)
-  for (const name of ['tsc', 'vitest', 'lint:changed', 'check:vocabularies', 'check:store-lifetime']) assert.ok(!names.has(name), `只改文档不该叫 ${name}`)
+  for (const name of ['typecheck', 'vitest', 'lint:changed', 'check:vocabularies', 'check:store-lifetime']) assert.ok(!names.has(name), `只改文档不该叫 ${name}`)
   // 输出如实说哪些只在云端跑
   assert.match(stderr, /只在 CI 跑的门共 \d+ 道/)
   assert.match(stderr, /check:i18n（本机只跑了 check:test-copy-literals）/)

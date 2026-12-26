@@ -11,9 +11,9 @@ import { useSpendConfirmStore } from '../generationCanvas/spend/spendConfirm'
 import { handOverPrecheck } from '../production/handOverPrecheck'
 import type { TaskRequestDto, TaskResultDto } from '../api/taskApi'
 
-// PR-0 验收 #5 / #25 / #26 / #33：Agent 草稿落画布后「锚 → 视频」有边，
-//   ① 锚都出了图但还没定妆：视频一次都不发给供应商（0 次请求），锚照常交出去；
-//   ② 定妆后再按：视频被交出去，且发出的请求（真执行器、真发动机，只把渲染层 ↔ 主进程那条边换成假的）带着锚产物的真实地址；i2v、t2v 各一份。
+// PR-0 / #277：Agent 草稿落画布后「锚 → 视频」有边：
+//   ① 锚还没出图：同批里锚先跑第 1 波、视频后跑第 2 波；只选视频也会自动把未出图的锚补进第 1 波；
+//   ② 锚已经出图（即使没点定妆）：批量 / 助手交接直接把视频交出去，发出的请求带着锚产物的真实地址（i2v / t2v / 多参考）。
 // 落地时节点还没选模型（模型 / 档案是节点挂载后由卡片自己补的），所以边是在「无模型」时连的；发送时的模式从边推出来。
 const calls = vi.hoisted(() => ({ runTask: vi.fn(), fetchResult: vi.fn() }))
 vi.mock('../library/localProjectStore', () => ({
@@ -73,32 +73,34 @@ beforeEach(async () => {
 })
 afterEach(() => { vi.restoreAllMocks(); harness.dispose() })
 
-describe('未定妆：视频一次都不发（0 次供应商请求），锚照常交出去', () => {
-  it('锚还没出图、都没定妆：一次「全部」里锚各发一笔，视频 0 笔、留在等待里', async () => {
+describe('#277 未出图按波次先出锚；有图未定妆直接放行', () => {
+  it('锚还没出图：一次「全部」里锚第 1 波先出、视频第 2 波随后发出，不卡在定妆', async () => {
     const landed = await materializeShots({ materializationOperationId: OP, runId: 'run-1', shots: shotsOf(false) })
     const target = nodeId(landed, 's-1')
     for (const shotId of ids) patchMeta(nodeId(landed, shotId), { modelKey: 'img-model', modelVendor: 'acme', vendor: 'acme' })
     patchMeta(target, { modelKey: 'vid-model', modelVendor: 'acme', vendor: 'acme' })
     const everything = plan([...ids.map((shotId) => nodeId(landed, shotId)), target])
-    expect(everything.blocked).toMatchObject([{ nodeId: target, reason: 'unfrozen-anchor' }])
+    expect(everything.blocked).toEqual([])
+    expect(everything.waves).toHaveLength(2)
+    expect(everything.waves[1]).toEqual([target])
     await runGenerationNodesByPlan(everything, { target: projectTarget })
-    expect(sentRequests()).toHaveLength(3)
-    expect(videoRequests()).toHaveLength(0)
-    expect(state().nodes.find((n) => n.id === target)?.status ?? 'idle').toBe('idle')
+    expect(sentRequests()).toHaveLength(4)
+    expect(videoRequests()).toHaveLength(1)
   })
 
-  it('锚出图了但没定妆：只选视频再按，仍是 0 笔；只冻结一部分同样 0 笔', async () => {
+  it('锚出图了但没定妆：只选视频再按，直接发出（不再要求先点定妆）', async () => {
     const landed = await materializeShots({ materializationOperationId: OP, runId: 'run-1', shots: shotsOf(true) })
     const target = nodeId(landed, 's-1')
     patchMeta(target, { modelKey: 'vid-model', modelVendor: 'acme', vendor: 'acme' })
-    await runGenerationNodesByPlan(plan([target]), { target: projectTarget })
-    freeze(nodeId(landed, 'a-char')); freeze(nodeId(landed, 'a-scene'))
-    await runGenerationNodesByPlan(plan([target]), { target: projectTarget })
-    expect(calls.runTask).toHaveBeenCalledTimes(0)
+    const p = plan([target])
+    expect(p.blocked).toEqual([])
+    expect(p.waves).toEqual([[target]])
+    await runGenerationNodesByPlan(p, { target: projectTarget })
+    expect(videoRequests()).toHaveLength(1)
   })
 })
 
-describe('定妆后再按：视频被交出去，发出的请求带着锚产物的真实地址', () => {
+describe('有图直接发（含老项目已定妆标记）：视频被交出去，发出的请求带着锚产物的真实地址', () => {
   // 参考槽数是模型自己的限制：只有首帧槽的 i2v 模型发得出去的是第一张锚（角色），多参考模型三张都进。
   // t2v 档案：连了锚图之后发送侧按输入把模式推成 image_to_video（档案模式是发送时算的，不是落地时钉的），所以 t2v 节点也不会把锚丢掉。
   it.each([
@@ -111,10 +113,6 @@ describe('定妆后再按：视频被交出去，发出的请求带着锚产物�
     const target = nodeId(landed, 's-1')
     patchMeta(target, { modelKey: 'vid-model', modelVendor: 'acme', vendor: 'acme', ...extraMeta })
     await runGenerationNodesByPlan(plan([target]), { target: projectTarget })
-    expect(calls.runTask, '定妆前不发').toHaveBeenCalledTimes(0)
-
-    for (const shotId of ids) freeze(nodeId(landed, shotId))
-    await runGenerationNodesByPlan(plan([target]), { target: projectTarget })
     expect(videoRequests()).toHaveLength(1)
     const request = videoRequests()[0]!
     expect(request.kind).toBe('image_to_video')
@@ -122,35 +120,33 @@ describe('定妆后再按：视频被交出去，发出的请求带着锚产物�
     for (const shotId of expectedAnchors) expect(sent, shotId).toContain(IMG_URL(shotId))
   })
 
-  it('定妆前发出的请求里没有任何锚地址（锚的图不会在没过目时偷偷带出去）', async () => {
-    const landed = await materializeShots({ materializationOperationId: OP, runId: 'run-1', shots: shotsOf(false) })
-    for (const shotId of ids) patchMeta(nodeId(landed, shotId), { modelKey: 'img-model', modelVendor: 'acme', vendor: 'acme' })
-    await runGenerationNodesByPlan(plan(ids.map((shotId) => nodeId(landed, shotId))), { target: projectTarget })
-    expect(videoRequests()).toHaveLength(0)
-    expect(sentRequests().every((request) => request.kind.includes('image'))).toBe(true)
+  it('老项目已定妆标记照常可读、同样正常发出', async () => {
+    const landed = await materializeShots({ materializationOperationId: OP, runId: 'run-1', shots: shotsOf(true) })
+    const target = nodeId(landed, 's-1')
+    patchMeta(target, { modelKey: 'vid-model', modelVendor: 'acme', vendor: 'acme' })
+    for (const shotId of ids) freeze(nodeId(landed, shotId))
+    await runGenerationNodesByPlan(plan([target]), { target: projectTarget })
+    expect(videoRequests()).toHaveLength(1)
   })
 })
 
-describe('#9/#22/#25/#26 交给画布前的预检：三种锚都一样，被拦的视频不算「没发出去」之外的任何东西，定妆后可再交', () => {
+describe('#277 交给画布前的预检：有图未定妆直接放行；没图未入批仍拦 upstream_not_ready', () => {
   const codes = (nodeIds: string[]) => Object.fromEntries([...handOverPrecheck(nodeIds, { nodes: state().nodes, edges: state().edges })].map(([id, failure]) => [id, `${failure.kind}:${failure.code}`]))
 
-  it.each([['a-char'], ['a-scene'], ['a-prop']])('只有 %s 没定妆（其余已定妆）：视频被拦 anchor_not_frozen；它定妆后放行', async (unfrozen) => {
+  it.each([['a-char'], ['a-scene'], ['a-prop']])('只有 %s 没定妆（已有图，其余已定妆）：视频直接放行', async (unfrozen) => {
     const landed = await materializeShots({ materializationOperationId: OP, runId: 'run-1', shots: shotsOf(true) })
     const target = nodeId(landed, 's-1')
     patchMeta(target, { modelKey: 'vid-model', modelVendor: 'acme', vendor: 'acme', archetype: { id: 'dreamina-seedance-2', modeId: 'multimodal' } })
     for (const shotId of ids.filter((id) => id !== unfrozen)) freeze(nodeId(landed, shotId))
-    expect(codes([target])).toEqual({ [target]: 'parameter_rejected:anchor_not_frozen' })
-    freeze(nodeId(landed, unfrozen))
     expect(codes([target])).toEqual({})
   })
 
-  it('同批里锚本身不被拦（锚照常交出），只有引用它们的视频被拦', async () => {
+  it('锚没图且不在这一批：视频仍被拦 upstream_not_ready；同批带上锚则都不拦', async () => {
     const landed = await materializeShots({ materializationOperationId: OP, runId: 'run-1', shots: shotsOf(false) })
     const target = nodeId(landed, 's-1')
     for (const shotId of ids) patchMeta(nodeId(landed, shotId), { modelKey: 'img-model', modelVendor: 'acme', vendor: 'acme', archetype: { id: 'gpt-image-2', modeId: 't2i' } })
     patchMeta(target, { modelKey: 'vid-model', modelVendor: 'acme', vendor: 'acme', archetype: { id: 'dreamina-seedance-2', modeId: 'multimodal' } })
-    const result = codes([...ids.map((shotId) => nodeId(landed, shotId)), target])
-    for (const shotId of ids) expect(result[nodeId(landed, shotId)], shotId).toBeUndefined()
-    expect(result[target]).toMatch(/^parameter_rejected:(anchor_not_frozen|upstream_not_ready)$/)
+    expect(codes([target])).toEqual({ [target]: 'parameter_rejected:upstream_not_ready' })
+    expect(codes([...ids.map((shotId) => nodeId(landed, shotId)), target])).toEqual({})
   })
 })

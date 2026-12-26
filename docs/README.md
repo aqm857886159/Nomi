@@ -52,7 +52,7 @@
 | **工作模式（流水线、Codex 规矩 / 质量画像 / 任务书模板 / 交付账本）** | [`engineering/execution-modes.md`](engineering/execution-modes.md) + [`engineering/codex/rules.md`](engineering/codex/rules.md) + [`engineering/codex/quality-profile.md`](engineering/codex/quality-profile.md) + [`engineering/codex/templates/`](engineering/codex/templates/) + [`engineering/codex/delivery-ledger.jsonl`](engineering/codex/delivery-ledger.jsonl) |
 | **做一次调研（模板 / 必查的信息面 / 自媒体来源怎么抓）** | [`research/TEMPLATE.md`](research/TEMPLATE.md) + [`engineering/agent-orchestration-playbook.md`](engineering/agent-orchestration-playbook.md) §15；TikHub 接口契约在 [`research/tikhub-api-notes.md`](research/tikhub-api-notes.md) |
 | **全方位学习竞品 / 每 3 天复查产品与营销** | [`research/competitive/README.md`](research/competitive/README.md) → 产出与对标名单都在私有仓（公开仓不放竞品内容），本文件只指路；技能 [`nomi-competitive-radar`](../agent-skills/nomi-competitive-radar/SKILL.md) |
-| **当前哪些战线在途 / 哪些文件面被占道（动共享面前必查必登）** | [`engineering/active-lanes.md`](engineering/active-lanes.md) |
+| **现在还有谁在改这几个文件** | `node scripts/open-work.mjs <路径>` 当场算，不用登记；派工和开请求时自动附上 |
 | **Agent 运行时切换前的回放影子夜跑（怎么跑 / 报告在哪 / 7 天绿从哪天起算）** | [`engineering/agent-lane-replay-shadow.md`](engineering/agent-lane-replay-shadow.md) |
 | **本仓踩过的坑（走查假绿 / CI 红绿判读 / 分支合并 / 平台故障 / 产品判断）** | [`lessons/INDEX.md`](lessons/INDEX.md) — 按触发场景查，别通读 |
 | **模型接入实测产物（mapping/试验记录）** | [`onboarding-trials/`](onboarding-trials/) → 见其 `README.md` |

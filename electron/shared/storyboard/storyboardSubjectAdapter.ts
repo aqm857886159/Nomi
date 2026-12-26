@@ -1,7 +1,8 @@
+import { z } from 'zod'
 import type { StoryboardAuthorFields } from '../agentCapabilities/generationPlanSchemas'
 import { modelKindForTaskKind } from '../capabilityModeManifest'
 import type { PlanCandidate } from '../../capabilityCore/executionContract'
-import type { PlanAnchor, PlanShot, StoryboardPlan } from './storyboardPlan'
+import { planModelChoiceOf, type PlanAnchor, type PlanModelChoice, type PlanShot, type StoryboardPlan } from './storyboardPlan'
 import { planAnchorSchema, planShotSchema } from './storyboardPlanSchema'
 import { effectiveShotAspect, foldRatioIntoSlot } from './storyboardShotScope'
 import { mergeNamedParameters } from '../generationParameterPatch'
@@ -16,7 +17,7 @@ function storyboardRow(plan: StoryboardPlan, shotId: string) {
   const title = found.kind === 'anchor' ? found.anchor.name : found.shot.prompt
   const saved = {
     shotId, role: found.kind, title: title.replace(/\s+/g, ' ').trim().slice(0, 36),
-    providerId: row.modelVendor, modelId: row.modelKey, modeId: row.modeId, parameters: row.params ?? {},
+    providerId: row.modelVendor, modelId: row.modelKey, modeId: row.modeId, variantId: row.variantId, parameters: row.params ?? {},
     references: Object.values(row.referenceBindings ?? {}).reduce((total, slot) => total + slot.length, 0),
     ...(found.kind === 'shot' ? {
       index: found.shot.index, aspect: effectiveShotAspect(plan, found.shot), anchors: found.shot.anchorIds.length,
@@ -55,13 +56,11 @@ function shotKindOf(candidate: PlanCandidate): Pick<PlanShot, 'shotKind'> {
 }
 
 function candidateFields(candidate: PlanCandidate) {
+  const model = planModelChoiceOf({ modelKey: candidate.modelId, modelVendor: candidate.providerId, modeId: candidate.modeId, variantId: candidate.variantId })
   return {
-    ...(candidate.modelId ? { modelKey: candidate.modelId } : {}),
-    ...(candidate.providerId ? { modelVendor: candidate.providerId } : {}),
-    ...(candidate.modeId ? { modeId: candidate.modeId } : {}),
+    ...model,
     // 比例收进分镜的比例槽（宿主起草时已翻成这个模型的真实键，分镜方案里比例只住 `aspect_ratio` 一个家）。
-    ...(Object.keys(candidate.parameters).length ? { params: foldRatioIntoSlot(structuredClone(candidate.parameters),
-      { modelKey: candidate.modelId, modelVendor: candidate.providerId, ...(candidate.modeId ? { modeId: candidate.modeId } : {}) }) } : {}),
+    ...(Object.keys(candidate.parameters).length ? { params: foldRatioIntoSlot(structuredClone(candidate.parameters), model) } : {}),
   }
 }
 
@@ -93,36 +92,81 @@ export function storyboardSubjectFromCandidate(input: {shotId: string; role?: 'a
 
 }
 
-export function patchStoryboardSubject(plan: StoryboardPlan, shotId: string, patch: Record<string, unknown>, references?: Record<string, Array<{url: string}>>): PlanAnchor | PlanShot {
+/** 分镜表的一行没有自己的标题，显示的就是提示词。起草、补镜头、改稿三处回执说同一句。 */
+export const SHOT_TITLE_NOT_SAVED = 'A storyboard row shows its prompt and has no title, so shot titles were not saved.'
+export const unsavedTitleNote = (subjects: readonly { role?: string; title?: string }[]): string | undefined =>
+  subjects.some(subject => subject.role !== 'anchor' && subject.title?.trim()) ? SHOT_TITLE_NOT_SAVED : undefined
+
+const text = z.string().trim().min(1)
+/**
+ * 改一行能收的字段，**一个不少地列在这里**：每个字段下面都有它落在行上的那一处；不在表里的、或落不到这一行上的，
+ * 当场拒绝并说是哪个字段。以前这里收的是一个随便什么键都行的对象，没有家的字段（档位、镜名）就静默没了，
+ * 回执照样说存好了（2026-12-26）。
+ */
+const storyboardRowPatchSchema = z.object({
+  /** 参考卡 → 名字；镜头没有标题。 */
+  title: z.string().optional(),
+  prompt: z.string().optional(),
+  modelId: text.optional(), providerId: text.optional(), modeId: text.optional(), variantId: text.optional(),
+  /** 图还是视频。 */
+  taskKind: text.optional(),
+  parameters: z.record(z.unknown()).optional(),
+  /** 行上的其余字段（时长、首帧图、运镜…）。类型由方案自己的 schema 判，这里只判它在不在这一行上。 */
+  storyboard: z.record(z.unknown()).optional(),
+}).strict()
+
+/** 这一行没有这个字段的家：和字段写错同一种拒绝（调用方已经会把 ZodError 说成「哪个字段、要什么」）。 */
+function refuseRowField(path: string[], message: string): never {
+  throw new z.ZodError([{ code: 'custom', path, message }])
+}
+
+/** 换了模型：旧模型的方式和档位对新模型没有意义，没另点一个就清掉（回到新模型的默认）。首帧图那一份选择同一条规则。 */
+function patchedModelChoice(row: PlanModelChoice, named: PlanModelChoice, at: string[] = []): PlanModelChoice {
+  const modelKey = named.modelKey ?? row.modelKey
+  const modelVendor = named.modelVendor ?? row.modelVendor
+  if (!modelKey && (named.modelVendor || named.variantId)) {
+    refuseRowField([...at, named.variantId ? 'variantId' : 'providerId'], 'needs the model named with it, because this row still uses the default model')
+  }
+  const sameModel = modelKey === row.modelKey && modelVendor === row.modelVendor
+  const kept = sameModel ? row : {}
+  return { modelKey, modelVendor, modeId: named.modeId ?? kept.modeId, variantId: named.variantId ?? kept.variantId }
+}
+
+export function patchStoryboardSubject(plan: StoryboardPlan, shotId: string, rawPatch: Record<string, unknown>, references?: Record<string, Array<{url: string}>>): PlanAnchor | PlanShot {
   // 寻址只认分镜主体身份的唯一 owner：`shot-N` 只在镜头里找，永远不会落到参考卡上。
   const found = storyboardSubjectAt(plan, shotId)
   if (found.kind === 'missing') throw new StoryboardSubjectNotFoundError(shotId, found.shots, found.anchorHoldsShotNumber)
+  const patch = storyboardRowPatchSchema.parse(rawPatch)
+  const authored = patch.storyboard as StoryboardAuthorFields | undefined
   const subject: PlanAnchor | PlanShot = found.kind === 'anchor' ? found.anchor : found.shot
-  const authored=patch.storyboard as StoryboardAuthorFields | undefined
-  const duration = paramSeconds(patch.parameters as Record<string, unknown> | undefined)
-  const merged = {...subject,...authored,
-    ...('description' in subject && patch.title !== undefined ? { name: patch.title } : {}),
-    ...(!('description' in subject) && patch.prompt !== undefined && patch.prompt !== subject.prompt
-      && authored?.promptSegments === undefined ? {promptSegments:undefined} : {}),
+  const model = patchedModelChoice(subject, { modelKey: patch.modelId, modelVendor: patch.providerId, modeId: patch.modeId, variantId: patch.variantId })
+  const rowSchema = found.kind === 'anchor' ? planAnchorSchema : planShotSchema
+  for (const key of Object.keys(authored ?? {})) {
+    if (!(key in rowSchema.shape) || key in model) refuseRowField(['storyboard', key], `is not a field of a ${found.kind === 'anchor' ? 'reference card' : 'storyboard shot'}`)
+  }
+  const kind = patch.taskKind === undefined ? undefined : patch.taskKind.includes('video') ? 'video' as const : 'image' as const
+  // 改一镜 = 只改点名的参数（null 删键），与宿主改草稿同一个函数；比例收进分镜的比例槽。
+  const params = patch.parameters === undefined ? {} : { params: foldRatioIntoSlot(mergeNamedParameters(subject.params ?? {}, patch.parameters), model) }
+  const common = { ...authored, ...model, ...params, ...(references ? { referenceBindings: references } : {}) }
+  if (found.kind === 'anchor') {
+    if (kind === 'video') refuseRowField(['taskKind'], 'must be an image kind, because a reference card is always a picture')
+    if (paramSeconds(patch.parameters) !== undefined) refuseRowField(['parameters', 'duration'], 'is not a setting of a reference card, because a picture has no length')
+    return planAnchorSchema.parse({ ...found.anchor, ...common,
+      ...(patch.title !== undefined ? { name: patch.title } : {}), ...(patch.prompt !== undefined ? { description: patch.prompt } : {}) })
+  }
+  if (patch.title !== undefined) refuseRowField(['title'], SHOT_TITLE_NOT_SAVED)
+  const shot = found.shot
+  const duration = paramSeconds(patch.parameters)
+  return planShotSchema.parse({ ...shot, ...common,
+    ...(patch.prompt !== undefined ? { prompt: patch.prompt } : {}),
+    ...(patch.prompt !== undefined && patch.prompt !== shot.prompt && authored?.promptSegments === undefined ? { promptSegments: undefined } : {}),
     // Match creation: an explicit author duration overrides the candidate parameter.
-    ...(!('description' in subject) && authored?.durationSec === undefined && duration !== undefined
-      ? {durationSec:duration} : {}),
-    ...(!('description' in subject) && authored?.keyframe ? {keyframe:{...subject.keyframe,...authored.keyframe,
-      ...(authored.keyframe.params ? {params:{...subject.keyframe?.params,...authored.keyframe.params}} : {})}} : {}),
-    ...(patch.prompt !== undefined ? {['description' in subject ? 'description' : 'prompt']:patch.prompt} : {}),
-    ...(patch.modelId !== undefined ? {modelKey:patch.modelId} : {}),
-    ...(patch.providerId !== undefined ? {modelVendor:patch.providerId} : {}),
-    ...(patch.modeId !== undefined ? {modeId:patch.modeId} : {}),
-    // 改一镜 = 只改点名的参数（null 删键），与宿主改草稿同一个函数；比例收进分镜的比例槽。
-    ...(patch.parameters !== undefined ? {params:foldRatioIntoSlot(
-      mergeNamedParameters(subject.params ?? {}, patch.parameters as Record<string, unknown>),
-      {modelKey:patch.modelId !== undefined ? String(patch.modelId) : subject.modelKey,
-        modelVendor:patch.providerId !== undefined ? String(patch.providerId) : subject.modelVendor,
-        modeId:patch.modeId !== undefined ? String(patch.modeId) : subject.modeId})} : {}),
-    ...(references ? {referenceBindings:references} : {}),
-  } as PlanAnchor | PlanShot
-  if (patch.taskKind !== undefined && !('description' in merged)) merged.shotKind = String(patch.taskKind).includes('video') ? 'video' : 'image'
-  return 'description' in subject ? planAnchorSchema.parse(merged) : planShotSchema.parse(merged)
+    ...(authored?.durationSec === undefined && duration !== undefined ? { durationSec: duration } : {}),
+    ...(authored?.keyframe ? { keyframe: { ...shot.keyframe, ...authored.keyframe,
+      ...patchedModelChoice(shot.keyframe ?? {}, authored.keyframe, ['storyboard', 'keyframe']),
+      ...(authored.keyframe.params ? { params: { ...shot.keyframe?.params, ...authored.keyframe.params } } : {}) } } : {}),
+    ...(kind ? { shotKind: kind } : {}),
+  })
 }
 
 /** Map pinned execution reference roles to the original storyboard slot vocabulary. */

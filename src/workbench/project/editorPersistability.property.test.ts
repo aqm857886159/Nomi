@@ -17,14 +17,14 @@ const pos = (p: StoryboardPlan, a: Args) => a.pick % (p.shots.length || 1)
 const EDIT_REGISTRY: Record<string, Transform> = {
   updateTitle: (p, a) => edits.updateTitle(p, a.text),
   addAnchor: (p, a) => edits.addAnchor(p, a.kind),
-  updateAnchor: (p, a) => edits.updateAnchor(p, anchorId(p, a), { name: a.text, description: a.text, staticFeatures: a.text, dynamicFeatures: a.text, variants: [a.text], modelKey: a.text, modelVendor: a.text, modeId: a.text, params: { text: a.text, number: a.sec } }),
+  updateAnchor: (p, a) => edits.updateAnchor(p, anchorId(p, a), { name: a.text, description: a.text, staticFeatures: a.text, dynamicFeatures: a.text, variants: [a.text], modelKey: a.text, modelVendor: a.text, variantId: a.text, modeId: a.text, params: { text: a.text, number: a.sec } }),
   updateShotPrompt: (p, a) => edits.updateShotPrompt(p, pos(p, a), a.text),
   changeAnchorKind: (p, a) => edits.changeAnchorKind(p, anchorId(p, a), a.kind),
   removeAnchor: (p, a) => edits.removeAnchor(p, anchorId(p, a)),
   addShot: p => edits.addShot(p),
   insertShotAt: (p, a) => edits.insertShotAt(p, pos(p, a)),
   duplicateShotAt: (p, a) => edits.duplicateShotAt(p, pos(p, a)),
-  updateShotAt: (p, a) => edits.updateShotAt(p, pos(p, a), { prompt: a.text, durationSec: a.sec, modelKey: a.text, modelVendor: a.text, params: { text: a.text, number: a.sec }, keyframe: { enabled: true, prompt: a.text } }),
+  updateShotAt: (p, a) => edits.updateShotAt(p, pos(p, a), { prompt: a.text, durationSec: a.sec, modelKey: a.text, modelVendor: a.text, variantId: a.text, params: { text: a.text, number: a.sec }, keyframe: { enabled: true, prompt: a.text, modelKey: a.text, modelVendor: a.text, variantId: a.text } }),
   moveShot: (p, a) => edits.moveShot(p, pos(p, a), (a.pick + 1) % (p.shots.length || 1)),
 }
 const SCOPE_REGISTRY: Record<string, Transform> = {
@@ -33,7 +33,7 @@ const SCOPE_REGISTRY: Record<string, Transform> = {
 }
 
 const READ_ONLY_EDITS = ['planModelSelection', 'defaultCarrierForKind', 'makeAnchorId', 'sceneGroupsOf', 'totalDurationSec', 'validatePlan', 'shotTypeOf', 'shotKindPatch']
-const READ_ONLY_SCOPE = ['shotAspectOverride', 'planDefaultAspect', 'isAspectOverridden', 'effectiveShotAspect', 'overriddenAspectCount', 'resolveShotParams', 'resolveKeyframeParams', 'unsupportedFilmDefaultKeys', 'shotModeControls', 'foldRatioIntoSlot']
+const READ_ONLY_SCOPE = ['shotAspectOverride', 'planDefaultAspect', 'isAspectOverridden', 'effectiveShotAspect', 'overriddenAspectCount', 'resolveShotParams', 'resolveKeyframeParams', 'unsupportedFilmDefaultKeys', 'shotModeControls', 'landedSeconds', 'foldRatioIntoSlot']
 const STORE_REGISTRY = ['setStoryboardPlan', 'addStoryboardDesign', 'duplicateStoryboardDesign', 'renameStoryboardDesign', 'deleteStoryboardDesign', 'restoreStoryboardDesign', 'commitStoryboardPlan', 'discardStoryboardPlan'] as const
 const registry = { ...EDIT_REGISTRY, ...SCOPE_REGISTRY }
 const summary = { id: 'property-project', name: 'Property', createdAt: 1, updatedAt: 1 }

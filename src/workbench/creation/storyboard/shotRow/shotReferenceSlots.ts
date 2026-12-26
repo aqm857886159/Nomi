@@ -101,7 +101,7 @@ export function removeBinding(bindings: ReferenceBindingMap | undefined, slotKey
 }
 
 /** 所有槽里还绑着的 url（同一张图可能同时在两个槽里）。 */
-function boundUrls(bindings: ReferenceBindingMap | undefined): Set<string> {
+export function boundUrls(bindings: ReferenceBindingMap | undefined): Set<string> {
   return new Set(Object.keys(bindings ?? {}).flatMap((key) => bindingsOf(bindings, key).map((binding) => binding.url)))
 }
 
