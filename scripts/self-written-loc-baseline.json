@@ -1,6 +1,6 @@
 {
   "$comment": "src/、electron/ 内登记的非领域生产源码。通用区覆盖领域，重叠路径只计一次。按物理行计，含空行和注释。maxLoc 默认只许下调；确需上调必须同时在 increases 追加台账（id / capability / lines / alternativesChecked / whyNotIntegrated，且 maxLoc 增量 ≤ lines 合计 ≤ 实测增量）并附协调确认记录（self-written-loc-increase）。",
-  "maxLoc": 58063,
+  "maxLoc": 58134,
   "increases": [
     {
       "id": "timeline-copy-paste-and-keys",
@@ -25,7 +25,7 @@
     {
       "id": "send-to-jianying-shell",
       "capability": "顶栏导出按钮带「去剪映」：两处去处、忙态不换宽、回执与取消",
-      "lines": 61,
+      "lines": 71,
       "alternativesChecked": [
         {
           "name": "Radix DropdownMenu（在用）",
@@ -63,7 +63,7 @@
     {
       "id": "prompt-undo-carries-reference-line",
       "capability": "在提示词框里撤销或重做时，画布上那条参考线和跟着它变的设置一起退回、一起回来",
-      "lines": 5,
+      "lines": 15,
       "alternativesChecked": [
         {
           "name": "ProseMirror · prosemirror-history",
@@ -78,12 +78,12 @@
           "source": "https://code.visualstudio.com/docs/editing/ai-powered-suggestions"
         }
       ],
-      "whyNotIntegrated": "文字怎么撤销用的是 ProseMirror 自带的 history，它只记文字，不知道画布上的线。画布文档按规矩只能从 canvasDocumentCommit 这一个口子写，这里多一种写法共 15 行，现有余量放不下其中 5 行；下一份去掉提示词小输入框时会净减，合入时把上限调回。"
+      "whyNotIntegrated": "文字怎么撤销用的是 ProseMirror 自带的 history，它只记文字，不知道画布上的线。画布文档按规矩只能从 canvasDocumentCommit 这一个口子写，这里多一种写法共 15 行；下一份去掉提示词小输入框时会净减，合入时把上限调回。"
     },
     {
       "id": "transcript-word-times",
       "capability": "本机听写给每个词带起止时间：自己量出没声音的地方再送引擎、丢掉编出来的话、引擎崩了从中间分开重听",
-      "lines": 25,
+      "lines": 35,
       "alternativesChecked": [
         {
           "name": "whisper.cpp · 自带静音过滤（VAD）",
@@ -99,6 +99,38 @@
         }
       ],
       "whyNotIntegrated": "识别和对齐都用 whisper.cpp 现成的。它自带的静音过滤会把词的时间挪歪（合成音中位偏 5.26 秒），修复还没合入；另外两家要 Python 运行时，WhisperX 每种语言还要多带一个对齐模型，桌面软件带不了。所以静音只能在送引擎之前自己量。上游合入时间映射后删掉这一段，上限调回。"
+    },
+    {
+      "id": "click-selected-card-brings-editor-back",
+      "capability": "编辑框被挪到画面外以后，点一下已经选中的卡就把它带回来",
+      "lines": 8,
+      "alternativesChecked": [
+        {
+          "name": "React Flow · autoPanOnNodeFocus（在用的画布库）",
+          "source": "https://github.com/xyflow/xyflow/blob/main/packages/react/src/components/NodeWrapper/index.tsx"
+        },
+        {
+          "name": "tldraw · zoomToSelectionIfOffscreen",
+          "source": "https://github.com/tldraw/tldraw/blob/main/packages/editor/src/lib/editor/Editor.ts"
+        }
+      ],
+      "whyNotIntegrated": "React Flow 只在卡片整张跑出画面、又是键盘移过去时才把卡居中，不知道卡下面还挂着编辑框；tldraw 的同类做法只认它自己的图形，也不管外挂的编辑框。平移照旧用 React Flow 的，这里只写「点的是哪张、编辑框露没露全」。"
+    },
+    {
+      "id": "film-keeps-many-aspects",
+      "capability": "一条片子记得住几种画幅，每种各记各的黑边、大小和位置",
+      "lines": 7,
+      "alternativesChecked": [
+        {
+          "name": "OpenCut · 项目设置",
+          "source": "https://github.com/OpenCut-app/OpenCut/blob/8d5d95ea60e040d7579a77031026fd60b9e0098f/apps/web/src/types/project.ts"
+        },
+        {
+          "name": "Remotion · Composition",
+          "source": "https://www.remotion.dev/docs/composition"
+        }
+      ],
+      "whyNotIntegrated": "OpenCut 一个项目只记一种画幅，换了就覆盖；Remotion 的几种画幅写在代码里，没有给创作者改的存盘。只有一种画幅的老项目存回去要逐字节一样，只能写在自己的时间轴存盘里。"
     }
   ]
 }
