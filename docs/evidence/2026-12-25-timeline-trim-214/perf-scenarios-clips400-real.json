@@ -1,10 +1,10 @@
 {
   "machine": "darwin arm64 Apple M5 x10 / 16GB",
-  "commit": "be54c5ff4b",
-  "head": "be54c5ff4b790de1cedb00a0fb27650c49fafca6",
-  "dirty": true,
-  "sourceTree": "74271af260fda47d76b4e5d2f4303113ece9f3df",
-  "date": "2026-12-25",
+  "commit": "d86eea69f4",
+  "head": "d86eea69f41e6778f941fbee3d3afeb4a286e723",
+  "dirty": false,
+  "sourceTree": "279cbb3dbcd02b70465c7cac2236286625c7eba5",
+  "date": "2026-12-26",
   "runs": 5,
   "results": [
     {
@@ -13,13 +13,13 @@
       "metrics": {
         "scriptMs": {
           "runs": 5,
-          "median": 262,
-          "p95": 273.1
+          "median": 269.5,
+          "p95": 270.3
         },
         "frameGapP95": {
           "runs": 5,
-          "median": 27.2,
-          "p95": 27.9
+          "median": 28,
+          "p95": 28.1
         },
         "longTasks": {
           "runs": 5,
@@ -29,11 +29,11 @@
       },
       "samples": {
         "frameGapP95": [
-          28,
-          27.2,
-          26.1,
-          27.3,
-          26.4
+          28.1,
+          28.1,
+          27.7,
+          27.7,
+          28
         ],
         "longTasks": [
           0,
@@ -43,11 +43,11 @@
           0
         ],
         "scriptMs": [
-          274.7,
-          262,
-          233.9,
-          266.6,
-          235.9
+          264.3,
+          270.3,
+          255.9,
+          269.5,
+          270.3
         ],
         "response": [],
         "keyP50Ms": [],
@@ -58,12 +58,12 @@
       },
       "budget": 450,
       "baseline": {
-        "median": 274.9,
-        "p95": 278.7,
+        "median": 262,
+        "p95": 273.1,
         "runs": 5,
         "machine": "darwin arm64 Apple M5 x10 / 16GB",
         "date": "2026-12-25",
-        "commit": "6c1c3268c6"
+        "commit": "be54c5ff4b"
       },
       "verdict": {
         "status": "ok",
