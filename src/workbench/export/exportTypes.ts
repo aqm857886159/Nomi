@@ -1,4 +1,5 @@
 
+import type { TimelineTransitionType } from '../../../electron/shared/timeline/transitionTypes'
 import type { ExportProfile } from '../../../electron/export/exportTypes'
 
 export type {
@@ -62,7 +63,7 @@ type RendererRenderTrack = {
 type RendererRenderTransition = {
   fromClipId: string
   toClipId: string
-  type: 'cut' | 'dissolve' | 'fade' | 'match_cut' | 'whip_pan'
+  type: TimelineTransitionType
   durationFrames?: number
 }
 
