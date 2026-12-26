@@ -373,7 +373,7 @@ aside.attribution > a { display: inline-block; margin-top: 10px; font-family: va
 .mp-sec-head h2 { margin: 0; font-family: var(--font-serif); font-weight: 700; font-size: 34px; line-height: 1.25; scroll-margin-top: 68px; }
 .mp-sec-more { margin-left: auto; font-size: 15px; color: var(--ink-2); text-decoration: none; }
 .mp-sec-more:hover { color: var(--accent); }
-.mp-sec-more + .mp-sec-more { margin-left: 0; }
+.mp-sec-links { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 16px; margin-left: auto; }
 .mp-sec-foot { margin: 0; font-size: 13px; color: var(--ink-3); line-height: 1.6; }
 
 /* 作品墙：转存的静音循环短片，6 列网格，每行条数由条数算（clips.mjs wallRowCounts），不留空格 */
@@ -631,7 +631,7 @@ body.mp-lock { overflow: hidden; }
   
   <div class="cols">
     <div class="mp-col-stack">
-      <div class="mp-sec-head"><h2 id="prompts">提示词怎么写</h2><a class="mp-sec-more" href="/watch/ai-unboxing">分镜课 →</a></div>
+      <div class="mp-sec-head"><h2 id="prompts">提示词怎么写</h2><span class="mp-sec-links"><a class="mp-sec-more" href="/watch/ai-unboxing">分镜课 →</a></span></div>
       <ul class="mp-tips-list"><li><span class="mp-tip-lead">把排版结构直接写进提示词</span><span class="mp-tip-desc">要几栏、标题放哪、图文比例，说得越细越接近专业排版设计。</span></li><li><span class="mp-tip-lead">长提示词放心用</span><span class="mp-tip-desc">约 4500 token 的空间足够描述完整的版面逻辑，不用担心写太长。</span></li><li><span class="mp-tip-lead">小字内容直接写文本</span><span class="mp-tip-desc">想要清楚的小字标注，把具体文字内容写进提示词，而不是留给模型自由发挥。</span></li><li><span class="mp-tip-lead">用负向提示词排除干扰元素</span><span class="mp-tip-desc">接口支持 negative_prompt 字段，把不想要的元素写进去。</span></li><li><span class="mp-tip-lead">按需求选提示词扩写模式</span><span class="mp-tip-desc">想要模型自己发挥创意用 agent 模式（仅文生图支持），要稳定还原原意就用 direct 模式或直接关闭。</span></li></ul>
     </div>
     <div class="mp-col-stack">

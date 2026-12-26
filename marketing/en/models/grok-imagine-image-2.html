@@ -373,7 +373,7 @@ aside.attribution > a { display: inline-block; margin-top: 10px; font-family: va
 .mp-sec-head h2 { margin: 0; font-family: var(--font-serif); font-weight: 700; font-size: 34px; line-height: 1.25; scroll-margin-top: 68px; }
 .mp-sec-more { margin-left: auto; font-size: 15px; color: var(--ink-2); text-decoration: none; }
 .mp-sec-more:hover { color: var(--accent); }
-.mp-sec-more + .mp-sec-more { margin-left: 0; }
+.mp-sec-links { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 16px; margin-left: auto; }
 .mp-sec-foot { margin: 0; font-size: 13px; color: var(--ink-3); line-height: 1.6; }
 
 /* 作品墙：转存的静音循环短片，6 列网格，每行条数由条数算（clips.mjs wallRowCounts），不留空格 */
@@ -617,7 +617,7 @@ body.mp-lock { overflow: hidden; }
   <span id="cases" class="mp-anchor-alias" aria-hidden="true"></span>
   <div class="cols">
     <div class="mp-col-stack">
-      <div class="mp-sec-head"><h2 id="prompts">How to prompt it</h2><a class="mp-sec-more" href="/en/watch/ai-unboxing">Storyboarding lessons →</a></div>
+      <div class="mp-sec-head"><h2 id="prompts">How to prompt it</h2><span class="mp-sec-links"><a class="mp-sec-more" href="/en/watch/ai-unboxing">Storyboarding lessons →</a></span></div>
       <ul class="mp-tips-list"><li><span class="mp-tip-lead">Point at exactly what should change</span><span class="mp-tip-desc">combine the magic wand or segmentation tools with a prompt that states the target region and the desired outcome.</span></li><li><span class="mp-tip-lead">Write layout requests like a design brief</span><span class="mp-tip-desc">it understands design language — typography, white space, composition — so describe it the way you'd brief a designer.</span></li><li><span class="mp-tip-lead">Ask directly for background removal</span><span class="mp-tip-desc">it's one of the model's headline features, so just say "remove the background, export with transparency".</span></li><li><span class="mp-tip-lead">Use the count parameter for batches</span><span class="mp-tip-desc">up to 10 images per request, useful when you want several options at once.</span></li><li><span class="mp-tip-lead">Pick a quality tier instead of relying on "auto"</span><span class="mp-tip-desc">the API's quality parameter (low/medium/auto) resolves "auto" to low for generation but medium for editing — set it explicitly for final output.</span></li></ul>
     </div>
     <div class="mp-col-stack">

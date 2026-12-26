@@ -373,7 +373,7 @@ aside.attribution > a { display: inline-block; margin-top: 10px; font-family: va
 .mp-sec-head h2 { margin: 0; font-family: var(--font-serif); font-weight: 700; font-size: 34px; line-height: 1.25; scroll-margin-top: 68px; }
 .mp-sec-more { margin-left: auto; font-size: 15px; color: var(--ink-2); text-decoration: none; }
 .mp-sec-more:hover { color: var(--accent); }
-.mp-sec-more + .mp-sec-more { margin-left: 0; }
+.mp-sec-links { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 16px; margin-left: auto; }
 .mp-sec-foot { margin: 0; font-size: 13px; color: var(--ink-3); line-height: 1.6; }
 
 /* 作品墙：转存的静音循环短片，6 列网格，每行条数由条数算（clips.mjs wallRowCounts），不留空格 */
@@ -631,7 +631,7 @@ body.mp-lock { overflow: hidden; }
   
   <div class="cols">
     <div class="mp-col-stack">
-      <div class="mp-sec-head"><h2 id="prompts">How to prompt it</h2><a class="mp-sec-more" href="/en/watch/ai-unboxing">Storyboarding lessons →</a></div>
+      <div class="mp-sec-head"><h2 id="prompts">How to prompt it</h2><span class="mp-sec-links"><a class="mp-sec-more" href="/en/watch/ai-unboxing">Storyboarding lessons →</a></span></div>
       <ul class="mp-tips-list"><li><span class="mp-tip-lead">Say who or what sits where</span><span class="mp-tip-desc">"the lamp on the desk, angled toward the keyboard, shot straight on at desk height" pins the composition far more than "there's a lamp on the desk."</span></li><li><span class="mp-tip-lead">Give every reference image a job</span><span class="mp-tip-desc">name it in the prompt — "the tan leather tote from the second image" — instead of a vague "that image," so the model knows exactly whose look to keep.</span></li><li><span class="mp-tip-lead">Write down anything you need to survive the next run</span><span class="mp-tip-desc">there's no seed, so two identical prompts return two different images and you can't get back to yesterday's version — anything you didn't put into words gets re-decided every time.</span></li><li><span class="mp-tip-lead">Spell out exact numbers and copy for in-image text</span><span class="mp-tip-desc">for prices, taglines or labels, write the exact digits and wording rather than letting the model guess.</span></li><li><span class="mp-tip-lead">When you're not sure, generate a batch and pick</span><span class="mp-tip-desc">with no seed to pin a version, a batch is how you get a choice — not repeated micro-edits of one run.</span></li></ul>
     </div>
     <div class="mp-col-stack">

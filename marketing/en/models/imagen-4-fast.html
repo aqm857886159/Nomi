@@ -373,7 +373,7 @@ aside.attribution > a { display: inline-block; margin-top: 10px; font-family: va
 .mp-sec-head h2 { margin: 0; font-family: var(--font-serif); font-weight: 700; font-size: 34px; line-height: 1.25; scroll-margin-top: 68px; }
 .mp-sec-more { margin-left: auto; font-size: 15px; color: var(--ink-2); text-decoration: none; }
 .mp-sec-more:hover { color: var(--accent); }
-.mp-sec-more + .mp-sec-more { margin-left: 0; }
+.mp-sec-links { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 16px; margin-left: auto; }
 .mp-sec-foot { margin: 0; font-size: 13px; color: var(--ink-3); line-height: 1.6; }
 
 /* 作品墙：转存的静音循环短片，6 列网格，每行条数由条数算（clips.mjs wallRowCounts），不留空格 */
@@ -580,7 +580,7 @@ body.mp-lock { overflow: hidden; }
   <span id="cases" class="mp-anchor-alias" aria-hidden="true"></span>
   <div class="cols">
     <div class="mp-col-stack">
-      <div class="mp-sec-head"><h2 id="prompts">How to prompt it</h2><a class="mp-sec-more" href="/en/watch/ai-unboxing">Storyboarding lessons →</a><a class="mp-sec-more" href="/en/models/compare">Model comparison →</a></div>
+      <div class="mp-sec-head"><h2 id="prompts">How to prompt it</h2><span class="mp-sec-links"><a class="mp-sec-more" href="/en/watch/ai-unboxing">Storyboarding lessons →</a><a class="mp-sec-more" href="/en/models/compare">Model comparison →</a></span></div>
       <ul class="mp-tips-list"><li><span class="mp-tip-lead">Structure prompts in three parts — subject, context, style</span><span class="mp-tip-desc">say what's in the shot, where it's placed, then what artistic approach you want.</span></li><li><span class="mp-tip-lead">Use photography language directly</span><span class="mp-tip-desc">shot size (close-up/wide), lighting (natural/dramatic/warm/cold), lens type (macro/fisheye/wide-angle/35mm), and "bokeh" all work as direct prompt terms.</span></li><li><span class="mp-tip-lead">Add quality modifiers</span><span class="mp-tip-desc">terms like "high-quality," "4K," or "professional photography" help push the result further.</span></li><li><span class="mp-tip-lead">State exclusions plainly</span><span class="mp-tip-desc">write "exclude: walls, frame" rather than "no walls" or "don't include a frame."</span></li><li><span class="mp-tip-lead">Keep on-image text to 25 characters or fewer</span><span class="mp-tip-desc">longer text tends to render poorly; you can also note the general font style and size.</span></li></ul>
     </div>
     <div class="mp-col-stack">

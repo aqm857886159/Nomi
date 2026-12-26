@@ -373,7 +373,7 @@ aside.attribution > a { display: inline-block; margin-top: 10px; font-family: va
 .mp-sec-head h2 { margin: 0; font-family: var(--font-serif); font-weight: 700; font-size: 34px; line-height: 1.25; scroll-margin-top: 68px; }
 .mp-sec-more { margin-left: auto; font-size: 15px; color: var(--ink-2); text-decoration: none; }
 .mp-sec-more:hover { color: var(--accent); }
-.mp-sec-more + .mp-sec-more { margin-left: 0; }
+.mp-sec-links { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 16px; margin-left: auto; }
 .mp-sec-foot { margin: 0; font-size: 13px; color: var(--ink-3); line-height: 1.6; }
 
 /* 作品墙：转存的静音循环短片，6 列网格，每行条数由条数算（clips.mjs wallRowCounts），不留空格 */
@@ -631,7 +631,7 @@ body.mp-lock { overflow: hidden; }
   
   <div class="cols">
     <div class="mp-col-stack">
-      <div class="mp-sec-head"><h2 id="prompts">提示词怎么写</h2><a class="mp-sec-more" href="/watch/ai-unboxing">分镜课 →</a></div>
+      <div class="mp-sec-head"><h2 id="prompts">提示词怎么写</h2><span class="mp-sec-links"><a class="mp-sec-more" href="/watch/ai-unboxing">分镜课 →</a></span></div>
       <ul class="mp-tips-list"><li><span class="mp-tip-lead">先选画质档位</span><span class="mp-tip-desc">std（标清）、pro（高清）、4K，档位越高细节越多，生成也越慢。</span></li><li><span class="mp-tip-lead">时长按秒写清楚</span><span class="mp-tip-desc">3–15 秒之间任选；多镜头模式下再把总时长拆给每个镜头。</span></li><li><span class="mp-tip-lead"><strong>要声音就打开声效开关</strong>，并且具体写"什么声音"，别只写"要有声音"。</span></li><li><span class="mp-tip-lead">用 <code>@元素名</code> 引用参考素材</span><span class="mp-tip-desc">一条任务最多引用 3 组元素，每组最多放 2–4 张图、1 段 3–8 秒的视频，或 1 段 5–30 秒的音频。</span></li><li><span class="mp-tip-lead">给了参考图就不用自己定比例</span><span class="mp-tip-desc">画幅会跟着参考图自动适配。</span></li></ul>
     </div>
     <div class="mp-col-stack">

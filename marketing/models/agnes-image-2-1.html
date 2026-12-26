@@ -373,7 +373,7 @@ aside.attribution > a { display: inline-block; margin-top: 10px; font-family: va
 .mp-sec-head h2 { margin: 0; font-family: var(--font-serif); font-weight: 700; font-size: 34px; line-height: 1.25; scroll-margin-top: 68px; }
 .mp-sec-more { margin-left: auto; font-size: 15px; color: var(--ink-2); text-decoration: none; }
 .mp-sec-more:hover { color: var(--accent); }
-.mp-sec-more + .mp-sec-more { margin-left: 0; }
+.mp-sec-links { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 16px; margin-left: auto; }
 .mp-sec-foot { margin: 0; font-size: 13px; color: var(--ink-3); line-height: 1.6; }
 
 /* 作品墙：转存的静音循环短片，6 列网格，每行条数由条数算（clips.mjs wallRowCounts），不留空格 */
@@ -580,7 +580,7 @@ body.mp-lock { overflow: hidden; }
   <span id="cases" class="mp-anchor-alias" aria-hidden="true"></span>
   <div class="cols">
     <div class="mp-col-stack">
-      <div class="mp-sec-head"><h2 id="prompts">提示词怎么写</h2><a class="mp-sec-more" href="/watch/ai-unboxing">分镜课 →</a><a class="mp-sec-more" href="/models/compare">模型对比总表 →</a></div>
+      <div class="mp-sec-head"><h2 id="prompts">提示词怎么写</h2><span class="mp-sec-links"><a class="mp-sec-more" href="/watch/ai-unboxing">分镜课 →</a><a class="mp-sec-more" href="/models/compare">模型对比总表 →</a></span></div>
       <ul class="mp-tips-list"><li><span class="mp-tip-lead">按结构写提示词</span><span class="mp-tip-desc">Agnes AI 建议的顺序是主体 + 场景/环境 + 风格 + 光线 + 构图 + 画质要求，一项项交代比堆形容词更管用。</span></li><li><span class="mp-tip-lead">改图时讲清楚"改哪、留哪"</span><span class="mp-tip-desc">图生图/编辑任务里，哪些要变、哪些必须保持原样，两者都要写明白，不然模型会自己判断。</span></li><li><span class="mp-tip-lead">参考图要能公开访问</span><span class="mp-tip-desc">传 URL 的话，图片链接得是公网可直接打开的，不能带需要登录才能看的权限。</span></li><li><span class="mp-tip-lead">多图合成时给每张图一个角色</span><span class="mp-tip-desc">提示词里点名每张参考图在最终画面里扮演什么，减少合成时的主次混乱。</span></li><li><span class="mp-tip-lead">档位选大不代表更合适</span><span class="mp-tip-desc">4K 档位适合印刷级素材，日常配图 1K/2K 通常已经够用，按用途选，别一律拉满。</span></li></ul>
     </div>
     <div class="mp-col-stack">

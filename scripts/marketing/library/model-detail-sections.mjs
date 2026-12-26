@@ -331,7 +331,7 @@ export function renderPromptsSection({ model, editorial, mdSections, locale, inc
   ${includeLegacyCasesAnchor ? '<span id="cases" class="mp-anchor-alias" aria-hidden="true"></span>' : ''}
   <div class="cols">
     <div class="mp-col-stack">
-      <div class="mp-sec-head"><h2 id="prompts">${isZh ? '提示词怎么写' : 'How to prompt it'}</h2>${entryLinks.map((link) => `<a class="mp-sec-more" href="${escapeAttr(localizedPath(locale, link.path))}">${escapeText(link.label)} →</a>`).join('')}</div>
+      <div class="mp-sec-head"><h2 id="prompts">${isZh ? '提示词怎么写' : 'How to prompt it'}</h2>${entryLinks.length ? `<span class="mp-sec-links">${entryLinks.map((link) => `<a class="mp-sec-more" href="${escapeAttr(localizedPath(locale, link.path))}">${escapeText(link.label)} →</a>`).join('')}</span>` : ''}</div>
       <ul class="mp-tips-list">${bulletsHtml}</ul>
     </div>
     <div class="mp-col-stack">

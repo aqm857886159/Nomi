@@ -373,7 +373,7 @@ aside.attribution > a { display: inline-block; margin-top: 10px; font-family: va
 .mp-sec-head h2 { margin: 0; font-family: var(--font-serif); font-weight: 700; font-size: 34px; line-height: 1.25; scroll-margin-top: 68px; }
 .mp-sec-more { margin-left: auto; font-size: 15px; color: var(--ink-2); text-decoration: none; }
 .mp-sec-more:hover { color: var(--accent); }
-.mp-sec-more + .mp-sec-more { margin-left: 0; }
+.mp-sec-links { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 16px; margin-left: auto; }
 .mp-sec-foot { margin: 0; font-size: 13px; color: var(--ink-3); line-height: 1.6; }
 
 /* 作品墙：转存的静音循环短片，6 列网格，每行条数由条数算（clips.mjs wallRowCounts），不留空格 */
@@ -580,7 +580,7 @@ body.mp-lock { overflow: hidden; }
   <span id="cases" class="mp-anchor-alias" aria-hidden="true"></span>
   <div class="cols">
     <div class="mp-col-stack">
-      <div class="mp-sec-head"><h2 id="prompts">提示词怎么写</h2><a class="mp-sec-more" href="/watch/ai-unboxing">分镜课 →</a><a class="mp-sec-more" href="/models/compare">模型对比总表 →</a></div>
+      <div class="mp-sec-head"><h2 id="prompts">提示词怎么写</h2><span class="mp-sec-links"><a class="mp-sec-more" href="/watch/ai-unboxing">分镜课 →</a><a class="mp-sec-more" href="/models/compare">模型对比总表 →</a></span></div>
       <ul class="mp-tips-list"><li><span class="mp-tip-lead">少堆风格词，多写真实世界细节</span><span class="mp-tip-desc">官方定位是"自然细节"而不是堆砌"电影感""高级感"这类空泛美学词。</span></li><li><span class="mp-tip-lead">光线写实际场景</span><span class="mp-tip-desc">自然光、阴天、室内灯这类真实描述，比"梦幻光效""戏剧性光影"更符合它的调性。</span></li><li><span class="mp-tip-lead">guidance scale 别拉太高</span><span class="mp-tip-desc">官方示例用的是中等强度（约 4.5），拉太满反而会把它的真实感风格调没。</span></li><li><span class="mp-tip-lead">想保留它的"小怪癖"就别过度用负向提示词清洗</span><span class="mp-tip-desc">官方说这些不完美和多样性正是它风格的一部分。</span></li></ul>
     </div>
     <div class="mp-col-stack">

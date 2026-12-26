@@ -373,7 +373,7 @@ aside.attribution > a { display: inline-block; margin-top: 10px; font-family: va
 .mp-sec-head h2 { margin: 0; font-family: var(--font-serif); font-weight: 700; font-size: 34px; line-height: 1.25; scroll-margin-top: 68px; }
 .mp-sec-more { margin-left: auto; font-size: 15px; color: var(--ink-2); text-decoration: none; }
 .mp-sec-more:hover { color: var(--accent); }
-.mp-sec-more + .mp-sec-more { margin-left: 0; }
+.mp-sec-links { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 16px; margin-left: auto; }
 .mp-sec-foot { margin: 0; font-size: 13px; color: var(--ink-3); line-height: 1.6; }
 
 /* 作品墙：转存的静音循环短片，6 列网格，每行条数由条数算（clips.mjs wallRowCounts），不留空格 */
@@ -617,7 +617,7 @@ body.mp-lock { overflow: hidden; }
   <span id="cases" class="mp-anchor-alias" aria-hidden="true"></span>
   <div class="cols">
     <div class="mp-col-stack">
-      <div class="mp-sec-head"><h2 id="prompts">How to prompt it</h2><a class="mp-sec-more" href="/en/watch/ai-unboxing">Storyboarding lessons →</a></div>
+      <div class="mp-sec-head"><h2 id="prompts">How to prompt it</h2><span class="mp-sec-links"><a class="mp-sec-more" href="/en/watch/ai-unboxing">Storyboarding lessons →</a></span></div>
       <ul class="mp-tips-list"><li><span class="mp-tip-lead">Cover all five elements up front</span><span class="mp-tip-desc">style, subject, setting, action and composition, written out clearly to cut down on back-and-forth revisions.</span></li><li><span class="mp-tip-lead">Use it to explore directions fast, and save fine detail for a heavier model</span><span class="mp-tip-desc">Lite has no resolution or format controls, so it's a good fit for generating several directions before picking one to polish with a more capable model.</span></li><li><span class="mp-tip-lead">Put on-image text in quotes</span><span class="mp-tip-desc">quote the words you want rendered and add a typography note, like "handwritten" or "bold sans-serif."</span></li><li><span class="mp-tip-lead">Name your characters when using reference images</span><span class="mp-tip-desc">upload a reference and give the person a consistent name in the prompt so it recognizes them as the same character.</span></li><li><span class="mp-tip-lead">Ask directly for multiple variations</span><span class="mp-tip-desc">e.g. "give me four different compositions," to get several options in one pass.</span></li></ul>
     </div>
     <div class="mp-col-stack">

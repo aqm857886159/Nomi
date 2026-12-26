@@ -373,7 +373,7 @@ aside.attribution > a { display: inline-block; margin-top: 10px; font-family: va
 .mp-sec-head h2 { margin: 0; font-family: var(--font-serif); font-weight: 700; font-size: 34px; line-height: 1.25; scroll-margin-top: 68px; }
 .mp-sec-more { margin-left: auto; font-size: 15px; color: var(--ink-2); text-decoration: none; }
 .mp-sec-more:hover { color: var(--accent); }
-.mp-sec-more + .mp-sec-more { margin-left: 0; }
+.mp-sec-links { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 16px; margin-left: auto; }
 .mp-sec-foot { margin: 0; font-size: 13px; color: var(--ink-3); line-height: 1.6; }
 
 /* 作品墙：转存的静音循环短片，6 列网格，每行条数由条数算（clips.mjs wallRowCounts），不留空格 */
@@ -594,7 +594,7 @@ body.mp-lock { overflow: hidden; }
   
   <div class="cols">
     <div class="mp-col-stack">
-      <div class="mp-sec-head"><h2 id="prompts">提示词怎么写</h2><a class="mp-sec-more" href="/watch/ai-unboxing">分镜课 →</a><a class="mp-sec-more" href="/models/compare">模型对比总表 →</a></div>
+      <div class="mp-sec-head"><h2 id="prompts">提示词怎么写</h2><span class="mp-sec-links"><a class="mp-sec-more" href="/watch/ai-unboxing">分镜课 →</a><a class="mp-sec-more" href="/models/compare">模型对比总表 →</a></span></div>
       <ul class="mp-tips-list"><li><span class="mp-tip-lead">提示词只管动作，别管画面</span><span class="mp-tip-desc">图片已经把构图、光线、风格定下来了，官方说文字应该「几乎完全用来描述想要的运动」。</span></li><li><span class="mp-tip-lead">正向措辞</span><span class="mp-tip-desc">直接说想要什么，别写「不要怎样」这种反向描述；Runway 官方提示词指南说负面措辞容易让结果不可预期。</span></li><li><span class="mp-tip-lead">结构照着「运镜 + 主体动作」写</span><span class="mp-tip-desc">比如「镜头缓慢推近，同时人物转身」。</span></li><li><span class="mp-tip-lead">想要镜头纹丝不动就明说</span><span class="mp-tip-desc">加一句「镜头保持静止不动」。</span></li><li><span class="mp-tip-lead">画面切太碎就加一句「连续镜头」</span><span class="mp-tip-desc">能减少不必要的切换。</span></li></ul>
     </div>
     <div class="mp-col-stack">

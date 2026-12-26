@@ -373,7 +373,7 @@ aside.attribution > a { display: inline-block; margin-top: 10px; font-family: va
 .mp-sec-head h2 { margin: 0; font-family: var(--font-serif); font-weight: 700; font-size: 34px; line-height: 1.25; scroll-margin-top: 68px; }
 .mp-sec-more { margin-left: auto; font-size: 15px; color: var(--ink-2); text-decoration: none; }
 .mp-sec-more:hover { color: var(--accent); }
-.mp-sec-more + .mp-sec-more { margin-left: 0; }
+.mp-sec-links { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 16px; margin-left: auto; }
 .mp-sec-foot { margin: 0; font-size: 13px; color: var(--ink-3); line-height: 1.6; }
 
 /* 作品墙：转存的静音循环短片，6 列网格，每行条数由条数算（clips.mjs wallRowCounts），不留空格 */
@@ -617,7 +617,7 @@ body.mp-lock { overflow: hidden; }
   <span id="cases" class="mp-anchor-alias" aria-hidden="true"></span>
   <div class="cols">
     <div class="mp-col-stack">
-      <div class="mp-sec-head"><h2 id="prompts">提示词怎么写</h2><a class="mp-sec-more" href="/watch/ai-unboxing">分镜课 →</a></div>
+      <div class="mp-sec-head"><h2 id="prompts">提示词怎么写</h2><span class="mp-sec-links"><a class="mp-sec-more" href="/watch/ai-unboxing">分镜课 →</a></span></div>
       <ul class="mp-tips-list"><li><span class="mp-tip-lead">五个要素说清楚</span><span class="mp-tip-desc">风格（插画/摄影/水彩……）、主体（外观/服装/姿态）、场景（地点+氛围）、动作（在做什么）、构图（景别+角度）——细节写得越具体，出来的图越接近你想要的。</span></li><li><span class="mp-tip-lead">改图用官方给的五种方式之一</span><span class="mp-tip-desc">换角色、调构图（换角度）、改动作、换场景、换风格——一次挑一种，清楚说明要变的地方。</span></li><li><span class="mp-tip-lead">画面里的文字用引号圈起来</span><span class="mp-tip-desc">想让图里出现的字放进引号，再配上字体说明，比如"粗体无衬线"或"霓虹手写体"。</span></li><li><span class="mp-tip-lead">参考图里的角色/物体要起名字</span><span class="mp-tip-desc">上传清晰的参考图，并在提示词里给人物、物体起固定的名字，跨图才认得是同一个。</span></li><li><span class="mp-tip-lead">要批量出图就直接说要几个版本</span><span class="mp-tip-desc">比如"三种不同的产品实拍风格"或"四种配色方案"，一次生成多个变体。</span></li></ul>
     </div>
     <div class="mp-col-stack">
