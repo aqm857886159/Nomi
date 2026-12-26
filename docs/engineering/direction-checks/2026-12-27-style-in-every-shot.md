@@ -16,7 +16,7 @@
 
 ### 2. 为什么这一类会一直出现
 
-发送端只有一个主人，写入端有五个：两张动词的字段、规划器的字段、对外接口的字段、菜单选项，各抄一份「卡有哪几种」。发送端改规则时，编译器看不见另外五处。技能正文是散文，门岗只核字段名在不在，不核取值。
+发送端只有一个主人，写入端有五处：建卡和改卡两个动词、对外接口、规划器、新建菜单。有的自己列一份「卡有哪几种」，有的直接拿存盘格式当能写的格式。发送端改规则时，编译器看不见另外这五处。技能正文是散文，门岗只核字段名在不在，不核取值。
 
 #### 三条体验铁律
 
@@ -44,7 +44,7 @@
 
 这一整块：一镜发给模型的字和图，由谁写、写在哪。
 归谁：发送归 `electron/shared/storyboard/storyboardPromptCompiler.ts` 的 `compileShotOutbound`；能写哪几种卡归 `electron/shared/storyboard/storyboardPlanSchema.ts:113` 的 `authoredPlanAnchorSchema`。
-我们哪里绕开了它：主干上 `electron/shared/agentCapabilities/verbs/writeVerbs.ts:53,188`、`src/workbench/generationCanvas/agent/runStoryboardPlanner.ts`、`src/workbench/creation/storyboard/anchorZone/StoryboardAnchorRow.tsx` 各写一份卡的种类，都比发送端多两种。
+我们哪里绕开了它：主干上 `electron/shared/agentCapabilities/verbs/writeVerbs.ts:53,188` 和 `electron/shared/agentCapabilities/canvasModelShapes.ts:41` 自己列种类，`src/workbench/generationCanvas/agent/runStoryboardPlanner.ts` 拿存盘格式当模型能写的格式，`src/workbench/creation/storyboard/anchorZone/StoryboardAnchorRow.tsx` 另开「仅提示词」，都比发送端多。
 
 **成熟实现对照（必填）**：
 
