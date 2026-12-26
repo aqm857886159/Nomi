@@ -56,6 +56,7 @@ import { V4ModelTrigger } from './AgentPanelV4ModelTrigger'
 import { approvalPolicyForTier, maxComposerHeight, rowsFromContentHeight, useComposerHeight, shouldSubmitComposer } from './agentPanelV4Logic'
 import type { ComposerMode, ComposerPopover, PermissionTier, V4ComposerReference } from './agentPanelV4Types'
 import { DEFAULT_PERMISSION_TIER, PERMISSION_TIERS } from './agentPanelV4Types'
+import { useOpenWhileFocused } from './useOpenWhileFocused'
 
 import { SkillMedia } from '../../skillLibrary/SkillMedia'
 export { V4ModelPopover, type V4ModelRow } from './AgentPanelV4ModelPopover'
@@ -203,6 +204,8 @@ export function AgentPanelV4Composer({
     onKeyDown: onPopoverKeyDown,
   } : undefined
   const editorRef = React.useRef<Editor | null>(null)
+  const box = React.useRef<HTMLDivElement>(null)
+  const inUse = useOpenWhileFocused(box, Boolean(card?.brief))
   const [editorElement, setEditorElement] = React.useState<HTMLElement | null>(null)
   const editable = !draftReadOnly && draft !== EMPTY_DRAFT
   const skillDisabledReason = !slashMenu || !editable ? t('agentPanelV4.skillUnavailable') : !editorElement ? t('common.loading') : undefined
@@ -274,8 +277,9 @@ export function AgentPanelV4Composer({
   )
   return (
     <div
+      ref={box}
       className={cn(
-        'group/ask relative flex shrink-0 flex-col overflow-visible rounded-nomi border border-nomi-line bg-nomi-paper',
+        'relative flex shrink-0 flex-col overflow-visible rounded-nomi border border-nomi-line bg-nomi-paper',
         // 降一档只改**注意力**，不改能力：边框与文字淡下去，聚焦（用户真的点进来了）就复原。
         awaitingAnswer && !focused && 'border-nomi-line-soft opacity-60',
         focused && 'border-nomi-ink-40',
@@ -359,7 +363,7 @@ export function AgentPanelV4Composer({
           走查在 1060 / 1100 量发送钮在输入框内、这一排不溢出、名字末尾和档位露全。按内容量，不看窗口宽。 */}
       <div
         className={cn('h-10 min-w-0 shrink-0 px-1 pb-2 pt-1 [container-type:inline-size]', card && '-mt-1 h-[34px] px-2 pb-1 pt-0',
-          card?.brief && !value && !chips?.length && !openPopover && 'hidden group-focus-within/ask:block')}
+          card?.brief && !value && !chips?.length && !openPopover && !inUse && 'hidden')}
       >
       <V4Row as="div" className="h-full [@container_(max-width:379px)]:gap-0.5" data-board="agent.composer.single-tier">
         {onAddReference ? <AssetReferenceButton onClick={onAddReference} iconOnly /> : null}
