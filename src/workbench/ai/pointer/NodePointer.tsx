@@ -41,7 +41,6 @@ import {
   type Translate,
 } from './nodePointerModel'
 import { useNodePointerStore } from './nodePointerStore'
-import { POINTER_ROW, POINTER_ROW_GONE, POINTER_ROW_LIT, POINTER_ROW_THUMB, POINTER_ROW_THUMB_WIDE } from './pointerRowClasses'
 import { revealNodeFromChat } from './revealNodeFromChat'
 
 export type { NodePointerDensity, NodePointerSubject } from './nodePointerModel'
@@ -49,6 +48,56 @@ export type { NodePointerDensity, NodePointerSubject } from './nodePointerModel'
 /** 单个竖版槽高固定、宽按真比例（组里一格的 16:9 槽见 nodePointerModel 的 SLOT_ASPECT）。 */
 const SIDE_SLOT_HEIGHT = 96
 
+
+const LIT = 'border-transparent bg-nomi-ink-05'
+
+/** 对话里一行一个的指向长什么样：左边小图、中间名字和第二行、行尾一个小动作。节点、分镜都用这一行。 */
+export function PointerRow({
+  art,
+  artClassName,
+  wide,
+  lit = false,
+  gone,
+  trailing,
+  className,
+  children,
+  ...button
+}: Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, 'type'> & {
+  art: React.ReactNode
+  artClassName: string
+  /** 回执那一档的横槽；不给是列表里的小方图。 */
+  wide: boolean
+  lit?: boolean
+  /** 指着的东西没了：整行静下来，点不动。 */
+  gone: boolean
+  trailing?: React.ReactNode
+}): JSX.Element {
+  return (
+    <button
+      {...button}
+      type="button"
+      aria-disabled={gone ? true : undefined}
+      className={cn(
+        'flex min-h-10 w-full min-w-0 items-center gap-2 rounded-nomi border border-nomi-line bg-nomi-paper py-1 pl-1 pr-2 text-left text-caption transition-colors',
+        lit && LIT,
+        className,
+        gone && 'cursor-default bg-nomi-ink-05',
+      )}
+    >
+      <span
+        className={cn(
+          'relative shrink-0 overflow-hidden rounded-nomi-sm ring-1 ring-inset ring-nomi-line',
+          wide ? 'grid h-[30px] w-[52px] place-items-center' : 'size-8',
+          artClassName,
+        )}
+      >
+        {art}
+      </span>
+      <span className="flex min-w-0 flex-1 flex-col">{children}</span>
+      {trailing}
+    </button>
+  )
+}
 
 /** 读屏念的名字。失败时宿主给的结局（例如「没有发出去」）也要念：它是「这一镜有没有发出去、钱有没有花」的事实，不只念节点自己的原因。 */
 function ariaLabel(t: Translate, model: PointerModel, outcome?: string): string {
@@ -415,7 +464,7 @@ export function NodePointer({
         className={cn(
           // 嵌在一句话里：行高不跟着那句话走（leading 固定），镜号小胶囊按板缩到 18px 高。
           'inline-flex h-7 max-w-full items-center gap-1.5 whitespace-nowrap rounded-full border border-nomi-line bg-nomi-paper py-0 pl-[3px] pr-2.5 align-middle text-caption leading-[18px] text-nomi-ink transition-colors [&_[data-shot-number]]:py-0',
-          lit && POINTER_ROW_LIT,
+          lit && LIT,
           model.face.kind === 'failed' && 'border-nomi-danger-edge',
           gone && 'cursor-default bg-nomi-ink-05 text-nomi-ink-40',
         )}
@@ -448,53 +497,43 @@ export function NodePointer({
               ? (rowStatusLine(model, suppressAwaitingConfirmation) ?? subject.note ?? null)
               : ((receipt ? rowReceiptLine(model, t) : rowProgressLine(model)) ?? model.summary(receipt ? 'receipt' : 'row')[0] ?? model.status)
     return (
-      <button
+      <PointerRow
         {...common}
+        wide={receipt}
+        lit={lit}
+        gone={gone}
         className={cn(
           // 镜号小胶囊按 SpendAskSplit 板 `.chip`（source/Rows.dc.html：上下不留白、左右 6px，约 20×42）收紧；
           // 圆角留 `rounded-nomi-sm`（6px，板上 5px 没有对应 token）。胶囊本体（`ShotNumberPill`）各处共用，这里只改对话行这一种；
           // 节点删了只剩镜号快照的那一枚（`data-shot-snapshot`）跟着一起收，同一列里不出两种胶囊。
-          POINTER_ROW,
           '[&_[data-shot-number]]:px-1.5 [&_[data-shot-number]]:py-0 [&_[data-shot-snapshot]]:px-1.5 [&_[data-shot-snapshot]]:py-0',
           reserveTrailing && 'pr-9',
-          lit && POINTER_ROW_LIT,
           model.face.kind === 'failed' && 'border-nomi-danger-edge',
           failure && 'bg-nomi-danger-soft',
-          gone && POINTER_ROW_GONE,
         )}
-      >
-        <span
-          className={cn(
-            POINTER_ROW_THUMB,
-            receipt ? POINTER_ROW_THUMB_WIDE : 'size-8',
-            frameTone(model.face),
-            failure && 'bg-nomi-danger-soft text-nomi-danger-ink ring-nomi-danger-edge',
-          )}
-        >
-          {failure ? <IconAlertCircle {...ICON_TIERS.corner} aria-hidden="true" />
-            : receipt && model.face.kind === 'generating' ? <StatusSpinner />
-            : <PointerFaceArt model={model} size="thumb" located={false} />}
-        </span>
-        <span className="flex min-w-0 flex-1 flex-col">
-          <PointerLabel model={model} narrow={narrow} />
-          {second ? (
-            <span
-              className={cn(
-                'min-w-0 truncate text-nomi-ink-60',
-                model.face.kind === 'failed' && 'text-nomi-danger-ink',
-                model.face.kind === 'removed' && 'text-nomi-ink-40',
-              )}
-              title={second}
-              data-node-pointer-detail=""
-            >
-              {second}
-            </span>
-          ) : null}
-        </span>
-        {located ? <RowLocated /> : receipt && locatable ? (
+        artClassName={cn(frameTone(model.face), failure && 'bg-nomi-danger-soft text-nomi-danger-ink ring-nomi-danger-edge')}
+        art={failure ? <IconAlertCircle {...ICON_TIERS.corner} aria-hidden="true" />
+          : receipt && model.face.kind === 'generating' ? <StatusSpinner />
+          : <PointerFaceArt model={model} size="thumb" located={false} />}
+        trailing={located ? <RowLocated /> : receipt && locatable ? (
           <IconChevronRight {...ICON_TIERS.corner} className="shrink-0 text-nomi-ink-40" aria-hidden="true" />
         ) : null}
-      </button>
+      >
+        <PointerLabel model={model} narrow={narrow} />
+        {second ? (
+          <span
+            className={cn(
+              'min-w-0 truncate text-nomi-ink-60',
+              model.face.kind === 'failed' && 'text-nomi-danger-ink',
+              model.face.kind === 'removed' && 'text-nomi-ink-40',
+            )}
+            title={second}
+            data-node-pointer-detail=""
+          >
+            {second}
+          </span>
+        ) : null}
+      </PointerRow>
     )
   }
 

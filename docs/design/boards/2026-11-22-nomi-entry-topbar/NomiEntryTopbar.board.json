@@ -312,6 +312,10 @@
       "reason": "不画入口：只调 machineHold / openAgent / shownForm；行为不变，见设计卡调用方表"
     },
     {
+      "file": "src/workbench/ai/pointer/revealStoryboardFromChat.ts",
+      "reason": "不画入口：翻到分镜页时让开着的对话继续开着，只调 machineHold / shownForm"
+    },
+    {
       "file": "src/NomiRouterApp.tsx",
       "reason": "只用了 NomiLoadingMark，不是 Agent 脸也不是顶栏，本次不碰"
     },

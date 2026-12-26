@@ -7,7 +7,7 @@ import {
   compileShotOutbound,
   isVisualAnchor,
 } from './storyboardPromptCompiler'
-import { landedSeconds, planDefaultAspect, resolveKeyframeParams, resolveShotParams, shotModeControls } from './storyboardShotScope'
+import { landedSeconds, resolveKeyframeParams, resolveShotParams, shotModeControls } from './storyboardShotScope'
 
 import { LEGACY_OMITTED_SHOT_KIND, planModelChoiceOf, type PlanAnchor, type PlanModelChoice, type PlanShot, type StoryboardPlan } from '../../../../electron/shared/storyboard/storyboardPlan'
 import { stableShotId } from '../../../../electron/shared/storyboard/storyboardSubjectIdentity'

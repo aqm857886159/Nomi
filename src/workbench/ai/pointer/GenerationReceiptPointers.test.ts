@@ -178,7 +178,7 @@ describe('one receipt per operation, with the original row indices', () => {
   })
 
   it('places only the active offer under its own record, or once at the tail when still unrecorded', () => {
-    const positions = (id: string) => flowWithReceipts(flow, id).map(row => 'item' in row ? row.index : row.operationId)
+    const positions = (id: string) => flowWithReceipts(flow, id).map(row => 'item' in row ? row.index : 'operationId' in row ? row.operationId : 'storyboard')
     expect(positions('two')).toEqual([0, 1, 2, 3, 'one', 4, 5, 'two', 6])
     expect(positions('new')).toEqual([0, 1, 2, 3, 'one', 4, 5, 6, 'two', 'new'])
   })

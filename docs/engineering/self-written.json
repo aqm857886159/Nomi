@@ -2347,6 +2347,22 @@
       "reason": "聊天里的指向元素（2026-10-23 D2 P1）：代表一个画布节点、长得和节点一样、点了定位过去——一个东西一个家的聊天端，所有聊天卡共用"
     },
     {
+      "path": "src/workbench/ai/pointer/StoryboardPointer.tsx",
+      "reason": "助手写分镜时左边跟着长、对话里指着那一份：分镜方案、谁正在用左边、对话怎么跟着过去，Nomi 独有"
+    },
+    {
+      "path": "src/workbench/ai/pointer/revealStoryboardFromChat.ts",
+      "reason": "助手写分镜时左边跟着长、对话里指着那一份：分镜方案、谁正在用左边、对话怎么跟着过去，Nomi 独有"
+    },
+    {
+      "path": "src/workbench/ai/useFollowStoryboardWriting.ts",
+      "reason": "助手写分镜时左边跟着长、对话里指着那一份：分镜方案、谁正在用左边、对话怎么跟着过去，Nomi 独有"
+    },
+    {
+      "path": "src/workbench/creation/storyboard/useStoryboardBeingWritten.ts",
+      "reason": "助手写分镜时左边跟着长、对话里指着那一份：分镜方案、谁正在用左边、对话怎么跟着过去，Nomi 独有"
+    },
+    {
       "path": "src/workbench/ai/v4/agentPanelSpendCard*",
       "reason": "付费卡的领域投影（D2）：出价 × 那几镜节点的事实 → 标题、一行只读摘要、主按钮、说明行"
     },

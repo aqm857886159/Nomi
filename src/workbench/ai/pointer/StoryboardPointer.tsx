@@ -12,8 +12,8 @@ import { useWorkbenchStore } from '../../workbenchStore'
 import type { WrittenStoryboard } from '../v4/agentPanelV4Types'
 import { useShallow } from 'zustand/react/shallow'
 import { draftShotNodeIds } from './generationReceiptFacts'
+import { PointerRow } from './NodePointer'
 import { NodePointerGroup } from './NodePointerGroup'
-import { POINTER_ROW, POINTER_ROW_GONE, POINTER_ROW_THUMB, POINTER_ROW_THUMB_WIDE } from './pointerRowClasses'
 import { revealStoryboardFromChat } from './revealStoryboardFromChat'
 
 export function StoryboardPointer({ operationId, documentId, handedOver }: WrittenStoryboard & {
@@ -41,25 +41,22 @@ export function StoryboardPointer({ operationId, documentId, handedOver }: Writt
     : t('nodePointer.deleted')
   return (
     <div className="px-2" data-v4-block="storyboard-pointer" data-operation-id={operationId}>
-      <button
-        type="button"
+      <PointerRow
+        wide
+        gone={!design}
         data-node-pointer-id={operationId}
         aria-label={design ? t('nodePointer.ariaStoryboard', { name, detail }) : t('nodePointer.ariaDeleted', { name })}
-        aria-disabled={design ? undefined : true}
-        onClick={() => { if (design) revealStoryboardFromChat({ designId: design.id, documentId: design.documentId, label: name }) }}
-        className={cn(POINTER_ROW, design ? 'hover:bg-nomi-ink-05' : POINTER_ROW_GONE)}
+        onClick={design ? () => revealStoryboardFromChat({ designId: design.id, documentId: design.documentId, label: name }) : undefined}
+        className={design ? 'hover:bg-nomi-ink-05' : undefined}
+        artClassName="bg-nomi-ink-05 text-nomi-ink-40"
+        art={<IconMovie {...ICON_TIERS.corner} aria-hidden="true" />}
+        trailing={design ? <IconChevronRight {...ICON_TIERS.corner} className="shrink-0 text-nomi-ink-40" aria-hidden="true" /> : null}
       >
-        <span className={cn(POINTER_ROW_THUMB, POINTER_ROW_THUMB_WIDE, 'bg-nomi-ink-05 text-nomi-ink-40')}>
-          <IconMovie {...ICON_TIERS.corner} aria-hidden="true" />
-        </span>
-        <span className="flex min-w-0 flex-1 flex-col">
-          <span className={cn('truncate font-semibold leading-[22px]', design ? 'text-nomi-ink' : 'text-nomi-ink-40 line-through')} title={name}>{name}</span>
-          {writing
-            ? <StoryboardWritingProgress writing={writing} className="text-nomi-ink-60" />
-            : <span className={cn('truncate', design ? 'text-nomi-ink-60' : 'text-nomi-ink-40')} data-node-pointer-detail="">{detail}</span>}
-        </span>
-        {design ? <IconChevronRight {...ICON_TIERS.corner} className="shrink-0 text-nomi-ink-40" aria-hidden="true" /> : null}
-      </button>
+        <span className={cn('truncate font-semibold leading-[22px]', design ? 'text-nomi-ink' : 'text-nomi-ink-40 line-through')} title={name}>{name}</span>
+        {writing
+          ? <StoryboardWritingProgress writing={writing} className="text-nomi-ink-60" />
+          : <span className={cn('truncate', design ? 'text-nomi-ink-60' : 'text-nomi-ink-40')} data-node-pointer-detail="">{detail}</span>}
+      </PointerRow>
     </div>
   )
 }
