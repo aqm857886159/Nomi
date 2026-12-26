@@ -7,7 +7,7 @@ version = "3.2.2"
 ecosystem = "npm"
 vulnerability.ignore = true
 effectiveUntil = 2027-01-25
-reason = "帮助文档站构建时用，不进安装包；补丁版或大版本另开单升"
+reason = "帮助文档站构建时用，不进安装包；修复只在 4.x 大版本"
 
 [[IgnoredVulns]]
 id = "GHSA-wp8c-jm64-5g84"
