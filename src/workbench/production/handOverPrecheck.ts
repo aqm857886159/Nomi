@@ -4,7 +4,7 @@ import { generationNodeLedger } from '../generationCanvas/spend/spendConfirm'
 //
 // ── 为什么要在花钱的闸之前判 ──
 //
-// 空提示词、图生视频没有首帧、3D-BOX 预演没就绪、引用了还没定妆的参考卡……这些在本机就看得出来。以前要等用户点了
+// 空提示词、图生视频没有首帧、3D-BOX 预演没就绪、上游还没出结果……这些在本机就看得出来。以前要等用户点了
 // 「生成」、过了付费门、交给供应商之后才报错（或者被供应商拒），钱的闸白过一遍，卡上还说不清是哪一镜、该去哪改。
 // 现在卡上就把这一镜画成「参数被拒」那一格（原因 + 「去改镜 N」），主按钮不数它；交接时再判一遍，判不过的不开同意。
 //
@@ -29,9 +29,8 @@ export type HandOverGraph = Readonly<{ nodes: readonly GenerationCanvasNode[]; e
 const notSent = (code: string): GenerationHandOverFailure => ({ kind: 'not_sent', code })
 const rejected = (code: string): GenerationHandOverFailure => ({ kind: 'parameter_rejected', code })
 
-/** 依赖波次拦下的原因 → 语义码。三种都要先在画布上动一下（定妆 / 先生成上游 / 拆环），再按也没用，所以都走「去改镜 N」。 */
+/** 依赖波次拦下的原因 → 语义码。两种都要先在画布上动一下（先生成上游 / 拆环），再按也没用，所以都走「去改镜 N」。 */
 const BLOCKED_CODE: Readonly<Record<GenerationScopeBlockReason, string>> = {
-  'unfrozen-anchor': 'anchor_not_frozen',
   'missing-upstream': 'upstream_not_ready',
   cycle: 'reference_cycle',
 }
@@ -45,7 +44,7 @@ const DISABLED_CODE: Partial<Readonly<Record<ScopeRowReason, string>>> = {
 /**
  * 一个节点自己的那几条（不看别的镜的结论）。`null` = 这一镜本机看不出发不出去。
  * `waveDecidesReferences`：它的参考由依赖波次说了算——要么来自同一批里还没出图的上游（轮到它那一波参考才齐，
- * `runGenerationNode` 提交前再判同一个判据），要么波次已经拦下了它（上游没好 / 参考卡没定妆，那句话比「缺参考」准）。
+ * `runGenerationNode` 提交前再判同一个判据），要么波次已经拦下了它（上游没好，那句话比「缺参考」准）。
  */
 function nodeHandOverFailure(node: GenerationCanvasNode | undefined, graph: HandOverGraph, waveDecidesReferences: boolean): GenerationHandOverFailure | null {
   if (!node) return notSent('canvas_node_missing')
@@ -65,12 +64,12 @@ function nodeHandOverFailure(node: GenerationCanvasNode | undefined, graph: Hand
 
 /**
  * 这几个节点一起交给画布时，哪几个本机就能判定发不出去（节点 id → 原因）。先逐个判节点自己的，再对剩下的那一批排依赖波次：
- * 同一批里的上下游按波次先后跑（不算拦），批外上游没结果、参考卡没定妆、成环的拦下；自己没过的上游，它的下游按「上游没好」拦。
+ * 同一批里的上下游按波次先后跑（不算拦），批外上游没结果、成环的拦下；自己没过的上游，它的下游按「上游没好」拦。
  */
 export function handOverPrecheck(nodeIds: readonly string[], graph: HandOverGraph): ReadonlyMap<string, GenerationHandOverFailure> {
   const byId = new Map(graph.nodes.map((node) => [node.id, node]))
   const batch = new Set(nodeIds)
-  // 这一批交谁、谁先谁后、谁被波次拦下：共用主人的 hand-over 意图（与画布批量同一个主人；文字提示边、没定妆的参考卡的口径都在里面），
+  // 这一批交谁、谁先谁后、谁被波次拦下：共用主人的 hand-over 意图（与画布批量同一个主人；文字提示边的口径都在里面），
   // 不另判一遍。「生成中」只读节点自己的状态：交接这一下的同意还没开，归制作流程的标记就是这一批自己的。
   const facts = scopeFactsOf(graph, { busy: 'status' })
   const whole = planGenerationScope({ intent: 'hand-over', selection: nodeIds, facts })
