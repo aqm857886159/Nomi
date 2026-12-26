@@ -18,7 +18,7 @@ import type { TimelineClip, TimelineState, TimelineTextStyle, TimelineTransition
 import { copyOf, cutOf, cutSideOperation, itemsOf, withTimelineProfile, withTimelineView, type TimelineClipboard } from './timeline/kernel/timelineKernel'
 import { clampInteger, clipUnderFrame, fitTimelineScale, minTimelineScale, primaryClipIdOf } from './timeline/kernel/timelineGeometry'
 import { createDefaultTimeline, loadTimeline, type KernelTimeline, type UnreadTimelineContent } from './timeline/kernel/timelineSavedForm'
-import { computeTimelineDuration } from './timeline/timelineMath'
+import { clampTimelinePlayhead, computeTimelineDuration } from './timeline/timelineMath'
 import { createTimelineHistory, type HistoryDirection } from './history/historyMiddleware'
 import { normalizeWorkbenchDocument, type PreviewAspectRatio, type WorkbenchDocument } from './workbenchTypes'
 import type { ComposerAttachment } from './ai/composer/composerAttachmentTypes'
@@ -261,7 +261,7 @@ function projectTimeline(timeline: KernelTimeline) {
 
 function openTimeline(saved: unknown) {
   const { timeline, unread } = loadTimeline(saved)
-  return { ...projectTimeline(timeline), unreadTimelineContent: unread }
+  return { ...projectTimeline(withTimelineView(timeline, {})), unreadTimelineContent: unread }
 }
 
 export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector((set, get, store) => ({
@@ -478,11 +478,11 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
     const { timeline, timelinePlayheadFrame: frame } = state
     const target = clipId ?? clipUnderFrame(timeline.tracks, frame, primaryClipIdOf(state.selectedTimelineClipIds, timeline.tracks))
     const cut = target ? cutSideOperation(timeline, target, frame, side) : null
-    const edit = cut ? commitTimelineEdit(state, [cut]) : null
-    if (!cut || !edit) return state
+    if (!cut) return state
     // 裁左边合拢以后，播放头下的那一帧挪到了片段开头，播放头跟过去。
-    const follow = side === 'left' && cut.ripple ? { timelinePlayheadFrame: frame - cut.deltaFrame } : {}
-    return { ...edit, ...follow, selectedTimelineClipIds: [cut.clipId], timelinePlaying: false }
+    const playheadFrame = side === 'left' && cut.ripple ? frame - cut.deltaFrame : frame
+    const edit = commitTimelineEdit(state, [cut], { playheadFrame })
+    return edit ? { ...edit, selectedTimelineClipIds: [cut.clipId], timelinePlaying: false } : state
   }),
   closeTimelineGap: (atFrame) => set(state => commitTimelineEdit(state, [{ kind: 'close-gap', atFrame }]) ?? state),
   removeTimelineClips: (clipIds, ripple) => set(state => {
@@ -571,8 +571,8 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
     set({ selectedTimelineClipIds: ids })
   },
   setTimelinePlayhead: (frame, source = 'seek') => {
-    const next = Math.max(0, Number.isFinite(frame) ? Math.floor(frame) : 0)
     set((state) => {
+      const next = clampTimelinePlayhead(state.timeline, frame)
       if (state.timelinePlayheadFrame === next) return state
       return source === 'playback'
         ? { timelinePlayheadFrame: next }

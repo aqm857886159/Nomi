@@ -4,8 +4,8 @@ import { IconAdjustments, IconChevronDown, IconMovie, IconMusic, IconPhoto, Icon
 import { DesignNumberInput, DesignSlider, DesignSwitch, DesignTextInput, NomiSegmented, NomiSelect, WorkbenchButton, WorkbenchIconButton } from '../../../design'
 import { cn } from '../../../utils/cn'
 import { useWorkbenchStore } from '../../workbenchStore'
-import { resolveClipAudio } from '../../timeline/clipAudio'
-import { resolveClipFraming } from '../../timeline/clipFraming'
+import { MAX_CLIP_GAIN_DB, MIN_CLIP_GAIN_DB, resolveClipAudio, resolveClipsMaxGainDb } from '../../timeline/clipAudio'
+import { resolveClipFraming, usesAutomaticFit } from '../../timeline/clipFraming'
 import { useTimelineEditSession } from '../../timeline/timelineGesture'
 import { computeTimelineDuration } from '../../timeline/timelineMath'
 // 时码只有一份实现（合同 §2.8：用户读时码和秒）。本文件原来自带第三份手抄的 MM:SS，
@@ -159,6 +159,7 @@ export default function PreviewInspector({ timeline, collapsed, onExpand, onColl
   const selectedIds = useWorkbenchStore((state) => state.selectedTimelineClipIds)
   const setFraming = useWorkbenchStore((state) => state.setTimelineClipFraming)
   const setAudio = useWorkbenchStore((state) => state.setTimelineClipAudio)
+  const shiftAudioGain = useWorkbenchStore((state) => state.shiftTimelineClipAudioGain)
   const exportResolution = useWorkbenchStore(selectCompositionResolution)
   const exportQuality = useWorkbenchStore(selectCompositionQuality)
   const setCompositionResolution = useWorkbenchStore((state) => state.setCompositionResolution)
@@ -166,7 +167,7 @@ export default function PreviewInspector({ timeline, collapsed, onExpand, onColl
   const clip = React.useMemo(() => timeline.tracks.flatMap((track) => track.clips).find((entry) => selectedIds.includes(entry.id)) ?? null, [selectedIds, timeline])
   const textClip = clip ? null : timeline.textClips.find((entry) => selectedIds.includes(entry.id)) ?? null
   const objectType: 'video' | 'image' | 'audio' | 'text' | null = textClip ? 'text' : clip ? clip.type : null
-  const framing = resolveClipFraming(clip ?? undefined)
+  const framing = resolveClipFraming(clip ?? undefined, aspectRatio)
   const audio = resolveClipAudio(clip?.audio, clip ? clip.endFrame - clip.startFrame : 0)
   const fps = timeline.fps || 30
   const target = textClip ?? clip
@@ -174,14 +175,13 @@ export default function PreviewInspector({ timeline, collapsed, onExpand, onColl
   const objectKind = objectType
     ? t(({ video: 'timelinePreview.previewInspector.types.video', image: 'timelinePreview.previewInspector.types.image', audio: 'timelinePreview.previewInspector.types.audio', text: 'timelinePreview.previewInspector.types.text' } as const)[objectType])
     : t('timelinePreview.previewInspector.project')
-  // 「配乐音量」写的是音频轨每一段的 clip.audio.gainDb（合同 §2.3）。上一版这条滑杆是
-  // `defaultValue={0}` 且**没有 onChange**：拖得动、什么都不改。空轨时它现在明着禁用并说明
-  // 为什么，而不是让人拖半天再去猜是不是坏了。
-  const musicClips = React.useMemo(
+  // 「整体音量」按相对 dB 差值调整所有音频轨片段的 clip.audio.gainDb（锚点为最响一段，
+  // 手势内基于 gestureBase() 重算以保留触底拉回后的相对差）。空轨时明着禁用并说明为什么。
+  const audioClips = React.useMemo(
     () => timeline.tracks.filter((track) => track.type === 'audio').flatMap((track) => track.clips),
     [timeline],
   )
-  const musicGainDb = musicClips.length ? Math.round(resolveClipAudio(musicClips[0].audio, musicClips[0].endFrame - musicClips[0].startFrame).gainDb) : 0
+  const overallGainDb = Math.round(resolveClipsMaxGainDb(audioClips))
   const durationFrames = target ? target.endFrame - target.startFrame : computeTimelineDuration(timeline)
   // 收起态与素材栏共用同一个 PanelRail：宽度由面板系统的 collapsedSize 决定，组件里不再各写一个 w-8。
   if (collapsed) return <PanelRail icon={<IconAdjustments size={16} />} label={t('timelinePreview.previewInspector.railLabel')} title={t('timelinePreview.previewInspector.expand')} horizontalLabel onClick={onExpand} />
@@ -203,7 +203,7 @@ export default function PreviewInspector({ timeline, collapsed, onExpand, onColl
       {!objectType ? <>
         <Section title={t('timelinePreview.previewInspector.groups.display')}><Field label={t('timelinePreview.previewInspector.aspectRatio')}><NomiSelect ariaLabel={t('timelinePreview.previewInspector.aspectRatio')} size="xs" value={aspectRatio} options={PREVIEW_RATIOS.map((ratio) => ({ value: ratio.value, label: ratio.label }))} onChange={(value) => setAspectRatio(value as PreviewAspectRatio)} /></Field></Section>
         <Section title={t('timelinePreview.previewInspector.groups.export')}><Field label={t('timelinePreview.previewInspector.resolution')}><NomiSelect ariaLabel={t('timelinePreview.previewInspector.resolution')} size="xs" value={exportResolution} options={[{ value: '720p', label: '720p' }, { value: '1080p', label: '1080p' }]} onChange={(value) => setCompositionResolution(value as '720p' | '1080p')} /></Field><Field label={t('timelinePreview.previewInspector.quality')}><NomiSelect ariaLabel={t('timelinePreview.previewInspector.quality')} size="xs" value={exportQuality} options={[{ value: 'small', label: t('timelinePreview.previewInspector.qualities.small') }, { value: 'standard', label: t('timelinePreview.previewInspector.qualities.standard') }, { value: 'high', label: t('timelinePreview.previewInspector.qualities.high') }]} onChange={(value) => setCompositionQuality(value as 'small' | 'standard' | 'high')} /></Field></Section>
-        <Section title={t('timelinePreview.previewInspector.groups.audio')}><Field label={t('timelinePreview.previewInspector.musicVolume')} hint={musicClips.length ? undefined : t('timelinePreview.previewInspector.musicVolumeEmpty')}><TimelineSlider aria-label={t('timelinePreview.previewInspector.musicVolume')} min={-60} max={0} step={1} value={musicGainDb} disabled={musicClips.length === 0} title={musicClips.length ? undefined : t('timelinePreview.previewInspector.musicVolumeEmpty')} className="w-24" data-inspector-music-volume="true" onChange={(gainDb) => setAudio(musicClips.map((entry) => entry.id), { gainDb })} /><span className="w-10 flex-none text-right tabular-nums">{t('timelinePreview.previewInspector.decibels', { value: musicGainDb })}</span></Field></Section>
+        <Section title={t('timelinePreview.previewInspector.groups.audio')}><Field label={t('timelinePreview.previewInspector.overallVolume')} hint={audioClips.length ? undefined : t('timelinePreview.previewInspector.overallVolumeEmpty')}><TimelineSlider aria-label={t('timelinePreview.previewInspector.overallVolume')} min={MIN_CLIP_GAIN_DB} max={MAX_CLIP_GAIN_DB} step={1} value={overallGainDb} disabled={audioClips.length === 0} title={audioClips.length ? undefined : t('timelinePreview.previewInspector.overallVolumeEmpty')} className="w-24" data-inspector-music-volume="true" onChange={(gainDb) => shiftAudioGain(audioClips.map((entry) => entry.id), gainDb)} /><span className="w-10 flex-none text-right tabular-nums">{t('timelinePreview.previewInspector.decibels', { value: overallGainDb })}</span></Field></Section>
       </> : objectType === 'text' && textClip ? <>
         <Section title={t('timelinePreview.previewInspector.groups.text')}><TextClipFields clip={textClip} /></Section>
         <Section title={t('timelinePreview.previewInspector.groups.time')}><Field label={t('timelinePreview.previewInspector.start')}><span className="tabular-nums">{timelineTimecodePrecise(textClip.startFrame, fps)}</span></Field><Field label={t('timelinePreview.previewInspector.duration')}><span className="tabular-nums">{timelineTimecodePrecise(textClip.endFrame - textClip.startFrame, fps)}</span></Field></Section>
@@ -218,6 +218,7 @@ export default function PreviewInspector({ timeline, collapsed, onExpand, onColl
                 className="gap-0.5 p-0.5"
                 itemClassName="px-2 py-0.5 text-micro"
                 value={framing.fit}
+                allowReselect={usesAutomaticFit(clip)}
                 options={[
                   { value: 'contain', label: t('timelinePreview.contain') },
                   { value: 'cover', label: t('timelinePreview.cover') },

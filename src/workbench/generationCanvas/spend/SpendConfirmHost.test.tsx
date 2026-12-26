@@ -4,6 +4,7 @@ import React from 'react'
 import { MantineProvider } from '@mantine/core'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
+import { repoRelativePosix } from '../../../../scripts/lib/repoPaths.mjs'
 
 // 只替换队列，卡本身是真的：有待确认时，挂载点同一次渲染就交出卡，不经过任何「先挂起等代码」的一步。
 const state = vi.hoisted(() => ({
@@ -48,14 +49,14 @@ describe('付费确认卡：点下去的同一帧就出来', () => {
 
   it('整个 src 没有任何地方按需加载付费确认卡（懒加载会先挂起，React 再固定多等 300ms 才揭开）', () => {
     const offenders = productionSources(SRC).filter(file => /import\(\s*['"][^'"]*\/SpendConfirmDialog['"]\s*\)/.test(fs.readFileSync(file, 'utf8')))
-    expect(offenders.map(file => path.relative(SRC, file))).toEqual([])
+    expect(offenders.map(file => repoRelativePosix(file, SRC))).toEqual([])
   })
 
   it('E2E 桥 __nomiSpendConfirmE2E 全 src 只赋值一处，就在常驻的挂载点 SpendConfirmHost 里', () => {
     // 2026-11-22：原来工作台根组件和卡里各挂一份（两处赋值同一个函数），合成一处；再长第二处就红。
     const sites = productionSources(SRC).flatMap((file) => {
       const text = fs.readFileSync(file, 'utf8')
-      return (text.match(/\.__nomiSpendConfirmE2E\s*=(?!=)/g) ?? []).map(() => path.relative(SRC, file))
+      return (text.match(/\.__nomiSpendConfirmE2E\s*=(?!=)/g) ?? []).map(() => repoRelativePosix(file, SRC))
     })
     expect(sites).toEqual(['workbench/generationCanvas/spend/SpendConfirmDialog.tsx'])
     const dialog = fs.readFileSync(path.join(SRC, 'workbench/generationCanvas/spend/SpendConfirmDialog.tsx'), 'utf8')

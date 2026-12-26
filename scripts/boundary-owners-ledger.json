@@ -1470,9 +1470,57 @@
         "symbol": "readCanvasAdmissions"
       },
       "reason": "项目重开和事件同步仍从主进程取每笔运行号与开始时间。读取移到画布单镜准入模块，公开视图过滤只需再发确认的脚本。"
+    },
+    {
+      "contract": "docs/fixes/2026-09-21-run-path-prompt-projection.root-cause.json",
+      "path": "electron/capabilityCore/mcpGenerationTools.ts",
+      "symbol": "contractFor",
+      "anchor": {
+        "path": "electron/capabilityCore/mcpGenerationPlanning.ts",
+        "symbol": "contractFor"
+      },
+      "reason": "生成规划拆出后，contractFor 仍通过 compileCandidateContract 编译候选的提示词投影。"
+    },
+    {
+      "contract": "docs/fixes/2026-09-22-parameter-admission-one-owner.root-cause.json",
+      "path": "electron/capabilityCore/mcpGenerationTools.ts",
+      "symbol": "contractFor",
+      "anchor": {
+        "path": "electron/capabilityCore/mcpGenerationPlanning.ts",
+        "symbol": "contractFor"
+      },
+      "reason": "候选参数准入仍使用 contractFor 编译的契约，定义随生成规划移入 mcpGenerationPlanning.ts。"
+    },
+    {
+      "contract": "docs/fixes/2026-12-06-document-design-operation-lookup.root-cause.json",
+      "path": "electron/capabilityCore/mcpGenerationTools.ts",
+      "symbol": "dispatchOperationCapability",
+      "anchor": {
+        "path": "electron/capabilityCore/mcpGenerationPlanning.ts",
+        "symbol": "dispatchOperationCapability"
+      },
+      "reason": "文稿方案的操作分派随生成规划迁移，仍由 dispatchOperationCapability 处理。"
     }
   ],
   "retirements": [
+    {
+      "contract": "docs/fixes/2026-09-09-process-feedback-overlay-collision.root-cause.json",
+      "path": "src/workbench/generationCanvas/nodes/ConvertShotToVideoButton.tsx",
+      "symbol": "ShotPreviewOverlays",
+      "reason": "画布标题行已移除首帧和视频角色标签，角色浮层与过程反馈争用位置的渲染路径随之删除。"
+    },
+    {
+      "contract": "docs/fixes/2026-09-10-shot-node-badge-contrast.root-cause.json",
+      "path": "src/workbench/generationCanvas/nodes/ConvertShotToVideoButton.tsx",
+      "symbol": "ShotPreviewOverlays",
+      "reason": "画布标题只保留名称和分镜编号，首帧和视频角色徽章已删除，不再绘制需要校验对比度的角色底色。"
+    },
+    {
+      "contract": "docs/fixes/2026-09-10-shot-node-badge-contrast.root-cause.json",
+      "path": "src/workbench/generationCanvas/nodes/render/ShotMountBadges.tsx",
+      "symbol": "ShotMountBadges",
+      "reason": "节点标题行已删除挂载设定卡的名称徽章和溢出计数，原有徽章前景与底色对比度约束随组件退役。"
+    },
     {
       "contract": "docs/fixes/2026-08-29-agpl-only-no-cla.root-cause.json",
       "path": "scripts/check-cla-workflow.node-test.mjs",

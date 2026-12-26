@@ -638,6 +638,38 @@ test('macOS package is selected independently and retains build, package, and si
   ])
 })
 
+test('the Design Lab trial selects once, captures small changes in place and gathers four disjoint packets', () => {
+  const pair = load(fs.readFileSync(path.join(repoRoot, '.github/workflows/design-lab-pair.yml'), 'utf8'))
+  assert.deepEqual(pair.permissions, { contents: 'read' })
+  const { select, pair: split, review } = pair.jobs
+  assert.ok(select.if.includes('draft'))
+  assert.equal(split.if, "needs.select.outputs.parts == '4'")
+  assert.deepEqual(split.strategy.matrix.part, [1, 2, 3, 4])
+  assert.equal(split.strategy['fail-fast'], false)
+  assert.equal(review.needs, 'pair')
+  for (const job of [select, split]) {
+    assert.match(job.container.image, /@sha256:[a-f0-9]{64}$/)
+    assert.equal(job.steps.find(step => step.name === 'Install fonts')['timeout-minutes'], 2)
+    assert.equal(job.steps.find(step => step.id === 'capture').run, 'node tests/ux/design-lab/localRelative.mjs --capture')
+    assert.equal(job.steps[0].with['persist-credentials'], false)
+    assert.equal(job.steps[1].run, 'git config --global --add safe.directory "$GITHUB_WORKSPACE"')
+  }
+  assert.deepEqual([select, split, review].map(job => runCommands(job).filter(cmd => cmd.includes('pnpm install')).length), [1, 0, 0])
+  for (const [job, artifact, mode] of [[split, 'lab-prepared', '--capture'], [review, 'lab-review-runtime', '--review']]) {
+    const upload = select.steps.find(step => step.with?.name === artifact)
+    assert.equal(upload.if, "steps.plan.outputs.parts == '4'")
+    assert.equal(upload.with['if-no-files-found'], 'error')
+    assert.ok(upload.with.path.trim().split('\n').every(file => /^outputs\/lab-prepared\/[\w*-]+\.tar$/.test(file)))
+    const download = job.steps.findIndex(step => step.with?.name === artifact)
+    assert.ok(download >= 0)
+    assert.equal(job.steps[download].uses, 'actions/download-artifact@v7')
+    const restore = job.steps.findIndex(step => step.run === 'node tests/ux/design-lab/pairedRuntime.mjs ' + mode)
+    const use = job.steps.findIndex(step => /localRelative.mjs --capture|relativeReview.mjs/.test(step.run))
+    assert.ok(download < restore && restore < use)
+  }
+  for (const job of [select, review]) assert.ok(runCommands(job).some(command => command.includes('relativeReview.mjs')))
+})
+
 test('design lab compares pixels on the pinned Mac and measures orphan lines on sharded Linux, without repo writes', () => {
   const lab = workflow.jobs['design-lab-macos']
   assert.equal(lab.name, 'Design Lab (macOS) visual')
@@ -673,9 +705,10 @@ test('design lab compares pixels on the pinned Mac and measures orphan lines on 
   assert.deepEqual(runCommands(orphanLab), [
     'pnpm install --frozen-lockfile',
     'bash scripts/ci-install-chromium.sh',
-    'sudo apt-get install -y --no-install-recommends fonts-inter fonts-noto-cjk',
+    'sudo bash scripts/ci-install-lab-fonts.sh',
     'pnpm run check:design-lab --lane orphan --shard ${{ matrix.shard }}/${{ strategy.job-total }}',
   ])
+  assert.equal(orphanLab.steps.find(step => step.name === 'Install fonts')['timeout-minutes'], 2)
   assert.equal(orphanLab['timeout-minutes'], 40)
   // 片数按格数现算，分母取作业总数：格子加多了自己多开一片，合起来永远是全部格子。
   assert.deepEqual(orphanLab.strategy, { 'fail-fast': false, matrix: { shard: '${{ fromJSON(needs.scope.outputs.orphan_shards) }}' } })

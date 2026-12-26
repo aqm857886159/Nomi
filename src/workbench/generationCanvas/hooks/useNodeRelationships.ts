@@ -11,7 +11,7 @@
  */
 import { waitingForFrameSource } from '../runner/generationReferenceResolver'
 export { waitingForFrameSource } from '../runner/generationReferenceResolver'
-import { isShotCategoryId, resolveShotIdentities, type ShotIdentity } from '../../../../electron/shared/canvas/shotNumbering'
+import { isShotCategoryId } from '../../../../electron/shared/canvas/shotNumbering'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import type { GenerationCanvasNode, GenerationCanvasEdge } from '../model/generationCanvasTypes'
 
@@ -67,62 +67,6 @@ export function useNodeUsageCount(nodeId: string, _nodeTitle?: string | undefine
   return useGenerationCanvasStore((state) => countShotUsage(nodeId, state.nodes, state.edges))
 }
 
-// ── 镜头「挂了哪些设定卡」（设定卡切片2）─────────────────────────────────────
-// 一个镜头节点被哪些角色/场景卡引用（指向本镜头的参考边里，source 是 character/scene 卡）。
-// 给镜头面常驻徽章用——不选中也能一眼看出「挂了林夏 / 咖啡馆」，免点开数连线（可审计）。
-// 缓存 keyed on edges（与 buildUsageMap 同模式）：生成进度 tick 改的是 nodes 引用、edges 稳定，
-// 故徽章不随每次 tick 重建；title 在 edges 不变期间可能短暂滞后（改名才变），对徽章可接受。
-
-export type MountedCard = { id: string; title: string; kind: 'character' | 'scene' }
-
-const mountedCache = new WeakMap<readonly GenerationCanvasEdge[], Map<string, MountedCard[]>>()
-
-function buildMountedCardsMap(
-  nodes: readonly GenerationCanvasNode[],
-  edges: readonly GenerationCanvasEdge[],
-): Map<string, MountedCard[]> {
-  const cached = mountedCache.get(edges)
-  if (cached) return cached
-  const byId = new Map(nodes.map((node) => [node.id, node]))
-  const map = new Map<string, MountedCard[]>()
-  const seenPerTarget = new Map<string, Set<string>>()
-  for (const edge of edges) {
-    const src = byId.get(edge.source)
-    if (!src || (src.kind !== 'character' && src.kind !== 'scene')) continue
-    let seen = seenPerTarget.get(edge.target)
-    if (!seen) {
-      seen = new Set<string>()
-      seenPerTarget.set(edge.target, seen)
-    }
-    if (seen.has(src.id)) continue // 同一卡多条边只算一次
-    seen.add(src.id)
-    let bucket = map.get(edge.target)
-    if (!bucket) {
-      bucket = []
-      map.set(edge.target, bucket)
-    }
-    bucket.push({ id: src.id, title: src.title || (src.kind === 'character' ? '角色' : '场景'), kind: src.kind })
-  }
-  mountedCache.set(edges, map)
-  return map
-}
-
-const EMPTY_MOUNTED: MountedCard[] = []
-
-/** 纯查询（可单测）：节点 nodeId 挂了哪些角色/场景设定卡（按连边顺序、去重）。 */
-export function listMountedCards(
-  nodeId: string,
-  nodes: readonly GenerationCanvasNode[],
-  edges: readonly GenerationCanvasEdge[],
-): MountedCard[] {
-  return buildMountedCardsMap(nodes, edges).get(nodeId) ?? EMPTY_MOUNTED
-}
-
-/** 当前镜头挂载的设定卡列表（给节点面徽章）。edges 不变 → 引用稳定，不引发重渲染churn。 */
-export function useMountedCards(nodeId: string): MountedCard[] {
-  return useGenerationCanvasStore((state) => listMountedCards(nodeId, state.nodes, state.edges))
-}
-
 // sourceId → 变体数（直接派生自该 id 的节点数）
 type VariantMap = Map<string, number>
 const variantCache = new WeakMap<readonly GenerationCanvasNode[], VariantMap>()
@@ -155,36 +99,4 @@ export function useNodeVariantCount(nodeId: string): number {
  */
 export function useWaitingForFrameSource(nodeId: string, enabled: boolean): boolean {
   return useGenerationCanvasStore((state) => enabled && waitingForFrameSource(nodeId, state.nodes, state.edges))
-}
-
-const shotIdentityCache = new WeakMap<readonly GenerationCanvasNode[], WeakMap<readonly GenerationCanvasEdge[], Map<string, ShotIdentity>>>()
-const EMPTY_SHOT_IDENTITY: ShotIdentity = Object.freeze({})
-
-let latestShotIdentities = new Map<string, ShotIdentity>()
-
-/** Full and lightweight renderers use the same owner number and first-frame relation. */
-export function selectShotIdentity(state: { nodes: readonly GenerationCanvasNode[]; edges: readonly GenerationCanvasEdge[] }, nodeId: string): ShotIdentity {
-  let byEdges = shotIdentityCache.get(state.nodes)
-  if (!byEdges) {
-    byEdges = new WeakMap()
-    shotIdentityCache.set(state.nodes, byEdges)
-  }
-  let identities = byEdges.get(state.edges)
-  if (!identities) {
-    identities = resolveShotIdentities(state.nodes, state.edges)
-    // Movement/progress changes the node array, but must not repaint every label.
-    for (const [id, identity] of identities) {
-      const previous = latestShotIdentities.get(id)
-      if (previous && previous.shotIndex === identity.shotIndex && previous.shotRole === identity.shotRole &&
-          (previous.shotOwnerNodeIds?.length ?? 0) === (identity.shotOwnerNodeIds?.length ?? 0) &&
-          (previous.shotOwnerNodeIds ?? []).every((owner, index) => owner === identity.shotOwnerNodeIds?.[index])) identities.set(id, previous)
-    }
-    latestShotIdentities = identities
-    byEdges.set(state.edges, identities)
-  }
-  return identities.get(nodeId) ?? EMPTY_SHOT_IDENTITY
-}
-
-export function useShotIdentity(nodeId: string): ShotIdentity {
-  return useGenerationCanvasStore((state) => selectShotIdentity(state, nodeId))
 }

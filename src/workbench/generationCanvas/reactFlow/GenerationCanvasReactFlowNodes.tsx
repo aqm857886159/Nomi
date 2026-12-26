@@ -12,6 +12,7 @@ import {
   useConnectionStore,
   useNodesStore,
   useOptionsStore,
+  useViewportStore,
   type EdgeProps,
   type InternalNode,
   type NodeProps,
@@ -19,6 +20,7 @@ import {
 import { useTranslation } from 'react-i18next'
 import { IconPlus, IconX } from '@tabler/icons-react'
 import { WorkbenchIconButton } from '../../../design'
+import { selectionOutline, selectFlowZoom } from './canvasViewportScale'
 import { cn } from '../../../utils/cn'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { getGenerationNodeComponentForNode } from '../nodes/renderRegistry'
@@ -313,6 +315,7 @@ export function GenerationFlowNodeView({ data, selected }: NodeProps<GenerationF
   const isMultiSelectActive = storeMultiSelectActive
   // 细节准入（components/canvasNodeLevelOfDetail.ts）：由外层 NodeOutsideRowsViewport 统一订阅缩放阈值，
   // 画布上一共几个节点不是输入——缩远了 60 张图和 600 张图一样都只画轻量卡。
+  const outlineZoom = useViewportStore(state => selected && !groupPort ? selectFlowZoom(state) : 1)
   const zoomedOut = useNodeOutsideRowsHidden()
   const singleSelected = selected ? !storeMultiSelectActive : data.primarySelection
   const primarySelection = singleSelected && !multiSelectionActive
@@ -365,6 +368,7 @@ export function GenerationFlowNodeView({ data, selected }: NodeProps<GenerationF
         width: size.width,
         height: size.height,
         pointerEvents: groupPort ? 'none' : undefined,
+        ...selectionOutline(outlineZoom),
         '--generation-flow-node-height': `${size.height}px`,
       } as React.CSSProperties}
       aria-hidden={groupPort || undefined}

@@ -1,5 +1,5 @@
 {
-  "name": "节点视频和封面的卡内布局",
+  "name": "节点视频和封面的卡内与放大预览布局",
   "subject": "canvas.node-video-layout",
   "lifecycle": "projection",
   "authority_kind": "projection",
@@ -14,6 +14,10 @@
     {
       "path": "src/workbench/generationCanvas/nodes/NodeVideoPlaybackGuard.tsx",
       "symbol": "NodeVideoPlaybackGuard"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/NodeMediaPreviewDialog.tsx",
+      "symbol": "NodeMediaPreviewDialog"
     }
   ],
   "forbidden_derivations": [],
@@ -22,5 +26,5 @@
     "src/workbench/generationCanvas/nodes/NodeStageSurface.tsx"
   ],
   "since": "2026-12-22",
-  "notes": "画布和列表大详情通过 NodeStageSurface 复用同一播放器容器。独立封面只决定是否显示垫图，视频和封面始终按相同尺寸等比居中。播放权仍归 canvas.video-playback。"
+  "notes": "画布和列表大详情通过 NodeStageSurface 复用同一播放器容器。独立封面只决定是否显示垫图，视频和封面始终按相同尺寸等比居中。放大预览由 NodeMediaPreviewDialog 按解码尺寸适配可用空间。播放权仍归 canvas.video-playback。"
 }
