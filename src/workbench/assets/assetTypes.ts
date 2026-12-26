@@ -216,17 +216,20 @@ export function moveArrayItem<T>(arr: readonly T[], from: number, to: number): T
   return next
 }
 
+/** 搜索时不计大小写和空格：「镜09」「镜 09」是同一个意思。 */
+export const searchKey = (text: string): string => text.toLowerCase().replace(/\s+/g, '')
+
 /** 按种类 + 素材名模糊搜索过滤素材（picker/素材库共用，纯函数便于单测）。 */
 export function filterAssets(assets: AssetRef[], opts: {
   query?: string
   accept?: AssetKind[]
   displayName?: (asset: AssetRef) => string
 } = {}): AssetRef[] {
-  const query = (opts.query || '').trim().toLowerCase()
+  const query = searchKey(opts.query || '')
   const accept = opts.accept && opts.accept.length ? opts.accept : null
   return assets.filter((asset) => {
     if (accept && !accept.includes(asset.kind)) return false
-    return !query || asset.name.toLowerCase().includes(query) || Boolean(opts.displayName?.(asset).toLowerCase().includes(query))
+    return !query || [asset.name, opts.displayName?.(asset) ?? ''].some(name => searchKey(name).includes(query))
   })
 }
 

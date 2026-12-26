@@ -41,7 +41,7 @@ describe('抽屉只按项目里的实际结果显示镜名', () => {
     const search = (query: string, translate = t) => filterAssets([asset], {
       query, displayName: ref => assetCaption(ref, names, translate, query).full,
     })
-    for (const query of ['镜 4', '镜 04', '有伞吗', '第 1 版', 'video-1']) {
+    for (const query of ['镜 4', '镜4', '镜 04', '镜04', '有伞吗', '第 1 版', 'video-1']) {
       expect(search(query)).toEqual([asset])
     }
     const en = (key: string, values?: Record<string, unknown>) =>
@@ -49,6 +49,7 @@ describe('抽屉只按项目里的实际结果显示镜名', () => {
     expect(search('Shot 4', en)).toEqual([asset])
     expect(search('shot 04', en)).toEqual([asset])
     expect(search('第 3 版')).toEqual([])
+    expect(search('镜05')).toEqual([])
     expect(search('第 01 版')).toEqual([])
   })
 

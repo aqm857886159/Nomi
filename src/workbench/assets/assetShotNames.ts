@@ -10,7 +10,7 @@ import { formatStoryboardShotLabel, isAutoStoryboardShotTitle, resolveDisplaySho
 import { generationCanvasEdgeSchema, generationCanvasNodeSchema } from '../generationCanvas/model/generationCanvasSchema'
 import type { GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
 import { listNodeResultVersions } from '../generationCanvas/model/nodeResultLifecycle'
-import type { AssetRef } from './assetTypes'
+import { searchKey, type AssetRef } from './assetTypes'
 
 type ShotNode = Pick<GenerationCanvasNode, 'id' | 'kind' | 'title' | 'meta' | 'categoryId' | 'shotIndex' | 'result' | 'history' | 'resultVersionMax'>
 type ShotName = { title: string; label: ReturnType<typeof resolveDisplayShotLabel>; version?: number }
@@ -82,7 +82,7 @@ export function readAssetShotNames(projectId: string, raw: unknown): AssetShotNa
 function shotText(label: ShotName['label'], t: Translate, query: string): string {
   if (!label) return ''
   const index = label.number
-  if (query && index < 10 && query.toLowerCase().includes(t('generationList.shot', { index }).toLowerCase())) {
+  if (query && index < 10 && searchKey(query).includes(searchKey(t('generationList.shot', { index })))) {
     return formatStoryboardShotLabel((key, values) => t(key, values?.index ? { ...values, index } : values), label)
   }
   return formatStoryboardShotLabel(t, label)
