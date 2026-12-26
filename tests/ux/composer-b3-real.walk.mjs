@@ -232,7 +232,8 @@ async function runPass({ locale, scheme }) {
       await ratio.click()
       // 面板打开期间摘要钮是冻结的（宽度稳定）：收起以后再读。
       await win.keyboard.press('Escape')
-      await win.waitForFunction(() => /9:16/.test(document.querySelector('.generation-canvas-v2-node__composer [data-parameter-summary]')?.getAttribute('data-parameter-summary') ?? ''), null, { timeout: stationTimeout() })
+      // 底栏窄时药丸上会少写一个值（英文界面就少写了比例），完整那句在 title 里：读完整那句。
+      await win.waitForFunction(() => /9:16/.test(document.querySelector('.generation-canvas-v2-node__composer [data-parameter-summary]')?.getAttribute('title') ?? ''), null, { timeout: stationTimeout() })
       check(`[${tag}] 改比例：摘要钮跟着变成 9:16`, true)
     })
 

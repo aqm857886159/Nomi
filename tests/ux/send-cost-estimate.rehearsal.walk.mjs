@@ -48,6 +48,7 @@ import { uiText, uiTextWith } from './full-walk/invariants.mjs'
 import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const { formatSendCostVendorName } = tsxRequire('../../src/workbench/generationCanvas/spend/sendCostFormat.ts', import.meta.url)
+const { resolveModelArchetype, EVERY_VARIANT } = tsxRequire('../../electron/shared/modelArchetypes/index.ts', import.meta.url)
 
 // 这条的 --out 归性能量具（结果文件，见下），不是证据目录：证据目录不读命令行。
 const output = walkEvidenceDir({ argv: [] })
@@ -349,7 +350,7 @@ try {
       await composer.locator('[data-reference-row] [data-asset-tile-remove]').last().click()
       await expect(composer.locator('[data-reference-row] [data-asset-tile]')).toHaveCount(0, { timeout: stationTimeout() })
       await expect(pill, 'board:ModelSurfaces/cost.send-pill').toHaveText(approxCredits(locale, s25), { timeout: stationTimeout() })
-      // c. 4K 只按预扣档粗估。d. 分档模型按档案默认 pro、5 秒、无声计。
+      // c. 4K 只按预扣档粗估。d. 分档模型按节点的默认画质、5 秒、无声计。
       const checkRough = async (amount, basisKey, label) => {
         const text = approxCredits(locale, amount)
         await expect(pill, 'board:ModelSurfaces/cost.send-pill').toHaveText(text, { timeout: stationTimeout() })
@@ -366,7 +367,10 @@ try {
       await setParam('resolution', '4k')
       record.task4c = await checkRough(rate('seedance-2.5', '4k') * 5, 'generationCommon.composer.sendCost.roughReserve', 'rough-reserve')
       await pick(/^(可灵 3\.0|Kling 3\.0)$/, 'Kling 3.0 (tiered listing)')
-      record.task4d = await checkRough(snapshot.models['kling-v3'].roughEstimate.unitRates.pro * 5, 'generationCommon.composer.sendCost.roughTier', 'rough-tier')
+      // 档位取节点真会发出去的默认画质，不取价目表自己写的默认档：两边对不上，这里就红。
+      const klingMode = resolveModelArchetype({ vendorKey: 'apimart', modelKey: 'kling-v3', kind: 'video' }, { variant: EVERY_VARIANT })
+        .modes[0].params.find((param) => param.key === 'mode').defaultValue
+      record.task4d = await checkRough(snapshot.models['kling-v3'].roughEstimate.unitRates[klingMode] * 5, 'generationCommon.composer.sendCost.roughTier', 'rough-tier')
 
       // 任务 5：整轮价目端点被问 0 次（价读入仓快照，不联网）；发送照常可点。
       assert.equal(priceReads(), 0, 'the price list endpoints were never asked')
