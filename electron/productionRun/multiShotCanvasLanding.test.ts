@@ -459,4 +459,84 @@ describe('buildMaterializeShotsPayload · cross-kind isolation (#160)', () => {
     const afterVideoFail = buildMaterializeShotsPayload(run([videoShot], [failedImgJob, failedVidJob]), { projectRoot: null })!
     expect(afterVideoFail.shots[0]!.generation).toMatchObject({ state: 'failed', runRecordId: 'production-job-vid-fail', message: 'video failed' })
   })
+
+  it('preserves each kind failure independently when image and video jobs fail sequentially (both directions)', () => {
+    const imageShot = shot('s1', { candidate: { ...shot('s1').candidate, modelId: 'image', mode: 'text_to_image' } })
+    const videoShot = shot('s1', { candidate: { ...shot('s1').candidate, modelId: 'video', mode: 'text_to_video' } })
+
+    const imgFirst: ProductionJob[] = [
+      {
+        jobId: 'job-img-fail', stageId: 'generate', status: 'needs_attention', attempt: 1,
+        provider: 'apimart', model: 'image', idempotencyKey: 'k-1', taskKind: 'text_to_image',
+        errorCode: 'provider_task_failed', errorMessage: 'image failed',
+        metadata: { shotId: 's1' }, createdAt: '2026-08-25T00:00:00.000Z', updatedAt: NOW,
+      },
+      {
+        jobId: 'job-vid-fail', stageId: 'generate', status: 'needs_attention', attempt: 2,
+        provider: 'apimart', model: 'video', idempotencyKey: 'k-2', taskKind: 'text_to_video',
+        errorCode: 'provider_task_failed', errorMessage: 'video failed',
+        metadata: { shotId: 's1' }, createdAt: '2026-08-25T00:01:00.000Z', updatedAt: NOW,
+      },
+    ]
+    const backToImage = buildMaterializeShotsPayload(run([imageShot], imgFirst), { projectRoot: null })!
+    expect(backToImage.shots[0]!.generation).toMatchObject({ state: 'failed', runRecordId: 'production-job-img-fail', message: 'image failed' })
+    const asVideo = buildMaterializeShotsPayload(run([videoShot], imgFirst), { projectRoot: null })!
+    expect(asVideo.shots[0]!.generation).toMatchObject({ state: 'failed', runRecordId: 'production-job-vid-fail', message: 'video failed' })
+
+    const vidFirst: ProductionJob[] = [
+      { ...imgFirst[1]!, attempt: 1, createdAt: '2026-08-25T00:00:00.000Z' },
+      { ...imgFirst[0]!, attempt: 2, createdAt: '2026-08-25T00:01:00.000Z' },
+    ]
+    const backToVideo = buildMaterializeShotsPayload(run([videoShot], vidFirst), { projectRoot: null })!
+    expect(backToVideo.shots[0]!.generation).toMatchObject({ state: 'failed', runRecordId: 'production-job-vid-fail', message: 'video failed' })
+    const asImage = buildMaterializeShotsPayload(run([imageShot], vidFirst), { projectRoot: null })!
+    expect(asImage.shots[0]!.generation).toMatchObject({ state: 'failed', runRecordId: 'production-job-img-fail', message: 'image failed' })
+  })
+
+  it('does not let a legacy failure missing taskKind from an image node mark a video node as error (and reverse)', () => {
+    const nodeKinds = new Map<string, 'image' | 'video'>([
+      ['node-img-1', 'image'],
+      ['node-vid-1', 'video'],
+    ])
+    const resolveNodeKind = (nodeId: string) => nodeKinds.get(nodeId)
+
+    const legacyImgFail: ProductionJob = {
+      jobId: 'job-legacy-img-fail', stageId: 'generate', status: 'needs_attention', attempt: 1,
+      provider: 'apimart', model: 'custom-legacy-model', idempotencyKey: 'k-legacy-img',
+      nodeId: 'node-img-1', errorCode: 'provider_task_failed', errorMessage: 'legacy image failed',
+      metadata: { shotId: 's1' }, createdAt: NOW, updatedAt: NOW,
+    }
+    const videoShot = shot('s1', { nodeId: 'node-vid-1', candidate: { ...shot('s1').candidate, mode: 'text_to_video' } })
+    const imageShot = shot('s1', { nodeId: 'node-img-1', candidate: { ...shot('s1').candidate, modelId: 'image', mode: 'text_to_image' } })
+
+    // With node kind resolver: image legacy failure never marks video node as error, but preserves same-kind image failure.
+    expect(buildMaterializeShotsPayload(run([videoShot], [legacyImgFail]), { projectRoot: null, resolveNodeKind })!.shots[0]!.generation)
+      .toEqual({ state: 'ended' })
+    expect(buildMaterializeShotsPayload(run([imageShot], [legacyImgFail]), { projectRoot: null, resolveNodeKind })!.shots[0]!.generation)
+      .toMatchObject({ state: 'failed', runRecordId: 'production-job-legacy-img-fail', message: 'legacy image failed' })
+
+    // Even without resolveNodeKind: unknown-kind or node-mismatched legacy failure never contaminates video node.
+    expect(buildMaterializeShotsPayload(run([videoShot], [legacyImgFail]), { projectRoot: null })!.shots[0]!.generation)
+      .toEqual({ state: 'ended' })
+    const legacyImgModelFail: ProductionJob = { ...legacyImgFail, jobId: 'job-legacy-img-model', model: 'image', nodeId: undefined }
+    expect(buildMaterializeShotsPayload(run([videoShot], [legacyImgModelFail]), { projectRoot: null })!.shots[0]!.generation)
+      .toEqual({ state: 'ended' })
+
+    // Reverse (video -> image): legacy video failure never marks image node as error, while preserving same-kind video failure.
+    const legacyVidFail: ProductionJob = {
+      jobId: 'job-legacy-vid-fail', stageId: 'generate', status: 'needs_attention', attempt: 1,
+      provider: 'apimart', model: 'custom-legacy-model', idempotencyKey: 'k-legacy-vid',
+      nodeId: 'node-vid-1', errorCode: 'provider_task_failed', errorMessage: 'legacy video failed',
+      metadata: { shotId: 's1' }, createdAt: NOW, updatedAt: NOW,
+    }
+    expect(buildMaterializeShotsPayload(run([imageShot], [legacyVidFail]), { projectRoot: null, resolveNodeKind })!.shots[0]!.generation)
+      .toEqual({ state: 'ended' })
+    expect(buildMaterializeShotsPayload(run([videoShot], [legacyVidFail]), { projectRoot: null, resolveNodeKind })!.shots[0]!.generation)
+      .toMatchObject({ state: 'failed', runRecordId: 'production-job-legacy-vid-fail', message: 'legacy video failed' })
+    expect(buildMaterializeShotsPayload(run([imageShot], [legacyVidFail]), { projectRoot: null })!.shots[0]!.generation)
+      .toEqual({ state: 'ended' })
+    const legacyVidModelFail: ProductionJob = { ...legacyVidFail, jobId: 'job-legacy-vid-model', model: 'video', nodeId: undefined }
+    expect(buildMaterializeShotsPayload(run([imageShot], [legacyVidModelFail]), { projectRoot: null })!.shots[0]!.generation)
+      .toEqual({ state: 'ended' })
+  })
 })
