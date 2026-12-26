@@ -7,20 +7,24 @@
   "fact_kind": "rule",
   "migration_status": "converged",
   "owner": {
-    "path": "scripts/lib/typecheckCoverage.mjs",
-    "symbol": "touchesTypecheck"
+    "path": "scripts/lib/typecheckProjects.mjs",
+    "symbol": "TYPECHECK_INPUT"
   },
   "write_api": [
     {
-      "path": "scripts/lib/typecheckCoverage.mjs",
-      "symbol": "touchesTypecheck"
+      "path": "scripts/lib/typecheckProjects.mjs",
+      "symbol": "TYPECHECK_INPUT"
+    },
+    {
+      "path": "tsconfig.test.json",
+      "symbol": "include"
     }
   ],
   "forbidden_derivations": [],
   "allowed_consumers": [
     "scripts/pre-push-gate-inputs.mjs",
-    "scripts/pre-push-structure.node-test.mjs"
+    "scripts/lib/mergedTypecheckCheck.mjs"
   ],
   "since": "2026-10-30",
-  "notes": "TYPECHECK_PROJECTS 的真实根文件并集是源码覆盖唯一判据；保留显式配置与 side inputs 触发，不再手写扩展名预过滤。调用者统一经 touchesGateInputs；直接调用只用于隔离夹具回归。"
+  "notes": "动过任何代码 / JSON / 锁文件就五份类型检查全跑，不按 import 图挑工程（2026-12-26 删掉 typecheckCoverage：挑法漏过只经 import 进工程的文件）。推送前门岗和合并树核验共用 TYPECHECK_INPUT。tsconfig.test.json 的 include 收录独立的 TS 与 TSX 测试。"
 }

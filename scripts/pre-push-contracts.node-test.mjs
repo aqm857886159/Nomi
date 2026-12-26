@@ -486,33 +486,6 @@ shardTest(2, '必红：改了 build 脚本 → 推送前真入口选中并跑 te
   assert.match(result.stderr, /✅ test:related（[\d.]+s） vitest \d+ 个文件通过/, '被选中的 vitest 测试（含 electron-build.test.mjs）真的跑过且通过')
 })
 
-// ── typecheck 的选择范围从真实 tsconfig 派生：被选中就一定真被某个 program 编译 ────────────────────────────────
-
-shardTest(3, '探针：每份被 typecheck 实际编译的 tsconfig，选择器算出的所有根文件都在实际编译清单内', async () => {
-  const { spawn } = await import('node:child_process')
-  const { programRootFiles } = await import('./lib/typecheckCoverage.mjs')
-  const { TYPECHECK_PROJECTS } = await import('./lib/typecheckProjects.mjs')
-  const probes = Object.entries(TYPECHECK_PROJECTS).map(async ([label, config]) => {
-    const roots = programRootFiles(config, repoRoot)
-    assert.ok(roots.length > 0, `${config} 没有展开出任何根文件`)
-    const sample = roots[roots.length - 1]
-    assert.ok(touchesGateInputs('typecheck', [sample]), `${label}：${sample} 应选中 typecheck`)
-    const listed = await new Promise((resolve, reject) => {
-      let out = ''
-      let errors = ''
-      const child = spawn(...tscCommand(['-p', config, '--listFilesOnly'], 'check'), { cwd: repoRoot })
-      child.stdout.setEncoding('utf8').on('data', (chunk) => { out += chunk })
-      child.stderr.setEncoding('utf8').on('data', (chunk) => { errors += chunk })
-      child.on('error', reject)
-      child.on('close', (code) => code === 0 ? resolve(out) : reject(new Error(`${config} 无法列出输入，退出码 ${code}：${(errors || out).slice(0, 300)}`)))
-    })
-    const actual = new Set(listed.split(/\r?\n/).filter(Boolean).map((file) => path.relative(repoRoot, file).split(path.sep).join('/')))
-    const missing = roots.filter((file) => !actual.has(file))
-    assert.deepEqual(missing, [], `${label}（${config}）：tsc 漏了 ${missing.length} 个根文件，例：${missing.slice(0, 5).join('、')}`)
-  })
-  await Promise.all(probes)
-})
-
 // ── 硬超时：任何一道门、整个钩子都不会无限挂住 ───────────────────────────────────────────────────────────
 
 shardTest(3, '必红：一道门挂住（子进程永不退出）→ 超时被终止，门名和耗时写进输出，状态非零（不是无限等）', async () => {

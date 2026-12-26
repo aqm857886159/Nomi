@@ -4,32 +4,19 @@
 // 读法：
 //   · 先算 `git merge-tree --write-tree baseSha headSha`；有冲突 → conflict；
 //   · 快路径 1：合并树等于 PR 头树（PR 已基于最新 base）→ unchanged（零开销）；
-//   · 快路径 2：forkSha..baseSha 未碰任何编译源码 / tsconfig / 依赖或基线输入 / program 引用的 JSON → unchanged（零开销）；
+//   · 快路径 2：forkSha..baseSha 没碰任何类型检查输入（TYPECHECK_INPUT）→ unchanged（零开销）；
 //   · 否则校验 root 存在 node_modules、且合并树的 package.json / pnpm-lock.yaml 与 root 检出逐字节一致
 //     （否则软链过去的 node_modules 可能过期，一律 unverified 不放行）；
 //   · 将合并树经 `git archive` 解到临时目录，软链 root 的 node_modules，执行 `<tmpDir>/scripts/typecheck.mjs`
-//     （清空 NOMI_TYPECHECK_PATHS，跑全 5 份检查含 check:test-types），finally 摘软链并清理临时目录。
+//     （跑全 5 份检查含 check:test-types），finally 摘软链并清理临时目录。
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 
 import { cleanupTestTemp, makeTempDir } from '../_test-temp.mjs'
-import { TYPECHECK_SIDE_INPUTS, programFiles } from './typecheckCoverage.mjs'
-import { TYPECHECK_PROJECTS, TYPECHECK_SHARED_CONFIGS } from './typecheckProjects.mjs'
+import { TYPECHECK_INPUT } from './typecheckProjects.mjs'
 
 const DEPENDENCY_FILES = Object.freeze(['package.json', 'pnpm-lock.yaml'])
-const ALWAYS_TRIGGER_FILES = new Set([
-  ...TYPECHECK_SIDE_INPUTS,
-  ...TYPECHECK_SHARED_CONFIGS,
-  ...Object.values(TYPECHECK_PROJECTS),
-])
-const NON_TYPECHECK_JSON_FILES = new Set([
-  'scripts/self-written-loc-baseline.json',
-  'docs/engineering/generated-allowlist.json',
-])
-const NON_TYPECHECK_JSON_PREFIXES = Object.freeze(['tests/ux/full-walk/escapeLedger/'])
-const TSCONFIG_RE = /(?:^|\/)tsconfig[^/]*\.json$/
-const COMPILED_CODE_RE = /\.[cm]?[jt]sx?$/
 const TS_DETAIL_RE = /\berror TS\d+:|\sTS\d+:/
 const TYPECHECK_FAILURE_RE = /类型检查未通过|\berror TS\d+:|\sTS\d+:/
 const TYPECHECK_SCRIPT_REL = 'scripts/typecheck.mjs'
@@ -93,7 +80,6 @@ function removeSymlinkSafely(linkPath) {
 
 function defaultRunTypecheck(cwd) {
   const env = { ...process.env }
-  delete env.NOMI_TYPECHECK_PATHS
   delete env.NOMI_TSC_BUILDINFO_DIR
   return spawnSync(process.execPath, [path.join(cwd, TYPECHECK_SCRIPT_REL)], {
     cwd,
@@ -102,55 +88,6 @@ function defaultRunTypecheck(cwd) {
     timeout: TYPECHECK_TIMEOUT_MS,
     maxBuffer: 16 * 1024 * 1024,
   })
-}
-
-function headMayImportJson(git, forkSha, headSha) {
-  const headChanged = git(['diff-tree', '--no-commit-id', '-r', '--no-renames', '--name-only', '-z', forkSha, headSha])
-    .split('\0')
-    .filter(Boolean)
-  if (headChanged.some((file) => ALWAYS_TRIGGER_FILES.has(file) || TSCONFIG_RE.test(file))) return true
-  const codeFiles = headChanged.filter((file) => COMPILED_CODE_RE.test(file))
-  if (codeFiles.length === 0) return false
-  if (codeFiles.length > 64) return true
-  const diff = git(['diff', '--no-color', '--no-ext-diff', '--no-textconv', '--no-renames', '-U0', forkSha, headSha, '--', ...codeFiles])
-  return diff.split('\n').some((line) => line.startsWith('+') && !line.startsWith('+++') && /\.json['"]/.test(line))
-}
-
-function isKnownNonTypecheckJson(file) {
-  return NON_TYPECHECK_JSON_FILES.has(file) || NON_TYPECHECK_JSON_PREFIXES.some((prefix) => file.startsWith(prefix))
-}
-
-function findTypecheckTriggerFile(changedFiles, root, { git, forkSha, headSha }) {
-  if (changedFiles.length === 0) return null
-  const direct = changedFiles.find((file) => (
-    ALWAYS_TRIGGER_FILES.has(file)
-    || TSCONFIG_RE.test(file)
-    || COMPILED_CODE_RE.test(file)
-  ))
-  if (direct) return direct
-
-  const jsonFiles = changedFiles.filter((file) => file.endsWith('.json'))
-  if (jsonFiles.length === 0) return null
-
-  // PR 改了 tsconfig 或新增了 JSON import：哪怕跨目录 JSON（如 scripts/mcp-payload-baseline.json）也不能跳过。
-  if (headMayImportJson(git, forkSha, headSha)) return jsonFiles[0]
-
-  const candidateJsonFiles = jsonFiles.filter((file) => !isKnownNonTypecheckJson(file))
-  if (candidateJsonFiles.length === 0) return null
-
-  // 源码目录里的 JSON 可能被合并树引用，保守触发；找不到任何 tsconfig 时 fail-closed 触发。
-  const sourceJson = candidateJsonFiles.find((file) => file.startsWith('src/') || file.startsWith('electron/'))
-  if (sourceJson) return sourceJson
-
-  const existingConfigs = Object.values(TYPECHECK_PROJECTS).filter((config) => fs.existsSync(path.join(root, config)))
-  if (existingConfigs.length === 0) return candidateJsonFiles[0]
-
-  for (const config of existingConfigs) {
-    const files = programFiles(config, root)
-    const hit = candidateJsonFiles.find((file) => files.has(file))
-    if (hit) return hit
-  }
-  return null
 }
 
 function resolveRootNodeModules(root) {
@@ -216,14 +153,13 @@ export function mergedTypecheckCheckVerdict({
   }
 
   let headTreeOid
-  let forkSha
   let baseChanged
   try {
     headTreeOid = git(['rev-parse', '--verify', `${headSha}^{tree}`]).trim()
     if (treeOid === headTreeOid) {
       return { ok: true, state: 'unchanged', reason: 'head already on base', line: null }
     }
-    forkSha = git(['merge-base', baseSha, headSha]).trim()
+    const forkSha = git(['merge-base', baseSha, headSha]).trim()
     if (!forkSha) throw new Error('git merge-base 返回空提交号')
     baseChanged = git(['diff-tree', '--no-commit-id', '-r', '--no-renames', '--name-only', '-z', forkSha, baseSha])
       .split('\0')
@@ -236,16 +172,7 @@ export function mergedTypecheckCheckVerdict({
     }
   }
 
-  let triggerFile
-  try {
-    triggerFile = findTypecheckTriggerFile(baseChanged, root, { git, forkSha, headSha })
-  } catch (error) {
-    return {
-      ok: false,
-      state: 'unverified',
-      line: `✖ 合并后全量类型检查没核成（无法判断基线改动是否影响类型检查，不作通过放行）：${firstLine(error?.message ?? error)}`,
-    }
-  }
+  const triggerFile = baseChanged.find((file) => TYPECHECK_INPUT.test(file))
   if (!triggerFile) {
     return { ok: true, state: 'unchanged', reason: 'base touched no typecheck inputs', line: null }
   }

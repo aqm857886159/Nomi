@@ -26,5 +26,5 @@
     "scripts/typecheck.node-test.mjs"
   ],
   "since": "2026-12-26",
-  "notes": "五项检查通过 tscCommand 的 check 分支取 typescript7，产出保留 typescript。命令行构建和已有 Compiler API 仍用兼容版。工程根与触发范围由 delivery.typecheck-coverage 负责。"
+  "notes": "五项检查通过 tscCommand 的 check 分支取 typescript7，产出保留 typescript。命令行构建和已有 Compiler API 仍用兼容版。工程清单与触发范围由 delivery.typecheck-coverage 负责。"
 }

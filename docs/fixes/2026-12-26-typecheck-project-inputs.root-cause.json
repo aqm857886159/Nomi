@@ -22,7 +22,7 @@
   ],
   "entry_points": [
     "typecheck 汇总四个直接工程与测试工程的两级结果",
-    "推前按真实根选择检查，增量复用按编译器隔离的缓存",
+    "推前只要动过代码、JSON 或锁文件就五份全跑，增量复用按编译器隔离的缓存",
     "构建和既有 TypeScript API 保持原版本"
   ],
   "external_sources": [
@@ -92,74 +92,39 @@
     },
     {
       "kind": "read",
-      "path": "scripts/lib/mergedTypecheckCheck.mjs",
-      "symbol": "programFiles"
-    },
-    {
-      "kind": "read",
-      "path": "scripts/lib/typecheckCoverage.mjs",
-      "symbol": "programRootFiles"
-    },
-    {
-      "kind": "read",
       "path": "scripts/pre-push-contracts.node-test.mjs",
-      "symbol": "programRootFiles"
+      "symbol": "tscCommand"
     },
     {
       "kind": "read",
-      "path": "scripts/pre-push-contracts.node-test.mjs",
+      "path": "scripts/typecheck.mjs",
+      "symbol": "tscCommand"
+    },
+    {
+      "kind": "read",
+      "path": "scripts/typecheck.node-test.mjs",
       "symbol": "tscCommand"
     },
     {
       "kind": "read",
       "path": "scripts/pre-push-gate-inputs.mjs",
-      "symbol": "touchesTypecheck"
+      "symbol": "TYPECHECK_INPUT"
     },
     {
       "kind": "read",
-      "path": "scripts/pre-push-structure.node-test.mjs",
-      "symbol": "programRootFiles"
-    },
-    {
-      "kind": "read",
-      "path": "scripts/pre-push-structure.node-test.mjs",
-      "symbol": "touchesTypecheck"
-    },
-    {
-      "kind": "read",
-      "path": "scripts/typecheck.mjs",
-      "symbol": "programFiles"
-    },
-    {
-      "kind": "read",
-      "path": "scripts/typecheck.mjs",
-      "symbol": "tscCommand"
-    },
-    {
-      "kind": "read",
-      "path": "scripts/typecheck.mjs",
-      "symbol": "typecheckJobsFor"
+      "path": "scripts/lib/mergedTypecheckCheck.mjs",
+      "symbol": "TYPECHECK_INPUT"
     },
     {
       "kind": "read",
       "path": "scripts/typecheck.node-test.mjs",
-      "symbol": "tscCommand"
-    },
-    {
-      "kind": "read",
-      "path": "scripts/typecheck.node-test.mjs",
-      "symbol": "programRootFiles"
-    },
-    {
-      "kind": "read",
-      "path": "scripts/typecheck.node-test.mjs",
-      "symbol": "typecheckJobsFor"
+      "symbol": "touchesGateInputs"
     }
   ],
   "door_reduction": {
     "before": 14,
-    "after": 16,
-    "why_not": "生产调用没有增加。新增两处位于 scripts/typecheck.node-test.mjs，分别核对真实编译器身份和所有测试根。构建、实验室、完整检查和预推选择仍有不同职责。"
+    "after": 9,
+    "why_not": "按改动挑工程的那套入口整个删掉。剩下的是构建、实验室、完整检查各自调用编译器，以及推送前与合并树核验读同一个触发正则。"
   },
   "generality_proof": "把 TSX 补到测试工程，分开同名逻辑测试与组件测试。用仓内全部 src 测试核对工程根，再逐个根核对实际编译清单。新增遗漏或同名互斥会报错。按用途指定包身份，构建不依赖二进制链接顺序。",
   "shared_boundaries": [
@@ -208,10 +173,10 @@
     "poka_yoke_tier": "impossible-by-construction",
     "source_mechanism": "shared-core",
     "enforcement_path": "scripts/lib/tsc-run.mjs",
-    "invariant": "检查与构建都按明确用途选择命令。收录组件测试的配置同时供编译和预推判定使用。",
-    "failure_mode": "没有对应编译器或配置无效时进程失败，测试不因缺少外部引用被排除。",
+    "invariant": "检查与构建都按明确用途选择命令。类型检查只要跑就跑全部工程，没有按文件挑工程的判据。",
+    "failure_mode": "没有对应编译器或配置无效时进程失败。动过任何代码、JSON 或锁文件都跑全部工程。",
     "exception_policy": "none",
-    "strategy": "删除检查与产出共用同名命令的隐式选择。在测试工程源头补足输入，所有使用该工程清单的门岗同步取得测试文件。",
+    "strategy": "删除检查与产出共用同名命令的隐式选择，删除按改动挑工程的选择器。在测试工程源头补足输入。",
     "artifacts": [
       "scripts/lib/tsc-run.mjs",
       "scripts/check-test-types.mjs",
@@ -221,20 +186,22 @@
   },
   "regression_tests": [
     "scripts/typecheck.node-test.mjs",
-    "scripts/pre-push-contracts.node-test.mjs",
+    "scripts/pre-push-structure.node-test.mjs",
+    "scripts/merged-typecheck-check.node-test.mjs",
     "scripts/electron-build.test.mjs",
     "scripts/agent-runtime-wiring.test.mjs"
   ],
   "class_regression_tests": [
     "scripts/typecheck.node-test.mjs",
-    "scripts/pre-push-contracts.node-test.mjs"
+    "scripts/pre-push-structure.node-test.mjs"
   ],
   "legacy_paths": {
     "status": "removed",
     "removed_paths": [
       "scripts/typecheck.mjs",
       "scripts/check-test-types.mjs",
-      "package.json"
+      "package.json",
+      "scripts/lib/typecheckCoverage.mjs"
     ],
     "rationale": "检查不再依赖旧版命令和旧版 Node 堆参数。旧版 API 与生产构建仍有专属调用方。"
   },
