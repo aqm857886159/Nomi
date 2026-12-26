@@ -11,7 +11,6 @@ type QuitEvent = { preventDefault: () => void };
 const mocks = vi.hoisted(() => ({
   handlers: new Map<string, Handler>(), quitHandler: undefined as undefined | ((event: QuitEvent) => void),
   guard: vi.fn(), quit: vi.fn(), cancel: vi.fn(), cancelOwner: vi.fn(), cancelAll: vi.fn(),
-  runCandidate: vi.fn(), cancelCandidate: vi.fn(), failCandidateEnvelope: vi.fn(),
 }));
 vi.mock("electron", () => ({
   ipcMain: { handle: (name: string, fn: Handler) => mocks.handlers.set(name, fn) },
@@ -22,11 +21,6 @@ vi.mock("../submissionLedger", () => ({ runTaskWithIdempotency: (_payload: unkno
 vi.mock("../catalog/antigravityImageOperation", () => ({ antigravityImageJobs: {
   cancel: mocks.cancel, cancelOwner: mocks.cancelOwner, cancelAll: mocks.cancelAll,
 } }));
-vi.mock("./comfyCandidateTest", () => ({
-  runComfyCandidateTest: mocks.runCandidate,
-  cancelComfyCandidateTest: mocks.cancelCandidate,
-  failComfyCandidateEnvelope: mocks.failCandidateEnvelope,
-}));
 import { registerTaskIpcHandlers } from "./taskIpcHandlers";
 import { installQuitTeardown, resetQuitTeardownForTests } from "../quitTeardown";
 
@@ -121,57 +115,6 @@ describe("task IPC local operation lifecycle", () => {
     await call("cancel", owner, id);
     expect(mocks.cancel).toHaveBeenCalledExactlyOnceWith(id, 31);
     expect(mocks.guard).toHaveBeenCalledTimes(3);
-  });
-  it("routes exact Comfy candidate test and cancel through trusted dedicated IPC", async () => {
-    const runtime = { runTask: vi.fn(), fetchTaskResult: vi.fn() };
-    mocks.runCandidate.mockResolvedValue({ ok: true, revisionId: "revision-1", active: { vendorKey: "candidate", modelKey: "model" } });
-    mocks.cancelCandidate.mockReturnValue({ ok: true });
-    registerTaskIpcHandlers(async () => runtime as unknown as Runtime, noCanvasCore);
-    const owner = sender(31); const payload = {
-      candidate: { revisionId: "revision-1", modelKey: "model", taskKind: "text_to_video" },
-      request: { extras: { comfyCertificationRevisionId: "revision-1" } },
-    };
-    await expect(call("comfy-candidate-test", owner, payload)).resolves.toMatchObject({ ok: true });
-    expect(call("comfy-candidate-cancel", owner, payload.candidate)).toEqual({ ok: true });
-    expect(mocks.runCandidate).toHaveBeenCalledWith(payload, { runTask: expect.any(Function), fetchTaskResult: runtime.fetchTaskResult });
-    await mocks.runCandidate.mock.calls[0][1].runTask(payload, new AbortController().signal);
-    expect(runtime.runTask).toHaveBeenCalledWith(payload);
-    expect(mocks.cancelCandidate).toHaveBeenCalledWith(payload.candidate);
-  });
-  it("returns structured failure and exact cleanup when runtime loading throws before the executor guard", async () => {
-    const failure = { ok: false, revisionId: "revision-1", reasonCode: "provider_failed", params: {} };
-    mocks.failCandidateEnvelope.mockReturnValue(failure);
-    registerTaskIpcHandlers(async () => { throw new Error("runtime load failed"); }, noCanvasCore);
-    const owner = sender(31); const payload = {
-      candidate: { revisionId: "revision-1", modelKey: "model", taskKind: "text_to_video" },
-      request: {},
-    };
-    await expect(call("comfy-candidate-test", owner, payload)).resolves.toEqual(failure);
-    // 真因必须随失败信封一起交出去。这里曾是一个空 catch（`} catch {`），把上游 4xx、余额不足、
-    // 乃至我们自己的出站策略拒绝**全部**压成裸码 `provider_failed`，界面照着渲染那个未翻译的码，
-    // 用户看不到任何可据以行动的事实。断言绑住第三个参数，空 catch 回来就翻红。
-    expect(mocks.failCandidateEnvelope).toHaveBeenCalledWith(
-      payload,
-      "provider_failed",
-      expect.objectContaining({ message: "runtime load failed" }),
-    );
-  });
-  it("cancels and cleans the exact in-flight candidate when its renderer is destroyed", async () => {
-    let loaded!: (runtime: Runtime) => void;
-    const failure = { ok: false, revisionId: "revision-1", reasonCode: "candidate_cancelled", params: {} };
-    mocks.failCandidateEnvelope.mockReturnValue(failure);
-    registerTaskIpcHandlers(() => new Promise((resolve) => { loaded = resolve; }), noCanvasCore);
-    const owner = sender(31); const payload = {
-      candidate: { revisionId: "revision-1", modelKey: "model", taskKind: "text_to_video" },
-      request: {},
-    };
-    const pending = call("comfy-candidate-test", owner, payload);
-    owner.emit("destroyed");
-    loaded({ runTask: vi.fn(), fetchTaskResult: vi.fn() } as unknown as Runtime);
-    await expect(pending).resolves.toMatchObject({ ok: false, revisionId: "revision-1" });
-    expect(mocks.cancelCandidate).toHaveBeenCalledWith(payload.candidate);
-    expect(mocks.failCandidateEnvelope).toHaveBeenCalledWith(payload, "candidate_cancelled");
-    expect(mocks.runCandidate).not.toHaveBeenCalled();
   });
   it("registers task cancellation without subscribing to Electron quit events", () => {
     registerTaskIpcHandlers(async () => ({}) as Runtime, noCanvasCore);

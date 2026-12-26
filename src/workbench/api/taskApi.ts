@@ -326,14 +326,6 @@ export function withdrawCanvasShots(input: { projectId: string; runRecordIds: st
   void getDesktopBridge()?.tasks?.canvasWithdraw?.(input)?.catch(() => undefined)
 }
 
-export async function cancelComfyCandidateTestRevision(candidate: {
-  revisionId: string; modelKey: string; taskKind: TaskKind
-}): Promise<{ ok: boolean }> {
-  const desktop = requireDesktopRuntime('ComfyUI candidate cancellation')
-  if (!desktop.tasks.cancelComfyCandidateTest) throw new Error('ComfyUI candidate cancellation is unavailable')
-  return desktop.tasks.cancelComfyCandidateTest(candidate)
-}
-
 export async function fetchWorkbenchTaskResultByVendor(
   payload: FetchWorkbenchTaskResultRequestDto,
 ): Promise<FetchWorkbenchTaskResultResponseDto> {

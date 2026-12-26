@@ -558,7 +558,7 @@
   },
   "electron/workspace/workspaceProjectIdentity.ts": {
     "hot-path-sync-fs/no-restricted-syntax": {
-      "count": 3
+      "count": 1
     }
   },
   "electron/workspace/workspaceRegistry.ts": {
@@ -1243,11 +1243,6 @@
     }
   },
   "src/workbench/creation/aiRewrite/AiRewriteBar.tsx": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/workbench/creation/storyboard/exec/storyboardProjection.ts": {
     "complexity": {
       "count": 1
     }

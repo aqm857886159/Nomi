@@ -63,18 +63,6 @@ export function isPaidBoundaryAlias(toolName: string): boolean {
 }
 
 /**
- * 为什么这一个别名不能由模型自己发起 / 由策略自动放行。
- *
- * 语义与原来 `GENERATION_HOST_ONLY_TRANSITIONS` 手写的三行**逐字保留**（它们是对的），
- * 变的只是来源：名字从契约派生，理由按 surface 语义派生，两者都不再手抄。
- */
-export function paidBoundaryReason(toolName: string): string | undefined {
-  if (!isPaidBoundaryAlias(toolName)) return undefined;
-  return "Spending the user's provider credit is never model-initiated: the Host builds the confirmation card, "
-    + "and only a verified Host/UI receipt can settle it. No approval mode auto-approves this.";
-}
-
-/**
  * 内部（Agent lane）profile 投影它吗？付费能力一律不投影——模型面根本够不着。
  *
  * 阶段 5a 这条是**静默过滤**（审计 C12：一个漏标 `paid` 的花钱契约会静默进内部面）；从 PR A 起
@@ -83,23 +71,6 @@ export function paidBoundaryReason(toolName: string): string | undefined {
  */
 export function projectsToInternalProfile(contract: AnyCapabilityContract): boolean {
   return contract.effect !== "paid";
-}
-
-/** 宿主/UI 独占的转换。名字派生自契约，理由派生自边界，登记表不再是第二份名单。 */
-export interface HostOnlyTransition {
-  readonly name: string;
-  readonly capabilityRefs: readonly string[];
-  readonly reason: string;
-}
-
-/** @internal 只给测试用 */
-export function hostOnlyTransitions(): readonly HostOnlyTransition[] {
-  return Object.freeze(PAID_CAPABILITY_CONTRACTS.flatMap((contract) =>
-    aliasesOf(contract, "method").map((name) => Object.freeze({
-      name,
-      capabilityRefs: Object.freeze([contract.id]),
-      reason: paidBoundaryReason(name) ?? "",
-    }))));
 }
 
 // ── 对外面：够得着，但永远批不动 ─────────────────────────────────────────────

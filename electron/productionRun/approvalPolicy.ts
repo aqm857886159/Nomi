@@ -38,30 +38,6 @@ export type SubmissionAuthorizationInput = {
   runId?: string;
 };
 
-function intersection(values: readonly string[][]): string[] {
-  const [first = [], ...rest] = values;
-  return [...new Set(first)].filter((value) => rest.every((items) => items.includes(value)));
-}
-
-function minimumCeiling(values: readonly (number | null)[]): number | null {
-  const ceilings = values.filter((value): value is number => value !== null);
-  return ceilings.length > 0 ? Math.min(...ceilings) : null;
-}
-
-/** @internal 只给测试用 */
-export function intersectAutomationPolicies(
-  policies: readonly EffectiveAutomationPolicy[],
-): EffectiveAutomationPolicy {
-  if (policies.length === 0) throw new Error("At least one automation policy is required");
-  return {
-    trustedHosts: intersection(policies.map((value) => value.trustedHosts)),
-    allowedProviders: intersection(policies.map((value) => value.allowedProviders)),
-    allowedModels: intersection(policies.map((value) => value.allowedModels)),
-    maxSpend: minimumCeiling(policies.map((value) => value.maxSpend)),
-    maxAttemptsPerJob: Math.min(...policies.map((value) => value.maxAttemptsPerJob)),
-  };
-}
-
 export function authorizeSubmission(input: SubmissionAuthorizationInput): SubmissionAuthorizationResult {
   const { approval, job, policy } = input;
   if (input.runId !== undefined && approval.runId !== input.runId) return { ok: false, reason: "approval-run-mismatch" };

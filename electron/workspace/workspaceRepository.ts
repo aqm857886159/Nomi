@@ -609,15 +609,6 @@ export async function updateWorkspaceProject(
   });
 }
 
-/** @internal 只给测试用 */
-export function removeWorkspaceProjectReference(
-  projectId: string,
-  deps: WorkspaceRepositoryDeps,
-): { id: string; deleted: boolean } {
-  removeWorkspaceReference(deps.settingsRoot, projectId);
-  return { id: projectId, deleted: false };
-}
-
 /**
  * 删除一个 workspace 项目（⑭，用户 2026-10-22 拍板：进系统回收站、可以恢复，绝不永久删除）。
  * - native（默认根内的 Nomi 原生项目）→ 整个文件夹交给 `moveToTrash`（electron/projects/projectTrash.ts 的系统回收站），
