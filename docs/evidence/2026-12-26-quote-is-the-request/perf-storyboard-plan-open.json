@@ -1,0 +1,56 @@
+{
+  "machine": "darwin arm64 Apple M5 x10 / 24GB",
+  "commit": "f040481274",
+  "head": "f0404812741612c49e10c3a8b31e57ff9d6a02b2",
+  "dirty": false,
+  "sourceTree": "afdba9fc64568d9f996b91c5766cbafc0c3209dd",
+  "date": "2026-12-26",
+  "runs": 5,
+  "results": [
+    {
+      "id": "storyboard-plan-open-configured",
+      "machine": "darwin arm64 Apple M5 x10 / 24GB",
+      "metrics": {
+        "response": {
+          "runs": 5,
+          "median": 439.8,
+          "p95": 457.8
+        },
+        "longTasks": {
+          "runs": 5,
+          "median": 2,
+          "p95": 2
+        }
+      },
+      "samples": {
+        "response": [
+          439.8,
+          442.2,
+          435.8,
+          435.3,
+          461.7
+        ],
+        "longTasks": [
+          2,
+          2,
+          2,
+          2,
+          2
+        ]
+      },
+      "budget": 469.9,
+      "baseline": {
+        "median": 427.2,
+        "p95": 445.4,
+        "runs": 5,
+        "machine": "darwin Apple M5 x10",
+        "date": "2026-11-18",
+        "commit": "96182e162a5ec7070151a2ba5efdc70bb07299a2"
+      },
+      "verdict": {
+        "status": "no-same-machine-baseline",
+        "note": ""
+      }
+    }
+  ]
+}
