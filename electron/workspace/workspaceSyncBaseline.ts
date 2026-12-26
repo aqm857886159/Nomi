@@ -41,17 +41,19 @@ function baselinePath(settingsRoot: string): string {
   return path.join(path.resolve(settingsRoot), BASELINE_FILE);
 }
 
-function normalizeStore(raw: Partial<BaselineStore> | null | undefined): BaselineStore {
-  if (!raw || raw.schemaVersion !== SCHEMA_VERSION || !raw.projects || typeof raw.projects !== "object") {
-    return { schemaVersion: SCHEMA_VERSION, projects: {} };
-  }
+// 能读出某个项目，不等于能用读出的部分替换原件。
+function normalizeStore(raw: Partial<BaselineStore> | null | undefined) {
   const projects: Record<string, WorkspaceSyncBaseline> = {};
+  const store: BaselineStore = { schemaVersion: SCHEMA_VERSION, projects };
+  if (!raw || raw.schemaVersion !== SCHEMA_VERSION || !raw.projects || typeof raw.projects !== "object" || Array.isArray(raw.projects)) {
+    return { store, writable: false };
+  }
   for (const [projectId, value] of Object.entries(raw.projects)) {
-    if (!value || typeof value !== "object") continue;
+    if (!projectId.trim() || projectId !== projectId.trim() || !value || typeof value !== "object") continue;
     const item = value as Partial<WorkspaceSyncBaseline>;
     const revision = item.revision;
     if (
-      typeof item.rootPath === "string" &&
+      typeof item.rootPath === "string" && path.isAbsolute(item.rootPath) &&
       typeof revision === "number" &&
       Number.isInteger(revision) &&
       revision >= 0 &&
@@ -64,33 +66,57 @@ function normalizeStore(raw: Partial<BaselineStore> | null | undefined): Baselin
         && typeof pending.contentHash === "string" && /^[a-f0-9]{64}$/.test(pending.contentHash)) {
         baseline.pending = { revision: pending.revision, contentHash: pending.contentHash };
       }
-      projects[projectId] = baseline;
+      Object.defineProperty(projects, projectId, { value: baseline, writable: true, enumerable: true, configurable: true });
     }
   }
-  return { schemaVersion: SCHEMA_VERSION, projects };
+  return { store, writable: isDeepStrictEqual(raw, store) };
 }
 
-function readStore(settingsRoot: string): BaselineStore {
+function missingStore(error: unknown) {
+  return { store: { schemaVersion: SCHEMA_VERSION, projects: {} } as BaselineStore,
+    writable: (error as NodeJS.ErrnoException)?.code === "ENOENT" };
+}
+
+function readStore(settingsRoot: string) {
   try {
     return normalizeStore(readJsonFile(baselinePath(settingsRoot)) as Partial<BaselineStore>);
-  } catch {
-    return { schemaVersion: SCHEMA_VERSION, projects: {} };
+  } catch (error) {
+    return missingStore(error);
   }
 }
 
-async function readStoreAsync(settingsRoot: string): Promise<BaselineStore> {
+async function readStoreAsync(settingsRoot: string) {
   try {
     return normalizeStore((await readJsonFileAsync(baselinePath(settingsRoot))) as Partial<BaselineStore>);
   } catch (error) {
     // 写前必须拿到整表。只有文件尚不存在，才能从空表开始登记。
     if ((error as NodeJS.ErrnoException)?.code !== "ENOENT") throw error;
-    return { schemaVersion: SCHEMA_VERSION, projects: {} };
+    return missingStore(error);
   }
 }
 
-export function readWorkspaceSyncBaseline(settingsRoot: string, projectId: string, rootPath: string): WorkspaceSyncBaseline | null {
-  const baseline = readStore(settingsRoot).projects[String(projectId || "").trim()];
-  if (!baseline || baseline.rootPath !== path.resolve(rootPath)) return null;
+// 预记无法落盘时，仅在本进程内接续已发布的确切字节。原登记变了就不能再用这条依据。
+type LocalPublication = { from: WorkspaceSyncBaseline; to: WorkspaceSyncBaseline };
+const unrecorded = new Map<string, LocalPublication>();
+const publicationKey = (target: string, id: string) => JSON.stringify([target, id]);
+
+function matches(entry: WorkspaceSyncBaseline, value: WorkspaceSyncBaseline) {
+  return entry.rootPath === value.rootPath && (
+    (entry.contentHash === value.contentHash && entry.revision === value.revision)
+    || (entry.pending?.contentHash === value.contentHash && entry.pending.revision === value.revision)
+  );
+}
+
+function registeredProject(store: BaselineStore, id: string, local: LocalPublication | undefined) {
+  const entry = Object.hasOwn(store.projects, id) ? store.projects[id] : undefined;
+  return local && entry && matches(entry, local.from) ? local.to : entry;
+}
+
+export function readWorkspaceSyncBaseline(settingsRoot: string, projectId: string, rootPath: string) {
+  const id = String(projectId || "").trim();
+  const { store, writable } = readStore(settingsRoot);
+  const baseline = registeredProject(store, id, unrecorded.get(publicationKey(baselinePath(settingsRoot), id)));
+  if (!baseline || baseline.rootPath !== path.resolve(rootPath)) return writable ? null : undefined;
   return baseline;
 }
 
@@ -104,13 +130,20 @@ export function writeWorkspaceSyncBaseline(
   const active = activeAsyncBaselineWrites.get(target);
   // 保存已接手这一项。此时盘上的旧预记仍可能匹配，不能让项目库补记它而覆盖即将落盘的后继。
   if (beforeHash && active?.id === id) return false;
-  const store = readStore(settingsRoot);
+  const { store, writable } = readStore(settingsRoot);
+  if (!writable) return false;
   const prior = store.projects[id];
   const updated = { rootPath: path.resolve(baseline.rootPath), revision: baseline.revision, contentHash: baseline.contentHash };
   if (beforeHash && (prior?.rootPath !== updated.rootPath || prior.contentHash !== beforeHash
     || prior.pending?.contentHash !== updated.contentHash || prior.pending.revision !== updated.revision)) return false;
   store.projects[id] = updated;
-  writeJsonFileAtomic(target, store);
+  try {
+    writeJsonFileAtomic(target, store);
+  } catch {
+    // 项目和位置已写成。登记的临时写入、刷盘或改名失败，只能说明没有完成登记。
+    return false;
+  }
+  unrecorded.delete(publicationKey(target, id));
   active?.changes.set(id, updated);
   return true;
 }
@@ -120,7 +153,7 @@ export async function writeWorkspaceSyncBaselineAsync(
   projectId: string,
   baseline: WorkspaceSyncBaseline,
   operation?: { beforeHash: string; beforeRevision?: number; publish: () => Promise<void>; registerIfMissing?: boolean }
-    | { inspected: WorkspaceSyncBaseline | null },
+    | { inspected: WorkspaceSyncBaseline | null } | { created: true },
 ): Promise<boolean> {
   const id = String(projectId || "").trim();
   if (!id) throw new Error("projectId is required");
@@ -137,12 +170,19 @@ export async function writeWorkspaceSyncBaselineAsync(
         const concurrentSync = new Map<string, WorkspaceSyncBaseline>();
         activeAsyncBaselineWrites.set(target, { id, changes: concurrentSync });
         try {
-          const store = await readStoreAsync(settingsRoot);
-          const registered = concurrentSync.get(id) ?? store.projects[id];
+          const { store, writable } = await readStoreAsync(settingsRoot).catch((error: unknown) => {
+            if (!operation || inspection) throw error;
+            return missingStore(error);
+          });
+          const key = publicationKey(target, id);
+          const local = unrecorded.get(key);
+          const registered = concurrentSync.get(id) ?? registeredProject(store, id, local);
           const rootPath = path.resolve(baseline.rootPath);
           const { revision, contentHash } = baseline;
+          if (inspection && !writable && !registered) throw new Error("Workspace sync registration unavailable");
           if (inspection && !isDeepStrictEqual(inspection.inspected, registered?.rootPath === rootPath ? registered : null)) return false;
-          const persist = async (entry: WorkspaceSyncBaseline) => {
+          const persist = async (entry: WorkspaceSyncBaseline): Promise<boolean> => {
+            if (!writable) return false;
             store.projects[id] = entry;
             const mergeSync = () => {
               for (const [syncId, syncBaseline] of concurrentSync) store.projects[syncId] = syncBaseline;
@@ -150,41 +190,59 @@ export async function writeWorkspaceSyncBaselineAsync(
             };
             mergeSync();
             for (;;) {
-              await writeJsonFileAtomicAsync(target, store);
+              try {
+                await writeJsonFileAtomicAsync(target, store);
+              } catch (error) {
+                if (publication || (inspection && registered) || (operation && "created" in operation)) return false;
+                throw error;
+              }
               if (concurrentSync.size === 0) break;
               // 同步登记可能在异步替换前或后发生。只有前者需要补写，后者已经保留了两份。
-              // 这里只核实能否省掉补写。核实失败仍要把同期登记合回已读到的完整快照。
               const disk = await readStoreAsync(settingsRoot).catch(() => null);
+              if (!disk?.writable) return false;
               mergeSync();
-              if (isDeepStrictEqual(disk, store)) break;
+              if (isDeepStrictEqual(disk.store, store)) break;
             }
+            unrecorded.delete(key);
+            return store.projects[id] === entry;
           };
+          const confirmed = { rootPath, revision, contentHash };
           if (publication) {
             // 上次正本已落盘但确认没写完，编辑器可能不经过项目库就直接重试。
             const prior = registered?.pending?.contentHash === publication.beforeHash
               && registered.pending.revision === publication.beforeRevision
               ? { rootPath: registered.rootPath, ...registered.pending } : registered;
-            if (!prior || prior.rootPath !== rootPath || prior.contentHash !== publication.beforeHash) {
-              await publication.publish();
-              if (prior || !publication.registerIfMissing) return false;
-              await persist({ rootPath, revision, contentHash });
-              return true;
-            }
+            const { beforeHash, beforeRevision } = publication;
+            const divergent = prior && (prior.rootPath !== rootPath || prior.contentHash !== beforeHash
+              || (beforeRevision !== undefined && prior.revision !== beforeRevision));
             // 旧登记保留到正本替换成功。中途退出时，只有这次计划写下的确切字节可被本机认领。
-            const prepared = { ...prior, pending: { revision, contentHash } };
+            const prepared = !divergent && prior && { ...prior, pending: { revision, contentHash } };
             concurrentSync.delete(id);
-            await persist(prepared);
+            const staged = prepared && await persist(prepared);
+            const finish = async (entry: WorkspaceSyncBaseline) => {
+              // 发布过程中若整表已损坏、升级或被别处更新，不用过时的副本作确认或回滚。
+              const latest = await readStoreAsync(settingsRoot).catch(() => null);
+              if (!latest?.writable || !isDeepStrictEqual(latest.store.projects[id], prepared)) return false;
+              store.projects = latest.store.projects;
+              return persist(entry);
+            };
             try {
               await publication.publish();
             } catch (error) {
-              if (store.projects[id] === prepared) await persist(prior).catch(() => undefined);
+              if (staged && prior) await finish(prior).catch(() => undefined);
               throw error;
             }
-            if (store.projects[id] !== prepared) return false;
+            if (divergent || concurrentSync.has(id)) return false;
+            if (staged) return await finish(confirmed);
+            if (!prior && writable) return publication.registerIfMissing ? await persist(confirmed) : false;
+            if (beforeRevision !== undefined) {
+              const before = { rootPath, revision: beforeRevision, contentHash: beforeHash };
+              const from = local && matches(local.to, before) ? local.from : before;
+              unrecorded.set(key, { from, to: confirmed });
+            }
+            return false;
           }
-          const confirmed = { rootPath, revision, contentHash };
-          await persist(confirmed);
-          return store.projects[id] === confirmed;
+          return await persist(confirmed);
         } finally {
           activeAsyncBaselineWrites.delete(target);
         }

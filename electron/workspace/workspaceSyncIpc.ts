@@ -25,12 +25,26 @@ async function inspectProjectSync(
 ): Promise<WorkspaceSyncInspection> {
   const read = () => readWorkspaceSyncBaseline(settingsRoot, id, rootPath);
   const baseline = read();
-  const recheck = (fallback: typeof baseline) => inspect(rootPath, id, () => read() ?? fallback);
+  const unavailable = () => new Error("Workspace sync registration unavailable");
+  const recheck = (fallback: NonNullable<typeof baseline> | null) => inspect(rootPath, id, () => {
+    const latest = read();
+    if (latest === undefined && !fallback) throw unavailable();
+    return latest ?? fallback;
+  });
   const inspection = await inspect(rootPath, id, baseline ?? undefined);
   if (inspection.observedRevision === null || !inspection.contentHash) return inspection;
+  // 表不可用不等于首次打开。保留缺件/损坏结果，正常清单不授予同步就绪标记。
+  if (baseline === undefined) {
+    if (inspection.status === "missing-assets") return inspection;
+    throw unavailable();
+  }
   const current = { rootPath, revision: inspection.observedRevision, contentHash: inspection.contentHash };
   if (!baseline || inspection.status === "external-change") {
     const latest = read();
+    if (latest === undefined) {
+      if (baseline && !adopt) return inspection;
+      throw unavailable();
+    }
     if (latest?.revision === current.revision && latest.contentHash === current.contentHash) {
       return { ...inspection, status: inspection.missingAssetCount ? "missing-assets" : "ready" };
     }
@@ -41,6 +55,7 @@ async function inspectProjectSync(
     && (inspection.status === "ready" || inspection.status === "missing-assets");
   if (baseline && !adopt && !repair) return inspection;
   const written = await writeWorkspaceSyncBaselineAsync(settingsRoot, id, current, { inspected: baseline });
+  if (adopt && !written) throw unavailable();
   // 首登或采纳成功后，复读即使暂时读不到表，也只能认刚写成的版本。
   return written && repair && !adopt ? inspection : recheck(written ? current : null);
 }

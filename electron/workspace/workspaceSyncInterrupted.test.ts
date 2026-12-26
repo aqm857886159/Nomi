@@ -4,14 +4,16 @@ import fsp from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { ipcMain, type IpcMainInvokeEvent } from "electron";
+import * as senderGuard from "../ipcSenderGuard";
 import { rendererCreate } from "../projects/__tests__/rendererCreate";
 import { saveProject } from "../projects/repository";
 import * as syncBaseline from "./workspaceSyncBaseline";
 
-import { createWorkspaceProject, readWorkspaceProjectAsync, saveWorkspaceProject } from "./workspaceRepository";
+import { createWorkspaceProject, createWorkspaceProjectAsync, readWorkspaceProjectAsync, saveWorkspaceProject } from "./workspaceRepository";
 import { workspaceProjectFile } from "./workspacePaths";
 import { withWorkspaceManifestStagedTransaction } from "./workspaceManifestTransaction";
-import { inspectProjectsSyncBatch } from "./workspaceSyncIpc";
+import { inspectProjectsSyncBatch, registerWorkspaceSyncIpc } from "./workspaceSyncIpc";
 import { inspectWorkspaceSync } from "./workspaceSync";
 import { readWorkspaceSyncBaseline, writeWorkspaceSyncBaselineAsync } from "./workspaceSyncBaseline";
 
@@ -49,7 +51,9 @@ function setup() {
       return (open as (...values: unknown[]) => void)(...args);
     }) as typeof fs.open);
     try {
-      await expect(saveWorkspaceProject(id, change, deps)).rejects.toThrow("interrupted before acknowledgement");
+      const saved = await saveWorkspaceProject(id, change, deps);
+      expect(saved.revision).toBe(read().revision ?? 0);
+      expect(fs.readFileSync(manifest).equals(old)).toBe(false);
     } finally {
       interrupted.mockRestore();
     }
@@ -68,6 +72,134 @@ function beforeStage(target: string, observe: () => void | Promise<void>) {
 }
 
 describe("library after manifest replacement but before local sync acknowledgement", () => {
+  it.each([
+    ["garbage", "{ not json"], ["empty", ""], ["zeroes", "\0".repeat(200)], ["truncated", '{"schemaVersion":1,'],
+    ["future", '{"schemaVersion":2,"projects":{"other":{"keep":true}}}'], ["array", '{"schemaVersion":1,"projects":[]}'],
+    ["directory", null],
+  ])("preserves an unavailable table through saving and creation (%s)", async (_name, bytes) => {
+    const f = setup();
+    if (bytes === null) {
+      fs.unlinkSync(f.baseline);
+      fs.mkdirSync(f.baseline);
+    } else fs.writeFileSync(f.baseline, bytes);
+    for (const cut of [1, 2]) {
+      await saveWorkspaceProject(f.id, { payload: { cut } }, f.deps);
+      expect(f.read().payload.cut).toBe(cut);
+      expect(await f.inspect()).toBeNull();
+    }
+    const y = await createWorkspaceProjectAsync({ rootPath: path.join(f.base, "y"), record: {} }, f.deps);
+    expect(await readWorkspaceProjectAsync(y.id, f.deps)).toMatchObject({ id: y.id });
+    if (bytes === null) expect(fs.readdirSync(f.baseline)).toEqual([]);
+    else expect(fs.readFileSync(f.baseline)).toEqual(Buffer.from(bytes));
+  });
+
+  it("preserves an unavailable table on denied reads and verifies the predecessor on recovery", async () => {
+    const f = setup();
+    const original = fs.readFileSync(f.baseline);
+    const denied = Object.assign(new Error("denied"), { code: "EACCES" });
+    const read = fs.readFile.bind(fs) as (...args: unknown[]) => void;
+    const readSync = fs.readFileSync.bind(fs);
+    const reads = vi.spyOn(fs, "readFile").mockImplementation(((...args: unknown[]) => {
+      if (args[0] !== f.baseline) return read(...args);
+      process.nextTick(args.at(-1) as (error: Error) => void, denied);
+    }) as typeof fs.readFile);
+    const sync = vi.spyOn(fs, "readFileSync").mockImplementation(((target: string, encoding?: BufferEncoding) => {
+      if (target === f.baseline) throw denied;
+      return readSync(target, encoding);
+    }) as typeof fs.readFileSync);
+    await saveWorkspaceProject(f.id, { payload: { cut: 1 } }, f.deps);
+    expect(f.read().payload.cut).toBe(1);
+    expect(await f.inspect()).toBeNull();
+    const y = await createWorkspaceProjectAsync({ rootPath: path.join(f.base, "y"), record: {} }, f.deps);
+    expect(await readWorkspaceProjectAsync(y.id, f.deps)).toMatchObject({ id: y.id });
+    sync.mockRestore();
+    reads.mockRestore();
+    expect(fs.readFileSync(f.baseline)).toEqual(original);
+    expect((await f.inspect()).status).toBe("ready");
+    const table = JSON.parse(original.toString());
+    table.projects[f.id].contentHash = "f".repeat(64);
+    fs.writeFileSync(f.baseline, JSON.stringify(table));
+    expect((await f.inspect()).status).toBe("external-change");
+  });
+
+  it("preserves an unavailable table introduced between preparation and confirmation", async () => {
+    const f = setup();
+    const future = '{"schemaVersion":3,"projects":{"other":{"keep":1}}}';
+    beforeStage(f.manifest, () => fs.writeFileSync(f.baseline, future));
+    await saveWorkspaceProject(f.id, { payload: { cut: 1 } }, f.deps);
+    expect(f.read().payload.cut).toBe(1);
+    expect(fs.readFileSync(f.baseline, "utf8")).toBe(future);
+    expect(await f.inspect()).toBeNull();
+  });
+
+  it("keeps mixed v1 intact across creation, known saves and real divergence", async () => {
+    const f = setup();
+    const table = JSON.parse(fs.readFileSync(f.baseline, "utf8"));
+    table.projects.broken = { revision: -1, opaque: "preserve" };
+    const original = Buffer.from(JSON.stringify(table));
+    fs.writeFileSync(f.baseline, original);
+    expect((await f.inspect()).status).toBe("ready");
+    const y = await createWorkspaceProjectAsync({ rootPath: path.join(f.base, "y"), record: {} }, f.deps);
+    expect(fs.readFileSync(f.baseline)).toEqual(original);
+    expect(await readWorkspaceProjectAsync(y.id, f.deps)).toMatchObject({ id: y.id });
+    for (const cut of [1, 2]) {
+      await saveWorkspaceProject(f.id, { payload: { cut } }, f.deps);
+      expect(f.read().payload.cut).toBe(cut);
+      expect((await f.inspect()).status).toBe("ready");
+    }
+    await f.replace({ ...f.read(), payload: { cut: 99 } });
+    expect((await f.inspect()).status).toBe("external-change");
+    await saveWorkspaceProject(f.id, { payload: { cut: 3 } }, f.deps);
+    expect((await f.inspect()).status).toBe("external-change");
+    expect(fs.readFileSync(f.baseline)).toEqual(original);
+  });
+
+  it("keeps a mixed v1 preparation readable without replacing unknown data during repair", async () => {
+    const f = setup();
+    const entry = JSON.parse(fs.readFileSync(f.baseline, "utf8")).projects[f.id];
+    await f.replace({ ...f.read(), revision: 1, payload: { cut: 1 } });
+    entry.pending = { revision: 1, contentHash: createHash("sha256").update(fs.readFileSync(f.manifest)).digest("hex") };
+    const original = JSON.stringify({ schemaVersion: 1, projects: { [f.id]: entry, future: { ...entry, extra: 1 } } });
+    fs.writeFileSync(f.baseline, original);
+    expect((await f.inspect()).status).toBe("ready");
+    expect(fs.readFileSync(f.baseline, "utf8")).toBe(original);
+    createWorkspaceProject({ rootPath: path.join(f.base, "z"), record: {} }, f.deps);
+    expect(fs.readFileSync(f.baseline, "utf8")).toBe(original);
+    await f.replace({ ...f.read(), payload: { cut: 9 } });
+    expect((await f.inspect()).status).toBe("external-change");
+  });
+
+  it("does not mask a real manifest write failure when the table is unknown", async () => {
+    const f = setup();
+    const original = fs.readFileSync(f.manifest);
+    fs.writeFileSync(f.baseline, "{}");
+    const failure = Object.assign(new Error("manifest full"), { code: "ENOSPC" });
+    let attempts = 0;
+    beforeStage(f.manifest, () => { attempts++; throw failure; });
+    await expect(saveWorkspaceProject(f.id, { payload: { cut: 1 } }, f.deps)).rejects.toBe(failure);
+    expect(attempts).toBe(1);
+    expect(fs.readFileSync(f.manifest)).toEqual(original);
+    expect(fs.readFileSync(f.baseline, "utf8")).toBe("{}");
+  });
+
+  it("distinguishes local saves from an actual rollback when preparation runs out of space", async () => {
+    const f = setup();
+    const old = f.read();
+    const original = fs.readFileSync(f.baseline);
+    const failure = Object.assign(new Error("table full"), { code: "ENOSPC" });
+    beforeStage(f.baseline, () => { throw failure; });
+    const y = await createWorkspaceProjectAsync({ rootPath: path.join(f.base, "y"), record: {} }, f.deps);
+    expect(await readWorkspaceProjectAsync(y.id, f.deps)).toMatchObject({ id: y.id });
+    for (const cut of [1, 2]) {
+      await saveWorkspaceProject(f.id, { payload: { cut } }, f.deps);
+      expect(f.read().payload.cut).toBe(cut);
+      expect((await f.inspect()).status).toBe("ready");
+    }
+    await f.replace(old);
+    expect((await f.inspect()).status).toBe("external-change");
+    expect(fs.readFileSync(f.baseline)).toEqual(original);
+  });
+
   it.each([false, true])("repairs the local baseline once, preserving the last edit (view only: %s)", async viewportsOnly => {
     const f = setup();
     const fields = Object.keys(f.read());
@@ -354,7 +486,79 @@ describe("library after manifest replacement but before local sync acknowledgeme
     },
   );
 
-  it("rejects desktop creation when the baseline rename fails with ENOENT", async () => {
+  it("does not adopt an external edit when the second registration read becomes unknown", async () => {
+    const f = setup();
+    await f.replace({ ...f.read(), payload: { cut: 99 } });
+    vi.stubEnv("NOMI_SETTINGS_DIR", f.deps.settingsRoot);
+    const handle = vi.spyOn(ipcMain, "handle").mockImplementation(() => undefined);
+    vi.spyOn(senderGuard, "assertTrustedSender").mockImplementation(() => undefined);
+    registerWorkspaceSyncIpc({ readProject: () => ({ lastKnownRootPath: f.root }) });
+    const inspect = handle.mock.calls.find(([name]) => name === "nomi:workspace:sync-inspect")![1];
+    const original = fs.readFileSync(f.baseline);
+    const read = fs.readFileSync.bind(fs);
+    let reads = 0;
+    vi.spyOn(fs, "readFileSync").mockImplementation(((target: string, encoding?: BufferEncoding) => {
+      if (target === f.baseline && ++reads === 2) throw Object.assign(new Error("unavailable"), { code: "EIO" });
+      return read(target, encoding);
+    }) as typeof fs.readFileSync);
+    const result = await inspect({} as IpcMainInvokeEvent, { projectId: f.id, adopt: true }).catch((e: unknown) => e);
+    expect(reads).toBeGreaterThanOrEqual(2);
+    expect(read(f.baseline)).toEqual(original);
+    expect(result).toBeInstanceOf(Error);
+    expect((await f.inspect()).status).toBe("external-change");
+  });
+
+  it("does not infer an external edit from an unknown final registration after skipped repair", async () => {
+    const f = setup();
+    await f.interrupt({ payload: { cut: 1 } });
+    const table = JSON.parse(fs.readFileSync(f.baseline, "utf8"));
+    table.projects.opaque = { future: 1 };
+    const original = JSON.stringify(table);
+    fs.writeFileSync(f.baseline, original);
+    let checks = 0;
+    const result = await inspectProjectsSyncBatch(f.deps.settingsRoot, [f.id], {
+      rootPathOf: () => f.root,
+      inspect: async (...args) => {
+        if (++checks === 2) vi.spyOn(syncBaseline, "readWorkspaceSyncBaseline").mockReturnValueOnce(undefined);
+        return inspectWorkspaceSync(...args);
+      },
+    });
+    expect(checks).toBe(2);
+    expect(result[f.id]).toBeNull();
+    expect(fs.readFileSync(f.baseline, "utf8")).toBe(original);
+  });
+
+  it("keeps synchronous creation usable when the registration rename fails", async () => {
+    const f = setup();
+    const original = fs.readFileSync(f.baseline);
+    const open = fs.openSync.bind(fs);
+    let faults = 0;
+    vi.spyOn(fs, "openSync").mockImplementation((file, flags, mode) => {
+      if (!faults && String(file).startsWith(path.join(f.deps.settingsRoot, ".workspace-sync-baseline.json."))) {
+        vi.spyOn(fs, "renameSync").mockImplementation((_from, to) => {
+          expect(to).toBe(f.baseline);
+          faults++;
+          throw Object.assign(new Error("not permitted"), { code: "EACCES" });
+        });
+      }
+      return open(file, flags, mode);
+    });
+    const y = createWorkspaceProject({ rootPath: path.join(f.base, "y"), record: {} }, f.deps);
+    expect(faults).toBeGreaterThan(0);
+    expect(fs.readFileSync(f.baseline)).toEqual(original);
+    expect(await readWorkspaceProjectAsync(y.id, f.deps)).toMatchObject({ id: y.id });
+  });
+
+  it("propagates a location write failure before any attempted registration", async () => {
+    const f = setup();
+    const original = fs.readFileSync(f.baseline);
+    const failure = Object.assign(new Error("location full"), { code: "ENOSPC" });
+    beforeStage(path.join(f.deps.settingsRoot, "recent-workspaces.json"), () => { throw failure; });
+    await expect(createWorkspaceProjectAsync({ rootPath: path.join(f.base, "y"), record: {} }, f.deps)).rejects.toBe(failure);
+    expect(fs.readFileSync(f.baseline)).toEqual(original);
+  });
+
+  it.each(["ENOENT", "EISDIR", "EPERM"])("keeps desktop creation usable when the registration rename fails (%s)", async code => {
     const base = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-create-rename-"));
     dirs.push(base);
     const settings = path.join(base, "settings");
@@ -365,20 +569,23 @@ describe("library after manifest replacement but before local sync acknowledgeme
     const x = await rendererCreate({ name: "first" });
     const original = fs.readFileSync(file, "utf8");
     expect(Object.keys(JSON.parse(original).projects)).toEqual([x.id]);
-    const failure = Object.assign(new Error("missing registration temp file"), { code: "ENOENT", syscall: "rename" });
+    const failure = Object.assign(new Error("registration rename failed"), { code, syscall: "rename" });
     const attempts: string[][] = [];
     beforeStage(file, () => {
-      vi.spyOn(fs, "rename").mockImplementationOnce((from, to, done) => {
+      vi.spyOn(fs, "rename").mockImplementation((from, to, done) => {
         if (to === file && String(from).startsWith(path.join(settings, ".workspace-sync-baseline.json."))) {
           attempts.push(Object.keys(JSON.parse(fs.readFileSync(from, "utf8")).projects).sort());
         }
         process.nextTick(done, failure);
       });
     });
-    const result = await rendererCreate({ id: "second", name: "second" }).catch((error: unknown) => error);
-    expect(attempts).toEqual([[x.id, "second"].sort()]);
+    const result = await rendererCreate({ id: "second", name: "second" });
+    expect(attempts.length).toBeGreaterThan(0);
+    expect(attempts[0]).toEqual([x.id, "second"].sort());
     expect(fs.readFileSync(file, "utf8")).toBe(original);
-    expect(result).toBe(failure);
+    expect(result.id).toBe("second");
+    expect(JSON.parse(fs.readFileSync(workspaceProjectFile(result.lastKnownRootPath), "utf8")).id).toBe(result.id);
+    expect(readWorkspaceSyncBaseline(settings, result.id, result.lastKnownRootPath)).toBeNull();
   });
 
   it("queues desktop project creation during another project's preparation without rewriting it", async () => {

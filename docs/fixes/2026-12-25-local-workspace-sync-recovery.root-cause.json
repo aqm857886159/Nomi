@@ -2,9 +2,9 @@
   "schema_version": 3,
   "id": "2026-12-25-local-workspace-sync-recovery",
   "problem_type": "A local manifest commit can outlive its sync acknowledgement. A late, concurrent or failed registration can then misidentify the bytes on disk.",
-  "symptom": "After an interrupted local save the library can show Newer elsewhere and block a creator from reopening the last saved edit. An unreported registration failure can also make a new project look fully registered.",
-  "direct_cause": "The manifest was replaced before the local baseline was updated. An interruption left the old fingerprint as the only evidence. A reread could also compare an earlier manifest with a later acknowledgement after asset probes. Creation could bypass queued updates or mistake a failed registration rename for a missing manifest.",
-  "class_root": "The original writers and readers lacked a shared protocol for the exact bytes before publication, the bytes being published, and the acknowledgement applicable to a particular read. Treating every registration failure as absence could destroy that evidence for other projects.",
+  "symptom": "After an interrupted local save the library can show Newer elsewhere and block a creator from reopening the last saved edit. An unreported registration failure can also make a new project look fully registered. A damaged local sync table could also prevent all subsequent edits and new projects, or lose unrelated records on a later library check.",
+  "direct_cause": "The manifest was replaced before the local baseline was updated. An interruption left the old fingerprint as the only evidence. A reread could also compare an earlier manifest with a later acknowledgement after asset probes. Creation could bypass queued updates or mistake a failed registration rename for a missing manifest. The table parser discarded unknown fields while a failed read or preparation could abort the callback that actually publishes the manifest.",
+  "class_root": "The original writers and readers lacked a shared protocol for the exact bytes before publication, the bytes being published, and the acknowledgement applicable to a particular read. Treating every registration failure as absence could destroy that evidence for other projects. Reading a known entry, replacing an entire table and committing a project require separate evidence.",
   "affected_population": [
     "Registered workspaces interrupted between manifest publication and local acknowledgement, including view-only saves and identity backfill at an unchanged revision.",
     "Library inspections overlapping another publication, a first registration or a transient settings read failure.",
@@ -57,7 +57,8 @@
     "An inspection cannot replace a changed registration or a newer preparation. A reread checks the registration when the manifest bytes become available, before awaiting asset probes. A successful first registration or adoption supplies the fallback if that reread cannot load the table. An unknown reread is not a first visit.",
     "The library continues to distinguish missing assets and a corrupt manifest. Only external-change blocks the ordinary card-open action.",
     "Desktop creation joins the settings queue. In the normal queued path each eligible save adds one preparation to its existing confirmation, independent of project size. Another project registering concurrently must not make that save repeat the preparation.",
-    "On the initial asynchronous table read only ENOENT may mean a new table. EACCES and EIO must leave other entries and pending records intact. A failed baseline rename, including ENOENT, must reject creation instead of reporting success."
+    "Only a missing table or a fully understood v1 snapshot permits replacement. Keep readable entries in a mixed table usable without rewriting it. Unknown evidence alone neither authorizes adoption nor proves an external edit.",
+    "A failed table read or atomic replacement must not prevent publishing a valid project. A failed manifest operation propagates exactly once. Creation requires a successful project and location write, even when its queued registration returns false. A failed registration recheck without evidence cannot authorize adoption or prove divergence."
   ],
   "invariant_owner_layer": {
     "layer": "electron/workspace/workspaceSyncBaseline.ts",
@@ -398,7 +399,7 @@
     {
       "path": "electron/workspace/workspaceRepository.ts",
       "symbol": "createWorkspaceProjectAsync",
-      "responsibility": "Handle a missing manifest only at the manifest read. Await registration for readable bytes and propagate settings write errors."
+      "responsibility": "Await location binding and queued registration. Separate an unavailable sync table from a missing or failed project manifest."
     },
     {
       "path": "electron/projects/projectsIpc.ts",
@@ -452,7 +453,7 @@
       "path": "electron/workspace/workspaceRepository.ts",
       "entry_point": "createWorkspaceProjectAsync",
       "disposition": "enforced",
-      "evidence": "After a successful first creation with no table, a rename failure on the next registration must reject the handler with ENOENT and leave the previous table intact."
+      "evidence": "The mixed v1 case creates Y without overwriting partially understood entries. A new project must exist on disk before returning its record."
     },
     {
       "path": "src/workbench/library/localProjectStore.ts",
@@ -470,7 +471,8 @@
       "The comparison removes the sidecar read, synchronous desktop creator injection, two after-the-fact baseline followers, the old identity mutation and synchronous library registration. It adds staged identity mutation and queued registration in the transaction and library.",
       "Followed the aliased createProjectRecord and desktop.projects.create through the preload key and handler. Checked both default creation callers, the folder picker, the external dispatcher and the retained direct synchronous exports. projectLocation.ts only updates documentation of invoke errors. Its existing kind check and the renderer error reader remain relevant.",
       "Checked syncInspectMany, syncInspect, the scheduler, card status and badge readers. A reread that waits for asset probes before choosing its registration can falsely reject B. Falling back to a missing pre-registration value on EIO previously accepted unrelated bytes.",
-      "Checked embedded-media staging, the canonical in-root directory alias, omitted legacy revision zero, direct retry after missed confirmation, and both orderings of a late inspection against publication. The deleted sync-state.json writer had no production caller."
+      "Checked embedded-media staging, the canonical in-root directory alias, omitted legacy revision zero, direct retry after missed confirmation, and both orderings of a late inspection against publication. The deleted sync-state.json writer had no production caller.",
+      "Checked synchronous creation, asynchronous creation, publication and library repair. Mixed v1 cases lost an opaque sibling or an unknown field during whole-table replacement. Initial settings ENOSPC also prevented the first manifest write."
     ]
   },
   "prevention": {
@@ -479,9 +481,9 @@
     "source_mechanism": "shared-core",
     "enforcement_path": "electron/workspace/workspaceSyncBaseline.ts",
     "invariant": "Automatic recovery of a known workspace requires a matching local preparation for the exact observed manifest. Concurrent and failed registrations must preserve the evidence needed for that decision.",
-    "failure_mode": "A mismatched registered project stays external unless explicitly adopted in the library. A stale conditional write yields to the newer registration. An initial asynchronous table read error other than ENOENT or a failed registration rename propagates to its caller.",
+    "failure_mode": "Unrecognized data prevents table replacement. Matching entries still participate in conflict detection. A rejected project publication propagates even when settings are unavailable.",
     "exception_policy": "none",
-    "strategy": "Stage the fingerprint before replacing an eligible manifest, then confirm through the same settings queue. Bind comparisons to the manifest read before asset probes. Keep missing-file handling at the relevant read, and await the trusted asynchronous creation handler before publishing the returned record.",
+    "strategy": "Stage the fingerprint before replacing an eligible manifest, then confirm through the same settings queue. Bind comparisons to the manifest read before asset probes. Keep missing-file handling at the relevant read, and await the trusted asynchronous creation handler before publishing the returned record. Check the complete snapshot before rewriting any entry. Keep the manifest callback outside the settings error boundary.",
     "artifacts": [
       "electron/workspace/workspaceSyncBaseline.ts",
       "electron/workspace/workspaceManifestTransaction.ts",
@@ -548,7 +550,7 @@
     "The original Windows card-open delay was not reproduced under identical conditions. Isolated process termination proves a matching failure mechanism. It does not establish the cause of that incident or time a real card click.",
     "Different settings roots simulate independent installations. The previous-release checks use source code. A packaged downgrade and physical cross-device sync remain unverified. Recovery assumes private local settings and does not make external file replacement atomic with a settings read.",
     "Folder-picker opening of an already registered directory can still pass current bytes to the creation path and replace an earlier confirmation or pending record without explicit library adoption. This existing path is distinct from reopening an ordinary project card.",
-    "Direct synchronous repository callers can still require an additional merge write during concurrent registration. Synchronous read errors and structurally invalid tables retain their prior handling. Identity maintenance without a settings root cannot prepare a local record.",
+    "Concurrent synchronous creation can still require a merge. An unavailable or full device may prevent durable evidence of a local publication. Without that evidence a later process cannot distinguish it from an external edit. Replacing C with the exact predecessor B before confirming C is indistinguishable from stopping before publishing C.",
     "The creation handler test intercepts Electron registration and sender checks. It does not establish renderer error serialization, cleanup of an already created folder or location, retry behavior, or the separate branch for a missing manifest.",
     "One Windows diagnostic measured a median preparation fsync of 16.37 ms over 11 samples. This is a background durability cost. Library response and registration-stage counts cannot verify zero long tasks during continuous typing and dragging, or a fully drained exit followed by reopening the last edit."
   ]

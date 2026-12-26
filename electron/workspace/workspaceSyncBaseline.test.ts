@@ -76,10 +76,10 @@ describe("workspace sync baseline", () => {
     }
   });
 
-  it("ignores malformed persisted entries", () => {
+  it("distinguishes unknown entries from a missing registration", () => {
     const settingsRoot = tempRoot();
     fs.writeFileSync(path.join(settingsRoot, "workspace-sync-baseline.json"), JSON.stringify({ schemaVersion: 1, projects: { bad: { rootPath: 1 } } }), "utf8");
 
-    expect(readWorkspaceSyncBaseline(settingsRoot, "bad", path.join(settingsRoot, "project"))).toBeNull();
+    expect(readWorkspaceSyncBaseline(settingsRoot, "bad", path.join(settingsRoot, "project"))).toBeUndefined();
   });
 });

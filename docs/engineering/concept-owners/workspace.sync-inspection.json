@@ -14,6 +14,10 @@
     {
       "path": "electron/workspace/workspaceSync.ts",
       "symbol": "inspectWorkspaceSync"
+    },
+    {
+      "path": "electron/workspace/workspaceSyncIpc.ts",
+      "symbol": "inspectProjectSync"
     }
   ],
   "forbidden_derivations": [],
@@ -22,5 +26,5 @@
     "electron/workspace/workspaceSyncIpc.ts"
   ],
   "since": "2026-12-26",
-  "notes": "项目库单查与批查共用一个判定。待确认版本只有项目标识、版本和原始字节指纹全部吻合才可认作本机已发布。检查只读，不自行更新登记。缺素材和正本损坏仍单独报告。"
+  "notes": "项目库单查与批查共用一个判定。待确认版本只有项目标识、版本和原始字节指纹全部吻合才可认作本机已发布。检查只读，不自行更新登记。缺素材和正本损坏仍单独报告。inspectProjectSync 负责首登、明确采纳与补记的时序。登记变化时再查实盘，判定仍由 inspectWorkspaceSync 完成，登记写入统一交给 workspace.sync-acknowledgement。"
 }

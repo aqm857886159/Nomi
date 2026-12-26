@@ -329,7 +329,7 @@ export async function createWorkspaceProjectAsync(
       const contentHash = crypto.createHash("sha256").update(bytes).digest("hex");
       const createdStamp = manifestStamp(rootPath);
       rememberResolvedProjectDir(resolvedProjectDirKey(record.id, deps), rootPath, createdStamp);
-      await writeWorkspaceSyncBaselineAsync(deps.settingsRoot, record.id, { rootPath, revision: record.revision, contentHash });
+      await writeWorkspaceSyncBaselineAsync(deps.settingsRoot, record.id, { rootPath, revision: record.revision, contentHash }, { created: true });
     }
     return normalizeWorkspaceProjectRecord({ ...record, lastKnownRootPath: rootPath });
   })());
