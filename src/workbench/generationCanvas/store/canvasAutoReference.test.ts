@@ -43,7 +43,7 @@ function target(over: Partial<GenerationCanvasNode> = {}): GenerationCanvasNode 
 function called(nodes: GenerationCanvasNode[], edges: GenerationCanvasEdge[] = [], busy = false): string[] {
   const sheet = canvasCallSheet(nodes, edges, 'tgt', busy)
   const prompt = nodes.find(node => node.id === 'tgt')?.prompt ?? ''
-  const offer = sheet && promptReferenceOffer({ doc: promptDoc(prompt), caret: null, whole: true, skipped: new Set() }, sheet)
+  const offer = sheet && promptReferenceOffer({ doc: promptDoc(prompt), caret: null, whole: true, skipped: new Set() }, { ...sheet, shot: '' })
   return offer && offer.kind !== 'full' ? offer.picks.map(pick => pick.image.key) : []
 }
 

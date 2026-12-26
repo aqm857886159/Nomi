@@ -188,7 +188,7 @@ export function promptReferenceOffer({ doc, caret, whole, skipped: before }: Off
   if (started && image && !skipped.has(`…${written(started)}`) && sheet.fits([image]).length) {
     return { kind: 'name', at: caret, skip: [`…${written(started)}`], picks: [{ image, at: caret }], complete: started.name.slice(started.end - started.start) }
   }
-  const [own, rest] = [text.slice(0, at), text.slice(at)].map((part) => part.replaceAll(CHIP, ''))
+  const [own, rest] = [text.slice(0, at), text.slice(at)].map((part) => part.split(CHIP).join(''))
   const next = nextClause(own!, rest!, sheet.shot)
   return next && !notWanted(next.head, skipped) ? wordsOffer({ at: caret, before: own!, text: next.text, chips, skip: NO_MORE + next.head, whole: false }, sheet) : null
 }
