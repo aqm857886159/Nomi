@@ -9,12 +9,13 @@ import { runGenerationNodesByPlan } from '../runner/generationRunWaves'
 import { withProjectAction, type ProjectExecutionContext } from '../../project/projectCanvasReadSurface'
 import { createProjectSessionTestHarness, testProjectBinding, type ProjectSessionTestHarness } from '../../project/projectSessionTestHarness'
 import type { GenerationCanvasEdge, GenerationCanvasNode } from '../model/generationCanvasTypes'
+import type { confirmGenerationSpend as ConfirmGenerationSpendFn, PlanRow } from '../spend/spendConfirm'
 import { verifyShotsAndReport } from '../agent/shotVerifyStore'
 
 const mocks = vi.hoisted(() => ({
   toast: vi.fn(),
   toastPush: vi.fn(),
-  confirmGenerationSpend: vi.fn(async () => true),
+  confirmGenerationSpend: vi.fn<typeof ConfirmGenerationSpendFn>(async () => true),
   consentCanvasShots: vi.fn(async (input: { shots: Array<{ runRecordId: string }> }) => input.shots.map((shot) => `canvas-${shot.runRecordId}`)),
   nodes: [{ id: 'a', kind: 'image', title: 'A', position: { x: 0, y: 0 } }] as GenerationCanvasNode[],
   edges: [] as GenerationCanvasEdge[],
@@ -243,8 +244,8 @@ describe('confirmAndRunPlan 报价前拦截（#277）', () => {
     vi.mocked(canvasOpenRuns).mockResolvedValueOnce([{ nodeId: 'R' } as never])
     const plan = planOf(['A', 'S', 'R'])
     const rows = groupGenerateRows(plan)
-    let cardRows: Array<{ id?: string; checked: boolean; disabled?: boolean }> = []
-    mocks.confirmGenerationSpend.mockImplementationOnce(async (_nodes, opts: { planRows?: Array<{ id?: string; checked: boolean; disabled?: boolean }>; onPlanToggle?: (row: { id?: string; checked: boolean; disabled?: boolean }, checked: boolean) => void }) => {
+    let cardRows: readonly PlanRow[] = []
+    mocks.confirmGenerationSpend.mockImplementationOnce(async (_nodes, opts) => {
       cardRows = opts.planRows ?? []
       const rowA = cardRows.find(row => row.id === 'A')
       if (rowA) opts.onPlanToggle?.(rowA, true)
