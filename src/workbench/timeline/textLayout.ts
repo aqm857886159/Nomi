@@ -30,8 +30,6 @@ export function resolveOverlayTransform(clip: TimelineTextClip, portrait = false
   }
 }
 
-export type ResolvedTextBox = ReturnType<typeof resolveTextBox>
-
 export function resolveTextBox(clip: TimelineTextClip, width: number, height: number) {
   const w = Math.max(1, width), h = Math.max(1, height)
   const t = resolveOverlayTransform(clip, h > w)

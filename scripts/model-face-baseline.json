@@ -2620,7 +2620,7 @@
             "type": "array"
           },
           "ripple": {
-            "description": "Later shots follow",
+            "description": "Shift later",
             "type": "boolean"
           }
         },
@@ -2762,7 +2762,7 @@
                   "type": "integer"
                 },
                 "fit": {
-                  "description": "Contain the whole image or cover the frame.",
+                  "description": "Contain or cover",
                   "enum": [
                     "contain",
                     "cover"
@@ -2778,11 +2778,11 @@
                   "type": "boolean"
                 },
                 "offsetX": {
-                  "description": "Frame widths right of center.",
+                  "description": "Widths right",
                   "type": "number"
                 },
                 "offsetY": {
-                  "description": "Frame heights below center.",
+                  "description": "Heights down",
                   "type": "number"
                 },
                 "ripple": {
@@ -2790,7 +2790,7 @@
                   "type": "boolean"
                 },
                 "scale": {
-                  "description": "Zoom relative to fit.",
+                  "description": "Zoom vs fit",
                   "maximum": 4,
                   "minimum": 0.25,
                   "type": "number"
@@ -2905,12 +2905,12 @@
                   "type": "integer"
                 },
                 "fromClipId": {
-                  "description": "Outgoing",
+                  "description": "From",
                   "pattern": "\\S",
                   "type": "string"
                 },
                 "toClipId": {
-                  "description": "Incoming",
+                  "description": "To",
                   "pattern": "\\S",
                   "type": "string"
                 },
@@ -2978,7 +2978,7 @@
               "additionalProperties": false,
               "properties": {
                 "color": {
-                  "description": "Text color override (#RRGGBB)",
+                  "description": "#RRGGBB",
                   "pattern": "^#[0-9a-f]{6}$",
                   "type": "string"
                 },
@@ -2988,7 +2988,7 @@
                   "type": "integer"
                 },
                 "fontFamily": {
-                  "description": "Typeface",
+                  "description": "Font",
                   "enum": [
                     "default",
                     "songti",
@@ -2999,11 +2999,11 @@
                   "type": "string"
                 },
                 "preset": {
-                  "description": "Caption preset ID",
+                  "description": "Preset ID",
                   "type": "string"
                 },
                 "scale": {
-                  "description": "Text zoom",
+                  "description": "Zoom",
                   "maximum": 5,
                   "minimum": 0.2,
                   "type": "number"
@@ -3014,7 +3014,7 @@
                   "type": "integer"
                 },
                 "style": {
-                  "description": "caption: bottom; title: centered",
+                  "description": "caption=bot, title=mid",
                   "enum": [
                     "caption",
                     "title"
@@ -3097,7 +3097,7 @@
                   "type": "string"
                 },
                 "color": {
-                  "description": "Text color override (#RRGGBB)",
+                  "description": "#RRGGBB",
                   "pattern": "^#[0-9a-f]{6}$",
                   "type": "string"
                 },
@@ -3107,7 +3107,7 @@
                   "type": "integer"
                 },
                 "fontFamily": {
-                  "description": "Typeface",
+                  "description": "Font",
                   "enum": [
                     "default",
                     "songti",
@@ -3118,11 +3118,11 @@
                   "type": "string"
                 },
                 "preset": {
-                  "description": "Caption preset ID",
+                  "description": "Preset ID",
                   "type": "string"
                 },
                 "scale": {
-                  "description": "Text zoom",
+                  "description": "Zoom",
                   "maximum": 5,
                   "minimum": 0.2,
                   "type": "number"
@@ -3133,7 +3133,7 @@
                   "type": "integer"
                 },
                 "style": {
-                  "description": "caption: bottom; title: centered",
+                  "description": "caption=bot, title=mid",
                   "enum": [
                     "caption",
                     "title"

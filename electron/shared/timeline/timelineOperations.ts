@@ -8,13 +8,13 @@ const integerFrameSchema = z.number().int();
 
 const targetClip = canonicalIdSchema.describe("Target");
 const startFrame = nonNegativeFrameSchema.describe("Start");
-const deltaFrame = integerFrameSchema.describe("Frames, minus = earlier");
-const ripple = z.boolean().optional().describe("Later shots follow");
+const deltaFrame = integerFrameSchema.describe("Frames (- earlier)");
+const ripple = z.boolean().optional().describe("Shift later");
 const editAction = <T extends string>(action: T) => z.enum([action]).describe("Mode");
 
 /** 放在哪一处的两种说法：排在哪一段前面，或从第几帧起。不能都写。 */
 const landing = {
-  beforeClipId: canonicalIdSchema.optional().describe("Insert before"),
+  beforeClipId: canonicalIdSchema.optional().describe("Before"),
   startFrame: startFrame.optional(),
 };
 const oneLanding = (value: { beforeClipId?: string; startFrame?: number }) => value.beforeClipId === undefined || value.startFrame === undefined;
@@ -25,19 +25,19 @@ export const atLeastOne = (fields: object) => [(value: object) => Object.entries
   { message: `write at least one of ${Object.keys(fields).join(", ")}` }] as const;
 export const PLACE_MOST = 48;
 
-const sourceId = canonicalIdSchema.describe("Shot, shot:version or asset");
+const sourceId = canonicalIdSchema.describe("Shot/version/asset");
 const sourceStartFrame = nonNegativeFrameSchema.optional().describe("Source in");
 
 /** 一种填法。 */
 const form = <K extends string, F extends z.ZodRawShape>(kind: K, fields: F) => z.object({ kind: z.enum([kind]).describe("Edit") }).extend(fields).strict();
 
-const removal = { clipIds: z.array(canonicalIdSchema).min(1).describe("Clips and captions"), ripple: z.boolean().optional().describe("Close gap") };
+const removal = { clipIds: z.array(canonicalIdSchema).min(1).describe("IDs"), ripple };
 
-const transitionEndpoints = { fromClipId: canonicalIdSchema.describe("Outgoing"), toClipId: canonicalIdSchema.describe("Incoming") };
+const transitionEndpoints = { fromClipId: canonicalIdSchema.describe("From"), toClipId: canonicalIdSchema.describe("To") };
 
 const textFields = {
   text: z.string().trim().min(1).describe("Text"),
-  style: z.enum(["caption", "title"]).describe("caption: bottom; title: centered"),
+  style: z.enum(["caption", "title"]).describe("caption=bot, title=mid"),
   startFrame,
   endFrame: nonNegativeFrameSchema.describe("End"),
 };
@@ -47,7 +47,7 @@ const textEdit = <A extends [string, ...string[]]>(...actions: A) => form("text"
 
 /** 只写要改的几项。音量和淡入淡出的范围由内核定，不在这里再写一份。 */
 const audioPatch = z.object({
-  gainDb: z.number().finite().optional().describe("Gain in dB"),
+  gainDb: z.number().finite().optional().describe("dB"),
   muted: z.boolean().optional().describe("Silence"),
   fadeInFrames: nonNegativeFrameSchema.optional().describe("Fade in"),
   fadeOutFrames: nonNegativeFrameSchema.optional().describe("Fade out"),
@@ -138,7 +138,7 @@ export const TIMELINE_OPERATIONS = {
   },
   split: {
     tools: ["split_clips"],
-    forms: [form("split", { clipId: targetClip, atFrame: nonNegativeFrameSchema.describe("Cut point"), rightClipId: canonicalIdSchema.optional().describe("New segment") })],
+    forms: [form("split", { clipId: targetClip, atFrame: nonNegativeFrameSchema.describe("Cut point"), rightClipId: canonicalIdSchema.optional().describe("New id") })],
     refusals: {
       split_out_of_range: (first: number, last: number) => first > last ? "it is one frame long, so leave it whole" : `write atFrame from ${first} to ${last}`,
       split_id_conflict: "give the new half an id that is not on the timeline yet, or none",
@@ -148,7 +148,7 @@ export const TIMELINE_OPERATIONS = {
     tools: ["set_clip_properties"],
     forms: [
       form("trim", { clipId: targetClip, edge: z.enum(["left", "right"]).describe("Trim side"), deltaFrame, ripple }),
-      form("trim", { clipId: targetClip, durationFrames: positiveFrameSchema.describe("New length; the end moves"), ripple }),
+      form("trim", { clipId: targetClip, durationFrames: positiveFrameSchema.describe("New length"), ripple }),
     ],
     refusals: { trim_ripple_needs_shot: "leave ripple out" },
   },
@@ -210,7 +210,7 @@ export const TIMELINE_OPERATIONS = {
   "text-by-part": { tools: [], forms: [textEdit("style", "time", "layout"), form("text", { clipId: targetClip, action: editAction("remove") })], refusals: {} },
   "clip-audio": {
     tools: ["set_clip_properties"],
-    forms: [form("clip-audio", { clipId: targetClip, audio: audioPatch.describe("Mix patch") })],
+    forms: [form("clip-audio", { clipId: targetClip, audio: audioPatch.describe("Mix") })],
     refusals: {
       clip_audio_unsupported: "write the id of a video or sound clip",
       clip_audio_gain_invalid: (low: number, high: number) => `write gainDb from ${low} to ${high}`,
@@ -220,7 +220,7 @@ export const TIMELINE_OPERATIONS = {
   },
   "clip-framing": {
     tools: ["set_clip_properties"],
-    forms: [form("clip-framing", { clipId: targetClip, framing: framingPatchSchema.describe("View patch") })],
+    forms: [form("clip-framing", { clipId: targetClip, framing: framingPatchSchema.describe("View") })],
     refusals: { clip_framing_unsupported: "write the id of a picture", clip_framing_invalid: "write fit, scale, offsetX or offsetY within their limits" },
   },
 } as const satisfies Record<string, OperationRow>;

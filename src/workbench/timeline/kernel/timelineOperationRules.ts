@@ -279,7 +279,7 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
       const { id, text, style, startFrame, endFrame, sourceNodeId } = operation
       if (takenIds(timeline).has(id)) refuse('text_id_conflict', 'operation.id', `${id} is already used`)
       requireTextRange(startFrame, endFrame)
-      const added = bringIn<TimelineTextClip>({ id, text, style, ...(style === 'caption' ? { look: DEFAULT_CAPTION_LOOK } : {}), ...(sourceNodeId ? { sourceNodeId } : {}), ...freeTextSpan(timeline.textClips, startFrame, endFrame) })
+      const added = bringIn<TimelineTextClip>({ id, ...(sourceNodeId ? { sourceNodeId } : {}), text, style, ...freeTextSpan(timeline.textClips, startFrame, endFrame), ...(style === 'caption' ? { look: DEFAULT_CAPTION_LOOK } : {}) })
       return layout({ ...timeline, textClips: [...timeline.textClips, added] }, id)
     }
     const id = operation.clipId
