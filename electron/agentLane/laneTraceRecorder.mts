@@ -154,13 +154,9 @@ export function attachLaneTrace(input: {
       logError('agent', 'derived-view-write-failed', new Error('Agent trace could not be written'));
     });
   };
-  const appendDetached = (customType: string, data?: JsonValue) =>
-    session.appendDetachedCustomEntry
-      ? session.appendDetachedCustomEntry(customType, data)
-      : session.appendCustomEntry(customType, data);
   const publish = async (settled?: Parameters<typeof writeLaneTrace>[2]) => {
     const redactions = collectTraceRedactions(session.entries(), secrets);
-    if (redactions !== null) await appendDetached(LANE_TRACE_REDACTIONS_NOTE, redactions);
+    if (redactions !== null) await session.appendCustomEntry(LANE_TRACE_REDACTIONS_NOTE, redactions);
     return writeLaneTrace(session, secrets, settled);
   };
   const refresh = () => {
@@ -283,7 +279,7 @@ export function attachLaneTrace(input: {
       enqueue(async () => {
         note.timing = await finished;
         phases.delete(event.runId);
-        await appendDetached(LANE_TRACE_NOTE, traceSafeValue(note, secrets) as JsonValue);
+        await session.appendCustomEntry(LANE_TRACE_NOTE, traceSafeValue(note, secrets) as JsonValue);
         const submit = bridge?.options.onTrajectory;
         await publish(submit ? { id: event.runId, submit } : undefined);
       });

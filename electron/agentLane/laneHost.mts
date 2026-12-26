@@ -24,7 +24,7 @@ import { createLaneToolInputBoundary } from './laneToolInputBoundary.mjs';
 import { ASK_USER_VERB_NAME } from '../shared/agentCapabilities/askUser.js';
 import { laneCompactionSettings } from './laneContextBudget.mjs';
 import { formatLaneModelIndex, withResolvedLaneAvailableModels } from './laneModelContext.js';
-import { draftInputFromMessage, isLaneInputMessage } from '../shared/agentLane/laneInputMessage.js';
+import { draftInputFromMessage, isLaneInputMessage, laneInputMessage } from '../shared/agentLane/laneInputMessage.js';
 import { createNomiProvider } from './laneModelProvider.mjs';
 import { LANE_STREAM_WATCHDOG } from './laneProviderGuard.mjs';
 import type {
@@ -116,7 +116,7 @@ export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<Lane
         availableModels: () => {
           const explicit = snapshot.transcript.flatMap((entry) =>
             entry.type === 'message' && isLaneInputMessage(entry.message)
-              ? [entry.message.context.availableModels]
+              ? [entry.message.details.availableModels]
               : []).at(-1);
           return explicit ?? options.availableModels?.() ?? [];
         },
@@ -433,17 +433,14 @@ export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<Lane
         message = resolveLaneReplay(session, originalLaneEntry(session, captured.retryFromEntryId), captured, text);
       } else {
         const { admissionSurface: _submitted, ...intent } = withRestoredTemplate(currentAdmission, restoredIntent);
-        message = {
-          role: 'nomi.input',
-          content: text,
-          timestamp: Date.now(),
-          context: { ...intent, ...(captured.target ? { admissionSurface: captured.target.kind } : {}) },
-        };
+        message = laneInputMessage(text, {
+          ...intent, ...(captured.target ? { admissionSurface: captured.target.kind } : {}),
+        });
       }
-      if (message.context.continueFromEntryId) {
-        laneContinuationText(originalLaneEntry(session, message.context.continueFromEntryId));
+      if (message.details.continueFromEntryId) {
+        laneContinuationText(originalLaneEntry(session, message.details.continueFromEntryId));
       }
-      if (options.input.prepare) message.context = await options.input.prepare(message.context, text);
+      if (options.input.prepare) message.details = await options.input.prepare(message.details, text);
       return message;
     }
 
@@ -491,7 +488,7 @@ export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<Lane
           const message = await awaitWithAbortSignal(inputMessage(command.text), admission);
           await awaitWithAbortSignal(Promise.resolve(native?.skillIndex.refresh()), admission);
           const unlock = isLaneInputMessage(message)
-            ? laneSkillUnlockReason(currentSkills(), [message.context.skillKey ?? ''])
+            ? laneSkillUnlockReason(currentSkills(), [message.details.skillKey ?? ''])
             : null;
           if (native && unlock) {
             await native.unlockCoding(admission);

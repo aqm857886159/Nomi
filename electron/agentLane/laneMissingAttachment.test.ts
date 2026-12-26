@@ -15,7 +15,8 @@ import { buildWorld } from '../../tests/world'
 import { createHttpFixture, type FixtureReply } from '../../tests/agent-runtime/httpFixture.mjs'
 import { FIXTURE_DESCRIBE } from '../../tests/agent-runtime/laneFixture.mjs'
 import { listProjectAssets } from '../assets/projectAssetStore'
-import type { LaneComposerContext, LaneInputMessage } from '../shared/agentLane/laneDesktopContracts'
+import type { LaneComposerContext } from '../shared/agentLane/laneDesktopContracts'
+import { laneInputMessage } from '../shared/agentLane/laneInputMessage'
 import { LANE_READ_TOOL_TIMEOUT_MS } from '../shared/agentLane/laneToolContract'
 import { encodeMention } from '../shared/storyboard/promptMentions'
 import { projectDirById } from '../projects/repository'
@@ -255,7 +256,7 @@ describe('发过之后文件才没的：对话照走', () => {
     fs.rmSync(fileOf('海边.png'))
     const input = createDesktopLaneInput({ projectId, capture: () => ask('').context, activate: () => undefined, prepare: async (context) => context,
       model: () => ({ kind: 'openai-compatible', model: { vendorKey: 'relay', modelKey: 'any', labelZh: 'any', kind: 'text', enabled: true, createdAt: '', updatedAt: '' } }) })
-    const old: LaneInputMessage = { role: 'nomi.input', timestamp: 1, content: `看看 ${mention}`, context: ask('', [claim]).context }
+    const old = laneInputMessage(`看看 ${mention}`, ask('', [claim]).context)
     const content = JSON.stringify(await input.providerContent(old, undefined, { mode: 'compaction' }))
     expect(content).toContain('看看 「海边.png」')
     expect(content).toContain(GONE)
@@ -265,8 +266,8 @@ describe('发过之后文件才没的：对话照走', () => {
   it('压缩时留下的创作者原话：@ 写成文件名，内部地址不进摘要', () => {
     put('海边.png', PNG('sea'))
     const { claim, mention } = assetOf('海边.png')
-    const said: LaneInputMessage = { role: 'nomi.input', timestamp: 1, content: `照 ${mention} 的光线，别用霓虹色`, context: ask('', [claim]).context }
-    const words = formatCreatorWordsForCompaction([{ type: 'message', id: 'said', parentId: null, timestamp: '', message: said }], 'kept')
+    const said = laneInputMessage(`照 ${mention} 的光线，别用霓虹色`, ask('', [claim]).context)
+    const words = formatCreatorWordsForCompaction([{ type: 'message', id: 'said', parentId: null, seq: 1, timestamp: 1, message: said }], 'kept')
     expect(words).toContain('照 「海边.png」 的光线，别用霓虹色')
     expectNoInternalAddress(words)
   })

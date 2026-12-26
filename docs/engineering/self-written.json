@@ -7412,7 +7412,7 @@
     },
     {
       "id": "lane-session-io",
-      "capability": "会话落盘与历史读：pi 1.7.0 SessionManager v3 之上的 0600 权限、单持有者互斥、v4→v3 无损迁移、分页与输入还原",
+      "capability": "会话落盘与历史读：pi SessionManager v3 之上的 0600 权限、单持有者互斥、v4→v3 无损迁移、老对话打开时在内存里换成 pi 认识的存法、分页与输入还原",
       "status": "justified",
       "paths": [
         "electron/agentLane/laneSession.mts",
@@ -7437,7 +7437,7 @@
           "source": "docs/research/2026-09-07-pi-reference-implementation-conformance.md"
         }
       ],
-      "whyNotIntegrated": "适配层，不是第二份持久化：会话里是用户的原稿正文，所以文件 0600 / 目录 0700 由我们收紧（领域约束：隐私承诺），且老用户 0.85.1 的 v4 会话文件在首次打开时无损单向升级到 SessionManager v3。",
+      "whyNotIntegrated": "适配层，不是第二份持久化：会话里是用户的原稿正文，所以文件 0600 / 目录 0700 由我们收紧（领域约束：隐私承诺），且老用户 0.85.1 的 v4 会话文件在首次打开时无损单向升级到 SessionManager v3；2026-12-27 前创作者的话存成自造角色，打开时只在内存里换成 pi 的 custom_message，盘上老行不动。",
       "revisitWhen": "pi 的 SessionManager 默认写 0600 文件权限且存量 v4 迁移窗口结束时"
     },
     {

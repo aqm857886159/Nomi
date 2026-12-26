@@ -324,10 +324,12 @@ async function runFortyShotLongChat(opts: LongChatOptions = {}) {
     for (const [index, turn] of turns.entries()) {
       const turnNumber = index + 1
       await session.appendMessage({
-        role: 'nomi.input',
+        role: 'custom',
+        customType: 'nomi.input',
         content: turn.say,
+        display: true,
         timestamp: ++ts,
-        context: { approvalPolicy: { mode: 'request' }, admissionSurface: 'canvas' },
+        details: { approvalPolicy: { mode: 'request' }, admissionSurface: 'canvas' },
       } satisfies LaneInputMessage)
       await compactIfNeeded(turnNumber)
       for (const step of turn.steps ?? []) {

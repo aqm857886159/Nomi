@@ -15,6 +15,7 @@ import { VERB_DECLARATIONS } from "../shared/agentCapabilities/verbDeclarations"
 import { toPublishedJsonSchema } from "../shared/agentCapabilities/modelVisibleJsonSchema";
 import { summarizeDraftedShotsForModel } from "../shared/agentLane/draftCanvasLanding";
 import { storyboardSubjectFromCandidate } from "../shared/storyboard/storyboardSubjectAdapter";
+import { laneInputMessage } from "../shared/agentLane/laneInputMessage";
 import type { LaneComposerContext } from "../shared/agentLane/laneDesktopContracts";
 import type { AgentModelEntry } from "../shared/agentCapabilities/availableModels";
 import { bindLaneTool } from "./laneRuntimePort";
@@ -605,12 +606,7 @@ describe("Slice 2 · 首轮 Ambient Context 补齐（默认模型规格 ≤350 t
       prepare: async (c) => c,
       model: () => ({ kind: "openai-compatible", model: { modelKey: "gpt-5", modelAlias: "", meta: {} } as never }),
     });
-    const rendered = String(await input.providerContent({
-      role: "nomi.input",
-      content: "把这个镜头改成特写",
-      timestamp: 1,
-      context,
-    }));
+    const rendered = String(await input.providerContent(laneInputMessage("把这个镜头改成特写", context)));
     expect(rendered).toContain("canvas");
     expect(rendered).toContain("selectedNodes=[node-shot-2]");
     expect(rendered.match(/node-director-1/g)).toHaveLength(1);

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createModels, fauxAssistantMessage, fauxProvider, fauxToolCall } from '@earendil-works/pi-ai';
 import { cleanupTestTemp, makeTempDir } from '../../scripts/_test-temp.mjs';
+import { laneInputMessage } from '../shared/agentLane/laneInputMessage';
 import type { LaneInputMessage } from '../shared/agentLane/laneDesktopContracts';
 import {
   laneCompactionSettings,
@@ -17,15 +18,8 @@ afterEach(() => {
   for (const dir of tempDirs.splice(0)) cleanupTestTemp(dir);
 });
 
-const makeInput = (content: string, extra?: Partial<LaneInputMessage['context']>): LaneInputMessage => ({
-  role: 'nomi.input',
-  timestamp: Date.now(),
-  content,
-  context: {
-    approvalPolicy: { mode: 'request' },
-    ...extra,
-  },
-});
+const makeInput = (content: string, extra?: Partial<LaneInputMessage['details']>): LaneInputMessage =>
+  laneInputMessage(content, { approvalPolicy: { mode: 'request' }, ...extra });
 
 const makeFauxSetup = (contextWindow = 128_000) => {
   const faux = fauxProvider({

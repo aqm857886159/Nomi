@@ -1,5 +1,5 @@
 import type { AgentMessage } from '@earendil-works/pi-agent-core'
-import type { LaneInputMessage } from './laneDesktopContracts'
+import type { LaneComposerContext, LaneInputMessage } from './laneDesktopContracts'
 import type { LaneDraftInput } from './laneContracts'
 
 declare module '@earendil-works/pi-agent-core' {
@@ -8,8 +8,14 @@ declare module '@earendil-works/pi-agent-core' {
   }
 }
 
+export const LANE_INPUT_TYPE = 'nomi.input'
+
+export function laneInputMessage(content: string, details: LaneComposerContext): LaneInputMessage {
+  return { role: 'custom', customType: LANE_INPUT_TYPE, content, display: true, details, timestamp: Date.now() }
+}
+
 export function isLaneInputMessage(message: AgentMessage): message is LaneInputMessage {
-  return message.role === 'nomi.input'
+  return message.role === 'custom' && message.customType === LANE_INPUT_TYPE
 }
 
 /** Both queue cancellation and stop return the input captured by pi, including attachment identities. */
@@ -17,8 +23,8 @@ export function draftInputFromMessage(message: AgentMessage): LaneDraftInput {
   const content = 'content' in message ? message.content : undefined
   const text = typeof content === 'string' ? content : Array.isArray(content)
     ? content.flatMap((part) => part.type === 'text' ? [part.text] : []).join('') : ''
-  const attachments = isLaneInputMessage(message) ? message.context.attachments : undefined
-  const context = isLaneInputMessage(message) ? message.context : undefined
+  const attachments = isLaneInputMessage(message) ? message.details.attachments : undefined
+  const context = isLaneInputMessage(message) ? message.details : undefined
   const intent = context && Object.fromEntries(['documentId', 'target', 'preconditions', 'contextSnapshot', 'systemPrompt', 'storyboardTarget']
     .filter(key => context[key as keyof typeof context] !== undefined)
     .map(key => [key, structuredClone(context[key as keyof typeof context])]))

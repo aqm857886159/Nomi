@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { draftInputFromMessage } from '../shared/agentLane/laneInputMessage'
+import { draftInputFromMessage, laneInputMessage } from '../shared/agentLane/laneInputMessage'
 import { restoreLaneDraftInputs } from './laneRestoredInput'
 import type { ProjectAgentAttachmentClaim, ProjectAgentAttachmentResolution } from '../shared/workbenchInput'
 
@@ -13,8 +13,7 @@ function resolve(claims: readonly ProjectAgentAttachmentClaim[]): readonly Proje
 describe('cancelled input desktop restoration', () => {
   it('keeps the original target and template without restoring old authorization', () => {
     const intent = { documentId: 'old-document', target: { kind: 'document' as const, documentId: 'old-document', anchor: { kind: 'whole-document' as const } }, systemPrompt: 'original template' }
-    const restored = draftInputFromMessage({ role: 'nomi.input', content: 'Original input', timestamp: 1,
-      context: { ...intent, approvalPolicy: { mode: 'request' } } })
+    const restored = draftInputFromMessage(laneInputMessage('Original input', { ...intent, approvalPolicy: { mode: 'request' } }))
     expect(restored).toMatchObject({ text: 'Original input', intent })
     expect(restored).not.toHaveProperty('approvalPolicy')
     expect(restored).not.toHaveProperty('intent.approvalPolicy')

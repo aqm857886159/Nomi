@@ -154,7 +154,7 @@ async function main() {
     let previousInput = 0;
     let firstCall = false;
     for (const row of rows) {
-      if (row.message?.role === 'nomi.input') { turnIndex += 1; firstCall = true; }
+      if (row.customType === 'nomi.input') { turnIndex += 1; firstCall = true; }
       if (turnIndex < 0) continue;
       const usage = usageById.get(row.id);
       if (usage) {

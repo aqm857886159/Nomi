@@ -155,8 +155,8 @@ export function createLaneHostDrive(deps: {
     tools: LaneExecutableTool[];
   }> => {
     const { input, nonSystem, currentTools, head } = await composeSystemHead(baseMessages);
-    consumedContext = input?.context;
-    if (input && options.input) options.input.activate(input.context);
+    consumedContext = input?.details;
+    if (input && options.input) options.input.activate(input.details);
 
     return {
       messages: head ? [head, ...nonSystem] : [...nonSystem],
@@ -177,9 +177,9 @@ export function createLaneHostDrive(deps: {
     const { prompt, closing } = await systemPromptForRun(runId);
     const fullSystemPrompt = [
       prompt,
-      catalogInput ? renderModelIndex(catalogInput.context) : '',
-      input?.context.systemPrompt,
-      input?.context.skillPrompt,
+      catalogInput ? renderModelIndex(catalogInput.details) : '',
+      input?.details.systemPrompt,
+      input?.details.skillPrompt,
       quote,
       authority,
       closing,
@@ -328,8 +328,8 @@ export function createLaneHostDrive(deps: {
       const mapped = await Promise.all(messages.map(async (message, index) => {
         if (!isLaneInputMessage(message)) return message;
         if (!options.input) throw new Error('This lane cannot resolve its recorded input context.');
-        const source = message.context.continueFromEntryId && message.context.retryFromEntryId
-          ? session.getEntry(message.context.retryFromEntryId)
+        const source = message.details.continueFromEntryId && message.details.retryFromEntryId
+          ? session.getEntry(message.details.retryFromEntryId)
           : undefined;
         const originalText = source ? laneOriginalText(source) : undefined;
         const providerInput = originalText
@@ -337,9 +337,9 @@ export function createLaneHostDrive(deps: {
           : message;
         const content = await options.input.providerContent(
           providerInput,
-          messages.slice(0, index).reverse().find(isLaneInputMessage)?.context,
+          messages.slice(0, index).reverse().find(isLaneInputMessage)?.details,
         );
-        const reference = message.context.continueFromEntryId;
+        const reference = message.details.continueFromEntryId;
         return {
           role: 'user' as const,
           content: reference === undefined

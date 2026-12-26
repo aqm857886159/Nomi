@@ -1,6 +1,7 @@
 import { precedingLaneInput } from './laneOriginalInput.mjs';
 import type { LaneBranchQuery, LaneEntry } from '../shared/agentLane/laneSnapshotTypes.js';
 import type { LaneSession } from './laneSession.mjs';
+import { LANE_TRACE_CUSTOM_TYPES } from './laneSessionV4Migration.mjs';
 
 const LANE_HISTORY_PAGE_SIZE = 80;
 
@@ -16,10 +17,11 @@ export async function openLaneHistoryPage(session: LaneSession, initialTip?: str
     const query: LaneBranchQuery = {
       start: tip,
       order: 'newestFirst',
-      limit: LANE_HISTORY_PAGE_SIZE + 1,
       ...(cursor === undefined ? {} : { cursor: { seq: cursor } }),
     };
-    const page = session.findBranchEntries(query);
+    // 轨迹笔记也在这条分支上，但它是记账，不给人看，也不占一页的位置。
+    const page = session.findBranchEntries(query)
+      .filter((entry) => !(entry.type === 'custom' && LANE_TRACE_CUSTOM_TYPES.has(entry.customType)));
     const slice = page.slice(0, LANE_HISTORY_PAGE_SIZE).reverse();
     const previous = precedingLaneInput(session, slice[0]?.parentId ?? null);
     return { entries: slice, hasMore: page.length > LANE_HISTORY_PAGE_SIZE, previousInputId: previous?.id };

@@ -336,18 +336,18 @@ export function projectLaneSnapshot(
       inputEntryId = entry.id;
       // 技能只从**这条消息自己**的 context 读。用「当前选中的技能」去补历史那几条，
       // 会把今天选的技能追认到昨天那句话上——那是编一个用户没做过的操作。
-      const skillKey = isLaneInputMessage(message) ? message.context.skillKey : undefined;
+      const skillKey = isLaneInputMessage(message) ? message.details.skillKey : undefined;
       // 附件同理只从**这条消息自己**的 context 读——发出去的那一刻挂了什么，重开项目后就还是什么。
-      const claims = isLaneInputMessage(message) ? message.context.attachments : undefined;
+      const claims = isLaneInputMessage(message) ? message.details.attachments : undefined;
       const attached = claims?.length
         ? (attachments?.(claims) ?? claims.map(claim => ({ assetId: claim.assetId, version: claim.version })))
         : undefined;
       parts.push({ sequence: parts.length, entryId: entry.id, entrySeq: entry.seq, contentIndex: 0,
-        kind: 'user', text: isLaneInputMessage(message) ? message.context.displayText ?? message.content : textOf(message.content),
+        kind: 'user', text: isLaneInputMessage(message) ? message.details.displayText ?? message.content : textOf(message.content),
         ...(skillKey ? { skillKey } : {}),
         ...(attached?.length ? { attachments: attached } : {}),
-        ...(isLaneInputMessage(message) && message.context.storyboardTarget ? { storyboardTarget: message.context.storyboardTarget } : {}),
-        ...(isLaneInputMessage(message) && message.context.skillSnapshot ? { skillSnapshot: message.context.skillSnapshot } : {}) });
+        ...(isLaneInputMessage(message) && message.details.storyboardTarget ? { storyboardTarget: message.details.storyboardTarget } : {}),
+        ...(isLaneInputMessage(message) && message.details.skillSnapshot ? { skillSnapshot: message.details.skillSnapshot } : {}) });
       continue;
     }
     if (message.role === 'assistant') {

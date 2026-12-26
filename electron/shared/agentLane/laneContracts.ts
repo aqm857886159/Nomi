@@ -126,7 +126,7 @@ export type LanePart =
       readonly kind: 'user'
       readonly text: string
       /**
-       * 用户发这句话时挂着的技能。**它是转录里已经有的事实**（`LaneInputMessage.context.skillKey`
+       * 用户发这句话时挂着的技能。**它是转录里已经有的事实**（`LaneInputMessage.details.skillKey`
        * 由 pi 的自定义消息一起落盘），这里只是把它从消息体里拿到段上——不是第二份真相。
        *
        * 为什么必须上屏：技能是「这一轮按哪套方法做」的唯一开关，而选完之后

@@ -1,5 +1,5 @@
 import type { LaneBranchQuery, LaneEntry } from '../shared/agentLane/laneSnapshotTypes.js';
-import { isLaneInputMessage } from '../shared/agentLane/laneInputMessage.js';
+import { isLaneInputMessage, laneInputMessage } from '../shared/agentLane/laneInputMessage.js';
 import type { LaneComposerContext, LaneInputMessage } from '../shared/agentLane/laneDesktopContracts.js';
 
 export interface LaneBranchReader {
@@ -40,25 +40,20 @@ export function precedingLaneInput(reader: LaneBranchReader, start: string | nul
 export function replayLaneInput(entry: LaneEntry, current: LaneComposerContext, text: string): LaneInputMessage {
   if (entry.type !== 'message' || !isInput(entry)) throw new Error('agent_lane_input_reference_invalid');
   const recorded = entry.message;
-  const previous = isLaneInputMessage(recorded) ? recorded.context : undefined;
+  const previous = isLaneInputMessage(recorded) ? recorded.details : undefined;
   const originalText = laneOriginalText(entry);
   if (originalText === undefined) throw new Error('agent_lane_input_reference_invalid');
   const { availableModels: _legacyAvailableModels, ...restPrevious } = previous ?? {};
-  return {
-    role: 'nomi.input',
-    timestamp: Date.now(),
-    content: current.continueFromEntryId ? text : originalText,
-    context: {
-      ...restPrevious,
-      approvalPolicy: current.approvalPolicy,
-      model: current.model,
-      ...(current.availableModels !== undefined ? { availableModels: current.availableModels } : {}),
-      admissionSurface: current.target?.kind,
-      displayText: current.continueFromEntryId ? text : previous?.displayText,
-      retryFromEntryId: entry.id,
-      continueFromEntryId: current.continueFromEntryId,
-    },
-  };
+  return laneInputMessage(current.continueFromEntryId ? text : originalText, {
+    ...restPrevious,
+    approvalPolicy: current.approvalPolicy,
+    model: current.model,
+    ...(current.availableModels !== undefined ? { availableModels: current.availableModels } : {}),
+    admissionSurface: current.target?.kind,
+    displayText: current.continueFromEntryId ? text : previous?.displayText,
+    retryFromEntryId: entry.id,
+    continueFromEntryId: current.continueFromEntryId,
+  });
 }
 
 /** Native legacy text arrays are valid inputs. Embedded bytes need an explicit reattachment. */
@@ -80,11 +75,11 @@ export function resolveLaneReplay(
   text: string,
 ): LaneInputMessage {
   const sourceMessage = source.type === 'message' && isLaneInputMessage(source.message) ? source.message : undefined;
-  const continueFromEntryId = current.continueFromEntryId ?? sourceMessage?.context.continueFromEntryId;
+  const continueFromEntryId = current.continueFromEntryId ?? sourceMessage?.details.continueFromEntryId;
   let original = source;
   for (;;) {
     const next = original.type === 'message' && isLaneInputMessage(original.message)
-      ? original.message.context.retryFromEntryId
+      ? original.message.details.retryFromEntryId
       : undefined;
     if (!next) break;
     const previous = originalLaneEntry(reader, next);

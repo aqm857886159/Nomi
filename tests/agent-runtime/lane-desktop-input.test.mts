@@ -26,7 +26,7 @@ test('desktop input follows consumed messages, including after a queued selectio
       capture: () => draft,
       activate: (context) => { active = context; },
       rewritePayload: (payload) => payload,
-      providerContent: async (message) => `${message.content}\nDocument: ${message.context.documentId}`,
+      providerContent: async (message) => `${message.content}\nDocument: ${message.details.documentId}`,
     },
     tools: [{ name: 'read_document', contractId: 'document.read',
       description: 'Read the selected document.', promptSnippet: 'read the selected document.', nextAction: 'none', describe: FIXTURE_DESCRIBE,

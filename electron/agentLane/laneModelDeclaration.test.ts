@@ -35,6 +35,7 @@ import { createDocumentLaneTools } from "./laneDocumentTools";
 import { openLane } from "./laneHost.mjs";
 import { callModelOnce } from "./laneModelCall.mjs";
 import { createNomiModelDescriptor } from "./laneModelProvider.mjs";
+import { laneInputMessage } from "../shared/agentLane/laneInputMessage";
 import { createDesktopLaneInput } from "./laneDesktopInput";
 import { nomiModelConfigFor } from "../ai/vendorModelConnection";
 
@@ -134,7 +135,7 @@ describe("声明行：Agent 文本请求只照 `model.meta` 的声明走", () =>
       const config = nomiModelConfigFor(connection(server.baseURL), model, API_KEY);
       const input = desktopInput(model, config.kind);
       const context = input.capture();
-      const content = await input.providerContent({ role: "nomi.input", content: "Summarise the attached brief.", timestamp: 1, context } as never);
+      const content = await input.providerContent(laneInputMessage("Summarise the attached brief.", context));
       const { message, model: used } = await callModelOnce({ model: config, fetch: globalThis.fetch, content: content as never,
         systemPrompt: "NOMI_DECLARATION_SYSTEM", signal: new AbortController().signal,
         onPayload: (payload, api) => input.rewritePayload(payload, api) });
@@ -217,7 +218,7 @@ describe("声明行：Agent 文本请求只照 `model.meta` 的声明走", () =>
       const config = nomiModelConfigFor(connection(server.baseURL), model, API_KEY);
       expect(createNomiModelDescriptor(config).reasoning).toBe(false);
       const input = desktopInput(model, config.kind);
-      const content = await input.providerContent({ role: "nomi.input", content: "Summarise.", timestamp: 1, context: input.capture() } as never);
+      const content = await input.providerContent(laneInputMessage("Summarise.", input.capture()));
       await callModelOnce({ model: config, fetch: globalThis.fetch, content: content as never, signal: new AbortController().signal,
         onPayload: (payload, api) => input.rewritePayload(payload, api) });
       expect(server.requests[0]!.path).toBe("/v1/chat/completions");

@@ -9,6 +9,7 @@ import type { Api, JsonValue, Model, RetryPolicy, Usage } from '@earendil-works/
 import type { SessionEntry, SessionProjection } from '@earendil-works/pi-coding-agent';
 import { isLaneInputMessage } from '../shared/agentLane/laneInputMessage.js';
 import type { LaneInputMessage } from '../shared/agentLane/laneDesktopContracts.js';
+import type { LaneEntry } from '../shared/agentLane/laneSnapshotTypes.js';
 import { mentionAsFileName, projectPromptForSend } from '../shared/storyboard/promptMentions.js';
 import { toSemanticInput, type ModelFacingToolSpec } from '../shared/agentCapabilities/modelFacingTools.js';
 import type { OpenLaneOptions } from './laneRuntimePort.js';
@@ -66,10 +67,6 @@ interface PiCompactionModule {
   ): Promise<PiCompactionResult>;
 }
 
-interface PiSessionProjectionModule {
-  buildSessionProjection(entries: SessionEntry[], leafId?: string | null): SessionProjection;
-}
-
 let cachedCompactionModule: Promise<PiCompactionModule> | undefined;
 function loadPiCompactionModule(): Promise<PiCompactionModule> {
   // 直接加载 `./core/compaction/compaction.js`，不拖入 `pi-coding-agent/dist/index.js` CLI 桶。
@@ -77,99 +74,19 @@ function loadPiCompactionModule(): Promise<PiCompactionModule> {
   return (cachedCompactionModule ??= import(moduleUrl) as Promise<PiCompactionModule>);
 }
 
-let cachedSessionProjectionModule: Promise<PiSessionProjectionModule> | undefined;
-function loadPiSessionProjectionModule(): Promise<PiSessionProjectionModule> {
-  // 与 `laneSession.mts` 一致，直接加载 `./core/session-manager.js`，避免引入 CLI 桶。
-  const moduleUrl = new URL('./core/session-manager.js', import.meta.resolve('@earendil-works/pi-coding-agent')).href;
-  return (cachedSessionProjectionModule ??= import(moduleUrl) as Promise<PiSessionProjectionModule>);
-}
-
-export interface NormalizedLaneBranchView {
-  /** Branch view exposing every `nomi.input` message entry as `role: 'user'` for Pi. */
-  readonly entries: SessionEntry[];
-  /** Current leaf entry ID of `entries`, or `null` when empty. */
-  readonly leafId: string | null;
-  /** Original recorded `nomi.input` messages keyed by entry ID (JSONL stays untouched). */
-  readonly originalInputsById: ReadonlyMap<string, LaneInputMessage>;
-}
-
-/**
- * Derive one Pi-readable `user` view from the raw session branch before `buildSessionProjection`,
- * `estimateProjectedContextTokens`, and `prepareCompaction`.
- * Original entries and JSONL remain untouched; entry IDs, `parentId` links, timestamps,
- * `context_edit` targets, compaction boundaries, and tool pairings are preserved verbatim.
- */
-export function normalizeLaneBranchForPi(rawBranch: readonly SessionEntry[]): NormalizedLaneBranchView {
-  const originalInputsById = new Map<string, LaneInputMessage>();
-  const entries = rawBranch.map((entry): SessionEntry => {
-    if (entry.type !== 'message' || !isLaneInputMessage(entry.message)) return entry;
-    originalInputsById.set(entry.id, entry.message);
-    return {
-      ...entry,
-      message: {
-        role: 'user' as const,
-        content: entry.message.content,
-        timestamp: entry.message.timestamp,
-      },
-    };
-  });
-  return {
-    entries,
-    leafId: entries.at(-1)?.id ?? null,
-    originalInputsById,
-  };
-}
-
-async function projectCompactionMessages(
-  projection: SessionProjection,
-  preparation: PiCompactionPreparation,
-  originalInputsById: ReadonlyMap<string, LaneInputMessage>,
-  options: OpenLaneOptions,
-): Promise<{ messagesToSummarize: AgentMessage[]; turnPrefixMessages: AgentMessage[] }> {
-  const prevCompactionIndex = projection.entries.findIndex(
-    (entry) => entry.sourceEntry.type === 'compaction' && entry.messages.length > 0,
-  );
-  const boundaryStart = prevCompactionIndex >= 0 ? prevCompactionIndex + 1 : 0;
-  const firstKeptIndex = projection.entries.findIndex(
-    (entry) => entry.sourceEntry.id === preparation.firstKeptEntryId,
-  );
-  if (firstKeptIndex < boundaryStart) {
-    throw new Error('Compaction preparation boundary does not match the normalized session projection.');
-  }
-  const planned = projection.entries
-    .slice(boundaryStart, firstKeptIndex)
-    .flatMap((entry) => (entry.sourceEntry.type === 'compaction'
-      ? []
-      : entry.messages
-          .filter((message) => message.role !== 'system')
-          .map((message) => ({ sourceEntryId: entry.sourceEntry.id, message }))));
-  const splitAt = preparation.messagesToSummarize.length;
-  const preparedAll = [...preparation.messagesToSummarize, ...preparation.turnPrefixMessages];
-  if (planned.length !== preparedAll.length) {
-    throw new Error('Compaction preparation messages do not match the normalized session projection.');
-  }
-  const projected = await Promise.all(planned.map(async ({ sourceEntryId, message }, index) => {
-    const prepared = preparedAll[index]!;
-    if (message.role !== prepared.role) {
-      throw new Error('Compaction preparation message order does not match the normalized session projection.');
-    }
-    const original = originalInputsById.get(sourceEntryId);
-    if (!original) return prepared;
+/** 创作者的话带着附件和选区，进摘要前按「给写摘要的人看」展开；其余消息 pi 已经备好，原样用。 */
+function expandLaneInputs(messages: readonly AgentMessage[], options: OpenLaneOptions): Promise<AgentMessage[]> {
+  return Promise.all(messages.map(async (message) => {
+    if (!isLaneInputMessage(message)) return message;
     if (!options.input) throw new Error('Cannot compact recorded input without its provider projection.');
-    const content = 'content' in message ? message.content : undefined;
-    const inputMessage: LaneInputMessage = content === original.content
-      ? original
-      : { ...original, content: textFromMessageContent(content) };
+    // pi 的 context_edit 换上的正文是分段数组，展开前收回成一句话。
+    const input: LaneInputMessage = { ...message, content: textFromMessageContent(message.content) };
     return {
       role: 'user' as const,
-      content: await options.input.providerContent(inputMessage, undefined, { mode: 'compaction' }),
-      timestamp: original.timestamp,
+      content: await options.input.providerContent(input, undefined, { mode: 'compaction' }),
+      timestamp: message.timestamp,
     };
   }));
-  return {
-    messagesToSummarize: projected.slice(0, splitAt),
-    turnPrefixMessages: projected.slice(splitAt),
-  };
 }
 
 const LANE_SUMMARY_MAX_OUTPUT_TOKENS = 5_120;
@@ -377,17 +294,17 @@ function textFromMessageContent(content: unknown): string {
  * with an explicit omission note so no half-sentence is ever emitted.
  */
 export function formatCreatorWordsForCompaction(
-  rawBranch: readonly SessionEntry[],
+  branch: readonly LaneEntry[],
   firstKeptEntryId: string,
 ): string {
-  const editsByTarget = new Map<string, Extract<SessionEntry, { type: 'context_edit' }>>();
-  for (const entry of rawBranch) {
+  const editsByTarget = new Map<string, Extract<LaneEntry, { type: 'context_edit' }>>();
+  for (const entry of branch) {
     if (entry.type === 'context_edit') editsByTarget.set(entry.targetId, entry);
   }
   const lines: string[] = [];
   let turn = 0;
   let usedChars = 0;
-  for (const entry of rawBranch) {
+  for (const entry of branch) {
     if (entry.id === firstKeptEntryId) break;
     if (entry.type !== 'message') continue;
     if (!isLaneInputMessage(entry.message) && entry.message.role !== 'user') continue;
@@ -431,14 +348,10 @@ export async function maybeCompactLaneSession(input: {
 }): Promise<boolean> {
   const { session, model, streamFn, settings, options, retry, signal, force = false, systemTokens } = input;
   if (!settings.enabled || model.contextWindow <= 0) return false;
-  const [{ compact, estimateProjectedContextTokens, estimateTokens, prepareCompaction, shouldCompact }, { buildSessionProjection }] = await Promise.all([
-    loadPiCompactionModule(),
-    loadPiSessionProjectionModule(),
-  ]);
+  const { compact, estimateProjectedContextTokens, estimateTokens, prepareCompaction, shouldCompact } = await loadPiCompactionModule();
   const rawBranch = session.manager.getBranch();
-  const normalized = normalizeLaneBranchForPi(rawBranch);
-  const projection = buildSessionProjection(normalized.entries, normalized.leafId);
-  const estimate = estimateProjectedContextTokens(projection, normalized.entries);
+  const projection = session.manager.buildSessionProjection();
+  const estimate = estimateProjectedContextTokens(projection, rawBranch);
   const dynamicSystemTokens = estimate.lastUsageIndex === null
     ? (typeof systemTokens === 'function' ? await systemTokens(estimateTokens) : (systemTokens ?? 0))
     : 0;
@@ -446,22 +359,21 @@ export async function maybeCompactLaneSession(input: {
   if (!force && !shouldCompact(projectedTokens, model.contextWindow, settings)) {
     return false;
   }
-  const preparation = prepareCompaction(normalized.entries, settings);
+  const preparation = prepareCompaction(rawBranch, settings);
   if (!preparation) return false;
 
-  const latest = [...normalized.originalInputsById.values()].at(-1);
+  const branch = session.branchEntries();
+  const latest = branch.flatMap((entry) => (entry.type === 'message' && isLaneInputMessage(entry.message) ? [entry.message] : [])).at(-1);
   const current = latest
     ? [
-        formatLaneModelIndex(withResolvedLaneAvailableModels(latest.context, options.availableModels)),
-        formatLaneAmbientFocus(latest.context),
+        formatLaneModelIndex(withResolvedLaneAvailableModels(latest.details, options.availableModels)),
+        formatLaneAmbientFocus(latest.details),
       ].filter(Boolean).join('\n\n')
     : '';
-  const { messagesToSummarize, turnPrefixMessages } = await projectCompactionMessages(
-    projection,
-    preparation,
-    normalized.originalInputsById,
-    options,
-  );
+  const [messagesToSummarize, turnPrefixMessages] = await Promise.all([
+    expandLaneInputs(preparation.messagesToSummarize, options),
+    expandLaneInputs(preparation.turnPrefixMessages, options),
+  ]);
 
   const customInstructions = [
     COMPACTION_DOMAIN_INSTRUCTIONS,
@@ -487,7 +399,7 @@ export async function maybeCompactLaneSession(input: {
     undefined,
     session.metadata.id,
   );
-  const creatorWords = formatCreatorWordsForCompaction(rawBranch, result.firstKeptEntryId);
+  const creatorWords = formatCreatorWordsForCompaction(branch, result.firstKeptEntryId);
   await session.appendCompaction(
     [result.summary, creatorWords].filter(Boolean).join('\n\n'),
     result.firstKeptEntryId,

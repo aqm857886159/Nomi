@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { AgentMessage } from '@earendil-works/pi-agent-core'
 import type { ModelFacingToolSpec } from '../shared/agentCapabilities/modelFacingTools'
+import { laneInputMessage } from '../shared/agentLane/laneInputMessage'
 import { noPicture } from '../shared/agentCapabilities/filmSheet'
 import { LANE_DEFERRED_TOOL_CATALOG, LANE_MODEL_TOOL_CATALOG } from './laneToolCatalog'
 import { recordSupersededReadEdits, supersededReadNote } from './laneContextBudget.mjs'
@@ -172,7 +173,7 @@ describe('pictures the model has looked at', () => {
         ...(size ? [{ type: 'image' as const, mimeType: 'image/jpeg', data: '/9j/' + 'A'.repeat(size - 4) }] : [])] } as AgentMessage,
   ]
   // 真会话里创作者那句话就是这个形状，不是 role: 'user'。
-  const said = { role: 'nomi.input', content: '按画面剪一版', timestamp: 0, context: { approvalPolicy: { mode: 'request' } } } as AgentMessage
+  const said: AgentMessage = laneInputMessage('按画面剪一版', { approvalPolicy: { mode: 'request' } })
   // 真宿主交进来的就是两份目录合起来；`preview_timeline` 在延迟披露的那一份里。
   const specs = [...LANE_MODEL_TOOL_CATALOG, ...LANE_DEFERRED_TOOL_CATALOG]
   const looks = (count: number, size: number) => Array.from({ length: count }, (_, n) => look(String(n), n, size)).flat()

@@ -5,6 +5,7 @@ import { createDesktopLaneInput } from './laneDesktopInput'
 import { maybeCompactLaneSession } from './laneContextBudget.mts'
 import { createLaneStreamFn } from './laneProviderGuard.mts'
 import { openLaneSession } from './laneSession.mjs'
+import { laneInputMessage } from '../shared/agentLane/laneInputMessage'
 import type { LaneInputMessage } from '../shared/agentLane/laneDesktopContracts'
 import type { OpenLaneOptions } from './laneRuntimePort'
 
@@ -34,13 +35,11 @@ vi.mock('../assets/projectAssetStore', () => ({
 }))
 vi.mock('../assets/localAssetFile', () => ({ readNomiLocalAsset: (url: string) => ({ bytes: pdf(url) }) }))
 
-const message = (assetId: string): LaneInputMessage => ({
-  role: 'nomi.input', timestamp: 1, content: 'read this',
-  context: { approvalPolicy: { mode: 'request' }, attachments: [{ assetId, version: 1 }] },
-})
+const message = (assetId: string): LaneInputMessage =>
+  laneInputMessage('read this', { approvalPolicy: { mode: 'request' }, attachments: [{ assetId, version: 1 }] })
 function desktop() {
   return createDesktopLaneInput({
-    projectId: 'p', capture: () => message('A').context, activate: vi.fn(), prepare: async c => c,
+    projectId: 'p', capture: () => message('A').details, activate: vi.fn(), prepare: async c => c,
     model: () => ({ kind: 'openai-responses', model: { modelKey: 'pdf', vendorKey: 'fixture', meta: { inputModalities: ['pdf'] } } as never }),
   })
 }

@@ -1,0 +1,178 @@
+// 换了创作者原话的存法以后，老项目里的对话照样打开、照样接着聊。
+// 「之前有几句」从盘上的老行直接数，不经过我们的代码；「之后有几句」走两条路：界面读的那份，和 pi 自己真发给模型的那份。
+import fs from 'node:fs'
+import path from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import { fauxAssistantMessage } from '@earendil-works/pi-ai'
+import type { AgentMessage } from '@earendil-works/pi-agent-core'
+import { convertToLlm, SessionManager } from '@earendil-works/pi-coding-agent'
+import { makeTempDir } from '../../scripts/_test-temp.mjs'
+import { LANE_APPROVAL_NOTE_TYPE } from '../shared/agentLane/laneContracts'
+import { isLaneInputMessage, laneInputMessage } from '../shared/agentLane/laneInputMessage'
+import { openLaneHistoryPage } from './laneHistoryPage.mjs'
+import { openLaneSession, type LaneSession } from './laneSession.mjs'
+import { LANE_TRACE_NOTE } from './laneTrace.mjs'
+
+const FIXTURES = path.join(process.cwd(), 'tests/fixtures/old-user-data/projects')
+const LANE_DIR = '.nomi/agent-sessions/--nomi-lane-main--'
+const V3 = path.join(FIXTURES, 'main-77d70f23d-agent-task-card/project', LANE_DIR, '2026-12-17T22-49-12-287Z_01a28631-f4ad-76c2-a799-85220d2181cb.jsonl')
+const V4 = path.join(FIXTURES, 'v0.24.1-multiturn-session/project', LANE_DIR, '2026-12-23T10-01-52-829Z_01a2a259-a1bd-71a2-8750-5b1d1cc7a705.jsonl')
+
+type Row = Record<string, unknown> & { id?: string; type?: string; customType?: string; message?: { role?: string; content?: string } }
+const rowsOf = (text: string): Row[] => text.split('\n').filter(Boolean)
+  .flatMap((line) => { const parsed = JSON.parse(line) as Row | Row[]; return Array.isArray(parsed) ? parsed : [parsed] })
+const oldWords = (rows: readonly Row[]) => rows.filter((row) => row.message?.role === 'nomi.input').map((row) => row.message!.content!)
+const notes = (rows: readonly { type?: string; customType?: string }[], type: string) =>
+  rows.filter((row) => row.type === 'custom' && row.customType === type).length
+
+/** 界面和记账读的那份。 */
+const wordsOnBranch = (session: LaneSession) => session.branchEntries()
+  .flatMap((entry) => (entry.type === 'message' && isLaneInputMessage(entry.message) ? [entry.message.content] : []))
+/** pi 自己拼出来、真要发给模型的那份：不经过我们任何一层翻译。 */
+const wordsForModel = (manager: SessionManager) => convertToLlm(manager.buildSessionContext().messages).flatMap((message) =>
+  message.role !== 'user' ? [] : [typeof message.content === 'string'
+    ? message.content : message.content.map((part) => (part.type === 'text' ? part.text : '')).join('')])
+
+const say = (text: string): AgentMessage => laneInputMessage(text, { approvalPolicy: { mode: 'request' } })
+const tempDirs: string[] = []
+afterEach(() => { for (const dir of tempDirs.splice(0)) fs.rmSync(dir, { recursive: true, force: true }) })
+
+function projectWith(content: string | undefined) {
+  const projectDir = makeTempDir('nomi-old-conversation-')
+  tempDirs.push(projectDir)
+  const file = path.join(projectDir, LANE_DIR, path.basename(V3))
+  if (content !== undefined) {
+    fs.mkdirSync(path.dirname(file), { recursive: true })
+    fs.writeFileSync(file, content)
+  }
+  return { file, open: () => openLaneSession({ projectDir, laneName: 'main' }) }
+}
+
+/** 老版本整理过的对话：v3 真实样本，补上 0.25.1 写下的那种整理记录和整理后的一轮。 */
+function compactedV3(): string {
+  const rows = rowsOf(fs.readFileSync(V3, 'utf8'))
+  const inputs = rows.filter((row) => row.message?.role === 'nomi.input')
+  const last = rows.filter((row) => row.type === 'message' || row.parentId !== null).at(-1)!
+  const timestamp = '2026-12-18T00:00:00.000Z'
+  const extra = [
+    { type: 'compaction', id: 'c0000001', parentId: last.id, timestamp, summary: '前面聊过的', firstKeptEntryId: inputs.at(-1)!.id, tokensBefore: 9000 },
+    { type: 'message', id: 'c0000002', parentId: 'c0000001', timestamp, message: { ...inputs[0]!.message, content: '整理以后说的一句' } },
+    { type: 'message', id: 'c0000003', parentId: 'c0000002', timestamp, message: { ...fauxAssistantMessage('好'), timestamp: Date.parse(timestamp) } },
+  ]
+  return [...rows, ...extra].map((row) => JSON.stringify(row)).join('\n') + '\n'
+}
+
+const samples = [
+  { name: 'v3', content: () => fs.readFileSync(V3, 'utf8'), forModel: (words: string[]) => words },
+  { name: 'v4', content: () => fs.readFileSync(V4, 'utf8'), forModel: (words: string[]) => words },
+  { name: '老版本整理过的', content: compactedV3, forModel: (words: string[]) => ['前面聊过的', ...words.slice(-2)] },
+]
+
+describe('老对话换了存法照样接着聊', () => {
+  it.each(samples)('$name：人说的话、花钱凭据、点头记录一条不少，接着说一句再开还在', async ({ content, forModel }) => {
+    const before = rowsOf(content())
+    const words = oldWords(before)
+    expect(words.length).toBeGreaterThan(2)
+    const project = projectWith(content())
+    const opened = await project.open()
+    expect(wordsOnBranch(opened.session)).toEqual(words)
+    const sent = wordsForModel(opened.session.manager)
+    expect(sent).toHaveLength(forModel(words).length)
+    forModel(words).forEach((word, index) => expect(sent[index]).toContain(word))
+    for (const type of [LANE_APPROVAL_NOTE_TYPE, 'nomi.ui.task', 'nomi.ui.receipt-authority']) {
+      expect(notes(opened.session.entries(), type), type).toBe(notes(before, type))
+    }
+
+    // v4 打开时按老规矩先换成 v3 文件；从这一刻起老行一个字节都不许变。
+    const onDisk = fs.readFileSync(project.file, 'utf8')
+    if (!content().startsWith('{"v":4') && !content().includes('"kind":"header"')) expect(onDisk).toBe(content())
+    expect(oldWords(rowsOf(onDisk))).toEqual(words)
+    await opened.session.appendMessage(say('接着说的一句'))
+    await opened.session.appendMessage(fauxAssistantMessage('好'))
+    await opened.release()
+    expect(fs.readFileSync(project.file, 'utf8').startsWith(onDisk)).toBe(true)
+
+    const reopened = await project.open()
+    try {
+      expect(wordsOnBranch(reopened.session)).toEqual([...words, '接着说的一句'])
+      expect(wordsForModel(reopened.session.manager)).toEqual([...sent, '接着说的一句'])
+    } finally {
+      await reopened.release()
+    }
+  })
+
+  it('退回老版本说过话再升上来：新行老行交错，顺序和内容都对', async () => {
+    const project = projectWith(undefined)
+    const first = await project.open()
+    const file = first.session.metadata.path
+    await first.session.appendMessage(say('新版说的'))
+    const tip = await first.session.appendMessage(fauxAssistantMessage('好'))
+    await first.release()
+    const timestamp = new Date().toISOString()
+    fs.appendFileSync(file, `${JSON.stringify({ type: 'message', id: 'd0000001', parentId: tip, timestamp,
+      message: { role: 'nomi.input', content: '老版说的', timestamp: Date.now(), context: { approvalPolicy: { mode: 'request' } } } })}\n`)
+    const second = await project.open()
+    try {
+      await second.session.appendMessage(say('又回到新版'))
+      expect(wordsOnBranch(second.session)).toEqual(['新版说的', '老版说的', '又回到新版'])
+      expect(wordsForModel(second.session.manager)).toEqual(['新版说的', '老版说的', '又回到新版'])
+    } finally {
+      await second.release()
+    }
+  })
+
+  it('改口后的老行和新写的行，在 pi 手里是同一种东西', async () => {
+    const details = { approvalPolicy: { mode: 'request' as const }, attachments: [{ assetId: 'a1', version: 1 }] }
+    const native = projectWith(undefined)
+    const created = await native.open()
+    const nativeId = await created.session.appendMessage(laneInputMessage('一句话', details))
+    const [row] = rowsOf(fs.readFileSync(created.session.metadata.path, 'utf8')).filter((entry) => entry.id === nativeId)
+    const header = rowsOf(fs.readFileSync(created.session.metadata.path, 'utf8'))[0]!
+    const nativeMessages = created.session.buildSessionContext().messages
+    await created.release()
+
+    const old = projectWith([header, { type: 'message', id: row!.id, parentId: row!.parentId, timestamp: row!.timestamp,
+      message: { role: 'nomi.input', content: '一句话', timestamp: 1, context: details } }].map((entry) => JSON.stringify(entry)).join('\n') + '\n')
+    const opened = await old.open()
+    try {
+      expect(opened.session.manager.getEntries()).toEqual([row])
+      expect(opened.session.buildSessionContext().messages).toEqual(nativeMessages)
+      // 一句助手回话都没有的老文件也只往后追加，不整份重写。
+      const onDisk = fs.readFileSync(old.file, 'utf8')
+      await opened.session.appendMessage(say('第二句'))
+      expect(fs.readFileSync(old.file, 'utf8').startsWith(onDisk)).toBe(true)
+    } finally {
+      await opened.release()
+    }
+  })
+})
+
+describe('新写的对话 pi 自己就能打开', () => {
+  it('记过轨迹以后，pi 直接打开也停在对话末尾，每句话都在', async () => {
+    const project = projectWith(undefined)
+    const opened = await project.open()
+    await opened.session.appendMessage(say('第一句'))
+    await opened.session.appendMessage(fauxAssistantMessage('好'))
+    await opened.session.appendCustomEntry(LANE_TRACE_NOTE, { runId: 'r1' })
+    const file = opened.session.metadata.path
+    await opened.release()
+    expect(wordsForModel(SessionManager.open(file))).toEqual(['第一句'])
+  })
+
+  it('轨迹笔记不进界面，也不把人说的话挤出这一页', async () => {
+    const project = projectWith(undefined)
+    const opened = await project.open()
+    try {
+      for (let index = 0; index < 50; index += 1) {
+        await opened.session.appendMessage(say(`第 ${index} 句`))
+        await opened.session.appendCustomEntry(LANE_TRACE_NOTE, { runId: `r${index}` })
+      }
+      const history = await openLaneHistoryPage(opened.session, opened.session.getTipId())
+      expect(history.entries()).toHaveLength(50)
+      expect(history.entries().every((entry) => entry.type === 'message')).toBe(true)
+      expect(history.state().hasMore).toBe(false)
+    } finally {
+      await opened.release()
+    }
+  })
+})
