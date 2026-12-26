@@ -218,8 +218,14 @@ it.each([
   ['NOMI_ERR::api-key-missing?%7B%22subject%22%3A%22Acme%22%7D:: no key', { kind: 'retry_generation', nodeId: 'n', lead: 'open-model-access', leadContext: 'apiKey' }],
   ['NOMI_ERR::reference-limit-exceeded?%7B%22max%22%3A1%2C%22count%22%3A2%7D:: too many', { kind: 'fix_failure', nodeId: 'n', lead: 'edit-references' }],
 ])('发送前拦下的行：能去别处修好的带重试，要改参考的只摆领头动作（%s）', (error, action) => {
-  const view = buildTaskCenterView({ entries: [entry({ nodeId: 'n', state: 'error', error })], batches, nodes: [node('n', { status: 'error', error })], fallbackTitle: 'Shot', now: 2000 })
-  expect(view.rows[0]?.action).toEqual(action)
+  const queued = entry({ nodeId: 'n', state: 'error', error })
+  const persisted = node('n', { status: 'error', error, runs: [{ id: 'failed', status: 'error', error, startedAt: 1000, updatedAt: 1500 }] })
+  for (const view of [
+    buildTaskCenterView({ entries: [queued], batches, nodes: [node('n', { status: 'error', error })], fallbackTitle: 'Shot', now: 2000 }),
+    buildTaskCenterView({ entries: [], batches, nodes: [persisted], fallbackTitle: 'Shot', now: 2000 }),
+  ]) {
+    expect(view.rows[0]?.action).toEqual(action)
+  }
 })
 
 describe('resolveTaskButtonTone', () => {
@@ -259,6 +265,28 @@ describe('settled attempts retain their own outcome during regeneration', () => 
 describe('出高清那一行按样片号认（D-1126-sd-hd-retry-route）', () => {
   const HOUR = 3_600_000
   const T0 = 1_800_000_000_000
+
+  it('同一笔运行从队列切到持久化记录后，仍以运行进度为准，且只有最新一笔能中断', () => {
+    const nodes = [node('local', {
+      status: 'running',
+      progress: { taskId: LOCAL_JOB, cancel: { via: 'local-job', jobId: LOCAL_JOB }, report: { percent: 80, updatedAt: T0 }, updatedAt: T0 },
+      runs: [
+        { id: 'current', status: 'running', startedAt: T0, updatedAt: T0, progress: { report: { percent: 40, updatedAt: T0 }, updatedAt: T0 } },
+        { id: 'older', status: 'running', startedAt: T0 - 500, updatedAt: T0 - 500 },
+      ],
+    })]
+    const live = entry({ nodeId: 'local', state: 'running', startedAt: T0 })
+    for (const entries of [[live], []]) {
+      const view = buildTaskCenterView({ entries, batches, nodes, fallbackTitle: 'Shot', now: T0 + 1000 })
+      expect(view.rows).toHaveLength(1)
+      expect(view.rows[0]).toMatchObject({
+        id: entries.length ? live.id : 'run:current', percent: 40, elapsedMs: 1000, cancel: 'interrupt',
+        action: { kind: 'interrupt_generation', nodeId: 'local' }, attemptCount: 2,
+        historyAttempts: [{ id: 'run:older', action: null }],
+      })
+      expect(view.summary).toMatchObject({ running: 1, overallProgressPercent: 40 })
+    }
+  })
   const sample = {
     id: 's1', type: 'video', url: 'nomi-local://asset/p/s1.mp4', taskId: 'draft-1', model: 'doubao-seedance-2.5-sample', createdAt: T0,
     provenance: { provider: 'apimart', timestamp: T0, params: { extras: { archetype: { id: 'seedance-2.5-apimart-sample', modeId: 'text_to_video' }, modelKey: 'doubao-seedance-2.5-sample', modelVendor: 'apimart' } } },

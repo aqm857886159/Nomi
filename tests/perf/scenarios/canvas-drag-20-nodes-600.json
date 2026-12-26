@@ -1,23 +1,28 @@
 {
   "id": "canvas-drag-20-nodes-600",
-  "feature": "600 个图片节点画布多选约 20 个节点一起拖动",
+  "feature": "600 个图片节点画布框选约 20 张卡后抓选区罩子（nodesselection-rect）拖动一圈圆弧",
   "script": "tests/perf/canvas-scale-bench.mjs",
   "args": [
     "--scales",
     "I600",
     "--scenarios",
-    "drag-nodes-20"
+    "drag-selection-overlay",
+    "--warmup",
+    "1"
   ],
-  "scale": "600 个图片节点 / 300 条边，多选其中 20 个左右",
+  "scale": "600 个图片节点 / 300 条边，多选其中约 20 张卡并抓选区罩子拖动",
   "metrics": [
     "frameGapP95",
-    "longTasks"
+    "longTasks",
+    "scriptMs"
   ],
   "budget": 33,
+  "budgetStatistic": "p95",
+  "group": "② 拖动",
   "budgetStatus": "proposed",
-  "budgetBasis": "拖动帧间隔预算为 2 帧（33ms）；本轮新增 I600 以覆盖装载与大画布拖动的最坏节点规模。",
+  "budgetBasis": "60Hz 下连续拖动每轮与跨轮 p95 帧间隔不超过 2 帧（33ms）；以 I600 覆盖大画布选区罩子拖动的上界规模。",
   "measurement": {
     "state": "pending",
-    "reason": "门岗锁内 --measure-only 5 次都被 react-flow__nodesselection-rect（多选罩子）挡住，frameGapP95 没采到，量具抓不到这个规模，state 保持 pending。"
+    "reason": "已补齐选区罩子密扫与自适应安全半径抓手（drag-selection-overlay），待安静窗口在同机跑满 5 轮后由协调写入基线（--update-baseline）。"
   }
 }

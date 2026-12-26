@@ -4,7 +4,7 @@ import { settingReceipt } from "../../capabilityCore/generationAuthoredSettings"
 import { setCatalogRowLookup } from "../../capabilityCore/modelAdmissionSchema";
 import { describeDraftCanvasLanding, draftCanvasLandingOf, summarizeDraftedShotsForModel } from "./draftCanvasLanding";
 
-// PR-0 验收 #29：回执读画布上真实的边。每一句「带上了 / 等定妆」都要在 placed 态的 edges 里找得到对应；
+// PR-0 验收 #29：回执读画布上真实的边。每一句「带上了 / N 条连接」都要在 placed 态的 edges 里找得到对应；
 // 「宿主没报边」（老 Run / 重启后）和「报了零条边」是两回事，前者按计划意图算，后者算没连。
 beforeAll(() => {
   installModelNameSourceLookup(() => undefined);
@@ -43,7 +43,7 @@ describe("回执读画布上真实的边（#29）", () => {
       .toEqual([{ anchorNodeId: "n-a1", shotNodeId: "n-v1" }]);
   });
 
-  it("文案只在真有边时说「N 条连接、等定妆」；零条边不说", () => {
+  it("文案只在真有边时说「N 条连接」；零条边不说", () => {
     const placed = (edges?: unknown[]) => ({ state: "placed" as const, shotCount: 2, nodes, ...(edges ? { edges } : {}) });
     const text = (edges?: unknown[]) => describeDraftCanvasLanding(draftCanvasLandingOf({ canvasLanding: placed(edges) }));
     expect(text([{ anchorNodeId: "n-a1", shotNodeId: "n-v1" }])).toContain("1 anchor-to-video connection is on the canvas");

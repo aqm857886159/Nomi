@@ -1,0 +1,28 @@
+{
+  "id": "canvas-drag-200-edges-400",
+  "feature": "200 张图片卡配 400 条高密度边，框选约 20 张卡后抓选区罩子拖动一圈圆弧（2 秒）",
+  "script": "tests/perf/canvas-scale-bench.mjs",
+  "args": [
+    "--scales",
+    "I200E400",
+    "--scenarios",
+    "drag-selection-overlay",
+    "--warmup",
+    "1"
+  ],
+  "scale": "200 个图片节点 / 400 条分布边，框选约 20 张卡抓选区罩子拖动",
+  "metrics": [
+    "frameGapP95",
+    "longTasks",
+    "scriptMs"
+  ],
+  "budget": 33,
+  "budgetStatistic": "p95",
+  "group": "② 拖动",
+  "budgetStatus": "proposed",
+  "budgetBasis": "60Hz 下高边密度画布连续拖动单轮与跨轮 p95 帧间隔不超过 2 帧（33ms），用于暴露 400 条 SVG 边与可见边遍历开销。",
+  "measurement": {
+    "state": "pending",
+    "reason": "I200E400 夹具与选区罩子场景已就绪，待安静窗口在同机跑满 5 轮后由协调写入基线（--update-baseline）。"
+  }
+}

@@ -1,18 +1,21 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '../../../i18n'
 import { batchPlacement } from './batchPlacement'
-import { BATCH_RUN_TOAST_ID, describeBlockedNotice, runPlanWithToasts } from './batchPlanPreview'
+import { BATCH_RUN_TOAST_ID, confirmAndRunPlan, describeBlockedNotice, runPlanWithToasts } from './batchPlanPreview'
+import { groupGenerateRows } from './groupGenerate'
+import { canvasOpenRuns } from '../../api/taskApi'
 import { planCanvasGenerationScope } from '../runner/generationScopeFacts'
 import { runGenerationNodesByPlan } from '../runner/generationRunWaves'
 import { withProjectAction, type ProjectExecutionContext } from '../../project/projectCanvasReadSurface'
 import { createProjectSessionTestHarness, testProjectBinding, type ProjectSessionTestHarness } from '../../project/projectSessionTestHarness'
 import type { GenerationCanvasEdge, GenerationCanvasNode } from '../model/generationCanvasTypes'
+import type { confirmGenerationSpend as ConfirmGenerationSpendFn, PlanRow } from '../spend/spendConfirm'
 import { verifyShotsAndReport } from '../agent/shotVerifyStore'
 
 const mocks = vi.hoisted(() => ({
   toast: vi.fn(),
   toastPush: vi.fn(),
-  confirmGenerationSpend: vi.fn(async () => true),
+  confirmGenerationSpend: vi.fn<typeof ConfirmGenerationSpendFn>(async () => true),
   consentCanvasShots: vi.fn(async (input: { shots: Array<{ runRecordId: string }> }) => input.shots.map((shot) => `canvas-${shot.runRecordId}`)),
   nodes: [{ id: 'a', kind: 'image', title: 'A', position: { x: 0, y: 0 } }] as GenerationCanvasNode[],
   edges: [] as GenerationCanvasEdge[],
@@ -30,6 +33,7 @@ vi.mock('../spend/spendConfirm', () => ({
   spendCostKind: vi.fn((kind: string) => kind === 'video' ? 'video' : 'image'),
   spendCostKindForNodes: vi.fn(() => 'image'),
   generationNodeLedger: vi.fn(() => 'run'),
+  planRowTicked: vi.fn((row: { checked?: boolean }) => Boolean(row.checked)),
 
   confirmGenerationSpend: mocks.confirmGenerationSpend,
   describeGenerationCost: vi.fn(() => '1 image'),
@@ -81,6 +85,196 @@ describe('describeBlockedNotice — 批量「缺啥提示啥」', () => {
     const msg = describeBlockedNotice(p)!
     expect(msg).toContain('1 个在等上游参考')
     expect(msg).toContain('1 个存在循环引用')
+  })
+})
+
+describe('confirmAndRunPlan 报价前拦截（#277）', () => {
+  let projectSession: ProjectSessionTestHarness
+  afterEach(() => { projectSession.dispose() })
+  beforeEach(async () => {
+    vi.clearAllMocks()
+    projectSession = createProjectSessionTestHarness()
+    await projectSession.open('project-a')
+    vi.mocked(runGenerationNodesByPlan).mockResolvedValue({ totalCount: 1, skipped: [], successes: [], failures: [] })
+    mocks.confirmGenerationSpend.mockResolvedValue(true)
+  })
+
+  it('上游锚没图且此刻不可勾（生成中）→ 报价前直接拦截，不弹确认卡', async () => {
+    mocks.nodes = [
+      { id: 'anchor', kind: 'character', title: '林夏卡', position: { x: 0, y: 0 }, status: 'running', meta: { referenceSheet: true } } as GenerationCanvasNode,
+      { id: 'shot', kind: 'video', title: '镜头 1', position: { x: 0, y: 0 }, status: 'idle' } as GenerationCanvasNode,
+    ]
+    mocks.edges = [{ id: 'e1', source: 'anchor', target: 'shot', mode: 'character_ref' } as GenerationCanvasEdge]
+    const plan = planOf(['shot'])
+    const outcome = await confirmAndRunPlan(plan, {
+      initiator: 'user',
+      placement: batchPlacement({ kind: 'selection', nodeIds: ['shot'] }),
+      itemized: { rows: [{ id: 'shot', label: '镜头 1', checked: true }] },
+    })
+    expect(outcome).toBe('nothing-to-run')
+    expect(mocks.confirmGenerationSpend).not.toHaveBeenCalled()
+    expect(runGenerationNodesByPlan).not.toHaveBeenCalled()
+    expect(mocks.toastPush).toHaveBeenCalledOnce()
+    expect(mocks.toastPush.mock.calls[0][0].message).toContain('1 个在等上游参考')
+  })
+
+  it.each([true, false])('混合批次先提示一次缺上游，只报价并派发可跑镜头（逐项勾选=%s）', async (itemized) => {
+    mocks.nodes = [
+      { id: 'anchor', kind: 'character', title: '林夏卡', position: { x: 0, y: 0 }, status: 'running', meta: { referenceSheet: true } },
+      { id: 'readyShot', kind: 'video', title: '镜头 1', position: { x: 0, y: 0 }, status: 'idle' },
+      { id: 'blockedShot', kind: 'video', title: '镜头 2', position: { x: 0, y: 0 }, status: 'idle' },
+    ]
+    mocks.edges = [{ id: 'e1', source: 'anchor', target: 'blockedShot', mode: 'character_ref' }]
+    const nodeIds = ['readyShot', 'blockedShot']
+    const rows = nodeIds.map(id => ({ id, label: id, checked: true }))
+    const placement = batchPlacement({ kind: 'selection', nodeIds })
+    vi.spyOn(placement, 'isVisible').mockReturnValue(false)
+    vi.mocked(runGenerationNodesByPlan).mockResolvedValueOnce({
+      totalCount: 1,
+      successes: [{ nodeId: 'readyShot', result: { id: 'r1', type: 'video', url: 'nomi-local://ready.mp4', createdAt: 1 } }],
+      skipped: [],
+      failures: [],
+    })
+    const outcome = await confirmAndRunPlan(planOf(nodeIds), {
+      initiator: 'user',
+      placement,
+      itemized: itemized ? { rows } : undefined,
+    })
+
+    expect(outcome).toBe('started')
+    expect(mocks.toastPush).toHaveBeenCalledTimes(2)
+    expect(mocks.toastPush.mock.calls[0][0].message).toContain('1 个在等上游参考')
+    expect(mocks.toastPush.mock.calls[1][0].message).toBe('已完成 1 个')
+    expect(mocks.toastPush.mock.invocationCallOrder[0]).toBeLessThan(mocks.confirmGenerationSpend.mock.invocationCallOrder[0])
+    expect(mocks.confirmGenerationSpend).toHaveBeenCalledOnce()
+    expect(mocks.confirmGenerationSpend).toHaveBeenCalledWith(
+      [expect.objectContaining({ id: 'readyShot' })],
+      expect.objectContaining({
+        price: [expect.objectContaining({ rowId: 'readyShot' })],
+        ...(itemized ? { planRows: [rows[0]] } : {}),
+      }),
+    )
+    expect(mocks.consentCanvasShots).toHaveBeenCalledWith(expect.objectContaining({
+      shots: [expect.objectContaining({ nodeId: 'readyShot' })],
+    }))
+    expect(runGenerationNodesByPlan).toHaveBeenCalledOnce()
+    expect(vi.mocked(runGenerationNodesByPlan).mock.calls[0][0].waves).toEqual([['readyShot']])
+  })
+
+  it('上游锚有图但没点过定妆 → 正常报价并直接派发（不误拦）', async () => {
+    mocks.nodes = [
+      { id: 'anchor', kind: 'character', title: '林夏卡', position: { x: 0, y: 0 }, status: 'success', meta: { referenceSheet: true }, result: { id: 'r1', type: 'image', url: 'https://cdn/a.png', createdAt: 1 } } as GenerationCanvasNode,
+      { id: 'shot', kind: 'video', title: '镜头 1', position: { x: 0, y: 0 }, status: 'idle' } as GenerationCanvasNode,
+    ]
+    mocks.edges = [{ id: 'e1', source: 'anchor', target: 'shot', mode: 'character_ref' } as GenerationCanvasEdge]
+    const plan = planOf(['shot'])
+    const outcome = await confirmAndRunPlan(plan, {
+      initiator: 'user',
+      placement: batchPlacement({ kind: 'selection', nodeIds: ['shot'] }),
+      itemized: { rows: [{ id: 'shot', label: '镜头 1', checked: true }] },
+    })
+    expect(outcome).toBe('started')
+    expect(mocks.confirmGenerationSpend).toHaveBeenCalledOnce()
+    expect(runGenerationNodesByPlan).toHaveBeenCalledOnce()
+  })
+
+  it('上游锚没图且空闲 → group 规划把锚补进第 1 波，报价前就一起列出', async () => {
+    mocks.nodes = [
+      { id: 'anchor', kind: 'character', title: '林夏卡', position: { x: 0, y: 0 }, status: 'idle', meta: { referenceSheet: true } } as GenerationCanvasNode,
+      { id: 'shot', kind: 'video', title: '镜头 1', position: { x: 0, y: 0 }, status: 'idle' } as GenerationCanvasNode,
+    ]
+    mocks.edges = [{ id: 'e1', source: 'anchor', target: 'shot', mode: 'character_ref' } as GenerationCanvasEdge]
+    const plan = planOf(['shot'])
+    expect(plan.waves).toEqual([['anchor'], ['shot']])
+    expect(plan.blocked).toEqual([])
+  })
+
+  it('real group rows: U=running, A=success (unchecked), S=idle, R=idle → S 用已有结果照常派发，零拦截提示', async () => {
+    mocks.nodes = [
+      { id: 'U', kind: 'character', title: '上游参考', position: { x: 0, y: 0 }, status: 'running', meta: { referenceSheet: true } },
+      { id: 'A', kind: 'character', title: '定妆锚', position: { x: 0, y: 0 }, status: 'success', meta: { referenceSheet: true }, result: { id: 'r-a', type: 'image', url: 'https://cdn/a.png', createdAt: 1 } },
+      { id: 'S', kind: 'video', title: '镜头 S', position: { x: 0, y: 0 }, status: 'idle' },
+      { id: 'R', kind: 'video', title: '镜头 R', position: { x: 0, y: 0 }, status: 'idle' },
+    ]
+    mocks.edges = [
+      { id: 'e1', source: 'U', target: 'A', mode: 'character_ref' },
+      { id: 'e2', source: 'A', target: 'S', mode: 'character_ref' },
+    ]
+    const plan = planOf(['U', 'A', 'S', 'R'])
+    const rows = groupGenerateRows(plan)
+    expect(rows.map(row => [row.id, row.checked, Boolean(row.disabled)])).toEqual([
+      ['U', false, true],
+      ['A', false, false],
+      ['S', true, false],
+      ['R', true, false],
+    ])
+    const placement = batchPlacement({ kind: 'selection', nodeIds: ['U', 'A', 'S', 'R'] })
+    vi.spyOn(placement, 'isVisible').mockReturnValue(true)
+
+    const outcome = await confirmAndRunPlan(plan, {
+      initiator: 'user',
+      placement,
+      itemized: { rows },
+    })
+
+    expect(outcome).toBe('started')
+    expect(mocks.toastPush).not.toHaveBeenCalled()
+    expect(mocks.confirmGenerationSpend).toHaveBeenCalledOnce()
+    expect(mocks.confirmGenerationSpend).toHaveBeenCalledWith(
+      [expect.objectContaining({ id: 'S' }), expect.objectContaining({ id: 'R' })],
+      expect.objectContaining({
+        price: [expect.objectContaining({ rowId: 'S' }), expect.objectContaining({ rowId: 'R' })],
+      }),
+    )
+    expect(mocks.consentCanvasShots).toHaveBeenCalledWith(expect.objectContaining({
+      shots: [expect.objectContaining({ nodeId: 'S' }), expect.objectContaining({ nodeId: 'R' })],
+    }))
+    expect(runGenerationNodesByPlan).toHaveBeenCalledOnce()
+    expect(vi.mocked(runGenerationNodesByPlan).mock.calls[0][0].waves).toEqual([['S', 'R']])
+    expect(vi.mocked(runGenerationNodesByPlan).mock.calls[0][0].blocked).toEqual([])
+  })
+
+  it('tick done with occupied peer: A=success, S=idle, R=idle (occupied) → 确认卡保留 A 可勾，勾上后按波次一起派发', async () => {
+    mocks.nodes = [
+      { id: 'A', kind: 'character', title: '定妆锚', position: { x: 0, y: 0 }, status: 'success', meta: { referenceSheet: true }, result: { id: 'r-a', type: 'image', url: 'https://cdn/a.png', createdAt: 1 } },
+      { id: 'S', kind: 'video', title: '镜头 S', position: { x: 0, y: 0 }, status: 'idle' },
+      { id: 'R', kind: 'video', title: '镜头 R', position: { x: 0, y: 0 }, status: 'idle' },
+    ]
+    mocks.edges = [{ id: 'e1', source: 'A', target: 'S', mode: 'character_ref' }]
+    vi.mocked(canvasOpenRuns).mockResolvedValueOnce([{ nodeId: 'R' } as never])
+    const plan = planOf(['A', 'S', 'R'])
+    const rows = groupGenerateRows(plan)
+    let cardRows: readonly PlanRow[] = []
+    mocks.confirmGenerationSpend.mockImplementationOnce(async (_nodes, opts) => {
+      cardRows = opts.planRows ?? []
+      const rowA = cardRows.find(row => row.id === 'A')
+      if (rowA) opts.onPlanToggle?.(rowA, true)
+      return true
+    })
+
+    const outcome = await confirmAndRunPlan(plan, {
+      initiator: 'user',
+      placement: batchPlacement({ kind: 'selection', nodeIds: ['A', 'S', 'R'] }),
+      itemized: { rows },
+    })
+
+    expect(outcome).toBe('started')
+    expect(cardRows.map(row => [row.id, row.checked, Boolean(row.disabled)])).toEqual([
+      ['A', false, false],
+      ['S', true, false],
+    ])
+    expect(mocks.confirmGenerationSpend).toHaveBeenCalledWith(
+      [expect.objectContaining({ id: 'A' }), expect.objectContaining({ id: 'S' })],
+      expect.objectContaining({
+        price: [expect.objectContaining({ rowId: 'A' }), expect.objectContaining({ rowId: 'S' })],
+      }),
+    )
+    expect(mocks.consentCanvasShots).toHaveBeenCalledWith(expect.objectContaining({
+      shots: [expect.objectContaining({ nodeId: 'A' }), expect.objectContaining({ nodeId: 'S' })],
+    }))
+    expect(runGenerationNodesByPlan).toHaveBeenCalledOnce()
+    expect(vi.mocked(runGenerationNodesByPlan).mock.calls[0][0].waves).toEqual([['A'], ['S']])
+    expect(vi.mocked(runGenerationNodesByPlan).mock.calls[0][0].blocked).toEqual([])
   })
 })
 

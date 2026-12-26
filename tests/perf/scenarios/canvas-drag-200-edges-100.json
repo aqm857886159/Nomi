@@ -1,0 +1,28 @@
+{
+  "id": "canvas-drag-200-edges-100",
+  "feature": "200 张图片卡配 100 条边，框选约 20 张卡后抓选区罩子拖动一圈圆弧（2 秒）",
+  "script": "tests/perf/canvas-scale-bench.mjs",
+  "args": [
+    "--scales",
+    "I200",
+    "--scenarios",
+    "drag-selection-overlay",
+    "--warmup",
+    "1"
+  ],
+  "scale": "200 个图片节点 / 100 条边，框选约 20 张卡抓选区罩子拖动",
+  "metrics": [
+    "frameGapP95",
+    "longTasks",
+    "scriptMs"
+  ],
+  "budget": 33,
+  "budgetStatistic": "p95",
+  "group": "② 拖动",
+  "budgetStatus": "proposed",
+  "budgetBasis": "60Hz 下大画布连续拖动应保持跟手，单轮 frameGapP95 与跨轮 p95 均不超过 2 帧（33ms），与现有 canvas-drag-20-nodes 预算口径一致。",
+  "measurement": {
+    "state": "pending",
+    "reason": "I200 矩阵场景与选区罩子抓手已就绪，待安静窗口在同机跑满 5 轮后由协调写入基线（--update-baseline）。"
+  }
+}

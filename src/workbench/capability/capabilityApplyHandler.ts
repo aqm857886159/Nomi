@@ -1,6 +1,3 @@
-import { selectCompositionAspectRatio, selectCompositionQuality, selectCompositionResolution } from '../timeline/composition'
-import { computeTimelineDuration } from '../timeline/timelineMath'
-import type { TimelineState } from '../timeline/timelineTypes'
 import { deleteAssetResult } from '../assets/deleteAssetResult'
 import { settleCapabilityApply } from '../../../electron/shared/capabilityApplyReply'
 import { sameProjectAgentBinding } from '../../../electron/shared/projectBinding'
@@ -21,16 +18,7 @@ import { runDirectionPlanner } from '../generationCanvas/agent/runDirectionPlann
 import { productionScriptSessionKey } from '../ai/agentSessionKey'
 import { runSingleShotAgent } from '../ai/agentLoopMode'
 import { useWorkbenchStore } from '../workbenchStore'
-import { arrangeStoryboardToTimeline } from '../generationCanvas/agent/sendStoryboardToTimeline'
-import { prepareTimelineExport } from '../export/exportApi'
-import { TimelineMediaError } from '../export/timelineMedia'
-import { mapShotVerifyReportToProductionVerdicts } from '../generationCanvas/agent/shotVerify'
-import { verifyShotsAndReport, isShotVerifyEnabled } from '../generationCanvas/agent/shotVerifyStore'
-import { storyboardPlanToCreateNodesArgs } from '../generationCanvas/agent/storyboardPlan'
-import { projectPlanShotsOntoCreatedNodes } from '../creation/storyboard/exec/storyboardProjection'
 import { parseStoryboardPlan } from '../generationCanvas/agent/storyboardPlanSchema'
-import { resolveStoryboardImageDefault, resolveStoryboardVideoDefault } from '../generationCanvas/agent/availableModels'
-import { applyCanvasToolCall, resolveCanvasToolNodeId } from '../generationCanvas/agent/applyCanvasToolCall'
 import { readCanvasReadSource } from '../generationCanvas/agent/generationCanvasTools'
 import { captureCanvasReadResult } from '../generationCanvas/agent/canvasReadResultSeal'
 import {
@@ -43,10 +31,7 @@ import {
 import { documentStateOnPage, getDocumentSessionPort } from '../project/documentSessionPort'
 import { savesEditsToProject } from '../project/workbenchProjectSession'
 import { bindDocumentWrite } from '../../../electron/shared/agentCapabilities/documentWrite'
-import {
-  SurfacePortWireError,
-  type CapturedCanvasReadSnapshotHandleWire,
-} from '../../../electron/shared/surfacePortBinding'
+import { SurfacePortWireError } from '../../../electron/shared/surfacePortBinding'
 import { handleMultiShotCanvasLandingOp } from './multiShotCanvasLanding'
 import { isCanvasDocument } from '../../../electron/shared/canvas/externalCanvasWrite'
 import { readTimelineSurface } from '../timeline/agent/timelineFilm'
@@ -69,6 +54,12 @@ import { spendModelLine } from './spendCardModelLine'
 import { dedicatedSpendCardFor } from './spendCardByIntent'
 import { displayEditingPanelLayout, type EditingPanelLayoutPatch } from '../preview/editingPanelLayoutSlice'
 import { modelText } from '../ai/systemPrompt/modelText'
+import {
+  arrangeProductionShots,
+  exportProductionTimeline,
+  materializeProductionStoryboard,
+  verifyShotsForProduction,
+} from './productionCapabilityOps'
 
 // 能力核 A 模式实时桥 · 渲染层处理器。
 // 主进程把外部 MCP 的画布读/写/付费确认转发到这里（只在该项目正打开时路由），处理后回结果。单一真相源：画布读写复用 store 现成动作（readDocumentSnapshot / applyExternalGraph），
@@ -249,53 +240,179 @@ async function confirmPlanForAgent(info: PlanConfirmPayload): Promise<{ confirme
   return { confirmed: Boolean(ok) }
 }
 
-/** W1.5 路径②审片：复用 verifyShotsAndReport 并将三态报告原样回传（passed / flagged / unverified）。 */
-async function verifyShotsForProduction(shotNodeIds: readonly string[], loaded: ProjectExecutionContext | null): Promise<unknown> {
-  if (!isShotVerifyEnabled()) return { skipped: true, skipReason: '画面审片已在设置中关闭' }
-  if (!loaded) return { skipped: true, skipReason: '当前项目里找不到本次生成的镜头节点' }
-  const nodes = useGenerationCanvasStore.getState().nodes
-  const knownNodeIds = new Set(nodes.map((node) => node.id))
-  const reviewedShotIds = shotNodeIds.filter((id) => knownNodeIds.has(id))
-  if (reviewedShotIds.length === 0) return { skipped: true, skipReason: '当前项目里找不到本次生成的镜头节点' }
-  const report = await verifyShotsAndReport(reviewedShotIds, loaded)
-  const titleByShotId = new Map(useGenerationCanvasStore.getState().nodes.map((node) => [node.id, node.title || '']))
-  return { reviewedShotIds, verdicts: mapShotVerifyReportToProductionVerdicts(reviewedShotIds, report.shotOutcomes, titleByShotId) }
+type CapabilityData = Record<string, unknown>
+
+function recordOf(value: unknown): CapabilityData | null {
+  return value && typeof value === 'object' && !Array.isArray(value) ? value as CapabilityData : null
 }
 
-/** 排片时存入 timeline-v*.json 的镜头回执。导出直接用当时的完整时间轴。 */
-function arrangementReceipt(timeline: TimelineState) {
-  const visual = timeline.tracks.flatMap((track) => track.clips).filter((clip) => clip.type !== 'audio')
-  const shotByClip = new Map(visual.map((clip) => [clip.id, clip.sourceNodeId]))
+async function deleteProjectAssets(data: CapabilityData, projectId: string, loaded: ProjectExecutionContext | null) {
+  if (!loaded || projectId !== loaded.binding.projectId
+    || (data.projectBinding !== undefined && !sameProjectAgentBinding(data.projectBinding as typeof loaded.binding, loaded.binding))) {
+    throw new SurfacePortWireError('project_binding_stale')
+  }
+  const relativePaths = Array.isArray(data.relativePaths) ? data.relativePaths : []
+  const outcomes = []
+  for (const relativePath of relativePaths) {
+    if (typeof relativePath !== 'string' || !relativePath.trim()) throw new Error('relativePath is required')
+    loaded.assertCurrent()
+    outcomes.push(await deleteAssetResult({
+      origin: { source: 'project', projectId, relativePath },
+    }, loaded, loaded.assertCurrent))
+  }
+  return outcomes
+}
+
+async function writeDocument(data: CapabilityData, projectId: string) {
+  // 文稿端口由项目会话层 owner 提供（基线永远在，编辑器挂载时是增强版），这里不再探「有没有编辑器」。
+  const tools = getDocumentSessionPort()
+  const { activeDocumentId: documentId, workspaceMode } = useWorkbenchStore.getState()
+  if (!documentId) throw new SurfacePortWireError('surface_port_unavailable')
+  if (data.documentId !== undefined && data.documentId !== documentId) throw new SurfacePortWireError('capability_target_stale')
+  const current = documentStateOnPage(workspaceMode)
+  const { input, anchor } = bindDocumentWrite({ operation: data.operation, content: data.content }, current.anchor)
+  const written = tools.applyDocumentWrite({
+    ...input,
+    target: { kind: 'document', documentId, anchor },
+    preconditions: { document: { revision: current.revision, contentHash: current.contentHash } },
+  })
+  await projectSavedForReceipt(projectId)
+  return written
+}
+
+function externalGraphPatch(data: CapabilityData) {
+  // 外部写入只改它自己改了的东西：画布写边界的统一提交口按它读到的那份（base）三方合并到此刻的画布，事实层以此刻的为准。
+  if (!isCanvasDocument(data.snapshot) || !isCanvasDocument(data.base)) throw new SurfacePortWireError('capability_input_invalid')
+  const restoredEdgeIds = Array.isArray(data.restoredEdgeIds) ? data.restoredEdgeIds.filter((id): id is string => typeof id === 'string') : undefined
+  return { base: data.base, next: data.snapshot, ...(restoredEdgeIds ? { restoredEdgeIds } : {}) }
+}
+
+async function readTimeline(data: CapabilityData, projectId: string, loaded: ProjectExecutionContext | null) {
+  if (data.operation === 'preview_timeline') {
+    if (!loaded || loaded.binding.projectId !== projectId) throw new SurfacePortWireError('project_binding_stale')
+    const input = timelineReadSemanticInputSchema.parse({ operation: data.operation, startFrame: data.startFrame, endFrame: data.endFrame })
+    const result = await readTimelineSurface({ input, projectId, signal: loaded.signal })
+    loaded.assertCurrent()
+    return result
+  }
+  return executeTimelineReadTarget(
+    data.operation === 'inspect_timeline_range'
+      ? {
+          operation: 'inspect_timeline_range',
+          startFrame: data.startFrame,
+          endFrame: data.endFrame,
+        } as Parameters<typeof executeTimelineReadTarget>[0]
+      : timelineReadSemanticInputSchema.parse({
+          operation: 'read_timeline',
+          ...(data.offset !== undefined ? { offset: data.offset } : {}),
+        }) as Parameters<typeof executeTimelineReadTarget>[0],
+  )
+}
+
+function timelineEditRequest(data: CapabilityData, plan: CapabilityData) {
+  const input = data.operation === 'undo'
+    ? { operation: 'undo_timeline_edit', changeId: data.changeId, expectedRevision: data.expectedRevision, ...(typeof data.reason === 'string' ? { reason: data.reason } : {}) }
+    : { operation: 'apply_edit_plan', ...plan }
+  const revision = data.operation === 'undo' && typeof data.expectedRevision === 'string'
+    ? data.expectedRevision
+    : typeof plan.baseRevision === 'string' ? plan.baseRevision : ''
   return {
-    fps: timeline.fps,
-    durationFrames: computeTimelineDuration(timeline),
-    clips: visual.map(({ sourceNodeId: shotId, startFrame, endFrame }) => ({ shotId, startFrame, endFrame }))
-      .sort((a, b) => a.startFrame - b.startFrame || a.shotId.localeCompare(b.shotId)),
-    subtitles: (timeline.textClips ?? []).map(({ startFrame, endFrame, text, style }) => ({ startFrame, endFrame, text, style })),
-    transitions: (timeline.transitions ?? []).flatMap(({ fromClipId, toClipId, type, durationFrames }) => {
-      const fromShotId = shotByClip.get(fromClipId)
-      const toShotId = shotByClip.get(toClipId)
-      return fromShotId && toShotId ? [{ fromShotId, toShotId, type, ...(durationFrames ? { durationFrames } : {}) }] : []
-    }),
+    input: input as Parameters<typeof executeTimelineWriteTarget>[0]['input'],
+    target: { kind: 'timeline' as const, clipIds: [] },
+    preconditions: { timeline: { revision } },
+    receiptProposalId: typeof data.receiptProposalId === 'string' ? data.receiptProposalId : 'mcp-edit:renderer',
+    approvalId: typeof data.approvalId === 'string' ? data.approvalId : 'mcp-host:renderer',
+    actionHash: typeof data.actionHash === 'string' ? data.actionHash : 'mcp-action:renderer',
   }
 }
 
-/** 素材没存下来时，把点名的那句话交给制作任务卡。 */
-async function productionExportManifest(projectId: string, state: ReturnType<typeof useWorkbenchStore.getState>) {
-  try {
-    const { manifest } = await prepareTimelineExport({
-      projectId,
-      timeline: state.timeline,
-      generationNodes: useGenerationCanvasStore.getState().nodes,
-      aspectRatio: selectCompositionAspectRatio(state),
-      resolution: selectCompositionResolution(state),
-      quality: selectCompositionQuality(state),
-    })
-    return { manifest }
-  } catch (error) {
-    if (error instanceof TimelineMediaError) return { stopped: error.message }
-    throw error
+function writeTimeline(data: CapabilityData, projectId: string, loaded: ProjectExecutionContext | null) {
+  const signal = loaded?.signal ?? new AbortController().signal
+  const plan = recordOf(data.plan) ?? {}
+  if (data.operation === 'preview') {
+    return previewTimelineEditPlan(plan as Parameters<typeof previewTimelineEditPlan>[0], { projectId, signal })
   }
+  return executeTimelineWriteTarget({
+    projectId,
+    ...timelineEditRequest(data, plan),
+    signal,
+    assertCurrent: () => {
+      if (!loaded || !isProjectExecutionContextCurrent(loaded)) throw new SurfacePortWireError('surface_port_stale')
+    },
+  })
+}
+
+function writeLayout(data: CapabilityData) {
+  const next = recordOf(data.layout) as EditingPanelLayoutPatch | null
+  if (!next) throw new SurfacePortWireError('capability_input_invalid')
+  const store = useWorkbenchStore.getState()
+  const previous = store.editingPanelLayout
+  store.writeEditingPanelLayoutFromAgent(next)
+  return { operation: 'write_layout', ok: true, layout: displayEditingPanelLayout(useWorkbenchStore.getState()), receipt: `布局已更新 · ⌘Z 可撤销`, undoToken: `layout:${Date.now()}:${previous.preset}` }
+}
+
+function assetReadRequest(data: CapabilityData, projectId: string) {
+  // 载荷是**传输形状**（leaseHandle / projectId / operation:'list'…），语义 schema 是 strict 的：
+  // 整包 spread 会把 operation 覆盖回 'list'、还带进 leaseHandle/projectId，两条都直接
+  // capability_input_invalid（真宿主旅程当场撞出来的）。所以按面逐字段搭语义输入。
+  // 阶段 5a：`operation` **就是**语义动作名。这里原本还有一条
+  // `list/get/inspect/source_range/waveform → search_media/…` 的反向映射链，
+  // 与 MCP 侧 `parseCall` 里那条三元表达式是同一张手写表的两半。两边同源之后两半一起没了。
+  const assetId = typeof data.assetId === 'string' ? data.assetId : ''
+  const input = data.operation === 'get_media' || data.operation === 'inspect_media'
+    ? { operation: data.operation, assetId }
+    : data.operation === 'inspect_source_range'
+      ? { operation: 'inspect_source_range', assetId, startFrame: data.startFrame, endFrame: data.endFrame }
+      : data.operation === 'read_waveform'
+        ? {
+            operation: 'read_waveform',
+            assetId,
+            ...(data.startSeconds === undefined ? {} : { startSeconds: data.startSeconds }),
+            ...(data.endSeconds === undefined ? {} : { endSeconds: data.endSeconds }),
+            ...(data.buckets === undefined ? {} : { buckets: data.buckets }),
+          }
+        : {
+            operation: 'search_media',
+            query: typeof data.query === 'string' ? data.query : '',
+            ...(Array.isArray(data.kinds) ? { kinds: data.kinds } : {}),
+            ...(data.limit === undefined ? {} : { limit: data.limit }),
+          }
+  return { projectId, input, target: { kind: 'asset', assetIds: assetId ? [assetId] : [] } }
+}
+
+function scriptGoal(brief: CapabilityData): string {
+  const lines = [
+    typeof brief.goal === 'string' ? modelText`目标：${brief.goal}` : '',
+    typeof brief.audience === 'string' ? modelText`受众：${brief.audience}` : '',
+    typeof brief.channel === 'string' ? modelText`渠道：${brief.channel}` : '',
+    typeof brief.tone === 'string' ? modelText`调性：${brief.tone}` : '',
+    typeof brief.durationSeconds === 'number' ? modelText`时长：约 ${brief.durationSeconds} 秒` : '',
+    Array.isArray(brief.sellingPoints)
+      ? modelText`卖点：${brief.sellingPoints.filter((value): value is string => typeof value === 'string').join('、')}`
+      : '',
+  ].filter(Boolean)
+  return lines.join('\n')
+}
+
+function revisionInput(data: CapabilityData, projectId: string) {
+  return {
+    projectId,
+    instruction: typeof data.instruction === 'string' ? data.instruction : '',
+    source: typeof data.sourceContent === 'string' ? data.sourceContent : '',
+  }
+}
+
+function parseRevisedStoryboard(revised: string) {
+  // The storyboard revision contract is deliberately stricter than script
+  // revision: prose is never silently accepted as a plan.  Accept only a
+  // raw JSON object (or a JSON fenced block for providers that add fences),
+  // then run the same runtime schema used by materialization.
+  const fenced = revised.match(/```(?:json)?\s*([\s\S]*?)\s*```/i)?.[1]
+  const candidate = fenced || revised.trim()
+  const parsed = JSON.parse(candidate) as unknown
+  const envelope = recordOf(parsed)
+  const plan = envelope && 'plan' in envelope ? envelope.plan : parsed
+  return { plan: parseStoryboardPlan(plan) }
 }
 
 /** 处理一条主进程转发来的能力操作。未知操作抛错（主进程会把错误透传给 agent）。 */
@@ -306,22 +423,7 @@ export async function handleCapabilityApply(op: string, payload: unknown): Promi
   const loaded = withProjectAction((project) => project) ?? null
   const activeId = loaded ? loaded.binding.projectId : null
   // Internal UI command: capture the parent project before the first await, never overlay-local stores.
-  if (op === 'assets.delete-files') {
-    if (!loaded || projectId !== loaded.binding.projectId
-      || (data.projectBinding !== undefined && !sameProjectAgentBinding(data.projectBinding as typeof loaded.binding, loaded.binding))) {
-      throw new SurfacePortWireError('project_binding_stale')
-    }
-    const relativePaths = Array.isArray(data.relativePaths) ? data.relativePaths : []
-    const outcomes = []
-    for (const relativePath of relativePaths) {
-      if (typeof relativePath !== 'string' || !relativePath.trim()) throw new Error('relativePath is required')
-      loaded.assertCurrent()
-      outcomes.push(await deleteAssetResult({
-        origin: { source: 'project', projectId, relativePath },
-      }, loaded, loaded.assertCurrent))
-    }
-    return outcomes
-  }
+  if (op === 'assets.delete-files') return deleteProjectAssets(data, projectId, loaded)
 
   // 交给主进程观察者的那一笔收尾了：按它自己的项目身份收（不在前台写盘上副本），所以排在下面「只认活动项目」的闸之前。
   if (op === CANVAS_SHOT_SETTLED_OP) return landObservedCanvasRun(parseCanvasShotSettledNotice(payload))
@@ -330,23 +432,19 @@ export async function handleCapabilityApply(op: string, payload: unknown): Promi
 
   // 点名了项目的操作只在它就是打开着的那个项目时才办，默认拒；放行的两份名单和理由都在 capabilityProjectBinding。
   assertWindowServesProject(op, projectId, activeId)
-  const plannerSnapshot =
-    op === 'production.plan-storyboard'
-      ? captureCanvasReadResult({
-          ...readCanvasReadSource(),
-          // Production planning is document-scoped. A transient UI selection
-          // must not make the prompt and the main-sealed read target disagree.
-          selectedNodeIds: [],
-        })
-      : null
-  const plannerFeatureKey = `nomi:production-planner:${projectId || 'local'}:${typeof data.runId === 'string' ? data.runId : 'unbound'}:${typeof data.operationId === 'string' ? data.operationId : op}`
-  let plannerCapturedCanvasReadSnapshot: CapturedCanvasReadSnapshotHandleWire | null = null
-  if (plannerSnapshot) {
+  let planner: Pick<Parameters<typeof runStoryboardPlanner>[0], 'snapshot' | 'featureKey' | 'capturedCanvasReadSnapshot'> | undefined
+  if (op === 'production.plan-storyboard') {
+    const snapshot = captureCanvasReadResult({
+      ...readCanvasReadSource(),
+      // 规划读整份文档，临时选区不能改变主进程封存的快照。
+      selectedNodeIds: [],
+    })
+    const featureKey = `nomi:production-planner:${projectId || 'local'}:${typeof data.runId === 'string' ? data.runId : 'unbound'}:${typeof data.operationId === 'string' ? data.operationId : op}`
     const plannerBinding = captureCurrentProjectCanvasReadSurfaceBinding()
     if (!plannerBinding) throw new SurfacePortWireError('surface_port_unavailable')
-    // This is production submission's first await. Main seals A's exact safe
-    // bytes before unrelated landing work can yield and the UI can switch to B.
-    plannerCapturedCanvasReadSnapshot = await sealCurrentProjectCanvasReadSnapshot(plannerBinding, plannerSnapshot)
+    // 第一个 await 就封存请求发起时的画布，后面的落地操作可能让用户切换项目。
+    const capturedCanvasReadSnapshot = await sealCurrentProjectCanvasReadSnapshot(plannerBinding, snapshot)
+    planner = { snapshot, featureKey, capturedCanvasReadSnapshot }
   }
 
   // P4 S5 画布落地（materialize-shots：建占位 + 每一镜的运行状态 / 结果）——受上面的活动项目守卫约束（只动当前项目 store），
@@ -368,24 +466,34 @@ export async function handleCapabilityApply(op: string, payload: unknown): Promi
   const hostSurface = handleMcpHostSurfaceOp(op, data)
   if (hostSurface !== null) return hostSurface
 
+  if (planner) {
+    const brief = recordOf(data.brief)
+    const result = await runStoryboardPlanner({
+      target: 'production',
+      projectId,
+      ...planner,
+      canWrite: () => true,
+      storyText: typeof brief?.goal === 'string' ? brief.goal : '',
+      skill: { key: 'brand.promo', name: '品牌宣传片' },
+    })
+    if (!result.plan) throw new Error(i18n.t('runtime.capability.storyboardPlanMissing'))
+    return { text: result.text, plan: result.plan }
+  }
+  return dispatchBoundCapability(op, data, { projectId, targetProjectId: projectId || activeId || '', loaded })
+}
+
+async function dispatchBoundCapability(op: string, data: CapabilityData, context: {
+  projectId: string
+  targetProjectId: string
+  loaded: ProjectExecutionContext | null
+}): Promise<unknown> {
+  const { projectId, targetProjectId, loaded } = context
+  if ((op === 'document.write' || op === 'canvas.apply') && !savesEditsToProject(projectId)) {
+    throw capabilityProjectBindingError(projectId, loaded?.binding.projectId ?? null)
+  }
   switch (op) {
-    case 'document.write': {
-      if (!savesEditsToProject(projectId)) throw capabilityProjectBindingError(projectId, activeId)
-      // 文稿端口由项目会话层 owner 提供（基线永远在，编辑器挂载时是增强版），这里不再探「有没有编辑器」。
-      const tools = getDocumentSessionPort()
-      const { activeDocumentId: documentId, workspaceMode } = useWorkbenchStore.getState()
-      if (!documentId) throw new SurfacePortWireError('surface_port_unavailable')
-      if (data.documentId !== undefined && data.documentId !== documentId) throw new SurfacePortWireError('capability_target_stale')
-      const current = documentStateOnPage(workspaceMode)
-      const { input, anchor } = bindDocumentWrite({ operation: data.operation, content: data.content }, current.anchor)
-      const written = tools.applyDocumentWrite({
-        ...input,
-        target: { kind: 'document', documentId, anchor },
-        preconditions: { document: { revision: current.revision, contentHash: current.contentHash } },
-      })
-      await projectSavedForReceipt(projectId)
-      return written
-    }
+    case 'document.write':
+      return writeDocument(data, projectId)
     case 'canvas.write':
       return executeCanonicalCanvasPlanPatch({
         projectId,
@@ -398,11 +506,8 @@ export async function handleCapabilityApply(op: string, payload: unknown): Promi
     case 'canvas.read-doc':
       return useGenerationCanvasStore.getState().readDocumentSnapshot()
     case 'canvas.apply': {
-      if (!savesEditsToProject(projectId)) throw capabilityProjectBindingError(projectId, activeId)
-      // 外部写入只改它自己改了的东西：画布写边界的统一提交口按它读到的那份（base）三方合并到此刻的画布，事实层以此刻的为准。
-      if (!isCanvasDocument(data.snapshot) || !isCanvasDocument(data.base)) throw new SurfacePortWireError('capability_input_invalid')
-      const restoredEdgeIds = Array.isArray(data.restoredEdgeIds) ? data.restoredEdgeIds.filter((id): id is string => typeof id === 'string') : undefined
-      useGenerationCanvasStore.getState().applyExternalGraph({ base: data.base, next: data.snapshot, ...(restoredEdgeIds ? { restoredEdgeIds } : {}) })
+      const patch = externalGraphPatch(data)
+      useGenerationCanvasStore.getState().applyExternalGraph(patch)
       return { ok: true }
     }
     case 'spend.confirm':
@@ -413,292 +518,42 @@ export async function handleCapabilityApply(op: string, payload: unknown): Promi
       return confirmPlanForAgent(data as PlanConfirmPayload)
     case 'provider.remove.confirm':
       return confirmProviderRemovalForAgent(data)
-    case 'timeline.read': {
-      if (data.operation === 'preview_timeline') {
-        if (!loaded || loaded.binding.projectId !== projectId) throw new SurfacePortWireError('project_binding_stale')
-        const input = timelineReadSemanticInputSchema.parse({ operation: data.operation, startFrame: data.startFrame, endFrame: data.endFrame })
-        const result = await readTimelineSurface({ input, projectId, signal: loaded.signal })
-        loaded.assertCurrent()
-        return result
-      }
-      return executeTimelineReadTarget(
-        data.operation === 'inspect_timeline_range'
-          ? {
-              operation: 'inspect_timeline_range',
-              startFrame: data.startFrame,
-              endFrame: data.endFrame,
-            } as Parameters<typeof executeTimelineReadTarget>[0]
-          : timelineReadSemanticInputSchema.parse({
-              operation: 'read_timeline',
-              ...(data.offset !== undefined ? { offset: data.offset } : {}),
-            }) as Parameters<typeof executeTimelineReadTarget>[0],
-      )
-    }
-    case 'timeline.write': {
-      const signal = loaded?.signal ?? new AbortController().signal
-      const plan = data.plan && typeof data.plan === 'object' && !Array.isArray(data.plan) ? data.plan as Record<string, unknown> : {}
-      if (data.operation === 'preview') {
-        return previewTimelineEditPlan(plan as Parameters<typeof previewTimelineEditPlan>[0], { projectId: projectId || activeId || '', signal })
-      }
-      const input = data.operation === 'undo'
-        ? { operation: 'undo_timeline_edit', changeId: data.changeId, expectedRevision: data.expectedRevision, ...(typeof data.reason === 'string' ? { reason: data.reason } : {}) }
-        : { operation: 'apply_edit_plan', ...plan }
-      const revision = data.operation === 'undo' && typeof data.expectedRevision === 'string'
-        ? data.expectedRevision
-        : typeof plan.baseRevision === 'string' ? plan.baseRevision : ''
-      return executeTimelineWriteTarget({
-        projectId: projectId || activeId || '',
-        input: input as Parameters<typeof executeTimelineWriteTarget>[0]['input'],
-        target: { kind: 'timeline', clipIds: [] },
-        preconditions: { timeline: { revision } },
-        receiptProposalId: typeof data.receiptProposalId === 'string' ? data.receiptProposalId : 'mcp-edit:renderer',
-        approvalId: typeof data.approvalId === 'string' ? data.approvalId : 'mcp-host:renderer',
-        actionHash: typeof data.actionHash === 'string' ? data.actionHash : 'mcp-action:renderer',
-        signal,
-        assertCurrent: () => { if (!loaded || !isProjectExecutionContextCurrent(loaded)) throw new SurfacePortWireError('surface_port_stale') },
-      })
-    }
+    case 'timeline.read':
+      return readTimeline(data, projectId, loaded)
+    case 'timeline.write':
+      return writeTimeline(data, targetProjectId, loaded)
     // 返回的是此刻的整份布局：Nomi 栏开合读这台机器此刻有效的显示态（跟机器走，2026-11-13），不是项目里存的原值。
     case 'layout.read': {
       const layout = displayEditingPanelLayout(useWorkbenchStore.getState())
       return { operation: 'read_layout', ok: true, layout }
     }
     // Agent 动作（布局登记表里的 agent 层）：开合进显示态（展开照旧经「叫回」写本机形态），其余随项目落盘。
-    case 'layout.write': {
-      const next = data.layout && typeof data.layout === 'object' && !Array.isArray(data.layout)
-        ? data.layout as EditingPanelLayoutPatch
-        : null
-      if (!next) throw new SurfacePortWireError('capability_input_invalid')
-      const store = useWorkbenchStore.getState()
-      const previous = store.editingPanelLayout
-      store.writeEditingPanelLayoutFromAgent(next)
-      return { operation: 'write_layout', ok: true, layout: displayEditingPanelLayout(useWorkbenchStore.getState()), receipt: `布局已更新 · ⌘Z 可撤销`, undoToken: `layout:${Date.now()}:${previous.preset}` }
-    }
-    case 'asset.read': {
-      // 载荷是**传输形状**（leaseHandle / projectId / operation:'list'…），语义 schema 是 strict 的：
-      // 整包 spread 会把 operation 覆盖回 'list'、还带进 leaseHandle/projectId，两条都直接
-      // capability_input_invalid（真宿主旅程当场撞出来的）。所以按面逐字段搭语义输入。
-      // 阶段 5a：`operation` **就是**语义动作名。这里原本还有一条
-      // `list/get/inspect/source_range/waveform → search_media/…` 的反向映射链，
-      // 与 MCP 侧 `parseCall` 里那条三元表达式是同一张手写表的两半。两边同源之后两半一起没了。
-      const assetId = typeof data.assetId === 'string' ? data.assetId : ''
-      const input = data.operation === 'get_media' || data.operation === 'inspect_media'
-        ? { operation: data.operation, assetId }
-        : data.operation === 'inspect_source_range'
-          ? { operation: 'inspect_source_range', assetId, startFrame: data.startFrame, endFrame: data.endFrame }
-          : data.operation === 'read_waveform'
-            ? {
-                operation: 'read_waveform',
-                assetId,
-                ...(data.startSeconds === undefined ? {} : { startSeconds: data.startSeconds }),
-                ...(data.endSeconds === undefined ? {} : { endSeconds: data.endSeconds }),
-                ...(data.buckets === undefined ? {} : { buckets: data.buckets }),
-              }
-            : {
-                operation: 'search_media',
-                query: typeof data.query === 'string' ? data.query : '',
-                ...(Array.isArray(data.kinds) ? { kinds: data.kinds } : {}),
-                ...(data.limit === undefined ? {} : { limit: data.limit }),
-              }
-      return executeAssetReadTarget({
-        projectId: projectId || activeId || '',
-        input,
-        target: { kind: 'asset', assetIds: assetId ? [assetId] : [] },
-      })
-    }
+    case 'layout.write':
+      return writeLayout(data)
+    case 'asset.read':
+      return executeAssetReadTarget(assetReadRequest(data, targetProjectId))
     case 'export.read': {
       const operation = data.operation === 'verify' ? 'verify_render' : 'inspect_export_job'
-      return executeExportReadTarget({ projectId: projectId || activeId || '', input: { operation, jobId: data.jobId }, target: { kind: 'export', jobId: data.jobId } })
+      return executeExportReadTarget({ projectId: targetProjectId, input: { operation, jobId: data.jobId }, target: { kind: 'export', jobId: data.jobId } })
     }
-    case 'production.plan-directions': {
-      // B1 方向门：driver 停在 awaiting_direction 时让渲染层拟 2-3 个「创意方向」候选（三选一）。
-      // 走无工具的一次性文本链路（runDirectionPlanner），语言跟随 brief。失败冒泡给 driver 走
-      // gate title/summary 兜底——不静默编造候选（诚实降级）。
-      const brief =
-        data.brief && typeof data.brief === 'object' && !Array.isArray(data.brief)
-          ? (data.brief as Record<string, unknown>)
-          : {}
-      const playbook =
-        data.playbook && typeof data.playbook === 'object' && !Array.isArray(data.playbook)
-          ? (data.playbook as Record<string, unknown>)
-          : null
-      return runDirectionPlanner({ brief, playbook, projectId })
-    }
-    case 'production.plan-script': {
-      const brief =
-        data.brief && typeof data.brief === 'object' && !Array.isArray(data.brief)
-          ? (data.brief as Record<string, unknown>)
-          : {}
-      const lines = [
-        typeof brief.goal === 'string' ? modelText`目标：${brief.goal}` : '',
-        typeof brief.audience === 'string' ? modelText`受众：${brief.audience}` : '',
-        typeof brief.channel === 'string' ? modelText`渠道：${brief.channel}` : '',
-        typeof brief.tone === 'string' ? modelText`调性：${brief.tone}` : '',
-        typeof brief.durationSeconds === 'number' ? modelText`时长：约 ${brief.durationSeconds} 秒` : '',
-        Array.isArray(brief.sellingPoints)
-          ? modelText`卖点：${brief.sellingPoints.filter((value): value is string => typeof value === 'string').join('、')}`
-          : '',
-      ].filter(Boolean)
-      return { text: await runProductionTextPlanner({ projectId, goal: lines.join('\n') }) }
-    }
-    case 'production.revise-script': {
-      return {
-        text: await runProductionTextPlanner({
-          projectId,
-          instruction: typeof data.instruction === 'string' ? data.instruction : '',
-          source: typeof data.sourceContent === 'string' ? data.sourceContent : '',
-        }),
-      }
-    }
+    case 'production.plan-directions':
+      return runDirectionPlanner({ brief: recordOf(data.brief) ?? {}, playbook: recordOf(data.playbook), projectId })
+    case 'production.plan-script':
+      return { text: await runProductionTextPlanner({ projectId, goal: scriptGoal(recordOf(data.brief) ?? {}) }) }
+    case 'production.revise-script':
+      return { text: await runProductionTextPlanner(revisionInput(data, projectId)) }
     case 'production.revise-storyboard': {
-      const revised = await runProductionTextPlanner({
-        projectId,
-        instruction: typeof data.instruction === 'string' ? data.instruction : '',
-        source: typeof data.sourceContent === 'string' ? data.sourceContent : '',
-        outputFormat: 'storyboard',
-      })
-      // The storyboard revision contract is deliberately stricter than script
-      // revision: prose is never silently accepted as a plan.  Accept only a
-      // raw JSON object (or a JSON fenced block for providers that add fences),
-      // then run the same runtime schema used by materialization.
-      const fenced = revised.match(/```(?:json)?\s*([\s\S]*?)\s*```/i)?.[1]
-      const candidate = fenced || revised.trim()
-      const parsed = JSON.parse(candidate) as unknown
-      const plan =
-        parsed && typeof parsed === 'object' && !Array.isArray(parsed) && 'plan' in parsed
-          ? (parsed as Record<string, unknown>).plan
-          : parsed
-      return { plan: parseStoryboardPlan(plan) }
+      const revised = await runProductionTextPlanner({ ...revisionInput(data, projectId), outputFormat: 'storyboard' })
+      return parseRevisedStoryboard(revised)
     }
-    case 'production.plan-storyboard': {
-      const brief =
-        data.brief && typeof data.brief === 'object' && !Array.isArray(data.brief)
-          ? (data.brief as Record<string, unknown>)
-          : {}
-      const result = await runStoryboardPlanner({
-        target: 'production',
-        projectId,
-        featureKey: plannerFeatureKey,
-        snapshot: plannerSnapshot!,
-        capturedCanvasReadSnapshot: plannerCapturedCanvasReadSnapshot!,
-        canWrite: () => true,
-        storyText: typeof brief.goal === 'string' ? brief.goal : '',
-        skill: { key: 'brand.promo', name: '品牌宣传片' },
-      })
-      const plan = result.plan
-      if (!plan) throw new Error(i18n.t('runtime.capability.storyboardPlanMissing'))
-      return { text: result.text, plan }
-    }
-    case 'production.materialize-storyboard': {
-      // External MCP and the in-app StoryboardPlanEditor deliberately share
-      // this callable path: parse the approved IR, convert it to the canonical
-      // create_canvas_nodes payload, then let applyCanvasToolCall perform the
-      // real Zustand mutation/edge wiring/layout. The service performs all
-      // project/run/version/provenance checks before this operation is reached.
-      const plan = parseStoryboardPlan(data.plan)
-      const materializationOperationId =
-        typeof data.materializationOperationId === 'string' &&
-        /^[A-Za-z0-9._:-]{1,240}$/.test(data.materializationOperationId)
-          ? data.materializationOperationId
-          : undefined
-      const [imageDefault, videoDefault] = await Promise.all([
-        resolveStoryboardImageDefault(),
-        resolveStoryboardVideoDefault(),
-      ])
-      const args = storyboardPlanToCreateNodesArgs(plan, {
-        ...(imageDefault.modelKey ? { defaultImageModelKey: imageDefault.modelKey } : {}),
-        ...(imageDefault.modelVendor ? { defaultImageModelVendor: imageDefault.modelVendor } : {}),
-        ...(imageDefault.modeId ? { defaultImageModeId: imageDefault.modeId } : {}),
-        ...(imageDefault.refModeId ? { defaultImageRefModeId: imageDefault.refModeId } : {}),
-        ...(videoDefault.modelKey ? { defaultVideoModelKey: videoDefault.modelKey } : {}),
-        ...(videoDefault.modelVendor ? { defaultVideoModelVendor: videoDefault.modelVendor } : {}),
-        ...(videoDefault.modeId ? { defaultVideoModeId: videoDefault.modeId } : {}),
-        ...(materializationOperationId ? { materializationOperationId } : {}),
-      })
-      // 幂等归写边界所有（applyCanvasToolCall 的 create_canvas_nodes 认物化章）：进程在画布已提交、
-      // Production 合同还没挂上时挂掉，下一次重放会复用带章的旧节点而不是再建一份分镜。
-      // 这里**不再手写第二份去重**（P1）——边也一并由写边界解析，不需要另调 connect_nodes。
-      const applied = (await applyCanvasToolCall('create_canvas_nodes', args)) as {
-        createdNodeIds?: unknown
-        clientIdToNodeId?: unknown
-        connectedCount?: unknown
-      }
-      const rawClientIdToNodeId =
-        applied?.clientIdToNodeId &&
-        typeof applied.clientIdToNodeId === 'object' &&
-        !Array.isArray(applied.clientIdToNodeId)
-          ? (applied.clientIdToNodeId as Record<string, unknown>)
-          : {}
-      const clientIdToNodeId: Record<string, string> = Object.entries(rawClientIdToNodeId).reduce<
-        Record<string, string>
-      >((out, [clientId, nodeId]) => {
-        if (typeof nodeId === 'string' && nodeId.trim()) out[clientId] = nodeId
-        return out
-      }, {})
-      // 落地后按各镜当前模式投影「行上的提示词 + 参考图」进节点：与分镜表点生成同一个投影（对等测试 shotOutbound.parity）。
-      projectPlanShotsOntoCreatedNodes(plan, (id) => clientIdToNodeId[id] || resolveCanvasToolNodeId(id), useGenerationCanvasStore.getState())
-      const nodeById = new Map(useGenerationCanvasStore.getState().nodes.map((node) => [node.id, node]))
-      const bindings = args.nodes
-        .map((created) => {
-          const mapped = clientIdToNodeId[created.clientId]
-          const nodeId =
-            typeof mapped === 'string' && mapped.trim() ? mapped : resolveCanvasToolNodeId(created.clientId)
-          const node = nodeById.get(nodeId)
-          const meta = node?.meta as Record<string, unknown> | undefined
-          return {
-            nodeId,
-            stageId: 'generate',
-            provider:
-              typeof meta?.modelVendor === 'string'
-                ? meta.modelVendor
-                : typeof meta?.vendor === 'string'
-                  ? meta.vendor
-                  : '',
-            model: typeof meta?.modelKey === 'string' ? meta.modelKey : '',
-            ...(created.metadata ? { metadata: created.metadata } : {}),
-          }
-        })
-        .filter((binding) => binding.nodeId && binding.provider && binding.model)
-      return {
-        createdNodeIds: args.nodes
-          .map((created) => clientIdToNodeId[created.clientId])
-          .filter((value): value is string => typeof value === 'string' && Boolean(value.trim())),
-        connectedCount: typeof applied?.connectedCount === 'number' ? applied.connectedCount : 0,
-        bindings,
-      }
-    }
-    case 'production.arrange': {
-      const shotNodeIds = Array.isArray(data.shotNodeIds)
-        ? data.shotNodeIds.filter((id): id is string => typeof id === 'string' && id.trim().length > 0)
-        : []
-      const result = await arrangeStoryboardToTimeline(shotNodeIds.length ? { nodeIds: shotNodeIds } : {})
-      if (result.scopeError) throw new Error(result.scopeError)
-      if (!result.ok) {
-        if (result.total === 0) throw new Error('No shots are available to arrange on the timeline.')
-        const detail = 'error' in result.outcome && result.outcome.error
-          ? result.outcome.error
-          : 'reason' in result.outcome && result.outcome.reason
-            ? result.outcome.reason
-            : result.outcome.status
-        throw new Error(`Failed to arrange shots on the timeline: ${detail}`)
-      }
-      return {
-        arranged: result.sent.length,
-        total: result.total,
-        placed: result.sent.map((item) => ({ nodeId: item.nodeId, role: item.role, startFrame: item.startFrame })),
-        skipped: result.skipped,
-        timelineContract: arrangementReceipt(useWorkbenchStore.getState().timeline),
-      }
-    }
-    case 'production.verify-shots': {
-      // W1.5：qa 阶段审片（路径②）。driver 传本次已生成的镜头节点 id，渲染层复用现成审片闭环判分回传。
-      const shotNodeIds = Array.isArray(data.shotNodeIds)
-        ? data.shotNodeIds.filter((id): id is string => typeof id === 'string' && id.trim().length > 0)
-        : []
-      return verifyShotsForProduction(shotNodeIds, loaded)
-    }
+    case 'production.materialize-storyboard':
+      return materializeProductionStoryboard(data)
+    case 'production.arrange':
+      return arrangeProductionShots(data.shotNodeIds)
+    case 'production.verify-shots':
+      return verifyShotsForProduction(data.shotNodeIds, loaded)
     case 'production.export':
-      return productionExportManifest(projectId || activeId || '', useWorkbenchStore.getState())
+      return exportProductionTimeline(targetProjectId)
     default:
       throw new Error(i18n.t('runtime.capability.unknownOperation', { operation: op }))
   }

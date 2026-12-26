@@ -1,0 +1,28 @@
+{
+  "id": "canvas-drag-200-select-all",
+  "feature": "200 张图片卡全选（Cmd/Ctrl+A）后整体拖动一圈圆弧（2 秒）",
+  "script": "tests/perf/canvas-scale-bench.mjs",
+  "args": [
+    "--scales",
+    "I200",
+    "--scenarios",
+    "drag-nodes-all",
+    "--warmup",
+    "1"
+  ],
+  "scale": "200 个图片节点 / 100 条边，全选 200 张卡后整体拖动",
+  "metrics": [
+    "frameGapP95",
+    "longTasks",
+    "scriptMs"
+  ],
+  "budget": 33,
+  "budgetStatistic": "p95",
+  "group": "② 拖动",
+  "budgetStatus": "proposed",
+  "budgetBasis": "60Hz 下全选 200 张卡连续拖动，单轮与跨轮 p95 帧间隔不超过 2 帧（33ms），用于检验大选区批量坐标更新开销。",
+  "measurement": {
+    "state": "pending",
+    "reason": "全选拖动焦点清理与自适应选区罩子抓手已就绪，待安静窗口在同机跑满 5 轮后由协调写入基线（--update-baseline）。"
+  }
+}

@@ -91,10 +91,24 @@ describe("规划：成员、补参考、分波", () => {
     expect(plan.waves).toEqual([["char"], ["shot"]]);
   });
 
-  it("组生成不补上游：上游没图 → 下游拦下「等上游」，不裸跑", () => {
+  it("组生成同样补未出图上游：上游没图 → 先补上游再跑下游；上游忙不能勾 → 下游拦下「等上游」", () => {
     const plan = planGenerationScope({ intent: "group", selection: ["shot"], facts: facts([item("char"), item("shot")], [["char", "shot"]]) });
-    expect(plan.waves).toEqual([]);
-    expect(plan.blocked).toMatchObject([{ nodeId: "shot", reason: "missing-upstream" }]);
+    expect(plan.members).toEqual(["char", "shot"]);
+    expect(plan.waves).toEqual([["char"], ["shot"]]);
+    expect(plan.blocked).toEqual([]);
+
+    const busyUpstream = planGenerationScope({ intent: "group", selection: ["shot"], facts: facts([item("char", { busy: true }), item("shot")], [["char", "shot"]]) });
+    expect(busyUpstream.waves).toEqual([]);
+    expect(busyUpstream.blocked).toMatchObject([{ nodeId: "shot", reason: "missing-upstream" }]);
+  });
+
+  it("有图但未定妆的视觉锚：组生成 / 单发 / 交接三处都直接放行（#277）", () => {
+    const readyUnfrozen = facts([item("char", { visualAnchor: true, hasResult: true, frozen: false }), item("shot")], [["char", "shot"]]);
+    for (const intent of ["group", "single", "hand-over"] as const) {
+      const plan = planGenerationScope({ intent, selection: ["shot"], facts: readyUnfrozen });
+      expect(plan.waves, intent).toEqual([["shot"]]);
+      expect(plan.blocked, intent).toEqual([]);
+    }
   });
 });
 
