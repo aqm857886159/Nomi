@@ -1,5 +1,7 @@
 # 设计卡：Agent IPC 模型目录主进程单源收口、错误条保真与本地协议日志降噪
 
+> 📋 方案待拍板 · 状态由 docs-autosync 自动登记，作者请按实修改
+
 ```
 改动名：修 Agent 263KB availableModels IPC 溢出、错误条被洗成「生成失败」及本地协议 200/206 刷屏  线/负责人：agent-ipc-error-fixer  类别：[新界面][其他]
 ```

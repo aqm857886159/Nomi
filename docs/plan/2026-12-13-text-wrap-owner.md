@@ -1,5 +1,7 @@
 # 设计卡 · 换行规则只有一个主人：根上 `text-wrap: balance`，短末行进门岗
 
+> 📋 方案待拍板 · 状态由 docs-autosync 自动登记，作者请按实修改
+
 > **两步走（2026-12-14）**：本设计卡先只落第 1 步，范围是根上 `text-wrap: balance` 加短末行门岗，管「末行不剩 1–2 个真字」。按词断行（BudouX ∩ ICU、`PhraseText`、`<wbr>`、v2 判据）移到第 2 步，等第 1 步合入 main 以后再做，载体改用 C3。下面 ★0 的第 5–7 条、「第 2 轮补充」「第 3 轮补充」两段都留着当第 2 步的依据，已标「移至第 2 步」。为什么拆成两步，见 `docs/engineering/direction-checks/2026-12-14-cjk-phrase-break-source.md` 第 10 节。
 
 ```

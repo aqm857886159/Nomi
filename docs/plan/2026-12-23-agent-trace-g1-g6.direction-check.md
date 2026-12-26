@@ -1,5 +1,7 @@
 # 方向检查：本地轨迹混计重试与工具失败、误归因 `tool_retry_stopped` 与漏计 `cacheWrite`
 
+> 📋 方案待拍板 · 状态由 docs-autosync 自动登记，作者请按实修改
+
 **涉及文件**：`electron/agentLane/laneTraceRecorder.mts`、`electron/agentLane/laneTrace.mts`
 
 ## 1. 现象与根因

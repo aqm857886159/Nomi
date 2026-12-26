@@ -1,5 +1,7 @@
 # 方向检查：长对话压缩后丢失创作者原话 + `nomi.input` 角色归一
 
+> 📋 方案待拍板 · 状态由 docs-autosync 自动登记，作者请按实修改
+
 **这一处的全图在哪**：表外（关联概念登记 `docs/engineering/concept-owners/agent-lane.request-input-budget.json`、`docs/engineering/concept-owners/agent-lane.provider-input.json`）。
 
 ## 先查别人

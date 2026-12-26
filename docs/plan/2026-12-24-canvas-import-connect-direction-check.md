@@ -1,5 +1,7 @@
 # 方向检查：画布拖入与重复连线
 
+> 📋 方案待拍板 · 状态由 docs-autosync 自动登记，作者请按实修改
+
 触发：`src/i18n/`、`src/workbench/assets/`、`generationCanvas/` 下的 adapters、components、nodes 近 14 天 fix 次数过线。
 
 **这一处的全图在哪**：表外（`docs/engineering/seams.json` 没有这两处）。拖入、粘贴、素材库、节点上传都经 `src/workbench/generationCanvas/adapters/assetImportAdapter.ts`；手动连线都经 `src/workbench/generationCanvas/nodes/completeNodeConnection.ts`。

@@ -1,5 +1,7 @@
 # 方向检查：模型索引行格式与复制指令失配（`electron/agentLane/`）
 
+> 📋 方案待拍板 · 状态由 docs-autosync 自动登记，作者请按实修改
+
 **这一处的全图在哪**：表外（关联概念登记 `docs/engineering/concept-owners/agent.written-model-name.json`）。
 
 ## 先查别人

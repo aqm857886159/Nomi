@@ -1,5 +1,7 @@
 # Arch Wave W0-B：上游模型事实代码生成、下架模型编译期闭环与 VendorAuthType / tryModel 可用性收口（设计卡）
 
+> 📋 方案待拍板 · 状态由 docs-autosync 自动登记，作者请按实修改
+
 ```
 改动名：Arch Wave W0-B（上游模型事实生成 + 下架后继闭环 + VendorAuthType 与 tryModel 收口）
 线/负责人：arch-w0-b-builder

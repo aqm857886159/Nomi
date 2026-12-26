@@ -1,5 +1,7 @@
 # 任务 8 设计卡：任务中心 `gate.decide` 认 Run 现存待批门（修复带冒号门号被拒）
 
+> 📋 方案待拍板 · 状态由 docs-autosync 自动登记，作者请按实修改
+
 > 分支：`fix/task8-gate-decide-colon-id`（基于 `origin/main` `b841fe1f2`）
 > 档位：**严（四类 · 付费路径）**；根因合同：[`docs/fixes/2026-12-19-gate-decide-colon-id.root-cause.json`](../fixes/2026-12-19-gate-decide-colon-id.root-cause.json)
 

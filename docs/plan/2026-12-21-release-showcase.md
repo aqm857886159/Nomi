@@ -1,5 +1,7 @@
 # 版本亮点设计卡
 
+> 📋 方案待拍板 · 状态由 docs-autosync 自动登记，作者请按实修改
+
 ## ★0 同类产品与决定
 
 - [TapNow 首次打开新版画布](https://docs.tapnow.ai/en/docs/new-canvas/meet-the-new-canvas) 把短介绍接到创作入口，[放大预览](https://docs.tapnow.ai/en/docs/new-canvas/view-and-edit-media) 允许用方向键切换，Esc 回到原位。升级前保留单一更新决定，安装后才开放直达动作。

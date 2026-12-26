@@ -1,5 +1,7 @@
 # 设计卡：Agent 导出、停任务、删画布在任何一页都能做（先弹卡）
 
+> 📋 方案待拍板 · 状态由 docs-autosync 自动登记，作者请按实修改
+
 改动名：删执行前页面闸　线：I-drop-surface-gate　类别：[可打断] [花钱]（停生成任务：没花的不再花，花出去的如实说）
 
 方向检查：`docs/engineering/direction-checks/2026-12-22-lane-execution-gates.md`

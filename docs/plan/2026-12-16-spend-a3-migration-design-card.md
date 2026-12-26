@@ -1,5 +1,7 @@
 # A3 附属付费口迁入 ProductionRun
 
+> 📋 方案待拍板 · 状态由 docs-autosync 自动登记，作者请按实修改
+
 2026-12-16 · 并行线 #2 · 对照基线 978ffb47e · [逐口盘点](2026-12-16-legacy-spend-ports-inventory.md) · 花钱、长跑、可打断
 
 ## ★0 先查别人

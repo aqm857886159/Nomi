@@ -1,5 +1,7 @@
 # 方向检查：导演台浮层迁移 `@floating-ui/react` 后的模态覆盖守卫
 
+> 📋 方案待拍板 · 状态由 docs-autosync 自动登记，作者请按实修改
+
 **这一处的全图在哪**：表外（`src/workbench/generationCanvas/nodes/director/panels/Popover.tsx` 与 `src/design/modalInputLayer.ts` 之间）。
 
 ### 0. 一句话根因

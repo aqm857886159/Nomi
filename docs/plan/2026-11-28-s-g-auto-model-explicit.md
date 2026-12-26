@@ -1,5 +1,7 @@
 # S-G 「自动」处处写明实际模型名 + 默认模型设置收成图片 / 视频 2 行
 
+> 📋 方案待拍板 · 状态由 docs-autosync 自动登记，作者请按实修改
+
 - **线/负责人**：`impl-s-g-auto-model`
 - **日期**：`2026-11-28`
 - **拍板图**：`AutoModel`（`docs/design/boards/2026-11-27-auto-model/AutoModel.board.json`，用户 2026-11-27 按推荐定稿）

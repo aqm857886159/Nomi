@@ -1,5 +1,7 @@
 # 方向检查：`list_models` 未命中误报成功 & `exhausted()` 丢失连败归因
 
+> 📋 方案待拍板 · 状态由 docs-autosync 自动登记，作者请按实修改
+
 **涉及文件**：`electron/agentLane/laneModelRead.mts`、`electron/agentLane/laneTools.mts`、`electron/agentLane/laneHostRecovery.mts`、`electron/agentLane/laneRepeatedFailure.mts`
 
 ## 1. 现象与根因
