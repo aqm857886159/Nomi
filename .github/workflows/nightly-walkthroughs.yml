@@ -68,8 +68,7 @@ jobs:
         run: bash scripts/ci-install-chromium.sh
       - name: Set up the Linux command sandbox
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends bubblewrap socat
+          sudo bash scripts/ci-apt-install.sh sh -c 'apt-get update && apt-get install -y --no-install-recommends bubblewrap socat'
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
       - name: Build desktop surfaces
         run: pnpm run build

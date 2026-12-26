@@ -116,7 +116,7 @@ jobs:
         timeout-minutes: 2
         run: |
           set -euo pipefail
-          bash scripts/ci-install-lab-fonts.sh 4.0+ds-1 1:20230817+repack1-3
+          bash scripts/ci-apt-install.sh sh -c 'apt-get update && apt-get install -y --no-install-recommends fonts-inter=4.0+ds-1 fonts-noto-cjk=1:20230817+repack1-3'
           fc-cache -f
           fc-match --format='%{family}' Inter | grep -i Inter
           fc-match --format='%{family}' 'Noto Sans CJK SC' | grep 'Noto Sans CJK SC'
