@@ -1,0 +1,31 @@
+{
+  "name": "分镜批改（patch_shots）的切种清理、幂等追加与回执镜号约束",
+  "subject": "storyboard.patch-shots",
+  "lifecycle": "author",
+  "authority_kind": "decision",
+  "trust_domain": "renderer",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "src/workbench/generationCanvas/agent/storyboardPatchShots.ts",
+    "symbol": "previewStoryboardPatchShots"
+  },
+  "write_api": [
+    {
+      "path": "src/workbench/generationCanvas/agent/storyboardPatchShots.ts",
+      "symbol": "previewStoryboardPatchShots"
+    },
+    {
+      "path": "electron/shared/agentCapabilities/canvasWrite.ts",
+      "symbol": "changedShotIndexesSchema"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "src/workbench/generationCanvas/agent/storyboardPatchShots.test.ts",
+  "allowed_consumers": [
+    "src/workbench/generationCanvas/agent/applyCanvasToolCall.ts",
+    "electron/capabilityCore/capabilityExecutorRegistry.ts"
+  ],
+  "since": "2026-12-26",
+  "notes": "合同 docs/fixes/2026-12-26-storyboard-kind-160.root-cause.json：canvas.write 的 patch_shots 批改统一经 previewStoryboardPatchShots 预览并计算变更——切种时复用行编辑的 shotKindPatch 清理旧种专属参数且同批显式字段优先，promptAppend 重放不重复追加已匹配后缀；提交前以主进程与渲染端共用的 changedShotIndexesSchema 解析全选/指定行的实际回执镜号，输入批量上限仅约束显式 indexes 数组。"
+}
