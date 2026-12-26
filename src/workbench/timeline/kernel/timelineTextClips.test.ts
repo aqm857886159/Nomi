@@ -140,6 +140,55 @@ describe('timeline 文字 clip 编辑', () => {
     expect(timelineReceipt(gapped, backward.timeline, backwardMove, backward, []).notes).toBeUndefined()
   })
 
+  it.each([30, 45, 60])('带空隙（%i 帧）先移中段再移首尾（t2→p2, t1→p1, t3→p0）不把已就位字幕推偏', (gap) => {
+    const duration = 30
+    const [p0, p1, p2] = [0, duration + gap, (duration + gap) * 2]
+    const gapped = add(add(add(createDefaultTimeline(), 't1', 'caption', p0, duration), 't2', 'caption', p1, duration), 't3', 'caption', p2, duration)
+    const expectedForward = [['t3', p0, p0 + duration], ['t1', p1, p1 + duration], ['t2', p2, p2 + duration]]
+    const expectedBackward = [['t2', p0, p0 + duration], ['t3', p1, p1 + duration], ['t1', p2, p2 + duration]]
+
+    const sequences: Array<{ ops: TimelineOperation[]; expected: typeof expectedForward }> = [
+      {
+        ops: [
+          { kind: 'move', clipId: 't2', startFrame: p2 },
+          { kind: 'move', clipId: 't1', startFrame: p1 },
+          { kind: 'move', clipId: 't3', startFrame: p0 },
+        ],
+        expected: expectedForward,
+      },
+      {
+        ops: [
+          { kind: 'text', action: 'edit', clipId: 't2', startFrame: p2, endFrame: p2 + duration },
+          { kind: 'text', action: 'edit', clipId: 't1', startFrame: p1, endFrame: p1 + duration },
+          { kind: 'text', action: 'edit', clipId: 't3', startFrame: p0, endFrame: p0 + duration },
+        ],
+        expected: expectedForward,
+      },
+      {
+        ops: [
+          { kind: 'text', action: 'edit', clipId: 't1', startFrame: p2, endFrame: p2 + duration },
+          { kind: 'text', action: 'edit', clipId: 't2', startFrame: p0, endFrame: p0 + duration },
+          { kind: 'text', action: 'edit', clipId: 't3', startFrame: p1, endFrame: p1 + duration },
+        ],
+        expected: expectedBackward,
+      },
+    ]
+
+    for (const { ops, expected } of sequences) {
+      const batch = editTimeline(gapped, ops)
+      expect(batch.ok).toBe(true)
+      expect(spans(batch.timeline)).toEqual(expected)
+      expect(timelineReceipt(gapped, batch.timeline, ops, batch, []).notes).toBeUndefined()
+
+      const sequential = ops.reduce<KernelTimeline>((state, op) => {
+        const step = editTimeline(state, [op])
+        expect(step.ok).toBe(true)
+        return step.timeline
+      }, gapped)
+      expect(spans(sequential)).toEqual(expected)
+    }
+  })
+
   it('只动一头 = 改长短：碰到相邻字幕停住，不改另一头，至少留 1 帧', () => {
     const base = add(add(createDefaultTimeline(), 'a', 'caption', 0), 'b', 'caption', 120)
     expect(spans(time(base, 'a', 0, 45).timeline)).toEqual([['a', 0, 45], ['b', 120, 210]])

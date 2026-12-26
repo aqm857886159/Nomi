@@ -93,7 +93,8 @@ export function reorder(clip: Span, blocks: readonly Span[], index: number, want
 
 /**
  * 把一段放到某一帧：看它的边到没到邻居的中点，到了就排到那一侧（正好压在中点上也算到了）。
- * 次序没变且落点是空位就原样放下；次序变了走 reorder 收旧洞、在落点开等长空位，保证带空隙轮换不漂移。
+ * 落点是片尾内的空位时，次序没变、或跨过的邻居离落点本就比离旧位更宽就原样放下；
+ * 否则走 reorder 收旧洞、在落点开等长空位，保证各种顺序的带空隙轮换不漂移。
  */
 export function insertInOrder<C extends Span & { id: string }>(clips: readonly C[], clip: C, startFrame: number, duration = clip.endFrame - clip.startFrame): { clips: C[]; time?: TimeMap } {
   const endFrame = startFrame + duration
@@ -102,6 +103,13 @@ export function insertInOrder<C extends Span & { id: string }>(clips: readonly C
   const blocks = blocksOf(others)
   const onward = startFrame > clip.startFrame
   const index = blocks.map((block) => (block.startFrame + block.endFrame) / 2).filter((middle) => onward ? middle <= endFrame : middle < startFrame).length
+  const free = startFrame < (blocks.at(-1)?.endFrame ?? 0) && blocks.every((block) => startFrame >= block.endFrame || block.startFrame >= endFrame)
+  if (free) {
+    const from = blocks.filter((block) => block.startFrame < clip.startFrame).length
+    const keepPlace = index === from
+      || (index < from ? blocks[index].startFrame - endFrame >= clip.startFrame - blocks[from - 1].endFrame : startFrame - blocks[index - 1].endFrame >= blocks[from].startFrame - clip.endFrame)
+    if (keepPlace) return { clips: [...others, place(startFrame)] }
+  }
   const { at, time } = reorder(clip, blocks, index, startFrame, duration)
   return { clips: [...others.map((item) => moveTo(item, time(item.startFrame))), place(at)], time }
 }
