@@ -86,7 +86,7 @@ export function TextClipFields({ clip, portrait, single = false }: { clip: Timel
       </label>
       {caption && <>
         <label className={row}>{t('timelinePreview.textStyle.color')}
-          <input type="color" className="h-6 w-12 cursor-pointer bg-transparent" value={clip.look?.color ?? preset.color}
+          <input type="color" className="h-6 w-12 cursor-pointer appearance-none border-0 bg-transparent p-0 [&::-webkit-color-swatch-wrapper]:p-0 [&::-webkit-color-swatch]:rounded-[var(--nomi-radius-sm)] [&::-webkit-color-swatch]:border [&::-webkit-color-swatch]:border-solid [&::-webkit-color-swatch]:border-[var(--workbench-border)]" value={clip.look?.color ?? preset.color}
             onChange={event => update(clip.id, applyToAll, { color: event.currentTarget.value })} />
         </label>
         <label className={row}>{t('timelinePreview.textStyle.position')}
