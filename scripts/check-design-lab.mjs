@@ -145,7 +145,7 @@ if (LANE === 'orphan') {
 // `tsconfig.json` 只 include `src/main.tsx` 并顺着 import 图走，而实验室**刻意**不在那张图里
 // （那正是它进不了安装包的原因）。副作用是：实验室代码此前一行都没被类型检查覆盖——
 // 一处少了一层 `../` 的相对路径能一路静默到 Playwright 跑十几分钟后整屏白屏。
-// 防线建在最早能拦住的那层（R28）：先跑一遍 tsconfig.devlab.json，再谈截图。
+// 照规则 R17「加门岗、门岗红了」：先跑一遍 tsconfig.devlab.json，再谈截图。
 //
 // 堆上限归统一 tsc 入口；同类先例：docs/engineering/direction-checks/2026-11-14-design-lab-tsc-heap.md。
 if (!MIRRORS_ONLY) {
