@@ -20,6 +20,7 @@ import { createAgentRuntimeFixture, FIXTURE_TEXT_MODEL_LABEL, flattenRequestText
 import {
   APPROVAL_CARD, COLLAPSED_DOCK, COMPOSER, COMPOSER_INPUT, COMPOSER_SEND, PREVIEW_PANEL, TOOL_RECEIPT, USER_BUBBLE,
   ASSISTANT_MESSAGE, PROCESS, chooseAssistantModel, hasToolResult, openProcess, recorded, expectComposerText, expectComposerFocused } from './agent-runtime-walk-support.mjs'
+import { collapseAgentPanel } from './_shell.mjs'
 import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const shotsDir = walkEvidenceDir({ configured: process.env.EVIDENCE_DIR })
@@ -126,7 +127,7 @@ try {
   await snap('01-dock-before')
 
   // ③ 停靠 → 收起 → 点顶栏入口回到停靠 → 浮窗 → 停靠（旧小球的右键菜单随小球删掉，换摆法在面板头三选一里换，设计卡 ★1c）。
-  await clickOrFail(panel.locator('[data-agent-form-to="collapse"]'), '停靠 → 收起')
+  await collapseAgentPanel(win, '停靠 → 收起')
   await expect(ball, '没收起（顶栏入口没回到收着）').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
   await expect(ball, '顶栏入口没报等你确认').not.toHaveAttribute('data-pending', '0')
   // 真实待确认（不是注入的显示态）：顶栏入口保持 toggle 并带待确认态，右下收起小方展示 28 舞台的 needs-confirm 脸与槽位里的待确认数。
@@ -184,7 +185,7 @@ try {
 
   // ⑥ 设计卡 ★9 反例「面板开着时刚做完却挂上了未读点」：上面那轮回复是面板开着时到的，收起后顶栏入口不许冒未读点
   // （未读只记收起期间来的；board:AgentPersona/variant.unread，落点在顶栏入口）。
-  await clickOrFail(panel.locator('[data-agent-form-to="collapse"]'), '回复到齐后 停靠 → 收起')
+  await collapseAgentPanel(win, '回复到齐后 停靠 → 收起')
   await expect(ball, '没收起（顶栏入口没回到收着）').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
   await expect(ball, '面板开着时到的回复被记成了未读').not.toHaveAttribute('data-status', 'unread')
   const quietBall = await proveProbe(ball.locator('[data-nomi-entry-toggle]'), '收起后顶栏入口的开关在（判未读点之前先证探针活着）')

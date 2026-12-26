@@ -508,6 +508,7 @@ try {
     ((await persisted()).tracks.find((track) => track.id === 'audioTrack')?.clips ?? [])[0]?.startFrame === 0,
     `startFrame=${((await persisted()).tracks.find((track) => track.id === 'audioTrack')?.clips ?? [])[0]?.startFrame}`)
 
+  await closeRailDrawer(win, 'assets')
   const musicTrack = timelinePanel.locator('[data-track-type="audio"]').first()
   await clickOrFail(musicTrack.getByRole('button', { name: '静音轨道' }).first(), '把配乐轨静音')
   await expect.poll(async () => ((await persisted()).tracks.find((track) => track.id === 'audioTrack')?.clips ?? [])[0]?.audio?.muted ?? false,
@@ -515,7 +516,6 @@ try {
   check('轨道头静音写进 clip.audio（导出据此走）', true)
   await clickOrFail(musicTrack.getByRole('button', { name: '取消轨道静音' }).first(), '取消配乐轨静音')
 
-  await closeRailDrawer(win, 'assets')
   await clickTimelineBlank(win)
   await expectSide('chat', '点轨道空白处应当取消选中、回到对话')
   check('点轨道空白处能取消选中、回到对话', true)
