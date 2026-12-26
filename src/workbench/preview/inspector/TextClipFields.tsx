@@ -1,7 +1,7 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconMinus, IconPlus } from '@tabler/icons-react'
-import { DesignSwitch, NomiSelect, WorkbenchIconButton } from '../../../design'
+import { DesignSwitch, NomiSelect, WorkbenchButton, WorkbenchIconButton } from '../../../design'
 import { useWorkbenchStore } from '../../workbenchStore'
 import type { TimelineTextClip } from '../../timeline/timelineTypes'
 import { drawTextBox } from '../../timeline/textOverlayCanvas'
@@ -45,7 +45,7 @@ export function TextClipFields({ clip, portrait, single = false }: { clip: Timel
     <>
       {caption && <div className="grid grid-cols-5 gap-1">
         {CAPTION_PRESETS.map(({ preset: id }, index) => (
-          <button key={id} type="button" aria-label={`${sample} 0${index + 1}`} aria-pressed={preset.preset === id}
+          <WorkbenchButton key={id} type="button" variant="text" aria-label={`${sample} 0${index + 1}`} aria-pressed={preset.preset === id}
             className="flex h-9 items-center justify-center rounded-[var(--nomi-radius-sm)] bg-nomi-ink-10 hover:bg-nomi-ink-20 aria-pressed:bg-nomi-ink-40"
             onClick={() => update(clip.id, applyToAll, { preset: id })}>
             <canvas width={112} height={96} className="w-full max-w-10" ref={node => {
@@ -57,7 +57,7 @@ export function TextClipFields({ clip, portrait, single = false }: { clip: Timel
               drawTextBox(ctx, { ...clip, look: { preset: id }, fontFamily: undefined, text: sample, scale: id === 'legacy-bar' ? 4 : 5, position: { x: 0.5, y: 0.5 } }, 180, 120)
               ctx.restore()
             }} />
-          </button>
+          </WorkbenchButton>
         ))}
       </div>}
       <label className={row}>
