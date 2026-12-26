@@ -122,7 +122,7 @@ describe('add_clips', () => {
     const from = (letter: string, target: string, mode: 'first_frame' | 'reference' = 'first_frame') => ({ id: `${letter}-${target}`, source: `node-${letter}`, target: `node-${target}`, mode })
     useGenerationCanvasStore.setState({
       nodes: [
-        shot('who', 'image', { categoryId: 'characters' }), shot('ref', 'image'), shot('pf', 'image', { ...frame }), shot('qf', 'image', { ...frame, ...notReady }),
+        shot('who', 'image', { categoryId: 'cast' }), shot('ref', 'image'), shot('pf', 'image', { ...frame }), shot('qf', 'image', { ...frame, ...notReady }),
         shot('p', 'video', { shotIndex: 1, ...notReady }), shot('q', 'video', { shotIndex: 2, ...notReady }),
       ],
       edges: [from('who', 'p'), from('ref', 'p', 'reference'), from('pf', 'p'), from('who', 'q'), from('qf', 'q')],

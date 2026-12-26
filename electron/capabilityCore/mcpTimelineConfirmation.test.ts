@@ -134,7 +134,7 @@ describe('which timeline edits run without a human answer', () => {
     { id: 'frame-1', kind: 'image', categoryId: 'shots', meta: { storyboardKeyframe: true } },
     { id: 'frame-of-deleted-shot', kind: 'image', categoryId: 'shots', meta: { storyboardKeyframe: true } },
     { id: 'music-1', kind: 'audio', categoryId: 'shots' },
-    { id: 'character-1', kind: 'image', categoryId: 'characters' },
+    { id: 'character-1', kind: 'image', categoryId: 'cast' },
     { id: 'sheet-1', kind: 'image', categoryId: 'shots', meta: { referenceSheet: true } },
   ]
   const edges = [
