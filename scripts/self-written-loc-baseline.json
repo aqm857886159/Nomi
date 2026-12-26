@@ -1,6 +1,6 @@
 {
   "$comment": "src/、electron/ 内登记的非领域生产源码。通用区覆盖领域，重叠路径只计一次。按物理行计，含空行和注释。maxLoc 默认只许下调；确需上调必须同时在 increases 追加台账（id / capability / lines / alternativesChecked / whyNotIntegrated，且 maxLoc 增量 ≤ lines 合计 ≤ 实测增量）并附协调确认记录（self-written-loc-increase）。",
-  "maxLoc": 57966,
+  "maxLoc": 58027,
   "increases": [
     {
       "id": "timeline-copy-paste-and-keys",
@@ -41,6 +41,26 @@
         }
       ],
       "whyNotIntegrated": "现成的变基要有可映射的逐步操作，整段改写给不出；编辑器类工具只核对文件文本，不认分镜字段、画布节点和时间轴字幕，也不知道模型这一轮实际看到了哪几格。这层核对只能按我们的领域字段写。"
+    },
+    {
+      "id": "agent-keeps-hand-edits-landing",
+      "capability": "助手自己写上画布的值算它看过；重开后没看过只给现状、不当失败",
+      "lines": 61,
+      "alternativesChecked": [
+        {
+          "name": "prosemirror-collab · rebase",
+          "source": "https://github.com/ProseMirror/prosemirror-collab/blob/master/src/collab.ts#L12-L29"
+        },
+        {
+          "name": "Claude Code · Edit 工具的改前先读核对",
+          "source": "https://code.claude.com/docs/en/tools-reference#edit-tool-behavior"
+        },
+        {
+          "name": "Zed · edit_file_tool",
+          "source": "https://github.com/zed-industries/zed/blob/main/crates/agent/src/tools/edit_file_tool.rs#L2345-L2367"
+        }
+      ],
+      "whyNotIntegrated": "落画布补的值和哪几格是这一笔写的，只有分镜落地那一步知道；现成的协作和编辑器库不认分镜字段与画布节点。没看过与看过又变了的区分长在已有的核对里，不另开一层。"
     }
   ]
 }
