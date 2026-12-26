@@ -373,6 +373,7 @@ aside.attribution > a { display: inline-block; margin-top: 10px; font-family: va
 .mp-sec-head h2 { margin: 0; font-family: var(--font-serif); font-weight: 700; font-size: 34px; line-height: 1.25; scroll-margin-top: 68px; }
 .mp-sec-more { margin-left: auto; font-size: 15px; color: var(--ink-2); text-decoration: none; }
 .mp-sec-more:hover { color: var(--accent); }
+.mp-sec-links { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 16px; margin-left: auto; }
 .mp-sec-foot { margin: 0; font-size: 13px; color: var(--ink-3); line-height: 1.6; }
 
 /* 作品墙：转存的静音循环短片，6 列网格，每行条数由条数算（clips.mjs wallRowCounts），不留空格 */
@@ -630,7 +631,7 @@ body.mp-lock { overflow: hidden; }
   
   <div class="cols">
     <div class="mp-col-stack">
-      <div class="mp-sec-head"><h2 id="prompts">How to prompt it</h2></div>
+      <div class="mp-sec-head"><h2 id="prompts">How to prompt it</h2><span class="mp-sec-links"><a class="mp-sec-more" href="/en/watch/ai-unboxing">Storyboarding lessons →</a></span></div>
       <ul class="mp-tips-list"><li><span class="mp-tip-lead">Prompting works the same way as MiniMax H3</span><span class="mp-tip-desc">describe the relationship between your references in one sentence rather than filling in a fixed task template.</span></li><li><span class="mp-tip-lead"><strong>Use bracketed camera tags</strong> like [pan] or [zoom] right after the relevant description.</span></li><li><span class="mp-tip-lead">First/last-frame accepts 0, 1, or 2 images</span><span class="mp-tip-desc">with no image, it becomes plain text-to-video.</span></li><li><span class="mp-tip-lead"><strong>Reference mode caps mixed inputs at 12 files total</strong> (images, video and audio combined) — the same per-type limits as MiniMax H3 apply.</span></li><li><span class="mp-tip-lead"><strong>Duration is an integer from 5–15 seconds</strong>, a slightly higher floor than MiniMax H3's 4 seconds — don't ask for anything under 5.</span></li></ul>
     </div>
     <div class="mp-col-stack">
@@ -641,7 +642,7 @@ The character keeps the look from reference image 1, moving to the street-dance 
 [follow shot] keep the character centered in frame, with a neon-lit night market in the background.</pre>
   <div class="mp-prompt-actions">
     <button class="mp-btn-copy" type="button" data-copy="prompt-minimax-h3-max-1"><span class="copy-idle">Copy</span><span class="copy-done">Copied</span></button>
-    <a class="mp-btn-open" data-download-nomi href="#download-options">Open in Nomi</a>
+    <a class="mp-btn-open" data-download-nomi href="#download-options">Download Nomi</a>
   </div>
 </div>
 

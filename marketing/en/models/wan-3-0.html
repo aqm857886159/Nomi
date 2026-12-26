@@ -373,6 +373,7 @@ aside.attribution > a { display: inline-block; margin-top: 10px; font-family: va
 .mp-sec-head h2 { margin: 0; font-family: var(--font-serif); font-weight: 700; font-size: 34px; line-height: 1.25; scroll-margin-top: 68px; }
 .mp-sec-more { margin-left: auto; font-size: 15px; color: var(--ink-2); text-decoration: none; }
 .mp-sec-more:hover { color: var(--accent); }
+.mp-sec-links { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 16px; margin-left: auto; }
 .mp-sec-foot { margin: 0; font-size: 13px; color: var(--ink-3); line-height: 1.6; }
 
 /* 作品墙：转存的静音循环短片，6 列网格，每行条数由条数算（clips.mjs wallRowCounts），不留空格 */
@@ -630,7 +631,7 @@ body.mp-lock { overflow: hidden; }
   
   <div class="cols">
     <div class="mp-col-stack">
-      <div class="mp-sec-head"><h2 id="prompts">How to prompt it</h2></div>
+      <div class="mp-sec-head"><h2 id="prompts">How to prompt it</h2><span class="mp-sec-links"><a class="mp-sec-more" href="/en/watch/ai-unboxing">Storyboarding lessons →</a></span></div>
       <ul class="mp-tips-list"><li><span class="mp-tip-lead">Prompts have generous headroom, up to 20,000 characters</span><span class="mp-tip-desc">enough to spell out scene, characters, and camera work in detail.</span></li><li><span class="mp-tip-lead">First/last-frame mode and omni-reference mode are mutually exclusive</span><span class="mp-tip-desc">choosing first/last-frame rules out adding reference images, video, or audio, and vice versa.</span></li><li><span class="mp-tip-lead">Reference video and audio duration is counted per clip</span><span class="mp-tip-desc">1–15 seconds each, and combined with the output length, the total can't exceed 30 seconds.</span></li><li><span class="mp-tip-lead">Leave the aspect ratio on adaptive unless you're sure</span><span class="mp-tip-desc">it's inferred from your reference material by default, and forcing a ratio can clash with what you supplied.</span></li><li><span class="mp-tip-lead">Decide on audio up front</span><span class="mp-tip-desc">it's on by default, so switch it off explicitly if you don't want generated sound.</span></li></ul>
     </div>
     <div class="mp-col-stack">
@@ -639,7 +640,7 @@ body.mp-lock { overflow: hidden; }
   <pre class="mp-prompt-code prompt-text" id="prompt-wan-3-0-1">A 1080p single continuous shot. A woman in her mid-twenties with wavy copper-red hair and a cream knit sweater leans on the wooden rail of a pier at golden hour. She turns to the camera and says with a warm, amused expression: "Nobody filmed this. Somebody typed it." She smiles as a gentle breeze lifts her hair. Low warm sun from the left, sea softly blurred in the background, 50mm lens, shallow depth of field. Audio: her clear warm voice in American English, gentle waves against the pier, a light breeze, distant gulls. No background music.</pre>
   <div class="mp-prompt-actions">
     <button class="mp-btn-copy" type="button" data-copy="prompt-wan-3-0-1"><span class="copy-idle">Copy</span><span class="copy-done">Copied</span></button>
-    <a class="mp-btn-open" data-download-nomi href="#download-options">Open in Nomi</a>
+    <a class="mp-btn-open" data-download-nomi href="#download-options">Download Nomi</a>
   </div>
 </div>
       <details class="mp-details-box">
@@ -650,7 +651,7 @@ body.mp-lock { overflow: hidden; }
   <pre class="mp-prompt-code prompt-text" id="prompt-wan-3-0-2">A cinematic night market sequence in three shots. Shot 1 [0-6s]: Wide shot, a street food stall glows under red paper lanterns in light rain as a cook tosses noodles in a wok and a burst of flame leaps up. Shot 2 [7-13s]: Hard cut to a close-up of the wok, noodles and vegetables flipping through flames in slow motion, sparks and steam rising. Shot 3 [14-20s]: Hard cut to a medium shot, the cook slides a steaming plate across the counter toward the camera and smiles. Audio: sizzling wok, spitting oil, soft patter of rain, distant night market chatter. No background music.</pre>
   <div class="mp-prompt-actions">
     <button class="mp-btn-copy" type="button" data-copy="prompt-wan-3-0-2"><span class="copy-idle">Copy</span><span class="copy-done">Copied</span></button>
-    <a class="mp-btn-open" data-download-nomi href="#download-options">Open in Nomi</a>
+    <a class="mp-btn-open" data-download-nomi href="#download-options">Download Nomi</a>
   </div>
 </div>
 <div class="mp-prompt-card">
@@ -658,7 +659,7 @@ body.mp-lock { overflow: hidden; }
   <pre class="mp-prompt-code prompt-text" id="prompt-wan-3-0-3">A cinematic fashion runway show. @Image 1 and @Image 2 walk side-by-side down a minimalist concrete runway, keeping each character's exact face and outfit distinct without blending. Crisp high-contrast overhead spotlighting. @Image 1 turns her head slightly left while @Image 2 gazes steadily forward. Camera tracks smoothly backward in front of them at a low angle. Audio: heavy bass electronic runway beat, synchronized heels clicking on concrete. No dialogue.</pre>
   <div class="mp-prompt-actions">
     <button class="mp-btn-copy" type="button" data-copy="prompt-wan-3-0-3"><span class="copy-idle">Copy</span><span class="copy-done">Copied</span></button>
-    <a class="mp-btn-open" data-download-nomi href="#download-options">Open in Nomi</a>
+    <a class="mp-btn-open" data-download-nomi href="#download-options">Download Nomi</a>
   </div>
 </div>
   </div>

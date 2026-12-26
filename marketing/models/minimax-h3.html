@@ -373,6 +373,7 @@ aside.attribution > a { display: inline-block; margin-top: 10px; font-family: va
 .mp-sec-head h2 { margin: 0; font-family: var(--font-serif); font-weight: 700; font-size: 34px; line-height: 1.25; scroll-margin-top: 68px; }
 .mp-sec-more { margin-left: auto; font-size: 15px; color: var(--ink-2); text-decoration: none; }
 .mp-sec-more:hover { color: var(--accent); }
+.mp-sec-links { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 16px; margin-left: auto; }
 .mp-sec-foot { margin: 0; font-size: 13px; color: var(--ink-3); line-height: 1.6; }
 
 /* 作品墙：转存的静音循环短片，6 列网格，每行条数由条数算（clips.mjs wallRowCounts），不留空格 */
@@ -630,7 +631,7 @@ body.mp-lock { overflow: hidden; }
   
   <div class="cols">
     <div class="mp-col-stack">
-      <div class="mp-sec-head"><h2 id="prompts">提示词怎么写</h2></div>
+      <div class="mp-sec-head"><h2 id="prompts">提示词怎么写</h2><span class="mp-sec-links"><a class="mp-sec-more" href="/watch/ai-unboxing">分镜课 →</a></span></div>
       <ul class="mp-tips-list"><li><span class="mp-tip-lead"><strong>直接用一句话描述参考素材之间的关系</strong>，比如"参照视频 1 的运镜，让图片 2 里的角色对口型唱音频 3"，不用套固定任务模板。</span></li><li><span class="mp-tip-lead"><strong>纯文生视频要指定比例</strong>（不支持自适应），参考模式下比例可以留空走自适应。</span></li><li><span class="mp-tip-lead"><strong>用方括号写运镜指令</strong>，比如 [推镜]、[拉镜]，加在关键描述后面控制镜头运动。</span></li><li><span class="mp-tip-lead">参考素材分三类各有上限</span><span class="mp-tip-desc">参考图最多 9 张、参考视频最多 3 段（每段 2–15 秒，合计不超过 15 秒）、参考音频最多 3 段（合计不超过 15 秒）。</span></li><li><span class="mp-tip-lead"><strong>拿不准复杂提示词怎么写，可以先过一遍官方的 H3-Context-IR 接口</strong>，把描述扩写成更详细的结构化提示词，再拿去生成视频。</span></li></ul>
     </div>
     <div class="mp-col-stack">
@@ -643,7 +644,7 @@ overall_soundscape: Heavy hiss of boiling broth, bubbling water, faint murmurs o
 non_diegetic_music: Low-fi ambient jazz instrumental with warm vinyl crackle.</pre>
   <div class="mp-prompt-actions">
     <button class="mp-btn-copy" type="button" data-copy="prompt-minimax-h3-1"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button>
-    <a class="mp-btn-open" data-download-nomi href="#download-options">在 Nomi 里打开</a>
+    <a class="mp-btn-open" data-download-nomi href="#download-options">下载 Nomi</a>
   </div>
 </div>
       <details class="mp-details-box">
@@ -660,7 +661,7 @@ overall_soundscape: Roaring vintage engine, tires humming against asphalt, rushi
 non_diegetic_music: Upbeat driving indie-rock synth bassline.</pre>
   <div class="mp-prompt-actions">
     <button class="mp-btn-copy" type="button" data-copy="prompt-minimax-h3-2"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button>
-    <a class="mp-btn-open" data-download-nomi href="#download-options">在 Nomi 里打开</a>
+    <a class="mp-btn-open" data-download-nomi href="#download-options">下载 Nomi</a>
   </div>
 </div>
   </div>

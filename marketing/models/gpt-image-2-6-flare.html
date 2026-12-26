@@ -373,6 +373,7 @@ aside.attribution > a { display: inline-block; margin-top: 10px; font-family: va
 .mp-sec-head h2 { margin: 0; font-family: var(--font-serif); font-weight: 700; font-size: 34px; line-height: 1.25; scroll-margin-top: 68px; }
 .mp-sec-more { margin-left: auto; font-size: 15px; color: var(--ink-2); text-decoration: none; }
 .mp-sec-more:hover { color: var(--accent); }
+.mp-sec-links { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 16px; margin-left: auto; }
 .mp-sec-foot { margin: 0; font-size: 13px; color: var(--ink-3); line-height: 1.6; }
 
 /* 作品墙：转存的静音循环短片，6 列网格，每行条数由条数算（clips.mjs wallRowCounts），不留空格 */
@@ -616,7 +617,7 @@ body.mp-lock { overflow: hidden; }
   <span id="cases" class="mp-anchor-alias" aria-hidden="true"></span>
   <div class="cols">
     <div class="mp-col-stack">
-      <div class="mp-sec-head"><h2 id="prompts">提示词怎么写</h2></div>
+      <div class="mp-sec-head"><h2 id="prompts">提示词怎么写</h2><span class="mp-sec-links"><a class="mp-sec-more" href="/watch/ai-unboxing">分镜课 →</a></span></div>
       <ul class="mp-tips-list"><li><span class="mp-tip-lead">改图使用 Change / Keep 双段句式</span><span class="mp-tip-desc">前面只写要改的目标，后面逐项列出必须保留不变的元素。</span></li><li><span class="mp-tip-lead">把要写进图里的字放进引号</span><span class="mp-tip-desc">明确字体风格（serif / sans-serif）和排版区域。</span></li><li><span class="mp-tip-lead">草稿先用 medium 质量</span><span class="mp-tip-desc">构图和光影敲定后再按需拉高到 <code>high</code> 或 <code>max</code>。</span></li></ul>
     </div>
     <div class="mp-col-stack">
@@ -625,7 +626,7 @@ body.mp-lock { overflow: hidden; }
   <pre class="mp-prompt-code prompt-text" id="prompt-gpt-image-2-6-flare-1">Change: Replace the canvas tote bag on the model's shoulder with a structured cognac-leather crossbody bag with brushed brass hardware. Keep: The model's pose, facial expression, linen trench coat, overcast street lighting, shadows, and cobblestone background completely identical.</pre>
   <div class="mp-prompt-actions">
     <button class="mp-btn-copy" type="button" data-copy="prompt-gpt-image-2-6-flare-1"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button>
-    <a class="mp-btn-open" data-download-nomi href="#download-options">在 Nomi 里打开</a>
+    <a class="mp-btn-open" data-download-nomi href="#download-options">下载 Nomi</a>
   </div>
 </div>
       <details class="mp-details-box">
@@ -636,7 +637,7 @@ body.mp-lock { overflow: hidden; }
   <pre class="mp-prompt-code prompt-text" id="prompt-gpt-image-2-6-flare-2">Minimalist matte olive aluminum travel tumbler centered in studio softbox lighting, subtle specular highlights, clean crisp silhouette, isolated on transparent background with no cast shadow on a ground plane.</pre>
   <div class="mp-prompt-actions">
     <button class="mp-btn-copy" type="button" data-copy="prompt-gpt-image-2-6-flare-2"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button>
-    <a class="mp-btn-open" data-download-nomi href="#download-options">在 Nomi 里打开</a>
+    <a class="mp-btn-open" data-download-nomi href="#download-options">下载 Nomi</a>
   </div>
 </div>
   </div>

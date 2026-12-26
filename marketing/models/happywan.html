@@ -373,6 +373,7 @@ aside.attribution > a { display: inline-block; margin-top: 10px; font-family: va
 .mp-sec-head h2 { margin: 0; font-family: var(--font-serif); font-weight: 700; font-size: 34px; line-height: 1.25; scroll-margin-top: 68px; }
 .mp-sec-more { margin-left: auto; font-size: 15px; color: var(--ink-2); text-decoration: none; }
 .mp-sec-more:hover { color: var(--accent); }
+.mp-sec-links { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 16px; margin-left: auto; }
 .mp-sec-foot { margin: 0; font-size: 13px; color: var(--ink-3); line-height: 1.6; }
 
 /* 作品墙：转存的静音循环短片，6 列网格，每行条数由条数算（clips.mjs wallRowCounts），不留空格 */
@@ -630,7 +631,7 @@ body.mp-lock { overflow: hidden; }
   
   <div class="cols">
     <div class="mp-col-stack">
-      <div class="mp-sec-head"><h2 id="prompts">提示词怎么写</h2></div>
+      <div class="mp-sec-head"><h2 id="prompts">提示词怎么写</h2><span class="mp-sec-links"><a class="mp-sec-more" href="/watch/ai-unboxing">分镜课 →</a></span></div>
       <ul class="mp-tips-list"><li><span class="mp-tip-lead">单镜或分段必须显式声明</span><span class="mp-tip-desc">一镜到底写 <code>One continuous shot, no cuts</code>；多镜头写 <code>0-8s:</code>、<code>8-20s:</code> 时间戳范围。</span></li><li><span class="mp-tip-lead">人声与拟音用标点隔离</span><span class="mp-tip-desc">台词用引号与语气修饰，声效用 <code>{ }</code> 括起来。</span></li><li><span class="mp-tip-lead">明确关闭多余字幕和配乐</span><span class="mp-tip-desc">需要干净干声与无字画面时在末尾加上 <code>No background music, no subtitles</code>。</span></li></ul>
     </div>
     <div class="mp-col-stack">
@@ -639,7 +640,7 @@ body.mp-lock { overflow: hidden; }
   <pre class="mp-prompt-code prompt-text" id="prompt-happywan-1">A woman in her 30s with dark curly hair tied up in a red bandana and a white apron leans out of a mint-green food truck window, holding a paper boat of fish tacos toward the camera with a wide grin. Close mid-shot at eye level, steady handheld drift. Warm morning sunlight, shallow depth of field. One continuous shot, no cuts. Sound: {muffled street chatter, distant traffic}, her voice warm and quick: "Fresh catch every morning, come hungry!" No background music, no subtitles.</pre>
   <div class="mp-prompt-actions">
     <button class="mp-btn-copy" type="button" data-copy="prompt-happywan-1"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button>
-    <a class="mp-btn-open" data-download-nomi href="#download-options">在 Nomi 里打开</a>
+    <a class="mp-btn-open" data-download-nomi href="#download-options">下载 Nomi</a>
   </div>
 </div>
       <details class="mp-details-box">
@@ -650,7 +651,7 @@ body.mp-lock { overflow: hidden; }
   <pre class="mp-prompt-code prompt-text" id="prompt-happywan-2">0-8s: A trail runner in a neon windbreaker jogs steadily along a narrow cliffside path at sunrise; medium tracking shot moving beside her. Sound: {rhythmic heavy breathing, loose gravel crunching underfoot}. 8-20s: She slows to a walk, stops at a weathered wooden railing, and looks out over a foggy mountain valley; slow push-in close-up shot. Sound: {wind howling softly, distant bird calls}. No background music.</pre>
   <div class="mp-prompt-actions">
     <button class="mp-btn-copy" type="button" data-copy="prompt-happywan-2"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button>
-    <a class="mp-btn-open" data-download-nomi href="#download-options">在 Nomi 里打开</a>
+    <a class="mp-btn-open" data-download-nomi href="#download-options">下载 Nomi</a>
   </div>
 </div>
 <div class="mp-prompt-card">
@@ -658,7 +659,7 @@ body.mp-lock { overflow: hidden; }
   <pre class="mp-prompt-code prompt-text" id="prompt-happywan-3">[Reference Mapping] Image 1 defines the cybernetic courier's jacket and face; Video 1 defines the forward dolly speed only. [Setup] Rainy Neo-Seoul overpass at dusk, wet concrete reflections, cool cyan lighting. 0-10s: Courier walks briskly toward camera through light mist, medium full shot. Sound: {wet footsteps on concrete, distant highway hum}. No background music, no subtitles.</pre>
   <div class="mp-prompt-actions">
     <button class="mp-btn-copy" type="button" data-copy="prompt-happywan-3"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button>
-    <a class="mp-btn-open" data-download-nomi href="#download-options">在 Nomi 里打开</a>
+    <a class="mp-btn-open" data-download-nomi href="#download-options">下载 Nomi</a>
   </div>
 </div>
   </div>

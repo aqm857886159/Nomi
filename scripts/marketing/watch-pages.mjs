@@ -156,6 +156,16 @@ export function lessonLink(feature, locale) {
   }).join('')
 }
 
+// 上手页、模型页通向分镜课的固定入口：指第一课，其余两课沿「下一课」走得到。没有这门语言的课就不给。
+export function lessonEntry(locale) {
+  const first = lessons[0]
+  return first[locale] ? { path: lessonPath(first), label: locale === 'en' ? 'Storyboarding lessons' : '分镜课' } : null
+}
+
+// 模型对比总表的固定入口（上手页、没有分数区的模型页共用）。放这里而不是 library/data.mjs：
+// 快速上手页的依赖链不能带第三方包（发版刷新在没有 node_modules 的目录里渲染它）。
+export const compareEntry = (locale) => ({ path: '/models/compare', label: locale === 'en' ? 'Model comparison' : '模型对比总表' })
+
 export function lessonIndex(base, detailed = false) {
   return lessons.map((item) => {
     const path = lessonPath(item)

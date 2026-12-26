@@ -373,6 +373,7 @@ aside.attribution > a { display: inline-block; margin-top: 10px; font-family: va
 .mp-sec-head h2 { margin: 0; font-family: var(--font-serif); font-weight: 700; font-size: 34px; line-height: 1.25; scroll-margin-top: 68px; }
 .mp-sec-more { margin-left: auto; font-size: 15px; color: var(--ink-2); text-decoration: none; }
 .mp-sec-more:hover { color: var(--accent); }
+.mp-sec-links { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 16px; margin-left: auto; }
 .mp-sec-foot { margin: 0; font-size: 13px; color: var(--ink-3); line-height: 1.6; }
 
 /* 作品墙：转存的静音循环短片，6 列网格，每行条数由条数算（clips.mjs wallRowCounts），不留空格 */
@@ -593,7 +594,7 @@ body.mp-lock { overflow: hidden; }
   
   <div class="cols">
     <div class="mp-col-stack">
-      <div class="mp-sec-head"><h2 id="prompts">提示词怎么写</h2></div>
+      <div class="mp-sec-head"><h2 id="prompts">提示词怎么写</h2><span class="mp-sec-links"><a class="mp-sec-more" href="/watch/ai-unboxing">分镜课 →</a><a class="mp-sec-more" href="/models/compare">模型对比总表 →</a></span></div>
       <ul class="mp-tips-list"><li><span class="mp-tip-lead">文生视频要把画面和动作都写清楚</span><span class="mp-tip-desc">官方建议同时描述主体外观、环境、光线、构图、风格，以及主体动作、环境里的运动、运镜方式。</span></li><li><span class="mp-tip-lead">图生视频只管动作</span><span class="mp-tip-desc">图片已经给了构图和风格，提示词专注写「接下来应该发生什么」就够了。</span></li><li><span class="mp-tip-lead">推荐的句式结构</span><span class="mp-tip-desc">「[运镜方式] 镜头，[主体] 在 [环境] 里 [动作]，[补充描述]」。</span></li><li><span class="mp-tip-lead">摄影机运动写具体</span><span class="mp-tip-desc">官方建议明确写运镜编排、场景构图细节、事件发生的精确时间点，而不是笼统地说「电影感」。</span></li><li><span class="mp-tip-lead">正向措辞、别堆太满</span><span class="mp-tip-desc">直接说想要什么，不说不想要什么；提示词也别写成一大段又长又复杂的话，反而会限制模型发挥。</span></li></ul>
     </div>
     <div class="mp-col-stack">
@@ -605,7 +606,7 @@ body.mp-lock { overflow: hidden; }
 镜头运动连贯，没有切镜。</pre>
   <div class="mp-prompt-actions">
     <button class="mp-btn-copy" type="button" data-copy="prompt-runway-gen-4-5-1"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button>
-    <a class="mp-btn-open" data-download-nomi href="#download-options">在 Nomi 里打开</a>
+    <a class="mp-btn-open" data-download-nomi href="#download-options">下载 Nomi</a>
   </div>
 </div>
 

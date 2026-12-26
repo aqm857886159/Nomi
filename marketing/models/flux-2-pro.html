@@ -373,6 +373,7 @@ aside.attribution > a { display: inline-block; margin-top: 10px; font-family: va
 .mp-sec-head h2 { margin: 0; font-family: var(--font-serif); font-weight: 700; font-size: 34px; line-height: 1.25; scroll-margin-top: 68px; }
 .mp-sec-more { margin-left: auto; font-size: 15px; color: var(--ink-2); text-decoration: none; }
 .mp-sec-more:hover { color: var(--accent); }
+.mp-sec-links { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 16px; margin-left: auto; }
 .mp-sec-foot { margin: 0; font-size: 13px; color: var(--ink-3); line-height: 1.6; }
 
 /* 作品墙：转存的静音循环短片，6 列网格，每行条数由条数算（clips.mjs wallRowCounts），不留空格 */
@@ -616,7 +617,7 @@ body.mp-lock { overflow: hidden; }
   <span id="cases" class="mp-anchor-alias" aria-hidden="true"></span>
   <div class="cols">
     <div class="mp-col-stack">
-      <div class="mp-sec-head"><h2 id="prompts">提示词怎么写</h2></div>
+      <div class="mp-sec-head"><h2 id="prompts">提示词怎么写</h2><span class="mp-sec-links"><a class="mp-sec-more" href="/watch/ai-unboxing">分镜课 →</a></span></div>
       <ul class="mp-tips-list"><li><span class="mp-tip-lead">按主体+动作+风格+场景的顺序写</span><span class="mp-tip-desc">重要信息放前面，官方说词序会明显影响结果优先级。</span></li><li><span class="mp-tip-lead">不支持负向提示词</span><span class="mp-tip-desc">官方文档写明"FLUX.2 does not support negative prompts"，只能正面描述想要什么，不能写"不要什么"。</span></li><li><span class="mp-tip-lead">拍照类描述要具体</span><span class="mp-tip-desc">写清相机型号、镜头、胶片感（比如"哈苏 X2D，80mm 镜头，f/2.8"），比只写"专业摄影"效果好得多。</span></li><li><span class="mp-tip-lead">颜色用十六进制</span><span class="mp-tip-desc">给对象配色直接写 hex 值（比如"沙发用 #1B6B6F"），比"红色"这种笼统描述精确。</span></li><li><span class="mp-tip-lead">文字加引号并说明位置和字体</span><span class="mp-tip-desc">要出现的文字用引号括起来，注明放在哪里、用什么字体。</span></li></ul>
     </div>
     <div class="mp-col-stack">
@@ -628,7 +629,7 @@ body.mp-lock { overflow: hidden; }
 1:1 正方形构图，右侧三分之一留白用于叠加文字。</pre>
   <div class="mp-prompt-actions">
     <button class="mp-btn-copy" type="button" data-copy="prompt-flux-2-pro-1"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button>
-    <a class="mp-btn-open" data-download-nomi href="#download-options">在 Nomi 里打开</a>
+    <a class="mp-btn-open" data-download-nomi href="#download-options">下载 Nomi</a>
   </div>
 </div>
 

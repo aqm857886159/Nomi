@@ -373,6 +373,7 @@ aside.attribution > a { display: inline-block; margin-top: 10px; font-family: va
 .mp-sec-head h2 { margin: 0; font-family: var(--font-serif); font-weight: 700; font-size: 34px; line-height: 1.25; scroll-margin-top: 68px; }
 .mp-sec-more { margin-left: auto; font-size: 15px; color: var(--ink-2); text-decoration: none; }
 .mp-sec-more:hover { color: var(--accent); }
+.mp-sec-links { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 16px; margin-left: auto; }
 .mp-sec-foot { margin: 0; font-size: 13px; color: var(--ink-3); line-height: 1.6; }
 
 /* 作品墙：转存的静音循环短片，6 列网格，每行条数由条数算（clips.mjs wallRowCounts），不留空格 */
@@ -630,7 +631,7 @@ body.mp-lock { overflow: hidden; }
   
   <div class="cols">
     <div class="mp-col-stack">
-      <div class="mp-sec-head"><h2 id="prompts">How to prompt it</h2></div>
+      <div class="mp-sec-head"><h2 id="prompts">How to prompt it</h2><span class="mp-sec-links"><a class="mp-sec-more" href="/en/watch/ai-unboxing">Storyboarding lessons →</a></span></div>
       <ul class="mp-tips-list"><li><span class="mp-tip-lead">Follow HappyWan’s timing rules</span><span class="mp-tip-desc">Use <code>0-6s:</code> / <code>6-15s:</code> beat blocks or <code>"One continuous shot, no cuts"</code>.</span></li><li><span class="mp-tip-lead">Draft at 480P first</span><span class="mp-tip-desc">Confirm pacing and reference adherence at 480P before switching to 1080P.</span></li><li><span class="mp-tip-lead">Isolate audio cues cleanly</span><span class="mp-tip-desc">Wrap foley in <code>{ }</code>, put spoken lines in quotes, and end with <code>"No background music, no subtitles"</code>.</span></li></ul>
     </div>
     <div class="mp-col-stack">
@@ -639,7 +640,7 @@ body.mp-lock { overflow: hidden; }
   <pre class="mp-prompt-code prompt-text" id="prompt-happywan-prime-1">[Reference Mapping] Image 1 locks the explorer's weathered parka and backpack; Video 1 sets the gentle handheld follow speed only. 0-10s: Explorer steps through misty pine forest toward a glowing cabin window, medium rear tracking shot. Sound: {boots crunching pine needles, soft wind through branches}. One continuous shot, no background music, no subtitles.</pre>
   <div class="mp-prompt-actions">
     <button class="mp-btn-copy" type="button" data-copy="prompt-happywan-prime-1"><span class="copy-idle">Copy</span><span class="copy-done">Copied</span></button>
-    <a class="mp-btn-open" data-download-nomi href="#download-options">Open in Nomi</a>
+    <a class="mp-btn-open" data-download-nomi href="#download-options">Download Nomi</a>
   </div>
 </div>
       <details class="mp-details-box">
@@ -650,7 +651,7 @@ body.mp-lock { overflow: hidden; }
   <pre class="mp-prompt-code prompt-text" id="prompt-happywan-prime-2">0-6s: Close-up overhead shot on a clean light-oak desk as hands unbox a matte slate-blue mechanical keyboard; crisp studio lighting. Sound: {cardboard sliding open, crisp tactile click}. 6-15s: Cut to low 45-degree angle typing test, warm morning light across the keycaps. Sound: {deep thocky mechanical keystrokes}, voiceover cheerful: "Built for all-day flow." No background music, no subtitles.</pre>
   <div class="mp-prompt-actions">
     <button class="mp-btn-copy" type="button" data-copy="prompt-happywan-prime-2"><span class="copy-idle">Copy</span><span class="copy-done">Copied</span></button>
-    <a class="mp-btn-open" data-download-nomi href="#download-options">Open in Nomi</a>
+    <a class="mp-btn-open" data-download-nomi href="#download-options">Download Nomi</a>
   </div>
 </div>
   </div>

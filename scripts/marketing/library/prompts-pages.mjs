@@ -83,7 +83,7 @@ export function renderPromptIndex(locale, runtimeFacts, data) {
         { id: 'collections', label: copy.prompts.sections.collections, count: data.collections.length },
       ],
       actions: [
-        { label: copy.openInNomi, href: '#download-options', download: true, primary: true },
+        { label: copy.downloadNomi, href: '#download-options', download: true, primary: true },
         { label: copy.readGuide, href: '/quickstart' },
       ],
       crumbs,
@@ -119,7 +119,7 @@ function effectEntry(item, locale, showSummary) {
     <h3>${escapeText(localized(locale, item.title))} <span class="alt-name" lang="${other === 'en' ? 'en' : 'zh-CN'}">${escapeText(localized(other, item.title))}</span></h3>
     ${showSummary ? `<p class="effect-summary">${escapeText(localized(locale, item.summary))}</p>` : ''}
     <div class="prompt-block">${renderPromptText(item.body, textId)}${renderCopyButton(textId, locale)}</div>
-    <a class="effect-open" data-download-nomi href="#download-options">${escapeText(copy.openInNomi)} →</a>
+    <a class="effect-open" data-download-nomi href="#download-options">${escapeText(copy.downloadNomi)} →</a>
   </div>
 </article>`
 }
@@ -145,7 +145,7 @@ export function renderEffectGroup(locale, runtimeFacts, data, group) {
     titleEmphasis: locale === 'zh-CN' ? `${label}提示词` : `${label.toLowerCase()} ${group.items.length === 1 ? 'prompt' : 'prompts'}`,
     lede: copy.groupIntro[group.id],
     actions: [
-      { label: copy.openInNomi, href: '#download-options', download: true, primary: true },
+      { label: copy.downloadNomi, href: '#download-options', download: true, primary: true },
       { label: copy.readGuide, href: '/quickstart' },
     ],
     crumbs,
@@ -203,7 +203,7 @@ export function renderExpressions(locale, runtimeFacts, data) {
   <div class="effect-body">
     <h3>${escapeText(item.title)}</h3>
     <div class="prompt-block">${renderPromptText(item.prompt, textId)}${renderCopyButton(textId, locale)}</div>
-    <a class="effect-open" data-download-nomi href="#download-options">${escapeText(copy.openInNomi)} →</a>
+    <a class="effect-open" data-download-nomi href="#download-options">${escapeText(copy.downloadNomi)} →</a>
   </div>
 </article>`
   }).join('\n')
@@ -213,7 +213,7 @@ export function renderExpressions(locale, runtimeFacts, data) {
     titleEmphasis: '',
     lede: copy.expressions.lede,
     actions: [
-      { label: copy.openInNomi, href: '#download-options', download: true, primary: true },
+      { label: copy.downloadNomi, href: '#download-options', download: true, primary: true },
       { label: copy.readGuide, href: '/quickstart' },
     ],
     crumbs,
@@ -243,7 +243,7 @@ export function renderCollection(locale, runtimeFacts, collection) {
     titleEmphasis: copy.prompts.count(collection.prompts.length),
     lede: copy.collection.lede(label),
     actions: [
-      { label: copy.openInNomi, href: '#download-options', download: true, primary: true },
+      { label: copy.downloadNomi, href: '#download-options', download: true, primary: true },
       { label: copy.readGuide, href: '/quickstart' },
     ],
     crumbs,

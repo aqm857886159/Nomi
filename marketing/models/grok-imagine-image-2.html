@@ -373,6 +373,7 @@ aside.attribution > a { display: inline-block; margin-top: 10px; font-family: va
 .mp-sec-head h2 { margin: 0; font-family: var(--font-serif); font-weight: 700; font-size: 34px; line-height: 1.25; scroll-margin-top: 68px; }
 .mp-sec-more { margin-left: auto; font-size: 15px; color: var(--ink-2); text-decoration: none; }
 .mp-sec-more:hover { color: var(--accent); }
+.mp-sec-links { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 16px; margin-left: auto; }
 .mp-sec-foot { margin: 0; font-size: 13px; color: var(--ink-3); line-height: 1.6; }
 
 /* 作品墙：转存的静音循环短片，6 列网格，每行条数由条数算（clips.mjs wallRowCounts），不留空格 */
@@ -616,7 +617,7 @@ body.mp-lock { overflow: hidden; }
   <span id="cases" class="mp-anchor-alias" aria-hidden="true"></span>
   <div class="cols">
     <div class="mp-col-stack">
-      <div class="mp-sec-head"><h2 id="prompts">提示词怎么写</h2></div>
+      <div class="mp-sec-head"><h2 id="prompts">提示词怎么写</h2><span class="mp-sec-links"><a class="mp-sec-more" href="/watch/ai-unboxing">分镜课 →</a></span></div>
       <ul class="mp-tips-list"><li><span class="mp-tip-lead">想改哪一块就指哪一块</span><span class="mp-tip-desc">配合魔术棒/分割工具，提示词里明确指出要修改的区域和目标效果。</span></li><li><span class="mp-tip-lead">把排版当设计任务写</span><span class="mp-tip-desc">字体、留白、版式这些设计语言模型能听懂，直接按设计需求描述。</span></li><li><span class="mp-tip-lead">去背景直接说</span><span class="mp-tip-desc">background removal 是官方主打功能之一，直接说"去掉背景，导出透明底"。</span></li><li><span class="mp-tip-lead">批量出图用数量参数</span><span class="mp-tip-desc">一次请求最多能生成 10 张，适合一次多要几个方案。</span></li><li><span class="mp-tip-lead">质量档位按用途选</span><span class="mp-tip-desc">接口的 quality 参数有 low/medium/auto，auto 在生成任务里默认相当于 low、在编辑任务里默认相当于 medium，定稿建议手动指定档位而不是依赖 auto。</span></li></ul>
     </div>
     <div class="mp-col-stack">
@@ -626,7 +627,7 @@ body.mp-lock { overflow: hidden; }
 边缘处理干净，不要有残留的背景色边。</pre>
   <div class="mp-prompt-actions">
     <button class="mp-btn-copy" type="button" data-copy="prompt-grok-imagine-image-2-1"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button>
-    <a class="mp-btn-open" data-download-nomi href="#download-options">在 Nomi 里打开</a>
+    <a class="mp-btn-open" data-download-nomi href="#download-options">下载 Nomi</a>
   </div>
 </div>
 

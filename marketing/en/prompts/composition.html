@@ -373,6 +373,7 @@ aside.attribution > a { display: inline-block; margin-top: 10px; font-family: va
 .mp-sec-head h2 { margin: 0; font-family: var(--font-serif); font-weight: 700; font-size: 34px; line-height: 1.25; scroll-margin-top: 68px; }
 .mp-sec-more { margin-left: auto; font-size: 15px; color: var(--ink-2); text-decoration: none; }
 .mp-sec-more:hover { color: var(--accent); }
+.mp-sec-links { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 16px; margin-left: auto; }
 .mp-sec-foot { margin: 0; font-size: 13px; color: var(--ink-3); line-height: 1.6; }
 
 /* 作品墙：转存的静音循环短片，6 列网格，每行条数由条数算（clips.mjs wallRowCounts），不留空格 */
@@ -558,7 +559,7 @@ body.mp-lock { overflow: hidden; }
     <p class="eyebrow">Effects</p>
     <h1 class="display lib-title"><span>8</span> <em>composition prompts</em></h1>
     <p class="lede">How the frame is arranged: high and low angles, thirds, symmetry, negative space. A clear composition instruction beats a pile of adjectives.</p>
-    <div class="hero-actions"><a class="button primary" data-download-nomi href="#download-options">Open in Nomi</a><a class="button quiet" href="/en/quickstart">Read quickstart</a></div>
+    <div class="hero-actions"><a class="button primary" data-download-nomi href="#download-options">Download Nomi</a><a class="button quiet" href="/en/quickstart">Read quickstart</a></div>
     
   </div>
 </section>
@@ -571,7 +572,7 @@ body.mp-lock { overflow: hidden; }
     <h3>Frame-within-frame <span class="alt-name" lang="zh-CN">画框构图</span></h3>
     <p class="effect-summary">Frame-within-frame: Add a precise camera or composition instruction to the scene.</p>
     <div class="prompt-block"><pre class="prompt-text" id="prompt-effect-camera-14"><mark class="slot">{主体}</mark> framed through a doorway / window / arch, a natural border around them</pre><button class="copy-button" type="button" data-copy="prompt-effect-camera-14"><span class="copy-idle">Copy</span><span class="copy-done">Copied</span></button></div>
-    <a class="effect-open" data-download-nomi href="#download-options">Open in Nomi →</a>
+    <a class="effect-open" data-download-nomi href="#download-options">Download Nomi →</a>
   </div>
 </article>
 <article class="effect-entry" id="effect-camera-15">
@@ -580,7 +581,7 @@ body.mp-lock { overflow: hidden; }
     <h3>Diagonal dynamic <span class="alt-name" lang="zh-CN">对角线构图</span></h3>
     <p class="effect-summary">Diagonal dynamic: Add a precise camera or composition instruction to the scene.</p>
     <div class="prompt-block"><pre class="prompt-text" id="prompt-effect-camera-15">Strong diagonal line through frame (stairs, roofline), <mark class="slot">{主体}</mark> moving along it</pre><button class="copy-button" type="button" data-copy="prompt-effect-camera-15"><span class="copy-idle">Copy</span><span class="copy-done">Copied</span></button></div>
-    <a class="effect-open" data-download-nomi href="#download-options">Open in Nomi →</a>
+    <a class="effect-open" data-download-nomi href="#download-options">Download Nomi →</a>
   </div>
 </article>
 <article class="effect-entry" id="effect-camera-16">
@@ -589,7 +590,7 @@ body.mp-lock { overflow: hidden; }
     <h3>Absolute symmetry <span class="alt-name" lang="zh-CN">绝对对称</span></h3>
     <p class="effect-summary">Absolute symmetry: Add a precise camera or composition instruction to the scene.</p>
     <div class="prompt-block"><pre class="prompt-text" id="prompt-effect-camera-16">Dead-center symmetrical composition, <mark class="slot">{主体}</mark> on the central axis, sides mirrored</pre><button class="copy-button" type="button" data-copy="prompt-effect-camera-16"><span class="copy-idle">Copy</span><span class="copy-done">Copied</span></button></div>
-    <a class="effect-open" data-download-nomi href="#download-options">Open in Nomi →</a>
+    <a class="effect-open" data-download-nomi href="#download-options">Download Nomi →</a>
   </div>
 </article>
 <article class="effect-entry" id="effect-camera-17">
@@ -598,7 +599,7 @@ body.mp-lock { overflow: hidden; }
     <h3>Rule-of-thirds <span class="alt-name" lang="zh-CN">三分法构图</span></h3>
     <p class="effect-summary">Rule-of-thirds: Add a precise camera or composition instruction to the scene.</p>
     <div class="prompt-block"><pre class="prompt-text" id="prompt-effect-camera-17"><mark class="slot">{主体}</mark> on a thirds intersection, generous negative space toward their look direction</pre><button class="copy-button" type="button" data-copy="prompt-effect-camera-17"><span class="copy-idle">Copy</span><span class="copy-done">Copied</span></button></div>
-    <a class="effect-open" data-download-nomi href="#download-options">Open in Nomi →</a>
+    <a class="effect-open" data-download-nomi href="#download-options">Download Nomi →</a>
   </div>
 </article>
 <article class="effect-entry" id="effect-camera-18">
@@ -607,7 +608,7 @@ body.mp-lock { overflow: hidden; }
     <h3>Foreground occlusion <span class="alt-name" lang="zh-CN">前景遮挡</span></h3>
     <p class="effect-summary">Foreground occlusion: Add a precise camera or composition instruction to the scene.</p>
     <div class="prompt-block"><pre class="prompt-text" id="prompt-effect-camera-18">A foreground element slides through frame, partially blocking <mark class="slot">{主体}</mark></pre><button class="copy-button" type="button" data-copy="prompt-effect-camera-18"><span class="copy-idle">Copy</span><span class="copy-done">Copied</span></button></div>
-    <a class="effect-open" data-download-nomi href="#download-options">Open in Nomi →</a>
+    <a class="effect-open" data-download-nomi href="#download-options">Download Nomi →</a>
   </div>
 </article>
 <article class="effect-entry" id="effect-camera-19">
@@ -616,7 +617,7 @@ body.mp-lock { overflow: hidden; }
     <h3>Background bokeh <span class="alt-name" lang="zh-CN">后景虚化</span></h3>
     <p class="effect-summary">Background bokeh: Add a precise camera or composition instruction to the scene.</p>
     <div class="prompt-block"><pre class="prompt-text" id="prompt-effect-camera-19">Shallow depth of field, <mark class="slot">{主体}</mark> sharp, background melted to soft bokeh</pre><button class="copy-button" type="button" data-copy="prompt-effect-camera-19"><span class="copy-idle">Copy</span><span class="copy-done">Copied</span></button></div>
-    <a class="effect-open" data-download-nomi href="#download-options">Open in Nomi →</a>
+    <a class="effect-open" data-download-nomi href="#download-options">Download Nomi →</a>
   </div>
 </article>
 <article class="effect-entry" id="effect-camera-20">
@@ -625,7 +626,7 @@ body.mp-lock { overflow: hidden; }
     <h3>Foreground bokeh <span class="alt-name" lang="zh-CN">前景虚化</span></h3>
     <p class="effect-summary">Foreground bokeh: Add a precise camera or composition instruction to the scene.</p>
     <div class="prompt-block"><pre class="prompt-text" id="prompt-effect-camera-20">Out-of-focus foreground (leaves / lights) drifting across, <mark class="slot">{主体}</mark> sharp behind</pre><button class="copy-button" type="button" data-copy="prompt-effect-camera-20"><span class="copy-idle">Copy</span><span class="copy-done">Copied</span></button></div>
-    <a class="effect-open" data-download-nomi href="#download-options">Open in Nomi →</a>
+    <a class="effect-open" data-download-nomi href="#download-options">Download Nomi →</a>
   </div>
 </article>
 <article class="effect-entry" id="effect-overhead-view">
@@ -634,7 +635,7 @@ body.mp-lock { overflow: hidden; }
     <h3>Overhead composition <span class="alt-name" lang="zh-CN">俯视构图</span></h3>
     <p class="effect-summary">Overhead composition: Apply the effect to connected references while preserving the subject.</p>
     <div class="prompt-block"><pre class="prompt-text" id="prompt-effect-overhead-view">这是一张俯视构图任务：将参考中的<mark class="slot">{场景}</mark>改为从正上方观察的俯视角度。保持物体身份、数量、相对位置、材质、色彩和光线方向不变，只改变观察角度。不要把“俯视”、箭头、网格、说明文字或编号画进图里，也不要凭空加入人物或物体。</pre><button class="copy-button" type="button" data-copy="prompt-effect-overhead-view"><span class="copy-idle">Copy</span><span class="copy-done">Copied</span></button></div>
-    <a class="effect-open" data-download-nomi href="#download-options">Open in Nomi →</a>
+    <a class="effect-open" data-download-nomi href="#download-options">Download Nomi →</a>
   </div>
 </article></div>
   </div>

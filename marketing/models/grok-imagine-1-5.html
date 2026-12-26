@@ -373,6 +373,7 @@ aside.attribution > a { display: inline-block; margin-top: 10px; font-family: va
 .mp-sec-head h2 { margin: 0; font-family: var(--font-serif); font-weight: 700; font-size: 34px; line-height: 1.25; scroll-margin-top: 68px; }
 .mp-sec-more { margin-left: auto; font-size: 15px; color: var(--ink-2); text-decoration: none; }
 .mp-sec-more:hover { color: var(--accent); }
+.mp-sec-links { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 16px; margin-left: auto; }
 .mp-sec-foot { margin: 0; font-size: 13px; color: var(--ink-3); line-height: 1.6; }
 
 /* 作品墙：转存的静音循环短片，6 列网格，每行条数由条数算（clips.mjs wallRowCounts），不留空格 */
@@ -630,7 +631,7 @@ body.mp-lock { overflow: hidden; }
   
   <div class="cols">
     <div class="mp-col-stack">
-      <div class="mp-sec-head"><h2 id="prompts">提示词怎么写</h2></div>
+      <div class="mp-sec-head"><h2 id="prompts">提示词怎么写</h2><span class="mp-sec-links"><a class="mp-sec-more" href="/watch/ai-unboxing">分镜课 →</a></span></div>
       <ul class="mp-tips-list"><li><span class="mp-tip-lead">先说镜头怎么走、节奏怎么分、声音怎么配</span><span class="mp-tip-desc">官方给的建议就是这三件事——运镜、节奏、声音设计——写清楚了效果更稳。</span></li><li><span class="mp-tip-lead">写成一整段电影感描述，别堆关键词</span><span class="mp-tip-desc">官方文档给的示例是一整句话把主体、动作、场景、氛围串起来，比如"一枚水晶动力火箭从火星红色沙丘升空，背景里古代外星遗迹渐渐亮起"这种写法。</span></li><li><span class="mp-tip-lead">用参考图/参考语音时按编号点名</span><span class="mp-tip-desc">提示词里用 <code>&lt;IMAGE_0&gt;</code>、<code>&lt;IMAGE_1&gt;</code>、<code>&lt;AUDIO_0&gt;</code> 这样的标签对应到第几张参考图、第几段参考语音，模型才知道谁是谁。</span></li><li><span class="mp-tip-lead">想要固定画幅就明说</span><span class="mp-tip-desc">图生视频默认沿用参考图自己的比例，想要别的画幅（比如竖屏 9:16）要在参数里单独指定，不然会被参考图带偏。</span></li><li><span class="mp-tip-lead">声音默认是开的，把想要的音效/对白写进去</span><span class="mp-tip-desc">画面和音效、环境声、对白是同一步生成的，写清楚"雨声""关门声""她说了什么"会比不写效果好；不想要声音也可以单独关掉。</span></li></ul>
     </div>
     <div class="mp-col-stack">
@@ -641,7 +642,7 @@ body.mp-lock { overflow: hidden; }
 声音：脚步声、远处的鞭炮声、灯笼晃动的轻响。不要换脸，不要出现多余的人。</pre>
   <div class="mp-prompt-actions">
     <button class="mp-btn-copy" type="button" data-copy="prompt-grok-imagine-1-5-1"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button>
-    <a class="mp-btn-open" data-download-nomi href="#download-options">在 Nomi 里打开</a>
+    <a class="mp-btn-open" data-download-nomi href="#download-options">下载 Nomi</a>
   </div>
 </div>
 

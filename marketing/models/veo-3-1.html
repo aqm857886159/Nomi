@@ -373,6 +373,7 @@ aside.attribution > a { display: inline-block; margin-top: 10px; font-family: va
 .mp-sec-head h2 { margin: 0; font-family: var(--font-serif); font-weight: 700; font-size: 34px; line-height: 1.25; scroll-margin-top: 68px; }
 .mp-sec-more { margin-left: auto; font-size: 15px; color: var(--ink-2); text-decoration: none; }
 .mp-sec-more:hover { color: var(--accent); }
+.mp-sec-links { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 16px; margin-left: auto; }
 .mp-sec-foot { margin: 0; font-size: 13px; color: var(--ink-3); line-height: 1.6; }
 
 /* 作品墙：转存的静音循环短片，6 列网格，每行条数由条数算（clips.mjs wallRowCounts），不留空格 */
@@ -630,7 +631,7 @@ body.mp-lock { overflow: hidden; }
   
   <div class="cols">
     <div class="mp-col-stack">
-      <div class="mp-sec-head"><h2 id="prompts">提示词怎么写</h2></div>
+      <div class="mp-sec-head"><h2 id="prompts">提示词怎么写</h2><span class="mp-sec-links"><a class="mp-sec-more" href="/watch/ai-unboxing">分镜课 →</a></span></div>
       <ul class="mp-tips-list"><li><span class="mp-tip-lead">按官方公式搭骨架</span><span class="mp-tip-desc">运镜 + 主体 + 动作 + 场景 + 风格氛围，五块按顺序写，比堆形容词管用。</span></li><li><span class="mp-tip-lead">运镜和构图分开写</span><span class="mp-tip-desc">推轨、跟拍、升降、航拍、慢摇属于运镜；远景、特写、大特写、低角度属于构图，两件事别混在一起写。</span></li><li><span class="mp-tip-lead">台词用引号</span><span class="mp-tip-desc">要角色说话，直接写成「她说："我们该走了。"」，模型才会当成台词处理，而不是画面描述。</span></li><li><span class="mp-tip-lead">音效和环境声分开标注</span><span class="mp-tip-desc">写成「音效：远处雷声」「环境音：星舰驾驶舱的低鸣」这样的标签，比笼统写「声音好听」管用。</span></li><li><span class="mp-tip-lead">排除项写成正面描述</span><span class="mp-tip-desc">不写「没有人造建筑」，改写「荒凉的地面，没有房子也没有道路」——具体的画面描述比否定词好使。</span></li></ul>
     </div>
     <div class="mp-col-stack">
@@ -639,7 +640,7 @@ body.mp-lock { overflow: hidden; }
   <pre class="mp-prompt-code prompt-text" id="prompt-veo-3-1-1">Medium tracking shot, a woman in a silver raincoat moving through a neon market alley, glancing back over her shoulder as paper lanterns sway above her. Wet pavement, crowded night market, reflective surfaces, cool magenta-blue lighting, atmospheric cyberpunk realism. Audio: distant chatter, rain, scooter hum.</pre>
   <div class="mp-prompt-actions">
     <button class="mp-btn-copy" type="button" data-copy="prompt-veo-3-1-1"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button>
-    <a class="mp-btn-open" data-download-nomi href="#download-options">在 Nomi 里打开</a>
+    <a class="mp-btn-open" data-download-nomi href="#download-options">下载 Nomi</a>
   </div>
 </div>
       <details class="mp-details-box">
@@ -650,7 +651,7 @@ body.mp-lock { overflow: hidden; }
   <pre class="mp-prompt-code prompt-text" id="prompt-veo-3-1-2">Close-up macro shot transitioning to medium portrait, the minimalist glass skincare bottle resting on wet slate with water droplets sliding down as soft morning sunlight breaks through. Clean editorial commercial feel, high-end beauty aesthetic. Audio: subtle water drip, soft atmospheric room tone.</pre>
   <div class="mp-prompt-actions">
     <button class="mp-btn-copy" type="button" data-copy="prompt-veo-3-1-2"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button>
-    <a class="mp-btn-open" data-download-nomi href="#download-options">在 Nomi 里打开</a>
+    <a class="mp-btn-open" data-download-nomi href="#download-options">下载 Nomi</a>
   </div>
 </div>
 <div class="mp-prompt-card">
@@ -658,7 +659,7 @@ body.mp-lock { overflow: hidden; }
   <pre class="mp-prompt-code prompt-text" id="prompt-veo-3-1-3">Slow locked-off overhead shot as warm golden afternoon sunlight sweeps across the wooden table into cool twilight blue hour, the ceramic mug steaming gently throughout. Shallow depth of field, natural physics. Audio: quiet evening breeze, subtle porcelain clink.</pre>
   <div class="mp-prompt-actions">
     <button class="mp-btn-copy" type="button" data-copy="prompt-veo-3-1-3"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button>
-    <a class="mp-btn-open" data-download-nomi href="#download-options">在 Nomi 里打开</a>
+    <a class="mp-btn-open" data-download-nomi href="#download-options">下载 Nomi</a>
   </div>
 </div>
   </div>

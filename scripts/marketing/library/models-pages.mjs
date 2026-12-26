@@ -10,6 +10,7 @@ import {
 } from '../prices.mjs'
 import { DESCRIPTION_LENGTH, descriptionLength } from '../seo-limits.mjs'
 import { escapeAttr, escapeText, externalAttrs, localizedPath, otherLocale, renderDocument } from '../shell.mjs'
+import { compareEntry, lessonEntry } from '../watch-pages.mjs'
 import { resolveModelEvaluations } from './benchmarks.mjs'
 import { apiVendors, copyFor, formatDurationRangeText, renderBreadcrumbs, renderDownloadBand, renderLibraryHero, renderNodeCard } from './common.mjs'
 import { renderModelComparePage } from './compare-page.mjs'
@@ -275,6 +276,8 @@ export function renderModelDetail(locale, runtimeFacts, data, model, options = {
     locale,
     includeLegacyCasesAnchor: !worksWallHtml,
     defaultIntentLabel: intentLabels(model, locale)[0] ?? '',
+    // 分镜课人人给；对比总表只在上面「分数」区没给过、且总表收这一类（图片 / 视频）时补一条。
+    entryLinks: [lessonEntry(locale), scoresHtml || model.kind === 'audio' ? null : compareEntry(locale)].filter(Boolean),
   })
   const { html: priceSectionHtml, hasPriceTable } = renderPriceAndCautionsSection({
     model,

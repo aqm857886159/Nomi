@@ -125,6 +125,13 @@ const IMAGE_COMPARE_ROWS = [
   },
 ]
 
+/** 总表里实际比了几个视频 / 图片模型（llms.txt 报的数读这里，不手写）。 */
+export function comparedModelCounts(data) {
+  const published = new Set(publicModels(data).map((item) => item.slug))
+  const count = (rows) => rows.filter((row) => published.has(row.slug)).length
+  return { video: count(VIDEO_COMPARE_ROWS), image: count(IMAGE_COMPARE_ROWS) }
+}
+
 function benchmarkCellText(row, locale) {
   const editorial = modelEditorial(row.slug, locale)
   const fromSnapshot = formatCompareBenchmarks(editorial?.evaluation, locale, row.slug)

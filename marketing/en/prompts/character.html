@@ -373,6 +373,7 @@ aside.attribution > a { display: inline-block; margin-top: 10px; font-family: va
 .mp-sec-head h2 { margin: 0; font-family: var(--font-serif); font-weight: 700; font-size: 34px; line-height: 1.25; scroll-margin-top: 68px; }
 .mp-sec-more { margin-left: auto; font-size: 15px; color: var(--ink-2); text-decoration: none; }
 .mp-sec-more:hover { color: var(--accent); }
+.mp-sec-links { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 16px; margin-left: auto; }
 .mp-sec-foot { margin: 0; font-size: 13px; color: var(--ink-3); line-height: 1.6; }
 
 /* 作品墙：转存的静音循环短片，6 列网格，每行条数由条数算（clips.mjs wallRowCounts），不留空格 */
@@ -558,7 +559,7 @@ body.mp-lock { overflow: hidden; }
     <p class="eyebrow">Effects</p>
     <h1 class="display lib-title"><span>4</span> <em>character prompts</em></h1>
     <p class="lede">Turnarounds, expression sheets and character sheets: settle who the character is first, and every later shot looks like the same person.</p>
-    <div class="hero-actions"><a class="button primary" data-download-nomi href="#download-options">Open in Nomi</a><a class="button quiet" href="/en/quickstart">Read quickstart</a></div>
+    <div class="hero-actions"><a class="button primary" data-download-nomi href="#download-options">Download Nomi</a><a class="button quiet" href="/en/quickstart">Read quickstart</a></div>
     
   </div>
 </section>
@@ -571,7 +572,7 @@ body.mp-lock { overflow: hidden; }
     <h3>Character turnaround <span class="alt-name" lang="zh-CN">人物三视图</span></h3>
     <p class="effect-summary">Character turnaround: Apply the effect to connected references while preserving the subject.</p>
     <div class="prompt-block"><pre class="prompt-text" id="prompt-effect-character-three-view">以参考中的<mark class="slot">{角色名}</mark>为唯一角色，在纯白背景上并排呈现正面、侧面和背面全身站姿。character sheet, three views turnaround, reference sheet style。三格人物等高，发型、服装、鞋和配饰一致；不添加文字。</pre><button class="copy-button" type="button" data-copy="prompt-effect-character-three-view"><span class="copy-idle">Copy</span><span class="copy-done">Copied</span></button></div>
-    <a class="effect-open" data-download-nomi href="#download-options">Open in Nomi →</a>
+    <a class="effect-open" data-download-nomi href="#download-options">Download Nomi →</a>
   </div>
 </article>
 <article class="effect-entry" id="effect-expression-grid">
@@ -580,7 +581,7 @@ body.mp-lock { overflow: hidden; }
     <h3>Expression grid <span class="alt-name" lang="zh-CN">表情九宫格</span></h3>
     <p class="effect-summary">Expression grid: Apply the effect to connected references while preserving the subject.</p>
     <div class="prompt-block"><pre class="prompt-text" id="prompt-effect-expression-grid">这是一张 3×3 表情联系表：以<mark class="slot">{角色名}</mark>为同一角色，参照姿势图生成九格，画幅为 1:1。保持发型、面部比例、服装、肤色、光线和纯色背景一致，只改变表情；按左到右、上到下依次为：1 中性，2 开心，3 悲伤，4 愤怒，5 惊讶，6 恐惧，7 厌恶，8 困惑，9 疲惫。九格等大、顺序固定，不要把文字、编号、箭头或说明画进图里。</pre><button class="copy-button" type="button" data-copy="prompt-effect-expression-grid"><span class="copy-idle">Copy</span><span class="copy-done">Copied</span></button></div>
-    <a class="effect-open" data-download-nomi href="#download-options">Open in Nomi →</a>
+    <a class="effect-open" data-download-nomi href="#download-options">Download Nomi →</a>
   </div>
 </article>
 <article class="effect-entry" id="effect-object-six-view">
@@ -589,7 +590,7 @@ body.mp-lock { overflow: hidden; }
     <h3>Object views <span class="alt-name" lang="zh-CN">物件六视图</span></h3>
     <p class="effect-summary">Object views: Apply the effect to connected references while preserving the subject.</p>
     <div class="prompt-block"><pre class="prompt-text" id="prompt-effect-object-six-view">为<mark class="slot">{主体}</mark>生成前、后、左、右、上、下六个视图。白色背景，均匀分布，相同主体、比例与材质，等距透视；不添加文字。</pre><button class="copy-button" type="button" data-copy="prompt-effect-object-six-view"><span class="copy-idle">Copy</span><span class="copy-done">Copied</span></button></div>
-    <a class="effect-open" data-download-nomi href="#download-options">Open in Nomi →</a>
+    <a class="effect-open" data-download-nomi href="#download-options">Download Nomi →</a>
   </div>
 </article>
 <article class="effect-entry" id="effect-transfer-expression">
@@ -598,7 +599,7 @@ body.mp-lock { overflow: hidden; }
     <h3>Reference expression <span class="alt-name" lang="zh-CN">参考表情</span></h3>
     <p class="effect-summary">Reference expression: Apply the effect to connected references while preserving the subject.</p>
     <div class="prompt-block"><pre class="prompt-text" id="prompt-effect-transfer-expression">保持第一张参考图中<mark class="slot">{角色名}</mark>的身份、服装和构图，仅借用第二张参考图的表情。核对眼睛、嘴角与眉毛的变化，不把第二个人的五官迁移过来。</pre><button class="copy-button" type="button" data-copy="prompt-effect-transfer-expression"><span class="copy-idle">Copy</span><span class="copy-done">Copied</span></button></div>
-    <a class="effect-open" data-download-nomi href="#download-options">Open in Nomi →</a>
+    <a class="effect-open" data-download-nomi href="#download-options">Download Nomi →</a>
   </div>
 </article></div>
   </div>

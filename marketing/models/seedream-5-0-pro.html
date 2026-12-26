@@ -373,6 +373,7 @@ aside.attribution > a { display: inline-block; margin-top: 10px; font-family: va
 .mp-sec-head h2 { margin: 0; font-family: var(--font-serif); font-weight: 700; font-size: 34px; line-height: 1.25; scroll-margin-top: 68px; }
 .mp-sec-more { margin-left: auto; font-size: 15px; color: var(--ink-2); text-decoration: none; }
 .mp-sec-more:hover { color: var(--accent); }
+.mp-sec-links { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 16px; margin-left: auto; }
 .mp-sec-foot { margin: 0; font-size: 13px; color: var(--ink-3); line-height: 1.6; }
 
 /* 作品墙：转存的静音循环短片，6 列网格，每行条数由条数算（clips.mjs wallRowCounts），不留空格 */
@@ -616,7 +617,7 @@ body.mp-lock { overflow: hidden; }
   <span id="cases" class="mp-anchor-alias" aria-hidden="true"></span>
   <div class="cols">
     <div class="mp-col-stack">
-      <div class="mp-sec-head"><h2 id="prompts">提示词怎么写</h2></div>
+      <div class="mp-sec-head"><h2 id="prompts">提示词怎么写</h2><span class="mp-sec-links"><a class="mp-sec-more" href="/watch/ai-unboxing">分镜课 →</a></span></div>
       <ul class="mp-tips-list"><li><span class="mp-tip-lead">五个要素写全</span><span class="mp-tip-desc">主体、动作/姿态、环境、风格、技术细节（光线/镜头/分辨率），这是即梦官方指南推荐的结构。</span></li><li><span class="mp-tip-lead">图里要出现的文字加引号</span><span class="mp-tip-desc">比如写"文字内容为'早安咖啡馆'"，渲染准确率更高。</span></li><li><span class="mp-tip-lead">改图要说清楚改哪一块</span><span class="mp-tip-desc">用点选/套索这类交互编辑时，提示词里说明位置和目标效果。</span></li><li><span class="mp-tip-lead">材质光影写具体</span><span class="mp-tip-desc">别只写"好看的光"，写清楚材质、光源方向和强度。</span></li><li><span class="mp-tip-lead">多张参考图各自标用途</span><span class="mp-tip-desc">每张参考图对应人物还是风格要写清楚，最多能给 10 张。</span></li></ul>
     </div>
     <div class="mp-col-stack">
@@ -627,7 +628,7 @@ body.mp-lock { overflow: hidden; }
 柔和的清晨侧光，浅景深，画面下方留白用于排版信息栏。16:9。</pre>
   <div class="mp-prompt-actions">
     <button class="mp-btn-copy" type="button" data-copy="prompt-seedream-5-0-pro-1"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button>
-    <a class="mp-btn-open" data-download-nomi href="#download-options">在 Nomi 里打开</a>
+    <a class="mp-btn-open" data-download-nomi href="#download-options">下载 Nomi</a>
   </div>
 </div>
 

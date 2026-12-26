@@ -373,6 +373,7 @@ aside.attribution > a { display: inline-block; margin-top: 10px; font-family: va
 .mp-sec-head h2 { margin: 0; font-family: var(--font-serif); font-weight: 700; font-size: 34px; line-height: 1.25; scroll-margin-top: 68px; }
 .mp-sec-more { margin-left: auto; font-size: 15px; color: var(--ink-2); text-decoration: none; }
 .mp-sec-more:hover { color: var(--accent); }
+.mp-sec-links { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 16px; margin-left: auto; }
 .mp-sec-foot { margin: 0; font-size: 13px; color: var(--ink-3); line-height: 1.6; }
 
 /* 作品墙：转存的静音循环短片，6 列网格，每行条数由条数算（clips.mjs wallRowCounts），不留空格 */
@@ -630,7 +631,7 @@ body.mp-lock { overflow: hidden; }
   
   <div class="cols">
     <div class="mp-col-stack">
-      <div class="mp-sec-head"><h2 id="prompts">提示词怎么写</h2></div>
+      <div class="mp-sec-head"><h2 id="prompts">提示词怎么写</h2><span class="mp-sec-links"><a class="mp-sec-more" href="/watch/ai-unboxing">分镜课 →</a></span></div>
       <ul class="mp-tips-list"><li><span class="mp-tip-lead">时间码分段写动作</span><span class="mp-tip-desc">按 <code>00:00</code>、<code>00:08</code>、<code>00:18</code> 列出节奏节点，单镜只给一种主运镜。</span></li><li><span class="mp-tip-lead">先跑 4–6 秒低成本短试</span><span class="mp-tip-desc">确认物理动作与构图后再拉长到 20–30 秒。</span></li><li><span class="mp-tip-lead">明确排除背景配乐</span><span class="mp-tip-desc">不想要自动铺底音乐时务必写上 <code>no background music</code>。</span></li></ul>
     </div>
     <div class="mp-col-stack">
@@ -639,7 +640,7 @@ body.mp-lock { overflow: hidden; }
   <pre class="mp-prompt-code prompt-text" id="prompt-magi-2-1">A 25-second continuous long take inside a dimly lit, rain-streaked cyberpunk ramen shop. Subject: A weary detective in a worn tan trench coat seated at a wooden counter. Action timeline: At 00:00, he stares down at a steaming bowl of noodles; at 00:08, he lifts a ceramic spoon, takes a slow sip, and sighs quietly; at 00:18, he turns his head slowly toward the neon-lit window as a patrol siren passes outside. Camera: Medium close-up, 50mm lens, slow lateral dolly track right holding steady framing. Lighting: Moody neon magenta and cyan rim light mixed with warm overhead tungsten. Sound: Soft bubbling broth, clinking ceramic spoon, heavy rain on glass, distant siren rising and fading, no background music.</pre>
   <div class="mp-prompt-actions">
     <button class="mp-btn-copy" type="button" data-copy="prompt-magi-2-1"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button>
-    <a class="mp-btn-open" data-download-nomi href="#download-options">在 Nomi 里打开</a>
+    <a class="mp-btn-open" data-download-nomi href="#download-options">下载 Nomi</a>
   </div>
 </div>
       <details class="mp-details-box">
@@ -650,7 +651,7 @@ body.mp-lock { overflow: hidden; }
   <pre class="mp-prompt-code prompt-text" id="prompt-magi-2-2">Medium shot on a dark volcanic beach at dusk. A blackened iron lantern resting on wet sand slowly heats from within; glowing orange embers crawl outward across the metal seams, sending thin ribbons of white smoke and tiny sparks rising into the sea breeze. Camera: Locked-off tripod, slight shallow depth of field. Sound: Crackling embers, low ocean surf, wind hiss, no music.</pre>
   <div class="mp-prompt-actions">
     <button class="mp-btn-copy" type="button" data-copy="prompt-magi-2-2"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button>
-    <a class="mp-btn-open" data-download-nomi href="#download-options">在 Nomi 里打开</a>
+    <a class="mp-btn-open" data-download-nomi href="#download-options">下载 Nomi</a>
   </div>
 </div>
 <div class="mp-prompt-card">
@@ -658,7 +659,7 @@ body.mp-lock { overflow: hidden; }
   <pre class="mp-prompt-code prompt-text" id="prompt-magi-2-3">Cinematic macro product shot transitioning smoothly from the first frame to the ending frame. From 00:00 to 00:04, cold studio water mist drifts across the dark glass bottle; at 00:05, crisp morning sunbeams sweep across the label typography and droplets condense along the neck. Camera: Slow locked-off dolly push-in. Sound: Subtle glass water droplet chime, quiet studio room tone, no background music.</pre>
   <div class="mp-prompt-actions">
     <button class="mp-btn-copy" type="button" data-copy="prompt-magi-2-3"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button>
-    <a class="mp-btn-open" data-download-nomi href="#download-options">在 Nomi 里打开</a>
+    <a class="mp-btn-open" data-download-nomi href="#download-options">下载 Nomi</a>
   </div>
 </div>
   </div>

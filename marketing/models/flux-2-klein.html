@@ -373,6 +373,7 @@ aside.attribution > a { display: inline-block; margin-top: 10px; font-family: va
 .mp-sec-head h2 { margin: 0; font-family: var(--font-serif); font-weight: 700; font-size: 34px; line-height: 1.25; scroll-margin-top: 68px; }
 .mp-sec-more { margin-left: auto; font-size: 15px; color: var(--ink-2); text-decoration: none; }
 .mp-sec-more:hover { color: var(--accent); }
+.mp-sec-links { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 16px; margin-left: auto; }
 .mp-sec-foot { margin: 0; font-size: 13px; color: var(--ink-3); line-height: 1.6; }
 
 /* 作品墙：转存的静音循环短片，6 列网格，每行条数由条数算（clips.mjs wallRowCounts），不留空格 */
@@ -579,7 +580,7 @@ body.mp-lock { overflow: hidden; }
   <span id="cases" class="mp-anchor-alias" aria-hidden="true"></span>
   <div class="cols">
     <div class="mp-col-stack">
-      <div class="mp-sec-head"><h2 id="prompts">提示词怎么写</h2></div>
+      <div class="mp-sec-head"><h2 id="prompts">提示词怎么写</h2><span class="mp-sec-links"><a class="mp-sec-more" href="/watch/ai-unboxing">分镜课 →</a><a class="mp-sec-more" href="/models/compare">模型对比总表 →</a></span></div>
       <ul class="mp-tips-list"><li><span class="mp-tip-lead">别指望它帮你补全提示词</span><span class="mp-tip-desc">官方说 klein 不带 prompt upsampling，得自己把描述写具体，写一两个词效果会打折扣。</span></li><li><span class="mp-tip-lead">结构和 FLUX.2 Pro 一致</span><span class="mp-tip-desc">按主体、动作、风格、场景的顺序写，重要信息放前面。</span></li><li><span class="mp-tip-lead">同样不支持负向提示词</span><span class="mp-tip-desc">只能正面描述想要的效果，不能写"不要什么"。</span></li><li><span class="mp-tip-lead">编辑任务把目标写明确</span><span class="mp-tip-desc">给参考图的同时说清楚要改哪一块、改成什么样，而不是笼统地说"P 得好看点"。</span></li></ul>
     </div>
     <div class="mp-col-stack">
@@ -589,7 +590,7 @@ body.mp-lock { overflow: hidden; }
 补上柔和的地面阴影，整体光线偏冷调，输出比例保持和原图一致。</pre>
   <div class="mp-prompt-actions">
     <button class="mp-btn-copy" type="button" data-copy="prompt-flux-2-klein-1"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button>
-    <a class="mp-btn-open" data-download-nomi href="#download-options">在 Nomi 里打开</a>
+    <a class="mp-btn-open" data-download-nomi href="#download-options">下载 Nomi</a>
   </div>
 </div>
 

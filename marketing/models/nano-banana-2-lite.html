@@ -373,6 +373,7 @@ aside.attribution > a { display: inline-block; margin-top: 10px; font-family: va
 .mp-sec-head h2 { margin: 0; font-family: var(--font-serif); font-weight: 700; font-size: 34px; line-height: 1.25; scroll-margin-top: 68px; }
 .mp-sec-more { margin-left: auto; font-size: 15px; color: var(--ink-2); text-decoration: none; }
 .mp-sec-more:hover { color: var(--accent); }
+.mp-sec-links { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 16px; margin-left: auto; }
 .mp-sec-foot { margin: 0; font-size: 13px; color: var(--ink-3); line-height: 1.6; }
 
 /* 作品墙：转存的静音循环短片，6 列网格，每行条数由条数算（clips.mjs wallRowCounts），不留空格 */
@@ -616,7 +617,7 @@ body.mp-lock { overflow: hidden; }
   <span id="cases" class="mp-anchor-alias" aria-hidden="true"></span>
   <div class="cols">
     <div class="mp-col-stack">
-      <div class="mp-sec-head"><h2 id="prompts">提示词怎么写</h2></div>
+      <div class="mp-sec-head"><h2 id="prompts">提示词怎么写</h2><span class="mp-sec-links"><a class="mp-sec-more" href="/watch/ai-unboxing">分镜课 →</a></span></div>
       <ul class="mp-tips-list"><li><span class="mp-tip-lead">先把五个要素想全</span><span class="mp-tip-desc">风格、主体、场景、动作、构图，一次写清楚，减少来回改的轮次。</span></li><li><span class="mp-tip-lead">拿它来快速探方向，细节留给更重的模型</span><span class="mp-tip-desc">Lite 没有清晰度、格式这些细调选项，适合先出多个方向再挑一版用效果更强的模型精修。</span></li><li><span class="mp-tip-lead">文字用引号圈起来</span><span class="mp-tip-desc">想让图里出现的字放进引号，配上字体说明，比如"手写体"或"粗体无衬线"。</span></li><li><span class="mp-tip-lead">参考图里的角色要起名字</span><span class="mp-tip-desc">上传参考图并在提示词里给人物起固定的名字，帮它认出"这是同一个人"。</span></li><li><span class="mp-tip-lead">要批量出图就直接说要几个版本</span><span class="mp-tip-desc">比如"给我四种不同构图"，一次出多版供你挑选。</span></li></ul>
     </div>
     <div class="mp-col-stack">
@@ -626,7 +627,7 @@ body.mp-lock { overflow: hidden; }
 给我四种不同构图：正面平拍、45 度侧俯拍、开盖特写、握在手里的场景图。1:1，背景干净。</pre>
   <div class="mp-prompt-actions">
     <button class="mp-btn-copy" type="button" data-copy="prompt-nano-banana-2-lite-1"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button>
-    <a class="mp-btn-open" data-download-nomi href="#download-options">在 Nomi 里打开</a>
+    <a class="mp-btn-open" data-download-nomi href="#download-options">下载 Nomi</a>
   </div>
 </div>
 

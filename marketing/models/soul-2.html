@@ -373,6 +373,7 @@ aside.attribution > a { display: inline-block; margin-top: 10px; font-family: va
 .mp-sec-head h2 { margin: 0; font-family: var(--font-serif); font-weight: 700; font-size: 34px; line-height: 1.25; scroll-margin-top: 68px; }
 .mp-sec-more { margin-left: auto; font-size: 15px; color: var(--ink-2); text-decoration: none; }
 .mp-sec-more:hover { color: var(--accent); }
+.mp-sec-links { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 16px; margin-left: auto; }
 .mp-sec-foot { margin: 0; font-size: 13px; color: var(--ink-3); line-height: 1.6; }
 
 /* 作品墙：转存的静音循环短片，6 列网格，每行条数由条数算（clips.mjs wallRowCounts），不留空格 */
@@ -579,7 +580,7 @@ body.mp-lock { overflow: hidden; }
   <span id="cases" class="mp-anchor-alias" aria-hidden="true"></span>
   <div class="cols">
     <div class="mp-col-stack">
-      <div class="mp-sec-head"><h2 id="prompts">提示词怎么写</h2></div>
+      <div class="mp-sec-head"><h2 id="prompts">提示词怎么写</h2><span class="mp-sec-links"><a class="mp-sec-more" href="/watch/ai-unboxing">分镜课 →</a><a class="mp-sec-more" href="/models/compare">模型对比总表 →</a></span></div>
       <ul class="mp-tips-list"><li><span class="mp-tip-lead">靠预设兜底，提示词可以写得简单</span><span class="mp-tip-desc">选好风格之后，主体和场景说清楚就够，不用堆砌风格形容词。</span></li><li><span class="mp-tip-lead">拿不准就打开自动润色</span><span class="mp-tip-desc">提示词写得比较简单时，打开自动润色让模型帮忙把细节补足。</span></li><li><span class="mp-tip-lead">角色强度是可以调的，不是只有开关</span><span class="mp-tip-desc">用训练好的角色时，强度从 0 到 1 连续可调，想让角色特征更突出就调高，想给场景更多自由度就调低。</span></li><li><span class="mp-tip-lead">想复现某一版效果就存好 seed</span><span class="mp-tip-desc">seed 范围是 1 到 1,000,000，同一个 seed 配同样的提示词能找回类似结果，喜欢的一版记得存下来。</span></li><li><span class="mp-tip-lead">提示词含糊，结果就一次一个样</span><span class="mp-tip-desc">出图张数一次最多 4 张，不是几十张随便挑，提示词写清楚比多出几张更管用。</span></li></ul>
     </div>
     <div class="mp-col-stack">
@@ -588,7 +589,7 @@ body.mp-lock { overflow: hidden; }
   <pre class="mp-prompt-code prompt-text" id="prompt-soul-2-1">编辑感人像，模特穿着米色西装外套，站在雨后城市天台，夕阳侧逆光，35mm 胶片质感，冷调，眼神看向镜头外。</pre>
   <div class="mp-prompt-actions">
     <button class="mp-btn-copy" type="button" data-copy="prompt-soul-2-1"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button>
-    <a class="mp-btn-open" data-download-nomi href="#download-options">在 Nomi 里打开</a>
+    <a class="mp-btn-open" data-download-nomi href="#download-options">下载 Nomi</a>
   </div>
 </div>
 

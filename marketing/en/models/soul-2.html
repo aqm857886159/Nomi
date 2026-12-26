@@ -373,6 +373,7 @@ aside.attribution > a { display: inline-block; margin-top: 10px; font-family: va
 .mp-sec-head h2 { margin: 0; font-family: var(--font-serif); font-weight: 700; font-size: 34px; line-height: 1.25; scroll-margin-top: 68px; }
 .mp-sec-more { margin-left: auto; font-size: 15px; color: var(--ink-2); text-decoration: none; }
 .mp-sec-more:hover { color: var(--accent); }
+.mp-sec-links { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 16px; margin-left: auto; }
 .mp-sec-foot { margin: 0; font-size: 13px; color: var(--ink-3); line-height: 1.6; }
 
 /* 作品墙：转存的静音循环短片，6 列网格，每行条数由条数算（clips.mjs wallRowCounts），不留空格 */
@@ -579,7 +580,7 @@ body.mp-lock { overflow: hidden; }
   <span id="cases" class="mp-anchor-alias" aria-hidden="true"></span>
   <div class="cols">
     <div class="mp-col-stack">
-      <div class="mp-sec-head"><h2 id="prompts">How to prompt it</h2></div>
+      <div class="mp-sec-head"><h2 id="prompts">How to prompt it</h2><span class="mp-sec-links"><a class="mp-sec-more" href="/en/watch/ai-unboxing">Storyboarding lessons →</a><a class="mp-sec-more" href="/en/models/compare">Model comparison →</a></span></div>
       <ul class="mp-tips-list"><li><span class="mp-tip-lead">Let a preset carry the look, keep the prompt simple</span><span class="mp-tip-desc">once a style is set, naming the subject and setting is usually enough — no need to stack style adjectives.</span></li><li><span class="mp-tip-lead">Turn on auto-enhance when you're not sure</span><span class="mp-tip-desc">if your own prompt is thin, the enhance toggle fills in detail for you.</span></li><li><span class="mp-tip-lead">Character strength is a dial, not just a switch</span><span class="mp-tip-desc">when using a trained character reference, strength runs 0 to 1 — push it up for a stronger likeness, or down to give the scene more freedom.</span></li><li><span class="mp-tip-lead">Save the seed for a result you like</span><span class="mp-tip-desc">seed runs 1 to 1,000,000; the same seed with the same prompt gets you back to something close to a result you liked.</span></li><li><span class="mp-tip-lead">A vague prompt still gives a different result each time</span><span class="mp-tip-desc">batch size tops out at 4, not dozens to sift through, so a clear prompt matters more than generating extra copies.</span></li></ul>
     </div>
     <div class="mp-col-stack">
@@ -588,7 +589,7 @@ body.mp-lock { overflow: hidden; }
   <pre class="mp-prompt-code prompt-text" id="prompt-soul-2-1">Editorial portrait, model in a beige tailored coat, standing on a city rooftop after rain, warm side backlight at sunset, 35mm film texture, cool tone, gazing off-camera.</pre>
   <div class="mp-prompt-actions">
     <button class="mp-btn-copy" type="button" data-copy="prompt-soul-2-1"><span class="copy-idle">Copy</span><span class="copy-done">Copied</span></button>
-    <a class="mp-btn-open" data-download-nomi href="#download-options">Open in Nomi</a>
+    <a class="mp-btn-open" data-download-nomi href="#download-options">Download Nomi</a>
   </div>
 </div>
 

@@ -9,6 +9,7 @@ import { renderPriceTable } from './prices.mjs'
 import { LIVE_DEMO_ENTRY } from '../check-site-live-demos.mjs'
 import { escapeAttr, escapeText, externalAttrs, localizedPath, otherLocale, renderDocument, renderDownloadOptions } from './shell.mjs'
 import { pageCss } from './styles.mjs'
+import { compareEntry, lessonEntry } from './watch-pages.mjs'
 
 // 首页：A 稿「片场暗房」（D-1207-site-style-a）。顺序是 首屏 → 宣传片位 → 01 价格 → 02 是你的 → 03 好用 → 下载 → 社区。
 // 首页上的每句话、每个数字都要在事实卡（nomi_growth/video/2026-12-06-film-facts.md）或仓库真源里找得到出处，
@@ -212,7 +213,9 @@ function renderQuickstartMain(content, shared, version) {
       ${route.link ? `<a href="${escapeAttr(localizedPath(locale, route.link))}">${escapeText(route.linkLabel)} →</a>` : ''}
     </article>`).join('\n')
   const gotchas = q.gotchas.map((item) => `<details id="stuck-${escapeAttr(item.id)}"><summary>${escapeText(item.title)}</summary><p>${escapeText(item.body)}</p></details>`).join('')
-  const next = q.next.map((item) => `<a class="button quiet" href="${escapeAttr(localizedPath(locale, item.path))}">${escapeText(item.label)}</a>`).join('')
+  // 分镜课和对比总表只有中英两版，日文上手页不接。
+  const entries = locale === 'ja' ? [] : [lessonEntry(locale), compareEntry(locale)].filter(Boolean)
+  const next = [...q.next, ...entries].map((item) => `<a class="button quiet" href="${escapeAttr(localizedPath(locale, item.path))}">${escapeText(item.label)}</a>`).join('')
   return `<section class="qs-hero">
   <div class="wrap">
     <p class="eyebrow">${escapeText(q.eyebrow)}</p>

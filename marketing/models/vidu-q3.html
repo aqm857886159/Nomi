@@ -373,6 +373,7 @@ aside.attribution > a { display: inline-block; margin-top: 10px; font-family: va
 .mp-sec-head h2 { margin: 0; font-family: var(--font-serif); font-weight: 700; font-size: 34px; line-height: 1.25; scroll-margin-top: 68px; }
 .mp-sec-more { margin-left: auto; font-size: 15px; color: var(--ink-2); text-decoration: none; }
 .mp-sec-more:hover { color: var(--accent); }
+.mp-sec-links { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 16px; margin-left: auto; }
 .mp-sec-foot { margin: 0; font-size: 13px; color: var(--ink-3); line-height: 1.6; }
 
 /* 作品墙：转存的静音循环短片，6 列网格，每行条数由条数算（clips.mjs wallRowCounts），不留空格 */
@@ -593,7 +594,7 @@ body.mp-lock { overflow: hidden; }
   
   <div class="cols">
     <div class="mp-col-stack">
-      <div class="mp-sec-head"><h2 id="prompts">提示词怎么写</h2></div>
+      <div class="mp-sec-head"><h2 id="prompts">提示词怎么写</h2><span class="mp-sec-links"><a class="mp-sec-more" href="/watch/ai-unboxing">分镜课 →</a><a class="mp-sec-more" href="/models/compare">模型对比总表 →</a></span></div>
       <ul class="mp-tips-list"><li><span class="mp-tip-lead">每张参考图对应哪个元素要写清楚</span><span class="mp-tip-desc">参考生视频一次最多传 7 张参考图或参考视频，每张图能单独控制人物、风格、构图、运镜、场景或特效中的某一项，写提示词时点明"这张图对应什么"，比堆一堆参考图更有效。</span></li><li><span class="mp-tip-lead">给几张参考图 + 点出关键动作</span><span class="mp-tip-desc">官方建议是加几张参考图，把关键动作写清楚，让模型知道人物和物体该长什么样、怎么动。</span></li><li><span class="mp-tip-lead">时长和分辨率提前定好</span><span class="mp-tip-desc">mix/turbo 一次最长 16 秒，分辨率可选 720p 或 1080p，提示词总长度上限 5000 字符——这些参数提交前就定好，不用写进描述文字里。</span></li><li><span class="mp-tip-lead">画风/质感单独写，别和动作混一句话里</span><span class="mp-tip-desc">接入商文档的示例提示词会把画风、材质单独列出（比如"皮克斯风格 3D""柔和体积光""电影级景深"），和主体、动作描述分开写。</span></li><li><span class="mp-tip-lead">按用途选子模型再动笔</span><span class="mp-tip-desc">Pro 主打电影质感和高保真，适合精细画面；Turbo 用轻量架构换速度，适合批量或快速迭代；提示词详细程度可以跟着选的模型调整。</span></li></ul>
     </div>
     <div class="mp-col-stack">
@@ -606,7 +607,7 @@ body.mp-lock { overflow: hidden; }
 不要换脸，不要出现第二个人物。</pre>
   <div class="mp-prompt-actions">
     <button class="mp-btn-copy" type="button" data-copy="prompt-vidu-q3-1"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button>
-    <a class="mp-btn-open" data-download-nomi href="#download-options">在 Nomi 里打开</a>
+    <a class="mp-btn-open" data-download-nomi href="#download-options">下载 Nomi</a>
   </div>
 </div>
 

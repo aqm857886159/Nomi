@@ -373,6 +373,7 @@ aside.attribution > a { display: inline-block; margin-top: 10px; font-family: va
 .mp-sec-head h2 { margin: 0; font-family: var(--font-serif); font-weight: 700; font-size: 34px; line-height: 1.25; scroll-margin-top: 68px; }
 .mp-sec-more { margin-left: auto; font-size: 15px; color: var(--ink-2); text-decoration: none; }
 .mp-sec-more:hover { color: var(--accent); }
+.mp-sec-links { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 16px; margin-left: auto; }
 .mp-sec-foot { margin: 0; font-size: 13px; color: var(--ink-3); line-height: 1.6; }
 
 /* 作品墙：转存的静音循环短片，6 列网格，每行条数由条数算（clips.mjs wallRowCounts），不留空格 */
@@ -558,7 +559,7 @@ body.mp-lock { overflow: hidden; }
     <p class="eyebrow">Effects</p>
     <h1 class="display lib-title"><span>23</span> <em>camera prompts</em></h1>
     <p class="lede">How the camera moves: push, pull, pan, truck, follow, orbit, crane. Name the position and the move, and AI video stops drifting aimlessly.</p>
-    <div class="hero-actions"><a class="button primary" data-download-nomi href="#download-options">Open in Nomi</a><a class="button quiet" href="/en/quickstart">Read quickstart</a></div>
+    <div class="hero-actions"><a class="button primary" data-download-nomi href="#download-options">Download Nomi</a><a class="button quiet" href="/en/quickstart">Read quickstart</a></div>
     
   </div>
 </section>
@@ -573,7 +574,7 @@ body.mp-lock { overflow: hidden; }
     <div class="prompt-block"><pre class="prompt-text" id="prompt-effect-camera-01">Slow drift across an empty <mark class="slot">{场景}</mark>, no subject in frame; hold, then the next shot opens on a matching color/tone
 
 Keep the frame empty and preserve the scene identity, color/tone, and continuity; do not add a person or subject. Change only the drift, hold, and matching transition described here.</pre><button class="copy-button" type="button" data-copy="prompt-effect-camera-01"><span class="copy-idle">Copy</span><span class="copy-done">Copied</span></button></div>
-    <a class="effect-open" data-download-nomi href="#download-options">Open in Nomi →</a>
+    <a class="effect-open" data-download-nomi href="#download-options">Download Nomi →</a>
   </div>
 </article>
 <article class="effect-entry" id="effect-camera-02">
@@ -584,7 +585,7 @@ Keep the frame empty and preserve the scene identity, color/tone, and continuity
     <div class="prompt-block"><pre class="prompt-text" id="prompt-effect-camera-02">Long-lens over-the-shoulder, foreground shoulder soft, focus on the far face, shallow depth of field
 
 Keep every person’s identity, appearance, clothing, setting, lighting, color, and continuity unchanged. Change only the over-the-shoulder framing, lens, and focus described here.</pre><button class="copy-button" type="button" data-copy="prompt-effect-camera-02"><span class="copy-idle">Copy</span><span class="copy-done">Copied</span></button></div>
-    <a class="effect-open" data-download-nomi href="#download-options">Open in Nomi →</a>
+    <a class="effect-open" data-download-nomi href="#download-options">Download Nomi →</a>
   </div>
 </article>
 <article class="effect-entry" id="effect-camera-03">
@@ -595,7 +596,7 @@ Keep every person’s identity, appearance, clothing, setting, lighting, color, 
     <div class="prompt-block"><pre class="prompt-text" id="prompt-effect-camera-03">Extreme close-up on <mark class="slot">{hands/eyes}</mark>, micro-movement only, a tremor / a tightening grip
 
 Keep the referenced hands or eyes, their identity and appearance, the setting, lighting, color, and continuity unchanged. Change only the extreme close-up and the tiny tremor or grip movement described here.</pre><button class="copy-button" type="button" data-copy="prompt-effect-camera-03"><span class="copy-idle">Copy</span><span class="copy-done">Copied</span></button></div>
-    <a class="effect-open" data-download-nomi href="#download-options">Open in Nomi →</a>
+    <a class="effect-open" data-download-nomi href="#download-options">Download Nomi →</a>
   </div>
 </article>
 <article class="effect-entry" id="effect-camera-04">
@@ -606,7 +607,7 @@ Keep the referenced hands or eyes, their identity and appearance, the setting, l
     <div class="prompt-block"><pre class="prompt-text" id="prompt-effect-camera-04">Smooth dolly tracking behind the walking <mark class="slot">{主体}</mark>, steady, matching pace
 
 Keep the walking subject’s identity, appearance, clothing, setting, lighting, color, and continuity unchanged. Change only the tracking path and matching pace described here.</pre><button class="copy-button" type="button" data-copy="prompt-effect-camera-04"><span class="copy-idle">Copy</span><span class="copy-done">Copied</span></button></div>
-    <a class="effect-open" data-download-nomi href="#download-options">Open in Nomi →</a>
+    <a class="effect-open" data-download-nomi href="#download-options">Download Nomi →</a>
   </div>
 </article>
 <article class="effect-entry" id="effect-camera-05">
@@ -617,7 +618,7 @@ Keep the walking subject’s identity, appearance, clothing, setting, lighting, 
     <div class="prompt-block"><pre class="prompt-text" id="prompt-effect-camera-05">Low angle looking up at the standing <mark class="slot">{主体}</mark> against the sky, slow tilt up
 
 Keep the standing subject’s identity, appearance, clothing, sky setting, lighting, color, and continuity unchanged. Change only the low-angle view and slow tilt described here.</pre><button class="copy-button" type="button" data-copy="prompt-effect-camera-05"><span class="copy-idle">Copy</span><span class="copy-done">Copied</span></button></div>
-    <a class="effect-open" data-download-nomi href="#download-options">Open in Nomi →</a>
+    <a class="effect-open" data-download-nomi href="#download-options">Download Nomi →</a>
   </div>
 </article>
 <article class="effect-entry" id="effect-camera-06">
@@ -628,7 +629,7 @@ Keep the standing subject’s identity, appearance, clothing, sky setting, light
     <div class="prompt-block"><pre class="prompt-text" id="prompt-effect-camera-06">High overhead looking straight down, <mark class="slot">{主体}</mark> small within a larger pattern
 
 Keep the subject’s identity, appearance, clothing, the larger pattern, lighting, color, and continuity unchanged. Change only the overhead viewpoint and scale described here.</pre><button class="copy-button" type="button" data-copy="prompt-effect-camera-06"><span class="copy-idle">Copy</span><span class="copy-done">Copied</span></button></div>
-    <a class="effect-open" data-download-nomi href="#download-options">Open in Nomi →</a>
+    <a class="effect-open" data-download-nomi href="#download-options">Download Nomi →</a>
   </div>
 </article>
 <article class="effect-entry" id="effect-camera-07">
@@ -639,7 +640,7 @@ Keep the subject’s identity, appearance, clothing, the larger pattern, lightin
     <div class="prompt-block"><pre class="prompt-text" id="prompt-effect-camera-07">Slow horizontal pan across a wide <mark class="slot">{场景}</mark>, revealing its full scale
 
 Keep the scene identity, spatial layout, lighting, color, and continuity unchanged. Change only the horizontal pan and the portion of the scene revealed described here.</pre><button class="copy-button" type="button" data-copy="prompt-effect-camera-07"><span class="copy-idle">Copy</span><span class="copy-done">Copied</span></button></div>
-    <a class="effect-open" data-download-nomi href="#download-options">Open in Nomi →</a>
+    <a class="effect-open" data-download-nomi href="#download-options">Download Nomi →</a>
   </div>
 </article>
 <article class="effect-entry" id="effect-camera-08">
@@ -650,7 +651,7 @@ Keep the scene identity, spatial layout, lighting, color, and continuity unchang
     <div class="prompt-block"><pre class="prompt-text" id="prompt-effect-camera-08">Tilt-shift, a shallow band of focus across a wide scene, top and bottom blurred
 
 Keep every subject’s identity, appearance, clothing, setting, composition, lighting, color, and continuity unchanged. Change only the tilt-shift focus band and blur described here.</pre><button class="copy-button" type="button" data-copy="prompt-effect-camera-08"><span class="copy-idle">Copy</span><span class="copy-done">Copied</span></button></div>
-    <a class="effect-open" data-download-nomi href="#download-options">Open in Nomi →</a>
+    <a class="effect-open" data-download-nomi href="#download-options">Download Nomi →</a>
   </div>
 </article>
 <article class="effect-entry" id="effect-camera-09">
@@ -661,7 +662,7 @@ Keep every subject’s identity, appearance, clothing, setting, composition, lig
     <div class="prompt-block"><pre class="prompt-text" id="prompt-effect-camera-09">Hard backlight, <mark class="slot">{主体}</mark> rendered as a near-black silhouette, bright rim only
 
 Keep the subject’s identity, clothing, pose, setting, composition, and color palette unchanged. Deliberately change the lighting into the hard backlight and near-black silhouette described here.</pre><button class="copy-button" type="button" data-copy="prompt-effect-camera-09"><span class="copy-idle">Copy</span><span class="copy-done">Copied</span></button></div>
-    <a class="effect-open" data-download-nomi href="#download-options">Open in Nomi →</a>
+    <a class="effect-open" data-download-nomi href="#download-options">Download Nomi →</a>
   </div>
 </article>
 <article class="effect-entry" id="effect-camera-10">
@@ -672,7 +673,7 @@ Keep the subject’s identity, clothing, pose, setting, composition, and color p
     <div class="prompt-block"><pre class="prompt-text" id="prompt-effect-camera-10">Tight handheld POV behind the running <mark class="slot">{主体}</mark>, frame jolting, lagging half a step
 
 Keep the running subject’s identity, appearance, clothing, setting, lighting, color, and continuity unchanged. Change only the handheld POV, jolts, and half-step lag described here.</pre><button class="copy-button" type="button" data-copy="prompt-effect-camera-10"><span class="copy-idle">Copy</span><span class="copy-done">Copied</span></button></div>
-    <a class="effect-open" data-download-nomi href="#download-options">Open in Nomi →</a>
+    <a class="effect-open" data-download-nomi href="#download-options">Download Nomi →</a>
   </div>
 </article>
 <article class="effect-entry" id="effect-camera-11">
@@ -683,7 +684,7 @@ Keep the running subject’s identity, appearance, clothing, setting, lighting, 
     <div class="prompt-block"><pre class="prompt-text" id="prompt-effect-camera-11">Extreme slow motion on the instant of <mark class="slot">{impact/shatter}</mark>, debris suspended mid-air
 
 Keep the subjects, impact or shatter event, setting, lighting, color, and continuity unchanged. Change only the playback speed and suspended-debris timing described here.</pre><button class="copy-button" type="button" data-copy="prompt-effect-camera-11"><span class="copy-idle">Copy</span><span class="copy-done">Copied</span></button></div>
-    <a class="effect-open" data-download-nomi href="#download-options">Open in Nomi →</a>
+    <a class="effect-open" data-download-nomi href="#download-options">Download Nomi →</a>
   </div>
 </article>
 <article class="effect-entry" id="effect-camera-12">
@@ -694,7 +695,7 @@ Keep the subjects, impact or shatter event, setting, lighting, color, and contin
     <div class="prompt-block"><pre class="prompt-text" id="prompt-effect-camera-12">Fast time-lapse, clouds and shadows racing, light shifting over a near-static frame
 
 Keep the scene identity, composition, subject placement, color palette, and continuity unchanged. Allow the clouds, shadows, and light to shift only as the time-lapse described here.</pre><button class="copy-button" type="button" data-copy="prompt-effect-camera-12"><span class="copy-idle">Copy</span><span class="copy-done">Copied</span></button></div>
-    <a class="effect-open" data-download-nomi href="#download-options">Open in Nomi →</a>
+    <a class="effect-open" data-download-nomi href="#download-options">Download Nomi →</a>
   </div>
 </article>
 <article class="effect-entry" id="effect-camera-13">
@@ -705,7 +706,7 @@ Keep the scene identity, composition, subject placement, color palette, and cont
     <div class="prompt-block"><pre class="prompt-text" id="prompt-effect-camera-13">Rack focus from the foreground <mark class="slot">{object}</mark> to the figure behind it
 
 Keep the foreground object and background figure, their identity and appearance, setting, lighting, color, and continuity unchanged. Change only which depth plane is in focus as described here.</pre><button class="copy-button" type="button" data-copy="prompt-effect-camera-13"><span class="copy-idle">Copy</span><span class="copy-done">Copied</span></button></div>
-    <a class="effect-open" data-download-nomi href="#download-options">Open in Nomi →</a>
+    <a class="effect-open" data-download-nomi href="#download-options">Download Nomi →</a>
   </div>
 </article>
 <article class="effect-entry" id="effect-camera-21">
@@ -716,7 +717,7 @@ Keep the foreground object and background figure, their identity and appearance,
     <div class="prompt-block"><pre class="prompt-text" id="prompt-effect-camera-21">One continuous take, no cut, camera follows <mark class="slot">{主体}</mark> through the space
 
 Keep every subject’s identity, appearance, clothing, setting, lighting, color, and continuity unchanged. Change only the continuous camera path; do not add a cut.</pre><button class="copy-button" type="button" data-copy="prompt-effect-camera-21"><span class="copy-idle">Copy</span><span class="copy-done">Copied</span></button></div>
-    <a class="effect-open" data-download-nomi href="#download-options">Open in Nomi →</a>
+    <a class="effect-open" data-download-nomi href="#download-options">Download Nomi →</a>
   </div>
 </article>
 <article class="effect-entry" id="effect-camera-22">
@@ -727,7 +728,7 @@ Keep every subject’s identity, appearance, clothing, setting, lighting, color,
     <div class="prompt-block"><pre class="prompt-text" id="prompt-effect-camera-22">Rapid 0.5s intercut of charged details — sparks, eyes, blade, a held breath
 
 Keep the identities, props, setting, lighting, color, and continuity consistent across the details. Change only the 0.5s intercut rhythm and the charged detail order described here.</pre><button class="copy-button" type="button" data-copy="prompt-effect-camera-22"><span class="copy-idle">Copy</span><span class="copy-done">Copied</span></button></div>
-    <a class="effect-open" data-download-nomi href="#download-options">Open in Nomi →</a>
+    <a class="effect-open" data-download-nomi href="#download-options">Download Nomi →</a>
   </div>
 </article>
 <article class="effect-entry" id="effect-camera-23">
@@ -738,7 +739,7 @@ Keep the identities, props, setting, lighting, color, and continuity consistent 
     <div class="prompt-block"><pre class="prompt-text" id="prompt-effect-camera-23">Slow cross-dissolve, two faces/scenes overlapping before one resolves
 
 Keep each shot’s subjects and internal composition consistent, and preserve the identity and clothing of any recurring person. Allow the setting or time to change between shots as described by the dissolve; change only the dissolve transition.</pre><button class="copy-button" type="button" data-copy="prompt-effect-camera-23"><span class="copy-idle">Copy</span><span class="copy-done">Copied</span></button></div>
-    <a class="effect-open" data-download-nomi href="#download-options">Open in Nomi →</a>
+    <a class="effect-open" data-download-nomi href="#download-options">Download Nomi →</a>
   </div>
 </article>
 <article class="effect-entry" id="effect-camera-24">
@@ -749,7 +750,7 @@ Keep each shot’s subjects and internal composition consistent, and preserve th
     <div class="prompt-block"><pre class="prompt-text" id="prompt-effect-camera-24">Hard flash to white, then resolve on a new time/place
 
 Keep any recurring subject’s identity, appearance, and clothing consistent across the transition. Allow the setting, time, and lighting to change in the new shot as described; change only the flash-to-white transition.</pre><button class="copy-button" type="button" data-copy="prompt-effect-camera-24"><span class="copy-idle">Copy</span><span class="copy-done">Copied</span></button></div>
-    <a class="effect-open" data-download-nomi href="#download-options">Open in Nomi →</a>
+    <a class="effect-open" data-download-nomi href="#download-options">Download Nomi →</a>
   </div>
 </article>
 <article class="effect-entry" id="effect-camera-25">
@@ -760,7 +761,7 @@ Keep any recurring subject’s identity, appearance, and clothing consistent acr
     <div class="prompt-block"><pre class="prompt-text" id="prompt-effect-camera-25">Hard cut to black, hold one beat, resolve on the next scene
 
 Keep any recurring subject’s identity, appearance, and clothing consistent across the transition. Allow the setting, time, and lighting to change in the next scene as described; change only the cut-to-black transition.</pre><button class="copy-button" type="button" data-copy="prompt-effect-camera-25"><span class="copy-idle">Copy</span><span class="copy-done">Copied</span></button></div>
-    <a class="effect-open" data-download-nomi href="#download-options">Open in Nomi →</a>
+    <a class="effect-open" data-download-nomi href="#download-options">Download Nomi →</a>
   </div>
 </article>
 <article class="effect-entry" id="effect-camera-26">
@@ -771,7 +772,7 @@ Keep any recurring subject’s identity, appearance, and clothing consistent acr
     <div class="prompt-block"><pre class="prompt-text" id="prompt-effect-camera-26">Match cut on a shape/color/motion — a tossed <mark class="slot">{object}</mark> becomes another object/place
 
 Keep the shape, color, and motion bridge legible, and preserve any recurring subject’s identity and clothing. Allow the object or place to change as described; change only the match-cut transition.</pre><button class="copy-button" type="button" data-copy="prompt-effect-camera-26"><span class="copy-idle">Copy</span><span class="copy-done">Copied</span></button></div>
-    <a class="effect-open" data-download-nomi href="#download-options">Open in Nomi →</a>
+    <a class="effect-open" data-download-nomi href="#download-options">Download Nomi →</a>
   </div>
 </article>
 <article class="effect-entry" id="effect-camera-27">
@@ -782,7 +783,7 @@ Keep the shape, color, and motion bridge legible, and preserve any recurring sub
     <div class="prompt-block"><pre class="prompt-text" id="prompt-effect-camera-27">Carry the next scene's sound in before the picture cuts
 
 Keep the picture’s subjects, composition, lighting, color, and continuity consistent within each shot, and preserve any recurring subject’s identity and clothing. Allow the next scene’s setting, time, and sound to change as described; change only the sound bridge.</pre><button class="copy-button" type="button" data-copy="prompt-effect-camera-27"><span class="copy-idle">Copy</span><span class="copy-done">Copied</span></button></div>
-    <a class="effect-open" data-download-nomi href="#download-options">Open in Nomi →</a>
+    <a class="effect-open" data-download-nomi href="#download-options">Download Nomi →</a>
   </div>
 </article>
 <article class="effect-entry" id="effect-camera-28">
@@ -793,7 +794,7 @@ Keep the picture’s subjects, composition, lighting, color, and continuity cons
     <div class="prompt-block"><pre class="prompt-text" id="prompt-effect-camera-28">First-person POV, the camera is <mark class="slot">{主体}</mark>'s eyes, frame sways with gait and breath
 
 Keep the first-person subject’s identity, viewpoint, setting, lighting, color, and continuity unchanged. Change only the eye-level sway with gait and breath described here; do not add an external observer.</pre><button class="copy-button" type="button" data-copy="prompt-effect-camera-28"><span class="copy-idle">Copy</span><span class="copy-done">Copied</span></button></div>
-    <a class="effect-open" data-download-nomi href="#download-options">Open in Nomi →</a>
+    <a class="effect-open" data-download-nomi href="#download-options">Download Nomi →</a>
   </div>
 </article>
 <article class="effect-entry" id="effect-camera-29">
@@ -804,7 +805,7 @@ Keep the first-person subject’s identity, viewpoint, setting, lighting, color,
     <div class="prompt-block"><pre class="prompt-text" id="prompt-effect-camera-29">Detached locked-off observer, no involvement, <mark class="slot">{主体}</mark> framed coldly
 
 Keep the framed subject’s identity, appearance, clothing, setting, lighting, color, and continuity unchanged. Change only the locked-off observer framing described here; do not add camera involvement.</pre><button class="copy-button" type="button" data-copy="prompt-effect-camera-29"><span class="copy-idle">Copy</span><span class="copy-done">Copied</span></button></div>
-    <a class="effect-open" data-download-nomi href="#download-options">Open in Nomi →</a>
+    <a class="effect-open" data-download-nomi href="#download-options">Download Nomi →</a>
   </div>
 </article>
 <article class="effect-entry" id="effect-camera-30">
@@ -815,7 +816,7 @@ Keep the framed subject’s identity, appearance, clothing, setting, lighting, c
     <div class="prompt-block"><pre class="prompt-text" id="prompt-effect-camera-30">Top-down overhead on a pattern/maze, <mark class="slot">{主体}</mark> tiny within it
 
 Keep the pattern or maze geometry, the subject’s identity and placement, lighting, color, and continuity unchanged. Change only the top-down overhead viewpoint and scale described here.</pre><button class="copy-button" type="button" data-copy="prompt-effect-camera-30"><span class="copy-idle">Copy</span><span class="copy-done">Copied</span></button></div>
-    <a class="effect-open" data-download-nomi href="#download-options">Open in Nomi →</a>
+    <a class="effect-open" data-download-nomi href="#download-options">Download Nomi →</a>
   </div>
 </article></div>
   </div>
