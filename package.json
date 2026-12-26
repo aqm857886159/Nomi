@@ -5,9 +5,9 @@
   "description": "Open-source AI video workbench. Bring any model or your local ComfyUI, and let Claude Code or Cursor direct it over MCP. Local-first: projects, prompts, and keys stay on your machine.",
   "author": "青阳 <TZ857886159>",
   "license": "AGPL-3.0-only",
-  "packageManager": "pnpm@10.8.1",
+  "packageManager": "pnpm@10.34.10",
   "engines": {
-    "node": ">=22.19.0"
+    "node": "^24.15.0"
   },
   "main": "dist-electron/main.js",
   "repository": {
@@ -310,9 +310,9 @@
     "quickjs-emscripten": "0.32.0",
     "selfsigned": "5.5.0",
     "socks": "2.8.11",
-    "undici": "6.19.8",
+    "undici": "6.29.2",
     "ws": "8.23.3",
-    "xlsx": "^0.18.5",
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
     "zod": "^3.25.76",
     "zod-to-json-schema": "3.25.2"
   },
@@ -568,7 +568,8 @@
       "@ffprobe-installer/win32-x64"
     ],
     "ignoredBuiltDependencies": [
-      "@ffprobe-installer/darwin-arm64"
+      "@ffprobe-installer/darwin-arm64",
+      "electron-winstaller"
     ],
     "patchedDependencies": {
       "ffmpeg-static@5.3.0": "patches/ffmpeg-static@5.3.0.patch",
