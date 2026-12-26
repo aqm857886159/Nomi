@@ -25,7 +25,7 @@
     {
       "id": "caption-look-presets",
       "capability": "五套字幕样子的参数和画法",
-      "lines": 79,
+      "lines": 72,
       "alternativesChecked": [
         {
           "name": "Konva · Label / Tag",
