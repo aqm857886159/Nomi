@@ -19,8 +19,6 @@ import { afterAll, describe, expect, it } from "vitest";
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SCANNER = path.join(REPO, "scripts", "check-no-secrets.mjs");
 const tmpDir = makeTempDir("nomi-secret-gate-");
-// 本文件也会在 pre-push 钩子里跑：钩子给子进程的标记会让扫描器只查提交说明，这里拿掉，只由对应用例自己设。
-delete process.env.NOMI_GIT_HOOK_DISPATCH;
 
 afterAll(() => fs.rmSync(tmpDir, { recursive: true, force: true }));
 
@@ -375,6 +373,8 @@ describe("私有待办编号（只查新增行）", () => {
     git("update-ref", "refs/remotes/origin/task", "HEAD");
     git("commit", "-q", "--allow-empty", "-m", "clean");
     expect(push().code).toBe(0);
+    // 钩子底下别的进程也带着这个标记：没有 git 那两个参数就照常扫文件。
+    expect(run(root, ["--all"], { NOMI_GIT_HOOK_DISPATCH: "pre-push" }).out).toBe(run(root, ["--all"]).out);
     git("commit", "-q", "--allow-empty", "-m", "subject", "-m", `body ${FRESH}`);
     git("commit", "-q", "--allow-empty", "-m", "later");
     const r = push();

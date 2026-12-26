@@ -472,7 +472,9 @@ function newCommitMessages() {
 }
 
 // ── 主流程 ──
-if (process.env.NOMI_GIT_HOOK_DISPATCH === "pre-push") {
+// 标记会传给钩子底下的整棵进程树，单看它不够：还要是 git 传进来的那两个参数（远端名、地址），别的调用照原样扫文件。
+const hookArgs = process.argv.slice(2);
+if (process.env.NOMI_GIT_HOOK_DISPATCH === "pre-push" && hookArgs.length === 2 && !hookArgs.some((a) => a.startsWith("-"))) {
   const bad = scanPrivateTodoIds(newCommitMessages());
   for (const h of bad) console.error(`  ✗ ${h.f}\n      [${h.kind}] ${h.detail}`);
   if (bad.length) console.error("  推送拦下：改掉这几条还没推出去的提交说明（git commit --amend，或 reset --soft 后重新提交）。");

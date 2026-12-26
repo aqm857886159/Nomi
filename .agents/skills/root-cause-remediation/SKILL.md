@@ -38,4 +38,4 @@ Act as an investigator and system owner, not a patch author: restore the missing
 
 ## 过渡
 
-`check:root-cause-contracts` 和提交钩子的 `Direction-Check` 检查还没删完；它们报红时照报错做最少的一份，删掉之后这节一起删。
+提交钩子的 `Direction-Check` 检查还没删完；它报红时照报错做最少的一份，删掉之后这节一起删。
