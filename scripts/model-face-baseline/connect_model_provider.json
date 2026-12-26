@@ -1,0 +1,76 @@
+{
+  "aliasBoundInput": {
+    "action": "connect_provider"
+  },
+  "alsoCovers": null,
+  "contractId": "model.onboarding.setup",
+  "description": "Open provider key setup. The user asks to connect a provider or a model that Nomi does not have yet. It never accepts, asks for or stores an API key, and it cannot decide where a key is sent: the address is confirmed by the user on that page. Once the key is saved, describe the provider's API with submit_model_declaration. To hide or show models that are already connected use show_provider_models; to delete one use remove_model_provider. name is the provider's display name. docs is the API documentation: either the text itself or one http(s) URL per line. suggestedBaseUrl is only pre-filled on the page for the user to confirm. Pass vendorKey instead of name to adjust a connection that already exists; only its name, its proxy switch and reissuing the key can change there. A Nomi panel opens for the user; this call stores nothing by itself.",
+  "effect": "reversible_local",
+  "effectGroups": null,
+  "examples": [
+    {
+      "arguments": {
+        "docs": "https://docs.example-relay.com/api",
+        "name": "Example Relay",
+        "suggestedBaseUrl": "https://api.example-relay.com"
+      },
+      "when": "Open the credential page for a provider the user has an account with:"
+    },
+    {
+      "arguments": {
+        "reissueKey": true,
+        "vendorKey": "example-relay"
+      },
+      "when": "The user says the key stopped working:"
+    }
+  ],
+  "execution": {
+    "timeoutMs": 60000
+  },
+  "internalGroup": null,
+  "mcpTransportFields": null,
+  "name": "connect_model_provider",
+  "nextAction": "user_sees_panel",
+  "profileReason": "headlessHost",
+  "profiles": [
+    "mcp"
+  ],
+  "promptGuidelines": [
+    "Start with {\"action\":\"connect_provider\",\"name\":\"Example\",\"docs\":\"https://example.com/api\",\"suggestedBaseUrl\":\"https://example.com\"}. Use submit_declaration with declaration as JSON text.",
+    "Free. Only the user confirms the key destination in Nomi."
+  ],
+  "promptSnippet": "Open provider key setup.",
+  "publishedJsonSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "docs": {
+        "description": "API docs text or one HTTP(S) URL per line.\nmaxLength=65536.",
+        "type": "string"
+      },
+      "name": {
+        "description": "Required for new providers. Names the declared connection.\nmaxLength=240.",
+        "pattern": "\\S",
+        "type": "string"
+      },
+      "proxyEnabled": {
+        "description": "Toggle saved proxy. Never supply its URL.",
+        "type": "boolean"
+      },
+      "reissueKey": {
+        "description": "Reopen the existing connection's key page.",
+        "type": "boolean"
+      },
+      "suggestedBaseUrl": {
+        "description": "Prefill only. The user binds the key to this URL by saving in Nomi.\nmaxLength=2000.",
+        "pattern": "\\S",
+        "type": "string"
+      },
+      "vendorKey": {
+        "description": "Copy ID from nomi_read target=models.\nmaxLength=160.",
+        "pattern": "\\S",
+        "type": "string"
+      }
+    },
+    "type": "object"
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "aliasBoundInput": null,
+  "alsoCovers": null,
+  "contractId": "model.setup.open",
+  "description": "Open Nomi's model settings for one provider so the user can connect it. The user asks to connect, add or set up a model or provider. It never accepts, asks for, or stores an API key; keys are typed by the user in that panel only. To see what is already connected use list_models. provider is an optional hint (free text is fine). A Nomi panel opens for the user; this call stores nothing by itself.",
+  "effect": "reversible_local",
+  "effectGroups": null,
+  "examples": [
+    {
+      "arguments": {
+        "provider": "DeepSeek"
+      },
+      "when": "Connect DeepSeek:"
+    }
+  ],
+  "execution": {
+    "timeoutMs": 60000
+  },
+  "internalGroup": null,
+  "mcpTransportFields": null,
+  "name": "start_model_setup",
+  "nextAction": "user_sees_panel",
+  "profileReason": "headlessHost",
+  "profiles": [
+    "internal"
+  ],
+  "promptGuidelines": null,
+  "promptSnippet": "Open Nomi's model settings for one provider so the user can connect it.",
+  "publishedJsonSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "provider": {
+        "description": "Optional provider name.\nmaxLength=80.",
+        "pattern": "\\S",
+        "type": "string"
+      }
+    },
+    "type": "object"
+  }
+}

@@ -1,0 +1,76 @@
+{
+  "aliasBoundInput": {
+    "operation": "apply_edit_plan"
+  },
+  "alsoCovers": null,
+  "contractId": "timeline.write",
+  "description": "Set the transition on cuts between neighbouring clips. cut removes it.",
+  "effect": "reversible_local",
+  "effectGroups": null,
+  "examples": [],
+  "execution": {
+    "timeoutMs": 60000
+  },
+  "internalGroup": "timeline",
+  "mcpTransportFields": null,
+  "name": "set_transitions",
+  "nextAction": "none",
+  "profileReason": "headlessHost",
+  "profiles": [
+    "internal"
+  ],
+  "promptGuidelines": [
+    "Use integer frames at the timeline fps for all positions and durations."
+  ],
+  "promptSnippet": "Set the transition on cuts between neighbouring clips.",
+  "publishedJsonSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "items": {
+        "description": "In order",
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "durationFrames": {
+              "description": "Length in frames; leave it out for cut",
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            "fromClipId": {
+              "description": "Outgoing",
+              "pattern": "\\S",
+              "type": "string"
+            },
+            "toClipId": {
+              "description": "Incoming",
+              "pattern": "\\S",
+              "type": "string"
+            },
+            "type": {
+              "description": "Effect",
+              "enum": [
+                "cut",
+                "dissolve",
+                "fade"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "fromClipId",
+            "toClipId",
+            "type"
+          ],
+          "type": "object"
+        },
+        "maxItems": 64,
+        "minItems": 1,
+        "type": "array"
+      }
+    },
+    "required": [
+      "items"
+    ],
+    "type": "object"
+  }
+}
