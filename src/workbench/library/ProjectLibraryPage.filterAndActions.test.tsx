@@ -171,7 +171,7 @@ describe('ProjectLibraryPage source filter visibility and card action placement'
   it('removes the delete button from the cover overlay and places it in the title-row action cluster for both normal and unavailable cards', () => {
     const normal = makeProject('normal-1', { name: 'Normal Film' })
     const missing = makeProject('missing-1', { name: 'Missing Folder', source: 'folder', missing: true })
-    const unreadable = makeProject('broken-1', { name: 'Broken Manifest', unreadableReason: 'corrupt-manifest' })
+    const unreadable = makeProject('broken-1', { name: 'Broken Manifest', unreadableReason: 'unreadable' })
     state.projects = [normal, missing, unreadable]
     renderPage()
 

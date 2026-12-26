@@ -1,14 +1,48 @@
-// typecheck 编排器的判据测试：四份检查一份都不许悄悄少；任何一份红整体红；并发且不早退。
+// typecheck 编排器的判据测试：五份检查一份都不许悄悄少；任何一份红整体红；并发且不早退。
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
 
+import { trackedFiles } from './lib/gitPaths.mjs'
+import { tscCommand } from './lib/tsc-run.mjs'
 import { TYPECHECK_JOBS, runTypecheckJobs } from './typecheck.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+
+// 只改包别名时，pnpm 可能把两个 tsc 链接到同一个版本。
+test('检查用原生 7，旧 API 和产出仍用相同的兼容编译器', () => {
+  const version = (kind) => {
+    const [exe, argv] = tscCommand(['--version'], kind)
+    return execFileSync(exe, argv, { cwd: repoRoot, encoding: 'utf8' }).trim()
+  }
+  assert.equal(version('build'), 'Version ' + ts.version)
+  assert.match(version('check'), /^Version 7\./)
+  const [, checkArgs] = tscCommand(['-p', 'electron/tsconfig.json'], 'check')
+  assert.ok(checkArgs.includes('--noEmit'))
+  assert.throws(() => tscCommand([], 'unknown'), /未知编译用途/)
+  const cli = path.join(repoRoot, 'scripts/lib/tsc-run.mjs')
+  assert.equal(execFileSync(process.execPath, [cli, '--version'], { encoding: 'utf8' }).trim(), 'Version ' + ts.version)
+  const { scripts } = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8'))
+  for (const name of ['replay:shadow', 'test:agent-runtime', 'test:agent-system:l1', 'test:agent-system:m0-m1']) {
+    assert.match(scripts[name], /node scripts\/lib\/tsc-run\.mjs -p tests\/agent-(runtime|system)\/tsconfig\.json/)
+  }
+})
+
+test('所有 src 测试都是测试工程的根，同名 ts 和 tsx 互相遮蔽也要报错', async () => {
+  const { touchesGateInputs } = await import('./pre-push-gate-inputs.mjs')
+  const { programRootFiles } = await import('./lib/typecheckCoverage.mjs')
+  const { TYPECHECK_PROJECTS } = await import('./lib/typecheckProjects.mjs')
+  const tests = trackedFiles({ cwd: repoRoot, roots: ['src'] }).filter((name) => /\.test\.tsx?$/.test(name))
+  const component = tests.find((name) => name.endsWith('.test.tsx'))
+  assert.ok(component)
+  const project = new Set(programRootFiles(TYPECHECK_PROJECTS.test, repoRoot))
+  assert.deepEqual(tests.filter((name) => !project.has(name)), [])
+  assert.equal(touchesGateInputs('typecheck', [component]), true)
+})
 
 function bypassesTscCommand(source) {
   if (source.includes(['typescript', 'bin', 'tsc'].join('/'))) return true

@@ -175,7 +175,8 @@ describe('inline reference recovery visibility', () => {
   let update:React.Dispatch<React.SetStateAction<Buffer>>
   let mentions:ReturnType<typeof useAgentReferenceMentions>
   let pending:{promise:Promise<{url:string}|null>; resolve:(result:{url:string}|null)=>void}
-  let inserted:ReturnType<typeof vi.fn>
+  const inserted = vi.fn<(url: string) => void>()
+  const addAsset = vi.fn<UseComposerAttachments['addAsset']>()
   let liveDraft:string
   let holdEcho:boolean
   const original = projectAsset()
@@ -185,7 +186,11 @@ describe('inline reference recovery visibility', () => {
   function Harness() {
     const [current,setCurrent] = React.useState<Buffer>({conversationKey:'A',draft:'A draft ',attachments:[]})
     buffer=current; update=setCurrent
-    const api = React.useMemo(() => ({addAsset:()=>pending.promise, removeAttachment:(id:string)=>setCurrent(previous=>({...previous,attachments:previous.attachments.filter(item=>item.id!==id)}))}) as UseComposerAttachments,[])
+    const attachmentsApi = useComposerAttachments({
+      attachments: current.attachments,
+      setAttachments: apply => setCurrent(previous => ({ ...previous, attachments: apply(previous.attachments) })),
+    })
+    const api: UseComposerAttachments = { ...attachmentsApi, addAsset }
     mentions=useAgentReferenceMentions({projectId:'project-a',conversationKey:current.conversationKey,
       draft:current.draft,attachments:current.attachments,api,setDraft:value=>setCurrent(previous=>({...previous,draft:value})),onError:()=>undefined})
     React.useLayoutEffect(() => { if (!holdEcho) liveDraft=current.draft },[current.draft])
@@ -201,7 +206,10 @@ describe('inline reference recovery visibility', () => {
   beforeEach(async()=>{
     let resolve!:(result:{url:string}|null)=>void
     const promise=new Promise<{url:string}|null>(done=>{resolve=done})
-    pending={promise,resolve}; inserted=vi.fn(); liveDraft='A draft ';holdEcho=false
+    pending={promise,resolve}
+    addAsset.mockReset().mockReturnValue(promise)
+    inserted.mockClear()
+    liveDraft='A draft ';holdEcho=false
     root=createRoot(browserContainer())
     await act(async()=>{root.render(<Harness/> )})
   })

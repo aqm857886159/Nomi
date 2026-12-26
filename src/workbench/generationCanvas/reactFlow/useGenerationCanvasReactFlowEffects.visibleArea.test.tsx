@@ -52,7 +52,6 @@ describe('landing area read by the store is measured now, not when the canvas la
         nodes: [],
         allNodes: [],
         setStageSize: vi.fn(),
-        setLiveViewport: vi.fn(),
         setFocusFlashNodeId: vi.fn(),
       })
       return null

@@ -16,7 +16,7 @@ const RETRIEVAL_FAILURE =
 
 describe('NodeRecoverableReport', () => {
   it('keeps retrieval evidence in the collapsed disclosure, with a copy action', () => {
-    const markup = renderToStaticMarkup(<NodeRecoverableReport node={{ runs: [], error: RETRIEVAL_FAILURE }} onRecover={() => {}} onDismiss={() => {}} />)
+    const markup = renderToStaticMarkup(<NodeRecoverableReport node={{ id: 'recoverable-shot', runs: [], error: RETRIEVAL_FAILURE }} onRecover={() => {}} onDismiss={() => {}} />)
     expect(markup).toContain('aria-expanded="false"')
     expect(markup).not.toContain(UPSTREAM)
     expect(markup).toContain(i18n.t('generationCommon.error.copyDetails'))
@@ -24,7 +24,7 @@ describe('NodeRecoverableReport', () => {
   })
 
   it('a reasonless wait-timeout keeps the plain panel (nothing invented)', () => {
-    const markup = renderToStaticMarkup(<NodeRecoverableReport node={{ runs: [] }} onRecover={() => {}} onDismiss={() => {}} />)
+    const markup = renderToStaticMarkup(<NodeRecoverableReport node={{ id: 'recoverable-shot', runs: [] }} onRecover={() => {}} onDismiss={() => {}} />)
     expect(markup).not.toContain(i18n.t('generationCommon.error.providerMessage'))
     expect(markup).not.toContain(i18n.t('generationCommon.error.copyDetails'))
     expect(markup).toContain(i18n.t('generationCommon.recoverable.title'))
@@ -40,7 +40,7 @@ describe('NodeRecoverableReport', () => {
       `:: Provider request refused by outbound policy at relay GET https://relay.example/v1/tasks/t-1: ${refusal}`
     const retagged = 'NOMI_ERR::retrieval-query:: 取回卡在「查询任务」这一步：Nomi 在本机拦下了这次请求（原始码 outbound-blocked-credential-origin）'
     for (const error of [passedThrough, retagged]) {
-      const markup = renderToStaticMarkup(<NodeRecoverableReport node={{ runs: [], error }} onRecover={() => {}} onDismiss={() => {}} />)
+      const markup = renderToStaticMarkup(<NodeRecoverableReport node={{ id: 'recoverable-shot', runs: [], error }} onRecover={() => {}} onDismiss={() => {}} />)
       expect(markup).not.toMatch(/生成\**没有发出去|was never sent/)
       expect(markup).toContain(i18n.t('generationCommon.production.runAction.retry-retrieval'))
     }

@@ -203,7 +203,7 @@ describe('GenerationFlowNodeView · 磁吸把手命中带按邻卡间距实得�
     })
     try {
       renderer.render(
-        <ReactFlowProvider initialNodes={flowNodes} initialEdges={[]} initialViewport={{ x: 0, y: 0, zoom: 0.2 }}>
+        <ReactFlowProvider initialNodes={flowNodes} initialEdges={[]}>
           <MultiSelectionShiftActivator />
           <GenerationFlowNodeView {...nodeProps} />
         </ReactFlowProvider>,

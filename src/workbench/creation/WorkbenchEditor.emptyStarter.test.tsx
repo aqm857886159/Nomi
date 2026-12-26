@@ -10,6 +10,7 @@ import i18n from '../../i18n'
 import TimelinePreview from '../preview/TimelinePreview'
 import { createDefaultTimeline } from '../timeline/kernel/timelineSavedForm'
 import { useWorkbenchStore } from '../workbenchStore'
+import type { WorkbenchDocument } from '../workbenchTypes'
 import WorkbenchEditor from './WorkbenchEditor'
 
 class ResizeObserverStub {
@@ -61,8 +62,9 @@ describe('WorkbenchEditor empty-starter pass-through contract (C-01)', () => {
     initialDocuments = state.workbenchDocuments
     initialActiveDocumentId = state.activeDocumentId
     initialLauncher = state.storyboardPlannerLauncher
-    const emptyDoc = {
+    const emptyDoc: WorkbenchDocument = {
       id: 'doc-empty-starter-test',
+      version: 1,
       title: '空白原稿',
       contentJson: { type: 'doc', content: [] },
       updatedAt: 1,
@@ -205,6 +207,7 @@ describe('WorkbenchEditor empty-starter pass-through contract (C-01)', () => {
     await act(async () => {
       useWorkbenchStore.getState().setWorkbenchDocument({
         id: 'doc-empty-starter-test',
+        version: 1,
         title: '空白原稿',
         contentJson: {
           type: 'doc',
@@ -222,6 +225,7 @@ describe('WorkbenchEditor empty-starter pass-through contract (C-01)', () => {
     await act(async () => {
       useWorkbenchStore.getState().setWorkbenchDocument({
         id: 'doc-empty-starter-test',
+        version: 1,
         title: '空白原稿',
         contentJson: {
           type: 'doc',
@@ -299,6 +303,7 @@ describe('WorkbenchEditor empty-starter pass-through contract (C-01)', () => {
     await act(async () => {
       useWorkbenchStore.getState().setWorkbenchDocument({
         id: 'doc-empty-starter-test',
+        version: 1,
         title: '空白原稿',
         contentJson: {
           type: 'doc',
@@ -325,6 +330,7 @@ describe('WorkbenchEditor empty-starter pass-through contract (C-01)', () => {
     await act(async () => {
       useWorkbenchStore.getState().setWorkbenchDocument({
         id: 'doc-empty-starter-test',
+        version: 1,
         title: '空白原稿',
         contentJson: {
           type: 'doc',
@@ -342,6 +348,7 @@ describe('WorkbenchEditor empty-starter pass-through contract (C-01)', () => {
     await act(async () => {
       useWorkbenchStore.getState().setWorkbenchDocument({
         id: 'doc-empty-starter-test',
+        version: 1,
         title: '空白原稿',
         contentJson: {
           type: 'doc',

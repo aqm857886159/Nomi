@@ -75,6 +75,6 @@ describe('选区提示词保存弹窗', () => {
     const source = fs.readFileSync(new URL('../workbench/generationCanvas/components/SelectionPromptSaveController.tsx', import.meta.url), 'utf8')
     expect(source).toContain("title={t('generationCommon.savePrompt.title')}")
     expect(source).toMatch(/header=\{\(name(?:,\s*\w+)?\) => <span[^>]*>\s*<NomiLogoMark size=\{22\} \/>\{name\}/)
-    for (const locale of LOCALES) expect(i18n.getFixedT(locale)('generationCommon.savePrompt.title')).not.toBe('generationCommon.savePrompt.title')
+    for (const locale of LOCALES) expect(i18n.t('generationCommon.savePrompt.title', { lng: locale })).not.toBe('generationCommon.savePrompt.title')
   })
 })

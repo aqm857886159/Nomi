@@ -16,10 +16,13 @@ import type { Vendor } from '../../../../electron/catalog/types'
 import { NodeErrorReport } from './NodeErrorReport'
 import { NodeRecoverableReport } from './NodeRecoverableReport'
 
-const vendor = { key: 'relay', authType: 'bearer', baseUrlHint: 'https://fixture.invalid' } as unknown as Vendor
+const vendor: Vendor = {
+  key: 'relay', name: 'Relay', enabled: true, authType: 'bearer', baseUrlHint: 'https://fixture.invalid',
+  createdAt: '2026-01-01', updatedAt: '2026-01-01',
+}
 
 /** vendorHttp 的真实实现跑一次（fetch 换成剧本），照 taskIpcGuard 编码穿 IPC——节点上存的就是这一串。 */
-async function realVendorHttpFailure(method: 'GET' | 'POST', fetchImpl: () => Promise<Response>): Promise<string> {
+async function realVendorHttpFailure(method: 'GET' | 'POST', fetchImpl: typeof fetch): Promise<string> {
   vi.stubGlobal('fetch', vi.fn(fetchImpl))
   try {
     const error = await requestJson(vendor, 'k', method, 'https://fixture.invalid/v1/images/generations', {}, {}, method === 'POST' ? { prompt: 'a cat' } : null)
@@ -51,7 +54,7 @@ afterEach(async () => {
 
 const readers: Array<[string, (message: string) => string]> = [
   ['失败卡 NodeErrorReport', (message) => renderToStaticMarkup(<NodeErrorReport message={message} meta={{}} onRetry={() => {}} />)],
-  ['可找回面板 NodeRecoverableReport', (message) => renderToStaticMarkup(<NodeRecoverableReport node={{ runs: [], error: message }} onRecover={() => {}} onDismiss={() => {}} />)],
+  ['可找回面板 NodeRecoverableReport', (message) => renderToStaticMarkup(<NodeRecoverableReport node={{ id: 'recoverable-shot', runs: [], error: message }} onRecover={() => {}} onDismiss={() => {}} />)],
 ]
 
 describe('「服务商原话」只在服务商真回了话时出现（两个读者 × 中英）', () => {
