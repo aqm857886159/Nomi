@@ -9257,6 +9257,7 @@
       "paths": [
         "electron/shared/timeline/timelineOperations.ts",
         "electron/shared/timeline/timelineTools.ts",
+        "electron/shared/timeline/transitionTypes.ts",
         "src/workbench/timeline/composition.ts",
         "src/workbench/timeline/kernel/timelineClips.ts",
         "src/workbench/timeline/kernel/timelineFollow.ts",
