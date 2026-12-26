@@ -87,7 +87,7 @@
   "shared_boundaries": [
     {
       "path": "src/workbench/generationCanvas/runner/generationQueueStore.ts",
-      "symbol": "markSettled",
+      "symbol": "useGenerationQueueStore",
       "responsibility": "同时写入结算结果、暂停原因和暂停状态。"
     }
   ],
