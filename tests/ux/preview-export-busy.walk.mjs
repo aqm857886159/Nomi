@@ -16,6 +16,7 @@ import { launchNomiApp } from './_launchApp.mjs'
 import { expectVisible, screenshotSettled } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { requireRealMediaAssets } from './fixtures/realMedia.mjs'
+import { startPreviewExport } from './_previewExport.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const shotsDir = path.join(repoRoot, 'tests/ux/shots/preview-export-busy')
@@ -274,7 +275,7 @@ try {
   const exportsBefore = countFinalMp4Exports()
 
   // ── ② 第一次点击导出 → 原地翻面为可点击的「导出中 …% · 取消」 → 点击真实取消 ───────────────────
-  await exportButton.click()
+  await startPreviewExport(win)
   await win.waitForFunction(
     (selector) => {
       const el = document.querySelector(selector)
@@ -349,7 +350,7 @@ try {
   await screenshotSettled(win, { path: path.join(shotsDir, '03-cancelled-back-to-idle.png') })
 
   // ── ④ 取消后再次点击导出 → 正常完整跑完并产出有效 MP4 ───────────────────────────────────────
-  await exportButton.click()
+  await startPreviewExport(win)
   await win.waitForFunction(
     (selector) => document.querySelector(selector)?.dataset.exportBusy === 'true',
     EXPORT_BUTTON,

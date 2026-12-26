@@ -14,6 +14,7 @@ import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { parseArgs } from 'node:util'
 import { switchWorkspace } from '../_shell.mjs'
+import { startPreviewExport } from '../_previewExport.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..')
 const { values } = parseArgs({ options: {
@@ -269,7 +270,7 @@ try {
     await expect.poll(() => video.evaluate((el) => el.readyState >= 2 && el.currentTime > 0)).toBe(true)
   })
   await step('06', '通过 Nomi 导出 MP4', '实际导出可完整解码，16:9、60–120秒、含音轨', async () => {
-    await clickOrFail(win.locator('[aria-label="导出 MP4"]').first(), '导出 MP4')
+    await startPreviewExport(win)
     const findExport = () => {
       const candidates = completedExports(projectRoot)
       return candidates.length === 1 ? path.join(projectRoot, candidates[0]) : undefined

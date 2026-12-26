@@ -7,6 +7,7 @@ import ffmpegPath from 'ffmpeg-static'
 import { expect, clickOrFail } from '../_assert.mjs'
 import { writeJson } from './sweep-evidence.mjs'
 import { switchWorkspace } from '../_shell.mjs'
+import { startPreviewExport } from '../_previewExport.mjs'
 
 export function completedExports(root) {
   return fs.readdirSync(root, { recursive: true }).filter(name => name.endsWith('.mp4') && !name.endsWith('.partial.mp4') && name.split(path.sep).includes('exports'))
@@ -40,7 +41,7 @@ export async function sweepTimeline({ station, win, input, directory, payload })
   })
   if (input.surface !== 'export') return
   await station('export', count ? `${count} 段图片经真实导出得到可解码 MP4` : '空时间轴明确拒绝导出', async () => {
-    await clickOrFail(win.locator('[aria-label="导出 MP4"]').first(), '导出 MP4')
+    await startPreviewExport(win)
     if (!count) {
       await expect(win.getByText('时间轴为空，无法导出', { exact: true })).toBeVisible()
       return

@@ -1,0 +1,61 @@
+import React, { type JSX } from 'react'
+import { useTranslation } from 'react-i18next'
+import { AnchoredPopover, DesignCheckbox, NomiSegmented, WorkbenchButton } from '../../../design'
+import { cn } from '../../../utils/cn'
+import { primaryAspect, selectCompositionQuality, selectCompositionResolution, type CompositionQuality, type CompositionResolution } from '../../../workbench/timeline/composition'
+import { clipUnderFrame } from '../../../workbench/timeline/kernel/timelineGeometry'
+import { usePlayableClip } from '../../../workbench/timeline/timelinePlaybackUrl'
+import { AspectThumb, aspectName } from '../../../workbench/preview/PreviewControlBar'
+import { previewRatioOf } from '../../../workbench/preview/previewAspectRatios'
+import { requestPreviewExport } from '../../../workbench/preview/previewExportRequest'
+import { useWorkbenchStore } from '../../../workbench/workbenchStore'
+import type { PreviewAspectRatio } from '../../../workbench/workbenchTypes'
+
+/** 点「导出 MP4」出来的小卡：片子留着的几种画幅，勾几种出几条，清晰度和质量也在这里选（设计图 16）。 */
+export function ShellExportCard({ anchorRef, onClose }: { anchorRef: React.RefObject<HTMLElement | null>; onClose: () => void }): JSX.Element {
+  const { t } = useTranslation()
+  const timeline = useWorkbenchStore((state) => state.timeline)
+  const resolution = useWorkbenchStore(selectCompositionResolution)
+  const quality = useWorkbenchStore(selectCompositionQuality)
+  const setResolution = useWorkbenchStore((state) => state.setCompositionResolution)
+  const setQuality = useWorkbenchStore((state) => state.setCompositionQuality)
+  const aspects = timeline.aspects ?? [primaryAspect(timeline)]
+  const [left, setLeft] = React.useState<readonly PreviewAspectRatio[]>([])
+  const picked = aspects.filter((aspect) => !left.includes(aspect))
+  const [frame] = React.useState(() => useWorkbenchStore.getState().timelinePlayheadFrame)
+  const pictures = timeline.tracks.filter((track) => track.type !== 'audio')
+  const shown = clipUnderFrame(pictures, frame)
+  const clip = usePlayableClip(pictures.flatMap((track) => track.clips).find((item) => !shown || item.id === shown))
+  // 四种以上收紧一行，七种也不用滚。
+  const [row, box, tall] = aspects.length > 3 ? ['h-[38px]', 44, 28] : ['h-[62px]', 64, 44]
+  const thumbHeight = (aspect: PreviewAspectRatio): number => {
+    const { width, height } = previewRatioOf(aspect)
+    return Math.min(tall, box * height / width)
+  }
+  const line = 'flex h-[42px] items-center gap-3 px-4 [&>span]:w-[42px] [&>span]:flex-none [&>span]:whitespace-nowrap [&>span]:text-nomi-ink-60'
+  return (
+    <AnchoredPopover anchorRef={anchorRef} side="bottom" align="end" gap={8} onClose={onClose}>
+      <div role="dialog" aria-label={t('timelinePreview.exportMp4')} data-export-card="true" className="w-[300px] rounded-nomi bg-nomi-paper pb-3 pt-2.5 text-body-sm text-nomi-ink shadow-nomi-lg ring-1 ring-nomi-line">
+        {aspects.map((aspect) => (
+          <label key={aspect} className={cn('flex cursor-pointer items-center gap-2.5 whitespace-nowrap px-4 tabular-nums', row)} data-export-aspect={aspect}>
+            <DesignCheckbox checked={picked.includes(aspect)} onChange={() => setLeft(picked.includes(aspect) ? [...left, aspect] : left.filter((item) => item !== aspect))} />
+            <span className="grid flex-none place-items-center" style={{ width: box }}><AspectThumb aspect={aspect} clip={clip} height={thumbHeight(aspect)} /></span>
+            <b className="font-semibold">{aspectName(t, aspect)}</b>
+            {aspect === '1:1' ? null : <span className="ml-auto text-caption text-nomi-ink-60">{t(`timelinePreview.aspect.notes.${aspect.replace(':', 'x') as '16x9'}`)}</span>}
+          </label>
+        ))}
+        <div className={line}><span>{t('timelinePreview.exportCard.resolution')}</span>
+          <NomiSegmented className="flex-1" ariaLabel={t('timelinePreview.exportCard.resolution')} value={resolution} onChange={(next) => setResolution(next as CompositionResolution)} options={(['720p', '1080p'] as const).map((value) => ({ value, label: value }))} />
+        </div>
+        <div className={line}><span>{t('timelinePreview.exportCard.quality')}</span>
+          <NomiSegmented className="flex-1" ariaLabel={t('timelinePreview.exportCard.quality')} value={quality} onChange={(next) => setQuality(next as CompositionQuality)} options={(['small', 'standard', 'high'] as const).map((value) => ({ value, label: t(`timelinePreview.exportCard.${value}`) }))} />
+        </div>
+        <div className="px-4 pt-2.5">
+          <WorkbenchButton autoFocus variant="primary" className="h-[38px] w-full justify-center rounded-panel text-body-sm font-semibold" disabled={!picked.length} data-export-start="true" onClick={() => { onClose(); requestPreviewExport(picked) }}>
+            {picked.length > 1 ? t('timelinePreview.exportCard.start', { count: picked.length }) : t('timelinePreview.exportMp4')}
+          </WorkbenchButton>
+        </div>
+      </div>
+    </AnchoredPopover>
+  )
+}
