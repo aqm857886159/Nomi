@@ -81,6 +81,9 @@ const confirmCards: Array<{ title?: string; planRows?: Array<{ id?: string; chec
 const failures: unknown[] = []
 beforeEach(async () => {
   vi.clearAllMocks()
+  // 上一条用例没用完的「下一次就这么答」不许漏进来：clearAllMocks 不清那条队。
+  vi.mocked(listAvailableModelsForAgent).mockReset()
+  vi.mocked(preloadModelOptions).mockReset()
   confirmCards.length = 0
   failures.length = 0
   calls.unknown.mockReset().mockResolvedValue([])

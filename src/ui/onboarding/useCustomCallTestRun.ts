@@ -74,14 +74,14 @@ export function useCustomCallTestRun({
   React.useEffect(() => {
     setTest({ phase: 'idle' })
     return () => {
-      const staleRunId = activeRunIdRef.current
+      const activeRunId = activeRunIdRef.current
       activeRunIdRef.current = null
       generationRef.current += 1
-      if (!staleRunId) return
-      void bridge?.modelCatalog.customCallTestCancel?.({ runId: staleRunId })
+      if (!activeRunId) return
+      void bridge?.modelCatalog.customCallTestCancel?.({ runId: activeRunId })
       // 编辑器关掉了，停下来的那句话没地方写，只能送到外面说：这一单可能已经扣了钱。
       notify({
-        identity: `custom-call-test:${staleRunId}`,
+        identity: `custom-call-test:${activeRunId}`,
         reason: 'cancelled',
         level: 'background',
         type: 'warning',

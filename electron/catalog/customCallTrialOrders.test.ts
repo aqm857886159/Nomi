@@ -1,6 +1,7 @@
 // 试跑请求脚本：那一下「测试运行」批的是一单。脚本自己再下一单，要停下来问；查结果、登录、上传都不算一单。
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildWorld, type World } from "../../tests/world";
+import { handOffToNetwork } from "../outboundDispatchEvidence";
 import { SCRIPT_TRIAL_SPEND_INTENT } from "../shared/contracts/modelTrialSpend";
 import type { ScriptAdmission } from "./customCallAdmission";
 import { runCustomCallScript } from "./customCallRunner";
@@ -20,8 +21,11 @@ vi.mock("../vendor/vendorBaseFallback", async (original) => ({
   fetchVendorWithBaseFallback: async (url: string, init: RequestInit) => {
     stand.sent.push(`${init.method} ${new URL(url).pathname}`);
     const reply = (stand.replies[stand.sent.length - 1] ?? { body: { url: "https://cdn.example/a.png" } }) as Reply;
-    if (reply === "reset") throw Object.assign(new TypeError("fetch failed"), { cause: Object.assign(new Error("socket hang up"), { code: "ECONNRESET" }) });
-    return new Response(JSON.stringify(reply.body ?? {}), { status: reply.status ?? 200, headers: { "content-type": "application/json" } });
+    // 和真出口一样，先记进当前这一单的出网账再发。
+    return handOffToNetwork(url, init, async () => {
+      if (reply === "reset") throw Object.assign(new TypeError("fetch failed"), { cause: Object.assign(new Error("socket hang up"), { code: "ECONNRESET" }) });
+      return new Response(JSON.stringify(reply.body ?? {}), { status: reply.status ?? 200, headers: { "content-type": "application/json" } });
+    });
   },
 }));
 

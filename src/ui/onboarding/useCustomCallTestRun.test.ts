@@ -54,18 +54,21 @@ describe('试跑的请求记录', () => {
     expect(transcriptOf(hook.result.current.test)).toEqual([])
   })
 
-  it('试跑中关掉编辑器：停下来，并说清可能已经扣了钱', async () => {
+  it('试跑中关掉编辑器：停下来，并说清可能已经扣了钱', () => {
+    const push = vi.spyOn(useToastStore.getState(), 'push')
     bridge.run.mockReturnValueOnce(new Promise(() => undefined))
     const hook = open()
     act(() => { void hook.result.current.runTest() })
     hook.close()
     expect(bridge.cancel).toHaveBeenCalled()
-    expect(useToastStore.getState().toasts.map((toast) => toast.message)).toEqual([expect.stringContaining(MAY_STILL_BE_BILLED['zh-CN'])])
+    expect(push.mock.calls.map(([toast]) => toast.message)).toEqual([expect.stringContaining(MAY_STILL_BE_BILLED['zh-CN'])])
+    push.mockRestore()
   })
 
   it('没在试跑时关掉：什么都不说', () => {
-    useToastStore.setState({ toasts: [] })
+    const push = vi.spyOn(useToastStore.getState(), 'push')
     open().close()
-    expect(useToastStore.getState().toasts).toEqual([])
+    expect(push).not.toHaveBeenCalled()
+    push.mockRestore()
   })
 })
