@@ -4062,6 +4062,10 @@
       "reason": "画布上的花钱确认：报价卡、锚点检查"
     },
     {
+      "path": "src/workbench/generationCanvas/spend/confirmEnter.ts",
+      "reason": "画布上的花钱确认：哪一下回车算点头花钱（⌘ 回车发送的连发不算）"
+    },
+    {
       "path": "src/workbench/generationCanvas/spend/productionContractView.ts",
       "reason": "画布上的花钱确认：报价卡、锚点检查"
     },

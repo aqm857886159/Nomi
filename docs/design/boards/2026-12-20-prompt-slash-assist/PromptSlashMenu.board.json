@@ -283,6 +283,10 @@
     {
       "file": "src/devlab/designLab/v4/states/02-composer.tsx",
       "reason": "设计实验室用生产列表展示同一个 Agent 浮层样例，没有独立的产品入口。"
+    },
+    {
+      "file": "src/workbench/generationCanvas/spend/confirmEnter.ts",
+      "reason": "只借用「输入法正在选字」的判断来决定哪一下回车算确认花钱，不出 / 菜单。"
     }
   ],
   "priorDecisions": [

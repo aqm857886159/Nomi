@@ -101,3 +101,56 @@ it('G2: Agent 发起的卡，对话框的名字只是标题（副标不并进名
   expect(html).not.toContain('sr-only')
  } finally { server.pending=saved;useSpendConfirmStore.getState().resolvePending(false);await decision }
 })
+
+// ⌘ 回车把提示词发出去，手没松，确认框就弹出来了：接着到的回车都是同一下的连发，不是点头（协作仓 #456）。
+async function withTwoQueuedCards(run: (card: {
+  press: (init?: KeyboardEventInit, on?: 'dialog' | 'confirm') => Promise<KeyboardEvent>
+  answers: () => Promise<Array<boolean | 'waiting'>>
+}) => Promise<void>): Promise<void> {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+  const container = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(container)
+  const cards = ['第一张', '第二张'].map(title => useSpendConfirmStore.getState().requestConfirm({ title, message: '' }))
+  try {
+    await act(() => root.render(<MantineProvider env="test"><SpendConfirmDialog /></MantineProvider>))
+    await run({
+      press: async (init = {}, on = 'dialog') => {
+        const event = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, ...init })
+        const target = container.querySelector(on === 'dialog' ? '[data-spend-confirm-dialog]' : '[data-spend-confirm-action="confirm"]')!
+        await act(() => { target.dispatchEvent(event) })
+        return event
+      },
+      answers: () => Promise.all(cards.map(card => Promise.race([card, Promise.resolve('waiting' as const)]))),
+    })
+  } finally {
+    await act(() => root.unmount())
+    container.remove()
+    while (useSpendConfirmStore.getState().pending) useSpendConfirmStore.getState().resolvePending(false)
+    vi.unstubAllGlobals()
+  }
+}
+
+it('按住不放的回车不算点头：焦点在卡上不确认，在「确认」键上也不许连着点', () => withTwoQueuedCards(async ({ press, answers }) => {
+  for (let i = 0; i < 3; i++) await press({ repeat: true })
+  expect(await answers()).toEqual(['waiting', 'waiting'])
+  expect((await press({ repeat: true }, 'confirm')).defaultPrevented, '浏览器会把按住的回车变成一连串点击').toBe(true)
+  await press()
+  await press({ repeat: true })
+  expect(await answers(), '没松手的连发不会把排着的下一张也点掉').toEqual([true, 'waiting'])
+}))
+
+it.each([
+  ['⌘', { metaKey: true }], ['Ctrl', { ctrlKey: true }], ['Shift', { shiftKey: true }], ['Alt', { altKey: true }],
+  ['输入法选字', { isComposing: true }],
+] as const)('%s 回车不算点头', (_name, init) => withTwoQueuedCards(async ({ press, answers }) => {
+  await press(init)
+  expect(await answers()).toEqual(['waiting', 'waiting'])
+}))
+
+it('新按下的一下单独的回车 = 确认这一张', () => withTwoQueuedCards(async ({ press, answers }) => {
+  expect((await press({}, 'confirm')).defaultPrevented, '焦点在「确认」键上，正常按一下归那个键').toBe(false)
+  await press()
+  expect(await answers()).toEqual([true, 'waiting'])
+}))
