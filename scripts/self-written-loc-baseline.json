@@ -1,6 +1,6 @@
 {
   "$comment": "src/、electron/ 内登记的非领域生产源码。通用区覆盖领域，重叠路径只计一次。按物理行计，含空行和注释。maxLoc 默认只许下调；确需上调必须同时在 increases 追加台账（id / capability / lines / alternativesChecked / whyNotIntegrated，且 maxLoc 增量 ≤ lines 合计 ≤ 实测增量）并附协调确认记录（self-written-loc-increase）。",
-  "maxLoc": 57970,
+  "maxLoc": 57960,
   "increases": [
     {
       "id": "timeline-copy-paste-and-keys",
@@ -25,7 +25,7 @@
     {
       "id": "agent-keeps-what-it-saw",
       "capability": "看过的画面留在对话里（本回合不丢，更早回合按总量清）；整理旧对话的线按模型窗口与缓存价定",
-      "lines": 31,
+      "lines": 21,
       "alternativesChecked": [
         {
           "name": "pi · compaction settings 与 context_edit（在用，只出配置与领域判同）",
