@@ -35,7 +35,6 @@ const ASK_STOP = `${STOP_MARK}: generate 2 more images.`
 const model = `${FIXTURE_APIMART_MODEL}@${FIXTURE_APIMART_VENDOR}`
 const shot = (title, prompt) => ({ title, prompt })
 /** generate 的结果说「档位替你答了、已经开跑」（宿主回给模型的那句，见 agent-spend-real-image.paid.mjs 的同一判据）。 */
-const startedResult = (body, callId) => /full-auto approval mode/i.test(toolResultText(body, callId))
 const planFromCall = (body, callId) => operationIdOf(toolResultText(body, callId))
 
 /** 剧本大脑：按「已经收到哪几个工具结果」走状态机，不依赖请求先后（常驻应答，不计入「没用上」）。 */
