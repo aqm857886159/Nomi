@@ -76,7 +76,6 @@ import {
   projectTranscriptReadResult,
   readTranscriptPiInputSchema,
   transcriptReadInputForAlias,
-  transcriptReadSemanticInputSchema,
 } from "./transcriptRead";
 
 let world: World | null = null;
@@ -110,9 +109,8 @@ describe("transcript.read capability & MCP/Lane projection", () => {
     expect(findTranscriptPiInputSchema.safeParse({ query: "price", maxMatches: 0 }).success).toBe(false);
 
     expect(transcriptReadInputForAlias("unknown", {})).toBeUndefined();
-    // 点头下载不是「读哪一段」：应用内收得下，外部的语义入参里没有它。
-    expect(transcriptReadInputForAlias(TRANSCRIPT_READ_ALIASES.read, { allowDownload: true })).toEqual({ operation: "read_transcript" });
-    expect(transcriptReadSemanticInputSchema.safeParse({ operation: "read_transcript", allowDownload: true }).success).toBe(false);
+    // 点头下载：应用内和外部是同一个参数。
+    expect(transcriptReadInputForAlias(TRANSCRIPT_READ_ALIASES.read, { allowDownload: true })).toEqual({ operation: "read_transcript", allowDownload: true });
     expect(transcriptReadInputForAlias(TRANSCRIPT_READ_ALIASES.read, { fromFrame: 0 })).toEqual({
       operation: "read_transcript",
       fromFrame: 0,
@@ -214,7 +212,7 @@ describe("transcript.read capability & MCP/Lane projection", () => {
     ).toEqual({ ok: false, code: "capability_cancelled", message: "capability_cancelled" });
 
     await expect(
-      executeTranscriptReadCapability(project.id, { operation: "find_transcript", query: "hook" }, { canAskUser: true }),
+      executeTranscriptReadCapability(project.id, { operation: "find_transcript", query: "hook" }),
     ).resolves.toMatchObject({ operation: "find_transcript", totalMatches: 1 });
 
     adapter.dispose();

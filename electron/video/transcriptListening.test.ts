@@ -54,8 +54,8 @@ function setup(fileName = "talk.mp4"): { projectId: string; assetId: string } {
   return { projectId, assetId: asset.id };
 }
 
-const read = (projectId: string, extra: { allowDownload?: boolean; canAskUser?: boolean } = {}) =>
-  executeTranscriptReadCapability(projectId, { operation: "read_transcript" }, { canAskUser: extra.canAskUser ?? true, allowDownload: extra.allowDownload });
+const read = (projectId: string, extra: { allowDownload?: boolean } = {}) =>
+  executeTranscriptReadCapability(projectId, { operation: "read_transcript", ...extra });
 
 beforeEach(() => {
   resetTranscriptCacheForTests();
@@ -106,16 +106,17 @@ describe("reading an unlistened asset listens to it", () => {
     expect(notes[0]).not.toContain("终稿");
   });
 
-  it("does not download the recognition file until the creator agreed, and never claims silence", async () => {
+  it.each([
+    ["the lane", read],
+    ["external agents", (projectId: string, extra: { allowDownload?: boolean } = {}) => dispatchTranscriptRead(projectId, { operation: "read_transcript", ...extra })],
+  ])("does not download the recognition file for %s until the creator agreed, and never claims silence", async (_who, readAs) => {
     const { projectId } = setup();
     state.modelCached = false;
-    const asked = await read(projectId);
+    const asked = await readAs(projectId);
     expect(asked).toMatchObject({ status: "untranscribed" });
-    expect((asked as { note?: string }).note).toMatch(/do not claim there is no speech.*575 MB.*ask_user.*allowDownload/s);
-    const external = await read(projectId, { canAskUser: false, allowDownload: true });
-    expect((external as { note?: string }).note).toContain("请在 Nomi 里让助手听一次");
+    expect((asked as { note?: string }).note).toMatch(/do not claim there is no speech.*575 MB.*Ask the user once.*allowDownload: true/s);
     expect(state.asr).toBe(0);
-    await expect(read(projectId, { allowDownload: true })).resolves.toMatchObject({ status: "complete" });
+    await expect(readAs(projectId, { allowDownload: true })).resolves.toMatchObject({ status: "complete" });
     expect(state.asr).toBe(1);
   });
 

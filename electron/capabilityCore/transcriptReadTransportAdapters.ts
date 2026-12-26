@@ -21,21 +21,16 @@ function failure(code: string, message = code): Extract<RuntimeToolDecision, { o
 }
 
 export type TranscriptReadContext = Readonly<{
-  /** 应用内助手能问创作者；外部助手没有这张嘴。 */
-  canAskUser: boolean;
-  allowDownload?: boolean;
   signal?: AbortSignal;
   onNote?: (text: string) => void;
 }>;
 
 /** 没听完时给模型的那句话。「没听过」写在每一句里：没听过就不能说这段没有声音。 */
-function notListenedNote(heard: Exclude<ListenResult, { state: "heard" }>, canAskUser: boolean): string {
+function notListenedNote(heard: Exclude<ListenResult, { state: "heard" }>): string {
   const lead = "Not listened to yet; do not claim there is no speech.";
   if (heard.state === "listening") return `${lead} Listening now, ${heard.secondsLeft > 0 ? `about ${heard.secondsLeft}s left` : "taking longer than estimated"}${heard.detail ? ` (${heard.detail})` : ""}. Call read_transcript again; do not ask the user to transcribe.`;
   if (heard.state === "failed") return `${lead} Listening failed: ${heard.reason}`;
-  return canAskUser
-    ? `${lead} The free on-device speech file is not downloaded: about ${heard.megabytes} MB, roughly ${heard.minutes} min. Ask once with ask_user, then call read_transcript with allowDownload: true.`
-    : `${lead} 本机还没下载，请在 Nomi 里让助手听一次。`;
+  return `${lead} The free on-device speech file is not downloaded: about ${heard.megabytes} MB, roughly ${heard.minutes} min. Ask the user once, then call read_transcript with allowDownload: true.`;
 }
 
 /**
@@ -45,7 +40,7 @@ function notListenedNote(heard: Exclude<ListenResult, { state: "heard" }>, canAs
 export async function executeTranscriptReadCapability(
   projectId: string,
   input: TranscriptReadInput,
-  context: TranscriptReadContext,
+  context: TranscriptReadContext = {},
 ): Promise<TranscriptReadResult> {
   if (input.operation === "read_transcript") {
     const query = { projectId, sourceAssetId: input.sourceAssetId, fromFrame: input.fromFrame, toFrame: input.toFrame, maxSegments: input.maxSegments };
@@ -54,11 +49,11 @@ export async function executeTranscriptReadCapability(
       const heard = await listenToProjectAsset({
         projectId,
         sourceAssetId: result.sourceAssetId,
-        allowDownload: context.canAskUser && context.allowDownload === true,
+        allowDownload: input.allowDownload,
         signal: context.signal,
         onNote: context.onNote,
       });
-      result = heard.state === "heard" ? readTranscript(query) : { ...result, note: notListenedNote(heard, context.canAskUser) };
+      result = heard.state === "heard" ? readTranscript(query) : { ...result, note: notListenedNote(heard) };
     }
     return projectTranscriptReadResult("read_transcript", result);
   }
@@ -91,7 +86,7 @@ export async function dispatchTranscriptRead(
     });
   }
   try {
-    return await executeTranscriptReadCapability(projectId, parsed.data, { canAskUser: false });
+    return await executeTranscriptReadCapability(projectId, parsed.data);
   } catch (error) {
     if (error instanceof TranscriptServiceError) {
       const code =
@@ -135,12 +130,7 @@ export function createPiTranscriptReadTransportAdapter(projectId: string): PiTra
       if (!semanticInput) return null;
 
       try {
-        const result = await executeTranscriptReadCapability(projectId, semanticInput, {
-          canAskUser: true,
-          allowDownload: (call.args as { allowDownload?: boolean } | undefined)?.allowDownload,
-          signal,
-          onNote,
-        });
+        const result = await executeTranscriptReadCapability(projectId, semanticInput, { signal, onNote });
         return { ok: true, result, silent: true };
       } catch (error) {
         if (error instanceof TranscriptServiceError) {

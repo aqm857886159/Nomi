@@ -485,9 +485,12 @@ const MODEL_REMOVE_MCP_ADAPTER: McpCapabilityAdapter = derivedAdapter(MODEL_ONBO
   outputSchema: z.unknown(),
 });
 
-const TRANSCRIPT_READ_MCP_ADAPTER: McpCapabilityAdapter = derivedAdapter(TRANSCRIPT_READ_CAPABILITY, {
-  authority: { kind: "project_session", requiredScope: TRANSCRIPT_READ_CAPABILITY.requiredScope },
-  port: { kind: "asset", access: "read" },
+const TRANSCRIPT_READ_MCP_ADAPTER: McpCapabilityAdapter = Object.freeze({
+  ...derivedAdapter(TRANSCRIPT_READ_CAPABILITY, {
+    authority: { kind: "project_session", requiredScope: TRANSCRIPT_READ_CAPABILITY.requiredScope },
+    port: { kind: "asset", access: "read" },
+  }),
+  operationGuidance: JSON.stringify({ leaseHandle: "…", ...TRANSCRIPT_READ_CAPABILITY.inputSchema.parse({ operation: "find_transcript", query: "hi" }) }),
 });
 
 const MCP_SAFE_ADAPTERS = new Set<McpCapabilityAdapter>([

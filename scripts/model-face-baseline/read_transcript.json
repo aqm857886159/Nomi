@@ -4,7 +4,7 @@
   },
   "alsoCovers": null,
   "contractId": "transcript.read",
-  "description": "Timestamped dialogue of a video or audio asset on project frames; listens if needed. You need spoken lines, frame bounds, or whether anyone speaks. Not for keyword search (use find_transcript) or waveforms (use look_at_media). All optional. Nothing changes; it only reads.",
+  "description": "Timestamped dialogue of a media asset on project frames; listens if needed. You need spoken lines, frame bounds, or whether anyone speaks. Not for keyword search (use find_transcript) or waveforms (use look_at_media). All optional. Nothing changes; it only reads.",
   "effect": "read",
   "effectGroups": null,
   "examples": [
@@ -28,7 +28,7 @@
   "promptGuidelines": [
     "Read before you write: use only IDs read in this conversation."
   ],
-  "promptSnippet": "Timestamped dialogue of a video or audio asset on project frames; listens if needed.",
+  "promptSnippet": "Timestamped dialogue of a media asset on project frames; listens if needed.",
   "publishedJsonSchema": {
     "additionalProperties": false,
     "properties": {
@@ -37,12 +37,12 @@
         "type": "boolean"
       },
       "fromFrame": {
-        "description": "Start frame (inclusive, >= 0) at project fps.",
+        "description": "First frame.",
         "minimum": 0,
         "type": "integer"
       },
       "maxSegments": {
-        "description": "Max segments per page (default 200, max 500).",
+        "description": "Default 200 per page.",
         "maximum": 500,
         "minimum": 1,
         "type": "integer"
@@ -53,7 +53,7 @@
         "type": "string"
       },
       "toFrame": {
-        "description": "End frame (exclusive, > fromFrame) at project fps.",
+        "description": "End frame, exclusive.",
         "exclusiveMinimum": 0,
         "type": "integer"
       }

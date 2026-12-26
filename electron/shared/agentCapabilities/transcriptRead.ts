@@ -44,20 +44,21 @@ const readTranscriptFields = {
     .int()
     .min(0)
     .optional()
-    .describe("Start frame (inclusive, >= 0) at project fps."),
+    .describe("First frame."),
   toFrame: z
     .number()
     .int()
     .positive()
     .optional()
-    .describe("End frame (exclusive, > fromFrame) at project fps."),
+    .describe("End frame, exclusive."),
   maxSegments: z
     .number()
     .int()
     .min(1)
     .max(500)
     .optional()
-    .describe("Max segments per page (default 200, max 500)."),
+    .describe("Default 200 per page."),
+  allowDownload: z.boolean().optional().describe("User agreed to download."),
 };
 
 function validateTranscriptRange(
@@ -74,10 +75,7 @@ function validateTranscriptRange(
 }
 
 export const readTranscriptPiInputSchema = z
-  .object({
-    ...readTranscriptFields,
-    allowDownload: z.boolean().optional().describe("User agreed to download."),
-  })
+  .object(readTranscriptFields)
   .strict()
   .superRefine(validateTranscriptRange);
 
@@ -181,9 +179,8 @@ export function transcriptReadPiInputSchemaForAlias(alias: string): z.ZodTypeAny
 export function transcriptReadInputForAlias(alias: string, value: unknown): TranscriptReadInput | undefined {
   const schema = transcriptReadPiInputSchemaForAlias(alias);
   if (!schema) return undefined;
-  // `allowDownload` 是问过创作者之后的点头，不是「读哪一段」，外部清单里也没有它。
-  const { allowDownload: _allowDownload, ...parsed } = schema.parse(value) as Record<string, unknown>;
-  return transcriptReadSemanticInputSchema.parse({ operation: alias, ...parsed });
+  const parsed = schema.parse(value);
+  return transcriptReadSemanticInputSchema.parse({ operation: alias, ...(parsed as Record<string, unknown>) });
 }
 
 export function projectTranscriptReadResult(
