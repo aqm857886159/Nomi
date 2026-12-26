@@ -1,4 +1,5 @@
 // PR 验收证据条目的判据（从 scripts/pr-judgement-lib.mjs 按职责拆出，保持判据库文件体积在冻结上限内）。
+import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -179,4 +180,55 @@ export function evidenceVerdictFor(item, { paidStrict, known, perfOptions }) {
     }
     return verdict
   }
+}
+
+// —— 反例日志：写（scripts/run-counterexamples.mjs）和读（下面的 counterexampleProblems）只在这里各一份 ——
+const CLAIMS_RED = /反例|改坏|必红|(?<!不)会红|必须红|变红/
+const NO_CLAIM = /(?:没有|不需要|不涉及)\s*反例|反例\s*[:：]?\s*不适用/g
+const SEAL = /\n校验 ([0-9a-f]{16})\s*$/
+const sealOf = (text) => createHash('sha256').update(text).digest('hex').slice(0, 16)
+const indent = (text) => String(text).split(/\r?\n/).filter((line) => line.trim()).map((line) => `    ${line.slice(0, 200)}`)
+
+/** runs: [{ name, command, edits: [[文件, 原来, 改成]], broken: { exit, output }, restored: { exit, output } }]。输出一律缩进四格，冒充不了段名和退出码。 */
+export function renderCounterexampleLog({ head, runs }) {
+  const text = [
+    '反例日志：scripts/run-counterexamples.mjs 跑出来的，手改一个字，末行的校验就对不上',
+    `HEAD ${head}`,
+    ...runs.flatMap(({ name, command, edits, broken, restored }) => [
+      '', `== ${name}`,
+      ...edits.flatMap(([file, from, to]) => [`改坏 ${file}`, ...indent(from).map((line) => line.replace('    ', '  - ')), ...indent(to).map((line) => line.replace('    ', '  + '))]),
+      `命令 ${command}`,
+      `改坏后 exit ${broken.exit}`, ...indent(broken.output),
+      `还原后 exit ${restored.exit}`, ...indent(restored.output),
+    ]),
+  ].join('\n')
+  return `${text}\n校验 ${sealOf(text)}\n`
+}
+
+/** 设计卡 ★9 说了「改坏会红」，就得逐条点名，每个名字在日志里都有真跑过的一段。返回要补的话，空 = 没问题。 */
+export function counterexampleProblems(ninth, evidence, read) {
+  if (!CLAIMS_RED.test(ninth.replace(NO_CLAIM, ''))) return { claimed: [], problems: [] }
+  const clean = (name) => name.replace(/[`*]/g, '').trim()
+  const claimed = [...ninth.matchAll(/反例\s*[:：]\s*([^\n|。]+)/g)].flatMap(([, list]) => list.split(/[;；]/)).map(clean).filter(Boolean)
+  if (!claimed.length) return { claimed, problems: ['★9 说了改坏会红，没点名是哪几条：写一行「反例：甲；乙；丙」'] }
+  const files = [...evidence.matchAll(/反例日志\s*[:：](.*)/g)].flatMap(([, rest]) => rest.match(/(?:docs|tests|evals)\/[^\s`，。；、（）()|]+/g) ?? []).filter((file) => !file.split('/').includes('..'))
+  if (!files.length) return { claimed, problems: ['`## 验收证据` 里没有「反例日志：<仓内路径>」这一行（运行号不认，核不了里面写了什么）'] }
+  const runs = new Map(), problems = []
+  for (const file of files) {
+    const text = read(file)?.replace(/\r\n/g, '\n')
+    const seal = text && SEAL.exec(text)
+    if (!text) problems.push(`读不到反例日志 ${file}：要提交进这个分支`)
+    else if (!seal || sealOf(text.slice(0, seal.index)) !== seal[1]) problems.push(`${file} 不是脚本跑出来的原样（校验对不上）：重跑一遍，别手写手改`)
+    else for (const block of text.slice(0, seal.index).split('\n== ').slice(1)) {
+      const name = clean(block.split('\n')[0]), exit = (when) => Number(new RegExp(`^${when} exit (-?\\d+)$`, 'm').exec(block)?.[1] ?? NaN)
+      runs.set(name, [...(runs.get(name) ?? []), { broken: exit('改坏后'), restored: exit('还原后') }])
+    }
+  }
+  for (const name of claimed) {
+    const mine = runs.get(name) ?? []
+    if (!mine.length) problems.push(`「${name}」没有跑过的记录`)
+    else if (!mine.every(({ broken }) => broken > 0)) problems.push(`「${name}」改坏了照样绿：这条反例不成立`)
+    else if (!mine.every(({ restored }) => restored === 0)) problems.push(`「${name}」还原后没有回绿：红的不是这处改坏`)
+  }
+  return { claimed, problems }
 }

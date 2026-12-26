@@ -14,6 +14,7 @@ import { knownScenarios, loadScenarios } from './perf-scenarios-lib.mjs'
 import { compareBoardManifests } from './check-board-parity.mjs'
 import { referencedPlans } from './prior-art-lib.mjs'
 import {
+  counterexampleProblems,
   extractSection,
   evidenceLineVerdict,
   evidenceMatcherFor,
@@ -61,6 +62,8 @@ export const SCOPE_SECTION = '碰到的规则与门岗'
 export const INTENT_SECTION = '变更意图'
 export const PROCESS_TIER_EFFECTIVE_FROM = '2026-10-28T00:00:00+08:00'
 export const PROTECTION_EXIT_EFFECTIVE_FROM = '2026-11-05T00:00:00+08:00'
+/** 反例要有真跑的日志：这天起新开的 PR 才判，之前开的不追溯。 */
+export const COUNTEREXAMPLE_EFFECTIVE_FROM = '2026-12-28T00:00:00+08:00'
 
 export const PROCESS_TIERS = Object.freeze({ SHORT: 'short', STANDARD: 'standard', STRICT: 'strict' })
 
@@ -544,6 +547,7 @@ export function evaluatePrJudgement({ body, files: rawFiles, addedLines = '', ad
   const routing = checkRouting(body, inferred, table, createdAt, scenarios, { paidStrict, readRaw })
   const exitRequired = inferred.fourClass && !(createdAt && new Date(createdAt) < new Date(PROTECTION_EXIT_EFFECTIVE_FROM))
   const exitOk = !exitRequired || hasProtectionExit(body, readRaw)
+  const counterexamples = createdAt && new Date(createdAt) < new Date(COUNTEREXAMPLE_EFFECTIVE_FROM) ? { ok: true, lines: [] } : checkCounterexamples(body, readRaw)
   const enforced = routingEnforced(createdAt, table)
   const softened = enforced ? routing.lines : routing.lines.map((line) => line.replace(/^✖/, '⚠'))
   if (!enforced) softened.push(`· 这个 PR 在路由规则生效（${table.effectiveFrom}）之前开的：缺项只给警告，不判红`)
@@ -552,16 +556,47 @@ export function evaluatePrJudgement({ body, files: rawFiles, addedLines = '', ad
       ? '✅ 保护出口：格式合格；门岗只认格式，内容由独立验收看'
       : '✖ 保护出口：在设计卡或所引方案的 ★0 节单独写一行「出口：<出处> · <别人怎么让人继续> · <确认或改变了我们哪处>」（出处带链接或 文件:行），或「出口：不涉及：<理由>」。可以写在列表项里。门岗只认格式，内容由独立验收看')
   }
+  softened.push(...counterexamples.lines)
   // package.json 被删的行只从 removedByFile 这一份删除侧取（去掉 diff 的「-」前缀）
   const packageRemoved = (removedByFile?.get('package.json') || '').split('\n').filter(Boolean)
   const scope = checkProtectedScope(body, files, { packageRemovedLines: packageRemoved.map((line) => line.slice(1)), ledgerRemovedIds })
-  const blocking = !exitOk || (enforced && !routing.ok)
+  const blocking = !exitOk || !counterexamples.ok || (enforced && !routing.ok)
   return {
     inferred,
-    routing: { ...routing, ok: routing.ok && exitOk, lines: softened, enforced, blocking },
+    routing: { ...routing, ok: routing.ok && exitOk && counterexamples.ok, lines: softened, enforced, blocking },
+    // 短档不看 routing，但说了改坏会红一样要有日志：调用方单独接这一项
+    counterexamples,
     scope,
     blocked: !scope.ok || blocking,
   }
+}
+
+/** 分支里的一个文件；出了仓库或读不到 = null。 */
+function readRepoFile(file, readRaw) {
+  if (file.split('/').includes('..')) return null
+  try { return (readRaw ? readRaw(file) : fs.readFileSync(path.join(repoRoot, file), 'utf8')) ?? null } catch { return null }
+}
+
+/** 一段设计卡里的 ★9：单独成节的取整节；写成一行或表格一格的，取到下一个 ★ 或标题为止（没写 ★ 的 `9 …` 只算那一行）。 */
+function ninthCell(card) {
+  const own = extractSection(card, '★\\s*9.*')
+  if (own !== null) return own
+  let open = false
+  return String(card ?? '').split(/\r?\n/).filter((line) => {
+    if (/^[\s|*-]*★/.test(line)) open = /★\s*9(?!\d)/.test(line)
+    else if (/^#{1,6}\s/.test(line)) open = false
+    return open || /^\s*(?:[-*|]\s*)?9(?!\d)[\s.:：、|]/.test(line)
+  }).join('\n')
+}
+
+/** 设计卡 ★9 写了「改坏会红」：每条都要点名，`## 验收证据` 里要有脚本真跑出来的日志。卡只放链接的，读链接那份方案的 ★9。 */
+export function checkCounterexamples(body, readRaw = null) {
+  const card = extractSection(body, '(?:短版)?设计卡')
+  const own = ninthCell(card)
+  const linked = referencedPlans(own || card).map((file) => ninthCell(readRepoFile(file, readRaw)))
+  const { claimed, problems } = counterexampleProblems([own, ...linked].join('\n'), extractSection(body, EVIDENCE_SECTION) ?? '', (file) => readRepoFile(file, readRaw))
+  if (!problems.length) return { ok: true, lines: claimed.length ? [`✅ 反例：${claimed.length} 条都有改坏红、还原绿的日志`] : [] }
+  return { ok: false, lines: [...problems.map((problem) => `✖ 反例：${problem}`), '  → 跑法：node scripts/run-counterexamples.mjs（不带参数看怎么写），它会改坏、跑、还原、记日志，并打印要贴进正文的两行'] }
 }
 
 function hasProtectionExit(body, readRaw) {
@@ -575,11 +610,8 @@ function hasProtectionExit(body, readRaw) {
   })
   if (valid(extractSection(body, '设计卡'))) return true
   for (const file of referencedPlans(body)) {
-    if (file.split('/').includes('..')) continue
-    try {
-      const markdown = readRaw ? readRaw(file) : fs.readFileSync(path.join(repoRoot, file), 'utf8')
-      if (valid(extractSection(markdown, '(?:★0(?:\\s.*)?|先查别人.*)'))) return true
-    } catch { /* 方案读不到不能当作有回答。 */ }
+    // 方案读不到不能当作有回答。
+    if (valid(extractSection(readRepoFile(file, readRaw), '(?:★0(?:\\s.*)?|先查别人.*)'))) return true
   }
   return false
 }
