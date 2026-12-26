@@ -36,6 +36,7 @@ import {
   replayInterruptedToolCalls,
   settleLaneToolResult,
   toolCallArgsInTranscript,
+  trackRunningTool,
   type LaneOrderObservation,
   type LiveLaneOperation,
   type QueuedMessageRecord,
@@ -288,10 +289,7 @@ export function createLaneHostDrive(deps: {
       },
     );
     if (!signal?.aborted && liveOperation) {
-      liveOperation.runningTools = [
-        ...liveOperation.runningTools.filter((t) => t.toolCallId !== toolCallId),
-        { toolCallId, toolName, args },
-      ];
+      trackRunningTool(liveOperation, { type: 'started', toolCallId, toolName, args });
       publish();
     }
     return undefined;
@@ -453,13 +451,14 @@ export function createLaneHostDrive(deps: {
       trace.onToolStart({ runId, toolCallId: event.toolCallId, toolName: toolField(event.toolName) || 'unknown' });
       return;
     }
+    if (event.type === 'tool_execution_update') {
+      if (trackRunningTool(liveOperation, event)) publish();
+      return;
+    }
     if (event.type === 'tool_execution_end') {
       toolInput.endPreparingCall(event.toolCallId);
       trace.onToolEnd({ runId, toolCallId: event.toolCallId, toolName: event.toolName, isError: event.isError });
-      if (liveOperation) {
-        liveOperation.runningTools = liveOperation.runningTools.filter((t) => t.toolCallId !== event.toolCallId);
-        publish();
-      }
+      if (trackRunningTool(liveOperation, event)) publish();
       return;
     }
     if (event.type === 'message_end') {
