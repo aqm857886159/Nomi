@@ -33,6 +33,8 @@ import { createMultiShotBatchScheduler } from '../productionRun/multiShotBatchSc
 import { registerBatchSchedulerKicker } from '../productionRun/batchSchedulerKick'
 import type { ProductionShotActionResult } from '../productionRun/productionRunTypes'
 import { createCanvasLandingHost } from '../productionRun/canvasLandingHost'
+import type { GenerationShotKind } from '../shared/generationShotKind'
+import { NODE_EXECUTION_KIND_BY_NODE_KIND } from '../shared/canvas/nodeExecutionKinds'
 import { createGuiLandingProjectAccess, landBatchBeforeKick } from './appIntegrationLandFirst'
 import { createRunObservationDrivers, reconcileOpenProjectRuns } from './appIntegrationRunObservation'
 import { listCatalogVendorKeys } from '../catalog/catalogStore'
@@ -107,6 +109,34 @@ export async function reworkProductionShot(input: { projectId: string; runId: st
 export async function resumeProductionBatch(input: { projectId: string; runId: string }): Promise<ProductionShotActionResult> {
   if (!resumeProductionBatchHook) return { ok: false, code: 'failed', failure: 'core_starting' }
   return resumeProductionBatchHook(input)
+}
+
+/** 从磁盘项目文档读节点种类表（供缺 taskKind 的旧作业按真实画布节点识别图/视频）；缺失或不可读时返回空表（fail-closed）。 */
+function readProjectNodeKinds(projectId: string): ReadonlyMap<string, GenerationShotKind> {
+  const kinds = new Map<string, GenerationShotKind>()
+  try {
+    const project = readWorkspaceProject(projectId, getWorkspaceRepositoryDeps())
+    const payload = project?.payload
+    const canvas = payload && typeof payload === 'object' && !Array.isArray(payload)
+      ? (payload as Record<string, unknown>).generationCanvas
+      : undefined
+    const nodes = canvas && typeof canvas === 'object' && !Array.isArray(canvas)
+      ? (canvas as Record<string, unknown>).nodes
+      : undefined
+    if (!Array.isArray(nodes)) return kinds
+    for (const raw of nodes) {
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue
+      const node = raw as Record<string, unknown>
+      if (typeof node.id !== 'string' || typeof node.kind !== 'string') continue
+      const exec = Object.prototype.hasOwnProperty.call(NODE_EXECUTION_KIND_BY_NODE_KIND, node.kind)
+        ? NODE_EXECUTION_KIND_BY_NODE_KIND[node.kind]
+        : undefined
+      if (exec === 'image' || exec === 'video') kinds.set(node.id, exec)
+    }
+  } catch {
+    // Missing or unreadable project file fails closed.
+  }
+  return kinds
 }
 
 /** 组装本实例的 v2 广告：projectsRoot 取自 getProjectLocationState（与 runtimePaths 同源），startedAt 在启服时铸一次、心跳只刷 heartbeatAt。 */
@@ -234,6 +264,20 @@ export async function startCapabilityCore(
     const resolveShotPrice: LiveGenerationCallCatalog['resolveShotPrice'] = (contract) => liveGenerationRuntime.current().resolveShotPrice(contract)
     // P4 S5：只认 main-issued Surface 的完整 committed identity；renderer scalar 不是 authority。
     const isProjectOpen = (id: string) => canvasReadSurfaceRuntime.getCommittedProjectSelection()?.projectId === id
+    // 单次同步投影内按 projectId 惰性缓存节点种类表（只在存在缺 taskKind 的旧作业时触发一次读盘，微任务结束即失效）。
+    let nodeKindsProjectionCache: Map<string, ReadonlyMap<string, GenerationShotKind>> | null = null
+    const resolveCanvasLandingNodeKind = (projectId: string, nodeId: string): GenerationShotKind | undefined => {
+      if (!nodeKindsProjectionCache) {
+        nodeKindsProjectionCache = new Map()
+        queueMicrotask(() => { nodeKindsProjectionCache = null })
+      }
+      let kinds = nodeKindsProjectionCache.get(projectId)
+      if (!kinds) {
+        kinds = readProjectNodeKinds(projectId)
+        nodeKindsProjectionCache.set(projectId, kinds)
+      }
+      return kinds.get(nodeId)
+    }
     // P4 S5 / 架构③：建/改草稿即投影 · 派发前落地（不再 best-effort，准入点判能不能派）· 打开项目补齐 共用一条链。
     // 实现住 productionRun/canvasLandingHost.ts（本文件守 800 行门岗 · R9），这里只做接线。
     const canvasLanding = createCanvasLandingHost({
@@ -245,6 +289,7 @@ export async function startCapabilityCore(
       openProjectForLanding: createGuiLandingProjectAccess(() => canvasReadSurfaceRuntime.getCommittedProjectSelection()?.projectId ?? null),
       // 参考落到节点上（D2 第③步）：与卡预览同一个解析口，钉住的版本对不上就不过线（节点上没有的不会发出去）。
       resolveReferenceUrl: (projectId, reference) => resolveIndexedReferencePreview(projectId, reference),
+      resolveNodeKind: resolveCanvasLandingNodeKind,
     })
     landingHost = canvasLanding
     // 画布节点跟着 Run 走：每一次耐久变化（派发 / 受理 / 出片落盘 / 失败 / 停）都经过仓库 execute 的事件旁路，

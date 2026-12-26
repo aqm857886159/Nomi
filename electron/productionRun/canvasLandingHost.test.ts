@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { createCanvasLandingHost } from './canvasLandingHost'
-import type { MaterializeShotsWirePayload } from './multiShotCanvasLanding'
+import { createCanvasLandingHost, type CanvasLandingHostDeps } from './canvasLandingHost'
+import { buildMaterializeShotsPayload, materializeShotsSignature, type MaterializeShotsWirePayload } from './multiShotCanvasLanding'
+import type { GenerationShotKind } from '../shared/generationShotKind'
 import type { ProductionJob, ProductionRun } from './productionRunTypes'
 
 // 画布跟着 Run 走（2026-09-25）：Run 每一次耐久变化之后，已经落在画布上的节点都要跟上它的真实状态。
@@ -34,7 +35,10 @@ function run(jobs: ProductionJob[], nodeId: string | null = 'node-1'): Productio
   }
 }
 
-function harness(initial: ProductionRun, options: { open?: boolean } = {}) {
+function harness(
+  initial: ProductionRun,
+  options: { open?: boolean; resolveNodeKind?: CanvasLandingHostDeps['resolveNodeKind'] } = {},
+) {
   let current = initial
   const payloads: MaterializeShotsWirePayload[] = []
   const requestRenderer = vi.fn(async (_op: string, payload: unknown) => {
@@ -47,6 +51,7 @@ function harness(initial: ProductionRun, options: { open?: boolean } = {}) {
     requestRenderer,
     resolveProjectRoot: () => null,
     isProjectOpen: () => options.open ?? true,
+    ...(options.resolveNodeKind ? { resolveNodeKind: options.resolveNodeKind } : {}),
   })
   return {
     host, payloads, requestRenderer,
@@ -154,4 +159,65 @@ describe('canvasLandingHost.followRunChange', () => {
     await Promise.all([first, second])
     expect(maxInFlight).toBe(1)
   })
+
+  it.each([
+    { kind: 'image' as GenerationShotKind, mode: 'text_to_image', nodeId: 'node-img-1', message: 'legacy custom image failed' },
+    { kind: 'video' as GenerationShotKind, mode: 'text_to_video', nodeId: 'node-vid-1', message: 'legacy custom video failed' },
+  ])(
+    'same-node same-kind custom-model legacy failure without taskKind ($kind) projects failed through createCanvasLandingHost with consistent dedup signature',
+    async ({ kind, mode, nodeId, message }) => {
+      const nodeKinds = new Map<string, GenerationShotKind>([[nodeId, kind]])
+      const resolveNodeKind = vi.fn((_projectId: string, id: string) => nodeKinds.get(id))
+      const makeRun = (jobs: ProductionJob[], revision: number): ProductionRun => {
+        const base = run(jobs, nodeId)
+        const candidate = { ...base.generationPlan!.candidate, modelId: 'custom-legacy-model', mode }
+        return {
+          ...base,
+          revision,
+          generationPlan: {
+            ...base.generationPlan!,
+            candidate,
+            shots: [{ shotId: 's1', candidate, updatedAt: NOW, nodeId }],
+          },
+        }
+      }
+      const legacyFailedJob: ProductionJob = {
+        jobId: `job-legacy-${kind}`, stageId: 'generate', status: 'needs_attention', attempt: 1,
+        provider: 'apimart', model: 'custom-legacy-model', idempotencyKey: `k-legacy-${kind}`,
+        nodeId, errorCode: 'provider_task_failed', errorMessage: message,
+        metadata: { shotId: 's1' }, createdAt: NOW, updatedAt: NOW,
+      }
+      const initial = makeRun([], 1)
+      const h = harness(initial, { resolveNodeKind })
+      h.change(initial)
+      await vi.runAllTimersAsync()
+      expect(h.requestRenderer).toHaveBeenCalledTimes(1)
+      expect(h.payloads[0]!.shots[0]!.generation).toEqual({ state: 'ended' })
+      // No legacy jobs without taskKind yet -> zero node-kind lookups.
+      expect(resolveNodeKind).not.toHaveBeenCalled()
+
+      const failedRun = makeRun([legacyFailedJob], 2)
+      h.change(failedRun)
+      await vi.runAllTimersAsync()
+      expect(h.requestRenderer).toHaveBeenCalledTimes(2)
+      const landedPayload = h.payloads[1]!
+      expect(landedPayload.shots[0]!.generation).toMatchObject({
+        state: 'failed',
+        runRecordId: `production-job-legacy-${kind}`,
+        message,
+      })
+
+      // Dedup signature and landed payload must match identically (no signature/payload divergence).
+      const expectedPayload = buildMaterializeShotsPayload(failedRun, {
+        projectRoot: null,
+        resolveNodeKind: (id) => nodeKinds.get(id),
+      })!
+      expect(materializeShotsSignature(landedPayload)).toBe(materializeShotsSignature(expectedPayload))
+
+      // Re-emitting the same failed state with a higher revision must deduplicate (signature matches).
+      h.change(makeRun([legacyFailedJob], 3))
+      await vi.runAllTimersAsync()
+      expect(h.requestRenderer).toHaveBeenCalledTimes(2)
+    },
+  )
 })

@@ -10,6 +10,8 @@
   ],
   "scope_paths": [
     "electron/productionRun/multiShotCanvasLanding.ts",
+    "electron/productionRun/canvasLandingHost.ts",
+    "electron/capabilityCore/appIntegration.ts",
     "src/workbench/creation/storyboard/exec/storyboardNodeBinding.ts",
     "src/workbench/capability/multiShotCanvasLanding.ts",
     "src/workbench/generationCanvas/agent/storyboardPlan.ts",
@@ -33,6 +35,7 @@
     "layer": "src/workbench/generationCanvas/agent/storyboardPatchShots.ts",
     "tests": [
       "electron/productionRun/multiShotCanvasLanding.test.ts",
+      "electron/productionRun/canvasLandingHost.test.ts",
       "src/workbench/capability/multiShotCanvasLanding.test.ts",
       "src/workbench/generationCanvas/agent/materializationStamp.test.ts",
       "src/workbench/generationCanvas/agent/storyboardPlanProvenance.test.ts",
@@ -124,6 +127,16 @@
       "symbol": "buildMaterializeShotsPayload"
     },
     {
+      "kind": "read",
+      "path": "electron/productionRun/canvasLandingHost.ts",
+      "symbol": "createCanvasLandingHost"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/appIntegration.ts",
+      "symbol": "startCapabilityCore"
+    },
+    {
       "kind": "write",
       "path": "src/workbench/generationCanvas/agent/materializationStamp.ts",
       "symbol": "materializedNodeIdsByClientId"
@@ -135,9 +148,9 @@
     }
   ],
   "door_reduction": {
-    "before": 17,
-    "after": 17,
-    "why_not": "行状态、草稿、投影、动作校验、文稿认领、时间轴、主进程落地投影与落画布共用节点与镜种查找。旧章索引、物化、批改预览与逐行更新各有职责，模型输入校验与主进程回执解码分别约束输入批次和实际选区。"
+    "before": 19,
+    "after": 19,
+    "why_not": "行状态、草稿、投影、动作校验、文稿认领、时间轴、主进程落地投影、宿主装配与落画布共用节点与镜种查找。旧章索引、物化、批改预览与逐行更新各有职责，模型输入校验与主进程回执解码分别约束输入批次和实际选区。"
   },
   "generality_proof": "所有行消费者按稳定镜号和有效镜种找本体，旧章从节点种类恢复身份。全选和指定行共用一次预览与回执镜号约束，行数不依赖模型一次能写多少镜。",
   "shared_boundaries": [
@@ -212,6 +225,8 @@
     "strategy": "删除直接改种分支，复用 shotKindPatch。绑定和章同取有效镜种，输入批量限制仅约束显式数组。复查日以旧章、重复落地及 25/26 镜矩阵为量具，预期零错绑、零重复、零回执失败，任一失败重开。",
     "artifacts": [
       "electron/productionRun/multiShotCanvasLanding.ts",
+      "electron/productionRun/canvasLandingHost.ts",
+      "electron/capabilityCore/appIntegration.ts",
       "src/workbench/creation/storyboard/exec/storyboardNodeBinding.ts",
       "src/workbench/capability/multiShotCanvasLanding.ts",
       "src/workbench/generationCanvas/agent/storyboardPlan.ts",
@@ -223,6 +238,7 @@
   },
   "regression_tests": [
     "electron/productionRun/multiShotCanvasLanding.test.ts",
+    "electron/productionRun/canvasLandingHost.test.ts",
     "src/workbench/capability/multiShotCanvasLanding.test.ts",
     "src/workbench/generationCanvas/agent/materializationStamp.test.ts",
     "src/workbench/generationCanvas/agent/storyboardPlanProvenance.test.ts",
@@ -232,6 +248,7 @@
   ],
   "class_regression_tests": [
     "electron/productionRun/multiShotCanvasLanding.test.ts",
+    "electron/productionRun/canvasLandingHost.test.ts",
     "src/workbench/capability/multiShotCanvasLanding.test.ts",
     "src/workbench/generationCanvas/agent/materializationStamp.test.ts",
     "src/workbench/generationCanvas/agent/storyboardPlanProvenance.test.ts",

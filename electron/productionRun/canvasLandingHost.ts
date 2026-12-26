@@ -14,7 +14,8 @@
 //      一份 Run 快照另画一套；两份真相各判各的，供应商早出片了节点还在转。
 // 共用是刻意的（P1 一个家）：几条各写一份的话，任何一份漏了幂等章就会堆出重复节点。
 // 同一个 Run 的落地**逐个排队**：并发的两次 materialize 都会看见「节点还没建」，然后各建一份。
-import { buildMaterializeShotsPayload, landCanvasForRun, landCanvasForRunOrThrow, materializeShotsSignature, runHasBeenOnCanvas, type CanvasLandingDeps, type ResolveLandingReferenceUrl } from "./multiShotCanvasLanding";
+import { buildMaterializeShotsPayload, landCanvasForRun, landCanvasForRunOrThrow, materializeShotsSignature, runHasBeenOnCanvas, type CanvasLandingDeps, type ResolveLandingNodeKind, type ResolveLandingReferenceUrl } from "./multiShotCanvasLanding";
+import type { GenerationShotKind } from "../shared/generationShotKind";
 import type { ProductionRun } from "./productionRunTypes";
 import { ProductionRunRevisionConflictError } from "./productionRunRepository";
 import type { DraftCanvasLanding, GenerationEditEffect } from "../shared/agentLane/draftCanvasLanding";
@@ -37,6 +38,8 @@ export type CanvasLandingHostDeps = {
   openProjectForLanding?: LandingProjectAccess;
   /** 候选参考 → 本项目素材地址（参考落到节点上，D2 第③步）。不给 = 参考不过线。 */
   resolveReferenceUrl?: ResolveLandingReferenceUrl;
+  /** 可选画布节点种类解析口（供缺 taskKind 的旧作业按真实画布节点识别图/视频）。 */
+  resolveNodeKind?: (projectId: string, nodeId: string) => GenerationShotKind | undefined;
 };
 
 export type CanvasLandingHost = {
@@ -109,6 +112,21 @@ function shotIsDetached(run: ProductionRun, shotId: string): boolean {
   return plan.shots.some((shot) => shot.shotId === shotId && shot.canvasDetached === true);
 }
 
+/** 按单次投影缓存节点种类查询，确保指纹计算与实际落地载荷读到同一份结果且零多余 I/O。 */
+function lazyNodeKindResolver(
+  projectId: string,
+  readNodeKind?: (projectId: string, nodeId: string) => GenerationShotKind | undefined,
+): ResolveLandingNodeKind | undefined {
+  if (!readNodeKind) return undefined;
+  const cache = new Map<string, GenerationShotKind | undefined>();
+  return (nodeId) => {
+    if (cache.has(nodeId)) return cache.get(nodeId);
+    const kind = readNodeKind(projectId, nodeId);
+    cache.set(nodeId, kind);
+    return kind;
+  };
+}
+
 export function createCanvasLandingHost(deps: CanvasLandingHostDeps): CanvasLandingHost {
   // 每个项目一份「在飞的落地」聚合承诺。三个落地时机都登记（都会写项目文档），
   // settleCanvasLanding 只等它，不改任何一条链的执行顺序。
@@ -126,8 +144,15 @@ export function createCanvasLandingHost(deps: CanvasLandingHostDeps): CanvasLand
   const chainByRun = new Map<string, Promise<unknown>>();
   const projectedSignature = new Map<string, string>();
   const runKey = (projectId: string, runId: string): string => `${projectId}\u0000${runId}`;
-  const signatureOf = (run: ProductionRun, projectId: string): string | null => {
-    const payload = buildMaterializeShotsPayload(run, { projectRoot: deps.resolveProjectRoot(projectId) });
+  const signatureOf = (
+    run: ProductionRun,
+    projectId: string,
+    resolveNodeKind: ResolveLandingNodeKind | undefined = lazyNodeKindResolver(projectId, deps.resolveNodeKind),
+  ): string | null => {
+    const payload = buildMaterializeShotsPayload(run, {
+      projectRoot: deps.resolveProjectRoot(projectId),
+      ...(resolveNodeKind ? { resolveNodeKind } : {}),
+    });
     return payload ? materializeShotsSignature(payload) : null;
   };
   const enqueue = (key: string, work: () => Promise<boolean>): Promise<boolean> => {
@@ -143,12 +168,17 @@ export function createCanvasLandingHost(deps: CanvasLandingHostDeps): CanvasLand
   // 每个 Run 最近一次落地后，渲染层报回的画布上真有的「锚 → 视频」边（节点 id 对）。回执读它，不读计划里的意图。
   const landingByRun = new Map<string, LandingFacts>();
   /** 一份落地依赖：渲染层、项目根、计划名，以及把绑定写回 Run 的那条命令。投影与派发前落地共用（P1 一个家）。 */
-  const landingDeps = (projectId: string, landing: ProductionRun): CanvasLandingDeps => ({
+  const landingDeps = (
+    projectId: string,
+    landing: ProductionRun,
+    resolveNodeKind: ResolveLandingNodeKind | undefined = lazyNodeKindResolver(projectId, deps.resolveNodeKind),
+  ): CanvasLandingDeps => ({
     requestRenderer: deps.requestRenderer,
     projectRoot: deps.resolveProjectRoot(projectId),
     anchorEdgesReported: (edges, effects) => { landingByRun.set(runKey(projectId, landing.runId), { edges, effects }); },
     planName: landing.authoring?.title ?? landing.brief?.goal,
     ...(deps.resolveReferenceUrl ? { resolveReferenceUrl: deps.resolveReferenceUrl } : {}),
+    ...(resolveNodeKind ? { resolveNodeKind } : {}),
     bindShotNodes: async (boundProjectId, boundRunId, expectedRevision, bindings) => {
       // 命令号按「绑到哪」去重：同一份绑定反复落地只记一次。可一镜被记过 detached 之后又回报「节点还在」，
       // 那是一次**新的**纠正——绑定串和当初一字不差，按旧号会被仓库的幂等重放原样吞掉，detached 永远纠正不回来
@@ -189,9 +219,10 @@ export function createCanvasLandingHost(deps: CanvasLandingHostDeps): CanvasLand
     // （后者走 landBeforeDispatch，10-08 拍板「确认即落」）。已经落过的照常对账，免得重开项目把节点晾着。
     // 这道闸在投影上没有旁路：旁路就是「Agent 替你拟了方案」和「Agent 改了你的画布」的区别。
     if (run.origin.sourceDocument && !runHasBeenOnCanvas(run)) return false;
-    const signature = signatureOf(run, projectId);
+    const resolveNodeKind = lazyNodeKindResolver(projectId, deps.resolveNodeKind);
+    const signature = signatureOf(run, projectId, resolveNodeKind);
     const landed = await landCanvasForRun(run, {
-      ...landingDeps(projectId, run),
+      ...landingDeps(projectId, run, resolveNodeKind),
       ...(existingOnly ? { existingOnly: true } : {}),
       ...(reportUnmatched ? { reportUnmatched: true } : {}),
     });
@@ -237,10 +268,11 @@ export function createCanvasLandingHost(deps: CanvasLandingHostDeps): CanvasLand
       lease.assertCurrent();
       const run = deps.readRun(projectId, runId);
       if (!run) throw new Error(`Production run not found: ${runId}`);
-      const signature = signatureOf(run, projectId);
+      const resolveNodeKind = lazyNodeKindResolver(projectId, deps.resolveNodeKind);
+      const signature = signatureOf(run, projectId, resolveNodeKind);
       // isCurrent 在发 materialize 之前、写回绑定之前各核一次（landCanvasForRunOrThrow）；渲染层自己再按报文里的
       // projectId 核一次它认下的项目（materializeShots 的 binding 栅栏）。
-      const landed = await landCanvasForRunOrThrow(run, { ...landingDeps(projectId, run), placeDocumentPlan: true, isCurrent: lease.isCurrent });
+      const landed = await landCanvasForRunOrThrow(run, { ...landingDeps(projectId, run, resolveNodeKind), placeDocumentPlan: true, isCurrent: lease.isCurrent });
       // 写回绑定之后再核一次（第二轮复审遗漏 1）：bind 的 await 期间窗口被叫出来 / 项目换了，这一趟就不算落好——
       // 抛出去，准入点把这几镜记成没落下（这一趟 0 派发、landing_failed）；节点已经在画布上，「继续」时直接认它再派。
       // 租约只管到「落地写完、绑定写回」为止：之后的派发不看窗口状态（节点已经在画布上，生成那一刻 = 落画布那一刻已经成立）。
