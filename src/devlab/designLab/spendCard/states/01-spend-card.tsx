@@ -115,6 +115,8 @@ const SCENARIOS = {
   blocked: { shots: [undecided(1, { emptyPrompt: true })] },
   /** 多段里有一段发不出去、其余照常可发：只多一行说明，主按钮不数它。 */
   blockedOne: { shots: [undecided(1, { duration: 5 }), undecided(2, { duration: 5, emptyPrompt: true }), undecided(3, { duration: 5 })] },
+  /** 部分镜有价、部分镜算不出：折叠里已知印 ≈，未知印 —（无硬币），底行印仅含已知项的小计并接「另有 N 项没有价格」。 */
+  pricePartial: { shots: THREE, pricing: 'partial' },
   /** 价格算不出：条上一个钱字都不印（更不许写 0）。 */
   priceUnknown: { shots: THREE_SAME },
   /** 节点里换过模型：共同参数里不再说「Nomi 选的」。 */
@@ -500,11 +502,34 @@ export const SPEND_CARD_STATES: readonly LabState[] = [
     render: () => <Cell scenario={SCENARIOS.blockedOne} />,
   },
   {
+    id: 'spend-price-partial',
+    name: '部分有价：已知印 ≈、未知印 —（无硬币），小计仅加已知项并注明未计入',
+    source: SOURCE,
+    coverage: 'shell',
+    render: () => <Cell scenario={SCENARIOS.pricePartial} scene={{ openPerShot: true }} />,
+  },
+  {
+    id: 'spend-price-partial-en-dark',
+    name: '部分有价（English · dark）',
+    source: SOURCE,
+    coverage: 'shell',
+    scheme: 'dark',
+    render: () => <Cell scenario={SCENARIOS.pricePartial} locale="en" scene={{ openPerShot: true }} />,
+  },
+  {
     id: 'spend-price-unknown',
     name: '价格算不出：条上不印钱字，主按钮照常可点',
     source: SOURCE,
     coverage: 'shell',
     render: () => <Cell scenario={SCENARIOS.priceUnknown} />,
+  },
+  {
+    id: 'spend-price-unknown-en-dark',
+    name: '价格算不出（English · dark）',
+    source: SOURCE,
+    coverage: 'shell',
+    scheme: 'dark',
+    render: () => <Cell scenario={SCENARIOS.priceUnknown} locale="en" />,
   },
   {
     id: 'spend-model-changed',
