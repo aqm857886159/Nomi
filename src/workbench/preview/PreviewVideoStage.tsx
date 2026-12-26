@@ -10,10 +10,11 @@ import { PreviewVideoHost } from './PreviewMediaHost'
 import { framingToMediaStyle, hasNonIdentityFramingTransform, mediaFitClass } from './previewMediaFraming'
 import { createPreviewVideoMediaClockBridge, isPlayInterruption, type PreviewVideoMediaClockBridge } from './previewMediaSync'
 import type { PreviewVideoSlot, PreviewVideoStagePlan } from './previewVideoStagePlan'
-import { PreviewStageLayer } from './TimelineTransitionLayer'
+import { BackdropLayer, PreviewStageLayer, StageImage } from './TimelineTransitionLayer'
 import { usePreviewVideoPlayheadSync } from './usePreviewVideoPlayheadSync'
 
 type StageProps = {
+  compact?: boolean
   fps: number
   seekEpoch: number
   mediaClockRef?: React.MutableRefObject<PreviewVideoMediaClockBridge>
@@ -28,7 +29,7 @@ type StageProps = {
 
 function PreviewStageSlot({
   slot, transition, stagePlaying, fps, seekEpoch, mediaClockRef, stageSize, volume, muted, onPlaybackStop, onPlaybackResume,
-  renderPlaybackFailure = raw => raw,
+  compact, renderPlaybackFailure = raw => raw,
 }: StageProps & { slot: PreviewVideoSlot; transition: PreviewVideoStagePlan['transition']; stagePlaying: boolean }): JSX.Element {
   const wrapperRef = React.useRef<HTMLDivElement>(null)
   const videoRef = React.useRef<HTMLVideoElement>(null)
@@ -72,6 +73,7 @@ function PreviewStageSlot({
   const resumeAt = React.useRef<number | null>(null)
   const { failureText, playAgain } = heal
   const mending = Boolean(heal.healingText)
+  const retry = compact && visible && failureText ? playAgain : undefined
   React.useEffect(() => {
     const pressedPlay = playing && last.current.visible && !last.current.playing
     last.current = { visible, playing }
@@ -160,10 +162,7 @@ function PreviewStageSlot({
 
   return (
     <>
-      <div ref={wrapperRef} className={cn('absolute inset-0', outgoing && 'z-[2]')} style={{
-        opacity,
-        backgroundColor: outgoing || (visible && transition?.backdrop === 'black') ? filmFrame.background : undefined,
-      }}>
+      <div ref={wrapperRef} {...slotFrame(slot, transition, retry)}>
         {heal.playbackUrl && (
           <PreviewVideoHost
             ref={videoRef}
@@ -199,7 +198,8 @@ function PreviewStageSlot({
           'workbench-preview-player__media-error absolute left-3 right-3 bottom-3 z-[4] pointer-events-auto',
           'py-2 px-2 bg-[color-mix(in_srgb,var(--nomi-paper)_90%,transparent)]',
           'text-[var(--workbench-danger)] text-caption leading-snug',
-        )} role="alert">
+          compact && 'inset-0',
+        )} role="alert" onClick={retry}>
           {heal.healingText || (heal.failureSettled ? heal.failureText : renderPlaybackFailure(heal.failureText || playbackError))}
         </div>
       ) : null}
@@ -207,20 +207,32 @@ function PreviewStageSlot({
   )
 }
 
+function slotFrame(slot: PreviewVideoSlot, transition: PreviewVideoStagePlan['transition'], onClick?: () => void) {
+  const outgoing = slot.clip.id === transition?.fromClip.id
+  const black = outgoing || (slot.stageRole === 'visible' && transition?.backdrop === 'black')
+  return {
+    onClick,
+    className: cn('absolute inset-0', outgoing && 'z-[2]', onClick && 'pointer-events-auto'),
+    style: { opacity: slot.opacity, backgroundColor: black ? filmFrame.background : undefined },
+  }
+}
+
 export function PreviewVideoStage({ plan, ...props }: StageProps & { plan: PreviewVideoStagePlan }): JSX.Element {
-  const { transition, slots, activeVideoSlot } = plan
-  const playing = activeVideoSlot?.playing ?? false
+  const { transition, slots, playing, backdrops } = plan
   return (
-    <PreviewStageLayer resolved={transition} playing={playing} zIndex={2} outgoingOnTop>
-      {slots.map(slot => (
-        <PreviewStageSlot
-          key={slot.segKey}
-          slot={slot}
-          transition={transition}
-          stagePlaying={playing}
-          {...props}
-        />
+    <>
+      {backdrops.map(layer => (
+        <BackdropLayer key={layer.clip.id} layer={layer} playing={playing} stageSize={props.stageSize} />
       ))}
-    </PreviewStageLayer>
+      <PreviewStageLayer resolved={transition} playing={playing} zIndex={2} outgoingOnTop>
+        {slots.map(slot => slot.clip.type === 'image' ? (
+          <div key={slot.segKey} {...slotFrame(slot, transition)} aria-hidden={slot.stageRole === 'standby'}>
+            <StageImage clip={slot.clip} stageSize={props.stageSize} />
+          </div>
+        ) : (
+          <PreviewStageSlot key={slot.segKey} slot={slot} transition={transition} stagePlaying={playing} {...props} />
+        ))}
+      </PreviewStageLayer>
+    </>
   )
 }

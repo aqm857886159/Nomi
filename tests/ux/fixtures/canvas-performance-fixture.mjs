@@ -27,6 +27,8 @@ export const CANVAS_PERF_SCALES = Object.freeze({
   // 节点与 M 一样多，只加时间轴段数：看拖一段的开销随段数怎么涨。
   CLIPS48: { imageCount: 48, videoCount: 48, edgeCount: 192, clipCount: 48 },
   CLIPS400: { imageCount: 48, videoCount: 48, edgeCount: 192, clipCount: 400 },
+  // 创作者真实长片：400 段视频 + 每段 1 条字幕 + 1 条全程配乐（#214 双片对照主尺）。
+  CLIPS400REAL: { imageCount: 48, videoCount: 48, edgeCount: 192, clipCount: 400, captionsPerClip: 1, bgmTrack: true },
   L: { imageCount: 96, videoCount: 96, edgeCount: 384, clipCount: 48 },
   XL: { imageCount: 160, videoCount: 160, edgeCount: 640, clipCount: 80 },
   // 2026-09-12 规模调查（docs/research/2026-09-12-canvas-perf-at-scale/）：
@@ -169,9 +171,12 @@ function ensureSyntheticAssets(projectRoot) {
     }
     fs.copyFileSync(cached, path.join(outputDir, asset.name))
   }
+  const bgmName = 'real-narration.mp3'
+  fs.copyFileSync(path.join(fixtureDir, bgmName), path.join(outputDir, bgmName))
   return {
     imageUrls: IMAGE_ASSETS.map((asset) => `assets/generated/canvas-performance/${asset.name}`),
     videoUrls: VIDEO_ASSETS.map((asset) => `assets/generated/canvas-performance/${asset.name}`),
+    bgmUrl: `assets/generated/canvas-performance/${bgmName}`,
     imageBytes: IMAGE_ASSETS.map((asset) => fs.statSync(path.join(outputDir, asset.name)).size),
     imagePreviewBytes: IMAGE_ASSETS.map((asset) => fs.statSync(path.join(outputDir, asset.name)).size),
     videoBytes: VIDEO_ASSETS.map((asset) => fs.statSync(path.join(outputDir, asset.name)).size),
@@ -298,7 +303,8 @@ function buildEdges(nodes, requestedCount) {
   return edges
 }
 
-function buildTimeline(baseTimeline, nodes, clipCount) {
+function buildTimeline(baseTimeline, nodes, clipCount, options = {}) {
+  const { captionsPerClip = 0, bgmUrl } = options
   const videoNodes = nodes.filter((node) => node.kind === 'video')
   const clips = []
   for (let index = 0; index < clipCount; index += 1) {
@@ -317,15 +323,49 @@ function buildTimeline(baseTimeline, nodes, clipCount) {
       thumbnailUrl: node?.result?.thumbnailUrl || node?.result?.url,
     })
   }
+  const textClips = []
+  if (captionsPerClip > 0) {
+    for (let index = 0; index < clipCount; index += 1) {
+      textClips.push({
+        id: `canvas-perf-caption-${index}`,
+        text: `第 ${index + 1} 句台词`,
+        style: 'caption',
+        startFrame: index * 60 + 6,
+        endFrame: index * 60 + 54,
+      })
+    }
+  }
+  const tracks = [
+    { id: 'imageTrack', type: 'image', label: '图片轨', clips: [] },
+    { id: 'videoTrack', type: 'video', label: '视频轨', clips },
+  ]
+  if (bgmUrl && clipCount > 0) {
+    const totalFrames = clipCount * 60
+    tracks.push({
+      id: 'audioTrack',
+      type: 'audio',
+      label: '音频轨',
+      clips: [{
+        id: 'canvas-perf-bgm-0',
+        type: 'audio',
+        sourceNodeId: 'canvas-perf-bgm-source',
+        label: 'BGM',
+        startFrame: 0,
+        endFrame: totalFrames,
+        frameCount: totalFrames,
+        offsetStartFrame: 0,
+        offsetEndFrame: 0,
+        url: bgmUrl,
+      }],
+    })
+  }
   return {
     ...(baseTimeline || {}),
     version: 1,
     fps: 24,
     playheadFrame: 0,
-    tracks: [
-      { id: 'imageTrack', type: 'image', label: '图片轨', clips: [] },
-      { id: 'videoTrack', type: 'video', label: '视频轨', clips },
-    ],
+    tracks,
+    ...(textClips.length > 0 ? { textClips } : {}),
   }
 }
 
@@ -435,7 +475,15 @@ export function createCanvasPerformanceFixture({ projectsDir, scale = 'M', proje
     },
     // 画布专项（NOMI_CANVAS_PERF_CANVAS_ONLY=1）：时间轴不放任何 clip。直接克隆快照时间轴会带上快照里
     // 根本没拷进夹具项目的素材引用 → 项目库判「缺少 20 个素材」弹同步对话框，项目根本打不开。
-    timeline: buildTimeline(snapshot.payload?.timeline, nodes, process.env.NOMI_CANVAS_PERF_CANVAS_ONLY === '1' ? 0 : config.clipCount),
+    timeline: buildTimeline(
+      snapshot.payload?.timeline,
+      nodes,
+      process.env.NOMI_CANVAS_PERF_CANVAS_ONLY === '1' ? 0 : config.clipCount,
+      {
+        captionsPerClip: config.captionsPerClip || 0,
+        bgmUrl: config.bgmTrack && assets.bgmUrl ? localAssetUrl(id, assets.bgmUrl) : undefined,
+      },
+    ),
   }
   const now = Date.now()
   const record = {
@@ -470,7 +518,8 @@ export function createCanvasPerformanceFixture({ projectsDir, scale = 'M', proje
       emptyNodes: config.emptyCount || 0,
       nodes: nodes.length,
       edges: record.payload.generationCanvas.edges.length,
-      clips: config.clipCount,
+      clips: config.clipCount + (config.bgmTrack && config.clipCount > 0 ? 1 : 0),
+      textClips: config.clipCount * (config.captionsPerClip || 0),
       imageBytes: assets.imageBytes,
       imagePreviewBytes: assets.imagePreviewBytes,
       videoBytes: assets.videoBytes,

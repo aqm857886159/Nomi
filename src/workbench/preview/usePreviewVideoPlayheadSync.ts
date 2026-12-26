@@ -1,10 +1,21 @@
 import React from 'react'
-import type { TimelineClip } from '../timeline/timelineTypes'
+import { useMissingFiles } from '../timeline/timelineFiles'
+import type { TimelineClip, TimelineState } from '../timeline/timelineTypes'
+import { createPreviewVideoStagePlanner } from './previewVideoStagePlan'
 import {
   createMediaPlayheadSyncTracker,
   syncMediaElementPlayhead,
   type PreviewVideoMediaClockBridge,
 } from './previewMediaSync'
+
+export function usePreviewStagePlan(timeline: TimelineState, frame: number, playing: boolean) {
+  const missing = useMissingFiles()
+  const read = React.useMemo(() => createPreviewVideoStagePlanner(timeline, missing), [timeline, missing])
+  const plan = read(frame, playing)
+  const visibleMediaClip = plan.activeSlot?.clip ?? plan.backdrops.at(-1)?.clip
+  const hasMedia = Boolean(plan.activeSlot?.url || plan.backdrops.some(({ clip }) => clip.url && !missing.has(clip.url)))
+  return { plan, visibleMediaClip, hasMedia }
+}
 
 /**
  * playhead → <video>.currentTime 同步（显式寻道与稳态播放分离）。
