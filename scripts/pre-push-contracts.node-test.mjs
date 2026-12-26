@@ -51,6 +51,8 @@ function fakeEveryGate() {
     for (const file of scan.argv.filter((arg) => /^(?:scripts|electron|src|tests|evals)\//.test(arg))) write(file, fakeCommand(scan.name))
   }
   write(LINT_GATE.script, fakeCommand(LINT_GATE.name))
+  // 这份测试自己也换掉：它写着探针文件的名字，会被当成相关单测挑中，不换就在副本里套着再跑一层
+  write('scripts/pre-push-contracts.node-test.mjs', fakeCommand('self'))
 }
 
 /** 依赖逐个链回真仓库，只有 vitest 是假的。不整个链过去：真仓库的类型检查缓存也在 node_modules 里，测试不该写它。 */
@@ -95,6 +97,7 @@ const DOC_CHANGE = Object.freeze({ 'docs/engineering/prepush-note.md': '# note\n
 const CODE_CHANGE = Object.freeze({
   'src/prepushProbe.ts': 'export const prepushProbe = 1\n',
   'src/prepushProbe.test.ts': "import { expect, it } from 'vitest'\nimport { prepushProbe } from './prepushProbe'\nit('is one', () => expect(prepushProbe).toBe(1))\n",
+  'scripts/prepush-probe.node-test.mjs': `${fakeCommand('node-probe')}export const probe = '../src/prepushProbe.ts'\n`,
 })
 
 /**
@@ -137,6 +140,7 @@ test('改了代码：选中的每道门都真叫到；一道红就拦，点名�
   for (const name of selected.filter((item) => item.startsWith('check:') && item !== 'check:pr-judgement')) assert.ok(names.has(name), `${name} 选中了却没被叫到`)
   for (const name of ['lint:changed', 'typecheck']) assert.ok(names.has(name), `${name} 选中了却没被叫到`)
   assert.ok(called.some((line) => line.startsWith('vitest ') && line.includes('src/prepushProbe.test.ts')), '相关单测要带上同名的那份')
+  assert.ok(names.has('node-probe'), '提到改动文件的脚本测试也要真叫到')
 })
 
 test('只改文档：代码那几道一道不叫；全过就放行', () => {
