@@ -118,10 +118,10 @@ try {
     await open(B3, 'b3a-video-empty')
     const card = await page.evaluate((sel) => { const el = document.querySelector(sel); if (!el) return null; const s = getComputedStyle(el); return { radius: parseFloat(s.borderTopLeftRadius), shadow: s.boxShadow !== 'none', width: Math.round(el.getBoundingClientRect().width) } }, CARD)
     check('board:ComposerB3/node.card', Boolean(card) && card.radius >= 9 && card.radius <= 12 && card.shadow && card.width === NODE_COMPOSER_WIDTH, JSON.stringify(card))
-    const pick = await box(page, '[data-reference-entry]')
-    check('board:ComposerB3/ref.tool.canvas-pick', pick?.w === 40 && pick?.h === 40, JSON.stringify(pick))
-    const plus = await box(page, '[data-reference-add-entry], [data-asset-add-tile]')
-    check('board:ComposerB3/ref.tool.add', plus?.w === 40 && plus?.h === 40, JSON.stringify(plus))
+    // 2026-12-26：画布点选钮并进「+」，参考入口只剩这一颗。
+    const plus = await box(page, '[data-reference-entry]')
+    const entries = await count(page, `${CARD} :is([data-reference-entry], [data-reference-add-entry], [data-asset-add-tile])`)
+    check('board:ComposerB3/ref.tool.add', plus?.w === 40 && plus?.h === 40 && entries === 1, JSON.stringify({ plus, entries }))
     check('board:ComposerB3/prompt.editor', (await count(page, `${CARD} [data-prompt-box]`)) === 1)
     const bar = await page.evaluate((sel) => {
       const footer = document.querySelector(sel)

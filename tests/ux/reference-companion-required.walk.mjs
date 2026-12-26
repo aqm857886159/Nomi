@@ -22,6 +22,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { launchNomiApp } from './_launchApp.mjs'
 import { DEFAULT_TIMEOUT_MS, expect, expectVisible, proveProbe, clickOrFail, screenshotSettled } from './_assert.mjs'
+import { uploadThroughPlus } from './_composerPlus.mjs'
 import { canvasAddBar, newProjectEntry } from './_shell.mjs'
 import { modeName, openModeMenu, closeModeMenu, readModeCell } from './_modeMenu.mjs'
 
@@ -98,13 +99,8 @@ async function pickFromSelect(triggerLabel, match, humanLabel) {
   return texts[index]
 }
 
-/** 经素材选择器上传一个本地文件到当前节点的参考槽（与 archetype-modebar 同一条真实路径）。 */
-async function addReferenceFile(filePath, humanLabel) {
-  // 「+」：空节点上是参考入口的 AssetAddTile，已有参考时是参考行的加号（同名的另一颗是「在画布上点选」，别点它）。
-  await clickOrFail(composer.locator('button[data-reference-add-entry], button[data-asset-add-tile]').first(), `参考的「+」（${humanLabel}）`)
-  // 素材选择器里有两个 file input，只有带 aria-label 的那个是「上传本地文件」入口；挑错了会静默什么都不发生。
-  await win.locator('input[type="file"][aria-label="上传本地文件"]').first().setInputFiles(filePath)
-}
+/** 点参考行的「+」，上传一个本地文件到当前节点。 */
+const addReferenceFile = (filePath, humanLabel) => uploadThroughPlus(composer, filePath, `参考的「+」（${humanLabel}）`)
 
 try {
   await win.waitForLoadState('domcontentloaded')

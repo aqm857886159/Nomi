@@ -58,7 +58,6 @@ try {
     const image = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="gray"/></svg>')
     store.updateNode('contract-video', { meta: { modelKey: 'MiniMax-H3', vendor: 'apimart', archetype: { id: 'minimax-h3-apimart', modeId: 'ref' }, referenceImageUrls: Array.from({ length: 9 }, (_, i) => image + '#' + i), referenceAudioUrls: ['https://example.com/1.mp3', 'https://example.com/2.mp3'] } })
   })
-  // 「加参考」这个名字 10-22 起归画布点选钮（AssetReferenceButton），参考行的「+」是 [data-reference-add-entry]；
   // 满额时「+」灰显、title 说明（c0243f22e「首尾帧满额「+」灰显」），不再整颗拿掉（2026-11-14 清红走查）。
   const addPlus = win.locator('[data-reference-add-entry]')
   await expect(addPlus, 'eleven references leave one slot').toBeEnabled()

@@ -90,7 +90,13 @@ export async function prepareRelayVideo({ win, newProject, model, capture, kind 
     await win.mouse.click(hit.x, hit.y)
   }
   await exposeComposer()
-  if (beforeModelPick) await beforeModelPick({ nodeId: id, node, projectId, projectRoot })
+  const prompt = 'A blue glass marble rolls across a white table in morning light'
+  const writePrompt = () => node.locator('[contenteditable="true"]').last().fill(prompt)
+  if (beforeModelPick) {
+    // 先写字再放图：放进来的图在字里也有一枚头像，后面再整段重写会连头像带参考一起删掉。
+    await writePrompt()
+    await beforeModelPick({ nodeId: id, node, projectId, projectRoot })
+  }
   const projection = await win.evaluate(async (want) => {
     const rows = await window.nomiDesktop.modelCatalog.listModels({})
     const row = rows.find((r) => r.vendorKey === want.vendorKey && r.modelKey === want.modelKey)
@@ -114,12 +120,11 @@ export async function prepareRelayVideo({ win, newProject, model, capture, kind 
   }
   // This is the visible model menu, never a catalog/meta write that skips model selection.
   await option().click()
-  const prompt = 'A blue glass marble rolls across a white table in morning light'
-  await node.locator('[contenteditable="true"]').last().fill(prompt)
+  if (!beforeModelPick) await writePrompt()
   await expect.poll(async () => {
     const n = await fresh()
     return { vendorKey: n?.meta?.modelVendor, modelKey: n?.meta?.modelKey, prompt: n?.prompt }
-  }, { timeout: stationTimeout() }).toEqual({ ...model, prompt })
+  }, { timeout: stationTimeout() }).toEqual({ ...model, prompt: beforeModelPick ? expect.stringContaining(prompt) : prompt })
   await capture('before-generate')
   const generated = (await fresh()).runs ?? []
   expect(generated.length, 'free segment ends before a generated run exists').toBe(0)

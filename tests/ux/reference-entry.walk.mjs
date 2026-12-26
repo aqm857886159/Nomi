@@ -6,6 +6,7 @@ import { expect, clickOrFail, proveProbe, expectAbsent, waitForVisualQuiescence 
 import { canvasAddBar, canvasAddMoreMenu, canvasFitView, canvasZoomPercent, canvasZoomStep, collapseAgentPanel, ensureAgentPanelOpen } from './_shell.mjs'
 import { createRuntimeWalk, CREATION_PANEL, CANVAS_PANEL, COMPOSER, COMPOSER_INPUT, openCanvas,
   recorded, clearComposerText, waitForV4TurnIdle, chooseAssistantModel, readProject } from './agent-runtime-walk-support.mjs'
+import { composerPlus, openPlus, pickThroughPlus } from './_composerPlus.mjs'
 import { readLaneTranscripts } from './agent-lane-observer.mjs'
 import { MIN_WINDOW } from './_minWindow.mjs'
 import { FIXTURE_TEXT_MODEL_LABEL, flattenRequestText } from './agent-runtime-fixture.mjs'
@@ -27,9 +28,6 @@ const capture = async (win, label, selector) => {
   })) })
 }
 let failure
-// 参考行的「+」（2026-11-14 清红走查改选择器，断言不动）：模型声明了参考槽的节点（视频）是整行一颗 [data-reference-add-entry]，
-// 没声明槽的图片 / 文本节点仍是原来那颗 [data-asset-add-tile]（NodeInputReferenceEntry）；首尾帧空格上的 + 排在它后面，取行里第一颗。
-const referencePlus = (composer) => composer.locator('[data-reference-add-entry], [data-asset-add-tile]').first()
 try {
   const { win } = await walk.start({ first: true })
   win.on('console', message => { if (message.type()==='error') console.error('[renderer]',message.text()) })
@@ -102,7 +100,7 @@ try {
   const nodeAssertions = {
     image: { visible: 'board:ReferenceEntry/node.image.visible', direct: 'board:ReferenceEntry/node.image.direct' },
     video: { visible: 'board:ReferenceEntry/node.video.visible', direct: 'board:ReferenceEntry/node.video.direct' },
-    text: { visible: 'board:ReferenceEntry/node.text.visible', direct: 'board:ReferenceEntry/node.text.direct' },
+    text: { visible: 'board:ReferenceEntry/node.text.visible' },
   }
   let pickerProof
   for (const kind of ['image','video','text']) {
@@ -126,7 +124,7 @@ try {
     const composer = win.locator('.generation-canvas-v2-node__composer').last()
     await expect(composer.locator('[data-reference-entry]'), nodeAssertions[kind].visible).toBeVisible()
     await expect(composer.locator('[data-reference-entry]')).toBeInViewport({ratio:0.9999})
-    const addBox = referencePlus(composer)
+    const addBox = composerPlus(composer)
     // Fractional canvas zoom can report 0.99999946 for a fully visible 40px tile.
     await expect(addBox).toBeInViewport({ratio:0.9999})
     const boxStyle = await addBox.evaluate(button => {
@@ -135,34 +133,21 @@ try {
     })
     // B3：参考行的方块统一 40px 浅底、没有边框（原来 56px 虚线框）。
     expect(boxStyle).toEqual({width:'40px',height:'40px',borderWidth:'0px'})
-    const pointerStyle=await composer.locator('[data-reference-entry]').evaluate(button => {
-      const style=getComputedStyle(button)
-      return {width:style.width,height:style.height,borderWidth:style.borderTopWidth}
-    })
-    expect(pointerStyle, 'node pointer reuses the original add frame').toEqual(boxStyle)
+    // 参考入口只有「+」这一颗（2026-12-26），排在参考行最左，只有图标。
+    await expect(composer.locator('[data-reference-entry]')).toHaveCount(1)
     await expect(composer.locator('[data-reference-entry]')).toHaveText('')
-    const pointerRect=await composer.locator('[data-reference-entry]').boundingBox()
-    const addRect=await addBox.boundingBox()
-    expect(Math.abs(pointerRect.y-addRect.y), 'pointer and original reference box share a top edge').toBeLessThanOrEqual(1)
-    expect(Math.abs(pointerRect.height-addRect.height), 'pointer and original reference box share a height').toBeLessThanOrEqual(1)
-    expect(pointerRect.x+pointerRect.width).toBeLessThan(addRect.x)
     await walk.snap(`${kind}-reference-first-open-zh`)
     await capture(win, `node-${kind}`, '.generation-canvas-v2-node__composer')
-    if (!pickerProof) {
-      await referencePlus(composer).click()
-      pickerProof = await proveProbe(win.getByTestId('asset-picker'), 'original plus opens the existing asset picker')
+    if (kind !== 'text') {
+      await pickThroughPlus(composer, nodeAssertions[kind].direct)
+      await walk.snap(`${kind}-canvas-pick-from-plus-zh`)
       await win.keyboard.press('Escape')
-    }
-    await composer.locator('[data-reference-entry]').click()
-    await expect(win.locator('[data-canvas-pick-bar]'), nodeAssertions[kind].direct).toBeVisible()
-    await expectAbsent(win.getByTestId('asset-picker'), { provenBy:pickerProof, message:'pointer enters the shared canvas pick immediately' })
-    await walk.snap(`${kind}-direct-canvas-pick-zh`)
-    await win.keyboard.press('Escape')
-    if (kind === 'text') {
+    } else {
+      // 文字卡的输入框不收 @，「+」开的还是原来的素材选择器。
+      expect(await openPlus(composer)).toBe('picker')
+      pickerProof = await proveProbe(win.getByTestId('asset-picker'), 'the text card plus opens the existing asset picker')
       const targetId = await composer.locator('[data-reference-entry]').evaluate(button => button.closest('[data-node-id]').getAttribute('data-node-id'))
       textTargetId=targetId
-      await referencePlus(composer).click()
-      await expect(win.getByTestId('asset-picker')).toBeVisible()
       await capture(win,'node-plus-picker','[data-testid="asset-picker"]')
       await win.getByTestId('asset-picker').getByRole('button', { name:path.basename(files[0]), exact:true }).click()
       await expect.poll(async () => (await readProject(win, projectId)).payload.generationCanvas.edges.some(edge=>edge.target===targetId), { message:'board:ReferenceEntry/node.text.connected' }).toBe(true)

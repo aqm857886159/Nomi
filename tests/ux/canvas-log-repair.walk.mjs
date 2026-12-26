@@ -18,6 +18,7 @@ import { cleanupTestTemp, makeTempDir } from '../../scripts/_test-temp.mjs'
 import { renderCodeWordPng } from './_agentImageInputScore.mjs'
 import { clickOrFail, expect, expectAbsent, proveProbe, screenshotSettled } from './_assert.mjs'
 import { bringNodeIntoView, panCanvasUntilInside } from './_canvasHit.mjs'
+import { uploadThroughPlus } from './_composerPlus.mjs'
 import { closeNomiApp, launchNomiApp, repoRoot } from './_launchApp.mjs'
 import { startFakeApimartServer, writeFakeApimartCatalog } from './_mcpL2Fixture.mjs'
 import { canvasFitView, canvasSetZoomPercent, canvasZoomStep, openRailDrawer, selectedNodeComposer, switchWorkspace } from './_shell.mjs'
@@ -110,13 +111,10 @@ function references(page) {
   return {
     tiles, broken,
     add: async (word) => {
-      const count = await tiles.count(), picker = page.win.locator('[data-testid="asset-picker"]').first()
-      await clickOrFail(page.composer.locator('[data-reference-add-entry]').first(), '点「添加参考」')
-      await picker.locator('input[type="file"]').setInputFiles({ name: `${word}.png`, mimeType: 'image/png', buffer: renderCodeWordPng(word).png })
+      const count = await tiles.count()
+      await uploadThroughPlus(page.composer, { name: `${word}.png`, mimeType: 'image/png', buffer: renderCodeWordPng(word).png }, '点「添加参考」')
       await expect(tiles, `${word} 进了参考区`).toHaveCount(count + 1, { timeout: LONG })
-      if (await picker.isVisible()) await page.win.keyboard.press('Escape')
-      await expect(picker).toBeHidden()
-      await expect(page.composer, '收起选图面板，生成框还在').toBeVisible()
+      await expect(page.composer, '放完一张，生成框还在').toBeVisible()
     },
     removeBroken: async () => {
       const count = await tiles.count(), [first] = await broken(), tile = tiles.nth(first)

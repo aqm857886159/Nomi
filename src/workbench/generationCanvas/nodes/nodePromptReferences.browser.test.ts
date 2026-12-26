@@ -32,6 +32,8 @@ import { emitCanvasGesture } from './src/workbench/generationCanvas/events/canva
 import { withCanvasGestureContext } from './src/workbench/generationCanvas/events/canvasGestureContext'
 import { makeChangeId } from './electron/shared/agentCapabilities/changeId'
 import { useGenerationCanvasStore } from './src/workbench/generationCanvas/store/generationCanvasStore'
+import { normalizeStoreSnapshot } from './src/workbench/generationCanvas/store/canvasSnapshotNormalizer'
+import oldCanvas from './tests/fixtures/old-user-data/canvas/v0.24.1-mode-nodes/canvas.json'
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 const settle = () => sleep(60)
@@ -52,16 +54,17 @@ const card = (prompt) => ({
   id: 'film', kind: 'video', title: '镜头', categoryId: 'shots', position: { x: 400, y: 0 }, status: 'idle', prompt,
   meta: { modelKey: 'seedance-2-5', modelVendor: 'kie', archetype: { id: 'seedance-2.5', modeId: 'omni' } },
 })
-const film = () => access.latestNode('film')
+let cardId = 'film'
+const film = () => access.latestNode(cardId)
 
 function Box({ rig }) {
   const nodes = store((state) => state.nodes)
   const edges = store((state) => state.edges)
-  const node = nodes.find((candidate) => candidate.id === 'film')
+  const node = nodes.find((candidate) => candidate.id === cardId)
   const media = React.useMemo(() => currentReferenceMedia(node, nodes, edges), [node, nodes, edges])
   const owner = React.useMemo(() => ({
-    id: 'film', subscribe: store.subscribe, getSnapshot: () => film().prompt ?? '',
-    write: (prompt) => { rig.writes.push(prompt); store.getState().updateNode('film', promptPatch(film(), store.getState().nodes, prompt)) },
+    id: cardId, subscribe: store.subscribe, getSnapshot: () => film().prompt ?? '',
+    write: (prompt) => { rig.writes.push(prompt); store.getState().updateNode(cardId, promptPatch(film(), store.getState().nodes, prompt)) },
   }), [])
   return React.createElement(PromptEditor, {
     owner, placeholder: '', onReady: (editor) => { rig.editor = editor }, references: rig.host, mentionReferences: media,
@@ -71,17 +74,23 @@ function Box({ rig }) {
 
 /** 和画布卡同一套 @ 候选、同一个选中动作。 */
 const canvasMentions = () => {
-  const deps = { node: film(), nodeId: 'film', access, libraryAssets: [], reportFeedback() {}, t: (key) => key }
+  const deps = { node: film(), nodeId: cardId, access, libraryAssets: [], reportFeedback() {}, t: (key) => key }
   return { mentionSearch: createMentionSearch(deps), onMentionSelect: createMentionSelect(deps) }
 }
 
 async function mount(prompt, { edges = [], cast = ['chen', 'lin', 'shop'], focus = true, host = {} } = {}) {
+  cardId = 'film'
+  store.getState().restoreSnapshot({ nodes: [...cast.map((id, index) => image(id, NAMES[id] ?? '布景' + id, index * 100)), card(prompt)], edges: [], groups: [], selectedNodeIds: [] })
+  for (const id of edges) store.getState().connectNodes(id, 'film', 'reference')
+  return openCard({ focus, host })
+}
+
+/** 打开 cardId 这张卡的提示词框，画布上有什么就是什么。 */
+async function openCard({ focus = true, host = {} } = {}) {
   document.body.innerHTML = ''
   const element = document.createElement('div')
   document.body.appendChild(element)
-  store.getState().restoreSnapshot({ nodes: [...cast.map((id, index) => image(id, NAMES[id] ?? '布景' + id, index * 100)), card(prompt)], edges: [], groups: [], selectedNodeIds: [] })
-  for (const id of edges) store.getState().connectNodes(id, 'film', 'reference')
-  const rig = { editor: null, writes: [], mentions: canvasMentions(), host: { ...nodePromptReferences('film', access, called), ...host } }
+  const rig = { editor: null, writes: [], mentions: canvasMentions(), host: { ...nodePromptReferences(cardId, access, called), ...host } }
   flushSync(() => createRoot(element).render(React.createElement(React.Fragment, null,
     React.createElement('button', { id: 'before' }, '前'), React.createElement(Box, { rig }), React.createElement('button', { id: 'after' }, '后'))))
   await settle()
@@ -403,6 +412,22 @@ const scenarios = {
     store.getState().undo(); await settle()
     return { before, linked, typed, once, twice: read(rig) }
   },
+  /** 0.24.1 真实存盘的画布，一张张点开写过字的卡。只把几张图的卡名改成字里写到的，好让标签真的出。 */
+  async oldProject() {
+    const names = { 'src-cat': '橘猫', 'src-first-frame': '海边', 'src-paste': '天空', 'src-character': '男角色', 'src-plan-firstlast': '人物' }
+    const nodes = oldCanvas.nodes.map((node) => ({ ...node, title: names[node.title] ?? node.title }))
+    store.getState().restoreSnapshot(normalizeStoreSnapshot({ ...oldCanvas, nodes }))
+    const all = () => JSON.stringify({ nodes: store.getState().nodes, edges: store.getState().edges })
+    const cards = []
+    for (const node of nodes.filter((candidate) => candidate.prompt)) {
+      cardId = node.id
+      const before = all()
+      const rig = await openCard(); await pause()
+      cards.push({ tag: tag(rig), written: node.prompt, prompt: film().prompt, shown: rig.editor.getText(), writes: rig.writes.length, untouched: all() === before })
+    }
+    const lines = (edges) => edges.map((edge) => [edge.id, edge.source, edge.target].join(' '))
+    return { cards, lines: lines(store.getState().edges), savedLines: lines(oldCanvas.edges) }
+  },
   async typeAfterLinkInBox() {
     const rig = await mount('')
     await type('陈默'); await pause()
@@ -491,6 +516,12 @@ describe('写到名字按 Tab 就连上', () => {
     expect(focused.tag).toBe('连上 3 张tab')
     expect(linked.prompt).toBe(`陈默${chip('chen')}和林夏${chip('lin')}站在便利店${chip('shop')}门口`)
     expect(sources(linked)).toEqual(['chen', 'lin', 'shop'])
+  })
+  it('老项目（0.24.1 真实存盘）打开点进去：标签只是出来，字、线、每张卡一个字节不变', async () => {
+    const { cards, lines, savedLines } = await run('oldProject') as unknown as { cards: { tag: string; written: string; prompt: string; shown: string; writes: number; untouched: boolean }[]; lines: string[]; savedLines: string[] }
+    expect(cards.filter((card) => card.tag).length).toBeGreaterThan(3)
+    for (const card of cards) expect(card, card.written).toMatchObject({ prompt: card.written, shown: card.written, writes: 0, untouched: true })
+    expect(lines).toEqual(savedLines)
   })
   it('不点进框里，直接点那颗标签也行', async () => {
     const { clicked } = await run('clickTag')
