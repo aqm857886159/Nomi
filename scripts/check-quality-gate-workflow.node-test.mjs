@@ -1162,6 +1162,27 @@ test('every job in every workflow declares a job-level timeout-minutes', () => {
   }
 })
 
+// 2026-12-27：拉代码挂死等满整个作业 50 分钟两次（作业 160099229718、160799837354），30 天里拖过 4 分钟的 18 次。
+// git 收数据时没有自己的超时，连接死了就一直等；actions/checkout 的三次重试只在 git 报错时才轮到。
+// git 自带的低速开关让它报错（https://git-scm.com/docs/git-config 的 http.lowSpeedLimit / http.lowSpeedTime，环境变量同名）。
+// 取值：平时沉默最多 14 秒；一层深的包 365 MB，低于 100 KB/s 要传一个小时，哪个作业都等不到。
+test('every workflow that checks out code gives up on a stalled fetch so checkout can retry', () => {
+  const dir = path.join(repoRoot, '.github/workflows')
+  let withCheckout = 0
+  for (const file of fs.readdirSync(dir).filter((name) => /\.ya?ml$/.test(name))) {
+    const doc = load(fs.readFileSync(path.join(dir, file), 'utf8'))
+    const checksOut = Object.values(doc.jobs ?? {}).some((job) => job.steps?.some((step) => step.uses?.startsWith('actions/checkout@')))
+    if (!checksOut) continue
+    withCheckout += 1
+    assert.deepEqual(
+      { limit: doc.env?.GIT_HTTP_LOW_SPEED_LIMIT, time: doc.env?.GIT_HTTP_LOW_SPEED_TIME },
+      { limit: '100000', time: '60' },
+      `${file}: copy the top-level env block from quality-gate.yml`,
+    )
+  }
+  assert.ok(withCheckout > 0, '断言空转：没有找到任何拉代码的工作流')
+})
+
 // 2026-10-02（复盘 fixes 行 2、60：同一类「CI 缺 Chromium」两次）：不再一条 workflow 一条断言，
 // 而是一次管住所有 workflow——任何 job 只要跑了会拉起真实浏览器的测试入口，就必须先装 Chromium，且装在它之前。
 test('every workflow job that runs browser-backed tests installs Chromium before them', () => {

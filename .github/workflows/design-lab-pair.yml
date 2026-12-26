@@ -29,6 +29,9 @@ permissions:
   contents: read
 
 env:
+  # 拉代码连着 60 秒不到 100 KB/s 就断开，actions/checkout 自己重来（最多三次）；没有它，网络挂死会等满整个作业。
+  GIT_HTTP_LOW_SPEED_LIMIT: "100000"
+  GIT_HTTP_LOW_SPEED_TIME: "60"
   NOMI_LAB_HEAD: ${{ inputs.head }}
   NOMI_LAB_BASE: ${{ inputs.base }}
   NOMI_LAB_MODE: ${{ inputs.mode }}
