@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { extendAgentStoryboardDesign, patchAgentStoryboardDesign, upsertAgentStoryboardDesign } from './agentStoryboardDesign'
+import { extendAgentStoryboardDesign, hasAgentStoryboardDesign, patchAgentStoryboardDesign, upsertAgentStoryboardDesign } from './agentStoryboardDesign'
 import { createDefaultTimeline } from '../../timeline/kernel/timelineSavedForm'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
-import type { StoryboardPlan } from '../../generationCanvas/agent/storyboardPlan'
+import { createEmptyStoryboardPlan, type StoryboardPlan } from '../../generationCanvas/agent/storyboardPlan'
+import type { StoryboardDesign } from '../../workbenchTypes'
 import { planDefaultAspect } from '../../generationCanvas/agent/storyboardShotScope'
 
 const context = vi.hoisted(() => ({ projectId: 'p', current: true }))
@@ -108,17 +109,100 @@ describe('the agent writes into the same plan list a hand-made plan lives in', (
   })
 
   it('falls back to exactly the name a hand-made new plan gets when the model gives no title', () => {
-    // 决策 3：标题缺省时与手动新建**同一套**命名。2026-09-21 那一套长出了编号
-    // （`uniqueDesignTitle`：基名没被占就用基名，占了取最小可用序号），所以「一致」
-    // 现在钉的是**同一条规则**：手动拿基名，紧接着的 Agent 方案拿下一个号——
+    // 标题缺省时与手动新建**同一套**命名（`uniqueDesignTitle`：基名没被占就用基名，占了取最小可用序号），
     // 两行不许同名，而这个号也不是 Agent 这条路自己编出来的。
     const manual = useWorkbenchStore.getState().addStoryboardDesign({ initiator: 'user', documentId: 'doc' })!
     expect(manual.title).toBe('分镜方案')
+    useWorkbenchStore.getState().setStoryboardPlan({ ...manual.plan, shots: manual.plan.shots.map(shot => ({ ...shot, prompt: '他写的' })) }, 'doc', manual.id)
     upsert('op-1', plan('', 'A'))
     expect(designs().find(design => design.id === 'op-1')!.title).toBe('分镜方案 2')
     // 模型给了名字就用模型的，不套编号。
     upsert('op-2', plan('海边黄昏', 'A'))
     expect(designs().find(design => design.id === 'op-2')!.title).toBe('海边黄昏')
+  })
+})
+
+/**
+ * 新项目自带一份空起手式（`projectRepository`）。它就是等人来写的那一份：助手写进它，项目里只有一份；
+ * 他动过的（字、素材、模型、时长、放上过画布）是他的东西，助手另起一份，一个字不丢。
+ */
+describe('项目里只有一份方案：助手写进那份没人动过的起手式', () => {
+  const starter = (patch: Partial<StoryboardDesign> = {}): StoryboardDesign => ({
+    id: 'starter-doc', documentId: 'doc', title: '', plan: createEmptyStoryboardPlan('16:9'), committed: false, status: 'draft',
+    sourceDocumentUpdatedAt: 1, createdAt: 1, updatedAt: 1, ...patch,
+  })
+  const hydrate = (...items: StoryboardDesign[]) => useWorkbenchStore.getState().hydrateStoryboardDesigns({ doc: items })
+  const threeShots = (): StoryboardPlan => ({ title: '护手霜', anchors: [], shots: [1, 2, 3].map(index => ({
+    index, shotId: `shot-${index}`, shotKind: 'video', durationSec: 5, anchorIds: [], prompt: `第 ${index} 镜` })) })
+  const targets = (data: Record<string, unknown> = {}) => hasAgentStoryboardDesign({ projectId: 'p', inspectTargets: true, ...data }) as Array<{ operationId: string; shotId: string }>
+
+  it('写完只剩一份，身份是模型手里那个；他正看着的跟过去，不留一个指向空处的指针', () => {
+    hydrate(starter())
+    expect(useWorkbenchStore.getState().activeStoryboardId).toBe('starter-doc')
+    upsert('op-1', threeShots())
+    expect(designs().map(design => [design.id, design.title, design.plan.shots.length])).toEqual([['op-1', '护手霜', 3]])
+    expect(useWorkbenchStore.getState().activeStoryboardId).toBe('op-1')
+  })
+
+  it('接着说「第二张改成夜景」：第二镜只在一份方案里，一次改成', () => {
+    hydrate(starter())
+    upsert('op-1', threeShots())
+    expect(targets().filter(row => row.shotId === 'shot-2').map(row => row.operationId)).toEqual(['op-1'])
+    expect(patchAgentStoryboardDesign({ projectId: 'p', documentId: 'doc', designId: 'op-1', shotId: 'shot-2', patch: { prompt: '第 2 镜，夜景' } })).toMatchObject({ status: 'saved' })
+    expect(designs().map(design => design.plan.shots.map(shot => shot.prompt))).toEqual([['第 1 镜', '第 2 镜，夜景', '第 3 镜']])
+  })
+
+  it('老项目里已经有两份（空起手式 + 助手写的那份）：空的不来抢第二镜；点名要它时照样给', () => {
+    hydrate(starter(), starter({ id: 'op-old', title: '旧的', plan: threeShots() }))
+    expect(targets().map(row => row.operationId)).toEqual(['op-old', 'op-old', 'op-old'])
+    expect(targets({ designId: 'starter-doc' }).map(row => row.operationId)).toEqual(['starter-doc', 'starter-doc'])
+    hydrate(starter())
+    expect(targets()).toHaveLength(2)
+  })
+
+  it('往起手式里补镜头：写了三镜就是三镜，不接在两个空镜后面变成五镜', () => {
+    hydrate(starter())
+    extendAgentStoryboardDesign({ projectId: 'p', documentId: 'doc', designId: 'starter-doc', subjects: threeShots().shots })
+    expect(designs().map(design => design.plan.shots.map(shot => [shot.index, shot.shotId, shot.prompt]))).toEqual([[
+      [1, 'shot-1', '第 1 镜'], [2, 'shot-2', '第 2 镜'], [3, 'shot-3', '第 3 镜'],
+    ]])
+  })
+
+  it.each<[string, Partial<StoryboardDesign>]>([
+    ['写过字', { plan: { ...createEmptyStoryboardPlan('16:9'), shots: createEmptyStoryboardPlan('16:9').shots.map(shot => ({ ...shot, prompt: '他写的' })) } }],
+    ['起过名字', { plan: { ...createEmptyStoryboardPlan('16:9'), title: '他起的' } }],
+    ['放过参考图', { plan: { ...createEmptyStoryboardPlan('16:9'), shots: createEmptyStoryboardPlan('16:9').shots.map(shot => ({ ...shot, referenceBindings: { image: [{ url: 'nomi-local://a.png' }] } })) as StoryboardPlan['shots'] } }],
+    ['选过模型', { plan: { ...createEmptyStoryboardPlan('16:9'), shots: createEmptyStoryboardPlan('16:9').shots.map(shot => ({ ...shot, modelKey: 'm', modelVendor: 'v' })) } }],
+    ['改过时长', { plan: { ...createEmptyStoryboardPlan('16:9'), shots: createEmptyStoryboardPlan('16:9').shots.map(shot => ({ ...shot, durationSec: 8 })) } }],
+    ['放上过画布', { committed: true, status: 'committed' }],
+  ])('他%s的那份是他的：原样留着，助手另起一份', (_name, touched) => {
+    const his = starter(touched)
+    hydrate(his)
+    upsert('op-1', threeShots())
+    expect(designs()).toHaveLength(2)
+    expect(designs()[0]).toEqual(his)
+  })
+
+  it('他在起手式上只选过画幅：助手没说画幅时跟着他选的', () => {
+    hydrate(starter({ plan: createEmptyStoryboardPlan('9:16') }))
+    upsert('op-1', threeShots())
+    expect(designs()).toHaveLength(1)
+    expect(planDefaultAspect(designs()[0].plan)).toBe('9:16')
+  })
+
+  it('他自己点「新建」「复制」永远是新的一份', () => {
+    hydrate(starter())
+    useWorkbenchStore.getState().addStoryboardDesign({ initiator: 'user', documentId: 'doc' })
+    useWorkbenchStore.getState().duplicateStoryboardDesign('starter-doc', 'doc')
+    expect(designs()).toHaveLength(3)
+  })
+
+  it('另一扇门（划词改方案）：起手式没开着也写进它，不另起', () => {
+    hydrate(starter())
+    useWorkbenchStore.getState().setActiveStoryboardId(null)
+    useWorkbenchStore.getState().setStoryboardPlan(threeShots(), 'doc', undefined, true, 'agent')
+    expect(designs()).toHaveLength(1)
+    expect(designs()[0].plan.shots).toHaveLength(3)
   })
 })
 

@@ -295,7 +295,10 @@ function validateReply(reply, allowHold = true) {
   if (reply?.type === 'tool' && typeof reply.id === 'string' && reply.id
     && typeof reply.name === 'string' && reply.name && reply.args !== undefined
     && (reply.text === undefined || typeof reply.text === 'string')) {
-    if (JSON.stringify(reply.args) !== undefined) return
+    // 真模型的工具参数是一段段到的（左边边写边长靠的就是它）：带 chunkChars 就按这个节奏吐。
+    const paced = reply.chunkChars === undefined && reply.intervalMs === undefined
+      || Number.isInteger(reply.chunkChars) && reply.chunkChars > 0 && Number.isFinite(reply.intervalMs) && reply.intervalMs > 0
+    if (paced && JSON.stringify(reply.args) !== undefined) return
   }
   throw new TypeError('Expected a text/stream/tool reply, or a hold with optional text')
 }
@@ -404,6 +407,25 @@ export function sendReply(state, reply) {
     state.response.once('close', () => clearInterval(timer))
     return
   }
+  if (reply.type === 'tool' && reply.chunkChars) {
+    if (reply.text) wire += frame(state, { content: reply.text })
+    state.response.write(wire + frame(state, { tool_calls: [{ index: 0, id: reply.id, type: 'function', function: { name: reply.name, arguments: '' } }] }))
+    const args = JSON.stringify(reply.args)
+    let offset = 0
+    const timer = setInterval(() => {
+      if (!canWrite(state.response)) { clearInterval(timer); return }
+      if (offset < args.length) {
+        state.response.write(frame(state, { tool_calls: [{ index: 0, function: { arguments: args.slice(offset, offset + reply.chunkChars) } }] }))
+        offset += reply.chunkChars
+        return
+      }
+      clearInterval(timer)
+      const usage = typeof state.usage === 'function' ? state.usage(reply) : FIXTURE_USAGE
+      state.response.end(`${frame(state, {}, 'tool_calls')}${frame(state, {}, null, usage)}data: [DONE]\n\n`)
+    }, reply.intervalMs)
+    state.response.once('close', () => clearInterval(timer))
+    return
+  }
   if (reply.type === 'text') wire += frame(state, { content: reply.text })
   else {
     // 真实模型常在**同一条消息**里既说话又调工具（「让我修正…」+ 下一次调用）。
@@ -425,7 +447,7 @@ export function sendReply(state, reply) {
  * @typedef {{path:string, body:unknown, authorization:string, headers:object}} RequestRecord
  * @typedef {({type:'text', text:string}|{type:'think-then-text', text:string, thinkFrames:number, intervalMs:number}|{type:'stream', text:string, chunkChars:number, intervalMs:number}
  *   |{type:'batch', calls:Array<{id:string,name:string,args:unknown}>}
- *   |{type:'tool', id:string, name:string, args:unknown, text?:string}
+ *   |{type:'tool', id:string, name:string, args:unknown, text?:string, chunkChars?:number, intervalMs?:number}
  *   |{type:'hold', text?:string}|{type:'http-error', status:number, json:unknown}) & {reasoning?:string}} Reply
  *
  * Seed only a new, caller-isolated settings directory. Existing catalogs are never overwritten.

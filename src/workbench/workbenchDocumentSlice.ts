@@ -1,6 +1,6 @@
 import type { StateCreator } from 'zustand'
 import i18n from '../i18n'
-import { createEmptyStoryboardPlan, isEmptyStoryboardPlan, type StoryboardPlan } from './generationCanvas/agent/storyboardPlan'
+import { createEmptyStoryboardPlan, isEmptyStoryboardPlan, isUntouchedStarterPlan, type StoryboardPlan } from './generationCanvas/agent/storyboardPlan'
 import { isPreviewAspectRatio } from './preview/previewAspectRatios'
 import { planDefaultAspect } from './generationCanvas/agent/storyboardShotScope'
 import { resolveCompositionAspect, selectCompositionAspectRatio } from './timeline/composition'
@@ -78,7 +78,8 @@ export type WorkbenchDocumentSlice = {
   /**
    * 新增一条方案。`identity` 只有 Agent 产出那条路会传：它让方案的 id **就是**模型手里那个
    * draft id，于是「模型指名的那份」与「用户在侧栏看到的那一行」是同一个身份，多轮改的是同一份。
-   * 传了 identity 就按模型给的标题原样命名（不追加序号——给「海边日落」加个 2 是胡说）。
+   * 传了 identity 就按模型给的标题原样命名（不追加序号——给「海边日落」加个 2 是胡说）；
+   * 有一份没人动过的起手式在等，就写进它（`waitingStarter`），正看着它的人跟着看到新的这份。
    *
    * `initiator` 必填：`'user'` 才会把新方案设为用户正在看的那份，`'agent'` 只入列表。
    */
@@ -157,6 +158,21 @@ function uniqueDesignTitle(existing: readonly StoryboardDesign[], base: string):
     const candidate = `${base} ${index}`
     if (!taken.has(candidate)) return candidate
   }
+}
+
+/**
+ * 这篇原稿里等人来写的那份起手式。交来一整份（助手写、「拆成镜头」）就写进它，项目里不多出一份空的；
+ * 他正看着的那份优先。他动过的不算（`isUntouchedStarterPlan`），放上过画布的也不算。
+ */
+function waitingStarter(state: WorkbenchState, documentId: string): StoryboardDesign | undefined {
+  const waiting = (state.storyboardDesignsByDocumentId[documentId] ?? []).filter(design => !design.committed && isUntouchedStarterPlan(design.plan))
+  return waiting.find(design => design.id === state.activeStoryboardId) ?? waiting[0]
+}
+
+/** 交来的一份没说画幅时用哪个：他在等着的起手式上选过就跟他选的，否则跟项目预览。 */
+export function defaultAspectOfWrittenPlan(state: WorkbenchState, documentId: string): string {
+  const chosen = waitingStarter(state, documentId)?.plan.aspectRatio
+  return chosen !== undefined && chosen !== createEmptyStoryboardPlan().aspectRatio ? chosen : selectCompositionAspectRatio(state)
 }
 
 function createDesign(documentId: string, plan: StoryboardPlan, sourceDocumentUpdatedAt: number, title?: string): StoryboardDesign {
@@ -279,26 +295,30 @@ export const createWorkbenchDocumentSlice = (
     if (!document) return null
     if (identity && findDesign(state, identity.id, target)) return null
     const plan = source ? reconcilePlanShotDurations(source) : createEmptyStoryboardPlan(selectCompositionAspectRatio(state))
-    const existing = state.storyboardDesignsByDocumentId[target] ?? []
+    const starter = identity ? waitingStarter(state, target) : undefined
+    const existing = (state.storyboardDesignsByDocumentId[target] ?? []).filter((design) => design !== starter)
     const fallback = i18n.t('storyboardEditor.planCard.defaultTitle')
     // 模型给了名字就用模型的（2026-09-21 拍板：Agent 方案标题 = 模型给的）；
     // 没给、或者是手动新建 / 复制，就沿用同一套编号，两条路一个 owner。
     const title = identity?.title.trim() || uniqueDesignTitle(existing, (source ? plan.title.trim() : '') || fallback)
-    // 空白新建**只给行一个名字，不写进 plan**：`isEmptyStoryboardPlan` 判「这还是那个空白起手式吗」
-    // 靠的就是 plan.title 为空（`storyboardPlan.ts:38`）。往 plan 里写名字，Agent 下一份方案就不再
-    // 替换这个起手式，而是**再开一份**——那正是上一轮「每轮新开一份」的病。
+    // 空白新建**只给行一个名字，不写进 plan**：往 plan 里写了名字，它就不再是没人动过的起手式
+    // （`isUntouchedStarterPlan`），Agent 下一份方案会**再开一份**，而不是写进它。
     const nextPlan = source ? { ...plan, title } : plan
     const design = { ...createDesign(target, nextPlan, document.updatedAt, title), ...(identity ? { id: identity.id } : {}) }
     if (!designWritable(design, 'addStoryboardDesign')) return null
-    set((current) => ({
-      storyboardDesignsByDocumentId: {
-        ...current.storyboardDesignsByDocumentId,
-        [target]: [...(current.storyboardDesignsByDocumentId[target] ?? []), design],
-      },
-      ...activationAfterCreate(initiator, target, design.id),
-      timeline: syncStoryboardAspect(current.timeline, plan),
-      persistRevision: current.persistRevision + 1,
-    }))
+    set((current) => {
+      const designs = current.storyboardDesignsByDocumentId[target] ?? []
+      return {
+        storyboardDesignsByDocumentId: {
+          ...current.storyboardDesignsByDocumentId,
+          [target]: starter ? designs.map((item) => (item.id === starter.id ? design : item)) : [...designs, design],
+        },
+        ...(starter && current.activeStoryboardId === starter.id ? { activeStoryboardId: design.id } : {}),
+        ...activationAfterCreate(initiator, target, design.id),
+        timeline: syncStoryboardAspect(current.timeline, plan),
+        persistRevision: current.persistRevision + 1,
+      }
+    })
     if (source) projectPlan(design)
     return design
   },
@@ -371,13 +391,11 @@ export const createWorkbenchDocumentSlice = (
       // A new planner run must not reuse a design the user selected while the
       // async result was in flight. Ordinary UI and compatibility calls keep
       // updating the currently visible design.
-      const visible = findDesign(state, state.activeStoryboardId, target)
-      const replaceEmptyStarter = createNew !== false && !storyboardId && visible && isEmptyStoryboardPlan(visible.plan)
       const active = storyboardId
         ? findDesign(state, storyboardId, target)
-        : createNew !== false && !replaceEmptyStarter
-          ? undefined
-          : visible
+        : createNew !== false
+          ? waitingStarter(state, target)
+          : findDesign(state, state.activeStoryboardId, target)
       // A revision whose target was deleted while the planner was running is
       // obsolete. Do not resurrect it as a new design.
       if (storyboardId && !active) return state

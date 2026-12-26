@@ -61,6 +61,18 @@ export function isEmptyStoryboardPlan(plan: StoryboardPlan): boolean {
 }
 
 /**
+ * 还是那份没人动过的起手式：每一格都和 `createEmptyStoryboardPlan` 刚发出来时一样（画幅除外——写的人会跟着它走）。
+ * 助手写分镜时落进它，不另起一份；他放过任何一样（字、素材、模型、时长……以后新加的字段也算）就是他的东西，原样留着。
+ */
+export function isUntouchedStarterPlan(plan: StoryboardPlan): boolean {
+  const { aspectRatio: _aspect, ...fresh } = createEmptyStoryboardPlan()
+  const same = (value: object, blank: object): boolean => Object.entries(value)
+    .every(([key, held]) => held === undefined || JSON.stringify(held) === JSON.stringify((blank as Record<string, unknown>)[key]))
+  const { shots, aspectRatio: _chosen, ...rest } = plan
+  return shots.length === fresh.shots.length && same(rest, fresh) && shots.every((shot, index) => same(shot, fresh.shots[index]))
+}
+
+/**
  * 该镜计入合计/顺播/时间轴的**有效时长**（秒）——图片镜的停留语义唯一换算点。
  * 图片镜：durationSec>0 用它，否则回落 `DEFAULT_IMAGE_SECONDS`（旧 planner 对图片镜吐 0 的向后兼容）；
  * 视频镜：这个模型真会发的那一档（`landedSeconds`）。方案卡合计、场组头小结、行角标全走这里（P1 单一真相源）。

@@ -24,13 +24,13 @@ import { resolveNodeVisualSize } from '../nodes/nodeSizing'
 import { placeBlockInVisibleArea } from '../store/canvasVisibleArea'
 import { parseStoryboardPlan } from './storyboardPlanSchema'
 import { withDefaultStoryboardAspect, type StoryboardPlan } from './storyboardPlan'
-import { selectCompositionAspectRatio } from '../../timeline/composition'
 import { storyboardPlanIssues } from '../../creation/storyboard/storyboardDesignSchema'
 import type { StagingSpec, StagingCharacterSpec } from '../nodes/director/agent/stagingBuilder'
 import type { CameraMoveSpec } from '../nodes/director/agent/cameraMoveBuilder'
 import type { LegacySceneTemplate, ScenePropPlacement } from '../nodes/director/migration/legacySceneBuilders'
 import type { CameraSpeed } from '../nodes/director/agent/cameraMoveVocab'
 import { useWorkbenchStore } from '../../workbenchStore'
+import { defaultAspectOfWrittenPlan } from '../../workbenchDocumentSlice'
 import { assertTurnCanWrite } from '../../ai/agentTurnLifecycle'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { isDirectorWriteOperation, type DirectorWriteInput } from '../../../../electron/shared/agentCapabilities/directorWrite'
@@ -341,7 +341,7 @@ export async function applyCanvasToolCall(
         message: '目标原稿已不存在，未应用迟到的规划结果。',
       } satisfies StoryboardPlanApplicationResult
     }
-    const planToStore = storyboardId ? plan : withDefaultStoryboardAspect(plan, selectCompositionAspectRatio(store))
+    const planToStore = storyboardId ? plan : withDefaultStoryboardAspect(plan, defaultAspectOfWrittenPlan(store, targetDocumentId))
     const design = inCtx(() => store.setStoryboardPlan(planToStore, targetDocumentId, storyboardId, true, storyboardId ? false : 'agent'))
     if (!design) {
       throwIfPlanNotWritable(plan)

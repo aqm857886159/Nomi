@@ -5,14 +5,14 @@ import {
   appendStoryboardSubjects, stableShotId, StoryboardSubjectNotFoundError, type AppendedStoryboardSubject,
 } from '../../../../electron/shared/storyboard/storyboardSubjectIdentity'
 import type { PlanAnchor, PlanShot } from '../../../../electron/shared/storyboard/storyboardPlan'
-import { withDefaultStoryboardAspect, type StoryboardPlan } from '../../generationCanvas/agent/storyboardPlan'
+import { isUntouchedStarterPlan, withDefaultStoryboardAspect, type StoryboardPlan } from '../../generationCanvas/agent/storyboardPlan'
 import { totalDurationSec } from '../../generationCanvas/agent/storyboardPlanEdits'
-import { selectCompositionAspectRatio } from '../../timeline/composition'
 import { withProjectAction } from '../../project/projectCanvasReadSurface'
 import { generationEditEffects } from '../../generationCanvas/runner/generationEditEffects'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
 import { findAnchorNode, findShotKeyframeNode, findShotNode } from './exec/storyboardNodeBinding'
 import { useWorkbenchStore } from '../../workbenchStore'
+import { defaultAspectOfWrittenPlan } from '../../workbenchDocumentSlice'
 import { ZodError } from 'zod'
 import { issuesOfZodError, storyboardPlanIssues, type SchemaFieldIssue } from './storyboardDesignSchema'
 
@@ -64,12 +64,15 @@ export function hasAgentStoryboardDesign(data: Record<string, unknown>): boolean
   assertProject(data.projectId as string)
   const store = useWorkbenchStore.getState()
   if (data.inspectTargets === true) {
-    return store.workbenchDocuments.flatMap(({ id }) => (!data.documentId || id === data.documentId ? store.storyboardDesignsByDocumentId[id] ?? [] : []).flatMap(({ id: operationId, plan }) => {
-      if (data.designId && data.designId !== operationId) return []
+    const named = store.workbenchDocuments.flatMap(({ id }) => (!data.documentId || id === data.documentId ? store.storyboardDesignsByDocumentId[id] ?? [] : [])
+      .filter(design => !data.designId || data.designId === design.id).map(design => ({ id, design })))
+    // 有写过的方案时，没人动过的起手式不来争「第二镜是哪一镜」：它那两行是空的，不可能是他说的那一镜。
+    const written = named.filter(({ design }) => !isUntouchedStarterPlan(design.plan))
+    return (written.length ? written : named).flatMap(({ id, design: { id: operationId, plan } }) => {
       const ids = [...plan.anchors.map(a => a.id), ...plan.shots.map(stableShotId)]
       return storyboardRows(plan, ids).map(row => ({ operationId, sourceDocumentId: id, title: row.saved.title,
         shotId: row.saved.shotId, nodeIds: rowNodes(operationId, row) }))
-    }))
+    })
   }
   const { documentId, designId } = targetDocument(data.projectId, data.documentId, data.designId)
   return store.workbenchDocuments.some(document => document.id === documentId)
@@ -108,7 +111,7 @@ export function upsertAgentStoryboardDesign(data: Record<string, unknown>): ({ s
   const store = useWorkbenchStore.getState()
   if (!store.workbenchDocuments.some(document => document.id === documentId)) throw new Error('storyboard_document_missing')
   const existing = findDocumentDesign(documentId, designId)
-  const createdPlan = existing ? plan : withDefaultStoryboardAspect(plan, selectCompositionAspectRatio(store))
+  const createdPlan = existing ? plan : withDefaultStoryboardAspect(plan, defaultAspectOfWrittenPlan(store, documentId))
   const saved = existing
     ? store.setStoryboardPlan(plan, documentId, designId, true)
     : store.addStoryboardDesign({ initiator: data.initiator, documentId, source: createdPlan, identity: { id: designId, title: createdPlan.title } })
@@ -245,7 +248,9 @@ export function extendAgentStoryboardDesign(data: Record<string, unknown>): (Ret
   const store = useWorkbenchStore.getState()
   const design = findDocumentDesign(documentId, designId)
   if (!design) throw new Error('storyboard_design_missing')
-  const { plan, added } = appendStoryboardSubjects(design.plan, subjects, { assignIds: true })
+  // 没人动过的起手式只是两行空格子：写进去，不接在空行后面。
+  const base = isUntouchedStarterPlan(design.plan) ? { ...design.plan, shots: [] } : design.plan
+  const { plan, added } = appendStoryboardSubjects(base, subjects, { assignIds: true })
   const saved = store.setStoryboardPlan(plan, documentId, designId, true)
   if (!saved) {
     const rejected = explainRejection(plan)
