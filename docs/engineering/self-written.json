@@ -7373,7 +7373,7 @@
       ],
       "alternativesChecked": [
         {
-          "name": "pi 的工具定义（description / promptSnippet / promptGuidelines / prepareArguments / addedToolNames，在用）",
+          "name": "pi 的工具定义（description / prepareArguments / addedToolNames 在用；promptSnippet / promptGuidelines 不用：一个工具的事只写在它的 description 里，pi 自己给了身份提示时也不渲染那两段）",
           "source": "node_modules/@earendil-works/pi-coding-agent/docs/sdk.md:579"
         },
         {

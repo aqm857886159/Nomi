@@ -6,13 +6,12 @@ import type { ModelAvailabilityFacts } from '../shared/agentCapabilities/modelSp
 import type { JsonValue } from '@earendil-works/pi-ai';
 import type { LaneBranchQuery, LaneEntry } from '../shared/agentLane/laneSnapshotTypes.js';
 import { LaneDomainFailure, type LaneToolEffect } from '../shared/agentLane/laneToolContract.js';
-import { throwLaneToolFailure, type LaneNativeTool } from './laneTools.mjs';
+import { throwLaneToolFailure, type LaneExecutableTool } from './laneTools.mjs';
 import {
   createLaneCodingTools,
   LANE_CODING_TOOL_EFFECTS,
   laneCodingToolNames,
   loadPiCodingToolFactories,
-  codingToolPromptSections,
   type LaneCodingToolsInput,
 } from './laneCodingTools.mjs';
 import { createLaneNativeApprovalResolver } from './laneNativeApproval.js';
@@ -96,7 +95,7 @@ export async function createLaneNativeAssembly(input: Omit<LaneCodingToolsInput,
       await activeTools.appendCustomEntry(LANE_CODING_ACCESS_NOTE, { version: 1 });
     }
   };
-  const request: LaneNativeTool = {
+  const request: LaneExecutableTool = {
     ...laneRequestToolDefinition(groups),
     execute: async (_id, args, signal) => {
       const requested = args && typeof args === 'object' && 'group' in args ? args.group : undefined;
@@ -120,20 +119,9 @@ export async function createLaneNativeAssembly(input: Omit<LaneCodingToolsInput,
     input.modelAvailability ?? NO_CATALOG_MODEL_AVAILABILITY,
     { includeExamples: input.includeExamples },
   );
-  const tools: LaneNativeTool[] = [...coding, modelRead, request];
-  const promptSources = [...coding, request];
-  const promptTools = [
-    ...promptSources.flatMap((tool) => tool.promptSnippet ? [{
-      name: tool.name,
-      promptSnippet: tool.promptSnippet,
-      description: tool.description,
-      ...(tool.promptGuidelines ? { promptGuidelines: tool.promptGuidelines } : {}),
-    }] : []),
-    modelReadSpec,
-  ];
+  const tools: LaneExecutableTool[] = [...coding, modelRead, request];
   return {
     tools,
-    promptTools,
     groups,
     effects,
     activeToolNames: () => laneToolMenu({ groups }).activeToolNames,
@@ -145,6 +133,5 @@ export async function createLaneNativeAssembly(input: Omit<LaneCodingToolsInput,
       sandboxActive: input.sandbox.active,
       effects,
     }),
-    promptSections: codingToolPromptSections([...promptSources, modelRead]),
   };
 }

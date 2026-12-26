@@ -1,4 +1,4 @@
-import { isLaneCommand, laneExecutionFields, laneToolModelDescription, type LaneToolEffect } from '../shared/agentLane/laneToolContract.js';
+import { isLaneCommand, laneExecutionFields, type LaneToolEffect } from '../shared/agentLane/laneToolContract.js';
 // Agent lane · **把 pi 自带的 coding 工具原样接进来**，一个执行器都不自研（`pi-coding-agent@1.7.0`）。
 //
 // 1.7.0 起 `pi-agent-core` 的 `AgentTool.execute(id, params, signal, onUpdate)` 与 `pi-coding-agent`
@@ -6,7 +6,7 @@ import { isLaneCommand, laneExecutionFields, laneToolModelDescription, type Lane
 // 同时在 Windows（`platform === 'win32'`）原生接通 `createPowerShellToolDefinition`（`report.md:52`），
 // 与 `bash` 共用同一份 `laneBashSpawnHook`（摘密钥环境变量 + 锁项目根 `cwd`）、超时上限与审批闸策略。
 import path from 'node:path';
-import type { LaneNativeTool } from './laneTools.mjs';
+import type { LaneExecutableTool } from './laneTools.mjs';
 import type { AgentToolResult } from '@earendil-works/pi-agent-core';
 import { createLaneCodingPaths, LaneCodingPathError, type LaneTrustedSkillLocations, type LaneTrustedSkillRoots } from './laneCodingPaths.mjs';
 import { isSkillLogicalLocation, redactSkillHostPath, redactSkillHostPathText } from '../shared/skillKey.js';
@@ -63,8 +63,6 @@ export interface PiAgentTool {
   label: string;
   description: string;
   parameters: object;
-  promptSnippet?: string;
-  promptGuidelines?: readonly string[];
   prepareArguments?(args: unknown): unknown;
   executionMode?: 'sequential' | 'parallel';
   replay?: 'never' | 'safe';
@@ -123,7 +121,7 @@ async function defaultFileSystem(): Promise<LaneCodingFileSystem> {
 
 export async function createLaneCodingTools(
   input: LaneCodingToolsInput,
-): Promise<LaneNativeTool[]> {
+): Promise<LaneExecutableTool[]> {
   const projectDir = path.resolve(input.projectDir);
   const fileSystem = input.fileSystem ?? (await defaultFileSystem());
   const paths = await createLaneCodingPaths(projectDir, input.trustedSkillRoots, input.trustedSkillLocations);
@@ -265,7 +263,7 @@ function stripShellSummary(params: unknown): unknown {
   return rest;
 }
 
-function annotatePiTool(tool: PiAgentTool): LaneNativeTool {
+function annotatePiTool(tool: PiAgentTool): LaneExecutableTool {
   const name = LANE_WINDOWS_CODING_TOOL_NAMES.find((candidate) => candidate === tool.name);
   if (!name) throw new Error(`Lane tool ${tool.name} has no registered effect`);
   const effect = LANE_CODING_TOOL_EFFECTS[name];
@@ -276,23 +274,6 @@ function annotatePiTool(tool: PiAgentTool): LaneNativeTool {
       parameters: withShellSummaryParam(tool.parameters),
       execute: (toolCallId, params, signal, onUpdate) => tool.execute(toolCallId, stripShellSummary(params), signal, onUpdate),
     } : {}),
-    description: laneToolModelDescription(tool),
-    promptGuidelines: [tool.description, ...(tool.promptGuidelines ?? [])],
     ...laneExecutionFields({ name: tool.name, effect, nextAction: 'none' }),
   };
-}
-
-export function codingToolPromptSections(tools: readonly Pick<PiAgentTool, 'name' | 'promptSnippet' | 'promptGuidelines'>[]): {
-  snippets: string[];
-  guidelines: string[];
-} {
-  const snippets: string[] = [];
-  const guidelines: string[] = [];
-  for (const tool of tools) {
-    if (tool.promptSnippet) snippets.push(`${tool.name}: ${tool.promptSnippet}`);
-    for (const line of tool.promptGuidelines ?? []) {
-      if (!guidelines.includes(line)) guidelines.push(line);
-    }
-  }
-  return { snippets, guidelines };
 }

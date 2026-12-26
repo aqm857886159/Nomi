@@ -43,7 +43,7 @@ export function readVerbs(): VerbDeclaration[] {
       notWhen: "Not for script (read_script), timeline (read_timeline) or media (look_at_media).",
       params: "No arguments. Source of all canvas ids.",
     },
-    promptGuidelines: READ_GUIDELINES, schema: NO_ARGUMENTS_SCHEMA,
+    mcpGuidelines: READ_GUIDELINES, schema: NO_ARGUMENTS_SCHEMA,
     examples: [{ when: "Always call it with no arguments:", arguments: {} }], prepareArguments: noArgumentTolerance,
   };
   const readScript: VerbDeclaration = {
@@ -54,7 +54,7 @@ export function readVerbs(): VerbDeclaration[] {
       notWhen: "Not for canvas shots (look_at_canvas). Ask if selection is empty.",
       params: `scope: full (default) or selection. ${OUTPUT_LIMIT}`,
     },
-    promptGuidelines: READ_GUIDELINES,
+    mcpGuidelines: READ_GUIDELINES,
     // 模型面从宿主契约 schema 派生（`verbProjections.ts`）：宿主的 `scope` 必填，模型面让它可选，
     // 缺省由宿主补（下面的 `semanticInputOf`）。宿主改字段名或改枚举，这里是 tsc 红。
     schema: readScriptModelSchema,
@@ -77,7 +77,7 @@ export function readVerbs(): VerbDeclaration[] {
       notWhen: "Not for canvas shots not on the timeline (look_at_canvas). Convert seconds using returned fps.",
       params: "Give both startFrame and endFrame, or neither; page with offset=nextOffset (mutually exclusive with frame range; restart if revision changes). Defaults omitted.",
     },
-    promptGuidelines: READ_GUIDELINES,
+    mcpGuidelines: READ_GUIDELINES,
     schema: readTimelineArgs,
     examples: [{ when: "Read the whole timeline and its revision:", arguments: {} }, { when: "Look at the fourth to sixth second at 30fps:", arguments: { startFrame: 120, endFrame: 180 } }],
     prepareArguments: modelArgumentTolerance({}),
@@ -105,7 +105,7 @@ export function readVerbs(): VerbDeclaration[] {
       notWhen: "Container facts only (no visual/audio content). Not for canvas (look_at_canvas) or timeline (read_timeline).",
       params: "One mode per call: search, assetId, assetId+range, or assetId+waveform.",
     },
-    promptGuidelines: READ_GUIDELINES,
+    mcpGuidelines: READ_GUIDELINES,
     schema: z.object({
       query: z.string().trim().max(200).optional().describe("Search text."),
       kinds: z.array(z.enum(["image", "video", "audio"])).max(3).optional().describe("Kind filter."),
@@ -171,7 +171,7 @@ export function readVerbs(): VerbDeclaration[] {
       useWhen: "Before picking a model or setting in add_shots, add_anchors or update_shots.",
       notWhen: "Cannot connect providers (start_model_setup). Never invent a model name.",
     },
-    promptGuidelines: READ_GUIDELINES,
+    mcpGuidelines: READ_GUIDELINES,
     schema: z.object({
       kind: z.enum(["image", "video", "audio"]).optional().describe("Only models that produce this kind of media."),
       // 2026-11-15：入参与 add_shots, add_anchors or update_shots 同一个名字（完整名字 `模型id@供应商`），不再是 modelId + vendor 两半。
@@ -192,7 +192,7 @@ export function readVerbs(): VerbDeclaration[] {
       notWhen: "Never starts or retries work; not for stopping a job (cancel_job).",
       params: "Copy domain and jobId from taskRef (generate, export_video, look_at_canvas). Node IDs are not task IDs.",
     },
-    promptGuidelines: READ_GUIDELINES,
+    mcpGuidelines: READ_GUIDELINES,
     // **双域动词**：模型面投在导出域上（`export.read` 的 `inspect_export_job` 分支减掉 `operation`，
     // 零 rename 的真投影）；生成域那一半的改名在 `verbDualDomain.ts`，理由是两个域各有一份持久化。
     schema: checkJobModelSchema,
@@ -217,7 +217,7 @@ export function readVerbs(): VerbDeclaration[] {
       useWhen: "Needing spoken lines, frame bounds, or transcript availability.",
       notWhen: "Not for keyword search (find_transcript) or waveforms (look_at_media).",
     },
-    promptGuidelines: READ_GUIDELINES,
+    mcpGuidelines: READ_GUIDELINES,
     schema: readTranscriptPiInputSchema,
     aliasBoundInput: { operation: TRANSCRIPT_READ_ALIASES.read },
     examples: [{ when: "Read transcript page:", arguments: { fromFrame: 0, toFrame: 900 } }],
@@ -230,7 +230,7 @@ export function readVerbs(): VerbDeclaration[] {
       useWhen: "Finding when a phrase was spoken in project media.",
       notWhen: "Not for paging dialogue (read_transcript) or media files (look_at_media).",
     },
-    promptGuidelines: READ_GUIDELINES,
+    mcpGuidelines: READ_GUIDELINES,
     schema: findTranscriptPiInputSchema,
     aliasBoundInput: { operation: TRANSCRIPT_READ_ALIASES.find },
     examples: [{ when: "Find spoken phrase:", arguments: { query: "price" } }],

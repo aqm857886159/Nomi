@@ -23,8 +23,6 @@ test('the real harness activates deferred native tools on a tool result and pres
   ]);
   await writeFile(path.join(fixture.projectDir, 'fixture.txt'), 'native fixture content');
   const native = await createLaneNativeAssembly({ projectDir: fixture.projectDir, sandbox, bashTimeoutMs: 5_000 });
-  assert.ok(native.promptSections.snippets.some((line) => line.startsWith('read:')));
-  assert.ok(native.promptSections.snippets.some((line) => line.startsWith('bash:')));
   const domainSpecs = LANE_MODEL_TOOL_CATALOG.map((spec) => bindLaneTool(spec, async () => {
     throw new Error('The native fixture must never call a domain tool.');
   }));

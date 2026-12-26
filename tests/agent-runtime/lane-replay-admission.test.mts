@@ -72,7 +72,7 @@ test('replaying an old canvas target binds the current admission, not the histor
   let captured: LaneComposerContext = { approvalPolicy: policy, target: { kind: 'canvas', nodeIds: ['old-node'] } };
   let executions = 0;
   const host = await f.openLane({ ...f.options, input: { capture: () => captured, activate: () => {}, providerContent: async (m) => m.content, rewritePayload: (p) => p },
-    tools: [{ name: 'mutate_surface', contractId: 'canvas.delete', description: 'Counter only.', promptSnippet: 'Counter only.', nextAction: 'none',
+    tools: [{ name: 'mutate_surface', contractId: 'canvas.delete', description: 'Counter only.', nextAction: 'none',
       describe: { does: 'Counter only.', useWhen: 'Test.', notWhen: 'Production.', params: 'None.' }, schema: z.object({}), examples: [], effect: 'irreversible', execution: { timeoutMs: 30000 },
       execute: async () => { executions++; return { ok: true, text: 'applied' }; } }],
     toolLifecycle: { prepare: async () => {}, approved: async () => {}, settled: () => {} },
@@ -107,7 +107,7 @@ test('a recovered draft sends the current selection, keeps its template, and nev
   const host = await f.openLane({ ...f.options,
     input: { capture: () => captured, activate: () => {},
       providerContent: async (message) => { admitted = message.context; return message.content; }, rewritePayload: (p) => p },
-    tools: [{ name: 'mutate_surface', contractId: 'canvas.delete', description: 'Counter only.', promptSnippet: 'Counter only.', nextAction: 'none',
+    tools: [{ name: 'mutate_surface', contractId: 'canvas.delete', description: 'Counter only.', nextAction: 'none',
       describe: { does: 'Counter only.', useWhen: 'Test.', notWhen: 'Production.', params: 'None.' }, schema: z.object({}), examples: [], effect: 'irreversible', execution: { timeoutMs: 30000 },
       execute: async () => { executions++; return { ok: true, text: 'applied' }; } }],
     toolLifecycle: { prepare: async () => {}, approved: async () => {}, settled: () => {} },
@@ -136,7 +136,7 @@ test('a submitted admissionSurface is replaced by the one main derives from its 
   const host = await f.openLane({ ...f.options,
     input: { capture: () => captured, activate: () => {},
       providerContent: async (message) => { admitted = message.context; return message.content; }, rewritePayload: (p) => p },
-    tools: [{ name: 'mutate_surface', contractId: 'canvas.delete', description: 'Counter only.', promptSnippet: 'Counter only.', nextAction: 'none',
+    tools: [{ name: 'mutate_surface', contractId: 'canvas.delete', description: 'Counter only.', nextAction: 'none',
       describe: { does: 'Counter only.', useWhen: 'Test.', notWhen: 'Production.', params: 'None.' }, schema: z.object({}), examples: [], effect: 'irreversible', execution: { timeoutMs: 30000 },
       execute: async () => { executions++; return { ok: true, text: 'applied' }; } }],
     toolLifecycle: { prepare: async () => {}, approved: async () => {}, settled: () => {} },

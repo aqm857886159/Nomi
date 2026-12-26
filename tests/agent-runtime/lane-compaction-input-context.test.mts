@@ -23,7 +23,7 @@ test('admitted canvas input survives two compactions and an unrelated unsent dra
     input: { capture: () => captured, activate: context => { activations.push(context); },
       providerContent: async message => message.content, rewritePayload: payload => payload },
     tools: [...f.options.tools, { name: 'mutate_surface', contractId: 'canvas.delete',
-      description: 'Counter-only authority probe', promptSnippet: 'Counter-only probe', nextAction: 'none',
+      description: 'Counter-only authority probe', nextAction: 'none',
       describe: FIXTURE_DESCRIBE, schema: z.object({}), examples: [], effect: 'irreversible',
       execution: { timeoutMs: 30000 }, execute: async () => { executions++; return { ok: true, text: 'applied' }; } }],
     model: { ...f.options.model, contextWindow: 1000000 },

@@ -29,7 +29,7 @@ test('desktop input follows consumed messages, including after a queued selectio
       providerContent: async (message) => `${message.content}\nDocument: ${message.context.documentId}`,
     },
     tools: [{ name: 'read_document', contractId: 'document.read',
-      description: 'Read the selected document.', promptSnippet: 'read the selected document.', nextAction: 'none', describe: FIXTURE_DESCRIBE,
+      description: 'Read the selected document.', nextAction: 'none', describe: FIXTURE_DESCRIBE,
       effect: 'read',
       execution: { timeoutMs: 30_000 }, schema: z.object({}), examples: [],
       execute: async () => {

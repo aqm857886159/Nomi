@@ -563,7 +563,6 @@ describe('正对照：做成的工作不被停', () => {
       name: 'read_script',
       contractId: 'document.read',
       description: 'Read a script section.',
-      promptSnippet: 'read a script section.',
       nextAction: 'none',
       describe: {
         does: 'Read a script section.',
