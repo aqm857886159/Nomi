@@ -17,7 +17,7 @@ import { drawTextBox } from '../timeline/textOverlayCanvas'
 import { resolveTextBox, resolveOverlayTransform } from '../timeline/textLayout'
 import { resolveClipFraming } from '../timeline/clipFraming'
 import { framingOfTarget, resolveFramingTarget } from '../timeline/framingTarget'
-import { PreviewControlBar, aspectName } from './PreviewControlBar'
+import { PreviewControlBar } from './PreviewControlBar'
 import { framingOffsetFromDrag } from './previewMediaFraming'
 import { PREVIEW_ROOMY_CARD, placePreviewStage } from './previewStageLayout'
 import OverlaySelectionBox from './OverlaySelectionBox'
@@ -25,8 +25,8 @@ import type { PreviewAspectRatio } from '../workbenchTypes'
 import { PreviewAudioHost } from './PreviewMediaHost'
 import { usePreviewBgmPlayback } from './usePreviewBgmPlayback'
 import { resumePreviewAudioOutput } from './previewAudioOutput'
-import { previewRatioOf } from './previewAspectRatios'
-import { exportFailureStands, exportTimelineToMp4, isExportCancelledError, readExportFailure, type ExportFailure } from '../export/exportApi'
+import { aspectName, previewRatioOf } from './previewAspectRatios'
+import { exportFailureStands, exportTimelineToMp4, isExportCancelledError, readExportFailure, type ExportFailure, type ExportProgressStatus } from '../export/exportApi'
 import { markChecklistStep } from '../onboarding/onboardingState'
 import { reportPreviewExportFailure, reportPreviewExportSuccess } from './previewExportFeedback'
 import { isProjectOpen, withProjectAction } from '../project/projectCanvasReadSurface'
@@ -264,7 +264,7 @@ export default function TimelinePreview({
     const failed: string[] = []
     try {
       for (const [index, aspect] of aspects.entries()) {
-        const show = (status: 'preparing' | 'converting', ratio: number): void => publishPreviewExportState({ status, progress: (index + ratio) / count, ...(count > 1 ? { part: { index: index + 1, count } } : {}) })
+        const show = (status: Exclude<ExportProgressStatus, 'done'>, ratio: number): void => publishPreviewExportState({ status, progress: (index + ratio) / count, ...(count > 1 ? { part: { index: index + 1, count } } : {}) })
         show('preparing', 0)
         try {
           const result = await exportTimelineToMp4({

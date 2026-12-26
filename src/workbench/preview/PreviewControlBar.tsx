@@ -1,6 +1,5 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { TFunction } from 'i18next'
 import { IconChevronLeft, IconChevronRight, IconLetterCase, IconMaximize, IconMinimize, IconPlayerPause, IconPlayerPlay, IconPlayerSkipBack, IconPlus, IconSubtitles, IconVolume, IconVolumeOff } from '@tabler/icons-react'
 import { AnchoredPopover, DesignPercentInput, DesignSlider, NomiSegmented, WorkbenchButton, WorkbenchIconButton, WorkbenchMenu, type WorkbenchMenuNode } from '../../design'
 import { cn } from '../../utils/cn'
@@ -16,17 +15,11 @@ import { timelineTimecodePrecise } from '../timeline/timelineTimecode'
 import type { TimelineClip } from '../timeline/timelineTypes'
 import { useWorkbenchStore } from '../workbenchStore'
 import type { PreviewAspectRatio } from '../workbenchTypes'
-import { PREVIEW_RATIOS, previewRatioOf } from './previewAspectRatios'
+import { PREVIEW_RATIOS, aspectName, previewRatioOf } from './previewAspectRatios'
 import { ShotCover } from './ShotCover'
 
 // 片子那张卡上的两组按钮：左下是时间和播放，右下是画幅、文字、音量、全屏。
 // 竖片两边空着，它们就在两个角上；放不下时落到片子下面（previewStageLayout.placePreviewStage 定），一排站不开就自己换行。
-
-/** 「竖版 9:16」。 */
-export function aspectName(t: TFunction, aspect: PreviewAspectRatio): string {
-  const { width, height } = previewRatioOf(aspect)
-  return t(width > height ? 'timelinePreview.aspect.wide' : width < height ? 'timelinePreview.aspect.tall' : 'timelinePreview.aspect.square', { ratio: aspect })
-}
 
 /** 按这种画幅画的一小格，里面是片子现在这一镜。 */
 export function AspectThumb({ aspect, clip, height }: { aspect: PreviewAspectRatio; clip: TimelineClip | null | undefined; height: number }): JSX.Element {

@@ -1,3 +1,4 @@
+import type { TFunction } from 'i18next'
 import type { PreviewAspectRatio } from '../workbenchTypes'
 
 export type PreviewRatioOption = {
@@ -21,6 +22,12 @@ export const PREVIEW_RATIOS: PreviewRatioOption[] = [
 
 export function previewRatioOf(value: PreviewAspectRatio): PreviewRatioOption {
   return PREVIEW_RATIOS.find(option => option.value === value) ?? PREVIEW_RATIOS[0]
+}
+
+/** 「竖版 9:16」。 */
+export function aspectName(t: TFunction, aspect: PreviewAspectRatio): string {
+  const { width, height } = previewRatioOf(aspect)
+  return t(width > height ? 'timelinePreview.aspect.wide' : width < height ? 'timelinePreview.aspect.tall' : 'timelinePreview.aspect.square', { ratio: aspect })
 }
 
 export function isPreviewAspectRatio(value: unknown): value is PreviewAspectRatio {
