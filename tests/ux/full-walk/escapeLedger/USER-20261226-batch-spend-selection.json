@@ -27,7 +27,8 @@
     "src/workbench/shared/PlanRows.structure.test.ts"
   ],
   "completionCommits": [
-    "0fb73bae63e3e8fc36827d15bf33902f11e04eff",
-    "a4d44773711894689d7fac4b0696b7b9fba98b89"
+    "784d4e6a7137d1e902b7294943df456bdd77e290",
+    "53a7a951ea37f169ccd798257848db004eacae3b",
+    "1348e851dc105c346043322e6fd5830a0b2ff093"
   ]
 }
