@@ -6,7 +6,7 @@ import { parameterChanges } from '../shared/generationParameterPatch';
 import { foldRatioIntoSlot, shotModeControls } from '../shared/storyboard/storyboardShotScope';
 import { storyboardReferenceSlot, type SavedStoryboardRows, type StoryboardPatchRead } from '../shared/storyboard/storyboardSubjectAdapter';
 import type { PlanCandidate } from './executionContract';
-import { noteDroppedPromptContent, rejectInvalidShots, settingReceipt, type DraftIssue, type DraftSettingReceipt, type DraftStage } from './generationAuthoredSettings';
+import { rejectInvalidShots, settingReceipt, type DraftIssue, type DraftSettingReceipt, type DraftStage } from './generationAuthoredSettings';
 import { resolvePlanPatch } from './generationPlanPatch';
 import type { GenerationPlanningCoreDependencies } from './generationPlanningDependencies';
 import { documentShotModel } from './semanticGenerationCandidate';
@@ -86,7 +86,7 @@ export async function patchStoryboardAuthoring(
       })();
 
   const address = { projectId, documentId: current.sourceDocumentId, designId };
-  const checkSettings = stage || entries.some(({ patch }) => patch.parameters || patch.modelId || patch.providerId || patch.modeId || patch.taskKind || patch.storyboard || patch.prompt !== undefined);
+  const checkSettings = stage || entries.some(({ patch }) => patch.parameters || patch.modelId || patch.providerId || patch.modeId || patch.taskKind || patch.storyboard);
   const basis = checkSettings ? await request('storyboard.patch-design', {
     ...address, inspectShots: entries.map(entry => entry.shotId),
   }, STORYBOARD_RENDERER_TIMEOUT_MS) as StoryboardPatchRead : undefined;
@@ -141,11 +141,6 @@ export async function patchStoryboardAuthoring(
           else delete patch.parameters;
         }
         if (patch.modelId) Object.assign(patch, { providerId: identity.providerId, modelId: identity.modelId });
-      }
-      if (row && typeof patch.prompt === 'string') {
-        const dropReceipt: DraftSettingReceipt = {};
-        noteDroppedPromptContent(dropReceipt, row.prompt, patch.prompt);
-        if (dropReceipt.adjustments?.length) receipts.push({ shotId: entry.shotId, ...dropReceipt });
       }
       prepared.push({ shotId: entry.shotId, patch, ...(references ? { references } : {}) });
     } catch (error) {

@@ -1,47 +1,21 @@
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 
 import { priceFromSnapshot } from "../ai/onboarding/vendorPricePreview";
 import priceSnapshotJson from "../catalog/priceSnapshot.json";
 import { parsePriceSnapshot } from "../catalog/priceSnapshotShape";
-import { createProductionGenerationOperationStore } from "../productionRun/productionGenerationOperationStore";
-import { createProductionRunRepository } from "../productionRun/productionRunRepository";
-import { createProductionRunService } from "../productionRun/productionRunService";
 import { projectCanvasRead } from "../shared/agentCapabilities/canvasRead";
 import { formatCanvasForAgent } from "../shared/agentCapabilities/canvasReadCompact";
 import { summarizeDraftedShotsForModel } from "../shared/agentLane/draftCanvasLanding";
 import { installModelNameSourceLookup, resolveModelArchetype } from "../shared/modelArchetypes";
 import { candidate as mediaCandidate, lease } from "./agentPanelSpendConfirmTestUtils";
-import { createPiGenerationTransportAdapterForTest } from "./generationPlanning.testkit";
-import { patchStoryboardAuthoring } from "./generationDocumentPlanPatch";
-import { noteDroppedPromptContent, type DraftSettingReceipt } from "./generationAuthoredSettings";
 import { executeCanvasPlanPatchBatch } from "./generationPlanPatch";
 import { setCatalogRowLookup } from "./modelAdmissionSchema";
 import { createModuleRegistry } from "./moduleRegistry";
-
-const roots: string[] = [];
 
 beforeAll(() => {
   installModelNameSourceLookup(() => undefined);
   setCatalogRowLookup(() => undefined);
 });
-
-afterEach(() => {
-  for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true });
-});
-
-function createStore(now = () => "2026-12-26T00:00:00.000Z") {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-remake-279-"));
-  roots.push(root);
-  const repository = createProductionRunRepository({ projectDirResolver: () => root, now });
-  const service = createProductionRunService({ repository, projectRootResolver: () => root, sleep: async () => {} });
-  const operations = createProductionGenerationOperationStore(service, {
-    listRuns: (projectId) => repository.listRuns(projectId),
-  });
-  return { root, repository, service, operations };
-}
 
 const h3Candidate = (id: string, prompt: string, parameters: Record<string, unknown> = {}) => ({
   candidateId: id,
@@ -116,104 +90,6 @@ describe("#279 remake canvas truth", () => {
     }) ?? "";
     expect(summary).toContain('resolution: "480p"');
     expect(summary).not.toContain('resolution: "2K"');
-  });
-
-  it("Bug 1b: two-plan fixture (op-adfc stale unplaced vs op-a4cb canvas plan) keeps old plan readable, rejects present, and resolves canvas card to op-a4cb", async () => {
-    const { service, operations } = createStore();
-    const shared = h3Candidate("shot-1", "Hero closeup", { aspect_ratio: "9:16", duration: 5, resolution: "480p" });
-    const other = h3Candidate("shot-2", "Unrelated street scene", { aspect_ratio: "9:16", duration: 5, resolution: "480p" });
-
-    await operations.create({ operationId: "op-adfc", projectId: lease.projectId, candidate: shared, shots: [{ shotId: "shot-1", candidate: shared }], now: "2026-12-26T00:00:01.000Z" });
-    await operations.create({ operationId: "op-a4cb", projectId: lease.projectId, candidate: shared, shots: [{ shotId: "shot-1", candidate: shared }], now: "2026-12-26T00:00:02.000Z" });
-    await operations.create({ operationId: "op-other", projectId: lease.projectId, candidate: other, shots: [{ shotId: "shot-2", candidate: other }], now: "2026-12-26T00:00:03.000Z" });
-
-    const canvasRun = service.readFull(lease.projectId, "op-a4cb");
-    await service.command(lease.projectId, "op-a4cb", {
-      commandId: "bind-a4cb",
-      expectedRevision: canvasRun.revision,
-      type: "plan.bind-shot-nodes",
-      payload: { bindings: [{ shotId: "shot-1", nodeId: "node-a4cb" }] },
-      issuedAt: "2026-12-26T00:00:02.500Z",
-    });
-
-    // Superseded plan stays readable and reports its active replacement.
-    const oldOp = await operations.read(lease.projectId, "op-adfc");
-    expect(oldOp?.operationId).toBe("op-adfc");
-    expect(oldOp?.supersededBy).toBe("op-a4cb");
-
-    // Presenting the superseded plan is rejected; presenting the canvas plan and unrelated plan succeeds.
-    await expect(operations.present(lease.projectId, "op-adfc", "2026-12-26T00:00:04.000Z", undefined))
-      .rejects.toThrow(/superseded.*op-a4cb/i);
-    await expect(operations.present(lease.projectId, "op-a4cb", "2026-12-26T00:00:04.000Z", undefined))
-      .resolves.toMatchObject({ operationId: "op-a4cb" });
-    await expect(operations.present(lease.projectId, "op-other", "2026-12-26T00:00:04.000Z", undefined))
-      .resolves.toMatchObject({ operationId: "op-other" });
-
-    // Superseded plan is excluded from canvasShots; active unrelated plan stays present with empty nodeIds.
-    const allShots = operations.canvasShots?.(lease.projectId, ["node-a4cb"]) ?? [];
-    expect(allShots.map((entry) => entry.operationId)).toEqual(["op-a4cb", "op-other"]);
-    // Canvas card lookup resolves strictly to the current plan/shot owner bound to node-a4cb.
-    const matches = allShots.filter((entry) => entry.nodeIds.includes("node-a4cb"));
-    expect(matches.map((entry) => entry.operationId)).toEqual(["op-a4cb"]);
-    expect(matches[0]).toMatchObject({ operationId: "op-a4cb", shotId: "shot-1", nodeIds: ["node-a4cb"] });
-
-    // Transport adapter also rejects explicit supersededBy before touching policy/card.
-    const adapter = createPiGenerationTransportAdapterForTest(
-      { projectId: lease.projectId, immutableProjectUuid: lease.immutableProjectUuid, projectGeneration: lease.projectGeneration },
-      {
-        planning: async () => ({ operationId: "op-adfc" }),
-        leaseFor: () => lease,
-        readRun: () => ({
-          ...service.readFull(lease.projectId, "op-adfc"),
-          generationPlan: { ...service.readFull(lease.projectId, "op-adfc").generationPlan!, supersededBy: "op-a4cb" },
-        }),
-      },
-    );
-    const decision = await adapter.tryExecute(
-      { toolCallId: "t-1", toolName: "nomi_generation_plan", args: { operation: "present", operationId: "op-adfc" } },
-      new AbortController().signal,
-    );
-    expect(decision).toMatchObject({ ok: false, code: "generation_input_invalid" });
-    expect(String(decision && "message" in decision ? decision.message : "")).toMatch(/superseded.*op-a4cb/i);
-  });
-
-  it("Bug 3: 12-shot v2 edits preserve untouched dialogue/names/on-screen text and loudly report explicit drops", async () => {
-    const promptWithDialogue = "林晓（低声）：别回头。【字幕：三年前】";
-    const untouchedReceipt: DraftSettingReceipt = {};
-    noteDroppedPromptContent(untouchedReceipt, promptWithDialogue, undefined);
-    expect(untouchedReceipt.adjustments).toBeUndefined();
-
-    const droppedReceipt: DraftSettingReceipt = {};
-    noteDroppedPromptContent(droppedReceipt, promptWithDialogue, "Wide shot of an empty corridor in rain.");
-    expect(droppedReceipt.adjustments?.[0]?.field).toBe("prompt");
-    const joined = JSON.stringify(droppedReceipt.adjustments);
-    expect(joined).toContain("onScreenText 【字幕：三年前】");
-    expect(joined).toContain("dialogue 林晓: 别回头。");
-    expect(joined).toContain("name 林晓");
-
-    const docReceipt = await patchStoryboardAuthoring(
-      { sourceDocumentId: "doc-1" },
-      { shotId: "shot-4", patch: { prompt: "Empty rain corridor" } },
-      lease.projectId,
-      "design-12",
-      () => [],
-      undefined,
-      async (_op, payload) => {
-        const req = payload as { inspectShots?: string[] };
-        if (req.inspectShots) {
-          return {
-            status: "inspected",
-            updatedAt: 1,
-            rows: [{
-              shotId: "shot-4", kind: "shot", role: "shot", title: "雨夜", prompt: promptWithDialogue,
-              parameters: {}, references: 0, anchors: 0, index: 4,
-            }],
-          };
-        }
-        return { status: "saved", shotId: "shot-4", savedRows: [] };
-      },
-    );
-    expect(JSON.stringify(docReceipt.adjustments)).toContain("【字幕：三年前】");
   });
 
   it("Bug 4: external 3-image refs never collapse to t2v / 0 refs in draft summary", () => {

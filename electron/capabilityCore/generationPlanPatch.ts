@@ -4,7 +4,7 @@
 // 为什么单独成文件：`mcpGenerationTools.ts` 贴着 800 行门岗（R9），而这段逻辑本身是一个
 // 完整的单元（两种参数两种待遇那条分界线就住在这里），拆出来比塞在 handler 里更好读、可单测。
 import { ContractCompilationError, admitDraftSettings, admitPlanCandidate, type PlanCandidate } from "./executionContract";
-import { noteDroppedPromptContent, noteUnlinkedCards, rejectInvalidShots, settingReceipt, type DraftIssue, type DraftStage, type DraftSettingReceipt } from "./generationAuthoredSettings";
+import { noteUnlinkedCards, rejectInvalidShots, settingReceipt, type DraftIssue, type DraftStage, type DraftSettingReceipt } from "./generationAuthoredSettings";
 import { catalogRowFor } from "./modelAdmissionSchema";
 import type { GenerationPlanningCoreDependencies } from "./generationPlanningDependencies";
 import { admitExplicitModeInputs, normalizeAuthoredCandidate, normalizeVideoCandidate, seedVideoCandidateAspect, stripParametersNotAccepted, videoCompileOptions } from "./mcpGenerationVideoResolve";
@@ -412,7 +412,6 @@ export async function executeCanvasPlanPatchBatch<Op extends {
       const previousTitle = targetShot && "title" in targetShot && typeof (targetShot as { title?: unknown }).title === "string"
         ? (targetShot as { title: string }).title
         : undefined;
-      noteDroppedPromptContent(resolved, baseCandidate.prompt, userPatch.prompt, previousTitle, title);
       const changedFields = [
         ...(userPatch.prompt !== undefined && userPatch.prompt !== baseCandidate.prompt ? ["prompt"] : []),
         ...(title !== undefined && title !== previousTitle ? ["title"] : []),

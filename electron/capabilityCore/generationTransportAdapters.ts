@@ -8,7 +8,7 @@ import { GenerationProviderCapabilityError, GenerationProviderObservationError, 
 import { ProductionGenerationAuthorizationError } from '../productionRun/productionGenerationAuthorization';
 import { z } from "zod";
 import { logWarn } from "../logging/logger";
-import { GENERATION_ARGUMENT_REFUSAL, assertPlanNotSuperseded, refuseArgument, safeTransportFailure } from "./transportFailure";
+import { GENERATION_ARGUMENT_REFUSAL, refuseArgument, safeTransportFailure } from "./transportFailure";
 import { ContractCompilationError } from "./executionContract";
 import { issuesFromParameterRejection } from "../shared/agentLane/toolInputIssues";
 import { generationProblemFrom, type GenerationProblem } from "../shared/generationProblem";
@@ -585,10 +585,6 @@ export function createPiGenerationTransportAdapter(
         // operationId is required by every non-create descriptor. Parsing it
         // here keeps malformed model calls out of the durable operation store.
         if (capability !== "context" && capability !== "create") operationId(args);
-        if (capability === "present" && typeof args.operationId === "string" && deps.readRun) {
-          const run = deps.readRun(currentLease.projectId, args.operationId);
-          assertPlanNotSuperseded(args.operationId, run?.generationPlan?.supersededBy);
-        }
         const result = await plan(capability, args, currentLease, signal, context);
           addressed = draftedOperationIdOrNone(result, args) ?? addressed;
           // 记下「这份方案是这条 lane 从哪份文稿起草的」。只记 create 成功的那一刻，键是宿主发的 id。

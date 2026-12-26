@@ -1,7 +1,6 @@
 import { productionShotIdForNode } from "../shared/productionShotJobs";
 import { anySubmissionMayHaveReachedProvider } from "../shared/productionShotJobs";
 import { GenerationOperationNotFoundError, ProductionRunNotFoundError } from './productionRunErrors';
-import { assertPlanNotSuperseded } from "../capabilityCore/transportFailure";
 import type { GenerationOperation, GenerationOperationDraftShot, GenerationOperationStore } from "../capabilityCore/mcpGenerationTools";
 import type { ExecutionContractV1, PlanCandidate } from "../capabilityCore/executionContract";
 import { generationShotEnvelopeOf } from "../shared/generationShotEnvelope";
@@ -26,12 +25,11 @@ function hasDraftShots(shots?: readonly GenerationOperationDraftShot[]): shots i
   return !!shots?.length;
 }
 
-function operationFromRun(run: ReturnType<ProductionRunService["readFull"]>, supersededBy?: string): GenerationOperation | null {
+function operationFromRun(run: ReturnType<ProductionRunService["readFull"]>): GenerationOperation | null {
   const plan = run.generationPlan;
   if (!plan) return null;
   const latest = spendAuthorizationGates(run).at(-1);
   const outcome = generationPresentationOutcome(run);
-  const activeSuperseder = supersededBy ?? plan.supersededBy;
   return {
     operationId: plan.operationId,
     ...(run.origin.sourceDocument ? { sourceDocumentId: run.origin.sourceDocument.documentId } : {}),
@@ -39,7 +37,6 @@ function operationFromRun(run: ReturnType<ProductionRunService["readFull"]>, sup
     runRevision: run.revision,
     candidate: structuredClone(plan.candidate),
     state: plan.state,
-    ...(activeSuperseder ? { supersededBy: activeSuperseder } : {}),
     ...(draftCardHidden(plan) ? { cardHidden: true } : {}),
     ...(outcome ? { presentationOutcome: outcome } : {}),
     ...(plan.presentations?.length ? { presentations: structuredClone(plan.presentations) } : {}),
@@ -81,65 +78,6 @@ export type ProductionGenerationOperationStoreHooks = {
 
 function isTerminalRunStatus(status: ProductionRun["status"]): boolean {
   return status === "completed" || (isStoppedRunStatus(status) && status !== "pausing");
-}
-
-function isCancelledPlan(run: ProductionRun): boolean {
-  return run.status === "cancelled" || run.generationPlan?.state === "cancelled";
-}
-
-function placedNodeIdsOf(run: ProductionRun): string[] {
-  const plan = run.generationPlan;
-  if (!plan) return [];
-  const ids = plan.shots?.length ? plan.shots.map((shot) => shot.nodeId) : [plan.nodeId];
-  return [...new Set(ids.filter((id): id is string => typeof id === "string" && id.trim() !== ""))];
-}
-
-function directSupersededBy(target: ProductionRun, allRuns: readonly ProductionRun[]): string | undefined {
-  const plan = target.generationPlan;
-  if (!plan) return undefined;
-  if (plan.supersededBy && plan.supersededBy !== target.runId) return plan.supersededBy;
-  if (target.origin.sourceDocument) return undefined;
-  const targetNodes = new Set(placedNodeIdsOf(target));
-  const targetPlaced = targetNodes.size > 0;
-  const targetContent = !targetPlaced && plan.state === "draft" ? frozenPlanContent(plan) : undefined;
-  const winner = allRuns
-    .filter((other) => {
-      if (other.runId === target.runId || other.projectId !== target.projectId || other.origin.sourceDocument || !other.generationPlan || isCancelledPlan(other)) return false;
-      const otherPlan = other.generationPlan;
-      const otherNodes = placedNodeIdsOf(other);
-      const sharesNode = targetPlaced && otherNodes.some((nodeId) => targetNodes.has(nodeId));
-      if (sharesNode) {
-        return otherPlan.updatedAt > plan.updatedAt
-          || (otherPlan.updatedAt === plan.updatedAt && other.runId > target.runId);
-      }
-      if (!targetPlaced && plan.state === "draft" && otherNodes.length > 0 && targetContent !== undefined) {
-        return otherPlan.updatedAt >= plan.updatedAt && frozenPlanContent(otherPlan) === targetContent;
-      }
-      return false;
-    })
-    .sort((a, b) => {
-      const aTime = a.generationPlan!.updatedAt;
-      const bTime = b.generationPlan!.updatedAt;
-      if (aTime !== bTime) return bTime.localeCompare(aTime);
-      return b.runId.localeCompare(a.runId);
-    })[0];
-  return winner?.runId;
-}
-
-/** 沿 supersededBy 链解析出唯一的当前计划 id（防环）。老计划自身仍可读，只是不再允许 present / 生成。 */
-function resolveCurrentPlanId(target: ProductionRun, allRuns: readonly ProductionRun[]): string | undefined {
-  const byId = new Map(allRuns.map((run) => [run.runId, run] as const));
-  const visited = new Set<string>([target.runId]);
-  let current: ProductionRun | undefined = target;
-  let supersededBy: string | undefined;
-  while (current) {
-    const nextId = directSupersededBy(current, allRuns);
-    if (!nextId || visited.has(nextId)) break;
-    visited.add(nextId);
-    supersededBy = nextId;
-    current = byId.get(nextId);
-  }
-  return supersededBy;
 }
 
 function frozenShotContent(item: Pick<PlanCandidate, "providerId" | "modelId" | "variantId" | "modeId" | "mode" | "prompt" | "parameters" | "references">): string {
@@ -197,8 +135,7 @@ export function createProductionGenerationOperationStore(
       if (error instanceof ProductionRunNotFoundError) throw new GenerationOperationNotFoundError();
       throw error;
     }
-    const supersededBy = hooks.listRuns ? resolveCurrentPlanId(run, hooks.listRuns(projectId)) : run.generationPlan?.supersededBy;
-    const operation = operationFromRun(run, supersededBy);
+    const operation = operationFromRun(run);
     if (!operation) throw new GenerationOperationNotFoundError();
     return operation;
   };
@@ -246,11 +183,9 @@ export function createProductionGenerationOperationStore(
     },
     read,
     canvasShots(projectId, ids) {
-      const runs = hooks.listRuns?.(projectId) ?? [];
-      return runs.flatMap(run => {
+      return (hooks.listRuns?.(projectId) ?? []).flatMap(run => {
         const plan = run.generationPlan;
         if (run.projectId !== projectId || run.origin.sourceDocument || !plan) return [];
-        if (resolveCurrentPlanId(run, runs)) return [];
         const nodes = ids.map(id => ({ id, shot: productionShotIdForNode(run, id) }));
         return (plan.shots?.length ? plan.shots : [{ shotId: plan.candidate.candidateId, title: undefined }])
           .map(({ shotId, title }) => ({ operationId: plan.operationId, shotId, title, nodeIds: nodes.filter(n => n.shot === shotId).map(n => n.id) }));
@@ -363,8 +298,7 @@ export function createProductionGenerationOperationStore(
       return operation;
     },
     async present(projectId, operationId, now, requested, target, policySnapshot) {
-      const current = read(projectId, operationId);
-      assertPlanNotSuperseded(operationId, current.supersededBy);
+      read(projectId, operationId);
       const run = owner.readFull(projectId, operationId);
       assertTarget(run, target);
       const revision = run.revision;
