@@ -404,7 +404,8 @@ describe("起草 → 落地节点 → 生成框显示 → 节点上发出：四�
             // 起草没写变体时，宿主与节点问的是同一个 owner（`resolveArchetypeVariant`）：落到默认变体。
             const drafted = resolveArchetypeVariant(row.archetype, { ...(candidate.variantId ? { variantId: candidate.variantId } : {}), modelId: candidate.modelId })?.id;
             expect(currentArchetypeVariant(row.archetype, meta)?.id, `${label}：节点上的变体`).toBe(drafted);
-            expect(readBack.variantId, `${label}：助手读回来的变体`).toBe(drafted);
+            // 起草写了变体，读回来就得是它；没写（千问图片的默认稿），读回来可以是「没写」，不许说成别的档。
+            expect(candidate.variantId ? readBack.variantId : readBack.variantId ?? drafted, `${label}：助手读回来的变体`).toBe(drafted);
           }
           for (const [key, value] of Object.entries(candidate.parameters)) {
             expect(meta[key], `${label}：节点上的 ${key}`).toEqual(value);

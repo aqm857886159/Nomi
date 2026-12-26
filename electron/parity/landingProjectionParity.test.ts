@@ -223,8 +223,12 @@ describe("Seedance 2.0：助手读回来的档位 === 节点上点 ↑ 真发的
   const identity = { modelKey, modelAlias: modelKey, modelVendor: "apimart", vendor: "apimart" };
   const readBack = (meta: Record<string, unknown>) => projectCanvasRead({ nodes: [{ id: "shot", kind: "video", meta }], edges: [] }).nodes[0]!;
   const sentVariant = async (meta: Record<string, unknown>) => {
-    const body = await canvasWireBody(meta) as Record<string, unknown>;
-    return archetype.variants!.find((variant) => variant.modelKey === body.model)?.id;
+    const body = await canvasWireBody(meta);
+    expect(typeof body, `请求真发出去了：${JSON.stringify(body)}`).toBe("object");
+    // 线上的型号名和目录里的不一样（APIMart 不带 doubao- 前缀）：按档案登记的全部名字整串对。
+    const sent = archetype.variants!.find((variant) => [variant.modelKey, ...(variant.identifierPatterns ?? [])].includes(String((body as Record<string, unknown>).model)));
+    expect(sent, `发出去的型号是这个模型的某一档：${JSON.stringify(body)}`).toBeTruthy();
+    return sent!.id;
   };
 
   it.each(archetype.variants!.map((variant) => variant.id))("选了 %s：读回来是它，发出去也是它", async (variantId) => {
