@@ -148,7 +148,7 @@ async function gateSubtitle(ctx) {
 }
 
 export function cropBeforeTranslate(graph) {
-  const mutated = graph.replace(/(\]scale=w='[^']+':h='[^']+')(?=\[)/, '$1,crop=1080:1080:420:0')
+  const mutated = graph.replace(/(\]scale=w=\d+:h=\d+:force_original_aspect_ratio=\w+)(?=\[)/, '$1,crop=1080:1080:420:0')
   assert.notEqual(mutated, graph, 'framing_filter_missing')
   return mutated
 }
