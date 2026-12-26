@@ -183,8 +183,8 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
   // 「这一镜归制作流程生成」也是 canRunGenerationNode 的一个判据：它读的是制作落地 store，所以单独订它的 runs。
   const productionLandingRuns = useProductionCanvasLandingStore((state) => state.runs)
   const canGenerate = React.useMemo(
-    () => { void productionLandingRuns; return canRunGenerationNode(node, graph) },
-    [node, graph, productionLandingRuns],
+    () => { void productionLandingRuns; void modelOptions; return canRunGenerationNode(node, graph) },
+    [node, graph, productionLandingRuns, modelOptions],
   )
   // 跨槽依赖未满足（档案 slot.requiresAnyOf；如 Seedance 2.0 只放了参考音频、缺图/视频）。
   // 与 canGenerate 同一个判定（unmetReferenceDependencyForNode），composer 不再按 node.kind 重猜原因。

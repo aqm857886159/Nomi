@@ -20,6 +20,7 @@ import { sampleExpiry, sampleRowOf, type SampleExpiry, type SampleFacts, type Sa
 import { confirmAndRunNode } from '../../runner/generationRunController'
 import { useGenerationCanvasStore } from '../../store/generationCanvasStore'
 import { nodePreservedResultFailure } from '../../store/nodeRunOutcome'
+import type { NodeInlineFailure } from '../useNodeImageEditing'
 import { useSampleFinalCost, useSendCost, type SendCost } from '../../spend/useSendCost'
 import { SendCostAmount } from '../../spend/SendCostAmount'
 import { useComposerGraph } from '../composerGraphSnapshot'
@@ -49,16 +50,16 @@ export function NodeSampleRow({ node, onFeedback, flowWidth, readOnly = false, o
  */
 export function NodeBelowFailureStrip({
   node,
-  feedback,
-  onDismissFeedback,
+  failure,
+  onDismissFailure,
   inFlow = false,
   readOnly = false,
   offsetTop = 0,
   onSpace,
 }: {
   node: GenerationCanvasNode
-  feedback?: string | null
-  onDismissFeedback?: () => void
+  failure?: NodeInlineFailure | null
+  onDismissFailure?: () => void
   inFlow?: boolean
   readOnly?: boolean
   offsetTop?: number
@@ -68,8 +69,8 @@ export function NodeBelowFailureStrip({
   const hidden = useNodeOutsideRowsHidden() && !inFlow
   const stripRef = React.useRef<HTMLDivElement>(null)
   const regenFailure = nodePreservedResultFailure(node)
-  const inlineMessage = feedback?.trim() ? feedback : null
-  const active = Boolean(inlineMessage || regenFailure)
+  const inlineFailure = failure?.message.trim() ? failure : null
+  const active = Boolean(inlineFailure || regenFailure)
 
   React.useLayoutEffect(() => {
     if (!onSpace) return
@@ -87,20 +88,24 @@ export function NodeBelowFailureStrip({
 
   if (!active) return null
 
-  const regenReport = !inlineMessage && regenFailure ? classifyGenerationError(regenFailure) : null
-  const regenActions = !inlineMessage && regenFailure ? generationFailureActions(regenFailure) : null
-  const message = inlineMessage ?? regenReport?.reason ?? ''
-  const action = !readOnly && regenActions
-    ? regenActions.primary === 'open-model-access'
-      ? { label: t('onboardingProviders.entries.connectModel'), onClick: () => openModelAccess() }
-      : regenActions.primary === 'retry'
-        ? { label: t('generationCommon.observability.action.retry.main'), onClick: () => { void confirmAndRunNode(node.id, { initiator: 'user' }) } }
+  const regenReport = !inlineFailure && regenFailure ? classifyGenerationError(regenFailure) : null
+  const regenActions = !inlineFailure && regenFailure ? generationFailureActions(regenFailure) : null
+  const message = inlineFailure?.message ?? regenReport?.reason ?? ''
+  const action = readOnly
+    ? null
+    : inlineFailure
+      ? inlineFailure.onRetry
+        ? { label: t('generationCommon.observability.action.retry.main'), onClick: inlineFailure.onRetry }
         : null
-    : null
+      : regenActions?.primary === 'open-model-access'
+        ? { label: t('onboardingProviders.entries.connectModel'), onClick: () => openModelAccess() }
+        : regenActions?.primary === 'retry'
+          ? { label: t('generationCommon.observability.action.retry.main'), onClick: () => { void confirmAndRunNode(node.id, { initiator: 'user' }) } }
+          : null
 
   const handleDismiss = (event: React.MouseEvent<HTMLButtonElement>) => {
     event.stopPropagation()
-    if (inlineMessage) onDismissFeedback?.()
+    if (inlineFailure) onDismissFailure?.()
     if (regenFailure) useGenerationCanvasStore.getState().dismissNodeError(node.id)
   }
 

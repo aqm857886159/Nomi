@@ -9,9 +9,9 @@ const fixture = vi.hoisted(() => ({
   removeBackground: vi.fn(), fallback: vi.fn(), setters: [] as ReturnType<typeof vi.fn>[],
   callbacks: [] as Promise<unknown>[], selection: null as unknown,
   nodes: [] as GenerationCanvasNode[],
-  initialImageStatus: null as null | 'failed',
+  initialImageStatus: null as null | 'failed' | 'ready',
   boardState: null as null | import('./whiteboardTypes').WhiteboardState,
-  captureEffects: false, effects: [] as Array<() => void>, drawingHandle: null as null | import('./WhiteboardDrawingTool').WhiteboardDrawingToolHandle,
+  captureEffects: false, effects: [] as Array<() => void>, cleanups: [] as Array<() => void>, drawingHandle: null as null | import('./WhiteboardDrawingTool').WhiteboardDrawingToolHandle,
 }))
 vi.mock('react', async original => {
   const actual = await original<typeof import('react')>()
@@ -27,7 +27,7 @@ vi.mock('react', async original => {
         : typeof initial === 'function' ? initial() : initial === 'loading' && fixture.initialImageStatus ? fixture.initialImageStatus : initial, setter]
     },
     useRef: (current: unknown) => ({ current: current ?? { captureViewportFile: fixture.capture, getState: () => fixture.boardState, isBusy: () => false, getSceneTransforms: () => ({ offsets: {}, assetTransforms: {}, flips: {} }) } }),
-    useMemo: (compute: () => unknown) => compute(), useEffect: (callback: () => void) => { if (fixture.captureEffects) fixture.effects.push(callback) }, useLayoutEffect: () => {}, useImperativeHandle: (_ref: unknown, create: () => typeof fixture.drawingHandle) => { if (fixture.captureEffects) fixture.drawingHandle = create() },
+    useMemo: (compute: () => unknown) => compute(), useEffect: (callback: () => void | (() => void)) => { if (fixture.captureEffects) fixture.effects.push(() => { const cleanup = callback(); if (typeof cleanup === 'function') fixture.cleanups.push(cleanup) }) }, useLayoutEffect: () => {}, useImperativeHandle: (_ref: unknown, create: () => typeof fixture.drawingHandle) => { if (fixture.captureEffects) fixture.drawingHandle = create() },
     forwardRef: (component: unknown) => component,
   } }
 })
@@ -97,7 +97,7 @@ function screenshotProject() {
 const source = { id: 'source', kind: 'image', title: 'source', position: { x: 0, y: 0 } } as GenerationCanvasNode
 beforeEach(() => {
   vi.clearAllMocks(); fixture.controller = new AbortController(); fixture.setters = []; fixture.callbacks = []; fixture.selection = null
-  fixture.initialImageStatus = null; fixture.boardState = null; fixture.captureEffects = false; fixture.effects = []; fixture.drawingHandle = null
+  fixture.initialImageStatus = null; fixture.boardState = null; fixture.captureEffects = false; fixture.effects = []; fixture.cleanups = []; fixture.drawingHandle = null
   fixture.nodes = [source]
   fixture.add.mockReturnValue({ ...source, id: 'created' })
   fixture.persist.mockResolvedValue('nomi-local://stored')
@@ -420,10 +420,15 @@ it('Escape on a ready whiteboard cancels via onAbort instead of saving via onDon
   expect(onDone).toHaveBeenCalledOnce()
 })
 
-it('InlineWhiteboard abort cancels pending 250ms draft flush, skips unmount flush, and restores initial size/meta (Item 21)', () => {
+it('InlineWhiteboard abort cancels non-empty pending 250ms draft flush, skips unmount cleanup flush, and restores initial size/meta (Item 21)', () => {
   vi.useFakeTimers()
   try {
     fixture.captureEffects = true
+    const draftBoard: import('./whiteboardTypes').WhiteboardState = {
+      ...createDefaultWhiteboardState(),
+      strokes: [{ id: 's-1', layerId: 'layer-1', tool: 'brush', color: '#2563eb', size: 10, path: 'M 1 1 L 20 20', points: [[1, 1, 0.5], [20, 20, 0.5]] }],
+    }
+    fixture.boardState = draftBoard
     const originalResult = { id: 'orig-1', type: 'image' as const, url: 'nomi-local://orig', createdAt: 1 }
     fixture.nodes = [{
       ...source,
@@ -433,14 +438,17 @@ it('InlineWhiteboard abort cancels pending 250ms draft flush, skips unmount flus
     }]
     const onClose = vi.fn()
     const tree = InlineWhiteboard({ nodeId: 'source', sourceKind: 'image', initialImage: { url: 'nomi-local://orig', aspectRatio: '16:9' }, onClose })
+    // Run effects so React registers the unmount cleanup returned by useEffect(() => flushDraft, [flushDraft]).
+    fixture.effects[1]?.()
+    expect(fixture.cleanups.length).toBeGreaterThan(0)
     const tool = find(tree, node => typeof node.props.onAbort === 'function' && typeof node.props.onDraftChange === 'function')
-    // Simulate a doodle draft scheduled in the 250ms debounce window AND a prior flushed draft on the node.
+    // Simulate a non-empty doodle draft scheduled in the 250ms debounce window AND a prior flushed draft on the node.
     fixture.nodes = [{
       ...fixture.nodes[0],
       size: { width: 512, height: 512 },
       meta: {
         ...fixture.nodes[0].meta,
-        whiteboardState: createDefaultWhiteboardState(),
+        whiteboardState: draftBoard,
         whiteboardHasUnsavedChanges: true,
         userResized: true,
       },
@@ -448,9 +456,9 @@ it('InlineWhiteboard abort cancels pending 250ms draft flush, skips unmount flus
     ;(tool.props.onDraftChange as () => void)()
     ;(tool.props.onAbort as () => void)()
 
-    // Unmount effect (flushDraft) and advancing past 250ms must NOT re-flush the cancelled draft.
+    // Unmount cleanup (flushDraft) and advancing past 250ms must NOT re-flush the cancelled non-empty draft.
     const updatesAfterAbort = fixture.update.mock.calls.length
-    fixture.effects[1]?.()
+    for (const cleanup of fixture.cleanups) cleanup()
     vi.advanceTimersByTime(500)
 
     expect(onClose).toHaveBeenCalledOnce()

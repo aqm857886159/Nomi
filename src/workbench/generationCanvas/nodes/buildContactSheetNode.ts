@@ -35,7 +35,7 @@ export function computeGenerationStepperProgress(
     const kind = getGenerationNodeExecutionKind(node.kind)
     if (kind !== 'image' && kind !== 'video' && kind !== 'audio') continue
     if (node.meta?.source === 'contact-sheet' || node.result?.id?.startsWith('contact-sheet-')) continue
-    const completed = node.status === 'success' && Boolean(node.result?.url)
+    const completed = (node.status === 'success' || node.status === 'error') && Boolean(node.result?.url)
     if (!completed && hasQuickActionMeta(node)) continue
     total += 1
     if (completed) done += 1

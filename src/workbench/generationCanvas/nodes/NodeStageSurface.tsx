@@ -58,7 +58,7 @@ import { getGenerationNodeIcon } from './renderRegistry'
 import { isCardRenderKind, resolveNodeRenderKind } from './resolveRenderKind'
 import { nodeHasVersionCards } from './versionCards/nodeVersionEntries'
 import { NodeVersionCardsHost } from './versionCards/NodeVersionCardsHost'
-import { useNodeImageEditing } from './useNodeImageEditing'
+import { useNodeImageEditing, type NodeInlineFailure } from './useNodeImageEditing'
 import { useNodeMediaMeasurement } from './useNodeMediaMeasurement'
 import { useNodeMediaPreview } from './useNodeMediaPreview'
 import { useNodePanoramaHandlers, usePanoramaFullscreenTrigger } from './useNodePanoramaHandlers'
@@ -86,6 +86,7 @@ export type NodeStageSurfaceProps = {
   derivedReady?: boolean
   onFeedback: (message: string) => void
   onDismissFeedback?: () => void
+  onInlineFailure?: (failure: NodeInlineFailure | null) => void
   onOpenInCanvas?: () => void
   /**
    * `list-detail` 宿主自定义整体版面（A1）：舞台（画面）/ 画面下一行轻按钮 / 顶栏的「加到时间轴」与「⋯」，由详情页按自己的版式安放，
@@ -141,6 +142,7 @@ function NodeStageSurfaceBody({
   derivedReady = false,
   onFeedback,
   onDismissFeedback,
+  onInlineFailure,
   onOpenInCanvas,
   renderLayout,
 }: NodeStageSurfaceProps): JSX.Element {
@@ -161,7 +163,7 @@ function NodeStageSurfaceBody({
     onFeedback,
   )
   const mediaMeasurement = useNodeMediaMeasurement(node)
-  const imageEditing = useNodeImageEditing(node, effectiveSize, onFeedback, onDismissFeedback)
+  const imageEditing = useNodeImageEditing(node, effectiveSize, onFeedback, onDismissFeedback, onInlineFailure)
   const { editGrid, cancelEdit } = imageEditing
   useModalEscapeHandler(editGrid !== null, {
     canHandle: () => workspaceInputSurfaceIsActive(previewRef.current),

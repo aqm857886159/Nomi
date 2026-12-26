@@ -153,12 +153,12 @@ export default function InlineWhiteboard({
   }, [nodeId, onClose, projectLifetime, updateNode])
 
   const resizeBoard = React.useCallback((dimensions: { width: number; height: number }) => {
-    if (projectLifetime?.signal.aborted) return
+    if (abortedRef.current || projectLifetime?.signal.aborted) return
     const latest = useGenerationCanvasStore.getState().nodes.find(node => node.id === nodeId)
     if (!latest) return
     const width = dimensions.width * hostScaleRef.current
     const height = dimensions.height * hostScaleRef.current
-    updateNode(nodeId, { size: { width, height }, meta: { ...latest.meta, userResized: true, previewHeight: height } })
+    updateNode(nodeId, { size: { width, height }, meta: { ...latest.meta, userResized: true, previewHeight: height } }, { history: false })
   }, [nodeId, projectLifetime, updateNode])
 
   const setRasterBaseline = React.useCallback((state: WhiteboardState) => { savedStateRef.current = state }, [savedStateRef])

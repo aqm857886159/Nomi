@@ -114,6 +114,15 @@ export function nodePreservedResultFailure(node: Pick<GenerationCanvasNode, 'sta
   return node.error
 }
 
+/**
+ * 节点当前挂着未处理的生成失败（空卡 `status === 'error'`，或已有成品重生成失败保留 `status === 'success'` + `error`）。
+ * 批量「重试失败」与整组重试共用这一个真值，避免两处口径漂移。
+ */
+export function nodeHasGenerationError(node: Pick<GenerationCanvasNode, 'status' | 'error' | 'result'> | undefined | null): boolean {
+  if (!node) return false
+  return node.status === 'error' || Boolean(nodePreservedResultFailure(node))
+}
+
 /** Percent, narration and observation clocks are transient; task identity and takeover survive restart. */
 export function nodeProgressChangesRecovery(node: GenerationCanvasNode, patch: NodeRunOutcomePatch): boolean {
   if (patch.status !== undefined && patch.status !== node.status) return true

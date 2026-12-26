@@ -13,6 +13,7 @@ import { storyboardLabelSource } from '../../generation/list/storyboardLabels'
 import { resolveStoryboardShotLabel } from '../../../../electron/shared/canvas/storyboardShotLabel'
 import type { GenerationScopePlan, ScopeRowReason } from '../../../../electron/shared/agentCapabilities/generationShotScope'
 import { selectCanvasNodeById } from '../store/canvasNodeGenerationIndex'
+import { nodeHasGenerationError } from '../store/nodeRunOutcome'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import type { PlanRow } from '../../shared/PlanRows'
@@ -101,12 +102,12 @@ export function useGroupGenerateDisabledReason(nodeIds: readonly string[] | unde
 }
 
 export function canRetryNode(node: GenerationCanvasNode | undefined): boolean {
-  return node?.status === 'error' && offersPaidRerun(generationFailureActions(node.error ?? '', node.runs?.[0]))
+  return nodeHasGenerationError(node) && offersPaidRerun(generationFailureActions(node?.error ?? '', node?.runs?.[0]))
 }
 
 /** 整组重试带不带这一个（卡上的重试仍看 canRetryNode）。 */
 export function canBatchRetryNode(node: GenerationCanvasNode | undefined): boolean {
-  return node?.status === 'error' && joinsBatchRetry(generationFailureActions(node.error ?? '', node.runs?.[0]))
+  return nodeHasGenerationError(node) && joinsBatchRetry(generationFailureActions(node?.error ?? '', node?.runs?.[0]))
 }
 
 /** 确认卡还开着（或刚确认、还在开出价）的批：同一批再点一次不再开第二张卡（两张卡各确认一次 = 同一批花两份钱）。 */

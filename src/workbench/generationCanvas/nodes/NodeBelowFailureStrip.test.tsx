@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '../../../i18n'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
+import { useWhiteboardSession } from './whiteboard/whiteboardSession'
 import { NodeStageSurface } from './NodeStageSurface'
 import { NodeBelowFailureStrip } from './sampleRow/NodeSampleRow'
 
@@ -46,6 +47,7 @@ describe('Shared dismissible below-card failure strip & keeping good image uncov
   beforeEach(async () => {
     await i18n.changeLanguage('zh-CN')
     vi.clearAllMocks()
+    useWhiteboardSession.setState({ nodeId: null })
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
     vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
     vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }))
@@ -55,15 +57,16 @@ describe('Shared dismissible below-card failure strip & keeping good image uncov
   })
 
   afterEach(async () => {
+    useWhiteboardSession.setState({ nodeId: null })
     await act(async () => root.unmount())
     container.remove()
     vi.unstubAllGlobals()
   })
 
-  it('keeps good image uncovered (no pink overlay) on regenerate failure, renders dismissible below-card strip with Connect action, and dismisses on close', async () => {
+  it('keeps good image uncovered (no pink overlay) on regenerate failure, renders Connect Model action + dismiss button', async () => {
     const failedRegen = goodImageNode({
       status: 'success',
-      error: 'No model connected for image generation',
+      error: 'NOMI_ERR::api-key-missing:: API key missing',
     })
     useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [failedRegen], edges: [], groups: [], selectedNodeIds: [] })
 
@@ -79,8 +82,16 @@ describe('Shared dismissible below-card failure strip & keeping good image uncov
     expect(container.querySelector('[role="alert"]')).toBeNull()
     const strip = container.querySelector<HTMLElement>('[data-node-below-failure-strip="true"]')
     expect(strip).not.toBeNull()
-    expect(strip?.textContent).toBeTruthy()
 
+    // Connect Model action button is rendered and opens Model Access when clicked.
+    const connectBtn = Array.from(strip!.querySelectorAll('button')).find(
+      (btn) => btn.textContent?.trim() === i18n.t('onboardingProviders.entries.connectModel'),
+    )
+    expect(connectBtn).toBeDefined()
+    await act(async () => connectBtn!.click())
+    expect(openModelAccessMock).toHaveBeenCalledOnce()
+
+    // Close button dismisses error while preserving good image and status='success'.
     const dismissButton = strip!.querySelector<HTMLButtonElement>(`button[aria-label="${i18n.t('generationCommon.error.dismiss')}"]`)
     expect(dismissButton).not.toBeNull()
     await act(async () => dismissButton!.click())
@@ -90,7 +101,6 @@ describe('Shared dismissible below-card failure strip & keeping good image uncov
     expect(updated.error).toBeUndefined()
     expect(updated.result?.url).toBe('nomi-local://asset/p/good.png')
 
-    // Re-rendering with dismissed node removes the strip cleanly.
     await act(async () => {
       root.render(
         <MantineProvider env="test">
@@ -126,7 +136,8 @@ describe('Shared dismissible below-card failure strip & keeping good image uncov
     expect(container.querySelector('[role="alert"]')).not.toBeNull()
   })
 
-  it('shows inline cutout failure in the same below-card strip with close button and auto-clears on outgoing video action', async () => {
+  it('renders cutout failure with Retry + Close buttons in the below-card failure strip, and never renders benign feedback in the red strip', async () => {
+    const onRetry = vi.fn()
     const onDismiss = vi.fn()
     const node = goodImageNode()
     useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [node], edges: [], groups: [], selectedNodeIds: [] })
@@ -136,19 +147,37 @@ describe('Shared dismissible below-card failure strip & keeping good image uncov
         <MantineProvider env="test">
           <NodeBelowFailureStrip
             node={node}
-            feedback="抠图模型没下载下来"
-            onDismissFeedback={onDismiss}
+            failure={{ message: '抠图模型没下载下来', onRetry }}
+            onDismissFailure={onDismiss}
           />
         </MantineProvider>,
       )
     })
     const strip = container.querySelector<HTMLElement>('[data-node-below-failure-strip="true"]')
     expect(strip?.textContent).toContain('抠图模型没下载下来')
+    const retryBtn = Array.from(strip!.querySelectorAll('button')).find(
+      (btn) => btn.textContent?.trim() === i18n.t('generationCommon.observability.action.retry.main'),
+    )
+    expect(retryBtn).toBeDefined()
+    await act(async () => retryBtn!.click())
+    expect(onRetry).toHaveBeenCalledOnce()
+
     const dismissButton = strip!.querySelector<HTMLButtonElement>(`button[aria-label="${i18n.t('generationCommon.error.dismiss')}"]`)
     await act(async () => dismissButton!.click())
     expect(onDismiss).toHaveBeenCalledOnce()
 
-    // Auto-clear when a new outgoing edge (e.g. "生成视频" / derived quick action) is created from the node.
+    // Contrast: when no failure is passed (only benign feedback elsewhere), failure strip does not mount at all.
+    await act(async () => {
+      root.render(
+        <MantineProvider env="test">
+          <NodeBelowFailureStrip node={node} failure={null} onDismissFailure={onDismiss} />
+        </MantineProvider>,
+      )
+    })
+    expect(container.querySelector('[data-node-below-failure-strip="true"]')).toBeNull()
+  })
+
+  it('auto-clears retained regenerate error when opening whiteboard or creating an outgoing video node', async () => {
     const failedRegen = goodImageNode({ status: 'success', error: 'HTTP 500' })
     const videoNode: GenerationCanvasNode = {
       id: 'vid-1', kind: 'video', title: 'v', prompt: '', categoryId: 'shots', position: { x: 400, y: 0 }, status: 'idle',
@@ -163,6 +192,22 @@ describe('Shared dismissible below-card failure strip & keeping good image uncov
     })
     expect(container.querySelector('[data-node-below-failure-strip="true"]')).not.toBeNull()
 
+    // Opening whiteboard clears retained node.error on status='success'.
+    await act(async () => {
+      useWhiteboardSession.setState({ nodeId: 'img-1' })
+    })
+    expect(useGenerationCanvasStore.getState().nodes.find((n) => n.id === 'img-1')?.error).toBeUndefined()
+
+    // Restore failure and verify outgoing video edge also clears it.
+    useWhiteboardSession.setState({ nodeId: null })
+    useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [failedRegen, videoNode], edges: [], groups: [], selectedNodeIds: [] })
+    await act(async () => {
+      root.render(
+        <MantineProvider env="test">
+          <BaseGenerationNode node={failedRegen} selected={false} />
+        </MantineProvider>,
+      )
+    })
     await act(async () => {
       useGenerationCanvasStore.getState().connectNodes('img-1', 'vid-1', 'first_frame')
     })

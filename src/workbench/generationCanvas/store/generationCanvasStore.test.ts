@@ -1119,4 +1119,19 @@ describe('setNodeResultStackOpen · 往哪边铺在点开那一刻定下（纯�
     useGenerationCanvasStore.getState().undo()
     expect(useGenerationCanvasStore.getState().nodes[0]?.result?.id).toBe('v2')
   })
+
+  it('文档持久化快照摘除会话态 resultStackOpen / resultStackSide，重开后始终默认收起', () => {
+    const store = useGenerationCanvasStore.getState()
+    store.setNodeResultStackOpen('n', true, 'left')
+    store.updateNodePrompt('n', 'edited prompt')
+
+    const persisted = JSON.parse(JSON.stringify(useGenerationCanvasStore.getState().readDocumentSnapshot()))
+    expect(persisted.nodes[0]?.resultStackOpen).toBeUndefined()
+    expect(persisted.nodes[0]?.resultStackSide).toBeUndefined()
+
+    store.restoreSnapshot(persisted)
+    expect(useGenerationCanvasStore.getState().nodes[0]?.resultStackOpen).toBeUndefined()
+    expect(useGenerationCanvasStore.getState().nodes[0]?.resultStackSide).toBeUndefined()
+    expect(useGenerationCanvasStore.getState().nodes[0]?.prompt).toBe('edited prompt')
+  })
 })
