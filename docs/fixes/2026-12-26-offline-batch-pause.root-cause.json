@@ -1,6 +1,7 @@
 {
   "schema_version": 3,
   "id": "2026-12-26-offline-batch-pause",
+  "context": { "kind": "not-context-related" },
   "problem_type": "批量生成丢失影响调度的失败类别",
   "symptom": "断网后仍逐张提交，直到连续三次失败才暂停。",
   "direct_cause": "控制器只传是否计数，队列只根据次数暂停，提示固定为三连败。",
@@ -11,8 +12,7 @@
   "scope_paths": [
     "src/workbench/generationCanvas/runner/generationQueueStore.ts",
     "src/workbench/generationCanvas/runner/generationRunController.ts",
-    "src/workbench/taskCenter/TaskCenterPanel.tsx",
-    "src/i18n/resources.ts"
+    "src/workbench/taskCenter/TaskCenterPanel.tsx"
   ],
   "entry_points": [
     "生成剩余镜头的批量执行器",
