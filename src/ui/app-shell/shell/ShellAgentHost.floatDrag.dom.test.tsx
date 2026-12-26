@@ -27,7 +27,7 @@ function Agent(): React.ReactElement {
   )
 }
 
-function mouse(target: Element, type: string, x: number, y: number): void {
+function mouse(target: Element | Document, type: string, x: number, y: number): void {
   target.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0 }))
 }
 

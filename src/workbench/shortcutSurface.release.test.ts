@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // 按在时间轴 / 预览画面里，外面的焦点（按钮、输入框）要放开；别处一律不碰。jsdom 的点按本来就不移焦点，等同于被 preventDefault 吃掉的那一下。
-import { afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 
 import {
   installShortcutSurfaceTracker,
@@ -114,27 +114,32 @@ describe('outside focus is released when the pointer moves to the timeline or th
 })
 
 describe('space stays on a button only when the keyboard walked there', () => {
+  afterEach(() => { vi.restoreAllMocks() })
+
   // jsdom 不算 :focus-visible；这里替浏览器回答「焦点落下那一刻」的结果（真机由走查验）。
-  const focusAs = (visible: boolean) => {
+  const focusAs = (isVisible: () => boolean) => {
     mount()
     const button = byId('inside')
-    button.matches = (selector: string) => selector === ':focus-visible' ? visible : Element.prototype.matches.call(button, selector)
+    const matches = button.matches.bind(button)
+    vi.spyOn(button, 'matches').mockImplementation((selector) => selector === ':focus-visible' ? isVisible() : matches(selector))
     button.focus()
     return button
   }
 
   it('keeps space on a button reached by Tab', () => {
-    expect(keyboardHoldsControl(focusAs(true))).toBe(true)
+    expect(keyboardHoldsControl(focusAs(() => true))).toBe(true)
   })
 
   it('gives space to playback after a mouse click, even once later key presses make it focus-visible', () => {
-    const button = focusAs(false)
-    button.matches = () => true
+    let visible = false
+    const button = focusAs(() => visible)
+    visible = true
+    expect(button.matches(':focus-visible')).toBe(true)
     expect(keyboardHoldsControl(button)).toBe(false)
   })
 
   it('gives space to playback once the mouse is used again', () => {
-    const button = focusAs(true)
+    const button = focusAs(() => true)
     press('clip')
     expect(keyboardHoldsControl(button)).toBe(false)
   })

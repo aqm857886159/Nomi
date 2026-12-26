@@ -28,6 +28,20 @@
 | 6 | 语义镜 → 宿主候选（**唯一一处「模型面 → 宿主面」的翻译**） | `electron/shared/agentCapabilities/verbs/draftShotsProjection.ts:72 semanticsOf`（`:96-99` 拍平：`candidate.modelId` → `modelId`、`candidate.providerId` → `providerId`）；调用方 `electron/agentLane/laneVerbTransport.ts` | 宿主 | 出来是 `modelId` + `providerId`（宿主叫法） | 内 | `draftShotsProjection.test.ts` | 这里只拍平，**不查表、不判歧义**：写的名字对不对留给步骤 7 |
 | 7 | 宿主收下 / 补全 / 拒收 | `electron/capabilityCore/mcpGenerationTools.ts:294`（`resolveCreateShots`）→ `electron/capabilityCore/semanticGenerationCandidate.ts`：具名模型找供应商 `:401 identityForNamedModel`（只写 id 时按注册表顺序**第一家取胜**，不判歧义）；找最接近 `:218 nearestCatalogModel`（:246 拼 `供应商/模型`）；`modelLabel :251`；无默认 `:469`；`candidate` 缺省文案 `:447`；变体 / 方式核对 `electron/capabilityCore/executionContract.ts:348,359,362`、`electron/capabilityCore/mcpGenerationVideoResolve.ts:154,191,202` | 应用内 Agent 与外部客户端（同一个宿主入口） | 宿主叫法：`candidate.providerId` / `candidate.modelId`，标签印 `供应商/模型` | 共 | `generationProblemCodes.test.ts`、`semanticGenerationCandidate.test.ts`、`scripts/check-verb-host-conformance.mjs`（查值到没到宿主） | `list_models` 会在同 id 多家时报歧义，这里却取第一家——**两个入口对同一件事两种答案** |
 
+#### 7b. 分镜这一路的「档位」（2026-12-26 补；行号以 `fix/quote-is-what-we-send` 为准）
+
+同一个型号分标准、快速、Mini 几档，价钱和清晰度都不一样。上面 1–7 步只跟到「宿主收下」；写进分镜之后它还要走五步才变成一次真生成，以前断在第一步。**全程只有一个名字：`variantId`；画布节点上存在 `meta.archetype.variantId`。**
+
+| 这一步 | 以前 | 现在 | 谁守着 |
+|---|---|---|---|
+| 助手写进分镜：`add_shots` / `update_shots`（内）、`propose_storyboard_plan`（外） | 方案没有放它的格子，收下就丢，回执照说「已保存」 | 三处共用 `PlanModelChoice`（`electron/shared/storyboard/storyboardPlan.ts:47`）；改稿的入参表 `storyboardRowPatchSchema` 不认识的格当场拒（`storyboardSubjectAdapter.ts:106`）；外部入参表的键必须是方案里有的键，编译期判（`canvasModelShapes.ts` 的 `StoredBy`） | `unknownParameterKeys.docPlan.test.ts` 逐格：要么存住，要么当场说没改 |
+| 存 / 读方案 | zod 默认丢掉不认识的键 | `planModelFields` 里有 `variantId`；没点档位就不存，不替他写死默认那一档 | `storyboardPlanSchema` 往返；0.25.1 打开新项目照常，但它存一次会把档位丢掉 |
+| 报价、卡上写的字 | 另拼一份草稿，参数放在没人读的 `meta.params` | 草稿 = 落画布用的同一个 `plannedNodeMetaOf`（`plannedNodeMeta.ts:191`）；价、模型名、清晰度都从这张草稿读（`storyboardRowDrafts.ts`） | `electron/parity/storyboardQuoteParity.matrix.test.ts`：每个模型 × 方式 × 档位 × 清晰度 × 画幅 |
+| 真要发的请求 | 对，但和卡上那份是两回事 | 同一张节点 → `buildCatalogTaskRequest` | 同上；四条助手入口「用 Mini、480p、竖屏」从头跑到请求 |
+| 助手回头读画布 | 读 `meta.modeId` / `meta.variantId`，没有任何地方写这两个键 | 只有一个读法 `archetypeChoiceInMeta`（`electron/shared/modelArchetypes/entry.ts:247`） | `canvasRead` 测试 |
+
+**还没接上的**：外部 `patch_shots` 没有单改档位的格（写了会被拒，要改档位得重新交整份方案）；点确认时还没有绑定「是哪一份请求」，下一刀做，直接对这张草稿节点造出来的请求算哈希，不另设形状。
+
 ### 回程：拒收正文 → 面板上的失败行 → Agent 再读到 → 重试或熔断
 
 | # | 这一步是什么 | 谁产出（文件:行 · 函数） | 谁读 | 身份 / 参数叫什么 | 面 | 现在谁守着 | 已知缺口 |

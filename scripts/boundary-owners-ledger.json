@@ -1514,6 +1514,12 @@
   ],
   "retirements": [
     {
+      "contract": "docs/fixes/2026-10-30-typecheck-selector-js.root-cause.json",
+      "path": "scripts/lib/typecheckCoverage.mjs",
+      "symbol": "touchesTypecheck",
+      "reason": "按编译器文件清单挑工程的判据漏过只经 import 进工程的文件，整套删除。现在动过任何代码、JSON 或锁文件就全部工程都跑，不再有按文件挑选这件事，「只由实际根清单决定、不按扩展名预筛」这条不变量随之不再适用。"
+    },
+    {
       "contract": "docs/fixes/2026-09-09-process-feedback-overlay-collision.root-cause.json",
       "path": "src/workbench/generationCanvas/nodes/ConvertShotToVideoButton.tsx",
       "symbol": "ShotPreviewOverlays",
@@ -2148,6 +2154,18 @@
       "path": "electron/shared/agentCapabilities/modelFacingToolRegistry.ts",
       "symbol": "modelToolShowsReviewCard",
       "reason": "时间轴改动不再先问（设计卡 docs/plan/2026-12-23-agent-timeline-no-ask.md）：「这个工具应用前先给审阅卡」这一类工具整类没有了，回答它的函数随最后一个使用者删掉。面板认计划卡改为只看调用里有没有分镜行。"
+    },
+    {
+      "contract": "docs/fixes/2026-11-17-design-lab-local-relative.root-cause.json",
+      "path": "tests/ux/design-lab/visualMode.mjs",
+      "symbol": "decideVisualMode",
+      "reason": "「CI 和本机各比什么，只由一处选」这条不变量不再适用：仓库里存的图整套删除，两边都只剩一种比法——同一台机器把改前、改后各拍一遍，由 tests/ux/design-lab/localRelative.mjs#runLocalRelative 执行，没有第二种可选（方向检查 docs/engineering/direction-checks/2026-12-27-ci-second-cut.md）。"
+    },
+    {
+      "contract": "docs/fixes/2026-12-23-design-lab-orphan-runtime.root-cause.json",
+      "path": ".github/workflows/quality-gate.yml",
+      "symbol": "design-lab-macos",
+      "reason": "「像素比对与短末行在苹果机器上分两台跑，免得同机端口残留连累对方」不再适用：苹果机器那台删除。短末行仍阻断（design-lab-orphan，Linux 三片）；画面改由 .github/workflows/design-lab-pair.yml 在各自的机器上比，变了没人看过由 scripts/ci/labChangesSeen.mjs 在汇总作业里拦（方向检查 docs/engineering/direction-checks/2026-12-27-ci-second-cut.md）。"
     }
   ],
   "unverified": [
