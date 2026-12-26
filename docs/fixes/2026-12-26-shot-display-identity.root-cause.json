@@ -230,5 +230,9 @@
   "migration": "Read existing graph and timeline fields only. Selection and persisted data are unchanged.",
   "residual_risks": [
     "Desktop review must compare direct shots 04 and 09, long titles in both languages, failed images and mixed removal in both themes. No test or visual pass claimed."
-  ]
+  ],
+  "context": {
+    "kind": "multi-source-drift",
+    "evidence": "画布直接出的视频没有镜号，媒体库、时间轴片段和输入框三处各自只认分镜绑定，结果三处都不显示。"
+  }
 }
