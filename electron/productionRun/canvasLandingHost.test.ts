@@ -200,6 +200,9 @@ describe('canvasLandingHost.followRunChange', () => {
       h.change(failedRun)
       await vi.runAllTimersAsync()
       expect(h.requestRenderer).toHaveBeenCalledTimes(2)
+      // Shared per-projection resolver across followRunChange signature check + landOnce signature & landing -> 1 lookup per node.
+      expect(resolveNodeKind).toHaveBeenCalledTimes(1)
+      expect(resolveNodeKind).toHaveBeenCalledWith('proj-1', nodeId)
       const landedPayload = h.payloads[1]!
       expect(landedPayload.shots[0]!.generation).toMatchObject({
         state: 'failed',

@@ -207,7 +207,13 @@ export function createCanvasLandingHost(deps: CanvasLandingHostDeps): CanvasLand
       }
     },
   });
-  const landOnce = async (projectId: string, runId: string, existingOnly: boolean, reportUnmatched = false): Promise<boolean> => {
+  const landOnce = async (
+    projectId: string,
+    runId: string,
+    existingOnly: boolean,
+    reportUnmatched = false,
+    existingResolveNodeKind?: ResolveLandingNodeKind,
+  ): Promise<boolean> => {
     let run: ProductionRun | null | undefined;
     try {
       run = deps.readRun(projectId, runId);
@@ -219,7 +225,7 @@ export function createCanvasLandingHost(deps: CanvasLandingHostDeps): CanvasLand
     // （后者走 landBeforeDispatch，10-08 拍板「确认即落」）。已经落过的照常对账，免得重开项目把节点晾着。
     // 这道闸在投影上没有旁路：旁路就是「Agent 替你拟了方案」和「Agent 改了你的画布」的区别。
     if (run.origin.sourceDocument && !runHasBeenOnCanvas(run)) return false;
-    const resolveNodeKind = lazyNodeKindResolver(projectId, deps.resolveNodeKind);
+    const resolveNodeKind = existingResolveNodeKind ?? lazyNodeKindResolver(projectId, deps.resolveNodeKind);
     const signature = signatureOf(run, projectId, resolveNodeKind);
     const landed = await landCanvasForRun(run, {
       ...landingDeps(projectId, run, resolveNodeKind),
@@ -252,9 +258,10 @@ export function createCanvasLandingHost(deps: CanvasLandingHostDeps): CanvasLand
         return false;
       }
       if (!current || !deps.isProjectOpen(current.projectId)) return false;
-      const signature = signatureOf(current, current.projectId);
+      const resolveNodeKind = lazyNodeKindResolver(current.projectId, deps.resolveNodeKind);
+      const signature = signatureOf(current, current.projectId, resolveNodeKind);
       if (!signature || projectedSignature.get(key) === signature) return false;
-      return landOnce(current.projectId, current.runId, true);
+      return landOnce(current.projectId, current.runId, true, false, resolveNodeKind);
     }));
   };
   const landBeforeDispatch = async (projectId: string, runId: string): Promise<void> => {
