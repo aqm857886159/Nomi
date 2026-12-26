@@ -374,7 +374,8 @@ describe("invalid catalog schemas fail closed in place without quarantine or ove
     expect(store.readCatalog().vendors.map((v) => v.key)).toEqual(["fresh"]);
   });
 
-  it("preserves both create and query regardless of v2 row order ([create, query] vs [query, create]) and handles query-only rows", async () => {
+  it("preserves both create and query and byte-identical statusMapping regardless of v2 row order ([create, query] vs [query, create])", async () => {
+    const { resolveTaskStatus } = await import("../tasks/responseParsing");
     const createRow = {
       id: "m-job-create",
       vendorKey: "v2ord",
@@ -382,6 +383,7 @@ describe("invalid catalog schemas fail closed in place without quarantine or ove
       name: "Image (create)",
       enabled: true,
       requestMapping: { method: "POST", path: "/jobs" },
+      statusMapping: { succeeded: ["create_ok"], failed: ["create_err"] },
       createdAt: "2026-01-01T00:00:00.000Z",
     };
     const queryRow = {
@@ -391,6 +393,7 @@ describe("invalid catalog schemas fail closed in place without quarantine or ove
       name: "Image (query)",
       enabled: false,
       requestMapping: { method: "GET", path: "/status" },
+      statusMapping: { succeeded: ["poll_ok"], running: ["poll_run"] },
       createdAt: "2026-01-02T00:00:00.000Z",
     };
     const makeV2 = (mappings: unknown[]) => ({
@@ -413,7 +416,7 @@ describe("invalid catalog schemas fail closed in place without quarantine or ove
       query: { method: "GET", path: "/status" },
     });
 
-    // Order B: [query, create] -> must produce identical create + query + metadata!
+    // Order B: [query, create] -> must produce identical create + query + metadata + byte-identical statusMapping!
     vi.resetModules();
     fs.writeFileSync(catalogFile(), JSON.stringify(makeV2([queryRow, createRow])), "utf8");
     const storeB = await import("./catalogStore");
@@ -425,6 +428,14 @@ describe("invalid catalog schemas fail closed in place without quarantine or ove
       create: { method: "POST", path: "/jobs" },
       query: { method: "GET", path: "/status" },
     });
+    expect(JSON.stringify(migratedA.mappings[0]?.statusMapping)).toBe(JSON.stringify(migratedB.mappings[0]?.statusMapping));
+    expect(migratedA.mappings[0]?.statusMapping).toEqual({
+      failed: ["create_err"],
+      running: ["poll_run"],
+      succeeded: ["poll_ok", "create_ok"],
+    });
+    expect(resolveTaskStatus({ status: "poll_ok" }, null, migratedB.mappings[0]?.statusMapping, []).status).toBe("succeeded");
+    expect(resolveTaskStatus({ status: "create_ok" }, null, migratedB.mappings[0]?.statusMapping, []).status).toBe("succeeded");
 
     // Order C: standalone query-only row -> preserved without silent drop.
     vi.resetModules();

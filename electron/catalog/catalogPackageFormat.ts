@@ -57,6 +57,12 @@ export const emptyImportResult = (errors: string[]): CatalogImportResult => ({
   errors,
 });
 
+/** Sanitize untrusted package version labels before echoing them in import errors. */
+export function safePackageVersionLabel(raw: string): string {
+  const trimmed = raw.trim();
+  return /^[a-zA-Z0-9._-]{1,48}$/.test(trimmed) ? trimmed : "[unsupported-version]";
+}
+
 // 编译期桥：身份字段的名字与类型直接绑在 catalog 的 TS 类型上。
 // 这不是文档，是断言——重命名或改类型会让下面三行编译不过，schema 与 types.ts 无法悄悄漂移。
 type VendorIdentity = Pick<Vendor, "key" | "name" | "enabled">;

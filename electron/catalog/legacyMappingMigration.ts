@@ -38,6 +38,31 @@ export function extractLegacyStages(raw: unknown): {
   return out;
 }
 
+function mergeStatusMappings(
+  primary: Record<string, string[]> | undefined,
+  secondary: Record<string, string[]> | undefined,
+): Record<string, string[]> | undefined {
+  if (!primary && !secondary) return undefined;
+  const keys = Array.from(new Set([...Object.keys(primary || {}), ...Object.keys(secondary || {})])).sort();
+  if (keys.length === 0) return undefined;
+  const out: Record<string, string[]> = {};
+  for (const key of keys) {
+    const merged: string[] = [];
+    const seen = new Set<string>();
+    for (const source of [primary, secondary]) {
+      const list = source?.[key];
+      if (!Array.isArray(list)) continue;
+      for (const value of list) {
+        if (typeof value !== "string" || seen.has(value)) continue;
+        seen.add(value);
+        merged.push(value);
+      }
+    }
+    if (merged.length > 0) out[key] = merged;
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
 /**
  * Single source of truth for extracting executable stages from a legacy v1/v2 mapping row.
  * Shared by `validateCatalogDiskShape` and `normalizeLegacyMappings` so a row that passes
@@ -61,14 +86,14 @@ export function extractLegacyMappingRowStages(item: Record<string, unknown>): {
       if (stage.create) stages.create ||= stage.create;
       if (stage.query) stages.query ||= stage.query;
     }
-    if (stage.statusMapping) stages.statusMapping = { ...(stages.statusMapping || {}), ...stage.statusMapping };
+    if (stage.statusMapping) stages.statusMapping = mergeStatusMappings(stages.statusMapping, stage.statusMapping);
   }
   const directCreate = extractLegacyStages(item.create).create;
   const directQuery = extractLegacyStages(item.query).create;
   if (directCreate) stages.create ||= directCreate;
   if (directQuery) stages.query ||= directQuery;
   if (isJsonRecord(item.statusMapping)) {
-    stages.statusMapping = { ...(stages.statusMapping || {}), ...(item.statusMapping as Record<string, string[]>) };
+    stages.statusMapping = mergeStatusMappings(stages.statusMapping, item.statusMapping as Record<string, string[]>);
   }
   return stages;
 }
@@ -78,7 +103,8 @@ type LegacyMappingBucket = {
   taskKind: ProfileKind;
   create?: HttpOperation;
   query?: HttpOperation;
-  statusMapping?: Record<string, string[]>;
+  createStatusMapping?: Record<string, string[]>;
+  queryStatusMapping?: Record<string, string[]>;
   createItem?: Record<string, unknown>;
   fallbackItem: Record<string, unknown>;
 };
@@ -107,7 +133,11 @@ export function normalizeLegacyMappings(rawMappings: unknown): Mapping[] {
       bucket.query = stages.query;
     }
     if (stages.statusMapping) {
-      bucket.statusMapping = { ...(bucket.statusMapping || {}), ...stages.statusMapping };
+      if (stages.create && !stages.query) {
+        bucket.createStatusMapping = mergeStatusMappings(bucket.createStatusMapping, stages.statusMapping);
+      } else {
+        bucket.queryStatusMapping = mergeStatusMappings(bucket.queryStatusMapping, stages.statusMapping);
+      }
     }
   }
   const now = nowIso();
@@ -116,6 +146,7 @@ export function normalizeLegacyMappings(rawMappings: unknown): Mapping[] {
     const id = stringOrEmpty(primary.id).trim() || `mapping-${crypto.randomUUID()}`;
     const rawName = stringOrEmpty(primary.name);
     const createdAt = stringOrEmpty(primary.createdAt) || now;
+    const statusMapping = mergeStatusMappings(bucket.queryStatusMapping, bucket.createStatusMapping);
     return {
       id,
       vendorKey: bucket.vendorKey,
@@ -124,7 +155,7 @@ export function normalizeLegacyMappings(rawMappings: unknown): Mapping[] {
       enabled: typeof primary.enabled === "boolean" ? primary.enabled : true,
       create: bucket.create ?? (bucket.query as HttpOperation),
       ...(bucket.query ? { query: bucket.query } : {}),
-      ...(bucket.statusMapping ? { statusMapping: bucket.statusMapping } : {}),
+      ...(statusMapping ? { statusMapping } : {}),
       createdAt,
       updatedAt: now,
     };

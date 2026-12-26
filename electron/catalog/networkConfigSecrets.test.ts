@@ -864,5 +864,145 @@ describe("credential-bearing network config secure persistence", () => {
     expect(importRes.errors.length).toBeGreaterThan(0);
     expect(importRes.errors.join("\n")).not.toContain(syntheticPathKey);
     expect(importRes.errors.join("\n")).not.toContain("alice");
+
+    // 3) Synthetic path string in `payload.version` must be sanitized in import errors.
+    const syntheticVersionPath = ["", "Users", "secret", "path"].join("/");
+    const versionErrRes = store2.importModelCatalogPackage({ version: syntheticVersionPath, vendors: [] });
+    expect(versionErrRes.errors.length).toBeGreaterThan(0);
+    expect(versionErrRes.errors.join("\n")).not.toContain(syntheticVersionPath);
+    expect(versionErrRes.errors.join("\n")).not.toContain("secret");
+    expect(versionErrRes.errors.join("\n")).toContain("[unsupported-version]");
+  });
+
+  it("rejects same-source conflicting case-variant headers, collapses identical variants, and fails closed regardless of encrypted key order", async () => {
+    const sealed = (plain: string) => ({ enc: "safeStorage" as const, value: seal(plain).toString("base64") });
+    writeCatalog({
+      version: CURRENT_CATALOG_VERSION,
+      unverifiedUsableRecovered: true,
+      modelDeclarationDefaultsApplied: true,
+      vendors: [vendor({}, "relay")],
+      models: [],
+      mappings: [],
+      apiKeysByVendor: {},
+    });
+    const beforeRaw = fs.readFileSync(catalogFile(), "utf8");
+    const store1 = await import("./catalogStore");
+
+    // 1) Same-source conflicting values fail closed on both direct upsert and typed networkCredentials.set.
+    expect(() =>
+      store1.upsertModelCatalogVendor({
+        ...vendor({}, "relay"),
+        meta: { extraHeaders: { authorization: "first", Authorization: "second" } },
+      }),
+    ).toThrow(/CATALOG_NETWORK_HEADER_CONFLICT/);
+    expect(() =>
+      store1.mutateCatalog((tx) => {
+        tx.upsertVendor({
+          key: "relay",
+          networkCredentials: { mode: "set", extraHeaders: { authorization: "first", Authorization: "second" } },
+        });
+      }),
+    ).toThrow(/CATALOG_NETWORK_HEADER_CONFLICT/);
+    expect(fs.readFileSync(catalogFile(), "utf8")).toBe(beforeRaw);
+
+    // 2) Same-source identical trimmed values collapse to one single key on disk and in projection.
+    store1.upsertModelCatalogVendor({
+      ...vendor({}, "relay"),
+      meta: { extraHeaders: { authorization: " Bearer same ", Authorization: "Bearer same" } },
+    });
+    const saved = JSON.parse(fs.readFileSync(catalogFile(), "utf8"));
+    expect(Object.keys(saved.apiKeysByVendor.relay.networkConfig.extraHeaders)).toHaveLength(1);
+    const projected = store1.extractVendorExtraHeaders(store1.readCatalog().vendors[0]!)!;
+    expect(Object.keys(projected)).toHaveLength(1);
+    expect(Object.values(projected)).toEqual(["Bearer same"]);
+
+    // 3) Swapped-order conflicting duplicate encrypted headers on disk refuse writes identically in both orders
+    //    and collapse deterministically to one key in runtime projection.
+    const orders: Array<Record<string, { enc: "safeStorage"; value: string }>> = [
+      { authorization: sealed("Bearer v1"), Authorization: sealed("Bearer v2") },
+      { Authorization: sealed("Bearer v2"), authorization: sealed("Bearer v1") },
+    ];
+    const projectedByOrder: Array<Record<string, string>> = [];
+    for (const encryptedExtraHeaders of orders) {
+      vi.resetModules();
+      const diskObj = {
+        version: CURRENT_CATALOG_VERSION,
+        unverifiedUsableRecovered: true,
+        modelDeclarationDefaultsApplied: true,
+        vendors: [
+          vendor({ meta: { extraHeaders: { Authorization: "Bearer v1" } } }, "relay"),
+          vendor({}, "other"),
+        ],
+        models: [],
+        mappings: [],
+        apiKeysByVendor: {
+          relay: {
+            vendorKey: "relay",
+            apiKey: "",
+            enc: "plain",
+            enabled: false,
+            createdAt: timestamp,
+            updatedAt: timestamp,
+            networkConfig: { extraHeaders: encryptedExtraHeaders },
+          },
+        },
+      };
+      const rawDisk = JSON.stringify(diskObj, null, 2);
+      fs.writeFileSync(catalogFile(), rawDisk, "utf8");
+      const s = await import("./catalogStore");
+      const proj = s.extractVendorExtraHeaders(s.readCatalog().vendors[0]!)!;
+      expect(Object.keys(proj).filter((k) => k.toLowerCase() === "authorization")).toHaveLength(1);
+      projectedByOrder.push(proj);
+      expect(() =>
+        s.upsertModelCatalogModel({ vendorKey: "other", modelKey: "m1", labelZh: "M1", kind: "text", enabled: true }),
+      ).toThrow(/CATALOG_NETWORK_PLAINTEXT_LEAK_REFUSED|CATALOG_NETWORK_HEADER_CONFLICT/);
+      expect(fs.readFileSync(catalogFile(), "utf8")).toBe(rawDisk);
+    }
+    expect(projectedByOrder[0]).toEqual(projectedByOrder[1]);
+  });
+
+  it("strips hostile-only legacy extraHeaders in projection and never throws in extractVendorExtraHeaders or buildProfileHttpRequest", async () => {
+    writeCatalog({
+      version: CURRENT_CATALOG_VERSION,
+      unverifiedUsableRecovered: true,
+      modelDeclarationDefaultsApplied: true,
+      vendors: [
+        vendor({ baseUrlHint: "https://relay.example.com", meta: { keepMe: true, extraHeaders: { X: { toString: 1 } } } }, "relay"),
+      ],
+      models: [],
+      mappings: [],
+      apiKeysByVendor: {},
+    });
+    const store = await import("./catalogStore");
+    const { buildProfileHttpRequest } = await import("./profileHttpRequest");
+
+    const projectedVendor = store.readCatalog().vendors[0]!;
+    expect(projectedVendor.meta).toEqual({ keepMe: true });
+    expect(store.getModelCatalogSnapshot().vendors[0]?.meta).toEqual({ keepMe: true });
+    expect(store.extractVendorExtraHeaders(projectedVendor)).toBeUndefined();
+
+    // Even if a raw hostile vendor object bypasses projection directly into extractVendorExtraHeaders / buildProfileHttpRequest, never throw.
+    const rawHostileVendor: typeof projectedVendor = {
+      ...projectedVendor,
+      meta: { extraHeaders: { X: { toString: 1 } } },
+    };
+    expect(store.extractVendorExtraHeaders(rawHostileVendor)).toBeUndefined();
+    expect(() =>
+      buildProfileHttpRequest({
+        vendor: rawHostileVendor,
+        model: {
+          modelKey: "m1",
+          vendorKey: "relay",
+          labelZh: "M1",
+          kind: "image",
+          enabled: true,
+          createdAt: timestamp,
+          updatedAt: timestamp,
+        },
+        apiKey: "sk-test",
+        request: { kind: "text_to_image", prompt: "hi" },
+        operation: { method: "POST", path: "/v1/images" },
+      }),
+    ).not.toThrow();
   });
 });

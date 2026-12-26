@@ -100,36 +100,6 @@ function encryptProxyUrl(plain: string): EncryptedSecretValue | undefined {
   return trimmed ? encryptCustomSecretValue(trimmed) : undefined;
 }
 
-/** 把 extraHeaders（明文 map）逐值加密（保留头名，只加密值）。空 map = undefined。fail-closed。 */
-function encryptExtraHeaders(plain: Record<string, string>): Record<string, EncryptedSecretValue> | undefined {
-  const out: Record<string, EncryptedSecretValue> = {};
-  for (const [rawName, rawValue] of Object.entries(plain)) {
-    const name = rawName.trim();
-    if (!name || typeof rawValue !== "string") continue;
-    const value = rawValue.trim();
-    if (!value) continue;
-    out[name] = encryptCustomSecretValue(value);
-  }
-  return Object.keys(out).length > 0 ? out : undefined;
-}
-
-/** 解出整串 proxyUrl 明文（解不开 → 空串，与 apiKey 解密同容错）。 */
-export function decryptProxyUrl(record: EncryptedNetworkConfig | undefined): string {
-  return decryptCustomSecretValue(record?.proxyUrl);
-}
-
-/** 解出 extraHeaders 明文 map（逐值解密，头名保留）。 */
-export function decryptExtraHeaders(record: EncryptedNetworkConfig | undefined): Record<string, string> {
-  const out: Record<string, string> = {};
-  for (const [name, secret] of Object.entries(record?.extraHeaders || {})) {
-    const key = name.trim();
-    if (!key) continue;
-    const value = decryptCustomSecretValue(secret);
-    if (value) out[key] = value;
-  }
-  return out;
-}
-
 function canonicalHeaderName(name: string): string {
   return name.trim().toLowerCase();
 }
@@ -142,17 +112,98 @@ function safeDiagnosticKey(raw: string): string {
   return trimmed;
 }
 
-function findEncryptedHeader(
+/**
+ * Shared canonical HTTP header collector keyed by `canonicalHeaderName(name)`.
+ * Skips empty keys, non-string values, and empty trimmed values; collapses identical trimmed
+ * case-variant values to one entry; in `strict` mode fails closed on conflicting case variants.
+ */
+function collectCanonicalHeaders(raw: unknown, options: { strict: boolean }): Record<string, string> {
+  if (!isJsonRecord(raw)) return {};
+  const byCanonical = new Map<string, { name: string; value: string }>();
+  const entries = options.strict
+    ? Object.entries(raw)
+    : Object.entries(raw).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  for (const [rawName, rawValue] of entries) {
+    const name = rawName.trim();
+    if (!name || typeof rawValue !== "string") continue;
+    const value = rawValue.trim();
+    if (!value) continue;
+    const canonical = canonicalHeaderName(name);
+    const existing = byCanonical.get(canonical);
+    if (existing) {
+      if (existing.value !== value && options.strict) {
+        throw new Error(
+          `[catalog] refusing to write: conflicting case-variant extraHeaders["${safeDiagnosticKey(name)}"] (CATALOG_NETWORK_HEADER_CONFLICT).`,
+        );
+      }
+      continue;
+    }
+    byCanonical.set(canonical, { name, value });
+  }
+  const out: Record<string, string> = {};
+  for (const entry of byCanonical.values()) out[entry.name] = entry.value;
+  return out;
+}
+
+/** 把 extraHeaders（明文 map）逐值加密（保留头名，只加密值）。空 map = undefined。fail-closed。 */
+function encryptExtraHeaders(plain: Record<string, string>): Record<string, EncryptedSecretValue> | undefined {
+  const canonical = collectCanonicalHeaders(plain, { strict: true });
+  const out: Record<string, EncryptedSecretValue> = {};
+  for (const [name, value] of Object.entries(canonical)) {
+    out[name] = encryptCustomSecretValue(value);
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
+/** 解出整串 proxyUrl 明文（解不开 → 空串，与 apiKey 解密同容错）。 */
+export function decryptProxyUrl(record: EncryptedNetworkConfig | undefined): string {
+  return decryptCustomSecretValue(record?.proxyUrl);
+}
+
+/** 解出 extraHeaders 明文 map（逐值解密，按规范头名去重）。 */
+export function decryptExtraHeaders(record: EncryptedNetworkConfig | undefined): Record<string, string> {
+  const byCanonical = new Map<string, { name: string; value: string }>();
+  const entries = Object.entries(record?.extraHeaders || {}).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  for (const [name, secret] of entries) {
+    const key = name.trim();
+    if (!key) continue;
+    const value = decryptCustomSecretValue(secret);
+    if (value) byCanonical.set(canonicalHeaderName(key), { name: key, value });
+  }
+  const out: Record<string, string> = {};
+  for (const entry of byCanonical.values()) out[entry.name] = entry.value;
+  return out;
+}
+
+function findEncryptedHeaders(
   encryptedHeaders: Record<string, EncryptedSecretValue> | undefined,
   rawName: string,
-): EncryptedSecretValue | undefined {
-  if (!encryptedHeaders) return undefined;
+): Array<{ name: string; secret: EncryptedSecretValue }> {
+  if (!encryptedHeaders) return [];
   const target = canonicalHeaderName(rawName);
-  if (!target) return undefined;
+  if (!target) return [];
+  const matches: Array<{ name: string; secret: EncryptedSecretValue }> = [];
   for (const [key, secret] of Object.entries(encryptedHeaders)) {
-    if (canonicalHeaderName(key) === target) return secret;
+    if (secret?.value && canonicalHeaderName(key) === target) {
+      matches.push({ name: key, secret });
+    }
   }
-  return undefined;
+  return matches;
+}
+
+function hasDuplicateCanonicalEncryptedHeaders(
+  encryptedHeaders: Record<string, EncryptedSecretValue> | undefined,
+): boolean {
+  if (!encryptedHeaders) return false;
+  const seen = new Set<string>();
+  for (const [key, secret] of Object.entries(encryptedHeaders)) {
+    if (!secret?.value) continue;
+    const canonical = canonicalHeaderName(key);
+    if (!canonical) continue;
+    if (seen.has(canonical)) return true;
+    seen.add(canonical);
+  }
+  return false;
 }
 
 /**
@@ -182,7 +233,15 @@ export function applyPlainNetworkConfig(
     nextHeaders = encryptExtraHeaders(incoming.extraHeaders);
   } else if (incoming.mergeExtraHeaders && Object.keys(incoming.mergeExtraHeaders).length > 0) {
     const added = encryptExtraHeaders(incoming.mergeExtraHeaders);
-    if (added) nextHeaders = { ...(existingNetwork.extraHeaders || {}), ...added };
+    if (added) {
+      const merged: Record<string, EncryptedSecretValue> = { ...(existingNetwork.extraHeaders || {}) };
+      for (const [name, secret] of Object.entries(added)) {
+        if (findEncryptedHeaders(merged, name).length === 0) {
+          merged[name] = secret;
+        }
+      }
+      nextHeaders = merged;
+    }
   }
 
   const nextNetwork: EncryptedNetworkConfig = {
@@ -243,41 +302,37 @@ export function metaWithoutExtraHeaders(meta: unknown): unknown {
   return Object.keys(clean).length > 0 ? clean : undefined;
 }
 
-/** string→string, trimmed, dropping non-strings and empty keys/values (never coerces hostile objects). */
+/** string→string, trimmed, canonicalized, failing closed on conflicting case variants. */
 function normalizedExtraHeaders(raw: unknown): Record<string, string> {
-  if (!isJsonRecord(raw)) return {};
-  const out: Record<string, string> = {};
-  for (const [rawName, rawValue] of Object.entries(raw)) {
-    const name = rawName.trim();
-    if (!name || typeof rawValue !== "string") continue;
-    const value = rawValue.trim();
-    if (value) out[name] = value;
-  }
-  return out;
+  return collectCanonicalHeaders(raw, { strict: true });
 }
 
 /**
  * Reconcile persisted on-disk vendors against their encrypted networkConfig records (F29 recovery):
- *   - Clean vendors (no plaintext proxyUrl/extraHeaders) skip keychain entirely.
+ *   - Clean vendors (no plaintext proxyUrl/extraHeaders and no duplicate encrypted header variants)
+ *     skip keychain entirely.
  *   - Plaintext-only legacy fields (no corresponding ciphertext) stay preserved until explicit migration.
- *   - Redundant leaked plaintext proven equal to decrypted ciphertext is stripped per field so the
- *     next write heals the catalog cleanly without re-encrypting.
+ *   - Redundant leaked plaintext proven equal to ALL matching decrypted ciphertexts is stripped per
+ *     field so the next write heals the catalog cleanly without re-encrypting.
  *   - Locked ciphertext or plaintext/ciphertext value conflict keeps original data untouched so
- *     pre-write assertions fail closed instead of blindly dropping either copy.
+ *     pre-write assertions fail closed regardless of disk key order.
  */
 export function reconcilePersistedCatalogNetworkConfig(
   state: CatalogState,
   decryptSecret: (secret: EncryptedSecretValue) => string = decryptCustomSecretValue,
 ): { state: PersistedCatalogState; hadLockedCheck: boolean } {
   const apiKeysByVendor = state.apiKeysByVendor || {};
+  let nextApiKeysByVendor = apiKeysByVendor;
+  let apiKeysChanged = false;
   let hadLockedCheck = false;
   let vendorsChanged = false;
 
   const vendors = state.vendors.map((stored) => {
     const vendor = stored;
-    if (!hasLegacyNetworkConfigField(vendor)) return stored;
-
-    const encrypted = apiKeysByVendor[vendor.key]?.networkConfig;
+    const record = nextApiKeysByVendor[vendor.key];
+    const encrypted = record?.networkConfig;
+    const hasDupEncrypted = hasDuplicateCanonicalEncryptedHeaders(encrypted?.extraHeaders);
+    if (!hasLegacyNetworkConfigField(vendor) && !hasDupEncrypted) return stored;
     if (!encrypted) return stored;
 
     let nextNetwork = vendor.network;
@@ -303,13 +358,23 @@ export function reconcilePersistedCatalogNetworkConfig(
       for (const [rawName, rawValue] of Object.entries(metaRec.extraHeaders)) {
         const name = rawName.trim();
         const plainVal = typeof rawValue === "string" ? rawValue.trim() : "";
-        const encSecret = name ? findEncryptedHeader(encrypted.extraHeaders, name) : undefined;
-        if (name && plainVal && encSecret?.value) {
-          const decrypted = decryptSecret(encSecret).trim();
-          if (!decrypted) {
+        const encMatches = name ? findEncryptedHeaders(encrypted.extraHeaders, name) : [];
+        if (name && plainVal && encMatches.length > 0) {
+          let anyLocked = false;
+          let allEqual = true;
+          for (const match of encMatches) {
+            const decrypted = decryptSecret(match.secret).trim();
+            if (!decrypted) {
+              anyLocked = true;
+              allEqual = false;
+            } else if (decrypted !== plainVal) {
+              allEqual = false;
+            }
+          }
+          if (anyLocked) {
             hadLockedCheck = true;
             keptHeaders[rawName] = rawValue;
-          } else if (decrypted === plainVal) {
+          } else if (allEqual) {
             headersStripped = true;
           } else {
             keptHeaders[rawName] = rawValue;
@@ -328,6 +393,45 @@ export function reconcilePersistedCatalogNetworkConfig(
       }
     }
 
+    if (hasDupEncrypted && record && encrypted.extraHeaders) {
+      const grouped = new Map<string, Array<{ name: string; secret: EncryptedSecretValue }>>();
+      for (const [hName, secret] of Object.entries(encrypted.extraHeaders).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
+        const canonical = canonicalHeaderName(hName);
+        if (!canonical || !secret?.value) continue;
+        const list = grouped.get(canonical) ?? [];
+        list.push({ name: hName, secret });
+        grouped.set(canonical, list);
+      }
+      const dedupedHeaders: Record<string, EncryptedSecretValue> = {};
+      let collapsedAny = false;
+      for (const group of grouped.values()) {
+        if (group.length === 1) {
+          dedupedHeaders[group[0]!.name] = group[0]!.secret;
+          continue;
+        }
+        const values = group.map((entry) => decryptSecret(entry.secret).trim());
+        if (values.some((v) => !v)) {
+          hadLockedCheck = true;
+          for (const entry of group) dedupedHeaders[entry.name] = entry.secret;
+        } else if (values.every((v) => v === values[0])) {
+          dedupedHeaders[group[0]!.name] = group[0]!.secret;
+          collapsedAny = true;
+        } else {
+          for (const entry of group) dedupedHeaders[entry.name] = entry.secret;
+        }
+      }
+      if (collapsedAny) {
+        if (!apiKeysChanged) {
+          nextApiKeysByVendor = { ...apiKeysByVendor };
+          apiKeysChanged = true;
+        }
+        nextApiKeysByVendor[vendor.key] = {
+          ...record,
+          networkConfig: { ...encrypted, extraHeaders: dedupedHeaders },
+        };
+      }
+    }
+
     if (!changed) return stored;
     vendorsChanged = true;
     const updated: Vendor = { ...vendor };
@@ -338,8 +442,8 @@ export function reconcilePersistedCatalogNetworkConfig(
     return updated;
   });
 
-  const persisted = (vendorsChanged || !state.apiKeysByVendor
-    ? { ...state, vendors, apiKeysByVendor }
+  const persisted = (vendorsChanged || apiKeysChanged || !state.apiKeysByVendor
+    ? { ...state, vendors, apiKeysByVendor: nextApiKeysByVendor }
     : state) as PersistedCatalogState;
   return { state: persisted, hadLockedCheck };
 }
@@ -347,8 +451,8 @@ export function reconcilePersistedCatalogNetworkConfig(
 /**
  * Pre-write invariant: once a vendor's proxyUrl or extraHeaders entry is stored encrypted in
  * `apiKeysByVendor[key].networkConfig`, plaintext for that field MUST NOT be written back onto
- * the vendor row in `model-catalog.json` (catches projection leaks, unresolved conflicts, and
- * locked polluted catalogs before any bytes hit disk).
+ * the vendor row in `model-catalog.json`, and duplicate conflicting case-variant encrypted headers
+ * MUST NOT be silently carried across writes.
  */
 export function assertNoEncryptedNetworkPlaintextLeak(state: CatalogState): void {
   const apiKeysByVendor = state.apiKeysByVendor || {};
@@ -366,11 +470,25 @@ export function assertNoEncryptedNetworkPlaintextLeak(state: CatalogState): void
       for (const [rawName, rawValue] of Object.entries(metaRec.extraHeaders)) {
         const name = rawName.trim();
         const plainVal = typeof rawValue === "string" ? rawValue.trim() : "";
-        if (name && plainVal && findEncryptedHeader(encrypted.extraHeaders, name)?.value) {
+        if (name && plainVal && findEncryptedHeaders(encrypted.extraHeaders, name).length > 0) {
           throw new Error(
             `[catalog] refusing to write: vendor "${safeDiagnosticKey(vendor.key)}" has both encrypted and plaintext extraHeaders["${safeDiagnosticKey(name)}"] (CATALOG_NETWORK_PLAINTEXT_LEAK_REFUSED).`,
           );
         }
+      }
+    }
+    if (encrypted.extraHeaders) {
+      const seenCanonical = new Set<string>();
+      for (const [rawName, secret] of Object.entries(encrypted.extraHeaders)) {
+        if (!secret?.value) continue;
+        const canonical = canonicalHeaderName(rawName);
+        if (!canonical) continue;
+        if (seenCanonical.has(canonical)) {
+          throw new Error(
+            `[catalog] refusing to write: vendor "${safeDiagnosticKey(vendor.key)}" has conflicting duplicate encrypted extraHeaders["${safeDiagnosticKey(rawName)}"] (CATALOG_NETWORK_HEADER_CONFLICT).`,
+          );
+        }
+        seenCanonical.add(canonical);
       }
     }
   }
@@ -425,7 +543,7 @@ export function resolveNetworkConfigForWrite(
     const legacyHeaders = normalizedExtraHeaders(isJsonRecord(existing?.meta) ? existing.meta.extraHeaders : undefined);
     const missingFromEncrypted: Record<string, string> = {};
     for (const [name, value] of Object.entries(legacyHeaders)) {
-      if (!findEncryptedHeader(encrypted?.extraHeaders, name)?.value) {
+      if (findEncryptedHeaders(encrypted?.extraHeaders, name).length === 0) {
         missingFromEncrypted[name] = value;
       }
     }
@@ -466,7 +584,7 @@ function preserveUnencryptedLegacyNetworkFields(
   const unencryptedLegacyHeaders: Record<string, unknown> = {};
   if (options.keepLegacyHeaders && isJsonRecord(existing?.meta) && isJsonRecord(existing.meta.extraHeaders)) {
     for (const [hName, hVal] of Object.entries(existing.meta.extraHeaders)) {
-      if (!findEncryptedHeader(enc?.extraHeaders, hName.trim())?.value) {
+      if (findEncryptedHeaders(enc?.extraHeaders, hName).length === 0) {
         unencryptedLegacyHeaders[hName] = hVal;
       }
     }
@@ -582,26 +700,37 @@ export function projectPersistedCatalogState(
       };
       const proxyUrl = unlock(key?.networkConfig?.proxyUrl);
       if (proxyUrl) base.network = { ...vendor.network, proxyUrl };
-      const legacyHeaders = normalizedExtraHeaders(isJsonRecord(vendor.meta) ? vendor.meta.extraHeaders : undefined);
-      const decryptedHeaders: Record<string, string> = {};
-      const encryptedCanonical = new Set<string>();
-      for (const [name, secret] of Object.entries(key?.networkConfig?.extraHeaders ?? {})) {
+      const mergedMap = new Map<string, { name: string; value: string }>();
+      const legacyHeaders = collectCanonicalHeaders(
+        isJsonRecord(vendor.meta) ? vendor.meta.extraHeaders : undefined,
+        { strict: false },
+      );
+      for (const [name, value] of Object.entries(legacyHeaders)) {
+        mergedMap.set(canonicalHeaderName(name), { name, value });
+      }
+      const encryptedEntries = Object.entries(key?.networkConfig?.extraHeaders ?? {})
+        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+      for (const [name, secret] of encryptedEntries) {
         const trimmed = name.trim();
         if (!trimmed) continue;
         const value = unlock(secret);
         if (value) {
-          decryptedHeaders[trimmed] = value;
-          encryptedCanonical.add(canonicalHeaderName(trimmed));
+          mergedMap.set(canonicalHeaderName(trimmed), { name: trimmed, value });
         }
       }
       const mergedHeaders: Record<string, string> = {};
-      for (const [name, value] of Object.entries(legacyHeaders)) {
-        if (!encryptedCanonical.has(canonicalHeaderName(name))) {
-          mergedHeaders[name] = value;
-        }
+      for (const entry of mergedMap.values()) {
+        mergedHeaders[entry.name] = entry.value;
       }
-      Object.assign(mergedHeaders, decryptedHeaders);
-      if (Object.keys(mergedHeaders).length) base.meta = { ...(isJsonRecord(vendor.meta) && vendor.meta), extraHeaders: mergedHeaders };
+      const hasRawExtraHeaders = isJsonRecord(vendor.meta) && Object.prototype.hasOwnProperty.call(vendor.meta, "extraHeaders");
+      if (Object.keys(mergedHeaders).length > 0) {
+        const cleanMeta = metaWithoutExtraHeaders(vendor.meta);
+        base.meta = { ...(isJsonRecord(cleanMeta) ? cleanMeta : {}), extraHeaders: mergedHeaders };
+      } else if (hasRawExtraHeaders) {
+        const cleanMeta = metaWithoutExtraHeaders(vendor.meta);
+        if (cleanMeta === undefined) delete base.meta;
+        else base.meta = cleanMeta;
+      }
       return base;
     }),
     apiKeysByVendor,

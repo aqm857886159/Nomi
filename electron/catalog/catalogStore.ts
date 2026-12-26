@@ -630,7 +630,7 @@ export function importModelCatalogPackage(payload: unknown, options?: { conflict
   const declaredVersion = isJsonRecord(payload) ? payload.version : undefined;
   if (typeof declaredVersion === "string" && declaredVersion !== packages.CATALOG_PACKAGE_VERSION) {
     return packages.emptyImportResult([
-      `这份配置包的格式是 ${declaredVersion}，当前 Nomi 只认识 ${packages.CATALOG_PACKAGE_VERSION}。`
+      `这份配置包的格式是 ${packages.safePackageVersionLabel(declaredVersion)}，当前 Nomi 只认识 ${packages.CATALOG_PACKAGE_VERSION}。`
         + `多半是更新版本的 Nomi 导出的——请先升级 Nomi 再导入。你现在的配置一个字都没动。`,
     ]);
   }
