@@ -461,6 +461,8 @@ const english = {
 
 // 日本語版は一覧のみ。モデル名・メーカー名は英語版の製品表記、説明は一覧専用の日本語。
 const japanese = {
+  copy: 'コピー',
+  copied: 'コピーしました',
   crumbHome: 'ホーム',
   vendorNames: english.vendorNames,
   intents: {
