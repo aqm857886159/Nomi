@@ -428,7 +428,7 @@ export function runPreflight(argv = process.argv.slice(2), exec = execGhReadSync
   })()
   const sameRepo = originRepo && repo && originRepo.toLowerCase() !== repo.toLowerCase() ? null : (originRepo ?? repo ?? null)
   const readComment = (endpoint, expectedPath) => extractSameRepoCommentBody(JSON.parse(gh(['api', endpoint])), expectedPath)
-  const approvals = localApprovals({ pr: Number(prArg), root })
+  const approvals = localApprovals({ pr: Number(prArg) })
   const boardsCache = new Map()
   const touchesBoards = files.some((row) => String(row.path).replaceAll('\\', '/').startsWith('docs/design/boards/'))
   const cachedBoardsAt = (sha, label) => () => (touchesBoards ? must(label, () => boardsAtHead({ git, sha, cache: boardsCache })) : null)

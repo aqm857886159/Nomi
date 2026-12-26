@@ -534,38 +534,20 @@ export function describeSuppressionGrowth(subject) {
 // ── 确认记录文件 ──────────────────────────────────────────────────────────────────────────────────────────────
 /**
  * 解析唯一协调确认记录路径（消除多处分叉回落）：
- *   1. 优先环境变量 `NOMI_COORD_APPROVALS`；
- *   2. 仅当调用方显式传入 `root` 时，自动探测兄弟目录的单一 `approvals.jsonl`
- *      （`../nomi-coord/nomi-collab/approvals.jsonl`、`../nomi-collab/approvals.jsonl`，以及 worktree 上两级同名兄弟目录）；
- *   3. 不再回落到旧版 `Nomi-service/coord-handoff/approvals.jsonl` 或 `.git/nomi-delivery/coord-approvals.jsonl`，绝不写死用户主目录。
+ *   1. 只认环境变量 `NOMI_COORD_APPROVALS`；
+ *   2. 未设置直接返回 null（fail-closed，不再回落到旧版分叉路径，也不写死任何仓库名或用户主目录）。
  */
-export function resolveApprovalsPath({ env = process.env, root = null, existsSync = fs.existsSync } = {}) {
+export function resolveApprovalsPath({ env = process.env } = {}) {
   const explicit = typeof env?.[APPROVAL_ENV] === 'string' ? env[APPROVAL_ENV].trim() : ''
-  if (explicit) return explicit
-  if (!root) return null
-  const base = path.resolve(root)
-  const candidates = [
-    path.resolve(base, '..', 'nomi-coord', 'nomi-collab', 'approvals.jsonl'),
-    path.resolve(base, '..', 'nomi-collab', 'approvals.jsonl'),
-    path.resolve(base, '..', '..', 'nomi-coord', 'nomi-collab', 'approvals.jsonl'),
-    path.resolve(base, '..', '..', 'nomi-collab', 'approvals.jsonl'),
-  ]
-  for (const candidate of candidates) {
-    try {
-      if (existsSync(candidate)) return candidate
-    } catch {
-      // 忽略不可读路径继续探测
-    }
-  }
-  return null
+  return explicit || null
 }
 
 /**
  * 合并前扫描用：读本机确认记录，返回 approvals = { mode: 'local', lookup(kind, name, sha256) → boolean, unavailable?: 原因 }。
- * 环境变量没设（且未探测到兄弟目录唯一 approvals.jsonl） / 文件读不了 → unavailable（需要确认的项一律红，不当没有要求）。
+ * 环境变量没设 / 文件读不了 → unavailable（需要确认的项一律红，不当没有要求）。
  */
-export function localApprovals({ pr, env = process.env, root = null, readFile = (file) => fs.readFileSync(file, 'utf8'), existsSync = fs.existsSync } = {}) {
-  const file = resolveApprovalsPath({ env, root, existsSync })
+export function localApprovals({ pr, env = process.env, readFile = (file) => fs.readFileSync(file, 'utf8') } = {}) {
+  const file = resolveApprovalsPath({ env })
   if (!file) return { mode: 'local', pr, lookup: () => false, unavailable: `环境变量 ${APPROVAL_ENV} 没设置（协调确认记录文件的路径）` }
   let text
   try { text = readFile(file) } catch (error) { return { mode: 'local', pr, lookup: () => false, unavailable: `${APPROVAL_ENV} 指向的文件读不了：${String(error?.message ?? error).split('\n')[0]}` } }

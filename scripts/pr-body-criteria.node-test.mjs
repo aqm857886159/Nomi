@@ -15,7 +15,6 @@ import {
   checkEscapeContract,
   checkIndependentAcceptance,
   checkPaidRunId,
-  checkSaveFormatEvidence,
   classifyAcceptanceVerdict,
   classifyBottomLine,
   englishHeadingHint,
@@ -118,14 +117,27 @@ test('阻断 1（碰底线四样）：扣钱 / 权限放行 / 存盘格式 / 动
   }
 })
 
-test('阻断 2（真花过钱必须有运行号）：声称真花钱却无运行号或写占位词必拦，带具体运行号放行，没花钱放行', () => {
+test('阻断 2（真花过钱必须有运行号）：声称真花钱却无运行号或写占位词必拦，带具体运行号放行，没花钱或介绍规则放行', () => {
   assert.equal(checkPaidRunId(FIVE_LINE).ok, true)
   assert.equal(checkPaidRunId('4. 碰没碰钱和老项目：碰了钱，仅零花费单测，未真花钱').ok, true)
   assert.equal(checkPaidRunId('4. 碰没碰钱和老项目：真花过钱实跑 1 条，运行号：paid-20261226-01').ok, true)
   assert.equal(checkPaidRunId('- spend-paid-sample：https://github.com/o/r/actions/runs/51738603865').ok, true)
 
+  // 回归：第 1 行介绍规则（如「真花钱需运行号」），第 4 行声明没碰钱（零花费）→ 必须放行，不能误杀
+  const ruleDiscussionBody = [
+    '1. 做了什么：瘦身 pr-judgement，只保留 4 条硬底线（碰底线非作者通过、真花钱需运行号、存盘格式需老项目实证、零密钥）。',
+    '2. 创作者感觉到什么：合并更快、不再被形式门岗误拦。',
+    '3. 怎么验的（带图）：跑完 519 条单测。',
+    '4. 碰没碰钱和老项目：没碰钱、没碰权限放行、没碰老项目存盘格式、没动用户文件（零花费，仅开发交付脚本与 PR 模板）。',
+    '5. 删了什么：删除旧版文书形式检查。',
+  ].join('\n')
+  assert.equal(checkPaidRunId(ruleDiscussionBody).ok, true)
+  assert.equal(evaluatePrBody({ body: ruleDiscussionBody, files: [{ path: 'scripts/pr-body-criteria.mjs', status: 'M' }], stage: 'push', evidence: { headSha: HEAD40 } }).blocked, false)
+
   for (const bad of [
     '4. 碰没碰钱和老项目：真花过钱跑了一次验证',
+    '4. 碰没碰钱和老项目：碰了钱：跑了真付费实跑，待填',
+    '4. 碰没碰钱和老项目：碰了钱，花了 $0.42 实测生成',
     '4. 碰没碰钱和老项目：真付费抽检通过，运行号：待填',
     '4. 碰没碰钱和老项目：real spend ok, run id: TBD',
     '运行号：pending',

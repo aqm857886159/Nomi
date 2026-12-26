@@ -13,7 +13,7 @@ import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 
-import { checkBoardClaim, checkIndependentAcceptance, evaluatePrBody } from './pr-body-criteria.mjs'
+import { checkBoardClaim, checkIndependentAcceptance } from './pr-body-criteria.mjs'
 import { evidenceJudgementEnforced, inferRoutes } from './pr-judgement-lib.mjs'
 import { parsePerfEvidence } from './perf-scenarios-lib.mjs'
 import { checkPrBoardClaims } from './check-board-parity.mjs'
@@ -204,7 +204,6 @@ const TABLE = {
     ],
   },
 }
-const SCENARIOS = { ids: [], byId: new Map(), problems: [] }
 const CARD = [
   '## 设计卡',
   '| ★1 用户怎么用 | 谁在什么时刻 | 创作者点了按钮没有反应以便当场修好它 | 人工 |',
@@ -224,10 +223,6 @@ const FULL_CARD = CARD.replace('## 设计卡', ['## 设计卡', '线/负责人�
 ].join('\n'))
 const ACCEPT = acceptanceBody()
 const BOARDS = { Foo: { elements: [{ id: 'a', anchor: '[data-board="a"]', status: 'implemented' }, { id: 'b', anchor: '[data-board="b"]', status: 'implemented' }] } }
-const judge = (body, files, { createdAt = '2026-10-23T00:00:00Z', boards = BOARDS } = {}) => evaluatePrBody({
-  body, files, createdAt, table: TABLE, scenarios: SCENARIOS,
-  evidence: { headSha: HEAD, readReport: () => undefined, readRaw: () => null, boards },
-})
 const claimJudge = (body, files, { createdAt = '2026-10-23T00:00:00Z', boards = BOARDS } = {}) => {
   const res = checkBoardClaim(body, { inferred: inferRoutes(files, '', TABLE), files, strict: evidenceJudgementEnforced(TABLE, createdAt), table: TABLE, boards })
   return { blocked: !res.ok, lines: res.lines }

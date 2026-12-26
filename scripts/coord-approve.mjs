@@ -135,8 +135,8 @@ function buildSelfWrittenLocApproval({ argv, pr, git, now, fetch }) {
 }
 
 function main() {
-  const file = resolveApprovalsPath({ env: process.env, root: repoRoot })
-  if (!file) { console.error(`✖ 环境变量 ${APPROVAL_ENV} 没设置且未找到兄弟目录 approvals.jsonl（协调确认记录文件路径，不进仓库）`); return 1 }
+  const file = resolveApprovalsPath({ env: process.env })
+  if (!file) { console.error(`✖ 环境变量 ${APPROVAL_ENV} 没设置（协调确认记录文件路径，不进仓库）`); return 1 }
   try {
     const record = buildApproval({ argv: process.argv.slice(2) })
     fs.appendFileSync(file, `${JSON.stringify(record)}\n`)

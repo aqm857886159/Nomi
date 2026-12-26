@@ -329,13 +329,14 @@ export function checkBottomLineReview(body, { bottomLine, stage = 'merge', headS
   return { ok, applicable: true, lines }
 }
 
-const PAID_CLAIM_RE = /(?:真付费|真花(?:过|了)?钱|实际(?:扣费|付费|花费)|付费抽检|付费实跑|真机付费|spend-paid-sample|paid[\s-]*(?:run|sample|smoke|test)|real[\s-]*spend)/i
-const PAID_NEGATION_RE = /(?:没碰钱|未碰钱|不碰钱|没花钱|未花钱|不花钱|无花钱|未真付费|没有真花(?:过|了)?钱|未真花(?:过|了)?钱|未触发付费|未执行真付费|不涉及(?:花钱|扣费|付费)|零花费|0\s*元|no\s+paid|zero[\s-]*spend|协调豁免\s*[:：]|按约定由协调|合并前(?:执行|补跑))/i
+const PAID_CLAIM_RE = /(?:真花(?:过|了)钱|真花钱了|(?:已|跑了|跑过|完成|执行了|做了)\s*(?:真付费|真花钱|付费实跑|付费抽检)|实际(?:扣费|付费|花费)|花了\s*(?:[$¥￥]\s*\d|\d+(?:\.\d+)?\s*(?:元|美元|块|刀|美金|USD|CNY))|真付费(?:抽检|实跑|验证|通过|完成|跑)|付费(?:抽检|实跑)|真机付费|spend-paid-sample\s*[:：]|(?:ran|executed|completed|verified)\s+(?:a\s+)?(?:paid[\s-]*(?:run|sample|smoke|test)|real[\s-]*spend)|\b(?:paid[\s-]*(?:run|sample|smoke|test)|real[\s-]*spend)\b\s*(?:[:：=]|ok|pass|passed|done))/i
+const PAID_RULE_DESC_RE = /(?:真花(?:过|了)?钱|真付费|付费(?:实跑|抽检)|real[\s-]*spend|paid[\s-]*(?:run|sample))\s*(?:时)?(?:需|须|必须|要|应|才|拦截|检查|阻断|门岗|规则|判据|校验|要求|条款|逻辑)/gi
+const PAID_NEGATION_RE = /(?:没碰钱|未碰钱|不碰钱|没花钱|未花钱|不花钱|无花钱|无真付费|未真付费|没有真花(?:过|了)?钱|未真花(?:过|了)?钱|未触发付费|未执行真付费|不涉及(?:花钱|扣费|付费)|零花费|0\s*元|no\s+paid|zero[\s-]*spend|协调豁免\s*[:：]|按约定由协调|合并前(?:执行|补跑))/i
 const PAID_QUESTION_PREFIX_RE = /^\s*(?:[-*]\s*)?\d+\.\s*碰没碰钱和老项目\s*[:：]\s*/
 const REVIEW_QUOTE_LINE_RE = /^\s*(?:[-*]\s*)?(?:报告首行|报告第一行|结论原文)\s*[:：]/
 const PAID_UNVERIFIED_RE = /(?:未验证|不适用)\s*[:：]\s*\S{2,}/
 const PLACEHOLDER_RUN_ID = /^(?:待填|待定|待补|待出|无|暂无|暂无运行号|tbd|todo|pending|none|null|n\/a|xxx+|0{4,}|placeholder|<[^>]+>)$/i
-const EXPLICIT_RUN_ID_FIELD = /(?:运行号|run[\s_-]*id)\s*[:：=#]?\s*`?([^\s，,；;）)`]+)/gi
+const EXPLICIT_RUN_ID_FIELD = /(?:运行号|run[\s_-]*id)\s*[:：=#]\s*`?([^\s，,；;）)`]+)/gi
 const CONCRETE_RUN_ID_PATTERNS = [
   /actions\/runs\/\d{5,}/i,
   /(?:运行号|run[\s_-]*id|run#?)\s*[:：=#]?\s*`?([A-Za-z0-9][A-Za-z0-9._-]{3,})`?/i,
@@ -355,6 +356,7 @@ function extractConcreteRunId(text) {
 
 /**
  * 阻断 2：真花过钱必须有具体运行号（禁止占位词）。
+ * 区分「本 PR 确实执行了真付费实跑」与「正文介绍规则/明确声明没碰钱、零花费」。
  */
 export function checkPaidRunId(body, { paidStrict = false } = {}) {
   const prose = extractProseLines(body)
@@ -373,7 +375,7 @@ export function checkPaidRunId(body, { paidStrict = false } = {}) {
 
   const claimedLines = prose.filter((line) => {
     if (REVIEW_QUOTE_LINE_RE.test(line)) return false
-    const content = line.replace(PAID_QUESTION_PREFIX_RE, '')
+    const content = line.replace(PAID_QUESTION_PREFIX_RE, '').replace(PAID_RULE_DESC_RE, '')
     if (!PAID_CLAIM_RE.test(content)) return false
     if (PAID_NEGATION_RE.test(content)) return false
     if (!paidStrict && PAID_UNVERIFIED_RE.test(content)) return false
@@ -456,9 +458,9 @@ const FAKE_SECRET_WORD_RE = /^(?:placeholder|example|dummy|sample|test[-_]?only|
 const WECHAT_DBKEY_RE = /x'[0-9a-fA-F]{96}'/
 const WXID_RE = /\bwxid_[a-z0-9]{8,}\b/
 const LOCAL_PATH_RULES = [
-  { name: 'macOS 个人目录路径', re: /(?:^|[\s(`'"\[：:（「])\/Users\/[^\s)'"`\]，,；;）>]+/g },
-  { name: 'macOS 本机临时路径', re: /(?:^|[\s(`'"\[：:（「])\/private\/tmp\/[^\s)'"`\]，,；;）>]+/g },
-  { name: 'Windows 个人目录路径', re: /(?:^|[\s(`'"\[：:（「])[A-Za-z]:[\\/]Users[\\/][^\s)'"`\]，,；;）>]+/gi },
+  { name: 'macOS 个人目录路径', re: /(?:^|[\s(`'"[：:（「])\/Users\/[^\s)'"`\]，,；;）>]+/g },
+  { name: 'macOS 本机临时路径', re: /(?:^|[\s(`'"[：:（「])\/private\/tmp\/[^\s)'"`\]，,；;）>]+/g },
+  { name: 'Windows 个人目录路径', re: /(?:^|[\s(`'"[：:（「])[A-Za-z]:[\\/]Users[\\/][^\s)'"`\]，,；;）>]+/gi },
 ]
 
 /**

@@ -538,7 +538,7 @@ test('逃逸账本条目文件改名：钉死 --no-renames 后是一删一增，
   ])
 })
 
-test('唯一 approvals.jsonl 路径解析：优先 NOMI_COORD_APPROVALS，其次兄弟目录 nomi-collab/approvals.jsonl，绝不回落旧版分叉路径', (t) => {
+test('唯一 approvals.jsonl 路径解析：只认 NOMI_COORD_APPROVALS，未设置时 fail-closed，绝不回落旧版分叉路径', (t) => {
   const root = makeTempDir('approvals-resolve-')
   t.after(() => cleanupTestTemp(root))
   const fakeRepo = path.join(root, 'Nomi')
@@ -550,17 +550,12 @@ test('唯一 approvals.jsonl 路径解析：优先 NOMI_COORD_APPROVALS，其次
   fs.writeFileSync(legacyHandoff, '{"legacy":1}\n')
   fs.writeFileSync(legacyGit, '{"legacy":2}\n')
 
-  // 仅有旧版两个分叉文件时，必须返回 null（绝不读旧分叉）
-  assert.equal(resolveApprovalsPath({ env: {}, root: fakeRepo }), null)
+  // 未设置 NOMI_COORD_APPROVALS 时一律返回 null（fail-closed，绝不回落旧版分叉路径）
+  assert.equal(resolveApprovalsPath({ env: {} }), null)
+  assert.equal(resolveApprovalsPath({ env: { [APPROVAL_ENV]: '   ' } }), null)
 
-  // 存在兄弟目录 canonical nomi-collab/approvals.jsonl 时自动探测到
-  const canonical = path.join(root, 'nomi-coord', 'nomi-collab', 'approvals.jsonl')
-  fs.mkdirSync(path.dirname(canonical), { recursive: true })
-  fs.writeFileSync(canonical, '{"canonical":true}\n')
-  assert.equal(resolveApprovalsPath({ env: {}, root: fakeRepo }), canonical)
-
-  // 环境变量显式指定时优先
-  assert.equal(resolveApprovalsPath({ env: { [APPROVAL_ENV]: '/custom/a.jsonl' }, root: fakeRepo }), '/custom/a.jsonl')
+  // 显式设置 NOMI_COORD_APPROVALS 时原样返回
+  assert.equal(resolveApprovalsPath({ env: { [APPROVAL_ENV]: '/custom/a.jsonl' } }), '/custom/a.jsonl')
 })
 
 test('取数失败 = 没有结论：fetch 不到、本机缺对象、合同内容读不出来、浅克隆——都是「结论：✖ 取不到」，也不退回 GitHub API', (t) => {
@@ -784,13 +779,6 @@ test('Q-report-link：同仓库 PR / issue 评论链接经 gh api 读验收报�
 
 // ── 花钱类合并前要有真付费证据（2026-10-16，#1203 写「未验证」被合进来）：端到端走一遍 main()，只看真付费那一行 ──
 const SPEND_FILE = 'electron/capabilityCore/generationSpendDecision.ts'
-const spendBody = (paidLine) => [
-  '## 设计卡', '### 功能分类', '- [x] 花钱', '',
-  '## 验收证据',
-  '- spend-walks：tests/ux/agent-spend-card.walk.mjs',
-  ...(paidLine ? [paidLine] : []),
-  '- spend-fault-injection：tests/ux/full-walk/playbooks/pb07-failure-kinds.walk.mjs',
-].join('\n')
 const spendRepo = (t) => fixedCommitsPr(t, { base: { [SPEND_FILE]: 'export const a = 1\n' }, head: { [SPEND_FILE]: 'export const a = 2\n' } })
 
 test('花钱类 PR：声称真花过钱但无具体运行号或写占位词 → 扫描红；补上具体运行号 + 非作者通过 → 扫描绿', (t) => {

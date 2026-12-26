@@ -824,11 +824,6 @@
       "count": 1
     }
   },
-  "scripts/pr-judgement-lib.node-test.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "scripts/pre-push-contracts.mjs": {
     "no-useless-assignment": {
       "count": 1
