@@ -122,16 +122,16 @@ while IFS="$SEP" read -r SUB _WHERE FLAGS CONFIGS ENVS; do
 
   # ① -c core.hooksPath=...
   case ",$CONFIGS," in
-    *core.hooksPath*) block "\`git -c core.hooksPath=…\` 把钩子目录换掉了（子命令：$SUB）。" ;;
+    *core.hooksPath*) block "\`git -c core.hooksPath=…\` 把钩子目录换掉了（子命令：${SUB}）。" ;;
   esac
 
   # ④⑤ 前置环境赋值：core.hooksPath 覆盖 / hook 管理器关闭开关
   case ",$ENVS," in
     *core.hooksPath*)
-      block "环境变量把 core.hooksPath 覆盖掉了（$ENVS，子命令：$SUB）。" ;;
+      block "环境变量把 core.hooksPath 覆盖掉了（${ENVS}，子命令：${SUB}）。" ;;
   esac
   printf '%s\n' "$ENVS" | tr ',' '\n' | grep -qE '^(HUSKY=0?|HUSKY_SKIP_HOOKS=.+|SKIP_SIMPLE_GIT_HOOKS=.+|LEFTHOOK=0|GIT_CLONE_PROTECTION_ACTIVE=.*)$' &&
-    block "前置环境赋值关掉了钩子管理器（$ENVS，子命令：$SUB）。"
+    block "前置环境赋值关掉了钩子管理器（${ENVS}，子命令：${SUB}）。"
 
   # ② --no-verify（任何会产生提交的子命令）
   case ",$FLAGS," in
