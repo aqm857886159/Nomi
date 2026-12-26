@@ -19,7 +19,7 @@ vi.mock("../../logging/logger", () => ({ logError: vi.fn(), logWarn: vi.fn() }))
 import type { JianyingSendRequest } from "../../shared/contracts/jianyingTypes";
 import { resolveFfmpegPath } from "../ffmpegRunner";
 import { resolveFfprobePath } from "../mediaProbe";
-import { assertPublishable, capcutCompileRunner, draftNameFor, findJianying, STAGING_PREFIX, type CompileRunner } from "./jianyingDraft";
+import { assertPublishable, capcutCompileRunner, claimDraftName, findJianying, STAGING_PREFIX, type CompileRunner } from "./jianyingDraft";
 import { cancelJianyingSend, sendToJianying } from "./jianyingSend";
 
 const FPS = 30;
@@ -185,6 +185,27 @@ describe("sendToJianying", () => {
     const second = await sendToJianying(request(), { compile, now: NOW });
     expect(second).toMatchObject({ ok: true, draftName: "雨夜 追车 终版 12-23 1405 2" });
     expect(newDrafts()).toHaveLength(2);
+  }, 60_000);
+
+  it("treats a broken link at the draft's name as taken and leaves it alone", async () => {
+    const taken = path.join(draftsDir, "雨夜 追车 终版 12-23 1405");
+    fs.symlinkSync(path.join(draftsDir, "nowhere"), taken);
+    await expect(sendToJianying(request(), { compile, now: NOW })).resolves.toMatchObject({ ok: true, draftName: "雨夜 追车 终版 12-23 1405 2" });
+    expect(fs.lstatSync(taken).isSymbolicLink()).toBe(true);
+  }, 60_000);
+
+  it("keeps what someone else put under the name while the draft was being written", async () => {
+    const theirs = path.join(draftsDir, "雨夜 追车 终版 12-23 1405", "their.txt");
+    const result = await sendToJianying(request(), {
+      compile: async (input) => {
+        await compile(input);
+        fs.mkdirSync(path.dirname(theirs), { recursive: true });
+        fs.writeFileSync(theirs, "theirs");
+      },
+      now: NOW,
+    });
+    expect(result).toMatchObject({ ok: false, code: "failed" });
+    expect(fs.readdirSync(path.dirname(theirs))).toEqual(["their.txt"]);
   }, 60_000);
 
   it("reports layering, framing, lost video fade and a short source", async () => {
@@ -456,6 +477,7 @@ describe("draft safety checks", () => {
   });
 
   it("keeps folder names free of separators and colons", async () => {
-    expect(await draftNameFor("../a:b\\c", NOW, draftsDir)).toBe("a b c 12-23 1405");
+    expect(await claimDraftName("../a:b\\c", NOW, draftsDir)).toBe("a b c 12-23 1405");
+    expect(fs.readdirSync(draftsDir)).toContain("a b c 12-23 1405");
   });
 });

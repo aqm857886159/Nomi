@@ -59,15 +59,24 @@ export async function findJianying(env: NodeJS.ProcessEnv = process.env, home = 
   return { state: draftsDir === defaultDir ? "not_installed" : "drafts_unavailable" };
 }
 
-/** 项目名 + 月-日 时分。不带冒号（访达里会显示成斜杠），同名加序号，绝不覆盖。 */
-export async function draftNameFor(title: string, now: Date, draftsDir: string): Promise<string> {
+/**
+ * 项目名 + 月-日 时分，并当场建空目录把名字占住。不带冒号（访达里会显示成斜杠），撞名往后数一个。
+ * 占住 = `mkdir` 成功；「已存在」之外的错误（没权限之类）照抛，从不当成「没有」。
+ */
+export async function claimDraftName(title: string, now: Date, draftsDir: string): Promise<string> {
   const two = (value: number): string => String(value).padStart(2, "0");
   // eslint-disable-next-line no-control-regex -- 文件夹名要剔掉控制字符。
   const clean = title.replace(/[\u0000-\u001f/\\:*?"<>|]+/g, " ").replace(/\s+/g, " ").replace(/^[.\s]+/, "").slice(0, 60).trim() || "Nomi";
   const base = `${clean} ${two(now.getMonth() + 1)}-${two(now.getDate())} ${two(now.getHours())}${two(now.getMinutes())}`;
-  let name = base;
-  for (let index = 2; await pathExists(path.join(draftsDir, name)); index += 1) name = `${base} ${index}`;
-  return name;
+  for (let index = 1; ; index += 1) {
+    const name = index === 1 ? base : `${base} ${index}`;
+    try {
+      await fs.promises.mkdir(path.join(draftsDir, name));
+      return name;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+    }
+  }
 }
 
 export class JianyingDiskFullError extends Error {
@@ -212,7 +221,7 @@ export async function publishDraft(input: {
   await relocateDraft(stagedDraft, workRoot, finalDraft);
   await assertPublishable(stagedDraft, staging, finalDraft);
   signal.throwIfAborted();
-  if (await pathExists(finalDraft)) throw new Error("a draft with this name already exists");
+  // 换进先占下的空目录：里面一旦有了别的东西，改名会失败（ENOTEMPTY），不会盖掉。
   await renameWithRetry(stagedDraft, finalDraft);
   return finalDraft;
 }

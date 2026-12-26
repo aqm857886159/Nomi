@@ -16,7 +16,7 @@ import {
   assertDiskSpace,
   capcutCompileRunner,
   createStaging,
-  draftNameFor,
+  claimDraftName,
   findJianying,
   JianyingDiskFullError,
   publishDraft,
@@ -104,7 +104,10 @@ export async function sendToJianying(
     owned.staging = staging;
     await recordOwned(owned, recordPath);
     await assertDiskSpace(Object.values(assets).map((asset) => asset.absolutePath), staging);
-    const name = await draftNameFor(request.title, deps.now ?? new Date(), home.draftsDir);
+    const draftsRoot = await fs.promises.realpath(home.draftsDir);
+    const name = await claimDraftName(request.title, deps.now ?? new Date(), draftsRoot);
+    owned.claim = path.join(draftsRoot, name);
+    await recordOwned(owned, recordPath);
     const blackImagePath = path.join(staging, "nomi-black.png");
     await writeBlackImage(blackImagePath, manifest.profile.width, manifest.profile.height, signal);
     const { spec, differences } = buildJianyingSpec({ name, manifest, sources, textLayers: request.textLayers, blackImagePath });
