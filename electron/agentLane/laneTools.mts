@@ -77,14 +77,6 @@ function truncateForModel(text: string): { text: string; truncation?: LaneOutput
     maxBytes: LANE_MODEL_OUTPUT_MAX_BYTES,
   });
   if (!result.truncated || result.truncatedBy === null) return { text };
-  if (result.firstLineExceedsLimit) {
-    const bytes = Buffer.from(text, 'utf8');
-    let end = LANE_MODEL_OUTPUT_MAX_BYTES;
-    while (end > 0 && (bytes[end]! & 0xc0) === 0x80) end -= 1;
-    result.content = bytes.subarray(0, end).toString('utf8');
-    result.outputBytes = end;
-    result.outputLines = 1;
-  }
   const note = `\n\n[Truncated: showing the first ${result.outputLines} of ${result.totalLines} lines `
     + `(${formatSize(result.outputBytes)} of ${formatSize(result.totalBytes)}). `
     + 'The rest was not sent, so do not assume the content ends here. '

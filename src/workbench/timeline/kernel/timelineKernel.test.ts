@@ -263,6 +263,8 @@ describe('timeline kernel operations', () => {
       expect(result.timeline).toBe(state)
     }
     expect(applyTimelineOperation(state, { kind: 'text', action: 'remove', clipId: 'a' }).diagnostics[0].code).toBe('text_clip_not_found')
+    expect(applyTimelineOperation(state, { kind: 'remove', clipId: 'missing' }).diagnostics[0].code).toBe('clip_not_found')
+    // remove 认同一个选区：字幕的编号也删得掉。
     expect(applyTimelineOperation(state, { kind: 'remove', clipId: 'caption' }).timeline.textClips).toEqual([])
     expect(applyTimelineOperation(state, { kind: 'remove', clipId: 'caption-9' }).ok).toBe(false)
   })

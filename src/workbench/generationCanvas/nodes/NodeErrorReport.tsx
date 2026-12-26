@@ -19,7 +19,7 @@ import { getDesktopBridge } from '../../../desktop/bridge'
 import { nodeSelectedModelAddress } from './controls/parameterControlModel'
 import { generationFailureActions } from '../../observability/generationFailureActions'
 import { pickFailureButtons } from '../../../../electron/shared/generationFailureCopy'
-import { FAILURE_ACTION_ICON, customCallTargetOf, openCustomCallScript, focusNodeReferencesWhenReady, openModelAccess, openModelPickerIn } from '../../observability/failureActionPorts'
+import { FAILURE_ACTION_ICON, customCallTargetOf, openCustomCallScript, focusNodeReferencesWhenReady, openModelAccess, openNodeModelPickerWhenReady } from '../../observability/failureActionPorts'
 import { narrateErrorActionLabel, narrateModelKind, type GenerationErrorAction } from '../../observability/narrate'
 import { NODE_SCROLL_REGION_CLASS_NAME, useNodeScrollMore } from './nodeScrollRegionClassName'
 import { copyFailureDetails } from './copyFailureDetails'
@@ -79,6 +79,10 @@ export function NodeErrorReport({
   const { t } = useTranslation()
   const report = generationFailureActions(message, { ...run, productionRunId: productionMetaOf({ meta })?.runId })
   const copy = describeSurfaceFailure(message)
+  const genericUnknownReason = t('generationCommon.observability.error.unknown.reason')
+  const displayReason = report.kind === 'unknown' && report.reason && report.reason !== genericUnknownReason
+    ? report.reason
+    : copy.reason
   const unknownResult = report.primary === 'release-regenerate'
   const showSummary = summaryVisible
   const taskId = run?.taskId
@@ -147,9 +151,9 @@ export function NodeErrorReport({
   const handleSwitchModel = React.useCallback(
     (event?: StopEvent) => {
       event?.stopPropagation()
-      openModelPickerIn(rootRef.current?.closest('[data-node-id]'))
+      if (nodeId) void openNodeModelPickerWhenReady(nodeId, { focus: (id) => useGenerationCanvasStore.getState().selectNode(id) })
     },
-    [],
+    [nodeId],
   )
 
   const handleEditReferences = React.useCallback((event?: StopEvent) => {
@@ -319,7 +323,7 @@ export function NodeErrorReport({
       ref={rootRef}
       data-model-access-entry={MODEL_ACCESS_ENTRY.failureRecovery}
       role={unknownResult ? "status" : "alert"}
-      aria-label={unknownResult ? copy.reason : t('generationCommon.error.failedAria', { reason: copy.reason })}
+      aria-label={unknownResult ? displayReason : t('generationCommon.error.failedAria', { reason: displayReason })}
       className={cn(
         'absolute inset-0 z-[5] flex flex-col rounded-nomi p-4',
         // 不透明浅红底：盖住下面的棋盘格占位，缩放时也一眼看出是失败态。
@@ -329,7 +333,7 @@ export function NodeErrorReport({
       // （用户真机反馈）。放行 → 节点可拖可选、参数框正常弹；复制错误详情走卡里的「复制详情」按钮（不靠划选）。
     >
       <div className={cn("flex items-start gap-2", !showSummary && !unknownResult && "justify-end")}>
-        {unknownResult ? <><IconClockSearch size={16} stroke={1.6} className="mt-[1px] shrink-0 text-nomi-warning-ink" /><span className="min-w-0 flex-1 select-text cursor-text text-body font-bold leading-snug text-nomi-ink">{copy.reason}</span></> : showSummary ? <GenerationStatusBar feedback={{ phase: 'failed', message: copy.reason, active: false, late: false, previewLabel: '' }} /> : null}
+        {unknownResult ? <><IconClockSearch size={16} stroke={1.6} className="mt-[1px] shrink-0 text-nomi-warning-ink" /><span className="min-w-0 flex-1 select-text cursor-text text-body font-bold leading-snug text-nomi-ink">{displayReason}</span></> : showSummary ? <GenerationStatusBar feedback={{ phase: 'failed', message: displayReason, active: false, late: false, previewLabel: '' }} /> : null}
         {/* 收起：失败卡是铺满正文的遮罩，节点先前生成的片子就压在它下面——没有这颗钮，用户「一直看不了
             原本的视频」（2026-08-24 用户反馈，并在截图上把 × 画在了这个位置）。§1.5：它是 L2 情境控件，
             只随失败卡存在，且长在卡自己的不透明表面上、不是压在画面内容上（§1.5.3 那条硬规则）。
@@ -401,10 +405,11 @@ export function NodeErrorReport({
           return (
             <WorkbenchButton
               size="sm"
+              variant={unknownResult ? 'primary' : 'danger'}
               onClick={actionHandlers[primaryAction]}
               aria-label={label}
               data-board={successorTarget ? 'retired.fail-switch-successor' : undefined}
-              className={cn('shrink-0 whitespace-nowrap text-nomi-paper border-0', unknownResult ? 'bg-nomi-ink hover:bg-nomi-accent' : 'bg-workbench-danger hover:bg-workbench-danger-soft')}
+              className="shrink-0 whitespace-nowrap"
             >
               <PrimaryIcon size={13} stroke={1.6} />
               {label}

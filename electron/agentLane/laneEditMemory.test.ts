@@ -68,7 +68,7 @@ describe('创作者中途动过', () => {
   it('这一次不落，把现在的时间轴一起交回去；不用重读，原样再发一次就成', async () => {
     const lane = await openTimelineLane()
     await lane.call('read_timeline')
-    creator().removeTimelineClips(['clip-c'])
+    creator().removeTimelineClips(['clip-c'], false)
     creator().resizeTimelineClip('clip-b', 'right', -30)
     const refused = await lane.call('update_texts', retitle('回家'))
     if (refused.ok) throw new Error('没有拒绝')
@@ -93,7 +93,7 @@ describe('创作者中途动过', () => {
   it('没能把现在的样子交给它，就不算看过：再发还是不落，直到它读到', async () => {
     const lane = await openTimelineLane()
     await lane.call('read_timeline')
-    creator().removeTimelineClips(['clip-c'])
+    creator().removeTimelineClips(['clip-c'], false)
     lane.setReadable(false)
     for (const _ of [1, 2]) expect(saidNo(await lane.call('update_texts', retitle('回家')))).toContain('read_timeline')
     expect(texts()[0]).toBe('归途 0-30')
@@ -156,7 +156,7 @@ describe('撤销不用带编号', () => {
   })
 
   it('重开的对话里什么都没改过：没有可撤的', async () => {
-    creator().removeTimelineClips(['clip-c'])
+    creator().removeTimelineClips(['clip-c'], false)
     expect(saidNo(await (await openTimelineLane()).call('undo'))).toContain('no change of yours left to undo')
     expect(clips()).toEqual(START.slice(0, 2))
   })

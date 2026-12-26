@@ -20,11 +20,16 @@ type TextLayoutSpec = {
   lineHeight: number
 }
 
+export const DEFAULT_TEXT_POSITION: Readonly<Record<TimelineTextStyle, Vec2>> = {
+  caption: { x: 0.5, y: 0.86 },
+  title: { x: 0.5, y: 0.5 },
+}
+
 function getTextLayoutSpec(style: TimelineTextStyle): TextLayoutSpec {
   if (style === 'title') {
-    return { fontSizeFrac: 0.062, maxWidthFrac: 0.86, defaultCenter: { x: 0.5, y: 0.5 }, hasBackdrop: true, fontWeight: 600, lineHeight: 1.2 }
+    return { fontSizeFrac: 0.062, maxWidthFrac: 0.86, defaultCenter: DEFAULT_TEXT_POSITION.title, hasBackdrop: true, fontWeight: 600, lineHeight: 1.2 }
   }
-  return { fontSizeFrac: 0.04, maxWidthFrac: 0.82, defaultCenter: { x: 0.5, y: 0.86 }, hasBackdrop: true, fontWeight: 600, lineHeight: 1.3 }
+  return { fontSizeFrac: 0.04, maxWidthFrac: 0.82, defaultCenter: DEFAULT_TEXT_POSITION.caption, hasBackdrop: true, fontWeight: 600, lineHeight: 1.3 }
 }
 
 /** 解析 clip 的有效变换：position/scale 缺省 → 用 style 预设。rotation 预留默认 0。 */

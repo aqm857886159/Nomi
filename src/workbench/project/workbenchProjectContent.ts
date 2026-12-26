@@ -1,5 +1,6 @@
 import { persistableCategoryViewports } from '../../../electron/shared/canvas/canvasViewports'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
+import { saveCanvas } from '../generationCanvas/store/canvasSavedForm'
 import { useWorkbenchStore } from '../workbenchStore'
 import { getCanvasEventLastSeq } from '../generationCanvas/events/canvasEventEmitter'
 import { saveTimeline } from '../timeline/kernel/timelineSavedForm'
@@ -21,7 +22,7 @@ export function readCurrentWorkbenchProjectContent(): WorkbenchProjectContent {
     activeDocumentId: workbench.activeDocumentId,
     timeline: saveTimeline(liveTimeline(workbench), workbench.unreadTimelineContent, workbench.persistedTimelineScale),
     // S5-b-0:持久化走 document 视图(选区是会话态不进项目文件)
-    generationCanvas: generation.readDocumentSnapshot(),
+    generationCanvas: saveCanvas(generation.readDocumentSnapshot(), generation.unreadCanvasContent),
     categories: workbench.categories,
     // 当前已确认游标；保存队列会等待这份快照所覆盖的追加回执。
     generationCanvasLastSeq: getCanvasEventLastSeq(),
@@ -51,14 +52,14 @@ export const PROJECT_SESSION_FIELD_ROLES: Readonly<Record<string, Readonly<Recor
     projectAgentDraft: 'pending', projectAgentDraftDisplayText: 'pending', projectAgentDraftIntent: 'pending',
     projectAgentAttachments: 'pending', projectAgentReferences: 'pending', selectedLibraryPrompt: 'pending', creationActiveSkill: 'pending',
     persistedTimelineScale: { none: '手动确认的时间轴缩放数值' },
-    timelineFittedTo: { none: '上次适配用的时长与面板宽：跳过重复适配，也用来算能缩到多小' },
+    timelineFit: { none: '缩放是跟着全片走还是亲手定的，和面板宽' },
     timelinePlayheadFrame: { none: '实时播放头帧，持久化时并入 timeline.playheadFrame' },
-    timelineHistory: 'session-undo', detachedTimelineClips: 'session-undo',
+    timelineHistory: 'session-undo', detachedTimelineClips: 'session-undo', timelineClipboard: 'session-undo',
     workspaceMode: UI_STATE, activeCategoryId: UI_STATE, canvasFitNonce: UI_STATE, canvasFitCategoryId: UI_STATE,
     creationAiModeId: UI_STATE, storyboardPlannerLauncher: { none: '视图发布的回调函数，不是数据' },
     activeStoryboardId: UI_STATE, storyboardRowFocus: UI_STATE, projectAgentDraftRevision: UI_STATE, projectAgentAdmissionId: UI_STATE,
     projectAgentApprovalPolicy: UI_STATE, projectAgentDockCollapsed: UI_STATE, timelinePlaying: UI_STATE,
-    selectedTimelineClipIds: UI_STATE, selectedTextClipId: UI_STATE, timelineSnapGuide: UI_STATE, timelineSplitMode: UI_STATE,
+    selectedTimelineClipIds: UI_STATE, timelineSnapGuide: UI_STATE, timelineSplitMode: UI_STATE,
     editingPanelHistory: { none: '面板尺寸 / 显隐的撤销，不装文件' }, editingPanelKeep: UI_STATE, previewAssetKinds: UI_STATE,
   },
   sessionFrameStore: {
@@ -66,7 +67,7 @@ export const PROJECT_SESSION_FIELD_ROLES: Readonly<Record<string, Readonly<Recor
     metadata: { none: 'Agent 回执授权身份与 revision，不装素材地址' },
   },
   'useGenerationCanvasStore': {
-    nodes: 'content', edges: 'content', groups: 'content',
+    nodes: 'content', edges: 'content', groups: 'content', unreadCanvasContent: 'content',
     generationAiDraft: 'pending', heldNodeOutcomes: 'pending',
     generationAiMessages: { none: '画布 AI 已发出的对话记录：记的是过去说过什么，同助手对话历史' },
     projectId: UI_STATE, isReady: UI_STATE, selectedNodeIds: UI_STATE, pendingConnectionSourceId: UI_STATE,

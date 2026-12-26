@@ -185,6 +185,8 @@ export type ProductionJob = {
   model: string;
   idempotencyKey: string;
   providerTaskId?: string;
+  /** Known only at the end of the original script attempt. A saved first reply alone is not proof. */
+  scriptWritesAnswered?: boolean;
   /** Last provider status observed through the provider's query/reconcile capability. */
   providerStatus?: string;
   /** Closed control-plane state derived from providerStatus; absent on legacy jobs. */

@@ -245,6 +245,27 @@ export function main(argv = process.argv.slice(2), deps = {}) {
     return 1
   }
   log(checksVerdict.line)
+  if (!SHA_RE.test(String(result.baseSha ?? ''))) {
+    err(`✖ 扫描结果缺少有效基线提交（baseSha: ${String(result.baseSha ?? 'null')}），拒绝合并`)
+    return 1
+  }
+  let currentBaseSha
+  try {
+    const lsRemote = retryTransientSync(() => git(['ls-remote', 'origin', 'refs/heads/main']), { retryTimeouts: true })
+    const row = lsRemote.split('\n').find((line) => line.trim().endsWith('\trefs/heads/main'))
+    currentBaseSha = row ? row.split('\t')[0].trim() : ''
+  } catch (error) {
+    err(`✖ 合并前复核 origin/main 失败，拒绝合并：${String(error?.message ?? error).split('\n')[0]}`)
+    return 1
+  }
+  if (!SHA_RE.test(currentBaseSha)) {
+    err(`✖ 合并前复核 origin/main 拿不到有效提交号（收到 ${currentBaseSha || '空'}），拒绝合并`)
+    return 1
+  }
+  if (currentBaseSha !== result.baseSha) {
+    err(`✖ origin/main 在扫描与合并之间发生了变动（已扫描基线 ${result.baseSha.slice(0, 12)}，当前 ${currentBaseSha.slice(0, 12)}），请重跑 pnpm run merge:pr -- ${pr}`)
+    return 1
+  }
 
   // Step 6: 仅合并已扫描的精确提交 SHA（禁裸 merge、禁 squash、禁 admin）
   const mergeArgs = ['pr', 'merge', pr, '--merge', '--match-head-commit', scannedSha, ...repoArgs]

@@ -10,6 +10,8 @@
 //     量出来的数；量不了的规则首发基线必须为 0。
 import { execFileSync } from 'node:child_process'
 
+import { parseCatFileBatch } from './entryDirectory.mjs'
+
 export function judgeBaselineGrowth({ ruleIds, baseline, baseBaseline, measureOnBase }) {
   const errors = []
   for (const id of ruleIds) {
@@ -61,22 +63,34 @@ export function readJsonAtRevision(repoRoot, rev, file) {
  * 不 checkout、不解包到临时目录。返回 [{ path, text }]。
  */
 export function readTreeTexts(repoRoot, rev, prefixes, pattern) {
+  const { texts } = readTreeSnapshot(repoRoot, rev, prefixes, pattern)
+  return Array.from(texts, ([path, text]) => ({ path, text }))
+}
+
+// 路径与内容取自同一次 ls-tree。后续只按对象号取文本，不再解析分支，避免混进下一个提交。
+// 只需指纹的资源保留对象号，不把图片等二进制读到内存中。
+export function readTreeSnapshot(repoRoot, rev, prefixes, pattern) {
   const listing = execFileSync('git', ['ls-tree', '-r', '-z', rev, '--', ...prefixes], { cwd: repoRoot, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
-  const entries = listing.split('\0').filter(Boolean).map((line) => {
+  const entries = new Map()
+  const requested = new Map()
+  for (const line of listing.split('\0')) {
+    if (!line) continue
     const tab = line.indexOf('\t')
-    const [, type, sha] = line.slice(0, tab).split(' ')
-    return { type, sha, path: line.slice(tab + 1) }
-  }).filter((entry) => entry.type === 'blob' && pattern.test(entry.path))
-  if (!entries.length) return []
-  const raw = execFileSync('git', ['cat-file', '--batch'], { cwd: repoRoot, input: entries.map((entry) => entry.sha).join('\n') + '\n', maxBuffer: 512 * 1024 * 1024 })
-  const out = []
-  let offset = 0
-  for (const entry of entries) {
-    const headerEnd = raw.indexOf(0x0a, offset)
-    const header = raw.subarray(offset, headerEnd).toString('utf8').split(' ')
-    const size = Number(header[2])
-    out.push({ path: entry.path, text: raw.subarray(headerEnd + 1, headerEnd + 1 + size).toString('utf8') })
-    offset = headerEnd + 1 + size + 1
+    const [, type, oid] = line.slice(0, tab).split(' ')
+    const name = line.slice(tab + 1)
+    entries.set(name, oid)
+    if (type === 'blob' && pattern.test(name)) requested.set(name, oid)
   }
-  return out
+  const texts = new Map()
+  if (requested.size) {
+    const ids = [...new Set(requested.values())]
+    const raw = execFileSync('git', ['cat-file', '--batch'], { cwd: repoRoot, input: ids.join('\n') + '\n', maxBuffer: 512 * 1024 * 1024 })
+    const contents = parseCatFileBatch(raw, ids)
+    for (const [name, oid] of requested) {
+      const content = contents.get(oid)
+      if (content == null) throw new Error(`读取 Git 对象失败：${oid}（${name}）`)
+      texts.set(name, content)
+    }
+  }
+  return { entries, texts }
 }

@@ -40,7 +40,7 @@ function TimelineMiniPreviewPill({ onExpand }: { onExpand: () => void }): JSX.El
       type="button"
       className={cn(
         'workbench-timeline-minipreview__pill',
-        'absolute bottom-3 right-3 z-[8] inline-flex items-center gap-1.5',
+        'pointer-events-auto inline-flex items-center gap-1.5',
         'rounded-full border border-[var(--workbench-border)] bg-nomi-paper px-2.5 py-1.5',
         'text-micro font-medium text-nomi-ink-60 shadow-workbench-pop cursor-pointer',
         'hover:bg-nomi-ink-05 hover:text-nomi-ink',
@@ -101,12 +101,11 @@ function TimelineMiniPreviewLive({ onCollapse }: { onCollapse: () => void }): JS
     <div
       className={cn(
         'workbench-timeline-minipreview',
-        'absolute bottom-3 right-3 z-[8] w-[248px] overflow-hidden',
+        'pointer-events-auto w-[248px] overflow-hidden',
         'rounded-nomi border border-[var(--workbench-border)]',
         'bg-nomi-paper shadow-workbench-pop',
       )}
-      // 常驻底部：画布上的选择浮条得让开这一块（量法见
-      // generationCanvas/reactFlow/useCanvasBottomDockRects.ts）。
+      // 常驻底部：选择浮条避让（见 useCanvasBottomDockRects.ts）。
       data-canvas-bottom-dock="true"
       aria-label={t('timelineEditor.miniPreview.title')}
     >
