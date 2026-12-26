@@ -481,7 +481,7 @@ test('参数键矩阵三个供应商组都由原命令和共用量具的相关�
 })
 
 test('慢测试不进相关单测：重 parity 矩阵被命中时进 skipped 并写明原因，快对拍单测仍在 vitest 选测中', () => {
-  const paritySelection = relatedTests(['electron/shared/modelArchetypes/index.ts'], { root: repoRoot })
+  const paritySelection = relatedTests(['electron/shared/modelArchetypes/index.ts', 'electron/shared/modelArchetypes/entry.ts'], { root: repoRoot })
   for (const matrixFile of [
     'electron/parity/officialWire.matrix.test.ts',
     'electron/parity/paramValueType.parity.test.ts',
