@@ -30,7 +30,7 @@ import { datedDebtWarnings } from './lib/datedDebts.mjs'
 import { gitPaths } from './lib/gitPaths.mjs'
 import { parsePushRefs, pushDecision } from './lib/pushRound.mjs'
 import { resolvePullRequestBody } from './lib/prBody.mjs'
-import { processTreeSpawnOptions } from './lib/processTree.mjs'
+import { processTreeSpawnOptions, startTreeGuard } from './lib/processTree.mjs'
 import { TEST_FILE } from './lib/scanGuardDetect.mjs'
 import { implementationFiles, touchesGateInputs } from './pre-push-gate-inputs.mjs'
 import { CHANGED_PATHS_ENV as TYPECHECK_CHANGED_PATHS_ENV } from './typecheck.mjs'
@@ -188,7 +188,7 @@ export const SCAN_TESTS = Object.freeze([
   // 设计实验室的纯 node 结构检查（#1145 在 CI 才撞到 mirrors 行号越界）；完整的 check:design-lab（tsc + 像素比对 + python 锁）留在 CI
   { name: 'check:design-lab-mirrors', argv: ['scripts/check-design-lab.mjs', '--mirrors-only'], rerun: 'node scripts/check-design-lab.mjs --mirrors-only', when: (files) => touchesGateInputs('check:design-lab-mirrors', files) },
   // 整库类型检查（10-09 #1137 合 main 后 3 处 TS2345，推送前不跑 typecheck）：增量模式复用 node_modules/.cache/nomi-typecheck 的缓存，首次约 100 秒、之后约 30 秒；最慢，排在任务队列最前。
-  // 2026-12-05 起只跑被改动碰到的那几份（envFor 把改动交给 typecheck.mjs 的 typecheckJobsFor 挑），超时照实报「结果未知」、不放行
+  // 2026-12-05 起只跑被改动碰到的那几份（envFor 把改动交给 typecheck.mjs 的 typecheckJobsFor 挑）
   { name: 'typecheck', argv: ['scripts/typecheck.mjs', '--incremental'], envFor: (files) => (files === null ? {} : { [TYPECHECK_CHANGED_PATHS_ENV]: JSON.stringify(files) }), rerun: 'node scripts/typecheck.mjs --incremental（只想重跑这次挑中的几份：用上面输出里「单独重跑这几份」那一行）', when: (files) => touchesGateInputs('typecheck', files) },
   { name: 'test:temp-helper', argv: ['--test', 'scripts/check-test-temp-static.node-test.mjs', 'scripts/_test-temp.node-test.mjs'], rerun: 'node --test scripts/check-test-temp-static.node-test.mjs scripts/_test-temp.node-test.mjs', when: (files) => touchesGateInputs('test:temp-helper', files) },
   // 官网数据过期核对：只跑 check:site 里的 site-data 一项（单跑约 2 秒，纯 node + tsx 加载）；完整 check:site 其余几项要构建产物，留在 CI
@@ -307,13 +307,15 @@ export function changedFiles() {
   }
 }
 
-/** 单道门岗的硬超时（冷缓存首次 typecheck 约 100 秒是最长的一项）；超时终止子进程、打印门名和耗时、该门按红处理。 */
+/** 单道门岗的硬超时（冷缓存首次 typecheck 约 100 秒是最长的一项）；超时终止子进程、打印门名和耗时，这道门记「没跑完」。 */
 export const GATE_TIMEOUT_MS = 240_000
-/** 整个钩子的硬超时：超过就终止所有仍在跑的子进程、点名它们、返回非零，不会无限挂住。 */
+/** 整个钩子的硬超时：超过就终止所有仍在跑的子进程，没跑完的门一样记「没跑完」，不会无限挂住。 */
 export const HOOK_TIMEOUT_MS = 600_000
 
 /** 仍在跑的子进程：{ child → { name, started } }，给整体超时点名并终止用。 */
 const running = new Map()
+/** 每道门自成一组，钩子没了它们不会跟着没：都登记给看守。第一次要起门时才起它。 */
+let guard
 
 export function runNode(argv, env = {}, { timeoutMs = GATE_TIMEOUT_MS, name = argv.join(' ') } = {}) {
   return new Promise((resolve) => {
@@ -327,6 +329,8 @@ export function runNode(argv, env = {}, { timeoutMs = GATE_TIMEOUT_MS, name = ar
     for (const key of Object.keys(childEnv)) if (/^GIT_/.test(key)) delete childEnv[key]
     const child = spawn(process.execPath, argv, { cwd: repoRoot, env: childEnv, stdio: ['ignore', 'pipe', 'pipe'], ...processTreeSpawnOptions() })
     running.set(child, { name, started })
+    guard ??= startTreeGuard()
+    guard.track(child)
     let output = ''
     let settled = false
     const finish = (result) => {
@@ -334,6 +338,7 @@ export function runNode(argv, env = {}, { timeoutMs = GATE_TIMEOUT_MS, name = ar
       settled = true
       clearTimeout(timer)
       running.delete(child)
+      guard.release(child)
       resolve(result)
     }
     let timedOut = false
@@ -341,7 +346,7 @@ export function runNode(argv, env = {}, { timeoutMs = GATE_TIMEOUT_MS, name = ar
       timedOut = true
       running.delete(child) // 它已经归这一处收尾，整体超时不要再对它发第二次杀
       const notice = `[pre-push] 超时：${name} 跑了 ${((Date.now() - started) / 1000).toFixed(1)} 秒仍未结束（上限 ${timeoutMs / 1000} 秒），已终止`
-      // 收尾期间 close 事件会先到（被杀的进程 status 为 null → 1），所以用 timedOut 挡住它改写结果；状态码恒为 124（formatSummary 照实报「超时，结果未知」，不放行）
+      // 收尾期间 close 事件会先到（被杀的进程 status 为 null → 1），所以用 timedOut 挡住它改写结果；状态码恒为 124（formatSummary 照实报「没跑完」）
       terminateAndReclaim([child]).then((outcome) => finish({ status: TIMED_OUT, output: `${output}\n${notice}${reclaimNote(outcome)}`, ms: Date.now() - started }))
     }, timeoutMs)
     child.stdout.on('data', (chunk) => { output += chunk })
@@ -391,26 +396,39 @@ async function pool(tasks, limit, maxHeavy = MAX_HEAVY_CONCURRENCY) {
   })
 }
 
-/** 跑完所有任务，但整体最多 deadlineMs：到点就终止仍在跑的子进程并点名。返回 { results, timedOut, stillRunning }。 */
+/** 跑完所有任务，但整体最多 deadlineMs：到点就终止仍在跑的子进程并点名。返回 { results, timedOut, stillRunning }；到点时 results 是期限前真跑完的那几道。 */
 export async function runWithDeadline(tasks, limit, deadlineMs, { maxHeavy = MAX_HEAVY_CONCURRENCY } = {}) {
   let timer
   // 期限一到先同步记下来：杀树 + 等树退干净 + 回收要几毫秒，这期间被杀子进程的 close 会让任务池先「跑完」。
   // 所以到期后 ① 池里还没开始的任务不再起（否则期限之后还在起新的门岗子进程）；② 池的结果让位给期限的结果，
   // 否则整体超时会被当成「全跑完了」（pre-push-contracts.node-test.mjs 的「整个钩子超过期限」用例守着）。
   let expired = false
+  const finishedInTime = []
   const deadline = new Promise((resolve) => {
     timer = setTimeout(() => {
       expired = true
       const stillRunning = [...running.values()].map((entry) => `${entry.name}（${((Date.now() - entry.started) / 1000).toFixed(0)}s）`)
-      terminateAndReclaim([...running.keys()]).then((outcome) => resolve({ results: [], timedOut: true, stillRunning, ...outcome }))
+      terminateAndReclaim([...running.keys()]).then((outcome) => resolve({ results: finishedInTime, timedOut: true, stillRunning, ...outcome }))
     }, deadlineMs)
   })
-  const guarded = tasks.map((task) => Object.assign(() => (expired ? Promise.resolve(null) : task()), task?.heavy ? { heavy: true } : {}))
+  // 期限之后才结束的不收：那是被我们杀掉的，它的非零不是真红。
+  const guarded = tasks.map((task) => Object.assign(async () => {
+    if (expired) return null
+    const result = await task()
+    if (!expired) finishedInTime.push(result)
+    return result
+  }, task?.heavy ? { heavy: true } : {}))
   const finished = pool(guarded, limit, maxHeavy).then((results) => (expired ? deadline : { results, timedOut: false, stillRunning: [] }))
   const outcome = await Promise.race([finished, deadline])
   clearTimeout(timer)
   return outcome
 }
+
+/** 该跑的门里没有结果的（总时限到了还在跑、或还没轮到）补成「没跑完」，和单道超时走同一条判定。 */
+export const withUnfinished = (results, names) => [
+  ...results,
+  ...names.filter((name) => !results.some((result) => result.name === name)).map((name) => ({ name, status: TIMED_OUT, output: '', ms: 0 })),
+]
 
 const tail = (text, lines) => String(text).trimEnd().split('\n').slice(-lines).join('\n')
 
@@ -422,34 +440,35 @@ export const rerunCommand = (name) => {
   return scan ? scan.rerun : `pnpm run ${name}`
 }
 
-/** runNode 超时恒给 124：那道门**结果未知**——既不是「过了」也不是「没过」，照实这么写，但同样不放行（复盘 2026-12-05）。 */
+/**
+ * runNode 超时恒给 124：那道门没跑完，既不是「过了」也不是「没过」，照实写，永远不改成 0。
+ * 只有没跑完、没有一条真红 → 放行：云端一条不少地再跑，红了合不进主线。2026-12-05 起这里曾经拦，
+ * 机器一忙就把没错的代码拦在外面，重推又让机器更忙；2026-12-27 换回放行，来历见
+ * docs/engineering/direction-checks/2026-12-05-pre-push-timeout-soft-pass.md 开头。
+ */
 export const TIMED_OUT = 124
 
 const markOf = (result) => (result.status === 0 ? '✅' : result.status === TIMED_OUT ? '⏱' : '✖')
-const verdictOf = (result) => (result.status === TIMED_OUT ? ' 超时，结果未知（没跑完，不放行）' : '')
+const verdictOf = (result) => (result.status === TIMED_OUT ? ' 没跑完，云端会跑完整的，红了照样合不进主线' : '')
 
+/** failed 只收真红，拦不拦推送只看它；没跑完的（124）各打一行，不进 failed。 */
 export function formatSummary(results) {
-  const failed = results.filter((result) => result.status !== 0)
+  const failed = results.filter((result) => result.status !== 0 && result.status !== TIMED_OUT)
   const out = []
   for (const result of results) out.push(`[pre-push] ${markOf(result)} ${result.name}（${(result.ms / 1000).toFixed(1)}s）${verdictOf(result)}${result.note ? ` ${result.note}` : ''}`)
   for (const result of results) if (result.status === 0) out.push(...datedDebtWarnings(result.output))
   if (failed.length === 0) return { text: out.join('\n'), failed }
   out.push('')
   for (const result of failed) out.push(`──── ${markOf(result)} ${result.name} ────`, tail(result.output, FAILURE_TAIL_LINES), '')
-  const red = failed.filter((result) => result.status !== TIMED_OUT)
-  const unknown = failed.filter((result) => result.status === TIMED_OUT)
-  out.push(`[pre-push] BLOCKED：${[
-    red.length ? `${red.length} 项没过：${red.map((result) => result.name).join('、')}` : '',
-    unknown.length ? `${unknown.length} 项超时，结果未知：${unknown.map((result) => result.name).join('、')}` : '',
-  ].filter(Boolean).join('；')}`)
-  out.push('先在本机改好或跑完（这些都是几秒到几十秒的事），别推出去换一轮 40 分钟的 CI。单独重跑那一道：')
+  out.push(`[pre-push] BLOCKED：${failed.length} 项没过：${failed.map((result) => result.name).join('、')}`)
+  out.push('先在本机改好（这些都是几秒到几十秒的事），别推出去换一轮 40 分钟的 CI。单独重跑那一道：')
   for (const result of failed) out.push(`  ${rerunCommand(result.name)}`)
   return { text: out.join('\n'), failed }
 }
 
 /**
- * 跑一道扫描型门岗（SCAN_TESTS 的一项），结果原样交回：超时就是 TIMED_OUT（124），这里不改判——
- * 2026-12-05 以前 typecheck 在这一步被「软超时」改判成 0（#1799 的 TS2345 因此漏到 CI）。timeoutMs 只给测试注入。
+ * 跑一道扫描型门岗（SCAN_TESTS 的一项），结果原样交回：超时就是 TIMED_OUT（124），这里不改判成 0，
+ * 拦不拦只由 formatSummary 一处定。timeoutMs 只给测试注入。
  */
 export async function runScanTest(scan, files, { argv = scan.argvFor ? scan.argvFor(files) : scan.argv, timeoutMs = GATE_TIMEOUT_MS } = {}) {
   return { name: scan.name, ...(await runNode(argv, scan.envFor?.(files) ?? {}, { name: scan.name, timeoutMs })) }
@@ -583,12 +602,8 @@ export async function main(argv = process.argv.slice(2), { stdinText = null, hoo
   const tasks = buildTaskQueue(entries)
   const started = Date.now()
   const outcome = await runWithDeadline(tasks, CONCURRENCY, hookTimeoutMs, { maxHeavy: MAX_HEAVY_CONCURRENCY })
-  if (outcome.timedOut) {
-    console.error(`[pre-push] BLOCKED：整个钩子超过 ${hookTimeoutMs / 1000} 秒仍未结束，已终止。仍在跑：${outcome.stillRunning.join('、') || '（无）'}${reclaimNote(outcome)}`)
-    blockContext.gates = ['pre-push:timeout', ...outcome.stillRunning.map((entry) => entry.replace(/（\d+s）$/, ''))]
-    return 1
-  }
-  const results = outcome.results
+  if (outcome.timedOut) console.error(`[pre-push] 整个钩子超过 ${hookTimeoutMs / 1000} 秒仍未结束，已终止。仍在跑：${outcome.stillRunning.join('、') || '（无）'}${reclaimNote(outcome)}`)
+  const results = withUnfinished(outcome.results, entries.map((entry) => entry.name))
   const { text, failed } = formatSummary(results)
   console.error(text)
   blockContext.gates = failed.map((result) => result.name)

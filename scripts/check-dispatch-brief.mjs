@@ -8,7 +8,8 @@
 // ⑨ 路径落在交接处表（docs/engineering/seams.json）里、近期又修过（规则 RW「反复修先停下看类根因」）：
 //    要有一行「交接处：<名字>，读了 <全图路径>」或「交接处：<名字>，不算同一处：<理由>」；表外路径照旧。
 // ⑩ 实现线和验收线的目标合同：做完只按「目标：」那句判，判据要能失败——写明目标测试在「什么都不做」「全部拦下」两个没做成的版本上都红
-//    （全部拦下确无意义可写「全部拦下不适用：<理由>」，什么都不做不许豁免）；实现线自验另要设计卡 ★9 反例红绿（明确纯测试 / 文档 / 配置任务只免这一项）。
+//    （全部拦下确无意义可写「全部拦下不适用：<理由>」，什么都不做不许豁免）；实现线另要一句「新测试在主线上是红的」；
+//    碰扣钱、权限放行、存盘格式、用户文件的，改成在自验里写反例，最多三条、不要日志（明确纯测试 / 文档 / 配置任务免这一项）。
 // ⑪ 11-22 起从协调本机私有脚本搬进来的通用规则（不读计划表 / 决定账本 / 创作者动作图的那些），见 orchestrationProblems：
 //    不许叫子线本机跑全量（放行写「本机全量：<理由>」）；实现线要写量到它的走查、推送前快检、eslint、正文判据；
 //    出图、方向复盘、碰热点的要写「难在哪：」（不许写不适用），改模型看得见的工具、改默认值的再写「凭什么是它：」；界面验收要真点；起真窗要提 verify-nomi；
@@ -29,6 +30,8 @@ import { loadSeams, SEAM_WINDOW_DAYS } from './fix-churn-units.mjs'
 const loadModule = createRequire(import.meta.url)
 let capabilityIndexCache
 const capabilityIndexMod = () => (capabilityIndexCache ??= loadModule('./build-capability-index.mjs'))
+// 点到产品文件时才载入：派工钩子每次都起一个新进程，用不着就别付这份启动时间
+const inferRoutes = (files) => loadModule('./pr-judgement-lib.mjs').inferRoutes(files)
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -73,7 +76,18 @@ const GOAL_LINE = /^[ \t]*[-*]?[ \t]*\**目标\**[ \t]*[：:][ \t]*\S/m
 const DO_NOTHING = /什么(?:都|也)不做|不做任何(?:改动|事)/
 const BLOCK_ALL = /全部(?:拦下|拦住|拒绝|挡住)|一律(?:拦|拒|挡)|全拦/
 const BLOCK_ALL_NA = /^[ \t]*[-*]?[ \t]*\**全部拦下不适用\**[ \t]*[：:][ \t]*(\S.*)$/m
-const COUNTEREXAMPLE = [/设计卡/, /★\s*9/, /每条/, /反例/, /改坏[^。\n]*红/, /还原[^。\n]*绿/, /日志[^。\n]*报告/]
+// 反例只留给错了收不回来的四件事，最多三条、不要日志。2026-12-27 以前每份实现任务书都要「每条反例改坏、还原、日志进报告」，
+// 十几条线同时在本机排队跑反例，有一条跑了两小时；别的任务有一条「新测试在主线上是红的」就够证明测试抓得住。
+const ONLY_RED_ON_MAIN = [/测试|用例|走查|断言/, /主线|主干|origin\/main|修前|改前/, /红/]
+const FEW_COUNTEREXAMPLES = [/反例/, /(?:最多|至多|不超过)\s*[一两二三1-3]\s*条/, /红/]
+const IRREVERSIBLE = [
+  ['扣钱', /扣[钱费]|花钱|计费/],
+  ['权限放行', /权限|授权|放行/],
+  ['存盘格式', /存盘|落盘|[老旧]项目/],
+  ['用户文件', /用户(?:的|自己的)?(?:文件|素材)/],
+]
+// 「不付费」「一分钱不花」「不改存盘格式」是说这份任务不碰它；「不重复扣钱」是目标本身，要留着。
+const DISCLAIMED = /一分钱不花|(?:不|别|无需|不用)(?:花钱|付费)|(?:不|别|无需|不用|不必)(?:改|碰|动|涉及|新增)[^，。；;\n]*/g
 
 function briefSection(text, name) {
   const lines = text.split(/\r?\n/)
@@ -84,6 +98,17 @@ function briefSection(text, name) {
   const level = lines[start].match(/^\s*(#+)/)?.[1].length ?? 6
   const end = lines.findIndex((line, i) => i > start && /^#{1,6}\s/.test(line) && line.match(/^#+/)[0].length <= level)
   return lines.slice(start, end < 0 ? undefined : end).join('\n')
+}
+
+/** 这份任务书要做的事（目标、归谁、范围，不含「不碰」）碰到哪几件错了收不回来的事。花钱的文件按测试路由表认，不另写一份。 */
+export function irreversibleTouched(text) {
+  const body = text.replace(/```[\s\S]*?```/g, '')
+  const scope = briefSection(body, '范围|scope|只许改').split(/^\s*(?:不在范围|范围外)[：:]|不碰[^：:\n]{0,8}[：:]/m, 1)[0]
+  const work = [...body.split('\n').filter((line) => GOAL_LINE.test(line) || /^\s*[-*]?\s*\**归谁/.test(line)), scope].join('\n')
+  const said = work.replace(DISCLAIMED, '')
+  const files = (work.match(/(?:src|electron)\/[\w./-]+\.\w+/g) ?? []).map((file) => ({ path: file, status: 'M' }))
+  const spends = files.length > 0 && inferRoutes(files).categories.some((route) => route.id === 'spend')
+  return IRREVERSIBLE.filter(([name, re]) => re.test(said) || (spends && name === '扣钱')).map(([name]) => name)
 }
 
 export function roundNumber(text) {
@@ -214,8 +239,11 @@ export function goalContractProblems(text, { implementation = false } = {}) {
   if (!saysRed(DO_NOTHING)) missing.push('「什么都不做」时目标测试必须红（这半句不能豁免）')
   if (!saysRed(BLOCK_ALL) && !(blockAllNa && !PLACEHOLDER.test(blockAllNa))) missing.push('「全部拦下」时目标测试必须红（确实没有意义就写一行「全部拦下不适用：<理由>」）')
   const realCheckOnly = CHECK_ONLY.test(text) && scopedProdOrScriptFiles(text).length === 0
-  if (implementation && !realCheckOnly && !COUNTEREXAMPLE.every((re) => re.test(briefSection(text, '自验')))) {
-    missing.push('自验里「设计卡 ★9 每条反例改坏 → 红、还原 → 绿，日志进报告」（只有明确声明纯测试 / 纯文档 / 纯配置的任务免这一项）')
+  const touched = implementation && !realCheckOnly ? irreversibleTouched(text) : []
+  if (touched.length && !FEW_COUNTEREXAMPLES.every((re) => re.test(briefSection(body, '自验')))) {
+    missing.push(`自验里「反例最多三条，改坏必须红：① … ② …」（这份碰到${touched.join('、')}；不用交日志）`)
+  } else if (implementation && !realCheckOnly && !touched.length && !body.split(/[。\n]/).some((sentence) => ONLY_RED_ON_MAIN.every((re) => re.test(sentence)))) {
+    missing.push('一句「新测试在主线上是红的」（这份不碰扣钱、权限放行、存盘格式、用户文件，不要求反例）')
   }
   return missing.length ? [`缺目标合同（做完只按目标判，判据要能失败）：${missing.join('；')}`] : []
 }
