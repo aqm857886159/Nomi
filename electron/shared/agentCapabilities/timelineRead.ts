@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { TRANSITION_TYPES } from "../timeline/transitionTypes";
 import { framingSchema, textLayoutSchema } from "./timelineVisuals";
 import { timelineOperationSchema } from "../timeline/timelineOperations";
 
@@ -223,7 +224,7 @@ const projectedTransitionSchema = z
   .object({
     fromClipId: canonicalIdSchema,
     toClipId: canonicalIdSchema,
-    type: z.enum(["cut", "dissolve", "fade", "match_cut", "whip_pan"]),
+    type: z.enum(TRANSITION_TYPES),
     durationFrames: z.number().int().safe().positive().optional(),
   })
   .strict();

@@ -7,6 +7,8 @@ import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconPlus } from '../../../vendor/tablerIcons'
 import { cn } from '../../../utils/cn'
+import { useWorkbenchStore } from '../../workbenchStore'
+import { categoryDisplayName, isBuiltinCategoryId } from '../../project/projectCategories'
 import { useCanvasMenuPreferenceStore } from '../store/canvasMenuPreferenceStore'
 import { canvasResidentAddIntents, resolveCanvasCreationSurface } from './canvasToolbarModel'
 import { intentActionLabel, intentCardLabel, intentIcon, useCanvasAddIntentAction } from './canvasAddIntentActions'
@@ -34,9 +36,15 @@ export function CanvasEmptyState({ activeCategoryId, getInsertionPosition, readO
   const [moreOpen, setMoreOpen] = React.useState(false)
   const moreAnchorRef = React.useRef<HTMLButtonElement>(null)
   const closeMore = React.useCallback(() => setMoreOpen(false), [])
-  const supportedCategories = new Set(['shots', 'cast', 'scene', 'prop', 'audio'])
-  const categoryKey = supportedCategories.has(activeCategoryId) ? activeCategoryId : 'fallback'
-  const activeCategoryName = t(`generationCommon.canvas.empty.categories.${categoryKey}`)
+  const categories = useWorkbenchStore((state) => state.categories)
+  const activeCategory = !isBuiltinCategoryId(activeCategoryId)
+    ? categories.find((entry) => entry.id === activeCategoryId)
+    : undefined
+  const activeCategoryName = isBuiltinCategoryId(activeCategoryId)
+    ? t(`generationCommon.canvas.empty.categories.${activeCategoryId}`)
+    : activeCategory
+      ? categoryDisplayName(activeCategory)
+      : t('generationCommon.canvas.empty.categories.fallback')
   const showStarter = resolveCanvasCreationSurface({ readOnly, nodeCount: 0 }) === 'empty-starter'
   return (
     <div

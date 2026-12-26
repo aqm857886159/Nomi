@@ -85,7 +85,7 @@ function commandOf(job, incremental = false) {
 }
 
 function spawnJob(job) {
-  const incremental = process.argv.includes('--incremental')
+  const incremental = process.argv.includes('--incremental') || process.env.NOMI_TYPECHECK_INCREMENTAL === '1'
   return new Promise((resolve) => {
     const startedAt = Date.now()
     const [command, args] = commandOf(job, incremental)

@@ -702,3 +702,24 @@ describe('调用到它的地方', () => {
     assert.deepEqual([...checker.callerNames('调用方：不改已有函数的行为')], [])
   })
 })
+
+describe('写审分离护栏（modelRoutingProblems）', () => {
+  const base = '范围：只改 docs/a.md。\n不碰：src/。\n停点：完成就停。'
+
+  test('旧任务书不含模型声明时零误伤', () => {
+    assert.deepEqual(checker.modelRoutingProblems(base), [])
+    assert.deepEqual(checkDispatchBrief(base), [])
+  })
+
+  test('同家族自审拦下（Gemini / Claude / Codex）', () => {
+    assert.match(checker.modelRoutingProblems(`${base}\n作者模型：Gemini 4 Neon\n评审模型：Gemini 4 Carbon`).join(), /写审分离/)
+    assert.match(checker.modelRoutingProblems(`${base}\n实现模型：Opus 5.6\n验收模型：Sonnet 5.6`).join(), /写审分离/)
+    assert.match(checker.modelRoutingProblems(`${base}\n作者模型：GPT-6.3 Astra\n评审模型：Codex`).join(), /写审分离/)
+  })
+
+  test('跨家族或带不可用理由放行', () => {
+    assert.deepEqual(checker.modelRoutingProblems(`${base}\n作者模型：Gemini 4 Neon\n评审模型：GPT-6.3 Astra`), [])
+    assert.deepEqual(checker.modelRoutingProblems(`${base}\n作者模型：Claude Opus 5.6\n评审模型：Gemini 4 Neon`), [])
+    assert.deepEqual(checker.modelRoutingProblems(`${base}\n作者模型：Gemini 4 Neon\n评审模型：Gemini 4 Neon\n跨模型不可用理由：另一台机器暂时离线`), [])
+  })
+})

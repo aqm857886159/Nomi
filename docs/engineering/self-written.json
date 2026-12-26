@@ -7271,7 +7271,8 @@
         "src/workbench/api/textActionIntent.ts",
         "electron/ai/modelCallBridge.ts",
         "electron/ai/modelCallFetch.ts",
-        "electron/ai/modelImageInput.ts"
+        "electron/ai/modelImageInput.ts",
+        "electron/agentLane/laneModelImages.mts"
       ],
       "alternativesChecked": [
         {
@@ -7289,6 +7290,10 @@
         {
           "name": "pi-ai 的图片入参 ImageContent（只收 base64，不取 URL）",
           "source": "node_modules/@earendil-works/pi-ai/dist/types.d.ts:251"
+        },
+        {
+          "name": "pi-coding-agent 的 resizeImage（缩图本身用它，不自写；仓内只留「在唯一出口调它、同一张图只缩一次」）",
+          "source": "node_modules/@earendil-works/pi-coding-agent/dist/utils/image-resize.js:69"
         },
         {
           "name": "pi-ai 的子路径导出（createModels / createProvider / InMemoryCredentialStore 只在入口 index 导出，冷装约 2s，无法按需只装用得到的部分）",
@@ -9256,6 +9261,7 @@
       "paths": [
         "electron/shared/timeline/timelineOperations.ts",
         "electron/shared/timeline/timelineTools.ts",
+        "electron/shared/timeline/transitionTypes.ts",
         "src/workbench/timeline/composition.ts",
         "src/workbench/timeline/kernel/timelineClips.ts",
         "src/workbench/timeline/kernel/timelineFollow.ts",
