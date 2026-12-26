@@ -85,6 +85,7 @@ function safeFailure(revisionId: string, error: unknown, timedOut: boolean): Com
     return { ok: false, revisionId, reasonCode: error.reasonCode, params: error.params };
   }
   if (timedOut) return { ok: false, revisionId, reasonCode: "candidate_timeout", params: {} };
+  if (error instanceof Error && error.name === "AbortError") return { ok: false, revisionId, reasonCode: "candidate_cancelled", params: {} };
   return { ok: false, revisionId, reasonCode: "provider_failed", params: {} };
 }
 
