@@ -1,0 +1,360 @@
+import fs from 'node:fs'
+import path from 'node:path'
+import { notifications } from '@mantine/notifications'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { makeTempDir } from '../../scripts/_test-temp.mjs'
+import { buildWorld, seedOldUserData } from '../../tests/world'
+import { createProject, readProject, readProjectAsync, saveProject } from './repository'
+import { openWorkspaceFolder } from '../workspace/workspaceIpc'
+import type { GenerationCanvasSnapshot } from '../../src/workbench/generationCanvas/model/generationCanvasTypes'
+import { useGenerationCanvasStore } from '../../src/workbench/generationCanvas/store/generationCanvasStore'
+import { createWorkbenchProjectPersistenceService } from '../../src/workbench/project/projectPersistenceService'
+import { persistActiveWorkbenchProjectNow } from '../../src/workbench/project/workbenchProjectSession'
+import type { TimelineState } from '../../src/workbench/timeline/timelineTypes'
+import { useWorkbenchStore } from '../../src/workbench/workbenchStore'
+
+/**
+ * 0.25.1 旧项目 open → save → reopen 往返集成测试。
+ *
+ * 数据来源说明（不修改仓库既有 fixture，不伪造二进制抓包）：
+ * - 仓库 `tests/fixtures/old-user-data/projects/` 中目前没有单个由 0.25.1 二进制一次性同时抓出
+ *   「非空 groups + 非空 timeline 片段」的项目目录。
+ * - 本测试在临时目录里**组合两份真实的 v0.25.1 fixture 载荷**：
+ *   1) 画布 `nodes`（11 个，含 2 个带 `shotIndex` 的分镜节点与资产/文本/画板节点）与 `groups`（1 个）
+ *      以及对应 `assets/` 来自 `v0.25.1-canvas-log-damage-edits`；
+ *   2) 时间轴 `timeline`（3 条轨道共 8 个片段、3 条字幕、1 条转场）来自 `v0.25.1-timeline`。
+ * - 若后续仍希望覆盖「单个 0.25.1 真实二进制抓出同时含节点/组框/时间轴」的目录，需单独用 0.25.1 真窗口抓取一份。
+ */
+
+const dirs = vi.hoisted(() => ({ root: '' }))
+vi.mock('electron', () => ({
+  app: {
+    isPackaged: false,
+    getPath: (name: string) => path.join(dirs.root, name),
+    getAppPath: () => process.cwd(),
+    getName: () => 'Nomi',
+    getVersion: () => '0.25.1',
+    on: () => undefined,
+  },
+}))
+
+type SavedProject = {
+  id: string
+  payload: Record<string, unknown> & {
+    timeline: TimelineState
+    generationCanvas: GenerationCanvasSnapshot
+  }
+}
+
+let folder = ''
+const projectFile = () => path.join(folder, '.nomi', 'project.json')
+const onDisk = () => fs.readFileSync(projectFile(), 'utf8')
+const parsed = () => JSON.parse(onDisk()) as SavedProject
+const originals = () => fs.readdirSync(path.join(folder, '.nomi')).filter((name) => name.includes('original')).sort()
+const releases: Array<() => Promise<void>> = []
+const restores: Array<() => void> = []
+
+const openFolder = () =>
+  openWorkspaceFolder(
+    { rootPath: folder, initialize: false },
+    { createProject, selectedRootPaths: new Set([folder]), confirmInitialize: () => true, homedir: dirs.root },
+  )
+
+async function openProject(): Promise<{ errors: unknown[] }> {
+  const errors: unknown[] = []
+  for (const release of releases.splice(0)) await release()
+  await openFolder()
+  const service = createWorkbenchProjectPersistenceService({
+    setActiveProject: () => {},
+    isActiveProject: () => true,
+  })
+  const project = await service.hydrateProject(parsed().id, {
+    signal: new AbortController().signal,
+    assertCurrent: () => {},
+    readProject: async (id) => ({ record: await readProjectAsync(id) }),
+  })
+  releases.push(
+    service.bindProjectPersistence({
+      project: project!,
+      isHydrating: () => false,
+      canPersist: () => true,
+      onSaved: () => {},
+      onSaveError: (error) => errors.push(error),
+    }),
+  )
+  return { errors }
+}
+
+async function saveViaScale(scale: number): Promise<void> {
+  const before = useWorkbenchStore.getState().persistRevision
+  useWorkbenchStore.getState().setTimelineZoom(scale, 'user')
+  expect(useWorkbenchStore.getState().persistRevision, '触发保存的缩放变更未推进 persistRevision').toBeGreaterThan(before)
+  await persistActiveWorkbenchProjectNow()
+}
+
+beforeEach(() => {
+  const storage = new Map<string, string>()
+  const save = async (id: string, record: unknown) => ({ ok: true, value: await saveProject(id, structuredClone(record)) })
+  vi.stubGlobal('window', {
+    nomiDesktop: {
+      projects: { read: readProject, readAsync: readProjectAsync, listAsync: async () => [], save },
+    },
+    localStorage: {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+    },
+    setTimeout,
+    clearTimeout,
+    dispatchEvent: () => true,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  })
+})
+
+afterEach(async () => {
+  vi.restoreAllMocks()
+  for (const release of releases.splice(0)) await release()
+  vi.unstubAllGlobals()
+  for (const restore of restores.splice(0)) restore()
+})
+
+describe('v0.25.1 旧项目组合载荷往返（nodes + groups + timeline）', () => {
+  it('open → save → reopen 两次后，节点、组框与时间轴片段全部原样保留', async () => {
+    const edits = seedOldUserData('projects/v0.25.1-canvas-log-damage-edits')
+    const timelineRoot = makeTempDir('nomi-v0251-timeline-')
+    fs.mkdirSync(path.join(timelineRoot, 'old-user', 'userData'), { recursive: true })
+    const timelineSeed = seedOldUserData('projects/v0.25.1-timeline', { rootDir: timelineRoot })
+    const world = buildWorld({ projects: [], builtinSeeds: false })
+    dirs.root = world.rootDir
+    restores.push(
+      world.activate(),
+      world.cleanup,
+      edits.cleanup,
+      timelineSeed.cleanup,
+      () => fs.rmSync(timelineRoot, { recursive: true, force: true }),
+      () => notifications.clean(),
+    )
+
+    folder = path.join(edits.projectsDir, 'canvas-log-damage-edits')
+    const timelineFixture = JSON.parse(
+      fs.readFileSync(path.join(timelineRoot, 'old-user', 'project', '.nomi', 'project.json'), 'utf8'),
+    ) as SavedProject
+    const expectedTimeline = timelineFixture.payload.timeline
+
+    // 在临时目录中把真实 v0.25.1 时间轴载荷合入真实 v0.25.1 画布（含节点与组框）项目中。
+    await openFolder()
+    const baseRecord = parsed()
+    const expectedGroups = structuredClone(baseRecord.payload.generationCanvas.groups)
+    const expectedCategories = structuredClone(baseRecord.payload.categories)
+    expect(baseRecord.payload.generationCanvas.nodes).toHaveLength(11)
+    expect(expectedGroups).toHaveLength(1)
+    expect(expectedTimeline.tracks.flatMap((track) => track.clips)).toHaveLength(8)
+    expect(expectedTimeline.textClips).toHaveLength(3)
+
+    await saveProject(baseRecord.id, {
+      ...baseRecord,
+      payload: {
+        ...baseRecord.payload,
+        timeline: structuredClone(expectedTimeline),
+      },
+    })
+
+    const bytesBeforeOpen = onDisk()
+
+    // 1. 首次打开：不写盘、无未来版本误报，画布修复后的节点/组框与时间轴全部到位。
+    //    说明：内存态打开时把 image/video 轨道 type 归一为 'visual'，磁盘保存时核对是否保留原始轨道与全部片段字段。
+    const firstOpen = await openProject()
+    expect(firstOpen.errors).toEqual([])
+    expect(onDisk()).toBe(bytesBeforeOpen)
+    expect(useWorkbenchStore.getState().unreadTimelineContent).toBeNull()
+    expect(useGenerationCanvasStore.getState().unreadCanvasContent).toBeNull()
+
+    const openedNodes = structuredClone(useGenerationCanvasStore.getState().nodes)
+    const openedGroups = structuredClone(useGenerationCanvasStore.getState().groups)
+    const openedTimeline = structuredClone(useWorkbenchStore.getState().timeline)
+
+    expect(openedNodes).toHaveLength(11)
+    expect(openedNodes.map((node) => ({ id: node.id, kind: node.kind, categoryId: node.categoryId, shotIndex: node.shotIndex }))).toEqual(
+      baseRecord.payload.generationCanvas.nodes.map((node) => ({
+        id: node.id,
+        kind: node.kind,
+        categoryId: node.categoryId,
+        shotIndex: node.shotIndex,
+      })),
+    )
+    expect(openedGroups).toEqual(expectedGroups)
+    expect(openedTimeline.tracks.map((track) => ({ id: track.id, label: track.label, clips: track.clips }))).toEqual(
+      expectedTimeline.tracks.map((track) => ({ id: track.id, label: track.label, clips: track.clips })),
+    )
+    expect(openedTimeline.textClips).toEqual(expectedTimeline.textClips)
+    expect(openedTimeline.transitions).toEqual(expectedTimeline.transitions)
+
+    // 2. 首次保存（仅改缩放触发整包落盘）→ 重开核对。
+    await saveViaScale(2)
+    expect(originals()).toEqual([])
+    const savedOnce = parsed().payload
+    expect(savedOnce.generationCanvas.nodes).toEqual(openedNodes)
+    expect(savedOnce.generationCanvas.groups).toEqual(expectedGroups)
+    expect(savedOnce.timeline.tracks).toEqual(expectedTimeline.tracks)
+    expect(savedOnce.timeline.textClips).toEqual(expectedTimeline.textClips)
+    expect(savedOnce.timeline.transitions).toEqual(expectedTimeline.transitions)
+    expect(savedOnce.categories).toEqual(expectedCategories)
+
+    const secondOpen = await openProject()
+    expect(secondOpen.errors).toEqual([])
+    expect(useWorkbenchStore.getState().unreadTimelineContent).toBeNull()
+    expect(useGenerationCanvasStore.getState().unreadCanvasContent).toBeNull()
+    expect(useGenerationCanvasStore.getState().nodes).toEqual(openedNodes)
+    expect(useGenerationCanvasStore.getState().groups).toEqual(expectedGroups)
+    expect(useWorkbenchStore.getState().timeline).toEqual({ ...openedTimeline, scale: 2 })
+
+    // 3. 再次保存（将缩放还原为原始值 1）→ 第三次打开核对完整往返。
+    await saveViaScale(expectedTimeline.scale)
+    expect(originals()).toEqual([])
+    const savedTwice = parsed().payload
+    expect(savedTwice.generationCanvas.nodes).toEqual(openedNodes)
+    expect(savedTwice.generationCanvas.groups).toEqual(expectedGroups)
+    expect(savedTwice.timeline).toEqual(expectedTimeline)
+    expect(savedTwice.categories).toEqual(expectedCategories)
+
+    const thirdOpen = await openProject()
+    expect(thirdOpen.errors).toEqual([])
+    expect(useGenerationCanvasStore.getState().nodes).toEqual(openedNodes)
+    expect(useGenerationCanvasStore.getState().groups).toEqual(expectedGroups)
+    expect(useWorkbenchStore.getState().timeline).toEqual(openedTimeline)
+  })
+})
+
+describe('v0.25.1 自建页与组框真夹具往返（v0.25.1-multipage）', () => {
+  it('open → save → reopen 后：第二集组框可见且含两卡、分镜镜号与时间轴不变、第二集续号且新增分镜无重号', async () => {
+    const multipageRoot = makeTempDir('nomi-v0251-multipage-')
+    fs.mkdirSync(path.join(multipageRoot, 'old-user', 'userData'), { recursive: true })
+    const multipageSeed = seedOldUserData('projects/v0.25.1-multipage', { rootDir: multipageRoot })
+    const world = buildWorld({ projects: [], builtinSeeds: false })
+    dirs.root = world.rootDir
+    restores.push(
+      world.activate(),
+      world.cleanup,
+      multipageSeed.cleanup,
+      () => fs.rmSync(multipageRoot, { recursive: true, force: true }),
+      () => notifications.clean(),
+    )
+
+    const manifest = JSON.parse(
+      fs.readFileSync(path.join(multipageRoot, 'old-user', 'manifest.json'), 'utf8'),
+    ) as {
+      customCategoryId: string
+      customCategoryName: string
+      shotNodeIds: string[]
+      ep2NodeIds: string[]
+      ep2GroupId: string
+      timelineClipIds: string[]
+      spans: string[]
+    }
+
+    folder = path.join(multipageRoot, 'old-user', 'project')
+    const baseRecord = parsed()
+    const expectedGroups = structuredClone(baseRecord.payload.generationCanvas.groups)
+    const expectedCategories = structuredClone(baseRecord.payload.categories)
+    const expectedTimeline = structuredClone(baseRecord.payload.timeline)
+
+    // 确认这份夹具确实来自 v0.25.1 的真实存档形状：分镜 3 张带 1..3，第二集 2 张无镜号，组框指向自定义页 cat-6。
+    expect(expectedGroups).toHaveLength(1)
+    expect(expectedGroups[0]).toMatchObject({
+      id: manifest.ep2GroupId,
+      categoryId: manifest.customCategoryId,
+      nodeIds: manifest.ep2NodeIds,
+    })
+    expect(
+      baseRecord.payload.generationCanvas.nodes
+        .filter((node) => manifest.shotNodeIds.includes(node.id))
+        .map((node) => node.shotIndex),
+    ).toEqual([1, 2, 3])
+    expect(
+      baseRecord.payload.generationCanvas.nodes
+        .filter((node) => manifest.ep2NodeIds.includes(node.id))
+        .map((node) => node.shotIndex),
+    ).toEqual([undefined, undefined])
+    expect(expectedTimeline.tracks.flatMap((track) => track.clips)).toHaveLength(2)
+
+    const bytesBeforeOpen = onDisk()
+
+    // 1. 首次打开：不写盘、无未读/隐藏内容。
+    const firstOpen = await openProject()
+    expect(firstOpen.errors).toEqual([])
+    expect(onDisk()).toBe(bytesBeforeOpen)
+    expect(useWorkbenchStore.getState().unreadTimelineContent).toBeNull()
+    expect(useGenerationCanvasStore.getState().unreadCanvasContent).toBeNull()
+
+    const openedNodes = structuredClone(useGenerationCanvasStore.getState().nodes)
+    const openedGroups = structuredClone(useGenerationCanvasStore.getState().groups)
+    const openedTimeline = structuredClone(useWorkbenchStore.getState().timeline)
+
+    // 判据 1：「第二集」组框看得见，两张卡片都在里面（categoryIdSchema 若退回旧 enum 会把此组丢进隐藏，本条必红）。
+    expect(openedGroups).toHaveLength(1)
+    expect(openedGroups[0]).toEqual(expectedGroups[0])
+    expect(
+      openedNodes
+        .filter((node) => manifest.ep2NodeIds.includes(node.id))
+        .map((node) => node.groupId),
+    ).toEqual([manifest.ep2GroupId, manifest.ep2GroupId])
+
+    // 判据 2：「分镜」3 张镜号一个不变，时间轴 2 段一个不变。
+    expect(
+      openedNodes
+        .filter((node) => manifest.shotNodeIds.includes(node.id))
+        .map((node) => node.shotIndex),
+    ).toEqual([1, 2, 3])
+    expect(openedTimeline.tracks.map((track) => ({ id: track.id, label: track.label, clips: track.clips }))).toEqual(
+      expectedTimeline.tracks.map((track) => ({ id: track.id, label: track.label, clips: track.clips })),
+    )
+    expect(openedTimeline.tracks.flatMap((track) => track.clips.map((clip) => clip.id))).toEqual(manifest.timelineClipIds)
+
+    // 判据 3a：「第二集」2 张卡按预期接着往下排获得新镜号 4、5。
+    expect(
+      openedNodes
+        .filter((node) => manifest.ep2NodeIds.includes(node.id))
+        .map((node) => node.shotIndex),
+    ).toEqual([4, 5])
+
+    // 2. 保存（仅改缩放触发落盘）→ 重新打开，核对 1、2、3a 全部稳固。
+    await saveViaScale(2)
+    expect(originals()).toEqual([])
+    const savedOnce = parsed().payload
+    expect(savedOnce.categories).toEqual(expectedCategories)
+    expect(savedOnce.generationCanvas.groups).toEqual(expectedGroups)
+    expect(savedOnce.generationCanvas.nodes).toEqual(openedNodes)
+    expect(savedOnce.timeline.tracks).toEqual(expectedTimeline.tracks)
+
+    const secondOpen = await openProject()
+    expect(secondOpen.errors).toEqual([])
+    expect(useWorkbenchStore.getState().unreadTimelineContent).toBeNull()
+    expect(useGenerationCanvasStore.getState().unreadCanvasContent).toBeNull()
+    expect(useGenerationCanvasStore.getState().groups).toEqual(expectedGroups)
+    expect(useGenerationCanvasStore.getState().nodes).toEqual(openedNodes)
+    expect(useWorkbenchStore.getState().timeline).toEqual({ ...openedTimeline, scale: 2 })
+
+    // 判据 3b：之后在「分镜」新加 1 张视频卡，镜号为 6，和所有既有卡片不重复。
+    const addedShot = useGenerationCanvasStore.getState().addNode({
+      kind: 'video',
+      categoryId: 'shots',
+      title: '分镜视频 4',
+      position: { x: 100, y: 940 },
+      exactPosition: true,
+    })
+    expect(addedShot.shotIndex).toBe(6)
+    const allShotIndexes = useGenerationCanvasStore.getState().nodes.map((node) => node.shotIndex)
+    expect(allShotIndexes).toEqual([1, 2, 3, 4, 5, 6])
+    expect(new Set(allShotIndexes).size).toBe(6)
+
+    // 再次保存并重开，确认新增分镜与第二集组框、原有时间轴都持久完整。
+    await persistActiveWorkbenchProjectNow()
+    const thirdOpen = await openProject()
+    expect(thirdOpen.errors).toEqual([])
+    expect(useGenerationCanvasStore.getState().groups).toEqual(expectedGroups)
+    expect(useGenerationCanvasStore.getState().nodes.map((node) => node.shotIndex)).toEqual([1, 2, 3, 4, 5, 6])
+    expect(useWorkbenchStore.getState().timeline.tracks.map((track) => ({ id: track.id, label: track.label, clips: track.clips }))).toEqual(
+      expectedTimeline.tracks.map((track) => ({ id: track.id, label: track.label, clips: track.clips })),
+    )
+  })
+})

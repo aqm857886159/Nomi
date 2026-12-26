@@ -19,9 +19,14 @@ export type ArrangeableShots = {
 /** 和真去排的那一下用同一套规则数，按钮上写几个就是几个。 */
 export function countArrangeableShots(
   canvas: { nodes: readonly GenerationCanvasNode[]; edges: readonly GenerationCanvasEdge[] },
-  workbench: { activeStoryboardId: string | null; timeline: TimelineState },
+  workbench: { activeStoryboardId: string | null; activeCategoryId?: string | null; timeline: TimelineState },
 ): ArrangeableShots {
-  const { units, scopeError } = planActiveStoryboardTimeline(canvas.nodes, canvas.edges, workbench.activeStoryboardId)
+  const { units, scopeError } = planActiveStoryboardTimeline(
+    canvas.nodes,
+    canvas.edges,
+    workbench.activeStoryboardId,
+    workbench.activeCategoryId,
+  )
   if (scopeError) return { count: 0, blocked: 'timelineEditor.storyboardScopeRequired' }
   if (units.length === 0) return { count: 0, blocked: 'timelineEditor.noShots' }
   const placed = new Set(workbench.timeline.tracks.flatMap((track) => track.clips.map((clip) => clip.sourceNodeId)))
@@ -43,9 +48,9 @@ export function arrangeMenuItem() {
 /** 排完说的那一句：排上了几个；这份分镜里还有哪几镜不在时间轴上，一起说。 */
 export function arrangedMessage(count: number): string {
   const { nodes, edges } = useGenerationCanvasStore.getState()
-  const { activeStoryboardId, storyboardDesignsByDocumentId, timeline } = useWorkbenchStore.getState()
+  const { activeStoryboardId, activeCategoryId, storyboardDesignsByDocumentId, timeline } = useWorkbenchStore.getState()
   const arranged = i18n.t('timelineEditor.arranged', { count })
-  const { storyboardDesignId } = planActiveStoryboardTimeline(nodes, edges, activeStoryboardId)
+  const { storyboardDesignId } = planActiveStoryboardTimeline(nodes, edges, activeStoryboardId, activeCategoryId)
   const source = storyboardLabelSource(storyboardDesignsByDocumentId)
   const placed = new Set(timeline.tracks.flatMap((track) => track.clips.map((clip) => clip.sourceNodeId)))
   const shown = new Set(nodes.flatMap((node) => {

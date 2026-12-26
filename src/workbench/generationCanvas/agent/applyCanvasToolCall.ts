@@ -3,11 +3,9 @@ import { getUndoJournalGeneration } from '../events/canvasPatchHistory'
 import { captureCurrentProjectCanvasReadSurfaceBinding } from '../../project/projectCanvasReadSurface'
 import { SurfacePortWireError } from '../../../../electron/shared/surfacePortBinding'
 import type {
-  BuiltinCanvasCategoryId,
   GenerationCanvasEdgeMode,
   GenerationNodeKind,
 } from '../model/generationCanvasTypes'
-import { CATEGORY_IDS } from '../model/generationCanvasTypes'
 import { getDefaultCategoryForNodeKind, getGenerationNodeDefaultTitle } from '../model/generationNodeKinds'
 import { ANCHOR_META_KEYS } from '../model/anchorBibleKeys'
 import {
@@ -414,10 +412,13 @@ export async function applyCanvasToolCall(
     // 其余（agent 直接建卡）→ 原轨迹分层布局。两者都从已有节点包围盒下方起、不压旧内容。
     // 整批强制分类（分镜方案落画布用，用户拍板 A）：角色/场景/镜头落进同一分类，参考边
     // 同屏可见可连。仅程序化调用方（storyboardPlanToCreateNodesArgs）会设；agent 直接建卡
-    // 不带 → 走 kind 默认。只认白名单分类，挡住脏值把节点丢进不存在的分类而消失。
-    const groupCategoryId =
-      typeof record.groupCategoryId === 'string' && (CATEGORY_IDS as readonly string[]).includes(record.groupCategoryId)
-        ? (record.groupCategoryId as BuiltinCanvasCategoryId)
+    // 不带 → 走 kind 默认。只认当前项目存在的分类，挡住脏值/幻觉 id 把节点丢进不存在的页而消失。
+    const requestedGroupCategoryId =
+      typeof record.groupCategoryId === 'string' ? record.groupCategoryId.trim() : ''
+    const groupCategoryId: string | null =
+      requestedGroupCategoryId &&
+      useWorkbenchStore.getState().categories.some((category) => category.id === requestedGroupCategoryId)
+        ? requestedGroupCategoryId
         : null
     const existingCanvasNodes = readGenerationCanvasSnapshot().nodes
     const storyboardAnchorCount = requestedAnchorCount === null ? null : retainedAnchorCount

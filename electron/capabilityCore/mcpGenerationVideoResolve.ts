@@ -343,6 +343,21 @@ export function admitExplicitModeInputs(
   if (!resolved) return;
   const { archetype, mode } = resolved;
   const demands = [...referenceDemandsForCandidate(candidate.references), ...extraReferenceDemands];
+  if (demands.length > 0 && mode.slots.length === 0) {
+    const model = `${candidate.providerId}/${candidate.modelId}`;
+    const fit = modeForInputs(archetype, demands, null);
+    const fits = fit.status === "ok" && fit.taken === demands.length && fit.mode.id !== mode.id ? fit.mode : undefined;
+    const acceptedModes = archetype.modes.filter((item) => item.slots.length > 0).map((item) => item.id);
+    const hint = fits
+      ? `Use modeId "${fits.id}" instead, or drop the references.`
+      : acceptedModes.length
+        ? `Use one of: ${acceptedModes.join(", ")}, or drop the references.`
+        : "Drop the references.";
+    refuseArgument(
+      `Mode "${mode.id}" on ${model} takes no references, got ${candidate.references.length} reference(s)${extraReferenceDemands.length ? ` and ${extraReferenceDemands.length} visual anchor(s)` : ""}. ${hint}`,
+      { field: "references", allowed: fits ? [fits.id] : acceptedModes },
+    );
+  }
   const counts = slotCountsForMode(mode, demands);
   const { params: effective } = effectiveModeParams({
     archetype,
