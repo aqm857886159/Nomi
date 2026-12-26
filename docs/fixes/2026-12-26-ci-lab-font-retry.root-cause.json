@@ -1,0 +1,124 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-26-ci-lab-font-retry",
+  "context": {
+    "kind": "not-context-related"
+  },
+  "problem_type": "CI 将单次安装失败提前发布为工作流警告",
+  "symptom": "运行 51889717603 首轮 Contracts 在手写警告检查中只报出 scripts/ci-install-lab-fonts.sh:11。",
+  "direct_cause": "脚本在首次失败后输出未标来源的 ::warning::。静态检查读取脚本就会失败，无需实际触发重试。",
+  "class_root": "共享安装脚本在最终结果确定前用工作流注解记录中间状态。给警告加标题仍可能让成功的重试留下意外注解。",
+  "affected_population": [
+    "Linux 配对截图与孤行检查的字体安装步骤"
+  ],
+  "scope_paths": [
+    "scripts/ci-install-lab-fonts.sh",
+    ".github/workflows/design-lab-pair.yml",
+    ".github/workflows/quality-gate.yml"
+  ],
+  "entry_points": [
+    "配对截图传入两个字体版本，孤行检查以默认版本安装。"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "重试日志与终态的区分由仓内脚本和注解检查决定，沿用 3902c07c98 的处理。",
+  "invariants": [
+    "首次失败在 stderr 保留退出码，不发警告，只重试一次。首次成功立即结束，重试时以第二次安装的退出状态为准。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "scripts/ci-install-lab-fonts.sh",
+    "tests": [
+      "scripts/ci-annotation-hygiene.node-test.mjs",
+      "scripts/check-quality-gate-workflow.node-test.mjs"
+    ]
+  },
+  "detected_by": "ci",
+  "recurrence_check_on": "2027-01-25",
+  "doors": [
+    {
+      "kind": "write",
+      "path": ".github/workflows/design-lab-pair.yml",
+      "symbol": "scripts/ci-install-lab-fonts.sh"
+    },
+    {
+      "kind": "write",
+      "path": ".github/workflows/quality-gate.yml",
+      "symbol": "scripts/ci-install-lab-fonts.sh"
+    }
+  ],
+  "door_reduction": {
+    "before": 2,
+    "after": 2,
+    "why_not": "两项工作流分别负责像素对比和孤行检测，必须独立触发，重试由同一脚本负责。"
+  },
+  "generality_proof": "两个调用方在同一个安装函数返回后处理失败，传入版本与否只影响包名，均使用同一条 stderr 日志。",
+  "shared_boundaries": [
+    {
+      "path": "scripts/ci-install-lab-fonts.sh",
+      "symbol": "install_fonts",
+      "responsibility": "安装函数返回实际状态，调用处只在首次失败时记录诊断并再次调用。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": ".github/workflows/design-lab-pair.yml",
+      "entry_point": "Install fonts (select / pair)",
+      "disposition": "enforced",
+      "evidence": "两个任务复用指定 Inter 和 Noto CJK 版本的脚本步骤。"
+    },
+    {
+      "path": ".github/workflows/quality-gate.yml",
+      "entry_point": "Install fonts (orphan)",
+      "disposition": "enforced",
+      "evidence": "sudo bash 调用同一脚本，无版本参数。"
+    },
+    {
+      "path": "scripts/ci-install-chromium.sh",
+      "entry_point": "run_group_with_timeout",
+      "disposition": "not-affected",
+      "evidence": "3902c07c98 已将重试提示改为普通日志，耗尽尝试才报错。"
+    }
+  ],
+  "recurrence_of": "2026-11-24-validation-scope-fetch-retry",
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "获取提交和安装依赖都曾在重试完成前留下持久注解。任何运行器均可能遇到首次失败。",
+    "same_class_scan": [
+      "从工作流中按脚本路径提取两个调用文件。对照 Chromium 安装旧案 5e72e5bbd 和 Git 获取旧案 45264322182。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "route-deletion",
+    "enforcement_path": "scripts/ci-install-lab-fonts.sh",
+    "invariant": "重试消息只写普通 stderr。",
+    "failure_mode": "末次安装的非零状态直接传回工作流。",
+    "exception_policy": "none",
+    "strategy": "删除中间诊断中的工作流命令前缀，保留原参数、退出码及末次调用。",
+    "artifacts": [
+      "scripts/ci-install-lab-fonts.sh"
+    ]
+  },
+  "regression_tests": [
+    "scripts/check-quality-gate-workflow.node-test.mjs"
+  ],
+  "class_regression_tests": [
+    "scripts/check-quality-gate-workflow.node-test.mjs"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "scripts/ci-install-lab-fonts.sh"
+    ],
+    "rationale": "删除首次失败发警告的路径。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "只改脚本自身输出，字体包、apt 和运行器不变。",
+    "exit_criteria": []
+  },
+  "migration": "调用方式和返回状态不变，无数据迁移。",
+  "residual_risks": [
+    "本 PR 的工作流用例覆盖接线和限时。实际检出旧行的是既有 ci-annotation-hygiene.node-test.mjs，未标来源的警告应为零。尚未复跑检查或实测先败后成与连续失败。"
+  ]
+}

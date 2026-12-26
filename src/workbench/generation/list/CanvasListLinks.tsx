@@ -3,34 +3,35 @@
 //     不再显示画布全局号「镜头 N」；默认标题「镜头 N」也不再重复一遍。不是分镜镜头的节点照旧。
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { ShotIdentity } from '../../../../electron/shared/canvas/shotNumbering'
 import type { GenerationCanvasNode } from '../../generationCanvas/model/generationCanvasTypes'
-import { ShotPreviewOverlays } from '../../generationCanvas/nodes/ConvertShotToVideoButton'
-import { SUPPORTED_LOCALES } from '../../../i18n'
-import { getGenerationNodeDefaultTitle } from '../../generationCanvas/model/generationNodeKinds'
+import { generationNodeDefaultTitles } from '../../generationCanvas/model/generationNodeKinds'
 import { cn } from '../../../utils/cn'
 import { formatStoryboardShotLabel, isAutoStoryboardShotTitle, useStoryboardShotLabel } from './storyboardLabels'
 
-/**
- * 节点框外标题行里的镜头号 + 标题（`children` = 标题件）。
- * 分镜镜头：分镜号一枚（同 ShotPreviewOverlays 的样子），标题是落画布时的默认「镜头 N」就不再显示；
- * 其余节点：没有镜号，只剩 ShotPreviewOverlays 的角色标签（首帧图 / 视频）；画布全局 shotIndex 只作内部排序键。
- */
-export function NodeShotLabel({ node, shotRole, children }: {
+/** 镜号归分镜，节点名保留行内编辑。聊天指向元素沿用自己的标题间距。 */
+export function NodeShotLabel({ node, canvas = false, children }: {
   node: GenerationCanvasNode
-  shotRole?: ShotIdentity['shotRole']
+  canvas?: boolean
   children?: React.ReactNode
 }): JSX.Element {
   const { t } = useTranslation()
   const label = useStoryboardShotLabel(node)
-  if (!label) {
-    const titleShowsRole = children && shotRole === 'video' && SUPPORTED_LOCALES.some(locale => node.title?.trim() === getGenerationNodeDefaultTitle('video', locale))
-    return <>{!titleShowsRole && <ShotPreviewOverlays shotRole={shotRole} />}{children}</>
-  }
+  if (!label) return <>{children}</>
+  const autoTitle = isAutoStoryboardShotTitle(node.title, label.number)
+    || (canvas && generationNodeDefaultTitles().has(node.title?.trim() ?? ''))
+  const title = autoTitle ? null : children
+  const attributes = { 'data-shot-number': 'true', 'data-storyboard-shot-label': String(label.number) }
   return (
     <>
-      <ShotNumberPill attributes={{ 'data-shot-number': 'true', 'data-storyboard-shot-label': String(label.number) }}>{formatStoryboardShotLabel(t, label)}</ShotNumberPill>
-      {isAutoStoryboardShotTitle(node.title, label.number) ? null : children}
+      {canvas ? (
+        <span {...attributes} className="font-normal tabular-nums">
+          {formatStoryboardShotLabel(t, { ...label, firstFrame: false })}
+        </span>
+      ) : (
+        <ShotNumberPill attributes={attributes}>{formatStoryboardShotLabel(t, label)}</ShotNumberPill>
+      )}
+      {canvas && title ? ' · ' : null}
+      {title}
     </>
   )
 }

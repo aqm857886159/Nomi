@@ -34,9 +34,11 @@ vi.mock("../i18n", () => ({
     vars ? `${key}:${JSON.stringify(vars)}` : key,
 }));
 
-vi.mock("../logging/logger", () => ({
+vi.mock("../logging/logger", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../logging/logger")>()),
   logError: vi.fn(),
   logInfo: vi.fn(),
+  logWarn: vi.fn(),
 }));
 
 vi.mock("../localSpeech/localSpeechProgressBus", () => ({

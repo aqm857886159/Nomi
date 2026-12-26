@@ -21,7 +21,7 @@ type CanvasGroupMoveActions = Pick<CanvasGraphActions, 'moveGroupNodes' | 'dupli
 
 /**
  * 搬一整块的**唯一写手**：成员位置与框的矩形在同一个草稿里走同样远。
- * 拖框、批量平移完整分组与整理画布（tidyCategory）都只经它写分组——
+ * 拖框与批量平移完整分组都只经它写分组，整理组内碰撞时另按成员外接矩形扩框——
  * 想「只动成员不动框」或「只动框不动成员」，在这里写不出来。返回有没有动到东西。
  *
  * 「搬这一块」要搬**两样**：成员的位置，和框自己那个矩形（frameBounds）。

@@ -27,7 +27,7 @@ try {
   }, { kind, zoom, selected, details })
   const measure = () => win.locator('.generation-canvas-v2-node').evaluate((node) => {
     const media = node.querySelector('.generation-canvas-v2-node__preview').getBoundingClientRect()
-    const label = node.querySelector('[data-shot-number]')
+    const label = node.querySelector('[data-node-label-row]')
     const rect = label.getBoundingClientRect()
     const area = Math.max(0, Math.min(media.right, rect.right) - Math.max(media.left, rect.left)) * Math.max(0, Math.min(media.bottom, rect.bottom) - Math.max(media.top, rect.top))
     return { area, top: rect.top, bottom: rect.bottom, mediaTop: media.top }
@@ -80,11 +80,11 @@ try {
   }
   for (const kind of ['image', 'video']) {
     await mutate(kind, 1, false, true)
-    await expect(win.locator('[data-node-mount-badges]')).toBeVisible()
+    await expect(win.locator('[data-node-label-row]')).not.toContainText('阿青')
     const selector = kind === 'image' ? '[data-generation-status]' : '[data-decon-node-badge]'
     await expect(win.locator(selector)).toBeVisible()
     const feel = await scanFeel(win.locator('[data-node-label-row]'))
-    expect(feel.findings.filter((finding) => finding.rule === 'font-size'), `${kind}: mounted cards and status must remain readable`).toEqual([])
+    expect(feel.findings.filter((finding) => finding.rule === 'font-size'), `${kind}: node titles must remain readable`).toEqual([])
     const bounds = await win.locator('[data-node-label-row]').evaluate((row) => {
       const media = document.querySelector('.generation-canvas-v2-node__preview').getBoundingClientRect()
       return [...row.querySelectorAll('*')].map((e) => e.getBoundingClientRect().bottom - media.top)
