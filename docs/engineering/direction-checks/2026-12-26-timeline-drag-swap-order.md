@@ -12,6 +12,7 @@
 |---|---|---|
 | 多选拖入只落首项且抓手改顺序，未知时长仍按 5s/10s 落轨 | 拖放只读首项、选区重排、探测失败回落默认时长、`inspect_source_range` 未知标 `valid: true` | 绕开有序采纳与实测准入 |
 | 同一批对调两条或轮换三条字幕落错位置 | `timelineOperationRules.ts` 的字幕移动走 `freeTextSpan` 而不是与镜头、配音共用的 `insertInOrder` | 字幕重排与片段双轨分叉 |
+| 字幕挪到最后一条之后的空处，落不到说的那一帧，前面的字幕还被往前拉（2026-12-27 补修，正是上一行那次收口带出来的） | `insertInOrder` 把镜头「拖到片尾就接上前一段」的规矩也用在字幕上：末尾之后不算空位，走了换次序去收旧洞 | 镜头与字幕共用一个入口，但「要不要首尾相接」没有按两类内容分开 |
 | 裁过的镜头或末镜换源变长、残留旧缩略图、重生成无法撤销、设为主图不同步轴 | `replace` 放开尾端扩长、旧 `thumbnailUrl` 被展开带回、更新跳过撤销、手选主版本未联动 | 换源脱离剪辑事务与历史 |
 
 ### 2. 为什么这一类会一直出现
@@ -24,6 +25,7 @@
 |---|---|
 | 换抓手拖动多选或未测通视频会继续丢项或伪造 150/300 帧 | 运行 `src/workbench/timeline/addAssetToTimeline.test.ts` 与 `src/workbench/timeline/buildGenerationNodeTimelineClip.test.ts` |
 | 同一批里对调或轮换字幕会继续落到相邻空位而不是目标位置 | 运行 `src/workbench/timeline/kernel/timelineTextClips.test.ts` 与 `src/workbench/timeline/agent/timelineCapabilityTarget.test.ts` |
+| 字幕挪到片尾空处时，说第 300 帧却落在第 150 帧附近，别的字幕跟着跑 | 运行 `src/workbench/timeline/kernel/timelineTextClips.test.ts`（「挪到最后一条字幕后面的空处」）与 `evals/agent-editing/score.node-test.mjs` 的 T20 |
 | 换短再换长或切主版本会拉长已裁镜头、残留旧图或需要多次撤销 | 运行 `src/workbench/timeline/kernel/timelineReplace.test.ts` 与 `src/workbench/generationCanvas/runner/multiResultOwnership.test.ts` |
 
 ### 4. 靶子独立性检查
