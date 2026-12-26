@@ -30,7 +30,7 @@ vi.mock('../../../workbench/export/exportApi', () => ({
   isExportCancelledError: () => false,
   readExportFailure: () => ({ sentence: null }),
 }))
-vi.mock('../../../workbench/export/textOverlayPng', () => ({ layoutTextOverlays: () => [], measureTextOverlayLines: () => [] }))
+vi.mock('../../../workbench/export/textOverlayPng', () => ({ layoutTextOverlays: () => [] }))
 
 import { TooltipProvider } from '../../../design'
 import { useJianyingHandoff } from '../../../workbench/export/jianying/jianyingHandoff'

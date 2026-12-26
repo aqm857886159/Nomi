@@ -61,14 +61,9 @@ export function ShellExportButton({ compact, projectName }: { compact: boolean; 
         : t('timelinePreview.exportMp4')
   // 按钮多宽和它在忙什么无关：几句字叠在同一格，宽度恒按最宽的一句算（中英各自撑开），顶栏不用重量。
   // 按钮上只写短的；完整说法在 `label`（悬停提示和读屏名字）。
-  const faces = {
-    idle: t('timelinePreview.exportMp4'),
-    sending: t('timelinePreview.jianying.cancel'),
-    cancelling: t('timelinePreview.exportCancelling'),
-    exporting: (value: number) => t('timelinePreview.exporting', { percent: value }),
-  }
-  const text = sending ? faces.sending : cancelling ? faces.cancelling : exportBusy ? faces.exporting(percent) : faces.idle
-  const widest = { idle: faces.idle, sending: faces.sending, cancelling: faces.cancelling, exporting: faces.exporting(100) }
+  const exportingFace = (value: number) => t('timelinePreview.exporting', { percent: value })
+  const widest = { idle: t('timelinePreview.exportMp4'), sending: t('timelinePreview.jianying.cancel'), cancelling: t('timelinePreview.exportCancelling'), exporting: exportingFace(100) }
+  const text = sending ? widest.sending : cancelling ? widest.cancelling : exportBusy ? exportingFace(percent) : widest.idle
   const tooltip = sending || exportBusy ? label
     : empty ? t('timelinePreview.exportEmptyReason')
       : `${label} · ${aspect} · ${resolution}`

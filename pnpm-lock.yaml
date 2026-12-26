@@ -18,7 +18,7 @@ overrides:
 
 patchedDependencies:
   capcut-cli@0.39.2:
-    hash: 1c200f30742d7a6f092a9e6b28f4df21917bcf0e07b549dc56356ee5c902cd02
+    hash: f88b5c9f694b2600718db5d06687a7c9388ea82c7a6e178193f39408f02ca07c
     path: patches/capcut-cli@0.39.2.patch
   ffmpeg-static@5.3.0:
     hash: 721fc7c15d08ec8ab476e0f1bf81c4b6fc6fd0f76971500e286a2f3f4f44346f
@@ -72,7 +72,7 @@ importers:
         version: 2.1.1
       capcut-cli:
         specifier: 0.39.2
-        version: 0.39.2(patch_hash=1c200f30742d7a6f092a9e6b28f4df21917bcf0e07b549dc56356ee5c902cd02)
+        version: 0.39.2(patch_hash=f88b5c9f694b2600718db5d06687a7c9388ea82c7a6e178193f39408f02ca07c)
       electron-updater:
         specifier: ^6.8.11
         version: 6.8.11
@@ -11083,7 +11083,7 @@ snapshots:
 
   caniuse-lite@1.0.30001835: {}
 
-  capcut-cli@0.39.2(patch_hash=1c200f30742d7a6f092a9e6b28f4df21917bcf0e07b549dc56356ee5c902cd02): {}
+  capcut-cli@0.39.2(patch_hash=f88b5c9f694b2600718db5d06687a7c9388ea82c7a6e178193f39408f02ca07c): {}
 
   caseless@0.12.0: {}
 

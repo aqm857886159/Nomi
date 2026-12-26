@@ -1,5 +1,5 @@
 diff --git a/dist/factory.js b/dist/factory.js
-index 8327c1bee7b2b3b1f8207586ae6d208866ae9169..f84181a916b26e95c2abc9f14dbbc6921d867b2b 100644
+index 8327c1bee7b2b3b1f8207586ae6d208866ae9169..0b9f8da9053f28029e4a2df643ffba22a277ce8a 100644
 --- a/dist/factory.js
 +++ b/dist/factory.js
 @@ -1,3 +1,4 @@
@@ -33,3 +33,13 @@ index 8327c1bee7b2b3b1f8207586ae6d208866ae9169..f84181a916b26e95c2abc9f14dbbc692
      if (plan.collision) {
          console.warn(`Warning: "assets/${basename(assetsDir)}/${filename}" already exists from a different source file; ` +
              `copied "${srcPath}" to "${basename(plan.destination)}" instead. The draft references the correct content.`);
+@@ -1570,7 +1582,8 @@ export function addText(draft, _filePath, opts) {
+         line_spacing: 0.02,
+         line_feed: 1,
+         line_max_width: 0.82,
+-        force_apply_line_max_width: false,
++        // nomi-patch: JianYing only wraps a long line by width when this is true.
++        force_apply_line_max_width: true,
+         check_flag: 7,
+         fixed_width: -1,
+         fixed_height: -1,

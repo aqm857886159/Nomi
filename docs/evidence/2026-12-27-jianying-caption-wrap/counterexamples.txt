@@ -11,14 +11,23 @@
      × names the clip that could not be saved and writes no draft 4ms
 ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
       Tests  1 failed | 5 passed (6)
-== 改坏: 长句不折(整句一行)
-     × sends each caption with the line breaks the video export draws 8ms
-⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
-      Tests  1 failed | 5 passed (6)
 == 改坏: 什么都不送
      × saves a web-linked clip to this computer first, then sends every clip 8ms
-     × sends each caption with the line breaks the video export draws 4ms
 ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
       Tests  2 failed | 4 passed (6)
 == 恢复
       Tests  6 passed (6)
+== 改坏: force 改回 false
+     × writes a long caption so that JianYing wraps it by width 281ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+      Tests  1 failed | 18 skipped (19)
+== 改坏: fixed_width 写像素宽
+     × writes a long caption so that JianYing wraps it by width 246ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+      Tests  1 failed | 18 skipped (19)
+== 恢复
+      Tests  1 passed | 18 skipped (19)
+== 改坏: 回执不封顶(全列)
+     × lists at most three of the clips that could not be saved and counts the rest 10ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+      Tests  1 failed | 4 passed (5)

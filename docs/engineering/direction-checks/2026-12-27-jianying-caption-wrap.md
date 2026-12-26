@@ -25,16 +25,16 @@
 | 预测 | 怎么验证 |
 |---|---|
 | 成片导出以后再加一道「发出前的处理」，去剪映又漏 | 在 `prepareTimelineRenderPlan` 之外加处理，跑 `jianyingHandoff.test.ts` 不会红（这一类只有同一入口能挡） |
-| 字幕样式里成片认、剪映不认的项（字体、标题卡字号、底卡）继续两边不一样 | 在试片草稿里加标题卡和换字体的字幕逐条对照 |
+| 字幕样式里成片认、剪映不认的项（字体、标题卡字号、底卡）继续两边不一样 | 用带标题卡和换字体字幕的时间轴导出，在剪映里逐条对照 |
 
 ## 4. 尺子独立性
 
-「剪映里换不换行」只能在剪映里看，单测只能证明我们写了什么字段。写试片脚本和改产品的是同一条线，所以剪映里的结果由协调看。验收单测此前只用短字幕，是尺子漏了。
+「剪映里换不换行」只能在剪映里看，单测只能证明我们写了什么字段。剪映里的结果由协调看，不由改代码的线自己判。验收单测此前只用短字幕，是尺子漏了。
 
 ## 5. 这一整块归谁
 
 这一整块：时间轴交给外部剪辑器（取料、断行、写成剪映草稿、把结果告诉创作者）。
-归谁：`electron/export/jianying/jianyingSpec.ts`（buildJianyingSpec）决定写什么；草稿格式由 capcut-cli 0.39.2 写（`node_modules/capcut-cli/dist/factory.js` 的 `addText`，换行字段写死在这里）；断行归 `src/workbench/timeline/textOverlayCanvas.ts` 的 `wrapTextBoxLines`。
+归谁：`electron/export/jianying/jianyingSpec.ts`（buildJianyingSpec）决定写什么；草稿格式由 capcut-cli 0.39.2 写（`node_modules/capcut-cli/dist/factory.js` 的 `addText`，换行字段写死在这里）；剪映里的断行由剪映自己按宽度做。
 我们哪里绕开了它：改之前 `src/workbench/export/jianying/jianyingHandoff.ts` 只取 `layoutTextOverlays` 的框、丢掉 `maxWidthPx` 和断行，另走 `createTimelineRenderPlan`、不经 `saveTimelineMedia`。
 
 **成熟实现对照**（都读了源码）
@@ -44,7 +44,7 @@
 - L2 [sun-guannan/VectCutAPI](https://github.com/sun-guannan/VectCutAPI)（9feb0eb）：SRT 导入按画布比例写 `fixed_width` 像素（竖屏 0.6、横屏 0.7）。
 - L1 [renezander030/capcut-cli](https://github.com/renezander030/capcut-cli)（在用，已打补丁）：`text-style` 原生支持 `fixedWidth`，不支持 `force_apply_line_max_width` 和 `type`；0.39.3 的改动与换行无关。
 
-三家做法互相不一致，哪一种在当前剪映里真生效只能实看。通用能力（写草稿）继续用 capcut-cli；自写只有「时间轴的什么对应剪映的什么」这层领域对应。
+三家做法互相不一致，在剪映专业版里实看：只开 `force_apply_line_max_width` 生效且和成片一致；写 `fixed_width` 像素宽一律一行；`type=subtitle` 也生效，但那是另一种轨道，不动。通用能力（写草稿）继续用 capcut-cli；自写只有「时间轴的什么对应剪映的什么」这层领域对应。
 
 **命中的自写登记**
 
@@ -56,16 +56,15 @@
 | 选项 | 做什么 | 代价 | 同一类还会不会出现 | 风险 | 推荐 |
 |---|---|---|---|---|---|
 | 沿原方向修 | 草稿里单独估一个换行宽度 | 小 | 会：第二份量法，和画面迟早不一致 | 高 | 否 |
-| 换一种做法 | 两条出口同一入口取料：`prepareTimelineRenderPlan`（素材）和 `wrapTextBoxLines`（断行）；剪映里怎么表达断行（甲：写换行符；乙：让剪映按宽度换）看试片后定 | 小到中 | 取料和断行不会再分叉；字段是否生效仍要实看 | 剪映字体宽度和画布量的不同：甲可能在剪映里再折一次，乙断点可能和成片不同 | 是 |
+| 换一种做法 | 素材两条出口同一入口取（`prepareTimelineRenderPlan`）；换行交给剪映按宽度做（打开 `force_apply_line_max_width`），不写死换行符 | 小 | 取料不再分叉；换行由剪映重排，改字后不乱 | 断点可能和成片差一个字 | 是 |
 | 删掉 | 删「去剪映」 | 创作者少一条出口 | 不会 | 丢功能 | 否 |
 
 ## 7. 用户要权衡的核心
 
-换行位置和 Nomi 一字不差（写死换行符，剪映里改字号后要手动调），还是剪映里改字号能自己重排（位置可能差一两个字）。等试片看完定。
+已定：改字后能自己重排，接受偶尔差一个字。
 
 ## 特征测试清单
 
-- `src/workbench/export/jianying/jianyingHandoff.test.ts`：网页片段先存再送、存不下来点名、取消不留回执、字幕带上成片的断行。
-- `docs/evidence/2026-12-27-jianying-caption-wrap/wrap-unchanged.mjs` 与 `wrap-before-extraction.json`：抽取折行函数前后 14 组画面逐行、逐像素一致。
-- 试片草稿脚本：`docs/evidence/2026-12-27-jianying-caption-wrap/make-sample-draft.mjs`。
-- 没钉住：剪映里的实际显示（版本号待看试片时记录）。
+- `src/workbench/export/jianying/jianyingHandoff.test.ts`：网页片段先存再送、存不下来点名且最多三段、磁盘满单独报、取消不留回执。
+- `electron/export/jianying/jianyingSend.test.ts`：31 字长字幕在草稿里的换行字段。
+- 没钉住：剪映里的实际显示（只能实看）。

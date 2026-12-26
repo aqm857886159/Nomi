@@ -12,7 +12,7 @@ import { selectCompositionAspectRatio, selectCompositionQuality, selectCompositi
 import { useWorkbenchStore } from '../../workbenchStore'
 import { isExportCancelledError, prepareTimelineRenderPlan, readExportFailure } from '../exportApi'
 import { TimelineMediaError } from '../timelineMedia'
-import { layoutTextOverlays, measureTextOverlayLines } from '../textOverlayPng'
+import { layoutTextOverlays } from '../textOverlayPng'
 
 type JianyingHandoffState = {
   sending: boolean
@@ -67,18 +67,14 @@ export async function startJianyingHandoff(projectName: string): Promise<void> {
     })
     controller.signal.throwIfAborted()
     const textLayers: JianyingTextLayer[] = layoutTextOverlays(timeline, manifest.profile.width, manifest.profile.height)
-      .map((layout) => {
-        const { clip, box } = layout
-        return {
+      .map(({ clip, box }) => ({
           id: clip.id,
           startFrame: clip.startFrame,
           endFrame: clip.endFrame,
           text: clip.text.trim(),
-          lines: measureTextOverlayLines(layout),
           fontFamily: clip.fontFamily,
           box: { fontSizePx: box.fontSizePx, centerX: box.centerX, centerY: box.centerY, rotation: box.rotation, hasBackdrop: box.hasBackdrop },
-        }
-      })
+      }))
     const result = await send({ projectId, title: projectName, manifest, textLayers })
     useJianyingHandoff.setState({
       sending: false,
@@ -91,7 +87,9 @@ export async function startJianyingHandoff(projectName: string): Promise<void> {
     }
     logRendererWarn('jianying-send-failed', undefined, error)
     // 素材没存下来：说的和 MP4 导出失败同一句（点名哪几段）。
-    const { sentence } = readExportFailure(error, workbench.timeline, useWorkbenchStore.getState().timeline)
+    const failure = readExportFailure(error, workbench.timeline, useWorkbenchStore.getState().timeline)
+    // 回执窄：点名最多三段。
+    const sentence = error instanceof TimelineMediaError && failure.sentence === error.message ? error.brief : failure.sentence
     useJianyingHandoff.setState({
       sending: false,
       result: { ok: false, code: failureCodeOf(error), ...(sentence ? { sentence } : {}), projectId },

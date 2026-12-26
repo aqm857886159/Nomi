@@ -9,8 +9,6 @@ export type JianyingTextLayer = {
   startFrame: number;
   endFrame: number;
   text: string;
-  /** 成片里实际断成的行（和画字幕图同一个 `wrapTextBoxLines`）。草稿还没用它：写不写成换行符等剪映里看过再定。 */
-  lines: string[];
   fontFamily?: string;
   box: { fontSizePx: number; centerX: number; centerY: number; rotation: number; hasBackdrop: boolean };
 };

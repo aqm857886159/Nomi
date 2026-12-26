@@ -82,7 +82,7 @@ function request(overrides: { video?: unknown[]; image?: unknown[]; transitions?
     projectId: "p1",
     title: "雨夜/追车: 终版",
     textLayers: [
-      { id: "t1", startFrame: 0, endFrame: 60, text: "第一句", lines: ["第一句"], box: { fontSizePx: 56, centerX: 960, centerY: 950, rotation: 0, hasBackdrop: true } },
+      { id: "t1", startFrame: 0, endFrame: 60, text: "第一句", box: { fontSizePx: 56, centerX: 960, centerY: 950, rotation: 0, hasBackdrop: true } },
     ],
     manifest: {
       version: 1,
@@ -164,6 +164,19 @@ describe("sendToJianying", () => {
     expect(draft.tracks.filter((track) => track.type === "text")[0].segments).toHaveLength(1);
     expect(result.differences.map((d) => d.code).sort()).toEqual(["captionPlacement", "dissolve"]);
     expect(result.differences.find((d) => d.code === "dissolve")?.clipIds).toEqual(["v2"]);
+  }, 60_000);
+
+  it("writes a long caption so that JianYing wraps it by width", async () => {
+    const input = request();
+    input.textLayers[0].text = "门开着，地是湿的——她站了很久，才发现柜台后面那张收据。";
+    const result = await sendToJianying(input, { compile, now: NOW });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const file = path.join(fs.realpathSync(draftsDir), result.draftName, "draft_info.json");
+    const [caption] = (JSON.parse(fs.readFileSync(file, "utf8")) as { materials: { texts: Array<Record<string, unknown> & { content: string }> } }).materials.texts;
+    // 剪映专业版里实看过：只有这个组合会换行；写了 fixed_width 像素宽，反而一行到底。
+    expect(caption).toMatchObject({ type: "text", force_apply_line_max_width: true, line_max_width: 0.82, fixed_width: -1 });
+    expect(JSON.parse(caption.content).text).toBe(input.textLayers[0].text);
   }, 60_000);
 
   it("never overwrites: a second run makes a second draft", async () => {

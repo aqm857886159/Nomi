@@ -12,6 +12,7 @@ import { loadTimeline } from '../../timeline/kernel/timelineSavedForm'
 import { resetRemoteMediaSavesForTests } from '../../generationCanvas/runner/resultAssetLocalization'
 import type { TimelineClip } from '../../timeline/timelineTypes'
 import { useWorkbenchStore } from '../../workbenchStore'
+import i18n from '../../../i18n'
 import { cancelJianyingHandoff, startJianyingHandoff, useJianyingHandoff } from './jianyingHandoff'
 
 const clip = (id: string, label: string, url: string, startFrame: number): TimelineClip => ({
@@ -21,7 +22,8 @@ const clip = (id: string, label: string, url: string, startFrame: number): Timel
 const send = vi.fn()
 const importRemoteUrl = vi.fn()
 
-beforeEach(() => {
+beforeEach(async () => {
+  await i18n.changeLanguage('zh-CN')
   Object.assign(window, { nomiDesktop: {
     exports: { sendToJianying: send, cancelJianying: vi.fn() },
     assets: { importRemoteUrl, missingFiles: async () => [] },
@@ -61,16 +63,17 @@ describe('startJianyingHandoff', () => {
     expect(result && !result.ok ? result.sentence : '').not.toContain('开场')
   })
 
-  it('sends each caption with the line breaks the video export draws', async () => {
-    importRemoteUrl.mockResolvedValue({ ok: true, asset: { id: 'saved', data: { url: 'nomi-local://asset/p1/b.mp4' } } })
-    const timeline = useWorkbenchStore.getState().timeline
-    useWorkbenchStore.setState({ timeline: { ...timeline, textClips: [{ id: 't', style: 'caption', text: '门开着，地是湿的', startFrame: 0, endFrame: 30 }] } as typeof timeline })
-    // jsdom 没有画布：只给一个量字宽的假上下文，折行走真的那一个函数。
-    const measure = { measureText: (text: string) => ({ width: text.length * 400 }) } as unknown as CanvasRenderingContext2D
-    const canvas = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(measure as never)
+  it('lists at most three of the clips that could not be saved and counts the rest', async () => {
+    const names = ['一号', '二号', '三号', '四号', '五号']
+    const { timeline } = loadTimeline({ tracks: [{ id: 'videoTrack', type: 'video', clips: names.map((name, index) =>
+      clip(`c${index}`, name, `https://example.com/${index}.mp4`, index * 30)) }] })
+    useWorkbenchStore.setState({ timeline })
+    importRemoteUrl.mockRejectedValue(new Error('boom'))
     await startJianyingHandoff('片子')
-    canvas.mockRestore()
-    expect(send.mock.calls[0][0].textLayers[0]).toMatchObject({ text: '门开着，地是湿的', lines: ['门开着', '，地是', '湿的'] })
+    const result = useJianyingHandoff.getState().result
+    const sentence = result && !result.ok ? result.sentence ?? '' : ''
+    expect(names.filter((name) => sentence.includes(name))).toEqual(['一号', '二号', '三号'])
+    expect(sentence).toContain('还有 2 段')
   })
 
   it('reports a full disk as a full disk, not as a missing clip', async () => {
