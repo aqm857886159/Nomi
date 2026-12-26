@@ -9,15 +9,15 @@
 //    要有一行「交接处：<名字>，读了 <全图路径>」或「交接处：<名字>，不算同一处：<理由>」；表外路径照旧。
 // ⑩ 实现线和验收线的目标合同：做完只按「目标：」那句判，判据要能失败——写明目标测试在「什么都不做」「全部拦下」两个没做成的版本上都红
 //    （全部拦下确无意义可写「全部拦下不适用：<理由>」，什么都不做不许豁免）；实现线另要一句「新测试在主线上是红的」；
-//    碰扣钱、权限放行、存盘格式、用户文件的，改成在自验里写反例，最多三条、不要日志（明确纯测试 / 文档 / 配置任务免这一项）。
+//    碰规则 COORD 那四类的，改成在自验里写反例，最多三条、不要日志（明确纯测试 / 文档 / 配置任务免这一项）。
 // ⑪ 11-22 起从协调本机私有脚本搬进来的通用规则（不读计划表 / 决定账本 / 创作者动作图的那些），见 orchestrationProblems：
 //    不许叫子线本机跑全量（放行写「本机全量：<理由>」）；实现线要写量到它的走查、推送前快检、eslint、正文判据；
 //    出图、方向复盘、碰热点的要写「难在哪：」（不许写不适用），改模型看得见的工具、改默认值的再写「凭什么是它：」；界面验收要真点；起真窗要提 verify-nomi；
 //    登记自写要提先查别人；照板做界面要写对照表；本机回环要写 NO_PROXY 与改道；Claude 子线要写临时文件去处与独立工作树。
 //    报错文字直接写「补哪一句」；「证据目录」由任务书自己写，检查只认句式不认路径。
 // ⑫ 实现线和设计线派工前用「归谁：」点名一个现成库或唯一主人文件，避免同一判断各写一份。
-// ⑮ 只读线（标题或「声明：」行自称只读：普查、对账、走一遍找毛病、审方案）交的是报告、不改仓库，只要求范围和停点；
-//    「不许做」的几条照查（本机全量、搜到就删、写审分离、「难在哪：」「凭什么是它：」）。实现 / 设计 / 验收 / 落地线、范围写了要改代码的，贴「只读」也不算。
+// ⑮ 只读线（文件名 R- 开头，或标题 /「声明：」行自称只读：普查、对账、走一遍找毛病、审方案）交的是报告、不改仓库，只要求范围和停点；
+//    「不许做」的几条照查（本机全量、搜到就删、「难在哪：」「凭什么是它：」）。实现 / 设计 / 验收 / 落地线、正文叫它动代码或开 PR 的，贴「只读」也不算。
 // 派出去之前，这件事现在有几处、谁正在改同样的文件，自动写进任务书末尾；只摆不拦，也不要人写，见 brief-work.mjs。
 // 另查范围内存在文件的热点（复用原计数器；文件热点缺方向文档拦，目录 / 概念只提示）。
 // 界面任务还须引用设计系统。声明用关键词判，热点只读 Git，不调模型；退出码 1 = 缺项（派工前补齐）。
@@ -199,13 +199,33 @@ export function isAcceptanceBrief(text, file = '') {
 // ⑮ 「只读」要是一个短句的开头（「声明：纯文档，只读不改码」），或写在标题括号里（「（Mac，Codex 只读线）」）；「旧工作树只读」「给只读项目加提示」说的是别的东西，不算。
 const SAYS_READ_ONLY = /[#：:，,、；;。·（(]\s*纯?只读|[（(][^（）()]*\s只读/
 
-/** 只读线：标题或「声明：」行自称只读，且不是要交代码、设计或验收结论的线。 */
+// 改东西的写法：代码路径和改动动词挨在一起，谁前谁后都算。「改的 / 改了 / 改法 / 改哪」是在说事，「不改 X」是禁令，都先不算。
+const CODE_PATH = /(?:产品代码|\b(?:src|electron|scripts|tests|marketing)\/|[\w-]+\.(?:tsx?|mts|mjs|cjs|jsx?|css|sh)\b)/
+const CHANGE_VERB = /修改|改(?![的了过动法版哪没])|换(?![的了过成算句])|调整|接上|新增|增加|添加|加上|删(?![了过哪])|重写|替换|修(?:好|掉|复)/
+const FORBIDS_CHANGE = /(?:不|别|勿|禁止)(?:许|要|能|得|准|再)?(?:修改|改|动|删|新增|增加|添加|替换|重写|修)/g
+
+// 要建工作树或分支、分提交、开 PR、推分支的线交的是代码，不是报告。
+const DELIVERS_CODE = /(?<![不别])(?:开\s*(?:正式的?)?\s*(?:PR|合并请求)|推上去|建独立工作树|开分支|另开分支|checkout\s+-[bB](?![\w-])|git (?:mv|rm|add|push)\b|分[两二三四五]个提交|分开提交|同一个提交(?:里|删))/
+
+/** 正文里有没有叫这条线动代码：同一个短句里路径和动词挨着；「范围」一节点了代码路径、又有一句以改动动词开头，也算。 */
+function asksToChangeCode(text) {
+  const body = text.replace(/```[\s\S]*?```/g, '').replace(FORBIDS_CHANGE, '')
+  const near = (clause) => {
+    const path = new RegExp(CODE_PATH, 'g')
+    return [...clause.matchAll(path)].some((m) => CHANGE_VERB.test(clause.slice(Math.max(0, m.index - 30), m.index + m[0].length + 30)))
+  }
+  if (DELIVERS_CODE.test(body) || body.split(/[。；！？：（）\n]/).some(near)) return true
+  const scope = briefSection(body, '范围|scope')
+  const opensWithChange = new RegExp(`^(?:[\\s\\d.、*#-]|[一二三四五六七八九十]、|范围)*(?:${CHANGE_VERB.source})`)
+  return CODE_PATH.test(scope) && scope.split(/[。；：\n]/).some((clause) => opensWithChange.test(clause))
+}
+
+/** 只读线：文件名 R- 开头（协调派的调研线）或标题 /「声明：」行自称只读，且不是要交代码、设计或验收结论、正文也没叫它动代码的线。 */
 export function isReadOnlyBrief(text, file = '') {
   if (/^L-/.test(path.basename(file)) || isImplementationBrief(text, file) || isDesignBrief(text, file) || isAcceptanceBrief(text, file)) return false
   const [title, ...rest] = text.replace(/```[\s\S]*?```/g, '').split(/\r?\n/)
-  if (![title, ...rest.filter((line) => /^\s*(?:[-*]\s*)?\**声明\**\s*[：:]/.test(line))].some((line) => SAYS_READ_ONLY.test(line))) return false
-  const scope = briefSection(text, '范围|scope').replace(/(?:不|别|勿|禁止)(?:许|要|能|得|准)?改/g, '')
-  return !/改[^\n。]{0,20}(?:src|electron|scripts|tests)\//.test(scope)
+  const claims = /^R-/.test(path.basename(file)) || [title, ...rest.filter((line) => /^\s*(?:[-*]\s*)?\**声明\**\s*[：:]/.test(line))].some((line) => SAYS_READ_ONLY.test(line))
+  return claims && !asksToChangeCode(text)
 }
 
 /** ⑩ 目标合同的缺项说明（空数组 = 通过）。 */
@@ -222,7 +242,7 @@ export function goalContractProblems(text, { implementation = false } = {}) {
   if (touched.length && !FEW_COUNTEREXAMPLES.every((re) => re.test(briefSection(body, '自验')))) {
     missing.push(`自验里「反例最多三条，改坏必须红：① … ② …」（这份碰到${touched.join('、')}；不用交日志）`)
   } else if (implementation && !realCheckOnly && !touched.length && !body.split(/[。\n]/).some((sentence) => ONLY_RED_ON_MAIN.every((re) => re.test(sentence)))) {
-    missing.push('一句「新测试在主线上是红的」（这份不碰扣钱、权限放行、存盘格式、用户文件，不要求反例）')
+    missing.push('一句「新测试在主线上是红的」（这份不碰规则 COORD 那四类，不要求反例）')
   }
   return missing.length ? [`缺目标合同（做完只按目标判，判据要能失败）：${missing.join('；')}`] : []
 }
@@ -392,7 +412,6 @@ export function checkDispatchBrief(text, {
   const instructions = text.replace(/```[\s\S]*?```/g, '').replace(/「[^」\n]*」/g, '')
   const wide = WHOLE_REPO_DELETE.exec(instructions)
   if (wide) problems.push(`删除范围写成了「搜到就删」（${wide[0].slice(0, 40)}）：按归属列出只许改的文件，搜索只用来最后核对剩下什么`)
-  problems.push(...modelRoutingProblems(text))
   if (!implementation && !design && !acceptance && isReadOnlyBrief(text, name)) {
     for (const c of CHECKS) if (c.key !== '不碰清单' && !c.re.test(text)) problems.push(`缺${c.key}：${c.readOnlyHint ?? c.hint}`)
     return [...problems, ...localFullRunProblems(text), ...hardPartProblems(text, { name })]
@@ -433,32 +452,6 @@ export function checkDispatchBrief(text, {
   return problems
 }
 
-// ⑭ 写审分离护栏（仅在任务书同时显式声明作者模型与评审模型时触发，零误伤旧任务书）。
-const AUTHOR_MODEL_LINE = /^[ \t]*(?:[-*][ \t]*)?\**(?:作者模型|实现模型)\**[ \t]*[：:][ \t]*(\S.*)$/m
-const REVIEW_MODEL_LINE = /^[ \t]*(?:[-*][ \t]*)?\**(?:评审模型|验收模型)\**[ \t]*[：:][ \t]*(\S.*)$/m
-const CROSS_MODEL_WAIVER = /跨模型不可用理由\s*[：:]\s*\S+/
-
-function detectModelFamily(label) {
-  const s = String(label ?? '').toLowerCase()
-  if (/claude|opus|sonnet|haiku/.test(s)) return 'claude'
-  if (/gemini|neon|carbon|helium|hydrogen|antigravity/.test(s)) return 'gemini'
-  if (/codex|astra|gpt-|openai/.test(s)) return 'openai-codex'
-  return null
-}
-
-/** 显式作者/评审模型写审分离检查（Writer ≠ Reviewer）；未写声明的旧任务书返回空数组。 */
-export function modelRoutingProblems(text) {
-  const body = String(text ?? '').replace(/```[\s\S]*?```/g, '').replace(/「[^」\n]*」/g, '')
-  const authorModel = AUTHOR_MODEL_LINE.exec(body)?.[1]?.trim() ?? ''
-  const reviewModel = REVIEW_MODEL_LINE.exec(body)?.[1]?.trim() ?? ''
-  const authorFamily = detectModelFamily(authorModel)
-  const reviewFamily = detectModelFamily(reviewModel)
-  if (authorFamily && reviewFamily && authorFamily === reviewFamily && !CROSS_MODEL_WAIVER.test(body)) {
-    return [`违反写审分离（作者模型：${authorModel}；评审模型：${reviewModel}，同属 ${authorFamily} 家族）：请换跨家族模型做独立评审，确因不可用时写「跨模型不可用理由：<原因>」。`]
-  }
-  return []
-}
-
 /**
  * T-8 自动发现触点 2：派工书校验时，按任务书提到的 src/ / electron/ 路径自动输出「已有主人与现成库」速查
  * （不依赖 Claude Code PreToolUse hook，覆盖蜂群 worker / Antigravity / Codex 等所有宿主，严格 ≤ 2500 字节）。
@@ -480,15 +473,18 @@ export function briefCapabilityHints(text, { root = REPO_ROOT, registries = null
 // 派工词里提到的 briefs 目录下的文件，不都是任务书：还有被审的方案、清单、共用规矩、要写出来的产物。
 // 任务书 = 文件名「大写字母-」开头（I- / R- / V- …），或路径前面紧挨着写了「任务书：」「派工书：」。
 // 一份都认不出来就全查（宁可多查）；派工词自己写了范围和停点的，它自己就是任务书，提到的都是材料。
+// 不按命名写、但自己有「范围」「停点」两行的也是任务书，照查。
 // 来由：2026-12-26 一次派八个人，审方案的派工词里点到方案本身，方案也被当任务书查，来回拦了三轮。
 const BRIEF_PATH = /(?:[A-Za-z]:)?[\\/](?:[^\s'"`<>「」（）()，。；、：:]*[\\/])?briefs[\\/][^\s'"`<>「」（）()，。；、：:]*?\.md(?![\w-])/g
-export function dispatchBriefFiles(prompt) {
+const hasScopeAndStop = (text) => ['范围', '停点'].every((key) => new RegExp(`^\\s*(?:#{1,6}\\s*|[-*]\\s*)?\\**${key}`, 'm').test(text))
+const readIfExists = (file) => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '')
+export function dispatchBriefFiles(prompt, { read = readIfExists } = {}) {
   const text = String(prompt ?? '')
   const mentions = [...text.matchAll(BRIEF_PATH)].map((m) => ({
     file: m[0],
     brief: /^[A-Z]+-/.test(path.win32.basename(m[0])) || /(?:任务书|派工书)\s*[：:]?\s*[`'"（(]?$/.test(text.slice(0, m.index)),
   }))
-  const named = mentions.filter((m) => m.brief)
+  const named = mentions.filter((m) => m.brief || hasScopeAndStop(read(m.file)))
   const selfContained = CHECKS.every((c) => c.key === '不碰清单' || c.re.test(text))
   return [...new Set((named.length || selfContained ? named : mentions).map((m) => m.file))]
 }

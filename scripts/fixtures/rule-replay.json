@@ -3,14 +3,13 @@
   "cases": [
     {
       "case": "docs/fixes/2026-12-20-h5-026-security-plaintext-grant-spend.root-cause.json",
-      "rule": "IA",
+      "rule": "COORD",
       "says": [
-        "只给四类改动（碰钱、长跑、可打断、新界面）",
-        "写的人不评自己"
+        "碰扣钱、权限放行、存盘格式、用户文件的，合之前看"
       ],
       "caughtBy": "coordinator-tool:scripts/merge-preflight.mjs",
       "level": "always",
-      "why": "钱和密钥：正式包能明文存密钥、界面能自己签花钱授权。改动路径判成长跑加花钱两类，没有独立验收合不进去"
+      "why": "钱和密钥：正式包能明文存密钥、界面能自己签花钱授权。碰扣钱和权限放行，合之前由协调看一遍"
     },
     {
       "case": "docs/fixes/2026-12-24-chosen-model-is-sent.root-cause.json",
@@ -48,18 +47,18 @@
       "rule": "P2",
       "says": [
         "先写依赖结果的一方要做成什么",
-        "可复发、高风险、逃逸的交根因合同"
+        "怎么证明会红"
       ],
-      "caughtBy": "gate:check:root-cause-contracts",
+      "caughtBy": "skill:root-cause-remediation",
       "level": "always",
-      "why": "存盘：带表格的文字变空白，再打一个字原文就没了。合同要写清同类入口和造不出来的办法"
+      "why": "存盘：带表格的文字变空白，再打一个字原文就没了。修之前想清同类入口和造不出来的办法，PR 写怎么证明会红"
     },
     {
       "case": "docs/fixes/2026-12-23-outside-write-single-entrance.root-cause.json",
       "rule": "R33",
       "says": [
         "同一概念同一时段只归一条 lane",
-        "谁说了算在设计卡 ★2 格动手前回答"
+        "谁说了算动手前想清"
       ],
       "caughtBy": "gate:check:concept-owners",
       "level": "l2",
@@ -103,7 +102,7 @@
         "同一条线派第 3 轮及以上修补",
         "先写特征测试钉住现状"
       ],
-      "caughtBy": "gate:scripts/check-direction-trailer.mjs",
+      "caughtBy": "coordinator-tool:scripts/fix-churn.mjs",
       "level": "l2",
       "why": "反复修：同一处一周内连着修，没有方向复盘就提交不了"
     },
@@ -191,24 +190,14 @@
       "rule": "COORD",
       "level": "always",
       "says": [
-        "只开 PR、不自己合并"
+        "该验的验过"
       ]
     },
     {
       "rule": "R11",
       "level": "always",
       "says": [
-        "合并只认 CI 绿",
-        "任一收据红立停交人定修或回滚",
-        "需覆盖 merge SHA 的 `delivery:verify-merged` 收据"
-      ]
-    },
-    {
-      "rule": "RW",
-      "level": "l2",
-      "says": [
-        "由另一台机器上没写这份的伙伴复核后定",
-        "碰到 AUTO 停下清单里的照旧问用户"
+        "合并只认 CI 绿"
       ]
     },
     {

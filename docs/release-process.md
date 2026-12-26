@@ -31,7 +31,7 @@ PR 合入后运行 `pnpm run delivery:verify-merged -- --expected-sha <SHA>`：�
 ### 合后立即验 main（核心冒烟第三道防线，2026-09-22）
 
 - 每合入一个 PR，**立刻**跑 `pnpm run delivery:verify-merged -- --expected-sha <merge SHA>`。
-- 等收据的合入名额按编排手册 §19.3 计算。仅 main push 运行被取消时，才可沿第一父链由首个全绿后继批验。每个合入所需的所有检查与分片都必须成功。非纯文档要求 `Core Flow Smoke (empty)` 成功，`used` 只记录。
+- 仅 main push 运行被取消时，才可沿第一父链由首个全绿后继批验。每个合入所需的所有检查与分片都必须成功。非纯文档要求 `Core Flow Smoke (empty)` 成功，`used` 只记录。
 - 遇到失败立即停止合并。按输出命令在上次全绿到实际失败提交之间做第一父链二分。基线未知时人工检查近期合入。
 - 冒烟红了**不自动回滚**。先看 `core-smoke-evidence-<fixture>` 里的截图和 `outputs/core-smoke/<fixture>/summary.json`，由人决定修还是 revert。
 
