@@ -66,6 +66,19 @@ export async function captureModelFace() {
   return VERB_DECLARATIONS.map((verb) => modelFaceOf(verb, { toPublishedJsonSchema, toModelFacingToolSpec }))
 }
 
+/**
+ * 声明和装配逐名对账。名单是手写的，跟着错的装配一起改就看不出漏了谁（2026-12-26 #2396 复核：漏装两个取消工具、
+ * 名单同步改，重算就放行了），所以这一条不看名单，重算之前也要过。反过来，装配出一个声明里数不到的，
+ * 就是数声明的那一处（check-model-face-frozen.mjs 的 declaredVerbs）漏看了，同样点名。
+ */
+export function assemblyProblems(declared, tools) {
+  const assembled = new Set(tools.map((tool) => tool.name))
+  return [
+    ...[...declared].filter(([name]) => !assembled.has(name)).map(([name, file]) => `- ${name}（${file} 里声明了，没装配上）`),
+    ...[...assembled].filter((name) => !declared.has(name)).map((name) => `+ ${name}（装配出来了，声明里数不到它）`),
+  ]
+}
+
 /** 进仓的基线：`order` 是手写的工具名单，`entries` 是每个工具一份的模型面。 */
 export function readModelFaceBaseline(repoRoot) {
   refuseRetiredFile(repoRoot, RETIRED_FILE)
@@ -97,7 +110,10 @@ export function rosterProblems(order, tools) {
   return problems
 }
 
-/** 每个工具的那份文件和现在的模型面差在哪；文件多了、少了、文件名和里面的名字不一样，都算。 */
+/**
+ * 每个工具的那份文件和现在的模型面差在哪；文件多了、少了、文件名和里面的名字不一样，都算。
+ * 比的是解析出来的内容：只动缩进、换行不算变，因为模型看到的一个字都没动；内容和键的先后变了照样算。
+ */
 export function entryProblems(entries, tools) {
   const problems = []
   const byFile = new Map(entries.map(({ name, value }) => [name, value]))

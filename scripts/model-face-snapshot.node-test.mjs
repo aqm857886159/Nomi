@@ -12,7 +12,7 @@ import { test } from 'node:test'
 import { makeTempDir } from './_test-temp.mjs'
 import { formatEntryJson } from './lib/entryDirectory.mjs'
 import { repoRoot } from './lib/repoPaths.mjs'
-import { entryProblems, MODEL_FACE_DIR, readModelFaceBaseline, rosterProblems, writeModelFaceEntries } from './model-face-snapshot.mjs'
+import { assemblyProblems, entryProblems, MODEL_FACE_DIR, readModelFaceBaseline, rosterProblems, writeModelFaceEntries } from './model-face-snapshot.mjs'
 
 const real = readModelFaceBaseline(repoRoot)
 const REAL_TOOLS = real.order.map((name) => real.entries.find((entry) => entry.name === `${name}.json`).value)
@@ -82,6 +82,14 @@ test('少一个工具、换先后、多一个没进名单的：都点名', () =>
   ;[swapped[3], swapped[4]] = [swapped[4], swapped[3]]
   assert.match(rosterProblems(real.order, swapped).join('\n'), /^目录\*\*顺序\*\*变了/)
   assert.deepEqual(rosterProblems(real.order, addAfter(REAL_TOOLS, first, 'brand_new')), [`+ brand_new（新工具，名单里还没有；排在 ${first} 后面）`])
+})
+
+test('声明和装配逐名对账：漏装的点名在哪声明；声明里数不到的也点名，不当成没事', () => {
+  const declared = new Map(REAL_TOOLS.map((tool) => [tool.name, 'verbs/x.ts']))
+  assert.deepEqual(assemblyProblems(declared, REAL_TOOLS), [])
+  assert.deepEqual(assemblyProblems(declared, REAL_TOOLS.filter((tool) => tool.name !== first)), [`- ${first}（verbs/x.ts 里声明了，没装配上）`])
+  declared.delete(first)
+  assert.match(assemblyProblems(declared, REAL_TOOLS).join('\n'), new RegExp(`^\\+ ${first}（装配出来了`))
 })
 
 test('改了一句话、少一份文件、多一份文件、文件名和里面的名字不一样：都点名', () => {
