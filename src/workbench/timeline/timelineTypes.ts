@@ -77,6 +77,8 @@ export type TimelineTextClip = FromFile & {
   id: string
   /** Optional provenance for captions materialized from a storyboard shot. */
   sourceNodeId?: string
+  /** 从声音里听出来的：sourceNodeId 是说这句话的那份素材，跟着话走（timelineFollow.ts）。 */
+  spoken?: true
   text: string
   style: TimelineTextStyle
   /** 缺省为旧版底条。尺寸、位置沿用下方变换，未知预设只在绘制时解析。 */

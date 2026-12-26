@@ -173,6 +173,8 @@ export const mediaBridge = {
       ipcRenderer.invoke("nomi:video:deconstruct", payload) as Promise<unknown>,
     cancelDeconstruct: (payload: unknown) =>
       ipcRenderer.invoke("nomi:video:deconstruct-cancel", payload) as Promise<{ ok: boolean }>,
+    listen: (payload: Record<string, unknown>) => ipcRenderer.invoke("nomi:video:listen", payload) as Promise<unknown>,
+    stopListening: (payload: Record<string, unknown>) => ipcRenderer.invoke("nomi:video:listen", { ...payload, stop: true }) as Promise<void>,
   },
   screenshot: {
     get: () => ipcRenderer.invoke("nomi:screenshot:get") as Promise<unknown>,

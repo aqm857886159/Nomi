@@ -113,6 +113,7 @@ const EDITS: Record<OperationName, Case[]> = {
   ],
   'transition remove': [{ does: '删转场', edit: (tail) => [{ kind: 'transition', action: 'remove', fromClipId: tail('b'), toClipId: 'c' }], gone: ['b>c'] }],
   'caption-look': [{ does: '整片字幕换色', edit: () => [{ kind: 'caption-look', clipId: 't1', applyToAll: true, edit: { color: '#ffaa22' } }] }],
+  'spoken-captions': [{ does: '听出来的字幕一次上齐', edit: () => [{ kind: 'spoken-captions', lines: [{ text: '你好', sourceNodeId: 'node-a', startFrame: 200, endFrame: 215 }, { text: '再见', startFrame: 215, endFrame: 230 }] }] }],
   'text add': [{ does: '加一条', edit: () => [{ kind: 'text', action: 'add', id: 't9', text: '新的', style: 'caption', startFrame: 200, endFrame: 230 }] }],
   'text edit': [
     { does: '改字', edit: () => [{ kind: 'text', action: 'edit', clipId: 't2', text: '改过' }] },

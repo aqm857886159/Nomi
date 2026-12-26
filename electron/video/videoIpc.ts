@@ -26,6 +26,9 @@ function requireBoundProjectRequestId(channel: string, raw: Record<string, unkno
   return requestId;
 }
 
+/** 剪辑页问一次最多等多久：下载到哪了要隔两秒刷新一次。 */
+const CAPTION_LISTEN_WAIT_MS = 2_000;
+
 export function registerVideoIpc(captureInteraction: ProjectInteractionCapture): void {
   ipcMain.handle("nomi:video:extract-frame", async (event, payload) => {
     assertTrustedSender(event);
@@ -106,47 +109,17 @@ export function registerVideoIpc(captureInteraction: ProjectInteractionCapture):
     return { ok: deconstructRequests.cancel(event.sender.id, requestId) };
   });
 
-  // 按需语音转写入口（Slice 2B）：与拆解共用同一条理解服务（understanding.ts）与花钱确认链路。
-  ipcMain.handle("nomi:video:transcribe", async (event, payload) => {
+  // 剪辑页「自动字幕」听时间轴上的一段：听过的当场给稿，没听过的本机起一次（和助手读稿同一次听写、同一份缓存，不花钱）。
+  // 每次最多等两秒就回「在听」，听写自己接着跑，渲染层再来问；`stop` 是那个「停」。
+  ipcMain.handle("nomi:video:listen", async (event, payload) => {
     assertTrustedSender(event);
-    const raw = (payload && typeof payload === "object" ? payload : {}) as Record<string, unknown>;
-    const requestId = requireBoundProjectRequestId("nomi:video:transcribe", raw);
-    let assertCurrent: (() => void) | undefined;
-    try { assertCurrent = captureInteraction(event, raw); } catch { return null; }
-    return deconstructRequests.run(event.sender, requestId, assertCurrent, async (signal) => {
-      const { transcribeProjectAsset } = await import("./understanding");
-      const { authorizeTranscribeSpend } = await import("./deconstructSpend");
-      return transcribeProjectAsset({
-        projectId: String(raw.projectId),
-        ...(typeof raw.sourceAssetId === "string" && raw.sourceAssetId.trim() ? { sourceAssetId: raw.sourceAssetId.trim() } : {}),
-        ...(raw.transcribe === "cloud" || (raw.transcribe && typeof raw.transcribe === "object")
-          ? { transcribe: raw.transcribe as { vendorKey: string; modelKey: string } | "cloud" }
-          : {}),
-        ...(typeof raw.language === "string" && raw.language.trim() ? { language: raw.language.trim() } : {}),
-        ...(raw.forceRerun === true ? { forceRerun: true } : {}),
-        signal,
-        authorizeSpend: async (plan) => {
-          const nodeId = `transcribe:${requestId}`;
-          const grantId = await authorizeTranscribeSpend({
-            projectId: plan.projectId,
-            nodeId,
-            leg: plan.leg,
-            parameters: plan.parameters,
-          });
-          return grantId ? { grantId, nodeId } : null;
-        },
-        onDetail: (detail) => {
-          if (!event.sender.isDestroyed()) {
-            event.sender.send("nomi:video:transcribe-progress", { requestId, projectId: raw.projectId, detail });
-          }
-        },
-      });
-    });
-  });
-  ipcMain.handle("nomi:video:transcribe-cancel", async (event, payload) => {
-    assertTrustedSender(event);
-    const requestId = typeof (payload as { requestId?: unknown } | null)?.requestId === "string" ? String((payload as { requestId: string }).requestId).trim() : "";
-    return { ok: deconstructRequests.cancel(event.sender.id, requestId) };
+    // 停不认项目会话：创作者已经切走了也得停得下来。
+    const assertCurrent = payload.stop ? undefined : captureInteraction(event, payload);
+    const { listenToProjectAsset, stopListeningForCaptions } = await import("./transcriptListening");
+    if (payload.stop) return stopListeningForCaptions(payload.projectId);
+    const heard = await listenToProjectAsset({ projectId: payload.projectId, clipUrl: payload.clipUrl, allowDownload: payload.allowDownload === true, waitMs: CAPTION_LISTEN_WAIT_MS });
+    assertCurrent?.();
+    return heard;
   });
   // 退出收摊：在跑的拆解全撤、此后不再接新拆解（drain 立刻生效），退出那几秒里不再发新的付费调用；只中止、不等落定。
   // 挂在这里而不是 main.ts（同 depthVideoIpc）。

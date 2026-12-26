@@ -1,5 +1,6 @@
 import type { ProjectBinding } from '../../electron/shared/projectBinding'
 import type { DeconstructionProgress, ShotCutCoverage } from '../../electron/shared/canvas/shotTable'
+import type { ListenResult } from '../../electron/shared/localSpeech/listenResult'
 import type { VideoDepthMainOwnedPhase } from '../../electron/shared/canvas/videoDepthRun'
 /**
  * 媒体类桥口（抽帧 / 胶片条 / 按镜头拆 / 全局截图）的类型。
@@ -132,6 +133,10 @@ export type DesktopMediaBridge = {
      * 那次 `deconstruct` 回 `null`。已经过了付费闸的那一次照常结算（在途断开是第二刀）。
      */
     cancelDeconstruct: (payload: { requestId: string }) => Promise<{ ok: boolean }>
+    /** 听时间轴上的一段说了什么（本机、不花钱）。最多等两秒就回「在听」，再问一次接着等。 */
+    listen: (payload: { projectId: string; projectBinding?: ProjectBinding; clipUrl: string; allowDownload?: boolean }) => Promise<ListenResult>
+    /** 不听了：引擎和下载一起停。 */
+    stopListening: (payload: { projectId: string }) => Promise<void>
   }
   /**
    * 全局截图热键（默认关，见 electron/screenshot/screenshotHotkey.ts）。

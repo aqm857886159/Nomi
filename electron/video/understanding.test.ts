@@ -19,6 +19,12 @@ const state = vi.hoisted(() => ({
     ],
   } as Record<string, unknown>,
   nextError: null as Error | null,
+  // 本机引擎每一句都带词的时间；关掉 = 云端那种只有句子的稿。
+  timed: true,
+}));
+const withWords = vi.hoisted(() => (raw: Record<string, unknown>) => ({
+  ...raw,
+  segments: (raw.segments as { start: number; end: number; text: string }[]).map((s) => ({ words: [{ start: s.start, end: s.end, text: s.text }], ...s })),
 }));
 
 vi.mock("electron", () => ({
@@ -92,7 +98,7 @@ vi.mock("../audioTaskRunner", () => ({
     return {
       vendor: "local-speech",
       taskId: "task-audio-1",
-      raw: state.nextRaw,
+      raw: state.timed ? withWords(state.nextRaw) : state.nextRaw,
     };
   }),
 }));
@@ -132,7 +138,6 @@ import {
   readTranscript,
   resetTranscriptCacheForTests,
   secondsToFrame,
-  transcribeProjectAsset,
   transcribeVideo,
 } from "./understanding";
 
@@ -191,6 +196,7 @@ beforeEach(() => {
   state.audioTaskCalls = [];
   state.nextTrack = { url: "nomi-local://cache/audio.mp3", hasAudio: true, durationSeconds: 12 };
   state.nextError = null;
+  state.timed = true;
   state.nextRaw = {
     text: "Hello world Price is fifty",
     language: "en",
@@ -280,13 +286,12 @@ describe("understanding.ts · single transcription owner", () => {
     await setProjectFps(project.id, 30);
     const video = writeVideoAsset(project.id, "talk.mp4", "initial-video-bytes-v1");
 
-    const controller = new AbortController();
-    const first = await transcribeProjectAsset({
-      projectId: project.id,
-      sourceAssetId: video.id,
-      signal: controller.signal,
-      authorizeSpend: async () => ({ grantId: "grant-1", nodeId: "node-1" }),
-    });
+    const request = {
+      projectId: project.id, videoUrl: video.url, sourceAssetId: video.id,
+      leg: { vendorKey: "local-speech", modelKey: "whisper-cpp-local", grantId: "g1", nodeId: "n1" },
+      admission: TOKEN_ADMISSION, signal: new AbortController().signal,
+    };
+    const first = await transcribeVideo(request);
 
     expect(first.fromCache).toBe(false);
     expect(first.hasAudio).toBe(true);
@@ -312,12 +317,7 @@ describe("understanding.ts · single transcription owner", () => {
       language: "en",
       segments: [{ start: 0, end: 1.5, text: "Updated dialogue" }],
     };
-    const recomputed = await transcribeProjectAsset({
-      projectId: project.id,
-      sourceAssetId: video.id,
-      signal: controller.signal,
-      authorizeSpend: async () => ({ grantId: "grant-2", nodeId: "node-2" }),
-    });
+    const recomputed = await transcribeVideo(request);
     expect(recomputed.fromCache).toBe(false);
     expect(recomputed.segments[0].text).toBe("Updated dialogue");
     expect(state.audioTaskCalls).toHaveLength(2);
@@ -414,12 +414,47 @@ describe("understanding.ts · single transcription owner", () => {
     expect(() => readTranscript({ projectId: project.id, sourceAssetId: image.id })).toThrow(TranscriptServiceError);
   });
 
-  it("每个词的时间一路存进素材的稿、重开后还在；没有词的旧稿照样一句不丢", async () => {
+  it.each([
+    ["本机旧版听的稿时间不准：当没听过，重听", "local-speech", "untranscribed", 0],
+    ["云端的稿本来就没有词：照用", "openai", "complete", 1],
+  ])("一个词的时间都没有的稿：%s", async (_what, vendorKey, status, count) => {
+    const project = setupProjectWorld();
+    const video = writeVideoAsset(project.id, "old.mp4", "old-bytes");
+    state.timed = false;
+    state.nextRaw = { language: "zh", segments: [{ start: 2, end: 3, text: "只有句子" }] };
+    await transcribeVideo({
+      projectId: project.id, videoUrl: video.url, sourceAssetId: video.id,
+      leg: { vendorKey, modelKey: "m", grantId: "g1", nodeId: "n1" },
+      admission: TOKEN_ADMISSION, signal: new AbortController().signal,
+    });
+    expect(readTranscript({ projectId: project.id, sourceAssetId: video.id })).toMatchObject({ status, totalSegments: count });
+    resetTranscriptCacheForTests();
+    expect(readTranscript({ projectId: project.id, sourceAssetId: video.id })).toMatchObject({ status, totalSegments: count });
+  });
+
+  it("两边同时要同一份：先来的停了，还要的那边照样拿到稿", async () => {
+    const project = setupProjectWorld();
+    const video = writeVideoAsset(project.id, "shared.mp4", "shared-bytes");
+    const ask = (signal: AbortSignal) => transcribeVideo({
+      projectId: project.id, videoUrl: video.url, sourceAssetId: video.id,
+      leg: { vendorKey: "local-speech", modelKey: "whisper-cpp-local", grantId: "g1", nodeId: "n1" },
+      admission: TOKEN_ADMISSION, signal,
+    });
+    const stop = new AbortController();
+    const stopped = ask(stop.signal);
+    const wanted = ask(new AbortController().signal);
+    stop.abort();
+    await expect(stopped).rejects.toThrow();
+    await expect(wanted).resolves.toMatchObject({ hasAudio: true, segments: [{ text: "Hello world" }, {}, {}] });
+  });
+
+  it("每个词的时间一路存进素材的稿、重开后还在；缺了词的那句照样不丢", async () => {
     const project = setupProjectWorld();
     await setProjectFps(project.id, 30);
     const video = writeVideoAsset(project.id, "talk.mp4", "talk-bytes");
     const words = [{ start: 0.5, end: 0.8, text: "先" }, { start: 0.8, end: 1.1, text: "听。" }];
     state.nextRaw = { language: "zh", segments: [{ start: 0.5, end: 1.1, text: "先听。", words }, { start: 2, end: 3, text: "旧稿这句没有词" }] };
+    state.timed = false;
     const { cachedPath } = await transcribeVideo({
       projectId: project.id, videoUrl: video.url, sourceAssetId: video.id,
       leg: { vendorKey: "local-speech", modelKey: "whisper-cpp-local", grantId: "g1", nodeId: "n1" },

@@ -1,6 +1,6 @@
 /**
  * Single Owner for video speech transcription, whisper execution, and read/search projections
- * (`transcribeVideo`, `transcribeProjectAsset`, `readTranscript`, `findTranscript`).
+ * (`transcribeVideo`, `readTranscript`, `findTranscript`).
  *
  * Consolidates `extractAudioTrack` + whisper (local `whisper.cpp` / cloud `runTask`),
  * eliminating any duplicate ASR or frame-conversion pipeline in `deconstructVideo.ts` or agent tools.
@@ -12,7 +12,7 @@ import { firstString, isJsonRecord, trim } from "../jsonUtils";
 import { logError } from "../logging/logger";
 import { runTask } from "../runtime";
 import { readVendorPreferenceSettings } from "../settings/vendorPreferenceSettings";
-import { stoppableAdmission, TOKEN_ADMISSION, type TaskAdmission } from "../tasks/taskSpend";
+import type { TaskAdmission } from "../tasks/taskSpend";
 import { extractAudioTrack } from "./extractAudioTrack";
 import {
   DEFAULT_FIND_MAX_MATCHES,
@@ -247,7 +247,11 @@ export async function transcribeVideo(request: TranscribeVideoRequest): Promise<
   const inflightKey = `${projectId}::${sourceAssetId}::${sourceFingerprint}`;
   if (!forceRerun) {
     const existing = inflightTranscriptions.get(inflightKey);
-    if (existing) return existing;
+    // 那边半路停了、我这边没停：接着自己听。
+    if (existing) return existing.catch((error: unknown) => {
+      if (error instanceof TranscriptCancelledError && !signal.aborted) return transcribeVideo(request);
+      throw error;
+    });
   }
 
   const runPromise = (async (): Promise<TranscribeVideoOutcome> => {
@@ -279,7 +283,7 @@ export async function transcribeVideo(request: TranscribeVideoRequest): Promise<
           ? desktopT("localSpeech.progressDownload", { done: Math.round(progress.doneBytes / 1_000_000), total: Math.round(progress.totalBytes / 1_000_000) })
           : desktopT("localSpeech.progressChunk", { index: progress.chunkIndex + 1, count: progress.chunkCount, done: Math.round(progress.doneSeconds), total: Math.round(progress.totalSeconds) }),
       );
-    });
+    }, signal);
 
     try {
       if (signal.aborted) throw new TranscriptCancelledError();
@@ -338,82 +342,6 @@ export async function transcribeVideo(request: TranscribeVideoRequest): Promise<
   } finally {
     if (inflightTranscriptions.get(inflightKey) === runPromise) inflightTranscriptions.delete(inflightKey);
   }
-}
-
-export type TranscribeProjectAssetOptions = {
-  projectId: string;
-  sourceAssetId?: string;
-  transcribe?: { vendorKey: string; modelKey: string } | "cloud";
-  language?: string;
-  forceRerun?: boolean;
-  signal: AbortSignal;
-  authorizeSpend: (plan: {
-    projectId: string;
-    sourceAssetId: string;
-    leg: { vendorKey: string; modelKey: string };
-    parameters: { language: string };
-  }) => Promise<{ grantId: string; nodeId: string } | null>;
-  onDetail?: (detail: string) => void;
-};
-
-/** On-demand transcription path for a project asset (checks valid cache before requesting spend confirmation). */
-export async function transcribeProjectAsset(options: TranscribeProjectAssetOptions): Promise<TranscribeVideoOutcome> {
-  const asset = resolveTargetMediaAsset(options.projectId, options.sourceAssetId);
-  const videoUrl = asset.url || (asset.absolutePath ? `file://${asset.absolutePath}` : "");
-  if (!videoUrl) {
-    throw new TranscriptServiceError("asset_not_found", `Asset "${asset.id}" has no resolvable video/audio URL.`);
-  }
-  const sourceFingerprint = computeSourceFingerprint(options.projectId, videoUrl, asset.data);
-  const fps = resolveProjectTranscriptFps(options.projectId);
-
-  if (!options.forceRerun) {
-    const cached = readCachedTranscriptAsset(options.projectId, [asset.id, videoUrl], sourceFingerprint);
-    if (cached) {
-      return {
-        asset: cached.asset,
-        segments: projectTranscriptSegments(cached.asset.segments, fps),
-        language: cached.asset.language,
-        hasAudio: cached.asset.hasAudio,
-        fromCache: true,
-        cachedPath: cached.cachedPath,
-      };
-    }
-  }
-
-  const legResolution = resolveTranscribeLeg(options.transcribe);
-  if (!legResolution.ok) {
-    throw new TranscriptServiceError(
-      "transcribe_unavailable",
-      legResolution.reason === "requested-unavailable" ? legResolution.detail : desktopT("deconstruct.noTranscribeModel"),
-    );
-  }
-
-  const language = trim(options.language) || transcribeLanguage();
-  if (options.signal.aborted) throw new TranscriptCancelledError();
-
-  const auth = await options.authorizeSpend({
-    projectId: options.projectId,
-    sourceAssetId: asset.id,
-    leg: { vendorKey: legResolution.vendorKey, modelKey: legResolution.modelKey },
-    parameters: { language },
-  });
-  if (options.signal.aborted) throw new TranscriptCancelledError();
-  if (!auth?.grantId) {
-    throw new TranscriptServiceError("transcribe_unavailable", desktopT("deconstruct.spendDeclined"));
-  }
-
-  const admission = stoppableAdmission(options.signal, TOKEN_ADMISSION);
-  return transcribeVideo({
-    projectId: options.projectId,
-    videoUrl,
-    sourceAssetId: asset.id,
-    leg: { vendorKey: legResolution.vendorKey, modelKey: legResolution.modelKey, grantId: auth.grantId, nodeId: auth.nodeId },
-    admission,
-    signal: options.signal,
-    language,
-    forceRerun: options.forceRerun,
-    onDetail: options.onDetail,
-  });
 }
 
 function isLocalSpeechSilence(error: unknown): boolean {
