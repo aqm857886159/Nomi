@@ -7,6 +7,7 @@
 import React, { type JSX } from 'react'
 import { IconBrowser, IconSettings } from '../../../../vendor/tablerIcons'
 import { AgentPanelV4Panel } from '../../../../workbench/ai/v4/AgentPanelV4Panel'
+import { V4TidyingNotice } from '../../../../workbench/ai/v4/AgentPanelV4Context'
 import { V4ErrorBar } from '../../../../workbench/ai/v4/AgentPanelV4Receipt'
 import { AgentPanelV4Composer } from '../../../../workbench/ai/v4/AgentPanelV4Composer'
 import { V4Intervention } from '../../../../workbench/ai/v4/AgentPanelV4Cards'
@@ -56,6 +57,21 @@ function FlowPreview(): JSX.Element {
       slot={fx.slots.threeEdits}
       context={{ ...fx.context, used: 82000 }}
       height={860}
+    />
+  )
+}
+
+/** 整理过一次（对话里那一行），现在又在整理（输入框上沿那一行）。 */
+function TidyingPanel(): JSX.Element {
+  const fx = useV4Fixtures()
+  return (
+    <AgentPanelV4Panel
+      slotHandlers={V4_LAB_SLOT_HANDLERS}
+      flow={[...fx.flows.preview.slice(0, 3), { kind: 'tidied', text: fx.t('agentPanelV4.fixtureAssistantTrim') }, ...fx.flows.generation.slice(0, 1)]}
+      context={{ ...fx.context, used: 164000 }}
+      composerBanner={<V4TidyingNotice text={fx.t('agentPanelV4.tidying')} />}
+      composer={{ mode: 'running' }}
+      height={640}
     />
   )
 }
@@ -187,6 +203,14 @@ function PanelInlineErrorBanner(): JSX.Element {
 }
 
 export const V4_FLOW_STATES: readonly LabState[] = [
+  {
+    id: 'v4-panel-tidying',
+    name: '⑧ 整理前面的对话 · 对话里留下的那一行 + 正在整理时输入框上沿那一行',
+    source: '2026-12-26 用量圈拍板图 05 / 08',
+    coverage: 'component-only',
+    span: 2,
+    render: () => <TidyingPanel />,
+  },
   {
     id: 'v4-panel-error-inline',
     name: 'UI-3 · 面板内联错误卡（位于输入栏正上方，头部零位移）',

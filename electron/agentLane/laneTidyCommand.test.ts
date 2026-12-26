@@ -54,8 +54,8 @@ it('点了整理：看得见正在整理；整理完请求变短，原话一句�
   write({ type: 'text', text: '前面定了主角和天气。' })
   await tidying
   await said
-  expect(partsOf(lane, 'assistant-text').at(-1)).toBe('好的')
-  expect(lane.projection().running).toBe(false)
+  await vi.waitFor(() => expect(partsOf(lane, 'assistant-text').at(-1)).toBe('好的'))
+  await vi.waitFor(() => expect(lane.projection().running).toBe(false))
 
   expect(lane.projection().compacting).toBeUndefined()
   expect(partsOf(lane, 'user')).toEqual([...WORDS, '再加一个特写'])

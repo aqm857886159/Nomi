@@ -9,7 +9,7 @@ import React, { type JSX } from 'react'
 import type { LaneSnapshot } from '../../../../../electron/shared/agentLane/laneProjection'
 import { IconBrowser, IconSettings } from '../../../../vendor/tablerIcons'
 import { V4Intervention, V4Queue } from '../../../../workbench/ai/v4/AgentPanelV4Cards'
-import { V4ContextRing, V4Tidied, V4TidyingNotice } from '../../../../workbench/ai/v4/AgentPanelV4Context'
+import { V4ContextRing } from '../../../../workbench/ai/v4/AgentPanelV4Context'
 import { NomiEntryPreview } from '../../../../ui/app-shell/shell/ShellNomiEntry'
 import { TooltipProvider } from '../../../../design'
 import type { V4DockStatus } from '../../../../workbench/ai/v4/agentPanelV4DockStatus'
@@ -263,20 +263,6 @@ function ContextCell({ expanded, unknownWindow, tidy }: { expanded: boolean; unk
           expanded={expanded}
           {...(tidy ? { tidy: { labels: labels.tidy, busy: tidy === 'busy', onTidy: () => undefined } } : {})}
         />
-      </div>
-    </Piece>
-  )
-}
-
-/** 整理前后：正在整理那一行（住在输入框上沿）、整理完留在对话里的那一行。 */
-function TidyCell(): JSX.Element {
-  const labels = useV4Labels()
-  const { t } = useV4Fixtures()
-  return (
-    <Piece>
-      <div className="grid gap-3">
-        <V4TidyingNotice text={t('agentPanelV4.tidying')} />
-        <V4Tidied label={labels.tidy.done} text={labels.tidy.keepsWords} />
       </div>
     </Piece>
   )
@@ -741,12 +727,5 @@ export const V4_VOCABULARY_STATES: readonly LabState[] = [
     source: '2026-12-26 用量圈拍板图 08',
     coverage: 'component-only',
     render: () => <ContextCell expanded tidy="busy" />,
-  },
-  {
-    id: 'v4-tidy-rows',
-    name: '⑧ 整理前面的对话 · 正在整理那一行 / 整理完留下的那一行',
-    source: '2026-12-26 用量圈拍板图 05 / 08',
-    coverage: 'component-only',
-    render: () => <TidyCell />,
   },
 ]
