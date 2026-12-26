@@ -82,18 +82,32 @@ export function checkSeenWrite(origin: Origin, basis: Basis, edits: readonly Edi
 
 export function createSeenWriteMemory(scope: Scope, maxEntries = 2048) {
   const origin: Origin = { kind: 'desktop', scope }
-  const known = new BoundedCache<string, Evidence>({ maxEntries, order: 'write' })
-  function remember(field: Evidence) {
-    const prior = known.get(key(field))
-    if (prior?.coverage !== 'full' || prior.stamp !== field.stamp) known.set(key(field), field)
+  const known = new BoundedCache<string, { field: Evidence; input?: symbol }>({ maxEntries, order: 'write' })
+  function remember(field: Evidence, input?: symbol) {
+    const id = key(field)
+    const prior = known.get(id)
+    // A full tool result or own write outlives a transient selection, even at the same value.
+    if (prior?.field.coverage === 'full' && prior.field.stamp === field.stamp
+      && (!prior.input || field.coverage !== 'full')) return
+    known.set(id, { field, input })
   }
   return {
     origin,
-    delivered(fields: readonly Evidence[]) { fields.forEach(remember) },
+    delivered(fields: readonly Evidence[]) { for (const field of fields) remember(field) },
+    forInput(fields: readonly Evidence[]) {
+      const input = Symbol()
+      for (const field of fields) remember(field, input)
+      return () => {
+        for (const field of fields) {
+          const id = key(field)
+          if (known.peek(id)?.input === input) known.delete(id)
+        }
+      }
+    },
     capture(targets: readonly Target[]): Basis {
       const rows = new Set(targets.map(stampTarget))
       // A replacement also removes subjects absent from its input.
-      return { origin, fields: Array.from(known.values()).filter(({ target }) => rows.has(stampTarget(target))
+      return { origin, fields: Array.from(known.values(), entry => entry.field).filter(({ target }) => rows.has(stampTarget(target))
         || ((target[0] === 'shot' || target[0] === 'anchor') && rows.has(stampTarget(['plan', target[1], target[2]])))) }
     },
   }

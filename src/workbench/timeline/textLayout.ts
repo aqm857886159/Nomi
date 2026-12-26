@@ -1,3 +1,4 @@
+import { DEFAULT_TEXT_POSITION } from '../../../electron/shared/agentCapabilities/timelineVisuals'
 import type { TimelineTextClip, TimelineTextStyle } from './timelineTypes'
 import { clampScale, type OverlayTransform, type Vec2 } from './overlayTransform'
 import { resolveFontStack } from './textFonts'
@@ -20,10 +21,7 @@ type TextLayoutSpec = {
   lineHeight: number
 }
 
-export const DEFAULT_TEXT_POSITION: Readonly<Record<TimelineTextStyle, Vec2>> = {
-  caption: { x: 0.5, y: 0.86 },
-  title: { x: 0.5, y: 0.5 },
-}
+export { DEFAULT_TEXT_POSITION }
 
 function getTextLayoutSpec(style: TimelineTextStyle): TextLayoutSpec {
   if (style === 'title') {

@@ -39,6 +39,10 @@
 
 L1 [Docs API v1](https://developers.google.com/workspace/docs/api/reference/rest/v1/documents/batchUpdate#WriteControl) 区分严格版本写与可映射的并发变更。L2 [Claude Code Edit](https://code.claude.com/docs/en/tools-reference#edit-tool-behavior) 以精确、唯一的原文判断，允许其他位置变化。L3 [ProseMirror 协作源码](https://github.com/ProseMirror/prosemirror-collab/blob/master/src/collab.ts#L12-L29) 用有位置映射的原始步骤变基。Nomi 收整段新文，缺少可映射步骤，沿用现有提交核对，额外比较已见字段。
 
+**本次字幕核对（2026-12-26）。** 自写登记 `timeline-text-overlay` 只涉及已有默认值的归属。旧字幕可能未写字体和坐标，画面仍会按默认值显示。Agent 判断创作者刚改过哪一项时也要看到相同结果。删掉 `textFonts.ts` 和 `textLayout.ts` 的第二份定义，沿用 `electron/shared/agentCapabilities/timelineVisuals.ts` 的字体与位置，保留原导出名。旧字幕没位置时与显式写相同坐标应判等。创作者把标题移走才应阻止陈旧的更改。
+
+[FFmpeg drawtext](https://ffmpeg.org/ffmpeg-filters.html#drawtext) 可以接收字体和坐标并更新参数，[MLT 的服务与滤镜](https://www.mltframework.org/docs/framework/) 可以组织帧处理。两者都需要 Nomi 先给出项目缺省字段的含义。此处只收回重复常量，不换字幕排版和叠图，避免改变旧片的断行与屏幕位置。按现有登记在 2027-01-19 复查，取同一旧片的中英文、长行、横竖版，对拍预览与导出的字形、断行、位置和边界帧。对拍一致再评估替换绘制路径，默认值仍只在项目领域定义。关联已有[字幕回执复盘](2026-12-23-timeline-receipt-landing.md)。
+
 ### 6. 三条路
 
 | 做法 | 代价与剩余风险 | 建议 |

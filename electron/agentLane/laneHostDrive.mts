@@ -114,6 +114,12 @@ export function createLaneHostDrive(deps: {
   const directlyApplied = new Set<string>();
   const observations: LaneOrderObservation[] = [];
   const entryIdByMessage = new WeakMap<object, string>();
+  // pi 每次请求都从会话重新投影。把选区只附在原输入上，回执和助手自己落笔的值可以接替它。
+  let selection: { entryId: string; text?: string; release?: () => void } | undefined;
+  function changeInput(entryId?: string) {
+    selection?.release?.();
+    selection = entryId ? { entryId } : undefined;
+  }
 
   const streamFn = createLaneStreamFn(models, options);
   const compactionStreamFn = createLaneStreamFn(models, options, { rewritePayload: false });
@@ -325,11 +331,18 @@ export function createLaneHostDrive(deps: {
     convertToLlm: async (messages) => {
       const mapped = await resolveLaneProviderInputs(messages, options.input, session);
       const visible = convertCodingAgentMessagesToLlm(mapped);
-      const selection = await options.toolLifecycle?.modelInput?.(sessionId, visible);
-      const last = visible.at(-1);
-      if (selection && last?.role === 'user') {
-        visible[visible.length - 1] = { ...last, content: typeof last.content === 'string'
-          ? last.content + '\n\n' + selection : [...last.content, { type: 'text', text: selection }] };
+      const current = selection;
+      const source = current && mapped[messages.findIndex(message => entryIdByMessage.get(message) === current.entryId)];
+      const index = source?.role === 'user' ? visible.indexOf(source) : -1;
+      if (current && index < 0) changeInput();
+      const first = index >= 0 && index === visible.length - 1 && current?.text === undefined;
+      const selected = await options.toolLifecycle?.modelInput?.(sessionId, visible, first);
+      if (!current || current !== selection || source?.role !== 'user' || liveOperation?.abortRequested) return visible;
+      current.text ??= selected ? selected.text : '';
+      if (current.text) {
+        visible[index] = { ...source, content: typeof source.content === 'string'
+          ? source.content + '\n\n' + current.text : [...source.content, { type: 'text', text: current.text }] };
+        if (selected) current.release = selected.attached();
       }
       return visible;
     },
@@ -480,6 +493,7 @@ export function createLaneHostDrive(deps: {
       entryIdByMessage.set(event.message as object, entryId);
       let stamp: LaneTracePublish | undefined;
       if (event.message.role === 'user' || isLaneInputMessage(event.message)) {
+        changeInput(entryId);
         stamp = trace.phase?.publish();
         trace.phase?.startTurn(entryId, Date.now(), submissions.get(event.message));
       }
@@ -533,6 +547,7 @@ export function createLaneHostDrive(deps: {
       lastAssistant: undefined,
     };
     liveOperation = op;
+    changeInput(initialPromptEntryIds.at(-1));
     let retryAttempt = 0;
     let noAnswerResends = 0;
     let status: LaneTraceRun['status'] = 'completed';
@@ -649,6 +664,7 @@ export function createLaneHostDrive(deps: {
       }
     } finally {
       const endedAt = Date.now();
+      changeInput();
       liveOperation = null;
       await flushDeferredNotes();
       for (const item of turn.drainUnconsumed()) {

@@ -1,4 +1,6 @@
 import { createHttpFixture } from '../../../../tests/agent-runtime/httpFixture.mjs'
+import { seedTimeline } from '../../../../tests/setup/timelineLane'
+import { executeTimelineReadTarget } from '../../timeline/agent/timelineCapabilityTarget'
 import { openLane } from '../../../../electron/agentLane/laneHost.mjs'
 import fs from 'node:fs/promises'
 import path from 'node:path'
@@ -18,7 +20,7 @@ import { projectCanvasRead } from '../../../../electron/shared/agentCapabilities
 import { formatCanvasForAgent } from '../../../../electron/shared/agentCapabilities/canvasReadCompact'
 import { buildCanvasWriteAdmissionForOperation } from '../../../../electron/shared/agentCapabilities/canvasWriteEvidence'
 import type { CanvasWriteInput } from '../../../../electron/shared/agentCapabilities/canvasWrite'
-import { textNodeBody, tiptapDocFromPlainText } from '../../../../electron/shared/canvas/textNodeBody'
+import { docToPlainText, textNodeBody, tiptapDocFromPlainText } from '../../../../electron/shared/canvas/textNodeBody'
 import { abandonPendingCanvasWrite } from '../events/canvasWriteBoundary'
 import { clearHistory } from '../events/canvasPatchHistory'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
@@ -212,6 +214,8 @@ async function openTextLane(selected: string[] = []) {
   }
   const executor = createMainCapabilityExecutorRegistry({
     resolveCanvasReadPort: async () => ({ read: async () => projectCanvasRead(readGenerationCanvasSnapshot()) }),
+    resolveTimelineReadPort: async () => ({ read: async ({ input }) =>
+      executeTimelineReadTarget(input as Parameters<typeof executeTimelineReadTarget>[0]) }),
     resolveCanvasWritePort: async () => port,
   })
   const surface = { executor, surfacePortRuntime: { createCanvasWritePort: () => port } } as unknown as DesktopCanvasReadRuntime
@@ -241,7 +245,7 @@ async function openTextLane(selected: string[] = []) {
     projectDir: root, tools: lane.tools, toolLifecycle: lane.toolLifecycle,
     nextTurn() { turn++ },
     look() { return call('look_at_canvas', {}) },
-    append(nodeId: string, text: string) { return call('write_node_text', { nodeId, text, mode: 'append' }) },
+    append(nodeId: string, text: string, afterApproval?: () => void) { return call('write_node_text', { nodeId, text, mode: 'append' }, afterApproval) },
     replace(nodeId: string, text: string, afterApproval?: () => void) { return call('write_node_text', { nodeId, text }, afterApproval) },
   }
 }
@@ -445,6 +449,195 @@ describe('Text visible to the model versus the canonical canvas', () => {
     expect(write, write.text).toMatchObject({ ok: true })
     expect(bodyOf(id)).toBe('夜里，' + text)
   })
+  for (const during of [false, true]) {
+    it('C16 生成后手清空，追加不复活旧结果 · ' + (during ? '批准后' : '取证前'), async () => {
+      const { id } = addTextNode(first)
+      store().addNodeResult(id, { id: 'text-result', type: 'text', text: first, createdAt: 1 })
+      const image = store().addNode({ kind: 'image', title: '成片', prompt: '夜景' })
+      store().connectNodes(id, image.id)
+      expect(projectConnectedTextInputs(image, readGenerationCanvasSnapshot()).map(input => input.text)).toEqual([first])
+      const lane = await openTextLane()
+      expect((await lane.look()).text).toContain(first)
+      const clear = () => store().writeNodeBody(id, tiptapDocFromPlainText(''), { persist: false })
+      if (!during) clear()
+      const blocked = await lane.append(id, '尾声', during ? clear : undefined)
+      const current = () => store().nodes.find(node => node.id === id)!
+      expect(current().result?.text).toBe(first)
+      expect(docToPlainText(current().contentJson)).toBe('')
+      expect(projectCanvasRead(readGenerationCanvasSnapshot()).nodes.find(node => node.id === id)?.text).toBeUndefined()
+      expect(projectConnectedTextInputs(image, readGenerationCanvasSnapshot())).toEqual([])
+      expect(blocked.ok).toBe(false)
+      expect(blocked.text).toContain('Current text of ' + id)
+      expect(blocked.text).not.toContain(first)
+      expect(receiptHarness.commits).toHaveLength(0)
+      expect(await lane.append(id, '尾声')).toMatchObject({ ok: true })
+      expect(current().contentJson).toEqual(tiptapDocFromPlainText('尾声'))
+      expect(receiptHarness.commits).toHaveLength(1)
+      applyCompensationOps(receiptHarness.commits[0]!.compensation as never)
+      expect(current().contentJson).toEqual(tiptapDocFromPlainText(''))
+      expect(bodyOf(id)).toBe('')
+    })
+  }
+
+  it('C16 缺文档的旧结果追加后能撤回，富文本追加不改原段', async () => {
+    const { id } = store().addNode({ kind: 'text', title: '旧节点', prompt: '旧要求' })
+    store().addNodeResult(id, { id: 'legacy', type: 'text', text: first, createdAt: 1 })
+    const lane = await openTextLane()
+    expect((await lane.look()).text).toContain(first)
+    expect(await lane.append(id, '尾声')).toMatchObject({ ok: true })
+    expect(bodyOf(id)).toBe(first + '\n尾声')
+    applyCompensationOps(receiptHarness.commits[0]!.compensation as never)
+    expect(store().nodes.find(node => node.id === id)?.contentJson).toBeUndefined()
+    expect(bodyOf(id)).toBe(first)
+    const block = { type: 'paragraph', content: [{ type: 'text', text: first, marks: [{ type: 'bold' }] }] }
+    store().writeNodeBody(id, { type: 'doc', content: [block] })
+    await lane.look()
+    expect(await lane.append(id, '尾声')).toMatchObject({ ok: true })
+    expect(store().nodes.find(node => node.id === id)?.contentJson?.content?.[0]).toEqual(block)
+  })
+
+  async function textChat(selected: string[]) {
+    const { projectDir, tools, toolLifecycle } = await openTextLane(selected)
+    const http = await createHttpFixture()
+    cleanupCanvasLanes.push(http.close)
+    const lane = await openLane({ fetch: globalThis.fetch, projectDir, tools, toolLifecycle, systemPrompt: '文字',
+      model: { kind: 'openai-compatible', providerId: 'fixture', modelId: 'fixture', baseURL: http.baseURL, authType: 'api-key', apiKey: 'fixture' },
+      input: {
+        capture: () => ({ approvalPolicy: { mode: 'direct' }, target: { kind: 'canvas', nodeIds: [...selected] } }),
+        activate: () => undefined, rewritePayload: payload => payload,
+        providerContent: async message => [{ type: 'text', text: message.content }],
+      },
+      approval: { hasUserInterface: true, spendPolicy: () => ({ mode: 'request' as const }) },
+    })
+    cleanupCanvasLanes.push(() => lane.close())
+    return { http, lane }
+  }
+  const finish = { type: 'text' as const, text: '结束' }
+  const write = (id: string, nodeId: string, text: string) =>
+    ({ type: 'tool' as const, calls: [{ id, name: 'write_node_text', arguments: { nodeId, text } }] })
+
+  for (const changed of [false, true]) {
+    it(changed ? 'C18 查时间轴时又手改，纠正交付后可以续写' : 'C17 查时间轴后仍按选中的手改正文续写', async () => {
+      seedTimeline()
+      const { id } = addTextNode(first)
+      const selected: string[] = []
+      const { http, lane } = await textChat(selected)
+      http.push({ type: 'tool', calls: [{ id: 'look', name: 'look_at_canvas', arguments: {} }] }, finish)
+      await lane.execute({ kind: 'prompt', text: '读画布' })
+      expect(http.requests[1].raw).toContain(first)
+      edit(id)
+      const secret = '别的节点的私文'
+      addTextNode(secret)
+      selected.push(id)
+      const later = hand + '，右手提灯'
+      http.push({ type: 'tool', calls: [{ id: 'timeline', name: 'read_timeline', arguments: {} }],
+        beforeFinish: async () => { if (changed) store().writeNodeBody(id, tiptapDocFromPlainText(later), { persist: false }) } },
+      { type: 'deferred', beforeReply: async () => write('night', id, '夜里，' + (http.requests.at(-1)!.raw.includes(hand) ? hand : first)) })
+      if (changed) http.push(write('retry', id, '夜里，' + later))
+      http.push(finish)
+      await lane.execute({ kind: 'prompt', text: '看完时间轴，把这段改成夜景' })
+      const [start, next, outcome] = http.requests.slice(2)
+      expect(start.raw).toContain(hand)
+      expect(next.raw).toContain('归途')
+      expect(next.raw).toContain(first)
+      expect(next.raw.split(hand)).toHaveLength(2)
+      expect(next.raw).not.toContain(secret)
+      expect(next.raw).not.toContain(later)
+      if (changed) expect(outcome.raw).toContain(later)
+      expect(receiptHarness.commits).toHaveLength(1)
+      expect(bodyOf(id)).toBe('夜里，' + (changed ? later : hand))
+    })
+  }
+
+  it('C18 同文新输入只带新选区，旧选区不再授权，独立读过的同值仍能写', async () => {
+    const one = addTextNode(hand).id
+    const two = addTextNode('新选区').id
+    const selected = [one]
+    const { http, lane } = await textChat(selected)
+    const prompt = { kind: 'prompt' as const, text: '改这一段' }
+    http.push(finish)
+    await lane.execute(prompt)
+    expect(http.requests[0].raw).toContain(hand)
+    selected[0] = two
+    http.push(write('stale', one, first), finish)
+    await lane.execute(prompt)
+    expect(http.requests[1].raw).not.toContain(hand)
+    expect(http.requests[1].raw).toContain('新选区')
+    expect(http.requests[2].raw).toContain(hand)
+    expect(bodyOf(one)).toBe(hand)
+    expect(receiptHarness.commits).toHaveLength(0)
+    selected[0] = one
+    http.push(finish)
+    await lane.execute(prompt)
+    selected.length = 0
+    http.push(write('seen', one, '夜里，' + hand), finish)
+    await lane.execute(prompt)
+    expect(bodyOf(one)).toBe('夜里，' + hand)
+    expect(receiptHarness.commits).toHaveLength(1)
+  })
+
+  it('C18 多选只授权投影预算内的完整正文，释放不影响已写成的字段', async () => {
+    const clipped = addTextNode('超'.repeat(4001)).id
+    const bodies = ['一', '二', '三', '四'].map(c => c.repeat(4000))
+    const ids = bodies.map(text => addTextNode(text).id)
+    const lane = await openTextLane([clipped, ...ids])
+    const selected = await lane.toolLifecycle.modelInput('scope', [{ role: 'user' }], true)
+    if (!selected) throw new Error('missing selection')
+    const visible = JSON.parse(selected.text).selectedText as Record<string, string>
+    expect(selected.text.length).toBeLessThanOrEqual(12000)
+    expect(Object.keys(visible)).toHaveLength(2)
+    expect(visible[clipped]).toBeUndefined()
+    const [one, two] = Object.keys(visible)
+    const omitted = ids.find(id => !(id in visible))!
+    const release = selected.attached()
+    expect((await lane.replace(omitted, '旧稿')).text).toContain('nothing was changed')
+    expect((await lane.replace(clipped, '旧稿')).text).toContain('nothing was changed')
+    expect(await lane.replace(one, '自己写成的')).toMatchObject({ ok: true })
+    release!()
+    expect((await lane.replace(two, '旧稿')).text).toContain('nothing was changed')
+    expect(bodyOf(two)).toBe(visible[two])
+    expect(await lane.replace(one, '接着改')).toMatchObject({ ok: true })
+    expect(bodyOf(one)).toBe('接着改')
+  })
+
+  it('C18 同一输入在失败重试时不重新认领手改', async () => {
+    const { id } = addTextNode(first)
+    const { http, lane } = await textChat([id])
+    http.push({ type: 'deferred', beforeReply: async () => {
+      edit(id)
+      return { type: 'error', status: 500, message: 'Internal Server Error' }
+    } }, write('stale', id, '夜里，' + first), finish)
+    await lane.execute({ kind: 'prompt', text: '改成夜里' })
+    expect(http.requests[1].raw).toContain(first)
+    expect(http.requests[1].raw).not.toContain(hand)
+    expect(http.requests[2].raw).toContain(hand)
+    expect(bodyOf(id)).toBe(hand)
+    expect(receiptHarness.commits).toHaveLength(0)
+  })
+
+  it('C18 停止原输入后，无选区的下一句不能沿用旧选区权限', async () => {
+    const { id } = addTextNode(hand)
+    const selected = [id]
+    const { http, lane } = await textChat(selected)
+    let arrived!: () => void
+    const started = new Promise<void>(resolve => { arrived = resolve })
+    let resume!: () => void
+    const waiting = new Promise<void>(resolve => { resume = resolve })
+    http.push({ type: 'deferred', beforeReply: async () => { arrived(); await waiting; return finish } })
+    const active = lane.execute({ kind: 'prompt', text: '先看看选区' })
+    await started
+    try { await lane.execute({ kind: 'abort' }) } finally { resume() }
+    await active.catch(() => undefined)
+    expect(http.requests[0].raw).toContain(hand)
+    selected.length = 0
+    http.push(write('blind', id, first), finish)
+    await lane.execute({ kind: 'prompt', text: '改夜景' })
+    expect(http.requests[1].raw).not.toContain(hand)
+    expect(http.requests[2].raw).toContain(hand)
+    expect(bodyOf(id)).toBe(hand)
+    expect(receiptHarness.commits).toHaveLength(0)
+  })
+
   it('C09 changing another node does not block a write or roll back that node', async () => {
     const id = addTextNode(first).id
     const other = addTextNode('另一个').id

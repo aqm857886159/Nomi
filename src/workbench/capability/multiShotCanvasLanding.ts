@@ -356,8 +356,8 @@ export async function materializeShots(payload: MaterializeShotsPayload): Promis
     const fills = resolveReferenceSlots(node, nodes, edges).flatMap(slot => slot.fills).filter(fill => fill.url)
     const extraEdge = fills.some(({ origin, url }) => origin.type === 'edge'
       && !anchorNodeIds.has(origin.sourceNodeId) && !refs.some(ref => ref.url === url))
-    if (!extraEdge) continue
     const kept = editEffects.find(item => item.nodeId === nodeId && item.effect === 'kept')
+    if (!extraEdge && !kept?.fields?.includes('references')) continue
     if (kept) {
       if (kept.fields && !kept.fields.includes('references')) kept.fields.push('references')
       kept.referenceCount = fills.length

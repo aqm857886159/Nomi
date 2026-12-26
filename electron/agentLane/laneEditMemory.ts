@@ -86,6 +86,9 @@ export function createLaneEditMemory(binding?: Pick<Scope, 'immutableProjectUuid
     },
     written,
     delivered,
+    forInput({ fields }: Observation, thread: string) {
+      if (thread === session) return ledger.forInput(fields)
+    },
     /** Agent 看到的是哪一版；这条对话还没看过就没有。 */
     seen: () => seen,
     /** 接下来这一笔时间轴改动属于哪一轮。工具一个接一个跑，不会串。 */

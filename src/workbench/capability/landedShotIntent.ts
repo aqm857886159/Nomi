@@ -7,15 +7,17 @@ import type { GenerationCanvasNode } from '../generationCanvas/model/generationC
 import { shotAuthorFields, type ShotAuthorFields } from '../../../electron/shared/generationShotEnvelope'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { buildPlannedNodeMeta, MODEL_IDENTITY_META_KEYS, nodeModelSelection, replacePlannedModel } from '../generationCanvas/agent/plannedNodeMeta'
-import { archetypeForNode } from '../generationCanvas/agent/referenceEdgeCapability'
+import { archetypeForNode, edgeModeForReferenceRole } from '../generationCanvas/agent/referenceEdgeCapability'
 import type { AgentModelEntry } from '../generationCanvas/agent/availableModels'
 import { CANDIDATE_META_KEYS, plannedInputFromCandidate, type LandedShotCandidate } from '../generationCanvas/agent/candidateNodeMeta'
 import { generationCanvasTools } from '../generationCanvas/agent/generationCanvasTools'
-import { nodeReferenceUrls, planReferenceProjection, type CandidateReferenceInput } from '../generationCanvas/model/referenceInputSlots'
-import { readReferenceList, removeFromReferenceList, withReferenceList } from '../generationCanvas/nodes/controls/referenceList'
+import { resolveReferenceSlots } from '../generationCanvas/runner/referenceSlots'
+import { planReferenceProjection, type CandidateReferenceInput } from '../generationCanvas/model/referenceInputSlots'
+import { readReferenceList, withReferenceList } from '../generationCanvas/nodes/controls/referenceList'
 import { resultUrl } from '../generationCanvas/runner/referenceUrl'
 import { ASPECT_EXPLICIT_META_KEY } from '../generationCanvas/nodes/aspectExplicit'
 import { ASPECT_RATIO_ALIAS_KEY, isAspectRatioControl } from '../generationCanvas/nodes/controls/parameterControlModel'
+import { resolveModelParams } from '../../../electron/shared/videoCapabilities/resolveModelParams'
 import { stableHash } from '../adoption/adoptionProposalKey'
 import { resolveMentionReference } from '../generationCanvas/model/canvasReferenceConnection'
 import { isVisualAnchorNode } from '../generationCanvas/model/anchorBibleKeys'
@@ -59,7 +61,11 @@ function intentStampOf(intent: LandedShotIntent): IntentStamp {
 
 /** IPC meta 只放字符串。视频镜首落用空锚列表，改稿沿用旧值。 */
 export function intentStampMeta(intent: LandedShotIntent, anchors?: readonly string[]): Record<string, string> {
-  return { [CANDIDATE_META_KEYS.candidateIntent]: JSON.stringify({ ...intentStampOf(intent), ...(anchors ? { anchors } : {}) }) }
+  return stampMeta(intentStampOf(intent), anchors)
+}
+
+function stampMeta(stamp: IntentStamp, anchors?: readonly string[]): Record<string, string> {
+  return { [CANDIDATE_META_KEYS.candidateIntent]: JSON.stringify({ ...stamp, ...(anchors ? { anchors } : {}) }) }
 }
 
 /** 节点上记着的指纹；没有（这一版之前落的节点）→ null。 */
@@ -76,29 +82,84 @@ function readIntentStamp(meta: Record<string, unknown> | undefined): IntentStamp
   } catch { return null }
 }
 
-/** The candidate owns only the references it placed. Compare its ordered local projection
- * with the current list before allowing a replacement. An edge may supply a pinned image. */
-export function inspectLandedReferences(node: GenerationCanvasNode) {
-  const local = readReferenceList(node.meta)
-  const previous = readIntentStamp(node.meta)?.references.map(key => key.split('\u0000')[0]!)
+/** 顺序取自发送用的实际槽。手排首尾只换边，节点对象与上传列表都可能完全没变。 */
+function referenceState(node: GenerationCanvasNode) {
   const { nodes, edges } = useGenerationCanvasStore.getState()
-  const other = [...nodeReferenceUrls(node, nodes, edges)].filter(url => !local.includes(url))
-  const expected = previous?.filter(url => !other.includes(url)) ?? []
-  const referenceListStamp = fieldStamp(local)
-  if (fieldStamp(expected) === referenceListStamp && (previous || !other.length)) return { referenceListStamp }
-  return { referenceListStamp, references: { node: fieldStamp(node.id), identities: local.map(fieldStamp), other: other.map(fieldStamp) } }
+  const local = readReferenceList(node.meta)
+  const slots = edges.some(edge => edge.target === node.id) ? resolveReferenceSlots(node, nodes, edges) : []
+  const connected = slots.flatMap(({ slotKind, fills }) =>
+    fills.flatMap(({ origin, position, url }) => origin.type === 'edge' && url
+      ? [{ slotKind, position, url, source: origin.sourceNodeId, mode: origin.semantic }] : []))
+  const referenceListStamp = fieldStamp(connected.length ? { local, connected } : local)
+  return { local, connected, referenceListStamp }
+}
+
+/** 每个旧键最多认领一个来源，优先匹配同一角色。核对与撤下旧图使用同一次匹配。 */
+function referenceOwnership(previous: readonly string[], { local, connected }: ReturnType<typeof referenceState>) {
+  const remaining = [...local]
+  const available = [...connected]
+  const owned: typeof connected = []
+  const ordered: typeof connected = []
+  const uploads: string[] = []
+  let matches = true
+  for (const key of previous) {
+    const [url = '', , role] = key.split('\u0000')
+    const explicit = role === 'first_frame' || role === 'last_frame'
+    const exact = available.findIndex(edge => edge.url === url && (edge.slotKind === role || edge.mode === role))
+    const index = exact >= 0 ? exact : available.findIndex(edge => edge.url === url)
+    if (index < 0) {
+      uploads.push(url)
+      const i = remaining.indexOf(url)
+      if (i >= 0) remaining.splice(i, 1)
+      continue
+    }
+    if (explicit && exact < 0) matches = false
+    const [matched] = available.splice(index, 1)
+    owned.push(matched!)
+    if (!explicit) ordered.push(matched!)
+  }
+  // 同角色参考按实际入槽顺序判定，具名首尾已按格匹配。无关锚和其它手接图不冒充旧候选。
+  if (available.some(edge => owned.some(item => item.url === edge.url))) matches = false
+  if (connected.filter(edge => ordered.includes(edge)).some((edge, i) => edge !== ordered[i])) matches = false
+  return { matches: matches && fieldStamp(uploads) === fieldStamp(local), owned, remaining }
+}
+
+export function inspectLandedReferences(node: GenerationCanvasNode) {
+  const state = referenceState(node)
+  const { local, connected, referenceListStamp } = state
+  const previous = readIntentStamp(node.meta)
+  if (previous ? referenceOwnership(previous.references, state).matches : !local.length && !connected.length) return { referenceListStamp }
+  return { referenceListStamp, references: { node: fieldStamp(node.id), identities: local.map(fieldStamp), other: connected.map(fieldStamp) } }
 }
 
 /** 节点此刻和核对有关的几格。改稿前问画布、落地时记自己写了什么，都读这一份。 */
 export function landedNodeLive(node: GenerationCanvasNode, parameterKeys: Iterable<string>): Record<string, unknown> & { prompt: string; title: string } {
-  return { prompt: node.prompt ?? '', title: node.title, ...inspectLandedReferences(node), ...nodeModelSelection(node.meta),
-    ...Object.fromEntries(Array.from(parameterKeys, key => ['parameters.' + key, node.meta?.[key]])) }
+  const selection = nodeModelSelection(node.meta)
+  const keys = new Set(parameterKeys)
+  // 切换档案会隐式重铺控件，核对方也要看见旧值。只读档案上的键，不把整份 meta 交给助手。
+  const mode = archetypeForNode(node)?.modes.find(item => item.id === selection.model.modeId)
+  for (const control of mode?.params ?? []) keys.add(control.key)
+  return { prompt: node.prompt ?? '', title: node.title, ...inspectLandedReferences(node), ...selection,
+    ...Object.fromEntries(Array.from(keys, key => ['parameters.' + key, node.meta?.[key]])) }
 }
 
 /** 一次同步写入前后各读一遍，只记这一下改动了的格子；`before` 缺 = 节点刚建出来。 */
 export function recordLandedWrite(writes: Map<string, LandedWrite>, shotId: string, before: Record<string, unknown> | undefined, after: Record<string, unknown>): void {
   const entry = writes.get(shotId) ?? { shotId, created: !before, fields: [], live: {} }
   const fields = new Set(entry.fields)
+  // 显式 5 → 缺省 5：画布数字未变，草稿与画布的组合值却变了。只补本次撤回且原值仍吻合的键。
+  const intentKey = CANDIDATE_META_KEYS.candidateIntent
+  const read = (snapshot?: Record<string, unknown>) => readIntentStamp({ [intentKey]: snapshot?.['parameters.' + intentKey] })
+  const prior = read(before)
+  const next = read(after)
+  if (prior && next) for (const [key, value] of Object.entries(prior.fields)) {
+    if (!key.startsWith('param:') || key in next.fields) continue
+    const field = 'parameters.' + key.slice(6)
+    if (value === fingerprint(before?.[field]) && Object.is(before?.[field], after[field])) {
+      fields.add(field)
+      entry.live[field] = after[field]
+    }
+  }
   for (const field of new Set([...Object.keys(before ?? {}), ...Object.keys(after)])) {
     if (before && fieldStamp(before[field]) === fieldStamp(after[field])) continue
     fields.add(field)
@@ -113,8 +174,10 @@ export function recordLandedWrite(writes: Map<string, LandedWrite>, shotId: stri
 /** 无指纹的旧节点按当前模型身份算差量，其余只处理本次声明的值。 */
 function changedIntentFields(previous: IntentStamp | null, next: IntentStamp, live: Record<string, string>) {
   const keys = new Set([...Object.keys(previous?.fields ?? {}), ...Object.keys(next.fields)])
+  keys.delete('references')
   const changed = new Set([...keys].filter(key => (previous?.fields ?? live)[key] !== next.fields[key]))
-  if ((previous?.references ?? []).join('\u0001') !== next.references.join('\u0001')) changed.add('references')
+  const lastRequested = previous?.fields.references ?? fingerprint(previous?.references ?? [])
+  if (lastRequested !== fingerprint(next.references)) changed.add('references')
   return changed
 }
 
@@ -133,28 +196,28 @@ export function placeLandedReferences(nodeId: string, references: readonly Candi
   inTxn(() => {
     if (plan.meta) useGenerationCanvasStore.getState().updateNode(nodeId, { meta: plan.meta })
     if (plan.connect.length > 0) {
-      generationCanvasTools.connect_nodes(plan.connect.map((edge) => ({ source: edge.sourceNodeId, target: nodeId, mode: edge.mode })))
+      // 投影按地址找源节点，同一源可分别承担首、尾两格。边的去重仍由画布按来源与用途负责。
+      generationCanvasTools.connect_nodes(plan.connect.flatMap(edge => {
+        const url = resultUrl(state.nodes.find(source => source.id === edge.sourceNodeId)?.result)
+        const modes = new Set(references.filter(ref => ref.url === url).map(ref => edgeModeForReferenceRole(ref.role)))
+        return [...modes].map(mode => ({ source: edge.sourceNodeId, target: nodeId, mode }))
+      }))
     }
   })
 }
 
-/** Agent 删掉的那几张参考：节点自己列表里的拿掉，从画布上那张图连过来的边断开。用户自己加的不动（不在旧指纹里）。 */
-function removeLandedReferences(nodeId: string, removed: readonly string[], inTxn: InTxn): void {
-  if (removed.length === 0) return
-  const urls = new Set(removed.map((key) => key.split('\u0000')[0]!))
+/** 改稿给的是有序整组。按上次实际摆入的份额移走再投影，手加的本地项、同源额外角色和其它镜不动。 */
+function removeLandedReferences(nodeId: string, { remaining, owned }: ReturnType<typeof referenceOwnership>, inTxn: InTxn): void {
+  const state = useGenerationCanvasStore.getState()
+  const node = state.nodes.find(item => item.id === nodeId)
+  if (!node) return
+  const removeUploads = remaining.length !== readReferenceList(node.meta).length
+  if (!removeUploads && !owned.length) return
   inTxn(() => {
-    const store = useGenerationCanvasStore.getState()
-    const node = store.nodes.find((candidate) => candidate.id === nodeId)
-    if (!node) return
-    const meta = { ...(node.meta ?? {}) } as Record<string, unknown>
-    const list = readReferenceList(meta)
-    const kept = [...urls].reduce((current, url) => removeFromReferenceList(current, url), list)
-    if (kept.length !== list.length) store.updateNode(nodeId, { meta: withReferenceList(meta, kept) })
-    const nodesById = new Map(store.nodes.map((candidate) => [candidate.id, candidate]))
-    for (const edge of store.edges) {
-      if (edge.target !== nodeId) continue
-      const url = resultUrl(nodesById.get(edge.source)?.result)
-      if (url && urls.has(url)) useGenerationCanvasStore.getState().disconnectEdge(edge.id)
+    if (removeUploads) state.updateNode(nodeId, { meta: withReferenceList(node.meta ?? {}, remaining) })
+    for (const fill of owned) {
+      const edge = state.edges.find(item => item.target === nodeId && item.source === fill.source && item.mode === fill.mode)
+      if (edge) state.disconnectEdge(edge.id)
     }
   })
 }
@@ -200,10 +263,15 @@ export function applyAgentRevision(
   const input = keepModel ? null : plannedInputFromCandidate(intent.candidate)
   const full = input ? buildPlannedNodeMeta(input, entryByKey) : undefined
   const meta: Record<string, unknown> = { ...currentMeta }
+  const targetModeId = switching && full ? nodeModelSelection(full).model.modeId : undefined
+  const targetMode = targetModeId && full
+    ? archetypeForNode({ ...node, meta: full })?.modes.find(item => item.id === targetModeId) : undefined
+  const oldModes = full && changed.has('model') ? archetypeForNode(node)?.modes : undefined
+  const oldMode = oldModes?.find(item => item.id === model.modeId)
   if (full && changed.has('model')) {
     const oldAspectKeys = new Set<string>([ASPECT_EXPLICIT_META_KEY])
     // 切方式会保留隐藏参数，换模型时按旧档案各方式的控件选项认比例（size 也可能是清晰度）。
-    for (const mode of archetypeForNode(node)?.modes ?? []) {
+    for (const mode of oldModes ?? []) {
       for (const control of mode.params) {
         if (!isAspectRatioControl({ ...control, binding: 'parameter' })) continue
         oldAspectKeys.add(control.key)
@@ -244,8 +312,8 @@ export function applyAgentRevision(
     ...(changed.has('title') && title ? { title } : {}),
   }
   Object.assign(meta, shotAuthorFields(intent))
-  // 等模型或新节点时，创作者也能改稿。只保留这段时间实际改过的字段，仍消费本次候选版本。
-  if (basis !== node || checked !== undefined) {
+  // 保留等待期间的改动，以及换模型时早已手调的隐式控件。仍消费本次候选版本。
+  if (basis !== node || checked !== undefined || oldMode) {
     const preserve = (start: Record<string, unknown>, live: Record<string, unknown>, update: Record<string, unknown>, parameter: boolean) => {
       const desired = parameter ? update : { ...live, ...update }
       const declared = parameter ? intent.candidate?.parameters ?? {} : live
@@ -266,9 +334,19 @@ export function applyAgentRevision(
         const own = prior === fingerprint(live[field])
         if (revised && own) continue
         const observed = checked?.fields[key]
-        const queued = checked !== undefined && changed.has(intentKey)
+        const implicit = parameter && targetMode?.params.some(control => control.key === field) && !changed.has(intentKey)
+        const queued = checked !== undefined && (changed.has(intentKey) || implicit)
           && (observed === undefined ? !own && (prior !== undefined || current !== null) : observed !== current)
-        if (!queued && fieldStamp(start[field]) === current) continue
+        // 核对前已手调的控件也会与现场戳相符。两版都没指定它时，只让旧默认跟着换成新默认。
+        const oldControl = implicit && prior === undefined ? oldMode?.params.find(control => control.key === field) : undefined
+        const picked = oldControl && current !== null && current !== fieldStamp(oldControl.defaultValue)
+        if (!picked && !queued && fieldStamp(start[field]) === current) continue
+        if (implicit && targetMode && field in live) {
+          // 与 buildPlannedNodeMeta 使用相同的档案准入。发送前的方式切换会剥离时长，不能拿来判断时长是否合法。
+          const { params } = resolveModelParams({ controls: targetMode.params, intent: {}, previousParams: { [field]: live[field] },
+            policy: { author: 'Agent', invalid: '静默丢换默认' } })
+          if (fieldStamp(params[field]) !== current) continue
+        }
         if (field in live) update[field] = live[field]
         else delete update[field]
         kept.add(key)
@@ -277,29 +355,32 @@ export function applyAgentRevision(
     const body = (source: GenerationCanvasNode) => ({ prompt: source.prompt, title: source.title })
     preserve(body(basis), body(node), text, false)
     if (!keepModel) preserve(basis.meta ?? {}, currentMeta, meta, true)
-    if (changed.has('references')) {
-      const from = (!revised && checked?.fields.references) || fieldStamp(readReferenceList(basis.meta))
-      if (from !== fieldStamp(readReferenceList(currentMeta))) kept.add('references')
-    }
   }
-  inTxn(() => useGenerationCanvasStore.getState().updateNode(nodeId, {
-    ...text, meta: { ...meta, ...stamp, ...intentStampMeta(intent, previous?.anchors) },
-  }))
   const refs = intent.candidate?.references ?? []
-  if (changed.has('references') && !kept.has('references')) {
-    const before = new Set(previous?.references ?? [])
-    const after = new Set(next.references)
-    removeLandedReferences(nodeId, [...before].filter(key => !after.has(key)), inTxn)
-    placeLandedReferences(nodeId, refs.filter(ref => !before.has(referenceKey(ref))), inTxn)
+  const replacing = changed.has('references')
+  const current = referenceState(node)
+  const priorRefs = previous?.references ?? []
+  const ownership = referenceOwnership(priorRefs, current)
+  const observed = !revised && checked?.fields.references
+  const start = readReferenceList(basis.meta)
+  const changedDuringWait = current.connected.length || priorRefs.length > start.length
+    ? !ownership.matches : fieldStamp(start) !== current.referenceListStamp
+  if (replacing && (observed ? observed !== current.referenceListStamp : changedDuringWait)) kept.add('references')
+
+  // 消费本次候选版本。被保留时，字段戳记住请求以防下一次改标题时重放，引用键仍由真正放入的图持有。
+  const deferred = kept.has('references') || (!replacing && previous?.fields.references)
+  const applied = deferred
+    ? { ...next, fields: { ...next.fields, references: fingerprint(next.references) }, references: priorRefs }
+    : next
+  inTxn(() => useGenerationCanvasStore.getState().updateNode(nodeId, {
+    ...text, meta: { ...meta, ...stamp, ...stampMeta(applied, previous?.anchors) },
+  }))
+  if (replacing && !kept.has('references')) {
+    removeLandedReferences(nodeId, ownership, inTxn)
+    placeLandedReferences(nodeId, refs, inTxn)
   }
-  // Re-evaluate follow-up revisions too. A real edge can supply a candidate without a local upload.
-  const { nodes, edges } = useGenerationCanvasStore.getState()
-  const actual = nodes.find(item => item.id === nodeId)
-  if (actual && !kept.has('references')) {
-    const present = refs.length ? nodeReferenceUrls(actual, nodes, edges) : undefined
-    if ((present && refs.some(ref => !present.has(ref.url)))
-      || readReferenceList(actual.meta).some(url => !refs.some(ref => ref.url === url))) kept.add('references')
-  }
+  const actual = useGenerationCanvasStore.getState().nodes.find(item => item.id === nodeId)
+  if (actual && !referenceOwnership(next.references, referenceState(actual)).matches) kept.add('references')
   return [...kept]
 }
 

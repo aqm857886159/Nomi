@@ -26,7 +26,7 @@ import type { LaneEditMemory } from './laneEditMemory'
 import { verbToTransportCall, withTimelineHost, type TimelineVerbCall, type VerbTransportCall } from './laneVerbTransport'
 import { laneFailureFromDecision } from '../shared/agentLane/laneFailureFromDecision'
 import type { EditReader, OwnWrites } from '../shared/agentCapabilities/seenWrite'
-import { checkTimelineText, projectTimelineReadResult, TIMELINE_READ_ALIASES } from '../shared/agentCapabilities/timelineRead'
+import { checkTimelineText, projectTimelineReadResult, timelineTextTargets, TIMELINE_READ_ALIASES } from '../shared/agentCapabilities/timelineRead'
 import { offerAddedTimelineTexts } from '../shared/agentCapabilities/timelineWrite'
 import { taskReferenceSchema } from '../shared/agentCapabilities/taskReference'
 import { GENERATE_USER_DECISION_KEY, type GenerateUserDecision } from '../shared/agentLane/generateUserDecision'
@@ -204,7 +204,7 @@ export function createLaneExtendedDesktopPorts(input: LaneExtendedDesktopPortsIn
     return translated
   }
 
-  /** 改，按 Agent 看到的那一版（没看过就按现在）；撤，一律按现在：那一步之后有没有别人动过，由撤销历史自己判。 */
+  /** 私读仅用于核对，不能替会话补已见字段。撤销按当前版和撤销历史判断。 */
   const readNow = (toolCallId: string, signal: AbortSignal, offset = 0) =>
     input.timelineRead.tryExecute({ toolCallId, toolName: TIMELINE_READ_ALIASES.read, args: offset ? { offset } : {} }, signal)
   async function readPage(toolCallId: string, signal: AbortSignal, offset = 0) {
@@ -218,7 +218,8 @@ export function createLaneExtendedDesktopPorts(input: LaneExtendedDesktopPortsIn
   }
   async function prepareTimeline(call: TimelineVerbCall, signal: AbortSignal): Promise<Prepared> {
     const operations = 'operations' in call.args ? call.args.operations : undefined
-    const missing = new Set(operations?.flatMap(op => op.kind === 'text' && op.action === 'edit' ? [op.clipId] : []))
+    const targets = timelineTextTargets(operations ?? [])
+    const missing = new Set(targets.keys())
     const additions = operations?.some(op => op.kind === 'text' && op.action === 'add') ? input.memory.reader(call.toolCallId) : undefined
     let revision = operations ? input.memory.seen() : undefined
     let writes: OwnWrites | undefined
@@ -231,6 +232,8 @@ export function createLaneExtendedDesktopPorts(input: LaneExtendedDesktopPortsIn
         const textClips: typeof read.textClips = []
         let page = read
         for (;;) {
+          for (const clip of page.pictures) missing.delete(clip.id)
+          for (const clip of page.sounds) missing.delete(clip.id)
           for (const clip of page.textClips) if (missing.delete(clip.id)) {
             pages.set(clip.id, page)
             textClips.push(clip)
@@ -239,7 +242,7 @@ export function createLaneExtendedDesktopPorts(input: LaneExtendedDesktopPortsIn
           page = await readPage(call.toolCallId, signal, page.nextOffset)
           if (page.revision !== read.revision) rejectPreparation('capability_target_stale')
         }
-        const check = checkTimelineText(operations, { ...read, textClips }, input.memory.reader(call.toolCallId), revision)
+        const check = checkTimelineText(targets, { ...read, textClips }, input.memory.reader(call.toolCallId), revision)
         if (check.action === 'refresh') {
           const conflict = check.conflicts.find(item => item.why === 'changed') ?? check.conflicts[0]
           const target = conflict.target

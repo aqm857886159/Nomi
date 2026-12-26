@@ -489,7 +489,11 @@ export async function executeCanvasPlanPatchBatch<Op extends {
         if (!address?.live) return;
         const { shotId, nodeIds, prior, live } = address;
         const fields = Object.fromEntries(check.written.filter(({ field }) => field in live).map(({ field }) => [field, stamp(live[field])]));
-        if ("model" in fields && typeof live.modelStamp === "string") fields.model = live.modelStamp;
+        if ("model" in fields && typeof live.modelStamp === "string") {
+          fields.model = live.modelStamp;
+          // 档案默认值也可能覆盖同名控件。随模型选择交接旧值，但不把它们算作助手写入的字段。
+          for (const [key, value] of Object.entries(live)) if (key.startsWith("parameters.")) fields[key] = stamp(value);
+        }
         if (check.written.some(cell => cell.field === "references") && typeof live.referenceListStamp === "string") fields.references = live.referenceListStamp;
         return { shotId, nodeId: nodeIds[0], prior, fields };
       });

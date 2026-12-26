@@ -7,6 +7,12 @@ export const OVERLAY_SCALE_MIN = 0.2
 export const OVERLAY_SCALE_MAX = 5
 export const TEXT_FONT_IDS = ['default', 'songti', 'kaiti', 'yuanti', 'serif-en'] as const
 
+export const DEFAULT_TEXT_FONT_ID: typeof TEXT_FONT_IDS[number] = 'default'
+export const DEFAULT_TEXT_POSITION = {
+  caption: { x: 0.5, y: 0.86 },
+  title: { x: 0.5, y: 0.5 },
+} as const
+
 export const framingSchema = z.object({
   fit: z.enum(['contain', 'cover']).describe('Contain the whole image or cover the frame.'),
   scale: z.number().finite().min(FRAMING_SCALE_MIN).max(FRAMING_SCALE_MAX).describe('Zoom relative to fit.'),

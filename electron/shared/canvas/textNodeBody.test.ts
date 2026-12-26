@@ -50,6 +50,15 @@ describe('文本节点正文', () => {
     expect(textNodeBody({ result: { text: ' r ' }, prompt: 'p' })).toBe('r')
     expect(textNodeBody({ prompt: ' p ' })).toBe('p')
   })
+
+  it('C16 空文档不复用旧结果或提示词，缺文档的旧节点仍可读', () => {
+    const legacy = { result: { text: '旧稿' }, prompt: '只写夜景' }
+    for (const contentJson of [{ type: 'doc' as const, content: [] }, tiptapDocFromPlainText(''), tiptapDocFromPlainText('  ')]) {
+      expect(textNodeBody({ ...legacy, contentJson })).toBe('')
+      expect(textNodeBody({ prompt: legacy.prompt, contentJson })).toBe('')
+    }
+    expect(textNodeBody({ ...legacy, contentJson: null })).toBe('旧稿')
+  })
 })
 
 describe('canvas.read 给 Agent 文本节点正文', () => {

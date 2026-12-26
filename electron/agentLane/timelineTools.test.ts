@@ -185,7 +185,9 @@ describe('remove_clips · split_clips', () => {
   it('去掉近景并合拢；不写 ripple 就留着空', async () => {
     await edit('remove_clips', { clipIds: ['clip-b'], ripple: true })
     expect(clips()).toEqual(['clip-a 0-240', 'clip-c 240-360'])
-    await edit('remove_clips', { clipIds: ['clip-a', 'title'] })
+    const lane = await openTimelineLane()
+    expect(await lane.call('read_timeline')).toMatchObject({ ok: true, text: expect.stringContaining('归途') })
+    await edit('remove_clips', { clipIds: ['clip-a', 'title'] }, lane)
     expect([clips(), texts()]).toEqual([['clip-c 240-360'], []])
   })
 
@@ -464,4 +466,35 @@ describe('外部客户端的一整批', () => {
     const sound = (startFrame: number) => ({ kind: 'place', startFrame, items: [{ sourceId: 'node-s', sourceEndFrame: 60 }] })
     expect(await refused([sound(0), sound(30), { kind: 'remove', clipIds: ['caption'] }])).toEqual([expect.stringMatching(/^Operation 2 \(place\): /)])
   })
+})
+
+it('I135-range · 读首页不能混删末页字幕，收到该页后同一批能删', async () => {
+  const pages = Array.from({ length: 6 }, (_, i) => ({
+    id: 'page-' + i, style: 'caption', text: 'a'.repeat(10_000), startFrame: 500 + i * 30, endFrame: 530 + i * 30,
+  }))
+  const last = { id: 'last', style: 'caption', text: '末页原文', startFrame: 700, endFrame: 730 }
+  useWorkbenchStore.setState({ timeline: loadTimeline({ ...timeline(), textClips: [...timeline().textClips, ...pages, last] }).timeline })
+  const lane = await openTimelineLane()
+  const first = await lane.call('read_timeline')
+  if (!first.ok) throw new Error('首页读取失败')
+  expect(first.text).not.toContain(last.text)
+  const before = timelineRevision(timeline())
+  const batch = { clipIds: ['title', 'last'] }
+  expect(await lane.call('remove_clips', batch)).toMatchObject({ ok: true, text: expect.stringMatching(/nothing was changed[\s\S]*末页原文/) })
+  expect(timelineRevision(timeline())).toBe(before)
+  await edit('remove_clips', batch, lane)
+  expect(timeline().textClips.map(row => row.id)).toEqual(['caption', ...pages.map(row => row.id)])
+})
+
+it('I135-range · 新增回执只证明写过的轴，不能代替看全布局', async () => {
+  const lane = await openTimelineLane()
+  const { changed: [{ clipId }] } = await edit('add_texts', {
+    texts: [{ text: '未写横轴', style: 'title', startFrame: 500, endFrame: 530, y: 0.2 }],
+  }, lane)
+  await edit('update_texts', { items: [{ clipId, y: 0.3 }] }, lane)
+  expect(timeline().textClips.at(-1)?.position).toEqual({ x: 0.5, y: 0.3 })
+  expect(await lane.call('remove_clips', { clipIds: [clipId] })).toMatchObject({ ok: true, text: expect.stringContaining('nothing was changed') })
+  expect(timeline().textClips.at(-1)?.id).toBe(clipId)
+  await edit('remove_clips', { clipIds: [clipId] }, lane)
+  expect(timeline().textClips.some(item => item.id === clipId)).toBe(false)
 })

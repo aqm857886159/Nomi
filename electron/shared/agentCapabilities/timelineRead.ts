@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { changedFields, checkSeenWrite, stamp, type EditReader, type Evidence, type Observation, type Target } from './seenWrite'
-import { framingSchema, textLayoutSchema } from "./timelineVisuals";
+import { changedFields, checkSeenWrite, stamp, type Edit, type EditReader, type Evidence, type Observation, type Target } from './seenWrite'
+import { DEFAULT_TEXT_FONT_ID, DEFAULT_TEXT_POSITION, framingSchema, textLayoutSchema } from "./timelineVisuals";
 import { timelineOperationSchema } from "../timeline/timelineOperations";
 
 import type { CapabilityContract } from "./capabilityContract";
@@ -310,36 +310,53 @@ export function timelineTextFields(id: string, values: Record<string, unknown>):
     ({ target: textTarget(id), field, stamp: stamp(value), coverage: 'full' }))
 }
 
+// Only compactTextClip omits known defaults. Patches and addition receipts are sparse.
+function readTextValues(clip: z.infer<typeof projectedTextClipSchema>) {
+  return textValues({ ...clip, sourceNodeId: clip.sourceNodeId, position: clip.position ?? DEFAULT_TEXT_POSITION[clip.style],
+    scale: clip.scale ?? 1, fontFamily: clip.fontFamily ?? DEFAULT_TEXT_FONT_ID })
+}
+
 function sequence(read: Extract<TimelineReadResult, { operation: 'read_timeline' }>) {
   return stamp([read.fps, read.pictures, read.sounds, read.transitions])
 }
 
 export function timelineObservation(read: TimelineReadResult): Observation {
   if (read.operation !== 'read_timeline' && read.operation !== 'inspect_timeline_range') return { fields: [] }
-  const fields = read.textClips.flatMap(clip => timelineTextFields(clip.id, clip))
-  // A range describes these clips only. Only the complete read anchors structural edits.
-  if (read.operation === 'inspect_timeline_range') return { fields }
-  fields.push({ target: structure, field: 'sequence', stamp: sequence(read), coverage: 'full' })
+  const fields = read.textClips.flatMap(clip => timelineTextFields(clip.id, readTextValues(clip)))
+  // A delivered range anchors the revision, but describes only the clips it actually returned.
+  if (read.operation === 'read_timeline') fields.push({ target: structure, field: 'sequence', stamp: sequence(read), coverage: 'full' })
   return { fields, revision: read.revision }
 }
 
-/** Re-evaluate independent text edits against their actual clips. Keep the structural
- * revision check in the kernel, including for edits arriving after this inspection. */
-export function checkTimelineText(operations: TimelineEditPlanInput['operations'], read: TimelineReadResult, reader: EditReader, lastRevision?: string) {
-  if (read.operation !== 'read_timeline') throw new Error('timeline_read_required')
-  const patches = new Map<string, Record<string, unknown>>()
+/** A removal can name both media and text. Locate the ids in the live projection
+ * before deciding which fields the model needs to have seen. */
+export function timelineTextTargets(operations: TimelineEditPlanInput['operations']) {
+  const targets = new Map<string, Record<string, unknown> | 'remove'>()
   for (const op of operations) {
-    if (op.kind !== 'text' || op.action !== 'edit') continue
-    const { clipId, kind: _kind, action: _action, ...patch } = op
-    patches.set(clipId, { ...patches.get(clipId), ...textValues(patch) })
+    if (op.kind === 'remove') {
+      if ('clipId' in op) targets.set(op.clipId, 'remove')
+      for (const id of op.clipIds ?? []) targets.set(id, 'remove')
+    } else if (op.kind === 'text' && op.action === 'edit') {
+      const { clipId, kind: _kind, action: _action, ...patch } = op
+      const prior = targets.get(clipId)
+      if (prior !== 'remove') targets.set(clipId, { ...prior, ...textValues(patch) })
+    }
   }
-  const edits = read.textClips.flatMap(clip => {
-    const patch = patches.get(clip.id)
-    const before = textValues(clip)
+  return targets
+}
+
+/** Compare only affected fields for an edit, but every field for a deletion.
+ * The kernel still checks the structural revision at commit. */
+export function checkTimelineText(targets: ReturnType<typeof timelineTextTargets>, read: TimelineReadResult, reader: EditReader, lastRevision?: string) {
+  if (read.operation !== 'read_timeline') throw new Error('timeline_read_required')
+  const edits = read.textClips.flatMap<Edit>(clip => {
+    const patch = targets.get(clip.id)
+    const before = readTextValues(clip)
+    if (patch === 'remove') return timelineTextFields(clip.id, before).map(field => ({ ...field, effect: 'depends' as const }))
     return patch ? changedFields(textTarget(clip.id), before, { ...before, ...patch }) : []
   })
   if (!edits.some(edit => edit.effect !== 'keep')) return { action: 'apply' as const, permit: undefined }
-  const basis = reader.capture([structure, ...Array.from(patches.keys(), textTarget)])
+  const basis = reader.capture([structure, ...Array.from(targets.keys(), textTarget)])
   if (read.revision !== lastRevision && basis.fields.some(field => field.field === 'sequence')) {
     edits.push({ target: structure, field: 'sequence', stamp: sequence(read), effect: 'depends' })
   }

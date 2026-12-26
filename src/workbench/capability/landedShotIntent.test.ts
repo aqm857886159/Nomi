@@ -11,6 +11,7 @@ import { describeDraftCanvasLanding, summarizeDraftedShotsForModel, writtenDraft
   type CanvasLandingEdit } from '../../../electron/shared/agentLane/draftCanvasLanding'
 import { checkDraftRows, createSeenWriteMemory, landedCells, stamp } from '../../../electron/shared/agentCapabilities/seenWrite'
 import { admitAuthoredDurationWithAdjustment, settingReceipt } from '../../../electron/capabilityCore/generationAuthoredSettings'
+import { landedDraftReceipt } from '../../../electron/capabilityCore/generationPlanPatch'
 import { applyPickedNodeModel } from '../generationCanvas/nodes/buildNodeModelChangePatch'
 import { nodeModelSelection } from '../generationCanvas/agent/plannedNodeMeta'
 
@@ -42,6 +43,10 @@ import { resetClientIdRegistry } from '../generationCanvas/agent/applyCanvasTool
 import { archetypeForNode } from '../generationCanvas/agent/referenceEdgeCapability'
 import { parameterControlChangePatch } from '../generationCanvas/nodes/controls/parameterControlModel'
 import { readReferenceList } from '../generationCanvas/nodes/controls/referenceList'
+import { resolveParameterReferenceAssignments } from '../generationCanvas/model/parameterReferenceSlots'
+import { applyHumanModeChoice } from '../generationCanvas/nodes/controls/archetypeMeta'
+import { resolveReferenceRowSlots } from '../generationCanvas/nodes/controls/referenceRowSlots'
+import { assignSlotSource, frameSwapControl, type ReferenceWriteContext } from '../generationCanvas/nodes/controls/referenceWrites'
 import { resolveReferenceSlots } from '../generationCanvas/runner/referenceSlots'
 import { ASPECT_EXPLICIT_META_KEY } from '../generationCanvas/nodes/aspectExplicit'
 import { nodeAspectRatioValue } from '../generationCanvas/nodes/aspectRatio'
@@ -181,7 +186,8 @@ describe('Agent 改稿只写它真改了的那几样（节点是唯一 owner）'
     expect(metaOf(live!)[CANDIDATE_META_KEYS.candidateRevision]).toBe(1)
   })
 
-  function pendingHost(single = false, switchModel = false) {
+  function pendingHost(single = false, switchModel: boolean | 'magi-2' = false) {
+    const defaultsOnly = switchModel === 'magi-2'
     const pid = 'project-a'
     const runId = 'run-intent'
     const now = '2026-09-25T00:00:00.000Z'
@@ -190,9 +196,9 @@ describe('Agent 改稿只写它真改了的那几样（节点是唯一 owner）'
     const readRun = (): ProductionRun => {
       const candidate = {
         candidateId: single ? 'shot-1' : 'candidate-1', revision, moduleId: 'm', providerId: 'kie', modelId: 'bytedance/seedance-2',
-        mode: 'text_to_video', modeId: 't2v', prompt: revision === 1 ? '雨夜街口' : '夜里的阿桥',
-        parameters: { duration: revision === 1 ? 5 : 8 }, references: [],
-        ...(switchModel && revision > 1 ? { providerId: 'apimart', modelId: 'kling-v3' } : {}),
+        mode: 'text_to_video', modeId: 't2v', prompt: defaultsOnly || revision === 1 ? '雨夜街口' : '夜里的阿桥',
+        parameters: defaultsOnly ? {} : { duration: revision === 1 ? 5 : 8 }, references: [],
+        ...(switchModel && revision > 1 ? { providerId: 'apimart', modelId: defaultsOnly ? 'magi-2' : 'kling-v3' } : {}),
       }
       return {
         schemaVersion: 1, projectId: pid, runId, revision, status: 'running', stageId: 'generate',
@@ -203,7 +209,7 @@ describe('Agent 改稿只写它真改了的那几样（节点是唯一 owner）'
         generationPlan: {
           operationId: runId, state: 'draft', candidate, updatedAt: now,
           ...(single ? { nodeId: landedNode().id } : {
-            shots: [{ shotId: 'shot-1', title: revision === 1 ? '镜头 1' : '夜景', candidate, nodeId: landedNode().id, updatedAt: now }],
+            shots: [{ shotId: 'shot-1', title: defaultsOnly || revision === 1 ? '镜头 1' : '夜景', candidate, nodeId: landedNode().id, updatedAt: now }],
           }),
         },
       }
@@ -233,6 +239,242 @@ describe('Agent 改稿只写它真改了的那几样（节点是唯一 owner）'
       },
     }
   }
+
+  describe('E135 首尾帧完全来自连线', () => {
+    const C = 'nomi-local://asset/project-a/assets/ref-c.png'
+    const D = 'nomi-local://asset/project-a/assets/ref-d.png'
+    const graph = useGenerationCanvasStore.getState
+    function pair(first: string, last: string): Partial<LandedShotCandidate> {
+      return { mode: 'image_to_video', modeId: 'firstlast', references: [
+        { url: first, kind: 'image', role: 'first_frame' },
+        { url: last, kind: 'image', role: 'last_frame' },
+      ] }
+    }
+
+    function frames() {
+      const node = landedNode()
+      const { nodes, edges } = graph()
+      expect(readReferenceList(node.meta)).toEqual([])
+      return resolveReferenceSlots(node, nodes, edges).flatMap(slot => slot.fills.map(({ origin, url }) => [
+        slot.slotKind, url, origin.type === 'edge' ? origin.sourceNodeId : origin.type,
+      ]))
+    }
+
+    async function openFrames(plain = false) {
+      const sources = new Map([REF_A, REF_B, C, D].map((url, i) => {
+        const source = graph().addNode({ kind: 'image', title: String(i) })
+        graph().addNodeResult(source.id, { id: 'image-' + i, type: 'image', url, createdAt: i + 1 })
+        return [url, source.id] as const
+      }))
+      const expected = (first: string, last: string) => [
+        ['first_frame', first, sources.get(first)], ['last_frame', last, sources.get(last)],
+      ]
+      const candidate = pair(REF_A, REF_B)
+      if (plain) candidate.references = [REF_A, REF_B].map(url => ({ url, kind: 'image' }))
+      const initial = await land([shot(1, candidate)])
+      if (plain) {
+        // 未指定用途的图可自动落到全能参考，先用参数栏的写口选定首尾帧再对调。
+        const target = landedNode()
+        graph().updateNode(target.id, { meta: applyHumanModeChoice(metaOf(target), archetypeForNode(target)!, 'firstlast') })
+      }
+      expect(frames()).toEqual(expected(REF_A, REF_B))
+      const node = landedNode()
+      const { mode, imageUrlSlots } = resolveReferenceRowSlots({
+        node, graph: graph(), isVideoLike: true, model: null, imageCatalogConfig: null, frameLabels: { first: '首帧', last: '尾帧' },
+      })
+      expect(imageUrlSlots.map(slot => slot.group)).toEqual(['first_frame', 'last_frame'])
+      const ctx: ReferenceWriteContext = {
+        node, archMode: mode, getImageUrlSlots: () => imageUrlSlots,
+        latestNode: id => graph().nodes.find(item => item.id === id),
+        updateNode: graph().updateNode, getLatestMeta: () => metaOf(landedNode()), updateMeta: vi.fn(),
+        storeConnectNodes: graph().connectNodes, storeDisconnectEdge: graph().disconnectEdge, closeSlot: vi.fn(), feedback: vi.fn(),
+      }
+      const assignments = resolveParameterReferenceAssignments(node, graph().nodes, graph().edges, imageUrlSlots)
+      const swap = () => {
+        const button = frameSwapControl(ctx, imageUrlSlots, {}, slot => assignments.find(a => a.slot.key === slot.key)?.edge?.source)
+        expect(button?.blocked).toBe(false)
+        button!.swap()
+        expect(frames()).toEqual(expected(REF_B, REF_A))
+      }
+      const repeat = () => {
+        assignSlotSource(ctx, imageUrlSlots[1]!, sources.get(REF_A)!)
+        expect(frames()).toEqual(expected(REF_A, REF_A))
+      }
+      const target = ['draft', 'run-intent', 'shot-1'] as const
+      const memory = createSeenWriteMemory({ immutableProjectUuid: 'p', projectGeneration: 1, sessionId: 's' })
+      const before = { references: candidate.references!.map(stamp) }
+      const after = { references: pair(C, D).references!.map(stamp) }
+      memory.delivered(initial.wrote!.flatMap(entry => landedCells(target, before, entry)))
+      const check = () => checkDraftRows([{ target, before, after, live: landedNodeLive(landedNode(), []) }], memory.capture([target]))
+      const checked = (titleOnly = false): CanvasLandingEdit => {
+        const live = landedNodeLive(landedNode(), [])
+        return { nodeId: node.id, shotId: 'shot-1', prior: 1, revision: 2,
+          fields: titleOnly ? { title: stamp(live.title) } : { references: live.referenceListStamp as string } }
+      }
+      return { expected, swap, repeat, check, checked, memory }
+    }
+
+    it.each([false, true])('核对前对调，旧读据须刷新，交付现状后仍能换图，省略角色=%s', async plain => {
+      const f = await openFrames(plain)
+      f.swap()
+      const result = f.check()
+      expect(result.status).toBe('changed')
+      if (result.status !== 'changed') return
+      expect(result.feedback.unseenOnly).toBe(false)
+      expect(result.feedback.now).not.toContain('nomi-local')
+      f.memory.delivered(result.feedback.fields)
+      expect(f.check().status).toBe('ready')
+      await land([shot(2, pair(C, D), { checked: f.checked() })])
+      expect(frames()).toEqual(f.expected(C, D))
+    })
+
+    it('同一张画布图作首帧和尾帧，两个角色都要落地', async () => {
+      const source = graph().addNode({ kind: 'image', title: '起止帧' })
+      graph().addNodeResult(source.id, { id: 'still', type: 'image', url: REF_A, createdAt: 1 })
+      await land([shot(1, pair(REF_A, REF_A))])
+      expect(frames()).toEqual([['first_frame', REF_A, source.id], ['last_frame', REF_A, source.id]])
+    })
+
+    it.each(['untouched', 'queue', 'catalog', 'same-source', 'title'])('%s 核对后只写仍然匹配的格子', async phase => {
+      const f = await openFrames()
+      expect(f.check().status).toBe('ready')
+      const titleOnly = phase === 'title'
+      const checked = f.checked(titleOnly)
+      const revision = shot(2, titleOnly ? pair(REF_A, REF_B) : pair(C, D), { checked, title: '月台' })
+      if (phase === 'queue') f.swap()
+      if (phase === 'catalog' || titleOnly) await whileLoadingModels(f.swap)
+      if (phase === 'same-source') await whileLoadingModels(f.repeat)
+      const result = await land([revision])
+      const wanted = phase === 'untouched' ? f.expected(C, D) : f.expected(phase === 'same-source' ? REF_A : REF_B, REF_A)
+      expect(landedNode()).toMatchObject({ id: checked.nodeId, title: '月台' })
+      if (titleOnly) {
+        const summary = summarizeDraftedShotsForModel({
+          operation: { shots: [{ shotId: 'shot-1', candidate: { providerId: revision.candidate!.vendor,
+            modelId: revision.candidate!.modelKey, modeId: revision.candidate!.modeId, references: revision.candidate!.references } }] },
+          canvasLanding: { state: 'placed', nodes: result.bindings, shotCount: 1, editEffects: result.editEffects, edges: [] },
+          editedShots: [{ shotId: 'shot-1', changedFields: ['title'] }],
+        })
+        expect(summary).toContain('changed=shot-1 [title]')
+        expect(summary).toContain('references=2')
+        expect(summary).not.toContain('nomi-local')
+      }
+      expect.soft(frames()).toEqual(wanted)
+      const kept = result.editEffects?.find(edit => edit.effect === 'kept' && edit.fields?.includes('references'))
+      if (phase === 'untouched') expect(kept).toBeUndefined()
+      else {
+        expect.soft(kept).toMatchObject({ shotId: 'shot-1', referenceCount: 2 })
+        expect(result.wrote?.[0]?.fields).not.toContain('references')
+      }
+    })
+  })
+
+  it.each(['picked', 'explicit', 'incompatible'])('D135 %s 换型号时核对前的手选时长按新档案准入', async phase => {
+    const magi = { vendor: 'apimart', modelKey: 'magi-2' }
+    const reverse = phase === 'incompatible'
+    await land([shot(1, reverse ? magi : {})])
+    if (phase !== 'explicit') userSets('duration', reverse ? 20 : 12)
+    const node = landedNode()
+    const duration = landedNodeLive(node, [])['parameters.duration']
+    expect(duration).toBe(reverse ? 20 : phase === 'explicit' ? 5 : 12)
+    // 与宿主换型交接一致：连隐式控件一起采样，包含刚手调的 12，而非起草时的 5。
+    const fields = { model: nodeModelSelection(node.meta).modelStamp, 'parameters.duration': stamp(duration) }
+    const result = await land([shot(2, {
+      ...(reverse ? {} : magi), parameters: phase === 'explicit' ? { duration: 12 } : {},
+    }, { checked: { nodeId: node.id, shotId: 'shot-1', prior: 1, revision: 2, fields } })])
+    expect(landedNode()).toMatchObject({ id: node.id, meta: {
+      modelKey: reverse ? 'bytedance/seedance-2' : magi.modelKey, duration: reverse ? 5 : 12,
+    } })
+    const kept = result.editEffects?.some(effect => effect.effect === 'kept' && effect.fields?.includes('parameters.duration'))
+    expect(kept ?? false).toBe(phase === 'picked')
+    expect(result.wrote?.[0].fields.includes('parameters.duration')).toBe(phase !== 'picked')
+  })
+
+  it.each(['untouched', 'queue', 'catalog'])('E135 %s 只换模型，隐式默认值不能盖掉手选时长', async phase => {
+    await land([shot(1)])
+    const node = landedNode()
+    expect(node.meta?.duration).toBe(5)
+    const host = pendingHost(false, 'magi-2')
+    await host.holdFirst()
+    host.queue({ nodeId: node.id, shotId: 'shot-1', revision: 2, prior: 1, fields: { model: nodeModelSelection(node.meta).modelStamp } })
+    const pick = () => {
+      userSets('duration', 12)
+      expect(landedNode().meta?.duration).toBe(12)
+    }
+    if (phase === 'queue') pick()
+    if (phase === 'catalog') await whileLoadingModels(pick)
+    expect(host.requests).toHaveBeenCalledTimes(1)
+    const result = await host.finish()
+    expect(host.requests).toHaveBeenCalledTimes(2)
+    expect(landedNode()).toMatchObject({ id: node.id, meta: { modelKey: 'magi-2' } })
+    if (phase === 'untouched') {
+      expect(landedNode().meta?.duration).toBe(5)
+      await land([shot(3, { vendor: 'apimart', modelKey: 'magi-2', parameters: { duration: 8 } })])
+      expect(landedNode().meta?.duration).toBe(8)
+    } else {
+      expect.soft(landedNode().meta?.duration).toBe(12)
+      expect(result.canvasLanding).toMatchObject({ editEffects: [expect.objectContaining({
+        effect: 'kept', fields: expect.arrayContaining(['parameters.duration']),
+      })] })
+    }
+  })
+
+  it.each([false, true])('E135-reset 重置显式 5 秒后再写 8 秒，重置期间手改=%s', async edited => {
+    const target = ['draft', 'run-intent', 'shot-1'] as const
+    const memory = createSeenWriteMemory({ immutableProjectUuid: 'p', projectGeneration: 1, sessionId: 's' })
+    const first = await land([shot(1, { parameters: { duration: 5 } })])
+    const before = { parameters: { duration: 5 } }
+    const reset = { parameters: {} }
+    memory.delivered(first.wrote!.flatMap(entry => landedCells(target, before, entry)))
+    const check = (from: object, to: object) => checkDraftRows([{ target, before: from, after: to,
+      live: landedNodeLive(landedNode(), ['duration']) }], memory.capture([target]))
+    const clear = check(before, reset)
+    expect(clear.status).toBe('ready')
+    if (clear.status !== 'ready') return
+    if (edited) await whileLoadingModels(() => userSets('duration', 12))
+    const second = await land([shot(2, reset, { checked: { nodeId: landedNode().id, shotId: 'shot-1', prior: 1, revision: 2,
+      fields: { 'parameters.duration': stamp(5) } } })])
+    const candidate = { candidateId: 'shot-1', revision: 2, moduleId: 'm', providerId: 'kie', modelId: 'bytedance/seedance-2',
+      mode: 'text_to_video', modeId: 't2v', prompt: '雨夜街口', parameters: {}, references: [] }
+    const receipt = landedDraftReceipt('run-intent', { candidate }, second.wrote ?? [])
+    memory.delivered(writtenDraftFields({ [WRITTEN_DRAFT_FIELDS]: [...clear.written, ...receipt],
+      canvasLanding: { state: 'placed', nodes: [{ shotId: 'shot-1', nodeId: landedNode().id }], shotCount: 1,
+        editEffects: second.editEffects, edges: [] } }))
+    expect(landedNode().meta?.duration).toBe(edited ? 12 : 5)
+    const next = { parameters: { duration: 8 } }
+    expect(check(reset, next).status).toBe(edited ? 'changed' : 'ready')
+    if (edited) expect(receipt.some(cell => cell.field === 'parameters.duration')).toBe(false)
+    else {
+      await land([shot(3, next)])
+      expect(landedNode().meta?.duration).toBe(8)
+    }
+  })
+
+  it.each(['reverse', 'replace', 'retry'])('E135-order %s 按实际槽序写入并保留独立手加图', async phase => {
+    const C = REF_A + '-c'
+    const D = REF_A + '-d'
+    const extra = REF_A + '-user'
+    const refs = (...urls: string[]) => ({ modeId: 'omni', references: urls.map(url => ({ url, kind: 'image' as const })) })
+    await land([shot(1, refs(REF_A, REF_B))])
+    const checked = (revision: number): CanvasLandingEdit => ({ nodeId: landedNode().id, shotId: 'shot-1', prior: revision - 1,
+      revision, fields: { references: stamp(readReferenceList(landedNode().meta)) } })
+    const expected = phase === 'reverse' ? [REF_B, REF_A] : [C, REF_B]
+    if (phase === 'retry') {
+      await whileLoadingModels(() => userSets('referenceImageUrls', [REF_B, REF_A, extra]))
+      const kept = await land([shot(2, refs(C), { checked: checked(2) })])
+      expect(kept.editEffects?.some(item => item.fields?.includes('references'))).toBe(true)
+      expect(readReferenceList(landedNode().meta)).toEqual([REF_B, REF_A, extra])
+      await land([shot(3, refs(C), { title: '隧道', checked: null })])
+      expect(readReferenceList(landedNode().meta)).toEqual([REF_B, REF_A, extra])
+      await land([shot(4, refs(D), { checked: checked(4) })])
+      expect(readReferenceList(landedNode().meta)).toEqual([extra, D])
+      return
+    }
+    const result = await land([shot(2, refs(...expected), { checked: checked(2) })])
+    expect(result.editEffects?.some(item => item.fields?.includes('references')) ?? false).toBe(false)
+    const { nodes, edges } = useGenerationCanvasStore.getState()
+    expect(resolveReferenceSlots(landedNode(), nodes, edges).flatMap(slot => slot.fills.map(fill => fill.url))).toEqual(expected)
+    expect(readReferenceList(landedNode().meta)).toEqual(expected)
+  })
 
   it('Q01 主进程等前一版回执时手改，后到的版本无检查标记也不能覆盖它', async () => {
     await land([shot(1, { parameters: { duration: 5 } })])

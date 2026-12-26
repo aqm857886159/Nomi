@@ -218,7 +218,11 @@ export interface OpenLaneOptions {
   /** Domain ports prepare before confirmation, then persist the accepted authority in the lane. */
   toolLifecycle?: {
     /** The conversation and actual provider-bound tool responses, after compaction and clipping. */
-    modelInput?(sessionId: string, messages: readonly { role: string; toolCallId?: string; content?: unknown }[]): void | Promise<string | void>
+    modelInput?(
+      sessionId: string,
+      messages: readonly { role: string; toolCallId?: string; content?: unknown }[],
+      captureSelection?: boolean,
+    ): void | Promise<{ text: string; attached(): (() => void) | undefined } | void>
     prepare(call: RuntimeToolCall, signal: AbortSignal): Promise<void>
     /**
      * 闸放行之后、工具执行之前。它跑在 `before_tool` 里，所以**不计入工具超时**——需要等用户的那一步

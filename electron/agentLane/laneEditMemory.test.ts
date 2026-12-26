@@ -342,3 +342,163 @@ it('T10 only a complete correction sent to the same conversation grants a retry'
   push(now, 'two')
   expect(memory.reader('look').capture([target]).fields).toEqual([])
 })
+
+describe('I135-range · 标题的删除依据', () => {
+  const here = { startFrame: 0, endFrame: 30 }
+  const away = { startFrame: 250, endFrame: 290 }
+  const hand = '归途，留着纱布'
+  const showsHandEdit = (result: LaneToolOutcome) => {
+    if (result.ok) throw new Error('旧判断越过了手改')
+    expect(result.failure.code).toBe('timeline_edited_since_seen')
+    expect(renderLaneToolFailure(result.failure)).toContain(hand)
+  }
+  const history = () => creator().timelineHistory.entries.pastStates.length
+  const readTitle = async (lane: Awaited<ReturnType<typeof openTimelineLane>>, title = '归途') => {
+    const result = await lane.call('read_timeline', here)
+    if (!result.ok) throw new Error(renderLaneToolFailure(result.failure))
+    expect(JSON.parse(result.text)).toMatchObject({ operation: 'inspect_timeline_range',
+      revision: expect.any(String), textClips: [{ id: 'title', text: title }] })
+    return result.text
+  }
+
+  it('只看开头后创作者改标题，沿用旧判断不能删；读到新标题后能删并撤回', async () => {
+    const lane = await openTimelineLane()
+    await readTitle(lane)
+    creator().updateTimelineTextClip('title', hand)
+    const before = history()
+    const stale = await lane.call('remove_clips', remove('title'))
+    expect([texts(), history()]).toEqual([[hand + ' 0-30', '旧字幕 250-290'], before])
+    showsHandEdit(stale)
+    await readTitle(lane, hand)
+    expect(await lane.call('remove_clips', remove('title'))).toMatchObject({ ok: true })
+    expect(texts()).toEqual(['旧字幕 250-290'])
+    expect(await lane.call('undo')).toMatchObject({ ok: true })
+    expect([texts(), clips()]).toEqual([[hand + ' 0-30', '旧字幕 250-290'], START])
+  })
+
+  it.each([false, true])('当前区间读到的标题可以一次删，先前有整轴读 = %s', async earlier => {
+    const lane = await openTimelineLane()
+    if (earlier) {
+      await lane.call('read_timeline')
+      creator().updateTimelineTextClip('title', hand)
+    }
+    await readTitle(lane, earlier ? hand : '归途')
+    expect(await lane.call('remove_clips', remove('title'))).toMatchObject({ ok: true })
+    expect([clips(), texts()]).toEqual([START, ['旧字幕 250-290']])
+  })
+
+  it('旁写标题成功不能替手改字幕背书', async () => {
+    const lane = await openTimelineLane()
+    await lane.call('read_timeline')
+    creator().updateTimelineTextClip('caption', hand)
+    expect(await lane.call('update_texts', retitle('回家'))).toMatchObject({ ok: true })
+    const stale = await lane.call('remove_clips', remove('caption'))
+    expect(texts()).toEqual(['回家 0-30', hand + ' 250-290'])
+    showsHandEdit(stale)
+  })
+
+  it('没见过标题的混删先返回现状；只看远处不会刷新旧标题', async () => {
+    const lane = await openTimelineLane()
+    await lane.call('read_timeline', away)
+    const batch = remove('clip-c', 'title')
+    const first = await lane.call('remove_clips', batch)
+    expect([clips(), texts(), history()]).toEqual([START, ['归途 0-30', '旧字幕 250-290'], 0])
+    expect(first).toMatchObject({ ok: true, text: expect.stringMatching(/nothing was changed[\s\S]*归途/) })
+    creator().updateTimelineTextClip('title', hand)
+    await lane.call('read_timeline', away)
+    showsHandEdit(await lane.call('remove_clips', batch))
+    expect([clips(), texts()[0]]).toEqual([START, hand + ' 0-30'])
+    expect(await lane.call('remove_clips', batch)).toMatchObject({ ok: true })
+    expect([clips(), texts()]).toEqual([START.slice(0, 2), ['旧字幕 250-290']])
+  })
+
+  it('重开首次可删纯视频，静默读取和撤销都不能让未读标题变成已读', async () => {
+    await readTitle(await openTimelineLane())
+    creator().updateTimelineTextClip('title', hand)
+    const saved = JSON.stringify(readCurrentWorkbenchProjectPayload())
+    seedTimeline()
+    restoreWorkbenchProjectPayload(normalizePayload(JSON.parse(saved)))
+    const lane = await openTimelineLane()
+    await lane.call('remove_clips', remove('clip-c'))
+    expect(clips()).toEqual(START.slice(0, 2))
+    await lane.call('undo')
+    expect(clips()).toEqual(START)
+    expect(await lane.call('remove_clips', remove('title'))).toMatchObject({ ok: true, text: expect.stringContaining('nothing was changed') })
+    expect(texts()[0]).toBe(hand + ' 0-30')
+    await lane.call('remove_clips', remove('title'))
+    expect(texts()).toEqual(['旧字幕 250-290'])
+  })
+
+  it('区间读结果被截断、同一消息连删两次，都须等正确调用的现状送达', async () => {
+    const lane = await openTimelineLane()
+    const calls = vi.spyOn(lane.toolLifecycle, 'prepare')
+    await lane.toolLifecycle.modelInput('s', [])
+    const send = (text: string) => lane.toolLifecycle.modelInput('s', [{ role: 'toolResult',
+      toolCallId: calls.mock.calls.at(-1)![0].toolCallId, content: [{ type: 'text', text }] }])
+    await send((await readTitle(lane)).slice(0, -1))
+    for (const attempt of [1, 2]) {
+      const result = await lane.call('remove_clips', remove('title'))
+      expect(result).toMatchObject({ ok: true, text: expect.stringContaining('nothing was changed') })
+      expect(texts()[0]).toBe('归途 0-30')
+      if (attempt === 2 && result.ok) await send(result.text)
+    }
+    await lane.call('remove_clips', remove('title'))
+    expect(texts()).toEqual(['旧字幕 250-290'])
+  })
+
+  it('区间读后改镜头，旧裁剪不能从内部读自动续版', async () => {
+    const lane = await openTimelineLane()
+    await readTitle(lane)
+    creator().resizeTimelineClip('clip-a', 'right', -30)
+    const before = clips()
+    expect(before[0]).toBe('clip-a 0-210')
+    expect(await lane.call('set_clip_properties', { items: [{ clipId: 'clip-a', durationFrames: 60 }] }))
+      .toMatchObject({ ok: false, failure: { code: 'timeline_edited_since_seen' } })
+    expect(clips()).toEqual(before)
+  })
+
+  it('删标题已经获准，实际执行前手改仍由内核拦下', async () => {
+    const lane = await openTimelineLane()
+    await readTitle(lane)
+    const call = { toolName: 'remove_clips', toolCallId: 'delayed', args: remove('title') }
+    const { signal } = new AbortController()
+    await lane.toolLifecycle.prepare(call, signal)
+    await lane.toolLifecycle.approved(call, async () => undefined)
+    creator().updateTimelineTextClip('title', hand)
+    const before = history()
+    try {
+      const tool = lane.tools.find(item => item.name === call.toolName)!
+      const result = await tool.execute(call.args, { toolCallId: call.toolCallId, signal })
+      showsHandEdit(result)
+      expect([texts()[0], history()]).toEqual([hand + ' 0-30', before])
+    } finally { lane.toolLifecycle.settled(call) }
+  })
+
+  it('区间读后的独立改字保留远处手改，不能借新版本删掉它', async () => {
+    const lane = await openTimelineLane()
+    await readTitle(lane)
+    creator().updateTimelineTextClip('caption', hand)
+    await lane.call('update_texts', retitle('回家'))
+    expect(texts()).toEqual(['回家 0-30', hand + ' 250-290'])
+    expect(await lane.call('remove_clips', remove('caption'))).toMatchObject({ ok: true, text: expect.stringContaining('nothing was changed') })
+    expect(texts()).toEqual(['回家 0-30', hand + ' 250-290'])
+  })
+
+  it.each(['user', 'assistant'])('缩放、字体和位置由 %s 恢复默认后可以续改，保留未写的轴', async who => {
+    creator().updateTimelineTextClipTransform('title', { position: { x: 0.3, y: 0.6 }, scale: 1.2 })
+    creator().updateTimelineTextClipFont('title', 'songti')
+    const lane = await openTimelineLane()
+    await readTitle(lane)
+    const layout = (patch: object) => lane.call('update_texts', { items: [{ clipId: 'title', ...patch }] })
+    const next = { scale: 1.3, x: 0.4, fontFamily: 'kaiti' }
+    if (who === 'user') {
+      creator().updateTimelineTextClipTransform('title', { position: { x: 0.5, y: 0.5 }, scale: 1 })
+      creator().updateTimelineTextClipFont('title', 'default')
+      expect(await layout(next)).toMatchObject({ ok: false, failure: { code: 'timeline_edited_since_seen' } })
+    } else {
+      expect(await layout({ scale: 1, x: 0.5, y: 0.5, fontFamily: 'default' })).toMatchObject({ ok: true })
+    }
+    expect(await layout(next)).toMatchObject({ ok: true })
+    expect(creator().timeline.textClips[0]).toMatchObject({ scale: 1.3, position: { x: 0.4, y: 0.5 }, fontFamily: 'kaiti' })
+  })
+})
