@@ -411,7 +411,7 @@ try {
   expect(recallEntries, '收起态「叫回 Nomi」的入口必须只有一个（顶栏 Nomi 入口）').toBe(1)
   // 结果全屏：入口不许压住播放控件。
   const geometry = await dock.evaluate((node) => {
-    const transport = document.querySelector('.workbench-preview-player__control-bar')
+    const transport = document.querySelector('[data-preview-controls]')
     const ballRect = node.getBoundingClientRect()
     const t = transport ? transport.getBoundingClientRect() : null
     const overlaps = Boolean(t) && ballRect.left < t.right && ballRect.right > t.left && ballRect.top < t.bottom && ballRect.bottom > t.top

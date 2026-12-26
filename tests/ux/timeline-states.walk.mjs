@@ -9,7 +9,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { clickOrFail, expect, expectAbsent, expectVisible, proveProbe } from './_assert.mjs'
 import { longTimeline, shotClipId } from './_longTimeline.mjs'
-import { collapseGenerationTimeline, switchWorkspace } from './_shell.mjs'
+import { collapseGenerationTimeline, railDrawerPanel, switchWorkspace } from './_shell.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { LOCALE, playerBarWrong, resizeWindow, snapTo, timelineProject } from './_timelineProject.mjs'
 import { uiText, uiTextWith } from './full-walk/invariants.mjs'
@@ -228,7 +228,7 @@ try {
       seen.gaps.every(({ spill }) => spill <= 1) ? '' : '空档里的字溢出来了',
     ].filter(Boolean)
     await until(`窗口 ${width}：工具一颗不少，谁也不压谁、不用横着滚，窄到放不下先收滑杆`, now, fits)
-    // 剪辑页播放条：地方不够先收「文字」两个字，再收总长；全屏一直在最右边，点得到。
+    // 剪辑页片子上的按钮：地方不够先收字，再收总长；全屏一直在最右边，点得到。
     await until(`窗口 ${width}：播放条的按钮一颗没压扁，全屏整颗在条里，现在的时间看得全，总长要么写全要么不写`, () => playerBarWrong(win), (wrong) => wrong)
     for (const button of [win.getByRole('button', { name: uiText(LOCALE, 'timelinePreview.fullscreen') }).first(), tool('more')]) await button.click({ trial: true, timeout })
     ok(`窗口 ${width}：全屏、更多都点得到`)
@@ -262,9 +262,10 @@ try {
   await win.mouse.move(5, 5)
   await clickOrFail(lower.locator('[data-toolbar-item="more"]'), '生成页点「更多」')
   await clickOrFail(win.getByRole('menuitem', { name: uiText(LOCALE, 'timelineEditor.toolbar.addMusic') }), '更多 → 添加配乐')
-  await expect(win.locator('.workbench-preview-source [role="tab"]').nth(1), '添加配乐：带到预览页左栏「素材」').toHaveAttribute('aria-selected', 'true')
-  const songs = win.locator('.workbench-preview-source [role="button"][aria-label]')
-  await until('生成页也加得了配乐：更多 → 添加配乐，带到预览页左栏「素材」，先只列声音', () => songs.evaluateAll((cells) => cells.map((cell) => cell.getAttribute('aria-label'))), (names) => (names.length ? names.filter((name) => !name.endsWith('.mp3')) : ['一样都没列']))
+  const assets = railDrawerPanel(win, 'assets')
+  await expectVisible(assets, '添加配乐：带到剪辑页，打开最左边的「素材」')
+  const songs = assets.locator('[role="button"][aria-label]')
+  await until('生成页也加得了配乐：更多 → 添加配乐，带到剪辑页、打开最左边的「素材」，先只列声音', () => songs.evaluateAll((cells) => cells.map((cell) => cell.getAttribute('aria-label'))), (names) => (names.length ? names.filter((name) => !name.endsWith('.mp3')) : ['一样都没列']))
   await snapTo(win, '26-add-music')
   const music = panel.locator('[data-track-type="audio"] [data-testid="timeline-clip"]')
   const before = await music.count()
