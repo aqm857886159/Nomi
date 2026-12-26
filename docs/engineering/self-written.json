@@ -23,6 +23,10 @@
       "reason": "制作流程 ProductionRun：按镜头花钱的持久编排——调度、暂停收尾、返工与续拍、预算账本，Nomi 独有"
     },
     {
+      "path": "electron/productionRun/appBatch.ts",
+      "reason": "一次点头发很多单：问的是哪些、答过的直接用、断了怎么接，都是花钱领域规则；记账和防重用现成的 submissionIntent，不另写"
+    },
+    {
       "path": "electron/productionRun/appOrder.ts",
       "reason": "不属于项目的一单（试跑脚本、读接入说明、查参考）先记进 ProductionRun 再发，回来分答了、没收、不知道三种，决定能不能再花一次钱"
     },

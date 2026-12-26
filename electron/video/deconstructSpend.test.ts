@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { reply, startTextUpstream, type UpstreamReply, type UpstreamRequest } from "../../tests/fixtures/textTasks/textUpstream";
 import { FIXTURE_PNG } from "../../tests/fixtures/textTasks/textTaskCallerState";
 import { buildWorld, type World } from "../../tests/world";
+import { desktopT } from "../i18n";
 import { DECONSTRUCT_ASK_ABOVE_CALLS } from "../shared/canvas/shotTable";
 
 type Card = { intent: string; callCount: number; quote: { lines: unknown[] }; legs: unknown[] };
@@ -252,6 +253,6 @@ describe("说给他听的", () => {
   it("片子里没人说话：照转写那句原话说，不说成「没等到结果」", async () => {
     Object.assign(stand, { shots: 1, audio: true });
     answer = (request) => isSpeech(request) ? reply.http(200, { text: "", segments: [] }) : reading(request);
-    expect((await deconstruct()).failureReason).toBe("转写失败：供应商未返回文本");
+    expect((await deconstruct()).failureReason).toBe(desktopT("transcribe.noText"));
   });
 });

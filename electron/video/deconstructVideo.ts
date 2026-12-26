@@ -391,7 +391,7 @@ async function runDeconstruction(payload: DeconstructVideoPayload, options: Deco
   // 半路上不能再往下发（价变了 / 账记不上）= 整件事停下，不是某一格空白：
   // 后面的镜不再起，收尾时整体抛出——绝不摊进每一格变成满屏「没读出」。
   let shotsDone = 0;
-  const readOne = async ({ shot, frameSeconds }: typeof plans[number]): Promise<AnalyzedShot> => {
+  const analyzeShot = async ({ shot, frameSeconds }: typeof plans[number]): Promise<AnalyzedShot> => {
     const empty: AnalyzedShot = { shot, frameUrls: [], parsed: null };
     // 取消不留原因——它不是这一镜读图失败（结果整份作废）。
     if (batch.broken || signal.aborted) return empty;
@@ -419,7 +419,7 @@ async function runDeconstruction(payload: DeconstructVideoPayload, options: Deco
   const concurrency = Math.floor(Math.max(1, Math.min(payload.concurrency ?? DECONSTRUCT_CONCURRENCY, plans.length)));
   const limit = pLimit(concurrency);
   const analyzed = await Promise.all(plans.map((plan) => limit(async () => {
-    const read = await readOne(plan);
+    const read = await analyzeShot(plan);
     shotsDone += 1;
     onPhase(1, desktopT("deconstruct.progressShots", { done: shotsDone, total: plans.length }));
     return read;
