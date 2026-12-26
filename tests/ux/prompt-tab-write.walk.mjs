@@ -18,7 +18,7 @@ import path from 'node:path'
 import { clickOrFail, expect, expectAbsent, expectVisible, proveProbe } from './_assert.mjs'
 import { waitForCanvasViewportSettled } from './_canvasHit.mjs'
 import { bringButtonIntoReach } from './_generateReach.mjs'
-import { canvasFitView, collapseAgentPanel, switchWorkspace } from './_shell.mjs'
+import { canvasFitView, collapseAgentPanel, switchWorkspace, leaveProjectIfOpen } from './_shell.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { FIXTURE_APIMART_MODEL, FIXTURE_APIMART_VENDOR, flattenRequestText } from './agent-runtime-fixture.mjs'
 import { createRuntimeWalk, recorded } from './agent-runtime-walk-support.mjs'
@@ -76,6 +76,7 @@ const lines = (win) => win.locator('.react-flow__edge')
 
 async function journey(win, locale) {
   const story = STORIES[locale]
+  await leaveProjectIfOpen(win, `${locale}：回项目库`)
   await win.evaluate((value) => localStorage.setItem('nomi:locale:v1', value), locale)
   await win.reload({ waitUntil: 'domcontentloaded' })
   await win.locator('[data-project-card]', { hasText: story.project }).first().dblclick()
