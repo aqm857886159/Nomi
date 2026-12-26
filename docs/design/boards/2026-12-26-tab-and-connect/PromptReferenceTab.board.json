@@ -1,0 +1,288 @@
+{
+  "$comment": "写到名字按 Tab 连上参考图，加参考只留一个 +。这一份只管画布的卡；分镜表同一套是第二个 PR。原稿 24 张和能打字的小样在协作仓 designs/canvas/2026-12-26-tab-and-connect/，这里只放画布这一刀用到的 10 张。",
+  "board": "PromptReferenceTab",
+  "approvedOn": "2026-12-26",
+  "stage": "built",
+  "approval": {
+    "status": "已拍板",
+    "date": "2026-12-26",
+    "approver": "用户",
+    "quote": "照新的做",
+    "source": "协作仓 #405（2026-12-26 用户会话，看完「加参考」「帮写」两张并排图）",
+    "canvas": "能打字的小样画出来的静图，preview/ 十张"
+  },
+  "designIntent": "创作者写到「陈默」，字后面跟出头像和「连上 tab」，按一下 Tab，画布上的线、参考那一排、字里的小头像一起出来；不理它，接着打字它就没了。加参考只剩一个 +，打开的和打 @ 是同一张列表。",
+  "priorArt": [
+    {
+      "kind": "same-surface",
+      "product": "LibTV",
+      "screenshotSha256": "03082e02f587ec6cc9814300c5a8ff7683aee1345ff1af09da14354c5868c41a",
+      "seenOn": "2026-12-26",
+      "differences": [
+        {
+          "what": "LibTV 要先自己把图连到卡上，写了名字才提；没连的图不提",
+          "why": "连图正是最费手的一步。Nomi 写到名字就提画布上还没连的那张，按 Tab 连线和插头像一起做。"
+        },
+        {
+          "what": "LibTV 会看图里的内容（写「穿龙纹」认出穿这件衣服的人）",
+          "why": "要把图发给模型看才认得出，会花钱也会认错人。Nomi 只按名字认，对不上就不出。"
+        },
+        {
+          "what": "LibTV 第二颗标签起不再写「Tab 插入」",
+          "why": "Nomi 一次只出一颗，键帽一直在；光标不在框里才收起，因为那时按 Tab 是去下一个控件。"
+        }
+      ]
+    },
+    {
+      "product": "VS Code",
+      "layer": "interaction-ui",
+      "url": "https://github.com/microsoft/vscode/tree/main/src/vs/editor/contrib/inlineCompletions",
+      "takeaway": "灰字接在光标后面，不进正文；有灰字才占 Tab，Esc 收起，接着打就没了；输入法组字时一律不出。",
+      "decisionImpact": "确认了 tab.tag 的键位和让开的时机：组字、列表开着、没有建议时，Tab 照旧跳到下一个控件。",
+      "whatNotCopied": "不照它停手就问模型，也不做按词收下：中文里一收就是整句。"
+    },
+    {
+      "product": "FLORA",
+      "layer": "interaction-ui",
+      "url": "https://flora.ai/",
+      "takeaway": "空框一句灰字，句尾一个 tab 键帽；写到一半不猜，没有灰字时 Tab 去下一个按钮。",
+      "decisionImpact": "确认了 tab.tag 里键帽直接画出来，不用另写说明。",
+      "whatNotCopied": "它的示例句和片子没关系，几张空卡显示同一句；Nomi 只提这部片子里有的名字。"
+    },
+    {
+      "product": "Tiptap",
+      "layer": "mechanism",
+      "url": "https://tiptap.dev/docs/editor/extensions/custom-extensions",
+      "takeaway": "addDecorations 和 Decoration.Widget 只画不写，画出来的东西不进文档、不进存档、不进撤销。",
+      "decisionImpact": "改变了做法：标签用库自带的画法，不自己叠一层定位的浮层（tab.tag、tab.all）。"
+    }
+  ],
+  "boundarySheet": [
+    {
+      "where": "卡名很长",
+      "max": "卡名没有上限，图里画的是 30 个字",
+      "source": "src/workbench/assets/PromptReferenceTag.tsx（max-w-[168px] truncate）",
+      "layout": "名字截断，头像和键帽不缩；标签整组折到下一行，框不变高",
+      "board": "PromptReferenceTab",
+      "element": "tab.tag"
+    },
+    {
+      "where": "一段字里提到很多张",
+      "max": "还能连的张数；拍板图按 30 张画",
+      "source": "src/workbench/assets/promptReferenceOffer.ts（按宿主给的剩余位置收）",
+      "layout": "头像最多叠 3 个，张数写在字里",
+      "board": "PromptReferenceTab",
+      "element": "tab.tag"
+    },
+    {
+      "where": "「全部 N 张」",
+      "max": "按还剩几个位置；拍板图按 30 张画",
+      "source": "src/workbench/assets/promptReferenceOffer.ts",
+      "layout": "占 106；最窄 360 的框里和标签一起换行",
+      "board": "PromptReferenceTab",
+      "element": "tab.all"
+    },
+    {
+      "where": "放满了的张数",
+      "max": "按模型的上限写；拍板图按 30/30 画",
+      "source": "src/workbench/generationCanvas/nodes/controls/referenceRowModel.ts",
+      "layout": "跟在最后一格右边 12px，不截断、不换行",
+      "board": "PromptReferenceTab",
+      "element": "tab.full-mark"
+    },
+    {
+      "where": "同名的图很多",
+      "max": "画布上同名卡的张数，没有上限",
+      "source": "src/workbench/assets/AssetMentionChip.tsx（现成菜单 WorkbenchMenu）",
+      "layout": "菜单自己滚，名字写全名",
+      "board": "PromptReferenceTab",
+      "element": "tab.swap"
+    }
+  ],
+  "elements": [
+    {
+      "id": "tab.tag",
+      "label": "写完名字，字后面跟出「头像 连上 tab」；字早写好的卡末尾写「连上 N 张」；写「图2」出第二张的头像和名字；长名字写一半，灰字补全；放满写「已满 N 张」、没有键帽",
+      "anchor": "[data-board=\"tab.tag\"]",
+      "status": "in-progress",
+      "owner": "feat/tab-connects-reference",
+      "component": {
+        "file": "src/workbench/assets/PromptReferenceTag.tsx",
+        "action": "new"
+      },
+      "states": [
+        "hover",
+        "max-count",
+        "long-text",
+        "narrow",
+        "dark",
+        "zh-en"
+      ]
+    },
+    {
+      "id": "tab.all",
+      "label": "还有别的没连时跟着「全部 N 张 ⇧tab」，N 是真能连上的张数；只剩一张不出这一截",
+      "anchor": "[data-board=\"tab.all\"]",
+      "status": "in-progress",
+      "owner": "feat/tab-connects-reference",
+      "component": {
+        "file": "src/workbench/assets/PromptReferenceTag.tsx",
+        "action": "new"
+      },
+      "states": [
+        "hover",
+        "max-count",
+        "narrow",
+        "dark",
+        "zh-en"
+      ]
+    },
+    {
+      "id": "tab.face",
+      "label": "字里的小头像：前面的字就是这个名字时只留头像，否则照旧带名字；定妆图从上边裁，看得到脸",
+      "anchor": "[data-board=\"tab.face\"]",
+      "status": "in-progress",
+      "owner": "feat/tab-connects-reference",
+      "component": {
+        "file": "src/workbench/assets/referenceTagExtension.ts",
+        "action": "modify"
+      },
+      "states": [
+        "dark"
+      ]
+    },
+    {
+      "id": "tab.swap",
+      "label": "两张卡同名时头像上多一个小箭头，点开换一张：头像、参考、线一起换，张数不变",
+      "anchor": "[data-board=\"tab.swap\"]",
+      "status": "in-progress",
+      "owner": "feat/tab-connects-reference",
+      "component": {
+        "file": "src/workbench/assets/AssetMentionChip.tsx",
+        "action": "modify"
+      },
+      "states": [
+        "hover",
+        "max-count",
+        "dark"
+      ]
+    },
+    {
+      "id": "tab.plus",
+      "label": "参考那一排只剩一个 +，在最左边；点开和打 @ 是同一张列表，底部从画布点选、上传参考",
+      "anchor": "[data-board=\"tab.plus\"]",
+      "status": "in-progress",
+      "owner": "feat/tab-connects-reference",
+      "component": {
+        "file": "src/workbench/assets/AssetReference.tsx",
+        "action": "modify"
+      },
+      "states": [
+        "empty",
+        "hover",
+        "disabled"
+      ]
+    },
+    {
+      "id": "tab.full-mark",
+      "label": "放满了在最后一格右边写「3/3」，不再在每一格上标 ①②③",
+      "anchor": "[data-board=\"tab.full-mark\"]",
+      "status": "in-progress",
+      "owner": "feat/tab-connects-reference",
+      "component": {
+        "file": "src/workbench/assets/AssetReference.tsx",
+        "action": "modify"
+      },
+      "states": [
+        "max-count",
+        "dark"
+      ]
+    }
+  ],
+  "functionCensus": [
+    {
+      "function": "底栏常驻的 @ 按钮",
+      "before": "PromptAutoReference/mention.trigger",
+      "after": "tab.plus",
+      "placement": "direct",
+      "ifRemoved": "不知道打 @ 的人找不到这张列表"
+    },
+    {
+      "function": "底栏带数字的连线按钮",
+      "before": "PromptAutoReference/mention.link",
+      "after": "tab.tag",
+      "placement": "direct",
+      "ifRemoved": "早写好字的卡要一张一张 @"
+    },
+    {
+      "function": "参考那一排的箭头（去画布上点选）",
+      "before": "NodeInputReferenceEntry、AssetReference 里的箭头按钮",
+      "after": "tab.plus",
+      "placement": "menu",
+      "frequency": "不知道",
+      "peerPlacement": "LibTV 打 @ 出五类再点进去；Nomi 在同一张列表底部「从画布点选」",
+      "ifRemoved": "图在画布上看得见却选不到"
+    },
+    {
+      "function": "参考格上的 ①②③",
+      "before": "参考格角标",
+      "after": "tab.full-mark",
+      "placement": "direct",
+      "ifRemoved": "不知道已经放满"
+    },
+    {
+      "function": "没有提示词框的卡（转写、部分 ComfyUI）加参考",
+      "before": "+ 打开挑图窗",
+      "after": "tab.plus",
+      "placement": "direct",
+      "ifRemoved": "这几种卡放不进参考；+ 照旧打开挑图窗"
+    }
+  ],
+  "components": [
+    "src/workbench/assets/PromptReferenceTag.tsx",
+    "src/workbench/assets/referenceTagExtension.ts"
+  ],
+  "appearsIn": [
+    {
+      "place": "画布节点生成框，列表视图里那张卡是同一个框",
+      "files": [
+        "src/workbench/assets/PromptEditor.tsx",
+        "src/workbench/generationCanvas/nodes/NodeGenerationComposer.tsx"
+      ],
+      "board": "PromptReferenceTab",
+      "element": "tab.tag"
+    }
+  ],
+  "appearsInExcluded": [
+    {
+      "file": "src/workbench/assets/AssetMentionChip.tsx",
+      "reason": "字里的头像，同一个框里的 tab.face / tab.swap，不是另一处入口"
+    },
+    {
+      "file": "src/workbench/assets/PromptReferenceStatus.tsx",
+      "reason": "只给读屏念的一句，画面上看不见"
+    }
+  ],
+  "priorDecisions": [
+    {
+      "what": "方案 B：底栏常驻 @ 按钮，加带数字的连线按钮，去掉行内「连上」胶囊",
+      "source": "docs/design/boards/2026-12-23-option-b-auto-reference/（2026-12-23 用户拍板）",
+      "stillValid": "被这次替掉。留着的是「点了、按了才改稿，只浏览和出图都不改稿」。「连上」回来了，但只在刚写完的名字后面出一颗，接着打字就走。"
+    },
+    {
+      "what": "候选列表里 Tab 不选，留给焦点移动",
+      "source": "docs/design/boards/2026-12-20-prompt-slash-assist/（2026-12-20）",
+      "stillValid": "一半有效：没有建议、没开列表时 Tab 照旧去下一个控件。生成框里列表开着时 Tab 和回车一样；助手输入框还是不选。"
+    },
+    {
+      "what": "提示词框里不出灰字",
+      "source": "docs/plan/2026-12-20-prompt-assist-and-autocomplete.md",
+      "stillValid": "不再有效。当时的理由「同类里没找到」不对：LibTV 的手册 8 月就在仓里。理由「要花钱」「和输入法打架」仍作数：标签不问模型，组字时不出。"
+    },
+    {
+      "what": "参考那一排的顺序和格子",
+      "source": "docs/design/boards/2026-10-12/ReferenceEntry.board.json",
+      "stillValid": "格子、× 和拖入照旧；+ 挪到最左，箭头撤掉。"
+    }
+  ]
+}

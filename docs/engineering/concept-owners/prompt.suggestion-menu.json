@@ -21,6 +21,10 @@
     },
     {
       "path": "src/workbench/assets/promptSuggestionMenu.ts",
+      "symbol": "takeTrigger"
+    },
+    {
+      "path": "src/workbench/assets/promptSuggestionMenu.ts",
       "symbol": "selectSlashRow"
     },
     {
@@ -37,6 +41,7 @@
   "allowed_consumers": [
     "src/workbench/assets/PromptEditor.tsx",
     "src/workbench/assets/PromptSuggestionPanel.tsx",
+    "src/workbench/assets/AssetMentionSuggestion.ts",
     "src/workbench/ai/v4/AgentPanelV4Composer.tsx",
     "src/workbench/ai/resident/agentSlashMenu.ts",
     "src/workbench/generationCanvas/nodes/nodePromptRewrite.tsx",
@@ -45,5 +50,5 @@
     "src/workbench/generationCanvas/nodes/useNodeMentionSource.ts"
   ],
   "since": "2026-12-20",
-  "notes": "编辑器的 Suggestion 插件持有触发区间。两个宿主共用列表与键盘入口，Agent 发送前由 isAnySuggestionOpen 判定。/ 只读取已载入的候选，选择工具只打开会话。"
+  "notes": "编辑器的 Suggestion 插件持有触发区间。两个宿主共用列表与键盘入口，Agent 发送前由 isAnySuggestionOpen 判定。/ 只读取已载入的候选，选择工具只打开会话。 2026-12-26 起生成框的 + 打开的也是这一张列表：+ 替他打的那个 @ 不算他写的字，不进撤销，选中（takeTrigger）或关掉时收走；他自己打的 @ 照旧留着。"
 }

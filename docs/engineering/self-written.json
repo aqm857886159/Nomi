@@ -3690,10 +3690,6 @@
       "reason": "画布节点：各类生成节点的界面与状态呈现"
     },
     {
-      "path": "src/workbench/generationCanvas/nodes/nodeSlotReferencePick.ts",
-      "reason": "画布节点：各类生成节点的界面与状态呈现"
-    },
-    {
       "path": "src/workbench/generationCanvas/nodes/nodeStageHostContext.ts",
       "reason": "画布节点：各类生成节点的界面与状态呈现"
     },
@@ -4228,6 +4224,10 @@
     {
       "path": "src/workbench/generationCanvas/store/canvasAutoReference.ts",
       "reason": "画布节点的状态仓"
+    },
+    {
+      "path": "src/workbench/generationCanvas/store/referenceChange.ts",
+      "reason": "一步连图改了哪些线、参考和方式，退回和重做各写哪一半：只有画布的卡和线有这层关系"
     },
     {
       "path": "src/workbench/generationCanvas/store/canvasClipboard.ts",
@@ -5094,8 +5094,24 @@
       "reason": "素材库界面：项目素材的浏览、分组、拖入画布"
     },
     {
+      "path": "src/workbench/assets/PromptReferenceStatus.tsx",
+      "reason": "提示词里写到参考图的名字时跟出来的那颗标签：读屏念的一句，念的是本片的参考图名字"
+    },
+    {
+      "path": "src/workbench/assets/PromptReferenceTag.tsx",
+      "reason": "提示词里写到参考图的名字时跟出来的那颗标签：头像、「连上」和键帽的样子，按拍板图画"
+    },
+    {
+      "path": "src/workbench/assets/ReferenceFace.tsx",
+      "reason": "提示词里写到参考图的名字时跟出来的那颗标签：参考图的小头像，图片本身仍由 AssetThumb 画"
+    },
+    {
       "path": "src/workbench/assets/PromptSuggestionPanel.tsx",
       "reason": "画布和 Agent 的提示词候选展示与选择，按入口组合项目素材引用、技能、提示词和画布帮写工具，定位与长列表复用 Floating UI 和 TanStack Virtual"
+    },
+    {
+      "path": "src/workbench/assets/referenceTagExtension.ts",
+      "reason": "提示词里写到参考图的名字时跟出来的那颗标签：什么时候出、Tab 归谁。画在字后面用的是 Tiptap 自带的 addDecorations 和 Decoration.Widget，这里只写本片参考图的规矩"
     },
     {
       "path": "src/workbench/assets/ThumbCornerX.tsx",

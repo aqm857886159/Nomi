@@ -27,13 +27,11 @@
   "forbidden_derivations": [],
   "parity_test": "src/workbench/generation/list/threeSurfacesParity.goal.test.tsx",
   "allowed_consumers": [
-    "src/workbench/generationCanvas/nodes/nodeSlotReferencePick.ts",
     "src/workbench/generationCanvas/quickActions/nodeInputActions.ts",
     "src/workbench/ai/ProjectAgentResidentShell.tsx",
     "src/workbench/generationCanvas/components/CanvasPickModeLayer.tsx",
-    "src/workbench/generationCanvas/nodes/NodeInputReferenceEntry.tsx",
-    "src/workbench/generationCanvas/nodes/NodeParameterControls.tsx"
+    "src/workbench/generationCanvas/nodes/useNodeMentionSource.ts"
   ],
   "since": "2026-11-28",
-  "notes": "设计卡 docs/plan/2026-11-28-three-generation-surfaces-parity.md。从列表发起点选时记下 returnToList，列表切画布的预期卸载不取消点选，点选成功或 Esc/空白取消后自动切回列表并恢复原 inspectorKey。"
+  "notes": "设计卡 docs/plan/2026-11-28-three-generation-surfaces-parity.md。从列表发起点选时记下 returnToList，列表切画布的预期卸载不取消点选，点选成功或 Esc/空白取消后自动切回列表并恢复原 inspectorKey。 2026-12-26 参考那一排的箭头按钮撤掉，画布点选改从 @ 列表底部进（useNodeMentionSource.ts），nodeSlotReferencePick.ts 随之删除。"
 }
