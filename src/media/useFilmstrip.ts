@@ -1,4 +1,5 @@
 import React from 'react'
+import { visibleMediaQueue } from './visibleMediaQueue'
 import { getDesktopBridge } from '../desktop/bridge'
 import { parseNomiLocalAssetUrl } from './nomiLocalAssetUrl'
 
@@ -16,19 +17,10 @@ type FilmstripEntry =
 
 const cache = new Map<string, FilmstripEntry>()
 const listeners = new Set<() => void>()
-const queue: Array<() => void> = []
-let running = 0
-const MAX_CONCURRENT = 2
+const extractQueue = visibleMediaQueue(2)
 
 function notify(): void {
   for (const listener of listeners) listener()
-}
-
-function pump(): void {
-  while (running < MAX_CONCURRENT && queue.length > 0) {
-    const job = queue.shift()
-    if (job) job()
-  }
 }
 
 function request(key: string, videoUrl: string, projectId: string): void {
@@ -40,26 +32,18 @@ function request(key: string, videoUrl: string, projectId: string): void {
     cache.set(key, { status: 'failed' })
     return
   }
-  queue.push(() => {
-    running += 1
-    extract({ videoUrl, projectId })
-      // 名额只管主进程那边的抽条：条一到手就让给下一条，量宽高不占着它。
-      .finally(() => {
-        running -= 1
-        pump()
-      })
-      .then(async (result) => {
-        const strip = new Image()
-        strip.src = result.url
-        await strip.decode()
-        cache.set(key, { status: 'ready', url: result.url, tiles: result.tiles, tileAspect: strip.naturalWidth / result.tiles / strip.naturalHeight })
-      })
-      .catch(() => {
-        cache.set(key, { status: 'failed' })
-      })
-      .finally(notify)
-  })
-  pump()
+  // 名额只管主进程那边的抽条：条一到手就让给下一条，量宽高不占着它。
+  extractQueue(videoUrl, () => extract({ videoUrl, projectId }))
+    .then(async (result) => {
+      const strip = new Image()
+      strip.src = result.url
+      await strip.decode()
+      cache.set(key, { status: 'ready', url: result.url, tiles: result.tiles, tileAspect: strip.naturalWidth / result.tiles / strip.naturalHeight })
+    })
+    .catch(() => {
+      cache.set(key, { status: 'failed' })
+    })
+    .finally(notify)
 }
 
 /** 文件放回来了：之前没抽出来的那几条不算数，下次用到时重抽。 */
@@ -98,7 +82,7 @@ export function useFilmstrip(videoUrl: string | null | undefined): FilmstripEntr
   const getSnapshot = React.useCallback((): FilmstripEntry | null => (key ? (cache.get(key) ?? null) : null), [key])
   const entry = React.useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
 
-  React.useEffect(() => {
+  React.useLayoutEffect(() => {
     if (!key) return
     request(key, url, projectId)
   }, [key, url, projectId])

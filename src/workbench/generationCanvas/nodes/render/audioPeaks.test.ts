@@ -44,3 +44,15 @@ it('本机文件一个取完、解完，才去要下一个：几十段一起要�
 
   expect(log).toEqual(['a.mp3', '解完', 'b.mp3', '解完', 'c.mp3', '解完'])
 })
+
+it('本机短镜头可同时解两段，长素材仍逐段解', async () => {
+  const shots = (seconds: number) => Promise.all(['a', 'b', 'c'].map((name) =>
+    decodeAudioPeaksFromUrl(`nomi-local://asset/p1/${name}.mp4`, 8, seconds),
+  ))
+  const short = await shots(8)
+  expect(short.every((peaks) => peaks?.length === 8)).toBe(true)
+  expect(most).toBe(2)
+  most = 0
+  await shots(110)
+  expect(most).toBe(1)
+})

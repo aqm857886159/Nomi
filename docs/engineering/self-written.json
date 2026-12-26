@@ -9312,6 +9312,7 @@
         "src/workbench/timeline/timelineFiles.ts",
         "src/workbench/timeline/timelinePanelBounds.ts",
         "src/workbench/timeline/timelineShortcuts.ts",
+        "src/media/visibleMediaQueue.ts",
         "src/workbench/timeline/timelineViewport.ts",
         "src/workbench/timeline/useClipSound.ts",
         "src/workbench/timeline/useClipState.ts",

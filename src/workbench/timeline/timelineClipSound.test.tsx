@@ -16,9 +16,9 @@ const SILENCE = Array.from({ length: 100 }, () => 0.12)
 let nth = 0
 
 /** 画出一段声音，读回那一层：没有、只有底、还是有线（线是平的还是有起伏）。 */
-async function drawn(kind: 'video' | 'audio', seconds = 5): Promise<string> {
+async function drawn(kind: 'video' | 'audio', seconds = 5, hasAudio?: boolean): Promise<string> {
   const frames = seconds * 30
-  const clip = { id: 'clip', type: kind, url: `nomi-local://asset/p/${nth += 1}`, startFrame: 0, endFrame: frames, frameCount: frames, offsetStartFrame: 0, offsetEndFrame: 0 } as Clip
+  const clip = { id: 'clip', type: kind, hasAudio, url: `nomi-local://asset/p/${nth += 1}`, startFrame: 0, endFrame: frames, frameCount: frames, offsetStartFrame: 0, offsetEndFrame: 0 } as Clip
   const host = document.createElement('div')
   const root = createRoot(host)
   function Probe() {
@@ -53,6 +53,23 @@ describe('平线只给真静音', () => {
     decode.mockClear()
     expect(await drawn('audio', 21 * 60)).toBe('unreadable 没画线')
     expect(decode).not.toHaveBeenCalled()
+  })
+
+  it('确认没有音轨就不解码；文件头还没回来也不抢跑', async () => {
+    expect(await drawn('video', 5, false)).toBe('none')
+    expect(hasSound).not.toHaveBeenCalled()
+    hasSound.mockResolvedValueOnce(false)
+    expect(await drawn('video')).toBe('none')
+    expect(hasSound).toHaveBeenCalledTimes(1)
+    expect(decode).not.toHaveBeenCalled()
+  })
+
+  it('音轨已知存在或探测结果未知都尝试解码', async () => {
+    decode.mockReturnValue(SILENCE)
+    expect(await drawn('video', 5, true)).toBe('drawn 平线')
+    expect(hasSound).not.toHaveBeenCalled()
+    expect(await drawn('video')).toBe('drawn 平线')
+    expect(hasSound).toHaveBeenCalledTimes(1)
   })
 
   it('视频解不出来：没有声轨就不占那一层；有声音、问不出来都留底，两种分开', async () => {
