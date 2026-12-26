@@ -2,7 +2,7 @@
 // 不住在按钮组件里：切页面、顶栏重排时进行中的状态和回执都不丢。
 import { create } from 'zustand'
 
-import type { JianyingSendResult, JianyingTextLayer } from '../../../../electron/shared/contracts/jianyingTypes'
+import type { JianyingSendResult, JianyingTextLayer, JianyingFailureCode } from '../../../../electron/shared/contracts/jianyingTypes'
 import { getDesktopBridge } from '../../../desktop/bridge'
 import { logRendererWarn } from '../../../desktop/rendererLog'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
@@ -11,6 +11,7 @@ import { declareStoreLifetime } from '../../project/storeLifetime'
 import { selectCompositionAspectRatio, selectCompositionQuality, selectCompositionResolution } from '../../timeline/composition'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { isExportCancelledError, prepareTimelineRenderPlan, readExportFailure } from '../exportApi'
+import { TimelineMediaError } from '../timelineMedia'
 import { layoutTextOverlays, measureTextOverlayLines } from '../textOverlayPng'
 
 type JianyingHandoffState = {
@@ -29,6 +30,10 @@ declareStoreLifetime({
 export function dismissJianyingReceipt(): void {
   useJianyingHandoff.setState({ result: null })
 }
+
+/** 回执按码分样子：只有「素材没拿到」和「磁盘满」能从这一步抛出来，别的都算没做成。 */
+const failureCodeOf = (error: unknown): JianyingFailureCode =>
+  !(error instanceof TimelineMediaError) ? 'failed' : error.diskFull ? 'disk_full' : 'asset_missing'
 
 /** 正在做的那一次：素材还在往本机存的时候，取消要停在这一层。 */
 let current: AbortController | null = null
@@ -89,7 +94,7 @@ export async function startJianyingHandoff(projectName: string): Promise<void> {
     const { sentence } = readExportFailure(error, workbench.timeline, useWorkbenchStore.getState().timeline)
     useJianyingHandoff.setState({
       sending: false,
-      result: { ok: false, code: sentence ? 'asset_missing' : 'failed', ...(sentence ? { sentence } : {}), projectId },
+      result: { ok: false, code: failureCodeOf(error), ...(sentence ? { sentence } : {}), projectId },
     })
   }
 }

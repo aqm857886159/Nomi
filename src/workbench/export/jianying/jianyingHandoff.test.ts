@@ -73,6 +73,13 @@ describe('startJianyingHandoff', () => {
     expect(send.mock.calls[0][0].textLayers[0]).toMatchObject({ text: '门开着，地是湿的', lines: ['门开着', '，地是', '湿的'] })
   })
 
+  it('reports a full disk as a full disk, not as a missing clip', async () => {
+    importRemoteUrl.mockResolvedValue({ ok: false, failure: { code: 'capability_execution_failed', reason: 'no-disk-space' } })
+    await startJianyingHandoff('片子')
+    expect(send).not.toHaveBeenCalled()
+    expect(useJianyingHandoff.getState().result).toMatchObject({ ok: false, code: 'disk_full' })
+  })
+
   it('cancelling while media is still being saved sends nothing and leaves no receipt', async () => {
     importRemoteUrl.mockReturnValue(new Promise(() => {}))
     const running = startJianyingHandoff('片子')
