@@ -15,7 +15,7 @@ import {
 } from "../../../../electron/shared/modelArchetypes";
 import type { ModelParameterControl } from "../../../../electron/shared/videoCapabilities/types";
 import { pickImplicitVendorMatch } from "../../../config/modelIdentity";
-import { aspectRatioControlKey, aspectRatioControlsOf, placeAspectRatio } from "../../../../electron/shared/aspectRatioValue";
+import { aspectRatioControlKey, aspectRatioControlsOf, aspectRatioParameter, placeAspectRatio } from "../../../../electron/shared/aspectRatioValue";
 import { ASPECT_EXPLICIT_META_KEY } from "../nodes/aspectExplicit";
 
 export type PlannedNodeModelInput = {
@@ -28,6 +28,7 @@ export type PlannedNodeModelInput = {
   /** Model-archetype variant identity (for example `fast` or `mini`). */
   variantId?: unknown;
   params?: unknown;
+  metadata?: unknown;
   derivedVideoAspectKey?: string;
 };
 
@@ -99,7 +100,13 @@ export function buildPlannedNodeMeta(
 ): Record<string, unknown> | undefined {
   const modelKey = nonBlankString(planned.modelKey);
   // 全函数只有这一处返回 undefined：真的没选过。选过的身份下面一定写出，清单查不到也照写。
-  if (!modelKey) return undefined;
+  if (!modelKey) {
+    // 未选模型的分镜也有画幅。仅传显示比例，其余参数要等模型提供控件定义。
+    const { metadata, params } = planned;
+    if (!metadata || typeof metadata !== "object" || !("shotId" in metadata) || !params || typeof params !== "object") return undefined;
+    const ratio = aspectRatioParameter(params as Record<string, unknown>, "display");
+    return ratio ? { aspect_ratio: ratio } : undefined;
+  }
   const vendor = nonBlankString(planned.vendor);
   const modelVendor = nonBlankString(planned.modelVendor);
   // The two spellings are aliases on the wire, not two independent routing choices.
