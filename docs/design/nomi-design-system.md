@@ -962,7 +962,7 @@ mark 是 **28×28 viewBox 的圆角方块**：深色底（`oklch(0.22 0.01 80)` 
 | `NomiAILabel` | mark +「Nomi {suffix}」，suffix 灰字 | `markSize=22 wordSize=14`，`suffix='AI'` | 标注「这是 Nomi 的某个 AI 助手」，suffix 传 `生成`/`创作` |
 | `NomiLoadingMark` | **全仓唯一的加载动画**：旋转的 logo mark | `size=18` | 一切 loading/spinner——别自己用 `IconLoader2`+`animate-spin`（`check:icon-semantics` 规则五拦新增，存量在 `design-bypass-baseline.json` 的 `loadingSpinners`）|
 | `NomiStepper` | 创作/生成/预览 三段 pill 切换器 | — | 顶栏工作区切换，唯一处 |
-| `NomiAgentFace` | **Agent 形象（Nomi 这个角色）**：当前为过渡实现（logo 底色方块 + 两只眼）；#125 拍板板 `docs/design/boards/2026-12-26-brand-figure/` 替换旧的 `2026-10-27-agent-persona/` 与 `2026-12-16-nomi-corner-entry/`，第二步换为折纸小人（米白折纸、珊瑚色左耳、两只黑圆眼、往左歪头），只收登记表 `src/design/brandPlaces.mts` 的 `place` | 现行过渡 live `size=28` / mark `size=16`；第二步按登记表四档：全身 84（项目库 60）、探头 52、头 40、小图标 16–20 | 用在哪只看登记表 `src/design/brandPlaces.mts`。App 图标、营销字标、加载标照旧用 logo |
+| `NomiAgentFigure` | **Agent 形象（Nomi 这个角色）**：折纸小人（米白折纸、珊瑚色左耳、两只黑圆眼、往左歪头），按 #125 拍板板 `docs/design/boards/2026-12-26-brand-figure/` 取代旧过渡实现与旧板 `2026-10-27-agent-persona/`、`2026-12-16-nomi-corner-entry/`，只收登记表 `src/design/brandPlaces.mts` 中 `shows === 'figure'` 的 `place`（不收 `size`） | 按登记表四档：全身 84（项目库 60）、探头 52、头 40、小图标 16 | 用在哪只看登记表 `src/design/brandPlaces.mts`。App 图标、营销字标、加载标照旧用 logo |
 
 #### 3.9.3 App 图标 / favicon（打包层，非组件）
 

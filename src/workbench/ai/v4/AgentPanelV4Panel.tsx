@@ -1,11 +1,12 @@
 import { useSpendEnterConfirmation } from './useAgentPanelSpendCard'
-import { NomiAgentFace, NomiWordmark, type NomiAgentPose } from '../../../design/identity'
+import { NomiAgentFigure, NomiWordmark, type NomiAgentPose } from '../../../design/identity'
 import type { V4DockStatus } from './agentPanelV4DockStatus'
 // Agent 面板 v4 · 整块面板的装配壳
 //
 // 定稿三张 Flow 板（创作 / 生成 / 预览）+ Rendering + Dark 板画的都是**同一个壳**装不同内容：
-//   头部（活形象 NomiAgentFace + Nomi + 实时状态 + Context 环 …… 历史 / 收起）→ 对话流 → 介入槽（永远在 composer 正上方）
+//   头部（活形象 NomiAgentFigure 头档 + Nomi + 实时状态 + Context 环 …… 历史 / 收起）→ 对话流 → 介入槽（永远在 composer 正上方）
 //   → 队列（只在运行中还继续输入时）→ composer。
+//   新开空对话且空闲（无 emptyOverride）：纸人全身档（panelGreeting）站在输入框上，面板顶上不放头——同一状态推出，不会同时出现。
 //
 // 2026-11-28 方案 A（开合移交舞台 · 一个角色一个真身）：软件标 [N] 留在左上角等应用级位置，退出本面板头；
 // 面板打开时唯一活小人坐镇本头部左上角并显示实时状态短句，收起时移交顶栏 ShellNomiEntry 值班。
@@ -275,6 +276,12 @@ export function AgentPanelV4Panel({
       ? persona.face
       : 'idle'
   const showLivePersona = !headerSlot?.collapsed
+  // 单一状态决定这一刻画「全身迎宾」还是「面板头」：两者由同一个联合值推出，结构上不可能同时出现（BrandFigure 板）。
+  const panelFigurePlace: 'panelGreeting' | 'panelHeader' | null = !showLivePersona
+    ? null
+    : flow.length === 0 && !emptyOverride && personaFace === 'idle'
+      ? 'panelGreeting'
+      : 'panelHeader'
   const { buttonRef: spendConfirmButton, confirmDisplayedSpend } = useSpendEnterConfirmation(
     slot?.spendConfirmationId, !headerSlot?.collapsed,
   )
@@ -484,15 +491,12 @@ export function AgentPanelV4Panel({
           {...dockedHeaderDragProps}
         >
           <span className="inline-flex shrink-0 items-center gap-2" data-v4-header-identity="">
-            {showLivePersona ? (
-              <span className="relative block size-[38px] shrink-0" aria-hidden="true">
-                <NomiAgentFace
-                  pose={personaFace}
-                  size={38}
-                  className="[&_[data-nomi-agent-body]]:shadow-none"
-                  ringProps={{ 'data-v4-header-progress': true }}
-                />
-              </span>
+            {panelFigurePlace === 'panelHeader' ? (
+              <NomiAgentFigure
+                place="panelHeader"
+                pose={personaFace}
+                ringProps={{ 'data-v4-header-progress': true }}
+              />
             ) : null}
             <NomiWordmark fontSize={14} className="shrink-0 text-nomi-ink" />
           </span>
@@ -609,14 +613,21 @@ export function AgentPanelV4Panel({
           </div>
           {errorBanner}
           {composerBanner}
-          <AgentPanelV4Composer
-            panelHeight={height}
-            {...composer}
-            onEmptyEnter={confirmDisplayedSpend}
-            onSubmit={onComposerSubmit ? submitAndFollow : undefined}
-            mode={composer?.mode ?? 'idle'}
-            permission={composer?.permission ?? DEFAULT_PERMISSION_TIER}
-          />
+          <div className="flex shrink-0 flex-col">
+            {panelFigurePlace === 'panelGreeting' ? (
+              <div className="pointer-events-none -mb-[1px] flex justify-center" data-v4-panel-greeting="">
+                <NomiAgentFigure place="panelGreeting" pose={personaFace} />
+              </div>
+            ) : null}
+            <AgentPanelV4Composer
+              panelHeight={height}
+              {...composer}
+              onEmptyEnter={confirmDisplayedSpend}
+              onSubmit={onComposerSubmit ? submitAndFollow : undefined}
+              mode={composer?.mode ?? 'idle'}
+              permission={composer?.permission ?? DEFAULT_PERMISSION_TIER}
+            />
+          </div>
         </div>
       </section>
     </SpendOfferRowsContext.Provider>

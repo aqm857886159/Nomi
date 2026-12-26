@@ -6,6 +6,7 @@ import { LIGHTWEIGHT_NODE_ZOOM_THRESHOLD } from '../components/canvasNodeLevelOf
 import { fitPaddingFromRatio } from '../model/canvasFitBounds'
 import { withCanvasGestureContext } from '../events/canvasGestureContext'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
+import { BOTTOM_DOCK_ATTR, collectCanvasOverlayRects } from '../../generation/workspaceBottomDocks'
 import { editingBoundsFitInView, editingView, fitEditingBounds, selectedEditor } from './selectionComposerViewport'
 import { useCanvasEditingFit, useSelectionComposerPan } from './useSelectionComposerPan'
 
@@ -414,4 +415,61 @@ it.each(['batch', 'agent'] as const)('keeps a wired %s addition still even when 
     tick()
     expect(animate).not.toHaveBeenCalled()
   } finally { dispose() }
+})
+
+it('includes a corner-registered collapsed capsule in overlay rects and narrows the 700×720 free rect without changing 1280×800', () => {
+  viewportMockState.useRealHelpers = true
+  const rectOf = (left: number, top: number, right: number, bottom: number) => ({
+    left,
+    top,
+    right,
+    bottom,
+    width: right - left,
+    height: bottom - top,
+  })
+  const boxOf = ({ left, top, right, bottom }: ReturnType<typeof rectOf>) => ({ left, top, right, bottom })
+  const makeDock = (rect: ReturnType<typeof rectOf>, registered = true) => ({
+    attributes: registered ? { [BOTTOM_DOCK_ATTR]: 'true' } : {},
+    getBoundingClientRect: () => rect,
+  })
+  const makeHost = (stageRect: ReturnType<typeof rectOf>, docks: ReturnType<typeof makeDock>[]) => {
+    const scope = {
+      querySelectorAll: (selector: string) => {
+        if (selector === `[${BOTTOM_DOCK_ATTR}]`) return docks.filter(dock => dock.attributes[BOTTOM_DOCK_ATTR] !== undefined)
+        return []
+      },
+    }
+    return {
+      closest: (selector: string) => selector === '.workbench-generation' ? scope : null,
+      getBoundingClientRect: () => stageRect,
+    } as unknown as HTMLDivElement
+  }
+
+  // 700×720 window with 60px rail, 8px gutter, 44px topbar, and 1-video-track expanded timeline (175px) → 632×493 stage.
+  const narrowStage = rectOf(0, 0, 632, 493)
+  const miniPreviewRect = rectOf(372, 313, 620, 481)
+  const liftedToolbarRect = rectOf(16, 393, 368, 433)
+  const stackedCapsuleRect = rectOf(584, 269, 620, 305)
+
+  const miniPreview = makeDock(miniPreviewRect)
+  const liftedToolbar = makeDock(liftedToolbarRect)
+  const unregisteredCapsule = makeDock(stackedCapsuleRect, false)
+  const registeredCapsule = makeDock(stackedCapsuleRect, true)
+
+  const narrowWithoutCapsule = makeHost(narrowStage, [miniPreview, liftedToolbar, unregisteredCapsule])
+  const narrowWithCapsule = makeHost(narrowStage, [miniPreview, liftedToolbar, registeredCapsule])
+  expect(collectCanvasOverlayRects(narrowWithoutCapsule, narrowStage)).toEqual([boxOf(miniPreviewRect), boxOf(liftedToolbarRect)])
+  expect(collectCanvasOverlayRects(narrowWithCapsule, narrowStage)).toEqual([boxOf(miniPreviewRect), boxOf(liftedToolbarRect), boxOf(stackedCapsuleRect)])
+  // Mini preview cuts top to 313 (632×313 > 372×493); the stacked capsule then cuts right to 584 (584×313 > 632×269).
+  expect(editingView(narrowWithoutCapsule)).toEqual({ left: 0, top: 0, width: 632, height: 313 })
+  expect(editingView(narrowWithCapsule)).toEqual({ left: 0, top: 0, width: 584, height: 313 })
+
+  // 1280×800 wide stage (timeline collapsed): centered toolbar already cuts above the corner capsule.
+  const wideStage = rectOf(0, 0, 1280, 800)
+  const centeredToolbar = makeDock(rectOf(460, 744, 820, 784))
+  const wideCapsule = makeDock(rectOf(1232, 752, 1268, 788), true)
+  const wideWithoutCapsule = makeHost(wideStage, [centeredToolbar])
+  const wideWithCapsule = makeHost(wideStage, [centeredToolbar, wideCapsule])
+  expect(editingView(wideWithCapsule)).toEqual(editingView(wideWithoutCapsule))
+  expect(editingView(wideWithCapsule)).toEqual({ left: 0, top: 0, width: 1280, height: 744 })
 })

@@ -1549,7 +1549,7 @@
         "running",
         "unread"
       ],
-      "reason": "NomiAgentPose 是品牌组件 NomiAgentFace 的六态「长相」词表（AgentPersona 板与 Option 2A v3 PR 3：38px 面板头与 48px 右下收起胶囊共用的唯一品牌形象）：done / failed / idle / needs-confirm / running / unread 各自对应一套几何、眼神、状态弧与状态点画法，只给设计系统画脸用；顶栏 Nomi 入口（nomiEntryLook.ts 的 NomiEntryStatus）直接复用这份，不另起词表。真相源仍是 V4DockStatus 五个词，状态到长相与状态点的唯一映射写在 nomiEntryLook.ts 的 nomiEntryLook，并由 nomiEntryLook.test.ts 断言；src/design 不依赖 src/workbench，因此保留独立的视觉姿态词表。",
+      "reason": "NomiAgentPose 是品牌组件 NomiAgentFigure 的六态「长相」词表（BrandFigure 板与 Option 2A v3：panelHeader 头档与 corner 探头档共用的唯一品牌形象）：done / failed / idle / needs-confirm / running / unread 各自对应一套眼神、露出高度、旋转角与状态槽位画法，只给设计系统画纸人用；顶栏 Nomi 入口（nomiEntryLook.ts 的 NomiEntryStatus）直接复用这份，不另起词表。真相源仍是 V4DockStatus 五个词，状态到长相与状态点的唯一映射写在 nomiEntryLook.ts 的 nomiEntryLook，并由 nomiEntryLook.test.ts 断言；src/design 不依赖 src/workbench，因此保留独立的视觉姿态词表。",
       "site": "src/design/identity.tsx::type:NomiAgentPose/type-union"
     },
     {

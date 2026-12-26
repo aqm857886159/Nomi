@@ -34,7 +34,7 @@ describe('nomiEntryLook（Option 2A D7：顶栏开关 toggle + 右下 36×36 入
     expect(look({ face: 'failed', pendingCount: 1 })).toMatchObject({ status: 'needs-confirm', dot: 'needs-confirm', tone: 'warning' })
   })
 
-  it('点的色调表只在 NomiAgentFace 一处（NomiAgentSlot）：脸上和顶栏读同一张', () => {
+  it('点的色调表只在 NomiAgentFigure 一处（NomiAgentSlot）：脸上和顶栏读同一张', () => {
     expect(nomiAgentPoseDotTone('unread')).toBe('accent')
     expect(nomiAgentPoseDotTone('needs-confirm')).toBe('warning')
     expect(nomiAgentPoseDotTone('done')).toBe('success')

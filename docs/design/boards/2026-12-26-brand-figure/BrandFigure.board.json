@@ -180,10 +180,9 @@
         "zh-en",
         "narrow"
       ],
-      "component": "src/design/identity.tsx（第二步替换旧方块脸）",
-      "status": "missing",
-      "owner": "#125 第二步（排在 #169 后面）",
-      "anchor": "未定"
+      "component": "src/design/identity.tsx（NomiAgentFigure place=\"corner\"）",
+      "status": "implemented",
+      "anchor": "[data-board=\"figure.peek\"]"
     },
     {
       "id": "figure.full",
@@ -196,10 +195,9 @@
         "zh-en",
         "narrow"
       ],
-      "component": "src/design/identity.tsx（第二步落地，与面板头由同一状态推出）",
-      "status": "missing",
-      "owner": "#125 第二步（排在 #169 后面）",
-      "anchor": "未定"
+      "component": "src/design/identity.tsx（NomiAgentFigure place=\"panelGreeting\" / \"libraryFirstRun\"，与面板头由同一状态推出）",
+      "status": "implemented",
+      "anchor": "[data-board=\"figure.full\"]"
     },
     {
       "id": "figure.head",
@@ -212,10 +210,9 @@
         "dark",
         "zh-en"
       ],
-      "component": "src/design/identity.tsx（第二步落地，与全身由同一状态推出）",
-      "status": "missing",
-      "owner": "#125 第二步（排在 #169 后面）",
-      "anchor": "未定"
+      "component": "src/design/identity.tsx（NomiAgentFigure place=\"panelHeader\"，与全身由同一状态推出）",
+      "status": "implemented",
+      "anchor": "[data-board=\"figure.head\"]"
     },
     {
       "id": "figure.glyph",
@@ -226,10 +223,9 @@
         "dark",
         "zh-en"
       ],
-      "component": "src/design/identity.tsx（第二步落地）",
-      "status": "missing",
-      "owner": "#125 第二步（排在 #169 后面）",
-      "anchor": "未定"
+      "component": "src/design/identity.tsx（NomiAgentFigure place=\"aiEdit\" / \"aiRewrite\" / \"promptRewrite\"）",
+      "status": "implemented",
+      "anchor": "[data-board=\"figure.glyph\"]"
     },
     {
       "id": "corner.badge-cap",
@@ -241,10 +237,9 @@
         "dark",
         "zh-en"
       ],
-      "component": "src/design/identity.tsx + src/ui/app-shell/shell/nomiEntryLook.ts",
-      "status": "missing",
-      "owner": "#125 第二步（排在 #169 后面）",
-      "anchor": "未定"
+      "component": "src/design/identity.tsx + src/design/NomiAgentSlot.ts + src/ui/app-shell/shell/nomiEntryLook.ts",
+      "status": "implemented",
+      "anchor": "[data-board=\"corner.badge-cap\"]"
     },
     {
       "id": "save-prompt.bookmark-icon",
@@ -255,10 +250,9 @@
         "dark",
         "zh-en"
       ],
-      "component": "存提示词按钮（第二步随旧脸清理一起换）",
-      "status": "missing",
-      "owner": "#125 第二步（排在 #169 后面）",
-      "anchor": "未定"
+      "component": "src/workbench/generationCanvas/components/SelectionPromptSaveController.tsx（IconBookmark）",
+      "status": "implemented",
+      "anchor": "[data-board=\"save-prompt.bookmark-icon\"]"
     }
   ]
 }
