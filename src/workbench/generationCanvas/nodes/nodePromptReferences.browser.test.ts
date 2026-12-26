@@ -46,7 +46,7 @@ const access = {
 }
 const PICTURE = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="9" height="16"/>')
 const image = (id, title, y) => ({ id, kind: 'image', title, categoryId: 'shots', position: { x: 0, y }, status: 'success', result: { id: 'r-' + id, type: 'image', url: urlOf(id), thumbnailUrl: PICTURE, createdAt: 1 } })
-const NAMES = { chen: '陈默', rainy: '陈默 · 雨夜', lin: '林夏 · 定妆', shop: '深夜便利店' }
+const NAMES = { chen: '陈默', rainy: '陈默 · 雨夜.jpg', lin: '林夏 · 定妆', shop: '深夜便利店' }
 const called = Object.fromEntries(Object.entries(NAMES).map(([id, title]) => [urlOf(id), title.split(' · ')[0]]))
 const card = (prompt) => ({
   id: 'film', kind: 'video', title: '镜头', categoryId: 'shots', position: { x: 400, y: 0 }, status: 'idle', prompt,
@@ -270,12 +270,18 @@ const scenarios = {
     const linked = read(rig)
     const trigger = rig.editor.view.dom.querySelector('[data-board="tab.swap"]')
     if (!trigger) throw new Error('有同名的两张，头像上没有「换一张」')
-    await window.clickOn('[data-board="tab.swap"]'); await settle()
+    // 停在头像上出大图，挂在提示词框外面，不被框切掉；菜单开着时让开，换完也不许自己冒出来。
+    const preview = () => Array.from(document.querySelectorAll('[data-storyboard-mention-preview]')).map((big) => big.closest('.ProseMirror') ? '被框切掉' : '整张')
+    await window.hoverOn('[data-board="tab.swap"]'); await pause()
+    const previews = [preview()]
+    await window.clickOn('[data-board="tab.swap"]'); await pause()
+    previews.push(preview())
     const rows = Array.from(document.querySelectorAll('[role=menuitemradio]')).map((row) => (row.getAttribute('aria-checked') === 'true' ? '✓' : '') + row.textContent)
-    await window.clickOn('[data-menu-item=rainy]'); await settle()
+    await window.clickOn('[data-menu-item=rainy]'); await pause()
+    previews.push(preview())
     const swapped = read(rig)
     await undo(rig)
-    return { linked, rows, swapped, undone: read(rig) }
+    return { linked, rows, previews, swapped, undone: read(rig) }
   },
   /** 打 @ 选一张：列表里 Tab 和回车一样；列表开着时不出标签。 */
   async pickFromList() {
@@ -433,6 +439,7 @@ beforeAll(async () => {
   const cdp = await page.context().newCDPSession(page)
   await page.exposeFunction('pressKey', (key: string) => page.keyboard.press(key))
   await page.exposeFunction('typeText', (text: string) => page.keyboard.insertText(text))
+  await page.exposeFunction('hoverOn', (selector: string) => page.locator(selector).first().hover())
   await page.exposeFunction('clickOn', (selector: string) => page.locator(selector).first().click())
   await page.exposeFunction('holdKey', async (key: string, times: number) => {
     for (let count = 0; count < times; count += 1) await page.keyboard.down(key)
@@ -573,7 +580,8 @@ describe('写到名字按 Tab 就连上', () => {
     expect(truth(undone)).toEqual(truth(before))
   })
   it('同名两张只连一张；点头像换成另一张，字、线、参考一起换，张数不变；⌘Z 换回来', async () => {
-    const { linked, rows, swapped, undone } = await run('sameName')
+    const { linked, rows, previews, swapped, undone } = await run('sameName')
+    expect(previews).toEqual([['整张'], [], []])
     expect(sources(linked)).toEqual(['chen'])
     expect(rows).toEqual(['✓陈默', '陈默 · 雨夜'])
     expect(swapped.prompt).toBe(`陈默${chip('rainy')}`)

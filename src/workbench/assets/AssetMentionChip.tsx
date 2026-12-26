@@ -6,6 +6,7 @@ import { ICON_TIERS, WorkbenchMenu } from '../../design'
 import { useEditorValue } from '../common/useNomiRichTextEditor'
 import AssetInlineReference from './AssetInlineReference'
 import ReferenceFace from './ReferenceFace'
+import { withoutImageSuffix } from './promptMentions'
 import { swapReference } from './promptReferenceHistory'
 import { referenceChoices, referenceTagState } from './referenceTagExtension'
 
@@ -29,7 +30,7 @@ function SwapReference({ editor, url }: { editor: NodeViewProps['editor']; url: 
           swapReference(editor, host, url, image)
           editor.commands.focus()
         },
-        options: choices.map((image) => ({ id: image.key, value: image.key, label: image.title, icon: () => <ReferenceFace image={image} className="size-6" /> })),
+        options: choices.map((image) => ({ id: image.key, value: image.key, label: withoutImageSuffix(image.title), icon: () => <ReferenceFace image={image} className="size-6" /> })),
       }]
     }} />
 }

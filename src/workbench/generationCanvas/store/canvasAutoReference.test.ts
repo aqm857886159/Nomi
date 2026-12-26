@@ -167,6 +167,11 @@ describe('同名的两张图', () => {
     expect(images(nodes, [link('rainy', 's1')])).toEqual(['rainy', 'early'])
     expect(images(nodes, [link('rainy', 's4')])).toEqual(['early', 'rainy'])
   })
+  it('拖进来的文件名去掉后缀才重名：一样算同名的两张，不悄悄挑一张', () => {
+    const files = [named('jpg', '小张.jpg'), named('png', '小张.PNG'), target()]
+    expect(called(files)).toEqual(['jpg'])
+    expect(images(files)).toEqual(['jpg', 'png'])
+  })
   it('这张卡已经连着其中一张，就是它', () => { expect(images([early, rainy, target()], [link('rainy', 'tgt')])).toEqual(['rainy', 'early']) })
   it('没出图的那张不挡着出了图的那张', () => {
     expect(called([source({ id: 'draft', title: '小张', result: undefined, status: 'idle' }), rainy, target()])).toEqual(['rainy'])

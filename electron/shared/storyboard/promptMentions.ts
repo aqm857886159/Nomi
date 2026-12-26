@@ -194,9 +194,14 @@ function firstNameEnd(text: string, name: string, longer: readonly string[] = []
   return nameSpans(text, name, longer)[0]?.[1] ?? -1
 }
 
+/** 从电脑拖进来的图，卡名带着文件后缀（「林夏.jpg」）：字里不会那么写，给人看也不用露。 */
+export function withoutImageSuffix(title: string): string {
+  return title.trim().replace(/(?<=.)\.(?:jpe?g|png|webp|gif|avif|heic|heif|bmp|tiff?)$/i, '')
+}
+
 /** 卡名里被叫到的只有分隔号前那一截：「林夏 · 定妆」在字里叫「林夏」。冒号不算：「角色：陈默」前面那截是分类。 */
 export function calledName(title: string): string {
-  return title.split(/\s*[·・•|｜/／—–(（[【]|\s+-\s+/, 1)[0]!.trim() || title.trim()
+  return withoutImageSuffix(title).split(/\s*[·・•|｜/／—–(（[【]|\s+-\s+/, 1)[0]!.trim() || title.trim()
 }
 
 /** 字里的一处名字；`name` 是名单里的全名，`start`–`end` 是字里实际写的那几个字。 */
