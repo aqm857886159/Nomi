@@ -189,8 +189,8 @@ it('waits for deferred composer mount and pans a tall card clear of open timelin
   const tick = () => { for (const [id, callback] of [...callbacks]) { callbacks.delete(id); callback() } }
   vi.spyOn(React, 'useRef').mockImplementation(current => ({ current }))
   vi.spyOn(React, 'useCallback').mockImplementation(cb => cb)
-  let dispose: void | (() => void) = undefined
-  vi.spyOn(React, 'useEffect').mockImplementation(effect => { dispose = effect() })
+  let dispose = () => {}
+  vi.spyOn(React, 'useEffect').mockImplementation(effect => { const c = effect(); if (typeof c === 'function') dispose = c })
 
   // 1440×900 with open timeline shrinking stage height to 590 and floating assistant at x >= 880.
   const shrunkStage = { left: 0, top: 0, width: 1200, height: 590, right: 1200, bottom: 590 }
@@ -231,7 +231,7 @@ it('waits for deferred composer mount and pans a tall card clear of open timelin
     expect(centerX + 300).toBeLessThanOrEqual(880)
     expect(centerX - 300).toBeGreaterThanOrEqual(0)
     expect(composerTop + 350).toBeLessThanOrEqual(534)
-  } finally { dispose?.() }
+  } finally { dispose() }
 })
 
 it('does not wait or pan when repeat-clicking a selected card whose version grid is expanded', () => {
@@ -246,8 +246,8 @@ it('does not wait or pan when repeat-clicking a selected card whose version grid
   const tick = () => { for (const [id, callback] of [...callbacks]) { callbacks.delete(id); callback() } }
   vi.spyOn(React, 'useRef').mockImplementation(current => ({ current }))
   vi.spyOn(React, 'useCallback').mockImplementation(cb => cb)
-  let dispose: void | (() => void) = undefined
-  vi.spyOn(React, 'useEffect').mockImplementation(effect => { dispose = effect() })
+  let dispose = () => {}
+  vi.spyOn(React, 'useEffect').mockImplementation(effect => { const c = effect(); if (typeof c === 'function') dispose = c })
 
   const shrunkStage = { left: 0, top: 0, width: 1200, height: 590, right: 1200, bottom: 590 }
   const bottomDock = { getBoundingClientRect: () => ({ left: 12, top: 534, right: 360, bottom: 578, width: 348, height: 44 }) }
@@ -294,7 +294,7 @@ it('does not wait or pan when repeat-clicking a selected card whose version grid
     tick()
     expect(animate).not.toHaveBeenCalled()
     expect(callbacks.size).toBe(0)
-  } finally { dispose?.() }
+  } finally { dispose() }
 })
 
 const imageNode = {
