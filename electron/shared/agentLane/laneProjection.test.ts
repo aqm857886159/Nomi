@@ -140,6 +140,17 @@ describe('lane skill provenance', () => {
     message: { role: 'nomi.input', content, timestamp: seq, context },
   } as unknown as LaneSnapshot['transcript'][number])
 
+  it('说这句话时在片子里选着哪一段，跟着这句话一起留着；选了好几段、站在画布上就没有', () => {
+    const about = (target: Record<string, unknown>) => {
+      const [part] = projectLaneSnapshot(laneWith([input(1, '短一秒', { target })]), { pricing: 'unpriced', supportedThinkingLevels: ['off'] }).parts
+      return part?.kind === 'user' ? part.aboutClipId : 'not a user line'
+    }
+    expect(about({ kind: 'timeline', clipIds: ['shot-9'] })).toBe('shot-9')
+    expect(about({ kind: 'timeline', clipIds: ['shot-9', 'shot-10'] })).toBeUndefined()
+    expect(about({ kind: 'timeline', clipIds: [] })).toBeUndefined()
+    expect(about({ kind: 'canvas', nodeIds: ['shot-9'] })).toBeUndefined()
+  })
+
   it('keeps queued targets out of the active transcript projection', () => {
     const storyboardTarget = { projectId: 'p', sourceDocumentId: 'a', sourceDocumentRevision: 3,
       sourceDocumentContentHash: 'h', targetKind: 'storyboard', requestId: 'request-a', plans: [] }

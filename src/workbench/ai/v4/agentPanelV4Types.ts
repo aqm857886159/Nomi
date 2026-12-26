@@ -118,6 +118,8 @@ export type ToolReceipt = Readonly<{
   undone?: boolean
   /** Agent 改完创作者又改过：点「撤销」不替他退，行下面显示这一句。 */
   undoHint?: string
+  /** 时间轴改动，要的都照做了：一共改了几处。选中一段时，这一行在属性下面只画成「撤销这 N 处」。 */
+  changes?: number
   /**
    * 这一行是**答完的反问**（`laneViewModel` 是唯一产地）。
    *
@@ -257,7 +259,8 @@ export type V4PagerState = Readonly<{ index: number; total: number }>
  * 里的分支也在，只是全仓没有任何一行代码构造得出它。反问已经有家了，这是第二份。
  */
 export type V4FlowItem = { readonly identity?: string } & (
-  | { kind: 'user'; text: string; chips?: readonly V4Chip[] }
+  // `aboutClipId` = 说这句话时在片子里选着的那一段，气泡最前面写它叫什么。
+  | { kind: 'user'; text: string; chips?: readonly V4Chip[]; aboutClipId?: string }
   // 一回合**一个**气泡：模型一轮回复在传输上是「一条消息里的若干块」（text / tool-call / text…），
   // 一块一个气泡等于把一个人说的一段话切成三句话（`laneViewModel.mergeAssistantTextPerTurn` 是唯一产地）。
   // `skill` = 这一轮挂着的技能名，印在气泡头上当凭据；缺席 = 这一轮没挂技能，不是「不知道」。

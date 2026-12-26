@@ -342,9 +342,12 @@ export function projectLaneSnapshot(
       const attached = claims?.length
         ? (attachments?.(claims) ?? claims.map(claim => ({ assetId: claim.assetId, version: claim.version })))
         : undefined;
+      const target = isLaneInputMessage(message) ? message.context.target : undefined;
+      const about = target?.kind === 'timeline' && target.clipIds?.length === 1 ? target.clipIds[0] : undefined;
       parts.push({ sequence: parts.length, entryId: entry.id, entrySeq: entry.seq, contentIndex: 0,
         kind: 'user', text: isLaneInputMessage(message) ? message.context.displayText ?? message.content : textOf(message.content),
         ...(skillKey ? { skillKey } : {}),
+        ...(about ? { aboutClipId: about } : {}),
         ...(attached?.length ? { attachments: attached } : {}),
         ...(isLaneInputMessage(message) && message.context.storyboardTarget ? { storyboardTarget: message.context.storyboardTarget } : {}),
         ...(isLaneInputMessage(message) && message.context.skillSnapshot ? { skillSnapshot: message.context.skillSnapshot } : {}) });
