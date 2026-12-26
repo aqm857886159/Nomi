@@ -8,7 +8,7 @@ import { GenerationProviderCapabilityError, GenerationProviderObservationError, 
 import { ProductionGenerationAuthorizationError } from '../productionRun/productionGenerationAuthorization';
 import { z } from "zod";
 import { logWarn } from "../logging/logger";
-import { GENERATION_ARGUMENT_REFUSAL, refuseArgument, safeTransportFailure } from "./transportFailure";
+import { GENERATION_ARGUMENT_REFUSAL, assertPlanNotSuperseded, refuseArgument, safeTransportFailure } from "./transportFailure";
 import { ContractCompilationError } from "./executionContract";
 import { issuesFromParameterRejection } from "../shared/agentLane/toolInputIssues";
 import { generationProblemFrom, type GenerationProblem } from "../shared/generationProblem";
@@ -587,12 +587,7 @@ export function createPiGenerationTransportAdapter(
         if (capability !== "context" && capability !== "create") operationId(args);
         if (capability === "present" && typeof args.operationId === "string" && deps.readRun) {
           const run = deps.readRun(currentLease.projectId, args.operationId);
-          const supersededBy = run?.generationPlan?.supersededBy;
-          if (supersededBy && supersededBy !== args.operationId) {
-            refuseArgument(`Plan ${args.operationId} is superseded by current plan ${supersededBy}. Next: use operationId ${supersededBy}.`, {
-              field: "operationId", allowed: [supersededBy],
-            });
-          }
+          assertPlanNotSuperseded(args.operationId, run?.generationPlan?.supersededBy);
         }
         const result = await plan(capability, args, currentLease, signal, context);
           addressed = draftedOperationIdOrNone(result, args) ?? addressed;

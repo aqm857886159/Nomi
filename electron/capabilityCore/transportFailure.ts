@@ -74,6 +74,15 @@ export function refuseArgument(detail: string, where: Pick<GenerationProblem, "f
   return refuseGeneration({ code: "parameter_not_allowed", ...where, detail });
 }
 
+/** Reject operations on a superseded generation plan with one shared message. */
+export function assertPlanNotSuperseded(operationId: string, supersededBy?: string): void {
+  if (supersededBy && supersededBy !== operationId) {
+    refuseArgument(`Plan ${operationId} is superseded by current plan ${supersededBy}. Next: use operationId ${supersededBy}.`, {
+      field: "operationId", allowed: [supersededBy],
+    });
+  }
+}
+
 type SafeTransportFailureOptions = Readonly<{
   /** 这条传输路允许送到模型那里的码（`CAPABILITY_TRANSPORT_PUBLIC_ERROR_CODES` + 本路自有的几个）。 */
   allowedCodes: ReadonlySet<string>;

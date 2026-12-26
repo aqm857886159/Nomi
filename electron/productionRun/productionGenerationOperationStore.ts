@@ -1,7 +1,7 @@
 import { productionShotIdForNode } from "../shared/productionShotJobs";
 import { anySubmissionMayHaveReachedProvider } from "../shared/productionShotJobs";
 import { GenerationOperationNotFoundError, ProductionRunNotFoundError } from './productionRunErrors';
-import { refuseArgument } from "../capabilityCore/transportFailure";
+import { assertPlanNotSuperseded } from "../capabilityCore/transportFailure";
 import type { GenerationOperation, GenerationOperationDraftShot, GenerationOperationStore } from "../capabilityCore/mcpGenerationTools";
 import type { ExecutionContractV1, PlanCandidate } from "../capabilityCore/executionContract";
 import { generationShotEnvelopeOf } from "../shared/generationShotEnvelope";
@@ -364,11 +364,7 @@ export function createProductionGenerationOperationStore(
     },
     async present(projectId, operationId, now, requested, target, policySnapshot) {
       const current = read(projectId, operationId);
-      if (current.supersededBy) {
-        refuseArgument(`Plan ${operationId} is superseded by current plan ${current.supersededBy}. Next: use operationId ${current.supersededBy}.`, {
-          field: "operationId", allowed: [current.supersededBy],
-        });
-      }
+      assertPlanNotSuperseded(operationId, current.supersededBy);
       const run = owner.readFull(projectId, operationId);
       assertTarget(run, target);
       const revision = run.revision;
