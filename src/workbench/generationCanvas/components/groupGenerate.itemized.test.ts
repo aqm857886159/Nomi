@@ -9,7 +9,7 @@ import { runGenerationNodesByPlan } from '../runner/generationRunWaves'
 import { normalizeStoreSnapshot } from '../store/canvasSnapshotNormalizer'
 import { runGroupGenerate } from './groupGenerate'
 import { confirmAndRunPlan } from './batchPlanPreview'
-import { describeGenerationCost } from '../spend/spendConfirm'
+import { generationBatchCopy } from '../spend/spendConfirm'
 import { canvasOpenRuns } from '../../api/taskApi'
 import { planCanvasGenerationScope } from '../runner/generationScopeFacts'
 import i18n from '../../../i18n'
@@ -182,7 +182,7 @@ describe('「生成全部」确认卡逐项勾选', () => {
     const [nodes, opts] = mocks.confirmGenerationSpend.mock.calls[0] as [Array<{ id: string }>, { price: Array<{ rowId: string }> }]
     expect(nodes.map((candidate) => candidate.id)).toEqual(joins)
     expect(opts.price.map((line) => line.rowId)).toEqual(joins)
-    expect(vi.mocked(describeGenerationCost).mock.calls.map(([count]) => count)).toEqual([joins.length])
+    expect(vi.mocked(generationBatchCopy).mock.calls.map(([lines]) => lines.length)).toEqual([joins.length])
     expect(dispatchedIds()).toEqual(joins)
   })
 

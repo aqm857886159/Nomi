@@ -107,8 +107,12 @@ it.each(['zh-CN', 'en'])('keeps the selected rows, total and action together in 
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
-  const vendorNames = new Map([['vendor-a', 'Studio A'], ['vendor-b', 'Studio B']])
-  const lookup = vi.spyOn(catalog, 'peekVendorDisplayName').mockImplementation(key => vendorNames.get(key))
+  catalog.resetCatalogStoreForTests()
+  catalog.applyPushedCatalogSnapshot({
+    revision: 1,
+    vendors: [{ key: 'vendor-a', name: 'Studio A' }, { key: 'vendor-b', name: 'Studio B' }],
+    models: [],
+  })
   const quote = vi.fn(async () => ({ kind: 'estimate', unit: 'usd', usd: 2, origin: 'catalog', source: 'fixture' }))
   vi.stubGlobal('nomiDesktop', { onboarding: { vendorPricePreview: quote } })
   const previous = i18n.language
@@ -187,7 +191,7 @@ it.each(['zh-CN', 'en'])('keeps the selected rows, total and action together in 
   } finally {
     await act(() => root.unmount())
     container.remove()
-    lookup.mockRestore()
+    catalog.resetCatalogStoreForTests()
     while (useSpendConfirmStore.getState().pending) store.resolvePending(false)
     await i18n.changeLanguage(previous)
     vi.unstubAllGlobals()

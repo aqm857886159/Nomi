@@ -422,7 +422,7 @@ function projectFailureView(
   const primary: FailureView['primary'] = (table.primary && AGENT_TABLE_ACTION[table.primary])
     || (options.hasOnAction && allowsFallbackRetry(report) ? 'retry' : 'feedback')
   const actionLabel = primary === 'retry'
-    ? report.kind === 'submission-not-sent'
+    ? table.primary === 'retry' && report.kind === 'submission-not-sent'
       ? narrateErrorActionLabel('retry', 'primary')
       : (options.action || t('agentPanelV4.retry'))
     : primary === 'feedback'

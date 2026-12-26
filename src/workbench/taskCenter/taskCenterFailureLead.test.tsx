@@ -125,7 +125,7 @@ describe('任务中心失败行 × 动作表（#15–#20）', () => {
   }
 
   it('waits for an offscreen task to finish panning before opening its model picker', async () => {
-    const { row, nodeId } = await mountFailedRow('guard')
+    const { row, nodeId } = await mountFailedRow('rejected')
     const stage = document.body.appendChild(document.createElement('section'))
     stage.className = 'generation-canvas-v2__stage'
     stage.setAttribute('data-fixture-canvas-node', '')
