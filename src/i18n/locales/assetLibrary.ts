@@ -154,9 +154,6 @@ export const zhAssetLibrary = {
   confirmDeleteFolderMessage: '夹内素材回到未分类，不会删除任何文件。',
   mentionEmpty: '没有可引用的素材',
   mentionRecommended: '推荐',
-  mentionInPrompt: '正文提到',
-  mentionAnchor: '角色锚',
-  mentionNearby: '左侧相邻',
   mentionPickCanvas: '从画布点选',
   referenceTag: {
     link: '连上',
@@ -395,9 +392,6 @@ export const enAssetLibrary = {
   confirmDeleteFolderMessage: 'Assets in this folder return to Uncategorized. No files are deleted.',
   mentionEmpty: 'No media available to reference',
   mentionRecommended: 'Recommended',
-  mentionInPrompt: 'Mentioned',
-  mentionAnchor: 'Anchor',
-  mentionNearby: 'Nearby',
   mentionPickCanvas: 'Pick on canvas',
   referenceTag: {
     link: 'Link',

@@ -156,8 +156,10 @@ function RemoveButton({ label, onRemove }: { label: string; onRemove: () => void
 }
 
 // 形态自明的内层渲染,被 56px 参考块和 48px picker 项共用(单一真相源,避免两份渲染逻辑)。
-export function AssetThumb({ asset, playSize = 22 }: { asset: AssetRef; playSize?: number }): JSX.Element {
+/** `face`：小方格里认人用，有脸就只取脸；看整张图的地方（素材库、悬停大图）不带。 */
+export function AssetThumb({ asset, playSize = 22, face = false }: { asset: AssetRef; playSize?: number; face?: boolean }): JSX.Element {
   const { t } = useTranslation()
+  const faceView = useFaceView(face && asset.kind === 'image' ? asset.thumbUrl || asset.renderUrl : undefined)
   if (asset.kind === 'audio') {
     return (
       <span className={cn('flex items-center gap-[2px] h-[22px]')} aria-hidden>
@@ -187,6 +189,7 @@ export function AssetThumb({ asset, playSize = 22 }: { asset: AssetRef; playSize
     <NomiImage
       // 竖图取上部：人站着的图，方格里留的是脸。横图上下本来就不裁。
       className={cn('w-full h-full object-cover object-top')}
+      style={faceView ? { objectViewBox: faceView } : undefined}
       thumbnailSrc={asset.thumbUrl}
       src={asset.renderUrl}
       alt={asset.name}
@@ -226,7 +229,7 @@ export default function AssetTile({ asset, tag, sourceLabel, tipText, removeLabe
         onMouseLeave={hover.onMouseLeave}
       >
         <span className={cn('relative flex size-full items-center justify-center overflow-hidden rounded-nomi-sm bg-nomi-ink-05', clickable && 'group-hover/tile:ring-2 group-hover/tile:ring-nomi-ink-30 group-hover/tile:ring-offset-1')}>
-          <AssetThumb asset={asset} />
+          <AssetThumb asset={asset} face />
           {tag ? <TagBadge tag={tag} /> : null}
         </span>
         {onRemove ? <RemoveButton label={removeLabel ?? t('assetLibrary.removeNamed', { name: asset.name })} onRemove={onRemove} /> : null}

@@ -47,7 +47,7 @@
       "where": "画布候选与长英文名",
       "max": "推荐 3，菜单 24",
       "source": "MENTION_CANDIDATE_LIMIT",
-      "layout": "推荐在前，名称截断，原因不收缩，列表内滚",
+      "layout": "推荐在前，名称截断，后面的「角色 / 场景」不收缩，列表内滚",
       "board": "PromptAutoReference",
       "element": "mention.reason"
     },
@@ -107,18 +107,19 @@
       "id": "mention.reason",
       "label": "推荐组最多三行，右边标明原因",
       "anchor": "[data-board=\"mention.reason\"]",
-      "status": "implemented",
+      "status": "dropped",
       "owner": "L18",
-      "component": {
-        "file": "src/workbench/assets/AssetMentionSuggestionList.tsx",
-        "action": "modify"
-      },
       "states": [
         "selected",
         "long-text",
         "dark",
         "zh-en"
-      ]
+      ],
+      "supersededBy": "docs/design/boards/2026-12-26-tab-and-connect/PromptReferenceTab.board.json#tab.role",
+      "userDecision": {
+        "quote": "照新的做",
+        "date": "2026-12-26"
+      }
     },
     {
       "id": "mention.actions",

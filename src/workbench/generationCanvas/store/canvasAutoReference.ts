@@ -83,10 +83,7 @@ export function canvasMentionOptions(target: Node, nodes: readonly Node[], edges
     const rank = mentioned.has(source.id) ? 0 : source.kind === 'character' || isVisualAnchorNode(source) ? 1 : dx > 0 ? 2 : 3
     return { item, distance, rank }
   }).filter(entry => entry.rank < 3).sort((a, b) => a.rank - b.rank || a.distance - b.distance)
-  const reasons = ['mentionInPrompt', 'mentionAnchor', 'mentionNearby'] as const
-  const top = ranked.slice(0, 3).map(({ item, rank }) => ({
-    ...item, groupLabelKey: 'assetLibrary.mentionRecommended', reason: reasons[rank],
-  }))
+  const top = ranked.slice(0, 3).map(({ item }) => ({ ...item, groupLabelKey: 'assetLibrary.mentionRecommended' }))
   const promoted = new Set(top.map(item => item.key))
   return { options: [...top, ...items.filter(item => !promoted.has(item.key))], sources }
 }

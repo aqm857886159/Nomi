@@ -43,7 +43,7 @@ function PickerItem({ asset, onPick, dimmed, disabled }: { asset: AssetRef; onPi
         disabled && 'cursor-not-allowed opacity-50',
       )}
     >
-      <AssetThumb asset={asset} playSize={18} />
+      <AssetThumb asset={asset} playSize={18} face />
     </button>
   )
 }

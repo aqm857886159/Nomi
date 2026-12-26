@@ -21,6 +21,7 @@ import { resolveReferenceSlots } from '../runner/referenceSlots'
 import { resultUrl } from '../runner/referenceUrl'
 import { withoutImageSuffix, type PromptReference } from '../../assets/promptMentions'
 import type { AssetOrigin } from '../../assets/assetTypes'
+import { visualAnchorKindOf, type VisualAnchorKind } from '../../../../electron/shared/visualAnchorKind'
 
 type MentionCandidateGroup = 'current' | 'canvas' | 'library'
 export type { MentionMediaKind }
@@ -41,6 +42,8 @@ export type MentionCandidate = {
   referenceIndex?: number
   /** 画布来源身份，含已连边的当前参考。 */
   sourceNodeId?: string
+  /** 画布来源是角色 / 场景 / 道具卡时的种类。 */
+  role?: VisualAnchorKind
   /** 'library' 专有：这份素材住在哪（别的项目的要先复制进本项目才能用，见 planMentionInsert）。 */
   origin?: AssetOrigin
 }
@@ -148,7 +151,8 @@ export function buildMentionCandidates(params: {
     if (!matches(label, query)) continue
     seen.add(url)
     const thumbnailUrl = String(node.result?.thumbnailUrl || '').trim()
-    out.push({ key: `canvas:${node.id}`, url, label, group: 'canvas', sourceNodeId: node.id, ...(kind === 'image' ? {} : { kind }), ...(thumbnailUrl ? { thumbnailUrl } : {}) })
+    const role = visualAnchorKindOf(node)
+    out.push({ key: `canvas:${node.id}`, url, label, group: 'canvas', sourceNodeId: node.id, ...(role ? { role } : {}), ...(kind === 'image' ? {} : { kind }), ...(thumbnailUrl ? { thumbnailUrl } : {}) })
   }
 
   for (const asset of libraryAssets) {
