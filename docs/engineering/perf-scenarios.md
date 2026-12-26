@@ -139,7 +139,7 @@ Windows 上 `pnpm run perf:scenarios` 外面那层 `python3 scripts/with-gates-l
 
 - **需真素材的场景**：场景自己在登记表里写 `needsRealMedia`（一句话理由，字段算政策）声明它要本机登记过的真素材（`NOMI_REAL_MEDIA_DIR`，不进仓库）。夜跑机器没有，汇总里单列一类「需真素材，夜里不量」，写清几条、哪几条，不算没数、不算红；设了素材目录的机器照常量。这不是跳过开关：结构测试要求带这个字段的场景脚本真的依赖真素材。
 - **待测场景**不在冒烟里（统一跑法本来就跳过）。
-- **判预算和基线仍然手动全量跑**：要一台固定的安静机器，`pnpm run build && pnpm run perf:scenarios -- --out perf-nightly.json`；退化（中位数比基线差 >20%）或超预算输出报告并开待办，不自动改任何东西；改了场景或修了性能的人自己更新基线（`--update-baseline`）。同一条命令也是 `Full Experience Run` 全量跑里的 `perf-real-scale` 层。
+- **判预算和基线仍然手动全量跑**：在同一台机器上量，`pnpm run build && pnpm run perf:scenarios -- --out perf-nightly.json`；退化（中位数比基线差 >20%）或超预算输出报告并开待办，不自动改任何东西；改了场景或修了性能的人自己更新基线（`--update-baseline`）。同一条命令也是 `Full Experience Run` 全量跑里的 `perf-real-scale` 层。
 - 为什么加：2026-12 一次实测 15 条场景悄悄判 no-data（选择器过时、入口挪了位置），一个月没人发现。2026-10-06「不设定时触发」那条是针对体验类全量跑；夜跑走查 10-07 上线后这个前提变了，冒烟没有花钱、不判预算，放进现有夜跑。
 
 ## 内联画板场景（2026-10-17，#1189 审查 F7）

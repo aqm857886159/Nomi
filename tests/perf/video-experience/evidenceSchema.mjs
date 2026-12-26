@@ -41,6 +41,8 @@ export function validateEnvelope(payload) {
   }
   if (status === 'passed') {
     assert.ok(!Object.hasOwn(payload, 'failure'))
+    // These rounds compare variants with each other, not with a budget: busy noise cannot be told apart here.
+    assert.equal(noisy, false)
     readNodeMetricRuns(payload, ['response'], runs)
   } else {
     assert.ok(payload.failure && typeof payload.failure === 'object')

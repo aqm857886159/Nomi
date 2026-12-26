@@ -8,6 +8,7 @@ import { ICON_TIERS } from '../../design/iconTiers'
 import { NOMI_OVERLAY_Z_INDEX } from '../../design/overlayLayers'
 import { AssetVideoCover } from './AssetVideoCover'
 import type { AssetRef } from './assetTypes'
+import { useFaceView } from './faceView'
 import { ThumbCornerX } from './ThumbCornerX'
 
 // hover 放大浮层（#52 群反馈「鼠标放置参考图自动弹出放大图片」）：参考块太小（56px）看不清细节，
