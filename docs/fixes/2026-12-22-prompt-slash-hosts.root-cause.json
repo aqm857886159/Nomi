@@ -121,7 +121,7 @@
     {
       "kind": "write",
       "path": "src/workbench/generationCanvas/nodes/NodeGenerationComposer.tsx",
-      "symbol": "useNodePromptRewrite"
+      "symbol": "useNodePromptAssist"
     },
     {
       "kind": "write",

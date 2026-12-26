@@ -1,0 +1,248 @@
+{
+  "$comment": "写到一半按 Tab 接上这一镜写好的字，点 N 直接帮写。和 PromptReferenceTab 是同一套灰字、同一个 Tab，只管画布的卡；分镜表不接词，助手输入框不放。",
+  "board": "PromptWriteTab",
+  "approvedOn": "2026-12-26",
+  "stage": "built",
+  "artboardFiles": [
+    "preview/01-blank-zh-light.png",
+    "preview/02-blank-filled-zh-light.png",
+    "preview/03-clause-zh-light.png",
+    "preview/09-write-zh-light.png",
+    "preview/11-slash-list-zh-light.png",
+    "preview/15-unknown-shot-zh-light.png",
+    "preview/18-blank-en-light.png",
+    "preview/23-write-compare-zh-light.png"
+  ],
+  "approval": {
+    "status": "已拍板",
+    "date": "2026-12-26",
+    "approver": "用户",
+    "quote": "照新的做",
+    "source": "协作仓 #405（2026-12-26 用户会话，看完「加参考」「帮写」两张并排图）",
+    "canvas": "能打字的小样画出来的静图，preview/ 里 01、02、03、09、11、15、18、23 八张"
+  },
+  "designIntent": "空卡片里灰着这一镜该画的字，按 Tab 就填上，写到的参考一起连；写到一半，灰字把这一镜写好的那半句接上。点 N 直接写，写出来的也是同一种灰字、同一个 Tab。想说一句要求，就在同一个框里打「/帮写 换成黄昏」，回车才跑。框里只剩一个 ↑。",
+  "priorArt": [
+    {
+      "kind": "same-surface",
+      "product": "FLORA",
+      "screenshotSha256": "5d86581fba22b6d0d5a28e98ebaa17c8be484eeb75759bab80f9de80395ea95f",
+      "seenOn": "2026-12-26",
+      "differences": [
+        {
+          "what": "FLORA 空框里的灰字是示例句，几张空卡显示同一句，和片子没关系",
+          "why": "Nomi 只出这一镜已经写好的字，按 Tab 就能用；查不到是哪一镜就保持原来那句提示，不编一句。"
+        },
+        {
+          "what": "FLORA 写到一半不再出灰字",
+          "why": "分镜里这一镜的字是现成的，正在写的小句和它一字不差时才接到下一个标点，不花钱。"
+        }
+      ]
+    },
+    {
+      "product": "VS Code",
+      "layer": "interaction-ui",
+      "url": "https://github.com/microsoft/vscode/tree/main/src/vs/editor/contrib/inlineCompletions",
+      "takeaway": "灰字接在光标后面，不进正文；有灰字才占 Tab，Esc 收起，接着打就没了；输入法组字时一律不出。",
+      "decisionImpact": "确认了 write.words 和 PromptReferenceTab 用同一套让开的时机，不另写一份。",
+      "whatNotCopied": "不照它停手就问模型：每条提示词要问十来次，没点头就花钱。模型只在按 N、或打「/帮写」回车时才调。"
+    },
+    {
+      "product": "Tiptap",
+      "layer": "mechanism",
+      "url": "https://tiptap.dev/docs/editor/extensions/custom-extensions/create-new/mark",
+      "takeaway": "Mark 能把一段字标成另一种东西；inclusive 打开以后，在这一段末尾接着打的字还算在里面。",
+      "decisionImpact": "改变了做法：「/帮写 …」是一段带记号的字，光标、撤销、输入法都用编辑器自己的，不另画一个输入框叠在上面。"
+    }
+  ],
+  "boundarySheet": [
+    {
+      "where": "空卡里这一镜的字很长",
+      "max": "分镜一镜的字没有上限；拍板图画的是四行",
+      "source": "src/workbench/assets/PromptReferenceTag.tsx（whitespace-pre-wrap）",
+      "layout": "照提示词框的行高往下折；框到顶以后自己滚，和写满字时一样",
+      "board": "PromptWriteTab",
+      "element": "write.words"
+    },
+    {
+      "where": "灰字里提到很多张图",
+      "max": "按这张卡还放得下的张数",
+      "source": "src/workbench/assets/promptReferenceOffer.ts（fits）",
+      "layout": "放不下的那几张只写名字，不带灰头像",
+      "board": "PromptWriteTab",
+      "element": "write.words"
+    },
+    {
+      "where": "要求写得很长",
+      "max": "没有上限；和提示词在同一个框里",
+      "source": "src/workbench/assets/promptCommandExtension.ts",
+      "layout": "蓝底跟着字折行，框不变宽",
+      "board": "PromptWriteTab",
+      "element": "write.command"
+    },
+    {
+      "where": "没成的原因很长",
+      "max": "供应商回的原话",
+      "source": "src/workbench/generationCanvas/nodes/NodePromptAssistNotice.tsx（min-w-0 flex-1）",
+      "layout": "原因折行，右边的 × 不缩",
+      "board": "PromptWriteTab",
+      "element": "write.notice"
+    }
+  ],
+  "elements": [
+    {
+      "id": "write.words",
+      "label": "灰着接在后面的字：空卡给这一镜整段；写到一半接到下一个标点；按 N 写出来的接在全文末尾。里面写到的名字带灰头像，光标在框里时末尾一个 tab 键帽",
+      "anchor": "[data-board=\"write.words\"]",
+      "status": "in-progress",
+      "owner": "feat/prompt-tab-write",
+      "component": {
+        "file": "src/workbench/assets/PromptReferenceTag.tsx",
+        "action": "modify"
+      },
+      "states": [
+        "empty",
+        "long-text",
+        "max-count",
+        "dark",
+        "zh-en"
+      ]
+    },
+    {
+      "id": "write.n",
+      "label": "点一下 N 就写，不开小输入框；在写的时候 N 换成转圈，再点一下是停",
+      "anchor": "[data-board=\"write.n\"]",
+      "status": "in-progress",
+      "owner": "feat/prompt-tab-write",
+      "component": {
+        "file": "src/workbench/generationCanvas/nodes/NodePromptOptimizer.tsx",
+        "action": "modify"
+      },
+      "states": [
+        "hover",
+        "loading",
+        "disabled",
+        "dark",
+        "zh-en"
+      ]
+    },
+    {
+      "id": "write.command",
+      "label": "想说一句要求：「/帮写 换成黄昏」整段蓝底，还没写时灰着提示两个例子；回车才跑，跑起来这一段就收走，不留在提示词里；Esc 或删到头也收走",
+      "anchor": "[data-board=\"write.command\"]",
+      "status": "in-progress",
+      "owner": "feat/prompt-tab-write",
+      "component": {
+        "file": "src/workbench/assets/promptCommandExtension.ts",
+        "action": "new"
+      },
+      "states": [
+        "empty",
+        "long-text",
+        "dark",
+        "zh-en"
+      ]
+    },
+    {
+      "id": "write.notice",
+      "label": "没成的时候框下面一行话：没有文本模型、模型没回来、正在写时字又改了、写出来的和原来一样；右边一个 × 收起。成了就什么都没有",
+      "anchor": "[data-board=\"write.notice\"]",
+      "status": "in-progress",
+      "owner": "feat/prompt-tab-write",
+      "component": {
+        "file": "src/workbench/generationCanvas/nodes/NodePromptAssistNotice.tsx",
+        "action": "new"
+      },
+      "states": [
+        "error",
+        "long-text",
+        "dark",
+        "zh-en"
+      ]
+    }
+  ],
+  "functionCensus": [
+    {
+      "function": "点 N 后在小输入框里说一句要求",
+      "before": "PromptAssistInline/assist.bar",
+      "after": "write.command",
+      "placement": "direct",
+      "ifRemoved": "想换成黄昏只能自己重写"
+    },
+    {
+      "function": "留空直接帮写",
+      "before": "PromptAssistInline/assist.empty-prompt-idea",
+      "after": "write.n",
+      "placement": "direct",
+      "ifRemoved": "没想法时写不下去"
+    },
+    {
+      "function": "↻ 再来一次",
+      "before": "PromptAssistInline/assist.bar",
+      "after": "write.n",
+      "placement": "direct",
+      "ifRemoved": "不满意的那次换不掉；再点一下 N 就是重写"
+    },
+    {
+      "function": "段尾 ✓ ✕",
+      "before": "PromptAssistInline/assist.accept-discard",
+      "after": "write.words",
+      "placement": "direct",
+      "ifRemoved": "写出来的收不下、也退不掉：Tab 收下，Esc 或接着打是不要"
+    },
+    {
+      "function": "取消正在写的这次",
+      "before": "底栏 N 变成 ✕",
+      "after": "write.n",
+      "placement": "direct",
+      "ifRemoved": "点错了只能等它写完"
+    },
+    {
+      "function": "没成时说原因、去连模型",
+      "before": "PromptAssistInline/assist.failed、assist.no-text-model",
+      "after": "write.notice",
+      "placement": "direct",
+      "ifRemoved": "点了没反应，不知道为什么"
+    },
+    {
+      "function": "空框里那句按节点类型写的提示",
+      "before": "PromptSlashMenu/slash.placeholder-hint",
+      "after": "write.words",
+      "placement": "direct",
+      "ifRemoved": "随手新建的卡不知道写什么；查不到是哪一镜时照旧出这句"
+    }
+  ],
+  "components": [
+    "src/workbench/assets/promptCommandExtension.ts",
+    "src/workbench/generationCanvas/nodes/NodePromptAssistNotice.tsx"
+  ],
+  "appearsIn": [
+    {
+      "place": "画布节点生成框，列表视图里那张卡是同一个框",
+      "files": [
+        "src/workbench/assets/PromptEditor.tsx",
+        "src/workbench/generationCanvas/nodes/NodeGenerationComposer.tsx",
+        "src/workbench/generationCanvas/nodes/nodePromptRewrite.tsx"
+      ],
+      "board": "PromptWriteTab",
+      "element": "write.words"
+    }
+  ],
+  "priorDecisions": [
+    {
+      "what": "点 N 在提示词下面多一条，里面有小输入框、发送和 ↻，结果段尾 ✓ ✕",
+      "source": "docs/design/boards/2026-12-20-prompt-slash-assist/PromptAssistInline.board.json（2026-12-20 用户拍板）",
+      "stillValid": "被这次替掉（用户 2026-12-26「照新的做」）。留着的是「不收下就不写进提示词」「改的地方红绿标出来」「没成的四种说法」。文稿里的 AI 编辑不变。"
+    },
+    {
+      "what": "提示词框里不出灰字",
+      "source": "docs/plan/2026-12-20-prompt-assist-and-autocomplete.md",
+      "stillValid": "不再有效，见 PromptReferenceTab。「停手就问模型要花钱」仍作数：灰字只用这一镜写好的字，模型只在按 N 或「/帮写」回车时才调。"
+    },
+    {
+      "what": "每种生成框一句中性示例",
+      "source": "docs/design/boards/2026-12-20-prompt-slash-assist/PromptSlashMenu.board.json",
+      "stillValid": "查不到是哪一镜的卡照旧。查得到的，灰字就是这一镜的字，那句让开。"
+    }
+  ]
+}

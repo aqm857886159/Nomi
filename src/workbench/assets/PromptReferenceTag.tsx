@@ -1,7 +1,7 @@
 import { Fragment, type JSX, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { cn } from '../../utils/cn'
-import { KEYCAP_CLASS } from './keycap'
+import { KEYCAP_CLASS } from './promptKeycap'
 import ReferenceFace from './ReferenceFace'
 import type { PromptOffer, WordsOffer } from './promptReferenceOffer'
 
@@ -16,7 +16,7 @@ const fadedFace = 'inline-flex rounded-nomi-sm bg-nomi-ink-10 p-0.5 opacity-[0.5
 function Words({ offer: { text, picks }, onFocus, onTake }: { offer: WordsOffer; onFocus: () => void; onTake: () => void }): JSX.Element {
   const { t } = useTranslation()
   return (
-    <span data-board="tab.words" className="cursor-text whitespace-pre-wrap text-nomi-ink-40" onClick={onFocus}>
+    <span data-board="write.words" className="cursor-text whitespace-pre-wrap text-nomi-ink-40" onClick={onFocus}>
       {picks.map(({ image, at }, index) => <Fragment key={image.key || image.url}>
         {text.slice(picks[index - 1]?.at ?? 0, at)}<span className={cn(fadedFace, 'mx-[3px] align-[-4px]')}><ReferenceFace image={image} /></span>
       </Fragment>)}

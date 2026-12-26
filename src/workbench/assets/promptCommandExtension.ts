@@ -24,7 +24,7 @@ export const createPromptCommand = (run: () => ((requirement: string) => void) |
   name: PROMPT_COMMAND,
   priority: 1060,
   inclusive: true,
-  renderHTML: () => ['span', { 'data-prompt-command': '', 'data-board': 'assist.command', class: 'rounded-nomi-sm bg-workbench-accent-soft px-1 text-nomi-ink' }, 0],
+  renderHTML: () => ['span', { 'data-prompt-command': '', 'data-board': 'write.command', class: 'rounded-nomi-sm bg-workbench-accent-soft px-1 text-nomi-ink' }, 0],
   addInputRules() {
     return [new InputRule({
       // 「read/write 」和网址里的不算。

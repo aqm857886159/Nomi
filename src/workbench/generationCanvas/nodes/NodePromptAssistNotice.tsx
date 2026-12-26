@@ -12,15 +12,15 @@ export function NodePromptAssistNotice({ assist: { session, controller } }: { as
   const { t } = useTranslation()
   if (!session || (session.status !== 'failed' && session.status !== 'stale')) return null
   const failed = (reason: string) => t(isContinuation(session) ? 'generationCommon.optimizer.failed' : 'creationAi.rewrite.failed', { reason })
-  const [board, body]: [string, ReactNode] = session.status === 'stale' ? ['assist.stale', t('generationCommon.optimizer.stale')]
-    : session.failureCode === 'no-text-model' ? ['assist.no-text-model', <>
+  const [why, body]: [string, ReactNode] = session.status === 'stale' ? ['stale', t('generationCommon.optimizer.stale')]
+    : session.failureCode === 'no-text-model' ? ['no-text-model', <>
       {t('creationAi.rewrite.noTextModel')}
       <WorkbenchButton variant="text" size="sm" className="ml-2 shrink-0" onClick={() => openModelSettingsHome()}>{t('creationAi.noTextModel.settings')}</WorkbenchButton>
     </>]
-      : session.failureCode === 'unchanged' ? ['assist.unchanged', t('creationAi.rewrite.unchanged')]
-        : ['assist.failed', session.failureRaw ? <SurfaceFailure surface="rewrite" raw={session.failureRaw} title={failed} /> : failed(session.failure ?? '')]
+      : session.failureCode === 'unchanged' ? ['unchanged', t('creationAi.rewrite.unchanged')]
+        : ['failed', session.failureRaw ? <SurfaceFailure surface="rewrite" raw={session.failureRaw} title={failed} /> : failed(session.failure ?? '')]
   return (
-    <div role={session.status === 'stale' || session.failureCode === 'unchanged' ? 'status' : 'alert'} data-board={board} className="flex shrink-0 items-center gap-2 text-caption text-nomi-ink-60">
+    <div role={session.status === 'stale' || session.failureCode === 'unchanged' ? 'status' : 'alert'} data-board="write.notice" data-notice={why} className="flex shrink-0 items-center gap-2 text-caption text-nomi-ink-60">
       <div className="min-w-0 flex-1">{body}</div>
       <WorkbenchIconButton size="sm" className="shrink-0" label={t('creationAi.rewrite.discard')} icon={<IconX size={14} />} onClick={() => controller?.discard()} />
     </div>

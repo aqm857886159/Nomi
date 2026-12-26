@@ -141,10 +141,10 @@ async function openCard({ focus = true, host = {} } = {}) {
 const tag = (rig) => Array.from(rig.editor.view.dom.querySelectorAll('[data-reference-tag]')).filter((part) => part.checkVisibility()).map((part) => part.innerText.replace(/\\n/g, '')).join('｜')
 
 /** 灰着接在后面的那段字；键帽在的话末尾带着「tab」。 */
-const words = (rig) => Array.from(rig.editor.view.dom.querySelectorAll('[data-board="tab.words"]')).filter((part) => part.checkVisibility()).map((part) => part.innerText.replace(/\\n/g, '')).join('｜')
+const words = (rig) => Array.from(rig.editor.view.dom.querySelectorAll('[data-board="write.words"]')).filter((part) => part.checkVisibility()).map((part) => part.innerText.replace(/\\n/g, '')).join('｜')
 const height = (rig) => rig.editor.view.dom.getBoundingClientRect().height
-const clickN = async () => { await window.clickOn('[data-board="assist.trigger"]'); await settle() }
-const notice = () => document.querySelector('[data-board^="assist."][role]')?.getAttribute('data-board') ?? ''
+const clickN = async () => { await window.clickOn('[data-board="write.n"]'); await settle() }
+const notice = () => document.querySelector('[data-notice]')?.getAttribute('data-notice') ?? ''
 /** 整段蓝底的「/帮写 …」。 */
 const command = (rig) => rig.editor.view.dom.querySelector('[data-prompt-command]')?.textContent ?? ''
 const hint = (rig) => rig.editor.view.dom.querySelector('[data-command-hint]')?.getAttribute('data-command-hint') ?? ''
@@ -1027,7 +1027,7 @@ describe('帮写：点一下 N 就写，要求打在同一个框里', () => {
   })
   it('正在写时又打字：这一次停掉，晚到的字不写进来', async () => {
     const { typed, late } = await run('typeWhileWriting') as unknown as Record<string, Snapshot & { notice: string; stopped: boolean }>
-    expect(typed).toMatchObject({ prompt: '陈默走来', stopped: true, notice: 'assist.stale' })
+    expect(typed).toMatchObject({ prompt: '陈默走来', stopped: true, notice: 'stale' })
     expect(late).toMatchObject({ prompt: '陈默走来', words: '' })
   })
   it('正在写时再点一下 N：停，晚到的字不出来', async () => {

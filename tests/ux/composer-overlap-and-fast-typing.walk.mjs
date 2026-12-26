@@ -422,7 +422,7 @@ async function assistAndAccept(win, nodeId, locale) {
   const composer = win.locator(composerOf(nodeId))
   await clickOrFail(composer.getByRole('button', { name: uiText(locale, 'generationCommon.optimizer.aria'), exact: true }), '点 N 帮写')
   const request = await recorded(expected.received, '文本模型那头收到改写请求', MODEL_TIMEOUT)
-  await expectVisible(composer.locator('[data-board="tab.words"]'), '写出来的灰着接在后面')
+  await expectVisible(composer.locator('[data-board="write.words"]'), '写出来的灰着接在后面')
   await win.keyboard.press('Tab')
   await expect.poll(() => readPrompt(win, nodeId), { message: '按 Tab 后逐字写进编辑器' }).toBe(REWRITE_RESULT)
   const refineRequests = walk.fixture.requests.filter((record) => flattenRequestText(record.body).includes(REWRITE_SOURCE))

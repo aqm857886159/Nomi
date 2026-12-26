@@ -17,7 +17,7 @@ export function NodePromptOptimizer({ assist }: { assist: NodePromptAssist }) {
   return (
     <NodePromptToolIconButton
       toolId="optimize"
-      data-board="assist.trigger"
+      data-board="write.n"
       icon={running ? <NomiLoadingMark size={16} /> : <PromptAssistIcon />}
       label={t(running ? 'generationCommon.optimizer.running' : 'generationCommon.optimizer.aria')}
       disabled={!controller}

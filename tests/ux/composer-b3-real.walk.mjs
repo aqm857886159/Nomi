@@ -297,7 +297,7 @@ async function runPass({ locale, scheme }) {
       // 点 N 直接就写，不再开小输入框。这份资料里没有文本模型：框下面一行话说清，提示词一个字没动。
       const written = await c.locator('.generation-canvas-v2-node__prompt-input').innerText()
       await c.locator('[data-prompt-tool="optimize"]').click()
-      const notice = c.locator('[data-board="assist.no-text-model"]')
+      const notice = c.locator('[data-board="write.notice"][data-notice="no-text-model"]')
       await expectVisible(notice, '没有文本模型时的一行话')
       check(`[${tag}] board:PromptWriteTab/write.notice：没有文本模型时说清，提示词不动`, await c.locator('.generation-canvas-v2-node__prompt-input').innerText() === written)
       await snap('15-write-no-text-model')
