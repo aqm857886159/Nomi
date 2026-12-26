@@ -58,3 +58,9 @@ export type McpClientUsage = {
   /** 此刻还没跑完的调用数。 */
   inFlight: number
 }
+
+// 只比较目标内容，不能用作点击凭证。旧版只读信息缺少 revision 时不允许提交。
+export type McpTarget = Readonly<{ client: string; revision: string }>
+export type McpInstallRequest = McpTarget & { intent: 'connect' | 'rewrite' | 'switch' }
+export type McpRevokeRequest = McpTarget & { intent: 'revoke' }
+export type McpTargetConflict = 'target-changed'

@@ -1,0 +1,32 @@
+{
+  "name": "宿主连接条目的定位、确认与锁内改写资格",
+  "subject": "mcp.host-config-target",
+  "lifecycle": "host",
+  "authority_kind": "gateway",
+  "trust_domain": "main",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "electron/capabilityCore/mcpConfig.ts",
+    "symbol": "writeClientConfig"
+  },
+  "write_api": [
+    {
+      "path": "electron/capabilityCore/mcpHostEntries.ts",
+      "symbol": "parseNomiDocument"
+    },
+    {
+      "path": "electron/capabilityCore/mcpConfig.ts",
+      "symbol": "writeClientConfig"
+    },
+    {
+      "path": "electron/capabilityCore/mcpHostMigration.ts",
+      "symbol": "migrateOne"
+    }
+  ],
+  "forbidden_derivations": [],
+  "allowed_consumers": [],
+  "parity_test": "electron/capabilityCore/mcpHostMigration.test.ts",
+  "since": "2026-12-26",
+  "notes": "parseNomiDocument 从同一份原文给出目标和可改范围。mcpConfig.ts 的 targetRevision 只生成比对摘要。writeClientConfig 验证显式操作和自动修复，migrateOne 在批迁移时另核候选。两处只在 atomicWrite 锁内改已观察条目，不接管目录解析、写盘恢复或审批。 合同 docs/fixes/2026-12-26-mcp-observed-host-target.root-cause.json。"
+}

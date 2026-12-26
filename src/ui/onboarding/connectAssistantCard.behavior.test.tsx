@@ -12,11 +12,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createReactTestRenderer } from '../../workbench/ai/v4/testReactRenderer'
 import { MCP_VERIFY_REASONS, type McpConfigState, type McpVerifyReason } from '../../../electron/shared/mcpConnectionContract'
 
-const seen = vi.hoisted(() => ({ box: null as null | Record<string, unknown> & { detail: unknown; onPrimary: () => void; onTest: () => void; primaryLabel: unknown }, verify: vi.fn(), install: vi.fn() }))
+import type { McpMigrationPromptProps } from './McpMigrationPrompt'
 
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'zh-CN', resolvedLanguage: 'zh-CN' } }) }))
+const seen = vi.hoisted(() => ({ box: null as null | Record<string, unknown> & { detail: unknown; onPrimary: () => void; onRevoke: () => void; onRevokeConfirm: () => void; onTest: () => void; primaryLabel: unknown }, verify: vi.fn(), install: vi.fn(), revoke: vi.fn(), migrate: vi.fn(), state: vi.fn(), copy: vi.fn((key: string) => key), prompts: new Map<string, McpMigrationPromptProps>() }))
+
+vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: seen.copy, i18n: { language: 'zh-CN', resolvedLanguage: 'zh-CN' } }) }))
 vi.mock('../../desktop/bridge', () => ({
-  getDesktopBridge: () => ({ capability: { mcpInfo: () => null, verifyMcp: seen.verify, installMcp: seen.install } }),
+  getDesktopBridge: () => ({ capability: { mcpInfo: () => null, verifyMcp: seen.verify, installMcp: seen.install, uninstallMcp: seen.revoke, mcpMigrationState: seen.state, migrateMcpHosts: seen.migrate } }),
 }))
 vi.mock('./FoldableModelCard', () => ({ FoldableModelCard: ({ children }: { children?: React.ReactNode }) => <>{children}</> }))
 vi.mock('../../design', () => ({
@@ -32,6 +34,18 @@ vi.mock('../../design', () => ({
     hero: { size: 24, stroke: 1.5 },
   },
 }))
+vi.mock('./McpMigrationPrompt', async (importOriginal) => {
+  const { McpMigrationPrompt: Prompt } = await importOriginal<typeof import('./McpMigrationPrompt')>()
+  return {
+    McpMigrationPrompt(props: McpMigrationPromptProps) {
+      React.useLayoutEffect(() => {
+        seen.prompts.set(props.phase, props)
+        return () => { seen.prompts.delete(props.phase) }
+      }, [props])
+      return <Prompt {...props} />
+    },
+  }
+})
 vi.mock('./AssistantStatusBox', () => ({ AssistantStatusBox: (props: NonNullable<typeof seen.box>) => { seen.box = props; return null } }))
 
 import { genericMcpSnippet } from './mcpGenericSnippet'
@@ -40,10 +54,10 @@ import { ConnectAssistantCard } from './ConnectAssistantCard'
 type Reason = McpVerifyReason
 const STALE_SHAPES: McpConfigState[] = ['legacy-launcher', 'stale-development', 'auth-stale', 'launcher-broken']
 
-const info = (configState: McpConfigState) => ({
+const info = (configState: McpConfigState, revision = 'original') => ({
   tokenReady: true, rpcRunning: true, server: { command: 'node', args: [] }, trustedHosts: [],
   clients: {
-    claude: { installed: true, appInstalled: true, configPath: '', snippet: '', configState, configuredCommand: null, configuredSettingsDir: null, launcherKind: 'http' },
+    claude: { installed: true, appInstalled: true, configPath: '', snippet: '', configState, revision, configuredCommand: null, configuredSettingsDir: null, launcherKind: 'http' },
   },
 }) as never
 
@@ -58,11 +72,26 @@ describe('ConnectAssistantCard: which button writes the config, and how often', 
     renderer.render(<ConnectAssistantCard info={info(configState)} onChanged={() => undefined} onTrustChange={() => undefined} />)
     await settle()
   }
+  const ask = () => {
+    const prompt = seen.prompts.get('ask')
+    if (prompt?.phase !== 'ask') throw new Error('Missing migration confirmation')
+    return prompt
+  }
+  const done = () => {
+    const prompt = seen.prompts.get('done')
+    if (prompt?.phase !== 'done') throw new Error('Missing migration receipt')
+    return prompt
+  }
   const remount = () => { renderer.close(); renderer = createReactTestRenderer() }
   const text = (node: unknown) => renderToStaticMarkup(<>{node as React.ReactNode}</>)
 
   beforeEach(() => {
     seen.box = null
+    seen.revoke.mockReset().mockReturnValue({ ok: true })
+    seen.migrate.mockReset()
+    seen.state.mockReset().mockResolvedValue(null)
+    seen.prompts.clear()
+    seen.copy.mockClear()
     seen.verify.mockReset()
     seen.install.mockReset().mockReturnValue({ ok: true })
     vi.stubGlobal('window', { setInterval, clearInterval, addEventListener: () => undefined, removeEventListener: () => undefined, localStorage: { getItem: () => null, setItem: () => undefined }, setTimeout, clearTimeout })
@@ -140,7 +169,7 @@ describe('ConnectAssistantCard: which button writes the config, and how often', 
       seen.box!.onPrimary()
       await settle()
       expect(seen.install, `reason ${reason}`).toHaveBeenCalledTimes(1)
-      expect(seen.install).toHaveBeenCalledWith('claude')
+      expect(seen.install).toHaveBeenCalledWith({ client: 'claude', revision: 'original', intent: 'rewrite' })
       expect(seen.verify.mock.calls.length, `reason ${reason}`).toBe(before + 1)
       remount()
     }
@@ -156,6 +185,79 @@ describe('ConnectAssistantCard: which button writes the config, and how often', 
       expect(seen.install, `shape ${shape}`).toHaveBeenCalledTimes(1)
       remount()
     }
+  })
+
+  it('invalidates only the replaced confirmation and sends a new explicit switch', async () => {
+    const render = (revision: string) => renderer.render(<ConnectAssistantCard info={info('current', revision)} onChanged={() => undefined} onTrustChange={() => undefined} />)
+    await mount('current', 'ok')
+    seen.box!.onRevoke()
+    await settle()
+    expect(seen.box!.confirmingRevoke).toBe(true)
+    render('replacement')
+    await settle()
+    expect(seen.box!.confirmingRevoke).toBe(false)
+    seen.box!.onRevokeConfirm()
+    expect(seen.revoke).not.toHaveBeenCalled()
+    seen.box!.onRevoke()
+    await settle()
+    render('replacement')
+    await settle()
+    seen.box!.onRevokeConfirm()
+    expect(seen.revoke).toHaveBeenCalledWith({ client: 'claude', revision: 'replacement', intent: 'revoke' })
+    await mount('launcher-elsewhere', 'ok')
+    seen.box!.onPrimary()
+    expect(seen.install).toHaveBeenCalledWith({ client: 'claude', revision: 'original', intent: 'switch' })
+  })
+
+  it('retries the failed observation even when the refreshed host has a new revision', async () => {
+    const targets = [{ client: 'cursor', revision: 'first' }, { client: 'claude', revision: 'second' }]
+    const list = (rows: typeof targets) => ({ appVersion: '1', hosts: rows.map(row => ({ ...row, label: row.client })) })
+    seen.state.mockResolvedValueOnce(list(targets)).mockResolvedValue(list([{ client: 'cursor', revision: 'third' }]))
+    seen.migrate.mockResolvedValueOnce([{ client: 'cursor', ok: false, reason: 'write-failed' }, { client: 'claude', ok: true }])
+      .mockResolvedValueOnce([{ client: 'cursor', ok: false, reason: 'host-changed', targetChanged: true }])
+    await mount('current', 'ok')
+    ask().onConfirm()
+    await settle()
+    expect(seen.migrate).toHaveBeenCalledWith(targets)
+    await mount('current', 'ok')
+    done().onRetry()
+    await settle()
+    expect(seen.migrate).toHaveBeenLastCalledWith([targets[0]])
+    expect(seen.migrate).toHaveBeenCalledTimes(2)
+  })
+
+  it.each(['retry', 'confirm'])('keeps mixed migration results visible with %s first', async (first) => {
+    const a = { client: 'claude', revision: 'a' }
+    const b = { client: 'cursor', revision: 'b' }
+    const c = { client: 'claude-desktop', revision: 'c' }
+    const updated = { ...b, revision: 'b2' }
+    const list = (...rows: (typeof a)[]) => ({ appVersion: '1', hosts: rows.map(row => ({ ...row, label: row.client })) })
+    seen.state.mockResolvedValueOnce(list(a, b, c)).mockResolvedValue(list(updated, { ...c, revision: 'c2' }))
+    const success = (client: string) => ({ client, ok: true, kind: 'forwarder', backupPath: null })
+    const failure = { client: c.client, ok: false, reason: 'write-failed' }
+    seen.migrate.mockResolvedValueOnce([success(a.client), { client: b.client, ok: false, reason: 'host-changed', targetChanged: true }, failure])
+      .mockImplementation(([row]: (typeof a)[]) => Promise.resolve([success(row.client)]))
+    await mount('current', 'ok')
+    ask().onConfirm()
+    await settle()
+    seen.copy.mockClear()
+    await mount('current', 'ok')
+    expect(done().results).toEqual([success(a.client), failure])
+    expect(ask().hosts).toEqual([b.client])
+    expect(seen.copy).toHaveBeenCalledWith('onboardingProviders.assistant.migration.done', { count: 1 })
+    expect(seen.copy).toHaveBeenCalledWith('onboardingProviders.assistant.migration.failed.writeFailed', { client: c.client })
+    expect(seen.copy).toHaveBeenCalledWith('onboardingProviders.assistant.migration.ask', { clients: b.client })
+    expect(seen.migrate).toHaveBeenCalledTimes(1)
+    expect(seen.migrate).toHaveBeenCalledWith([a, b, c])
+    for (const action of [first, first === 'retry' ? 'confirm' : 'retry']) {
+      if (action === 'retry') done().onRetry()
+      else ask().onConfirm()
+      await settle()
+      expect(seen.migrate).toHaveBeenLastCalledWith([action === 'retry' ? c : updated])
+    }
+    expect(seen.migrate).toHaveBeenCalledTimes(3)
+    expect(seen.prompts.has('ask')).toBe(false)
+    expect(done().results).toEqual([success(a.client), success(b.client), success(c.client)])
   })
 
   it('every reason has its own body text; only handshake-failed may show the generic one', async () => {

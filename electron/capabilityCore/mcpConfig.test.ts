@@ -23,7 +23,7 @@ import {
   MCP_CONFIG_VERSION,
   MCP_CONFIG_VERSION_ENV,
   classifyMcpEntry,
-  installMcp,
+  installMcp as submitInstall,
   listCustomMcpProfiles,
   mcpServerEntry,
   packagedMcpLauncherAvailable,
@@ -31,7 +31,7 @@ import {
   registerCustomMcpProfile,
   repairStaleMcpConfigs,
   removeCustomMcpProfile,
-  uninstallMcp,
+  uninstallMcp as submitRevoke,
 } from './mcpConfig'
 import { genericMcpSnippet } from '../../src/ui/onboarding/mcpGenericSnippet'
 import { createMcpConnectionContext } from './mcpConnectionContext'
@@ -46,6 +46,16 @@ import {
   signMcpClient,
   verifyMcpClient,
 } from './security'
+
+// Existing synchronous cases simulate selecting the displayed row before clicking.
+// Interleaving cases carry a frozen observation across the edit in mcpHostMigration.test.
+function installMcp(client = 'claude') {
+  const seen = readMcpInfo(0).clients[client]
+  return submitInstall({ client, revision: seen?.revision ?? '', intent: seen?.installed ? 'rewrite' : 'connect' })
+}
+function uninstallMcp(client = 'claude') {
+  return submitRevoke({ client, revision: readMcpInfo(0).clients[client]?.revision ?? '', intent: 'revoke' })
+}
 
 const roots: string[] = []
 function tempHome(): string {
@@ -801,7 +811,177 @@ describe('capabilityCore/mcpConfig', () => {
   })
 })
 
-describe('custom MCP client profiles', () => {
+describe('custom MCP client profiles', async () => {
+  const { watchMcpProfiles } = await import('./mcpProfiles')
+  const { once } = await import('node:events')
+  const { createRequire } = await import('node:module')
+  const { execFile } = await import('node:child_process')
+  const { promisify } = await import('node:util')
+  const registry = () => path.join(homeDir, '.nomi-cap', 'mcp-client-profiles.json')
+  // Atomic replacement changes the underlying file even when its bytes match.
+  const fileId = () => fs.statSync(registry(), { bigint: true }).ino
+  const manual = (key: string) => ({ key, label: key, format: 'toml', configPath: path.join(homeDir, key + '.toml') })
+
+  it.each(['EIO', 'ENOENT', '[{', '{}', 'null'])('keeps the registry untouched on %s and accepts the next valid change', (fault) => {
+    const file = registry()
+    const valid = JSON.stringify([manual('a')])
+    const original = fault.startsWith('E') ? valid : fault
+    const read = fs.readFileSync
+    fs.writeFileSync(file, original)
+    const initialId = fileId()
+    const fail = vi.spyOn(fs, 'readFileSync').mockImplementation(((target, options) => {
+      if (target === file && fault.startsWith('E')) throw Object.assign(new Error(fault), { code: fault })
+      return read(target, options)
+    }) as typeof fs.readFileSync)
+    for (const op of ['manual', 'detect', 'remove']) {
+      fs.writeFileSync(file, original)
+      if (op === 'manual') expect.soft(registerCustomMcpProfile(manual('b'))).toBeNull()
+      if (op === 'detect') recordDetectedMcpClient('B')
+      if (op === 'remove') expect.soft(removeCustomMcpProfile('a')).toBe(false)
+      expect.soft(read(file, 'utf8'), op).toBe(original)
+      expect.soft(fileId(), op).toBe(initialId)
+    }
+    fail.mockRestore()
+    fs.writeFileSync(file, valid)
+    expect(registerCustomMcpProfile(manual('b'))).toMatchObject(manual('b'))
+    expect(fileId()).not.toBe(initialId)
+    expect(listCustomMcpProfiles().map(p => p.key)).toEqual(['a', 'b'])
+  })
+
+  it('preserves opaque neighbors and manual paths across registration, discovery and removal', () => {
+    expect(removeCustomMcpProfile('b')).toBe(false)
+    expect(fs.existsSync(registry())).toBe(false)
+    const neighbors = [{ ...manual('a'), future: 2 }, { key: 'newer', unknown: true }, null]
+    fs.writeFileSync(registry(), JSON.stringify(neighbors))
+    recordDetectedMcpClient('B')
+    const updated = { ...manual('b'), configPath: path.join(homeDir, 'updated.toml'), label: 'Renamed' }
+    expect(registerCustomMcpProfile(manual('b'))).toMatchObject(manual('b'))
+    expect(registerCustomMcpProfile(updated)).toMatchObject(updated)
+    const before = fs.readFileSync(registry(), 'utf8')
+    const initialId = fileId()
+    expect.soft(registerCustomMcpProfile(updated)).toMatchObject({ ...updated, sourceName: 'B' })
+    expect.soft(registerCustomMcpProfile({ ...updated, detected: true, configPath: '' })).toBeNull()
+    recordDetectedMcpClient('B')
+    expect.soft(fileId()).toBe(initialId)
+    expect.soft(fs.readFileSync(registry(), 'utf8')).toBe(before)
+    expect.soft(listCustomMcpProfiles()).toMatchObject([manual('a'), { ...updated, detected: false, sourceName: 'B' }])
+    expect(removeCustomMcpProfile('b')).toBe(true)
+    expect(JSON.parse(fs.readFileSync(registry(), 'utf8'))).toEqual(neighbors)
+  })
+
+  it('watches a missing registry without seeding it and observes the first registration', async () => {
+    const watch = vi.spyOn(fs, 'watchFile')
+    const file = registry()
+    try {
+      watchMcpProfiles()
+      expect(fs.existsSync(file)).toBe(false)
+      const watcher = watch.mock.results[0].value as fs.StatWatcher
+      const [missing] = await once(watcher, 'change')
+      expect(missing.size).toBe(0)
+      const created = once(watcher, 'change')
+      recordDetectedMcpClient('B')
+      expect(listCustomMcpProfiles()).toMatchObject([{ key: 'b', detected: true }])
+      const [current] = await created
+      expect(current.size).toBe(fs.statSync(file).size)
+    } finally {
+      fs.unwatchFile(file)
+    }
+  })
+
+  it('does not commit or release another owner’s lease, then allows retry', () => {
+    const file = registry()
+    const lockDir = file + '.lock'
+    const owner = path.join(lockDir, 'owner.json')
+    const read = fs.readFileSync
+    const seed = JSON.stringify([manual('a')])
+    fs.writeFileSync(file, seed)
+    const intercept = vi.spyOn(fs, 'readFileSync').mockImplementation(((target, options) => {
+      const result = read(target, options)
+      if (target === file && fs.existsSync(owner)) {
+        const other = { ...JSON.parse(read(owner, 'utf8')), host: 'other-host', nonce: 'other-owner' }
+        fs.writeFileSync(owner, JSON.stringify(other))
+      }
+      return result
+    }) as typeof fs.readFileSync)
+    expect(registerCustomMcpProfile(manual('b'))).toBeNull()
+    intercept.mockRestore()
+    expect(removeCustomMcpProfile('a')).toBe(false)
+    expect(JSON.parse(read(owner, 'utf8')).nonce).toBe('other-owner')
+    expect(read(file, 'utf8')).toBe(seed)
+    fs.renameSync(lockDir, lockDir + '-retired')
+    expect(registerCustomMcpProfile(manual('b'))).toMatchObject(manual('b'))
+  })
+
+  // Hold the first writer after its real read. The second either sees the live lease
+  // or (on the old implementation) finishes its stale-snapshot update before resuming it.
+  const writer = `
+    const fs = require('node:fs')
+    const path = require('node:path')
+    const [role, op, file, root] = process.argv.slice(2)
+    const { registerCustomMcpProfile, removeCustomMcpProfile } = require(root + '/mcpCustomProfiles.ts')
+    const { recordDetectedMcpClient } = require(root + '/mcpDetectedClients.ts')
+    const flag = name => path.join(path.dirname(file), name)
+    const trace = event => fs.appendFileSync(flag('trace'), [process.pid, role, op, event].join(':') + '\\n')
+    function wait(name) {
+      const pause = new Int32Array(new SharedArrayBuffer(4))
+      const end = Date.now() + 10000
+      while (!fs.existsSync(flag(name))) {
+        if (Date.now() > end) throw new Error('missing ' + name)
+        Atomics.wait(pause, 0, 0, 5)
+      }
+    }
+    const mark = name => fs.writeFileSync(flag(name), '1')
+    const read = fs.readFileSync
+    const owner = path.join(file + '.lock', 'owner.json')
+    fs.readFileSync = (target, ...args) => {
+      const bytes = read(target, ...args)
+      if (target === file) {
+        trace('read')
+        if (role === 'first') { mark('read'); wait('resume') }
+      }
+      if (role === 'second' && target === owner && JSON.parse(bytes).pid !== process.pid && !fs.existsSync(flag('resume'))) {
+        trace('contended')
+        mark('resume')
+      }
+      return bytes
+    }
+    if (role === 'second') { mark('ready'); wait('read') } else wait('ready')
+    if (op === 'manual') {
+      if (!registerCustomMcpProfile({ key: 'b', label: 'Manual', configPath: flag('b.toml'), format: 'toml' })) throw Error('failed registration')
+    } else if (op === 'remove') {
+      if (!removeCustomMcpProfile('a')) throw Error('failed removal')
+    } else recordDetectedMcpClient(op)
+    trace('done')
+    if (role === 'second' && !fs.existsSync(flag('resume'))) mark('resume')
+  `
+
+  it.each([
+    ['manual', 'C', 'abc'], ['C', 'manual', 'abc'],
+    ['manual', 'B', 'ab'], ['B', 'manual', 'ab'], ['remove', 'C', 'c'],
+  ])('serializes independent writers %s then %s', async (first, second, expected) => {
+    const loader = createRequire(import.meta.url).resolve('tsx/cjs')
+    const script = path.join(homeDir, 'profile-writer.cjs')
+    const file = registry()
+    const dir = path.dirname(file)
+    fs.writeFileSync(file, JSON.stringify([manual('a')]))
+    fs.writeFileSync(script, writer)
+    const run = (role: string, op: string) => promisify(execFile)(originalExecPath,
+      ['--require', loader, script, role, op, file, path.resolve('electron/capabilityCore')],
+      { env: { ...process.env, HOME: homeDir, USERPROFILE: homeDir, [CAPABILITY_DIR_ENV]: dir }, windowsHide: true, timeout: 20000 })
+    const results = await Promise.allSettled([run('first', first), run('second', second)])
+    for (const result of results) if (result.status === 'rejected') throw result.reason
+    const trace = fs.readFileSync(path.join(dir, 'trace'), 'utf8')
+    const raw = JSON.parse(fs.readFileSync(file, 'utf8')) as { key: string }[]
+    const listed = listCustomMcpProfiles()
+    console.info('profile writers exited 0', trace.trim(), JSON.stringify({ raw, listed }))
+    expect(raw.map(row => row.key).sort().join(''), trace).toBe(expected)
+    expect(listed.map(row => row.key).sort().join(''), trace).toBe(expected)
+    if (expected.includes('b')) expect(listed.find(p => p.key === 'b')).toMatchObject({
+      label: 'Manual', configPath: path.join(dir, 'b.toml'), format: 'toml', detected: false,
+    })
+    expect(trace).toContain('second:' + second + ':contended')
+  })
+
   it('registers a new custom profile and lists it', () => {
     const configuredPath = path.join(homeDir, 'sample-assistant', 'mcp.json')
     fs.mkdirSync(path.dirname(configuredPath), { recursive: true })

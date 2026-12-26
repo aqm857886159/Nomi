@@ -18,10 +18,11 @@ export type McpClientProfile = {
   sourceName?: string
 }
 // 状态/诊断词表的唯一 owner 是中立契约层 electron/shared/mcpConnectionContract.ts（主进程与渲染层同源）。
-import type { McpClientUsage, McpConfigState, McpOnboarding, McpVerifyReason } from '../../electron/shared/mcpConnectionContract'
+import type { McpTarget, McpTargetConflict, McpClientUsage, McpConfigState, McpOnboarding, McpVerifyReason } from '../../electron/shared/mcpConnectionContract'
 export type { McpClientUsage, McpConfigState, McpVerifyReason }
 
 export type McpClientInfo = {
+  revision?: string
   installed: boolean
   /** 宿主应用本机有安装痕迹；与 Nomi 配置是否写入独立。未安装的不进一键列表。 */
   appInstalled: boolean
@@ -38,24 +39,24 @@ export type McpWriteRefusal = 'unknown-client' | 'client-not-installed' | 'isola
 
 export type McpInstallResult =
   | { ok: true; client: string; configPath: string; backupPath: string | null }
-  | { ok: false; client: string; configPath: string; backupPath: null; reason: McpWriteRefusal }
+  | { ok: false; client: string; configPath: string; backupPath: null; reason: McpWriteRefusal | McpTargetConflict }
 
 export type McpUninstallResult =
   | { ok: true; client: string }
-  | { ok: false; client: string; reason: McpWriteRefusal }
+  | { ok: false; client: string; reason: McpWriteRefusal | McpTargetConflict }
 
 /** 迁移到本机直连（mcpHostMigration）的投影。 */
 export type McpMigrationFailure =
   | 'not-migratable' | 'client-not-installed' | 'isolated-instance' | 'config-unreadable'
   | 'http-unavailable' | 'backup-failed' | 'write-failed' | 'host-changed' | 'read-only'
 export type McpMigrationState = {
-  hosts: { client: string; label: string }[]
+  hosts: (McpTarget & { label: string })[]
   /** 「以后再说」按它记：到下一版再问。 */
   appVersion: string
 }
 export type McpMigrationResult =
   | { client: string; ok: true; kind: 'http' | 'forwarder'; backupPath: string | null }
-  | { client: string; ok: false; reason: McpMigrationFailure }
+  | { client: string; ok: false; reason: McpMigrationFailure; targetChanged?: true }
 
 export type McpInfo = {
   tokenReady: boolean

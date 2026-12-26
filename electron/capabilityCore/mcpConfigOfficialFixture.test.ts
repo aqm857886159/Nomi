@@ -26,7 +26,7 @@ vi.mock('node:os', async (importOriginal) => {
   return { ...actual, default: { ...actual, homedir: () => homeDir }, homedir: () => homeDir }
 })
 
-import { buildMcpOnboarding, installMcp, mcpServerEntry, uninstallMcp } from './mcpConfig'
+import { buildMcpOnboarding, readMcpInfo, installMcp, mcpServerEntry, uninstallMcp } from './mcpConfig'
 import { CAPABILITY_DIR_ENV, ensureToken, readToken, verifyMcpClient } from './security'
 
 const FIXTURE = 'tests/fixtures/standard-formats/mcp/.mcp.json'
@@ -53,7 +53,7 @@ describe('MCP 官方配置样例（R31 夹具对账）', () => {
     fs.mkdirSync(path.dirname(cursorPath), { recursive: true })
     fs.writeFileSync(cursorPath, officialConfig)
 
-    expect(installMcp('cursor').ok).toBe(true)
+    expect(installMcp({ client: 'cursor', revision: readMcpInfo(0).clients.cursor.revision, intent: 'connect' }).ok).toBe(true)
 
     const after = JSON.parse(fs.readFileSync(cursorPath, 'utf8'))
     expect(after.mcpServers.filesystem).toEqual(officialFilesystemEntry)
@@ -66,8 +66,8 @@ describe('MCP 官方配置样例（R31 夹具对账）', () => {
     fs.mkdirSync(path.dirname(cursorPath), { recursive: true })
     fs.writeFileSync(cursorPath, officialConfig)
 
-    installMcp('cursor')
-    uninstallMcp('cursor')
+    installMcp({ client: 'cursor', revision: readMcpInfo(0).clients.cursor.revision, intent: 'connect' })
+    uninstallMcp({ client: 'cursor', revision: readMcpInfo(0).clients.cursor.revision, intent: 'revoke' })
 
     const after = JSON.parse(fs.readFileSync(cursorPath, 'utf8'))
     expect(after.mcpServers.nomi).toBeUndefined()
