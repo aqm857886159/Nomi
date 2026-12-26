@@ -124,6 +124,9 @@ export function mentionAsFileName(url: string): string {
   return `「${name || '素材'}」`
 }
 
+/** 非编辑态 Prompt 预览：与最终发送口径相同，绝不显示内部 @[asset:URL] 标记。 */
+export const projectPromptForDisplay = projectPromptMentions
+
 // 删标记后清理多余空格/标点前空白(「 @image1  走」→「@image1 走」)。最终投影与
 // removeMention 同源调用(对抗评审 must-fix:别两处各清各的导致行为漂移)。
 export function collapsePromptWhitespace(text: string): string {

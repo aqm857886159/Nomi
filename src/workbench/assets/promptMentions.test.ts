@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { encodeMention, mentionUrlsInOrder, parsePromptSegments, hasMentions, projectPromptForSend, removeMention } from './promptMentions'
+import { encodeMention, mentionUrlsInOrder, parsePromptSegments, hasMentions, projectPromptForDisplay, projectPromptForSend, removeMention } from './promptMentions'
 
 const A = 'nomi-local://asset/p/a.png'
 const B = 'https://pub/b.png'
@@ -54,6 +54,11 @@ describe('projectPromptForSend (R6 单源)', () => {
   it('同一素材多次引用 → 同一编号', () => {
     const prompt = `${encodeMention(A)} 再次 ${encodeMention(A)}`
     expect(projectPromptForSend(prompt, [A])).toBe('@image1 再次 @image1')
+  })
+
+  it('非编辑态预览与最终发送使用同一 @imageN 口径，不泄露内部 URL 标记', () => {
+    const prompt = `${encodeMention(B)} 看向 ${encodeMention(A)}`
+    expect(projectPromptForDisplay(prompt, [A, B])).toBe('@image2 看向 @image1')
   })
 
   it('按媒体类型投影视频/音频引用', () => {
