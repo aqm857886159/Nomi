@@ -1,0 +1,54 @@
+{
+  "aliasBoundInput": {
+    "action": "set_key"
+  },
+  "alsoCovers": null,
+  "contractId": "model.onboarding.setup",
+  "description": "Save a user-provided key. The user has explicitly given you the key and asked you to put it in, instead of pasting it themselves. Never ask the user for a key they have not offered, never read one out of a file or an environment variable, never print it back and never put it in a message. If the user would rather paste it themselves, use connect_model_provider, which opens Nomi's own page. This call cannot decide where the key is sent: the address comes from the connection, and changing it needs the user on that page. vendorKey is the connection id. apiKey is the key exactly as the provider issued it.",
+  "effect": "reversible_local",
+  "effectGroups": null,
+  "examples": [
+    {
+      "arguments": {
+        "apiKey": "<the key the user gave you>",
+        "vendorKey": "example-relay"
+      },
+      "when": "The user pasted their key to you and asked you to save it:"
+    }
+  ],
+  "execution": {
+    "timeoutMs": 60000
+  },
+  "internalGroup": null,
+  "mcpTransportFields": null,
+  "name": "set_provider_key",
+  "nextAction": "none",
+  "profileReason": "headlessHost",
+  "profiles": [
+    "mcp"
+  ],
+  "promptGuidelines": [
+    "Keys are never returned. Check presence via nomi_read target=models."
+  ],
+  "promptSnippet": "Save a user-provided key.",
+  "publishedJsonSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "apiKey": {
+        "description": "Only the exact key offered by the user for this purpose. Never ask for it, echo it or save it to a file.\nmaxLength=4096.",
+        "pattern": "[\\s\\S]",
+        "type": "string"
+      },
+      "vendorKey": {
+        "description": "Copy ID from nomi_read target=models.\nmaxLength=160.",
+        "pattern": "\\S",
+        "type": "string"
+      }
+    },
+    "required": [
+      "vendorKey",
+      "apiKey"
+    ],
+    "type": "object"
+  }
+}

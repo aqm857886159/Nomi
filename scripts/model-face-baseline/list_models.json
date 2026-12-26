@@ -1,0 +1,51 @@
+{
+  "aliasBoundInput": null,
+  "alsoCovers": null,
+  "contractId": "generation.context.read",
+  "description": "Read the models the user has connected: each model's modes, parameters with allowed values, and reference slots. Before choosing a model or any parameter in add_shots, add_anchors or update_shots, and when the user asks which models can do something. It cannot connect a model or take an API key (start_model_setup). Never invent a model name — copy the exact full name returned here. kind (image, video or audio) narrows the catalog; model (a full name from the list) returns that one model in full. Nothing changes; it only reads.",
+  "effect": "read",
+  "effectGroups": null,
+  "examples": [
+    {
+      "arguments": {
+        "kind": "video"
+      },
+      "when": "Which models can make video:"
+    }
+  ],
+  "execution": {
+    "timeoutMs": 30000
+  },
+  "internalGroup": "models",
+  "mcpTransportFields": null,
+  "name": "list_models",
+  "nextAction": "none",
+  "profileReason": "mcpHandwrittenTransport",
+  "profiles": [
+    "internal"
+  ],
+  "promptGuidelines": [
+    "Read before you write: use only IDs read in this conversation."
+  ],
+  "promptSnippet": "Read the models the user has connected: each model's modes, parameters with allowed values, and reference slots.",
+  "publishedJsonSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "kind": {
+        "description": "Only models that produce this kind of media.",
+        "enum": [
+          "image",
+          "video",
+          "audio"
+        ],
+        "type": "string"
+      },
+      "model": {
+        "description": "Full name of one model to read in full — the same name this verb returns and add_shots, add_anchors or update_shots takes.",
+        "pattern": "\\S",
+        "type": "string"
+      }
+    },
+    "type": "object"
+  }
+}
