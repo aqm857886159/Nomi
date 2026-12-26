@@ -14,7 +14,7 @@
 //      第一个真调用才冷启，再用宿主那条 initialize 在上游补握手、转发这一次、告诉宿主列表变了。
 //      上游会话跟哪个实例握的手记在 sessionWith，一张表（docs/plan/2026-12-17-mcp-session-home.md ★4）决定每一帧去哪。
 // 必须 electron-free：转发口跑在裸 Node 上。
-import type { JSONRPCMessage, JSONRPCRequest, Transport } from '@modelcontextprotocol/server'
+import { isJSONRPCRequest, isJSONRPCResponse, JSONRPC_VERSION, type JSONRPCMessage, type JSONRPCRequest, type Transport } from '@modelcontextprotocol/server'
 import type { StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
 import { isTransportLevelFailure, outboundRequestWasNeverWritten } from '../outboundDispatchEvidence'
 import { ignoreExpectedError } from '../shared/expectedError'
@@ -46,7 +46,6 @@ const PROBE_ATTEMPTS = 4
 const IDEMPOTENT_METHODS = /^(ping|tools\/list|resources\/(list|read|templates\/list)|prompts\/(list|get)|completion\/complete|logging\/setLevel)$/
 
 type FailureKind = 'unreachable' | 'session-lost' | 'unauthenticated' | 'interrupted' | 'other'
-type PendingRequest = { token: symbol; method: string; fail: (kind: FailureKind) => void }
 
 /** 上游发送失败的原因：只看 HTTP 状态与是否根本没连上，不看文案。 */
 function classifyUpstreamFailure(error: unknown): FailureKind {
@@ -63,10 +62,6 @@ function failureMessage(kind: FailureKind): string {
   if (kind === 'unauthenticated') return NOMI_AUTH_MESSAGE
   if (kind === 'interrupted') return NOMI_INTERRUPTED_MESSAGE
   return 'Nomi 请求失败，请先核对操作结果，不要直接重发。 / Nomi request failed; check the result before retrying.'
-}
-
-function requestIdOf(message: JSONRPCMessage): string | number | undefined {
-  return 'method' in message && 'id' in message && (typeof message.id === 'string' || typeof message.id === 'number') ? message.id : undefined
 }
 
 /** 重新握手后，宿主手里的三份列表可能已经过时（冷启后才读得到技能库；Nomi 换了版本）：照规范发 list_changed 让它重列。 */
@@ -96,7 +91,7 @@ export async function bridgeStdioToHttp(
   hooks: Readonly<{ onError?: (error: Error) => void; onClose?: (inFlightAtClose: number) => void; offline?: OfflineDiscovery }> = {},
 ): Promise<void> {
   const offline = hooks.offline
-  const pendingRequests = new Map<string | number, PendingRequest>()
+  const pendingRequests = new Map<string | number, { method: string }>()
   // 桥自己发的请求（ping 探活 / 重握手）：回复只给桥，不转给宿主。
   const internal = new Map<string, { resolve: () => void; reject: (error: Error) => void }>()
   let closing = false
@@ -124,14 +119,14 @@ export async function bridgeStdioToHttp(
   }
 
   // 宿主当初那条 initialize：上游会话作废时用它原样重握手（同一个宿主、同一份能力声明）。
-  let hostInitialize: (JSONRPCMessage & { method: string; params?: unknown }) | null = null
+  let hostInitialize: JSONRPCRequest | null = null
   let internalSeq = 0
   let recovering: Promise<boolean> | null = null
   // 上游这条会话是跟哪个 Nomi 实例握的手（offline 才用）。null = 上游没有可用会话（本地答的握手 / 实例已经走了）。
   let sessionWith: string | null = null
   let booting: Promise<void> | null = null
 
-  const internalCall = (method: string, params: unknown): Promise<void> => {
+  const internalCall = (method: string, params: JSONRPCRequest['params']): Promise<void> => {
     const id = `nomi-bridge-${(internalSeq += 1)}`
     return new Promise<void>((resolve, reject) => {
       const timer = setTimeout(() => internal.get(id)?.reject(new Error(`${method} timed out`)), INTERNAL_CALL_TIMEOUT_MS)
@@ -139,7 +134,7 @@ export async function bridgeStdioToHttp(
         resolve: () => { clearTimeout(timer); internal.delete(id); resolve() },
         reject: (error) => { clearTimeout(timer); internal.delete(id); reject(error) },
       })
-      upstream.send({ jsonrpc: '2.0', id, method, params } as JSONRPCMessage, {
+      upstream.send({ jsonrpc: JSONRPC_VERSION, id, method, params }, {
         onRequestStreamEnd: () => internal.get(id)?.reject(new Error(`${method} response stream interrupted`)),
       }).catch((error: unknown) => {
         internal.get(id)?.reject(error instanceof Error ? error : new Error(String(error)))
@@ -157,9 +152,9 @@ export async function bridgeStdioToHttp(
         const handshakeWith = offline?.instance() ?? null
         await internalCall(init.method, init.params)
         if (closing) return false
-        await upstream.send({ jsonrpc: '2.0', method: 'notifications/initialized' } as JSONRPCMessage)
+        await upstream.send({ jsonrpc: JSONRPC_VERSION, method: 'notifications/initialized' })
         sessionWith = handshakeWith
-        for (const method of LIST_CHANGED_NOTIFICATIONS) await downstream.send({ jsonrpc: '2.0', method } as JSONRPCMessage).catch(report)
+        for (const method of LIST_CHANGED_NOTIFICATIONS) await downstream.send({ jsonrpc: JSONRPC_VERSION, method }).catch(report)
         return true
       } catch (error) {
         if (!closing) report(error)
@@ -206,8 +201,8 @@ export async function bridgeStdioToHttp(
   }
 
   /** 冷启单飞：并发的真调用共用一次启动；宿主取消只撤自己的等待，不撤别人的启动。 */
-  const bootOnce = (discovery: OfflineDiscovery & { boot: NonNullable<OfflineDiscovery['boot']> }, signal: AbortSignal): Promise<void> => {
-    booting ??= discovery.boot(lifetime.signal).finally(() => { booting = null })
+  const bootOnce = (boot: NonNullable<OfflineDiscovery['boot']>, signal: AbortSignal): Promise<void> => {
+    booting ??= boot(lifetime.signal).finally(() => { booting = null })
     return new Promise<void>((resolve, reject) => {
       const onAbort = () => reject(signal.reason ?? new Error('MCP request cancelled'))
       if (signal.aborted) return onAbort()
@@ -253,7 +248,7 @@ export async function bridgeStdioToHttp(
     let recovered: boolean
     try {
       // 真调用先确保有一个真能连上的 Nomi（广告在、端口却不受理的旧实例由冷启核退役后重拉）；Nomi 好好开着时这一步立即返回。
-      if (!passive && boot) await bootOnce({ ...discovery, boot }, waiter.signal)
+      if (!passive && boot) await bootOnce(boot, waiter.signal)
       recovered = !waiter.signal.aborted && await recoverSession()
     } catch (error) {
       if (waiter.signal.aborted || closing) return
@@ -274,14 +269,14 @@ export async function bridgeStdioToHttp(
     const fail = (kind: FailureKind) => {
       if (id !== undefined) replyError(id, failureMessage(kind))
     }
-    const attempt = { token: Symbol(), method, fail }
+    const attempt = { method }
     if (id !== undefined) pendingRequests.set(id, attempt)
 
     // send 拒绝和 SSE 提前结束只结算一次。重试沿用宿主 id，旧流的 EOF 不能结算新尝试。
     const recoverFailure = async (kind: FailureKind, error?: unknown) => {
       if (closing) return
       if (id !== undefined) {
-        if (pendingRequests.get(id)?.token !== attempt.token) return
+        if (pendingRequests.get(id) !== attempt) return
         pendingRequests.delete(id)
       }
       report(error ?? new Error(`${method} response stream interrupted`))
@@ -290,10 +285,10 @@ export async function bridgeStdioToHttp(
         sessionWith = null
         return answerLocally(offline, message as JSONRPCRequest)
       }
-      if (!allowRecovery || method === 'initialize') return attempt.fail(kind)
+      if (!allowRecovery || method === 'initialize') return fail(kind)
       // 只有本次 POST 直接返回 404 才能确定没有执行。后续 ping 的 404 不能证明这一点。
       if (kind === 'session-lost') {
-        if (!(await recoverSession())) return attempt.fail('session-lost')
+        if (!(await recoverSession())) return fail('session-lost')
       } else if (kind === 'unreachable' || kind === 'interrupted') {
         const state = await probeUpstream()
         // Nomi 走了：被动帧照没开处理；真调用只有能证明一个字节都没写出去才可以冷启后再发（受理后断掉的绝不重放）。
@@ -308,10 +303,10 @@ export async function bridgeStdioToHttp(
             return route(offline, message, id, false)
           }
         }
-        if (state === 'down') return attempt.fail('unreachable')
-        if (state === 'session-lost' && !(await recoverSession())) return attempt.fail('session-lost')
-        if (!IDEMPOTENT_METHODS.test(method)) return attempt.fail('interrupted')
-      } else return attempt.fail(kind)
+        if (state === 'down') return fail('unreachable')
+        if (state === 'session-lost' && !(await recoverSession())) return fail('session-lost')
+        if (!IDEMPOTENT_METHODS.test(method)) return fail('interrupted')
+      } else return fail(kind)
       await forward(message, id, false)
     }
 
@@ -326,16 +321,16 @@ export async function bridgeStdioToHttp(
   }
 
   downstream.onmessage = (message) => {
-    const id = requestIdOf(message)
-    if (id !== undefined && 'method' in message && message.method === 'initialize') {
-      hostInitialize = message
+    const request = isJSONRPCRequest(message) ? message : undefined
+    if (request?.method === 'initialize') {
+      hostInitialize = request
       sessionWith = null
     }
-    void (offline ? route(offline, message, id) : forward(message, id))
+    void (offline ? route(offline, message, request?.id) : forward(message, request?.id))
   }
   upstream.onmessage = (message) => {
     if (closing) return
-    if (('result' in message || 'error' in message) && message.id != null) {
+    if (isJSONRPCResponse(message) && message.id != null) {
       const call = typeof message.id === 'string' ? internal.get(message.id) : undefined
       const pending = pendingRequests.get(message.id)
       if ('result' in message && (call || pending?.method === 'initialize')) {
