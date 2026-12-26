@@ -1,0 +1,52 @@
+{
+  "aliasBoundInput": null,
+  "alsoCovers": null,
+  "contractId": "production.run.cancel",
+  "description": "Cancel a production run. The user wants to terminate the run. To discard one generation draft use nomi_operation_cancel. Copy projectId and runId from the run. Cancellation cannot be undone. The external host controls confirmation.",
+  "effect": "irreversible",
+  "effectGroups": null,
+  "examples": [
+    {
+      "arguments": {
+        "projectId": "p-1",
+        "runId": "r-1"
+      },
+      "when": "Terminate a run."
+    }
+  ],
+  "execution": {
+    "timeoutMs": 60000
+  },
+  "internalGroup": null,
+  "mcpTransportFields": null,
+  "name": "nomi_run_cancel",
+  "nextAction": "none",
+  "profileReason": "headlessHost",
+  "profiles": [
+    "mcp"
+  ],
+  "promptGuidelines": [
+    "Pass projectId and runId. Finished artifacts stay in the project. For a temporary stop use nomi_run_control with action=pause."
+  ],
+  "promptSnippet": "Cancel a production run.",
+  "publishedJsonSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "projectId": {
+        "description": "Project containing this run.",
+        "pattern": "[\\s\\S]",
+        "type": "string"
+      },
+      "runId": {
+        "description": "Run ID.\nmaxLength=160.",
+        "pattern": "\\S",
+        "type": "string"
+      }
+    },
+    "required": [
+      "runId",
+      "projectId"
+    ],
+    "type": "object"
+  }
+}

@@ -1,0 +1,45 @@
+{
+  "aliasBoundInput": null,
+  "alsoCovers": null,
+  "contractId": "generation.cancel",
+  "description": "Cancel one generation draft. The user wants to discard a draft. To stop a production run use nomi_run_cancel. Copy operationId from the draft. Cancellation cannot be undone. The external host controls confirmation.",
+  "effect": "irreversible",
+  "effectGroups": null,
+  "examples": [
+    {
+      "arguments": {
+        "operationId": "op-1"
+      },
+      "when": "Discard a draft."
+    }
+  ],
+  "execution": {
+    "timeoutMs": 60000
+  },
+  "internalGroup": null,
+  "mcpTransportFields": null,
+  "name": "nomi_operation_cancel",
+  "nextAction": "none",
+  "profileReason": "headlessHost",
+  "profiles": [
+    "mcp"
+  ],
+  "promptGuidelines": [
+    "Pass operationId from the draft. For an uncertain submission use nomi_operation_control with action=reconcile."
+  ],
+  "promptSnippet": "Cancel one generation draft.",
+  "publishedJsonSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "operationId": {
+        "description": "Draft ID.\nmaxLength=160.",
+        "pattern": "\\S",
+        "type": "string"
+      }
+    },
+    "required": [
+      "operationId"
+    ],
+    "type": "object"
+  }
+}
