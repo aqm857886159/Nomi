@@ -41,7 +41,8 @@ vi.mock("../assets/localAssetFile", async (importOriginal) => ({
   readNomiLocalAsset: (url: string) => url.startsWith("nomi-local://frame") ? { bytes: FRAME_PNG, contentType: "image/png" }
     : url.endsWith(".pdf") ? { bytes: PDF, contentType: "application/pdf" } : null,
 }));
-vi.mock("../assets/projectAssetStore", () => ({
+vi.mock("../assets/projectAssetStore", async (importOriginal) => ({
+  ...await importOriginal<typeof import("../assets/projectAssetStore")>(),
   resolveProjectAgentAttachmentClaims: (_projectId: string, claims: ReadonlyArray<{ assetId: string }>) => claims.map((claim) => ({
     assetId: claim.assetId, contentHash: `hash-${claim.assetId}`, version: 1,
     display: { url: `nomi-local://asset/parity/${claim.assetId}.pdf`, fileName: `${claim.assetId}.pdf`,
