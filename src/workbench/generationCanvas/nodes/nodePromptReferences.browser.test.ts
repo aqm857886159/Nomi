@@ -34,6 +34,11 @@ import { withCanvasGestureContext } from './src/workbench/generationCanvas/event
 import { makeChangeId } from './electron/shared/agentCapabilities/changeId'
 import { useGenerationCanvasStore } from './src/workbench/generationCanvas/store/generationCanvasStore'
 import { normalizeStoreSnapshot } from './src/workbench/generationCanvas/store/canvasSnapshotNormalizer'
+import { useWorkbenchStore } from './src/workbench/workbenchStore'
+import { createProjectSessionTestHarness } from './src/workbench/project/projectSessionTestHarness'
+import { canvasSlashMenu, useNodePromptAssist } from './src/workbench/generationCanvas/nodes/nodePromptRewrite'
+import { NodePromptOptimizer } from './src/workbench/generationCanvas/nodes/NodePromptOptimizer'
+import { NodePromptAssistNotice } from './src/workbench/generationCanvas/nodes/NodePromptAssistNotice'
 import oldCanvas from './tests/fixtures/old-user-data/canvas/v0.24.1-mode-nodes/canvas.json'
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -51,9 +56,11 @@ const PICTURE = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://w
 const image = (id, title, y) => ({ id, kind: 'image', title, categoryId: 'shots', position: { x: 0, y }, status: 'success', result: { id: 'r-' + id, type: 'image', url: urlOf(id), thumbnailUrl: PICTURE, createdAt: 1 } })
 const NAMES = { chen: '陈默', rainy: '陈默 · 雨夜.jpg', lin: '林夏 · 定妆', shop: '深夜便利店' }
 const called = Object.fromEntries(Object.entries(NAMES).map(([id, title]) => [urlOf(id), title.split(' · ')[0]]))
-const card = (prompt) => ({
+/** 这张卡是分镜里的哪一镜；不是从分镜来的就没有这两个字段。 */
+const shotMeta = (shot) => (shot ? { storyboardDesignId: 'design', shotId: 'shot-a' } : {})
+const card = (prompt, shot) => ({
   id: 'film', kind: 'video', title: '镜头', categoryId: 'shots', position: { x: 400, y: 0 }, status: 'idle', prompt,
-  meta: { modelKey: 'seedance-2-5', modelVendor: 'kie', archetype: { id: 'seedance-2.5', modeId: 'omni' } },
+  meta: { modelKey: 'seedance-2-5', modelVendor: 'kie', archetype: { id: 'seedance-2.5', modeId: 'omni' }, ...shotMeta(shot) },
 })
 let cardId = 'film'
 const film = () => access.latestNode(cardId)
@@ -67,11 +74,33 @@ function Box({ rig }) {
     id: cardId, subscribe: store.subscribe, getSnapshot: () => film().prompt ?? '',
     write: (prompt) => { rig.writes.push(prompt); store.getState().updateNode(cardId, promptPatch(film(), store.getState().nodes, prompt)) },
   }), [])
-  return React.createElement(PromptEditor, {
-    owner, placeholder: '', onReady: (editor) => { rig.editor = editor }, references: rig.host, mentionReferences: media,
-    slashMenu: { host: 'canvas', rows: () => [], onSelect() {} }, ...rig.mentions,
-  })
+  const [editor, setEditor] = React.useState(null)
+  const assist = useNodePromptAssist({ editor, nodeId: cardId, enabled: true, isVideo: true, getDraft: owner.getSnapshot, shot: () => rig.host.sheet()?.shot ?? '' })
+  return React.createElement(React.Fragment, null,
+    React.createElement(PromptEditor, {
+      owner, placeholder: PLACEHOLDER, onReady: (ready) => { rig.editor = ready; setEditor(ready) }, references: rig.host, mentionReferences: media,
+      slashMenu: canvasSlashMenu({ items: [], hasTextModel: true, editor, assist, getDraft: owner.getSnapshot, onPrompt() {} }), ...rig.mentions,
+    }),
+    React.createElement(NodePromptOptimizer, { assist }), React.createElement(NodePromptAssistNotice, { assist }))
 }
+const PLACEHOLDER = '写这一镜要画的'
+
+/** 假模型：换掉的只有桌面那一头，渲染层整条路都是真的。 */
+const asked = []
+const streams = new Map()
+window.nomiDesktop = {
+  promptLibrary: { textBrain: async () => ({ ok: true, brain: { vendor: 'v', modelKey: 'm' } }) },
+  tasks: {
+    runTextStream: async ({ streamId, request }) => {
+      const emit = (event) => streams.get(streamId)?.(event)
+      asked.push({ prompt: request.prompt, reply: async (text) => { emit({ type: 'delta', delta: text }); emit({ type: 'done', result: { id: 't', status: 'succeeded' } }); await settle() } })
+      return { streamId }
+    },
+    onTextEvent: (streamId, listener) => { streams.set(streamId, listener); return () => streams.delete(streamId) },
+    cancelTextStream: async (streamId) => { asked.stopped = streamId; return { ok: true } },
+  },
+}
+const project = createProjectSessionTestHarness()
 
 /** 和画布卡同一套 @ 候选、同一个选中动作。 */
 const canvasMentions = () => {
@@ -79,9 +108,11 @@ const canvasMentions = () => {
   return { mentionSearch: createMentionSearch(deps), onMentionSelect: createMentionSelect(deps) }
 }
 
-async function mount(prompt, { edges = [], cast = ['chen', 'lin', 'shop'], focus = true, host = {} } = {}) {
+async function mount(prompt, { edges = [], cast = ['chen', 'lin', 'shop'], focus = true, host = {}, shot = '' } = {}) {
   cardId = 'film'
-  store.getState().restoreSnapshot({ nodes: [...cast.map((id, index) => image(id, NAMES[id] ?? '布景' + id, index * 100)), card(prompt)], edges: [], groups: [], selectedNodeIds: [] })
+  asked.length = 0; asked.stopped = null
+  useWorkbenchStore.setState({ storyboardDesignsByDocumentId: { doc: [{ id: 'design', plan: { title: '', anchors: [], shots: [{ index: 1, shotId: 'shot-a', prompt: shot }] } }] } })
+  store.getState().restoreSnapshot({ nodes: [...cast.map((id, index) => image(id, NAMES[id] ?? '布景' + id, index * 100)), card(prompt, shot)], edges: [], groups: [], selectedNodeIds: [] })
   for (const id of edges) store.getState().connectNodes(id, 'film', 'reference')
   return openCard({ focus, host })
 }
@@ -109,6 +140,15 @@ async function openCard({ focus = true, host = {} } = {}) {
 /** 看得见的标签写着什么；没有是空的。 */
 const tag = (rig) => Array.from(rig.editor.view.dom.querySelectorAll('[data-reference-tag]')).filter((part) => part.checkVisibility()).map((part) => part.innerText.replace(/\\n/g, '')).join('｜')
 
+/** 灰着接在后面的那段字；键帽在的话末尾带着「tab」。 */
+const words = (rig) => Array.from(rig.editor.view.dom.querySelectorAll('[data-board="tab.words"]')).filter((part) => part.checkVisibility()).map((part) => part.innerText.replace(/\\n/g, '')).join('｜')
+const height = (rig) => rig.editor.view.dom.getBoundingClientRect().height
+const clickN = async () => { await window.clickOn('[data-board="assist.trigger"]'); await settle() }
+const notice = () => document.querySelector('[data-board^="assist."][role]')?.getAttribute('data-board') ?? ''
+/** 整段蓝底的「/帮写 …」。 */
+const command = (rig) => rig.editor.view.dom.querySelector('[data-prompt-command]')?.textContent ?? ''
+const hint = (rig) => rig.editor.view.dom.querySelector('[data-command-hint]')?.getAttribute('data-command-hint') ?? ''
+
 /** 这一刻的全部真相：字、线（编号和先后都算）、跟着线变的设置、编辑器还能退 / 重做几步、能从画布退几步。 */
 const read = (rig) => ({
   prompt: film().prompt,
@@ -119,6 +159,7 @@ const read = (rig) => ({
   undo: undoDepth(rig.editor.state),
   redo: redoDepth(rig.editor.state),
   tag: tag(rig),
+  words: words(rig),
   at: document.activeElement?.id || (rig.editor.isFocused ? '框里' : '别处'),
 })
 
@@ -130,6 +171,9 @@ const redo = async (rig) => { rig.editor.commands.redo(); await settle() }
 
 /** 字里的 url 换回名字，断言好读。 */
 const chip = (id) => encodeMention(urlOf(id))
+
+/** 本镜写好的字。 */
+const SHOT = '全景，深夜便利店的玻璃门。陈默推开玻璃门，他看见林夏。镜头从店内透过门框向前推近到门外干燥的地面。'
 
 const scenarios = {
   /** 用户原话那条路：一个字一个字写到名字，停手，按一下。 */
@@ -500,6 +544,146 @@ const scenarios = {
     const lines = (edges) => edges.map((edge) => [edge.id, edge.source, edge.target].join(' '))
     return { cards, lines: lines(store.getState().edges), savedLines: lines(oldCanvas.edges) }
   },
+  /** 空卡片：这一镜写好的字灰着，按一下填上，写到的两张一起连。 */
+  async blankCard() {
+    const rig = await mount('', { shot: SHOT, focus: false })
+    const idle = { ...read(rig), height: height(rig), placeholder: Boolean(rig.editor.view.dom.querySelector('[data-placeholder="' + PLACEHOLDER + '"]')), asked: asked.length }
+    rig.editor.commands.focus('end'); await settle()
+    const focused = read(rig)
+    await press('Tab')
+    const filled = { ...read(rig), height: height(rig) }
+    await undo(rig); await settle()
+    const undone = read(rig)
+    await redo(rig)
+    return { idle, focused, filled, undone, redone: read(rig) }
+  },
+  async blankCardTyped() {
+    const rig = await mount('', { shot: SHOT })
+    const before = height(rig)
+    await type('他'); await settle()
+    const typed = { ...read(rig), jump: height(rig) - before }
+    await press('Backspace'); await settle()
+    const emptied = read(rig)
+    await press('Escape'); await settle()
+    const closed = { ...read(rig), placeholder: Boolean(rig.editor.view.dom.querySelector('[data-placeholder="' + PLACEHOLDER + '"]')) }
+    await press('Tab')
+    return { typed, emptied, closed, left: read(rig) }
+  },
+  async blankUnknownShot() {
+    const rig = await mount('')
+    await pause()
+    return { idle: { ...read(rig), placeholder: Boolean(rig.editor.view.dom.querySelector('[data-placeholder="' + PLACEHOLDER + '"]')) } }
+  },
+  /** 组字的时候灰字藏起来，不打断输入法。 */
+  async blankComposing() {
+    const rig = await mount('', { shot: SHOT })
+    await window.compose('lin'); await settle()
+    const composing = read(rig)
+    await window.commit('林'); await settle()
+    return { composing, committed: read(rig) }
+  },
+  /** 接本镜的字：写到哪儿、接出什么。 */
+  async nextClause() {
+    const seen = {}
+    for (const written of ['深夜的风。镜头从店', '全景，', '全景，深夜便利店的玻璃门。', '林夏推开玻璃门', '他透过玻璃门', '镜头', '深夜便利店的']) {
+      const rig = await mount('', { shot: SHOT, cast: ['lin'] })
+      await type(written); await pause()
+      seen[written] = words(rig)
+    }
+    const rig = await mount('', { shot: SHOT })
+    await type('镜头从店')
+    const rushed = read(rig)
+    await pause()
+    const offered = read(rig)
+    await press('Tab')
+    const taken = read(rig)
+    await undo(rig)
+    return { seen, rushed, offered, taken, undone: read(rig), asked: asked.length }
+  },
+  /** 点一下 N 就写；写出来的灰着接在后面，按 Tab 才进提示词。 */
+  async clickToWrite() {
+    const rig = await mount('陈默推开', { shot: SHOT, focus: false }); await pause()
+    const idle = asked.length
+    await clickN()
+    const running = { ...read(rig), asked: asked.length, prompt: asked[0]?.prompt }
+    await asked[0].reply('玻璃门，看见林夏。')
+    const written = read(rig)
+    await press('Tab')
+    const taken = read(rig)
+    await undo(rig)
+    return { idle, running, card: film().prompt, written, taken, undone: read(rig) }
+  },
+  /** 写的时候又打字：这一次不算，也不碍着他。 */
+  async typeWhileWriting() {
+    const rig = await mount('陈默', { shot: SHOT })
+    await clickN()
+    await type('走来'); await settle()
+    const typed = { ...read(rig), notice: notice(), stopped: Boolean(asked.stopped) }
+    await asked[0].reply('推门。')
+    return { typed, late: { ...read(rig), notice: notice() } }
+  },
+  async stopWriting() {
+    const rig = await mount('陈默', { shot: SHOT })
+    await clickN(); await clickN()
+    const stopped = Boolean(asked.stopped)
+    await asked[0].reply('推门。')
+    return { stopped, late: { ...read(rig), notice: notice() } }
+  },
+  /** 没接受就接着打：灰字没了，没写进去。 */
+  async ignoreWritten() {
+    const rig = await mount('陈默', { shot: SHOT })
+    await clickN(); await asked[0].reply('推门。')
+    const written = read(rig)
+    await type('走来'); await settle()
+    return { written, typed: { ...read(rig), notice: notice() } }
+  },
+  /** 空框、又查不到是哪一镜：没有可接的，请他说一句。 */
+  async writeFromNothing() {
+    const rig = await mount('')
+    await clickN()
+    return { command: command(rig), hint: hint(rig), asked: asked.length, card: film().prompt }
+  },
+  /** 手打「/帮写 」、用输入法写要求、回车才跑。 */
+  async command() {
+    const rig = await mount('陈默推开玻璃门')
+    await type(' /帮写'); await settle()
+    const half = command(rig)
+    await type(' '); await settle()
+    const opened = { command: command(rig), hint: hint(rig), card: film().prompt }
+    await window.compose('换成黄昏'); await settle()
+    const composing = { command: command(rig), asked: asked.length }
+    await window.commit('换成黄昏'); await pause()
+    const wanted = { command: command(rig), hint: hint(rig), asked: asked.length, card: film().prompt, list: Boolean(document.querySelector('[role=listbox]')), tag: tag(rig) }
+    await press('Enter')
+    const running = { command: command(rig), asked: asked.length, prompt: asked[0]?.prompt, card: film().prompt }
+    await asked[0].reply('黄昏里，陈默推开玻璃门')
+    const result = { ...read(rig), diff: Array.from(rig.editor.view.dom.querySelectorAll('kbd')).map((key) => key.textContent) }
+    await press('Tab')
+    const taken = read(rig)
+    await undo(rig)
+    return { half, opened, composing, wanted, running, result, taken, undone: read(rig) }
+  },
+  async commandLeft() {
+    const rig = await mount('陈默走来')
+    await type(' /帮写 黄昏'); await settle()
+    const opened = command(rig)
+    await press('Escape')
+    const escaped = { ...read(rig), command: command(rig), asked: asked.length }
+    await type('/帮写 '); await press('Backspace')
+    const backspaced = { ...read(rig), command: command(rig) }
+    await type('read/write '); await settle()
+    const path = command(rig)
+    await type('/write '); await settle()
+    return { opened, escaped, backspaced, path, english: command(rig) }
+  },
+  /** 列表里选「帮写」：往框里填「/帮写 」，不调模型。 */
+  async commandFromList() {
+    const rig = await mount('')
+    await type('/'); await pause()
+    const rows = Array.from(document.querySelectorAll('[role=option]')).map((row) => row.textContent)
+    await press('Tab')
+    return { rows, command: command(rig), hint: hint(rig), asked: asked.length, card: film().prompt, at: read(rig).at }
+  },
   async typeAfterLinkInBox() {
     const rig = await mount('')
     await type('陈默'); await pause()
@@ -514,7 +698,7 @@ const scenarios = {
   },
 }
 window.run = async (name) => {
-  try { return { value: await scenarios[name]() } } catch (error) { return { error: String(error?.stack ?? error) } }
+  try { await project.open('p1'); return { value: await scenarios[name]() } } catch (error) { return { error: String(error?.stack ?? error) } }
 }
 `
 let browser: Browser
@@ -524,9 +708,9 @@ const run = async (name: string) => {
   if (error) throw new Error(error)
   return value
 }
-type Snapshot = { prompt: string; shown: string; chips: number; edges: { id: string; source: string; order?: number }[]; meta: Record<string, unknown>; undo: number; redo: number; tag: string; at: string }
+type Snapshot = { prompt: string; shown: string; chips: number; edges: { id: string; source: string; order?: number }[]; meta: Record<string, unknown>; undo: number; redo: number; tag: string; words: string; at: string }
 /** 除了「还能退几步」和标签出没出来，两个时刻一模一样。 */
-const truth = ({ undo: _undo, redo: _redo, tag: _tag, ...rest }: Snapshot) => rest
+const truth = ({ undo: _undo, redo: _redo, tag: _tag, words: _words, ...rest }: Snapshot) => rest
 const sources = (moment: Snapshot) => moment.edges.map((edge) => edge.source)
 const chip = (id: string) => encodeMention(`nomi-local://asset/${id}.png`)
 
@@ -550,7 +734,7 @@ beforeAll(async () => {
     document.activeElement!.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))
   }, text))
   // 键帽在不在、标签藏没藏都是样式管的：用真样式看。
-  const css = await postcss([tailwindcss({ ...tailwindConfig, content: ['src/workbench/assets/*.tsx', 'src/design/*.tsx'] })]).process('@tailwind base; @tailwind utilities;', { from: undefined })
+  const css = await postcss([tailwindcss({ ...tailwindConfig, content: ['src/workbench/assets/*.{ts,tsx}', 'src/design/*.tsx'] })]).process('@tailwind base; @tailwind utilities;', { from: undefined })
   await openProductPage(page, { styles: [css.css], scripts: [await bundleProduct(HARNESS)] })
 }, 120_000)
 afterAll(async () => { await browser?.close() })
@@ -779,5 +963,109 @@ describe('提示词框里的一步，带着画布上的参考', () => {
     expect(once).toMatchObject({ prompt: `陈默${chip('chen')}`, chips: 1 })
     expect(twice).toMatchObject({ prompt: '陈默', edges: [] })
     expect(thrice.prompt).toBe('')
+  })
+})
+
+describe('写到一半按 Tab，接上这一镜写好的字', () => {
+  const SHOT = '全景，深夜便利店的玻璃门。陈默推开玻璃门，他看见林夏。镜头从店内透过门框向前推近到门外干燥的地面。'
+  const FILLED = `全景，深夜便利店${chip('shop')}的玻璃门。陈默${chip('chen')}推开玻璃门，他看见林夏${chip('lin')}。镜头从店内透过门框向前推近到门外干燥的地面。`
+  type Box = Snapshot & { height: number; jump: number; placeholder: boolean; asked: number }
+  it('空卡片：灰着这一镜的字，没写进项目；点进去按一下填上，写到的三张一起连；⌘Z 一次全退；框的高矮不变', async () => {
+    const { idle, focused, filled, undone, redone } = await run('blankCard') as unknown as Record<string, Box>
+    expect(idle).toMatchObject({ words: SHOT, prompt: '', edges: [], placeholder: false, asked: 0 })
+    expect(focused.words).toBe(`${SHOT}tab`)
+    expect(filled).toMatchObject({ prompt: FILLED, words: '', at: '框里' })
+    expect(sources(filled!)).toEqual(['shop', 'chen', 'lin'])
+    expect(Math.abs(filled!.height - idle!.height)).toBeLessThan(1)
+    expect(truth(undone!)).toEqual(truth(focused!))
+    expect(undone!.words).toBe(`${SHOT}tab`)
+    expect(truth(redone!)).toEqual({ ...truth(filled!), height: undefined })
+  })
+  it('空卡片直接打字：灰字让开、框不跳；删空了又回来；Esc 收起换回原来那句提示，Tab 照旧跳走', async () => {
+    const { typed, emptied, closed, left } = await run('blankCardTyped') as unknown as Record<string, Box>
+    expect(typed).toMatchObject({ words: '', prompt: '他', jump: 0 })
+    expect(emptied!.words).toBe(`${SHOT}tab`)
+    expect(closed).toMatchObject({ words: '', placeholder: true, at: '框里' })
+    expect(left).toMatchObject({ at: 'after', prompt: '' })
+  })
+  it('查不到是哪一镜的空卡片：还是原来那句提示', async () => {
+    const { idle } = await run('blankUnknownShot')
+    expect(idle).toMatchObject({ words: '', placeholder: true })
+  })
+  it('空卡片里组字：灰字藏起来，字照样上屏', async () => {
+    const { composing, committed } = await run('blankComposing')
+    expect(composing!.words).toBe('')
+    expect(committed!.prompt).toBe('林')
+  })
+  it('只有这一小句和本镜一字不差才接，接到下一个标点；对不上、太短、不止一处都不接', async () => {
+    const { seen, rushed, offered, taken, undone, asked } = await run('nextClause') as unknown as Record<string, Snapshot> & { seen: Record<string, string>; asked: number }
+    expect(seen).toEqual({
+      '深夜的风。镜头从店': '内透过门框向前推近到门外干燥的地面。tab',
+      '全景，': '深夜便利店的玻璃门。tab',
+      '全景，深夜便利店的玻璃门。': '陈默推开玻璃门，tab',
+      '林夏推开玻璃门': '', '他透过玻璃门': '', '镜头': '',
+      '深夜便利店的': '玻璃门。tab',
+    })
+    expect(rushed!.words).toBe('')
+    expect(taken).toMatchObject({ prompt: '镜头从店内透过门框向前推近到门外干燥的地面。', words: '', at: '框里' })
+    expect(truth(undone!)).toEqual(truth(offered!))
+    expect(asked).toBe(0)
+  })
+})
+
+describe('帮写：点一下 N 就写，要求打在同一个框里', () => {
+  it('不点不调模型；点一下，写出来的灰着接在后面，按 Tab 才进提示词，写到的图一起连', async () => {
+    const { idle, running, card, written, taken, undone } = await run('clickToWrite') as unknown as { idle: number; card: string; running: Snapshot & { asked: number } } & Record<string, Snapshot>
+    expect(idle).toBe(0)
+    expect(running.asked).toBe(1)
+    expect(running.prompt).toContain('镜头从店内透过门框')
+    expect(card).toBe('陈默推开')
+    expect(written).toMatchObject({ prompt: '陈默推开', words: '玻璃门，看见林夏。tab' })
+    expect(taken).toMatchObject({ prompt: `陈默推开玻璃门，看见林夏${chip('lin')}。`, words: '' })
+    expect(sources(taken!)).toEqual(['lin'])
+    expect(undone).toMatchObject({ prompt: '陈默推开', edges: [] })
+  })
+  it('正在写时又打字：这一次停掉，晚到的字不写进来', async () => {
+    const { typed, late } = await run('typeWhileWriting') as unknown as Record<string, Snapshot & { notice: string; stopped: boolean }>
+    expect(typed).toMatchObject({ prompt: '陈默走来', stopped: true, notice: 'assist.stale' })
+    expect(late).toMatchObject({ prompt: '陈默走来', words: '' })
+  })
+  it('正在写时再点一下 N：停，晚到的字不出来', async () => {
+    const { stopped, late } = await run('stopWriting') as unknown as { stopped: boolean; late: Snapshot & { notice: string } }
+    expect(stopped).toBe(true)
+    expect(late).toMatchObject({ prompt: '陈默', words: '', notice: '' })
+  })
+  it('写出来的不要：接着打字它就没了，什么都没写进去', async () => {
+    const { written, typed } = await run('ignoreWritten') as unknown as Record<string, Snapshot & { notice: string }>
+    expect(written!.words).toBe('推门。tab')
+    expect(typed).toMatchObject({ prompt: '陈默走来', words: '', notice: '' })
+  })
+  it('空框又查不到是哪一镜：点 N 是请他说一句，不调模型', async () => {
+    expect(await run('writeFromNothing')).toEqual({ command: '/帮写 ', hint: '换成黄昏、情绪更紧张…', asked: 0, card: '' })
+  })
+  it('「/帮写 换成黄昏」：整段蓝底，用输入法写，回车才跑；要求一个字都不进提示词；按 Tab 收下', async () => {
+    const { half, opened, composing, wanted, running, result, taken, undone } = await run('command') as unknown as Record<string, Snapshot & Record<string, unknown>> & { half: string }
+    expect(half).toBe('')
+    expect(opened).toMatchObject({ command: '/帮写 ', hint: '换成黄昏、情绪更紧张…', card: '陈默推开玻璃门 ' })
+    expect(composing).toEqual({ command: '/帮写 换成黄昏', asked: 0 })
+    expect(wanted).toMatchObject({ command: '/帮写 换成黄昏', hint: '', asked: 0, card: '陈默推开玻璃门 ', list: false, tag: '' })
+    expect(running).toMatchObject({ command: '', asked: 1, card: '陈默推开玻璃门 ' })
+    expect(running!.prompt).toContain('换成黄昏')
+    expect(result).toMatchObject({ prompt: '陈默推开玻璃门 ', diff: ['tab'] })
+    expect(taken!.prompt).toBe('黄昏里，陈默推开玻璃门')
+    expect(undone!.prompt).toBe('陈默推开玻璃门 ')
+  })
+  it('Esc、删到头都收掉这一段，不留字、不调模型；网址和路径里的不算；英文叫法也认', async () => {
+    const { opened, escaped, backspaced, path, english } = await run('commandLeft') as unknown as Record<string, Snapshot & Record<string, unknown>> & Record<string, string>
+    expect(opened).toBe('/帮写 黄昏')
+    expect(escaped).toMatchObject({ prompt: '陈默走来 ', command: '', asked: 0 })
+    expect(backspaced).toMatchObject({ prompt: '陈默走来 ', command: '' })
+    expect(path).toBe('')
+    expect(english).toBe('/write ')
+  })
+  it('「/」列表里选「帮写」：往框里填「/帮写 」，等他说', async () => {
+    const { rows, ...rest } = await run('commandFromList') as unknown as { rows: string[] }
+    expect(rows[0]).toContain('帮写')
+    expect(rest).toEqual({ command: '/帮写 ', hint: '换成黄昏、情绪更紧张…', asked: 0, card: '', at: '框里' })
   })
 })
