@@ -8,7 +8,8 @@ import { isLaneCommand, laneExecutionFields, laneToolModelDescription, type Lane
 import path from 'node:path';
 import type { LaneNativeTool } from './laneTools.mjs';
 import type { AgentToolResult } from '@earendil-works/pi-agent-core';
-import { createLaneCodingPaths, type LaneTrustedSkillRoots } from './laneCodingPaths.mjs';
+import { createLaneCodingPaths, LaneCodingPathError, type LaneTrustedSkillLocations, type LaneTrustedSkillRoots } from './laneCodingPaths.mjs';
+import { isSkillLogicalLocation, redactSkillHostPath } from '../shared/skillKey.js';
 import type { LaneBashOperations, LaneSandbox } from './laneCodingSandbox.mjs';
 
 /** 跨平台常驻的 7 个 coding 工具名。 */
@@ -104,6 +105,7 @@ export async function loadPiCodingToolFactories(): Promise<PiCodingToolFactories
 export interface LaneCodingToolsInput {
   readonly projectDir: string;
   readonly trustedSkillRoots?: LaneTrustedSkillRoots;
+  readonly trustedSkillLocations?: LaneTrustedSkillLocations;
   readonly canReadProject?: () => Promise<boolean>;
   readonly sandbox: LaneSandbox;
   readonly powerShellOperations?: LaneBashOperations;
@@ -141,7 +143,7 @@ export async function createLaneCodingTools(
 ): Promise<LaneNativeTool[]> {
   const projectDir = path.resolve(input.projectDir);
   const fileSystem = input.fileSystem ?? (await defaultFileSystem());
-  const paths = await createLaneCodingPaths(projectDir, input.trustedSkillRoots);
+  const paths = await createLaneCodingPaths(projectDir, input.trustedSkillRoots, input.trustedSkillLocations);
   const { factories } = input;
   const platform = input.platform ?? process.platform;
   const readPath = async (target: string) => input.canReadProject && !(await input.canReadProject())
@@ -205,36 +207,32 @@ export async function createLaneCodingTools(
   ];
 
   if (platform === 'win32' && factories.createPowerShellTool) {
-    tools.push(
-      factories.createPowerShellTool(projectDir, {
-        ...(input.powerShellOperations
-          ? { operations: withBashTimeout(input.powerShellOperations, input.bashTimeoutMs) }
-          : {}),
-        spawnHook: laneBashSpawnHook(projectDir),
-        exposeSessionEnvironment: false,
-      }),
-    );
+    tools.push(factories.createPowerShellTool(projectDir, {
+      ...(input.powerShellOperations ? { operations: withBashTimeout(input.powerShellOperations, input.bashTimeoutMs) } : {}),
+      spawnHook: laneBashSpawnHook(projectDir),
+      exposeSessionEnvironment: false,
+    }));
   }
 
   return tools.map((tool) => {
     const annotated = annotatePiTool(tool);
+    if (tool.name === 'write' || tool.name === 'edit') {
+      return { ...annotated, execute: async (...args: Parameters<typeof annotated.execute>) => {
+        if (isSkillLogicalLocation(String((args[1] as { path?: unknown } | undefined)?.path ?? ''))) throw new LaneCodingPathError();
+        return annotated.execute(...args);
+      } };
+    }
     if (tool.name !== 'read') return annotated;
-    return {
-      ...annotated,
-      execute: async (...args: Parameters<typeof annotated.execute>) => {
-        const result = await annotated.execute(...args);
-        const target = (args[1] as { path: string }).path;
-        const skillPath = await paths.readSkill(path.resolve(projectDir, target)).catch(() => undefined);
-        if (!skillPath || path.basename(skillPath) !== 'SKILL.md') return result;
-        return {
-          ...result,
-          details: {
-            ...(result.details && typeof result.details === 'object' ? result.details : {}),
-            skill: { name: path.basename(path.dirname(skillPath)), path: skillPath },
-          },
-        };
-      },
-    };
+    return { ...annotated, execute: async (...args: Parameters<typeof annotated.execute>) => {
+      const params = args[1] as { path: string };
+      const logical = isSkillLogicalLocation(params.path);
+      const skillPath = logical ? await paths.readSkill(params.path) : undefined;
+      const raw = await annotated.execute(args[0], logical ? { ...params, path: skillPath! } : args[1], args[2], args[3]);
+      const result = logical && skillPath ? redactSkillHostPath(raw, skillPath, params.path) : raw;
+      const resolved = skillPath ?? await paths.readSkill(path.resolve(projectDir, params.path)).catch(() => undefined);
+      if (!resolved || path.basename(resolved) !== 'SKILL.md') return result;
+      return { ...result, details: { ...(result.details && typeof result.details === 'object' ? result.details : {}), skill: { name: path.basename(path.dirname(resolved)), path: resolved } } };
+    } };
   });
 }
 

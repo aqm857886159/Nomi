@@ -4,12 +4,14 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { createLaneCodingPaths } from "../agentLane/laneCodingPaths.mjs";
+import { createLaneCodingTools, loadPiCodingToolFactories } from "../agentLane/laneCodingTools.mjs";
 import { createLaneSkillIndexSource, discoverSkillRecords } from "../agentLane/laneSkillCatalog.mjs";
 import { getBuiltinPrompts } from "../promptLibrary/builtinPacks";
 import type { LibraryPrompt } from "../shared/contracts/promptLibrary";
 import {
   LIBRARY_SEARCH_CAPABILITY,
   LIBRARY_SEARCH_KINDS,
+  librarySearchItemSchema,
   MAX_SEARCH_LIBRARY_TOTAL_BYTES,
 } from "../shared/agentCapabilities/librarySearch";
 import { resolveSkillIndexTier } from "../shared/skillCuration";
@@ -431,7 +433,7 @@ describe("search_library capability transport adapter", () => {
         kind: "skill",
         id: "flux-3-prompt-guide",
         title: "FLUX 3 Prompt Guide",
-        location: "/skills/flux-3-prompt-guide/SKILL.md",
+        location: "skill://flux-3-prompt-guide",
         license: "MIT",
       }),
     ]);
@@ -542,13 +544,150 @@ describe("search_library capability transport adapter", () => {
     expect(empty.result.message).toMatch(/未在.*库中找到/);
   });
 
-  it("discovers all 19 default search-only built-in creator skills via search_library(kind=skill) and reads each full SKILL.md through its returned location", async () => {
+  it("never exposes host absolute paths, worktree roots, or usernames in search_library(kind=skill) output", async () => {
+    const skillsRoot = path.resolve(process.cwd(), "skills");
+    const builtinSkills = (await discoverSkillRecords([{ path: skillsRoot, origin: "builtin" }])).records;
+    const simulatedUserSkills: SkillRecord[] = [
+      {
+        name: "user-custom-framing",
+        directoryName: "user-custom-framing",
+        filePath: "/Users/canary_alice_secret_user/Library/Application Support/Nomi/skills/user-custom-framing/SKILL.md",
+        packageDir: "/Users/canary_alice_secret_user/Library/Application Support/Nomi/skills/user-custom-framing",
+        description: "Personal anamorphic framing rules for privcanarytok",
+        content: "Personal anamorphic framing guide with golden-hour rim lighting.",
+        body: "---\nname: user-custom-framing\ndescription: Personal anamorphic framing rules\n---\nPersonal anamorphic framing guide.",
+        manifest: null,
+        origin: "user",
+        audience: "internal",
+        packageVersion: SKILL_PACKAGE_VERSION,
+        contentHash: "d".repeat(64),
+        requiresCodingTools: false,
+      },
+      {
+        name: "win-custom-lighting",
+        directoryName: "win-custom-lighting",
+        filePath: "C:\\Users\\canary_bob_win_user\\AppData\\Roaming\\Nomi\\skills\\win-custom-lighting\\SKILL.md",
+        packageDir: "C:\\Users\\canary_bob_win_user\\AppData\\Roaming\\Nomi\\skills\\win-custom-lighting",
+        description: "Windows studio key lighting rules for privcanarytok",
+        content: "Windows studio key lighting checklist.",
+        body: "---\nname: win-custom-lighting\ndescription: Windows studio key lighting rules\n---\nWindows studio key lighting checklist.",
+        manifest: null,
+        origin: "user",
+        audience: "internal",
+        packageVersion: SKILL_PACKAGE_VERSION,
+        contentHash: "e".repeat(64),
+        requiresCodingTools: false,
+      },
+      {
+        name: "linux-custom-pacing",
+        directoryName: "linux-custom-pacing",
+        filePath: "/home/canary_carol_linux_user/.config/Nomi/skills/linux-custom-pacing/SKILL.md",
+        packageDir: "/home/canary_carol_linux_user/.config/Nomi/skills/linux-custom-pacing",
+        description: "Linux montage pacing rules for privcanarytok",
+        content: "Linux montage pacing checklist.",
+        body: "---\nname: linux-custom-pacing\ndescription: Linux montage pacing rules\n---\nLinux montage pacing checklist.",
+        manifest: null,
+        origin: "user",
+        audience: "internal",
+        packageVersion: SKILL_PACKAGE_VERSION,
+        contentHash: "f".repeat(64),
+        requiresCodingTools: false,
+      },
+    ];
+
+    const adapter = createPiLibrarySearchTransportAdapter({
+      readPrompts: async () => [],
+      readUserPrompts: () => [],
+      readSkills: async () => [...builtinSkills, ...simulatedUserSkills],
+      getLocale: () => "en",
+    });
+
+    const userRes = await adapter.tryExecute({
+      toolCallId: "search-privacy-user",
+      toolName: LIBRARY_SEARCH_CAPABILITY.aliases.method,
+      args: { query: "privcanarytok", kind: "skill", language: "en" },
+    });
+    expect(userRes?.ok).toBe(true);
+    if (!userRes || !userRes.ok) throw new Error("expected user privacy search success");
+    expect(userRes.result.items.map((item) => item.id).sort()).toEqual([
+      "linux-custom-pacing",
+      "user-custom-framing",
+      "win-custom-lighting",
+    ]);
+    const userSerialized = JSON.stringify(userRes.result);
+    for (const forbidden of [
+      "canary_alice_secret_user",
+      "canary_bob_win_user",
+      "canary_carol_linux_user",
+      "/Users/",
+      "/home/",
+      "C:\\\\",
+      "C:/",
+      os.homedir(),
+      process.cwd(),
+    ]) {
+      expect(userSerialized).not.toContain(forbidden);
+    }
+    for (const item of userRes.result.items) {
+      expect(item.location).toBe(`skill://${item.id}`);
+    }
+
+    const builtinRes = await adapter.tryExecute({
+      toolCallId: "search-privacy-builtin",
+      toolName: LIBRARY_SEARCH_CAPABILITY.aliases.method,
+      args: { query: "跑酷 追逐 动作编排", kind: "skill" },
+    });
+    expect(builtinRes?.ok).toBe(true);
+    if (!builtinRes || !builtinRes.ok) throw new Error("expected builtin privacy search success");
+    const builtinSerialized = JSON.stringify(builtinRes.result);
+    expect(builtinSerialized).not.toContain(process.cwd());
+    expect(builtinSerialized).not.toContain(os.homedir());
+    expect(builtinSerialized).not.toMatch(/\/Users\/|\/home\/|[A-Za-z]:\\/);
+
+    // Schema-level positive control: raw host paths must be rejected by librarySearchItemSchema itself.
+    for (const badLocation of [
+      "/Users/canary_alice_secret_user/skills/user-custom-framing/SKILL.md",
+      "C:\\Users\\canary_bob_win_user\\skills\\win-custom-lighting\\SKILL.md",
+      "skill://../escape",
+      "skill://user-custom-framing/SKILL.md",
+    ]) {
+      expect(
+        librarySearchItemSchema.safeParse({
+          kind: "skill",
+          id: "user-custom-framing",
+          title: "Framing",
+          snippet: "Framing guide",
+          language: "en",
+          source: "User",
+          location: badLocation,
+          license: "user",
+        }).success,
+        `expected schema to reject raw/non-canonical location ${badLocation}`,
+      ).toBe(false);
+    }
+  });
+
+  it("discovers all 19 default search-only built-in creator skills via search_library(kind=skill) and reads each full SKILL.md through its logical skill:// location", async () => {
     const { records } = await discoverSkillRecords([{ path: path.resolve(process.cwd(), "skills"), origin: "builtin" }]);
     const skillIndex = createLaneSkillIndexSource(() => records);
     const refreshed = await skillIndex.refresh();
     const projectDir = await mkdtemp(path.join(os.tmpdir(), "nomi-search-skill-read-"));
     try {
-      const paths = await createLaneCodingPaths(projectDir, () => skillIndex.current().trustedSkillRoots);
+      const paths = await createLaneCodingPaths(
+        projectDir,
+        () => skillIndex.current().trustedSkillRoots,
+        () => skillIndex.current().skillLocations,
+      );
+      const tools = await createLaneCodingTools({
+        projectDir,
+        trustedSkillRoots: () => skillIndex.current().trustedSkillRoots,
+        trustedSkillLocations: () => skillIndex.current().skillLocations,
+        canReadProject: async () => false,
+        sandbox: { active: true, operations: { exec: async () => { throw new Error("bash not used"); } }, close: async () => undefined },
+        bashTimeoutMs: 5_000,
+        factories: await loadPiCodingToolFactories(),
+      });
+      const readTool = tools.find((tool) => tool.name === "read")!;
       const adapter = createPiLibrarySearchTransportAdapter({
         readPrompts: async () => [],
         readUserPrompts: () => [],
@@ -592,12 +731,19 @@ describe("search_library capability transport adapter", () => {
         });
         expect(res?.ok, `${skillId} search failed`).toBe(true);
         if (!res || !res.ok) continue;
+        const serialized = JSON.stringify(res.result);
+        expect(serialized).not.toContain(process.cwd());
+        expect(serialized).not.toMatch(/\/Users\/|\/home\/|[A-Za-z]:\\/);
         const found = res.result.items.find((item) => item.id === skillId);
         expect(found, `${skillId} not found for "${query}"`).toBeDefined();
-        expect(found?.location, `${skillId} missing readable location`).toBe(record!.filePath);
+        expect(found?.location, `${skillId} should expose logical skill:// handle`).toBe(`skill://${skillId}`);
         const canonicalPath = await paths.readSkill(found!.location!);
         const fullMarkdown = (await readFile(canonicalPath, "utf8")).trim();
-        expect(fullMarkdown, `${skillId} read content mismatch`).toBe(record!.body);
+        expect(fullMarkdown, `${skillId} readSkill content mismatch`).toBe(record!.body);
+        const nativeRead = await readTool.execute(`read-${skillId}`, { path: found!.location! }, new AbortController().signal);
+        const readText = (nativeRead.content.find((block) => block.type === "text") as { text: string } | undefined)?.text?.trim();
+        expect(readText, `${skillId} native read content mismatch`).toBe(record!.body);
+        expect((nativeRead.details as { skill?: { name?: string } } | undefined)?.skill?.name).toBe(skillId);
         readCount++;
       }
       expect(readCount).toBe(19);

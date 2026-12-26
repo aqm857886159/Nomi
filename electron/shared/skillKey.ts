@@ -43,3 +43,63 @@ export function findSkillRecord<T extends SkillKeyed>(
     (normalizedName && normalizeSkillLookupKey(skill.name) === normalizedName) ||
     (normalizedName && normalizeSkillLookupKey(skill.directoryName) === normalizedName)) ?? null;
 }
+
+export const SKILL_LOCATION_SCHEME = "skill://";
+
+export function isSkillLogicalLocation(target: string): boolean {
+  return /^skill:/i.test(target);
+}
+
+export function formatSkillLogicalLocation(skillId: string): string {
+  const id = skillId.trim();
+  if (!id || id === "." || id === ".." || /[/\\\u0000-\u001f]/.test(id)) {
+    throw new Error(`Invalid skill identifier for logical location: ${skillId}`);
+  }
+  return `${SKILL_LOCATION_SCHEME}${id}`;
+}
+
+export function parseSkillLogicalLocation(
+  target: string,
+): { readonly skillId: string; readonly subpath: readonly string[] } | null {
+  if (!target.startsWith(SKILL_LOCATION_SCHEME)) return null;
+  const rest = target.slice(SKILL_LOCATION_SCHEME.length);
+  if (!rest || /[\\\u0000-\u001f]/.test(rest)) return null;
+  const [skillId, ...subpath] = rest.split("/");
+  if (!skillId || skillId === "." || skillId === "..") return null;
+  if (subpath.some((segment) => !segment || segment === "." || segment === "..")) return null;
+  return { skillId, subpath };
+}
+
+export function resolveSkillLogicalTarget(
+  target: string,
+  locations: Readonly<Record<string, string>>,
+  writing: boolean,
+): { readonly filePath: string; readonly subpath: readonly string[] } | "deny" | null {
+  if (!isSkillLogicalLocation(target)) return null;
+  if (writing) return "deny";
+  const parsed = parseSkillLogicalLocation(target);
+  if (!parsed || !Object.prototype.hasOwnProperty.call(locations, parsed.skillId)) return "deny";
+  const filePath = locations[parsed.skillId];
+  if (!filePath) return "deny";
+  if (parsed.subpath.length > 0 && !/(?:^|[/\\])SKILL\.md$/.test(filePath)) return "deny";
+  return { filePath, subpath: parsed.subpath };
+}
+
+export function redactSkillHostPath<T extends { content?: ReadonlyArray<{ type: string; text?: string }>; structuredContent?: unknown }>(
+  result: T,
+  hostPath: string,
+  logicalLocation: string,
+): T {
+  const replace = (text: string) => (text.includes(hostPath) ? text.split(hostPath).join(logicalLocation) : text);
+  let changed = false;
+  const content = result.content?.map((block) => {
+    if (block.type !== "text" || typeof block.text !== "string") return block;
+    const next = replace(block.text);
+    if (next === block.text) return block;
+    changed = true;
+    return { ...block, text: next };
+  });
+  const structured = typeof result.structuredContent === "string" ? replace(result.structuredContent) : result.structuredContent;
+  if (structured !== result.structuredContent) changed = true;
+  return changed ? { ...result, ...(content ? { content } : {}), ...(structured !== undefined ? { structuredContent: structured } : {}) } : result;
+}

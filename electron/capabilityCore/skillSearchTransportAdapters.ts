@@ -19,6 +19,7 @@ import {
   type LibrarySearchResult,
 } from "../shared/agentCapabilities/librarySearch";
 import { frontmatterString, parseSkillFrontmatter } from "../skills/skillFrontmatter";
+import { formatSkillLogicalLocation } from "../shared/skillKey";
 import { isCreatorVisibleSkill, readSkillRecords, type SkillRecord } from "../skills/skillStore";
 import type {
   RuntimeToolCall,
@@ -235,7 +236,7 @@ function indexSkill(record: SkillRecord, preferredLanguage: LibrarySearchLanguag
     language: detectContentLanguage(clipped.text),
     source: truncateUtf8(source, 140).text,
     ...(sourceUrl ? { sourceUrl: sourceUrl.slice(0, 500) } : {}),
-    location: record.filePath,
+    location: formatSkillLogicalLocation(record.directoryName),
     license: skillLicenseOf(record),
     titleSearchText: allTitles,
     metaText: `${allSummaries}\n${group}`,

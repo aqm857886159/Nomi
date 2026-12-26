@@ -39,13 +39,12 @@ export async function openLaneNativeDesktop(input: {
     ? adaptLocalShellOperations(createLocalPowerShellOperations())
     : undefined;
   const sandbox = await openLaneSandbox(sandboxPolicyFor(input), { manager: SandboxManager, localOperations });
-  if (sandbox.inactive) {
-    logWarn('agent', 'lane-sandbox-inactive', { code: sandbox.inactive.code, detail: sandbox.inactive.detail });
-  }
+  if (sandbox.inactive) logWarn('agent', 'lane-sandbox-inactive', { code: sandbox.inactive.code, detail: sandbox.inactive.detail });
   try {
     const assembly = await createLaneNativeAssembly({
       projectDir: input.projectDir,
       trustedSkillRoots: () => skillIndex.current().trustedSkillRoots,
+      trustedSkillLocations: () => skillIndex.current().skillLocations,
       sandbox,
       ...(powerShellOperations ? { powerShellOperations } : {}),
       platform,

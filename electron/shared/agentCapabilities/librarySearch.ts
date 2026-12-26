@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import type { PromptMediaType } from "../contracts/promptLibrary";
+import { parseSkillLogicalLocation } from "../skillKey";
 import type { CapabilityContract } from "./capabilityContract";
 
 export type LibrarySearchKind = PromptMediaType | "skill";
@@ -40,7 +41,19 @@ export const librarySearchItemSchema = z
     language: z.enum(LIBRARY_SEARCH_LANGUAGES),
     source: z.string().trim().min(1).max(160),
     sourceUrl: z.string().max(500).optional(),
-    location: z.string().trim().min(1).max(1000).optional(),
+    location: z
+      .string()
+      .trim()
+      .min(1)
+      .max(260)
+      .refine(
+        (value) => {
+          const parsed = parseSkillLogicalLocation(value);
+          return parsed !== null && parsed.subpath.length === 0;
+        },
+        { message: "Skill location must be a logical skill://<id> handle." },
+      )
+      .optional(),
     license: z.string().trim().min(1).max(80),
   })
   .strict();

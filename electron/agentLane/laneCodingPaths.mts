@@ -2,6 +2,7 @@
 import path from 'node:path';
 import { lstat, realpath } from 'node:fs/promises';
 import { LaneDomainFailure, renderLaneToolFailure } from '../shared/agentLane/laneToolContract.js';
+import { resolveSkillLogicalTarget } from '../shared/skillKey.js';
 import { workspaceNomiDir } from '../workspace/workspacePaths.js';
 
 /**
@@ -56,10 +57,7 @@ export function containPath(absolutePath: string, projectDir: string): string {
 async function canonicalTarget(target: string, missing: boolean): Promise<string> {
   try { return await realpath(target); } catch (cause) {
     if (!missing || (cause as NodeJS.ErrnoException).code !== 'ENOENT') throw cause;
-    const entry = await lstat(target).catch((error: NodeJS.ErrnoException) => {
-      if (error.code === 'ENOENT') return undefined;
-      throw error;
-    });
+    const entry = await lstat(target).catch((error: NodeJS.ErrnoException) => (error.code === 'ENOENT' ? undefined : Promise.reject(error)));
     // ENOENT is also returned for an existing symlink whose destination is missing. Treating
     // that link as a new ordinary file would let writeFile follow it outside the pinned root.
     if (entry?.isSymbolicLink()) throw new Error('Cannot write through a dangling symbolic link.', { cause });
@@ -76,8 +74,9 @@ async function canonicalTarget(target: string, missing: boolean): Promise<string
  * 索引与根来自同一个 `LaneSkillIndexSource`，所以「看得见 = 读得到」是结构事实。
  */
 export type LaneTrustedSkillRoots = readonly string[] | (() => readonly string[])
+export type LaneTrustedSkillLocations = Readonly<Record<string, string>> | (() => Readonly<Record<string, string>>)
 
-export async function createLaneCodingPaths(projectDir: string, trustedSkillRoots: LaneTrustedSkillRoots = []) {
+export async function createLaneCodingPaths(projectDir: string, trustedSkillRoots: LaneTrustedSkillRoots = [], trustedSkillLocations: LaneTrustedSkillLocations = {}) {
   const pin = async (root: string) => {
     if (!path.isAbsolute(root)) throw new Error('Coding roots must be trusted absolute paths.');
     // 一个根本身就是软链，等于把它指向的任何地方变成可读区。索引层已经拒过一次
@@ -115,19 +114,24 @@ export async function createLaneCodingPaths(projectDir: string, trustedSkillRoot
     return roots.flatMap((root) => { const entry = pinned.get(root); return entry ? [entry] : []; });
   };
   const check = async (targetPath: string, writing: boolean, missing = false, skillsOnly = false): Promise<string> => {
-    const target = path.resolve(targetPath);
+    const locations = typeof trustedSkillLocations === 'function' ? trustedSkillLocations() : trustedSkillLocations;
+    const logical = resolveSkillLogicalTarget(targetPath, locations, writing);
+    if (logical === 'deny') throw new LaneCodingPathError();
+    const resolved = logical ? (logical.subpath.length ? path.join(path.dirname(logical.filePath), ...logical.subpath) : logical.filePath) : targetPath;
+    const requiredRoot = logical ? path.resolve(path.dirname(logical.filePath)) : undefined;
+    const target = path.resolve(resolved);
     const skills = await skillRoots();
-    const allowed = writing ? [project] : skillsOnly ? skills : [project, ...skills];
+    const allowed = writing ? [project] : (skillsOnly || logical) ? skills : [project, ...skills];
     // Canonical aliases (e.g. /var -> /private/var) remain usable after pi resolves a previous path.
-    const roots = allowed.filter((root) => within(target, root.lexical) || within(target, root.canonical));
+    const roots = allowed.filter((root) => (within(target, root.lexical) || within(target, root.canonical))
+      && (!requiredRoot || root.lexical === requiredRoot || root.canonical === requiredRoot));
     if (!roots.length) throw new LaneCodingPathError();
-    const canonical = await canonicalTarget(target, missing);
-    if (writing && skills.some((root) => within(canonical, root.canonical))) {
-      throw new LaneCodingPathError();
-    }
-    if (!roots.some((root) => within(canonical, root.canonical))) {
-      throw new LaneCodingPathError();
-    }
+    const canonical = await canonicalTarget(target, missing).catch((cause: NodeJS.ErrnoException) => {
+      if (logical && cause.code === 'ENOENT') throw Object.assign(new Error(`ENOENT: no such file or directory, open '${targetPath}'`), { code: 'ENOENT' });
+      throw logical ? new LaneCodingPathError() : cause;
+    });
+    if (writing && skills.some((root) => within(canonical, root.canonical))) throw new LaneCodingPathError();
+    if (!roots.some((root) => within(canonical, root.canonical))) throw new LaneCodingPathError();
     if (writing && within(canonical, workspaceNomiDir(project.canonical))) throw new LaneProjectDataWriteError();
     return canonical;
   };
