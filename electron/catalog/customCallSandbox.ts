@@ -12,6 +12,8 @@ const HOST_ERROR_MARKER = "__NOMI_CAPABILITY_ERROR__";
 // 脚本连续算（不含等服务商、等定时器）的上限：脚本跑在主进程里，这段时间整个应用不响应，停止键也递不进来。
 // 依据：64MB 内存上限内最重的正当用法（base64 编解码数 MB、逐字节数组存盘）实测 1 到 3 秒，机器很忙时到 7 秒。
 const SANDBOX_MAX_BUSY_MS = 10_000;
+// Allow scheduling pauses, but bound the main-thread stall even when CPU time barely advances.
+const SANDBOX_MAX_TURN_MS = 2 * SANDBOX_MAX_BUSY_MS;
 
 type HostRequest = (init: Record<string, unknown>) => Promise<unknown>;
 type HostSaveFile = (input: { bytes: Uint8Array; ext: string; contentType: string }) => Promise<string>;
@@ -205,7 +207,12 @@ export async function runCustomCallSandbox(input: CustomCallSandboxInput): Promi
   const hostErrors = new Map<string, unknown>();
   let nextErrorId = 0;
   let busySince = 0;
+  let cpuStart: ReturnType<typeof process.cpuUsage>;
   let stalled = false;
+  const beginTurn = () => {
+    busySince = Date.now();
+    cpuStart = process.cpuUsage();
+  };
   const envelope = async (run: () => Promise<unknown>): Promise<HostWirePayload> => {
     try {
       const value = await run();
@@ -229,7 +236,11 @@ export async function runCustomCallSandbox(input: CustomCallSandboxInput): Promi
     context.runtime.setMemoryLimit(SANDBOX_MEMORY_LIMIT_BYTES);
     context.runtime.setMaxStackSize(SANDBOX_STACK_LIMIT_BYTES);
     context.runtime.setInterruptHandler(() => {
-      stalled ||= Date.now() - busySince > SANDBOX_MAX_BUSY_MS;
+      const elapsed = Date.now() - busySince;
+      if (elapsed > SANDBOX_MAX_BUSY_MS) {
+        const cpu = process.cpuUsage(cpuStart);
+        stalled ||= elapsed >= SANDBOX_MAX_TURN_MS || cpu.user + cpu.system >= SANDBOX_MAX_BUSY_MS * 1000;
+      }
       return stalled || input.signal.aborted || Date.now() >= input.deadlineAt;
     });
 
@@ -319,7 +330,7 @@ export async function runCustomCallSandbox(input: CustomCallSandboxInput): Promi
       context.newFunction("__nomiHostSignalAborted", () => (input.signal.aborted ? context!.true : context!.false)),
     );
 
-    busySince = Date.now();
+    beginTurn();
     const evaluated = context.evalCode(guestProgram(input.globals, input.script), "custom-call.js");
     if (evaluated.error) {
       const message = guestErrorMessage(context.dump(evaluated.error));
@@ -337,7 +348,7 @@ export async function runCustomCallSandbox(input: CustomCallSandboxInput): Promi
         await new Promise((resolve) => setTimeout(resolve, 5));
         continue;
       }
-      busySince = Date.now();
+      beginTurn();
       const jobs = await Promise.resolve(context.runtime.executePendingJobs());
       if (jobs.error) {
         const message = guestErrorMessage(context.dump(jobs.error));

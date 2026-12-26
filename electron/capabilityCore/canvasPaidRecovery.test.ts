@@ -90,12 +90,12 @@ describe("paid canvas result recovery", () => {
     const h = f.restart();
     const scope = { projectId, nodeId, initiator: "user", resend: false, senderId: h.senderId };
     h.runs.recoverOrphans(projectId);
-    expect(h.runs.canvasOpenRuns(scope)).toEqual([]);
+    expect(h.runs.canvasOpenRuns(scope)).toMatchObject([{ nodeId, runId: first, reason: "unretrieved", hasTaskId: true }]);
     expect.soft(saved()).toEqual([first]);
     expect.soft(h.runs.resend.decideResend(scope)).toMatchObject({ action: "ask", resultUnknown: true, open: [], release: [] });
-    expect.soft(h.runs.resend.decideResend({ ...scope, initiator: "agent" }).action).toBe("refuse");
+    expect.soft(h.runs.resend.decideResend({ ...scope, initiator: "agent" })).toMatchObject({ action: "refuse", reason: "resend_confirmation_required" });
     expect(h.runs.resend.decideResend({ ...scope, nodeId: "other" }).action).toBe("send");
-    expect(h.runs.canvasOpenRuns(scope)).toEqual([]);
+    expect(h.runs.canvasOpenRuns({ projectId })).toMatchObject([{ nodeId, runRecordId: "first", reason: "unretrieved" }]);
     const blocked = { code: "node_generation_in_flight", reason: "resend_confirmation_required" };
     await expect.soft(f.submit(h, "bypass")).rejects.toMatchObject(blocked);
     expect(f.post).toHaveBeenCalledTimes(1);

@@ -92,6 +92,26 @@ afterEach(() => {
   session.dispose()
 })
 
+it('stops at the recovery deadline even when the next poll would fall later', async () => {
+  const id = recoverableNode({})
+  vi.mocked(fetchWorkbenchTaskResultByVendor).mockResolvedValue({
+    vendor: 'apimart', result: { id: 'task-paid-1', kind: 'text_to_image', status: 'running', assets: [], raw: {} },
+  })
+  vi.useFakeTimers()
+  try {
+    const recovery = withProjectAction(project => recoverNodeResult(id, project, { pollIntervalMs: 15 * 60_000 }))
+    await vi.advanceTimersByTimeAsync(10 * 60_000)
+    const node = useGenerationCanvasStore.getState().nodes.find(value => value.id === id)
+    expect(node?.status).toBe('recoverable')
+    expect(node?.runs?.[0]?.taskId).toBe('task-paid-1')
+    await recovery
+    await vi.advanceTimersByTimeAsync(15 * 60_000)
+    expect(fetchWorkbenchTaskResultByVendor).toHaveBeenCalledTimes(1)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
 describe('settled script delivery before the renderer recorded admission', () => {
   const stalled = (nodeId: string) => ({ ...testProjectBinding('project-a'), nodeId, runRecordId: 'early-click', stalledAt: 15 })
   const error = tagNomiError('custom-script-stalled', 'Stopped after the reply')

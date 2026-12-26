@@ -40,6 +40,7 @@ const BLOCKED_CODE: Readonly<Record<GenerationScopeBlockReason, string>> = {
 const DISABLED_CODE: Partial<Readonly<Record<ScopeRowReason, string>>> = {
   generating: 'node_generation_in_flight',
   recoverable: 'node_needs_reconcile',
+  unretrieved: 'resend_confirmation_required',
 }
 
 /**

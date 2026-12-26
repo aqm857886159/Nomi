@@ -86,6 +86,9 @@ export function handOverFailureOf(error: unknown, job?: ProductionJob): Generati
         ? "generation_reference_scope_changed"
         : job?.errorCode);
   const reason = error && typeof error === "object" ? (error as { reason?: unknown }).reason : undefined;
+  if (raw === "node_generation_in_flight" && reason === "resend_confirmation_required") {
+    return { kind: "not_sent", code: reason };
+  }
   if (raw === "generation_reference_scope_changed") {
     return { kind: "not_sent", code: "generation_reference_scope_changed" };
   }

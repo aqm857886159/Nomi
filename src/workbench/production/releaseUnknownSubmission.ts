@@ -1,6 +1,6 @@
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { isCanvasRunActiveInSession, isNodeSubmitInFlight } from '../generationCanvas/runner/nodeSubmitInFlight'
-import type { CanvasOpenRunEntry } from '../../../electron/shared/canvas/canvasResendDecide'
+import type { CanvasAdmission } from '../../../electron/shared/canvas/canvasResendDecide'
 import type { DesktopProductionRunBridge } from '../../desktop/productionRunBridgeTypes'
 import { executeProductionRunCommand } from './productionRunCommands'
 import { useProductionCanvasLandingStore } from './productionCanvasLandingStore'
@@ -55,10 +55,11 @@ export function nodeIdOfJob(
  * 重开后的续查、再点时的判定都读这条记录——身份跟着走，不拿节点上最新那条去猜（2026-12-07 付费找回 PR0）。
  * 这个窗口里正在交的那一下不动（它自己的回执会写）。
  */
-export function synchronizeCanvasOpenRuns(projectId: string, entries: ReadonlyArray<Readonly<CanvasOpenRunEntry>>) {
+export function synchronizeCanvasOpenRuns(projectId: string, entries: ReadonlyArray<Readonly<CanvasAdmission>>) {
   const store = useGenerationCanvasStore.getState()
   for (const entry of entries) {
-    if (isNodeSubmitInFlight(entry.nodeId)) continue
+    // A completed script may have no pollable task. Keep its original diagnostic and recovery actions.
+    if (entry.reason === 'unretrieved' || isNodeSubmitInFlight(entry.nodeId)) continue
     const node = store.nodes.find(value => value.id === entry.nodeId)
     if (!node) continue
     // 当前渲染进程正活着执行或轮询这一笔时，主进程报的 `in_flight` 就是本进程自己：

@@ -132,7 +132,7 @@ export function nodeProgressChangesRecovery(node: GenerationCanvasNode, patch: N
 
 /**
  * 结果永远进这一镜（钱花了，D4）：带号的结果按号结掉自己那条记录；不带号的只结掉在跑的制作记录（D6），别的记录一个字不动。
- * 比它新的运行已经成功了 → 只进版本历史，当前图不动（时间轴据此不对账）；否则成为当前图。
+ * 比它新的运行已经成功或仍待找回 → 只进版本历史，当前图不动（时间轴据此不对账）；否则成为当前图。
  */
 export type NodeRunOutcomeOptions = Readonly<{
   /** Undo/redo rewind resets user-edited `meta` before replaying landed runs; only restore dimensions when the node's active `result` is still this result. */
@@ -199,7 +199,9 @@ function resultPatch(
   const landed = appendNodeResultVersion(node, result)
   patch.history = landed.history
   patch.resultVersionMax = landed.resultVersionMax
-  const superseded = index > 0 && runs.slice(0, index).some((run) => run.status === 'success')
+  const superseded = index > 0 && runs.slice(0, index).some((run) =>
+    run.status === 'success' || run.status === 'recoverable',
+  )
   if (superseded) return { ...patch, ...projectNodeDisplay(node, nextRuns || []) }
   // Freeze the existing visual footprint before switching from placeholder to result.
   // Intrinsic media dimensions still update metadata; they cannot move the canvas on completion.

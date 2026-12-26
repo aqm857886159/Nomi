@@ -140,6 +140,24 @@ describe('nodeRunOutcomePatch keeps the reason a node landed recoverable (#1213)
   })
 })
 
+it('archives a cancelled attempt’s late image without replacing a newer recoverable order', () => {
+  const latest = { id: 'new', taskId: 'paid-new', status: 'recoverable' as const, error: 'retrieve me', startedAt: 2, updatedAt: 3 }
+  const old = { id: 'old', status: 'cancelled' as const, startedAt: 1, updatedAt: 2 }
+  const current = { ...node(), status: latest.status, error: latest.error, runs: [latest, old] }
+  const patch = nodeRunOutcomePatch(current, { kind: 'result', runId: old.id, result: imageResult })
+  expect(patch.history?.[0].id).toBe(imageResult.id)
+  expect(patch.runs?.[0]).toEqual(latest)
+  expect(patch.status).toBe('recoverable')
+  expect(patch.error).toBe(latest.error)
+  expect(patch.result).toBeUndefined()
+  const next = nodeRunOutcomePatch({ ...current, ...patch }, {
+    kind: 'result', runId: old.id, result: { ...imageResult, id: 'second', url: 'second.png' },
+  })
+  expect(next.history).toHaveLength(2)
+  expect(next.status).toBe('recoverable')
+  expect(next.result).toBeUndefined()
+})
+
 it('keeps main frame dimensions when a superseded image arrives for history', () => {
   const current = { ...node(), result: imageResult, meta: { imageWidth: 100, imageHeight: 100 },
     runs: [{ id: 'new', status: 'success' as const }, { id: 'old', status: 'running' as const }].map(run => ({ ...run, startedAt: 1, updatedAt: 2 })) }

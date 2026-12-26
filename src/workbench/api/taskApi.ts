@@ -8,7 +8,7 @@ import { describeOpaqueFailure } from '../observability/opaqueFailure'
 import { trackNodeSubmit } from '../generationCanvas/runner/nodeSubmitInFlight'
 import { tryConsumeFirstGenerationTelemetry } from '../onboarding/onboardingState'
 import { describeSurfaceFailure } from '../observability/classifyError'
-import type { CanvasOpenRunEntry, CanvasReleasePayload, CanvasResendDecidePayload, CanvasResendDecision } from '../../../electron/shared/canvas/canvasResendDecide'
+import type { CanvasAdmission, CanvasReleasePayload, CanvasResendDecidePayload, CanvasResendDecision } from '../../../electron/shared/canvas/canvasResendDecide'
 import type { CanvasScopeStamp } from '../../../electron/shared/canvas/canvasNodeScopeSnapshot'
 import type { TaskResultLayer } from '../../../electron/shared/contracts/taskResultLayer'
 
@@ -435,7 +435,7 @@ export async function runWorkbenchTextTaskStream(
 }
 
 /** Occupancy belongs to the host, including after a new renderer record was refused. */
-export async function canvasOpenRuns(input: { projectId: string; nodeId?: string }): Promise<CanvasOpenRunEntry[]> {
+export async function canvasOpenRuns(input: { projectId: string; nodeId?: string }): Promise<CanvasAdmission[]> {
   const query = requireDesktopRuntime('canvas reconciliation').tasks.canvasOpenRuns
   if (!query) throw new Error('Canvas reconciliation is unavailable')
   return query(input)

@@ -112,6 +112,19 @@ describe("脚本连续算的上限", () => {
     expect(result).toBe(2_000_000);
   }, 60_000);
 
+  it("a scheduling pause during image processing does not exhaust the CPU budget", async () => {
+    const start = Date.now();
+    let calls = 0;
+    const clock = vi.spyOn(Date, "now").mockImplementation(() => start + (++calls > 4 ? 12_000 : 0));
+    try {
+      const result = await sandbox("let n = 0; for (let i = 0; i < 2000000; i++) n++; return n");
+      expect(calls).toBeGreaterThan(4);
+      expect(result).toBe(2_000_000);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
   it("正当的重活不被误杀：3MB 图片转 base64", async () => {
     const script = "const b = await request({}); const a = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'; let out = '';"
       + "for (let i = 0; i < b.length; i += 3) { const n = (b[i] << 16) | (b[i+1] << 8) | b[i+2]; out += a[n >>> 18] + a[(n >>> 12) & 63] + a[(n >>> 6) & 63] + a[n & 63]; }"

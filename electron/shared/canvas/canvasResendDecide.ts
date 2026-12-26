@@ -20,6 +20,12 @@ export type CanvasResendDecidePayload = {
  */
 export type CanvasOpenRunEntry = { runId: string; runRecordId: string; startedAt: number; jobId?: string; reason: "in_flight" | "needs_reconcile"; hasTaskId: boolean; nodeId: string };
 
+/** Outstanding paid results block batch selection without implying an active task or a release right. */
+export type CanvasAdmission = CanvasOpenRunEntry | (Omit<CanvasOpenRunEntry, "reason" | "jobId"> & {
+  reason: "unretrieved";
+  jobId: string;
+});
+
 /** 停止等待仍可取回。只有用户在待取回卡明确标记失败，才带上对应节点和任务号。 */
 export type CanvasReleasePayload = {
   projectId: string;
@@ -29,7 +35,7 @@ export type CanvasReleasePayload = {
 
 export type CanvasResendDecision =
   | { action: "send" }
-  | { action: "refuse"; code: "node_generation_in_flight" }
+  | { action: "refuse"; code: "node_generation_in_flight"; reason?: "resend_confirmation_required" }
   /**
    * 问人；人确认后只放行 `release` 列出的那几笔、带着号去提交。
    * `open` 只供同步节点显示：渲染层不许拿它算放行或要不要再问（放行只认号和 `release`）。

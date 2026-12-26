@@ -314,15 +314,15 @@ describe('生成队列外化', () => {
       expect([a, b, c].map(statusOf)).toEqual(['idle', 'idle', 'idle'])
     })
 
-    it('a 上一次还在跑：这次跳过，b、c 都等着（不是只管到 b）', async () => {
+    it.each(['in_flight', 'unretrieved'] as const)('a %s：这次跳过，b、c 都等着（不是只管到 b）', async reason => {
       const { a, b, c, d, plan } = chain()
       vi.mocked(canvasOpenRuns).mockImplementation(async (input) => input.nodeId === a
-        ? [{ nodeId: a, runId: 'canvas-a', runRecordId: 'open', startedAt: 1, reason: 'in_flight', hasTaskId: true }] : [])
+        ? [{ nodeId: a, runId: 'canvas-a', runRecordId: 'open', startedAt: 1, jobId: 'paid', reason, hasTaskId: true }] : [])
       const sent: string[] = []
       const result = await runGenerationNodesByPlan(plan, { target: projectTarget, executor: async (node) => { sent.push(node.id); return [fakeResult(node.id)] as const } })
       vi.mocked(canvasOpenRuns).mockImplementation(async () => [])
       expect(sent).toEqual([d])
-      expect(result.skipped).toEqual([{ nodeId: a, because: 'already-running' }, { nodeId: b, because: 'upstream' }, { nodeId: c, because: 'upstream' }])
+      expect(result.skipped).toEqual([{ nodeId: a, because: reason === 'unretrieved' ? 'confirmation-required' : 'already-running' }, { nodeId: b, because: 'upstream' }, { nodeId: c, because: 'upstream' }])
     })
 
     it('排队时去掉 a：接在 a 后面的不许没有 a 就发出去', async () => {

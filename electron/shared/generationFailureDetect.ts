@@ -533,6 +533,12 @@ export function recoverableFailureMessage(incoming: string | undefined, ...previ
   return incoming || undefined
 }
 
+export function requiresResendConfirmation(error: Error): boolean {
+  const evidence = parseVendorErrorFromMessage(error.message) ?? error as Error & { code?: string; reason?: string }
+  if (evidence.reason) return evidence.code === 'node_generation_in_flight' && evidence.reason === 'resend_confirmation_required'
+  return error.message.includes('node_generation_in_flight: resend_confirmation_required')
+}
+
 /** Admission races are not generation failures and must not replace the original Run. */
 export function isOpenGenerationRefusal(message: string, error = parseVendorErrorFromMessage(message)): boolean {
   return error?.code === 'node_generation_in_flight'
