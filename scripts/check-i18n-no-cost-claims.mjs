@@ -133,7 +133,6 @@ export const COST_LABEL_EXACT = Object.freeze({
   'generationCommon.composer.sendCostLowBalance.description': Object.freeze({ 'zh-CN': '当前余额约 {{balance}} 积分，这次约需 {{need}} 积分，还差 {{shortfall}} 积分。充值后返回即可继续生成。', en: 'Current balance is about {{balance}} credits; this run needs about {{need}} credits ({{shortfall}} short). Return after topping up to continue.' }),
   'modelSetup.apimartVerification.credits': Object.freeze({ 'zh-CN': '{{value}} 积分', en: '{{value}} credits' }),
   'taskCenter.row.settledCredits': Object.freeze({ 'zh-CN': '{{amount}} 积分', en: '{{amount}} credits' }),
-  'taskCenter.row.settledRefunded': Object.freeze({ 'zh-CN': '0 积分 · 已退回', en: '0 credits · refunded' }),
   'taskCenter.footer.todaySpent': Object.freeze({ 'zh-CN': '今天 {{amount}} 积分', en: 'Today {{amount}} credits' }),
   // 图层分离 ≥50 层提醒句里的约价（板 2026-11-26-layer-split · layers.params-panel）：单位跟发送键，积分档时印这一句。
   'generationCommon.layerSplitComposer.creditsAmount': Object.freeze({ 'zh-CN': '{{value}} 积分', en: '{{value}} credits' }),
@@ -173,8 +172,16 @@ export const COST_LABEL_EXACT = Object.freeze({
  * 和 COST_LABEL_EXACT 一样只认精确原句：去掉「可能」、改成「不会」、带数字都红；别的键写同样的话照样红。
  * 键名单的正本在 outcomeText.mjs 的 CHARGE_RISK_DISCLOSURE_KEYS（走查监视器同一份），这里对上它。
  */
-const RESULT_UNKNOWN_REASON = Object.freeze({ 'zh-CN': '上一次没等到结果，可能已经扣费', en: 'The last request got no result and may have been charged.' })
+const RESULT_UNKNOWN_REASON = Object.freeze({ 'zh-CN': '上一次没等到结果，可能扣费', en: 'No reply. You may have been charged.' })
 export const CHARGE_RISK_DISCLOSURE_EXACT = Object.freeze({
+  'generationCommon.production.status.submissionUnknown': Object.freeze({
+    'zh-CN': '没等到答复，可能扣费',
+    en: 'No reply. You may have been charged.',
+  }),
+  'generationCommon.phaseDeadline.stalledMaybeCharged': Object.freeze({
+    'zh-CN': '提交后 {{minutes}} 分钟没等到答复，可能扣费',
+    en: 'No reply after {{minutes}} min. You may have been charged.',
+  }),
   'generationCommon.observability.error.submissionUnknown.reason': RESULT_UNKNOWN_REASON,
   'generationCommon.observability.error.nodeInFlight.reason': RESULT_UNKNOWN_REASON,
   'generationCommon.observability.error.shotClaimed.needsReconcile.reason': RESULT_UNKNOWN_REASON,

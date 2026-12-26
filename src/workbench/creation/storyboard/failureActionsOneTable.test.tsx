@@ -97,7 +97,7 @@ function countModelPickerClicks(scope: HTMLElement) {
 
 /** 主次期望（表 §二）：守卫与 400 同主次；429 主重试；余额不足与节点卡同主（检查模型）；结果不明走「再发一次 / 查看任务」。 */
 const EXPECTED: Record<FiveFailureCase, () => string[]> = {
-  guard: () => [label.switchModel(), label.retryAnyway()],
+  guard: () => [label.retry(), label.switchModel()],
   rejected: () => [label.switchModel(), label.retryAnyway()],
   ratelimit: () => [label.retry(), label.switchModel()],
   'insufficient-balance': () => [tx('generationCommon.observability.action.modelAccess.main'), label.retryAnyway()],
@@ -122,7 +122,7 @@ describe.each([['镜头行', shotRow], ['参考卡', anchorRow]] as const)('%s �
         expect(buttons[0].className).toMatch(/\bbg-(?:nomi|workbench)-danger\b/)
         expect(buttons[1].className).toMatch(/\bbg-transparent\b/)
         expect(buttons[1].className).toMatch(/\bborder-0\b/)
-        if (kind === 'guard' || kind === 'rejected') expect(buttonsNamed(scope, label.retry())).toHaveLength(0)
+        if (kind === 'rejected') expect(buttonsNamed(scope, label.retry())).toHaveLength(0)
         const pickerClicks = countModelPickerClicks(scope)
         const switchButton = buttons.find((button) => button.textContent?.trim() === label.switchModel())
         const rerunButton = scope.querySelector<HTMLButtonElement>('[data-storyboard-retry-state]')!
@@ -187,7 +187,7 @@ describe('余额不足：分镜的主钮与节点卡对同一条错误一致（�
   })
 })
 
-describe('节点卡 · 守卫拦下（表 #30）：标题中性化，主次与改前一致', () => {
+describe('节点卡 · 守卫拦下（表 #30）：标题中性化，重试优先', () => {
   it.each(['zh-CN', 'en'] as const)('%s', async (lang) => {
     await i18n.changeLanguage(lang)
     const onRetry = vi.fn()
@@ -203,6 +203,6 @@ describe('节点卡 · 守卫拦下（表 #30）：标题中性化，主次与�
     const actionNames = Array.from(card.querySelectorAll('button'))
       .map((button) => (button.getAttribute('aria-label') || button.textContent || '').trim())
       .filter((name) => name === label.switchModel() || name === label.retryAnyway() || name === label.retry())
-    expect(actionNames).toEqual([label.switchModel(), label.retryAnyway()])
+    expect(actionNames).toEqual([label.retry(), label.switchModel()])
   })
 })

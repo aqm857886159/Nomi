@@ -396,6 +396,22 @@ export function laneViewModel(
       const toolName = toolCall.name ?? toolCall.title
       const args = toolCall.rawInput
       const status = toolCall.status ?? 'pending'
+      const denial = denials.get(toolCall.toolCallId)
+      const stopped = meta?.failure?.code === 'generation_cancelled' || meta?.failure?.code === 'capability_cancelled'
+        || denial?.decision === 'cancelled'
+      if (toolName === 'generate' && stopped) {
+        const id = args && typeof args === 'object' && 'operationId' in args ? args.operationId : undefined
+        const operationId = typeof id === 'string' ? id.trim() : undefined
+        const receipt = receiptFor(part, labels, false)
+        push({ kind: 'tool', receipt: {
+          ...receipt,
+          status: 'output-available',
+          trailing: '',
+          summary: operationId ? undefined : labels.toolFailure('', { code: 'generation_cancelled' }),
+          ...(operationId ? { generation: { operationId, stopped: true } } : {}),
+        } })
+        continue
+      }
       if (status === 'pending' || status === 'in_progress') {
         const waitingOnOffer = projection.awaitingDecisionToolCallIds?.includes(toolCall.toolCallId) === true
         const waitingOnApproval = projection.pending?.effectClass === 'spend' && projection.pending.toolCallId === toolCall.toolCallId
@@ -403,7 +419,6 @@ export function laneViewModel(
         continue
       }
       const isError = status === 'failed'
-      const denial = denials.get(toolCall.toolCallId)
       const baseReceipt = receiptFor(part, labels, false)
       const { summary: _summary, ...withoutSummary } = baseReceipt
       const text = laneToolTextOf(toolCall)

@@ -36,6 +36,21 @@ describe('waiting surface accessible name', () => {
     }
   })
 
+  it.each(['waiting', 'still-generating'] as const)('shows one neutral status for %s', phase => {
+    const now = generationFeedbackClockNow()
+    const node: GenerationCanvasNode = {
+      id: 'slow', kind: 'image', title: 'Shot', position: { x: 0, y: 0 }, status: 'running',
+      progress: { heartbeat: { phase, updatedAt: now }, updatedAt: now },
+      runs: [{ id: 'run', status: 'running', startedAt: now - 42000, updatedAt: now }],
+    }
+    const status = renderToStaticMarkup(createElement(NodeGenerationStatus, { node }))
+    const overlay = renderToStaticMarkup(createElement(NodeGeneratingOverlay, { node, reportFeedback: () => {} }))
+    expect(status.match(/data-generation-message/g)).toHaveLength(1)
+    expect(status).toContain(generationFeedback(node, now)!.message)
+    expect(status).not.toMatch(/bg-nomi-warning|bg-nomi-danger/)
+    expect(overlay).not.toMatch(/data-process-label|data-process-timing-hint|data-process-progress/)
+  })
+
   it('keeps the overlay and both pointer sizes in sync with one node’s status through success', () => {
     const now = generationFeedbackClockNow()
     const base: GenerationCanvasNode = { id: 'waiting', kind: 'image', title: 'Shot', position: { x: 0, y: 0 } }

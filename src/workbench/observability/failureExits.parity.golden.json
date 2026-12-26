@@ -526,7 +526,7 @@
       "primary": "release-regenerate",
       "secondary": "reconcile",
       "vendorSide": false,
-      "reason": "上一次没等到结果，可能已经扣费",
+      "reason": "上一次没等到结果，可能扣费",
       "hint": ""
     },
     "taskCenter": {
@@ -537,10 +537,10 @@
       "hint": ""
     },
     "storyboard": {
-      "reason": "上一次没等到结果，可能已经扣费",
+      "reason": "上一次没等到结果，可能扣费",
       "hint": "\n\n技术详情：node_generation_in_flight: gen-v2-image-mvysub98-2ht3"
     },
-    "builtinAssistant": "上一次没等到结果，可能已经扣费",
+    "builtinAssistant": "上一次没等到结果，可能扣费",
     "externalAssistant": {
       "errorCode": null,
       "message": "node_generation_in_flight: gen-v2-image-mvysub98-2ht3",

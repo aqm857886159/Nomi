@@ -477,9 +477,11 @@ export function createLaneHostDrive(deps: {
           toolCallId: event.message.toolCallId,
           args: toolCallArgsInTranscript(session.activeTranscript(), event.message.toolCallId),
           text: toolResultText(event.message.content),
-        }) ?? (NATIVE_TOOL_ERROR_FALLBACK.has(event.message.toolName)
-          ? { code: 'tool_execution_failed', recoveryAction: 'feedback' as const }
-          : undefined);
+        }) ?? (event.message.toolName === 'generate' && liveOperation?.abortRequested
+          ? { code: 'generation_cancelled' }
+          : NATIVE_TOOL_ERROR_FALLBACK.has(event.message.toolName)
+            ? { code: 'tool_execution_failed', recoveryAction: 'feedback' as const }
+            : undefined);
         if (!registeredToolNames.has(event.message.toolName)) {
           // Unknown tools never enter pi's prepare/execute hooks.
           persistedMessage = {

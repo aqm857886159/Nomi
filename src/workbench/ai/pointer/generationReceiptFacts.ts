@@ -5,7 +5,7 @@ import type { GenerationCanvasNode } from '../../generationCanvas/model/generati
 import { getGenerationNodeExecutionKind } from '../../generationCanvas/model/generationNodeKinds'
 import { generationPresentationOutcome, offerShots, presentationIsOpen, shotDetached } from '../../../../electron/shared/productionGenerationPresentation'
 import { productionNodeIdForShot } from '../../../../electron/shared/productionShotPhase'
-import type { V4FlowItem } from '../v4/agentPanelV4Types'
+import type { ToolReceipt, V4FlowItem } from '../v4/agentPanelV4Types'
 
 /** 落地 store 此刻持有的那几份 Run（渲染层不伸手进主进程的类型：形状跟着 store 走）。 */
 export type LandingRuns = ReturnType<typeof useProductionCanvasLandingStore.getState>['runs']
@@ -14,6 +14,8 @@ export type ReceiptShot = Readonly<{
   nodeId: string | undefined
   detached: boolean
   failedBeforeSending?: true
+  stop?: 'sent' | 'unsent' | 'unknown' | 'pending'
+  canvasRunId?: string
   shotNumber?: number
   title?: string
 }>
@@ -27,7 +29,7 @@ export type ReceiptShot = Readonly<{
  * 同时带上计划里的镜号与标题，供删除行继续显示原镜头名。
  * 只读落地投影缓存里的 Run（和节点上的「等你确认 / 排队中」同一份）。
  */
-export function receiptShots(runs: LandingRuns, operationId: string): readonly ReceiptShot[] {
+export function receiptShots(runs: LandingRuns, operationId: string, stopped = false): readonly ReceiptShot[] {
   const run = Object.values(runs).find((candidate) => candidate.generationPlan?.operationId === operationId)
   const plan = run?.generationPlan
   if (!plan || presentationIsOpen(plan)) return []
@@ -35,10 +37,18 @@ export function receiptShots(runs: LandingRuns, operationId: string): readonly R
   const failed = new Set(outcome?.failedBeforeSending ?? [])
   const wentOut = new Set([...(outcome?.generating ?? []), ...(outcome?.takenByCanvas ?? []), ...failed])
   const planShots = plan.shots ?? []
-  return offerShots(run).flatMap<ReceiptShot>((shot) => {
-    if (!wentOut.has(shot.shotId)) return []
+  const shots = offerShots(run)
+  const singleStop = shots.length === 1 && (stopped || outcome?.closedBy === 'stopped')
+  return shots.flatMap<ReceiptShot>((shot) => {
+    if (!singleStop && !wentOut.has(shot.shotId)) return []
     const nodeId = productionNodeIdForShot(run, shot.shotId)
     const detached = shotDetached(plan, shot.shotId)
+    if (singleStop && !detached) {
+      const stop = shot.state === 'sent' ? 'sent'
+        : shot.state === 'unknown' ? 'unknown'
+          : shot.state === 'undecided' || shot.state === 'not_sent' ? 'unsent' : 'pending'
+      return [{ nodeId, detached, stop, canvasRunId: shot.handOver?.canvasRunId }]
+    }
     if (!nodeId && !detached) return []
     const failureFlag = failed.has(shot.shotId) ? { failedBeforeSending: true as const } : {}
     if (!detached) return [{ nodeId, detached: false, ...failureFlag }]
@@ -55,37 +65,54 @@ export function receiptShots(runs: LandingRuns, operationId: string): readonly R
 }
 
 export function receiptShotNodeIds(runs: LandingRuns, operationId: string): readonly string[] {
-  return receiptShots(runs, operationId).flatMap((shot) => (shot.nodeId && !shot.failedBeforeSending ? [shot.nodeId] : []))
+  return receiptShots(runs, operationId).flatMap((shot) => (shot.nodeId && !shot.failedBeforeSending && shot.stop !== 'unsent' ? [shot.nodeId] : []))
 }
 
 /** 把收据里一镜对应的画布节点折算成回执行状态：排队优先；受理前失败且节点仍空闲时记为失败，避免误报成未完成。 */
 export function receiptNodeForLine(
   shot: ReceiptShot,
-  node: Pick<GenerationCanvasNode, 'kind' | 'status'> | undefined,
+  node: Pick<GenerationCanvasNode, 'kind' | 'status' | 'runs'> | undefined,
   queued: boolean,
-): Pick<GenerationCanvasNode, 'kind' | 'status'> | undefined {
+): ReceiptNode | undefined {
   if (shot.detached || !shot.nodeId || !node) return undefined
+  if (shot.stop === 'unsent') return undefined
+  if (shot.stop && shot.canvasRunId) {
+    const run = node.runs?.find(candidate => candidate.id === shot.canvasRunId)
+    if (!run || run.status === 'cancelled') return undefined
+    return { kind: node.kind, status: run.status, submitted: Boolean(run.taskId) }
+  }
+  if (shot.stop && shot.stop !== 'sent') return undefined
   if (queued) return { kind: node.kind, status: 'queued' }
   if (shot.failedBeforeSending && node.status === 'idle') return { kind: node.kind, status: 'error' }
   return node
 }
 
+type ReceiptNode = Pick<GenerationCanvasNode, 'kind' | 'status'> & { submitted?: boolean }
+
 export type ReceiptLine = Readonly<{
   unit: 'video' | 'image'
-  phase: 'generating' | 'generated' | 'failed' | 'partial' | 'incomplete'
+  phase: 'stopped' | 'unsent' | 'finishing' | 'ready' | 'unknown' | 'generating' | 'generated' | 'failed' | 'partial' | 'incomplete'
   total: number
   completed: number
   failed: number
 }>
 
 /** Run 只决定范围。完成与失败读画布节点此刻的状态，折起的行也算；未落定不算成功或失败，零失败但未全成时中性展示已生成数。 */
-export function receiptLine(nodes: ReadonlyArray<Pick<GenerationCanvasNode, 'kind' | 'status'> | undefined>): ReceiptLine | null {
+export function receiptLine(nodes: ReadonlyArray<ReceiptNode | undefined>, stop?: ReceiptShot['stop']): ReceiptLine | null {
   const total = nodes.length
   if (!total) return null
   const unit = nodes.some((node) => node && getGenerationNodeExecutionKind(node.kind) === 'video') ? 'video' : 'image'
   const completed = nodes.filter(node => node?.status === 'success').length
   const failed = nodes.filter(node => node?.status === 'error').length
   const active = nodes.some(node => node?.status === 'queued' || node?.status === 'running')
+  if (stop) {
+    const phase = stop === 'unsent' ? 'unsent'
+      : completed === total ? 'ready'
+        : stop === 'unknown' ? 'unknown'
+          : failed ? 'failed'
+            : active && (stop === 'sent' || nodes[0]?.submitted) ? 'finishing' : 'stopped'
+    return { unit, phase, total, completed, failed }
+  }
   const phase = active
     ? 'generating'
     : completed === total
@@ -99,32 +126,42 @@ export function receiptLine(nodes: ReadonlyArray<Pick<GenerationCanvasNode, 'kin
 }
 
 /** 一行流水（单条收据 / 工具组 / 过程行）里带着的那几次出价，收起的过程行也照样露在外面（和收据提示同一个摆法）。 */
-export function flowItemGenerations(item: V4FlowItem): string[] {
-  if (item.kind === 'tool') return item.receipt.generation ? [item.receipt.generation.operationId] : []
-  if (item.kind === 'tool-group') return item.receipts.flatMap((receipt) => (receipt.generation ? [receipt.generation.operationId] : []))
-  if (item.kind === 'process') return (item.details ?? []).flatMap((detail) => flowItemGenerations(detail.item))
+type GenerationRecord = NonNullable<ToolReceipt['generation']>
+
+function generationRecords(item: V4FlowItem): GenerationRecord[] {
+  if (item.kind === 'tool') return item.receipt.generation ? [item.receipt.generation] : []
+  if (item.kind === 'tool-group') return item.receipts.flatMap((receipt) => (receipt.generation ? [receipt.generation] : []))
+  if (item.kind === 'process') return (item.details ?? []).flatMap((detail) => generationRecords(detail.item))
   return []
 }
 
-type FlowRow = { item: V4FlowItem; index: number } | { operationId: string }
+export function flowItemGenerations(item: V4FlowItem): string[] {
+  return generationRecords(item).map(record => record.operationId)
+}
+
+type FlowRow = { item: V4FlowItem; index: number } | GenerationRecord
 
 /** 每轮以用户消息为界。仅移动指向组，保留所有消息原文、动作索引和组的 React 身份。 */
 export function flowWithReceipts(flow: readonly V4FlowItem[], offerId: string | undefined): FlowRow[] {
   const rows: FlowRow[] = []
   const seen = new Set<string>()
-  const pending: string[] = []
+  const pending: GenerationRecord[] = []
   const endTurn = () => {
-    for (const operationId of pending) rows.push({ operationId })
+    rows.push(...pending)
     pending.length = 0
   }
   flow.forEach((item, index) => {
     if (item.kind === 'user') endTurn()
     rows.push({ item, index })
-    for (const operationId of flowItemGenerations(item)) {
+    if (item.kind === 'assistant' && item.status === 'interrupted' && pending.length) {
+      pending[pending.length - 1] = { ...pending[pending.length - 1]!, stopped: true }
+    }
+    for (const record of generationRecords(item)) {
+      const { operationId } = record
       if (seen.has(operationId)) continue
       seen.add(operationId)
-      if (operationId === offerId) rows.push({ operationId })
-      else pending.push(operationId)
+      if (operationId === offerId) rows.push(record)
+      else pending.push(record)
     }
   })
   endTurn()

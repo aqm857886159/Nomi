@@ -250,7 +250,7 @@ describe('settled attempts retain their own outcome during regeneration', () => 
     })
     expect(view.rows).toHaveLength(1)
     expect(view.rows[0]).toMatchObject({ id: 'new', attemptCount: 2 })
-    expect(view.rows[0]?.phaseText).toContain('生成中')
+    expect(view.rows[0]?.phaseText).toBe('还在出')
     expect(view.rows[0]?.historyAttempts?.[0]?.id).toBe('old')
     expect(view.rows[0]?.historyAttempts?.[0]?.phaseText).not.toContain('生成中')
   })

@@ -1,4 +1,7 @@
 import { withHttpLoopback } from "../capabilityCore/generationProvider.testFixtures";
+import { encodeVendorErrorMessage } from "../shared/vendorFailure";
+import { readGenerationFailureEvidence } from "../shared/generationFailureDetect";
+import { decideProblem } from "../shared/observability/errorTaxonomy";
 import { bindIdempotencyKey } from "../shared/generationIdempotencyKey";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -263,6 +266,28 @@ describe("requestJson 结构化错误(S4-0,修压扁根因)", () => {
     for (const variant of [secret, encoded, wireEncoded, doubleEncoded]) {
       expect(exposed).not.toContain(variant);
     }
+  });
+
+  it.each([true, false])("carries dispatch evidence through IPC, neverSent=%s", async neverSent => {
+    const cause = neverSent
+      ? Object.assign(new Error("connect refused"), { syscall: "connect", code: "ECONNREFUSED" })
+      : Object.assign(new Error("socket hang up"), { code: "ECONNRESET" });
+    stubFetch(() => Promise.reject(new TypeError("fetch failed", { cause })));
+    const error = await requestJson(vendor, "k", "POST", "https://x", {}, {}, {}, undefined, { paidSubmit: true }).catch(e => e);
+    expect(error).toBeInstanceOf(VendorRequestError);
+    expect(error.structured.neverSent).toBe(neverSent);
+    const message = encodeVendorErrorMessage(error);
+    const decision = decideProblem(readGenerationFailureEvidence({ message, locale: "en" }));
+    expect(decision).toMatchObject(neverSent
+      ? { kind: "submission-not-sent", primary: "retry" }
+      : { kind: "submission-unknown", primary: "release-regenerate" });
+  });
+
+  it("does not turn a POST status query into an unknown paid submission", async () => {
+    stubFetch(() => Promise.reject(new TypeError("fetch failed")));
+    const error = await requestJson(vendor, "k", "POST", "https://x", {}, {}, {}, undefined, { paidSubmit: false }).catch(e => e);
+    const message = encodeVendorErrorMessage(error);
+    expect(decideProblem(readGenerationFailureEvidence({ message, locale: "en" })).kind).toBe("no-complete-reply");
   });
 
   it("网络层抛错 → category network 可重试", async () => {

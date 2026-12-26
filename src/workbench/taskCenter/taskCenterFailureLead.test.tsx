@@ -97,18 +97,18 @@ function canvasNodeAppearsOnReveal(nodeId: string) {
 
 describe('任务中心失败行 × 动作表（#15–#20）', () => {
   for (const lang of ['zh-CN', 'en'] as const) {
-    it(`#15/#16/#17/#18 守卫 · ${lang}：主「换个模型」带到节点并打开模型下拉；次「仍要重试」在原因下一行，走同一个付费重跑`, async () => {
+    it(`#15/#16/#17/#18 服务商拒绝 · ${lang}：主「换个模型」带到节点并打开模型下拉；次「仍要重试」在原因下一行，走同一个付费重跑`, async () => {
       await i18n.changeLanguage(lang)
-      const { row, nodeId } = await mountFailedRow('guard')
+      const { row, nodeId } = await mountFailedRow('rejected')
       const pickerClicks = canvasNodeAppearsOnReveal(nodeId)
       const lead = buttonsNamed(row, label.switchModel())
       expect(lead).toHaveLength(1)
-      expect(buttonsNamed(row, label.rowRetry()), '守卫行没有「重试」').toHaveLength(0)
+      expect(buttonsNamed(row, label.rowRetry()), '服务商拒绝行没有「重试」').toHaveLength(0)
       const retryAnyway = buttonsNamed(row, label.retryAnyway())
       expect(retryAnyway, '「仍要重试」恰好一颗').toHaveLength(1)
       expect(retryAnyway[0].getAttribute('data-task-action')).toBe('retry_generation')
-      // #18：原因以 T1 开头，行里读得全：不单行截断、不靠悬停 title 补
-      expect(reasonText(row)?.textContent?.startsWith(T1())).toBe(true)
+      // #18：原因以 T2 开头，行里读得全：不单行截断、不靠悬停 title 补
+      expect(reasonText(row)?.textContent?.startsWith(T2())).toBe(true)
       expect(reasonText(row)?.hasAttribute('title')).toBe(false)
       expect(reasonText(row)?.className).not.toMatch(/\btruncate\b/)
 
@@ -156,6 +156,16 @@ describe('任务中心失败行 × 动作表（#15–#20）', () => {
     } finally {
       window.removeEventListener(FOCUS_GENERATION_NODE_EVENT, pan)
     }
+  })
+
+  it('未发出直接重试，不显示扣费或次级重试', async () => {
+    const { row, nodeId } = await mountFailedRow('guard')
+    // #18：原因以 T1 开头，行里读得全：不单行截断、不靠悬停 title 补
+    expect(reasonText(row)?.textContent?.startsWith(T1())).toBe(true)
+    expect(row.textContent).not.toMatch(/扣费|charge/i)
+    expect(buttonsNamed(row, label.retryAnyway())).toHaveLength(0)
+    await act(async () => buttonsNamed(row, label.rowRetry())[0].click())
+    expect(confirmAndRunNode).toHaveBeenCalledWith(nodeId, { initiator: 'user' })
   })
 
   it('#19 429：保持「重试」（行动作 retry_generation），没有「仍要重试」与「换个模型」领头', async () => {
@@ -208,7 +218,7 @@ describe('行投影：领头只长在 retry_generation 上（row.action.kind 集
     const view = buildTaskCenterView({ entries: [], batches: {}, nodes: nodes as never, fallbackTitle: 'Shot', now: 9000 })
     const byNode = Object.fromEntries(view.rows.flatMap((row) => row.kind === 'generation' ? [[row.nodeId, row.action]] : []))
     expect(byNode).toEqual({
-      guard: { kind: 'retry_generation', nodeId: 'guard', lead: 'switch-model' },
+      guard: { kind: 'retry_generation', nodeId: 'guard' },
       rejected: { kind: 'retry_generation', nodeId: 'rejected', lead: 'switch-model' },
       ratelimit: { kind: 'retry_generation', nodeId: 'ratelimit' },
       'unknown-result': null,

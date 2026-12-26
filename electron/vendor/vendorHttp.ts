@@ -244,6 +244,8 @@ async function requestVendor(
   }
   const dispatcher = providerDispatcher(vendor);
   const canRetry = upperMethod !== "GET" && upperMethod !== "HEAD";
+  const submission = options.paidSubmit ?? (upperMethod === "POST");
+  const transportEvidence = submission ? { reasonCode: "submission_transport" as const } : {};
   let response: Response;
   let bytes: Buffer;
   let attempt = 0;
@@ -322,6 +324,8 @@ async function requestVendor(
             url: diagnosticUrl,
             upstreamMsg,
             category: "network",
+            neverSent: outboundRequestWasNeverWritten(error),
+            ...transportEvidence,
             retryable: true,
           },
             // 出站证据（建连前失败 / 写出后失败）只存在于 cause 链里；丢了它，`outboundRequestWasNeverWritten` 永远答「不知道」。
@@ -357,8 +361,9 @@ async function requestVendor(
             url: diagnosticUrl,
             upstreamMsg,
             category: "timeout",
+            neverSent: false,
             retryable: true,
-            reasonCode: "response_timeout",
+            reasonCode: submission ? "submission_transport" : "response_timeout",
           });
         }
         if (error instanceof BoundedResponseError && error.code === "response_too_large") {
@@ -382,6 +387,8 @@ async function requestVendor(
           url: diagnosticUrl,
           upstreamMsg,
           category: "network",
+          neverSent: false,
+          ...transportEvidence,
           retryable: true,
         });
       } finally {

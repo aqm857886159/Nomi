@@ -177,6 +177,24 @@ describe('one receipt per operation, with the original row indices', () => {
     ])
   })
 
+  it('does not credit a different run or an unknown submission with an old success', () => {
+    const node = {
+      kind: 'image', status: 'success',
+      runs: [{ id: 'other', status: 'success', startedAt: 0, updatedAt: 1 }],
+    } as GenerationCanvasNode
+    const shot = { nodeId: 'n0', detached: false, canvasRunId: 'submitted', stop: 'unknown' as const }
+    expect(receiptLine([receiptNodeForLine(shot, node, false)], shot.stop)?.phase).toBe('unknown')
+  })
+
+  it('retains the operation when the turn is stopped after handover', () => {
+    const stopped: V4FlowItem = { kind: 'assistant', status: 'interrupted', text: '' }
+    const rows = flowWithReceipts([user, tool('submitted'), stopped, user, tool('next')], undefined)
+    expect(rows.filter(row => 'operationId' in row)).toEqual([
+      { operationId: 'submitted', stopped: true },
+      { operationId: 'next' },
+    ])
+  })
+
   it('places only the active offer under its own record, or once at the tail when still unrecorded', () => {
     const positions = (id: string) => flowWithReceipts(flow, id).map(row => 'item' in row ? row.index : row.operationId)
     expect(positions('two')).toEqual([0, 1, 2, 3, 'one', 4, 5, 'two', 6])

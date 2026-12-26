@@ -368,13 +368,15 @@ export const zhGenerationCommon = {
     progress: {
       queued: '排队中',
       submitting: '提交中',
+      submittingElapsed: '提交中 · {{seconds}} 秒',
       preview: '预览帧',
       previewStep: '预览帧 · 第 {{current}}/{{total}} 步',
       typicalDuration: '这类通常 {{min}}–{{max}} 分钟',
       generating: '生成中',
       generatingElapsed: '生成中 · 已等 {{seconds}} 秒',
-      stillGenerating: '比平时久 · 仍在后台跑',
-      stillGeneratingElapsed: '比平时久 · 已等 {{minutes}} 分钟 · 仍在后台跑',
+      stillGenerating: '比平时久，还在跑',
+      stillGeneratingSeconds: '比平时久 · {{seconds}} 秒，还在跑',
+      stillGeneratingElapsed: '比平时久 · {{minutes}} 分钟，还在跑',
       finalizing: '正在存到你电脑上',
       comfyQueuedAhead_one: '排队 · 前面 {{count}} 个',
       comfyQueuedAhead_other: '排队 · 前面 {{count}} 个',
@@ -509,7 +511,7 @@ export const zhGenerationCommon = {
         hint: '检查网络设置后再试一次。',
       },
       submissionUnknown: {
-        reason: '上一次没等到结果，可能已经扣费',
+        reason: '上一次没等到结果，可能扣费',
         hint: '',
       },
       apiKeyMissing: { reason: '{{subject}} 没连上', hint: '到模型接入填上密钥，再生成。', hint_resave: '密钥存着但用不了，到模型接入重新填一次。' },
@@ -558,7 +560,7 @@ export const zhGenerationCommon = {
       },
       localRefusal: { reason: '这次请求在本机被拦下', hint: '这次请求在本机被拦下。请处理当前节点的状态后再生成。' },
       storyboardContentChanged: '这一镜的内容改过了，这次没发',
-      nodeInFlight: { reason: '上一次没等到结果，可能已经扣费', hint: '' },
+      nodeInFlight: { reason: '上一次没等到结果，可能扣费', hint: '' },
       previewBlocked: { hint: '这一次没发出去。等 3D-BOX 预演挂好再生成。' },
       // 升级前留下的批量确认（没记来源节点）：先落节点、再发请求之后它不能发——如实说没发出去，要他再确认一次。
       consentPredatesUpgrade: { reason: '升级后这批没有发出', hint: '这一镜是升级前确认的，按新的规则没能发出生成请求。在画布上重新生成它，再确认一次。' },
@@ -567,7 +569,7 @@ export const zhGenerationCommon = {
         queued: { reason: '这一镜已在制作流程中排队', hint: '请先等制作流程完成，或去任务中心查看进度。' },
         awaitingConfirmation: { reason: '这一镜在等待生成确认', hint: '请先完成制作流程的生成确认，再从画布生成。' },
         inFlight: { reason: '这一镜制作流程已经在生成了', hint: '请先等待当前制作任务完成，不要再次提交。' },
-        needsReconcile: { reason: '上一次没等到结果，可能已经扣费', hint: '' },
+        needsReconcile: { reason: '上一次没等到结果，可能扣费', hint: '' },
       },
       webMedia: {
         reason: '网页媒体下载失败',
@@ -1733,7 +1735,7 @@ export const zhGenerationCommon = {
       prop: '道具',
     },
     status: {
-      submissionUnknown: '提交结果不明，Nomi 已停止自动重试',
+      submissionUnknown: '没等到答复，可能扣费',
       outputRetrievalFailed: '已经生成，但结果没能取回',
       approvalRequired: '继续制作前需要你的确认',
       directionGate: '等你定创意方向',
@@ -1757,7 +1759,7 @@ export const zhGenerationCommon = {
       cancelled: '这次制作已取消',
     },
     description: {
-      submissionUnknown: '请求可能已经到达供应商；再次提交可能重复，后续任务已停在安全边界。',
+      submissionUnknown: '请先核对结果。',
       outputRetrievalFailed: '服务商已经做完，只是下载回项目这一步没成。再取一次只会重新下载，不会重新生成。',
       approvalRequired: '请核对当前制作范围；批准前不会继续调用模型。',
       directionGate: '方向定了才会拟分镜。这一步不调用模型。',
@@ -2101,7 +2103,7 @@ export const zhGenerationCommon = {
     resultSilent: '查结果等了 {{minutes}} 分钟没有回音，已停止等待。任务可能已在上游完成，可以重新拉取。',
     savingSilent: '存到本机 {{minutes}} 分钟没有完成，已停止等待。可以重新拉取结果。',
     stalledUncharged: '这一步 {{minutes}} 分钟没有任何进展，已停止等待。请求还没发给服务商，可以直接重试。',
-    stalledMaybeCharged: '提交后 {{minutes}} 分钟没有收到服务商回执，已停止等待。这次提交可能已被受理——重新生成前，请先到服务商后台核对。',
+    stalledMaybeCharged: '提交后 {{minutes}} 分钟没等到答复，可能扣费',
   },
   agentRuntime: {
     shotTitle: '镜头 {{index}}',
@@ -2506,6 +2508,7 @@ export const enGenerationCommon = {
     },
     progress: {
       submitting: 'Submitting',
+      submittingElapsed: 'Submitting · {{seconds}}s',
       preview: 'Preview frame',
       previewStep: 'Preview frame · Step {{current}}/{{total}}',
       typicalDuration: 'Usually {{min}}–{{max}} minutes',
@@ -2513,7 +2516,8 @@ export const enGenerationCommon = {
       generating: 'Generating',
       generatingElapsed: 'Generating · {{seconds}}s elapsed',
       stillGenerating: 'Still generating · Taking longer than usual',
-      stillGeneratingElapsed: 'Taking longer than usual · {{minutes}} min elapsed · Still running in the background',
+      stillGeneratingSeconds: 'Taking longer than usual · {{seconds}}s, still running',
+      stillGeneratingElapsed: 'Taking longer than usual · {{minutes}} min, still running',
       finalizing: 'Saving to your computer',
       comfyQueuedAhead_one: 'Queued · 1 task ahead',
       comfyQueuedAhead_other: 'Queued · {{count}} tasks ahead',
@@ -2647,7 +2651,7 @@ export const enGenerationCommon = {
         hint: 'Check your network settings, then try again.',
       },
       submissionUnknown: {
-        reason: 'The last request got no result and may have been charged.',
+        reason: 'No reply. You may have been charged.',
         hint: '',
       },
       apiKeyMissing: { reason: '{{subject}} isn’t connected', hint: 'Add the key in model access, then generate.', hint_resave: 'The saved key cannot be used. Enter it again in model access.' },
@@ -2688,7 +2692,7 @@ export const enGenerationCommon = {
       },
       localRefusal: { reason: 'This request was blocked locally', hint: 'This request was blocked locally. Resolve the current node state before generating again.' },
       storyboardContentChanged: 'This shot changed, so it was not submitted',
-      nodeInFlight: { reason: 'The last request got no result and may have been charged.', hint: '' },
+      nodeInFlight: { reason: 'No reply. You may have been charged.', hint: '' },
       previewBlocked: { hint: 'Nothing was sent. Generate again once the 3D-BOX preview is attached.' },
       consentPredatesUpgrade: { reason: 'This batch was not sent after the update', hint: 'This shot was confirmed before the update and could not be sent under the new rules. Generate it again on the canvas and confirm once more.' },
       shotClaimed: {
@@ -2696,7 +2700,7 @@ export const enGenerationCommon = {
         queued: { reason: 'This shot is queued in the production workflow', hint: 'Wait for production to finish, or check its progress in the task center.' },
         awaitingConfirmation: { reason: 'This shot is waiting for generation confirmation', hint: 'Confirm the production card before generating it from the canvas.' },
         inFlight: { reason: 'This shot is already being generated by production', hint: 'Wait for the current production task to finish instead of submitting it again.' },
-        needsReconcile: { reason: 'The last request got no result and may have been charged.', hint: '' },
+        needsReconcile: { reason: 'No reply. You may have been charged.', hint: '' },
       },
       webMedia: {
         reason: 'Web media download failed',
@@ -3824,7 +3828,7 @@ export const enGenerationCommon = {
       prop: 'Prop',
     },
     status: {
-      submissionUnknown: 'Submission result is unknown; Nomi stopped automatic retries',
+      submissionUnknown: 'No reply. You may have been charged.',
       outputRetrievalFailed: 'Generated, but the result could not be retrieved',
       approvalRequired: 'Your approval is required before production continues',
       directionGate: 'Waiting on your creative direction',
@@ -3848,7 +3852,7 @@ export const enGenerationCommon = {
       cancelled: 'This production was cancelled',
     },
     description: {
-      submissionUnknown: 'The request may have reached the provider. Retrying could submit it twice, so later work is paused at a safe boundary.',
+      submissionUnknown: 'Check the result first.',
       outputRetrievalFailed: 'The provider finished this shot; downloading it into your project failed. Retrieving again only downloads it once more — it does not generate again.',
       approvalRequired: 'Review the production scope. No model will run before approval.',
       directionGate: 'The storyboard is drafted only after the direction is set. This step calls no model.',
@@ -4196,7 +4200,7 @@ export const enGenerationCommon = {
     stalledUncharged:
       'This step made no progress for {{minutes}} min, so Nomi stopped waiting. Nothing was sent to the provider; you can retry.',
     stalledMaybeCharged:
-      'No receipt from the provider {{minutes}} min after submitting, so Nomi stopped waiting. The submission may have been accepted. Check the provider dashboard before generating again.',
+      'No reply after {{minutes}} min. You may have been charged.',
   },
   agentRuntime: {
     shotTitle: 'Shot {{index}}',

@@ -49,7 +49,7 @@ export function projectGenerationRecovery(input: {
       return {
         state: input.state,
         profile: input.profile,
-        title: desktopT('recovery.uncertain', {}, locale),
+        title: providerReference ? desktopT('recovery.uncertain', {}, locale) : desktopT('recovery.needsCheck', {}, locale),
         message: providerReference ? desktopT('recovery.acceptedById', { providerReference }, locale) : desktopT('recovery.accepted', {}, locale),
         nextAction: providerReference ? 'reconcile' : 'manual_review',
         allowAutomaticRetry: false,

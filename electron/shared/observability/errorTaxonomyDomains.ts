@@ -84,7 +84,7 @@ export const GENERATION = {
   'submission-unknown': generation('unknown', 'submissionUnknown', { primary: 'release-regenerate', secondary: 'reconcile', unchangedResend: 'not-offered' }, false),
   // 请求停在了本机（本机守卫拦下、出网被拦、凭据缺失、CLI 没装……）：原样重发多半还会被同一道拦下，红色「重试」等于暗示重试能好
   // → 和 request-rejected 同一种动作，「仍要重试」降为次动作。拦它的是哪一道我们分辨不了，所以不分路（12-16 协调）。
-  'submission-not-sent': generation('ours', 'submissionNotSent', SWITCH_FIRST, false),
+  'submission-not-sent': generation('ours', 'submissionNotSent', RETRY_FIRST, false),
   'output-retrieval-failed': generation('ours', 'outputRetrievalFailed', { primary: 'view-task', secondary: null, unchangedResend: 'not-offered' }, false),
   'retrieval-incomplete': generation('unknown', 'retrievalIncomplete', { primary: 'view-task', secondary: null, unchangedResend: 'not-offered' }, false),
   'local-processing': generation('ours', 'localProcessing', { primary: 'retry', secondary: null, unchangedResend: 'same-request' }, false),
@@ -202,6 +202,7 @@ export const LANE_TOOL_OWN_FAILURE_CODE_LIST = [
   // 与上面那条的区别是**事实**，不是措辞：账本里没有任何一份提交意图落过盘，
   // 所以「没发起」是可验证的，不是安慰话。分两个码，是因为用户下一步该做的事不一样：
   // 一个是「改一下再按」，另一个是「先去核对，别再付一次」。
+  "generation_cancelled",
   "generation_not_started",
   "generation_provider_unavailable",
   // 准入层（模型档案）拒收入参的粗码。它不是 lane 自己铸的，但它是 Agent 起草时**最常见**的失败
@@ -301,6 +302,7 @@ const DOMAIN_PROBLEM_CLASSES = {
     tool_timed_out: 'network',
     wrong_verb: 'user',
     task_reference_required: 'user',
+    generation_cancelled: 'user',
     generation_not_started: 'user',
     generation_provider_unavailable: 'vendor',
     generation_input_invalid: 'user',
