@@ -28,7 +28,8 @@ afterEach(() => {
 
 // Same calibration as coord-handoff/reports/R-agent-context-life-scripts/longchat.ts
 const FIXED_OVERHEAD_TOKENS = 27_000
-const CONTEXT_WINDOW = 1_000_000
+// 76_384 − 16_384 = 60_000：这段 40 镜长对话真的会过整理线的窗口。
+const CONTEXT_WINDOW = 76_384
 const SHOTS = 40
 const pad = (n: number) => String(n).padStart(2, '0')
 const realTokens = (text: string): number => {
@@ -405,7 +406,9 @@ describe('I-agent-keeps-creator-words: preserve creator utterances verbatim acro
     const result = await runFortyShotLongChat({ withOversizedTurn5: true })
     expect(result.compactions.length).toBeGreaterThanOrEqual(1)
     const first = result.compactions[0]!
-    expect(first.tokensAfter).toBeLessThan(40_000)
+    // 6 万的线现在留最近 7,500（以前封顶 5,000）：整理完仍离线四分之一以上，五个回合内不再整理。
+    expect(first.tokensAfter).toBeLessThan(45_000)
+    expect((result.compactions[1]?.turn ?? Infinity) - first.turn).toBeGreaterThan(5)
     expect(first.requestText).toContain(`第 5 句：${OMITTED_NOTE}`)
     expect(first.requestText).not.toContain(OVERSIZED_MARKER)
     expect(first.requestText).not.toContain('整本剧本如下：')
