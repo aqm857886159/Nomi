@@ -13,10 +13,8 @@ import { fileURLToPath } from 'node:url'
 import { makeTempDir } from './_test-temp.mjs'
 import { gitPaths } from './lib/gitPaths.mjs'
 import { killProcessTree, processTreeSpawnOptions } from './lib/processTree.mjs'
-import { touchesGateInputs } from './pre-push-gate-inputs.mjs'
 import { PRE_PUSH_GATES, SCAN_TESTS, TAG_IN_MAIN_NOTICE, runNode, runWithDeadline } from './pre-push-contracts.mjs'
 import { relatedTests } from './pre-push-related-tests.mjs'
-import { tscCommand } from './lib/tsc-run.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 

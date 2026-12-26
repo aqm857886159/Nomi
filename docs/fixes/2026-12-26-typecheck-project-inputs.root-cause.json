@@ -92,11 +92,6 @@
     },
     {
       "kind": "read",
-      "path": "scripts/pre-push-contracts.node-test.mjs",
-      "symbol": "tscCommand"
-    },
-    {
-      "kind": "read",
       "path": "scripts/typecheck.mjs",
       "symbol": "tscCommand"
     },
@@ -123,7 +118,7 @@
   ],
   "door_reduction": {
     "before": 14,
-    "after": 9,
+    "after": 8,
     "why_not": "按改动挑工程的那套入口整个删掉。剩下的是构建、实验室、完整检查各自调用编译器，以及推送前与合并树核验读同一个触发正则。"
   },
   "generality_proof": "把 TSX 补到测试工程，分开同名逻辑测试与组件测试。用仓内全部 src 测试核对工程根，再逐个根核对实际编译清单。新增遗漏或同名互斥会报错。按用途指定包身份，构建不依赖二进制链接顺序。",

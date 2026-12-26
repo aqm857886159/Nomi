@@ -21,7 +21,6 @@
     "scripts/build-electron.mjs",
     "scripts/check-design-lab.mjs",
     "scripts/check-test-types.mjs",
-    "scripts/pre-push-contracts.node-test.mjs",
     "scripts/typecheck.mjs",
     "scripts/typecheck.node-test.mjs"
   ],
