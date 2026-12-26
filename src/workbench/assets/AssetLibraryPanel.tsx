@@ -14,9 +14,10 @@ import { IconPhoto, IconX } from '@tabler/icons-react'
 import { cn } from '../../utils/cn'
 import { getDesktopBridge } from '../../desktop/bridge'
 import { useAssetPool } from './useAssetPool'
-import { assetTimeValue, mergeAssetRefs, useAllProjectAssets } from './useAllProjectAssets'
+import { useAssetLibrarySource } from './useAssetLibrarySource'
+import { mergeAssetRefs, useAllProjectAssets } from './useAllProjectAssets'
 import { assetsForFolderScope, folderCountsForAssets, useAssetFolderInteractions, useAssetFolders } from './useAssetFolders'
-import { filterAssets, type AssetRef } from './assetTypes'
+import type { AssetRef } from './assetTypes'
 import { startAssetLibraryDrag } from './assetLibraryDrag'
 import { importAudioFilesToLibrary } from './importAudioToLibrary'
 import { importLocalMediaFilesToGenerationCanvas } from '../generationCanvas/adapters/assetImportAdapter'
@@ -58,7 +59,7 @@ import {
   type AssetLibraryUsageContext,
   type AssetGridActivationEvent,
 } from './assetLibraryUsage'
-import { markLibraryUsed, sortByLibraryUsage, useLibraryUsageVersion } from '../library/libraryDiscovery'
+import { markLibraryUsed } from '../library/libraryDiscovery'
 import { runPasteShareLinkImport } from './pasteShareLinkImport'
 import { isProjectExecutionContextCurrent, isProjectImportCancellation, withProjectAction } from '../project/projectCanvasReadSurface'
 
@@ -124,7 +125,6 @@ export function AssetLibraryContent({
   // 文件夹（素材面收敛 2026-07-22 转正）：只在「项目素材」tab 生效,搜索时退成全量平铺。
   const [activeFolderId, setActiveFolderId] = React.useState<string | null>(null)
   const [newFolderOpen, setNewFolderOpen] = React.useState(false)
-  const usageVersion = useLibraryUsageVersion()
   const lastSelectedIdRef = React.useRef<string | null>(null)
   const selectedIdsRef = React.useRef(selectedIds)
   selectedIdsRef.current = selectedIds
@@ -163,16 +163,8 @@ export function AssetLibraryContent({
     () => (includeAudio ? filterPlayableAssets(currentProjectAssets) : filterCanvasLibraryAssets(currentProjectAssets)),
     [currentProjectAssets, includeAudio],
   )
-  const sourceFilteredAssets = React.useMemo(
-    () => {
-      void usageVersion
-      return sortByLibraryUsage(sourceFilter === 'project' ? projectSourceAssets : allSourceAssets, 'asset', (asset) => asset.id, assetTimeValue)
-    },
-    [allSourceAssets, projectSourceAssets, sourceFilter, usageVersion],
-  )
-  const filterBaseAssets = React.useMemo(
-    () => filterAssets(sourceFilteredAssets, { query }),
-    [sourceFilteredAssets, query],
+  const { sourceEmpty, captionFor, filterBaseAssets } = useAssetLibrarySource(
+    projectId, sourceFilter === 'project' ? projectSourceAssets : allSourceAssets, sourceFilter, query,
   )
   const provenanceCounts = React.useMemo(() => countAssetProvenance(filterBaseAssets), [filterBaseAssets])
   const filterCounts = React.useMemo(() => {
@@ -332,7 +324,6 @@ export function AssetLibraryContent({
   // 这一趟「找参考」拿了几条：决定返回条上写什么、以及回去后落在哪个筛选态。
   const [importedInFind, setImportedInFind] = React.useState(0)
   const [referencePlatform, setReferencePlatform] = React.useState<ReferencePlatform>('douyin')
-  const sourceEmpty = sourceFilteredAssets.length === 0
 
   useFloatingOutsideDismiss({
     open: filterOpen,
@@ -507,6 +498,7 @@ export function AssetLibraryContent({
     <AssetGridCell
       key={asset.id}
       asset={asset}
+      caption={captionFor(asset)}
       compact={isCompact}
       selectable={projectSelectionEnabled}
       selected={selectedIds.has(asset.id)}
@@ -741,7 +733,7 @@ export function AssetLibraryContent({
         )}
       </div>
       {previewAsset ? (
-        <AssetPreviewDialog asset={previewAsset} onClose={() => setPreviewAsset(null)} />
+        <AssetPreviewDialog asset={{ ...previewAsset, name: captionFor(previewAsset).full }} onClose={() => setPreviewAsset(null)} />
       ) : null}
     </TooltipProvider>
   )

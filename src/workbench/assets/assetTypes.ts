@@ -217,12 +217,16 @@ export function moveArrayItem<T>(arr: readonly T[], from: number, to: number): T
 }
 
 /** 按种类 + 素材名模糊搜索过滤素材（picker/素材库共用，纯函数便于单测）。 */
-export function filterAssets(assets: AssetRef[], opts: { query?: string; accept?: AssetKind[] } = {}): AssetRef[] {
+export function filterAssets(assets: AssetRef[], opts: {
+  query?: string
+  accept?: AssetKind[]
+  displayName?: (asset: AssetRef) => string
+} = {}): AssetRef[] {
   const query = (opts.query || '').trim().toLowerCase()
   const accept = opts.accept && opts.accept.length ? opts.accept : null
   return assets.filter((asset) => {
     if (accept && !accept.includes(asset.kind)) return false
-    return !query || asset.name.toLowerCase().includes(query)
+    return !query || asset.name.toLowerCase().includes(query) || Boolean(opts.displayName?.(asset).toLowerCase().includes(query))
   })
 }
 
