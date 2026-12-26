@@ -73,8 +73,8 @@ describe('自动字幕', () => {
   it('短镜头不会被长镜头带得太少：引擎三十秒听一格，两秒也是一格', async () => {
     load('a', 'b', 'c')
     const { timeline } = useWorkbenchStore.getState()
-    const [track] = timeline.tracks, [first, long, short] = track.clips
-    useWorkbenchStore.setState({ timeline: { ...timeline, tracks: [{ ...track, clips: [first, { ...long, frameCount: 1800 }, { ...short, frameCount: 60 }] }] } })
+    const long: Record<string, number> = { b: 1800, c: 60 }
+    useWorkbenchStore.setState({ timeline: { ...timeline, tracks: timeline.tracks.map((track) => ({ ...track, clips: track.clips.map((clip) => ({ ...clip, frameCount: long[clip.url ?? ''] ?? clip.frameCount })) })) } })
     startAutoCaptions()
     await answer(silent, 15)
     await answer(silent, 9)
