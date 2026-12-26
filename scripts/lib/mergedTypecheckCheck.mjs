@@ -166,8 +166,6 @@ export function mergedTypecheckCheckVerdict({
   headSha,
   root,
   treeOid: precomputedTreeOid = null,
-  forkSha: precomputedForkSha = null,
-  checksGreen = true,
   runTypecheck = defaultRunTypecheck,
   removeLink = removeSymlinkSafely,
 }) {
@@ -185,23 +183,15 @@ export function mergedTypecheckCheckVerdict({
   }
 
   let headTreeOid
-  let forkSha = precomputedForkSha
+  let forkSha
   let baseChanged
   try {
-    if (forkSha && forkSha === baseSha && checksGreen !== false) {
-      return { ok: true, state: 'unchanged', reason: 'head already on base', line: null }
-    }
     headTreeOid = git(['rev-parse', '--verify', `${headSha}^{tree}`]).trim()
     if (treeOid === headTreeOid) {
       return { ok: true, state: 'unchanged', reason: 'head already on base', line: null }
     }
-    if (!forkSha) {
-      forkSha = git(['merge-base', baseSha, headSha]).trim()
-      if (!forkSha) throw new Error('git merge-base 返回空提交号')
-    }
-    if (forkSha === baseSha && checksGreen !== false) {
-      return { ok: true, state: 'unchanged', reason: 'head already on base', line: null }
-    }
+    forkSha = git(['merge-base', baseSha, headSha]).trim()
+    if (!forkSha) throw new Error('git merge-base 返回空提交号')
     baseChanged = git(['diff-tree', '--no-commit-id', '-r', '--no-renames', '--name-only', '-z', forkSha, baseSha])
       .split('\0')
       .filter(Boolean)
