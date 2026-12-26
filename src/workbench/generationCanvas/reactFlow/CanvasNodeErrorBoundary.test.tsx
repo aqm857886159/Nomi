@@ -421,20 +421,22 @@ describe('CanvasNodeErrorBoundary (dual-layer single-node isolation)', () => {
       )
     }
 
-    // Editable mode & read-only mode both expose only the single Retry button and exact zh-CN copy.
+    // Editable mode & read-only mode both expose only the single Retry button and dictionary-backed zh-CN copy.
     for (const readOnly of [false, true]) {
       const host = mount(renderCard(readOnly))
       const card = host.querySelector('[data-node-error-card="ro-bad"]')!
       expect(card.querySelectorAll('button')).toHaveLength(1)
       expect(card.querySelector('[data-node-error-delete="ro-bad"]')).toBeNull()
-      expect(card.querySelector('[data-node-error-retry="ro-bad"]')?.textContent).toBe('再试一次')
-      expect(card.textContent).toContain('这张卡暂时显示不出来')
-      expect(card.textContent).toContain('图和字都还在。')
+      expect(card.querySelector('[data-node-error-retry="ro-bad"]')?.textContent).toBe(
+        i18n.t('generationCommon.node.renderError.retry'),
+      )
+      expect(card.textContent).toContain(i18n.t('generationCommon.node.renderError.title'))
+      expect(card.textContent).toContain(i18n.t('generationCommon.node.renderError.description'))
       expect(card.textContent).not.toContain('渲染')
       expect(card.textContent).not.toContain('删除')
     }
 
-    // English copy: exact strings, single button, no "render" jargon.
+    // English copy: dictionary-backed strings, single button, no "render" jargon.
     await act(async () => {
       await i18n.changeLanguage('en')
     })
@@ -442,9 +444,11 @@ describe('CanvasNodeErrorBoundary (dual-layer single-node isolation)', () => {
     const enCard = host.querySelector('[data-node-error-card="ro-bad"]')!
     expect(enCard.querySelectorAll('button')).toHaveLength(1)
     expect(enCard.querySelector('[data-node-error-delete="ro-bad"]')).toBeNull()
-    expect(enCard.querySelector('[data-node-error-retry="ro-bad"]')?.textContent).toBe('Try again')
-    expect(enCard.textContent).toContain("This card can't be shown right now")
-    expect(enCard.textContent).toContain('Your image and text are safe.')
+    expect(enCard.querySelector('[data-node-error-retry="ro-bad"]')?.textContent).toBe(
+      i18n.t('generationCommon.node.renderError.retry'),
+    )
+    expect(enCard.textContent).toContain(i18n.t('generationCommon.node.renderError.title'))
+    expect(enCard.textContent).toContain(i18n.t('generationCommon.node.renderError.description'))
     expect(enCard.textContent?.toLowerCase()).not.toContain('render')
     expect(enCard.textContent?.toLowerCase()).not.toContain('delete')
     expect(useGenerationCanvasStore.getState().persistRevision).toBe(initialRevision)
