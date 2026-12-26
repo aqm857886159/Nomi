@@ -6,9 +6,9 @@ import path from 'node:path'
 import { createRequire } from 'node:module'
 import { pathToFileURL } from 'node:url'
 import timings from './tile-duration-ms.json' with { type: 'json' }
+import { isLabPictureInput, LAB_GLOBAL_INPUTS } from '../../../scripts/validation-policy.mjs'
 
 const fileName = id => id.replaceAll('\\', '/').split('?')[0]
-const globalInputs = /^(?:public\/|src\/(?:styles|theme)\/|src\/design\/tokens\.|design-lab\.html$|(?:vite|tailwind)\.config\.|pnpm-lock\.yaml$|package\.json$|scripts\/build-tailwind\.|tests\/ux\/design-lab\/(?:vite\.lab\.config|labStates|labPage)\.)|\.(?:css|woff2?|ttf|otf)$/i
 
 export function tilesByFile(modules, states, styleInputs = []) {
   const all = new Set()
@@ -46,12 +46,23 @@ export function affectedTiles(files, base, head) {
     }
     for (const file of files.map(fileName)) {
       // The lab shell and global assets can change pixels outside any registry.
-      const common = globalInputs.test(file) || side.styles.has(file) || (side.bundled.has(file) && !side.owners.has(file))
+      const common = LAB_GLOBAL_INPUTS.some(pattern => pattern.test(file)) || side.styles.has(file) || (side.bundled.has(file) && !side.owners.has(file))
       for (const tile of common ? side.all : side.owners.get(file) ?? []) selection.add(tile)
     }
   }
+  // 改的是对照自己、没碰到任何格：拿格数最少的一屏真跑一遍。量具坏了这次就红，不留给下一个改界面的人。
+  if (!selection.size && files.some(file => /^(?:tests\/ux\/design-lab\/|\.github\/workflows\/design-lab-pair\.yml$)/.test(file) && isLabPictureInput(file))) {
+    const screens = Object.values(Object.groupBy([...head.all], name => name.split('/')[0]))
+    for (const tile of screens.sort((a, b) => a.length - b.length)[0]) selection.add(tile)
+  }
   const tiles = [...selection].sort()
   return { tiles, parts: !tiles.length ? 0 : tiles.length <= 120 ? 1 : 4 }
+}
+
+// 画面真实依赖、分类器却不认识的仓内文件。漏认领的下场是改了它不跑对照，所以在算图的时候就判红。
+export function unclaimedInputs({ bundled, styles }, exists) {
+  return [...bundled, ...styles].filter(file => !path.isAbsolute(file) && !/^(?:\.\.|node_modules)\/|\0/.test(file)
+    && exists(file) && !isLabPictureInput(file)).sort()
 }
 
 // Resolve the aliases and plugins of the revision being measured, including old

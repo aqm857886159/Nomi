@@ -147,7 +147,7 @@ jobs:
       - name: Count design lab orphan shards
         id: orphan
         run: node --input-type=module -e "import { orphanShards } from './tests/ux/design-lab/labBudget.mjs'; console.log('shards=' + JSON.stringify(orphanShards()))" >> "$GITHUB_OUTPUT"
-      # 只传本次检出的审计输入。审计仍在所有上游结束后执行，分类失败也要能取到输入。
+      # 只传本次检出的审计输入和判图脚本。审计仍在所有上游结束后执行，分类失败也要能取到输入。
       - name: Share annotation audit inputs
         id: hygiene
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && (github.event_name != 'pull_request' || github.event.pull_request.draft != true) }}
@@ -158,6 +158,7 @@ jobs:
           path: |
             scripts/ci-annotation-hygiene.mjs
             scripts/ci-annotation-allowlist.json
+            scripts/ci/labChangesSeen.mjs
             scripts/lib/transientRetry.mjs
             scripts/validation-policy.mjs
             docs/engineering/test-routing.json
@@ -689,48 +690,21 @@ jobs:
       - name: Verify macOS signature
         run: codesign --verify --deep --strict --verbose=4 release/mac-arm64/Nomi.app
 
-  # 设计实验室截图的唯一比对与录制机器（2026-10-18，docs/plan/2026-10-18-design-lab-macos-ci.md）。
-  # 固定 macos-26，不用 macos-latest：GitHub 换默认镜像时系统字体会变，整片基线跟着红。
-  # 红了把 test-results（每格 -actual/-expected/-diff）与本机身份 runner.json 打包上传，
-  # 本地 `pnpm run design-lab:accept -- --run <运行号>` 取回；工作流本身不写仓库。
-  #
-  # 像素比对离不开这台固定的 Mac。短末行（orphan）量的是「根上的换行规则有没有被盖掉」，
-  # 换字体不改变结论，所以在 Linux 上按格分片跑，不占 Mac 名额；两边都阻断。
-  # 短末行在合并请求上只有动了换行规则或它自己才开（分类器的 orphan），主干上跟着 visual 开。
-  design-lab-macos:
-    name: Design Lab (macOS) visual
+  # 设计实验室画面有没有变：在 Linux 上把改前、改后各拍一遍再比，仓库里不存参考图，也不占 Mac（2026-12-27）。
+  # 图变了这个作业照样绿；写的人看过没有，由下面 Quality Gate 汇总里的 labChangesSeen.mjs 判。
+  # 只在合并请求上跑：主干上每一版都已经在合进来之前比过，拿它和自己的上一版再比一次不拦任何东西。
+  design-lab-changes:
+    name: Design Lab changes
     needs: scope
-    if: (github.event_name != 'pull_request' || github.event.pull_request.draft != true) && needs.scope.outputs.visual == 'true'
-    runs-on: macos-26
-    timeout-minutes: 40
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 1
-      - uses: ./.github/actions/setup-env
-        with:
-          cache: pnpm
-      - uses: ./.github/actions/cache-external-downloads
-        with:
-          playwright: 'true'
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-      - name: Install Chromium
-        run: bash scripts/ci-install-chromium.sh
-      - name: Design lab visual baselines
-        id: visual
-        run: pnpm run check:design-lab --lane visual
-      - name: Upload design lab evidence
-        if: failure() && steps.visual.outcome == 'failure'
-        uses: actions/upload-artifact@v7
-        with:
-          name: design-lab-evidence
-          path: |
-            test-results/**
-            outputs/design-lab/runner.json
-          if-no-files-found: warn
-          retention-days: 14
+    if: github.event_name == 'pull_request' && github.event.pull_request.draft != true && needs.scope.outputs.visual == 'true'
+    uses: ./.github/workflows/design-lab-pair.yml
+    with:
+      head: ${{ github.sha }}
+      base: ${{ needs.scope.outputs.base_sha }}
+      mode: paired
 
+  # 短末行量的是「根上的换行规则有没有被盖掉」，按格分片跑，阻断。
+  # 在合并请求上只有动了换行规则或它自己才开（分类器的 orphan），主干上跟着 visual 开。
   design-lab-orphan:
     name: Design Lab (Linux) orphan
     needs: scope
@@ -771,10 +745,16 @@ jobs:
 
   quality:
     name: Quality Gate
-    needs: [scope, contracts, contracts-hooks, unit, core-smoke, desktop-linux, canvas-acceptance, canvas-performance, mac-package, design-lab-macos, design-lab-orphan, dependency-audit]
+    needs: [scope, contracts, contracts-hooks, unit, core-smoke, desktop-linux, canvas-acceptance, canvas-performance, mac-package, design-lab-changes, design-lab-orphan, dependency-audit]
     if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.draft != true) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    # 多一项 pull-requests: read：判「图看过」要现取 PR 正文。
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+      pull-requests: read
     steps:
       # 锁定 scope 上传的 ID。缺 ID 时禁止下载全部产物，单独重跑汇总时仍从本次 run 取。
       - uses: actions/download-artifact@v7
@@ -797,6 +777,14 @@ jobs:
           path: outputs/ci-hygiene/ci-annotations.json
           if-no-files-found: error
           retention-days: 7
+      - name: Changed pictures have been looked at
+        if: ${{ always() && needs['design-lab-changes'].result == 'success' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NOMI_PR_NUMBER: ${{ github.event.pull_request.number }}
+          NOMI_LAB_CHANGED: ${{ needs['design-lab-changes'].outputs.changed }}
+          NOMI_LAB_MARK: ${{ needs['design-lab-changes'].outputs.mark }}
+        run: node scripts/ci/labChangesSeen.mjs
       - name: Require every validation surface
         if: ${{ always() }}
         env:
@@ -849,6 +837,9 @@ jobs:
           if [ "${{ needs.scope.outputs.package }}" = "true" ]; then
             test "${{ needs['mac-package'].result }}" = "success"
           fi
-          if [ "${{ needs.scope.outputs.visual }}" = "true" ]; then
-            test "${{ needs['design-lab-macos'].result }}" = "success"
+          # 画面对照只在合并请求上跑；别的事件、或分类器明说没碰界面，才许 skipped。
+          if [ "$GITHUB_EVENT_NAME" != "pull_request" ] || [ "${{ needs.scope.outputs.visual }}" = "false" ]; then
+            test "${{ needs['design-lab-changes'].result }}" = "skipped"
+          else
+            test "${{ needs['design-lab-changes'].result }}" = "success"
           fi
