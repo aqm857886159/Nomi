@@ -7,7 +7,7 @@
 // #1 扩写走流式门（nomi:tasks:text:stream，#1264 写作区改写走的同一扇门）；#2 改写走一次性门。
 // 中文一轮全跑（含两条 35 秒），英文一轮短思考跑一遍出英文截图。拆解在中文轮跑一次（需要 ffmpeg 造两镜小视频）。
 //
-// Run: pnpm run build && node tests/ux/text-tasks-pi-ai.rehearsal.walk.mjs
+// Run: pnpm run build && node tests/ux/text-tasks-pi-ai-real.rehearsal.walk.mjs
 // 截图由 walk.snap 留在本次走查的输出目录。
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { expect } from './_assert.mjs'

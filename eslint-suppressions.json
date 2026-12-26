@@ -1048,7 +1048,7 @@
       "count": 1
     }
   },
-  "tests/ux/agent-permission-two-tiers-paid.rehearsal.walk.mjs": {
+  "tests/ux/agent-permission-two-tiers.rehearsal.walk.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
     }

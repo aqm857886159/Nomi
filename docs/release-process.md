@@ -143,7 +143,7 @@ RC 工作流会：
 
 ### 真素材演练发版门
 
-维护者在候选提交上运行 `pnpm run release:real-media-checklist`，将生成的 Markdown 附到 RC 核查记录，逐行填写提交 SHA、机器、结果和脱敏证据位置。[清单脚本](../scripts/real-media-release-checklist.mjs)从入口、共享步骤和素材登记计算演练范围。夜跑移交只认[排除登记](../tests/ux/nightly-ci-exclusions.json)中 `owner` 为 `release-checklist` 的条目，使用随仓输入的演练也要逐项核验。可用 `pnpm run --silent release:real-media-checklist -- --json` 导出结构化结果。
+维护者在候选提交上运行 `pnpm run release:real-media-checklist`，将生成的 Markdown 附到 RC 核查记录，逐行填写提交 SHA、机器、结果和脱敏证据位置。[清单脚本](../scripts/real-media-release-checklist.mjs)从入口、共享步骤和素材登记计算演练范围。夜跑跑不了、归这张清单跑的走查列在脚本的 `RELEASE_WALKS`，使用随仓输入的演练也要逐项核验。可用 `pnpm run --silent release:real-media-checklist -- --json` 导出结构化结果。
 
 1. 先跑 `pnpm run release:real-media-checklist -- --check`。它只检查清单和引用是否完整，不执行演练。CI 和普通夜跑没有私有库，不能为私有项签字。随仓项可复用同一 SHA、相同环境的有效证据，缺证据再跑。
 2. 私有项由 macOS 发版机主跑。按表在 Windows 发版机同跑涉及编解码、路径、导入导出和性能的跨平台项。两台机器均先设置 `NOMI_REAL_MEDIA_DIR` 指向本机登记素材库，备好 ffmpeg、ffprobe，按表先在当前提交运行一次 `pnpm build`。命令使用 Bash，Windows 可用 Git Bash。另需目录的行按证据栏准备，不能用小样替换私有素材。

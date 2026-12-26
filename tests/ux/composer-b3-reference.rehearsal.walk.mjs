@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // composer-b3-reference.paid.mjs 的 loopback 演练：**零额度、不出网**（协调真付费之前先跑它，P3「免费演练先过」）。
-//   node tests/ux/composer-b3-reference-paid.rehearsal.walk.mjs
+//   node tests/ux/composer-b3-reference.rehearsal.walk.mjs
 // 与真付费共用同一份步骤本体（_composerB3ReferenceSteps.mjs：布场景 → 花钱前核对（方式格 = owner、参考行 1 张在用）→ 点 ↑ →
 // 确认框 → 等提交 → 等结局 → 量成片），不抄第二份；差别只在三处：
 //   ① 凭据是一把假 key，APIMart 的地址被重定向到本机夹具，接入页真的走；
@@ -15,7 +15,7 @@ import { REHEARSAL_FAKE_KEY, openPaidWalk } from './_paidRun.mjs'
 import { createRuntimeWalk } from './agent-runtime-walk-support.mjs'
 import { COMPOSER_B3_PAID_MODELS, COMPOSER_B3_PAID_OPTIONS, judgeModeWire, runComposerB3ReferenceJourney } from './_composerB3ReferenceSteps.mjs'
 
-const SCRIPT = 'composer-b3-reference-paid.rehearsal.walk.mjs'
+const SCRIPT = 'composer-b3-reference.rehearsal.walk.mjs'
 
 const paid = await openPaidWalk(SCRIPT, 'composer-b3-reference-rehearsal', COMPOSER_B3_PAID_MODELS, {
   ...COMPOSER_B3_PAID_OPTIONS,
