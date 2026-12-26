@@ -41,7 +41,7 @@
 归谁：听写归 whisper.cpp 的 server（OpenWhispr 打包 0.0.10，https://github.com/ggml-org/whisper.cpp 的 `-dtw` 词级对齐）；缓存与读稿归 `electron/video/transcriptCache.ts` 和 `electron/video/understanding.ts`。
 我们哪里绕开了它：`electron/localSpeech/localSpeechServer.ts` 的 `parseInferenceResponse` 把引擎返回的 `words` 整批丢掉，且没开 `-dtw`；`electron/localSpeech/localSpeechSegments.ts` 按引擎整段出句，没走仓库里已有的分句函数 `electron/catalog/transcriptSegments.ts` 的 `segmentsFromWords`；`electron/video/understanding.ts` 读稿分支没有接听写主人 `transcribeVideo`。
 
-标点归同一个引擎：whisper.cpp 的 `prompt` 参数就是给它看上文的写法的（https://github.com/ggml-org/whisper.cpp/tree/master/examples/server ），官方说明里标点不稳就这样治（https://developers.openai.com/cookbook/examples/whisper_prompting_guide ）。所以不另接一个加标点的模型，也不在字幕那头猜断句；先用引擎自己的 `detect_language` 认出语言，再按那种语言给。
+标点归同一个引擎：whisper.cpp 的 `prompt` 参数就是给它看上文的写法的（https://github.com/ggml-org/whisper.cpp/tree/master/examples/server ），模型作者的说明把「留住标点」列为它的用处之一（https://developers.openai.com/api/docs/guides/speech-to-text ）。所以不另接一个加标点的模型，也不在字幕那头猜断句；先用引擎自己的 `detect_language` 认出语言，再按那种语言给。
 
 **成熟实现对照**
 

@@ -113,7 +113,7 @@ try {
 
   await shot('shot-1').click()
   await drag('shot-1', 'right', -40)
-  await check('裁掉第 1 镜的尾巴：那一句跟着短，后面的跟着往前', [['今天先讲剪辑', 12, 54], ['再说字幕', 90, 110], ['最后导出', 140, 179]])
+  await check('裁掉第 1 镜的尾巴：那一句跟着短，别的不动', [['今天先讲剪辑', 12, 54], ['再说字幕', 90, 110], ['最后导出', 180, 219]])
   await snapTo(win, '03-trimmed')
   await undo()
   await check('撤销：回来', ALL)
