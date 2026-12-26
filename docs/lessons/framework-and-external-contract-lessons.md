@@ -5,7 +5,7 @@
 
 **结论**：凭记忆判断等于没查；只接了框架最底层、只按自己列的清单核对、只看本机旧版本，都会让「做对的和做错的写在相邻两行」而文档级交付物一个字都拦不住。
 
-- **只接了最底层的 agent loop（2026-09-06，#546）**：pi 已提供会话持久化、有序转录、重试、价格和 `steer()/followUp()`，我们各写了一套且更差（内存会话 + 自研快照替掉落盘与迁移、两处开关关掉 provider 级退避、自己维护 steering Map 拼进下一次 prompt）。治法：四列表 + 参考实现逐层对照 + 逐字段裁决（R5.4）。另见 [reference-implementation-not-dissected-is-not-research](reference-implementation-not-dissected-is-not-research.md)、[doc-level-conformance-misses-field-level-hardcoding](doc-level-conformance-misses-field-level-hardcoding.md)。
+- **只接了最底层的 agent loop（2026-09-06，#546）**：pi 已提供会话持久化、有序转录、重试、价格和 `steer()/followUp()`，我们各写了一套且更差（内存会话 + 自研快照替掉落盘与迁移、两处开关关掉 provider 级退避、自己维护 steering Map 拼进下一次 prompt）。治法：规则 R5.4「接框架 / SDK」。另见 [reference-implementation-not-dissected-is-not-research](reference-implementation-not-dissected-is-not-research.md)、[doc-level-conformance-misses-field-level-hardcoding](doc-level-conformance-misses-field-level-hardcoding.md)。
 - **逐字段硬写（2026-09-07）**：同一天刚交完逐层对照，`laneTools.mts` 仍给所有 lane 工具硬写 `executionMode: 'sequential'`，而上游该字段逐工具可选；相邻一行的 `replay` 已经从 `mutates` 派生。`check:framework-surface` 起因于此，装上当天还抓到别的分支合入造成的三格真漂移。
 - **自造了生态已有的格式（2026-09-07）**：技能格式官方只有 `SKILL.md` + frontmatter，我们另起了 `skill.json`，用户的技能包导不进来，文案还在引导用户去造这个文件。同一机制：研究这一步靠人记得，高负载下必漏。
 - **拿本机旧版本断言「不支持」（2026-09-01）**：按本机 2026-06 的 CLI build 断言它给不了新模型，被官方文档当场纠正（新版早已支持，且图片必填参数变了）。实查对象是现役文档，不是本机。

@@ -19,21 +19,29 @@ export const framingPatchSchema = framingSchema.partial().refine(
   'framing requires at least one field',
 )
 
+export const captionLookSchema = z.object({
+  preset: z.string().describe('Caption preset ID'),
+  color: z.string().regex(/^#[0-9a-f]{6}$/i).describe('Text color override (#RRGGBB)').optional(),
+}).strict()
+export type CaptionLook = z.infer<typeof captionLookSchema>
+
 export const textLayoutSchema = z.object({
   position: z.object({
     x: z.number().min(0).max(1).describe('Fraction of width from left'),
     y: z.number().min(0).max(1).describe('Fraction of height from top'),
   }).strict().describe('Text center'),
   scale: z.number().finite().min(OVERLAY_SCALE_MIN).max(OVERLAY_SCALE_MAX).describe('Text zoom'),
+  look: captionLookSchema.describe('Caption appearance'),
   fontFamily: z.enum(TEXT_FONT_IDS).describe('Typeface'),
 }).strict()
 
 /** 只写要改的：位置也可以只写一个方向，另一个留原来的。 */
 export const textLayoutPatchSchema = textLayoutSchema.partial().extend({
+  look: captionLookSchema.partial().refine(({ preset, color }) => (preset ?? color) !== undefined, 'write preset, color or both').optional(),
   position: textLayoutSchema.shape.position.partial().refine(({ x, y }) => (x ?? y) !== undefined, { message: 'write x, y or both' }).optional(),
 })
 export type TextLayoutPatch = z.infer<typeof textLayoutPatchSchema>
 
 export function hasTextLayout(patch: TextLayoutPatch): boolean {
-  return patch.position !== undefined || patch.scale !== undefined || patch.fontFamily !== undefined
+  return patch.look !== undefined || patch.position !== undefined || patch.scale !== undefined || patch.fontFamily !== undefined
 }
