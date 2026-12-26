@@ -137,13 +137,8 @@ describe('surface_port_stale sites outside the document owner stay as they are',
     // 17 → 20：打开项目的读盘也登记在交接里，读之前、读完、提交时各核一次「还是这一次打开」（2026-12-23）。
     ['electron/capabilityCore/canvasReadSurfaceRegistry.ts', 20],
     ['electron/capabilityCore/canvasReadSurfacePort.ts', 1],
-    // C4（2026-09-18）：这里原本是 2 次——一次在放行清单的手抄字面量里，一次在真·比对处。
-    // 放行清单已改成 spread `CAPABILITY_TRANSPORT_PUBLIC_ERROR_CODES`（码表单一值源），
-    // 那一次字面量随之消失。**降到 1 是这条钉子该有的反应**：它钉的是「别再多长一份手抄」，
-    // 收掉一份就该降一格。
-    ['electron/capabilityCore/canvasReadTransportAdapters.ts', 1],
-    // timeline.read 已改为走同一个 `requestGuard`（#1893），不再单独手写一份 `sameBinding` 校验，因此 7 → 6。
-    ['src/workbench/project/projectCanvasReadSurface.ts', 6],
+    // timeline.read 已改为走同一个 `requestGuard`（#1893），不再单独手写一份 `sameBinding` 校验，因此 7 → 6；没人走的「封存快照」那条路删掉，6 → 5。
+    ['src/workbench/project/projectCanvasReadSurface.ts', 5],
     ['src/workbench/capability/canonicalCanvasPlanPatch.ts', 1],
     ['src/workbench/capability/capabilityApplyHandler.ts', 1],
     ['src/workbench/creation/documentWriteTarget.ts', 1],
