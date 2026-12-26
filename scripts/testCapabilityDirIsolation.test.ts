@@ -42,18 +42,22 @@ describe("能力目录不落到真实主目录", () => {
     const previous = [process.env.HOME, process.env.USERPROFILE];
     const world = buildWorld({ projects: [] });
     const restore = world.activate();
+    let home = "";
     try {
       expect(os.homedir()).toContain("nomi-vitest-run-");
-      expect(path.dirname(os.homedir())).toBe(world.rootDir);
-      expect([process.env.HOME, process.env.USERPROFILE]).toEqual([os.homedir(), os.homedir()]);
-      expect(fs.readdirSync(os.homedir())).toEqual([]);
+      home = os.homedir();
+      expect([process.env.HOME, process.env.USERPROFILE]).toEqual([home, home]);
+      expect(fs.readdirSync(home)).toEqual([]);
+      // 正用着的世界往同一个根重建（改完设置再读一次的写法），不会被「不删家目录」拦下。
+      buildWorld({ rootDir: world.rootDir, projects: [] });
+      expect(os.homedir()).toBe(home);
     } finally {
       restore();
       world.cleanup();
     }
     expect(os.homedir()).toBe(real);
     expect([process.env.HOME, process.env.USERPROFILE]).toEqual(previous);
-    expect(fs.existsSync(world.rootDir)).toBe(false);
+    expect([world.rootDir, home].filter(fs.existsSync)).toEqual([]);
   });
 
   it("旧资料世界和新世界各用自己的空主目录，退出内层后回到外层", () => {
@@ -61,13 +65,14 @@ describe("能力目录不落到真实主目录", () => {
     const leave = outer.activate();
     try {
       const home = os.homedir();
-      expect(path.dirname(home)).toBe(outer.rootDir);
+      expect(home.startsWith(outer.rootDir)).toBe(false);
       fs.writeFileSync(path.join(home, "outer-only"), "outer");
       const inner = buildWorld({ builtinSeeds: false, projects: [] });
       expect(os.homedir()).toBe(home);
       const restore = inner.activate();
+      const innerHome = os.homedir();
       try {
-        expect(path.dirname(os.homedir())).toBe(inner.rootDir);
+        expect(innerHome).not.toBe(home);
         expect(fs.readdirSync(os.homedir())).toEqual([]);
       } finally {
         restore();
@@ -75,7 +80,7 @@ describe("能力目录不落到真实主目录", () => {
       }
       expect([os.homedir(), process.env.HOME, process.env.USERPROFILE]).toEqual([home, home, home]);
       expect(fs.readdirSync(home)).toEqual(["outer-only"]);
-      expect(fs.existsSync(inner.rootDir)).toBe(false);
+      expect([inner.rootDir, innerHome].filter(fs.existsSync)).toEqual([]);
     } finally {
       leave();
       outer.cleanup();
@@ -102,8 +107,6 @@ describe("能力目录不落到真实主目录", () => {
         expect([process.env.HOME, process.env.USERPROFILE]).toEqual(previous);
         expect(home).toContain("nomi-vitest-run-");
         expect(fs.existsSync(home)).toBe(false);
-        if (rootDir === undefined) expect(fs.existsSync(path.dirname(home))).toBe(false);
-        else expect(path.dirname(home)).toBe(rootDir);
         expect(fs.readFileSync(neighbour, "utf8")).toBe("caller");
       }
     } finally {

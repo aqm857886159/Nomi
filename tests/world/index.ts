@@ -89,7 +89,10 @@ function makeWorld(rootDir: string, projects: unknown[], dirs: WorldDirs): World
     projects,
     producedFiles: listOwnerFiles(settingsDir),
     activate: () => activateEnv(dirs),
-    cleanup: () => cleanupTestTemp(rootDir),
+    cleanup: () => {
+      cleanupTestTemp(rootDir);
+      cleanupTestTemp(dirs.homeDir);
+    },
   };
   return markWorldIssued(world) as World;
 }
@@ -107,8 +110,8 @@ function prepareDirs(rootDir: string, dirs?: Pick<WorldSpec, "settingsDir" | "pr
   for (const dir of [settingsDir, projectsDir, path.join(rootDir, "user-data")]) {
     fs.mkdirSync(dir, { recursive: true });
   }
-  // 显式传入的根可能已有文件。只用本世界新建的空目录，随根一起回收。
-  const homeDir = fs.mkdtempSync(path.resolve(rootDir, "home-"));
+  // 家目录另发一个、不放进根里：正用着的世界可以往同一个根重建，根里有当前家目录会被删除保护拦下。
+  const homeDir = makeTempDir("nomi-world-home-");
   return { settingsDir, projectsDir, homeDir };
 }
 
@@ -172,7 +175,10 @@ export function buildWorld(spec: WorldSpec = {}): World {
   } finally {
     restore();
     // 创建失败时调用方拿不到 cleanup。显式传入的根仍归调用方，只收新建的私有主目录。
-    if (!world) cleanupTestTemp(given === undefined ? rootDir : dirs.homeDir);
+    if (!world) {
+      cleanupTestTemp(dirs.homeDir);
+      if (given === undefined) cleanupTestTemp(rootDir);
+    }
   }
 }
 
