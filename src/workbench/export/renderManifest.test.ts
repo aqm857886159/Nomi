@@ -151,6 +151,23 @@ describe('buildRenderManifestRequest', () => {
     expect(request.timeline.tracks.map((track) => track.kind)).toEqual(['image'])
   })
 
+  it('resolves each side of a transition against the export aspect before omitting identity transforms', () => {
+    const sourceAspectRatio = 480 / 832
+    const from = makeClip({ id: 'auto', sourceAspectRatio })
+    const to = makeClip({ id: 'manual', sourceAspectRatio, startFrame: 40, endFrame: 70,
+      framing: { fit: 'contain', scale: 1, offsetX: 0, offsetY: 0 } })
+    const timeline = makeTimeline([{ id: 'videoTrack', type: 'visual', label: 'Video', clips: [from, to] }])
+    timeline.transitions = [{ fromClipId: from.id, toClipId: to.id, type: 'dissolve', durationFrames: 5 }]
+    const render = (aspectRatio: '9:16' | '16:9') => buildRenderManifestRequest({
+      projectId: 'project-1', timeline, aspectRatio, resolution: '1080p', quality: 'standard', preset: 'publish',
+    }).timeline.tracks[0].clips
+    const portrait = render('9:16')
+    expect(portrait[0]).toMatchObject({ id: 'auto', transform: { fit: 'cover', scale: 1, offsetX: 0, offsetY: 0 } })
+    expect(portrait[1]).not.toHaveProperty('transform')
+    expect(render('16:9')[0]).not.toHaveProperty('transform')
+    expect(from).not.toHaveProperty('framing')
+  })
+
   it('carries a non-default clip framing as transform and omits it for default framing', () => {
     const framedClip = makeClip({
       id: 'clip-framed',

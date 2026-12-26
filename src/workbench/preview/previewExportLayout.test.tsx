@@ -9,8 +9,24 @@ import { timelineTimecodePrecise } from '../timeline/timelineTimecode'
 import type { TimelineClip } from '../timeline/timelineTypes'
 import { useWorkbenchStore } from '../workbenchStore'
 import { PreviewStagePlayer } from './PreviewWorkspace'
-import { requestPreviewExport } from './previewExportRequest'
+import { getPreviewExportState, publishPreviewExportState, requestPreviewExport, resetPreviewExportState } from './previewExportRequest'
 import { host, makeAudioClip, makeTimeline, makeVideoClip, mountStage, unmountStage } from './testSupport/previewPlayback.test.utils'
+
+it.each(['preparing', 'converting'] as const)('keeps %s progress off the player and rejects a duplicate request', (status) => {
+  const timeline = makeTimeline({ video: [makeVideoClip()] })
+  useWorkbenchStore.setState({ timeline })
+  mountStage(<PreviewStagePlayer timeline={timeline} aspectRatio="16:9" />)
+  try {
+    const busy = { status, progress: 0.42 }
+    act(() => publishPreviewExportState(busy))
+    expect(host.querySelector('.workbench-preview-player__video')).not.toBeNull()
+    expect(host.querySelector('.workbench-preview-player__export-progress, .workbench-preview-player [role="progressbar"]')).toBeNull()
+    act(() => requestPreviewExport())
+    expect(getPreviewExportState()).toEqual(busy)
+  } finally {
+    act(() => resetPreviewExportState())
+  }
+})
 
 it.each(['en', 'zh-CN'])('lets the full %s export failure list wrap to the available player height', async (locale) => {
   const project = createProjectSessionTestHarness()

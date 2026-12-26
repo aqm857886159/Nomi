@@ -4,9 +4,11 @@ import { useTranslation } from 'react-i18next'
 import { IconChevronDown, IconChevronUp } from '@tabler/icons-react'
 import { cn } from '../../utils/cn'
 import { useWorkbenchStore } from '../workbenchStore'
-import { isTimelineBlank } from './timelineMath'
+import { isTimelineBlank, shownFrameAt } from './timelineMath'
 import { timelineTimecodePrecise } from './timelineTimecode'
 import type { TimelineState } from './timelineTypes'
+import { previewRatioOf } from '../preview/previewAspectRatios'
+import { selectCompositionAspectRatio } from './composition'
 import { PreviewVideoStage } from '../preview/PreviewVideoStage'
 import { usePreviewStagePlan } from '../preview/usePreviewVideoPlayheadSync'
 import { usePlayableTimeline } from './timelinePlaybackUrl'
@@ -59,8 +61,10 @@ function TimelineMiniPreviewLive({ onCollapse }: { onCollapse: () => void }): JS
   const playing = useWorkbenchStore((state) => state.timelinePlaying)
   const timeline = useWorkbenchStore((state) => state.timeline)
   const { fps } = timeline
+  const aspectRatio = selectCompositionAspectRatio({ timeline })
+  const ratio = previewRatioOf(aspectRatio)
   const isEmpty = isTimelineBlank(timeline)
-  const { plan, hasMedia, visibleMediaClip } = usePreviewStagePlan(usePlayableTimeline(timeline), playheadFrame, playing)
+  const { plan, hasMedia, visibleMediaClip } = usePreviewStagePlan(usePlayableTimeline(timeline), shownFrameAt(timeline, playheadFrame), playing)
   const timecode = timelineTimecodePrecise(playheadFrame, fps)
 
   return (
@@ -90,18 +94,21 @@ function TimelineMiniPreviewLive({ onCollapse }: { onCollapse: () => void }): JS
           <IconChevronDown size={13} stroke={1.8} aria-hidden="true" />
         </button>
       </div>
-      <div className="relative aspect-video w-full overflow-hidden" style={{ backgroundColor: isEmpty ? 'var(--nomi-paper)' : filmFrame.background }}>
-        <PreviewVideoStage
-          plan={plan}
-          fps={fps}
-          seekEpoch={seekEpoch}
-          stageSize={null}
-          compact
-          muted
-          volume={0}
-          onPlaybackStop={keepPlaying}
-          onPlaybackResume={keepPlaying}
-        />
+      <div className="relative flex aspect-video w-full items-center justify-center overflow-hidden" style={{ backgroundColor: isEmpty ? 'var(--nomi-paper)' : filmFrame.background }}>
+        <div className={cn('relative overflow-hidden', ratio.width / ratio.height > 16 / 9 ? 'w-full' : 'h-full')} style={{ aspectRatio: ratio.css }}>
+          <PreviewVideoStage
+            aspectRatio={aspectRatio}
+            plan={plan}
+            fps={fps}
+            seekEpoch={seekEpoch}
+            stageSize={null}
+            compact
+            muted
+            volume={0}
+            onPlaybackStop={keepPlaying}
+            onPlaybackResume={keepPlaying}
+          />
+        </div>
         {!hasMedia ? (
           <div className="absolute inset-0 grid place-items-center">
             <PlayheadNotice clip={visibleMediaClip} empty={isEmpty} compact />

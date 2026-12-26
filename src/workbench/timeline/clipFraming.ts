@@ -4,9 +4,12 @@
 // 的一等数据，导出据此复现预览构图。三处实现数学等价（已用真 ffmpeg 验证几何一致）：
 //   - 预览（DOM/CSS）：object-fit contain/cover + transform translate/scale（px = frac × stageSize）。
 //   - WebM canvas：computeFramedRect() 数值计算 + drawImage。
-//   - filtergraph：ffmpeg 运行期表达式 scale=w='F*iw':h='F*ih' + overlay=x='(main_w-overlay_w)/2+ox*main_w'。
+//   - filtergraph：ffmpeg 自带的 scale=…:force_original_aspect_ratio + overlay=x='(main_w-overlay_w)/2+ox*main_w'。
 
 import { FRAMING_SCALE_MIN as SCALE_MIN, FRAMING_SCALE_MAX as SCALE_MAX } from '../../../electron/shared/agentCapabilities/timelineVisuals'
+import { previewRatioOf } from '../preview/previewAspectRatios'
+import type { PreviewAspectRatio } from '../workbenchTypes'
+import type { TimelineClip } from './timelineTypes'
 
 type ClipFit = 'contain' | 'cover'
 
@@ -32,10 +35,30 @@ function finiteOr(value: unknown, fallback: number): number {
   return typeof value === 'number' && Number.isFinite(value) ? value : fallback
 }
 
-/** 从 clip 读出完整 framing（缺省补默认、清洗非法值、缩放 clamp）。clip 只需带可选 framing。 */
-export function resolveClipFraming(clip: { framing?: Partial<ClipFraming> } | undefined): ClipFraming {
+type FramingSource = Partial<Pick<TimelineClip, 'type' | 'sourceAspectRatio'>> & { framing?: Partial<ClipFraming> }
+
+/** 手选与未设在当前画幅上可能相同，但换画幅、换素材时意义不同。 */
+export function usesAutomaticFit(clip: FramingSource | undefined): boolean {
+  return (clip?.type === 'video' || clip?.type === 'image') && !clip.framing
+}
+
+// 居中铺满至多裁去一个方向的 3%（每边 1.5%）。480×832 放入 9:16、832×480 放入 16:9 都保留 97.5%。只看差多少，横竖、图片视频一样。
+const MAX_AUTO_CROP = 0.03
+
+function automaticFit(clip: FramingSource | undefined, aspect: PreviewAspectRatio | undefined): ClipFit {
+  const source = finiteOr(clip?.sourceAspectRatio, 0)
+  if (!usesAutomaticFit(clip) || !aspect || source <= 0) return 'contain'
+  const { width, height } = previewRatioOf(aspect)
+  const target = width / height
+  if (target === source) return 'contain'
+  const retained = Math.min(source, target) / Math.max(source, target)
+  return retained + Number.EPSILON >= 1 - MAX_AUTO_CROP ? 'cover' : 'contain'
+}
+
+/** 缺省只在读时随成片画幅决定。已有取景（包括显式适应）不随画幅改变。 */
+export function resolveClipFraming(clip: FramingSource | undefined, aspect: PreviewAspectRatio | undefined): ClipFraming {
   const framing = clip?.framing
-  if (!framing) return { ...DEFAULT_CLIP_FRAMING }
+  if (!framing) return { ...DEFAULT_CLIP_FRAMING, fit: automaticFit(clip, aspect) }
   return {
     fit: framing.fit === 'cover' ? 'cover' : 'contain',
     scale: clampFramingScale(finiteOr(framing.scale, DEFAULT_CLIP_FRAMING.scale)),

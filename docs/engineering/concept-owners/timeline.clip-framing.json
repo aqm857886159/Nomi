@@ -1,0 +1,34 @@
+{
+  "name": "时间轴片段的取景：没手动选过时填满还是留边，手动选过的原样保留",
+  "subject": "timeline.clip-framing",
+  "lifecycle": "project-data",
+  "authority_kind": "decision",
+  "trust_domain": "renderer",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "src/workbench/timeline/clipFraming.ts",
+    "symbol": "resolveClipFraming"
+  },
+  "write_api": [
+    {
+      "path": "src/workbench/timeline/clipFraming.ts",
+      "symbol": "resolveClipFraming"
+    },
+    {
+      "path": "src/workbench/timeline/kernel/timelineShown.ts",
+      "symbol": "shownItem"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "src/workbench/timeline/clipFraming.test.ts",
+  "allowed_consumers": [
+    "src/workbench/preview/PreviewVideoStage.tsx",
+    "src/workbench/preview/TimelineTransitionLayer.tsx",
+    "src/workbench/preview/TimelinePreview.tsx",
+    "src/workbench/timeline/framingTarget.ts",
+    "src/workbench/timeline/kernel/timelineSavedForm.ts"
+  ],
+  "since": "2026-12-26",
+  "notes": "合同 docs/fixes/2026-12-26-portrait-clip-framing.root-cause.json：视频和图片与成片画幅差 3% 以内就填满，差得多仍留边；手动选过的不动。画幅是必填参数，漏传编译不过。导出的尺寸由 FFmpeg 自带的 force_original_aspect_ratio 算。"
+}

@@ -2,7 +2,7 @@ import type { StateCreator } from 'zustand'
 import type { TimelineClipAudio } from './timelineTypes'
 import type { ClipFraming } from './clipFraming'
 import { clampClipGainDb, resolveClipAudio, resolveClipsMaxGainDb } from './clipAudio'
-import { commitTimelineEdit, sameTimelineContent, type TimelineHost } from './timelineCommit'
+import { commitTimelineEdit, sameTimelineContent, timelineEditView, type TimelineHost } from './timelineCommit'
 
 /** 属性面板里改一个值（取景、音频），以及拖动手势的收尾。从 workbenchStore 拆出来守 R9/R12 巨壳门。 */
 export type TimelineClipWritesSlice = {
@@ -44,12 +44,12 @@ export const createTimelineClipWritesSlice: StateCreator<ClipWritesHostState, [[
   commitTimelineGesture: (token) => set((state) => {
     const base = state.timelineHistory.gestureBase(token)
     if (!base) return state // 这次拖动已经作废：打断它的那次改动自己记过了
-    if (!sameTimelineContent(base, state.timeline)) return { persistRevision: state.persistRevision + 1 }
+    if (!sameTimelineContent(base, state.timeline)) return { ...timelineEditView(state, state.timeline), persistRevision: state.persistRevision + 1 }
     state.timelineHistory.cancelGesture(token)
     return state
   }),
   cancelTimelineGesture: (token) => set((state) => {
     const timeline = state.timelineHistory.cancelGesture(token)
-    return timeline ? { timeline, timelinePlayheadFrame: timeline.playheadFrame, persistRevision: state.persistRevision + 1 } : state
+    return timeline ? { ...timelineEditView(state, timeline, timeline.playheadFrame), persistRevision: state.persistRevision + 1 } : state
   }),
 })

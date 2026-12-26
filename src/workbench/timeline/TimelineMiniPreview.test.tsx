@@ -7,6 +7,7 @@ import { readDockCollapsed, writeDockCollapsed } from '../generation/dockCollaps
 import GenerationWorkspace from '../generation/GenerationWorkspace'
 import * as mediaSync from '../preview/previewMediaSync'
 import { createDefaultTimeline } from './kernel/timelineSavedForm'
+import { clampTimelinePlayhead } from './timelineMath'
 import type { TimelineClip } from './timelineTypes'
 import TimelineMiniPreview, * as miniPreview from './TimelineMiniPreview'
 
@@ -115,6 +116,20 @@ describe('生成页时间轴迷你预览', () => {
     vi.restoreAllMocks()
     localStorage.clear()
     useWorkbenchStore.setState(useWorkbenchStore.getInitialState())
+  })
+
+  it('竖片按成片画幅在小窗内铺满，切换画幅不换播放器', () => {
+    const timeline = makeTimeline()
+    timeline.aspect = '9:16'
+    timeline.tracks.flatMap(track => track.clips)[0].sourceAspectRatio = 480 / 832
+    useWorkbenchStore.setState({ timeline })
+    render(<TimelineMiniPreview active />)
+    const video = host.querySelector('video')!
+    expect(video.classList.contains('object-cover')).toBe(true)
+    expect(video.closest<HTMLElement>('[style*="aspect-ratio"]')?.style.aspectRatio).toBe('9 / 16')
+    act(() => useWorkbenchStore.getState().setCompositionAspect('16:9'))
+    expect(host.querySelector('video')).toBe(video)
+    expect(video.classList.contains('object-contain')).toBe(true)
   })
 
   it('同一行叠着的底图都在，后开的在上，连着转场的图整组按首段排', () => {
@@ -227,7 +242,8 @@ describe('生成页时间轴迷你预览', () => {
     media.writes.mockClear()
     media.seeking.mockClear()
     for (const frame of [3, 12, 24]) tick(frame)
-    expect(useWorkbenchStore.getState().timelinePlayheadFrame).toBe(24)
+    const { timeline, timelinePlayheadFrame } = useWorkbenchStore.getState()
+    expect(timelinePlayheadFrame).toBe(clampTimelinePlayhead(timeline, 24))
     expect(playbackReads).not.toHaveBeenCalled()
     expect(renders).not.toHaveBeenCalled()
     expect(host.querySelectorAll('video')).toHaveLength(0)

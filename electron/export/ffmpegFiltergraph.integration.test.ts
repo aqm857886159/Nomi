@@ -288,6 +288,25 @@ describe("每一帧显示哪张画面", () => {
   }, 120_000);
 
   // 从存盘文件走到成片：转场只有 type 不同，别的全一样。
+  it.each([
+    [480, 832, 1080, 1920], [832, 480, 1920, 1080], [768, 1376, 1080, 1920], [1376, 768, 1920, 1080], [720, 1280, 1080, 1920],
+  ])("%i×%i 填满 %i×%i：四条边都是画面，不露黑线", (sourceWidth, sourceHeight, width, height) => {
+    const file = path.join(root, `solid-${sourceWidth}x${sourceHeight}.png`);
+    ffmpeg(["-f", "lavfi", "-i", `color=gray:size=${sourceWidth}x${sourceHeight}`, "-frames:v", "1", file]);
+    const pixels = exportPixels({
+      version: 1, projectId: "fill-edges", createdAt: "2026-12-26T00:00:00.000Z",
+      timeline: {
+        fps: 30, durationFrames: 1, range: { startFrame: 0, endFrame: 1 },
+        tracks: [{ id: "video", kind: "visual", clips: [{ id: "solid", assetId: "solid", startFrame: 0, endFrame: 1, transform: { fit: "cover" } }] }],
+      },
+      profile: { ...profileAt(30), width, height },
+      assets: { solid: { id: "solid", kind: "image", absolutePath: file } },
+    });
+    const row = (y: number) => pixels[y * width + width / 2];
+    const column = (x: number) => pixels[(height / 2) * width + x];
+    expect([row(0), row(height - 1), column(0), column(width - 1)].filter((luma) => luma < 100)).toEqual([]);
+  });
+
   it("新版的转场读成硬切：清单里多这一条，成片每一帧的像素都不变", () => {
     const film = (transitions: object[]) => {
       const clips = [1, 2, 1].map((source, index) => ({

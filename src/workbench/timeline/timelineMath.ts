@@ -15,6 +15,26 @@ export function computeTimelineDuration(timeline: Pick<TimelineState, 'tracks' |
   return [...(timeline.tracks ?? []).flatMap((track) => track.clips ?? []), ...(timeline.textClips ?? [])].reduce((end, clip) => Math.max(end, clip.endFrame), 0)
 }
 
+// 片尾 = 最后一段的出点。改内容都会换时间轴对象，按对象记一份，播放和拖标尺时不逐帧扫轨。
+const ends = new WeakMap<TimelineState, number>()
+export function timelineEnd(timeline: TimelineState): number {
+  const cached = ends.get(timeline)
+  if (cached !== undefined) return cached
+  const end = computeTimelineDuration(timeline)
+  ends.set(timeline, end)
+  return end
+}
+
+/** 播放头最远停在片尾。少一帧的话，在片尾切会切出一帧碎片，贴和加素材也会插到最后一帧前面。 */
+export function clampTimelinePlayhead(timeline: TimelineState, frame: number): number {
+  return Math.min(toFiniteNonNegativeInteger(frame, 0), timelineEnd(timeline))
+}
+
+/** 播放头停在这里时该画哪一帧：片尾没有自己的画面，看到的是最后一帧。 */
+export function shownFrameAt(timeline: TimelineState, frame: number): number {
+  return Math.max(0, Math.min(frame, timelineEnd(timeline) - 1))
+}
+
 /** 画面和字幕一段都没有，只剩配乐也算：预览里不是片子中间断了，是还没有东西可看。 */
 export const isTimelineBlank = (timeline: TimelineState): boolean => !timelineHasVisualClips(timeline) && !timeline.textClips?.length
 

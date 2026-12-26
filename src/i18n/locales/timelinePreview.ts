@@ -9,7 +9,6 @@ export const zhTimelinePreview = {
   exporting: '导出中 {{percent}}% · 取消',
   exportCancelling: '正在取消…',
   exportBusyReason: '正在导出（{{stage}} · {{percent}}%）· 点击取消导出',
-  exportStageProgress: '{{stage}} · {{percent}}%',
   exportStage: {
     preparing: '准备素材',
     converting: '转码封装',
@@ -98,7 +97,6 @@ export const enTimelinePreview = {
   exporting: 'Exporting {{percent}}% · Cancel',
   exportCancelling: 'Cancelling…',
   exportBusyReason: 'Exporting ({{stage}} · {{percent}}%) · Click to cancel',
-  exportStageProgress: '{{stage}} · {{percent}}%',
   exportStage: {
     preparing: 'Preparing assets',
     converting: 'Encoding',

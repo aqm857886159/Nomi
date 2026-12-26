@@ -79,6 +79,16 @@ describe('改动名单', () => {
     expect(Math.min(seen.same, seen.changed)).toBeGreaterThan(200)
   })
 
+  it('明确选适应也要有取景回执，不能被归成片段挪动', () => {
+    const before = film()
+    before.aspect = '9:16'
+    before.tracks.flatMap(track => track.clips).find(item => item.id === 'a')!.sourceAspectRatio = 480 / 832
+    const operations: ResolvedOperation[] = [{ kind: 'clip-framing', clipId: 'a', framing: { fit: 'contain' } }]
+    const after = editTimeline(before, operations).timeline
+    const lines = timelinePlanLines(timelineChanges(before, after, operations), [], before.fps, zh)
+    expect(lines).toEqual([zh('timelineEditor.agentPlan.framing', { clip: '片段a', changes: zh('timelinePreview.contain') })])
+  })
+
   it('前后对调，方向就反过来：收紧变延长，合拢变让开，放上变删掉', () => {
     const before = film()
     const operations: ResolvedOperation[] = [{ kind: 'trim', clipId: 'b', edge: 'right', deltaFrame: -30, ripple: true }]

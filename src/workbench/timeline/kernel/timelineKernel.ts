@@ -3,7 +3,8 @@ import { refusalText } from '../../../../electron/shared/timeline/timelineOperat
 import type { Composition } from '../composition'
 import { savedTrackType, type TimelineState } from '../timelineTypes'
 import { itemsOf } from './timelineFollow'
-import { clampInteger, clampTimelineScale, normalizeKernelTimeline } from './timelineGeometry'
+import { clampTimelinePlayhead } from '../timelineMath'
+import { clampTimelineScale, normalizeKernelTimeline } from './timelineGeometry'
 import { inspectTimeline, validateTimeline, type Notes, type TimelineDiagnostic } from './timelineInspect'
 import { TimelineRefusal } from './timelineClips'
 import { applyOperationRule, cutSideOperation, gapAt, type TimelineOperation } from './timelineOperationRules'
@@ -116,7 +117,7 @@ export function applyTimelineOperations<T extends TimelineState>(timeline: T, op
 /** 看的设置（缩放、播放头）：不算内容，不进版本号，不记撤销。 */
 export function withTimelineView<T extends TimelineState>(timeline: T, view: { scale?: number; playheadFrame?: number }): T {
   const scale = view.scale === undefined || view.scale === timeline.scale ? timeline.scale : clampTimelineScale(view.scale)
-  const playheadFrame = view.playheadFrame === undefined ? timeline.playheadFrame : clampInteger(view.playheadFrame, 0)
+  const playheadFrame = clampTimelinePlayhead(timeline, view.playheadFrame ?? timeline.playheadFrame)
   return scale === timeline.scale && playheadFrame === timeline.playheadFrame ? timeline : { ...timeline, scale, playheadFrame }
 }
 /** 成片规格（画幅、清晰度、质量）。该取什么值由 composition.ts 决定，这里只写进去；没给的那几项不动。 */

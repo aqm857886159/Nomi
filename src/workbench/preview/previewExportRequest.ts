@@ -39,10 +39,7 @@ export function isPreviewExportBusy(status: PreviewExportStatus): boolean {
   return status === 'preparing' || status === 'converting'
 }
 
-/**
- * 阶段 → i18n key。顶栏的忙态说明与预览的进度文案读同一张表，
- * 免得「转码中」在两个地方各写一遍、日后只改一边。
- */
+/** 顶栏导出动作的阶段说明。 */
 const PREVIEW_EXPORT_STAGE_KEYS = {
   preparing: 'timelinePreview.exportStage.preparing',
   converting: 'timelinePreview.exportStage.converting',

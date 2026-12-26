@@ -2,6 +2,10 @@ import { describe, expect, it, vi } from 'vitest'
 import * as clipAudio from '../clipAudio'
 import * as clipFraming from '../clipFraming'
 import type { TimelineClip, TimelineState } from '../timelineTypes'
+import { resolveFramingTarget } from '../framingTarget'
+import { editTimeline } from './timelineKernel'
+import { loadTimeline, saveTimeline } from './timelineSavedForm'
+import { readTimeline } from './timelineReading'
 import { looksSame } from './timelineShown'
 
 function makeClip(index: number): TimelineClip {
@@ -66,12 +70,38 @@ describe('looksSame reference-preserving fast path (#214)', () => {
     audioSpy.mockRestore()
   })
 
-  it('treats unseen-only or explicit default framing/audio changes as visually identical', () => {
+  it.each(['contain', 'cover'] as const)('keeps authored %s distinct across edits, save, reload and aspect changes', (fit) => {
+    const source = { ...makeClip(0), sourceAspectRatio: 480 / 832 }
+    const { timeline, unread } = loadTimeline({ aspect: '9:16', tracks: [{ id: 'videoTrack', type: 'video', clips: [source] }] })
+    const target = (state: TimelineState) => resolveFramingTarget(state, [source.id])?.framing
+    expect(target(timeline)?.fit).toBe('cover')
+    expect(readTimeline(timeline).tracks.flatMap(track => track.clips)[0].framing.fit).toBe('cover')
+    expect(saveTimeline(timeline, unread).tracks.flatMap(track => track.clips ?? [])[0]).not.toHaveProperty('framing')
+    const edit = editTimeline(timeline, [{ kind: 'clip-framing', clipId: source.id, framing: { fit } }])
+    expect(edit.ok).toBe(true)
+    expect(edit.timeline).not.toBe(timeline)
+    const reopened = loadTimeline(saveTimeline(edit.timeline, unread)).timeline
+    expect(target(reopened)?.fit).toBe(fit)
+    expect(readTimeline(reopened, { aspectRatio: '16:9' }).tracks.flatMap(track => track.clips)[0].framing.fit).toBe(fit)
+    expect(looksSame(timeline, reopened)).toBe(false)
+  })
+
+  it('starts zoom and drag from the actual automatic fit', () => {
+    const timeline = loadTimeline({ aspect: '9:16', tracks: [{ id: 'videoTrack', type: 'video', clips: [{ ...makeClip(0), sourceAspectRatio: 480 / 832 }] }] }).timeline
+    expect(editTimeline(timeline, [{ kind: 'clip-framing', clipId: 'c-0', framing: { offsetX: 0 } }]).timeline).toBe(timeline)
+    const result = editTimeline(timeline, [
+      { kind: 'clip-framing', clipId: 'c-0', framing: { scale: 1.25 } },
+      { kind: 'clip-framing', clipId: 'c-0', framing: { offsetX: 0.1, offsetY: -0.2 } },
+    ])
+    expect(result.ok).toBe(true)
+    expect(resolveFramingTarget(result.timeline, ['c-0'])?.framing).toEqual({ fit: 'cover', scale: 1.25, offsetX: 0.1, offsetY: -0.2 })
+  })
+
+  it('treats unseen-only and explicit default audio changes as identical', () => {
     const before = makeTimeline(10)
     const clips = before.tracks[0]!.clips.slice()
     clips[3] = {
       ...clips[3]!,
-      framing: clipFraming.resolveClipFraming(clips[3]!),
       audio: clipAudio.resolveClipAudio(undefined, 30),
     }
     const after: TimelineState = {

@@ -18,11 +18,15 @@
     {
       "path": "src/workbench/preview/previewExportRequest.ts",
       "symbol": "registerPreviewExportCancelHandler"
+    },
+    {
+      "path": "src/workbench/preview/previewExportRequest.ts",
+      "symbol": "publishPreviewExportState"
     }
   ],
   "forbidden_derivations": [],
   "parity_test": "src/ui/app-shell/shell/ShellTopBar.previewExport.test.tsx",
   "allowed_consumers": [],
   "since": "2026-11-28",
-  "notes": "设计卡 docs/plan/2026-11-28-ux-b1-export-cancel-and-resolution.md（UX-B1 / U-21）：顶栏导出单胶囊在忙态点击触发 requestPreviewExportCancel 通知 TimelinePreview 中止当前导出作业，并在收尾期透出 cancelling 防连点重入。"
+  "notes": "设计卡 docs/plan/2026-11-28-ux-b1-export-cancel-and-resolution.md（UX-B1 / U-21）：顶栏导出单胶囊在忙态点击触发 requestPreviewExportCancel 通知 TimelinePreview 中止当前导出作业，并在收尾期透出 cancelling 防连点重入。 合同 docs/fixes/2026-12-26-export-progress-ownership.root-cause.json：开始导出前读当下的进度防重入，进度只在顶栏按钮和任务里显示，预览画面上不再叠一条。"
 }

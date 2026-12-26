@@ -581,10 +581,10 @@ try {
   // 只认最终产物，否则走查会把「还没写完」误判成「导出坏了」。
   // 导出要等多久是**机器**说了算（1080p 比 720p 慢，本机同时还跑着别的 worktree 的套件），
   // 所以别拿墙钟去猜「应该导完了」——那种等法单跑绿、机器一忙就红（R18 拦的正是这一族）。
-  // 判据换成产品自己的信号：进度条还在 = 还在导，就接着等；进度条没了还没出文件，才是真失败。
-  const exportBusy = async () => (await win.locator('.workbench-preview-player__export-progress').count()) > 0
+  // 判据换成产品自己的信号：顶栏导出按钮忙就接着等，恢复空闲还没出文件才算失败。
+  const exportBusy = async () => win.locator('[data-shell-topbar] [data-shell-export][data-export-busy="true"]').isVisible()
   const findExport = async (since) => {
-    // 进度条起来之前先给几轮宽限，别把「还没开始」当成「已经结束」。
+    // 进入忙态之前先给几轮宽限，别把「还没开始」当成「已经结束」。
     let idleRounds = 0
     for (let attempt = 0; attempt < 400; attempt += 1) {
       await win.waitForTimeout(1500)
@@ -600,7 +600,7 @@ try {
       }
       scan(projectsDir)
       if (found.length) return found.sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs)[0]
-      // 文件是导完之后才落盘的，进度条消失与文件出现之间有一小段空窗——
+      // 文件是导完之后才落盘的，按钮恢复空闲与文件出现之间有一小段空窗——
       // 所以「不忙」要连着数轮成立才算数，一帧的空窗不作数。
       idleRounds = (await exportBusy()) ? 0 : idleRounds + 1
       if (attempt >= 8 && idleRounds >= 6) return null
