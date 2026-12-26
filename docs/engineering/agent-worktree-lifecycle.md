@@ -17,10 +17,11 @@ The installer adds an idempotent Claude `Stop` hook to the user's `~/.claude/set
 The Stop hook writes `.claude/agent-worktree-stop.json`, waits through a 15-minute grace period, checks activity, and then applies one shared decision:
 
 - inactive, clean, branch-backed linked worktrees may be removed; their Git branch remains;
-- dirty linked worktrees keep all code and only rebuildable `node_modules` directories may be pruned;
-- detached worktrees keep their commit and may only have dependencies pruned;
-- full clones are never removed, even when clean or apparently stale; only dependencies may be pruned;
-- missing, malformed, fresh, or active leases fail closed and are skipped.
+- dirty linked worktrees keep all code; only directories that can be rebuilt are cleaned: every folder named `node_modules`, `dist`, `dist-electron`, `dist-local` or `release` (the list lives in `RECLAIMABLE_DIR_NAMES`). **Installers built into `dist-local` or `release` go with them: copy any package you want to keep out of the worktree before you stop;**
+- detached worktrees keep their commit; only the same rebuildable directories may be cleaned;
+- full clones are never removed, even when clean or apparently stale; only the same directories may be cleaned;
+- a linked worktree without a valid stop marker is never removed, but once nobody has touched it for 3 days the same rebuildable directories are cleaned;
+- active worktrees and leases still inside the grace period are skipped.
 
 The same policy is available for a read-only preview or explicit cleanup:
 
@@ -29,7 +30,7 @@ node scripts/agent-worktree-janitor.mjs reap /absolute/path/to/Nomi
 node scripts/agent-worktree-janitor.mjs reap --apply /absolute/path/to/Nomi
 ```
 
-Existing worktrees without a lease marker are intentionally not retroactively deleted. This prevents a new policy from guessing whether an old branch or detached commit is still valuable.
+The worktree itself is only ever removed with a stop marker, so the policy never guesses whether an old branch or detached commit is still valuable.
 
 ## Why this belongs in the repository
 

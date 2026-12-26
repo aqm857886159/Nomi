@@ -6,8 +6,8 @@ name: PR Body
 # Quality Gate 只在推送时触发（pull_request 默认只有 opened / synchronize / reopened），正文改了它不知道；
 # 四类 PR 的流程又是「先开 PR、再派验收」，账本 fixed 要写 PR 号——所以第一次 CI 按构造必红。
 # 窗口内 PR 上 94 次 CI 红，63 次带着这类正文项，46 次除此之外什么毛病都没有；为重判一个几秒的正文检查，
-# 要重跑 22 分钟的 Contracts（窗口内 22 次）。现在 Contracts 只判推送档（package.json 的 check:pr-judgement 写 --stage=push），
-# 合并档在这里判；它不进 Quality Gate 的汇总，合并前扫描（scripts/merge-preflight.mjs）要求它在 PR 当前 head 上是绿的。
+# 要重跑 22 分钟的 Contracts（窗口内 22 次）。2026-12-27 起 Quality Gate 完全不判正文（推送档那一半留在 Contracts 里又红了 48 次，改完字还是要重跑整个静态作业），
+# 只在这里判；它不进 Quality Gate 的汇总，合并前扫描（scripts/merge-preflight.mjs）要求它在 PR 当前 head 上是绿的。
 #
 # 正文现取（scripts/lib/prBody.mjs 用 gh pr view），不读事件负载里的那份快照；正文不进命令行（外人可写的文本）。
 # 为什么不装依赖：判据脚本的 import 闭包只有 node 内置模块（scripts/check-quality-gate-workflow.node-test.mjs 钉死），
