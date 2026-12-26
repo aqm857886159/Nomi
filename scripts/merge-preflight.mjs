@@ -32,6 +32,7 @@ import { mergedTypecheckCheckVerdict } from './lib/mergedTypecheckCheck.mjs'
 import { prBodyCheckVerdict } from './lib/prBodyCheck.mjs'
 import { prChanges } from './lib/prChanges.mjs'
 import { verifyChecksGreen } from './lib/statusCheckRollup.mjs'
+import { dependencySecurityVerdict } from './dependency-security-gate.mjs'
 import { dueSoonReportLines } from './lib/datedDebts.mjs'
 import { boardsAtHead, checkHeadAncestry, isRepoRelativeRef, suppressionsAt } from './lib/prEvidenceInputs.mjs'
 import { execGhReadSync, retryTransientSync } from './lib/transientRetry.mjs'
@@ -345,6 +346,7 @@ export function runPreflight(argv = process.argv.slice(2), exec = execGhReadSync
   const forkSha = must('merge-base', () => git(['merge-base', baseSha, headSha]).trim())
   const table = loadRoutingTable()
   const { files, addedByFile, removedByFile } = must('PR 改动（本地 git diff）', () => prChanges({ git, base: forkSha, head: headSha, contentScope: table.abortSignal?.scope }))
+  const securityCheck = dependencySecurityVerdict({ files, rollup: view.statusCheckRollup })
 
   /** 某个提交上的文件内容：这个提交上确实没有这个路径 → null；别的失败（对象缺失、是目录、读不出来）一律抛出，不当作「没有」。 */
   const showAt = (sha, file) => {
@@ -469,6 +471,7 @@ export function runPreflight(argv = process.argv.slice(2), exec = execGhReadSync
     prBodyCheck.line,
     checksVerdict.line,
     ...(workersBuildCheck.line ? [workersBuildCheck.line] : []),
+    ...(securityCheck.line ? [securityCheck.line] : []),
     ...(capacityCheck.line ? [capacityCheck.line] : []),
     ...(lockfileCheck.line ? [lockfileCheck.line] : []),
     ...(typecheckCheck.line ? [typecheckCheck.line] : []),
@@ -476,7 +479,7 @@ export function runPreflight(argv = process.argv.slice(2), exec = execGhReadSync
   const report = mergeReport(prArg, {
     // 到期清单置顶：不进 blocked（判据取本检出，和其余判据代码同一份）。
     lines: [...dueSoonReportLines(root), ...judged.lines, ...checkLines],
-    blocked: judged.blocked || !prBodyCheck.ok || !checksVerdict.ok || !workersBuildCheck.ok || !capacityCheck.ok || !lockfileCheck.ok || !typecheckCheck.ok,
+    blocked: judged.blocked || !prBodyCheck.ok || !checksVerdict.ok || !workersBuildCheck.ok || !securityCheck.ok || !capacityCheck.ok || !lockfileCheck.ok || !typecheckCheck.ok,
   })
   console.log(report.text)
   return { code: report.blocked ? 1 : 0, blocked: report.blocked, headSha, baseSha, report }

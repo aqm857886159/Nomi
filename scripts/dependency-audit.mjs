@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-// 依赖漏洞扫描。查漏洞、认版本、放例外都交给 google/osv-scanner（例外写 osv-scanner.toml）；
-// 这里只做它没有的三件事：下载钉死校验和的官方二进制、只让高危以上拦人、拒绝无期限的例外。
+// 依赖漏洞扫描。查漏洞、认版本交给 google/osv-scanner，它只出原始结果；
+// 这里只做它没有的三件事：下载钉死校验和的官方二进制、只让高危以上拦人、按「包名+版本+公告号」放有期限的例外
+// （v2.8.1 的 IgnoredVulns 只认公告号，PackageOverrides 只能整包忽略，都接不住）。
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
@@ -21,7 +22,8 @@ export const OSV_SCANNER_ASSETS = Object.freeze({
 
 export const LOCKFILES = ['pnpm-lock.yaml', 'marketing-docs/pnpm-lock.yaml']
 export const CANARY = { lockfile: 'scripts/fixtures/dependency-canary/pnpm-lock.yaml', ids: ['GHSA-4r6h-8v6p-xvw6', 'GHSA-5pgg-2g8v-p4x9'] }
-export const CONFIG = 'osv-scanner.toml'
+export const EXCEPTIONS = 'dependency-exceptions.json'
+const EXCEPTION_FIELDS = ['name', 'version', 'id', 'reason', 'until']
 const BLOCK_AT = 7 // CVSS 7.0 起算高危
 const MAX_EXCEPTION_DAYS = 90
 
@@ -38,6 +40,7 @@ export function blockingFindings(report) {
           name: entry.package.name,
           version: entry.package.version,
           id: group.ids[0],
+          ids: group.ids,
           severity: group.max_severity || '未评分',
         })
       }
@@ -54,20 +57,37 @@ export function unparsedLockfiles(report, root, lockfiles) {
   ))
 }
 
-/** 例外必须带理由和到期日，到期日最远 90 天。过期的 osv-scanner 自己就不认了，这里再点名一次。 */
-export function exceptionErrors(toml, today) {
-  const errors = []
-  const blocks = toml.split(/^\s*\[\[/m).slice(1)
-  for (const block of blocks) {
-    const name = /^\s*(?:id|name)\s*=\s*"([^"]+)"/m.exec(block)?.[1] ?? block.split('\n')[0]
-    if (!/^\s*reason\s*=\s*"[^"]+"/m.test(block)) errors.push(`例外 ${name} 没写理由`)
-    const until = /^\s*effectiveUntil\s*=\s*(\d{4}-\d{2}-\d{2})/m.exec(block)?.[1]
-    if (!until) { errors.push(`例外 ${name} 没写到期日 effectiveUntil`); continue }
-    const days = (Date.parse(`${until}T00:00:00Z`) - today.getTime()) / 86_400_000
-    if (days <= 0) errors.push(`例外 ${name} 已到期（${until}）`)
-    else if (days > MAX_EXCEPTION_DAYS) errors.push(`例外 ${name} 的到期日超过 ${MAX_EXCEPTION_DAYS} 天（${until}）`)
+/**
+ * 读例外表。每条恰好五个字段、有理由、到期日在今天之后 90 天内；不合格的那条不生效（对应的发现照样红）。
+ * 多出来的字段也红：写了却不起作用的字段会让人以为它在放行。
+ */
+export function readExceptions(text, today) {
+  const { note, exceptions, ...unknown } = JSON.parse(text)
+  const errors = Object.keys(unknown).map((key) => `${EXCEPTIONS} 有不认识的键 ${key}`)
+  if (!Array.isArray(exceptions)) return { errors: [...errors, `${EXCEPTIONS} 缺 exceptions 数组`], active: [] }
+  const active = []
+  for (const [index, entry] of exceptions.entries()) {
+    const label = `例外 #${index + 1}（${entry?.name}@${entry?.version} ${entry?.id}）`
+    const keys = Object.keys(entry ?? {})
+    if (keys.length !== EXCEPTION_FIELDS.length || !EXCEPTION_FIELDS.every((field) => typeof entry[field] === 'string' && entry[field].trim())) {
+      errors.push(`${label}要恰好写 ${EXCEPTION_FIELDS.join(' / ')}，且都不为空`)
+      continue
+    }
+    const at = Date.parse(`${entry.until}T00:00:00Z`)
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(entry.until) || Number.isNaN(at)) { errors.push(`${label}的 until 要是 YYYY-MM-DD`); continue }
+    const days = (at - today.getTime()) / 86_400_000
+    if (days <= 0) errors.push(`${label}已到期（${entry.until}）`)
+    else if (days > MAX_EXCEPTION_DAYS) errors.push(`${label}的到期日超过 ${MAX_EXCEPTION_DAYS} 天（${entry.until}）`)
+    else active.push(entry)
   }
-  return errors
+  return { errors, active }
+}
+
+/** 包名、版本、公告号三样都对上才放过。 */
+export function unexcepted(findings, active) {
+  return findings.filter((finding) => !active.some(
+    (entry) => entry.name === finding.name && entry.version === finding.version && finding.ids.includes(entry.id),
+  ))
 }
 
 export function sha256Matches(bytes, expected) {
@@ -92,7 +112,10 @@ async function ensureScanner(root) {
 }
 
 function scan(scanner, root, lockfiles) {
-  const args = ['scan', 'source', '--config', CONFIG, '--format', 'json', '--all-packages']
+  // 给一份空配置：锁文件旁边就算有人放了 osv-scanner.toml 也不生效，例外只有一个家。
+  const emptyConfig = path.join(path.dirname(scanner), 'empty-config.toml')
+  writeFileAtomicSync(emptyConfig, '')
+  const args = ['scan', 'source', '--config', emptyConfig, '--format', 'json', '--all-packages']
   for (const lockfile of lockfiles) args.push('--lockfile', lockfile)
   const run = spawnSync(scanner, args, { cwd: root, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 })
   // 0 = 没有漏洞，1 = 有漏洞；别的都是扫描本身没跑成。
@@ -101,18 +124,19 @@ function scan(scanner, root, lockfiles) {
 }
 
 export async function audit({ root, reportFile, today = new Date() }) {
-  const errors = exceptionErrors(fs.readFileSync(path.join(root, CONFIG), 'utf8'), today)
+  const { errors, active } = readExceptions(fs.readFileSync(path.join(root, EXCEPTIONS), 'utf8'), today)
   const scanner = await ensureScanner(root)
+  const blocked = (report) => unexcepted(blockingFindings(report), active)
 
-  const canaryFound = blockingFindings(scan(scanner, root, [CANARY.lockfile])).map((finding) => finding.id)
+  const canaryFound = blocked(scan(scanner, root, [CANARY.lockfile])).map((finding) => finding.id)
   for (const id of CANARY.ids) {
-    if (!canaryFound.includes(id)) errors.push(`阳性对照没报出 ${id}（xlsx 0.18.5）：扫描器失灵，或 ${CONFIG} 的例外放得太宽`)
+    if (!canaryFound.includes(id)) errors.push(`阳性对照没报出 ${id}（xlsx 0.18.5）：扫描器失灵，或 ${EXCEPTIONS} 的例外放得太宽`)
   }
 
   const report = scan(scanner, root, LOCKFILES)
   if (reportFile) writeFileAtomicSync(reportFile, `${JSON.stringify(report)}\n`)
   for (const lockfile of unparsedLockfiles(report, root, LOCKFILES)) errors.push(`${lockfile}：一个包都没解析出来`)
-  for (const f of blockingFindings(report)) {
+  for (const f of blocked(report)) {
     errors.push(`${path.relative(root, f.lockfile)}：${f.name}@${f.version} ${f.id}（${f.severity}） https://osv.dev/${f.id}`)
   }
   return errors
@@ -123,7 +147,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const errors = await audit({ root: process.cwd(), reportFile: reportFlag > 0 ? process.argv[reportFlag + 1] : undefined })
   if (errors.length > 0) {
     console.error(errors.map((error) => `✗ ${error}`).join('\n'))
-    console.error('先升级依赖；升不了的在 osv-scanner.toml 里写一条带理由和到期日（最远 90 天）的例外。')
+    console.error('先升级依赖；升不了的在 dependency-exceptions.json 里写一条带理由和到期日（最远 90 天）的例外。')
     process.exit(1)
   }
   console.log('✔ 依赖漏洞扫描：两份锁文件没有未处置的高危漏洞')

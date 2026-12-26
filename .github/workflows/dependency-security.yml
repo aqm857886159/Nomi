@@ -8,9 +8,11 @@ on:
       - pnpm-lock.yaml
       - marketing-docs/package.json
       - marketing-docs/pnpm-lock.yaml
-      - osv-scanner.toml
+      - dependency-exceptions.json
       - scripts/dependency-audit.mjs
+      - scripts/lib/atomicFile.mjs
       - scripts/fixtures/dependency-canary/**
+      - .github/actions/setup-env/**
       - .github/workflows/dependency-security.yml
   schedule:
     - cron: '17 3 * * *'

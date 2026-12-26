@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { test } from 'node:test'
-import { blockingFindings, CONFIG, exceptionErrors, LOCKFILES, OSV_SCANNER_ASSETS, OSV_SCANNER_VERSION, sha256Matches, unparsedLockfiles } from './dependency-audit.mjs'
+import { blockingFindings, EXCEPTIONS, LOCKFILES, OSV_SCANNER_ASSETS, OSV_SCANNER_VERSION, readExceptions, sha256Matches, unexcepted, unparsedLockfiles } from './dependency-audit.mjs'
 
 const root = path.resolve(import.meta.dirname, '..')
 const today = new Date('2026-12-26T00:00:00Z')
@@ -21,18 +21,36 @@ test('锁文件没解析出包不算通过，子目录那份不能顶根目录�
   assert.deepEqual(unparsedLockfiles(docsOnly, root, LOCKFILES), ['pnpm-lock.yaml'])
 })
 
-test('例外缺理由、缺到期日、过期、太远都红，90 天内的放行', () => {
-  const block = (lines) => `[[IgnoredVulns]]\nid = "GHSA-x"\n${lines}\n`
-  assert.deepEqual(exceptionErrors(block('reason = "r"\neffectiveUntil = 2027-03-01'), today), [])
-  for (const lines of ['effectiveUntil = 2027-03-01', 'reason = "r"', 'reason = "r"\neffectiveUntil = 2026-12-26', 'reason = "r"\neffectiveUntil = 2027-06-01']) {
-    assert.equal(exceptionErrors(block(lines), today).length, 1, lines)
+const good = { name: 'a', version: '1.0.0', id: 'GHSA-x', reason: 'r', until: '2027-03-01' }
+const table = (...exceptions) => JSON.stringify({ exceptions })
+
+test('例外缺理由、缺到期日、过期、太远、多字段都红且不生效，90 天内的放行', () => {
+  assert.deepEqual(readExceptions(table(good), today), { errors: [], active: [good] })
+  const { reason, ...noReason } = good
+  const { until, ...noUntil } = good
+  for (const bad of [noReason, noUntil, { ...good, reason: ' ' }, { ...good, until: '2026-12-25' }, { ...good, until: '2027-07-01' }, { ...good, until: 'soon' }, { ...good, ignore: true }]) {
+    const result = readExceptions(table(bad), today)
+    assert.equal(result.errors.length, 1, JSON.stringify(bad))
+    assert.deepEqual(result.active, [])
   }
+  assert.equal(readExceptions(JSON.stringify({ exceptions: [], IgnoredVulns: [] }), today).errors.length, 1)
+})
+
+test('仓里的例外只放过写明的那一个公告：同包同版本冒出新公告照样红', () => {
+  const { active } = readExceptions(fs.readFileSync(path.join(root, EXCEPTIONS), 'utf8'), today)
+  const finding = (name, version, id) => ({ name, version, id, ids: [id] })
+  for (const entry of active) assert.deepEqual(unexcepted([finding(entry.name, entry.version, entry.id)], active), [])
+  for (const [name, version] of [['tar', '7.5.24'], ['domutils', '3.2.2'], ['xlsx', '0.20.3']]) {
+    assert.equal(unexcepted([finding(name, version, 'GHSA-fake-fake-fake')], active).length, 1, name)
+  }
+  // 同一个公告落在别的版本上（阳性对照那份 0.18.5）也照样红。
+  assert.equal(unexcepted([finding('xlsx', '0.18.5', 'GHSA-4r6h-8v6p-xvw6')], active).length, 1)
 })
 
 test('仓里的例外表形状合格', () => {
-  const toml = fs.readFileSync(path.join(root, CONFIG), 'utf8')
   // 只查形状；到期与否由每天的扫描工作流管，不让日期把无关 PR 变红。
-  assert.deepEqual(exceptionErrors(toml, today).filter((error) => !error.includes('已到期') && !error.includes('超过')), [])
+  const { errors } = readExceptions(fs.readFileSync(path.join(root, EXCEPTIONS), 'utf8'), today)
+  assert.deepEqual(errors.filter((error) => !error.includes('已到期') && !error.includes('超过')), [])
 })
 
 test('校验和对不上就不认，钉的版本和校验和在供应链登记里', () => {
