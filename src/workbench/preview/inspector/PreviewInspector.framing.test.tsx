@@ -13,8 +13,8 @@ const bars = () => host.querySelector('[aria-label="timelinePreview.previewInspe
 const checked = () => bars()!.querySelector('[aria-checked="true"]')!
 const button = (value: 'On' | 'Off') => [...bars()!.querySelectorAll<HTMLButtonElement>('button')].find((entry) => entry.textContent === `timelinePreview.previewInspector.bars${value}`)!
 const clips = () => store().timeline.tracks.flatMap((track) => track.clips)
-function open(shots: TimelineClip[], aspect: '9:16' | '16:9') {
-  const { timeline } = loadTimeline({ ...makeTimeline({ video: shots }), aspect })
+function open(shots: TimelineClip[], aspect: '9:16' | '16:9', image: TimelineClip[] = []) {
+  const { timeline } = loadTimeline({ ...makeTimeline({ video: shots, image }), aspect })
   useWorkbenchStore.setState({ timeline, selectedTimelineClipIds: [shots[0].id] })
   mountStage(<MantineProvider><PreviewInspector /></MantineProvider>)
 }
@@ -61,8 +61,10 @@ it('只差一点点的自动铺满，不出；他以前选过留着黑边的，�
   expect(checked()).toBe(button('On'))
 })
 
-it('「几镜都这样」：全片一步改完、一步撤回；已经都一样时按不动；声音不算镜头', () => {
-  open([makeVideoClip({ id: 'a', sourceAspectRatio: 9 / 16 }), makeVideoClip({ id: 'b', startFrame: 300, endFrame: 600, sourceAspectRatio: 9 / 16 })], '16:9')
+it('「几镜都这样」：全片一步改完、一步撤回；已经都一样时按不动；叠在上面的图不算镜头', () => {
+  const overlay = makeVideoClip({ id: 'over', type: 'image', url: 'nomi-local://over.png', sourceAspectRatio: 9 / 16 })
+  open([makeVideoClip({ id: 'a', sourceAspectRatio: 9 / 16 }), makeVideoClip({ id: 'b', startFrame: 300, endFrame: 600, sourceAspectRatio: 9 / 16 })], '16:9', [overlay])
+  const fits = () => ['a', 'b', 'over'].map((id) => clips().find((clip) => clip.id === id)!.framings?.['16:9']?.fit)
   const all = () => [...host.querySelectorAll<HTMLButtonElement>('button')].find((entry) => entry.textContent?.includes('barsAll'))!
   expect(all().textContent).toContain('"count":2')
   expect(all().disabled).toBe(true)
@@ -70,8 +72,8 @@ it('「几镜都这样」：全片一步改完、一步撤回；已经都一样�
   expect(all().disabled).toBe(false)
   const steps = store().timelineHistory.entries.pastStates.length
   act(() => all().click())
-  expect(clips().map((clip) => clip.framings?.['16:9']?.fit)).toEqual(['cover', 'cover'])
+  expect(fits()).toEqual(['cover', 'cover', undefined])
   expect(store().timelineHistory.entries.pastStates.length).toBe(steps + 1)
   act(() => { store().undoTimeline() })
-  expect(clips().map((clip) => clip.framings?.['16:9']?.fit)).toEqual(['cover', undefined])
+  expect(fits()).toEqual(['cover', undefined, undefined])
 })

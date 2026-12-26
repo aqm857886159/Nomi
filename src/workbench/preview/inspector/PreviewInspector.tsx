@@ -64,7 +64,8 @@ function ClipBars({ clip }: { clip: TimelineClip }): JSX.Element | null {
   const { t } = useTranslation()
   const aspect = useWorkbenchStore(selectViewedAspect)
   const setFraming = useWorkbenchStore((state) => state.setTimelineClipFraming)
-  const shots = useWorkbenchStore((state) => state.timeline.tracks).flatMap((track) => track.type === 'audio' ? [] : track.clips)
+  // 「几镜都这样」只算和它同一排的：叠在上面的图自己有大小和位置，不跟着正片的镜头一起换。
+  const shots = useWorkbenchStore((state) => state.timeline.tracks).find((track) => track.clips.some((shot) => shot.id === clip.id))?.clips ?? []
   const { width, height } = previewRatioOf(aspect)
   const { fit } = resolveClipFraming(clip, aspect)
   // 差得少、已经自动铺满的，没有黑边可说；不知道原片什么形状的照样给选。
