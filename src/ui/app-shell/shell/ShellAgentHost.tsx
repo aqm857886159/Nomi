@@ -381,7 +381,7 @@ export function ShellAgentHost({
           data-status={entry.look.status}
           data-pending={entry.pendingCount}
           className={cn(
-            'pointer-events-auto flex min-h-[44px] min-w-[54px] items-end justify-center border-0 bg-transparent p-0 shadow-none hover:bg-transparent',
+            'pointer-events-auto flex min-h-[44px] min-w-[54px] items-end justify-center border-0 bg-transparent p-0 hover:bg-transparent',
             'transition-transform duration-nomi-fast ease-nomi-fast',
             'hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink',
             cornerTarget ? 'relative' : cn('absolute', layerTarget ? 'right-4 bottom-4' : 'right-5 bottom-5'),

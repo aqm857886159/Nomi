@@ -1,6 +1,12 @@
 import brandFigureBodyUrl from './assets/brand-figure-body.webp'
 import brandFigureHeadUrl from './assets/brand-figure-head.webp'
-import { BRAND_PLACES } from './brandPlaces.mjs'
+import {
+  BRAND_FIGURE_WIDTH,
+  BRAND_PLACES,
+  resolveBrandFigureSize,
+  type NomiAgentPose,
+  type NomiFigurePlace,
+} from './brandPlaces.mjs'
 import { NOMI_AGENT_DOT_TONE_CLASS, nomiAgentCountText, nomiAgentPoseDotTone } from './NomiAgentSlot'
 import { shouldReduceMotion } from './motion'
 import React, { type JSX, type CSSProperties, type HTMLAttributes } from 'react'
@@ -130,13 +136,7 @@ export function NomiLogoMark({ size = 24, className }: NomiLogoMarkProps): JSX.E
  * 状态 → 姿态的映射由宿主做（src/ui/app-shell/shell/nomiEntryLook.ts & AgentPanelV4Panel.tsx），这里只画。
  * 拍板：docs/design/boards/2026-12-26-brand-figure/BrandFigure.board.json。
  */
-export type NomiAgentPose = 'idle' | 'unread' | 'running' | 'needs-confirm' | 'done' | 'failed'
-
-type BrandPlaces = typeof BRAND_PLACES
-/** 只有 src/design/brandPlaces.mts 里 shows === 'figure' 的位置能传进纸人组件；未登记或 logo/none 位置编译不过。 */
-export type NomiFigurePlace = {
-  [K in keyof BrandPlaces]: BrandPlaces[K]['shows'] extends 'figure' ? K : never
-}[keyof BrandPlaces]
+export type { NomiAgentPose, NomiFigurePlace }
 
 type NomiAgentFigureProps = {
   place: NomiFigurePlace
@@ -151,46 +151,17 @@ type NomiAgentFigureProps = {
   className?: string
 }
 
-// 坐标系 = 透明底原图像素：头框 x300..944 y76..588（644×512）；全身 x270..944 y76..1190（674×1114）。
-const FIGURE_HEAD_W = 644
-const FIGURE_HEAD_H = 512
+// 坐标系 = 透明底原图像素（尺寸真源在 src/design/brandPlaces.mts）。
 const FIGURE_HEAD_VIEWBOX = '300 76 644 512'
-const FIGURE_BODY_W = 674
-const FIGURE_BODY_H = 1114
 const FIGURE_BODY_VIEWBOX = '270 76 674 1114'
-const FIGURE_PEEK_BASE_H = 670
 const FIGURE_EYE_TILT = -11
 const FIGURE_EYE_LEFT = [618, 372] as const
 const FIGURE_EYE_RIGHT = [818, 333] as const
 const FIGURE_EYE_INK = '#26211d'
 const FIGURE_GLYPH_EAR = '#e8694a'
 
-/** 各登记位置对应的宽度（px）：全身 84（项目库 60）、探头头宽 52、头 40、小图标 16。调用处不传 size。 */
-const FIGURE_WIDTH: Readonly<Record<NomiFigurePlace, number>> = {
-  corner: 52,
-  siteHome: 52,
-  releaseCover: 52,
-  panelGreeting: 84,
-  libraryFirstRun: 60,
-  panelHeader: 40,
-  siteNotFound: 40,
-  aiEdit: 16,
-  aiRewrite: 16,
-  promptRewrite: 16,
-}
-
 /** 会呼吸眨眼、承担全屏「至多一个活形象」约束的宿主位置。 */
 const FIGURE_LIVE_PLACES: ReadonlySet<NomiFigurePlace> = new Set(['corner', 'panelHeader', 'panelGreeting'])
-
-/** 探头露出高度偏移（以头宽 52 为基准）：要你点头就站高，出错就缩下去。 */
-const FIGURE_RISE: Readonly<Record<NomiAgentPose, number>> = {
-  idle: 0,
-  unread: 2,
-  running: -3,
-  'needs-confirm': 9,
-  done: 5,
-  failed: -17,
-}
 
 /** 约 20 秒眨一次眼；眨眼本身 600ms（与 tailwind.config.ts 的 nomi-agent-blink 同一个数）。组件常量，不是全局 token。 */
 const NOMI_AGENT_BLINK_EVERY_MS = 20_000
@@ -345,7 +316,7 @@ const PEEK_SHADOW_CLASS = '[filter:drop-shadow(0_0_0.6px_rgba(70,50,30,0.6))_dro
  */
 export function NomiAgentFigure({ place, pose = 'idle', count, ringProps, className }: NomiAgentFigureProps): JSX.Element {
   const form = BRAND_PLACES[place].as
-  const width = FIGURE_WIDTH[place]
+  const width = BRAND_FIGURE_WIDTH[place]
   const live = FIGURE_LIVE_PLACES.has(place)
   const root = React.useRef<HTMLSpanElement>(null)
   useAgentBlink(root, live && form !== 'glyph' && (pose === 'idle' || pose === 'unread'))
@@ -376,13 +347,9 @@ export function NomiAgentFigure({ place, pose = 'idle', count, ringProps, classN
   }
 
   const morph = 'transition-[height,transform] duration-nomi-morph ease-nomi-morph motion-reduce:transition-none'
+  const { width: frameW, height: frameH, fullHeight: fullH } = resolveBrandFigureSize(place, pose)
 
   if (form === 'peek') {
-    const scale = width / FIGURE_HEAD_W
-    const frameW = FIGURE_BODY_W * scale
-    const rise = (FIGURE_RISE[pose] * width) / 52
-    const frameH = FIGURE_PEEK_BASE_H * scale + rise
-    const fullH = FIGURE_BODY_H * scale
     const rot = pose === 'failed' ? 6 : pose === 'running' ? -2 : 0
     return (
       <span
@@ -418,8 +385,6 @@ export function NomiAgentFigure({ place, pose = 'idle', count, ringProps, classN
   }
 
   const isHead = form === 'head'
-  const frameW = width
-  const frameH = isHead ? (width * FIGURE_HEAD_H) / FIGURE_HEAD_W : (width * FIGURE_BODY_H) / FIGURE_BODY_W
   const rot = pose === 'failed' ? 9 : 0
   return (
     <span
