@@ -7,11 +7,10 @@
 import crypto from "node:crypto";
 
 import type { ProductionRun } from "../productionRun/productionRunTypes";
-import type { CanvasAdmission, CanvasOpenRunEntry, CanvasResendDecidePayload, CanvasResendDecision } from "../shared/canvas/canvasResendDecide";
+import type { CanvasAdmission, CanvasResendDecidePayload, CanvasResendDecision } from "../shared/canvas/canvasResendDecide";
 import { deriveProductionShotState, jobAwaitsRetrieval, productionJobOpenAs, productionShotIdForNode } from "../shared/productionShotPhase";
 
 export type CanvasResendDecideInput = CanvasResendDecidePayload & { senderId: number };
-export type { CanvasOpenRunEntry };
 /** A previous order with no local result requires separate consent, even when no job is running. */
 export type { CanvasAdmission };
 

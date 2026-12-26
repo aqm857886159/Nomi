@@ -37,9 +37,9 @@ export function cancelJianyingSend(): void {
 }
 
 function defaultCompileRunner(): CompileRunner {
-  const packageDir = path.dirname(createRequire(__filename).resolve("capcut-cli/package.json"));
+  const require = createRequire(__filename);
   // 打包后它在 asar 外面（package.json 的 asarUnpack），子进程才能按普通文件读。
-  const cliPath = asarUnpackedPath(path.join(packageDir, "dist/index.js"));
+  const cliPath = asarUnpackedPath(path.join(path.dirname(require.resolve("capcut-cli/package.json")), "dist/index.js"));
   return capcutCompileRunner({ execPath: process.execPath, cliPath, ffprobePath: resolveFfprobePath() });
 }
 
