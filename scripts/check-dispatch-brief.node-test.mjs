@@ -6,14 +6,16 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { makeTempDir } from './_test-temp.mjs'
 import { gitPaths } from './lib/gitPaths.mjs'
+import * as work from './brief-work.mjs'
 import * as checker from './check-dispatch-brief.mjs'
 import { checkDispatchBrief, roundNumber, seamProblems } from './check-dispatch-brief.mjs'
 import { loadSeams, seamUnits } from './fix-churn-units.mjs'
 
 const REPORT_FORMAT = '报告第一行以『通过』或『不通过』开头'
 const GOAL = '\n目标：创作者点生成后在节点上看到这一次的新图；目标测试在什么都不做、全部拦下两个版本上都必须红。'
-const STAR9 = '\n## 自验\n设计卡 ★9 每条反例改坏 → 红、还原 → 绿，日志进报告。'
-const SELF_CHECK = GOAL + STAR9
+const RED_ON_MAIN = '\n## 自验\n新测试在主线上是红的。'
+const THREE = '\n## 自验\n反例最多三条，改坏必须红：① 点一次扣两次。'
+const SELF_CHECK = GOAL + RED_ON_MAIN
 
 const GOOD = '范围：只改 src/a。不碰：%APPDATA%。停点：完成就停。'
 const OWNER = '归谁：现成库（@xyflow/react）'
@@ -77,8 +79,8 @@ describe('删除决策与归属范围', () => {
     ['V-a.md', '# 验收线任务\n实现线另见其它任务', false],
   ]) {
     test(`实现线分类：${file} ${text.split('\n')[0]}`, () => {
-      assert.equal(typeof checker.isImplementationBrief, 'function')
-      assert.equal(checker.isImplementationBrief(text, file), expected)
+      assert.equal(typeof work.isImplementationBrief, 'function')
+      assert.equal(work.isImplementationBrief(text, file), expected)
     })
   }
   test('直接指令搜到就删应拦截', () => {
@@ -109,12 +111,14 @@ describe('删除决策与归属范围', () => {
 
 // 改产品代码的实现线任务书必须有的几句（量到它的走查、快检、eslint）。
 const PRODUCT_LINES = '\n量到它的走查：tests/ux 里按标记找过。交回前跑 pre-push-contracts 和 eslint。'
+// 默认指到一个空目录：这份测试里别的任务书不去真仓库、真网络里找谁在改
+process.env.NOMI_OPEN_WORK_ROOT = makeTempDir('brief-no-repo-')
 const HOOK = fileURLToPath(new URL('./claude-hooks/dispatch-brief-gate.sh', import.meta.url))
 function runHook(prompt) {
   return spawnSync('bash', [HOOK], {
     input: JSON.stringify({ tool_name: 'Agent', tool_input: { prompt } }),
     encoding: 'utf8',
-    timeout: 1000,
+    timeout: 20_000, // 只防挂死；机器忙时起一个进程就可能超过一秒
   })
 }
 function writeBrief(text, name = 'I-a.md') {
@@ -220,7 +224,7 @@ describe('只读线：普查、走一遍找毛病、审方案只要范围和停�
   test('要交代码、设计、验收结论的线贴「只读」不算', () => {
     const text = SAMPLES.走一遍
     for (const [name, missing] of [['I-a.md', /缺「删掉：」/], ['D-a.md', /缺「归谁：」/], ['V-a.md', /缺目标合同/], ['L-a.md', /缺不碰清单/]]) {
-      const kind = { implementation: checker.isImplementationBrief(text, name), acceptance: checker.isAcceptanceBrief(text, name) }
+      const kind = { implementation: work.isImplementationBrief(text, name), acceptance: checker.isAcceptanceBrief(text, name) }
       assert.match(run(text, name, kind).join('\n'), missing, name)
     }
     assert.match(run(text.replace('# 逐屏找毛病', '# 修一处（Mac，Claude 实现线，只读）')).join('\n'), /缺「删掉：」/)
@@ -295,7 +299,7 @@ describe('调用方作答', () => {
     ['R-a.md', '# a（Mac，Opus 只读调研线）：查事实', false],
     ['V-a.md', '# a（Mac，验收线）：验收设计线的产物', false],
   ]) {
-    test(`设计类分类：${file} ${text}`, () => assert.equal(checker.isDesignBrief(text, file), expected))
+    test(`设计类分类：${file} ${text}`, () => assert.equal(work.isDesignBrief(text, file), expected))
   }
 })
 
@@ -359,7 +363,7 @@ describe('归谁：实现线和设计线派工前点名现成库或唯一主人'
 范围：只改 ${file}。不碰：其他模块。停点：定向验证通过就停。
 目标：${goal}。什么都不做、全部拦下时目标测试都红。
 删掉：不选，保留现有入口。
-${CALLER_NONE}${STAR9}${PRODUCT_LINES}`
+${CALLER_NONE}${RED_ON_MAIN}${PRODUCT_LINES}`
       const problems = checkDispatchBrief(answer ? `${brief}\n归谁：${answer}` : brief, IMPLEMENTATION)
       assert.equal(problems.length, 1)
       assert.match(problems[0], /「归谁：」/)
@@ -371,10 +375,10 @@ ${CALLER_NONE}${STAR9}${PRODUCT_LINES}`
 describe('目标合同：做完只按目标判，判据要能失败', () => {
   const ACCEPTANCE = { acceptance: true }
   const contract = (text, opts = IMPLEMENTATION) => checkDispatchBrief(text, opts).join()
-  test('实现任务缺目标一行、两种没做成的版本、★9 反例时逐项点名补法', () => {
+  test('实现任务缺目标一行、两种没做成的版本、主线上红那一句时逐项点名补法', () => {
     const out = contract(IMPLEMENTATION_GOOD)
     assert.match(out, /缺目标合同/)
-    for (const part of [/「目标：」开头的一行/, /「什么都不做」时目标测试必须红/, /「全部拦下」时目标测试必须红.*全部拦下不适用/, /自验.*设计卡 ★9 每条反例改坏 → 红、还原 → 绿，日志进报告/]) assert.match(out, part)
+    for (const part of [/「目标：」开头的一行/, /「什么都不做」时目标测试必须红/, /「全部拦下」时目标测试必须红.*全部拦下不适用/, /「新测试在主线上是红的」/]) assert.match(out, part)
   })
   test('齐全时通过；调研 / 只读复盘类不要求', () => {
     assert.deepEqual(checkDispatchBrief(IMPLEMENTATION_GOOD + SELF_CHECK, IMPLEMENTATION), [])
@@ -382,7 +386,7 @@ describe('目标合同：做完只按目标判，判据要能失败', () => {
   })
   test('只有「修前红」、没写两种没做成的版本 → 红（今天 L-bar-yield-r2 的形状）', () => {
     const before = '\n目标：底栏上每个按钮都点得到。\n先在第一轮头上跑：构造①那类必须红；修后全绿。'
-    assert.match(contract(IMPLEMENTATION_GOOD + before + STAR9), /「什么都不做」.*「全部拦下」/)
+    assert.match(contract(IMPLEMENTATION_GOOD + before + RED_ON_MAIN), /「什么都不做」.*「全部拦下」/)
   })
   test('有两种版本、没有目标一行 → 红；有目标一行、两种版本缺一 → 红', () => {
     assert.match(contract(IMPLEMENTATION_GOOD + SELF_CHECK.replace('目标：', '说明：')), /「目标：」开头的一行/)
@@ -391,22 +395,22 @@ describe('目标合同：做完只按目标判，判据要能失败', () => {
     assert.match(contract(IMPLEMENTATION_GOOD + SELF_CHECK.replace('什么都不做、', '')), /「什么都不做」时目标测试必须红/)
   })
   test('版本和「红」要在同一句；代码块里的示例不算', () => {
-    assert.match(contract(`${IMPLEMENTATION_GOOD}\n目标：看到新图。\n要试什么都不做和全部拦下。\n测试要红。${STAR9}`), /「什么都不做」.*「全部拦下」/)
-    assert.match(contract(`${IMPLEMENTATION_GOOD}\n\`\`\`\n目标：看到新图；什么都不做、全部拦下时都红\n\`\`\`${STAR9}`), /「目标：」开头的一行/)
+    assert.match(contract(`${IMPLEMENTATION_GOOD}\n目标：看到新图。\n要试什么都不做和全部拦下。\n测试要红。${RED_ON_MAIN}`), /「什么都不做」.*「全部拦下」/)
+    assert.match(contract(`${IMPLEMENTATION_GOOD}\n\`\`\`\n目标：看到新图；什么都不做、全部拦下时都红\n\`\`\`${RED_ON_MAIN}`), /「目标：」开头的一行/)
   })
   test('近义写法也认：什么也不做 / 一律拒', () => {
-    assert.deepEqual(contract(`${IMPLEMENTATION_GOOD}\n目标：看到新图；什么也不做、一律拒的两个版本上目标走查都应当红。${STAR9}`), '')
+    assert.deepEqual(contract(`${IMPLEMENTATION_GOOD}\n目标：看到新图；什么也不做、一律拒的两个版本上目标走查都应当红。${RED_ON_MAIN}`), '')
   })
   test('「全部拦下不适用：<理由>」一行可代替那半句，理由为空或是占位符不算', () => {
     const goalNoBlock = '\n目标：仓库里不再有这批死代码；什么都不做时目标测试红。'
-    assert.deepEqual(contract(`${IMPLEMENTATION_GOOD}${goalNoBlock}\n全部拦下不适用：纯删死代码，没有可拦的入口。${STAR9}`), '')
+    assert.deepEqual(contract(`${IMPLEMENTATION_GOOD}${goalNoBlock}\n全部拦下不适用：纯删死代码，没有可拦的入口。${RED_ON_MAIN}`), '')
     for (const line of ['全部拦下不适用：', '全部拦下不适用：<理由>']) {
-      assert.match(contract(`${IMPLEMENTATION_GOOD}${goalNoBlock}\n${line}${STAR9}`), /「全部拦下」时目标测试必须红/, line)
+      assert.match(contract(`${IMPLEMENTATION_GOOD}${goalNoBlock}\n${line}${RED_ON_MAIN}`), /「全部拦下」时目标测试必须红/, line)
     }
   })
   test('「什么都不做」那半句不能豁免', () => {
     const goalNoNothing = '\n目标：看到新图；全部拦下时目标测试红。\n什么都不做不适用：本来就有图。\n全部拦下不适用：没有入口。'
-    assert.match(contract(`${IMPLEMENTATION_GOOD}${goalNoNothing}${STAR9}`), /「什么都不做」时目标测试必须红/)
+    assert.match(contract(`${IMPLEMENTATION_GOOD}${goalNoNothing}${RED_ON_MAIN}`), /「什么都不做」时目标测试必须红/)
   })
   test('验收任务书按文件名、标题或首行验收线要求报告格式', () => {
     for (const [name, title] of [['V-a.md', '# 任务'], ['brief.md', '# V-a'], ['brief.md', '# 独立验收线']]) {
@@ -429,28 +433,46 @@ describe('目标合同：做完只按目标判，判据要能失败', () => {
   ]) {
     test(`验收类分类：${file} ${text}`, () => assert.equal(checker.isAcceptanceBrief(text, file), expected))
   }
-  for (const missing of ['★9', '每条', '反例', '改坏', '红', '还原', '绿', '日志', '报告']) {
-    test(`自验缺 ${missing} 时不通过`, () => {
-      assert.match(contract(IMPLEMENTATION_GOOD + GOAL + STAR9.replace(missing, '')), /自验里「设计卡 ★9/)
+  test('普通任务只要主线上红那一句：少了就红，不许再要反例和日志', () => {
+    const out = contract(IMPLEMENTATION_GOOD + GOAL)
+    assert.match(out, /「新测试在主线上是红的」/)
+    assert.doesNotMatch(out, /最多三条|日志|★/)
+    for (const line of ['新加的用例在 origin/main 上必须红。', '- 走查修前红、修后绿。']) assert.equal(contract(`${IMPLEMENTATION_GOOD}${GOAL}\n${line}`), '', line)
+    // 旧模板那句不算：它要的是把每条反例都跑一遍
+    assert.match(contract(`${IMPLEMENTATION_GOOD}${GOAL}\n## 自验\n设计卡 ★9 每条反例改坏 → 红、还原 → 绿，日志进报告。`), /「新测试在主线上是红的」/)
+  })
+  const touching = (goal, scope = 'src/a') => `# 任务\n目标：${goal}\n目标测试在什么都不做、全部拦下两个版本上都必须红。\n范围：只改 ${scope}\n不碰：%APPDATA%\n停点：完成就停。\n${OWNER}\n删掉：不选，保留必要能力。\n${CALLER_NONE}`
+  for (const [name, brief] of [
+    ['扣钱', touching('点一次生成不重复扣钱')],
+    ['权限放行', touching('没点头的动作不放行')],
+    ['存盘格式', touching('0.25.1 的老项目照样打开')],
+    ['用户文件', touching('删节点不删用户的文件')],
+    ['扣钱', touching('价格对得上', 'electron/spend/spendLedger.ts')],
+  ]) {
+    test(`错了收不回来的要反例，最多三条：${name} · ${brief.split('\n')[1]}`, () => {
+      assert.match(contract(brief + RED_ON_MAIN), new RegExp(`反例最多三条.*${name}.*不用交日志`))
+      assert.equal(contract(brief + THREE), '')
+      assert.match(contract(brief + THREE.replace('最多三条', '')), /反例最多三条/)
+      assert.match(contract(brief + THREE.replace('## 自验', '## 说明')), /反例最多三条/)
     })
   }
-  test('自验外写同样要求不算自验合同', () => {
-    assert.match(contract(IMPLEMENTATION_GOOD + GOAL + STAR9.replace('## 自验', '## 说明')), /自验里「设计卡 ★9/)
-    assert.match(contract(IMPLEMENTATION_GOOD + GOAL + '\n## 自验\n跑测试\n## 报告' + STAR9.split('\n').slice(2).join('\n')), /自验里「设计卡 ★9/)
+  test('说明自己不碰的不算碰到', () => {
+    for (const goal of ['画布更顺，一分钱不花', '付费走查点得到高清按钮', '画布更顺，不改存盘格式']) assert.equal(contract(touching(goal) + RED_ON_MAIN), '', goal)
+    assert.equal(contract(touching('画布更顺').replace('不碰：', '不碰：权限、存盘、用户文件、') + RED_ON_MAIN), '')
   })
   for (const declaration of ['纯测试', '纯文档', '纯配置', '任务类型：纯测试 / 文档 / 配置', '范围：只改测试、文档']) {
-    test(`明确声明只豁免 ★9 那一项：${declaration}`, () => {
+    test(`明确声明只豁免测试红绿那一项：${declaration}`, () => {
       assert.deepEqual(checkDispatchBrief(`${IMPLEMENTATION_GOOD}${GOAL}\n${declaration}`, IMPLEMENTATION), [])
       assert.match(contract(`${IMPLEMENTATION_GOOD}\n${declaration}`), /「目标：」开头的一行/)
     })
   }
   test('提到纯文档或混合代码任务不能冒充豁免', () => {
     for (const declaration of ['参考纯文档任务的写法', '纯文档 + 代码', '范围：只改 src/a.ts，另补纯测试']) {
-      assert.match(contract(`${IMPLEMENTATION_GOOD}${GOAL}\n${declaration}`), /自验里「设计卡 ★9/)
+      assert.match(contract(`${IMPLEMENTATION_GOOD}${GOAL}\n${declaration}`), /「新测试在主线上是红的」/)
     }
     const fakeSplit = `${IMPLEMENTATION_GOOD.replace('src/a', 'src/a.tsx')}${GOAL}\n声明：纯测试`
     assert.match(contract(fakeSplit, { name: 'I-a.md', implementation: true }), /禁止写「声明：纯配置\/文档\/测试」/)
-    assert.match(contract(fakeSplit, { name: 'I-a.md', implementation: true }), /自验里「设计卡 ★9/)
+    assert.match(contract(fakeSplit, { name: 'I-a.md', implementation: true }), /「新测试在主线上是红的」/)
     assert.match(contract(fakeSplit, { name: 'I-a.md', implementation: true }), /量到它的走查/)
     const validTestOnly = '# I-test\n范围：只改 `src/a.test.tsx`\n不在范围：`src/a.tsx`\n不碰清单：产品源码\n停点：通过即停\n删掉：不选，纯补单测\n归谁：唯一主人（src/a.test.tsx）\n调用方：不改已有函数的行为\n声明：纯测试' + GOAL + '\n临时文件不写草稿目录；在独立工作树里做；npx eslint 改过的文件。'
     assert.deepEqual(checkDispatchBrief(validTestOnly, { name: 'I-test.md', implementation: true }), [])
@@ -637,7 +659,7 @@ describe('交接处：任务书点到的路径命中交接处且这一处两周�
 describe('派工通用规则（原协调本机检查）', () => {
   const FIRST = '# I-x（Mac，Claude 实现线）：某事\n'
   const DEC = '\n删掉：不选，保留必要能力。\n调用方：不改已有函数的行为\n范围：只改 `scripts/a.mjs`。\n不碰清单：别的文件。\n停点：快检过了就停。'
-  const IMPL_OK = `${FIRST}${GOAL}${STAR9}\n${OWNER}${DEC}\n临时文件放 <证据目录>/x/，不写草稿目录（scratchpad）。\n在你自己的独立工作树里做。\n交回前 npx eslint 改过的文件；正文先跑 check-pr-judgement，快检跑 pre-push-contracts，草稿 .tmp-pr-body.md。`
+  const IMPL_OK = `${FIRST}${GOAL}${RED_ON_MAIN}\n${OWNER}${DEC}\n临时文件放 <证据目录>/x/，不写草稿目录（scratchpad）。\n在你自己的独立工作树里做。\n交回前 npx eslint 改过的文件；正文先跑 check-pr-judgement，快检跑 pre-push-contracts，草稿 .tmp-pr-body.md。`
   const run = (text, name = 'I-x.md', extra = {}) => checkDispatchBrief(text, { name, implementation: /^I-/.test(name), acceptance: /^V-/.test(name), ...extra }).join('\n')
   const addLine = (line) => IMPL_OK.replace('停点：', `${line}\n停点：`)
 
@@ -769,12 +791,76 @@ describe('T-8 自动发现触点 2：派工书范围路径自动输出已有主�
   })
 })
 
+describe('现在谁在改同样的文件：派工时自动写进末尾，只摆不拦', () => {
+  /** 一个小仓库：远端有一条改 src/quote/price.ts 的在途分支；请求清单刚取过，不连网。 */
+  const others = () => {
+    const root = makeTempDir('brief-others-')
+    const git = (...args) => assert.equal(spawnSync('git', ['-c', 'user.email=a@test.local', '-c', 'user.name=a', '-c', 'commit.gpgsign=false', ...args], { cwd: root }).status, 0, args.join(' '))
+    const save = (text) => { fs.mkdirSync(path.join(root, 'src/quote'), { recursive: true }); fs.writeFileSync(path.join(root, 'src/quote/price.ts'), text); git('add', '-A'); git('commit', '-qm', `报价${text}`) }
+    git('init', '-q', '-b', 'main'); save('一'); git('update-ref', 'refs/remotes/origin/main', 'HEAD')
+    save('二'); git('update-ref', 'refs/remotes/origin/fix/quote', 'HEAD')
+    fs.writeFileSync(path.join(root, '.git', 'nomi-open-work.json'), JSON.stringify({ at: Date.now(), prs: [{ number: 80, headRefName: 'fix/quote', title: '报价按真发出去的算', isDraft: true, state: 'OPEN' }] }))
+    return root
+  }
+  const brief = (scope, not = '别的') => `# I-x：某事${GOAL}\n${OWNER}\n删掉：不选，保留必要能力。\n调用方：不改已有函数的行为\n范围：${scope}\n不碰：${not}\n停点：做完就停。\n${SELF_CHECK}${PRODUCT_LINES}`
+  const dispatch = (text, root, name) => {
+    const file = writeBrief(text, name)
+    const run = () => spawnSync('bash', [HOOK], { input: JSON.stringify({ tool_input: { prompt: `任务书：${file}` } }), encoding: 'utf8', env: { ...process.env, NOMI_OPEN_WORK_ROOT: root } })
+    return { run, read: () => fs.readFileSync(file, 'utf8') }
+  }
+  test('撞上了：照样派得出去，末尾写着是谁、撞哪个文件；再派一次仍是一段', () => {
+    const { run, read } = dispatch(brief('只改 `src/quote/price.ts`。'), others())
+    const first = run()
+    assert.equal(first.status, 0, first.stderr)
+    const once = read()
+    assert.match(once, /\n\n## 这些文件正有人在改（自动）\n\n[\s\S]*- #80 报价按真发出去的算（草稿请求，一天内动过）：撞 1 个文件：`src\/quote\/price\.ts`\n$/)
+    run()
+    assert.equal(read(), once)
+  })
+  test('没撞、只写在「不碰」里、只是照着它做的文档、调研线：任务书一个字都不变', () => {
+    const root = others()
+    for (const [text, name] of [[brief('只改 `src/quote/label.ts`。')], [brief('只改 `src/quote/label.ts`。', '`src/quote/price.ts`')],
+      ['# R-x\n声明：只读。\n范围：看 `src/quote/price.ts`，写进 `reports/a.md`。\n停点：写完就停。', 'R-x.md']]) {
+      const { run, read } = dispatch(text, root, name)
+      const result = run()
+      assert.equal(result.status, 0, result.stderr)
+      assert.equal(read(), text)
+    }
+    assert.deepEqual(work.workPlaces('范围：只改 `src/quote/price.ts`，设计系统照 docs/design/nomi-design-system.md', 'I-x.md'), ['src/quote/price.ts'])
+    assert.deepEqual(work.workPlaces('范围：`scripts/` 里和 index.ts、fix-churn.mjs、electron/agentLane/', 'I-x.md'), ['fix-churn.mjs', 'electron/agentLane/'], '一整层和谁家都有的名字太宽')
+  })
+  test('任务书放在别的目录、是 .txt 也写上，不多拦；顺带提到的材料不写', () => {
+    const root = others()
+    const dir = path.join(makeTempDir('brief-elsewhere-'), 'p')
+    const save = (name, text) => { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, name), text); return path.join(dir, name) }
+    const lacking = '# I-x：改报价\n范围：只改 `src/quote/price.ts`。\n'
+    const [mine, material] = [save('I-x.txt', lacking), save('I-y.txt', lacking)]
+    const sent = spawnSync('bash', [HOOK], { input: JSON.stringify({ tool_input: { prompt: `任务书全文在 ${mine} ，先整份读完再照它做。旧的一份在 ${material}` } }), encoding: 'utf8', env: { ...process.env, NOMI_OPEN_WORK_ROOT: root } })
+    assert.equal(sent.status, 0, sent.stderr)
+    assert.match(fs.readFileSync(mine, 'utf8'), /- #80 /)
+    assert.equal(fs.readFileSync(material, 'utf8'), lacking)
+  })
+  test('有几处和谁在改写在一起；再派一次两段都不翻倍', () => {
+    const { run, read } = dispatch(brief('只改 `src/quote/price.ts` 和 `scripts/lib/gitPaths.mjs`。'), others())
+    assert.equal(run().status, 0)
+    const once = read()
+    assert.match(once, /\n\n## 调用到它的地方（自动）\n\n- 引用 [^\n]+\n\n## 这些文件正有人在改（自动）\n\n有 1 条线在改。/)
+    run()
+    assert.equal(read(), once)
+  })
+  test('算不出来（不在仓库里、断网）也照样派得出去', () => {
+    const { run, read } = dispatch(brief('只改 `src/quote/price.ts`。'), makeTempDir('not-a-repo-'))
+    assert.equal(run().status, 0)
+    assert.doesNotMatch(read(), /正有人在改/)
+  })
+})
+
 describe('调用到它的地方', () => {
   /** 某个旧提交上的生产代码（案子修之前的样子）。 */
-  function sourcesAt(sha) {
+  function sourcesAt(sha, roots = ['src', 'electron']) {
     const root = fileURLToPath(new URL('..', import.meta.url))
     const git = (args, input) => spawnSync('git', args, { cwd: root, input, maxBuffer: 1 << 28 }).stdout
-    const files = gitPaths(['ls-tree', '-r', '--name-only', sha, 'src', 'electron'], { cwd: root }).filter((file) => /\.(?:ts|tsx|mjs|cjs|js)$/.test(file) && !/\.(?:test|spec)\.|__tests__|(?:^|\/)tests?\//.test(file))
+    const files = gitPaths(['ls-tree', '-r', '--name-only', sha, ...roots], { cwd: root }).filter((file) => /\.(?:ts|tsx|mjs|cjs|js)$/.test(file) && !/\.(?:test|spec)\.|__tests__|(?:^|\/)tests?\//.test(file))
     const blobs = git(['cat-file', '--batch'], files.map((file) => `${sha}:${file}`).join('\n'))
     const text = new Map()
     let at = 0
@@ -793,20 +879,37 @@ describe('调用到它的地方', () => {
       // 报告里不认对象键时是 2/3；`burnLabels: true` 这种键也算一处之后三处全中。
       ['ffb06948f4', 'burnLabels', ['CameraMoveCaptureHost', 'StagingCaptureHost', 'useDirectorOutputs'], 3],
     ]) {
-      const sites = await checker.callerSites([name], sourcesAt(sha))
+      const sites = await work.callerSites([name], sourcesAt(sha))
       assert.equal(missed.filter((owner) => sites.some((site) => site.endsWith(`:${owner}`))).length, found, sites.join('\n'))
       assert.ok(sites.length <= 40, sites.join('\n'))
     }
   })
 
-  test('写进任务书末尾：跑两次仍是一段；超过 20 处只给一句；不改行为的不查', () => {
-    const once = checker.withCallerSites('目标：甲\n', ['a.ts:f'])
-    assert.equal(checker.withCallerSites(once, ['a.ts:f']), once)
+  test('点到的函数和文件各有几处：太多只给个数；没人这么叫的不占行', async () => {
+    const then = sourcesAt('e298514816', ['src', 'electron', 'scripts'])
+    const said = (scope, callers = '不改已有函数的行为') => work.placesText(`范围：${scope}\n调用方：${callers}\n`, 'I-a.md', then)
+    // 旧案：按 Tab 连参考图那份任务书手写的数法，漏掉的正是这两个（它们经 autoReferenceFromCanvas 绕了一道）
+    const file = await said('storyboardAutoReference.ts')
+    assert.match(file, /^- 引用 `src\/workbench\/creation\/storyboard\/exec\/storyboardAutoReference\.ts` 的有 \d+ 个文件：/)
+    for (const user of ['storyboardActionGuard.ts', 'storyboardRowActions.ts']) assert.ok(file.includes(`/exec/${user}`), file)
+    const [first, second, ...more] = (await said('别的', '改 insertAutoMentions 和 noSuchFunctionHere；数法 x')).split('\n')
+    assert.match(first, /^- 调用到 `insertAutoMentions` 的有 \d+ 处：.*canvasAutoReference\.ts:/)
+    assert.equal(second, '- 调用到 `noSuchFunctionHere` 的按名字没查到')
+    assert.deepEqual(more, [])
+    assert.match(await said('electron/shared/storyboard/promptMentions.ts'), /的有 \d+ 个文件，太多不列，自己看：`node scripts\/door-map\.mjs electron\/shared\/storyboard\/promptMentions\.ts`$/)
+    // merge-pr 导出一个 `main`，全仓上百个文件都有自己的 `main`
+    assert.match(await said('scripts/merge-pr.mjs'), /^- 引用 `scripts\/merge-pr\.mjs` 的有 [1-9] 个文件：/)
+    assert.equal(await said('把 noSuchFunctionHere 和 NoSuchFile.tsx 改好'), '')
+  })
+
+  test('写进任务书末尾：跑两次仍是一段；改几个函数就认几个，不改行为的不查', () => {
+    const once = work.withCallerSites('目标：甲\n', '- a.ts:f')
+    assert.equal(work.withCallerSites(once, '- a.ts:f'), once)
     assert.match(once, /## 调用到它的地方（自动）\n\n- a\.ts:f\n$/)
-    assert.match(checker.withCallerSites(once, Array.from({ length: 21 }, (_, i) => `a.ts:f${i}`)), /太多（21 处），自己按范围查\n$/)
-    assert.deepEqual([...checker.callerNames('调用方：改 `buildWorld` 默认的根、`cleanup()`；数法 x')], ['buildWorld', 'cleanup'])
-    assert.deepEqual([...checker.callerNames('调用方：改 foo_bar；数法 x')], ['foo_bar'])
-    assert.deepEqual([...checker.callerNames('调用方：不改已有函数的行为')], [])
+    assert.deepEqual(work.callerNames('调用方：改 `buildWorld` 默认的根、`cleanup()`；数法 x'), ['buildWorld', 'cleanup'])
+    assert.deepEqual(work.callerNames('调用方：改 foo_bar；数法 x'), ['foo_bar'])
+    assert.deepEqual(work.callerNames('调用方：改 draftNode、patchSubject 和 fooBar.ts 里的 record；数法 x'), ['draftNode', 'patchSubject'])
+    assert.deepEqual(work.callerNames('调用方：不改已有函数的行为'), [])
   })
 })
 
