@@ -165,23 +165,24 @@ const ENV_SECRET_NAME_RE = /(?:API_?KEY|TOKEN|SECRET|PASSWORD|CREDENTIAL|AUTH)/i
 const KEY_PREFIX_RE = /\b(?:sk-(?:proj-|ant-|live-|test-)?[A-Za-z0-9_-]{4,}|AIza[0-9A-Za-z_-]{16,}|gh[pousr]_[A-Za-z0-9]{16,}|gsk_[A-Za-z0-9_-]{16,}|xai-[A-Za-z0-9_-]{16,}|AKIA[0-9A-Z]{16})\b/g;
 const SECRET_FIELD_NAMES =
   'api[_-]?key|x-api-key|authorization|proxy-authorization|access[_-]?token|refresh[_-]?token|id[_-]?token|client[_-]?secret|secret[_-]?key|token|password|passwd|credential';
+const DQ_STRING_VALUE = String.raw`"(?:\\.|[^"\\\r\n])*"`;
+const SQ_STRING_VALUE = String.raw`'(?:\\.|[^'\\\r\n])*'`;
 const JSON_SECRET_KV_RE = new RegExp(
-  `((["'])(?:${SECRET_FIELD_NAMES})\\2\\s*[:=]\\s*)(["'])[^"'\\r\\n]*\\3`,
+  `((["'])(?:${SECRET_FIELD_NAMES})\\2\\s*[:=]\\s*)(?:(${DQ_STRING_VALUE})|(${SQ_STRING_VALUE}))`,
   'gi',
 );
 const ESCAPED_JSON_SECRET_KV_RE = new RegExp(
-  `(\\\\"(?:${SECRET_FIELD_NAMES})\\\\"\\s*[:=]\\s*\\\\")[^"\\\\\\r\\n]*(\\\\")`,
+  String.raw`(\\"(?:${SECRET_FIELD_NAMES})\\"\s*[:=]\s*\\")(?:\\\\\\\\|\\\\\\"|\\\\(?!\\")|[^"\\\r\n])*(\\")`,
   'gi',
 );
 const AUTH_HEADER_RE =
   /\b((?:proxy-)?authorization\s*[:=]\s*)(?:(?:Basic|Bearer|Token|Digest|ApiKey|Api-Key|OAuth|Negotiate|AWS4-HMAC-SHA256)\s+[^\s"',;}{]+|[^\s"',;}{]+)/gi;
 const AUTH_KV_RE = new RegExp(
-  `\\b((?:${SECRET_FIELD_NAMES})\\s*[:=]\\s*)(?:(["'])[^"'\\r\\n]*\\2|[^\\s"',;}{]+)`,
+  `\\b((?:${SECRET_FIELD_NAMES})\\s*[:=]\\s*)(?:${DQ_STRING_VALUE}|${SQ_STRING_VALUE}|[^\\s"',;}{]+)`,
   'gi',
 );
-const BEARER_RE = /\b(Bearer\s+)[A-Za-z0-9._~+/=-]{6,}/gi;
-const BASIC_AUTH_RE =
-  /\b([Bb][Aa][Ss][Ii][Cc]\s+)(?=[A-Za-z0-9+/=]*[A-Z])(?=[A-Za-z0-9+/=]*[a-z0-9+/=])[A-Za-z0-9+/]{8,}={0,2}(?=[\s"',;})]|$)/g;
+const BEARER_RE = /\b(Bearer\s+)[A-Za-z0-9._~+/=-]+/gi;
+const BASIC_AUTH_RE = /\b(Basic\s+)[A-Za-z0-9._~+/=-]+/gi;
 
 function collectEnvSecrets(env: NodeJS.ProcessEnv = process.env): string[] {
   const secrets: string[] = [];
@@ -211,7 +212,11 @@ export function redactSecrets(
   for (const secret of [...literals].sort((a, b) => b.length - a.length)) {
     out = out.split(secret).join('[REDACTED]');
   }
-  out = out.replace(JSON_SECRET_KV_RE, '$1$3[REDACTED]$3');
+  out = out.replace(
+    JSON_SECRET_KV_RE,
+    (_match, prefix: string, _keyQuote: string, dqVal?: string) =>
+      `${prefix}${dqVal !== undefined ? '"[REDACTED]"' : "'[REDACTED]'"}`,
+  );
   out = out.replace(ESCAPED_JSON_SECRET_KV_RE, '$1[REDACTED]$2');
   out = out.replace(AUTH_HEADER_RE, '$1[REDACTED]');
   out = out.replace(AUTH_KV_RE, '$1[REDACTED]');
@@ -831,6 +836,24 @@ export function parseArgs(argv: readonly string[]) {
   return { tier, maxBudgetUsd, maxOutputTokens, modelKeys, outPath };
 }
 
+export async function writeProbeReportFile(outPath: string, content: string): Promise<void> {
+  const resolved = path.resolve(outPath);
+  let failedCode: string | null = null;
+  try {
+    await fs.mkdir(path.dirname(resolved), { recursive: true });
+    await fs.writeFile(resolved, content, 'utf8');
+  } catch (error) {
+    const rawCode =
+      error && typeof error === 'object' && 'code' in error && typeof (error as NodeJS.ErrnoException).code === 'string'
+        ? (error as NodeJS.ErrnoException).code
+        : '';
+    failedCode = /^[A-Z0-9_]+$/.test(rawCode) ? rawCode : 'WRITE_FAILED';
+  }
+  if (failedCode !== null) {
+    throw new Error(`Failed to write --out report (${failedCode})`);
+  }
+}
+
 async function cliMain() {
   const parsed = parseArgs(process.argv.slice(2));
   const credential = parsed.tier === 'mock' ? 'local-fixture' : process.env.APIMART_API_KEY?.trim();
@@ -847,9 +870,7 @@ async function cliMain() {
   }
   const json = redactSecrets(rawJson, { extraSecrets: [credential] });
   if (parsed.outPath) {
-    const resolved = path.resolve(parsed.outPath);
-    await fs.mkdir(path.dirname(resolved), { recursive: true });
-    await fs.writeFile(resolved, `${json}\n`, 'utf8');
+    await writeProbeReportFile(parsed.outPath, `${json}\n`);
   }
   console.log(json);
   if (!report.passed) process.exitCode = 1;

@@ -171,8 +171,24 @@ test('Responses 由出品方与接口共同决定，缺省不丢声明，重复�
     assert.match(rejected.errors.join(' '), /textProtocol/)
   }
   const geminiOwner = models['gemini-4-neon']
-  assert.equal(resolveTextModelFact('gemini-4-neon', geminiOwner, { reasoning: true, input: ['text', 'image'] }).fact.textProtocol, 'google-generative-ai')
-  assert.equal(resolveTextModelFact('gemini-4-neon', { ...geminiOwner, api: 'openai-completions' }, { reasoning: true, input: ['text', 'image'] }).fact.textProtocol, null)
+  const geminiPiRow = {
+    reasoning: true,
+    thinkingLevelMap: { off: null, low: 'low', medium: 'medium', high: 'high', xhigh: 'xhigh' },
+    input: ['text', 'image'],
+  }
+  const geminiNative = resolveTextModelFact('gemini-4-neon', geminiOwner, geminiPiRow)
+  assert.deepEqual(geminiNative.errors, [])
+  assert.equal(geminiNative.fact.textProtocol, 'google-generative-ai')
+  assert.equal(geminiNative.fact.declareReasoning, geminiOwner.declareReasoning)
+  const geminiCompletions = resolveTextModelFact('gemini-4-neon', { ...geminiOwner, api: 'openai-completions' }, geminiPiRow)
+  assert.deepEqual(geminiCompletions.errors, [])
+  assert.equal(geminiCompletions.fact.textProtocol, null)
+  for (const declareReasoning of [false, true]) {
+    const toggled = resolveTextModelFact('gemini-4-neon', { ...geminiOwner, declareReasoning }, geminiPiRow)
+    assert.deepEqual(toggled.errors, [])
+    assert.equal(toggled.fact.textProtocol, 'google-generative-ai')
+    assert.equal(toggled.fact.declareReasoning, declareReasoning)
+  }
 })
 
 test('contextWindows 校验：pi-ai 引用、显式声明、诚实 null 与大小写冲突拦截', () => {

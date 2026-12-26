@@ -1,6 +1,9 @@
 import { spawnSync } from 'node:child_process';
 import { once } from 'node:events';
+import fsSync from 'node:fs';
+import fsPromises from 'node:fs/promises';
 import { createServer } from 'node:http';
+import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -32,6 +35,7 @@ import {
   selectDisabledReasoningModels,
   selectLowHighPair,
   unwrapLaneMetric,
+  writeProbeReportFile,
 } from '../../scripts/eval-chat-thinking-levels';
 
 describe('Issue #350 Item 2 · chat models thinking-level free rehearsal', () => {
@@ -106,7 +110,7 @@ describe('Issue #350 Item 2 · chat models thinking-level free rehearsal', () =>
     expect(selectDisabledReasoningModels(syntheticFacts)).toEqual(['synth-disabled-a', 'synth-disabled-b']);
 
     // 2) Simulated completed default registrations turning target count from N -> N-2 cleanly passes.
-    const simulatedDefaults: readonly UpstreamTextModelKey[] = ['gemini-4-neon', 'claude-sonnet-5-5'];
+    const simulatedDefaults: readonly UpstreamTextModelKey[] = ['gemini-4-neon', 'deepseek-v4-pro'];
     const beforeRegistration: Record<string, UpstreamTextModelFact> = { ...UPSTREAM_TEXT_MODEL_FACTS };
     for (const key of simulatedDefaults) {
       beforeRegistration[key] = { ...beforeRegistration[key]!, declareReasoning: false };
@@ -429,6 +433,37 @@ describe('Issue #350 Item 2 · chat models thinking-level free rehearsal', () =>
     const standaloneBasicRedacted = redactSecrets('Rejected Basic ZGVtbzpleGFtcGxl');
     expect(standaloneBasicRedacted).not.toContain('ZGVtbzpleGFtcGxl');
 
+    // Edge cases (REV-DEFAULT-350-P23-03): single quote inside JSON secret, escaped \" inside JSON secret, short Basic auth token
+    const jsonSingleQuoteSecret = redactSecrets('{"api_key":"demo\'s-private-key","model":"gemini-4-neon"}');
+    expect(jsonSingleQuoteSecret).not.toContain("demo's-private-key");
+    expect(jsonSingleQuoteSecret).toBe('{"api_key":"[REDACTED]","model":"gemini-4-neon"}');
+
+    const jsonEscapedDoubleQuoteSecret = redactSecrets('{"api_key":"sec\\"ret\\"val","model":"deepseek-v4-pro"}');
+    expect(jsonEscapedDoubleQuoteSecret).not.toContain('sec');
+    expect(jsonEscapedDoubleQuoteSecret).not.toContain('ret');
+    expect(jsonEscapedDoubleQuoteSecret).toBe('{"api_key":"[REDACTED]","model":"deepseek-v4-pro"}');
+
+    const escapedJsonWithEscapedQuote = redactSecrets(JSON.stringify('{"api_key":"sec\\"ret\\"val","ok":true}'));
+    expect(escapedJsonWithEscapedQuote).not.toContain('sec');
+    expect(escapedJsonWithEscapedQuote).not.toContain('ret');
+    expect(escapedJsonWithEscapedQuote).toContain('\\"api_key\\":\\"[REDACTED]\\"');
+
+    const shortBasicHeaderYq = redactSecrets('Upstream rejected Authorization: Basic YQ==');
+    expect(shortBasicHeaderYq).not.toContain('YQ==');
+    expect(shortBasicHeaderYq).toBe('Upstream rejected Authorization: [REDACTED]');
+
+    const shortBasicHeaderAb = redactSecrets('Upstream rejected Authorization: Basic ab');
+    expect(shortBasicHeaderAb).not.toContain('Basic ab');
+    expect(shortBasicHeaderAb).toBe('Upstream rejected Authorization: [REDACTED]');
+
+    const shortStandaloneBasicYq = redactSecrets('Rejected Basic YQ== on retry');
+    expect(shortStandaloneBasicYq).not.toContain('YQ==');
+    expect(shortStandaloneBasicYq).toBe('Rejected Basic [REDACTED] on retry');
+
+    const shortStandaloneBasicAb = redactSecrets('Rejected Basic ab on retry');
+    expect(shortStandaloneBasicAb).not.toContain('Basic ab');
+    expect(shortStandaloneBasicAb).toBe('Rejected Basic [REDACTED] on retry');
+
     // End-to-end upstream error redaction through runThinkingLevelsRehearsal (SSE error chunk carrying both counterexamples)
     const leakyUpstreamServer = createServer(async (req, res) => {
       for await (const _chunk of req) {
@@ -509,6 +544,55 @@ describe('Issue #350 Item 2 · chat models thinking-level free rehearsal', () =>
       expect(cli.stderr).not.toContain('demo-private-key-only');
       expect(cli.stderr).not.toContain(rawLocalPath);
       expect(cli.stderr).not.toContain('demo-user');
+    }
+
+    // Write failure on --out (EACCES / EISDIR / ENOTDIR) MUST emit only sanitized code + --out flag, NEVER raw output path
+    const secretOutDir = '/Users/private-secret-user/restricted-dir';
+    const secretOutPath = `${secretOutDir}/report.json`;
+    const mkdirSpy = vi.spyOn(fsPromises, 'mkdir').mockResolvedValue(undefined);
+    const writeFileSpy = vi.spyOn(fsPromises, 'writeFile').mockRejectedValue(
+      Object.assign(new Error(`EACCES: permission denied, open '${secretOutPath}'`), { code: 'EACCES' }),
+    );
+    try {
+      let writeErr = '';
+      let writeErrCause: unknown;
+      try {
+        await writeProbeReportFile(secretOutPath, '{"ok":true}\n');
+      } catch (error) {
+        writeErr = error instanceof Error ? error.message : String(error);
+        writeErrCause = error instanceof Error ? error.cause : undefined;
+      }
+      expect(writeErr).toBe('Failed to write --out report (EACCES)');
+      expect(writeErrCause).toBeUndefined();
+      expect(writeErr).not.toContain(secretOutPath);
+      expect(writeErr).not.toContain('private-secret-user');
+      expect(writeErr).not.toContain('restricted-dir');
+    } finally {
+      writeFileSpy.mockRestore();
+      mkdirSpy.mockRestore();
+    }
+
+    // End-to-end CLI subprocess write failure: --out pointing to an existing directory triggers EISDIR without echoing path
+    const tmpOutDir = fsSync.mkdtempSync(path.join(os.tmpdir(), 'nomi-private-out-marker-'));
+    try {
+      const cliWriteFail = spawnSync(
+        process.execPath,
+        ['--import=tsx', scriptPath, '--mock', '--models', 'deepseek-v4-pro', '--out', tmpOutDir],
+        {
+          cwd: process.cwd(),
+          encoding: 'utf8',
+          env: { ...process.env, APIMART_API_KEY: fakeEnvSecret },
+        },
+      );
+      expect(cliWriteFail.status).toBe(1);
+      expect(cliWriteFail.stderr).toMatch(/Failed to write --out report \([A-Z0-9_]+\)/);
+      expect(cliWriteFail.stderr).not.toContain(tmpOutDir);
+      expect(cliWriteFail.stderr).not.toContain('nomi-private-out-marker');
+      expect(cliWriteFail.stderr).not.toContain(fakeEnvSecret);
+      expect(cliWriteFail.stdout).not.toContain(tmpOutDir);
+      expect(cliWriteFail.stdout).not.toContain('nomi-private-out-marker');
+    } finally {
+      fsSync.rmSync(tmpOutDir, { recursive: true, force: true });
     }
   });
 });
