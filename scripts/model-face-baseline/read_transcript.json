@@ -1,0 +1,63 @@
+{
+  "aliasBoundInput": {
+    "operation": "read_transcript"
+  },
+  "alsoCovers": null,
+  "contractId": "transcript.read",
+  "description": "Timestamped dialogue of a video or audio asset on project frames; listens if needed. You need spoken lines, frame bounds, or whether anyone speaks. Not for keyword search (use find_transcript) or waveforms (use look_at_media). All optional. Nothing changes; it only reads.",
+  "effect": "read",
+  "effectGroups": null,
+  "examples": [
+    {
+      "arguments": {
+        "fromFrame": 0,
+        "toFrame": 900
+      },
+      "when": "Read transcript page:"
+    }
+  ],
+  "execution": {
+    "timeoutMs": 30000
+  },
+  "internalGroup": "media",
+  "mcpTransportFields": null,
+  "name": "read_transcript",
+  "nextAction": "none",
+  "profileReason": null,
+  "profiles": null,
+  "promptGuidelines": [
+    "Read before you write: use only IDs read in this conversation."
+  ],
+  "promptSnippet": "Timestamped dialogue of a video or audio asset on project frames; listens if needed.",
+  "publishedJsonSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "allowDownload": {
+        "description": "User agreed to download.",
+        "type": "boolean"
+      },
+      "fromFrame": {
+        "description": "Start frame (inclusive, >= 0) at project fps.",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "maxSegments": {
+        "description": "Max segments per page (default 200, max 500).",
+        "maximum": 500,
+        "minimum": 1,
+        "type": "integer"
+      },
+      "sourceAssetId": {
+        "description": "Media asset ID from look_at_media; omit for primary media.\nmaxLength=160.",
+        "pattern": "\\S",
+        "type": "string"
+      },
+      "toFrame": {
+        "description": "End frame (exclusive, > fromFrame) at project fps.",
+        "exclusiveMinimum": 0,
+        "type": "integer"
+      }
+    },
+    "type": "object"
+  }
+}

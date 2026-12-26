@@ -1,3 +1,4 @@
+import { isTimelineTransitionType } from '../../../electron/shared/timeline/transitionTypes'
 import { buildGenerationNodeTimelineClip } from '../timeline/buildGenerationNodeTimelineClip'
 import type { PlaceInOrder, UntimedCaption } from '../timeline/kernel/timelineOrder'
 import type { TimelineState, TimelineTransition } from '../timeline/timelineTypes'
@@ -85,11 +86,11 @@ export function storyboardTransition(
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined
   const record = raw as Record<string, unknown>
   const type = record.type
-  if (!['cut', 'dissolve', 'fade', 'match_cut', 'whip_pan'].includes(String(type))) return undefined
+  if (!isTimelineTransitionType(type)) return undefined
   const durationFrames = Number.isInteger(record.durationFrames) && Number(record.durationFrames) > 0
     ? Number(record.durationFrames)
     : undefined
-  return { type: type as TimelineTransition['type'], ...(durationFrames ? { durationFrames } : {}) }
+  return { type, ...(durationFrames ? { durationFrames } : {}) }
 }
 
 /** 每镜落点明细：供 Agent 向用户复述「镜 N 用视频 / 用关键帧占位、落在第几帧」。 */

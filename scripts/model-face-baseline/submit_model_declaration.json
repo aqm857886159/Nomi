@@ -1,0 +1,58 @@
+{
+  "aliasBoundInput": {
+    "action": "submit_declaration"
+  },
+  "alsoCovers": null,
+  "contractId": "model.onboarding.setup",
+  "description": "Register provider and models from a full card. You have read the provider's API documentation. You do not need an API key or a handle first: the card is checked, and registered, without either. It never proves a model can produce anything: the reply keeps that claim in its unverified list until one real generation has run, which is what try_model is for. It does not delete anything; use remove_model_provider for that. declaration is the whole card as JSON text, provider block included; ask nomi_read for the onboarding kit and it returns the exact schema plus worked examples. Submitting is a full overwrite of the models it names, never a patch. vendorKey targets a connection that already exists; otherwise the connection id is derived from the declared base URL, and name is its display name.",
+  "effect": "reversible_local",
+  "effectGroups": null,
+  "examples": [
+    {
+      "arguments": {
+        "declaration": "{\"provider\":{\"baseUrl\":\"https://api.example-relay.com\",\"authType\":\"bearer\",\"authHeader\":\"Authorization\"},\"sources\":[{\"url\":\"https://docs.example-relay.com/api\",\"evidence\":\"POST /v1/images/generations returns data[0].url\"}],\"assetIngestion\":{\"strategy\":\"none\",\"sourceUrl\":\"https://docs.example-relay.com/api\"},\"models\":[{\"modelKey\":\"demo-image\",\"labelZh\":\"Demo Image\",\"kind\":\"image\",\"modes\":[{\"taskKind\":\"text_to_image\",\"delivery\":\"synchronous\",\"create\":{\"method\":\"POST\",\"path\":\"/v1/images/generations\",\"body\":{\"prompt\":\"{{request.prompt}}\"},\"response_mapping\":{\"image_url\":\"data.0.url\"}},\"sourceUrls\":[\"https://docs.example-relay.com/api\"]}]}]}",
+        "name": "Example Relay"
+      },
+      "when": "Register a provider and its models in one call, before any key exists:"
+    }
+  ],
+  "execution": {
+    "timeoutMs": 60000
+  },
+  "internalGroup": null,
+  "mcpTransportFields": null,
+  "name": "submit_model_declaration",
+  "nextAction": "none",
+  "profileReason": "headlessHost",
+  "profiles": [
+    "mcp"
+  ],
+  "promptGuidelines": [
+    "Check provider docs, then nomi_read target=onboarding_kit for schema, rules and examples.",
+    "Correct rejected fields per source docs and resend the whole card."
+  ],
+  "promptSnippet": "Register provider and models from a full card.",
+  "publishedJsonSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "declaration": {
+        "description": "Full JSON text including provider. See contractSchema and examples in nomi_read target=onboarding_kit.\nminLength=2.\nmaxLength=524288.",
+        "type": "string"
+      },
+      "name": {
+        "description": "Required for new providers. Names the declared connection.\nmaxLength=240.",
+        "pattern": "\\S",
+        "type": "string"
+      },
+      "vendorKey": {
+        "description": "Copy ID from nomi_read target=models.\nmaxLength=160.",
+        "pattern": "\\S",
+        "type": "string"
+      }
+    },
+    "required": [
+      "declaration"
+    ],
+    "type": "object"
+  }
+}
