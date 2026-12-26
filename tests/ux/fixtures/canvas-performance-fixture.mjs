@@ -48,6 +48,9 @@ export const CANVAS_PERF_SCALES = Object.freeze({
   I10: { imageCount: 10, videoCount: 0, edgeCount: 5, clipCount: 0 },
   I100: { imageCount: 100, videoCount: 0, edgeCount: 50, clipCount: 0 },
   I200: { imageCount: 200, videoCount: 0, edgeCount: 100, clipCount: 0 },
+  // 200 卡高密度边矩阵：400 条分布边 + 星形高出度（中心卡连 60 张 + 40 条背景边 = 100 条边）。
+  I200E400: { imageCount: 200, videoCount: 0, edgeCount: 400, clipCount: 0 },
+  I200STAR60: { imageCount: 200, videoCount: 0, edgeCount: 100, starOutDegree: 60, clipCount: 0 },
   V10: { imageCount: 0, videoCount: 10, edgeCount: 5, clipCount: 0 },
   V100: { imageCount: 0, videoCount: 100, edgeCount: 50, clipCount: 0 },
   V200: { imageCount: 0, videoCount: 200, edgeCount: 100, clipCount: 0 },
@@ -277,18 +280,23 @@ function buildEmptyNode(template, { id, title, index }) {
   }
 }
 
-function buildEdges(nodes, requestedCount) {
+export function selectStarHubIndex(nodeCount, columns = 12) {
+  if (!Number.isInteger(nodeCount) || nodeCount <= 0) return -1
+  if (nodeCount === 1) return 0
+  const rows = Math.ceil(nodeCount / columns)
+  const centerRow = Math.floor(rows / 2)
+  const centerCol = Math.min(columns - 1, Math.floor(columns / 2))
+  return Math.min(nodeCount - 1, centerRow * columns + centerCol)
+}
+
+export function buildCanvasPerfEdges(nodes, requestedCount, { starOutDegree = 0 } = {}) {
   const edges = []
   const seen = new Set()
-  let cursor = 0
   let order = 0
-  while (edges.length < requestedCount && nodes.length > 1) {
-    const source = nodes[cursor % nodes.length]
-    const target = nodes[(cursor + 1 + (cursor % Math.max(1, nodes.length - 1))) % nodes.length]
-    cursor += 1
-    if (!source || !target || source.id === target.id) continue
+  const pushEdge = (source, target) => {
+    if (!source || !target || source.id === target.id) return false
     const key = `${source.id}->${target.id}`
-    if (seen.has(key)) continue
+    if (seen.has(key)) return false
     seen.add(key)
     const imageToVideo = source.kind === 'image' && target.kind === 'video'
     edges.push({
@@ -299,8 +307,47 @@ function buildEdges(nodes, requestedCount) {
       order: order % 3,
     })
     order += 1
+    return true
   }
-  return edges
+
+  let starHub = null
+  const wantStar = Math.min(Math.max(0, Math.floor(starOutDegree || 0)), Math.max(0, nodes.length - 1))
+  if (wantStar > 0 && nodes.length > 1) {
+    const hubIndex = selectStarHubIndex(nodes.length)
+    starHub = nodes[hubIndex]
+    const otherIndices = []
+    for (let index = 0; index < nodes.length; index += 1) {
+      if (index !== hubIndex) otherIndices.push(index)
+    }
+    const stride = Math.max(1, Math.floor(otherIndices.length / wantStar))
+    let pickCursor = 0
+    while (edges.length < wantStar && pickCursor < otherIndices.length * 2) {
+      const targetIndex = otherIndices[(pickCursor * stride + Math.floor(pickCursor / otherIndices.length)) % otherIndices.length]
+      pickCursor += 1
+      pushEdge(starHub, nodes[targetIndex])
+    }
+    for (const targetIndex of otherIndices) {
+      if (edges.length >= wantStar) break
+      pushEdge(starHub, nodes[targetIndex])
+    }
+  }
+
+  const targetCount = Math.max(requestedCount, edges.length)
+  let cursor = 0
+  const maxAttempts = Math.max(targetCount * 4, nodes.length * 2)
+  while (edges.length < targetCount && nodes.length > 1 && cursor < maxAttempts) {
+    const source = nodes[cursor % nodes.length]
+    const target = nodes[(cursor + 1 + (cursor % Math.max(1, nodes.length - 1))) % nodes.length]
+    cursor += 1
+    // Preserve exact out-degree on the star hub so the topology matches starOutDegree cleanly.
+    if (starHub && source?.id === starHub.id) continue
+    pushEdge(source, target)
+  }
+  return {
+    edges,
+    starHubNodeId: starHub?.id ?? null,
+    starOutDegree: starHub ? edges.filter((edge) => edge.source === starHub.id).length : 0,
+  }
 }
 
 function buildTimeline(baseTimeline, nodes, clipCount, options = {}) {
@@ -464,12 +511,13 @@ export function createCanvasPerformanceFixture({ projectsDir, scale = 'M', proje
     node.resultVersionMax = 4
     node.resultStackOpen = true
   }
+  const edgePlan = buildCanvasPerfEdges(nodes, config.edgeCount, { starOutDegree: config.starOutDegree || 0 })
   const payload = {
     ...clone(snapshot.payload),
     generationCanvas: {
       ...(snapshot.payload?.generationCanvas || {}),
       nodes,
-      edges: buildEdges(nodes, config.edgeCount),
+      edges: edgePlan.edges,
       groups: [],
       selectedNodeIds: [],
     },
@@ -518,6 +566,8 @@ export function createCanvasPerformanceFixture({ projectsDir, scale = 'M', proje
       emptyNodes: config.emptyCount || 0,
       nodes: nodes.length,
       edges: record.payload.generationCanvas.edges.length,
+      starHubNodeId: edgePlan.starHubNodeId,
+      starOutDegree: edgePlan.starOutDegree,
       clips: config.clipCount + (config.bgmTrack && config.clipCount > 0 ? 1 : 0),
       textClips: config.clipCount * (config.captionsPerClip || 0),
       imageBytes: assets.imageBytes,

@@ -21,10 +21,10 @@ const files = process.argv.slice(2).length
     .map((name) => path.join(resultsDir, name))
 
 const SCENARIO_ORDER = [
-  'drag-nodes-1', 'drag-nodes-20', 'drag-nodes-60', 'drag-nodes-all',
-  'drag-group-frame-60', 'marquee-select-all', 'wheel-zoom', 'pan', 'zoom-slider-drag',
+  'drag-nodes-1', 'drag-nodes-20', 'drag-nodes-60', 'drag-nodes-all', 'drag-selection-overlay',
+  'drag-group-frame-60', 'drag-group-frame-200', 'marquee-select-all', 'wheel-zoom', 'pan', 'zoom-slider-drag',
 ]
-const SCALE_ORDER = ['I60', 'I150', 'I300', 'S', 'M', 'L', 'XL']
+const SCALE_ORDER = ['I60', 'I150', 'I200', 'I200E400', 'I200STAR60', 'I300', 'I600', 'S', 'M', 'L', 'XL']
 
 const rows = []
 const profiles = []
@@ -59,10 +59,11 @@ const perSecond = (value, elapsedMs) => fmt1((value || 0) / (elapsedMs / 1000))
 
 console.log(`机器：${machine?.cpuModel} · ${machine?.cpus} 核 · ${machine?.memoryGb} GB · ${machine?.platform} · ${machine?.build}\n`)
 
-console.log('| 场景 | 规模 | 节点 | 选中 | zoom | 挂载 | fps | p50 ms | p95 ms | 最长帧 ms | 长任务 次/最长ms | load |')
-console.log(`|${'---|'.repeat(12)}`)
+console.log('| 场景 | 规模 | 节点 | 选中 | zoom | 挂载节点 | 可见边 | 边重渲 | 测量次数 | fps | p50 ms | 跨轮中位(p95) ms | 单轮 p95 ms | 最长帧 ms | JS/绘制 ms | 长任务 次/最长ms | load |')
+console.log(`|${'---|'.repeat(17)}`)
 for (const row of rows) {
-  console.log(`| \`${row.scenario}\` | ${row.scale} | ${row.nodes} | ${row.selected ?? '—'} | ${row.viewport?.zoom ?? '—'} | ${row.viewport?.mountedNodes ?? '—'} | ${row.fps} | ${row.frameP50Ms} | ${row.frameP95Ms} | ${row.frameMaxMs} | ${row.longTasks}/${row.longTaskMaxMs} | ${row.loadAvg1} |`)
+  const perRound = Array.isArray(row.perRoundFrameGapP95) ? row.perRoundFrameGapP95.join('/') : '—'
+  console.log(`| \`${row.scenario}\` | ${row.scale} | ${row.nodes} | ${row.selected ?? '—'} | ${row.viewport?.zoom ?? '—'} | ${row.mountedNodes ?? row.viewport?.mountedNodes ?? '—'} | ${row.visibleEdges ?? '—'} | ${row.edgeRerenders ?? '—'} | ${row.measurementCount ?? '—'} | ${row.fps} | ${row.frameP50Ms} | ${row.crossRoundMedianFrameGapP95 ?? row.frameP95Ms} | ${perRound} | ${row.frameMaxMs} | ${row.jsMs ?? '—'}/${row.paintMs ?? '—'} | ${row.longTasks}/${row.longTaskMaxMs} | ${row.loadAvg1} |`)
 }
 
 console.log('\n| 场景 | 规模 | 窗口 s | 主线程忙 % | script ms/s | style ms/s | layout ms/s | 布局次/s | 每次 flush 触碰节点 | 每次 flush DOM 变更 | heap MB |')
