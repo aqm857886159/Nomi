@@ -6,8 +6,8 @@ import test from 'node:test'
 import { makeTempDir } from './_test-temp.mjs'
 import replay from './fixtures/counterexample-replay.json' with { type: 'json' }
 import { evaluatePrBody } from './pr-body-criteria.mjs'
-import { renderCounterexampleLog } from './pr-judgement-evidence-lib.mjs'
-import { checkCounterexamples, EVERY_TIER_EFFECTIVE_FROM, evaluatePrJudgement } from './pr-judgement-lib.mjs'
+import { checkCounterexamples, renderCounterexampleLog } from './pr-judgement-evidence-lib.mjs'
+import { EVERY_TIER_EFFECTIVE_FROM, evaluatePrJudgement } from './pr-judgement-lib.mjs'
 import { checkList, runCounterexamples } from './run-counterexamples.mjs'
 
 const { pr1561, recent } = replay

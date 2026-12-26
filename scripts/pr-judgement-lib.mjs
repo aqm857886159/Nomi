@@ -6,7 +6,6 @@
 // 不另起一套。类别可多选，必交证据取并集；路径推出的类别是下限——设计卡「功能分类」里勾的只能比它多，不能比它少。
 // 每个类别要求的证据，PR 正文 `## 验收证据` 里要有对应条目（报告链接 / 运行号 / 截图路径），或明写「未验证：原因」；
 // 工具还没建的证据（tool: missing）接受「未验证：工具未建」，同时把缺口列出来，免得缺工具变成永久豁免。
-import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -14,8 +13,9 @@ import { knownScenarios, loadScenarios } from './perf-scenarios-lib.mjs'
 import { compareBoardManifests } from './check-board-parity.mjs'
 import { referencedPlans } from './prior-art-lib.mjs'
 import {
-  counterexampleProblems,
-  dependencyProblems,
+  checkCounterexamples,
+  checkNewDependencies,
+  EVIDENCE_SECTION,
   extractSection,
   evidenceLineVerdict,
   evidenceMatcherFor,
@@ -31,6 +31,7 @@ import {
   REAL_SCENE_SECTION,
   realSceneVerdict,
   requiredEvidence,
+  readRepoFile,
   ROUTING_FILE,
   UPGRADE_PATH_EVIDENCE_ID,
   upgradePathVerdict,
@@ -58,7 +59,6 @@ export {
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
 export const CARD_SECTION = '功能分类'
-export const EVIDENCE_SECTION = '验收证据'
 export const SCOPE_SECTION = '碰到的规则与门岗'
 export const INTENT_SECTION = '变更意图'
 export const PROCESS_TIER_EFFECTIVE_FROM = '2026-10-28T00:00:00+08:00'
@@ -572,56 +572,6 @@ export function evaluatePrJudgement({ body, files: rawFiles, addedLines = '', ad
     scope,
     blocked: !scope.ok || blocking,
   }
-}
-
-/** 分支里的一个文件；出了仓库或读不到 = null。 */
-function readRepoFile(file, readRaw) {
-  if (file.split('/').includes('..')) return null
-  try { return (readRaw ? readRaw(file) : fs.readFileSync(path.join(repoRoot, file), 'utf8')) ?? null } catch { return null }
-}
-
-/** 一段设计卡里的 ★n：单独成节的取整节；写成一行或表格一格的，取到下一个 ★ 或标题为止（没写 ★ 的 `9 …` 只算那一行）。 */
-function cardCell(card, n) {
-  const own = extractSection(card, `★\\s*${n}(?!\\d).*`)
-  if (own !== null) return own
-  let open = false
-  return String(card ?? '').split(/\r?\n/).filter((line) => {
-    if (/^[\s|*-]*★/.test(line)) open = new RegExp(`★\\s*${n}(?!\\d)`).test(line)
-    else if (/^#{1,6}\s/.test(line)) open = false
-    return open || new RegExp(`^\\s*(?:[-*|]\\s*)?${n}(?!\\d)[\\s.:：、|]`).test(line)
-  }).join('\n')
-}
-
-/** 设计卡 ★9 写了「改坏会红」：每条都要点名，`## 验收证据` 里要有脚本真跑出来的日志。卡只放链接的，读链接那份方案的 ★9。 */
-export function checkCounterexamples(body, readRaw = null) {
-  const card = extractSection(body, '(?:短版)?设计卡')
-  const own = cardCell(card, 9)
-  const linked = referencedPlans(own || card).map((file) => cardCell(readRepoFile(file, readRaw), 9))
-  const { claimed, problems } = counterexampleProblems([own, ...linked].join('\n'), extractSection(body, EVIDENCE_SECTION) ?? '', (file) => readRepoFile(file, readRaw))
-  if (!problems.length) return { ok: true, lines: claimed.length ? [`✅ 反例：${claimed.length} 条都有改坏红、还原绿的日志`] : [] }
-  return { ok: false, lines: [...problems.map((problem) => `✖ 反例：${problem}`), '  → 跑法：node scripts/run-counterexamples.mjs（不带参数看怎么写），它会改坏、跑、还原、记日志，并打印要贴进正文的两行'] }
-}
-
-const DEPENDENCY_FIELDS = ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies']
-
-/** 新引进的库，正文「先查别人」要写它和另外两家各有多少人用。只升版本、只挪位置（删除侧有同名）、另一份 package.json 早就在用的不算；同一个 `@名字/` 已经在用的，那家早就挑过了；`@types/*` 是跟着库走的类型声明，没得挑。 */
-export function checkNewDependencies(body, { files = [], addedByFile = null, removedByFile = null, readRaw = null }) {
-  const changed = files.filter(({ path: file, status }) => /(?:^|\/)package\.json$/.test(file) && !isRemoved(status)).map(({ path: file }) => file)
-  const pairsOf = (sides, file) => [...(sides?.get(file) ?? '').matchAll(/^[+-]\s*"([^"]+)"\s*:\s*"([^"]*)"/gm)].map(([, key, value]) => ({ key, value }))
-  const dropped = [...(removedByFile?.keys() ?? [])].filter((file) => /(?:^|\/)package\.json$/.test(file)).flatMap((file) => pairsOf(removedByFile, file).map(({ key }) => key))
-  const fresh = new Set(), used = new Set(dropped)
-  for (const file of new Set([...changed, ...(changed.length ? ['package.json'] : [])])) {
-    const added = pairsOf(addedByFile, file)
-    let manifest
-    try { manifest = JSON.parse(readRepoFile(file, readRaw) ?? 'null') ?? {} } catch { manifest = {} }
-    for (const [name, version] of DEPENDENCY_FIELDS.flatMap((field) => Object.entries(manifest[field] ?? {}))) (added.some(({ key, value }) => key === name && value === version) ? fresh : used).add(name)
-  }
-  const suppliers = new Set([...used].filter((name) => name.startsWith('@')).map((name) => name.split('/')[0]))
-  const names = [...fresh].filter((name) => !used.has(name) && !suppliers.has(name.split('/')[0]) && !name.startsWith('@types/'))
-  if (!names.length) return { ok: true, lines: [] }
-  const problems = dependencyProblems(names, [extractSection(body, '先查别人.*'), cardCell(extractSection(body, '(?:短版)?设计卡'), 0)].join('\n'))
-  if (!problems.length) return { ok: true, lines: [`✅ 新引进的库：${names.join('、')}，都写了各有多少人用`] }
-  return { ok: false, lines: [...problems.map((problem) => `✖ 新引进的库：${problem}`), '  → 在 `## 先查别人` 里一个库写一行：「- 新依赖 甲：甲 12,951 星（网址）；乙 2,963 星（网址）；丙 1.8 万星（网址）；2026-12-23 查」。没有星的用周下载，三家用同一种；甲不是人最多的，再加一句「不用人多的：原因」'] }
 }
 
 function hasProtectionExit(body, readRaw) {

@@ -39,7 +39,7 @@
 ### 5. 这一整块归谁（P0）
 
 这一整块：设计卡说会红的，到底红过没有
-归谁：我们唯一的主人 scripts/pr-judgement-lib.mjs:596（合并请求正文的判据，挑库那条在同一个文件的 608 行），日志格式的读和写只在 scripts/pr-judgement-evidence-lib.mjs:1
+归谁：我们唯一的主人 scripts/pr-judgement-lib.mjs:552（合并请求正文的判据，拦不拦只在这一处算）；两条各怎么认、日志格式的读和写，在它拆出来的 scripts/pr-judgement-evidence-lib.mjs:195
 我们哪里绕开了它：scripts/pr-body-criteria.mjs:26 只核 ★9 填没填；scripts/pr-body-criteria.mjs:523 让短档整段跳过「验收证据」，而写反例的多半正是短档的脚本类请求；docs/engineering/delivery-and-review.md:64 写了「交付附反例 → 结果 → 证据表」，只有字，没有一步去核
 
 **难在哪**：说「改坏会红」不花力气，真去改坏跑一遍才花力气，光看写出来的字分不出是哪一种。

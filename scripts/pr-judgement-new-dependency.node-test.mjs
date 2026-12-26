@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { evaluatePrBody } from './pr-body-criteria.mjs'
-import { checkNewDependencies, EVERY_TIER_EFFECTIVE_FROM } from './pr-judgement-lib.mjs'
+import { checkNewDependencies } from './pr-judgement-evidence-lib.mjs'
+import { EVERY_TIER_EFFECTIVE_FROM } from './pr-judgement-lib.mjs'
 
 const lines = (sign, pairs) => Object.entries(pairs).map(([key, value]) => `${sign}    ${JSON.stringify(key)}: ${JSON.stringify(value)},`).join('\n')
 /** added / removed：{ 文件: { 键: 值 } }；head：{ 文件: 整份 package.json }。 */
