@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildServerArgs, parseInferenceResponse } from "./localSpeechServer";
+import { buildServerArgs, isOpening, listenAs, parseInferenceResponse } from "./localSpeechServer";
 
 /**
  * 这两条不变量都是**静默错误**的来路：错了不会抛、不会红，只会悄悄出一份不对的稿子。
@@ -35,5 +35,19 @@ describe("引擎的回信", () => {
 
   it("没对齐就报错，不拿引擎自己偏半秒的起止冒充", () => {
     expect(() => parseInferenceResponse(reply(-1))).toThrow(/aligned/);
+  });
+});
+
+describe("中文先给引擎看一句带标点的开场", () => {
+  it("只给中文：给英文它会译成中文、会漏词", () => {
+    expect(listenAs("chinese").prompt).toMatch(/^[^，！？]+。$/u);
+    expect([listenAs("english").prompt, listenAs("japanese").prompt]).toEqual(["", ""]);
+  });
+
+  it("引擎把开场那句念出来就丢掉，整句或一截都认得；片子里的话不丢", () => {
+    const said = (text: string) => ({ tokens: [...text].map((char) => ({ text: char, alignedAt: 0 })) });
+    const { prompt } = listenAs("chinese");
+    expect([prompt, "每句话都带标点。", "以下是一段普通话的口播稿"].map((text) => isOpening(said(text)))).toEqual([true, true, true]);
+    expect(["普通话", "口播稿,", "以下是一段旅行的片段", "你好,今天我们来聊一聊。", ""].map((text) => isOpening(said(text)))).toEqual([false, false, false, false, false]);
   });
 });

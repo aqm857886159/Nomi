@@ -58,8 +58,8 @@ function linesOf(text: string, words: readonly Word[]): Word[][] {
   return [...linesOf(text, words.slice(0, at)), ...linesOf(text, words.slice(at))]
 }
 
-/** 中文字幕的通行写法：句中的逗号句号换成一个空格，行尾的都不留；问号叹号照留。英文标点照原样。 */
-const asCaption = (line: string) => line.replace(/[，。]/gu, ' ').replace(/[\s、；：]+$/u, '')
+/** 中文字幕的通行写法：句中的逗号句号换成一个空格，行尾的都不留；问号叹号照留。识别引擎给中文写的是半角逗号，挨着汉字的也算。英文标点照原样。 */
+const asCaption = (text: string, from: number, to: number) => text.replace(/(?<=\p{Script=Han})[,.]|[,.](?=\s*\p{Script=Han})/gu, '，').slice(from, to).replace(/\s*[，。]\s*/gu, ' ').replace(/[\s、；：]+$/u, '')
 
 /** 要新上哪几条字幕。已经有字幕的地方不再上，所以再点一次什么都不会多。 */
 export function spokenLines(timeline: TimelineState, heard: HeardFilm): SpokenLine[] {
@@ -68,7 +68,7 @@ export function spokenLines(timeline: TimelineState, heard: HeardFilm): SpokenLi
     const frameAt = (seconds: number) => clip.startFrame - clip.offsetStartFrame + Math.round(seconds * timeline.fps)
     const shown = ({ start, end }: Word) => { const middle = (frameAt(start) + frameAt(end)) / 2; return middle >= clip.startFrame && middle < clip.endFrame }
     const lines = (heard.get(clip.url) ?? []).flatMap((segment) => linesOf(segment.text, wordsOf(segment).filter(shown)).map((words) => ({ segment, words }))).flatMap(({ segment, words }) => {
-      const text = asCaption(segment.text.slice(words[0].from, words[words.length - 1].to))
+      const text = asCaption(segment.text, words[0].from, words[words.length - 1].to)
       return text ? [{ text, startFrame: Math.max(clip.startFrame, frameAt(words[0].start)), endFrame: Math.min(clip.endFrame, frameAt(words[words.length - 1].end)) }] : []
     })
     return lines.flatMap(({ text, startFrame, endFrame }, index) => {

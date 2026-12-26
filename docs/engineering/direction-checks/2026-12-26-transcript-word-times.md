@@ -14,6 +14,7 @@
 | 助手问用户识别模型文件在哪 | 下载与启动只在拆解里走得到 | 同上 |
 | 助手没听过就断言镜头无声 | 回执没区分「没听过」和「没有声音」 | 表示层缺状态 |
 | 词尾时间偏几秒，剪下来切在半句 | `localSpeechServer.ts` 解析只留整段 start/end/text；静音过滤开着，词时间还会漂 | 下游丢字段 |
+| 中文口播整段没有一个标点，字幕断在半句上（12-27 做自动字幕时听出来的） | 分句靠标点和停顿（`segmentsFromWords`），送给引擎时却没要它写标点 | 下游要靠的东西，没在问引擎的那一步要 |
 
 ### 2. 为什么这一类会一直出现
 
@@ -26,6 +27,7 @@
 | 新的读稿入口（外部助手、搜索台词）同样只回「没转写」 | 在没缓存的项目上调 `dispatchTranscriptRead`，看是否拿到台词 |
 | 按句剪的切点落在字中间 | 合成音已知词尾时间，比读稿里的句尾 |
 | 静音和纯音乐素材读出凭空的句子 | 对静音、纯音乐文件跑本机听写 |
+| 要标点的那句开场自己混进稿子，或者把英文听成中文 | 静音、呼吸声、一开头就说话、纯英文的片子各听一遍；`localSpeechServer.test.ts` 钉住「只给中文、念出来就丢」 |
 
 ### 4. 靶子独立性检查
 
@@ -38,6 +40,8 @@
 这一整块：把素材里的话变成带时间的句子和词，并让读它的人（助手、字幕、拆解）拿到同一份。
 归谁：听写归 whisper.cpp 的 server（OpenWhispr 打包 0.0.10，https://github.com/ggml-org/whisper.cpp 的 `-dtw` 词级对齐）；缓存与读稿归 `electron/video/transcriptCache.ts` 和 `electron/video/understanding.ts`。
 我们哪里绕开了它：`electron/localSpeech/localSpeechServer.ts` 的 `parseInferenceResponse` 把引擎返回的 `words` 整批丢掉，且没开 `-dtw`；`electron/localSpeech/localSpeechSegments.ts` 按引擎整段出句，没走仓库里已有的分句函数 `electron/catalog/transcriptSegments.ts` 的 `segmentsFromWords`；`electron/video/understanding.ts` 读稿分支没有接听写主人 `transcribeVideo`。
+
+标点归同一个引擎：whisper.cpp 的 `prompt` 参数就是给它看上文的写法的（https://github.com/ggml-org/whisper.cpp/tree/master/examples/server ），官方说明里标点不稳就这样治（https://developers.openai.com/cookbook/examples/whisper_prompting_guide ）。所以不另接一个加标点的模型，也不在字幕那头猜断句；先用引擎自己的 `detect_language` 认出语言，再按那种语言给。
 
 **成熟实现对照**
 

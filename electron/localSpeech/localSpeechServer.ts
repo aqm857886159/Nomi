@@ -155,11 +155,17 @@ export class LocalSpeechServer {
     }
   }
 
-  /** 把一段 wav 打过去。`language=auto` 是硬约束①②的执行点，**不接受调用方覆盖**。 */
+  /** 听一段 wav。先让引擎认出是什么语言（硬约束①②：语言只从音频认，**不接受调用方覆盖**），再按那种语言听。 */
   async transcribeWav(wavPath: string, signal?: AbortSignal): Promise<LocalSpeechInferenceResult> {
-    const bytes = fs.readFileSync(wavPath);
+    const wav = fs.readFileSync(wavPath);
+    const { detectedLanguage, detectedLanguageProbability } = await this.infer(wav, { language: "auto", detect_language: "true" }, signal);
+    const { segments } = await this.infer(wav, listenAs(detectedLanguage), signal);
+    return { segments: segments.filter((segment) => !isOpening(segment)), detectedLanguage, detectedLanguageProbability };
+  }
+
+  private async infer(wav: Uint8Array, fields: Record<string, string>, signal?: AbortSignal): Promise<LocalSpeechInferenceResult> {
     const boundary = `----nomi${crypto.randomUUID().replace(/-/g, "")}`;
-    const body = buildMultipartBody(boundary, bytes);
+    const body = buildMultipartBody(boundary, wav, fields);
     const response = await hardenedFetch(`${this.origin}/inference`, {
       method: "POST",
       headers: { "Content-Type": `multipart/form-data; boundary=${boundary}` },
@@ -191,11 +197,29 @@ export class LocalSpeechServer {
 }
 
 /**
- * 手搓 multipart：只有一个文件字段加三个文本字段，形状固定。
- * 为什么不用 web `FormData` —— 那要经 `appFetch` 那条不过目的地策略的裸出口才发得出去
- * （`check:outbound-policy` 规则 2 盯着谁能 import 它），为了三个字段去多开一个出站口不划算。
+ * 中文片子先给引擎看的一句。不给，中文口播常常从头到尾没有一个标点，字幕和读稿断不开句。
+ * 逗号只能用半角：全角的会让引擎吐出半个字。英文自己会写标点，给了反而漏词；拿中文的给英文，它会译成中文。别的语言没量过，不给。
+ * 特意写成没人会说的一句：引擎把它当听到的念出来时，`isOpening` 认得出。
  */
-function buildMultipartBody(boundary: string, wavBytes: Uint8Array): Buffer {
+const OPENING = "以下是一段普通话的口播稿,每句话都带标点。";
+
+export function listenAs(language: string): Record<string, string> {
+  return { language, prompt: language === "chinese" ? OPENING : "", no_language_probabilities: "true" };
+}
+
+/** 引擎念出来的是开场那句（或其中一截），不是片子里的话。三五个字的不算，片子里真会说。 */
+export function isOpening({ tokens }: Pick<EngineSegment, "tokens">): boolean {
+  const letters = (text: string) => text.replace(/[^\p{L}\p{N}]/gu, "");
+  const said = letters(tokens.map((token) => token.text).join(""));
+  return said.length >= 6 && letters(OPENING).includes(said);
+}
+
+/**
+ * 手搓 multipart：只有一个文件字段加几个文本字段，形状固定。
+ * 为什么不用 web `FormData` —— 那要经 `appFetch` 那条不过目的地策略的裸出口才发得出去
+ * （`check:outbound-policy` 规则 2 盯着谁能 import 它），为了几个字段去多开一个出站口不划算。
+ */
+function buildMultipartBody(boundary: string, wavBytes: Uint8Array, fields: Record<string, string>): Buffer {
   const field = (name: string, value: string) =>
     Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`, "utf8");
   return Buffer.concat([
@@ -205,8 +229,7 @@ function buildMultipartBody(boundary: string, wavBytes: Uint8Array): Buffer {
     ),
     Buffer.from(wavBytes),
     Buffer.from("\r\n", "utf8"),
-    // language=auto：语言从音频检测，**不从 UI locale 派生**（用户 2026-09-17 硬约束）。
-    field("language", "auto"),
+    ...Object.entries(fields).map(([name, value]) => field(name, value)),
     // verbose_json：与云端 whisper 的同名格式同形状，所以上层解析器一份就够（P1）。
     field("response_format", "verbose_json"),
     // temperature=0：同一段音频每次跑出同样的字，否则「重试一次」会变成掷骰子。
