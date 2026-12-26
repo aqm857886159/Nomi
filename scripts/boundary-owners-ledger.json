@@ -1470,6 +1470,36 @@
         "symbol": "readCanvasAdmissions"
       },
       "reason": "项目重开和事件同步仍从主进程取每笔运行号与开始时间。读取移到画布单镜准入模块，公开视图过滤只需再发确认的脚本。"
+    },
+    {
+      "contract": "docs/fixes/2026-09-21-run-path-prompt-projection.root-cause.json",
+      "path": "electron/capabilityCore/mcpGenerationTools.ts",
+      "symbol": "contractFor",
+      "anchor": {
+        "path": "electron/capabilityCore/mcpGenerationPlanning.ts",
+        "symbol": "contractFor"
+      },
+      "reason": "生成规划拆出后，contractFor 仍通过 compileCandidateContract 编译候选的提示词投影。"
+    },
+    {
+      "contract": "docs/fixes/2026-09-22-parameter-admission-one-owner.root-cause.json",
+      "path": "electron/capabilityCore/mcpGenerationTools.ts",
+      "symbol": "contractFor",
+      "anchor": {
+        "path": "electron/capabilityCore/mcpGenerationPlanning.ts",
+        "symbol": "contractFor"
+      },
+      "reason": "候选参数准入仍使用 contractFor 编译的契约，定义随生成规划移入 mcpGenerationPlanning.ts。"
+    },
+    {
+      "contract": "docs/fixes/2026-12-06-document-design-operation-lookup.root-cause.json",
+      "path": "electron/capabilityCore/mcpGenerationTools.ts",
+      "symbol": "dispatchOperationCapability",
+      "anchor": {
+        "path": "electron/capabilityCore/mcpGenerationPlanning.ts",
+        "symbol": "dispatchOperationCapability"
+      },
+      "reason": "文稿方案的操作分派随生成规划迁移，仍由 dispatchOperationCapability 处理。"
     }
   ],
   "retirements": [
