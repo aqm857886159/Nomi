@@ -156,6 +156,8 @@ export interface LaneViewModel {
    * 而一个恒存在的「重试 0/4」会把「一切正常」说成「它在挣扎」。
    */
   retry?: string
+  /** 正在把前面的对话整理成要点。 */
+  compacting?: true
   /**
    * 有一张审批卡在等用户。**它不是流里的一行**——它住在 composer 上方那个介入槽里
    * （v4 定稿的积木 ⑤），所以它不进 `items`；进了就会在滚上去之后消失，而用户正等着答它。
@@ -384,6 +386,10 @@ export function laneViewModel(
         ...(part.retryInputEntryId ? { retryInputEntryId: part.retryInputEntryId } : {}) })
       continue
     }
+    if (part.kind === 'tidied') {
+      push({ kind: 'tidied', text: redactResidentSensitiveText(part.text) })
+      continue
+    }
     if (part.kind === 'thinking') {
       push({ kind: 'thinking', label: labels.thinkingLabel, meta: '', text: part.text, streaming: part.streaming })
       continue
@@ -458,6 +464,7 @@ export function laneViewModel(
     ...(projection.retry
       ? { retry: labels.retryLabel(projection.retry.attempt, projection.retry.maxAttempts) }
       : {}),
+    ...(projection.compacting ? { compacting: true } : {}),
     ...(projection.pending ? { pending: projection.pending } : {}),
     usage: {
       // 环的分子是「现在上下文里装了多少」，不是累计用量——累计会画出一个 300% 的环。
@@ -482,7 +489,9 @@ export function laneViewModel(
 
 /**
  * 流末尾要不要放那一行等待（「正在想 / 正在重试」+ 秒表）。秒表是那一行自带的：中间少放一帧，行就卸掉重挂、从 0 数。
+ * 整理前面对话的时候不放：输入框上面那一行已经在说它在做什么。
  */
-export function showsLaneWaitingRow(last: { kind: string } | undefined, view: { running: boolean; retry?: string }, awaitingUser: boolean): boolean {
-  return Boolean(view.retry) || (view.running && !awaitingUser && (!last || last.kind === 'user' || last.kind === 'error'))
+export function showsLaneWaitingRow(last: { kind: string } | undefined, view: { running: boolean; retry?: string; compacting?: true }, awaitingUser: boolean): boolean {
+  if (view.compacting) return false
+  return Boolean(view.retry) || (view.running && !awaitingUser && (!last || last.kind === 'user' || last.kind === 'error' || last.kind === 'tidied'))
 }

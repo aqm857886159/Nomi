@@ -18,4 +18,10 @@ describe('等待行', () => {
     expect(showsLaneWaitingRow({ kind: 'user' }, { running: true }, true)).toBe(false)
     expect(showsLaneWaitingRow({ kind: 'assistant' }, { running: true }, false)).toBe(false)
   })
+
+  it('整理前面对话时让位给输入框上面那一行；整理完、回答还没来，再接着等', () => {
+    expect(showsLaneWaitingRow({ kind: 'user' }, { running: true, compacting: true }, false)).toBe(false)
+    expect(showsLaneWaitingRow({ kind: 'tidied' }, { running: true }, false)).toBe(true)
+    expect(showsLaneWaitingRow({ kind: 'tidied' }, { running: false }, false)).toBe(false)
+  })
 })

@@ -240,11 +240,11 @@ export function deriveLaneTrace(entries: readonly LaneEntry[], sessionId: string
       }
       if (settled && run.runId === settled.id) {
         const input = byId.get(turn.turnId);
-        const attachments = input?.type === 'message' && isLaneInputMessage(input.message) ? input.message.context.attachments : [];
+        const attachments = input?.type === 'message' && isLaneInputMessage(input.message) ? input.message.details.attachments : [];
         const userContent = input?.type === 'message' && input.message.role === 'user' ? input.message.content : undefined;
         const inline = Array.isArray(userContent) ? userContent.flatMap(part =>
           part.type === 'image' ? [{ contentType: part.mimeType, sizeBytes: Buffer.byteLength(part.data, 'base64') }] : []) : [];
-        const skillKey = input?.type === 'message' && isLaneInputMessage(input.message) ? input.message.context.skillKey : undefined;
+        const skillKey = input?.type === 'message' && isLaneInputMessage(input.message) ? input.message.details.skillKey : undefined;
         settled.submit({ ...turn, attachments: inline, retryCount: run.retryCount, stopped: run.stopped, ...(skillKey ? { skillKey } : {}), tools: turn.tools.map(tool => {
           const result = resultByCall.get(tool.toolCallId);
           const failure = laneToolFailureOf(result?.details);
