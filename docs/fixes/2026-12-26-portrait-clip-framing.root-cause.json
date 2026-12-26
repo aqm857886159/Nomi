@@ -1,0 +1,355 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-26-portrait-clip-framing",
+  "problem_type": "Implicit framing loses the distinction between automatic composition and an authored fit",
+  "symptom": "An unframed 480×832 video in a 1080×1920 film leaves 24 black rows at both top and bottom.",
+  "direct_cause": "Unconditionally containing the clip produces a 1080×1872 image. The edit comparison also equates absent framing with an explicit contain choice.",
+  "class_root": "Presentation and editing resolved a missing clip transform without the composition aspect or its authored status.",
+  "affected_population": [
+    "Existing and new timelines with measured videos or images close to the film aspect, portrait or landscape, including adjacent clips in a transition."
+  ],
+  "scope_paths": [
+    "electron/export/ffmpegFiltergraph.ts",
+    "src/workbench/timeline/clipFraming.ts",
+    "src/workbench/preview/PreviewVideoStage.tsx",
+    "src/workbench/timeline/kernel/timelineReading.ts",
+    "src/workbench/timeline/kernel/timelineOperationRules.ts",
+    "src/workbench/timeline/framingTarget.ts",
+    "src/workbench/timeline/timelineTypes.ts",
+    "src/workbench/timeline/kernel/timelineShown.ts",
+    "src/workbench/preview/TimelinePreview.tsx",
+    "src/workbench/preview/inspector/PreviewInspector.tsx",
+    "src/workbench/timeline/TimelineMiniPreview.tsx",
+    "src/workbench/timeline/agent/timelineCapabilityTarget.ts",
+    "src/workbench/timeline/agent/timelinePlanSummary.ts",
+    "src/workbench/preview/previewAspectRatios.ts",
+    "src/design/NomiSegmented.tsx"
+  ],
+  "entry_points": [
+    "Preview slots and inspector",
+    "Clip property edits and comparison",
+    "Render manifest via readTimeline"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "The accepted crop budget and the meaning of missing versus authored framing are timeline policy. Both renderers already implement cover and contain.",
+  "invariants": [
+    "Only an unframed video or image with known geometry may automatically crop up to 3% in total, in either orientation.",
+    "Manual fit persists even when it matches the current automatic result. Scale and offset edits start from the visible fit.",
+    "Preview, transition and export use the same composition-based resolution without mutating the clip.",
+    "A filled clip covers every edge row and column of the export. FFmpeg's own aspect option computes the size, because a size multiplied out by hand loses a pixel to truncation."
+  ],
+  "invariant_owner_layer": {
+    "layer": "src/workbench/timeline/clipFraming.ts",
+    "tests": [
+      "src/workbench/timeline/clipFraming.test.ts",
+      "src/workbench/timeline/kernel/timelineShown.test.ts"
+    ]
+  },
+  "detected_by": "walkthrough",
+  "recurrence_check_on": "2027-01-09",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "electron/export/ffmpegFiltergraph.ts",
+      "symbol": "ClipFraming"
+    },
+    {
+      "kind": "read",
+      "path": "electron/export/ffmpegFiltergraph.ts",
+      "symbol": "resolveClipFraming"
+    },
+    {
+      "kind": "read",
+      "path": "src/design/NomiSegmented.tsx",
+      "symbol": "NomiSegmentedProps"
+    },
+    {
+      "kind": "read",
+      "path": "src/design/NomiSegmented.tsx",
+      "symbol": "allowReselect"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/preview/inspector/PreviewInspector.tsx",
+      "symbol": "setTimelineClipFraming"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/preview/inspector/PreviewInspector.tsx",
+      "symbol": "resolveClipFraming"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/preview/inspector/PreviewInspector.tsx",
+      "symbol": "allowReselect"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/preview/previewAspectRatios.ts",
+      "symbol": "PreviewRatioOption"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/preview/previewMediaFraming.ts",
+      "symbol": "ClipFraming"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/preview/PreviewVideoStage.tsx",
+      "symbol": "resolveClipFraming"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/preview/TimelinePreview.tsx",
+      "symbol": "setTimelineClipFraming"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/preview/TimelinePreview.tsx",
+      "symbol": "resolveClipFraming"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/preview/TimelinePreview.tsx",
+      "symbol": "PreviewVideoStage"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/preview/TimelineTransitionLayer.tsx",
+      "symbol": "resolveClipFraming"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/timeline/agent/timelineCapabilityTarget.ts",
+      "symbol": "resolveClipFraming"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/timeline/clipFraming.ts",
+      "symbol": "ClipFraming"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/timeline/framingTarget.ts",
+      "symbol": "ClipFraming"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/timeline/framingTarget.ts",
+      "symbol": "resolveClipFraming"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/timeline/kernel/timelineOperationRules.ts",
+      "symbol": "resolveClipFraming"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/timeline/kernel/timelineReading.ts",
+      "symbol": "ClipFraming"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/timeline/kernel/timelineReading.ts",
+      "symbol": "resolveClipFraming"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/timeline/kernel/timelineSavedForm.ts",
+      "symbol": "ClipFraming"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/timeline/kernel/timelineSavedForm.ts",
+      "symbol": "resolveClipFraming"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/timeline/kernel/timelineShown.ts",
+      "symbol": "resolveClipFraming"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/timeline/timelineClipWritesSlice.ts",
+      "symbol": "ClipFraming"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/timeline/TimelineMiniPreview.tsx",
+      "symbol": "PreviewVideoStage"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/timeline/timelineTypes.ts",
+      "symbol": "ClipFraming"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/preview/inspector/PreviewInspector.tsx",
+      "symbol": "usesAutomaticFit"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/preview/TimelinePreview.tsx",
+      "symbol": "previewRatioOf"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/preview/TimelinePreview.tsx",
+      "symbol": "setTimelineClipFraming"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/timeline/agent/timelineChanges.ts",
+      "symbol": "shownItem"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/timeline/agent/timelinePlanSummary.ts",
+      "symbol": "shownItem"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/timeline/agent/timelinePlanSummary.ts",
+      "symbol": "usesAutomaticFit"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/timeline/clipFraming.ts",
+      "symbol": "usesAutomaticFit"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/timeline/clipFraming.ts",
+      "symbol": "previewRatioOf"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/timeline/kernel/timelineReading.ts",
+      "symbol": "previewRatioOf"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/timeline/kernel/timelineShown.ts",
+      "symbol": "usesAutomaticFit"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/timeline/kernel/timelineShown.ts",
+      "symbol": "shownItem"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/timeline/TimelineMiniPreview.tsx",
+      "symbol": "previewRatioOf"
+    }
+  ],
+  "door_reduction": {
+    "before": 29,
+    "after": 39,
+    "why_not": "Preview, export, patching, history and receipts consume different projections. The additional references share one aspect table and allow an unconfigured video to record an explicit click on its current option. The FFmpeg namesake only decodes the resolved manifest."
+  },
+  "generality_proof": "The ratio of the shorter to the longer aspect is the retained fraction on either crop axis. The resolver uses each clip and the requested composition independently of resolution, provider, frame index and transition role.",
+  "shared_boundaries": [
+    {
+      "path": "src/workbench/timeline/clipFraming.ts",
+      "symbol": "resolveClipFraming",
+      "responsibility": "Resolve automatic fit from measured geometry before normalizing the transform."
+    },
+    {
+      "path": "src/workbench/timeline/kernel/timelineShown.ts",
+      "symbol": "shownItem",
+      "responsibility": "Keep authored video fit distinct from an absent setting in edit comparisons."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/workbench/preview/PreviewVideoStage.tsx",
+      "entry_point": "PreviewStageSlot",
+      "disposition": "enforced",
+      "evidence": "Foreground, standby and outgoing frozen frames share one fit class."
+    },
+    {
+      "path": "src/workbench/timeline/kernel/timelineReading.ts",
+      "entry_point": "readTimeline",
+      "disposition": "enforced",
+      "evidence": "The actual output aspect is available before manifest compaction."
+    },
+    {
+      "path": "src/workbench/timeline/kernel/timelineOperationRules.ts",
+      "entry_point": "clip-framing",
+      "disposition": "enforced",
+      "evidence": "Partial edits preserve the active fit."
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Every near-match clip without a saved transform could repeat the same underfill on playback and export.",
+    "same_class_scan": [
+      "Mapped resolveClipFraming callers including PreviewStageSlot and readClip.",
+      "Traced sourceAspectRatio from timelineSavedForm through timelineOperationRules, shownItem, framingTarget and renderManifest.",
+      "Checked selection through NomiSegmented and the inspector, and both preview stage hosts. A click on an automatic value is an authored decision even before changing aspect."
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "src/workbench/timeline/clipFraming.ts",
+    "invariant": "Resolve unconfigured fit once at the shared clip boundary before defaults obscure user intent. The film aspect is a required argument, so a renderer that forgets it does not compile.",
+    "failure_mode": "Missing or invalid geometry and larger mismatches preserve the whole picture. Explicit framing bypasses the automatic decision.",
+    "exception_policy": "none",
+    "strategy": "Pass the film aspect to the same resolver for preview and manifest construction. Preserve explicit fit in edit equality and use the effective transform as the base for partial edits.",
+    "artifacts": [
+      "src/workbench/timeline/clipFraming.ts",
+      "src/workbench/timeline/kernel/timelineReading.ts",
+      "src/workbench/preview/PreviewVideoStage.tsx",
+      "src/workbench/timeline/kernel/timelineOperationRules.ts",
+      "src/workbench/timeline/kernel/timelineShown.ts",
+      "src/design/NomiSegmented.tsx",
+      "src/workbench/preview/inspector/PreviewInspector.tsx",
+      "src/workbench/preview/previewAspectRatios.ts"
+    ]
+  },
+  "regression_tests": [
+    "electron/export/ffmpegFiltergraph.integration.test.ts",
+    "src/workbench/timeline/clipFraming.test.ts",
+    "src/workbench/timeline/kernel/timelineShown.test.ts",
+    "src/workbench/preview/previewStagePlayback.test.tsx",
+    "src/workbench/export/renderManifest.test.ts",
+    "src/workbench/preview/inspector/PreviewInspector.framing.test.tsx",
+    "src/workbench/timeline/agent/timelineCapabilityTarget.test.ts",
+    "src/workbench/timeline/TimelineMiniPreview.test.tsx",
+    "src/workbench/timeline/agent/timelineChanges.test.ts"
+  ],
+  "class_regression_tests": [
+    "electron/export/ffmpegFiltergraph.integration.test.ts",
+    "src/workbench/timeline/clipFraming.test.ts",
+    "src/workbench/timeline/kernel/timelineShown.test.ts",
+    "src/workbench/preview/previewStagePlayback.test.tsx",
+    "src/workbench/export/renderManifest.test.ts",
+    "src/workbench/preview/inspector/PreviewInspector.framing.test.tsx",
+    "src/workbench/timeline/agent/timelineCapabilityTarget.test.ts",
+    "src/workbench/timeline/TimelineMiniPreview.test.tsx",
+    "src/workbench/timeline/agent/timelineChanges.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "src/workbench/timeline/clipFraming.ts",
+      "src/workbench/timeline/kernel/timelineOperationRules.ts",
+      "src/workbench/timeline/kernel/timelineShown.ts"
+    ],
+    "rationale": "Removed unconditional contain for unconfigured video and images, partial patches against an empty transform, and equality that discarded authored video fit."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "No dependency selects the composition policy. Existing CSS and media filters consume the resolved fit.",
+    "exit_criteria": []
+  },
+  "migration": "No format change or write on read. Existing framing remains authoritative. Missing framing follows the requested composition on each read.",
+  "residual_risks": [
+    "Verify real rendered edges and transition frames against preview at both output resolutions. At follow-up, expect zero added rows on the portrait fixture and unchanged explicit-fit geometry."
+  ]
+}

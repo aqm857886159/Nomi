@@ -55,7 +55,7 @@ describe("compileFfmpegFiltergraph", () => {
     expect(plan.filterComplex).toContain("color=black:size=1920x1080:rate=30:duration=5[base]");
     expect(plan.filterComplex).toContain("[0:v]settb=AVTB,setpts=PTS-501,fps=30:start_time=0:round=up,tpad=stop_mode=clone:stop=-1,trim=start_frame=0:end_frame=150,setpts=N+0[clip_clip_1_segment]");
     // 默认取景 contain×1：参数化 scale（min 取小、不补边），逗号转义 \,
-    expect(plan.filterComplex).toContain("[clip_clip_1_segment]scale=w='min(1920/iw\\,1080/ih)*1*iw':h='min(1920/iw\\,1080/ih)*1*ih'[clip_clip_1_fitted]");
+    expect(plan.filterComplex).toContain("[clip_clip_1_segment]scale=w=1920:h=1080:force_original_aspect_ratio=decrease[clip_clip_1_fitted]");
     // 居中 overlay（offset 0），定型 format 收口链尾一次
     expect(plan.filterComplex).toContain("[base][clip_clip_1_fitted]overlay=x='(main_w-overlay_w)/2+(0)*main_w':y='(main_h-overlay_h)/2+(0)*main_h':shortest=0:eof_action=pass[vcomposite]");
     expect(plan.filterComplex).toContain("[vcomposite]format=yuv420p[vout]");
@@ -76,7 +76,7 @@ describe("compileFfmpegFiltergraph", () => {
         },
       }),
     });
-    expect(plan.filterComplex).toContain("scale=w='max(1920/iw\\,1080/ih)*1.5*iw':h='max(1920/iw\\,1080/ih)*1.5*ih'");
+    expect(plan.filterComplex).toContain("scale=w=2880:h=1620:force_original_aspect_ratio=increase");
     expect(plan.filterComplex).toContain("overlay=x='(main_w-overlay_w)/2+(0.2)*main_w':y='(main_h-overlay_h)/2+(-0.1)*main_h'");
   });
 
@@ -97,7 +97,7 @@ describe("compileFfmpegFiltergraph", () => {
 
     expect(plan.inputs).toEqual([{ assetId: "video1", path: "/media/source.mov", kind: "video", inputArgs: [] }]);
     expect(plan.filterComplex).toContain("[0:v]settb=AVTB,setpts=PTS-501,fps=30:start_time=0:round=up,tpad=stop_mode=clone:stop=-1,trim=start_frame=30:end_frame=90,setpts=N+0[clip_clip_1_segment]");
-    expect(plan.filterComplex).toContain("[clip_clip_1_segment]scale=w='min(1920/iw\\,1080/ih)*1*iw':h='min(1920/iw\\,1080/ih)*1*ih'[clip_clip_1_fitted]");
+    expect(plan.filterComplex).toContain("[clip_clip_1_segment]scale=w=1920:h=1080:force_original_aspect_ratio=decrease[clip_clip_1_fitted]");
     expect(plan.filterComplex).toContain("overlay=x='(main_w-overlay_w)/2+(0)*main_w':y='(main_h-overlay_h)/2+(0)*main_h':shortest=0:eof_action=pass[vcomposite]");
   });
 

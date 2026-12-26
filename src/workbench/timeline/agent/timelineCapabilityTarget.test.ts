@@ -203,6 +203,25 @@ describe('canonical Timeline capability target', () => {
     expect(await executeTimelineWriteTarget({ input: { operation: 'undo_timeline_edit', changeId: first.changeId, expectedRevision: first.revision }, target: { kind: 'timeline', clipIds: [targetId] }, preconditions: { timeline: { revision: first.revision } }, ...approval })).toMatchObject({ ok: false, code: 'undo_stale_revision' })
   })
 
+  it('reports the same portrait fit in full and range reads without authoring it', () => {
+    const timeline = fixture()
+    timeline.aspect = '9:16'
+    const [first, second] = timeline.tracks.flatMap(track => track.clips)
+    first.sourceAspectRatio = 480 / 832
+    second.sourceAspectRatio = 480 / 832
+    second.framing = { fit: 'contain', scale: 1, offsetX: 0, offsetY: 0 }
+    useWorkbenchStore.setState({ timeline })
+    for (const read of [
+      executeTimelineReadTarget({ operation: 'read_timeline' }),
+      executeTimelineReadTarget({ operation: 'inspect_timeline_range', startFrame: 0, endFrame: 54 }),
+    ]) {
+      const result = timelineReadResultSchema.parse(read)
+      expect(result).toMatchObject({ pictures: [{ id: first.id, framing: { fit: 'cover' } }, { id: second.id }] })
+      expect(result).not.toHaveProperty('pictures.1.framing')
+    }
+    expect(first.framing).toBeUndefined()
+  })
+
   it('omits default layout, framing and audio while preserving non-default values in full, range and proposed reads', async () => {
     const base = fixture(
       [{ id: 'c', style: 'caption', text: 'Caption', startFrame: 0, endFrame: 20, fontFamily: 'old CSS stack' }],

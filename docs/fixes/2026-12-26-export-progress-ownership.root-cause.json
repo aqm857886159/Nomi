@@ -1,0 +1,190 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-26-export-progress-ownership",
+  "problem_type": "Multiple visual owners for the same foreground export progress",
+  "symptom": "Exporting a film overlays the player with another progress bar while the header action and task center already show progress.",
+  "direct_cause": "TimelinePreview subscribed to every progress tick to paint a second stage label and bar above the transport.",
+  "class_root": "The export event publisher also owned a second display, duplicating the header action and tying walkthroughs to the redundant markup.",
+  "affected_population": [
+    "Editors exporting a timeline, including narrow windows and cancellation followed by another export."
+  ],
+  "scope_paths": [
+    "src/workbench/preview/TimelinePreview.tsx",
+    "src/workbench/preview/previewExportRequest.ts",
+    "src/i18n/locales/timelinePreview.ts"
+  ],
+  "entry_points": [
+    "Header export action and cancel",
+    "Timeline preview request listener",
+    "Task center job list"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "Placement is an application-level decision. The existing header and task center already expose progress without another control.",
+  "invariants": [
+    "The header action owns foreground export progress and cancellation. The player never overlays export progress on the film.",
+    "The running export job remains visible in the task center. Errors can still reach the player."
+  ],
+  "invariant_owner_layer": {
+    "layer": "src/workbench/preview/TimelinePreview.tsx",
+    "tests": [
+      "src/workbench/preview/previewExportLayout.test.tsx"
+    ]
+  },
+  "detected_by": "walkthrough",
+  "recurrence_check_on": "2027-01-09",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "src/i18n/locales/timelinePreview.ts",
+      "symbol": "zhTimelinePreview"
+    },
+    {
+      "kind": "read",
+      "path": "src/i18n/resources.ts",
+      "symbol": "zhTimelinePreview"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/preview/previewExportRequest.ts",
+      "symbol": "getPreviewExportState"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/preview/TimelinePreview.tsx",
+      "symbol": "getPreviewExportState"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/timeline/agent/timelinePlanSummary.ts",
+      "symbol": "zhTimelinePreview"
+    },
+    {
+      "kind": "write",
+      "path": "src/ui/app-shell/shell/ShellTopBar.tsx",
+      "symbol": "usePreviewExportState"
+    },
+    {
+      "kind": "write",
+      "path": "src/ui/app-shell/shell/ShellTopBar.tsx",
+      "symbol": "isPreviewExportBusy"
+    },
+    {
+      "kind": "write",
+      "path": "src/ui/app-shell/shell/ShellTopBar.tsx",
+      "symbol": "previewExportStageKey"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/preview/previewExportRequest.ts",
+      "symbol": "isPreviewExportBusy"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/preview/previewExportRequest.ts",
+      "symbol": "publishPreviewExportState"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/preview/TimelinePreview.tsx",
+      "symbol": "isPreviewExportBusy"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/preview/TimelinePreview.tsx",
+      "symbol": "publishPreviewExportState"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/taskCenter/TaskCenterButton.tsx",
+      "symbol": "buildExportJobTaskRows"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/taskCenter/TaskCenterPanel.tsx",
+      "symbol": "buildExportJobTaskRows"
+    }
+  ],
+  "door_reduction": {
+    "before": 16,
+    "after": 14
+  },
+  "generality_proof": "Removing the player subscription and markup excludes duplicate progress in every busy phase, without affecting the job stream or mounting a second header action.",
+  "shared_boundaries": [
+    {
+      "path": "src/workbench/preview/TimelinePreview.tsx",
+      "symbol": "handleExport",
+      "responsibility": "Guard reentry against current progress and publish changes without rendering them over playback."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/workbench/preview/TimelinePreview.tsx",
+      "entry_point": "handleExport",
+      "disposition": "enforced",
+      "evidence": "Reads busy state at request time and keeps cancellation and outcome reporting."
+    },
+    {
+      "path": "src/ui/app-shell/shell/ShellTopBar.tsx",
+      "entry_point": "usePreviewExportState",
+      "disposition": "not-affected",
+      "evidence": "The header retains its existing visible percent, stage label and cancellation action."
+    },
+    {
+      "path": "src/workbench/taskCenter/TaskCenterPanel.tsx",
+      "entry_point": "buildExportJobTaskRows",
+      "disposition": "not-affected",
+      "evidence": "The task list renders job-specific progress independently of the player."
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Every preparation and conversion event could render redundant UI during every export.",
+    "same_class_scan": [
+      "Mapped usePreviewExportState and previewExportStageKey in the preview and top bar.",
+      "Traced buildExportJobTaskRows to running task progress and inspected the three walkthroughs using the player overlay."
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "route-deletion",
+    "enforcement_path": "src/workbench/preview/TimelinePreview.tsx",
+    "invariant": "A player has no foreground export progress rendering path.",
+    "failure_mode": "Reentrant requests are ignored while the previous job is active. Failures retain their dedicated banner and cancellation remains available in the header.",
+    "exception_policy": "none",
+    "strategy": "Delete the overlay, its translation and the subscription in the player. Read the published snapshot only on export or cancellation.",
+    "artifacts": [
+      "src/workbench/preview/TimelinePreview.tsx"
+    ]
+  },
+  "regression_tests": [
+    "src/workbench/preview/previewExportLayout.test.tsx",
+    "tests/ux/preview-export-busy.walk.mjs",
+    "tests/ux/dark-journey.walk.mjs",
+    "tests/ux/editing-real-user-pass.walk.mjs"
+  ],
+  "class_regression_tests": [
+    "src/workbench/preview/previewExportLayout.test.tsx",
+    "tests/ux/preview-export-busy.walk.mjs",
+    "tests/ux/dark-journey.walk.mjs",
+    "tests/ux/editing-real-user-pass.walk.mjs"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "src/workbench/preview/TimelinePreview.tsx",
+      "src/i18n/locales/timelinePreview.ts"
+    ],
+    "rationale": "The player-specific export bar, percentage and stage copy have no remaining consumers."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "Only internal display ownership changes. No dependency or encoding behavior changes.",
+    "exit_criteria": []
+  },
+  "migration": "No persisted data changes. Walkthroughs observe the existing header action and running export task instead of the removed overlay.",
+  "residual_risks": [
+    "The desktop walkthrough must still confirm zero player overlays while the header displays numeric progress, the job row reports progress, and cancel then retry yields one MP4."
+  ]
+}
