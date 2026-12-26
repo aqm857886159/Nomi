@@ -67,6 +67,7 @@ export const zhTimelinePreview = {
     presets: { default: '默认', focus: '专注剪辑', result: '结果全屏', portrait: '竖屏预览' },
   },
   textStyle: {
+    sample: '字幕', color: '颜色', position: '位置', all: '应用到全部字幕', captions: '字幕',
     size: '字号',
     decrease: '减小字号',
     percentage: '字号百分比',
@@ -155,6 +156,7 @@ export const enTimelinePreview = {
     presets: { default: 'Default', focus: 'Focus edit', result: 'Result fullscreen', portrait: 'Portrait preview' },
   },
   textStyle: {
+    sample: 'Sub', color: 'Color', position: 'Position', all: 'Apply to all captions', captions: 'Captions',
     size: 'Size',
     decrease: 'Decrease text size',
     percentage: 'Text size percentage',

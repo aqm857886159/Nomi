@@ -46,7 +46,7 @@ const { validateToolArguments } = await importLocal('electron/capabilityCore/mcp
 
 /**
  * 外部调用方从哪拿到这个值。键是 `<工具名> :: <字段路径>`，数组路径写成 `[]`。
- * 加一条的成本是写一句人话，忘记登记的成本是门岗当场红（R17：能让门岗拦的别留给人）。
+ * 加一条的成本是写一句人话，忘记登记的成本是门岗当场红（规则 R17「加门岗、门岗红了」）。
  */
 const MCP_INPUT_PROVENANCE = {
   // ── 每个工具都要的两件 ──

@@ -85,7 +85,7 @@ const { transcriptReadInputForAlias } = await load('electron/shared/agentCapabil
  * R3 的具名登记：翻译层**有意**不往下传的字段，以及为什么。
  *
  * 这不是豁免名单，是声明：每条都说清那个字段被谁吃掉了。登记一条的成本是写一句人话，
- * 忘记登记的成本是门岗当场红——这个方向是故意的（R17：能让门岗拦的别留给人）。
+ * 忘记登记的成本是门岗当场红——这个方向是故意的（规则 R17「加门岗、门岗红了」）。
  */
 const TRANSLATOR_CONSUMED = {
   'check_job/domain': 'laneVerbTransport.verbToTransportCall 消费为 generation/export lane；域内宿主只接收自己的 jobId/operationId，不再次选择任务域',

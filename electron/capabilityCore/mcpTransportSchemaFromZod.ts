@@ -171,6 +171,8 @@ export type TransportSchemaOptions = Readonly<{
   label: string;
   /** Internal execution view preserves all original constraints. */
   modelVisible?: boolean;
+  /** 整句等于这几个说明之一的不发布（tools/list 字节上限）。 */
+  omitNotes?: ReadonlySet<unknown>;
 }>;
 
 /** Keep object receipts intact. For large operation unions advertise the required
@@ -212,5 +214,8 @@ export function transportSchemaFromZod(schema: ZodType, options: TransportSchema
   if (unsupported.length) {
     throw new Error(`Derived MCP transport schema for ${options.label} is outside the validator subset: ${unsupported.join("; ")}`);
   }
-  return options.modelVisible === false ? result : published;
+  const out = options.modelVisible === false ? result : published;
+  const omit = options.omitNotes;
+  if (!omit) return out;
+  return JSON.parse(JSON.stringify(out), (key, value: unknown) => key === "description" && omit.has(value) ? undefined : value) as SchemaLike;
 }

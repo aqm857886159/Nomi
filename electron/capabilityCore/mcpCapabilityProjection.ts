@@ -244,9 +244,12 @@ const timelineEditInput = <T extends z.ZodType>(plan: T) => z.discriminatedUnion
 const exportJobMcpInput = z.strictObject({ ...contractModelSchema("inspect_export_job", exportReadPiInputSchemaForAlias("inspect_export_job")).shape, ...leaseField, operation: z.enum(["status", "verify"]) });
 // Retain full paths on nested Zod issues at runtime. Flatten only for publication.
 const timelineEditMcpInput = timelineEditInput(timelineEditPlanSchema);
+// tools/list 字节有只减不增的上限：只把字段名再说一遍的说明不发给外部客户端。带单位、取值、先后关系的都留着。
+export const TIMELINE_EDIT_NAME_ONLY_NOTES: ReadonlySet<unknown> = new Set(["Target", "Start", "End", "Text", "Text zoom", "Typeface",
+  "Mix patch", "View patch", "Silence", "Caption preset ID", "Text color override (#RRGGBB)"]);
 const timelineEditTransportSchema = transportSchemaFromZod(
   flattenDiscriminatedUnion(timelineEditInput(timelineEditPlanModelSchema), { name: "nomi_timeline_edit", discriminatorDescription: "Action" }),
-  { label: "timelineEdit", modelVisible: false },
+  { label: "timelineEdit", modelVisible: false, omitNotes: TIMELINE_EDIT_NAME_ONLY_NOTES },
 );
 const exportJobTransportSchema = transportSchemaFromZod(exportJobMcpInput, { label: "exportJob", modelVisible: false });
 
