@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { TimelineClip, TimelineState, TimelineTransition } from './timelineTypes'
-import { findTimelineTransitionForClipType, resolveTimelineTransitionsAtFrame } from './timelineTransition'
+import { createTimelineLayerReader, resolveTimelineTransitionsAtFrame } from './timelineTransition'
 
 function clip(id: string, startFrame: number, endFrame: number, type: 'image' | 'video' = 'video'): TimelineClip {
   return {
@@ -87,7 +87,7 @@ describe('resolveTimelineTransitionsAtFrame', () => {
     expect(resolveTimelineTransitionsAtFrame(unsupported, 30)).toEqual([])
   })
 
-  it('returns independent transitions per visual track and selects them by clip type', () => {
+  it('returns independent transitions per visual track and places them by track', () => {
     const state = timeline(
       [
         { fromClipId: 'image-a', toClipId: 'image-b', type: 'fade', durationFrames: 6 },
@@ -99,7 +99,22 @@ describe('resolveTimelineTransitionsAtFrame', () => {
 
     const resolved = resolveTimelineTransitionsAtFrame(state, 32)
     expect(resolved).toHaveLength(2)
-    expect(findTimelineTransitionForClipType(resolved, 'image')?.transition.type).toBe('fade')
-    expect(findTimelineTransitionForClipType(resolved, 'video')?.transition.type).toBe('dissolve')
+    const { backdrops, foreground } = createTimelineLayerReader(state)(32)
+    expect(backdrops.map(layer => layer.transition?.transition.type)).toEqual(['fade'])
+    expect(foreground?.transition?.transition.type).toBe('dissolve')
+  })
+
+  it('同一帧的两段入片都是图片，仍按轨取转场，组首同帧按成片的单元编号排序', () => {
+    const state = timeline([
+      { fromClipId: 'a', toClipId: 'b', type: 'dissolve', durationFrames: 8 },
+      { fromClipId: 'old', toClipId: 'new', type: 'fade', durationFrames: 6 },
+    ], [clip('a', 0, 30), clip('b', 30, 60, 'image')])
+    state.tracks[0].clips = [clip('old', 0, 30, 'image'), clip('new', 30, 60, 'image'), clip('s', 0, 42, 'image')]
+    const read = createTimelineLayerReader(state)
+    expect(read(33).backdrops.map(layer => layer.clip.id)).toEqual(['s', 'new'])
+    expect(read(33).backdrops[1]?.transition?.progress).toBe(0.5)
+    expect(read(33).foreground?.transition?.progress).toBe(3 / 8)
+    expect(read(36).backdrops[1]?.transition).toBeNull()
+    expect(read(60)).toEqual({ backdrops: [], foreground: undefined })
   })
 })
