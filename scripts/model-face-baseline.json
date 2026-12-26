@@ -2977,6 +2977,11 @@
             "items": {
               "additionalProperties": false,
               "properties": {
+                "color": {
+                  "description": "Text color override (#RRGGBB)",
+                  "pattern": "^#[0-9a-f]{6}$",
+                  "type": "string"
+                },
                 "endFrame": {
                   "description": "Stops before this frame",
                   "minimum": 0,
@@ -2991,6 +2996,10 @@
                     "yuanti",
                     "serif-en"
                   ],
+                  "type": "string"
+                },
+                "preset": {
+                  "description": "Caption preset ID",
                   "type": "string"
                 },
                 "scale": {
@@ -3087,6 +3096,11 @@
                   "pattern": "\\S",
                   "type": "string"
                 },
+                "color": {
+                  "description": "Text color override (#RRGGBB)",
+                  "pattern": "^#[0-9a-f]{6}$",
+                  "type": "string"
+                },
                 "endFrame": {
                   "description": "End",
                   "minimum": 0,
@@ -3101,6 +3115,10 @@
                     "yuanti",
                     "serif-en"
                   ],
+                  "type": "string"
+                },
+                "preset": {
+                  "description": "Caption preset ID",
                   "type": "string"
                 },
                 "scale": {
