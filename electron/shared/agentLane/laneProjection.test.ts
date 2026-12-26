@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { laneToolMetaOf } from './laneContracts'
 import type { LaneSnapshot } from './laneSnapshotTypes'
 import { isContextOverflow, isRetryableAssistantError, type AssistantMessage } from '@earendil-works/pi-ai'
 import { projectLaneSnapshot, trimLaneProjectionForIpc, type LaneModelFacts } from './laneProjection'
@@ -254,7 +255,7 @@ describe('ACP ToolCall unified row contract (S4)', () => {
       tipId: 'r2',
       operation: {
         status: 'open',
-        runningTools: [{ toolCallId: 'c-running', toolName: 'read', args: { path: 'a.txt' }, startedAt: 2 }],
+        runningTools: [{ toolCallId: 'c-running', toolName: 'read', args: { path: 'a.txt' }, startedAt: 2, note: '在听 口播.mp4，约还要 40 秒' }],
       } as unknown as LaneSnapshot['operation'],
       queues: [],
       faulted: false,
@@ -300,6 +301,8 @@ describe('ACP ToolCall unified row contract (S4)', () => {
     expect(toolParts[3]!.toolCall._meta?.nomi).toMatchObject({
       resultEntryId: 'r2', resultEntrySeq: 3, failure: { code: 'tool_execution_failed' },
     })
+    // 进度只挂在还在跑的那一行上。
+    expect(toolParts.map((part) => laneToolMetaOf(part.toolCall)?.progressNote)).toEqual([undefined, '在听 口播.mp4，约还要 40 秒', undefined, undefined])
   })
 
   it('marks an orphan toolResult without a preceding toolCall as resultOnly in _meta.nomi', () => {

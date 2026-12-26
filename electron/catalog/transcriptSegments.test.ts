@@ -28,6 +28,30 @@ describe("转写结果统一成带时间戳句段", () => {
     expect(segments.every((s) => s.end - s.start <= MAX_SEGMENT_SECONDS)).toBe(true);
   });
 
+  it("句子带着自己的词；超长句拆在最后一个逗号后面，不拆在话中间", () => {
+    const sentence = segmentsFromWords([{ text: "先", start: 0, end: 0.2 }, { text: "听。", start: 0.2, end: 0.5 }])[0];
+    expect(sentence.words).toEqual([{ text: "先", start: 0, end: 0.2 }, { text: "听。", start: 0.2, end: 0.5 }]);
+    const long = Array.from({ length: 30 }, (_, i) => ({ text: i === 19 ? "停，" : "话", start: i * 0.5, end: i * 0.5 + 0.5 }));
+    expect(segmentsFromWords(long).map((s) => s.words?.length)).toEqual([20, 10]);
+  });
+
+  it("引擎没给标点的中文按停顿断句；有标点的，换气不断句；称呼后面的点不断句", () => {
+    // 每个字 0.25 秒；`|` 是 0.4 秒的停顿。
+    const say = (script: string, step = 0.25) => {
+      let at = 0;
+      return script.split(" ").flatMap((text) => {
+        if (text === "|") { at += 0.4; return []; }
+        const word = { text, start: at, end: at + step };
+        at += step;
+        return [word];
+      });
+    };
+    expect(segmentsFromWords(say("观 众 也 不 会 走 神 | 如 果 有 停 顿 就 剪 掉 | 记 得 保 留 呼 吸")).map((s) => s.text))
+      .toEqual(["观众也不会走神", "如果有停顿就剪掉", "记得保留呼吸"]);
+    expect(segmentsFromWords(say("先 听 一 遍， | 再 挑 出 需 要 的。")).map((s) => s.text)).toEqual(["先听一遍，再挑出需要的。"]);
+    expect(segmentsFromWords(say("Dr. Whitson served at NASA.")).map((s) => s.text)).toEqual(["Dr. Whitson served at NASA."]);
+  });
+
   it("OpenAI 逐词（word 字段、无 spacing）：英文补空格、中文不补", () => {
     expect(segmentsFromWords([{ word: "hello", start: 0, end: 0.3 }, { word: "world.", start: 0.3, end: 0.6 }])[0].text).toBe("hello world.");
     expect(segmentsFromWords([{ word: "你好", start: 0, end: 0.3 }, { word: "世界", start: 0.3, end: 0.6 }])[0].text).toBe("你好世界");

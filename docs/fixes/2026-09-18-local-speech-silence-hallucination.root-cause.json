@@ -33,9 +33,9 @@
     }
   ],
   "invariants": [
-    "The engine is never started without VAD and without a verified VAD model path",
+    "Audio without sound never reaches the engine (since 2026-12-26 by our own silence measurement; engine VAD is off because it shifts word times, see 2026-12-26-transcript-word-times)",
     "Language is always auto-detected by the engine, never defaulted to en",
-    "The VAD model is a required verified asset: checksum failure fails the whole run rather than degrading to a VAD-less transcription"
+    "Invented text on music or noise is dropped in localSpeechSegments.isMadeUp; the VAD model asset was removed on 2026-12-26"
   ],
   "doors": [
     {

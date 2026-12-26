@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildServerArgs } from "./localSpeechServer";
+import { buildServerArgs, parseInferenceResponse } from "./localSpeechServer";
 
 /**
  * 这两条不变量都是**静默错误**的来路：错了不会抛、不会红，只会悄悄出一份不对的稿子。
@@ -23,5 +23,17 @@ describe("本地转写 sidecar 启动参数", () => {
   it("只听回环，端口按传入值——不听 0.0.0.0，那等于在用户机器上开一个谁都能喂音频的转写服务", () => {
     expect(args[args.indexOf("--host") + 1]).toBe("127.0.0.1");
     expect(args[args.indexOf("--port") + 1]).toBe("51234");
+  });
+});
+
+describe("引擎的回信", () => {
+  const reply = (t_dtw: number) => JSON.stringify({ detected_language: "zh", segments: [{ start: 0, end: 1, text: "先听", words: [{ word: "先", start: 0, end: 0.2, t_dtw }, { word: "听", start: 0.2, end: 0.4, t_dtw }] }] });
+
+  it("词尾取对齐时刻（百分之一秒）", () => {
+    expect(parseInferenceResponse(reply(52)).segments[0].tokens[0]).toEqual({ text: "先", alignedAt: 0.52 });
+  });
+
+  it("没对齐就报错，不拿引擎自己偏半秒的起止冒充", () => {
+    expect(() => parseInferenceResponse(reply(-1))).toThrow(/aligned/);
   });
 });

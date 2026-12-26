@@ -9,7 +9,7 @@
 // 对白列整列空白、**一句原因都没有**。这里在执行器出口（audioTaskRunner.runTranscribe）把逐词收成句段，
 // 让读的人永远只面对一种形状；已有 segments 的响应原样不动。
 //
-// 收句规则（只用响应里自带的信号，不猜语言）：句末标点收句；两词间停顿超过 PAUSE_SECONDS 收句；
+// 收句规则（只用响应里自带的信号，不猜语言）：句末标点收句；两词间停顿超过 PAUSE_SECONDS 收句（没有标点的那一段用更短的停顿）；
 // 说话人变了收句；一句超过 MAX_SEGMENT_SECONDS 强制收句（防一整段没有标点的口播变成一句，分不到镜头上）。
 // 声音事件（`type: "audio_event"`，如「(笑声)」）不是台词，不进句段。
 import { isJsonRecord, type JsonRecord } from "../jsonUtils";
@@ -19,8 +19,17 @@ export type TimedWord = { start: number; end: number; text: string };
 export type TimedSegment = { start: number; end: number; text: string; words?: TimedWord[] };
 
 const PAUSE_SECONDS = 0.8;
+/** 引擎没给标点的那一段，靠较短的停顿断句；中文一字一音，停顿更短也看得准。 */
+const UNPUNCTUATED_PAUSE_SECONDS = 0.3;
+const UNPUNCTUATED_CJK_PAUSE_SECONDS = 0.2;
+/** 中日文连着这么多字没有一个标点，就是引擎没给标点（字幕一行也放不下这么多）。 */
+const LONGEST_CJK_LINE = 20;
+const CJK = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/gu;
 export const MAX_SEGMENT_SECONDS = 12;
 const SENTENCE_END = /[。！？!?．.…]["'”’」』)）]*$/u;
+/** 称呼后面的点不是句号（「Dr. Whitson」不拆成两句）。 */
+const TITLE = /^(?:Mr|Mrs|Ms|Dr|Prof|St)\.$/;
+const endsSentence = (word: TimedWord) => SENTENCE_END.test(word.text.trim()) && !TITLE.test(word.text.trim());
 /** 分句内部的停顿标点：长句要拆时优先在它后面拆。 */
 const CLAUSE_END = /[，,、；;：:]["'”’」』)）]*$/u;
 /** 长句里没有标点时，至少要有这么长的换气才算能拆的地方。 */
@@ -71,6 +80,26 @@ function overflowCut(words: readonly RawWord[]): number {
   return cut;
 }
 
+/** 每个词前面停多久算断句：两个句末标点之间说得比一句的上限还长，就是引擎没给标点，靠停顿断。 */
+function pauseLimits(words: readonly RawWord[]): Map<RawWord, number> {
+  const limits = new Map<RawWord, number>();
+  let run: RawWord[] = [];
+  const close = () => {
+    const spoken = run.reduce((sum, word) => sum + word.end - word.start, 0);
+    const lines = run.map((word) => word.text).join("").split(/\p{P}/u).map((line) => line.match(CJK)?.length ?? 0);
+    const limit = Math.max(...lines) > LONGEST_CJK_LINE ? UNPUNCTUATED_CJK_PAUSE_SECONDS
+      : spoken > MAX_SEGMENT_SECONDS ? UNPUNCTUATED_PAUSE_SECONDS : PAUSE_SECONDS;
+    for (const word of run) limits.set(word, limit);
+    run = [];
+  };
+  for (const word of words) {
+    run.push(word);
+    if (endsSentence(word)) close();
+  }
+  close();
+  return limits;
+}
+
 /** 逐词 → 句段（纯函数）。句子只断在标点和停顿上。没有可用的逐词时间戳返回空数组。 */
 export function segmentsFromWords(raw: unknown): TimedSegment[] {
   const segments: TimedSegment[] = [];
@@ -80,16 +109,18 @@ export function segmentsFromWords(raw: unknown): TimedSegment[] {
     if (sentence) segments.push(sentence);
     current = current.slice(count);
   };
-  for (const word of wordsOf(raw)) {
+  const words = wordsOf(raw);
+  const limits = pauseLimits(words);
+  for (const word of words) {
     if (word.spacing) {
       if (current.length) current.push(word);
       continue;
     }
     const last = current.filter((item) => !item.spacing).at(-1);
-    if (last && (word.start - last.end > PAUSE_SECONDS || word.speaker !== last.speaker)) flush();
+    if (last && (word.start - last.end > (limits.get(word) ?? PAUSE_SECONDS) || word.speaker !== last.speaker)) flush();
     else if (current.length && word.end - current[0].start > MAX_SEGMENT_SECONDS) flush(overflowCut(current));
     current.push(word);
-    if (SENTENCE_END.test(word.text.trim())) flush();
+    if (endsSentence(word)) flush();
   }
   flush();
   return segments;

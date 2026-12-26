@@ -25,7 +25,7 @@ import { hardenedFetch } from "../hardenedFetch";
 import { logInfo, logWarn } from "../logging/logger";
 import { registerQuitDrain } from "../quitTeardown";
 import { localSpeechFailure } from "./localSpeechErrors";
-import type { EngineToken } from "./localSpeechSegments";
+import type { EngineSegment, EngineToken } from "./localSpeechSegments";
 
 /** 起进程后最多等这么久才认为它没起来（冷启要读几百 MB 权重，给足）。 */
 const START_TIMEOUT_MS = 120_000;
@@ -33,9 +33,8 @@ const START_TIMEOUT_MS = 120_000;
 const INFERENCE_TIMEOUT_MS = 30 * 60_000;
 const HEALTH_POLL_MS = 250;
 
-type LocalSpeechRawSegment = { start: number; end: number; tokens: EngineToken[] };
 type LocalSpeechInferenceResult = {
-  segments: LocalSpeechRawSegment[];
+  segments: EngineSegment[];
   /** 引擎自己检测到的语言（硬约束②：以音频检测为准，不是 UI 语言）。 */
   detectedLanguage: string;
   detectedLanguageProbability: number;
@@ -216,22 +215,20 @@ function buildMultipartBody(boundary: string, wavBytes: Uint8Array): Buffer {
   ]);
 }
 
+function tokenOf(item: unknown): EngineToken {
+  const word = (item && typeof item === "object" ? item : {}) as Record<string, unknown>;
+  // `t_dtw` 单位是百分之一秒。没对齐时是 -1：`-dtw` 没生效或引擎换了版本，不许退回引擎自己的起止假装能用。
+  const aligned = Number(word.t_dtw);
+  if (typeof word.word !== "string" || !(aligned >= 0)) throw localSpeechFailure("chunk-failed", "response has no aligned word timestamps");
+  return { text: word.word, alignedAt: aligned / 100 };
+}
+
 /**
  * 解 `/inference` 的 verbose_json。
  * **空结果不当成功**：没有 `segments` 字段（而不是「有但为空」）说明形状不对，直接抛——
  * 静默返回空数组会让用户对着一列空白的对白猜（硬约束：不许静默空结果）。
  */
-function tokenOf(item: unknown): EngineToken[] {
-  const word = (item && typeof item === "object" ? item : {}) as Record<string, unknown>;
-  const start = Number(word.start);
-  const end = Number(word.end);
-  if (typeof word.word !== "string" || !Number.isFinite(start) || !Number.isFinite(end)) return [];
-  // `t_dtw` 单位是百分之一秒（`start`/`end` 已经是秒），没对齐时是 -1。
-  const aligned = Number(word.t_dtw);
-  return [{ text: word.word, start, end, ...(aligned >= 0 ? { alignedAt: aligned / 100 } : {}) }];
-}
-
-function parseInferenceResponse(text: string): LocalSpeechInferenceResult {
+export function parseInferenceResponse(text: string): LocalSpeechInferenceResult {
   let json: unknown;
   try {
     json = JSON.parse(text);
@@ -243,16 +240,15 @@ function parseInferenceResponse(text: string): LocalSpeechInferenceResult {
   if (!Array.isArray(rawSegments)) {
     throw localSpeechFailure("chunk-failed", `response has no segments: ${text.slice(0, 160)}`);
   }
-  const segments: LocalSpeechRawSegment[] = [];
+  const segments: EngineSegment[] = [];
   for (const item of rawSegments) {
     if (!item || typeof item !== "object") continue;
     const entry = item as Record<string, unknown>;
     const start = Number(entry.start);
     const end = Number(entry.end);
     if (!Number.isFinite(start) || !(typeof entry.text === "string" && entry.text.trim())) continue;
-    // 有字却没有逐词时间 = 形状不对（`-dtw` 没生效或引擎换了版本），不许退回整段时间假装能用。
     if (!Array.isArray(entry.words)) throw localSpeechFailure("chunk-failed", "response has no word timestamps");
-    segments.push({ start, end: Number.isFinite(end) ? end : start, tokens: entry.words.flatMap(tokenOf) });
+    segments.push({ start, end: Number.isFinite(end) ? end : start, tokens: entry.words.map(tokenOf) });
   }
   return {
     segments,

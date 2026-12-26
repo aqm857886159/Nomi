@@ -15,6 +15,8 @@ export const projectedTranscriptSegmentSchema = z
     startFrame: z.number().int().min(0),
     endFrame: z.number().int().min(0),
     text: z.string(),
+    /** `词@起帧-止帧`，空格隔开。旧稿和读得太多时没有。 */
+    words: z.string().optional(),
   })
   .strict();
 

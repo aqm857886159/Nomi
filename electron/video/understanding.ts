@@ -21,6 +21,7 @@ import {
   MAX_READ_SEGMENTS_LIMIT,
   TranscriptCancelledError,
   TranscriptServiceError,
+  WORD_TIMES_MAX_SEGMENTS,
   clearMemoryTranscriptCache,
   computeSourceFingerprint,
   listProjectMediaAssets,
@@ -30,6 +31,7 @@ import {
   readCachedTranscriptAsset,
   resolveProjectTranscriptFps,
   resolveTargetMediaAsset,
+  wordFrames,
   type ProjectMediaAsset,
   type ProjectedTranscriptSegment,
   type TranscriptAsset,
@@ -502,7 +504,12 @@ export function readTranscript(input: ReadTranscriptInput): ReadTranscriptResult
   });
 
   const truncated = filtered.length > maxSegments;
-  const segments = truncated ? filtered.slice(0, maxSegments) : filtered;
+  const page = truncated ? filtered.slice(0, maxSegments) : filtered;
+  const showWords = page.length <= WORD_TIMES_MAX_SEGMENTS;
+  const segments = page.map((segment) => {
+    const words = showWords ? wordFrames(asset.segments[segment.index], fps) : undefined;
+    return words ? { ...segment, words } : segment;
+  });
   const nextFromFrame =
     truncated && filtered[maxSegments] ? Math.max(filtered[maxSegments].startFrame, (fromFrame ?? -1) + 1) : undefined;
 
@@ -521,6 +528,7 @@ export function readTranscript(input: ReadTranscriptInput): ReadTranscriptResult
     ...(nextFromFrame !== undefined ? { nextFromFrame } : {}),
     segments,
     ...(projected.length === 0 ? { note: "Listened to the whole file: nobody speaks." } : {}),
+    ...(!showWords && asset.segments.some((segment) => segment.words) ? { note: `Read ${WORD_TIMES_MAX_SEGMENTS} segments or fewer to get word times.` } : {}),
   };
 }
 
