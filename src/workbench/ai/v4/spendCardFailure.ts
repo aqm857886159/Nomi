@@ -65,7 +65,6 @@ export const HAND_OVER_FAILURE_COPY = {
   reference_required: 'agentPanelV4.spendCard.failure.reference_required',
   reference_combination_invalid: 'agentPanelV4.spendCard.failure.reference_combination_invalid',
   prompt_required: 'agentPanelV4.spendCard.failure.prompt_required',
-  anchor_not_frozen: 'agentPanelV4.spendCard.failure.anchor_not_frozen',
   upstream_not_ready: 'agentPanelV4.spendCard.failure.upstream_not_ready',
   reference_cycle: 'agentPanelV4.spendCard.failure.reference_cycle',
 } as const satisfies Readonly<Record<string, TranslationKey>>

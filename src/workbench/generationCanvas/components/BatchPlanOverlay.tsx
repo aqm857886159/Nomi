@@ -6,8 +6,8 @@
 //
 // F15 三缺补齐：
 //   F11 价格——顶条显本波预估（共用费用块 PriceTotalsEstimate；解不出写「价未知」，未知≠0）。
-//   F10/F12 被拦可点下一步——⚠ 不再是裸符号：等待类（等定妆/等上游）走中性色 + 一句人话原因 + 点击聚焦
-//     那张要处理的卡（去定妆/去生成上游）；真失败/环走 danger 色。
+//   F10/F12 被拦可点下一步——⚠ 不再是裸符号：等待类（等上游）走中性色 + 一句人话原因 + 点击聚焦
+//     那张要处理的卡（去生成上游）；真失败/环走 danger 色。
 import React from 'react'
 import { useViewport, ViewportPortal } from '@xyflow/react'
 import { useTranslation } from 'react-i18next'
@@ -23,23 +23,7 @@ import { PriceTotalsEstimate } from '../spend/PriceTotalsEstimate'
 
 /** 等待类 blocked（在等一个还没做的前置，非失败）→ 中性/accent-soft 徽标；结构错误（环）→ danger。 */
 function isWaitingReason(reason: GenerationScopeBlockReason): boolean {
-  return reason === 'unfrozen-anchor' || reason === 'missing-upstream'
-}
-
-/** unfrozen-anchor blocked 项 → 那张要去定妆的锚节点 id（sourceTitle 在 detail 里，但我们要的是节点，走边找）。 */
-function anchorToFreezeForBlocked(
-  blockedNodeId: string,
-  edges: ReturnType<typeof useGenerationCanvasStore.getState>['edges'],
-  nodes: ReturnType<typeof useGenerationCanvasStore.getState>['nodes'],
-): string | null {
-  // 该镜头的入边里，source 是「未定妆视觉锚」的那条。plan.edgesUsed 不含未冻结锚边，故直接扫 edges。
-  for (const edge of edges) {
-    if (edge.target !== blockedNodeId) continue
-    const source = nodes.find((node) => node.id === edge.source)
-    const meta = source?.meta as Record<string, unknown> | undefined
-    if (meta?.referenceSheet === true) return edge.source
-  }
-  return null
+  return reason === 'missing-upstream'
 }
 
 export function BatchPlanOverlay() {
@@ -48,7 +32,6 @@ export function BatchPlanOverlay() {
   const cancel = useBatchPlanPreviewStore((state) => state.cancel)
   const confirm = useBatchPlanPreviewStore((state) => state.confirm)
   const nodes = useGenerationCanvasStore((state) => state.nodes)
-  const edges = useGenerationCanvasStore((state) => state.edges)
   // 只读 zoom 给徽标做反向缩放（ViewportPortal 里的东西随缩放变大，徽标要保持定大）；位置交给框架，不再自己算。
   const { zoom } = useViewport()
   const planIds = React.useMemo(() => (plan ? plan.waves.flat() : []), [plan])
@@ -60,16 +43,12 @@ export function BatchPlanOverlay() {
   const planCount = plan.waves.flat().length
   const firstWaveCount = plan.waves[0]?.length ?? 0
 
-  // 点被拦徽标 → 聚焦「要处理的那张卡」：等定妆 → 选中并居中那张锚卡；其余 → 选中被拦镜头本身。
+  // 点被拦徽标 → 聚焦被拦镜头本身。
   // 走 FOCUS_GENERATION_NODE_EVENT（GenerationCanvas 监听：选中 + 居中，与副本角标「跳到源节点」同一机制）。
-  const focusForBlocked = (blockedNodeId: string, reason: GenerationScopeBlockReason): void => {
-    const target =
-      reason === 'unfrozen-anchor'
-        ? anchorToFreezeForBlocked(blockedNodeId, edges, nodes) ?? blockedNodeId
-        : blockedNodeId
+  const focusForBlocked = (blockedNodeId: string): void => {
     // 事件 handler 自己会切分类 + 选中 + 居中，这里只派发（别重复 selectNode，免得跨分类时闪一下）。
     if (typeof window !== 'undefined') {
-      window.dispatchEvent(new CustomEvent(FOCUS_GENERATION_NODE_EVENT, { detail: { nodeId: target } }))
+      window.dispatchEvent(new CustomEvent(FOCUS_GENERATION_NODE_EVENT, { detail: { nodeId: blockedNodeId } }))
     }
   }
 
@@ -104,7 +83,7 @@ export function BatchPlanOverlay() {
               style={{ left: node.position.x, top: node.position.y, transform: `translate(-50%, -50%) scale(${1 / zoom})` }}
               data-batch-wave-badge={node.id}
               title={blockedInfo ? blockedInfo.detail : t('generationCommon.batchPlan.waveTitle', { wave })}
-              onClick={blockedInfo ? () => focusForBlocked(node.id, blockedInfo.reason) : undefined}
+              onClick={blockedInfo ? () => focusForBlocked(node.id) : undefined}
               onPointerDown={(event) => event.stopPropagation()}
               disabled={!blockedInfo}
             >
