@@ -22,7 +22,7 @@ export function canExportPreviewTimeline(timeline: Pick<TimelineState, 'tracks' 
  * 从导出契约 derive，只并上 UI 局部的 idle/error 两个标志——
  * 不再维护第二份四态联合（语义词表：canonical owner 是 exportApi 的 ExportProgressStatus）。
  */
-export type PreviewExportStatus = ExportProgressStatus | 'idle' | 'error'
+export type PreviewExportStatus = ExportProgressStatus | 'idle' | 'error' | 'sending'
 
 export type PreviewExportState = {
   readonly status: PreviewExportStatus
@@ -34,9 +34,9 @@ export type PreviewExportState = {
 
 export const PREVIEW_EXPORT_IDLE: PreviewExportState = { status: 'idle', progress: 0, cancelling: false }
 
-/** 忙 = 这两个阶段。判据只此一处，顶栏与预览共用（此前只有 TimelinePreview 私有一份）。 */
+/** 忙 = 有一个导出在做（MP4 的两个阶段，或正在送剪映）。同时只许有一个。判据只此一处，顶栏与预览共用（此前只有 TimelinePreview 私有一份）。 */
 export function isPreviewExportBusy(status: PreviewExportStatus): boolean {
-  return status === 'preparing' || status === 'converting'
+  return status === 'preparing' || status === 'converting' || status === 'sending'
 }
 
 /** 顶栏导出动作的阶段说明。 */
@@ -48,8 +48,8 @@ const PREVIEW_EXPORT_STAGE_KEYS = {
 export function previewExportStageKey(
   status: PreviewExportStatus,
 ): (typeof PREVIEW_EXPORT_STAGE_KEYS)[keyof typeof PREVIEW_EXPORT_STAGE_KEYS] | null {
-  return isPreviewExportBusy(status)
-    ? PREVIEW_EXPORT_STAGE_KEYS[status as keyof typeof PREVIEW_EXPORT_STAGE_KEYS]
+  return status === 'preparing' || status === 'converting'
+    ? PREVIEW_EXPORT_STAGE_KEYS[status]
     : null
 }
 

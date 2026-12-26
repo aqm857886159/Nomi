@@ -13,6 +13,7 @@ import { resetRemoteMediaSavesForTests } from '../../generationCanvas/runner/res
 import type { TimelineClip } from '../../timeline/timelineTypes'
 import { useWorkbenchStore } from '../../workbenchStore'
 import i18n from '../../../i18n'
+import { getPreviewExportState, isPreviewExportBusy, publishPreviewExportState, resetPreviewExportState } from '../../preview/previewExportRequest'
 import { cancelJianyingHandoff, startJianyingHandoff, useJianyingHandoff } from './jianyingHandoff'
 
 const clip = (id: string, label: string, url: string, startFrame: number): TimelineClip => ({
@@ -38,7 +39,8 @@ beforeEach(async () => {
 afterEach(() => {
   vi.clearAllMocks()
   resetRemoteMediaSavesForTests()
-  useJianyingHandoff.setState({ sending: false, result: null })
+  useJianyingHandoff.setState({ result: null })
+  resetPreviewExportState()
 })
 
 // 清单里记着每段素材的地址。
@@ -51,6 +53,24 @@ describe('startJianyingHandoff', () => {
     expect(useJianyingHandoff.getState().result).toMatchObject({ ok: true })
     expect(sentUrls().sort()).toEqual(['nomi-local://asset/p1/a.mp4', 'nomi-local://asset/p1/b.mp4'])
     expect(send.mock.calls[0][0].manifest.timeline.tracks.flatMap((track: { clips: unknown[] }) => track.clips)).toHaveLength(2)
+  })
+
+  it('is the one export running while it sends: the MP4 entry sees busy, and it does not start during an MP4 export', async () => {
+    let finish: (value: unknown) => void = () => {}
+    importRemoteUrl.mockResolvedValue({ ok: true, asset: { id: 'saved', data: { url: 'nomi-local://asset/p1/b.mp4' } } })
+    send.mockReturnValueOnce(new Promise((resolve) => { finish = resolve }))
+    const running = startJianyingHandoff('片子')
+    // 预览的导出（按钮和 ⌘E 都到这里）开头问的就是这一句。
+    expect(isPreviewExportBusy(getPreviewExportState().status)).toBe(true)
+    await vi.waitFor(() => expect(send).toHaveBeenCalled())
+    finish({ ok: true, draftName: 'd', differences: [] })
+    await running
+    expect(getPreviewExportState().status).toBe('idle')
+
+    publishPreviewExportState({ status: 'converting', progress: 0.5 })
+    await startJianyingHandoff('片子')
+    expect(send).toHaveBeenCalledTimes(1)
+    expect(getPreviewExportState().status).toBe('converting')
   })
 
   it('names the clip that could not be saved and writes no draft', async () => {
@@ -105,6 +125,7 @@ describe('startJianyingHandoff', () => {
     cancelJianyingHandoff()
     await running
     expect(send).not.toHaveBeenCalled()
-    expect(useJianyingHandoff.getState()).toMatchObject({ sending: false, result: null })
+    expect(useJianyingHandoff.getState()).toMatchObject({ result: null })
+    expect(getPreviewExportState().status).toBe('idle')
   })
 })

@@ -6,6 +6,9 @@ import type { JianyingSendResult, JianyingTextLayer, JianyingFailureCode } from 
 import { getDesktopBridge } from '../../../desktop/bridge'
 import { logRendererWarn } from '../../../desktop/rendererLog'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
+import {
+  getPreviewExportState, isPreviewExportBusy, PREVIEW_EXPORT_IDLE, publishPreviewExportState,
+} from '../../preview/previewExportRequest'
 import { withProjectAction } from '../../project/projectCanvasReadSurface'
 import { declareStoreLifetime } from '../../project/storeLifetime'
 import { selectCompositionAspectRatio, selectCompositionQuality, selectCompositionResolution } from '../../timeline/composition'
@@ -15,16 +18,15 @@ import { TimelineMediaError } from '../timelineMedia'
 import { layoutTextOverlays } from '../textOverlayPng'
 
 type JianyingHandoffState = {
-  sending: boolean
   /** 做完或失败后留着给回执；取消不留。 */
   result: (JianyingSendResult & { projectId: string }) | null
 }
 
-export const useJianyingHandoff = create<JianyingHandoffState>(() => ({ sending: false, result: null }))
+export const useJianyingHandoff = create<JianyingHandoffState>(() => ({ result: null }))
 
 declareStoreLifetime({
   store: 'useJianyingHandoff',
-  fields: { sending: 'process', result: 'window' },
+  fields: { result: 'window' },
 })
 
 export function dismissJianyingReceipt(): void {
@@ -49,10 +51,12 @@ export function openJianying(): void {
 
 export async function startJianyingHandoff(projectName: string): Promise<void> {
   const send = getDesktopBridge()?.exports?.sendToJianying
-  if (!send || useJianyingHandoff.getState().sending) return
+  // 「正在做」和 MP4 导出是同一份状态：同时只许一个，按钮和 ⌘E 问的也是它。
+  if (!send || isPreviewExportBusy(getPreviewExportState().status)) return
   const projectId = withProjectAction((project) => project.binding.projectId) ?? ''
   const workbench = useWorkbenchStore.getState()
-  useJianyingHandoff.setState({ sending: true, result: null })
+  publishPreviewExportState({ status: 'sending', progress: 0 })
+  useJianyingHandoff.setState({ result: null })
   const controller = new AbortController()
   current = controller
   try {
@@ -76,13 +80,11 @@ export async function startJianyingHandoff(projectName: string): Promise<void> {
           box: { fontSizePx: box.fontSizePx, centerX: box.centerX, centerY: box.centerY, rotation: box.rotation, hasBackdrop: box.hasBackdrop },
       }))
     const result = await send({ projectId, title: projectName, manifest, textLayers })
-    useJianyingHandoff.setState({
-      sending: false,
-      result: !result.ok && result.code === 'cancelled' ? null : { ...result, projectId },
-    })
+    publishPreviewExportState(PREVIEW_EXPORT_IDLE)
+    useJianyingHandoff.setState({ result: !result.ok && result.code === 'cancelled' ? null : { ...result, projectId } })
   } catch (error) {
+    publishPreviewExportState(PREVIEW_EXPORT_IDLE)
     if (controller.signal.aborted || isExportCancelledError(error)) {
-      useJianyingHandoff.setState({ sending: false, result: null })
       return
     }
     logRendererWarn('jianying-send-failed', undefined, error)
@@ -91,7 +93,6 @@ export async function startJianyingHandoff(projectName: string): Promise<void> {
     // 回执窄：点名最多三段。
     const sentence = error instanceof TimelineMediaError && failure.sentence === error.message ? error.brief : failure.sentence
     useJianyingHandoff.setState({
-      sending: false,
       result: { ok: false, code: failureCodeOf(error), ...(sentence ? { sentence } : {}), projectId },
     })
   }

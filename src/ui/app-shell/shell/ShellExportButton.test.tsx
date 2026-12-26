@@ -34,7 +34,7 @@ vi.mock('../../../workbench/export/textOverlayPng', () => ({ layoutTextOverlays:
 
 import { TooltipProvider } from '../../../design'
 import { useJianyingHandoff } from '../../../workbench/export/jianying/jianyingHandoff'
-import { requestPreviewExport } from '../../../workbench/preview/previewExportRequest'
+import { publishPreviewExportState, requestPreviewExport, resetPreviewExportState } from '../../../workbench/preview/previewExportRequest'
 import { createDefaultTimeline } from '../../../workbench/timeline/kernel/timelineSavedForm'
 import { useWorkbenchStore } from '../../../workbench/workbenchStore'
 import { JianyingReceipt } from './JianyingReceipt'
@@ -98,11 +98,11 @@ describe('ShellExportButton', () => {
     const idle = sizers()
     expect(idle).toEqual(['timelinePreview.exportMp4', 'timelinePreview.jianying.cancel', 'timelinePreview.exportCancelling', 'timelinePreview.exporting{"percent":100}'])
     expect(shown()).toBe('timelinePreview.exportMp4')
-    await act(async () => { useJianyingHandoff.setState({ sending: true }) })
+    await act(async () => { publishPreviewExportState({ status: 'sending', progress: 0 }) })
     expect(sizers()).toEqual(idle)
     expect(shown()).toBe('timelinePreview.jianying.cancel')
     expect(document.querySelector('[data-shell-export]')?.getAttribute('aria-label')).toBe('timelinePreview.jianying.sending')
-    await act(async () => { useJianyingHandoff.setState({ sending: false }) })
+    await act(async () => { resetPreviewExportState() })
   })
 
   describe.each([['wide', false], ['crowded', true]] as const)('keyboard focus, %s bar', (_name, compact) => {
@@ -134,7 +134,8 @@ describe('ShellExportButton', () => {
 
     beforeEach(async () => {
       vi.clearAllMocks()
-      useJianyingHandoff.setState({ sending: false, result: null })
+      useJianyingHandoff.setState({ result: null })
+      resetPreviewExportState()
       await mount({ sendToJianying: send, cancelJianying, openJianying }, compact)
     })
 
@@ -182,9 +183,9 @@ describe('ShellExportButton', () => {
       await act(async () => { trigger()?.focus() })
       await press('Enter')
       expect(item()).not.toBeNull()
-      await act(async () => { useJianyingHandoff.setState({ sending: true }); await settle() })
+      await act(async () => { publishPreviewExportState({ status: 'sending', progress: 0 }); await settle() })
       expect(item()).toBeNull()
-      await act(async () => { useJianyingHandoff.setState({ sending: false }); await settle() })
+      await act(async () => { resetPreviewExportState(); await settle() })
       expect(item()).toBeNull()
     })
 

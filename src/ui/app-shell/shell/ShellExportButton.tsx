@@ -40,7 +40,9 @@ const PILL = 'app-no-drag inline-flex h-8 items-center border-0 text-caption fon
 export function ShellExportButton({ compact, projectName }: { compact: boolean; projectName: string }): JSX.Element {
   const { t } = useTranslation()
   const previewExport = usePreviewExportState()
-  const exportBusy = isPreviewExportBusy(previewExport.status)
+  const sending = previewExport.status === 'sending'
+  const busy = isPreviewExportBusy(previewExport.status)
+  const exportBusy = busy && !sending
   const cancelling = exportBusy && Boolean(previewExport.cancelling)
   const content = useWorkbenchStore(useShallow((state) => ({ tracks: state.timeline.tracks, textClips: state.timeline.textClips })))
   const empty = !canExportPreviewTimeline(content)
@@ -48,10 +50,8 @@ export function ShellExportButton({ compact, projectName }: { compact: boolean; 
   const resolution = useWorkbenchStore(selectCompositionResolution)
   const stageKey = previewExportStageKey(previewExport.status)
   const percent = Math.round(previewExport.progress * 100)
-  const sending = useJianyingHandoff((state) => state.sending)
   const jianyingAvailable = shellChromePlatform() === 'mac' && Boolean(getDesktopBridge()?.exports?.sendToJianying)
   // 进行中菜单打不开，但触发按钮原地不动：撤掉它，键盘的焦点就没地方回了。
-  const busy = exportBusy || sending
   const merged = jianyingAvailable && compact
   const menuOnClick = merged && !busy
   const disabled = !sending && (empty || cancelling)
