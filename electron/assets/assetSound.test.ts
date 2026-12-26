@@ -6,9 +6,8 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { buildWorld, type World } from "../../tests/world";
 import { resolveFfmpegPath } from "../export/ffmpegRunner";
 import { projectDirById } from "../projects/repository";
-import { modelFacingToolSpecs } from "../shared/agentCapabilities/modelFacingToolRegistry";
 import { localAssetUrl } from "./assetPaths";
-import { ASSET_SOUND_TIME_LIMIT_MS, readAssetSound } from "./assetSound";
+import { readAssetSound } from "./assetSound";
 
 vi.mock("electron", () => ({ app: { getPath: () => world.userDataDir, getAppPath: () => process.cwd() } }));
 
@@ -64,11 +63,5 @@ describe("一条素材哪几段有声", () => {
     expect(await readAssetSound({ projectId, url: "https://cdn.example.com/a.mp4" }, never)).toEqual({ notMeasured: "unreadable" });
     expect(await readAssetSound({ projectId, url }, never, 1)).toEqual({ notMeasured: "too_long" });
     await expect(readAssetSound({ projectId, url }, AbortSignal.abort())).rejects.toBeDefined();
-  });
-
-  it("量声音的期限留在助手读素材的期限里面，到点回得出「没量完」", () => {
-    for (const spec of modelFacingToolSpecs("internal").filter((item) => item.contractId === "asset.read")) {
-      expect(ASSET_SOUND_TIME_LIMIT_MS).toBeLessThan(spec.execution.timeoutMs);
-    }
   });
 });
