@@ -413,9 +413,10 @@ async function runDeconstruction(payload: DeconstructVideoPayload, options: Deco
   // 报价卡之前、令牌回来之后各看一眼：已取消就不弹卡；卡上确认与取消同时到，也不发。
   stopIfCancelled(signal);
   // 一次都不用再买（上次其实都读回来了）：没有要确认的钱，不问、不铸令牌。
-  const grantId = plan.lines.length ? await options.authorizeSpend(plan) : "";
+  const approved = plan.lines.length ? await options.authorizeSpend(plan) : "";
   stopIfCancelled(signal);
-  if (plan.lines.length && !grantId) throw new DeconstructError(desktopT("deconstruct.spendDeclined"));
+  if (approved === null || (plan.lines.length && !approved)) throw new DeconstructError(desktopT("deconstruct.spendDeclined"));
+  const grantId = approved;
   // 付费闸外层的「停」：已取消不进闸、不扣钱；闸里等人确认回来时已取消也不放行。
   // 过了闸的那一次照常发出、照常结算（在途不断开，runtime.ts 一行不动；断开是第二刀），这里只记「已发或未知」几次。
   const admission = stoppableAdmission(signal, TOKEN_ADMISSION, () => { receipt.sentOrUnknown += 1; });
@@ -436,13 +437,17 @@ async function runDeconstruction(payload: DeconstructVideoPayload, options: Deco
         ...(transcribeResolution && !transcribeResolution.ok ? { failureReason: desktopT("deconstruct.noTranscribeModel") } : {}),
       });
 
-  onPhase(1);
+  // 读到第几镜说在前头：一条 60 镜的片子要读好几分钟，只写「在读画面」跟卡住了没两样。
+  let readShots = 0;
+  const reading = (): void => onPhase(1, desktopT("deconstruct.readingShots", { done: String(readShots), total: String(targets.length) }));
+  reading();
   // 闸在半路拒了（令牌过期 / 预算被别处吃光）= 整件事没被授权，不是某一格空白。
   // 记下来、停掉后续镜头，收尾时整体抛出——绝不摊进每一格变成满屏「没读出」。
   let gateFailure: string | null = null;
   const concurrency = Math.floor(Math.max(1, Math.min(payload.concurrency ?? DECONSTRUCT_CONCURRENCY, targets.length)));
   const limit = pLimit(concurrency);
-  const analyzed = await Promise.all(targets.map((shot) => limit(async (): Promise<AnalyzedShot> => {
+  const analyzed = await Promise.all(targets.map((shot) => limit(() => readShot(shot).finally(() => { readShots += 1; reading(); }))));
+  async function readShot(shot: ShotBoundary): Promise<AnalyzedShot> {
     const empty: AnalyzedShot = { shot, frameUrls: [], parsed: null };
     // 闸拒了，或已取消：后面的镜不再起跑。取消不留原因——它不是这一镜读图失败（结果整份作废）。
     if (gateFailure || signal.aborted) return empty;
@@ -494,7 +499,7 @@ async function runDeconstruction(payload: DeconstructVideoPayload, options: Deco
       logError("tasks", "deconstruct.model-failed", error, { projectId, shot: String(shot.index) });
       return { shot, frameUrls, parsed: null, failureReason: messageOf(error) };
     }
-  })));
+  }
   if (gateFailure) throw new DeconstructError(gateFailure);
 
   onPhase(2);
