@@ -118,6 +118,8 @@ export interface LaneRunningToolSnapshot {
   readonly toolCallId: string;
   readonly toolName: string;
   readonly args: unknown;
+  /** 工具跑着时给创作者看的一句进度（「在听 xx，约还要 40 秒」）。只进界面，不进模型。 */
+  readonly note?: string;
 }
 
 export interface LaneOperationSnapshot {

@@ -11,12 +11,24 @@ import { openLaneHistoryPage } from './laneHistoryPage.mts'
 import { laneApprovalPolicyForOperation } from './laneDesktopRuntime'
 import { spendDecisionByPolicy } from '../shared/agentCapabilities/directGenerationBrakes'
 import { createLaneNativeApprovalResolver } from './laneNativeApproval'
-import { replayInterruptedToolCalls, settleLaneToolResult } from './laneHostRecovery.mts'
+import { replayInterruptedToolCalls, settleLaneToolResult, trackRunningTool, type LiveLaneOperation } from './laneHostRecovery.mts'
 import { openLaneWorkspace } from './laneWorkspace.mts'
 import { openLaneSession } from './laneSession.mts'
 import { LANE_DEFERRED_TOOL_CATALOG, LANE_MODEL_TOOL_CATALOG } from './laneToolCatalog'
 import { checkedExecutableTools, createLaneTools } from './laneTools.mts'
 import { laneRequestToolDefinition } from './laneToolGroups.mts'
+
+it('正在跑的工具：报了进度换那一句，跑完拿掉，另一个不受影响', () => {
+  const operation = { runningTools: [] } as unknown as LiveLaneOperation
+  trackRunningTool(operation, { type: 'started', toolCallId: 'a', toolName: 'read_transcript', args: {} })
+  trackRunningTool(operation, { type: 'started', toolCallId: 'b', toolName: 'read_script', args: {} })
+  expect(trackRunningTool(operation, { type: 'tool_execution_update', toolCallId: 'a', partialResult: { content: [{ type: 'text', text: '在听' }] } })).toBe(true)
+  expect(trackRunningTool(operation, { type: 'tool_execution_update', toolCallId: 'a', partialResult: {} })).toBe(false)
+  expect(operation.runningTools.map((tool) => [tool.toolCallId, tool.note])).toEqual([['a', '在听'], ['b', undefined]])
+  expect(trackRunningTool(operation, { type: 'tool_execution_end', toolCallId: 'a' })).toBe(true)
+  expect(operation.runningTools.map((tool) => tool.toolCallId)).toEqual(['b'])
+  expect(trackRunningTool(null, { type: 'tool_execution_end', toolCallId: 'b' })).toBe(false)
+})
 
 it('重启同批 read_script 执行失败和准备拒收只算一次，再试原参数后第二次请求停下', async ({ onTestFinished }) => {
   const projectDir = makeTempDir('lane-recovery-retries-')

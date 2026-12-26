@@ -1,11 +1,11 @@
 /**
  * 本地转写 —— 一次任务的编排：装引擎 → 切片 → 逐段推理 → 折回全局时间轴。
  *
- * 出口形状**与云端 whisper 的 `verbose_json` 完全一致**（`{ text, segments:[{start,end,text}], language }`），
+ * 出口形状**与云端同一个**（`{ text, segments:[{start,end,text,words}], language }`，收句与云端共用 `segmentsFromWords`），
  * 所以拆解那边读 `raw.segments` 的那段代码一个字都不用改，也不存在第二个「转写结果」概念（P1）。
  * 多出来的只有 `detected_language` 一项——硬约束②要求把「引擎听出来是什么语言」摆到结果里。
  *
- * 失败语义：每段失败重试一次；再失败就带着**段号**抛 `LocalSpeechError`，由上层翻成
+ * 失败语义：一块失败就重起引擎、从中间没声音的地方分开再听（`hear`）；还失败就带着**段号**抛 `LocalSpeechError`，由上层翻成
  * 「第 N 段失败，原因 X，可以重试或改用云端」。**不在这里自动切云端**——那是静默兜底（P1），
  * 而且会让用户在不知情的情况下花钱。
  */
@@ -21,13 +21,8 @@ import { logInfo } from "../logging/logger";
 import { localSpeechFailure } from "./localSpeechErrors";
 import { ensureLocalSpeechReady } from "./localSpeechInstall";
 import { LocalSpeechServer } from "./localSpeechServer";
-import {
-  acceptChunkSegments,
-  countChunks,
-  joinSegmentText,
-  planNextChunk,
-  type LocalSpeechSegment,
-} from "./localSpeechSegments";
+import { chunkWords, parseSilenceLog, planChunks, silenceThreshold, splitChunk, type LocalSpeechWord, type Span } from "./localSpeechSegments";
+import { segmentsFromWords, type TimedSegment } from "../catalog/transcriptSegments";
 import { localSpeechEngineForPlatform, type LocalSpeechTier } from "../shared/localSpeech/localSpeechAssets";
 
 export type LocalSpeechProgress =
@@ -51,7 +46,7 @@ type LocalSpeechTranscribeInput = {
 /** 与云端 `verbose_json` 同形状的结果；多一个 `detected_language`。 */
 export type LocalSpeechTranscribeResult = {
   text: string;
-  segments: LocalSpeechSegment[];
+  segments: TimedSegment[];
   language: string;
   detected_language: string;
   detected_language_probability: number;
@@ -75,7 +70,8 @@ function buildChunkArgs(inputPath: string, startSeconds: number, lengthSeconds: 
   ];
 }
 
-function runFfmpeg(ffmpegPath: string, args: string[]): Promise<void> {
+/** 跑一次 ffmpeg，交回它写在 stderr 里的日志。 */
+function runFfmpeg(ffmpegPath: string, args: string[]): Promise<string> {
   return new Promise((resolve, reject) => {
     ensureExecutable(ffmpegPath);
     const child = spawn(ffmpegPath, args, { windowsHide: true });
@@ -85,7 +81,7 @@ function runFfmpeg(ffmpegPath: string, args: string[]): Promise<void> {
     });
     child.on("error", (error) => reject(localSpeechFailure("audio-unreadable", error.message)));
     child.on("close", (code) => {
-      if (code === 0) resolve();
+      if (code === 0) resolve(stderr);
       else reject(localSpeechFailure("audio-unreadable", `ffmpeg exit ${code}: ${stderr.trim().slice(-200)}`));
     });
   });
@@ -100,6 +96,16 @@ function estimateMinutes(durationSeconds: number, tier: LocalSpeechTier, gpuAcce
   const factor = gpuAccelerated ? tier.measuredRealtimeFactor : tier.measuredCpuRealtimeFactor;
   return Math.max(1, Math.round(durationSeconds / (factor > 0 ? factor : 1) / 60));
 }
+
+/** 哪里没声音。分块切在这里，引擎也不许在这里「听见」话。多轻算没声音，按这条录音自己的响度定。 */
+async function detectSilences(ffmpegPath: string, filePath: string, durationSeconds: number): Promise<Span[]> {
+  const filter = (af: string) => runFfmpeg(ffmpegPath, ["-hide_banner", "-nostats", "-i", filePath, "-vn", "-af", af, "-f", "null", "-"]);
+  const threshold = silenceThreshold(await filter("volumedetect"));
+  return parseSilenceLog(await filter(`silencedetect=noise=${threshold}dB:d=0.15`), durationSeconds);
+}
+
+/** 一块听不成时最多对半分几次。 */
+const MAX_SPLITS = 2;
 
 export async function transcribeLocally(input: LocalSpeechTranscribeInput): Promise<LocalSpeechTranscribeResult> {
   const ffmpegPath = resolveFfmpegPath();
@@ -123,58 +129,62 @@ export async function transcribeLocally(input: LocalSpeechTranscribeInput): Prom
     onProgress: (progress) => input.onProgress?.({ phase: "downloading", ...progress }),
   });
 
+  const silences = await detectSilences(ffmpegPath, input.audioFilePath, durationSeconds);
+  const chunks = planChunks(durationSeconds, silences);
+  // 整条都没声音就不起引擎：它在静音上会凭空编话。
+  if (!chunks.length) throw localSpeechFailure("empty-result", `${Math.round(durationSeconds)}s`);
+  const startEngine = () => LocalSpeechServer.start({ ...ready, alignmentPreset: input.tier.alignmentPreset, signal: input.signal });
+  let server = await startEngine();
   const workDir = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-localstt-"));
-  const server = await LocalSpeechServer.start({ ...ready, signal: input.signal });
-  const chunkCount = countChunks(durationSeconds);
-  const collected: LocalSpeechSegment[] = [];
+  const chunkCount = chunks.length;
+  const words: LocalSpeechWord[] = [];
   let detectedLanguage = "";
   let detectedProbability = 0;
 
-  try {
-    let cursor = 0;
-    for (;;) {
-      if (input.signal?.aborted) throw localSpeechFailure("cancelled", `${Math.round(cursor)}s`);
-      const plan = planNextChunk(cursor, durationSeconds);
-      if (!plan) break;
-      input.onProgress?.({
-        phase: "transcribing",
-        chunkIndex: plan.index,
-        chunkCount,
-        doneSeconds: plan.startSeconds,
-        totalSeconds: durationSeconds,
-      });
-
-      const wavPath = path.join(workDir, `chunk-${plan.index}-${crypto.randomUUID().slice(0, 6)}.wav`);
-      await runFfmpeg(ffmpegPath, buildChunkArgs(input.audioFilePath, plan.startSeconds, plan.lengthSeconds, wavPath));
-      // 「重试一次」就是字面意思：一次瞬时故障（端口抖动、单次解码失败）不该毁掉整条，
-      // 但两次都挂就是真有问题，必须带着段号报出去，不许吞掉继续跑（那正是静默空结果的来路）。
-      let inference;
-      try {
-        inference = await server.transcribeWav(wavPath, input.signal);
-      } catch (firstError) {
-        if (input.signal?.aborted) throw firstError;
-        logInfo("local-speech", "chunk-retry", { chunk: plan.index, reason: (firstError as Error).message.slice(0, 160) });
-        try {
-          inference = await server.transcribeWav(wavPath, input.signal);
-        } catch (secondError) {
-          const detail = secondError instanceof Error ? secondError.message : String(secondError);
-          throw localSpeechFailure("chunk-failed", `${plan.index + 1}/${chunkCount} — ${detail.slice(0, 160)}`);
-        }
-      } finally {
-        try {
-          fs.rmSync(wavPath, { force: true });
-        } catch {
-          /* 临时目录最后整个删 */
-        }
-      }
-
-      if (inference.detectedLanguageProbability > detectedProbability) {
+  /**
+   * 听一块。引擎在某些长度的块尾会整个崩掉（最后剩 0.11～0.15 秒时对齐断言失败，上游最新版一样），
+   * 同一段声音原样重来还是崩。所以重试一定换输入：重起引擎，从中间没声音的地方分开听。
+   */
+  const hear = async (span: Span, splitsLeft: number): Promise<void> => {
+    const wavPath = path.join(workDir, `${crypto.randomUUID()}.wav`);
+    await runFfmpeg(ffmpegPath, buildChunkArgs(input.audioFilePath, span.start, span.end - span.start, wavPath));
+    try {
+      const inference = await server.transcribeWav(wavPath, input.signal);
+      const heard = chunkWords(span, inference.segments, silences);
+      // 语言只信真的听到话的那几块。
+      if (heard.length && inference.detectedLanguageProbability > detectedProbability) {
         detectedProbability = inference.detectedLanguageProbability;
         detectedLanguage = inference.detectedLanguage;
       }
-      const accepted = acceptChunkSegments(plan, inference.segments);
-      collected.push(...accepted.kept);
-      cursor = accepted.nextCursorSeconds;
+      words.push(...heard);
+    } catch (error) {
+      if (input.signal?.aborted || splitsLeft === 0) throw error;
+      logInfo("local-speech", "chunk-split", { start: span.start, end: span.end, reason: (error as Error).message.slice(0, 160) });
+      server.stop();
+      server = await startEngine();
+      for (const half of splitChunk(span, silences, durationSeconds)) await hear(half, splitsLeft - 1);
+    } finally {
+      fs.rmSync(wavPath, { force: true });
+    }
+  };
+
+  try {
+    for (const [index, chunk] of chunks.entries()) {
+      if (input.signal?.aborted) throw localSpeechFailure("cancelled", `${Math.round(chunk.start)}s`);
+      input.onProgress?.({
+        phase: "transcribing",
+        chunkIndex: index,
+        chunkCount,
+        doneSeconds: chunk.start,
+        totalSeconds: durationSeconds,
+      });
+      try {
+        await hear(chunk, MAX_SPLITS);
+      } catch (error) {
+        if (input.signal?.aborted) throw error;
+        const detail = error instanceof Error ? error.message : String(error);
+        throw localSpeechFailure("chunk-failed", `${index + 1}/${chunkCount} — ${detail.slice(0, 160)}`);
+      }
     }
   } finally {
     server.stop();
@@ -185,7 +195,8 @@ export async function transcribeLocally(input: LocalSpeechTranscribeInput): Prom
     }
   }
 
-  const text = joinSegmentText(collected);
+  const segments = segmentsFromWords(words);
+  const text = segments.map((segment) => segment.text).join("\n");
   if (!text.trim()) {
     // 跑完却一个字都没有：可能真的是纯音乐/环境声，也可能是模型哑火。**不静默返回空**，
     // 把这件事说出来并给「改用云端对一遍」的出口，由用户判断（硬约束：不许静默空结果）。
@@ -195,12 +206,12 @@ export async function transcribeLocally(input: LocalSpeechTranscribeInput): Prom
     tier: input.tier.id,
     durationSeconds: Math.round(durationSeconds),
     chunks: chunkCount,
-    segments: collected.length,
+    segments: segments.length,
     detectedLanguage,
   });
   return {
     text,
-    segments: collected,
+    segments,
     language: detectedLanguage,
     detected_language: detectedLanguage,
     detected_language_probability: detectedProbability,

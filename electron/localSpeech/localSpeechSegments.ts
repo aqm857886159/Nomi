@@ -1,117 +1,218 @@
 /**
- * 本地转写的**分段编排（纯函数）**——「不要弄不出来」那条硬约束的落点。
+ * 本地转写的**切块与收词（纯函数）**。
  *
- * ## 为什么要自己分段（whisper 本来就能吞长音频）
+ * ## 为什么要自己分块
  *
- * whisper 内部按 30 秒窗口滚着解码，喂一条 40 分钟的音频它也能跑完。但对用户来说那是
- * **一个没有进度、一错全丢的黑盒**：跑到第 38 分钟网络/内存/编码出个岔，前面 37 分钟的结果一起没。
- * 所以我们在外面再切一层：
- *  · 切点取 30 秒窗口的**整数倍**（`CHUNK_WINDOWS × WINDOW_SECONDS`），不去打断模型自己的窗口节奏；
- *  · 每段单独重试一次，失败时报得出「是第几段、什么原因」；
- *  · 进度按已完成的秒数报，用户看得见它在走。
+ * 引擎能吞长音频，但那是一个没有进度、一错全丢的黑盒。外面切一层：每块单独重试、报得出第几块、进度看得见。
  *
- * ## 重叠与去重：为什么不按「固定重叠 + 丢掉前 N 秒」
+ * ## 为什么切在没声音的地方
  *
- * 固定重叠的老问题是**跨边界的那句话两头都不完整**：丢前 N 秒会把它腰斩，不丢就重复一遍。
- * 这里改成「按模型自己给出的句子边界续接」——多喂一个 `WINDOW_SECONDS` 窗口的尾巴当上下文，让跨边界那句话在本段里就是完整的，
- * 但只**采纳名义段内开始的句子**，然后把游标推到**最后一句被采纳的句子的结尾**。
- * whisper 的段边界落在自然停顿上，所以下一段正好从一句话的开头起跑，既不重也不断。
- *
- * 终止性：`acceptChunkSegments` 保证 `nextCursor` 至少前进 `MIN_ADVANCE_SECONDS`——
- * 否则一段静音或一句横跨整段的长句就能让游标原地不动、死循环（这类「看起来在跑其实卡死」
- * 的 bug 最难查，所以把它钉在纯函数里、用单测证明，而不是靠调用方自觉）。
+ * 引擎自带的静音过滤会把词的时间挪歪（上游 whisper.cpp #3764 未合入），所以不开。改成我们先量出哪里没声音：
+ *  · 块的边界落在静音正中，一句话不会被腰斩，也就不需要重叠和去重；
+ *  · 整段没声音的地方根本不喂给引擎——它在静音上会凭空编出话来；
+ *  · 仍混进来的、整句落在静音里的丢掉；
+ *  · 停顿处的词头词尾贴到量出来的静音边界上。
  */
 
-/** whisper 的解码窗口，上游常量；我们的切点必须是它的整数倍。 */
-export const WINDOW_SECONDS = 30;
-/** 一段 = 10 个窗口 = 5 分钟。够长（模型不用反复热身）、够短（进度看得见、重试代价可接受）。 */
-const CHUNK_WINDOWS = 10;
-export const CHUNK_SECONDS = WINDOW_SECONDS * CHUNK_WINDOWS;
-/** 游标每段至少前进这么多，否则强制按名义段长推进（防死循环，见文件头）。 */
-export const MIN_ADVANCE_SECONDS = 1;
+import type { TimedWord } from "../catalog/transcriptSegments";
 
-type LocalSpeechChunkPlan = {
-  /** 第几段（从 0 起），错误文案里报给用户的就是它 +1。 */
-  index: number;
-  /** 喂给引擎的音频起点（秒）。 */
-  startSeconds: number;
-  /** 喂给引擎的音频长度（秒），含尾巴上下文。 */
-  lengthSeconds: number;
-  /** 名义段的结尾（秒）：只采纳在此之前开始的句子，尾巴那部分只当上下文。 */
-  nominalEndSeconds: number;
-  /** 这是最后一段吗——最后一段要把尾巴里的句子也采纳，否则结尾会缺一截。 */
-  isLast: boolean;
-};
+export type Span = { start: number; end: number };
+export type LocalSpeechWord = TimedWord;
+/** 引擎回的一个 token。只信对齐（DTW）给的词尾；引擎自己的起止会早 0.2～0.6 秒，不收进来。 */
+export type EngineToken = { text: string; alignedAt: number };
+export type EngineSegment = Span & { tokens: readonly EngineToken[] };
 
-export type LocalSpeechSegment = {
-  /** 全局时间轴上的秒数（已加过段偏移）。 */
-  start: number;
-  end: number;
-  text: string;
-};
+/** 一块最长多少秒。够长（模型不用反复热身）、够短（进度看得见、重试代价可接受）。 */
+export const CHUNK_SECONDS = 300;
+/** 离块尾这么近的静音才拿来当切点；找不到就硬切。 */
+const CUT_SEARCH_SECONDS = 60;
+/** 块两头给有声部分留的余量，免得削掉字头字尾。别往大了调：24 段实测留 0～0.5 秒一样，留 1 秒有两段多编出一句话。 */
+const SOUND_PAD_SECONDS = 0.2;
+/** 这么长的静音整段跳过（更短的留在块里：每块引擎都按 30 秒算一次，切太碎白费时间）。 */
+const SKIP_SILENCE_SECONDS = 8;
+/** 对齐给的时刻比词尾早这么多（合成音四组中位 0.10～0.13 秒，LibriVox 真人录音 55 处停顿中位 0.11 秒）。 */
+const ALIGNMENT_LAG_SECONDS = 0.1;
+/** 这么长的静音一定是停顿；更短的可能只是爆破音闭了下气，要紧挨着上一个词的词尾才算。 */
+const PAUSE_SECONDS = 0.3;
+const PAUSE_NEAR_SECONDS = 0.15;
+/** 词尾到停顿之间还有这么一点声音，算这个词拖的尾音。 */
+const TRAILING_SOUND_SECONDS = 0.5;
+/** 停顿没量出来（有底噪、配乐）时，一个词最多往前占这么久，不把整段停顿算成词头。 */
+const LONGEST_WORD_SECONDS = 1;
+/** 中文一字一音，看得出更短的停顿：比这个人平常的语速多占这么久，多出来的就不是词头。 */
+const HIDDEN_PAUSE_SECONDS = 0.2;
+const HAN = /\p{Script=Han}/gu;
+/** 短于这个的有声碎片（爆音、呼吸）不值得喂给引擎。 */
+const MIN_SOUND_SECONDS = 0.15;
+
+/** 低于这个算没声音；整条录得轻的跟着降，始终比它最响的地方低这么多。 */
+const SILENCE_DB = -40;
+const SILENCE_BELOW_PEAK_DB = 20;
+/** 整条最响的地方都到不了这里，就是真的没有声音。 */
+const DEAD_QUIET_DB = -70;
+
+/** `ffmpeg -af volumedetect` 的日志 → 这条录音里多轻算没声音（dB）。 */
+export function silenceThreshold(log: string): number {
+  const peak = Number(/max_volume: *(-?\d+(?:\.\d+)?)/.exec(log)?.[1] ?? 0);
+  return peak < DEAD_QUIET_DB ? SILENCE_DB : Math.min(SILENCE_DB, peak - SILENCE_BELOW_PEAK_DB);
+}
+
+/** `ffmpeg -af silencedetect` 的日志 → 静音段。最后一段没有结束行就算到片尾。 */
+export function parseSilenceLog(log: string, durationSeconds: number): Span[] {
+  const spans: Span[] = [];
+  let open: number | null = null;
+  for (const match of log.matchAll(/silence_(start|end): *(-?\d+(?:\.\d+)?)/g)) {
+    const at = Math.max(0, Number(match[2]));
+    if (match[1] === "start") open = at;
+    else if (open !== null) {
+      spans.push({ start: open, end: at });
+      open = null;
+    }
+  }
+  if (open !== null && durationSeconds > open) spans.push({ start: open, end: durationSeconds });
+  return spans;
+}
 
 /**
- * 下一段该喂什么。`cursor >= durationSeconds` 时返回 null（转完了）。
- * `durationSeconds` 是音轨实测时长，不是容器声明的近似值——短了会漏掉结尾，长了会白跑一段静音。
+ * 整条音轨切成几块。每块只覆盖有声部分（两头留一点余量）；长静音和整块没声音的部分不出现。
+ * 返回空数组 = 这条音轨从头到尾没有声音。
  */
-export function planNextChunk(cursorSeconds: number, durationSeconds: number): LocalSpeechChunkPlan | null {
-  if (!(durationSeconds > 0)) return null;
-  const start = Math.max(0, cursorSeconds);
-  if (start >= durationSeconds) return null;
-  const nominalEnd = Math.min(start + CHUNK_SECONDS, durationSeconds);
-  const isLast = nominalEnd >= durationSeconds;
-  const fedEnd = Math.min(isLast ? nominalEnd : nominalEnd + WINDOW_SECONDS, durationSeconds);
+export function planChunks(durationSeconds: number, silences: readonly Span[]): Span[] {
+  const chunks: Span[] = [];
+  const skipped = silences.filter((s) => s.end - s.start >= SKIP_SILENCE_SECONDS);
+  let cursor = 0;
+  while (cursor < durationSeconds) {
+    let end = Math.min(cursor + CHUNK_SECONDS, durationSeconds);
+    const long = skipped.find((s) => s.start > cursor && s.start < end);
+    if (long) end = long.start;
+    else if (end < durationSeconds) {
+      const cuts = silences.map((s) => (s.start + s.end) / 2).filter((at) => at > end - CUT_SEARCH_SECONDS && at <= end);
+      if (cuts.length) end = cuts[cuts.length - 1];
+    }
+    const sound = soundWithin({ start: cursor, end }, silences, durationSeconds);
+    if (sound) chunks.push(sound);
+    cursor = long ? long.end : end;
+  }
+  return chunks;
+}
+
+/** 一块听不成时从中间分开：切在离正中最近的静音里，没有静音就硬切正中。 */
+export function splitChunk(chunk: Span, silences: readonly Span[], durationSeconds: number): Span[] {
+  const middle = (chunk.start + chunk.end) / 2;
+  const cuts = silences.map((s) => (s.start + s.end) / 2).filter((at) => at > chunk.start + 1 && at < chunk.end - 1);
+  const cut = cuts.sort((a, b) => Math.abs(a - middle) - Math.abs(b - middle))[0] ?? middle;
+  return [{ start: chunk.start, end: cut }, { start: cut, end: chunk.end }]
+    .flatMap((half) => soundWithin(half, silences, durationSeconds) ?? []);
+}
+
+/** 把一块两头的静音削掉；只有真削到静音的那一头才往静音里留余量（硬切的那头不重叠，不会重词）。 */
+function soundWithin(block: Span, silences: readonly Span[], durationSeconds: number): Span | null {
+  const lead = silences.find((s) => s.start <= block.start && s.end >= block.start);
+  const tail = silences.find((s) => s.start <= block.end && s.end >= block.end);
+  const start = lead ? Math.min(lead.end, block.end) : block.start;
+  const end = tail ? Math.max(tail.start, start) : block.end;
+  if (end - start < MIN_SOUND_SECONDS) return null;
   return {
-    index: Math.floor(start / CHUNK_SECONDS),
-    startSeconds: start,
-    lengthSeconds: Math.max(0, fedEnd - start),
-    nominalEndSeconds: nominalEnd,
-    isLast,
+    start: lead ? Math.max(0, start - SOUND_PAD_SECONDS) : start,
+    end: tail ? Math.min(durationSeconds, end + SOUND_PAD_SECONDS) : end,
   };
 }
 
-/** 这条音轨一共要跑几段（开跑前告诉用户「分 N 段」，以及算进度分母）。 */
-export function countChunks(durationSeconds: number): number {
-  if (!(durationSeconds > 0)) return 0;
-  return Math.ceil(durationSeconds / CHUNK_SECONDS);
+/** 只有音乐或底噪时引擎会把一两个词撑满整个窗口：最后一个词后面还拖着这么久的响声。 */
+const MADE_UP_SECONDS = 8;
+/** 对齐把相邻的词钉得这么近，就是没在声音里找到它们。 */
+const PINNED_SECONDS = 0.06;
+
+/**
+ * 引擎在没人说话的地方照样会编话，认得出三个样子：整句落在静音里；说完两三个字以后还拖着一长段响声；
+ * 对齐把词钉在几乎同一刻。静音不算响声，「说一句停十秒再说一句」不受影响。
+ */
+export function isMadeUp(segment: EngineSegment, silences: readonly Span[]): boolean {
+  const spoken = segment.tokens.filter((token) => /[\p{L}\p{N}]/u.test(token.text));
+  const last = spoken.at(-1);
+  if (!last) return true;
+  if (silences.some((s) => segment.start >= s.start - PAUSE_NEAR_SECONDS && last.alignedAt <= s.end)) return true;
+  const sounding = (span: Span) => silences.reduce(
+    (left, s) => left - Math.max(0, Math.min(s.end, span.end) - Math.max(s.start, span.start)), span.end - span.start);
+  const seconds = sounding(segment);
+  const letters = spoken.reduce((sum, token) => sum + token.text.trim().length, 0);
+  if (letters / seconds < 0.6 && sounding({ start: last.alignedAt, end: segment.end }) >= MADE_UP_SECONDS) return true;
+  const gaps = spoken.slice(1).map((token, i) => token.alignedAt - spoken[i].alignedAt).sort((a, b) => a - b);
+  // 只有两个词的短句可能真说得这么快，要整段够长才算。
+  return gaps.length > (seconds >= MADE_UP_SECONDS ? 0 : 1) && gaps[Math.floor((gaps.length - 1) / 2)] < PINNED_SECONDS;
+}
+
+/** 前后两个词（各自的词尾）之间的停顿。 */
+function pauseBetween(previousEnd: number, end: number, silences: readonly Span[]): Span | undefined {
+  const pauses = silences.filter((s) => {
+    const middle = (s.start + s.end) / 2;
+    return middle > previousEnd && middle <= end
+      && (s.end - s.start >= PAUSE_SECONDS || Math.abs(s.start - previousEnd) <= PAUSE_NEAR_SECONDS);
+  });
+  return pauses.length ? { start: pauses[0].start, end: pauses[pauses.length - 1].end } : undefined;
+}
+
+/** 停顿没量出来时，第几个词从哪里开始。 */
+function headFinder(ends: readonly { text: string; end: number }[]): (index: number) => number {
+  const han = (index: number) => ends[index].text.match(HAN)?.length ?? 0;
+  const took = (index: number) => ends[index].end - (ends[index - 1]?.end ?? 0);
+  const paces = ends.flatMap((_, i) => (i && han(i) ? [took(i) / han(i)] : [])).sort((x, y) => x - y);
+  const pace = paces[Math.floor(paces.length / 2)] ?? 0;
+  return (index) => {
+    const usual = pace * han(index);
+    return ends[index].end - (usual && took(index) - usual > HIDDEN_PAUSE_SECONDS ? usual : LONGEST_WORD_SECONDS);
+  };
 }
 
 /**
- * 把引擎对某一段的回答折进全局时间轴，并决定游标推到哪。
- * `rawSegments` 的时间是**段内相对秒数**，这里统一加上段偏移，外面拿到的永远是全局时间。
+ * 引擎听完一块 → 整条时间轴上的词。连着说时一个词从上一个词的词尾开始；隔着停顿就贴到量出来的静音边界。
+ * 真听见的字一个都不丢，只丢编出来的整句。
  */
-export function acceptChunkSegments(
-  plan: LocalSpeechChunkPlan,
-  rawSegments: readonly { start: number; end: number; text: string }[],
-): { kept: LocalSpeechSegment[]; nextCursorSeconds: number } {
-  const shifted: LocalSpeechSegment[] = [];
-  for (const raw of rawSegments) {
-    const start = Number(raw.start);
-    const end = Number(raw.end);
-    const text = typeof raw.text === "string" ? raw.text.trim() : "";
-    if (!Number.isFinite(start) || !text) continue;
-    shifted.push({
-      start: plan.startSeconds + start,
-      end: plan.startSeconds + (Number.isFinite(end) ? Math.max(end, start) : start),
-      text,
-    });
+export function chunkWords(chunk: Span, heard: readonly EngineSegment[], silences: readonly Span[]): LocalSpeechWord[] {
+  const local = silences.map((s) => ({ start: s.start - chunk.start, end: s.end - chunk.start }));
+  // 引擎每次按 30 秒的窗口听，块比窗口短时它会在块外补的空白上接着「听」。
+  const real = heard.filter((segment) => segment.start < chunk.end - chunk.start && !isMadeUp(segment, local));
+  const ends = joinTokens(real.flatMap((segment) => segment.tokens))
+    .map((word) => ({ text: word.text, end: Math.min(chunk.end, chunk.start + word.alignedAt + ALIGNMENT_LAG_SECONDS) }));
+  const headOf = headFinder(ends);
+  const words: LocalSpeechWord[] = [];
+  for (let i = 0; i <= ends.length; i += 1) {
+    const last = words.at(-1);
+    const pause = pauseBetween(ends[i - 1]?.end ?? -Infinity, ends[i]?.end ?? Infinity, silences);
+    // 比静音起点还晚的词尾留着不动：那是低于门槛的轻尾音，多留一点安静，也不切掉字尾。
+    if (last && pause && last.end >= pause.start - TRAILING_SOUND_SECONDS && last.end <= pause.start + ALIGNMENT_LAG_SECONDS) {
+      last.end = Math.max(last.start, pause.start);
+    }
+    if (i === ends.length) break;
+    const { text, end } = ends[i];
+    const start = Math.max(chunk.start, last?.end ?? 0, pause ? pause.end : headOf(i));
+    words.push({ text, start, end: Math.max(start, end) });
   }
-  // 最后一段没有下一段可以接手，尾巴里的句子必须全收；中间段只收**名义段内开始**的句子。
-  const kept = plan.isLast ? shifted : shifted.filter((segment) => segment.start < plan.nominalEndSeconds);
-  const fedEndSeconds = plan.startSeconds + plan.lengthSeconds;
-  if (plan.isLast) return { kept, nextCursorSeconds: Math.max(fedEndSeconds, plan.startSeconds + MIN_ADVANCE_SECONDS) };
-
-  // 被采纳的句子**开始**在名义段内，但**结尾**可能伸进尾巴里（横跨边界的那一句）。
-  // 游标推到它的结尾 = 下一段从下一句的开头起跑：不重、不断。
-  // 若最后一句在名义段内就结束了（常见），就推到名义段尾——**不能**退回到句尾，
-  // 否则「一段里只有开头几秒有人说话、后面全是静音」时游标每轮只走几秒，
-  // 会变成一个能终止但永远跑不完的循环（这正是要在纯函数里钉死的那种坑）。
-  const lastEnd = kept.length > 0 ? kept[kept.length - 1].end : 0;
-  const advanced = Math.max(plan.nominalEndSeconds, Math.min(lastEnd, fedEndSeconds));
-  return { kept, nextCursorSeconds: Math.max(advanced, plan.startSeconds + MIN_ADVANCE_SECONDS) };
+  return words;
 }
 
-/** 把所有段的文本拼成整篇（句间用换行，与云端 verbose_json 的 `text` 同一形状）。 */
-export function joinSegmentText(segments: readonly LocalSpeechSegment[]): string {
-  return segments.map((segment) => segment.text).join("\n");
+/**
+ * 引擎把英文词切成几截（靠前导空格分词），标点单独一截：不带前导空格的拉丁字母数字接回上一截，
+ * 标点跟着前面那个词。汉字一截就是一个词。
+ */
+function joinTokens(tokens: readonly EngineToken[]): EngineToken[] {
+  const words: EngineToken[] = [];
+  for (const token of tokens) {
+    const text = token.text.trim();
+    if (!text) continue;
+    const last = words.at(-1);
+    const glued = last && !/^\s/.test(token.text) && (
+      /^[\p{P}]+$/u.test(text)
+      || (/[\p{Script=Latin}\p{N}'’-]$/u.test(last.text) && /^[\p{Script=Latin}\p{N}'’-]/u.test(text))
+      || (/[\p{Script=Latin}\p{N}][.,]$/u.test(last.text) && /^[\p{Script=Latin}\p{N}]/u.test(text))
+    );
+    if (glued) {
+      last.text += text;
+      // 标点不发声，不把词尾往后拖。
+      if (!/^[\p{P}]+$/u.test(text)) last.alignedAt = Math.max(last.alignedAt, token.alignedAt);
+    } else {
+      words.push({ text, alignedAt: token.alignedAt });
+    }
+  }
+  return words;
 }

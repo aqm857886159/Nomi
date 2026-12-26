@@ -58,6 +58,8 @@ export type LaneToolOutcome =
 export type LaneToolExecutionContext = {
   toolCallId: string
   signal: AbortSignal
+  /** 跑得久的工具给创作者报一句进度；对话里那一行原地换字。 */
+  onProgress?: (note: string) => void
   /**
    * 这次调用**真的**是怎么过闸的（`laneApprovalGate.decisionFor`）。写回执时读它。
    *

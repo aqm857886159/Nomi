@@ -6,14 +6,12 @@
 // ⚠️ 切点 ≠ 镜头。detectShotCuts 返回的是**画面切换发生的时刻**（N 个切点）；
 // 一条视频因此被切成 **N+1 段镜头**（0→cut1、cut1→cut2、…、cutN→片尾）。
 // 「按镜头拆」那个已有功能列的是切点本身（在切点处抽帧），和这里的语义不同，别混。
+import type { TimedSegment } from "../catalog/transcriptSegments";
 import { quantizeShotSeconds } from "../shared/canvas/shotTime";
 
 /** whisper verbose_json 的 segment（只取我们用得上的三个字段）。 */
-export type TranscriptSegment = {
-  start: number;
-  end: number;
-  text: string;
-};
+/** 一句台词；引擎给了逐词时间时带 `words`（和转写出口同一个形状）。 */
+export type TranscriptSegment = TimedSegment;
 
 export type ShotBoundary = {
   /** 1-based 镜号，直接当分镜表的「镜」列。 */

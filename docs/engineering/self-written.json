@@ -1963,6 +1963,10 @@
       "reason": "创作向视频处理：抽帧、切镜检测、深度、拆解"
     },
     {
+      "path": "electron/video/transcriptListening.ts",
+      "reason": "素材听写的编排：读没听过的素材时起一次本机转写、报还要多久、缺文件先问创作者；识别引擎是 whisper.cpp，结果只落在 transcriptCache"
+    },
+    {
       "path": "electron/video/understanding.ts",
       "reason": "创作向视频处理：抽帧、切镜检测、深度、拆解"
     },

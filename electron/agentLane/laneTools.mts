@@ -235,7 +235,7 @@ export function createLaneTools(
       ...(descriptor.prepareArguments
         ? { prepareArguments: descriptor.prepareArguments }
         : {}),
-      execute: async (toolCallId, params, parentSignal) => {
+      execute: async (toolCallId, params, parentSignal, onUpdate) => {
         parentSignal?.throwIfAborted();
         const fail = (error: unknown): never => {
           if (parentSignal?.aborted) throw parentSignal.reason;
@@ -277,6 +277,7 @@ export function createLaneTools(
         const execution = async () => descriptor.execute(bound.data, {
           toolCallId,
           signal,
+          ...(onUpdate ? { onProgress: (note: string) => onUpdate({ content: [{ type: 'text', text: note }], details: {} }) } : {}),
           ...(() => { const decision = approvalDecision?.(toolCallId); return decision ? { approvalDecision: decision } : {}; })(),
           ...(() => { const answer = approvalAnswer?.(toolCallId); return answer ? { approvalAnswer: answer } : {}; })(),
         });

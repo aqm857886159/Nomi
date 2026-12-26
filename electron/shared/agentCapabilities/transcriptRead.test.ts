@@ -109,6 +109,8 @@ describe("transcript.read capability & MCP/Lane projection", () => {
     expect(findTranscriptPiInputSchema.safeParse({ query: "price", maxMatches: 0 }).success).toBe(false);
 
     expect(transcriptReadInputForAlias("unknown", {})).toBeUndefined();
+    // 点头下载：应用内和外部是同一个参数。
+    expect(transcriptReadInputForAlias(TRANSCRIPT_READ_ALIASES.read, { allowDownload: true })).toEqual({ operation: "read_transcript", allowDownload: true });
     expect(transcriptReadInputForAlias(TRANSCRIPT_READ_ALIASES.read, { fromFrame: 0 })).toEqual({
       operation: "read_transcript",
       fromFrame: 0,
@@ -209,9 +211,9 @@ describe("transcript.read capability & MCP/Lane projection", () => {
       await adapter.tryExecute({ toolCallId: "tc-3", toolName: "read_transcript", args: {} }, abortedController.signal),
     ).toEqual({ ok: false, code: "capability_cancelled", message: "capability_cancelled" });
 
-    expect(
+    await expect(
       executeTranscriptReadCapability(project.id, { operation: "find_transcript", query: "hook" }),
-    ).toMatchObject({ operation: "find_transcript", totalMatches: 1 });
+    ).resolves.toMatchObject({ operation: "find_transcript", totalMatches: 1 });
 
     adapter.dispose();
     expect(

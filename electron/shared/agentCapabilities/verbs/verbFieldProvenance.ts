@@ -76,6 +76,7 @@ const RAW: Readonly<Record<string, Readonly<Record<string, readonly VerbFieldPro
     fromFrame: ["model-authored", "from-read:read_transcript.nextFromFrame", "from-read:find_transcript.startFrame"],
     toFrame: ["model-authored", "from-read:find_transcript.endFrame"],
     maxSegments: ["model-authored"],
+    allowDownload: ["model-authored"],
   },
   find_transcript: {
     query: ["model-authored"],
