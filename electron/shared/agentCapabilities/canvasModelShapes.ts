@@ -18,10 +18,10 @@
 // **恰好卡在上限**（实测 28047 / max 28047，零余量）——把 typed 形状接进共享契约会让
 // `tools/list` 当场顶穿。它由 `check:model-schema` 登记成身份式债，到阶段 4（工具数量
 // 收敛腾出字节）归零。登记不是防线，但它至少让这条债不会被忘掉（R28）。
-import { TRANSITION_TYPES } from "../timeline/transitionTypes";
 import { z } from "zod";
 
 import { jsonTolerantArray } from "./jsonArgTolerance";
+import type { PlanAnchor, PlanShot } from "../storyboard/storyboardPlan";
 
 /**
  * 生成参数的值。**不是 `z.unknown()`**：`z.record(z.unknown())` 发布出去是
@@ -33,6 +33,9 @@ const generationParamValueSchema = z.union([z.string(), z.number(), z.boolean()]
 
 // ── 分镜方案 schema（propose_storyboard_plan 的参数；镜像渲染层 StoryboardPlan，
 // electron/renderer 进程隔离故两处各一份，与 plannedNodeSchema 同例）。──
+// 每一格都得是方案自己存的字段：`satisfies` 不许这里多出方案没有的键，`.strict()` 不许助手多填。
+// 以前收着台词、字幕、转场三格，方案里没有它们的家，解析时静默丢掉（2026-12-26）。
+type StoredBy<Row> = Partial<Record<keyof Row, z.ZodTypeAny>>;
 const storyboardAnchorSchema = z.object({
   id: z
     .string()
@@ -50,7 +53,7 @@ const storyboardAnchorSchema = z.object({
     .enum(["all", "selective"])
     .optional()
     .describe("all covers every shot, selective only named shots."),
-});
+} satisfies StoredBy<PlanAnchor>).strict();
 
 const storyboardShotSchema = z.object({
   index: z.number().int().describe("Script order from 1."),
@@ -84,26 +87,15 @@ const storyboardShotSchema = z.object({
   modeId: z
     .string()
     .optional()
-    .describe("modelKey mode/variant. Omit for default."),
+    .describe("Omit for default."),
+  variantId: z
+    .string()
+    .optional()
+    .describe("Such as fast or mini."),
   params: z
     .record(generationParamValueSchema)
     .optional()
     .describe("Declared model keys only. Omit for defaults."),
-  subtitle: z
-    .string()
-    .optional()
-    .describe("Exact caption."),
-  dialogue: z
-    .string()
-    .optional()
-    .describe("Speaker and exact line."),
-  transition: z
-    .object({
-      type: z.enum(TRANSITION_TYPES).describe("Transition type."),
-      durationFrames: z.number().int().positive().describe("Duration in frames.").optional(),
-    })
-    .optional()
-    .describe("To next shot. cut is hard. Omit if unspecified."),
   keyframe: z
     .object({
       enabled: z
@@ -126,10 +118,11 @@ const storyboardShotSchema = z.object({
         .record(generationParamValueSchema)
         .optional()
         .describe("Declared image model parameters."),
-    })
+    } satisfies StoredBy<NonNullable<PlanShot["keyframe"]>>)
+    .strict()
     .optional()
     .describe("This shot's first-frame plan."),
-});
+} satisfies StoredBy<PlanShot>).strict();
 
 export const storyboardPlanParamsSchema = z.object({
   title: z.string().describe("Short plan title in the user's language."),

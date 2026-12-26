@@ -28,15 +28,6 @@ export const PARTIAL_LOCAL = Object.freeze({
   'lint:ci': { by: 'lint:changed', note: '全库 eslint 总警告数只在 CI 数；推送前只查改动文件（警告数不得比 base 多、错误一律拦）' },
 })
 
-/** typecheck 不覆盖的目录（没有任何 tsc program 编译它们）：改了这些不会选中 typecheck，诚实标明，不假装覆盖。 */
-export const TYPECHECK_NOT_COVERED = Object.freeze([
-  'tests/ux/**（.tsx / .ts 走查与夹具）',
-  'tests/agent-system/**',
-  'evals/**（非 *.test.ts 的文件）',
-  'packages/**、workers/**',
-  'scripts/**/*.mts、*.cts（只有 *.ts 在 tsconfig.test.json 里）',
-])
-
 /** 只在 CI 跑的门及理由。每个门只能出现一次；理由是写给下一个想把它接进来的人看的。 */
 export const CI_ONLY = Object.freeze([
   {

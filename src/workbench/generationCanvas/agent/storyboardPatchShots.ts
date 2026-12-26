@@ -43,7 +43,7 @@ function selectedPositions(plan: StoryboardPlan, input: StoryboardPatchShotsInpu
 }
 
 function patchShot(shot: PlanShot, patch: StoryboardPatchShotsInput['patch']): PlanShotPatch {
-  const next: Omit<Partial<PlanShot>, 'modelKey' | 'modelVendor'> = {}
+  const next: Omit<Partial<PlanShot>, 'modelKey' | 'modelVendor' | 'variantId'> = {}
   if (patch.promptAppend !== undefined) {
     next.prompt = `${shot.prompt}${shot.prompt ? '，' : ''}${patch.promptAppend}`
     next.promptSegments = undefined
@@ -58,7 +58,11 @@ function patchShot(shot: PlanShot, patch: StoryboardPatchShotsInput['patch']): P
   // The capability schema already requires modelKey and modelVendor together; the pair is written as one
   // value here too (PlanShotPatch forbids a lone half). A model identity change cannot reuse a mode chosen
   // for the previous model; params stay because aspectRatio may arrive in the same patch.
-  if (patch.modelKey !== undefined) return { ...next, modelKey: patch.modelKey, modelVendor: patch.modelVendor, modeId: undefined }
+  // The variant belongs to the model: naming the same model again keeps the row's variant, a new one starts at its default.
+  if (patch.modelKey !== undefined) {
+    const sameModel = patch.modelKey === shot.modelKey && patch.modelVendor === shot.modelVendor
+    return { ...next, modelKey: patch.modelKey, modelVendor: patch.modelVendor, modeId: undefined, variantId: sameModel ? shot.variantId : undefined }
+  }
   return next
 }
 
