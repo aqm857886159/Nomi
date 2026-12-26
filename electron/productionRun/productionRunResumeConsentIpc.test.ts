@@ -54,7 +54,7 @@ describe("U007: Task Center manual resume stamps humanGesture on trusted rendere
     const observed: RunCommand[] = [];
     vi.spyOn(service, "command").mockImplementation(async (_projectId, _runId, cmd) => {
       observed.push(cmd);
-      return { run: draft, events: [] };
+      return { run: draft as unknown as RunCommandResult["run"], events: [] };
     });
     cleanups.push(registerProductionRunIpc(service, { now }));
 
