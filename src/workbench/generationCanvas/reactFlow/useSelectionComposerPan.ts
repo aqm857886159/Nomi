@@ -7,6 +7,7 @@ import type { CanvasGroupBox } from '../components/GroupFrame'
 import { useAutoFitOnLoad } from '../components/useAutoFitOnLoad'
 import { useGenerationViewStore } from '../../generation/list/generationViewStore'
 import { useWorkbenchStore } from '../../workbenchStore'
+import { resolveNodeVisualSize } from '../nodes/nodeSizing'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { nodeSelectedModelAddress } from '../nodes/controls/parameterControlModel'
 import { CANVAS_FOCUS_MAX_ZOOM } from './focusViewportRecovery'
@@ -58,8 +59,12 @@ export function useSelectionComposerPan(
       const [id] = state.selectedNodeIds
       if (state.selectedNodeIds === previous.selectedNodeIds ||
         (state.selectedNodeIds.length === 1 && previous.selectedNodeIds.length === 1 && previous.selectedNodeIds[0] === id)) return
+      // A plan may also wire its last card before the first frame. That is not a user derivation.
+      const insertion = state.insertionReveal !== previous.insertionReveal ? state.insertionReveal : null
+      if (insertion?.kind === 'background') return
       stop()
       if (!id || state.selectedNodeIds.length !== 1 || dragging.current || pointerDownOnPane || (host && hasMarqueeSelection(host))) return
+      const manual = insertion?.kind === 'manual' ? new Set(insertion.ids) : null
       const previousNodes = renderedNodesRef.current
       const deadline = performance.now() + 500
       const reveal = (derived: boolean) => {
@@ -77,8 +82,18 @@ export function useSelectionComposerPan(
         }
         const viewport = getViewport()
         const editor = selectedEditor(host, node, viewport.zoom)
-        if (!editor) return
-        const next = revealEditor(viewport, editingView(host), editor, derived, latest.selectedNodeIds.length, dragging.current)
+        const view = editingView(host)
+        if (!view.width || !view.height) return
+        const bounds = manual ? unionCanvasFitBounds(latest.nodes
+          .filter(card => manual.has(card.id) && (card.categoryId || 'shots') === (node.categoryId || 'shots'))
+          .map(card => ({ ...card.position, ...resolveNodeVisualSize(card) }))) : null
+        let next: Viewport | null = null
+        if (bounds) {
+          const fittingEditor = editingBoundsFitInView(bounds, view, editor) ? editor : null
+          next = fitEditingBounds(bounds, view, fittingEditor, viewport.zoom)
+        } else if (editor) {
+          next = revealEditor(viewport, view, editor, derived, latest.selectedNodeIds.length, dragging.current)
+        }
         if (next) {
           animating = true
           animate(next.zoom, next, 200, () => { animating = false })
@@ -88,7 +103,7 @@ export function useSelectionComposerPan(
         // A derivation adds and connects the card in separate synchronous store writes.
         // Use the graph at the first frame, before waiting for the editor or model.
         const mode = selectionRevealMode(id, previousNodes, useGenerationCanvasStore.getState().edges)
-        if (mode) frame.current = requestAnimationFrame(() => reveal(mode === 'fit'))
+        if (manual || mode) frame.current = requestAnimationFrame(() => reveal(mode === 'fit'))
       })
     })
     return () => {

@@ -210,6 +210,8 @@ export type GenerationCanvasState = {
   unreadCanvasContent: UnreadCanvasContent | null
   workflowTemplates: CanvasWorkflowTemplate[]
   selectedNodeIds: string[]
+  /** Session-only intent published with the selection. Positioned derivations use their edges. */
+  insertionReveal: { kind: 'manual'; ids: string[] } | { kind: 'background' } | null
   pendingConnectionSourceId: string
   pendingConnectionSourceSide: ConnectionAnchorSide
   pendingConnectionSourceKind: ConnectionEndpointKind

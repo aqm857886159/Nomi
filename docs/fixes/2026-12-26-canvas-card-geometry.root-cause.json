@@ -1,0 +1,318 @@
+{
+  "schema_version": 3,
+  "context": {
+    "kind": "not-context-related",
+    "evidence": "Placement and visibility depend on the rendered dimensions and the current viewport."
+  },
+  "id": "2026-12-26-canvas-card-geometry",
+  "problem_type": "Canvas actions ignore final rendered geometry",
+  "symptom": "Selected and newly added cards disappear at overview scale, offscreen model changes lose the menu and portrait cards overlap.",
+  "direct_cause": "Kind-only rows, independent resize patches and transient DOM visibility omit final card and viewport bounds.",
+  "class_root": "Placement and interaction decisions were made before the destination geometry was known.",
+  "affected_population": [
+    "Creators adding or revising canvas cards and switching a failed task model"
+  ],
+  "scope_paths": [
+    "src/workbench/generationCanvas/store/resolveInsertionPosition.ts",
+    "src/workbench/generationCanvas/agent/trajectoryLayout.ts",
+    "src/workbench/generationCanvas/reactFlow/useSelectionComposerPan.ts",
+    "src/workbench/generationCanvas/reactFlow/canvasViewportScale.ts",
+    "src/workbench/observability/failureActionPorts.ts",
+    "src/workbench/generationCanvas/agent/applyCanvasToolCall.ts",
+    "src/workbench/generationCanvas/store/canvasNodeActions.ts",
+    "src/workbench/generationCanvas/store/canvasStoreTypes.ts",
+    "src/workbench/generationCanvas/store/generationCanvasStore.ts",
+    "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlowNodes.tsx",
+    "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlow.tsx",
+    "electron/shared/canvas/canvasNodeLayout.ts"
+  ],
+  "entry_points": [
+    "Manual canvas add and selection",
+    "Task Center switch model",
+    "Storyboard landing and revision",
+    "Batch parameter edits"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "The card projection, placement safety margin and user versus agent reveal policy are owned by this application.",
+  "invariants": [
+    "Fit manual additions together without moving the viewport for agent batches. Only move resized or new cards. Open the picker on the settled target."
+  ],
+  "invariant_owner_layer": {
+    "layer": "src/workbench/generationCanvas/store/resolveInsertionPosition.ts",
+    "tests": [
+      "src/workbench/generationCanvas/store/canvasCardLayout.test.ts",
+      "src/workbench/generationCanvas/reactFlow/useSelectionComposerPan.test.ts",
+      "src/workbench/generationCanvas/reactFlow/canvasViewportScale.test.ts",
+      "src/workbench/taskCenter/taskCenterFailureLead.test.tsx"
+    ]
+  },
+  "detected_by": "user",
+  "recurrence_check_on": "2027-01-09",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/reactFlow/generationFlowNodeContext.tsx",
+      "symbol": "CanvasNodeActions"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/reactFlow/useSelectionComposerPan.ts",
+      "symbol": "insertionReveal"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/store/canvasGroupMoveActions.ts",
+      "symbol": "CanvasNodeActions"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/store/canvasNodeActions.ts",
+      "symbol": "CanvasNodeActions"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/store/canvasNodeActions.ts",
+      "symbol": "insertionReveal"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/store/canvasNodeActions.ts",
+      "symbol": "resolveAspectUpdates"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/store/canvasStoreTypes.ts",
+      "symbol": "CanvasNodeActions"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/store/canvasTidyActions.ts",
+      "symbol": "CanvasNodeActions"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/store/generationCanvasStore.ts",
+      "symbol": "resolveGroupInsertionDelta"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/store/resolveInsertionPosition.ts",
+      "symbol": "resolveGroupInsertionDelta"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/taskCenter/TaskCenterPanel.tsx",
+      "symbol": "openNodeModelPickerWhenReady"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/canvas/canvasNodeLayout.ts",
+      "symbol": "plannedFootprint"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/agent/applyCanvasToolCall.ts",
+      "symbol": "layoutStoryboardNodes"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/agent/applyCanvasToolCall.ts",
+      "symbol": "layoutPlannedNodes"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/agent/trajectoryLayout.ts",
+      "symbol": "layoutStoryboardNodesWith"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/director/agent/applyDirectorWrite.ts",
+      "symbol": "layoutPlannedNodes"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/director/agent/createCameraMoveReferenceNode.ts",
+      "symbol": "layoutPlannedNodes"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/director/agent/createStagingReferenceNode.ts",
+      "symbol": "layoutPlannedNodes"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/NodeErrorReport.tsx",
+      "symbol": "openNodeModelPickerWhenReady"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/NodeParameterControls.tsx",
+      "symbol": "buildAspectRatioNodePatch"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/reactFlow/canvasViewportScale.ts",
+      "symbol": "inverseViewportScale"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlow.tsx",
+      "symbol": "useSelectionComposerPan"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlowNodes.tsx",
+      "symbol": "selectionOutline"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/reactFlow/useCanvasArrivalHint.ts",
+      "symbol": "selectionRevealMode"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/reactFlow/useSelectionComposerPan.ts",
+      "symbol": "selectionRevealMode"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/store/generationCanvasStore.ts",
+      "symbol": "createCanvasNodeActions"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/store/resolveInsertionPosition.ts",
+      "symbol": "buildAspectRatioNodePatch"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/observability/failureActionPorts.ts",
+      "symbol": "visibleNode"
+    }
+  ],
+  "door_reduction": {
+    "before": 28,
+    "after": 28,
+    "why_not": "Parameter controls and agent plans express different edits. Selection, arrival hints and failure controls consume the same canvas geometry for distinct actions."
+  },
+  "generality_proof": "The store handles individual and batch ratio changes before publishing patches. Shared layout consumes occupied sizes for every kind. The flow shell and focus wait apply independently of card content.",
+  "shared_boundaries": [
+    {
+      "path": "src/workbench/generationCanvas/store/resolveInsertionPosition.ts",
+      "symbol": "resolveAspectUpdates",
+      "responsibility": "Apply real card bounds against stationary siblings for all ratio writes"
+    },
+    {
+      "path": "src/workbench/generationCanvas/agent/trajectoryLayout.ts",
+      "symbol": "layoutStoryboardNodes",
+      "responsibility": "Inject rendered footprints into storyboard rows"
+    },
+    {
+      "path": "src/workbench/generationCanvas/reactFlow/useSelectionComposerPan.ts",
+      "symbol": "useSelectionComposerPan",
+      "responsibility": "Fit only the continuous manual insertion sequence"
+    },
+    {
+      "path": "src/workbench/generationCanvas/reactFlow/canvasViewportScale.ts",
+      "symbol": "selectionOutline",
+      "responsibility": "Keep selected shells legible at low zoom"
+    },
+    {
+      "path": "src/workbench/observability/failureActionPorts.ts",
+      "symbol": "openNodeModelPickerWhenReady",
+      "responsibility": "Wait for the focused canvas control to settle before opening it"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/workbench/generationCanvas/store/resolveInsertionPosition.ts",
+      "entry_point": "resolveAspectUpdates",
+      "disposition": "enforced",
+      "evidence": "Apply real card bounds against stationary siblings for all ratio writes"
+    },
+    {
+      "path": "src/workbench/generationCanvas/agent/trajectoryLayout.ts",
+      "entry_point": "layoutStoryboardNodes",
+      "disposition": "enforced",
+      "evidence": "Inject rendered footprints into storyboard rows"
+    },
+    {
+      "path": "src/workbench/generationCanvas/reactFlow/useSelectionComposerPan.ts",
+      "entry_point": "useSelectionComposerPan",
+      "disposition": "enforced",
+      "evidence": "Fit only the continuous manual insertion sequence"
+    },
+    {
+      "path": "src/workbench/generationCanvas/reactFlow/canvasViewportScale.ts",
+      "entry_point": "selectionOutline",
+      "disposition": "enforced",
+      "evidence": "Keep selected shells legible at low zoom"
+    },
+    {
+      "path": "src/workbench/observability/failureActionPorts.ts",
+      "entry_point": "openNodeModelPickerWhenReady",
+      "disposition": "enforced",
+      "evidence": "Wait for the focused canvas control to settle before opening it"
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Every aspect change or virtualized offscreen target can repeat these failures.",
+    "same_class_scan": [
+      "Checked landedShotIntent.applyAgentRevision, NodeParameterControls and create_canvas_nodes. Existing trajectoryLayout tests use default dimensions and miss vertical metadata."
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "src/workbench/generationCanvas/store/resolveInsertionPosition.ts",
+    "invariant": "Both single and batch ratio updates place changed cards against rendered siblings before publishing.",
+    "failure_mode": "Stationary siblings are obstacles only. The shared placement search returns a free displacement for each conflicting resized card.",
+    "exception_policy": "none",
+    "strategy": "Use the same occupiedSize and exact placement kernel for resized cards and inject occupied sizes into the shared batch layout.",
+    "artifacts": [
+      "src/workbench/generationCanvas/store/resolveInsertionPosition.ts",
+      "src/workbench/generationCanvas/agent/trajectoryLayout.ts",
+      "src/workbench/generationCanvas/reactFlow/useSelectionComposerPan.ts",
+      "src/workbench/generationCanvas/reactFlow/canvasViewportScale.ts",
+      "src/workbench/observability/failureActionPorts.ts",
+      "src/workbench/generationCanvas/agent/applyCanvasToolCall.ts",
+      "src/workbench/generationCanvas/store/canvasNodeActions.ts",
+      "src/workbench/generationCanvas/store/canvasStoreTypes.ts",
+      "src/workbench/generationCanvas/store/generationCanvasStore.ts",
+      "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlowNodes.tsx",
+      "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlow.tsx",
+      "electron/shared/canvas/canvasNodeLayout.ts"
+    ]
+  },
+  "regression_tests": [
+    "src/workbench/generationCanvas/store/canvasCardLayout.test.ts",
+    "src/workbench/generationCanvas/reactFlow/useSelectionComposerPan.test.ts",
+    "src/workbench/generationCanvas/reactFlow/canvasViewportScale.test.ts",
+    "src/workbench/taskCenter/taskCenterFailureLead.test.tsx"
+  ],
+  "class_regression_tests": [
+    "src/workbench/generationCanvas/store/canvasCardLayout.test.ts",
+    "src/workbench/generationCanvas/reactFlow/useSelectionComposerPan.test.ts",
+    "src/workbench/generationCanvas/reactFlow/canvasViewportScale.test.ts",
+    "src/workbench/taskCenter/taskCenterFailureLead.test.tsx"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "src/workbench/generationCanvas/agent/applyCanvasToolCall.ts"
+    ],
+    "rationale": "Removed planning before metadata assembly."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "Renderer card dimensions and gesture intent are application state independent of library version.",
+    "exit_criteria": []
+  },
+  "migration": "No persisted schema changes. Saved positions are preserved until an explicit edit.",
+  "residual_risks": [
+    "Recheck six manual adds, three resized images and fifteen storyboard cards on the review date. Reopen on any overlap or agent camera movement. Full Electron replay pending."
+  ]
+}

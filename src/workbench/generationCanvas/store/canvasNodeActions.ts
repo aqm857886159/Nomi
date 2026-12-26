@@ -1,7 +1,7 @@
 import { markStoryboardOverrides, overriddenShotFields } from '../model/storyboardOverrides'
 import { createEdgeId, createGenerationNode, removeNodes, upsertNode } from '../model/graphOps'
 import { normalizeParameterEdges } from '../model/parameterReferenceSlots'
-import { occupiedSize, resolveInsertionPosition } from './resolveInsertionPosition'
+import { occupiedSize, resolveAspectUpdates, resolveInsertionPosition } from './resolveInsertionPosition'
 import { readCanvasView, stageCanvasRect, visibleCanvasRect, visibleInsertionBounds, visibleInsertionPoint } from './canvasVisibleArea'
 import { createCanvasTidyActions } from './canvasTidyActions'
 import { applyBatchNodeMovesWithWholeGroups } from './canvasGroupMoveActions'
@@ -137,6 +137,16 @@ export const createCanvasNodeActions: CanvasSliceCreator<CanvasNodeActions> = (s
       let nextNodes = state.nodes
       for (const nextNode of created) nextNodes = upsertNode(nextNodes, nextNode)
       state.nodes = nextNodes
+      const source = getActiveCanvasGestureContext()?.source ?? 'user'
+      if (source !== 'user' || inputs.length > 1) {
+        state.insertionReveal = { kind: 'background' }
+      } else if (!inputs[0].position && lastSelectableId !== null) {
+        const previous = state.insertionReveal?.kind === 'manual' ? state.insertionReveal.ids : []
+        const continuing = state.selectedNodeIds.length === 1 && previous.at(-1) === state.selectedNodeIds[0]
+        state.insertionReveal = { kind: 'manual', ids: [...(continuing ? previous : []), lastSelectableId] }
+      } else {
+        state.insertionReveal = null
+      }
       if (lastSelectableId !== null) state.selectedNodeIds = [lastSelectableId]
       state.pendingConnectionSourceId = ''
       state.pendingConnectionSourceSide = 'right'
@@ -155,6 +165,9 @@ export const createCanvasNodeActions: CanvasSliceCreator<CanvasNodeActions> = (s
     const existing = get().nodes.find((candidate) => candidate.id === nodeId)
     if (!existing) return
     if (!options?.origin && options?.history !== false) patch = markStoryboardOverrides(existing, patch)
+    if (patch.meta) {
+      patch = resolveAspectUpdates(get().nodes, [{ nodeId, patch }])[0].patch
+    }
     const identityChanged = changesShotIdentity(existing, patch)
     // 用户态内容与插件 envelope 编辑按统一撤销边界落点；状态机等运行态 patch 不打。
     // 插件只能通过这个 action 请求 state patch，因此不会产生绕过 undo 的第二条写路径。
@@ -186,7 +199,12 @@ export const createCanvasNodeActions: CanvasSliceCreator<CanvasNodeActions> = (s
   updateNodes: (updates) => {
     const currentState = get()
     const existingIds = new Set(currentState.nodes.map((node) => node.id))
-    const applicable = updates.filter((update) => existingIds.has(update.nodeId)).map(update => ({ ...update, patch: markStoryboardOverrides(currentState.nodes.find(node => node.id === update.nodeId)!, update.patch) }))
+    const applicable = resolveAspectUpdates(currentState.nodes, updates
+      .filter(update => existingIds.has(update.nodeId))
+      .map(update => ({
+        ...update,
+        patch: markStoryboardOverrides(currentState.nodes.find(node => node.id === update.nodeId)!, update.patch),
+      })))
     if (applicable.length === 0) return
     const identityChanged = applicable.some(({ nodeId, patch }) => changesShotIdentity(currentState.nodes.find(node => node.id === nodeId)!, patch))
     pushUndoSnapshot(currentState)

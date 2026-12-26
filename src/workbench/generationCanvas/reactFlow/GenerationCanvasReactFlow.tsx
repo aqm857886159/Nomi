@@ -239,7 +239,11 @@ function GenerationCanvasReactFlowInner({ readOnly = false }: { readOnly?: boole
 
   const { animateViewportTo, cancelViewportAnimation: cancelAnimation, isViewportAnimating, healViewport } = useReactFlowViewportAnimation({
     flow, zoomRef, offsetRef,
-    onAnimationActiveChange: (active) => active ? occlusion?.beginPause('viewport-animation') : occlusion?.endPause('viewport-animation'),
+    onAnimationActiveChange: (active) => {
+      hostRef.current?.toggleAttribute('data-viewport-animating', active)
+      if (active) occlusion?.beginPause('viewport-animation')
+      else occlusion?.endPause('viewport-animation')
+    },
     onAnimationSettled: rememberManualViewport,
   })
 

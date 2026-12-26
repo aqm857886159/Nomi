@@ -1,7 +1,9 @@
 import { getGenerationNodeFootprintSize, getNodeBaseSize } from '../model/generationNodeKinds'
 import type { GenerationCanvasNode, GenerationNodeKind } from '../model/generationCanvasTypes'
-import { resolveNodeVisualSize } from '../nodes/nodeSizing'
+import { readNodeAspectRatio } from '../nodes/aspectRatio'
+import { buildAspectRatioNodePatch, resolveNodeVisualSize } from '../nodes/nodeSizing'
 import {
+  overlaps,
   resolveInsertionPositionInAreaWith,
   resolveInsertionPositionWith,
   resolveExactGroupPlacement,
@@ -111,4 +113,44 @@ export function resolveGroupInsertionDelta(
   const categories = new Set(boxes.map(category))
   const occupied = (box: NodeBox) => ({ ...withOccupiedSize(box), categoryId: category(box) })
   return resolveExactGroupPlacement(footprint, boxes.map(occupied), existing.filter((box) => categories.has(category(box))).map(occupied), view)
+}
+
+type NodeUpdate = { nodeId: string; patch: Partial<GenerationCanvasNode> }
+
+/** Resolve a whole edit before publishing it. Agent revisions supply only meta, while
+ * the parameter control already supplies the bottom-anchored size and position. */
+export function resolveAspectUpdates(nodes: readonly GenerationCanvasNode[], updates: readonly NodeUpdate[]): NodeUpdate[] {
+  const resized = new Map<string, GenerationCanvasNode>()
+  const result = updates.map(update => {
+    const { nodeId, patch } = update
+    if (!patch.meta) return update
+    const before = nodes.find(node => node.id === nodeId)
+    if (!before || before.result?.url || (before.kind !== 'image' && before.kind !== 'video')) return update
+    const ratio = readNodeAspectRatio({ ...before, ...patch })
+    if (!ratio || ratio === readNodeAspectRatio(before)) return update
+    const geometry = patch.size ? patch : buildAspectRatioNodePatch(before, patch.meta, ratio)
+    const next = { ...before, ...geometry, ...patch }
+    const oldSize = resolveNodeVisualSize(before)
+    const size = resolveNodeVisualSize(next)
+    if (size.width === oldSize.width && size.height === oldSize.height) return update
+    resized.set(nodeId, next)
+    return { nodeId, patch: { ...geometry, ...patch } }
+  })
+  if (!resized.size) return result
+
+  // Only the edited cards may move. Settle top to bottom even if the selection was reversed.
+  const fixed = nodes.filter(node => !resized.has(node.id))
+  for (const card of [...resized.values()].sort((a, b) => a.position.y - b.position.y)) {
+    const size = resolveNodeVisualSize(card)
+    const collision = fixed.some(other => (other.categoryId || 'shots') === (card.categoryId || 'shots')
+      && overlaps(card.position, size, other.position, resolveNodeVisualSize(other)))
+    if (collision) {
+      const delta = resolveGroupInsertionDelta([card], fixed)
+      card.position = { x: card.position.x + delta.x, y: card.position.y + delta.y }
+      const update = result.find(entry => entry.nodeId === card.id)!
+      update.patch = { ...update.patch, position: card.position }
+    }
+    fixed.push(card)
+  }
+  return result
 }
