@@ -3,16 +3,16 @@
   "subject": "test-harness.mode-parameter-matrix",
   "lifecycle": "delivery",
   "authority_kind": "gateway",
-  "trust_domain": "main",
+  "trust_domain": "test",
   "fact_kind": "rule",
   "migration_status": "converged",
   "owner": {
-    "path": "electron/parity/__tests__/paramsKeysByMode.testkit.ts",
+    "path": "tests/parity/paramsKeysByMode.testkit.ts",
     "symbol": "testParamsKeysByMode"
   },
   "write_api": [
     {
-      "path": "electron/parity/__tests__/paramsKeysByMode.testkit.ts",
+      "path": "tests/parity/paramsKeysByMode.testkit.ts",
       "symbol": "testParamsKeysByMode"
     },
     {

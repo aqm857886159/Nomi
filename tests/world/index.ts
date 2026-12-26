@@ -6,7 +6,6 @@ import { assertRemovableTestRoot, cleanupTestTemp, makeTempDir } from "../../scr
 // 写盘锁（tests/setup/world/fsLock.ts）按调用帧认这个目录：这里的写放行，别处手写主人文件的在写的那一刻报错。
 // 走查（plain node）用 tsx 加载本文件，调同一份实现；不存在第二份。
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { ensureBuiltinModelSeeds, mutateCatalog, readCatalog } from "../../electron/catalog/catalogStore";
 import { createProject } from "../../electron/projects/repository";
@@ -61,13 +60,10 @@ export function isIssuedWorld(value: unknown): value is World {
   return isIssued(value) as boolean;
 }
 
-/**
- * 主目录也换成这一轮测试自己的空目录：产品按主目录找命令行工具和它的登录（即梦 / Codex），不换就会真的启动开发者
- * 装好、登录好的那一个去提交；装没装过的机器算出来的快照也不一样。
- */
-function activateEnv(settingsDir: string, projectsDir: string): () => void {
-  const homeDir = path.join(os.tmpdir(), "nomi-world-home");
-  fs.mkdirSync(homeDir, { recursive: true });
+type WorldDirs = { settingsDir: string; projectsDir: string; homeDir: string };
+
+/** 设置、项目和主目录一起切换，产品找不到开发者装好、登录好的命令行工具（即梦 / Codex）。 */
+function activateEnv({ settingsDir, projectsDir, homeDir }: WorldDirs): () => void {
   const next = { NOMI_SETTINGS_DIR: settingsDir, NOMI_PROJECTS_DIR: projectsDir, HOME: homeDir, USERPROFILE: homeDir };
   const previous = Object.keys(next).map((key) => [key, process.env[key]] as const);
   Object.assign(process.env, next);
@@ -83,9 +79,8 @@ function listOwnerFiles(settingsDir: string): string[] {
   return fs.readdirSync(settingsDir).filter((name) => OWNER_FILE_NAMES.has(name)).sort();
 }
 
-function makeWorld(rootDir: string, projects: unknown[], dirs?: { settingsDir: string; projectsDir: string }): World {
-  const settingsDir = dirs?.settingsDir ?? path.join(rootDir, "settings");
-  const projectsDir = dirs?.projectsDir ?? path.join(rootDir, "projects");
+function makeWorld(rootDir: string, projects: unknown[], dirs: WorldDirs): World {
+  const { settingsDir, projectsDir } = dirs;
   const world: World = {
     rootDir,
     settingsDir,
@@ -93,7 +88,7 @@ function makeWorld(rootDir: string, projects: unknown[], dirs?: { settingsDir: s
     userDataDir: path.join(rootDir, "user-data"),
     projects,
     producedFiles: listOwnerFiles(settingsDir),
-    activate: () => activateEnv(settingsDir, projectsDir),
+    activate: () => activateEnv(dirs),
     cleanup: () => cleanupTestTemp(rootDir),
   };
   return markWorldIssued(world) as World;
@@ -106,10 +101,15 @@ function worldRoot(given: string | undefined, prefix: string): string {
   return given;
 }
 
-function prepareDirs(rootDir: string, dirs?: { settingsDir?: string; projectsDir?: string }): void {
-  for (const dir of [dirs?.settingsDir ?? path.join(rootDir, "settings"), dirs?.projectsDir ?? path.join(rootDir, "projects"), path.join(rootDir, "user-data")]) {
+function prepareDirs(rootDir: string, dirs?: Pick<WorldSpec, "settingsDir" | "projectsDir">): WorldDirs {
+  const settingsDir = dirs?.settingsDir ?? path.join(rootDir, "settings");
+  const projectsDir = dirs?.projectsDir ?? path.join(rootDir, "projects");
+  for (const dir of [settingsDir, projectsDir, path.join(rootDir, "user-data")]) {
     fs.mkdirSync(dir, { recursive: true });
   }
+  // 显式传入的根可能已有文件。只用本世界新建的空目录，随根一起回收。
+  const homeDir = fs.mkdtempSync(path.resolve(rootDir, "home-"));
+  return { settingsDir, projectsDir, homeDir };
 }
 
 /** 让一个模型「选得到」的占位映射：每个发布方式一条（没写发布方式就按模型类型给一条）。 */
@@ -140,12 +140,12 @@ function selectableMappings(model: Payload): Payload[] {
 }
 
 export function buildWorld(spec: WorldSpec = {}): World {
-  const rootDir = worldRoot(spec.rootDir, "nomi-world-");
-  const settingsDir = spec.settingsDir ?? path.join(rootDir, "settings");
-  const projectsDir = spec.projectsDir ?? path.join(rootDir, "projects");
-  prepareDirs(rootDir, { settingsDir, projectsDir });
-  const restore = activateEnv(settingsDir, projectsDir);
+  const given = spec.rootDir;
+  const rootDir = worldRoot(given, "nomi-world-");
+  const dirs = prepareDirs(rootDir, spec);
+  const restore = activateEnv(dirs);
   const projects: unknown[] = [];
+  let world: World | undefined;
   try {
     if (spec.builtinSeeds !== false) ensureBuiltinModelSeeds();
     const c = spec.catalog;
@@ -167,27 +167,30 @@ export function buildWorld(spec: WorldSpec = {}): World {
     }
     for (const input of spec.projects ?? [{ name: "Untitled" }]) projects.push(createProject(input));
     for (const payload of spec.feedbackQueue ?? []) enqueueIntake(payload);
+    world = makeWorld(rootDir, projects, dirs);
+    return world;
   } finally {
     restore();
+    // 创建失败时调用方拿不到 cleanup。显式传入的根仍归调用方，只收新建的私有主目录。
+    if (!world) cleanupTestTemp(given === undefined ? rootDir : dirs.homeDir);
   }
-  return makeWorld(rootDir, projects, { settingsDir, projectsDir });
 }
 
 /** 把一份旧版真实数据当成这个世界的底：settings 类拷进设置根，projects 类是整份旧 profile。id / 短名见 listOldUserData。 */
 export function seedOldUserData(id: string, options: { rootDir?: string } = {}): World {
   const hit = resolveOldUserData(id) as { kind: "settings" | "projects"; dir: string };
   const rootDir = worldRoot(options.rootDir, "nomi-world-old-");
-  prepareDirs(rootDir);
+  const dirs = prepareDirs(rootDir);
   if (hit.kind === "settings") {
-    copyOldUserData(hit.dir, path.join(rootDir, "settings"));
-    return makeWorld(rootDir, []);
+    copyOldUserData(hit.dir, dirs.settingsDir);
+    return makeWorld(rootDir, [], dirs);
   }
   // projects 类是一整份旧 profile（userData/ 是设置根，项目库在里面或 home/ 下）：整份拷到 old-user，占位符换成这个位置。
   const profile = path.join(rootDir, "old-user");
   copyOldUserData(hit.dir, profile);
   const settingsDir = path.join(profile, "userData");
   const library = path.join(settingsDir, "Nomi Projects");
-  return makeWorld(rootDir, [], { settingsDir, projectsDir: fs.existsSync(library) ? library : path.join(rootDir, "projects") });
+  return makeWorld(rootDir, [], { ...dirs, settingsDir, projectsDir: fs.existsSync(library) ? library : dirs.projectsDir });
 }
 
 export const DAMAGE_KINDS = ["truncate", "invalid-json", "drop-field", "wrong-type", "empty", "bom"] as const;

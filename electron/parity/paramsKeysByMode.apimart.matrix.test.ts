@@ -1,3 +1,3 @@
-import { testParamsKeysByMode } from "./__tests__/paramsKeysByMode.testkit";
+import { testParamsKeysByMode } from "../../tests/parity/paramsKeysByMode.testkit";
 
 testParamsKeysByMode("apimart");

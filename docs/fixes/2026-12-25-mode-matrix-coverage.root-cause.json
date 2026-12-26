@@ -2,14 +2,16 @@
   "schema_version": 3,
   "id": "2026-12-25-mode-matrix-coverage",
   "problem_type": "Repeated test-host setup and single-file provider matrix",
-  "symptom": "A parameter matrix case took 314.6 seconds on a busy worker. All assertions passed but the 50% headroom check failed unrelated changes.",
-  "direct_cause": "One file serialised all providers. The simulated Run host rebuilt its registry and candidates on each request and equal target parameters were probed repeatedly.",
-  "class_root": "The fixture reconstructed catalog-derived objects without the version boundary used by the live host. The test runner entry named one file although work is independent across vendors.",
+  "symptom": "A parameter matrix case took 314.6 seconds on a busy worker and crossed the 50% headroom limit. The first split added four production import violations, one production archetype reader and a leftover home directory.",
+  "direct_cause": "One file serialised all providers and repeatedly rebuilt the same catalog and probes. Extraction placed a cross-layer fixture under electron/ and shared one home outside all world roots.",
+  "class_root": "The matrix mixed three lifetimes: the live catalog revision, a test file's independent workload and a world's private files. The test compiler exclusion alone did not establish test-only ownership.",
   "affected_population": [
     "Every full matrix run, especially busy workers and additions of modes or vendors."
   ],
   "scope_paths": [
-    "electron/parity/__tests__/paramsKeysByMode.testkit.ts",
+    "tests/parity/paramsKeysByMode.testkit.ts",
+    "tests/world/index.ts",
+    "scripts/testCapabilityDirIsolation.test.ts",
     "electron/parity/generationParityTestUtils.ts",
     "electron/parity/paramsKeysByMode.matrix.test.ts",
     "electron/parity/paramsKeysByMode.apimart.matrix.test.ts",
@@ -27,15 +29,17 @@
   "internal_only_reason": "The duplicate catalog and fixture setup are internal. Vitest sharding and the timeout policy remain unchanged.",
   "invariants": [
     "Each direction keeps both actual senders, all accepted and rejected observations, and both legacy relay samples.",
-    "Only identical probes in a stable fixture may share results. The next call after a catalog edit observes the new version."
+    "Only identical probes in a stable fixture may share results. The next call after a catalog edit observes the new version.",
+    "The cross-layer fixture belongs to tests. Every world owns a private home under its own root and restores the previous environment before cleanup."
   ],
   "invariant_owner_layer": {
-    "layer": "electron/parity/__tests__/paramsKeysByMode.testkit.ts",
+    "layer": "tests/parity/paramsKeysByMode.testkit.ts",
     "tests": [
       "electron/parity/paramsKeysByMode.matrix.test.ts",
       "electron/parity/paramsKeysByMode.apimart.matrix.test.ts",
       "electron/parity/paramsKeysByMode.runway-kie.matrix.test.ts",
-      "scripts/pre-push-structure.node-test.mjs"
+      "scripts/pre-push-structure.node-test.mjs",
+      "scripts/testCapabilityDirIsolation.test.ts"
     ]
   },
   "detected_by": "ci",
@@ -82,8 +86,18 @@
     },
     {
       "kind": "write",
-      "path": "electron/parity/__tests__/paramsKeysByMode.testkit.ts",
-      "symbol": "driveEngineB"
+      "path": "electron/parity/paramsKeysByMode.apimart.matrix.test.ts",
+      "symbol": "testParamsKeysByMode"
+    },
+    {
+      "kind": "write",
+      "path": "electron/parity/paramsKeysByMode.matrix.test.ts",
+      "symbol": "testParamsKeysByMode"
+    },
+    {
+      "kind": "write",
+      "path": "electron/parity/paramsKeysByMode.runway-kie.matrix.test.ts",
+      "symbol": "testParamsKeysByMode"
     },
     {
       "kind": "write",
@@ -96,15 +110,25 @@
       "symbol": "driveEngineB"
     },
     {
+      "kind": "write",
+      "path": "tests/parity/paramsKeysByMode.testkit.ts",
+      "symbol": "driveEngineB"
+    },
+    {
+      "kind": "write",
+      "path": "tests/world/index.ts",
+      "symbol": "activateEnv"
+    },
+    {
       "kind": "read",
       "path": "electron/parity/generationParityTestUtils.ts",
       "symbol": "openCall"
     }
   ],
   "door_reduction": {
-    "before": 11,
-    "after": 11,
-    "why_not": "Ten existing parity callers drive different real inputs. Their shared host still reads the catalog at each request boundary through openCall."
+    "before": 12,
+    "after": 15,
+    "why_not": "Ten parity callers, one catalog read and one world environment owner remain. Three file entry points let Vitest distribute independent groups while all assertions stay in one fixture."
   },
   "generality_proof": "The driver obtains a call catalog from the existing runtime for every request. A disjoint vendor partition selects all present and future pairs. Related selection checks the shared measurement file against the entire matrix command.",
   "shared_boundaries": [
@@ -114,9 +138,14 @@
       "responsibility": "Use host catalog revisions before compiling and submitting the real request."
     },
     {
-      "path": "electron/parity/__tests__/paramsKeysByMode.testkit.ts",
+      "path": "tests/parity/paramsKeysByMode.testkit.ts",
       "symbol": "testParamsKeysByMode",
       "responsibility": "Own sample enumeration, exact input reuse, group selection, legacy requests and snapshot assertions."
+    },
+    {
+      "path": "tests/world/index.ts",
+      "symbol": "worldRoot",
+      "responsibility": "Issue or validate the root shared by setup, activation and cleanup. prepareDirs creates a private home inside it and activateEnv restores HOME and USERPROFILE on exit."
     }
   ],
   "same_class_entry_points": [
@@ -145,7 +174,8 @@
     "reason": "Every new model can add transitions and increase setup work for unrelated changes on any worker.",
     "same_class_scan": [
       "git grep -l -F driveEngineB covered 10 callers including parityDrive and taskParams.modeInputRoutes.",
-      "Searched paramsKeysByMode in scripts, package commands and test-world exceptions. Checked Vitest file sharding and current host invalidation."
+      "Searched paramsKeysByMode in scripts, package commands and test-world exceptions. Checked Vitest file sharding and current host invalidation.",
+      "Checked buildWorld, seedOldUserData, explicit settings roots and the cleanup guard in scripts/_test-temp-owned-only.node-test.mjs."
     ]
   },
   "prevention": {
@@ -158,18 +188,21 @@
     "exception_policy": "none",
     "strategy": "Reuse the host registry and candidates by catalog revision. Keep per-submission authorization identities isolated. Select all matrix files through one path prefix.",
     "artifacts": [
-      "electron/parity/__tests__/paramsKeysByMode.testkit.ts",
+      "tests/parity/paramsKeysByMode.testkit.ts",
+      "tests/world/index.ts",
       "electron/parity/generationParityTestUtils.ts",
       "scripts/pre-push-structure.node-test.mjs"
     ]
   },
   "regression_tests": [
+    "scripts/testCapabilityDirIsolation.test.ts",
     "electron/parity/paramsKeysByMode.matrix.test.ts",
     "electron/parity/paramsKeysByMode.apimart.matrix.test.ts",
     "electron/parity/paramsKeysByMode.runway-kie.matrix.test.ts",
     "scripts/pre-push-structure.node-test.mjs"
   ],
   "class_regression_tests": [
+    "scripts/testCapabilityDirIsolation.test.ts",
     "electron/parity/paramsKeysByMode.matrix.test.ts",
     "electron/parity/paramsKeysByMode.apimart.matrix.test.ts",
     "electron/parity/paramsKeysByMode.runway-kie.matrix.test.ts",

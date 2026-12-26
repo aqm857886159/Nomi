@@ -520,7 +520,7 @@ test('选择规则：改动的测试自己、同名测试、按引号提到它�
 test('参数键矩阵三个供应商组都由原命令和共用量具的相关单测收集', () => {
   const prefix = 'electron/parity/paramsKeysByMode'
   assert.ok(pkg.scripts['test:parity-matrix'].split(/\s+/).includes(prefix), '完整命令不能只点一个文件')
-  const selection = relatedTests(['electron/parity/__tests__/paramsKeysByMode.testkit.ts'], { root: repoRoot })
+  const selection = relatedTests(['tests/parity/paramsKeysByMode.testkit.ts'], { root: repoRoot })
   for (const group of ['', '.apimart', '.runway-kie']) {
     const file = `${prefix}${group}.matrix.test.ts`
     assert.ok(selection.vitest.includes(file), `改共用量具必须选中 ${file}`)

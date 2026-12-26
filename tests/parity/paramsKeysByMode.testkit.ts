@@ -29,39 +29,42 @@ import { afterAll, describe, expect, it, vi } from "vitest";
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-vi.mock("electron", async () => {
-  const nodeFs = await import("node:fs");
-  const os = await import("node:os");
-  const nodePath = await import("node:path");
-  const { electronStub } = await import("../parityElectronMock");
-  return electronStub(nodeFs.mkdtempSync(nodePath.join(os.tmpdir(), "nomi-params-keys-")));
+// Electron 桩在导入产品模块前就要有目录。把这一份根交给测试世界统一回收。
+const rootDir = await vi.hoisted(async () => {
+  const { makeTempDir } = await import("../../scripts/_test-temp.mjs");
+  return makeTempDir("nomi-params-keys-");
 });
-vi.mock("../../capabilityCore/rendererBridge", () => ({
+vi.mock("electron", async () => {
+  const { electronStub } = await import("../../electron/parity/parityElectronMock");
+  return electronStub(rootDir);
+});
+vi.mock("../../electron/capabilityCore/rendererBridge", () => ({
   requestRendererDecision: async () => ({ confirmed: true }),
   requestRenderer: async (operation: string) => {
     throw new Error(`no renderer bridge in params-keys matrix: ${operation}`);
   },
 }));
 
-import { builtInHeadlessDefaults, EVERY_VARIANT, resolveModelArchetype } from "../../shared/modelArchetypes";
-import { modeIsTaskChoice } from "../../shared/modelArchetypes/modeForInputs";
-import { modeTransportFor } from "../../shared/videoCapabilities/modeTransport";
-import { spendReferenceKey } from "../../shared/contracts/pendingSpendConfirm";
-import { createGenerationNode } from "../../../src/workbench/generationCanvas/model/graphOps";
-import { buildCatalogTaskRequest } from "../../../src/workbench/generationCanvas/runner/catalogTaskActions";
-import { resolveGenerationReferences } from "../../../src/workbench/generationCanvas/runner/generationReferenceResolver";
-import { placeUploadedImages } from "../../../src/workbench/generationCanvas/nodes/controls/referenceList";
-import { driveEngineA, driveEngineB, installFetchCapture, seedUserRelayConnection } from "../generationParityTestUtils";
-import { recordFields, type OutboundRecord } from "../outboundRecord";
-import { buildWorld } from "../../../tests/world";
-import { BUILTIN_VENDOR_SEEDS } from "../../catalog/builtinVendorSeeds";
-import { makeApiKeyRecordFromPlain } from "../../catalog/secrets";
-import { readCatalog } from "../../catalog/catalogStore";
+import { builtInHeadlessDefaults, EVERY_VARIANT, resolveModelArchetype } from "../../electron/shared/modelArchetypes";
+import { modeIsTaskChoice } from "../../electron/shared/modelArchetypes/modeForInputs";
+import { modeTransportFor } from "../../electron/shared/videoCapabilities/modeTransport";
+import { spendReferenceKey } from "../../electron/shared/contracts/pendingSpendConfirm";
+import { createGenerationNode } from "../../src/workbench/generationCanvas/model/graphOps";
+import { buildCatalogTaskRequest } from "../../src/workbench/generationCanvas/runner/catalogTaskActions";
+import { resolveGenerationReferences } from "../../src/workbench/generationCanvas/runner/generationReferenceResolver";
+import { placeUploadedImages } from "../../src/workbench/generationCanvas/nodes/controls/referenceList";
+import { driveEngineA, driveEngineB, installFetchCapture, seedUserRelayConnection } from "../../electron/parity/generationParityTestUtils";
+import { recordFields, type OutboundRecord } from "../../electron/parity/outboundRecord";
+import { buildWorld } from "../world";
+import { BUILTIN_VENDOR_SEEDS } from "../../electron/catalog/builtinVendorSeeds";
+import { makeApiKeyRecordFromPlain } from "../../electron/catalog/secrets";
+import { readCatalog } from "../../electron/catalog/catalogStore";
 
 const updateSnapshot = process.env.NOMI_UPDATE_PARAMS_KEYS_SNAPSHOT === "1";
 const capture = installFetchCapture();
 const now = "2026-12-25T00:00:00.000Z";
 const world = buildWorld({
+  rootDir,
   projects: [],
   catalog: { vendors: ["dreamina", "volcengine_speech"].map((key) => ({ key, enabled: true })) },
   encryptedApiKeys: Object.fromEntries(BUILTIN_VENDOR_SEEDS.map(({ key }) =>
@@ -456,7 +459,7 @@ function groupFor(vendor: string): Group {
 
 export function testParamsKeysByMode(group: Group): void {
   const suffix = group === "other" ? "" : `.${group}`;
-  const snapshot = fileURLToPath(new URL(`../paramsKeysByMode${suffix}.snapshot.json`, import.meta.url));
+  const snapshot = fileURLToPath(new URL(`../../electron/parity/paramsKeysByMode${suffix}.snapshot.json`, import.meta.url));
   const plans = enumeratePlans().filter(({ row }) => groupFor(row.vendorKey) === group);
   describe(`参数键对比尺 · ${group} · ${plans.length} 个切换`, () => {
     it("目录加载、档案可解析、样本不为空且不重号", () => {
