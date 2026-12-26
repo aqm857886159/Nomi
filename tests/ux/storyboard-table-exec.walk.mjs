@@ -19,6 +19,7 @@ import { stationTimeout } from './_station-budget.mjs'
 import storyboardIntentContract from '../../docs/design/mockups/contracts/2026-09-01-storyboard-table-image-first.intent.mjs'
 import { openStoryboardEditor } from './_creationResourceTree.mjs'
 import { collapseAgentPanel, ensureAgentPanelOpen } from './_shell.mjs'
+import { uiText } from './full-walk/invariants.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const tempRoot = makeTempDir('nomi-storyboard-exec-')
@@ -440,7 +441,7 @@ try {
     } },
   })
   const saved = fixture.expectText({ label: '写好后收尾', match: (body) => hasToolResult(body, CALL), reply: { type: 'text', text: '六段写好了。' } })
-  await clickOrFail(win.getByRole('button', { name: '返回文稿', exact: true }), '回文稿跟助手说')
+  await clickOrFail(win.getByRole('button', { name: uiText('zh-CN', 'storyboardEditor.backToCreation'), exact: true }), '回文稿跟助手说')
   await ensureAgentPanelOpen(win)
   await sendCreation(win, ASK)
   await recorded(drafted.received, '助手写六段的请求')
