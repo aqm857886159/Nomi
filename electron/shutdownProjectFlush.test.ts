@@ -8,7 +8,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("electron", () => ({ app: { getPath: () => os.tmpdir(), getAppPath: () => process.cwd() } }));
 
-import * as jsonFile from "./jsonFile";
 import { installQuitTeardown, requestQuit, resetQuitTeardownForTests } from "./quitTeardown";
 import { createProject, projectDirById, readProject, readProjectAsync, saveProject } from "./projects/repository";
 import { workspaceProjectFile } from "./workspace/workspacePaths";
@@ -20,7 +19,13 @@ import { useWorkbenchStore } from "../src/workbench/workbenchStore";
 
 type SessionListener = (event?: { preventDefault?: () => void }) => void;
 
-const saveFromRenderer: WorkbenchProjectSaveFn = (id, payload, options) => saveProjectRecord(id, payload, undefined, options);
+/** Told when a real save settles, before the queue runs onSaved. */
+let onSaveSettled: ((id: string, saved: boolean) => void) | undefined;
+const saveFromRenderer: WorkbenchProjectSaveFn = (id, payload, options) => {
+  const pending = saveProjectRecord(id, payload, undefined, options);
+  void pending.then(() => onSaveSettled?.(id, true), () => onSaveSettled?.(id, false));
+  return pending;
+};
 
 function createHarness(options: { renderer?: "answers" | "silent"; windows?: Array<"answers" | "silent">; platform?: NodeJS.Platform }) {
   const kinds = options.windows ?? [options.renderer ?? "answers"];
@@ -148,7 +153,6 @@ describe("OS session end silently saves the project", () => {
 
   function observeProject(run: ReturnType<typeof createHarness>, measureVisibility = false) {
     const file = fs.realpathSync(workspaceProjectFile(projectDirById(projectId)!));
-    const write = jsonFile.writeJsonBytesAtomicAsync;
     let read: Promise<void> | undefined;
     type Visibility = { ms: number; disk: ReturnType<typeof manifestSnapshot> };
     let reportRead!: (result: Visibility) => void;
@@ -162,24 +166,20 @@ describe("OS session end silently saves the project", () => {
     } | undefined;
     let writes = 0;
 
-    // Observe the real writer returning, before sync bookkeeping and onSaved. This is an
-    // upper bound on publication. Only a completed read of the primary file proves visibility.
-    const spy = vi.spyOn(jsonFile, "writeJsonBytesAtomicAsync").mockImplementation((target, ...args) => {
-      const pending = write(target, ...args);
-      if (target === file) {
-        void pending.then(() => {
-          run.mark("manifest-write-resolved", { write: ++writes });
-          if (!measureVisibility || read || atExit) return;
-          read = fs.promises.readFile(file, "utf8").then((raw) => {
-            const disk = manifestSnapshot(raw);
-            reportRead({ ms: run.elapsed(), disk });
-            run.mark("manifest-read", disk);
-          }).catch((error: unknown) => { run.mark("manifest-read-failed", { error: String(error) }); });
-        }, () => { run.mark("manifest-write-failed"); });
-      }
-      return pending;
-    });
-    stopObserving = async () => { spy.mockRestore(); await read; };
+    // The save returning is an upper bound on publication. Only a completed read of the primary
+    // file proves visibility.
+    onSaveSettled = (id, saved) => {
+      if (id !== projectId) return;
+      if (!saved) { run.mark("project-save-failed"); return; }
+      run.mark("project-save-resolved", { write: ++writes });
+      if (!measureVisibility || read || atExit) return;
+      read = fs.promises.readFile(file, "utf8").then((raw) => {
+        const disk = manifestSnapshot(raw);
+        reportRead({ ms: run.elapsed(), disk });
+        run.mark("manifest-read", disk);
+      }).catch((error: unknown) => { run.mark("manifest-read-failed", { error: String(error) }); });
+    };
+    stopObserving = async () => { onSaveSettled = undefined; await read; };
     run.app.exit.mockImplementationOnce(() => {
       const ms = run.elapsed();
       run.mark("app.exit");
