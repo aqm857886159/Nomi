@@ -28,9 +28,10 @@ for (const screen of LAB_SCREEN_IDS) {
     test('注册表与活页面一致（这把源码正则还活着的唯一证据）', async ({ page }) => {
       if (DIRECTOR_SCREENS.has(screen)) await page.setViewportSize({ width: 1280, height: 933 })
       await page.goto(`/design-lab.html?screen=${screen}&frame=1&state=${states[0].id}`)
-      await expect.poll(() => page.evaluate(() => window.__designLabReady === true)).toBe(true)
-      const live = await page.evaluate(() => window.__designLabStates)
-      expect(live).toEqual(states.map((state) => state.id))
+      // 登记在渲染之前就写在页面上了，这条不看画面，所以不等画面：3D 那屏在云端画一格要五六秒，
+      // 等它就变成比机器快慢（2026-12-27，director-refine）。画没画出来，由下面每一格自己等。
+      const live = await page.waitForFunction(() => window.__designLabStates)
+      expect(await live.jsonValue()).toEqual(states.map((state) => state.id))
     })
 
     // 画布卡片的图排队加载，轮到之前页面上连 <img> 都没有。旗不等它，截到的就是占位（2026-12-24，pf-fx-final-reveal 差 8314 像素）。
