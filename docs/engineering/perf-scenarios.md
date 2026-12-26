@@ -140,6 +140,8 @@ Windows 上 `pnpm run perf:scenarios` 外面那层 `python3 scripts/with-gates-l
 - **判预算和基线仍然手动全量跑**：要一台固定的安静机器，`pnpm run build && pnpm run perf:scenarios -- --out perf-nightly.json`；退化（中位数比基线差 >20%）或超预算输出报告并开待办，不自动改任何东西；基线只在安静窗口里更新（`--update-baseline`，不加 `--noisy`），由协调会话或验收线做。同一条命令也是 `Full Experience Run` 全量跑里的 `perf-real-scale` 层。
 - 为什么加：2026-12 一次实测 15 条场景悄悄判 no-data（选择器过时、入口挪了位置），一个月没人发现。2026-10-06「不设定时触发」那条是针对体验类全量跑；夜跑走查 10-07 上线后这个前提变了，冒烟没有花钱、不判预算，放进现有夜跑。
 
+要比改前改后、又没有安静的机器：点名开同一条工作流的 `perf`，`gh workflow run nightly-walkthroughs.yml -f perf="<场景 id> <改前提交> <改后提交>"`。两个提交在同一台云机器上轮流量，各四组、每组五次，数字在 `perf-compare` 附件里。只能互相比快了几成，不和本机的预算、基线比。
+
 ## 内联画板场景（2026-10-17，#1189 审查 F7）
 
 量具 `tests/ux/whiteboard-perf.probe.mjs`（`--scene` 选场景；CDP `Performance.getMetrics` + 页内 rAF / PerformanceObserver + 共用 response 计时器），素材固定用仓库自带的真实镜头抽帧（`--repo-media`，640×360），不冒充 4K 结论；默认模式要用素材库里的 4K 片，库缺了就红。

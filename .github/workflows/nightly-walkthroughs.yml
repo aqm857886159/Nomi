@@ -9,6 +9,10 @@ on:
         description: '点名跑：tests/ux 下的走查文件名，用单个空格分开；留空 = 跑夜跑全部'
         type: string
         default: ''
+      perf:
+        description: '只比一个性能场景：「场景 id 改前提交 改后提交」，用单个空格分开；填了它，别的都不跑'
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -16,12 +20,13 @@ permissions:
 
 concurrency:
   # 点名跑各算各的组，不排在整晚的夜跑后面。
-  group: nightly-walkthroughs-${{ github.ref }}${{ inputs.walks && format('-{0}', github.run_id) || '' }}
+  group: nightly-walkthroughs-${{ github.ref }}${{ (inputs.walks || inputs.perf) && format('-{0}', github.run_id) || '' }}
   cancel-in-progress: false
 
 jobs:
   walks:
     name: Walk batch ${{ matrix.batch }}
+    if: ${{ !inputs.perf }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     strategy:
@@ -147,7 +152,7 @@ jobs:
   # 跑的是和 Mac Package 同一条 `pnpm run dist:mac:dir`（打包 + packaged-mcp-smoke），结果写进同一张夜跑汇总表 / issue。
   packaged-mac:
     name: Packaged smoke (macOS)
-    if: ${{ !inputs.walks }}
+    if: ${{ !inputs.walks && !inputs.perf }}
     runs-on: macos-26
     timeout-minutes: 30
     steps:
@@ -205,7 +210,7 @@ jobs:
   # 场景自己声明要本机真素材（登记表 needsRealMedia）的夜里不量，汇总里单列一类。判预算与基线仍然手动全量跑（docs/engineering/perf-scenarios.md）。
   perf-smoke:
     name: Perf scenario smoke
-    if: ${{ !inputs.walks }}
+    if: ${{ !inputs.walks && !inputs.perf }}
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
@@ -278,9 +283,71 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  # 点名比一个性能场景的改前改后（2026-12-27）：两个提交在同一台机器上轮流量。
+  # 分两台机器各量一次不行：机器之间的快慢差，能盖过改前改后的差。绝对值只在这一次里互相比，不进基线。
+  perf-compare:
+    name: Perf compare
+    if: ${{ inputs.perf }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10.8.1
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: ./.github/actions/cache-external-downloads
+        with:
+          playwright: 'true'
+      - name: Build both commits
+        env:
+          PERF: ${{ inputs.perf }}
+        run: |
+          read -r id before after <<<"$PERF"
+          for side in before after; do
+            commit=$(git rev-parse --verify --end-of-options "${!side}^{commit}")
+            git worktree add --detach "$RUNNER_TEMP/$side" "$commit"
+            (cd "$RUNNER_TEMP/$side" && pnpm install --frozen-lockfile && pnpm run build)
+          done
+          node "$RUNNER_TEMP/after/scripts/perf-scenarios.mjs" --list | cut -f1 | grep -Fxq -- "$id"
+      - name: Install Chromium
+        working-directory: ${{ runner.temp }}/after
+        run: bash scripts/ci-install-chromium.sh
+      # 先后换着来（前后后前），机器越跑越热或越跑越慢时两边各摊一半。
+      - name: Measure in turns
+        env:
+          PERF: ${{ inputs.perf }}
+        run: |
+          set -o pipefail
+          read -r id _ <<<"$PERF"
+          mkdir -p "$GITHUB_WORKSPACE/perf-compare"
+          turn=0
+          for side in before after after before before after after before; do
+            turn=$((turn + 1))
+            out="$GITHUB_WORKSPACE/perf-compare/$turn-$side"
+            echo "::group::$turn $side"
+            # 超预算也以非 0 退出；这里只收数，有没有数看报告文件在不在。
+            (cd "$RUNNER_TEMP/$side" && xvfb-run -a node scripts/perf-scenarios.mjs --measure-only --id "$id" --runs 5 --out "$out.json") 2>&1 | tee "$out.log" || true
+            echo "::endgroup::"
+            test -s "$out.json"
+          done
+      - name: Upload both sides
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: perf-compare
+          path: perf-compare/**
+          if-no-files-found: error
+          retention-days: 30
+
   report:
     name: Summarize nightly walkthroughs
-    if: ${{ always() && !inputs.walks }}
+    if: ${{ always() && !inputs.walks && !inputs.perf }}
     needs: [walks, packaged-mac, perf-smoke]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
