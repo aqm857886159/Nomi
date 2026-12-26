@@ -1,10 +1,9 @@
 import { expect, it, vi } from 'vitest'
-import { createModels, fauxAssistantMessage, fauxProvider } from '@earendil-works/pi-ai'
+import { fauxAssistantMessage, fauxProvider } from '@earendil-works/pi-ai'
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { createDesktopLaneInput } from './laneDesktopInput'
-import { maybeCompactLaneSession } from './laneContextBudget.mts'
-import { createLaneStreamFn } from './laneProviderGuard.mts'
 import { openLaneSession } from './laneSession.mjs'
+import { tidySession } from '../../tests/agent-runtime/laneTidyFixture.mjs'
 import { laneInputMessage } from '../shared/agentLane/laneInputMessage'
 import type { LaneInputMessage } from '../shared/agentLane/laneDesktopContracts'
 import type { OpenLaneOptions } from './laneRuntimePort'
@@ -67,9 +66,6 @@ it('passes extracted text through native pi compaction without rewriting its ser
   const { session } = opened
   const input = desktop()
   const faux = fauxProvider({ provider: 'fixture', models: [{ id: 'pdf', contextWindow: 128_000, maxTokens: 4096 }] })
-  const models = createModels()
-  models.setProvider(faux.provider)
-  const model = faux.getModel('pdf')!
   const options: OpenLaneOptions = { projectDir, input, tools: [], systemPrompt: 'read', fetch: globalThis.fetch,
     model: { kind: 'openai-compatible', providerId: 'fixture', modelId: 'pdf', baseURL: 'https://fixture.invalid', authType: 'none' } }
   try {
@@ -78,23 +74,12 @@ it('passes extracted text through native pi compaction without rewriting its ser
     await session.appendMessage({ role: 'user', content: 'recent '.repeat(100), timestamp: 2 })
     await session.appendMessage(fauxAssistantMessage('last '.repeat(100)))
     const rewrite = vi.spyOn(input, 'rewritePayload').mockImplementation(payload => payload)
-    const calls: string[] = []
-    const send = models.streamSimple.bind(models)
-    vi.spyOn(models, 'streamSimple').mockImplementation((chosen, ctx, opts) => {
-      calls.push(JSON.stringify(ctx))
-      void opts?.onPayload?.({}, chosen)
-      return send(chosen, ctx, opts)
-    })
     faux.setResponses([fauxAssistantMessage('summary'), fauxAssistantMessage('tail')])
-    const result = await maybeCompactLaneSession({
-      session, model, options, force: true, settings: { enabled: true, reserveTokens: 1000, keepRecentTokens: 30 },
-      streamFn: createLaneStreamFn(models, options, { rewritePayload: false }),
-      retry: { enabled: false, maxRetries: 0, baseDelayMs: 0 },
+    const { requests } = await tidySession({
+      session, faux, options, settings: { enabled: true, reserveTokens: 1000, keepRecentTokens: 30 },
     })
-    expect(result).toBe(true)
-    expect(calls.join('')).toContain('PDF 未发送')
-    expect(calls.join('')).not.toContain('nomi-pdf')
+    expect(requests.join('')).toContain('PDF 未发送')
+    expect(requests.join('')).not.toContain('nomi-pdf')
     expect(rewrite).not.toHaveBeenCalled()
-    expect(session.branchEntries().some(e => e.type === 'compaction')).toBe(true)
   } finally { await opened.release() }
 })

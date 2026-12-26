@@ -1,54 +1,36 @@
-import { laneFailureOfThrown, renderLaneToolFailure } from '../shared/agentLane/laneToolContract.js';
-import { sanitizeCapabilityErrorText, toolFailureAdvice, toolField } from '../shared/agentCapabilities/capabilityErrorProjection.js';
-// Agent lane · `pi-agent-core@1.7.0` `Agent` 驱动循环、工具前后钩子与崩溃恢复
+// Agent lane · 助手的一轮话。怎么跑、断了重发几次、什么时候整理、停下怎么收尾，全是 pi 的 `AgentSession`
+// （`lanePiSession.mts` 打开它）。这里只留它没有的：排队的话归谁、这一轮记在哪句话名下、界面看到的状态、重开以后怎么接。
 import { randomUUID } from 'node:crypto';
-import { setTimeout as delay } from 'node:timers/promises';
-import { Agent, type AgentMessage, type AgentOptions } from '@earendil-works/pi-agent-core';
-import { convertToLlm as convertCodingAgentMessagesToLlm } from '@earendil-works/pi-coding-agent';
+import type { AgentEvent } from '@earendil-works/pi-agent-core';
+import type { AgentSession, AgentSessionEvent, CompactionSettings } from '@earendil-works/pi-coding-agent';
 import {
-  createInitialSystemMessage, isContextOverflow, isRecoverableLength, isRetryableAssistantError,
-  retryDelayMs, toToolDeclaration,
-  type Api, type AssistantMessage, type JsonValue, type Model, type Models, type RetryPolicy,
+  isContextOverflow, isRecoverableLength,
+  type Api, type AssistantMessage, type CredentialStore, type JsonValue, type Model, type Models, type Provider, type RetryPolicy,
 } from '@earendil-works/pi-ai';
+import { logWarn } from '../logging/logger.js';
+import { toolField } from '../shared/agentCapabilities/capabilityErrorProjection.js';
 import { PI_CONTEXT_OVERFLOW_MESSAGE } from '../shared/agentLane/laneAssistantFault.js';
-import { capabilityContractById } from '../shared/agentCapabilities/registry.js';
-import { modelToolCapabilityId } from '../shared/agentCapabilities/modelFacingTools.js';
-import { ASK_USER_VERB_NAME } from '../shared/agentCapabilities/askUser.js';
+import type { LaneTracePublish, LaneThinkingLevel } from '../shared/agentLane/laneContracts.js';
 import type { LaneComposerContext } from '../shared/agentLane/laneDesktopContracts.js';
-import { isLaneInputMessage } from '../shared/agentLane/laneInputMessage.js';
-import { LANE_APPROVAL_NOTE_TYPE, type LaneApprovalNote, type LaneTracePublish, type LaneThinkingLevel } from '../shared/agentLane/laneContracts.js';
-import { laneToolFailureOf } from '../shared/agentLane/laneToolFailureEnvelope.js';
-
-const NATIVE_TOOL_ERROR_FALLBACK = new Set(['read', 'edit', 'write', 'bash', 'ls', 'grep', 'find']);
+import { isLaneInputMessage, isLaneResumeMessage, LANE_RESUME_MESSAGE_TYPE } from '../shared/agentLane/laneInputMessage.js';
+import type { LaneEntry } from '../shared/agentLane/laneSnapshotTypes.js';
 import type { createLaneApprovalGate } from './laneApprovalGate.js';
-import { appendLaneContinuation, laneContinuationText } from './laneContinuation.mjs';
-import {
-  maybeCompactLaneSession,
-  recordSupersededReadEdits,
-  type CompactionSettings,
-} from './laneContextBudget.mjs';
+import { recordSupersededReadEdits, summarizeLaneConversation } from './laneContextBudget.mjs';
 import type { openLaneHistoryPage } from './laneHistoryPage.mjs';
 import {
-  continuationTurnId,
-  interruptedToolCalls,
-  omitFailedAssistantAttempt,
-  renderLaneAuthoritySection,
-  replayInterruptedToolCalls,
-  settleLaneToolResult,
-  toolCallArgsInTranscript,
-  type LaneOrderObservation,
-  type LiveLaneOperation,
-  type QueuedMessageRecord,
+  continuationTurnId, interruptedToolCalls, replayInterruptedToolCalls,
+  type LaneOrderObservation, type LiveLaneOperation, type QueuedMessageRecord,
 } from './laneHostRecovery.mjs';
-import { logWarn } from '../logging/logger.js';
 import { wrapTimedExecutableTools } from './lanePhaseTiming.mjs';
+import { openLanePiSession } from './lanePiSession.mjs';
 import { createLaneStreamFn, laneErrorAssistant, isLaneNoAnswerTimeout, LANE_NO_ANSWER_MAX_RESENDS } from './laneProviderGuard.mjs';
-import { laneInputIntent, type LaneActiveRunMeta } from './laneInputIntent.mjs';
-import { laneOriginalText } from './laneOriginalInput.mjs';
+import { createLaneRequestComposer } from './laneRequestComposer.mjs';
 import type { OpenLaneOptions } from './laneRuntimePort.js';
 import type { LaneSession } from './laneSession.mjs';
+import { keepThinkingChoice } from './laneThinkingStart.mjs';
+import { createLaneToolHooks } from './laneToolHooks.mjs';
+import type { createLaneToolInputBoundary } from './laneToolInputBoundary.mjs';
 import { checkedExecutableTools, type LaneExecutableTool } from './laneTools.mjs';
-import { beforeToolRefusal, type createLaneToolInputBoundary } from './laneToolInputBoundary.mjs';
 import type { LaneTraceRun } from './laneTrace.mjs';
 import type { attachLaneTrace } from './laneTraceRecorder.mjs';
 import type { createLaneTurnBudget } from './laneTurnBudget.mjs';
@@ -62,22 +44,17 @@ const PART_TYPE_BY_EVENT: Readonly<Record<string, string>> = {
   toolcall_start: 'toolCall', toolcall_delta: 'toolCall', toolcall_end: 'toolCall',
 };
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function toolResultText(content: ReadonlyArray<{ type: string; text?: string }>): string {
-  return content.map((part) => (part.type === 'text' ? (part.text ?? '') : '')).join('');
-}
+type LaneInput = Pick<QueuedMessageRecord, 'message' | 'submittedAt'>;
 
 export function createLaneHostDrive(deps: {
   laneName: string;
   session: LaneSession;
-  sessionId: string;
   history: Awaited<ReturnType<typeof openLaneHistoryPage>>;
   options: OpenLaneOptions;
   model: Model<Api>;
   models: Models;
+  provider: Provider;
+  credentials: CredentialStore;
   getThinkingLevel: () => LaneThinkingLevel;
   compactionSettings: CompactionSettings;
   retryPolicy: RetryPolicy;
@@ -88,12 +65,8 @@ export function createLaneHostDrive(deps: {
   trace: ReturnType<typeof attachLaneTrace>;
   executableTools: () => LaneExecutableTool[];
   registeredToolNames: ReadonlySet<string>;
-  initialPrompt: string;
   renderModelIndex: (context: LaneComposerContext) => string;
   systemPromptForRun: (runId: string) => Promise<{ prompt: string; closing: string }>;
-  pendingSteer: QueuedMessageRecord[];
-  pendingFollowUp: QueuedMessageRecord[];
-  consumedQueueIds: Set<string>;
   appendCustomDuringOrAfterRun: (customType: string, data?: JsonValue) => Promise<void>;
   flushDeferredNotes: () => Promise<void>;
   publish: (stamp?: LaneTracePublish) => void;
@@ -101,634 +74,461 @@ export function createLaneHostDrive(deps: {
   interrupted: ReturnType<typeof interruptedToolCalls>;
 }) {
   const {
-    laneName, session, sessionId, history, options, model, models, getThinkingLevel,
-    compactionSettings, retryPolicy, turn, toolInput, gate, toolAccessDenial,
-    trace, registeredToolNames, initialPrompt, renderModelIndex, systemPromptForRun,
-    pendingSteer, pendingFollowUp, consumedQueueIds,
-    appendCustomDuringOrAfterRun, flushDeferredNotes, publish, isClosed, interrupted,
+    laneName, session, history, options, model, models, turn, toolInput, gate, trace, registeredToolNames,
+    flushDeferredNotes, publish, isClosed, interrupted,
   } = deps;
 
-  const executableTools = wrapTimedExecutableTools(() => checkedExecutableTools(deps.executableTools()), trace);
-  let liveOperation: LiveLaneOperation | null = null;
-  let activeDrivePromise: Promise<void> | null = null;
-  let consumedContext: LaneComposerContext | undefined;
-  const directlyApplied = new Set<string>();
+  const tools = wrapTimedExecutableTools(() => checkedExecutableTools(deps.executableTools()), trace)();
+  const pendingSteer: QueuedMessageRecord[] = [];
+  const pendingFollowUp: QueuedMessageRecord[] = [];
+  const consumedQueueIds = new Set<string>();
   const observations: LaneOrderObservation[] = [];
-  const entryIdByMessage = new WeakMap<object, string>();
+  let liveOperation: LiveLaneOperation | null = null;
+  let active: Promise<void> | null = null;
+  let pi: AgentSession | undefined;
+  let opening: Promise<AgentSession> | undefined;
+  let recoveryAbort: AbortController | undefined;
 
-  const streamFn = createLaneStreamFn(models, options);
-  const compactionStreamFn = createLaneStreamFn(models, options, { rewritePayload: false });
+  const composer = createLaneRequestComposer({
+    session, options, tools, gate, renderModelIndex: deps.renderModelIndex, systemPromptForRun: deps.systemPromptForRun,
+  });
+  const toolHooks = createLaneToolHooks({
+    session, options, tools, registeredToolNames, gate, turn, toolInput, toolAccessDenial: deps.toolAccessDenial, trace,
+    getLiveOperation: () => liveOperation, consumedContext: composer.consumedContext,
+    appendCustomDuringOrAfterRun: deps.appendCustomDuringOrAfterRun, publish,
+  });
+  const summaryStreamFn = createLaneStreamFn(models, options, { rewritePayload: false });
+  const isOver = (op: LiveLaneOperation) => op.abortRequested || isClosed();
 
-  async function compactSession(signal?: AbortSignal, force = false): Promise<boolean> {
-    const compacted = await maybeCompactLaneSession({
-      session,
-      model,
-      streamFn: compactionStreamFn,
-      settings: compactionSettings,
-      options,
-      retry: retryPolicy,
-      signal,
-      force,
-      systemTokens: async (estimateTokens) => {
-        const { head } = await composeSystemHead(session.buildSessionContext().messages);
-        return head ? estimateTokens(head) : 0;
+  // ── pi 的那一份对话：第一次真要用时才打开（光是翻看旧对话，不往文件里写一个字）。
+
+  const openPi = (op: LiveLaneOperation): Promise<AgentSession> => opening ??= (async () => {
+    await keepThinkingChoice(session);
+    const opened = await openLanePiSession({
+      manager: session.manager, provider: deps.provider, credentials: deps.credentials, model, tools,
+      systemPrompt: (await deps.systemPromptForRun(op.id)).prompt,
+      thinkingLevel: deps.getThinkingLevel(), compaction: deps.compactionSettings, retry: deps.retryPolicy,
+      send: createLaneStreamFn(models, options),
+      beforeTool: ({ toolCallId, toolName, args }, signal) => toolHooks.beforeTool(toolCallId, toolName, args, signal),
+      composeRequest: async (messages) => {
+        const op = liveOperation;
+        if (!op || isOver(op)) return undefined;
+        const isRetry = op.nextRequestIsRetry;
+        op.nextRequestIsRetry = false;
+        if (isRetry) trace.onBeforeRetry(op.id);
+        if (!turn.onBeforeRequest({ runId: op.id, isRetry })) {
+          // 请求数到顶：这一轮停下，排着的话留在队里等创作者下一句。
+          op.abortRequested = true;
+          return undefined;
+        }
+        trace.phase?.request();
+        return composer.compose(op, messages);
       },
-    }).catch((error: unknown) => {
-      if (signal?.aborted || liveOperation?.abortRequested || isClosed()) throw error;
-      logWarn('agent', 'lane-compaction-failed', { lane: laneName, force }, error);
-      return false;
+      summarize: (event) => summarizeLaneConversation({
+        session, model, options, streamFn: summaryStreamFn, retry: deps.retryPolicy, event,
+      }),
+      onSummaryFailed: (error) => {
+        if (liveOperation) liveOperation.tidyError = error;
+        logWarn('agent', 'lane-compaction-failed', { lane: laneName }, error);
+      },
+      listen: (extension) => {
+        toolHooks.listen(extension);
+        extension.on('session_compact', async () => {
+          await history.reset(session.getTipId());
+          publish();
+        });
+      },
+      onListenerError: ({ event, error }) => logWarn('agent', 'lane-extension-failed', { lane: laneName, event }, new Error(error)),
     });
-    signal?.throwIfAborted();
-    if (liveOperation?.abortRequested || isClosed()) throw new Error('agent_lane_input_cancelled');
-    return compacted;
-  }
-
-  async function recordFailure(runId: string, message: AssistantMessage): Promise<void> {
-    trace.onAssistantMessageEnd(runId, message);
-    const id = await session.appendMessage(message);
-    const persisted = session.getEntry(id);
-    if (persisted) history.append(persisted);
-  }
-
-  const buildRequestContext = async (baseMessages: readonly AgentMessage[]): Promise<{
-    messages: AgentMessage[];
-    tools: LaneExecutableTool[];
-  }> => {
-    const { input, nonSystem, currentTools, head } = await composeSystemHead(baseMessages);
-    consumedContext = input?.details;
-    if (input && options.input) options.input.activate(input.details);
-
-    return {
-      messages: head ? [head, ...nonSystem] : [...nonSystem],
-      tools: currentTools,
+    // 创作者按了停，跑着的工具收完尾就结束；pi 自己会再发起一次注定被取消的回答，多留一行空记录。
+    const finishTurn = opened.agent.finishTurn;
+    opened.agent.finishTurn = async (completed, signal) => {
+      const decision = await finishTurn?.(completed, signal);
+      return decision ?? (signal?.aborted ? { action: 'end' } : undefined);
     };
-  };
-
-  async function composeSystemHead(baseMessages: readonly AgentMessage[]) {
-    const runId = liveOperation?.id ?? 'idle';
-    const runMeta: LaneActiveRunMeta | undefined = liveOperation
-      ? { sourceTipId: liveOperation.fromTipId, promptEntryIds: liveOperation.promptEntryIds }
-      : undefined;
-    const nonSystem = baseMessages.filter((msg) => msg.role !== 'system');
-    const { quote, input, catalogInput } = laneInputIntent(session, runMeta, nonSystem);
-    const currentTools = executableTools();
-    const authority = renderLaneAuthoritySection(gate, currentTools, options);
-
-    const { prompt, closing } = await systemPromptForRun(runId);
-    const fullSystemPrompt = [
-      prompt,
-      catalogInput ? renderModelIndex(catalogInput.details) : '',
-      input?.details.systemPrompt,
-      input?.details.skillPrompt,
-      quote,
-      authority,
-      closing,
-    ].filter(Boolean).join('\n\n');
-
-    const head = createInitialSystemMessage(fullSystemPrompt, currentTools.map(toToolDeclaration));
-    return { input, nonSystem, currentTools, head };
-  }
-
-  const drainQueuesForAbort = () => {
-    const drained = [
-      ...pendingSteer.splice(0).map((item) => ({ kind: 'steer' as const, message: item.message })),
-      ...pendingFollowUp.splice(0).map((item) => ({ kind: 'followUp' as const, message: item.message })),
-    ];
-    agent.clearAllQueues();
-    return drained;
-  };
-
-  const refuseTool = (name: string, reason: string) => ({ block: true as const, reason: toolInput.refuse(name, reason) });
-  const preflightTool = async (
-    toolCallId: string,
-    toolName: string,
-    args: unknown,
-    signal?: AbortSignal,
-  ): Promise<{ block: true; reason?: string } | undefined> => {
-    const spec = options.tools.find((tool) => tool.name === toolName);
-    const contract = spec ? capabilityContractById(modelToolCapabilityId(spec, args)) : undefined;
-    const accessDenial = await toolAccessDenial(toolName);
-    if (accessDenial) return refuseTool(toolName, accessDenial);
-    let forceConfirmation = false;
-    if (liveOperation?.isRestartRecovery) {
-      const tool = executableTools().find((t) => t.name === toolName);
-      forceConfirmation = tool?.executionPolicy.kind === 'paid_or_external';
-      if (forceConfirmation && !gate) {
-        return refuseTool(toolName, 'This action requires fresh user confirmation after restart; cannot auto-spend without an interactive gate.');
-      }
-    }
-    const preflightSignal = signal ?? new AbortController().signal;
-    const rejected = await toolInput.prepare(
-      toolName,
-      args,
-      () => options.toolLifecycle?.prepare({ toolCallId, toolName, args }, preflightSignal),
-      toolCallId,
-    );
-    if (rejected !== undefined) return { block: true, reason: rejected };
-
-    const target = contract?.targetKind;
-    const revision = target === 'document' || target === 'timeline' ? consumedContext?.preconditions?.[target] : undefined;
-    trace.phase?.approval(toolCallId, args, revision);
-    if (gate) {
-      const exhausted = toolName === ASK_USER_VERB_NAME ? turn.batch.exhausted() : undefined;
-      const askArgs = exhausted && isRecord(args)
-        ? { ...args, askReason: { code: 'retry_exhausted', attempts: exhausted.attempts } }
-        : args;
-      const decision = gate.preflight(
-        { toolCallId, toolName, args: askArgs, forceConfirmation, nothingToRevoke: options.toolLifecycle?.nothingToRevoke?.(toolCallId) },
-        signal,
-      );
-      if (gate.pending()?.toolCallId === toolCallId) trace.phase?.waiting(toolCallId);
-      const outcome = await decision;
-      trace.phase?.decided(toolCallId);
-      if (outcome.allow && outcome.decision === 'auto-granted' && outcome.undoable) {
-        directlyApplied.add(toolCallId);
-      }
-      if (outcome.decision !== 'cancelled' || outcome.cause === 'restart') {
-        const note: LaneApprovalNote = {
-          toolCallId,
-          toolName,
-          decision: outcome.decision,
-          ...(outcome.reason === undefined ? {} : { reason: outcome.reason }),
-          ...(outcome.cause === undefined ? {} : { cause: outcome.cause }),
-        };
-        await appendCustomDuringOrAfterRun(LANE_APPROVAL_NOTE_TYPE, { ...note });
-      }
-      if (!outcome.allow) {
-        if (outcome.decision === 'cancelled' && outcome.cause !== 'restart' && signal?.aborted) {
-          return refuseTool(toolName, 'Tool execution was cancelled before completion.');
-        }
-        // Explicit feedback is the user's instruction for the next turn.
-        const reason = outcome.decision === 'denied' ? outcome.reason : sanitizeCapabilityErrorText(outcome.reason);
-        return refuseTool(toolName, reason || toolFailureAdvice('gate_denied', {}).message);
-      }
-    }
-
-    await options.toolLifecycle?.approved(
-      { toolCallId, toolName, args },
-      async (type, data) => { await appendCustomDuringOrAfterRun(type, data as JsonValue); },
-      {
-        signal: preflightSignal,
-        ...(liveOperation?.turnId ? { turnId: liveOperation.turnId } : {}),
-        canAskUser: Boolean(gate) && options.approval?.hasUserInterface === true,
-        waitForUser: () => {
-          if (gate) trace.phase?.waiting(toolCallId);
-          return gate ? {
-              outcome: gate.hold({ toolCallId, toolName }, preflightSignal).then(result => {
-                trace.phase?.decided(toolCallId);
-                return result;
-              }),
-              settle: (outcome) => gate.settleHold(toolCallId, outcome),
-            }
-          : {
-              outcome: Promise.resolve({ kind: 'cancelled' as const, cause: 'stopped' as const }),
-              settle: () => false,
-            };
-        },
-      },
-    );
-    if (!signal?.aborted && liveOperation) {
-      liveOperation.runningTools = [
-        ...liveOperation.runningTools.filter((t) => t.toolCallId !== toolCallId),
-        { toolCallId, toolName, args },
-      ];
-      publish();
-    }
-    return undefined;
-  };
-
-  const runBeforeToolHook: typeof preflightTool = async (id, name, args, signal) => {
-    toolInput.endPreparingCall(id);
-    try {
-      const preflight = () => preflightTool(id, name, args, signal);
-      return await (trace.phase ? trace.phase.observe(id, preflight) : preflight());
-    } catch (error) {
-      return refuseTool(name, beforeToolRefusal(error) ?? renderLaneToolFailure(laneFailureOfThrown(name, error, { args })));
-    } finally {
-      trace.phase?.approved(id);
-    }
-  };
-
-  const agentOptions: AgentOptions = {
-    initialState: {
-      systemPrompt: initialPrompt,
-      model,
-      thinkingLevel: getThinkingLevel(),
-      tools: executableTools(),
-      messages: session.buildSessionContext().messages,
-    },
-    streamFn,
-    sessionId: `${sessionId}:${laneName}`,
-    steeringMode: 'one-at-a-time',
-    followUpMode: 'one-at-a-time',
-    toolExecution: 'sequential',
-    identity: { attribution: null },
-    convertToLlm: async (messages) => {
-      options.input?.resetPdfStash?.();
-      const mapped = await Promise.all(messages.map(async (message, index) => {
-        if (!isLaneInputMessage(message)) return message;
-        if (!options.input) throw new Error('This lane cannot resolve its recorded input context.');
-        const source = message.details.continueFromEntryId && message.details.retryFromEntryId
-          ? session.getEntry(message.details.retryFromEntryId)
-          : undefined;
-        const originalText = source ? laneOriginalText(source) : undefined;
-        const providerInput = originalText
-          ? { ...message, content: `${message.content}\n\nOriginal task to continue:\n${originalText}` }
-          : message;
-        const content = await options.input.providerContent(
-          providerInput,
-          messages.slice(0, index).reverse().find(isLaneInputMessage)?.details,
-        );
-        const reference = message.details.continueFromEntryId;
-        return {
-          role: 'user' as const,
-          content: reference === undefined
-            ? content
-            : appendLaneContinuation(content, laneContinuationText(session.getEntry(reference))),
-          timestamp: message.timestamp,
-        };
-      }));
-      return convertCodingAgentMessagesToLlm(mapped);
-    },
-    prepareRequest: async () => {
-      const runId = liveOperation?.id ?? 'idle';
-      const isRetry = Boolean(liveOperation?.nextRequestIsRetry);
-      if (liveOperation) liveOperation.nextRequestIsRetry = false;
-      const allowed = turn.onBeforeRequest({
-        runId,
-        isRetry,
-        abortWithQueued: () => {
-          if (liveOperation) liveOperation.abortRequested = true;
-          const drained = drainQueuesForAbort();
-          agent.abort();
-          return drained;
-        },
-      });
-      if (!allowed) return undefined;
-      trace.phase?.request();
-      const projectedMessages = session.buildSessionContext().messages;
-      const nextContext = await buildRequestContext(projectedMessages);
-      return {
-        context: nextContext,
-        model,
-        thinkingLevel: getThinkingLevel(),
-      };
-    },
-    prepareNextTurnWithContext: async (turnCtx, signal) => {
-      await compactSession(signal);
-      await history.reset(session.getTipId());
-      const projectedMessages = session.buildSessionContext().messages;
-      const nextContext = await buildRequestContext(projectedMessages);
-      return {
-        ...turnCtx,
-        context: nextContext,
-        model,
-        thinkingLevel: getThinkingLevel(),
-      };
-    },
-    beforeToolCall: async ({ toolCall, args }, signal) =>
-      runBeforeToolHook(toolCall.id, toolCall.name, args, signal),
-    finishTurn: async (_completedTurn, signal) =>
-      signal?.aborted || liveOperation?.abortRequested ? { action: 'end' as const } : undefined,
-    afterToolCall: async ({ toolCall, args, result, isError }) => {
-      trace.phase?.finalize(toolCall.id, true);
-      return settleLaneToolResult({
-        toolCall,
-        args,
-        result,
-        isError,
-        options,
-        gate,
-        directlyApplied,
-        toolInput,
-      });
-    },
-  };
-  const agent = new Agent(agentOptions);
-
-  const submissions = new WeakMap<object, number>();
-  const consume = (item: QueuedMessageRecord) => {
-    consumedQueueIds.add(item.entryId);
-    if (item.submittedAt !== undefined) submissions.set(item.message, item.submittedAt);
-    if (liveOperation) liveOperation.overflowRecoveryAttempted = false;
-    publish();
-  };
-  const stopSubscription = agent.subscribe(async (event) => {
-    const runId = liveOperation?.id ?? 'idle';
-    if (event.type === 'message_start') {
-      const steerIndex = pendingSteer.findIndex((item) => item.message === event.message);
-      if (steerIndex !== -1) {
-        const [consumed] = pendingSteer.splice(steerIndex, 1);
-        if (consumed) consume(consumed);
-      } else {
-        const followIndex = pendingFollowUp.findIndex((item) => item.message === event.message);
-        if (followIndex !== -1) {
-          const [consumed] = pendingFollowUp.splice(followIndex, 1);
-          if (consumed) consume(consumed);
-        }
-      }
-      if (event.message.role === 'assistant' && liveOperation) {
-        liveOperation.streamingMessage = event.message;
-        publish();
-      }
-      return;
-    }
-    if (event.type === 'message_update') {
-      const inner = event.assistantMessageEvent;
-      if (inner.type === 'text_delta' || inner.type === 'thinking_delta' || inner.type === 'toolcall_delta') trace.phase?.delta();
-      const partType = PART_TYPE_BY_EVENT[inner.type];
-      if (partType !== undefined && 'contentIndex' in inner) {
-        observations.push({ reported: inner.contentIndex, partType });
-      }
-      if (event.message.role === 'assistant' && liveOperation) {
-        // 重发的请求开口了：「正在重试」到这里为止（开口之前它一直在）。
-        liveOperation.retry = undefined;
-        liveOperation.streamingMessage = event.message;
-        publish();
-      }
-      return;
-    }
-    if (event.type === 'tool_execution_start') {
-      toolInput.beginPreparingCall(event.toolCallId);
-      trace.onToolStart({ runId, toolCallId: event.toolCallId, toolName: toolField(event.toolName) || 'unknown' });
-      return;
-    }
-    if (event.type === 'tool_execution_end') {
-      toolInput.endPreparingCall(event.toolCallId);
-      trace.onToolEnd({ runId, toolCallId: event.toolCallId, toolName: event.toolName, isError: event.isError });
-      if (liveOperation) {
-        liveOperation.runningTools = liveOperation.runningTools.filter((t) => t.toolCallId !== event.toolCallId);
-        publish();
-      }
-      return;
-    }
-    if (event.type === 'message_end') {
-      if (event.message.role === 'system') return;
-      turn.onMessageEnd(runId, event.message);
-      if (event.message.role === 'assistant') {
-        // pi emits the complete assistant message before preparing any of its calls.
-        turn.beginToolBatch(event.message.content.filter(part => part.type === 'toolCall'), registeredToolNames);
-        trace.onAssistantMessageEnd(runId, event.message);
-      }
-      let persistedMessage: AgentMessage = event.message;
-      if (event.message.role === 'toolResult' && event.message.isError && !laneToolFailureOf(event.message.details)) {
-        const failure = toolInput.failureOf({
-          toolName: event.message.toolName,
-          toolCallId: event.message.toolCallId,
-          args: toolCallArgsInTranscript(session.activeTranscript(), event.message.toolCallId),
-          text: toolResultText(event.message.content),
-        }) ?? (NATIVE_TOOL_ERROR_FALLBACK.has(event.message.toolName)
-          ? { code: 'tool_execution_failed', recoveryAction: 'feedback' as const }
-          : undefined);
-        if (!registeredToolNames.has(event.message.toolName)) {
-          // Unknown tools never enter pi's prepare/execute hooks.
-          persistedMessage = {
-            ...event.message, toolName: toolField(event.message.toolName) || 'unknown',
-            content: [{ type: 'text', text: turn.unknownToolReply() }],
-          };
-        } else if (failure) {
-          persistedMessage = {
-            ...event.message,
-            details: { ...(isRecord(event.message.details) ? event.message.details : {}), failure } as unknown as JsonValue,
-          };
-        }
-      }
-      const entryId = await session.appendMessage(persistedMessage);
-      entryIdByMessage.set(event.message as object, entryId);
-      let stamp: LaneTracePublish | undefined;
-      if (event.message.role === 'user' || isLaneInputMessage(event.message)) {
-        stamp = trace.phase?.publish();
-        trace.phase?.startTurn(entryId, Date.now(), submissions.get(event.message));
-      }
-      const persisted = session.getEntry(entryId);
-      if (persisted) history.append(persisted);
-      if (event.message.role === 'toolResult') {
-        await recordSupersededReadEdits(session, options.tools, entryId);
-        stamp = trace.phase?.persisted(event.message.toolCallId);
-      }
-      if (event.message.role === 'assistant' && liveOperation) {
-        liveOperation.retry = undefined;
-        liveOperation.streamingMessage = undefined;
-        liveOperation.lastAssistant = event.message;
-        if (event.message.stopReason !== 'error' && event.message.stopReason !== 'length') {
-          liveOperation.overflowRecoveryAttempted = false;
-        }
-      }
-      publish(stamp);
-      return;
-    }
-    if (event.type === 'turn_end') {
-      toolInput.finishBatch();
-      if (liveOperation) {
-        liveOperation.runningTools = [];
-      }
-      if (!liveOperation?.abortRequested) {
-        await flushDeferredNotes();
-      }
-      publish();
-    }
+    opened.subscribe(onSessionEvent);
+    // 挂在 pi 自己之后：轮到这里时，那条消息已经写进对话文件。
+    opened.agent.subscribe(onAgentEvent);
+    pi = opened;
+    return opened;
+  })().catch((error: unknown) => {
+    opening = undefined;
+    throw error;
   });
 
-  async function driveOperation(
-    initialPromptEntryIds: string[], fromTipId: string | null, opts?: { isRestartRecovery?: boolean; submittedAt?: number },
-  ): Promise<void> {
-    const runId = randomUUID();
-    const startedAt = Date.now();
-    const op: LiveLaneOperation = {
-      id: runId,
-      isRestartRecovery: opts?.isRestartRecovery === true,
-      startedAt,
-      fromTipId,
-      promptEntryIds: [...initialPromptEntryIds],
-      streamingMessage: undefined,
-      runningTools: [],
-      retry: undefined,
-      abortController: new AbortController(),
-      abortRequested: false,
-      nextRequestIsRetry: false,
-      overflowRecoveryAttempted: false,
-      lastAssistant: undefined,
-    };
-    liveOperation = op;
-    let retryAttempt = 0;
-    let noAnswerResends = 0;
-    let status: LaneTraceRun['status'] = 'completed';
-    try {
-      turn.onRunStart(runId);
-      const turnId = initialPromptEntryIds.at(-1) ?? continuationTurnId((id) => session.getEntry(id), fromTipId) ?? runId;
-      op.turnId = turnId;
-      trace.onRunStart({ runId, startedAt, turnId, submittedAt: opts?.submittedAt });
-      publish();
-      for (;;) {
-        if (op.abortRequested || isClosed()) {
-          status = 'aborted';
-          break;
-        }
-        if (retryAttempt === 0 && !op.overflowRecoveryAttempted) {
-          const preCompacted = await compactSession(op.abortController.signal);
-          if (preCompacted) {
-            await history.reset(session.getTipId());
-          }
-        }
-        op.lastAssistant = undefined;
-        const currentCtx = await buildRequestContext(session.buildSessionContext().messages);
-        agent.state.thinkingLevel = getThinkingLevel();
-        agent.state.tools = currentCtx.tools;
-        agent.state.messages = currentCtx.messages;
-        await agent.continue();
-        await agent.waitForIdle();
+  function disposePi(): void {
+    pi?.dispose();
+    pi = undefined;
+    opening = undefined;
+  }
 
-        const readLastAssistant = (): AssistantMessage | undefined => op.lastAssistant;
-        const last = readLastAssistant();
-        if (op.abortRequested || isClosed() || last?.stopReason === 'aborted') {
-          status = 'aborted';
-          break;
+  // ── pi 发生的事 → 界面状态、轨迹、连败计数。
+
+  function onSessionEvent(event: AgentSessionEvent): void {
+    const op = liveOperation;
+    if (!op) return;
+    if (event.type === 'auto_retry_start') {
+      const noAnswer = isLaneNoAnswerTimeout(event.errorMessage);
+      if (noAnswer) op.noAnswerResends += 1;
+      op.nextRequestIsRetry = true;
+      op.retry = {
+        attempt: event.attempt + 1,
+        maxAttempts: noAnswer ? event.attempt + 1 : event.maxAttempts + 1,
+        nextAttemptAt: Date.now() + event.delayMs,
+      };
+      publish();
+    } else if (event.type === 'compaction_start' || event.type === 'compaction_end') {
+      op.compacting = event.type === 'compaction_start';
+      publish();
+    }
+  }
+
+  /** pi 刚写进对话文件的那一条。 */
+  const lastPersisted = (): LaneEntry | undefined =>
+    session.findBranchEntries({ type: 'message', order: 'newestFirst', limit: 1 })[0];
+
+  function takeOffQueue(message: object): QueuedMessageRecord | undefined {
+    for (const queue of [pendingSteer, pendingFollowUp]) {
+      const index = queue.findIndex((item) => item.message === message);
+      if (index === -1) continue;
+      const [item] = queue.splice(index, 1);
+      consumedQueueIds.add(item!.entryId);
+      return item;
+    }
+    return undefined;
+  }
+
+  const queuedSubmittedAt = new WeakMap<object, number>();
+
+  async function onAgentEvent(event: AgentEvent): Promise<void> {
+    const op = liveOperation;
+    if (!op) return;
+    switch (event.type) {
+      case 'message_start': {
+        const taken = takeOffQueue(event.message);
+        if (taken?.submittedAt !== undefined) queuedSubmittedAt.set(event.message, taken.submittedAt);
+        if (event.message.role === 'assistant') op.streamingMessage = event.message;
+        if (taken || event.message.role === 'assistant') publish();
+        return;
+      }
+      case 'message_update': {
+        const inner = event.assistantMessageEvent;
+        if (inner.type === 'text_delta' || inner.type === 'thinking_delta' || inner.type === 'toolcall_delta') trace.phase?.delta();
+        const partType = PART_TYPE_BY_EVENT[inner.type];
+        if (partType !== undefined && 'contentIndex' in inner) observations.push({ reported: inner.contentIndex, partType });
+        if (event.message.role !== 'assistant') return;
+        // 重发的请求开口了：「正在重试」到这里为止（开口之前它一直在）。
+        op.retry = undefined;
+        op.streamingMessage = event.message;
+        publish();
+        return;
+      }
+      case 'tool_execution_start':
+        toolInput.beginPreparingCall(event.toolCallId);
+        trace.onToolStart({ runId: op.id, toolCallId: event.toolCallId, toolName: toolField(event.toolName) || 'unknown' });
+        return;
+      case 'tool_execution_end':
+        toolInput.endPreparingCall(event.toolCallId);
+        trace.onToolEnd({ runId: op.id, toolCallId: event.toolCallId, toolName: event.toolName, isError: event.isError });
+        op.runningTools = op.runningTools.filter((tool) => tool.toolCallId !== event.toolCallId);
+        publish();
+        return;
+      case 'message_end': {
+        const { message } = event;
+        if (message.role === 'system' || isLaneResumeMessage(message)) return;
+        const entry = lastPersisted();
+        if (!entry) return;
+        turn.onMessageEnd(op.id, message);
+        let stamp: LaneTracePublish | undefined;
+        if (message.role === 'user' || isLaneInputMessage(message)) {
+          if (op.turnId === undefined) {
+            begin(op, entry);
+            return;
+          }
+          stamp = trace.phase?.publish();
+          trace.phase?.startTurn(entry.id, Date.now(), queuedSubmittedAt.get(message));
         }
-        if (
-          last
-          && !op.overflowRecoveryAttempted
-          && (
-            isContextOverflow(last, model.contextWindow)
-            || (last.stopReason === 'length' && isRecoverableLength(last, model.maxTokens))
-          )
-        ) {
-          op.overflowRecoveryAttempted = true;
-          await omitFailedAssistantAttempt(session, entryIdByMessage, last);
-          const compacted = await compactSession(op.abortController.signal, true);
-          if (compacted) {
-            await history.reset(session.getTipId());
-            publish();
-            continue;
-          }
-          if (!last.errorMessage) {
-            const overflowFailure: AssistantMessage = {
-              ...last,
-              content: [],
-              stopReason: 'error',
-              errorMessage: PI_CONTEXT_OVERFLOW_MESSAGE,
-            };
-            await recordFailure(runId, overflowFailure);
-            status = 'failed';
-            break;
-          }
+        if (message.role === 'assistant') {
+          // pi emits the complete assistant message before preparing any of its calls.
+          turn.beginToolBatch(message.content.filter((part) => part.type === 'toolCall'), registeredToolNames);
+          trace.onAssistantMessageEnd(op.id, message);
         }
-        if (
-          retryPolicy.enabled
-          && last?.stopReason === 'error'
-          && isRetryableAssistantError(last)
-          && retryAttempt < retryPolicy.maxRetries
-          && !(isLaneNoAnswerTimeout(last.errorMessage) && noAnswerResends >= LANE_NO_ANSWER_MAX_RESENDS)
-        ) {
-          retryAttempt += 1;
-          const noAnswer = isLaneNoAnswerTimeout(last.errorMessage);
-          if (noAnswer) noAnswerResends += 1;
-          const delayMs = retryDelayMs(retryPolicy, retryAttempt);
-          op.retry = {
-            attempt: retryAttempt + 1,
-            maxAttempts: noAnswer ? retryAttempt + 1 : retryPolicy.maxRetries + 1,
-            nextAttemptAt: Date.now() + delayMs,
-          };
-          publish();
-          let slept = true;
-          try {
-            await delay(delayMs, undefined, { signal: op.abortController.signal });
-          } catch (error) {
-            if (!op.abortController.signal.aborted && (error as { name?: string })?.name !== 'AbortError') throw error;
-            slept = false;
-          }
-          if (!slept || op.abortRequested || isClosed()) {
-            status = 'aborted';
-            break;
-          }
-          await omitFailedAssistantAttempt(session, entryIdByMessage, last);
-          trace.onBeforeRetry(runId);
-          op.nextRequestIsRetry = true;
-          publish();
-          continue;
+        history.append(entry);
+        if (message.role === 'toolResult') {
+          await recordSupersededReadEdits(session, options.tools, entry.id);
+          stamp = trace.phase?.persisted(message.toolCallId);
         }
-        if (last?.stopReason === 'error') {
+        if (message.role === 'assistant') {
+          op.retry = undefined;
+          op.streamingMessage = undefined;
+          op.lastAssistant = message;
+          // 等第一个字等到超时的，每次都是整份上下文重发、上游可能照样算钱：只再发一次。
+          const resendAgain = !isLaneNoAnswerTimeout(message.errorMessage) || op.noAnswerResends < LANE_NO_ANSWER_MAX_RESENDS;
+          pi?.setAutoRetryEnabled(deps.retryPolicy.enabled && resendAgain);
+        }
+        publish(stamp);
+        return;
+      }
+      case 'turn_end':
+        toolInput.finishBatch();
+        op.runningTools = [];
+        if (!op.abortRequested) await flushDeferredNotes();
+        publish();
+        return;
+      default:
+    }
+  }
+
+  // ── 一轮话。
+
+  function newOperation(kind: LiveLaneOperation['kind'], fromTipId: string | null, isRestartRecovery = false): LiveLaneOperation {
+    return {
+      id: randomUUID(), kind, isRestartRecovery, startedAt: Date.now(), fromTipId,
+      promptEntryIds: [], runningTools: [], compacting: false, abortRequested: false, nextRequestIsRetry: false, noAnswerResends: 0,
+    };
+  }
+
+  /** 这句话已经在对话文件里了：这一轮记在它名下，输入框可以清了。 */
+  function begin(op: LiveLaneOperation, entry: LaneEntry): void {
+    op.turnId = entry.id;
+    op.promptEntryIds.push(entry.id);
+    trace.onRunStart({ runId: op.id, startedAt: op.startedAt, turnId: entry.id, submittedAt: op.submittedAt });
+    history.append(entry);
+    publish();
+    op.onAccepted?.();
+  }
+
+  async function appendInput({ message }: LaneInput): Promise<LaneEntry> {
+    turn.onMessageEnd('pending', message);
+    return session.getEntry(await session.appendMessage(message))!;
+  }
+
+  async function recordFailure(op: LiveLaneOperation, message: AssistantMessage): Promise<void> {
+    trace.onAssistantMessageEnd(op.id, message);
+    const entry = session.getEntry(await session.appendMessage(message));
+    if (entry) history.append(entry);
+  }
+
+  /** 上一轮整理过还是装不下：pi 把「已经试过一次」记在这份对话上，换一份新的，下一句才肯再试。 */
+  let overflowGaveUp = false;
+
+  async function sendToPi(op: LiveLaneOperation, trigger: LaneInput | undefined): Promise<void> {
+    if (overflowGaveUp) disposePi();
+    overflowGaveUp = false;
+    const live = await openPi(op);
+    if (isOver(op)) return;
+    live.refreshContext();
+    live.setAutoRetryEnabled(deps.retryPolicy.enabled);
+    live.agent.clearAllQueues();
+    for (const item of pendingSteer) live.agent.steer(item.message);
+    for (const item of pendingFollowUp) live.agent.followUp(item.message);
+    const message = trigger?.message;
+    if (!message) {
+      await live.sendCustomMessage({ customType: LANE_RESUME_MESSAGE_TYPE, content: 'Continue.', display: false }, { triggerTurn: true });
+    } else if (message.role === 'custom') {
+      await live.sendCustomMessage(message, { triggerTurn: true });
+    } else if (message.role === 'user') {
+      await live.sendUserMessage(message.content);
+    }
+  }
+
+  async function runOnce(
+    inputs: readonly LaneInput[], start: { onAccepted?: () => void; recoveringFrom?: string | null } = {},
+  ): Promise<LaneTraceRun['status']> {
+    const recovering = start.recoveringFrom !== undefined;
+    const op = newOperation('run', start.recoveringFrom ?? session.getTipId(), recovering);
+    const trigger = inputs.at(-1);
+    op.onAccepted = start.onAccepted;
+    op.submittedAt = trigger?.submittedAt;
+    liveOperation = op;
+    let status: LaneTraceRun['status'] = 'completed';
+    const keepWords = async () => {
+      if (op.turnId === undefined && trigger) begin(op, await appendInput(trigger));
+    };
+    try {
+      turn.onRunStart(op.id);
+      if (recovering) {
+        op.turnId = continuationTurnId((id) => session.getEntry(id), op.fromTipId) ?? op.id;
+        trace.onRunStart({ runId: op.id, startedAt: op.startedAt, turnId: op.turnId });
+      }
+      for (const earlier of inputs.slice(0, -1)) {
+        const entry = await appendInput(earlier);
+        op.promptEntryIds.push(entry.id);
+        history.append(entry);
+      }
+      publish();
+      await sendToPi(op, trigger);
+      await keepWords();
+      const last = op.lastAssistant;
+      if (isOver(op) || last?.stopReason === 'aborted') status = 'aborted';
+      else if (last) {
+        const tooLong = last.stopReason !== 'stop' && (isContextOverflow(last, model.contextWindow) || isRecoverableLength(last, model.maxTokens));
+        overflowGaveUp = tooLong;
+        if (tooLong && !last.errorMessage) {
+          await recordFailure(op, { ...last, content: [], stopReason: 'error', errorMessage: PI_CONTEXT_OVERFLOW_MESSAGE });
           status = 'failed';
-          break;
-        }
-        const compacted = await compactSession(op.abortController.signal);
-        if (compacted) {
-          await history.reset(session.getTipId());
-        }
-        status = 'completed';
-        break;
+        } else if (last.stopReason === 'error') status = 'failed';
       }
     } catch (error) {
-      if (op.abortRequested || isClosed()) {
-        status = 'aborted';
-      } else {
+      await keepWords();
+      if (isOver(op)) status = 'aborted';
+      else {
         status = 'failed';
-        await recordFailure(runId, laneErrorAssistant(model, error));
+        await recordFailure(op, laneErrorAssistant(model, error));
       }
     } finally {
       const endedAt = Date.now();
       liveOperation = null;
       await flushDeferredNotes();
-      for (const item of turn.drainUnconsumed()) {
-        const entryId = randomUUID();
-        if (item.kind === 'steer') {
-          pendingSteer.push({ entryId, kind: 'steer', message: item.message });
-          agent.steer(item.message);
-        } else {
-          pendingFollowUp.push({ entryId, kind: 'followUp', message: item.message });
-          agent.followUp(item.message);
-        }
-      }
-      publish(trace.onRunEnd({ runId, fromTipId, tipId: session.getTipId(), endedAt, status }));
+      publish(op.turnId === undefined ? undefined
+        : trace.onRunEnd({ runId: op.id, fromTipId: op.fromTipId, tipId: session.getTipId(), endedAt, status }));
+    }
+    return status;
+  }
+
+  async function tidyOnce(instructions?: string): Promise<LaneTraceRun['status']> {
+    const op = liveOperation = newOperation('tidy', session.getTipId());
+    op.compacting = true;
+    publish();
+    try {
+      const live = await openPi(op);
+      if (isOver(op)) return 'aborted';
+      live.refreshContext();
+      await live.compact(instructions);
+      return 'completed';
+    } catch (error) {
+      if (isOver(op)) return 'aborted';
+      const why = op.tidyError ?? error;
+      const message = why instanceof Error ? why.message : String(why);
+      const nothingLeft = /^(?:Already compacted|Nothing to compact)/.test(message);
+      throw Object.assign(new Error(message), { code: nothingLeft ? 'agent_lane_tidy_nothing' : 'agent_lane_tidy_failed' });
+    } finally {
+      liveOperation = null;
+      await flushDeferredNotes();
+      publish();
     }
   }
 
-  const startDrive = (promptEntryIds: string[], fromTipId: string | null, submittedAt?: number): Promise<void> => {
-    const tracked = driveOperation(promptEntryIds, fromTipId, { submittedAt }).finally(() => {
-      if (activeDrivePromise === tracked) activeDrivePromise = null;
-    });
-    activeDrivePromise = tracked;
-    return tracked;
-  };
+  /** 同一时间只有一件事在跑；它跑完队里还有话，就接着说下去。停下来的不接，留着等创作者开口。 */
+  function occupy(first: () => Promise<LaneTraceRun['status']>): Promise<void> {
+    const running = (async () => {
+      try {
+        let status = await first();
+        while (status !== 'aborted' && !isClosed() && pendingSteer.length + pendingFollowUp.length > 0) {
+          status = await runOnce(consumeQueue());
+        }
+      } finally {
+        active = null;
+      }
+    })();
+    active = running;
+    return running;
+  }
 
-  let recoveryAbortController: AbortController | null = null;
+  // ── 排着的话。归这里管，pi 手里那份只是照抄，好让它在一轮中间就能插进去。
+
+  function takeQueue(): QueuedMessageRecord[] {
+    pi?.agent.clearAllQueues();
+    return [...pendingSteer.splice(0), ...pendingFollowUp.splice(0)];
+  }
+
+  function consumeQueue(): QueuedMessageRecord[] {
+    const taken = takeQueue();
+    for (const item of taken) consumedQueueIds.add(item.entryId);
+    return taken;
+  }
+
+  function enqueue(kind: QueuedMessageRecord['kind'], input: LaneInput): string {
+    const item: QueuedMessageRecord = { ...input, entryId: randomUUID(), kind };
+    if (kind === 'steer') {
+      pendingSteer.push(item);
+      pi?.agent.steer(item.message);
+    } else {
+      pendingFollowUp.push(item);
+      pi?.agent.followUp(item.message);
+    }
+    publish();
+    return item.entryId;
+  }
+
+  function cancelQueued(entryId: string): 'already_consumed' | 'not_found' | QueuedMessageRecord {
+    for (const [queue, clear, add] of [
+      [pendingSteer, () => pi?.agent.clearSteeringQueue(), (item: QueuedMessageRecord) => pi?.agent.steer(item.message)],
+      [pendingFollowUp, () => pi?.agent.clearFollowUpQueue(), (item: QueuedMessageRecord) => pi?.agent.followUp(item.message)],
+    ] as const) {
+      const index = queue.findIndex((item) => item.entryId === entryId);
+      if (index === -1) continue;
+      const [removed] = queue.splice(index, 1);
+      clear();
+      queue.forEach(add);
+      publish();
+      return removed!;
+    }
+    return consumedQueueIds.has(entryId) ? 'already_consumed' : 'not_found';
+  }
+
+  // ── 重开以后，上次断在工具中间的，先把能安全重读的读完，再接着跑。
+
   if (interrupted.unpairedCalls.length > 0 && interrupted.assistantMessage) {
     turn.beginToolBatch(interrupted.unpairedCalls, registeredToolNames);
-    const controller = new AbortController();
-    recoveryAbortController = controller;
-    const recoveryPromise = replayInterruptedToolCalls({
-      laneName, session, history, interrupted, executableTools, toolInput,
-      runBeforeToolHook, cancelRestored: gate?.cancelRestored, flushDeferredNotes, publish, signal: controller.signal,
-      driveOperation: (promptEntryIds, fromTipId) => driveOperation(promptEntryIds, fromTipId, { isRestartRecovery: true }),
-    }).finally(() => {
-      if (recoveryAbortController === controller) recoveryAbortController = null;
-      if (activeDrivePromise === recoveryPromise) activeDrivePromise = null;
-    });
-    void recoveryPromise.catch(() => undefined);
-    activeDrivePromise = recoveryPromise;
+    const controller = recoveryAbort = new AbortController();
+    void occupy(async () => {
+      let status: LaneTraceRun['status'] = 'aborted';
+      await replayInterruptedToolCalls({
+        laneName, session, history, interrupted, executableTools: () => tools, toolInput,
+        runBeforeToolHook: toolHooks.beforeTool, cancelRestored: gate?.cancelRestored, flushDeferredNotes, publish,
+        signal: controller.signal,
+        driveOperation: async (recoveringFrom) => { status = await runOnce([], { recoveringFrom }); },
+      });
+      return status;
+    }).catch(() => undefined);
   }
 
   return {
-    agent,
     observations,
-    entryIdByMessage,
-    setThinkingLevel: (next: LaneThinkingLevel) => {
-      agent.state.thinkingLevel = next;
-    },
     getLiveOperation: () => liveOperation,
     isRestartRecovery: () => liveOperation?.isRestartRecovery === true,
-    hasActiveDrive: () => activeDrivePromise !== null,
-    waitActiveDrive: async () => {
-      if (activeDrivePromise) await activeDrivePromise.catch(() => undefined);
+    isBusy: () => active !== null,
+    queued: (): readonly QueuedMessageRecord[] => [...pendingSteer, ...pendingFollowUp],
+    enqueue,
+    cancelQueued,
+    /** 说一句话并等这一轮跑完。正忙着就排进去，话不会丢。 */
+    say: async (input: LaneInput, onAccepted?: () => void): Promise<void> => {
+      if (active) {
+        enqueue('steer', input);
+        onAccepted?.();
+        return active;
+      }
+      const waiting = consumeQueue();
+      return occupy(() => runOnce([...waiting, input], { onAccepted }));
     },
-    abortLiveOperation: () => {
-      recoveryAbortController?.abort();
-      if (liveOperation) {
-        liveOperation.abortRequested = true;
-        liveOperation.abortController.abort();
+    /** 队里有话而没人在跑：现在就跑。 */
+    runQueued: (): void => {
+      if (!active && pendingSteer.length + pendingFollowUp.length > 0) {
+        void occupy(() => runOnce(consumeQueue())).catch(() => undefined);
       }
     },
-    drainQueuesForAbort,
-    startDrive,
-    stopSubscription,
+    /** 把前面的对话整理成要点（创作者自己点的那一下）。 */
+    tidy: (instructions?: string): Promise<void> => new Promise((resolve, reject) => {
+      if (active) throw new Error('agent_lane_busy_running');
+      void occupy(() => tidyOnce(instructions).then(
+        (status) => { resolve(); return status; },
+        (error: unknown) => { reject(error as Error); return 'failed'; },
+      )).catch(() => undefined);
+    }),
+    /** 停下。先让点头闸和 pi 在同一刻都知道「停了」，再等收尾。返回还没说出去的话。 */
+    stop: async (cause: 'stopped' | 'window-closed'): Promise<QueuedMessageRecord[]> => {
+      const unsaid = takeQueue();
+      gate?.cancelAll(cause);
+      if (liveOperation) liveOperation.abortRequested = true;
+      recoveryAbort?.abort();
+      const aborted = pi?.abort();
+      await active?.catch(() => undefined);
+      await aborted;
+      await flushDeferredNotes();
+      return unsaid;
+    },
+    setThinkingLevel: (next: LaneThinkingLevel): void => { pi?.setThinkingLevel(next); },
+    dispose: disposePi,
   };
 }

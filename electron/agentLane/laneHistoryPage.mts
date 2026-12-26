@@ -5,6 +5,10 @@ import { LANE_TRACE_CUSTOM_TYPES } from './laneSessionV4Migration.mjs';
 
 const LANE_HISTORY_PAGE_SIZE = 80;
 
+/** 轨迹和对话自己的记账（停在哪一句、选没选过档）也在这条分支上，但不给人看，也不占一页的位置。 */
+const isBookkeeping = (entry: LaneEntry) => entry.type === 'custom'
+  && (LANE_TRACE_CUSTOM_TYPES.has(entry.customType) || entry.customType.startsWith('nomi.session.'));
+
 /** Disposable UI page cache. Every row comes from the current pi branch; never used by the model. */
 export async function openLaneHistoryPage(session: LaneSession, initialTip?: string | null) {
   let entries: LaneEntry[] = [];
@@ -19,9 +23,7 @@ export async function openLaneHistoryPage(session: LaneSession, initialTip?: str
       order: 'newestFirst',
       ...(cursor === undefined ? {} : { cursor: { seq: cursor } }),
     };
-    // 轨迹笔记也在这条分支上，但它是记账，不给人看，也不占一页的位置。
-    const page = session.findBranchEntries(query)
-      .filter((entry) => !(entry.type === 'custom' && LANE_TRACE_CUSTOM_TYPES.has(entry.customType)));
+    const page = session.findBranchEntries(query).filter((entry) => !isBookkeeping(entry));
     const slice = page.slice(0, LANE_HISTORY_PAGE_SIZE).reverse();
     const previous = precedingLaneInput(session, slice[0]?.parentId ?? null);
     return { entries: slice, hasMore: page.length > LANE_HISTORY_PAGE_SIZE, previousInputId: previous?.id };

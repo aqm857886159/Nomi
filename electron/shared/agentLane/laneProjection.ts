@@ -330,6 +330,10 @@ export function projectLaneSnapshot(
         kind: 'host-note', noteType: entry.customType, data: entry.data });
       continue;
     }
+    if (entry.type === 'compaction') {
+      parts.push({ sequence: parts.length, entryId: entry.id, entrySeq: entry.seq, contentIndex: 0, kind: 'tidied', text: entry.summary });
+      continue;
+    }
     if (entry.type !== 'message') continue;
     const message = entry.message;
     if (message.role === 'user' || isLaneInputMessage(message)) {
@@ -431,6 +435,7 @@ export function projectLaneSnapshot(
     running: snapshot.operation !== null,
     ...(retry ? { retry: { attempt: retry.attempt, maxAttempts: retry.maxAttempts,
       nextAttemptAt: retry.nextAttemptAt } } : {}),
+    ...(snapshot.operation?.compacting ? { compacting: true } : {}),
     ...(pending ? { pending } : {}),
     queues: projectQueues(snapshot),
     usage: {

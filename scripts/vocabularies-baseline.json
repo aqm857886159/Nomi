@@ -791,6 +791,8 @@
         "agent_lane_owner_mismatch",
         "agent_lane_provider_error",
         "agent_lane_request_duplicate",
+        "agent_lane_tidy_failed",
+        "agent_lane_tidy_nothing",
         "agent_lane_workspace_stale",
         "agent_skill_unavailable",
         "agent_skill_version_changed",

@@ -517,10 +517,10 @@
       "path": "electron/agentLane/laneHost.mts",
       "symbol": "before_tool",
       "anchor": {
-        "path": "electron/agentLane/laneHostDrive.mts",
-        "symbol": "beforeToolCall"
+        "path": "electron/agentLane/laneToolHooks.mts",
+        "symbol": "preflightTool"
       },
-      "reason": "2026-11-28 升级 pi 1.7.0 并将 Agent 驱动循环拆入 laneHostDrive.mts：0.85.1 harness 的 before_tool 钩子对位迁至 AgentOptions.beforeToolCall（调 runBeforeToolHook），coding 工具访问拦截先于审批卡弹出的不变量原样保留。"
+      "reason": "2026-12-27 一轮话改由 pi 的 AgentSession 来跑：工具跑之前的那一步是 laneToolHooks.mts 的 preflightTool，挂在 pi 的 tool_call 上；coding 工具访问拦截先于审批卡弹出的不变量原样保留。"
     },
     {
       "contract": "docs/fixes/2026-09-10-c09-readable-focus.root-cause.json",
@@ -726,10 +726,10 @@
       "path": "electron/agentLane/laneHost.mts",
       "symbol": "after_tool",
       "anchor": {
-        "path": "electron/agentLane/laneHostDrive.mts",
-        "symbol": "afterToolCall"
+        "path": "electron/agentLane/laneHostRecovery.mts",
+        "symbol": "settleLaneToolResult"
       },
-      "reason": "2026-11-28 升级 pi 1.7.0 并将 Agent 驱动循环拆入 laneHostDrive.mts：0.85.1 harness 的 after_tool 钩子对位迁至 AgentOptions.afterToolCall，工具失败结构化信封与熔断结算不变量原样保留。"
+      "reason": "2026-12-27 一轮话改由 pi 的 AgentSession 来跑：工具跑完的收尾仍是 settleLaneToolResult，由 laneToolHooks.mts 挂在 pi 的 tool_result 上，工具失败结构化信封与熔断结算不变量原样保留。"
     },
     {
       "contract": "docs/fixes/2026-09-18-agent-storyboard-single-ledger.root-cause.json",
@@ -1500,6 +1500,26 @@
         "symbol": "dispatchOperationCapability"
       },
       "reason": "文稿方案的操作分派随生成规划迁移，仍由 dispatchOperationCapability 处理。"
+    },
+    {
+      "contract": "docs/fixes/2026-12-22-agent-surface-gate-removal.root-cause.json",
+      "path": "electron/agentLane/laneHostDrive.mts",
+      "symbol": "preflightTool",
+      "anchor": {
+        "path": "electron/agentLane/laneToolHooks.mts",
+        "symbol": "preflightTool"
+      },
+      "reason": "2026-12-27 一轮话改由 pi 的 AgentSession 来跑，工具跑之前的检查从 laneHostDrive.mts 搬到 laneToolHooks.mts，判据和先后不变。"
+    },
+    {
+      "contract": "docs/fixes/2026-12-24-agent-compaction-blindspot.root-cause.json",
+      "path": "electron/agentLane/laneContextBudget.mts",
+      "symbol": "maybeCompactLaneSession",
+      "anchor": {
+        "path": "electron/agentLane/laneContextBudget.mts",
+        "symbol": "summarizeLaneConversation"
+      },
+      "reason": "2026-12-27 量多大、到没到线、从哪切改由 pi 的 AgentSession 自己做，自写的那圈删掉；开头的系统提示照样算进去（pi 打开时就拿到它），摘要里不混进模型清单、原话不丢由 summarizeLaneConversation 守，laneCompactionBlindspot.test.ts 仍在验。"
     }
   ],
   "retirements": [

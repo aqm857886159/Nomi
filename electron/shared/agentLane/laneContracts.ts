@@ -142,6 +142,8 @@ export type LanePart =
   | (LanePartIdentity & { readonly kind: 'assistant-text'; readonly text: string; readonly streaming: boolean; readonly interrupted?: true; readonly continuationEntryId?: string; readonly retryInputEntryId?: string })
   | (LanePartIdentity & { readonly kind: 'thinking'; readonly text: string; readonly streaming: boolean })
   | LaneToolCallPart
+  /** 前面的对话在这里整理成了要点；`text` 就是那份要点。前面的原话照旧在上面。 */
+  | (LanePartIdentity & { readonly kind: 'tidied'; readonly text: string })
   | (LanePartIdentity & {
       /**
        * 宿主领域记录，经 `appendCustomEntry` 骑在**同一条**转录上（方案 §7 岔路 2 = B）。
@@ -350,6 +352,8 @@ export interface LaneProjection {
   readonly queues: readonly LaneQueuedMessage[]
   /** 只在真的在退避时存在。见 `LaneRetry`。 */
   readonly retry?: LaneRetry
+  /** 正在把前面的对话整理成要点。 */
+  readonly compacting?: true
   /**
    * 命令沙箱**没起来**时才有；值是原因码（`LaneSandboxInactiveCode`）。
    *
@@ -612,6 +616,8 @@ export type LaneCommand =
   | { readonly kind: 'lane-delete'; readonly laneName: string }
   /** 切换当前对话的推理/思考档位（仅允许 `thinking.supportedLevels` 内的值）。 */
   | { readonly kind: 'thinking-level'; readonly level: LaneThinkingLevel }
+  /** 现在就把前面的对话整理成要点。`remember` 是创作者特意要它记住的话。 */
+  | { readonly kind: 'compact'; readonly remember?: string }
 
 /**
  * 一条命令执行完之后，主进程有没有东西要交还给用户。

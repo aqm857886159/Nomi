@@ -171,114 +171,113 @@
             ]
           },
           {
-            "package": "@earendil-works/pi-agent-core",
-            "dtsPath": "node_modules/@earendil-works/pi-agent-core/dist/agent.d.ts",
+            "package": "@earendil-works/pi-coding-agent",
+            "dtsPath": "node_modules/@earendil-works/pi-coding-agent/dist/core/sdk.d.ts",
             "types": [
               {
-                "name": "AgentOptions",
-                "why": "pi 1.10.0 Agent 的完整运行装配面：初始状态、流式驱动、请求前注入、工具前后钩子、回合结束判停、steer/followUp 排队模式与身份头全在这张表上。",
-                "declaredIn": ["node_modules/@earendil-works/"],
+                "name": "CreateAgentSessionOptions",
+                "why": "打开 pi 自带那一轮的唯一入口（lanePiSession.mts）：用谁的对话文件、哪个模型、只许哪些工具都在这张表上。",
                 "anchors": [
                   {
-                    "kind": "typeAnnotation",
-                    "name": "AgentOptions"
+                    "kind": "callArgument",
+                    "name": "createAgentSession"
                   }
                 ],
                 "fields": {
-                  "initialState": {
-                    "verdict": "derived",
-                    "at": "electron/agentLane/laneHostDrive.mts:333"
-                  },
-                  "convertToLlm": {
-                    "verdict": "derived",
-                    "at": "electron/agentLane/laneHostDrive.mts:346"
-                  },
-                  "transformContext": {
-                    "verdict": "unused",
-                    "why": "上下文投影与旧读折叠统一由 SessionManager v3 的 buildSessionProjection / appendContextEdit 持久维护，并在 prepareRequest 注入；再挂 transformContext 会造出不落盘的第二套上下文裁剪。"
-                  },
-                  "streamFn": {
-                    "verdict": "derived",
-                    "at": "electron/agentLane/laneHostDrive.mts:340"
-                  },
-                  "getApiKey": {
-                    "verdict": "unused",
-                    "why": "供应商凭据由 Nomi 加密存储经 createNomiProvider 的 InMemoryCredentialStore 与 auth.apiKey.resolve 统一提供，不在 Agent 层开第二条取密钥通道。"
-                  },
-                  "onPayload": {
-                    "verdict": "unused",
-                    "why": "出站报文改写唯一收敛在 createNomiProvider 的 requestOptions.onPayload（laneModelProvider.mts:304），那里是唯一知道供应商协议差异的地方；在 Agent 层再挂一份会造出第二个改写点。"
-                  },
-                  "onResponse": {
-                    "verdict": "unused",
-                    "why": "HTTP 状态与响应头观测统一由 createNomiProvider 的 observeModelFetch 在传输层记录并脱敏，不在 Agent 层重复挂钩。"
-                  },
-                  "onProviderStreamEvent": {
-                    "verdict": "unused",
-                    "why": "流式首字节与空闲超时看门狗统一由 guardProviderStreams 在 ProviderStreams 层包裹，不耦合适配器私有的原始流事件。"
-                  },
-                  "beforeToolCall": {
-                    "verdict": "derived",
-                    "at": "electron/agentLane/laneHostDrive.mts:415"
-                  },
-                  "afterToolCall": {
-                    "verdict": "derived",
-                    "at": "electron/agentLane/laneHostDrive.mts:419"
-                  },
-                  "finishTurn": {
-                    "verdict": "derived",
-                    "at": "electron/agentLane/laneHostDrive.mts:417"
-                  },
-                  "prepareRequest": {
-                    "verdict": "derived",
-                    "at": "electron/agentLane/laneHostDrive.mts:372"
-                  },
-                  "prepareNextTurn": {
-                    "verdict": "unused",
-                    "why": "已挂载带已完成回合上下文的 prepareNextTurnWithContext（laneHostDrive.mts:395），无需再同时挂无上下文旧口 prepareNextTurn。"
-                  },
-                  "prepareNextTurnWithContext": {
-                    "verdict": "derived",
-                    "at": "electron/agentLane/laneHostDrive.mts:395"
-                  },
-                  "steeringMode": {
-                    "verdict": "constant",
-                    "value": "'one-at-a-time'",
-                    "reason": "创作是可撤销的：一条指令要对应一轮、一次可单独看见也可单独撤销的改动。默认 'all' 会把用户连打的多句一次性注入同一轮，效果搅进同一批改动里无法逐句撤回。"
-                  },
-                  "followUpMode": {
-                    "verdict": "constant",
-                    "value": "'one-at-a-time'",
-                    "reason": "同 steeringMode：这两颗是同一件事的两半（这一步之前插队 vs 整轮跑干之后再说），一半写死一半用默认会让排队指令批量灌进同一轮，用户仍撤不动其中一句。"
-                  },
-                  "sessionId": {
-                    "verdict": "derived",
-                    "at": "electron/agentLane/laneHostDrive.mts:341"
-                  },
-                  "thinkingBudgets": {
-                    "verdict": "unused",
-                    "why": "思考档位映射由模型档案经 Model.thinkingLevelMap 声明（P4：能力按模型身份声明），不在会话级硬塞 token 预算覆盖。"
-                  },
-                  "transport": {
-                    "verdict": "upstream-default",
-                    "default": "'sse'",
-                    "why": "SSE 流式传输才能经过自定义 fetch 接受 Nomi 的逐跳出站鉴权与首字节看门狗；WebSocket 传输不走 fetch。"
-                  },
-                  "maxRetryDelayMs": {
-                    "verdict": "upstream-default",
-                    "default": "60000",
-                    "why": "pi-ai 默认 60s 上限拒绝服务端超长 Retry-After 阻塞，把重试等待交回宿主可见的退避循环（LANE_RETRY_POLICY）。"
-                  },
-                  "toolExecution": {
-                    "verdict": "constant",
-                    "value": "'sequential'",
-                    "reason": "花钱与写盘的工具串行执行是审批闸的前提：beforeToolCall 逐次问用户这一步允不允许，并行执行会让两条待批调用同时挂在同一个人面前且互相篡改文稿状态。"
-                  },
-                  "identity": {
-                    "verdict": "constant",
-                    "value": "{ attribution: null }",
-                    "reason": "桌面工作台用用户自己的 API Key 直连供应商；置空 attribution 禁止向用户付费请求注入第三方 CLI 归属头（HTTP-Referer: pi.dev）。"
+                  "cwd": { "verdict": "derived", "at": "electron/agentLane/lanePiSession.mts:131" },
+                  "agentDir": { "verdict": "derived", "at": "electron/agentLane/lanePiSession.mts:131" },
+                  "modelRuntime": { "verdict": "derived", "at": "electron/agentLane/lanePiSession.mts:131" },
+                  "model": { "verdict": "derived", "at": "electron/agentLane/lanePiSession.mts:132" },
+                  "thinkingLevel": { "verdict": "derived", "at": "electron/agentLane/lanePiSession.mts:132" },
+                  "scopedModels": { "verdict": "unused", "why": "命令行里按快捷键轮换模型用的；换模型在 Nomi 是创作者在输入框里选，一条对话只交给 pi 一个模型。" },
+                  "noTools": { "verdict": "unused", "why": "用允许名单 tools 说清楚「只有这些」，比「关掉自带的」严：pi 以后再加自带工具也进不来。" },
+                  "tools": { "verdict": "derived", "at": "electron/agentLane/lanePiSession.mts:134" },
+                  "excludeTools": { "verdict": "unused", "why": "同 noTools：允许名单已经说全了，再写一份不许名单会两处对不上。" },
+                  "customTools": { "verdict": "derived", "at": "electron/agentLane/lanePiSession.mts:134" },
+                  "resourceLoader": { "verdict": "derived", "at": "electron/agentLane/lanePiSession.mts:131" },
+                  "sessionManager": { "verdict": "derived", "at": "electron/agentLane/lanePiSession.mts:131" },
+                  "settingsManager": { "verdict": "derived", "at": "electron/agentLane/lanePiSession.mts:131" },
+                  "sessionStartEvent": { "verdict": "unused", "why": "告诉扩展这次是新开、恢复还是分叉；我们的扩展不看它，重开后怎么接由 laneHostRecovery 从对话文件判断。" }
+                }
+              }
+            ]
+          },
+          {
+            "package": "@earendil-works/pi-coding-agent",
+            "dtsPath": "node_modules/@earendil-works/pi-coding-agent/dist/core/settings-schema.d.ts",
+            "types": [
+              {
+                "name": "Settings",
+                "why": "pi 的开关全在这张表上，有的默认开着就会自己花钱（cacheWarming）或绕开我们的出网检查（transport）。升级 pi 多出一格，先在这里说清要不要，再合。",
+                "declaredIn": [
+                  "node_modules/@earendil-works/"
+                ],
+                "anchors": [
+                  {
+                    "kind": "callArgument",
+                    "name": "SettingsManager.inMemory"
                   }
+                ],
+                "fields": {
+                  "$schema": { "verdict": "unused", "why": "只给编辑器补全设置文件用；我们不写设置文件，设置在内存里给。" },
+                  "lastChangelogVersion": { "verdict": "unused", "why": "只管 pi 自己的命令行界面和它的安装更新，Nomi 不用那套界面，这一格没有东西去读。" },
+                  "radiusIntroShown": { "verdict": "unused", "why": "只管 pi 自己的命令行界面和它的安装更新，Nomi 不用那套界面，这一格没有东西去读。" },
+                  "extensionChangelogVersions": { "verdict": "unused", "why": "只管 pi 自己的命令行界面和它的安装更新，Nomi 不用那套界面，这一格没有东西去读。" },
+                  "sessionShareDestination": { "verdict": "unused", "why": "只管 pi 自己的命令行界面和它的安装更新，Nomi 不用那套界面，这一格没有东西去读。" },
+                  "theme": { "verdict": "unused", "why": "只管 pi 自己的命令行界面和它的安装更新，Nomi 不用那套界面，这一格没有东西去读。" },
+                  "hideThinkingBlock": { "verdict": "unused", "why": "只管 pi 自己的命令行界面和它的安装更新，Nomi 不用那套界面，这一格没有东西去读。" },
+                  "externalEditor": { "verdict": "unused", "why": "只管 pi 自己的命令行界面和它的安装更新，Nomi 不用那套界面，这一格没有东西去读。" },
+                  "quietStartup": { "verdict": "unused", "why": "只管 pi 自己的命令行界面和它的安装更新，Nomi 不用那套界面，这一格没有东西去读。" },
+                  "npmCommand": { "verdict": "unused", "why": "只管 pi 自己的命令行界面和它的安装更新，Nomi 不用那套界面，这一格没有东西去读。" },
+                  "selfUpdateCommand": { "verdict": "unused", "why": "只管 pi 自己的命令行界面和它的安装更新，Nomi 不用那套界面，这一格没有东西去读。" },
+                  "collapseChangelog": { "verdict": "unused", "why": "只管 pi 自己的命令行界面和它的安装更新，Nomi 不用那套界面，这一格没有东西去读。" },
+                  "trackingId": { "verdict": "unused", "why": "只管 pi 自己的命令行界面和它的安装更新，Nomi 不用那套界面，这一格没有东西去读。" },
+                  "deviceId": { "verdict": "unused", "why": "只管 pi 自己的命令行界面和它的安装更新，Nomi 不用那套界面，这一格没有东西去读。" },
+                  "enableSkillCommands": { "verdict": "unused", "why": "只管 pi 自己的命令行界面和它的安装更新，Nomi 不用那套界面，这一格没有东西去读。" },
+                  "terminal": { "verdict": "unused", "why": "只管 pi 自己的命令行界面和它的安装更新，Nomi 不用那套界面，这一格没有东西去读。" },
+                  "doubleEscapeAction": { "verdict": "unused", "why": "只管 pi 自己的命令行界面和它的安装更新，Nomi 不用那套界面，这一格没有东西去读。" },
+                  "treeFilterMode": { "verdict": "unused", "why": "只管 pi 自己的命令行界面和它的安装更新，Nomi 不用那套界面，这一格没有东西去读。" },
+                  "editorPaddingX": { "verdict": "unused", "why": "只管 pi 自己的命令行界面和它的安装更新，Nomi 不用那套界面，这一格没有东西去读。" },
+                  "outputPad": { "verdict": "unused", "why": "只管 pi 自己的命令行界面和它的安装更新，Nomi 不用那套界面，这一格没有东西去读。" },
+                  "autocompleteMaxVisible": { "verdict": "unused", "why": "只管 pi 自己的命令行界面和它的安装更新，Nomi 不用那套界面，这一格没有东西去读。" },
+                  "showHardwareCursor": { "verdict": "unused", "why": "只管 pi 自己的命令行界面和它的安装更新，Nomi 不用那套界面，这一格没有东西去读。" },
+                  "markdown": { "verdict": "unused", "why": "只管 pi 自己的命令行界面和它的安装更新，Nomi 不用那套界面，这一格没有东西去读。" },
+                  "warnings": { "verdict": "unused", "why": "只管 pi 自己的命令行界面和它的安装更新，Nomi 不用那套界面，这一格没有东西去读。" },
+                  "notices": { "verdict": "unused", "why": "只管 pi 自己的命令行界面和它的安装更新，Nomi 不用那套界面，这一格没有东西去读。" },
+                  "tuiMode": { "verdict": "unused", "why": "只管 pi 自己的命令行界面和它的安装更新，Nomi 不用那套界面，这一格没有东西去读。" },
+                  "fullscreenExitOutput": { "verdict": "unused", "why": "只管 pi 自己的命令行界面和它的安装更新，Nomi 不用那套界面，这一格没有东西去读。" },
+                  "fullscreenScrollbar": { "verdict": "unused", "why": "只管 pi 自己的命令行界面和它的安装更新，Nomi 不用那套界面，这一格没有东西去读。" },
+                  "fullscreenCopyOnSelect": { "verdict": "unused", "why": "只管 pi 自己的命令行界面和它的安装更新，Nomi 不用那套界面，这一格没有东西去读。" },
+                  "fullscreenWheelScrollLines": { "verdict": "unused", "why": "只管 pi 自己的命令行界面和它的安装更新，Nomi 不用那套界面，这一格没有东西去读。" },
+                  "defaultProvider": { "verdict": "unused", "why": "模型和思考深度由创作者在 Nomi 里选，打开对话时直接交给 pi；这里再写一份默认，会在交错时悄悄换掉他选的。" },
+                  "defaultModel": { "verdict": "unused", "why": "模型和思考深度由创作者在 Nomi 里选，打开对话时直接交给 pi；这里再写一份默认，会在交错时悄悄换掉他选的。" },
+                  "defaultThinkingLevel": { "verdict": "unused", "why": "模型和思考深度由创作者在 Nomi 里选，打开对话时直接交给 pi；这里再写一份默认，会在交错时悄悄换掉他选的。" },
+                  "modelThinkingLevels": { "verdict": "unused", "why": "模型和思考深度由创作者在 Nomi 里选，打开对话时直接交给 pi；这里再写一份默认，会在交错时悄悄换掉他选的。" },
+                  "enabledModels": { "verdict": "unused", "why": "模型和思考深度由创作者在 Nomi 里选，打开对话时直接交给 pi；这里再写一份默认，会在交错时悄悄换掉他选的。" },
+                  "defaultTools": { "verdict": "unused", "why": "能用哪些工具由 createAgentSession 的 tools 名单给定，这里不再写第二份。" },
+                  "shellPath": { "verdict": "unused", "why": "跑命令的工具是我们自己包的（laneCodingTools），路径和环境在那里定；pi 自带的命令行工具没有登记。" },
+                  "shellCommandPrefix": { "verdict": "unused", "why": "跑命令的工具是我们自己包的（laneCodingTools），路径和环境在那里定；pi 自带的命令行工具没有登记。" },
+                  "defaultProjectTrust": { "verdict": "unused", "why": "用户机器上 pi 的扩展、技能、模板一概不读：那是别的软件的配置，混进来创作者看不见也关不掉。要用的由 DefaultResourceLoader 的 no* 与我们的那一个扩展给。" },
+                  "packages": { "verdict": "unused", "why": "用户机器上 pi 的扩展、技能、模板一概不读：那是别的软件的配置，混进来创作者看不见也关不掉。要用的由 DefaultResourceLoader 的 no* 与我们的那一个扩展给。" },
+                  "extensions": { "verdict": "unused", "why": "用户机器上 pi 的扩展、技能、模板一概不读：那是别的软件的配置，混进来创作者看不见也关不掉。要用的由 DefaultResourceLoader 的 no* 与我们的那一个扩展给。" },
+                  "skills": { "verdict": "unused", "why": "用户机器上 pi 的扩展、技能、模板一概不读：那是别的软件的配置，混进来创作者看不见也关不掉。要用的由 DefaultResourceLoader 的 no* 与我们的那一个扩展给。" },
+                  "prompts": { "verdict": "unused", "why": "用户机器上 pi 的扩展、技能、模板一概不读：那是别的软件的配置，混进来创作者看不见也关不掉。要用的由 DefaultResourceLoader 的 no* 与我们的那一个扩展给。" },
+                  "themes": { "verdict": "unused", "why": "用户机器上 pi 的扩展、技能、模板一概不读：那是别的软件的配置，混进来创作者看不见也关不掉。要用的由 DefaultResourceLoader 的 no* 与我们的那一个扩展给。" },
+                  "enableAnalytics": { "verdict": "upstream-default", "default": "false", "why": "pi 的使用统计默认就不发，Nomi 也不许别家从创作者机器上收数据。" },
+                  "transport": { "verdict": "constant", "value": "'sse'", "reason": "请求必须经过我们给的 fetch：出网检查和看门狗只在那条路上，长连接会整个绕过去。" },
+                  "steeringMode": { "verdict": "upstream-default", "default": "'one-at-a-time'", "why": "创作是可撤销的：一条指令对应一轮、一次可单独看见也可单独撤销的改动。pi 的默认就是一句一句插进去。" },
+                  "followUpMode": { "verdict": "upstream-default", "default": "'one-at-a-time'", "why": "同 steeringMode：插队的话和排到最后的话是同一件事的两半，必须是同一种规矩。" },
+                  "compaction": { "verdict": "derived", "at": "electron/agentLane/lanePiSession.mts:74" },
+                  "branchSummary": { "verdict": "unused", "why": "回到前面某一句重来时要不要给放弃的那段写摘要；Nomi 没有这个动作，也就不多花这一次的钱。" },
+                  "retry": { "verdict": "derived", "at": "electron/agentLane/lanePiSession.mts:75" },
+                  "images": { "verdict": "constant", "value": "{ autoResize: false }", "reason": "参考图是创作者给的素材，大小由 Nomi 自己的附件那一步定；pi 再缩一次，他看到的和模型看到的就不是同一张。" },
+                  "thinkingBudgets": { "verdict": "unused", "why": "思考档位映射由模型档案经 Model.thinkingLevelMap 声明，不在这里硬塞 token 预算。" },
+                  "codemode": { "verdict": "unused", "why": "让模型写一段程序去调工具；它只在有对应工具登记时出现，我们的名单里没有，发出去的工具单子逐项比过一样（laneWholeRequest.test.ts）。" },
+                  "sessionDir": { "verdict": "unused", "why": "对话文件住在项目里，由 laneSession.mts 先建好再交给 pi（只有本人能读）。" },
+                  "httpProxy": { "verdict": "unused", "why": "代理归 Nomi 自己那份网络设置管，请求走我们给的 fetch。" },
+                  "httpIdleTimeoutMs": { "verdict": "constant", "value": "0", "reason": "等多久算断由我们的看门狗说（LANE_STREAM_WATCHDOG），pi 再另计一份会先断在它那边，报出来的就不是我们的话。" },
+                  "cacheWarming": { "verdict": "constant", "value": "'off'", "reason": "保活会在没人说话时自己发请求，花的是创作者的钱。" },
+                  "websocketConnectTimeoutMs": { "verdict": "unused", "why": "只对长连接有用，transport 已经定死走 SSE。" }
                 }
               }
             ]

@@ -106,6 +106,13 @@ describe("lane command codec", () => {
     });
   });
 
+  it("现在整理：要记住的话可以不填，填了就照原话带过去，别的一样不带", () => {
+    expect(parseLaneCommand({ kind: "compact" })).toEqual({ kind: "compact" });
+    expect(parseLaneCommand({ kind: "compact", remember: "   " })).toEqual({ kind: "compact" });
+    expect(parseLaneCommand({ kind: "compact", remember: "主角不能换脸", tokens: 1 })).toEqual({ kind: "compact", remember: "主角不能换脸" });
+    expect(() => parseLaneCommand({ kind: "compact", remember: 3 })).toThrow(LaneCommandError);
+  });
+
   describe("推理档位（thinking-level）", () => {
     it("合法的七档思考深度各自解得出来，不透传多余字段", () => {
       for (const level of ["off", "minimal", "low", "medium", "high", "xhigh", "max"] as const) {

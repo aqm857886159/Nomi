@@ -1,4 +1,5 @@
 import { V4Row } from './AgentPanelV4Row'
+import { V4TidyForm, type V4TidyLabels } from './AgentPanelV4Tidy'
 import { formatV4Tokens } from './agentPanelV4UsageFormat'
 import { resolveAnchoredPlacement } from '../../generationCanvas/nodes/anchoredPlacement'
 // Agent 面板 v4 · 积木 ⑧ 上下文用量（AI Elements Context）
@@ -35,9 +36,14 @@ type ContextRingProps = {
     /** 没有分母、但有用量时钮上那句话（`{{amount}}` 占位）。 */
     usedOnly: string
   }
+  /** 「现在整理」那一栏；没接上动作（样品、旧对话）就不画。 */
+  tidy?: { labels: V4TidyLabels; busy?: boolean; disabled?: boolean; onTidy: (remember: string) => void }
   expanded?: boolean
   onToggle?: (open: boolean) => void
 }
+
+/** 放得下英文的「What to keep (optional)」和旁边那颗钮。 */
+const POPOVER_WIDTH = 264
 
 export function V4ContextRing(props: ContextRingProps): JSX.Element | null {
   const { usage, labels, expanded } = props
@@ -54,11 +60,11 @@ export function V4ContextRing(props: ContextRingProps): JSX.Element | null {
   return <ContextDetails {...props} rows={rows} />
 }
 
-function ContextDetails({ usage, labels, expanded = false, onToggle, rows }: ContextRingProps & {
+function ContextDetails({ usage, labels, tidy, expanded = false, onToggle, rows }: ContextRingProps & {
   rows: readonly (readonly [string, string])[]
 }): JSX.Element {
   const percent = contextPercent(usage)
-  // 画布写的是「62.4K / 200K」不是「62,400 / 200,000」——230px 宽的卡里，
+  // 画布写的是「62.4K / 200K」不是「62,400 / 200,000」——这么窄的卡里，
   // 千分位把这一行挤成两截，而用户要的是一眼看出比例。
   const anchorRef = React.useRef<HTMLDetailsElement>(null)
   const popoverRef = React.useRef<HTMLDivElement>(null)
@@ -74,7 +80,7 @@ function ContextDetails({ usage, labels, expanded = false, onToggle, rows }: Con
       const node = anchor.getBoundingClientRect()
       const placement = resolveAnchoredPlacement({
         stage: { left: Math.max(0, bounds?.left ?? 0), right: Math.min(window.innerWidth, bounds?.right ?? window.innerWidth), top: Math.max(0, bounds?.top ?? 0), bottom: Math.min(window.innerHeight, bounds?.bottom ?? window.innerHeight) },
-        anchor: node, width: 230, height: popover.scrollHeight, gap: 4, aboveClearance: 0,
+        anchor: node, width: POPOVER_WIDTH, height: popover.scrollHeight, gap: 4, aboveClearance: 0,
       })
       setPosition({ left: placement.left - node.left, top: placement.top - node.top, width: placement.width, maxHeight: placement.height })
     }
@@ -118,7 +124,7 @@ function ContextDetails({ usage, labels, expanded = false, onToggle, rows }: Con
             : labels.unknown}
         <IconChevronDown size={11} />
       </V4Row>
-      <div ref={popoverRef} style={position} className="absolute left-0 top-full z-40 w-[230px] overflow-auto rounded-nomi border border-nomi-line bg-nomi-paper text-caption shadow-nomi-md">
+      <div ref={popoverRef} style={{ width: POPOVER_WIDTH, ...position }} className="absolute left-0 top-full z-40 overflow-auto rounded-nomi border border-nomi-line bg-nomi-paper text-caption shadow-nomi-md">
         <div className="p-2.5 pb-0">
           <V4Row as="div" className="">
             <strong>{percent === undefined ? labels.unknown : `${percent}%`}</strong>
@@ -152,6 +158,15 @@ function ContextDetails({ usage, labels, expanded = false, onToggle, rows }: Con
             <span>{labels.threadCost}</span>
             <span>{usage.cost}</span>
           </footer>
+        ) : null}
+        {tidy ? (
+          <V4TidyForm
+            {...tidy}
+            onTidy={(remember) => {
+              if (anchorRef.current) anchorRef.current.open = false
+              tidy.onTidy(remember)
+            }}
+          />
         ) : null}
       </div>
     </details>

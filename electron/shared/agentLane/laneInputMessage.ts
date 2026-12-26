@@ -18,6 +18,13 @@ export function isLaneInputMessage(message: AgentMessage): message is LaneInputM
   return message.role === 'custom' && message.customType === LANE_INPUT_TYPE
 }
 
+/** 重开以后接着跑：pi 要有一句话才肯开一轮。这一句创作者没说过，所以不进请求、不进摘要、不上屏。 */
+export const LANE_RESUME_MESSAGE_TYPE = 'nomi.resume'
+
+export function isLaneResumeMessage(message: AgentMessage): boolean {
+  return message.role === 'custom' && (message.customType as string) === LANE_RESUME_MESSAGE_TYPE
+}
+
 /** Both queue cancellation and stop return the input captured by pi, including attachment identities. */
 export function draftInputFromMessage(message: AgentMessage): LaneDraftInput {
   const content = 'content' in message ? message.content : undefined

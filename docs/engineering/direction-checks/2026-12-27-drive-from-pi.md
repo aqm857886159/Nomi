@@ -53,7 +53,7 @@
 | 换一种做法 | 先把话和便签存成 pi 认识的样子，再把圈换成 `AgentSession`，我们的规矩挂扩展口；老文件只在内存里改口 | 碰老对话，要用真的老数据试；改口靠 pi 交出来的是活对象，升级时有测试盯着 | 不会：没有第二圈，也没有 pi 不认识的话 | 中 | 是 |
 | 删掉 | 不留自己的规矩，全用 pi 默认 | 花钱前不问、重开后说不清花没花钱 | 会，换成花错钱 | 高 | |
 
-2026-12-24 判过一次不行，当时的四条理由现在怎么样：老对话和创作者的话丢，本次从存法上改掉；`tool_call` 没有中止信号、余额不足被重试、`compact()` 不认输出上限，第二份逐条拿真的点头闸和真的厂商那层去试，试不通就停下。
+2026-12-24 判过一次不行，当时的四条理由现在怎么样：老对话和创作者的话丢，从存法上改掉了；`tool_call` 的中止信号从 `ctx.signal` 拿得到，按停时点头卡一起收；余额不足由供应商那层先归一，只发一次；摘要不走 pi 自己那次调用，走 `session_before_compact` 里我们那一次，输出上限照给。后三条各有一条测试，用真的点头闸和真的供应商那层在跑（`electron/agentLane/lanePiSession.test.ts`、`tests/agent-runtime/lane-resilience.test.mts`、`electron/agentLane/laneCompactionOutputCap.test.ts`）。
 
 ## 7. 用户要权衡的核心
 
@@ -61,4 +61,4 @@
 
 ## 特征测试清单
 
-`electron/agentLane/laneOldConversation.test.ts`、`electron/agentLane/laneInputViewNormalization.test.ts`、`electron/agentLane/laneTraceRecorder.test.ts`、`electron/agentLane/laneDriveFailure.test.ts`、`electron/agentLane/laneHostRecovery.test.ts`、`tests/agent-runtime/lane-v4-session-migration.test.mts`、`tests/agent-runtime/lane-history-compaction.test.mts`。
+`electron/agentLane/laneOldConversation.test.ts`、`electron/agentLane/laneInputViewNormalization.test.ts`、`electron/agentLane/laneTraceRecorder.test.ts`、`electron/agentLane/laneDriveFailure.test.ts`、`electron/agentLane/lanePiSession.test.ts`、`electron/agentLane/laneWholeRequest.test.ts`、`electron/agentLane/laneStopSpending.test.ts`、`electron/agentLane/laneTidyCommand.test.ts`、`electron/agentLane/laneLateNote.test.ts`、`electron/agentLane/laneHostRecovery.test.ts`、`tests/agent-runtime/lane-v4-session-migration.test.mts`、`tests/agent-runtime/lane-history-compaction.test.mts`。

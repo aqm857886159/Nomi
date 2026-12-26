@@ -10,6 +10,7 @@ import type { LaneSnapshot } from '../../../../../electron/shared/agentLane/lane
 import { IconBrowser, IconSettings } from '../../../../vendor/tablerIcons'
 import { V4Intervention, V4Queue } from '../../../../workbench/ai/v4/AgentPanelV4Cards'
 import { V4ContextRing } from '../../../../workbench/ai/v4/AgentPanelV4Context'
+import { V4Tidied, V4TidyingNotice } from '../../../../workbench/ai/v4/AgentPanelV4Tidy'
 import { NomiEntryPreview } from '../../../../ui/app-shell/shell/ShellNomiEntry'
 import { TooltipProvider } from '../../../../design'
 import type { V4DockStatus } from '../../../../workbench/ai/v4/agentPanelV4DockStatus'
@@ -248,7 +249,7 @@ function QueueCell({ pick }: { pick: keyof ReturnType<typeof useV4Fixtures>['que
   )
 }
 
-function ContextCell({ expanded, unknownWindow }: { expanded: boolean; unknownWindow?: boolean }): JSX.Element {
+function ContextCell({ expanded, unknownWindow, tidy }: { expanded: boolean; unknownWindow?: boolean; tidy?: 'idle' | 'busy' }): JSX.Element {
   const fx = useV4Fixtures()
   const labels = useV4Labels()
   // 分母未知那一格：真实目录里的对话模型多半没写 contextWindow（2026-09-06 打包版实测 21/21 都没有）。
@@ -257,7 +258,26 @@ function ContextCell({ expanded, unknownWindow }: { expanded: boolean; unknownWi
     <Piece>
       {/* 展开态的卡是绝对定位的，给它留出下方空间才截得到整张。 */}
       <div style={{ height: expanded ? 260 : 24 }}>
-        <V4ContextRing usage={usage} labels={labels.context} expanded={expanded} />
+        <V4ContextRing
+          usage={usage}
+          labels={labels.context}
+          expanded={expanded}
+          {...(tidy ? { tidy: { labels: labels.tidy, busy: tidy === 'busy', onTidy: () => undefined } } : {})}
+        />
+      </div>
+    </Piece>
+  )
+}
+
+/** 整理前后：正在整理那一行（住在输入框上沿）、整理完留在对话里的那一行。 */
+function TidyCell(): JSX.Element {
+  const labels = useV4Labels()
+  const { t } = useV4Fixtures()
+  return (
+    <Piece>
+      <div className="grid gap-3">
+        <V4TidyingNotice text={t('agentPanelV4.tidying')} />
+        <V4Tidied label={labels.tidy.done} text={labels.tidy.keepsWords} />
       </div>
     </Piece>
   )
@@ -708,5 +728,26 @@ export const V4_VOCABULARY_STATES: readonly LabState[] = [
     source: '2026-09-06-agent-panel-v4.md · Vocabulary 板',
     coverage: 'component-only',
     render: () => <ContextCell expanded />,
+  },
+  {
+    id: 'v4-context-tidy',
+    name: '⑧ Context 环 · 展开带「现在整理」',
+    source: '2026-12-26 用量圈拍板图 02',
+    coverage: 'component-only',
+    render: () => <ContextCell expanded tidy="idle" />,
+  },
+  {
+    id: 'v4-context-tidy-busy',
+    name: '⑧ Context 环 · 正在整理（钮与输入都收住）',
+    source: '2026-12-26 用量圈拍板图 08',
+    coverage: 'component-only',
+    render: () => <ContextCell expanded tidy="busy" />,
+  },
+  {
+    id: 'v4-tidy-rows',
+    name: '⑧ 整理前面的对话 · 正在整理那一行 / 整理完留下的那一行',
+    source: '2026-12-26 用量圈拍板图 05 / 08',
+    coverage: 'component-only',
+    render: () => <TidyCell />,
   },
 ]

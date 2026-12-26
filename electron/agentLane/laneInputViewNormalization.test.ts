@@ -1,17 +1,14 @@
 import fs from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createModels, fauxAssistantMessage, fauxProvider, fauxToolCall } from '@earendil-works/pi-ai'
+import { fauxAssistantMessage, fauxProvider, fauxToolCall } from '@earendil-works/pi-ai'
 import type { AgentMessage } from '@earendil-works/pi-agent-core'
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import type { LaneInputMessage } from '../shared/agentLane/laneDesktopContracts'
 import { isLaneInputMessage, laneInputMessage } from '../shared/agentLane/laneInputMessage'
-import {
-  laneCompactionSettings,
-  maybeCompactLaneSession,
-} from './laneContextBudget.mts'
-import { createLaneStreamFn } from './laneProviderGuard.mts'
+import { laneCompactionSettings } from './laneContextBudget.mts'
 import type { OpenLaneOptions } from './laneRuntimePort'
 import { openLaneSession } from './laneSession.mjs'
+import { tidySession } from '../../tests/agent-runtime/laneTidyFixture.mjs'
 
 const tempDirs: string[] = []
 
@@ -36,9 +33,6 @@ function makeFixture(projectDir: string) {
     provider: 'fixture',
     models: [{ id: 'm1', contextWindow: CONTEXT_WINDOW, maxTokens: 4_096 }],
   })
-  const models = createModels()
-  models.setProvider(faux.provider)
-  const model = faux.getModel('m1')!
   const providerContent = vi.fn<NonNullable<OpenLaneOptions['input']>['providerContent']>(
     async (msg) => `[projected] ${msg.content}`,
   )
@@ -62,9 +56,7 @@ function makeFixture(projectDir: string) {
       rewritePayload: (payload) => payload,
     },
   }
-  const streamFn = createLaneStreamFn(models, options, { rewritePayload: false })
-  const retry = { enabled: false, maxRetries: 0, baseDelayMs: 0 }
-  return { faux, model, options, streamFn, retry, providerContent }
+  return { faux, options, providerContent }
 }
 
 async function runRoleParitySession(role: 'user' | 'custom') {
@@ -80,22 +72,14 @@ async function runRoleParitySession(role: 'user' | 'custom') {
       role === 'user' ? { role: 'user', content: LARGE_TEXT, timestamp: 2 } : makeInputMessage(LARGE_TEXT, 2),
     )
     fixture.faux.setResponses([fauxAssistantMessage('summary ok')])
-    const compacted = await maybeCompactLaneSession({
-      session: opened.session,
-      model: fixture.model,
-      streamFn: fixture.streamFn,
-      settings: laneCompactionSettings(CONTEXT_WINDOW),
-      options: fixture.options,
-      retry: fixture.retry,
-      force: false,
+    const { entry: compaction } = await tidySession({
+      session: opened.session, faux: fixture.faux, options: fixture.options, settings: laneCompactionSettings(CONTEXT_WINDOW),
     })
-    const compaction = opened.session.branchEntries().find((entry) => entry.type === 'compaction')
     const rawFirst = opened.session.getEntry(firstId)
     const rawSecond = opened.session.getEntry(secondId)
     return {
-      compacted,
-      tokensBefore: compaction?.type === 'compaction' ? compaction.tokensBefore : undefined,
-      keptIsSecond: compaction?.type === 'compaction' ? compaction.firstKeptEntryId === secondId : false,
+      tokensBefore: compaction.tokensBefore,
+      keptIsSecond: compaction.firstKeptEntryId === secondId,
       rawFirstRole: rawFirst?.type === 'message' ? rawFirst.message.role : undefined,
       rawSecondRole: rawSecond?.type === 'message' ? rawSecond.message.role : undefined,
       rawSecondDetails: rawSecond?.type === 'message' && isLaneInputMessage(rawSecond.message)
@@ -109,19 +93,17 @@ async function runRoleParitySession(role: 'user' | 'custom') {
 }
 
 describe('创作者的话在 pi 1.10.0 的估算、切点和整理里等同 user 消息', () => {
-  it('matches role=user token estimation, trigger decision, and firstKeptEntryId, and keeps its attachments', async () => {
+  it('counts as much as a plain user message, is cut at the same place, and keeps its attachments', async () => {
     const asUser = await runRoleParitySession('user')
     const asLaneInput = await runRoleParitySession('custom')
 
     expect(asUser).toMatchObject({
-      compacted: true,
       tokensBefore: 60_002,
       keptIsSecond: true,
       rawFirstRole: 'user',
       rawSecondRole: 'user',
     })
     expect(asLaneInput).toMatchObject({
-      compacted: true,
       tokensBefore: asUser.tokensBefore,
       keptIsSecond: true,
       rawFirstRole: 'custom',
@@ -154,33 +136,12 @@ describe('创作者的话在 pi 1.10.0 的估算、切点和整理里等同 user
       const rawFirst = session.getEntry(firstId)
       expect(rawFirst?.type === 'message' && isLaneInputMessage(rawFirst.message) && rawFirst.message.content).toBe(LARGE_TEXT)
 
-      const settings = laneCompactionSettings(CONTEXT_WINDOW)
-      // 1 (edited 'A') + 30_001 (second message) = 30_002 <= 60_000 threshold -> must NOT auto-compact.
-      const autoCompacted = await maybeCompactLaneSession({
-        session,
-        model: fixture.model,
-        streamFn: fixture.streamFn,
-        settings,
-        options: fixture.options,
-        retry: fixture.retry,
-        force: false,
-      })
-      expect(autoCompacted).toBe(false)
-
-      // When forced, compaction estimates 30_002 tokens and summarizes the edited text 'A', not the 120k original.
+      // 估大小、写摘要用的都是换上去的 'A'，不是原来那 12 万字。
       fixture.faux.setResponses([fauxAssistantMessage('summary of A')])
-      const forcedCompacted = await maybeCompactLaneSession({
-        session,
-        model: fixture.model,
-        streamFn: fixture.streamFn,
-        settings,
-        options: fixture.options,
-        retry: fixture.retry,
-        force: true,
+      const { entry } = await tidySession({
+        session, faux: fixture.faux, options: fixture.options, settings: laneCompactionSettings(CONTEXT_WINDOW),
       })
-      expect(forcedCompacted).toBe(true)
-      const compaction = session.branchEntries().find((entry) => entry.type === 'compaction')
-      expect(compaction?.type === 'compaction' ? compaction.tokensBefore : undefined).toBe(30_002)
+      expect(entry.tokensBefore).toBe(30_002)
       expect(fixture.providerContent).toHaveBeenCalledTimes(1)
       expect(fixture.providerContent.mock.calls[0]?.[0].content).toBe('A')
       expect(fixture.providerContent.mock.calls[0]?.[2]).toEqual({ mode: 'compaction' })
@@ -226,108 +187,14 @@ describe('创作者的话在 pi 1.10.0 的估算、切点和整理里等同 user
       fixture.faux.setResponses([
         fauxAssistantMessage('split turn prefix summary'),
       ])
-      const compacted = await maybeCompactLaneSession({
-        session: opened.session,
-        model: fixture.model,
-        streamFn: fixture.streamFn,
+      const { entry } = await tidySession({
+        session: opened.session, faux: fixture.faux, options: fixture.options,
         settings: { enabled: true, reserveTokens: 1_000, keepRecentTokens: 100 },
-        options: fixture.options,
-        retry: fixture.retry,
-        force: true,
       })
-      expect(compacted).toBe(true)
-      const compaction = opened.session.branchEntries().find((entry) => entry.type === 'compaction')
-      expect(compaction?.type === 'compaction' ? compaction.summary : '').toContain('Turn Context (split turn)')
+      expect(entry.summary).toContain('Turn Context (split turn)')
       expect(fixture.providerContent).toHaveBeenCalledTimes(1)
       expect(fixture.providerContent.mock.calls[0]?.[0].content).toBe('initial user task')
       expect(fixture.providerContent.mock.calls[0]?.[2]).toEqual({ mode: 'compaction' })
-    } finally {
-      await opened.release()
-    }
-  })
-
-  it('counts trailing creator input after valid assistant usage and after usage invalidation by context_edit', async () => {
-    const projectDir = makeTempDir('nomi-input-view-usage-')
-    tempDirs.push(projectDir)
-    const opened = await openLaneSession({ projectDir, laneName: 'main' })
-    const fixture = makeFixture(projectDir)
-    try {
-      const firstId = await opened.session.appendMessage(makeInputMessage(LARGE_TEXT, 1))
-      await opened.session.appendMessage({
-        ...fauxAssistantMessage('ok'),
-        usage: {
-          input: 40_000,
-          output: 1_000,
-          cacheRead: 0,
-          cacheWrite: 0,
-          totalTokens: 41_000,
-          cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
-        },
-      })
-      await opened.session.appendMessage(makeInputMessage(LARGE_TEXT, 2))
-      // 41_000 (last assistant usage) + 30_001 (trailing creator input) = 71_001 > 60_000 threshold.
-      fixture.faux.setResponses([fauxAssistantMessage('trailing summary')])
-      const compacted = await maybeCompactLaneSession({
-        session: opened.session,
-        model: fixture.model,
-        streamFn: fixture.streamFn,
-        settings: laneCompactionSettings(CONTEXT_WINDOW),
-        options: fixture.options,
-        retry: fixture.retry,
-        force: false,
-      })
-      expect(compacted).toBe(true)
-      const compaction = opened.session.branchEntries().find((entry) => entry.type === 'compaction')
-      expect(compaction?.type === 'compaction' ? compaction.tokensBefore : undefined).toBe(71_001)
-      expect(opened.session.getEntry(firstId)?.type).toBe('message')
-    } finally {
-      await opened.release()
-    }
-  })
-
-  it('re-estimates creator input tokens after a later context_edit invalidates the assistant usage anchor', async () => {
-    const projectDir = makeTempDir('nomi-input-view-invalidated-')
-    tempDirs.push(projectDir)
-    const opened = await openLaneSession({ projectDir, laneName: 'main' })
-    const fixture = makeFixture(projectDir)
-    try {
-      await opened.session.appendMessage(makeInputMessage(LARGE_TEXT, 1))
-      await opened.session.appendMessage({
-        ...fauxAssistantMessage([fauxToolCall('read_script', {}, { id: 'c1' })], { stopReason: 'toolUse' }),
-        usage: {
-          input: 100,
-          output: 10,
-          cacheRead: 0,
-          cacheWrite: 0,
-          totalTokens: 110,
-          cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
-        },
-      })
-      const toolResultId = await opened.session.appendMessage({
-        role: 'toolResult',
-        toolCallId: 'c1',
-        toolName: 'read_script',
-        content: [{ type: 'text', text: 'old read' }],
-        isError: false,
-        timestamp: 2,
-      } satisfies AgentMessage)
-      await opened.session.appendMessage(makeInputMessage(LARGE_TEXT, 3))
-      // Editing the toolResult invalidates the earlier assistant usage anchor (110),
-      // so Pi re-estimates every projected message from scratch (30_001 + call + 1 + 30_001 > 60_000).
-      await opened.session.appendContextEdit(toolResultId, { content: [{ type: 'text', text: 'note' }] })
-      fixture.faux.setResponses([fauxAssistantMessage('re-estimated summary')])
-      const compacted = await maybeCompactLaneSession({
-        session: opened.session,
-        model: fixture.model,
-        streamFn: fixture.streamFn,
-        settings: laneCompactionSettings(CONTEXT_WINDOW),
-        options: fixture.options,
-        retry: fixture.retry,
-        force: false,
-      })
-      expect(compacted).toBe(true)
-      const compaction = opened.session.branchEntries().find((entry) => entry.type === 'compaction')
-      expect(compaction?.type === 'compaction' ? compaction.tokensBefore : 0).toBeGreaterThan(60_000)
     } finally {
       await opened.release()
     }
