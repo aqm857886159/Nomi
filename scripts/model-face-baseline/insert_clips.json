@@ -1,0 +1,71 @@
+{
+  "aliasBoundInput": {
+    "operation": "apply_edit_plan"
+  },
+  "alsoCovers": null,
+  "contractId": "timeline.write",
+  "description": "Insert shots or assets in front of a clip. Everything from that clip on moves later; nothing is covered.",
+  "effect": "reversible_local",
+  "effectGroups": null,
+  "examples": [],
+  "execution": {
+    "timeoutMs": 60000
+  },
+  "internalGroup": "timeline",
+  "mcpTransportFields": null,
+  "name": "insert_clips",
+  "nextAction": "none",
+  "profileReason": "headlessHost",
+  "profiles": [
+    "internal"
+  ],
+  "promptGuidelines": [
+    "Use integer frames at the timeline fps for all positions and durations."
+  ],
+  "promptSnippet": "Insert shots or assets in front of a clip.",
+  "publishedJsonSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "beforeClipId": {
+        "description": "Insert before",
+        "pattern": "\\S",
+        "type": "string"
+      },
+      "clips": {
+        "description": "In order",
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "sourceEndFrame": {
+              "description": "Source frame to stop before; default the whole source",
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            "sourceId": {
+              "description": "A shot, shot:version or asset id",
+              "pattern": "\\S",
+              "type": "string"
+            },
+            "sourceStartFrame": {
+              "description": "First source frame; default 0",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "sourceId"
+          ],
+          "type": "object"
+        },
+        "maxItems": 48,
+        "minItems": 1,
+        "type": "array"
+      }
+    },
+    "required": [
+      "beforeClipId",
+      "clips"
+    ],
+    "type": "object"
+  }
+}

@@ -11,6 +11,7 @@ import { clipsOfNodes, stashDetachedClips, takeDetachedClips, type DetachedClips
 import { applyRegeneratedResultToClip } from './generationCanvas/model/buildClipFromGenerationNode'
 import type { GenerationNodeResult } from './generationCanvas/model/generationCanvasTypes'
 import { clampCenter, clampScale, type Vec2 } from './timeline/overlayTransform'
+import type { CaptionEdit } from './timeline/kernel/timelineOperationRules'
 import { DEFAULT_TEXT_CLIP_SECONDS } from './timeline/textLayout'
 import type { TextFontId } from './timeline/textFonts'
 import { resolveCompositionAspect, type CompositionQuality, type CompositionResolution } from './timeline/composition'
@@ -218,6 +219,7 @@ type WorkbenchState = WorkbenchDocumentSlice & EditingPanelLayoutSlice & Timelin
   /** 画面内自由拖动/缩放：position(归一化中心)/scale。 */
   updateTimelineTextClipTransform: (id: string, patch: { position?: Vec2; scale?: number }) => void
   /** 文字 clip 换字体（id，见 textFonts.ts）。 */
+  updateCaptions: (id: string, applyToAll: boolean, edit: CaptionEdit) => void
   updateTimelineTextClipFont: (id: string, fontId: TextFontId) => void
 }
 export function isWorkspaceMode(value: unknown): value is WorkspaceMode {
@@ -275,17 +277,25 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
   categories: cloneBuiltinCategories(),
   categoryViewports: {},
   setActiveCategoryId: (id) => {
-    if (typeof id !== 'string' || !id.trim()) return
-    set({ activeCategoryId: id })
+    if (typeof id !== 'string') return
+    const trimmed = id.trim()
+    if (!trimmed) return
+    set((state) => (state.categories.some((c) => c.id === trimmed) ? { activeCategoryId: trimmed } : state))
   },
   setCategories: (categories) => {
-    set({ categories: normalizeCategories(categories) })
+    const next = normalizeCategories(categories)
+    set((state) => ({
+      categories: next,
+      activeCategoryId: next.some((c) => c.id === state.activeCategoryId)
+        ? state.activeCategoryId
+        : DEFAULT_CATEGORY_ID,
+    }))
   },
   addCategory: (name) => {
     const current = get().categories
     const id = createCustomCategoryId(current.map((c) => c.id))
     const order = current.reduce((max, c) => Math.max(max, c.order), 0) + 1
-    const category = createCustomCategory({ id, name: (name || '').trim() || '新分组', order })
+    const category = createCustomCategory({ id, name: (name || '').trim(), order })
     set((state) => ({
       categories: [...state.categories, category],
       persistRevision: state.persistRevision + 1,
@@ -394,9 +404,10 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
       projectAgentDraftIntent: state.projectAgentDraftIntent ? { ...state.projectAgentDraftIntent, systemPrompt: undefined } : null }))
   },
   requestCanvasFit: (categoryId) => {
-    // 一次性信号：目标分类与 nonce 原子更新。显式目标立即切过去，延迟消费时若用户又手动切走则跳过。
+    // 一次性信号：目标分类与 nonce 原子更新。显式目标先校验存在于当前项目再切过去，延迟消费时若用户又手动切走则跳过。
     set((state) => {
-      const target = typeof categoryId === 'string' && categoryId.trim() ? categoryId.trim() : state.activeCategoryId
+      const trimmed = typeof categoryId === 'string' ? categoryId.trim() : ''
+      const target = trimmed && state.categories.some((c) => c.id === trimmed) ? trimmed : state.activeCategoryId
       return { activeCategoryId: target, canvasFitCategoryId: target, canvasFitNonce: state.canvasFitNonce + 1 }
     })
   },
@@ -610,6 +621,8 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
     const layout = { ...(position ? { position: clampCenter(position) } : {}), ...(scale === undefined ? {} : { scale: clampScale(scale) }) }
     return commitTimelineEdit(state, [{ kind: 'text', action: 'edit', clipId: id, ...layout }], { whileDragging: true }) ?? state
   }),
+  updateCaptions: (clipId, applyToAll, edit) =>
+    set(state => commitTimelineEdit(state, [{ kind: 'caption-look', clipId, applyToAll, edit }]) ?? state),
   updateTimelineTextClipFont: (id, fontFamily) =>
     set(state => commitTimelineEdit(state, [{ kind: 'text', action: 'edit', clipId: id, fontFamily }]) ?? state),
   ...createTimelineClipWritesSlice(set, get, store),

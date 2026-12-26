@@ -6,7 +6,7 @@
 
 从大量参考收敛原创方向，再用完整状态、统一组件与真实测试把品质落地。供后续产品审阅与团队迭代；不是已经验证的 Nomi 改造方案。
 
-与仓库既有规范的关系：页面从想法做到可交付，仍以 [`docs/design/page-design-process.md`](page-design-process.md) 的七道闸为准，含其中的「视觉稿先行」。本文是补充的参考研究、交互状态契约和验收摘录，不替代那七道闸，也不另开第八道闸。第 4 节的九段顺序只供研究时对照；第 5、8、11、12 节的状态、验收和 motion 契约，只在七闸之内使用。入库时只读了这份流程文档来加这一句，没有审阅产品代码、界面或定位。
+与仓库既有规范的关系：界面怎么画、怎么算过、怎么交到实现手里，只照 [`docs/engineering/design-pipeline.md`](../engineering/design-pipeline.md)。本文是补充的参考研究、交互状态契约和验收摘录，不另立流程。第 4 节的九段顺序只供研究时对照；第 5、8、11、12 节的状态、验收和 motion 契约，只在那条流程之内使用。入库时只读了这份流程文档来加这一句，没有审阅产品代码、界面或定位。
 
 ## 目录
 
@@ -88,7 +88,7 @@ Scrolltide 已公开官方 MCP 文档：年付/终身可授权搜索与获取覆
 
 ## 4. 端到端工作流程
 
-下面是参考研究里的工作顺序，不是页面七闸的替代。用户可见界面仍走 [`page-design-process.md`](page-design-process.md)。
+下面是参考研究里的工作顺序，不替代出图流程。用户可见界面照 [`design-pipeline.md`](../engineering/design-pipeline.md)。
 
 | 阶段与负责人 | 动作 / 输出 | 下一阶段门槛 |
 | --- | --- | --- |
@@ -269,7 +269,7 @@ README 声明 CSS 变量、命名空间及减少动效保护；部分片段有 R
 
 ### 接入已有流程，而不是另造一套
 
-这里的「已有流程」指 [`page-design-process.md`](page-design-process.md) 的七闸。下面五步说明参考怎样进闸，不是另一条页面流水线。不因本文安装或替换仓库里已有的测试工具。
+这里的「已有流程」指 [`design-pipeline.md`](../engineering/design-pipeline.md)。下面五步说明参考怎样进到那条流程里，不是另一条流水线。不因本文安装或替换仓库里已有的测试工具。
 
 1. **任务 → 机制检索**：用组件 + 起止状态 + 输入方式 + 约束检索：modal open close focus restore；text state swap reduced motion；list reorder preserve identity；pending success cancel。先找行为基础，再找表现配方。
 2. **证据卡 → 参考包**：新增 owner/repo、规范化 URL、采集日、路径、tag/SHA、许可范围、维护线索、已观察/仅声明、依赖与状态。按仓库+路径+版本+机制去重；未锁版本只可作为候选。参考包只有链接、原创观察与决策，不自动夹带代码或付费素材。
@@ -351,5 +351,5 @@ spring 的连续重新定向与保留速度是某些运行时/配置的具体能
 - [Emil · 不必要的动画](https://emilkowal.ski/ui/you-dont-need-animations)
 - [Emil · 把审美转为有理由的规则](https://emilkowal.ski/ui/agents-with-taste)
 
-入库交叉引用：本研究执行者写到这里时尚未阅读 `docs/design/page-design-process.md`。入库时已按仓库治理补上关系——七闸仍是页面交付流程，本文第 12 节的 motion 契约只作补充，不替代七闸，也不另开第八道闸。这不是产品审阅。Nomi 定位、栈、组件仍未验证，Refero 仍待授权；本轮无产品代码修改、依赖安装或自动化。
+入库交叉引用：本文第 12 节的 motion 契约只作补充，不替代 `docs/engineering/design-pipeline.md`。这不是产品审阅。Nomi 定位、栈、组件仍未验证，Refero 仍待授权；本轮无产品代码修改、依赖安装或自动化。
 

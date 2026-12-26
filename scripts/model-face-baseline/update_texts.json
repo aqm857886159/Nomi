@@ -1,0 +1,116 @@
+{
+  "aliasBoundInput": {
+    "operation": "apply_edit_plan"
+  },
+  "alsoCovers": null,
+  "contractId": "timeline.write",
+  "description": "Change wording, time or look of captions and titles; only the fields you write change. Remove them with remove_clips.",
+  "effect": "reversible_local",
+  "effectGroups": null,
+  "examples": [],
+  "execution": {
+    "timeoutMs": 60000
+  },
+  "internalGroup": "timeline",
+  "mcpTransportFields": null,
+  "name": "update_texts",
+  "nextAction": "none",
+  "profileReason": "headlessHost",
+  "profiles": [
+    "internal"
+  ],
+  "promptGuidelines": [
+    "Use integer frames at the timeline fps for all positions and durations."
+  ],
+  "promptSnippet": "Change wording, time or look of captions and titles; only the fields you write change.",
+  "publishedJsonSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "items": {
+        "description": "In order",
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "clipId": {
+              "description": "Target",
+              "pattern": "\\S",
+              "type": "string"
+            },
+            "color": {
+              "description": "Text color override (#RRGGBB)",
+              "pattern": "^#[0-9a-f]{6}$",
+              "type": "string"
+            },
+            "endFrame": {
+              "description": "End",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "fontFamily": {
+              "description": "Typeface",
+              "enum": [
+                "default",
+                "songti",
+                "kaiti",
+                "yuanti",
+                "serif-en"
+              ],
+              "type": "string"
+            },
+            "preset": {
+              "description": "Caption preset ID",
+              "type": "string"
+            },
+            "scale": {
+              "description": "Text zoom",
+              "maximum": 5,
+              "minimum": 0.2,
+              "type": "number"
+            },
+            "startFrame": {
+              "description": "Start",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "style": {
+              "description": "caption: bottom; title: centered",
+              "enum": [
+                "caption",
+                "title"
+              ],
+              "type": "string"
+            },
+            "text": {
+              "description": "Text",
+              "pattern": "\\S",
+              "type": "string"
+            },
+            "x": {
+              "description": "0-1 of the width",
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            "y": {
+              "description": "0-1 of the height",
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            }
+          },
+          "required": [
+            "clipId"
+          ],
+          "type": "object"
+        },
+        "maxItems": 128,
+        "minItems": 1,
+        "type": "array"
+      }
+    },
+    "required": [
+      "items"
+    ],
+    "type": "object"
+  }
+}

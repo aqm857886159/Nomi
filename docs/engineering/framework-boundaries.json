@@ -1596,7 +1596,7 @@
         ],
         "note": "参考实现 = @modelcontextprotocol/server@2.3.0（Server / McpServer / StdioServerTransport / createMcpHandler / serveStdio / fromJsonSchema / validateHostHeader）+ @modelcontextprotocol/node@2.1.1（NodeStreamableHTTPServerTransport / localhostHostValidation / localhostOriginValidation）+ @modelcontextprotocol/client@2.3.0。九层裁掉「转录渲染」（服务端 SDK 只定义协议消息与结果契约，不负责 UI/终端转录渲染；MCP App HTML widget 归「扩展 API」与「上下文」资源）；「模型与花费」聚焦服务端采样、elicitation 与付费授权边界。另单节实核 2.3.0 已内含 2026-07-28 无状态 Streamable HTTP 而 SEP-2640 Skills 为 2.4.0 新增、OTel/outputSchema 自动序列化为 2.5.0 新增，并检出 12 类「没想到」缺口绑定后续阶段前置门。"
       },
-      "why": "2026-10-05 MCP 协议重做（docs/plan/2026-10-05-mcp-official-sdk.md）：协议握手、版本协商、JSON-RPC 路由/分帧、StdioServerTransport / StreamableHTTPServerTransport、Server Instructions 与 Elicitation 均归官方 TypeScript SDK（@modelcontextprotocol/server@2.3.0）；Skills (SEP-2640) 等 2.5.0+ 新能力记入升级债与 prior-art-candidates.json。Nomi 只写工具目录投影、审批闸与领域投影，禁止在 mcpProtocol.ts / mcpHttpServer.ts 之外手写原始 JSON-RPC 分帧；除边界正则外，跨文件底层协议导出限制以 TS 边界与 mcpProtocol.ts 唯一宿主为准。",
+      "why": "2026-10-05 MCP 协议重做（docs/plan/2026-10-05-mcp-official-sdk.md）：协议握手、版本协商、JSON-RPC 路由/分帧、StdioServerTransport / StreamableHTTPServerTransport、Server Instructions 与 Elicitation 均归官方 TypeScript SDK（@modelcontextprotocol/server@2.3.0）；Skills (SEP-2640) 等 2.5.0+ 新能力记入升级债。Nomi 只写工具目录投影、审批闸与领域投影，禁止在 mcpProtocol.ts / mcpHttpServer.ts 之外手写原始 JSON-RPC 分帧；除边界正则外，跨文件底层协议导出限制以 TS 边界与 mcpProtocol.ts 唯一宿主为准。",
       "capabilities": [
         {
           "id": "protocol-and-jsonrpc-framing",

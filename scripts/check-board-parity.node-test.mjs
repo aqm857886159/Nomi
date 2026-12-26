@@ -7,7 +7,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { BRAND_REQUIRED_FROM, BOARD_NAME, BOARD_NAMES, BOARD_STATES, PEER_REGISTRY_REQUIRED_FROM, checkBoardManifest, checkBoundarySheet, checkBrand, checkBrandPlacesRegistry, checkElementComponents, checkPeerRegistry, checkPeerRegistryFile, checkPriorArt, checkPrBoardClaims, compareBoardManifests, findDatedBoards, formatBoardDebtReport, listBoardManifests, loadLegacyComponentBaseline, loadManifests, loadPeerRegistry, makeReferrerScanner, matchBoardActiveWork, parsePrBoardClaims, runBoardParity, summarizeBoardDebt } from './check-board-parity.mjs'
+import { BRAND_REQUIRED_FROM, BOARD_NAME, BOARD_NAMES, BOARD_STATES, PRIOR_ART_REQUIRED_FROM, checkBoardManifest, checkBoundarySheet, checkBrand, checkBrandPlacesRegistry, checkElementComponents, checkPriorArt, checkPrBoardClaims, compareBoardManifests, findDatedBoards, formatBoardDebtReport, listBoardManifests, loadLegacyComponentBaseline, loadManifests, makeReferrerScanner, matchBoardActiveWork, parsePrBoardClaims, runBoardParity, summarizeBoardDebt } from './check-board-parity.mjs'
 import { BRAND_PLACES } from '../src/design/brandPlaces.mts'
 import { makeTempDir } from './_test-temp.mjs'
 const base = () => ({
@@ -114,34 +114,43 @@ describe('R7 states 非空且来自词表', () => {
   })
 })
 
-describe('R9 priorArt：2026-10-19 起的板必须带 ≥3 项先例（更早的板不追溯）', () => {
-  const item = (n) => ({ url: `https://example.com/${n}`, takeaway: '它怎么做', decisionImpact: '改了：底栏位置' })
-  const withPrior = (items, date = '2026-10-19') => ({ manifest: { ...base(), priorArt: items }, date })
-  const runDated = ({ manifest, date }) => checkBoardManifest({ board: 'Main', manifest, date })
-  it('正例：3 项齐全 → 绿', () => assert.deepEqual(runDated(withPrior([item(1), item(2), item(3)])), []))
-  it('正例：更早的板（2026-10-18）没有 priorArt → 绿，不追溯', () => assert.deepEqual(runDated({ manifest: base(), date: '2026-10-18' }), []))
-  it('反例：2026-10-19 的板缺 priorArt → 红', () => assert.match(runDated({ manifest: base(), date: '2026-10-19' }).join('\n'), /必须有 priorArt/))
-  it('反例：只有 2 项 → 红', () => assert.match(runDated(withPrior([item(1), item(2)])).join('\n'), /至少 3 项，现在 2 项/))
-  it('反例：缺 decisionImpact（只列链接，没写对决定的影响）→ 红', () => {
-    const bare = { url: 'https://example.com/x', takeaway: '它怎么做' }
-    assert.match(runDated(withPrior([item(1), item(2), bare])).join('\n'), /priorArt\[2\] 缺 decisionImpact/)
-  })
-  it('反例：url 不是链接 → 红', () => {
-    assert.match(runDated(withPrior([item(1), item(2), { ...item(3), url: '凭记忆' }])).join('\n'), /不是 http\(s\) 链接/)
-  })
-  it('日期没给就看清单的 approvedOn', () => {
-    assert.match(checkPriorArt({ board: 'Main', manifest: { approvedOn: '2026-10-20' } }).join('\n'), /必须有 priorArt/)
-    assert.deepEqual(checkPriorArt({ board: 'Main', manifest: { approvedOn: '2026-10-18' } }), [])
-  })
-  it('真跑：日期目录 ≥ 2026-10-19 的新板缺 priorArt → 门岗红；2026-10-18 目录不红', async () => {
-    const root = fs.mkdtempSync(path.join(process.env.TMPDIR || process.env.TEMP || '.', 'bp-prior-'))
-    const main = path.join(root, 'main-day'); fs.mkdirSync(main)
-    const manifest = JSON.stringify({ board: 'Fresh', stage: 'built', elements: [], functionCensus: [] })
-    for (const day of ['2026-10-18', '2026-10-19']) {
-      fs.mkdirSync(path.join(root, day))
-      fs.writeFileSync(path.join(root, day, `${day === '2026-10-18' ? 'Old' : 'Fresh'}.board.json`), manifest.replace('Fresh', day === '2026-10-18' ? 'Old' : 'Fresh'))
+describe('R9 priorArt：2026-12-27 起是一行指路，对标资料只住设计资料库（更早的板不查这一栏）', () => {
+  const day = PRIOR_ART_REQUIRED_FROM
+  const check = (priorArt, { date = day, designRepo } = {}) => checkPriorArt({ board: 'Main', manifest: { ...base(), priorArt }, date, designRepo }).join('\n')
+  const git = (repo, ...args) => execFileSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { encoding: 'utf8' }).trim()
+  // 假的设计资料库：一份对标资料，提交一次
+  const designRepo = () => {
+    const repo = makeTempDir('bp-design-repo-')
+    fs.mkdirSync(path.join(repo, 'designs/assistant/2026-12-26-alive'), { recursive: true })
+    fs.writeFileSync(path.join(repo, 'designs/assistant/2026-12-26-alive/README.md'), '# 对标\n')
+    git(repo, 'init', '-q'); git(repo, 'add', '.'); git(repo, 'commit', '-qm', '对标')
+    return { repo, commit: git(repo, 'rev-parse', '--short=10', 'HEAD') }
+  }
+  it('正例：一行指路 → 绿；没设资料库路径只核格式', () => assert.equal(check('designs/assistant/2026-12-26-alive@abcdef1'), ''))
+  it('反例：什么都不写、写成旧的数组、写产品名、缺提交号、提交号写分支名 → 都红', () => {
+    for (const bad of [undefined, '', [], [{ url: 'https://example.com', takeaway: 'a', decisionImpact: 'b' }], '某个产品', 'designs/assistant/2026-12-26-alive', 'designs/assistant/2026-12-26-alive@main', 'designs/assistant/alive@abcdef1']) {
+      assert.match(check(bad), /priorArt 要写一行指路/, JSON.stringify(bad))
     }
-    const errors = await runBoardParity({ dir: main, root })
+  })
+  it('设了资料库路径：那次提交里真有这一份 → 绿；提交号是编的、或那次提交里没有 → 红', () => {
+    const { repo, commit } = designRepo()
+    assert.equal(check(`designs/assistant/2026-12-26-alive@${commit}`, { designRepo: repo }), '')
+    assert.match(check('designs/assistant/2026-12-26-alive@0123456789', { designRepo: repo }), /提交 0123456789 里找不到/)
+    assert.match(check(`designs/assistant/2026-12-26-other@${commit}`, { designRepo: repo }), /2026-12-26-other .*里找不到/)
+  })
+  it('更早的板不查这一栏：旧写法、没写都不红；目录名带后缀、只有 approvedOn 也认日期', () => {
+    for (const priorArt of [undefined, [{ kind: 'same-surface', product: '甲', absent: '没有' }]]) assert.equal(check(priorArt, { date: '2026-12-26' }), '')
+    assert.match(check(undefined, { date: `${day}-mode-bar` }), /priorArt 要写一行指路/)
+    assert.match(checkPriorArt({ board: 'Main', manifest: { approvedOn: '2026-12-28' } }).join('\n'), /priorArt 要写一行指路/)
+  })
+  it('真跑：新日期目录里的板没写指路 → 门岗红；前一天的目录不红', async () => {
+    const root = makeTempDir('bp-prior-')
+    const main = path.join(root, 'main-day'); fs.mkdirSync(main)
+    for (const [dir, name] of [['2026-12-26', 'Old'], [day, 'Fresh']]) {
+      fs.mkdirSync(path.join(root, dir))
+      fs.writeFileSync(path.join(root, dir, `${name}.board.json`), JSON.stringify({ board: name, stage: 'built', elements: [], functionCensus: [] }))
+    }
+    const errors = await runBoardParity({ dir: main, root, designRepo: '' })
     fs.rmSync(root, { recursive: true, force: true })
     assert.ok(errors.some((e) => /\[Fresh\].*priorArt/.test(e)), errors.join('\n'))
     assert.ok(!errors.some((e) => /\[Old\].*priorArt/.test(e)), errors.join('\n'))
@@ -186,8 +195,7 @@ describe('R10 boundarySheet：2026-11-13 起的板必须带边界表（更早的
     const main = path.join(root, 'main-day'); fs.mkdirSync(main)
     for (const [day, name] of [['2026-11-12', 'Old'], ['2026-11-13', 'Fresh']]) {
       fs.mkdirSync(path.join(root, day))
-      const priorArt = [1, 2, 3].map((n) => ({ url: `https://example.com/${n}`, takeaway: 'a', decisionImpact: 'b' }))
-      fs.writeFileSync(path.join(root, day, `${name}.board.json`), JSON.stringify({ board: name, stage: 'built', priorArt, elements: [], functionCensus: [] }))
+      fs.writeFileSync(path.join(root, day, `${name}.board.json`), JSON.stringify({ board: name, stage: 'built', elements: [], functionCensus: [] }))
     }
     const errors = await runBoardParity({ dir: main, root })
     fs.rmSync(root, { recursive: true, force: true })
@@ -196,8 +204,7 @@ describe('R10 boundarySheet：2026-11-13 起的板必须带边界表（更早的
   })
 })
 
-describe('R11–R15：2026-11-15 起的板要带设计流程输入（2026-11-14 用户拍板；更早的板不追溯）', () => {
-  const SHA = 'a'.repeat(64)
+describe('R12–R15：2026-11-15 起的板要带设计流程输入（2026-11-14 用户拍板；更早的板不追溯）', () => {
   const COMPONENT = 'src/design/Thing.tsx'
   const REFERRERS = { [COMPONENT]: ['src/workbench/PanelA.tsx', 'src/devlab/designLab/thing/thingLabKit.tsx'] }
   const referrersOf = (file) => REFERRERS[file] ?? null
@@ -205,11 +212,6 @@ describe('R11–R15：2026-11-15 起的板要带设计流程输入（2026-11-14 
   const full = () => {
     const m = base()
     m.elements[1].states = ['empty', 'max-count']
-    m.priorArt = [
-      { kind: 'same-surface', product: '同类产品甲', screenshotSha256: SHA, seenOn: '2026-11-14', differences: [{ what: '菜单放在底栏而不是顶栏', why: '创作者的手在底栏' }] },
-      { url: 'https://example.com/2', takeaway: '它怎么做', decisionImpact: '确认了：分组' },
-      { url: 'https://example.com/3', takeaway: '它怎么做', decisionImpact: '改了：图标' },
-    ]
     m.boundarySheet = [{ where: '分组框头', max: '99 组', source: '存储上限', layout: '折行', board: 'Main', element: 'group.header' }]
     m.components = [COMPONENT]
     m.appearsIn = [
@@ -231,7 +233,6 @@ describe('R11–R15：2026-11-15 起的板要带设计流程输入（2026-11-14 
   it('正例：同一张板放在 2026-11-14 目录，新栏全删 → 绿（不追溯）', () => {
     const m = full()
     for (const key of ['components', 'appearsIn', 'priorDecisions']) delete m[key]
-    m.priorArt[0] = { url: 'https://example.com/1', takeaway: 'a', decisionImpact: 'b' }
     m.functionCensus = m.functionCensus.map(({ function: fn, before, after }) => ({ function: fn, before, after }))
     m.boundarySheet = { none: '旧板' }
     assert.deepEqual(runNew(m, '2026-11-14'), [])
@@ -241,40 +242,6 @@ describe('R11–R15：2026-11-15 起的板要带设计流程输入（2026-11-14 
     const m = full()
     delete m.priorDecisions
     red(m, /缺 priorDecisions/, '2026-11-15-model-menu')
-  })
-
-  // R11
-  it('R11 反例：缺同类产品先例（第一项是普通先例）→ 红', () => {
-    const m = full()
-    m.priorArt[0] = { url: 'https://example.com/1', takeaway: 'a', decisionImpact: 'b' }
-    red(m, /priorArt 第一项必须是最接近的成熟同类产品同一处/)
-  })
-  it('R11 反例：截图指纹不是 sha256 / 没写看的日期 / 差异为空 → 红', () => {
-    const m = full()
-    Object.assign(m.priorArt[0], { screenshotSha256: 'docs/shot.png', seenOn: '昨天', differences: [] })
-    const out = runNew(m).join('\n')
-    assert.match(out, /缺 screenshotSha256/)
-    assert.match(out, /缺 seenOn/)
-    assert.match(out, /缺 differences/)
-  })
-  it('R11 反例：差异只写了哪里、没写为什么 → 红', () => {
-    const m = full()
-    m.priorArt[0].differences = [{ what: '颜色不一样' }]
-    red(m, /differences\[0\] 缺 why/)
-  })
-  it('R11 正例：同类产品没有这个东西，写查了哪里 → 绿；absent 为空 → 红', () => {
-    const m = full()
-    m.priorArt[0] = { kind: 'same-surface', product: '同类产品甲', absent: '它的画布、设置页和帮助文档都没有全景功能' }
-    assert.deepEqual(runNew(m), [])
-    m.priorArt[0].absent = ' '
-    red(m, /absent 要写查了哪里/)
-  })
-  it('R11：第一项不再要求 url / takeaway / decisionImpact，其余项照旧要求', () => {
-    const m = full()
-    delete m.priorArt[2].decisionImpact
-    const out = runNew(m).join('\n')
-    assert.doesNotMatch(out, /priorArt\[0\] 缺/)
-    assert.match(out, /priorArt\[2\] 缺 decisionImpact/)
   })
 
   // R12
@@ -379,12 +346,11 @@ describe('R11–R15：2026-11-15 起的板要带设计流程输入（2026-11-14 
     const main = path.join(root, 'main-day'); fs.mkdirSync(main)
     for (const [day, name] of [['2026-11-14', 'Old'], ['2026-11-15', 'Fresh']]) {
       fs.mkdirSync(path.join(root, day))
-      const priorArt = [1, 2, 3].map((n) => ({ url: `https://example.com/${n}`, takeaway: 'a', decisionImpact: 'b' }))
-      fs.writeFileSync(path.join(root, day, `${name}.board.json`), JSON.stringify({ board: name, stage: 'built', priorArt, boundarySheet: { none: '只有固定按钮' }, elements: [], functionCensus: [] }))
+      fs.writeFileSync(path.join(root, day, `${name}.board.json`), JSON.stringify({ board: name, stage: 'built', boundarySheet: { none: '只有固定按钮' }, elements: [], functionCensus: [] }))
     }
     const errors = await runBoardParity({ dir: main, root })
     fs.rmSync(root, { recursive: true, force: true })
-    for (const pattern of [/priorArt 第一项/, /缺 appearsIn/, /缺 priorDecisions/]) {
+    for (const pattern of [/缺 appearsIn/, /缺 priorDecisions/]) {
       assert.ok(errors.some((e) => e.startsWith('[Fresh]') && pattern.test(e)), `${pattern}\n${errors.join('\n')}`)
     }
     assert.ok(!errors.some((e) => e.startsWith('[Old]')), errors.join('\n'))
@@ -437,7 +403,7 @@ describe('compareBoardManifests：出图依据栏不算合同差异', () => {
     censusChanged.Main.functionCensus[0].after = 'group.header'
     assert.equal(compareBoardManifests(manifest(), censusChanged).changed, true)
     const priorChanged = manifest()
-    priorChanged.Main.priorArt = [{ kind: 'same-surface', product: '甲', absent: '没有' }]
+    priorChanged.Main.priorArt = 'designs/canvas/2026-12-27-a@abcdef1'
     assert.equal(compareBoardManifests(manifest(), priorChanged).changed, true)
   })
 })
@@ -585,135 +551,6 @@ describe('板名：磁盘上每一张板都能被 ## 拍板图 认领（2026-10-
   })
 })
 
-describe('R16 同类产品登记表：先例按 Nomi 的定位选，不按好不好打开选（2026-11-21 用户要求修底层）', () => {
-  const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-  const registry = { ...loadPeerRegistry(repoRoot), approval: { quote: '测试用', date: '2026-11-21' } }
-  const realBoard = (dir, name) => JSON.parse(fs.readFileSync(path.join(repoRoot, 'docs/design/boards', dir, `${name}.board.json`), 'utf8'))
-  const peerCheck = (manifest, date = PEER_REGISTRY_REQUIRED_FROM) => checkPeerRegistry({ board: 'Main', manifest, date, registry })
-  // 这一例：2026-11-21 设置页调研按「免登录能打开」挑的三家
-  const thisCase = () => ({
-    priorArt: [
-      { kind: 'same-surface', product: 'Chatbox', screenshotSha256: 'a'.repeat(64), seenOn: '2026-11-21', differences: [{ what: '三栏', why: '少一层' }] },
-      { url: 'https://www.typingmind.com/', takeaway: 'TypingMind：模型不放在设置里', decisionImpact: '模型从选择器直达' },
-      { url: 'https://vscode.dev/', takeaway: 'VS Code：长页就地改 + 搜索', decisionImpact: '不分页' },
-    ],
-  })
-
-  it('反例（这一例）：第一项不是登记的同类、另两项是「不算同类」——三条都红', () => {
-    const errors = peerCheck(thisCase()).join('\n')
-    assert.match(errors, /priorArt\[0\] 的「Chatbox」不在同类产品登记表/)
-    assert.match(errors, /priorArt\[0\] 用了 Chatbox/)
-    assert.match(errors, /priorArt\[1\] 用了 TypingMind/)
-    assert.match(errors, /priorArt\[2\] 用了 VS Code/)
-  })
-  it('反例（真实旧案）：2026-11-17 连接状态板第一项写 LibTV「没有这东西」，真正对照的是 Cherry Studio / Open WebUI / LibreChat——按新规则必须红', () => {
-    const errors = peerCheck(realBoard('2026-11-17-model-connection-status', 'ModelConnectionStatus')).join('\n')
-    assert.doesNotMatch(errors, /priorArt\[0\]/, 'LibTV 是登记的同类，第一项本身不该红')
-    for (const product of ['Cherry Studio', 'Open WebUI', 'LibreChat']) assert.match(errors, new RegExp(`用了 ${product}`))
-  })
-  it('反例（真实旧案）：2026-11-07 引导板里借了 Cherry Studio、LobeChat——按新规则必须红', () => {
-    const errors = peerCheck(realBoard('2026-11-07-onboarding', 'Onboarding')).join('\n')
-    assert.match(errors, /用了 Cherry Studio/)
-    assert.match(errors, /用了 LobeChat/)
-  })
-  it('正例（真实样本，不误伤）：定位一致的三块板——模式条、生成框参数、Agent 选择芯片——一条都不红', () => {
-    assert.deepEqual(peerCheck(realBoard('2026-11-12-mode-bar', 'ModeBar')), [])
-    assert.deepEqual(peerCheck(realBoard('2026-11-14-composer-params', 'ComposerParams')), [])
-    assert.deepEqual(peerCheck(realBoard('2026-11-17-agent-selection', 'AgentSelectionChip')), [])
-  })
-  it('正例：可用性研究、平台规范这类中立来源不在登记表里，也不红（它们只是不能当第一项）', () => {
-    const manifest = { priorArt: [
-      { kind: 'same-surface', product: '可灵', absent: '查了 kling.ai/quickstart' },
-      { url: 'https://www.nngroup.com/articles/empty-state-interface-design/', takeaway: 'NN/g：空状态要给直达关键任务的路', decisionImpact: '确认了' },
-      { url: 'https://developer.apple.com/design/human-interface-guidelines/settings', takeaway: 'Apple：设置分组', decisionImpact: '确认了' },
-    ] }
-    assert.deepEqual(peerCheck(manifest), [])
-  })
-  it('别名也认：只写了链接（github.com/CherryHQ）、没写产品名，照样认出', () => {
-    const manifest = { priorArt: [{ kind: 'same-surface', product: 'LibTV', absent: '查了更新日志' }, { url: 'https://github.com/CherryHQ/cherry-studio/blob/main/x.tsx', takeaway: '每家中转站一个登录按钮', decisionImpact: '改了' }] }
-    assert.match(peerCheck(manifest).join('\n'), /用了 Cherry Studio/)
-  })
-  it('用户亲口同意的例外：这一项带 userApproved { quote, date } 就放行', () => {
-    const manifest = thisCase()
-    for (const item of manifest.priorArt) item.userApproved = { quote: '这次可以参考它的搜索', date: '2026-11-22' }
-    assert.deepEqual(peerCheck(manifest), [])
-  })
-  it('只有原话没有日期、或只有日期没有原话，不算用户同意', () => {
-    const manifest = thisCase()
-    manifest.priorArt[0].userApproved = { quote: '可以' }
-    manifest.priorArt[1].userApproved = { date: '2026-11-22' }
-    const errors = peerCheck(manifest).join('\n')
-    assert.match(errors, /priorArt\[0\]/)
-    assert.match(errors, /priorArt\[1\]/)
-  })
-  it('更早的板不追溯：同样的内容放在登记表生效前一天，不查', () => {
-    assert.deepEqual(peerCheck(thisCase(), '2026-11-21'), [])
-  })
-  it('读不到登记表就红，不默默放过', () => {
-    assert.match(checkPeerRegistry({ board: 'Main', manifest: thisCase(), date: PEER_REGISTRY_REQUIRED_FROM, registry: null }).join('\n'), /读不到同类产品登记表/)
-  })
-  it('登记表本身：用户没拍板（approval 缺原话或日期）就红', () => {
-    assert.match(checkPeerRegistryFile({ ...registry, approval: null }).join('\n'), /approval 要写用户拍板的原话和日期/)
-    assert.deepEqual(checkPeerRegistryFile(registry), [])
-  })
-  it('登记表本身：同一家不能既是同类又不算同类；每家要写为什么、对照哪几块、怎么看得到', () => {
-    const broken = structuredClone(registry)
-    broken.notPeers[0].members.push({ product: 'LibTV', aliases: [] })
-    broken.peers[0].surfaces = ['不存在的面']
-    delete broken.peers[1].access
-    const errors = checkPeerRegistryFile(broken).join('\n')
-    assert.match(errors, /「libtv」同时在 peers 和 notPeers 里/)
-    assert.match(errors, /不在 surfaces 词表里/)
-    assert.match(errors, /peers\[1\] 缺 access/)
-  })
-  it('接进整张板的校验：checkBoardManifest 带上登记表才会查 R16', () => {
-    const manifest = { ...base(), ...thisCase() }
-    const errors = checkBoardManifest({ board: 'Main', manifest, date: PEER_REGISTRY_REQUIRED_FROM, peerRegistry: registry })
-    assert.ok(errors.some((line) => /用了 TypingMind/.test(line)))
-  })
-  it('R16 分层放行正例：priorArt[1] mechanism 与 priorArt[2] interaction-ui 写清 whatNotCopied → 绿', () => {
-    const manifest = {
-      priorArt: [
-        { kind: 'same-surface', product: 'LibTV', absent: '查了公开更新日志' },
-        { url: 'https://github.com/CherryHQ/cherry-studio/blob/main/src/mcp.ts', takeaway: '本地 HTTP MCP 会话租约', decisionImpact: '确认了租约续期', layer: 'mechanism', whatNotCopied: '不搬它的中转站 Key 表单，只借本地 HTTP MCP 会话租约' },
-        { url: 'https://code.visualstudio.com/docs', takeaway: '折叠工具行交互', decisionImpact: '改了工具调用折叠样式', layer: 'interaction-ui', whatNotCopied: '不搬 JSON 设置，只借折叠工具行交互' },
-      ],
-    }
-    assert.deepEqual(peerCheck(manifest), [])
-  })
-  it('R16 分层放行反例：priorArt[1] mechanism 缺 whatNotCopied → 红', () => {
-    const manifest = {
-      priorArt: [
-        { kind: 'same-surface', product: 'LibTV', absent: '查了公开更新日志' },
-        { url: 'https://github.com/CherryHQ/cherry-studio/blob/main/src/mcp.ts', takeaway: '本地 HTTP MCP 会话租约', decisionImpact: '确认了租约续期', layer: 'mechanism' },
-      ],
-    }
-    assert.match(peerCheck(manifest).join('\n'), /缺 whatNotCopied/)
-  })
-  it('R16 分层放行反例：priorArt[0]（same-surface）标 layer 也不能绕过 peers → 红', () => {
-    const manifest = {
-      priorArt: [
-        { kind: 'same-surface', product: 'Chatbox', screenshotSha256: 'a'.repeat(64), seenOn: '2026-12-24', differences: [{ what: '布局', why: '简化' }], layer: 'interaction-ui', whatNotCopied: '不搬 Key 表单' },
-      ],
-    }
-    const errors = peerCheck(manifest).join('\n')
-    assert.match(errors, /不在同类产品登记表/)
-    assert.match(errors, /不能标 layer/)
-  })
-  it('R16 分层放行反例：非法 layer 字符串 → 红；layer=domain 命中 notPeers 即使带 whatNotCopied → 红', () => {
-    const manifest = {
-      priorArt: [
-        { kind: 'same-surface', product: 'LibTV', absent: '查了公开更新日志' },
-        { url: 'https://example.com/1', takeaway: '测试', decisionImpact: '确认了', layer: 'invalid-layer' },
-        { url: 'https://github.com/CherryHQ/cherry-studio/blob/main/src/app.ts', takeaway: '同类对比', decisionImpact: '参考', layer: 'domain', whatNotCopied: '不搬 Key 表单' },
-      ],
-    }
-    const errors = peerCheck(manifest).join('\n')
-    assert.match(errors, /priorArt\[1\]\.layer 非法/)
-    assert.match(errors, /priorArt\[2\] 用了 Cherry Studio/)
-  })
-})
-
 describe('R17 元素 component 必填（非 dropped 且非 change=remove 必须写 component）', () => {
   const validElement = (overrides = {}) => ({
     id: 'ask.cost',
@@ -729,11 +566,6 @@ describe('R17 元素 component 必填（非 dropped 且非 change=remove 必须�
     board: 'SpendAskSplit',
     approvedOn: '2026-11-15',
     stage: 'built',
-    priorArt: [
-      { kind: 'same-surface', product: 'LibTV', absent: '查了公开页面' },
-      { url: 'https://www.nngroup.com/articles/confirmation-dialog/', takeaway: '确认条只留动作和费用', decisionImpact: '拆成单行确认条' },
-      { url: 'https://developer.apple.com/design/human-interface-guidelines/alerts', takeaway: '动作明确', decisionImpact: '按钮名写清楚' },
-    ],
     boundarySheet: { none: '固定单行确认条' },
     appearsIn: { none: '只在对话输入框上方出现一次' },
     priorDecisions: { notFound: '首次拆开付费确认条' },
@@ -1004,15 +836,10 @@ describe('R18 品牌规则（一题三问，2026-12-27 起的板必填 brand）'
     const root = makeTempDir('bp-r18-')
     try {
       const main = path.join(root, 'main-day'); fs.mkdirSync(main)
-      const priorArt = [
-        { kind: 'same-surface', product: 'LibTV', absent: '查了公开页面' },
-        { url: 'https://brand.github.com/graphic-elements/mascots', takeaway: 'a', decisionImpact: 'b' },
-        { url: 'https://buck.co/work/notion-ai', takeaway: 'c', decisionImpact: 'd' },
-      ]
       for (const [day, name] of [['2026-12-26', 'Old'], ['2026-12-27', 'Fresh']]) {
         fs.mkdirSync(path.join(root, day))
         fs.writeFileSync(path.join(root, day, `${name}.board.json`), JSON.stringify({
-          board: name, stage: 'built', priorArt, boundarySheet: { none: '固定按钮' }, appearsIn: { none: '一处' }, priorDecisions: { notFound: '首次' }, elements: [], functionCensus: [],
+          board: name, stage: 'built', boundarySheet: { none: '固定按钮' }, appearsIn: { none: '一处' }, priorDecisions: { notFound: '首次' }, elements: [], functionCensus: [],
         }))
       }
       const errors = await runBoardParity({ dir: main, root })

@@ -20,7 +20,7 @@ const STAGE = { width: 420, height: 340 }
 
 function PickerCell({ type }: { type: TimelineTransitionType }): JSX.Element {
   const timeline = useLabTimeline()
-  // 反馈对象由现役解析器算，不手写：durationFrames 的钳制、connected/unsupported 的判定
+  // 反馈对象由现役解析器算，不手写：durationFrames 的钳制、接缝有效性
   // 都住在 resolveTimelineTransitionFeedback 里，手抄一份就是第二个真相源。
   const feedback = resolveTimelineTransitionFeedback(timeline.tracks, [{ ...LAB_TRANSITION, type }])[0]
   return (
@@ -38,7 +38,7 @@ function PickerCell({ type }: { type: TimelineTransitionType }): JSX.Element {
 export const TRANSITION_PICKER_STATES: readonly LabState[] = [
   {
     id: 'picker-01-dissolve',
-    name: '转场选择器 · 溶解（带时长步进）',
+    name: '转场选择器 · 叠化（带时长步进）',
     source: '现役 TimelineTransitionPicker.tsx · 走 AnchoredPopover（Portal 到 body）',
     coverage: 'shell',
     render: () => <PickerCell type="dissolve" />,
@@ -51,10 +51,10 @@ export const TRANSITION_PICKER_STATES: readonly LabState[] = [
     render: () => <PickerCell type="cut" />,
   },
   {
-    id: 'picker-03-unsupported',
-    name: '转场选择器 · 甩镜（不支持提示）',
-    source: '现役 TimelineTransitionPicker.tsx：match_cut / whip_pan 落 unsupportedNotice',
+    id: 'picker-03-fade',
+    name: '转场选择器 · 淡入淡出（带时长步进）',
+    source: '现役 TimelineTransitionPicker.tsx：选中淡入淡出',
     coverage: 'shell',
-    render: () => <PickerCell type="whip_pan" />,
+    render: () => <PickerCell type="fade" />,
   },
 ]

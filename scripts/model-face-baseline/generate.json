@@ -1,0 +1,53 @@
+{
+  "aliasBoundInput": null,
+  "alsoCovers": null,
+  "contractId": "generation.plan",
+  "description": "Request generation of a draft under the user's approval policy and report whether generation started. After add_shots, add_anchors or update_shots, when the user asked to generate; or when they ask to generate existing drafts (\"run all six\": name them in shotIds). Never to get a price — look_at_canvas already carries unit prices. Never when the user said \"don't generate yet\". It does not grant new spending permission; the existing approval policy controls execution. To change a shot first use update_shots. operationId is the plan id from add_shots, add_anchors or update_shots; shotIds names the shots for the card. Direct mode auto-approves generation unless a safety check requires a spend confirmation card. Submitted charges are not undoable. Request mode always requires confirmation. When the user sees a priced confirmation card, this call waits for him. The result reports approval, dismissal, or a new message that withdraws the quote. Say generation started only when the result says so. This request does not itself prove canvas placement.",
+  "effect": "reversible_local",
+  "effectGroups": null,
+  "examples": [
+    {
+      "arguments": {
+        "operationId": "op-1"
+      },
+      "when": "Ask the user to approve a draft, and learn what he decided:"
+    }
+  ],
+  "execution": {
+    "timeoutMs": 60000
+  },
+  "internalGroup": "generation",
+  "mcpTransportFields": null,
+  "name": "generate",
+  "nextAction": "user_sees_spend_card",
+  "profileReason": "mcpHandwrittenTransport",
+  "profiles": [
+    "internal"
+  ],
+  "promptGuidelines": null,
+  "promptSnippet": "Request generation of a draft under the user's approval policy and report whether generation started.",
+  "publishedJsonSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "operationId": {
+        "description": "The operationId returned by add_shots, add_anchors or update_shots.\nmaxLength=160.",
+        "pattern": "\\S",
+        "type": "string"
+      },
+      "shotIds": {
+        "description": "Shots for the card. Omit: only shots still undecided on the latest card (first card: all not yet generated). Name shots to retry or add others.",
+        "items": {
+          "description": "maxLength=160.",
+          "pattern": "\\S",
+          "type": "string"
+        },
+        "maxItems": 40,
+        "type": "array"
+      }
+    },
+    "required": [
+      "operationId"
+    ],
+    "type": "object"
+  }
+}

@@ -1,0 +1,50 @@
+{
+  "aliasBoundInput": null,
+  "alsoCovers": null,
+  "contractId": "skill.write",
+  "description": "Save a validated skill package to the user's library. The user asks to save this way of working as a skill. Not for one-off instructions; to find existing skills or prompt recipes use search_library, and read an installed skill file with the read tool. dirName is an ASCII slug; skillMarkdown is the whole SKILL.md (frontmatter plus body). This local change cannot be undone in Nomi. This local edit grants no new spending permission; use the tool result for any generation status.",
+  "effect": "reversible_local",
+  "effectGroups": null,
+  "examples": [
+    {
+      "arguments": {
+        "dirName": "talking-head-cut",
+        "skillMarkdown": "---\nname: talking-head-cut\ndescription: Cut a talking head.\n---\n1. Read the transcript."
+      },
+      "when": "Save a skill:"
+    }
+  ],
+  "execution": {
+    "timeoutMs": 60000
+  },
+  "internalGroup": "skills",
+  "mcpTransportFields": null,
+  "name": "save_skill",
+  "nextAction": "none",
+  "profileReason": "mcpHandwrittenTransport",
+  "profiles": [
+    "internal"
+  ],
+  "promptGuidelines": null,
+  "promptSnippet": "Save a validated skill package to the user's library.",
+  "publishedJsonSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "dirName": {
+        "description": "Directory slug for the skill (ASCII letters, digits, . _ -).\nminLength=1.\nmaxLength=160.",
+        "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]*$",
+        "type": "string"
+      },
+      "skillMarkdown": {
+        "description": "The complete SKILL.md content, frontmatter included.\nmaxLength=1048576.",
+        "pattern": "\\S",
+        "type": "string"
+      }
+    },
+    "required": [
+      "dirName",
+      "skillMarkdown"
+    ],
+    "type": "object"
+  }
+}
