@@ -412,7 +412,7 @@ export const enStoryboardEditor = {
     rerunFreshRefs: 'Rerun Refs',
     unlinkedMentions_one: '{{count}} image in the prompt is not a reference, so it won’t be used',
     unlinkedMentions_other: '{{count}} images in the prompt are not references, so they won’t be used',
-    linkMentions: 'Add to references',
+    linkMentions: 'Add Refs',
     missingRequired: 'Missing {{slot}}',
     missingRequiredHint: 'This model needs a reference image to generate. Switch the model/mode, or attach a reference card to this shot.',
     slotAccepts: {

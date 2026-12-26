@@ -9,7 +9,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { launchNomiApp } from './_launchApp.mjs'
 import { buildWalkCatalog } from './_world.mjs'
-import { clickOrFail, expect, expectCount, expectText, expectVisible, screenshotSettled } from './_assert.mjs'
+import { clickOrFail, expect, expectAbsent, expectCount, expectText, expectVisible, proveProbe, screenshotSettled } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { openStoryboardEditor } from './_creationResourceTree.mjs'
 import { leaveProjectIfOpen } from './_shell.mjs'
@@ -256,9 +256,10 @@ try {
   await expectText(unlinked, /not a reference/, '英文界面也说这一句')
   await snap('08-old-shot-says-unlinked.en.png')
   await reopen('zh-CN')
-  await clickOrFail(unlinked.getByRole('button'), '加进参考')
+  const unlinkedShown = await proveProbe(unlinked, '补之前那句话在')
+  await clickOrFail(unlinked.getByRole('button'), '把字里那张图补进参考')
   await expect(oldRow.locator('[data-storyboard-ref-thumb]'), '按了以后参考栏该有这张图').toHaveCount(1)
-  await expect(unlinked, '补上以后那句话就没了').toHaveCount(0)
+  await expectAbsent(unlinked, { provenBy: unlinkedShown, message: '补上以后那句话就没了' })
   await snap('09-old-shot-linked.png')
 
   await clickOrFail(row.getByRole('button', { name: '生成镜 1' }), '生成第 1 镜')

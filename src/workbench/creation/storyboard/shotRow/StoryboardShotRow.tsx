@@ -18,7 +18,7 @@ import {
   type Icon,
 } from '../../../../vendor/tablerIcons'
 import { cn } from '../../../../utils/cn'
-import { AnchoredPopover, DesignSwitch } from '../../../../design'
+import { AnchoredPopover, DesignSwitch, WorkbenchButton } from '../../../../design'
 import type { MentionSuggestionItem, MentionUploadControls } from '../../../assets/AssetMentionSuggestionList'
 import { stableShotId, type PlanAnchor, type PlanShot } from '../../../generationCanvas/agent/storyboardPlan'
 import { NO_SCENE_VALUE, type PlanShotEdit } from '../../../generationCanvas/agent/storyboardPlanEdits'
@@ -496,13 +496,7 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
         <div className="flex min-w-0 items-center gap-2" data-storyboard-unlinked={shot.index}>
           <span className="min-w-0 truncate text-micro text-workbench-danger">{t('storyboardEditor.row.unlinkedMentions', { count: props.unlinkedMentions })}</span>
           {props.onLinkMentions ? (
-            <button
-              type="button"
-              onClick={props.onLinkMentions}
-              className="h-6 shrink-0 rounded-nomi-sm border border-nomi-line bg-nomi-paper px-2 text-micro text-nomi-ink-80 hover:border-nomi-ink-30 hover:text-nomi-accent"
-            >
-              {t('storyboardEditor.row.linkMentions')}
-            </button>
+            <WorkbenchButton size="sm" className="shrink-0" onClick={props.onLinkMentions}>{t('storyboardEditor.row.linkMentions')}</WorkbenchButton>
           ) : null}
         </div>
       ) : null}
