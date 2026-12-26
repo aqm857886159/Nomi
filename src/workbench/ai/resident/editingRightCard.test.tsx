@@ -28,7 +28,7 @@ const undone = vi.fn()
 let mode: 'idle' | 'running' = 'running'
 function Card({ flow }: { flow: V4FlowItem[] }): JSX.Element {
   const card = useEditingCard('preview', mode === 'running')
-  return <AgentPanelV4Panel flow={flow} card={card} surface="preview" conversationKey="c1" context={{}} composer={{ mode } as never} flowHandlers={{ onUndoTool: undone }} onHistory={() => {}} />
+  return <AgentPanelV4Panel flow={flow} card={card} surface="preview" conversationKey="c1" context={{}} composer={{ mode } as never} slotHandlers={{}} flowHandlers={{ onUndoTool: undone }} onHistory={() => {}} />
 }
 
 let root: Root

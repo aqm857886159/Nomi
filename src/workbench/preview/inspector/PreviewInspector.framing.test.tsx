@@ -13,7 +13,7 @@ const checked = () => bars()!.querySelector('[aria-checked="true"]')!
 const button = (value: 'On' | 'Off') => [...bars()!.querySelectorAll<HTMLButtonElement>('button')].find((entry) => entry.textContent === `timelinePreview.previewInspector.bars${value}`)!
 const clips = () => store().timeline.tracks.flatMap((track) => track.clips)
 function open(shots: TimelineClip[], aspect: '9:16' | '16:9') {
-  const timeline = { ...makeTimeline({ video: shots }), aspects: [aspect] }
+  const timeline = { ...makeTimeline({ video: shots }), aspects: [aspect] as const }
   useWorkbenchStore.setState({ timeline, selectedTimelineClipIds: [shots[0].id] })
   mountStage(<MantineProvider><PreviewInspector /></MantineProvider>)
 }
