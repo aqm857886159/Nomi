@@ -5,12 +5,12 @@
  *
  * 引擎能吞长音频，但那是一个没有进度、一错全丢的黑盒。外面切一层：每块单独重试、报得出第几块、进度看得见。
  *
- * ## 为什么切在没声音的地方
+ * ## 为什么自己切，不让引擎边滤边听
  *
- * 引擎自带的静音过滤会把词的时间挪歪（上游 whisper.cpp #3764 未合入），所以不开。改成我们先量出哪里没声音：
+ * 引擎开着人声检测听写，会把词的时间挪歪（上游 whisper.cpp #3764 未合入）。所以量在前、听在后：
  *  · 块的边界落在静音正中，一句话不会被腰斩，也就不需要重叠和去重；
- *  · 整段没声音的地方根本不喂给引擎——它在静音上会凭空编出话来；
- *  · 仍混进来的、整句落在静音里的丢掉；
+ *  · 没人说话的地方（静音、音乐、音效）根本不送去听写——引擎在那里会凭空编出话来；
+ *  · 仍混进来的、整句落在没人说话的地方的丢掉；
  *  · 停顿处的词头词尾贴到量出来的静音边界上。
  */
 
@@ -74,8 +74,8 @@ export function parseSilenceLog(log: string, durationSeconds: number): Span[] {
 }
 
 /**
- * 整条音轨切成几块。每块只覆盖有声部分（两头留一点余量）；长静音和整块没声音的部分不出现。
- * 返回空数组 = 这条音轨从头到尾没有声音。
+ * 切成几块送去听。`silences` 是不用听的地方：整条音轨先按静音切，每一块再按没人说话的地方切。
+ * 每块两头留一点余量；长的空白和整块空白的不出现。返回空数组 = 从头到尾没有可听的。
  */
 export function planChunks(durationSeconds: number, silences: readonly Span[]): Span[] {
   const chunks: Span[] = [];
@@ -105,6 +105,12 @@ export function splitChunk(chunk: Span, silences: readonly Span[], durationSecon
     .flatMap((half) => soundWithin(half, silences, durationSeconds) ?? []);
 }
 
+/** 几处有人说话 → 其余没人说话的地方。 */
+export function between(voices: readonly Span[], end: number): Span[] {
+  const edges = [0, ...voices.flatMap((voice) => [voice.start, voice.end]), end];
+  return edges.flatMap((edge, i) => (i % 2 === 0 && edges[i + 1] > edge ? [{ start: edge, end: edges[i + 1] }] : []));
+}
+
 /** 把一块两头的静音削掉；只有真削到静音的那一头才往静音里留余量（硬切的那头不重叠，不会重词）。 */
 function soundWithin(block: Span, silences: readonly Span[], durationSeconds: number): Span | null {
   const lead = silences.find((s) => s.start <= block.start && s.end >= block.start);
@@ -118,25 +124,25 @@ function soundWithin(block: Span, silences: readonly Span[], durationSeconds: nu
   };
 }
 
-/** 只有音乐或底噪时引擎会把一两个词撑满整个窗口：最后一个词后面还拖着这么久的响声。 */
+/** 听着像人声的音乐里，引擎会把一两个词撑满整个窗口：最后一个词后面还拖着这么久。 */
 const MADE_UP_SECONDS = 8;
 /** 对齐把相邻的词钉得这么近，就是没在声音里找到它们。 */
 const PINNED_SECONDS = 0.06;
 
 /**
- * 引擎在没人说话的地方照样会编话，认得出三个样子：整句落在静音里；说完两三个字以后还拖着一长段响声；
- * 对齐把词钉在几乎同一刻。静音不算响声，「说一句停十秒再说一句」不受影响。
+ * 引擎在没人说话的地方照样会编话，认得出三个样子：整句落在没人说话的地方；说完两三个字以后还拖着一长段人声；
+ * 对齐把词钉在几乎同一刻。没人说话的不算，「说一句停十秒再说一句」不受影响。
  */
-export function isMadeUp(segment: EngineSegment, silences: readonly Span[]): boolean {
+export function isMadeUp(segment: EngineSegment, nobody: readonly Span[]): boolean {
   const spoken = segment.tokens.filter((token) => /[\p{L}\p{N}]/u.test(token.text));
   const last = spoken.at(-1);
   if (!last) return true;
-  if (silences.some((s) => segment.start >= s.start - PAUSE_NEAR_SECONDS && last.alignedAt <= s.end)) return true;
-  const sounding = (span: Span) => silences.reduce(
+  if (nobody.some((s) => segment.start >= s.start - PAUSE_NEAR_SECONDS && last.alignedAt <= s.end)) return true;
+  const talking = (span: Span) => nobody.reduce(
     (left, s) => left - Math.max(0, Math.min(s.end, span.end) - Math.max(s.start, span.start)), span.end - span.start);
-  const seconds = sounding(segment);
+  const seconds = talking(segment);
   const letters = spoken.reduce((sum, token) => sum + token.text.trim().length, 0);
-  if (letters / seconds < 0.6 && sounding({ start: last.alignedAt, end: segment.end }) >= MADE_UP_SECONDS) return true;
+  if (letters / seconds < 0.6 && talking({ start: last.alignedAt, end: segment.end }) >= MADE_UP_SECONDS) return true;
   const gaps = spoken.slice(1).map((token, i) => token.alignedAt - spoken[i].alignedAt).sort((a, b) => a - b);
   // 只有两个词的短句可能真说得这么快，要整段够长才算。
   return gaps.length > (seconds >= MADE_UP_SECONDS ? 0 : 1) && gaps[Math.floor((gaps.length - 1) / 2)] < PINNED_SECONDS;
@@ -168,10 +174,10 @@ function headFinder(ends: readonly { text: string; end: number }[]): (index: num
  * 引擎听完一块 → 整条时间轴上的词。连着说时一个词从上一个词的词尾开始；隔着停顿就贴到量出来的静音边界。
  * 真听见的字一个都不丢，只丢编出来的整句。
  */
-export function chunkWords(chunk: Span, heard: readonly EngineSegment[], silences: readonly Span[]): LocalSpeechWord[] {
-  const local = silences.map((s) => ({ start: s.start - chunk.start, end: s.end - chunk.start }));
+export function chunkWords(chunk: Span, heard: readonly EngineSegment[], silences: readonly Span[], nobody: readonly Span[]): LocalSpeechWord[] {
+  const nobodyHere = nobody.map((s) => ({ start: s.start - chunk.start, end: s.end - chunk.start }));
   // 引擎每次按 30 秒的窗口听，块比窗口短时它会在块外补的空白上接着「听」。
-  const real = heard.filter((segment) => segment.start < chunk.end - chunk.start && !isMadeUp(segment, local));
+  const real = heard.filter((segment) => segment.start < chunk.end - chunk.start && !isMadeUp(segment, nobodyHere));
   const ends = joinTokens(real.flatMap((segment) => segment.tokens))
     .map((word) => ({ text: word.text, end: Math.min(chunk.end, chunk.start + word.alignedAt + ALIGNMENT_LAG_SECONDS) }));
   const headOf = headFinder(ends);

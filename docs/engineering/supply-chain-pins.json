@@ -28,6 +28,18 @@
       "reviewBy": "2027-03-05"
     },
     {
+      "id": "whisper-voice-model",
+      "what": "本地转写的人声检测小模型（HuggingFace ggml-org/whisper-vad 的 ggml-silero-v6.2.0.bin，MIT）",
+      "sourceFile": "electron/shared/localSpeech/localSpeechAssets.ts",
+      "pinnedVersion": "9ffd54a1e1ee413ddf265af9913beaf518d1639b",
+      "upstreamReleasesUrl": "https://huggingface.co/ggml-org/whisper-vad/commits/main",
+      "whyNotLatest": "钉 commit 不钉 `resolve/main`，理由同上。换版本要重测两头：没人说话的片段出不出假字幕、有人说话的片段漏不漏。",
+      "pinnedAt": "2026-12-27",
+      "lastReviewed": "2026-12-27",
+      "upstreamSeen": "ggml-org/whisper-vad 里有 v5.1.2 和 v6.2.0 两份，取新的那份实测：45 段没人说话的声音剩 2 段出假字幕，有人说话的 57 段一段没漏。",
+      "reviewBy": "2027-03-27"
+    },
+    {
       "id": "depth-anything-v2-small",
       "what": "「提取深度」权重（HuggingFace onnx-community/depth-anything-v2-small 的 fp16 onnx）",
       "sourceFile": "electron/shared/canvas/videoDepthModels.ts",

@@ -1,16 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { buildServerArgs, isOpening, listenAs, parseInferenceResponse } from "./localSpeechServer";
+import { buildServerArgs, isOpening, listenAs, parseInferenceResponse, parseVoiceLog } from "./localSpeechServer";
 
 /**
  * 这两条不变量都是**静默错误**的来路：错了不会抛、不会红，只会悄悄出一份不对的稿子。
  * 所以它们必须由测试盯着，不能只写在注释里（R17）。
  */
 describe("本地转写 sidecar 启动参数", () => {
-  const args = buildServerArgs({ modelPath: "/m/ggml.bin", alignmentPreset: "large.v3.turbo", port: 51234 });
+  const args = buildServerArgs({ modelPath: "/m/ggml.bin", voiceModelPath: "/m/voice.bin", alignmentPreset: "large.v3.turbo", port: 51234 });
 
-  it("词时间靠对齐：-dtw 带预设、关掉和它冲突的 flash-attn，静音过滤不开（它会把词时间挪歪）", () => {
+  it("词时间靠对齐：-dtw 带预设、关掉和它冲突的 flash-attn，人声检测备着、听写时不开（开了词时间会挪歪）", () => {
     expect(args[args.indexOf("-dtw") + 1]).toBe("large.v3.turbo");
     expect(args).toContain("-nfa");
+    expect(args[args.indexOf("-vm") + 1]).toBe("/m/voice.bin");
     expect(args.join(" ")).not.toContain("--vad");
   });
 
@@ -35,6 +36,18 @@ describe("引擎的回信", () => {
 
   it("没对齐就报错，不拿引擎自己偏半秒的起止冒充", () => {
     expect(() => parseInferenceResponse(reply(-1))).toThrow(/aligned/);
+  });
+});
+
+describe("哪几处有人说话（引擎只写在日志里）", () => {
+  const line = (text: string) => `whisper_vad_segments_from_probs: ${text}\n`;
+
+  it("读出每一处的起止；写着 0 处就是没人说话；还没写完就接着等", () => {
+    const head = line("Final speech segments after filtering: 2") + line("VAD segment 0: start = 0.13, end = 2.75 (duration: 2.62)");
+    expect(parseVoiceLog(head)).toBeNull();
+    expect(parseVoiceLog(head + line("VAD segment 1: start = 3.01, end = 4.40 (duration: 1.39)"))).toEqual([{ start: 0.13, end: 2.75 }, { start: 3.01, end: 4.4 }]);
+    expect(parseVoiceLog(line("Final speech segments after filtering: 0"))).toEqual([]);
+    expect(parseVoiceLog("whisper_vad: detecting speech")).toBeNull();
   });
 });
 

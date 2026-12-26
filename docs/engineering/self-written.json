@@ -2183,6 +2183,10 @@
       "reason": "首次使用引导与演示素材"
     },
     {
+      "path": "electron/localSpeech/localSpeechEngine.ts",
+      "reason": "本地转写 provider 的编排：引擎是 whisper.cpp，我们只编排下载、校验、分段与回落规则"
+    },
+    {
       "path": "electron/localSpeech/localSpeechErrors.ts",
       "reason": "本地转写 provider 的编排：引擎是 whisper.cpp，我们只编排下载、校验、分段与回落规则"
     },
@@ -2200,6 +2204,10 @@
     },
     {
       "path": "electron/localSpeech/localSpeechServer.ts",
+      "reason": "本地转写 provider 的编排：引擎是 whisper.cpp，我们只编排下载、校验、分段与回落规则"
+    },
+    {
+      "path": "electron/localSpeech/localSpeechSound.ts",
       "reason": "本地转写 provider 的编排：引擎是 whisper.cpp，我们只编排下载、校验、分段与回落规则"
     },
     {
