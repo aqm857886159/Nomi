@@ -227,16 +227,12 @@ export function isSpendSourcePath(path) {
 }
 export const SPEND_WALK_PATHS = new Set(SPEND_WALK_FILES)
 
-// 视觉道（2026-10-18）：设计实验室截图在 CI 的 macOS 机器上比对（Design Lab (macOS)）。
-// 实验室舞台挂的是生产组件，src/ 下任何文件（含 .ts 的布局 / 文案 / store）都可能改变一格的样子，
-// 所以按整个 src/ 认领，不去猜哪些 .ts「不影响外观」；再加上实验室自己的页面、注册表、基线与门岗。
-// 视觉门岗自己的文件也在这里，并且在「验证基础设施跳过」之前判（同 PERFORMANCE_INSTRUMENT）：
-// 改门岗的 PR 必须真的跑一次门岗。
+// 合入后那一遍的短末行跟着它开（合并请求上看 ORPHAN_PATTERNS）：按整个 src/ 认领，再加实验室自己的页面、注册表和量具。
 const VISUAL_PATTERNS = [
   /^src\//,
   /^(?:tailwind\.config\.ts|postcss\.config\.js|design-lab\.html)$/,
   /^tests\/ux\/design-lab\//,
-  /^scripts\/(?:check-design-lab|design-lab-accept|lib\/orphanLineProbe)\.mjs$/,
+  /^scripts\/(?:check-design-lab|lib\/orphanLineProbe)\.mjs$/,
 ]
 
 // 合并请求只在碰到「被看的东西」时才开的三道检查（2026-12-27，依据
@@ -244,6 +240,44 @@ const VISUAL_PATTERNS = [
 // （见 classifyValidationPolicy 末尾），合并请求没跑到的由合入后那一遍补上，红了合后收据（delivery:verify-merged）点名、停合并。
 // 改了「哪种改动开哪几台」本身，三道都要真跑一次，免得开关写坏了要到主干才知道。
 const RUN_SELECTION_PATTERNS = [/^(?:\.github\/workflows\/quality-gate\.yml|scripts\/validation-policy\.mjs)$/]
+
+// 设计实验室画面对照（合并请求上的 visual）看的东西。
+// 一改就可能每一格都变的：对照据此把全部格都拍一遍（tests/ux/design-lab/pairedSelection.mjs）。
+// package.json 只在 scripts 以外变了才算（packagingManifest），两边都这么认。
+export const LAB_GLOBAL_INPUTS = [
+  /^public\//,
+  /^src\/(?:styles|theme)\//,
+  /^src\/design\/tokens\./,
+  /^src\/.*\.(?:css|woff2?|ttf|otf)$/i,
+  /^design-lab\.html$/,
+  /^(?:vite|tailwind|postcss)\.config\./,
+  /^tsconfig(?:\.app|\.base)?\.json$/,
+  /^(?:pnpm-lock\.yaml|package\.json)$/,
+  /^scripts\/build-tailwind\./,
+  /^tests\/ux\/design-lab\/(?:vite\.lab\.config|labStates|labPage)\./,
+]
+
+// 再加画面会读到的其余文件。具体影响哪几格由打包出来的真实依赖图算；图里有哪个文件这里没认领，
+// 对照当场点名判红（localRelative.mjs 的 unclaimedInputs），所以漏一处不会变成「没跑所以没红」。
+const LAB_PICTURE_INPUTS = [
+  ...RUN_SELECTION_PATTERNS,
+  ...LAB_GLOBAL_INPUTS,
+  /^\.github\/workflows\/design-lab-pair\.yml$/,
+  /^tests\/ux\/(?:design-lab|fixtures\/b3-refs)\//,
+  /^(?:src|electron\/(?:shared|catalog))\/(?!.*\.md$)/,
+  /^electron\/(?:assets\/mediaTypes|connectors\/(?:referenceSearch|__fixtures__\/[^/]+)|desktopLocale|desktopStrings|jsonUtils)\.(?:ts|json)$/,
+  /^electron\/productionRun\/(?:budgetLedger|productionPolicyReadiness|productionRunTypes)\.ts$/,
+  /^evals\/director\/(?:cardSchema\.ts|cards\/all\.json|s1OraclePlans\.ts)$/,
+  /^resources\/onboarding-demo\//,
+  // 界面直接把这几类文档的正文印出来。
+  /^docs\/release-notes\/v[^/]+\.(?:md|showcase\.json)$/,
+  /^agent-skills\/nomi-add-model\/SKILL\.md$/,
+]
+
+export function isLabPictureInput(path) {
+  // 拍图的那份叫 .spec，却不是普通测试：它决定每一格怎么拍。
+  return matchesAny(path, LAB_PICTURE_INPUTS) && (path === 'tests/ux/design-lab/design-lab.visual.spec.mjs' || !PURE_TEST_PATTERN.test(path))
+}
 
 // 应用样式：任何一条都可能挪动弹层的位置，或盖掉根上的换行规则。
 const APP_STYLE_PATTERNS = [
@@ -539,13 +573,13 @@ export function classifyValidationPolicy(changedFiles, options = {}) {
       policy.unit = 'full'
       policy.reasons.push(`evals:${path}`)
     }
+    // 画面会印出几份文档的正文，也要在「纯文档跳过」之前判。它是并行的一条，不进 reasons：reason 取 reasons[0]，
+    // 下游（核心冒烟的 docs_only 判据等）读它，普通 src 改动的 reason 仍应是 isolated_change。
+    if (pullRequest ? isLabPictureInput(path) && !(path === 'package.json' && packagingUnchanged) : matchesAny(path, VISUAL_PATTERNS)) policy.visual = true
     if (pullRequest && isPureTestOrDocFile(path)) continue
-    // 这两道和视觉道一样并行，不进 reasons。
+    // 这两道和画面对照一样并行，不进 reasons。
     if (matchesAny(path, POPUP_PATTERNS)) policy.popup = true
     if (matchesAny(path, ORPHAN_PATTERNS)) policy.orphan = true
-    // 视觉道是并行的一条，不进 reasons：reason 取 reasons[0]，下游（核心冒烟的 docs_only 判据等）读它，
-    // 普通 src 改动的 reason 仍应是 isolated_change。
-    if (matchesAny(path, VISUAL_PATTERNS)) policy.visual = true
     if (matchesAny(path, VALIDATION_INFRASTRUCTURE_PATTERNS)) continue
     if (path.startsWith('electron/')) {
       policy.unit = 'full'

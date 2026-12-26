@@ -30,7 +30,7 @@ function check(name, ok, detail) {
   if (ok) { passed.push(name); console.log(`  ✓ ${name}`) } else { failures.push(`${name}${detail ? ` — ${detail}` : ''}`); console.error(`  ✗ ${name}${detail ? ` — ${detail}` : ''}`) }
 }
 
-// 每格都要重载整个实验室。沿用视觉基线的打包入口，避免逐格请求整张开发模块图。
+// 每格都要重载整个实验室。沿用画面对照的打包入口，避免逐格请求整张开发模块图。
 const { vite, base: BASE } = await startWalkLabServer(ROLE, { bundle: true, timeoutMs: 90_000 })
 const browser = await chromium.launch({ headless: true })
 const pageErrors = []

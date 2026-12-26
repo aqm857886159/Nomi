@@ -1,9 +1,11 @@
 name: Design Lab comparison
 
+# 设计实验室画面对照的唯一做法：同一台 Linux 机器上，把改前、改后两版的格子各拍一遍再比。
+# 只被别的工作流调用，自己不触发：合并请求上由 Quality Gate 的「Design Lab changes」调（要不要跑由分类器的 visual 定），
+# 手动整套由 full-experience-run.yml 调。
+# 图变了不算红。变了几格（changed）和这批图的编号（mark）交给调用方，由它判写的人看没看过（scripts/ci/labChangesSeen.mjs）。
+
 on:
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
-    paths-ignore: ['docs/**/*.md', '*.md']
   workflow_call:
     inputs:
       head:
@@ -14,18 +16,22 @@ on:
       mode:
         type: string
         required: true
+    # 只选中 0–1 台的量时由 select 自己组装，分四片时由 review 组装；两边都没有值 = 没有结果，调用方按没看过处理。
+    outputs:
+      changed:
+        description: 原来就有、画面变了的格数
+        value: ${{ jobs.review.outputs.changed || jobs.select.outputs.changed }}
+      mark:
+        description: 这批变化的编号，只随变了的图变
+        value: ${{ jobs.review.outputs.mark || jobs.select.outputs.mark }}
 
 permissions:
   contents: read
 
-concurrency:
-  group: lab-pair-${{ github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: true
-
 env:
-  NOMI_LAB_HEAD: ${{ inputs.head || github.sha }}
-  NOMI_LAB_BASE: ${{ inputs.base || github.event.pull_request.base.sha || '' }}
-  NOMI_LAB_MODE: ${{ inputs.mode || 'paired' }}
+  NOMI_LAB_HEAD: ${{ inputs.head }}
+  NOMI_LAB_BASE: ${{ inputs.base }}
+  NOMI_LAB_MODE: ${{ inputs.mode }}
 
 defaults:
   run:
@@ -34,7 +40,6 @@ defaults:
 jobs:
   select:
     name: Select tiles and compare small changes
-    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     container: &browser
@@ -42,6 +47,8 @@ jobs:
       options: --shm-size=2gb
     outputs:
       parts: ${{ steps.plan.outputs.parts }}
+      changed: ${{ steps.assemble.outputs.changed || steps.plan.outputs.changed }}
+      mark: ${{ steps.assemble.outputs.mark }}
     steps:
       - &checkout
         uses: actions/checkout@v7
@@ -118,6 +125,7 @@ jobs:
         if: steps.plan.outputs.parts == '1' || env.NOMI_LAB_SHARD != ''
         run: node tests/ux/design-lab/localRelative.mjs --capture
       - name: Assemble the review
+        id: assemble
         if: steps.plan.outputs.parts == '1'
         run: node tests/ux/design-lab/relativeReview.mjs
       - &gallery
@@ -193,6 +201,9 @@ jobs:
     needs: pair
     runs-on: ubuntu-24.04
     timeout-minutes: 8
+    outputs:
+      changed: ${{ steps.assemble.outputs.changed }}
+      mark: ${{ steps.assemble.outputs.mark }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -210,6 +221,7 @@ jobs:
           pattern: lab-part-*
           path: outputs/design-lab/parts
       - name: Assemble the review
+        id: assemble
         run: |
           set -euo pipefail
           cd outputs/design-lab/parts

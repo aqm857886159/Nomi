@@ -1,141 +1,114 @@
-// 设计实验室状态清单的**共享读取口**（走查、视觉基线 spec、门岗三处共用一份）。
+// 设计实验室状态清单的**共享读取口**（走查、画面对照 spec、门岗三处共用一份）。
 //
 // 为什么用源码正则而不是 import：注册表是 .tsx（含 JSX + TS 类型），node 直接 import 不了；
 // 而把清单再抄一份 JSON 就是第二个真相源——正是本实验室要消灭的那种东西。
 //
 // 这把正则的活性由走查兜底：`design-lab-<屏>.walk.mjs` 会拿活页面的
 // `window.__designLabStates` 和这里的解析结果逐项比对，对不上当场红。
-// 没有那道比对，一个解析漏项会静默地少截一张图、少比一条基线——典型的假绿。
+// 没有那道比对，一个解析漏项会静默地少截一张图、少比一格——典型的假绿。
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 export const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..')
 export const CALIBRATION_FILE = path.join(REPO_ROOT, 'tests/ux/design-lab/calibration.json')
-const BASELINE_ROOT = path.join(REPO_ROOT, 'tests/ux/design-lab/__baselines__')
 
 /**
  * 屏的登记表。**必须与 `src/devlab/designLab/labScreens.ts` 一一对应**——那边是页面的真相源，
- * 这边是取景/基线/门岗的。加一屏要同时改两处；只改一处的后果是那屏截不出图或留下孤儿基线，
- * 而 `check-design-lab.mjs` 的「基线 ↔ 注册表一一对应」那一条会把它逼出来。
+ * 这边是取景/对照/门岗的。加一屏要同时改两处；只改一处，那屏就截不出图，也不进对照。
  *
  * 注册表真身按来源/主题拆在各自的 `states/` 里（单文件 ≤800 行，R12 巨壳门岗）。
  * 解析顺序 = 文件名排序，与汇总口的拼接顺序一一对应（文件名带数字前缀就是为了这个）。
  */
 export const LAB_SCREENS = {
-  'retired-models': { registryDir: path.join(REPO_ROOT, 'src/devlab/designLab/retiredModels/states'), baselineDir: path.join(BASELINE_ROOT, 'retired-models') },
-  'creation-ai-rewrite': { registryDir: path.join(REPO_ROOT, 'src/devlab/designLab/creationAiRewrite/states'), baselineDir: path.join(BASELINE_ROOT, 'creation-ai-rewrite') },
-  'no-accent-outline': { registryDir: path.join(REPO_ROOT, 'src/devlab/designLab/noAccentOutline/states'), baselineDir: path.join(BASELINE_ROOT, 'no-accent-outline') },
-  'empty-node-ratios': { registryDir: path.join(REPO_ROOT, 'src/devlab/designLab/emptyNodeRatios/states'), baselineDir: path.join(BASELINE_ROOT, 'empty-node-ratios') },
-  'node-pointer': { registryDir: path.join(REPO_ROOT, 'src/devlab/designLab/nodePointer/states'), baselineDir: path.join(BASELINE_ROOT, 'node-pointer') },
-  'spend-card': { registryDir: path.join(REPO_ROOT, 'src/devlab/designLab/spendCard/states'), baselineDir: path.join(BASELINE_ROOT, 'spend-card') },
-  'find-reference': { registryDir: path.join(REPO_ROOT, 'src/devlab/designLab/findReference/states'), baselineDir: path.join(BASELINE_ROOT, 'find-reference') },
-  'creation-columns': { registryDir: path.join(REPO_ROOT, 'src/devlab/designLab/creationColumns/states'), baselineDir: path.join(BASELINE_ROOT, 'creation-columns') },
-  'shot-table': { registryDir: path.join(REPO_ROOT, 'src/devlab/designLab/shotTable/states'), baselineDir: path.join(BASELINE_ROOT, 'shot-table') },
-  'canvas-group-header': { registryDir: path.join(REPO_ROOT, 'src/devlab/designLab/canvasGroupHeader/states'), baselineDir: path.join(BASELINE_ROOT, 'canvas-group-header') },
-  'generation-list': { registryDir: path.join(REPO_ROOT, 'src/devlab/designLab/generationList/states'), baselineDir: path.join(BASELINE_ROOT, 'generation-list') },
-  'process-feedback': { registryDir: path.join(REPO_ROOT, 'src/devlab/designLab/processFeedback/states'), baselineDir: path.join(BASELINE_ROOT, 'process-feedback') },
-  'settings-sound': { registryDir: path.join(REPO_ROOT, 'src/devlab/designLab/settingsSound/states'), baselineDir: path.join(BASELINE_ROOT, 'settings-sound') },
-  'catalog-liveness': { registryDir: path.join(REPO_ROOT, 'src/devlab/designLab/catalogLiveness/states'), baselineDir: path.join(BASELINE_ROOT, 'catalog-liveness') },
+  'retired-models': { registryDir: path.join(REPO_ROOT, 'src/devlab/designLab/retiredModels/states') },
+  'creation-ai-rewrite': { registryDir: path.join(REPO_ROOT, 'src/devlab/designLab/creationAiRewrite/states') },
+  'no-accent-outline': { registryDir: path.join(REPO_ROOT, 'src/devlab/designLab/noAccentOutline/states') },
+  'empty-node-ratios': { registryDir: path.join(REPO_ROOT, 'src/devlab/designLab/emptyNodeRatios/states') },
+  'node-pointer': { registryDir: path.join(REPO_ROOT, 'src/devlab/designLab/nodePointer/states') },
+  'spend-card': { registryDir: path.join(REPO_ROOT, 'src/devlab/designLab/spendCard/states') },
+  'find-reference': { registryDir: path.join(REPO_ROOT, 'src/devlab/designLab/findReference/states') },
+  'creation-columns': { registryDir: path.join(REPO_ROOT, 'src/devlab/designLab/creationColumns/states') },
+  'shot-table': { registryDir: path.join(REPO_ROOT, 'src/devlab/designLab/shotTable/states') },
+  'canvas-group-header': { registryDir: path.join(REPO_ROOT, 'src/devlab/designLab/canvasGroupHeader/states') },
+  'generation-list': { registryDir: path.join(REPO_ROOT, 'src/devlab/designLab/generationList/states') },
+  'process-feedback': { registryDir: path.join(REPO_ROOT, 'src/devlab/designLab/processFeedback/states') },
+  'settings-sound': { registryDir: path.join(REPO_ROOT, 'src/devlab/designLab/settingsSound/states') },
+  'catalog-liveness': { registryDir: path.join(REPO_ROOT, 'src/devlab/designLab/catalogLiveness/states') },
   'agent-panel-v4': {
     registryDir: path.join(REPO_ROOT, 'src/devlab/designLab/v4/states'),
-    baselineDir: path.join(BASELINE_ROOT, 'agent-panel-v4'),
   },
   editing: {
     registryDir: path.join(REPO_ROOT, 'src/devlab/designLab/editing/states'),
-    baselineDir: path.join(BASELINE_ROOT, 'editing'),
   },
   storyboard: {
     registryDir: path.join(REPO_ROOT, 'src/devlab/designLab/storyboard/states'),
-    baselineDir: path.join(BASELINE_ROOT, 'storyboard'),
   },
   'storyboard-reuse': {
     registryDir: path.join(REPO_ROOT, 'src/devlab/designLab/storyboardReuse/states'),
-    baselineDir: path.join(BASELINE_ROOT, 'storyboard-reuse'),
   },
   'storyboard-batch': {
     registryDir: path.join(REPO_ROOT, 'src/devlab/designLab/storyboardBatch/states'),
-    baselineDir: path.join(BASELINE_ROOT, 'storyboard-batch'),
   },
   'host-config': {
     registryDir: path.join(REPO_ROOT, 'src/devlab/designLab/hostConfig/states'),
-    baselineDir: path.join(BASELINE_ROOT, 'host-config'),
   },
   'canvas-add-menu': {
     registryDir: path.join(REPO_ROOT, 'src/devlab/designLab/canvasAddMenu/states'),
-    baselineDir: path.join(BASELINE_ROOT, 'canvas-add-menu'),
   },
   'canvas-frame': {
     registryDir: path.join(REPO_ROOT, 'src/devlab/designLab/canvasFrame/states'),
-    baselineDir: path.join(BASELINE_ROOT, 'canvas-frame'),
   },
   'canvas-handles': {
     registryDir: path.join(REPO_ROOT, 'src/devlab/designLab/canvasHandles/states'),
-    baselineDir: path.join(BASELINE_ROOT, 'canvas-handles'),
   },
   'canvas-grouping': {
     registryDir: path.join(REPO_ROOT, 'src/devlab/designLab/canvasGrouping'),
-    baselineDir: path.join(BASELINE_ROOT, 'canvas-grouping'),
   },
   'node-composer-bar': {
     registryDir: path.join(REPO_ROOT, 'src/devlab/designLab/nodeComposerBar/states'),
-    baselineDir: path.join(BASELINE_ROOT, 'node-composer-bar'),
   },
   'version-cards': {
     registryDir: path.join(REPO_ROOT, 'src/devlab/designLab/versionCards/states'),
-    baselineDir: path.join(BASELINE_ROOT, 'version-cards'),
   },
   'node-quick-actions': {
     registryDir: path.join(REPO_ROOT, 'src/devlab/designLab/nodeQuickActions/states'),
-    baselineDir: path.join(BASELINE_ROOT, 'node-quick-actions'),
   },
   settings: {
     registryDir: path.join(REPO_ROOT, 'src/devlab/designLab/settings/states'),
-    baselineDir: path.join(BASELINE_ROOT, 'settings'),
   },
   'primitives-actions': {
     registryDir: path.join(REPO_ROOT, 'src/devlab/designLab/primitivesActions/states'),
-    baselineDir: path.join(BASELINE_ROOT, 'primitives-actions'),
   },
   'primitives-forms': {
     registryDir: path.join(REPO_ROOT, 'src/devlab/designLab/primitivesForms/states'),
-    baselineDir: path.join(BASELINE_ROOT, 'primitives-forms'),
   },
   'primitives-menu': {
     registryDir: path.join(REPO_ROOT, 'src/devlab/designLab/primitivesMenu/states'),
-    baselineDir: path.join(BASELINE_ROOT, 'primitives-menu'),
   },
   'primitives-surfaces': {
     registryDir: path.join(REPO_ROOT, 'src/devlab/designLab/primitivesSurfaces/states'),
-    baselineDir: path.join(BASELINE_ROOT, 'primitives-surfaces'),
   },
   'depth-action': {
     registryDir: path.join(REPO_ROOT, 'src/devlab/designLab/videoDepth/states'),
-    baselineDir: path.join(BASELINE_ROOT, 'depth-action'),
   },
   'vendor-order': {
     registryDir: path.join(REPO_ROOT, 'src/devlab/designLab/vendorOrder/states'),
-    baselineDir: path.join(BASELINE_ROOT, 'vendor-order'),
   },
   'director-3dbox': {
     registryDir: path.join(REPO_ROOT, 'src/devlab/designLab/director3dbox/states'),
-    baselineDir: path.join(BASELINE_ROOT, 'director-3dbox'),
   },
   'director-refine': {
     registryDir: path.join(REPO_ROOT, 'src/devlab/designLab/directorRefine/states'),
-    baselineDir: path.join(BASELINE_ROOT, 'director-refine'),
   },
   'director-crowd': {
     registryDir: path.join(REPO_ROOT, 'src/devlab/designLab/directorCrowd/states'),
-    baselineDir: path.join(BASELINE_ROOT, 'director-crowd'),
   },
   'video-node-next': {
     registryDir: path.join(REPO_ROOT, 'src/devlab/designLab/videoNodeNext/states'),
-    baselineDir: path.join(BASELINE_ROOT, 'video-node-next'),
   },
   'update-reminder': {
     registryDir: path.join(REPO_ROOT, 'src/devlab/designLab/updateReminder/states'),
-    baselineDir: path.join(BASELINE_ROOT, 'update-reminder'),
   },
 }
 
@@ -145,10 +118,6 @@ function screenConfig(screenId) {
   const config = LAB_SCREENS[screenId]
   if (!config) throw new Error(`未知的实验室屏：${screenId}（已登记：${LAB_SCREEN_IDS.join(', ')}）`)
   return config
-}
-
-export function baselineDirFor(screenId) {
-  return screenConfig(screenId).baselineDir
 }
 
 /**
@@ -203,7 +172,7 @@ function parseMirrors(segment, consts) {
  * 指名道姓说是哪个 id、哪个文件、缺哪个字段。
  *
  * 这一条是本解析器最重要的性质，不是防御性编程：漏解析在所有下游都长成「本来就没有这个状态」——
- * 少截一张图、少比一条基线、门岗照旧打印「一一对应」。它至今咬过两次，两次都只有走查
+ * 少截一张图、少比一格、门岗照旧打印通过。它至今咬过两次，两次都只有走查
  * （活页面 vs 解析结果逐项比对）事后抓到，静态门岗一次都没看见：
  *   · 2026-09-06 `inspector-04-music`：四行之间夹了一段注释（旧正则要求四行严格相邻）。
  *   · 2026-09-06 `v4-wired-*` 六条：`source: SOURCE` 写成了标识符。
@@ -268,16 +237,4 @@ export function readLabStates(screenId = 'agent-panel') {
 
 export function readCalibration() {
   return JSON.parse(fs.readFileSync(CALIBRATION_FILE, 'utf8'))
-}
-
-/**
- * 「基线待用户拍板」登记表：屏 id → 一句为什么。
- *
- * 这**不是**逃生口。没有获批基线的屏本来就没有可回归的对象——逐像素比一张没人看过的图
- * 只会把「今天长这样」当成「应该长这样」，那才是真的假绿。登记是显式的、写在
- * calibration.json 里、门岗每次都醒目打印，拍板录完基线就必须删掉这一条。
- * 孤儿基线不受登记豁免：图在、状态没了，照红。
- */
-export function pendingApprovalScreens() {
-  return readCalibration().pendingApprovalScreens ?? {}
 }

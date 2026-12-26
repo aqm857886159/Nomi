@@ -14,7 +14,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 
 import { CANVAS_SHELL_FILE } from './canvas-store-subscriptions.mjs'
 import { buildApproval } from './coord-approve.mjs'
-import { evaluateSuppressionGrowth, judgeLint, judgeSuppressionGrowth, judgeUnprunedSuppressions } from './lint-changed.mjs'
+import { evaluateSuppressionGrowth, judgeComplexityReplacements, judgeLint, judgeSuppressionGrowth, judgeUnprunedSuppressions } from './lint-changed.mjs'
 import { checkSuppressionContracts, ciApprovals, localApprovals, pushApprovals, suppressionApprovalSubject } from './lib/coordApprovals.mjs'
 import { checkSuppressionContracts as reexportedCheckSuppressionContracts, evaluatePrBody } from './pr-body-criteria.mjs'
 
@@ -30,6 +30,53 @@ const lint = async (relativePath, source) => {
   const [result] = await eslint.lintText(source, { filePath: path.join(root, relativePath) })
   return result.messages
 }
+
+describe('生产 TypeScript 圈复杂度上限', () => {
+  // ESLint 从 1 开始，每条 if 再加 1。
+  const probe = (complexity) => {
+    const branches = Array.from({ length: complexity - 1 }, (_, i) => `if (value === ${i}) return ${i}`)
+    return ['export function probe(value: number) {', ...branches, 'return -1', '}'].join('\n')
+  }
+
+  it.each(['src/probe.ts', 'src/probe.tsx', 'electron/probe.ts', 'electron/probe.tsx', 'electron/probe.mts', 'src/probe.cts'])('%s：50 通过，51 报错', async (file) => {
+    expect(await lint(file, probe(50))).toEqual([])
+    expect(await lint(file, probe(51))).toEqual([
+      expect.objectContaining({ ruleId: 'complexity', severity: 2, message: expect.stringContaining('complexity of 51') }),
+    ])
+  })
+
+  it.each(['src/probe.test.tsx', 'electron/probe.spec.ts', 'src/__tests__/probe.ts', 'electron/tests/probe.ts', 'scripts/probe.ts'])('%s：不限制非生产代码', async (file) => {
+    expect(await lint(file, probe(51))).toEqual([])
+  })
+
+  it('devlab 仍由全局忽略项排除', async () => {
+    expect(await eslint.isPathIgnored(path.join(root, 'src/devlab/probe.tsx'))).toBe(true)
+  })
+
+  it.each(['function', 'arrow'])('同文件存量可以移动、减枝，不能转给新函数（%s）', async (kind) => {
+    const file = 'src/probe.ts'
+    const fn = (name, score) => kind === 'function'
+      ? probe(score).replace('probe', name)
+      : probe(score).replace('function probe(value: number)', `const ${name} = (value: number) =>`)
+    const frozen = async (source) => {
+      const [result] = await eslint.lintText(source, { filePath: path.join(root, file) })
+      expect(result.messages).toMatchObject([{ ruleId: 'complexity' }])
+      // 模拟 ESLint 按文件冻结一处后的结果，位置和诊断均来自真实规则。
+      return { ...result, messages: [], suppressedMessages: [{ ...result.messages[0], suppressions: [{ kind: 'file' }] }] }
+    }
+    const base = await frozen(fn('legacy', 52))
+    const reduced = await frozen(fn('small', 2) + '\n' + fn('legacy', 51))
+    const swapped = await frozen(fn('legacy', 50) + '\n' + fn('added', 51))
+    expect(judgeComplexityReplacements(file, base, reduced)).toEqual([])
+    expect(judgeComplexityReplacements(file, base, swapped)).toHaveLength(1)
+  })
+
+  it('行内关闭 complexity 也不能引入新的超限函数', async () => {
+    const file = 'src/probe.ts'
+    const [head] = await eslint.lintText('/* eslint-disable complexity */\n' + probe(51), { filePath: path.join(root, file) })
+    expect(judgeComplexityReplacements(file, null, head)).toHaveLength(1)
+  })
+})
 
 describe('scripts / tests/ux / evals 在 ESLint 范围内', () => {
   it.each(['scripts/a.mjs', 'scripts/a.cjs', 'scripts/a.ts', 'tests/ux/a.walk.mjs', 'tests/ux/fixtures/a.tsx', 'evals/journeys/a.mjs', 'evals/a.ts'])('%s 不被忽略', async (file) => {
