@@ -214,10 +214,11 @@ describe('ShellExportButton', () => {
       await sendByKeyboard()
       await finishWith(done)
       // 一直等在按钮上的人，回执接过焦点。
-      expect(document.querySelector('[data-jianying-receipt]')?.parentElement?.contains(document.activeElement)).toBe(true)
+      // 焦点是浮层挂好之后才挪过去的：等它到了再看，机器忙时固定等一会儿不够。
+      await vi.waitFor(() => expect(document.querySelector('[data-jianying-receipt]')?.parentElement?.contains(document.activeElement)).toBe(true))
       await press('Escape')
       expect(document.querySelector('[data-jianying-receipt]')).toBeNull()
-      expect(document.activeElement).toBe(trigger())
+      await vi.waitFor(() => expect(document.activeElement).toBe(trigger()))
     })
 
     it('does not take focus for a mouse send after a keyboard one', async () => {
