@@ -73,6 +73,7 @@ export const MEDIA_TYPES: readonly MediaTypeEntry[] = [
   // document
   { ext: '.pdf', contentType: 'application/pdf', kind: 'document' },
   { ext: '.docx', contentType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', kind: 'document' },
+  { ext: '.xls', contentType: 'application/vnd.ms-excel', kind: 'document' },
   { ext: '.xlsx', contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', kind: 'document' },
 ]
 
