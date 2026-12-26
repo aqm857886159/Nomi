@@ -225,6 +225,10 @@ test('scope checkout recovers a GitHub connection failure without an annotation 
   const classify = (profileEnv) => spawnSync(process.execPath, ['scripts/select-quality-gate-profile.mjs'], { cwd: work, env: profileEnv, encoding: 'utf8' })
   const profile = classify(env)
   assert.equal(profile.status, 0, profile.stderr)
+  assert.match(fs.readFileSync(env.GITHUB_OUTPUT, 'utf8'), /reason=deletion_or_rename_fail_closed\nchanged_count=1/)
+  fs.rmSync(env.GITHUB_OUTPUT)
+  // 同一次改名走合并请求：新旧两个路径都认得，按路径归类，不开打包。
+  assert.equal(classify({ ...env, GITHUB_EVENT_NAME: 'pull_request' }).status, 0)
   assert.match(fs.readFileSync(env.GITHUB_OUTPUT, 'utf8'), /package=false\n[\s\S]*reason=deletion_or_rename:新文件\.md\nchanged_count=1/)
   fs.rmSync(env.GITHUB_OUTPUT)
   assert.notEqual(classify({ ...env, NOMI_BASE_SHA: 'f'.repeat(40) }).status, 0)
