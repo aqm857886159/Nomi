@@ -10,7 +10,7 @@
 //   · `draftCanvasLandingOf` / `describeDraftCanvasLanding`：宿主写、回执读的画布落地状态；
 //   · `summarizeDraftedShotsForModel`：回执第 1 行置顶的「实际落成摘要」，直接问方式主人（`modeForInputs`）
 //     与参数主人（`effectiveModeParams`），暴露显式值、档案默认补上的值（如 `generate_audio: true`）与未填缺口。
-import { resolveModelArchetype, type ArchetypeMode } from "../modelArchetypes";
+import { resolveArchetypeVariant, resolveModelArchetype, type ArchetypeMode } from "../modelArchetypes";
 import { modeForInputs, slotCountsForMode } from "../modelArchetypes/modeForInputs";
 import { effectiveModeParams } from "../modelArchetypes/modeParams";
 import { referenceDemandForRole, referenceDemandsForCandidate, type ReferenceDemand } from "../canvas/edgeAdmission";
@@ -311,8 +311,12 @@ export function summarizeDraftedShotsForModel(result: unknown, operationId?: str
   const editDiffByShot = new Map(editedShots.map((entry) => [entry.shotId, formatEditDiff(entry)] as const));
   const lines = rows ? rows.map(row => {
     const model = row.modelId && row.providerId ? modelHandleOf({ vendor: row.providerId, modelId: row.modelId }) : row.modelId ?? "not selected";
+    // 真会跑的那一档：行上点了哪档就是哪档，没点就如实说是这个模型的默认档。
+    const picked = { variantId: row.variantId, modelId: row.modelId };
+    const archetype = row.modelId ? resolveModelArchetype({ modelKey: row.modelId, vendorKey: row.providerId }, { variant: picked }) : null;
+    const variant = archetype && resolveArchetypeVariant(archetype, picked)?.id;
     const facts = [
-      `model=${model}`, row.modeId && `mode=${row.modeId}`, row.aspect && `aspect=${row.aspect}`,
+      `model=${model}`, variant && `variant=${variant}${row.variantId ? "" : " (model default)"}`, row.modeId && `mode=${row.modeId}`, row.aspect && `aspect=${row.aspect}`,
       row.durationSec && `durationSec: ${row.durationSec}`, `references=${row.references}`, row.anchors && `linkedCards=${row.anchors}`,
       `savedParams={${formatParamPairs(Object.entries(row.parameters))}}`,
     ];
