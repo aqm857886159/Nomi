@@ -865,13 +865,85 @@ describe("credential-bearing network config secure persistence", () => {
     expect(importRes.errors.join("\n")).not.toContain(syntheticPathKey);
     expect(importRes.errors.join("\n")).not.toContain("alice");
 
-    // 3) Synthetic path string in `payload.version` must be sanitized in import errors.
+    // 3) Synthetic path string AND secret tokens in `payload.version` must be sanitized in both importModelCatalogPackage and importRendererCatalogPackage.
+    const { importRendererCatalogPackage } = await import("./rendererCatalogMutation");
     const syntheticVersionPath = ["", "Users", "secret", "path"].join("/");
-    const versionErrRes = store2.importModelCatalogPackage({ version: syntheticVersionPath, vendors: [] });
-    expect(versionErrRes.errors.length).toBeGreaterThan(0);
-    expect(versionErrRes.errors.join("\n")).not.toContain(syntheticVersionPath);
-    expect(versionErrRes.errors.join("\n")).not.toContain("secret");
-    expect(versionErrRes.errors.join("\n")).toContain("[unsupported-version]");
+    for (const secretOrPathVersion of [syntheticVersionPath, "sk-1234567890abcdef", "nomi-sentinel-secret-value"]) {
+      for (const res of [
+        store2.importModelCatalogPackage({ version: secretOrPathVersion, vendors: [] }),
+        importRendererCatalogPackage({ version: secretOrPathVersion, vendors: [] }),
+      ]) {
+        expect(res.errors.length).toBeGreaterThan(0);
+        const joined = res.errors.join("\n");
+        expect(joined).not.toContain(secretOrPathVersion);
+        expect(joined).not.toContain("secret");
+        expect(joined).not.toContain("1234567890abcdef");
+        expect(joined).toContain("[unsupported-version]");
+      }
+    }
+    // Legitimate newer version token is still echoed cleanly.
+    const legitNewer = store2.importModelCatalogPackage({ version: "desktop-local-v2", vendors: [] });
+    expect(legitNewer.errors.join("\n")).toContain("desktop-local-v2");
+  });
+
+  it("reads v12 auto-migration and v13 missing-repair-flag catalogs with conflicting encrypted headers without crashing, while keeping disk untouched and refusing explicit writes", async () => {
+    const sealed = (plain: string) => ({ enc: "safeStorage" as const, value: seal(plain).toString("base64") });
+    const makeConflictedCatalog = (base: Record<string, unknown>) => ({
+      ...base,
+      vendors: [
+        vendor({}, "healthy"),
+        vendor({}, "conflicted"),
+      ],
+      models: [],
+      mappings: [],
+      apiKeysByVendor: {
+        conflicted: {
+          vendorKey: "conflicted",
+          apiKey: "",
+          enc: "plain",
+          enabled: false,
+          createdAt: timestamp,
+          updatedAt: timestamp,
+          networkConfig: {
+            extraHeaders: {
+              authorization: sealed("Bearer enc-one"),
+              Authorization: sealed("Bearer enc-two"),
+            },
+          },
+        },
+      },
+    });
+
+    const cases = [
+      { label: "v12 auto-migration", payload: makeConflictedCatalog({ version: 12 }) },
+      { label: "v13 missing repair flags", payload: makeConflictedCatalog({ version: CURRENT_CATALOG_VERSION }) },
+    ];
+
+    for (const testCase of cases) {
+      vi.resetModules();
+      const rawDisk = JSON.stringify(testCase.payload, null, 2);
+      fs.writeFileSync(catalogFile(), rawDisk, "utf8");
+      const store = await import("./catalogStore");
+
+      // Read paths & startup seed check must NOT crash and must return BOTH vendors safely.
+      const catalog = store.readCatalog();
+      expect(catalog.vendors.map((v) => v.key), testCase.label).toEqual(["healthy", "conflicted"]);
+      const snapshot = store.getModelCatalogSnapshot();
+      expect(snapshot.vendors.map((v) => v.key), testCase.label).toEqual(["healthy", "conflicted"]);
+      expect(() => store.ensureBuiltinModelSeeds()).not.toThrow();
+
+      // Disk bytes remain byte-for-byte unchanged and no backup/snapshot was written.
+      expect(fs.readFileSync(catalogFile(), "utf8"), testCase.label).toBe(rawDisk);
+      expect(fs.existsSync(path.join(mockedUserDataRoot, "model-catalog.bak.json"))).toBe(false);
+      expect(fs.existsSync(path.join(mockedUserDataRoot, "model-catalog.v12.bak.json"))).toBe(false);
+      expect(fs.existsSync(path.join(mockedUserDataRoot, "model-catalog.v13.bak.json"))).toBe(false);
+
+      // Explicit writes MUST still fail closed with CATALOG_NETWORK_HEADER_CONFLICT and zero disk changes.
+      expect(() =>
+        store.upsertModelCatalogModel({ vendorKey: "healthy", modelKey: "m1", labelZh: "M1", kind: "text", enabled: true }),
+      ).toThrow(/CATALOG_NETWORK_HEADER_CONFLICT/);
+      expect(fs.readFileSync(catalogFile(), "utf8"), testCase.label).toBe(rawDisk);
+    }
   });
 
   it("rejects same-source conflicting case-variant headers, collapses identical variants, and fails closed regardless of encrypted key order", async () => {

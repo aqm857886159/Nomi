@@ -28,6 +28,13 @@ export type ExplicitNetworkCredentialOp =
   | { mode: "preserve" }
   | { mode: "set"; proxyUrl?: string; extraHeaders?: Record<string, string> };
 
+/** Whether an error is a fail-closed network credential conflict / plaintext-leak refusal. */
+export function isCatalogNetworkConflictError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error ?? "");
+  return message.includes("CATALOG_NETWORK_PLAINTEXT_LEAK_REFUSED")
+    || message.includes("CATALOG_NETWORK_HEADER_CONFLICT");
+}
+
 /** Whether a credential record currently holds any encrypted networkConfig secret. */
 export function hasEncryptedNetworkConfig(record: ApiKeyRecord | undefined): boolean {
   const net = record?.networkConfig;

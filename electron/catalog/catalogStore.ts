@@ -165,20 +165,13 @@ function readCatalogShared(): Readonly<ProjectedCatalogState> {
  * 写盘只在新建或种子有变化时发生。
  */
 export function ensureBuiltinModelSeeds(): void {
-  const outcome = file.readCatalogFile();
-  if (outcome.kind !== "missing" && outcome.kind !== "ok") return;
-  if (outcome.kind === "missing" && config.configQuarantineNotice(file.catalogPath())) return;
-  const current = outcome.kind === "ok" ? outcome.raw : null;
-  const base = current
-    ? asPersisted(
-        migrateCatalogForward(
-          networkConfig.reconcilePersistedCatalogNetworkConfig(file.snapshotBeforeMigration(current)).state,
-          (next) => writeCatalog(asPersisted(next)),
-        ),
-      )
-    : file.defaultCatalogState();
-  const { state, changed } = applyBuiltinSeeds(base, new Date().toISOString(), { isFreshCatalog: current === null });
-  if (!current || changed) commitCatalogChange(asPersisted(state));
+  file.runCatalogStartupSeed({
+    reconcile: networkConfig.reconcilePersistedCatalogNetworkConfig,
+    migrate: migrateCatalogForward,
+    writeCatalog,
+    applySeeds: applyBuiltinSeeds,
+    commit: commitCatalogChange,
+  });
 }
 
 let catalogBroadcaster: ((channel: string, snapshot?: renderer.RendererCatalogSnapshotPayload) => void) | undefined;

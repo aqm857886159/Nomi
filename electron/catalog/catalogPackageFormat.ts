@@ -57,10 +57,12 @@ export const emptyImportResult = (errors: string[]): CatalogImportResult => ({
   errors,
 });
 
+const SAFE_PACKAGE_VERSION_RE = /^(?:desktop-local-v\d+(?:\.\d+)*|nomi-catalog-v\d+(?:\.\d+)*|v?\d+(?:\.\d+){0,3}(?:-(?:alpha|beta|rc)[0-9.]*)?)$/i;
+
 /** Sanitize untrusted package version labels before echoing them in import errors. */
 export function safePackageVersionLabel(raw: string): string {
   const trimmed = raw.trim();
-  return /^[a-zA-Z0-9._-]{1,48}$/.test(trimmed) ? trimmed : "[unsupported-version]";
+  return SAFE_PACKAGE_VERSION_RE.test(trimmed) ? trimmed : "[unsupported-version]";
 }
 
 // 编译期桥：身份字段的名字与类型直接绑在 catalog 的 TS 类型上。

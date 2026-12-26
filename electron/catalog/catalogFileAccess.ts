@@ -21,6 +21,7 @@ import {
 } from "../configFileStore";
 import { CATALOG_FILE, getSettingsRoot } from "../runtimePaths";
 import { extractLegacyMappingRowStages } from "./legacyMappingMigration";
+import { assertNoEncryptedNetworkPlaintextLeak, isCatalogNetworkConflictError } from "./networkConfigStore";
 import { CURRENT_CATALOG_VERSION, type CatalogState, type CatalogVersion, type PersistedCatalogState } from "./types";
 
 export function catalogPath(): string {
@@ -269,6 +270,73 @@ export function modelCatalogReadOnlyStatus(): ModelCatalogReadOnlyStatus | null 
 }
 
 /**
+ * Reconcile + forward-migrate a catalog without crashing read/startup paths when an on-disk
+ * network credential conflict causes the write guard to refuse persisting. On conflict refusal,
+ * neither the main catalog nor a version snapshot is written and `writeRefused` is returned `true`.
+ */
+export function migrateReconciledCatalogNonFatal(
+  raw: CatalogState,
+  deps: {
+    reconcile: (state: CatalogState) => { state: PersistedCatalogState; hadLockedCheck: boolean };
+    migrate: (state: CatalogState, write: (next: CatalogState) => CatalogState) => CatalogState;
+    writeCatalog: (state: PersistedCatalogState) => PersistedCatalogState;
+  },
+): { state: PersistedCatalogState; wroteOrRefused: boolean; writeRefused: boolean; hadLockedCheck: boolean } {
+  const preReconciled = deps.reconcile(raw);
+  let wroteOrRefused = false;
+  let writeRefused = false;
+  const migrated = deps.migrate(preReconciled.state, (next) => {
+    wroteOrRefused = true;
+    try {
+      assertNoEncryptedNetworkPlaintextLeak(next);
+      snapshotBeforeMigration(raw);
+      return deps.writeCatalog(next as PersistedCatalogState);
+    } catch (error) {
+      if (isCatalogNetworkConflictError(error)) {
+        writeRefused = true;
+        return next;
+      }
+      throw error;
+    }
+  });
+  return {
+    state: migrated as PersistedCatalogState,
+    wroteOrRefused,
+    writeRefused,
+    hadLockedCheck: preReconciled.hadLockedCheck,
+  };
+}
+
+/**
+ * Run startup seed application on the catalog file without crashing when an on-disk network
+ * credential conflict blocks persisting either forward migration or seed updates.
+ */
+export function runCatalogStartupSeed(deps: {
+  reconcile: (state: CatalogState) => { state: PersistedCatalogState; hadLockedCheck: boolean };
+  migrate: (state: CatalogState, write: (next: CatalogState) => CatalogState) => CatalogState;
+  writeCatalog: (state: PersistedCatalogState) => PersistedCatalogState;
+  applySeeds: (base: CatalogState, now: string, opts: { isFreshCatalog: boolean }) => { state: CatalogState; changed: boolean };
+  commit: (state: PersistedCatalogState) => void;
+}): void {
+  const outcome = readCatalogFile();
+  if (outcome.kind !== "missing" && outcome.kind !== "ok") return;
+  if (outcome.kind === "missing" && configQuarantineNotice(catalogPath())) return;
+  const current = outcome.kind === "ok" ? outcome.raw : null;
+  const migrated = current ? migrateReconciledCatalogNonFatal(current, deps) : null;
+  if (migrated?.writeRefused) return;
+  const { state, changed } = deps.applySeeds(migrated ? migrated.state : defaultCatalogState(), new Date().toISOString(), {
+    isFreshCatalog: current === null,
+  });
+  if (!current || changed) {
+    try {
+      deps.commit(state as PersistedCatalogState);
+    } catch (error) {
+      if (!isCatalogNetworkConflictError(error)) throw error;
+    }
+  }
+}
+
+/**
  * Single owner of the 6-state catalog load transition (missing / corrupt_json / unreadable /
  * invalid_schema / newer / ok) from raw bytes into a persisted state + readOnly status.
  */
@@ -300,17 +368,11 @@ export function loadPersistedCatalogFromBytes(
       : ({ ...defaultCatalogState(), version: outcome.version as CatalogVersion } as PersistedCatalogState);
     return { persisted: base, readOnly: readOnlyStatusForOutcome(outcome), cacheable: bytes !== null };
   }
-  let cacheable = bytes !== null;
-  const snapshotted = snapshotBeforeMigration(outcome.raw);
-  const preReconciled = deps.reconcile(snapshotted);
-  const migrated = deps.migrate(preReconciled.state, (state) => {
-    cacheable = false;
-    return deps.writeCatalog(state as PersistedCatalogState);
-  });
+  const migrated = migrateReconciledCatalogNonFatal(outcome.raw, deps);
   return {
-    persisted: migrated as PersistedCatalogState,
+    persisted: migrated.state,
     readOnly: null,
-    cacheable: cacheable && !preReconciled.hadLockedCheck,
+    cacheable: bytes !== null && !migrated.wroteOrRefused && !migrated.hadLockedCheck,
   };
 }
 
