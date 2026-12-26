@@ -2,7 +2,7 @@
   "aliasBoundInput": null,
   "alsoCovers": null,
   "contractId": "canvas.read",
-  "description": "Read canvas nodes, shot rows, links, groups and selection. Before editing shots, links or groups, or when resolving shot numbers. Not for script (read_script), timeline (read_timeline) or media (look_at_media). No arguments. Source of all canvas ids. Nothing changes; it only reads.",
+  "description": "Read canvas nodes, shot rows, links, groups and selection. Before editing shots, links or groups, or when resolving shot numbers. Not for script (read_script), timeline (read_timeline) or media (look_at_media). No arguments. Source of all canvas ids. Read-only.",
   "effect": "read",
   "effectGroups": null,
   "examples": [

@@ -2,7 +2,7 @@
   "aliasBoundInput": null,
   "alsoCovers": null,
   "contractId": "generation.plan",
-  "description": "Create reference cards for recurring characters, places, props or styles. Before add_shots; pass returned ids in anchorIds. One-offs go in add_shots; edit cards with update_shots. Not for arrange_canvas, make_artifact or stage_shot. This local change cannot be undone in Nomi. This local edit grants no new spending permission; use the tool result for any generation status.",
+  "description": "Create reference cards for recurring characters, places, props or styles. Before add_shots; pass returned ids in anchorIds. One-offs go in add_shots; edit cards with update_shots. Not for arrange_canvas, make_artifact or stage_shot. Cannot be undone in Nomi. This local edit grants no new spending permission; use the tool result for any generation status.",
   "effect": "reversible_local",
   "effectGroups": [
     "canvas-node-creation"

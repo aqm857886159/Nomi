@@ -2,7 +2,7 @@
   "aliasBoundInput": null,
   "alsoCovers": null,
   "contractId": "document.read",
-  "description": "Read the creation document or current selection as plain text. Before editing/splitting the script, or when the user on the creation page says \"this\" (scope selection). Not for canvas shots (look_at_canvas). Ask if selection is empty. scope: full (default) or selection. Truncated to 2000 lines or 50KB if longer. Nothing changes; it only reads.",
+  "description": "Read the creation document or current selection as plain text. Before editing/splitting the script, or when the user on the creation page says \"this\" (scope selection). Not for canvas shots (look_at_canvas). Ask if selection is empty. scope: full (default) or selection. Truncated to 2000 lines or 50KB if longer. Read-only.",
   "effect": "read",
   "effectGroups": null,
   "examples": [

@@ -2,7 +2,7 @@
   "aliasBoundInput": null,
   "alsoCovers": null,
   "contractId": "generation.plan",
-  "description": "Draft new shots (stills or clips) in a plan. Creating new shots or splitting text into shots. Edit existing shots with update_shots. Create recurring subjects first with add_anchors. Not for links/layout (arrange_canvas), artifacts (make_artifact) or staging (stage_shot). Call generate only when asked. Ordered shots; top-level settings apply to all. Unsupported values snap or drop (report both). This local change cannot be undone in Nomi. This local edit grants no new spending permission; use the tool result for any generation status.",
+  "description": "Draft new shots (stills or clips) in a plan. Creating new shots or splitting text into shots. Edit existing shots with update_shots. Create recurring subjects first with add_anchors. Not for links/layout (arrange_canvas), artifacts (make_artifact) or staging (stage_shot). Call generate only when asked. Ordered shots; top-level settings apply to all. Unsupported values snap or drop (report both). Cannot be undone in Nomi. This local edit grants no new spending permission; use the tool result for any generation status.",
   "effect": "reversible_local",
   "effectGroups": [
     "canvas-node-creation"

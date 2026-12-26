@@ -2,7 +2,7 @@
   "aliasBoundInput": null,
   "alsoCovers": null,
   "contractId": "skill.write",
-  "description": "Save a validated skill package to the user's library. The user asks to save a reusable workflow as a skill. Not for one-offs; find existing skills with search_library, read files with read. This local change cannot be undone in Nomi. This local edit grants no new spending permission; use the tool result for any generation status.",
+  "description": "Save a validated skill package to the user's library. The user asks to save a reusable workflow as a skill. Not for one-offs; find existing skills with search_library, read files with read. Cannot be undone in Nomi. This local edit grants no new spending permission; use the tool result for any generation status.",
   "effect": "reversible_local",
   "effectGroups": null,
   "examples": [

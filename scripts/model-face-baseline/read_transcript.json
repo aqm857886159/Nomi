@@ -4,7 +4,7 @@
   },
   "alsoCovers": null,
   "contractId": "transcript.read",
-  "description": "Read cached timestamped dialogue segments of a video or audio asset. Needing spoken lines, frame bounds, or transcript availability. Not for keyword search (find_transcript) or waveforms (look_at_media). Nothing changes; it only reads.",
+  "description": "Read cached timestamped dialogue segments of a video or audio asset. Needing spoken lines, frame bounds, or transcript availability. Not for keyword search (find_transcript) or waveforms (look_at_media). Read-only.",
   "effect": "read",
   "effectGroups": null,
   "examples": [

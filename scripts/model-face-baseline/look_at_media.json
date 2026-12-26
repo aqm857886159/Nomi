@@ -2,7 +2,7 @@
   "aliasBoundInput": null,
   "alsoCovers": null,
   "contractId": "asset.read",
-  "description": "Search project media or inspect one asset's metadata, frame range or waveform. Finding library footage or asset ids (canvas shots go straight into add_clips from look_at_canvas). Container facts only (no visual/audio content). Not for canvas (look_at_canvas) or timeline (read_timeline). One mode per call: search, assetId, assetId+range, or assetId+waveform. Nothing changes; it only reads.",
+  "description": "Search project media or inspect one asset's metadata, frame range or waveform. Finding library footage or asset ids (canvas shots go straight into add_clips from look_at_canvas). Container facts only (no visual/audio content). Not for canvas (look_at_canvas) or timeline (read_timeline). One mode per call: search, assetId, assetId+range, or assetId+waveform. Read-only.",
   "effect": "read",
   "effectGroups": null,
   "examples": [
