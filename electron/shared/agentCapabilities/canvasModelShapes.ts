@@ -22,6 +22,7 @@ import { TRANSITION_TYPES } from "../timeline/transitionTypes";
 import { z } from "zod";
 
 import { jsonTolerantArray } from "./jsonArgTolerance";
+import { authoredPlanAnchorSchema } from "../storyboard/storyboardPlanSchema";
 
 /**
  * 生成参数的值。**不是 `z.unknown()`**：`z.record(z.unknown())` 发布出去是
@@ -38,18 +39,11 @@ const storyboardAnchorSchema = z.object({
     .string()
     .min(1)
     .describe("Stable ID becomes canvas clientId."),
-  kind: z.enum(["character", "scene", "prop", "style"]).describe("Anchor kind."),
+  kind: authoredPlanAnchorSchema.shape.kind.describe("What the picture shows. Style goes in every prompt."),
   name: z.string().describe("Name and shot key in the user's language."),
   description: z
     .string()
-    .describe("Reusable appearance or prompt."),
-  carrier: z
-    .enum(["visual", "text"])
-    .describe("visual uses an image, text augments shot prompts."),
-  scope: z
-    .enum(["all", "selective"])
-    .optional()
-    .describe("all covers every shot, selective only named shots."),
+    .describe("Reusable appearance."),
 });
 
 const storyboardShotSchema = z.object({
@@ -74,7 +68,7 @@ const storyboardShotSchema = z.object({
     .describe("Referenced anchor ids."),
   prompt: z
     .string()
-    .describe("Action and camera only. Omit static anchors."),
+    .describe("Action and camera, plus the shared style in the same words in every shot. Omit looks shown by a linked card."),
   // P0-9:让 AI 一并产出每镜的模型/模式/参数(含负面词)。取值必须来自用户消息里的「可用模型」清单,
   // 不要编不存在的 modelKey/参数名;不确定就留空,落画布时系统用默认视频模型兜底。
   modelKey: z

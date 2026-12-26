@@ -5,8 +5,8 @@ import {
   addExternalReferenceAnchor,
   addScene,
   addShot,
+  ANCHOR_KINDS,
   changeAnchorKind,
-  defaultCarrierForKind,
   makeAnchorId,
   makeSceneId,
   moveShot,
@@ -35,11 +35,12 @@ const base = (): StoryboardPlan => ({
 })
 
 describe('storyboardPlanEdits — 锚', () => {
-  it('addAnchor 按类型给默认 carrier（style=text，其余=visual）+ 唯一 id', () => {
+  it('能新建的只有会出图的三种卡，id 不重复', () => {
+    expect(ANCHOR_KINDS).toEqual(['character', 'scene', 'prop'])
     const p1 = addAnchor(base(), 'scene')
     expect(p1.anchors.at(-1)).toMatchObject({ kind: 'scene', carrier: 'visual', name: '' })
-    const p2 = addAnchor(p1, 'style')
-    expect(p2.anchors.at(-1)).toMatchObject({ kind: 'style', carrier: 'text', scope: 'all' })
+    const p2 = addAnchor(p1, 'prop')
+    expect(p2.anchors.at(-1)).toMatchObject({ kind: 'prop', carrier: 'visual' })
     const ids = p2.anchors.map((a) => a.id)
     expect(new Set(ids).size).toBe(ids.length) // 无重复
   })
@@ -49,10 +50,11 @@ describe('storyboardPlanEdits — 锚', () => {
     expect(plan.anchors.some((a) => a.id === makeAnchorId(plan))).toBe(false)
   })
 
-  it('changeAnchorKind 改风格 → carrier 跟随成 text', () => {
-    expect(defaultCarrierForKind('style')).toBe('text')
-    const p = changeAnchorKind(base(), 'anchor-1', 'style')
-    expect(p.anchors[0]).toMatchObject({ kind: 'style', carrier: 'text' })
+  it('旧的风格卡、文字卡改成角色 → 变成会出图的卡，名字和描述留着', () => {
+    const p = changeAnchorKind(base(), 'anchor-2', 'character')
+    expect(p.anchors[1]).toMatchObject({ kind: 'character', carrier: 'visual', name: '全片', description: 's' })
+    const textCharacter: StoryboardPlan = { ...base(), anchors: [{ id: 'anchor-1', kind: 'character', name: '林夏', description: 'd', carrier: 'text' }] }
+    expect(changeAnchorKind(textCharacter, 'anchor-1', 'character').anchors[0]).toMatchObject({ kind: 'character', carrier: 'visual' })
   })
 
   it('removeAnchor 只删锚；镜头的 anchorIds 原样留着（它不产生任何作用，也不再造成失效引用拦截）', () => {

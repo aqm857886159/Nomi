@@ -7,10 +7,10 @@
  * `storyboardPlanToCreateNodesArgs` 把它转成 create_canvas_nodes 参数落画布。
  */
 
-/** 锚类型：跨镜头要一致的东西。character/scene/prop 默认视觉锚；style 默认文本锚（每镜常驻）。 */
+/** 锚类型：跨镜头要一致的东西。character/scene/prop 会出图；style 只在旧项目里还有，不再新建。 */
 export type PlanAnchorKind = 'character' | 'scene' | 'prop' | 'style'
 
-/** 载体：视觉锚=生成参考图挂参考槽；文本锚=描述拼进引用它的镜头 prompt（prompt 能说清的就别生成图）。 */
+/** 载体：视觉锚=生成参考图挂参考槽；文本锚只在旧项目里还有，它的字不会发给模型（`compileShotOutbound` 只发这一镜的提示词和图）。 */
 export type PlanAnchorCarrier = 'visual' | 'text'
 
 export type StoryboardPromptSkeletonSegment = {
@@ -35,7 +35,7 @@ export type PlanAnchor = {
   kind: PlanAnchorKind
   /** 「林夏」「天台」「红书包」「全片风格」——镜头按名引用、也是卡片标题。 */
   name: string
-  /** 标准描述：视觉锚 → 卡片/定妆 prompt；文本锚 → 拼进引用镜头的 prompt。 */
+  /** 标准描述：视觉锚 → 卡片/定妆 prompt；旧文本锚 → 只给人看。 */
   description: string
   /**
    * 身份 DNA（脸型/发色/骨相/标志物）——跨镜必须一致、是身份轴对照的基准（W2 圣经 static 层）。
@@ -49,7 +49,7 @@ export type PlanAnchor = {
    */
   dynamicFeatures?: string
   carrier: PlanAnchorCarrier
-  /** all=每镜常驻（风格/品牌）；selective=被点名才用（角色/场景/道具）。缺省按 kind 推。 */
+  /** 旧字段：没有任何地方读它，随旧项目原样存回。 */
   scope?: 'all' | 'selective'
   /**
    * 同一锚要在「一张定妆卡/场景卡」里并列呈现的变体/状态（用户拍板：AI 猜 + 手改）。
@@ -120,7 +120,7 @@ export type PlanShot = {
    * `effectiveShotDurationSec` 回落到默认，别在展示/合计处再写字面量 3。
    */
   durationSec: number
-  /** 这镜用到哪些锚（按 anchor.id 引用）→ 视觉锚连参考边、文本锚拼 prompt。 */
+  /** 这镜用到哪些锚（按 anchor.id 引用）。真正发出去的图看 `referenceBindings`。 */
   anchorIds: string[]
   /**
    * **按槽的参考绑定**（键 = `ArchetypeReferenceSlotKind`，值 = 有序素材列表）。

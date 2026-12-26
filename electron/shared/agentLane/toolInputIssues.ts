@@ -20,7 +20,7 @@ export type { LaneToolPublicIssue } from "./laneToolFailureEnvelope";
 export interface ToolInputIssue extends LaneToolPublicIssue {
   /** 收到的值，**只在它是短标量时**带（数字、布尔、null、≤32 字的字符串）。模型刚自己发的，不是新泄露。 */
   readonly received?: string;
-  /** 我们契约里写的约束原话（英文，给模型）。不进公开信封。 */
+  /** 我们契约里写的约束原话（英文，给模型）；填错固定词时是那一格自己的说明。不进公开信封。 */
   readonly note?: string;
 }
 
@@ -40,6 +40,7 @@ type JsonSchemaNode = Readonly<{
   allOf?: readonly JsonSchemaNode[];
   enum?: readonly unknown[];
   const?: unknown;
+  description?: string;
 }>;
 
 // ── 近似键 ────────────────────────────────────────────────────────────────
@@ -180,6 +181,13 @@ function schemaNodeAt(schema: unknown, segments: readonly (string | number)[], a
   return node;
 }
 
+/** 固定词填错的那一格自己有说明，就跟着拒收一起回：只列能填什么，模型不知道它想写的该放哪儿。 */
+function noteAt(schema: unknown, segments: readonly (string | number)[], args: unknown): { note?: string } {
+  const node = schema === undefined ? undefined : schemaNodeAt(schema, segments, args);
+  const note = node && schemaBranches(node).find((branch) => branch.description)?.description;
+  return note ? { note } : {};
+}
+
 /** 那一层能填的字段名（声明顺序）。 */
 function fieldsAt(schema: unknown, segments: readonly (string | number)[], args: unknown): string[] {
   const node = schemaNodeAt(schema, segments, args);
@@ -258,7 +266,7 @@ export function issuesFromZod(zodIssues: readonly ZodLikeIssue[], args: unknown,
         const options = issue.options ?? issue.values;
         const allowed = Array.isArray(options) ? options.map(String) : [];
         const nearest = typeof value === "string" ? closestKey(value, allowed) : undefined;
-        out.push({ path, kind: "not_allowed", allowed, ...(nearest ? { nearest } : {}), ...(received ? { received } : {}) });
+        out.push({ path, kind: "not_allowed", allowed, ...(nearest ? { nearest } : {}), ...(received ? { received } : {}), ...noteAt(schema, issue.path, args) });
         break;
       }
       case "invalid_literal":
@@ -364,7 +372,7 @@ export function issuesFromPiSchema(errors: readonly PiSchemaLikeError[], args: u
         const allowed = schemaAllowedValuesAt(schema, segments, args, error.message);
         if (typeof value === "string" && allowed.includes(value)) break; // 值本身没错，错的是前面选了哪一种，那一格自己会报
         const nearest = typeof value === "string" && allowed.length > 0 ? closestKey(value, allowed) : undefined;
-        out.push({ path, kind: "not_allowed", allowed, ...(nearest ? { nearest } : {}), ...(received ? { received } : {}) });
+        out.push({ path, kind: "not_allowed", allowed, ...(nearest ? { nearest } : {}), ...(received ? { received } : {}), ...noteAt(schema, segments, args) });
         break;
       }
       case "anyOf":
@@ -372,7 +380,7 @@ export function issuesFromPiSchema(errors: readonly PiSchemaLikeError[], args: u
         if (error.message.startsWith("expected one of ")) {
           const allowed = schemaAllowedValuesAt(schema, segments, args, error.message);
           const nearest = typeof value === "string" && allowed.length > 0 ? closestKey(value, allowed) : undefined;
-          out.push({ path, kind: "not_allowed", allowed, ...(nearest ? { nearest } : {}), ...(received ? { received } : {}) });
+          out.push({ path, kind: "not_allowed", allowed, ...(nearest ? { nearest } : {}), ...(received ? { received } : {}), ...noteAt(schema, segments, args) });
         } else {
           out.push({ path, kind: "invalid", ...(received ? { received } : {}) });
         }
@@ -561,7 +569,7 @@ export function issuesFromJsonSchema(
         const allowed = schemaAllowedValuesAt(schema, segments, args, "");
         const value = valueAt(args, segments);
         const nearest = typeof value === "string" ? closestKey(value, allowed) : undefined;
-        out.push({ path, kind: "not_allowed", allowed, ...(nearest ? { nearest } : {}) });
+        out.push({ path, kind: "not_allowed", allowed, ...(nearest ? { nearest } : {}), ...noteAt(schema, segments, args) });
       } else if (type) out.push({ path, kind: "wrong_type", expected: type[1]! });
       else if (range || length) {
         if (range) {

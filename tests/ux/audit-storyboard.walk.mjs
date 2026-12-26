@@ -393,8 +393,8 @@ try {
     // ① 一份带锚的草稿：锚占掉前几个镜号
     const turn1 = scriptTurn(fixture, { label: 'aud-1', marker: 'AUD1', steps: [
       { name: 'add_anchors', args: { model: img, anchors: [
-        { title: t('小满', 'Xiaoman'), prompt: t('扎马尾的小女孩，红雨衣', 'A girl in a ponytail and red raincoat'), kind: 'character', scope: 'selective' },
-        { title: t('雨巷', 'Rain alley'), prompt: t('窄巷，霓虹，积水', 'Narrow alley, neon, puddles'), kind: 'scene', scope: 'selective' },
+        { title: t('小满', 'Xiaoman'), prompt: t('扎马尾的小女孩，红雨衣', 'A girl in a ponytail and red raincoat'), kind: 'character' },
+        { title: t('雨巷', 'Rain alley'), prompt: t('窄巷，霓虹，积水', 'Narrow alley, neon, puddles'), kind: 'scene' },
       ] } },
       { name: 'add_shots', args: ({ previous }) => ({ operationId: operationIdOf(previous), media: 'video', model: vid, shots: [
         { title: t('追逐', 'Chase'), prompt: t('小满冲进雨巷，镜头跟拍', 'Xiaoman runs into the alley, tracking'), durationSec: 5 },

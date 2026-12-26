@@ -17,7 +17,8 @@ export const draftPlanAnchorSchema = z.object({
   description: z.string(),
   staticFeatures: z.string().optional().describe('Identity features that must remain consistent across shots, such as face shape, hair, bone structure and distinguishing marks.'),
   dynamicFeatures: z.string().optional().describe('Clothing, accessories and temporary state; may vary between shots and do not define identity.'),
-  carrier: z.enum(['visual', 'text']),
+  // 没写就是会出图的卡。`text` 只在旧项目里还有：照旧能读、能看、能删，字不会发给模型。
+  carrier: z.enum(['visual', 'text']).default('visual'),
   scope: z.enum(['all', 'selective']).optional(),
   variants: z.array(z.string()).optional().describe('Variants or states of the same anchor; omit when none are needed.'),
   referenceUrl: z.string().min(1).optional(),
@@ -101,6 +102,17 @@ export const storyboardPlanSchema = storyboardDraftPlanSchema.extend({
   anchors: jsonTolerantArray(z.array(planAnchorSchema)),
   aspectRatio: z.string().min(1).optional(),
 })
+
+/**
+ * 助手能造的参考卡：只有会出图的三种（角色、场景、道具）。
+ *
+ * 风格、色调、画质没有卡。一镜发出去的只有这一镜的提示词和图（`compileShotOutbound`），所以这些字直接写进每一镜。
+ * 上面的存盘格式照旧认旧项目里的 `style` / `carrier: 'text'` 卡；这里只管还能不能再造一张。
+ * 三个模型面（写镜头的动词、制作流程的规划器、对外接口）都从这里取，不各写一份名单。
+ */
+export const authoredPlanAnchorSchema = planAnchorSchema.omit({ carrier: true, scope: true })
+  .extend({ kind: draftPlanAnchorSchema.shape.kind.exclude(['style']) })
+export const authoredStoryboardPlanSchema = storyboardPlanSchema.extend({ anchors: jsonTolerantArray(z.array(authoredPlanAnchorSchema)) })
 
 // 编译期漂移守卫钉草稿面：每个可编辑字段必须先能持久化，严格扩展不能独占新字段。
 const _schemaToType = (plan: z.infer<typeof storyboardDraftPlanSchema>): StoryboardPlan => plan

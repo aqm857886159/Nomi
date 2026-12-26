@@ -73,7 +73,7 @@ export function projectShotWrite(tool: ShotWrite, args: unknown, rows: readonly 
   };
   const project = (item: Input, index: number): ShotRevision["items"][number]["patch"] => {
     const { title, prompt, media, references, anchorIds, model, modeId, variantId, options, reset, aspectRatio, durationSec,
-      firstFramePrompt, firstFrameModel, sceneId, kind, card, ...unhandled } = item;
+      firstFramePrompt, firstFrameModel, sceneId, kind, ...unhandled } = item;
     void (unhandled satisfies Record<string, never>);
     const path = tool === "update_shots" ? `items[${index}].` : "";
     const refs = Boolean(references?.length);
@@ -101,7 +101,7 @@ export function projectShotWrite(tool: ShotWrite, args: unknown, rows: readonly 
       parameters[ASPECT_RATIO_SEMANTIC_KEY] = aspectRatio;
     }
     const storyboard: StoryboardAuthorFields = {
-      ...card, ...(kind && { kind }), ...(anchorIds && { anchorIds }), ...(sceneId && { sceneId }),
+      ...(kind && { kind }), ...(anchorIds && { anchorIds }), ...(sceneId && { sceneId }),
       ...(firstFramePrompt || still ? { keyframe: {
         ...(firstFramePrompt && { enabled: true, prompt: firstFramePrompt }),
         ...(still && { modelKey: still.modelId, ...(still.providerId && { modelVendor: still.providerId }) }),
@@ -126,9 +126,7 @@ export function projectShotWrite(tool: ShotWrite, args: unknown, rows: readonly 
       shots = batch.map((row, i) => ({ ...project({ ...settings, ...row }, i), role: "shot" }));
     } else {
       const { anchors, ...settings } = input;
-      shots = anchors.map(({ kind, title, prompt, references, ...card }, i) => ({
-        ...project({ ...settings, media: "image", kind, title, prompt, references, card }, i), role: "anchor",
-      }));
+      shots = anchors.map((card, i) => ({ ...project({ ...settings, media: "image", ...card }, i), role: "anchor" }));
     }
     params = operationId && operationId !== "new" ? { operation: "extend", operationId, shots }
       : { operation: "create", shots, cardHidden: true, ...(operationId && { newPlan: true }) };

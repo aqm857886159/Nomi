@@ -2,7 +2,7 @@
   "aliasBoundInput": null,
   "alsoCovers": null,
   "contractId": "generation.plan",
-  "description": "Write new shots, stills or clips, as drafts in a plan. The user asks to make, draw or film something new, to split text into shots, or to add shots to a plan. Written shots and cards change with update_shots. Someone or somewhere that recurs needs add_anchors first. Not for links or layout (arrange_canvas), hand-made artifacts (make_artifact) or staging and camera references (stage_shot). Call generate only if the user asks to generate this turn. One item per shot in story order. Settings beside shots apply to all of them. A length, ratio or value the model lacks becomes its nearest one, and a setting it lacks is left out; the answer lists both, so tell the user. This local change cannot be undone in Nomi. This local edit grants no new spending permission; use the tool result for any generation status.",
+  "description": "Write new shots, stills or clips, as drafts in a plan. The user asks to make, draw or film something new, to split text into shots, or to add shots to a plan. Written shots and cards change with update_shots. Someone or somewhere that recurs needs add_anchors first. Not for links or layout (arrange_canvas), hand-made artifacts (make_artifact) or staging and camera references (stage_shot). Call generate only if the user asks to generate this turn. One item per shot in story order. A shot sends only its own prompt and pictures, so write a look the whole piece shares in every prompt, in the same words. Settings beside shots apply to all of them. A length, ratio or value the model lacks becomes its nearest one, and a setting it lacks is left out; the answer lists both, so tell the user. This local change cannot be undone in Nomi. This local edit grants no new spending permission; use the tool result for any generation status.",
   "effect": "reversible_local",
   "effectGroups": [
     "canvas-node-creation"
@@ -21,17 +21,17 @@
         "shots": [
           {
             "durationSec": 5,
-            "prompt": "远景，雨夜街口，镜头缓慢推近一盏路灯",
+            "prompt": "远景，雨夜街口，镜头缓慢推近一盏路灯。暖色胶片感，细颗粒",
             "title": "雨夜街口"
           },
           {
             "durationSec": 4,
-            "prompt": "近景，手推开店门，暖光涌出",
+            "prompt": "近景，手推开店门，暖光涌出。暖色胶片感，细颗粒",
             "title": "推门"
           }
         ]
       },
-      "when": "Write two new shots."
+      "when": "Write two new shots that share one look."
     }
   ],
   "execution": {

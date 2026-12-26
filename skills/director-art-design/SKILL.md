@@ -1,6 +1,6 @@
 ---
 name: director-art-design
-description: "服化道——设计「人物设定图」与「场景环境图」的生图提示词，含顶部「风格前缀块」（摄影机/胶片/调色/画幅等烧进画面的统一风格）+ 生图 avoid（多指/文字水印/穿帮等）+ identity DNA（角色跨图一致的关键特征锁定）。Nomi 为角色/场景等视觉 anchor（`carrier: visual`）生成参考图、写它的生图 prompt 时参考。"
+description: "服化道——设计「人物设定图」与「场景环境图」的生图提示词，含顶部「风格前缀块」（摄影机/胶片/调色/画幅等烧进画面的统一风格）+ 生图 avoid（多指/文字水印/穿帮等）+ identity DNA（角色跨图一致的关键特征锁定）。Nomi 为角色/场景/道具参考卡写生图 prompt 时参考。"
 metadata:
   nomi:
     selectable-in-workbench: true
@@ -11,7 +11,7 @@ metadata:
         en: Art direction
       summary:
         zh-CN: '服化道——设计「人物设定图」与「场景环境图」的生图提示词，含顶部「风格前缀块」（摄影机/胶片/调色/画幅等烧进画面的统一风格）+ 生图 avoid（多指/文字水印/穿帮等）+ identity DNA（角色跨图一致的关键特征锁定）。Nomi
-          为角色/场景等视觉 anchor（`carrier: visual`）生成参考图、写它的生图 prompt 时参考。'
+          为角色/场景/道具参考卡写生图 prompt 时参考。'
         en: Design consistent character, costume, prop and environment references.
       appliesTo:
       - text
@@ -23,7 +23,7 @@ metadata:
         url: https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/director-art-design/SKILL.md
         revision: 7a072f12d4e35d1bf341403d942e5c0c702e6c7b
         author: Nomi contributors
-        changes: Nomi adds library presentation metadata; the skill body is unchanged.
+        changes: Nomi adds library presentation metadata and keeps the reference-card and style rules in step with its own tools.
         evidence:
         - https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/director-art-design/SKILL.md
       preview:
@@ -36,13 +36,13 @@ metadata:
 license: AGPL-3.0-only
 ---
 
-# 服化道（视觉 anchor 生图提示词）
+# 服化道（参考卡生图提示词）
 
-把「跨镜头要一致的角色 / 场景 / 道具」画成一张**参考图**——它长什么样、穿什么、在什么空间里。这张图是后续所有视频镜头的**视觉地基**：视频用图生视频（i2v），画面风格与长相都从参考图继承。
+把「跨镜头要一致的角色 / 场景 / 道具」画成一张**参考图**——它长什么样、穿什么、在什么空间里。这张图是后续镜头的**视觉地基**：连上它的镜头，长相跟着图走。
 
-**在 Nomi 里这对应画布上的「视觉 anchor 节点」**（`carrier: visual` 的 `character` / `scene` / `prop`）：系统会用你写的这段 prompt，经**应用内文生图模型**生成一张参考图，锁住这个元素的样子；之后引用它的镜头连一条参考边，长相就不漂移。
+**在 Nomi 里这对应画布上的参考卡**（`kind` 为 `character` / `scene` / `prop`，下文叫 anchor）：图只照你写的这段 `prompt` 出，经**应用内文生图模型**生成一张参考图，锁住这个元素的样子；之后引用它的镜头连一条参考边，长相就不漂移。
 
-> **本技能只管「生图阶段」。** 视频 shot 的 prompt **不写**风格前缀、**不写** avoid——那些从参考图继承。风格与画面基调只在这里（生图）一次性烧进画面。
+> **本技能只管「生图阶段」。** 下面的机身镜头参数和 avoid 是给生图用的，视频 shot 的 prompt 不抄。但全片那句风格（如「暖色胶片感，细颗粒」）每一镜照样要写：一镜发给模型的只有它自己的提示词和连上的图，参考图管长相，不会替你把风格带过去。
 
 ## 铁律：每张参考图顶部都带「风格前缀块」
 

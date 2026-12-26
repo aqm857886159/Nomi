@@ -183,13 +183,13 @@ describe('文稿方案 · 模型写的未知键', () => {
     })
   })
 
-  it('图片不收首帧，镜头不收参考卡的格子，改稿不覆盖原镜', async () => {
+  it('图片不收首帧，改稿不覆盖原镜', async () => {
     const request = lane()
     await request('r1')({ media: 'image', model, shots: [shot('开场')] })
     const operationId = designs()[0].id
     const before = planOf(operationId).shots[0]
-    const reply = await request('r2')({ operationId, items: [{ shotId: 'shot-1', firstFramePrompt: '风吹过', card: { carrier: 'visual' } }] })
-    expect(reply).toMatchObject({ ok: true, result: { clearedParameters: expect.arrayContaining(['keyframe', 'carrier']) } })
+    const reply = await request('r2')({ operationId, items: [{ shotId: 'shot-1', firstFramePrompt: '风吹过' }] })
+    expect(reply).toMatchObject({ ok: true, result: { clearedParameters: ['keyframe'] } })
     expect(planOf(operationId).shots[0]).toEqual(before)
   })
 

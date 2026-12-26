@@ -16,6 +16,7 @@ import { canvasDeletePiInputSchema } from "../canvasDelete";
 import { CANVAS_NODE_PROMPT_GUIDELINES, plannedEdgeSchema } from "../canvasWrite";
 import { modelArgumentTolerance } from "../modelArgumentTolerance";
 import { isGeneratingNodeKind } from "../../canvas/nodeExecutionKinds";
+import { authoredPlanAnchorSchema } from "../../storyboard/storyboardPlanSchema";
 import { LaneDomainFailure, wrongVerbFailure } from "../../agentLane/laneToolContract";
 import type { VerbDeclaration } from "../verbDeclaration";
 import { DOCUMENT_ID_TRANSPORT_FIELD, READ_GUIDELINES } from "./readVerbs";
@@ -46,13 +47,6 @@ export const shotModelSettings = {
   aspectRatio: text.optional().describe("Such as 16:9, or auto"),
   options: z.array(option).optional().describe("Other settings of the model, such as resolution"),
 };
-const cardDetails = z.object({
-  staticFeatures: z.string().optional().describe("Looks that never change"),
-  dynamicFeatures: z.string().optional().describe("Clothes and state"),
-  variants: names.optional().describe("Other looks"),
-  carrier: z.enum(["visual", "text"]).optional().describe("A picture, or words only"),
-  scope: z.enum(["all", "selective"]).optional().describe("Every shot, or only shots naming it"),
-}).strict();
 const references = names.max(30).optional().describe("Asset ids from look_at_media");
 const shotFields = {
   title: title.optional().describe("Short, in the user's language"),
@@ -73,10 +67,11 @@ export const addShotsSchema = z.object({
 }).strict();
 export const addAnchorsSchema = z.object({
   anchors: z.array(z.object({
-    kind: z.enum(["character", "scene", "prop", "style"]).describe("What it is"),
+    // 没有「风格」这一种：卡上的字不会替你写进镜头，写错时这句说明随拒收一起回给模型。
+    kind: authoredPlanAnchorSchema.shape.kind.describe("What the picture shows. A style or colour tone has no card: write it in every shot's prompt"),
     title: title.describe("Name in the story"),
-    prompt: prompt.describe("Plain look, no action"),
-    ...cardDetails.shape, references,
+    prompt: prompt.describe("Everything the picture must show: face, clothes, marks. No action"),
+    references,
   }).strict()).min(1).max(40).describe("Cards"),
   ...shotModelSettings, operationId: newPlan,
 }).strict();
@@ -93,7 +88,6 @@ export const updateShotsSchema = z.object({
     sceneId: text.optional().describe("Scene"),
     media: media.optional().describe("Turn into a still or a clip"),
     ...shotModelSettings,
-    card: cardDetails.optional().describe("Only for cards"),
     reset: names.optional().describe("Fields or settings"),
   }).strict()).min(1).max(40).describe("One per shot"),
   operationId: planId.optional().describe("Plan the ids belong to; not needed for node ids"),
@@ -174,20 +168,20 @@ export function writeVerbs(): VerbDeclaration[] {
       does: "Write new shots, stills or clips, as drafts in a plan.",
       useWhen: "The user asks to make, draw or film something new, to split text into shots, or to add shots to a plan.",
       notWhen: "Written shots and cards change with update_shots. Someone or somewhere that recurs needs add_anchors first. Not for links or layout (arrange_canvas), hand-made artifacts (make_artifact) or staging and camera references (stage_shot). Call generate only if the user asks to generate this turn.",
-      params: "One item per shot in story order. Settings beside shots apply to all of them. A length, ratio or value the model lacks becomes its nearest one, and a setting it lacks is left out; the answer lists both, so tell the user.",
+      params: "One item per shot in story order. A shot sends only its own prompt and pictures, so write a look the whole piece shares in every prompt, in the same words. Settings beside shots apply to all of them. A length, ratio or value the model lacks becomes its nearest one, and a setting it lacks is left out; the answer lists both, so tell the user.",
     },
-    examples: [{ when: "Write two new shots.", arguments: {"media":"video","aspectRatio":"16:9","options":[{"name":"resolution","value":"720p"}],"shots":[{"title":"雨夜街口","prompt":"远景，雨夜街口，镜头缓慢推近一盏路灯","durationSec":5},{"title":"推门","prompt":"近景，手推开店门，暖光涌出","durationSec":4}]} }],
+    examples: [{ when: "Write two new shots that share one look.", arguments: {"media":"video","aspectRatio":"16:9","options":[{"name":"resolution","value":"720p"}],"shots":[{"title":"雨夜街口","prompt":"远景，雨夜街口，镜头缓慢推近一盏路灯。暖色胶片感，细颗粒","durationSec":5},{"title":"推门","prompt":"近景，手推开店门，暖光涌出。暖色胶片感，细颗粒","durationSec":4}]} }],
     prepareArguments: modelArgumentTolerance({ arrayFields: ["shots"] }),
   };
   const addAnchors: VerbDeclaration = {
     ...writing, name: "add_anchors", schema: addAnchorsSchema, effectGroups: ["canvas-node-creation"],
     describe: {
-      does: "Write reference cards for a character, place, prop or style that several shots share.",
+      does: "Write reference cards for a character, place or prop that several shots share.",
       useWhen: "Before the shots that show them; then name the returned ids in anchorIds of add_shots.",
-      notWhen: "For a one-off, describe it in the shot with add_shots. Written cards change with update_shots. Not for links or layout (arrange_canvas), hand-made artifacts (make_artifact) or staging (stage_shot).",
-      params: "Each card is one picture; carrier text keeps it as words. Settings beside anchors apply to all of them.",
+      notWhen: "For a one-off, or for a style or colour tone, write it in the shots with add_shots. Written cards change with update_shots. Not for links or layout (arrange_canvas), hand-made artifacts (make_artifact) or staging (stage_shot).",
+      params: "Each card is one picture, made from its prompt alone. Settings beside anchors apply to all of them.",
     },
-    examples: [{ when: "Create a recurring character.", arguments: {"anchors":[{"kind":"character","title":"小林","prompt":"二十多岁女生，齐肩黑发，米色风衣，正面半身，纯色背景","staticFeatures":"齐肩黑发，左眉有一颗痣"}]} }],
+    examples: [{ when: "Create a recurring character.", arguments: {"anchors":[{"kind":"character","title":"小林","prompt":"二十多岁女生，齐肩黑发，左眉有一颗痣，米色风衣，正面半身，纯色背景"}]} }],
     prepareArguments: modelArgumentTolerance({ arrayFields: ["anchors"] }),
   };
   const updateShots: VerbDeclaration = {
@@ -196,7 +190,7 @@ export function writeVerbs(): VerbDeclaration[] {
       does: "Change written shots or cards.",
       useWhen: "The user asks to change the prompt, title, length, ratio, model, settings or references of one shot or many.",
       notWhen: "New shots go through add_shots. Links and layout go through arrange_canvas, words in a text node through write_node_text.",
-      params: "Only the fields you write change. Each item has its own values, so different shots can change differently in one call. shotId comes from look_at_canvas or the last answer. reset puts a field or setting back to default. A prompt or list replaces the old one; options change by name.",
+      params: "Only the fields you write change. Each item has its own values, so different shots can change differently in one call. shotId comes from look_at_canvas or the last answer. reset puts a field or setting back to default. A prompt or list replaces the old one; options change by name. A new look for the whole piece goes into every shot's prompt.",
     },
     examples: [{ when: "Change two existing shots.", arguments: {"items":[{"shotId":"shot-3","prompt":"近景，她抬头看向窗外，手停在杯沿","durationSec":5},{"shotId":"shot-5","aspectRatio":"9:16"}]} }],
     prepareArguments: modelArgumentTolerance({ arrayFields: ["items"] }),

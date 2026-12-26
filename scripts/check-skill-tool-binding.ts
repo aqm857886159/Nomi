@@ -13,6 +13,9 @@
  * 这一条的判据刻意不问「有没有复述」，只问「复述的**值**过不过得了那个字段的 schema」：
  * 过得了就一声不吭，所以举例子、写示例参数都不会被误伤，零误报是结构保证的。
  *
+ * 2026-12-27 补第七类：反引号里直接写的 `名字: 值`。四份技能还在教 `carrier`、`kind: "style"` 的卡，
+ * 那种卡 9 月就不起作用了；`director-*` 没声明工具，前几类整份跳过，所以这一类每一份都查。
+ *
  * 与 `check:mcp-tool-references` 的分工（两个门岗，一条边的两半）：
  *   · 那个管 MCP 调用示例、内置技能的声明和退役名。
  *   · 这个管正文动词、时间轴操作和**性质**——名字对了、工具也在，但正文说它是只读的而它其实会写，一样出事。
@@ -28,7 +31,7 @@ import { VERB_DECLARATIONS } from '../electron/shared/agentCapabilities/verbDecl
 import { listFilesRecursive } from './skills-format-lib.mjs'
 import { findInvalidSkillReferences } from './skill-tool-references'
 import { faceByTool, facesOf, retiredFor } from './skill-tool-binding-faces'
-import { findEffectRestatements, findFalseFieldValues, findUnknownFieldNames, declaredToolsOf, objectShapeOf, stringLiteralLines } from './skill-tool-binding-lib.mjs'
+import { findEffectRestatements, findFalseFieldValues, findFalsePairs, findUnknownFieldNames, declaredToolsOf, objectShapeOf, stringLiteralLines } from './skill-tool-binding-lib.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -117,6 +120,12 @@ for (const file of skillFiles) {
     offenders.push(`${relative}:${finding.line} [field_value] ${finding.tool}.${finding.field} 收不下 `
       + `${JSON.stringify(finding.value)} —— ${finding.text}`)
   }
+  // 第七类：没声明工具的技能（`director-*`）也查，按全部动词算。
+  const usable = declared.length > 0 ? declaredFaces : faceByTool
+  for (const finding of findFalsePairs(source, usable, retiredFor(usable))) {
+    offenders.push(`${relative}:${finding.line} [pair:${finding.why}] ${finding.field}: ${JSON.stringify(finding.value)} `
+      + `${finding.why === 'value' ? '工具收不下' : '工具里没有这个字段'} —— ${finding.text}`)
+  }
 }
 
 let handWritten = 0
@@ -146,6 +155,7 @@ if (offenders.length > 0) {
   console.error('  工作流意图（先审再生成、分阶段停下）留着——那是技能自己的内容，注册表里没有。')
   console.error('')
   console.error('  [field_name]：技能里写的字段名在工具的模型面 schema 里不存在（path = 点路径走不通；retired = 宿主面的名字、模型面已不收）。')
+  console.error('  [pair]：反引号里写的「名字: 值」，工具里没有这个名字，或者这个名字收不下这个值。')
   console.error('  怎么改：整句换成模型面的名字（键从 electron/shared/agentCapabilities/verbs/writeVerbs.ts 的 schema 看），不要留新旧两种说法，也不要给 schema 加别名。')
   process.exit(1)
 }

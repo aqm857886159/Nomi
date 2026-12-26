@@ -243,7 +243,7 @@ export function noteUnlinkedCards(receipt: DraftSettingReceipt, requested?: read
   if (!requested?.some(id => !applied.includes(id))) return;
   receipt.adjustments = [...(receipt.adjustments ?? []), {
     field: "anchorIds", requested, applied,
-    reason: "Some cards could not be linked. Use visual card IDs from the same draft and pass its operationId.",
+    reason: "Some cards could not be linked. Name character, place or prop cards from the same draft and pass its operationId. A card without a picture sends nothing: write its words in this shot's prompt.",
   }];
 }
 

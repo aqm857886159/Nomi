@@ -224,7 +224,7 @@ try {
   const anchorChip = (id) => win.locator(`[data-storyboard-anchor-chip="${id}"]`)
   await expectText(anchorChip('hero'), /已生成/, '已生成锚 chip 状态不对')
   await expectText(anchorChip('villain'), /未生成/, '未生成锚 chip 状态不对')
-  await expectText(anchorChip('mood'), /不生成图/, '文本锚 chip 应显不生成图')
+  await expectText(anchorChip('mood'), /不会发送/, '文本锚 chip 应显不会发送')
   await snap('03a-anchor-strip.png')
   await clickOrFail(win.getByRole('button', { name: '全部展开', exact: true }), '展开参考卡区')
   const anchorStat = (id) => win.locator(`[data-anchor-stat="${id}"]`)
