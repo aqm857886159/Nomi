@@ -4,6 +4,7 @@ import path from 'node:path'
 import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { MantineProvider } from '@mantine/core'
+import { ReactFlowProvider } from '@xyflow/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '../../../i18n'
 import type { ModelOption } from '../../../config/models'
@@ -18,6 +19,7 @@ import { NodeStageHostContext } from '../../generationCanvas/nodes/nodeStageHost
 import AudioStripNode from '../../generationCanvas/nodes/render/AudioStripNode'
 import { extractAudioBufferPeaks } from '../../generationCanvas/nodes/render/audioPeaks'
 import ImageCropGridActionBar from '../../generationCanvas/nodes/render/ImageCropGridActionBar'
+import ImageQuickActionsToolbar from '../../generationCanvas/quickActions/ImageQuickActionsToolbar'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
 import {
   cancelCanvasPickMode,
@@ -481,10 +483,11 @@ describe('Three Generation Surfaces Parity — Goal Contract', () => {
     expect(html).toContain(i18n.t('generationList.openInCanvas'))
   })
 
-  it('4a. [B1/B2] ImageCropGridActionBar renders inline in list-detail (never clipped off-viewport) and TextDocumentNode uses flex-col containment for focused formatting toolbar', async () => {
+  it('4a. [B1/B2] ImageCropGridActionBar renders inline in list-detail (never clipped off-viewport), canvas crop/split actions live inside FloatingToolbarShell with Escape cancel, and TextDocumentNode uses flex-col containment for focused formatting toolbar', async () => {
+    const fakeDraft = { rect: { x: 0.1, y: 0.1, w: 0.8, h: 0.8 }, cols: [], rows: [] }
     const fakeEditing: NodeImageEditing = {
       editGrid: { rows: 1, cols: 1 },
-      draft: { x: 0.1, y: 0.1, width: 0.8, height: 0.8 },
+      draft: fakeDraft,
       imageOpBusy: false,
       openEdit: () => {},
       cancelEdit: () => {},
@@ -503,8 +506,11 @@ describe('Three Generation Surfaces Parity — Goal Contract', () => {
     )
     expect(detailBarHtml).toContain('data-crop-grid-action-bar="list-detail"')
     expect(detailBarHtml).toContain('mt-2 flex w-full justify-center')
+    expect(detailBarHtml).toContain(i18n.t('generationCommon.cropGrid.cancel'))
+    expect(detailBarHtml).toContain(i18n.t('generationCommon.cropGrid.confirmCrop'))
     expect(detailBarHtml).not.toContain('top-[calc(100%+8px)]')
 
+    // On canvas host, ImageCropGridActionBar no longer hangs a separate top-[calc(100%+8px)] bar below the image
     const canvasBarHtml = await renderUi(
       React.createElement(
         NodeStageHostContext.Provider,
@@ -512,8 +518,121 @@ describe('Three Generation Surfaces Parity — Goal Contract', () => {
         React.createElement(ImageCropGridActionBar, { editing: fakeEditing }),
       ),
     )
-    expect(canvasBarHtml).toContain('data-crop-grid-action-bar="canvas"')
-    expect(canvasBarHtml).toContain('top-[calc(100%+8px)]')
+    expect(canvasBarHtml).toBe('')
+    expect(canvasBarHtml).not.toContain('top-[calc(100%+8px)]')
+
+    // Instead, canvas ImageQuickActionsToolbar swaps into Cancel / Confirm Crop (or Confirm Split) inside FloatingToolbarShell
+    const imageNode: GenerationCanvasNode = {
+      ...createGenerationNode({ id: 'crop-node-1', kind: 'image', title: '竖图镜' }),
+      status: 'success',
+      result: { id: 'res-crop-1', type: 'image', url: 'https://fixture.invalid/portrait.png', createdAt: 1 },
+      meta: { aspect_ratio: '9:16', imageWidth: 1080, imageHeight: 1920 },
+    }
+    const cancelledCalls: number[] = []
+    const confirmedDrafts: unknown[] = []
+    const cropContainer = document.createElement('div')
+    document.body.appendChild(cropContainer)
+    const cropRoot = createRoot(cropContainer)
+    try {
+      await act(async () => {
+        cropRoot.render(
+          React.createElement(
+            MantineProvider,
+            { env: 'test' },
+            React.createElement(
+              ReactFlowProvider,
+              null,
+              React.createElement(
+                NodeStageHostContext.Provider,
+                { value: 'canvas' },
+                React.createElement(ImageQuickActionsToolbar, {
+                  reportFeedback: () => {},
+                  node: imageNode,
+                  editGrid: { rows: 1, cols: 1 },
+                  editDraft: fakeDraft,
+                  imageOpBusy: false,
+                  onGridSplit: () => {},
+                  onCrop: () => {},
+                  onCancelEdit: () => { cancelledCalls.push(1) },
+                  onConfirmEdit: (draft) => { confirmedDrafts.push(draft) },
+                  onTransform: () => {},
+                  onPreview: () => {},
+                  onOpenProvenance: () => {},
+                  onQuickAction: () => {},
+                }),
+              ),
+            ),
+          ),
+        )
+      })
+      const shell = cropContainer.querySelector('[data-node-floating-toolbar="true"]')
+      expect(shell).not.toBeNull()
+      expect(shell?.querySelector('[data-crop-grid-action-bar="canvas"]')).not.toBeNull()
+      expect(cropContainer.innerHTML).not.toContain('top-[calc(100%+8px)]')
+      // Normal toolbar buttons and timeline button are NOT rendered greyed-out alongside crop controls
+      expect(shell?.querySelector('[data-toolbar-action="add-to-timeline"]')).toBeNull()
+      expect(shell?.querySelector('[data-toolbar-action="refine"]')).toBeNull()
+
+      const buttons = Array.from(cropContainer.querySelectorAll('button'))
+      const cancelBtn = buttons.find((btn) => btn.textContent === i18n.t('generationCommon.cropGrid.cancel'))
+      const confirmBtn = buttons.find((btn) => btn.textContent === i18n.t('generationCommon.cropGrid.confirmCrop'))
+      expect(cancelBtn).toBeDefined()
+      expect(confirmBtn).toBeDefined()
+      await act(async () => {
+        cancelBtn!.click()
+        confirmBtn!.click()
+      })
+      expect(cancelledCalls).toHaveLength(1)
+      expect(confirmedDrafts).toEqual([fakeDraft])
+
+      // Split mode (2x2) renders Confirm Split inside FloatingToolbarShell
+      await act(async () => {
+        cropRoot.render(
+          React.createElement(
+            MantineProvider,
+            { env: 'test' },
+            React.createElement(
+              ReactFlowProvider,
+              null,
+              React.createElement(
+                NodeStageHostContext.Provider,
+                { value: 'canvas' },
+                React.createElement(ImageQuickActionsToolbar, {
+                  reportFeedback: () => {},
+                  node: imageNode,
+                  editGrid: { rows: 2, cols: 2 },
+                  editDraft: fakeDraft,
+                  imageOpBusy: false,
+                  onGridSplit: () => {},
+                  onCrop: () => {},
+                  onCancelEdit: () => {},
+                  onConfirmEdit: () => {},
+                  onTransform: () => {},
+                  onPreview: () => {},
+                  onOpenProvenance: () => {},
+                  onQuickAction: () => {},
+                }),
+              ),
+            ),
+          ),
+        )
+      })
+      expect(cropContainer.innerHTML).toContain(i18n.t('generationCommon.cropGrid.confirmSplit'))
+    } finally {
+      await act(async () => {
+        cropRoot.unmount()
+      })
+      cropContainer.remove()
+    }
+
+    // NodeStageSurface wires Escape -> cancelEdit via centralized useModalEscapeHandler and removes canvas bottom bar
+    const stageSurfaceSource = fs.readFileSync(
+      path.join(__dirname, '../../generationCanvas/nodes/NodeStageSurface.tsx'),
+      'utf8',
+    )
+    expect(stageSurfaceSource).toContain('useModalEscapeHandler(editGrid !== null')
+    expect(stageSurfaceSource).toContain('workspaceInputSurfaceIsActive(previewRef.current)')
+    expect(stageSurfaceSource).toContain('onEscape: cancelEdit')
 
     // B2 structural guard: TextDocumentNode embeds formatting actions into card header in list-detail (zero external floating layer)
     const textDocSource = fs.readFileSync(
