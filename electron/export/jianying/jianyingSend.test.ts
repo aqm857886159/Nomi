@@ -375,12 +375,12 @@ describe("cancel and cleanup", () => {
     controller.abort();
     await expect(run).rejects.toThrow();
     expect(() => process.kill(Number(fs.readFileSync(pidFile, "utf8")), 0)).toThrow();
-  }, 20_000);
+  });
 
   it("settles when the writer cannot start at all", async () => {
     const run = capcutCompileRunner({ execPath: path.join(root, "no-such-binary"), cliPath: "x", ffprobePath: resolveFfprobePath() });
     await expect(run({ specPath: "s", outDir: "o", homeDir: root, signal: new AbortController().signal })).rejects.toThrow(/ENOENT/);
-  }, 20_000);
+  });
 });
 
 describe("a disk that fills up", () => {
