@@ -634,11 +634,6 @@
       "count": 1
     }
   },
-  "scripts/entry-directory.node-test.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "scripts/eval-diff.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
@@ -728,11 +723,6 @@
   },
   "scripts/intake-radar.node-test.mjs": {
     "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "scripts/lib/entryDirectory.mjs": {
-    "preserve-caught-error": {
       "count": 1
     }
   },
@@ -869,11 +859,6 @@
   },
   "scripts/repair-doc-gates.node-test.mjs": {
     "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "scripts/self-written-lib.mjs": {
-    "no-control-regex": {
       "count": 1
     }
   },

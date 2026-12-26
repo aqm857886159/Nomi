@@ -14,6 +14,10 @@
     {
       "path": "scripts/lib/typecheckCoverage.mjs",
       "symbol": "touchesTypecheck"
+    },
+    {
+      "path": "tsconfig.test.json",
+      "symbol": "include"
     }
   ],
   "forbidden_derivations": [],
@@ -22,5 +26,5 @@
     "scripts/pre-push-structure.node-test.mjs"
   ],
   "since": "2026-10-30",
-  "notes": "TYPECHECK_PROJECTS 的真实根文件并集是源码覆盖唯一判据；保留显式配置与 side inputs 触发，不再手写扩展名预过滤。调用者统一经 touchesGateInputs；直接调用只用于隔离夹具回归。"
+  "notes": "TYPECHECK_PROJECTS 的真实根文件并集是源码覆盖唯一判据；保留显式配置与 side inputs 触发，不再手写扩展名预过滤。调用者统一经 touchesGateInputs；直接调用只用于隔离夹具回归。 tsconfig.test.json 的 include 收录独立的 TS 与 TSX 测试。推前选择继续读取工程解析后的真实输入，不再手抄后缀。"
 }
