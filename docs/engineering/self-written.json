@@ -11,6 +11,10 @@
   "enforceFrom": "2026-10-08",
   "domainRoots": [
     {
+      "path": "electron/shared/projectNaming.ts",
+      "reason": "项目命名：空白项目重名编号、剧本标题与手动改名归属"
+    },
+    {
       "path": "src/workbench/capability/storyboardUnavailableShots.ts",
       "reason": "分镜按镜头花钱：哪几镜因所选模型停用、没连上或服务商已删而发不出去，回给 Agent 点名，Nomi 独有"
     },

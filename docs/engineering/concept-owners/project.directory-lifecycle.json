@@ -30,6 +30,14 @@
     {
       "path": "src/workbench/library/projectDeleteChoice.ts",
       "symbol": "projectDeleteChoice"
+    },
+    {
+      "path": "src/workbench/project/projectRepository.ts",
+      "symbol": "deleteLocalProject"
+    },
+    {
+      "path": "src/workbench/library/localProjectStore.ts",
+      "symbol": "deleteLocalProject"
     }
   ],
   "forbidden_derivations": [],
