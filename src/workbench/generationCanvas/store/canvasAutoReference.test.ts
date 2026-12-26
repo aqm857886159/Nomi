@@ -2,17 +2,19 @@ import { readFileSync } from 'node:fs'
 import { buildMentionCandidates } from '../nodes/mentionCandidates'
 import { resolveMentionReference } from '../model/canvasReferenceConnection'
 import { useGenerationQueueStore } from '../runner/generationQueueStore'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { encodeMention } from '../../assets/promptMentions'
-import { applyCanvasAutoReference, canvasMentionOptions, createCanvasAutoReferenceCountSelector, isReferenceTargetBusy, planCanvasAutoReference } from './canvasAutoReference'
+import { promptDoc } from '../../assets/promptDoc.testkit'
+import { promptReferenceOffer } from '../../assets/promptReferenceOffer'
+import { applyCanvasAutoReference, CANVAS_AUTO_REFERENCED_META_KEY, canvasCallSheet, canvasMentionOptions, isReferenceTargetBusy, promptPatch, withDismissedReferences } from './canvasAutoReference'
 import { useGenerationCanvasStore } from './generationCanvasStore'
-import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
+import type { GenerationCanvasEdge, GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { GENERATION_NODE_KINDS, generationNodeDefaultTitles, getGenerationNodeDefaultTitle } from '../model/generationNodeKinds'
 import { SUPPORTED_LOCALES } from '../../../i18n'
 
 /**
- * 画布侧自动引用调用方：与分镜同一个 owner（insertAutoMentions），绑定走手动 @ 同一条路（真边 + 能力闸 + 落槽判据）。
- * 2026-10-05 用户：「画布里面我们也可以自动引用呀」。
+ * 写到名字按 Tab 就连上，画布这一侧：这张卡的字里现在叫得到谁、连得上几张；连上走手动 @ 同一条路（真边 + 能力闸 + 落槽判据）。
+ * 不按 Tab 什么都不写（2026-12-26 用户拍板；之前是 2026-10-06 的「名字写到就补」和 2026-12-23 的方案 B）。
  */
 const URL = 'nomi-local://asset/xiaozhang.png'
 
@@ -32,40 +34,55 @@ function target(over: Partial<GenerationCanvasNode> = {}): GenerationCanvasNode 
   } as GenerationCanvasNode
 }
 
-function preview(nodes: GenerationCanvasNode[]) {
-  return planCanvasAutoReference(nodes, [], 'tgt', isReferenceTargetBusy(useGenerationQueueStore.getState(), 'tgt'))
+/** 字早写好的那张卡，末尾那颗标签会连上谁（来源卡 id，按写到的先后）。 */
+function called(nodes: GenerationCanvasNode[], edges: GenerationCanvasEdge[] = [], busy = false): string[] {
+  const sheet = canvasCallSheet(nodes, edges, 'tgt', busy)
+  const prompt = nodes.find(node => node.id === 'tgt')?.prompt ?? ''
+  const offer = sheet && promptReferenceOffer({ doc: promptDoc(prompt), caret: null, whole: true, skipped: new Set() }, sheet)
+  return offer && offer.kind !== 'full' ? offer.picks.map(pick => pick.image.key) : []
 }
 
-describe('planCanvasAutoReference', () => {
-  it('提示词里写了出图节点的标题 → 标题后面补 @，走参考边', () => {
-    const plans = preview([source(), target()])
-    expect(plans?.links).toHaveLength(1)
-    expect(plans?.prompt).toBe(`小张${encodeMention(URL)}在雨里奔跑，镜头跟拍`)
-    expect(plans?.autoReferenced).toEqual(['src'])
+function named(id: string, title: string, x = 0): GenerationCanvasNode {
+  return source({ id, title, position: { x, y: 0 }, result: { ...source().result!, id, url: `nomi-local://asset/${id}.png` } })
+}
+
+describe('叫得到谁', () => {
+  it('字里写了出图卡的名字', () => { expect(called([source(), target()])).toEqual(['src']) })
+
+  it('存着文生视频的偏好也照样叫得到（方式不写进节点，连上之后按输入现算成能收图的那种）', () => {
+    expect(called([source(), target({ meta: { modelKey: 'seedance-2-5', modelVendor: 'kie', archetype: { id: 'seedance-2.5', modeId: 't2v' } } })])).toEqual(['src'])
   })
 
-  it('存着文生视频的偏好也照样补参考（方式不写进节点，连上之后按输入现算成能收图的那种）', () => {
-    const t2v = target({ meta: { modelKey: 'seedance-2-5', modelVendor: 'kie', archetype: { id: 'seedance-2.5', modeId: 't2v' } } })
-    const plans = preview([source(), t2v])
-    expect(plans?.links).toHaveLength(1)
-    expect(plans).not.toHaveProperty('switchToModeId')
-  })
-
-  it('不碰：已出图的节点、在跑的节点、分镜方案落出来的节点、别的分区、账本里补过的', () => {
+  /** 2026-12-26 拍板：不看分区、分镜落下来的卡也给。以前这几种一律不碰，因为那时是自动补；现在他按了 Tab 才写。 */
+  it('别的分区、分镜落下来的、出过图的卡：照样给', () => {
     const cases: Partial<GenerationCanvasNode>[] = [
-      { result: { id: 'x', type: 'video', url: 'nomi-local://asset/x.mp4', createdAt: 1 } } as Partial<GenerationCanvasNode>,
-      { status: 'success' }, { status: 'running' }, { status: 'recoverable' }, { status: 'queued' },
-      { meta: { storyboardDesignId: 'd1', modelKey: 'seedance-2-5', modelVendor: 'kie' } },
-      { meta: { productionRunId: 'run', productionShotId: 'shot' } },
       { categoryId: 'other' } as Partial<GenerationCanvasNode>,
-      { meta: { modelKey: 'seedance-2-5', modelVendor: 'kie', archetype: { id: 'seedance-2.5', modeId: 'omni' }, autoReferenced: ['src'] } },
+      { meta: { storyboardDesignId: 'd1', modelKey: 'seedance-2-5', modelVendor: 'kie', archetype: { id: 'seedance-2.5', modeId: 'omni' } } },
+      { status: 'success', result: { id: 'x', type: 'video', url: 'nomi-local://asset/x.mp4', createdAt: 1 } } as Partial<GenerationCanvasNode>,
     ]
-    for (const over of cases) expect(preview([source(), target(over)])).toBeNull()
+    for (const over of cases) expect(called([source(), target(over)]), JSON.stringify(over)).toEqual(['src'])
+  })
+
+  it('排队、在跑、可找回：不给', () => {
+    for (const status of ['running', 'recoverable', 'queued'] as const) expect(called([source(), target({ status })]), status).toEqual([])
+    useGenerationQueueStore.setState({ entries: [], batches: {} })
+    const queue = useGenerationQueueStore.getState
+    const batchId = queue().enqueueBatch([['tgt']], 'p')
+    expect(target().status).toBe('idle')
+    expect(called([source(), target()], [], isReferenceTargetBusy(queue(), 'tgt'))).toEqual([])
+    queue().markSettled(batchId, 'tgt', 'cancelled')
+    expect(called([source(), target()], [], isReferenceTargetBusy(queue(), 'tgt'))).toEqual(['src'])
+    useGenerationQueueStore.setState({ entries: [], batches: {} })
+  })
+
+  it('卡名只认分隔号前那一截', () => {
+    expect(called([source({ title: '小张 · 定妆' }), target()])).toEqual(['src'])
+    expect(called([source({ title: '图片 · 定妆' }), target({ prompt: '让这张图片动起来' })])).toEqual([])
   })
 
   it('标题太短或是系统默认标题 → 不当名字用', () => {
-    expect(preview([source({ title: '张' }), target({ prompt: '张三在跑' })])).toBeNull()
-    expect(preview([source({ title: '参考图片' }), target({ prompt: '按参考图片里的样子' })])).toBeNull()
+    expect(called([source({ title: '张' }), target({ prompt: '张三在跑' })])).toEqual([])
+    expect(called([source({ title: '参考图片' }), target({ prompt: '按参考图片里的样子' })])).toEqual([])
   })
 
   /**
@@ -81,92 +98,126 @@ describe('planCanvasAutoReference', () => {
     })
     for (const title of titles) {
       it(`「${title}」`, () => {
-        expect(preview([source({ title }), target({ prompt: `让这张${title}动起来` })])).toBeNull()
+        expect(called([source({ title }), target({ prompt: `让这张${title}动起来` })])).toEqual([])
       })
     }
-    it('对照：同一句话里换成用户起的名字就会补（这条普查不是空转）', () => {
-      expect(preview([source({ title: '小张' }), target({ prompt: '让这张小张动起来' })])?.links).toHaveLength(1)
+    it('对照：同一句话里换成用户起的名字就叫得到（这条普查不是空转）', () => {
+      expect(called([source({ title: '小张' }), target({ prompt: '让这张小张动起来' })])).toEqual(['src'])
     })
   })
 
-  it('真建节点不改名（工厂给的默认标题）出图 → 不补', () => {
+  it('真建节点不改名（工厂给的默认标题）出图 → 叫不到', () => {
     const created = useGenerationCanvasStore.getState()
     created.restoreSnapshot({ nodes: [target({ prompt: `让这张${getGenerationNodeDefaultTitle('image')}动起来` })], edges: [], groups: [] })
     const node = useGenerationCanvasStore.getState().addNode({ kind: 'image', categoryId: 'shots' })
     const state = useGenerationCanvasStore.getState()
     const withResult = state.nodes.map((candidate) => candidate.id === node.id ? { ...candidate, status: 'success', result: { id: 'r', type: 'image', url: URL, createdAt: 1 } } as GenerationCanvasNode : candidate)
-    expect(preview(withResult)).toBeNull()
+    expect(called(withResult)).toEqual([])
   })
 
-  /** 名字互为前缀：「小张」出图、「小张三」不管出没出图，「小张三走进巷子」都不能变成「小张@三…」。 */
-  describe('前缀名字 × 出图状态', () => {
-    const XIAOZHANG3 = 'nomi-local://asset/xiaozhang3.png'
-    for (const longerDone of [false, true]) {
-      it(`「小张」出图、「小张三」${longerDone ? '已' : '未'}出图 → 「小张三走进巷子」不补「小张」`, () => {
-        const longer = source({ id: 'src3', title: '小张三', ...(longerDone ? {} : { result: undefined, status: 'idle' }) } as Partial<GenerationCanvasNode>)
-        if (longerDone) (longer as { result: unknown }).result = { id: 'r3', type: 'image', url: XIAOZHANG3, createdAt: 1 }
-        const plans = preview([source(), longer, target({ prompt: '小张三走进巷子' })])
-        expect(plans?.links.some(link => link.key === 'src') ?? false).toBe(false)
-      })
-    }
-    it('「小张三」出图 → 补在「小张三」后面（不是「小张」后面）', () => {
-      const longer = source({ id: 'src3', title: '小张三', result: { id: 'r3', type: 'image', url: XIAOZHANG3, createdAt: 1 } } as Partial<GenerationCanvasNode>)
-      const plans = preview([source(), longer, target({ prompt: '小张三走进巷子' })])
-      expect(plans?.prompt).toBe(`小张三${encodeMention(XIAOZHANG3)}走进巷子`)
-    })
+  /** 名字互为前缀：「小张」出图、「小张三」不管出没出图，「小张三走进巷子」都不能连到「小张」。 */
+  it.each([false, true])('「小张三走进巷子」不叫「小张」（「小张三」出图：%s）', (longerDone) => {
+    const longer = longerDone ? named('src3', '小张三') : source({ id: 'src3', title: '小张三', result: undefined, status: 'idle' })
+    expect(called([source(), longer, target({ prompt: '小张三走进巷子' })])).toEqual(longerDone ? ['src3'] : [])
   })
 
-  it('名字不在提示词里 → 不往末尾塞', () => {
-    expect(preview([source(), target({ prompt: '她在雨里奔跑' })])).toBeNull()
-  })
-})
+  it('名字不在字里 → 没有', () => { expect(called([source(), target({ prompt: '她在雨里奔跑' })])).toEqual([]) })
 
-describe('applyCanvasAutoReference', () => {
-  beforeEach(() => {
-    useGenerationCanvasStore.setState({ nodes: [source(), target()], edges: [], selectedNodeIds: [] })
+  it('English requires a whole word and an image already linked is not offered again', () => {
+    const rain = named('rain', 'Rain')
+    expect(called([rain, target({ prompt: 'Rainbow' })])).toEqual([])
+    const shot = target({ prompt: 'Rain, Rain!' })
+    expect(called([rain, shot])).toEqual(['rain'])
+    expect(called([rain, shot], [{ id: 'e', source: rain.id, target: shot.id }])).toEqual([])
   })
 
-  it('写进画布：建一条 src → tgt 的参考边、提示词补 @、账本记来源节点；再触发一次不重复', () => {
-    applyCanvasAutoReference('tgt')
-    const state = useGenerationCanvasStore.getState()
-    expect(state.edges.filter((edge) => edge.source === 'src' && edge.target === 'tgt')).toHaveLength(1)
-    const node = state.nodes.find((candidate) => candidate.id === 'tgt')!
-    expect(node.prompt).toBe(`小张${encodeMention(URL)}在雨里奔跑，镜头跟拍`)
-    expect((node.meta as Record<string, unknown>).autoReferenced).toEqual(['src'])
-    applyCanvasAutoReference('tgt')
-    expect(useGenerationCanvasStore.getState().edges).toHaveLength(1)
+  it('refuses frame conflicts and counts only the remaining real slots', () => {
+    const shot = target({ meta: { archetype: { id: 'seedance-2', modeId: 'omni' } }, prompt: '小张 Rain' })
+    const refs = Array.from({ length: 20 }, (_, i) => named('ref' + i, 'Plate'))
+    const nodes = [source(), named('rain', 'Rain'), shot, ...refs]
+    const frame = [{ id: 'frame', source: refs[0]!.id, target: shot.id, mode: 'first_frame' as const }]
+    expect(resolveMentionReference(shot, nodes, frame, 'image')).toMatchObject({ reason: 'blocked_by_frame_edges' })
+    expect(called(nodes, frame)).toEqual([])
+    const edges = refs.map(node => ({ id: node.id, source: node.id, target: shot.id, mode: 'reference' as const }))
+    const max = edges.findIndex((_, i) => !resolveMentionReference(shot, nodes, edges.slice(0, i), 'image').ok)
+    expect(max).toBeGreaterThan(0)
+    expect(resolveMentionReference(shot, nodes, edges.slice(0, max), 'image')).toMatchObject({ reason: 'full' })
+    expect(called(nodes, edges.slice(0, max))).toEqual([])
+    expect(canvasCallSheet(nodes, edges.slice(0, max), 'tgt', false)).toMatchObject({ full: max })
+    expect(called(nodes, edges.slice(0, max - 1))).toEqual(['src'])
   })
 })
 
+describe('同名的两张图', () => {
+  const early = named('early', '小张 · 定妆')
+  const rainy = named('rainy', '小张 · 雨夜')
+  const shotAt = (id: string, shotIndex: number) => target({ id, shotIndex })
+  const link = (from: string, to: string): GenerationCanvasEdge => ({ id: `${from}-${to}`, source: from, target: to, mode: 'reference' })
+  const images = (nodes: GenerationCanvasNode[], edges: GenerationCanvasEdge[] = []) => canvasCallSheet(nodes, edges, 'tgt', false)!.images('小张').map(image => image.key)
 
-it('A7: real queue entries, rather than node.status, prevent automatic reference changes', () => {
-  useGenerationQueueStore.setState({ entries: [], batches: {} })
-  const batchId = useGenerationQueueStore.getState().enqueueBatch([['tgt']], 'p')
-  expect(target().status).toBe('idle')
-  expect(preview([source(), target()])).toBeNull()
-  useGenerationQueueStore.getState().markSettled(batchId, 'tgt', 'cancelled')
-  expect(preview([source(), target()])?.links).toHaveLength(1)
-  useGenerationQueueStore.setState({ entries: [], batches: {} })
+  it('只连一张：上一镜用的那张；两张都在名单里，好换', () => {
+    const nodes = [early, rainy, shotAt('s1', 1), shotAt('s2', 2), target({ shotIndex: 3 }), shotAt('s4', 4)]
+    expect(called(nodes)).toEqual(['early'])
+    expect(images(nodes, [link('early', 's1'), link('rainy', 's2'), link('early', 's4')])).toEqual(['rainy', 'early'])
+    expect(images(nodes, [link('rainy', 's1')])).toEqual(['rainy', 'early'])
+    expect(images(nodes, [link('rainy', 's4')])).toEqual(['early', 'rainy'])
+  })
+  it('这张卡已经连着其中一张，就是它', () => { expect(images([early, rainy, target()], [link('rainy', 'tgt')])).toEqual(['rainy', 'early']) })
+  it('没出图的那张不挡着出了图的那张', () => {
+    expect(called([source({ id: 'draft', title: '小张', result: undefined, status: 'idle' }), rainy, target()])).toEqual(['rainy'])
+  })
 })
 
-it('only links the chosen target, in one undo step, then hides the action', () => {
-  const other = source({ id: 'other', title: 'Rain', result: { ...source().result!, url: 'nomi-local://asset/rain.png' } })
-  const chosen = target({ prompt: '小张 Rain' })
+describe('他删过的', () => {
+  const node = target()
+  const nodes = [source(), named('lin', '林夏'), node]
+  const dismissed = target({ meta: withDismissedReferences(node, nodes, [URL]) })
+
+  it('记下来，名字还在就不再提；别的照提', () => {
+    expect(dismissed.meta?.[CANVAS_AUTO_REFERENCED_META_KEY]).toEqual(['src'])
+    expect(called([source(), named('lin', '林夏'), { ...dismissed, prompt: '小张看着林夏' }])).toEqual(['lin'])
+  })
+  it('改别的字，账还在；名字删了，账清掉，再写还提', () => {
+    expect(promptPatch(dismissed, nodes, '小张停下来')).toEqual({ prompt: '小张停下来' })
+    const cleared = { ...dismissed, ...promptPatch(dismissed, nodes, '在雨里奔跑') }
+    expect(cleared.meta?.[CANVAS_AUTO_REFERENCED_META_KEY]).toEqual([])
+    expect(called([source(), { ...cleared, prompt: '小张在雨里奔跑' }])).toEqual(['src'])
+  })
+  it('助手把整段换掉：账全清，名字还在也能再提', () => {
+    expect(called([source(), { ...dismissed, ...promptPatch(dismissed, nodes, '小张在桥上', true) }])).toEqual(['src'])
+  })
+  it('老项目那份账（自动连过的）读法一样：头像被删掉的不再提', () => {
+    expect(called([source(), target({ meta: { ...node.meta, autoReferenced: ['src'] } })])).toEqual([])
+  })
+  it('他后来自己又连回来的：线在，头像照样能补', () => {
+    expect(canvasCallSheet([source(), dismissed], [{ id: 'e', source: 'src', target: 'tgt', mode: 'reference' }], 'tgt', false)!.images('小张')).toMatchObject([{ key: 'src', linked: true }])
+  })
+  it('没删过，meta 一个字节都不动', () => {
+    expect(withDismissedReferences(node, nodes, ['nomi-local://asset/别的.png'])).toBe(node.meta)
+    expect(promptPatch(node, nodes, '随便')).toEqual({ prompt: '随便' })
+  })
+})
+
+describe('连上', () => {
   const store = useGenerationCanvasStore
-  store.getState().restoreSnapshot({ nodes: [source(), other, chosen, target({ id: 'else' })], edges: [], groups: [] })
-  applyCanvasAutoReference('tgt')
-  expect(store.getState().edges.map(edge => edge.target)).toEqual(['tgt', 'tgt'])
-  expect(store.getState().nodes.find(node => node.id === 'tgt')?.meta?.autoReferenced).toEqual(['other', 'src'])
-  expect(store.getState().nodes.find(node => node.id === 'else')?.prompt).toBe(target().prompt)
-  expect(preview(store.getState().nodes)).toBeNull()
-  store.getState().undo()
-  expect(store.getState().edges).toHaveLength(0)
-  expect(store.getState().nodes.find(node => node.id === 'tgt')?.prompt).toBe(chosen.prompt)
-})
+  const images = () => { const sheet = canvasCallSheet(store.getState().nodes, store.getState().edges, 'tgt', false)!; return sheet.names.flatMap(name => sheet.images(name)[0] ?? []) }
 
-function named(id: string, title: string, x = 0): GenerationCanvasNode {
-  return source({ id, title, position: { x, y: 0 }, result: { ...source().result!, id, url: `nomi-local://asset/${id}.png` } })
-}
+  it('建参考边，交回第几张；字不归它写；再来一次不重复', () => {
+    store.getState().restoreSnapshot({ nodes: [source(), named('rain', 'Rain'), target({ prompt: '小张 Rain' }), target({ id: 'else' })], edges: [], groups: [] })
+    expect(applyCanvasAutoReference('tgt', images())).toEqual([{ url: URL, index: 1 }, { url: 'nomi-local://asset/rain.png', index: 2 }])
+    expect(store.getState().edges.map(edge => [edge.source, edge.target])).toEqual([['src', 'tgt'], ['rain', 'tgt']])
+    expect(store.getState().nodes.find(node => node.id === 'tgt')?.prompt).toBe('小张 Rain')
+    expect(images().every(image => image.linked)).toBe(true)
+    expect(applyCanvasAutoReference('tgt', images())).toHaveLength(2)
+    expect(store.getState().edges).toHaveLength(2)
+  })
+
+  it('跨分区真连得上', () => {
+    store.getState().restoreSnapshot({ nodes: [{ ...source(), categoryId: 'cast' } as GenerationCanvasNode, target()], edges: [], groups: [] })
+    expect(applyCanvasAutoReference('tgt', images())).toHaveLength(1)
+    expect(store.getState().edges).toHaveLength(1)
+  })
+})
 
 it('ranks mentioned > anchor > nearest left before the menu limit, with no duplicates', () => {
   const shot = target()
@@ -179,44 +230,6 @@ it('ranks mentioned > anchor > nearest left before the menu limit, with no dupli
   expect(new Set(options.map(item => item.key)).size).toBe(items.length)
 })
 
-it('English requires a whole word and existing incoming edges exclude matches', () => {
-  const rain = named('rain', 'Rain')
-  expect(preview([rain, target({ prompt: 'Rainbow' })])).toBeNull()
-  const shot = target({ prompt: 'Rain, Rain!' })
-  expect(preview([rain, shot])?.links).toHaveLength(1)
-  expect(planCanvasAutoReference([rain, shot], [{ id: 'e', source: rain.id, target: shot.id }], shot.id, false)).toBeNull()
-})
-
-it('refuses frame conflicts and counts only the remaining real slots', () => {
-  const shot = target({ meta: { archetype: { id: 'seedance-2', modeId: 'omni' } }, prompt: '小张 Rain' })
-  const refs = Array.from({ length: 20 }, (_, i) => named('ref' + i, 'Plate'))
-  const nodes = [source(), named('rain', 'Rain'), shot, ...refs]
-  const frame = [{ id: 'frame', source: refs[0]!.id, target: shot.id, mode: 'first_frame' as const }]
-  expect(resolveMentionReference(shot, nodes, frame, 'image')).toMatchObject({ reason: 'blocked_by_frame_edges' })
-  expect(planCanvasAutoReference(nodes, frame, shot.id, false)).toBeNull()
-  const edges = refs.map(node => ({ id: node.id, source: node.id, target: shot.id, mode: 'reference' as const }))
-  const max = edges.findIndex((_, i) => !resolveMentionReference(shot, nodes, edges.slice(0, i), 'image').ok)
-  expect(max).toBeGreaterThan(0)
-  expect(resolveMentionReference(shot, nodes, edges.slice(0, max), 'image')).toMatchObject({ reason: 'full' })
-  expect(planCanvasAutoReference(nodes, edges.slice(0, max), shot.id, false)).toBeNull()
-  expect(planCanvasAutoReference(nodes, edges.slice(0, max - 1), shot.id, false)?.links).toHaveLength(1)
-})
-
-it('rolls the whole gesture back when the second edge fails to land', () => {
-  const store = useGenerationCanvasStore
-  const connectNodes = store.getState().connectNodes
-  const shot = target({ prompt: '小张 Rain' })
-  const nodes = [source(), named('rain', 'Rain'), shot]
-  let attempts = 0
-  store.setState({ nodes, edges: [], connectNodes(...args) { if (++attempts === 1) connectNodes(...args) } })
-  try {
-    applyCanvasAutoReference(shot.id)
-    expect(attempts).toBe(2)
-    expect(store.getState().edges).toEqual([])
-    expect(store.getState().nodes.find(node => node.id === shot.id)).toMatchObject(shot)
-  } finally { store.setState({ connectNodes }) }
-})
-
 it('does not mount a background auto-reference subscription', () => {
   expect(readFileSync(new globalThis.URL('../../NomiStudioApp.tsx', import.meta.url), 'utf8')).not.toContain('initCanvasAutoReferenceBridge')
 })
@@ -225,33 +238,18 @@ it('caches generationNodeDefaultTitles across calls', () => {
   expect(generationNodeDefaultTitles()).toBe(generationNodeDefaultTitles())
 })
 
-it('skips replanning on unrelated drags, progress ticks, and unrelated edges', () => {
-  const planner = vi.fn(planCanvasAutoReference)
-  const src = source()
-  const other = named('other', '路人', 120)
-  const shot = target({ prompt: '小张 在雨里' })
-  const selector = createCanvasAutoReferenceCountSelector(shot.id, false, planner)
-
-  expect(selector({ nodes: [src, other, shot], edges: [] })).toBe(1)
-  expect(planner).toHaveBeenCalledTimes(1)
-
-  // Unrelated node dragged + progress/status update + target dragged + unrelated edge added
-  const movedOther = { ...other, position: { x: 240, y: 80 }, status: 'running' as const, meta: { progress: 0.4 } }
-  const movedShot = { ...shot, position: { x: 640, y: 120 } }
-  const unrelatedEdge = { id: 'e-other', source: src.id, target: other.id, mode: 'reference' as const }
-  expect(selector({ nodes: [src, movedOther, movedShot], edges: [unrelatedEdge] })).toBe(1)
-  expect(planner).toHaveBeenCalledTimes(1)
-
-  // Relevant changes still recompute immediately: source renamed, incoming edge added, prompt edited
-  const renamedSrc = { ...src, title: '老王' }
-  expect(selector({ nodes: [renamedSrc, movedOther, movedShot], edges: [unrelatedEdge] })).toBe(0)
-  expect(planner).toHaveBeenCalledTimes(2)
-
-  const editedShot = { ...movedShot, prompt: '老王 在雨里' }
-  expect(selector({ nodes: [renamedSrc, movedOther, editedShot], edges: [unrelatedEdge] })).toBe(1)
-  expect(planner).toHaveBeenCalledTimes(3)
-
-  const incomingEdge = { id: 'e-in', source: renamedSrc.id, target: editedShot.id, mode: 'reference' as const }
-  expect(selector({ nodes: [renamedSrc, movedOther, editedShot], edges: [unrelatedEdge, incomingEdge] })).toBe(0)
-  expect(planner).toHaveBeenCalledTimes(4)
+/** 设计卡 ★7：停手那一刻才算一次。500 张卡、长提示词，一次不超过 5ms。 */
+it('500 张卡加长提示词，算一次不超过 5ms', () => {
+  const cast = Array.from({ length: 400 }, (_, i) => named(`c${i}`, `角色${String.fromCharCode(0x4e00 + i)}${String.fromCharCode(0x5000 + i)} · 定妆`, i))
+  const prompt = `${cast.slice(0, 20).map(node => node.title.split(' ')[0]).join('在雨夜的街口停下来，回头看了一眼')}${'路灯一盏一盏亮起来，镜头慢慢推近。'.repeat(80)}`
+  const nodes = [...cast, ...Array.from({ length: 99 }, (_, i) => target({ id: `s${i}`, shotIndex: i + 1 })), target({ prompt })]
+  const edges = Array.from({ length: 600 }, (_, i) => ({ id: `e${i}`, source: `c${i % 400}`, target: `s${i % 99}`, mode: 'reference' as const }))
+  // 取最快的四分之一：机器忙时别的进程会拖慢其中几次，那不是这段代码的账。
+  const spent = Array.from({ length: 24 }, () => {
+    const from = performance.now()
+    expect(called(nodes, edges).length).toBeGreaterThan(0)
+    return performance.now() - from
+  }).sort((a, b) => a - b)
+  console.info(`停手算一次：${spent[5]!.toFixed(2)}ms，中位 ${spent[12]!.toFixed(2)}ms`)
+  expect(spent[5]).toBeLessThan(5)
 })

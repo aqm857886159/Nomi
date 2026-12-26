@@ -12,10 +12,8 @@ import { useNodeEffectChips } from './NodeEffectChips'
 import { showUndoToast } from '../../../utils/showUndoToast'
 import PromptEditor from '../../assets/PromptEditor'
 import { promptToContent } from '../../assets/promptEditorContent'
-import { insertSuggestionTrigger } from '../../assets/promptSuggestionMenu'
-import { useGenerationQueueStore } from '../runner/generationQueueStore'
-import { applyCanvasAutoReference, createCanvasAutoReferenceCountSelector, isReferenceTargetBusy } from '../store/canvasAutoReference'
-import { NodeMentionTools } from './NodePromptToolCluster'
+import { promptPatch } from '../store/canvasAutoReference'
+import { nodePromptReferences } from './nodePromptReferences'
 import { useNodeMentionSource } from './useNodeMentionSource'
 import { NODE_SCROLL_REGION_CLASS_NAME } from './nodeScrollRegionClassName'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
@@ -58,7 +56,7 @@ import { LayerSplitComposerNote } from './LayerSplitComposerNote'
 import { useSendCost } from '../spend/useSendCost'
 import { useSendCostLowBalance } from '../spend/useSendCostLowBalance'
 import { ReferenceNamesContext, resolveReferenceInfos } from '../../assets/referenceNames'
-import { mentionUrlsInOrder } from '../../assets/promptMentions'
+import { calledName, mentionUrlsInOrder } from '../../assets/promptMentions'
 import { peekAllProjectAssets } from '../../assets/useAllProjectAssets'
 import {
   findModelOptionByIdentifier,
@@ -155,7 +153,10 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
     id: nodeId,
     subscribe: useGenerationCanvasStore.subscribe,
     getSnapshot: () => latestNode(nodeId)?.prompt || '',
-    write: (next) => updateNode(nodeId, { prompt: next }),
+    write: (next) => {
+      const live = latestNode(nodeId)
+      if (live) updateNode(nodeId, promptPatch(live, useGenerationCanvasStore.getState().nodes, next))
+    },
   }), [latestNode, nodeId, updateNode])
   const writeAccess = React.useMemo(() => ({ updateNode, latestNode, canWrite: () => !readOnlyRef.current, ...(connectNodes ? { connectNodes: ((...args: Parameters<typeof connectNodes>) => { if (!readOnlyRef.current) return connectNodes(...args) }) as typeof connectNodes } : {}) }), [updateNode, latestNode, connectNodes])
   const status = node.status || 'idle'
@@ -163,7 +164,7 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
   const hasResult = Boolean(node.result?.url)
   const nodeExecutionKind = getGenerationNodeExecutionKind(node.kind)
   // 这张卡读得到的那一小片图（composerGraphSnapshot）：依赖面没变就是同一份，别的卡的生成进度、拖动不让生成框重渲。
-  // 未连线节点不在此快照的依赖面中，引用工具单独订阅命中数。
+  // 没连线的卡不在这份快照里：字里叫得到谁，提示词框停手时直接问画布（nodePromptReferences.sheet）。
   const graph = useComposerGraph(node.id)
   const requiredMode = React.useMemo(() => requiredModeForGenerationNode(node, graph), [node, graph])
   // 模型清单（可疑点 f）：整张生成框只算这一份，往下交给三份参数控件，不再各算一遍。
@@ -264,13 +265,21 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
       nodes: graph.nodes, edges: graph.edges, library: peekAllProjectAssets(),
       fallbackName: (kind) => t(kind === 'video' ? 'assetLibrary.referenceVideo' : kind === 'audio' ? 'assetLibrary.referenceAudio' : 'assetLibrary.referenceImage'),
     })
-    return Object.fromEntries([...infos.values()].map((info) => [info.url, info.chipName]))
+    return {
+      shown: Object.fromEntries([...infos.values()].map((info) => [info.url, info.chipName])),
+      called: Object.fromEntries([...infos.values()].map((info) => [info.url, calledName(info.name)])),
+    }
   }, [graph, node.id, node.prompt, orderedMediaReferences, t])
   // 名字表内容没变就沿用同一个对象：换方式时参考集合换了新数组，名字表内容却一样——对象一换，提示词里每枚引用块都会白白重渲一遍
   // （30 张参考切方式时，这一项是提示词编辑器 ~16ms 的来源）。
   const referenceNamesKey = JSON.stringify(computedReferenceNames)
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const referenceNames = React.useMemo(() => computedReferenceNames, [referenceNamesKey])
+  // 开始生成、生成完都换一份新的：标签按这一刻改不改得了参考重看一眼。
+  const references = React.useMemo(() => {
+    void isGenerating
+    return connectNodes && nodePromptReferences(nodeId, writeAccess, referenceNames.called)
+  }, [connectNodes, isGenerating, nodeId, referenceNames, writeAccess])
   // 连入的文字是一条连线接进来的：小签尾巴的 × = 断开这条线（和参考小图的 × 同一个动作）。
   const disconnectTextInput = React.useCallback((sourceId: string) => {
     const edge = graph.edges.find((candidate) => candidate.source === sourceId && candidate.target === node.id)
@@ -335,7 +344,7 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
 
   const effects = useNodeEffectChips({ enabled: hasPromptPickerButton, empty: !node.prompt?.trim(), kind: nodeExecutionKind ?? node.kind, onSelect: applyPromptPickerItem })
 
-  // B 簇（帮我写提示词）：引用 → 效果 → 翻译 → 优化（翻译与优化同一出现条件，2026-09-21 拍板）。运镜控件已从视频/图片节点移除：用户直接在 prompt
+  // B 簇（帮我写提示词）：效果 → 翻译 → 优化（翻译与优化同一出现条件，2026-09-21 拍板）。运镜控件已从视频/图片节点移除：用户直接在 prompt
   // 里写运镜，避免节点控件和提示词重复表达。
   // 一件都没有（不吃提示词的工作流）就整段不渲染——空的分组连同两根分隔线
   // 留在那里只会在底栏里留一段没人看得懂的空白。
@@ -464,7 +473,7 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
           )}
           style={{ cursor: 'text', userSelect: 'text' }}
         >
-          <ReferenceNamesContext.Provider value={referenceNames}>
+          <ReferenceNamesContext.Provider value={referenceNames.shown}>
           <PromptEditor
             className={cn('min-h-[72px]', rewrite.session?.status === 'result' && [
               '[&_.ProseMirror_p:last-of-type]:inline',
@@ -478,6 +487,7 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
             onReady={setPromptEditor}
             mentionCandidates={mentionCandidates}
             mentionReferences={orderedMediaReferences}
+            references={references}
             mentionSearch={mentionSearch}
             mentionUpload={actions}
             onMentionSelect={(...args) => readOnlyRef.current ? null : onMentionSelect(...args)}
@@ -505,8 +515,8 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
       {showPromptPicker && !layerSplit && effects.recommendations}
       {layerSplit ? <LayerSplitComposerNote state={layerSplit} modelLabel={selectedModelOption?.label ?? ''} /> : null}
       {/* 底栏（B3，2026-10-18/19 用户拍板）：铺满卡宽（w-full），左边「出什么」、右边「怎么写 → 出几张 → 走」，不换行：
-          `[模型 ▾] [变体 ▾] [16:9 · 5s ▾] ……… [@][连线?][预设][翻译][N] │ [1 个 ▾] [↑]`
-          左边是模型、变体和参数摘要，右边是引用与写词工具、数量和生成。
+          `[模型 ▾] [变体 ▾] [16:9 · 5s ▾] ……… [预设][翻译][N] │ [1 个 ▾] [↑]`
+          左边是模型、变体和参数摘要，右边是写词工具、数量和生成；加参考的入口只在参考那一排的 +。
           三类归位见 docs/design/2026-09-10-node-composer-bar-v1.md：
             A 决定出什么/花多少 → 第一段与第三段；B 帮我写提示词 → 中段缩小一号的纯 icon；
             锁 → 回节点浮条（它的作用对象是**这个节点**，不是这一次生成）。
@@ -527,7 +537,6 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
             toolsLabel: t('generationCommon.composerBarV1.promptTools'),
             tools: hasPromptTools ? (
               <>
-                <CanvasMentionTools editor={promptEditor} nodeId={node.id} />
                 {showPromptPicker ? effects.more : null}
                 {showOptimizer ? <NodePromptTranslator rewrite={rewrite} empty={!node.prompt?.trim()} hasTextModel={hasTextModel} /> : null}
                 {showOptimizer ? <NodePromptOptimizer rewrite={rewrite} isVideo={nodeExecutionKind === 'video'} /> : null}
@@ -596,15 +605,4 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
       ) : null}
     </ComposerAnchor></NodeWriteAccessProvider>
   )
-}
-
-function CanvasMentionTools({ editor, nodeId }: { editor: Editor | null; nodeId: string }) {
-  const busy = useGenerationQueueStore(queue => isReferenceTargetBusy(queue, nodeId))
-  const count = useGenerationCanvasStore(
-    React.useMemo(() => createCanvasAutoReferenceCountSelector(nodeId, busy), [nodeId, busy]),
-  )
-  return <NodeMentionTools count={count}
-    onOpen={() => { if (editor) insertSuggestionTrigger(editor, '@') }}
-    onLink={() => { if (editor?.isEditable && !editor.isDestroyed) applyCanvasAutoReference(nodeId) }}
-  />
 }

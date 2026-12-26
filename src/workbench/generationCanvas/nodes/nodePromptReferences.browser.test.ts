@@ -1,9 +1,13 @@
 import { chromium, type Browser, type Page } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import postcss from 'postcss'
+import tailwindcss from 'tailwindcss'
+import tailwindConfig from '../../../../tailwind.config'
 import { bundleProduct, openProductPage } from '../../../design/productPage.testkit'
+import { encodeMention } from '../../assets/promptMentions'
 
 /**
- * 字里的头像和画布上的参考是一笔：提示词框里按 ⌘Z / 重做，字、线、跟着线变的设置、「连过没有」的账一起走。
+ * 写到名字按 Tab 就连上；字里的头像和画布上的参考是一笔：⌘Z / 重做，字、线、跟着线变的设置、「他删过」的账一起走。
  * 真画布 store + 真提示词框，在 chromium 里按真键。结果经 window 回到 Node 断言。
  */
 
@@ -14,10 +18,13 @@ import { flushSync } from 'react-dom'
 import { undoDepth, redoDepth } from '@tiptap/pm/history'
 import PromptEditor from './src/workbench/assets/PromptEditor'
 import { encodeMention } from './src/workbench/assets/promptMentions'
-import { commitWithReferences } from './src/workbench/assets/promptReferenceHistory'
+import './src/i18n'
 import { acceptRewrite, getRewriteDocumentId, openRewriteTransaction } from './src/workbench/creation/aiRewrite/rewriteSession'
 import { promptTextBetween } from './src/workbench/assets/promptTranslateDoc'
 import { currentReferenceMedia } from './src/workbench/generationCanvas/nodes/mentionCandidates'
+import { createMentionSearch, createMentionSelect } from './src/workbench/generationCanvas/nodes/useNodeMentionSource'
+import { insertAssetMentionWhenReady } from './src/workbench/assets/insertAssetMentionWhenReady'
+import { promptPatch } from './src/workbench/generationCanvas/store/canvasAutoReference'
 import { nodePromptReferences } from './src/workbench/generationCanvas/nodes/nodePromptReferences'
 import { findCanvasChange } from './src/workbench/generationCanvas/events/canvasPatchHistory'
 import { emitCanvasGesture } from './src/workbench/generationCanvas/events/canvasEventEmitter'
@@ -27,6 +34,8 @@ import { useGenerationCanvasStore } from './src/workbench/generationCanvas/store
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 const settle = () => sleep(60)
+/** 停手，等标签出来。 */
+const pause = () => sleep(320)
 const urlOf = (id) => 'nomi-local://asset/' + id + '.png'
 const store = useGenerationCanvasStore
 const access = {
@@ -34,7 +43,10 @@ const access = {
   connectNodes: (...args) => store.getState().connectNodes(...args),
   latestNode: (id) => store.getState().nodes.find((node) => node.id === id),
 }
-const image = (id, title, y) => ({ id, kind: 'image', title, categoryId: 'shots', position: { x: 0, y }, status: 'success', result: { id: 'r-' + id, type: 'image', url: urlOf(id), createdAt: 1 } })
+const PICTURE = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="9" height="16"/>')
+const image = (id, title, y) => ({ id, kind: 'image', title, categoryId: 'shots', position: { x: 0, y }, status: 'success', result: { id: 'r-' + id, type: 'image', url: urlOf(id), thumbnailUrl: PICTURE, createdAt: 1 } })
+const NAMES = { chen: '陈默', rainy: '陈默 · 雨夜', lin: '林夏 · 定妆', shop: '深夜便利店' }
+const called = Object.fromEntries(Object.entries(NAMES).map(([id, title]) => [urlOf(id), title.split(' · ')[0]]))
 const card = (prompt) => ({
   id: 'film', kind: 'video', title: '镜头', categoryId: 'shots', position: { x: 400, y: 0 }, status: 'idle', prompt,
   meta: { modelKey: 'seedance-2-5', modelVendor: 'kie', archetype: { id: 'seedance-2.5', modeId: 'omni' } },
@@ -48,27 +60,37 @@ function Box({ rig }) {
   const media = React.useMemo(() => currentReferenceMedia(node, nodes, edges), [node, nodes, edges])
   const owner = React.useMemo(() => ({
     id: 'film', subscribe: store.subscribe, getSnapshot: () => film().prompt ?? '',
-    write: (prompt) => { rig.writes.push(prompt); store.getState().updateNode('film', { prompt }) },
+    write: (prompt) => { rig.writes.push(prompt); store.getState().updateNode('film', promptPatch(film(), store.getState().nodes, prompt)) },
   }), [])
   return React.createElement(PromptEditor, {
     owner, placeholder: '', onReady: (editor) => { rig.editor = editor }, references: rig.host, mentionReferences: media,
-    slashMenu: { host: 'canvas', items: [], onSelect() {} },
+    slashMenu: { host: 'canvas', rows: () => [], onSelect() {} }, ...rig.mentions,
   })
 }
 
-async function mount(prompt, edges = []) {
+/** 和画布卡同一套 @ 候选、同一个选中动作。 */
+const canvasMentions = () => {
+  const deps = { node: film(), nodeId: 'film', access, libraryAssets: [], reportFeedback() {}, t: (key) => key }
+  return { mentionSearch: createMentionSearch(deps), onMentionSelect: createMentionSelect(deps) }
+}
+
+async function mount(prompt, { edges = [], cast = ['chen', 'lin', 'shop'], focus = true, host = {} } = {}) {
   document.body.innerHTML = ''
   const element = document.createElement('div')
   document.body.appendChild(element)
-  store.getState().restoreSnapshot({ nodes: [image('chen', '陈默', 0), image('lin', '林夏', 100), image('shop', '便利店', 200), card(prompt)], edges: [], groups: [], selectedNodeIds: [] })
+  store.getState().restoreSnapshot({ nodes: [...cast.map((id, index) => image(id, NAMES[id] ?? '布景' + id, index * 100)), card(prompt)], edges: [], groups: [], selectedNodeIds: [] })
   for (const id of edges) store.getState().connectNodes(id, 'film', 'reference')
-  const rig = { editor: null, writes: [], host: nodePromptReferences('film', access) }
-  flushSync(() => createRoot(element).render(React.createElement(Box, { rig })))
+  const rig = { editor: null, writes: [], mentions: canvasMentions(), host: { ...nodePromptReferences('film', access, called), ...host } }
+  flushSync(() => createRoot(element).render(React.createElement(React.Fragment, null,
+    React.createElement('button', { id: 'before' }, '前'), React.createElement(Box, { rig }), React.createElement('button', { id: 'after' }, '后'))))
   await settle()
-  rig.editor.commands.focus('end')
+  if (focus) rig.editor.commands.focus('end')
   await settle()
   return rig
 }
+
+/** 看得见的标签写着什么；没有是空的。 */
+const tag = (rig) => Array.from(rig.editor.view.dom.querySelectorAll('[data-reference-tag]')).filter((part) => part.checkVisibility()).map((part) => part.innerText.replace(/\s*\n\s*/g, '')).join('｜')
 
 /** 这一刻的全部真相：字、线（编号和先后都算）、跟着线变的设置、编辑器还能退 / 重做几步、能从画布退几步。 */
 const read = (rig) => ({
@@ -79,61 +101,227 @@ const read = (rig) => ({
   meta: film().meta,
   undo: undoDepth(rig.editor.state),
   redo: redoDepth(rig.editor.state),
+  tag: tag(rig),
+  at: document.activeElement?.id || (rig.editor.isFocused ? '框里' : '别处'),
 })
 
-/** 和按 Tab 同一条路：先连线、记账，再在名字后面放头像。 */
-function link(rig, ids) {
-  commitWithReferences(rig.editor.view, rig.host, () => {
-    for (const id of ids) store.getState().connectNodes(id, 'film', 'reference')
-    store.getState().updateNode('film', { meta: { ...film().meta, autoReferenced: ids } })
-  }, (tr) => {
-    for (const id of ids) {
-      const name = access.latestNode(id).title
-      let at = -1
-      tr.doc.descendants((node, pos) => { if (at < 0 && node.isText && node.text.includes(name)) at = pos + node.text.indexOf(name) + name.length })
-      tr.insert(at, rig.editor.schema.nodes.assetMention.create({ url: urlOf(id) }))
-    }
-  })
-}
+const press = async (key) => { await window.pressKey(key); await settle() }
+const type = async (text) => { for (const char of text) await window.typeText(char) }
 
 const undo = async (rig) => { rig.editor.commands.undo(); await settle() }
 const redo = async (rig) => { rig.editor.commands.redo(); await settle() }
 
+/** 字里的 url 换回名字，断言好读。 */
+const chip = (id) => encodeMention(urlOf(id))
+
 const scenarios = {
-  async linkTwo() {
-    const rig = await mount('陈默和林夏站在便利店门口')
+  /** 用户原话那条路：一个字一个字写到名字，停手，按一下。 */
+  async typeName() {
+    const rig = await mount('雨里的')
+    await type('陈默')
+    const rushed = read(rig)
+    await pause()
+    const offered = read(rig)
+    await press('Tab')
+    const linked = read(rig)
+    await undo(rig); await pause()
+    const undone = read(rig)
+    await redo(rig)
+    const redone = read(rig)
+    await type('回头')
+    return { rushed, offered, linked, undone, redone, typed: read(rig) }
+  },
+  async ignoreTag() {
+    const rig = await mount('')
+    await type('陈默'); await pause()
+    const offered = read(rig)
+    await type('回头'); await settle()
+    const typed = read(rig)
+    await pause()
+    return { offered, typed, later: read(rig) }
+  },
+  async linkAll() {
+    const rig = await mount('')
+    await type('林夏看着陈默'); await pause()
     const before = read(rig)
-    link(rig, ['chen', 'lin'])
-    await settle()
+    await press('Shift+Tab')
     const linked = read(rig)
     await undo(rig)
     const undone = read(rig)
     await redo(rig)
     return { before, linked, undone, redone: read(rig) }
   },
-  async chipOnly() {
-    const rig = await mount('陈默回头', ['chen'])
+  /** 字早写好的卡：没点进去也有一颗，没有键帽；点进去按一下全连。 */
+  async writtenBefore() {
+    const rig = await mount('陈默和林夏站在便利店门口', { focus: false })
+    await pause()
+    const opened = read(rig)
+    rig.editor.commands.focus('start'); await pause()
+    const focused = read(rig)
+    await press('Tab')
+    return { opened, focused, linked: read(rig) }
+  },
+  async clickTag() {
+    const rig = await mount('陈默和林夏站在门口', { focus: false })
+    await pause()
+    rig.editor.view.dom.querySelector('[data-reference-tag]').click(); await settle()
+    return { clicked: read(rig) }
+  },
+  /** 没建议时 Tab / Shift+Tab 照旧跳控件，字不变。 */
+  async nothingToOffer() {
+    const rig = await mount('外面在下雨'); await pause()
+    await press('Tab')
+    const forward = read(rig)
+    rig.editor.commands.focus('end'); await pause()
+    await press('Shift+Tab')
+    return { forward, back: read(rig) }
+  },
+  /** 手比标签快：第一下只叫出来，第二下才连。 */
+  async fasterThanTag() {
+    const rig = await mount('')
+    await type('陈默')
+    await window.pressKey('Tab'); await settle()
+    const first = read(rig)
+    await press('Tab')
+    return { first, second: read(rig) }
+  },
+  /** 按住不放：连一次就停，焦点也不跳走。 */
+  async holdTab() {
+    const rig = await mount('')
+    await type('陈默'); await pause()
+    await window.holdKey('Tab', 6); await settle()
+    return { held: read(rig) }
+  },
+  async escape() {
+    const rig = await mount('')
+    await type('陈默'); await pause()
+    await press('Escape'); await pause()
+    const closed = read(rig)
+    await press('Tab')
+    return { closed, left: read(rig) }
+  },
+  /** 组字时不出、不抢键；字上屏以后才出。 */
+  async composing() {
+    const rig = await mount('雨里的')
+    await window.compose('陈默'); await pause()
+    const composing = read(rig)
+    await window.commit('陈默'); await pause()
+    const committed = read(rig)
+    await window.compose('ta'); await pause()
+    const again = read(rig)
+    await window.commit('他')
+    return { composing, committed, again, after: read(rig) }
+  },
+  async full() {
+    const extra = Array.from({ length: 30 }, (_, index) => 'x' + index)
+    const rig = await mount('', { cast: ['chen', ...extra], edges: extra })
     const before = read(rig)
-    link(rig, ['chen'])
-    await settle()
+    await type('陈默'); await pause()
+    const offered = read(rig)
+    await press('Tab')
+    return { before, offered, pressed: read(rig) }
+  },
+  async paste() {
+    const rig = await mount('')
+    await window.paste('陈默和林夏站在门口'); await pause()
+    const pasted = read(rig)
+    await press('Tab')
+    return { pasted, linked: read(rig) }
+  },
+  async finishLongName() {
+    const rig = await mount('走进')
+    await type('深夜便'); await pause()
+    const offered = read(rig)
+    await press('Tab')
+    const linked = read(rig)
+    await undo(rig)
+    return { offered, linked, undone: read(rig) }
+  },
+  async numberedImage() {
+    const rig = await mount('', { edges: ['lin', 'chen'] })
+    await type('镜头对着图2'); await pause()
+    const offered = read(rig)
+    await press('Tab')
+    return { offered, linked: read(rig) }
+  },
+  /** 线本来就在、只补头像。 */
+  async chipOnly() {
+    const rig = await mount('', { edges: ['chen'] })
+    await type('陈默'); await pause()
+    const before = read(rig)
+    await press('Tab')
+    const linked = read(rig)
+    await undo(rig)
+    return { before, linked, undone: read(rig) }
+  },
+  /** 有一张没真连上：整笔放回去，字也不动。 */
+  async halfLanded() {
+    const rig = await mount('', { host: { connect: (images) => { store.getState().connectNodes(images[0].key, 'film', 'reference'); return [] } } })
+    await type('陈默'); await pause()
+    const before = read(rig)
+    await press('Tab')
+    return { before, pressed: read(rig) }
+  },
+  async sameName() {
+    const rig = await mount('', { cast: ['chen', 'rainy', 'lin'] })
+    await type('陈默'); await pause()
+    await press('Tab'); await pause()
+    const linked = read(rig)
+    const trigger = rig.editor.view.dom.querySelector('[data-reference-swap]')
+    if (!trigger) throw new Error('有同名的两张，头像上没有「换一张」')
+    await window.clickOn('[data-reference-swap]'); await settle()
+    const rows = Array.from(document.querySelectorAll('[role=menuitemradio]')).map((row) => (row.getAttribute('aria-checked') === 'true' ? '✓' : '') + row.textContent)
+    await window.clickOn('[data-menu-item=rainy]'); await settle()
+    const swapped = read(rig)
+    await undo(rig)
+    return { linked, rows, swapped, undone: read(rig) }
+  },
+  /** 打 @ 选一张：列表里 Tab 和回车一样；列表开着时不出标签。 */
+  async pickFromList() {
+    const rig = await mount('')
+    await type('看着@陈默'); await pause()
+    const listed = read(rig)
+    await press('Tab')
+    const linked = read(rig)
+    await undo(rig)
+    const undone = read(rig)
+    await redo(rig)
+    return { listed, linked, undone, redone: read(rig) }
+  },
+  /** 上传、从别的项目复制：等到手那一刻才落参考，和头像算一步。 */
+  async pickLater() {
+    const rig = await mount('看着')
+    const before = read(rig)
+    insertAssetMentionWhenReady(rig.editor, sleep(50).then(() => ({ url: urlOf('chen'), index: () => rig.mentions.onMentionSelect({ key: 'canvas:chen', group: 'canvas', url: urlOf('chen'), label: '陈默' }) })))
+    await sleep(120)
     const linked = read(rig)
     await undo(rig)
     return { before, linked, undone: read(rig) }
   },
   async deleteChip() {
-    const rig = await mount('甲' + encodeMention(urlOf('chen')) + '乙' + encodeMention(urlOf('lin')) + '丙' + encodeMention(urlOf('shop')), ['chen', 'lin', 'shop'])
+    const rig = await mount('陈默' + chip('chen') + '乙' + chip('lin') + '丙' + chip('shop'), { edges: ['chen', 'lin', 'shop'] })
+    await pause()
     const before = read(rig)
-    rig.editor.commands.setTextSelection(3)
-    await window.pressKey('Backspace')
-    await settle()
+    rig.editor.commands.setTextSelection(4); await settle()
+    await press('Backspace'); await pause()
     const deleted = read(rig)
-    await undo(rig)
+    await undo(rig); await pause()
     const undone = read(rig)
-    await redo(rig)
-    return { before, deleted, undone, redone: read(rig) }
+    await redo(rig); await pause()
+    const redone = read(rig)
+    // 名字删了再写一遍，才再提。
+    await press('Backspace'); await press('Backspace')
+    await type('陈默'); await pause()
+    return { before, deleted, undone, redone, rewritten: read(rig) }
+  },
+  /** 同一张图字里还有另一枚头像，删一枚不断线。 */
+  async deleteOneOfTwo() {
+    const rig = await mount('陈默' + chip('chen') + '转身，' + '陈默' + chip('chen'), { edges: ['chen'] })
+    await press('Backspace')
+    return { once: read(rig) }
   },
   async outsideRewrite() {
-    const rig = await mount('陈默' + encodeMention(urlOf('chen')) + '回头', ['chen'])
+    const rig = await mount('陈默' + chip('chen') + '回头', { edges: ['chen'] })
     const before = read(rig)
     store.getState().updateNode('film', { prompt: '他回头看了一眼' })
     await settle()
@@ -142,7 +330,7 @@ const scenarios = {
     return { before, rewritten, undone: read(rig) }
   },
   async acceptedRewrite() {
-    const rig = await mount('陈默' + encodeMention(urlOf('chen')) + '回头', ['chen'])
+    const rig = await mount('陈默' + chip('chen') + '回头', { edges: ['chen'] })
     const before = read(rig)
     const { view } = rig.editor
     const { state } = view
@@ -159,28 +347,26 @@ const scenarios = {
   },
   /** 助手先改过便利店那张卡；之后在陈默这儿连一张、退回来，那笔助手改动还能单独退。 */
   async unrelatedAgentChange() {
-    const rig = await mount('陈默回头')
+    const rig = await mount('')
     store.getState().captureHistory()
     withCanvasGestureContext({ source: 'agent', txnId: 'txn_p1', proposalId: 'p1', suppressUndoBarriers: true }, () => {
-      store.getState().updateNode('shop', { title: '深夜便利店' })
+      store.getState().updateNode('shop', { title: '深夜的便利店' })
       emitCanvasGesture([{ type: 'agent.txn.committed', payload: { proposalId: 'p1', changeId: makeChangeId('canvas', 'p1'), objectIds: ['shop'] } }])
     })
-    link(rig, ['chen'])
-    await settle()
+    await type('陈默'); await pause()
+    await press('Tab')
+    const linked = read(rig)
     await undo(rig)
     await redo(rig)
-    return { after: findCanvasChange(makeChangeId('canvas', 'p1')) }
+    return { linked, after: findCanvasChange(makeChangeId('canvas', 'p1')) }
   },
   async typeAfterLink() {
-    const rig = await mount('陈默回头')
-    await window.typeText('看')
-    await settle()
+    const rig = await mount('')
+    await type('陈默'); await pause()
     const before = read(rig)
-    link(rig, ['chen'])
-    await settle()
+    await press('Tab')
     const linked = read(rig)
-    await window.typeText('他')
-    await settle()
+    await type('他'); await settle()
     const typed = read(rig)
     store.getState().undo(); await settle()
     const once = read(rig)
@@ -188,11 +374,10 @@ const scenarios = {
     return { before, linked, typed, once, twice: read(rig) }
   },
   async typeAfterLinkInBox() {
-    const rig = await mount('陈默回头')
-    await window.typeText('看')
-    link(rig, ['chen'])
-    await window.typeText('他')
-    await settle()
+    const rig = await mount('')
+    await type('陈默'); await pause()
+    await press('Tab')
+    await type('他'); await settle()
     await undo(rig)
     const once = read(rig)
     await undo(rig)
@@ -208,47 +393,180 @@ window.run = async (name) => {
 let browser: Browser
 let page: Page
 const run = async (name: string) => {
-  const { value, error } = await page.evaluate((scenario) => (window as unknown as { run: (name: string) => Promise<{ value: unknown; error?: string }> }).run(scenario), name) as { value: Record<string, Snapshot>; error?: string }
+  const { value, error } = await page.evaluate((scenario) => (window as unknown as { run: (name: string) => Promise<{ value: unknown; error?: string }> }).run(scenario), name) as { value: Record<string, Snapshot> & { rows: string[] }; error?: string }
   if (error) throw new Error(error)
   return value
 }
-type Snapshot = { prompt: string; shown: string; chips: number; edges: { id: string; source: string; order?: number }[]; meta: Record<string, unknown>; undo: number; redo: number }
-/** 除了「还能退几步」，两个时刻一模一样。 */
-const truth = ({ undo: _undo, redo: _redo, ...rest }: Snapshot) => rest
+type Snapshot = { prompt: string; shown: string; chips: number; edges: { id: string; source: string; order?: number }[]; meta: Record<string, unknown>; undo: number; redo: number; tag: string; at: string }
+/** 除了「还能退几步」和标签出没出来，两个时刻一模一样。 */
+const truth = ({ undo: _undo, redo: _redo, tag: _tag, ...rest }: Snapshot) => rest
+const sources = (moment: Snapshot) => moment.edges.map((edge) => edge.source)
+const chip = (id: string) => encodeMention(`nomi-local://asset/${id}.png`)
 
 beforeAll(async () => {
   browser = await chromium.launch()
   page = await browser.newPage()
+  const cdp = await page.context().newCDPSession(page)
   await page.exposeFunction('pressKey', (key: string) => page.keyboard.press(key))
   await page.exposeFunction('typeText', (text: string) => page.keyboard.insertText(text))
-  await openProductPage(page, { scripts: [await bundleProduct(HARNESS)] })
+  await page.exposeFunction('clickOn', (selector: string) => page.locator(selector).first().click())
+  await page.exposeFunction('holdKey', async (key: string, times: number) => {
+    for (let count = 0; count < times; count += 1) await page.keyboard.down(key)
+    await page.keyboard.up(key)
+  })
+  await page.exposeFunction('compose', (text: string) => cdp.send('Input.imeSetComposition', { text, selectionStart: text.length, selectionEnd: text.length }))
+  await page.exposeFunction('commit', (text: string) => cdp.send('Input.insertText', { text }))
+  await page.exposeFunction('paste', (text: string) => page.evaluate((plain) => {
+    const data = new DataTransfer()
+    data.setData('text/plain', plain)
+    document.activeElement!.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))
+  }, text))
+  // 键帽在不在、标签藏没藏都是样式管的：用真样式看。
+  const css = await postcss([tailwindcss({ ...tailwindConfig, content: ['src/workbench/assets/*.tsx', 'src/design/*.tsx'] })]).process('@tailwind base; @tailwind utilities;', { from: undefined })
+  await openProductPage(page, { styles: [css.css], scripts: [await bundleProduct(HARNESS)] })
 }, 120_000)
 afterAll(async () => { await browser?.close() })
 
-describe('提示词框里的一步，带着画布上的参考', () => {
-  it('连两张：⌘Z 一次字、线、跟着变的设置、账全退；重做一次全回来，线还是原来那两条', async () => {
-    const { before, linked, undone, redone } = await run('linkTwo')
-    expect(linked.edges.map((edge) => edge.source)).toEqual(['chen', 'lin'])
-    expect(linked.meta.autoReferenced).toEqual(['chen', 'lin'])
+describe('写到名字按 Tab 就连上', () => {
+  it('停手才出标签；按一下，线、头像、参考一起来；⌘Z 一次全退，标签还能再出；重做全回来', async () => {
+    const { rushed, offered, linked, undone, redone, typed } = await run('typeName')
+    expect(rushed.tag).toBe('')
+    expect(offered).toMatchObject({ prompt: '雨里的陈默', tag: '连上tab', edges: [] })
+    expect(linked).toMatchObject({ prompt: `雨里的陈默${chip('chen')}`, chips: 1, tag: '', at: '框里' })
+    expect(sources(linked)).toEqual(['chen'])
+    expect(truth(undone)).toEqual(truth(offered))
+    expect(undone.tag).toBe('连上tab')
+    expect(truth(redone)).toEqual(truth(linked))
+    expect(typed.prompt).toBe(`雨里的陈默${chip('chen')}回头`)
+  })
+  it('不理它接着打字，它就没了，什么都没写进项目', async () => {
+    const { offered, typed, later } = await run('ignoreTag')
+    expect(offered.tag).toBe('连上tab')
+    expect([typed.tag, later.tag]).toEqual(['', ''])
+    expect(later).toMatchObject({ prompt: '陈默回头', edges: [], meta: offered.meta })
+  })
+  it('还有别的没连：「全部 2 张」，Shift+Tab 一下全连；一次全退、一次全回来', async () => {
+    const { before, linked, undone, redone } = await run('linkAll')
+    expect(before.tag).toBe('连上tab｜全部 2 张⇧ tab')
+    expect(linked.prompt).toBe(`林夏${chip('lin')}看着陈默${chip('chen')}`)
+    expect(sources(linked).sort()).toEqual(['chen', 'lin'])
     expect(linked.undo).toBe(before.undo + 1)
     expect(truth(undone)).toEqual(truth(before))
-    expect([undone.undo, undone.redo]).toEqual([before.undo, 1])
     expect(truth(redone)).toEqual(truth(linked))
   })
+  it('字早写好的卡：没点进去就有一颗，没有键帽，也没写进项目；点进去一下全连', async () => {
+    const { opened, focused, linked } = await run('writtenBefore')
+    expect(opened).toMatchObject({ tag: '连上 3 张', prompt: '陈默和林夏站在便利店门口', edges: [], undo: 0 })
+    expect(focused.tag).toBe('连上 3 张tab')
+    expect(linked.prompt).toBe(`陈默${chip('chen')}和林夏${chip('lin')}站在便利店${chip('shop')}门口`)
+    expect(sources(linked)).toEqual(['chen', 'lin', 'shop'])
+  })
+  it('不点进框里，直接点那颗标签也行', async () => {
+    const { clicked } = await run('clickTag')
+    expect(sources(clicked)).toEqual(['chen', 'lin'])
+  })
+  it('贴进来一段：末尾一颗全管', async () => {
+    const { pasted, linked } = await run('paste')
+    expect(pasted.tag).toBe('连上 2 张tab')
+    expect(sources(linked)).toEqual(['chen', 'lin'])
+  })
+  it('没建议时 Tab、Shift+Tab 照旧去别的控件，字不变', async () => {
+    const { forward, back } = await run('nothingToOffer')
+    expect(forward).toMatchObject({ at: 'after', prompt: '外面在下雨' })
+    expect(back).toMatchObject({ at: 'before', prompt: '外面在下雨' })
+  })
+  it('手比标签快：第一下只叫出标签，第二下才连，焦点一直在框里', async () => {
+    const { first, second } = await run('fasterThanTag')
+    expect(first).toMatchObject({ tag: '连上tab', edges: [], at: '框里' })
+    expect(second).toMatchObject({ chips: 1, at: '框里' })
+  })
+  it('按住 Tab 不放：只连一次，焦点不跳走', async () => {
+    const { held } = await run('holdTab')
+    expect(held).toMatchObject({ chips: 1, at: '框里' })
+    expect(sources(held)).toEqual(['chen'])
+  })
+  it('Esc 收起，名字还在就不再出；再按 Tab 跳走', async () => {
+    const { closed, left } = await run('escape')
+    expect(closed).toMatchObject({ tag: '', at: '框里', edges: [] })
+    expect(left).toMatchObject({ at: 'after', edges: [] })
+  })
+  it('组字时不出；字上屏停手才出；再组字就藏起来，不打断输入法', async () => {
+    const { composing, committed, again, after } = await run('composing')
+    expect(composing.tag).toBe('')
+    expect(committed).toMatchObject({ tag: '连上tab', prompt: '雨里的陈默' })
+    expect(again.tag).toBe('')
+    expect(after.prompt).toBe('雨里的陈默他')
+  })
+  it('收满了：说满了，没有键帽；按 Tab 不连，也不跳走', async () => {
+    const { before, offered, pressed } = await run('full')
+    expect(offered.tag).toMatch(/^已满 \d+ 张$/)
+    expect(sources(pressed)).toEqual(sources(before))
+    expect(pressed).toMatchObject({ at: '框里', prompt: '陈默' })
+  })
+  it('长名字写到一半：补全剩下的字，头像也连上，一次全退', async () => {
+    const { offered, linked, undone } = await run('finishLongName')
+    expect(offered.tag).toBe('利店tab')
+    expect(linked.prompt).toBe(`走进深夜便利店${chip('shop')}`)
+    expect(sources(linked)).toEqual(['shop'])
+    expect(truth(undone)).toEqual(truth(offered))
+  })
+  it('写「图2」：换成第二张参考图的名字和头像，张数不变', async () => {
+    const { offered, linked } = await run('numberedImage')
+    expect(offered.tag).toBe('陈默tab')
+    expect(linked.prompt).toBe(`镜头对着陈默${chip('chen')}`)
+    expect(sources(linked)).toEqual(['lin', 'chen'])
+  })
+  it('有一张没真连上：线放回去，字也不动', async () => {
+    const { before, pressed } = await run('halfLanded')
+    expect(truth(pressed)).toEqual(truth(before))
+  })
+  it('打 @ 选一张：Tab 就是回车；线、参考、头像算一步，⌘Z 一次全退；列表开着不出标签', async () => {
+    const { listed, linked, undone, redone } = await run('pickFromList')
+    expect(listed).toMatchObject({ tag: '', edges: [] })
+    expect(linked).toMatchObject({ prompt: `看着${chip('chen')}`, at: '框里' })
+    expect(sources(linked)).toEqual(['chen'])
+    expect(undone).toMatchObject({ prompt: '看着@陈默', edges: [] })
+    expect(truth(redone)).toEqual(truth(linked))
+  })
+  it('要等一会儿才到手的那张（上传、从别的项目复制）：也是一步', async () => {
+    const { before, linked, undone } = await run('pickLater')
+    expect(linked.prompt).toBe(`看着${chip('chen')}`)
+    expect(sources(linked)).toEqual(['chen'])
+    expect(truth(undone)).toEqual(truth(before))
+  })
+  it('同名两张只连一张；点头像换成另一张，字、线、参考一起换，张数不变；⌘Z 换回来', async () => {
+    const { linked, rows, swapped, undone } = await run('sameName')
+    expect(sources(linked)).toEqual(['chen'])
+    expect(rows).toEqual(['✓陈默', '陈默 · 雨夜'])
+    expect(swapped.prompt).toBe(`陈默${chip('rainy')}`)
+    expect(sources(swapped)).toEqual(['rainy'])
+    expect(truth(undone)).toEqual(truth(linked))
+  })
+})
+
+describe('提示词框里的一步，带着画布上的参考', () => {
   it('线本来就在、只补头像：⌘Z 只退头像', async () => {
     const { before, linked, undone } = await run('chipOnly')
-    expect(linked.edges).toEqual(before.edges)
+    expect(before.tag).toBe('连上tab')
+    expect(linked).toMatchObject({ chips: 1, edges: before.edges })
     expect(truth(undone)).toEqual(truth(before))
     expect(undone.edges).toHaveLength(1)
   })
-  it('删掉三枚里的第一枚：线断；⌘Z 回来仍排第一；重做再断', async () => {
-    const { before, deleted, undone, redone } = await run('deleteChip')
-    expect(before.edges.map((edge) => edge.source)).toEqual(['chen', 'lin', 'shop'])
-    expect(deleted.edges.map((edge) => edge.source)).toEqual(['lin', 'shop'])
-    expect(deleted.undo).toBe(before.undo + 1)
+  it('删掉三枚里的第一枚：线断，名字还在也不再提；⌘Z 回来仍排第一；重做再断；名字删了重写才再提', async () => {
+    const { before, deleted, undone, redone, rewritten } = await run('deleteChip')
+    expect(sources(before)).toEqual(['chen', 'lin', 'shop'])
+    expect(sources(deleted)).toEqual(['lin', 'shop'])
+    expect(deleted).toMatchObject({ undo: before.undo + 1, tag: '' })
+    expect(deleted.meta.autoReferenced).toEqual(['chen'])
     expect(truth(undone)).toEqual(truth(before))
     expect(undone.redo).toBe(1)
     expect(truth(redone)).toEqual(truth(deleted))
+    expect(rewritten).toMatchObject({ tag: '连上tab', prompt: `陈默乙${chip('lin')}丙${chip('shop')}` })
+  })
+  it('同一张图字里有两枚头像：删一枚不断线', async () => {
+    const { once } = await run('deleteOneOfTwo')
+    expect(once.chips).toBe(1)
+    expect(sources(once)).toEqual(['chen'])
   })
   it('助手整段换字：线不动，框里退回这一笔线也不动', async () => {
     const { before, rewritten, undone } = await run('outsideRewrite')
@@ -264,7 +582,8 @@ describe('提示词框里的一步，带着画布上的参考', () => {
     expect(truth(undone)).toEqual(truth(before))
   })
   it('框里退回、重做，不把更早的助手改动说成「后来又被改过」', async () => {
-    const { after } = await run('unrelatedAgentChange')
+    const { linked, after } = await run('unrelatedAgentChange')
+    expect(sources(linked)).toEqual(['chen'])
     expect(after).toMatchObject({ conflictingEventTypes: [], conflictingObjectIds: [] })
   })
   it('连完接着打字：画布上第一次 ⌘Z 只退那个字，第二次才退整步', async () => {
@@ -275,10 +594,8 @@ describe('提示词框里的一步，带着画布上的参考', () => {
   })
   it('框里也一样：前后打的字不并进这一步', async () => {
     const { once, twice, thrice } = await run('typeAfterLinkInBox')
-    expect(once.edges).toHaveLength(1)
-    expect(once.shown).not.toContain('他')
-    expect(twice.edges).toHaveLength(0)
-    expect(twice.prompt).toBe('陈默回头看')
-    expect(thrice.prompt).toBe('陈默回头')
+    expect(once).toMatchObject({ prompt: `陈默${chip('chen')}`, chips: 1 })
+    expect(twice).toMatchObject({ prompt: '陈默', edges: [] })
+    expect(thrice.prompt).toBe('')
   })
 })

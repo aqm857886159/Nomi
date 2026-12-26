@@ -137,10 +137,8 @@ it('fills a promoted Comfy workflow incrementally through uploads and canvas pic
     expect(store().edges).toContainEqual(expect.objectContaining({ source: source.id, target: dest.id, mode: 'reference' }))
   }
   const remove = (metaKey: string, index: number) => removeFromArray({
-    ...access, node: current(), archMode: row().mode, getImageUrlSlots: () => row().imageUrlSlots,
-    getLatestMeta: () => current().meta ?? {}, storeConnectNodes: store().connectNodes,
-    storeDisconnectEdge: store().disconnectEdge, updateMeta: patch => access.updateNode(dest.id, { meta: patch }),
-    closeSlot: () => {}, feedback: key => { throw new Error(key) },
+    ...access, node: current(), archMode: row().mode,
+    getLatestMeta: () => current().meta ?? {}, storeDisconnectEdge: store().disconnectEdge,
   }, metaKey, index)
   const placement = () => resolveReferencePlacement(current(), store().nodes, store().edges)
   const shown = () => placement().slots[0].fills.map(fill => fill.url)

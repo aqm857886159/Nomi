@@ -13,6 +13,8 @@ import type { CanvasMentionActions, MentionSuggestionItem, MentionUploadControls
 import { createPromptSuggestionMenu, type PromptSlashSource, type SuggestionKeys } from './promptSuggestionMenu'
 import { PromptSuggestionPanel } from './PromptSuggestionPanel'
 import { createPromptReferenceHistory, type PromptReferenceHost } from './promptReferenceHistory'
+import { createPromptReferenceTag } from './referenceTagExtension'
+import PromptReferenceStatus from './PromptReferenceStatus'
 import { AiRewriteExtension, getRewriteSession } from '../creation/aiRewrite/rewriteSession'
 import { promptToContent, contentToPrompt } from './promptEditorContent'
 import { useNomiTiptapEditor, type NomiEditorOwner } from '../common/useNomiRichTextEditor'
@@ -52,7 +54,7 @@ export type PromptEditorProps = {
   onMentionSelect?: (item: MentionSuggestionItem) => MentionSelection
   /** 分镜提供附件入口，画布提供点选与上传动作。 */
   mentionUpload?: MentionUploadControls | CanvasMentionActions
-  /** 字里的头像和它背后的参考一起来、一起没、一次 ⌘Z 一起退。只有画布给；不给的宿主参考各走各的路。 */
+  /** 写到名字按 Tab 连上；字里的头像和它背后的参考一起来、一起没、一次 ⌘Z 一起退。只有画布给；不给的宿主参考各走各的路。 */
   references?: PromptReferenceHost
   /** S6-4 节点锁:false=只读(Tiptap 官方 editable/setEditable);缺省可编辑。 */
   editable?: boolean
@@ -111,16 +113,17 @@ export default function PromptEditor({ slashMenu, owner, placeholder, ariaLabel,
   // 官方类型允许传函数（PlaceholderOptions.placeholder: ((props) => string) | string），
   // 函数在每次装饰重算时被调用，于是 ref 一更新就能读到最新值。
   const placeholderRef = React.useRef(placeholder ?? '')
+  const referencesRef = React.useRef(references)
+  referencesRef.current = references
   const suggestionExt = React.useMemo(
     () => createPromptSuggestionMenu({
       enabled: char => enabled.current[char],
       list: char => char === '/' && slashRef.current?.host === 'agent' ? slashRef.current : listRef.current,
+      tabTakes: () => Boolean(referencesRef.current),
     }),
     [],
   )
-  const referencesRef = React.useRef(references)
-  referencesRef.current = references
-  const referenceHistoryExt = React.useMemo(() => createPromptReferenceHistory(() => referencesRef.current), [])
+  const referenceExts = React.useMemo(() => [createPromptReferenceHistory(() => referencesRef.current), createPromptReferenceTag(() => referencesRef.current)], [])
   const promptSkeletonExt = React.useMemo(
     () => Extension.create({
       name: 'promptSkeletonDecoration',
@@ -143,8 +146,8 @@ export default function PromptEditor({ slashMenu, owner, placeholder, ariaLabel,
     ...(canvas ? [AiRewriteExtension] : []),
     suggestionExt,
     promptSkeletonExt,
-    referenceHistoryExt,
-  ], [canvas, suggestionExt, promptSkeletonExt, referenceHistoryExt])
+    ...referenceExts,
+  ], [canvas, suggestionExt, promptSkeletonExt, referenceExts])
   const editorProps = React.useMemo(
     () => ({ attributes: { class: 'generation-canvas-v2-node__prompt-input outline-0', ...(ariaLabel ? { 'aria-label': ariaLabel } : {}), ...inputAttributes } }),
     [ariaLabel, inputAttributes],
@@ -251,6 +254,7 @@ export default function PromptEditor({ slashMenu, owner, placeholder, ariaLabel,
       />
       {editor && editable !== false && (slashMenu || mentionSearch) && <PromptSuggestionPanel editor={editor} listRef={listRef} slashMenu={slashMenu} mentionReferences={mentionReferences}
         mentionSearch={mentionSearch} mentionUpload={mentionUpload} onMentionSelect={onMentionSelect} />}
+      {editor && references && <PromptReferenceStatus editor={editor} references={references} media={mentionReferences} />}
     </>
   )
 }

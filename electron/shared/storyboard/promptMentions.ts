@@ -169,28 +169,86 @@ function isWordChar(char: string | undefined): boolean {
   return Boolean(char) && /[A-Za-z0-9_]/.test(char as string)
 }
 
+type Span = readonly [start: number, end: number]
+
+function rawSpans(text: string, name: string): Span[] {
+  const spans: Span[] = []
+  for (let at = text.indexOf(name); at >= 0; at = text.indexOf(name, at + 1)) spans.push([at, at + name.length])
+  return spans
+}
+
 /**
- * 在一段**纯文字**里找 name 第一次完整出现的位置（拉丁字母要整词，中文按字面），返回它的结束下标。
- * `longer` 是别的、更长且包含 name 的候选名字：落在它们某次出现里面的那一处不算（「林」不命中「林薇」里的「林」）。
+ * name 在一段**纯文字**里每一处完整出现（拉丁字母要整词，中文按字面）。
+ * `longer` 是别的、更长且包含 name 的名字：落在它们某次出现里面的那一处不算（「林」不命中「林薇」里的「林」）。
  */
+function nameSpans(text: string, name: string, longer: readonly string[] = []): Span[] {
+  const spans = rawSpans(text, name)
+  if (!spans.length) return spans
+  const masked = longer.flatMap((other) => rawSpans(text, other))
+  const latinEdges = isWordChar(name[0]) || isWordChar(name[name.length - 1])
+  return spans.filter(([start, end]) => (!latinEdges || (!isWordChar(text[start - 1]) && !isWordChar(text[end])))
+    && !masked.some(([from, to]) => start >= from && end <= to))
+}
+
 function firstNameEnd(text: string, name: string, longer: readonly string[] = []): number {
-  const masked = longer.flatMap((other) => {
-    const spans: Array<[number, number]> = []
-    for (let at = text.indexOf(other); at >= 0; at = text.indexOf(other, at + 1)) spans.push([at, at + other.length])
-    return spans
-  })
-  let from = 0
-  while (from <= text.length) {
-    const at = text.indexOf(name, from)
-    if (at < 0) return -1
-    const end = at + name.length
-    const latinEdges = isWordChar(name[0]) || isWordChar(name[name.length - 1])
-    const wholeWord = !latinEdges || (!isWordChar(text[at - 1]) && !isWordChar(text[end]))
-    const insideLonger = masked.some(([start, stop]) => at >= start && end <= stop)
-    if (wholeWord && !insideLonger) return end
-    from = at + 1
+  return nameSpans(text, name, longer)[0]?.[1] ?? -1
+}
+
+/** 卡名里被叫到的只有分隔号前那一截：「林夏 · 定妆」在字里叫「林夏」。冒号不算：「角色：陈默」前面那截是分类。 */
+export function calledName(title: string): string {
+  return title.split(/\s*[·・•|｜/／—–(（[【]|\s+-\s+/, 1)[0]!.trim() || title.trim()
+}
+
+/** 字里的一处名字；`name` 是名单里的全名，`start`–`end` 是字里实际写的那几个字。 */
+export type NameHit = Readonly<{ name: string; start: number; end: number }>
+
+/**
+ * 字里写到的每一处名字。一个名字能写成全名，也能只写后半截（「便利店」叫「深夜便利店」）：两个字起、名单里只对得上一个。
+ * 后半截只认中文：英文的最后一个词（Store、Room）几乎总是普通词。
+ */
+function nameHits(text: string, names: readonly string[]): NameHit[] {
+  return names.flatMap((name) => Array.from({ length: Math.max(1, name.length - 1) }, (_, from) => name.slice(from))
+    .filter((call) => text.includes(call) && (call === name || !/^[\w\s的]/.test(call)))
+    .flatMap((call) => {
+      if (call !== name && names.some((other) => other !== name && other.endsWith(call))) return []
+      return nameSpans(text, call, names.filter((other) => other !== call && other.includes(call)))
+        .map(([start, end]) => ({ name, start, end }))
+    }))
+}
+
+/** 一段字里写到了谁：每个名字算第一次写到的地方（写了全名就不看后半截），按先后排。 */
+export function namesInText(text: string, names: readonly string[]): NameHit[] {
+  const first = new Map<string, NameHit>()
+  for (const hit of nameHits(text, names)) {
+    const seen = first.get(hit.name)
+    if (!seen || hit.end - hit.start > seen.end - seen.start) first.set(hit.name, hit)
   }
-  return -1
+  return [...first.values()].sort((a, b) => a.start - b.start)
+}
+
+/** 光标前正好写完的那个名字；几个都对得上取写得最长的。 */
+export function nameEndingAt(text: string, at: number, names: readonly string[]): NameHit | null {
+  return nameHits(text, names).filter((hit) => hit.end === at).sort((a, b) => a.start - b.start)[0] ?? null
+}
+
+/** 长名字写过了一半（「深夜便」→「深夜便利店」）；只写了「深夜」、或对得上两个名字都不猜。 */
+export function nameStartedAt(text: string, at: number, names: readonly string[]): NameHit | null {
+  if (at < text.length && !/[\s\p{P}]/u.test(text[at]!)) return null
+  const before = text.slice(0, at)
+  const started = names.flatMap((name) => {
+    for (let length = name.length - 1; length >= 2 && length * 2 > name.length; length -= 1) {
+      const start = at - length
+      if (before.endsWith(name.slice(0, length)) && !(isWordChar(name[0]) && isWordChar(text[start - 1]))) return [{ name, start, end: at }]
+    }
+    return []
+  })
+  return started.length === 1 ? started[0]! : null
+}
+
+/** 光标前写的「图2」「image 2」：第几张参考图（1 起）。 */
+export function referenceNumberAt(text: string, at: number): { index: number; start: number; end: number } | null {
+  const match = /(?:图片?|\bimage ?)(\d{1,2})$/i.exec(text.slice(0, at))
+  return match && !/\d/.test(text[at] ?? '') ? { index: Number(match[1]), start: match.index, end: at } : null
 }
 
 /**

@@ -89,6 +89,8 @@ export function selectSlashRow(
 export function createPromptSuggestionMenu(options: {
   enabled(char: Trigger): boolean
   list(char: Trigger): SuggestionKeys | null
+  /** 按 Tab 收下高亮那一项（和回车一样）；不收的框，Tab 关掉列表、去下一个控件。 */
+  tabTakes?(): boolean
 }): Extension {
   return Extension.create({
     name: 'promptSuggestionMenu',
@@ -125,11 +127,12 @@ export function createPromptSuggestionMenu(options: {
         render: () => ({
           onKeyDown({ event, view }) {
             if (isPromptCompositionKey(event) || view.composing) return false
-            if (event.key === 'Tab') { dismissSuggestion(editor); return false }
+            const takes = event.key === 'Enter' || (event.key === 'Tab' && !event.shiftKey && Boolean(options.tabTakes?.()))
+            if (event.key === 'Tab' && !takes) { dismissSuggestion(editor); return false }
             if (event.key === 'Escape') { event.stopPropagation(); return true }
-            if (!['ArrowUp', 'ArrowDown', 'Enter'].includes(event.key)) return false
+            if (!takes && !['ArrowUp', 'ArrowDown'].includes(event.key)) return false
             event.stopPropagation()
-            if (!event.repeat || event.key !== 'Enter') options.list(char)?.onKeyDown(event)
+            if (!event.repeat || !takes) options.list(char)?.onKeyDown(event)
             return true // even while an @ source is loading or the filter matched nothing
           },
         }),

@@ -20,6 +20,7 @@ import { resolveMentionReference } from '../model/canvasReferenceConnection'
 import type { Editor } from '@tiptap/react'
 import { activeSuggestion } from '../../assets/promptSuggestionMenu'
 import { insertAssetMentionWhenReady } from '../../assets/insertAssetMentionWhenReady'
+import { commitWithReferences } from '../../assets/promptReferenceHistory'
 import { canvasMentionOptions } from '../store/canvasAutoReference'
 import { enterCanvasPickMode } from '../store/canvasPickMode'
 import { dropKindFromFile } from '../model/nodeAssetDrop'
@@ -129,8 +130,7 @@ export function createMentionSelect(deps: MentionSelectDeps): (item: MentionSugg
         .then(({ items }) => {
           const copied = items[0]
           if (!copied) return copyFailed()
-          const index = attach(copied.renderUrl, plan.mediaKind)
-          return index === null ? null : { url: copied.renderUrl, index }
+          return { url: copied.renderUrl, index: () => attach(copied.renderUrl, plan.mediaKind) }
         }, copyFailed)
     }
 
@@ -260,8 +260,10 @@ export function useNodeMentionSource(node: GenerationCanvasNode, reportFeedback:
         onPick(id) {
           const item = candidates.get(id)
           if (!item) return
-          const index = onMentionSelect(item)
-          if (typeof index === 'number' && !editor.isDestroyed) editor.commands.insertAssetMention(item.url, index, item.kind)
+          if (editor.isDestroyed) return
+          commitWithReferences(editor, () => onMentionSelect(item), (index) => {
+            if (typeof index === 'number') editor.commands.insertAssetMention(item.url, index, item.kind)
+          })
         },
       })
     },
@@ -277,8 +279,10 @@ export function useNodeMentionSource(node: GenerationCanvasNode, reportFeedback:
       try {
         const url = await importNodeReferenceFile(file, node.id, context)
         if (editor.isDestroyed || !editor.isEditable) return null
-        const index = onMentionSelect({ key: url, group: 'upload', label: file.name, kind, url })
-        return typeof index === 'number' ? { index, url } : null
+        return { url, index: () => {
+          const index = onMentionSelect({ key: url, group: 'upload', label: file.name, kind, url })
+          return typeof index === 'number' ? index : null
+        } }
       } catch (error) {
         if (isProjectExecutionContextCurrent(context) && !isProjectImportCancellation(error)) {
           reportFeedback(error instanceof Error ? error.message : t('generationCommon.node.assetDrop.uploadFailed'))

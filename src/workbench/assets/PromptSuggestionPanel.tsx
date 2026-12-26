@@ -108,7 +108,7 @@ export const PromptSuggestionList = React.forwardRef<SuggestionKeys, ListProps>(
   React.useImperativeHandle(ref, () => ({
     onKeyDown(event) {
       if (!selected) return true
-      if (event.key === 'Enter') onSelect(selected)
+      if (event.key === 'Enter' || event.key === 'Tab') onSelect(selected)
       else {
         setPointerLeft(false)
         const step = event.key === 'ArrowDown' ? 1 : -1
@@ -234,7 +234,8 @@ function FloatingList({ editor, listRef, match, mentionSearch, mentionUpload, on
     if (editor.isDestroyed || !editor.isEditable || editor.view.composing) return
     const live = activeSuggestion(editor.state)
     if (live?.char !== char || live.range.from !== range.from || live.text !== match.text) return
-    if (row.mention) selectAssetMention(editor, range, row.mention, onMentionSelect?.(row.mention) ?? null)
+    const { mention } = row
+    if (mention) selectAssetMention(editor, range, mention, () => onMentionSelect?.(mention) ?? null)
   }
   return <BodyPortal>
     <div {...getFloatingProps()} ref={refs.setFloating} style={floatingStyles} className="nodrag nopan nowheel z-popover"
