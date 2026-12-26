@@ -1,5 +1,5 @@
 // 真窗口走查：接缝上的转场看得见、多长看得出、点得到，又不挡裁剪。
-// 9 段真素材：镜 01→02 叠化半秒，外加一条老项目里多记的淡入淡出；镜 03 只有一秒，两头都有叠化；镜 04→05 匹配剪辑（预览和导出都做不出来）；
+// 9 段真素材：镜 01→02 叠化半秒，外加一条老项目里多记的淡入淡出；镜 03 只有一秒，两头都有叠化；镜 04→05 旧项目的匹配剪辑按硬切显示；
 // 镜 05→06 还没有转场；镜 06→07 中间有空隙却记着一条淡入淡出。照着屏幕答：哪里有转场、多长、哪条没起作用、为什么。
 // 零模型额度：隔离临时资料，仓库里的测试素材，屏外窗口。
 // 用法：pnpm run build && node tests/ux/timeline-visual-feedback.walk.mjs [--out <截图目录>]
@@ -94,12 +94,13 @@ try {
     const loud = status !== 'ready'
     return (opacity === 1) === loud && top >= seen.clips[from].headBottom - 1 ? [] : [`${from} ${status} 透明度 ${opacity}`]
   }))
-  await until('没起作用的三条，各说各的原因', now, (seen) => [
-    [4, 'match_cut', 'unsupported_type'], [GAP_AFTER, 'fade', 'not_contiguous'], [1, 'fade', 'duplicate_connection'],
+  await until('没起作用的两条，各说各的原因', now, (seen) => [
+    [GAP_AFTER, 'fade', 'not_contiguous'], [1, 'fade', 'duplicate_connection'],
   ].flatMap(([from, type, status]) => {
     const seam = seamOf(seen, from, type)
     return seam?.status === status && seam.says.includes(text(`timelineEditor.transition.reasons.${status}`)) ? [] : [`${from} ${JSON.stringify(seam)}`]
   }))
+  await expectVisible(marker(4, 'cut'), '旧转场按硬切打开')
   await snapTo(win, '40-transitions')
 
   console.log('\n【指针靠近】')
@@ -171,8 +172,12 @@ try {
   const picker = win.getByRole('dialog', { name: text('timelineEditor.transition.pickerTitle') })
   await expectVisible(picker, '再点一下，打开转场选择器')
   await expectOverlayReachable(picker, '转场选择器')
+  await expect(picker.locator('.grid > button')).toHaveText(['cut', 'dissolve', 'fade'].map((type) => text(`timelineEditor.transition.types.${type}`)))
   await snapTo(win, '44-picker')
+  await picker.getByRole('button', { name: text('timelineEditor.transition.types.cut'), exact: true }).click()
+  await expectVisible(marker(5, 'cut'), '切换为硬切')
   await picker.getByRole('button', { name: text('timelineEditor.transition.types.fade'), exact: true }).click()
+  await expect(marker(5, 'fade')).toHaveAccessibleName(`${text('timelineEditor.transition.types.fade')} 0:00.50`)
   for (let step = 0; step < 3; step += 1) await picker.getByRole('button', { name: text('timelineEditor.transition.durationShorter') }).click()
   // 存盘比界面慢半拍：文件里还没有这一条时接着等，不当成出错。
   await until('改成淡入淡出、调短三帧：选择器还开着，存下来的也变了', async () => [await picker.isVisible(), saved().find(({ fromClipId }) => fromClipId === shotClipId(5))], ([open, transition]) => (open && transition?.type === 'fade' && transition.durationFrames === HALF_SECOND - 3 ? [] : [`${open} ${JSON.stringify(transition)}`]))
