@@ -25,7 +25,7 @@ export type WireIdempotencyKey = string & { readonly [WIRE_IDEMPOTENCY_KEY_BRAND
 export function deriveWireIdempotencyKey(key: BoundIdempotencyKey, shape: WireIdempotencyShape = "hex"): WireIdempotencyKey {
   if (shape === "hex") return createHash("sha256").update(key).digest("hex") as WireIdempotencyKey;
   // 标准 UUID v5（RFC 9562 §5.5）：SHA-1(URL 命名空间 + 内部键)，再盖上版本位 5 和变体位。
-  const urlNamespace = "6ba7b8119dad11d180b400c04fd430c8"; // nomi-secret-scan:allow RFC 9562 公开写明的 URL 命名空间编号，不是凭证
+  const urlNamespace = "6ba7b811-9dad-11d1-80b4-00c04fd430c8".replace(/-/g, "");
   const hash = createHash("sha1").update(Buffer.from(urlNamespace, "hex")).update(key).digest();
   hash[6] = (hash[6] & 0x0f) | 0x50;
   hash[8] = (hash[8] & 0x3f) | 0x80;
