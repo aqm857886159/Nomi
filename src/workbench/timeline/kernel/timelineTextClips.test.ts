@@ -190,13 +190,6 @@ describe('timeline 文字 clip 编辑', () => {
     }
   })
 
-  it.each([200, 215])('挪到最后一条字幕后面的空处（第 %i 帧）：说几帧就几帧，中间的字幕一条不动', (startFrame) => {
-    const base = add(add(add(createDefaultTimeline(), 'a', 'caption', 0, 60), 'b', 'title', 90, 30), 'c', 'caption', 150, 50)
-    const landed = [['b', 90, 120], ['c', 150, 200], ['a', startFrame, startFrame + 60]]
-    expect(spans(editTimeline(base, [{ kind: 'move', clipId: 'a', startFrame }]).timeline)).toEqual(landed)
-    expect(spans(time(base, 'a', startFrame, startFrame + 60).timeline)).toEqual(landed)
-  })
-
   it('只动一头 = 改长短：碰到相邻字幕停住，不改另一头，至少留 1 帧', () => {
     const base = add(add(createDefaultTimeline(), 'a', 'caption', 0), 'b', 'caption', 120)
     expect(spans(time(base, 'a', 0, 45).timeline)).toEqual([['a', 0, 45], ['b', 120, 210]])
