@@ -1,22 +1,22 @@
-// check:rule-aliases 的红证（R17：只验过绿的门岗不算门岗）。五件事各有一条阳性对照。
+// check:rule-aliases 的红证（R17：只验过绿的门岗不算门岗）。每件事各有一条阳性对照。
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { trackedFiles } from './lib/gitPaths.mjs'
 import { fileURLToPath } from 'node:url'
-import { evaluate, collectReferences, makeEnforcementChecker, ruleHealth, checkReviews, checkRuleHomes, checkDebtLists } from './check-rule-aliases.mjs'
-import { renderView } from './gen-rules-view.mjs'
+import { evaluate, collectReferences, makeEnforcementChecker, ruleHealth, checkReviews, checkRuleHomes, checkDebtLists, checkPointers, checkReplay } from './check-rule-aliases.mjs'
+import { ALWAYS_END, ALWAYS_START, injectAlways, renderView } from './gen-rules-view.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
 const rule = (over = {}) => ({
   id: 'X1',
+  title: '名字',
   aliases: [],
   rule: '一句话',
   disease: '病',
   enforcement: ['gate:check:x'],
-  evidence: '证据',
   owner: '谁',
   review_on: '2026-12-01',
   delete_when: '不适用',
@@ -47,6 +47,61 @@ test('执行点只有 manual 却不是建议档 → 红；建议档放行；用�
   assert.match(errs(data([rule({ kind: 'other' })])), /kind 只能是 principle/)
   assert.match(errs(data([rule({ enforcement: ['manual'], level: 'always' })])), /必须是 suggestion/)
   assert.equal(errs(data([rule({ enforcement: ['manual'], level: 'suggestion' })])), '')
+})
+
+test('有 gate 在拦的规则标成建议档 → 红（会红的不是建议）；提醒和模板可以是建议档', () => {
+  assert.match(errs(data([rule({ level: 'suggestion' })])), /有 gate 在拦，level 却标 suggestion/)
+  assert.equal(errs(data([rule({ level: 'suggestion', enforcement: ['template:docs/x.md', 'hook:self-check'] })])), '')
+})
+
+test('CLAUDE.md 常驻段手改过、或标记没了 → 红；照正本生成的 → 绿', () => {
+  const d = data([rule({ level: 'always' })])
+  const host = injectAlways(`# 头\n${ALWAYS_START}\n${ALWAYS_END}\n尾\n`, d)
+  assert.equal(errs(d, { hostText: host }), '')
+  assert.match(errs(d, { hostText: host.replace('一句话', '另一句话') }), /常驻段和 .* 不一致/)
+  assert.match(errs(d, { hostText: '# 头\n' }), /标记/)
+})
+
+test('旧案例：规则没有同名节、节是空的、节没有对应规则、或又写回正本 → 红', () => {
+  const d = data([rule()])
+  assert.equal(errs(d, { evidenceText: '# 头\n\n## X1\n出过一次事\n' }), '')
+  assert.match(errs(d, { evidenceText: '# 头\n' }), /缺「## X1」/)
+  assert.match(errs(d, { evidenceText: '# 头\n\n## X1\n\n' }), /缺「## X1」一节或是空的/)
+  assert.match(errs(d, { evidenceText: '## X1\n事\n\n## X2\n事\n' }), /「## X2」没有对应的规则/)
+  assert.match(errs(data([rule({ evidence: '某案例' })])), /带了 evidence/)
+})
+
+test('失效的指路：文件或命令不在 → 红；在的、带通配或占位符的 → 绿', () => {
+  const run = (text) => checkPointers({ readFile: () => text, files: ['x.md'], exists: (p) => p === 'docs/real.md', scripts: { 'check:real': 'x' } }).join('\n')
+  assert.equal(run('看 `docs/real.md`，跑 `check:real` 和 pnpm run check:real；`docs/<名字>.md`、`tests/*.mjs` 不算'), '')
+  assert.match(run('看 `docs/gone.md`'), /x\.md:1 指向不存在的文件 docs\/gone\.md/)
+  assert.match(run('第一行\n跑 `check:gone`'), /x\.md:2 写了不存在的命令 check:gone/)
+  assert.match(run('pnpm run gone'), /写了不存在的命令 gone/)
+})
+
+const readJson = (f) => JSON.parse(fs.readFileSync(path.join(repoRoot, f), 'utf8'))
+const inRepo = (p) => fs.existsSync(path.join(repoRoot, p))
+
+test('旧案重放：真仓库的规矩拦得住登记的旧案；规则删光、删一句、降一档、摘掉执行点，各自都红', () => {
+  const real = readJson('docs/engineering/rules.json')
+  const replay = readJson('scripts/fixtures/rule-replay.json')
+  const run = (change) => {
+    const d = structuredClone(real)
+    change(d.rules)
+    return checkReplay({ data: d, replay, exists: inRepo })
+  }
+  assert.deepEqual(run(() => {}), [])
+  const wiped = run((rules) => rules.splice(0))
+  assert.equal(wiped.length, replay.cases.length + replay.locked.length)
+  assert.match(wiped.join('\n'), /该拦它的规则 P3 没了/)
+  for (const entry of [...replay.cases, ...replay.locked]) {
+    const of = (rules) => rules.find((r) => r.id === entry.rule)
+    for (const phrase of entry.says) assert.match(run((rules) => { of(rules).rule = of(rules).rule.replace(phrase, '') }).join('\n'), /那句.*没了/, phrase)
+    assert.match(run((rules) => { of(rules).level = 'suggestion' }).join('\n'), /降到了 suggestion/)
+    if (entry.caughtBy) assert.match(run((rules) => { of(rules).enforcement = ['manual'] }).join('\n'), /不再登记执行点/)
+  }
+  assert.match(checkReplay({ data: real, replay: { cases: replay.cases.slice(0, 9), locked: replay.locked }, exists: inRepo }).join('\n'), /至少 10 个旧案/)
+  assert.match(checkReplay({ data: real, replay: null, exists: inRepo }).join('\n'), /至少 10 个旧案/)
 })
 
 test('加一删二：新增规则不带 replaces → 红；带 2 个已删旧号 → 绿', () => {
