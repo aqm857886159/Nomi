@@ -60,23 +60,15 @@ const registeredDrains = new Map<string, QuitDrain>();
 const quitStartProbes = new Map<string, () => boolean>();
 const quitStartResults = new Map<string, boolean>();
 let quitRequested = false;
-let teardownInstalled = false;
-let teardownFinished = false;
 let teardownStarted = false;
-let ownerTimeoutMs = 3000;
-let quitDeadlineAt: number | undefined;
+let releaseTeardown: (() => void) | undefined;
 let ownerApp: QuitLifecycleApp | undefined;
 let requestedExitCode: number | undefined;
 let relaunchAfterExit = false;
 let exitWithCriticalDrains: ((reason: string) => void) | undefined;
-let deadlineTimer: ReturnType<typeof setTimeout> | undefined;
-// Set once an unattended exit (session end, lost launcher) arrives: drains that have not started
-// yet and are not critical are skipped so the shortened deadline is spent on exports and the lane.
-let criticalOnly = false;
 const BUILTIN_FAST_DRAIN_TIMEOUT_CAP_MS = 250;
 const BUILTIN_FAST_DRAIN_COUNT = 3;
-// Nobody can answer a confirmation when the OS session ends or the dev launcher died:
-// only abort exports (orphan ffmpeg) and close the Agent lane (transcript / trace), then exit.
+// Unattended exits share one deadline across registered saves, export cancellation and lane close.
 const CRITICAL_EXIT_TIMEOUT_MS = 500;
 
 export function registerQuitDrain(name: string, drain: () => void | Promise<void>, options: QuitDrainOptions = {}): () => void {
@@ -153,28 +145,19 @@ export function resetQuitRequest(): void {
   }
 }
 
-function quitTeardownTimeoutMs(): number {
-  return quitDeadlineAt === undefined ? ownerTimeoutMs : Math.max(0, quitDeadlineAt - Date.now());
-}
-
 /** Vitest isolation hook; the production owner is installed exactly once. */
 export function resetQuitTeardownForTests(): void {
   registeredDrains.clear();
   quitStartProbes.clear();
   quitStartResults.clear();
   quitRequested = false;
-  teardownInstalled = false;
-  teardownFinished = false;
+  releaseTeardown?.();
+  releaseTeardown = undefined;
   teardownStarted = false;
   ownerApp = undefined;
   requestedExitCode = undefined;
   relaunchAfterExit = false;
   exitWithCriticalDrains = undefined;
-  ownerTimeoutMs = 3000;
-  quitDeadlineAt = undefined;
-  if (deadlineTimer) clearTimeout(deadlineTimer);
-  deadlineTimer = undefined;
-  criticalOnly = false;
 }
 
 function report(onError: ((stage: string, error: unknown) => void) | undefined, stage: string, error: unknown): void {
@@ -206,32 +189,11 @@ async function runDrain(entry: QuitDrain, totalTimeoutMs: number, onError: QuitT
   return outcome === "timeout";
 }
 
-/** Runs every entry in order; a timed-out step is logged and the next step still runs. */
-async function runSerially(
-  entries: readonly QuitDrain[],
-  critical: ReadonlySet<QuitDrain>,
-  onError: QuitTeardownDependencies["onError"],
-  onReceipt: Receipt,
-): Promise<boolean> {
-  let anyTimedOut = false;
-  for (const entry of entries) {
-    if (teardownFinished) break;
-    if (criticalOnly && !critical.has(entry)) {
-      onReceipt?.("quit-step", { step: entry.name, outcome: "skipped", ms: 0 });
-      continue;
-    }
-    const timedOut = await runDrain(entry, quitTeardownTimeoutMs(), onError, onReceipt);
-    anyTimedOut ||= timedOut;
-  }
-  return anyTimedOut;
-}
-
 /** The only owner allowed to subscribe to Electron's quit lifecycle and to end the GUI process. */
 export function installQuitTeardown(app: QuitLifecycleApp, dependencies: QuitTeardownDependencies): void {
-  if (teardownInstalled) return;
-  teardownInstalled = true;
+  if (ownerApp) return;
   ownerApp = app;
-  ownerTimeoutMs = dependencies.timeoutMs ?? 3000;
+  const ownerTimeoutMs = dependencies.timeoutMs ?? 3000;
   // The first three drains are synchronous bookkeeping and get a small cap. The lane
   // close is different: laneHost.close records the pending Agent turn before closing
   // its trace and harness, so it receives every millisecond left in the owner budget.
@@ -250,39 +212,62 @@ export function installQuitTeardown(app: QuitLifecycleApp, dependencies: QuitTea
     },
     required: true,
     timeoutMs: fastTimeoutMs,
-    critical: false,
+    critical: true,
   };
   // workspace.close records the pending Agent turn under .nomi/agent-sessions before
   // trace/harness close, so it takes whatever budget remains.
-  const desktopLane: QuitDrain = { name: "desktop-lane-ipc", drain: dependencies.disposeDesktopLaneIpc, required: true, critical: false };
-  const builtInDrains = [backgroundLifecycle, capabilityCore, activeExports, desktopLane];
+  const desktopLane: QuitDrain = { name: "desktop-lane-ipc", drain: dependencies.disposeDesktopLaneIpc, required: true, critical: true };
   const criticalDrains = [activeExports, desktopLane];
-
-  const critical = new Set(criticalDrains);
-  const onReceipt = dependencies.onReceipt;
+  const { onError, onReceipt } = dependencies;
   let teardownStartedAt = 0;
+  let deadlineAt = Infinity;
+  let deadlineTimer: ReturnType<typeof setTimeout> | undefined;
+  let finished = false;
+  let unattended: { reason: string; timeoutMs: number; pending: Promise<boolean[]> } | undefined;
 
-  // The one place the GUI process ends. Always app.exit, never a second app.quit(): when the drains
-  // settle in the microtask checkpoint of the will-quit dispatch that prevented the quit, Electron is
-  // still "quitting" and silently ignores app.quit(), so the process stayed alive (V-1125).
-  // app.exit still emits `quit`; before-quit / will-quit already ran and windows are already closed.
-  const finish = (reason: string, code: number): void => {
-    if (teardownFinished) return;
-    teardownFinished = true;
+  const stop = () => {
+    finished = true;
     if (deadlineTimer) clearTimeout(deadlineTimer);
-    deadlineTimer = undefined;
+  };
+  releaseTeardown = stop;
+
+  // Electron may ignore app.quit() inside the will-quit dispatch it just prevented (V-1125).
+  // The owner always ends the GUI process once, including when the deadline wins.
+  const finish = (outcome: "completed" | "step-timeout" | "deadline"): void => {
+    if (finished) return;
+    stop();
+    if (outcome !== "completed") {
+      if (unattended) report(onError, "critical-exit-timeout", { reason: unattended.reason, timeoutMs: unattended.timeoutMs });
+      else report(onError, "quit-timeout", { timeoutMs: ownerTimeoutMs });
+    }
+    const reason = unattended ? unattended.reason + (outcome === "deadline" ? "-deadline" : "") : outcome;
+    const code = unattended ? 0 : requestedExitCode ?? 0;
     onReceipt?.("quit-exit", { reason, code, ms: Date.now() - teardownStartedAt });
     if (relaunchAfterExit) app.relaunch?.();
     app.exit(code);
   };
 
-  // One owner deadline. It is re-armed (never extended) when an unattended exit shortens it, so a
-  // drain that is already running cannot hold the process past the shorter deadline.
-  const armDeadline = (at: number, onDeadline: () => void): void => {
-    if (quitDeadlineAt !== undefined && quitDeadlineAt <= at && deadlineTimer) return;
-    quitDeadlineAt = at;
+  const armDeadline = (at: number): void => {
+    if (deadlineAt <= at) return;
+    deadlineAt = at;
     if (deadlineTimer) clearTimeout(deadlineTimer);
-    deadlineTimer = setTimeout(onDeadline, Math.max(0, at - Date.now()));
+    deadlineTimer = setTimeout(() => finish("deadline"), Math.max(0, at - Date.now()));
+  };
+
+  const drain = (entry: QuitDrain) => runDrain(entry, deadlineAt - Date.now(), onError, onReceipt);
+  const drainToExit = async (entries: QuitDrain[]) => {
+    let timedOut = false;
+    for (const entry of entries) {
+      if (finished) return;
+      if (unattended && !entry.critical) {
+        onReceipt?.("quit-step", { step: entry.name, outcome: "skipped", ms: 0 });
+      } else if (await drain(entry)) {
+        timedOut = true;
+      }
+    }
+    // An unattended request can arrive during any step. Join it even after an earlier timeout.
+    if (unattended && (await unattended.pending).some(Boolean)) timedOut = true;
+    finish(timedOut ? "step-timeout" : "completed");
   };
 
   app.on("before-quit", () => {
@@ -292,55 +277,33 @@ export function installQuitTeardown(app: QuitLifecycleApp, dependencies: QuitTea
   });
 
   app.on("will-quit", (event) => {
-    if (teardownFinished) return;
+    if (finished) return;
     event.preventDefault();
     if (teardownStarted) return;
     teardownStarted = true;
     quitRequested = true;
     sampleQuitStartProbes(true); // 任何排空项开始之前：before-quit 时忙过的，到这里仍算忙
     teardownStartedAt = Date.now();
-    armDeadline(teardownStartedAt + ownerTimeoutMs, () => {
-      report(dependencies.onError, "quit-timeout", { timeoutMs: ownerTimeoutMs });
-      finish("deadline", requestedExitCode ?? 0);
-    });
-    // critical drains belong to the unattended-exit entry only (exitWithCriticalDrains): a normal quit
-    // has already closed the windows through the close confirmation, so there is nobody left to ask.
-    const registered = [...registeredDrains.values()].filter((entry) => !entry.critical);
-    // Optional drains are best effort: they run beside the serial chain and never delay the exit.
-    for (const entry of registered.filter((drain) => !drain.required)) {
-      void runDrain(entry, quitTeardownTimeoutMs(), dependencies.onError, onReceipt);
-    }
-    void runSerially([...builtInDrains, ...registered.filter((drain) => drain.required)], critical, dependencies.onError, onReceipt)
-      .then((timedOut) => {
-        if (teardownFinished) return; // the deadline already ended the process
-        if (timedOut) report(dependencies.onError, "quit-timeout", { timeoutMs: ownerTimeoutMs });
-        finish(timedOut ? "step-timeout" : "completed", requestedExitCode ?? 0);
-      });
+    armDeadline(teardownStartedAt + ownerTimeoutMs);
+    const ordinary = [...registeredDrains.values()].filter((entry) => !entry.critical);
+    // Optional drains never delay a normal exit.
+    for (const entry of ordinary) if (!entry.required && !unattended) void drain(entry);
+    void drainToExit([backgroundLifecycle, capabilityCore, ...criticalDrains, ...ordinary.filter((entry) => entry.required)]);
   });
 
   exitWithCriticalDrains = (reason) => {
-    if (teardownFinished) return;
-    const budgetMs = Math.min(ownerTimeoutMs, CRITICAL_EXIT_TIMEOUT_MS);
-    criticalOnly = true;
-    const onDeadline = (): void => {
-      report(dependencies.onError, "critical-exit-timeout", { reason, timeoutMs: budgetMs });
-      finish(`${reason}-deadline`, 0);
-    };
-    // A will-quit teardown already running keeps going, but only through the critical drains and
-    // on the shortened deadline (the timer is re-armed, not just the remaining-budget variable).
-    armDeadline(Date.now() + budgetMs, onDeadline);
+    if (finished || unattended) return;
+    const now = Date.now();
+    const timeoutMs = Math.max(0, Math.min(deadlineAt - now, ownerTimeoutMs, CRITICAL_EXIT_TIMEOUT_MS));
+    armDeadline(now + timeoutMs);
+    // Start the registered work immediately, even if a normal drain is still running.
+    const critical = [...registeredDrains.values()].filter((entry) => entry.critical);
+    unattended = { reason, timeoutMs, pending: Promise.all(critical.map(drain)) };
     if (teardownStarted) return;
     teardownStarted = true;
     quitRequested = true;
-    teardownStartedAt = Date.now();
-    const registeredCritical = [...registeredDrains.values()].filter((entry) => entry.critical);
-    const beside = registeredCritical.map((entry) => runDrain(entry, quitTeardownTimeoutMs(), dependencies.onError, onReceipt));
-    void Promise.all([runSerially(criticalDrains, critical, dependencies.onError, onReceipt), ...beside]).then((outcomes) => {
-      const timedOut = outcomes.some(Boolean);
-      if (teardownFinished) return;
-      if (timedOut) report(dependencies.onError, "critical-exit-timeout", { reason, timeoutMs: budgetMs });
-      finish(reason, 0);
-    });
+    teardownStartedAt = now;
+    void drainToExit(criticalDrains);
   };
 
   const session = dependencies.systemSession;
@@ -349,7 +312,7 @@ export function installQuitTeardown(app: QuitLifecycleApp, dependencies: QuitTea
       // preventDefault keeps Windows waiting (it shows its "app is preventing shutdown" screen)
       // until the critical drains finish and the process exits.
       window.on("query-session-end", (event) => {
-        if (!teardownFinished) event?.preventDefault?.();
+        if (!finished) event?.preventDefault?.();
         exitWithoutConfirmation("query-session-end");
       });
       window.on("session-end", () => { exitWithoutConfirmation("session-end"); });
@@ -361,7 +324,7 @@ export function installQuitTeardown(app: QuitLifecycleApp, dependencies: QuitTea
       // shutdown-delay lock (setListeningForShutdown) only so that preventDefault can work. The
       // native emitter passes the event as the first argument. Real Linux shutdown: unverified.
       session.powerMonitor().on("shutdown", (event) => {
-        if (!teardownFinished) event?.preventDefault?.();
+        if (!finished) event?.preventDefault?.();
         exitWithoutConfirmation("shutdown");
       });
     });
