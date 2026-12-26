@@ -82,8 +82,8 @@ export const GENERATION = {
   'output-truncated': generation('vendor', 'outputTruncated', RETRY_FIRST, false),
   'output-unreadable': generation('ours', 'outputUnreadable', { primary: 'retry', secondary: null, unchangedResend: 'same-request' }, false),
   'submission-unknown': generation('unknown', 'submissionUnknown', { primary: 'release-regenerate', secondary: 'reconcile', unchangedResend: 'not-offered' }, false),
-  // 请求停在了本机（本机守卫拦下、出网被拦、凭据缺失、CLI 没装……）：原样重发多半还会被同一道拦下，红色「重试」等于暗示重试能好
-  // → 和 request-rejected 同一种动作，「仍要重试」降为次动作。拦它的是哪一道我们分辨不了，所以不分路（12-16 协调）。
+  // 确认请求没有发出时，重试不会重复提交，主动作是「重试」（RETRY_FIRST）。
+  // 缺少密钥、模型未发布等已识别的本机配置问题由下方各自的 fixElsewhere 引导修正。
   'submission-not-sent': generation('ours', 'submissionNotSent', RETRY_FIRST, false),
   'output-retrieval-failed': generation('ours', 'outputRetrievalFailed', { primary: 'view-task', secondary: null, unchangedResend: 'not-offered' }, false),
   'retrieval-incomplete': generation('unknown', 'retrievalIncomplete', { primary: 'view-task', secondary: null, unchangedResend: 'not-offered' }, false),

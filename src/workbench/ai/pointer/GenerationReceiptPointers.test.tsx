@@ -65,7 +65,7 @@ function closedBatch(nodes: GenerationCanvasNode[], stop?: 'sent' | 'unsent') {
       shots: shotIds.map(shotId => ({ shotId, nodeId: shotId })),
       presentations: [{
         shotIds, fromGate: 0, openedAt: at, closed: { at, by: stop === 'unsent' ? 'stopped' : 'handed_to_canvas' },
-        handOvers: stop === 'unsent' ? [] : shotIds.map(shotId => ({ shotId, by: 'gesture', at, canvasRunId: shotId, settled: { at, outcome: 'accepted' } })),
+        handOvers: stop === 'unsent' ? [] : shotIds.map(shotId => ({ shotId, by: 'gesture', at, canvasRunId: `canvas-${shotId}`, settled: { at, outcome: 'accepted' } })),
       }],
     },
   }
@@ -216,8 +216,8 @@ describe('GenerationReceiptPointers · the shots of one generation live in the c
         presentations: [{
           shotIds: ['n0', 'n1'], fromGate: 0, openedAt: at, closed: { at, by: 'handed_to_canvas' },
           handOvers: [
-            { shotId: 'n0', by: 'gesture', at, canvasRunId: 'n0', settled: { at, outcome: 'accepted' } },
-            { shotId: 'n1', by: 'gesture', at, canvasRunId: 'n1', settled: { at, outcome: 'accepted' } },
+            { shotId: 'n0', by: 'gesture', at, canvasRunId: 'canvas-n0', settled: { at, outcome: 'accepted' } },
+            { shotId: 'n1', by: 'gesture', at, canvasRunId: 'canvas-n1', settled: { at, outcome: 'accepted' } },
           ],
         }],
       },
@@ -256,7 +256,7 @@ describe('GenerationReceiptPointers · the shots of one generation live in the c
         canvasDetached: true,
         presentations: [{
           shotIds: ['cand-1'], fromGate: 0, openedAt: at, closed: { at, by: 'handed_to_canvas' },
-          handOvers: [{ shotId: 'cand-1', by: 'gesture', at, canvasRunId: 'c1', settled: { at, outcome: 'accepted' } }],
+          handOvers: [{ shotId: 'cand-1', by: 'gesture', at, canvasRunId: 'canvas-c1', settled: { at, outcome: 'accepted' } }],
         }],
       },
     }
@@ -290,8 +290,8 @@ describe('GenerationReceiptPointers · the shots of one generation live in the c
         presentations: [{
           shotIds: ['n0', 'n1'], fromGate: 0, openedAt: at, closed: { at, by: 'handed_to_canvas' },
           handOvers: [
-            { shotId: 'n0', by: 'gesture', at, canvasRunId: 'n0', settled: { at, outcome: 'accepted' } },
-            { shotId: 'n1', by: 'gesture', at, canvasRunId: 'n1', settled: { at, outcome: 'accepted' } },
+            { shotId: 'n0', by: 'gesture', at, canvasRunId: 'canvas-n0', settled: { at, outcome: 'accepted' } },
+            { shotId: 'n1', by: 'gesture', at, canvasRunId: 'canvas-n1', settled: { at, outcome: 'accepted' } },
           ],
         }],
       },

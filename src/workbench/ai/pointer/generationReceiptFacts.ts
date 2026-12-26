@@ -4,6 +4,7 @@ import type { useProductionCanvasLandingStore } from '../../production/productio
 import type { GenerationCanvasNode } from '../../generationCanvas/model/generationCanvasTypes'
 import { getGenerationNodeExecutionKind } from '../../generationCanvas/model/generationNodeKinds'
 import { generationPresentationOutcome, offerShots, presentationIsOpen, shotDetached } from '../../../../electron/shared/productionGenerationPresentation'
+import { canvasRunRecordIdOf } from '../../../../electron/shared/canvas/canvasRunIdentity'
 import { productionNodeIdForShot } from '../../../../electron/shared/productionShotPhase'
 import type { ToolReceipt, V4FlowItem } from '../v4/agentPanelV4Types'
 
@@ -76,8 +77,10 @@ export function receiptNodeForLine(
 ): ReceiptNode | undefined {
   if (shot.detached || !shot.nodeId || !node) return undefined
   if (shot.stop === 'unsent') return undefined
-  if (shot.stop && shot.canvasRunId) {
-    const run = node.runs?.find(candidate => candidate.id === shot.canvasRunId)
+  if (shot.stop && shot.canvasRunId !== undefined) {
+    const recordId = canvasRunRecordIdOf(shot.canvasRunId)
+    if (!recordId) return undefined
+    const run = node.runs?.find(candidate => candidate.id === recordId)
     if (!run || run.status === 'cancelled') return undefined
     return { kind: node.kind, status: run.status, submitted: Boolean(run.taskId) }
   }

@@ -12,7 +12,7 @@
 import { blockingReason, latestJob, stalledScriptJob, unretrievedJob } from "./canvasShotResult";
 import type { CanvasReleasePayload } from "../shared/canvas/canvasResendDecide";
 import type { ProductionRunRepository } from "../productionRun/productionRunRepository";
-import { attachedCanvasRunId, canvasRunIdFor, isCanvasRunId, CANVAS_RUN_PREFIX, markCanvasRunSettled } from "../productionRun/canvasShotRunIndex";
+import { attachedCanvasRunId, canvasRunIdFor, isCanvasRunId, canvasRunRecordIdOf, markCanvasRunSettled } from "../productionRun/canvasShotRunIndex";
 import type { GenerationAuthorizationProjectIdentity } from "../productionRun/prepareProductionGenerationAuthorization";
 import type { ProductionRun } from "../productionRun/productionRunTypes";
 import { jobAwaitsRetrieval } from "../shared/productionShotPhase";
@@ -51,7 +51,7 @@ export function createCanvasShotSettledBell(deps: CanvasShotSettledBellDeps) {
     try {
       const { lease, projectRoot: root } = deps.identity(run.projectId);
       projectRoot = root;
-      notice = { projectId: run.projectId, immutableProjectUuid: lease.immutableProjectUuid, projectGeneration: lease.projectGeneration, nodeId, runRecordId: run.runId.slice(CANVAS_RUN_PREFIX.length),
+      notice = { projectId: run.projectId, immutableProjectUuid: lease.immutableProjectUuid, projectGeneration: lease.projectGeneration, nodeId, runRecordId: canvasRunRecordIdOf(run.runId),
         ...(stalled ? { stalledAt: Date.parse(run.createdAt) } : {}) };
     } catch (error) {
       logWarn("production-run", "canvas-shot-settled-bell-skipped", { runId: run.runId }, error);
@@ -68,7 +68,7 @@ export function createCanvasShotSettledBell(deps: CanvasShotSettledBellDeps) {
     /** 排队的那几镜被主进程收回了同意：摇渲染层当场收掉队列里那几行（不补摇：队列只活在这个进程里）。 */
     withdrawn(projectId: string, runIds: readonly string[]): void {
       if (runIds.length === 0) return;
-      void deps.notifyWithdrawn({ projectId, runRecordIds: runIds.map((runId) => runId.slice(CANVAS_RUN_PREFIX.length)) })
+      void deps.notifyWithdrawn({ projectId, runRecordIds: runIds.map(canvasRunRecordIdOf) })
         .catch((error: unknown) => logWarn("production-run", "canvas-shots-withdrawn-notice-unanswered", { projectId }, error));
     },
     handedOff(projectId: string, runId: string): void {

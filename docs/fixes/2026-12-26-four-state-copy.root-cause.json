@@ -3,7 +3,7 @@
   "id": "2026-12-26-four-state-copy",
   "problem_type": "生成回执缺少提交证据",
   "symptom": "停止后已交接图片显示失败，完成后聊天不更新。断线和慢等待也会误报。",
-  "direct_cause": "laneViewModel 只关联成功工具，供应商网络异常未保留是否写出，慢等待向下取整到零分钟。",
+  "direct_cause": "laneViewModel 只关联成功工具，供应商网络异常未保留是否写出，慢等待向下取整到零分钟。交接号带 canvas- 前缀，回执直接与节点记录号比较，测试两端却用了同一个裸号。查询和取消也漏标了非提交请求。",
   "class_root": "把等待者的结束当成任务结局，没有沿用提交与运行记录。",
   "affected_population": [
     "从聊天生成后停止、重开项目或遇到断线的创作者"
@@ -34,7 +34,12 @@
     "src/workbench/taskCenter/TaskCenterRow.tsx",
     "src/workbench/taskCenter/taskCenterEntries.ts",
     "scripts/check-i18n-no-cost-claims.mjs",
-    "tests/ux/full-walk/outcomeText.mjs"
+    "tests/ux/full-walk/outcomeText.mjs",
+    "electron/capabilityCore/apimartGenerationProvider.ts",
+    "electron/capabilityCore/canvasShotSettledBell.ts",
+    "electron/productionRun/canvasShotRunIndex.ts",
+    "electron/shared/canvas/canvasRunIdentity.ts",
+    "src/workbench/ai/lane/laneToolFailureText.ts"
   ],
   "entry_points": [
     "generate 工具结算与回放",
@@ -97,6 +102,11 @@
       "path": "electron/shared/observability/errorTaxonomy.ts",
       "symbol": "decideProblem",
       "responsibility": "按出站证据区分未发送和未知。"
+    },
+    {
+      "path": "electron/shared/canvas/canvasRunIdentity.ts",
+      "symbol": "canvasRunRecordIdOf",
+      "responsibility": "交接、收尾通知和聊天回执按同一规则还原画布运行记录号。"
     }
   ],
   "same_class_entry_points": [
@@ -147,7 +157,11 @@
       "src/workbench/ai/pointer/generationReceiptFacts.ts",
       "src/workbench/ai/lane/laneViewModel.ts",
       "electron/shared/observability/errorTaxonomy.ts",
-      "electron/agentLane/laneHostDrive.mts"
+      "electron/agentLane/laneHostDrive.mts",
+      "electron/shared/canvas/canvasRunIdentity.ts",
+      "electron/productionRun/canvasShotRunIndex.ts",
+      "electron/capabilityCore/canvasShotSettledBell.ts",
+      "electron/capabilityCore/apimartGenerationProvider.ts"
     ]
   },
   "regression_tests": [
@@ -170,7 +184,8 @@
     "src/workbench/ai/pointer/GenerationReceiptPointers.test.tsx",
     "src/workbench/ai/lane/laneViewModel.test.ts",
     "electron/vendor/vendorHttp.test.ts",
-    "src/workbench/observability/processFeedback.test.ts"
+    "src/workbench/observability/processFeedback.test.ts",
+    "src/workbench/ai/pointer/GenerationReceiptPointers.test.ts"
   ],
   "legacy_paths": {
     "status": "removed",

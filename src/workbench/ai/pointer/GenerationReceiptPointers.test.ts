@@ -177,12 +177,36 @@ describe('one receipt per operation, with the original row indices', () => {
     ])
   })
 
+  const stopMatrix = [
+    ['unsent', 'canvas-n0', 'success', 'unsent'],
+    ['unknown', 'canvas-n0', 'running', 'unknown'],
+    ['pending', 'canvas-n0', 'running', 'stopped'],
+    ['sent', 'canvas-n0', 'running', 'finishing'],
+    ['sent', 'canvas-n0', 'success', 'ready'],
+    ['unknown', 'canvas-n0', 'success', 'ready'],
+    ['sent', 'n0', 'success', 'ready'],
+    ['sent', 'canvas-canvas-n0', 'success', 'stopped'],
+    ['sent', '', 'success', 'stopped'],
+    ['sent', 'canvas-', 'success', 'stopped'],
+    ['sent', 'canvas-n0', 'cancelled', 'stopped'],
+    ['sent', 'canvas-n0', 'error', 'failed'],
+  ] as const
+
+  it.each(stopMatrix)('reconciles %s with %s (%s) as %s', (stop, canvasRunId, status, phase) => {
+    const node = {
+      kind: 'image', status: 'success',
+      runs: [{ id: 'n0', status, startedAt: 0, updatedAt: 1 }],
+    } as GenerationCanvasNode
+    const shot = { nodeId: 'n0', detached: false, canvasRunId, stop }
+    expect(receiptLine([receiptNodeForLine(shot, node, false)], stop)?.phase).toBe(phase)
+  })
+
   it('does not credit a different run or an unknown submission with an old success', () => {
     const node = {
       kind: 'image', status: 'success',
       runs: [{ id: 'other', status: 'success', startedAt: 0, updatedAt: 1 }],
     } as GenerationCanvasNode
-    const shot = { nodeId: 'n0', detached: false, canvasRunId: 'submitted', stop: 'unknown' as const }
+    const shot = { nodeId: 'n0', detached: false, canvasRunId: 'canvas-submitted', stop: 'unknown' as const }
     expect(receiptLine([receiptNodeForLine(shot, node, false)], shot.stop)?.phase).toBe('unknown')
   })
 

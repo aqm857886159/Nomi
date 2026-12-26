@@ -186,8 +186,8 @@ export const CHARGE_RISK_DISCLOSURE_EXACT = Object.freeze({
   'generationCommon.observability.error.nodeInFlight.reason': RESULT_UNKNOWN_REASON,
   'generationCommon.observability.error.shotClaimed.needsReconcile.reason': RESULT_UNKNOWN_REASON,
   'generationCommon.spend.resend.unknown': Object.freeze({
-    'zh-CN': '上一次没等到结果，可能已经扣费。\n再发一次可能会再扣一次钱。',
-    en: 'The last request got no result and may have been charged.\nSending it again may charge you again.',
+    'zh-CN': '上一次没等到结果，可能扣费。\n再发一次可能会再扣一次钱。',
+    en: 'No reply. You may have been charged.\nSending it again may charge you again.',
   }),
   'generationCommon.spend.resend.unretrieved': Object.freeze({
     'zh-CN': '上一次已经提交，只是没取回来。先取消，再点「重新取回」就行。\n再发一次可能会再扣一次钱。',

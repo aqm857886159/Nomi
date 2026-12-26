@@ -374,7 +374,7 @@ export function createCatalogGenerationProvider(options: CatalogGenerationProvid
     built: { method: string; url: string; headers: Record<string, string>; query: Record<string, unknown> },
     body: ProfileRequestBody | undefined,
     context: string,
-    submit?: { paidSubmit: true; idempotencyKey?: BoundIdempotencyKey; idempotencyDeclaration?: HttpOperation["idempotency"]; retryOnIdempotentFailure?: true },
+    submit: { paidSubmit: false } | { paidSubmit: true; idempotencyKey?: BoundIdempotencyKey; idempotencyDeclaration?: HttpOperation["idempotency"]; retryOnIdempotentFailure?: true },
   ): Promise<JsonRecord> => {
     try {
       // 方法名大小写由 requestJson 统一归一（与改动前的 toUpperCase 同一结果）。
@@ -420,7 +420,7 @@ export function createCatalogGenerationProvider(options: CatalogGenerationProvid
     const apiKey = requireApiKey(target.vendor);
     const built = renderOperation(target, operation, request, providerMeta, apiKey);
     const body = action === "cancel" && operation.body != null ? built.sealed : undefined;
-    const raw = await send(target.vendor, apiKey, built, body, `task ${action}`);
+    const raw = await send(target.vendor, apiKey, built, body, `task ${action}`, { paidSubmit: false });
     return { status: readProviderStatusWord(raw, operation.response_mapping ?? null, target.mapping.statusMapping), raw };
   };
 

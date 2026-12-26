@@ -52,8 +52,8 @@ test('retrieval and offline transcription use action facts without a money claim
 })
 
 test('结果不明的「可能扣费」只放行登记键的精确原句：改字、换键都红', () => {
-  const chargeRiskExact = { 'card.reason': { 'zh-CN': '上一次没等到结果，可能已经扣费', en: 'Sending it again may charge you again.' } }
-  const exact = scanDictionaries(dict({ card: { reason: '上一次没等到结果，可能已经扣费' } }, { card: { reason: 'Sending it again may charge you again.' } }), { notMoney: {}, chargeRiskExact })
+  const chargeRiskExact = { 'card.reason': { 'zh-CN': '上一次没等到结果，可能扣费', en: 'Sending it again may charge you again.' } }
+  const exact = scanDictionaries(dict({ card: { reason: '上一次没等到结果，可能扣费' } }, { card: { reason: 'Sending it again may charge you again.' } }), { notMoney: {}, chargeRiskExact })
   assert.deepEqual(exact.hits, [])
   const changed = scanDictionaries(dict({ card: { reason: '上一次没等到结果，不会扣费' } }, { card: { reason: 'Sending it again will charge you again.' } }), { notMoney: {}, chargeRiskExact })
   assert.deepEqual(changed.hits.map((h) => `${h.locale}:${h.key}`), ['zh-CN:card.reason', 'en:card.reason'])
