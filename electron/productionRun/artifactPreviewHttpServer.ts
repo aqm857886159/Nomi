@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import http from 'node:http'
 import type { AddressInfo } from 'node:net'
+import { pipeline } from 'node:stream/promises'
 
 import { contentTypeFromPath } from '../assets/assetPaths'
 import { getArtifactPreviewSecret, resolveAssetPreviewFile, setArtifactPreviewHttpOrigin } from './artifactProjection'
@@ -10,6 +11,13 @@ import type { ProductionRunService } from './productionRunService'
 // （resolveAssetPreview，可选注入——App 层用 resolveProjectRelativePath 提供）。绝不新起第二个 server。
 type PreviewService = Pick<ProductionRunService, 'resolveArtifactPreview'> & {
   resolveAssetPreview?: (token: string) => { filePath: string; expiresAt: string }
+}
+
+type PreviewStreamTarget = {
+  filePath: string
+  statusCode: 200 | 206
+  headers: Record<string, string>
+  range?: { start: number; end: number }
 }
 
 function previewHeaders(filePath: string, extra: Record<string, string> = {}): Record<string, string> {
@@ -37,6 +45,78 @@ function parseRange(value: string, size: number): { start: number; end: number }
     : null
 }
 
+function waitForStreamOpen(stream: fs.ReadStream, res: http.ServerResponse): Promise<void> {
+  if (!stream.pending) return Promise.resolve()
+  return new Promise<void>((resolve, reject) => {
+    const cleanup = () => {
+      stream.off('open', onOpen)
+      stream.off('error', onError)
+      stream.off('close', onClose)
+      res.off('close', onResClose)
+    }
+    const onOpen = () => {
+      cleanup()
+      resolve()
+    }
+    const onError = (error: Error) => {
+      cleanup()
+      reject(error)
+    }
+    const onClose = () => {
+      cleanup()
+      reject(new Error('Preview stream closed before open'))
+    }
+    const onResClose = () => {
+      cleanup()
+      stream.destroy()
+      reject(new Error('Preview client disconnected before open'))
+    }
+    stream.once('open', onOpen)
+    stream.once('error', onError)
+    stream.once('close', onClose)
+    res.once('close', onResClose)
+  })
+}
+
+async function streamPreviewFile(
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  target: PreviewStreamTarget,
+): Promise<void> {
+  if (req.method === 'HEAD') {
+    res.writeHead(target.statusCode, target.headers)
+    res.end()
+    return
+  }
+  if (res.destroyed || res.writableEnded || res.closed) return
+  const readStream = target.range
+    ? fs.createReadStream(target.filePath, { start: target.range.start, end: target.range.end })
+    : fs.createReadStream(target.filePath)
+  // 从建流到移交 pipeline 之间始终挂着 error 监听，避免异步 open/读错在空档逃逸成未处理异常。
+  let earlyError: unknown = null
+  const captureEarlyError = (error: unknown) => {
+    earlyError = error
+  }
+  readStream.on('error', captureEarlyError)
+  try {
+    await waitForStreamOpen(readStream, res)
+    if (earlyError) throw earlyError
+    if (res.destroyed || res.writableEnded || res.closed) {
+      readStream.destroy()
+      return
+    }
+    res.writeHead(target.statusCode, target.headers)
+    const transfer = pipeline(readStream, res)
+    readStream.off('error', captureEarlyError)
+    await transfer
+  } catch (error) {
+    readStream.destroy()
+    readStream.off('error', captureEarlyError)
+    if (!res.headersSent) throw error
+    if (!res.destroyed && !res.writableEnded) res.destroy()
+  }
+}
+
 export async function handleArtifactPreviewHttpRequest(
   req: http.IncomingMessage,
   res: http.ServerResponse,
@@ -60,6 +140,7 @@ export async function handleArtifactPreviewHttpRequest(
     const stat = fs.statSync(resolved.filePath)
     if (!stat.isFile()) throw new Error('Preview is not a file')
     const rangeValue = Array.isArray(req.headers.range) ? req.headers.range[0] : req.headers.range
+    let target: PreviewStreamTarget
     if (rangeValue) {
       const range = parseRange(rangeValue, stat.size)
       if (!range) {
@@ -67,20 +148,30 @@ export async function handleArtifactPreviewHttpRequest(
         res.end()
         return true
       }
-      res.writeHead(206, previewHeaders(resolved.filePath, {
-        'Content-Length': String(range.end - range.start + 1),
-        'Content-Range': `bytes ${range.start}-${range.end}/${stat.size}`,
-      }))
-      if (req.method === 'HEAD') res.end()
-      else fs.createReadStream(resolved.filePath, { start: range.start, end: range.end }).pipe(res)
-      return true
+      target = {
+        filePath: resolved.filePath,
+        statusCode: 206,
+        headers: previewHeaders(resolved.filePath, {
+          'Content-Length': String(range.end - range.start + 1),
+          'Content-Range': `bytes ${range.start}-${range.end}/${stat.size}`,
+        }),
+        range,
+      }
+    } else {
+      target = {
+        filePath: resolved.filePath,
+        statusCode: 200,
+        headers: previewHeaders(resolved.filePath, { 'Content-Length': String(stat.size) }),
+      }
     }
-    res.writeHead(200, previewHeaders(resolved.filePath, { 'Content-Length': String(stat.size) }))
-    if (req.method === 'HEAD') res.end()
-    else fs.createReadStream(resolved.filePath).pipe(res)
+    await streamPreviewFile(req, res, target)
   } catch {
-    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' })
-    res.end('Production preview not found')
+    if (!res.headersSent && !res.destroyed && !res.writableEnded && !res.closed) {
+      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' })
+      res.end('Production preview not found')
+    } else if (!res.destroyed && !res.writableEnded) {
+      res.destroy()
+    }
   }
   return true
 }
@@ -102,7 +193,7 @@ export function withAssetPreview(
 export function startArtifactPreviewHttpServer(service: PreviewService): Promise<{ port: number; close: () => Promise<void> }> {
   const server = http.createServer((req, res) => {
     void handleArtifactPreviewHttpRequest(req, res, service).then((handled) => {
-      if (!handled && !res.headersSent) {
+      if (!handled && !res.headersSent && !res.destroyed && !res.writableEnded) {
         res.writeHead(404)
         res.end()
       }
@@ -116,10 +207,13 @@ export function startArtifactPreviewHttpServer(service: PreviewService): Promise
       setArtifactPreviewHttpOrigin(origin)
       resolve({
         port,
-        close: () => new Promise<void>((resolveClose) => server.close(() => {
-          setArtifactPreviewHttpOrigin(null)
-          resolveClose()
-        })),
+        close: () => new Promise<void>((resolveClose) => {
+          server.close(() => {
+            setArtifactPreviewHttpOrigin(null)
+            resolveClose()
+          })
+          server.closeAllConnections()
+        }),
       })
     })
   })
