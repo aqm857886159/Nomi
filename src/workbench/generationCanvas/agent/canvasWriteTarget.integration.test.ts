@@ -1,7 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { buildCanvasWriteAdmissionForOperation } from '../../../../electron/shared/agentCapabilities/canvasWriteEvidence'
-import type { CanvasWriteInput } from '../../../../electron/shared/agentCapabilities/canvasWrite'
+import {
+  canvasWriteResultSchema,
+  canvasWriteSemanticInputSchema,
+  type CanvasWriteInput,
+} from '../../../../electron/shared/agentCapabilities/canvasWrite'
 import { SurfacePortWireError } from '../../../../electron/shared/surfacePortBinding'
 import { abandonPendingCanvasWrite } from '../events/canvasWriteBoundary'
 import { clearHistory } from '../events/canvasPatchHistory'
@@ -231,6 +235,49 @@ describe('canvas.write real renderer execution', () => {
     expect(receiptHarness.aborts).toEqual([])
   })
 
+  function hydratePlan(plan: StoryboardPlan) {
+    useWorkbenchStore.getState().hydrateWorkbenchDocuments(
+      [{ id: 'storyboard-doc', version: 1, title: '雨夜追凶', contentJson: { type: 'doc', content: [] }, updatedAt: 1 }],
+      'storyboard-doc',
+    )
+    useWorkbenchStore.getState().hydrateStoryboardDesigns({ 'storyboard-doc': [{ id: 'test-storyboard-doc', documentId: 'storyboard-doc', title: plan.title, plan, committed: false, status: 'draft', sourceDocumentUpdatedAt: 1, createdAt: 1, updatedAt: 1 }] })
+  }
+
+  it('bounds the explicit batch size while allowing late rows in an expanded plan', () => {
+    const request = (indexes: number[]) => canvasWriteSemanticInputSchema.safeParse({
+      operation: 'patch_shots',
+      select: { kind: 'indexes', indexes },
+      patch: { shotKind: 'video' },
+    })
+    const indexes = Array.from({ length: 25 }, (_, i) => i + 2)
+    expect(request(indexes.slice(1)).success).toBe(true)
+    expect(request(indexes).success).toBe(false)
+  })
+
+  it.each([25, 26])('commits all %i shots with a main-process decodable receipt', async (count) => {
+    const indexes = Array.from({ length: count }, (_, i) => i + 1)
+    hydratePlan({
+      title: '雨夜追凶',
+      anchors: [],
+      shots: indexes.map(index => ({ index, shotKind: 'image', durationSec: 0, anchorIds: [], prompt: '街口' })),
+    })
+    const input = canvasWriteSemanticInputSchema.parse({
+      operation: 'patch_shots',
+      select: { kind: 'all' },
+      patch: { shotKind: 'video' },
+    })
+    const result = await executeCanvasWriteTarget(buildRequest(input), readGenerationCanvasSnapshot)
+    expect(canvasWriteResultSchema.parse(result)).toMatchObject({
+      applied: true,
+      operation: 'patch_shots',
+      changedShotIndexes: indexes,
+    })
+    const saved = useWorkbenchStore.getState().storyboardDesignsByDocumentId['storyboard-doc'][0].plan
+    expect(saved.shots.map(shot => shot.shotKind)).toEqual(indexes.map(() => 'video'))
+    expect(receiptHarness.commits).toHaveLength(1)
+    expect(receiptHarness.aborts).toEqual([])
+  })
+
   it('executes the real user task through nomi_canvas_plan + patch_shots and commits changed rows', async () => {
     const plan: StoryboardPlan = {
       title: '雨夜追凶',
@@ -241,11 +288,7 @@ describe('canvas.write real renderer execution', () => {
         { index: 3, durationSec: 5, anchorIds: [], prompt: '远景' },
       ],
     }
-    useWorkbenchStore.getState().hydrateWorkbenchDocuments(
-      [{ id: 'storyboard-doc', version: 1, title: '雨夜追凶', contentJson: { type: 'doc', content: [] }, updatedAt: 1 }],
-      'storyboard-doc',
-    )
-    useWorkbenchStore.getState().hydrateStoryboardDesigns({ 'storyboard-doc': [{ id: 'test-storyboard-doc', documentId: 'storyboard-doc', title: plan.title, plan, committed: false, status: 'draft', sourceDocumentUpdatedAt: 1, createdAt: 1, updatedAt: 1 }] })
+    hydratePlan(plan)
 
     const input: CanvasWriteInput = {
       operation: 'patch_shots',

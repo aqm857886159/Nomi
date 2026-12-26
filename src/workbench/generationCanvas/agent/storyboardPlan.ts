@@ -1,4 +1,5 @@
 import type { BuiltinCanvasCategoryId, GenerationCanvasEdgeMode } from '../model/generationCanvasTypes'
+import { storyboardShotStampId } from './materializationStamp'
 import { DEFAULT_IMAGE_SECONDS } from '../model/buildClipFromGenerationNode'
 import i18n from '../../../i18n'
 import {
@@ -262,7 +263,8 @@ function buildShotRowNodes(
   const edges: PlanCreatedEdge[] = []
   const id = shotClientId(shot)
   // 镜头种类分支（用户拍板：拆镜头默认图片分镜）。缺省无 shotKind → 按 video 兜底（旧草稿兼容）。
-  const isImageShot = (shot.shotKind ?? LEGACY_OMITTED_SHOT_KIND) === 'image'
+  const kind = shot.shotKind ?? LEGACY_OMITTED_SHOT_KIND
+  const isImageShot = kind === 'image'
   const hasKeyframe = !isImageShot && shot.keyframe?.enabled === true
   const keyframeTargetId = hasKeyframe ? (options.existingKeyframeNodeId || shotKeyframeClientId(shot)) : id
   // 图片镜头绑图片模型默认、视频镜头绑视频模型默认；用户在编辑器为该镜选的 modelKey 永远优先。
@@ -307,7 +309,7 @@ function buildShotRowNodes(
   nodes.push({
     clientId: id,
     // 图片镜头 → image 节点（纯图生图静态画面，无 duration）；视频镜头 → video 节点（带 duration）。
-    kind: isImageShot ? 'image' : 'video',
+    kind,
     title: i18n.t('generationCommon.agentRuntime.shotTitle', { index: shot.index }),
     prompt: compileShotOutbound(shot, 'shot').prompt,
     ...(modelKey ? { modelKey } : {}),
@@ -326,7 +328,7 @@ function buildShotRowNodes(
         plan,
         shot,
         options.materializationOperationId,
-        id,
+        storyboardShotStampId(id, kind),
         options.creationDocumentId,
         options.storyboardDesignId,
       ),
