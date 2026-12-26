@@ -1,6 +1,6 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
-import { IconCut, IconLayersSubtract, IconPlus, IconReplace, IconSun, IconWaveSine } from '@tabler/icons-react'
+import { IconCut, IconLayersSubtract, IconPlus, IconSun } from '@tabler/icons-react'
 import { WorkbenchIconButton } from '../../design'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../design/tooltip'
 import { cn } from '../../utils/cn'
@@ -16,7 +16,7 @@ import { resolveOpenSeams, type TimelineTransitionFeedback } from './timelineVis
 /** 接缝正中能点的那一块，24 见方。上下两截、左右两侧都归裁剪把手；旁边有一段选中时，正中也归把手。 */
 const SEAM_HIT = 24
 
-const ICON = { cut: IconCut, dissolve: IconLayersSubtract, fade: IconSun, match_cut: IconReplace, whip_pan: IconWaveSine }
+const ICON = { cut: IconCut, dissolve: IconLayersSubtract, fade: IconSun }
 
 /**
  * 接缝上的那颗方块：没有转场是「+」，点一下加叠化；有转场就点开改。平时看不见，指针靠近正中才出来，
