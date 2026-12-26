@@ -15,6 +15,7 @@ const mockState = vi.hoisted(() => ({
   locale: 'en' as 'en' | 'zh',
   timeline: undefined as unknown as TimelineState,
   selectedTimelineClipIds: ['clip-video'] as string[],
+  timelineHistory: { entries: { pastStates: [] } },
   storyboardDesignsByDocumentId: {},
 }))
 
@@ -118,7 +119,9 @@ describe('preview and timeline copy', () => {
 
   it('says it as the creator sees it: bars, size, volume in percent, seconds', () => {
     const zh = renderInspector('zh')
-    for (const word of ['黑边', '留着', '去掉', '大小', '音量', '淡入', '淡出', '50%', '出现', '停留']) expect(zh, word).toContain(word)
+    for (const word of ['黑边', '留着', '去掉', '大小', '音量', '淡入', '淡出', '50%']) expect(zh, word).toContain(word)
+    // 一镜排在第几、多长，时间轴和卡头上都有，这里不再说一遍。
+    for (const repeated of [zhTimelinePreview.previewInspector.start, zhTimelinePreview.previewInspector.duration]) expect(zh, repeated).not.toContain(repeated)
     for (const jargon of ['分贝', 'dB', '画面填充', '帧']) expect(zh, jargon).not.toContain(jargon)
     const en = renderInspector('en')
     for (const word of ['Bars', 'Size', 'Volume', 'Fade in']) expect(en, word).toContain(word)

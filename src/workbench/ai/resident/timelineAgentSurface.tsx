@@ -8,7 +8,7 @@ import { residentSelectionInput, resolveResidentSelectionMembers, type ResidentS
 import type { V4ComposerReference, V4PanelCard } from '../v4/agentPanelV4Types'
 import { computeTimelineDuration } from '../../timeline/timelineMath'
 import { timelineSeconds } from '../../timeline/timelineTimecode'
-import { useSpokenClipName, useTimelineClipName } from '../../timeline/useTimelineClipName'
+import { useTimelineClipName } from '../../timeline/useTimelineClipName'
 import type { TimelineState } from '../../timeline/timelineTypes'
 import type { ResidentSurface } from './residentShellDisplay'
 import { TimelinePlanPreviewLayer } from '../../timeline/agent/TimelinePlanPreviewLayer'
@@ -96,10 +96,10 @@ export function useEditingCard(surface: ResidentSurface, running: boolean): V4Pa
   const timeline = useWorkbenchStore((state) => state.timeline)
   const ids = useWorkbenchStore((state) => state.selectedTimelineClipIds)
   const clip = React.useMemo(() => side === 'clip' ? timeline.tracks.flatMap((track) => track.clips).find((entry) => entry.id === ids[0]) : undefined, [ids, side, timeline.tracks])
-  const name = useSpokenClipName()(useTimelineClipName(clip), true)
+  const { shot } = useTimelineClipName(clip)
   if (surface !== 'preview' || !docked) return undefined
   const placeholder = running ? t('timelinePreview.rightCard.askRunning')
-    : side === 'clip' ? t('timelinePreview.rightCard.askShot', { name })
+    : side === 'clip' ? shot ? t('timelinePreview.rightCard.askShot', { name: shot }) : t('timelinePreview.rightCard.askThisShot')
       : t(`timelinePreview.rightCard.${side === 'text' ? 'askCaption' : side === 'music' ? 'askMusic' : 'askFilm'}`)
   if (side === 'many') return {
     title: t('timelinePreview.rightCard.many', { count: ids.length }), placeholder,

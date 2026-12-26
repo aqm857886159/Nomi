@@ -67,13 +67,13 @@ export const zhTimelinePreview = {
   previewInspector: {
     close: '回到对话', bars: '黑边', barsOn: '留着', barsOff: '去掉', barsAll: '{{count}} 镜都这样',
     scale: '大小', reset: '回到原样', volume: '音量', fadeIn: '淡入', fadeOut: '淡出', ownSound: '{{name}} 自己的声音', music: '配乐 · {{name}}',
-    start: '出现', duration: '停留', sourceWindow: '用了素材', groups: { transition: '转场' },
+    start: '出现', duration: '停留', groups: { transition: '转场' },
     transitionIn: '入场', transitionOut: '出场', addTransition: '加转场', changeTransition: '改这个转场',
     takes: '版本', takeAgain: '再出一版', takeBusy: '正在出', was: '原来 {{value}}',
   },
   rightCard: {
     label: '属性和对话', wholeFilm: '整条片子', many: '选中 {{count}} 段', floating: '对话在小窗里', dock: '放回来',
-    askFilm: '告诉 Nomi 怎么改这条片子', askShot: '告诉 Nomi 怎么改{{name}}', askCaption: '告诉 Nomi 怎么改这句', askMusic: '告诉 Nomi 怎么改配乐', askRunning: '还想改什么，接着说',
+    askFilm: '告诉 Nomi 怎么改这条片子', askShot: '告诉 Nomi 怎么改{{name}}', askThisShot: '告诉 Nomi 怎么改这一镜', askCaption: '告诉 Nomi 怎么改这句', askMusic: '告诉 Nomi 怎么改配乐', askRunning: '还想改什么，接着说',
   },
   previewLayout: {
     title: '布局', panelsTitle: '面板', presetsTitle: '预设', reset: '恢复默认',
@@ -159,13 +159,13 @@ export const enTimelinePreview = {
   previewInspector: {
     close: 'Back to chat', bars: 'Bars', barsOn: 'Keep', barsOff: 'Remove', barsAll: 'Match all {{count}}',
     scale: 'Size', reset: 'Back to original', volume: 'Volume', fadeIn: 'Fade in', fadeOut: 'Out', ownSound: 'Sound in {{name}}', music: 'Music · {{name}}',
-    start: 'Appears', duration: 'Stays', sourceWindow: 'Source', groups: { transition: 'Transition' },
+    start: 'Appears', duration: 'Stays', groups: { transition: 'Transition' },
     transitionIn: 'In', transitionOut: 'Out', addTransition: 'Add transition', changeTransition: 'Change this transition',
     takes: 'Takes', takeAgain: 'New take', takeBusy: 'Making it', was: 'Was {{value}}',
   },
   rightCard: {
     label: 'Details and chat', wholeFilm: 'Whole film', many: '{{count}} clips selected', floating: 'The chat is in its own window', dock: 'Dock here',
-    askFilm: 'Tell Nomi what to change', askShot: 'Tell Nomi what to change in {{name}}', askCaption: 'Tell Nomi what to change here', askMusic: 'Tell Nomi how to change the music', askRunning: 'Anything else to change?',
+    askFilm: 'Tell Nomi what to change', askShot: 'Tell Nomi what to change in {{name}}', askThisShot: 'Tell Nomi what to change here', askCaption: 'Tell Nomi what to change here', askMusic: 'Tell Nomi how to change the music', askRunning: 'Anything else to change?',
   },
   previewLayout: {
     title: 'Layout', panelsTitle: 'Panels', presetsTitle: 'Presets', reset: 'Restore defaults',

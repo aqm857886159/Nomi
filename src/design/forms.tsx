@@ -102,7 +102,7 @@ export function DesignSlider({ className, label = null, filled = false, 'aria-la
       thumbLabel={ariaLabel}
       size={filled ? 4 : 2}
       thumbSize={filled ? 14 : 12}
-      className={cn('mx-1.5 h-6 min-w-0 justify-center data-[disabled]:opacity-40', className)}
+      className={cn('h-6 min-w-0 justify-center data-[disabled]:opacity-40', !filled && 'mx-1.5', className)}
       classNames={{
         trackContainer: 'h-6',
         track: filled ? 'before:bg-nomi-ink-10' : 'before:bg-nomi-ink-20',

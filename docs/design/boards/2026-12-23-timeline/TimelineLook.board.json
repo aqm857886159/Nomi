@@ -569,20 +569,20 @@
     },
     {
       "id": "inspector.used-part",
-      "region": "属性栏 · 时间",
-      "label": "裁过的片段写「用了素材 0:00.10 – 0:04.90」，没裁过不写",
+      "region": "片段两头",
+      "label": "裁掉了多少，拖片段两头时写着：裁完多长、少了多少；右边那张卡照 2026-12-27 的图只写能改的，不再写「用了素材」",
       "change": "changed",
       "states": [
         "selected",
         "zh-en",
         "dark"
       ],
-      "component": "src/workbench/preview/inspector/PreviewInspector.tsx",
+      "component": "src/workbench/timeline/TimelineClip.tsx",
       "status": "implemented",
       "owner": "I-timeline-look（本 PR）",
       "anchor": "未定",
       "assertions": [
-        "走查 timeline-visual-feedback：裁过的两段各写对两个时间，没裁过的不写"
+        "走查 timeline-look：裁剪时写着裁完多长、少了多少"
       ]
     },
     {

@@ -17,6 +17,7 @@ import { useTimelineClipName } from '../../timeline/useTimelineClipName'
 import { isPortrait } from '../../timeline/kernel/timelineReading'
 import { selectViewedAspect } from '../../timeline/composition'
 import { previewRatioOf } from '../previewAspectRatios'
+import { ShotCover } from '../ShotCover'
 import { InspectorGroup, InspectorRow } from './InspectorRow'
 import { TextClipFields } from './TextClipFields'
 import { ClipTransitionFields } from './ClipTransitionFields'
@@ -78,8 +79,8 @@ function ClipBars({ clip }: { clip: TimelineClip }): JSX.Element | null {
         options={(['contain', 'cover'] as const).map((value) => ({
           value,
           label: <>
-            <span className="overflow-hidden rounded-sm" style={{ width: frame, height: Math.round(frame * height / width), background: filmFrame.background }}>
-              {clip.thumbnailUrl ? <img src={clip.thumbnailUrl} alt="" draggable={false} className={cn('block size-full', value === 'cover' ? 'object-cover' : 'object-contain')} /> : null}
+            <span className="relative overflow-hidden rounded-sm" style={{ width: frame, height: Math.round(frame * height / width), background: filmFrame.background }}>
+              <ShotCover type={clip.type} url={clip.url} thumbnailUrl={clip.thumbnailUrl} fit={value} />
             </span>
             {t(value === 'cover' ? 'timelinePreview.previewInspector.barsOff' : 'timelinePreview.previewInspector.barsOn')}
           </>,
@@ -147,12 +148,10 @@ export default function PreviewInspector(): JSX.Element | null {
   const seconds = t('timelinePreview.seconds', { value: timelineSeconds(target.endFrame - target.startFrame, fps) })
   const lengthWas = was && lengthOf(was) !== lengthOf(target) ? timelineSeconds(lengthOf(was), fps) : undefined
   const shot = name.shot ? fullClipName({ ...name, storyboard: '' }) : name.title
+  // 字幕和配乐才写这两行；一镜排在第几、多长，时间轴和卡头上都有。
   const when = <InspectorGroup>
     <InspectorRow label={t('timelinePreview.previewInspector.start')}><span className="tabular-nums">{timelineTimecodePrecise(target.startFrame, fps)}</span></InspectorRow>
     <InspectorRow label={t('timelinePreview.previewInspector.duration')}><span className="tabular-nums">{seconds}</span></InspectorRow>
-    {clip && clip.type !== 'image' && (clip.offsetStartFrame > 0 || clip.offsetEndFrame > 0) ? <InspectorRow label={t('timelinePreview.previewInspector.sourceWindow')}>
-      <span className="tabular-nums" data-inspector-source-window="true">{timelineTimecodePrecise(clip.offsetStartFrame, fps)} – {timelineTimecodePrecise(clip.frameCount - clip.offsetEndFrame, fps)}</span>
-    </InspectorRow> : null}
   </InspectorGroup>
   return <>
     {text
@@ -166,7 +165,6 @@ export default function PreviewInspector(): JSX.Element | null {
             <ClipBars clip={clip!} />
             <ClipSize clip={clip!} was={clipWas} />
             {clip!.type === 'video' ? <InspectorGroup title={t('timelinePreview.previewInspector.ownSound', { name: name.shot || name.title })}><ClipSound clip={clip!} was={clipWas} fps={fps} /></InspectorGroup> : null}
-            {when}
             <InspectorGroup title={t('timelinePreview.previewInspector.groups.transition')}><ClipTransitionFields clip={clip!} timeline={timeline} /></InspectorGroup>
           </>}
     </div>

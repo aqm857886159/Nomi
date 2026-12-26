@@ -14,7 +14,7 @@ export function InspectorRow({ label, end, className, children }: { label: strin
 /** 上面一条细线隔开的一组；有小标题的能折起来。 */
 export function InspectorGroup({ title, children }: { title?: string; children: React.ReactNode }): JSX.Element {
   const [open, setOpen] = React.useState(true)
-  return <section className="border-t border-nomi-line-soft py-1.5">
+  return <section className="border-t border-nomi-line-soft py-1.5 [:not(section)+&]:mt-1.5">
     {title ? <WorkbenchButton variant="text" iconTier="corner" className="flex w-full gap-0 px-4 py-[3px] text-left text-body-sm font-semibold text-nomi-ink" aria-expanded={open} onClick={() => setOpen(!open)}>
       <span className="min-w-0 flex-1 truncate">{title}</span><IconChevronDown className={cn('flex-none text-nomi-ink-60 transition-transform', !open && '-rotate-90')} />
     </WorkbenchButton> : null}
