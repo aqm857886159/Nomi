@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 
+import { makeTempDir } from '../../../scripts/_test-temp.mjs'
 import { quantile as crossRoundQuantile, loadScenarios, validateScenarios } from '../../../scripts/perf-scenarios-lib.mjs'
 import { CANVAS_PERF_SCALES, buildCanvasPerfEdges, selectStarHubIndex } from '../../ux/fixtures/canvas-performance-fixture.mjs'
 import {
@@ -636,7 +636,7 @@ test('summarize-scale-results deduplication preserves both regular I200 and low-
   assert.equal(lowZoomRow.frameP95Ms, 22.4)
 
   // End-to-end CLI verification on tests/perf/summarize-scale-results.mjs
-  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-summarize-scale-test-'))
+  const tempDir = makeTempDir('nomi-summarize-scale-test-')
   try {
     const fileA = path.join(tempDir, 'a.json')
     const fileB = path.join(tempDir, 'b.json')
