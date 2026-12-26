@@ -23,10 +23,8 @@ const LONGEST_NAME = 12;
 /** 「约多久」的下载网速假设（字节/秒），只用来给创作者一个量级。 */
 const ASSUMED_DOWNLOAD_BYTES_PER_SECOND = 5_000_000;
 
-type Asker = "assistant" | "captions";
-type Job = { name: string; done: Promise<TranscribeVideoOutcome>; startedAt: number; expectedSeconds: number; downloading: boolean; detail?: string; settled?: TranscribeVideoOutcome | Error; stop: AbortController; askers: Set<Asker> };
+type Job = { name: string; done: Promise<TranscribeVideoOutcome>; startedAt: number; expectedSeconds: number; /** 正在下载识别文件：下到哪了。 */ download?: string; settled?: TranscribeVideoOutcome | Error; stop: AbortController; /** 助手也要这份稿：剪辑页按「停」不许把它停掉。 */ forAssistant: boolean };
 
-/** 按项目和素材的地址认：剪辑页反复来问同一段时，不用每次把整个素材库翻一遍。 */
 const jobs = new Map<string, Job>();
 const urlOf = (asset: ProjectMediaAsset) => asset.url || `file://${asset.absolutePath}`;
 
@@ -44,83 +42,73 @@ async function expectedSeconds(projectId: string, asset: ProjectMediaAsset): Pro
   return 10 + (meta?.durationSeconds ?? 0) / factor;
 }
 
-function start(projectId: string, asset: ProjectMediaAsset, key: string, seconds: number, downloading: boolean): Job {
+function start(projectId: string, asset: ProjectMediaAsset, key: string, seconds: number): Job {
   const leg = resolveTranscribeLeg({ vendorKey: LOCAL_SPEECH_VENDOR_KEY, modelKey: LOCAL_SPEECH_MODEL_KEY });
   if (!leg.ok) throw new Error(leg.reason === "requested-unavailable" ? leg.detail : desktopT("deconstruct.noTranscribeModel"));
   // 面板上只有一行宽：名字太长会把「还要多久」挤出去。
   const title = [...asset.title];
   const name = title.length > LONGEST_NAME ? `${title.slice(0, LONGEST_NAME).join("")}…` : asset.title;
-  const job = { name, startedAt: Date.now(), expectedSeconds: seconds, downloading, stop: new AbortController(), askers: new Set<Asker>() } as Job;
+  const job = { name, startedAt: Date.now(), expectedSeconds: seconds, stop: new AbortController(), forAssistant: false } as Job;
   job.done = transcribeVideo({
     projectId,
     videoUrl: urlOf(asset),
     sourceAssetId: asset.id,
     leg: { vendorKey: leg.vendorKey, modelKey: leg.modelKey, grantId: "", nodeId: `listen:${key}` },
     admission: TOKEN_ADMISSION,
-    // 不挂在某一次工具调用上：助手这一轮停了，听到一半的稿子还要；只有剪辑页那个「停」会真的停。关软件时引擎进程由它自己的主人收。
+    // 不挂在某一次工具调用上：助手这一轮停了，听到一半的稿子还要；只有剪辑页那边不要了才真的停。关软件时引擎进程由它自己的主人收。
     signal: job.stop.signal,
-    onDetail: (detail) => { job.detail = detail; },
+    onDetail: (detail, downloading) => { job.download = downloading ? detail : undefined; },
   });
   job.done.then((outcome) => { job.settled = outcome; }, (error: unknown) => { job.settled = error instanceof Error ? error : new Error(String(error)); });
   jobs.set(key, job);
   return job;
 }
 
-/** 剪辑页按了「停」：真的停下引擎和下载。助手也在等同一份时只撤自己这一边。 */
-export function stopListeningForCaptions(projectId: string): void {
-  for (const [key, job] of jobs) {
-    if (!key.startsWith(`${projectId}::`) || !job.askers.delete("captions") || job.askers.size > 0) continue;
-    job.stop.abort();
-    jobs.delete(key);
-  }
-}
-
 export async function listenToProjectAsset(input: {
   projectId: string;
   sourceAssetId?: string;
-  /** 剪辑页问的：时间轴上这一段放的是哪个文件。 */
+  /** 剪辑页问的：时间轴上这一段放的是哪个文件。剪辑页等到听完为止；它的 signal 停了，引擎和下载跟着停。 */
   clipUrl?: string;
   /** 创作者已经点头下载识别文件。 */
   allowDownload?: boolean;
   signal?: AbortSignal;
   /** 给创作者看的那一行。 */
-  onNote?: (text: string) => void;
+  onNote?: (text: string, downloading: boolean) => void;
   waitMs?: number;
 }): Promise<ListenResult> {
   const enteredAt = Date.now();
-  let key = `${input.projectId}::${input.clipUrl ?? ""}`;
+  const unlessStopped = () => { if (input.clipUrl) input.signal?.throwIfAborted(); };
+  unlessStopped();
+  const asset = input.clipUrl ? assetOfClip(input.projectId, input.clipUrl) : resolveTargetMediaAsset(input.projectId, input.sourceAssetId);
+  if (!asset) return { state: "failed", reason: desktopT("localSpeech.clipFileMissing") };
+  const known = readCachedTranscriptAsset(input.projectId, [asset.id, urlOf(asset)], computeSourceFingerprint(input.projectId, urlOf(asset), asset.data));
+  if (known) return { state: "heard", segments: known.asset.segments };
+  const key = `${input.projectId}::${urlOf(asset)}`;
   let job = jobs.get(key);
   if (!job) {
-    const asset = input.clipUrl ? assetOfClip(input.projectId, input.clipUrl) : resolveTargetMediaAsset(input.projectId, input.sourceAssetId);
-    key = `${input.projectId}::${urlOf(asset)}`;
-    const known = readCachedTranscriptAsset(input.projectId, [asset.id, urlOf(asset)], computeSourceFingerprint(input.projectId, urlOf(asset), asset.data));
-    if (known) return { state: "heard", segments: known.asset.segments };
-    job = jobs.get(key);
-    if (!job) {
-      const tier = localSpeechTier(LOCAL_SPEECH_DEFAULT_TIER);
-      const engine = localSpeechEngineForPlatform();
-      if (!tier || !engine) return { state: "failed", reason: desktopT("localSpeech.unsupported-platform", { detail: `${process.platform}-${process.arch}` }) };
-      if (!input.allowDownload && !isLocalSpeechModelCached(tier)) {
-        const bytes = pendingLocalSpeechBytes(tier, engine);
-        return { state: "needs_download", megabytes: Math.round(bytes / 1_000_000), minutes: Math.max(1, Math.round(bytes / ASSUMED_DOWNLOAD_BYTES_PER_SECOND / 60)) };
-      }
-      const downloadBytes = isLocalSpeechModelCached(tier) ? 0 : pendingLocalSpeechBytes(tier, engine);
-      const seconds = await expectedSeconds(input.projectId, asset) + downloadBytes / ASSUMED_DOWNLOAD_BYTES_PER_SECOND;
-      // 量时长那一下别人可能已经起了。
-      job = jobs.get(key) ?? start(input.projectId, asset, key, seconds, downloadBytes > 0);
+    const tier = localSpeechTier(LOCAL_SPEECH_DEFAULT_TIER);
+    const engine = localSpeechEngineForPlatform();
+    if (!tier || !engine) return { state: "failed", reason: desktopT("localSpeech.unsupported-platform", { detail: `${process.platform}-${process.arch}` }) };
+    if (!input.allowDownload && !isLocalSpeechModelCached(tier)) {
+      const bytes = pendingLocalSpeechBytes(tier, engine);
+      return { state: "needs_download", megabytes: Math.round(bytes / 1_000_000), minutes: Math.max(1, Math.round(bytes / ASSUMED_DOWNLOAD_BYTES_PER_SECOND / 60)) };
     }
+    const downloadBytes = isLocalSpeechModelCached(tier) ? 0 : pendingLocalSpeechBytes(tier, engine);
+    const seconds = await expectedSeconds(input.projectId, asset) + downloadBytes / ASSUMED_DOWNLOAD_BYTES_PER_SECOND;
+    // 量时长那一下别人可能已经起了，剪辑页也可能已经按了「停」。
+    unlessStopped();
+    job = jobs.get(key) ?? start(input.projectId, asset, key, seconds);
   }
-  job.askers.add(input.clipUrl ? "captions" : "assistant");
+  if (!input.clipUrl) job.forAssistant = true;
 
   // 估的时间过了就不再报数：停在「约还要 5 秒」几分钟是在骗人。
   const secondsLeft = (current: Job) => Math.max(0, Math.round(current.expectedSeconds - (Date.now() - current.startedAt) / 1000));
   const running = job;
-  const downloadLine = () => (running.downloading ? running.detail : undefined);
   const line = () => {
     const seconds = secondsLeft(running);
     return seconds > 0 ? desktopT("localSpeech.listening", { name: running.name, seconds }) : desktopT("localSpeech.listeningLonger", { name: running.name });
   };
-  const note = () => input.onNote?.(downloadLine() || line());
+  const note = () => input.onNote?.(running.download || line(), Boolean(running.download));
   note();
   const ticker = setInterval(note, NOTE_EVERY_MS);
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -130,8 +118,11 @@ export async function listenToProjectAsset(input: {
       job.done.catch(() => undefined),
       new Promise<void>((resolve) => {
         // 从进函数算起：量时长在忙机器上也要花几秒，不能叠在工具自己的时限上。
-        timer = setTimeout(resolve, Math.max(0, (input.waitMs ?? LISTEN_WAIT_MS) - (Date.now() - enteredAt)));
-        onAbort = () => resolve();
+        if (!input.clipUrl) timer = setTimeout(resolve, Math.max(0, (input.waitMs ?? LISTEN_WAIT_MS) - (Date.now() - enteredAt)));
+        onAbort = () => {
+          if (input.clipUrl && !running.forAssistant) { running.stop.abort(); jobs.delete(key); }
+          resolve();
+        };
         input.signal?.addEventListener("abort", onAbort, { once: true });
       }),
     ]);
@@ -142,7 +133,7 @@ export async function listenToProjectAsset(input: {
   }
 
   const settled = job.settled;
-  if (!settled) return { state: "listening", secondsLeft: secondsLeft(job), ...(downloadLine() ? { detail: downloadLine() } : {}) };
+  if (!settled) return { state: "listening", secondsLeft: secondsLeft(job), ...(running.download ? { detail: running.download } : {}) };
   // 交出去一次就忘掉：听成的稿子已经在缓存里；没听成的下一次读重新听。
   if (jobs.get(key) === job) jobs.delete(key);
   if (settled instanceof Error) return { state: "failed", reason: settled.message };

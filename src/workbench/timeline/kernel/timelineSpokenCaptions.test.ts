@@ -54,11 +54,12 @@ describe('加完字幕再剪', () => {
     expect(after(TWO, split, { kind: 'remove', clipIds: ['a'], ripple: true })).toBe('a2 0-50 | a3 70-150 | b1 190-250 | b2 290-430')
     expect(after(TWO, split, { kind: 'trim', clipId: 'tail', edge: 'right', deltaFrame: -120 })).toBe('a1 20-80 | a2 100-180 | b1 320-380 | b2 420-560')
   })
-  it('换看哪一截、换素材：话挪到哪字幕到哪，话没了字幕没；同一镜重新生成的留着', () => {
+  it('换看哪一截、换素材：话挪到哪字幕到哪，话没了字幕没。重新生成的是另一条声音，也算没了', () => {
     expect(after(TWO, { kind: 'source-window', clipId: 'a', sourceStartFrame: 90, sourceEndFrame: 290 })).toBe('a2 10-90 | a3 110-190 | b1 320-380 | b2 420-560')
     const media = (source: string) => clip('video', ['next', source, 0, 300])
     expect(after(TWO, { kind: 'replace', clipId: 'a', clip: media('C') })).toBe('b1 320-380 | b2 420-560')
     expect(after(TWO, { kind: 'replace', clipId: 'a', clip: media('A'), regenerated: true })).toBe(captions(TWO.textClips))
+    expect(after(TWO, { kind: 'replace', clipId: 'a', clip: { ...media('A'), url: 'nomi-local://take-2.mp4' }, regenerated: true })).toBe('b1 320-380 | b2 420-560')
   })
   it('配音的字幕跟着配音走，不跟它底下的画面', () => {
     const voiced = film([['a', 'A', 0, 300], ['b', 'B', 300, 600]], [['v1', 'V', 130, 180], ['v2', 'V', 220, 290]], [['v', 'V', 100, 300]])

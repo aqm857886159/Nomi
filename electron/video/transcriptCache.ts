@@ -167,11 +167,7 @@ const assetsByUrl = (assets: readonly ProjectMediaAsset[]) =>
   new Map([...assets].reverse().flatMap((asset) => [asset.url, firstString(asset.data.originalUrl)].filter(Boolean).map((url) => [url, asset] as const)));
 
 /** 时间轴上这一段放的是哪份素材。 */
-export function assetOfClip(projectId: string, clipUrl: string): ProjectMediaAsset {
-  const asset = assetsByUrl(listProjectMediaAssets(projectId)).get(clipUrl);
-  if (!asset) throw new TranscriptServiceError("asset_not_found", `No project media is stored for "${clipUrl.slice(0, 120)}".`);
-  return asset;
-}
+export const assetOfClip = (projectId: string, clipUrl: string): ProjectMediaAsset | undefined => assetsByUrl(listProjectMediaAssets(projectId)).get(clipUrl);
 
 function timelineReferencedAssetIds(projectId: string, assets: readonly ProjectMediaAsset[]): Set<string> {
   const project = readProject(projectId);

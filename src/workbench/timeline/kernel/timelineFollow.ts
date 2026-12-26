@@ -163,8 +163,8 @@ export function followShots(before: TimelineState, { after, time: mapTime = (fra
     if (wordsOnly && speakers.length === 0) return [{ was: old, now: item }]
     if (owner && !shot) return []
     if (owner && shot && speakers.length > 0) {
-      // 换成了别的素材，那些话已经没人说了。
-      const next = shot.sourceNodeId === owner.sourceNodeId && followWords(item, owner, shot, playedThrough(speakers, owner), playedThrough([...now.values()], shot), after.fps)
+      // 换了素材、重新生成了：原来那些话已经没人说了。
+      const next = shot.sourceNodeId === owner.sourceNodeId && shot.url === owner.url && followWords(item, owner, shot, playedThrough(speakers, owner), playedThrough([...now.values()], shot), after.fps)
       return next ? [{ was: old, now: next, owner, shot }] : []
     }
     const backdrop = kind !== 'caption' && !stills.has(item.id)

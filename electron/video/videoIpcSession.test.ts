@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   handlers: new Map<string, (event: IpcMainInvokeEvent, payload: unknown) => Promise<unknown>>(),
   extract: vi.fn(),
   deconstruct: vi.fn(),
+  listen: vi.fn(),
   drains: new Map<string, () => void | Promise<void>>(),
 }))
 vi.mock('electron', () => ({ ipcMain: { handle: (name: string, handler: (event: IpcMainInvokeEvent, payload: unknown) => Promise<unknown>) => mocks.handlers.set(name, handler) } }))
@@ -15,6 +16,7 @@ vi.mock('../quitTeardown', () => ({ registerQuitDrain: (name: string, drain: () 
 vi.mock('./depthVideoIpc', () => ({ registerVideoDepthIpc: vi.fn() }))
 vi.mock('./extractVideoFrame', () => ({ extractVideoFrameToAsset: mocks.extract }))
 vi.mock('./deconstructVideo', () => ({ deconstructVideo: mocks.deconstruct }))
+vi.mock('./transcriptListening', () => ({ listenToProjectAsset: mocks.listen }))
 vi.mock('./deconstructSpend', () => ({ authorizeDeconstructSpend: vi.fn() }))
 import { createProjectInteractionCapture } from '../assets/projectInteractionCapture'
 import { IPC_REQUEST_CONTEXT_POLL_MS } from '../ipcRequestRegistry'
@@ -206,5 +208,26 @@ describe('拆解的停止边界（IPC）', () => {
     setup()
     mocks.deconstruct.mockRejectedValue(new Error('vision vendor down'))
     await expect(deconstruct(new FakeSender(1), request())).rejects.toThrow('vision vendor down')
+  })
+
+  // 剪辑页「自动字幕」的听写和拆解进同一份登记，停法一样。
+  it('听一段：下载到哪了只报给发起的那次；按「停」signal 停下，回 null；没绑项目直接拒', async () => {
+    setup()
+    const sender = new FakeSender(1)
+    const listen = (payload: unknown) => mocks.handlers.get('nomi:video:listen')!(eventOf(sender), payload)
+    await expect(listen({ requestId: 'r', projectId: 'a', clipUrl: 'u' })).rejects.toThrow(/requires the projectBinding/)
+    mocks.listen.mockImplementation(({ signal, onNote }: { signal: AbortSignal; onNote: (text: string, downloading: boolean) => void }) => new Promise((resolve) => {
+      onNote('120/574 MB', true)
+      onNote('在听 talk.mp4', false)
+      signal.addEventListener('abort', () => resolve({ state: 'listening', secondsLeft: 9 }), { once: true })
+    }))
+    const pending = listen({ requestId: 'r', projectId: 'a', projectBinding: binding, clipUrl: 'nomi-local://talk.mp4' })
+    await vi.waitFor(() => expect(sender.sent).toEqual([
+      { channel: 'nomi:video:listen-progress', payload: { requestId: 'r', download: '120/574 MB' } },
+      { channel: 'nomi:video:listen-progress', payload: { requestId: 'r', download: null } },
+    ]))
+    expect(mocks.listen).toHaveBeenCalledWith(expect.objectContaining({ projectId: 'a', clipUrl: 'nomi-local://talk.mp4', allowDownload: false }))
+    await expect(cancel(sender, { requestId: 'r' })).resolves.toEqual({ ok: true })
+    await expect(pending).resolves.toBeNull()
   })
 })

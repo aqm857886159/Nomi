@@ -56,7 +56,7 @@ export type TranscribeVideoRequest = {
   language?: string;
   forceRerun?: boolean;
   persistCache?: boolean;
-  onDetail?: (detail: string) => void;
+  onDetail?: (detail: string, downloading?: boolean) => void;
 };
 
 export type TranscribeVideoOutcome = {
@@ -282,6 +282,7 @@ export async function transcribeVideo(request: TranscribeVideoRequest): Promise<
         progress.phase === "downloading"
           ? desktopT("localSpeech.progressDownload", { done: Math.round(progress.doneBytes / 1_000_000), total: Math.round(progress.totalBytes / 1_000_000) })
           : desktopT("localSpeech.progressChunk", { index: progress.chunkIndex + 1, count: progress.chunkCount, done: Math.round(progress.doneSeconds), total: Math.round(progress.totalSeconds) }),
+        progress.phase === "downloading",
       );
     }, signal);
 

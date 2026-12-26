@@ -47,7 +47,7 @@ import { localSpeechStopSignal } from "../localSpeech/localSpeechProgressBus";
 import { writeAsset } from "../assets/projectAssetStore";
 import { consumeTaskSpend } from "../tasks/taskSpend";
 import { dispatchTranscriptRead, executeTranscriptReadCapability } from "../capabilityCore/transcriptReadTransportAdapters";
-import { listenToProjectAsset, resetTranscriptListeningForTests, stopListeningForCaptions } from "./transcriptListening";
+import { listenToProjectAsset, resetTranscriptListeningForTests } from "./transcriptListening";
 import { resetTranscriptCacheForTests } from "./understanding";
 
 const HEARD = { start: 1, end: 2.5, text: "先听一遍素材。", words: [{ start: 1, end: 1.6, text: "先听" }, { start: 1.6, end: 2.5, text: "一遍素材。" }] };
@@ -156,27 +156,39 @@ describe("reading an unlistened asset listens to it", () => {
       state.modelCached = false;
       for (const clipUrl of [url, web]) await expect(listenToProjectAsset({ projectId, clipUrl })).resolves.toEqual({ state: "heard", segments: [HEARD] });
       expect(state.asr).toBe(1);
-      await expect(listenToProjectAsset({ projectId, clipUrl: "https://cdn.example.com/other.mp4" })).rejects.toThrow(/No project media/);
+      await expect(listenToProjectAsset({ projectId, clipUrl: "https://cdn.example.com/other.mp4" })).resolves.toMatchObject({ state: "failed" });
     });
 
     it("按「停」真的停下引擎；再点一次从头听、拿得到稿", async () => {
       const { projectId, url } = setup();
       state.gate = new Promise<void>(() => {});
-      await expect(listenToProjectAsset({ projectId, clipUrl: url, waitMs: 20 })).resolves.toMatchObject({ state: "listening" });
-      stopListeningForCaptions(projectId);
+      const stop = new AbortController();
+      const asked = listenToProjectAsset({ projectId, clipUrl: url, signal: stop.signal });
+      await vi.waitFor(() => expect(state.asr).toBe(1));
+      stop.abort();
+      await asked;
       await vi.waitFor(() => expect(state.stopped).toBe(1));
       state.gate = null;
       await expect(listenToProjectAsset({ projectId, clipUrl: url })).resolves.toMatchObject({ state: "heard" });
       expect(state.asr).toBe(2);
     });
 
+    it("引擎还没起就按了「停」：不起", async () => {
+      const { projectId, url } = setup();
+      await expect(listenToProjectAsset({ projectId, clipUrl: url, signal: AbortSignal.abort() })).rejects.toThrow();
+      expect(state.asr).toBe(0);
+    });
+
     it("助手也在等同一份时，剪辑页的「停」不许把它的也停掉", async () => {
       const { projectId, url } = setup();
       let release!: () => void;
       state.gate = new Promise<void>((resolve) => { release = resolve; });
+      const stop = new AbortController();
+      const asked = listenToProjectAsset({ projectId, clipUrl: url, signal: stop.signal });
+      await vi.waitFor(() => expect(state.asr).toBe(1));
       await listenToProjectAsset({ projectId, waitMs: 20 });
-      await listenToProjectAsset({ projectId, clipUrl: url, waitMs: 20 });
-      stopListeningForCaptions(projectId);
+      stop.abort();
+      await asked;
       release();
       await expect(listenToProjectAsset({ projectId })).resolves.toMatchObject({ state: "heard" });
       expect(state).toMatchObject({ asr: 1, stopped: 0 });
