@@ -9,7 +9,8 @@ import path from "node:path";
 // 单节点 ↑、批量卡、双扣地图的端到端测试共用这一份，免得每份测试各搭一套、各漏一处真实边界。
 
 import { createApprovalReceiptAuthority } from "./approvalReceipt";
-import { createCanvasShotRuns, type CanvasConsentShot, type CanvasShotRequest } from "./appIntegrationCanvasShot";
+import type { ApprovedRequestFill } from "../shared/canvas/approvedRequest";
+import { createCanvasShotRuns, type CanvasConsentShot, type CanvasShotDeps, type CanvasShotRequest } from "./appIntegrationCanvasShot";
 import { createCanvasTransportProvider, type CanvasTaskResult, type CanvasTransport } from "./canvasTransportProvider";
 import { createProductionGenerationSubmission } from "../productionRun/productionGenerationSubmission";
 import { createProductionRunRepository } from "../productionRun/productionRunRepository";
@@ -49,6 +50,8 @@ export function setupCanvasShots(options: {
   /** 摇渲染层（交给观察者的那一笔收尾了）。缺省 = 接住；抛错 = 没有窗口 / 渲染层没接住。 */
   notifySettled?: (notice: CanvasShotSettledNotice) => Promise<unknown>;
   readProject?: () => WorkspaceProjectRecordV2 | null;
+  /** 主进程给一份请求报的价（点头时记一次，轮到时再对一次）。缺省 = 估不出。 */
+  quote?: CanvasShotDeps["quote"];
 } = {}) {
   const root = options.root ?? fs.mkdtempSync(path.join(os.tmpdir(), "nomi-canvas-shot-"));
   const imagePath = path.join(root, "assets", "out.png");
@@ -97,7 +100,7 @@ export function setupCanvasShots(options: {
       ...(options.now ? { now: options.now } : {}),
     }),
     previewBlock: async (_projectId, nodeId) => { previewCalls.push(nodeId); return options.previewBlock ?? null; },
-    quote: () => ({ known: false }),
+    quote: options.quote ?? (() => ({ known: false })),
     observe: (submission, projectId, runId) => { observed.push([projectId, runId]); options.observe?.(submission, projectId, runId); },
     notifySettled: async (notice) => { settled.push(notice); await options.notifySettled?.(notice); },
     notifyWithdrawn: async (notice) => { withdrawnNotices.push(notice); },
@@ -105,14 +108,18 @@ export function setupCanvasShots(options: {
   });
   followRunChange = runs.followRunChange;
   const gesture = { webContentsId: 7, frameId: 1, origin: "app://nomi" };
-  /** 单节点 ↑ 或批量卡上轮到的那一镜：渲染层「交」。 */
+  /** 单节点 ↑：渲染层把这一下点击同意的请求「交」过来。 */
   const submit = (nodeId: string, runRecordId: string, prompt?: string, extras?: Record<string, unknown>) => runs.submit({
     projectId: CANVAS_TEST_PROJECT, nodeId, runRecordId, vendor: vendorKey, request: canvasTestRequest(nodeId, prompt, extras), gesture, senderId: 7,
   });
-  /** 批量卡上点了确认：卡上列出的这几个节点各开一份出价。 */
-  const consent = (shots: Array<Pick<CanvasConsentShot, "nodeId" | "runRecordId">>, senderId = 7) => runs.consent({
+  /** 批量卡上点过头的那一镜轮到了：渲染层只交占位填什么。 */
+  const take = (nodeId: string, runRecordId: string, fill: ApprovedRequestFill = { request: 0, values: {} }) => runs.submit({
+    projectId: CANVAS_TEST_PROJECT, nodeId, runRecordId, fill, gesture, senderId: 7,
+  });
+  /** 批量卡上点了确认：卡上列出的这几个节点各开一份出价，封住各自的那一份请求（缺省 = 这个节点的 `canvasTestRequest`）。 */
+  const consent = (shots: Array<Pick<CanvasConsentShot, "nodeId" | "runRecordId"> & Partial<Pick<CanvasConsentShot, "approved" | "production">>>, senderId = 7) => runs.consent({
     projectId: CANVAS_TEST_PROJECT, senderId,
-    shots: shots.map((shot) => ({ ...shot, vendor: vendorKey, modelKey: "img-model", kind: "image" })),
+    shots: shots.map((shot) => ({ approved: { requests: [canvasTestRequest(shot.nodeId)], awaits: [] }, ...shot, vendor: vendorKey })),
   });
   const withdraw = (runRecordIds: string[], by: "removed" | "user_closed" | "stopped") => runs.withdraw({ projectId: CANVAS_TEST_PROJECT, runRecordIds, by });
   /** 这一下点击来自哪个窗口（节点 ↑、批量卡、付费卡交给画布的那几镜都是同一个渲染层窗口）。 */
@@ -123,5 +130,5 @@ export function setupCanvasShots(options: {
     if (decision.action !== "ask") throw new Error(`expected an ask decision, got ${decision.action}`);
     return decision.decisionId;
   };
-  return { root, repository, service, runs, vendor, observed, settled, withdrawnNotices, previewCalls, submit, consent, withdraw, receipts, gesture, senderId, resendDecisionFor };
+  return { root, repository, service, runs, vendor, observed, settled, withdrawnNotices, previewCalls, submit, take, consent, withdraw, receipts, gesture, senderId, resendDecisionFor };
 }

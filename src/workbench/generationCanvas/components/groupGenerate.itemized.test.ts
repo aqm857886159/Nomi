@@ -21,6 +21,10 @@ const mocks = vi.hoisted(() => ({
   edges: [] as GenerationCanvasEdge[],
 }))
 
+vi.mock('../runner/approvedCanvasRequest', async importOriginal => ({
+  ...await importOriginal<typeof import('../runner/approvedCanvasRequest')>(),
+  approveCanvasRequests: (await import('../runner/approvedCanvasRequestTestUtils')).approveAllForTest,
+}))
 vi.mock('../../../ui/toast', () => ({ toast: vi.fn(), useToastStore: { getState: () => ({ push: vi.fn(), remove: vi.fn() }) } }))
 vi.mock('../../api/taskApi', () => ({
   canvasOpenRuns: vi.fn(async () => []), consentCanvasShots: mocks.consentCanvasShots, withdrawCanvasShots: vi.fn() }))

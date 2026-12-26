@@ -10,6 +10,7 @@ import { tryConsumeFirstGenerationTelemetry } from '../onboarding/onboardingStat
 import { describeSurfaceFailure } from '../observability/classifyError'
 import type { CanvasOpenRunEntry, CanvasReleasePayload, CanvasResendDecidePayload, CanvasResendDecision } from '../../../electron/shared/canvas/canvasResendDecide'
 import type { CanvasScopeStamp } from '../../../electron/shared/canvas/canvasNodeScopeSnapshot'
+import type { ApprovedRequest, ApprovedRequestFill } from '../../../electron/shared/canvas/approvedRequest'
 import type { TaskResultLayer } from '../../../electron/shared/contracts/taskResultLayer'
 
 export type TaskKind =
@@ -251,12 +252,12 @@ export async function submitCanvasShotRun(input: {
   projectId: string
   nodeId: string
   runRecordId: string
+  /** 这一刻造出来的请求。单节点 ↑ 交的就是它；点过头的只拿它报用量，不交（主进程发的是封好的那一份）。 */
   vendor: string
   request: TaskRequestDto
-  resendDecisionId?: string
   scopeSnapshot?: string
   scopeStamp?: CanvasScopeStamp
-}): Promise<TaskResultDto> {
+} & ({ resendDecisionId?: string; fill?: never } | { fill: ApprovedRequestFill; resendDecisionId?: never })): Promise<TaskResultDto> {
   const desktop = requireDesktopRuntime('canvas generation')
   if (!desktop.tasks.canvasSubmit) throw new Error('canvas generation requires a newer desktop runtime')
   const telemetry = generationTelemetryContext(String(input.vendor || '').trim(), input.request, nowMs())
@@ -269,8 +270,7 @@ export async function submitCanvasShotRun(input: {
       ...(input.resendDecisionId ? { resendDecisionId: input.resendDecisionId } : {}),
       ...(input.scopeSnapshot ? { scopeSnapshot: input.scopeSnapshot } : {}),
       ...(input.scopeStamp ? { scopeStamp: input.scopeStamp } : {}),
-      vendor: String(input.vendor || '').trim(),
-      request: withTaskProjectIdentity(input.request, input.projectId),
+      ...(input.fill ? { fill: input.fill } : { vendor: String(input.vendor || '').trim(), request: withTaskProjectIdentity(input.request, input.projectId) }),
     }) as TaskResultDto
     if (telemetry) {
       if (isTerminalTaskStatus(response.status)) trackGenerationOutcome(desktop, telemetry, 'submit-terminal', response.status === 'succeeded' ? 'success' : 'failure', response.error)
@@ -309,16 +309,22 @@ export async function releaseCanvasShotRun(input: CanvasReleasePayload): Promise
  * 一镜的同意。`production` = 这一镜是 Agent 付费卡（或「直接生成」档）交给画布的那一镜：主进程把这个画布 Run 绑到那一次交接上
  * （`generation.handover.bind`），派发只认绑着的那一个；缺席 = 画布自己的批量（框选生成 / 分镜整批）。
  */
-export type CanvasConsentShot = { nodeId: string; runRecordId: string; vendor: string; modelKey: string; kind: string; production?: { runId: string; shotId: string } }
+export type CanvasConsentShot = { nodeId: string; runRecordId: string; vendor: string; approved: ApprovedRequest<TaskRequestDto>; production?: { runId: string; shotId: string } }
 
 /**
  * 批量卡上点了确认：卡上列出的每一镜在主进程各建一个单镜 Run，出价开着 = 这一镜他同意了（这一张卡就是这一份授权）。
- * 什么都还没交；轮到它时 `submitCanvasShotRun` 才冻住请求、批、交。主进程拒（没装好 / 出错）就抛，整批不开始、不花钱。
+ * 同意的是 `approved` 这一份请求：主进程此刻就封住，轮到它时 `submitCanvasShotRun` 只交占位里该填的产物，发的还是这一份。
+ * 什么都还没交；主进程拒（没装好 / 出错 / 这份请求站不住）就抛，整批不开始、不花钱。
  */
 export async function consentCanvasShots(input: { projectId: string; shots: CanvasConsentShot[] }): Promise<string[]> {
   const desktop = requireDesktopRuntime('canvas batch generation')
   if (!desktop.tasks.canvasConsent) throw new Error('canvas batch generation requires a newer desktop runtime')
-  return (await desktop.tasks.canvasConsent(input)).runIds
+  const shots = input.shots.map((shot) => {
+    const [first, ...rest] = shot.approved.requests
+    const seal = (request: TaskRequestDto) => withTaskProjectIdentity(request, input.projectId)
+    return { ...shot, approved: { ...shot.approved, requests: [seal(first), ...rest.map(seal)] as const } }
+  })
+  return (await desktop.tasks.canvasConsent({ projectId: input.projectId, shots })).runIds
 }
 
 /**

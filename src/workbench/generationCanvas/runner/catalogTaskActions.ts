@@ -2,6 +2,7 @@ import { admitNumber } from '../../../../electron/shared/videoCapabilities/param
 import { aspectRatioControlKey, imageDimensionRatio, isAutoOptionValue, parseAspectRatioValue } from '../../../../electron/shared/aspectRatioValue'
 import { builtinVendorKeyOfKey } from '../../../../electron/shared/builtinVendorIdentity'
 import { semanticCanvasNodeSnapshotFromGraph } from '../../../../electron/shared/canvas/canvasNodeScopeSnapshot'
+import { matchApprovedRequest } from '../../../../electron/shared/canvas/approvedRequest'
 import { withAssetLocalizationFeedback } from './assetLocalizationFeedback'
 import { getDesktopBridge } from '../../../desktop/bridge'
 import i18n from '../../../i18n'
@@ -381,6 +382,7 @@ export function buildCatalogTaskRequest(
 
 /**
  * 单镜 Run 路的「交」：与 runWorkbenchTaskByVendor 同形，主进程按这一次运行记录号建 / 认这个 Run。
+ * 单节点 ↑：这一下点击就是同意，把请求交过去。批量卡上点过头的：请求早就封在主进程，这里只交占位里该填的产物，交不了第二份请求。
  * 批量卡上的这一镜在轮到它之前被去掉 / 整批 × 了（主进程回 `canvas_generation_withdrawn`）：没交、没花钱，按取消收尾。
  */
 function canvasRunSubmitter(
@@ -389,14 +391,13 @@ function canvasRunSubmitter(
 ): NonNullable<CatalogTaskRunOptions['runTask']> {
   return async (vendor, request, projectId) => {
     if (!projectId) throw new Error('canvas generation requires a project')
+    const { approved, resendDecisionId, ...run } = canvasRun
+    const shot = { projectId, nodeId, ...run, vendor, request }
     try {
-      return await submitCanvasShotRun({
-        projectId,
-        nodeId,
-        ...canvasRun,
-        vendor,
-        request,
-      })
+      if (!approved) return await submitCanvasShotRun({ ...shot, ...(resendDecisionId ? { resendDecisionId } : {}) })
+      const fill = matchApprovedRequest(approved, request)
+      if (!fill) throw new Error('generation_input_changed')
+      return await submitCanvasShotRun({ ...shot, fill })
     } catch (error) {
       if (String(error instanceof Error ? error.message : error).includes('canvas_generation_withdrawn')) throw new LocalTaskCancelledError()
       throw error
@@ -412,6 +413,35 @@ function canvasRunFetcher(runRecordId: string): NonNullable<CatalogTaskRunOption
     if (!result) throw new Error(`canvas generation run not found: ${runRecordId}`)
     return { vendor: asTrimmedString(payload.vendor), result }
   }
+}
+
+/**
+ * 这一次要发的那一份请求，从节点到请求只走这里：对照目录定下发给谁 → 按定下的模型读参考 → 视频接力抽尾帧 → 造请求。
+ * 批量卡点头时（`approveCanvasRequests`）和轮到这一镜时造的是同一份，差的只有还没出的那几处占位。
+ */
+export async function prepareCatalogTaskRequest(
+  node: GenerationCanvasNode,
+  options: CatalogTaskRunOptions,
+  within: <T>(step: Promise<T>) => Promise<T> = (step) => step,
+): Promise<{ executableNode: GenerationCanvasNode; vendor: string; request: TaskRequestDto }> {
+  const executableNode = await within(resolveExecutableNodeFromCatalog(node, options))
+  const currentOptions = options.referenceContext
+    ? { ...options, references: resolveGenerationReferences(executableNode, options.referenceContext) }
+    : options
+  // Resolve video relay only after the final catalog projection; no later graph refresh may replace the extracted frame.
+  const references = currentOptions.references
+  if (getGenerationNodeExecutionKind(executableNode.kind) === 'video' && references?.relayFromVideoUrl) {
+    const videoUrl = references.relayFromVideoUrl
+    await within(applyRelayFirstFrame(references, options.projectTarget.projectId))
+    for (const slot of readParameterReferenceSlots(executableNode.meta)) {
+      // Generic image parameters can inherit explicit first_frame edges; video parameters keep the original clip.
+      if (slot.mediaKind !== 'video' && references.parameterReferenceUrls?.[slot.key] === videoUrl) {
+        references.parameterReferenceUrls[slot.key] = references.firstFrameUrl || null
+      }
+    }
+  }
+  const { vendor, request } = buildCatalogTaskRequest(executableNode, currentOptions)
+  return { executableNode, vendor, request }
 }
 
 export function runCatalogGenerationTask(
@@ -456,23 +486,7 @@ async function runCatalogGenerationTaskWithFeedback(
   const report = (phase: RunLifecyclePhase, identity: { taskId?: string; cancel?: TaskCancelRoute } = {}, ctx?: ProgressNarrationContext) =>
     options.onProgress?.({ ...identity, heartbeat: { phase, message: narrateProgress(phase, ctx) } })
   report('resolving')
-  const executableNode = await awaitWithinPhase(resolveExecutableNodeFromCatalog(node, options), guard)
-  const currentOptions = options.referenceContext
-    ? { ...options, references: resolveGenerationReferences(executableNode, options.referenceContext) }
-    : options
-  // Resolve video relay only after the final catalog projection; no later graph refresh may replace the extracted frame.
-  const references = currentOptions.references
-  if (getGenerationNodeExecutionKind(executableNode.kind) === 'video' && references?.relayFromVideoUrl) {
-    const videoUrl = references.relayFromVideoUrl
-    await awaitWithinPhase(applyRelayFirstFrame(references, projectId), guard)
-    for (const slot of readParameterReferenceSlots(executableNode.meta)) {
-      // Generic image parameters can inherit explicit first_frame edges; video parameters keep the original clip.
-      if (slot.mediaKind !== 'video' && references.parameterReferenceUrls?.[slot.key] === videoUrl) {
-        references.parameterReferenceUrls[slot.key] = references.firstFrameUrl || null
-      }
-    }
-  }
-  const { vendor, request } = buildCatalogTaskRequest(executableNode, currentOptions)
+  const { executableNode, vendor, request } = await prepareCatalogTaskRequest(node, options, (step) => awaitWithinPhase(step, guard))
 
   // 文本任务 → 走流式通道:逐 token 回调 onTextDelta(调用方要显示才给),
   // 终态直接返回(文本无轮询,流 resolve 即 succeeded),不走下面的 runTask + 轮询。runTask 覆盖项
@@ -515,7 +529,9 @@ async function runCatalogGenerationTaskWithFeedback(
   report('requesting')
   // ComfyUI 新协议允许客户端预生成 prompt UUID。先登记 WS、再 POST /prompt，极快任务的首事件也有归属；
   // 旧服若忽略该 UUID 并返回另一个 id，下方会切换 watcher，history 轮询始终照常兜底。
-  const requestedComfyPromptId = isComfyuiVendorKey(vendor) ? crypto.randomUUID() : ''
+  // 点过头的那一份里已经写着这个号（`approveCanvasRequests`），照它登记。
+  const requestedComfyPromptId = isComfyuiVendorKey(vendor)
+    ? asTrimmedString(options.canvasRun?.approved?.requests[0].extras?.comfyPromptId) || crypto.randomUUID() : ''
   if (requestedComfyPromptId) {
     request.extras = { ...(request.extras ?? {}), comfyPromptId: requestedComfyPromptId }
   }

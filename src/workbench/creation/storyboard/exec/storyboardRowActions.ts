@@ -1,5 +1,6 @@
 import { canvasOpenRuns } from '../../../api/taskApi'
 import { withProjectAction } from '../../../project/projectCanvasReadSurface'
+import { reportCanvasFeedback } from '../../../generationCanvas/components/canvasFeedback'
 import { groupGenerateRows } from '../../../generationCanvas/components/groupGenerate'
 import type { StoryboardActionGuard } from './storyboardActionGuard'
 import { autoReferenceFromCanvas } from './storyboardAutoReference'
@@ -46,7 +47,7 @@ import {
 } from './storyboardRowDrafts'
 import type { StoryboardRowRuntime } from './storyboardRowStatus'
 import { missingRequiredSlots } from '../shotRow/shotRowModel'
-import { confirmStoryboardPlanBatch, planRowTicked } from '../../../generationCanvas/spend/spendConfirm'
+import { confirmStoryboardPlanBatch, planRowTicked, settlePlanRows } from '../../../generationCanvas/spend/spendConfirm'
 import type { PlanRow } from '../../../shared/PlanRows'
 
 /**
@@ -319,17 +320,20 @@ function storyboardBatchSelection(ctx: RowActionContext, rows: readonly Storyboa
   return { rows: [...rows], anchors: cards.filter((anchor) => picked.has(anchor.id)) }
 }
 
-/** 卡上的行。行尾写的模型和清晰度读那一行随后真要发的草稿（报价也是它），不去翻方案里写了什么。 */
-async function storyboardBatchRows({ rows, anchors }: StoryboardBatchSelection, drafts: ReadonlyMap<string, readonly RowDraft[]>): Promise<PlanRow[]> {
-  const row = async (id: string, label: string, group: string): Promise<PlanRow> => {
+/** 卡上的行。行尾写的模型和清晰度读那一行随后真要发的草稿（报价也是它），不去翻方案里写了什么。用到哪张还没图的参考卡，镜头那行就要先有它。 */
+async function storyboardBatchRows(ctx: RowActionContext, { rows, anchors }: StoryboardBatchSelection, drafts: ReadonlyMap<string, readonly RowDraft[]>): Promise<PlanRow[]> {
+  const { cardsFor } = afterReferenceWave(ctx)
+  const nameOf = (anchor: PlanAnchor) => anchor.name.trim() || anchor.id
+  const row = async (id: string, label: string, group: string, cards: readonly PlanAnchor[] = []): Promise<PlanRow> => {
     const aside = await draftModelLine(drafts.get(id)?.at(-1))
-    return { id, label, checked: true, group, ...(aside ? { aside } : {}) }
+    const needs = cards.map((card) => ({ rowId: anchorRowId(card), missing: i18n.t('storyboardEditor.batch.needsReference', { name: nameOf(card) }) }))
+    return { id, label, checked: true, group, ...(aside ? { aside } : {}), ...(needs.length ? { needs } : {}) }
   }
-  return Promise.all([
-    ...anchors.map((anchor) => row(anchorRowId(anchor), anchor.name.trim() || anchor.id, i18n.t('storyboardEditor.batch.groupAnchors', { count: anchors.length }))),
+  return settlePlanRows(await Promise.all([
+    ...anchors.map((anchor) => row(anchorRowId(anchor), nameOf(anchor), i18n.t('storyboardEditor.batch.groupAnchors', { count: anchors.length }))),
     ...rows.map(({ shot }) => row(shotRowId(shot), i18n.t('storyboardEditor.batch.shotLabel', { index: shot.index, text: shot.prompt.trim() || shot.shotKind }),
-      i18n.t('storyboardEditor.batch.groupShots', { count: rows.length }))),
-  ])
+      i18n.t('storyboardEditor.batch.groupShots', { count: rows.length }), cardsFor([shot]))),
+  ]))
 }
 
 async function confirmStoryboardBatch(ctx: RowActionContext, rows: readonly StoryboardRowRuntime[]): Promise<StoryboardBatchSelection | null> {
@@ -346,8 +350,8 @@ async function confirmStoryboardBatch(ctx: RowActionContext, rows: readonly Stor
   const selection = storyboardBatchSelection(ctx, rows, occupied)
   if (selection.rows.length + selection.anchors.length === 0) return { rows: [], anchors: [], skipped }
   const drafts = await storyboardBatchDrafts(ctx, selection)
-  const planRows = await storyboardBatchRows(selection, drafts)
-  const checked = new Set(planRows.filter(planRowTicked).map((row) => row.id))
+  const planRows = await storyboardBatchRows(ctx, selection, drafts)
+  const checked = new Set(planRows.filter((row) => row.checked).map((row) => row.id))
   const ok = await confirmStoryboardPlanBatch({
     title: i18n.t('storyboardEditor.batch.title', { count: planRows.length }),
     confirmLabel: i18n.t('storyboardEditor.batch.confirm', { count: planRows.length }),
@@ -361,10 +365,11 @@ async function confirmStoryboardBatch(ctx: RowActionContext, rows: readonly Stor
     price: storyboardBatchPrice(drafts),
   })
   if (!ok) return null
+  const picked = new Set(settlePlanRows(planRows.map((row) => ({ ...row, checked: checked.has(row.id) }))).filter(planRowTicked).map((row) => row.id))
   return {
     skipped,
-    rows: selection.rows.filter((row) => checked.has(shotRowId(row.shot))),
-    anchors: selection.anchors.filter((anchor) => checked.has(anchorRowId(anchor))),
+    rows: selection.rows.filter((row) => picked.has(shotRowId(row.shot))),
+    anchors: selection.anchors.filter((anchor) => picked.has(anchorRowId(anchor))),
   }
 }
 
@@ -481,8 +486,11 @@ export async function runStoryboardBatch(
     }
   }
   if (confirmed.skipped && projectId) reportOpenRunSkips(projectId, confirmed.skipped)
-  // 这几镜要用的卡还有没出图的（没勾、没跑成、正在别处跑）：停在这里，不让镜头缺着参考发出去。
-  if (!landing?.placementOnly && afterReferenceWave(ctx).cardsFor(confirmed.rows.map(row => row.shot)).length > 0) return 'started'
+  // 卡上勾得到的镜头都带着它要的参考卡；到这里还缺图的只剩「点了确认以后图又没了」：停下、说一声，不让镜头缺着参考发出去。
+  if (!landing?.placementOnly && afterReferenceWave(ctx).cardsFor(confirmed.rows.map(row => row.shot)).length > 0) {
+    reportCanvasFeedback(i18n.t('storyboardEditor.batch.stoppedByAnchor'), 'warning', { projectId: projectId ?? '', identity: `storyboard-batch:reference-missing:${ctx.designId}`, reason: 'reference-missing' })
+    return confirmed.anchors.length ? 'started' : 'nothing-to-run'
+  }
   if (!landing?.placementOnly) ctx.plan = ctx.actionGuard
     ? await ctx.actionGuard.refreshReferences()
     : autoReferenceFromCanvas(ctx.plan, ctx.designId, canvasState().nodes, useGenerationQueueStore.getState().entries)

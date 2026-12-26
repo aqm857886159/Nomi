@@ -4,7 +4,9 @@ vi.mock('../../../../config/useModelOptions', () => ({ preloadModelOptions: asyn
 import { beforeEach, expect, it, vi } from 'vitest'
 import { runStoryboardBatch, regenerateShotRow, generateShotRow, generateAnchorCard } from './storyboardRowActions'
 import { useGenerationCanvasStore } from '../../../generationCanvas/store/generationCanvasStore'
-import { useSpendConfirmStore } from '../../../generationCanvas/spend/spendConfirm'
+import { planRowTicked, useSpendConfirmStore } from '../../../generationCanvas/spend/spendConfirm'
+import type { PlanRow } from '../../../shared/PlanRows'
+import i18n from '../../../../i18n'
 import { getActiveCanvasGestureContext, withCanvasGestureContext, type CanvasGestureContext } from '../../../generationCanvas/events/canvasGestureContext'
 import { deriveStoryboardRowRuntimes } from './storyboardRowStatus'
 import type { PlanShot } from '../../../generationCanvas/agent/storyboardPlan'
@@ -91,6 +93,30 @@ it('stops before shot dispatch when a selected reference card has no result', as
   expect(nodes.map(node => node.meta?.anchorId)).toEqual(['actor'])
   expect(calls.confirm).toHaveBeenCalledOnce()
   expect(calls.confirm.mock.calls[0][0].waves.flat()).toEqual([nodes[0].id])
+})
+
+it('去掉参考卡的勾：用到它的镜头当场灰掉写明要先出哪张，确认后只发用不到它的那一镜', async () => {
+  const anchor = { id: 'actor', kind: 'character' as const, carrier: 'visual' as const, name: 'Actor', description: 'Actor' }
+  const shots = ['Actor at the door', 'Empty street'].map((prompt, index) => ({ index: index + 1, shotId: `s${index + 1}`, shotKind: 'image' as const, durationSec: 2, anchorIds: [], prompt }))
+  let shown: readonly PlanRow[] = []
+  useSpendConfirmStore.setState({ pending: null, queue: [], requestConfirm: async (request) => {
+    // 真勾选口：去掉参考卡那一行，卡上其余的行跟着变成什么样。
+    useSpendConfirmStore.setState({ pending: { ...request, resolve: () => {} } })
+    useSpendConfirmStore.getState().togglePlanRow(request.planRows!.find((row) => row.id === 'anchor:actor')!, false)
+    shown = useSpendConfirmStore.getState().pending!.planRows!
+    return true
+  } })
+  await runStoryboardBatch(
+    { initiator: 'user' as const, documentId: 'doc', designId: 'design', plan: { title: 'Reference', anchors: [anchor], shots } },
+    runtimeRows(shots),
+  )
+  expect(shown.map((row) => [row.id, planRowTicked(row), row.blocked])).toEqual([
+    ['anchor:actor', false, undefined],
+    ['shot:s1', false, i18n.t('storyboardEditor.batch.needsReference', { name: 'Actor' })],
+    ['shot:s2', true, undefined],
+  ])
+  expect(calls.confirm).toHaveBeenCalledOnce()
+  expect(useGenerationCanvasStore.getState().nodes.map((node) => node.prompt)).toEqual(['Empty street'])
 })
 
 it('dispatches selected reference cards before the shots that consume them', async () => {

@@ -21,6 +21,10 @@ import { createDefaultWorkbenchProjectPayload, type WorkbenchProjectRecordV1 } f
 
 const calls = vi.hoisted(() => ({ execute: vi.fn(), disk: new Map<string, WorkbenchProjectRecordV1>(), confirm: vi.fn(), submit: vi.fn(), consent: vi.fn() }))
 const applyCanvasNodePatch = vi.hoisted(() => vi.fn())
+vi.mock('./approvedCanvasRequest', async importOriginal => ({
+  ...await importOriginal<typeof import('./approvedCanvasRequest')>(),
+  approveCanvasRequests: (await import('./approvedCanvasRequestTestUtils')).approveAllForTest,
+}))
 vi.mock('../../../desktop/bridge', () => ({
   getDesktopBridge: () => ({ projects: { applyCanvasNodePatch } }),
 }))

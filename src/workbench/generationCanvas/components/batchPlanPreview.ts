@@ -1,4 +1,4 @@
-import { generationNodeLedger, spendCostKind, spendCostKindForNodes } from '../spend/spendConfirm'
+import { spendCostKind, spendCostKindForNodes } from '../spend/spendConfirm'
 import { classifyGenerationError } from '../../observability/classifyError'
 import { declareStoreLifetime } from '../../project/storeLifetime'
 // 批量执行计划预览态(harness S2b,样张方案 A:画布原位确认)。
@@ -11,9 +11,8 @@ import { captureApprovedGenerationInputs, type RunGraph, type RunProjectTarget }
 import { type GenerationConfirmationGuards } from '../runner/generationRunController'
 import { runGenerationNodesByPlan } from '../runner/generationRunWaves'
 import { confirmGenerationSpend, describeGenerationCost, generationCostContextForNodes, planRowTicked, withGenerationEtaStats } from '../spend/spendConfirm'
-import { canvasOpenRuns, consentCanvasShots, withdrawCanvasShots, type CanvasConsentShot } from '../../api/taskApi'
-import { selectedModelKey, selectedVendor } from '../runner/catalogTaskResolve'
-import { createRunId } from '../store/canvasIds'
+import { canvasOpenRuns, consentCanvasShots, withdrawCanvasShots } from '../../api/taskApi'
+import { approveCanvasRequests, consentRecordIds, consentsOf, type CanvasConsent, type CanvasConsents } from '../runner/approvedCanvasRequest'
 import { narrowGenerationScope, type GenerationScopePlan } from '../../../../electron/shared/agentCapabilities/generationShotScope'
 import { scopeFactsOf, type ScopeGraph } from '../runner/generationScopeFacts'
 import type { GenerationRunOutcome } from '../runner/generationRunOutcome'
@@ -103,20 +102,14 @@ export function describeBlockedNotice(plan: Pick<GenerationScopePlan, 'blocked'>
 }
 
 /**
- * 卡上点了确认之后，把这一批里的每一个媒体节点在主进程开一份出价（一镜一个单镜 Run，出价开着 = 这一镜他同意了）。
- * 文本节点不在里面。返回节点 → 运行记录号与主进程的 Run 号；没有媒体节点时都是空的。
+ * 卡上点了确认之后，这一批里每一个要花钱的节点：先把要发的那一份请求造好，再交主进程各开一份出价并封住它
+ * （一镜一个单镜 Run，出价开着 = 这一镜这一份请求他同意了）。文本节点不在里面。
  */
-async function consentMediaNodes(ids: readonly string[], projectId: string): Promise<{ recordIds: Map<string, string>; runIds: string[] }> {
-  const nodesById = new Map(useGenerationCanvasStore.getState().nodes.map((n) => [n.id, n]))
-  const shots: CanvasConsentShot[] = []
-  for (const id of ids) {
-    const node = nodesById.get(id)
-    if (!node || generationNodeLedger(node) !== 'run') continue
-    shots.push({ nodeId: id, runRecordId: createRunId(id), vendor: selectedVendor(node), modelKey: selectedModelKey(node), kind: node.kind })
-  }
-  if (shots.length === 0) return { recordIds: new Map(), runIds: [] }
-  const runIds = await consentCanvasShots({ projectId, shots })
-  return { recordIds: new Map(shots.map((shot) => [shot.nodeId, shot.runRecordId])), runIds }
+async function consentMediaNodes(plan: GenerationScopePlan, projectTarget: RunProjectTarget): Promise<{ consents: Map<string, CanvasConsent>; runIds: string[]; unsendable: Map<string, Error> }> {
+  const { nodes, edges } = useGenerationCanvasStore.getState()
+  const { shots, unsendable } = await approveCanvasRequests({ plan, graph: { nodes, edges }, projectTarget })
+  const runIds = shots.length ? await consentCanvasShots({ projectId: projectTarget.projectId, shots }) : []
+  return { consents: new Map(consentsOf(shots)), runIds, unsendable }
 }
 
 /**
@@ -210,12 +203,11 @@ export async function confirmAndRunPlan(
     ids = executionPlan.waves.flat()
     assertApprovedInputs = captureApprovedGenerationInputs(ids)
   }
-  const consented = await consentMediaNodes(ids, project.binding.projectId)
-  const consentNodeIds = [...consented.recordIds.keys()]
-  const canvasRunRecordIds = consented.recordIds
+  const { consents, runIds: consentedRunIds, unsendable } = await consentMediaNodes(executionPlan, project.binding)
+  const consentNodeIds = [...consents.keys()]
   // 开出价那一下（一次 IPC）里换了项目：还没交任何东西，收回刚开的出价，这一批算没开始（与提交前换项目 = 取消同一条）。
   if (!isProjectExecutionContextCurrent(project)) {
-    withdrawCanvasShots({ projectId: project.binding.projectId, runRecordIds: [...canvasRunRecordIds.values()], by: 'stopped' })
+    withdrawCanvasShots({ projectId: project.binding.projectId, runRecordIds: [...consentRecordIds(consents).values()], by: 'stopped' })
     return 'unavailable'
   }
   // All asynchronous approval and consent work has completed. Nothing may await before enqueue.
@@ -227,18 +219,19 @@ export async function confirmAndRunPlan(
       ids = executionPlan.waves.flat()
       // 剔掉的、以及因此拦下「等上游」的，出价都收回。
       const running = new Set(ids)
-      const removed = [...canvasRunRecordIds].filter(([id]) => !running.has(id))
+      const removed = [...consentRecordIds(consents)].filter(([id]) => !running.has(id))
       if (removed.length) withdrawCanvasShots({ projectId: project.binding.projectId, runRecordIds: removed.map(([, record]) => record), by: 'stopped' })
-      for (const [id] of removed) canvasRunRecordIds.delete(id)
+      for (const [id] of removed) consents.delete(id)
     }
   }
   if (!ids.length) return 'nothing-to-run'
-  options.onConsented?.(consented.runIds.filter((_, index) => ids.includes(consentNodeIds[index])))
+  options.onConsented?.(consentedRunIds.filter((_, index) => ids.includes(consentNodeIds[index])))
   await runPlanWithToasts(executionPlan, {
     project, placement: options.placement, skippedOpenRuns: skippedBeforeStart,
     assertAuthorCurrent: options.assertAuthorCurrent,
     assertApprovedInputs,
-    canvasRunRecordIds,
+    canvasConsents: consents,
+    unsendable,
     concurrency: options.concurrency,
   })
   return 'started'
@@ -257,10 +250,10 @@ function reportBlockedPlan(plan: GenerationScopePlan, projectId: string) {
 }
 
 /** 按计划真实生成 + 可行动的失败反馈。「全部生成」与 S6b agent 受理路径共用(单一执行口)。
- * canvasRunRecordIds：卡上点了确认后主进程为要花钱的节点开好的出价（节点 → 运行记录号），每个节点交的时候认它。 */
+ * canvasConsents：卡上点了确认后每一个要花钱的节点手里的同意；unsendable：点头时就造不出请求的，轮到时照原因记失败。 */
 export async function runPlanWithToasts(
   plan: GenerationScopePlan,
-  options: { placement: BatchPlacement; skippedOpenRuns?: number; assertAuthorCurrent?: (graph: RunGraph, executingNodeId: string) => Promise<void>; assertApprovedInputs?: (graph: RunGraph, executingNodeId: string) => void; canvasRunRecordIds?: ReadonlyMap<string, string>; concurrency?: number; project: ProjectExecutionContext },
+  options: { placement: BatchPlacement; skippedOpenRuns?: number; assertAuthorCurrent?: (graph: RunGraph, executingNodeId: string) => Promise<void>; assertApprovedInputs?: (graph: RunGraph, executingNodeId: string) => void; canvasConsents?: CanvasConsents; unsendable?: ReadonlyMap<string, Error>; concurrency?: number; project: ProjectExecutionContext },
 ): Promise<void> {
   // 运行属于发起它的项目：身份（target）在这里定死，之后用户切项目也照样落回原项目。
   const target: RunProjectTarget = options.project.binding
@@ -270,14 +263,15 @@ export async function runPlanWithToasts(
   const notice = describeBlockedNotice(plan)
   // Progress is already projected by nodes and the task center. Each paid run owns
   // its recovery action; unrelated batches must not overwrite one global slot.
-  const consentKey = options.canvasRunRecordIds?.size ? [...options.canvasRunRecordIds.values()].sort()[0] : undefined
+  const consentKey = [...consentRecordIds(options.canvasConsents).values()].sort()[0]
   const notificationId = `${BATCH_RUN_TOAST_ID}:${projectId}:${consentKey ?? waves.flat().slice().sort().map(encodeURIComponent).join(':')}`
   try {
     const result = await runGenerationNodesByPlan(plan, {
       assertAuthorCurrent: options.assertAuthorCurrent,
       assertApprovedInputs: options.assertApprovedInputs,
       target,
-      ...(options.canvasRunRecordIds?.size ? { canvasRunRecordIds: options.canvasRunRecordIds } : {}),
+      ...(options.canvasConsents?.size ? { canvasConsents: options.canvasConsents } : {}),
+      ...(options.unsendable?.size ? { unsendable: options.unsendable } : {}),
       ...(options.concurrency === undefined ? {} : { concurrency: options.concurrency }),
     })
     const okCount = result.successes.length

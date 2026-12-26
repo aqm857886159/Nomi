@@ -214,16 +214,17 @@ describe("canvas batch consent and withdrawal", () => {
 
   it("consent passes the validated shots and the real sender, never a payload-claimed owner", async () => {
     const { consentCanvasShots } = core();
-    const shot = { nodeId: "node-1", runRecordId: "r1", vendor: "acme", modelKey: "m", kind: "image", senderId: 999 };
+    const approved = { requests: [{ kind: "text_to_image", prompt: "雨夜", extras: { modelKey: "m", projectId: "project-a", nodeId: "node-1" } }], awaits: [] };
+    const shot = { nodeId: "node-1", runRecordId: "r1", vendor: "acme", approved, senderId: 999 };
     await expect(call("canvas-consent", sender(51), { projectId: "project-a", shots: [shot], senderId: 999 })).resolves.toEqual({ runIds: ["canvas-r1"] });
-    expect(consentCanvasShots).toHaveBeenCalledWith({ projectId: "project-a", senderId: 51, shots: [{ nodeId: "node-1", runRecordId: "r1", vendor: "acme", modelKey: "m", kind: "image" }] });
+    expect(consentCanvasShots).toHaveBeenCalledWith({ projectId: "project-a", senderId: 51, shots: [{ nodeId: "node-1", runRecordId: "r1", vendor: "acme", approved }] });
     expect(mocks.guard).toHaveBeenCalled();
   });
 
   it("consent refuses an empty card or a shot without its identity: nothing is opened", async () => {
     const { consentCanvasShots } = core();
     await expect(call("canvas-consent", sender(52), { projectId: "project-a", shots: [] })).rejects.toThrow(/consent is invalid/);
-    await expect(call("canvas-consent", sender(52), { projectId: "project-a", shots: [{ nodeId: "node-1", vendor: "acme", kind: "image" }] })).rejects.toThrow(/consent is invalid/);
+    await expect(call("canvas-consent", sender(52), { projectId: "project-a", shots: [{ nodeId: "node-1", vendor: "acme", approved: { requests: [{ kind: "text_to_image", prompt: "雨夜" }], awaits: [] } }] })).rejects.toThrow(/consent is invalid/);
     expect(consentCanvasShots).not.toHaveBeenCalled();
   });
 

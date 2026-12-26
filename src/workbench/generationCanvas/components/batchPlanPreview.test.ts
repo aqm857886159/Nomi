@@ -4,6 +4,7 @@ import { batchPlacement } from './batchPlacement'
 import { BATCH_RUN_TOAST_ID, describeBlockedNotice, runPlanWithToasts } from './batchPlanPreview'
 import { planCanvasGenerationScope } from '../runner/generationScopeFacts'
 import { runGenerationNodesByPlan } from '../runner/generationRunWaves'
+import { consentsForTest } from '../runner/approvedCanvasRequestTestUtils'
 import { withProjectAction, type ProjectExecutionContext } from '../../project/projectCanvasReadSurface'
 import { createProjectSessionTestHarness, testProjectBinding, type ProjectSessionTestHarness } from '../../project/projectSessionTestHarness'
 import type { GenerationCanvasEdge, GenerationCanvasNode } from '../model/generationCanvasTypes'
@@ -18,6 +19,10 @@ const mocks = vi.hoisted(() => ({
   edges: [] as GenerationCanvasEdge[],
 }))
 
+vi.mock('../runner/approvedCanvasRequest', async importOriginal => ({
+  ...await importOriginal<typeof import('../runner/approvedCanvasRequest')>(),
+  approveCanvasRequests: (await import('../runner/approvedCanvasRequestTestUtils')).approveAllForTest,
+}))
 vi.mock('../../../ui/toast', () => ({
   toast: mocks.toast,
   useToastStore: { getState: () => ({ push: mocks.toastPush }) },
@@ -132,12 +137,12 @@ describe('runPlanWithToasts concurrency', () => {
   it('passes the chosen concurrency to the dependency-wave runner', async () => {
     const dependencyPlan = planOf(['a'])
 
-    const canvasRunRecordIds = new Map([['a', 'run-a-1']])
-    await runPlanWithToasts(dependencyPlan, { canvasRunRecordIds, concurrency: 4, placement: origin(), project: openProject() })
+    const canvasConsents = consentsForTest({ a: 'run-a-1' })
+    await runPlanWithToasts(dependencyPlan, { canvasConsents, concurrency: 4, placement: origin(), project: openProject() })
 
     expect(runGenerationNodesByPlan).toHaveBeenCalledWith(dependencyPlan, {
       target: testProjectBinding('project-a'),
-      canvasRunRecordIds,
+      canvasConsents,
       concurrency: 4,
       // 托管决定必须原样透传到波次运行器——中途丢了就等于让 runner 自己去问（F16b 第二张卡）。
     })

@@ -12,6 +12,10 @@ export type PlanRow = Readonly<{
   disabled?: boolean
   group?: string
   aside?: string
+  /** 这一行要先有哪几行；缺了哪一行，这一行就写哪一句。 */
+  needs?: readonly Readonly<{ rowId: string; missing: string }>[]
+  /** 此刻缺着的那一行对应的那一句（`settlePlanRows` 算的）：这一行灰着、行尾写它，补上了自己恢复。 */
+  blocked?: string
 }>
 
 /** The single checklist row used by paid plan cards and storyboard batch confirmation. */
@@ -44,8 +48,8 @@ export function PlanRows({
             <input
               type="checkbox"
               aria-label={row.label}
-              checked={row.checked}
-              disabled={row.disabled}
+              checked={row.checked && !row.blocked}
+              disabled={row.disabled || Boolean(row.blocked)}
               onChange={(event) => onToggle(row, event.target.checked)}
               className="mt-0.5 size-3.5 shrink-0 accent-nomi-accent"
             />
@@ -57,10 +61,10 @@ export function PlanRows({
                 </summary>
                 <pre className="m-0 mt-1 whitespace-pre-wrap break-all font-nomi-mono text-micro text-nomi-ink-40">{row.technical}</pre>
               </details>
-            ) : row.aside ? (
+            ) : row.blocked || row.aside ? (
               <div className="flex min-w-0 flex-1 items-baseline gap-2">
                 <div className="min-w-0 flex-1 truncate">{labelContent(row)}</div>
-                <span className="shrink-0 text-micro text-nomi-ink-40" data-v4-block="plan-aside">{row.aside}</span>
+                <span className="max-w-[60%] shrink-0 truncate text-micro text-nomi-ink-40" data-v4-block="plan-aside">{row.blocked ?? row.aside}</span>
               </div>
             ) : (
               <div className="min-w-0 flex-1">{labelContent(row)}</div>

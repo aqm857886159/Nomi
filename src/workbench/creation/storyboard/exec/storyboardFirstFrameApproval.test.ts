@@ -25,6 +25,10 @@ const health: ModelCatalogHealthDto = { ok: true, counts: { vendors: 1, enabledV
     kind: kind as 'image' | 'video', enabledModels: 1, executableModels: 1 })), issues: [] }
 // Replace catalog IPC and supplier/approval endpoints, retaining the actual model
 // projection, row action, confirmation funnel, input guard and wave runner.
+vi.mock('../../../generationCanvas/runner/approvedCanvasRequest', async importOriginal => ({
+  ...await importOriginal<typeof import('../../../generationCanvas/runner/approvedCanvasRequest')>(),
+  approveCanvasRequests: (await import('../../../generationCanvas/runner/approvedCanvasRequestTestUtils')).approveAllForTest,
+}))
 vi.mock('../../../api/modelCatalogApi', () => ({
   listWorkbenchModelCatalogModels: async ({ kind }: { kind: string }) => models.filter(model => model.kind === kind),
   listWorkbenchModelCatalogVendors: async () => [{ key: 'approval-fixture', name: 'Fixture', enabled: true, authType: 'none', createdAt: 't', updatedAt: 't' }],

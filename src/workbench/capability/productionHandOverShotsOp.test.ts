@@ -14,6 +14,10 @@ const world = vi.hoisted(() => ({
   dispatches: [] as Array<{ waves: string[][]; options: Record<string, unknown> }>,
 }))
 
+vi.mock('../generationCanvas/runner/approvedCanvasRequest', async importOriginal => ({
+  ...await importOriginal<typeof import('../generationCanvas/runner/approvedCanvasRequest')>(),
+  approveCanvasRequests: (await import('../generationCanvas/runner/approvedCanvasRequestTestUtils')).approveAllForTest,
+}))
 vi.mock('../project/projectCanvasReadSurface', () => ({
   withProjectAction: (run: (project: unknown) => unknown) => run({
     binding: { projectId: world.projectId, immutableProjectUuid: 'u1', projectGeneration: 1 },
@@ -42,6 +46,7 @@ vi.mock('../generationCanvas/runner/generationRunWaves', () => ({
 
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import type { GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
+import type { CanvasConsents } from '../generationCanvas/runner/approvedCanvasRequest'
 import { handOverShotsOp } from './productionHandOverShotsOp'
 
 function shot(id: string, extra: Partial<GenerationCanvasNode> = {}): GenerationCanvasNode {
@@ -80,7 +85,7 @@ describe('handOverShotsOp', () => {
       ['n1', { runId: 'run-1', shotId: 's1' }],
       ['n2', { runId: 'run-1', shotId: 's2' }],
     ])
-    expect(world.consents[0]!.shots.every((consent) => consent.vendor === 'apimart' && consent.modelKey === 'doubao-seedance-2.0' && typeof consent.runRecordId === 'string')).toBe(true)
+    expect(world.consents[0]!.shots.every((consent) => Boolean(consent.approved) && typeof consent.runRecordId === 'string')).toBe(true)
   })
 
   it('派发走画布批量那一条：依赖波次 + claimAdmittedByHost + 同一份同意的 Run 号', async () => {
@@ -90,9 +95,9 @@ describe('handOverShotsOp', () => {
     const { waves, options } = world.dispatches[0]!
     expect(waves).toEqual([['n1', 'n2']])
     expect(options.claimAdmittedByHost).toBe(true)
-    const recordIds = options.canvasRunRecordIds as Map<string, string>
-    expect([...recordIds.keys()]).toEqual(['n1', 'n2'])
-    expect([...recordIds.values()]).toEqual(world.consents[0]!.shots.map((consent) => consent.runRecordId))
+    const consents = options.canvasConsents as CanvasConsents
+    expect([...consents.keys()]).toEqual(['n1', 'n2'])
+    expect([...consents.values()].map((consent) => consent.runRecordId)).toEqual(world.consents[0]!.shots.map((consent) => consent.runRecordId))
   })
 
   it('派发里本镜挂在提交前：这一镜的同意当场收回（by stopped，主进程按没发出去落定）；成功的不动', async () => {
@@ -102,8 +107,8 @@ describe('handOverShotsOp', () => {
     const onNodeResult = options.onNodeResult as (event: { ok: boolean; nodeId: string; error?: Error }) => void
     onNodeResult({ ok: true, nodeId: 'n1' })
     onNodeResult({ ok: false, nodeId: 'n2', error: new Error('inputs changed') })
-    const recordIds = options.canvasRunRecordIds as Map<string, string>
-    expect(world.withdrawals).toEqual([{ projectId: 'p1', runRecordIds: [recordIds.get('n2')], by: 'stopped' }])
+    const consents = options.canvasConsents as CanvasConsents
+    expect(world.withdrawals).toEqual([{ projectId: 'p1', runRecordIds: [consents.get('n2')?.runRecordId], by: 'stopped' }])
   })
 
   it('项目不是这一个 → 全部没发出去（project_not_open），一镜都不开同意', async () => {

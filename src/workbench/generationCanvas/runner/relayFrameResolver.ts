@@ -1,6 +1,7 @@
 import type { ResolvedGenerationReferences } from './generationReferenceResolver'
 import i18n from '../../../i18n'
 import { getDesktopBridge } from '../../../desktop/bridge'
+import { awaitedFrameOf } from '../../../../electron/shared/canvas/approvedRequest'
 
 /**
  * **接力帧解析器（唯一真相源）**：把「first_frame 边的源是视频」这件事，统一收口成
@@ -25,6 +26,14 @@ export async function applyRelayFirstFrame(
   // ① 已有现成尾帧 URL（return_last_frame 链）→ 直接复用，零抽帧成本。
   if (references.lastFrameUrl) {
     references.firstFrameUrl = references.lastFrameUrl
+    delete references.relayFromVideoUrl
+    return
+  }
+
+  // 这段视频在同一批里还没出（点头那一刻造请求）→ 尾帧也先占位，轮到这一镜时才真抽。
+  const awaited = awaitedFrameOf(relayVideoUrl)
+  if (awaited) {
+    references.firstFrameUrl = awaited
     delete references.relayFromVideoUrl
     return
   }

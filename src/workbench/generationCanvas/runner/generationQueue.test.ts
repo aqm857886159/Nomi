@@ -34,6 +34,7 @@ import { planCanvasGenerationScope } from './generationScopeFacts'
 import type { GenerationCanvasEdge, GenerationCanvasNode, GenerationNodeResult } from '../model/generationCanvasTypes'
 import { createProjectSessionTestHarness, type ProjectSessionTestHarness } from '../../project/projectSessionTestHarness'
 import type { ProjectBinding } from '../../../../electron/shared/projectBinding'
+import { consentsForTest } from './approvedCanvasRequestTestUtils'
 
 vi.mock('../../api/taskApi', () => ({
   canvasOpenRuns: vi.fn(async () => []),
@@ -111,7 +112,7 @@ describe('生成队列外化', () => {
       let untouched = ''
       const result = await runGenerationNodesByPlan(planOf([[first], [next], [third]]), {
         target: projectTarget, concurrency: 1, assertApprovedInputs: captureApprovedGenerationInputs(ids),
-        ...(entry === 'card' ? { canvasRunRecordIds: new Map(ids.map(id => [id, 'paid-' + id])) } : {}),
+        ...(entry === 'card' ? { canvasConsents: consentsForTest(Object.fromEntries(ids.map(id => [id, 'paid-' + id]))) } : {}),
         executor: async node => {
           if (node.id === next) {
             untouched = firstNode()
@@ -157,7 +158,7 @@ describe('生成队列外化', () => {
       }
       if (entry === 'single') await runGenerationNode(id, { ...options, ledger: 'run' })
       else await runGenerationNodesByPlan(planOf([[id]]), {
-        ...options, ...(entry === 'card' ? { canvasRunRecordIds: new Map([[id, 'paid-' + id]]) } : {}),
+        ...options, ...(entry === 'card' ? { canvasConsents: consentsForTest({ [id]: 'paid-' + id }) } : {}),
       })
       expect(calls).toEqual(['镜头 1'])
       expect(receipts[0]?.effects).toEqual(['running'])

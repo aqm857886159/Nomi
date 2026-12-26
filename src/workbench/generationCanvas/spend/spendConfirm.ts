@@ -16,7 +16,13 @@ import type { PriceCandidate } from './useNodePricePreview'
 
 /** 付费卡上这一行这次算不算进去（勾着且没锁）。确认后真跑哪几项、卡上合计算哪几项，都只认这一个判据。 */
 export function planRowTicked(row: PlanRow): boolean {
-  return row.checked && !row.disabled
+  return row.checked && !row.disabled && !row.blocked
+}
+
+/** 要先有的那一行没勾、或根本不在这张卡上 → 这一行这次发不出去：灰着写明缺什么，不让他点了确认却一声不吭。 */
+export function settlePlanRows(rows: readonly PlanRow[]): PlanRow[] {
+  const ticked = new Set(rows.filter((row) => row.checked && !row.disabled).map((row) => row.id))
+  return rows.map((row) => row.needs ? { ...row, blocked: row.needs.find((need) => !ticked.has(need.rowId))?.missing } : row)
 }
 export type { PlanRow }
 
@@ -205,8 +211,8 @@ export const useSpendConfirmStore = create<SpendConfirmState>()((set, get) => ({
   },
   togglePlanRow: (row, checked) => {
     const p = get().pending
-    if (!p?.planRows || row.disabled) return
-    set({ pending: { ...p, planRows: p.planRows.map((candidate) => (candidate === row || (row.id !== undefined && candidate.id === row.id) ? { ...candidate, checked } : candidate)) } })
+    if (!p?.planRows || row.disabled || row.blocked) return
+    set({ pending: { ...p, planRows: settlePlanRows(p.planRows.map((candidate) => (candidate === row || (row.id !== undefined && candidate.id === row.id) ? { ...candidate, checked } : candidate))) } })
     p.onPlanToggle?.(row, checked)
   },
 }))
