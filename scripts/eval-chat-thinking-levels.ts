@@ -843,10 +843,11 @@ export async function writeProbeReportFile(outPath: string, content: string): Pr
     await fs.mkdir(path.dirname(resolved), { recursive: true });
     await fs.writeFile(resolved, content, 'utf8');
   } catch (error) {
-    const rawCode =
-      error && typeof error === 'object' && 'code' in error && typeof (error as NodeJS.ErrnoException).code === 'string'
+    const candidateCode =
+      error && typeof error === 'object' && 'code' in error
         ? (error as NodeJS.ErrnoException).code
-        : '';
+        : undefined;
+    const rawCode = typeof candidateCode === 'string' ? candidateCode : '';
     failedCode = /^[A-Z0-9_]+$/.test(rawCode) ? rawCode : 'WRITE_FAILED';
   }
   if (failedCode !== null) {
