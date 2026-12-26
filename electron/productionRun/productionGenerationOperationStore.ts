@@ -1,3 +1,4 @@
+import { productionShotIdForNode } from "../shared/productionShotJobs";
 import { anySubmissionMayHaveReachedProvider } from "../shared/productionShotJobs";
 import { GenerationOperationNotFoundError, ProductionRunNotFoundError } from './productionRunErrors';
 import type { GenerationOperation, GenerationOperationDraftShot, GenerationOperationStore } from "../capabilityCore/mcpGenerationTools";
@@ -181,6 +182,15 @@ export function createProductionGenerationOperationStore(
       return operation;
     },
     read,
+    canvasShots(projectId, ids) {
+      return (hooks.listRuns?.(projectId) ?? []).flatMap(run => {
+        const plan = run.generationPlan;
+        if (run.projectId !== projectId || run.origin.sourceDocument || !plan) return [];
+        const nodes = ids.map(id => ({ id, shot: productionShotIdForNode(run, id) }));
+        return (plan.shots?.length ? plan.shots : [{ shotId: plan.candidate.candidateId, title: undefined }])
+          .map(({ shotId, title }) => ({ operationId: plan.operationId, shotId, title, nodeIds: nodes.filter(n => n.shot === shotId).map(n => n.id) }));
+      });
+    },
     findGeneratingDuplicate(projectId, operation) {
       if (!hooks.listRuns) return undefined;
       const isGenerating = (run: ProductionRun): boolean => {
@@ -207,6 +217,19 @@ export function createProductionGenerationOperationStore(
         && isGenerating(run)
         && frozenPlanContent(run.generationPlan) === target,
       )?.runId;
+    },
+    async append(current, shots, now) {
+      const { projectId, operationId, runRevision } = current;
+      if (runRevision === undefined) throw new Error("generation_revision_required");
+      const result = await owner.command(projectId, operationId, {
+        commandId: `generation.append:${operationId}:${runRevision}`,
+        expectedRevision: runRevision,
+        type: "generation.append", payload: { shots }, issuedAt: now,
+      });
+      const operation = operationFromRun(result.run);
+      if (!operation) throw new Error("Production Run lost its generation plan");
+      notifyPlanChanged(projectId, operationId);
+      return operation;
     },
     async patch(projectId, operationId, patch, now, shotId, target, envelope) {
       const current = read(projectId, operationId);

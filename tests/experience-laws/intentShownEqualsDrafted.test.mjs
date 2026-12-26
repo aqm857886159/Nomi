@@ -27,18 +27,18 @@ const CASES = [
   { id: 'duration-in-steps', family: '时长只收几个档，说中了', intent: { providerId: 'apimart', modelId: 'MiniMax-Hailuo-2.3', count: 1, durationSec: 6 }, expect: 'land' },
   // 时长只收离散档时：宿主确定性吸附到最近合法档并在 adjustments 中显式告知 Agent，且草稿、节点、付费卡三站一致为吸附后的合法档；根本无时长参数的模型仍当场拒收。
   { id: 'duration-out-of-steps', family: '时长只收几个档，越界就近吸附并显式回执 adjustments', intent: { providerId: 'apimart', modelId: 'MiniMax-Hailuo-2.3', count: 1, durationSec: 8 }, expect: 'land', snappedDurationSec: 6 },
-  { id: 'no-duration-param', family: '模型没有时长参数（视频）', intent: { providerId: 'apimart', modelId: 'veo3.1-fast', count: 1, durationSec: 8 }, expect: 'refuse', refusal: /没有时长参数/ },
-  { id: 'still-with-duration', family: '图片说了时长（说明书写「静帧不填」）', intent: { providerId: 'apimart', modelId: 'gpt-image-2', count: 1, durationSec: 4 }, expect: 'refuse', refusal: /没有时长参数/ },
+  { id: 'no-duration-param', family: '模型没有时长参数（视频）', intent: { providerId: 'apimart', modelId: 'veo3.1-fast', count: 1, durationSec: 8 }, expect: 'land', cleared: ['durationSec'] },
+  { id: 'still-with-duration', family: '给图片写时长，照常建图并回报未使用', intent: { providerId: 'apimart', modelId: 'gpt-image-2', count: 1, durationSec: 4 }, expect: 'land', cleared: ['durationSec'] },
   { id: 'references', family: '带一张素材库参考', intent: { providerId: 'apimart', modelId: 'gpt-image-2', count: 1, references: ['asset-hero'] }, expect: 'land' },
   { id: 'count-four', family: '张数：一次四张', intent: { providerId: 'apimart', modelId: 'gpt-image-2', count: 4 }, expect: 'land' },
-  // ── 比例一列（#1023：draft_shots 有了比例字段，宿主按所选模式翻成真实键）──
+  // ── 比例一列（#1023：add_shots 有了比例字段，宿主按所选模式翻成真实键）──
   { id: 'ratio-via-size', family: '比例：真实键是 size（选项是比例）', intent: { providerId: 'apimart', modelId: 'doubao-seedance-2.5', count: 1, aspectRatio: '16:9' }, expect: 'land' },
   { id: 'ratio-via-ratio', family: '比例：真实键是 ratio', intent: { providerId: 'volcengine', modelId: 'doubao-seedance-2-0-260128', count: 1, aspectRatio: '9:16' }, expect: 'land' },
   { id: 'ratio-via-aspect_ratio', family: '比例：真实键是 aspect_ratio', intent: { providerId: 'apimart', modelId: 'kling-3.0-turbo', count: 1, aspectRatio: '1:1' }, expect: 'land' },
   { id: 'ratio-next-to-size-tier', family: '比例：清晰度也叫 size（Agnes 视频 2.5，LAW11-ALIAS-DEDUPE 修过）', intent: { providerId: 'agnes', modelId: 'agnes-video-2.5', count: 1, aspectRatio: '16:9' }, expect: 'land' },
   { id: 'ratio-pixel-colon', family: '比例：选项是冒号像素串（Runway 1280:720 一类）', intent: { providerId: 'runway', modelId: 'gpt_image_2', count: 1, aspectRatio: '16:9' }, expect: 'land' },
   { id: 'ratio-pixel-x', family: '比例：像素尺寸档精确承载16:9', intent: { providerId: 'volcengine', modelId: 'doubao-seedream-4-5-251128', count: 1, aspectRatio: '16:9' }, expect: 'land', pixelSize: '2560x1440' },
-  { id: 'ratio-pixel-x-not-offered', family: '比例：像素档没有21:9，拒收并列合法值', intent: { providerId: 'volcengine', modelId: 'doubao-seedream-4-5-251128', count: 1, aspectRatio: '21:9' }, expect: 'refuse', refusal: /2048x2048.*2560x1440.*2688x3584/ },
+  { id: 'ratio-pixel-x-not-offered', family: '比例：像素档没有21:9，回报同方向的最近尺寸', intent: { providerId: 'volcengine', modelId: 'doubao-seedream-4-5-251128', count: 1, aspectRatio: '21:9' }, expect: 'land', snappedSize: '2560x1440' },
   { id: 'ratio-not-offered', family: '比例：模型不出这一档', intent: { providerId: 'apimart', modelId: 'veo3.1-fast', count: 1, aspectRatio: '1:1' }, expect: 'refuse', refusal: /16:9, 9:16/ },
   { id: 'reference-unknown', family: '参考给了素材库里没有的 id', intent: { providerId: 'apimart', modelId: 'gpt-image-2', count: 1, references: ['shot-2'] }, expect: 'refuse' },
   { id: 'model-not-in-catalog', family: '点名一个目录里没有的模型', intent: { providerId: 'apimart', modelId: 'no-such-model-9', count: 1 }, expect: 'refuse' },
@@ -78,6 +78,12 @@ describe('铁律 ⑩ 说的 = 摆的（宿主矩阵）', () => {
         return
       }
       expect(observation.refused, `宿主不该拒绝：${observation.refusal ?? ''}`).toBe(false)
+      expect(observation.cleared).toEqual(testCase.cleared ?? [])
+      if (testCase.cleared) expect(observation.raw.draft.parameters).not.toHaveProperty('duration')
+      if (testCase.snappedSize) {
+        expect(observation.ratioAdjustment).toMatchObject({ requested: testCase.intent.aspectRatio, applied: testCase.snappedSize })
+        expect(observation.raw.draft.parameters.size).toBe(testCase.snappedSize)
+      } else expect(observation.ratioAdjustment).toBeUndefined()
       if (testCase.snappedDurationSec !== undefined) {
         expect(observation.adjustedDurationSec, '越界时长吸附必须返回显式 adjustments 告知 Agent').toBe(testCase.snappedDurationSec)
       }

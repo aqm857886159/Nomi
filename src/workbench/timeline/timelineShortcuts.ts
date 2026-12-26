@@ -1,100 +1,158 @@
-import { registerHistoryShortcut, shortcutSurfaceMayHandle } from '../shortcutSurface'
+import { markNativeCopy, ownsNativePaste } from '../generationCanvas/store/canvasClipboard'
+import { platformModifier, platformShiftKey } from '../../design/platformShortcut'
+import { isShortcutTextTarget, keyboardHoldsControl, pressedInEditingArea, registerHistoryShortcut, shortcutLetter, shortcutSurfaceMayHandle } from '../shortcutSurface'
+import { requestPreviewExport, requestPreviewFullscreen } from '../preview/previewExportRequest'
+import { useWorkbenchStore } from '../workbenchStore'
+import { clipUnderFrame, primaryClipIdOf } from './kernel/timelineGeometry'
+import { computeTimelineDuration } from './timelineMath'
+import type { TimelineClip } from './timelineTypes'
+import { toggleTimelinePlayback } from './useTimelinePlaybackClock'
 
 export type TimelineShortcutAction =
-  | { type: 'exit-split-mode' }
-  | { type: 'nudge-playhead'; delta: -1 | 1 }
-  | { type: 'remove-text-selection' }
-  | { type: 'remove-selection' }
-  | { type: 'split-primary' }
-  | { type: 'duplicate-primary' }
-  | { type: 'nudge-primary'; delta: -1 | 1 }
-  | { type: 'remove-left' }
-  | { type: 'remove-right' }
-  | { type: 'ripple-remove' }
-  | { type: 'toggle-snap' }
-  | { type: 'zoom'; direction: 'in' | 'out' | 'fit' }
+  | { type: 'toggle-playback' } | { type: 'exit-split-mode' } | { type: 'set-split-mode'; on: boolean }
+  | { type: 'step'; frames: number } | { type: 'jump'; to: CutTarget } | { type: 'select'; which: 'all' | 'left' | 'right' }
+  | { type: 'split-at-playhead' } | { type: 'split-primary' } | { type: 'duplicate-selection' }
+  | { type: 'nudge-selection'; delta: -1 | 1 } | { type: 'remove-selection' } | { type: 'remove-keep-gap' }
+  | { type: 'cut-side'; side: 'left' | 'right' } | { type: 'toggle-snap' } | { type: 'zoom'; direction: 'in' | 'out' | 'fit' }
+  | { type: 'export' } | { type: 'fullscreen' }
 
-export type TimelineShortcutInput = {
-  key: string
-  metaKey?: boolean
-  ctrlKey?: boolean
-  shiftKey?: boolean
-}
+export type CutTarget = 'previous' | 'next' | 'start' | 'end'
+
+export type TimelineShortcutInput = { key: string; code?: string; metaKey?: boolean; ctrlKey?: boolean; shiftKey?: boolean; altKey?: boolean }
 
 export type TimelineShortcutContext = {
-  hasSelection: boolean
-  hasPrimaryClip: boolean
-  hasSelectedTextClip: boolean
-  splitMode: boolean
+  hasSelection: boolean; hasPrimaryClip: boolean; splitMode: boolean
+  /** 这一面有播放器（预览页）。画布页的空格归平移画布。 */
+  hasPlayer: boolean
 }
 
-export function resolveTimelineShortcut(
-  input: TimelineShortcutInput,
-  context: TimelineShortcutContext,
-): TimelineShortcutAction | null {
-  const key = input.key.toLowerCase()
-  const mod = Boolean(input.metaKey || input.ctrlKey)
-  // 吸附归 N，不再占 ⌘\：⌘\ 是全站「收起 / 展开 Nomi」（合同 §2.1），两边都监听 window
-  // 时用户按一次会同时翻吸附和翻面板——两个功能各自「偶尔自己变了」，谁都查不出为什么。
-  if (key === 'n' && !mod && !input.shiftKey) return { type: 'toggle-snap' }
-  // 缩放三键：工具条 tooltip 一直写着「（−）」「（＋）」「（0）」，但从来没有人绑过它们。
-  if (!mod && (input.key === '-' || input.key === '_')) return { type: 'zoom', direction: 'out' }
-  if (!mod && (input.key === '=' || input.key === '+')) return { type: 'zoom', direction: 'in' }
-  if (!mod && input.key === '0') return { type: 'zoom', direction: 'fit' }
-  if (input.key === 'Escape' && context.splitMode) return { type: 'exit-split-mode' }
-  if (input.key === 'ArrowLeft' || input.key === 'ArrowRight') {
-    return { type: 'nudge-playhead', delta: input.key === 'ArrowLeft' ? -1 : 1 }
-  }
-  if (context.hasSelectedTextClip && (input.key === 'Backspace' || input.key === 'Delete')) {
-    return { type: 'remove-text-selection' }
-  }
-  if (!context.hasSelection) return null
-  if (input.key === 'q' && !mod) return { type: 'remove-left' }
-  if (input.key === 'w' && !mod) return { type: 'remove-right' }
-  // ⇧⌫ 就是右键菜单和快捷键面板上写的那个涟漪删除。上一版把它绑在没人写出来的 ⇧Z 上，
-  // ⇧⌫ 落到下面的普通删除——菜单上的键位是假的，用户按了以为涟漪、其实只是删。
-  if (input.shiftKey && !mod && (input.key === 'Backspace' || input.key === 'Delete')) return { type: 'ripple-remove' }
-  if (input.key === 'Backspace' || input.key === 'Delete') return { type: 'remove-selection' }
-  if (!context.hasPrimaryClip) return null
-  if (key === 's' && !mod) return { type: 'split-primary' }
-  if (mod && key === 'd') return { type: 'duplicate-primary' }
-  if (input.shiftKey && (input.key === '<' || input.key === '>')) {
-    return { type: 'nudge-primary', delta: input.key === '<' ? -1 : 1 }
-  }
-  return null
+type ShortcutContext = TimelineShortcutContext & { inEditingArea: boolean }
+
+type Binding = {
+  /** 快捷键面板里归哪一行；同一行的几个绑定并排写。 */
+  row: string
+  /** 写法 `mod+shift+名字`；`mod` 是 Mac 的 ⌘、Windows 的 Ctrl。`keys` 上面板和提示，`also` 只认不写。 */
+  keys: string[]
+  also?: string[]
+  action: TimelineShortcutAction | null
+  /** 改片、切工具和开关吸附都要先点时间轴或预览画面。 */
+  requiresEditingPress: boolean
+  clipboardEvent?: 'copy' | 'cut' | 'paste'
+  needs?: (context: ShortcutContext) => boolean
 }
+
+const player = (context: TimelineShortcutContext) => context.hasPlayer
+const selection = (context: TimelineShortcutContext) => context.hasSelection
+const primary = (context: TimelineShortcutContext) => context.hasPrimaryClip
+
+// 同屏时选择权默认归画布，预览页只有时间轴。
+const ownsSelection = (context: ShortcutContext) => context.hasPlayer || context.inEditingArea
+
+/** 快捷键面板、按钮提示、右键菜单与分发共用。action 为 null 的键不走 keydown 分发。 */
+const BINDINGS: Binding[] = [
+  { row: 'play', keys: ['space'], requiresEditingPress: false, action: { type: 'toggle-playback' }, needs: player },
+  { row: 'step', keys: ['arrowleft'], requiresEditingPress: false, action: { type: 'step', frames: -1 } },
+  { row: 'step', keys: ['arrowright'], requiresEditingPress: false, action: { type: 'step', frames: 1 } },
+  { row: 'stepTen', keys: ['shift+arrowleft'], requiresEditingPress: false, action: { type: 'step', frames: -10 } },
+  { row: 'stepTen', keys: ['shift+arrowright'], requiresEditingPress: false, action: { type: 'step', frames: 10 } },
+  { row: 'cut', keys: ['arrowup'], requiresEditingPress: false, action: { type: 'jump', to: 'previous' } },
+  { row: 'cut', keys: ['arrowdown'], requiresEditingPress: false, action: { type: 'jump', to: 'next' } },
+  { row: 'ends', keys: ['home'], requiresEditingPress: false, action: { type: 'jump', to: 'start' } },
+  { row: 'ends', keys: ['end'], requiresEditingPress: false, action: { type: 'jump', to: 'end' } },
+  { row: 'splitAtPlayhead', keys: ['mod+b'], requiresEditingPress: true, action: { type: 'split-at-playhead' } },
+  { row: 'split', keys: ['s'], requiresEditingPress: true, action: { type: 'split-primary' }, needs: primary },
+  { row: 'selectMode', keys: ['a'], requiresEditingPress: true, action: { type: 'set-split-mode', on: false } },
+  { row: 'splitMode', keys: ['b'], requiresEditingPress: true, action: { type: 'set-split-mode', on: true } },
+  { row: 'selectAll', keys: ['mod+a'], requiresEditingPress: false, needs: ownsSelection, action: { type: 'select', which: 'all' } },
+  { row: 'selectSide', keys: ['['], requiresEditingPress: false, needs: ownsSelection, action: { type: 'select', which: 'left' } },
+  { row: 'selectSide', keys: [']'], requiresEditingPress: false, needs: ownsSelection, action: { type: 'select', which: 'right' } },
+  // 由 registerTimelineClipboard 接收系统事件，和按键共用落点规则。
+  { row: 'copy', keys: ['mod+c'], requiresEditingPress: false, clipboardEvent: 'copy', action: null },
+  { row: 'cutClips', keys: ['mod+x'], requiresEditingPress: true, clipboardEvent: 'cut', action: null },
+  { row: 'paste', keys: ['mod+v'], requiresEditingPress: true, clipboardEvent: 'paste', action: null },
+  { row: 'duplicate', keys: ['mod+d'], requiresEditingPress: true, action: { type: 'duplicate-selection' }, needs: selection },
+  { row: 'delete', keys: ['backspace'], also: ['delete'], requiresEditingPress: true, action: { type: 'remove-selection' }, needs: selection },
+  { row: 'deleteKeepGap', keys: ['shift+backspace'], also: ['shift+delete'], requiresEditingPress: true, action: { type: 'remove-keep-gap' }, needs: selection },
+  { row: 'trimLeft', keys: ['q'], requiresEditingPress: true, action: { type: 'cut-side', side: 'left' } },
+  { row: 'trimRight', keys: ['w'], requiresEditingPress: true, action: { type: 'cut-side', side: 'right' } },
+  { row: 'nudge', keys: ['shift+<'], requiresEditingPress: true, action: { type: 'nudge-selection', delta: -1 }, needs: selection },
+  { row: 'nudge', keys: ['shift+>'], requiresEditingPress: true, action: { type: 'nudge-selection', delta: 1 }, needs: selection },
+  { row: 'snap', keys: ['n'], requiresEditingPress: true, action: { type: 'toggle-snap' } },
+  { row: 'zoom', keys: ['mod+-', '-'], also: ['shift+-', 'shift+_'], requiresEditingPress: false, action: { type: 'zoom', direction: 'out' } },
+  { row: 'zoom', keys: ['mod+=', '='], also: ['+', 'shift+=', 'shift++', 'mod+shift+='], requiresEditingPress: false, action: { type: 'zoom', direction: 'in' } },
+  { row: 'fit', keys: ['shift+z', '0'], requiresEditingPress: false, action: { type: 'zoom', direction: 'fit' } },
+  { row: 'splitMode', keys: ['escape'], requiresEditingPress: false, action: { type: 'exit-split-mode' }, needs: (context) => context.splitMode },
+  { row: 'export', keys: ['mod+e'], requiresEditingPress: false, action: { type: 'export' }, needs: player },
+  { row: 'fullscreen', keys: ['mod+shift+f'], requiresEditingPress: false, action: { type: 'fullscreen' }, needs: player },
+  { row: 'undo', keys: ['mod+z'], requiresEditingPress: false, action: null },
+  { row: 'redo', keys: ['mod+shift+z'], requiresEditingPress: false, action: null },
+  { row: 'assistant', keys: ['mod+\\'], requiresEditingPress: false, action: null },
+  { row: 'help', keys: ['?'], requiresEditingPress: false, action: null },
+]
+
+const CODE_NAMES: Record<string, string> = { BracketLeft: '[', BracketRight: ']', Minus: '-', Equal: '=', Digit0: '0', Space: 'space' }
+
+/** 这一下按的是什么：字母走 `shortcutLetter`，标点按物理键位认——中文输入法下 `[` 报的是「【」。 */
+function chordOf(input: TimelineShortcutInput): string {
+  const letter = shortcutLetter({ key: input.key, code: input.code ?? '' })
+  const name = (/^[a-z?<>_+]$/.test(letter) ? undefined : CODE_NAMES[input.code ?? '']) ?? (letter === ' ' ? 'space' : letter)
+  return `${input.metaKey || input.ctrlKey ? 'mod+' : ''}${input.altKey ? 'alt+' : ''}${input.shiftKey ? 'shift+' : ''}${name}`
+}
+
+function mayRun(binding: Binding, inEditingArea: boolean): boolean {
+  return !binding.requiresEditingPress || inEditingArea
+}
+
+export function resolveTimelineShortcut(input: TimelineShortcutInput, context: ShortcutContext): TimelineShortcutAction | null {
+  const chord = chordOf(input)
+  const binding = BINDINGS.find(item => item.keys.includes(chord) || item.also?.includes(chord))
+  if (!binding || !mayRun(binding, context.inEditingArea) || binding.needs?.(context) === false) return null
+  return binding.action
+}
+
+const KEY_GLYPHS: Record<string, string> = {
+  arrowleft: '←', arrowright: '→', arrowup: '↑', arrowdown: '↓', space: 'Space', home: 'Home', end: 'End', backspace: '⌫', escape: 'Esc', '-': '−', '=': '＋', 'shift+<': '<', 'shift+>': '>',
+}
+
+function chordLabel(chord: string, platform: string): string {
+  if (KEY_GLYPHS[chord]) return KEY_GLYPHS[chord]
+  const mod = platformModifier(platform)
+  const parts = chord.split('+')
+  const name = parts.pop() as string
+  const held = [parts.includes('shift') && platformShiftKey(platform), parts.includes('mod') && mod].filter(Boolean)
+  return [...held, KEY_GLYPHS[name] ?? name.toUpperCase()].join(mod === '⌘' ? '' : '+')
+}
+
+/** 某一行的键名，如 `⇧Z / 0`。 */
+export function timelineKeyLabel(row: string, platform: string = navigator.platform): string {
+  return BINDINGS.filter((binding) => binding.row === row && binding.keys[0] !== 'escape').flatMap((binding) => binding.keys).map((chord) => chordLabel(chord, platform)).join(' / ')
+}
+
+export const TIMELINE_SHORTCUT_ROWS: readonly string[] = [...new Set(BINDINGS.map((binding) => binding.row))]
 
 /** 打开、关上快捷键帮助框的键：`?`（有的键盘布局报成 Shift+/）。 */
 export function isTimelineShortcutsHelpKey(input: { key: string; shiftKey?: boolean }): boolean {
   return input.key === '?' || (input.key === '/' && Boolean(input.shiftKey))
 }
 
-export function isTimelineShortcutEditingTarget(target: EventTarget | null): boolean {
-  return target instanceof HTMLElement && Boolean(target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])'))
-}
-
-/**
- * `surface`：发起这次认领的那一面的根元素（带 data-shortcut-surface）。看不见的面、或同屏另一面刚被
- * 按过时不认领——否则 keep-alive 的时间轴会吃掉画布上的 ⌘Z / Delete（见 ../shortcutSurface.ts）。
- */
-export function dispatchTimelineShortcut(
-  event: KeyboardEvent,
-  context: TimelineShortcutContext,
-  onAction: (action: TimelineShortcutAction) => void,
-  surface: Element | null,
-): boolean {
-  if (event.defaultPrevented || isTimelineShortcutEditingTarget(event.target)) return false
+/** `surface`：发起认领的根元素（带 data-shortcut-surface），避免 keep-alive 时间轴吃掉画布按键（见 ../shortcutSurface.ts）；`onAction` 返回 false 表示不接。 */
+export function dispatchTimelineShortcut(event: KeyboardEvent, context: TimelineShortcutContext, onAction: (action: TimelineShortcutAction) => boolean | void, surface: Element | null): boolean {
+  if (event.defaultPrevented || isShortcutTextTarget(event.target)) return false
   if (!shortcutSurfaceMayHandle(surface)) return false
-  const action = resolveTimelineShortcut(event, context)
+  const action = resolveTimelineShortcut(event, { ...context, inEditingArea: pressedInEditingArea(surface) })
   if (!action) return false
+  if (action.type === 'toggle-playback' && keyboardHoldsControl(event.target)) return false
+  // 框选着一段文字时，⌘A 让给复制那一套（和画布同一个判断）。
+  if (action.type === 'select' && action.which === 'all' && window.getSelection()?.isCollapsed === false) return false
+  // 按住不放只算一次，但默认动作一样要拦：别让空格落到鼠标点过的那颗按钮上。
+  if (!(action.type === 'toggle-playback' && event.repeat) && onAction(action) === false) return false
   event.preventDefault()
-  onAction(action)
   return true
 }
 
 export function registerTimelineHistoryShortcut(surface: () => Element | null, undo: () => void, redo: () => void) {
   return registerHistoryShortcut('timeline', () => shortcutSurfaceMayHandle(surface()), (direction, event) => {
-    if (isTimelineShortcutEditingTarget(event.target)) return false
+    if (isShortcutTextTarget(event.target)) return false
     if (direction === 'undo') undo()
     else redo()
   })
@@ -108,47 +166,96 @@ export function focusPreviewTimeline(framesLeft = 30): void {
   if ((!panel || document.activeElement !== panel) && framesLeft > 0) requestAnimationFrame(() => focusPreviewTimeline(framesLeft - 1))
 }
 
-export type TimelinePanelShortcutDeps = {
-  primaryClipId: string
-  selectedTextClipId: string
-  scale: number
-  fitScale: number
-  playheadFrame: number
-  tracks: Array<{ clips: Array<{ id: string; startFrame: number; endFrame: number }> }>
-  setTimelineSplitMode: (enabled: boolean) => void
-  setTimelinePlayhead: (frame: number) => void
-  removeTimelineTextClip: (id: string) => void
-  removeSelectedTimelineClips: () => void
-  splitTimelineClip: (clipId: string, frame: number) => void
-  duplicateTimelineClip: (clipId: string) => void
-  nudgeTimelineClip: (clipId: string, delta: -1 | 1) => void
-  toggleSnap: () => void
-  setTimelineZoom: (scale: number) => void
-  removeTimelineClips: (clipIds: string[], ripple?: boolean) => void
+/** 系统剪贴板里只放画布那种记号，内容留在应用里。记号对不上 = 之后在别处又复制了东西，这次粘贴不归时间轴。 */
+let lastMark = ''
+let askedByMenu = false
+
+/** 右键菜单的复制、剪切：和按键走同一个事件。 */
+export function requestTimelineCopy(command: 'copy' | 'cut'): void {
+  askedByMenu = true
+  document.execCommand(command)
+  askedByMenu = false
 }
 
-export function executeTimelinePanelShortcutAction(action: TimelineShortcutAction, deps: TimelinePanelShortcutDeps): void {
-  const trackClips = () => deps.tracks.find((item) => item.clips.some((clip) => clip.id === deps.primaryClipId))?.clips ?? []
+export function registerTimelineClipboard(surface: () => Element | null): () => void {
+  const handle = (event: ClipboardEvent) => {
+    const data = event.clipboardData
+    if (event.defaultPrevented || !data || isShortcutTextTarget(event.target)) return
+    const panel = surface()
+    const binding = BINDINGS.find(item => item.clipboardEvent === event.type)
+    if (!binding || !shortcutSurfaceMayHandle(panel) || !mayRun(binding, askedByMenu || pressedInEditingArea(panel))) return
+    const store = useWorkbenchStore.getState()
+    if (event.type === 'paste') {
+      if (!store.timelineClipboard || !ownsNativePaste(data, lastMark)) return
+      store.pasteTimelineClips()
+    } else {
+      const ids = store.selectedTimelineClipIds
+      // 框选着一段文字时让给文字（和画布同一个判断）。
+      if (ids.length === 0 || window.getSelection()?.isCollapsed === false) return
+      if (event.type === 'cut') store.cutTimelineClips(ids)
+      else store.copyTimelineClips(ids)
+      lastMark = markNativeCopy(data)
+    }
+    event.preventDefault()
+  }
+  const events = BINDINGS.flatMap(binding => binding.clipboardEvent ?? [])
+  // 捕获阶段认领：菜单点出来的复制不能被画布那边先拿走。
+  events.forEach((name) => window.addEventListener(name, handle, true))
+  return () => events.forEach((name) => window.removeEventListener(name, handle, true))
+}
+
+type Span = Pick<TimelineClip, 'id' | 'startFrame' | 'endFrame'>
+
+/** 上一个 / 下一个剪切点（任一片段的头或尾）、片头、片尾。 */
+export function cutFrame(clips: readonly Span[], frame: number, to: CutTarget, end: number): number {
+  if (to === 'start') return 0
+  if (to === 'end') return end
+  const points = [0, ...clips.flatMap((clip) => [clip.startFrame, clip.endFrame])]
+  if (to === 'previous') return Math.max(0, ...points.filter((point) => point < frame))
+  const later = points.filter((point) => point > frame)
+  return later.length ? Math.min(...later) : frame
+}
+
+export function executeTimelinePanelShortcutAction(action: TimelineShortcutAction, { clipId, fit, zoom, toggleSnap, showsCaptions }: { /** 工具条点名的那一段；不给就是选中的那段。 */ clipId?: string; fit: () => void; zoom: (scale: number) => void; toggleSnap: () => void; showsCaptions: boolean }): void {
+  const store = useWorkbenchStore.getState()
+  const { timeline, selectedTimelineClipIds: selected, timelinePlayheadFrame: playheadFrame } = store
+  const { tracks, scale } = timeline
+  const clips = tracks.flatMap((track) => track.clips)
+  const primaryClipId = clipId ?? primaryClipIdOf(selected, tracks)
   switch (action.type) {
-    case 'exit-split-mode': deps.setTimelineSplitMode(false); break
-    case 'nudge-playhead': deps.setTimelinePlayhead(deps.playheadFrame + action.delta); break
-    case 'remove-text-selection': if (deps.selectedTextClipId) deps.removeTimelineTextClip(deps.selectedTextClipId); break
-    case 'remove-selection': deps.removeSelectedTimelineClips(); break
-    case 'split-primary': if (deps.primaryClipId) deps.splitTimelineClip(deps.primaryClipId, deps.playheadFrame); break
-    case 'duplicate-primary': if (deps.primaryClipId) deps.duplicateTimelineClip(deps.primaryClipId); break
-    case 'nudge-primary': if (deps.primaryClipId) deps.nudgeTimelineClip(deps.primaryClipId, action.delta); break
-    case 'toggle-snap': deps.toggleSnap(); break
+    case 'toggle-playback': toggleTimelinePlayback(); break
+    case 'exit-split-mode': store.setTimelineSplitMode(false); break
+    case 'set-split-mode': store.setTimelineSplitMode(action.on); break
+    case 'step': store.setTimelinePlayhead(playheadFrame + action.frames); break
+    case 'jump': store.setTimelinePlayhead(cutFrame(clips, playheadFrame, action.to, computeTimelineDuration(timeline))); break
+    case 'select': {
+      const everything: Span[] = showsCaptions ? [...clips, ...timeline.textClips] : clips
+      store.setTimelineSelection(everything.filter((clip) => action.which === 'all' || (action.which === 'left' ? clip.startFrame < playheadFrame : clip.endFrame > playheadFrame)).map((clip) => clip.id))
+      break
+    }
+    case 'split-at-playhead': {
+      // 不需要先选中。
+      const target = clipUnderFrame(tracks, playheadFrame, primaryClipId)
+      if (target) store.splitTimelineClip(target, playheadFrame)
+      break
+    }
+    case 'split-primary': if (primaryClipId) store.splitTimelineClip(primaryClipId, playheadFrame); break
+    case 'duplicate-selection': store.duplicateTimelineClips(selected); break
+    case 'nudge-selection':
+      if (selected.length === 1 && primaryClipId) store.nudgeTimelineClip(primaryClipId, action.delta)
+      else store.shiftTimelineClips(selected, action.delta)
+      break
+    case 'toggle-snap': toggleSnap(); break
     case 'zoom':
-      deps.setTimelineZoom(action.direction === 'fit'
-        ? deps.fitScale
-        : action.direction === 'in' ? deps.scale * 1.25 : deps.scale / 1.25)
+      if (action.direction === 'fit') fit()
+      else zoom(action.direction === 'in' ? scale * 1.25 : scale / 1.25)
       break
-    case 'ripple-remove': if (deps.primaryClipId) deps.removeTimelineClips([deps.primaryClipId], true); break
-    case 'remove-left':
-      deps.removeTimelineClips(trackClips().filter((clip) => clip.endFrame <= deps.playheadFrame).map((clip) => clip.id), true)
-      break
-    case 'remove-right':
-      deps.removeTimelineClips(trackClips().filter((clip) => clip.startFrame >= deps.playheadFrame).map((clip) => clip.id), true)
-      break
+    case 'remove-selection': store.removeTimelineClips(selected, true); break
+    case 'remove-keep-gap': store.removeTimelineClips(selected, false); break
+    case 'cut-side': store.cutTimelineClipAtPlayhead(action.side, clipId); break
+    case 'export': requestPreviewExport(); break
+    case 'fullscreen': requestPreviewFullscreen(); break
+    // 少接一个动作，类型检查就过不去（删除键曾经认得出、没人执行）。
+    default: action satisfies never
   }
 }

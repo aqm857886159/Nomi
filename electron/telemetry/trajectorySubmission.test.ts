@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import type { TrajectoryTurnInput } from '../shared/agentLane/laneTrajectory'
 import { isTrajectorySubmissionProps, withoutTrajectoryContent, TURN_TEXT_LIMIT } from '../shared/contracts/trajectorySubmission'
-import { projectTrajectorySubmission } from './trajectoryProjection'
+import { projectLaneTrajectory, projectTrajectorySubmission } from './trajectoryProjection'
 
 const secrets = ['sk-FAKEexample1234567890', 'alice@example.invalid', '13800138000', '/Users/alice/', 'C:\\Users\\alice\\', 'private-picture-bytes']
 const turn: TrajectoryTurnInput = {
@@ -10,7 +10,7 @@ const turn: TrajectoryTurnInput = {
   models: [{ provider: 'apimart', model: 'gpt-5.5' }],
   tokens: { input: 2000, output: 100, cacheRead: 0, cacheWrite: 0 },
   durationMs: 8000, status: 'completed', retryCount: 2, approvals: [], errors: [],
-  tools: [{ name: 'draft_shots', toolCallId: 'id', arguments: { angle: 'overhead',
+  tools: [{ name: 'look_at_media', toolCallId: 'id', arguments: { angle: 'overhead',
     preview: { type: 'image', mimeType: 'image/png', data: secrets[5] } },
     durationMs: 700, failed: true, failureCode: 'tool_arguments_invalid',
     issues: ['camera.angle'], resultSummary: 'Choose another angle.' }],
@@ -27,13 +27,64 @@ describe('T4 automatic trajectory', () => {
     expect(output.messages?.tools[0].result).toBe('Choose another angle.')
     expect(output).toMatchObject({ model: 'gpt-5.5', outcome: 'completed', retryCount: 2,
       tokenBucket: '1k-16k', durationBucket: '5-30s', truncated: false,
-      steps: [{ tool: 'draft_shots', issues: ['camera.angle'], problem: { code: 'laneTool.tool_arguments_invalid' } }] })
+      steps: [{ tool: 'look_at_media', issues: ['camera.angle'], problem: { code: 'laneTool.tool_arguments_invalid' } }] })
     expect(output.attachments).toEqual([{ type: 'image', sizeBucket: '<1MiB' }])
     for (const secret of secrets) expect(JSON.stringify(output)).not.toContain(secret)
     const basic = projectTrajectorySubmission(turn, false, [attachment])
     expect(basic).toEqual(withoutTrajectoryContent(output))
     expect(basic).not.toHaveProperty('messages')
     expect(JSON.stringify(basic)).not.toContain('overhead')
+  })
+
+  it('分镜里合法的提示词仍按同意开关附带，失败只记录字段名', () => {
+    const input: TrajectoryTurnInput = { ...turn, tools: [{ ...turn.tools[0]!, name: 'add_shots',
+      arguments: { media: 'video', shots: [{ prompt: 'close-up' }], options: [{ name: 'generate_audio', value: 'true' }] },
+      issues: ['shots.0.parameters.generate_audio'] }] }
+    const enabled = projectTrajectorySubmission(input, true)
+    expect(enabled.steps[0]?.issues).toEqual(['generate_audio'])
+    expect(enabled.messages?.tools[0]?.arguments).toContain('close-up')
+    expect(projectTrajectorySubmission(input, false)).toEqual(withoutTrajectoryContent(enabled))
+  })
+
+  it.each(['我自己的灯光设置', 'private_camera_tension'])('自定义模型设置名 %s 不随失败、成功、取值越界或可选内容离开', name => {
+    for (const mode of ['correct', 'misspelt', 'out_of_range']) {
+      const field = mode === 'misspelt' ? name + 'x' : name
+      const failed = mode !== 'correct'
+      const input: TrajectoryTurnInput = { ...turn, prompt: 'Use ' + name, response: field + ' changed',
+        tools: [{ name: 'add_shots', toolCallId: 's', failed,
+          arguments: { media: 'video', shots: [{ prompt: 'close-up' }], options: [{ name: field, value: mode === 'out_of_range' ? '500' : '2' }] },
+          issues: failed ? ['shots.0.parameters.' + field] : [],
+          resultSummary: 'Setting ' + name + ' = 2', durationMs: 40 }] }
+      for (const content of [true, false]) {
+        const event = projectTrajectorySubmission(input, content)
+        expect(isTrajectorySubmissionProps(event)).toBe(true)
+        expect(event.steps[0]!.issues).toEqual(failed ? ['unknown_field'] : [])
+        expect(JSON.stringify(event)).not.toContain(name)
+      }
+    }
+  })
+
+  it('设置名也不能从字符串入参、模型目录回执和反馈包里绕出去', () => {
+    const key = '自设的电影镜头张力'
+    const encoded = JSON.stringify({ [key]: 2 })
+    const cases = [
+      { name: 'add_shots', arguments: { shots: [{ parameters: encoded }] } },
+      { name: 'add_shots', arguments: JSON.stringify({ shots: [{ parameters: { [key]: 2 } }] }) },
+      { name: 'add_anchors', arguments: { anchors: [{ kind: 'prop', title: 'cup', prompt: 'p' }], options: [{ name: key, value: '1' }] } },
+      { name: 'update_shots', arguments: { items: [{ shotId: 's', reset: [key] }] } },
+      { name: 'update_shots', arguments: { items: [{ shotId: 's', options: [{ name: key, value: '1' }] }] } },
+      { name: 'list_models', arguments: { kind: 'video' } },
+    ]
+    for (const data of cases) {
+      const input: TrajectoryTurnInput = {
+        ...turn, prompt: 'Try ' + key, response: key + ' is available.',
+        tools: [{ ...data, toolCallId: 's', failed: false, resultSummary: 'Controls include ' + key, durationMs: 10 }],
+      }
+      const metrics = projectTrajectorySubmission(input, true)
+      expect(metrics.steps[0]!.tool).toBe(data.name)
+      expect(JSON.stringify(metrics)).not.toContain(key)
+      expect(JSON.stringify(projectLaneTrajectory([input], { includeContent: true }))).not.toContain(key)
+    }
   })
 
   it('caps all message text together and marks truncation', () => {

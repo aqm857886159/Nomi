@@ -94,7 +94,7 @@ export function laneFailureFromDecision(input: {
     production_run_not_found: { preserveNextActionOnStop: true, message: 'This run is not available in the authorized project.', nextAction: 'Read the project task list again. Do not switch domains or automatically submit a replacement.' },
     // 「提交结果可能未知」这句只有在**这个工具发得出提交**时才是真的。判据从动词声明派生
     // （`verbMaySubmitGeneration`），不按工具名手列——手列的那一版正是 2026-09-21 把这句话
-    // 发给 `draft_shots` 23 次的原因（见该函数的注释）。
+    // 发给 `写镜头工具` 23 次的原因（见该函数的注释）。
     generation_execution_failed: toolMaySubmitGeneration(input.toolName)
       ? { preserveNextActionOnStop: true, message: 'The generation action could not be completed; its submission outcome may be unknown.', nextAction: 'Query the same domain-qualified task and reconcile its existing submission. Do not request payment or submit again until its outcome is known.' }
       : { message: `${input.toolName} failed inside Nomi. It cannot submit or spend, so nothing was sent to a provider and nothing was spent.`, nextAction: 'Read the current state with the matching read tool, change what you send, and call this tool again. Do not look for a task to reconcile: this call never created one.' },

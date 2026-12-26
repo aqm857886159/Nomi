@@ -139,7 +139,7 @@ describe('desktop lane lifecycle', () => {
             } },
           { sequence: 1, entryId: 'e2', entrySeq: 2, contentIndex: 0, kind: 'tool',
             toolCall: {
-              toolCallId: 'err-call', title: 'draft_shots', name: 'draft_shots', kind: 'other', status: 'failed',
+              toolCallId: 'err-call', title: 'add_shots', name: 'add_shots', kind: 'other', status: 'failed',
               content: [{ type: 'content', content: { type: 'text', text: 'aspectRatio: expected 16:9' } }],
               _meta: { nomi: { failure: { code: 'generation_input_invalid', issues: [{ path: 'aspectRatio', kind: 'not_allowed', allowed: ['16:9'] }] } } },
             } },

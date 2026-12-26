@@ -1,7 +1,8 @@
 #!/usr/bin/env node
-// Card 12 real-scale probe: the real built-in catalog, zero-credit draft_shots, 33 shots.
+// Card 12 real-scale probe: the real built-in catalog, zero-credit add_shots, 33 shots.
 // The same script is run from the baseline and the changed worktree; its normalized snapshot is
 // the byte-level acceptance artifact, while the guarded trace reports each catalog resolve.
+import { operationIdOf } from './full-walk/brain.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import { performance } from 'node:perf_hooks'
@@ -75,15 +76,13 @@ try {
   const draftShots = Array.from({ length: SHOT_COUNT }, (_, index) => ({
     title: `真实目录镜 ${index + 1}`,
     prompt: `CARD12 real catalog shot ${index + 1}`,
-    taskKind: 'text_to_image',
-    model: `${FIXTURE_APIMART_MODEL}@${FIXTURE_APIMART_VENDOR}`,
   }))
   const planner = walk.fixture.expectText({
     label: 'the real 33-shot zero-credit draft request',
     match: (body) => flattenRequestText(body).includes(MARKER),
     reply: {
-      type: 'tool', id: PLAN_CALL, name: 'draft_shots', args: {
-        shots: draftShots,
+      type: 'tool', id: PLAN_CALL, name: 'add_shots', args: {
+        media: 'image', model: `${FIXTURE_APIMART_MODEL}@${FIXTURE_APIMART_VENDOR}`, shots: draftShots,
       },
     },
   })
@@ -100,7 +99,7 @@ try {
   const result = await recorded(drafted.received, 'real 33-shot draft result', stationTimeout({ operations: 4 }))
   const draftMessage = result.body.messages.find((message) => message.role === 'tool' && message.tool_call_id === PLAN_CALL)
   const draftText = flattenRequestText({ messages: [draftMessage] })
-  const operationId = /"operationId":"([^"]+)"/.exec(draftText)?.[1]
+  const operationId = operationIdOf(draftText)
   expect(operationId, draftText).toBeTruthy()
   const afterMs = performance.now()
   await expect.poll(async () => (await readProject(win, projectId)).payload.generationCanvas.nodes.length, { timeout: DEFAULT_TIMEOUT_MS }).toBe(SHOT_COUNT)

@@ -1,3 +1,4 @@
+import { LEGACY_SHOT_WRITE } from '../../../../electron/shared/agentCapabilities/isShotWrite'
 import type { TranslationKey } from '../../../i18n/translationKey'
 import { MODEL_FACING_TOOL_SPECS, resolveModelToolCapabilityId } from '../../../../electron/shared/agentCapabilities/modelFacingToolRegistry'
 import { GENERATION_METHOD_NAMES } from '../../../../electron/shared/agentCapabilities/generation'
@@ -18,7 +19,7 @@ type Translate = (key: string, options?: Record<string, unknown>) => string
 const GENERATION_WRITE_CAPABILITIES = new Set(['generation.plan', 'generation.gate', 'generation.resolve'])
 
 function isGenerationToolName(name: string): boolean {
-  // 先问注册表（20 动词：`draft_shots` / `generate` 归 `generation.plan`）；方法名（宿主/dispatcher 词表）
+  // 先问注册表（20 动词：`add_shots` / `generate` 归 `generation.plan`）；方法名（宿主/dispatcher 词表）
   // 从 `GENERATION_METHOD_NAMES` 派生，不再手抄一份；最后才按字面猜（旧转录里的名字）。
   const capabilityId = resolveModelToolCapabilityId(name)
   if (capabilityId) return GENERATION_WRITE_CAPABILITIES.has(capabilityId)
@@ -149,17 +150,22 @@ function isAllArtifactDelivery(args: unknown): boolean {
 /**
  * 确切动词名 → 它自己的说法。按名字**精确**查表，不走下面的子串 / 契约桶：
  * 几个动词共用同一份契约（canvas.write 一桶就有 arrange_canvas / make_artifact / write_node_text / stage_shot；
- * generation.plan 一桶有 draft_shots / generate），按契约桶说话，新动词默认继承别人的话——
+ * generation.plan 一桶有 add_shots / generate），按契约桶说话，新动词默认继承别人的话——
  * 改文本节点正文的回执说成「创建或修改镜头卡 · 把镜头卡写入当前画布」（2026-10-09 真模型走查）。
  * 新动词进 lane 目录而没有登记：residentToolDisplay.test.ts 的「每个 lane 工具说的话都不同」会红。
  * 没登记的旧动词仍走下面的老判断（只登记会被桶说错的；其余已有独立的人话）。
  */
+const LEGACY_VERB_DISPLAY = {
+  [LEGACY_SHOT_WRITE]: { name: 'agentResident.toolShotsDraft', summary: 'agentResident.toolShotsDraftSummary' },
+} as const satisfies Record<string, { name: TranslationKey; summary: TranslationKey }>
 const VERB_DISPLAY = {
   write_node_text: { name: 'agentResident.toolNodeTextWrite', summary: 'agentResident.toolNodeTextWriteSummary' },
   arrange_canvas: { name: 'agentResident.toolCanvasArrange', summary: 'agentResident.toolCanvasArrangeSummary' },
   make_artifact: { name: 'agentResident.toolCanvasWriteArtifact', summary: 'agentResident.toolCanvasWriteArtifactSummary' },
   stage_shot: { name: 'agentResident.toolStageShot', summary: 'agentResident.toolStageShotSummary' },
-  draft_shots: { name: 'agentResident.toolShotsDraft', summary: 'agentResident.toolShotsDraftSummary' },
+  add_shots: { name: 'agentResident.toolShotsAdd', summary: 'agentResident.toolShotsAddSummary' },
+  add_anchors: { name: 'agentResident.toolAnchorsAdd', summary: 'agentResident.toolAnchorsAddSummary' },
+  update_shots: { name: 'agentResident.toolShotsUpdate', summary: 'agentResident.toolShotsUpdateSummary' },
   cancel_job: { name: 'agentResident.toolJobCancel', summary: 'agentResident.toolJobCancelSummary' },
   export_video: { name: 'agentResident.toolExport', summary: 'agentResident.toolExportSummary' },
   preview_timeline: { name: 'agentResident.toolTimelinePreview', summary: 'agentResident.toolTimelinePreviewSummary' },
@@ -170,9 +176,11 @@ const VERB_DISPLAY = {
 /** 只有一个动词的契约：契约 id 与动词说同一句话（审批卡 / 工具条可能拿契约 id 来问）。 */
 const CONTRACT_SOLE_VERB: Readonly<Record<string, keyof typeof VERB_DISPLAY>> = { 'director.write': 'stage_shot' }
 
-function verbDisplay(name: string): (typeof VERB_DISPLAY)[keyof typeof VERB_DISPLAY] | undefined {
+function verbDisplay(name: string) {
   const verb = Object.prototype.hasOwnProperty.call(CONTRACT_SOLE_VERB, name) ? CONTRACT_SOLE_VERB[name] : name
-  return Object.prototype.hasOwnProperty.call(VERB_DISPLAY, verb) ? VERB_DISPLAY[verb as keyof typeof VERB_DISPLAY] : undefined
+  if (Object.prototype.hasOwnProperty.call(VERB_DISPLAY, verb)) return VERB_DISPLAY[verb as keyof typeof VERB_DISPLAY]
+  if (Object.prototype.hasOwnProperty.call(LEGACY_VERB_DISPLAY, verb)) return LEGACY_VERB_DISPLAY[verb as keyof typeof LEGACY_VERB_DISPLAY]
+  return undefined
 }
 
 /**
@@ -185,6 +193,16 @@ const BUCKET_NATIVE_VERBS = ['read_timeline', ...Object.keys(TIMELINE_TOOLS), 'u
 /** 测试用：有自己说法的动词名（确切登记 + 桶内原生）。 */
 export const REGISTERED_VERB_DISPLAY_NAMES: readonly string[] = [...Object.keys(VERB_DISPLAY), ...BUCKET_NATIVE_VERBS]
 
+export function isShellCommandToolName(name: string): boolean {
+  return name === 'bash' || name === 'powershell'
+}
+
+function shellCommandSummary(t: Translate, rawArgs?: unknown): string {
+  const record = rawArgs && typeof rawArgs === 'object' && !Array.isArray(rawArgs) ? rawArgs as Record<string, unknown> : {}
+  const supplied = typeof record.summary === 'string' ? record.summary.trim() : ''
+  return supplied || t('agentResident.toolShellFallbackSummary')
+}
+
 export function readableToolName(t: Translate, name: string, rawArgs?: unknown): string {
   const exact = verbDisplay(name)
   if (exact) return t(exact.name)
@@ -193,8 +211,7 @@ export function readableToolName(t: Translate, name: string, rawArgs?: unknown):
   if (name === 'read' || name === 'ls') return t('agentResident.toolFileRead')
   if (name === 'grep' || name === 'find') return t('agentResident.toolFileSearch')
   if (name === 'edit' || name === 'write') return t('agentResident.toolFileWrite')
-  // Shell is an implementation detail; the panel should describe the agent's work, not expose its transport.
-  if (name === 'bash') return t('agentResident.toolGeneric')
+  if (isShellCommandToolName(name)) return t('agentResident.toolShell')
   const normalized = toolIdentity(name, args)
   if (isStoryboardPlanWrite(name, args)) return t('agentResident.toolStoryboardWrite')
   if (normalized.includes('arrange_storyboard_to_timeline')) return t('agentResident.toolTimelineAdd')
@@ -241,6 +258,7 @@ export function readableToolName(t: Translate, name: string, rawArgs?: unknown):
 }
 
 export function readableToolSummary(t: Translate, name: string, rawArgs?: unknown): string {
+  if (isShellCommandToolName(name)) return shellCommandSummary(t, rawArgs)
   const exact = verbDisplay(name)
   if (exact) return t(exact.summary)
   const args = semanticArgsOf(name, rawArgs)
@@ -288,6 +306,7 @@ export function readableToolSummary(t: Translate, name: string, rawArgs?: unknow
  * 认不出的工具至少说清「它要做哪件事、动的是谁」（合同 §2.6：逐条给人话）。
  */
 export function readableToolPreview(t: Translate, name: string, rawArgs?: unknown): string {
+  if (isShellCommandToolName(name)) return shellCommandSummary(t, rawArgs)
   const exact = verbDisplay(name)
   if (exact) return t(exact.summary)
   const args = semanticArgsOf(name, rawArgs)

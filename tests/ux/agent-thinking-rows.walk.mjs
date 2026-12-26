@@ -18,8 +18,8 @@ try {
   await win.locator(DOCUMENT).fill('清晨，她推开咖啡馆的门。红杯落在白桌上。')
   const calls = [
     { type: 'tool', name: 'read_script', args: {} },
-    { type: 'tool', name: 'draft_shots', args: { shots: [] } },
-    { type: 'tool', name: 'draft_shots', args: { shots: [{ title: '咖啡馆', prompt: '清晨咖啡馆，红杯落在白桌上', taskKind: 'text_to_image', model: FIXTURE_IMAGE_HANDLE }] } },
+    { type: 'tool', name: 'add_shots', args: { media: 'image', shots: [] } },
+    { type: 'tool', name: 'add_shots', args: { media: 'image', model: FIXTURE_IMAGE_HANDLE, shots: [{ title: '咖啡馆', prompt: '清晨咖啡馆，红杯落在白桌上' }] } },
     { type: 'tool', name: 'read_script', args: {} },
   ]
   // 第一段特意写够 12 行，过程拆段后仍要真走一次「展开」。
@@ -41,11 +41,11 @@ try {
   const held = walk.fixture.expectText({ label: 'C77 final thinking', match: body => hasToolResult(body, 'c77-3'),
     reply: { type: 'hold', reasoning: reasoning[4] } })
   await sendCreation(win, '读文稿，保存分镜；如果保存失败就修正后重试，最后核对原文。')
-  // draft_shots 保存本地草稿，真实工具结果在没有额外确认的情况下返回。
+  // add_shots 保存本地草稿，真实工具结果在没有额外确认的情况下返回。
   await recorded(held.received, 'four real tool results')
   const panel = win.locator(CREATION_PANEL)
   const process = panel.locator(PROCESS)
-  // draft_shots 成功不再落 Agent 任务卡（2026-12-18 删，设计卡 docs/plan/2026-12-18-agent-task-card-removal.md）：
+  // add_shots 成功不再落 Agent 任务卡（2026-12-18 删，设计卡 docs/plan/2026-12-18-agent-task-card-removal.md）：
   // 四次工具与思考是同一段不间断的工作，折成**一个**过程行；失败的那一次只算一次重试，不多出一行。
   await expect(process).toHaveCount(1)
   const parts = [process.first()]

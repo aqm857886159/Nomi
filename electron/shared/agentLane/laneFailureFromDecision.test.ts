@@ -33,7 +33,7 @@ describe("传输判决 → 模型看得懂的失败", () => {
 
   it("领域给了真原因就带上——这是模型自纠唯一有用的那部分", () => {
     const failure = laneFailureFromDecision({
-      toolName: "draft_shots",
+      toolName: "add_shots",
       code: "generation_input_invalid",
       message: "shots.0.candidate: Required",
       fallbackCode: "capability_execution_failed",
@@ -65,9 +65,9 @@ describe("传输判决 → 模型看得懂的失败", () => {
   });
 
 
-  // 2026-09-21 真实模型 18 句实测：121 次调用 / 45 次重试，其中 **23 次**（`draft_shots` 17 +
+  // 2026-09-21 真实模型 18 句实测：121 次调用 / 45 次重试，其中 **23 次**（旧版分镜工具 17 +
   // `generate` 6）收到的都是「submission outcome may be unknown … reconcile its existing submission」。
-  // `draft_shots` 连一次提交都发不出去，于是模型去核对一个从不存在的任务——A3 那一轮 27 次调用 / 696 秒。
+  // 旧版分镜工具 连一次提交都发不出去，于是模型去核对一个从不存在的任务——A3 那一轮 27 次调用 / 696 秒。
   // 判据从动词声明派生，所以这两条是**同一个函数**在两个工具上的两种答案，不是两份措辞。
   describe("「提交结果可能未知」只说给发得出提交的那些工具", () => {
     const failureFor = (toolName: string) => laneFailureFromDecision({
@@ -75,8 +75,8 @@ describe("传输判决 → 模型看得懂的失败", () => {
       fallbackCode: "tool_execution_failed", nextAction: "（该被 taskAdvice 压过）",
     });
 
-    it("draft_shots 只起草：不许说可能提交过，也不许指挥它去核对任务", () => {
-      const failure = failureFor("draft_shots");
+    it.each(["add_shots", "add_anchors", "update_shots"])("%s 只改草稿：不许说可能提交过，也不许指挥它去核对任务", (name) => {
+      const failure = failureFor(name);
       expect(failure.message).not.toContain("unknown");
       expect(failure.message).toContain("nothing was spent");
       expect(failure.nextAction).not.toContain("Query the same domain-qualified task");
@@ -140,7 +140,7 @@ describe("传输判决 → 模型看得懂的失败", () => {
   it("准入拒收带着字段事实：同一个格式器写字段行，信封带字段与合法值", () => {
     const issues = issuesFromParameterRejection({ code: "parameter_not_in_enum", path: "parameters.resolution", allowedValues: ["480p", "720p"], allowedKeys: ["duration", "resolution"] });
     const failure = laneFailureFromDecision({
-      toolName: "draft_shots", code: "generation_input_invalid", admission: "parameter_not_in_enum",
+      toolName: "add_shots", code: "generation_input_invalid", admission: "parameter_not_in_enum",
       message: "参数 parameters.resolution 的取值 4k 不在合法取值里。", issues,
       fallbackCode: "capability_execution_failed", nextAction: "Read state again.",
     });

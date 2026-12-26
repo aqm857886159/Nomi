@@ -1,4 +1,5 @@
 import { isE2eModeEnabled } from '../shared/productionRunE2eFixtureGate'
+import { isShotWriter, shotDiagnosticField } from '../shared/agentCapabilities/shotDiagnosticFields'
 import { isTimelineFailureOperation, type TimelineFailureOperation } from '../shared/agentLane/timelineFailureRecord'
 import { isPerfSummaryProps, type PerfSummaryProps } from '../shared/contracts/perfTelemetry'
 import {
@@ -72,7 +73,7 @@ type UpdateAction = 'check' | 'download' | 'install'
  * 粗码 `generation_input_invalid` 数不出「点名的模型不存在」和「没配默认模型」各几次；这一格数得出。
  * 仍在告知范围 1 的「失败类别」里：只能是码表里的值，校验拒收表外的任何字符串。
  */
-export type AgentToolFailedProps = { toolName: string; failureCode: string; attempt: 1 | 2 | 3 | 4 | 5; breakerTripped: boolean; modelClass: ModelClass; reason?: GenerationProblemCode; operation?: TimelineFailureOperation }
+export type AgentToolFailedProps = { toolName: string; failureCode: string; attempt: 1 | 2 | 3 | 4 | 5; breakerTripped: boolean; modelClass: ModelClass; reason?: GenerationProblemCode; field?: string; operation?: TimelineFailureOperation }
 
 type OptionalIdentity = Partial<NomiProblemIdentity>
 type OnboardingStepProps = OptionalIdentity & {
@@ -210,12 +211,13 @@ function acceptsOutcome(props: Record<string, unknown>, base: string[], failed: 
   return failed ? hasExactKeys(props, [...base, 'class', 'code']) && isProblemIdentity(props) : hasExactKeys(props, base)
 }
 
-/** reason、operation 是可选格：只许是闭合词表里的值（旧队列里没有它们的事件照旧合法）。 */
+/** reason、operation、field 是可选格：只许是闭合词表里的值（旧队列里没有它们的事件照旧合法）。 */
 function hasAgentToolFailedKeys(props: Record<string, unknown>): boolean {
   const base = ['toolName', 'failureCode', 'attempt', 'breakerTripped', 'modelClass']
   if ('reason' in props && !isGenerationProblemCode(props.reason)) return false
+  if ('field' in props && (!isShotWriter(props.toolName) || typeof props.field !== 'string' || shotDiagnosticField(props.field) !== props.field)) return false
   if ('operation' in props && !isTimelineFailureOperation(props.operation)) return false
-  return hasExactKeys(props, [...base, ...['reason', 'operation'].filter((key) => key in props)])
+  return hasExactKeys(props, [...base, ...['reason', 'operation', 'field'].filter((key) => key in props)])
 }
 
 function hasAppStartedKeys(props: Record<string, unknown>): boolean {

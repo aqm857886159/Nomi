@@ -224,3 +224,137 @@ describe('v0.25.1 旧项目组合载荷往返（nodes + groups + timeline）', (
     expect(useWorkbenchStore.getState().timeline).toEqual(openedTimeline)
   })
 })
+
+describe('v0.25.1 自建页与组框真夹具往返（v0.25.1-multipage）', () => {
+  it('open → save → reopen 后：第二集组框可见且含两卡、分镜镜号与时间轴不变、第二集续号且新增分镜无重号', async () => {
+    const multipageRoot = makeTempDir('nomi-v0251-multipage-')
+    fs.mkdirSync(path.join(multipageRoot, 'old-user', 'userData'), { recursive: true })
+    const multipageSeed = seedOldUserData('projects/v0.25.1-multipage', { rootDir: multipageRoot })
+    const world = buildWorld({ projects: [], builtinSeeds: false })
+    dirs.root = world.rootDir
+    restores.push(
+      world.activate(),
+      world.cleanup,
+      multipageSeed.cleanup,
+      () => fs.rmSync(multipageRoot, { recursive: true, force: true }),
+      () => notifications.clean(),
+    )
+
+    const manifest = JSON.parse(
+      fs.readFileSync(path.join(multipageRoot, 'old-user', 'manifest.json'), 'utf8'),
+    ) as {
+      customCategoryId: string
+      customCategoryName: string
+      shotNodeIds: string[]
+      ep2NodeIds: string[]
+      ep2GroupId: string
+      timelineClipIds: string[]
+      spans: string[]
+    }
+
+    folder = path.join(multipageRoot, 'old-user', 'project')
+    const baseRecord = parsed()
+    const expectedGroups = structuredClone(baseRecord.payload.generationCanvas.groups)
+    const expectedCategories = structuredClone(baseRecord.payload.categories)
+    const expectedTimeline = structuredClone(baseRecord.payload.timeline)
+
+    // 确认这份夹具确实来自 v0.25.1 的真实存档形状：分镜 3 张带 1..3，第二集 2 张无镜号，组框指向自定义页 cat-6。
+    expect(expectedGroups).toHaveLength(1)
+    expect(expectedGroups[0]).toMatchObject({
+      id: manifest.ep2GroupId,
+      categoryId: manifest.customCategoryId,
+      nodeIds: manifest.ep2NodeIds,
+    })
+    expect(
+      baseRecord.payload.generationCanvas.nodes
+        .filter((node) => manifest.shotNodeIds.includes(node.id))
+        .map((node) => node.shotIndex),
+    ).toEqual([1, 2, 3])
+    expect(
+      baseRecord.payload.generationCanvas.nodes
+        .filter((node) => manifest.ep2NodeIds.includes(node.id))
+        .map((node) => node.shotIndex),
+    ).toEqual([undefined, undefined])
+    expect(expectedTimeline.tracks.flatMap((track) => track.clips)).toHaveLength(2)
+
+    const bytesBeforeOpen = onDisk()
+
+    // 1. 首次打开：不写盘、无未读/隐藏内容。
+    const firstOpen = await openProject()
+    expect(firstOpen.errors).toEqual([])
+    expect(onDisk()).toBe(bytesBeforeOpen)
+    expect(useWorkbenchStore.getState().unreadTimelineContent).toBeNull()
+    expect(useGenerationCanvasStore.getState().unreadCanvasContent).toBeNull()
+
+    const openedNodes = structuredClone(useGenerationCanvasStore.getState().nodes)
+    const openedGroups = structuredClone(useGenerationCanvasStore.getState().groups)
+    const openedTimeline = structuredClone(useWorkbenchStore.getState().timeline)
+
+    // 判据 1：「第二集」组框看得见，两张卡片都在里面（categoryIdSchema 若退回旧 enum 会把此组丢进隐藏，本条必红）。
+    expect(openedGroups).toHaveLength(1)
+    expect(openedGroups[0]).toEqual(expectedGroups[0])
+    expect(
+      openedNodes
+        .filter((node) => manifest.ep2NodeIds.includes(node.id))
+        .map((node) => node.groupId),
+    ).toEqual([manifest.ep2GroupId, manifest.ep2GroupId])
+
+    // 判据 2：「分镜」3 张镜号一个不变，时间轴 2 段一个不变。
+    expect(
+      openedNodes
+        .filter((node) => manifest.shotNodeIds.includes(node.id))
+        .map((node) => node.shotIndex),
+    ).toEqual([1, 2, 3])
+    expect(openedTimeline.tracks.map((track) => ({ id: track.id, label: track.label, clips: track.clips }))).toEqual(
+      expectedTimeline.tracks.map((track) => ({ id: track.id, label: track.label, clips: track.clips })),
+    )
+    expect(openedTimeline.tracks.flatMap((track) => track.clips.map((clip) => clip.id))).toEqual(manifest.timelineClipIds)
+
+    // 判据 3a：「第二集」2 张卡按预期接着往下排获得新镜号 4、5。
+    expect(
+      openedNodes
+        .filter((node) => manifest.ep2NodeIds.includes(node.id))
+        .map((node) => node.shotIndex),
+    ).toEqual([4, 5])
+
+    // 2. 保存（仅改缩放触发落盘）→ 重新打开，核对 1、2、3a 全部稳固。
+    await saveViaScale(2)
+    expect(originals()).toEqual([])
+    const savedOnce = parsed().payload
+    expect(savedOnce.categories).toEqual(expectedCategories)
+    expect(savedOnce.generationCanvas.groups).toEqual(expectedGroups)
+    expect(savedOnce.generationCanvas.nodes).toEqual(openedNodes)
+    expect(savedOnce.timeline.tracks).toEqual(expectedTimeline.tracks)
+
+    const secondOpen = await openProject()
+    expect(secondOpen.errors).toEqual([])
+    expect(useWorkbenchStore.getState().unreadTimelineContent).toBeNull()
+    expect(useGenerationCanvasStore.getState().unreadCanvasContent).toBeNull()
+    expect(useGenerationCanvasStore.getState().groups).toEqual(expectedGroups)
+    expect(useGenerationCanvasStore.getState().nodes).toEqual(openedNodes)
+    expect(useWorkbenchStore.getState().timeline).toEqual({ ...openedTimeline, scale: 2 })
+
+    // 判据 3b：之后在「分镜」新加 1 张视频卡，镜号为 6，和所有既有卡片不重复。
+    const addedShot = useGenerationCanvasStore.getState().addNode({
+      kind: 'video',
+      categoryId: 'shots',
+      title: '分镜视频 4',
+      position: { x: 100, y: 940 },
+      exactPosition: true,
+    })
+    expect(addedShot.shotIndex).toBe(6)
+    const allShotIndexes = useGenerationCanvasStore.getState().nodes.map((node) => node.shotIndex)
+    expect(allShotIndexes).toEqual([1, 2, 3, 4, 5, 6])
+    expect(new Set(allShotIndexes).size).toBe(6)
+
+    // 再次保存并重开，确认新增分镜与第二集组框、原有时间轴都持久完整。
+    await persistActiveWorkbenchProjectNow()
+    const thirdOpen = await openProject()
+    expect(thirdOpen.errors).toEqual([])
+    expect(useGenerationCanvasStore.getState().groups).toEqual(expectedGroups)
+    expect(useGenerationCanvasStore.getState().nodes.map((node) => node.shotIndex)).toEqual([1, 2, 3, 4, 5, 6])
+    expect(useWorkbenchStore.getState().timeline.tracks.map((track) => ({ id: track.id, label: track.label, clips: track.clips }))).toEqual(
+      expectedTimeline.tracks.map((track) => ({ id: track.id, label: track.label, clips: track.clips })),
+    )
+  })
+})

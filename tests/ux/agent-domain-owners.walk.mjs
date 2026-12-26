@@ -47,6 +47,10 @@ const MARKER_TEXT = EN ? 'ACCEPT-MARK lamp-8842' : '【验收暗句：栈桥尽�
 const DOMAIN_FILE = path.join(outputDir, EN ? 'harbour-note.txt' : '海港便笺.txt')
 fs.writeFileSync(DOMAIN_FILE, `${MARKER_TEXT}\n${EN ? 'The lamp at the end of the pier stays lit all night.' : '栈桥尽头的那盏灯整夜亮着。'}\n`)
 const FILE_NAME = path.basename(DOMAIN_FILE)
+const draftFact = (text, prefix) => {
+  const line = String(text ?? '').split('\n').find(row => row.startsWith(prefix))
+  return line ? JSON.parse(line.slice(prefix.length)) : null
+}
 
 let shotIndex = 0
 async function shot(label) {
@@ -152,8 +156,8 @@ try {
       imageLabel = await pickDefault(EN ? 'Image default' : '图片默认', IMAGE_DEFAULT)
       // 守规矩的模型：宿主告诉了它「图片默认（文生图）：家/模型」就不点名、让宿主补；没告诉就按自己的偏好点名。
       const turn = scriptTurn(fixture, { label: 'dom-image-default', marker: 'DOM-IMG', steps: [
-        { name: 'draft_shots', args: ({ body }) => ({ shots: [{ prompt: EN ? 'a red paper boat in a puddle' : '雨后水洼里的红色纸船', taskKind: 'text_to_image', aspectRatio: '1:1',
-          ...(toldDefault(body, '图片默认（文生图）') ? {} : { model: `${IMAGE_NAMED.modelKey}@${FIXTURE_APIMART_VENDOR}` }) }] }) },
+        { name: 'add_shots', args: ({ body }) => ({ media: 'image', shots: [{ prompt: EN ? 'a red paper boat in a puddle' : '雨后水洼里的红色纸船' }], aspectRatio: '1:1',
+          ...(toldDefault(body, '图片默认（文生图）') ? {} : { model: `${IMAGE_NAMED.modelKey}@${FIXTURE_APIMART_VENDOR}` }) }) },
         { name: 'generate', args: ({ previous }) => ({ operationId: operationIdOf(previous) }) },
         { text: EN ? 'The card is ready.' : '付费卡摆好了。' },
       ] })
@@ -170,8 +174,8 @@ try {
   await row('default-video', EN ? 'Video default = Y, ask for a video' : '「视频默认」设成 Y，让 Agent 做一段视频', EN ? 'The spend card shows Y' : '付费卡上是 Y', async (record) => {
     const label = await pickDefault(EN ? 'Video default' : '视频默认', VIDEO_DEFAULT)
     const turn = scriptTurn(fixture, { label: 'dom-video-default', marker: 'DOM-VID', steps: [
-      { name: 'draft_shots', args: ({ body }) => ({ shots: [{ prompt: EN ? 'boats rocking in the morning mist' : '清晨雾里小船轻轻摇晃', taskKind: 'text_to_video',
-        ...(toldDefault(body, '视频默认（文生视频）') ? {} : { model: `seedance-2.0@${FIXTURE_APIMART_VENDOR}` }) }] }) },
+      { name: 'add_shots', args: ({ body }) => ({ media: 'video', shots: [{ prompt: EN ? 'boats rocking in the morning mist' : '清晨雾里小船轻轻摇晃' }],
+        ...(toldDefault(body, '视频默认（文生视频）') ? {} : { model: `seedance-2.0@${FIXTURE_APIMART_VENDOR}` }) }) },
       { name: 'generate', args: ({ previous }) => ({ operationId: operationIdOf(previous) }) },
       { text: EN ? 'The card is ready.' : '付费卡摆好了。' },
     ] })
@@ -187,8 +191,8 @@ try {
 
   await row('default-named', EN ? 'Tell the Agent "draw this one with Z"' : '跟 Agent 说「这张用 Z 画」', EN ? 'The card shows Z' : '卡上是 Z', async (record) => {
     const turn = scriptTurn(fixture, { label: 'dom-image-named', marker: 'DOM-NAME', steps: [
-      { name: 'draft_shots', args: { shots: [{ prompt: EN ? 'a lighthouse at dusk' : '黄昏的灯塔', taskKind: 'text_to_image', aspectRatio: '1:1',
-        model: `${IMAGE_NAMED.modelKey}@${FIXTURE_APIMART_VENDOR}` }] } },
+      { name: 'add_shots', args: { media: 'image', shots: [{ prompt: EN ? 'a lighthouse at dusk' : '黄昏的灯塔' }], aspectRatio: '1:1',
+        model: `${IMAGE_NAMED.modelKey}@${FIXTURE_APIMART_VENDOR}` } },
       { name: 'generate', args: ({ previous }) => ({ operationId: operationIdOf(previous) }) },
       { text: EN ? 'The card is ready.' : '付费卡摆好了。' },
     ] })
@@ -207,14 +211,14 @@ try {
       const seen = {}
       const turn = scriptTurn(fixture, { label: 'dom-image-switch', marker: 'DOM-SWITCH', steps: [
         // 默认（Nano Banana 2）做不了「多图参考」这件事，模型改用另一个：这一步宿主会把「和用户默认不一致」作为事实递回来。
-        { name: 'draft_shots', args: { shots: [{ prompt: EN ? 'merge these two harbour photos' : '把这两张海港照片合成一张', taskKind: 'text_to_image', aspectRatio: '1:1',
-          model: `${IMAGE_NAMED.modelKey}@${FIXTURE_APIMART_VENDOR}` }] } },
+        { name: 'add_shots', args: { media: 'image', shots: [{ prompt: EN ? 'merge these two harbour photos' : '把这两张海港照片合成一张' }], aspectRatio: '1:1',
+          model: `${IMAGE_NAMED.modelKey}@${FIXTURE_APIMART_VENDOR}` } },
         // 先说为什么换、换成谁——话里的模型名读宿主递回来的偏离事实，不是脚本写死的。
         { name: 'generate', text: ({ previous }) => {
           // 对用户说话只用宿主递回来的**显示名**（和卡上、设置里同一个名字），不念 id。
-          const fact = /"modelDeviatesFromUserDefault":\[\{[^\]]*"used":"([^"]+)","userDefaultName":"([^"]+)","usedName":"([^"]+)"/.exec(String(previous ?? ''))
-          seen.fact = fact ? { used: fact[1], userDefaultName: fact[2], usedName: fact[3] } : null
-          return fact ? (EN ? `Your default ${fact[2]} can't take two reference images, so I switched to ${fact[3]}.` : `你设的默认 ${fact[2]} 做不了多图合成，这次换成 ${fact[3]}。`)
+          seen.fact = draftFact(previous, 'Model change: ')
+          const fact = seen.fact
+          return fact ? (EN ? `Your default ${fact.userDefaultName} can't take two reference images, so I switched to ${fact.usedName}.` : `你设的默认 ${fact.userDefaultName} 做不了多图合成，这次换成 ${fact.usedName}。`)
             : (EN ? 'Using the default.' : '用默认的。')
         }, args: ({ previous }) => ({ operationId: operationIdOf(previous) }) },
         { text: EN ? 'The card is ready.' : '付费卡摆好了。' },
@@ -250,8 +254,8 @@ try {
   await row('storyboard-button', EN ? 'Select text in the document, click "To shots"' : '在文稿里选中文字，点「拆成镜头」', EN ? 'The new plan opens by itself (the user did it); a plan the Agent decides to create does not (next row)' : '新方案自动打开（是用户亲手点的）；Agent 自己决定建的方案不打开（见下一行）', async (record) => {
     const before = await listStoryboards()
     const turn = scriptTurn(fixture, { label: 'dom-storyboard-button', marker: 'DOM-BTN', steps: [
-      { name: 'draft_shots', args: { shots: SHOTS.map((prompt, index) => ({ title: `${EN ? 'Shot' : '镜头'} ${index + 1}`, prompt, taskKind: 'text_to_video',
-        model: `kling-v3@${FIXTURE_APIMART_VENDOR}` })) } },
+      { name: 'add_shots', args: { media: 'video', model: `kling-v3@${FIXTURE_APIMART_VENDOR}`,
+        shots: SHOTS.map((prompt, index) => ({ title: `${EN ? 'Shot' : '镜头'} ${index + 1}`, prompt })) } },
       { text: EN ? 'The storyboard is written.' : '分镜写好了。' },
     ] })
     await pb.monitor.step('用户：选中文稿文字，点「拆成镜头」', async () => {
@@ -276,11 +280,11 @@ try {
   await row('storyboard-not-opened', EN ? 'Ask the Agent to draft a multi-shot storyboard' : '让 Agent 起草多镜头分镜', EN ? 'The storyboard table does not open by itself; the Agent says it is written and where to open it' : '分镜表不会自己打开；Agent 说分镜写好了、在哪打开', async (record) => {
     const before = await listStoryboards()
     const turn = scriptTurn(fixture, { label: 'dom-storyboard', marker: 'DOM-SB', steps: [
-      { name: 'draft_shots', args: { shots: SHOTS.map((prompt, index) => ({ title: `${EN ? 'Shot' : '镜头'} ${index + 1}`, prompt, taskKind: 'text_to_video',
-        model: `kling-v3@${FIXTURE_APIMART_VENDOR}` })) } },
+      { name: 'add_shots', args: { media: 'video', model: `kling-v3@${FIXTURE_APIMART_VENDOR}`,
+        shots: SHOTS.map((prompt, index) => ({ title: `${EN ? 'Shot' : '镜头'} ${index + 1}`, prompt })) } },
       { text: ({ previous }) => {
-        const saved = /"storyboardSaved":\{"designId":"([^"]+)","title":"([^"]*)","opened":false/.exec(String(previous ?? ''))
-        return saved ? (EN ? `The storyboard "${saved[2]}" is written. It is in the left column under your document — click it to open.` : `分镜「${saved[2]}」写好了，在左栏原稿下面，点它就能打开。`)
+        const saved = draftFact(previous, 'Storyboard: ')
+        return saved?.designId && saved.opened === false ? (EN ? `The storyboard "${saved.title}" is written. It is in the left column under your document — click it to open.` : `分镜「${saved.title}」写好了，在左栏原稿下面，点它就能打开。`)
           : (EN ? 'Done.' : '好了。')
       } },
     ] })

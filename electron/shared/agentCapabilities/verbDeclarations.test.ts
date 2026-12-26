@@ -98,14 +98,14 @@ describe("动词声明 · 装配期不变量", () => {
     expect(description).toContain("this call waits for him");
     expect(description).toContain("Say generation started only when the result says so");
     expect(description).not.toMatch(/nothing is generated and nothing is spent until the user approves/);
-    expect(verbConsequence(VERB_DECLARATIONS.find((d) => d.name === "draft_shots")!))
+    expect(verbConsequence(VERB_DECLARATIONS.find((d) => d.name === "add_shots")!))
       .toContain("This local edit grants no new spending permission; use the tool result for any generation status.");
   });
 
   it("工具说明按契约区分本地操作的撤销能力，直接生成也可能需要确认", () => {
     const specs = modelFacingToolSpecs("internal");
     const description = (name: string) => specs.find(spec => spec.name === name)!.description;
-    for (const name of ["draft_shots", "save_skill"]) {
+    for (const name of ["add_shots", "add_anchors", "update_shots", "save_skill"]) {
       expect(description(name)).not.toMatch(/reversible local edit/i);
       expect(description(name)).toMatch(/cannot be undone|not undoable/i);
     }

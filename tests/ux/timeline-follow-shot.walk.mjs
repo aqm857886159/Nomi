@@ -78,6 +78,15 @@ try {
   await check('按一次撤销：镜头、字幕、配音全回来', BEFORE)
   await snapTo(win, '04-undone')
   await checkSaved('项目文件也回来了', BEFORE)
+
+  // 项目打开先到生成页、再切来剪辑页：点一下时间轴，空格就能放（藏起来的画布曾把空格接走）。
+  await at('shot-3').click()
+  const playhead = () => panel.locator('.workbench-timeline__playhead').evaluate((el) => el.style.transform)
+  const parked = await playhead()
+  await win.keyboard.press('Space')
+  await expect.poll(playhead, { message: '点过片段后按空格开始播放', timeout: stationTimeout({ operations: 1 }) }).not.toBe(parked)
+  await win.keyboard.press('Space')
+  console.log('  ✓ 点过片段后按空格开始播放')
   console.log('\n✅ 跟着镜头走，走查通过')
 } catch (error) {
   console.error(`\n❌ ${error.message}`)

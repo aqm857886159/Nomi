@@ -1,6 +1,6 @@
 // 类级回归：大模型把「不设」的可选参数写成 null（`{"seed":null}`）——这在合同编译口必须等于没填。
 //
-// 2026-10-18 真付费走查：默认大脑 deepseek-v4-pro 起草 `draft_shots` 时写了 `seed: null`，草稿和付费卡都正常出来，
+// 2026-10-18 真付费走查：默认大脑 deepseek-v4-pro 起草 `add_shots` 时写了 `seed: null`，草稿和付费卡都正常出来，
 // 用户点「生成」才在 `compileParameters` 被 `typeof null === "object"` 拒掉，界面一个字不说。
 // 这里钉的是**准入边界本身**（唯一的 `compileParameters`，经 `admitPlanCandidate` / `compileExecutionContract` 进来），
 // 普查遍历全部模型档案，不挑样本：任何一个档案的任何一个可选参数写成 null 都不许被拒、也不许进合同。

@@ -14,9 +14,9 @@ import { clampCenter, clampScale, type Vec2 } from './timeline/overlayTransform'
 import { DEFAULT_TEXT_CLIP_SECONDS } from './timeline/textLayout'
 import type { TextFontId } from './timeline/textFonts'
 import { resolveCompositionAspect, type CompositionQuality, type CompositionResolution } from './timeline/composition'
-import type { TimelineClip, TimelineTextStyle, TimelineTransition } from './timeline/timelineTypes'
-import { withTimelineProfile, withTimelineView } from './timeline/kernel/timelineKernel'
-import { clampInteger, fitTimelineScale, minTimelineScale } from './timeline/kernel/timelineGeometry'
+import type { TimelineClip, TimelineState, TimelineTextStyle, TimelineTransition } from './timeline/timelineTypes'
+import { copyOf, cutOf, cutSideOperation, itemsOf, withTimelineProfile, withTimelineView, type TimelineClipboard } from './timeline/kernel/timelineKernel'
+import { clampInteger, clipUnderFrame, fitTimelineScale, minTimelineScale, primaryClipIdOf } from './timeline/kernel/timelineGeometry'
 import { createDefaultTimeline, loadTimeline, type KernelTimeline, type UnreadTimelineContent } from './timeline/kernel/timelineSavedForm'
 import { computeTimelineDuration } from './timeline/timelineMath'
 import { createTimelineHistory, type HistoryDirection } from './history/historyMiddleware'
@@ -103,12 +103,13 @@ type WorkbenchState = WorkbenchDocumentSlice & EditingPanelLayoutSlice & Timelin
   timelinePlayheadSeekEpoch: number
   persistedTimelineScale: number
   /** 当前 timeline.scale 上一次是按多长的片、多宽的面板适配出来的（与 scale 同放一处，两个时间轴面板共读；0 = 还没适配过）。 */
-  timelineFittedTo: { durationFrame: number; viewportWidth: number }
+  timelineFit: { auto: boolean; viewportWidth: number }
   timelinePlaying: boolean
   /** 多选：选中 clip id 集合（单一真相源）。单片工具取末位为 primary。 */
   selectedTimelineClipIds: string[]
+  /** 时间轴复制下来的那几段。只在当前项目里有效，换项目清空。 */
+  timelineClipboard: TimelineClipboard | null
   /** 选中的文字（字幕/标题卡）clip id。与媒体 clip 选择互斥，避免 Delete 歧义。 */
-  selectedTextClipId: string
   /** 拖动中临时吸附辅助线（非持久化，停手即清） */
   timelineSnapGuide: TimelineSnapGuide | null
   /** 剪刀模式：进入后悬停片段出切点线、点击在光标处分割；平时点片段是选中。 */
@@ -169,8 +170,12 @@ type WorkbenchState = WorkbenchDocumentSlice & EditingPanelLayoutSlice & Timelin
   shiftTimelineClips: (clipIds: string[], deltaFrame: number) => void
   resizeTimelineClip: (clipId: string, edge: 'left' | 'right', deltaFrame: number) => void
   setTimelineSnapGuide: (guide: TimelineSnapGuide | null) => void
-  removeSelectedTimelineClips: () => void
-  removeTimelineClips: (clipIds: string[], ripple?: boolean) => void
+  /** 裁掉播放头左边或右边（Q / W）。给了 clipId 只认那一段。 */
+  cutTimelineClipAtPlayhead: (side: 'left' | 'right', clipId?: string) => void
+  /** 只收这一帧所在的那一段空当。 */
+  closeTimelineGap: (atFrame: number) => void
+  /** ripple：后面的合拢。 */
+  removeTimelineClips: (clipIds: string[], ripple: boolean) => void
   // 一条或一批转场。整批走同一次 set，一次 ⌘Z 全撤（「套用到所有接缝」靠这条）。
   setTimelineTransition: (transition: TimelineTransition | readonly TimelineTransition[]) => void
   removeTimelineTransition: (fromClipId: string, toClipId: string) => void
@@ -189,23 +194,27 @@ type WorkbenchState = WorkbenchDocumentSlice & EditingPanelLayoutSlice & Timelin
    */
   reconcileTimelineForUpdatedNodes: (nodeId: string, result: GenerationNodeResult | null) => void
   splitTimelineClip: (clipId: string, frame: number) => void
-  duplicateTimelineClip: (clipId: string) => void
+  duplicateTimelineClips: (clipIds: string[]) => void
+  copyTimelineClips: (clipIds: string[]) => void
+  cutTimelineClips: (clipIds: string[]) => void
+  /** 不给帧就贴在播放头。贴完选中的是新的那几段。 */
+  pasteTimelineClips: (atFrame?: number) => void
+  /** ⌥ 拖：原来那几段不动，拖走的是新的一份。 */
+  dragCopyTimelineClips: (clipIds: string[], deltaFrame: number) => void
   nudgeTimelineClip: (clipId: string, deltaFrame: number) => void
   /** additive(shift/⌘)：在集合中切换；否则替换为单选。 */
   selectTimelineClip: (clipId: string, options?: { additive?: boolean }) => void
-  deselectTimelineItem: (id: string, kind: 'media' | 'text', isCurrent: () => boolean) => void
+  deselectTimelineItem: (id: string, isCurrent: () => boolean) => void
   setTimelineSelection: (clipIds: string[]) => void
   setTimelinePlayhead: (frame: number, source?: PlayheadUpdateSource) => void
   setTimelineZoom: (scale: number, source?: 'user' | 'viewport') => void
-  /** 按面板自己的时长与视口宽度适配：与 timelineFittedTo 一致就跳过；宽度 / 时长不是正数（面板隐藏）不写。 */
-  fitTimelineToViewport: (durationFrame: number, viewportWidth: number) => void
+  /** 自动时按面板的时长与宽度适配；缩放过就不动，reset（「看全片」）回到自动。宽度 / 时长不是正数（面板隐藏）不写。 */
+  fitTimelineToViewport: (durationFrame: number, viewportWidth: number, reset?: boolean) => void
   /** 文字轨（字幕/标题卡）。在 playhead 处加一条，选中并返回 id。 */
   addTimelineTextClip: (style: TimelineTextStyle, startFrame: number) => string
   updateTimelineTextClip: (id: string, text: string) => void
   /** 字幕改时间：两头都变是整条挪走，只变一头是改长短。 */
   retimeTimelineTextClip: (id: string, startFrame: number, endFrame: number) => void
-  removeTimelineTextClip: (id: string) => void
-  selectTimelineTextClip: (id: string) => void
   /** 画面内自由拖动/缩放：position(归一化中心)/scale。 */
   updateTimelineTextClipTransform: (id: string, patch: { position?: Vec2; scale?: number }) => void
   /** 文字 clip 换字体（id，见 textFonts.ts）。 */
@@ -215,20 +224,32 @@ export function isWorkspaceMode(value: unknown): value is WorkspaceMode {
   return typeof value === 'string' && WORKSPACE_MODES.includes(value as WorkspaceMode)
 }
 
+/** 编号里现在还在的那些：选区可能留着刚被别处删掉的。 */
+function stillThere(timeline: TimelineState, ids: readonly string[]): string[] {
+  const live = new Set([...timeline.tracks.flatMap(track => track.clips), ...timeline.textClips].map(clip => clip.id))
+  return ids.filter(id => live.has(id))
+}
+
 function travelTimeline(state: WorkbenchState, direction: HistoryDirection): Partial<WorkbenchState> {
   const traveled = state.timelineHistory.travel(liveTimeline(state), direction)
   if (!traveled) return state
-  const timeline = withTimelineProfile(traveled, resolveCompositionAspect({ kind: 'travel', current: state.timeline, traveled }))
-  const liveIds = new Set(timeline.tracks.flatMap(track => track.clips.map(clip => clip.id)))
+  // 撤销只退内容，看到多大不跟着退。
+  const timeline = withTimelineView(withTimelineProfile(traveled, resolveCompositionAspect({ kind: 'travel', current: state.timeline, traveled })), { scale: state.timeline.scale })
   return {
     timeline,
     timelinePlayheadFrame: timeline.playheadFrame,
     timelinePlayheadSeekEpoch: state.timelinePlayheadSeekEpoch + 1,
-    selectedTimelineClipIds: state.selectedTimelineClipIds.filter(id => liveIds.has(id)),
-    selectedTextClipId: timeline.textClips.some(clip => clip.id === state.selectedTextClipId) ? state.selectedTextClipId : '',
+    selectedTimelineClipIds: stillThere(timeline, state.selectedTimelineClipIds),
     timelinePlaying: false,
     persistRevision: state.persistRevision + 1,
   }
+}
+
+/** 复制、粘贴多出来的那几段：贴完选中的就是它们。 */
+const selectAdded = (before: TimelineState, edit: ReturnType<typeof commitTimelineEdit>) => {
+  if (!edit) return null
+  const had = new Set(itemsOf(before).map((item) => item.id))
+  return { ...edit, selectedTimelineClipIds: itemsOf(edit.timeline).filter((item) => !had.has(item.id)).map((item) => item.id) }
 }
 
 /** 已经只选着它，就沿用原来那个数组：拖动每次都会来说一遍。 */
@@ -344,11 +365,11 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
   setProjectAgentApprovalPolicy: (projectAgentApprovalPolicy) => set({ projectAgentApprovalPolicy: Object.freeze({ mode: projectAgentApprovalPolicy.mode }) }),
   ...projectTimeline(createDefaultTimeline()),
   unreadTimelineContent: null,
-  timelineFittedTo: { durationFrame: 0, viewportWidth: 0 },
+  timelineFit: { auto: true, viewportWidth: 0 },
   timelinePlayheadSeekEpoch: 0,
   timelinePlaying: false,
   selectedTimelineClipIds: [],
-  selectedTextClipId: '',
+  timelineClipboard: null,
   timelineSnapGuide: null,
   timelineSplitMode: false,
   // 默认折叠以保持最小窗口的 composer 可用空间；用户仍可拖拽展开。
@@ -405,6 +426,7 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
       timelinePlayheadSeekEpoch: state.timelinePlayheadSeekEpoch + 1,
       timelinePlaying: false,
       selectedTimelineClipIds: [],
+      timelineClipboard: null,
       timelineSnapGuide: null,
     }))
   },
@@ -427,8 +449,14 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
     const edit = commitTimelineEdit(state, [{ kind: 'move', clipId, startFrame: clampInteger(startFrame, 0) }], { whileDragging: true })
     return edit ? { ...edit, selectedTimelineClipIds: onlySelect(state, clipId) } : state
   }),
-  shiftTimelineClips: (clipIds, deltaFrame) =>
-    set(state => commitTimelineEdit(state, [{ kind: 'shift', clipIds, deltaFrame }], { whileDragging: true }) ?? state),
+  shiftTimelineClips: (ids, deltaFrame) => set(state => {
+    const clipIds = stillThere(state.timelineHistory.gestureBase() ?? state.timeline, ids)
+    const edit = commitTimelineEdit(state, [{ kind: 'shift', clipIds, deltaFrame }], { whileDragging: true })
+    if (!edit) return state
+    // ⌥ 拖到一半松开：选中的副本随这一步没了，换回原来那几段。
+    const left = new Set(itemsOf(edit.timeline).map((item) => item.id))
+    return state.selectedTimelineClipIds.every((id) => left.has(id)) ? edit : { ...edit, selectedTimelineClipIds: clipIds }
+  }),
   resizeTimelineClip: (clipId, edge, deltaFrame) => set(state => {
     const edit = commitTimelineEdit(state, [{ kind: 'trim', clipId, edge, deltaFrame }], { whileDragging: true })
     const selectedTimelineClipIds = onlySelect(state, clipId)
@@ -446,10 +474,19 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
   },
   undoTimeline: () => set(state => travelTimeline(state, 'undo')),
   redoTimeline: () => set(state => travelTimeline(state, 'redo')),
-  removeSelectedTimelineClips: () => get().removeTimelineClips(get().selectedTimelineClipIds),
-  removeTimelineClips: (clipIds, ripple = false) => set(state => {
-    const live = new Set(state.timeline.tracks.flatMap(track => track.clips.map(clip => clip.id)))
-    const edit = commitTimelineEdit(state, [{ kind: 'remove', clipIds: clipIds.filter(id => live.has(id)), ripple }])
+  cutTimelineClipAtPlayhead: (side, clipId) => set(state => {
+    const { timeline, timelinePlayheadFrame: frame } = state
+    const target = clipId ?? clipUnderFrame(timeline.tracks, frame, primaryClipIdOf(state.selectedTimelineClipIds, timeline.tracks))
+    const cut = target ? cutSideOperation(timeline, target, frame, side) : null
+    const edit = cut ? commitTimelineEdit(state, [cut]) : null
+    if (!cut || !edit) return state
+    // 裁左边合拢以后，播放头下的那一帧挪到了片段开头，播放头跟过去。
+    const follow = side === 'left' && cut.ripple ? { timelinePlayheadFrame: frame - cut.deltaFrame } : {}
+    return { ...edit, ...follow, selectedTimelineClipIds: [cut.clipId], timelinePlaying: false }
+  }),
+  closeTimelineGap: (atFrame) => set(state => commitTimelineEdit(state, [{ kind: 'close-gap', atFrame }]) ?? state),
+  removeTimelineClips: (clipIds, ripple) => set(state => {
+    const edit = commitTimelineEdit(state, [{ kind: 'remove', clipIds: stillThere(state.timeline, clipIds), ripple }])
     return edit ? { ...edit, selectedTimelineClipIds: [], timelinePlaying: false } : state
   }),
   setTimelineTransition: (transition) => set(state => {
@@ -491,12 +528,23 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
   splitTimelineClip: (clipId, frame) => set(state => ({
     ...commitTimelineEdit(state, [{ kind: 'split', clipId, atFrame: clampInteger(frame, 0) }]), selectedTimelineClipIds: [clipId],
   })),
-  duplicateTimelineClip: (clipId) => set(state => {
-    const edit = commitTimelineEdit(state, [{ kind: 'duplicate', clipId }])
-    const texts = new Set(state.timeline.textClips.map(clip => clip.id))
-    if (!texts.has(clipId)) return { ...edit, selectedTimelineClipIds: [clipId] }
-    // 字幕复制完选中新的那条，接着就能改字。
-    return { ...edit, selectedTextClipId: edit?.timeline.textClips.find(clip => !texts.has(clip.id))?.id ?? clipId, selectedTimelineClipIds: [] }
+  duplicateTimelineClips: (clipIds) => set(state => selectAdded(state.timeline,
+    commitTimelineEdit(state, [{ kind: 'duplicate', clipId: clipIds[0], clipIds }])) ?? state),
+  copyTimelineClips: (clipIds) => set(state => ({ timelineClipboard: copyOf(state.timeline, clipIds) })),
+  cutTimelineClips: (clipIds) => {
+    const before = get().timeline
+    get().removeTimelineClips(clipIds, true)
+    const clipboard = cutOf(before, get().timeline)
+    if (clipboard) set({ timelineClipboard: clipboard })
+  },
+  pasteTimelineClips: (atFrame) => set(state => (state.timelineClipboard && selectAdded(state.timeline, commitTimelineEdit(
+    state, [{ kind: 'paste', clipboard: state.timelineClipboard, atFrame: atFrame ?? state.timelinePlayheadFrame }]))) || state),
+  dragCopyTimelineClips: (clipIds, deltaFrame) => set(state => {
+    const pressed = state.timelineHistory.gestureBase() ?? state.timeline
+    const clipboard = copyOf(pressed, clipIds)
+    if (!clipboard) return state
+    const atFrame = Math.max(0, clipboard.span.startFrame + deltaFrame)
+    return selectAdded(pressed, commitTimelineEdit(state, [{ kind: 'paste', clipboard, atFrame }], { whileDragging: true })) ?? state
   }),
   nudgeTimelineClip: (clipId, deltaFrame) => set(state => {
     const clip = state.timeline.tracks.flatMap(track => track.clips).find(item => item.id === clipId)
@@ -508,27 +556,19 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
     const id = String(clipId || '').trim()
     if (!id) return
     set((state) => {
-      if (options?.additive) {
-        const exists = state.selectedTimelineClipIds.includes(id)
-        return {
-          selectedTimelineClipIds: exists
-            ? state.selectedTimelineClipIds.filter((current) => current !== id)
-            : [...state.selectedTimelineClipIds, id],
-          selectedTextClipId: '',
-        }
-      }
-      return { selectedTimelineClipIds: [id], selectedTextClipId: '' }
+      if (!options?.additive) return { selectedTimelineClipIds: [id] }
+      const ids = state.selectedTimelineClipIds
+      return { selectedTimelineClipIds: ids.includes(id) ? ids.filter((current) => current !== id) : [...ids, id] }
     })
   },
-  deselectTimelineItem: (id, kind, isCurrent) => set(state => {
+  deselectTimelineItem: (id, isCurrent) => set(state => {
     if (!isCurrent()) return state
-    if (kind === 'text') return state.selectedTextClipId === id ? { selectedTextClipId: '' } : state
     return state.selectedTimelineClipIds.includes(id)
       ? { selectedTimelineClipIds: state.selectedTimelineClipIds.filter(current => current !== id) } : state
   }),
   setTimelineSelection: (clipIds) => {
     const ids = Array.from(new Set((clipIds || []).map((id) => String(id || '').trim()).filter(Boolean)))
-    set({ selectedTimelineClipIds: ids, selectedTextClipId: '' })
+    set({ selectedTimelineClipIds: ids })
   },
   setTimelinePlayhead: (frame, source = 'seek') => {
     const next = Math.max(0, Number.isFinite(frame) ? Math.floor(frame) : 0)
@@ -541,17 +581,23 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
   },
   setTimelineZoom: (scale, source = 'user') => {
     set((state) => {
-      const smallest = minTimelineScale(computeTimelineDuration(state.timeline), state.timelineFittedTo.viewportWidth, state.timeline.fps)
+      const smallest = minTimelineScale(computeTimelineDuration(state.timeline), state.timelineFit.viewportWidth, state.timeline.fps)
       const timeline = withTimelineView(state.timeline, { scale: Math.max(smallest, scale) })
-      if (source === 'viewport' || timeline.scale === state.persistedTimelineScale) return { timeline }
-      return { ...projectTimeline(timeline), persistRevision: state.persistRevision + 1 }
+      // 亲手改过比例：之后编辑不再重新适配。
+      const timelineFit = source === 'user' && timeline.scale !== state.timeline.scale ? { ...state.timelineFit, auto: false } : state.timelineFit
+      if (source === 'viewport' || timeline.scale === state.persistedTimelineScale) return { timeline, timelineFit }
+      // 只记下缩放；播放头另有主人（timelinePlayheadFrame），这里不许拿时间轴里那份旧的盖回去。
+      return { timeline, timelineFit, persistedTimelineScale: timeline.scale, persistRevision: state.persistRevision + 1 }
     })
   },
-  fitTimelineToViewport: (durationFrame, viewportWidth) => {
+  fitTimelineToViewport: (durationFrame, viewportWidth, reset) => {
     if (durationFrame <= 0 || viewportWidth <= 0) return
-    set((state) => (state.timelineFittedTo.durationFrame === durationFrame && state.timelineFittedTo.viewportWidth === viewportWidth
-      ? state
-      : { timeline: withTimelineView(state.timeline, { scale: fitTimelineScale(durationFrame, viewportWidth) }), timelineFittedTo: { durationFrame, viewportWidth } }))
+    set((state) => {
+      const auto = reset || state.timelineFit.auto
+      const scale = auto ? fitTimelineScale(durationFrame, viewportWidth) : state.timeline.scale
+      if (scale === state.timeline.scale && auto === state.timelineFit.auto && viewportWidth === state.timelineFit.viewportWidth) return state
+      return { timeline: withTimelineView(state.timeline, { scale }), timelineFit: { auto, viewportWidth } }
+    })
   },
   addTimelineTextClip: (style, startFrame) => {
     // 编号必须跨会话唯一：自增序列每次加载归零，会撞上存盘里的旧字幕，改一条变成改两条。
@@ -561,7 +607,7 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
       const endFrame = start + Math.max(1, Math.round(DEFAULT_TEXT_CLIP_SECONDS * state.timeline.fps))
       const text = i18n.t(style === 'title' ? 'timelineEditor.defaultTitleText' : 'timelineEditor.defaultSubtitleText')
       const edit = commitTimelineEdit(state, [{ kind: 'text', action: 'add', id, text, style, startFrame: start, endFrame }])
-      return edit ? { ...edit, selectedTextClipId: id, selectedTimelineClipIds: [] } : state
+      return edit ? { ...edit, selectedTimelineClipIds: [id] } : state
     })
     return id
   },
@@ -569,15 +615,6 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
     set(state => commitTimelineEdit(state, [{ kind: 'text', action: 'edit', clipId: id, text }]) ?? state),
   retimeTimelineTextClip: (id, startFrame, endFrame) =>
     set(state => commitTimelineEdit(state, [{ kind: 'text', action: 'edit', clipId: id, startFrame, endFrame }], { whileDragging: true }) ?? state),
-  removeTimelineTextClip: (id) => set(state => ({
-    ...commitTimelineEdit(state, [{ kind: 'text', action: 'remove', clipId: id }]),
-    selectedTextClipId: state.selectedTextClipId === id ? '' : state.selectedTextClipId,
-    timelinePlaying: false,
-  })),
-  selectTimelineTextClip: (id) => {
-    const next = String(id || '').trim()
-    set({ selectedTextClipId: next, selectedTimelineClipIds: [] })
-  },
   updateTimelineTextClipTransform: (id, { position, scale }) => set(state => {
     const layout = { ...(position ? { position: clampCenter(position) } : {}), ...(scale === undefined ? {} : { scale: clampScale(scale) }) }
     return commitTimelineEdit(state, [{ kind: 'text', action: 'edit', clipId: id, ...layout }], { whileDragging: true }) ?? state
