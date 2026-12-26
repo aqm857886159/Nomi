@@ -270,6 +270,19 @@ export function setPlanDefaultAspect(plan: StoryboardPlan, aspect: string): Stor
   }
 }
 
+/** 新写成的方案还说不出整片画幅时，补上调用方给的那个（时间轴上人选的）。`''` = 明说交给模型默认，不补；存着的旧方案不许走这里。 */
+export function withDefaultStoryboardAspect(plan: StoryboardPlan, defaultAspectRatio: string): StoryboardPlan {
+  const aspectRatio = defaultAspectRatio.trim()
+  if (!aspectRatio || plan.aspectRatio !== undefined || planDefaultAspect(plan)) return plan
+  return { ...plan, aspectRatio }
+}
+
+/** 先落参考卡时整片画幅只是补上的默认值；第一批镜头说的是同一个画幅，整片就是它。各说各的就不动。 */
+export function adoptSharedShotAspect(plan: StoryboardPlan): StoryboardPlan {
+  const said = commonShotAspect(plan)
+  return said ? setPlanDefaultAspect(plan, said) : plan
+}
+
 /** 行级覆盖：传画幅 = 覆盖；传 null = 收回覆盖（跟随整片默认，底栏那枚胶囊随之消失）。 */
 export function setShotAspectOverride(plan: StoryboardPlan, position: number, aspect: string | null): StoryboardPlan {
   if (position < 0 || position >= plan.shots.length) return plan

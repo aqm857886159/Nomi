@@ -5,9 +5,9 @@ import {
   appendStoryboardSubjects, stableShotId, StoryboardSubjectNotFoundError, type AppendedStoryboardSubject,
 } from '../../../../electron/shared/storyboard/storyboardSubjectIdentity'
 import type { PlanAnchor, PlanShot } from '../../../../electron/shared/storyboard/storyboardPlan'
-import { isUntouchedStarterPlan, withDefaultStoryboardAspect, type StoryboardPlan } from '../../generationCanvas/agent/storyboardPlan'
+import { isUntouchedStarterPlan, type StoryboardPlan } from '../../generationCanvas/agent/storyboardPlan'
 import { totalDurationSec } from '../../generationCanvas/agent/storyboardPlanEdits'
-import { planDefaultAspect } from '../../generationCanvas/agent/storyboardShotScope'
+import { adoptSharedShotAspect, withDefaultStoryboardAspect } from '../../generationCanvas/agent/storyboardShotScope'
 import { withProjectAction } from '../../project/projectCanvasReadSurface'
 import { generationEditEffects } from '../../generationCanvas/runner/generationEditEffects'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
@@ -238,12 +238,6 @@ export function patchAgentStoryboardDesign(data: Record<string, unknown>): ({ st
   return { status: 'saved', open: isOnScreen(designId), shotId, ...effects(step.next, [shotId]) }
 }
 
-/** 参考卡先落时整片画幅只是默认值；第一批镜头说了同一个画幅，整片就是它——不然三镜都写着竖屏，整片却标横屏、预览也是横的。 */
-function filmAspectFromFirstShots(plan: StoryboardPlan): StoryboardPlan {
-  const said = planDefaultAspect({ title: '', anchors: [], shots: plan.shots })
-  return said ? { ...plan, aspectRatio: said } : plan
-}
-
 /**
  * 在一份已有的 Agent 方案后面补镜头 / 参考卡（「先立角色、再补镜头」「再加两镜」）。方案不存在就拒，
  * 绝不新建。新行的 id 与镜号由分镜主体身份的唯一 owner 按**这份方案此刻的样子**发——主进程不知道
@@ -268,7 +262,7 @@ export function extendAgentStoryboardDesign(data: Record<string, unknown>): (Ret
   const base = isUntouchedStarterPlan(design.plan) ? { ...design.plan, shots: [] } : design.plan
   const appended = appendStoryboardSubjects(base, subjects, { assignIds: true })
   const { added } = appended
-  const plan = base.shots.length === 0 ? filmAspectFromFirstShots(appended.plan) : appended.plan
+  const plan = base.shots.length === 0 ? adoptSharedShotAspect(appended.plan) : appended.plan
   const saved = store.setStoryboardPlan(plan, documentId, designId, true)
   if (!saved) {
     const rejected = explainRejection(plan)

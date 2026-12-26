@@ -37,18 +37,6 @@ export function createEmptyStoryboardPlan(defaultAspectRatio: string = '16:9'): 
   }
 }
 
-/**
- * Fill the film default aspect ratio for a freshly created storyboard plan only
- * when neither an explicit `aspectRatio` (including `''` for model default) nor a
- * derived default (common shot aspect / profile) is already present.
- * Never call on persisted/hydrated/duplicated plans so legacy plans stay untouched.
- */
-export function withDefaultStoryboardAspect(plan: StoryboardPlan, defaultAspectRatio: string): StoryboardPlan {
-  const aspectRatio = defaultAspectRatio.trim()
-  if (!aspectRatio || plan.aspectRatio !== undefined || planDefaultAspect(plan)) return plan
-  return { ...plan, aspectRatio }
-}
-
 export function isEmptyStoryboardPlan(plan: StoryboardPlan): boolean {
   return plan.title.trim() === ''
     && plan.anchors.length === 0
