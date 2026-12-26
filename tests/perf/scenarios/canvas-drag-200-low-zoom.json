@@ -1,0 +1,30 @@
+{
+  "id": "canvas-drag-200-low-zoom",
+  "feature": "200 张图片卡在远景低缩放（<= 0.21，全图同屏挂载）下抓选区罩子拖动约 20 张卡一圈圆弧（2 秒）",
+  "script": "tests/perf/canvas-scale-bench.mjs",
+  "args": [
+    "--scales",
+    "I200",
+    "--scenarios",
+    "drag-selection-overlay",
+    "--low-zoom",
+    "0.21",
+    "--warmup",
+    "1"
+  ],
+  "scale": "200 个图片节点 / 100 条边，低缩放（<= 0.21）全图同屏挂载下拖动约 20 张卡",
+  "metrics": [
+    "frameGapP95",
+    "longTasks",
+    "scriptMs"
+  ],
+  "budget": 33,
+  "budgetStatistic": "p95",
+  "group": "② 拖动",
+  "budgetStatus": "proposed",
+  "budgetBasis": "60Hz 下低缩放全览态全部节点同时在视口内挂载，连续拖动单轮与跨轮 p95 帧间隔不超过 2 帧（33ms）。",
+  "measurement": {
+    "state": "pending",
+    "reason": "低缩放参数（--low-zoom）与选区罩子场景已就绪，待安静窗口在同机跑满 5 轮后由协调写入基线（--update-baseline）。"
+  }
+}
