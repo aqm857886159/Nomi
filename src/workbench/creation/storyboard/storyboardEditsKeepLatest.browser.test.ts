@@ -1,0 +1,170 @@
+import { resolve } from 'node:path'
+import { chromium, type Browser, type Page } from 'playwright'
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import type { StoryboardPlan } from '../../generationCanvas/agent/storyboardPlan'
+import { bundleProduct, openProductPage } from '../../../design/productPage.testkit'
+
+/**
+ * 连着改两下，两下都在：真分镜页 + 真 store，在 chromium 里点真按钮。
+ *
+ * 用户碰到的样子：提示词里打 @ 选一张图，字里有它、参考那一排没有、存盘也没有——生成时模型收不到，钱花了人物对不上。
+ * 一次 @ 就是连着两改（先加参考、再改字），第二改拿的是画面上那份旧方案，整份盖回去把参考冲掉了。
+ * 「同一口气点两下」用一次 evaluate 里连着触发来造：两下之间画面来不及重画，和 @ 那一下是同一种情形。
+ */
+
+const HARNESS = `
+import React from 'react'
+import { createRoot } from 'react-dom/client'
+import { flushSync } from 'react-dom'
+import { MantineProvider } from '@mantine/core'
+import './src/i18n'
+import StoryboardPlanEditor from './src/workbench/creation/storyboard/StoryboardPlanEditor'
+import { useWorkbenchStore } from './src/workbench/workbenchStore'
+import { useGenerationCanvasStore } from './src/workbench/generationCanvas/store/generationCanvasStore'
+import { TooltipProvider } from './src/design/tooltip'
+
+const PICTURE = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="9" height="16"/>')
+const picture = (id) => ({ id, kind: 'image', title: id, categoryId: 'shots', position: { x: 0, y: 0 }, status: 'success', result: { id: 'r-' + id, type: 'image', url: PICTURE + '#' + id, createdAt: 1 }, meta: {} })
+window.urlOf = (id) => PICTURE + '#' + id
+window.plan = () => useWorkbenchStore.getState().storyboardDesignsByDocumentId.doc[0].plan
+let root = null
+window.open_ = async (plan) => {
+  root?.unmount()
+  useGenerationCanvasStore.getState().restoreSnapshot({ nodes: ['陈默', '雨夜', '便利店'].map(picture), edges: [], groups: [], selectedNodeIds: [] })
+  useWorkbenchStore.setState({
+    workbenchDocuments: [{ id: 'doc', version: 1, title: '', contentJson: { type: 'doc', content: [] }, updatedAt: 1 }],
+    activeDocumentId: 'doc', activeStoryboardId: 'design', workspaceMode: 'storyboard',
+    storyboardDesignsByDocumentId: { doc: [{ id: 'design', documentId: 'doc', title: plan.title, plan, committed: false, status: 'draft', sourceDocumentUpdatedAt: 1, createdAt: 1, updatedAt: 1 }] },
+  })
+  document.body.innerHTML = ''
+  const host = document.createElement('div')
+  host.style.cssText = 'width:1200px;height:900px;display:flex;flex-direction:column'
+  document.body.appendChild(host)
+  root = createRoot(host)
+  flushSync(() => root.render(React.createElement(MantineProvider, null, React.createElement(TooltipProvider, null, React.createElement(StoryboardPlanEditor, { projectId: 'p' })))))
+}
+`
+
+const MODELS = `
+export * from ${JSON.stringify(resolve('src/config/useModelOptions.ts'))}
+const image = [{ value: 'nano-banana', label: 'Nano Banana', vendor: 'kie', vendorName: 'kie', modelKey: 'nano-banana', kind: 'image', meta: { archetypeId: 'nano-banana' } }]
+export const useModelOptionsState = (kind) => ({ options: kind === 'image' ? image : [], loading: false, error: null })
+`
+type Build = {
+  onResolve: (options: { filter: RegExp }, run: (args: { importer: string }) => { path: string; namespace: string } | undefined) => void
+  onLoad: (options: { filter: RegExp; namespace: string }, run: () => { contents: string; loader: 'js'; resolveDir: string }) => void
+}
+/** 只换掉「有哪些模型可选」这一处，其余全是产品代码。 */
+const fixedModels = {
+  name: 'fixed-models',
+  setup(build: Build) {
+    build.onResolve({ filter: /config\/useModelOptions$/ }, () => ({ path: 'models', namespace: 'fixed-models' }))
+    build.onLoad({ filter: /.*/, namespace: 'fixed-models' }, () => ({ contents: MODELS, loader: 'js', resolveDir: process.cwd() }))
+  },
+}
+
+const PLAN: StoryboardPlan = {
+  title: '雨夜', anchors: [], shots: [
+    { index: 1, shotId: 'a', shotKind: 'image', durationSec: 3, anchorIds: [], modelKey: 'nano-banana', modelVendor: 'kie', modeId: 'edit', prompt: '第一镜' },
+    { index: 2, shotId: 'b', shotKind: 'image', durationSec: 3, anchorIds: [], modelKey: 'nano-banana', modelVendor: 'kie', modeId: 't2i', prompt: '第二镜' },
+  ],
+}
+
+let browser: Browser
+let page: Page
+const plan = () => page.evaluate('window.plan()') as Promise<StoryboardPlan>
+const urlOf = (id: string) => page.evaluate(`window.urlOf(${JSON.stringify(id)})`) as Promise<string>
+const open = (value: StoryboardPlan = PLAN) => page.evaluate(`window.open_(${JSON.stringify(value)})`)
+const row = (index: number) => page.locator(`[data-storyboard-row="${index}"]`)
+
+beforeAll(async () => {
+  const script = await bundleProduct(HARNESS, { plugins: [fixedModels] })
+  browser = await chromium.launch()
+  page = await browser.newPage({ viewport: { width: 1280, height: 960 } })
+  page.setDefaultTimeout(5000)
+  await openProductPage(page, { scripts: [script] })
+}, 60_000)
+afterAll(async () => { await browser?.close() })
+beforeEach(() => open())
+
+describe('分镜表：连着改两下，两下都在', () => {
+  it('@ 选三张图：字里三枚，参考那一排也是三张', async () => {
+    const names = ['陈默', '雨夜', '便利店']
+    for (const name of names) {
+      await row(1).locator('[contenteditable="true"]').click()
+      await page.keyboard.press('End')
+      await page.keyboard.type(' @')
+      await page.locator('[data-mention-item^="shot-result:"]', { hasText: name }).click()
+    }
+    const shot = (await plan()).shots[0]!
+    const urls = await Promise.all(names.map(urlOf))
+    for (const url of urls) expect(shot.prompt).toContain(url)
+    expect(shot.referenceBindings?.image_ref?.map(binding => binding.url)).toEqual(urls)
+    expect(await row(1).locator('[data-storyboard-ref-thumb]').count()).toBe(3)
+  })
+
+  it('文生图的镜头加参考图：模式切过去，图也在', async () => {
+    await row(2).locator('[data-storyboard-ref-add="switch-mode"] [data-asset-add-tile]').click()
+    await page.locator('[data-testid="asset-picker"] [data-asset-tile]').first().click()
+    const shot = (await plan()).shots[1]!
+    expect(shot.modeId).toBe('edit')
+    expect(shot.referenceBindings?.image_ref).toHaveLength(1)
+  })
+
+  it('插一镜马上把第一镜往下移：镜头插进来了，也移过去了', async () => {
+    await page.evaluate(() => {
+      document.querySelector<HTMLElement>('[data-storyboard-insert-line="2"] button')!.click()
+      document.querySelector('[data-storyboard-row="1"]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', altKey: true, bubbles: true }))
+    })
+    const shots = (await plan()).shots
+    expect(shots).toHaveLength(3)
+    expect(shots.map(shot => shot.prompt)).toEqual(['', '第一镜', '第二镜'])
+  })
+
+  it('复制一镜马上改标题：两样都在', async () => {
+    await row(1).locator('[data-storyboard-row-menu-trigger]').click()
+    await page.evaluate(() => {
+      const title = document.querySelector<HTMLInputElement>('[data-storyboard-editor="true"] input:not([type="checkbox"])')!
+      document.querySelectorAll<HTMLElement>('[data-storyboard-row-menu="1"] button')[1]!.click()
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(title, '新名字')
+      title.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    const saved = await plan()
+    expect(saved.title).toBe('新名字')
+    expect(saved.shots.map(shot => shot.prompt)).toEqual(['第一镜', '第一镜', '第二镜'])
+  })
+})
+
+describe('分镜表：移出分场', () => {
+  it('选「未分场」，这一镜就不在那一场里了', async () => {
+    await open({ ...PLAN, scenes: [{ id: 's1', title: '第一场' }], shots: PLAN.shots.map(shot => ({ ...shot, sceneId: 's1' })) })
+    await row(2).locator('[data-storyboard-row-menu-trigger]').click()
+    // 菜单：插一镜、复制、第一场、未分场
+    await page.locator('[data-storyboard-row-menu="2"] button').nth(3).click()
+    const saved = await plan()
+    expect(saved.shots.map(shot => shot.sceneId ?? null)).toEqual(['s1', null])
+  })
+})
+
+describe('老项目：字里有图、参考那一排没有', () => {
+  const lost = async (): Promise<StoryboardPlan> => {
+    const [first, second] = [await urlOf('陈默'), await urlOf('雨夜')]
+    const prompt = `@[asset:${encodeURIComponent(first)}] 走进 @[asset:${encodeURIComponent(second)}]`
+    return { ...PLAN, shots: [{ ...PLAN.shots[0]!, prompt, referenceBindings: { image_ref: [{ url: first, name: '陈默' }] } }, PLAN.shots[1]!] }
+  }
+
+  it('打开只说一句、方案不动；按一下才放进参考，说的那句就没了', async () => {
+    const before = await lost()
+    await open(before)
+    const notice = page.locator('[data-storyboard-unlinked="1"]')
+    await notice.waitFor()
+    expect(await notice.textContent()).toContain('1')
+    expect((await plan()).shots[0]).toEqual(before.shots[0])
+    expect(await page.locator('[data-storyboard-unlinked="2"]').count()).toBe(0)
+    await notice.locator('button').click()
+    await notice.waitFor({ state: 'detached' })
+    const shot = (await plan()).shots[0]!
+    expect(shot.referenceBindings?.image_ref?.map(binding => [binding.url, binding.name])).toEqual([[await urlOf('陈默'), '陈默'], [await urlOf('雨夜'), '雨夜']])
+    expect(shot.prompt).toBe(before.shots[0]!.prompt)
+  })
+})
