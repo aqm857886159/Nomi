@@ -381,4 +381,18 @@ describe("分镜表报价 = 真要发的那一份", () => {
     expect(quoted.map((candidate) => summary(candidate!.request))).toEqual(Array(2).fill("doubao-seedance-2.0 · mini · t2v · 480p · 9:16 · 5 秒"));
     expect(card).toEqual(Array(2).fill("Seedance 2.0 Mini · 480p"));
   }, 60_000);
+
+  /** 外部助手交一份只有一镜的方案。 */
+  const propose = async (shot: Record<string, unknown>) => applyCanvasToolCall("propose_storyboard_plan", canvasWriteSemanticInputSchema.parse({
+    operation: "propose_storyboard_plan", title: "雨夜", anchors: [], shots: [{ index: 1, shotKind: "video", anchorIds: [], ...SHOTS[0], modelKey: SEEDANCE, ...shot }] }));
+  it.each([
+    ["没有的档位", { variantId: "turbo" }, /shots\.0\.variantId: use one of: standard, fast, mini/],
+    ["台词", { dialogue: "林薇：走吧" }, /dialogue/],
+    ["字幕", { subtitle: "走吧" }, /subtitle/],
+    ["转场", { transition: { type: "fade" } }, /transition/],
+  ])("外部助手填了%s，方案里放不下：当场拒绝并说是哪一格，不收下再丢", async (_name, extra, named) => {
+    const refused = await propose(extra).then(() => null, (error: { message?: string; fields?: string }) => error);
+    expect(`${refused?.message} ${refused?.fields}`).toMatch(named);
+    expect(savedDesigns()).toEqual([]);
+  });
 });

@@ -31,5 +31,7 @@
     "electron/parity/storyboardQuoteParity.matrix.test.ts",
     "src/workbench/creation/storyboard/unknownParameterKeys.docPlan.test.ts"
   ],
-  "completionCommits": []
+  "completionCommits": [
+    "fe76ffc3203835f1762818a274d3b7875c9e1d00"
+  ]
 }
