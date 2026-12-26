@@ -406,6 +406,17 @@ export async function saveProjectRecord(
     return saved
   }
   await stashQuarantineBeforeWrite(id, normalized.quarantined)
+  return commitLocalRecord(id, normalized, cover, expectedBinding)
+}
+
+/** 没有桌面主进程时的最后一段：从读最新版本到写回一口气做完，中间不许有 await，别的保存插不进来。 */
+function commitLocalRecord(
+  id: string,
+  normalized: ReturnType<typeof normalizePayloadWithQuarantine>,
+  cover: ReturnType<typeof deriveProjectCoverFromNodes>,
+  expectedBinding: ProjectBinding | undefined,
+): WorkbenchProjectRecordV1 {
+  const payload = normalized.payload
   // 另存隔离项期间可能已改名、并发保存或删除；只对仍存在的记录基于最新已提交版本原子落盘。
   const latest = readJson(projectRecordKey(id))
   const current = normalizeSummary(latest)
