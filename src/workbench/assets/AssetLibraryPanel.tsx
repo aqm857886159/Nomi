@@ -119,6 +119,7 @@ export function AssetLibraryContent({
   const [sourceFilter, setSourceFilter] = React.useState<AssetLibrarySourceFilter>('all')
   const filters = useAssetLibraryFilters(usageContext)
   const [filterOpen, setFilterOpen] = React.useState(false)
+  const searchRef = React.useRef<HTMLInputElement>(null)
   const [query, setQuery] = React.useState('')
   const [selectedIds, setSelectedIds] = React.useState<Set<string>>(() => new Set())
   // 文件夹（素材面收敛 2026-07-22 转正）：只在「项目素材」tab 生效,搜索时退成全量平铺。
@@ -332,6 +333,7 @@ export function AssetLibraryContent({
   // 这一趟「找参考」拿了几条：决定返回条上写什么、以及回去后落在哪个筛选态。
   const [importedInFind, setImportedInFind] = React.useState(0)
   const [referencePlatform, setReferencePlatform] = React.useState<ReferencePlatform>('douyin')
+  const hasQuery = query.trim().length > 0
   const sourceEmpty = sourceFilteredAssets.length === 0
 
   useFloatingOutsideDismiss({
@@ -580,6 +582,7 @@ export function AssetLibraryContent({
           onCloseFilter={() => setFilterOpen(false)}
           onResetFolder={() => setActiveFolderId(null)}
           onCloseNewFolder={() => setNewFolderOpen(false)}
+          searchRef={searchRef}
           query={query}
           onQueryChange={setQuery}
           projectSelectionEnabled={projectSelectionEnabled}
@@ -685,15 +688,22 @@ export function AssetLibraryContent({
                   : t('assetLibrary.noMatchesDescription')
               }
               action={
-                !sourceEmpty && filters.filterActive ? (
+                !sourceEmpty && (hasQuery || filters.filterActive) ? (
                   // 卡点③：筛空了不能只留一句「没有匹配」——原因看不见，出口也得就手。
                   <button
                     type="button"
                     data-reset-filters
                     className="h-8 rounded-full border border-nomi-line bg-nomi-paper px-4 text-body-sm text-nomi-ink hover:bg-nomi-ink-05"
-                    onClick={filters.showAll}
+                    onClick={() => {
+                      setQuery('')
+                      filters.showAll()
+                      if (hasQuery) searchRef.current?.focus()
+                      else filterButtonRef.current?.focus()
+                    }}
                   >
-                    {t('assetLibrary.showAllFilters')}
+                    {hasQuery
+                      ? filters.filterActive ? t('assetLibrary.clearSearchAndFilters') : t('assetLibrary.clearSearch')
+                      : t('assetLibrary.showAllFilters')}
                   </button>
                 ) : sourceEmpty && !findOpen ? (
                   <button

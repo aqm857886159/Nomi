@@ -197,7 +197,9 @@ export function FolderGridCell({
       style={compact ? { breakInside: 'avoid' } : undefined}
       onClick={() => onOpen(id)}
       onKeyDown={(event) => {
-        if (event.key === 'Enter' || event.key === ' ') onOpen(id)
+        if (event.target !== event.currentTarget || !isAssetGridActivationKey(event.key)) return
+        event.preventDefault()
+        onOpen(id)
       }}
       onDragOver={(event) => {
         if (!manageable) return
@@ -213,14 +215,14 @@ export function FolderGridCell({
       }}
     >
       <IconFolder size={compact ? 22 : 26} stroke={1.6} className={cn(dragOver ? 'text-nomi-accent' : 'text-nomi-ink-40')} aria-hidden="true" />
-      <span className="max-w-[90%] truncate text-caption text-nomi-ink">{label}</span>
+      <span className="max-w-[90%] truncate text-caption text-nomi-ink" title={label}>{label}</span>
       <span className="text-micro tabular-nums text-nomi-ink-40">{count}</span>
       {manageable ? <button
         type="button"
         className={cn(
           'absolute right-1.5 top-1.5 grid size-6 place-items-center rounded-nomi-sm border-0 bg-transparent',
           'cursor-pointer text-transparent transition-colors duration-nomi-fast ease-nomi-fast',
-          'hover:bg-workbench-danger-soft hover:text-workbench-danger group-hover:text-nomi-ink-40',
+          'hover:bg-workbench-danger-soft hover:text-workbench-danger group-hover:text-nomi-ink-40 focus-visible:text-workbench-danger',
         )}
         aria-label={t('assetLibrary.deleteFolder', { label })}
         title={t('assetLibrary.deleteFolderHint')}
@@ -311,7 +313,7 @@ export const AssetGridCell = React.memo(function AssetGridCell({
     onSelect?.(asset, event)
   }, [asset, onSelect])
   const handleKeyDown = React.useCallback((event: React.KeyboardEvent<HTMLDivElement>) => {
-    if (!onSelect || !isAssetGridActivationKey(event.key)) return
+    if (!onSelect || event.target !== event.currentTarget || !isAssetGridActivationKey(event.key)) return
     event.preventDefault()
     onSelect(asset, {
       metaKey: event.metaKey,
