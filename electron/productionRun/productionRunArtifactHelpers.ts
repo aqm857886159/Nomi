@@ -1,5 +1,6 @@
 import crypto from 'node:crypto'
 
+import { isTimelineTransitionType } from '../shared/timeline/transitionTypes'
 import { sanitizeCapabilityErrorText } from '../shared/agentCapabilities/capabilityErrorProjection'
 import { buildProductionDeepLink } from './productionDeepLink'
 import { safeProjectRelativePath, type ArtifactProjection } from './artifactProjection'
@@ -96,12 +97,12 @@ export function storyboardMetadata(value: unknown): Record<string, unknown> | un
   if (camIdx !== undefined) metadata.camIdx = camIdx
   if (raw.continuity !== undefined && (typeof raw.continuity === 'string' || typeof raw.continuity === 'number' || (typeof raw.continuity === 'object' && raw.continuity !== null && !Array.isArray(raw.continuity)))) metadata.continuity = raw.continuity
   const transitionValue = raw.transition
-  const transition = transitionValue === 'cut' || transitionValue === 'dissolve' || transitionValue === 'fade' || transitionValue === 'match_cut' || transitionValue === 'whip_pan'
+  const transition = isTimelineTransitionType(transitionValue)
     ? { type: transitionValue }
     : transitionValue && typeof transitionValue === 'object' && !Array.isArray(transitionValue)
       ? transitionValue as Record<string, unknown>
       : undefined
-  const transitionType = transition && (transition.type === 'cut' || transition.type === 'dissolve' || transition.type === 'fade' || transition.type === 'match_cut' || transition.type === 'whip_pan') ? transition.type : undefined
+  const transitionType = transition && isTimelineTransitionType(transition.type) ? transition.type : undefined
   const durationFrames = transition && typeof transition.durationFrames === 'number' && Number.isInteger(transition.durationFrames) && transition.durationFrames > 0 ? transition.durationFrames : undefined
   if (transitionType) metadata.transition = { type: transitionType, ...(durationFrames ? { durationFrames } : {}) }
   return Object.keys(metadata).length ? metadata : undefined

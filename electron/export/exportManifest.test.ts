@@ -221,6 +221,11 @@ describe("Nomi render manifest v1", () => {
     }];
     expect(() => assertValidManifest(manifest)).not.toThrow();
 
+    for (const type of ["match_cut", "whip_pan"]) {
+      const transitions = [{ ...manifest.timeline.transitions[0], type }];
+      expect(() => assertValidManifest({ ...manifest, timeline: { ...manifest.timeline, transitions } })).toThrow(/supported transition type/);
+    }
+
     const invalid = validManifest();
     invalid.timeline.transitions = [{ fromClipId: "clip-1", toClipId: "clip-1", type: "cut" }];
     expect(() => assertValidManifest(invalid)).toThrow(/endpoints/i);
