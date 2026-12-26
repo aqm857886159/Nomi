@@ -1,0 +1,32 @@
+{
+  "name": "本机项目保存前的预记与落盘后的确认",
+  "subject": "workspace.sync-baseline",
+  "lifecycle": "project-data",
+  "authority_kind": "writer",
+  "trust_domain": "main",
+  "fact_kind": "durable",
+  "migration_status": "converged",
+  "owner": {
+    "path": "electron/workspace/workspaceSyncBaseline.ts",
+    "symbol": "writeWorkspaceSyncBaselineAsync"
+  },
+  "write_api": [
+    {
+      "path": "electron/workspace/workspaceSyncBaseline.ts",
+      "symbol": "writeWorkspaceSyncBaselineAsync"
+    },
+    {
+      "path": "electron/workspace/workspaceSyncBaseline.ts",
+      "symbol": "writeWorkspaceSyncBaseline"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "electron/workspace/workspaceSyncInterrupted.test.ts",
+  "allowed_consumers": [
+    "electron/workspace/workspaceManifestTransaction.ts",
+    "electron/workspace/workspaceRepository.ts",
+    "electron/workspace/workspaceSyncIpc.ts"
+  ],
+  "since": "2026-12-26",
+  "notes": "应用设置按项目和根目录保存已确认版本、内容指纹及本次待发布的版本和指纹。异步发布先核旧指纹再预记，确认时合并同期同步登记。同步入口只负责建立基线、用户采纳和核对待确认版本后的补记。预记不写入项目。"
+}

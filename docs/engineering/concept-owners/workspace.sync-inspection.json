@@ -1,0 +1,26 @@
+{
+  "name": "按本机登记与实盘内容判定是否有外部改动",
+  "subject": "workspace.sync-inspection",
+  "lifecycle": "project-data",
+  "authority_kind": "decision",
+  "trust_domain": "main",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "electron/workspace/workspaceSync.ts",
+    "symbol": "inspectWorkspaceSync"
+  },
+  "write_api": [
+    {
+      "path": "electron/workspace/workspaceSync.ts",
+      "symbol": "inspectWorkspaceSync"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "electron/workspace/workspaceSyncInterrupted.test.ts",
+  "allowed_consumers": [
+    "electron/workspace/workspaceSyncIpc.ts"
+  ],
+  "since": "2026-12-26",
+  "notes": "项目库单查与批查共用一个判定。待确认版本只有项目标识、版本和原始字节指纹全部吻合才可认作本机已发布。检查只读，不自行更新登记。缺素材和正本损坏仍单独报告。"
+}
