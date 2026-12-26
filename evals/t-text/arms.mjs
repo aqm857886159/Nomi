@@ -29,7 +29,6 @@ const commonScriptEntries = [
   'scripts/main-checkout-follow.mjs',
   'scripts/daily-radar-session.mjs',
   'scripts/eng-metrics.mjs',
-  'scripts/root-cause-contracts.mjs',
 ]
 const sharedFiles = [...new Set([
   '.claude/settings.json',

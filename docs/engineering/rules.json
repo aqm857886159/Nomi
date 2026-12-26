@@ -47,9 +47,7 @@
       "disease": "同类问题第二次、第三次从别的入口回来；拿事后打补丁或写规则文字替代源头消灭错误路径",
       "enforcement": [
         "skill:root-cause-remediation",
-        "gate:check:root-cause-contracts(schema、源头无错分层 poka_yoke_tier、纯文字防线硬红，其余警告)",
-        "gate:check:escape-ledger(fixed 必须挂根因合同 / 类级检查 / PR 号；candidate 超 14 天警告)",
-        "coordinator-tool:scripts/merge-preflight.mjs(账本 candidate → fixed 才要求带根因合同)",
+        "gate:check:escape-ledger(fixed 必须挂类级检查和 PR 号；candidate 超 14 天警告)",
         "hook:self-check(修根因块)",
         "manual"
       ],
@@ -68,7 +66,6 @@
         "gate:scripts/check-direction-trailer.mjs",
         "coordinator-tool:scripts/fix-churn.mjs",
         "coordinator-tool:scripts/check-dispatch-brief.mjs(第 3 轮引用复盘；交接处按 seams.json 数)",
-        "hook:edit-time-reminder",
         "hook:self-check(方向检查块)",
         "template:docs/engineering/direction-check-template.md"
       ],

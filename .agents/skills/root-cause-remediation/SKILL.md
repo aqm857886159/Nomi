@@ -1,6 +1,6 @@
 ---
 name: root-cause-remediation
-description: "Mandatory for every Nomi corrective change: user-reported bugs, regressions, CI-only failures, flaky tests, performance or security defects, review/audit findings, and compatibility failures in any production path. Classify one_off versus recurring before implementation. Recurring and high-risk repairs require a schema-v3 contract, shared enforcement boundary, structural prevention, dependency lifecycle decision, and changed regression evidence."
+description: "Mandatory for every Nomi corrective change: user-reported bugs, regressions, CI-only failures, flaky tests, performance or security defects, review/audit findings, and compatibility failures in any production path. Classify one_off versus recurring before implementation. Recurring and high-risk repairs require a shared enforcement boundary, structural prevention, dependency lifecycle decision, and changed regression evidence."
 ---
 
 # Root Cause Remediation
@@ -9,7 +9,7 @@ description: "Mandatory for every Nomi corrective change: user-reported bugs, re
 
 Act as an investigator and system owner, not a patch author: restore the missing invariant at the earliest shared boundary. Judge every step by the four principles below.
 
-This skill is the detailed operating source for P2/R21. `scripts/root-cause-contracts.mjs` is the merge-time enforcement authority.
+This skill is the detailed operating source for P2/R21.
 
 ## 判断用的四条
 
@@ -34,17 +34,16 @@ This skill is the detailed operating source for P2/R21. `scripts/root-cause-cont
 3. Separate `symptom`, `direct_cause`, and `class_root`. The class root is the missing invariant that explains why equivalent inputs or callers can fail, not the line that happened to throw.
 4. Classify recurrence before implementation: `one_off` requires repository-wide evidence that no other user, input, entry, machine, or future run can reach the mechanism and no reusable invariant can prevent it; observed once is not evidence. Otherwise classify `recurring`.
 4a. Before first proposing a solution, and again when changing it, check this object’s past decisions and deletion records (`docs/design/`, `docs/engineering/concept-owners/`, `git log --grep`, and known facts supplied by the coordinator); verify the original wording and whether it still serves long-term product value and smooth UX. An old decision or boundary that forces repeated patches or hurts the experience is replaced in the repository source of truth in the same commit, with the old implementation deleted (P1). With the goal written (principle 3), compare fixing in the current direction, taking a different approach (changing modes or adopting an existing solution), and deleting it. Choose from the facts; write `unknown` where evidence is missing. For a small matter with an already clear fix, one sentence is enough.
-5. Count the doors before choosing where to fix. Run `node scripts/door-map.mjs <mutator symbol or file>` to enumerate every write and read entry point of the state whose invariant broke, and paste the output into the contract's `doors`. The tool counts direct call sites only, so follow one more hop when a door is reached through a wrapper. **If the fix changes what a shared read face returns** (filtering, hiding, reshaping), enumerate every reader of it (including `tests/ux` walkthroughs and scripts that go through `window.nomiDesktop`) and check what each one expects before shipping.
+5. Count the doors before choosing where to fix. Run `node scripts/door-map.mjs <mutator symbol or file>` to enumerate every write and read entry point of the state whose invariant broke, and paste the output into the PR body or design card. The tool counts direct call sites only, so follow one more hop when a door is reached through a wrapper. **If the fix changes what a shared read face returns** (filtering, hiding, reshaping), enumerate every reader of it (including `tests/ux` walkthroughs and scripts that go through `window.nomiDesktop`) and check what each one expects before shipping.
 6. Search the repository by data shape, contract, producer, and consumer. Record at least two independently checked same-class entry points; do not search only for the reported provider, version, model, or fixture name. 这一步是修缺陷用的；任务是删掉某个东西时，范围按归属定（它属于谁的目录、声明、夹具、测试），全仓搜索只用来最后核对剩下什么，不用来决定删什么。
 7. Identify the earliest shared boundary that can make the failure **impossible by construction** (Poka-Yoke) rather than catching it after the fact:
-   - First try **source elimination** (`prevention.poka_yoke_tier = "impossible-by-construction"`): (a) `route-deletion` — physically delete the divergent write/render path (backed by `legacy_paths.status = "removed"` or `door_reduction.after < before`); (b) `type-or-schema` — make the illegal state unrepresentable in TypeScript types or boundary schemas; (c) `shared-core` — make UI, Agent, and external callers share one parser/projection/host component so they cannot drift.
-   - Only fall back to **post-hoc scanning / runtime assertion** (`prevention.poka_yoke_tier = "post-hoc-gate"`) when source elimination is impossible across languages/processes/external bytes, and state the concrete reason in `prevention.why_not_impossible_by_construction`. Prose-only rules (`CLAUDE.md`, `rules.json`, `SKILL.md`) are never a valid `enforcement_path` or the sole structural artifact.
+   - First try **source elimination** (impossible by construction): (a) `route-deletion` — physically delete the divergent write/render path (fewer doors than before); (b) `type-or-schema` — make the illegal state unrepresentable in TypeScript types or boundary schemas; (c) `shared-core` — make UI, Agent, and external callers share one parser/projection/host component so they cannot drift.
+   - Only fall back to **post-hoc scanning / runtime assertion** (post-hoc gate) when source elimination is impossible across languages/processes/external bytes, and state the concrete reason in the PR's `## 系统改进`. Prose-only rules (`CLAUDE.md`, `rules.json`, `SKILL.md`) are never a valid enforcement or the sole structural change.
 8. For third-party behavior, inspect current official documentation, source, installed versions, and platform/package drift. Choose `upgrade-now`, `retain-with-exit`, or `not-applicable`; retention requires a target and testable exit criteria.
-9. Read `references/contract-v3.template.json`, then create or update a schema-v3 `docs/fixes/*.root-cause.json` before a recurring or high-risk production fix. Preserve the template's exact field names, object shapes, and enums; every changed high-risk production file must be covered by `scope_paths`. 如果是旧合同的复发，跑 `node scripts/eng-metrics.mjs --candidates <合同路径>` 核对候选后填 `recurrence_of`。
-10. Write the goal test (principle 3) and show it red on the do-nothing and block-all versions; the reported case is one of its inputs. Run only this red slice before implementation.
+9. Write the goal test (principle 3) and show it red on the do-nothing and block-all versions; the reported case is one of its inputs. Run only this red slice before implementation.
    门岗反例夹具只截取本次相关片段；不要把整份旧规则 / 旧文件复制进夹具。先证明夹具会红，按字节还原后再证明回绿。
-11. For recurring repairs, enforce the invariant at the shared boundary and list changed structural code in `prevention.artifacts`. Delete obsolete behavior in the same change; tests, documentation, and fallback paths are not structural prevention.
-12. Run the changed class tests and `pnpm run check:root-cause-contracts`. After the logical batch is stable, run the risk-selected repository validation once.
+10. For recurring repairs, enforce the invariant at the shared boundary and name the changed structural code in the PR's `## 系统改进`. Delete obsolete behavior in the same change; tests, documentation, and fallback paths are not structural prevention.
+11. Run the changed class tests. After the logical batch is stable, run the risk-selected repository validation once.
 
 ## Decision Rules
 
@@ -58,18 +57,6 @@ This skill is the detailed operating source for P2/R21. `scripts/root-cause-cont
 - Calling a dependency old but neither upgrading it nor recording a target-aware exit plan.
 - Listing vague entry points, nonexistent paths, unchanged tests, or prose that cannot be tied back to code.
 
-## Contract v3 Review
-
-Field names, object shapes and required parts are exactly those of `references/contract-v3.template.json`; do not paraphrase them. Draft, then run the checker at once so shape errors are gone before production work. What the template cannot show:
-
-- `doors`: output of `scripts/door-map.mjs`; a door is file + symbol, never a line number. `door_reduction.after` equals `doors.length`; when two or more doors survive unchanged, `why_not` says why each has to exist.
-- `prevention.artifacts`: changed structural code or gates, never prose. `class_regression_tests` are also changed `regression_tests`.
-- `prevention.kind`: `centralized-boundary`, `schema-validation`, `type-system`, `runtime-assertion`, `static-gate`, `migration`, `dependency-upgrade`.
-- `same_class_entry_points[].disposition`: `enforced` or `not-affected`. `legacy_paths.status`: `removed` or a justified `not-applicable`.
-- Each external source is `{kind: official-doc|source-code, url, checked_at: YYYY-MM-DD, purpose}`; otherwise a truthful `internal_only_reason`.
-
-Schema v1 and v2 contracts are immutable history. Any modification must migrate that contract to v3; new legacy contracts fail CI.
-
 ## Final Review
 
 Do not call the issue solved until every answer has code or test evidence:
@@ -78,8 +65,4 @@ Do not call the issue solved until every answer has code or test evidence:
 2. Did the reported case fail before the fix and pass after it? For a user-reported problem this means replaying the user's own flow under the same real conditions (what counts as real depends on the problem, for example a real model for generation, real old-version data for an upgrade): complete, with every difference from the user's run named, the same symptom seen before the fix and the same steps passing after it. Derive what to cover from the user's flow and the door map, not from a fixed list (`docs/engineering-rules.md` R13). Record it in the PR's `## 真实场景复现`; a fake-provider walk alone does not count; missing resources are written `未验证：原因`.
 3. Are dependency and migration decisions explicit, bounded, and testable?
 
-Unknowns belong in `residual_risks`; they are not permission to claim completion.
-
-## Reference
-
-- `references/contract-v3.template.json` - exact schema-v3 authoring template; always read it before drafting a contract.
+Unknowns are written in the PR body as unverified; they are not permission to claim completion.

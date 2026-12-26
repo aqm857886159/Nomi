@@ -1,4 +1,4 @@
-// scripts/merge-preflight.mjs 的行为测试：四类判定、设计卡格子、独立验收、逃逸合同。
+// scripts/merge-preflight.mjs 的行为测试：四类判定、设计卡格子、独立验收、逃逸账本。
 // 判据部分测纯函数，输入都是真实 PR 正文的形状；取数部分（main()）用临时 git 仓库当 GitHub，端到端跑。
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
@@ -13,8 +13,7 @@ import { fixedTransitions } from './escape-ledger-lib.mjs'
 import { prChanges } from './lib/prChanges.mjs'
 import {
   checkDesignCard,
-  checkEscapeContract,
-  settledContracts,
+  checkEscapeReplay,
   checkIndependentAcceptance,
   classifyChange,
   implementationLine,
@@ -131,53 +130,19 @@ test('账本删除判定对 merge-base 比：main 后来新加的条目不算本
   assert.deepEqual(ledgerChanges([{ path: `${dir}/MINE.json`, status: 'added' }, { path: `${dir}/B.json`, status: 'removed' }], fetchDropped).removed, ['B'])
 })
 
-test('逃逸合同：修订已结账的合同不要求再转换；新合同 / 未结账的照旧红（#1061）', () => {
-  const file = 'docs/fixes/2026-10-06-capability-unavailable-dead-end.root-cause.json'
-  const baseLedger = { entries: [
-    { id: 'FB-a', status: 'fixed', rootCauseContract: file },
-    { id: 'FB-b', status: 'reviewed', rootCauseContract: 'docs/fixes/2026-10-06-other.root-cause.json' },
-  ] }
-  const settled = settledContracts(baseLedger)
-  assert.deepEqual(settled, [file])
-  // 用户后来改了拍板，合同不变量跟着改：条目在 base 已 fixed → 过
-  const amend = checkEscapeContract('高清置灰', [{ file, added: false, detected_by: 'user' }], [], [], settled)
-  assert.equal(amend.ok, true)
-  assert.match(amend.lines.join(), /修订已结账/)
-  // 同名路径但是新增的合同：仍要进账本
-  assert.equal(checkEscapeContract('x', [{ file, added: true, detected_by: 'user' }], [], [], settled).ok, false)
-  // 修订的合同，但对应条目还没结账：仍要转 fixed
-  const other = { file: 'docs/fixes/2026-10-06-other.root-cause.json', added: false, detected_by: 'user' }
-  const unsettled = checkEscapeContract('x', [other], [], [], settled)
-  assert.equal(unsettled.ok, false)
-  assert.match(unsettled.lines.join(), /other.root-cause/)
-  // 一个已结账 + 一个没结账一起改：红，只点名没结账的那个
-  const mixed = checkEscapeContract('x', [{ file, added: false, detected_by: 'user' }, other], [], [], settled)
-  assert.equal(mixed.ok, false)
-  assert.doesNotMatch(mixed.lines.join(), /capability-unavailable/)
-  // 不传 settled（旧调用）：行为不变
-  assert.equal(checkEscapeContract('x', [{ file, added: false, detected_by: 'user' }], []).ok, false)
-  assert.deepEqual(settledContracts(null), [])
-})
-
-test('逃逸合同：判据看账本状态转换，不看正文用词', () => {
-  const contract = { file: 'docs/fixes/2026-10-05-x.root-cause.json', detected_by: 'user' }
+test('逃逸账本：判据看账本状态转换，不看正文用词；转 fixed 不需要任何合同文件', () => {
   // 误报（#1025）：正文写了「逃逸账本」，但没有条目转成 fixed → 不判成修逃逸 bug
-  const mention = checkEscapeContract('这个 PR 新增逃逸账本的门岗，用户反馈见 #1', [], [])
+  const mention = checkEscapeReplay('这个 PR 改逃逸账本的门岗，用户反馈见 #1', [])
   assert.equal(mention.applicable, false)
   assert.equal(mention.ok, true)
-  // 漏报（#1026）：正文没有任何关键词，但把账本条目转成 fixed → 必须带合同
-  const silent = checkEscapeContract('修分镜比例', [], ['LAW12-a'])
+  // 漏报（#1026）：正文没有任何关键词，但把账本条目转成 fixed → 要交真实场景复现
+  const silent = checkEscapeReplay('修分镜比例', ['LAW12-a'])
   assert.equal(silent.applicable, true)
   assert.equal(silent.ok, false)
-  assert.match(silent.lines.join(), /LAW12-a/)
-  assert.equal(checkEscapeContract('修分镜比例', [{ file: 'docs/fixes/2026-10-05-x.root-cause.json' }], ['LAW12-a']).ok, false, '合同没写 detected_by 不行')
-  assert.equal(checkEscapeContract('修分镜比例\n\n## 真实场景复现\n\n- 用户的流程：改比例后重开\n- 我走的：同样的步骤\n- 差别：无\n- 修前：docs/evidence/a.log\n- 修后：docs/evidence/b.log', [contract], ['LAW12-a']).ok, true)
-  // 合同声明用户发现、却没进账本：红（用户发现的问题必须进账本）
-  const unledgered = checkEscapeContract('普通修复', [contract], [])
-  assert.equal(unledgered.ok, false)
-  assert.match(unledgered.lines.join(), /逃逸账本/)
-  // 只引用账本条目 id、没转换：不要求合同，只给提示
-  const ref = checkEscapeContract('参考 LAW12-a', [], [], ['LAW12-a'])
+  assert.match(silent.lines.join(), /真实场景复现/)
+  assert.equal(checkEscapeReplay('修分镜比例\n\n## 真实场景复现\n\n- 用户的流程：改比例后重开\n- 我走的：同样的步骤\n- 差别：无\n- 修前：docs/evidence/a.log\n- 修后：docs/evidence/b.log', ['LAW12-a']).ok, true)
+  // 只引用账本条目 id、没转换：只给提示
+  const ref = checkEscapeReplay('参考 LAW12-a', [], ['LAW12-a'])
   assert.equal(ref.ok, true)
   assert.match(ref.lines.join(), /只是引用/)
   // 转换的判断只有一份实现：和 check:escape-ledger 共用 fixedTransitions
@@ -315,7 +280,6 @@ test('逃逸账本一条一个文件：只取本 PR 动到的条目文件的两�
 const PR = '7'
 const LEDGER_DIR = 'tests/ux/full-walk/escapeLedger'
 const LEDGER = `${LEDGER_DIR}/FB-x.json`
-const CONTRACT = 'docs/fixes/x.root-cause.json'
 // Git for Windows 的 cmd/git.exe 会为每次读取再启动一次 Git。用同一安装报告的原生入口，找不到时仍走 PATH。
 const nativeGit = process.platform === 'win32' && !process.env.GIT_EXEC_PATH
   ? path.join(execFileSync('git', ['--exec-path'], { encoding: 'utf8' }).trim(), 'git.exe')
@@ -468,17 +432,17 @@ test('大 PR（超过 300 个文件，GitHub 的 PR diff 给不了）：本地 g
   const count = 320
   const repo = prRepo(t, {
     base: { ...sources(count, 0), [LEDGER]: { id: 'FB-x', status: 'candidate' } },
-    head: { ...sources(count, 1), [CONTRACT]: { detected_by: 'user' }, [LEDGER]: { id: 'FB-x', status: 'fixed' } },
+    head: { ...sources(count, 1), [LEDGER]: { id: 'FB-x', status: 'fixed' } },
   })
   const result = runPreflight(repo)
   assert.match(result.out, /^合并前扫描 · PR #7$/m, result.out)
   assert.doesNotMatch(result.out, /取不到/)
-  assert.match(result.out, /逃逸账本 FB-x → fixed：带了含 detected_by 的合同（docs\/fixes\/x\.root-cause\.json）/, '账本条目排在第 321 个文件之后')
-  assert.doesNotMatch(result.out, /没有把对应的逃逸账本条目/)
+  assert.match(result.out, /逃逸账本 FB-x → fixed/, '账本条目排在第 321 个文件之后；整个 PR 没有任何合同文件')
+  assert.doesNotMatch(result.out, /根因合同/)
   assert.match(result.out, /^结论：/m)
   assert.deepEqual(result.calls, ONLY_PR_VIEW, '远程只剩 gh pr view 一次：不再走 gh pr diff / 文件表 / contents / compare / GraphQL')
   const changes = prChanges({ git: repo.git, base: repo.baseSha, head: repo.headSha })
-  assert.equal(changes.files.length, count + 2)
+  assert.equal(changes.files.length, count + 1)
   assert.deepEqual(changes.files.at(-1), { path: LEDGER, status: 'M', additions: 1, deletions: 1, binary: false })
 })
 
@@ -547,8 +511,8 @@ test('逃逸账本条目文件改名：文件表里是「旧路径 D + 新路径
   ])
 })
 
-test('取数失败 = 没有结论：fetch 不到、本机缺对象、合同内容读不出来、浅克隆——都是「结论：✖ 取不到」，也不退回 GitHub API', (t) => {
-  const repo = prRepo(t, { base: { 'src/a.ts': 'a\n' }, head: { 'src/a.ts': 'b\n', [CONTRACT]: { detected_by: 'user' } } })
+test('取数失败 = 没有结论：fetch 不到、本机缺对象、账本条目内容读不出来、浅克隆——都是「结论：✖ 取不到」，也不退回 GitHub API', (t) => {
+  const repo = prRepo(t, { base: { 'src/a.ts': 'a\n' }, head: { 'src/a.ts': 'b\n', [LEDGER]: { id: 'FB-x', status: 'candidate' } } })
   const failing = (when, message) => (args) => {
     if (!when(args)) return repo.git(args)
     const error = new Error(`Command failed: git ${args.join(' ')}\n${message}`)
@@ -564,7 +528,7 @@ test('取数失败 = 没有结论：fetch 不到、本机缺对象、合同内�
     ['fetch 失败', failing((args) => args[0] === 'fetch', "fatal: couldn't find remote ref refs/pull/7/head"), /取不到PR head 与基线分支的提交（git fetch）/],
     ['本机缺对象', failing((args) => args.includes('diff'), 'fatal: bad object'), /取不到PR 改动（本地 git diff）/],
     ['diff 输出超过上限', overflow, /取不到PR 改动（本地 git diff）：spawnSync git ENOBUFS/],
-    ['合同内容读不出来', failing((args) => args[0] === 'rev-parse' && String(args.at(-1)).endsWith(`:${CONTRACT}`), 'fatal: unable to read tree'), /取不到docs\/fixes\/x\.root-cause\.json@[0-9a-f]{9} 的内容/],
+    ['账本条目内容读不出来', failing((args) => args[0] === 'rev-parse' && String(args.at(-1)).endsWith(`:${LEDGER}`), 'fatal: unable to read tree'), /取不到tests\/ux\/full-walk\/escapeLedger\/FB-x\.json@[0-9a-f]{9} 的内容/],
   ]
   for (const [label, git, pattern] of cases) {
     const result = runPreflight(repo, { git })

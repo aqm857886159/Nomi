@@ -153,7 +153,7 @@ CI 上一轮接一轮红在不同走查时，本机用它一次跑完七步；**
 > 有没有数清这份状态一共有几扇门**。两节的机制是同一个——靠自觉的那一步，在高负载下必漏。
 
 **原则**：判为 `recurring` 的 bug，**不许直接派修复工人**。先派一段**数门**，产出门表，
-再把门表当硬约束写进修复任务书；PR 正文必须引用那份带门表的根因合同。
+再把门表当硬约束写进修复任务书；PR 正文写明改了哪几扇门、哪几扇没减和原因。
 
 **为什么必须拆成两段（根因在派工，不在修的人）**：2026-09-11 一天里连着三簇 bug 同一个形状——
 不变量只在一扇门上实现，另一个入口绕过去（画布 6 个写入口、付费收据 2 个装配点、`SkillRecord` 8 个消费者，
@@ -166,11 +166,10 @@ CI 上一轮接一轮红在不同走查时，本机用它一次跑完七步；**
 
 | 段 | 交付物 | 验收 |
 |---|---|---|
-| ① 数门 | 派工检查自动列出的读写门 + 一句「这条不变量该归哪扇门」的判断 | 门表进根因合同的 `doors`；`check:root-cause-contracts` 逐条核对文件、符号与读写类型 |
-| ② 修复 | 修在门表上那个支配全部写者的边界；`door_reduction` 记清减了几扇 | 改动的生产文件 ⊆ 门表；≥2 扇没减必须写 `why_not` |
+| ① 数门 | 派工检查自动列出的读写门 + 一句「这条不变量该归哪扇门」的判断 | 门表进修复任务书 |
+| ② 修复 | 修在门表上那个支配全部写者的边界；写清减了几扇 | 改动的生产文件 ⊆ 门表；≥2 扇没减必须写为什么 |
 
-**机器强制（`pnpm run check:root-cause-contracts`）**：合同侧的字段校验——门表不能为空、每条 `{kind, path, symbol}` 的 path 存在且符号对得上、不许手写行号、不许重复。
-门表由脚本（`node scripts/door-map.mjs`）生成，PR 正文不用再抄一遍。派工两段式（先派数门工人）仍然是纪律，没有门岗数正文。
+门表由脚本（`node scripts/door-map.mjs`）生成。派工两段式（先派数门工人）是纪律，没有门岗。
 
 运行 `node scripts/check-dispatch-brief.mjs <任务书.md>` 即可查看范围内目标文件的直接上游和导出符号的读写门。运行时上游最多追两跳，在 store 或聚合导出模块停扩。摘要限 1500 字节，截短时会标出省略的文件数。
 
@@ -230,7 +229,7 @@ L1 正本在 `CLAUDE.md` 与 `rules.json` `COORD`（2026-09-26 曾有 ~7 个会�
 
 ## 20. 方向检查与省 token（2026-10-04 用户拍板）
 
-方向检查（RW）执行点与提交前缀如实写规则住 [`docs/engineering-rules.md`](../engineering-rules.md)（`RW`）；派工与提交检查由 `scripts/check-dispatch-brief.mjs`、`scripts/check-direction-trailer.mjs`、`scripts/edit-time-reminder.mjs` 承担。
+方向检查（RW）执行点与提交前缀如实写规则住 [`docs/engineering-rules.md`](../engineering-rules.md)（`RW`）；派工与提交检查由 `scripts/check-dispatch-brief.mjs`、`scripts/check-direction-trailer.mjs` 承担。
 
 - **省 token** 照规则 R27「派工」（发前跑 `scripts/check-dispatch-brief.mjs`）；并行数按 `§19.7` 第 1 条余量开；官方缓存和计费的实测结论、字段与去重方法见 [`read-official-cache-rules-before-designing-lines.md`](../lessons/read-official-cache-rules-before-designing-lines.md)。
 - **限制**：`git commit --no-verify` 可绕过 commit-msg；「评测掉分回滚 / 同线第 3 轮 / 第三个特例分支」无 git 信号，靠任务书检查（仅认「第 N 轮」）与人工。

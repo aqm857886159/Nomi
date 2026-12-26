@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // 数门（R21 / R27，2026-09-11）。输入一个状态的 mutator / store 符号或文件，
-// 输出它的**全部写入口与读入口**——能直接粘进根因合同 `doors` 字段的数组。
+// 输出它的**全部写入口与读入口**——以 JSON 数组输出。
 //
 // 为什么要它：2026-09-11 连着三簇 bug 同一个根因形状——**不变量只在一扇门上实现，
 // 另一个入口绕过去**（画布写入的两条落地路径、付费收据的两个装配点、SkillRecord 的 7 条投影）。
@@ -48,7 +48,7 @@ function usage(message) {
   --roots=src,electron   扫描根目录（默认 src,electron）
   --include-tests    把测试文件也算成门（默认不算：测试不是生产入口）
 
-输出：stdout 是能直接粘进 docs/fixes/*.root-cause.json 的 doors 数组；stderr 是人看的摘要。`)
+输出：stdout 是 doors 数组（JSON），可直接粘进 PR 正文或设计卡；stderr 是人看的摘要。`)
   process.exit(message ? 1 : 0)
 }
 
@@ -269,8 +269,7 @@ function main() {
     + `（${occurrences.length} 处出现——同一个文件里调多次仍算一扇门）`)
   // 行号只在这里出现（给人跳过去看），不进 stdout 那份门表——见 mapDoors 抬头。
   for (const door of occurrences) console.error(`  [${door.kind}] ${door.path}:${door.line} ${door.symbol}`)
-  console.error(`\n把下面这段粘进 docs/fixes/<日期>-<题目>.root-cause.json 的 "doors"；`)
-  console.error(`门 ≥2 扇而本次没合并它们，必须在 "door_reduction.why_not" 里写清为什么。`)
+  console.error(`\n门 ≥2 扇而本次没合并它们，在 PR 正文写清为什么。`)
   console.log(JSON.stringify(doors, null, 2))
 }
 

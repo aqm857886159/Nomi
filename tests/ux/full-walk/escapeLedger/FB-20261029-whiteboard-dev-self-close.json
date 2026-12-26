@@ -25,7 +25,6 @@
   "completionCommits": [
     "35592e462"
   ],
-  "rootCauseContract": "docs/fixes/2026-10-29-whiteboard-session-lifecycle.root-cause.json",
   "classCheck": {
     "kind": "matrix",
     "file": "src/workbench/sessionCleanupCensus.test.ts"

@@ -27,7 +27,6 @@
     "d0220493d",
     "798e5e88d"
   ],
-  "rootCauseContract": "docs/fixes/2026-10-05-storyboard-table-structure.root-cause.json",
   "classCheck": {
     "kind": "iron-law",
     "file": "tests/ux/full-walk/catalog.mjs",

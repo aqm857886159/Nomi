@@ -25,7 +25,6 @@
   "completionCommits": [
     "bd587cab4"
   ],
-  "rootCauseContract": "docs/fixes/2026-10-05-authored-duration-admission.root-cause.json",
   "classCheck": {
     "kind": "iron-law",
     "file": "tests/experience-laws/intentShownEqualsDrafted.test.mjs",

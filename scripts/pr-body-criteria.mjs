@@ -1,9 +1,9 @@
-// PR 正文判据库（2026-10-08）：设计卡格子 / 独立验收 / 逃逸账本转 fixed 须带 detected_by 合同 / 规则生效宽限 / 整体裁决。
+// PR 正文判据库（2026-10-08）：设计卡格子 / 独立验收 / 逃逸账本转 fixed 要真实场景复现 / 规则生效宽限 / 整体裁决。
 // 推送前（scripts/check-pr-judgement.mjs，pre-push 钩子经 scripts/pre-push-contracts.mjs 调；CI 里 Contracts 判推送档、「PR Body」检查判合并档，同一个入口）
 // 与合并前扫描（scripts/merge-preflight.mjs）都调这一份——#1094 的形状：设计卡不是 ★ 格式、detected_by 写错，
 // 推送时放行、合并时才红，是因为两边各有一套口径。判据只此一处，两边同标准。
 // 路由 / 规则与门岗范围仍在 scripts/pr-judgement-lib.mjs（本模块在它之上叠设计卡等判据，并给一个总入口 evaluatePrBody）。
-import { classCheckErrors, contractErrors, escapeIdOfPath, fixedTransitions } from './escape-ledger-lib.mjs'
+import { escapeIdOfPath, fixedTransitions } from './escape-ledger-lib.mjs'
 import { checkPrBoardClaims, parsePrBoardClaims } from './check-board-parity.mjs'
 import { approvalCommand, boardApprovalSubject, checkSuppressionContracts, describeBoardDiff, resolveEffectiveAllowlist } from './lib/coordApprovals.mjs'
 
@@ -343,28 +343,6 @@ export function ledgerChanges(files, fetch) {
   return { transitions: fixedTransitions({ entries: base }, { entries: head }), removed }
 }
 
-/** base 账本里已结账（fixed）条目指向的根因合同文件。纯函数、可测。 */
-export function settledContracts(baseLedger) {
-  return (baseLedger?.entries ?? []).filter((entry) => entry.status === 'fixed' && entry.rootCauseContract).map((entry) => entry.rootCauseContract)
-}
-
-/** Only changed, committed reviewed entries with real structural/class evidence can prepare a first push. */
-export function reviewedContracts(files, fetchHead, { hasCommit = () => false } = {}) {
-  const read = (file) => fetchHead(file)
-  const exists = (file) => typeof read(file) === 'string'
-  return files.flatMap((file) => {
-    const id = escapeIdOfPath(file.path)
-    if (!id || ['D', 'removed'].includes(file.status)) return []
-    let entry
-    try { entry = JSON.parse(read(file.path)) } catch { return [] }
-    if (!entry || entry.id !== id || entry.status !== 'reviewed' || entry.manualReview !== 'reviewed') return []
-    if (!Array.isArray(entry.evidence) || !entry.evidence.some((value) => typeof value === 'string' && value.trim())) return []
-    if (!Array.isArray(entry.completionCommits) || !entry.completionCommits.some((commit) => typeof commit === 'string' && /^[a-f0-9]{7,40}$/.test(commit) && hasCommit(commit))) return []
-    if (contractErrors(entry, { exists, read }).length || classCheckErrors(entry, { exists, read }).length) return []
-    return [entry.rootCauseContract]
-  })
-}
-
 /** 真实场景复现这条规则的生效时刻：比它早开的 PR 没机会照新要求写，只提醒不判红。 */
 export const REAL_SCENE_RULE_EFFECTIVE_AT = '2026-11-02T00:00:00Z'
 
@@ -387,31 +365,14 @@ function checkRealSceneReplay(body, { stage, createdAt, enforce }) {
   }
 }
 
-export function checkEscapeContract(body, contracts, transitions = [], ledgerIds = [], settled = [], { stage = 'merge', reviewed = [], createdAt = null, enforce = false } = {}) {
-  const withField = contracts.filter((contract) => ['user', 'post-release', 'walkthrough', 'ci', 'review'].includes(contract.detected_by))
-  const userFound = contracts.filter((contract) => ['user', 'post-release'].includes(contract.detected_by))
+export function checkEscapeReplay(body, transitions = [], ledgerIds = [], { stage = 'merge', createdAt = null, enforce = false } = {}) {
   const mentioned = ledgerIds.filter((id) => String(body || '').includes(id) && !transitions.includes(id))
-  const hint = mentioned.length ? [`· 正文提到了账本条目 ${mentioned.join('、')}，但本 PR 没把它们改成 fixed——只是引用，不要求合同`] : []
-  if (transitions.length === 0 && userFound.length === 0) {
-    return { applicable: false, ok: true, lines: ['· 本 PR 没有让任何逃逸账本条目转成 fixed，合同检查跳过', ...hint] }
-  }
+  const hint = mentioned.length ? [`· 正文提到了账本条目 ${mentioned.join('、')}，但本 PR 没把它们改成 fixed——只是引用，不要求复现`] : []
   if (transitions.length === 0) {
-    // 修订已结账的合同（例：用户后来改了拍板，合同不变量跟着改）：条目在 base 已是 fixed，本 PR 只修订合同，不要求再转换一次。
-    // 新增的合同、或对应条目还没结账的，照旧要进账本。
-    const unsettled = userFound.filter((contract) => contract.added || !settled.includes(contract.file))
-    if (unsettled.length === 0) {
-      return { applicable: true, ok: true, lines: [`· 修订已结账的根因合同（${userFound.map((contract) => contract.file).join('、')}）：对应逃逸账本条目在 base 已是 fixed，不要求再转换`, ...hint] }
-    }
-    if (stage === 'push' && unsettled.every((contract) => contract.added && reviewed.includes(contract.file))) {
-      return { applicable: true, ok: true, lines: [`⚠ 新增用户根因合同已有 reviewed 账本、真实提交和类级检查（${unsettled.map((contract) => contract.file).join('、')}）：推送档允许待结账；「PR Body」检查与合并前扫描仍要求 fixed 与真实 PR 号`, ...hint] }
-    }
-    return { applicable: true, ok: false, lines: [`✖ 根因合同声明 detected_by 为用户 / 发版后发现（${unsettled.map((contract) => contract.file).join('、')}），但本 PR 没有把对应的逃逸账本条目（tests/ux/full-walk/escapeLedger/）转成 fixed——用户发现的问题要进账本并带类级检查结账`] }
+    return { applicable: false, ok: true, lines: ['· 本 PR 没有让任何逃逸账本条目转成 fixed，复现检查跳过', ...hint] }
   }
-  if (withField.length === 0) {
-    return { applicable: true, ok: false, lines: [`✖ 本 PR 把逃逸账本条目 ${transitions.join('、')} 转成 fixed，但没带含 detected_by 的根因合同（docs/fixes/*.root-cause.json）`] }
-  }
-  const realScene = userFound.length > 0 ? checkRealSceneReplay(body, { stage, createdAt, enforce }) : { ok: true, lines: [] }
-  return { applicable: true, ok: realScene.ok, lines: [...realScene.lines, `✅ 逃逸账本 ${transitions.join('、')} → fixed：带了含 detected_by 的合同（${withField.map((contract) => contract.file).join('、')}）`, ...hint] }
+  const realScene = checkRealSceneReplay(body, { stage, createdAt, enforce })
+  return { applicable: true, ok: realScene.ok, lines: [...realScene.lines, `· 逃逸账本 ${transitions.join('、')} → fixed`, ...hint] }
 }
 
 /**
@@ -448,7 +409,7 @@ export function renderBodyLines({ classification, processTier = null, weight = {
   lines.push(...matrix.lines)
   // 规则与门岗的改动范围不吃「规则生效前开的 PR」那条宽限：#1032 这种回退正是旧分支带出来的。
   lines.push(...scope.lines, ...weight.lines)
-  if (grandfathered) lines.push('· 这是 #961 合并前开的 PR，设计卡、独立验收与逃逸合同的缺项只给警告，归谁仍按改动范围检查')
+  if (grandfathered) lines.push('· 这是 #961 合并前开的 PR，设计卡、独立验收与逃逸账本的缺项只给警告，归谁仍按改动范围检查')
   const blocked = !owner.ok || !weight.ok || !scope.ok || !promises.ok || routing.blocking || !board.ok || !perfPolicy.ok || !suppressions.ok || !matrix.ok || (!grandfathered && (!design.ok || (classification.fourClass && !acceptance.ok) || !escape.ok))
   return { lines, blocked }
 }
@@ -465,13 +426,13 @@ export const renderReport = ({ pr, ...rest }) => mergeReport(pr, renderBodyLines
 /**
  * 正文判据的总入口（推送前的 check-pr-judgement 与合并前扫描都从这里判）：
  *   files: [{ path, status, additions, binary }]，additions 取 git numstat；addedByFile / removedByFile: Map(路径 → 新增 / 删除行)；
- *   contracts / ledger（transitions、ids、removed、settledContracts）见 checkEscapeContract / ledgerChanges；
+ *   ledger（transitions、ids、removed）见 checkEscapeReplay / ledgerChanges；
  *   createdAt: PR 创建时间（拿不到 = 不宽限，fail-closed）；enforce: 假设规则已生效（回放用）；
  *   paidStrict: 合并前扫描传 true——花钱类的 spend-paid-sample 按严格口径判（pr-judgement-lib 的 paidSampleVerdict），CI / 推送前不传；
  *   uiVerification: 短档声明的界面核实结果（测试注入；不传就用 evidence 里的 base / head 拍板图清单现算，且只有声明短档的 PR 才会去取）。
  *   返回里的 processTier = 流程档位（严 ≡ 四类 classification.fourClass；其余分短 / 标准，见 pr-judgement-lib 的 evaluateProcessTier）。
  */
-export function evaluatePrBody({ title = '', body, files, allowlist = defaultAllowlist, baseAllowlist = undefined, headAllowlist = undefined, addedLines = '', addedByFile = null, removedByFile = null, contracts = [], ledger = {}, createdAt = null, enforce = false, stage = 'merge', scenarios = null, table = undefined, paidStrict = false, evidence = undefined, uiVerification = null }) {
+export function evaluatePrBody({ title = '', body, files, allowlist = defaultAllowlist, baseAllowlist = undefined, headAllowlist = undefined, addedLines = '', addedByFile = null, removedByFile = null, ledger = {}, createdAt = null, enforce = false, stage = 'merge', scenarios = null, table = undefined, paidStrict = false, evidence = undefined, uiVerification = null }) {
   const normalized = files.map((file) => ({ ...file, status: file.status === 'added' ? 'A' : file.status }))
   const withAdded = addedByFile ? normalized.map((file) => ({ ...file, added: addedByFile.get(file.path) ?? '' })) : normalized
   const classification = classifyChange(withAdded, addedLines, table)
@@ -516,7 +477,7 @@ export function evaluatePrBody({ title = '', body, files, allowlist = defaultAll
     design: checkDesignCard(body, { fourClass: classification.fourClass, short }),
     owner: checkSingleOwner(body, title, normalized),
     acceptance: checkIndependentAcceptance(body, { stage, strict: strictEvidence, headSha: inputs.headSha ?? null, readReport: inputs.readReport, headRelation: inputs.headRelation }),
-    escape: checkEscapeContract(body, contracts, ledger.transitions ?? [], ledger.ids ?? [], ledger.settledContracts ?? [], { stage, reviewed: ledger.preparedContracts ?? [], createdAt, enforce }),
+    escape: checkEscapeReplay(body, ledger.transitions ?? [], ledger.ids ?? [], { stage, createdAt, enforce }),
     promises: checkDeferredPromises(body, { stage, createdAt, enforce }),
     scope: judgement.scope,
     // 短档不查功能分类 / 验收证据：由声明与 base / head 界面清单核实替代

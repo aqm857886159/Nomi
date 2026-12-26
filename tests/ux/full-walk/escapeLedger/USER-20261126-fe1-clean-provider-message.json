@@ -10,7 +10,6 @@
   "fullWalkJourneys": [],
   "status": "fixed",
   "manualReview": "reviewed",
-  "rootCauseContract": "docs/fixes/2026-11-26-clean-provider-message.root-cause.json",
   "classCheck": {
     "kind": "matrix",
     "file": "src/workbench/observability/vendorQuoteProvenance.test.ts"

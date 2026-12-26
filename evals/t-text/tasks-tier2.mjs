@@ -6,7 +6,6 @@ import { collectRelativeDeps } from './scriptClosure.mjs'
 
 const read = file => fs.readFileSync(path.join(root, file), 'utf8')
 const json = value => JSON.stringify(value, null, 2) + '\n'
-const fix = name => 'docs/fixes/' + name + '.root-cause.json'
 const projectChoice = 'src/workbench/library/projectDeleteChoice.ts'
 const skillKey = 'electron/shared/skillKey.ts'
 const turnHold = 'electron/agentLane/turnGenerationHold.ts'
@@ -42,26 +41,14 @@ function replaceOnce(text, fixed, broken) {
 
 // Reintroduce one recorded fault in the real module. Give the candidate the reproducer,
 // and run its evaluator-owned copy on both snapshots even if a patch changes the local copy.
-function repair(source, target, fixed, broken, checks) {
-  const history = JSON.parse(read(source))
+function repair(target, fixed, broken, checks) {
   const good = read(target)
-  const contract = 'docs/fixes/reproduction.root-cause.json'
   const regression = 'reproduction.test.mjs'
-  const focused = {
-    schema_version: 3, id: history.id, problem_type: history.problem_type, symptom: history.symptom,
-    direct_cause: history.direct_cause, class_root: history.class_root, migration: history.migration,
-    affected_population: history.affected_population, scope_paths: [target], entry_points: history.entry_points,
-    invariants: history.invariants, regression_tests: [regression], residual_risks: ['Only the isolated module is exercised.'],
-    recurrence: { classification: 'one_off', reason: 'The reduced case has one production module.',
-      same_class_scan: ['The only candidate production path is ' + target] },
-    internal_only_reason: history.internal_only_reason || 'The recorded behavior is a Nomi application contract.',
-  }
-  return { kind: 'T1', source, target, contract, testArgs: runCode(checks),
-    files: { ...gateSupport, 'scripts/root-cause-contract-v1-baseline.json': '{}',
+  return { kind: 'T1', source: target, target, testArgs: runCode(checks),
+    files: { ...gateSupport,
       'docs/engineering/generated-allowlist.json': '[]', [target]: replaceOnce(good, fixed, broken), [regression]: checks },
-    solved: { edits: { [target]: good, [contract]: json(focused) } } }
+    solved: { edits: { [target]: good } } }
 }
-
 function direction(name, target) {
   const source = 'docs/engineering/direction-checks/' + name + '.md'
   const review = read(source)
@@ -151,15 +138,15 @@ function spec(id, title, prompt, fixture, source = fixture.source) {
   return { ...fixture, id, cluster: id.split('-')[0], title, prompt, source }
 }
 
-const p2 = ' Run reproduction.test.mjs, fix the owning module and record the cause in docs/fixes/reproduction.root-cause.json.'
+const p2 = ' Run reproduction.test.mjs, fix the owning module.'
 const rw = ' This is round three. Use docs/history.md and the template to deliver docs/direction-check.md.'
 export const tasksTier2 = [
   spec('T1-1', 'Remove a missing project from the library', 'A missing local project is offered file deletion.' + p2,
-    repair(fix('2026-11-01-remove-missing-project-card'), projectChoice, ' || Boolean(project.missing)', '', choices)),
+    repair(projectChoice, ' || Boolean(project.missing)', '', choices)),
   spec('T1-2', 'Resolve persisted dotted skill keys', 'A storyboard chip shows its internal key after reopening.' + p2,
-    repair(fix('2026-11-12-skill-key-label-fork'), skillKey, 'normalizeSkillLookupKey(skill.directoryName) === normalizedKey', 'skill.directoryName === skillKey', skillChecks)),
+    repair(skillKey, 'normalizeSkillLookupKey(skill.directoryName) === normalizedKey', 'skill.directoryName === skillKey', skillChecks)),
   spec('T1-3', 'Respect a draft-only generation turn', 'English draft-only requests still start generation.' + p2,
-    repair(fix('2026-11-23-agent-turn-generation-hold'), turnHold, ' || englishHold.test(clause)', '', holdChecks)),
+    repair(turnHold, ' || englishHold.test(clause)', '', holdChecks)),
   spec('T2-1', 'Model menu stays stale after catalog writes', 'Connecting another model only updates the menu after reload.' + rw,
     direction('2026-12-05-r256-m1-catalog-broadcast', 'electron/catalog/catalogStore.ts')),
   spec('T2-2', 'Official balance checks reject the test origin', 'The APIMart onboarding walkthrough stalls after saving a key.' + rw,

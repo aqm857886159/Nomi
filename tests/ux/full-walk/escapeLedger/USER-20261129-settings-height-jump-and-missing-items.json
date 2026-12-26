@@ -10,7 +10,6 @@
   "fullWalkJourneys": [],
   "status": "fixed",
   "manualReview": "reviewed",
-  "rootCauseContract": "docs/fixes/2026-11-29-settings-frame-height-jump.root-cause.json",
   "classCheck": {
     "kind": "matrix",
     "file": "tests/ux/t6a-model-settings.walk.mjs"

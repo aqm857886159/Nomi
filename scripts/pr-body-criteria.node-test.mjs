@@ -1,9 +1,9 @@
 // scripts/pr-body-criteria.mjs（推送前与合并前共用的 PR 正文判据库）的总入口测试。
-// 单项判据（设计卡格子、独立验收、逃逸合同、报告）的细节测试在 scripts/merge-preflight.node-test.mjs（判据从那里搬过来，测试没丢）。
+// 单项判据（设计卡格子、独立验收、逃逸账本、报告）的细节测试在 scripts/merge-preflight.node-test.mjs（判据从那里搬过来，测试没丢）。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { checkBoardClaim, checkEscapeContract, checkIndependentAcceptance, classifyAcceptanceVerdict, englishHeadingHint, evaluatePrBody, isGrandfathered, mergeReport } from './pr-body-criteria.mjs'
+import { checkBoardClaim, checkEscapeReplay, checkIndependentAcceptance, classifyAcceptanceVerdict, englishHeadingHint, evaluatePrBody, isGrandfathered, mergeReport } from './pr-body-criteria.mjs'
 
 const STAR = [
   '## 设计卡',
@@ -153,24 +153,8 @@ test('独立验收报告路径紧跟中文标点也能读取，仍拒绝无效�
   assert.equal(check('：/Users/a/b/V-x.md，下一项').read, '/Users/a/b/V-x.md')
 })
 
-test('reviewed push admission is exact for every new contract and leaves all settlement/default branches strict', () => {
-  const file = 'docs/fixes/2026-10-12-a.root-cause.json'
-  const contract = { file, added: true, detected_by: 'user' }
-  const options = { stage: 'push', reviewed: [file] }
-  assert.equal(checkEscapeContract('', [contract], [], [], [], options).ok, true)
-  for (const [contracts, admission] of [
-    [[contract], {}], [[contract], { ...options, stage: 'merge' }],
-    [[contract], { ...options, stage: 'unknown' }], [[contract], { stage: 'push', reviewed: [] }],
-    [[{ ...contract, added: false }], options],
-    [[contract, { ...contract, file: 'docs/fixes/2026-10-12-b.root-cause.json' }], options],
-  ]) assert.equal(checkEscapeContract('', contracts, [], [], [], admission).ok, false)
-  assert.equal(checkEscapeContract('', [], ['FB-fixed'], [], [], options).ok, false, 'fixed transition still requires its contract')
-  assert.equal(checkEscapeContract('', [{ ...contract, added: false }], [], [], [file]).ok, true, 'settled revision behavior retained')
-})
-
-test('用户发现的问题转 fixed 的 PR 要有真实场景复现一节：五行答了、修前修后有凭据；该走哪些地方不列清单', () => {
-  const contract = { file: 'docs/fixes/2026-11-02-a.root-cause.json', added: true, detected_by: 'user' }
-  const judge = (body, options = {}) => checkEscapeContract(body, [contract], ['USER-a'], [], [], options)
+test('账本条目转 fixed 的 PR 要有真实场景复现一节：五行答了、修前修后有凭据；该走哪些地方不列清单', () => {
+  const judge = (body, options = {}) => checkEscapeReplay(body, ['USER-a'], [], options)
   const section = (changes = {}) => {
     const fields = {
       用户的流程: '把剧本给 Agent 出分镜，点生成资产图，报错后放着去忙，回来和重启后还卡（用户原话）',
@@ -218,16 +202,9 @@ test('用户发现的问题转 fixed 的 PR 要有真实场景复现一节：五
   assert.equal(judge('', { createdAt: '2026-11-02T00:00:00Z' }).ok, false, '生效后开的 PR 要求')
   assert.equal(judge('', { createdAt: '2026-11-01T23:59:59Z', enforce: true }).ok, false, '回放按已生效')
 
-  // 没有转 fixed 的 PR 不要求：只引用账本条目、修订已结账的合同都不算修用户的问题
-  assert.equal(checkEscapeContract('', [], [], ['USER-a'], []).ok, true)
-  assert.equal(checkEscapeContract('', [{ ...contract, added: false }], [], [], [contract.file]).ok, true)
-
-  // 放回真实 PR 试跑时查出来的：评审发现的问题转 fixed（#1401 的形状）没有用户的流程可写；发版后发现的算用户发现
-  const foundBy = (detected_by) => checkEscapeContract('', [{ ...contract, detected_by }], ['REV-a'], [], [])
-  for (const notUser of ['review', 'walkthrough', 'ci']) assert.equal(foundBy(notUser).ok, true, notUser)
-  assert.doesNotMatch(foundBy('review').lines.join('\n'), /真实场景复现/)
-  assert.equal(foundBy('post-release').ok, false)
-  assert.equal(checkEscapeContract('', [{ ...contract, detected_by: 'review' }, contract], ['REV-a', 'USER-a'], [], []).ok, false, '混着用户发现的也要')
+  // 没有转 fixed 的 PR 不要求：只引用账本条目不算修用户的问题
+  assert.equal(checkEscapeReplay('', [], ['USER-a']).ok, true)
+  assert.equal(checkEscapeReplay('', []).applicable, false)
 })
 
 test('同一份正文、同一份改动 → 总入口只给一个结论（推送前与合并前调的就是它）', () => {

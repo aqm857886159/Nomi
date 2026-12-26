@@ -82,7 +82,7 @@ const DOCS_ONLY_PATTERN = /^(?:docs\/|marketing\/|README[^/]*$|AGENTS\.md$|CLAUD
 // H4 (#7881188806) 只豁免已核过的静态检查及其同名单测。不能凭 check- 前缀猜：
 // 同目录还有浏览器、打包、走查和验证基础设施。新增入口默认保留冒烟，改这份表本身走全量功能与性能。
 const STATIC_CHECK_FILES = new Set([
-  'agent-facing-tool-names.mjs', 'announced-card-rendered.mjs', 'boundaries.mjs', 'boundary-owners.mjs',
+  'agent-facing-tool-names.mjs', 'announced-card-rendered.mjs', 'boundaries.mjs',
   'canvas-edge-writers.mjs', 'canvas-gesture-determinism.mjs', 'capability-lifecycle.mjs',
   'concept-owners.mjs', 'control-contract.mjs', 'dangling-tailwind.mjs', 'dangling-tokens.mjs',
   'design-tokens.mjs', 'director-asset-catalog.mjs', 'dispatch-brief.mjs', 'doc-status.mjs',
@@ -93,7 +93,7 @@ const STATIC_CHECK_FILES = new Set([
   'main-guard.mjs', 'media-import-owner.mjs', 'mockup-contracts.mjs', 'model-certification-coverage.mjs',
   'network-entry.mjs', 'no-default-overwrite.mjs', 'no-machine-symlinks.mjs', 'no-secrets.mjs',
   'platform-archetypes.mjs', 'read-path-writes.mjs',
-  'retired-ui-terms.mjs', 'root-cause-contracts.mjs', 'rule-aliases.mjs', 'scan-guard-census.mjs',
+  'retired-ui-terms.mjs', 'rule-aliases.mjs', 'scan-guard-census.mjs',
   'self-written.mjs', 'site-attribution.mjs', 'site-descriptions.mjs', 'site-editorial.mjs',
   'site-links.mjs', 'site-locales.mjs', 'site-no-lang-redirect.mjs', 'site-pricing.mjs',
   'site-schema.mjs', 'site-works.mjs', 'skill-ipc-coverage.mjs',

@@ -10,38 +10,27 @@
 //   · 第二写口：写接口 / 旧形状的**定义**只许在主人那里（调用不算，别名不算，重导出不算）；
 //   · pending：不许新增生产写入口（写门冻结进基线），读者只许是 allowed_consumers 那本例外账；
 //   · 身份比对：每个「长得像身份比对」的函数都要登记、维度要对得上（原 check:identity-compare，2026-09-29 并入）；
-//   · 合同：09-27 起的根因合同，声明的每个共享边界都必须是某个登记概念的写接口（没登记的新概念 = 红）；
-//     边界挪走了（边界主人台账记了 reanchored）就核台账里的新锚——和 check:boundary-owners 经同一个改锚解析读台账；
-//     边界退役了（台账记了 retirements）只认有凭据的：参照提交上这份合同已经声明过它、主人当时确实在那个文件，或参照提交的台账已经记着这一行；
-//     否则按未登记报——否则「新合同声明一个不存在的符号 + 记一行退役」就能绕过这道闸；
 //   · 棘轮：基线存身份不存裸数字、只减不增；和参照提交比，已有概念的口子只许变少。
 //
 // 用法：
 //   node scripts/check-concept-owners.mjs                      # 门岗（gates:contracts 跑的就是它）
-//   node scripts/check-concept-owners.mjs --map                # 另外打印「受管合同 → 碰到的概念」
 //   node scripts/check-concept-owners.mjs --source-ref <提交> --concept <名字或 subject> ...
-//        # 复验：拿现在这本账去判当年那份代码（先验会红，R17）。诊断模式不判合同与历史棘轮。
+//        # 复验：拿现在这本账去判当年那份代码（先验会红，R17）。诊断模式不判历史棘轮。
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { LEDGER_PATH, boundaryIdentity, readLedger, retirementHasProof } from './boundary-owners.mjs'
 import {
-  CONCEPT_OWNERS_SINCE,
   definitionSymbols,
   doorWatch,
-  applyBoundaryBaseline,
   evaluateBaseline,
-  evaluateContracts,
   evaluateDoorPolicy,
   evaluateHistory,
   evaluateIdentity,
   evaluateOwnership,
-  governedContracts,
   isIdentifierSymbol,
   sanitizeConcepts,
   validateBaseline,
-  validateBoundaryBaseline,
   validateRegistry,
 } from './concept-owners-lib.mjs'
 import { evaluateExceptionDeadlines } from './concept-owners-deadlines.mjs'
@@ -63,7 +52,6 @@ import { todayUtc } from './lib/datedDebts.mjs'
 import { trackedFiles } from './lib/gitPaths.mjs'
 
 export const BASELINE_PATH = 'scripts/concept-owners-baseline.json'
-const CONTRACTS_DIR = 'docs/fixes'
 
 const RULE_TEXT = {
   'registry-invalid': ['登记表结构不对', '按 docs/engineering-rules.md R33.4 的字段表补齐；结构坏了不能当放行。'],
@@ -79,7 +67,6 @@ const RULE_TEXT = {
   'failure-decision-bypass': ['主人之外自己判失败（类别 / 公开码 / 动作）', '失败怎么判只归 electron/shared/observability/errorTaxonomy：改成调 decideProblem（或界面投影 classifyGenerationError），出口只做语言 / 受众的呈现；语言、pi 瞬时、任务来源作为输入事实传进去，不在出口对原文做子串 / 正则认码，也不在出口覆盖类别 / 公开码 / 动作。'],
   'identity-comparator': ['登记表之外又长出一份身份比对（原 check:identity-compare）', '改成 import 主人那一份比对函数；确实是另一种身份，就登记一个身份概念并写明 identity_fields。'],
   'identity-drift': ['身份维度漂了', '维度变了就是身份变了：改回去，或者更新登记的 identity_fields 并说明为什么。'],
-  'unregistered-boundary': ['合同里冒出了没登记的主人', 'R33.4：改动碰到还没登记的概念，同一个 commit 当场登记——把这个边界写进一个概念的 write_api（新概念就新建一条）；边界在边界主人台账改过锚的，登记的是台账里的新锚；主人确实没了、那条不变量不再适用的，记进边界主人台账 retirements 并写清理由——退役只认参照提交上已经声明过、主人当时在位的边界，今天才冒出来的边界（新合同、合同里新加的一条）没有「退役」这回事，要登记。'],
   'baseline-invalid': ['基线结构不对', '修正 scripts/concept-owners-baseline.json；结构坏了不能当放行。'],
   'baseline-stale': ['基线里有已经不存在的口子', '删掉那一条：棘轮只减不增，基线必须等于现状。'],
   'baseline-grew': ['基线比参照提交长了', '已登记概念的第二写口 / 冻结写门只许变少。修代码，别抬基线挤过门岗（R17.0 第 4 条）。'],
@@ -102,12 +89,12 @@ function readOption(argv, name) {
 }
 
 export function parseArgs(argv) {
-  const known = new Set(['--repo-root', '--source-ref', '--concept', '--map'])
+  const known = new Set(['--repo-root', '--source-ref', '--concept'])
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index]
     if (!arg.startsWith('--')) continue
     if (!known.has(arg)) throw new Error(`不认识的选项：${arg}`)
-    if (arg !== '--map') index += 1
+    index += 1
   }
   const repoRoot = readOption(argv, '--repo-root').at(-1)
   const sourceRef = readOption(argv, '--source-ref').at(-1) ?? null
@@ -115,7 +102,6 @@ export function parseArgs(argv) {
     repoRoot: repoRoot ? path.resolve(repoRoot) : path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'),
     sourceRef,
     conceptFilter: readOption(argv, '--concept'),
-    printMap: argv.includes('--map'),
   }
 }
 
@@ -155,46 +141,17 @@ export function loadReference(repoRoot, environment) {
   }
   const baseline = show(BASELINE_PATH)
   if (baseline.invalid) return { error: `参照提交上的基线不是合法 JSON：${baseline.invalid}` }
-  // 参照提交上的边界主人台账：只用来认「这一行退役那时就在」（退役凭据，boundary-owners.mjs 的 retirementHasProof）。
-  const ledgerAtRef = show(LEDGER_PATH)
-  if (ledgerAtRef.invalid) return { error: `参照提交上的边界主人台账不是合法 JSON：${ledgerAtRef.invalid}` }
   let registry
   try {
     registry = loadConceptRegistry(repoRoot, { ref })
   } catch (error) {
     return { error: `参照提交上的登记表读不了：${error instanceof Error ? error.message : String(error)}` }
   }
-  const rowsAtRef = ledgerAtRef.value?.retirements
-  let treeAtRef = null
   return {
     ref,
     baseline: baseline.missing ? null : baseline.value,
     concepts: sanitizeConcepts(registry?.concepts),
-    retirementEvidence: {
-      retiredAtRef: new Set((Array.isArray(rowsAtRef) ? rowsAtRef : []).map(boundaryIdentity)),
-      // 参照提交的整棵树只在有新退役行要核的时候才建
-      source: () => (treeAtRef ??= gitRefSource(repoRoot, ref)),
-    },
   }
-}
-
-function listContracts(source, repoRoot, sourceRef) {
-  let files
-  if (sourceRef) {
-    files = source.listAll().filter((file) => file.startsWith(`${CONTRACTS_DIR}/`))
-  } else {
-    files = trackedFiles({ cwd: repoRoot, roots: [CONTRACTS_DIR] }).filter((file) => path.posix.dirname(file) === CONTRACTS_DIR)
-  }
-  const contracts = []
-  const errors = []
-  for (const file of files.filter((name) => name.endsWith('.root-cause.json')).sort()) {
-    try {
-      contracts.push({ file, contract: JSON.parse(source.read(file) ?? 'null') })
-    } catch (error) {
-      errors.push(`无法解析根因合同 ${file}：${error instanceof Error ? error.message : String(error)}`)
-    }
-  }
-  return { contracts, errors }
 }
 
 function render(findings, log) {
@@ -216,18 +173,16 @@ function render(findings, log) {
   }
 }
 
-export function run({ repoRoot, sourceRef = null, conceptFilter = [], printMap = false, environment = process.env, log = console.log, error = console.error }) {
+export function run({ repoRoot, sourceRef = null, conceptFilter = [], environment = process.env, log = console.log, error = console.error }) {
   const findings = []
   let registry
   let baseline
-  let ledger
   let source
   try {
     registry = loadConceptRegistry(repoRoot)
     if (!registry) throw new Error(`概念登记目录不存在：${CONCEPT_OWNERS_DIR}/`)
     const baselineFile = path.join(repoRoot, BASELINE_PATH)
     baseline = fs.existsSync(baselineFile) ? readJsonFile(baselineFile) : null
-    ledger = readLedger(repoRoot)
     source = sourceRef ? gitRefSource(repoRoot, sourceRef) : workingTreeSource(repoRoot)
   } catch (failure) {
     // 读不到 / 解析不了 = 红，不是跳过：一个拿不到证据的门岗只能报它真拿到的那个结论。
@@ -314,36 +269,12 @@ export function run({ repoRoot, sourceRef = null, conceptFilter = [], printMap =
     if (item.concept ? include(item.concept) : !diagnostic) findings.push(item)
   }
 
-  // ⑥ 合同：受管合同的共享边界必须进账
-  let mapping = []
-  let governedCount = 0
-  const unregisteredBoundaries = []
-  if (!diagnostic) {
-    const { contracts, errors } = listContracts(source, repoRoot, sourceRef)
-    for (const message of errors) findings.push({ rule: 'registry-invalid', message })
-    governedCount = governedContracts(contracts).length
-    // 退役要有凭据（参照提交上确实声明过、主人当时确实在位）；没有参照可对的复验模式（--source-ref）判的是那份旧代码、不是这次改动，退役照旧全认；
-    // 参照拿不到本身已经是红（reference-unavailable），这里什么都不认。
-    const retirementStands = !reference
-      ? () => true
-      : reference.error ? () => false : (row) => retirementHasProof(row, reference.retirementEvidence)
-    const result = evaluateContracts({ concepts, contracts, ledger, retirementStands })
-    unregisteredBoundaries.push(...result.findings.filter((item) => item.rule === 'unregistered-boundary'))
-    findings.push(...result.findings.filter((item) => item.rule !== 'unregistered-boundary'))
-    mapping = result.mapping
-  }
-
-  // ⑦ 基线：存身份，只减不增
+  // ⑥ 基线：存身份，只减不增
   const conceptsByName = new Map(concepts.map((concept) => [concept.name, concept]))
   const effectiveBaseline = baseline ?? { version: 1, second_write_ports: [], pending_write_doors: [] }
   if (!baseline) findings.push({ rule: 'baseline-invalid', message: `缺少 ${BASELINE_PATH}` })
   const baselineFindings = validateBaseline(effectiveBaseline, { conceptsByName })
   findings.push(...baselineFindings)
-  const boundaryFindings = baseline ? validateBoundaryBaseline(effectiveBaseline) : []
-  findings.push(...boundaryFindings)
-  if (!diagnostic && boundaryFindings.length === 0) {
-    findings.push(...applyBoundaryBaseline({ baseline: effectiveBaseline, findings: unregisteredBoundaries }))
-  }
   if (baselineFindings.length === 0) {
     findings.push(...evaluateBaseline({
       baseline: effectiveBaseline,
@@ -368,14 +299,10 @@ export function run({ repoRoot, sourceRef = null, conceptFilter = [], printMap =
     }))
   }
 
-  // ⑧ 报告
+  // ⑦ 报告
   for (const line of deadlines.dueSoon) log(`⚠️ ${line}`)
-  if (sourceRef) log(`源码取自${source.label}；登记表、基线与边界主人台账用工作树里的——复验「现在这本账拦不拦得住那份代码」。`)
-  if (diagnostic) log(`诊断模式：只判 ${selected.map((concept) => `「${concept.name}」`).join('、') || '（无）'} 的代码侧判据，合同与历史棘轮不判。`)
-  if (printMap) {
-    log(`\n受管合同（文件名日期 ≥ ${CONCEPT_OWNERS_SINCE}）→ 门表与共享边界碰到的概念：`)
-    for (const row of mapping) log(`  ${row.contract} → ${row.concepts.length ? row.concepts.join('、') : '（没有碰到登记概念）'}`)
-  }
+  if (sourceRef) log(`源码取自${source.label}；登记表与基线用工作树里的——复验「现在这本账拦不拦得住那份代码」。`)
+  if (diagnostic) log(`诊断模式：只判 ${selected.map((concept) => `「${concept.name}」`).join('、') || '（无）'} 的代码侧判据，历史棘轮不判。`)
   if (findings.length > 0) {
     error(`✖ 概念 owner 门岗失败（${findings.length} 处）——一个概念只能有一个主人（R33）：`)
     render(findings, error)
@@ -393,7 +320,7 @@ export function run({ repoRoot, sourceRef = null, conceptFilter = [], printMap =
   log(`✅ 概念 owner 门岗：${selected.length} 个概念（converged ${selected.length - pendingCount} / pending ${pendingCount}）`
     + ` · 写接口 ${apiCount} 个 · 第二写口 0 新增（基线在册 ${effectiveBaseline.second_write_ports.length}）`
     + ` · pending 冻结写门 ${pendingWriteDoors.length}`
-    + (diagnostic ? '' : ` · 身份比对 ${comparators.length} 处全部登记 · 受管合同 ${governedCount} 份，未登记的共享边界 ${effectiveBaseline.unregistered_boundaries?.length ?? 0} 处冻结在基线（只减不增）`)
+    + (diagnostic ? '' : ` · 身份比对 ${comparators.length} 处全部登记`)
     + ` · parity_test ${parityCount}/${selected.length}${historyNote}`)
   return 0
 }
