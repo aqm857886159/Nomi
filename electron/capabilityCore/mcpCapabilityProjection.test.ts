@@ -144,7 +144,8 @@ const CANVAS_SOURCE = {
 describe("nomi_timeline_edit caption look", () => {
   it("publishes preset and color to external clients and accepts them", () => {
     const tool = MCP_CAPABILITY_RESOLVER.resolve("nomi_timeline_edit")!;
-    const operations = (tool.inputSchema as any).properties.plan.properties.operations;
+    const schema = tool.inputSchema as { properties: { plan: { properties: { operations: { items: { properties: { look: { properties: object } } } } } } } };
+    const operations = schema.properties.plan.properties.operations;
     expect(Object.keys(operations.items.properties.look.properties)).toEqual(["preset", "color"]);
     const look = { preset: "punch-yellow-stroke", color: "#ffaa22" };
     const plan = { planId: "p-1", baseRevision: "r-1", summary: "s", operations: [{ kind: "text", action: "layout", clipId: "line-1", look }] };
