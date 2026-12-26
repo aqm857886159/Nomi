@@ -1,9 +1,9 @@
 // scripts/lib/mergedTypecheckCheck.mjs 的行为与反例测试（全部使用自包含临时仓库，毫秒级，不启动真实 tsc）：
 //   反例 1：main 修改导出函数签名、PR 新增旧签名调用 → 合并树失败 → ok: false, state: 'failed'
-//   正例 1：双分支互不冲突且合并树通过 → ok: true, state: 'ok'，且临时目录已清理、node_modules 完好、NOMI_TYPECHECK_PATHS 已清空
+//   正例 1：双分支互不冲突且合并树通过 → ok: true, state: 'ok'，且临时目录已清理、node_modules 完好
 //   快路径 1：PR 已基于最新 base（treeOid === headTreeOid）→ runTypecheck 调用 0 次，ok: true, state: 'unchanged'
-//   快路径 2：main 只改 docs / 未被编译引用的治理 JSON → runTypecheck 调用 0 次，ok: true, state: 'unchanged'
-//   触发覆盖：main 改 tsconfig.json、scripts/test-types-baseline.json 或被 TS 引用的 JSON → 必触发核验
+//   快路径 2：main 只改 docs / 账本类 JSON → runTypecheck 调用 0 次，ok: true, state: 'unchanged'
+//   触发覆盖：main 改 tsconfig.json、scripts/test-types-baseline.json 或任何 JSON → 必触发核验
 //   冲突：merge-tree 失败 → ok: false, state: 'conflict'
 //   未核成：缺 node_modules / 合并树 package.json 或 pnpm-lock.yaml 与 root 不一致 / 缺 typecheck.mjs / spawn 报错或超时 / 非 TS 异常退出 → ok: false, state: 'unverified'
 import assert from 'node:assert/strict'
@@ -47,10 +47,6 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const nm = path.join(root, 'node_modules')
 if (!fs.lstatSync(nm).isSymbolicLink()) {
   console.error('node_modules must be symlinked from checkout')
-  process.exit(2)
-}
-if (process.env.NOMI_TYPECHECK_PATHS !== undefined) {
-  console.error('NOMI_TYPECHECK_PATHS must be cleared')
   process.exit(2)
 }
 if (process.env.NOMI_TSC_BUILDINFO_DIR !== undefined) {
@@ -117,15 +113,11 @@ const BASE_FILES = {
 }
 
 test('反例：main 改导出函数签名、PR 新增旧签名调用 → 真实解包并运行 typecheck 后报 failed', (t) => {
-  const prevPaths = process.env.NOMI_TYPECHECK_PATHS
   const prevBuildInfo = process.env.NOMI_TSC_BUILDINFO_DIR
   t.after(() => {
-    if (prevPaths === undefined) delete process.env.NOMI_TYPECHECK_PATHS
-    else process.env.NOMI_TYPECHECK_PATHS = prevPaths
     if (prevBuildInfo === undefined) delete process.env.NOMI_TSC_BUILDINFO_DIR
     else process.env.NOMI_TSC_BUILDINFO_DIR = prevBuildInfo
   })
-  process.env.NOMI_TYPECHECK_PATHS = '["src/only-one.ts"]'
   process.env.NOMI_TSC_BUILDINFO_DIR = 'stale-buildinfo-dir'
 
   const { dir, git, baseSha, headSha } = createFixture(t, {
@@ -145,13 +137,7 @@ test('反例：main 改导出函数签名、PR 新增旧签名调用 → 真实�
   assert.equal(fs.readFileSync(path.join(dir, 'node_modules', '.keep'), 'utf8'), 'sentinel\n')
 })
 
-test('正例：双分支兼容改动 → 解包、软链、清空 NOMI_TYPECHECK_PATHS 并通过后返回 ok', (t) => {
-  const prevEnv = process.env.NOMI_TYPECHECK_PATHS
-  t.after(() => {
-    if (prevEnv === undefined) delete process.env.NOMI_TYPECHECK_PATHS
-    else process.env.NOMI_TYPECHECK_PATHS = prevEnv
-  })
-  process.env.NOMI_TYPECHECK_PATHS = '["src/only-one.ts"]'
+test('正例：双分支兼容改动 → 解包、软链并通过后返回 ok', (t) => {
 
   const { dir, git, baseSha, headSha } = createFixture(t, {
     fork: BASE_FILES,

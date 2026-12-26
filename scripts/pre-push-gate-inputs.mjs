@@ -8,7 +8,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { TEST_FILE } from './lib/scanGuardDetect.mjs'
-import { touchesTypecheck } from './lib/typecheckCoverage.mjs'
+import { TYPECHECK_INPUT } from './lib/typecheckProjects.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -20,6 +20,8 @@ const SOURCE_EXTS = ['ts', 'tsx', 'mts', 'cts']
  * 给「登记类核对」用：触发条件是「新增 / 改动被登记对象」，不能只是核对自己的输入。
  */
 export const GATE_INPUTS = Object.freeze({
+  // 整库类型检查：不按工程挑，判据只有 TYPECHECK_INPUT 一条（合并树核验用同一条）
+  typecheck: { roots: [], exts: [], files: [], match: TYPECHECK_INPUT, entries: ['scripts/typecheck.mjs', 'scripts/check-test-types.mjs'] },
   // check-design-tokens.mjs：src 的 ts/tsx（禁用值扫描），以及 src / electron / tailwind.config.ts 的 ts tsx css mjs（color-mix 色相漂移扫描）；
   // 第 9 类（手写数字层级）还读基线 scripts/overlay-z-baseline.json（扫描器 scripts/lib/overlayZScan.mjs 在入口脚本的相对 import 闭包里）
   'check:tokens': { roots: ['src', 'electron'], exts: [...SOURCE_EXTS, 'css', 'mjs'], files: ['tailwind.config.ts', 'scripts/overlay-z-baseline.json'], entries: ['scripts/check-design-tokens.mjs'] },
@@ -144,17 +146,8 @@ export function implementationFiles(entries, root) {
   return seen
 }
 
-/** 输入范围不手写、从真实正本现算的门岗：typecheck 取自 TYPECHECK_PROJECTS 指向的 tsconfig 实际展开的根文件（scripts/lib/typecheckCoverage.mjs）。 */
-export const DERIVED_INPUT_GATES = Object.freeze(['typecheck'])
-
 /** 某道门岗的选择器：改动里有任何一个文件落在它的输入范围里就选中。 */
 export function touchesGateInputs(name, changedFiles, root) {
-  if (name === 'typecheck') {
-    // typecheck 自己的入口脚本及其 import 闭包（typecheck.mjs / check-test-types.mjs / lib/typecheckProjects.mjs）：改了它们 CI 会红，必须选中
-    const impl = implementationFiles(['scripts/typecheck.mjs', 'scripts/check-test-types.mjs'], root)
-    const normalized = changedFiles.map((file) => file.split(path.win32.sep).join('/'))
-    return touchesTypecheck(normalized, root ?? repoRoot) || normalized.some((file) => impl.has(file))
-  }
   const input = GATE_INPUTS[name]
   if (!input) throw new Error(`没有登记输入范围的门岗：${name}`)
   const impl = implementationFiles(input.entries, root)

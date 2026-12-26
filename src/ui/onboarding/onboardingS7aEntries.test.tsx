@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { MantineProvider } from '@mantine/core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '../../i18n'
-import { nomiTheme } from '../../theme/nomiTheme'
+import { buildNomiTheme } from '../../theme/nomiTheme'
 import { enRuntime, zhRuntime } from '../../i18n/locales/runtime'
 import { NoTextModelRecoveryCard } from '../../workbench/ai/NoTextModelRecoveryCard'
 import { pickRecoverableAssistantBrain } from '../../workbench/ai/assistantModelIdentity'
@@ -34,7 +34,7 @@ vi.mock('../../workbench/onboarding/onboardingProgress', () => ({
 }))
 
 function renderWithTheme(node: React.ReactElement): string {
-  return renderToStaticMarkup(<MantineProvider theme={nomiTheme}>{node}</MantineProvider>)
+  return renderToStaticMarkup(<MantineProvider theme={buildNomiTheme()}>{node}</MantineProvider>)
 }
 
 const stripTags = (markup: string): string =>
@@ -179,7 +179,7 @@ describe('T-5 S7a 全部剩余入口指路收口与 F-D 契约核对', () => {
       <AgentPanelV4Panel
         flow={[]}
         emptyOverride={<NoTextModelRecoveryCard initialRecoverable={null} />}
-        context={{ usedTokens: 0, maxTokens: 128000 }}
+        context={{ used: 0, max: 128000 }}
         slotHandlers={{ onPlanToggle: vi.fn(), onCollapsePlan: vi.fn() }}
       />,
     )
