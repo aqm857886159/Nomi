@@ -1,0 +1,28 @@
+{
+  "id": "canvas-drag-200-star-60",
+  "feature": "200 张图片卡星形高出度拓扑下拖动连接 60 张目标卡的中心枢纽节点一圈圆弧（2 秒）",
+  "script": "tests/perf/canvas-scale-bench.mjs",
+  "args": [
+    "--scales",
+    "I200STAR60",
+    "--scenarios",
+    "drag-nodes-1",
+    "--warmup",
+    "1"
+  ],
+  "scale": "200 个图片节点 / 100 条边（中心单卡出度 60 + 40 条背景边），拖动中心高出度节点",
+  "metrics": [
+    "frameGapP95",
+    "longTasks",
+    "scriptMs"
+  ],
+  "budget": 33,
+  "budgetStatistic": "p95",
+  "group": "② 拖动",
+  "budgetStatus": "proposed",
+  "budgetBasis": "60Hz 下拖动高扇出主节点时 60 条连线同步重算贝塞尔路径，单轮与跨轮 p95 帧间隔仍应不超过 2 帧（33ms）。",
+  "measurement": {
+    "state": "pending",
+    "reason": "I200STAR60 星形高出度夹具与中心枢纽抓手优先逻辑已就绪，待安静窗口在同机跑满 5 轮后由协调写入基线（--update-baseline）。"
+  }
+}

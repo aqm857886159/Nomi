@@ -1,5 +1,6 @@
 import { ipcMain, type IpcMainInvokeEvent, type WebContents } from "electron";
 
+import { isTimelineTransitionType } from "../shared/timeline/transitionTypes";
 import { originOfUrl } from "../appWindowRegistry";
 import { HumanApprovalRequiredError, type ApprovalReceiptAuthority } from "../capabilityCore/approvalReceipt";
 import { resendDecisionCovers } from "../capabilityCore/canvasResendDecision";
@@ -82,7 +83,7 @@ function storyboardMetadata(value: unknown): Record<string, unknown> | undefined
   const transitionType = transition && typeof transition === "object" && !Array.isArray(transition)
     ? (transition as Record<string, unknown>).type
     : transition;
-  if (transitionType === "cut" || transitionType === "dissolve" || transitionType === "fade" || transitionType === "match_cut" || transitionType === "whip_pan") {
+  if (isTimelineTransitionType(transitionType)) {
     const durationFrames = transition && typeof transition === "object" && !Array.isArray(transition)
       ? (transition as Record<string, unknown>).durationFrames
       : undefined;

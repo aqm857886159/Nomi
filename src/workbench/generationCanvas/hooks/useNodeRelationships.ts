@@ -11,6 +11,7 @@
  */
 import { waitingForFrameSource } from '../runner/generationReferenceResolver'
 export { waitingForFrameSource } from '../runner/generationReferenceResolver'
+import { isShotCategoryId } from '../../../../electron/shared/canvas/shotNumbering'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import type { GenerationCanvasNode, GenerationCanvasEdge } from '../model/generationCanvasTypes'
 
@@ -28,7 +29,7 @@ function buildUsageMap(nodes: readonly GenerationCanvasNode[], edges: readonly G
   if (cached) return cached
   const shotIds = new Set<string>()
   for (const node of nodes) {
-    if ((node.categoryId || 'shots') === 'shots') shotIds.add(node.id)
+    if (isShotCategoryId(node.categoryId)) shotIds.add(node.id)
   }
   const map: UsageMap = new Map()
   for (const edge of edges) {

@@ -150,13 +150,13 @@ export interface VerbDeclaration {
 /** 后果句：`effect × nextAction` 一张表，全仓只此一份。查不到的组合 = 声明不自洽，装配期抛。 */
 const CONSEQUENCE_BY: Readonly<Record<VerbEffect, Partial<Record<VerbNextAction, string>>>> = Object.freeze({
   read: Object.freeze({
-    none: "Nothing changes; it only reads.",
-    user_sees_question_card: "Nothing changes. The turn pauses on a question card in Nomi and this call's result is the user's own answer, so carry on in the same turn once you have it; if he stops the turn instead, you get no answer.",
+    none: "Read-only.",
+    user_sees_question_card: "Nothing changes. The turn pauses on a question card and the result is the user's own answer, so carry on in the same turn; if he stops the turn, you get no answer.",
   }),
   reversible_local: Object.freeze({
     none: "The change lands in the project as a reversible local edit (it applies right away).",
     // 先不先问是用户的设置，此刻是哪一档由系统提示里「用户当前的设置」照实说（`laneHostRecovery.mts`），这里不替它预告。
-    user_sees_spend_card: "If the user's current setting shows him a priced confirmation card first, this call waits for him and the result reports approval, dismissal, or a new message that withdraws the quote. Say generation started only when the result says so; that alone does not prove canvas placement.",
+    user_sees_spend_card: "If the user's current setting shows him a priced confirmation card first, this call waits for him and the result reports approval, dismissal, or a new message that withdraws the quote. Say generation started only when the result says so; started does not mean placed on the canvas.",
     user_sees_panel: "A Nomi panel opens for the user; this call stores nothing by itself.",
   }),
   spend: Object.freeze({
@@ -164,7 +164,7 @@ const CONSEQUENCE_BY: Readonly<Record<VerbEffect, Partial<Record<VerbNextAction,
   }),
   irreversible: Object.freeze({
     none: "Cancellation cannot be undone. The external host controls confirmation.",
-    user_sees_confirm_card: "The user always sees a confirmation card first, in every approval mode.",
+    user_sees_confirm_card: "The user always sees a confirmation card first.",
     job_running: "After the user confirms, the job runs; it cannot be undone.",
   }),
 });
@@ -179,11 +179,11 @@ export function verbConsequence({ effect, nextAction, contractId, aliasBoundInpu
   const undoable = capabilitySupportsUndo(contractId, aliasBoundInput);
   if (effect === "reversible_local" && nextAction === "none" && !undoable) {
     return capabilityUndoneByUserOnly(contractId)
-      ? "The user can take it back with Cmd+Z / Ctrl+Z; undo cannot."
-      : "This local change cannot be undone in Nomi.";
+      ? "Only the user can undo it (Cmd+Z / Ctrl+Z)."
+      : "Cannot be undone in Nomi.";
   }
   if (effect === "irreversible" && nextAction === "user_sees_confirm_card" && !undoable) {
-    return `${sentence} Once applied it cannot be undone by Nomi.`;
+    return `${sentence} It cannot be undone in Nomi.`;
   }
   return sentence;
 }

@@ -1,0 +1,78 @@
+{
+  "aliasBoundInput": null,
+  "alsoCovers": null,
+  "contractId": "export.write",
+  "description": "Export the timeline to MP4 at an exact revision. Only when the user asks. Read timeline first (read_timeline). Stop with cancel_job; track with check_job. After the user confirms, the job runs; it cannot be undone.",
+  "effect": "irreversible",
+  "effectGroups": null,
+  "examples": [
+    {
+      "arguments": {
+        "expectedRevision": "revision-3",
+        "resolution": "1080p"
+      },
+      "when": "Export at 1080p:"
+    }
+  ],
+  "execution": {
+    "timeoutMs": 60000
+  },
+  "internalGroup": "media",
+  "mcpGuidelines": null,
+  "mcpTransportFields": null,
+  "name": "export_video",
+  "nextAction": "job_running",
+  "profileReason": "mcpHandwrittenTransport",
+  "profiles": [
+    "internal"
+  ],
+  "publishedJsonSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "aspectRatio": {
+        "description": "Output aspect ratio.",
+        "enum": [
+          "16:9",
+          "9:16",
+          "1:1",
+          "4:5",
+          "3:4",
+          "4:3",
+          "21:9"
+        ],
+        "type": "string"
+      },
+      "expectedRevision": {
+        "description": "The timeline revision from read_timeline.\nmaxLength=64.",
+        "pattern": "\\S",
+        "type": "string"
+      },
+      "outputName": {
+        "description": "File name without extension.\nmaxLength=120.",
+        "pattern": "\\S",
+        "type": "string"
+      },
+      "quality": {
+        "description": "Encoding quality preset.",
+        "enum": [
+          "small",
+          "standard",
+          "high"
+        ],
+        "type": "string"
+      },
+      "resolution": {
+        "description": "Output resolution.",
+        "enum": [
+          "720p",
+          "1080p"
+        ],
+        "type": "string"
+      }
+    },
+    "required": [
+      "expectedRevision"
+    ],
+    "type": "object"
+  }
+}

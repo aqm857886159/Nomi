@@ -1,0 +1,49 @@
+{
+  "aliasBoundInput": {
+    "operation": "apply_edit_plan"
+  },
+  "alsoCovers": null,
+  "contractId": "timeline.write",
+  "description": "Remove clips, captions or titles by id. ripple closes the gap; without it the gap stays.",
+  "effect": "reversible_local",
+  "effectGroups": null,
+  "examples": [],
+  "execution": {
+    "timeoutMs": 60000
+  },
+  "internalGroup": "timeline",
+  "mcpGuidelines": [
+    "Use integer frames at the timeline fps for all positions and durations."
+  ],
+  "mcpTransportFields": null,
+  "name": "remove_clips",
+  "nextAction": "none",
+  "profileReason": "headlessHost",
+  "profiles": [
+    "internal"
+  ],
+  "publishedJsonSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "clipIds": {
+        "description": "In order",
+        "items": {
+          "description": "Target",
+          "pattern": "\\S",
+          "type": "string"
+        },
+        "maxItems": 128,
+        "minItems": 1,
+        "type": "array"
+      },
+      "ripple": {
+        "description": "Later shots follow",
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "clipIds"
+    ],
+    "type": "object"
+  }
+}

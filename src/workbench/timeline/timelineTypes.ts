@@ -1,3 +1,5 @@
+import type { CaptionLook } from '../../../electron/shared/agentCapabilities/timelineVisuals'
+import type { TimelineTransitionType } from '../../../electron/shared/timeline/transitionTypes'
 import type { PreviewAspectRatio } from '../workbenchTypes'
 import type { CompositionAspectAuthority, CompositionQuality, CompositionResolution } from './composition'
 import type { ClipFraming } from './clipFraming'
@@ -13,7 +15,7 @@ export type TimelineClipType = 'image' | 'video' | 'audio'
  * must distinguish an authored cut from an omitted transition so an Agent
  * cannot claim that arbitrary clip boundaries were planned.
  */
-export type TimelineTransitionType = 'cut' | 'dissolve' | 'fade' | 'match_cut' | 'whip_pan'
+export type { TimelineTransitionType }
 
 /**
  * 片段、字幕、转场在文件里的原样，只在带着这一版认不出的内容时有。
@@ -77,6 +79,8 @@ export type TimelineTextClip = FromFile & {
   sourceNodeId?: string
   text: string
   style: TimelineTextStyle
+  /** 缺省为旧版底条。尺寸、位置沿用下方变换，未知预设只在绘制时解析。 */
+  look?: CaptionLook
   startFrame: number
   endFrame: number
   // 通用变换（content-agnostic，见 overlayTransform.ts）。缺省 → 用 style 预设位/默认值。

@@ -219,7 +219,7 @@ function collectVisualTransitionGroups(
   const warnings: string[] = [];
 
   for (const transition of transitions) {
-    if (transition.type === "cut") continue;
+    if (transition.type !== "dissolve" && transition.type !== "fade") continue;
     const from = byClipId.get(transition.fromClipId);
     const to = byClipId.get(transition.toClipId);
     if (!from || !to) {
@@ -245,10 +245,6 @@ function collectVisualTransitionGroups(
     }
     if (outgoing.has(from.clip.id) || incoming.has(to.clip.id)) {
       warnings.push(`Transition ${transition.fromClipId}->${transition.toClipId} was ignored because a clip can only have one adjacent transition.`);
-      continue;
-    }
-    if (transition.type !== "dissolve" && transition.type !== "fade") {
-      warnings.push(`Transition ${transition.fromClipId}->${transition.toClipId} (${transition.type}) is not supported by the FFmpeg backend and remains a hard cut.`);
       continue;
     }
     outgoing.set(from.clip.id, { transition, to, durationFrames });

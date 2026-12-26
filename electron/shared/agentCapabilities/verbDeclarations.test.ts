@@ -70,7 +70,7 @@ describe("动词声明 · 装配期不变量", () => {
 
   it("只读的、改完就落能撤又不花钱的工具，后果那句不跟着每个工具说；别的后果照旧跟着自己的工具", () => {
     const [read, edit] = ["read_script", "write_script"].map((name) => verbConsequence(VERB_DECLARATIONS.find((d) => d.name === name)!));
-    expect(read).toContain("only reads");
+    expect(read).toBe("Read-only.");
     expect(edit).toContain("reversible local edit");
     const said = VERB_DECLARATIONS.filter((d) => renderVerbDescription(d).includes(verbConsequence(d))).map((d) => d.name);
     expect(said).toEqual(VERB_DECLARATIONS.filter((d) => ![read, edit].includes(verbConsequence(d))).map((d) => d.name));
@@ -107,7 +107,7 @@ describe("动词声明 · 装配期不变量", () => {
     const description = (name: string) => specs.find(spec => spec.name === name)!.description;
     // 镜头落到画布时先打一个撤销点：用户按 Cmd+Z 能撤整批，`undo` 工具拿不到回执号。两边都照实说。
     for (const name of ["add_shots", "add_anchors", "update_shots"]) {
-      expect(description(name), name).toContain("The user can take it back with Cmd+Z / Ctrl+Z; undo cannot.");
+      expect(description(name), name).toContain("Only the user can undo it (Cmd+Z / Ctrl+Z).");
       expect(description(name), name).not.toMatch(/cannot be undone|reversible local edit/i);
     }
     expect(description("save_skill")).toMatch(/cannot be undone/i);

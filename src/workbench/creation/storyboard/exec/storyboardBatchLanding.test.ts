@@ -81,19 +81,21 @@ it('does not dispatch an item removed from the confirmation checklist', async ()
 
 it('stops before shot dispatch when a selected reference card has no result', async () => {
   const anchor = { id: 'actor', kind: 'character' as const, carrier: 'visual' as const, name: 'Actor', description: 'Actor' }
-  const shot = { index: 1, shotId: 'needs-actor', shotKind: 'image' as const, durationSec: 2, anchorIds: ['actor'], prompt: 'Door' }
+  const shot = { index: 1, shotId: 'needs-actor', shotKind: 'image' as const, durationSec: 2, anchorIds: [], prompt: 'Actor at the door' }
   await runStoryboardBatch(
     { initiator: 'user' as const, documentId: 'doc', designId: 'design', plan: { title: 'Reference', anchors: [anchor], shots: [shot] } },
     runtimeRows([shot]),
   )
-  expect(useGenerationCanvasStore.getState().nodes).toHaveLength(1)
+  // 落下、发出去的只有那张参考卡；镜头没有缺着参考就发。
+  const { nodes } = useGenerationCanvasStore.getState()
+  expect(nodes.map(node => node.meta?.anchorId)).toEqual(['actor'])
   expect(calls.confirm).toHaveBeenCalledOnce()
-  expect(calls.confirm.mock.calls[0][0].waves.flat()).toHaveLength(1)
+  expect(calls.confirm.mock.calls[0][0].waves.flat()).toEqual([nodes[0].id])
 })
 
 it('dispatches selected reference cards before the shots that consume them', async () => {
   const anchor = { id: 'actor', kind: 'character' as const, carrier: 'visual' as const, name: 'Actor', description: 'Actor' }
-  const shot = { index: 1, shotId: 'ordered-shot', shotKind: 'image' as const, durationSec: 2, anchorIds: ['actor'], prompt: 'Door' }
+  const shot = { index: 1, shotId: 'ordered-shot', shotKind: 'image' as const, durationSec: 2, anchorIds: [], prompt: 'Actor at the door' }
   calls.confirm.mockImplementation(async () => {
     const node = useGenerationCanvasStore.getState().nodes.find((candidate) => (candidate.meta as Record<string, unknown>).anchorId === 'actor')
     if (node) useGenerationCanvasStore.getState().updateNode(node.id, { result: { id: 'actor-result', createdAt: 1, type: 'image', url: 'https://fixture.invalid/actor.png' } })

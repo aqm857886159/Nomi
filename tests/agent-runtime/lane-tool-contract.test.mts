@@ -141,7 +141,7 @@ test('改完就落、能撤是默认：这类工具的说明里不再说；撤�
   // 只看改完就落的。另两种不归这里说：`generate` 的钱退不回写在「用户当前的设置」，`start_model_setup` 只开面板、没改东西。
   const local = tools.filter((tool) => tool.effect === 'reversible_local' && tool.nextAction === 'none' && !capabilitySupportsUndo(tool.contractId, tool.aliasBoundInput));
   assert.ok(local.some((tool) => tool.name === 'save_skill') && local.some((tool) => tool.name === 'add_shots'));
-  for (const tool of local) assert.match(tool.description, /cannot be undone|undo cannot/, `${tool.name} 不能用 undo 撤，说明里没写`);
+  for (const tool of local) assert.match(tool.description, /cannot be undone|only the user can undo/i, `${tool.name} 不能用 undo 撤，说明里没写`);
 });
 
 // ── 扁平化（G-01 / G-05）────────────────────────────────────────────────────

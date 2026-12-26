@@ -265,6 +265,18 @@ describe('存盘和内存之间换算', () => {
     }
   })
 
+  it.each(['match_cut', 'whip_pan'])('旧转场 %s 按硬切打开，另存后类型和帧数原样保留', (type) => {
+    const original = { fromClipId: 'a', toClipId: 'b', type, durationFrames: 11 }
+    const saved = savedTimeline([savedClip('a', 0, 60), savedClip('b', 60, 120)], { transitions: [original] })
+    const { timeline, unread } = loadTimeline(saved)
+    expect(timeline.transitions).toMatchObject([{ ...original, type: 'cut' }])
+    expect(unread?.unrecognized).toContain(type)
+    const back = saveTimeline(timeline, unread, 2)
+    expect(back.scale).toBe(2)
+    expect(back.transitions).toEqual([original])
+    expect(reopen(back).transitions).toEqual([original])
+  })
+
   it('认不出的轨、片段、字幕、转场都原样留着，编辑后存回去还在原位', () => {
     const extraTrack = { id: 'overlayTrack', type: 'overlay', label: 'B-roll', locked: true, clips: [savedClip('o', 10, 40, 'video', { url: 'nomi-local://only-here.mp4', blend: 'screen' })] }
     const secondVideo = { id: 'videoTrack-2', type: 'video', label: '视频轨 2', clips: [savedClip('v2', 0, 30)] }
@@ -419,4 +431,33 @@ describe('绕不过内核', () => {
       expect(fs.existsSync(path.join(__dirname, '..', file)), file).toBe(false)
     }
   })
+})
+
+it('keeps unknown caption presets verbatim while older text fields stay readable', () => {
+  const clip = { id: 'sub', text: 'hello', style: 'caption', startFrame: 12, endFrame: 45 }
+  const look = { preset: ' future-v4 ', color: '#eecc22' }
+  const saved = reopen(reopen({ textClips: [{ ...clip, look }] }))
+  expect(load(saved).textClips[0]).toMatchObject({ ...clip, look })
+  expect(load(reopen({ textClips: [clip] })).textClips[0]).not.toHaveProperty('look')
+})
+
+it('keeps caption looks and transitions of the same timeline across save and reopen', () => {
+  const start = load(savedTimeline([savedClip('a', 0, 60), savedClip('b', 60, 120), savedClip('c', 120, 180)]))
+  const edited = editTimeline(start, [
+    { kind: 'text', action: 'add', id: 'sub', text: '一句字幕', style: 'caption', startFrame: 0, endFrame: 60 },
+    { kind: 'caption-look', clipId: 'sub', applyToAll: false, edit: { preset: 'punch-yellow-stroke' } },
+    { kind: 'caption-look', clipId: 'sub', applyToAll: false, edit: { color: '#ffaa22' } },
+    { kind: 'transition', action: 'set', fromClipId: 'a', toClipId: 'b', type: 'dissolve', durationFrames: 9 },
+    { kind: 'transition', action: 'set', fromClipId: 'b', toClipId: 'c', type: 'fade', durationFrames: 6 },
+  ])
+  if (!edited.ok) throw new Error(JSON.stringify(edited))
+  const file = JSON.stringify(saveTimeline(edited.timeline, null))
+  const reopened = loadTimeline(JSON.parse(file))
+  expect(reopened.unread).toBeNull()
+  expect(reopened.timeline.textClips.find((clip) => clip.id === 'sub')?.look).toEqual({ preset: 'punch-yellow-stroke', color: '#ffaa22' })
+  expect(reopened.timeline.transitions).toEqual([
+    { fromClipId: 'a', toClipId: 'b', type: 'dissolve', durationFrames: 9 },
+    { fromClipId: 'b', toClipId: 'c', type: 'fade', durationFrames: 6 },
+  ])
+  expect(JSON.stringify(saveTimeline(reopened.timeline, reopened.unread))).toBe(file)
 })

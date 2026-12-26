@@ -71,25 +71,18 @@ export function toggleNodeBatchFrozen(nodeId: string): void {
 const NON_BATCH_FREEZE_KINDS = new Set(['asset', 'panorama', 'whiteboard', 'agent-artifact', 'director', 'clip', 'shot_table'])
 
 /**
- * 节点工具栏的「定妆（视觉锚）/ 定稿跳过批量（普通已出片节点）」属性集。
- * isAnchor 时最左显文字钮「定妆」；普通已出片节点显紧凑图标钮 `toggle-frozen`（守 4 颗文字钮行宽预算）。
+ * 节点工具栏的「定稿跳过批量（已出片节点，含参考卡）」属性集。
+ * 视觉锚不再用突出「定妆」钮拦截下游（#277），与普通已出片节点共用「⋯ 更多」里的 `toggle-frozen` 定稿锁。
  */
 export function anchorFreezeToolbarProps(node: GenerationCanvasNode): {
-  isAnchor: boolean
   canFreezeShot: boolean
   frozen: boolean
   onToggleFreeze?: () => void
 } {
-  const isAnchor = isVisualAnchorNode(node)
-  const canFreezeShot = !isAnchor && hasUsableResult(node) && !NON_BATCH_FREEZE_KINDS.has(node.kind)
+  const canFreezeShot = hasUsableResult(node) && !NON_BATCH_FREEZE_KINDS.has(node.kind)
   return {
-    isAnchor,
     canFreezeShot,
     frozen: isAnchorFrozen(node),
-    onToggleFreeze: isAnchor
-      ? () => toggleAnchorLook(node.id)
-      : canFreezeShot
-        ? () => toggleNodeBatchFrozen(node.id)
-        : undefined,
+    onToggleFreeze: canFreezeShot ? () => toggleNodeBatchFrozen(node.id) : undefined,
   }
 }

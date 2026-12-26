@@ -59,7 +59,7 @@ const shotFields = {
   prompt: prompt.describe("Visual, motion & camera prompt (user language)"),
   durationSec: z.number().optional().describe("Seconds"),
   references,
-  anchorIds: names.optional().describe("Card ids from add_anchors"),
+  anchorIds: names.optional().describe("Cards from add_anchors"),
   firstFramePrompt: prompt.optional().describe("First-frame still prompt"),
   sceneId: text.optional().describe("Shared scene id"),
 };
@@ -365,7 +365,7 @@ export function writeVerbs(): VerbDeclaration[] {
     name: "export_video", profiles: ["internal"], profileReason: "mcpHandwrittenTransport", contractId: "export.write", effect: "irreversible", nextAction: "job_running", internalGroup: "media",
     describe: {
       does: "Export the timeline to MP4 at an exact revision.",
-      useWhen: "The user asks to export or render the video.",
+      useWhen: "Only when the user asks.",
       notWhen: "Read timeline first (read_timeline). Stop with cancel_job; track with check_job.",
     },
     // 模型面 = `export.write` 的 `export_timeline` 分支减掉 `operation`，只覆写描述（`verbProjections.ts`）。
@@ -382,7 +382,7 @@ export function writeVerbs(): VerbDeclaration[] {
     effectGroups: ["job-status-cancel"],
     describe: {
       does: "Cancel a running generation or export job.",
-      useWhen: "The user asks to stop a running job.",
+      useWhen: "Only when the user asks.",
       notWhen: "Not for drafts (delete_from_canvas). Inspect first with check_job; spent credit is not refunded.",
       params: "Copy domain and jobId from taskRef (never guess from node IDs).",
     },
@@ -399,7 +399,7 @@ export function writeVerbs(): VerbDeclaration[] {
     name: "save_skill", profiles: ["internal"], profileReason: "mcpHandwrittenTransport", contractId: "skill.write", effect: "reversible_local", nextAction: "none", internalGroup: "skills",
     describe: {
       does: "Save a validated skill package to the user's library.",
-      useWhen: "The user asks to save a reusable workflow as a skill.",
+      useWhen: "Only when the user asks.",
       notWhen: "Not for one-offs; find existing skills with search_library, read files with read.",
     },
     // 模型面 = `skill.write` 宿主面减掉 `operation`，只覆写描述（`verbProjections.ts`）。
@@ -412,7 +412,7 @@ export function writeVerbs(): VerbDeclaration[] {
     name: "start_model_setup", profiles: ["internal"], profileReason: "headlessHost", contractId: "model.setup.open", effect: "reversible_local", nextAction: "user_sees_panel",
     describe: {
       does: "Open model settings for a provider so the user can connect it.",
-      useWhen: "The user asks to connect or set up a model/provider.",
+      useWhen: "Only when the user asks.",
       notWhen: "Never accept or store API keys (entered only in that panel). Inspect connected models with list_models.",
     },
     // 模型面 = `model.setup.open` 宿主面 + 一句描述覆写；宿主一个字段都不补（`verbProjections.ts`）。
