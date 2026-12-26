@@ -11,6 +11,7 @@ import { projectCanvasRead } from '../../../../electron/shared/agentCapabilities
 import { formatCanvasForAgent } from '../../../../electron/shared/agentCapabilities/canvasReadCompact'
 import { storyboardLabelSourceFromDesigns } from '../../../../electron/shared/canvas/storyboardShotLabel'
 import { deriveGenerationList, shotLabel } from './generationListModel'
+import { NodeInlineImageTitle } from '../../generationCanvas/nodes/NodeImagePreviewActions'
 import { NodeShotLabel } from './CanvasListLinks'
 import { selectShotIdentity } from '../../generationCanvas/hooks/useNodeRelationships'
 import { selectFrameOwner } from './useDisplayShotLabel'
@@ -192,6 +193,41 @@ describe('direct display numbers never grant storyboard membership or repair a b
     } finally {
       canvas.nodes = saved.nodes
       canvas.edges = saved.edges
+    }
+  })
+
+  it('borrows a bound video number for an unbound first frame without changing chat, edit or read-only behavior', () => {
+    const video = { ...shot, kind: 'video' as const }
+    const frame = { ...direct, shotIndex: undefined, title: '镜头 3 首帧', meta: { storyboardKeyframe: true } }
+    const canvas = useGenerationCanvasStore.getInitialState()
+    const workbench = useWorkbenchStore.getInitialState()
+    const saved = { nodes: canvas.nodes, edges: canvas.edges, designs: workbench.storyboardDesignsByDocumentId }
+    const chat = (node: GenerationCanvasNode) => renderToStaticMarkup(React.createElement(NodeShotLabel, { node }, node.title))
+    const header = (readOnly: boolean) => renderToStaticMarkup(React.createElement(
+      NodeShotLabel, { node: frame, canvas: true, editable: !readOnly },
+      React.createElement(NodeInlineImageTitle, { nodeId: frame.id, value: frame.title, readOnly }),
+    ))
+    try {
+      workbench.storyboardDesignsByDocumentId = designs
+      canvas.nodes = [frame, video]
+      canvas.edges = [{ id: 'pair', source: frame.id, target: video.id, mode: 'first_frame' }]
+      const editable = header(false)
+      const readOnly = header(true)
+      for (const html of [editable, readOnly]) {
+        expect(html.replace(/<[^>]+>/g, '')).toBe('雨夜 · 镜 03')
+        expect(html).not.toContain('data-storyboard-shot-label')
+      }
+      const editTrigger = `title="${i18n.t('generationCommon.node.editName')}"`
+      expect.soft(editable).toContain(editTrigger)
+      expect(readOnly).not.toContain(editTrigger)
+      expect.soft(chat(frame)).toBe(frame.title)
+      expect.soft(chat({ ...frame, title: '撑伞' })).toBe('撑伞')
+      const bound = { ...frame, meta: { ...frame.meta, ...shot.meta } }
+      expect(chat(bound).replace(/<[^>]+>/g, '')).toBe('雨夜 · 镜 03 · 首帧图')
+    } finally {
+      canvas.nodes = saved.nodes
+      canvas.edges = saved.edges
+      workbench.storyboardDesignsByDocumentId = saved.designs
     }
   })
 

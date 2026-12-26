@@ -18,20 +18,23 @@ export function NodeShotLabel({ node, canvas = false, editable = false, children
 }): JSX.Element {
   const { t } = useTranslation()
   const label = useDisplayShotLabel(node)
-  if (!label || (!canvas && !('designId' in label))) return <>{children}</>
+  if (!label) return <>{children}</>
+  // 无表首帧可借唯一视频的镜号，但不继承视频的分镜绑定。
+  const hasOwnBinding = 'designId' in label && node.meta?.storyboardDesignId === label.designId
+  if (!canvas && !hasOwnBinding) return <>{children}</>
   const autoTitle = isAutoStoryboardShotTitle(node.title, label.number)
     || (canvas && generationNodeDefaultTitles().has(node.title?.trim() ?? ''))
   const title = autoTitle ? null : children
   const attributes = {
     'data-shot-number': 'true',
-    'data-storyboard-shot-label': 'designId' in label && node.meta?.storyboardDesignId ? String(label.number) : undefined,
+    'data-storyboard-shot-label': hasOwnBinding ? String(label.number) : undefined,
   }
   const text = formatStoryboardShotLabel(t, canvas ? { ...label, firstFrame: false } : label)
   return (
     <>
       {canvas ? (
         <span {...attributes} className="font-normal tabular-nums">
-          {editable && autoTitle && children && !('designId' in label) ? (
+          {editable && autoTitle && children && !hasOwnBinding ? (
             <span className="pointer-events-auto" data-node-inline-title="true" onPointerDown={event => event.stopPropagation()}>
               <EditableNodeTitle nodeId={node.id} value={node.title || ''} displayValue={text} className="text-[length:inherit] font-normal text-nomi-ink-60" />
             </span>
