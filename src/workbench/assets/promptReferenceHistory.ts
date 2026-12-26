@@ -87,6 +87,8 @@ export function swapReference(editor: Editor, host: PromptReferenceHost, url: st
 
 export const createPromptReferenceHistory = (host: () => PromptReferenceHost | undefined) => Extension.create({
   name: 'promptReferenceHistory',
+  /** 他刚剪掉、删掉的那几枚头像，和跟着断掉的参考。同一段贴回来（换个位置），参考也照原样回来。 */
+  addStorage: (): { cut: { urls: readonly string[]; change: HostReferenceChange } | null } => ({ cut: null }),
   dispatchTransaction({ transaction, next }) {
     const owner = host()
     if (!owner || !transaction.docChanged) return next(transaction)
@@ -104,16 +106,22 @@ export const createPromptReferenceHistory = (host: () => PromptReferenceHost | u
         next(transaction)
       })
     }
-    const kept = mentionUrls(transaction.doc)
-    const dropped = [...mentionUrls(transaction.before)].filter((url) => !kept.has(url))
-    if (!dropped.length) return next(transaction)
+    const [had, kept] = [mentionUrls(transaction.before), mentionUrls(transaction.doc)]
+    const dropped = [...had].filter((url) => !kept.has(url))
     if (isWholeReplacement(transaction)) {
-      const removed = transaction.getMeta('preventUpdate') ? owner.removedOutside() : null
+      const removed = dropped.length && transaction.getMeta('preventUpdate') ? owner.removedOutside() : null
       if (removed) transaction.step(new ReferenceStep(removed, 'redo'))
       return next(transaction)
     }
+    const { cut } = this.storage
+    const back = cut?.urls.every((url) => kept.has(url) && !had.has(url)) ? cut.change : null
+    if (!dropped.length && !back) return next(transaction)
     owner.gesture(() => {
-      const done = owner.record(() => owner.remove(dropped))
+      const done = owner.record(() => {
+        if (dropped.length) owner.remove(dropped)
+        back?.replay('undo')
+      })
+      this.storage.cut = done && !back ? { urls: dropped, change: done } : null
       if (done) closeHistory(transaction.step(new ReferenceStep(done, 'redo')))
       next(transaction)
     })

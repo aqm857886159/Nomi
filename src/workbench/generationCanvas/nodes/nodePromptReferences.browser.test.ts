@@ -241,6 +241,18 @@ const scenarios = {
     await press('Tab')
     return { before, offered, pressed: read(rig) }
   },
+  /** 连上最后一张，光标再点到另一个名字后面：念的是眼前这颗标签，不是上一句。 */
+  async spoken() {
+    const extra = Array.from({ length: 29 }, (_, index) => 'x' + index)
+    const rig = await mount('陈默看着', { cast: ['chen', 'lin', ...extra], edges: extra })
+    const said = () => document.querySelector('[role=status]').textContent
+    await type('林夏'); await pause()
+    const offered = said()
+    await press('Tab'); await pause()
+    const linked = said()
+    rig.editor.commands.setTextSelection(3); await pause()
+    return { offered, linked, full: said(), tag: tag(rig) }
+  },
   async paste() {
     const rig = await mount('')
     await window.paste('陈默和林夏站在门口'); await pause()
@@ -368,6 +380,31 @@ const scenarios = {
     const rig = await mount('陈默' + chip('chen') + '转身，' + '陈默' + chip('chen'), { edges: ['chen'] })
     await press('Backspace')
     return { once: read(rig) }
+  },
+  /** 剪下一段贴到后面：头像换了位置，连线来的、上传来的参考都还在。 */
+  async movePassage() {
+    const rig = await mount('陈默' + chip('chen') + '和' + chip('up') + '回头。' + '林夏' + chip('lin'), { edges: ['chen', 'lin'] })
+    store.getState().updateNode('film', { meta: { ...film().meta, referenceImageUrls: [urlOf('up')] } }); await settle()
+    const media = () => currentReferenceMedia(film(), store.getState().nodes, store.getState().edges).map((item) => item.url)
+    const look = () => ({ ...read(rig), media: media() })
+    const clip = (type, data) => rig.editor.view.dom.dispatchEvent(new ClipboardEvent(type, { clipboardData: data, bubbles: true, cancelable: true }))
+    const before = look()
+    const data = new DataTransfer()
+    rig.editor.commands.setTextSelection({ from: 1, to: 9 }); await settle()
+    clip('cut', data); await settle()
+    const cut = look()
+    rig.editor.commands.focus('end'); await settle()
+    clip('paste', data); await settle()
+    const moved = look()
+    await undo(rig)
+    const undoneOnce = look()
+    await undo(rig)
+    const undone = look()
+    await redo(rig); await redo(rig)
+    const redone = look()
+    // 贴第二遍：参考早就在了，不多连一条。
+    clip('paste', data); await settle()
+    return { before, cut, moved, undoneOnce, undone, redone, twice: look() }
   },
   /** 在画布上删线、叉参考那一排的格子（连线来的、上传来的），再回框里 ⌘Z / 重做。 */
   async removeOutside() {
@@ -601,6 +638,9 @@ describe('写到名字按 Tab 就连上', () => {
     expect(sources(pressed)).toEqual(sources(before))
     expect(pressed).toMatchObject({ at: '框里', prompt: '陈默' })
   })
+  it('读屏念的是眼前这颗标签：按 Tab 连上、已连上、已满', async () => {
+    expect(await run('spoken')).toEqual({ offered: '按 Tab 连上 林夏', linked: '已连上 林夏', full: '参考已满 30 张', tag: '已满 30 张' })
+  })
   it('长名字写到一半：补全剩下的字，头像也连上，一次全退', async () => {
     const { offered, linked, undone } = await run('finishLongName')
     expect(offered.tag).toBe('利店tab')
@@ -680,6 +720,21 @@ describe('提示词框里的一步，带着画布上的参考', () => {
     const { once } = await run('deleteOneOfTwo')
     expect(once.chips).toBe(1)
     expect(sources(once)).toEqual(['chen'])
+  })
+  it('剪下一段贴到后面：头像换了位置，线和参考还在，先后不变；一步一步都退得回去', async () => {
+    const { before, cut, moved, undoneOnce, undone, redone, twice } = await run('movePassage') as unknown as Record<string, Snapshot & { media: string[] }>
+    const url = (id: string) => `nomi-local://asset/${id}.png`
+    expect(before!.media).toEqual(['chen', 'lin', 'up'].map(url))
+    expect(cut!.media).toEqual([url('lin')])
+    expect(moved!.prompt).toBe(`林夏${chip('lin')}陈默${chip('chen')}和${chip('up')}回头。`)
+    expect(moved!.media).toEqual(before!.media)
+    // 「他删过」的账清空了是一张空单子，和从没记过一样。
+    const same = ({ meta, ...rest }: Snapshot) => ({ ...truth({ meta, ...rest }), meta: { ...meta, autoReferenced: meta.autoReferenced ?? [] } })
+    expect({ edges: moved!.edges, meta: same(moved!).meta }).toEqual({ edges: before!.edges, meta: same(before!).meta })
+    expect(same(undoneOnce!)).toEqual(same(cut!))
+    expect(same(undone!)).toEqual(same(before!))
+    expect(same(redone!)).toEqual(same(moved!))
+    expect({ media: twice!.media, edges: twice!.edges }).toEqual({ media: before!.media, edges: before!.edges })
   })
   it('在框外删线、叉格子：框里 ⌘Z 头像和参考一起回来，先后不变；重做一起再没', async () => {
     const seen = await run('removeOutside') as unknown as Record<string, Record<string, Snapshot & { media: string[] }>>
