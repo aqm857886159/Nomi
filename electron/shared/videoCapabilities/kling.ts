@@ -16,6 +16,34 @@ const KLING_PARAMS: ModelParameterControl[] = [
   { key: "sound", label: "声效", type: "boolean", options: [], defaultValue: false },
 ];
 
+// kie 专属参数（B 分层）：kie `kling-3.0-omni/{text,image}-to-video` 原生收 resolution(720p/1080p/4k)、
+// duration 字符串 "3".."15"、aspect_ratio（仅 t2v；i2v 固定 auto）与 audio（布尔）。
+const KLING_DURATION_STRINGS = ["3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15"];
+const KIE_KLING_PARAMS: ModelParameterControl[] = [
+  { key: "resolution", label: "清晰度", type: "select", options: [
+    { value: "720p", label: "720p", outputResolution: "720p" },
+    { value: "1080p", label: "1080p", outputResolution: "1080p" },
+    { value: "4k", label: "4K", outputResolution: "4K" },
+  ], defaultValue: "720p" },
+  { key: "duration", label: "时长", type: "select", options: opt(KLING_DURATION_STRINGS), defaultValue: "5" },
+  { key: "aspect_ratio", label: "比例", type: "select", options: opt(["16:9", "9:16", "1:1"]), defaultValue: "16:9" },
+  { key: "audio", label: "声效", type: "boolean", options: [], defaultValue: false },
+];
+
+// fal 专属参数（B 分层）：fal `fal-ai/kling-video/v3/pro/{text,image}-to-video` 无 mode 字段（端点即 pro），
+// 原生收 duration 字符串 "3".."15"、aspect_ratio、generate_audio（默认 false，防误开音频多扣 50% 费用）、shot_type、cfg_scale 与 negative_prompt。
+const FAL_KLING_PARAMS: ModelParameterControl[] = [
+  { key: "duration", label: "时长", type: "select", options: opt(KLING_DURATION_STRINGS), defaultValue: "5" },
+  { key: "aspect_ratio", label: "比例", type: "select", options: opt(["16:9", "9:16", "1:1"]), defaultValue: "16:9" },
+  { key: "generate_audio", label: "生成音频", type: "boolean", options: [], defaultValue: false },
+  { key: "shot_type", label: "分镜模式", type: "select", options: [
+    { value: "customize", label: "自定义" },
+    { value: "intelligent", label: "智能分镜" },
+  ], defaultValue: "customize" },
+  { key: "cfg_scale", label: "CFG 强度", type: "number", options: [], min: 0, max: 1, step: 0.05, defaultValue: 0.5 },
+  { key: "negative_prompt", label: "负向提示", type: "text", options: [], placeholder: "排除的元素…" },
+];
+
 // apimart 专属 params（B 分层）：apimart Kling v3 字段名 mode(std/pro/4k, 默认 std) + duration(整数 3-15) +
 // aspect_ratio + audio(非 kie 的 sound)。i2v 结构与 kie 对齐（image_urls 数组槽）故共享本档案。
 // R5.1 未露出项（见 docs/models/capabilities/kling-v3.md）：watermark、multi_shot/shot_type/multi_prompt、element_list、nsfw_check。
@@ -61,7 +89,7 @@ export const KLING_3_ARCHETYPE: ModelArchetype = {
       transportTaskKind: "text_to_video",
       slots: [],
       params: KLING_PARAMS,
-      vendorParams: { apimart: APIMART_KLING_PARAMS },
+      vendorParams: { apimart: APIMART_KLING_PARAMS, kie: KIE_KLING_PARAMS, fal: FAL_KLING_PARAMS },
     },
     {
       id: "i2v",
@@ -73,7 +101,7 @@ export const KLING_3_ARCHETYPE: ModelArchetype = {
       transportTaskKind: "image_to_video",
       slots: [{ kind: "image_ref", label: "首/尾帧", min: 1, max: 2, inputKey: "image_urls" }],
       params: KLING_PARAMS,
-      vendorParams: { apimart: withoutAspectRatio(APIMART_KLING_PARAMS) },
+      vendorParams: { apimart: withoutAspectRatio(APIMART_KLING_PARAMS), kie: withoutAspectRatio(KIE_KLING_PARAMS), fal: FAL_KLING_PARAMS },
     },
   ],
 };

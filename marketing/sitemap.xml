@@ -2,7 +2,7 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
   <url>
     <loc>https://nomiaqm.com/</loc>
-    <lastmod>2026-12-24</lastmod>
+    <lastmod>2026-12-26</lastmod>
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/" />
@@ -85,7 +85,7 @@
   </url>
   <url>
     <loc>https://nomiaqm.com/en/</loc>
-    <lastmod>2026-12-24</lastmod>
+    <lastmod>2026-12-26</lastmod>
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/" />
@@ -396,7 +396,7 @@
   </url>
   <url>
     <loc>https://nomiaqm.com/en/models/kling-3-0</loc>
-    <lastmod>2026-12-24</lastmod>
+    <lastmod>2026-12-26</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.6</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/models/kling-3-0" />
@@ -549,7 +549,7 @@
   </url>
   <url>
     <loc>https://nomiaqm.com/en/models/seedance-2-5</loc>
-    <lastmod>2026-12-24</lastmod>
+    <lastmod>2026-12-26</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.6</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/models/seedance-2-5" />
@@ -1551,7 +1551,7 @@
   </url>
   <url>
     <loc>https://nomiaqm.com/models/kling-3-0</loc>
-    <lastmod>2026-12-24</lastmod>
+    <lastmod>2026-12-26</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.6</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/models/kling-3-0" />
@@ -1704,7 +1704,7 @@
   </url>
   <url>
     <loc>https://nomiaqm.com/models/seedance-2-5</loc>
-    <lastmod>2026-12-24</lastmod>
+    <lastmod>2026-12-26</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.6</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/models/seedance-2-5" />

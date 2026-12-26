@@ -1,7 +1,7 @@
 {
   "/": {
-    "hash": "0b5e8e54ab040451",
-    "date": "2026-12-24"
+    "hash": "567058d3c4a925c1",
+    "date": "2026-12-26"
   },
   "/alternatives/libtv": {
     "hash": "b92544b3aa46cbb8",
@@ -36,8 +36,8 @@
     "date": "2026-12-24"
   },
   "/en/": {
-    "hash": "c2834d7ad73a3f36",
-    "date": "2026-12-24"
+    "hash": "2de54abc8a137be6",
+    "date": "2026-12-26"
   },
   "/en/alternatives/libtv": {
     "hash": "52873a57812b2f9c",
@@ -172,8 +172,8 @@
     "date": "2026-12-24"
   },
   "/en/models/kling-3-0": {
-    "hash": "f62f1607d3a449c5",
-    "date": "2026-12-24"
+    "hash": "3fa1b88284be2648",
+    "date": "2026-12-26"
   },
   "/en/models/kling-3-0-turbo": {
     "hash": "6149b99a75b287ad",
@@ -240,8 +240,8 @@
     "date": "2026-12-24"
   },
   "/en/models/seedance-2-5": {
-    "hash": "ace5772300a40c75",
-    "date": "2026-12-24"
+    "hash": "6292432339738599",
+    "date": "2026-12-26"
   },
   "/en/models/seedream-5-0-lite": {
     "hash": "13c03386244029fa",
@@ -560,7 +560,7 @@
     "date": "2026-12-25"
   },
   "/ja/": {
-    "hash": "a104ed8844cc2467",
+    "hash": "3b6635fa595fb269",
     "date": "2026-12-26"
   },
   "/ja/docs": {
@@ -680,8 +680,8 @@
     "date": "2026-12-24"
   },
   "/models/kling-3-0": {
-    "hash": "ec912217fba24a26",
-    "date": "2026-12-24"
+    "hash": "2d53efcbdfe9dd7e",
+    "date": "2026-12-26"
   },
   "/models/kling-3-0-turbo": {
     "hash": "6adfc9718565db9a",
@@ -748,8 +748,8 @@
     "date": "2026-12-24"
   },
   "/models/seedance-2-5": {
-    "hash": "8cc20c1b8db68ad2",
-    "date": "2026-12-24"
+    "hash": "2473f3486785b561",
+    "date": "2026-12-26"
   },
   "/models/seedream-5-0-lite": {
     "hash": "00934110a993d98f",

@@ -27,9 +27,8 @@ const KLING_3_QUERY_OP: HttpOperation = {
   },
 };
 
-// The generic archetype still contains historical mode/sound/model defaults for other
-// providers sharing this family. This factory owns the KIE projection and removes those
-// stale generic fields at the provider request boundary.
+// KIE Kling 3.0 Omni wire projection (paired with vendorParams.kie in kling.ts:
+// resolution 720p/1080p/4k, duration "3".."15", audio boolean, aspect_ratio on t2v only).
 function createKling3Operation(mode: "text-to-video" | "image-to-video"): HttpOperation {
   const isImage = mode === "image-to-video";
   return {
@@ -42,16 +41,12 @@ function createKling3Operation(mode: "text-to-video" | "image-to-video"): HttpOp
         prompt: "{{request.prompt}}",
         ...(isImage ? { image_urls: "{{request.params.image_urls}}" } : {}),
         duration: "{{request.params.duration}}",
-        resolution: "720p",
+        resolution: "{{request.params.resolution}}",
         aspect_ratio: isImage ? "auto" : "{{request.params.aspect_ratio}}",
-        audio: "{{request.params.sound}}",
+        audio: "{{request.params.audio}}",
         customize_multi_shots: false,
         prefer_multi_shots: false,
       },
-    },
-    paramMap: {
-      drops: isImage ? ["mode", "aspect_ratio"] : ["mode"],
-      rules: [],
     },
   };
 }

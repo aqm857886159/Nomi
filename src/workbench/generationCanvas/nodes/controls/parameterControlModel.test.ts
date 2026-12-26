@@ -223,3 +223,27 @@ describe('参数去重：size 只有选项是比例时才和 aspect_ratio / rati
     expect(parameterControlRole({ ...quality, binding: 'parameter' } as DynamicModelControl)).toBe('resolution')
   })
 })
+
+describe('buildDynamicControls — 保留无默认/占位的合法参数，仅过滤回调管道键（LAW11-EMPTY-INPUT）', () => {
+  const bare = (key: string, type: 'text' | 'number'): ModelParameterControl => ({ key, label: key, type, options: [] })
+  const keysOf = (params: ModelParameterControl[]) => buildDynamicControls({
+    parameterControls: params, imageCatalogConfig: null, videoCatalogConfig: null, isImageLike: false, isVideoLike: false,
+  }).map((c) => c.key)
+
+  it('保留无 defaultValue/placeholder 的合法文本与数字参数（正例）', () => {
+    expect(keysOf([
+      bare('lyrics', 'text'),
+      bare('bpm', 'number'),
+      bare('sound_tempo', 'number'),
+      bare('seed', 'number'),
+      bare('num_inference_steps', 'number'),
+      bare('guidance_scale', 'number'),
+      bare('video_start_seconds', 'number'),
+      bare('voice', 'text'),
+    ])).toEqual(['lyrics', 'bpm', 'sound_tempo', 'seed', 'num_inference_steps', 'guidance_scale', 'video_start_seconds', 'voice'])
+  })
+
+  it('仍过滤 callBackUrl / webhook 等传输管道键（负例）', () => {
+    expect(keysOf([bare('callBackUrl', 'text'), bare('callback_url', 'text'), bare('webhookUrl', 'text'), bare('notify_url', 'text'), bare('lyrics', 'text')])).toEqual(['lyrics'])
+  })
+})
