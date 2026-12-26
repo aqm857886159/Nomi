@@ -1,0 +1,66 @@
+import React, { type JSX } from 'react'
+import type { VendorPricePreview } from '../../../../electron/shared/contracts/vendorPricePreview'
+import { useVendorPreferenceOrder } from '../../common/useVendorPreference'
+import type { StoryboardPlan } from '../../generationCanvas/agent/storyboardPlan'
+import { PRICE_DEBOUNCE_MS, PRICE_HOLD_MS } from '../../generationCanvas/spend/useNodePricePreview'
+import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
+import { readStoryboardRowPrices, storyboardRowRequests, StoryboardRowPricesContext, type StoryboardRowPrices, type StoryboardRowsToPrice } from './exec/storyboardRowPrices'
+import type { AnchorCardRuntime, StoryboardRowRuntime } from './exec/storyboardRowStatus'
+
+type Asked = Readonly<{ keys: ReadonlyMap<string, string>; read: ReadonlyMap<string, VendorPricePreview | null> }>
+const NO_PRICES: StoryboardRowPrices = new Map()
+
+/** 有「生成」可按的行才问价：出好的、锁着的、在跑的、可找回的、缺必填参考的，钮不在或者按不下去。 */
+function rowsToPrice(rows: readonly StoryboardRowRuntime[], cards: readonly AnchorCardRuntime[]): StoryboardRowsToPrice {
+  return {
+    shots: rows.filter(({ exec }) => exec.status === 'ready' || exec.status === 'anchor-ignored' || exec.status === 'failed'),
+    cards: cards.filter((card) => card.visual && !card.resultUrl && !card.generating && !card.recoverable).map((card) => card.anchor),
+  }
+}
+
+/**
+ * 整张表问一轮价，发给每一行的「生成」钮。改一处等 `PRICE_DEBOUNCE_MS` 再问；请求没变（改提示词、改名）的行数字不动、不重问；
+ * 请求变了的行旧数最多再留 `PRICE_HOLD_MS`——和画布发送键同一条规则。状态只在这一层，回来一个价不会重画整个编辑器。
+ */
+export function StoryboardRowPricesProvider({ documentId, designId, plan, rows, cards, children }: {
+  documentId: string
+  designId: string
+  plan: StoryboardPlan
+  rows: readonly StoryboardRowRuntime[]
+  cards: readonly AnchorCardRuntime[]
+  children: React.ReactNode
+}): JSX.Element {
+  const edges = useGenerationCanvasStore((state) => state.edges)
+  const vendorOrder = useVendorPreferenceOrder()
+  const [shown, setShown] = React.useState({ designId, prices: NO_PRICES })
+  const asked = React.useRef<Asked>({ keys: new Map(), read: new Map() })
+  React.useEffect(() => {
+    let active = true
+    let hold: ReturnType<typeof setTimeout> | undefined
+    const ask = async (): Promise<void> => {
+      const requests = await storyboardRowRequests({ documentId, designId, plan }, rowsToPrice(rows, cards))
+      if (!active) return
+      const keys = new Map([...requests].map(([row, list]) => [row, JSON.stringify(list)]))
+      const before = asked.current
+      hold = setTimeout(() => setShown((last) => (
+        { ...last, prices: new Map([...last.prices].filter(([row]) => before.keys.get(row) === keys.get(row))) }
+      )), PRICE_HOLD_MS)
+      const { prices, read } = await readStoryboardRowPrices(requests, before.read)
+      clearTimeout(hold)
+      if (!active) return
+      asked.current = { keys, read }
+      setShown((last) => {
+        const held = last.designId === designId ? last.prices : NO_PRICES
+        // 数没变的行沿用原来那份，那一行的钮不重画。
+        const next = new Map([...prices].map(([row, items]) => {
+          const prior = held.get(row)
+          return [row, prior && JSON.stringify(prior) === JSON.stringify(items) ? prior : items]
+        }))
+        return next.size === held.size && [...next].every(([row, items]) => held.get(row) === items) ? last : { designId, prices: next }
+      })
+    }
+    const timer = setTimeout(() => { void ask() }, PRICE_DEBOUNCE_MS)
+    return () => { active = false; clearTimeout(timer); clearTimeout(hold) }
+  }, [documentId, designId, plan, rows, cards, edges, vendorOrder])
+  return <StoryboardRowPricesContext.Provider value={shown.designId === designId ? shown.prices : NO_PRICES}>{children}</StoryboardRowPricesContext.Provider>
+}

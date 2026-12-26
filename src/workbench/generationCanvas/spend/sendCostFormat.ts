@@ -1,6 +1,6 @@
 import type { TFunction } from 'i18next'
 import type { PriceQuoteKind, PriceUnknownReason, RoughPriceBasis, VendorPricePreview, VendorPriceQuote, VendorPriceQuoteAmount, VendorPriceRough, VendorPriceUnknown } from '../../../../electron/shared/contracts/vendorPricePreview'
-import type { PriceSubtotal, PriceTotals } from '../../../../electron/shared/contracts/vendorPriceTotals'
+import { sumPricesByUnit, type PricedItem, type PriceSubtotal, type PriceTotals } from '../../../../electron/shared/contracts/vendorPriceTotals'
 import { formatMoney } from '../../ai/v4/formatMoney'
 import type { SendCostUnit } from './sendCostUnitStore'
 
@@ -68,10 +68,6 @@ function formatVendorLabelForLocale(label: string, isZh: boolean): string {
   const leading = /^[A-Za-z0-9]/.test(label) ? ' ' : ''
   const trailing = /[A-Za-z0-9]$/.test(label) ? ' ' : ''
   return `${leading}${label}${trailing}`
-}
-
-export function formatSendCostVendorName(vendorName: string, locale: string): string {
-  return formatVendorLabelForLocale(vendorName.trim(), locale.toLowerCase().startsWith('zh'))
 }
 
 export function resolveSendCostVendorLabel(t: TFunction, vendorName?: string, locale?: string): string {
@@ -191,6 +187,14 @@ export function priceTotalsText(
     amount: parts.length > 0 ? parts.map((part) => part.text).join(PRICE_TOTALS_JOINER) : null,
     unknownCount: totals.unknownCount,
   }
+}
+
+/** 只给人看的合计：粗估也当约价加进来（发送键单独印它时也是「≈」）。要不要点头、名额扣多少仍认 `sumPricesByUnit`，那里粗估不算数。 */
+export function priceTotalsForDisplay(items: readonly PricedItem[]): PriceTotals {
+  return sumPricesByUnit(items.map((item) => {
+    const rough = printableRough(item.price)
+    return rough ? { ...item, price: { ...rough, kind: 'estimate' } as VendorPriceQuote } : item
+  }))
 }
 
 /**

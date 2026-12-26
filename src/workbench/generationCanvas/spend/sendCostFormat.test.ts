@@ -3,6 +3,7 @@ import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import i18next from 'i18next'
 import { toPosix } from '../../../../scripts/lib/repoPaths.mjs'
+import { sumPricesByUnit, type PricedItem } from '../../../../electron/shared/contracts/vendorPriceTotals'
 import { ROUGH_PRICE_BASES, type VendorPriceRough, type VendorPriceQuote } from '../../../../electron/shared/contracts/vendorPricePreview'
 import { enGenerationCommon, zhGenerationCommon } from '../../../i18n/locales/generationCommon'
 import {
@@ -11,7 +12,6 @@ import {
   builtinExchangeRatePair,
   formatCreditValue,
   formatPriceAsOf,
-  formatSendCostVendorName,
   hasConvertedCredits,
   hasConvertedUsd,
   publicEstimateCny,
@@ -29,6 +29,7 @@ import {
   sendCostUnitOptions,
   sendCostUnknownDescription,
   sendCostUnknownPill,
+  priceTotalsForDisplay,
 } from './sendCostFormat'
 
 const amount: VendorPriceQuote = {
@@ -48,6 +49,23 @@ const dated = (locale: 'zh-CN' | 'en', text: string) => `${text} ${DICT[locale].
 
 /** 词典里的原文。逐字钉住在 scripts/check-i18n-no-cost-claims.mjs 的 COST_LABEL_EXACT（唯一一份登记），这里只从词典取。 */
 const DICT = { 'zh-CN': zhGenerationCommon.composer.sendCost, en: enGenerationCommon.composer.sendCost } as const
+
+describe('印给人看的合计', () => {
+  const rough = {
+    kind: 'rough', mediaKind: 'image', basis: 'official-token', sourceReason: 'token', origin: 'snapshot', source: 'test',
+    unit: 'usd', usd: 0.04, asOf: '2026-12-14',
+  } as const satisfies VendorPriceRough
+  const items = [{ vendorKey: 'apimart', price: { ...rough, kind: 'estimate', usd: 0.1 } }, { vendorKey: 'apimart', price: rough }] as const satisfies readonly PricedItem[]
+
+  it('按用量结算的那份按粗估加进来；授权那条合计照旧不算它', () => {
+    expect(priceTotalsForDisplay(items)).toMatchObject({ unknownCount: 0, subtotals: [{ usd: 0.14 }] })
+    expect(sumPricesByUnit(items)).toMatchObject({ unknownCount: 1, subtotals: [{ usd: 0.1 }] })
+  })
+
+  it('真没有价目的才算估不出', () => {
+    expect(priceTotalsForDisplay([{ vendorKey: 'apimart', price: null }])).toMatchObject({ subtotals: [], unknownCount: 1 })
+  })
+})
 
 describe('rough display is isolated from confirmation prices', () => {
   const rough = {
@@ -122,9 +140,7 @@ describe('约价怎么印（唯一一处格式化：积分与货币一样带 ≈
     await inst.init({ lng: locale, resources: { [locale]: { translation: { generationCommon } } } })
     const tf = inst.t.bind(inst)
     // 显式语言优先于兜底文案，且语言码不区分大小写。
-    expect(formatSendCostVendorName('APIMart', 'ZH-Hans')).toBe(' APIMart ')
-    expect(formatSendCostVendorName('秘塔 AI', 'zh-CN')).toBe('秘塔 AI ')
-    expect(formatSendCostVendorName('APIMart', 'en-US')).toBe('APIMart')
+    expect(resolveSendCostVendorLabel(tf, '秘塔 AI', 'zh-CN')).toBe('秘塔 AI ')
     expect(resolveSendCostVendorLabel(tf, 'APIMart', 'ZH-Hans')).toBe(' APIMart ')
     expect(resolveSendCostVendorLabel(tf, 'APIMart', 'en-US')).toBe('APIMart')
 

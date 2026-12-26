@@ -10,6 +10,7 @@ import { useVendorPreferenceOrder } from '../../../common/useVendorPreference'
 import type { Icon } from '../../../../vendor/tablerIcons'
 import { ComposerStatusTag } from '../../../generationCanvas/nodes/ComposerSendButton'
 import StoryboardComposerParams from './StoryboardComposerParams'
+import { shotPriceKey, useStoryboardRowCost } from '../exec/storyboardRowPrices'
 import { buildStoryboardModeChangeParams, storyboardModelPick } from './storyboardComposerModel'
 
 /**
@@ -53,6 +54,7 @@ export default function ShotComposerBar({
   shot, variantId, modelOptions, aspect, onChangeAspect, onUpdate, onGenerate, generating = false, generateDisabled = false, generateDisabledReason, statusTag,
 }: Props): JSX.Element {
   const { t } = useTranslation()
+  const labelCost = useStoryboardRowCost(shotPriceKey(shot))
   const isImageShot = shotTypeOf(shot) === 'image'
   const duration = effectiveShotDurationSec(shot)
   const orderedVendorKeys = useVendorPreferenceOrder()
@@ -119,6 +121,7 @@ export default function ShotComposerBar({
             busy: generating,
             disabled: generateDisabled,
             ...(generateDisabled && generateDisabledReason ? { title: generateDisabledReason } : {}),
+            labelCost,
             onClick: onGenerate,
             ariaLabel: t('storyboardEditor.frame.generateAria', { index: shot.index }),
             attrs: { 'data-storyboard-generate-state': generating ? 'busy' : 'idle' },

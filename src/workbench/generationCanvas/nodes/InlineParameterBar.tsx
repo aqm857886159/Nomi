@@ -14,6 +14,7 @@ import { resolveArchetypeForOption } from './nodeModelArchetype'
 import { fallbackSummaryParts, summaryFitCandidates } from './composerHeadlineSummary'
 import { nomiSelectTriggerText } from '../../../design/NomiSelect'
 import { ComposerSendButton, COMPOSER_SEND_FRAME } from './ComposerSendButton'
+import { sendCostLabelWidth } from '../spend/SendCostAmount'
 import { COMPOSER_YIELD_NONE, ComposerBarYieldContext, composerBarLines, composerRuler as ruler, composerRulerOrder, composerYieldPick, modeCollapseDelta, modeHasIcon, sameComposerYieldStep, statusTagMeasure, type ComposerBarMeasure, type ComposerRulerSlots, type ComposerYieldStep } from './composerBarYield'
 import { modelDisplayLabel, useDedupedModelSelect, type ModelVariantMenu } from '../../common/useDedupedModelSelect'
 import { AdvancedSettingsIconButton, AdvancedSettingsSection } from './controls/AdvancedSettings'
@@ -265,6 +266,8 @@ export default function InlineParameterBar({
   const modeGlyph = Boolean(selectedMode?.glyph)
   const sendText = footer?.send?.label ? footer.send.busy ? t('storyboardEditor.frame.generating') : footer.send.label : null
   const sendCollapsible = sendText !== null
+  // 忙着时钮上写的是「生成中」，不印钱。
+  const sendCost = sendText !== null && !footer?.send?.busy ? footer?.send?.labelCost : undefined
   const hasProvider = modelSelect.providerOptions.length > 1
   const hasPanel = panelControls.length > 0 || hasProvider || Boolean(modeChoices?.length && onModeSelect) || Boolean(panelFooter)
   // 没有面板可开、宿主要求照样摆一格（层数写死的模型）：静态格，样子同摘要 pill、没有 ▾、不可点。
@@ -278,6 +281,7 @@ export default function InlineParameterBar({
   // 清单里没有的件（这只底栏的钮没字、方式没图标、摘要档数变少）不算让。
   const yieldStep: ComposerYieldStep = yielding ? {
     sendIconOnly: sendCollapsible && fitStep.sendIconOnly,
+    sendCostHidden: Boolean(sendCost) && fitStep.sendCostHidden,
     modeIconOnly: modeCollapsible && fitStep.modeIconOnly,
     statusIconOnly: fitStep.statusIconOnly,
     summaryIndex: Math.min(fitStep.summaryIndex, summaryCandidates - 1),
@@ -302,10 +306,12 @@ export default function InlineParameterBar({
       summaries: (fitCandidates ?? ['']).map(text => ruler(text || emptySummaryText, textWeight)),
       mode: ruler(modeText ?? '', textWeight),
       send: ruler(sendText ?? '', 'inherit'),
+      cost: ruler(sendCost?.text ?? '', 'normal'),
       // 模型名自然宽也进尺子（和别的文字同一把尺）：不再读 scrollWidth / clientWidth 两个取整数，
       // 否则「在省略」与「不在省略」两态量出的全宽差 0.5px，刚好卡在边界时让位步在两态间来回翻（死循环）。
       model: ruler(modelTextEl?.textContent ?? '', modelTextEl ? getComputedStyle(modelTextEl).fontWeight : 'inherit'),
     }
+    slots.cost.style.fontVariantNumeric = 'tabular-nums'
     const rulerSpans = composerRulerOrder(slots)
     root.replaceChildren(...rulerSpans)
     const summarySlot = tail.querySelector<HTMLElement>(':scope > [data-parameter-summary-slot]')
@@ -341,13 +347,14 @@ export default function InlineParameterBar({
         identity: fullIdentity,
         modeDelta,
         summary: summary ? { frame: summaryFrame, candidates: slots.summaries.map(width) } : null,
-        send: sendText !== null ? { label: width(slots.send) } : { occupied: occupied(send) },
+        send: sendText !== null ? { label: width(slots.send), cost: sendCost ? sendCostLabelWidth(width(slots.cost), sendCost) : 0 } : { occupied: occupied(send) },
         fixed: extra,
         rowGap: gap(row),
         status: statusWidth,
       }
       const next = composerYieldPick({
         sendCollapsible: sendText !== null,
+        costCollapsible: Boolean(sendCost),
         modeCollapsible,
         statusCollapsible,
         summaryCandidates: slots.summaries.length,
@@ -392,10 +399,11 @@ export default function InlineParameterBar({
       observer.disconnect()
       if (frame !== null) cancelAnimationFrame(frame)
     }
-  }, [yielding, hideModel, modelCatalogStatus.status, modeText, modeGlyph, modeCollapsible, sendText,
+  }, [yielding, hideModel, modelCatalogStatus.status, modeText, modeGlyph, modeCollapsible, sendText, sendCost,
     showSummary, staticSummary, fitCandidates, emptySummaryText])
   const summaryText = fitCandidates ? fitCandidates[Math.min(yieldStep.summaryIndex, fitCandidates.length - 1)] ?? fullSummaryText : fullSummaryText
-  const yieldContext = React.useMemo(() => ({ sendIconOnly: yieldStep.sendIconOnly, statusIconOnly: yieldStep.statusIconOnly }), [yieldStep.sendIconOnly, yieldStep.statusIconOnly])
+  const yieldContext = React.useMemo(() => ({ sendIconOnly: yieldStep.sendIconOnly, sendCostHidden: yieldStep.sendCostHidden, statusIconOnly: yieldStep.statusIconOnly }),
+    [yieldStep.sendIconOnly, yieldStep.sendCostHidden, yieldStep.statusIconOnly])
 
   // ── 参数浮层：静止定位（打开定位一次，绝不跟随），见 useParameterPanelPlacement。 ──
   const { panelOpen, panelInit, triggerRef, panelRef, openPanel, closePanel } = useParameterPanelPlacement()

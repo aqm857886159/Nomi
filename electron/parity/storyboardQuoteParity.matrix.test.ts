@@ -61,6 +61,7 @@ import { useSpendConfirmStore } from "../../src/workbench/generationCanvas/spend
 import { useGenerationCanvasStore } from "../../src/workbench/generationCanvas/store/generationCanvasStore";
 import { materializeShotRow, runStoryboardBatch, type RowActionContext } from "../../src/workbench/creation/storyboard/exec/storyboardRowActions";
 import { storyboardBatchDrafts, storyboardBatchPrice } from "../../src/workbench/creation/storyboard/exec/storyboardRowDrafts";
+import { cardPriceKey, shotPriceKey, storyboardRowRequests } from "../../src/workbench/creation/storyboard/exec/storyboardRowPrices";
 import { deriveStoryboardRowRuntimes } from "../../src/workbench/creation/storyboard/exec/storyboardRowStatus";
 import { useWorkbenchStore } from "../../src/workbench/workbenchStore";
 
@@ -344,6 +345,30 @@ describe("分镜表报价 = 真要发的那一份", () => {
       expect(quoted, differences(quoted, sent).join("；")).toEqual(sent);
       expect(sent.map((candidate) => summary(candidate.request))).toEqual(scenario.sends);
       expect(card).toEqual(scenario.card);
+    }, 60_000);
+  }
+
+  // 每一行「生成」上印的价：问的就是按下那一颗要发的那几份（首帧先、镜头后），不是整批那张卡的。
+  for (const scenario of SCENARIOS) {
+    it(`单按一行：${scenario.name}`, async () => {
+      await scenario.before?.();
+      const shots = await rowsOf(scenario.plan);
+      const asked = await storyboardRowRequests(context(scenario.plan), { shots, cards: scenario.plan.anchors });
+      const tidy = (request: ReturnType<typeof requestOf> | null) => withOrdinalImages(request && { ...request, request: asSent(request.request) });
+      expect(asked.size).toBe(shots.length + scenario.plan.anchors.length);
+      for (const { shot, mode } of shots) {
+        const landed = await materializeShotRow(context(scenario.plan), shot, mode);
+        const node = (id: string) => canvas().nodes.find((candidate) => candidate.id === id)!;
+        const sent: Array<ReturnType<typeof requestOf>> = [];
+        if (landed.keyframeNodeId && node(landed.keyframeNodeId).status !== "success") {
+          sent.push(requestOf(node(landed.keyframeNodeId), canvas()));
+          canvas().updateNode(landed.keyframeNodeId, { status: "success", result: { id: "kf", type: "image", url: "nomi-local://asset/keyframe.png", createdAt: 1 } });
+        }
+        sent.push(requestOf(node(landed.shotNodeId), canvas()));
+        const quoted = asked.get(shotPriceKey(shot))!.map((request) => tidy(request as ReturnType<typeof requestOf> | null));
+        expect(quoted, differences(quoted, sent.map(tidy)).join("；")).toEqual(sent.map(tidy));
+      }
+      for (const anchor of scenario.plan.anchors) expect(asked.get(cardPriceKey(anchor))).toEqual([expect.objectContaining({ vendorKey: VENDOR })]);
     }, 60_000);
   }
 

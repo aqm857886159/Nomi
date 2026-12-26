@@ -1,4 +1,4 @@
-import i18next from 'i18next'
+import i18next, { type TFunction } from 'i18next'
 import React from 'react'
 import { useTranslation } from 'react-i18next'
 import type { VendorPricePreview, VendorPriceQuote, VendorPriceRough, VendorPriceUnknown } from '../../../../electron/shared/contracts/vendorPricePreview'
@@ -24,7 +24,7 @@ import {
   sendCostUnitSwitchAria,
   type SendCostUnitOption,
 } from './sendCostFormat'
-import type { SendCostAmountUnit } from './SendCostAmount'
+import type { SendCostAmountUnit, SendCostPart } from './SendCostAmount'
 import { getSendCostUnit, useSendCostUnit, type SendCostUnit } from './sendCostUnitStore'
 import { readPricePreviewOnce, sampleFinalPriceRequest, useNodePricePreview, usePricePreview, type NodePricePreview } from './useNodePricePreview'
 
@@ -82,43 +82,44 @@ export async function sampleFinalCredits(sample: SampleFacts, resolution: string
   return sendCostPrinted(state.quote, locale, getSendCostUnit(), t)
 }
 
+/** 一份约价印成的那一格和悬停那句话：画布发送键、分镜行「生成」、助手的回执同一个出口。不走公开价、忙着、新价没回来 → null。 */
+export function printedSendCost(
+  preview: Pick<NodePricePreview, 'vendorKey' | 'quote' | 'pending'>, { idle }: { idle: boolean }, t: TFunction, language: string, preferred: SendCostUnit,
+): (SendCostPart & { description: string; price: VendorPriceQuote | VendorPriceRough | null }) | null {
+  const state = sendCostState(preview, { idle })
+  if (state.kind === 'none') return null
+  const price = state.kind === 'unknown' ? state.unknown : state.kind === 'rough' ? state.rough : state.quote
+  const vendorName = resolveQuoteVendorDisplayName(preview.vendorKey, price.vendorName)
+  if (price.kind === 'unknown') return { text: sendCostUnknownPill(t), unit: 'none', description: sendCostUnknownDescription(price, t, language, vendorName), price: null }
+  const rough = price.kind === 'rough'
+  const { text, unit } = rough ? sendCostRoughPrinted(price, language, preferred, t) : sendCostPrinted(price, language, preferred, t)
+  return { text, unit, price, description: rough ? sendCostRoughDescription(price, t, language, unit, vendorName) : sendCostDescription(price, t, language, unit, vendorName) }
+}
+
 function useCostOf(preview: NodePricePreview, { idle }: { idle: boolean }): SendCost {
   const { t, i18n } = useTranslation()
   const [unit, setUnit] = useSendCostUnit()
-  const state = sendCostState(preview, { idle })
-  if (state.kind === 'none') return { vendorKey: preview.vendorKey }
-  if (state.kind === 'unknown') {
-    const vendorName = resolveQuoteVendorDisplayName(preview.vendorKey, state.unknown.vendorName)
-    return {
-      vendorKey: preview.vendorKey,
-      credits: sendCostUnknownPill(t),
-      unit: 'none',
-      description: sendCostUnknownDescription(state.unknown, t, i18n.language, vendorName),
-    }
-  }
   const { language } = i18n
-  const price = state.kind === 'rough' ? state.rough : state.quote
-  const vendorName = resolveQuoteVendorDisplayName(preview.vendorKey, price.vendorName)
+  const printed = printedSendCost(preview, { idle }, t, language, unit)
+  if (!printed) return { vendorKey: preview.vendorKey }
+  const { price, text: credits, unit: effectiveUnit, description } = printed
+  if (!price) return { vendorKey: preview.vendorKey, credits, unit: effectiveUnit, description }
   const unitOptions = price.kind === 'rough' ? sendCostRoughUnitOptions(price, t, language) : sendCostUnitOptions(price, t, language)
-  const printed = price.kind === 'rough' ? sendCostRoughPrinted(price, language, unit, t) : sendCostPrinted(price, language, unit, t)
-  const effectiveUnit = printed.unit
   return {
-    credits: printed.text,
+    credits,
     unit: effectiveUnit,
     ...(unitOptions.length > 0 ? {
       unitOptions,
       unitMenuHeading: sendCostUnitMenuHeading(t),
       unitMenuAriaLabel: sendCostUnitMenuAria(t),
       unitSwitchAriaLabel: price.kind === 'rough'
-        ? sendCostRoughUnitSwitchAria(price, t, language, effectiveUnit)
-        : sendCostUnitSwitchAria(price, t, language, effectiveUnit),
+        ? sendCostRoughUnitSwitchAria(price, t, language, printed.unit)
+        : sendCostUnitSwitchAria(price, t, language, printed.unit),
       onUnitChange: setUnit,
     } : {}),
-    description: price.kind === 'rough'
-      ? sendCostRoughDescription(price, t, language, effectiveUnit, vendorName)
-      : sendCostDescription(price, t, language, effectiveUnit, vendorName),
+    description,
     source: price.source,
-    ...(state.kind === 'quote' ? { quote: state.quote } : {}),
+    ...(price.kind === 'rough' ? {} : { quote: price }),
     vendorKey: preview.vendorKey,
   }
 }
