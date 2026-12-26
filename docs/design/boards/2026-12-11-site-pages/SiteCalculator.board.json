@@ -44,6 +44,14 @@
       "layout": "总价采用 clamp(42px, 5vw, 56px) 与 tabular-nums 等宽数字，分项金额 white-space: nowrap，390px 窄屏与最大数值下均零横向溢出。",
       "board": "SiteCalculator",
       "element": "calculator.summary"
+    },
+    {
+      "where": "/pricing 单价表",
+      "max": "当前 15 行；最长型号名「Veo 3.1 Fast · 720p with audio」，最长单位「100万トークンあたり」",
+      "source": "scripts/marketing/prices.mjs 的 ALL_PRICING_ROWS",
+      "layout": "固定列宽；<=640px 单位换到金额下一行，日文放宽价格列并按词组换行",
+      "board": "SiteCalculator",
+      "element": "pricing.table"
     }
   ],
   "appearsIn": {
@@ -60,6 +68,11 @@
       "what": "视频模型选项按 prices.mjs 全部 unit===second 行动态生成（当前 8 个，不手抄样张 6 个）",
       "source": "协调 2026-12-12 复工裁决第 3 条",
       "stillValid": "已按裁决落地，删掉 prices.mjs 某模型时计算器自动消失且不显示 0。"
+    },
+    {
+      "what": "价格页首屏先答拍一条多少钱、单价只留一张表、出处与日期不占正文",
+      "source": "用户 2026-12-25「有些分面不齐」「整个的字特别多，特别乱，然后不知道重点」；2026-12-26 协调定上线",
+      "stillValid": "本次落地"
     }
   ],
   "elements": [
@@ -170,6 +183,24 @@
       "status": "implemented",
       "states": ["zh-en", "dark", "narrow"],
       "assertions": ["/pricing 页在单价表上方有一行链接，直达 /tools/ai-video-cost-calculator"]
+    },
+    {
+      "id": "pricing.examples",
+      "label": "/pricing 首屏「拍一条大概多少钱」：三种片型的预估总价与一行算法说明",
+      "anchor": "[data-board=\"pricing.examples\"]",
+      "component": "scripts/marketing/prices.mjs (renderPriceExamples)",
+      "status": "implemented",
+      "states": ["zh-en", "dark", "narrow"],
+      "assertions": ["三个金额由计算器同一套算法现算；390px 改为一行一种片型"]
+    },
+    {
+      "id": "pricing.table",
+      "label": "/pricing 唯一一张单价表（视频 / 图片 / 音乐分组，型号名链到该型号页）",
+      "anchor": "[data-board=\"pricing.table\"]",
+      "component": "scripts/marketing/prices.mjs (renderAllPricesTable)",
+      "status": "implemented",
+      "states": ["zh-en", "dark", "narrow", "long-text", "max-count"],
+      "assertions": ["全页只有一张表；出处收进表下折叠；390px 不横向滚、不断词"]
     }
   ],
   "functionCensus": [
@@ -186,6 +217,27 @@
       "after": "pricing.calculator-link",
       "placement": "direct",
       "ifRemoved": "看单价表的创作者找不到整片计算器入口，只能手算乘法"
+    },
+    {
+      "function": "查各模型单价（原「已对照官方价」与「更多参考价」两张表）",
+      "before": "/pricing 两张分开的单价表",
+      "after": "pricing.table",
+      "placement": "direct",
+      "ifRemoved": "创作者查不到单价，只能去各平台翻"
+    },
+    {
+      "function": "从价格页进型号专题页（原 7 个胶囊链接）",
+      "before": "/pricing 参考价表下的 7 个胶囊",
+      "after": "pricing.table",
+      "placement": "direct",
+      "ifRemoved": "看到单价的人找不到该型号的用法页"
+    },
+    {
+      "function": "估一条片的花费（原「计费与预估规则」三张说明卡与计算器链接卡）",
+      "before": "/pricing 三张说明卡与计算器链接卡",
+      "after": "pricing.examples",
+      "placement": "direct",
+      "ifRemoved": "创作者得自己按单价乘镜头数、秒数和次数"
     }
   ]
 }

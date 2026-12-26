@@ -560,6 +560,7 @@ body.mp-lock { overflow: hidden; }
 .pricing-sources a { color: var(--ink-2); }
 @media (max-width: 640px) {
   .lib-title em { display: block; }
+  :lang(zh) .download-band h2 { word-break: keep-all; overflow-wrap: anywhere; }
   .price-examples ul { grid-template-columns: 1fr; }
   .price-examples li, .price-examples li:first-child { grid-template-columns: 1fr auto; align-items: baseline; padding: 18px 0; }
   .price-examples li + li { border-left: 0; border-top: 1px solid var(--line); }
@@ -572,6 +573,8 @@ body.mp-lock { overflow: hidden; }
   .pricing-section .price-table thead th:first-child { width: 48%; }
   .pricing-section .price-table thead th:nth-child(2) { width: 20%; }
   .price-apimart .price-unit { display: block; margin: 2px 0 0; }
+  /* 日文「100万トークンあたり」放不下时只在零宽断点处换行，不把「トークン」拆开 */
+  :lang(ja) .price-apimart .price-unit { word-break: keep-all; }
 }
 
 @media (max-width: 480px) {

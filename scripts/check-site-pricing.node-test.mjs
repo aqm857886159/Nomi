@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { findPriceMentions, pageText, priceBlockProblems } from './check-site-pricing.mjs'
 import {
+  ALL_PRICING_ROWS,
   PRICE_CHECKED,
+  PRICE_EXAMPLES,
   estimateVideo10s1080p,
   renderModelDetailPriceTable,
   renderPriceCalculator,
@@ -243,5 +246,25 @@ test('价格页的片型预估：现算的数放行，改过的数、块外的�
     const amount = /\$\d+\.\d{2}/.exec(block)[0]
     assert.equal(priceBlockProblems(page(block.replace(amount, '$0.01'))).length, 1)
     assert.ok(findPriceMentions(pageText(page(`${block}<p>${amount}</p>`))).length > 0)
+  }
+})
+
+// 目标：来价格页的人先看到「拍一条大概多少钱」和三个数，往下只有一张单价表。读的是生成好的页面：
+// 标题删了、第二张表加回来、页面空了或整页被拦下，这条都红。
+test('价格页先答「拍一条大概多少钱」，单价只有一张表（中英日）', () => {
+  for (const [file, heading] of [
+    ['pricing.html', '拍一条大概多少钱'],
+    ['en/pricing.html', 'What one video costs'],
+    ['ja/pricing.html', '1本作るといくら？'],
+  ]) {
+    const html = readFileSync(new URL(`../marketing/${file}`, import.meta.url), 'utf8')
+    const at = html.indexOf(`<h2>${heading}</h2>`)
+    assert.equal(at, html.indexOf('<h2'), `${file}: 第一个小标题应是「${heading}」`)
+    assert.ok(at > 0, `${file}: 缺「${heading}」`)
+    const tables = [...html.matchAll(/<table\b[\s\S]*?<\/table>/g)]
+    assert.equal(tables.length, 1, `${file}: 单价表应只有一张，实际 ${tables.length} 张`)
+    const answer = html.slice(at, tables[0].index)
+    for (const { total } of PRICE_EXAMPLES) assert.ok(answer.includes(`<strong>${total}</strong>`), `${file}: 表前缺片型预估 ${total}`)
+    assert.equal(tables[0][0].match(/class="price-apimart"/g)?.length, ALL_PRICING_ROWS.length, `${file}: 单价表行数不对`)
   }
 })
