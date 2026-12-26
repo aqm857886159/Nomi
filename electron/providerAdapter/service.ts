@@ -11,6 +11,7 @@ import {
 import { certificationModeOperationKey } from "../integrationCertification/modeIdentity";
 import { resolveHostVendorKey } from "../catalog/connectionVendorKey";
 import type { BillingModelKind, Model, Vendor } from "../catalog/types";
+import { compileOrders, type CompileOrders } from "./compilerOrders";
 import { AdapterNeedsAiError, compileProviderAdapter } from "./compiler";
 import type { DiscoveredDocs } from "./docsDiscovery";
 import { resolveProviderDocs } from "./providedDocs";
@@ -84,6 +85,7 @@ export type ProviderAdapterServiceDependencies = {
   discover: (input: { baseUrl: string; modelKeys: readonly string[]; providedDocs?: string; proxyUrl?: string; signal?: AbortSignal }) => Promise<DiscoveredDocs>;
   resolveLanguageModels: (connection: LoadedConnection) => readonly CompilerLanguageModel[];
   compile: (input: {
+    orders: CompileOrders;
     languageModels: readonly CompilerLanguageModel[];
     providerBaseUrl: string;
     authType: AdapterAuthType;
@@ -379,6 +381,7 @@ export class ProviderAdapterService {
               `Adapter compilation for ${model.modelKey}`,
               this.dependencies.compileTimeoutMs ?? 120_000,
               (signal) => this.dependencies.compile({
+                orders: compileOrders(id),
                 languageModels,
                 providerBaseUrl: String(connection.vendor.baseUrlHint || ""),
                 authType: (connection.vendor.authType || "bearer") as AdapterAuthType,
@@ -466,13 +469,13 @@ export class ProviderAdapterService {
         let verified: AdapterVerificationResult;
         try {
           const operationKey = certificationModeOperationKey(candidateModel.modelKey, mode.taskKind, attempt);
-          verified = await this.certification.executeSubmission({
+          verified = await this.certification.executeSelfCheck({
             runId: id,
             operationKey,
             modelKey: candidateModel.modelKey,
             taskKind: mode.taskKind,
             attempt,
-            beforeSubmit: () => {
+            beforeCheck: () => {
               const beforeCreate = this.store.getRun(id);
               if (!beforeCreate || isTerminalAdapterStage(beforeCreate.stage)) {
                 throw new AdapterWaitError("terminal", "Model verification", "Model verification ignored because the run is terminal");
@@ -509,11 +512,6 @@ export class ProviderAdapterService {
                     submissionState: "settled" as const,
                   };
             },
-            // 自检不向上游提交任何东西（见上面 2026-09-11 拍板注释），所以自检本身超时
-            // 不可能留下一个「不知道有没有落地」的远端任务——executeSubmission 已删掉
-            // 「execute 超时就判 uncertain → reconciling」的分支（2026-09-22，isUncertainError
-            // 选项本身也删了，唯一调用者一直恒 false，是死代码）。这里的 AdapterWaitError
-            // 原样往上抛，走下面 catch 的 deadline 分支即可。
           });
         } catch (error) {
           if (error instanceof AdapterReconciliationRequiredError) throw error;

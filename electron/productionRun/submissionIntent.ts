@@ -22,6 +22,8 @@ export class SubmissionDeclinedError extends Error {}
 export type AppSpendSource = { kind: "browser"; subject: string; projectId?: string } | { kind: "certification" }
   /** 主窗口里他亲手点的写字：画布文本、改写、起草脚本。那一下点击就是同意，不另弹卡。 */
   | { kind: "text" }
+  /** 接入模型时读文档写说明卡：跟着「接入」那一下走，不另弹卡。回答留在账上，重启后接着用，不再叫一次。 */
+  | { kind: "adapter-compile" }
   /** 试跑请求脚本里会计费的第几单。第一单就是那一下「测试运行」批的，之后每一单都要问。 */
   | { kind: "script-trial"; nth: number };
 export type AppSpendRequest = { vendor: string; model: string; kind: string; prompt: string; params: Record<string, unknown>; spendDecidedBy?: string;
@@ -416,7 +418,7 @@ export function createSubmissionIntent(input: { root: string; scope: readonly st
         }
         result = observed.value;
         if (!result.id) throw new Error("Provider result has no durable task identity");
-        return { providerTaskId: result.id, ...(order.source ? {} : { result }) };
+        return { providerTaskId: result.id, ...(order.source && order.source.kind !== "adapter-compile" ? {} : { result }) };
       },
     });
     try {
