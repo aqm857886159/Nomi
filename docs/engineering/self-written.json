@@ -6250,10 +6250,6 @@
       "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
     },
     {
-      "path": "src/devlab/designLab/canvasFrame/shotLabelFixture.ts",
-      "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
-    },
-    {
       "path": "src/devlab/designLab/canvasFrame/states/01-frame.tsx",
       "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
     },
