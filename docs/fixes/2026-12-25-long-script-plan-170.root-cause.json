@@ -1,0 +1,109 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-25-long-script-plan-170",
+  "problem_type": "A bounded draft loses the unplanned suffix of its source.",
+  "symptom": "#170 lost the end of long scripts. Review found numbered headings treated as durations, missed wrapped units, repeated prompts, a 390s receipt for 294s of saved clips and premature preview. Following the corrected action still showed shot-48 of 100 or 384 of 390 Hailuo seconds.",
+  "direct_cause": "The duration parser paired heading numbers with prose when allowing wrapped units. The planner allocated generic clips and repeated the first prompt. Receipts used unnormalized seconds and hardcoded preview. Extension and preview returned the initial Run even after the renderer saved later batches.",
+  "class_root": "Tests stopped at the continuation action. They missed the distinction between headings and wrapped units, model constraints and the contents of the document a creator actually previews.",
+  "affected_population": ["External assistants planning scripts and promoted long-form video prompts"],
+  "scope_paths": [
+    "electron/capabilityCore/mcpStoryboardPlanner.ts",
+    "electron/capabilityCore/mcpGenerationMultiShot.ts",
+    "electron/capabilityCore/mcpGenerationVideoResolve.ts",
+    "electron/capabilityCore/generationPlanningDependencies.ts",
+    "electron/capabilityCore/generationDraftAdmission.ts",
+    "electron/capabilityCore/generationDocumentPlan.ts",
+    "electron/capabilityCore/mcpGenerationTools.ts",
+    "electron/capabilityCore/mcpGenerationToolCatalog.ts",
+    "electron/shared/agentCapabilities/generationPlanSchemas.ts",
+    "electron/capabilityCore/semanticGenerationCandidate.ts",
+    "electron/capabilityCore/mcpOperationResult.ts",
+    "electron/desktopStrings.ts"
+  ],
+  "entry_points": ["nomi_operation_plan creates a draft from scriptText or a long-form prompt"],
+  "external_sources": [],
+  "internal_only_reason": "Nomi owns deterministic segmentation, duration allocation and the draft receipt.",
+  "invariants": [
+    "An assistant following the returned action and cursor on unchanged input can draft every segment in order, including each segment's own additional phases. Scene numbers never set the duration.",
+    "A target covers the entire script. Each batch reports its own admitted seconds. Document extension and preview show the renderer's complete current storyboard."
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/capabilityCore/mcpStoryboardPlanner.ts",
+    "tests": ["electron/capabilityCore/mcpStoryboardPlanner.test.ts"]
+  },
+  "detected_by": "user",
+  "context": { "kind": "not-context-related", "evidence": "Reproduced with deterministic planning calls, including repeated cursors under one document request." },
+  "recurrence_check_on": "2027-01-24",
+  "doors": [
+    { "kind": "read", "path": "electron/capabilityCore/generationDocumentPlan.ts", "symbol": "projectDocumentPlan" },
+    { "kind": "read", "path": "electron/capabilityCore/generationDomain.ts", "symbol": "planStoryboardFromScript" },
+    { "kind": "read", "path": "electron/capabilityCore/generationDraftAdmission.ts", "symbol": "admitDraftShots" },
+    { "kind": "read", "path": "electron/capabilityCore/generationDraftAdmission.ts", "symbol": "scriptBatch" },
+    { "kind": "read", "path": "electron/capabilityCore/generationPlanningDependencies.ts", "symbol": "MultiShotHelperDeps" },
+    { "kind": "read", "path": "electron/capabilityCore/mcpGenerationMultiShot.ts", "symbol": "MultiShotHelperDeps" },
+    { "kind": "read", "path": "electron/capabilityCore/mcpGenerationMultiShot.ts", "symbol": "planStoryboard" },
+    { "kind": "read", "path": "electron/capabilityCore/mcpGenerationMultiShot.ts", "symbol": "scriptBatch" },
+    { "kind": "read", "path": "electron/capabilityCore/mcpGenerationToolCatalog.ts", "symbol": "generationTransportSchema" },
+    { "kind": "read", "path": "electron/capabilityCore/mcpGenerationTools.ts", "symbol": "scriptBatch" },
+    { "kind": "read", "path": "electron/capabilityCore/mcpGenerationTools.ts", "symbol": "planStoryboard" },
+    { "kind": "read", "path": "electron/capabilityCore/mcpGenerationTools.ts", "symbol": "admitDraftShots" },
+    { "kind": "read", "path": "electron/capabilityCore/mcpOperationResult.ts", "symbol": "scriptBatch" },
+    { "kind": "read", "path": "electron/capabilityCore/semanticGenerationCandidate.ts", "symbol": "DURATION_TOKEN" },
+    { "kind": "read", "path": "electron/desktopStrings.ts", "symbol": "desktopTranslations" },
+    { "kind": "read", "path": "electron/shared/agentCapabilities/generationPlanSchemas.ts", "symbol": "createFields" },
+    { "kind": "write", "path": "electron/capabilityCore/generationDocumentPlan.ts", "symbol": "projectDocumentPlan" },
+    { "kind": "write", "path": "electron/capabilityCore/generationDraftAdmission.ts", "symbol": "buildCreatedDraftReceipt" },
+    { "kind": "write", "path": "electron/capabilityCore/generationDraftAdmission.ts", "symbol": "draftContinuationNextAction" },
+    { "kind": "write", "path": "electron/capabilityCore/mcpGenerationMultiShot.ts", "symbol": "requestedVideoDurationSeconds" },
+    { "kind": "write", "path": "electron/capabilityCore/mcpGenerationMultiShot.ts", "symbol": "planStoryboard" },
+    { "kind": "write", "path": "electron/capabilityCore/mcpGenerationMultiShot.ts", "symbol": "storyboardDurationRange" },
+    { "kind": "write", "path": "electron/capabilityCore/mcpGenerationTools.ts", "symbol": "admitDraftShots" },
+    { "kind": "write", "path": "electron/capabilityCore/mcpGenerationTools.ts", "symbol": "draftContinuationNextAction" },
+    { "kind": "write", "path": "electron/capabilityCore/mcpGenerationTools.ts", "symbol": "storyboardDurationRange" },
+    { "kind": "write", "path": "electron/capabilityCore/mcpGenerationVideoResolve.ts", "symbol": "modeDurationRange" },
+    { "kind": "write", "path": "electron/capabilityCore/semanticGenerationCandidate.ts", "symbol": "requestedVideoDurationSeconds" },
+    { "kind": "write", "path": "electron/capabilityCore/mcpStoryboardPlanner.ts", "symbol": "scriptSegments" }
+  ],
+  "door_reduction": { "before": 9, "after": 28, "why_not": "The schema and catalog accept a cursor. Prompt promotion and script creation need the same duration parser. The planner needs the call's model limits to partition the script. Admission verifies saved seconds, and both receipt paths expose the same next action to the MCP output." },
+  "generality_proof": "One cursor addresses the nonempty fragments after both splitting stages. The planner assigns global shot IDs and returns the range with the shots. The receipt never guesses coverage from shot count.",
+  "shared_boundaries": [
+    { "path": "electron/capabilityCore/mcpStoryboardPlanner.ts", "symbol": "planStoryboardFromScript", "responsibility": "Plan a bounded contiguous range and report the first remaining segment." },
+    { "path": "electron/capabilityCore/mcpGenerationMultiShot.ts", "symbol": "resolveCreateShots", "responsibility": "Pass the range and its duration through admission for either source." },
+    { "path": "electron/capabilityCore/mcpGenerationVideoResolve.ts", "symbol": "storyboardDurationRange", "responsibility": "Resolve the clip durations of the selected mode and its parameter choices." },
+    { "path": "electron/capabilityCore/generationDraftAdmission.ts", "symbol": "admitDraftShots", "responsibility": "Check coverage and derive receipt seconds from normalized included shots." },
+    { "path": "electron/capabilityCore/generationDraftAdmission.ts", "symbol": "draftContinuationNextAction", "responsibility": "Use the same continuation decision for new and extended plans." }
+  ],
+  "same_class_entry_points": [
+    { "path": "electron/capabilityCore/generationDocumentPlan.ts", "entry_point": "projectDocumentPlan", "disposition": "enforced", "evidence": "Extension and preview derive mode and variant from each live storyboard subject. The 49-shot Hailuo test checks both MCP receipts for text_to_video and standard alongside the saved durations." },
+    { "path": "electron/capabilityCore/mcpGenerationToolCatalog.ts", "entry_point": "buildOperationPlan", "disposition": "enforced", "evidence": "The create schema carries startSegment and the whole-script duration through tools/call." },
+    { "path": "electron/capabilityCore/mcpGenerationMultiShot.ts", "entry_point": "resolveCreateShots", "disposition": "enforced", "evidence": "Promoted prompts share script planning, including a final single shot." },
+    { "path": "electron/capabilityCore/mcpGenerationMultiShot.ts", "entry_point": "draftShotFromPlan", "disposition": "not-affected", "evidence": "Explicit shots have their own identities and bypass script segmentation." }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Any script can use numbered scenes, sparse clip durations, expanded phases or document extensions.",
+    "same_class_scan": [
+      "Traced planStoryboardFromScript and planStoryboard from generationDomain through draft admission to operationOutcome.",
+      "Checked requestedVideoDurationSeconds and isLongFormGenerationRequest with wrapped units and numbered English and Chinese scenes.",
+      "Compared buildCreatedDraftReceipt and extendedReceipt. Traced normalizeAuthoredCandidate through admitAuthoredDurationWithAdjustment to the stored parameters."
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "electron/capabilityCore/mcpStoryboardPlanner.ts",
+    "invariant": "Every deterministic plan includes its source range and either an advancing cursor or explicit completion.",
+    "failure_mode": "Invalid offsets fail before writing. A batch boundary never rejects a valid script.",
+    "exception_policy": "none",
+    "strategy": "Exclude numbered headers before parsing duration. Partition globally by model limits and project document receipts from renderer state. On 2027-01-24 rerun the exact-cap and overflow cases, wrapped units, 60 distinct prompts and document previews through shot-100 and 390 Hailuo seconds. Reopen for any mismatch, including after edits.",
+    "artifacts": ["electron/capabilityCore/semanticGenerationCandidate.ts", "electron/capabilityCore/mcpStoryboardPlanner.ts", "electron/capabilityCore/mcpGenerationMultiShot.ts", "electron/capabilityCore/mcpGenerationVideoResolve.ts", "electron/capabilityCore/generationDraftAdmission.ts", "electron/capabilityCore/mcpGenerationTools.ts", "electron/capabilityCore/generationDocumentPlan.ts", "electron/capabilityCore/mcpOperationResult.ts", "src/workbench/capability/capabilityApplyHandler.ts", "src/workbench/creation/storyboard/agentStoryboardDesign.ts"]
+  },
+  "regression_tests": ["electron/capabilityCore/mcpStoryboardPlanner.test.ts", "electron/capabilityCore/nomiMcpGenerationPlanning.test.ts", "electron/capabilityCore/mcpGenerationTools.test.ts", "electron/capabilityCore/semanticGenerationCandidate.test.ts", "src/workbench/creation/storyboard/agentStoryboardDesign.test.ts", "src/workbench/creation/storyboard/storyboardPlanSingleOwner.loopback.test.ts"],
+  "class_regression_tests": ["electron/capabilityCore/mcpStoryboardPlanner.test.ts", "electron/capabilityCore/nomiMcpGenerationPlanning.test.ts"],
+  "legacy_paths": { "status": "removed", "removed_paths": ["electron/capabilityCore/mcpStoryboardPlanner.ts"], "rationale": "Deleted the unconditional prefix slice and single-batch duration ceiling." },
+  "dependency_lifecycle": { "decision": "not-applicable", "rationale": "No dependency owns script batching.", "exit_criteria": [] },
+  "migration": "Existing requests begin at segment one. Continuations in the same document request extend that plan. Other calls create separate drafts. Stored operations are unchanged.",
+  "residual_risks": ["Stateless positions require the same script and planning options on every call."]
+}

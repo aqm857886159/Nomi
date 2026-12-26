@@ -12,7 +12,7 @@ import { createAgentRuntimeFixture, FIXTURE_APIMART_API_KEY, FIXTURE_NON_APIMART
 import { require as tsxRequire } from 'tsx/cjs/api'
 
 const { LANE_MODEL_TOOL_CATALOG, LANE_DEFERRED_TOOL_CATALOG } = tsxRequire('../../electron/agentLane/laneToolCatalog.ts', import.meta.url)
-const { LANE_CODING_TOOL_NAMES } = tsxRequire('../../electron/agentLane/laneCodingTools.mts', import.meta.url)
+const { laneCodingToolNames } = tsxRequire('../../electron/agentLane/laneCodingTools.mts', import.meta.url)
 
 // ── 面板选择器：v4 契约的**唯一**一份 ────────────────────────────────────────
 //
@@ -186,7 +186,7 @@ export const HISTORY_BUTTON = '[data-v4-control="history"]'
 /** The real desktop assembly publishes domain and native schemas from the first request. */
 export function residentToolNames() {
   return [...LANE_MODEL_TOOL_CATALOG, ...LANE_DEFERRED_TOOL_CATALOG].map(tool => tool.name)
-    .concat([...LANE_CODING_TOOL_NAMES, 'list_models', 'nomi_request_tools']).sort()
+    .concat([...laneCodingToolNames(), 'list_models', 'nomi_request_tools']).sort()
 }
 
 export function toolNames(body) {

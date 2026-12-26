@@ -22,6 +22,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 
 import { ESCAPE_LEDGER_DIR, escapeIdOfPath, loadEscapeLedger } from './escape-ledger-lib.mjs'
 import { gitPaths } from './lib/gitPaths.mjs'
+import { readTreeTexts } from './lib/walkthroughBaselineGuard.mjs'
 import { resolvePullRequestBody } from './lib/prBody.mjs'
 import { evaluatePrBody, ledgerChanges, resolveJudgementStage, reviewedContracts, settledContracts } from './pr-body-criteria.mjs'
 import { knownScenarios, scenarioEntriesFromReader } from './perf-scenarios-lib.mjs'
@@ -157,9 +158,10 @@ function main() {
     : []
   // 性能场景 id：基线登记表（base 版本）∪ 本 PR 新增 / 改动的场景文件（HEAD 版本）；与合并前扫描同一个 knownScenarios（G-perfreg）
   const scenarioRe = /^tests\/perf\/scenarios\/[^/]+\.json$/
-  const baseScenarioNames = gitPaths(['ls-tree', '--name-only', base, 'tests/perf/scenarios/'], { cwd: repoRoot }).filter((file) => scenarioRe.test(file)).map((file) => file.split('/').pop())
+  const baseScenarios = new Map(readTreeTexts(repoRoot, base, ['tests/perf/scenarios/'], scenarioRe)
+    .map((entry) => [path.posix.basename(entry.path), entry.text]))
   const scenarios = knownScenarios({
-    baseEntries: scenarioEntriesFromReader(baseScenarioNames, (name) => show(base, `tests/perf/scenarios/${name}`)),
+    baseEntries: scenarioEntriesFromReader([...baseScenarios.keys()], (name) => baseScenarios.get(name)),
     prFiles: files.filter((file) => file.status !== 'D' && scenarioRe.test(file.path)).map((file) => ({ file: file.path, content: show('HEAD', file.path) })),
     removedFiles: files.filter((file) => file.status === 'D' && scenarioRe.test(file.path)).map((file) => file.path),
   })

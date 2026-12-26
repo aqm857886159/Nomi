@@ -15,7 +15,7 @@ function fit(durationFrame: number, width: number): void {
 
 describe('timeline fit lives in the store next to scale', () => {
   beforeEach(() => {
-    useWorkbenchStore.setState({ timelineFittedTo: { durationFrame: 0, viewportWidth: 0 } })
+    useWorkbenchStore.setState({ timelineFit: { auto: true, viewportWidth: 0 } })
   })
 
   // 预览（宽）与生成（窄）两个面板共用一份 scale：切到另一个面板、宽度变了就必须重新适配
@@ -53,11 +53,30 @@ describe('timeline fit lives in the store next to scale', () => {
     expect(minTimelineScale(90, COMPACT_WIDTH, 30)).toBe(fitTimelineScale(60 * 30, COMPACT_WIDTH))
   })
 
-  it('a changed total length refits once', () => {
+  it('never zoomed: a changed total length refits', () => {
     fit(900, COMPACT_WIDTH)
-    useWorkbenchStore.getState().setTimelineZoom(4)
     fit(1200, COMPACT_WIDTH)
     expect(scale()).toBe(fitTimelineScale(1200, COMPACT_WIDTH))
+  })
+
+  it('after a manual zoom, edits, panel width and undo leave the scale alone until fit is pressed', () => {
+    const store = () => useWorkbenchStore.getState()
+    fit(900, COMPACT_WIDTH)
+    store().addTimelineTextClip('caption', 0)
+    store().setTimelineZoom(4)
+    fit(1200, PREVIEW_WIDTH)
+    expect(scale()).toBe(4)
+    store().addTimelineTextClip('caption', 900)
+    store().undoTimeline()
+    expect(scale()).toBe(4)
+    // 再撤一步退到缩放之前的那次编辑：内容退回去，比例还是现在看的这个。
+    store().undoTimeline()
+    expect(store().timeline.textClips).toHaveLength(1)
+    expect(scale()).toBe(4)
+    store().fitTimelineToViewport(1200, PREVIEW_WIDTH, true)
+    expect(scale()).toBe(fitTimelineScale(1200, PREVIEW_WIDTH))
+    fit(1500, PREVIEW_WIDTH)
+    expect(scale()).toBe(fitTimelineScale(1500, PREVIEW_WIDTH))
   })
 
   it('two hidden / visible panels switching writes the store once per real change', () => {

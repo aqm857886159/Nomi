@@ -10,7 +10,7 @@ import { stationTimeout } from './_station-budget.mjs'
 // 这条走查同时是审批分档、队列/插队/停止、模式弹层单一语义 owner 三件事的运行时证据：
 //   · reversible_local 的改时间轴 → 不出卡，直接落盘（2026-12-22 起不先问）；
 //   · irreversible（delete_from_canvas）→ 只给「这次」，并且必须画出边界行；
-//   · reversible_local 且不需读计划的（draft_shots 建草稿）→ safe-auto 下**不出卡**，
+//   · reversible_local 且不需读计划的（add_shots 建草稿）→ safe-auto 下**不出卡**，
 //     但写入必须真的发生（先证探针会亮，再断言它不亮，避免空洞通过）。
 //
 // 只有远端供应商是本机 loopback；渲染层、IPC、AgentLane、pi SDK、磁盘持久化全走生产路径。
@@ -315,14 +315,14 @@ try {
     label: 'canvas turn 1 proposes three shot nodes',
     match: (body) => flattenRequestText(body).includes('K_CANVAS1') && !hasToolResult(body, CREATE_CALL),
     reply: {
-      type: 'tool', id: CREATE_CALL, name: 'draft_shots',
-      // 20 动词：只有 draft_shots 能在画布上造出会生成的镜头（草稿落画布、不出卡、不花钱）。
+      type: 'tool', id: CREATE_CALL, name: 'add_shots',
+      // 新镜头只落画布，不出卡。
       // 点名模型：没设默认图片模型时宿主不替用户挑，回 generation_input_invalid（原因 no_default_model）。
       args: {
-        shots: [
-          { title: '招牌灯', prompt: '深夜街边招牌灯，暖光，中景', taskKind: 'text_to_image', model: FIXTURE_IMAGE_HANDLE },
-          { title: '舀汤', prompt: '热气糊镜头，牛骨汤舀进碗，特写', taskKind: 'text_to_image', model: FIXTURE_IMAGE_HANDLE },
-          { title: '多余的一个', prompt: '备用镜头，暂时用不上', taskKind: 'text_to_image', model: FIXTURE_IMAGE_HANDLE },
+        media: 'image', model: FIXTURE_IMAGE_HANDLE, shots: [
+          { title: '招牌灯', prompt: '深夜街边招牌灯，暖光，中景' },
+          { title: '舀汤', prompt: '热气糊镜头，牛骨汤舀进碗，特写' },
+          { title: '多余的一个', prompt: '备用镜头，暂时用不上' },
         ],
       },
     },
@@ -422,9 +422,9 @@ try {
     label: 'canvas turn 3 writes again under safe-auto',
     match: (body) => flattenRequestText(body).includes('K_CANVAS3') && !hasToolResult(body, REFILL_CALL),
     reply: {
-      type: 'tool', id: REFILL_CALL, name: 'draft_shots',
+      type: 'tool', id: REFILL_CALL, name: 'add_shots',
       args: {
-        shots: [{ title: '第一口', prompt: '她吸溜第一口，暖光特写', taskKind: 'text_to_image', model: FIXTURE_IMAGE_HANDLE }],
+        media: 'image', model: FIXTURE_IMAGE_HANDLE, shots: [{ title: '第一口', prompt: '她吸溜第一口，暖光特写' }],
       },
     },
   })
@@ -444,7 +444,7 @@ try {
   await expect.poll(shotNodeIds, { message: '不出卡不等于没写：这一笔必须真的落盘', timeout: stationTimeout({ operations: 2 }) })
     .toHaveLength(3)
   await walk.snap('09-safe-auto-write-without-card')
-  note('safe-auto 的 draft_shots 全程无卡，但草稿节点确实写进去了')
+  note('safe-auto 的 add_shots 全程无卡，但草稿节点确实写进去了')
 
   // ── 幕四·尾 · 一步没成功，必须不展开就看得见 ─────────────────────────────────────
   const failCall = walk.fixture.expectText({

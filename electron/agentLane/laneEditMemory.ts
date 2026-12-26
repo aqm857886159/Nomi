@@ -1,5 +1,6 @@
 // 这条对话替 Agent 记着的两件事：它看到的时间轴是哪一版、它动过哪几处还没撤。模型因此不用抄版本号，也不用抄撤销编号。
 // 只在内存里：重开项目就是一条什么都没看过、没改过的对话。
+import { isShotWrite } from '../shared/agentCapabilities/isShotWrite'
 import { parseChangeId } from '../shared/agentCapabilities/changeId'
 import type { RuntimeToolDecision } from '../shared/agentCapabilities/transportContracts'
 import { projectTimelineReadResult, TIMELINE_READ_ALIASES } from '../shared/agentCapabilities/timelineRead'
@@ -8,7 +9,6 @@ import { LaneDomainFailure, type LaneToolDescriptor } from './laneRuntimePort'
 
 /** 一处还没撤的改动。没有 changeId 的是 undo 撤不了的：记着它，免得越过它去撤更早的。revision = 时间轴这一步做完是哪一版。 */
 type Change = Readonly<{ tool: string; changeId?: string; turnId?: string; revision?: string }>
-const NOT_UNDOABLE = new Set(['write_script', 'draft_shots'])
 
 export function createLaneEditMemory() {
   let changes: Change[] = []
@@ -30,7 +30,7 @@ export function createLaneEditMemory() {
       // 同一轮里接着改的，历史里并成一步：后来的编号顶掉前面的，留着前面的下一次撤就报编号无效。
       if (id) changes = [...changes.filter((change) => change.changeId !== id && !(turnId && change.turnId === turnId && change.revision === baseRevision)), { tool, changeId: id, turnId, revision: version }]
     } else if (id && kind) { forget(id); changes.push({ tool, changeId: id }) }
-    else if (NOT_UNDOABLE.has(tool)) changes.push({ tool })
+    else if (tool === 'write_script' || isShotWrite(tool)) changes.push({ tool })
   }
 
   return {

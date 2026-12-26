@@ -1,3 +1,4 @@
+import type { ReadApproval } from './runProjectDelivery'
 import { declareStoreLifetime } from '../../project/storeLifetime'
 // 生成任务队列（调度真相源）。方案：docs/plan/2026-08-02-task-center-queue.md
 //
@@ -57,6 +58,8 @@ export type GenerationQueueBatch = {
    * 把它的出价收回——主进程那一侧从此拒交，不只是这里不交。
    */
   canvasRunRecordIds?: Readonly<Record<string, string>>
+  /** Ephemeral, released with the batch. Never calls the dispatch or accounting path. */
+  inspectApproval?: ReadApproval
 }
 
 function clearBrakeNotification(batch: GenerationQueueBatch | undefined): void {
@@ -102,7 +105,7 @@ type GenerationQueueState = {
     options?: { error?: string; countsTowardBrake?: boolean },
   ) => void
   /** 记下这一批要花钱的节点在主进程开好的出价（批量卡确认之后、开跑之前）。 */
-  attachCanvasConsent: (batchId: string, runRecordIds: ReadonlyMap<string, string>) => void
+  attachCanvasConsent: (batchId: string, runRecordIds?: ReadonlyMap<string, string>, inspectApproval?: ReadApproval) => void
   /** 取消单个排队条目（只对 queued 生效；running 的不碰——已提交的停不下来）。 */
   cancelEntry: (batchId: string, nodeId: string) => void
   /** 取消该批次所有还没提交的；返回真正被取消的个数。 */
@@ -181,10 +184,12 @@ export const useGenerationQueueStore = create<GenerationQueueState>()((set, get)
     }
   },
 
-  attachCanvasConsent: (batchId, runRecordIds) => {
+  attachCanvasConsent: (batchId, runRecordIds, inspectApproval) => {
     set((state) => {
       const batch = state.batches[batchId]
-      return batch ? { batches: { ...state.batches, [batchId]: { ...batch, canvasRunRecordIds: Object.fromEntries(runRecordIds) } } } : {}
+      return batch ? { batches: { ...state.batches, [batchId]: {
+        ...batch, ...(runRecordIds ? { canvasRunRecordIds: Object.fromEntries(runRecordIds) } : {}), inspectApproval,
+      } } } : {}
     })
   },
 
@@ -255,7 +260,7 @@ export const useGenerationQueueStore = create<GenerationQueueState>()((set, get)
       const settled = state.entries.filter((entry) => isSettledState(entry.state)).slice(-SETTLED_KEEP)
       return {
         entries: [...settled, ...live],
-        batches: { ...state.batches, [batchId]: { ...batch, finishedAt: Date.now(), paused: false } },
+        batches: { ...state.batches, [batchId]: { ...batch, inspectApproval: undefined, finishedAt: Date.now(), paused: false } },
       }
     })
   },

@@ -292,8 +292,8 @@ try {
   await openCanvas(win)
   await expandResidentPanel(win)
   const drafted = await present(walk, win, {
-    locale: 'zh-CN', kind: 'image',
-    shots: (tag) => [1, 2, 3].map((index) => ({ title: `${tag} 纸船 ${index}`, prompt: `${tag} 纸船第 ${index} 镜：雨后清晨，纸船顺着水流漂`, taskKind: 'text_to_image', model: IMAGE })),
+    locale: 'zh-CN', kind: 'image', model: IMAGE,
+    shots: (tag) => [1, 2, 3].map((index) => ({ title: `${tag} 纸船 ${index}`, prompt: `${tag} 纸船第 ${index} 镜：雨后清晨，纸船顺着水流漂` })),
   })
   await previewStation(walk, win, 'zh-light')
 

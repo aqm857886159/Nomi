@@ -18,6 +18,10 @@
     {
       "path": "scripts/root-cause-contracts.mjs",
       "symbol": "classifyFindings"
+    },
+    {
+      "path": "scripts/check-root-cause-contracts.mjs",
+      "symbol": "readBaseContracts"
     }
   ],
   "parity_test": "scripts/check-root-cause-contracts.node-test.mjs",

@@ -137,7 +137,7 @@ function durationRejection(targetNodeId: string | undefined, planSeconds: number
   const shot = `${Number(shotSeconds.toFixed(2))}s`
   return {
     applied: false, rejected: 'compile_failed',
-    messages: [`shot node ${targetNodeId} is ${shot} long but this plan runs to ${Number(planSeconds.toFixed(2))}s; the preview must match the shot. Fit every shot and blocking window into 0–${shot}, or first change this shot's duration with draft_shots.`],
+    messages: [`shot node ${targetNodeId} is ${shot} long but this plan runs to ${Number(planSeconds.toFixed(2))}s; the preview must match the shot. Fit every shot and blocking window into 0–${shot}, or first change this shot's duration with update_shots.`],
   }
 }
 

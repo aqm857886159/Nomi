@@ -61,6 +61,8 @@ function applyToStore(nodeId: string, outcome: DeliveredOutcome): boolean {
 }
 
 export type RunGraph = { nodes: GenerationCanvasNode[]; edges: GenerationCanvasEdge[] }
+export type ReadApproval = (graph: RunGraph, nodeId: string, plan?: import('../agent/storyboardPlan').StoryboardPlan) =>
+  'ok' | 'content' | 'upstream' | undefined
 
 /**
  * 运行读它自己项目的画布：原项目正打开读 store（含未落盘编辑），否则读它在盘上的那一份——
@@ -153,7 +155,7 @@ async function deliverToOriginalProject(target: RunProjectTarget, nodeId: string
  * Results produced by this approved plan are dependencies, so their changing output is allowed.
  * Parameter keys come from the same model declaration as the original parameter bar/payment card.
  */
-export function captureApprovedGenerationInputs(nodeIds: readonly string[]): (graph: RunGraph, executingNodeId: string, runId?: string) => void {
+export function captureApprovedGenerationInputs(nodeIds: readonly string[]) {
   const ids = new Set(nodeIds)
   const { nodes: approvedNodes, edges: approvedEdges } = useGenerationCanvasStore.getState()
   const initial = { nodes: approvedNodes, edges: approvedEdges }
@@ -190,18 +192,19 @@ export function captureApprovedGenerationInputs(nodeIds: readonly string[]): (gr
   }
   const expected = new Map(nodeIds.map(id => [id, token({ nodes: initial.nodes, edges: initial.edges }, id)]))
   // 「正在跑的是哪次」由运行自己报号（D9）：花钱的那次在主进程准入之前不在运行记录里，不能拿第一条记录顶。
-  return (graph, executingNodeId, runId) => {
+  const compare = (graph: RunGraph, executingNodeId: string): ReturnType<ReadApproval> => {
     const approvedToken = expected.get(executingNodeId)
-    if (approvedToken === undefined) throw new Error('generation_input_changed')
+    if (approvedToken === undefined) return undefined
     const liveToken = token(graph, executingNodeId)
     const firstFrame = initial.edges.find(edge => edge.target === executingNodeId && edge.mode === 'first_frame')
     let approvedFrame: GenerationCanvasNode | undefined
+    // 上游的旧图等重出时暂时不匹配。仍要看本镜是否已改稿，只有后者能断定原请求不会发。
+    let waitingForSource = false
     const originalText = initialTextNodes.get(executingNodeId)
     const executing = graph.nodes.find(node => node.id === executingNodeId)!
-    const executingRun = runId ? executing.runs?.find(run => run.id === runId) : executing.runs?.[0]
     if (originalText && (textDocumentDigest(executing.contentJson) !== textDocumentDigest(originalText.contentJson)
       || stableProjectAgentJson(planTextRun(executing)) !== stableProjectAgentJson(planTextRun(originalText)))) {
-      throw new Error('generation_input_changed')
+      return 'content'
     }
     for (const sourceId of new Set(graph.edges.filter(edge => edge.target === executingNodeId && ids.has(edge.source)).map(edge => edge.source))) {
       const source = graph.nodes.find(node => node.id === sourceId)!
@@ -222,8 +225,8 @@ export function captureApprovedGenerationInputs(nodeIds: readonly string[]): (gr
         const documentAllowed = sealedByApprovedRun
           ? textDocumentDigest(source.contentJson) === run!.textDocumentDigest
           : unchangedDocument && (outputAllowed || initialStillInUse)
-        if (!documentAllowed) throw new Error('generation_input_changed')
-      } else if (!outputAllowed) throw new Error('generation_input_changed')
+        if (!documentAllowed) waitingForSource = true
+      } else if (!outputAllowed) waitingForSource = true
     }
     if (liveToken !== approvedToken) {
       // Replay landing on the approved graph: only this run's first-frame pixels may change the expected default.
@@ -233,9 +236,16 @@ export function captureApprovedGenerationInputs(nodeIds: readonly string[]): (gr
         nodes: initial.nodes.map(node => node.id === frame.id ? frame : node),
         edges: initial.edges,
       }, target)
-      if (!meta || liveToken !== token(initial, executingNodeId, meta)) throw new Error('generation_input_changed')
+      if (!meta || liveToken !== token(initial, executingNodeId, meta)) return 'content'
     }
-    const approvedId = runId ?? executingRun?.id
-    if (approvedId) approvedRuns.set(executingNodeId, approvedId)
+    return waitingForSource ? 'upstream' : 'ok'
   }
+  const inspect: ReadApproval = (graph, id) => {
+    try { return compare(graph, id) } catch { return undefined }
+  }
+  return Object.assign((graph: RunGraph, executingNodeId: string, runId?: string) => {
+    if (compare(graph, executingNodeId) !== 'ok') throw new Error('generation_input_changed')
+    const approvedId = runId ?? graph.nodes.find(node => node.id === executingNodeId)?.runs?.[0]?.id
+    if (approvedId) approvedRuns.set(executingNodeId, approvedId)
+  }, { inspect })
 }

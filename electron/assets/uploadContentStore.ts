@@ -88,13 +88,16 @@ function publish(context: AssetWriteContext, upload: PreparedUpload | PreparedGe
 }
 
 async function findStoredUpload(context: AssetWriteContext, size: number, hash: string, incoming: JsonRecord) {
-  const projectDir = context.root
+  const imported = path.join(context.root, 'assets', 'imported')
+  const hashDirectory = path.join(imported, 'sha256')
   const walk = async (directory: string): Promise<string | null> => {
     let entries: fs.Dirent[]
     try { entries = await fs.promises.readdir(directory, { withFileTypes: true }) }
     catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null; throw error }
     for (const entry of entries) {
       if (entry.name.endsWith('.meta')) continue
+      // 只用散列目录缩小候选范围。同桶仍核内容和来源，旧日期目录仍按原规则找。
+      if (directory === hashDirectory && entry.isDirectory() && /^[0-9a-f]{64}$/.test(entry.name) && entry.name !== hash) continue
       const absolutePath = path.join(directory, entry.name)
       if (entry.isDirectory()) { const found = await walk(absolutePath); if (found) return found; continue }
       if (!entry.isFile()) continue
@@ -126,7 +129,7 @@ async function findStoredUpload(context: AssetWriteContext, size: number, hash: 
     }
     return null
   }
-  return walk(path.join(projectDir, 'assets', 'imported'))
+  return walk(imported)
 }
 
 async function reuseStoredUpload(context: AssetWriteContext, { size, hash, contentType, meta: incoming }: PreparedUpload) {

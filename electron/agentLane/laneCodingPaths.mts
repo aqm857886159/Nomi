@@ -2,6 +2,7 @@
 import path from 'node:path';
 import { lstat, realpath } from 'node:fs/promises';
 import { LaneDomainFailure, renderLaneToolFailure } from '../shared/agentLane/laneToolContract.js';
+import { workspaceNomiDir } from '../workspace/workspacePaths.js';
 
 /**
  * 越界拒绝。**不带本机绝对路径**（2026-09-17）。
@@ -24,6 +25,19 @@ export class LaneCodingPathError extends LaneDomainFailure {
     });
     this.message = renderLaneToolFailure(this.failure);
     this.name = 'LaneCodingPathError';
+  }
+}
+
+/** 工程文件只有应用自己写。读照常放行；改项目走对应的工具。 */
+class LaneProjectDataWriteError extends LaneDomainFailure {
+  constructor() {
+    super({
+      code: 'coding_access_denied',
+      message: 'Files under .nomi are saved by Nomi itself while the project is open, so nothing was written.',
+      nextAction: 'Change the project with the canvas, script or timeline tools. If none of them can do it, tell the user what to change by hand.',
+    });
+    this.message = renderLaneToolFailure(this.failure);
+    this.name = 'LaneProjectDataWriteError';
   }
 }
 
@@ -114,6 +128,7 @@ export async function createLaneCodingPaths(projectDir: string, trustedSkillRoot
     if (!roots.some((root) => within(canonical, root.canonical))) {
       throw new LaneCodingPathError();
     }
+    if (writing && within(canonical, workspaceNomiDir(project.canonical))) throw new LaneProjectDataWriteError();
     return canonical;
   };
   return {

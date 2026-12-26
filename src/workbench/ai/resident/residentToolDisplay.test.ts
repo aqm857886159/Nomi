@@ -28,7 +28,19 @@ describe('resident tool display projection', () => {
     expect(readableToolSummary(translate, 'nomi_canvas_write', { operation: 'create_canvas_nodes' })).toContain('agentResident.toolNoGeneration')
     expect(isReadOnlyToolName('read_full_text')).toBe(true)
     expect(readableToolName(translate, 'nomi_request_tools')).toBe('agentResident.toolPrepareTools')
-    expect(readableToolName(translate, 'bash')).toBe('agentResident.toolGeneric')
+    expect(readableToolName(translate, 'bash')).toBe('agentResident.toolShell')
+    expect(readableToolName(translate, 'powershell')).toBe('agentResident.toolShell')
+  })
+
+  it('uses model-supplied summary for shell commands with honest fallback and no command parsing', () => {
+    expect(readableToolSummary(translate, 'bash', { command: 'rm -rf build', summary: 'Clean build output' }))
+      .toBe('Clean build output')
+    expect(readableToolPreview(translate, 'bash', { command: 'rm -rf build', summary: 'Clean build output' }))
+      .toBe('Clean build output')
+    expect(readableToolSummary(translate, 'powershell', { command: 'Get-ChildItem', summary: '   ' }))
+      .toBe('agentResident.toolShellFallbackSummary')
+    expect(readableToolPreview(translate, 'bash', { command: 'rm -rf build' }))
+      .toBe('agentResident.toolShellFallbackSummary')
   })
 
   // 2026-10-09 真模型走查：Agent 调的是 write_node_text，面板回执却写「创建或修改镜头卡 · 把镜头卡写入当前画布」。

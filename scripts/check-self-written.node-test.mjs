@@ -576,8 +576,8 @@ test('端到端：修改已有 to-replace 文件且净增行数 > 0 默认阻断
   git(root, 'add', '-A')
   git(root, 'commit', '-q', '-m', 'base')
   const base = git(root, 'rev-parse', 'HEAD').trim()
-  const run = (extraEnv = {}) => spawnSync(process.execPath, [path.join(here, 'check-self-written.mjs')], {
-    encoding: 'utf8', env: { ...process.env, SELF_WRITTEN_REPO_ROOT: root, SELF_WRITTEN_BASE_REF: base, SELF_WRITTEN_TODAY: '2026-12-12', ...extraEnv },
+  const run = (...flags) => spawnSync(process.execPath, [...flags, path.join(here, 'check-self-written.mjs')], {
+    encoding: 'utf8', env: { ...process.env, SELF_WRITTEN_REPO_ROOT: root, SELF_WRITTEN_BASE_REF: base, SELF_WRITTEN_TODAY: '2026-12-12' },
   })
 
   write('electron/capabilityCore/legacyBridge.ts', 'export const a = 1\nexport const b = 2\nexport const c = 3\nexport const d = 4\nexport const e = 5\n')
@@ -590,14 +590,16 @@ test('端到端：修改已有 to-replace 文件且净增行数 > 0 默认阻断
   assert.match(blocked.stderr, /接官方 SDK 代理后整体删掉/)
 
   // fail-closed: git diff --numstat 失败时必须退出 1，不把“算不出来”当通过
-  const shimBin = path.join(root, '.test-bin')
-  fs.mkdirSync(shimBin, { recursive: true })
-  const realGit = spawnSync('which', ['git'], { encoding: 'utf8' }).stdout.trim()
-  const fakeGit = path.join(shimBin, 'git')
-  fs.writeFileSync(fakeGit, `#!/bin/sh\nfor arg in "$@"; do [ "$arg" = "--numstat" ] && exit 128; done\nexec "${realGit}" "$@"\n`, { mode: 0o755 })
-  const failClosed = run({ PATH: `${shimBin}:${process.env.PATH}` })
+  // 只在这个子进程让真实 Git 拒绝 numstat，前置的 name-only、show 等照常执行。
+  write('fail-numstat.cjs', `
+    const cp = require('node:child_process'), exec = cp.execFileSync
+    cp.execFileSync = (cmd, args, ...rest) => exec(cmd, cmd === 'git' && args[0] === 'diff' && args.includes('--numstat')
+      ? ['diff', '--invalid-numstat-fixture'] : args, ...rest)
+    require('node:module').syncBuiltinESMExports()
+  `)
+  const failClosed = run('--require', path.join(root, 'fail-numstat.cjs'))
   assert.equal(failClosed.status, 1)
-  assert.match(failClosed.stderr, /fail-closed/)
+  assert.match(failClosed.stderr, /git diff --numstat 失败，fail-closed.*invalid-numstat-fixture/)
 
   // 同 PR 更新 revisitWhen 后放行
   write(SELF_WRITTEN_FILE, JSON.stringify(registry({ entries: [{ ...entry, revisitWhen: '下周按 PR#999 彻底删除' }] })))

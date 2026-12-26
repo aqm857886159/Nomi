@@ -8,15 +8,15 @@ import { collectWalkthroughToolArgViolations } from './walkthrough-tool-args-lib
 
 // 真相视图由调用方注入，正如生产里由 `MODEL_FACING_TOOL_SPECS` 派生。
 const schemas = {
-  draft_shots: {
+  add_shots: {
     type: 'object', additionalProperties: false,
     properties: {
-      operationId: { type: 'string' },
+      operationId: { type: 'string' }, media: { type: 'string' }, model: { type: 'string' },
       shots: {
         type: 'array',
         items: {
           type: 'object', additionalProperties: false,
-          properties: { title: { type: 'string' }, prompt: { type: 'string' }, modelId: { type: 'string' }, taskKind: { type: 'string' } },
+          properties: { title: { type: 'string' }, prompt: { type: 'string' } },
         },
       },
     },
@@ -53,14 +53,14 @@ test('checks each array element against its own branch, including referenced fie
 
 test('阳性 1 · 事故原句：#814 改名后走查还写 modelKey，嵌在 shots[] 里', () => {
   const result = run(`
-    planCall.release({ type: 'tool', id: PLAN, name: 'draft_shots', args: {
+    planCall.release({ type: 'tool', id: PLAN, name: 'add_shots', args: {
       shots: SHOT_PROMPTS.map((prompt, position) => ({
-        title: SHOT_TITLES[position], taskKind: 'text_to_image', modelKey: FIXTURE_IMAGE_MODEL, prompt,
+        title: SHOT_TITLES[position], modelKey: FIXTURE_IMAGE_MODEL, prompt,
       })),
     } })
   `)
   assert.equal(result.violations.length, 1)
-  assert.equal(result.violations[0].verb, 'draft_shots')
+  assert.equal(result.violations[0].verb, 'add_shots')
   assert.equal(result.violations[0].key, 'shots[].modelKey', '必须报出嵌套路径——顶层扫一遍是抓不到这个 bug 的')
 })
 
@@ -72,8 +72,8 @@ test('阳性 2 · 顶层键改名：revision → baseRevision', () => {
 
 test('阴性 1 · 改对了就不红', () => {
   const result = run(`
-    planCall.release({ type: 'tool', id: PLAN, name: 'draft_shots', args: {
-      shots: [{ title: 't', taskKind: 'text_to_image', modelId: M, prompt: 'p' }],
+    planCall.release({ type: 'tool', id: PLAN, name: 'add_shots', args: {
+      media: 'image', model: M, shots: [{ title: 't', prompt: 'p' }],
     } })
   `)
   assert.deepEqual(result.violations, [])
@@ -92,7 +92,7 @@ test('阴性 3 · 不认识的动词名不管（那归 check:mcp-tool-refs 扫�
 })
 
 test('如实记账 · args 是变量时记成「没查」，不算绿', () => {
-  const result = run(`call.release({ type: 'tool', name: 'draft_shots', args: createArgs })`)
+  const result = run(`call.release({ type: 'tool', name: 'add_shots', args: createArgs })`)
   assert.deepEqual(result.violations, [])
   assert.equal(result.skipped.length, 1)
   assert.equal(result.skipped[0].reason, 'non-literal-args')
@@ -106,7 +106,7 @@ test('空转守卫的原料 · 什么都没扫到时 sites/checked 必须是 0�
 
 test('登记 · 故意给错的键：紧贴的登记注释（键名一致、理由非空）才放行，并如实记进 allowed', () => {
   const result = run(`
-    call.release({ type: 'tool', name: 'draft_shots', args: { shots: [{ title: 't', /* walkthrough-tool-args: intentional-bad-key variant — 演自纠：真模型就把变体写进了这里 */ variant: 'fast' }] } })
+    call.release({ type: 'tool', name: 'add_shots', args: { shots: [{ title: 't', /* walkthrough-tool-args: intentional-bad-key variant — 演自纠：真模型就把变体写进了这里 */ variant: 'fast' }] } })
   `)
   assert.equal(result.violations.length, 0)
   assert.equal(result.allowed.length, 1)
@@ -115,19 +115,19 @@ test('登记 · 故意给错的键：紧贴的登记注释（键名一致、理�
 })
 
 test('登记 · 阴性：没有理由 / 键名对不上 / 登记在别的键上，都不放行；登记不沾光给别的坏键', () => {
-  const noReason = run(`call.release({ name: 'draft_shots', args: { shots: [{ /* walkthrough-tool-args: intentional-bad-key variant — */ variant: 'fast' }] } })`)
+  const noReason = run(`call.release({ name: 'add_shots', args: { shots: [{ /* walkthrough-tool-args: intentional-bad-key variant — */ variant: 'fast' }] } })`)
   assert.equal(noReason.violations.length, 1)
-  const wrongKey = run(`call.release({ name: 'draft_shots', args: { shots: [{ /* walkthrough-tool-args: intentional-bad-key other — 理由 */ variant: 'fast' }] } })`)
+  const wrongKey = run(`call.release({ name: 'add_shots', args: { shots: [{ /* walkthrough-tool-args: intentional-bad-key other — 理由 */ variant: 'fast' }] } })`)
   assert.equal(wrongKey.violations.length, 1)
-  const neighbour = run(`call.release({ name: 'draft_shots', args: { shots: [{ /* walkthrough-tool-args: intentional-bad-key variant — 理由 */ variant: 'fast', modelKey: 'x' }] } })`)
+  const neighbour = run(`call.release({ name: 'add_shots', args: { shots: [{ /* walkthrough-tool-args: intentional-bad-key variant — 理由 */ variant: 'fast', modelKey: 'x' }] } })`)
   assert.equal(neighbour.violations.length, 1)
   assert.equal(neighbour.violations[0].key, 'shots[].modelKey')
 })
 
 test('阴性 · Array.from({ length: N }, fn)：length 是长度描述不是一项的键，只看 fn 返回的对象', () => {
   const result = run(`
-    planCall.release({ type: 'tool', id: PLAN, name: 'draft_shots', args: {
-      shots: Array.from({ length: COUNT }, (_, index) => ({ title: 'T' + index, prompt: 'p', taskKind: 'text_to_video' })),
+    planCall.release({ type: 'tool', id: PLAN, name: 'add_shots', args: {
+      media: 'video', shots: Array.from({ length: COUNT }, (_, index) => ({ title: 'T' + index, prompt: 'p' })),
     } })
   `)
   assert.deepEqual(result.violations, [])
@@ -136,7 +136,7 @@ test('阴性 · Array.from({ length: N }, fn)：length 是长度描述不是一�
 
 test('阳性 · Array.from 的 fn 返回对象里写了 schema 没有的键（lengthSec）照样红：门岗没被放宽', () => {
   const result = run(`
-    planCall.release({ type: 'tool', id: PLAN, name: 'draft_shots', args: {
+    planCall.release({ type: 'tool', id: PLAN, name: 'add_shots', args: {
       shots: Array.from({ length: COUNT }, (_, index) => ({ title: 'T' + index, lengthSec: 4 })),
     } })
   `)

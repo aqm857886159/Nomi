@@ -209,7 +209,8 @@ async function pushAndBack(kit, index, dxPx, { free = false } = {}) {
   const orderNow = () => kit.panel.locator('[data-testid="timeline-clip"]').evaluateAll((nodes) => nodes.map((node) => [node.dataset.clipId, node.getBoundingClientRect().x]).sort((a, c) => a[1] - c[1]).map(([id]) => id).join())
   await kit.win.mouse.move(from.x, from.y)
   await kit.win.mouse.down()
-  if (free) await kit.win.keyboard.down('Shift') // 按住 Shift 拖，不吸附
+  const tempKey = process.platform === 'darwin' ? 'Meta' : 'Control'
+  if (free) await kit.win.keyboard.down(tempKey) // 按下之后再按住 ⌘ / Ctrl 拖，不吸附
   const turns = { out: [], back: [] }
   let last = await orderNow()
   const step = Math.sign(dxPx)
@@ -223,7 +224,7 @@ async function pushAndBack(kit, index, dxPx, { free = false } = {}) {
   await panelShot(kit, `push-${index}-far`)
   for (let px = dxPx - step; px * step >= 0; px -= step) await push('back', px)
   await kit.win.mouse.up()
-  if (free) await kit.win.keyboard.up('Shift')
+  if (free) await kit.win.keyboard.up(tempKey)
   await kit.win.waitForTimeout(250)
   return turns
 }
@@ -247,7 +248,7 @@ async function panelShot(kit, name) {
 
 async function removeClip(kit, index) {
   await kit.clipLoc(index).click({ position: { x: 40, y: 12 } })
-  await kit.win.keyboard.press('Delete')
+  await kit.win.keyboard.press('Shift+Delete') // ⌫ 会让后面靠上来；这里要的是空位
   await kit.win.waitForTimeout(300)
   if (await kit.clipLoc(index).count()) throw new Error(`clip-${index} 没删掉`)
 }
@@ -552,7 +553,7 @@ const points = {
     record('edge-when', '推 10 像素以内不换位', Math.min(...long.out, ...equal.out) > 10, { long: long.out[0], equal: equal.out[0] })
   },
   async 'edge-min'(kit) {
-    // 最容易误换的样子：时间轴缩到最小，邻居只有 1 秒，再加上按住 Shift 不吸附。量换位在第几个像素。
+    // 最容易误换的样子：时间轴缩到最小，邻居只有 1 秒，再加上按住 ⌘ / Ctrl 不吸附。量换位在第几个像素。
     let ppf = await kit.pxPerFrame(2)
     for (let press = 0; press < 20; press += 1) {
       await kit.win.keyboard.press('-')

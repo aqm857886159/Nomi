@@ -10,7 +10,9 @@ metadata:
     tools:
       - read_script
       - look_at_canvas
-      - draft_shots
+      - add_anchors
+      - add_shots
+      - update_shots
       - arrange_canvas
       - generate
       - read_timeline
@@ -47,7 +49,9 @@ metadata:
         goal: 让故事先成立，再把核心版本变化作为剧情转折写入 3–4 段、60 秒内的分镜与声音/转场方案，交用户审阅。
         tools:
           - look_at_canvas
-          - draft_shots
+          - add_anchors
+          - add_shots
+          - update_shots
         depends-on:
           - research
         pause: true
@@ -66,7 +70,9 @@ metadata:
         goal: 把获批分镜落成画布节点，连接角色、道具和风格锚，写入可直接生成且包含连续性出入点的提示词。
         tools:
           - look_at_canvas
-          - draft_shots
+          - add_anchors
+          - add_shots
+          - update_shots
           - arrange_canvas
         depends-on:
           - story
@@ -169,9 +175,7 @@ license: AGPL-3.0-only
 - 用户能感受到的变化、适用边界、已知限制；
 - 官网、GitHub、下载地址；下载链接未验证就留空。
 
-区分 `observed`（打包版本实测）、`inferred`（从代码/证据推断）和 `proposed`（传播表达）。只有 observed 或被发布负责人确认的 proposed wording 能进入成片和文案。
-
-涉及“素材、能力、CLI 身份在扣费前校验”时，必须写成 **CLI-backed 任务的保护**；APIMart 等普通 API 路线不受这条 CLI 身份校验阻断，不要把局部保护写成全局限制。
+区分 `observed`（打包版本实测）、`inferred`（从代码/证据推断）和 `proposed`（传播表达）。只有 observed 或被发布负责人确认的 proposed wording 能进入成片和文案。涉及“素材、能力、CLI 身份在扣费前校验”时，必须写成 **CLI-backed 任务的保护**；APIMart 等普通 API 路线不受这条 CLI 身份校验阻断，不要把局部保护写成全局限制。
 
 ### 2. research — TikHub 公开样片研究
 
@@ -212,8 +216,8 @@ Nomi 当前没有 TikHub 工具。若用户已提供研究包，就读取并提�
 
 ## 媒体生成
 
-1. `draft_shots` 一次生成整份可审阅分镜。
-2. 用户确认后，用 `draft_shots` 落节点；角色/道具/风格锚用 `arrange_canvas` 共用，避免跨镜漂移。
+1. 先用 `add_anchors` 建跨镜复用的参考卡，再用 `add_shots` 写入分镜，交给用户审阅。
+2. 用户确认后沿用已经写好的镜头。需要修改时用 `update_shots`，只填指定的镜头和字段。
 3. 提示词只写该镜独有的动作、环境、光线、构图、运镜和时间演进；出入点要为相邻剪辑服务。
 4. `generate` 先跑一张锚和一个代表镜头；质量成立后再按依赖波次扩批。失败只返工受影响镜头。
 5. 质量成立的镜头用 `add_clips` 按镜序放上时间轴，回执里说漏了哪一镜就补哪一镜；没放上去的不要说排好了。
@@ -230,9 +234,7 @@ Nomi 当前没有 TikHub 工具。若用户已提供研究包，就读取并提�
 
 ## 素材包与文案
 
-交付根目录固定为 `Nomi-<version>-launch-media/`，至少有：
-
-`00-intake` 版本证据、`01-research` 样片索引、`02-story` brief/分镜、`03-generation` 任务记录、`04-edit` 后期方案、`05-video/zh-CN|en`、`06-social/zh-CN|en`、`07-copy`、`08-qa` 和 `manifest.json`。
+交付根目录固定为 `Nomi-<version>-launch-media/`，至少有：`00-intake` 版本证据、`01-research` 样片索引、`02-story` brief/分镜、`03-generation` 任务记录、`04-edit` 后期方案、`05-video/zh-CN|en`、`06-social/zh-CN|en`、`07-copy`、`08-qa` 和 `manifest.json`。
 
 微信中文版必须含：一句更新判断、3–5 条核心变化、官方网址、GitHub、已验证下载地址；APIMart 邀请链接只能做可选透明尾注。X 使用独立英文短帖/线程，含简要更新、官网和 GitHub。链接不能从记忆猜。
 

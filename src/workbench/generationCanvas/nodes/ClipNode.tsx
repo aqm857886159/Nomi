@@ -48,9 +48,8 @@ import { buildClipNodeOutputPatch } from './clipNodeOutput'
 import { useClipNodeFeedback } from './ClipNodeFeedback'
 import { resolveClipNodeVisualMode } from './clipNodeVisual'
 import { buildClipNodeExportTasks, type ClipNodeExportScope } from './clipNodeExport'
-import { dispatchTimelineShortcut } from '../../timeline/timelineShortcuts'
+import { useClipNodeShortcuts } from './useClipNodeShortcuts'
 import { timelineTimecodePrecise } from '../../timeline/timelineTimecode'
-import { canvasWindowInput, SHORTCUT_SURFACE_ATTRIBUTE } from '../../shortcutSurface'
 import { useExplicitSeekPlayhead, useTimelinePlaybackClock } from '../../timeline/useTimelinePlaybackClock'
 import { readVideoDurationSeconds } from '../../../media/videoDurationProbe'
 
@@ -455,34 +454,10 @@ export default function ClipNode({ node: rawNode, selected, readOnly = false }: 
     setPlaying(false)
   }, [])
 
-  React.useEffect(() => {
-    if (!selected || !editingOpen || !activeClip || readOnly) return undefined
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault()
-        closeEditing()
-        return
-      }
-      dispatchTimelineShortcut(event, {
-        hasSelection: true,
-        hasPrimaryClip: true,
-        hasSelectedTextClip: false,
-        splitMode: false,
-      }, (action) => {
-        switch (action.type) {
-          case 'nudge-playhead': seekPlayheadFrame((frame) => Math.max(0, Math.min(durationFrames, frame + action.delta))); break
-          case 'remove-selection': handleRemoveClip(activeClip.id); break
-          case 'split-primary': handleSplitClip(activeClip.id, playheadFrame); break
-          case 'duplicate-primary': handleDuplicateClip(activeClip.id); break
-          case 'nudge-primary': handleNudgeClip(activeClip.id, action.delta); break
-          case 'exit-split-mode':
-          case 'remove-text-selection': break
-        }
-      }, articleRef.current?.closest(`[${SHORTCUT_SURFACE_ATTRIBUTE}]`) ?? null)
-    }
-    canvasWindowInput.addEventListener('keydown', onKeyDown, true)
-    return () => canvasWindowInput.removeEventListener('keydown', onKeyDown, true)
-  }, [activeClip, closeEditing, durationFrames, editingOpen, handleDuplicateClip, handleNudgeClip, handleRemoveClip, handleSplitClip, playheadFrame, readOnly, seekPlayheadFrame, selected])
+  useClipNodeShortcuts({
+    enabled: selected && editingOpen && !readOnly, surfaceRef: articleRef, activeClip, meta, timeline, timelineClips, durationFrames, playheadFrame,
+    closeEditing, seekPlayheadFrame, applyClipEdit, handleSplitClip, handleRemoveClip, handleDuplicateClip, handleNudgeClip,
+  })
 
   const floatingLayerStyle = React.useMemo<React.CSSProperties | null>(() => {
     if (!anchorRect || typeof window === 'undefined') return null

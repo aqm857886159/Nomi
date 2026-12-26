@@ -93,6 +93,7 @@ function jsonReferences(value, add, addArtboard, addSource, key = '') {
 }
 
 const boardsRoot = 'docs/design/boards/'
+export const BOARD_TEXT_ASSET = /\.(?:html?|svg|css|json)$/i
 export const BOARD_ASSET_PATH = /^(docs\/design\/boards\/.+?)\/((?:source|preview)\/.+)$/
 const sourceName = (id) => path.posix.extname(id) ? id : id + '.dc.html'
 
@@ -197,7 +198,7 @@ export function collectArtboardBlobs({ boardName, manifest, dirRel, blobs, readT
   }
   for (const name of [...declared]) declared.add(sourceName(name))
   for (const file of files.keys()) {
-    if (previews.has(file) || !/\.(?:html?|svg|css|json)$/i.test(file)) continue
+    if (previews.has(file) || !BOARD_TEXT_ASSET.test(file)) continue
     const text = readText(file)
     const relative = (ref, key) => add(ref, file, key)
     const refs = referencesAt(file)

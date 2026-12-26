@@ -2,6 +2,7 @@ import pLimit from "p-limit";
 import { LRUCache } from "lru-cache";
 import { withVideoImportScratchDir } from "./videoImportNormalize";
 import fs from "node:fs";
+import { nativeImage } from "electron";
 import path from "node:path";
 import { renameSyncOnce, renameSyncWithRetry } from "../jsonFile";
 import { resolveFfmpegPath } from "../export/ffmpegRunner";
@@ -117,7 +118,38 @@ function throwIfCancelled(signal: AbortSignal | undefined): void {
 }
 
 /** 派生的取消信号（可选）：一路传到 ffprobe / ffmpeg 子进程，取消即杀进程（runBoundedProcess）。 */
-export type AssetPreviewOptions = { signal?: AbortSignal };
+export type AssetPreviewOptions = { signal?: AbortSignal; localImport?: boolean };
+
+const PNG_HEADER = Buffer.from("89504e470d0a1a0a0000000d49484452", "hex");
+const PNG_END = Buffer.from("0000000049454e44ae426082", "hex");
+const boundedPngBytes = (size: number) => size >= 45 && size <= PREVIEW_LONG_EDGE_PX ** 2 * 4;
+
+/** 只在本机导入时检查原件。先限制读入量和解码像素，再让 Electron 核实，动画和方向信息仍交给媒体探测。 */
+export function boundedPngSize(bytes: Buffer): { width: number; height: number } | undefined {
+  if (!boundedPngBytes(bytes.length) || !bytes.subarray(0, 16).equals(PNG_HEADER)
+    || !bytes.subarray(-12).equals(PNG_END) || bytes.includes("acTL") || bytes.includes("eXIf")) return;
+  const width = bytes.readUInt32BE(16);
+  const height = bytes.readUInt32BE(20);
+  if (!isBoundedImage(width, height)) return;
+  try {
+    const decoded = nativeImage.createFromBuffer(bytes).getSize();
+    if (decoded.width === width && decoded.height === height) return { width, height };
+  } catch { /* 解码器不可用时照常走媒体探测。 */ }
+}
+
+async function readBoundedPngSize(filePath: string, signal?: AbortSignal) {
+  const file = await fs.promises.open(filePath, "r");
+  try {
+    const { size } = await file.stat();
+    if (!boundedPngBytes(size)) return;
+    const bytes = Buffer.allocUnsafe(size);
+    if ((await file.read(bytes)).bytesRead !== size) return;
+    throwIfCancelled(signal);
+    return boundedPngSize(bytes);
+  } finally {
+    await file.close();
+  }
+}
 
 async function runFfmpegPreview(args: string[], signal?: AbortSignal): Promise<boolean> {
   const ffmpegPath = resolveFfmpegPath();
@@ -151,6 +183,11 @@ export async function createStoredAssetPreview(
   const kind = mediaKind === "image" || mediaKind === "video" || mediaKind === "audio" ? mediaKind : null;
   if (!kind || !absolutePath || !fs.existsSync(absolutePath)) return {};
   let probe: MediaProbeMetadata;
+  if (options.localImport && contentType === "image/png") {
+    const size = await readBoundedPngSize(absolutePath, signal).catch(() => undefined);
+    throwIfCancelled(signal);
+    if (size) return size;
+  }
   try {
     probe = await probeMediaMetadata(absolutePath, signal ? { signal } : {});
   } catch {
@@ -258,7 +295,9 @@ export async function attachStoredAssetPreview<T>(record: T, prepared?: StoredAs
   if (!absolutePath || !relativePath || !projectId || !contentType) return record as WithStoredAssetPreview<T>;
   const mediaKind = mediaKindFromContentType(contentType);
   const visual = mediaKind === "image" || mediaKind === "video";
-  const sidecar = readAssetSidecarMeta(absolutePath);
+  // 已落盘的尺寸与本次本机解码结果一致时，回执已带齐字段。旧记录缺尺寸仍读回并补写。
+  const sidecar = options.localImport && prepared?.width && stored.data?.width === prepared.width && stored.data.height === prepared.height
+    ? stored.data : readAssetSidecarMeta(absolutePath);
   const cachedThumbnail = typeof sidecar.thumbnailRelativePath === "string" ? sidecar.thumbnailRelativePath : "";
   const cachedWidth = typeof sidecar.width === "number" ? sidecar.width : undefined;
   const cachedHeight = typeof sidecar.height === "number" ? sidecar.height : undefined;

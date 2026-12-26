@@ -119,7 +119,7 @@ describe('first visual clip sets the project preview and export aspect', () => {
   it('keeps the first match even after deletion, and lets only undo travel back to default', () => {
     store().addTimelineClipAtFrame(clip('video', 9 / 16), 0)
     expect(store().timeline).toMatchObject({ aspect: '9:16', aspectAuthority: 'auto-first-visual' })
-    store().removeTimelineClips(['video'])
+    store().removeTimelineClips(['video'], false)
     store().addTimelineClipAtFrame(clip('image', 1), 0)
     expect(store().timeline).toMatchObject({ aspect: '9:16', aspectAuthority: 'auto-first-visual' })
   })

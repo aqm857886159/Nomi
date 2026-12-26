@@ -1,6 +1,6 @@
-// 类级回归：**上个模型留下的参数**与**调用方这一次点名的参数**是两件事，待遇不同。
-//
-//   · 点名的 → 当场拒（模型才有得自纠）；
+// 类级回归：起草 / 改草稿的未知键与存量残留都清掉 + 如实上报 + 落盘无残留，不阻断编辑；
+//   · 认识的参数键但类型 / 取值不合法 → 当场拒（模型才有得自纠）；
+//   · 直编合同（`compileExecutionContract`）仍拒漏网的 `unknown_parameter`；
 //   · 残留的 → 清掉 + 如实上报，**绝不拒**（升级前落盘的草稿必须还读得起来）。
 //
 // 2026-09-22 验收查到两个缺口，这条测试各钉一个：
@@ -71,7 +71,7 @@ async function draft(parameters: Record<string, unknown>) {
 }
 
 /**
- * 升级前落盘的草稿：直接写进存储，**不经过起草准入**。起草现在就拒不认识的键（2026-10-18），
+ * 升级前落盘的草稿：直接写进存储，**不经过起草准入**。起草现在就清掉不认识的键并上报，
  * 所以这样的草稿只可能是旧数据——正是这两条回归要守的「旧数据仍读得起来」。
  */
 async function legacyDraft(parameters: Record<string, unknown>) {
@@ -133,12 +133,22 @@ describe("cross-model parameter leftovers", () => {
     await expect(handler({ capability: "gate_request", params: { operationId }, lease })).resolves.toBeTruthy();
   });
 
-  it("still refuses a parameter the caller names in this very call", async () => {
-    const { handler, operationId } = await draft({ aspect_ratio: "1:1" });
-    await expect(handler({
+  it("clears an unknown caller-named key on plan and persists it clean, while still refusing an invalid value on a known key", async () => {
+    const { handler, operationId, operations } = await draft({ aspect_ratio: "1:1" });
+    const patched = await handler({
       capability: "plan",
       params: { operationId, patch: { parameters: { aspect_ratio: "1:1", not_a_real_key: 1 } } },
       lease,
-    })).rejects.toThrow(/not_a_real_key/);
+    }) as { changeset?: { clearedParameters?: string[] } };
+    expect(patched.changeset?.clearedParameters).toEqual(["not_a_real_key"]);
+    const stored = await operations.read("project-1", operationId);
+    expect(stored?.candidate.parameters).toEqual({ aspect_ratio: "1:1" });
+    expect(stored?.candidate.parameters).not.toHaveProperty("not_a_real_key");
+
+    await expect(handler({
+      capability: "plan",
+      params: { operationId, patch: { parameters: { aspect_ratio: "1:1", grain: "not-a-number" } } },
+      lease,
+    })).rejects.toThrow(/grain/);
   });
 });
