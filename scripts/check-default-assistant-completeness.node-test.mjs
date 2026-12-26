@@ -1,0 +1,188 @@
+import 'tsx'
+import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import path from 'node:path'
+import test from 'node:test'
+import { fileURLToPath } from 'node:url'
+import {
+  checkDefaultAssistantCompletenessFromRepo,
+  evaluateDefaultAssistantCompleteness,
+  validateDefaultAssistantEvidence,
+} from './check-default-assistant-completeness.mjs'
+
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+
+function completeFixture() {
+  return {
+    defaults: [
+      {
+        role: 'fresh-install',
+        vendorKey: 'apimart',
+        modelKey: 'gemini-4-neon',
+        tokenPricing: { inputPerMTokUsd: 2.4, outputPerMTokUsd: 12, cacheReadPerMTokUsd: 0.12 },
+      },
+    ],
+    ownerModels: {
+      'gemini-4-neon': {
+        file: 'google.json',
+        api: 'google-generative-ai',
+        declareReasoning: true,
+        thinkingProbe: {
+          checkedAt: '2026-12-26',
+          evidence: 'docs/evidence/2026-12-26-chat-thinking-levels/eval-single.json',
+          levels: ['low', 'high'],
+        },
+        rulerBaseline: {
+          checkedAt: '2026-12-26',
+          evidence: 'docs/evidence/2026-12-26-ruler/baseline.json',
+          metrics: {
+            firstReplyMs: 1800,
+            totalMs: 42000,
+            turns: 7,
+            costUsd: 0.42,
+            cacheHitRate: 0.82,
+          },
+        },
+      },
+    },
+    textFacts: {
+      'gemini-4-neon': {
+        declareReasoning: true,
+        reasoning: true,
+        reasoningLevels: ['low', 'medium', 'high', 'xhigh'],
+        offToken: null,
+        thinkingLevelMap: { off: null, minimal: null, low: 'low', medium: 'medium', high: 'high', xhigh: 'xhigh', max: null },
+        contextWindow: 1_048_576,
+      },
+    },
+  }
+}
+
+test('今天真仓登记必须红：新装机默认 gemini-4-neon 与存量默认 deepseek-v4-pro 缺思考档实测与尺子基线', async () => {
+  const report = await checkDefaultAssistantCompletenessFromRepo(repoRoot)
+  assert.equal(report.ok, false, '当前仓库登记尚未补齐思考档实测与尺子数，门岗必须报红')
+
+  const byKey = new Map(report.results.map((row) => [`${row.vendorKey}/${row.modelKey}`, row]))
+  const neon = byKey.get('apimart/gemini-4-neon')
+  const deepseek = byKey.get('apimart/deepseek-v4-pro')
+  assert.ok(neon, '应通过真实生产选型发现新装机默认 apimart/gemini-4-neon')
+  assert.ok(deepseek, '应通过真实生产选型发现存量默认 apimart/deepseek-v4-pro')
+
+  assert.equal(neon.checks.contextWindow.ok, true)
+  assert.equal(neon.checks.contextWindow.value, 1_048_576)
+  assert.equal(neon.checks.cacheReadPrice.ok, true)
+  assert.equal(neon.checks.thinkingLevel.ok, false)
+  assert.equal(neon.checks.rulerBaseline.ok, false)
+
+  assert.equal(deepseek.checks.contextWindow.ok, true)
+  assert.equal(deepseek.checks.contextWindow.value, 1_000_000)
+  assert.equal(deepseek.checks.cacheReadPrice.ok, true)
+  assert.equal(deepseek.checks.thinkingLevel.ok, false)
+  assert.equal(deepseek.checks.rulerBaseline.ok, false)
+})
+
+test('CLI 拿今天真仓登记跑必须返回非零退出码（红）', () => {
+  const scriptPath = path.join(repoRoot, 'scripts/check-default-assistant-completeness.mjs')
+  const res = spawnSync(process.execPath, [scriptPath, '--json'], { cwd: repoRoot, encoding: 'utf8' })
+  assert.equal(res.status, 1, `期望退出码 1，实际 ${String(res.status)}\nstderr=${res.stderr}`)
+  const parsed = JSON.parse(res.stdout)
+  assert.equal(parsed.ok, false)
+  assert.ok(parsed.errors.some((line) => line.includes('apimart/gemini-4-neon') && line.includes('thinkingLevel')))
+  assert.ok(parsed.errors.some((line) => line.includes('apimart/gemini-4-neon') && line.includes('rulerBaseline')))
+})
+
+test('合法正例：窗口、缓存价、思考档登记+实测、尺子基线四项齐全时必须绿', () => {
+  const report = evaluateDefaultAssistantCompleteness(completeFixture())
+  assert.equal(report.ok, true, `正例不应报错：${report.errors.join('; ')}`)
+  assert.deepEqual(report.errors, [])
+  assert.equal(report.results.length, 1)
+  assert.equal(report.results[0].ok, true)
+})
+
+test('四项缺任一项都必须红：窗口 / 缓存价 / 思考档登记或实测 / 尺子基线逐一反例', () => {
+  // 1) 缺窗口
+  const noWindow = completeFixture()
+  noWindow.textFacts['gemini-4-neon'].contextWindow = null
+  const r1 = evaluateDefaultAssistantCompleteness(noWindow)
+  assert.equal(r1.ok, false)
+  assert.equal(r1.results[0].checks.contextWindow.ok, false)
+
+  // 2) 缺缓存读价
+  const noCache = completeFixture()
+  delete noCache.defaults[0].tokenPricing.cacheReadPerMTokUsd
+  const r2 = evaluateDefaultAssistantCompleteness(noCache)
+  assert.equal(r2.ok, false)
+  assert.equal(r2.results[0].checks.cacheReadPrice.ok, false)
+
+  // 3a) declareReasoning=false
+  const noDeclare = completeFixture()
+  noDeclare.textFacts['gemini-4-neon'].declareReasoning = false
+  const r3a = evaluateDefaultAssistantCompleteness(noDeclare)
+  assert.equal(r3a.ok, false)
+  assert.equal(r3a.results[0].checks.thinkingLevel.ok, false)
+
+  // 3b) thinkingLevelMap 为 null
+  const nullMap = completeFixture()
+  nullMap.textFacts['gemini-4-neon'].thinkingLevelMap = null
+  const r3b = evaluateDefaultAssistantCompleteness(nullMap)
+  assert.equal(r3b.ok, false)
+  assert.equal(r3b.results[0].checks.thinkingLevel.ok, false)
+
+  // 3c) offToken 未显式声明（undefined）
+  const undefOff = completeFixture()
+  undefOff.textFacts['gemini-4-neon'].offToken = undefined
+  const r3c = evaluateDefaultAssistantCompleteness(undefOff)
+  assert.equal(r3c.ok, false)
+  assert.equal(r3c.results[0].checks.thinkingLevel.ok, false)
+
+  // 3d) 缺 thinkingProbe 实测记录
+  const noProbe = completeFixture()
+  delete noProbe.ownerModels['gemini-4-neon'].thinkingProbe
+  const r3d = evaluateDefaultAssistantCompleteness(noProbe)
+  assert.equal(r3d.ok, false)
+  assert.equal(r3d.results[0].checks.thinkingLevel.ok, false)
+
+  // 3e) thinkingProbe 点名了该模型不支持的档位
+  const badProbeLevel = completeFixture()
+  badProbeLevel.ownerModels['gemini-4-neon'].thinkingProbe.levels = ['low', 'max']
+  const r3e = evaluateDefaultAssistantCompleteness(badProbeLevel)
+  assert.equal(r3e.ok, false)
+  assert.equal(r3e.results[0].checks.thinkingLevel.ok, false)
+
+  // 4) 缺 rulerBaseline
+  const noRuler = completeFixture()
+  delete noRuler.ownerModels['gemini-4-neon'].rulerBaseline
+  const r4 = evaluateDefaultAssistantCompleteness(noRuler)
+  assert.equal(r4.ok, false)
+  assert.equal(r4.results[0].checks.rulerBaseline.ok, false)
+
+  // 5) 换成未登记的新默认模型 → 必须红
+  const swapped = completeFixture()
+  swapped.defaults[0].modelKey = 'unregistered-model'
+  const r5 = evaluateDefaultAssistantCompleteness(swapped)
+  assert.equal(r5.ok, false)
+  assert.equal(r5.results[0].checks.contextWindow.ok, false)
+  assert.equal(r5.results[0].checks.thinkingLevel.ok, false)
+  assert.equal(r5.results[0].checks.rulerBaseline.ok, false)
+})
+
+test('validateDefaultAssistantEvidence 拦截伪造日期、空证据、非法档位与越界尺子指标', () => {
+  const bad = validateDefaultAssistantEvidence('gemini-4-neon', {
+    thinkingProbe: { checkedAt: '2026-02-30', evidence: 'short', levels: ['off', 'high'] },
+    rulerBaseline: {
+      checkedAt: '2026-12-26',
+      evidence: 'docs/evidence/2026-12-26-ruler/baseline.json',
+      metrics: { firstReplyMs: 0, totalMs: -1, turns: 1.5, costUsd: -0.1, cacheHitRate: 1.2 },
+    },
+  })
+  assert.equal(bad.thinkingProbe, null)
+  assert.equal(bad.rulerBaseline, null)
+  assert.ok(bad.errors.some((e) => e.includes('thinkingProbe.checkedAt')))
+  assert.ok(bad.errors.some((e) => e.includes('thinkingProbe.evidence')))
+  assert.ok(bad.errors.some((e) => e.includes('thinkingProbe.levels')))
+  assert.ok(bad.errors.some((e) => e.includes('firstReplyMs')))
+  assert.ok(bad.errors.some((e) => e.includes('totalMs')))
+  assert.ok(bad.errors.some((e) => e.includes('turns')))
+  assert.ok(bad.errors.some((e) => e.includes('costUsd')))
+  assert.ok(bad.errors.some((e) => e.includes('cacheHitRate')))
+})
