@@ -1,5 +1,5 @@
 import React from 'react'
-import { watchMediaVisibility } from '../../media/visibleMediaQueue'
+import { watchMediaVisibility } from '../../media/useFilmstrip'
 
 /**
  * 时间轴轨道区横向滚到哪、看得见多宽。片段名字要贴着看得见的左边，胶片条和标尺只画看得见的那一截，都从这里读。
@@ -27,14 +27,7 @@ export const TimelineViewportContext = React.createContext<TimelineViewport>({ s
 /** 按真实边界排读取顺序，不用绘制时额外预留的两格。 */
 export function useMediaViewport(url: string | undefined, bounds: () => { left: number; width: number }): void {
   const viewport = React.useContext(TimelineViewportContext)
-  React.useLayoutEffect(() => {
-    if (!url) return
-    return watchMediaVisibility(url, () => {
-      const view = viewport.read()
-      const clip = bounds()
-      return view.width > 0 && clip.left < view.left + view.width && clip.left + clip.width > view.left
-    })
-  }, [viewport, url, bounds])
+  React.useLayoutEffect(() => (url ? watchMediaVisibility(url, () => { const v = viewport.read(); const c = bounds(); return v.width > 0 && c.left < v.left + v.width && c.left + c.width > v.left }) : undefined), [viewport, url, bounds])
 }
 
 /** 这一段开头滚出了左边、尾巴还在视口里：只有这一段需要 sticky 把字钉在左沿，其余段不挂 sticky 免生合成层。 */

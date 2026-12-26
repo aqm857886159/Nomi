@@ -1,7 +1,7 @@
 // 真实音频峰值解码（画布音频节点、列表波形台、时间轴共用；缓存与去重交由 `swr` 承担）。
 // 使用浏览器原生 Web Audio API `AudioContext.decodeAudioData` 计算每格峰值并归一化到 [0.12, 1]；
 // 平线只给真静音；读不出来（没有声轨、文件坏了、没有 AudioContext）是 null，界面不许画成平线或假的起伏。
-import { visibleMediaQueue } from '../../../../media/visibleMediaQueue'
+import { visibleMediaQueue } from '../../../../media/useFilmstrip'
 import useSWRImmutable from 'swr/immutable'
 import { parseNomiLocalAssetUrl } from '../../../../media/nomiLocalAssetUrl'
 

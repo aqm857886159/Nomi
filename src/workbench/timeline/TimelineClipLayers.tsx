@@ -80,13 +80,7 @@ export function TimelineClipPicture({ clip, left, width, height, top }: LayerPro
     picture = Array.from({ length: Math.max(0, Math.ceil(slice.to / tile) - Math.floor(slice.from / tile)) }, (_, offset) => {
       const index = Math.floor(slice.from / tile) + offset
       const sourceFrame = clip.offsetStartFrame + Math.min(width, (index + 0.5) * tile) * framesPerPixel
-      return (
-        <span
-          key={index}
-          className="absolute inset-y-0 bg-no-repeat"
-          style={{ left: shift + index * tile, width: tile + 0.5, ...filmstripCell(filmstrip, clip, sourceFrame) }}
-        />
-      )
+      return <span key={index} className="absolute inset-y-0 bg-no-repeat" style={{ left: shift + index * tile, width: tile + 0.5, ...filmstripCell(filmstrip, clip, sourceFrame) }} />
     })
   } else if (still.kind === 'image') {
     picture = (

@@ -20,9 +20,9 @@
     "src/workbench/generationCanvas/nodes/render/audioPeaks.test.ts"
   ],
   "completionCommits": [
-    "ae01c174d2",
-    "005da93ac1",
-    "96d559b511"
+    "3cd7d65cd8",
+    "bb626e3d5c",
+    "07bd337ff2"
   ],
   "rootCauseContract": "docs/fixes/2026-12-26-timeline-fill.root-cause.json",
   "classCheck": {

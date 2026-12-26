@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { visibleMediaQueue, watchMediaVisibility } from './visibleMediaQueue'
+import { visibleMediaQueue, watchMediaVisibility } from './useFilmstrip'
 
 it('串行任务失败后释放串行名额，排队的短镜头和下一条音频都能完成', async () => {
   const schedule = visibleMediaQueue(2)

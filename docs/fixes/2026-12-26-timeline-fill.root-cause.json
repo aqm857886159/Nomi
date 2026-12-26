@@ -12,11 +12,11 @@
     "长项目重开、滚到后半段及无声素材入轨的创作者"
   ],
   "scope_paths": [
-    "src/media/visibleMediaQueue.ts",
+    "src/media/useFilmstrip.ts",
+    "src/media/videoDurationProbe.ts",
     "src/workbench/timeline/useClipSound.ts",
     "src/workbench/timeline/TimelineClipLayers.tsx",
     "src/workbench/timeline/TimelineClip.tsx",
-    "src/media/useFilmstrip.ts",
     "src/workbench/generationCanvas/nodes/render/audioPeaks.ts",
     "src/workbench/timeline/timelineViewport.ts",
     "src/workbench/timeline/TimelinePanel.tsx"
@@ -31,9 +31,10 @@
     "串行任务最多运行一个，等待串行解码的任务不占短镜头名额。"
   ],
   "invariant_owner_layer": {
-    "layer": "src/media/visibleMediaQueue.ts",
+    "layer": "src/media/useFilmstrip.ts",
     "tests": [
       "src/media/useFilmstrip.test.ts",
+      "src/media/visibleMediaQueue.test.ts",
       "src/workbench/timeline/timelineClipSound.test.tsx",
       "src/workbench/generationCanvas/nodes/render/audioPeaks.test.ts"
     ]
@@ -53,8 +54,13 @@
     },
     {
       "kind": "write",
-      "path": "src/media/visibleMediaQueue.ts",
+      "path": "src/media/useFilmstrip.ts",
       "symbol": "visibleNow"
+    },
+    {
+      "kind": "write",
+      "path": "src/media/videoDurationProbe.ts",
+      "symbol": "readVideoHasSound"
     },
     {
       "kind": "write",
@@ -84,11 +90,6 @@
     {
       "kind": "write",
       "path": "src/workbench/timeline/useClipSound.ts",
-      "symbol": "visibleMediaQueue"
-    },
-    {
-      "kind": "write",
-      "path": "src/workbench/timeline/useClipSound.ts",
       "symbol": "useAudioPeaks"
     }
   ],
@@ -100,7 +101,7 @@
   "generality_proof": "每次名额释放时重读视口，挂载顺序、滚动位置和片段数量不影响可见优先规则。",
   "shared_boundaries": [
     {
-      "path": "src/media/visibleMediaQueue.ts",
+      "path": "src/media/useFilmstrip.ts",
       "symbol": "visibleMediaQueue",
       "responsibility": "各类媒体独享并发名额，共用视口排序。只给能立即执行的任务分配名额。"
     },
@@ -137,23 +138,26 @@
     "kind": "centralized-boundary",
     "poka_yoke_tier": "impossible-by-construction",
     "source_mechanism": "shared-core",
-    "enforcement_path": "src/media/visibleMediaQueue.ts",
+    "enforcement_path": "src/media/useFilmstrip.ts",
     "invariant": "先取当前视口内的任务，声音挂起时画面仍出帧，无声源不解码，音轨未知仍尝试。串行任务最多运行一个，等待串行解码的任务不占短镜头名额。",
     "failure_mode": "探测未完成不解码，结果未知继续解码；声音队列无法持有画面名额。",
     "exception_policy": "none",
     "strategy": "在并发名额内按当前视口挑选任务，解码前统一判断音轨。删除解码内部的限流器，先按串行条件筛选，再按可见性取任务。",
     "artifacts": [
-      "src/media/visibleMediaQueue.ts",
+      "src/media/useFilmstrip.ts",
+      "src/media/videoDurationProbe.ts",
       "src/workbench/timeline/useClipSound.ts"
     ]
   },
   "regression_tests": [
     "src/media/useFilmstrip.test.ts",
+    "src/media/visibleMediaQueue.test.ts",
     "src/workbench/timeline/timelineClipSound.test.tsx",
     "src/workbench/generationCanvas/nodes/render/audioPeaks.test.ts"
   ],
   "class_regression_tests": [
     "src/media/useFilmstrip.test.ts",
+    "src/media/visibleMediaQueue.test.ts",
     "src/workbench/timeline/timelineClipSound.test.tsx",
     "src/workbench/generationCanvas/nodes/render/audioPeaks.test.ts"
   ],

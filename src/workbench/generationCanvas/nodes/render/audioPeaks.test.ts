@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { watchMediaVisibility } from '../../../../media/visibleMediaQueue'
+import { watchMediaVisibility } from '../../../../media/useFilmstrip'
 import { decodeAudioPeaksFromUrl } from './audioPeaks'
 
 /** 先后发生了什么：要了哪个文件、解完一个。 */
