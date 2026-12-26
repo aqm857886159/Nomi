@@ -69,7 +69,7 @@ const readFields = (win) => win.locator(FIELDS).evaluate((fields) => {
     width: Math.round(box(fields.closest('[data-editing-side]')).width) - 8, overflow: fields.scrollWidth - fields.clientWidth,
     labels: rows.map((row) => row.firstElementChild).map((label) => ({ text: label.textContent, lines: Math.round(box(label).height / Number.parseFloat(getComputedStyle(label).lineHeight)), cut: label.scrollWidth > label.clientWidth + 1 })),
     touching: [...fields.querySelectorAll('[role="slider"]')].filter((thumb) => { const next = thumb.closest('.mantine-Slider-root')?.nextElementSibling; return next && box(thumb).right > box(next).left }).map((thumb) => thumb.getAttribute('aria-label')),
-    outside: rows.flatMap((row) => [...row.querySelectorAll('*')]).filter((element) => !element.closest('[data-clip-takes]') && (box(element).right > right + 0.5 || box(element).left < left - 0.5)).map((element) => element.textContent || element.className),
+    outside: rows.flatMap((row) => [...row.querySelectorAll('*')]).filter((element) => element.getClientRects().length && !element.closest('[data-clip-takes]') && (box(element).right > right + 0.5 || box(element).left < left - 0.5)).map((element) => element.textContent || element.className),
   }
 })
 const brokenFields = ({ overflow, labels, outside, touching }) => [

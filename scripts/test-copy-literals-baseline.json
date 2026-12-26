@@ -128,7 +128,6 @@
   "tests/ux/agent-runtime-walk-support.mjs": 1,
   "tests/ux/agent-runtime-walk-support.test.mjs": 2,
   "tests/ux/agent-thinking-rows.walk.mjs": 1,
-  "tests/ux/agent-timeline-ops.walk.mjs": 1,
   "tests/ux/agent-trace-log.walk.mjs": 1,
   "tests/ux/agent-v4-retry-storm.walk.mjs": 4,
   "tests/ux/agent-v4-short-film.walk.mjs": 1,

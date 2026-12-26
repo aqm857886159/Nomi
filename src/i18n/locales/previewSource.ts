@@ -11,7 +11,7 @@ export const zhPreviewSource = {
     emptyTitle: '画布还没有出片的镜头',
     emptyDescription: '去「生成」页生成镜头，这里就能直接拖进成片。',
     itemHint: '{{name}} · 拖到轨道放这里，点击加到片尾',
-    versions: '{{count}} 版',
+    versions_one: '{{count}} 版', versions_other: '{{count}} 版',
   },
   captions: {
     emptyTitle: '片子里还没有字',
@@ -36,7 +36,7 @@ export const enPreviewSource = {
     emptyTitle: 'No finished shots on the canvas yet',
     emptyDescription: 'Generate shots on the Generate page and they show up here.',
     itemHint: '{{name}} · drag onto a track, or click to append',
-    versions: '{{count}} takes',
+    versions_one: '{{count}} take', versions_other: '{{count}} takes',
   },
   captions: {
     emptyTitle: 'No text in this film yet',

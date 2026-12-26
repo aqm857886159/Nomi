@@ -15,12 +15,12 @@ import os from 'node:os'
 import path from 'node:path'
 import { launchNomiApp, repoRoot } from './_launchApp.mjs'
 import { clickOrFail, expect, expectAbsent, proveProbe, screenshotSettled, DEFAULT_TIMEOUT_MS } from './_assert.mjs'
-import { ensureAgentPanelOpen } from './_shell.mjs'
+import { collapseAgentPanel, ensureAgentPanelOpen } from './_shell.mjs'
 import { putRealFilm, shownPictures } from './_timelineRealFilm.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 import { createAgentRuntimeFixture, FIXTURE_TEXT_MODEL_LABEL, flattenRequestText } from './agent-runtime-fixture.mjs'
 import {
-  APPROVAL_CARD, COLLAPSE_BUTTON, COMPOSER_INPUT, COMPOSER_SEND, PREVIEW_PANEL,
+  APPROVAL_CARD, COMPOSER_INPUT, COMPOSER_SEND, PREVIEW_PANEL,
   chooseAssistantModel, closeSpendCard, hasToolResult, recorded,
 } from './agent-runtime-walk-support.mjs'
 
@@ -183,7 +183,7 @@ try {
   await clickOrFail(agent.locator(COMPOSER_SEND), `发送剪辑指令：${AWAY_PROMPT}`)
   await recorded(awayRead.received, 'away read')
   await recorded(awayEdit.received, 'away edit')
-  await clickOrFail(agent.locator(COLLAPSE_BUTTON).first(), '收起聊天')
+  await collapseAgentPanel(win, '收起聊天')
   awayEdit.release({
     type: 'tool', id: AWAY_EDIT_ID, name: 'split_clips',
     args: { splits: [{ clipId: SPLIT_CLIP, atFrame: 120 }] },

@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
 // R13/R16 · 设计合同 §2.6：剪辑面里「让 Nomi 改时间轴」的完整闭环，走真实 loopback Agent 链——
-// 选中片段 → Agent 直接改（2026-12-22 起不再先问）→ 改动段高亮 → 聊天回执列出改了哪几处 → 收据 toast → 撤销。
+// 选中片段 → Agent 直接改（2026-12-22 起不再先问）→ 改动段高亮、属性卡上标出改前改后 → 卡底下一下撤掉；
+// 什么都不选时在对话里：聊天回执列出改了哪几处，回执上撤销。
 //
 // 2026-09-18：模型可见动词早就换过名，而这条走查还在
 // 断言 `propose_edit_plan` / `apply_edit_plan` 那套**传输层方法名**——于是它一直红在第一步，
@@ -15,10 +16,11 @@ import { launchNomiApp, repoRoot } from './_launchApp.mjs'
 import { clickOrFail, expect, expectAbsent, proveProbe, screenshotSettled, DEFAULT_TIMEOUT_MS } from './_assert.mjs'
 import { createAgentRuntimeFixture, FIXTURE_TEXT_MODEL_LABEL, flattenRequestText } from './agent-runtime-fixture.mjs'
 import {
-  COLLAPSED_DOCK, COLLAPSED_SHELL, COLLAPSE_BUTTON, COMPOSER_INPUT,
+  COLLAPSED_DOCK, COLLAPSED_SHELL, COMPOSER_INPUT,
   COMPOSER_SEND, PREVIEW_PANEL,
   chooseAssistantModel, hasToolResult, recorded,
 } from './agent-runtime-walk-support.mjs'
+import { collapseAgentPanel } from './_shell.mjs'
 import { uiText, uiTextWith } from './full-walk/invariants.mjs'
 import { putRealFilm, shownPictures } from './_timelineRealFilm.mjs'
 import { walkEvidenceDir } from './_walkEvidence.mjs'
@@ -205,8 +207,9 @@ try {
   await screenshotSettled(win, { path: path.join(shotsDir, '01-selected-clip.png') })
 
   // ② 第一轮：修剪 —— 不出确认卡，话说完就落盘
+  const trimAsk = '片尾收紧一秒'
   const trimmed = await proposePlan({
-    prompt: '把这段结尾收紧一点',
+    prompt: trimAsk,
     readToolId: 'walk-read-1',
     planToolId: 'walk-trim-1',
     edits: [['set_clip_properties', { items: [{ clipId: 'clip-b', durationFrames: 90 }] }]],
@@ -218,22 +221,32 @@ try {
   await expect.poll(async () => (await persistedTimeline()).tracks[1].clips.find((clip) => clip.id === 'clip-b').endFrame,
     { message: '修剪必须真的落到磁盘', timeout: DEFAULT_TIMEOUT_MS }).toBe(210)
 
-  // ③ 改完看得见：时间轴高亮 + 聊天回执列出这一处（含撤销；面板开着就不另弹提示）
+  // ③ 改完看得见：时间轴高亮 + 这一镜的属性卡上写着原来多长、现在多长，下面一问一答的最后一行就能撤掉
   const bands = win.locator('[data-timeline-plan-preview="true"] [data-plan-preview-band]')
   await expect(win.locator('[data-plan-preview-clip-id="clip-b"][data-plan-preview-band="changed"]'), '被裁的那一段要高亮').toBeVisible()
   const bandsProof = await proveProbe(bands.first(), '改完的时间轴会画出高亮带')
-  await expect(agent, '聊天回执要列出改了哪里').toContainText(planLine('trimShortenEnd', { clip: '推门近景', seconds: '1.00' }))
-  const receipt = agent.locator('[data-v4-block="tool"]').filter({ has: win.locator('[data-v4-receipt-view]') })
-  await expect(receipt.getByRole('button', { name: copy('common.undo') }), '回执上要有撤销').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
-  const receiptProof = await proveProbe(receipt.first(), '改过的那一行有「查看」和「撤销」')
-  await screenshotSettled(win, { path: path.join(shotsDir, '02-applied-highlight-and-receipt.png') })
+  await expect(selected.locator('s'), '卡头上划掉原来的 4 秒').toContainText('4.00')
+  await expect(selected, '卡头上写着现在的 3 秒').toContainText('3.00')
+  const cardUndo = agent.locator('[data-v4-changes-undo]')
+  await expect(cardUndo, '卡底下能把刚才那一处撤掉').toHaveText(uiTextWith(locale, 'agentPanelV4.undoChanges', { count: 1 }), { timeout: DEFAULT_TIMEOUT_MS })
+  await screenshotSettled(win, { path: path.join(shotsDir, '02-applied-highlight-and-card.png') })
 
-  // ④ 回执上的撤销 = 同一个 ⌘Z 栈
-  await clickOrFail(receipt.getByRole('button', { name: copy('common.undo') }).first(), '收据上的撤销')
+  // ④ 卡底下的撤销 = 同一个 ⌘Z 栈
+  await clickOrFail(cardUndo, '撤销这 1 处')
   await expect.poll(async () => (await persistedTimeline()).tracks[1].clips.find((clip) => clip.id === 'clip-b').endFrame,
     { message: '撤销必须把时间轴还原', timeout: DEFAULT_TIMEOUT_MS }).toBe(240)
   await expectAbsent(bands.first(), { provenBy: bandsProof, message: '撤掉的改动不该继续高亮' })
   await screenshotSettled(win, { path: path.join(shotsDir, '04-undone.png') })
+
+  // 点「×」回到和 Nomi 的对话：刚才那几句话还在，后面几轮在对话里说。
+  const receipt = agent.locator('[data-v4-block="tool"]').filter({ has: win.locator('[data-v4-receipt-view]') })
+  let receiptProof
+  const backToChat = async () => {
+    await clickOrFail(agent.locator('[data-inspector-close]'), '点「×」回到对话')
+    await expect(win.locator('#editing-surface-assistant'), '右边换回对话').toHaveAttribute('data-editing-side', 'chat')
+  }
+  await backToChat()
+  await expect(agent.getByText(trimAsk), '回到对话，刚才说的那句还在').toBeVisible()
 
   // 放镜头、插镜头、换镜头：各一次调用。盘上的位置、模型收到的回执、撤销三处都要对。
   const pictures = async () => (await persistedTimeline()).tracks.filter((track) => track.type !== 'audio').flatMap((track) => track.clips).map((clip) => [clip.sourceNodeId, clip.startFrame, clip.endFrame, clip.offsetStartFrame]).sort((left, right) => left[1] - right[1])
@@ -285,6 +298,7 @@ try {
     await expect.poll(pictures, { message: `${edit.name}：盘上的画面要落在该在的位置`, timeout: DEFAULT_TIMEOUT_MS }).toEqual(edit.pictures)
     expect(await captionSpan(), `${edit.name}：字幕要跟着自己那一镜`).toEqual(edit.caption)
     await expect(win.locator(PREVIEW_PANEL)).toContainText(`WALK_SHOT_${edit.name}`)
+    receiptProof ??= await proveProbe(receipt.first(), '改过的那一行有「查看」和「撤销」')
     await expect(agent, `${edit.name}：聊天回执要说清放了什么、放在哪；没照要求落下的，说停在哪、为什么`).toContainText(edit.line)
     await expect.poll(() => bands.evaluateAll((nodes) => nodes.map((node) => `${node.dataset.planPreviewBand}:${node.dataset.planPreviewStartFrame}`)),
       { message: `${edit.name}：放上去、换掉、点名挪的那段要高亮，被挤着挪的不标`, timeout: DEFAULT_TIMEOUT_MS }).toEqual(edit.marks)
@@ -357,6 +371,7 @@ try {
   await expect(renderedTitle).toBeVisible()
   await expect(renderedTitle).toHaveCSS('font-family', /Kaiti SC/)
   await screenshotSettled(win, { path: path.join(shotsDir, '04b-visual-applied.png') })
+  await backToChat()
   await clickOrFail(receipt.getByRole('button', { name: copy('common.undo') }).first(), '撤销整批取景与文字')
   await expect.poll(async () => visualState(await persistedTimeline()), { timeout: DEFAULT_TIMEOUT_MS }).toEqual(visualState(beforeVisual))
   await screenshotSettled(win, { path: path.join(shotsDir, '04c-visual-undone.png') })
@@ -399,7 +414,7 @@ try {
   await screenshotSettled(win, { path: path.join(shotsDir, '06-three-ops-applied.png') })
 
   // ⑥ Nomi 收起 = 结果全屏：面板让出位置，叫回入口只剩顶栏最右那颗 Nomi 入口（NomiEntryTopbar 板；原「输入框落到预览下沿」那条坞已删）。
-  await clickOrFail(agent.locator(COLLAPSE_BUTTON), '收起 Nomi（头部形态切到收起）')
+  await collapseAgentPanel(win, '收起 Nomi')
   await expect(win.locator(COLLAPSED_SHELL), '收起后常驻 Agent 仍挂着（不卸载）').toBeAttached({ timeout: DEFAULT_TIMEOUT_MS })
   const dock = win.locator(COLLAPSED_DOCK)
   await expect(dock, '收起后顶栏最右必须有收着的 Nomi 入口').toBeVisible()

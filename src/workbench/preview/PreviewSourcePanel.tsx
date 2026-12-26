@@ -185,7 +185,7 @@ export default function PreviewSourcePanel({ collapsed, onExpand, onCollapse }: 
     <aside className="workbench-preview-source flex h-full w-full min-w-0 flex-col overflow-hidden bg-nomi-paper" aria-label={t('previewSource.aria')}>
       <div className="flex h-12 flex-none items-center gap-1 px-3">
         <div className="flex min-w-0 flex-1 gap-1" role="tablist" aria-label={t('previewSource.aria')}>
-          {(['shots', 'captions'] as const).map((value) => (
+          {([['shots', 'previewSource.tabs.shots'], ['captions', 'previewSource.tabs.captions']] as const).map(([value, label]) => (
             <button
               key={value}
               type="button"
@@ -197,7 +197,7 @@ export default function PreviewSourcePanel({ collapsed, onExpand, onCollapse }: 
               )}
               onClick={() => setTab(value)}
             >
-              {t(`previewSource.tabs.${value}`)}
+              {t(label)}
             </button>
           ))}
         </div>

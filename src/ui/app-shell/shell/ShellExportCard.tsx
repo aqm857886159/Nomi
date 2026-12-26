@@ -47,14 +47,14 @@ export function ShellExportCard({ anchorRef, projectName, onClose }: { anchorRef
             <DesignCheckbox checked={picked.includes(aspect)} onChange={() => setLeft(picked.includes(aspect) ? [...left, aspect] : left.filter((item) => item !== aspect))} />
             <span className="grid flex-none place-items-center" style={{ width: box }}><AspectThumb aspect={aspect} clip={clip} height={thumbHeight(aspect)} /></span>
             <b className="font-semibold">{aspectName(t, aspect)}</b>
-            {aspect === '1:1' ? null : <span className="flex-1 text-right text-caption text-nomi-ink-60">{t(`timelinePreview.aspect.notes.${aspect.replace(':', 'x') as '16x9'}`)}</span>}
+            {aspect === '1:1' ? null : <span className="flex-1 text-right text-caption text-nomi-ink-60">{t(previewRatioOf(aspect).note)}</span>}
           </label>
         ))}
         <div className={line}><span>{t('timelinePreview.exportCard.resolution')}</span>
           <NomiSegmented className="flex-1" ariaLabel={t('timelinePreview.exportCard.resolution')} value={resolution} onChange={(next) => setResolution(next as CompositionResolution)} options={(['720p', '1080p'] as const).map((value) => ({ value, label: value }))} />
         </div>
         <div className={line}><span>{t('timelinePreview.exportCard.quality')}</span>
-          <NomiSegmented className="flex-1" ariaLabel={t('timelinePreview.exportCard.quality')} value={quality} onChange={(next) => setQuality(next as CompositionQuality)} options={(['small', 'standard', 'high'] as const).map((value) => ({ value, label: t(`timelinePreview.exportCard.${value}`) }))} />
+          <NomiSegmented className="flex-1" ariaLabel={t('timelinePreview.exportCard.quality')} value={quality} onChange={(next) => setQuality(next as CompositionQuality)} options={([['small', 'timelinePreview.exportCard.small'], ['standard', 'timelinePreview.exportCard.standard'], ['high', 'timelinePreview.exportCard.high']] as const).map(([value, label]) => ({ value, label: t(label) }))} />
         </div>
         <div className="px-4 pt-2.5">
           <WorkbenchButton autoFocus variant="primary" className="h-[38px] w-full justify-center rounded-panel text-body-sm font-semibold" disabled={!picked.length} data-export-start="true" onClick={() => { onClose(); requestPreviewExport(picked) }}>

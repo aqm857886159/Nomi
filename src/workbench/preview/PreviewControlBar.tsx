@@ -46,8 +46,8 @@ function AspectKinds({ clip, corner, narrow, children }: { clip: TimelineClip | 
   const items = (): WorkbenchMenuNode[] => [{
     kind: 'group', id: 'aspects', labelClassName: 'text-body-sm font-semibold text-nomi-ink',
     label: many ? t('timelinePreview.aspect.addMore') : timelineHasVisualClips(useWorkbenchStore.getState().timeline) ? t('timelinePreview.aspect.add', { name: aspectName(t, viewed) }) : t('timelinePreview.aspect.title'),
-    items: PREVIEW_RATIOS.map(({ value }): WorkbenchMenuNode => {
-      const row = { id: value, label: value, note: t(`timelinePreview.aspect.notes.${value.replace(':', 'x') as '16x9'}`), icon: RATIO_ICONS[value], dataAttributes: { 'data-aspect': value } }
+    items: PREVIEW_RATIOS.map(({ value, note }): WorkbenchMenuNode => {
+      const row = { id: value, label: value, note: t(note), icon: RATIO_ICONS[value], dataAttributes: { 'data-aspect': value } }
       return aspects.includes(value)
         ? { ...row, kind: 'checkbox', checked: true, onCheckedChange: () => { if (many) drop(value) } }
         : { ...row, trailing: <IconPlus aria-hidden="true" />, onSelect: () => { choose(value); if (clip) select(clip.id) } }

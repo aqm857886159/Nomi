@@ -9,7 +9,7 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 //   2 只选一段素材——前后都收得到。
 //   4 停止后改选再发：草稿带回旧选区，改选另一段后发送，请求里是新选的
 //   5 拖动片段：名字后面不带「已变更」，发送带它拖动后的新位置
-//   3 媒体后改选字幕（含 Shift）——只保留字幕，维持既有互斥选择规则。
+//   3 选着素材再 Shift 点字幕——两样都选着，输入框上各一颗芯片，助手两样都收得到。
 // 运行：pnpm run build && NOMI_WALK_LOCALE=zh-CN|en NOMI_WALK_OUT=<目录> node tests/ux/agent-selection-one-home.walk.mjs
 // 结果写进 <目录>/result.json（每个情形：屏幕上写的名字、请求里有没有字幕正文 / 素材名），截图 <目录>/*.png。
 // 拍板图断言：board:AgentSelectionChip/chip.selection（屏幕上写着选中什么，助手就收到什么）
@@ -221,7 +221,7 @@ try {
   const mediaOnly = await sendAndRecord('case2-media-only', 'Case two: shorten this')
   results.push({ case: 'media-only', shown: await shownTitles(), requestHasCaption: mediaOnly.includes(CAPTION_TEXT), requestHasClip: mediaOnly.includes(CLIP_LABEL) })
 
-  // 情形 3：媒体后 Shift 改选字幕——仍只选字幕，维持既有规则，不造混选。
+  // 情形 3：选着素材再 Shift 点字幕——两样都选着，屏幕上写两样，发出去也是两样。
   await clipA.click()
   await caption.click({ modifiers: ['Shift'] })
   await win.waitForTimeout(300)
@@ -242,6 +242,7 @@ try {
   await input.press('Enter')
   const queued = agent.locator(QUEUE_ROW).filter({ hasText: reselectPrompt })
   await expect(queued, 'queued instruction').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
+  await expectComposerText(input, '', 'the queued instruction left the composer')
   await clickOrFail(queued.getByRole('button', { name: /取消这条指令|Cancel this instruction/ }), 'cancel the queued instruction')
   await expectComposerText(input, reselectPrompt, 'draft restored into the composer')
   const clipB = await clipByTime(timelinePanel.locator('[data-testid="timeline-clip"]'), 1)
@@ -298,7 +299,8 @@ try {
     expect(results[0].requestHasCaption, '只选字幕时，助手这一轮收得到字幕正文').toBe(true)
     expect(results[0].shown, '只选字幕时屏幕上写的就是这一句').toEqual([CAPTION_TEXT])
     expect(results[1].requestHasClip, '只选素材时，助手收得到素材名').toBe(true)
-    expect(results[2].requestHasCaption && !results[2].requestHasClip, '视频和字幕仍互斥，只发送当前字幕').toBe(true)
+    expect(results[2].shown, '选着素材再 Shift 点字幕，屏幕上写着两样').toEqual([CLIP_LABEL, CAPTION_TEXT])
+    expect(results[2].requestHasCaption && results[2].requestHasClip, '选着两样，发出去也是两样').toBe(true)
     expect(results[3].requestHasNewSelection && !results[3].requestHasOldSelection, '停止后改选再发，发出去的是新选的').toBe(true)
     expect(results[4].shownHasChangedMark, '拖动后名字后面不带「已变更」').toBe(false)
     expect(results[4].requestHasClip && results[4].startMsBefore !== undefined && results[4].startMsMoved, '拖动后发送带这段片段的新位置').toBe(true)
@@ -306,6 +308,7 @@ try {
   }
 } catch (error) {
   failure = error
+  await win.screenshot({ path: path.join(out, 'FAIL.png') }).catch(() => undefined)
 }
 fs.writeFileSync(path.join(out, 'result.json'), JSON.stringify({ locale, viewport, targetResults, commit: process.env.NOMI_WALK_COMMIT ?? '', results, failure: failure ? String(failure.stack ?? failure) : undefined }, null, 2))
 fs.writeFileSync(path.join(out, 'requests.json'), JSON.stringify({ requests: fixture.requests, unexpected: fixture.unexpected }, null, 2))
