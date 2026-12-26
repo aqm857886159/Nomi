@@ -3,16 +3,6 @@
   "note": "根因合同 shared_boundaries 声明过的 owner 的处置台账。由 scripts/check-boundary-owners.mjs 逐条核对。本文件只能手改：没有 --update，红了不许一键洗绿。2026-11-24 U-2：2026-10-02-paid-submit-no-blind-resend 的 submitOnce 仍在原锚。受理后的补记和结果未知时禁止机器重交由同一出口执行，故障证据见 2026-11-24-u2-paid-submission-recovery。",
   "reanchored": [
     {
-      "contract": "docs/fixes/2026-10-30-typecheck-selector-js.root-cause.json",
-      "path": "scripts/lib/typecheckCoverage.mjs",
-      "symbol": "touchesTypecheck",
-      "anchor": {
-        "path": "scripts/lib/typecheckProjects.mjs",
-        "symbol": "TYPECHECK_INPUT"
-      },
-      "reason": "按编译器文件清单挑工程的判据漏过只经 import 进工程的文件，整套删除。现在动过任何代码、JSON 或锁文件就全部工程都跑，不再有按文件的取舍；「没有第二份扩展名清单决定哪些源码算数」由这一个正则守。"
-    },
-    {
       "contract": "docs/fixes/2026-09-14-settings-allowlist-default-deny.root-cause.json",
       "path": "electron/settings/automationPolicyContract.ts",
       "symbol": "normalizeAutomationPolicySettings",
@@ -1513,6 +1503,12 @@
     }
   ],
   "retirements": [
+    {
+      "contract": "docs/fixes/2026-10-30-typecheck-selector-js.root-cause.json",
+      "path": "scripts/lib/typecheckCoverage.mjs",
+      "symbol": "touchesTypecheck",
+      "reason": "按编译器文件清单挑工程的判据漏过只经 import 进工程的文件，整套删除。现在动过任何代码、JSON 或锁文件就全部工程都跑，不再有按文件挑选这件事，「只由实际根清单决定、不按扩展名预筛」这条不变量随之不再适用。"
+    },
     {
       "contract": "docs/fixes/2026-09-09-process-feedback-overlay-collision.root-cause.json",
       "path": "src/workbench/generationCanvas/nodes/ConvertShotToVideoButton.tsx",
