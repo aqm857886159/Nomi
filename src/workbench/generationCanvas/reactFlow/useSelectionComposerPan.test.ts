@@ -453,24 +453,48 @@ it('includes a corner-registered peek figure in overlay rects and computes exact
   }
 
   // 700×720 window with 60px rail, 8px gutter, 44px topbar, and 1-video-track expanded timeline (175px) → 632×493 stage.
+  // TimelineMiniPreviewLive (src/workbench/timeline/TimelineMiniPreview.tsx): w-[248px] border-box + 1px border (2px) → 246px inner width;
+  // header py-1.5 (12px) + h-5 collapse button (20px) = 32px; aspect-video (16:9) of 246px = 138.375px → 172.375px total height.
   const narrowStage = rectOf(0, 0, 632, 493)
-  const miniPreviewRect = rectOf(372, 313, 620, 481)
+  const cornerRight = narrowStage.right - 12 // right-3
+  const cornerBottom = narrowStage.bottom - 12 // bottom-3
+  const cornerGap = 8 // gap-2
+  const miniPreviewWidth = 248
+  const miniPreviewBorder = 2
+  const miniPreviewHeaderHeight = 32
+  const miniPreviewHeight = miniPreviewBorder + miniPreviewHeaderHeight + ((miniPreviewWidth - miniPreviewBorder) * 9) / 16
+  const miniPreviewRect = rectOf(cornerRight - miniPreviewWidth, cornerBottom - miniPreviewHeight, cornerRight, cornerBottom)
   const liftedToolbarRect = rectOf(16, 393, 368, 433)
-  const stackedCapsuleRect = cornerDockRect(620, 305, 'idle')
+  expect(miniPreviewRect.height).toBe(172.375)
+  expect(miniPreviewRect.top).toBe(308.625)
 
   const miniPreview = makeDock(miniPreviewRect)
   const liftedToolbar = makeDock(liftedToolbarRect)
-  const unregisteredCapsule = makeDock(stackedCapsuleRect, false)
-  const registeredCapsule = makeDock(stackedCapsuleRect, true)
-
+  const unregisteredCapsule = makeDock(cornerDockRect(cornerRight, miniPreviewRect.top - cornerGap, 'idle'), false)
   const narrowWithoutCapsule = makeHost(narrowStage, [miniPreview, liftedToolbar, unregisteredCapsule])
-  const narrowWithCapsule = makeHost(narrowStage, [miniPreview, liftedToolbar, registeredCapsule])
   expect(collectCanvasOverlayRects(narrowWithoutCapsule, narrowStage)).toEqual([boxOf(miniPreviewRect), boxOf(liftedToolbarRect)])
-  expect(collectCanvasOverlayRects(narrowWithCapsule, narrowStage)).toEqual([boxOf(miniPreviewRect), boxOf(liftedToolbarRect), boxOf(stackedCapsuleRect)])
-  // Mini preview cuts top to 313 (632×313 > 372×493); the stacked peek figure then cuts right to 620 - figureW (≈565.58).
-  expect(editingView(narrowWithoutCapsule)).toEqual({ left: 0, top: 0, width: 632, height: 313 })
-  expect(editingView(narrowWithCapsule)).toEqual({ left: 0, top: 0, width: stackedCapsuleRect.left, height: 313 })
-  expect(editingView(narrowWithCapsule).width).toBeCloseTo(565.58, 2)
+  // Mini preview cuts top to 308.625 (632×308.625 = 195,051 > 372×493 = 183,396).
+  expect(editingView(narrowWithoutCapsule)).toEqual({ left: 0, top: 0, width: 632, height: 308.625 })
+
+  // Stacked above the mini preview (bottom = 300.625), all three corner poses (idle ≈54.10px, needs-confirm ≈63.10px,
+  // failed clamped to 44px hit target) sit along the right edge, so cutting right to 620 - figureW (≈565.58) beats cutting top.
+  const narrowPoses: readonly [NomiAgentPose, number][] = [
+    ['idle', 246.53],
+    ['needs-confirm', 237.53],
+    ['failed', 256.63],
+  ]
+  for (const [pose, expectedTop] of narrowPoses) {
+    const stackedCapsuleRect = cornerDockRect(cornerRight, miniPreviewRect.top - cornerGap, pose)
+    expect(stackedCapsuleRect.top).toBeCloseTo(expectedTop, 2)
+    const narrowWithCapsule = makeHost(narrowStage, [miniPreview, liftedToolbar, makeDock(stackedCapsuleRect, true)])
+    expect(collectCanvasOverlayRects(narrowWithCapsule, narrowStage)).toEqual([
+      boxOf(miniPreviewRect),
+      boxOf(liftedToolbarRect),
+      boxOf(stackedCapsuleRect),
+    ])
+    expect(editingView(narrowWithCapsule)).toEqual({ left: 0, top: 0, width: stackedCapsuleRect.left, height: miniPreviewRect.top })
+    expect(editingView(narrowWithCapsule).width).toBeCloseTo(565.58, 2)
+  }
 
   // 1280×800 wide stage (timeline collapsed): corner column sits at right-3 bottom-3 (1268, 788).
   // Taller peek poses (idle ≈54.10px → top ≈733.90, needs-confirm ≈63.10px → top ≈724.90) rise above the 744px toolbar top,
