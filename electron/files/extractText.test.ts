@@ -26,7 +26,8 @@ describe("extractTextFromBytes (real libs)", () => {
 // 样本是提交进仓的真实文件，期望值是升级前（SheetJS 0.18.5）读出来的原文：换解析库版本不许改变创作者看到的一个字。
 const SHEETS = join(__dirname, "__fixtures__", "sheets");
 const expected = JSON.parse(readFileSync(join(SHEETS, "expected-0.18.5.json"), "utf8"));
-const readSheet = (name: string) => extractTextFromBytes(readFileSync(join(SHEETS, name)), "", name);
+// 盘上加 .bin 后缀：真表格是二进制文件；交给解析器的仍是创作者看到的文件名。
+const readSheet = (name: string) => extractTextFromBytes(readFileSync(join(SHEETS, `${name}.bin`)), "", name);
 
 describe("extractTextFromBytes (spreadsheets)", () => {
   it.each(["multi.xlsx", "multi.xls"])("reads %s exactly as before", async (name) => {
@@ -57,10 +58,9 @@ describe("extractTextFromBytes (hostile spreadsheets)", () => {
     expect(({} as { c?: unknown }).c).toBeUndefined();
   });
 
-  // CVE-2024-22363：样式表里十五万个不闭合的注释开头；旧版本要算好几秒。解析是同步的，只能量耗时。
+  // CVE-2024-22363：样式表里六十万个不闭合的注释开头。解析是同步的，旧版本要回溯两分钟以上，
+  // 修过的版本几十毫秒；判分就是用例本身的超时，不另立一条耗时断言。
   it("does not stall on a backtracking payload", async () => {
-    const started = performance.now();
-    await readSheet("redos.xlsx");
-    expect(performance.now() - started).toBeLessThan(3_000);
-  }, 60_000);
+    expect(await readSheet("redos.xlsx")).not.toBeNull();
+  });
 });

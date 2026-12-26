@@ -51,8 +51,7 @@ jobs:
       - &containerGit
         name: Trust the checked-out workspace inside the browser container
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
-      - &node
-        uses: ./.github/actions/setup-env
+      - uses: ./.github/actions/setup-env
         with:
           package-manager-cache: 'false'
       - uses: ./.github/actions/cache-external-downloads
@@ -161,7 +160,11 @@ jobs:
     steps:
       - *checkout
       - *containerGit
-      - *node
+      - &node
+        uses: ./.github/actions/setup-env
+        with:
+          pnpm: 'false'
+          package-manager-cache: 'false'
       - &download
         uses: actions/download-artifact@v7
         with:
