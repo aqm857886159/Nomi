@@ -58,6 +58,7 @@ import type { ComposerMode, ComposerPopover, PermissionTier, V4ComposerReference
 import { DEFAULT_PERMISSION_TIER, PERMISSION_TIERS } from './agentPanelV4Types'
 
 import { SkillMedia } from '../../skillLibrary/SkillMedia'
+import { isConfirmEnter } from '../../generationCanvas/spend/confirmEnter'
 export { V4ModelPopover, type V4ModelRow } from './AgentPanelV4ModelPopover'
 
 const COMPOSER_INPUT_ATTRIBUTES = { 'data-v4-control': 'input', role: 'textbox', 'aria-multiline': 'true' }
@@ -329,8 +330,7 @@ export function AgentPanelV4Composer({
             if (event.repeat) return
             if (canSend) {
               onSubmit?.(event.altKey ? 'secondary' : 'primary')
-            } else if (!admitting && !openPopover && !chips?.length && draft.getSnapshot() === ''
-              && !event.altKey && !event.metaKey && !event.ctrlKey) {
+            } else if (!admitting && !openPopover && !chips?.length && draft.getSnapshot() === '' && isConfirmEnter(event)) {
               onEmptyEnter?.()
             }
           }

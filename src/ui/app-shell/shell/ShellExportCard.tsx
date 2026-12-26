@@ -1,8 +1,11 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
+import { IconExternalLink } from '@tabler/icons-react'
 import { AnchoredPopover, DesignCheckbox, NomiSegmented, WorkbenchButton } from '../../../design'
+import { getDesktopBridge } from '../../../desktop/bridge'
 import { cn } from '../../../utils/cn'
-import { primaryAspect, selectCompositionQuality, selectCompositionResolution, type CompositionQuality, type CompositionResolution } from '../../../workbench/timeline/composition'
+import { startJianyingHandoff } from '../../../workbench/export/jianying/jianyingHandoff'
+import { primaryAspect, selectCompositionQuality, selectCompositionResolution, selectViewedAspect, type CompositionQuality, type CompositionResolution } from '../../../workbench/timeline/composition'
 import { clipUnderFrame } from '../../../workbench/timeline/kernel/timelineGeometry'
 import { usePlayableClip } from '../../../workbench/timeline/timelinePlaybackUrl'
 import { AspectThumb } from '../../../workbench/preview/PreviewControlBar'
@@ -10,18 +13,21 @@ import { aspectName, previewRatioOf } from '../../../workbench/preview/previewAs
 import { requestPreviewExport } from '../../../workbench/preview/previewExportRequest'
 import { useWorkbenchStore } from '../../../workbench/workbenchStore'
 import type { PreviewAspectRatio } from '../../../workbench/workbenchTypes'
+import { shellChromePlatform } from '../shellGeometry'
 
-/** 点「导出 MP4」出来的小卡：片子留着的几种画幅，勾几种出几条，清晰度和质量也在这里选（设计图 16）。 */
-export function ShellExportCard({ anchorRef, onClose }: { anchorRef: React.RefObject<HTMLElement | null>; onClose: () => void }): JSX.Element {
+/** 点「导出 MP4」出来的小卡：片子留着的几种画幅，勾几种出几条，清晰度和质量也在这里选（设计图 16）；能去剪映的电脑上，最下面还能把正在看的这种送过去。 */
+export function ShellExportCard({ anchorRef, projectName, onClose }: { anchorRef: React.RefObject<HTMLElement | null>; projectName: string; onClose: () => void }): JSX.Element {
   const { t } = useTranslation()
   const timeline = useWorkbenchStore((state) => state.timeline)
   const resolution = useWorkbenchStore(selectCompositionResolution)
   const quality = useWorkbenchStore(selectCompositionQuality)
   const setResolution = useWorkbenchStore((state) => state.setCompositionResolution)
   const setQuality = useWorkbenchStore((state) => state.setCompositionQuality)
+  const viewed = useWorkbenchStore(selectViewedAspect)
   const aspects = timeline.aspects ?? [primaryAspect(timeline)]
   const [left, setLeft] = React.useState<readonly PreviewAspectRatio[]>([])
   const picked = aspects.filter((aspect) => !left.includes(aspect))
+  const jianyingAvailable = shellChromePlatform() === 'mac' && Boolean(getDesktopBridge()?.exports?.sendToJianying)
   const [frame] = React.useState(() => useWorkbenchStore.getState().timelinePlayheadFrame)
   const pictures = timeline.tracks.filter((track) => track.type !== 'audio')
   const shown = clipUnderFrame(pictures, frame)
@@ -54,6 +60,14 @@ export function ShellExportCard({ anchorRef, onClose }: { anchorRef: React.RefOb
           <WorkbenchButton autoFocus variant="primary" className="h-[38px] w-full justify-center rounded-panel text-body-sm font-semibold" disabled={!picked.length} data-export-start="true" onClick={() => { onClose(); requestPreviewExport(picked) }}>
             {picked.length > 1 ? t('timelinePreview.exportCard.start', { count: picked.length }) : t('timelinePreview.exportMp4')}
           </WorkbenchButton>
+          {jianyingAvailable ? (
+            <>
+              <WorkbenchButton className="mt-1.5 h-9 w-full rounded-panel border-0 text-body-sm" data-export-jianying="true" onClick={() => { onClose(); void startJianyingHandoff(projectName) }}>
+                <IconExternalLink />{t('timelinePreview.jianying.continue')}{aspects.length > 1 ? ` · ${aspectName(t, viewed)}` : null}
+              </WorkbenchButton>
+              <p className="m-0 text-center text-caption text-nomi-ink-60">{t('timelinePreview.jianying.oneWay')}</p>
+            </>
+          ) : null}
         </div>
       </div>
     </AnchoredPopover>

@@ -177,8 +177,53 @@ describe('canonical Timeline capability target', () => {
       target: { kind: 'timeline', clipIds: [moving.id] }, preconditions: { timeline: { revision: baseRevision } },
     })
     expect(landed).toMatchObject({ ok: true, applied: true, revision: preview.revision })
-    expect(preview.preview).toMatchObject({ textClips: [existing, { ...moving, startFrame: 20, endFrame: 30 }] })
+    const expected = action === 'add'
+      ? [existing, { ...moving, startFrame: 20, endFrame: 30 }]
+      : [{ ...moving, startFrame: 0, endFrame: 10 }, { ...existing, startFrame: 10, endFrame: 30 }]
+    expect(preview.preview).toMatchObject({ textClips: expected })
     expect(executeTimelineReadTarget({ operation: 'read_timeline' })).toMatchObject(preview.preview as object)
+  })
+
+  it('swaps two captions and rotates three captions through Agent write target in one undoable step', async () => {
+    const initial = [
+      { id: 'c1', text: 'One', style: 'caption' as const, startFrame: 0, endFrame: 30 },
+      { id: 'c2', text: 'Two', style: 'caption' as const, startFrame: 30, endFrame: 60 },
+      { id: 'c3', text: 'Three', style: 'caption' as const, startFrame: 60, endFrame: 90 },
+    ]
+    const base = fixture(initial)
+    useWorkbenchStore.setState({ timeline: base, timelineHistory: createTimelineHistory() })
+    const baseRevision = timelineRevision(base)
+    const rotated = applyEditWrite(await executeTimelineWriteTarget({
+      ...approval,
+      receiptProposalId: 'receipt-rotate-captions',
+      approvalId: 'approval-rotate-captions',
+      input: {
+        operation: 'apply_edit_plan',
+        planId: 'plan-rotate-captions',
+        summary: 'Rotate three captions',
+        baseRevision,
+        operations: [
+          { kind: 'move', clipId: 'c1', startFrame: 30 },
+          { kind: 'move', clipId: 'c2', startFrame: 60 },
+          { kind: 'move', clipId: 'c3', startFrame: 0 },
+        ],
+      },
+      target: { kind: 'timeline', clipIds: ['c1', 'c2', 'c3'] },
+      preconditions: { timeline: { revision: baseRevision } },
+    }))
+    expect(rotated.ok).toBe(true)
+    expect(rotated.notes).toBeUndefined()
+    expect(useWorkbenchStore.getState().timeline.textClips.map((c) => [c.id, c.startFrame, c.endFrame])).toEqual([
+      ['c3', 0, 30],
+      ['c1', 30, 60],
+      ['c2', 60, 90],
+    ])
+    expect(await undoById(rotated.changeId)).toMatchObject({ ok: true, undone: true, revision: baseRevision })
+    expect(useWorkbenchStore.getState().timeline.textClips.map((c) => [c.id, c.startFrame, c.endFrame])).toEqual([
+      ['c1', 0, 30],
+      ['c2', 30, 60],
+      ['c3', 60, 90],
+    ])
   })
 
   it.each([
