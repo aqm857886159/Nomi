@@ -5362,10 +5362,6 @@
       "reason": "生成相关的界面状态"
     },
     {
-      "path": "src/workbench/generation/list/useDisplayShotLabel.ts",
-      "reason": "画布节点和剪辑片库共用镜号订阅，首帧只跟随唯一视频的身份"
-    },
-    {
       "path": "src/workbench/generation/list/storyboardLabels.ts",
       "reason": "生成相关的界面状态"
     },
@@ -7040,10 +7036,6 @@
     {
       "path": "electron/shared/canvas/projectCoverDerive.ts",
       "reason": "Nomi 项目封面选哪一张：先成片版本，再画布第一镜，属项目与镜头领域"
-    },
-    {
-      "path": "src/workbench/assets/useAssetLibrarySource.ts",
-      "reason": "素材抽屉把媒体地址对回 Nomi 镜号、镜头名和版本，请求缓存由 SWR 负责"
     },
     {
       "path": "src/config/offlineCatalogBridge.ts",
@@ -9844,6 +9836,31 @@
       ],
       "whyNotIntegrated": "领域约束：权限回调和调试开关均使用 Electron 原生接口。Nomi 决定哪些会话仅记录权限请求、哪些浏览器配置拒绝请求，以及哪些未打包的开发或端到端测试进程可启用调试端口。",
       "revisitWhen": "当 Nomi 结束会话权限观察期或取消开发及端到端测试的远程调试入口时，复核并删除不再需要的策略分支。"
+    },
+    {
+      "id": "shot-media-display",
+      "capability": "素材抽屉按项目和生成版本显示、搜索镜名，画布和剪辑片库跟随同一镜号",
+      "status": "justified",
+      "paths": [
+        "src/workbench/assets/useAssetLibrarySource.ts",
+        "src/workbench/generation/list/useDisplayShotLabel.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "SWR 条件查询与同键请求去重，已用于读取其他项目的镜名",
+          "source": "https://github.com/vercel/swr/blob/main/src/index/use-swr.ts"
+        },
+        {
+          "name": "Zustand useShallow，两个入口都用它复用浅比较相等的选择结果",
+          "source": "https://github.com/pmndrs/zustand/blob/main/src/react/shallow.ts"
+        },
+        {
+          "name": "TanStack Query 的查询键也能按项目隔离缓存",
+          "source": "https://tanstack.com/query/latest/docs/framework/react/guides/query-keys"
+        }
+      ],
+      "whyNotIntegrated": "查询和订阅已交给 SWR 和 Zustand。换查询库仍要把项目内的生成文件交给 assetShotNames 匹配镜头与版本，导入或归属不唯一时保留文件名。画布和片库通过 selectShotIdentity 找无表首帧唯一对应的视频，再由 resolveDisplayShotLabel 按所属分镜表或已有镜号显示，不能从文件名猜号。",
+      "revisitWhen": "当素材索引能直接返回按项目和结果版本区分的实时镜名，或画布按节点提供含首帧归属的展示镜号时，删掉对应的读取和订阅适配。"
     },
     {
       "id": "browser-test-product-page",
