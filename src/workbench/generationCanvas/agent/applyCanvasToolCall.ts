@@ -6,7 +6,7 @@ import type {
   GenerationCanvasEdgeMode,
   GenerationNodeKind,
 } from '../model/generationCanvasTypes'
-import { getDefaultCategoryForNodeKind, getGenerationNodeDefaultTitle } from '../model/generationNodeKinds'
+import { getDefaultCategoryForNodeKind, getGenerationNodeDefaultTitle, getNodeBaseSize } from '../model/generationNodeKinds'
 import { ANCHOR_META_KEYS } from '../model/anchorBibleKeys'
 import {
   generationCanvasTools,
@@ -420,26 +420,6 @@ export async function applyCanvasToolCall(
       useWorkbenchStore.getState().categories.some((category) => category.id === requestedGroupCategoryId)
         ? requestedGroupCategoryId
         : null
-    const existingCanvasNodes = readGenerationCanvasSnapshot().nodes
-    const storyboardAnchorCount = requestedAnchorCount === null ? null : retainedAnchorCount
-    const plannedLayout =
-      storyboardAnchorCount !== null
-        ? layoutStoryboardNodes(plannedKinds, storyboardAnchorCount, existingCanvasNodes)
-        : layoutPlannedNodes(plannedKinds, existingCanvasNodes)
-    // 整批尽量搬进用户此刻看得见的地方（块内相对位置不动）：以前整批落在「全部已有内容下方」、再请求
-    // 适应全图把画布挪过去——那一挪就是「闪一下、找不到」（2026-09-25）。装不下或会压到已有节点就留在
-    // 原处，由画布边缘提示指路。只在整批落同一个分类时搬（跨分类的批次各分类视口不同，没有同一个「可见区」）。
-    const plannedCategories = new Set(plannedKinds.map((kind) => groupCategoryId ?? getDefaultCategoryForNodeKind(kind)))
-    const layout = plannedCategories.size === 1
-      ? (() => {
-          const categoryId = [...plannedCategories][0]
-          const sizes = plannedKinds.map((kind) => resolveNodeVisualSize({ kind } as Parameters<typeof resolveNodeVisualSize>[0]))
-          const occupied = existingCanvasNodes
-            .filter((node) => (node.categoryId || 'shots') === categoryId && node.position)
-            .map((node) => ({ ...node.position!, ...resolveNodeVisualSize(node) }))
-          return placeBlockInVisibleArea(categoryId, plannedLayout.map((point, index) => ({ ...point, ...sizes[index], kind: plannedKinds[index] })), occupied)
-        })()
-      : plannedLayout
     // agent-artifact 交付：Agent 手写的内容必须先落盘为项目资产（nomi-local://）才能建节点——
     // 节点不塞内联源码（meta.artifact.url 引用资产文件）。落盘是纯 IO，先全部完成再进 store 事务，
     // 任一失败即整批中止（一个计划一次意志；不建「指向不存在文件」的半截节点）。
@@ -471,8 +451,6 @@ export async function applyCanvasToolCall(
     const inputs: CreateGenerationNodeToolInput[] = incoming.map((raw, index) => {
       const node = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {}
       const kind = plannedKinds[index]
-      const positionRecord =
-        node.position && typeof node.position === 'object' ? (node.position as Record<string, unknown>) : null
       const plannedMeta = buildPlannedNodeMeta(node, entryByKey)
       // 参考卡身份透传（分镜方案的角色/场景/道具锚）→ node.meta.referenceSheet，编号分配处据此跳过。
       // 首帧图身份同机制 → node.meta.storyboardKeyframe：创建时不领号，随后共用所属视频的镜号（见下）。
@@ -500,14 +478,6 @@ export async function applyCanvasToolCall(
         structuredMetadata || Object.keys(identityMarks).length
           ? { ...(plannedMeta ?? {}), ...(structuredMetadata ?? {}), ...identityMarks }
           : plannedMeta
-      // 单节点：尊重 agent 指定位置（增量添加可能要贴近某节点），否则同走避让布局。
-      const position =
-        total > 1
-          ? layout[index]
-          : {
-              x: typeof positionRecord?.x === 'number' ? positionRecord.x : layout[index].x,
-              y: typeof positionRecord?.y === 'number' ? positionRecord.y : layout[index].y,
-            }
       // agent-artifact：不走模型/生成 meta，meta.artifact = 落盘资产引用（内容已在上面 deliver 阶段落盘）。
       // 标题由 agent 给（手艺产物的名字就是用户在画布上看到的）；无 prompt（不调模型）。
       if (kind === 'agent-artifact') {
@@ -525,7 +495,6 @@ export async function applyCanvasToolCall(
           title: typeof node.title === 'string' && node.title.trim()
             ? node.title.trim()
             : i18n.t('runtime.nodeRegistry.agent-artifact.indexedTitle', { index: index + 1 }),
-          position,
           ...(total > 1 ? { exactPosition: true } : {}),
           meta: { artifact: { fileType: artifact.fileType, url: artifact.url } },
         }
@@ -541,9 +510,37 @@ export async function applyCanvasToolCall(
             ? node.title.trim()
             : `${getGenerationNodeDefaultTitle(kind)} ${index + 1}`,
         prompt: typeof node.prompt === 'string' ? node.prompt : '',
-        position,
         ...(total > 1 ? { exactPosition: true } : {}),
         ...(meta ? { meta } : {}),
+      }
+    })
+    const existingCanvasNodes = readGenerationCanvasSnapshot().nodes
+    const storyboardAnchorCount = requestedAnchorCount === null ? null : retainedAnchorCount
+    const plannedLayout =
+      storyboardAnchorCount !== null
+        ? layoutStoryboardNodes(inputs, storyboardAnchorCount, existingCanvasNodes)
+        : layoutPlannedNodes(inputs, existingCanvasNodes)
+    // 整批尽量搬进用户此刻看得见的地方（块内相对位置不动）：以前整批落在「全部已有内容下方」、再请求
+    // 适应全图把画布挪过去——那一挪就是「闪一下、找不到」（2026-09-25）。装不下或会压到已有节点就留在
+    // 原处，由画布边缘提示指路。只在整批落同一个分类时搬（跨分类的批次各分类视口不同，没有同一个「可见区」）。
+    const plannedCategories = new Set(plannedKinds.map((kind) => groupCategoryId ?? getDefaultCategoryForNodeKind(kind)))
+    const layout = plannedCategories.size === 1
+      ? (() => {
+          const categoryId = [...plannedCategories][0]
+          const sizes = inputs.map(card => resolveNodeVisualSize({ ...card, size: getNodeBaseSize(card) }))
+          const occupied = existingCanvasNodes
+            .filter((node) => (node.categoryId || 'shots') === categoryId && node.position)
+            .map((node) => ({ ...node.position!, ...resolveNodeVisualSize(node) }))
+          return placeBlockInVisibleArea(categoryId, plannedLayout.map((point, index) => ({ ...point, ...sizes[index], kind: plannedKinds[index] })), occupied)
+        })()
+      : plannedLayout
+    // 单节点：尊重 agent 指定位置（增量添加可能要贴近某节点），否则同走避让布局。
+    const single = total === 1 ? incoming[0] as { position?: { x?: unknown; y?: unknown } } : null
+    const requestedPosition = single?.position
+    inputs.forEach((input, index) => {
+      input.position = {
+        x: typeof requestedPosition?.x === 'number' ? requestedPosition.x : layout[index].x,
+        y: typeof requestedPosition?.y === 'number' ? requestedPosition.y : layout[index].y,
       }
     })
     assertWritable()

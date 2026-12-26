@@ -59,6 +59,16 @@ export function edgeLabelTransform(labelX: number, labelY: number, zoom: number)
   return `translate(-50%, -50%) translate(${labelX}px, ${labelY}px) scale(${inverseViewportScale(zoom)})`
 }
 
+// Only selected shells subscribe to zoom. Round up to whole canvas pixels before rasterization.
+export function selectionOutline(zoom: number) {
+  if (zoom >= 1) return undefined
+  return {
+    outlineStyle: 'solid',
+    outlineColor: 'var(--nomi-ink)',
+    outlineWidth: Math.ceil(2 * inverseViewportScale(zoom)),
+  } as const
+}
+
 export type ShotTableZoomDensity = 'full' | 'compact' | 'card'
 
 /** 分镜表三档的边界（拍板稿图 4：远 < 45% · 中 45%–80% · 近 ≥ 80%）。档位判定只在这里。 */

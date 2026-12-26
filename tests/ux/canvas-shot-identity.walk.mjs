@@ -35,7 +35,7 @@ const run = await launchNomiApp({ name: 'canvas-shot-identity', projectsDir, set
   'nomi:locale:v1': 'zh-CN', 'nomi-color-scheme': 'light', 'nomi:splash:v1': 'seen', 'nomi:journey-tour:v1': 'seen', 'nomi:canvas-gesture-hint:v1': 'seen',
 } })
 const page = run.win
-const labels = () => page.locator('[data-node-id]').evaluateAll(elements => elements.map(el => ({ id: el.getAttribute('data-node-id'), label: el.querySelector('[data-shot-number]')?.textContent ?? '' })))
+const labels = () => page.locator('[data-node-id]').evaluateAll(elements => elements.map(el => ({ id: el.getAttribute('data-node-id'), kind: el.getAttribute('data-kind'), label: el.querySelector('[data-node-label-row]')?.textContent ?? '' })))
 let mcp
 const results = { paidCalls: 0, providerCalls: 0, limitation: 'Persisted legacy graph and real photographed media; no paid generation or LLM turn. MCP reads are real tools.', tasks: [] }
 async function openProject() {
@@ -45,14 +45,14 @@ async function openProject() {
   await expect(page.locator('[data-node-id="original-frame"]')).toBeVisible()
 }
 async function assertLabel(id, label) {
-  await expect(page.locator(`[data-node-id="${id}"] [data-shot-number]`)).toHaveText(label)
+  await expect(page.locator(`[data-node-id="${id}"] [data-node-label-row]`)).toHaveText(label)
 }
 try {
   await openProject()
   await collapseAgentPanel(page, '收起助手面板')
-  await assertLabel('original-frame', '镜头 1 · 首帧图')
-  await assertLabel('original-video', '镜头 1 · 视频')
-  await assertLabel('independent-legacy-conflict', '镜头 2')
+  await assertLabel('original-frame', 'original-frame')
+  await assertLabel('original-video', 'original-video')
+  await assertLabel('independent-legacy-conflict', 'independent-legacy-conflict')
   for (const id of ['original-frame', 'original-video']) await expect.poll(() => page.locator(`[data-node-id="${id}"] img, [data-node-id="${id}"] video`).first().evaluate(el => (el.naturalWidth || el.videoWidth || 0) > 0)).toBe(true)
   results.tasks.push({ task: 'legacy restore repairs conflict, preserves paired identity', labels: await labels() })
   await page.screenshot({ path: path.join(output, '01-paired-restored-zh.png') })
@@ -63,10 +63,10 @@ try {
   await page.keyboard.press(`${mod}+v`)
   await expect(page.locator('[data-node-id]')).toHaveCount(5)
   const copied = (await labels()).filter(item => !nodes.some(node => node.id === item.id))
-  expect(copied.map(item => item.label).sort()).toEqual(['镜头 3 · 视频', '镜头 3 · 首帧图'].sort())
+  expect(copied.map(item => item.kind).sort()).toEqual(['image', 'video'])
   results.tasks.push({ task: 'real keyboard copy/paste creates a new paired shot', labels: copied })
-  // Move the selected copies into free canvas space so every badge is actually visible.
-  const copiedFrame = copied.find(item => item.label.includes('首帧图'))
+  // Move the selected copies into free canvas space so every title is actually visible.
+  const copiedFrame = copied.find(item => item.kind === 'image')
   const copyBox = await page.locator(`[data-node-id="${copiedFrame.id}"]`).boundingBox()
   await page.mouse.move(copyBox.x + copyBox.width / 2, copyBox.y + copyBox.height / 2)
   await page.mouse.down()
@@ -84,8 +84,8 @@ try {
   await page.locator('[data-settings-locale="en"]').click()
   await page.keyboard.press('Escape')
   await expect(page.locator('[data-settings-dialog]')).toBeHidden()
-  await assertLabel('original-frame', 'Shot 1 · First frame')
-  await assertLabel('original-video', 'Shot 1 · Video')
+  await assertLabel('original-frame', 'original-frame')
+  await assertLabel('original-video', 'original-video')
   results.tasks.push({ task: 'English labels', labels: await labels() })
   await page.screenshot({ path: path.join(output, '03-paired-en.png') })
   mcp = spawnMcpStdioClient({ settingsDir: run.settingsDir, userDataDir: run.userDataDir, projectsDir, capabilityDir: run.capabilityDir,
@@ -99,8 +99,8 @@ try {
   const graph = read.json ?? read.outcome
   const readFrame = graph.nodes.find(item => item.id === copiedFrame.id)
   const readVideo = graph.nodes.find(item => copied.some(copy => copy.id === item.id) && item.shotRole === 'video')
-  expect(readFrame.shotIndex).toBe(3)
-  expect(readVideo.shotIndex).toBe(3)
+  expect(readFrame).not.toHaveProperty('shotIndex')
+  expect(readVideo).not.toHaveProperty('shotIndex')
   expect(readFrame.shotRole).toBe('first_frame')
   expect(readFrame.shotOwnerNodeIds).toEqual([readVideo.id])
   expect(readVideo.id).not.toBe('original-video')

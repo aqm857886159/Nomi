@@ -15,10 +15,10 @@
     { "pr": 2130, "title": "Gate promotion on Nightly and blocker PRs" },
     { "pr": 2131, "title": "Use shot addresses for gate decisions" },
     { "pr": 2148, "title": "Require the full interaction checkup receipt before promotion" },
-    { "id": "A-mcp-sdk", "status": "pending", "title": "Replace hand-written MCP transport with the official SDK; conformance in CI" },
-    { "id": "A-agent-tools", "status": "pending", "title": "Converge agent tool design on mature references" },
-    { "id": "H8-reference-first", "status": "pending", "title": "Gate fixes in generic self-written zones on open-source precedent" },
-    { "id": "B-electron45", "status": "pending", "title": "Upgrade Electron 43 to 45 before 43 reaches end of support" },
-    { "id": "U-overlay-adopt", "status": "pending", "title": "Replace hand-written modal and Escape layering with a mature overlay library" }
+    { "pr": 2380, "title": "Reuse official MCP SDK primitives in the HTTP bridge and server" },
+    { "pr": 2182, "title": "Converge agent tool design on mature references" },
+    { "pr": 2181, "title": "Gate fixes in generic self-written zones on open-source precedent" },
+    { "pr": 2192, "title": "Upgrade Electron 43 to 45 before 43 reaches end of support" },
+    { "pr": 2186, "title": "Replace hand-written modal and Escape layering with a mature overlay library" }
   ]
 }
