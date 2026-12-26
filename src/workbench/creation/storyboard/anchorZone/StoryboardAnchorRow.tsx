@@ -27,6 +27,7 @@ import type { AnchorCardRuntime } from '../exec/storyboardRowStatus'
 import { storyboardFailureCopy } from '../exec/storyboardFailureCopy'
 import StoryboardRowShell from '../shotRow/StoryboardRowShell'
 import ShotReferenceStrip from '../shotRow/ShotReferenceStrip'
+import { useReferenceNotice } from '../shotRow/useShotReferences'
 import StoryboardComposerParams from '../shotRow/StoryboardComposerParams'
 import { storyboardModelPick } from '../shotRow/storyboardComposerModel'
 import { removeBinding } from '../shotRow/shotReferenceSlots'
@@ -116,6 +117,7 @@ export default function StoryboardAnchorRow({
   const orderedVendorKeys = useVendorPreferenceOrder()
   const modelOption = findModelOptionByIdentifier(modelOptions, anchor.modelKey, anchor.modelVendor, orderedVendorKeys)
   const resolved = resolveShotArchetypeMode(modelOption, anchor)
+  const referenceNotice = useReferenceNotice()
   const [menuOpen, setMenuOpen] = React.useState(false)
   const [menuAnchor, setMenuAnchor] = React.useState({ left: 0, top: 0, width: 0, height: 0 })
   const menuTriggerRef = React.useRef<HTMLButtonElement>(null)
@@ -227,6 +229,7 @@ export default function StoryboardAnchorRow({
                 })
               }}
               canSwitchMode={!runtime.resultUrl && !runtime.generating}
+              notice={referenceNotice}
               layout={portrait
                 ? { placement: 'right', columnWidth: visualColumnWidth(filmBox), frameWidth: filmBox.width, frameHeight: filmBox.height }
                 : { placement: 'below', width: filmBox.width }}

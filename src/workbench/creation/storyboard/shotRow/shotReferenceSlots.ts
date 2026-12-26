@@ -9,7 +9,7 @@ import {
 } from '../../../generationCanvas/nodes/controls/archetypeMeta'
 import { isImageUploadSlot, referenceListPatch } from '../../../generationCanvas/nodes/controls/referenceList'
 import { translateModelDisplayText } from '../../../../i18n/modelDisplayText'
-import { droppedMentionUrls, mentionUrlsInOrder, removeMention } from '../../../assets/promptMentions'
+import { removeMention } from '../../../assets/promptMentions'
 import { mediaKindFromExtension } from '../../../../../electron/assets/mediaTypes'
 
 /**
@@ -101,8 +101,8 @@ export function appendBinding(
 }
 
 /**
- * 一张图放进哪个槽（参考条的「+」和提示词里多出来的图都问它）：数组参考槽优先，其次第一个空的单张槽
- * （首帧 → 尾帧），都满了就是第一个单张槽（「+」再放就是换掉它；提示词里多出来的图不换，见 `followMentions`）。
+ * 一张图放进哪个槽：数组参考槽优先，其次第一个空的单张槽（首帧 → 尾帧），都满了就是第一个单张槽
+ * （「+」再放就是换掉它；提示词里多出来的图不换，见 `placeReference`）。
  */
 export function slotForReference(mode: ArchetypeMode | null, bindings: ReferenceBindingMap | undefined, kind: AssetKind): ArchetypeReferenceSlot | null {
   const accepting = (mode?.slots ?? []).filter((slot) => referenceSlotAccept(slot.kind) === kind)
@@ -178,7 +178,7 @@ export function referenceFromAddress(url: string): ShotReferencePick {
 }
 
 /** 这几张图的绑定在所有槽里都拿走；没有变化 → 原样返回同一个对象。 */
-function dropBindingsForUrls(bindings: ReferenceBindingMap | undefined, urls: readonly string[]): ReferenceBindingMap | undefined {
+export function dropBindingsForUrls(bindings: ReferenceBindingMap | undefined, urls: readonly string[]): ReferenceBindingMap | undefined {
   if (!bindings || urls.length === 0) return bindings
   const dropped = new Set(urls)
   let changed = false
@@ -189,35 +189,6 @@ function dropBindingsForUrls(bindings: ReferenceBindingMap | undefined, urls: re
     next[key] = kept
   }
   return changed ? next : bindings
-}
-
-/**
- * 字变了，参考列跟着变。打 @、粘贴、撤销回来、删掉，都是这一条路：
- * - 少一枚 → 那张图从参考列拿走；没被 @ 过、只摆在参考列里的不受影响；
- * - 多一枚 → 放进参考列；
- * - 放不下的列在 `refused`（这个模式收不了、数组槽满了、单张的槽已经有图——不替他换掉摆好的首帧），
- *   编辑器当场把它从字里去掉（`PromptEditor` 的 `refusedMentions`）；
- * - 两版都有的不碰：老项目里字里有、参考列里没有的那枚，改别的字不会动它。
- */
-export function followMentions(
-  mode: ArchetypeMode | null,
-  latest: Pick<PlanShot, 'prompt' | 'referenceBindings'>,
-  nextPrompt: string,
-  referenceByUrl: (url: string) => ShotReferencePick,
-): { bindings: ReferenceBindingMap | undefined; refused: string[] } {
-  let bindings = dropBindingsForUrls(latest.referenceBindings, droppedMentionUrls(latest.prompt, nextPrompt))
-  const refused: string[] = []
-  const before = new Set(mentionUrlsInOrder(latest.prompt))
-  for (const url of mentionUrlsInOrder(nextPrompt)) {
-    if (before.has(url) || boundUrls(bindings).has(url)) continue
-    const { kind, ...binding } = referenceByUrl(url)
-    const slot = slotForReference(mode, bindings, kind)
-    const taken = slot && !slotAsArray(slot) && bindingsOf(bindings, slot.kind).length > 0
-    const result = slot && !taken ? appendBinding(bindings, slot, binding, kind) : null
-    if (result?.status === 'added') bindings = result.next
-    else refused.push(url)
-  }
-  return { bindings, refused }
 }
 
 export function reorderShotBinding(

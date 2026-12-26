@@ -38,7 +38,9 @@ import StoryboardFrameActions from './StoryboardFrameActions'
 import StoryboardVariantsDrawer from './StoryboardVariantsDrawer'
 import ShotReferenceStrip from './ShotReferenceStrip'
 import { modeDisplayLabel, referenceCapableSibling } from './shotReferenceCells'
-import { followMentions, referenceFromAddress, removeReferenceWithMention, type ShotReferencePick } from './shotReferenceSlots'
+import { referenceFromAddress, removeReferenceWithMention, type ShotReferencePick } from './shotReferenceSlots'
+import { followMentions, type ReferenceRow } from './shotReferencePlacement'
+import { useReferenceEdits, useReferenceNotice } from './useShotReferences'
 import { ReferenceNamesContext, clipReferenceName, dedupeChipNames } from '../../../assets/referenceNames'
 import ShotComposerBar from './ShotComposerBar'
 import PromptSkeletonSegments from './PromptSkeletonSegments'
@@ -219,14 +221,20 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
   const { variantId } = modelChoiceOnNode(shot, exec?.node)
   const resolved = resolveShotArchetypeMode(modelOption, { modeId: shot.modeId, variantId })
   const resolvedMode = resolved?.mode ?? null
-  // 行上摆着、当前模式用不上的参考图：一句话点名（模式名与下拉同一个出口；换哪个模式才带得上也说出来）。
-  const ignoredNames = (exec?.ignoredAnchors ?? []).map((anchor) => anchor.name).join(t('storyboardEditor.anchorPolicy.nameSeparator'))
+  // 当前模式用不上的参考图：一句话点名（模式名与下拉同一个出口；换哪个模式才带得上也说出来）。
+  // 行上摆着的、想从提示词里放进来的，说的是同一句；模型认不出方式时说模型。
   const ignoredSwitch = resolvedMode ? referenceCapableSibling(resolvedMode, resolved?.archetype ?? null) : undefined
-  const ignoredReferenceNotice = resolvedMode && ignoredNames
-    ? ignoredSwitch
-      ? t('storyboardEditor.anchorPolicy.rowIgnored', { names: ignoredNames, mode: modeDisplayLabel(resolvedMode), other: ignoredSwitch.modeLabel })
-      : t('storyboardEditor.anchorPolicy.rowIgnoredNoAlt', { names: ignoredNames, mode: modeDisplayLabel(resolvedMode) })
-    : null
+  const unusedReferenceText = (names: string): string => {
+    const mode = resolvedMode ? modeDisplayLabel(resolvedMode) : modelOption?.label
+    if (!mode) return t('storyboardEditor.anchorPolicy.catalogMissing', { index: shot.index })
+    return ignoredSwitch
+      ? t('storyboardEditor.anchorPolicy.rowIgnored', { names, mode, other: ignoredSwitch.modeLabel })
+      : t('storyboardEditor.anchorPolicy.rowIgnoredNoAlt', { names, mode })
+  }
+  const ignoredNames = (exec?.ignoredAnchors ?? []).map((anchor) => anchor.name).join(t('storyboardEditor.anchorPolicy.nameSeparator'))
+  const referenceRow: ReferenceRow = { mode: resolvedMode, archetype: resolved?.archetype ?? null, canSwitchMode: !exec?.resultUrl && exec?.status !== 'generating' }
+  const referenceNotice = useReferenceNotice()
+  const editReferences = useReferenceEdits(onUpdate, referenceRow.canSwitchMode)
 
 
   /**
@@ -379,7 +387,7 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
       {exec?.node ? <StoryboardOverrideBadge node={exec.node} shot={shot} modelOptions={modelOptions} onResolve={(field, action) => resolveStoryboardOverride(exec.node!.id, field, action)} /> : null}
       {exec?.ignoredAnchors?.length ? (
         <span className="text-micro text-nomi-ink-40" data-storyboard-anchor-ignored={shot.index} title={exec.ignoredAnchors.map(anchor => `${anchor.name}: ${anchor.reason}`).join('\n')}>
-          {ignoredReferenceNotice}
+          {resolvedMode && ignoredNames ? unusedReferenceText(ignoredNames) : null}
         </span>
       ) : null}
 
@@ -431,19 +439,21 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
           </div>
         ) : null}
         <ShotReferenceStrip
-          mode={resolvedMode}
-          archetype={resolved?.archetype ?? null}
+          mode={referenceRow.mode}
+          archetype={referenceRow.archetype}
           bindings={shot.referenceBindings}
-          onEdit={onUpdate}
+          onEdit={editReferences}
           onRemove={(slotKey, url) => {
-            onUpdate((latest) => {
+            referenceNotice.clear()
+            editReferences((latest) => {
               const next = removeReferenceWithMention(latest.prompt, latest.referenceBindings, slotKey, url)
               return next ? { referenceBindings: next.bindings, ...(next.prompt !== latest.prompt ? { prompt: next.prompt } : {}) } : {}
             })
           }}
           onInsertMention={mentionSearch ? insertMention : undefined}
           onTriggerMention={mentionSearch ? triggerAtMention : undefined}
-          canSwitchMode={!exec?.resultUrl && exec?.status !== 'generating'}
+          canSwitchMode={referenceRow.canSwitchMode}
+          notice={referenceNotice}
           planned={exec?.plannedFirstFrame ?? null}
           layout={{ placement: 'above' }}
         />
@@ -453,10 +463,10 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
           profile={storyboardProfile}
           ranges={shot.promptSegments}
           onChange={(edit) => {
-            onUpdate((latest) => {
+            referenceNotice.clear()
+            editReferences((latest) => {
               const { prompt: nextPrompt, ranges } = edit(latest)
-              const { bindings } = followMentions(resolvedMode, latest, nextPrompt, referenceByUrl)
-              return { prompt: nextPrompt, promptSegments: ranges, ...(bindings !== latest.referenceBindings ? { referenceBindings: bindings } : {}) }
+              return { prompt: nextPrompt, promptSegments: ranges, ...followMentions(referenceRow, latest, nextPrompt, referenceByUrl).patch }
             })
           }}
           editorProps={{
@@ -468,7 +478,14 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
             mentionSearch,
             refusedMentions: (nextPrompt) => {
               const latest = onUpdate(() => ({}))
-              return latest ? followMentions(resolvedMode, latest, nextPrompt, referenceByUrl).refused : []
+              const refused = latest ? followMentions(referenceRow, latest, nextPrompt, referenceByUrl).refused : []
+              const [first] = refused
+              // 去掉图的这一笔马上也会走到 onChange，那里先清掉上一句；说话排在它后面。
+              if (first) queueMicrotask(() => {
+                if (first.status === 'no-slot') referenceNotice.show(unusedReferenceText(first.name || t('storyboardEditor.unnamed')))
+                else referenceNotice.showRefused(first)
+              })
+              return refused.map((reference) => reference.url)
             },
             onMentionSelect,
             mentionUpload,

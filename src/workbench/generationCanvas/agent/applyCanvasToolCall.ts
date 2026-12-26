@@ -276,8 +276,11 @@ export async function applyCanvasToolCall(
   if (toolName === 'nomi_canvas_plan' && operation === 'patch_shots') {
     const store = useWorkbenchStore.getState()
     const targetDocumentId = documentId ?? store.activeDocumentId
-    const targetDesign = store.storyboardDesignsByDocumentId[targetDocumentId]?.find((item) => item.id === (storyboardId ?? store.activeStoryboardId))
-      ?? store.storyboardDesignsByDocumentId[targetDocumentId]?.[0]
+    const designs = store.storyboardDesignsByDocumentId[targetDocumentId] ?? []
+    // 读哪一份、写哪一份在这里定一次。点了名的那份不在了就停下，不改到别的一份上去。
+    const targetDesign = storyboardId
+      ? designs.find((item) => item.id === storyboardId)
+      : designs.find((item) => item.id === store.activeStoryboardId) ?? designs[0]
     if (!targetDesign?.plan) {
       throw Object.assign(new Error('Generate a storyboard plan for this document before editing shots.'), {
         code: 'capability_target_stale',
@@ -288,8 +291,7 @@ export async function applyCanvasToolCall(
     const seen = targetDesign.plan
     let preview = previewStoryboardPatchShots(seen, input)
     const withModelNames = await planModelNameResolver(preview.nextPlan, seen)
-    const designId = storyboardId ?? store.activeStoryboardId ?? targetDesign.id
-    const updatedDesign = inCtx(() => store.editStoryboardPlan({ documentId: targetDocumentId, designId, syncSource: true }, (latest) => {
+    const updatedDesign = inCtx(() => store.editStoryboardPlan({ documentId: targetDocumentId, designId: targetDesign.id, syncSource: true }, (latest) => {
       const now = previewStoryboardPatchShots(latest, input, seen)
       const nextPlan = withModelNames(now.nextPlan, latest)
       preview = { ...now, nextPlan }

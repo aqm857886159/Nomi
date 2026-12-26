@@ -1,7 +1,6 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { isProjectExecutionContextCurrent, isProjectImportCancellation, withProjectAction } from '../../../project/projectCanvasReadSurface'
-import { notify } from '../../../../ui/notificationPolicy'
 import { useOpenProjectId } from '../../../project/useOpenProjectId'
 import { AnchoredPopover } from '../../../../design'
 import AssetTile, { AssetAddTile } from '../../../assets/AssetTile'
@@ -13,9 +12,9 @@ import { assetUrl } from '../../../generationCanvas/nodes/controls/parameterCont
 import { referenceSlotAccept } from '../../../generationCanvas/nodes/controls/archetypeMeta'
 import type { ArchetypeMode, ArchetypeReferenceSlot, ModelArchetype } from '../../../../../electron/shared/modelArchetypes/types'
 import { translateModelDisplayText } from '../../../../i18n/modelDisplayText'
-import { appendBinding, bindingsOf, slotForReference, type ReferenceBindingMap } from './shotReferenceSlots'
-import type { PlanShot } from '../../../generationCanvas/agent/storyboardPlan'
-import { imageReferenceMode } from '../exec/storyboardAutoReference'
+import { bindingsOf, type ReferenceBindingMap } from './shotReferenceSlots'
+import { modeTakingReferences, placeReference, type ReferenceOwner, type RefusedReference } from './shotReferencePlacement'
+import type { ReferenceNotice } from './useShotReferences'
 import type { PlannedFirstFrame } from '../exec/storyboardRowStatus'
 import { IconPhoto } from '../../../../vendor/tablerIcons'
 import { useStoryboardRowNarrow } from './storyboardRowDensity'
@@ -36,18 +35,9 @@ import { densityBox } from './shotFrameGeometry'
  * 「+」照样在，选完素材 = 切到那个模式再放进去（设计卡 §B 方案 A）。没有这样的模式就不摆「+」。
  */
 
-const WRONG_KIND_KEY: Record<'image' | 'video' | 'audio', string> = {
-  image: 'storyboardEditor.row.slotAccepts.image',
-  video: 'storyboardEditor.row.slotAccepts.video',
-  audio: 'storyboardEditor.row.slotAccepts.audio',
-}
-
 const GAP = 4
 /** 竖版时预览框与右边参考带之间的间距（视觉列内）。 */
 const RIGHT_GAP = 8
-
-/** 参考条碰得到的两样：参考列和模式。镜头行、参考卡都有。 */
-type ReferenceOwner = Pick<PlanShot, 'referenceBindings' | 'modeId'>
 
 type Props = {
   mode: ArchetypeMode | null
@@ -66,6 +56,8 @@ type Props = {
   onTriggerMention?: (() => void) | undefined
   /** 允许为放参考切模式（已出过结果的行不允许：切了就和它手上的结果对不上）。 */
   canSwitchMode: boolean
+  /** 图没放进去时说的那句话，一行一份：提示词里 @、粘贴放不下，说在同一个地方。 */
+  notice: ReferenceNotice
   /**
    * 计划首帧（图片+视频镜：生成时先出首帧图、再把它发进这一槽）。排在最前面，没有 ×、没有序号——
    * 它不是用户摆的参考（删不掉也换不了），也不是提示词里的芯片；还没出图时是一格虚线占位。
@@ -85,7 +77,7 @@ type Props = {
 type Tile = { slot: ArchetypeReferenceSlot; slotKey: string; indexInSlot: number; number: number; url: string; name: string; kind: AssetKind }
 
 export default function ShotReferenceStrip({
-  mode, archetype, bindings, onEdit, onRemove, onInsertMention, onTriggerMention, canSwitchMode, planned, layout,
+  mode, archetype, bindings, onEdit, onRemove, onInsertMention, onTriggerMention, canSwitchMode, notice, planned, layout,
 }: Props): JSX.Element | null {
   const { t } = useTranslation()
   const projectId = useOpenProjectId()
@@ -99,13 +91,7 @@ export default function ShotReferenceStrip({
   const [pickerOpen, setPickerOpen] = React.useState(false)
   const [overflowOpen, setOverflowOpen] = React.useState(false)
   const [uploading, setUploading] = React.useState(false)
-  const [error, setError] = React.useState('')
-  const identity = React.useId()
   const overflowRef = React.useRef<HTMLButtonElement>(null)
-  const report = React.useCallback((message: string) => {
-    notify({ identity: `storyboard-reference:${identity}`, reason: 'reference-input', level: 'inline', type: 'error', message, present: setError })
-  }, [identity])
-
   // 序号 = 这张在「所有绑定按槽展开」那份有序列表里的位置——与提示词芯片编号同一份列表。
   const declared = new Map((mode?.slots ?? []).map((slot) => [slot.kind as string, slot]))
   let counter = 0
@@ -116,31 +102,28 @@ export default function ShotReferenceStrip({
     return { slot, slotKey, indexInSlot, number: counter, url: binding.url, name: binding.name?.trim() || translateModelDisplayText(slot.label), kind: referenceSlotAccept(slot.kind) as AssetKind }
   }).filter((tile): tile is Tile => tile !== null))
 
-  // 「+」：本模式能收什么；收不了参考且允许切 → 同模型能收参考图的模式。
-  const switchTo = mode && mode.slots.length === 0 && canSwitchMode ? imageReferenceMode(archetype) : null
-  const targetMode = mode && mode.slots.length > 0 ? mode : switchTo
+  const row = { mode, archetype: archetype ?? null, canSwitchMode }
+  const targetMode = modeTakingReferences(row)
   const accepts = [...new Set((targetMode?.slots ?? []).map((slot) => referenceSlotAccept(slot.kind)))]
   const canAdd = Boolean(targetMode) && accepts.length > 0
 
   const mentionEntry = !mode && !archetype && Boolean(onTriggerMention)
-  if (tiles.length === 0 && !canAdd && !planned && !mentionEntry) return null
+  if (tiles.length === 0 && !canAdd && !planned && !mentionEntry && !notice.message) return null
 
   const place = (asset: { url: string; kind: AssetKind; name?: string; sourceNodeId?: string }): boolean => {
-    if (!targetMode) return false
-    const tried: { slot?: ArchetypeReferenceSlot | null; result?: ReturnType<typeof appendBinding> } = {}
+    const tried: { refused?: RefusedReference } = {}
     const landed = onEdit((latest) => {
-      const slot = tried.slot = slotForReference(targetMode, latest.referenceBindings, asset.kind)
-      const result = tried.result = slot ? appendBinding(latest.referenceBindings, slot, { url: asset.url, ...(asset.name ? { name: asset.name } : {}), ...(asset.sourceNodeId ? { sourceNodeId: asset.sourceNodeId } : {}) }, asset.kind) : undefined
-      if (result?.status !== 'added' && result?.status !== 'duplicate') return {}
-      return { ...(switchTo ? { modeId: switchTo.id } : {}), ...(result.status === 'added' ? { referenceBindings: result.next } : {}) }
+      const placement = placeReference(row, latest, asset, true)
+      if (placement.status === 'placed') return placement.patch
+      tried.refused = placement
+      return {}
     })
-    const { slot, result } = tried
     if (!landed) return false
-    if (!slot || !result) { report(t(WRONG_KIND_KEY[accepts[0] ?? 'image'], { label: translateModelDisplayText(targetMode.slots[0]?.label ?? '') })); return false }
-    const label = translateModelDisplayText(slot.label)
-    if (result.status === 'wrong-kind') { report(t(WRONG_KIND_KEY[result.accept], { label })); return false }
-    if (result.status === 'full') { report(t('storyboardEditor.row.slotFull', { label, max: result.max })); return false }
-    setError('')
+    if (tried.refused) {
+      if (tried.refused.status !== 'no-slot') notice.showRefused(tried.refused)
+      return false
+    }
+    notice.clear()
     return true
   }
 
@@ -157,7 +140,7 @@ export default function ShotReferenceStrip({
         if (place({ url: assetUrl(uploaded), kind, name: uploaded.name || file.name })) setPickerOpen(false)
       } catch (cause) {
         if (!isProjectExecutionContextCurrent(context) || isProjectImportCancellation(cause)) return
-        setError(cause instanceof Error ? cause.message : String(cause))
+        notice.show(cause instanceof Error ? cause.message : String(cause))
       } finally {
         if (isProjectExecutionContextCurrent(context)) setUploading(false)
       }
@@ -244,7 +227,7 @@ export default function ShotReferenceStrip({
           </span>
         ) : null}
         {canAdd ? (
-          <span className="relative inline-flex" data-storyboard-ref-add={switchTo ? 'switch-mode' : 'own'}>
+          <span className="relative inline-flex" data-storyboard-ref-add={targetMode === mode ? 'own' : 'switch-mode'}>
             <AssetAddTile className={tileClass} label={t('assetLibrary.addReference')} selected={pickerOpen} onClick={() => setPickerOpen((open) => !open)} />
             {pickerOpen ? (
               <AssetPickerPopover onClose={() => setPickerOpen(false)}>
@@ -279,7 +262,7 @@ export default function ShotReferenceStrip({
           </div>
         </AnchoredPopover>
       ) : null}
-      {error ? <span className="text-micro leading-tight text-workbench-danger" role="alert" style={above ? undefined : { maxWidth: width }}>{error}</span> : null}
+      {notice.message ? <span className="text-micro leading-tight text-workbench-danger" role="alert" style={above ? undefined : { maxWidth: width }}>{notice.message}</span> : null}
     </div>
   )
 }

@@ -28,9 +28,10 @@ const picture = (id) => ({ id, kind: 'image', title: id, categoryId: 'shots', po
 window.urlOf = (id) => PICTURE + '#' + id
 window.plan = () => useWorkbenchStore.getState().storyboardDesignsByDocumentId.doc[0].plan
 let root = null
-window.open_ = async (plan) => {
+/** done = 已经出过图的那几镜。 */
+window.open_ = async (plan, done = []) => {
   root?.unmount()
-  useGenerationCanvasStore.getState().restoreSnapshot({ nodes: ['陈默', '雨夜', '便利店'].map(picture), edges: [], groups: [], selectedNodeIds: [] })
+  useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [...['陈默', '雨夜', '便利店'].map(picture), ...done.map(shotId => ({ ...picture('done-' + shotId), meta: { storyboardDesignId: 'design', shotId } }))], edges: [], groups: [], selectedNodeIds: [] })
   useWorkbenchStore.setState({
     workbenchDocuments: [{ id: 'doc', version: 1, title: '', contentJson: { type: 'doc', content: [] }, updatedAt: 1 }],
     activeDocumentId: 'doc', activeStoryboardId: 'design', workspaceMode: 'storyboard',
@@ -74,7 +75,7 @@ let browser: Browser
 let page: Page
 const plan = () => page.evaluate('window.plan()') as Promise<StoryboardPlan>
 const urlOf = (id: string) => page.evaluate(`window.urlOf(${JSON.stringify(id)})`) as Promise<string>
-const open = (value: StoryboardPlan = PLAN) => page.evaluate(`window.open_(${JSON.stringify(value)})`)
+const open = (value: StoryboardPlan = PLAN, done: readonly string[] = []) => page.evaluate(`window.open_(${JSON.stringify(value)}, ${JSON.stringify(done)})`)
 const row = (index: number) => page.locator(`[data-storyboard-row="${index}"]`)
 
 beforeAll(async () => {
@@ -187,14 +188,60 @@ describe('分镜表：字里多一枚图，参考里跟着多一张；少一枚�
     expect(await inReferences()).toEqual([[url, '陈默']])
   })
 
-  it('这个方式收不了图：字粘进来，图不留在字里；撤回一次就全回去', async () => {
-    await open({ ...PLAN, shots: [{ ...PLAN.shots[0]!, modeId: 't2i' }, PLAN.shots[1]!] })
+  const textToImage = { ...PLAN, shots: [{ ...PLAN.shots[0]!, modeId: 't2i' }, PLAN.shots[1]!] }
+  const said = () => row(1).locator('[role="alert"]')
+
+  it('文生图的镜头里粘一张图：换成改图，图进参考；撤回一次，字、图、方式一起回去', async () => {
+    await open(textToImage)
+    await paste('跟着', '雨夜')
+    expect((await plan()).shots[0]!.modeId).toBe('edit')
+    expect(await inReferences()).toEqual([[await urlOf('雨夜'), '雨夜']])
+    expect(await inWords()).toBe(1)
+    await page.keyboard.press('ControlOrMeta+z')
+    expect((await plan()).shots[0]).toMatchObject({ prompt: '第一镜', modeId: 't2i', referenceBindings: { image_ref: [] } })
+  })
+
+  it('文生图的镜头里 @ 选一张图：一样换成改图', async () => {
+    await open(textToImage)
+    await putCaretAtEnd()
+    await page.keyboard.type(' @雨夜')
+    await page.locator('[data-mention-item^="shot-result:"]', { hasText: '雨夜' }).waitFor()
+    await page.keyboard.press('Enter')
+    expect((await plan()).shots[0]!.modeId).toBe('edit')
+    expect(await inReferences()).toEqual([[await urlOf('雨夜'), '雨夜']])
+  })
+
+  it('他自己选的改图：图拿走了，方式不动', async () => {
+    await paste('跟着', '雨夜')
+    await page.keyboard.press('ControlOrMeta+z')
+    expect((await plan()).shots[0]!.modeId).toBe('edit')
+  })
+
+  it('出过图的文生图镜头：不换方式，图不留在字里，说一句为什么；再打字就收起来', async () => {
+    await open(textToImage, ['a'])
     await paste('跟着', '雨夜')
     const shot = (await plan()).shots[0]!
-    expect(shot.prompt).toBe('第一镜跟着')
-    expect(shot.referenceBindings).toBeUndefined()
+    expect([shot.prompt, shot.modeId, shot.referenceBindings]).toEqual(['第一镜跟着', 't2i', undefined])
+    await said().filter({ hasText: '雨夜' }).waitFor()
+    await page.keyboard.type('走')
+    await said().waitFor({ state: 'detached' })
+    await page.keyboard.press('ControlOrMeta+z')
     await page.keyboard.press('ControlOrMeta+z')
     expect((await plan()).shots[0]!.prompt).toBe('第一镜')
+  })
+
+  it('参考满了：粘贴和点「+」说的是同一句', async () => {
+    const full = Array.from({ length: 10 }, (_, index) => ({ url: `https://example.com/${index}.png` }))
+    const packed = { ...PLAN, shots: [{ ...PLAN.shots[0]!, referenceBindings: { image_ref: full } }, PLAN.shots[1]!] }
+    await open(packed)
+    await row(1).locator('[data-storyboard-ref-add] [data-asset-add-tile]').click()
+    await page.locator('[data-testid="asset-picker"]').getByRole('button', { name: '雨夜' }).click()
+    const byButton = await said().innerText()
+    await open(packed)
+    await paste('', '雨夜')
+    expect(await said().innerText()).toBe(byButton)
+    expect(await inWords()).toBe(0)
+    expect(await inReferences()).toHaveLength(10)
   })
 
   it('老项目里字里有、参考里没有的图：打开不动，改别的字也不动', async () => {
