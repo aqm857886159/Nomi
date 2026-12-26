@@ -67,7 +67,7 @@ import { CONCEPT_OWNERS_DIR, conceptFileName, loadConceptRegistry } from './conc
 import { todayUtc } from './lib/datedDebts.mjs'
 import { formatEntryJson } from './lib/entryDirectory.mjs'
 import { trackedFiles } from './lib/gitPaths.mjs'
-import { answerThing, claimsOf, droppedPlaces, evaluateThings, touchedThings, uniqueClaimsOf } from './whole-map.mjs'
+import { answerThing, claimsOf, droppedPlaces, evaluateThings, touchedThings, uniqueClaimsOf, withoutAbsorbed } from './whole-map.mjs'
 
 export const BASELINE_PATH = 'scripts/concept-owners-baseline.json'
 const CONTRACTS_DIR = 'docs/fixes'
@@ -393,9 +393,8 @@ export function run({ repoRoot, sourceRef = null, conceptFilter = [], printMap =
       baseline: effectiveBaseline,
       referenceBaseline: reference.baseline,
       concepts,
-      referenceConcepts: reference.concepts,
+      referenceConcepts: withoutAbsorbed(reference.concepts, { concepts, things }),
       ownerStillDefined,
-      thingClaims,
     }))
   }
 

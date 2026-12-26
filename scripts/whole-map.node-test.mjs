@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { replay } from './check-concept-owners.mjs'
 import { evaluateHistory } from './concept-owners-lib.mjs'
 import { describeThing, guardsOf, NO_OWNER } from './whole-map-view.mjs'
-import { answerThing, answerUses, claimsOf, droppedPlaces, evaluateThings, touchedThings, uniqueClaimsOf } from './whole-map.mjs'
+import { answerThing, answerUses, droppedPlaces, evaluateThings, touchedThings, uniqueClaimsOf, withoutAbsorbed } from './whole-map.mjs'
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -170,11 +170,15 @@ describe('写的人答一句，名单自己改', () => {
 
 describe('吸收旧登记', () => {
   const old = { name: '价格快照', subject: 'spend.old', owner: { path: OWNER, symbol: 'quotePrice' }, counting_key: 'x', write_api: [{ path: OWNER, symbol: 'quotePrice' }, { path: CARD, symbol: 'PriceCard' }] }
-  const gone = (thingClaims) => evaluateHistory({ baseline: {}, referenceBaseline: null, concepts: [], referenceConcepts: [old], ownerStillDefined: () => true, thingClaims }).map((item) => item.rule)
+  const gone = (things, concepts = []) => evaluateHistory({ baseline: {}, referenceBaseline: null, concepts, referenceConcepts: withoutAbsorbed([old], { concepts, things }), ownerStillDefined: () => true }).map((item) => item.rule)
   test('旧登记的每个写接口都进了图 → 可以删；漏一个或根本没并 → 红', () => {
-    assert.deepEqual(gone([claimsOf(THING)]), [])
-    assert.deepEqual(gone([claimsOf({ ...THING, places: [{ path: CARD, symbol: 'OtherCard' }] })]), ['concept-dropped'])
+    assert.deepEqual(gone([THING]), [])
+    assert.deepEqual(gone([{ ...THING, places: [{ path: CARD, symbol: 'OtherCard' }] }]), ['concept-dropped'])
     assert.deepEqual(gone([]), ['concept-dropped'])
+    const owner = { path: 'src/new/quote.ts', symbol: 'newQuote' }
+    const moved = { ...old, migration_status: 'converged', owner, write_api: [owner] }
+    assert.deepEqual(gone([], [moved]), ['superseded-owner-retained'])
+    assert.deepEqual(gone([THING], [moved]), ['superseded-owner-retained'], '还登记着的概念换了主人，旧主人照旧要收掉')
   })
   test('防第二份只查对外导出的名字，文件自己用的小名不查', () => {
     const local = { ...THING, places: [{ path: OWNER, symbol: 'isActive' }] }

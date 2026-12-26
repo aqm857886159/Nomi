@@ -18,6 +18,7 @@
 // 守不住的：谁的主人都不问、从头再写一份；没有主人的事，新长出来的一份；转了一手又没记进 through 的。
 import ts from 'typescript'
 
+import { matchReferenceConcept } from './concept-owners-lib.mjs'
 import { EQUALITY, isScannableSource, normalizePath, parseSource, PRODUCTION_ROOTS, underRoots, unwrapExpression } from './concept-owners-source.mjs'
 import { liveRuleFiles, POINTER, RULES_JSON } from './gen-rules-view.mjs'
 import { membersOf, NO_OWNER, ownersOf, TEST_FILE } from './whole-map-view.mjs'
@@ -33,6 +34,13 @@ export const claimsOf = (thing) => ({
   name: thing.name,
   write_api: [...membersOf(thing), ...(thing.unrelated ?? [])].map(({ path: file, symbol }) => ({ path: file, symbol })),
 })
+
+/** 参照提交上的旧登记里，去掉并进了一件事的：现在没人登记它，它的每个写接口又都成了图里的一处，才算并完。漏一个就照旧追它去哪了。 */
+export function withoutAbsorbed(referenceConcepts, { concepts, things }) {
+  const claimed = new Set(things.flatMap((thing) => claimsOf(thing).write_api.map(placeKey)))
+  const absorbed = (old) => old?.write_api?.length > 0 && old.write_api.every((entry) => claimed.has(placeKey(entry)))
+  return referenceConcepts.filter((old) => !absorbed(old) || concepts.some((concept) => matchReferenceConcept(concept, [old])))
+}
 
 /** 其中对外导出的那些：名字全仓唯一，别处再定义一份就是第二个写口。文件自己用的小名（`isActive`、对象里的 `quote:`）谁都能取，不查。 */
 export function uniqueClaimsOf(thing, read) {

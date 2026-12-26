@@ -767,7 +767,7 @@ export function matchReferenceConcept(concept, referenceConcepts) {
  * 参照提交上还没有基线文件（门岗首次引入）时不判增长——那一刻基线就是现状本身，没有可比的「之前」。
  * 另外：参照里有、现在没了的概念，如果它的主人还活着——那是把概念从账上删掉来躲判据（concept-dropped）。
  */
-export function evaluateHistory({ baseline, referenceBaseline, concepts, referenceConcepts, ownerStillDefined, thingClaims = [] }) {
+export function evaluateHistory({ baseline, referenceBaseline, concepts, referenceConcepts, ownerStillDefined }) {
   const findings = []
   const byName = new Map(concepts.map((concept) => [concept.name, concept]))
   for (const bucket of referenceBaseline ? ['second_write_ports', 'pending_write_doors'] : []) {
@@ -795,14 +795,11 @@ export function evaluateHistory({ baseline, referenceBaseline, concepts, referen
       findings.push(finding('baseline-grew', { path: entry.path, symbol: entry.symbol, message: `unregistered_boundaries 比参照提交多了 ${boundaryKey(entry)}——存量债只许变少，新边界要当场登记，别抬基线（R17.0）` }))
     }
   }
-  const currentClaimed = writeApiIndex([...concepts, ...thingClaims])
-  const inThings = writeApiIndex(thingClaims)
+  const currentClaimed = writeApiIndex(concepts)
   for (const reference of referenceConcepts) {
     if (!reference?.owner) continue
     const matched = concepts.find((concept) => matchReferenceConcept(concept, [reference]))
     if (!matched) {
-      // 并进了一件事：它的每个写接口都成了那件事的一处，才算并完。
-      if (reference.write_api?.length && reference.write_api.every((entry) => inThings.has(pairKey(entry.path, entry.symbol)))) continue
       if (ownerStillDefined(reference.owner.path, reference.owner.symbol)) {
         findings.push(finding('concept-dropped', {
           concept: reference.name,
