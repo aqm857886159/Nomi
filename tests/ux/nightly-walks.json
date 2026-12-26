@@ -357,7 +357,8 @@
     "抠图抠得出来": "remove-background.walk.mjs",
     "网页视频存到本机，长度和小图都跟着到": "web-media-length.walk.mjs",
     "下载的成片名字再长，双击也打得开": "agent-spend-long-output-name.walk.mjs",
-    "素材库收得下各种格式的音频，原样存着": "audio-timeline.walk.mjs"
+    "素材库收得下各种格式的音频，原样存着": "audio-timeline.walk.mjs",
+    "素材库里的 3D 模型能转着看、能下载，重启还在": "model3d-asset-library.e2e.mjs"
   },
   "文稿": {
     "选中一段让 AI 改写": "creation-ai-rewrite-real.rehearsal.walk.mjs",
