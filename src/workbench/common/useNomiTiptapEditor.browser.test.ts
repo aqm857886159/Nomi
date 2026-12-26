@@ -1,7 +1,7 @@
 import type { Editor } from '@tiptap/core'
 import { chromium, type Browser, type Page } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { bundleProduct, openProductPage } from '../../design/productPage.testkit'
+import { bundleProduct, openProductPage, type ProductBundle } from '../../design/productPage.testkit'
 
 /**
  * 编辑器唯一入口（useNomiTiptapEditor）：每个实例出生时文档就是 owner 此刻的值（2026-11-21，#1573 换方向）。
@@ -256,7 +256,7 @@ type ScenarioResult = {
 
 let browser: Browser
 let page: Page
-let harnessScript: string
+let harnessScript: ProductBundle
 const results = new Map<string, ScenarioResult>()
 
 async function run(name: string): Promise<ScenarioResult> {

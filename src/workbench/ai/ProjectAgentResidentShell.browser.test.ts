@@ -1,6 +1,6 @@
 import { chromium, type Browser, type Page } from 'playwright'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { bundleProduct, openProductPage } from '../../design/productPage.testkit'
+import { bundleProduct, openProductPage, type ProductBundle } from '../../design/productPage.testkit'
 
 /**
  * Agent 输入框：没发出去的草稿一个项目一份，换对话照旧跟着；撤销只退这条对话里打的字，不冒出别的对话已经发出去的话。
@@ -79,7 +79,7 @@ const BOX = '[data-prompt-box] .ProseMirror'
 const UNDO = 'ControlOrMeta+z'
 
 let browser: Browser
-let script: string
+let script: ProductBundle
 let page: Page
 
 const call = <T>(code: string): Promise<T> => page.evaluate(code) as Promise<T>
