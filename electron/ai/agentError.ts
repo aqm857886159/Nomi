@@ -1,17 +1,12 @@
 /**
  * Honest error surfacing for the agent chat / text-stream paths.
  *
- * Two failure modes were silently swallowed before:
- *   1) An upstream relay returns HTTP 4xx/5xx with a USEFUL business message in
+ * One failure mode was silently swallowed before:
+ *   An upstream relay returns HTTP 4xx/5xx with a USEFUL business message in
  *      the response body (e.g. dm-fox: "官方算力限制，请等待…"), but the AI SDK's
  *      thrown `APICallError.message` is only the bare status text ("Bad Request").
  *      We were showing that bare text and discarding the body. → describeAgentError
  *      digs the human message out of `responseBody`.
- *   2) A weak agent model (e.g. moonshot-v1 vision) tries to deliver its answer
- *      as a write-tool JSON argument, hits the max_tokens cap mid-argument
- *      (finishReason "length"), and emits neither a valid tool call nor any text.
- *      We were showing "（空响应：AI 没有返回文本）" which tells the user nothing.
- *      → describeEmptyAgentReply explains the cause and steers to a stronger model.
  *
  * Electron-free so it can be unit-tested offline (agentError.test.ts).
  */

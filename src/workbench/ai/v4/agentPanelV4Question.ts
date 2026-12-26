@@ -51,7 +51,7 @@ type V4QuestionAskReason = Readonly<AskUserHostReason>
  *
  * `options` 允许为空：没给选项就只剩自由输入那一行，卡照样成立（缺参数常常就是这样）。
  * 上限**不在这里卡**——拍板的是 2–4 个，但把它做成解析期的硬截断会让「模型多给了一个」
- * 变成一条静默丢失的数据。数量的判词归 `questionOptionCountIssue()`，调用方决定怎么说。
+ * 变成一条静默丢失的数据。卡照给的数量画。
  */
 export type V4QuestionAsk = Readonly<Omit<AskUserQuestion, 'question' | 'options'> & {
   /** 解析后恒有这个字段（只给了 `missingParam` 时是空串，问句由调用方按参数名补）。 */
@@ -158,7 +158,7 @@ function parseOneQuestion(raw: unknown, missingParamName?: string): V4QuestionAs
  * 这次待决是不是一次提问；是就返回**整张卡**。
  *
  * 题数上限**不在这里卡**（与选项数同一条理由）：模型多给一题时截断会让它变成一条静默
- * 丢失的数据。判词归 `questionCountIssue()`，调用方决定怎么说。
+ * 丢失的数据。卡照给的数量画。
  */
 export function parseQuestionSheet(rawArgs: unknown): V4QuestionSheet | undefined {
   const record = asRecord(rawArgs)

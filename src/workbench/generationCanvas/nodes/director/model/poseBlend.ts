@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 ./directorTypes（ActionClip / BoneKeyframe / Vec3）、./timeGrid 的 FRAME_EPSILON
- * [OUTPUT]: 对外提供 ACTION_FADE_SECONDS / ACTION_GAP_BLEND_SECONDS / ACTION_PREVIOUS_CROSS_SECONDS、ActionBlend、resolveActionBlend、PoseSample、resolvePoseKeyframes、blendBoneRotations
+ * [OUTPUT]: 对外提供 ACTION_FADE_SECONDS / ACTION_GAP_BLEND_SECONDS / ACTION_PREVIOUS_CROSS_SECONDS、ActionBlend、resolveActionBlend、PoseSample、resolvePoseKeyframes
  * [POS]: director/model 的动作混合纯数学：时刻 t 落在哪段动作、以多大权重、和上一段怎么交叉；
  *        custom_pose 片段内关键帧对与插值系数。真正的四元数 slerp 在 scene 层做，这里给出「谁和谁、多少」。
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md

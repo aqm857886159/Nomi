@@ -152,7 +152,7 @@ export function legacyEvidence(upstream: string | undefined, raw: string): strin
 /** legacy 字符串 → 类别(老项目持久化的 node.error / 非 vendor 错误的兜底识别;文案不在这里)。`raw` 是 legacyEvidence 挑出的那段字。 */
 export function detectLegacyErrorKind(raw: string): GenerationReason | null {
   const lower = raw.toLowerCase()
-  // 输出截断（agentError.describeEmptyAgentReply 的 length 签名）最先判——它是确定性失败，
+  // 输出截断（旧版写下的「输出长度上限 / 内容被截断」）最先判——它是确定性失败，
   // 落进 unknown 会给出「稍等重试」的误导（重试必再撞）。短语来自我们自己的文案，单一来源。
   if (raw.includes('输出长度上限') || raw.includes('内容被截断')) return 'output-truncated'
   if (lower.includes('api key') || lower.includes('apikey') || lower.includes('unauthorized') || hasStatusCode(lower, '401'))

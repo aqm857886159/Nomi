@@ -1,8 +1,8 @@
 /**
- * [INPUT]: 依赖 ./directorTypes 的 DirectorRig / Vec3、./rigs 的 boneName / SemanticBone
- * [OUTPUT]: 对外提供 IK_TARGETS（5 条链）、IK_POLES（4 个极向量）、IK_HANDLES（骨盆/胸腔）、resolveIkChain（按 rig 取真实骨名）
- * [POS]: director/model 的 IK 配置单一真相（清单 §4.1 骨骼页 IK 靶点）：three CCDIKSolver 只认骨索引，scene 层用
- *        resolveIkChain 把语义链翻成当前角色 rig 的骨名再查索引；
+ * [INPUT]: 依赖 ./directorTypes 的 Vec3、./rigs 的 SemanticBone
+ * [OUTPUT]: 对外提供 IK_TARGETS（5 条链）、IK_POLES（4 个极向量）、IK_HANDLES（骨盆/胸腔）
+ * [POS]: director/model 的 IK 配置单一真相（清单 §4.1 骨骼页 IK 靶点）：three CCDIKSolver 只认骨索引，
+ *        这里只给语义链，scene 层按当前角色 rig 查骨索引；
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import type { Vec3 } from './directorTypes'

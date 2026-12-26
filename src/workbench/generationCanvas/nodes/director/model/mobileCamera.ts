@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 ./directorTypes 的 Vec3、./vec3 的 DEG_TO_RAD、./cameraLens 的 clampFocalMm / focalMmToFov
- * [OUTPUT]: 对外提供 MobilePacket、MOBILE_PACKET_BYTES、decodeMobilePacket / encodeMobilePacket / mobilePacketFromValues、MobileCameraSpeeds、DEFAULT_MOBILE_SPEEDS、applyMobilePacket、MobileCameraPose、spatialFromMobilePose
+ * [OUTPUT]: 对外提供 MobilePacket、MOBILE_PACKET_BYTES、mobilePacketFromValues、MobileCameraSpeeds、DEFAULT_MOBILE_SPEEDS、applyMobilePacket、MobileCameraPose
  * [POS]: director/model 的手机虚拟相机纯数学（32 字节 Float32 包 `[moveX, moveZ, elevation, dPitch, dYaw, dRoll, focalLengthMm, resetPose]`）：
  *        手机 = 物理云台——陀螺仪给 pan/tilt/roll 增量（度），摇杆给机位水平位移（相机 yaw 系下，米/秒 × dt），升降条给高度，滑块给焦距；
  *        编解码与积分都是纯函数，electron 桥、渲染层、单测共用同一份。

@@ -2,7 +2,7 @@
  * [INPUT]: 依赖 ./directorTypes 的 TrajectoryClip / Waypoint / Vec3、./timeGrid 的 quantizeToFrame / secondsToFrame / FRAME_EPSILON / FRAME_SECONDS / sameFrameTime
  * [OUTPUT]: 对外提供 clipsOverlap、findFreeStart、clipBounds、lastClipEndedBefore、firstClipStartingAfter、extendClipTo、
  *           waypointBelongsToClip、waypointsOfClip、upsertWaypointAt、patchWaypoint、createTrajectoryClip、
- *           trimClipToPlayhead、splitClipAt、duplicateClipAfter
+ *           trimClipToPlayhead、splitClipAt
  * [POS]: director/model 的片段几何：放置（找空位）、重叠检测、裁剪/分割、路标与片段的归属；纯函数，时间轴 UI 与
  *        store action 都调这里而不各自算重叠。
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md

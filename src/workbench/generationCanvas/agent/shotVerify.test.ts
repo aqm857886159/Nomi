@@ -148,7 +148,7 @@ describe('contentDeviationsToReconcile', () => {
   })
 })
 
-describe('normalizeShotScore + 常量', () => {
+describe('常量', () => {
   it('阈值与三轴定义稳定', () => {
     expect(SHOT_VERIFY_PASS_THRESHOLD).toBe(3)
     expect(SHOT_VERIFY_DIMENSIONS.map((d) => d.key)).toEqual(['identity', 'composition', 'continuity'])
