@@ -38,7 +38,7 @@ export default function NodeInputReferenceEntry({ nodeId, disabled, accept = ['i
   return <div className="flex flex-col gap-2">
     <div className="flex flex-wrap items-center gap-2">
       <fieldset disabled={disabled || uploading} className="relative m-0 min-w-0 border-0 p-0 disabled:opacity-50">
-        <AssetAddTile data-reference-entry="true" selected={open} onClick={onOpenMentions ?? (() => (open ? closePicker() : setOpen(true)))} />
+        <AssetAddTile data-reference-entry="true" data-board="tab.plus" selected={open} onClick={onOpenMentions ?? (() => (open ? closePicker() : setOpen(true)))} />
       {open ? <AssetPickerPopover onClose={closePicker}><AssetPicker projectId={projectId} accept={accept} uploading={uploading}
         onPick={asset => {
           closePicker()

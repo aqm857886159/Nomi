@@ -16,7 +16,7 @@ function Key({ children }: { children: string }) {
 export default function PromptReferenceTag({ offer, hidden, onTake }: { offer: PromptOffer; hidden: boolean; onTake: (all: boolean) => void }): JSX.Element {
   const { t } = useTranslation()
   const part = (name: string, all: boolean, className: string, children: ReactNode) => (
-    <span data-reference-tag={name} className={cn('inline-flex items-center gap-[5px] whitespace-nowrap', className)} onClick={() => onTake(all)}>{children}</span>
+    <span data-reference-tag={name} data-board={all ? 'tab.all' : undefined} className={cn('inline-flex items-center gap-[5px] whitespace-nowrap', className)} onClick={() => onTake(all)}>{children}</span>
   )
   const picks = offer.kind === 'full' ? [] : offer.picks
   const faces = offer.kind === 'full' ? [offer.image] : (offer.kind === 'text' ? picks.slice(0, 3) : picks.slice(0, 1)).map((pick) => pick.image)
@@ -26,7 +26,7 @@ export default function PromptReferenceTag({ offer, hidden, onTake }: { offer: P
     : offer.kind === 'text' && count > 1 ? t('assetLibrary.referenceTag.linkMany', { count })
       : offer.kind === 'name' && offer.replace ? offer.picks[0].image.name : t('assetLibrary.referenceTag.link')
   return (
-    <span aria-hidden contentEditable={false} onMouseDown={(event) => event.preventDefault()}
+    <span aria-hidden data-board="tab.tag" contentEditable={false} onMouseDown={(event) => event.preventDefault()}
       className={cn('select-none text-body-sm', offer.kind !== 'full' && 'cursor-pointer', hidden && 'hidden')}>
       {offer.kind === 'name' && offer.complete
         ? part('complete', false, 'align-baseline text-nomi-ink-40', <>

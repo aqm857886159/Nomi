@@ -175,6 +175,7 @@ export default function AssetReference({
         <AssetActionTile
           data-reference-entry="true"
           data-reference-add-entry="true"
+          data-board="tab.plus"
           aria-label={t('assetLibrary.refRow.addMenu')}
           title={disabled ? disabledReason : !plusOpens ? capacityMessage || t('assetLibrary.refRow.addFull') : t('assetLibrary.refRow.addMenu')}
           disabled={disabled || !plusOpens}
@@ -274,7 +275,7 @@ export default function AssetReference({
           ))}
         </div>
       ) : null}
-      {fullMark ? <span data-reference-full="true" title={capacityMessage ?? t('assetLibrary.refRow.addFull')} className="ml-1 flex h-10 items-center text-caption tabular-nums text-nomi-ink-60">{fullMark}</span> : null}
+      {fullMark ? <span data-board="tab.full-mark" title={capacityMessage ?? t('assetLibrary.refRow.addFull')} className="ml-1 flex h-10 items-center text-caption tabular-nums text-nomi-ink-60">{fullMark}</span> : null}
       {/* 模型自己放不下的那几张：只变淡，不逐张写字（行尾一句话说清；生成照常能点，不挡路）。悬停写「名字 · 不会发」。
           旧工程里以前藏着的图（先放一边）也在这里：悬停写「名字 · 没在用，点一下用上」，点一下放回在用。 */}
       {(unusedUrls ?? []).map((url) => {

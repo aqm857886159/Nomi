@@ -15,7 +15,7 @@ function SwapReference({ editor, url }: { editor: NodeViewProps['editor']; url: 
   const label = t('assetLibrary.referenceTag.swap')
   return <WorkbenchMenu ariaLabel={label} className="min-w-[180px]"
     // 整枚头像都点得到，箭头只是说「这里能换」。
-    trigger={<button type="button" aria-label={label} title={label} data-reference-swap className="flex h-full items-center border-0 bg-transparent p-0 text-nomi-ink-60 before:absolute before:inset-0">
+    trigger={<button type="button" aria-label={label} title={label} data-board="tab.swap" className="flex h-full items-center border-0 bg-transparent p-0 text-nomi-ink-60 before:absolute before:inset-0">
       <IconChevronDown size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} aria-hidden />
     </button>}
     items={() => {

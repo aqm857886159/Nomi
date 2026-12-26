@@ -19,7 +19,7 @@ describe('参考那一排的加号', () => {
     } as GenerationCanvasNode]
     fixture.edges = kind === 'empty' ? [] : [{ id: 'edge', source: 'source', target: 'target' } as GenerationCanvasEdge]
     const html = renderToStaticMarkup(<NodeInputReferenceEntry nodeId="target" />)
-    const original = renderToStaticMarkup(<AssetAddTile data-reference-entry="true" onClick={() => {}} />)
+    const original = renderToStaticMarkup(<AssetAddTile data-reference-entry="true" data-board="tab.plus" onClick={() => {}} />)
     expect(html).toContain(original)
     expect(html.match(/data-asset-add-tile="true"/g)).toHaveLength(1)
     expect(html.match(/data-reference-entry="true"/g)).toHaveLength(1)

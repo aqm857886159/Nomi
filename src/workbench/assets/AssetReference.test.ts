@@ -79,9 +79,9 @@ describe('「+」是唯一入口，开哪张由宿主说', () => {
   })
   it('「3/3」跟在最后一格后面；没满不写', () => {
     const html = render({ fullMark: '3/3' })
-    expect(html).toMatch(/data-reference-full="true"[^>]*>3\/3</)
-    expect(html.lastIndexOf('data-asset-tile=')).toBeLessThan(html.indexOf('data-reference-full'))
-    expect(render({})).not.toContain('data-reference-full')
+    expect(html).toMatch(/data-board="tab.full-mark"[^>]*>3\/3</)
+    expect(html.lastIndexOf('data-asset-tile=')).toBeLessThan(html.indexOf('tab.full-mark'))
+    expect(render({})).not.toContain('tab.full-mark')
   })
 })
 

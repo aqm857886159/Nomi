@@ -112,7 +112,7 @@ export const createPromptReferenceTag = (host: () => PromptReferenceHost | undef
         state.doc.descendants((node, at, parent, index) => {
           const name = node.type.name === 'assetMention' ? called[String(node.attrs.url)] : undefined
           const before = name && index ? parent!.child(index - 1).text : undefined
-          if (name && before && nameEndingAt(before, before.length, [name])) faces.push(Decoration.Node(at, at + node.nodeSize, { 'data-called': '' }))
+          if (name && before && nameEndingAt(before, before.length, [name])) faces.push(Decoration.Node(at, at + node.nodeSize, { 'data-called': '', 'data-board': 'tab.face' }))
         })
         if (!offer) return faces
         return [...faces, ReactWidgetRenderer(PromptReferenceTag, {
