@@ -1,0 +1,24 @@
+== 改坏: 去剪映不先存素材
+     × saves a web-linked clip to this computer first, then sends every clip 9ms
+     × names the clip that could not be saved and writes no draft 3ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+      Tests  2 failed | 4 passed (6)
+== 改坏: 存不下来的那段悄悄丢掉
+     × saves a web-linked clip to this computer first, then sends every clip 14ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+      Tests  1 failed | 5 passed (6)
+== 改坏: 存失败不点名
+     × names the clip that could not be saved and writes no draft 4ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+      Tests  1 failed | 5 passed (6)
+== 改坏: 长句不折(整句一行)
+     × sends each caption with the line breaks the video export draws 8ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+      Tests  1 failed | 5 passed (6)
+== 改坏: 什么都不送
+     × saves a web-linked clip to this computer first, then sends every clip 8ms
+     × sends each caption with the line breaks the video export draws 4ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+      Tests  2 failed | 4 passed (6)
+== 恢复
+      Tests  6 passed (6)

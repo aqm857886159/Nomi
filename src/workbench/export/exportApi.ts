@@ -9,11 +9,10 @@ import { sameTimelineContent } from '../timeline/timelineCommit'
 import type { TimelineState } from '../timeline/timelineTypes'
 import type { PreviewAspectRatio } from '../workbenchTypes'
 import type { GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
-import type { ExportableManifest, ExportQuality, RendererRenderManifestRequest } from './exportTypes'
+import type { ExportableManifest, ExportQuality } from './exportTypes'
 import { buildRenderManifestRequest } from './renderManifest'
 import { renderTextOverlays } from './textOverlayPng'
 import { saveTimelineMedia, TimelineMediaError, type LocalTimeline } from './timelineMedia'
-import { resolveTimelinePlaybackUrls, useSavedLinks } from '../timeline/timelinePlaybackUrl'
 import { readStructuredIpcFailure } from '../../../electron/shared/contracts/ipcInvokeFailure'
 import { logRendererWarn } from '../../desktop/rendererLog'
 
@@ -48,47 +47,48 @@ type TimelineManifestOptions = Pick<
   'aspectRatio' | 'projectId' | 'resolution' | 'quality'
 >
 
-function manifestRequestOptions<T extends TimelineState>(options: TimelineManifestOptions & { timeline: T }) {
+/** 时间轴 → 清单（不含字幕图）。只收素材都在本机的时间轴。 */
+function createTimelineRenderPlan(
+  options: TimelineManifestOptions & { timeline: LocalTimeline },
+): { projectId: string; timeline: LocalTimeline; manifest: ExportableManifest } {
   const projectId = String(options.projectId || '').trim()
   if (!projectId) throw new Error(i18n.t('runtime.export.missingProjectId'))
-  return {
+  const { timeline } = options
+  const manifest = buildRenderManifestRequest({
     projectId,
-    timeline: options.timeline,
+    timeline,
     aspectRatio: options.aspectRatio,
     resolution: options.resolution || '1080p',
     quality: options.quality || 'standard',
-    preset: 'publish' as const,
-  }
-}
-
-/** 时间轴 → 成片清单（不含字幕 PNG），给「去剪映」：按地址现状解析、不下载；不带「素材都在本机」的凭证，交不给成片导出。 */
-export function createTimelineRenderPlan(
-  options: TimelineManifestOptions & { timeline: TimelineState; generationNodes: readonly GenerationCanvasNode[] },
-): { projectId: string; timeline: TimelineState; manifest: RendererRenderManifestRequest } {
-  const timeline = resolveTimelinePlaybackUrls(options.timeline, options.generationNodes, useSavedLinks.getState().local)
-  const request = manifestRequestOptions({ ...options, timeline })
-  return { projectId: request.projectId, timeline, manifest: buildRenderManifestRequest(request) }
+    preset: 'publish',
+  })
+  return { projectId, timeline, manifest }
 }
 
 export function createTimelineExportManifest(
   options: TimelineManifestOptions & { timeline: LocalTimeline },
 ): { projectId: string; timeline: LocalTimeline; manifest: ExportableManifest } {
-  const request = manifestRequestOptions(options)
-  const { projectId, timeline } = request
-  const manifest = buildRenderManifestRequest(request)
+  const plan = createTimelineRenderPlan(options)
+  const { timeline, manifest } = plan
   manifest.textOverlays = renderTextOverlays(timeline, manifest.profile.width, manifest.profile.height)
   if (!timeline.textClips?.some((clip) => clip.style === 'caption' && clip.text.trim())) {
     manifest.diagnostics.warnings.push('Timeline has no subtitles.')
   }
-  return { projectId, timeline, manifest }
+  return plan
 }
 
-/** 手动导出和制作任务在同一处准备素材与清单。 */
-export async function prepareTimelineExport(options: ExportTimelineToMp4Options) {
+/** 素材存到本机 → 清单。成片导出和去剪映都只从这里进，「先存下来」只有这一处。 */
+export async function prepareTimelineRenderPlan(options: ExportTimelineToMp4Options) {
   const timeline = await saveTimelineMedia({
     ...options,
     onProgress: (ratio) => options.onProgress?.({ status: 'preparing', ratio: ratio * 0.1 }),
   })
+  return createTimelineRenderPlan({ ...options, timeline })
+}
+
+/** 手动导出和制作任务在同一处准备素材与清单。 */
+export async function prepareTimelineExport(options: ExportTimelineToMp4Options) {
+  const { timeline } = await prepareTimelineRenderPlan(options)
   return createTimelineExportManifest({ ...options, timeline })
 }
 

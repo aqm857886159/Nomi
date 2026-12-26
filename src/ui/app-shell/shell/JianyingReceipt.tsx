@@ -55,8 +55,8 @@ export function JianyingReceipt({
             <div className="text-micro text-nomi-ink-40">{t('timelinePreview.jianying.again')}</div>
           </>
         ) : (
-          <div className="text-nomi-ink-80">
-            {t(`timelinePreview.jianying.failure.${result.code}`, { shots: shots(result.clipIds), mb: result.missingMb })}
+          <div className="whitespace-pre-line text-nomi-ink-80">
+            {result.sentence ?? t(`timelinePreview.jianying.failure.${result.code}`, { shots: shots(result.clipIds), mb: result.missingMb })}
           </div>
         )}
       </div>

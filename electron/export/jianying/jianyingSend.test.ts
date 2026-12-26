@@ -82,7 +82,7 @@ function request(overrides: { video?: unknown[]; image?: unknown[]; transitions?
     projectId: "p1",
     title: "雨夜/追车: 终版",
     textLayers: [
-      { id: "t1", startFrame: 0, endFrame: 60, text: "第一句", box: { fontSizePx: 56, centerX: 960, centerY: 950, rotation: 0, hasBackdrop: true } },
+      { id: "t1", startFrame: 0, endFrame: 60, text: "第一句", lines: ["第一句"], box: { fontSizePx: 56, centerX: 960, centerY: 950, rotation: 0, hasBackdrop: true } },
     ],
     manifest: {
       version: 1,

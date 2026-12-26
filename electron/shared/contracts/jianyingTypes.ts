@@ -9,6 +9,8 @@ export type JianyingTextLayer = {
   startFrame: number;
   endFrame: number;
   text: string;
+  /** 成片里实际断成的行（和画字幕图同一个 `wrapTextBoxLines`）。草稿还没用它：写不写成换行符等剪映里看过再定。 */
+  lines: string[];
   fontFamily?: string;
   box: { fontSizePx: number; centerX: number; centerY: number; rotation: number; hasBackdrop: boolean };
 };
@@ -38,4 +40,5 @@ export type JianyingDifference = { code: JianyingDifferenceCode; clipIds: string
 
 export type JianyingSendResult =
   | { ok: true; draftName: string; differences: JianyingDifference[] }
-  | { ok: false; code: JianyingFailureCode; clipIds?: string[]; missingMb?: number; detail?: string };
+  /** `sentence` 是写好给创作者看的整句（哪一段、为什么、怎么办），和 MP4 导出失败时说的同一句；有它就照着显示。 */
+  | { ok: false; code: JianyingFailureCode; clipIds?: string[]; missingMb?: number; detail?: string; sentence?: string };

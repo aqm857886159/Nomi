@@ -1,0 +1,84 @@
+// @vitest-environment jsdom
+// 去剪映和 MP4 导出走同一处「素材先存到本机」：挂网页链接的片段能送过去；存不下来就点名是哪一段，一段都不许悄悄少。
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+vi.mock('../../project/projectCanvasReadSurface', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../project/projectCanvasReadSurface')>(),
+  withProjectAction: () => 'p1',
+}))
+vi.mock('../../../desktop/rendererLog', () => ({ logRendererWarn: vi.fn() }))
+
+import { loadTimeline } from '../../timeline/kernel/timelineSavedForm'
+import { resetRemoteMediaSavesForTests } from '../../generationCanvas/runner/resultAssetLocalization'
+import type { TimelineClip } from '../../timeline/timelineTypes'
+import { useWorkbenchStore } from '../../workbenchStore'
+import { cancelJianyingHandoff, startJianyingHandoff, useJianyingHandoff } from './jianyingHandoff'
+
+const clip = (id: string, label: string, url: string, startFrame: number): TimelineClip => ({
+  id, label, url, startFrame, endFrame: startFrame + 30, type: 'video', sourceNodeId: `n-${id}`, frameCount: 30, offsetStartFrame: 0, offsetEndFrame: 0,
+})
+
+const send = vi.fn()
+const importRemoteUrl = vi.fn()
+
+beforeEach(() => {
+  Object.assign(window, { nomiDesktop: {
+    exports: { sendToJianying: send, cancelJianying: vi.fn() },
+    assets: { importRemoteUrl, missingFiles: async () => [] },
+  } })
+  const { timeline } = loadTimeline({ tracks: [{ id: 'videoTrack', type: 'video', clips: [
+    clip('local', '开场', 'nomi-local://asset/p1/a.mp4', 0),
+    clip('web', '雨夜追车', 'https://example.com/b.mp4', 30),
+  ] }] })
+  useWorkbenchStore.setState({ timeline })
+  send.mockResolvedValue({ ok: true, draftName: 'd', differences: [] })
+})
+afterEach(() => {
+  vi.clearAllMocks()
+  resetRemoteMediaSavesForTests()
+  useJianyingHandoff.setState({ sending: false, result: null })
+})
+
+// 清单里记着每段素材的地址。
+const sentUrls = (): string[] => Object.values((send.mock.calls[0][0].manifest.assets) as Record<string, { url: string }>).map((asset) => asset.url)
+
+describe('startJianyingHandoff', () => {
+  it('saves a web-linked clip to this computer first, then sends every clip', async () => {
+    importRemoteUrl.mockResolvedValue({ ok: true, asset: { id: 'saved', data: { url: 'nomi-local://asset/p1/b.mp4' } } })
+    await startJianyingHandoff('片子')
+    expect(useJianyingHandoff.getState().result).toMatchObject({ ok: true })
+    expect(sentUrls().sort()).toEqual(['nomi-local://asset/p1/a.mp4', 'nomi-local://asset/p1/b.mp4'])
+    expect(send.mock.calls[0][0].manifest.timeline.tracks.flatMap((track: { clips: unknown[] }) => track.clips)).toHaveLength(2)
+  })
+
+  it('names the clip that could not be saved and writes no draft', async () => {
+    importRemoteUrl.mockRejectedValue(new Error('boom'))
+    await startJianyingHandoff('片子')
+    expect(send).not.toHaveBeenCalled()
+    const result = useJianyingHandoff.getState().result
+    expect(result).toMatchObject({ ok: false, code: 'asset_missing' })
+    expect(result && !result.ok ? result.sentence : '').toContain('雨夜追车')
+    expect(result && !result.ok ? result.sentence : '').not.toContain('开场')
+  })
+
+  it('sends each caption with the line breaks the video export draws', async () => {
+    importRemoteUrl.mockResolvedValue({ ok: true, asset: { id: 'saved', data: { url: 'nomi-local://asset/p1/b.mp4' } } })
+    const timeline = useWorkbenchStore.getState().timeline
+    useWorkbenchStore.setState({ timeline: { ...timeline, textClips: [{ id: 't', style: 'caption', text: '门开着，地是湿的', startFrame: 0, endFrame: 30 }] } as typeof timeline })
+    // jsdom 没有画布：只给一个量字宽的假上下文，折行走真的那一个函数。
+    const measure = { measureText: (text: string) => ({ width: text.length * 400 }) } as unknown as CanvasRenderingContext2D
+    const canvas = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(measure as never)
+    await startJianyingHandoff('片子')
+    canvas.mockRestore()
+    expect(send.mock.calls[0][0].textLayers[0]).toMatchObject({ text: '门开着，地是湿的', lines: ['门开着', '，地是', '湿的'] })
+  })
+
+  it('cancelling while media is still being saved sends nothing and leaves no receipt', async () => {
+    importRemoteUrl.mockReturnValue(new Promise(() => {}))
+    const running = startJianyingHandoff('片子')
+    cancelJianyingHandoff()
+    await running
+    expect(send).not.toHaveBeenCalled()
+    expect(useJianyingHandoff.getState()).toMatchObject({ sending: false, result: null })
+  })
+})

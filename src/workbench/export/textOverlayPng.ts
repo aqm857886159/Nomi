@@ -1,6 +1,6 @@
 import type { TimelineState, TimelineTextClip } from '../timeline/timelineTypes'
 import { resolveTextBox, type ResolvedTextBox } from '../timeline/textLayout'
-import { drawTextBox } from '../timeline/textOverlayCanvas'
+import { drawTextBox, wrapTextBoxLines } from '../timeline/textOverlayCanvas'
 
 type TextOverlayLayout = { clip: TimelineTextClip; box: ResolvedTextBox }
 
@@ -28,6 +28,13 @@ export function layoutTextOverlays(timeline: TimelineState, width: number, heigh
   return (timeline.textClips ?? [])
     .filter((clip) => (clip.text || '').trim())
     .map((clip) => ({ clip, box: resolveTextBox(clip, width, height) }))
+}
+
+/** 这条字幕成片里断成哪几行。量字要画布；拿不到就抛，不交出一份编的断行。 */
+export function measureTextOverlayLines({ clip, box }: TextOverlayLayout): string[] {
+  const ctx = document.createElement('canvas').getContext('2d')
+  if (!ctx) throw new Error('canvas 2d context unavailable')
+  return wrapTextBoxLines(ctx, box, clip.text.trim())
 }
 
 /**

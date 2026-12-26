@@ -10,8 +10,8 @@ import { withProjectAction } from '../../project/projectCanvasReadSurface'
 import { declareStoreLifetime } from '../../project/storeLifetime'
 import { selectCompositionAspectRatio, selectCompositionQuality, selectCompositionResolution } from '../../timeline/composition'
 import { useWorkbenchStore } from '../../workbenchStore'
-import { createTimelineRenderPlan } from '../exportApi'
-import { layoutTextOverlays } from '../textOverlayPng'
+import { isExportCancelledError, prepareTimelineRenderPlan, readExportFailure } from '../exportApi'
+import { layoutTextOverlays, measureTextOverlayLines } from '../textOverlayPng'
 
 type JianyingHandoffState = {
   sending: boolean
@@ -30,7 +30,11 @@ export function dismissJianyingReceipt(): void {
   useJianyingHandoff.setState({ result: null })
 }
 
+/** 正在做的那一次：素材还在往本机存的时候，取消要停在这一层。 */
+let current: AbortController | null = null
+
 export function cancelJianyingHandoff(): void {
+  current?.abort()
   void getDesktopBridge()?.exports?.cancelJianying?.()
 }
 
@@ -44,31 +48,48 @@ export async function startJianyingHandoff(projectName: string): Promise<void> {
   const projectId = withProjectAction((project) => project.binding.projectId) ?? ''
   const workbench = useWorkbenchStore.getState()
   useJianyingHandoff.setState({ sending: true, result: null })
+  const controller = new AbortController()
+  current = controller
   try {
-    const { timeline, manifest } = createTimelineRenderPlan({
+    const { timeline, manifest } = await prepareTimelineRenderPlan({
       timeline: workbench.timeline,
       aspectRatio: selectCompositionAspectRatio(workbench),
       projectId,
       resolution: selectCompositionResolution(workbench),
       quality: selectCompositionQuality(workbench),
       generationNodes: useGenerationCanvasStore.getState().nodes,
+      signal: controller.signal,
     })
+    controller.signal.throwIfAborted()
     const textLayers: JianyingTextLayer[] = layoutTextOverlays(timeline, manifest.profile.width, manifest.profile.height)
-      .map(({ clip, box }) => ({
-        id: clip.id,
-        startFrame: clip.startFrame,
-        endFrame: clip.endFrame,
-        text: clip.text.trim(),
-        fontFamily: clip.fontFamily,
-        box: { fontSizePx: box.fontSizePx, centerX: box.centerX, centerY: box.centerY, rotation: box.rotation, hasBackdrop: box.hasBackdrop },
-      }))
+      .map((layout) => {
+        const { clip, box } = layout
+        return {
+          id: clip.id,
+          startFrame: clip.startFrame,
+          endFrame: clip.endFrame,
+          text: clip.text.trim(),
+          lines: measureTextOverlayLines(layout),
+          fontFamily: clip.fontFamily,
+          box: { fontSizePx: box.fontSizePx, centerX: box.centerX, centerY: box.centerY, rotation: box.rotation, hasBackdrop: box.hasBackdrop },
+        }
+      })
     const result = await send({ projectId, title: projectName, manifest, textLayers })
     useJianyingHandoff.setState({
       sending: false,
       result: !result.ok && result.code === 'cancelled' ? null : { ...result, projectId },
     })
   } catch (error) {
+    if (controller.signal.aborted || isExportCancelledError(error)) {
+      useJianyingHandoff.setState({ sending: false, result: null })
+      return
+    }
     logRendererWarn('jianying-send-failed', undefined, error)
-    useJianyingHandoff.setState({ sending: false, result: { ok: false, code: 'failed', projectId } })
+    // 素材没存下来：说的和 MP4 导出失败同一句（点名哪几段）。
+    const { sentence } = readExportFailure(error, workbench.timeline, useWorkbenchStore.getState().timeline)
+    useJianyingHandoff.setState({
+      sending: false,
+      result: { ok: false, code: sentence ? 'asset_missing' : 'failed', ...(sentence ? { sentence } : {}), projectId },
+    })
   }
 }

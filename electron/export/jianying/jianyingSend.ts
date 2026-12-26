@@ -18,7 +18,6 @@ import {
   draftNameFor,
   findJianying,
   JianyingDiskFullError,
-  pathExists,
   publishDraft,
   type CompileRunner,
 } from "./jianyingDraft";

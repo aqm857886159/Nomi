@@ -26,9 +26,11 @@ vi.mock('../../../workbench/preview/previewExportRequest', async (importOriginal
 
 // 取数那一步要一个真项目；这里只看焦点，给它一份空清单。
 vi.mock('../../../workbench/export/exportApi', () => ({
-  createTimelineRenderPlan: () => ({ timeline: {}, manifest: { profile: { width: 1920, height: 1080 } } }),
+  prepareTimelineRenderPlan: async () => ({ timeline: {}, manifest: { profile: { width: 1920, height: 1080 } } }),
+  isExportCancelledError: () => false,
+  readExportFailure: () => ({ sentence: null }),
 }))
-vi.mock('../../../workbench/export/textOverlayPng', () => ({ layoutTextOverlays: () => [] }))
+vi.mock('../../../workbench/export/textOverlayPng', () => ({ layoutTextOverlays: () => [], measureTextOverlayLines: () => [] }))
 
 import { TooltipProvider } from '../../../design'
 import { useJianyingHandoff } from '../../../workbench/export/jianying/jianyingHandoff'

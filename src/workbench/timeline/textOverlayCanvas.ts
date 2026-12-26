@@ -1,6 +1,6 @@
 import { filmFrame } from '../../../electron/shared/filmFrameColors'
 import type { TimelineTextClip } from './timelineTypes'
-import { resolveTextBox, wrapTextToWidth } from './textLayout'
+import { resolveTextBox, wrapTextToWidth, type ResolvedTextBox } from './textLayout'
 
 function roundRectPath(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {
   const radius = Math.min(r, w / 2, h / 2)
@@ -11,6 +11,19 @@ function roundRectPath(ctx: CanvasRenderingContext2D, x: number, y: number, w: n
   ctx.arcTo(x, y + h, x, y, radius)
   ctx.arcTo(x, y, x + w, y, radius)
   ctx.closePath()
+}
+
+/** 框里能放字的宽（像素）：有底卡时左右各让出内边距。 */
+export const textBoxWrapWidthPx = (box: ResolvedTextBox): number =>
+  Math.max(1, box.maxWidthPx - (box.hasBackdrop ? box.fontSizePx * 1.4 : 0))
+
+/**
+ * 这条字幕在框里断成哪几行（顺手把 ctx.font 设成量字用的那一个）。画字幕和「去剪映」要的断行都从这里出，不许另量一遍。
+ */
+export function wrapTextBoxLines(ctx: CanvasRenderingContext2D, box: ResolvedTextBox, content: string): string[] {
+  ctx.font = `${box.fontWeight} ${box.fontSizePx}px ${box.fontFamily}`
+  // 折行用 textLayout 单一规范（word-break:break-word 语义），度量注入 canvas 实测宽 → 与预览断行一致。
+  return wrapTextToWidth(content, textBoxWrapWidthPx(box), (segment) => ctx.measureText(segment).width)
 }
 
 /** 画出来的那一块（带底的连底一起算），单位是画布像素。 */
@@ -24,15 +37,12 @@ export function drawTextBox(ctx: CanvasRenderingContext2D, clip: TimelineTextCli
   const content = (clip.text || '').trim()
   if (!content) return null
   const box = resolveTextBox(clip, width, height)
-  const innerMaxWidth = box.maxWidthPx - (box.hasBackdrop ? box.fontSizePx * 1.4 : 0)
 
   ctx.save()
-  ctx.font = `${box.fontWeight} ${box.fontSizePx}px ${box.fontFamily}`
+  const lines = wrapTextBoxLines(ctx, box, content)
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
 
-  // 折行用 textLayout 单一规范（word-break:break-word 语义），度量注入 canvas 实测宽 → 与预览断行一致。
-  const lines = wrapTextToWidth(content, Math.max(1, innerMaxWidth), (segment) => ctx.measureText(segment).width)
   const lineHeightPx = box.fontSizePx * box.lineHeight
   const textBlockHeight = lines.length * lineHeightPx
   const widestLine = lines.reduce((max, line) => Math.max(max, ctx.measureText(line).width), 0)
