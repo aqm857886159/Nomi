@@ -1,6 +1,5 @@
 import { z } from 'zod'
 import { generationNodeStatusSchema } from '../../../../electron/shared/canvas/generationNodeStatus'
-import { CATEGORY_IDS } from './generationCanvasTypes'
 import { GENERATION_NODE_KINDS } from './generationNodeKinds'
 import { CANVAS_PREVIEW_STATES } from '../../../../electron/shared/canvas/canvasMediaPreview'
 
@@ -9,7 +8,7 @@ const generationNodeKindSchema = z.enum(GENERATION_NODE_KINDS)
 export { generationNodeStatusSchema }
 const generationNodeTaskKindSchema = z.enum(['text', 'image', 'video', 'audio', 'model3d', 'workflow', 'asset', 'unknown'])
 export const generationNodeRunStatusSchema = generationNodeStatusSchema.exclude(['idle']).or(z.literal('cancelled'))
-const categoryIdSchema = z.enum(CATEGORY_IDS)
+const categoryIdSchema = z.string().trim().min(1)
 
 const generationNodeProgressSchema = z.object({
   runId: z.string().optional(),

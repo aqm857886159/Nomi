@@ -13,7 +13,7 @@ import { countArrangeableShots } from './arrangeableShots'
  */
 export function TimelineEmpty({ onCanvas, onArrange }: { onCanvas: boolean; onArrange: () => void }): JSX.Element {
   const { t } = useTranslation()
-  const workbench = useWorkbenchStore(useShallow(({ activeStoryboardId, timeline }) => ({ activeStoryboardId, timeline })))
+  const workbench = useWorkbenchStore(useShallow(({ activeStoryboardId, activeCategoryId, timeline }) => ({ activeStoryboardId, activeCategoryId, timeline })))
   const setWorkspaceMode = useWorkbenchStore((state) => state.setWorkspaceMode)
   const { count, blocked } = useGenerationCanvasStore(useShallow((canvas) => countArrangeableShots(canvas, workbench)))
   const unscoped = blocked === 'timelineEditor.storyboardScopeRequired'

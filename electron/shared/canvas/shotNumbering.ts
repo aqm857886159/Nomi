@@ -14,13 +14,20 @@ export type ShotIdentity = {
   shotOwnerNodeIds?: string[]
 }
 const SHOT_NUMBERED_KINDS = new Set(['image', 'video', 'shot', 'keyframe'])
+const NON_SHOT_CATEGORY_IDS: ReadonlySet<string> = new Set(['cast', 'scene', 'prop', 'audio'])
+
+export function isShotCategoryId(categoryId?: string): boolean {
+  if (categoryId === undefined) return true
+  if (!categoryId || categoryId !== categoryId.trim()) return false
+  return !NON_SHOT_CATEGORY_IDS.has(categoryId)
+}
 
 export function isValidShotIndex(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value > 0
 }
 
 export function isShotNumberedNode(node: Pick<ShotNumberedNode, 'kind' | 'categoryId' | 'meta'>): boolean {
-  return (node.categoryId ?? 'shots') === 'shots' && SHOT_NUMBERED_KINDS.has(node.kind)
+  return isShotCategoryId(node.categoryId) && SHOT_NUMBERED_KINDS.has(node.kind)
     && node.meta?.referenceSheet !== true && node.meta?.storyboardKeyframe !== true
 }
 
@@ -88,7 +95,7 @@ export function resolveShotIdentities(nodes: readonly ShotNumberedNode[], edges:
     frameTargets.set(edge.source, targets)
   }
   for (const node of nodes) {
-    if ((node.categoryId ?? 'shots') !== 'shots' || node.meta?.referenceSheet === true) continue
+    if (!isShotCategoryId(node.categoryId) || node.meta?.referenceSheet === true) continue
     if (node.meta?.storyboardKeyframe === true && (node.kind === 'image' || node.kind === 'keyframe')) {
       const ids = [...(frameTargets.get(node.id) ?? [])]
       identities.set(node.id, { shotRole: 'first_frame', shotOwnerNodeIds: ids,
