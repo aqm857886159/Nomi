@@ -16,6 +16,8 @@
 //
 // 判据住在 lib 里，是为了能被 node-test 喂假仓库（R17：先证明它会咬人）。
 
+import { execFileSync } from 'node:child_process'
+import { parseCatFileBatch } from './lib/entryDirectory.mjs'
 import { countTextLines } from './lib/gitPaths.mjs'
 
 /** 登记表在仓库里的位置（门岗、prior-art、周期审计三处共用，不各抄一份路径）。 */
@@ -130,7 +132,7 @@ export function hasSource(text) {
   return SOURCE_URL.test(value) || SOURCE_FILE_LINE.test(value) || SOURCE_REPO_PATH.test(value)
 }
 
-/** 统计指定 git 提交/树对象中「登记的非领域生产源码」文件数与物理行数（check-self-written / merge-preflight / coord-approve 共用）。 */
+/** 统计指定 git 提交/树对象中「登记的非领域生产源码」文件数与物理行数（单次 `git cat-file --batch`，消除 391× 子进程开销）。 */
 export function measureTreeSelfWrittenLoc({ git, ref, registry }) {
   const { registered, inDomain } = selfWrittenScope(registry)
   const files = git(['ls-tree', '-r', '-z', ref, '--', 'src', 'electron'])
@@ -142,6 +144,32 @@ export function measureTreeSelfWrittenLoc({ git, ref, registry }) {
       return { type: meta[1], oid: meta[2], file: entry.slice(tab + 1) }
     })
     .filter((item) => item.type === 'blob' && isProductionCode(item.file) && registered(item.file) && !inDomain(item.file))
+  if (files.length === 0) return { files: 0, loc: 0 }
+
+  let gitDir = null
+  try {
+    const resolved = String(git(['rev-parse', '--absolute-git-dir']) ?? '').trim()
+    if (resolved) gitDir = resolved
+  } catch {
+    // 合成单测桩未实现 --absolute-git-dir 时回落到逐个 cat-file blob
+  }
+  if (gitDir) {
+    const ids = [...new Set(files.map((item) => item.oid))]
+    const raw = execFileSync('git', ['--git-dir', gitDir, 'cat-file', '--batch'], {
+      input: `${ids.join('\n')}\n`,
+      maxBuffer: 512 * 1024 * 1024,
+      stdio: ['pipe', 'pipe', 'pipe'],
+    })
+    const contents = parseCatFileBatch(raw, ids)
+    let loc = 0
+    for (const item of files) {
+      const text = contents.get(item.oid)
+      if (text == null) throw new Error(`读取 Git 对象失败：${item.oid}（${item.file}）`)
+      loc += countTextLines(text)
+    }
+    return { files: files.length, loc }
+  }
+
   const loc = files.reduce((sum, item) => sum + countTextLines(git(['cat-file', 'blob', item.oid])), 0)
   return { files: files.length, loc }
 }
