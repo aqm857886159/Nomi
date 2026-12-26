@@ -11,7 +11,9 @@ import { enTimelinePreview, zhTimelinePreview } from '../../i18n/locales/timelin
 import { useWorkbenchStore } from '../workbenchStore'
 import type { TimelineClip } from '../timeline/timelineTypes'
 import * as previewMediaFraming from './previewMediaFraming'
-import TimelinePreview from './TimelinePreview'
+import TimelinePreview, { CaptionLayer } from './TimelinePreview'
+import { renderTextOverlays } from '../export/textOverlayPng'
+import { CAPTION_PRESETS } from '../timeline/textLayout'
 import { PreviewAudioHost } from './PreviewMediaHost'
 import { PreviewStagePlayer } from './PreviewWorkspace'
 import { usePreviewVideoPlayheadSync } from './usePreviewVideoPlayheadSync'
@@ -520,5 +522,32 @@ describe('preview iGPU playback clock sync and render isolation', () => {
       const source = fs.readFileSync(fullPath, 'utf8')
       expect(source).not.toMatch(/playing\s*\?\s*0\.3\s*:\s*0\.04/)
     }
+  })
+})
+
+describe.each([[1920, 1080], [1080, 1920]])('caption preview and MP4 at %i × %i', (width, height) => {
+  it.each(CAPTION_PRESETS)('$preset produces the same canvas commands in both paths', ({ preset, outline, weight }) => {
+    const commands: unknown[][] = []
+    const record = (name: string) => (...args: unknown[]) => { commands.push([name, ...args]) }
+    const context = new Proxy({
+      clearRect() {},
+      measureText: (s: string) => ({ width: s.length * 30 }),
+    }, {
+      get: (target, key) => Reflect.get(target, key) ?? record(String(key)),
+      set: (_, key, value) => { commands.push([key, value]); return true },
+    })
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(context as never)
+    vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/png;base64,YQ==')
+    const clip = { id: 'test', style: 'caption' as const, text: 'Sub', look: { preset }, startFrame: 10, endFrame: 70 }
+    const root = createRoot(host)
+    act(() => root.render(<CaptionLayer clip={clip} width={width} height={height} />))
+    const preview = commands.splice(0)
+    act(() => root.unmount())
+    expect(renderTextOverlays(makeTimeline({ textClips: [clip] }), width, height)).toMatchObject([{ startFrame: 10, endFrame: 70 }])
+    expect(commands).toEqual(preview)
+    expect(commands).toContainEqual(['font', expect.stringMatching(new RegExp('^' + weight + ' '))])
+    expect(commands.some(([name]) => name === 'strokeText')).toBe(outline > 0)
+    expect(commands.some(([name]) => name === 'fill')).toBe(outline === 0)
+    expect(commands.at(-2)).toMatchObject(['fillText', 'Sub', width / 2, expect.any(Number)])
   })
 })

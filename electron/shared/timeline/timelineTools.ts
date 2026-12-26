@@ -51,7 +51,7 @@ const length = {
   trimStartFrames: says(shapeOf(TABLE.trim.forms[0]).deltaFrame.optional(), "Take this many frames off the start; negative gives them back"),
 };
 const mix = { ...audio, gainDb: says(audio.gainDb, "0 = as recorded, lower is quieter") };
-const look = { x: says(shapeOf(position).x, "0-1 of the width"), y: says(shapeOf(position).y, "0-1 of the height"), scale: text.scale, fontFamily: text.fontFamily };
+const look = { x: says(shapeOf(position).x, "0-1 of the width"), y: says(shapeOf(position).y, "0-1 of the height"), scale: text.scale, fontFamily: text.fontFamily, look: text.look };
 /** 字幕的两个方向在这里是平的，操作里合成一个位置。 */
 const placed = <V extends { x?: number; y?: number }>({ x, y, ...rest }: V) => ({ ...rest, ...((x ?? y) === undefined ? {} : { position: { x, y } }) });
 /** 从一条里挑出归这一种操作的几项；一项都没写就没有这一步。 */

@@ -3,7 +3,8 @@ import { framingPatchSchema, hasTextLayout, textLayoutPatchSchema, type TextLayo
 import { MAX_CLIP_GAIN_DB, MIN_CLIP_GAIN_DB, resolveClipAudio } from '../clipAudio'
 import { resolveClipFraming } from '../clipFraming'
 import { isFramableClip } from '../framingTarget'
-import { resolveOverlayTransform } from '../textLayout'
+import { isPortrait } from './timelineReading'
+import { DEFAULT_CAPTION_LOOK, resolveOverlayTransform } from '../textLayout'
 import { trackAccepts, trackForClipType, type TimelineClip, type TimelineState, type TimelineTextClip, type TimelineTransition } from '../timelineTypes'
 import { resolveTimelineTransitionFeedback, type TimelineTransitionFeedbackReason } from '../timelineVisualFeedback'
 import { allClipIds, bringIn, choose, findClip, listed, placeAudioClip, refuse, requireClip, requireDelta, requireFrame, requireTrack, shiftClip, takenIds, withClip, withTextClip, withTrackClips, withVisibleRange, without, type Kept, type KeptShots, type KeptTimeline } from './timelineClips'
@@ -18,7 +19,10 @@ import { copyOf, paste, type TimelineClipboard } from './timelinePaste'
 export type TimelinePlacement = { clip: TimelineClip; startFrame: number; trackId?: string }
 
 /** 只有我们自己代码能用的操作和参数。给模型的那张表里没有它们，模型填了会在解析时被拒。 */
+export type CaptionEdit = { preset: string } | { color: string } | { scale: number } | { y: number }
+
 type HostOperations = {
+  'caption-look': { clipId: string; applyToAll: boolean; edit: CaptionEdit }
   remove: { clipId?: string; clipIds?: readonly string[]; ripple?: boolean; /** 连本来就有的空隙一起收掉（画布剪辑节点）。 */ closeAllGaps?: boolean }
   /** 复制选中的几段，接在它们后面。 */
   duplicate: { clipId: string; clipIds?: string[] }
@@ -86,11 +90,16 @@ function rippleLane<T extends { startFrame: number; endFrame: number }>(clips: T
 
 const written = <T extends object>(patch: T): Partial<T> => Object.fromEntries(Object.entries(patch).filter(([, value]) => value !== undefined)) as Partial<T>
 
-function applyTextLayout(timeline: KeptTimeline, id: string, { position, scale, fontFamily }: TextLayoutPatch): KeptTimeline {
-  const parsed = textLayoutPatchSchema.safeParse({ position, scale, fontFamily })
-  if (!parsed.success) return refuse('text_layout_invalid', 'operation', parsed.error.issues[0].message)
-  const textClips = timeline.textClips.map((clip) => clip.id !== id ? clip
-    : { ...clip, ...written({ scale, fontFamily }), ...(position ? { position: { ...resolveOverlayTransform(clip).position, ...written(position) } } : {}) })
+function applyTextLayout(timeline: KeptTimeline, patchFor: (clip: TimelineTextClip) => TextLayoutPatch | undefined): KeptTimeline {
+  const textClips = timeline.textClips.map(clip => {
+    const patch = patchFor(clip)
+    if (!patch) return clip
+    const { position, scale, fontFamily, look } = patch
+    const parsed = textLayoutPatchSchema.safeParse({ position, scale, fontFamily, look })
+    if (!parsed.success) return refuse('text_layout_invalid', 'operation', parsed.error.issues[0].message)
+    const next = { ...clip, ...written({ scale, fontFamily, look }) }
+    return position ? { ...next, position: { ...resolveOverlayTransform(next, isPortrait(timeline.aspect)).position, ...written(position) } } : next
+  })
   return { ...timeline, textClips }
 }
 
@@ -256,13 +265,21 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
     if (issue?.reason) refuseTransition(timeline, issue.reason, fromClipId, toClipId)
     return { ...timeline, transitions }
   },
+  'caption-look'(timeline, { clipId, applyToAll, edit }) {
+    return applyTextLayout(timeline, clip => {
+      if (clip.style !== 'caption' || (!applyToAll && clip.id !== clipId)) return
+      if ('preset' in edit) return { look: { preset: edit.preset } }
+      if ('color' in edit) return { look: { preset: clip.look?.preset ?? 'legacy-bar', color: edit.color } }
+      return 'y' in edit ? { position: { y: edit.y } } : { scale: edit.scale }
+    })
+  },
   text(timeline, operation) {
-    const layout = (next: KeptTimeline, id: string) => operation.action !== 'remove' && hasTextLayout(operation) ? applyTextLayout(next, id, operation) : next
+    const layout = (next: KeptTimeline, id: string) => operation.action !== 'remove' && hasTextLayout(operation) ? applyTextLayout(next, clip => clip.id === id ? operation : undefined) : next
     if (operation.action === 'add') {
       const { id, text, style, startFrame, endFrame, sourceNodeId } = operation
       if (takenIds(timeline).has(id)) refuse('text_id_conflict', 'operation.id', `${id} is already used`)
       requireTextRange(startFrame, endFrame)
-      const added = bringIn<TimelineTextClip>({ id, text, style, ...(sourceNodeId ? { sourceNodeId } : {}), ...freeTextSpan(timeline.textClips, startFrame, endFrame) })
+      const added = bringIn<TimelineTextClip>({ id, text, style, ...(style === 'caption' ? { look: DEFAULT_CAPTION_LOOK } : {}), ...(sourceNodeId ? { sourceNodeId } : {}), ...freeTextSpan(timeline.textClips, startFrame, endFrame) })
       return layout({ ...timeline, textClips: [...timeline.textClips, added] }, id)
     }
     const id = operation.clipId

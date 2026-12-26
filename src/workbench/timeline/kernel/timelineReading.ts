@@ -21,11 +21,13 @@ const ASPECT_RATIO_VALUE: Record<PreviewAspectRatio, number> = {
   '21:9': 21 / 9,
 }
 
+export const isPortrait = (aspect?: PreviewAspectRatio) => !!aspect && ASPECT_RATIO_VALUE[aspect] < 1
+
 function even(value: number): number {
   return Math.max(2, Math.round(value / 2) * 2)
 }
 
-function frameSize(resolution: CompositionResolution, aspectRatio: PreviewAspectRatio): { width: number; height: number } {
+export function frameSize(resolution: CompositionResolution, aspectRatio: PreviewAspectRatio): { width: number; height: number } {
   if (aspectRatio === '16:9') return RESOLUTION_SIZE[resolution]
   const base = RESOLUTION_SIZE[resolution].height
   const ratio = ASPECT_RATIO_VALUE[aspectRatio]

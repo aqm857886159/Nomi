@@ -420,3 +420,11 @@ describe('绕不过内核', () => {
     }
   })
 })
+
+it('keeps unknown caption presets verbatim while older text fields stay readable', () => {
+  const clip = { id: 'sub', text: 'hello', style: 'caption', startFrame: 12, endFrame: 45 }
+  const look = { preset: ' future-v4 ', color: '#eecc22' }
+  const saved = reopen(reopen({ textClips: [{ ...clip, look }] }))
+  expect(load(saved).textClips[0]).toMatchObject({ ...clip, look })
+  expect(load(reopen({ textClips: [clip] })).textClips[0]).not.toHaveProperty('look')
+})

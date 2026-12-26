@@ -12,7 +12,7 @@ import type { Item } from './timelineFollow'
 /** 没写的设置补成播放时真用的值。文件里这一版认不出的内容看不见也听不见，不算。 */
 export const shownItem = ({ unseen: _unseen, ...item }: Item) => 'type' in item
   ? { ...item, framing: resolveClipFraming(item), audio: resolveClipAudio(item.audio, item.endFrame - item.startFrame) }
-  : { ...item, ...resolveOverlayTransform(item), fontFamily: normalizeTextFontId(item.fontFamily) ?? DEFAULT_TEXT_FONT_ID }
+  : { ...item, ...resolveOverlayTransform(item), ...(item.look && !item.position ? { autoPosition: true } : {}), fontFamily: normalizeTextFontId(item.fontFamily) ?? DEFAULT_TEXT_FONT_ID }
 
 /** 接缝上的转场。frames = 播放时真放几帧；放不出来的、硬切没有。 */
 export type Seam = Pick<TimelineTransition, 'fromClipId' | 'toClipId' | 'type'> & { frames?: number }

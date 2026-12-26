@@ -11,6 +11,7 @@ import { clipsOfNodes, stashDetachedClips, takeDetachedClips, type DetachedClips
 import { applyRegeneratedResultToClip } from './generationCanvas/model/buildClipFromGenerationNode'
 import type { GenerationNodeResult } from './generationCanvas/model/generationCanvasTypes'
 import { clampCenter, clampScale, type Vec2 } from './timeline/overlayTransform'
+import type { CaptionEdit } from './timeline/kernel/timelineOperationRules'
 import { DEFAULT_TEXT_CLIP_SECONDS } from './timeline/textLayout'
 import type { TextFontId } from './timeline/textFonts'
 import { resolveCompositionAspect, type CompositionQuality, type CompositionResolution } from './timeline/composition'
@@ -218,6 +219,7 @@ type WorkbenchState = WorkbenchDocumentSlice & EditingPanelLayoutSlice & Timelin
   /** 画面内自由拖动/缩放：position(归一化中心)/scale。 */
   updateTimelineTextClipTransform: (id: string, patch: { position?: Vec2; scale?: number }) => void
   /** 文字 clip 换字体（id，见 textFonts.ts）。 */
+  updateCaptions: (id: string, applyToAll: boolean, edit: CaptionEdit) => void
   updateTimelineTextClipFont: (id: string, fontId: TextFontId) => void
 }
 export function isWorkspaceMode(value: unknown): value is WorkspaceMode {
@@ -610,6 +612,8 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
     const layout = { ...(position ? { position: clampCenter(position) } : {}), ...(scale === undefined ? {} : { scale: clampScale(scale) }) }
     return commitTimelineEdit(state, [{ kind: 'text', action: 'edit', clipId: id, ...layout }], { whileDragging: true }) ?? state
   }),
+  updateCaptions: (clipId, applyToAll, edit) =>
+    set(state => commitTimelineEdit(state, [{ kind: 'caption-look', clipId, applyToAll, edit }]) ?? state),
   updateTimelineTextClipFont: (id, fontFamily) =>
     set(state => commitTimelineEdit(state, [{ kind: 'text', action: 'edit', clipId: id, fontFamily }]) ?? state),
   ...createTimelineClipWritesSlice(set, get, store),

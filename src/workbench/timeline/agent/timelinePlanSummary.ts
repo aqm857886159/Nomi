@@ -74,6 +74,7 @@ export function timelinePlanLines(changes: readonly TimelineChange[], misses: re
       ...(changed('position') ? [say('position', { x: percent(current.position.x), y: percent(current.position.y) })] : []),
       ...(changed('scale') ? [say('scale', { scale: percent(current.scale) })] : []),
       ...(changed('fontFamily') ? [t(font)] : []),
+      ...(!equal(was.look, now.look) ? [say('captionAppearance')] : []),
     ]
   }
 

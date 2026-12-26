@@ -1,3 +1,4 @@
+import { captionLookSchema } from '../../../../electron/shared/agentCapabilities/timelineVisuals'
 import {
   asSavedArray as asArray,
   asSavedRecord as asRecord,
@@ -135,6 +136,11 @@ function readTextClip(input: unknown): TimelineTextClip | null {
   if (x !== null && y !== null) clip.position = { x, y }
   if (Number.isFinite(Number(raw.scale))) clip.scale = clampScale(Number(raw.scale))
   if (Number.isFinite(Number(raw.rotation))) clip.rotation = Number(raw.rotation)
+  const look = asRecord(raw.look)
+  if (typeof look?.preset === 'string') {
+    const parsed = captionLookSchema.safeParse(look)
+    clip.look = parsed.success ? parsed.data : { preset: look.preset }
+  }
   if (typeof raw.fontFamily === 'string' && raw.fontFamily) clip.fontFamily = raw.fontFamily
   return clip
 }
