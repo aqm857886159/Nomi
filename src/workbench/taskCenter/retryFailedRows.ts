@@ -10,6 +10,7 @@ import { confirmAndRunNode } from '../generationCanvas/runner/generationRunContr
 import { planCanvasGenerationScope } from '../generationCanvas/runner/generationScopeFacts'
 import { confirmGenerationSpend, describeGenerationCost, generationCostContextForNodes, spendCostKind, withGenerationEtaStats } from '../generationCanvas/spend/spendConfirm'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
+import { planQuotes } from '../generationCanvas/spend/shownQuote'
 import { priceCandidateOf } from '../generationCanvas/spend/useNodePricePreview'
 import { isProjectExecutionContextCurrent, withProjectAction } from '../project/projectCanvasReadSurface'
 import type { TaskCenterProjection } from './taskCenterProjection'
@@ -69,8 +70,9 @@ export async function retryFailedGenerationRows(rows: readonly TaskCenterProject
   const spendNodes = [...plan.waves.flat().map((id) => nodesById.get(id)), ...finalNodes]
   const kinds = new Set(spendNodes.flatMap((node) => (node ? [spendCostKind(node.kind)] : [])))
   // 卡上的预估：普通那几镜问发送键那一份，出高清那几镜问出高清钮那一份（按样片号，传原节点）。读不到节点的那一笔计「价未知」，不丢。
+  const regenerateQuotes = planQuotes(plan, graph)
   const price = [
-    ...plan.waves.flat().map((id) => { const node = nodesById.get(id); return node ? priceCandidateOf(node, graph) : { rowId: id, request: null } }),
+    ...regenerateQuotes,
     ...sampleFinals.map(({ nodeId, sampleFinal }) => { const node = nodesById.get(nodeId); return node ? priceCandidateOf(node, graph, { sampleFinal }) : { rowId: nodeId, request: null } }),
   ]
   const ok = await confirmGenerationSpend(spendNodes, {
@@ -82,7 +84,7 @@ export async function retryFailedGenerationRows(rows: readonly TaskCenterProject
   })
   if (!ok || !isProjectExecutionContextCurrent(project)) return []
   const sends = [
-    ...(regenerate.length ? [{ nodeIds: regenerate, send: confirmAndRunPlan(plan, { placement, initiator: 'user', skipSpendConfirmation: true }) }] : []),
+    ...(regenerate.length ? [{ nodeIds: regenerate, send: confirmAndRunPlan(plan, { placement, initiator: 'user', shown: new Map(regenerateQuotes.map((quote) => [quote.rowId, quote])) }) }] : []),
     ...sampleFinals.map(({ nodeId, sampleFinal }) => ({ nodeIds: [nodeId], send: confirmAndRunNode(nodeId, { initiator: 'user', sampleFinal }) })),
   ]
   const settled = await Promise.allSettled(sends.map(({ send }) => send))

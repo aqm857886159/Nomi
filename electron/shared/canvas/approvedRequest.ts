@@ -44,11 +44,13 @@ const plain = (value: unknown): Json => JSON.parse(JSON.stringify(value ?? null)
 
 const isRecord = (value: Json): value is { [key: string]: Json } => typeof value === 'object' && value !== null && !Array.isArray(value)
 
+const has = (record: { [key: string]: Json }, key: string): boolean => Object.prototype.hasOwnProperty.call(record, key)
+
 function same(left: Json, right: Json): boolean {
   if (Array.isArray(left)) return Array.isArray(right) && left.length === right.length && left.every((item, index) => same(item, right[index]!))
   if (isRecord(left)) {
     const keys = Object.keys(left)
-    return isRecord(right) && Object.keys(right).length === keys.length && keys.every((key) => Object.hasOwn(right, key) && same(left[key]!, right[key]!))
+    return isRecord(right) && Object.keys(right).length === keys.length && keys.every((key) => has(right, key) && same(left[key]!, right[key]!))
   }
   return left === right
 }
@@ -103,6 +105,10 @@ function filled(template: ApprovableRequest, tokens: readonly string[], values: 
   return mapStrings(plain(template), (text) => pieces(text, tokens).map((piece) => 'token' in piece ? values[piece.token]! : piece.literal).join(''))
 }
 
+/** 一份请求里的几个占位有了着落：换进去，别的一个字节不动。 */
+export const withAwaitedFilled = <R extends ApprovableRequest>(request: R, values: Readonly<Record<string, string>>): R =>
+  filled(request, Object.keys(values), values) as R
+
 /** 上传名单是从请求别处算出来的（`collectLocalAssetUrls`），不拿它认产物。 */
 const DERIVED_KEYS: ReadonlySet<string> = new Set(['activeAssetUrls'])
 
@@ -134,7 +140,7 @@ function readTurn(template: Json | undefined, peers: readonly (Json | undefined)
   return settled || template === actual
 }
 
-const own = (record: { [key: string]: Json }, key: string): Json | undefined => Object.hasOwn(record, key) ? record[key] : undefined
+const own = (record: { [key: string]: Json }, key: string): Json | undefined => has(record, key) ? record[key] : undefined
 
 function readText(parts: ReturnType<typeof pieces>, actual: string, values: Record<string, string>): boolean {
   let at = 0

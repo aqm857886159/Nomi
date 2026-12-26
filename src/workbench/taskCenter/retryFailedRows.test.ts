@@ -3,11 +3,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
 import type { TaskCenterRow } from './taskCenterEntries'
 import { confirmAndRunNode } from '../generationCanvas/runner/generationRunController'
+import type { PriceCandidate } from '../generationCanvas/spend/useNodePricePreview'
 
 const calls = vi.hoisted(() => ({
   plan: [] as Array<{ nodeIds: string[]; options: Record<string, unknown> }>,
   node: [] as Array<{ nodeId: string; options: Record<string, unknown> }>,
-  spend: [] as Array<{ count: number; metas: unknown[] }>,
+  spend: [] as Array<{ count: number; metas: unknown[]; price: readonly PriceCandidate[] }>,
   approve: true,
 }))
 
@@ -26,8 +27,8 @@ vi.mock('../generationCanvas/runner/generationRunController', () => ({
 vi.mock('../generationCanvas/spend/spendConfirm', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../generationCanvas/spend/spendConfirm')>()),
   withGenerationEtaStats: async (context: unknown) => context,
-  confirmGenerationSpend: vi.fn(async (nodes: Array<{ meta?: unknown } | undefined>) => {
-    calls.spend.push({ count: nodes.length, metas: nodes.map((node) => node?.meta) })
+  confirmGenerationSpend: vi.fn(async (nodes: Array<{ meta?: unknown } | undefined>, { price }: { price: readonly PriceCandidate[] }) => {
+    calls.spend.push({ count: nodes.length, metas: nodes.map((node) => node?.meta), price })
     return calls.approve
   }),
 }))
@@ -95,7 +96,8 @@ describe('retryFailedGenerationRows', () => {
     expect(calls.spend[0].count).toBe(3)
     // 出高清那一笔按样片那一行算（不看节点现在选着谁）。
     expect(calls.spend[0].metas[2]).toMatchObject({ modelKey: 'doubao-seedance-2.5-sample', draft_task_id: 'draft-1', resolution: '1080p' })
-    expect(calls.plan).toEqual([{ nodeIds: ['plain-a', 'plain-b'], options: { placement: { isVisible: expect.any(Function), viewResults: expect.any(Function) }, initiator: 'user', skipSpendConfirmation: true } }])
+    expect(calls.plan).toEqual([{ nodeIds: ['plain-a', 'plain-b'], options: { placement: { isVisible: expect.any(Function), viewResults: expect.any(Function) }, initiator: 'user', shown: new Map([['plain-a', calls.spend[0].price[0]], ['plain-b', calls.spend[0].price[1]]]) } }])
+    expect(calls.spend[0].price.every((quote) => quote.request)).toBe(true)
     expect(calls.node).toEqual([{ nodeId: 'sample-v', options: { initiator: 'user', sampleFinal: hd } }])
   })
 

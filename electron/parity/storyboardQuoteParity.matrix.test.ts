@@ -57,8 +57,10 @@ import { currentArchetypeVariant } from "../../src/workbench/generationCanvas/no
 import { buildCatalogTaskRequest } from "../../src/workbench/generationCanvas/runner/catalogTaskActions";
 import { resolveGenerationReferences } from "../../src/workbench/generationCanvas/runner/generationReferenceResolver";
 import type { PriceCandidate } from "../../src/workbench/generationCanvas/spend/useNodePricePreview";
+import { planQuotes, stillAsShown, type ShownQuotes } from "../../src/workbench/generationCanvas/spend/shownQuote";
 import { useSpendConfirmStore } from "../../src/workbench/generationCanvas/spend/spendConfirm";
 import { useGenerationCanvasStore } from "../../src/workbench/generationCanvas/store/generationCanvasStore";
+import { createStoryboardActionGuard } from "../../src/workbench/creation/storyboard/exec/storyboardActionGuard";
 import { materializeShotRow, runStoryboardBatch, type RowActionContext } from "../../src/workbench/creation/storyboard/exec/storyboardRowActions";
 import { storyboardBatchDrafts, storyboardBatchPrice } from "../../src/workbench/creation/storyboard/exec/storyboardRowDrafts";
 import { deriveStoryboardRowRuntimes } from "../../src/workbench/creation/storyboard/exec/storyboardRowStatus";
@@ -182,24 +184,40 @@ function withOrdinalImages<T>(request: T): T {
   })) as T;
 }
 
-/** 真跑整批：确认卡拿到的价目（报价）、卡上每行写的模型、之后每一波真要发的请求（真发）。供应商用假的：一发就出图。 */
-async function runBatch(plan: StoryboardPlan, designId?: string) {
+/** 点了确认、第一波出图的工夫里别处改了东西：`edit` 改方案或画布；`uncheck` 是卡上去掉勾的那几行。 */
+type Meanwhile = { edit?: (plan: StoryboardPlan) => StoryboardPlan; uncheck?: string[] };
+
+/**
+ * 真跑整批：确认卡拿到的价目（报价）、卡上每行写的模型、之后每一波真要发的请求（真发）。供应商用假的：一发就出图。
+ * `asked` = 每一波要不要再弹一张卡（现在要发的有没有哪一份不是卡上那一份）。
+ */
+async function runBatch(plan: StoryboardPlan, designId?: string, meanwhile: Meanwhile = {}) {
   let card: Array<string | undefined> = [];
   let quoted: readonly PriceCandidate[] = [];
+  let current = plan;
   const sent: Array<ReturnType<typeof requestOf>> = [];
-  useSpendConfirmStore.setState({ requestConfirm: async (request) => { quoted = request.price ?? []; card = (request.planRows ?? []).map((row) => row.aside); return true; } });
-  dispatch.runPlan.mockReset().mockImplementation(async (scope: GenerationScopePlan) => {
+  const asked: boolean[] = [];
+  useSpendConfirmStore.setState({ requestConfirm: async (request) => {
+    quoted = request.price ?? []; card = (request.planRows ?? []).map((row) => row.aside);
+    for (const row of request.planRows ?? []) if (meanwhile.uncheck?.includes(row.id ?? "")) request.onPlanToggle?.(row, false);
+    return true;
+  } });
+  dispatch.runPlan.mockReset().mockImplementation(async (scope: GenerationScopePlan, { shown }: { shown: ShownQuotes }) => {
+    asked.push(planQuotes(scope, canvas()).some((now) => !stillAsShown(shown.get(now.rowId), now)));
     for (const id of scope.waves.flat()) {
       const { nodes, edges, updateNode } = canvas();
       const node = nodes.find((candidate) => candidate.id === id)!;
       sent.push(requestOf(node, { nodes, edges }));
       updateNode(id, { status: "success", result: { id: `result-${id}`, type: node.kind === "video" ? "video" : "image", url: `nomi-local://asset/made-${id}.png`, createdAt: 1 } });
     }
+    if (asked.length === 1 && meanwhile.edit) current = meanwhile.edit(current);
     return "started";
   });
-  await runStoryboardBatch(context(plan, designId), await rowsOf(plan, designId));
+  const base = context(plan, designId);
+  const actionGuard = createStoryboardActionGuard({ plan, designId: base.designId, shotIds: plan.shots.map((shot) => shot.shotId!), readPlan: async () => current, writePlan: (next) => { current = next; } });
+  await runStoryboardBatch(meanwhile.edit ? { ...base, actionGuard } : base, await rowsOf(plan, designId));
   return {
-    card,
+    card, asked,
     quoted: quoted.map((candidate) => withOrdinalImages(candidate.request && { ...candidate.request, request: asSent(candidate.request.request) })),
     sent: sent.map(withOrdinalImages),
   };
@@ -340,12 +358,43 @@ describe("分镜表报价 = 真要发的那一份", () => {
   for (const scenario of SCENARIOS) {
     it(`整批走一遍：${scenario.name}`, async () => {
       await scenario.before?.();
-      const { card, quoted, sent } = await runBatch(scenario.plan);
+      const { card, quoted, sent, asked } = await runBatch(scenario.plan);
       expect(quoted, differences(quoted, sent).join("；")).toEqual(sent);
       expect(sent.map((candidate) => summary(candidate.request))).toEqual(scenario.sends);
       expect(card).toEqual(scenario.card);
+      expect(asked, "没人改过东西，后面几波还是卡上那几份：不许再弹一张").not.toContain(true);
     }, 60_000);
   }
+
+  // 卡上点过头，参考卡先出图，这几十秒里别处改了东西：轮到镜头时，换了就照现在的价再问，没换就不问。
+  const THREE = planOf([1, 2, 3].map((index) => seedanceShot({ index, shotId: `shot-${index}`, prompt: "阿泽走进街口", modeId: "omni" })), { anchors: [HERO] });
+  const change = (shotId: string, patch: Partial<PlanShot>) => (plan: StoryboardPlan) => ({ ...plan, shots: plan.shots.map((shot) => shot.shotId === shotId ? { ...shot, ...patch } : shot) });
+  const WHILE_DRAWING: Array<[string, boolean, StoryboardPlan, Meanwhile, (() => Promise<void>)?]> = [
+    ["什么都没改", false, THREE, { edit: (plan) => plan }],
+    ["只改了提示词", false, THREE, { edit: change("shot-2", { prompt: "阿泽走出街口" }) }],
+    ["没勾的那一镜换了清晰度", false, THREE, { uncheck: ["shot:shot-3"], edit: change("shot-3", { params: { resolution: "720p", aspect_ratio: "9:16" } }) }],
+    ["勾着的一镜换了清晰度", true, THREE, { edit: change("shot-2", { params: { resolution: "720p", aspect_ratio: "9:16" } }) }],
+    ["勾着的一镜换成 Fast", true, THREE, { edit: change("shot-2", { variantId: "fast" }) }],
+    ["勾着的一镜多放了一张参考", true, THREE, { edit: change("shot-2", { referenceBindings: { image_ref: [{ url: "https://assets.example.com/quote/extra.png" }] } }) }],
+    ["行上没写档位，画布上那张从 Mini 换成 Fast", true, planOf([seedanceShot({ prompt: "阿泽走进街口", modeId: "omni", variantId: undefined })], { anchors: [HERO] }), { edit: (plan) => {
+      const shot = nodeWhere((meta) => meta.shotId === "shot-1");
+      canvas().updateNode(shot.id, { meta: { ...shot.meta, archetype: { ...(shot.meta?.archetype as object), variantId: "fast" } } });
+      return plan;
+    } }, landedAs(planOf([seedanceShot({ prompt: "阿泽走进街口", modeId: "omni" })]))],
+    ["跟着默认模型的一镜，默认模型换了", true, planOf([seedanceShot({ prompt: "阿泽走进街口", modelKey: undefined, modelVendor: undefined, modeId: undefined, variantId: undefined, params: {} })], { anchors: [HERO] }), { edit: (plan) => {
+      catalogRows.models = catalogModels.filter((model) => model.modelKey !== SEEDANCE);
+      notifyModelOptionsRefresh();
+      return plan;
+    } }],
+  ];
+  it.each(WHILE_DRAWING)("参考卡出图的工夫里：%s → 再问一次 %s", async (_name, asksAgain, plan, meanwhile, before) => {
+    try {
+      await before?.();
+      const { asked, sent } = await runBatch(plan, undefined, meanwhile);
+      expect(sent.length).toBeGreaterThan(1);
+      expect(asked).toEqual([false, asksAgain]);
+    } finally { catalogRows.models = [...catalogModels]; }
+  }, 60_000);
 
   // 2026-12-26 真事：创作者说「用 Mini、480p、竖屏」，助手填了，方案里没留住，卡上报的又是第三个数。
   // 从助手填的那一格一路跑到真要发的请求，目录是真的；四条路都要落到同一份。

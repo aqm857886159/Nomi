@@ -32,7 +32,10 @@ import { isAspectInputEdgeMode } from '../../../generationCanvas/nodes/aspectRat
 import type { ComposerGraph } from '../../../generationCanvas/nodes/composerGraphSnapshot'
 import { useGenerationQueueStore } from '../../../generationCanvas/runner/generationQueueStore'
 import { hasUsableResult } from '../../../generationCanvas/runner/generationScopeFacts'
+import { asAwaited } from '../../../generationCanvas/runner/approvedCanvasRequest'
+import { shownWith } from '../../../generationCanvas/spend/shownQuote'
 import { priceCandidateOf, type PriceCandidate } from '../../../generationCanvas/spend/useNodePricePreview'
+import { awaitedMediaToken } from '../../../../../electron/shared/canvas/approvedRequest'
 import { connectedVideoAspectMeta } from '../../../generationCanvas/store/canvasConnectDerivations'
 import { useGenerationCanvasStore } from '../../../generationCanvas/store/generationCanvasStore'
 import { preloadModelOptions } from '../../../../config/useModelOptions'
@@ -205,13 +208,16 @@ function landedGraph(args: PlanCreateNodesArgs, entries: ModelEntries): Composer
   return args.edges.reduce(connectPlanned, { nodes: [...nodes, ...args.nodes.map((node) => plannedNode(node, entries))], edges })
 }
 
+/** 上游那张图还没出：按「出好了」算，用点头封请求时的同一个占位（`asAwaited`）。只在内存里，不上传、不发。 */
+const asDrawn = (node: GenerationCanvasNode): GenerationCanvasNode => ({ ...asAwaited(node), status: 'success' })
+
 /**
- * 上游那张图还没出：按「出好了」算。占位图只在内存里（数参考张数、定生成方式），不上传、不发；
- * 价目只数张数、不看图（图层分离没放图时问价用的是同一招）。每张节点一个地址，两张卡不会被当成同一张图。
+ * 卡上那一份，等着的图现在有了着落：`landed` = 当时的草稿 → 现在画布上的那张。出好了的填真图，这一批才出的填它现在的占位。
+ * 拿它和现在要发的那一份比，就知道他点过头的还算不算数（`stillAsShown`）。
  */
-function withPlaceholderResult(node: GenerationCanvasNode): GenerationCanvasNode {
-  const url = `nomi-local://asset/storyboard-price-placeholder-${encodeURIComponent(node.id)}.png`
-  return { ...node, status: 'success', result: { id: `price-placeholder-${node.id}`, type: 'image', url, createdAt: 0 } }
+export function shownNow(draft: RowDraft, landed: ReadonlyArray<readonly [draft: RowDraft, node: GenerationCanvasNode]>): PriceCandidate {
+  return shownWith(draft.price, Object.fromEntries(landed.map(([from, node]) =>
+    [awaitedMediaToken(from.node.id, 'image'), hasUsableResult(node) ? node.result!.url! : awaitedMediaToken(node.id, 'image')])))
 }
 
 /** 模型清单读不出来：草稿照造（卡照开、点得出名字），价写未知，不当 0。 */
@@ -253,7 +259,7 @@ export async function shotRowDrafts(
   const draft = (node: GenerationCanvasNode, at: ComposerGraph): RowDraft => ({ node, price: quote(node, at, rowId ? { rowId } : {}) })
   return [
     ...(pending ? [draft(pending, graph)] : []),
-    draft(nodeIn(graph, shotId), pending ? replaceNode(graph, withPlaceholderResult(pending)) : graph),
+    draft(nodeIn(graph, shotId), pending ? replaceNode(graph, asDrawn(pending)) : graph),
   ]
 }
 
@@ -286,7 +292,7 @@ export function afterReferenceWave(ctx: StoryboardRowDraftContext): { plan: Stor
   for (const anchor of ctx.plan.anchors) {
     const args = anchorCarriesOwnMaterial(anchor) ? null : storyboardAnchorToCreateNodesArgs(ctx.plan, anchor, { storyboardDesignId: ctx.designId })
     const node = anchorNodeFor(ctx, nodes, anchor)
-    if (args && !hasUsableResult(node)) drawn.set(node?.id ?? anchor.id, { anchor, node: withPlaceholderResult(node ?? plannedNode(args.nodes[0], new Map())) })
+    if (args && !hasUsableResult(node)) drawn.set(node?.id ?? anchor.id, { anchor, node: asDrawn(node ?? plannedNode(args.nodes[0], new Map())) })
   }
   const plan = autoReferenceFromCanvas(ctx.plan, ctx.designId, [...nodes.filter((node) => !drawn.has(node.id)), ...[...drawn.values()].map((card) => card.node)],
     useGenerationQueueStore.getState().entries)

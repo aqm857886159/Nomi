@@ -3,7 +3,7 @@ import { isRunTargetLoaded, readRunProjectRecord } from '../../../generationCanv
 import { useWorkbenchStore } from '../../../workbenchStore'
 import type { RowActionContext } from './storyboardRowActions'
 import { stableProjectAgentJson } from '../../../../../electron/shared/legacyAgentJson'
-import { stableShotId, type PlanShot, type StoryboardPlan } from '../../../generationCanvas/agent/storyboardPlan'
+import { stableShotId, type StoryboardPlan } from '../../../generationCanvas/agent/storyboardPlan'
 import type { ReadApproval, RunGraph } from '../../../generationCanvas/runner/runProjectDelivery'
 import { useGenerationCanvasStore } from '../../../generationCanvas/store/generationCanvasStore'
 import { useGenerationQueueStore } from '../../../generationCanvas/runner/generationQueueStore'
@@ -15,19 +15,6 @@ function storyboardComparableContent(value: unknown): string {
   return stableProjectAgentJson(JSON.parse(JSON.stringify(value)))
 }
 
-// Anchors may finish in either order. Their identities survive that ordering difference,
-// while the position of a manually selected input remains part of the approval.
-function spendReferences(shot: PlanShot) {
-  return Object.fromEntries(Object.entries(shot.referenceBindings ?? {}).map(([slot, bindings]) => [
-    slot,
-    bindings.map((binding, index) => ({
-      key: binding.anchorId && shot.autoReferenced?.includes(binding.anchorId) ? `anchor:${binding.anchorId}` : `slot:${index}`,
-      url: binding.url,
-      ignore: binding.ignore,
-    })).sort((a, b) => a.key.localeCompare(b.key)),
-  ]))
-}
-
 /** Approval owns its selected shots; execution owns only the row bound to that node. */
 export function createStoryboardActionGuard(input: {
   plan: StoryboardPlan
@@ -37,7 +24,6 @@ export function createStoryboardActionGuard(input: {
   writePlan: (plan: StoryboardPlan) => void
 }) {
   let baseline = structuredClone(input.plan)
-  let phaseBaseline = baseline
   const scope = new Set(input.shotIds)
   const approvalContent = (plan: StoryboardPlan, targets: ReadonlySet<string>) => {
     const { shots, ...global } = plan
@@ -47,15 +33,6 @@ export function createStoryboardActionGuard(input: {
     const plan = await input.readPlan()
     if (!plan) throw new Error('storyboard_content_conflict')
     return plan
-  }
-  const spendContent = (plan: StoryboardPlan, targets: ReadonlySet<string>) => {
-    const normalized = autoReferenceFromCanvas(plan, input.designId, useGenerationCanvasStore.getState().nodes, useGenerationQueueStore.getState().entries)
-    const { shots, anchors: _anchors, ...global } = normalized
-    return storyboardComparableContent({ ...global, shots: shots.filter(shot => targets.has(stableShotId(shot)))
-      .map(shot => {
-        const { prompt: _prompt, autoReferenced: _auto, ...spend } = shot
-        return { ...spend, referenceBindings: spendReferences(shot) }
-      }) })
   }
   const authorRow = (graph: RunGraph, id: string) => {
     const node = graph.nodes.find(value => value.id === id)
@@ -70,10 +47,6 @@ export function createStoryboardActionGuard(input: {
   }
   const inspect: ReadApproval = (graph, id, plan) => plan && authorRow(graph, id)?.(plan)
   return {
-    hasSpendChanges(shotIds: readonly string[]) {
-      const targets = new Set(shotIds)
-      return spendContent(baseline, targets) !== spendContent(phaseBaseline, targets)
-    },
     async assertCurrent(targetIds?: readonly string[]) {
       const targets = targetIds ? new Set(targetIds) : scope
       if (approvalContent(await currentPlan(), targets) !== approvalContent(baseline, targets)) throw new Error('storyboard_content_conflict')
@@ -87,8 +60,6 @@ export function createStoryboardActionGuard(input: {
       const next = autoReferenceFromCanvas(current, input.designId, useGenerationCanvasStore.getState().nodes, useGenerationQueueStore.getState().entries)
       if (next !== current) input.writePlan(next)
       // Re-read the canonical plan after the write; the editor effect can have committed first.
-      // Compare the exact adopted phase snapshot, including edits made before the final read.
-      phaseBaseline = baseline
       baseline = structuredClone(await currentPlan())
       return baseline
     },

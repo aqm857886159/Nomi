@@ -80,6 +80,9 @@ const SOURCE_KIND = { first_frame: "image", last_frame: "image", image_ref: "ima
 const EDGE_MODE: Partial<Record<keyof typeof SOURCE_KIND, GenerationCanvasEdgeMode>> = { first_frame: "first_frame", last_frame: "last_frame" };
 const EXTENSION = { image: "png", video: "mp4", audio: "mp3" } as const;
 
+/** 上一步各用一个不带参考就发得出去的模型。 */
+const SOURCE_MODEL = { image: "gpt-image-2", video: "doubao-seedance-2.0", audio: "nomi-audio", text: "gpt-6-luna" } as const;
+
 type Upstream = { id: string; kind: "image" | "video" | "audio" | "text"; edge: GenerationCanvasEdgeMode };
 
 /** 这个方式每种参考各接两张（放得下的话），再接一段文字：该等的全在等。能放首帧的再来一组：首帧接上一段视频的尾帧。 */
@@ -106,7 +109,7 @@ async function layOut({ row, mode, ratio }: Shot, upstreams: Upstream[]): Promis
       ...(ratioKey && ratio !== undefined ? { [ratioKey]: ratio } : {}),
     },
   };
-  const sources = upstreams.map((entry) => createGenerationNode({ id: entry.id, kind: entry.kind, prompt: entry.id }));
+  const sources = upstreams.map((entry) => ({ ...createGenerationNode({ id: entry.id, kind: entry.kind, prompt: entry.id }), meta: { modelKey: SOURCE_MODEL[entry.kind], modelVendor: VENDOR, vendor: VENDOR } }));
   canvas().restoreSnapshot({ nodes: [...sources, target], edges: [], groups: [] });
   for (const entry of upstreams) canvas().connectNodes(entry.id, "shot", entry.edge);
   const { edges } = canvas();
@@ -116,8 +119,8 @@ async function layOut({ row, mode, ratio }: Shot, upstreams: Upstream[]): Promis
 /** 上一步一个一个真的落进画布。 */
 function land(upstreams: Upstream[], [width, height]: readonly [number, number]) {
   for (const { id, kind } of upstreams) {
-    const { nodes, updateNode } = canvas();
-    if (kind === "text") { updateNode(id, { status: "success", contentJson: tiptapDocFromPlainText("雨夜，街口只有一盏灯。") }); continue; }
+    const { nodes, updateNode, writeNodeBody } = canvas();
+    if (kind === "text") { writeNodeBody(id, tiptapDocFromPlainText("雨夜，街口只有一盏灯。")); updateNode(id, { status: "success" }); continue; }
     const url = `nomi-local://asset/project-approved/made-${id}.${EXTENSION[kind]}`;
     const meta = nodes.find((node) => node.id === id)?.meta ?? {};
     updateNode(id, {

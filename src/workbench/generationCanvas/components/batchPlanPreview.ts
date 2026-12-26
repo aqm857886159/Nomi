@@ -21,14 +21,15 @@ import i18n from '../../../i18n'
 import { normalizeCanvasBatchConcurrency } from './canvasProductionScope'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import type { PlanRow } from '../../shared/PlanRows'
-import { priceCandidateOf, type PriceCandidate } from '../spend/useNodePricePreview'
+import type { PriceCandidate } from '../spend/useNodePricePreview'
+import { planQuotes, stillAsShown, type ShownQuotes } from '../spend/shownQuote'
 
 export type BatchPlanOptions = GenerationConfirmationGuards & {
   filterBeforeEnqueue?: (nodeIds: string[]) => string[]
   concurrency?: number
   onConsented?: (runIds: string[]) => void
-  /** A storyboard batch already showed its checklist before materialization. */
-  skipSpendConfirmation?: boolean
+  /** 前一张卡上他看过价的那几份（分镜整批、任务中心「全部重试」）：现在要发的每一份都还是它，就不再弹第二张。 */
+  shown?: ShownQuotes
   deferredMaterialization?: DeferredStoryboardPlan
   /** 一张付费确认里按项勾选。 */
   itemized?: ItemizedBatch
@@ -139,7 +140,10 @@ export async function confirmAndRunPlan(
     if (plan.members.some(id => occupied.has(id))) executionPlan = narrowGenerationScope(plan, plan.members.filter(id => !occupied.has(id)), scopeFactsOf(draftGraph(), { occupied }))
   }
   const priceTargets = options.itemized && options.filterBeforeEnqueue ? new Set(options.filterBeforeEnqueue(options.itemized.rows.flatMap(row => row.id ? [row.id] : []))) : null
-  const itemized = options.itemized ? { rows: options.itemized.rows.filter(row => !row.id || (!occupied.has(row.id) && (!priceTargets || priceTargets.has(row.id)))) } : undefined
+  const shown = options.shown
+  const quotesOf = (nodeIds: readonly string[]) => planQuotes(executionPlan, useGenerationCanvasStore.getState(), nodeIds)
+  const asks = !shown || quotesOf(executionPlan.waves.flat()).some((now) => !stillAsShown(shown.get(now.rowId), now))
+  const itemized = asks && options.itemized ? { rows: options.itemized.rows.filter(row => !row.id || (!occupied.has(row.id) && (!priceTargets || priceTargets.has(row.id)))) } : undefined
   // 逐项勾选时候选 = 行里没锁的全部（含默认没勾的）：托管披露、出价前的输入快照都按这个超集算，勾什么由用户在卡上定。
   const selectableIds = itemized ? itemized.rows.filter((row) => !row.disabled && row.id).map((row) => row.id!) : []
   let toggled = false
@@ -156,11 +160,12 @@ export async function confirmAndRunPlan(
   const draftNodes = deferred ? deferred.draftNodes : ids.map((id) => nodesById.get(id)).filter((node): node is GenerationCanvasNode => Boolean(node))
   const draftKinds = new Set(draftNodes.map((node) => spendCostKind(node.kind)))
   const draftCostKind = draftKinds.size === 1 ? [...draftKinds][0] : draftKinds.size === 0 ? 'image' : 'mixed'
-  const price = options.skipSpendConfirmation ? [] : deferred ? deferred.price : draftNodes.map((node) => priceCandidateOf(node, useGenerationCanvasStore.getState()))
-  const ok = options.skipSpendConfirmation
+  const price = !asks ? [] : deferred ? deferred.price : quotesOf(draftNodes.map((node) => node.id))
+  const ok = !asks
     ? true
     : await confirmGenerationSpend(ids.map((id) => nodesById.get(id)), {
       initiator: options.initiator,
+      changedSinceShown: Boolean(shown),
       title: i18n.t('generationCommon.batchPlan.startTitle'),
       message: describeGenerationCost(ids.length, deferred ? draftCostKind : spendCostKindForNodes(ids), await withGenerationEtaStats({
         ...generationCostContextForNodes(draftNodes, project.binding.projectId),

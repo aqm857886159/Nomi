@@ -39,7 +39,7 @@ export const consentsOf = (shots: readonly CanvasConsentShot[]): CanvasConsents 
 type Size = Readonly<{ width: number; height: number }>
 
 /** 同一批里还没出的上一步，先换成一张「会出在这里」的占位：文字是一段占位的字，别的是一个占位地址。 */
-function asAwaited(node: GenerationCanvasNode, size: Size | null): GenerationCanvasNode {
+export function asAwaited(node: GenerationCanvasNode, size: Size | null = null): GenerationCanvasNode {
   const kind = getGenerationNodeExecutionKind(node.kind)
   if (kind === 'text') return { ...node, contentJson: tiptapDocFromPlainText(awaitedWordsToken(node.id)) }
   if (kind !== 'image' && kind !== 'video' && kind !== 'audio' && kind !== 'model3d') return node
@@ -52,6 +52,19 @@ function asAwaited(node: GenerationCanvasNode, size: Size | null): GenerationCan
     meta: size && kind === 'image' ? { ...meta, imageWidth: size.width, imageHeight: size.height } : meta,
     result: { id: url, type: kind, url, createdAt: 0 },
   }
+}
+
+/** 同一批里排在它前面、这次才出的上一步。 */
+export function upstreamInBatch(plan: Pick<GenerationScopePlan, 'waves' | 'edgesUsed'>, nodeId: string): string[] {
+  const planned = new Set(plan.waves.flat())
+  return plan.edgesUsed.filter((edge) => edge.target === nodeId && planned.has(edge.source)).map((edge) => edge.source)
+}
+
+/** 轮到这一镜时它会看到的那张图：等着的那几步都按「出好了」算。报价和点头封请求用同一张。 */
+export function graphAwaiting(graph: RunGraph, waiting: readonly string[], size: Size | null = null): RunGraph {
+  if (!waiting.length) return graph
+  const ids = new Set(waiting)
+  return { ...graph, nodes: graph.nodes.map((node) => ids.has(node.id) ? asAwaited(node, size) : node) }
 }
 
 const slotsOf = (node: GenerationCanvasNode): ApprovedRequestAwait[] => {
@@ -70,8 +83,8 @@ function possibleSizes(node: GenerationCanvasNode, graph: RunGraph): Size[] {
   const kind = getGenerationNodeExecutionKind(node.kind)
   return resolveRenderedControls(option, meta, kind === 'image', kind === 'video', { node, graph })
     .filter(isAspectRatioControl)
-    .flatMap((control) => control.options)
-    .flatMap(({ value }) => {
+    .flatMap((control) => control.options.map((option) => option.value))
+    .flatMap((value) => {
       const ratio = readAspectRatioGeometry(value)
       return ratio ? [{ width: ratio.width * 100, height: ratio.height * 100 }] : []
     })
@@ -109,18 +122,13 @@ export async function approveCanvasRequests(input: {
   for (const nodeId of planned) {
     const target = byId.get(nodeId)
     if (!target || generationNodeLedger(target) !== 'run') continue
-    const upstream = plan.edgesUsed.filter((edge) => edge.target === nodeId && planned.has(edge.source)).map((edge) => edge.source)
+    const upstream = upstreamInBatch(plan, nodeId)
     const broken = upstream.map((source) => unsendable.get(source)).find(Boolean)
     if (broken) { unsendable.set(nodeId, broken); continue }
-    const waiting = new Set(upstream)
-    const graphWith = (size: Size | null): RunGraph => ({
-      ...input.graph,
-      nodes: input.graph.nodes.map((node) => waiting.has(node.id) ? asAwaited(node, size) : node),
-    })
     const runRecordId = createRunId(nodeId)
     const comfyPromptId = crypto.randomUUID()
     const build = async (size: Size | null): Promise<{ vendor: string; request: TaskRequestDto }> => {
-      const seen = graphWith(size)
+      const seen = graphAwaiting(input.graph, upstream, size)
       // 首帧落地时画布会按它的画幅重铺这一镜的默认比例（`reseedChangedFirstFrames`）：点头时用同一个函数先算出来。
       const meta = size ? connectedVideoAspectMeta(seen, target) : undefined
       const node = meta ? { ...target, meta } : target

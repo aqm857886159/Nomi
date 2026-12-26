@@ -243,6 +243,7 @@ export type SpendInitiator = 'user' | 'agent'
  * 「生成镜 N」，就是他本人要这一张，再弹一张卡让他再点一次，是每天几十次的白摩擦。剩下的都是「意外」的来源：
  *   - Agent / 外部 MCP 发起：人不一定在看，钱这一步必须人点头；
  *   - 一下跑 ≥2 个（×N、多选、批量、先补参考再生成）：点一次花好几份，数目要人看一眼；
+ *   - 他在前一张卡上看过价，等到要发时变了（换了模型、清晰度、参考）：只剩一个也再问，点的头不顶替另一份；
  * **不看金额**（2026-09-26 用户拍板「先把价格这个维度隐藏掉，等后续官方上线再说」）：现在所有模型都走中转、
  * 各家价格不一，Nomi 不计算价格，内置目录里的生成模型一条价都没有——拿金额当判据只会是永远不生效的死判据，
  * 「拿不到报价就问」也会变成每次都问。等有了官方模型供应、价格可算时再重新设计。
@@ -253,8 +254,9 @@ export type SpendInitiator = 'user' | 'agent'
 export function spendConfirmationRequirement(input: {
   initiator: SpendInitiator
   runCount: number
+  changedSinceShown?: boolean
 }): boolean {
-  return input.initiator === 'agent' || input.runCount > 1
+  return input.initiator === 'agent' || input.runCount > 1 || input.changedSinceShown === true
 }
 
 /**
@@ -265,12 +267,13 @@ export function spendConfirmationRequirement(input: {
  */
 export async function confirmGenerationSpend(
   nodes: Array<{ meta?: Record<string, unknown> | null } | undefined>,
-  opts: { title: string; message: string; confirmLabel?: string; initiator: SpendInitiator; price: readonly PriceCandidate[]; planRows?: readonly PlanRow[]; onPlanToggle?: (row: PlanRow, checked: boolean) => void },
+  opts: { title: string; message: string; confirmLabel?: string; initiator: SpendInitiator; price: readonly PriceCandidate[]; changedSinceShown?: boolean; planRows?: readonly PlanRow[]; onPlanToggle?: (row: PlanRow, checked: boolean) => void },
 ): Promise<boolean> {
   if (!generationSpendsCredits(nodes)) return true
   const required = spendConfirmationRequirement({
     initiator: opts.initiator,
     runCount: nodes.length,
+    changedSinceShown: opts.changedSinceShown,
   })
   if (!required) return true
   return useSpendConfirmStore.getState().requestConfirm({
