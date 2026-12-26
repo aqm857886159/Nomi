@@ -266,7 +266,7 @@ export function Director3dBoxStage({ locale, fixture, drive = 'none', steps = NO
     let alive = true
     driveAndSettle(drive, steps, project)
       .catch((error: unknown) => {
-        // 抛到页面层：视觉基线把 pageerror 当失败，不会拿一张没落定的图去比
+        // 抛到页面层：画面对照把 pageerror 当失败，不会拿一张没落定的图去比
         if (alive) window.setTimeout(() => { throw error })
       })
       .finally(release)
