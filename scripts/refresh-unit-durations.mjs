@@ -2,9 +2,9 @@
 // 刷新单测时长表 scripts/unit-durations.json：读一次跑绿的主干 Quality Gate 里几片 Unit 的日志，把每个文件真花的时间写回去。
 //   node scripts/refresh-unit-durations.mjs [--run <运行号>]
 // 每周由 .github/workflows/unit-durations.yml 跑一次，有变化就开合并请求；本机要有登录过的 gh。
-import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import { pathToFileURL } from 'node:url'
+import { execGhReadSync } from './lib/transientRetry.mjs'
 import { UNIT_FILE_LINE } from './vitest-headroom-reporter.mjs'
 
 const TABLE = new URL('./unit-durations.json', import.meta.url)
@@ -49,7 +49,7 @@ export function buildTable({ run, date, jobs, logs }) {
 }
 
 function main(argv = process.argv.slice(2)) {
-  const gh = (...args) => execFileSync('gh', args, { encoding: 'utf8', maxBuffer: 1 << 28 })
+  const gh = (...args) => execGhReadSync(args, { maxBuffer: 1 << 28 })
   const at = argv.indexOf('--run')
   const run = at >= 0 ? Number(argv[at + 1])
     : JSON.parse(gh('run', 'list', '--workflow', 'quality-gate.yml', '--branch', 'main', '--event', 'push', '--status', 'success', '--limit', '1', '--json', 'databaseId'))[0]?.databaseId

@@ -349,7 +349,7 @@ describe('useNomiTiptapEditor：每个实例出生时文档就是 owner 此刻�
 it.each(['prompt', 'document'])('%s 聚焦后立即回行首再按 Shift+右，页面与编辑器都选中首字', async kind => {
   const target = await browser.newPage()
   try {
-    await target.addScriptTag({ content: harnessScript })
+    await openProductPage(target, { scripts: [harnessScript] })
     await target.evaluate(`window.mountSelectionEditor("${kind}")`)
     const editor = target.locator('[data-selection-editor]')
     const selection = () => editor.evaluate(element => {
