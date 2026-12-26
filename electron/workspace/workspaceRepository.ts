@@ -321,13 +321,15 @@ export async function createWorkspaceProjectAsync(
     const fallbackOrigin = resolveFallbackOrigin(rootPath, deps.defaultProjectsRoot);
     await bindWorkspaceLocationAsync(deps.settingsRoot, { id: record.id, name: record.name, rootPath, origin: input.origin ?? fallbackOrigin });
     const manifestPath = workspaceProjectFile(rootPath);
-    try {
-      const contentHash = crypto.createHash("sha256").update(await fs.promises.readFile(manifestPath)).digest("hex");
+    const bytes = await fs.promises.readFile(manifestPath).catch((error: NodeJS.ErrnoException) => {
+      if (error?.code !== "ENOENT") throw error;
+      return null;
+    });
+    if (bytes !== null) {
+      const contentHash = crypto.createHash("sha256").update(bytes).digest("hex");
       const createdStamp = manifestStamp(rootPath);
       rememberResolvedProjectDir(resolvedProjectDirKey(record.id, deps), rootPath, createdStamp);
       await writeWorkspaceSyncBaselineAsync(deps.settingsRoot, record.id, { rootPath, revision: record.revision, contentHash });
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException)?.code !== "ENOENT") throw error;
     }
     return normalizeWorkspaceProjectRecord({ ...record, lastKnownRootPath: rootPath });
   })());

@@ -211,7 +211,7 @@ export type DesktopBridge = DesktopMediaBridge &
   projects: {
     /** 项目列表摘要：唯一读口，异步（没有同步版）。 */
     listAsync: () => Promise<unknown[]>
-    create: (record: unknown) => unknown
+    create: (record: unknown) => Promise<unknown>
     read: (projectId: string) => unknown | null
     readAsync?: (projectId: string) => Promise<unknown | null>
     /** 把被隔离那一项的原样内容原子写进项目自己的隔离区（`.nomi/quarantine/`）。写不成回失败包络（只带错误码和第几项），这次保存就不覆盖项目文件。 */

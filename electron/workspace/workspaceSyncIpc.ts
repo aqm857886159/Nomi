@@ -41,7 +41,8 @@ async function inspectProjectSync(
     && (inspection.status === "ready" || inspection.status === "missing-assets");
   if (baseline && !adopt && !repair) return inspection;
   const written = await writeWorkspaceSyncBaselineAsync(settingsRoot, id, current, { inspected: baseline });
-  return written && repair && !adopt ? inspection : recheck(baseline);
+  // 首登或采纳成功后，复读即使暂时读不到表，也只能认刚写成的版本。
+  return written && repair && !adopt ? inspection : recheck(written ? current : null);
 }
 
 /**

@@ -8,7 +8,7 @@ import type { Rectangle, WebContents } from "electron";
 import path from "node:path";
 import { setImmediate as yieldToMain } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
-import { createProject, createProjectAsync, deleteProject, diagnoseProject, drainWorkspacePersistenceWrites, listProjects, readProject, readProjectAsync, recoverProject, saveProject } from "./projects/repository";
+import { createProjectAsync, deleteProject, diagnoseProject, drainWorkspacePersistenceWrites, listProjects, readProject, readProjectAsync, recoverProject, saveProject } from "./projects/repository";
 import { registerProjectsIpc } from "./projects/projectsIpc";
 import { registerAssetsIpc } from "./assets/assetsIpc";
 import {
@@ -395,7 +395,7 @@ function registerIpc(): void {
   registerProjectsIpc({
     registerSyncIpc,
     listProjects,
-    createProject,
+    createProject: createProjectAsync,
     readProject,
     readProjectAsync,
     saveProject,

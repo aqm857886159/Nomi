@@ -81,7 +81,9 @@ function readStore(settingsRoot: string): BaselineStore {
 async function readStoreAsync(settingsRoot: string): Promise<BaselineStore> {
   try {
     return normalizeStore((await readJsonFileAsync(baselinePath(settingsRoot))) as Partial<BaselineStore>);
-  } catch {
+  } catch (error) {
+    // 写前必须拿到整表。只有文件尚不存在，才能从空表开始登记。
+    if ((error as NodeJS.ErrnoException)?.code !== "ENOENT") throw error;
     return { schemaVersion: SCHEMA_VERSION, projects: {} };
   }
 }
@@ -151,7 +153,8 @@ export async function writeWorkspaceSyncBaselineAsync(
               await writeJsonFileAtomicAsync(target, store);
               if (concurrentSync.size === 0) break;
               // 同步登记可能在异步替换前或后发生。只有前者需要补写，后者已经保留了两份。
-              const disk = await readStoreAsync(settingsRoot);
+              // 这里只核实能否省掉补写。核实失败仍要把同期登记合回已读到的完整快照。
+              const disk = await readStoreAsync(settingsRoot).catch(() => null);
               mergeSync();
               if (isDeepStrictEqual(disk, store)) break;
             }

@@ -17,12 +17,21 @@
     "electron/workspace/workspaceManifest.ts",
     "electron/workspace/workspaceManifestTransaction.ts",
     "electron/workspace/workspacePaths.ts",
-    "electron/shared/workspaceSyncContracts.ts"
+    "electron/shared/workspaceSyncContracts.ts",
+    "electron/main.ts",
+    "electron/preload.ts",
+    "electron/projects/projectsIpc.ts",
+    "src/desktop/bridge.ts",
+    "src/workbench/project/projectRepository.ts",
+    "src/workbench/library/localProjectStore.ts",
+    "src/workbench/NomiStudioApp.tsx",
+    "electron/shared/contracts/projectLocation.ts"
   ],
   "entry_points": [
     "Content and close-only changes through updateWorkspaceProject",
     "Legacy identity maintenance through ensureWorkspaceProjectIdentity",
-    "Library batch inspection and individual recheck through inspectProjectSync"
+    "Library batch inspection and individual recheck through inspectProjectSync",
+    "Blank and seeded desktop projects through nomi:projects:create and createProjectAsync"
   ],
   "external_sources": [
     {
@@ -43,7 +52,8 @@
     "Different installations, divergent source bytes, missing preparations and rollback retain external-change protection.",
     "Serialize the manifest once. Only local settings may hold an expected fingerprint and revision until acknowledgement.",
     "A library repair cannot replace a newer in-flight preparation for the same project. Only the final staged manifest may publish under its receipt, including legacy revision zero and an in-root directory alias.",
-    "A delayed recheck resolves the local registration after reading the manifest and assets. Only matching project identity, revision and bytes can qualify for an unacknowledged preparation. Library updates share the settings queue with saves and validate their original registration after waiting."
+    "A recheck pairs the local registration with the bytes just read before waiting for asset probes. Only matching project identity, revision and bytes qualify. If the table becomes unavailable after registration, compare with the successful write. Never accept an unknown recheck as a first visit.",
+    "Desktop creation must share the settings queue with saves. A concurrent creation cannot make an eligible save write its preparation twice."
   ],
   "invariant_owner_layer": {
     "layer": "electron/workspace/workspaceSyncBaseline.ts",
@@ -70,6 +80,41 @@
     },
     {
       "kind": "write",
+      "path": "electron/capabilityCore/core.ts",
+      "symbol": "createProject"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/core.ts",
+      "symbol": "createProjectAsync"
+    },
+    {
+      "kind": "write",
+      "path": "electron/main.ts",
+      "symbol": "createProjectAsync"
+    },
+    {
+      "kind": "write",
+      "path": "electron/projects/projectsIpc.ts",
+      "symbol": "createProject"
+    },
+    {
+      "kind": "write",
+      "path": "electron/projects/repository.ts",
+      "symbol": "createWorkspaceProject"
+    },
+    {
+      "kind": "write",
+      "path": "electron/projects/repository.ts",
+      "symbol": "createWorkspaceProjectAsync"
+    },
+    {
+      "kind": "write",
+      "path": "electron/workspace/workspaceIpc.ts",
+      "symbol": "createProject"
+    },
+    {
+      "kind": "write",
       "path": "electron/workspace/workspaceManifestTransaction.ts",
       "symbol": "writeWorkspaceSyncBaselineAsync"
     },
@@ -87,11 +132,16 @@
       "kind": "write",
       "path": "electron/workspace/workspaceSyncIpc.ts",
       "symbol": "writeWorkspaceSyncBaselineAsync"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/NomiStudioApp.tsx",
+      "symbol": "createLocalProject"
     }
   ],
   "door_reduction": {
-    "before": 7,
-    "after": 6
+    "before": 15,
+    "after": 14
   },
   "generality_proof": "A single staged publication records a local expectation for normal saves, view-only saves and identity backfill. Single and bulk checks share validation and conditional repair. Unrecognized bytes still require explicit adoption.",
   "shared_boundaries": [
@@ -108,7 +158,7 @@
     {
       "path": "electron/workspace/workspaceSync.ts",
       "symbol": "inspectWorkspaceSync",
-      "responsibility": "Reject unrecognized revisions and fingerprints without bypassing asset checks."
+      "responsibility": "Bind the revision and fingerprint check to the manifest read before asynchronous asset probes. A later rollback must still be rejected."
     }
   ],
   "same_class_entry_points": [
@@ -123,6 +173,12 @@
       "entry_point": "ensureWorkspaceProjectIdentity",
       "disposition": "enforced",
       "evidence": "Identity backfill also updates the manifest without changing its revision."
+    },
+    {
+      "path": "electron/projects/projectsIpc.ts",
+      "entry_point": "registerProjectsIpc",
+      "disposition": "enforced",
+      "evidence": "Trusted default creation awaits the same async creator as folder and agent creation, without accepting renderer-supplied paths."
     }
   ],
   "recurrence_of": null,
@@ -130,9 +186,9 @@
     "classification": "recurring",
     "reason": "Every local save and every identity backfill can be interrupted independently of the settings update.",
     "same_class_scan": [
-      "door-map.mjs found five writes and two reads before this change. Four writes and two reads remain. Both maintenance paths now share the staged manifest publication.",
+      "door-map.mjs scanned baseline reads and writes plus createLocalProject, createProject, createProjectAsync, createWorkspaceProject and createWorkspaceProjectAsync. The main process no longer supplies the synchronous creator to the desktop IPC.",
       "Checked workspaceRepository view-only writes and workspaceProjectIdentity backfill against the same interruption window.",
-      "The synchronous library repair can finish while the following asynchronous save prepares its bytes. The embedded-media migration can stage a second replacement of the same canonical manifest. The regression tests observe both orderings at the atomic file boundary.",
+      "A delayed library repair can overlap the next publication during asset probing. The embedded-media migration can stage a second replacement of the same canonical manifest. The regression tests observe both orderings at the atomic file boundary.",
       "The lastWriterId sidecar had no production writer. No new project fields are needed. Other installations have separate local settings."
     ]
   },
@@ -144,21 +200,32 @@
     "invariant": "Only an eligible manifest written for this project and this local baseline can repair the baseline without explicit acknowledgement.",
     "failure_mode": "No proof, altered bytes, another local settings root or a rollback cannot turn a mismatch into a local save.",
     "exception_policy": "none",
-    "strategy": "Keep the prepared hash and revision in local settings until the manifest is published. Recheck the prior fingerprint and the preparation before an interrupted write can be acknowledged.",
+    "strategy": "Keep the prepared hash and revision in local settings until the manifest is published. Recheck the prior fingerprint and the preparation before an interrupted write can be acknowledged. The desktop bridge waits for queued registration before publishing a project to the library.",
     "artifacts": [
       "electron/workspace/workspaceSyncBaseline.ts",
       "electron/workspace/workspaceManifestTransaction.ts",
       "electron/workspace/workspaceSync.ts",
-      "electron/workspace/workspaceSyncIpc.ts"
+      "electron/workspace/workspaceSyncIpc.ts",
+      "electron/projects/projectsIpc.ts",
+      "electron/main.ts",
+      "electron/preload.ts",
+      "src/workbench/library/localProjectStore.ts",
+      "src/workbench/project/projectRepository.ts",
+      "src/workbench/NomiStudioApp.tsx",
+      "src/desktop/bridge.ts"
     ]
   },
   "regression_tests": [
     "electron/workspace/workspaceSyncInterrupted.test.ts",
     "electron/workspace/workspaceProjectIdentity.test.ts",
-    "electron/workspace/workspaceSyncBaseline.test.ts"
+    "electron/workspace/workspaceSyncBaseline.test.ts",
+    "electron/projects/projectsIpc.test.ts",
+    "src/workbench/library/localProjectStore.listFace.test.ts"
   ],
   "class_regression_tests": [
-    "electron/workspace/workspaceSyncInterrupted.test.ts"
+    "electron/workspace/workspaceSyncInterrupted.test.ts",
+    "electron/projects/projectsIpc.test.ts",
+    "src/workbench/library/localProjectStore.listFace.test.ts"
   ],
   "legacy_paths": {
     "status": "removed",
@@ -176,7 +243,7 @@
   },
   "migration": "Existing project files keep their schema and unknown fields. Local settings retain the original three fields plus an optional pending record. An older reader ignores it and retains its previous warning behavior.",
   "residual_risks": [
-    "Synchronous desktop project creation cannot wait on the asynchronous settings queue. Its simultaneous registration can require an additional merge write to preserve both projects.",
+    "Direct synchronous repository callers outside the desktop creation IPC can still require an extra merge write if used concurrently. Retain merge protection for those callers.",
     "Tests use distinct settings roots and previous release source. Physical device sync and a packaged prior release need separate verification. Settings are assumed to remain local.",
     "The extra durable local write exceeded the 5 ms median target on the Windows test volume. Its single fsync alone took a median of 16.37 ms in a separate diagnostic. Retain durability while reviewing the latency tradeoff."
   ]

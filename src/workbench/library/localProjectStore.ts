@@ -116,8 +116,8 @@ export function useLocalProjects(): UseLocalProjectsResult {
   }
 }
 
-export function createLocalProject(name?: string, templateId?: string, options: { rootPath?: string; seedKey?: string } = {}): LocalProjectRecord {
-  const record = createProjectRecord(name, templateId, options)
+export async function createLocalProject(name?: string, templateId?: string, options: { rootPath?: string; seedKey?: string } = {}): Promise<LocalProjectRecord> {
+  const record = await createProjectRecord(name, templateId, options)
   publishLocalProjectRecord(record)
   return record
 }

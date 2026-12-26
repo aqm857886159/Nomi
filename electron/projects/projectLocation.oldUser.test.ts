@@ -69,27 +69,8 @@ import { resetLegacyDiscoveryGuard } from "../workspace/legacyProjectMigration";
 import { findAppOwnedLocation } from "../workspace/workspaceLocationPolicy";
 import { openWorkspaceFolder } from "../workspace/workspaceIpc";
 import { findRecentWorkspace, listRecentWorkspaces } from "../workspace/workspaceRegistry";
-import { registerProjectsIpc } from "./projectsIpc";
-import { createProject, deleteProject, diagnoseProject, listProjects, projectDirById, readProject, readProjectAsync, recoverProject, saveProject } from "./repository";
-
-// 渲染层「新建项目」走的同一个同步 IPC 处理函数（main.ts 用同一组 repository 函数注册它）。
-const syncHandlers = new Map<string, (record: unknown) => unknown>();
-registerProjectsIpc({
-  registerSyncIpc: (channel, handler) => syncHandlers.set(channel, handler as unknown as (record: unknown) => unknown),
-  listProjects,
-  createProject,
-  readProject,
-  readProjectAsync,
-  saveProject,
-  deleteProject,
-  diagnoseProject,
-  recoverProject,
-});
-function rendererCreate(record: unknown): { id: string; name: string; lastKnownRootPath: string } {
-  const handler = syncHandlers.get("nomi:projects:create");
-  if (!handler) throw new Error("nomi:projects:create was not registered");
-  return handler(record) as { id: string; name: string; lastKnownRootPath: string };
-}
+import { rendererCreate } from "./__tests__/rendererCreate";
+import { createProject, deleteProject, diagnoseProject, listProjects, projectDirById, readProject, saveProject } from "./repository";
 
 const FIXTURES = fileURLToPath(new URL("../../tests/fixtures/old-user-data/projects", import.meta.url));
 const RELEASES = ["v0.24.0-library", "v0.20.0-library"] as const;
@@ -321,7 +302,7 @@ describe.each(RELEASES)("老用户的项目库（%s 落的）", (release) => {
     const before = filesOf(base);
     let failure: unknown;
     try {
-      rendererCreate({ name: "升级后新建的项目" });
+      await rendererCreate({ name: "升级后新建的项目" });
     } catch (error) {
       failure = error;
     }
@@ -342,7 +323,7 @@ describe.each(RELEASES)("老用户的项目库（%s 落的）", (release) => {
     const normal = path.join(home(), "Projects");
     expect(await pickProjectLocation({ showOpenDialog: async () => ({ canceled: false, filePaths: [normal] }) })).toMatchObject({ ok: true });
     expect(path.resolve(getProjectLocationState().path)).toBe(path.resolve(normal));
-    const created = rendererCreate({ name: "升级后新建的项目" });
+    const created = await rendererCreate({ name: "升级后新建的项目" });
     expect(path.dirname(path.resolve(created.lastKnownRootPath))).toBe(path.resolve(normal));
     expect(fs.existsSync(path.join(created.lastKnownRootPath, ".nomi", "project.json"))).toBe(true);
     const cards = await startApp();
@@ -448,7 +429,7 @@ describe.each(RELEASES)("老用户的项目库（%s 落的）", (release) => {
     expectKeySetsUnchanged("挪出应用目录后重开");
 
     await pickProjectLocation({ showOpenDialog: async () => ({ canceled: false, filePaths: [path.join(home(), "NewProjects")] }) });
-    const created = rendererCreate({ name: "升级后新建的项目" });
+    const created = await rendererCreate({ name: "升级后新建的项目" });
     expectKeySetsUnchanged("换默认位置后新建");
     expect(findRecentWorkspace(getSettingsRoot(), created.id)).toMatchObject({ source: "native" });
 

@@ -31,7 +31,7 @@ vi.mock('@xyflow/react', async importOriginal => {
 })
 
 it.each(['zoom', 'minimap'])('restores the manual viewport after eventless %s and consumes intent once', async action => {
-  const savedRecord = createLocalProject('View')
+  const savedRecord = await createLocalProject('View')
   restoreWorkbenchProjectPayload(savedRecord.payload, savedRecord.id)
   useWorkbenchStore.getState().setActiveCategoryId('shots')
   const dispose = subscribeWorkbenchProjectPersistence({

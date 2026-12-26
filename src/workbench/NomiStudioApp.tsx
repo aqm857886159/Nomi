@@ -440,9 +440,12 @@ export default function NomiStudioApp(): JSX.Element {
   const createAndOpenProject = React.useCallback(
     (spec: ProjectCreationSpec): Promise<ProjectCreationOutcome> =>
       shareInFlight(creationFlightRef, async () => {
-        useWorkbenchStore.getState().setWorkspaceMode(spec.workspaceMode)
-        const project = createLocalProject(spec.name, spec.templateId, spec.seedKey ? { seedKey: spec.seedKey } : {})
+        const sequence = hydrationSequenceRef.current
+        const project = await createLocalProject(spec.name, spec.templateId, spec.seedKey ? { seedKey: spec.seedKey } : {})
         refreshProjects()
+        // 等创建落盘时用户可能已打开别的项目。保留新卡片，不抢回视图。
+        if (sequence !== hydrationSequenceRef.current) return { projectId: project.id, opened: false }
+        useWorkbenchStore.getState().setWorkspaceMode(spec.workspaceMode)
         const opened = await openCreatedProject(() => hydrateProject(project.id))
         return { projectId: project.id, opened }
       }),

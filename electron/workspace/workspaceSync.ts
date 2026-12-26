@@ -78,16 +78,18 @@ export async function inspectWorkspaceSync(
     return corrupt();
   }
 
+  // 复读按刚拿到的字节核对。等素材时下一次保存可能已经确认，不能拿它判这份清单。
+  // undefined 是初查无登记，null 是复读仍无依据，后者不能自动放行。
+  const expected = typeof registration === "function" ? registration() : registration;
   const hash = crypto.createHash("sha256").update(bytes).digest("hex");
+  const changed = expected === null || (expected && (raw.id !== projectId
+    || expected.revision !== observedRevision || expected.contentHash !== hash));
+  const own = changed && raw.id === projectId && expected?.pending?.contentHash === hash
+    && expected.pending.revision === observedRevision;
   const references = referencedAssetPaths(manifest, projectId);
   const probe = await createAssetProbe(rootPath);
   const presence = await Promise.all(references.map((relativePath) => ASSET_PROBE_LIMIT(() => probe(relativePath))));
   const missingAssetCount = presence.filter(({ state }) => state !== "present").length;
-  // 复读等到清单和素材都到齐再取登记，仍由这里用清单 id、版本和实际字节判定是否为本机准备。
-  const expected = typeof registration === "function" ? registration() : registration;
-  const changed = expected && (expected.revision !== observedRevision || expected.contentHash !== hash);
-  const own = changed && raw.id === projectId && expected.pending?.contentHash === hash
-    && expected.pending.revision === observedRevision;
   return {
     status: changed && !own ? "external-change" : missingAssetCount > 0 ? "missing-assets" : "ready",
     manifestExists,

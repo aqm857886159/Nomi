@@ -1,8 +1,12 @@
 import { createHash } from "node:crypto";
 import fs from "node:fs";
+import fsp from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { rendererCreate } from "../projects/__tests__/rendererCreate";
+import { saveProject } from "../projects/repository";
+import * as syncBaseline from "./workspaceSyncBaseline";
 
 import { createWorkspaceProject, readWorkspaceProjectAsync, saveWorkspaceProject } from "./workspaceRepository";
 import { workspaceProjectFile } from "./workspacePaths";
@@ -13,6 +17,7 @@ import { readWorkspaceSyncBaseline, writeWorkspaceSyncBaselineAsync } from "./wo
 
 const dirs: string[] = [];
 afterEach(() => {
+  vi.unstubAllEnvs();
   vi.restoreAllMocks();
   for (const dir of dirs.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
 });
@@ -208,6 +213,89 @@ describe("library after manifest replacement but before local sync acknowledgeme
     }
   });
 
+  it.each(["ready", "missing-assets", "rollback"])("binds a repair reread to the bytes before asset probing (%s)", async scenario => {
+    const f = setup();
+    const assetPath = path.join(f.root, "probe.png");
+    if (scenario !== "missing-assets") fs.writeFileSync(assetPath, "present");
+    await f.interrupt({ payload: { cut: 1, asset: `nomi-local://asset/${f.id}/probe.png` } });
+    const previous = fs.readFileSync(f.manifest);
+    const previousHash = createHash("sha256").update(previous).digest("hex");
+    const stages: number[] = [];
+    const paused = new Promise<() => void>(resolve => {
+      beforeStage(f.baseline, () => {
+        stages.push(f.read().revision);
+        if (stages.length === 1) return new Promise<void>(resume => resolve(resume));
+      });
+    });
+    const saving = saveWorkspaceProject(f.id, { payload: { cut: 2 } }, f.deps);
+    const release = await Promise.race([paused, saving.then(() => { throw new Error("Missing preparation"); })]);
+    let reads = 0;
+    let probes = 0;
+    try {
+      const realpath = fsp.realpath.bind(fsp);
+      vi.spyOn(fsp, "realpath").mockImplementation((async (target: string) => {
+        if (reads === 2 && target === assetPath) {
+          probes++;
+          release();
+          await saving;
+        }
+        return realpath(target);
+      }) as typeof fsp.realpath);
+      const result = await inspectProjectsSyncBatch(f.deps.settingsRoot, [f.id], {
+        rootPathOf: () => f.root,
+        inspect: async (...args) => {
+          if (++reads === 2 && scenario === "rollback") {
+            release();
+            await saving;
+            await withWorkspaceManifestStagedTransaction(f.root, tx => tx.writeFile(tx.manifestPath, previous));
+          }
+          return inspectWorkspaceSync(...args);
+        },
+      });
+      expect({ reads, probes, stages }).toEqual({ reads: 2, probes: 1, stages: [1, 2] });
+      const confirmed = readWorkspaceSyncBaseline(f.deps.settingsRoot, f.id, f.root);
+      expect(confirmed?.revision).toBe(2);
+      expect(confirmed).not.toHaveProperty("pending");
+      expect(result[f.id]).toMatchObject({
+        status: scenario === "rollback" ? "external-change" : scenario,
+        observedRevision: 1, contentHash: previousHash, referencedAssetCount: 1,
+        missingAssetCount: scenario === "missing-assets" ? 1 : 0,
+      });
+    } finally {
+      release();
+      await saving;
+    }
+  });
+
+  it.each([false, true])("uses the successful first registration on a failed reread of the table (external: %s)", async external => {
+    const f = setup();
+    fs.unlinkSync(f.baseline);
+    const original = createHash("sha256").update(fs.readFileSync(f.manifest)).digest("hex");
+    const read = fs.readFileSync.bind(fs);
+    let reads = 0;
+    let failures = 0;
+    const result = await inspectProjectsSyncBatch(f.deps.settingsRoot, [f.id], {
+      rootPathOf: () => f.root,
+      inspect: async (...args) => {
+        if (++reads === 2) {
+          if (external) await f.replace({ ...f.read(), payload: { cut: 99 } });
+          vi.spyOn(fs, "readFileSync").mockImplementation(((target: string, encoding?: BufferEncoding) => {
+            if (target === f.baseline) {
+              failures++;
+              throw Object.assign(new Error("table unavailable"), { code: "EIO" });
+            }
+            return read(target, encoding);
+          }) as typeof fs.readFileSync);
+        }
+        return inspectWorkspaceSync(...args);
+      },
+    });
+    expect({ reads, failures }).toEqual({ reads: 2, failures: 1 });
+    expect(JSON.parse(read(f.baseline, "utf8")).projects[f.id].contentHash).toBe(original);
+    expect(result[f.id]?.contentHash === original).toBe(!external);
+    expect(result[f.id]?.status).toBe(external ? "external-change" : "ready");
+  });
+
   it.each(["ready", "missing-assets", "other-id", "external-change"])(
     "checks the fresh preparation during a reread before acknowledgement (%s)", async scenario => {
       const f = setup();
@@ -265,6 +353,70 @@ describe("library after manifest replacement but before local sync acknowledgeme
       }
     },
   );
+
+  it("rejects desktop creation when the baseline rename fails with ENOENT", async () => {
+    const base = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-create-rename-"));
+    dirs.push(base);
+    const settings = path.join(base, "settings");
+    vi.stubEnv("NOMI_SETTINGS_DIR", settings);
+    vi.stubEnv("NOMI_PROJECTS_DIR", path.join(base, "projects"));
+    const file = path.join(settings, "workspace-sync-baseline.json");
+    expect(fs.existsSync(file)).toBe(false);
+    const x = await rendererCreate({ name: "first" });
+    const original = fs.readFileSync(file, "utf8");
+    expect(Object.keys(JSON.parse(original).projects)).toEqual([x.id]);
+    const failure = Object.assign(new Error("missing registration temp file"), { code: "ENOENT", syscall: "rename" });
+    const attempts: string[][] = [];
+    beforeStage(file, () => {
+      vi.spyOn(fs, "rename").mockImplementationOnce((from, to, done) => {
+        if (to === file && String(from).startsWith(path.join(settings, ".workspace-sync-baseline.json."))) {
+          attempts.push(Object.keys(JSON.parse(fs.readFileSync(from, "utf8")).projects).sort());
+        }
+        process.nextTick(done, failure);
+      });
+    });
+    const result = await rendererCreate({ id: "second", name: "second" }).catch((error: unknown) => error);
+    expect(attempts).toEqual([[x.id, "second"].sort()]);
+    expect(fs.readFileSync(file, "utf8")).toBe(original);
+    expect(result).toBe(failure);
+  });
+
+  it("queues desktop project creation during another project's preparation without rewriting it", async () => {
+    const base = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-create-overlap-"));
+    dirs.push(base);
+    const settings = path.join(base, "settings");
+    vi.stubEnv("NOMI_SETTINGS_DIR", settings);
+    vi.stubEnv("NOMI_PROJECTS_DIR", path.join(base, "projects"));
+    const x = await rendererCreate({ name: "first" });
+    const stages: number[] = [];
+    const write = syncBaseline.writeWorkspaceSyncBaselineAsync;
+    let enqueued!: () => void;
+    const queued = new Promise<void>(resolve => { enqueued = resolve; });
+    vi.spyOn(syncBaseline, "writeWorkspaceSyncBaselineAsync").mockImplementation((...args) => {
+      const pending = write(...args);
+      if (args[1] !== x.id) enqueued();
+      return pending;
+    });
+    let creating: ReturnType<typeof rendererCreate> | undefined;
+    beforeStage(path.join(settings, "workspace-sync-baseline.json"), async () => {
+      stages.push(JSON.parse(fs.readFileSync(workspaceProjectFile(x.lastKnownRootPath), "utf8")).revision);
+      if (creating) return;
+      creating = rendererCreate({ name: "second" });
+      // Y waits for X. Resume X as soon as Y joins the queue.
+      await Promise.race([creating, queued]);
+    });
+    await saveProject(x.id, { payload: { cut: 1 } });
+    const y = await creating;
+    expect(y).toBeDefined();
+    for (const project of [x, y!]) {
+      const root = project.lastKnownRootPath;
+      const entry = readWorkspaceSyncBaseline(settings, project.id, root);
+      const seen = await inspectWorkspaceSync(root, project.id, entry ?? undefined);
+      expect(seen.status).toBe("ready");
+      expect(entry).toEqual({ rootPath: root, revision: project === x ? 1 : 0, contentHash: seen.contentHash });
+    }
+    expect(stages).toEqual([0, 1, 1]); // X prepares and confirms once, then Y registers once.
+  });
 
   it("queues another project's first inspection without rewriting this preparation", async () => {
     const f = setup();

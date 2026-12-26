@@ -37,28 +37,28 @@ describe('projectRepository workspace project creation', () => {
     mockedGetDesktopBridge.mockReset()
   })
 
-  it('desktop createLocalProject does not pass arbitrary rootPath through projects.create', () => {
-    const create = vi.fn((record: unknown) => ({ ...(record as object), id: 'desktop-id' }))
+  it('desktop createLocalProject does not pass arbitrary rootPath through projects.create', async () => {
+    const create = vi.fn(async (record: unknown) => ({ ...(record as object), id: 'desktop-id' }))
     mockedGetDesktopBridge.mockReturnValue(stubBridge({ create }))
 
-    createLocalProject('Desktop Project', undefined, { rootPath: '/Users/me/Work/Nomi Project' })
+    await createLocalProject('Desktop Project', undefined, { rootPath: '/Users/me/Work/Nomi Project' })
 
     expect(create).toHaveBeenCalledWith(expect.not.objectContaining({ rootPath: expect.any(String) }))
   })
 
-  it('browser fallback still creates local project without rootPath', () => {
+  it('browser fallback still creates local project without rootPath', async () => {
     mockedGetDesktopBridge.mockReturnValue(null)
 
-    const record = createLocalProject('Browser Project')
+    const record = await createLocalProject('Browser Project')
 
     expect(record).toMatchObject({ name: 'Browser Project', version: 1 })
     expect('rootPath' in record).toBe(false)
   })
 
-  it('new blank projects expose an empty two-row storyboard starter', () => {
+  it('new blank projects expose an empty two-row storyboard starter', async () => {
     mockedGetDesktopBridge.mockReturnValue(null)
 
-    const record = createLocalProject('空白项目')
+    const record = await createLocalProject('空白项目')
     const payload = record.payload
     const documentId = payload.activeDocumentId
     expect(payload.workbenchDocuments?.[0]?.id).toBe(documentId)
@@ -115,45 +115,45 @@ describe('projectRepository workspace project creation', () => {
     expect(planDefaultAspect(reopenedPlan!)).toBe('')
   })
 
-  it('same project title still creates independent project records', () => {
+  it('same project title still creates independent project records', async () => {
     mockedGetDesktopBridge.mockReturnValue(null)
 
-    const first = createLocalProject('Storyboard')
-    const second = createLocalProject('Storyboard')
+    const first = await createLocalProject('Storyboard')
+    const second = await createLocalProject('Storyboard')
 
     expect(second.id).not.toBe(first.id)
     expect(second.name).toBe(first.name)
   })
 
-  it('stamps seedKey onto programmatically seeded projects (idempotent example seeding, audit A8)', () => {
+  it('stamps seedKey onto programmatically seeded projects (idempotent example seeding, audit A8)', async () => {
     // seedKey 是播种身份：程序化播种用它判断「这个示例已播过」。名字不是身份——
     // 此前以 projectName 重复 createLocalProject 堆出几十个重名示例项目。
-    const create = vi.fn((record: unknown) => record)
+    const create = vi.fn(async (record: unknown) => record)
     mockedGetDesktopBridge.mockReturnValue(stubBridge({ create }))
 
-    createLocalProject('示例：30 秒产品介绍', undefined, { seedKey: 'example:product-demo' })
+    await createLocalProject('示例：30 秒产品介绍', undefined, { seedKey: 'example:product-demo' })
 
     expect(create).toHaveBeenCalledWith(expect.objectContaining({ seedKey: 'example:product-demo' }))
 
     mockedGetDesktopBridge.mockReturnValue(null)
-    const record = createLocalProject('手动项目')
+    const record = await createLocalProject('手动项目')
     expect('seedKey' in record).toBe(false)
   })
 
-  it('stamps draft:true on a freshly created blank project (no seedKey, no rootPath)', () => {
+  it('stamps draft:true on a freshly created blank project (no seedKey, no rootPath)', async () => {
     // 草稿态：新建空白零编辑会被启动 GC 回收。example（有 seedKey）/打开文件夹（有 rootPath）不打标记。
-    const create = vi.fn((record: unknown) => record)
+    const create = vi.fn(async (record: unknown) => record)
     mockedGetDesktopBridge.mockReturnValue(stubBridge({ create }))
 
-    createLocalProject('新建空白')
+    await createLocalProject('新建空白')
     expect(create).toHaveBeenCalledWith(expect.objectContaining({ draft: true }))
 
     create.mockClear()
-    createLocalProject('示例', undefined, { seedKey: 'example:product-demo' })
+    await createLocalProject('示例', undefined, { seedKey: 'example:product-demo' })
     expect(create).toHaveBeenCalledWith(expect.not.objectContaining({ draft: true }))
 
     create.mockClear()
-    createLocalProject('外部', undefined, { rootPath: '/Users/me/Work/Folder' })
+    await createLocalProject('外部', undefined, { rootPath: '/Users/me/Work/Folder' })
     expect(create).toHaveBeenCalledWith(expect.not.objectContaining({ draft: true }))
   })
 
@@ -163,12 +163,12 @@ describe('projectRepository workspace project creation', () => {
     // 互斥正确、且过分类迁移必须 no-op（alreadyMigrated）。否则「新建空白被当 legacy
     // 迁移删默认节点」会从任意入口复发。
     beforeEach(() => {
-      // 浏览器降级：createLocalProject 直接返回记录（不经 IPC），可对记录断言。
+      // 浏览器降级：createLocalProject 返回本地记录（不经 IPC），可对记录断言。
       mockedGetDesktopBridge.mockReturnValue(null)
     })
 
-    it('blank project: draft + no seedKey + builtin categories + 空画布默认 + migration no-op', () => {
-      const record = createLocalProject()
+    it('blank project: draft + no seedKey + builtin categories + 空画布默认 + migration no-op', async () => {
+      const record = await createLocalProject()
 
       expect(record.draft).toBe(true)
       expect('seedKey' in record).toBe(false)
@@ -184,8 +184,8 @@ describe('projectRepository workspace project creation', () => {
       expect(diagnostic.migratedNodes).toBe(0)
     })
 
-    it('example project: seedKey + not draft + 空画布默认 + migration still no-op', () => {
-      const record = createLocalProject('示例：30 秒产品介绍', undefined, {
+    it('example project: seedKey + not draft + 空画布默认 + migration still no-op', async () => {
+      const record = await createLocalProject('示例：30 秒产品介绍', undefined, {
         seedKey: 'example:product-demo',
       })
 
@@ -279,7 +279,7 @@ describe('projectRepository workspace project creation', () => {
 it('passes the original background binding through the existing desktop save call', async () => {
   const expectedBinding = { projectId: 'project-a', immutableProjectUuid: '11111111-1111-4111-8111-111111111111', projectGeneration: 3 }
   mockedGetDesktopBridge.mockReturnValue(null)
-  const fixture = createLocalProject('Original')
+  const fixture = await createLocalProject('Original')
   const record = { ...fixture, id: expectedBinding.projectId, immutableProjectUuid: expectedBinding.immutableProjectUuid, projectGeneration: expectedBinding.projectGeneration }
   const save = vi.fn(async (_id: string, value: unknown) => ({ ok: true as const, value }))
   mockedGetDesktopBridge.mockReturnValue(stubBridge({ read: () => record, save }))

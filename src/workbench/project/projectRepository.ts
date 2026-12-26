@@ -152,11 +152,11 @@ export async function listLocalProjects(): Promise<WorkbenchProjectSummary[]> {
   })
 }
 
-export function createLocalProject(
+export async function createLocalProject(
   name?: string,
   templateId?: string,
   options: { rootPath?: string; seedKey?: string } = {},
-): WorkbenchProjectRecordV1 {
+): Promise<WorkbenchProjectRecordV1> {
   const now = Date.now()
   const template = getProjectTemplate(templateId || null)
   // 草稿态：用户手动「新建空白」（无 seedKey 播种、无 rootPath 外部绑定）。列表照常返回它；零编辑空壳的整理并进「离开只写欠着的」那条线（2026-10-22）。
@@ -210,7 +210,7 @@ export function createLocalProject(
   })
   const desktop = getDesktopBridge()
   if (desktop) {
-    return desktop.projects.create(record) as WorkbenchProjectRecordV1
+    return desktop.projects.create(record) as Promise<WorkbenchProjectRecordV1>
   }
   writeJson(projectRecordKey(summary.id), record)
   writeIndex([summary, ...readMergedProjectSummaries().filter((item) => item.id !== summary.id)])

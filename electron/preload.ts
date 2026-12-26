@@ -163,7 +163,7 @@ contextBridge.exposeInMainWorld("nomiDesktop", {
   },
   projects: {
     listAsync: () => ipcRenderer.invoke("nomi:projects:list-async"),
-    create: (record: unknown) => invokeSync("nomi:projects:create", record),
+    create: (record: unknown) => ipcRenderer.invoke("nomi:projects:create", record),
     read: (projectId: string) => invokeSync("nomi:projects:read", projectId),
     readAsync: (projectId: string) => ipcRenderer.invoke("nomi:projects:read-async", projectId),
     quarantineWrite: (projectId: string, items: unknown) => ipcRenderer.invoke("nomi:projects:quarantine-write", projectId, items),
