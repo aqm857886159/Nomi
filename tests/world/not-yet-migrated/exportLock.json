@@ -23,7 +23,6 @@
     "electron/browser/prompt/browserPromptExtraction.ipc.integration.test.ts",
     "electron/browser/settings/browserPromptExtractionSettings.test.ts",
     "electron/capabilityCore/canvasLandingRealHash.test.ts",
-    "electron/capabilityCore/canvasReadCapturedSnapshotFlow.test.ts",
     "electron/capabilityCore/gatewayCanvasReadDoc.test.ts",
     "electron/capabilityCore/generationDomain.wiring.test.ts",
     "electron/capabilityCore/generationProviderBootstrap.test.ts",

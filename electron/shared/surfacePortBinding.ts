@@ -10,7 +10,6 @@ import type { TimelineReadInput } from "./agentCapabilities/timelineRead";
 import type { TimelineWriteInput } from "./agentCapabilities/timelineWrite";
 
 export const SURFACE_PORT_BINDING_VERSION = 1 as const;
-export const CAPTURED_CANVAS_READ_SNAPSHOT_VERSION = 1 as const;
 export const SURFACE_CANVAS_READ_REQUEST_CHANNEL = "nomi:surface:canvasRead:request" as const;
 export const SURFACE_CANVAS_READ_REPLY_CHANNEL = "nomi:surface:canvasRead:reply" as const;
 export const SURFACE_DOCUMENT_READ_REQUEST_CHANNEL = "nomi:surface:documentRead:request" as const;
@@ -96,9 +95,7 @@ export function sameSurfacePortBindingWire(
  * 「这两条描述指的是同一个渲染帧吗」——**唯一**比对函数（C2，2026-09-18）。
  *
  * 它比的是「哪个 webContents / 哪个进程 / 哪个帧 / 哪个源」，不是端口绑定那一整套。
- * 之前 `canvasReadSurfaceRegistry.ts` 与 `canvasReadCapturedSnapshotRegistry.ts` 各写了一遍
- * 逐字相同的六维——两份副本今天一致，改一处就开始不一致，而它们一起决定
- * 「这次快照能不能算数」。
+ * 它决定「这次读到的画布能不能算数」。
  *
  * 入参用结构类型而不是 import 那两个登记表的具体类型：owner 模块不该反过来依赖消费者。
  */
@@ -205,13 +202,6 @@ export type SurfacePortCancelRequestWire = Readonly<{
   binding: SurfacePortBindingWire;
 }>;
 
-/** Opaque main-issued, owner-bound, one-shot admission for a captured turn. */
-export type CapturedCanvasReadSnapshotHandleWire = Readonly<{
-  version: typeof CAPTURED_CANVAS_READ_SNAPSHOT_VERSION;
-  handleId: string;
-  nonce: string;
-}>;
-
 /**
  * How a request that crosses into the renderer learns it was cancelled. contextBridge proxies functions
  * but turns an AbortSignal into an empty object (no `aborted`, no `throwIfAborted`), so no request type
@@ -234,12 +224,6 @@ export type CanvasReadSurfaceBridge = Readonly<{
       suspension: SurfaceSuspensionWire;
     }>,
   ): Promise<Readonly<{ binding: SurfacePortBindingWire }>>;
-  captureCanvasReadSnapshot(
-    input: Readonly<{
-      binding: SurfacePortBindingWire;
-      snapshot: unknown;
-    }>,
-  ): Promise<Readonly<{ handle: CapturedCanvasReadSnapshotHandleWire }>>;
   release(
     input: Readonly<{
       authority: SurfaceSuspensionWire | SurfacePortBindingWire;

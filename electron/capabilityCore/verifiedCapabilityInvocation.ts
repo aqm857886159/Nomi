@@ -16,7 +16,6 @@ export {
 export type { InternalCanvasReadVerifiedInvocationFactory } from "./verifiedCapabilityInvocationSessionFactories";
 
 export {
-  createCapturedRendererCanvasReadVerifiedInvocationFactory,
   createRendererAssetReadVerifiedInvocationFactory,
   createRendererCanvasDeleteVerifiedInvocationFactory,
   createRendererCanvasReadVerifiedInvocationFactory,

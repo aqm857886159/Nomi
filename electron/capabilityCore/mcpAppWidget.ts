@@ -24,8 +24,6 @@ const RUN_DEEP_LINK_RE = /^nomi:\/\/project\/[A-Za-z0-9._-]+\/run\/[A-Za-z0-9._-
 export const NOMI_LIVE_DRAFT_UI_URI = 'ui://nomi/live-draft.html'
 /** MCP Apps 规范锁定的 widget mimeType（唯一合法值，2026-01-26）。 */
 export const MCP_APP_MIME_TYPE = 'text/html;profile=mcp-app'
-/** 客户端/宿主在 initialize 声明的 UI 扩展 id（据此判断宿主是否会渲染 widget）。 @internal 只给测试用 */
-export const MCP_UI_EXTENSION_ID = 'io.modelcontextprotocol/ui'
 
 /**
  * widget 要渲染的数据形状（tool 经 structuredContent.nomiRun 下发；widget 读它渲染）。

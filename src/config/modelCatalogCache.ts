@@ -707,6 +707,7 @@ export function peekCatalogModelOptions(
   return null
 }
 
+/** @internal 只给测试用 */
 export function peekLastGoodModelOptions(
   kind?: NodeKind,
   requiredMode?: ModelQueryMode,
@@ -715,15 +716,6 @@ export function peekLastGoodModelOptions(
   const { cacheKey } = catalogOptionsKey(kind, mode)
   const kept = store.lastGoodOptionsByKey.get(cacheKey)
   return (kept as ModelOption[] | undefined) ?? null
-}
-
-/** @internal 只给测试用 */
-export function optionsAfterReadFailure(
-  current: readonly ModelOption[],
-  kind?: NodeKind,
-  requiredMode?: ModelQueryMode,
-): readonly ModelOption[] {
-  return peekLastGoodModelOptions(kind, requiredMode) ?? current
 }
 
 function sameCollectionState(

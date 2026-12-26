@@ -113,7 +113,6 @@ const LIVE_CURRENT_PROJECT_READERS = new Map<string, string>([
 ])
 export const CURRENT_PROJECT_READER_ALLOWLIST: Record<string, { reads: number; reason: string }> = {
   'src/workbench/project/projectCanvasReadSurface.ts': { reads: 1, reason: 'owner: withMainProjectAction compares the binding main issued with this window\'s current epoch' },
-  'src/workbench/capability/capabilityApplyHandler.ts': { reads: 1, reason: 'host request start: capture the surface transport binding before the first await to seal the planner snapshot main verifies' },
   'src/workbench/generationCanvas/agent/applyCanvasToolCall.ts': { reads: 1, reason: 'agent tool call start: capture the artifact binding before any await; IO never retargets later' },
   'src/workbench/generationCanvas/nodes/ClipNode.tsx': { reads: 1, reason: 'display: which project library the clip asset picker lists (pick/upload issue their own context)' },
   'src/workbench/generationCanvas/nodes/NodeInputReferenceEntry.tsx': { reads: 1, reason: 'display: existing picker library and cancellation lifetime; addAssetInput/addUploadedInput issue their own write context' },

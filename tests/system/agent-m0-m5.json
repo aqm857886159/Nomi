@@ -6,7 +6,7 @@
     "m0-contract": {
       "kind": "vitest-production-contract",
       "command": "pnpm",
-      "args": ["exec", "vitest", "run", "electron/productionRun/productionGenerationAuthorizationFlow.test.ts", "electron/productionRun/productionShotGate.test.ts", "electron/productionRun/productionRunE2eFixture.test.ts", "electron/capabilityCore/canvasReadCapturedSnapshotFlow.test.ts", "electron/agentLane/laneIpc.test.ts", "--reporter=verbose"],
+      "args": ["exec", "vitest", "run", "electron/productionRun/productionGenerationAuthorizationFlow.test.ts", "electron/productionRun/productionShotGate.test.ts", "electron/productionRun/productionRunE2eFixture.test.ts", "electron/agentLane/laneIpc.test.ts", "--reporter=verbose"],
       "boundaryMock": "none"
     },
     "m0-mcp": {

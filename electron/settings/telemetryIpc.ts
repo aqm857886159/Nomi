@@ -16,20 +16,7 @@ const { app, ipcMain } = electron
 
 export const TELEMETRY_CHANGED_IPC_CHANNEL = 'nomi:settings:telemetry-changed'
 
-let telemetryBroadcaster: ((channel: string, nextView: TelemetrySettingsView) => void) | undefined
-
-/** @internal 只给测试用 */
-export function registerTelemetryBroadcaster(
-  broadcast: ((channel: string, nextView: TelemetrySettingsView) => void) | undefined,
-): void {
-  telemetryBroadcaster = broadcast
-}
-
 function broadcastTelemetryChange(nextView: TelemetrySettingsView): void {
-  if (telemetryBroadcaster) {
-    telemetryBroadcaster(TELEMETRY_CHANGED_IPC_CHANNEL, nextView)
-    return
-  }
   const browserWindow = Object.prototype.hasOwnProperty.call(electron, 'BrowserWindow')
     ? electron.BrowserWindow
     : undefined

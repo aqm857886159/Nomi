@@ -34,10 +34,8 @@ import { applyCanvasToolCall, resolveCanvasToolNodeId } from '../generationCanva
 import { readCanvasReadSource } from '../generationCanvas/agent/generationCanvasTools'
 import { captureCanvasReadResult } from '../generationCanvas/agent/canvasReadResultSeal'
 import {
-  captureCurrentProjectCanvasReadSurfaceBinding,
   isProjectExecutionContextCurrent,
   withProjectAction,
-  sealCurrentProjectCanvasReadSnapshot,
   type ProjectExecutionContext,
 } from '../project/projectCanvasReadSurface'
 import { documentStateOnPage, getDocumentSessionPort } from '../project/documentSessionPort'
@@ -45,7 +43,6 @@ import { savesEditsToProject } from '../project/workbenchProjectSession'
 import { bindDocumentWrite } from '../../../electron/shared/agentCapabilities/documentWrite'
 import {
   SurfacePortWireError,
-  type CapturedCanvasReadSnapshotHandleWire,
 } from '../../../electron/shared/surfacePortBinding'
 import { handleMultiShotCanvasLandingOp } from './multiShotCanvasLanding'
 import { isCanvasDocument } from '../../../electron/shared/canvas/externalCanvasWrite'
@@ -340,14 +337,6 @@ export async function handleCapabilityApply(op: string, payload: unknown): Promi
         })
       : null
   const plannerFeatureKey = `nomi:production-planner:${projectId || 'local'}:${typeof data.runId === 'string' ? data.runId : 'unbound'}:${typeof data.operationId === 'string' ? data.operationId : op}`
-  let plannerCapturedCanvasReadSnapshot: CapturedCanvasReadSnapshotHandleWire | null = null
-  if (plannerSnapshot) {
-    const plannerBinding = captureCurrentProjectCanvasReadSurfaceBinding()
-    if (!plannerBinding) throw new SurfacePortWireError('surface_port_unavailable')
-    // This is production submission's first await. Main seals A's exact safe
-    // bytes before unrelated landing work can yield and the UI can switch to B.
-    plannerCapturedCanvasReadSnapshot = await sealCurrentProjectCanvasReadSnapshot(plannerBinding, plannerSnapshot)
-  }
 
   // P4 S5 画布落地（materialize-shots：建占位 + 每一镜的运行状态 / 结果）——受上面的活动项目守卫约束（只动当前项目 store），
   // 落点住在 multiShotCanvasLanding（保持本 handler 精简）。未处理返回 null → 继续走下方 switch。
@@ -580,7 +569,6 @@ export async function handleCapabilityApply(op: string, payload: unknown): Promi
         projectId,
         featureKey: plannerFeatureKey,
         snapshot: plannerSnapshot!,
-        capturedCanvasReadSnapshot: plannerCapturedCanvasReadSnapshot!,
         canWrite: () => true,
         storyText: typeof brief.goal === 'string' ? brief.goal : '',
         skill: { key: 'brand.promo', name: '品牌宣传片' },

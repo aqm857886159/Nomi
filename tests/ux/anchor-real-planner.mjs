@@ -217,14 +217,10 @@ async function run() {
       const { runStoryboardPlanner } = await import('/src/workbench/generationCanvas/agent/runStoryboardPlanner.ts')
       const { readGenerationCanvasSnapshot } = await import('/src/workbench/generationCanvas/agent/generationCanvasTools.ts')
       const { captureCanvasReadResult } = await import('/src/workbench/generationCanvas/agent/canvasReadResultSeal.ts')
-      const { captureCurrentProjectCanvasReadSurfaceBinding, sealCurrentProjectCanvasReadSnapshot } = await import('/src/workbench/project/projectCanvasReadSurface.ts')
       const snapshot = captureCanvasReadResult({ ...readGenerationCanvasSnapshot(), selectedNodeIds: [] })
-      const binding = captureCurrentProjectCanvasReadSurfaceBinding()
-      if (!binding) throw Error('ANCHOR_CANVAS_SURFACE_NOT_READY')
-      const capturedCanvasReadSnapshot = await sealCurrentProjectCanvasReadSnapshot(binding, snapshot)
       try {
         return await runStoryboardPlanner({ target: 'production', projectId, shotMode: 'video', storyText,
-          snapshot, capturedCanvasReadSnapshot, canWrite: () => true })
+          snapshot, canWrite: () => true })
       } catch (error) {
         if (!prepare) throw error
         return { preflightError: String(error.message ?? error) }

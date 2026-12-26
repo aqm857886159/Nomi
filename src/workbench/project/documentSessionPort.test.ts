@@ -136,7 +136,6 @@ describe('surface_port_stale sites outside the document owner stay as they are',
   it.each([
     // 17 → 20：打开项目的读盘也登记在交接里，读之前、读完、提交时各核一次「还是这一次打开」（2026-12-23）。
     ['electron/capabilityCore/canvasReadSurfaceRegistry.ts', 20],
-    ['electron/capabilityCore/canvasReadCapturedSnapshotRegistry.ts', 15],
     ['electron/capabilityCore/canvasReadSurfacePort.ts', 1],
     // C4（2026-09-18）：这里原本是 2 次——一次在放行清单的手抄字面量里，一次在真·比对处。
     // 放行清单已改成 spread `CAPABILITY_TRANSPORT_PUBLIC_ERROR_CODES`（码表单一值源），

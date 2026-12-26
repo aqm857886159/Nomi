@@ -108,11 +108,6 @@ export type GenerationTransportAdapterDependencies = Readonly<{
 const GENERATION_TOOL_NAMES: ReadonlySet<string> = GENERATION_METHOD_NAMES;
 const GATE_TOOL = GENERATION_METHODS.gateRequest;
 
-/** Stable routing predicate shared by the Host and the transport adapter. @internal 只给测试用 */
-export function isPiGenerationToolName(toolName: string): toolName is GenerationMethodName {
-  return isGenerationMethodName(toolName);
-}
-
 /**
  * 我们自己 schema 产生的逐字段拒收理由。**不是**供应商文本：`issue.path` 是我们契约里的字段名。
  */

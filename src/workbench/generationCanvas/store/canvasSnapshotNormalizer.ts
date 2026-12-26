@@ -4,8 +4,7 @@ import { hasLocalRedoFacts } from '../model/localProcessingPhase'
 import { localProcessingError } from '../../observability/localProcessingError'
 import i18n from '../../../i18n'
 // 画布快照归一化 + 种子节点。从 generationCanvasStore.ts 抽出。
-// 注意：这是 store 专用的深度归一化（过滤未知 kind、position 兜底、groups 走 zod、edges 校验端点），
-// 与 workbenchPersistence.ts 的轻量直通版 normalizeGenerationCanvasSnapshot 行为不同，故改名 normalizeStoreSnapshot。
+// 过滤未知 kind、position 兜底、groups 走 zod、edges 校验端点。
 import { isRetiredShotTableNode, normalizeShotTableMeta } from '../../../../electron/shared/canvas/shotTable'
 import { parseRichText } from '../../common/richTextContent'
 import { convergeDeconstructionNodes } from '../nodes/shotTable/deconstructionLifecycle'
