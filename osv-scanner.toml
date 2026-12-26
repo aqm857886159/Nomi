@@ -9,38 +9,6 @@ vulnerability.ignore = true
 effectiveUntil = 2027-01-25
 reason = "帮助文档站构建时用，不进安装包；补丁版或大版本另开单升"
 
-[[PackageOverrides]]
-name = "undici"
-version = "8.11.2"
-ecosystem = "npm"
-vulnerability.ignore = true
-effectiveUntil = 2027-01-25
-reason = "帮助文档站构建时用，不进安装包；补丁版或大版本另开单升"
-
-[[PackageOverrides]]
-name = "vite"
-version = "8.3.4"
-ecosystem = "npm"
-vulnerability.ignore = true
-effectiveUntil = 2027-01-25
-reason = "帮助文档站构建时用，不进安装包；补丁版或大版本另开单升"
-
-[[PackageOverrides]]
-name = "zod"
-version = "4.6.5"
-ecosystem = "npm"
-vulnerability.ignore = true
-effectiveUntil = 2027-01-25
-reason = "帮助文档站构建时用，不进安装包；补丁版或大版本另开单升"
-
-[[PackageOverrides]]
-name = "brace-expansion"
-version = "1.1.14"
-ecosystem = "npm"
-vulnerability.ignore = true
-effectiveUntil = 2027-01-25
-reason = "构建和测试时用，不进安装包；补丁版另开单升"
-
 [[IgnoredVulns]]
 id = "GHSA-wp8c-jm64-5g84"
 effectiveUntil = 2027-03-25
@@ -53,22 +21,6 @@ ecosystem = "npm"
 vulnerability.ignore = true
 effectiveUntil = 2027-03-25
 reason = "打包工具链里用，不进安装包；修复要跨大版本"
-
-[[PackageOverrides]]
-name = "undici"
-version = "7.29.0"
-ecosystem = "npm"
-vulnerability.ignore = true
-effectiveUntil = 2027-01-25
-reason = "构建和测试时用，不进安装包；补丁版另开单升"
-
-[[PackageOverrides]]
-name = "vite"
-version = "7.3.5"
-ecosystem = "npm"
-vulnerability.ignore = true
-effectiveUntil = 2027-01-25
-reason = "构建和测试时用，不进安装包；补丁版另开单升"
 
 [[PackageOverrides]]
 name = "xlsx"
