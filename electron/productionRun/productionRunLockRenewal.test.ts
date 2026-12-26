@@ -4,7 +4,8 @@ import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { ProductionRunLockBusyError, createProductionRunLock } from "./productionRunLock";
+import * as jsonFile from "../jsonFile";
+import { ProductionRunLockBusyError, ProductionRunLockLostError, createProductionRunLock } from "./productionRunLock";
 
 /** 拿着锁干活的人干多久续多久；进程没了（不再续）别人仍在一个租期左右接得走。 */
 const dirs: string[] = [];
@@ -26,6 +27,41 @@ function locks() {
 }
 
 describe("run lock renewal while the holder is working", () => {
+  it("does not publish a heartbeat delayed past takeover", () => {
+    const { holder, other } = locks();
+    const lease = holder.acquire();
+    // A slow staging write can straddle expiry. Switch owners before publication.
+    const write = jsonFile.writeJsonFileAtomic;
+    const spy = vi.spyOn(jsonFile, "writeJsonFileAtomic").mockImplementationOnce((file, value) => {
+      vi.setSystemTime(Date.now() + 31_000);
+      other.acquire();
+      write(file, value);
+    });
+    try {
+      expect(() => holder.renew(lease)).toThrow(ProductionRunLockLostError);
+      expect(() => holder.assertOwned(lease)).toThrow(ProductionRunLockLostError);
+      expect(() => holder.acquire()).toThrow(ProductionRunLockBusyError);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("keeps working through one failed heartbeat and renews on the next tick", async () => {
+    const { holder, other } = locks();
+    await holder.withLock(async (lease) => {
+      const spy = vi.spyOn(jsonFile, "writeJsonFileAtomic").mockImplementationOnce(() => {
+        throw new Error("transient write failure");
+      });
+      try {
+        await vi.advanceTimersByTimeAsync(35_000);
+        holder.assertOwned(lease);
+        expect(() => other.acquire()).toThrow(ProductionRunLockBusyError);
+      } finally {
+        spy.mockRestore();
+      }
+    });
+  });
+
   it.each([20, 35, 45, 100, 150])("keeps the original lease owned after %i seconds of work", async (seconds) => {
     const { holder, other } = locks();
     let finish!: () => void;

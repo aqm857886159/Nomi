@@ -18,11 +18,11 @@ import {
 import { authorizationGateForJob } from "../shared/productionSpendAuthority";
 import { DispatchConsentLapsedError, dispatchConsentOpen } from "../shared/productionDispatchConsent";
 import { prepareProviderOrLandRefusal, type JobRefusalPatch } from "./productionProviderPreparation";
-import { LOCAL_REPLAY_FAILURE } from "./paidSubmissionReceipt";
+import { LOCAL_REPLAY_FAILURE, type PaidSubmissionReceipt } from "./paidSubmissionReceipt";
 import { createProductionRunRuntimeEnvelope, type ProductionRunRuntimeEnvelope } from "./productionRunRuntimeEnvelope";
 import { createProductionRunIntentLog } from "./productionRunIntentLog";
 import { productionRunPaths } from "./productionRunPaths";
-import { ProductionRunLockLostError, createProductionRunLock, runLockHeldByOtherLiveProcess } from "./productionRunLock";
+import { ProductionRunLockBusyError, ProductionRunLockLostError, createProductionRunLock, type ProductionRunLockLease } from "./productionRunLock";
 import type { ProductionRunRepository } from "./productionRunRepository";
 import { observeSubmissionHandoffs } from "../outboundDispatchEvidence";
 import {
@@ -339,7 +339,8 @@ export function createProductionGenerationSubmission(deps: ProductionGenerationS
       throw new SubmissionReconciliationRequiredError();
     }
     const runLock = lock(run.runId);
-    let sent = false;
+    let sentUnder: ProductionRunLockLease | undefined;
+    let pending: { providerTaskId: string; acceptance?: PaidSubmissionReceipt; rawReceipt?: unknown } | undefined;
     return runLock.withLock<GenerationSubmissionResult>(async (lease) => {
       run = requiredRun(deps.repository, input.projectId, input.operationId);
       // 锁里再按最新的耐久 Run 复核一次：等锁期间节点可能被删（detached）。
@@ -369,7 +370,7 @@ export function createProductionGenerationSubmission(deps: ProductionGenerationS
           // 或交出去的全在连上之前就失败了。它和「写出去了不知道结果」性质完全不同：前者供应商那边什么都没发生，
           // 后者可能已经在扣费。判据只有一个 owner：`outboundDispatchEvidence.ts`；证明不了一律是后者。
           const transport = providers.find((provider) => provider.providerId === lockedContract.providerId)?.networkTransport;
-          sent = true;
+          sentUnder = lease;
           const observed = await observeSubmissionHandoffs(transport, () => adapter.submit({
             contract: lockedContract,
             binding: currentBinding,
@@ -378,6 +379,7 @@ export function createProductionGenerationSubmission(deps: ProductionGenerationS
           }));
           if (observed.ok) {
             rawReceipt = observed.value.raw;
+            pending = { providerTaskId: observed.value.providerTaskId, rawReceipt };
             return { providerTaskId: observed.value.providerTaskId };
           }
           const { error } = observed;
@@ -394,12 +396,15 @@ export function createProductionGenerationSubmission(deps: ProductionGenerationS
           // 回答里但本机落地失败（落地门的正证据）——信封留在封好的状态（它没有「答了但没有任务号」这一态，耐久的结局记在
           // Run 的 job 上），由出口按同一个封闭结局落盘。
           if (submissionFailureOutcome(error, false) !== "unknown") throw error;
+          runLock.assertOwned(lease);
           prepared.envelope.markSubmittedUnknown();
           throw error;
         },
+        onFencedReceipt: (receipt) => { pending = { providerTaskId: receipt.taskId, acceptance: receipt }; },
         persistAcceptance: (receipt) => { prepared.envelope.markProviderAccepted({ providerTaskId: receipt.taskId, acceptance: receipt }); },
         afterDispatch: (result) => {
           prepared.envelope.markProviderAccepted({ providerTaskId: result.providerTaskId, rawReceipt });
+          pending = undefined;
         },
       });
       const result = await outbox.submit({
@@ -423,16 +428,27 @@ export function createProductionGenerationSubmission(deps: ProductionGenerationS
       });
       run = result.run;
       await deps.afterProviderAcceptance?.({ providerTaskId: result.providerTaskId, run });
-      if (run.generationPlan?.state !== "submitted") run = command(run, "generation.submit", {}, `plan-submit:v${run.planVersion}`);
+      if (run.generationPlan?.state !== "submitted") {
+        runLock.assertOwned(lease);
+        run = command(run, "generation.submit", {}, `plan-submit:v${run.planVersion}`);
+      }
       return { operationId: run.runId, runId: run.runId, jobId, providerTaskId: result.providerTaskId, attempt: lockedAttempt, rawReceipt, nextAction: "observe" };
-    }).catch((error: unknown) => {
-      // 请求出去以后才丢的锁（合盖睡过了租期、别的进程接走）：结局只有「拿到了」或「不知道」，走重开项目那条恢复路。
-      if (!sent || !(error instanceof ProductionRunLockLostError)) throw error;
-      // 别的进程正拿着这把锁：这一笔的账归它，这里什么都不写。
-      if (!runLockHeldByOtherLiveProcess(productionRunPaths(deps.projectRoot, input.operationId).lock)) {
-        markInterruptedSingleShotUnknown(deps.repository, input.projectId, input.operationId, now, deps.projectRoot);
-        const accepted = observeAccepted(input);
+    }).catch(async (error: unknown) => {
+      if (!sentUnder || !(error instanceof ProductionRunLockLostError || error instanceof ProductionRunLockBusyError)) throw error;
+      // A PID cannot distinguish two writers in this host. Only recover our own
+      // expired attempt, under a fresh fence, without dispatching again.
+      try {
+        const accepted = await runLock.recoverExpired(sentUnder, () => {
+          const job = requiredRun(deps.repository, input.projectId, input.operationId).jobs.find(value => value.jobId === jobId);
+          if (pending && job?.status === "submitting" && !job.providerTaskId) {
+            envelope(input.operationId, jobId).markProviderAccepted(pending);
+          }
+          markInterruptedSingleShotUnknown(deps.repository, input.projectId, input.operationId, now, deps.projectRoot);
+          return observeAccepted(input);
+        });
         if (accepted) return accepted;
+      } catch (recoveryError) {
+        if (!(recoveryError instanceof ProductionRunLockLostError || recoveryError instanceof ProductionRunLockBusyError)) throw recoveryError;
       }
       throw new SubmissionReceiptUnknownError();
     });
