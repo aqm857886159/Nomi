@@ -1,0 +1,33 @@
+{
+  "id": "USER-20261226-batch-spend-selection",
+  "since": "2026-12-26",
+  "source": "用户反馈分镜批量生成确认卡",
+  "category": "claims-and-outcomes",
+  "problem": "六镜中两镜的服务商已删除，仍被计入报价，模型栏暴露内部键。",
+  "context": {
+    "kind": "multi-source-drift",
+    "evidence": "卡片标题、合计和确认动作分别读取规格、勾选清单和原始镜数。"
+  },
+  "existingInvariants": [],
+  "ironLaws": [],
+  "useCases": [],
+  "fullWalkJourneys": [],
+  "status": "reviewed",
+  "manualReview": "reviewed",
+  "rootCauseContract": "docs/fixes/2026-12-26-batch-spend-selection.root-cause.json",
+  "classCheck": {
+    "kind": "matrix",
+    "file": "src/workbench/creation/storyboard/exec/storyboardBatchScope.test.ts"
+  },
+  "evidence": [
+    "src/workbench/generationCanvas/spend/productionContractView.test.ts",
+    "src/workbench/creation/storyboard/exec/storyboardBatchScope.test.ts",
+    "src/workbench/generationCanvas/spend/SpendConfirmDialog.test.tsx",
+    "electron/capabilityCore/mcpGenerationConfirmation.test.ts",
+    "src/workbench/shared/PlanRows.structure.test.ts"
+  ],
+  "completionCommits": [
+    "0fb73bae63e3e8fc36827d15bf33902f11e04eff",
+    "a4d44773711894689d7fac4b0696b7b9fba98b89"
+  ]
+}
