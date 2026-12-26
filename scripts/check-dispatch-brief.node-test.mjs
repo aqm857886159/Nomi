@@ -110,11 +110,11 @@ describe('删除决策与归属范围', () => {
 // 改产品代码的实现线任务书必须有的几句（量到它的走查、快检、eslint）。
 const PRODUCT_LINES = '\n量到它的走查：tests/ux 里按标记找过。交回前跑 pre-push-contracts 和 eslint。'
 const HOOK = fileURLToPath(new URL('./claude-hooks/dispatch-brief-gate.sh', import.meta.url))
-function runHook(prompt) {
+function runHook(prompt, timeout = 1000) {
   return spawnSync('bash', [HOOK], {
     input: JSON.stringify({ tool_name: 'Agent', tool_input: { prompt } }),
     encoding: 'utf8',
-    timeout: 1000,
+    timeout,
   })
 }
 function writeBrief(text, name = 'I-a.md') {
@@ -151,9 +151,15 @@ describe('Claude 派线执行点', () => {
   test('未引用任务书路径时放行', () => {
     assert.equal(runHook('请分析这个问题').status, 0)
   })
-  test('引用不存在任务书时放行', () => {
-    const file = path.join(makeTempDir('dispatch-brief'), 'briefs', 'x', 'I-missing.md')
-    assert.equal(runHook(`读任务书 ${file}`).status, 0)
+  test('说了照哪份任务书做、那份却读不到：拦下并点名路径；只是让他去写一份新的不拦', () => {
+    const dir = path.join(makeTempDir('dispatch-brief'), 'briefs', 'x')
+    const file = path.join(dir, 'I-missing.md')
+    for (const prompt of [`读任务书 ${file}`, `完整任务书：${dir}`.replace(/x$/, 'gone.txt')]) {
+      const result = runHook(prompt)
+      assert.equal(result.status, 2, prompt)
+      assert.match(result.stderr, /读不到任务书 .*(?:I-missing\.md|gone\.txt)/)
+    }
+    assert.equal(runHook(`给下一个人写一份任务书，放到 ${file}`).status, 0)
   })
   test('检查脚本坏了：没提任务书的派工照样放行，提了的才拦', () => {
     const hook = path.join(makeTempDir('dispatch-brief'), 'scripts', 'claude-hooks', 'dispatch-brief-gate.sh')
@@ -177,8 +183,50 @@ describe('Claude 派线执行点', () => {
   })
 })
 
+// 12-22、12-23 两次真派工：派工词照当时的原话（只换了路径），任务书是原件里那几行。原件逐份跑过，见正文。
+describe('任务书换目录、换后缀也查得到', () => {
+  const GIT_TIME = 20_000 // 点到交接处的任务书要读 14 天的提交记录
+  const put = (text, name) => {
+    const file = path.join(makeTempDir('dispatch-brief'), name)
+    fs.writeFileSync(file, text)
+    return file
+  }
+  const RESEARCH = '# 调研线 · R-agent-tool-design：做得最好的那几家，工具是怎么写给模型用的\n\n目标：创作者说一句话，Agent 挑对工具、第一次就写对参数；错了自己看得懂、改得对。这一轮只比、只给推荐，不改代码。\n归谁：我们自写的（应用内 Agent 的工具声明和回执）\n声明：不起窗口。\n交接处：档案 → Agent 写参数，读了 docs/plan/2026-11-16-agent-writes-params-seam.md\n范围：只看工具的声明、参数、回执、报错（`electron/shared/agentCapabilities/`、`electron/agentLane/`），只写报告。\n\n## 不碰清单\n- 不改仓库。\n\n## 停点\n报告写完就停。'
+  const EDIT_VERBS = `# 设计线 · D-agent-edit-verbs：Agent 剪辑动作的工具设计\n\n${GOAL}\n归谁：唯一主人（electron/shared/agentCapabilities/timelineWrite.ts）\n调用方：不改已有函数的行为\n删掉：选。同一件事有两个工具能做的，留一个。\n声明：纯文档\n交接处：档案 → Agent 写参数，读了 docs/plan/2026-11-16-agent-writes-params-seam.md\n先读 docs/design/nomi-design-system.md、docs/engineering/model-facing-tool-checklist.md。\n\n## 范围\n- 只写一份设计卡：放上轨、换来源、改画幅，合成几个工具。\n\n## 不碰清单\n- 不改产品代码。\n\n## 停点\n- 设计卡写完就停。`
+  const SENT = [
+    ['R-agent-tool-design', RESEARCH, (file) => `你是只读调研线 R-agent-tool-design。任务书全文在 ${file}，先完整读一遍，照它做，不扩大范围。`],
+    ['D-agent-edit-verbs', EDIT_VERBS, (file) => `你是 Nomi 的设计线 D-agent-edit-verbs。先完整读任务书：${file}，照它做到停点为止。`],
+    ['R-agent-tool-design', RESEARCH, (file) => `目标：……\n\n完整任务书：${file} ，先整份读完再动手，以它为准。`],
+  ]
+  for (const extension of ['md', 'txt']) {
+    test(`改模型看得见的工具却没说难在哪、凭什么是它：两次真派工都拦（.${extension}）`, () => {
+      for (const [name, text, prompt] of SENT) {
+        const result = runHook(prompt(put(text, `${name}.${extension}`)), GIT_TIME)
+        assert.equal(result.status, 2, name)
+        assert.match(result.stderr, /2 项缺失[\s\S]*缺「难在哪：」[\s\S]*缺「凭什么是它：」/, name)
+        const answered = `${text}\n难在哪：没用过的人一上来就要用对\n凭什么是它：没定，由做的人去找\n`
+        const fixed = runHook(prompt(put(answered, `${name}.${extension}`)), GIT_TIME)
+        assert.deepEqual([fixed.status, fixed.stderr], [0, ''], name)
+      }
+    })
+  }
+  test('没带任务书的派工照旧放行：只看几张图、只查一个网页；任务书之外顺带提到的文件不查', () => {
+    const story = put('你现在是下面这个人，一张一张看图。', 'T-walkin.txt')
+    const plan = put('# 重做\n改界面，起窗口截图。', 'plan.md')
+    const brief = put('# 审一次方案\n声明：只读。\n范围：方案本体。\n停点：写完就停。', 'R-review.txt')
+    for (const prompt of [`你是这个人：开网店的老板。照这份说明做，先读完：${story}`, '只看 /tmp/a.png 和 /tmp/b.png 两张图，说哪张好', '打开 https://example.com/a.md 查一句原话',
+      `完整任务书：${brief}。任务书点名的方案 ${plan}；报告写到 /tmp/none/report.md`]) assert.equal(runHook(prompt).status, 0, prompt)
+  })
+})
+
 describe('派工词里哪几份是任务书', () => {
-  const pick = checker.dispatchBriefFiles
+  const pick = (prompt) => checker.dispatchBriefFiles(prompt).map(({ file }) => file)
+  test('写在「任务书」后面的绝对路径都算，不看目录和后缀；隔着「点名的方案」「报告写到」的不算', () => {
+    for (const lead of ['任务书：', '派工书：', '完整任务书：', '任务书全文在 `', '完整任务书在 ', '先完整读任务书再动手，照它做：`', '完整任务书在这个文件里，先整份读完再动手，照它做：\n\n']) {
+      assert.deepEqual(checker.dispatchBriefFiles(`${lead}/w/p/I-a.txt，先读。`), [{ file: '/w/p/I-a.txt', named: true }], lead)
+    }
+    for (const lead of ['任务书点名的设计卡 ', '照任务书；报告写到 ', '任务书里提到的规矩在 ', '把任务书写到 ']) assert.deepEqual(pick(`${lead}/w/p/a.md`), [], lead)
+  })
   test('按文件名「大写字母-」或紧挨着的「任务书：」认；方案、清单、共用规矩不算', () => {
     assert.deepEqual(pick('任务书：/w/briefs/R-a.md，先读。方案 /w/briefs/plan-89.md，规矩 /w/briefs/_common.md'), ['/w/briefs/R-a.md'])
     assert.deepEqual(pick('验 /w/briefs/V-a.md 和 /w/briefs/x/V-b.md，再看一遍 /w/briefs/V-a.md'), ['/w/briefs/V-a.md', '/w/briefs/x/V-b.md'])
@@ -698,6 +746,15 @@ describe('派工通用规则（原协调本机检查）', () => {
     for (const text of [`${IMPL_OK}\n默认项目和另存的项目都要还在。\n不碰：模型可见工具，见 docs/engineering/model-facing-tool-checklist.md。`, `${IMPL_OK}\n目标：标题改完当场变，默认比例不变，模型可见工具不改。\ndocs/engineering/model-facing-tool-checklist.md`]) assert.doesNotMatch(run(text), /难在哪|凭什么是它/, text.slice(-60))
     assert.doesNotMatch(run(DEFAULT_MODEL, 'V-default-model.md'), /凭什么是它/)
   })
+  test('5 「## 范围」整节和「归谁：」也算自己说要干什么；调研线那一节是去看哪，不算', () => {
+    const at = 'electron/shared/agentCapabilities/transcriptRead.ts'
+    const line = IMPL_OK.replace('范围：只改 `scripts/a.mjs`。', '')
+    const section = `${line}\n## 范围\n给助手的工具改两处，涉及 \`${at}\`。`
+    assert.match(run(`${section}\ndocs/engineering/model-facing-tool-checklist.md`), /缺「凭什么是它：」/)
+    assert.match(run(`${IMPL_OK.replace('某事', '剪辑工具合成一个')}\n归谁：唯一主人（${at}）`), /缺「凭什么是它：」/)
+    assert.doesNotMatch(run(`${section}\n## 不碰\n工具说明`.replace(/给助手的工具改两处/, '给助手的回执改两处'), 'I-x.md'), /凭什么是它/)
+    assert.doesNotMatch(run(section, 'R-x.md'), /凭什么是它/)
+  })
   test('5b 板源入库要写「别家产品的截图不进仓库」', () => {
     const board = `${IMPL_OK}\n对照表：不照板实现：只入库清单。\n拍板清单入库 docs/design/boards/。`
     assert.match(run(board), /截图不进仓库/)
@@ -722,6 +779,8 @@ describe('派工通用规则（原协调本机检查）', () => {
     // 反例：真要起窗、真改界面的照样要求
     assert.match(run(`${quiet}\n修完起窗口截图对一遍。`), /没提 verify-nomi/)
     assert.match(run(`${quiet}\n改界面的按钮顺序。`), /缺设计系统引用/)
+    // 调研线不做界面：说「哪几屏看得到、哪张拍板图管它」是在说查什么
+    assert.doesNotMatch(run(`${quiet}\n查清哪几个界面看得到它、哪张拍板图管它。`, 'R-x.md'), /缺设计系统引用/)
   })
   test('8 新增通用能力要提「先查别人」和 check-pr-judgement；声明不登记自写放行', () => {
     const add = `${IMPL_OK.replace(/check-pr-judgement/g, '正文核对')}\n新增通用能力。`

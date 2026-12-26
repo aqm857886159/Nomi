@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // 派工书检查（省 token 与方向检查在派工那一步的执行点）：协调会话发任务书前跑一遍。
-//   node scripts/check-dispatch-brief.mjs <任务书.md>
+//   node scripts/check-dispatch-brief.mjs <任务书>
 //   node scripts/check-dispatch-brief.mjs --prompt   派工钩子用：从 stdin 的派工词里认出任务书逐份查（认法见 dispatchBriefFiles）
 // 基础七项：① 写了范围；② 写了不碰清单；③ 写了停点（做到哪就停）；④ 若是修补第 3 轮及以上，必须引用方向检查复盘文档；⑤ 讲到模型可见工具改动，必须引用模型可见工具必读清单；
 // ⑥ 实现线任务书要有一行「删掉：选 / 不选，理由」（P5 三条路里的「删掉」，只写在规则里时会被跳过）；⑦ 删东西不许写成「全仓搜到就删」，范围按归属列文件。
@@ -244,9 +244,13 @@ function localFullRunProblems(text) {
     : [])
 }
 
-/** 这份活自己说要干什么的三处：题目、目标、范围。「不改 / 不动」和审别人方案的半句不算；不看全文，因为不碰清单和背景里提一句「工具」「默认」很平常。 */
-function saidWork(text) {
-  const said = [/^# (.+)$/m.exec(text)?.[1] ?? '', ...[...text.matchAll(/^(?:目标|范围|要做成什么)：(.*)$/gm)].map((m) => m[1])]
+/** 这份活自己说要干什么的四处：题目、目标、范围（一行或整节）、归谁。「不改 / 不动」和审别人方案的半句不算；不看全文，因为不碰清单和背景里提一句「工具」「默认」很平常。
+ * 调研线和只读线的「## 范围」整节写的是去看哪，不是要改哪，只认前面那三处和「范围：」一行（12-26 拆一家同类产品的调研线，那一节里列了「看我们的工具」，差点被当成改工具拦下）。 */
+function saidWork(text, name) {
+  const onlyReads = /^R-/.test(name) || isReadOnlyBrief(text, name)
+  const section = onlyReads ? '' : briefSection(text, '范围')
+  const said = [/^# (.+)$/m.exec(text)?.[1] ?? '', ...[...text.matchAll(/^(?:目标|范围|要做成什么|归谁)：(.*)$/gm)].map((m) => m[1]),
+    /^\s*#/.test(section) ? section.split(/^\s*(?:不在范围|范围外)[：:]/m, 1)[0] : '']
   return said.join('\n').split(/[，。；\n]/).filter((part) => !/[不别没](?:改|动|碰|评|变)|照旧|^只?(?:审|核(?!心))/.test(part.trim())).join('\n')
 }
 const CHANGES_DEFAULT = /改默认|(?:[改换设][成为]|作为|当)\S{0,8}默认|默认\S{0,14}[改换设][成为到]|默认(?:用|走|选)(?!的)/
@@ -256,7 +260,7 @@ const OLD_ANSWER = /拍过?板|(?:早就?|已经?)定|定过|沿用|照旧|照�
  * 12-26 从「同类产品：」换来：那一行让派工的人先替做的人锁死看哪家。整块归谁由「归谁：」和复盘模板第 5 节管，这里不再要一遍。
  * 改模型看得见的工具、改默认值的，任务书往往把旧答案当成起点（12-23 两次：照旧工具的写法设计、照两个月前的默认模型派），再要一行「凭什么是它：」。 */
 function hardPartProblems(text, { name = '', needed = false } = {}) {
-  const work = saidWork(text)
+  const work = saidWork(text, name)
   const setsAnswer = !/^V-/.test(name) && (MODEL_FACING_TOOL_CHANGE.test(work) || (/工具/.test(work) && /electron\/shared\/agentCapabilities\//.test(work)) || CHANGES_DEFAULT.test(work))
   if (!needed && !setsAnswer && !/类根因复盘/.test(text) && !/^R-.*direction/.test(name.replace(/\.md$/, ''))) return []
   const line = (key) => new RegExp(`^${key}：(.*)$`, 'm').exec(text)?.[1].trim().replace(/^不适用.*/, '') ?? ''
@@ -414,7 +418,8 @@ export function checkDispatchBrief(text, {
   // 流程批准不是界面拍板，明确排除的界面也不触发设计要求。
   const interfaceText = withoutNegatedMentions(text).replace(/^\s*(?:不在范围|范围外)[：:][^\n]*/gm, '').replace(/[^。\n]*用户[^。\n]*拍板[^。\n]*/g, (sentence) => /界面|样张|拍板图/.test(sentence) ? sentence : '')
   const scopedPaths = [...new Set([...scope.matchAll(/`([^`\n]+)`/g)].map((m) => m[1]))]
-  if ((/界面|样张|拍板/.test(interfaceText) || scopedPaths.some((file) => /^src\/.+\.tsx$/.test(file) && !/\.(test|spec)\.tsx$/.test(file))) && !/docs\/design\/nomi-design-system\.md(?:#[^\s`)]*)?/.test(text)) {
+  // 调研线（R- 开头）不做界面，正文提到「哪几屏看得到」「拍板图」是在说查什么，不要它引设计系统。
+  if (!/^R-/.test(name) && (/界面|样张|拍板/.test(interfaceText) || scopedPaths.some((file) => /^src\/.+\.tsx$/.test(file) && !/\.(test|spec)\.tsx$/.test(file))) && !/docs\/design\/nomi-design-system\.md(?:#[^\s`)]*)?/.test(text)) {
     problems.push('缺设计系统引用：范围含 src/ 下 .tsx 界面文件或正文提到界面 / 样张 / 拍板时，必须引用 docs/design/nomi-design-system.md（可带章节）')
   }
   const files = scopedPaths.filter((file) =>
@@ -521,20 +526,24 @@ export function withCallerSites(text, sites) {
   return `${withoutCallerSites(text).trimEnd()}\n\n${SITES_HEADING}\n\n${body}\n`
 }
 
-// 派工词里提到的 briefs 目录下的文件，不都是任务书：还有被审的方案、清单、共用规矩、要写出来的产物。
-// 任务书 = 文件名「大写字母-」开头（I- / R- / V- …），或路径前面紧挨着写了「任务书：」「派工书：」。
-// 一份都认不出来就全查（宁可多查）；派工词自己写了范围和停点的，它自己就是任务书，提到的都是材料。
-// 来由：2026-12-26 一次派八个人，审方案的派工词里点到方案本身，方案也被当任务书查，来回拦了三轮。
-const BRIEF_PATH = /(?:[A-Za-z]:)?[\\/](?:[^\s'"`<>「」（）()，。；、：:]*[\\/])?briefs[\\/][^\s'"`<>「」（）()，。；、：:]*?\.md(?![\w-])/g
+// 哪几份是任务书：写在「任务书」「派工书」后面的绝对路径，不看目录、不看 .md 还是 .txt；中间只许隔「全文在」「先读完再照它做」这类话（BRIEF_LEAD）。
+// 「任务书点名的方案 …」「任务书；报告写到 …」隔的不是这类话，点到的是材料。
+// briefs 目录里的另认一层：文件名「大写字母-」开头（I- / R- / V- …）的也算；一份都认不出来就把这个目录里的全查（宁可多查）。
+// 派工词自己写了范围和停点的，它自己就是任务书，顺带提到的都是材料。
+// 来由：2026-12-26 一次派八个人，审方案的派工词里点到方案本身，方案也被当任务书查，来回拦了三轮；
+//       同一晚任务书换到别的目录、改成 .txt，21 次派工一份都没认出来，全放行了。
+const ABSOLUTE_DOC = /(?:[A-Za-z]:)?[\\/][^\s'"`<>「」（）()，。；、：:]*?\.(?:md|txt)(?![\w-])/g
+const BRIEF_LEAD = /(?:任务书|派工书)(?:全文|就?在|是|这个文件里?|先|再|然后|从头|整份|完整|严格|通读|读[完透]?|一遍|照着?|它|办|做|并|动手|之?后|停点|停|[\s*`'"「（()）《，,、：:])*$/
+const inBriefsDir = (file) => /[\\/]briefs[\\/]/.test(file)
+
+/** `[{ file, named }]`：named = 派工词明说了「任务书：<它>」，这种读不到也要拦。 */
 export function dispatchBriefFiles(prompt) {
   const text = String(prompt ?? '')
-  const mentions = [...text.matchAll(BRIEF_PATH)].map((m) => ({
-    file: m[0],
-    brief: /^[A-Z]+-/.test(path.win32.basename(m[0])) || /(?:任务书|派工书)\s*[：:]?\s*[`'"（(]?$/.test(text.slice(0, m.index)),
-  }))
-  const named = mentions.filter((m) => m.brief)
+  const mentions = [...text.matchAll(ABSOLUTE_DOC)].map(({ 0: file, index }) => ({ file, named: BRIEF_LEAD.test(text.slice(0, index)) }))
+  const briefs = mentions.filter(({ file, named }) => named || (inBriefsDir(file) && /^[A-Z]+-/.test(path.win32.basename(file))))
   const selfContained = CHECKS.every((c) => c.key === '不碰清单' || c.re.test(text))
-  return [...new Set((named.length || selfContained ? named : mentions).map((m) => m.file))]
+  const picked = briefs.length || selfContained ? briefs : mentions.filter(({ file }) => inBriefsDir(file))
+  return [...new Set(picked.map(({ file }) => file))].map((file) => ({ file, named: picked.some((m) => m.file === file && m.named) }))
 }
 
 /** 查一份任务书；通过时顺手把「调用到它的地方」写进末尾。problems 空 = 通过。 */
@@ -565,7 +574,13 @@ async function checkPrompt() {
   let prompt
   try { prompt = JSON.parse(fs.readFileSync(0, 'utf8'))?.tool_input?.prompt } catch { return 0 }
   let blocked = false
-  for (const file of dispatchBriefFiles(prompt).filter((candidate) => fs.existsSync(candidate))) {
+  for (const { file, named } of dispatchBriefFiles(prompt)) {
+    if (!fs.statSync(file, { throwIfNoEntry: false })?.isFile()) {
+      if (!named) continue
+      blocked = true
+      console.error(`派工书检查：读不到任务书 ${file}。路径写错了，或者还没写好；派出去的人也读不到，补上再派`)
+      continue
+    }
     const { warnings, problems } = await checkFile(file)
     if (!problems.length) continue
     blocked = true
@@ -577,7 +592,7 @@ async function checkPrompt() {
 async function main() {
   const file = process.argv[2]
   if (file === '--prompt') return checkPrompt()
-  if (!file || !fs.existsSync(file)) { console.error('用法：node scripts/check-dispatch-brief.mjs <任务书.md>'); return 2 }
+  if (!file || !fs.existsSync(file)) { console.error('用法：node scripts/check-dispatch-brief.mjs <任务书>'); return 2 }
   const { warnings, problems, notes } = await checkFile(file)
   for (const warning of warnings) console.warn(warning)
   if (problems.length) { console.error(report(file, problems)); return 1 }
