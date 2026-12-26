@@ -1,5 +1,7 @@
 # 设计卡：秘塔出图请求编号改 UUID v5，自家文件当参考改给图片本体
 
+> 📋 方案待拍板 · 状态由 docs-autosync 自动登记，作者请按实修改
+
 - 状态：已实现（`fix/metaso-image-uuid-key`，#287），待合并。
 - 方向检查：`docs/engineering/direction-checks/2026-12-25-metaso-documented-input-rules.md`
 - 根因合同：`docs/fixes/2026-12-25-metaso-documented-input-rules.root-cause.json`

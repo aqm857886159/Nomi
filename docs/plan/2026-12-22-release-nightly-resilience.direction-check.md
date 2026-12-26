@@ -1,5 +1,7 @@
 # 方向检查：夜跑 rerun --failed 混用 attempt 与冷启动冒烟单次抖动（RW）
 
+> 📋 方案待拍板 · 状态由 docs-autosync 自动登记，作者请按实修改
+
 **这一处的全图在哪**：表外（夜间走查与发版晋升校验链：`nightly-walkthroughs.yml` → `scripts/nightly-walk-summary.mjs` → `scripts/check-release-nightly-gate.mjs`；不属 UI 交接处）。
 
 ### 0. 一句话根因

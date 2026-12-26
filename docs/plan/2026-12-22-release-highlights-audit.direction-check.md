@@ -1,5 +1,7 @@
 # 方向检查：发版亮点普查与供应商覆盖门岗（RW）
 
+> 📋 方案待拍板 · 状态由 docs-autosync 自动登记，作者请按实修改
+
 **这一处的全图在哪**：表外（发版亮点与宣发链路：`scripts/lib/releaseHighlightAudit.mjs` → `scripts/prepare-release-showcase.mjs` → `scripts/check-release-notes.ts`）。
 
 ### 0. 一句话根因

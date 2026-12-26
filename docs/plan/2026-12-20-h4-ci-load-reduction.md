@@ -1,5 +1,7 @@
 # H4 · Quality Gate 减负回放
 
+> 📋 方案待拍板 · 状态由 docs-autosync 自动登记，作者请按实修改
+
 [Mac1 裁定 #7881188806](https://github.com/aqm857886159/Nomi/pull/1924#issuecomment-7881188806) · 基线 `c409f7a02` · [#2129 的实测样本](https://github.com/aqm857886159/Nomi/blob/b4ee39fe4c8536be9b396d187a721765f09bc2e3/docs/plan/2026-12-20-h4-ci-throughput-report.md)
 
 | 7 次 PR 运行 | 改前实测 | 改后确定性回放 | 减少 |

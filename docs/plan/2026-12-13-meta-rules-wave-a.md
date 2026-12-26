@@ -1,5 +1,7 @@
 # 设计卡：Meta-Rules Wave A（无共享基线文件体积棘轮 + 禁用静默空 catch + 幽灵逃逸账本结账）
 
+> 📋 方案待拍板 · 状态由 docs-autosync 自动登记，作者请按实修改
+
 改动名：Meta-Rules Wave A（PR 1：Zero-File Size Ratchet + Ban Silent Empty Catches + Settle Verified Ghost Escapes）
 线/负责人：meta-rules-wave-a
 类别：[长跑][其他]（Scope 2 清理异步/Promise 静默空 `catch` 涉及少量长跑/界面文件，按四类 9 格全填并交独立验收）

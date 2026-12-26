@@ -1,5 +1,7 @@
 # 任务中心持久化与 APIMart 原生全字段直连重构（v2）— 设计卡
 
+> 📋 方案待拍板 · 状态由 docs-autosync 自动登记，作者请按实修改
+
 > 档位：**严档**（触及花钱估价与实扣收据、异步任务长跑续查、任务中心界面行信息、节点持久化记录与目录查询契约）
 > 根因合同：`docs/fixes/2026-11-28-task-center-durable-apimart-v2.root-cause.json`
 
