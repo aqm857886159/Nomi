@@ -25,7 +25,7 @@ export type NodeBox = {
 const GAP = 48
 
 /** 两个轴对齐矩形是否相交。 */
-function overlaps(aPos: Point, aSize: Size, bPos: Point, bSize: Size): boolean {
+export function overlaps(aPos: Point, aSize: Size, bPos: Point, bSize: Size): boolean {
   return (
     aPos.x < bPos.x + bSize.width &&
     aPos.x + aSize.width > bPos.x &&
@@ -301,7 +301,7 @@ const FALLBACK_SIZE = { width: 340, height: 280 }
 // 分镜网格每排镜头数（用户拍板 2026-06-15）。
 const STORYBOARD_SHOTS_PER_ROW = 4
 
-export type ExistingNodeLite = { kind: string; position?: { x: number; y: number } }
+export type ExistingNodeLite = { kind: string; size?: Size; position?: { x: number; y: number } }
 
 function layerForKind(kind: string): number | null {
   if (kind === 'character' || kind === 'scene') return 0
@@ -315,11 +315,19 @@ export function trajectoryOriginWith(footprint: FootprintResolver, existing: rea
   let maxBottom = -Infinity
   for (const node of existing) {
     if (!node.position) continue
-    const height = footprint(node.kind).height
+    const height = footprint(node.kind, node.size).height
     maxBottom = Math.max(maxBottom, node.position.y + height)
   }
   if (!Number.isFinite(maxBottom)) return { x: ORIGIN_X, y: ORIGIN_Y }
   return { x: ORIGIN_X, y: Math.max(ORIGIN_Y, maxBottom + CLEARANCE_Y) }
+}
+
+// Carry a measured card and its kind together. Headless plans can still supply just the kind.
+type PlannedNode = string | Pick<NodeBox, 'kind' | 'size'>
+
+function plannedFootprint(footprint: FootprintResolver, node: PlannedNode) {
+  const card = typeof node === 'string' ? { kind: node } : node
+  return { kind: card.kind, size: footprint(card.kind, card.size) }
 }
 
 /**
@@ -330,26 +338,26 @@ export function trajectoryOriginWith(footprint: FootprintResolver, existing: rea
  */
 export function layoutPlannedNodesWith(
   footprint: FootprintResolver,
-  plannedKinds: readonly string[],
+  planned: readonly PlannedNode[],
   existing: readonly ExistingNodeLite[],
 ): Point[] {
   const origin = trajectoryOriginWith(footprint, existing)
-  const layers = plannedKinds.map(layerForKind)
+  const cards = planned.map(node => plannedFootprint(footprint, node))
+  const layers = cards.map(card => layerForKind(card.kind))
   const distinctLayers = new Set(layers.filter((layer) => layer !== null))
   const layered = !layers.includes(null) && distinctLayers.size >= 2
 
   if (!layered) {
     let cellWidth = 0
     let cellHeight = 0
-    for (const kind of plannedKinds) {
-      const size = footprint(kind)
+    for (const { size } of cards) {
       cellWidth = Math.max(cellWidth, size.width)
       cellHeight = Math.max(cellHeight, size.height)
     }
     cellWidth = cellWidth || FALLBACK_SIZE.width
     cellHeight = cellHeight || FALLBACK_SIZE.height
-    const cols = Math.max(1, Math.ceil(Math.sqrt(Math.max(1, plannedKinds.length))))
-    return plannedKinds.map((_, index) => ({
+    const cols = Math.max(1, Math.ceil(Math.sqrt(Math.max(1, cards.length))))
+    return cards.map((_, index) => ({
       x: origin.x + (index % cols) * cellWidth,
       y: origin.y + Math.floor(index / cols) * cellHeight,
     }))
@@ -357,9 +365,9 @@ export function layoutPlannedNodesWith(
 
   const presentLayers = Array.from(distinctLayers).sort((a, b) => (a as number) - (b as number)) as number[]
   const columnWidth = new Map<number, number>()
-  plannedKinds.forEach((kind, index) => {
+  cards.forEach(({ size }, index) => {
     const layer = layers[index] as number
-    columnWidth.set(layer, Math.max(columnWidth.get(layer) ?? 0, footprint(kind).width))
+    columnWidth.set(layer, Math.max(columnWidth.get(layer) ?? 0, size.width))
   })
   const columnX = new Map<number, number>()
   let x = origin.x
@@ -369,10 +377,10 @@ export function layoutPlannedNodesWith(
   }
 
   const columnY = new Map<number, number>()
-  return plannedKinds.map((kind, index) => {
+  return cards.map(({ size }, index) => {
     const layer = layers[index] as number
     const y = columnY.get(layer) ?? origin.y
-    columnY.set(layer, y + footprint(kind).height)
+    columnY.set(layer, y + size.height)
     return { x: columnX.get(layer) ?? origin.x, y }
   })
 }
@@ -384,18 +392,19 @@ export function layoutPlannedNodesWith(
  */
 export function layoutStoryboardNodesWith(
   footprint: FootprintResolver,
-  plannedKinds: readonly string[],
+  planned: readonly PlannedNode[],
   anchorCount: number,
   existing: readonly ExistingNodeLite[],
 ): Point[] {
   const origin = trajectoryOriginWith(footprint, existing)
-  const anchors = Math.max(0, Math.min(anchorCount, plannedKinds.length))
+  const cards = planned.map(node => plannedFootprint(footprint, node))
+  const anchors = Math.max(0, Math.min(anchorCount, cards.length))
   const positions: Point[] = []
 
   let anchorX = origin.x
   let anchorMaxHeight = 0
   for (let i = 0; i < anchors; i += 1) {
-    const size = footprint(plannedKinds[i])
+    const size = cards[i].size
     positions.push({ x: anchorX, y: origin.y })
     anchorX += size.width
     anchorMaxHeight = Math.max(anchorMaxHeight, size.height)
@@ -404,14 +413,14 @@ export function layoutStoryboardNodesWith(
   const shotTop = anchors > 0 ? origin.y + anchorMaxHeight + CLEARANCE_Y : origin.y
   let cellWidth = 0
   let cellHeight = 0
-  for (let i = anchors; i < plannedKinds.length; i += 1) {
-    const size = footprint(plannedKinds[i])
+  for (let i = anchors; i < cards.length; i += 1) {
+    const size = cards[i].size
     cellWidth = Math.max(cellWidth, size.width)
     cellHeight = Math.max(cellHeight, size.height)
   }
   cellWidth = cellWidth || FALLBACK_SIZE.width
   cellHeight = cellHeight || FALLBACK_SIZE.height
-  const shotCount = plannedKinds.length - anchors
+  const shotCount = cards.length - anchors
   const perRow = Math.max(1, Math.min(STORYBOARD_SHOTS_PER_ROW, shotCount || 1))
   for (let j = 0; j < shotCount; j += 1) {
     const row = Math.floor(j / perRow)

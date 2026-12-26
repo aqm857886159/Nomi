@@ -4,6 +4,7 @@ import { getViewportForBounds, type Viewport } from '@xyflow/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { LIGHTWEIGHT_NODE_ZOOM_THRESHOLD } from '../components/canvasNodeLevelOfDetail'
 import { fitPaddingFromRatio } from '../model/canvasFitBounds'
+import { withCanvasGestureContext } from '../events/canvasGestureContext'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { editingBoundsFitInView, editingView, fitEditingBounds, selectedEditor } from './selectionComposerViewport'
 import { useCanvasEditingFit, useSelectionComposerPan } from './useSelectionComposerPan'
@@ -385,4 +386,32 @@ it('suppresses auto-pan while a marquee selection box is mounted or pane pointer
     delete mutableHost.querySelector
     dispose()
   }
+})
+
+it('keeps pan and zoom unchanged when the toolbar adds and selects a card', () => {
+  const { tick, animate, callbacks, dispose } = setupSelection()
+  try {
+    const card = useGenerationCanvasStore.getState().addNode({ kind: 'image', categoryId: 'shots' })
+    expect(useGenerationCanvasStore.getState().selectedNodeIds).toEqual([card.id])
+    tick()
+    tick()
+    expect(animate).not.toHaveBeenCalled()
+    expect(callbacks.size).toBe(0)
+  } finally { dispose() }
+})
+
+it.each(['batch', 'agent'] as const)('keeps a wired %s addition still even when connected before the first frame', (kind) => {
+  const { tick, animate, source, dispose } = setupSelection()
+  try {
+    const store = useGenerationCanvasStore.getState()
+    const input = { kind: 'image' as const, categoryId: 'shots' as const }
+    const target = kind === 'batch'
+      ? store.addNodes([input, input])[1]!
+      : withCanvasGestureContext({ source: 'agent', txnId: 'plan' }, () => store.addNode(input))
+    expect(useGenerationCanvasStore.getState().selectedNodeIds).toEqual([target.id])
+    useGenerationCanvasStore.setState({ edges: [{ id: 'plan', source: source.id, target: target.id }] })
+    tick()
+    tick()
+    expect(animate).not.toHaveBeenCalled()
+  } finally { dispose() }
 })

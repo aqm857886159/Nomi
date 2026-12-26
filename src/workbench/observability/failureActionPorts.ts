@@ -47,7 +47,7 @@ function pressTrigger(trigger: HTMLElement): void {
 export function openModelPickerIn(scope: ParentNode | null | undefined): boolean {
   const trigger = modelPickerIn(scope)
   if (!trigger) return false
-  pressTrigger(trigger)
+  if (trigger.getAttribute('aria-expanded') !== 'true') pressTrigger(trigger)
   return true
 }
 
@@ -81,8 +81,7 @@ type NodeWaitOptions = Readonly<{
 }>
 
 /** 对焦会先选中，平移动画中 React Flow 还会卸掉刚挂好的屏外节点。只操作已进入画布的那一份。 */
-function visibleNode(nodeId: string): Element | null {
-  const stage = document.querySelector('.generation-canvas-v2__stage')
+function visibleNode(nodeId: string, stage: Element | null): Element | null {
   const node = (stage ?? document).querySelector(`[data-node-id="${CSS.escape(nodeId)}"]`)
   if (!stage || !node) return node
   const view = stage.getBoundingClientRect()
@@ -95,10 +94,13 @@ function visibleNode(nodeId: string): Element | null {
 async function onNodeControlReady(nodeId: string, options: NodeWaitOptions, act: (node: Element | null) => boolean): Promise<boolean> {
   const { focus, waitFrame = nextFrame, maxAttempts = 120 } = options
   for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
-    const node = visibleNode(nodeId)
+    const stage = document.querySelector('.generation-canvas-v2__stage')
+    // A passing card may intersect the stage before its picker arrives. Never restart a live pan.
+    const moving = stage?.hasAttribute('data-viewport-animating')
+    const node = moving ? null : visibleNode(nodeId, stage)
     if (act(node)) return true
     // 节点没挂上，或挂上了但还没选中（控件要选中才出现）：隔一阵再带一次。
-    if (attempt % REFOCUS_EVERY_FRAMES === 0 && (!node || attempt === 0)) focus(nodeId)
+    if (attempt === 0 || (!moving && !node && attempt % REFOCUS_EVERY_FRAMES === 0)) focus(nodeId)
     await waitFrame()
   }
   return false

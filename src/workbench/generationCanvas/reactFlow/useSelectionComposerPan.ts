@@ -7,6 +7,7 @@ import type { CanvasGroupBox } from '../components/GroupFrame'
 import { useAutoFitOnLoad } from '../components/useAutoFitOnLoad'
 import { useGenerationViewStore } from '../../generation/list/generationViewStore'
 import { useWorkbenchStore } from '../../workbenchStore'
+import { getActiveCanvasGestureContext } from '../events/canvasGestureContext'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { nodeSelectedModelAddress } from '../nodes/controls/parameterControlModel'
 import { CANVAS_FOCUS_MAX_ZOOM } from './focusViewportRecovery'
@@ -58,6 +59,9 @@ export function useSelectionComposerPan(
       const [id] = state.selectedNodeIds
       if (state.selectedNodeIds === previous.selectedNodeIds ||
         (state.selectedNodeIds.length === 1 && previous.selectedNodeIds.length === 1 && previous.selectedNodeIds[0] === id)) return
+      // Read the synchronous gesture before plan wiring can look like a user derivation.
+      const added = state.nodes.length - previous.nodes.length
+      if (added > 1 || (added === 1 && (getActiveCanvasGestureContext()?.source ?? 'user') !== 'user')) return
       stop()
       if (!id || state.selectedNodeIds.length !== 1 || dragging.current || pointerDownOnPane || (host && hasMarqueeSelection(host))) return
       const previousNodes = renderedNodesRef.current

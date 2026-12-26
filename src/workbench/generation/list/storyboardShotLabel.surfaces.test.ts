@@ -41,10 +41,24 @@ describe('one storyboard shot, one label everywhere (two storyboards in the proj
     const server = useWorkbenchStore.getInitialState() as unknown as Record<string, unknown>
     const saved = server.storyboardDesignsByDocumentId
     server.storyboardDesignsByDocumentId = designs
-    const html = renderToStaticMarkup(React.createElement(NodeShotLabel, { node: shot, shotRole: 'image' }))
+    const html = renderToStaticMarkup(React.createElement(NodeShotLabel, { node: shot, canvas: true }))
     server.storyboardDesignsByDocumentId = saved
     expect(html).toContain('雨夜 · 镜 03')
     expect(html).not.toContain('镜头 7')
+  })
+
+  it('canvas: shows the storyboard number and editable name without a role tag', () => {
+    const server = useWorkbenchStore.getInitialState() as unknown as Record<string, unknown>
+    const saved = server.storyboardDesignsByDocumentId
+    try {
+      server.storyboardDesignsByDocumentId = { doc: [design('rain', '雨夜', 3)] }
+      const html = renderToStaticMarkup(React.createElement(NodeShotLabel, {
+        node: { ...shot, kind: 'video', title: '有伞吗' }, canvas: true, children: '有伞吗',
+      }))
+      expect(html.replace(/<[^>]+>/g, '')).toBe('镜 03 · 有伞吗')
+    } finally {
+      server.storyboardDesignsByDocumentId = saved
+    }
   })
 
   it('list: the card is 「雨夜 · 镜 03」', () => {
@@ -92,7 +106,7 @@ describe('no global shot number on any surface when the node is not on a storybo
     const server = useWorkbenchStore.getInitialState() as unknown as Record<string, unknown>
     const saved = server.storyboardDesignsByDocumentId
     server.storyboardDesignsByDocumentId = designs
-    const html = renderToStaticMarkup(React.createElement(NodeShotLabel, { node, shotRole: 'image' }))
+    const html = renderToStaticMarkup(React.createElement(NodeShotLabel, { node, canvas: true }))
     server.storyboardDesignsByDocumentId = saved
     expect(html).not.toMatch(globalNumber)
     expect(html).not.toContain('data-shot-number')
@@ -126,17 +140,17 @@ describe('no global shot number on any surface when the node is not on a storybo
   })
 })
 
-it('keeps the editable title and prints a default video role only once', async () => {
+it('keeps the editable title and drops video role badges in both languages', async () => {
   const render = (title: string) => renderToStaticMarkup(React.createElement(NodeShotLabel, {
-    node: { ...shot, kind: 'video', title, meta: {} }, shotRole: 'video',
+    node: { ...shot, kind: 'video', title, meta: {} }, canvas: true,
     children: React.createElement('span', { 'data-edit-title': true }, title),
   })).replace(/<[^>]+>/g, '')
   expect(render('视频')).toBe('视频')
   expect(render('Video')).toBe('Video')
-  expect(render('海边')).toBe('视频海边')
+  expect(render('海边')).toBe('海边')
   await i18n.changeLanguage('en')
   try {
     expect(render('视频')).toBe('视频')
-    expect(render('海边')).toBe('Video海边')
+    expect(render('海边')).toBe('海边')
   } finally { await i18n.changeLanguage('zh-CN') }
 })

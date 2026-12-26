@@ -829,7 +829,7 @@ Tailwind 标准 spacing 已经是 4 的倍数（`p-1` = 4px、`gap-3` = 12px）�
 
 | 组件 | 用途 | 采纳现状（2026-11-29 核实）|
 |---|---|---|
-| `DesignBadge` | 紧凑状态/分类标签（`radius='sm'`），收**封闭 5 色 tone 词表**（neutral/info/success/warning/danger），不透传裸 `color` | 1 个生产文件（`GenerationListParts.tsx` 的 `ListStatusTag`）；画布侧仍有 4 份手写徽章待迁（`NodeQueuedBadge` / `NodeDeconstructionBadge` / `TechnicalReviewBadge` / `ShotMountBadges`）|
+| `DesignBadge` | 紧凑状态/分类标签（`radius='sm'`），收**封闭 5 色 tone 词表**（neutral/info/success/warning/danger），不透传裸 `color` | 1 个生产文件（`GenerationListParts.tsx` 的 `ListStatusTag`）；画布侧仍有 3 份手写徽章待迁（`NodeQueuedBadge` / `NodeDeconstructionBadge` / `TechnicalReviewBadge`）|
 | `StatusBadge` | 同一套 tone 词表，`radius='md'` + `size='sm'` + 字距，用于凭据/状态胶囊 | 1 个生产文件（`ModelSettingsHome.tsx`）。与 `DesignBadge` 共用 tone 词表，新增徽章二选一、不手写裸色胶囊 |
 | `DesignProgress` | 进度条 | 5 个文件（含任务中心 `TaskCenterPanel`）|
 | `DesignEmptyState` | 面板级空态（居中 icon + 标题 + 说明 + 可选行动）。`density='panel'`(py-20) / `'inline'`(py-12) | 11 个文件（库页/面板族 + `TaskCenterPanel` + `GenerationListParts`）。⚠️ **画布节点族没收口**：`nodes/render/NodeEmptyState.tsx`（+ `CardCommon.tsx:55` 的 `EmptyStateLauncher`）、`NodeDeconstructionPanel.tsx:326`、`components/CanvasEmptyState.tsx` 三份并行——它们在 ~180px 卡片里排版且本身可点，是另一个形态，要合并得先定形态。仅用于面板级居中空态；列表行/popover 的 `text-micro` 一行内联提示不归它 |

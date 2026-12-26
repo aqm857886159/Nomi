@@ -702,7 +702,6 @@ export const zhGenerationCommon = {
   shotConversion: {
     shot: '镜头 {{index}}',
     firstFrame: '首帧图',
-    video: '视频',
   },
   clipNode: {
     addMaterial: '添加素材',
@@ -771,9 +770,6 @@ export const zhGenerationCommon = {
     uploadPanorama: '+ 上传全景图',
     editName: '点击编辑名字',
     unnamed: '未命名',
-    mountTitle: '挂载：{{title}}',
-    mountSeparator: '、',
-    mountOverflow: '{{names}}…等 {{count}} 个',
     generateBeforeTimeline: '该节点还没生成画面，先点「生成」再拖到时间轴',
     providerDisconnected: '「{{vendor}}」的模型当前不可用。请检查密钥、连接和模型状态，或手动切换供应商。',
     // Agent 的草稿给这张卡指定了模型，但它此刻不在可用清单里。**不替他换一个**——
@@ -2829,7 +2825,6 @@ export const enGenerationCommon = {
   shotConversion: {
     shot: 'Shot {{index}}',
     firstFrame: 'First frame',
-    video: 'Video',
   },
   clipNode: {
     addMaterial: 'Add material',
@@ -2898,9 +2893,6 @@ export const enGenerationCommon = {
     uploadPanorama: '+ Upload panorama',
     editName: 'Click to edit name',
     unnamed: 'Untitled',
-    mountTitle: 'Mounted: {{title}}',
-    mountSeparator: ', ',
-    mountOverflow: '{{names}}… {{count}} total',
     generateBeforeTimeline: 'Generate this node before dragging it to the timeline',
     providerDisconnected: 'The model from {{vendor}} is unavailable. Check the key, connection and model status, or choose another provider.',
     candidateModelUnavailable: 'The model the agent picked for this card ({{model}} · {{vendor}}) is unavailable right now. Its choice was kept rather than replaced — check that provider\'s key and model status, or pick another model yourself.',
