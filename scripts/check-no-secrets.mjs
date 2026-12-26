@@ -357,6 +357,7 @@ function scan(files, staged) {
 //   · pre-commit（staged）：只看 `git diff --cached` 里新增的行；
 //   · CI / `--all`：只看 merge-base(origin/main, HEAD)..HEAD 里新增的行（同一条规则，同一份判据）；
 //   · 显式给文件：整份文件算新增（测试与手动抽查用）。
+//   · 推送前（git-hook.mjs 调起）：同一条判据过一遍这次新推的提交说明（已在远端的提交改不了，不追溯）。
 // 没有行级豁免标记：要写问题就写问题本身（「上下文超窗」「写入回执卡死」），不写编号。
 // ============================================================================
 export const PRIVATE_TODO_ID = /\bT-(?:RL|AG|QA|CV|DS|MO|ED|MD|EC|WB|CR)-\d+\b/g;
@@ -461,7 +462,22 @@ function privateTodoHits(mode, files) {
   return scanPrivateTodoIds(whole);
 }
 
+/** 这次要新推的提交（任何远端上都还没有的）的说明 → 和新增行走同一条判据。 */
+function newCommitMessages() {
+  const log = execFileSync("git", ["log", "-z", "--format=%h%n%B", "HEAD", "--not", "--remotes"], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+  return new Map(log.split("\0").filter(Boolean).map((entry) => {
+    const [sha, ...body] = entry.split("\n");
+    return [`提交说明 ${sha}`, body.map((text, i) => ({ no: i + 1, text }))];
+  }));
+}
+
 // ── 主流程 ──
+if (process.env.NOMI_GIT_HOOK_DISPATCH === "pre-push") {
+  const bad = scanPrivateTodoIds(newCommitMessages());
+  for (const h of bad) console.error(`  ✗ ${h.f}\n      [${h.kind}] ${h.detail}`);
+  if (bad.length) console.error("  推送拦下：改掉这几条还没推出去的提交说明（git commit --amend，或 reset --soft 后重新提交）。");
+  process.exit(bad.length ? 1 : 0);
+}
 const args = process.argv.slice(2);
 let files, mode, staged;
 const scanningAll = args.includes("--all");

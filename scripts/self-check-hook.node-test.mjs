@@ -92,13 +92,16 @@ describe('调研行：怎么找对标只有正本 P5 一份，这里只指路', 
       assert.match(lines[0], /规则 P5「/)
     })
   }
+  test('「这个指标拿什么量」→ 要求点名量具（别处没有门替它拦）', () => {
+    assert.match(inject('这个指标拿什么量'), /【指标】.*点名量具.*缺量具/)
+  })
   test('「我想加一条规则」→ 指到增理删和正本，不出调研行', () => {
     const out = inject('我想加一条规则')
     assert.match(out, /【改规则】.*规则的增、理、删.*rules\.json/)
     assert.doesNotMatch(out, /【调研】/)
   })
   test('中性消息与泛词（设计 / 格式 / 坑）不触发', () => {
-    for (const prompt of [NEUTRAL, '这个指标拿什么量', '这个设计重做一下', '帮我改下这个界面的颜色', '修一个坑']) assert.doesNotMatch(inject(prompt), /【调研】|【改规则】/, prompt)
+    for (const prompt of [NEUTRAL, '这个设计重做一下', '帮我改下这个界面的颜色', '修一个坑']) assert.doesNotMatch(inject(prompt), /【调研】|【改规则】/, prompt)
   })
 })
 

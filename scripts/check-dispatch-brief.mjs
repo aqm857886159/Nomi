@@ -15,8 +15,8 @@
 //    登记自写要提先查别人；照板做界面要写对照表；本机回环要写 NO_PROXY 与改道；Claude 子线要写临时文件去处与独立工作树。
 //    报错文字直接写「补哪一句」；「证据目录」由任务书自己写，检查只认句式不认路径。
 // ⑫ 实现线和设计线派工前用「归谁：」点名一个现成库或唯一主人文件，避免同一判断各写一份。
-// ⑮ 只读线（标题或「声明：」行自称只读：普查、对账、走一遍找毛病、审方案）交的是报告、不改仓库，只要求范围和停点；
-//    「不许做」的几条照查（本机全量、搜到就删、写审分离、「难在哪：」「凭什么是它：」）。实现 / 设计 / 验收 / 落地线、范围写了要改代码的，贴「只读」也不算。
+// ⑮ 只读线（文件名 R- 开头，或标题 /「声明：」行自称只读：普查、对账、走一遍找毛病、审方案）交的是报告、不改仓库，只要求范围和停点；
+//    「不许做」的几条照查（本机全量、搜到就删、写审分离、「难在哪：」「凭什么是它：」）。实现 / 设计 / 验收 / 落地线、正文叫它动代码或开 PR 的，贴「只读」也不算。
 // 另查范围内存在文件的热点（复用原计数器；文件热点缺方向文档拦，目录 / 概念只提示）。
 // 界面任务还须引用设计系统。声明用关键词判，热点只读 Git，不调模型；退出码 1 = 缺项（派工前补齐）。
 import fs from 'node:fs'
@@ -195,13 +195,33 @@ export function isAcceptanceBrief(text, file = '') {
 // ⑮ 「只读」要是一个短句的开头（「声明：纯文档，只读不改码」），或写在标题括号里（「（Mac，Codex 只读线）」）；「旧工作树只读」「给只读项目加提示」说的是别的东西，不算。
 const SAYS_READ_ONLY = /[#：:，,、；;。·（(]\s*纯?只读|[（(][^（）()]*\s只读/
 
-/** 只读线：标题或「声明：」行自称只读，且不是要交代码、设计或验收结论的线。 */
+// 改东西的写法：代码路径和改动动词挨在一起，谁前谁后都算。「改的 / 改了 / 改法 / 改哪」是在说事，「不改 X」是禁令，都先不算。
+const CODE_PATH = /(?:产品代码|\b(?:src|electron|scripts|tests|marketing)\/|[\w-]+\.(?:tsx?|mts|mjs|cjs|jsx?|css|sh)\b)/
+const CHANGE_VERB = /修改|改(?![的了过动法版哪没])|新增|增加|添加|加上|删(?![了过哪])|重写|替换|修(?:好|掉|复)/
+const FORBIDS_CHANGE = /(?:不|别|勿|禁止)(?:许|要|能|得|准|再)?(?:修改|改|动|删|新增|增加|添加|替换|重写|修)/g
+
+// 要开 PR、推分支的线交的是代码，不是报告。
+const DELIVERS_CODE = /(?<![不别])(?:开\s*(?:正式的?)?\s*(?:PR|合并请求)|推上去)/
+
+/** 正文里有没有叫这条线动代码：同一个短句里路径和动词挨着；「范围」一节点了代码路径、又有一句以改动动词开头，也算。 */
+function asksToChangeCode(text) {
+  const body = text.replace(/```[\s\S]*?```/g, '').replace(FORBIDS_CHANGE, '')
+  const near = (clause) => {
+    const path = new RegExp(CODE_PATH, 'g')
+    return [...clause.matchAll(path)].some((m) => CHANGE_VERB.test(clause.slice(Math.max(0, m.index - 30), m.index + m[0].length + 30)))
+  }
+  if (DELIVERS_CODE.test(body) || body.split(/[。；！？：（）\n]/).some(near)) return true
+  const scope = briefSection(body, '范围|scope')
+  const opensWithChange = new RegExp(`^(?:[\\s\\d.、*#-]|[一二三四五六七八九十]、|范围)*(?:${CHANGE_VERB.source})`)
+  return CODE_PATH.test(scope) && scope.split(/[。；：\n]/).some((clause) => opensWithChange.test(clause))
+}
+
+/** 只读线：文件名 R- 开头（协调派的调研线）或标题 /「声明：」行自称只读，且不是要交代码、设计或验收结论、正文也没叫它动代码的线。 */
 export function isReadOnlyBrief(text, file = '') {
   if (/^L-/.test(path.basename(file)) || isImplementationBrief(text, file) || isDesignBrief(text, file) || isAcceptanceBrief(text, file)) return false
   const [title, ...rest] = text.replace(/```[\s\S]*?```/g, '').split(/\r?\n/)
-  if (![title, ...rest.filter((line) => /^\s*(?:[-*]\s*)?\**声明\**\s*[：:]/.test(line))].some((line) => SAYS_READ_ONLY.test(line))) return false
-  const scope = briefSection(text, '范围|scope').replace(/(?:不|别|勿|禁止)(?:许|要|能|得|准)?改/g, '')
-  return !/改[^\n。]{0,20}(?:src|electron|scripts|tests)\//.test(scope)
+  const claims = /^R-/.test(path.basename(file)) || [title, ...rest.filter((line) => /^\s*(?:[-*]\s*)?\**声明\**\s*[：:]/.test(line))].some((line) => SAYS_READ_ONLY.test(line))
+  return claims && !asksToChangeCode(text)
 }
 
 /** ⑩ 目标合同的缺项说明（空数组 = 通过）。 */
@@ -524,15 +544,18 @@ export function withCallerSites(text, sites) {
 // 派工词里提到的 briefs 目录下的文件，不都是任务书：还有被审的方案、清单、共用规矩、要写出来的产物。
 // 任务书 = 文件名「大写字母-」开头（I- / R- / V- …），或路径前面紧挨着写了「任务书：」「派工书：」。
 // 一份都认不出来就全查（宁可多查）；派工词自己写了范围和停点的，它自己就是任务书，提到的都是材料。
+// 不按命名写、但自己有「范围」「停点」两行的也是任务书，照查。
 // 来由：2026-12-26 一次派八个人，审方案的派工词里点到方案本身，方案也被当任务书查，来回拦了三轮。
 const BRIEF_PATH = /(?:[A-Za-z]:)?[\\/](?:[^\s'"`<>「」（）()，。；、：:]*[\\/])?briefs[\\/][^\s'"`<>「」（）()，。；、：:]*?\.md(?![\w-])/g
-export function dispatchBriefFiles(prompt) {
+const hasScopeAndStop = (text) => ['范围', '停点'].every((key) => new RegExp(`^\\s*(?:#{1,6}\\s*|[-*]\\s*)?\\**${key}`, 'm').test(text))
+const readIfExists = (file) => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '')
+export function dispatchBriefFiles(prompt, { read = readIfExists } = {}) {
   const text = String(prompt ?? '')
   const mentions = [...text.matchAll(BRIEF_PATH)].map((m) => ({
     file: m[0],
     brief: /^[A-Z]+-/.test(path.win32.basename(m[0])) || /(?:任务书|派工书)\s*[：:]?\s*[`'"（(]?$/.test(text.slice(0, m.index)),
   }))
-  const named = mentions.filter((m) => m.brief)
+  const named = mentions.filter((m) => m.brief || hasScopeAndStop(read(m.file)))
   const selfContained = CHECKS.every((c) => c.key === '不碰清单' || c.re.test(text))
   return [...new Set((named.length || selfContained ? named : mentions).map((m) => m.file))]
 }

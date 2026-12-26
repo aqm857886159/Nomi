@@ -366,6 +366,21 @@ describe("私有待办编号（只查新增行）", () => {
     return { root, git, main };
   }
 
+  it("推送前：新推的提交说明带编号就红；已在远端的不追溯", () => {
+    const { root, git } = makeRepo();
+    const push = () => run(root, ["origin", "url"], { NOMI_GIT_HOOK_DISPATCH: "pre-push" });
+    git("commit", "-q", "--allow-empty", "-m", `old ${OLD}`);
+    git("update-ref", "refs/remotes/origin/task", "HEAD");
+    git("commit", "-q", "--allow-empty", "-m", "clean");
+    expect(push().code).toBe(0);
+    git("commit", "-q", "--allow-empty", "-m", "subject", "-m", `body ${FRESH}`);
+    git("commit", "-q", "--allow-empty", "-m", "later");
+    const r = push();
+    expect(r.code).toBe(1);
+    expect(r.out).toContain(FRESH);
+    expect(r.out).not.toContain(OLD);
+  });
+
   it("合并：main 一侧带来的编号不算这条线新增的 → 放行（修之前这里被拦）", () => {
     const { root } = makeMergeRepo({ mainSideLine: `main 上已有的一行，带 ${FRESH}。\n` });
     expect(run(root).code).toBe(0);
