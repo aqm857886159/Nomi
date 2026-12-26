@@ -34,4 +34,4 @@ export type CanvasResendDecision =
    * 问人；人确认后只放行 `release` 列出的那几笔、带着号去提交。
    * `open` 只供同步节点显示：渲染层不许拿它算放行或要不要再问（放行只认号和 `release`）。
    */
-  | { action: "ask"; decisionId: string; resultUnknown: boolean; release: Array<{ runId: string; jobId: string }>; readonly open: ReadonlyArray<Readonly<CanvasOpenRunEntry>> };
+  | { action: "ask"; decisionId: string; resultUnknown: boolean; /** True only when an existing order still has a providerTaskId and can be retrieved for free. */ unretrieved?: boolean; release: Array<{ runId: string; jobId: string }>; readonly open: ReadonlyArray<Readonly<CanvasOpenRunEntry>> };

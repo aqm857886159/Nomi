@@ -59,6 +59,28 @@ it('G1: the real spend shell preserves the two risk lines and explicit decision 
   expect(html).toContain('data-spend-confirm-action="cancel"');expect(html).toContain('data-spend-confirm-action="confirm"')
  } finally { server.pending=saved;useSpendConfirmStore.getState().resolvePending(false);await decision }
 })
+it.each(['zh-CN', 'en'] as const)('#189 (%s): unretrieved resend copy tells the creator the old order can still be retrieved for free', async (locale) => {
+ const previous=i18n.language
+ await i18n.changeLanguage(locale)
+ const decision=confirmGenerationResend({kind:'image',resultUnknown:true,unretrieved:true})
+ const server=useSpendConfirmStore.getInitialState(),saved=server.pending
+ server.pending=useSpendConfirmStore.getState().pending
+ try {
+  const expected=i18n.t('generationCommon.spend.resend.unretrieved')
+  expect(expected.split('\n')).toHaveLength(2)
+  const html=renderToStaticMarkup(<MantineProvider env="test"><SpendConfirmDialog /></MantineProvider>)
+  expect(html).toContain('whitespace-pre-line')
+  expect(html).toContain(expected)
+  expect(html).not.toContain(i18n.t('generationCommon.spend.resend.unknown'))
+  expect(html).toContain('data-spend-confirm-action="cancel"')
+  expect(html).toContain('data-spend-confirm-action="confirm"')
+ } finally {
+  server.pending=saved
+  useSpendConfirmStore.getState().resolvePending(false)
+  await decision
+  await i18n.changeLanguage(previous)
+ }
+})
 it('G2: Agent 发起的卡，对话框的名字只是标题（副标不并进名字里），副标看得见、紧跟名字', async () => {
  const title='在画布落一套方案（测试标题）'
  const decision=useSpendConfirmStore.getState().requestConfirm({title,message:'测试正文',source:'agent',kind:'plan'})
