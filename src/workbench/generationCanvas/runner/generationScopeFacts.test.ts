@@ -29,10 +29,15 @@ describe('依赖分波', () => {
     expect(waveIndexByNode(plan).get('镜头2')).toBe(3)
   })
 
-  it('选择集外上游:有结果=满足;无结果=拦下且下游传染(杜绝静默裸跑)', () => {
-    const nodes = [node('外部有果', true), node('外部无果'), node('A'), node('B')]
+  it('选择集外上游:有结果=满足;无结果且空闲=组生成自动补进第 1 波;无结果且忙碌=拦下(杜绝静默裸跑)', () => {
+    const idleNodes = [node('外部有果', true), node('外部无果'), node('A'), node('B')]
     const edges = [edge('外部有果', 'A'), edge('外部无果', 'B')]
-    const plan = waves(['A', 'B'], { nodes, edges })
+    const expanded = waves(['A', 'B'], { nodes: idleNodes, edges })
+    expect(expanded.waves).toEqual([['外部无果', 'A'], ['B']])
+    expect(expanded.blocked).toEqual([])
+
+    const busyNodes = [node('外部有果', true), { ...node('外部无果'), status: 'running' as const }, node('A'), node('B')]
+    const plan = waves(['A', 'B'], { nodes: busyNodes, edges })
     expect(plan.waves).toEqual([['A']])
     expect(plan.blocked).toHaveLength(1)
     expect(plan.blocked[0]).toMatchObject({ nodeId: 'B', reason: 'missing-upstream' })
@@ -96,7 +101,7 @@ describe('依赖分波', () => {
   })
 
   it('依赖本批被拦节点的,跟着标 blocked 而不是死等', () => {
-    const nodes = [node('外部无果'), node('A'), node('A的下游')]
+    const nodes = [{ ...node('外部无果'), status: 'running' as const }, node('A'), node('A的下游')]
     const edges = [edge('外部无果', 'A'), edge('A', 'A的下游')]
     const plan = waves(['A', 'A的下游'], { nodes, edges })
     expect(plan.waves).toEqual([])
@@ -104,10 +109,10 @@ describe('依赖分波', () => {
   })
 })
 
-// W2 冻结门（GUI 批量侧结构强制核）：视觉锚未冻结 → 引用它的镜头拦下（reason:'unfrozen-anchor'）。
+// #277：视觉锚有图即可直接放行（不再因未冻结拦下游）；没图则先补上游或按 missing-upstream 拦下。
 // 道具卡 = 图片节点 + meta.anchorKind:'prop'（没有 prop 节点种类，见 visualAnchorKindOf）。
-const propAnchorNode = (id: string, frozen: boolean): GenerationCanvasNode => {
-  const base = anchorNode(id, 'image', frozen)
+const propAnchorNode = (id: string, frozen: boolean, withResult = true): GenerationCanvasNode => {
+  const base = anchorNode(id, 'image', frozen, withResult)
   return { ...base, meta: { ...base.meta, anchorKind: 'prop' } } as GenerationCanvasNode
 }
 const anchorNode = (id: string, kind: string, frozen: boolean, withResult = true): GenerationCanvasNode =>
@@ -119,18 +124,18 @@ const anchorNode = (id: string, kind: string, frozen: boolean, withResult = true
     ...(withResult ? { result: { id: `r-${id}`, url: `https://cdn/${id}.png` } } : {}),
   }) as unknown as GenerationCanvasNode
 
-describe('依赖分波 · W2 冻结门', () => {
-  it('锚已生成图但未冻结 → 引用它的镜头进 blocked(unfrozen-anchor)，而非静默放行', () => {
+describe('依赖分波 · 视觉锚有图即放行（#277）', () => {
+  it('锚已生成图但未冻结 → 组生成 / 单发 / 交接三处都直接入波放行', () => {
     const nodes = [anchorNode('林夏卡', 'character', false, true), node('镜头1')]
     const edges = [edge('林夏卡', '镜头1', 'character_ref')]
-    const plan = waves(['镜头1'], { nodes, edges })
-    expect(plan.waves).toEqual([])
-    expect(plan.blocked).toHaveLength(1)
-    expect(plan.blocked[0]).toMatchObject({ nodeId: '镜头1', reason: 'unfrozen-anchor' })
-    expect(plan.blocked[0].detail).toContain('林夏卡')
+    for (const intent of ['group', 'single', 'hand-over'] as const) {
+      const plan = planCanvasGenerationScope(intent, ['镜头1'], { nodes, edges })
+      expect(plan.waves, intent).toEqual([['镜头1']])
+      expect(plan.blocked, intent).toEqual([])
+    }
   })
 
-  it('锚已冻结 → 镜头正常入波（放行）', () => {
+  it('锚已冻结（老项目 legacy 标记）→ 照常可读、镜头正常入波', () => {
     const nodes = [anchorNode('林夏卡', 'character', true, true), node('镜头1')]
     const edges = [edge('林夏卡', '镜头1', 'character_ref')]
     const plan = waves(['镜头1'], { nodes, edges })
@@ -138,21 +143,44 @@ describe('依赖分波 · W2 冻结门', () => {
     expect(plan.blocked).toEqual([])
   })
 
-  it('锚在本批内但未冻结 → 锚可跑(单镜生成)、但引用它的镜头仍拦下(冻结门优先于波次先后)', () => {
+  it('锚没出图且在本批内 → 锚第 1 波、引用它的镜头第 2 波', () => {
     const nodes = [anchorNode('林夏卡', 'character', false, false), node('镜头1')]
     const edges = [edge('林夏卡', '镜头1', 'character_ref')]
     const plan = waves(['林夏卡', '镜头1'], { nodes, edges })
-    expect(plan.waves).toEqual([['林夏卡']])
-    expect(plan.blocked).toEqual([{ nodeId: '镜头1', reason: 'unfrozen-anchor', detail: expect.stringContaining('林夏卡') }])
+    expect(plan.waves).toEqual([['林夏卡'], ['镜头1']])
+    expect(plan.blocked).toEqual([])
   })
 
-  it('场景/道具卡同规则：未冻结即拦下引用它的镜头', () => {
-    const nodes = [anchorNode('场景卡', 'scene', false), propAnchorNode('道具卡', false), node('镜头1'), node('镜头2')]
+  it('锚没出图且只选了下游镜头 → group/single 自动补进第 1 波；hand-over 拦 missing-upstream', () => {
+    const nodes = [anchorNode('林夏卡', 'character', false, false), node('镜头1')]
+    const edges = [edge('林夏卡', '镜头1', 'character_ref')]
+    for (const intent of ['group', 'single'] as const) {
+      const plan = planCanvasGenerationScope(intent, ['镜头1'], { nodes, edges })
+      expect(plan.waves, intent).toEqual([['林夏卡'], ['镜头1']])
+      expect(plan.blocked, intent).toEqual([])
+    }
+    const handOver = planCanvasGenerationScope('hand-over', ['镜头1'], { nodes, edges })
+    expect(handOver.waves).toEqual([])
+    expect(handOver.blocked).toMatchObject([{ nodeId: '镜头1', reason: 'missing-upstream' }])
+  })
+
+  it('场景/道具卡同规则：有图未冻结即放行；无图未入批则拦 missing-upstream', () => {
+    const ready = [anchorNode('场景卡', 'scene', false, true), propAnchorNode('道具卡', false, true), node('镜头1'), node('镜头2')]
     const edges = [edge('场景卡', '镜头1', 'style_ref'), edge('道具卡', '镜头2', 'reference')]
-    const plan = waves(['镜头1', '镜头2'], { nodes, edges })
-    expect(plan.blocked.map((b) => [b.nodeId, b.reason]).sort()).toEqual([
-      ['镜头1', 'unfrozen-anchor'],
-      ['镜头2', 'unfrozen-anchor'],
+    const readyPlan = waves(['镜头1', '镜头2'], { nodes: ready, edges })
+    expect(readyPlan.waves).toEqual([['镜头1', '镜头2']])
+    expect(readyPlan.blocked).toEqual([])
+
+    const empty = [
+      { ...anchorNode('场景卡', 'scene', false, false), status: 'running' as const },
+      { ...propAnchorNode('道具卡', false, false), status: 'running' as const },
+      node('镜头1'),
+      node('镜头2'),
+    ] as GenerationCanvasNode[]
+    const emptyPlan = waves(['镜头1', '镜头2'], { nodes: empty, edges })
+    expect(emptyPlan.blocked.map((b) => [b.nodeId, b.reason]).sort()).toEqual([
+      ['镜头1', 'missing-upstream'],
+      ['镜头2', 'missing-upstream'],
     ])
   })
 

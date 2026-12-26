@@ -54,7 +54,7 @@ export function NodeDetailMoreMenu({
   const freeze = anchorFreezeToolbarProps(node)
   const resultType = node.result?.type
   const canPreview = Boolean(node.result?.url) && (resultType === 'image' || resultType === 'video')
-  const canFreeze = (freeze.isAnchor || freeze.canFreezeShot) && Boolean(freeze.onToggleFreeze)
+  const canFreeze = freeze.canFreezeShot && Boolean(freeze.onToggleFreeze)
   const hasResult = Boolean(node.result?.url || node.result?.text)
 
   const viewExportItems: WorkbenchMenuNode[] = [
@@ -81,9 +81,7 @@ export function NodeDetailMoreMenu({
     ...(!readOnly && canFreeze
       ? [{
           id: 'detail-freeze',
-          label: t(freeze.isAnchor
-            ? (freeze.frozen ? 'generationCommon.imageToolbar.frozen' : 'generationCommon.imageToolbar.freeze')
-            : (freeze.frozen ? 'generationCommon.imageToolbar.shotFinalized' : 'generationCommon.imageToolbar.shotFinalize')),
+          label: t(freeze.frozen ? 'generationCommon.imageToolbar.shotFinalized' : 'generationCommon.imageToolbar.shotFinalize'),
           ...(freeze.frozen ? {} : { trailing: t('generationList.detail.menu.lockHint') }),
           icon: menuIcon(freeze.frozen ? IconCheck : IconLock),
           dataAttributes: { 'data-toolbar-action': 'toggle-frozen' },
