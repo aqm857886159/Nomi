@@ -9,6 +9,7 @@ import { getSettingsRoot } from "../../settings/settingsRoot";
 import type { JianyingSendRequest, JianyingSendResult } from "../../shared/contracts/jianyingTypes";
 import { assertValidManifest, type NomiRenderManifestV1 } from "../exportManifest";
 import { resolveFfmpegPath } from "../ffmpegRunner";
+import { isDiskFull } from "../renderFilm";
 import { probeMediaMetadata, resolveFfprobePath, runBoundedProcess } from "../mediaProbe";
 import {
   assertDiskSpace,
@@ -120,6 +121,8 @@ export async function sendToJianying(
   } catch (error) {
     if (signal.aborted) return { ok: false, code: "cancelled" };
     if (error instanceof JianyingDiskFullError) return { ok: false, code: "disk_full", missingMb: error.missingMb };
+    // 写、复制、编译哪一步满都到这里；中途满的不知道还差多少。
+    if (isDiskFull(error)) return { ok: false, code: "disk_full" };
     const message = error instanceof Error ? error.message : String(error);
     const detail = (draftsDir ? message.replaceAll(path.dirname(draftsDir), "<drafts>") : message).slice(0, 300);
     logError("export", "jianying_send_failed", new Error(detail), { projectId: request.projectId });

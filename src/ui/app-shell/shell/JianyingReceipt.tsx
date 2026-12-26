@@ -56,7 +56,7 @@ export function JianyingReceipt({
           </>
         ) : (
           <div className="whitespace-pre-line text-nomi-ink-80">
-            {result.sentence ?? t(`timelinePreview.jianying.failure.${result.code}`, { shots: shots(result.clipIds), mb: result.missingMb })}
+            {result.sentence ?? t(`timelinePreview.jianying.failure.${result.code === 'disk_full' && result.missingMb === undefined ? 'disk_full_midway' : result.code}`, { shots: shots(result.clipIds), mb: result.missingMb })}
           </div>
         )}
       </div>

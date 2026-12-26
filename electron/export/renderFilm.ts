@@ -100,13 +100,16 @@ export function buildFilmMp4Args({ plan, profile, outputPath }: { plan: FfmpegFi
   return args;
 }
 
+/** 磁盘写满了：errno 抛出来的和子进程在 stderr 里说的都认。成片导出和去剪映问的是这同一个。 */
+export const isDiskFull = (error: unknown): boolean => /no space left on device/i.test(String(error));
+
 /** 渲染途中的任何失败 → 写给创作者的一句话。原话留在 cause 和 ffmpeg.log。 */
 export async function asExportFailure(error: unknown, film: PreparedFilm): Promise<ExportFailedError> {
   if (error instanceof ExportFailedError) return error;
   const gone = new Map<string, unknown>();
   for (const { id, absolutePath } of Object.values(film.manifest.assets)) await fs.access(absolutePath).catch((missing) => gone.set(id, missing));
   if (gone.size > 0) return new ExportClipError("missing_file", desktopT("export.assetGone", { clips: namedExportAssets(film, gone) }), error);
-  if (/no space left on device/i.test(String(error))) return new ExportFailedError("ENOSPC", desktopT("export.diskFull"), error);
+  if (isDiskFull(error)) return new ExportFailedError("ENOSPC", desktopT("export.diskFull"), error);
   const stopped = error instanceof BoundedProcessError ? error.code : null;
   if (stopped === "spawn_failed") return new ExportFailedError("encoder_missing", desktopT("export.codecMissing"), error);
   return new ExportFailedError("render_failed", desktopT(stopped === "timeout" ? "export.stalled" : "export.renderFailed"), error);

@@ -383,6 +383,21 @@ describe("cancel and cleanup", () => {
   }, 20_000);
 });
 
+describe("a disk that fills up", () => {
+  const full = () => Object.assign(new Error("ENOSPC: no space left on device, write"), { code: "ENOSPC" });
+
+  it.each([
+    ["writing", () => { vi.spyOn(fs.promises, "writeFile").mockRejectedValueOnce(full()); return compile; }],
+    ["copying or compiling", () => async () => { throw new Error("capcut compile exited 1: Error: ENOSPC: no space left on device, copyfile"); }],
+  ] as Array<[string, () => CompileRunner]>)("says the disk is full when it fills while %s", async (_step, inject) => {
+    const writer = inject();
+    const result = await sendToJianying(request(), { compile: writer, now: NOW });
+    vi.restoreAllMocks();
+    expect(result).toEqual({ ok: false, code: "disk_full" });
+    expect(newDrafts()).toEqual([]);
+  }, 60_000);
+});
+
 describe("what a run may delete", () => {
   const folder = (dir: string): string => {
     fs.mkdirSync(dir, { recursive: true });

@@ -46,6 +46,8 @@
 
 **成熟实现对照**　L1：Node `fs.mkdir`（非递归，已存在报 EEXIST）是占名的标准原语。L2：write-file-atomic（https://github.com/npm/write-file-atomic）写自己命名的临时文件、只清自己那一个。L2：仓内成片导出 `electron/export/renderFilm.ts` 的收尾：只删本次工作目录，清不掉记一笔、不改结果。L3：不适用。
 
+碰到的自写登记 `export-encode-pipeline`（成片导出的合成与编码，编解码归 FFmpeg）：本次只把它里面认「磁盘满」的那一行提出来给两个出口共用，引擎与适配边界不动；换不换按登记的复查日 2027-01-19 随 F0 对照成片裁决。
+
 自写保留理由：时间轴到剪映字段的映射是领域约束；其余能接的都接上面的主人。
 
 ### 6. 三条路
