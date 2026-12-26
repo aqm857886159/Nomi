@@ -33,6 +33,7 @@ import {
   PRICE_AMOUNTS,
   PRICE_CHECKED,
   PRICE_ESTIMATE_LABELS,
+  PRICE_EXAMPLES,
 } from './marketing/prices.mjs'
 
 export const PRICE_RULES = [
@@ -60,6 +61,7 @@ const PROMPT_PAYLOAD = /<pre\b[^>]*\bclass="[^"]*\bprompt-text\b[^"]*"[^>]*>[\s\
 // 结构一改这条就匹配不上，块里的金额会被当成块外报价拦下（宁红不漏）。
 const PRICE_BLOCK = /<div\b[^>]*\bdata-price-table\b[^>]*>(?:(?!<div\b)[\s\S])*?<div\b[\s\S]*?<\/div>[\s\S]*?<\/div>/gi
 const CALCULATOR_BLOCK = /<section\b[^>]*\bdata-price-calculator\b[^>]*>(?:(?!<section\b)[\s\S])*?\bdata-calc-total\b(?:(?!<section\b)[\s\S])*?\bdata-calc-lines\b(?:(?!<section\b)[\s\S])*?<\/section>/gi
+const EXAMPLE_BLOCK = /<section\b[^>]*\bdata-price-examples\b[^>]*>(?:(?!<section\b)[\s\S])*?<\/section>/gi
 const MODEL_HERO_PRICE_BLOCK = /<section\b[^>]*\bdata-model-hero-price\b[^>]*>(?:(?!<section\b)[\s\S])*?\bdata-hero-price-stat\b(?:(?!<section\b)[\s\S])*?<\/section>/gi
 const MODEL_SCORES_PRICE_BLOCK = /<section\b[^>]*\bdata-model-scores-price\b[^>]*>(?:(?!<section\b)[\s\S])*?<\/section>/gi
 const MODEL_TABLE_PRICE_BLOCK = /<article\b[^>]*\bdata-model-price-table\b[^>]*>(?:(?!<article\b)[\s\S])*?\bdata-price-grid\b(?:(?!<article\b)[\s\S])*?class="note"(?:(?!<article\b)[\s\S])*?<\/article>/gi
@@ -77,6 +79,7 @@ export function pageText(html) {
         .replace(PROMPT_PAYLOAD, ' ')
         .replace(PRICE_BLOCK, ' ')
         .replace(CALCULATOR_BLOCK, ' ')
+        .replace(EXAMPLE_BLOCK, ' ')
         .replace(MODEL_HERO_PRICE_BLOCK, ' ')
         .replace(MODEL_SCORES_PRICE_BLOCK, ' ')
         .replace(MODEL_TABLE_PRICE_BLOCK, ' '),
@@ -143,6 +146,15 @@ export function priceBlockProblems(html) {
       if (!CALCULATOR_ALLOWED_AMOUNTS.includes(amount.replace(/\s/g, ''))) problems.push(`计算器金额 ${amount} 不在 prices.mjs 单价或默认预设现算集合里`)
     }
   }
+  for (const [block] of html.matchAll(EXAMPLE_BLOCK)) {
+    const checked = block.match(/\bdata-checked="([^"]*)"/)?.[1]
+    if (checked !== PRICE_CHECKED) problems.push(`片型预估核对日期是 ${checked ?? '（没写）'}，应为 ${PRICE_CHECKED}`)
+    const text = visibleText(block)
+    if (!/预估|Estimate|概算/.test(text)) problems.push('片型预估缺「预估」标注')
+    for (const [amount] of text.matchAll(AMOUNT)) {
+      if (!PRICE_EXAMPLES.some((item) => item.total === amount.replace(/\s/g, ''))) problems.push(`片型预估金额 ${amount} 不是 prices.mjs 现算的`)
+    }
+  }
   checkModelBlocks(html, MODEL_HERO_PRICE_BLOCK, '模型首屏价格块', MODEL_PRICE_ESTIMATE_PATTERN, problems)
   checkModelBlocks(html, MODEL_SCORES_PRICE_BLOCK, '模型分数散点/对比价格块', MODEL_PRICE_ESTIMATE_PATTERN, problems, { allowIntegerAxisTicks: true })
   checkModelBlocks(html.replace(METASO_VENDOR_PRICE_BLOCK, ''), MODEL_TABLE_PRICE_BLOCK, '模型价格表块', MODEL_TABLE_PRICE_NOTES, problems)
@@ -188,6 +200,7 @@ export function main({ root = rootFromArgs(), log = console.log, error = console
     blocks +=
       [...html.matchAll(PRICE_BLOCK)].length +
       [...html.matchAll(CALCULATOR_BLOCK)].length +
+      [...html.matchAll(EXAMPLE_BLOCK)].length +
       [...html.matchAll(MODEL_HERO_PRICE_BLOCK)].length +
       [...html.matchAll(MODEL_SCORES_PRICE_BLOCK)].length +
       [...html.matchAll(MODEL_TABLE_PRICE_BLOCK)].length
