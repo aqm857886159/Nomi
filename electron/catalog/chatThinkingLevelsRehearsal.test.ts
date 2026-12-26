@@ -22,6 +22,7 @@ vi.mock('electron', async (importOriginal) => {
 });
 
 import { UPSTREAM_TEXT_MODEL_FACTS, type UpstreamTextModelFact, type UpstreamTextModelKey } from '../shared/modelFacts.generated';
+import { runThinkingLevelsRehearsal } from '../../scripts/eval-chat-thinking-levels';
 import {
   estimateMaxCallCostUsd,
   expectedWireThinkingToken,
@@ -31,12 +32,11 @@ import {
   probeReadinessIssues,
   redactSecrets,
   resolveCellUsageAndCost,
-  runThinkingLevelsRehearsal,
   selectDisabledReasoningModels,
   selectLowHighPair,
   unwrapLaneMetric,
   writeProbeReportFile,
-} from '../../scripts/eval-chat-thinking-levels';
+} from '../../scripts/eval-chat-thinking-levels-helpers';
 
 describe('Issue #350 Item 2 · chat models thinking-level free rehearsal', () => {
   it('dynamically discovers all declareReasoning=false models from real UPSTREAM_TEXT_MODEL_FACTS and rehearses 2 cells (low+high) per discovered model', async () => {
