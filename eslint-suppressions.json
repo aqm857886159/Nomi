@@ -1076,12 +1076,6 @@
   "tests/ux/agent-runtime-walk-support.test.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
-    },
-    "no-regex-spaces": {
-      "count": 1
-    },
-    "no-useless-escape": {
-      "count": 6
     }
   },
   "tests/ux/agent-spend-long-output-name.walk.mjs": {

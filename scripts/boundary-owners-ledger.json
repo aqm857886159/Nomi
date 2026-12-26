@@ -1500,6 +1500,16 @@
         "symbol": "dispatchOperationCapability"
       },
       "reason": "文稿方案的操作分派随生成规划迁移，仍由 dispatchOperationCapability 处理。"
+    },
+    {
+      "contract": "docs/fixes/2026-10-07-nightly-walk-report-checkout.root-cause.json",
+      "path": "scripts/nightly-walk-selection.mjs",
+      "symbol": "selectNightlyWalks",
+      "anchor": {
+        "path": "scripts/nightly-walk-selection.mjs",
+        "symbol": "nightlyWalkInventory"
+      },
+      "reason": "夜跑跑什么从「目录里有就全跑、再减排除名单」改成只照 tests/ux/nightly-walks.json 一张表，读表的是 nightlyWalkInventory，选择与汇总都从它取。"
     }
   ],
   "retirements": [
@@ -2138,6 +2148,12 @@
       "path": "electron/shared/agentCapabilities/modelFacingToolRegistry.ts",
       "symbol": "modelToolShowsReviewCard",
       "reason": "时间轴改动不再先问（设计卡 docs/plan/2026-12-23-agent-timeline-no-ask.md）：「这个工具应用前先给审阅卡」这一类工具整类没有了，回答它的函数随最后一个使用者删掉。面板认计划卡改为只看调用里有没有分镜行。"
+    },
+    {
+      "contract": "docs/fixes/2026-12-17-nightly-verdict-owner.root-cause.json",
+      "path": "scripts/nightly-walk-selection.mjs",
+      "symbol": "loadNightlyExclusions",
+      "reason": "没进表的走查本来就不跑，排除名单 tests/ux/nightly-ci-exclusions.json 连同读它的函数一起删了，「排除名单只有一个读口」这条不再适用。"
     }
   ],
   "unverified": [

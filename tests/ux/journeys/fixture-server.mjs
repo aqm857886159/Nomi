@@ -139,7 +139,7 @@ export async function startFixtureServer({ repoRoot, fault = {} } = {}) {
 
     if (request.method === 'POST' && url.pathname.endsWith('/chat/completions')) {
       let parsed = {}
-      try { parsed = JSON.parse(body.toString('utf8')) } catch {}
+      try { parsed = JSON.parse(body.toString('utf8')) } catch { /* 请求体不是 JSON：按没写 stream 的普通请求答 */ }
       if (parsed.stream) {
         response.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' })
         response.write(`data: ${JSON.stringify({ id: 'fixture-chat', choices: [{ delta: { content: 'fixture ' } }] })}\n\n`)

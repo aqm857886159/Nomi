@@ -8,6 +8,7 @@ import { expect } from '@playwright/test'
 
 import { launchNomiApp, repoRoot } from './_launchApp.mjs'
 import { openRailDrawer, switchWorkspace } from './_shell.mjs'
+import { stationTimeout } from './_station-budget.mjs'
 import { walkEvidenceDir } from './_walkEvidence.mjs'
 import { seedFinishedJourneyProject } from './fixtures/journey-project-fixture.mjs'
 
@@ -99,7 +100,7 @@ async function openProjectAssetLibrary(win) {
   await projectCard.click()
   await switchWorkspace(win, 'generation')
   const drawer = await openRailDrawer(win, 'assets')
-  await drawer.getByRole('tab', { name: /项目素材|Project assets/ }).first().click({ timeout: 12_000 })
+  await drawer.getByRole('tab', { name: /项目素材|Project assets/ }).first().click({ timeout: stationTimeout() })
   const tile = win.getByRole('button', { name: modelName, exact: true }).first()
   await tile.waitFor({ state: 'visible', timeout: 12_000 })
   return tile

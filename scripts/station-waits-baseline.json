@@ -372,9 +372,6 @@
   },
   "tests/ux/model3d-asset-library.e2e.mjs": {
     "30c1dd02dbd7286c9966011b9da4e7dffb367a7a8f8bc3cbd6070371b243bef3": 1,
-    "c203f217dae94581af5023aa27005edeb38902c453525a73216a2b2db46b689a": 1,
-    "bf24178371e343887cd6842d75855f37d39ad7da129bd6f01db0883ea558c307": 1,
-    "936a7cb13477e5385d1de74c67cc1cf2aca33629eaba431f3588e932862269f3": 1,
     "9623c7c587b90344524759b0eb0bc4ec12a892f8742f34169e37571071fa21a3": 1,
     "c93edddd9934aeedab7be28064bf65a2e55a9b17a463a7091e80d2e1c4d48a22": 1,
     "ec1529720fb5e4b75c4cee6ca83480bb21274a8bf0accf3e7e13022aa76d77fd": 1,
@@ -491,8 +488,7 @@
   },
   "tests/ux/spend-confirm-a11y.walk.mjs": {
     "0ba92f5fb5f9aefa7dc1a40ca8010cc0fa37f344a293294f244ee8bd8e1f4bf0": 1,
-    "28af47a1dbecf03a6450d8ff1ec4c0cd26dae38a9c729f181f3c1cdf33c9c9c0": 1,
-    "8fb95b7263aab04b1d736ffba3f78861d9da2adaf05df0f38e23e43f27ffabc9": 1
+    "28af47a1dbecf03a6450d8ff1ec4c0cd26dae38a9c729f181f3c1cdf33c9c9c0": 1
   },
   "tests/ux/storyboard-agent-canonical-patch.e2e.mjs": {
     "97c72097e12d32047683735793283e267766648d7395cee76f2a1239fc88a7ae": 1,
