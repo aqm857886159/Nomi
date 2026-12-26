@@ -24,7 +24,12 @@ import { useAssetPool, type AssetPool } from '../../../assets/useAssetPool'
 import type { MentionSuggestionItem } from '../../../assets/AssetMentionSuggestionList'
 import type { AnchorCardRuntime } from '../exec/storyboardRowStatus'
 import type { PlanAnchor, PlanShot } from '../../../generationCanvas/agent/storyboardPlan'
-import { shotBindsAnchor } from './shotRowModel'
+import { resolveKeyframeModel, resolveShotArchetypeMode, shotBindsAnchor } from './shotRowModel'
+import type StoryboardShotRow from './StoryboardShotRow'
+import { appendBinding, assertKeyframeReferenceBindings } from './shotReferenceSlots'
+import { referenceSlotAccept } from '../../../generationCanvas/nodes/controls/archetypeMeta'
+import { findModelOptionByIdentifier } from '../../../../config/modelOptionResolvers'
+import { useVendorPreferenceOrder } from '../../../common/useVendorPreference'
 import { useComposerAttachments } from '../../../ai/composer/useComposerAttachments'
 import type { ComposerAttachment } from '../../../ai/composer/composerAttachmentTypes'
 import { useOpenProjectId } from '../../../project/useOpenProjectId'
@@ -225,4 +230,47 @@ export function useShotMentionSource(
   )
 
   return { mentionSearch, onMentionSelect, currentReferenceUrls, mentionUpload }
+}
+
+export function useShotRowMentions(
+  rowProps: React.ComponentProps<typeof StoryboardShotRow>,
+  anchorCards: AnchorCardRuntime[],
+  pool: ShotMentionPool,
+) {
+  const orderedVendorKeys = useVendorPreferenceOrder()
+  const { shot, modelOptions, onUpdate } = rowProps
+  const resolvedMode = resolveShotArchetypeMode(findModelOptionByIdentifier(modelOptions ?? [], shot.modelKey, shot.modelVendor, orderedVendorKeys), shot.modeId)?.mode ?? null
+  // Both prompt editors bind into their own visible reference record.
+  const bindReference = (target: Pick<PlanShot, 'referenceBindings'>, mode: typeof resolvedMode, update: (bindings: NonNullable<PlanShot['referenceBindings']>) => void, requireAll = false) =>
+    (reference: { url: string; name: string; kind: 'image' | 'video' | 'audio'; anchorId?: string; sourceNodeId?: string }): boolean => {
+      const slot = mode?.slots.find(candidate => candidate.kind === 'image_ref' && referenceSlotAccept(candidate.kind) === reference.kind)
+        ?? mode?.slots.find(candidate => referenceSlotAccept(candidate.kind) === reference.kind)
+      if (!slot) return false
+      const result = appendBinding(target.referenceBindings, slot, {
+        url: reference.url, name: reference.name,
+        ...(reference.anchorId ? { anchorId: reference.anchorId } : {}),
+        ...(reference.sourceNodeId ? { sourceNodeId: reference.sourceNodeId } : {}),
+      }, reference.kind)
+      if (result.status === 'added') {
+        if (requireAll) {
+          try { assertKeyframeReferenceBindings(mode, result.next) } catch { return false }
+        }
+        update(result.next); return true
+      }
+      return result.status === 'duplicate'
+    }
+  const onBindReference = bindReference(shot, resolvedMode, referenceBindings => onUpdate({ referenceBindings }))
+  const keyframe = shot.keyframe ?? {}
+  const keyframeResolved = resolveKeyframeModel(shot, rowProps.keyframeDefaultModel)
+  const keyframeMentionShot = { ...shot, ...keyframe, keyframe: undefined, referenceBindings: keyframe.referenceBindings, prompt: keyframe.prompt ?? '' }
+  const keyframeMentions = useShotMentionSource(keyframeMentionShot, rowProps.anchors, anchorCards,
+    bindReference(keyframe, keyframeResolved.mode, referenceBindings => rowProps.onUpdateKeyframe?.({ modelKey: keyframeResolved.modelKey, modelVendor: keyframeResolved.modelVendor, modeId: keyframeResolved.modeId, referenceBindings }), true), pool)
+  const { mentionSearch, onMentionSelect, currentReferenceUrls, mentionUpload } = useShotMentionSource(
+    { ...rowProps.shot, keyframe: undefined },
+    rowProps.anchors,
+    anchorCards,
+    onBindReference,
+    pool,
+  )
+  return { mentionSearch, onMentionSelect, currentReferenceUrls, mentionUpload, keyframeMentions }
 }
