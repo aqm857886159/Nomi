@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'vitest'
-import { affectedTiles, checkSelection, partitionTiles, tilesByFile, tilesForPart } from './pairedSelection.mjs'
+import { affectedTiles, checkSelection, partitionTiles, tilesByFile, tilesForPart, unclaimedInputs } from './pairedSelection.mjs'
 
 const modules = {
   'index.ts': ['one.tsx', 'two.tsx', 'shell.tsx'],
@@ -33,7 +33,7 @@ test('the union retains additions and removals even when a dependency changed si
 })
 
 test('global resources and the common shell cannot skip pending screens', () => {
-  for (const file of ['src/ui/colors.css', 'public/mono.woff2', 'src/theme/tokens.ts', 'shell.tsx', 'pnpm-lock.yaml'])
+  for (const file of ['src/ui/colors.css', 'public/mono.woff2', 'src/theme/tokens.ts', 'shell.tsx', 'pnpm-lock.yaml', 'package.json', 'vite.config.ts'])
     assert.deepEqual(affectedTiles([file], before, after).tiles, all)
 })
 
@@ -42,6 +42,18 @@ test('docs and unreachable code take zero shots, and an empty graph fails closed
   assert.throws(() => tilesByFile({}, states))
   assert.throws(() => tilesByFile(modules, {}))
   assert.throws(() => tilesByFile(modules, { ...states, 'two.tsx': ['a/one'] }))
+})
+
+test('改的是对照自己、没碰到任何格，也拿格数最少的一屏真跑一遍；测试文件和官网样式不算', () => {
+  for (const file of ['tests/ux/design-lab/design-lab.visual.spec.mjs', '.github/workflows/design-lab-pair.yml'])
+    assert.deepEqual(affectedTiles([file], before, before), { tiles: ['b/two'], parts: 1 })
+  for (const file of ['tests/ux/design-lab/pairedSelection.test.mjs', 'marketing/site.css'])
+    assert.deepEqual(affectedTiles([file], before, before), { tiles: [], parts: 0 })
+})
+
+test('画面读到了分类器不认识的仓内文件就点名；依赖包、虚拟模块、仓外文件不算', () => {
+  const graph = { bundled: new Set(['src/a.ts', 'electron/newcomer.ts', 'node_modules/react/index.js', '\0vite/preload', '/abs/pkg.js', 'virtual:x']), styles: new Set(['src/design/tokens.ts', '../up.ts']) }
+  assert.deepEqual(unclaimedInputs(graph, file => file !== 'virtual:x'), ['electron/newcomer.ts'])
 })
 
 test('a shared change uses four partitions for a large selection', () => {

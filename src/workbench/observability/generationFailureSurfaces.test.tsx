@@ -22,6 +22,7 @@ import { TaskRow } from '../taskCenter/TaskCenterRow'
 import { buildTaskCenterView } from '../taskCenter/taskCenterEntries'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { useGenerationQueueStore } from '../generationCanvas/runner/generationQueueStore'
+import type { StoryboardPlan } from '../generationCanvas/agent/storyboardPlan'
 import { createGenerationNode } from '../generationCanvas/model/graphOps'
 import { deriveAnchorCardRuntimes, deriveShotRowExec } from '../creation/storyboard/exec/storyboardRowStatus'
 import StoryboardAnchorRow from '../creation/storyboard/anchorZone/StoryboardAnchorRow'
@@ -30,7 +31,11 @@ import StoryboardShotFrame from '../creation/storyboard/shotRow/StoryboardShotFr
 
 vi.mock('../generationCanvas/nodes/LazyNodeGenerationComposer', () => ({ default: () => <div data-composer-probe /> }))
 const noop = () => {}
-const plan = { title: 'fixture', anchors: [{ id: 'a', name: 'role', kind: 'character' as const, carrier: 'visual' as const, prompt: 'role' }], shots: [{ shotId: 's', index: 1, shotKind: 'image' as const, durationSec: 5, anchorIds: [], prompt: 'fixture' }] }
+const plan: StoryboardPlan = {
+  title: 'fixture',
+  anchors: [{ id: 'a', name: 'role', kind: 'character', carrier: 'visual', description: 'role' }],
+  shots: [{ shotId: 's', index: 1, shotKind: 'image', durationSec: 5, anchorIds: [], prompt: 'fixture' }],
+}
 const render = (element: React.ReactNode) => renderToStaticMarkup(<MantineProvider>{element}</MantineProvider>)
 beforeEach(async () => { await i18n.changeLanguage('en'); useGenerationQueueStore.setState({ entries: [], batches: {} }) })
 afterEach(() => vi.restoreAllMocks())

@@ -81,12 +81,28 @@ test('many changes yield one overview per screen with the original on the left, 
   assert.equal(html.match(/-overview.png" alt/g).length, 2)
   assert.equal(html.match(/<h3>/g).length, 61)
   assert.match(html, /parts\/1\/sheet\/tile0-diff.png/)
-  assert.match(html, /已看 sheet b{12} [0-9a-f]{16}/)
+  const { mark } = JSON.parse(fs.readFileSync(path.join(dir, 'changes.json'), 'utf8'))
+  assert.match(mark, /^[0-9a-f]{12}$/)
+  assert.match(html, new RegExp('图看过 ' + mark))
   const overview = await loadImage(path.join(dir, 'sheet-overview.png'))
   const drawing = createCanvas(overview.width, overview.height).getContext('2d')
   drawing.drawImage(overview, 0, 0)
   assert.deepEqual([...drawing.getImageData(12, 66, 1, 1).data], [255, 0, 0, 255])
   assert.deepEqual([...drawing.getImageData(257, 66, 1, 1).data], [0, 0, 255, 255])
+  // 图号只跟着变了的那些图走：换一对提交、多一格新增都不变；任何一张图不同就变。
+  const markOf = async (selection, packets) => {
+    await writeReview(dir, selection, packets)
+    return JSON.parse(fs.readFileSync(path.join(dir, 'changes.json'), 'utf8')).mark
+  }
+  const extra = { ...state, head: 'c'.repeat(40), tiles: [...tiles, 'sheet/new'], added: ['sheet/new'] }
+  const added = { ...packet, headCommit: extra.head, selected: extra.tiles, runs: [{ ...packet.runs[0], added: ['sheet/new'] }] }
+  fs.copyFileSync(file('sheet/tile0', 'head'), file('sheet/new', 'head'))
+  assert.equal(await markOf(extra, [added]), mark)
+  fs.copyFileSync(file('sheet/tile0', 'diff'), file('panel/tile1', 'head'))
+  assert.notEqual(await markOf(state, [packet]), mark)
+  const still = { ...packet, runs: [{ ...packet.runs[0], changed: [] }] }
+  assert.equal(await writeReview(dir, state, [still]), 0)
+  assert.equal(await markOf(state, [still]), '')
   fs.unlinkSync(file('sheet/tile0', 'diff'))
   await assert.rejects(writeReview(dir, state, [packet]), /ENOENT/)
 })

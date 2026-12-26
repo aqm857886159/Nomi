@@ -17,7 +17,7 @@ import { assertLocalAssetTransportReady, resolveAssetIngestionWithFallback } fro
 import { decryptApiKeyRecord } from "./secrets";
 import { readNomiLocalAsset, postJsonForAssetUpload, postMultipartForAssetUpload, putBinaryForAssetUpload } from "../assets/localAssetFile";
 import { unlocalizedTaskAsset } from "../tasks/unlocalizedTaskAsset";
-import { assertLayerSplitNotScriptRouted, taskTemplateParams } from "./taskParams";
+import { assertLayerSplitNotScriptRouted, taskTemplateParams, variantFromRequestExtras } from "./taskParams";
 import { LAYER_SPLIT_MODE_ID } from "../shared/modelArchetypes/modeForInputs";
 import { resolveModelArchetype } from "../shared/modelArchetypes";
 import { collectCustomCallAssets, joinCustomCallUrl, runCustomCallScript } from "./customCallRunner";
@@ -78,7 +78,7 @@ export async function runCustomCallTask(input: CustomCallDispatchInput): Promise
   const resolvedMode = modeId === LAYER_SPLIT_MODE_ID
     ? { layerSplit: { maxLayers: 1 } }
     : modeId
-      ? resolveModelArchetype(model, { variant: { variantId: request.extras?.variantId, modelId: request.extras?.model } })?.modes.find((candidate) => candidate.id === modeId)
+      ? resolveModelArchetype(model, { variant: (every) => variantFromRequestExtras(every, request.extras, model.modelKey) })?.modes.find((candidate) => candidate.id === modeId)
       : undefined;
   assertLayerSplitNotScriptRouted(resolvedMode, { sends: "script" });
   // S8 指纹缓存同语义：脚本内容进 recipe（改脚本=新配方），mappingId 槽复用为脚本指纹。

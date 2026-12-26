@@ -608,7 +608,7 @@ const ENVELOPE_REBUILD_ALLOWED = {
   'src/devlab/designLab/generationList/generationListLabKit.tsx:61': '这不是信封重建：对象里的 anchorIds 是分镜计划自己的字段（PlanShot.anchorIds，镜头引用的锚 id），与计划信封的 anchorIds 同名不同物，信封走 generationShotEnvelopeOf',
   'src/devlab/designLab/generationList/generationListLabKit.tsx:62': '这不是信封重建：对象里的 anchorIds 是分镜计划自己的字段（PlanShot.anchorIds，镜头引用的锚 id），与计划信封的 anchorIds 同名不同物，信封走 generationShotEnvelopeOf',
   'src/devlab/designLab/generationList/generationListLabKit.tsx:63': '这不是信封重建：对象里的 anchorIds 是分镜计划自己的字段（PlanShot.anchorIds，镜头引用的锚 id），与计划信封的 anchorIds 同名不同物，信封走 generationShotEnvelopeOf',
-  'electron/shared/storyboard/storyboardSubjectAdapter.ts:92': '这不是信封重建：对象里的 anchorIds 是分镜计划自己的字段（PlanShot.anchorIds，镜头引用的锚 id），与计划信封的 anchorIds 同名不同物，信封走 generationShotEnvelopeOf',
+  'electron/shared/storyboard/storyboardSubjectAdapter.ts:91': '这不是信封重建：对象里的 anchorIds 是分镜计划自己的字段（PlanShot.anchorIds，镜头引用的锚 id），与计划信封的 anchorIds 同名不同物，信封走 generationShotEnvelopeOf',
   'src/workbench/creation/storyboard/agentStoryboardDesign.ts:70': 'inspectTargets 只返回 ShotAddress（方案、行号、标题、节点），用于消歧，不传候选或重建信封',
   'electron/shared/agentCapabilities/generationPlanSchemas.ts:80': '这不是信封重建：对象是 Zod 的 planShotSchema.omit(...) 剥离掩码，用于从分镜计划派生 authorShape，不构造或传递镜头信封',
 }

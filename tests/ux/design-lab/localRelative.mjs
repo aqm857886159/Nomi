@@ -1,4 +1,5 @@
-// 本机与 Linux 审图共用同机 merge-base 比较。像素判定只用 Playwright。
+// 设计实验室画面对照：同一台机器上把改前（merge-base）、改后两版各拍一遍再比。像素判定只用 Playwright。
+// 两种用法：CI 按改动选格、分片（--plan / --capture）；本机只比点名的一屏（check:design-lab --screen <屏>）。
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
@@ -6,13 +7,14 @@ import os from 'node:os'
 import path from 'node:path'
 import { spawn, spawnSync } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
-import { LAB_SCREEN_IDS, pendingApprovalScreens, readCalibration, readLabStates, REPO_ROOT } from './labStates.mjs'
-import { affectedTiles, checkSelection, labGraph, medianMs, partitionTiles, tilesForPart } from './pairedSelection.mjs'
+import { readCalibration, REPO_ROOT } from './labStates.mjs'
+import { affectedTiles, checkSelection, labGraph, medianMs, partitionTiles, tilesForPart, unclaimedInputs } from './pairedSelection.mjs'
 import { lockId, preparedLab } from './pairedRuntime.mjs'
 import { labChildEnv } from './labServer.mjs'
 import { cleanupTestTemp, makeTempDir } from '../../../scripts/_test-temp.mjs'
+import { isLabPictureInput, packagingManifest } from '../../../scripts/validation-policy.mjs'
 import { collectDiffImages, formatLabFailure, triageLabRun } from './failureTriage.mjs'
-import { pairTolerance, currentRunnerIdentity, decideVisualMode, isCiEnvironment, visualVerdict } from './visualMode.mjs'
+import { pairTolerance } from './pairTolerance.mjs'
 
 export function cacheKey(inputs) {
   return crypto.createHash('sha256').update(JSON.stringify(inputs)).digest('hex')
@@ -70,14 +72,12 @@ export async function withBaselineSource({ repoRoot, commit, tempRoot, git = git
       if (installed.code !== 0) throw new Error('基准依赖安装失败')
       preparing?.saveDependencies(source)
     }
-    // Old revisions skip pending screens. Use this dispatch's spec in BOTH detached trees.
-    // Their app, registry, build and server stay at their own revision.
-    if (paired) {
-      paired.prepared?.restoreBundle(source, commit)
-      for (const name of ['design-lab.visual.spec.mjs', 'visualMode.mjs']) {
-        const file = path.join('tests/ux/design-lab', name)
-        fs.copyFileSync(path.join(repoRoot, file), path.join(source, file))
-      }
+    // Use this dispatch's spec and tolerance in every detached tree. Their app,
+    // registry, build and server stay at their own revision.
+    if (paired) paired.prepared?.restoreBundle(source, commit)
+    for (const name of ['design-lab.visual.spec.mjs', 'pairTolerance.mjs']) {
+      const file = path.join('tests/ux/design-lab', name)
+      fs.copyFileSync(path.join(repoRoot, file), path.join(source, file))
     }
     return await render(source)
   } finally {
@@ -201,7 +201,6 @@ async function render({ sourceRoot, snapshots, results, report, configDir, calib
   const cli = createRequire(path.join(sourceRoot, 'package.json')).resolve('@playwright/test/cli')
   const result = await runCommand(process.execPath, [cli, 'test', '-c', config, ...(update ? ['--update-snapshots'] : [])], sourceRoot, {
     ...process.env,
-    // 缓存总是完整渲染；当前分支的 --screen 只过滤最终比较。
     NOMI_DESIGN_LAB_SCREEN: screen ?? '',
     NOMI_LAB_PAIR_FILE: paired?.selectionFile ?? '',
   })
@@ -261,16 +260,17 @@ export function pairedPass(json, baseline, { registered = baseline, captured, in
   return summary
 }
 
-async function registeredTiles(sourceRoot, selected) {
+async function registeredTiles(sourceRoot, wanted) {
   const source = pathToFileURL(path.join(sourceRoot, 'tests/ux/design-lab/labStates.mjs'))
   const { LAB_SCREEN_IDS: ids, readLabStates: states } = await import(source.href)
   return ids.flatMap(id => states(id).map(state => `${id}/${state.id}`))
-    .filter(name => selected.has(name)).sort()
+    .filter(wanted).sort()
 }
 
-export async function runLocalRelative({ repoRoot, runner, calibration, resultsDir, screen, paired }) {
+export async function runLocalRelative({ repoRoot, calibration, resultsDir, screen, paired }) {
   const started = Date.now()
   const times = Object.create(null)
+  const runner = { platform: process.platform, arch: process.arch }
   const resultDir = path.join(repoRoot, 'outputs/design-lab')
   fs.mkdirSync(resultDir, { recursive: true })
   const packet = paired && path.join(resultDir, 'parts', process.env.NOMI_LAB_SHARD || '1')
@@ -279,14 +279,15 @@ export async function runLocalRelative({ repoRoot, runner, calibration, resultsD
     fs.mkdirSync(packet, { recursive: true })
   }
   const resultFile = path.join(packet || resultDir, 'relative.json')
-  fs.writeFileSync(path.join(resultDir, 'runner.json'), `${JSON.stringify(runner, null, 2)}\n`)
   fs.writeFileSync(resultFile, `${JSON.stringify({ status: 'running' })}\n`)
   const cacheRoot = path.join(os.homedir(), '.cache/nomi/design-lab')
   fs.mkdirSync(cacheRoot, { recursive: true })
   const scratch = fs.mkdtempSync(path.join(cacheRoot, 'run-'))
   try {
+    if (Boolean(paired) === Boolean(screen)) throw new Error('要么按选片对照，要么点名一屏')
+    const wanted = paired ? name => paired.selected.has(name) : name => name.startsWith(screen + '/')
     if (paired) {
-      if (!paired.selected?.size || screen) throw new Error('Expected a nonempty lab selection')
+      if (!paired.selected?.size) throw new Error('Expected a nonempty lab selection')
       paired.selectionFile = path.join(scratch, 'part.json')
       fs.writeFileSync(paired.selectionFile, JSON.stringify([...paired.selected]))
     }
@@ -296,7 +297,7 @@ export async function runLocalRelative({ repoRoot, runner, calibration, resultsD
       if (browserVersionOf(sourceRoot) !== browserVersion) throw new Error('两端浏览器内核版本不同，不能给出同机像素结论')
       return run(sourceRoot)
     })
-    const identity = { format: 1, runner, host: os.hostname(), kernel: os.release(), browser: browserVersion, viewport: calibration.viewport, colorScheme: calibration.colorScheme, commit }
+    const identity = { format: 2, screen, runner, host: os.hostname(), kernel: os.release(), browser: browserVersion, viewport: calibration.viewport, colorScheme: calibration.colorScheme, commit }
     if (paired) fs.rmSync(resultsDir, { recursive: true, force: true })
     const cache = paired ? path.join(scratch, 'reference') : path.join(cacheRoot, cacheKey(identity))
     const manifestFile = path.join(cache, 'manifest.json')
@@ -313,17 +314,22 @@ export async function runLocalRelative({ repoRoot, runner, calibration, resultsD
       fs.mkdirSync(snapshots, { recursive: true })
       await withSource(commit, async (sourceRoot) => {
         const options = {
-          sourceRoot, snapshots, calibration, configDir: scratch, paired,
+          sourceRoot, snapshots, calibration, configDir: scratch, screen, paired,
           results: paired ? path.join(resultsDir, 'reference') : path.join(staging, 'test-results'),
           report: path.join(paired ? resultDir : staging, 'render.json'),
         }
-        const registered = paired && await registeredTiles(sourceRoot, paired.selected)
-        const recorded = registered?.length === 0 ? null : await render({ ...options, update: true })
+        const registered = await registeredTiles(sourceRoot, wanted)
+        const recorded = registered.length ? await render({ ...options, update: true }) : null
         const baseline = snapshotNames(snapshots)
         if (paired) {
           // 按被测提交的清单核名。参照格出错仍打开候选，双方都看不到的格也必须报红。
           const reference = registered.length ? pairedPass(recorded, registered, { captured: baseline, times }) : { failures: [] }
           manifest = { identity, baseline: registered, reference }
+          return
+        }
+        // 主分支还没有这一屏：没有参考，当前每一格都算新增。
+        if (!recorded) {
+          manifest = { identity, baseline: [], unstable: [] }
           return
         }
         const stability = readRelativeReport(await render(options), { baseline })
@@ -335,9 +341,9 @@ export async function runLocalRelative({ repoRoot, runner, calibration, resultsD
       fs.renameSync(staging, cache)
     }
     const snapshots = path.join(cache, 'snapshots')
-    if (!paired && (!manifest.baseline.length || manifest.baseline.some((name) => !fs.existsSync(path.join(snapshots, `${name}.png`))))) throw new Error(`基准缓存不完整：删除 ${cache} 后重跑`)
+    if (!paired && manifest.baseline.some((name) => !fs.existsSync(path.join(snapshots, `${name}.png`)))) throw new Error(`基准缓存不完整：删除 ${cache} 后重跑`)
     if (!paired) pruneCache(cacheRoot, cache)
-    const baseline = screen ? manifest.baseline.filter((name) => name.startsWith(`${screen}/`)) : manifest.baseline
+    const { baseline } = manifest
     if (!paired) fs.rmSync(resultsDir, { recursive: true, force: true })
     const compare = (sourceRoot, results, report, unstable) => render({
       sourceRoot, snapshots, calibration, configDir: scratch, results, report, unstable, screen, paired,
@@ -349,7 +355,7 @@ export async function runLocalRelative({ repoRoot, runner, calibration, resultsD
       const invalid = reference.failures.map(item => item.name)
       for (const item of reference.failures) console.error(`Reference failed: ${item.name} — ${item.reason}`)
       await withSource(paired.head, async (sourceRoot) => {
-        const registered = await registeredTiles(sourceRoot, paired.selected)
+        const registered = await registeredTiles(sourceRoot, wanted)
         for (const tile of paired.selected) {
           if (!baseline.includes(tile) && !registered.includes(tile)) throw new Error(`Unknown selected tile: ${tile}`)
         }
@@ -393,21 +399,19 @@ export async function runLocalRelative({ repoRoot, runner, calibration, resultsD
         }
       }
       // 两个不同版本允许有意增删，同提交的注册表必须相同。
-      const pixelsPassed = !incomplete && runs.every(run => !run.changed.length &&
+      const same = !incomplete && runs.every(run => !run.changed.length &&
         (commit !== paired.head || (!run.added.length && !run.removed.length)))
-      const verdict = visualVerdict({ mode: 'linux-relative', pixelsPassed })
       const summary = {
-        status: incomplete ? 'incomplete' : 'complete', verdict: incomplete ? 'unmeasured' : verdict.kind,
+        status: incomplete ? 'incomplete' : 'complete', verdict: incomplete ? 'unmeasured' : same ? 'pass' : 'mismatch',
         shard: Number(process.env.NOMI_LAB_SHARD || 1), parts: paired.parts, selected: [...paired.selected],
         baseCommit: commit, headCommit: paired.head, runner, browser: browserVersion,
         tolerance: pairTolerance, baseline, reference, runs, elapsedMs: Date.now() - started,
         durationMs: Object.fromEntries(Object.entries(times).map(([name, values]) => [name, medianMs(values)])),
       }
       fs.writeFileSync(resultFile, `${JSON.stringify(summary, null, 2)}\n`)
-      return incomplete ? 1 : paired.collect ? 0 : verdict.exitCode
+      return incomplete ? 1 : paired.collect || same ? 0 : 1
     }
-    const pending = pendingApprovalScreens()
-    const currentNames = new Set(LAB_SCREEN_IDS.filter((id) => !pending[id] && (!screen || screen === id)).flatMap((id) => readLabStates(id).map((state) => `${id}/${state.id}`)))
+    const currentNames = new Set(await registeredTiles(repoRoot, wanted))
     const unstable = manifest.unstable.filter((name) => currentNames.has(name))
     const json = await compare(repoRoot, resultsDir, path.join(scratch, 'current.json'), unstable)
     const summary = { status: 'complete', baseCommit: commit, cache, cacheHit: reused, runner, browser: browserVersion, ...readRelativeReport(json, { baseline, unstable }), elapsedMs: Date.now() - started }
@@ -415,7 +419,7 @@ export async function runLocalRelative({ repoRoot, runner, calibration, resultsD
     console.log(`\n✅ ${summary.changed.length} 格相对主分支变了；基准 ${commit}；比了 ${summary.compared} 格；新增 ${summary.added.length} 格；删除 ${summary.removed.length} 格；本机不稳定，没比 ${unstable.length} 格。`)
     for (const { name, diff } of summary.changed) console.log(`  变化 ${name}：${diff}`)
     for (const [kind, names] of [['新增', summary.added], ['删除', summary.removed], ['本机不稳定，没比', unstable]]) for (const name of names) console.log(`  ${kind} ${name}`)
-    console.log(`结果：${resultFile}\n合并以 CI 的 Design Lab (macOS) 为准。`)
+    console.log(`结果：${resultFile}\n合并以 CI 的 Design Lab changes 为准：它在 Linux 上比所有被这次改动碰到的格。`)
     return 0
   } catch (error) {
     fs.writeFileSync(resultFile, `${JSON.stringify({ status: 'failed', error: error.message, elapsedMs: Date.now() - started }, null, 2)}\n`)
@@ -427,10 +431,17 @@ export async function runLocalRelative({ repoRoot, runner, calibration, resultsD
 }
 
 
+/** 这一对之间改过、画面会读到的文件。package.json 只加了条检查命令不算：以前为它把全部格都拍一遍（30 天 103 次）。 */
+export function changedInputs({ commit, head }, git = gitCommand, root = REPO_ROOT) {
+  const manifest = sha => packagingManifest(git(root, ['show', `${sha}:package.json`]))
+  return git(root, ['diff', '--name-only', '-z', '--no-renames', commit, head]).split('\0')
+    .filter(file => isLabPictureInput(file) && (file !== 'package.json' || manifest(commit) !== manifest(head)))
+}
+
 // 同一个计划既是分片清单，也是收齐以后核对漏拍、重拍的依据。
 export async function planSelection(pair) {
-  const files = gitCommand(REPO_ROOT, ['diff', '--name-only', '-z', '--no-renames', pair.commit, pair.head]).split('\0').filter(Boolean)
-  if (pair.head !== pair.commit && files.every(file => /^(docs\/.*\.md|[^/]+\.md)$/.test(file))) {
+  const files = changedInputs(pair)
+  if (pair.head !== pair.commit && !files.length) {
     return { ...pair, parts: 0, tiles: [], added: [], removed: [] }
   }
   const scratch = makeTempDir('lab-selection-')
@@ -439,6 +450,8 @@ export async function planSelection(pair) {
     const options = { repoRoot: REPO_ROOT, tempRoot: scratch, preparing }
     const graph = async (source, sha) => {
       const result = await labGraph(source)
+      const unclaimed = sha === pair.head ? unclaimedInputs(result, file => fs.existsSync(path.join(source, file))) : []
+      if (unclaimed.length) throw new Error(`画面读到了分类器不认识的文件，改了它就没人比画面：${unclaimed.join('、')}。加进 scripts/validation-policy.mjs 的 LAB_PICTURE_INPUTS。`)
       preparing.saveBundle(source, sha)
       return result
     }
@@ -465,9 +478,7 @@ export async function planSelection(pair) {
 }
 
 if (import.meta.main) {
-  const runner = currentRunnerIdentity()
-  const mode = decideVisualMode({ identity: runner, ci: isCiEnvironment(), paired: true })
-  if (mode !== 'linux-relative') throw new Error('Paired screenshots require Linux CI')
+  if (process.platform !== 'linux' || !process.env.CI) throw new Error('Paired screenshots require Linux CI')
   const { NOMI_LAB_HEAD: head, NOMI_LAB_BASE: base, NOMI_LAB_MODE = 'paired' } = process.env
   const pair = comparisonPlan({ head, base, mode: NOMI_LAB_MODE })
   const filename = path.join(REPO_ROOT, 'outputs/design-lab/selection.json')
@@ -477,7 +488,7 @@ if (import.meta.main) {
     fs.writeFileSync(filename, JSON.stringify(value))
     const report = `${value.tiles.length} tiles in ${value.parts} parts`
     console.log(report)
-    if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `parts=${value.parts}\n`)
+    if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `parts=${value.parts}\n${value.parts ? '' : 'changed=0\n'}`)
     if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, report + '\n')
   } else {
     const plan = checkSelection(JSON.parse(fs.readFileSync(filename, 'utf8')), pair.head, pair.commit)
@@ -485,7 +496,7 @@ if (import.meta.main) {
     if (plan.parts !== (shard ? 4 : 1)) throw new Error('Wrong number of shards for this run')
     const selected = new Set(tilesForPart(plan, shard))
     process.exitCode = await runLocalRelative({
-      repoRoot: REPO_ROOT, runner, calibration: readCalibration(), resultsDir: path.join(REPO_ROOT, 'test-results'),
+      repoRoot: REPO_ROOT, calibration: readCalibration(), resultsDir: path.join(REPO_ROOT, 'test-results'),
       paired: { ...pair, parts: plan.parts, selected, prepared: preparedLab(REPO_ROOT, plan.artifacts), collect: process.argv.includes('--capture') },
     })
   }

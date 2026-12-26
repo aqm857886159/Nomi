@@ -1,0 +1,180 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-27-agent-context-from-pi",
+  "problem_type": "self-written-context-trimming-overrides-pi-defaults",
+  "symptom": "A creator asks the assistant to cut a longer film. It looks at five stretches and only three pictures are left, so it looks again instead of cutting; with 42 stretches at 500 KB each, one request carries 21 MB of pictures and is refused.",
+  "direct_cause": "laneCompactionSettings tidied up at 60,000 tokens unless the model had both a registered window and a cached price, and collectSupersededReadEdits had a separate preview_timeline branch that dropped pictures by count, turn and revision and never dropped any picture from the running turn.",
+  "class_root": "Nomi described which looks must not be lost, one exception per case (count, turn, revision, cached price), instead of stating the only two limits that matter: the model window, which pi already watches, and the bytes of one request, which nobody watched.",
+  "affected_population": [
+    "Every Agent conversation that looks at more than a few stretches of film",
+    "Every Agent conversation on a model with no registered cached price or window"
+  ],
+  "scope_paths": [
+    "electron/agentLane/"
+  ],
+  "entry_points": [
+    "electron/agentLane/laneHost.mts laneCompactionSettings: when pi tidies up",
+    "electron/agentLane/laneHostDrive.mts recordSupersededReadEdits: after every tool result",
+    "electron/agentLane/laneHostRecovery.mts recordSupersededReadEdits: tool result written during recovery"
+  ],
+  "external_sources": [
+    {
+      "kind": "source-code",
+      "url": "https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/compaction.md",
+      "checked_at": "2026-12-26",
+      "purpose": "pi tidies up at window minus reserveTokens (16,384) and keeps the latest 20,000; it has no step that drops old pictures."
+    },
+    {
+      "kind": "source-code",
+      "url": "https://github.com/anomalyco/opencode/blob/dev/packages/core/src/session/model-request.ts",
+      "checked_at": "2026-12-26",
+      "purpose": "Pictures are dropped oldest first by bytes: over 25 MiB, down to 15 MiB in one go, with a note left in place."
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://ai.google.dev/gemini-api/docs/image-understanding",
+      "checked_at": "2026-12-26",
+      "purpose": "Smallest request limit among the protocols we send: inline pictures count toward a 20 MB total request."
+    },
+    {
+      "kind": "source-code",
+      "url": "https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md",
+      "checked_at": "2026-12-26",
+      "purpose": "Claude is told whether it has already seen a dropped picture, because missing pictures made it look again and again."
+    }
+  ],
+  "invariants": [
+    "When to tidy up depends on the model window only: no cached price, no fixed token budget",
+    "After any tool result, pictures from tool results in the next request add up to at most 10 MB",
+    "Dropping a picture never drops the words of that look, a later look at the same stretch never removes an earlier one, and at or below 10 MB no picture is dropped",
+    "Dropping goes from the oldest down to 6 MB in one go, so it does not break the prompt cache at every step"
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/agentLane/laneContextBudget.mts",
+    "tests": [
+      "electron/agentLane/laneSupersededReads.test.ts",
+      "electron/agentLane/laneCompactionBlindspot.test.ts"
+    ]
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2027-01-26",
+  "context": {
+    "kind": "not-context-related"
+  },
+  "doors": [
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneHost.mts",
+      "symbol": "laneCompactionSettings"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneHostDrive.mts",
+      "symbol": "recordSupersededReadEdits"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneHostRecovery.mts",
+      "symbol": "recordSupersededReadEdits"
+    }
+  ],
+  "door_reduction": {
+    "before": 3,
+    "after": 3,
+    "why_not": "One sets the numbers when the conversation opens; the other two are the two places a tool result is written (normal drive and recovery). All three call the single owner and hold no rule themselves."
+  },
+  "generality_proof": "Pictures are counted from pi's own projection after every tool result, whatever tool returned them, whichever turn, and also when that result failed; no condition is left that a new case could fall outside of. The tidy-up line takes the window as its only input, so a model without prices or without a registered window cannot take a different path.",
+  "shared_boundaries": [
+    {
+      "path": "electron/agentLane/laneContextBudget.mts",
+      "symbol": "laneCompactionSettings",
+      "responsibility": "Turns the model window into pi's compaction settings; pi decides when, where to cut and what to keep."
+    },
+    {
+      "path": "electron/agentLane/laneContextBudget.mts",
+      "symbol": "recordSupersededReadEdits",
+      "responsibility": "After each tool result, drops the oldest pictures when they add up to more than 10 MB and folds earlier copies of the same read."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/agentLane/laneHostDrive.mts",
+      "entry_point": "recordSupersededReadEdits",
+      "disposition": "enforced",
+      "evidence": "Runs once for every tool result written by the running turn, before the next request is built from the same session."
+    },
+    {
+      "path": "electron/agentLane/laneHostRecovery.mts",
+      "entry_point": "recordSupersededReadEdits",
+      "disposition": "enforced",
+      "evidence": "The tool-name and not-an-error conditions around the call are removed, so recovery counts pictures the same way."
+    },
+    {
+      "path": "electron/agentLane/laneHostDrive.mts",
+      "entry_point": "maybeCompactLaneSession",
+      "disposition": "not-affected",
+      "evidence": "Uses the settings it is given; the cut point, the summary and the tail are pi's and are not touched here."
+    }
+  ],
+  "recurrence_of": [
+    "2026-10-01-agent-request-input-budget"
+  ],
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Third repair of the same block in two weeks: pictures kept for the running turn, then the tidy-up line by cached price, then this review. Each one added a case instead of removing the rule. It replaces the fixed budget and the three-quarters line of 2026-10-01.",
+    "same_class_scan": [
+      "node scripts/door-map.mjs recordSupersededReadEdits",
+      "node scripts/door-map.mjs laneCompactionSettings",
+      "git grep -n contextTokenBudget -- electron tests evals returns nothing"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "route-deletion",
+    "enforcement_path": "electron/agentLane/laneContextBudget.mts",
+    "invariant": "The tidy-up line takes only the model window, and picture dropping takes only bytes counted from pi's projection.",
+    "failure_mode": "The price branch, the fixed token budget and the preview_timeline branch no longer exist; passing a budget or a price is a type error, and a request over 10 MB of pictures turns the 42-stretch test red.",
+    "exception_policy": "none",
+    "strategy": "Delete Nomi's own trimming rules, take pi's window rule with its default numbers, and keep one rule pi does not have: drop the oldest pictures by bytes.",
+    "artifacts": [
+      "electron/agentLane/laneContextBudget.mts",
+      "electron/agentLane/laneHost.mts",
+      "electron/agentLane/laneHostRecovery.mts",
+      "electron/agentLane/laneRuntimePort.ts"
+    ]
+  },
+  "regression_tests": [
+    "electron/agentLane/laneSupersededReads.test.ts",
+    "electron/agentLane/laneCompactionBlindspot.test.ts",
+    "tests/agent-runtime/lane-context-budget.test.mts",
+    "tests/agent-runtime/lane-history-compaction.test.mts"
+  ],
+  "class_regression_tests": [
+    "electron/agentLane/laneSupersededReads.test.ts",
+    "tests/agent-runtime/lane-context-budget.test.mts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "electron/agentLane/laneContextBudget.mts",
+      "electron/agentLane/laneRuntimePort.ts"
+    ],
+    "rationale": "Removed inside these files in the same change: the fixed token budget and its fraction, the cached-price window constants, the preview_timeline picture branch with its turn and revision tracking, and the contextTokenBudget option."
+  },
+  "dependency_lifecycle": {
+    "decision": "retain-with-exit",
+    "rationale": "pi 1.10.0 and 1.12.0 behave the same here: both estimate a picture at a fixed 1,200 tokens and neither drops old pictures, so upgrading does not remove our one remaining rule.",
+    "current": "@earendil-works/pi-coding-agent@1.10.0",
+    "target": "@earendil-works/pi-coding-agent release that drops old pictures by request bytes",
+    "exit_criteria": [
+      "pi drops the oldest pictures itself when a request exceeds its byte limit",
+      "Delete dropOldestPictures and keep the 42-stretch tests green"
+    ]
+  },
+  "migration": "No stored data changes. Old conversations open as they are: notes already written by the previous rule stay, and the next tool result is counted by the new one.",
+  "residual_risks": [
+    "Pictures the creator attaches are not counted here; that is handled separately.",
+    "When one reply looks at more than twenty stretches side by side and every picture is at its size limit, the oldest few are dropped before the model has seen them."
+  ]
+}

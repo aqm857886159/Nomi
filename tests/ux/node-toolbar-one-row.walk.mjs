@@ -56,8 +56,8 @@ fs.writeFileSync(path.join(projectRoot, '.nomi', 'project.json'), JSON.stringify
 
 const LOCALE = process.env.NOMI_WALK_LOCALE === 'en' ? 'en' : 'zh'
 const L = LOCALE === 'en'
-  ? { img: 'Image actions', vid: 'Video actions', first: 'First frame', last: 'Last frame', freeze: 'Confirm look' }
-  : { img: '图片操作', vid: '视频操作', first: '首帧', last: '尾帧', freeze: '定妆' }
+  ? { img: 'Image actions', vid: 'Video actions', first: 'First frame', last: 'Last frame' }
+  : { img: '图片操作', vid: '视频操作', first: '首帧', last: '尾帧' }
 const { app, win } = await launchNomiApp({
   name: 'node-toolbar-one-row',
   userDataDir: settingsDir,
@@ -123,9 +123,8 @@ try {
   await expect(gridPicker).toBeHidden()
   r = await select('anchor-node', L.img)
   console.log('anchor', JSON.stringify(r))
-  if (LOCALE === 'en' && r.rows !== 1) console.log('  ! 英文锚卡在 1280 + Agent 面板下折两行（已知，见 PR）')
-  else assert(r.rows === 1, '锚卡浮条一行')
-  assert(r.labels.some((x) => x.includes(L.freeze)), `锚卡有「${L.freeze}」`)
+  assert(r.rows === 1, '锚卡浮条一行')
+  assert(!r.labels.some((x) => /定妆|Confirm look/.test(x)), '锚卡浮条不再摆突出「定妆」钮（定稿收进 ⋯ 菜单，#277）')
   await screenshotSettled(win, { path: path.join(outDir, `${LOCALE}-7-anchor-bar.png`) })
   r = await select('vid-node', L.vid)
   console.log('video', JSON.stringify(r))
