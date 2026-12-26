@@ -938,7 +938,7 @@ test('transition entry and exit require independent presentations even with an u
 
 test('unsupported, non-adjacent, invalid or duplicate edges cannot invent an exit seam', () => {
   for (const transition of [
-    { type: 'cut' }, { type: 'match_cut' }, { type: 'fade', fromClipId: 'unknown' },
+    { type: 'cut' }, { type: 'unknown' }, { type: 'fade', fromClipId: 'unknown' },
     ...[0, 1.5, 45].map(durationFrames => ({ type: 'dissolve', durationFrames })),
   ]) {
     const input = transitionPlayback(transition)
