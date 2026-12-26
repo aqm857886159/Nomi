@@ -181,6 +181,41 @@ it.each([
   expect(second.result).toBeUndefined()
 })
 
+it('preserves prior result and optimistic pre-admission queued state when a cancelled old run arrives late', () => {
+  const prior: GenerationNodeResult = { id: 'prior', type: 'image', url: 'nomi-local://asset/project/prior.png', createdAt: 1, versionNo: 1 }
+  const late: GenerationNodeResult = { id: 'late', type: 'image', url: 'nomi-local://asset/project/late.png', createdAt: 4 }
+  const old = { id: 'old', status: 'cancelled' as const, startedAt: 1, updatedAt: 2 }
+  const queuedProgress = { runId: 'new', phase: 'queued' as const, updatedAt: 3 }
+  const current: GenerationCanvasNode = {
+    ...node(),
+    status: 'queued',
+    progress: queuedProgress,
+    result: prior,
+    history: [prior],
+    resultVersionMax: 1,
+    runs: [old],
+  }
+  const patch = nodeRunOutcomePatch(current, { kind: 'result', runId: old.id, result: late })
+  const merged = { ...current, ...patch }
+  expect(patch.result).toBeUndefined()
+  expect(merged.result).toEqual(prior)
+  expect(merged.status).toBe('queued')
+  expect(merged.progress?.runId).toBe('new')
+  expect(merged.history?.map((entry) => entry.id)).toEqual(['late', 'prior'])
+
+  const secondPatch = nodeRunOutcomePatch(merged, {
+    kind: 'result',
+    runId: old.id,
+    result: { id: 'late-2', type: 'image', url: 'nomi-local://asset/project/late-2.png', createdAt: 5 },
+  })
+  const afterSecond = { ...merged, ...secondPatch }
+  expect(secondPatch.result).toBeUndefined()
+  expect(afterSecond.result).toEqual(prior)
+  expect(afterSecond.status).toBe('queued')
+  expect(afterSecond.progress?.runId).toBe('new')
+  expect(afterSecond.history?.map((entry) => entry.id)).toEqual(['late-2', 'late', 'prior'])
+})
+
 it.each([
   'NOMI_ERR::submission-unknown::Previous submission result was not received',
   'NOMI_ERR::custom-script-stalled::Stopped after the reply',

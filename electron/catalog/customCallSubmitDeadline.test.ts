@@ -166,6 +166,22 @@ describe("脚本连续算的上限", () => {
     }
   });
 
+  it("poll() refuses host requests after timeoutMs when callback sleeps past the poll deadline", async () => {
+    let queries = 0;
+    const error = await runCustomCallSandbox({
+      script: "return await poll(async () => { await sleep(1150); return await request({}); }, () => null, { intervalMs: 2500, timeoutMs: 1000 });",
+      globals: {},
+      signal: new AbortController().signal,
+      deadlineAt: Date.now() + 30_000,
+      request: async () => { queries += 1; return { status: "running" }; },
+      saveFile: async () => "",
+      redact: (text) => text,
+    }).catch((reason: Error) => reason);
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).toContain("轮询超时");
+    expect(queries).toBe(0);
+  });
+
   it("正当的重活不被误杀：3MB 图片转 base64", async () => {
     const script = "const b = await request({}); const a = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'; let out = '';"
       + "for (let i = 0; i < b.length; i += 3) { const n = (b[i] << 16) | (b[i+1] << 8) | b[i+2]; out += a[n >>> 18] + a[(n >>> 12) & 63] + a[(n >>> 6) & 63] + a[n & 63]; }"

@@ -121,15 +121,21 @@ const sleep = async (ms) => { __nomiUnwrap(await __nomiHostSleep(JSON.stringify(
 const poll = async (fn, extract, opts) => {
   const intervalMs = Math.max(500, Number(opts?.intervalMs) || 2500);
   const timeoutMs = Math.max(1000, Number(opts?.timeoutMs) || 10 * 60 * 1000);
-  const deadline = Date.now() + timeoutMs;
-  const timeoutError = () => new Error("轮询超时（" + Math.round(timeoutMs / 1000) + "s）——上游任务未在限时内完成");
-  for (;;) {
-    if (Date.now() >= deadline) throw timeoutError();
-    const value = extract(await fn());
-    if (value !== null && value !== undefined && value !== false) return value;
-    const remaining = deadline - Date.now();
-    if (remaining <= 0) throw timeoutError();
-    await sleep(Math.min(intervalMs, remaining));
+  const timeoutMessage = "轮询超时（" + Math.round(timeoutMs / 1000) + "s）——上游任务未在限时内完成";
+  const scope = JSON.parse(__nomiHostPollEnter(JSON.stringify({ timeoutMs, message: timeoutMessage })));
+  const deadline = scope.deadlineAt;
+  const timeoutError = () => new Error(timeoutMessage);
+  try {
+    for (;;) {
+      if (Date.now() >= deadline) throw timeoutError();
+      const value = extract(await fn());
+      if (value !== null && value !== undefined && value !== false) return value;
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) throw timeoutError();
+      await sleep(Math.min(intervalMs, remaining));
+    }
+  } finally {
+    __nomiHostPollExit(scope.id);
   }
 };
 const saveFile = async (bytes, ext, contentType) => {
@@ -210,7 +216,16 @@ export async function runCustomCallSandbox(input: CustomCallSandboxInput): Promi
   let programHandle: QuickJSHandle | undefined;
   const pendingHostPromises = new Set<QuickJSDeferredPromise>();
   const hostErrors = new Map<string, unknown>();
+  const activePollScopes = new Map<number, { deadlineAt: number; message: string }>();
+  let nextPollScopeId = 0;
   let nextErrorId = 0;
+  const tightestPollScope = () => {
+    let tightest: { deadlineAt: number; message: string } | undefined;
+    for (const scope of activePollScopes.values()) {
+      if (!tightest || scope.deadlineAt < tightest.deadlineAt) tightest = scope;
+    }
+    return tightest;
+  };
   let busySince = 0;
   let lastTickAt = 0;
   let activeMs = 0;
@@ -272,6 +287,41 @@ export async function runCustomCallSandbox(input: CustomCallSandboxInput): Promi
 
     setGlobalFunction(
       context,
+      "__nomiHostPollEnter",
+      context.newFunction("__nomiHostPollEnter", (payload) => {
+        let parsed: { timeoutMs?: unknown; message?: unknown } = {};
+        try {
+          const wire = payload ? context!.dump(payload) : undefined;
+          const raw = typeof wire === "string" ? (JSON.parse(wire) as unknown) : undefined;
+          if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+            parsed = raw as { timeoutMs?: unknown; message?: unknown };
+          }
+        } catch {
+          // Ignore malformed direct calls from untrusted scripts.
+        }
+        const timeoutMs = Math.max(1000, Number(parsed.timeoutMs) || 10 * 60 * 1000);
+        const message = typeof parsed.message === "string" && parsed.message
+          ? parsed.message
+          : `轮询超时（${Math.round(timeoutMs / 1000)}s）——上游任务未在限时内完成`;
+        const id = ++nextPollScopeId;
+        const deadlineAt = Date.now() + timeoutMs;
+        activePollScopes.set(id, { deadlineAt, message });
+        return context!.newString(JSON.stringify({ id, deadlineAt }));
+      }),
+    );
+    setGlobalFunction(
+      context,
+      "__nomiHostPollExit",
+      context.newFunction("__nomiHostPollExit", (idHandle) => {
+        if (idHandle) {
+          const id = Number(context!.dump(idHandle));
+          if (Number.isFinite(id)) activePollScopes.delete(id);
+        }
+        return context!.undefined;
+      }),
+    );
+    setGlobalFunction(
+      context,
       "__nomiHostRequest",
       context.newFunction("__nomiHostRequest", (payload) => {
         const wire = context!.getString(payload);
@@ -279,7 +329,13 @@ export async function runCustomCallSandbox(input: CustomCallSandboxInput): Promi
           envelope(async () => {
             const parsed = JSON.parse(wire) as unknown;
             if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("request 参数必须是对象");
-            if (Date.now() >= input.deadlineAt) throw new CustomCallSandboxError("timeout", "自定义调用脚本超时");
+            const now = Date.now();
+            const pollScope = tightestPollScope();
+            const effectiveDeadlineAt = pollScope ? Math.min(input.deadlineAt, pollScope.deadlineAt) : input.deadlineAt;
+            if (now >= effectiveDeadlineAt) {
+              if (now >= input.deadlineAt) throw new CustomCallSandboxError("timeout", "自定义调用脚本超时");
+              throw new Error(pollScope!.message);
+            }
             return input.request(parsed as Record<string, unknown>);
           }),
         );

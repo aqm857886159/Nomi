@@ -203,14 +203,18 @@ function resultPatch(
   const targetOwnsCurrent = Boolean(target && node.result && (
     target.resultId === node.result.id || (currentIdentity && target.resultIds?.includes(currentIdentity))
   ))
-  const superseded = index > 0 && runs.slice(0, index).some((run) => {
-    if (run.status === 'success' || run.status === 'recoverable') return true
-    if (run.status === 'error') {
-      const code = matchNomiErrorCode(run.error ?? '')
-      if (code === 'submission-unknown' || code === 'custom-script-stalled') return true
-    }
-    return (target?.status === 'cancelled' || (target?.status === 'success' && !targetOwnsCurrent)) && run.status !== 'cancelled'
-  })
+  const lateCancelledTarget = target?.status === 'cancelled' || (target?.status === 'success' && !targetOwnsCurrent)
+  const superseded = Boolean(
+    (lateCancelledTarget && optimisticAttempt(node, runs))
+    || (index > 0 && runs.slice(0, index).some((run) => {
+      if (run.status === 'success' || run.status === 'recoverable') return true
+      if (run.status === 'error') {
+        const code = matchNomiErrorCode(run.error ?? '')
+        if (code === 'submission-unknown' || code === 'custom-script-stalled') return true
+      }
+      return lateCancelledTarget && run.status !== 'cancelled'
+    })),
+  )
   if (superseded) return { ...patch, ...projectNodeDisplay(node, nextRuns || []) }
   // Freeze the existing visual footprint before switching from placeholder to result.
   // Intrinsic media dimensions still update metadata; they cannot move the canvas on completion.
