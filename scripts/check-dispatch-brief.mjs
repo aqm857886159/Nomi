@@ -17,6 +17,7 @@
 // ⑫ 实现线和设计线派工前用「归谁：」点名一个现成库或唯一主人文件，避免同一判断各写一份。
 // ⑮ 只读线（标题或「声明：」行自称只读：普查、对账、走一遍找毛病、审方案）交的是报告、不改仓库，只要求范围和停点；
 //    「不许做」的几条照查（本机全量、搜到就删、写审分离、「难在哪：」「凭什么是它：」）。实现 / 设计 / 验收 / 落地线、范围写了要改代码的，贴「只读」也不算。
+// 派出去之前，这件事现在有几处（door-map.mjs 数）、谁正在改同样的文件（open-work.mjs 算），自动写进任务书末尾；只摆不拦，也不要人写。
 // 另查范围内存在文件的热点（复用原计数器；文件热点缺方向文档拦，目录 / 概念只提示）。
 // 界面任务还须引用设计系统。声明用关键词判，热点只读 Git，不调模型；退出码 1 = 缺项（派工前补齐）。
 import fs from 'node:fs'
@@ -25,6 +26,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { directionMessage, findHotspots, loadHistory, seamFixCommits } from './fix-churn.mjs'
 import { loadSeams, SEAM_WINDOW_DAYS } from './fix-churn-units.mjs'
+import { OPEN_WORK_HEADING, openWorkRoot, openWorkText } from './open-work.mjs'
 
 const loadModule = createRequire(import.meta.url)
 let capabilityIndexCache
@@ -247,7 +249,21 @@ function localFullRunProblems(text) {
 /** 这份活自己说要干什么的三处：题目、目标、范围。「不改 / 不动」和审别人方案的半句不算；不看全文，因为不碰清单和背景里提一句「工具」「默认」很平常。 */
 function saidWork(text) {
   const said = [/^# (.+)$/m.exec(text)?.[1] ?? '', ...[...text.matchAll(/^(?:目标|范围|要做成什么)：(.*)$/gm)].map((m) => m[1])]
-  return said.join('\n').split(/[，。；\n]/).filter((part) => !/[不别没](?:改|动|碰|评|变)|照旧|^只?(?:审|核(?!心))/.test(part.trim())).join('\n')
+  return saidToDo(said.join('\n')).join('\n')
+}
+const saidToDo = (text) => text.split(/[，。；\n]/).filter((part) => !/[不别没](?:改|动|碰|评|变)|照旧|^只?(?:审|核(?!心))/.test(part.trim()))
+
+/** 这份活自己说要改的文件和目录：题目、目标、「归谁」、范围（一行或整节）。只写了文件名的，带连字号或大小写的才认（`index.ts` 谁家都有）；`scripts/` 这样一整层的太宽，不认。
+ * 文档常常只是照着做的材料（「设计系统照 …」），这种句子里的 `.md` 不算；设计线交的是图，点到的文档都是材料。 */
+const PLACE = /(?<![\w./@-])(?:(?:\.?[\w@-]+\/){2,}|(?:\.?[\w@-]+\/)+[\w.@-]+|\w+(?:-|[a-z][A-Z])[\w-]*\.(?:[cm]?[jt]sx?|css|sh|py)\b)[\w.@/-]*(?<!\.)/g
+export function workPlaces(text, name = '') {
+  return [...new Set(workParts(text).flatMap((part) => (part.match(PLACE) ?? []).filter((place) => !place.endsWith('.md') || !(isDesignBrief(text, name) || /[照按读见]/.test(part)))))]
+}
+function workParts(text) {
+  const body = text.replace(/```[\s\S]*?```/g, '')
+  const section = briefSection(body, '范围')
+  const scope = /^\s*#/.test(section) ? section.split(/^\s*(?:不在范围|范围外)[：:]/m, 1)[0] : ''
+  return [saidWork(body), ...saidToDo([scope, ...[...body.matchAll(/^归谁：(.*)$/gm)].map((m) => m[1])].join('\n'))].join('\n').split('\n')
 }
 const CHANGES_DEFAULT = /改默认|(?:[改换设][成为]|作为|当)\S{0,8}默认|默认\S{0,14}[改换设][成为到]|默认(?:用|走|选)(?!的)/
 const OLD_ANSWER = /拍过?板|(?:早就?|已经?)定|定过|沿用|照旧|照现在/
@@ -476,7 +492,7 @@ export function briefCapabilityHints(text, { root = REPO_ROOT, registries = null
 }
 
 // 直接上游包含类型消费者；有界遍历只沿运行时依赖。
-// 调用到它的地方：按「调用方：改 <函数名>」跑两层 door-map，写进任务书末尾（线打开任务书就看得到，不用自己想起来查）。
+// 调用到它的地方：任务书点到的函数跑两层 door-map，点到的文件数谁在用它导出的东西，写进任务书末尾（线打开任务书就看得到，不用自己想起来查）。
 // 怎么算没用：接下来 10 件「漏另一处」里，清单本来就含漏点的少于 3 件就删掉，2027-01-07 复查。
 const SITES_HEADING = '## 调用到它的地方（自动）'
 const SITES_LIMIT = 20
@@ -486,8 +502,10 @@ export function callerNames(text) {
   const answer = CALLER_LINE.exec(text.replace(/```[\s\S]*?```/g, ''))?.[1] ?? ''
   const changed = /^改\s*([^；;]+)/.exec(answer)?.[1] ?? ''
   const quoted = [...changed.matchAll(/`([A-Za-z_$][\w$]*)(?:\(\))?`/g)].map((match) => match[1])
-  return quoted.length ? quoted : (/^[A-Za-z_$][\w$]{2,}(?![\w$./-])/.exec(changed) ?? [])
+  return quoted.length ? quoted : [...new Set([...(/^[A-Za-z_$][\w$]{2,}(?![\w$./-])/.exec(changed) ?? []), ...(changed.match(FUNCTION_NAME) ?? [])])]
 }
+/** 正文里不加引号也看得出是函数名的：小写开头、中间有大写；`fooBar.ts` 是文件，不算。 */
+const FUNCTION_NAME = /(?<![\w$./@-])[a-z][a-z0-9]*[A-Z][\w$]*(?![\w$/-]|\.\w)/g
 
 /** 两层调用点，一处 = 「文件:顶层函数或对象」。 */
 export async function callerSites(names, { files, readFile }) {
@@ -516,8 +534,37 @@ export async function callerSites(names, { files, readFile }) {
   return [...sites].sort()
 }
 
-export function withCallerSites(text, sites) {
-  const body = sites.length > SITES_LIMIT ? `太多（${sites.length} 处），自己按范围查` : sites.map((site) => `- ${site}`).join('\n') || '按名字没查到'
+/** 一份任务书点到的函数和文件，现在各有几处。「调用方」那行写了要改的，没查到也说一声；别处点到的，查不到就当它不是函数名。只有一个地方在用的文件不占行。`given` 可注入（拿旧案回放时用）。 */
+export async function placesText(text, name = '', given = null) {
+  const changing = callerNames(text)
+  const working = isImplementationBrief(text, name) || isDesignBrief(text, name)
+  const parts = working ? [...workParts(text), ...saidToDo(/^删掉：(.*)$/m.exec(text)?.[1] ?? '')] : []
+  const functions = [...new Set([...changing, ...parts.flatMap((part) => part.match(FUNCTION_NAME) ?? [])])]
+  const places = working ? workPlaces(text, name).filter((place) => /\.[cm]?[jt]sx?$/.test(place)) : []
+  if (!functions.length && !places.length) return ''
+  const { exportedSymbolsOf, mapDoorOccurrences, productionSources } = await import('./door-map.mjs')
+  const sources = given ?? productionSources(['src', 'electron', ...(places.some((place) => place.startsWith('scripts/')) ? ['scripts'] : [])])
+  const row = (verb, one, unit, sites) => `- ${verb} \`${one}\` 的${!sites.length ? '按名字没查到' : sites.length > SITES_LIMIT ? `有 ${sites.length} ${unit}，太多不列，自己看：\`node scripts/door-map.mjs ${one}\`` : `有 ${sites.length} ${unit}：${sites.join('；')}`}`
+  const rows = []
+  for (const one of functions) {
+    const sites = await callerSites([one], sources)
+    if (sites.length || changing.includes(one)) rows.push(row('调用到', one, '处', sites))
+  }
+  const exported = new Map(places.flatMap((place) => {
+    const found = sources.files.filter((file) => file === place || file.endsWith(`/${place}`))
+    return found.length === 1 ? [[found[0], new Set(exportedSymbolsOf(found[0], sources.readFile(found[0])))]] : []
+  }))
+  const uses = mapDoorOccurrences({ ...sources, targetSymbols: [...exported.values()].flatMap((names) => [...names]) })
+  for (const [file, names] of exported) {
+    // 光按名字会把别人家的 `run`、`main` 也数进来：还得提到这个文件。
+    const from = path.parse(file).name
+    const users = [...new Set(uses.filter((use) => use.path !== file && names.has(use.symbol)).map((use) => use.path))].filter((user) => sources.readFile(user).includes(from))
+    if (users.length > 1) rows.push(row('引用', file, '个文件', users))
+  }
+  return rows.join('\n')
+}
+
+export function withCallerSites(text, body) {
   return `${withoutCallerSites(text).trimEnd()}\n\n${SITES_HEADING}\n\n${body}\n`
 }
 
@@ -537,21 +584,46 @@ export function dispatchBriefFiles(prompt) {
   return [...new Set((named.length || selfContained ? named : mentions).map((m) => m.file))]
 }
 
-/** 查一份任务书；通过时顺手把「调用到它的地方」写进末尾。problems 空 = 通过。 */
-async function checkFile(file) {
-  const text = withoutCallerSites(fs.readFileSync(file, 'utf8'))
+/** 末尾要自动写上「有几处、谁在改」的几份：上面认出来的，加上写在「任务书」后面的 .md / .txt，不看放在哪个目录；中间只许隔「全文在」「先读完再照它做」这类话。
+ * 放得比检查宽，因为它只往末尾添一段，认多了也不拦谁。 */
+const NAMED_BRIEF = /(?:任务书|派工书)(?:全文|就?在|是|这个文件里?|先|再|然后|从头|整份|完整|严格|通读|读[完透]?|一遍|照着?|它|办|做|[\s*`'"「（()）《，,、：:])*((?:[A-Za-z]:)?[\\/][^\s'"`<>「」（）()，。；、：:]*?\.(?:md|txt))(?![\w-])/g
+export const briefsToTell = (prompt) => [...new Set([...dispatchBriefFiles(prompt), ...[...String(prompt ?? '').matchAll(NAMED_BRIEF)].map((match) => match[1])])]
+
+const ownText = (text) => withoutCallerSites(text.split(`\n${OPEN_WORK_HEADING}`)[0])
+/** 有几处、谁在改，写进任务书末尾；再派一次先去掉旧的那两段。断网、没装 gh、不在仓库里都照样派工。返回说给派工人的几句话。 */
+async function addWhatIsThere(file) {
+  const before = fs.readFileSync(file, 'utf8')
+  const text = ownText(before)
+  const name = path.basename(file)
+  const notes = []
+  const section = async (what, write) => {
+    try {
+      const found = await write()
+      if (found) notes.push(`${what}，已写进任务书末尾`)
+      return found
+    } catch (error) {
+      notes.push(`没算出${what}（不影响派工）：${String(error.message).split('\n')[0]}`)
+      return ''
+    }
+  }
+  const places = await section('这件事现在有几处', () => placesText(text, name))
+  const others = isImplementationBrief(text, name) || isDesignBrief(text, name)
+    ? await section('谁正在改同样的文件', () => openWorkText(openWorkRoot(REPO_ROOT), () => ({ places: workPlaces(text, name) })))
+    : ''
+  const after = [places ? withCallerSites(text, places) : text, ...(others ? [`${OPEN_WORK_HEADING}\n\n${others}\n`] : [])]
+  const joined = after.length > 1 ? `${after[0].trimEnd()}\n\n${after[1]}` : after[0]
+  if (joined !== before) fs.writeFileSync(file, joined)
+  return notes
+}
+
+/** 查一份任务书。problems 空 = 通过。 */
+function checkFile(file) {
+  const text = ownText(fs.readFileSync(file, 'utf8'))
   const name = path.basename(file)
   const warnings = []
   const problems = checkDispatchBrief(text, { name, acceptance: isAcceptanceBrief(text, file), warnings })
   if (problems.length) return { warnings, problems, notes: [] }
   const notes = [briefCapabilityHints(text)].filter(Boolean)
-  const names = callerNames(text)
-  if (names.length) {
-    const { productionSources } = await import('./door-map.mjs')
-    const sites = await callerSites(names, productionSources())
-    fs.writeFileSync(file, withCallerSites(text, sites))
-    notes.push(`调用到 ${names.join('、')} 的地方 ${sites.length} 处，已写进任务书末尾`)
-  }
   notes.push(isReadOnlyBrief(text, name)
     ? '派工书检查：按只读线查，范围和停点齐全。'
     : '派工书检查：范围、不碰清单、停点、删不删、归谁、调用方、删除范围齐全，第 3 轮复盘、模型可见工具清单、目标合同、热点方向检查与设计系统引用检查通过。')
@@ -566,11 +638,12 @@ async function checkPrompt() {
   try { prompt = JSON.parse(fs.readFileSync(0, 'utf8'))?.tool_input?.prompt } catch { return 0 }
   let blocked = false
   for (const file of dispatchBriefFiles(prompt).filter((candidate) => fs.existsSync(candidate))) {
-    const { warnings, problems } = await checkFile(file)
+    const { warnings, problems } = checkFile(file)
     if (!problems.length) continue
     blocked = true
     console.error([...warnings, report(file, problems)].join('\n'))
   }
+  if (!blocked) for (const file of briefsToTell(prompt)) if (fs.statSync(file, { throwIfNoEntry: false })?.isFile()) await addWhatIsThere(file)
   return blocked ? 2 : 0
 }
 
@@ -578,10 +651,10 @@ async function main() {
   const file = process.argv[2]
   if (file === '--prompt') return checkPrompt()
   if (!file || !fs.existsSync(file)) { console.error('用法：node scripts/check-dispatch-brief.mjs <任务书.md>'); return 2 }
-  const { warnings, problems, notes } = await checkFile(file)
+  const { warnings, problems, notes } = checkFile(file)
   for (const warning of warnings) console.warn(warning)
   if (problems.length) { console.error(report(file, problems)); return 1 }
-  for (const note of notes) console.log(note)
+  for (const note of [...notes, ...await addWhatIsThere(file)]) console.log(note)
   return 0
 }
 
