@@ -3,14 +3,13 @@
 // 选哪几道门（纯函数）在 scripts/pre-push-structure.node-test.mjs。
 // 以前这里真起五份 tsc 和整批 vitest，云端一轮 12 分钟，本机一个进程占三个核、4 G 内存（2026-12-27）。
 import assert from 'node:assert/strict'
-import { execFileSync, spawn, spawnSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import test, { after, before } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
 import { makeTempDir } from './_test-temp.mjs'
-import { killProcessTree, processTreeSpawnOptions } from './lib/processTree.mjs'
 import { LINT_GATE, PRE_PUSH_GATES, SCAN_TESTS, TAG_IN_MAIN_NOTICE, runNode, runWithDeadline } from './pre-push-contracts.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -186,7 +185,7 @@ test('删远端分支跳过，一道门都不叫', () => {
   assert.deepEqual(called, [])
 })
 
-test('必红：没有分发器标记，伪造两个参数再塞一条删除 → 门照跑，不许当「只是删除」跳过', () => {
+test('必红：没有分发器标记就是手动跑，不读标准输入：伪造两个参数再塞一条删除，门照跑，不许当「只是删除」跳过', () => {
   commitChange(DOC_CHANGE)
   const { status, stderr, names } = prePush({ dispatched: false, refLine: () => `(delete) ${ZERO} refs/heads/topic ${'c'.repeat(40)}\n` })
   assert.equal(status, 0, stderr)
@@ -226,21 +225,6 @@ test('入口不接受缩小门集合的参数（只认 --list）', () => {
 })
 
 // ── 手动跑 ───────────────────────────────────────────────────────────────────────────────────
-
-test('必红：手动跑（无参数）+ 一个永远不关的 stdin → 照样退出，不读 stdin（以前会挂 600–1700 秒）', async () => {
-  commitChange(DOC_CHANGE)
-  const child = spawn(process.execPath, [entry()], { cwd: work, env: hookEnv({ NOMI_PR_BODY: CARD }), stdio: ['pipe', 'pipe', 'pipe'], ...processTreeSpawnOptions() })
-  child.stdin.on('error', () => {})
-  let stderr = ''
-  child.stderr.on('data', (chunk) => { stderr += chunk })
-  const outcome = await new Promise((resolve) => {
-    const timer = setTimeout(() => { killProcessTree(child, 'SIGKILL'); resolve('HUNG') }, 90_000)
-    child.on('close', (code) => { clearTimeout(timer); resolve(code) })
-  })
-  child.stdin.destroy()
-  assert.equal(outcome, 0, `应正常退出，实际：${outcome}\n${stderr}`)
-  assert.match(stderr, /✅ check:filesize/)
-})
 
 test('手动跑可以用 NOMI_PR_BODY_FILE 给正文；文件读不了 = 明确报错退出，不是跳过', () => {
   commitChange(DOC_CHANGE)
