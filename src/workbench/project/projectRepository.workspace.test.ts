@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { projectBackupIndexKey, projectRecordKey } from './projectStorage'
-import { createLocalProject, deleteLocalProject, readLocalProject, saveProjectRecord } from './projectRepository'
+import { projectBackupIndexKey, projectBackupKey, projectRecordKey } from './projectStorage'
+import { createLocalProject, deleteLocalProject, listLocalProjects, readLocalProject, renameLocalProject, saveProjectRecord } from './projectRepository'
 import { isEmptyStoryboardPlan } from '../generationCanvas/agent/storyboardPlan'
 import { planDefaultAspect } from '../generationCanvas/agent/storyboardShotScope'
 import { migrateProjectRecord } from './projectCategoryMigration'
@@ -291,8 +291,7 @@ it('passes the original background binding through the existing desktop save cal
   expect(save).toHaveBeenCalledExactlyOnceWith(record.id, expect.objectContaining({ expectedBinding, payload: record.payload }))
 })
 
-it('browser deletion survives an in-flight save and preserves another project’s backup index', async () => {
-  mockedGetDesktopBridge.mockReturnValue(null)
+function installBrowserStorage() {
   const data = new Map<string, string>()
   vi.stubGlobal('window', { localStorage: {
     get length() { return data.size },
@@ -301,6 +300,12 @@ it('browser deletion survives an in-flight save and preserves another project’
     setItem: (key: string, value: string) => data.set(key, value),
     removeItem: (key: string) => data.delete(key),
   } })
+  return data
+}
+
+it('browser deletion survives an in-flight save and preserves another project’s backup index', async () => {
+  mockedGetDesktopBridge.mockReturnValue(null)
+  const data = installBrowserStorage()
   try {
     const project = createLocalProject()
     const neighbor = projectBackupIndexKey(project.id + '2')
@@ -312,6 +317,82 @@ it('browser deletion survives an in-flight save and preserves another project’
     expect(data.has(projectRecordKey(project.id))).toBe(false)
     expect(data.has(projectBackupIndexKey(project.id))).toBe(false)
     expect(data.get(neighbor)).toBe('[2]')
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+it('delayed browser save after deletion does not resurrect the project (including previousRecord: null)', async () => {
+  mockedGetDesktopBridge.mockReturnValue(null)
+  const data = installBrowserStorage()
+  try {
+    const project = createLocalProject('To Delete')
+    const survivor = createLocalProject('Survivor')
+    await deleteLocalProject(project.id, 'unbind')
+
+    await expect(saveProjectRecord(project.id, project.payload)).rejects.toThrow('Missing project')
+    await expect(saveProjectRecord(project.id, project.payload, undefined, { previousRecord: null })).rejects.toThrow('Missing project')
+    await expect(saveProjectRecord(project.id, project.payload, undefined, { previousRecord: project })).rejects.toThrow('Missing project')
+
+    expect(data.has(projectRecordKey(project.id))).toBe(false)
+    expect(data.has(projectBackupKey(project.id))).toBe(false)
+    expect(data.has(projectBackupIndexKey(project.id))).toBe(false)
+    expect(readLocalProject(project.id)).toBeNull()
+    expect((await listLocalProjects()).map((item) => item.id)).toEqual([survivor.id])
+
+    // Legitimate newly created project still saves normally (even with previousRecord: null).
+    const savedSurvivor = await saveProjectRecord(survivor.id, survivor.payload, undefined, { previousRecord: null })
+    expect(savedSurvivor.revision).toBe(1)
+    expect(readLocalProject(survivor.id)?.revision).toBe(1)
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+it('overlapping browser save and consecutive renames keep revision strictly monotonic and backup <= live', async () => {
+  mockedGetDesktopBridge.mockReturnValue(null)
+  const data = installBrowserStorage()
+  try {
+    const project = createLocalProject('Initial Name')
+    expect(project.revision).toBe(0)
+
+    const pendingSave = saveProjectRecord(project.id, project.payload)
+    // Both renames commit before the in-flight save resumes from its microtask await (0 -> 1 -> 2).
+    const rename1 = renameLocalProject(project.id, 'Rename One')
+    const rename2 = renameLocalProject(project.id, 'Rename Two')
+    const [renamed1, renamed2, saved] = await Promise.all([rename1, rename2, pendingSave])
+
+    expect(renamed1?.revision).toBe(1)
+    expect(renamed2?.revision).toBe(2)
+    expect(saved.revision).toBe(3)
+    expect(saved.name).toBe('Rename Two')
+
+    const live = JSON.parse(data.get(projectRecordKey(project.id)) || 'null') as { revision: number; name: string }
+    const backup = JSON.parse(data.get(projectBackupKey(project.id)) || 'null') as { revision: number; name: string }
+    const backupIndex = JSON.parse(data.get(projectBackupIndexKey(project.id)) || '[]') as number[]
+
+    expect(live.revision).toBe(3)
+    expect(live.name).toBe('Rename Two')
+    expect(backup.revision).toBe(2)
+    expect(backup.revision).toBeLessThanOrEqual(live.revision)
+    expect(backupIndex).toEqual([2])
+    expect(Math.max(...backupIndex)).toBeLessThanOrEqual(live.revision)
+
+    const listed = (await listLocalProjects()).find((item) => item.id === project.id)
+    expect(listed?.revision).toBe(3)
+    expect(listed?.name).toBe('Rename Two')
+
+    // Two overlapping saves also advance revisions monotonically without regressing.
+    const [concurrentA, concurrentB] = await Promise.all([
+      saveProjectRecord(project.id, project.payload),
+      saveProjectRecord(project.id, project.payload),
+    ])
+    expect([concurrentA.revision, concurrentB.revision]).toEqual([4, 5])
+    const finalLive = JSON.parse(data.get(projectRecordKey(project.id)) || 'null') as { revision: number }
+    const finalBackup = JSON.parse(data.get(projectBackupKey(project.id)) || 'null') as { revision: number }
+    expect(finalLive.revision).toBe(5)
+    expect(finalBackup.revision).toBe(4)
+    expect(finalBackup.revision).toBeLessThanOrEqual(finalLive.revision)
   } finally {
     vi.unstubAllGlobals()
   }

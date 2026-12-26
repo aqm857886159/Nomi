@@ -364,10 +364,9 @@ export async function saveProjectRecord(
   // 原来同步 IPC 读回整份项目、再用完整 schema 校验一遍只为取 revision，每次在界面线程上卡 41–154ms。
   // 改为异步读（界面不等主进程读盘），版本号由 normalizeSummary 直接取。
   const hasPreviousHint = options?.previousRecord !== undefined
-  const existingRecord = hasPreviousHint ? options.previousRecord : (desktop ? null : readJson(projectRecordKey(id)))
   const existingRaw = hasPreviousHint
     ? options.previousRecord
-    : (desktop ? await (desktop.projects.readAsync ? desktop.projects.readAsync(id) : desktop.projects.read(id)) : existingRecord)
+    : (desktop ? await (desktop.projects.readAsync ? desktop.projects.readAsync(id) : desktop.projects.read(id)) : readJson(projectRecordKey(id)))
   const existing = desktop
     ? normalizeSummary(existingRaw)
     : readMergedProjectSummaries().find((item) => item.id === id)
@@ -406,29 +405,49 @@ export async function saveProjectRecord(
     rememberQuarantine(saved, normalized.quarantined)
     return saved
   }
-  if (expectedBinding) {
-    const current = workbenchProjectRecordSchema.safeParse(existingRecord)
-    if (!current.success || !sameProjectAgentBinding(expectedBinding, { projectId: current.data.id,
-      immutableProjectUuid: current.data.immutableProjectUuid ?? '', projectGeneration: current.data.projectGeneration ?? 0 })) throw new Error('project_binding_stale')
-    record.immutableProjectUuid = expectedBinding.immutableProjectUuid
-    record.projectGeneration = expectedBinding.projectGeneration
-  }
   await stashQuarantineBeforeWrite(id, normalized.quarantined)
-  // 另存隔离项期间可能已改名或删除；只对仍存在的记录提交这次保存。
+  // 另存隔离项期间可能已改名、并发保存或删除；只对仍存在的记录基于最新已提交版本原子落盘。
   const latest = readJson(projectRecordKey(id))
-  if (existingRecord && !latest) throw new Error('Missing project')
   const current = normalizeSummary(latest)
-  if (current) {
-    const naming = projectNameAfterSave({ ...current, payload: (latest as { payload?: unknown }).payload }, payload)
-    Object.assign(summary, naming)
-    Object.assign(record, naming)
+  if (!latest || typeof latest !== 'object' || !current || current.id !== id) throw new Error('Missing project')
+  const parsedLatest = workbenchProjectRecordSchema.safeParse(latest)
+  if (expectedBinding) {
+    if (!parsedLatest.success || !sameProjectAgentBinding(expectedBinding, {
+      projectId: parsedLatest.data.id,
+      immutableProjectUuid: parsedLatest.data.immutableProjectUuid ?? '',
+      projectGeneration: parsedLatest.data.projectGeneration ?? 0,
+    })) throw new Error('project_binding_stale')
   }
-  if (latest) rememberProjectBackup(id, latest)
-  const nextIndex = [summary, ...readMergedProjectSummaries().filter((item) => item.id !== id)]
-  writeJson(projectRecordKey(id), record)
+  const commitNow = Date.now()
+  const naming = projectNameAfterSave({ ...current, payload: (latest as { payload?: unknown }).payload }, payload)
+  const nextRevision = (current.revision ?? 0) + 1
+  const committedSummary: WorkbenchProjectSummary = {
+    id,
+    name: naming.name,
+    ...(naming.autoName ? { autoName: true } : {}),
+    createdAt: current.createdAt,
+    updatedAt: commitNow,
+    revision: nextRevision,
+    savedAt: commitNow,
+    ...(current.thumbStyle ? { thumbStyle: current.thumbStyle } : {}),
+    ...(current.seedKey ? { seedKey: current.seedKey } : {}),
+    ...(cover.imageUrls.length ? { thumbnail: cover.imageUrls[0], thumbnailUrls: cover.imageUrls } : {}),
+  }
+  const identity = expectedBinding
+    ? { immutableProjectUuid: expectedBinding.immutableProjectUuid, projectGeneration: expectedBinding.projectGeneration }
+    : parsedLatest.success
+      ? {
+          ...(parsedLatest.data.immutableProjectUuid ? { immutableProjectUuid: parsedLatest.data.immutableProjectUuid } : {}),
+          ...(parsedLatest.data.projectGeneration ? { projectGeneration: parsedLatest.data.projectGeneration } : {}),
+        }
+      : {}
+  const committedRecord: WorkbenchProjectRecordV1 = { ...committedSummary, ...identity, version: 1, payload }
+  rememberProjectBackup(id, latest)
+  const nextIndex = [committedSummary, ...readMergedProjectSummaries().filter((item) => item.id !== id)]
+  writeJson(projectRecordKey(id), committedRecord)
   writeIndex(nextIndex)
-  rememberQuarantine(record, normalized.quarantined)
-  return record
+  rememberQuarantine(committedRecord, normalized.quarantined)
+  return committedRecord
 }
 
 /**
