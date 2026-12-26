@@ -336,6 +336,17 @@ describe("P4 S4 deriveBatchPlan — anchor + checkpoint", () => {
     expect(result.shotDispatch.map((task) => task.shotId)).toEqual(["shot-a", "shot-b"]);
   });
 
+  it("reports a canvasDetached anchor with an unsubmitted authorized job in detachedAnchorIds instead of deadlocking", () => {
+    const plan = planWithAnchor({ canvasDetached: true });
+    const result = deriveBatchPlan(baseInput({
+      plan,
+      jobs: [jobFor("anchor-1", ANCHOR_HASH, "authorized"), ...authorizedJobsFor(plan.shots!.slice(1))],
+    }));
+    expect(result.checkpoint).toMatchObject({ status: "pending_anchors", detachedAnchorIds: ["anchor-1"] });
+    expect(result.anchorDispatch).toEqual([]);
+    expect(result.shotDispatch).toEqual([]);
+  });
+
   it("keeps checkpoint pending for non-rejection detached states over a prior ready anchor", () => {
     const result = deriveBatchPlan(baseInput({
       plan: planWithAnchor({ attemptCount: 2 }),

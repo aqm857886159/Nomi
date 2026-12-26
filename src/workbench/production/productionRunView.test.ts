@@ -86,6 +86,16 @@ describe('production run view', () => {
     // draft 但阶段还在（历史 run）：没有可暂停的东西，也不催用户取消。
     expect(buildProductionRunView(run({ status: 'draft', jobs: [] }), now).controls).toEqual([])
     expect(buildProductionRunView(run({ status: 'completed', jobs: [] }), now).controls).toEqual([])
+    // 参考卡提交前被删除停批：任务卡必须暴露「取消」以匹配文案承诺，且 needs_attention → cancelled 合法。
+    const anchorDetached = run({ status: 'needs_attention', stop: { reason: 'anchor_detached', at: '2026-08-08T08:09:30.000Z' } })
+    expect(buildProductionRunView(anchorDetached, now)).toMatchObject({
+      group: 'attention',
+      tone: 'danger',
+      primaryAction: 'open-stage',
+      controls: ['cancel'],
+    })
+    expect(() => transitionRun(anchorDetached, 'cancelled', anchorDetached.updatedAt)).not.toThrow()
+    expect(buildProductionRunView(run({ status: 'needs_attention', stop: { reason: 'failed', at: '2026-08-08T08:09:30.000Z' } }), now).controls).toEqual([])
   })
 
   // 2026-10-07：暂停中任务卡只给「取消制作」，状态机却不认 pausing → cancelled，点了只回一句英文报错。

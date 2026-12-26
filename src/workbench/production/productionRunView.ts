@@ -7,6 +7,7 @@ import type {
   ProductionRunSummary,
 } from '../../../electron/shared/contracts/productionRunTypes'
 import { latestJobForShot } from '../../../electron/shared/productionShotJobs'
+import { runStopReason } from '../../../electron/shared/productionRunStop'
 import { jobAwaitsRetrieval } from '../../../electron/shared/productionShotPhase'
 import { isBuiltinMcpClient } from '../../../electron/shared/mcpClientRegistry'
 import type { QaStageReport } from '../../../electron/shared/productionQaVerdict'
@@ -50,7 +51,7 @@ export type ProductionRunView = {
   detail?: string
   percent?: number
   primaryAction: ProductionRunPrimaryAction
-  /** 面板情境控制行：running → 暂停+取消；paused/pausing → 取消（继续走 primaryAction）。 */
+  /** 面板情境控制行：running → 暂停+取消；paused/pausing 或参考卡被删停批 → 取消（继续走 primaryAction）。 */
   controls: ProductionRunControl[]
   /** 有门在等时的门类（决定文案 + 指路措辞）；无门为 undefined。 */
   gateKind?: ProductionGateKind
@@ -377,6 +378,9 @@ export function buildProductionRunView(
     }
   }
   if (run.status === 'needs_attention' || job?.status === 'needs_attention') {
+    const controls: ProductionRunControl[] = run.status === 'needs_attention' && runStopReason(run) === 'anchor_detached'
+      ? ['cancel']
+      : []
     return {
       ...base,
       group: 'attention',
@@ -385,6 +389,7 @@ export function buildProductionRunView(
       descriptionKey: 'generationCommon.production.description.needsAttention',
       ...(run.status === 'needs_attention' && run.stop?.detail ? { detail: run.stop.detail } : {}),
       primaryAction: 'open-stage',
+      controls,
       targetId: job?.jobId ?? run.stageId,
     }
   }

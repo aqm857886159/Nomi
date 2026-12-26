@@ -7,7 +7,7 @@ import { logInfo, logWarn } from "../logging/logger";
 import { latestSpendAuthorizationDigest } from "../shared/productionSpendAuthority";
 import { DispatchConsentLapsedError } from "../shared/productionDispatchConsent";
 import { exponentialBackoffMs } from "../shared/retryPolicy";
-import { admitShotsForDispatch, recordLandingFailure, type LandedShotAdmission, type LandShotsOnCanvas } from "./shotLandingAdmission";
+import { admitShotsForDispatch, recordLandingFailure, shotRemovedFromCanvas, type LandedShotAdmission, type LandShotsOnCanvas } from "./shotLandingAdmission";
 import { ProductionRunLockBusyError } from "./productionRunLock";
 
 /**
@@ -413,9 +413,25 @@ export function createMultiShotBatchScheduler(deps: BatchSchedulerDependencies) 
           try {
             await dispatchWithConsent(task, admission, consentLapsed);
           } catch (error) {
-            if (!(error instanceof ProductionRunLockBusyError)) throw error;
-            lockBusy.add(task.shotId);
-            logInfo("production-run", "batch-dispatch-lock-busy", { shotId: task.shotId });
+            if (error instanceof ProductionRunLockBusyError) {
+              lockBusy.add(task.shotId);
+              logInfo("production-run", "batch-dispatch-lock-busy", { shotId: task.shotId });
+              continue;
+            }
+            if (isShotClaimDenied(error)) {
+              logInfo("production-run", "batch-dispatch-skipped", { shotId: task.shotId, reason: claimDenialReason(error) });
+              continue;
+            }
+            if (isShotNotLanded(error)) {
+              if (shotRemovedFromCanvas(requireRun(deps), task.shotId)) {
+                logInfo("production-run", "batch-dispatch-skipped", { shotId: task.shotId, reason: "canvas_detached" });
+              } else {
+                landingFailed.add(task.shotId);
+                logInfo("production-run", "batch-dispatch-not-landed", { shotId: task.shotId });
+              }
+              continue;
+            }
+            throw error;
           }
         }
         continue; // re-derive: anchors now have jobs; checkpoint may open next
@@ -439,6 +455,15 @@ export function createMultiShotBatchScheduler(deps: BatchSchedulerDependencies) 
             if (error instanceof ProductionRunLockBusyError) {
               lockBusy.add(task.shotId);
               logInfo("production-run", "batch-dispatch-lock-busy", { shotId: task.shotId });
+              continue;
+            }
+            if (isShotNotLanded(error)) {
+              if (shotRemovedFromCanvas(requireRun(deps), task.shotId)) {
+                logInfo("production-run", "batch-dispatch-skipped", { shotId: task.shotId, reason: "canvas_detached" });
+              } else {
+                landingFailed.add(task.shotId);
+                logInfo("production-run", "batch-dispatch-not-landed", { shotId: task.shotId });
+              }
               continue;
             }
             // 派不出去的失败**只带走这一镜**。此前这里 `throw error` 会逐出 `runToQuiescence`，
@@ -518,6 +543,11 @@ export function createMultiShotBatchScheduler(deps: BatchSchedulerDependencies) 
   }
 
   return { runToQuiescence };
+}
+
+/** 派发前准入复核拒了（shotLandingAdmission.assertShotAdmission 抛出 code: shot_not_landed）。 */
+function isShotNotLanded(error: unknown): boolean {
+  return typeof error === "object" && error !== null && (error as { code?: unknown }).code === "shot_not_landed";
 }
 
 /** 派发准入闸的拒绝（canvasShotClaim 抛出的错误带结构化的 code: production_shot_claimed 与 reason）。 */

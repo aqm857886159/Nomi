@@ -9,7 +9,7 @@ import type {
 import { productionGenerationJobId } from "./productionGenerationAuthorization";
 import { jobAwaitsHuman, productionJobPhase } from "../shared/productionShotPhase";
 import { decideShotClaim } from "../shared/decideShotClaim";
-import { effectiveAnchorJobForContract, jobsForShot, shotCountsTowardBatch, shotIncluded } from "../shared/productionShotJobs";
+import { effectiveAnchorJobForContract, isUnsubmittedJobStatus, jobsForShot, shotCountsTowardBatch, shotIncluded } from "../shared/productionShotJobs";
 import { isStoppedRunStatus } from "../shared/productionRunStop";
 
 /**
@@ -219,7 +219,10 @@ function deriveCheckpoint(input: BatchDerivationInput, anchors: ProductionGenera
           (attempt) => productionGenerationJobId(input.run.runId, hash, attempt, anchor.shotId),
         )
       : undefined;
-    if (job?.status === "detached" && job.errorCode === "canvas_detached") detachedAnchorIds.push(anchor.shotId);
+    const isDetachedAnchor =
+      (job?.status === "detached" && job.errorCode === "canvas_detached")
+      || (anchor.canvasDetached === true && (!job || isUnsubmittedJobStatus(job.status)));
+    if (isDetachedAnchor) detachedAnchorIds.push(anchor.shotId);
     if (job && TERMINAL_DONE.has(job.status)) readyAnchorJobIds.push(job.jobId);
   }
   if (readyAnchorJobIds.length !== anchors.length) {

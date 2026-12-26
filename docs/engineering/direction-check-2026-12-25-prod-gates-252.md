@@ -72,7 +72,7 @@
 - `src/workbench/capability/shotsToTimelineEntrances.test.ts`
 - `src/workbench/production/productionRunView.test.ts`
 
-## 2026-12-26 补查 #159 · 提交前删除参考卡
+## 2026-12-26 补查 · 提交前删除参考卡
 
 上次核对了有效尝试的身份，验收只查到检查点保持等待、视频没有派发。删除后没有任何任务能让这张卡变成就绪，调度器却只收到了等待状态。重开项目会重复这个判断。直接把所有删除都算成失败还会误伤画布接管和已经付费的任务。
 
