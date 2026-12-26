@@ -2,7 +2,7 @@
 <!-- 改纪律请改 docs/engineering/rules.json，再跑 node scripts/gen-rules-view.mjs；check:agents-sync 在 gates 链里拦漂移。 -->
 # Nomi — 工程纪律
 
-本地优先 AI 视频创作工作台（主攻海外漫剧）：Electron + React 19 + Zustand + React Flow + pi。设计系统 `Design.md` + `src/design/`。
+本地优先 AI 视频创作工作台（通用；对外先说给接单做 AI 广告片的人）：Electron + React 19 + Zustand + React Flow + pi。设计系统 `Design.md` + `src/design/`。
 细节 `docs/engineering-rules.md`、`commands.md`、`docs/lessons/INDEX.md`、`docs/ARCHITECTURE-NOW.md`。
 
 <!-- rules:always:start 由 gen-rules-view.mjs 从 rules.json 生成，勿手改 -->
@@ -19,7 +19,7 @@
 
 **DECIDE 替用户做决策时** — 从创作者真实摩擦出发：多读多配多学默认砍；追底层「为什么」，先懂原意；极简且诚实：可见坏结果与官方能力修进产品；凭判断快决、敢反驳，不设**数量门槛**。
 
-**AUTO 决策自治** — 默认自主做到底，界面自己定。有用的**现在就做**，只因依赖别的事才排后。只有这几样停下问用户（给对比与推荐）：定位和产品方向；删功能；发版；对外发的内容（含官网改版）；花钱超出批过的数；要用他的账号；删他的数据等收不回的事；和他亲口说过、点过头的相反（含推翻他点过头的图、两次拍板对不上）。
+**AUTO 决策自治** — 默认自主做到底，界面小改自己定。有用的**现在就做**，只因依赖别的事才排后。只有这几样停下问用户（给对比与推荐）：定位和产品方向；新页面或大改一页（带图）；删功能；发版；对外发的内容（含官网改版）；花钱超出批过的数（一次 1 美元、一天 5 美元以内自己花）；要用他的账号；删他的数据等收不回的事；和他亲口说过、点过头的相反（含推翻他点过头的图、两次拍板对不上）。
 
 **PAR 并行纪律** — 独立 worktree 干活，开工先 `pnpm run delivery:preflight`；不在共享主仓切分支，禁直推 `main`，禁 reset、压缩、force-push；**仅落后**主干不用并。
 
