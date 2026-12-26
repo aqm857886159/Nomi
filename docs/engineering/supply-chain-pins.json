@@ -63,6 +63,30 @@
       "lastReviewed": "2026-12-24",
       "upstreamSeen": "修法 vercel/streamdown#872 还开着，没合入。最新的 streamdown 2.8.4 带 remend 1.5.3，问题还在。结论：先压着。",
       "reviewBy": "2027-01-24"
+    },
+    {
+      "id": "sheetjs-xlsx-tarball",
+      "what": "读表格附件的 SheetJS（xlsx），从官方 CDN 装 tarball；锁文件里的 sha512 就是校验和，对不上 pnpm 装不下去",
+      "sourceFile": "package.json",
+      "pinnedVersion": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
+      "upstreamReleasesUrl": "https://docs.sheetjs.com/docs/getting-started/installation/nodejs/",
+      "whyNotLatest": "钉的就是最新版。要钉是因为 npm 上的 xlsx 停在带两个高危漏洞的 0.18.5，上游只在自家 CDN 发修过的版本，自动升包工具和 pnpm 审计都不会提醒我们看它。",
+      "pinnedAt": "2026-12-26",
+      "lastReviewed": "2026-12-26",
+      "upstreamSeen": "官方安装页给出的版本是 0.20.3。结论：用它。",
+      "reviewBy": "2027-03-23"
+    },
+    {
+      "id": "osv-scanner",
+      "what": "依赖漏洞扫描器 google/osv-scanner 的官方发布二进制（云端和本机扫描时下载，不进安装包）；六个平台的 sha256 和版本写在同一个文件",
+      "sourceFile": "scripts/dependency-audit.mjs",
+      "pinnedVersion": "OSV_SCANNER_VERSION = '2.8.1'",
+      "upstreamReleasesUrl": "https://github.com/google/osv-scanner/releases",
+      "whyNotLatest": "钉版本和校验和才能保证跑的是官方那一份二进制；升版要换六个平台的 sha256，并确认阳性对照仍报出 xlsx 0.18.5 的两个高危。",
+      "pinnedAt": "2026-12-26",
+      "lastReviewed": "2026-12-26",
+      "upstreamSeen": "最新发布版 v2.8.1（2026-12-22）。结论：用它。",
+      "reviewBy": "2027-03-19"
     }
   ]
 }

@@ -265,7 +265,7 @@ Nomi'yi gerçek bir üretim iş akışında kullanmak isteyen ekipler için **ö
 
 ## Geliştiriciler
 
-Node.js 22+ ve pnpm gerektirir.
+Node.js 24.15+ ve pnpm gerektirir.
 
 ```bash
 git clone https://github.com/aqm857886159/Nomi.git

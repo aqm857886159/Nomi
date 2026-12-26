@@ -354,14 +354,25 @@ test('drafts run scope and the separate PR Body only, promotion runs the normal 
   }
 })
 
+test('Node 和 pnpm 的版本只有一个家：工作流不自己装、不写版本号', () => {
+  const dir = path.join(repoRoot, '.github/workflows')
+  for (const name of fs.readdirSync(dir).filter((file) => /\.ya?ml$/.test(file))) {
+    const source = fs.readFileSync(path.join(dir, name), 'utf8')
+    assert.doesNotMatch(source, /actions\/setup-node@|pnpm\/action-setup@|node-version/, `${name} 要用 ./.github/actions/setup-env`)
+  }
+  const action = load(fs.readFileSync(path.join(repoRoot, '.github/actions/setup-env/action.yml'), 'utf8'))
+  const steps = action.runs.steps
+  assert.equal(steps.find((step) => step.uses === 'pnpm/action-setup@v6').with, undefined, 'pnpm 版本只认 packageManager')
+  assert.equal(steps.find((step) => step.uses === 'actions/setup-node@v7').with['node-version-file'], 'mise.toml')
+})
+
 test('quality gate uses Node 24-native actions without a forced runtime shim', () => {
   const actionUses = Object.values(workflow.jobs).flatMap(
     (job) => job.steps?.flatMap((step) => (typeof step.uses === 'string' ? [step.uses] : [])) ?? [],
   )
 
   assert.equal(actionUses.filter((uses) => uses === 'actions/checkout@v7').length, 10)
-  assert.equal(actionUses.filter((uses) => uses === 'pnpm/action-setup@v6').length, 10)
-  assert.equal(actionUses.filter((uses) => uses === 'actions/setup-node@v7').length, 10)
+  assert.equal(actionUses.filter((uses) => uses === './.github/actions/setup-env').length, 10)
   assert.ok(actionUses.includes('actions/upload-artifact@v7'))
   assert.ok(actionUses.every((uses) => !/@v4$/.test(uses)))
   for (const job of Object.values(workflow.jobs)) {
@@ -387,9 +398,28 @@ test('contracts-hooks 是 Contracts 拆出的并行作业：非草稿必跑、�
   assert.deepEqual(hooks.env, workflow.jobs.contracts.env)
 })
 
+test('依赖漏洞扫描是 Quality Gate 必须等的一项：没跑、跳过、失败都红', () => {
+  const audit = workflow.jobs['dependency-audit']
+  assert.equal(audit.uses, './.github/workflows/dependency-security.yml')
+  assert.equal(audit.if, ready, '除草稿外，不能随风险档跳过')
+  assert.ok(workflow.jobs.quality.needs.includes('dependency-audit'))
+  const called = load(fs.readFileSync(path.join(repoRoot, audit.uses), 'utf8'))
+  assert.deepEqual(Object.keys(called.on).sort(), ['schedule', 'workflow_call', 'workflow_dispatch'], 'PR 上只经 Quality Gate 跑，不另开一处判')
+  assert.ok(runCommands(called.jobs.audit).some((run) => run.startsWith('node scripts/dependency-audit.mjs')))
+  const script = workflow.jobs.quality.steps.find((step) => step.name === 'Require every validation surface').run
+  const lines = script.split('\n').filter((line) => line.includes("needs['dependency-audit'].result"))
+  assert.equal(lines.length, 1)
+  assert.ok(lines[0].startsWith('test '), '顶层判定，不套在任何条件里')
+  for (const result of ['success', 'skipped', 'neutral', 'failure', 'cancelled', '']) {
+    const line = lines[0].replace("${{ needs['dependency-audit'].result }}", result)
+    assert.equal(spawnSync('bash', ['-e', '-c', line]).status === 0, result === 'success', result || '缺失')
+  }
+})
+
 test('only Contracts and Unit read repository history beyond the checked-out commit', () => {
   for (const [id, job] of Object.entries(workflow.jobs)) {
     if (id === 'scope') continue // Separate depth-1 fetch of both validation SHAs.
+    if (job.uses) continue // 复用的工作流，步骤在那个文件里。
     const checkouts = job.steps.filter(step => step.uses === 'actions/checkout@v7')
     if (id === 'quality') {
       assert.equal(checkouts.length, 0, id) // Downloads the 5-file hygiene artifact from scope instead.
@@ -905,6 +935,7 @@ test('Quality Gate requires mandatory jobs and every risk-selected optional surf
     'mac-package',
     'design-lab-macos',
     'design-lab-orphan',
+    'dependency-audit',
   ])
   assert.equal(quality.if, `\${{ !cancelled() && ${ready} }}`)
   assert.equal(quality.name, 'Quality Gate')
@@ -1251,10 +1282,10 @@ test('PR Body check reruns the merge-stage body criteria on every body edit, wit
   assert.doesNotMatch(text, /github\.event\.pull_request\.body/)
   // 不装依赖（判据的 import 闭包只有 node 内置模块，见下一条）：几秒出结论，不排 pnpm install 的队。
   const uses = job.steps.flatMap((step) => (typeof step.uses === 'string' ? [step.uses] : []))
-  assert.deepEqual(uses, ['actions/checkout@v7', 'actions/setup-node@v7'])
+  assert.deepEqual(uses, ['actions/checkout@v7', './.github/actions/setup-env'])
   assert.equal(job.steps.find((step) => step.uses === 'actions/checkout@v7').with['fetch-depth'], 0, '改动范围按 merge-base(HEAD, origin/main) 算，要完整历史')
   assert.ok(!job.steps.some((step) => /\b(?:pnpm|npm|yarn|npx)\b/.test(`${step.run ?? ''} ${step.uses ?? ''}`)), '不许有装依赖 / 包管理器的步骤')
-  assert.equal(job.steps.find((step) => step.uses === 'actions/setup-node@v7').with.cache, undefined, '不装依赖就不要包管理器缓存')
+  assert.deepEqual(job.steps.find((step) => step.uses === './.github/actions/setup-env').with, { pnpm: 'false' }, '只用 Node：不装 pnpm、不要包管理器缓存')
 })
 
 test('PR Body runs without node_modules: the body criteria import only node built-ins', () => {

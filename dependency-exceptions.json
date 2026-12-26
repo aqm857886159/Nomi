@@ -1,0 +1,32 @@
+{
+  "note": "依赖漏洞扫描的例外：一条只放过「这个包的这个版本上的这一个公告」，新公告照样红。reason 必填，until 最远 90 天。扫描器只出原始结果，过滤在 scripts/dependency-audit.mjs。",
+  "exceptions": [
+    {"name": "domutils", "version": "3.2.2", "id": "GHSA-42h4-gpjh-8xhf", "until": "2027-01-25", "reason": "帮助文档站构建时用，不进安装包；修复只在 4.x 大版本"},
+    {"name": "domutils", "version": "3.2.2", "id": "GHSA-67qx-9g9r-35qr", "until": "2027-01-25", "reason": "帮助文档站构建时用，不进安装包；修复只在 4.x 大版本"},
+    {"name": "parse5", "version": "7.3.0", "id": "GHSA-wp8c-jm64-5g84", "until": "2027-03-25", "reason": "随产品发布；修复只在 8.x 大版本，归大版本那一批"},
+    {"name": "tar", "version": "7.5.24", "id": "GHSA-25mm-r35j-6hgm", "until": "2027-03-25", "reason": "打包工具链里用，不进安装包；修复要跨大版本"},
+    {"name": "tar", "version": "7.5.24", "id": "GHSA-343g-5v7x-x325", "until": "2027-03-25", "reason": "打包工具链里用，不进安装包；修复要跨大版本"},
+    {"name": "tar", "version": "7.5.24", "id": "GHSA-3wwj-8j6r-q339", "until": "2027-03-25", "reason": "打包工具链里用，不进安装包；修复要跨大版本"},
+    {"name": "tar", "version": "7.5.24", "id": "GHSA-4pf9-5fpx-xmr6", "until": "2027-03-25", "reason": "打包工具链里用，不进安装包；修复要跨大版本"},
+    {"name": "tar", "version": "7.5.24", "id": "GHSA-5qxq-cgm8-6j7r", "until": "2027-03-25", "reason": "打包工具链里用，不进安装包；修复要跨大版本"},
+    {"name": "tar", "version": "7.5.24", "id": "GHSA-6wwr-g865-f46r", "until": "2027-03-25", "reason": "打包工具链里用，不进安装包；修复要跨大版本"},
+    {"name": "tar", "version": "7.5.24", "id": "GHSA-72fp-85cc-g945", "until": "2027-03-25", "reason": "打包工具链里用，不进安装包；修复要跨大版本"},
+    {"name": "tar", "version": "7.5.24", "id": "GHSA-7c32-79xj-j3jp", "until": "2027-03-25", "reason": "打包工具链里用，不进安装包；修复要跨大版本"},
+    {"name": "tar", "version": "7.5.24", "id": "GHSA-9239-v992-p74f", "until": "2027-03-25", "reason": "打包工具链里用，不进安装包；修复要跨大版本"},
+    {"name": "tar", "version": "7.5.24", "id": "GHSA-98v3-7xjr-fg83", "until": "2027-03-25", "reason": "打包工具链里用，不进安装包；修复要跨大版本"},
+    {"name": "tar", "version": "7.5.24", "id": "GHSA-9hmx-4f52-v64x", "until": "2027-03-25", "reason": "打包工具链里用，不进安装包；修复要跨大版本"},
+    {"name": "tar", "version": "7.5.24", "id": "GHSA-ffhw-4r4q-5cwv", "until": "2027-03-25", "reason": "打包工具链里用，不进安装包；修复要跨大版本"},
+    {"name": "tar", "version": "7.5.24", "id": "GHSA-gvrf-jx37-rjv5", "until": "2027-03-25", "reason": "打包工具链里用，不进安装包；修复要跨大版本"},
+    {"name": "tar", "version": "7.5.24", "id": "GHSA-hqgx-p3r3-2cfg", "until": "2027-03-25", "reason": "打包工具链里用，不进安装包；修复要跨大版本"},
+    {"name": "tar", "version": "7.5.24", "id": "GHSA-jmj2-9c5q-vw73", "until": "2027-03-25", "reason": "打包工具链里用，不进安装包；修复要跨大版本"},
+    {"name": "tar", "version": "7.5.24", "id": "GHSA-mhqm-9wj8-w7r4", "until": "2027-03-25", "reason": "打包工具链里用，不进安装包；修复要跨大版本"},
+    {"name": "tar", "version": "7.5.24", "id": "GHSA-mpg7-vg3p-wc3m", "until": "2027-03-25", "reason": "打包工具链里用，不进安装包；修复要跨大版本"},
+    {"name": "tar", "version": "7.5.24", "id": "GHSA-qv2w-fc3h-pm27", "until": "2027-03-25", "reason": "打包工具链里用，不进安装包；修复要跨大版本"},
+    {"name": "tar", "version": "7.5.24", "id": "GHSA-rgjp-p5j7-w36x", "until": "2027-03-25", "reason": "打包工具链里用，不进安装包；修复要跨大版本"},
+    {"name": "tar", "version": "7.5.24", "id": "GHSA-wpwg-r92p-fjjh", "until": "2027-03-25", "reason": "打包工具链里用，不进安装包；修复要跨大版本"},
+    {"name": "tar", "version": "7.5.24", "id": "GHSA-xm6h-2993-3ch9", "until": "2027-03-25", "reason": "打包工具链里用，不进安装包；修复要跨大版本"},
+    {"name": "xlsx", "version": "0.20.3", "id": "GHSA-4r6h-8v6p-xvw6", "until": "2027-03-25", "reason": "装的是 SheetJS 官方 0.20.3（这个漏洞已修）；OSV 的 npm 记录没有「修复版本」，任何版本号都会报"},
+    {"name": "xlsx", "version": "0.20.3", "id": "GHSA-5pgg-2g8v-p4x9", "until": "2027-03-25", "reason": "装的是 SheetJS 官方 0.20.3（这个漏洞已修）；OSV 的 npm 记录没有「修复版本」，任何版本号都会报"},
+    {"name": "zod", "version": "3.25.76", "id": "GHSA-mrhx-c7xc-m3w5", "until": "2027-03-25", "reason": "随产品发布；修复只在 4.6.6，归 Zod v4 迁移"}
+  ]
+}

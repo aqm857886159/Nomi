@@ -5,9 +5,9 @@
   "description": "Open-source AI video workbench. Bring any model or your local ComfyUI, and let Claude Code or Cursor direct it over MCP. Local-first: projects, prompts, and keys stay on your machine.",
   "author": "青阳 <TZ857886159>",
   "license": "AGPL-3.0-only",
-  "packageManager": "pnpm@10.8.1",
+  "packageManager": "pnpm@10.34.10",
   "engines": {
-    "node": ">=22.19.0"
+    "node": "^24.15.0"
   },
   "main": "dist-electron/main.js",
   "repository": {
@@ -27,6 +27,7 @@
     "site:refresh-releases": "node scripts/site/refresh-releases.mjs",
     "build:docs": "node scripts/build-marketing-docs.mjs",
     "build:sitemap": "node scripts/build-marketing-sitemap.mjs",
+    "deps:audit": "node scripts/dependency-audit.mjs",
     "seo:audit": "node scripts/seo/seo-audit.mjs",
     "test:seo": "node --test tests/seo/*.node.mjs scripts/seo/seo-audit.node.mjs",
     "check:site": "node ./scripts/check-site.mjs && pnpm run check:retired-ui-terms",
@@ -297,7 +298,7 @@
     "fflate": "0.8.4",
     "ffmpeg-static": "5.3.0",
     "hono": "4.12.26",
-    "js-yaml": "4.1.1",
+    "js-yaml": "4.3.3",
     "lru-cache": "11.6.0",
     "mammoth": "^1.13.1",
     "marked": "18.4.2",
@@ -310,9 +311,9 @@
     "quickjs-emscripten": "0.32.0",
     "selfsigned": "5.5.0",
     "socks": "2.8.11",
-    "undici": "6.19.8",
+    "undici": "6.29.2",
     "ws": "8.23.3",
-    "xlsx": "^0.18.5",
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
     "zod": "^3.25.76",
     "zod-to-json-schema": "3.25.2"
   },
@@ -421,7 +422,7 @@
     "typescript-eslint": "^8.76.0",
     "use-stick-to-bottom": "1.1.6",
     "use-sync-external-store": "1.7.0",
-    "vite": "^7.3.5",
+    "vite": "^7.3.8",
     "vitest": "^4.1.8",
     "zundo": "2.3.0",
     "zustand": "^4.5.4"
@@ -568,7 +569,8 @@
       "@ffprobe-installer/win32-x64"
     ],
     "ignoredBuiltDependencies": [
-      "@ffprobe-installer/darwin-arm64"
+      "@ffprobe-installer/darwin-arm64",
+      "electron-winstaller"
     ],
     "patchedDependencies": {
       "ffmpeg-static@5.3.0": "patches/ffmpeg-static@5.3.0.patch",

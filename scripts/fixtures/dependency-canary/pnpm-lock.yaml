@@ -1,0 +1,19 @@
+# 阳性对照：依赖漏洞扫描每次先扫这份，必须报出 xlsx 0.18.5 的两个高危；报不出 = 扫描器坏了或例外放得太宽。
+lockfileVersion: '9.0'
+
+importers:
+
+  .:
+    dependencies:
+      xlsx:
+        specifier: 0.18.5
+        version: 0.18.5
+
+packages:
+
+  xlsx@0.18.5:
+    resolution: {integrity: sha512-dmg3LCjBPHZnQp5/F/+nnTa+miPJxUXB6vtk42YjBBKayDNagxGEeIdWApkYPOf3Z3pm3k62Knjzp7lMeTEtFQ==}
+
+snapshots:
+
+  xlsx@0.18.5: {}

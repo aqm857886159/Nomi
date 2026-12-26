@@ -13,8 +13,10 @@
 //  3. 声明了运行时下载资产的源文件（凭「downloadUrl + sha256 同时出现」认定）必须在登记表里
 //     有对应条目——新接一家却忘了登记，在这里红，而不是等到上游某天悄悄换了东西。
 import fs from 'node:fs'
+import { createRequire } from 'node:module'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { LOCKFILES } from './dependency-audit.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 export const REGISTRY_FILE = 'docs/engineering/supply-chain-pins.json'
@@ -24,6 +26,18 @@ export const SCAN_DIRS = ['electron/shared']
 /** 一个源文件算不算「声明了运行时下载资产」：同时出现 downloadUrl 与 sha256 才算。 */
 export function declaresDownloadedAssets(source) {
   return /downloadUrl\s*:/.test(source) && /sha256\s*:/.test(source)
+}
+
+/**
+ * 锁文件里从网址装的包要带完整的 sha512。下载对不对由 pnpm 核；它缺校验值会自己拦，
+ * 但写成空串（`integrity: ""`）照装不核（pnpm 10.34.10 实测），所以留这一句。
+ */
+export function unverifiedTarballs(lockText) {
+  // 只有这一句用得上 YAML 解析，别的调用方（工程三个数）不为它加载依赖。
+  const yaml = createRequire(import.meta.url)('js-yaml')
+  return Object.entries(yaml.load(lockText)?.packages ?? {})
+    .filter(([, { resolution }]) => resolution?.tarball && !/^sha512-[A-Za-z0-9+/]{86}==$/.test(resolution.integrity ?? ''))
+    .map(([key]) => key)
 }
 
 export function evaluate({ registry, sources, today }) {
@@ -107,6 +121,9 @@ export function collectSources(root = repoRoot) {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const registry = JSON.parse(fs.readFileSync(path.join(repoRoot, REGISTRY_FILE), 'utf8'))
   const { errors, notes } = evaluate({ registry, sources: collectSources(), today: Date.now() })
+  for (const lockfile of LOCKFILES) {
+    for (const key of unverifiedTarballs(fs.readFileSync(path.join(repoRoot, lockfile), 'utf8'))) errors.push(`${lockfile}：${key} 从网址装，缺完整的 sha512 校验值`)
+  }
   for (const note of notes) console.log(note)
   if (errors.length > 0) {
     console.error(`\n✖ check:supply-chain-pins 红了（${errors.length} 条）：`)
