@@ -1,0 +1,58 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-20T11:30:00Z"
+ },
+ "title": "Nomi 1a/1b · 上传入口改名 + 视频卡「添加图片」",
+ "launch": {
+  "view": "canvas"
+ },
+ "pages": [],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1600,
+   "h": 900,
+   "title": "00 · 总览：要拍板的 5 处 + 对卡的更正"
+  },
+  "B01-entry.dc.html": {
+   "x": 1680,
+   "y": 0,
+   "w": 1640,
+   "h": 2470,
+   "title": "01 · 1a 导入意图四处改名（推荐 A · 亮暗 × 中英）"
+  },
+  "B02-options.dc.html": {
+   "x": 0,
+   "y": 1020,
+   "w": 1600,
+   "h": 700,
+   "title": "02 · 1a 文案备选 A / B / C + 生成段悬停"
+  },
+  "B03-try-row.dc.html": {
+   "x": 3400,
+   "y": 0,
+   "w": 1640,
+   "h": 2380,
+   "title": "03 · 1b 空视频卡「试试」：420 / 260 × 中英 × 亮暗"
+  },
+  "B04-flow.dc.html": {
+   "x": 0,
+   "y": 2600,
+   "w": 2000,
+   "h": 1620,
+   "title": "04 · 1b 点「添加图片」之后：素材选择器 → 接线 → 聚焦 @"
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "B01-entry.dc.html",
+  "B02-options.dc.html",
+  "B03-try-row.dc.html",
+  "B04-flow.dc.html"
+ ],
+ "notes": {},
+ "designSystems": []
+}

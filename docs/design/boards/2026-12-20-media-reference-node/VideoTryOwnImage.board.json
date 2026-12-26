@@ -1,0 +1,257 @@
+{
+  "board": "VideoTryOwnImage",
+  "approvedOn": "2026-12-20",
+  "stage": "explored",
+  "approval": {
+    "status": "待拍板",
+    "approver": "Mac 协调（小界面当轮定）",
+    "quote": "「1a、1b 动码前出拍板图，属于小界面改动，我来批。」（Mac 协调，PR #2080 评论，2026-12-20）本目录是按社区三需求设计卡切片 1a / 1b 出的样张与清单草案，拍板前 stage=explored。",
+    "canvas": "设计画布「Nomi 1a/1b · 上传入口改名 + 视频卡「添加图片」」（私有，仓库主人可开）；源码原样存 source/，preview/ 是本机 Chromium 对 source/ 的静帧渲染（Inter Variable + PingFang SC）"
+  },
+  "artboards": [
+    "B03-try-row",
+    "B04-flow"
+  ],
+  "designIntent": "空视频卡「试试」加第三项「添加图片 / Add image」：打开左「+」那个现有素材选择器（AssetPicker，只列图片；库里选走 addAssetInput，上传走 addUploadedInput）→ 建素材卡并接到这张卡 → 聚焦提示词，这张图是 @ 候选时在开头插入对它的 @。作参考还是作首帧由 modeForInputs 按模型算，配方不定方式；列不列和另两条配方同一个判据。它是已有入口（左「+」、生成框参考行「+」）在空卡上的加速器，不是新的家，先例是剪辑卡空态「素材库」。英文窄卡放不下时这一行折行（推翻 10-08「永远单行」，待拍板）。只搭结构，不生成，不花钱。",
+  "priorArt": [
+    {
+      "kind": "same-surface",
+      "product": "TapNow",
+      "absent": "2026-12-20 读了 docs.tapnow.ai/zh/docs/new-canvas/ 下的 know-the-node-types、generate-on-a-node、add-files-and-assets：空节点只给「让 Agent 开始 / 自己写提示词」，没有「用我自己的图」这类一步配方；参考靠连线或 @。应用内要登录，没截到图（缺口）。"
+    },
+    {
+      "url": "https://docs.tapnow.ai/zh/docs/new-canvas/generate-on-a-node",
+      "takeaway": "把其他节点作为参考：连到这个节点上，或在提示词里输入 @ 选它们（2026-12-20 读）",
+      "decisionImpact": "确认了：1b 接线 + @ 两条都走，和同类一致"
+    },
+    {
+      "url": "https://docs.comfy.org/built-in-nodes/LoadImage",
+      "takeaway": "纯图片节点只输出图像（和可选蒙版），没有描述字段；描述靠单独的文本编码节点连进下游",
+      "decisionImpact": "确认了：不新建「图 + 描述」合体节点，也不给素材卡加描述，描述只放下游"
+    },
+    {
+      "url": "https://docs.tapnow.ai/zh/docs/new-canvas/add-files-and-assets",
+      "takeaway": "「主体库」把同一角色或产品的多张图片打包，让视频里保持一致（2026-12-20 读）",
+      "decisionImpact": "没采用，超出 1b 范围；建议协调登记进 prior-art-candidates（本线不碰那个文件，另一条线在改它）"
+    }
+  ],
+  "boundarySheet": [
+    {
+      "where": "空视频卡「试试」行",
+      "max": "最窄卡 260 宽（9:16），可用 236px；英文三项 315px，中文三项 210px",
+      "source": "设计实验室 empty-node-ratios 生产组件 NodeTryList 实测（Inter 12px，按钮左右各 10px，分隔点 3.6px + 2×2px 间距）",
+      "layout": "放得下单行；放不下折行，第二行居中，行首不出「·」；不许挤出卡、不许截字",
+      "board": "VideoTryOwnImage",
+      "element": "try.own-image"
+    },
+    {
+      "where": "「试试」行折行",
+      "max": "英文三项 315px，236px 可用宽内折成两行（Image to video · First & last frame / Add image）",
+      "source": "同上一行实测",
+      "layout": "flex 折行，行间无额外间距，第二行居中；分隔点只放在同一行的两项之间",
+      "board": "VideoTryOwnImage",
+      "element": "try.row-wrap"
+    }
+  ],
+  "elements": [
+    {
+      "id": "try.own-image",
+      "label": "空视频卡「试试」第三项「添加图片 / Add image」（守 §1.8.1 规则 3：动词开头、≤4 字、不带「我的」），悬停浅底同另两项",
+      "anchor": "[data-board=\"try.own-image\"]",
+      "status": "missing",
+      "owner": "社区需求 1 实现线（PR #2080 协调裁决：排在 2a、3a 之后，0.26 切分支后由 Mac2 派线）",
+      "component": {
+        "file": "src/workbench/generationCanvas/quickActions/nodeTryRecipes.ts",
+        "action": "modify"
+      },
+      "states": [
+        "selected",
+        "hover",
+        "narrow",
+        "long-text",
+        "dark",
+        "zh-en"
+      ]
+    },
+    {
+      "id": "try.row-wrap",
+      "label": "「试试」行放不下时折行（第二行居中、行首无「·」）",
+      "anchor": "[data-board=\"try.row-wrap\"]",
+      "status": "missing",
+      "owner": "社区需求 1 实现线（PR #2080 协调裁决：排在 2a、3a 之后，0.26 切分支后由 Mac2 派线）",
+      "component": {
+        "file": "src/workbench/generationCanvas/quickActions/NodeTryList.tsx",
+        "action": "modify"
+      },
+      "states": [
+        "narrow",
+        "long-text",
+        "zh-en"
+      ]
+    },
+    {
+      "id": "flow.asset-picker",
+      "label": "点「添加图片」在卡旁打开现有素材选择器（左「+」→「从素材库添加…」同一个，accept 只收图片）；不新画选择器。缺口：选择器状态今天归画布宿主（useGenerationCanvasReactFlowMenus 的 assetInputPicker），卡内的「试试」需要一条请求它打开的路，主人仍是宿主",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "社区需求 1 实现线（PR #2080 协调裁决：排在 2a、3a 之后，0.26 切分支后由 Mac2 派线）",
+      "component": {
+        "file": "src/workbench/generationCanvas/reactFlow/useGenerationCanvasReactFlowMenus.ts",
+        "action": "modify"
+      },
+      "states": [
+        "loading",
+        "error",
+        "dark",
+        "zh-en"
+      ]
+    },
+    {
+      "id": "flow.asset-card",
+      "label": "上传新图时在卡左侧建素材卡（导入中沿用现有样子），完成才连线；选库里的图直接建卡连线",
+      "anchor": "[data-board=\"flow.asset-card\"]",
+      "status": "missing",
+      "owner": "社区需求 1 实现线（PR #2080 协调裁决：排在 2a、3a 之后，0.26 切分支后由 Mac2 派线）",
+      "component": {
+        "file": "src/workbench/generationCanvas/quickActions/nodeInputActions.ts",
+        "action": "modify"
+      },
+      "states": [
+        "loading",
+        "error",
+        "dark",
+        "zh-en"
+      ]
+    },
+    {
+      "id": "flow.composer-focus",
+      "label": "连好后选中这张视频卡、光标进提示词；方式格随输入现算（全能参考 / 图生视频）",
+      "anchor": "[data-board=\"flow.composer-focus\"]",
+      "status": "missing",
+      "owner": "社区需求 1 实现线（PR #2080 协调裁决：排在 2a、3a 之后，0.26 切分支后由 Mac2 派线）",
+      "component": {
+        "file": "src/workbench/generationCanvas/quickActions/nodeTryRecipes.ts",
+        "action": "modify"
+      },
+      "states": [
+        "selected",
+        "dark",
+        "zh-en"
+      ]
+    },
+    {
+      "id": "flow.prompt-mention",
+      "label": "这张图是 @ 候选时，提示词开头插入对它的 @（AssetMentionChip），后跟空格，光标停在后面；首帧图是否算候选未定，实现线先查 mentionCandidates",
+      "anchor": "[data-board=\"flow.prompt-mention\"]",
+      "status": "missing",
+      "owner": "社区需求 1 实现线（PR #2080 协调裁决：排在 2a、3a 之后，0.26 切分支后由 Mac2 派线）",
+      "component": {
+        "file": "src/workbench/generationCanvas/nodes/mentionCandidates.ts",
+        "action": "modify"
+      },
+      "states": [
+        "dark",
+        "zh-en"
+      ]
+    }
+  ],
+  "functionCensus": [
+    {
+      "function": "空视频卡一步接进自己的图",
+      "before": "没有一步路：要先找到左「+」→「从素材库添加…」，或先导入再手动连线",
+      "after": "try.own-image",
+      "placement": "direct",
+      "ifRemoved": "想用自己角色图的人点「图生视频」，拿到的是一张要生成的空图片卡"
+    },
+    {
+      "function": "图生视频（先建空图片卡当首帧）",
+      "before": "「试试」第一项",
+      "after": "try.row-wrap",
+      "placement": "direct",
+      "ifRemoved": "想先生成首帧再出视频的人少一步结构（备选 B 提议用「添加图片」替换它，属删功能，交用户）"
+    },
+    {
+      "function": "首尾帧（建两张空图片卡）",
+      "before": "「试试」第二项",
+      "after": "try.row-wrap",
+      "placement": "direct",
+      "ifRemoved": "首尾帧要手动建两张卡、各连一次、各改角色"
+    },
+    {
+      "function": "给卡加输入：从素材库选或上传（左「+」菜单）",
+      "before": "左环「+」→「从素材库添加…」打开 AssetPicker",
+      "after": "flow.asset-picker",
+      "placement": "menu",
+      "frequency": "不知道",
+      "peerPlacement": "同类画布把参考放进节点靠连线或提示词 @；上传入口在底部输入框旁「＋」",
+      "ifRemoved": "已有卡要补参考图时没有就近入口"
+    },
+    {
+      "function": "给卡加输入：生成框参考行「+」",
+      "before": "生成框参考行「+」打开同一个 AssetPicker",
+      "after": "flow.asset-picker",
+      "placement": "direct",
+      "ifRemoved": "选中卡写提示词时要补图得离开生成框"
+    }
+  ],
+  "components": [
+    "src/workbench/generationCanvas/quickActions/NodeTryList.tsx",
+    "src/workbench/generationCanvas/quickActions/nodeTryRecipes.ts"
+  ],
+  "appearsIn": [
+    {
+      "place": "生成画布图片 / 视频空卡（单选展开指导时）",
+      "files": [
+        "src/workbench/generationCanvas/nodes/render/CardCommon.tsx"
+      ],
+      "board": "VideoTryOwnImage",
+      "element": "try.own-image"
+    },
+    {
+      "place": "设计实验室 ui-shell 空态清单（挂生产 NodeTryList 本体）",
+      "files": [
+        "src/devlab/uiShellLab.tsx"
+      ],
+      "board": "VideoTryOwnImage",
+      "element": "try.own-image"
+    }
+  ],
+  "priorDecisions": [
+    {
+      "what": "空节点「试试」：用 2–3 个创作任务替换操作说明；只搭结构、不生成、不花钱，一个配方一步撤销",
+      "source": "2026-10-08 用户拍板 ③（nodeTryRecipes.ts 注释）",
+      "stillValid": "算数：新配方守同一约束（noMoneyDoor 扫整个目录）"
+    },
+    {
+      "what": "「试试」纯文字按钮、「·」分隔、永远单行，不靠 JS 量",
+      "source": "2026-10-08 设计画布拍板稿（NodeTryList.tsx 注释）",
+      "stillValid": "待拍板：英文 260 卡三项放不下，推荐改成「放不下才折行」；不改就只能不加第三项"
+    },
+    {
+      "what": "只列点了真会发生一件还成立的事的配方；按钮上写的就是会变成的方式（图生视频 / 首尾帧，与底栏方式格同名）",
+      "source": "2026-11-12 验收 C2（nodeTryRecipes.ts 注释）",
+      "stillValid": "前半句照守（同一个 recipeHolds）；后半句本板偏离：「添加图片」说的是放进来什么，不是方式名，因为方式由模型能力算，可能是全能参考也可能是图生视频。备选「全能参考」守这条，代价见板 03"
+    },
+    {
+      "what": "需求 1b：视频卡「试试」加「用自己的图做参考」，复用入口 ③ 上传 → 建素材卡 → 连线，上传后聚焦提示词并插入 @",
+      "source": "docs/plan/2026-12-20-community-canvas-and-media-requests.md 切片 1b；PR #2080 协调采纳",
+      "stillValid": "算数；名字改成「添加图片」：260 宽卡放不下长名字，且要守 §1.8.1 规则 3"
+    },
+    {
+      "what": "按钮文字动词开头、≤4 字、不带「请 / 我的 / 使用 / 一下」",
+      "source": "docs/design/nomi-design-system.md §1.8.1 规则 3",
+      "stillValid": "算数：因此不用上游卡的「用自己的图做参考」和本板初稿的「用我的图」，改「添加图片 / Add image」"
+    },
+    {
+      "what": "一功能一个家：同一动作只留一个规范入口，快捷键和手势算加速器",
+      "source": "docs/design/nomi-design-system.md §1.5.2 第 1 条",
+      "stillValid": "算数；本板立场：「添加图片」不是第三个上传入口，而是在空卡上打开已有的那一个素材选择器（同一个 AssetPicker、同一条 addAssetInput / addUploadedInput），只在空卡出现、有了输入就消失，和剪辑卡空态「素材库」同一类。协调若判它算第三个家，就走备选 B（替换「图生视频」）"
+    }
+  ],
+  "appearsInExcluded": [
+    {
+      "file": "src/workbench/generationCanvas/nodes/ClipNode.tsx",
+      "reason": "只取 ClipEmptyTry（剪辑卡空态一行），不渲染视频卡「试试」"
+    }
+  ]
+}

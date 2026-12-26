@@ -1,0 +1,300 @@
+{
+  "board": "MediaRefEntryNaming",
+  "approvedOn": "2026-12-20",
+  "stage": "explored",
+  "approval": {
+    "status": "待拍板",
+    "approver": "Mac 协调（小界面当轮定）",
+    "quote": "「1a、1b 动码前出拍板图，属于小界面改动，我来批。」（Mac 协调，PR #2080 评论，2026-12-20）本目录是按社区三需求设计卡切片 1a / 1b 出的样张与清单草案，拍板前 stage=explored。",
+    "canvas": "设计画布「Nomi 1a/1b · 上传入口改名 + 视频卡「添加图片」」（私有，仓库主人可开）；源码原样存 source/，preview/ 是本机 Chromium 对 source/ 的静帧渲染（Inter Variable + PingFang SC）"
+  },
+  "artboards": [
+    "B01-entry",
+    "B02-options"
+  ],
+  "designIntent": "导入意图（canvasToolbarModel 的 import-file）四个读者统一换名字：菜单项「上传图片或视频…」，悬停与读屏「上传图片或视频」，空画布起步格「上传」；列表「+ 新建」行尾「图 · 视频 · 音频」删掉。生成段只改和它撞词的两颗悬停：「图片节点」→「生成图片」、「视频节点」→「生成视频」。不挪位置、不换图标、不加控件、不改数据。",
+  "priorArt": [
+    {
+      "kind": "same-surface",
+      "product": "TapNow",
+      "screenshotSha256": "baea15472547d5885c4e406a340a90855d7ea439a0208fe60c9cd1ae271bc00c",
+      "seenOn": "2026-12-20",
+      "differences": [
+        {
+          "what": "它把「上传」放在底部输入框旁「＋」菜单里，和生成项、「附件」混在一张菜单；我们的导入意图是加节点条上单独一颗钮，菜单里自成「导入」段",
+          "why": "一功能一个家：Nomi 的导入意图表已经有四个读者（底部条、右键 / Tab 菜单、空画布起步格、列表「+ 新建」），只改名字，不挪位置"
+        },
+        {
+          "what": "它的上传收图片、视频、声音和文档；我们的名字只写「图片或视频」",
+          "why": "Nomi 画布选择器只收 image/* 和 video/*，音频的家是时间轴；名字不能许诺收不进的东西"
+        },
+        {
+          "what": "它的动词是「上传」，我们推荐同一个动词，并把要放的东西（图片或视频）写进名字",
+          "why": "社区反馈的根因是名词错位：想放图的人去找「图片」这个词；把这个词放进入口名字里，才找得到"
+        }
+      ],
+      "screenshotNote": "截的是公开文档页 docs.tapnow.ai/zh/docs/new-canvas/add-files-and-assets（2026-12-20）；应用内要登录，没截到应用内的图（缺口）。截图存在仓库外。"
+    },
+    {
+      "url": "https://docs.comfy.org/built-in-nodes/LoadImage",
+      "takeaway": "纯图片节点只输出图像（和可选蒙版），没有描述字段；描述靠单独的文本编码节点连进下游",
+      "decisionImpact": "确认了：不新建「图 + 描述」合体节点，也不给素材卡加描述，描述只放下游"
+    },
+    {
+      "url": "https://docs.tapnow.ai/zh/docs/new-canvas/generate-on-a-node",
+      "takeaway": "把其他节点作为参考：连到这个节点上，或在提示词里输入 @ 选它们（2026-12-20 读）",
+      "decisionImpact": "确认了：1b 接线 + @ 两条都走，和同类一致"
+    },
+    {
+      "url": "https://help.runwayml.com",
+      "takeaway": "缺口：2026-12-20 抓取返回 403，没读到 Workflows 的输入节点怎么叫；LibTV 更新日志页（libtv.com/feature-updates）正文没渲染出来，首页只写了「上传参考图」",
+      "decisionImpact": "没有影响任何决定；记为缺口"
+    }
+  ],
+  "boundarySheet": [
+    {
+      "where": "空画布起步格 · 导入那一格的名字",
+      "max": "68px 宽格；推荐「上传」40.8px（Upload 40.8px），备选「上传素材」49px，今天「Import file」59.7px",
+      "source": "CanvasEmptyState.tsx TILE_CLASS w-[68px]；Inter 12px 本机实测",
+      "layout": "单行居中；超宽不许，所以长名字只给菜单和悬停",
+      "board": "MediaRefEntryNaming",
+      "element": "entry.empty-canvas.import-tile"
+    },
+    {
+      "where": "右键 / Tab 菜单与列表「+ 新建」菜单 · 导入项",
+      "max": "英文「Upload image or video…」13px 155.4px",
+      "source": "本机 canvas 实测；菜单宽由内容派生（§1.5.2 第 4 条）",
+      "layout": "菜单随内容变宽，不截断、不换行",
+      "board": "MediaRefEntryNaming",
+      "element": "entry.menu.import-item"
+    }
+  ],
+  "elements": [
+    {
+      "id": "entry.dock.import-tooltip",
+      "label": "底部加节点条上传钮：悬停与读屏名「上传图片或视频 / Upload image or video」（今天「导入文件 / Import file」）；字串在 i18n canvas.importFileAction（src/i18n/resources.ts 中英两处）",
+      "anchor": "[data-board=\"entry.dock.import-tooltip\"]",
+      "status": "missing",
+      "owner": "社区需求 1 实现线（PR #2080 协调裁决：排在 2a、3a 之后，0.26 切分支后由 Mac2 派线）",
+      "component": {
+        "file": "src/workbench/generationCanvas/components/canvasAddIntentActions.tsx",
+        "action": "modify"
+      },
+      "states": [
+        "hover",
+        "dark",
+        "zh-en"
+      ]
+    },
+    {
+      "id": "entry.dock.generate-tooltips",
+      "label": "底部加节点条图片 / 视频钮：悬停（canvas.nodeName，今天「图片节点」）与读屏名（canvas.addNode，今天「添加图片节点」）一起改成「生成图片 / 生成视频」；声音、文字、剪辑不动",
+      "anchor": "[data-board=\"entry.dock.generate-tooltips\"]",
+      "status": "missing",
+      "owner": "社区需求 1 实现线（PR #2080 协调裁决：排在 2a、3a 之后，0.26 切分支后由 Mac2 派线）",
+      "component": {
+        "file": "src/workbench/generationCanvas/components/CanvasToolbar.tsx",
+        "action": "modify"
+      },
+      "states": [
+        "hover",
+        "dark",
+        "zh-en"
+      ]
+    },
+    {
+      "id": "entry.menu.import-item",
+      "label": "右键 / Tab 菜单「导入」段下：「上传图片或视频… / Upload image or video…」（今天「文件… / File…」）；字串在 canvas.importFile；段名「导入」不改（段名说东西从哪来，项名说动作）",
+      "anchor": "[data-board=\"entry.menu.import-item\"]",
+      "status": "missing",
+      "owner": "社区需求 1 实现线（PR #2080 协调裁决：排在 2a、3a 之后，0.26 切分支后由 Mac2 派线）",
+      "component": {
+        "file": "src/workbench/generationCanvas/components/canvasAddIntentActions.tsx",
+        "action": "modify"
+      },
+      "states": [
+        "hover",
+        "dark",
+        "zh-en",
+        "long-text"
+      ]
+    },
+    {
+      "id": "entry.list.import-item",
+      "label": "列表视图「+ 新建」菜单导入项：同一个字串「上传图片或视频…」，删掉行尾「图 · 视频 · 音频」；行尾提示键 generationList.createMenu.importHint 删掉（src/i18n/locales/generationList.ts）",
+      "anchor": "[data-board=\"entry.list.import-item\"]",
+      "status": "missing",
+      "owner": "社区需求 1 实现线（PR #2080 协调裁决：排在 2a、3a 之后，0.26 切分支后由 Mac2 派线）",
+      "component": {
+        "file": "src/workbench/generation/list/GenerationListParts.tsx",
+        "action": "modify"
+      },
+      "states": [
+        "hover",
+        "dark",
+        "zh-en"
+      ]
+    },
+    {
+      "id": "entry.empty-canvas.import-tile",
+      "label": "空画布起步格导入格：「上传 / Upload」（今天「导入文件 / Import file」）；读 intentCardLabel",
+      "anchor": "[data-board=\"entry.empty-canvas.import-tile\"]",
+      "status": "missing",
+      "owner": "社区需求 1 实现线（PR #2080 协调裁决：排在 2a、3a 之后，0.26 切分支后由 Mac2 派线）",
+      "component": {
+        "file": "src/workbench/generationCanvas/components/canvasAddIntentActions.tsx",
+        "action": "modify"
+      },
+      "states": [
+        "empty",
+        "dark",
+        "zh-en",
+        "narrow"
+      ]
+    },
+    {
+      "id": "entry.list.empty-bar",
+      "label": "空列表起步卡导入格：「上传 / Upload」（和空画布起步格同读 intentCardLabel）",
+      "anchor": "[data-board=\"entry.list.empty-bar\"]",
+      "status": "missing",
+      "owner": "社区需求 1 实现线（PR #2080 协调裁决：排在 2a、3a 之后，0.26 切分支后由 Mac2 派线）",
+      "component": {
+        "file": "src/workbench/generation/list/GenerationListParts.tsx",
+        "action": "modify"
+      },
+      "states": [
+        "empty",
+        "dark",
+        "zh-en"
+      ]
+    }
+  ],
+  "functionCensus": [
+    {
+      "function": "把自己的图片 / 视频放上画布",
+      "before": "底部条上传钮（悬停「导入文件」）、右键菜单「导入 · 文件…」、空画布「导入文件」、列表「文件…」",
+      "after": "entry.menu.import-item",
+      "placement": "direct",
+      "ifRemoved": "想放自己的图的人只能拖文件，找不到入口，就去点「图片」，拿到一张要生成的卡"
+    },
+    {
+      "function": "新建一张生成图片 / 视频的卡",
+      "before": "悬停「图片节点 / 视频节点」",
+      "after": "entry.dock.generate-tooltips",
+      "placement": "direct",
+      "ifRemoved": "没法从加节点条起一张生成卡"
+    },
+    {
+      "function": "列表菜单行尾提示能导入哪些类型",
+      "before": "「图 · 视频 · 音频」",
+      "after": "entry.list.import-item",
+      "placement": "dropped",
+      "ifRemoved": "不会做错：新名字本身已经写了「图片或视频」；旧提示还许诺了选择器收不进的音频"
+    }
+  ],
+  "components": [
+    "src/workbench/generationCanvas/components/canvasAddIntentActions.tsx",
+    "src/workbench/generationCanvas/components/CanvasToolbar.tsx",
+    "src/workbench/generation/list/GenerationListParts.tsx"
+  ],
+  "appearsIn": [
+    {
+      "place": "生成画布底部加节点条（悬停与读屏）",
+      "files": [
+        "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlowOverlays.tsx"
+      ],
+      "board": "MediaRefEntryNaming",
+      "element": "entry.dock.import-tooltip"
+    },
+    {
+      "place": "生成画布底部加节点条图片 / 视频钮悬停",
+      "files": [
+        "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlowOverlays.tsx"
+      ],
+      "board": "MediaRefEntryNaming",
+      "element": "entry.dock.generate-tooltips"
+    },
+    {
+      "place": "生成画布右键 / Tab 加节点菜单（NodeAddMenu）",
+      "files": [
+        "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlowOverlays.tsx"
+      ],
+      "board": "MediaRefEntryNaming",
+      "element": "entry.menu.import-item"
+    },
+    {
+      "place": "空画布起步格",
+      "files": [
+        "src/workbench/generationCanvas/components/CanvasEmptyState.tsx"
+      ],
+      "board": "MediaRefEntryNaming",
+      "element": "entry.empty-canvas.import-tile"
+    },
+    {
+      "place": "列表视图「+ 新建」菜单与空列表起步卡",
+      "files": [
+        "src/workbench/generation/list/GenerationListView.tsx"
+      ],
+      "board": "MediaRefEntryNaming",
+      "element": "entry.list.import-item"
+    },
+    {
+      "place": "设计实验室 canvas-add-menu 屏（生产 CanvasToolbar 本体）",
+      "files": [
+        "src/devlab/designLab/canvasAddMenu/states/01-add-menu.tsx"
+      ],
+      "board": "MediaRefEntryNaming",
+      "element": "entry.dock.import-tooltip"
+    },
+    {
+      "place": "列表视图空列表起步卡（ListCreateBar）",
+      "files": [
+        "src/workbench/generation/list/GenerationListView.tsx"
+      ],
+      "board": "MediaRefEntryNaming",
+      "element": "entry.list.empty-bar"
+    }
+  ],
+  "priorDecisions": [
+    {
+      "what": "需求 1 判「改现有」：不新建节点种类，素材卡就是纯图片节点，入口改名提升发现性；文案在拍板图里定",
+      "source": "docs/plan/2026-12-20-community-canvas-and-media-requests.md 切片 1a；PR #2080 协调采纳",
+      "stillValid": "算数；本板更正卡上两处事实：加节点条在底部正中，不在左缘；名字里不写「声音」"
+    },
+    {
+      "what": "加节点条是内容区底部正中一条横排（图片 视频 声音 文字 剪辑 | 导入 +）",
+      "source": "docs/design/boards/2026-10-08/Main.board.json（CanvasToolbar.tsx 注释引用）",
+      "stillValid": "算数：本板不挪位置"
+    },
+    {
+      "what": "空画布起步行 = 常驻那几样 + 更多，同一张意图表",
+      "source": "docs/design/boards/2026-10-08/EmptyStates.board.json canvas.empty.starter-row",
+      "stillValid": "算数：只换导入格的字"
+    },
+    {
+      "what": "列表视图新建 / 导入复用画布同一张意图表（B1 拍板）",
+      "source": "docs/design/boards/2026-11-29-list-detail/ListB1.board.json；GenerationListParts.tsx 注释",
+      "stillValid": "算数：同一字串，跟着改"
+    },
+    {
+      "what": "画布选择器只收图片 / 视频，音频的家是素材库 → 时间轴",
+      "source": "canvasAddIntentActions.tsx useLocalFilePicker 注释",
+      "stillValid": "算数：所以名字不写声音"
+    },
+    {
+      "what": "按钮 / 菜单动作词全 app 一个词，规范词进 GLOSSARY「动作词」表",
+      "source": "docs/design/nomi-design-system.md §1.8.1 规则 3；docs/GLOSSARY.md 动作词表",
+      "stillValid": "算数；表里还没有「上传 / 导入」，建议实现线把「上传」（Upload）登记为把本机文件放进项目的规范动词，段名「导入」是分组名不是按钮文案"
+    }
+  ],
+  "appearsInExcluded": [
+    {
+      "file": "src/workbench/generation/list/GenerationListCard.tsx",
+      "reason": "只取 ListCardMedia / ListStatusTag，不渲染导入意图"
+    },
+    {
+      "file": "src/workbench/generation/list/GenerationListDetail.tsx",
+      "reason": "只取 ListStatusTag，不渲染导入意图"
+    }
+  ]
+}
