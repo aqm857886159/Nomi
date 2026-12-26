@@ -46,18 +46,21 @@ export function MentionContent({ item }: { item: MentionSuggestionItem }) {
       <span className={cn('relative size-7 shrink-0 select-none overflow-hidden rounded-nomi-sm bg-nomi-ink-05 flex items-center justify-center')} aria-hidden>
         <AssetThumb asset={displayAsset(item.url, item.kind ?? 'image', item.label, item.thumbnailUrl)} playSize={12} face />
       </span>
-      <span className={cn('min-w-0 truncate text-micro leading-none text-nomi-ink-80')}>{item.label}</span>
+      <span className="flex min-w-0 flex-1 items-center gap-2">
+        <span className="truncate text-micro leading-none text-nomi-ink-80">{item.label}</span>
+        {item.role && item.group !== 'current' ? (
+          <span data-board="tab.role" className="shrink-0 text-micro leading-none text-nomi-ink-60">
+            {t(`storyboardEditor.anchor.kind.${item.role}`)}
+          </span>
+        ) : null}
+      </span>
       {item.group === 'current' ? (
-        <span className={cn('ml-auto shrink-0 rounded-nomi-sm bg-nomi-accent-soft px-[5px] py-[2px] text-micro text-nomi-accent')}>
+        <span className={cn('shrink-0 rounded-nomi-sm bg-nomi-accent-soft px-[5px] py-[2px] text-micro text-nomi-accent')}>
           {(item.kind ?? 'image') === 'image'
             ? t('assetLibrary.referenceImageIndexed', { index: (item.index ?? 0) + 1 })
             : item.kind === 'video'
               ? t('assetLibrary.referenceVideoIndexed', { index: (item.index ?? 0) + 1 })
               : t('assetLibrary.referenceAudioIndexed', { index: (item.index ?? 0) + 1 })}
-        </span>
-      ) : item.role ? (
-        <span data-board="tab.role" className="shrink-0 text-micro leading-none text-nomi-ink-60">
-          {t(`storyboardEditor.anchor.kind.${item.role}`)}
         </span>
       ) : null}
     </>

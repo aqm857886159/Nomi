@@ -5126,6 +5126,10 @@
       "reason": "素材库界面：项目素材的浏览、分组、拖入画布"
     },
     {
+      "path": "src/workbench/assets/faceView.ts",
+      "reason": "角色卡的小图只取脸，创作者靠脸认人。找脸用 Chromium 自带的 FaceDetector（Mac 走 Vision，Windows 走系统找脸），不自写识别；这里只写定妆图里几张脸取哪一张、四周留多少"
+    },
+    {
       "path": "src/workbench/assets/importAudioToLibrary.ts",
       "reason": "素材库界面：项目素材的浏览、分组、拖入画布"
     },
