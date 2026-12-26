@@ -11,6 +11,7 @@ import { absolutePathFromLocalAssetUrl } from "../assets/localAssetFile";
 import { listProjectAssets } from "../assets/projectAssetStore";
 import { writeJsonFileAtomic } from "../jsonFile";
 import { firstString, isJsonRecord } from "../jsonUtils";
+import { logError } from "../logging/logger";
 import { projectDirById, readProject } from "../projects/repository";
 import type { TranscriptStatus } from "../shared/agentCapabilities/transcriptRead";
 import type { TranscriptErrorCode } from "../shared/observability/errorTaxonomyDomains";
@@ -333,6 +334,10 @@ export function readCachedTranscriptAsset(
   return null;
 }
 
+/**
+ * 转写是花过钱的：先记进内存再落盘。盘写不进去（满了 / 只读 / 被别的程序占着）只是少一份下次省钱的缓存，记一笔日志，
+ * 这一次已经拿到手的字幕照常交出去——不许因为缓存把它说成失败。
+ */
 export function persistCachedTranscriptAsset(projectId: string, asset: TranscriptAsset): string | undefined {
   if (asset.status !== "complete" && asset.status !== "no_audio") return undefined;
   const projectDir = existingProjectDir(projectId);
@@ -341,10 +346,14 @@ export function persistCachedTranscriptAsset(projectId: string, asset: Transcrip
   const keys = Array.from(new Set([asset.sourceAssetId, asset.sourceUrl].filter(Boolean)));
   let primaryPath: string | undefined;
   for (const key of keys) {
-    const filePath = transcriptCacheFilePath(projectDir, key);
-    writeJsonFileAtomic(filePath, asset);
     memoryTranscriptCache.set(`${projectDir}::${key}`, asset);
-    if (!primaryPath) primaryPath = filePath;
+    try {
+      const filePath = transcriptCacheFilePath(projectDir, key);
+      writeJsonFileAtomic(filePath, asset);
+      if (!primaryPath) primaryPath = filePath;
+    } catch (error) {
+      logError("tasks", "deconstruct.transcript-cache-write-failed", error, { projectId });
+    }
   }
   return primaryPath;
 }

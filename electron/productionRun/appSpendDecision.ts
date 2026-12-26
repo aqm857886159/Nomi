@@ -34,9 +34,13 @@ export async function askForAppSpend(
   return reply?.confirmed === true;
 }
 
-/** Browser and certification operations have caller-owned unique IDs. A replay never starts another attempt. */
+/**
+ * Browser and certification operations have caller-owned unique IDs. A replay never starts another attempt.
+ * Both hand over the shell's own `runTask`, the same one the canvas and the model trial use: every request it makes is on
+ * the hand-off ledger, so a request stopped on this machine is recorded as not sent instead of "outcome unknown".
+ */
 export function claimAppTask(operationId: string, request: AppSpendRequest & { source: AppSpendSource }) {
-  const intent = createSubmissionIntent({ root: path.join(getSettingsRoot(), "app-executions"), scope: [operationId], operationId });
+  const intent = createSubmissionIntent({ root: path.join(getSettingsRoot(), "app-executions"), scope: [operationId], operationId, networkTransport: "app-fetch" });
   const claimed = intent.claim(request);
   if (!claimed.owned) throw new Error("App task already claimed");
   return {

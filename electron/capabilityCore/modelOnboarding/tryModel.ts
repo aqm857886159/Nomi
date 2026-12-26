@@ -11,6 +11,7 @@ import path from "node:path";
 import { getSettingsRoot } from "../../settings/settingsRoot";
 import { createSubmissionIntent, SubmissionDeclinedError, type SubmissionIntentReceipt } from "../../productionRun/submissionIntent";
 import { ProductionRunLockBusyError } from "../../productionRun/productionRunLock";
+import { endedBeforeAcceptance } from "../../shared/productionSubmissionActions";
 import { RendererUnavailableError } from "../rendererBridge";
 import { sanitizedAdapterJson, redactAdapterSecrets } from "../../providerAdapter/redaction";
 import type { FetchTaskResultFn, RunTaskFn } from "../core";
@@ -274,14 +275,25 @@ export async function tryModel(
       return withSubmission({ ok: false, code: "needs_input", message: "The user has not confirmed this submission in Nomi.",
         nextAction: "Open Nomi and confirm the generation card before requesting this trial again. The provider's own console can confirm nothing arrived." }, current);
     }
-    if (current.accepted !== "not_sent") return withSubmission(submissionUnknown(redactAdapterSecrets(String(submitted.error), 300), current.attemptId), current);
+    if (!endedBeforeAcceptance(current)) return withSubmission(submissionUnknown(redactAdapterSecrets(String(submitted.error), 300), current.attemptId), current);
     if (matchNomiErrorCode(String(submitted.error)) === "asset-upload-failed") {
       return withSubmission({ ok: false, code: "provider_failed", message: desktopT("assetUpload.hostingDisabled"), nextAction: desktopT("assetUpload.retryAfterSettings") }, current);
     }
-    return withSubmission({ ok: false, code: "provider_failed", message: `Nothing was sent or the provider explicitly rejected the submission: ${redactAdapterSecrets(String(submitted.error), 512)}`,
-      nextAction: `${current.allowedActions.includes("retry") ? "It is safe to retry once; fix the named problem first." : `The retry budget is exhausted. Ask the user before passing newAttemptOf=${current.attemptId}.`} The provider's own console can confirm nothing arrived.` }, current);
+    return withSubmission({ ok: false, code: "provider_failed", message: `${NO_ORDER[current.accepted === "rejected" ? "rejected" : "not_sent"]} ${redactAdapterSecrets(String(submitted.error), 512)}`,
+      nextAction: `${current.allowedActions.includes("retry") ? "It is safe to retry once; fix the named problem first." : `The retry budget is exhausted. Ask the user before passing newAttemptOf=${current.attemptId}.`}${consoleHint(current)}` }, current);
   }
   return observeIntent(deps, intent, submitted.value, Math.max(0, budgetMs - (Date.now() - startedAt)), true);
+}
+
+/** Two different facts, never one sentence: the order stayed on this machine, or it arrived and was turned down. */
+const NO_ORDER = {
+  not_sent: "Nothing was sent to the provider.",
+  rejected: "The submission was sent and the provider refused it.",
+} as const;
+
+/** Only an order that never left this machine leaves nothing on the provider's side. */
+function consoleHint(receipt: SubmissionIntentReceipt): string {
+  return receipt.accepted === "not_sent" ? " The provider's own console can confirm nothing arrived." : "";
 }
 
 function withSubmission<T extends OnboardingResult | OnboardingFailure>(result: T, receipt: SubmissionIntentReceipt): T {
@@ -294,8 +306,8 @@ function withSubmission<T extends OnboardingResult | OnboardingFailure>(result: 
 async function observeIntent(deps: TryModelDeps, intent: ReturnType<typeof createSubmissionIntent>, receipt: SubmissionIntentReceipt, remainingBudget?: number, submittedNow = false): Promise<OnboardingResult | OnboardingFailure> {
   if (receipt.recordDamage) return withSubmission(recordUnreadable(receipt), receipt);
   if (!receipt.result || !receipt.request) {
-    if (receipt.accepted === "not_sent") return withSubmission({ ok: false, code: "provider_failed",
-      message: "The previous submission was not sent or was explicitly rejected.", nextAction: `${receipt.allowedActions.includes("retry") ? "A bounded retry is available." : `Ask the user to authorize a new attempt with newAttemptOf=${receipt.attemptId}.`} The provider's own console can confirm nothing arrived.` }, receipt);
+    if (endedBeforeAcceptance(receipt)) return withSubmission({ ok: false, code: "provider_failed",
+      message: NO_ORDER[receipt.accepted === "rejected" ? "rejected" : "not_sent"], nextAction: `${receipt.allowedActions.includes("retry") ? "A bounded retry is available." : `Ask the user to authorize a new attempt with newAttemptOf=${receipt.attemptId}.`}${consoleHint(receipt)}` }, receipt);
     return withSubmission(submissionUnknown("The original submission has no completed receipt yet; repeated calls return this same order.", receipt.attemptId), receipt);
   }
   const { vendor: vendorKey, model: modelKey, kind: taskKind, prompt } = receipt.request;

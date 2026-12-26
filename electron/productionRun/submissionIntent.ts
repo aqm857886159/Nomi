@@ -16,7 +16,7 @@ import type { RunTaskFn } from "../capabilityCore/core";
 import type { RunApprovedAdmission } from "../tasks/taskSpend";
 import { SubmissionNotDispatchedError } from "./submissionOutbox";
 import { observeSubmissionHandoffs } from "../outboundDispatchEvidence";
-import { submissionActions, type SubmissionActionProjection } from "../shared/productionSubmissionActions";
+import { endedBeforeAcceptance, submissionActions, type SubmissionActionProjection } from "../shared/productionSubmissionActions";
 import { PRODUCTION_RUN_SCHEMA_VERSION, type ProductionJob, type ProductionRun, type RunCommand } from "./productionRunTypes";
 
 export class SubmissionDeclinedError extends Error {}
@@ -252,7 +252,7 @@ export function createSubmissionIntent(input: { root: string; scope: readonly st
       quiet?.release();
       const priorRequest = previousReceipt?.request;
       const priorOutcomeUnknown = retry ? !!priorRequest?.priorOutcomeUnknown
-        : explicitNew && (!previousReceipt || !!damage || previousReceipt.accepted === "unknown" || (previousReceipt.accepted === "not_sent" && !!priorRequest?.priorOutcomeUnknown));
+        : explicitNew && (!previousReceipt || !!damage || previousReceipt.accepted === "unknown" || (endedBeforeAcceptance(previousReceipt) && !!priorRequest?.priorOutcomeUnknown));
       if (explicitNew || (retry && priorRequest?.explicitNew)) request = { ...request, explicitNew: true, spendDecidedBy: "user" };
       // The mode is read at every attempt. A retry skips the person only when full-auto held at both ends,
       // so neither turning full-auto off nor turning it on after a human decision slips past the card.

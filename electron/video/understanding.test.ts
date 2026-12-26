@@ -121,7 +121,7 @@ vi.mock("../textTaskRunner", () => ({
 }));
 
 import { writeAsset } from "../assets/projectAssetStore";
-import { readProject, saveProject } from "../projects/repository";
+import { projectDirById, readProject, saveProject } from "../projects/repository";
 import { deconstructVideo } from "./deconstructVideo";
 import {
   TranscriptServiceError,
@@ -320,6 +320,30 @@ describe("understanding.ts · single transcription owner", () => {
     expect(recomputed.fromCache).toBe(false);
     expect(recomputed.segments[0].text).toBe("Updated dialogue");
     expect(state.audioTaskCalls).toHaveLength(2);
+  });
+
+  it("a transcript that was paid for is handed over even when the cache cannot be written", async () => {
+    const project = setupProjectWorld();
+    await setProjectFps(project.id, 30);
+    const video = writeVideoAsset(project.id, "talk.mp4", "video-bytes");
+    // The cache folder cannot be created: a file sits where the folder should be.
+    const cacheRoot = path.join(projectDirById(project.id)!, ".nomi", "cache");
+    fs.mkdirSync(cacheRoot, { recursive: true });
+    fs.writeFileSync(path.join(cacheRoot, "transcripts"), "in the way");
+
+    const ask = () => transcribeProjectAsset({
+      projectId: project.id,
+      sourceAssetId: video.id,
+      signal: new AbortController().signal,
+      authorizeSpend: async () => ({ grantId: "grant-1", nodeId: "node-1" }),
+    });
+    const first = await ask();
+    expect(first.asset.status).toBe("complete");
+    expect(first.segments.length).toBeGreaterThan(0);
+    expect(first.cachedPath).toBeUndefined();
+    // Asking again must not pay again.
+    expect((await ask()).fromCache).toBe(true);
+    expect(state.audioTaskCalls).toHaveLength(1);
   });
 
   it("never pretends untimed ASR output is complete and reports failure state honestly", async () => {

@@ -207,6 +207,7 @@ describe("shared durable submission intent", () => {
     await expect(open().submit(retry, async () => { throw new SubmissionNotDispatchedError(new Error("never sent"), "never_reached_network"); })).rejects.toThrow();
     expect(open().claim(request).owned).toBe(false);
     expect((await anotherHost()).owned).toBe(false);
+    expect(open().read()?.accepted).toBe("not_sent");
     expect(open().read()?.allowedActions).not.toContain("retry");
   });
 
@@ -259,6 +260,9 @@ describe("shared durable submission intent", () => {
     const error = Object.assign(new Error("provider response"), { providerAnswer });
     await expect(intent.submit(first, async () => { throw error; })).rejects.toThrow();
     expect(intent.read()?.allowedActions.includes("retry")).toBe(retry);
+    // The order arrived and was turned down. It must never be told as "nothing was sent".
+    expect(intent.read()?.accepted === "rejected").toBe(retry);
+    expect(intent.read()?.accepted).not.toBe("not_sent");
     expect(open().claim(request).owned).toBe(retry);
   });
 
