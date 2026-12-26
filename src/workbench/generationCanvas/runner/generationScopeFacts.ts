@@ -106,6 +106,17 @@ export function canvasScopeUnselectableReasons(intent: GenerationScopeIntent, no
   return unselectableScopeReasons(intent, nodes.filter((node) => wanted.has(node.id)).map((node) => itemOf(node, busy)))
 }
 
+/** 问价那一刻这个节点最近一次运行是哪一次；还没有节点 → null。 */
+export type RunAtAsk = Readonly<{ id: string; runId: string | undefined }> | null
+export const runAtAsk = (node: GenerationCanvasNode | null | undefined): RunAtAsk => (node ? { id: node.id, runId: node.runs?.[0]?.id } : null)
+
+/** 点确认时还是问价那一刻的样子吗。卡开着时他在节点上单独出过的（出完了也算），归那一次，不归这张卡。 */
+export function noRunSinceAsk(node: GenerationCanvasNode | null | undefined, asked: RunAtAsk): boolean {
+  if (!node) return !asked
+  if (!asked || node.id !== asked.id) return !node.runs?.length
+  return node.runs?.[0]?.id === asked.runId
+}
+
 /** 单发浮框的「还要先补哪几张参考」（浮框提示与 ↑ 共用主人的同一个判据）。 */
 export function collectUngeneratedReferenceAncestors(nodeId: string, graph: ScopeGraph): string[] {
   return ungeneratedReferenceUpstream(nodeId, { items: graph.nodes.map((node) => ({ id: node.id, hasResult: hasUsableResult(node) }) as ScopeItemFacts), edges: inputEdges(graph) })

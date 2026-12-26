@@ -14,7 +14,7 @@ import { confirmGenerationSpend, describeGenerationCost, generationCostContextFo
 import { canvasOpenRuns, consentCanvasShots, withdrawCanvasShots } from '../../api/taskApi'
 import { approveCanvasRequests, consentRecordIds, consentsOf, type CanvasConsent, type CanvasConsents } from '../runner/approvedCanvasRequest'
 import { narrowGenerationScope, type GenerationScopePlan, type ScopeFacts } from '../../../../electron/shared/agentCapabilities/generationShotScope'
-import { scopeFactsOf, type ScopeGraph } from '../runner/generationScopeFacts'
+import { noRunSinceAsk, runAtAsk, scopeFactsOf, type ScopeGraph } from '../runner/generationScopeFacts'
 import type { GenerationRunOutcome } from '../runner/generationRunOutcome'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import i18n from '../../../i18n'
@@ -194,6 +194,9 @@ export async function confirmAndRunPlan(
   }
   let assertApprovedInputs = deferred ? undefined : captureApprovedGenerationInputs(ids)
   const nodesById = new Map(useGenerationCanvasStore.getState().nodes.map((n) => [n.id, n]))
+  // 卡开着时他在节点上单独出过的那一镜（还在出、已经出完都算）归那一次点击：确认后不再发、不再扣。草稿还没有节点，没有这回事。
+  const askedRuns = new Map(ids.map((id) => [id, runAtAsk(nodesById.get(id))]))
+  const stillThisCard = (id: string) => !askedRuns.has(id) || noRunSinceAsk(useGenerationCanvasStore.getState().nodes.find((node) => node.id === id), askedRuns.get(id) ?? null)
   const draftNodes = deferred ? deferred.draftNodes : ids.map((id) => nodesById.get(id)).filter((node): node is GenerationCanvasNode => Boolean(node))
   const draftKinds = new Set(draftNodes.map((node) => spendCostKind(node.kind)))
   const draftCostKind = draftKinds.size === 1 ? [...draftKinds][0] : draftKinds.size === 0 ? 'image' : 'mixed'
@@ -231,12 +234,19 @@ export async function confirmAndRunPlan(
     // 按用户在卡上勾的重建执行计划：取消的那一项不进计划、不开出价、不派发。派发前再读一次节点现状，打开卡之后在别处开始生成的不再派。
     // 再问共用主人（按此刻的事实：卡开着时在别处开始生成 / 变成可找回的不进；依赖重算）。
     const chosen = ids.filter((id) => checkedIds.has(id))
-    executionPlan = narrowGenerationScope(plan, chosen, scopeFactsOf(draftGraph(), { occupied }))
+    executionPlan = narrowGenerationScope(plan, chosen.filter(stillThisCard), scopeFactsOf(draftGraph(), { occupied }))
     if (executionPlan.members.length === 0) {
-      // 用户在卡上亲手去掉了全部 = 他的决定，不吵；没弹卡（不要确认的批）而默认一个都没勾 = 要说一句为什么没动静。
-      if (!toggled) reportCanvasFeedback(i18n.t('generationCommon.canvas.group.generateEmpty'), 'warning', { projectId: project.binding.projectId, identity: `batch-plan:itemized-empty:${selectableIds.slice().sort().join(':')}`, reason: 'empty', nodeIds: selectableIds })
-      return 'declined'
+      // 用户在卡上亲手去掉了全部 = 他的决定，不吵；没弹卡（不要确认的批）而默认一个都没勾、勾着的全在别处出过了 = 要说一句为什么没动静。
+      if (!toggled || chosen.length) reportCanvasFeedback(i18n.t('generationCommon.canvas.group.generateEmpty'), 'warning', { projectId: project.binding.projectId, identity: `batch-plan:itemized-empty:${selectableIds.slice().sort().join(':')}`, reason: 'empty', nodeIds: selectableIds })
+      return chosen.length ? 'nothing-to-run' : 'declined'
     }
+    ids = executionPlan.waves.flat()
+    if (ids.length === 0) {
+      reportBlockedPlan(executionPlan, project.binding.projectId)
+      return 'nothing-to-run'
+    }
+  } else if (!ids.every(stillThisCard)) {
+    executionPlan = narrowGenerationScope(executionPlan, executionPlan.members.filter(stillThisCard), scopeFactsOf(draftGraph(), { occupied }))
     ids = executionPlan.waves.flat()
     if (ids.length === 0) {
       reportBlockedPlan(executionPlan, project.binding.projectId)

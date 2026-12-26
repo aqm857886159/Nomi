@@ -17,7 +17,7 @@ import { anchorCarriesOwnMaterial, isVisualAnchor } from '../../../generationCan
 import { stableShotId, type PlanCreateNodesArgs } from '../../../generationCanvas/agent/storyboardPlan'
 import { applyCanvasToolCall } from '../../../generationCanvas/agent/applyCanvasToolCall'
 import { useGenerationCanvasStore } from '../../../generationCanvas/store/generationCanvasStore'
-import { hasSelectableCanvasScope, hasUsableResult, planCanvasGenerationScope, storyboardAnchorScopeItem } from '../../../generationCanvas/runner/generationScopeFacts'
+import { hasSelectableCanvasScope, hasUsableResult, noRunSinceAsk, planCanvasGenerationScope, runAtAsk, storyboardAnchorScopeItem, type RunAtAsk } from '../../../generationCanvas/runner/generationScopeFacts'
 import { classifyGenerationScope } from '../../../../../electron/shared/agentCapabilities/generationShotScope'
 import { confirmAndRunNode, regenerateNodeInPlace, type GenerationApprovalGuards, type GenerationConfirmationGuards, type DeferredNodeMaterialization } from '../../../generationCanvas/runner/generationRunController'
 import { batchPlacement } from '../../../generationCanvas/components/batchPlacement'
@@ -391,16 +391,14 @@ async function materializeAnchorCard(ctx: RowActionContext, anchor: PlanAnchor):
   return clientIdToNodeId[anchor.id] ?? null
 }
 
-type StoryboardShotRuns = readonly ({ id: string; runId: string | undefined } | null)[]
+type StoryboardShotRuns = readonly RunAtAsk[]
 
 /** Confirmation owns existing runs only; another action taking either node owns the whole shot. */
 function storyboardNodeRunUnclaimed(node: GenerationCanvasNode | null | undefined, before: StoryboardShotRuns[number] | undefined): boolean {
   if (before === undefined) return false
-  if (!node) return !before
   // 卡开着时开始生成 / 变可找回 / 被定了妆的，确认后不发——由共用主人按此刻的事实再判一次（shot-row 意图：灰行 = 不归这次确认）。
-  if (!hasSelectableCanvasScope('shot-row', [node.id], [node])) return false
-  if (!before || node.id !== before.id) return !node.runs?.length
-  return node.runs?.[0]?.id === before.runId
+  if (node && !hasSelectableCanvasScope('shot-row', [node.id], [node])) return false
+  return noRunSinceAsk(node, before)
 }
 
 function storyboardBatchShotUnclaimed(ctx: RowActionContext, shot: PlanShot, approved: StoryboardShotRuns | undefined): boolean {
@@ -453,11 +451,11 @@ export async function runStoryboardBatch(
   }
   const confirmedAnchorRuns = new Map(ctx.plan.anchors.map(anchor => {
     const node = anchorNodeFor(ctx, canvasState().nodes, anchor)
-    return [anchor.id, node ? { id: node.id, runId: node.runs?.[0]?.id } : null] as const
+    return [anchor.id, runAtAsk(node)] as const
   }))
   const confirmedShotRuns = new Map(rows.map(row => {
     const bound = existingRowBindings(ctx, row.shot)
-    return [stableShotId(row.shot), [bound.shotNode, bound.keyframeNode].map(node => node ? { id: node.id, runId: node.runs?.[0]?.id } : null)] as const
+    return [stableShotId(row.shot), [bound.shotNode, bound.keyframeNode].map(runAtAsk)] as const
   }))
   const confirmed: ConfirmedStoryboardBatch | null = landing?.placementOnly
     ? { rows: [...rows], anchors: [], skipped: 0, drafts: new Map() }
