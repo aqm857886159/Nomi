@@ -67,23 +67,23 @@ for (const screen of LAB_SCREEN_IDS.filter(id => !process.env.NOMI_DESIGN_LAB_SC
 
 describe('Linux paired', () => {
   it('builds both revisions with their exact lock even when neither matches the dispatcher', async () => {
-    const repoRoot = fs.realpathSync(makeTempDir('lab-build-lock-'))
-    const buildRoot = path.join(repoRoot, 'first')
-    for (const [root, lock] of [[repoRoot, 'dispatcher'], [buildRoot, 'historical']]) {
+    const dispatch = fs.realpathSync(makeTempDir('lab-build-lock-'))
+    const buildRoot = path.join(dispatch, 'first')
+    for (const [root, lock] of [[dispatch, 'dispatcher'], [buildRoot, 'historical']]) {
       fs.mkdirSync(path.join(root, 'node_modules'), { recursive: true })
       fs.writeFileSync(path.join(root, 'pnpm-lock.yaml'), lock)
       fs.writeFileSync(path.join(root, 'node_modules/build-tool'), lock)
     }
     const lab = 'tests/ux/design-lab'
-    fs.mkdirSync(path.join(repoRoot, lab), { recursive: true })
-    for (const name of ['design-lab.visual.spec.mjs', 'pairTolerance.mjs']) fs.writeFileSync(path.join(repoRoot, lab, name), 'this dispatch')
+    fs.mkdirSync(path.join(dispatch, lab), { recursive: true })
+    for (const name of ['design-lab.visual.spec.mjs', 'pairTolerance.mjs']) fs.writeFileSync(path.join(dispatch, lab, name), 'this dispatch')
     const git = (_, args) => {
       if (args[1] !== 'add') return
       fs.mkdirSync(path.join(args[3], lab), { recursive: true })
       fs.writeFileSync(path.join(args[3], 'pnpm-lock.yaml'), args[4])
     }
-    const options = { repoRoot, buildRoot, tempRoot: repoRoot, git }
-    const preparing = preparedLab(repoRoot)
+    const options = { repoRoot: dispatch, buildRoot, tempRoot: dispatch, git }
+    const preparing = preparedLab(dispatch)
     for (const commit of ['historical', 'dispatcher']) {
       await withBaselineSource({ ...options, commit, preparing }, async source => {
         expect(fs.readFileSync(path.join(source, 'node_modules/build-tool'), 'utf8')).toBe(commit)
