@@ -25,7 +25,7 @@ import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { LEDGER_PATH, boundaryIdentity, readLedger, retirementHasProof } from './boundary-owners.mjs'
+import { boundaryIdentity, readLedger, readLedgerAtRef, retirementHasProof } from './boundary-owners.mjs'
 import {
   CONCEPT_OWNERS_SINCE,
   definitionSymbols,
@@ -156,15 +156,19 @@ export function loadReference(repoRoot, environment) {
   const baseline = show(BASELINE_PATH)
   if (baseline.invalid) return { error: `参照提交上的基线不是合法 JSON：${baseline.invalid}` }
   // 参照提交上的边界主人台账：只用来认「这一行退役那时就在」（退役凭据，boundary-owners.mjs 的 retirementHasProof）。
-  const ledgerAtRef = show(LEDGER_PATH)
-  if (ledgerAtRef.invalid) return { error: `参照提交上的边界主人台账不是合法 JSON：${ledgerAtRef.invalid}` }
+  let ledgerAtRef
+  try {
+    ledgerAtRef = readLedgerAtRef(repoRoot, ref)
+  } catch (error) {
+    return { error: `参照提交上的边界主人台账读不了：${error instanceof Error ? error.message : String(error)}` }
+  }
   let registry
   try {
     registry = loadConceptRegistry(repoRoot, { ref })
   } catch (error) {
     return { error: `参照提交上的登记表读不了：${error instanceof Error ? error.message : String(error)}` }
   }
-  const rowsAtRef = ledgerAtRef.value?.retirements
+  const rowsAtRef = ledgerAtRef?.retirements
   let treeAtRef = null
   return {
     ref,

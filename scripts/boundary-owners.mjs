@@ -12,8 +12,11 @@
 //     那是搬了家，不是台账条目自己好了——这时接着核新锚。
 // 「谁定义了这个符号」只有 concept-owners-scan 的 collectDefinitions（TypeScript 解析）一个答案，check:concept-owners 也用它。
 import fs from "node:fs";
+import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 import path from "node:path";
+
+import { readEntryDirectoryAtRef } from "./lib/entryDirectory.mjs";
 
 // 懒加载 concept-owners-scan.mjs（含 10 MB typescript 编译器），让只调 readLedger 的轻量钩子零 AST 冷启动开销。
 const loadModule = createRequire(import.meta.url);
@@ -113,9 +116,45 @@ export function boundaryIdentity(entry) {
   return `${entry.contract}::${entry.path}::${entry.symbol}`;
 }
 
-export const LEDGER_PATH = "scripts/boundary-owners-ledger.json";
+/** 换写法前的那份大文件：下一个提交起只当墓碑。 */
+export const RETIRED_LEDGER_FILE = "scripts/boundary-owners-ledger.json";
+export const LEDGER_PATH = RETIRED_LEDGER_FILE;
+
+/** 归属账的目录写法：住在概念登记里，一份合同一个文件，文件名就是合同名；同一份合同的行才会挤在一起。 */
+export const BOUNDARIES_DIR = "docs/engineering/concept-owners/boundaries";
+const LEDGER_BUCKETS = ["reanchored", "retirements", "unverified", "unreadable_symbols"];
 
 const isText = (value) => typeof value === "string" && value.trim().length > 0;
+const isRecord = (value) => Boolean(value) && typeof value === "object" && !Array.isArray(value);
+
+/** 目录 → 一整本归属账。合同名只从文件名来；认不出的栏、空栏、行里又抄一遍合同名，都抛错点名文件，不悄悄丢掉。 */
+function assembleLedger({ meta, entries }) {
+  const problems = Object.keys(meta).filter((key) => key !== "_schema" && key !== "moved").map((key) => `_meta.json：不认识的 ${key}`);
+  const ledger = { ...Object.fromEntries(LEDGER_BUCKETS.map((bucket) => [bucket, []])), moved: meta.moved ?? [] };
+  for (const { name, value } of entries) {
+    if (!isRecord(value) || Object.keys(value).length === 0) { problems.push(`${name}：要写至少一栏 ${LEDGER_BUCKETS.join(" / ")}；没有行就删掉这个文件`); continue; }
+    const contract = `docs/fixes/${name.slice(0, -".json".length)}.root-cause.json`;
+    for (const [bucket, rows] of Object.entries(value)) {
+      if (!LEDGER_BUCKETS.includes(bucket)) problems.push(`${name}：不认识的 ${bucket}`);
+      else if (!Array.isArray(rows) || rows.length === 0) problems.push(`${name}：${bucket} 必须是数组，没有行就删掉这一栏`);
+      else if (rows.some((row) => !isRecord(row) || "contract" in row)) problems.push(`${name}：${bucket} 的每一行是一个对象，不写 contract（文件名就是合同名）`);
+      else ledger[bucket].push(...rows.map((row) => ({ contract, ...row })));
+    }
+  }
+  if (problems.length) throw new Error(`归属账 ${BOUNDARIES_DIR} 不对：${problems.join("；")}`);
+  return ledger;
+}
+
+/**
+ * 某个提交上的归属账（check:concept-owners 拿它认「这一行退役那时就在」）；那时还没有账 → null。
+ * 目录和拆开前的大文件都认：换写法那次合并，参照提交上是另一种写法；退回那次合并，也一样。
+ */
+export function readLedgerAtRef(repoRoot, ref) {
+  const directory = readEntryDirectoryAtRef(repoRoot, ref, BOUNDARIES_DIR);
+  if (directory) return assembleLedger(directory);
+  const shown = spawnSync("git", ["show", `${ref}:${RETIRED_LEDGER_FILE}`], { cwd: repoRoot, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+  return shown.status === 0 ? JSON.parse(shown.stdout) : null;
+}
 
 /**
  * 台账的唯一读口：两道门（check:boundary-owners、check:concept-owners）都经它拿台账，别处不另读这个文件。

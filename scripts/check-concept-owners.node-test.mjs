@@ -23,6 +23,8 @@ const REGISTRY = CONCEPT_OWNERS_DIR
 const BASELINE = 'scripts/concept-owners-baseline.json'
 /** 边界主人台账：两道门（check:boundary-owners / check:concept-owners）读同一份。 */
 const LEDGER = 'scripts/boundary-owners-ledger.json'
+/** 归属账的目录写法：一份合同一个文件，文件名就是合同名。 */
+const BOUNDARIES = 'docs/engineering/concept-owners/boundaries'
 
 function concept(overrides = {}) {
   return {
@@ -74,8 +76,9 @@ const BASE_FILES = {
 /** 把一份登记表对象落成目录：_meta.json + 每个概念一个 <subject>.json；字符串 = 一个坏掉的概念文件。 */
 function writeRegistry(root, value) {
   const dir = path.join(root, REGISTRY)
-  fs.rmSync(dir, { recursive: true, force: true })
   fs.mkdirSync(dir, { recursive: true })
+  // 只清概念文件：归属账住在同一个目录的 boundaries/ 里，各写各的
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) if (entry.isFile()) fs.rmSync(path.join(dir, entry.name))
   if (typeof value === 'string') {
     fs.writeFileSync(path.join(dir, META_FILE), formatEntryJson({ _schema: 'test', schema_version: 2 }))
     fs.writeFileSync(path.join(dir, 'catalog.broken.json'), value)
@@ -729,6 +732,28 @@ test('退役凭据：复验模式（--source-ref）没有参照可对，退役�
     assert.equal(replay.status, 0, replay.output)
   } finally {
     cleanup(repo)
+  }
+})
+
+test('参照提交上的归属账两种写法都认：换写法那次和退回那次，历史退役都不会被当成今天才冒出来的', () => {
+  const row = { path: MOVED.path, symbol: MOVED.symbol, reason: '那条不变量不再适用（测试）' }
+  const asDirectory = (retirements) => ({ [`${BOUNDARIES}/_meta.json`]: { moved: [] }, [`${BOUNDARIES}/2026-10-16-moved.json`]: { retirements } })
+  const cases = [
+    ['参照是目录、那时就记着', asDirectory([row]), 0, /✅ 概念 owner 门岗/],
+    ['参照是目录、那时没有这一行', asDirectory([{ ...row, symbol: 'somethingElse' }]), 1, /createOldRegistry 不是任何登记概念的写接口/],
+    ['参照是目录、文件坏了', { ...asDirectory([row]), [`${BOUNDARIES}/2026-10-16-moved.json`]: '{ 半截' }, 1, /参照提交上的边界主人台账读不了[\s\S]*2026-10-16-moved\.json/],
+    ['参照是目录、有认不出的栏', { ...asDirectory([row]), [`${BOUNDARIES}/2026-10-16-moved.json`]: { retired: [row] } }, 1, /不认识的 retired/],
+  ]
+  for (const [name, base, status, output] of cases) {
+    const repo = makeRepo({ files: { ...REANCHOR_FILES, ...base } })
+    try {
+      write(repo.root, { ...Object.fromEntries(Object.keys(base).map((file) => [file, null])), [LEDGER]: retiredInLedger() })
+      const owners = run(repo)
+      assert.equal(owners.status, status, `${name}：${owners.output}`)
+      assert.match(owners.output, output, name)
+    } finally {
+      cleanup(repo)
+    }
   }
 })
 
