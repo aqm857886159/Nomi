@@ -3,6 +3,9 @@
 // 用它的测试文件必须先声明这几个 vi.mock（工厂取自 ./textTaskCallerState）：electron、../ipcSenderGuard、
 // ../events/vendorCallTrace、../catalog/validateCandidateCredential、../assets/localAssetFile、../runtime。
 import { EventEmitter } from "node:events";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { vi } from "vitest";
 import type { Model, Vendor } from "../../../electron/catalog/types";
 import type { TaskRequest } from "../../../electron/runtime";
@@ -11,6 +14,7 @@ import { FIXTURE_PNG as PNG, harnessState, type Sender } from "./textTaskCallerS
 import { classifyGenerationError } from "../../../src/workbench/observability/classifyError";
 import { registerTextStreamIpc } from "../../../electron/ai/textStreamIpc";
 import { executeTextTask } from "../../../electron/textTaskRunner";
+import { oneAdmission } from "../../../electron/tasks/approvedRunTestUtils";
 import { runTaskIpcGuard } from "../../../electron/tasks/taskIpcGuard";
 
 type Selection = { vendor: Vendor; model: Model; apiKey: string };
@@ -21,6 +25,8 @@ function signalsOf(calls: ReadonlyArray<Parameters<typeof globalThis.fetch>>): A
 }
 
 const owner = Object.assign(new EventEmitter(), { id: 1, isDestroyed: () => false }) as Sender;
+/** 流式那扇门会记账：账落在这一轮的临时目录里。 */
+const settingsDir = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-text-callers-"));
 let registered = false;
 function ensureIpc() {
   if (registered) return;
@@ -46,7 +52,7 @@ export const CALLERS: readonly Caller[] = [
   { id: "#4 提示词翻译", door: "stream", kind: "prompt_refine", entry: { from: "renderer", test: ENTRY_TEST } },
   { id: "#5 AI 起草脚本", door: "stream", kind: "prompt_refine", entry: { from: "renderer", test: ENTRY_TEST } },
   { id: "#6 视频拆解读图", door: "one-shot", kind: "image_to_prompt",
-    extras: { temperature: 0.2, maxTokens: 1200, maxRetries: 0, referenceImages: ["nomi-local://frame-1.png", "nomi-local://frame-2.png", "nomi-local://frame-3.png"] },
+    extras: { temperature: 0.2, maxTokens: 1200, referenceImages: ["nomi-local://frame-1.png", "nomi-local://frame-2.png", "nomi-local://frame-3.png"] },
     entry: { from: "main", gap: "主进程内发起，令牌由拆解开跑前的确认铸出（deconstructSpend）；整机演练补（2026-10-21 本机磁盘满，unverified）" } },
   { id: "#7 浏览器提取提示词", door: "one-shot", kind: "image_to_prompt", extras: { temperature: 0.35, maxTokens: 1600, referenceImages: [DATA_PNG] },
     // 2026-10-27 起整次提取在主进程（browser:prompt-extraction:run）：每次弹卡问人、铸令牌、再发；真入口测试从渲染层 runner 走到本机假上游。
@@ -115,9 +121,9 @@ async function runOn(caller: Caller, server: Awaited<ReturnType<typeof upstream>
   const request: TaskRequest = { kind: caller.kind, prompt: `${caller.id}：缩短这句话`, extras: { modelKey: "fixture-model", ...(caller.extras || {}) } };
   if (caller.door === "one-shot") {
     try {
-      // runtime.runTask 的文本分支 = 付费闸 + executeTextTask；闸不在本测试范围，错误编码层（runTaskIpcGuard）是真的。
+      // runtime.runTask 的文本分支 = executeTextTask（付费闸在它里面）；谁批的不在本测试范围，错误编码层（runTaskIpcGuard）是真的。
       const result = await runTaskIpcGuard({ vendor: key, request }, () => executeTextTask({
-        ...selection, kind: caller.kind, request, taskId: `task-${seq}` }));
+        admission: oneAdmission(), ...selection, kind: caller.kind, request, taskId: `task-${seq}` }));
       const text = textOf(result.raw);
       return { ok: true, text, deltas: "", error: "", cancelled: false, requests: server.requests.length, closedEarly: server.closedEarly };
     } catch (error) {
@@ -127,6 +133,7 @@ async function runOn(caller: Caller, server: Awaited<ReturnType<typeof upstream>
     }
   }
   ensureIpc();
+  vi.stubEnv("NOMI_SETTINGS_DIR", settingsDir);
   const fetchSpy = options.stopAfterFirstDelta ? vi.spyOn(globalThis, "fetch") : undefined;
   const streamId = `text-${key}-0000`;
   harnessState.events.set(streamId, []);

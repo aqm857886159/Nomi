@@ -5,6 +5,7 @@ import type { CatalogState } from "../catalog/types";
 import { builtinVendorScopeMatches, isBuiltinDirectKeyVendor } from "../catalog/builtinVendorSeeds";
 import { hasBuiltinCuratedExecution } from "../catalog/seedBuiltins";
 import { isCertificationOwnedConnection } from "../catalog/certificationOwnership";
+import type { GenerationProvider } from "./generationRuntimeAdapter";
 import { createCatalogGenerationProvider, type CatalogProvider } from "./apimartGenerationProvider";
 import type { GenerationProviderReadiness, GenerationProviderReadinessMap } from "./moduleCatalogBootstrap";
 import { modelHasPublishedExecution } from "../shared/modelPublication";
@@ -26,7 +27,7 @@ type GenerationProviderBootstrapOptions = {
 };
 
 export type GenerationProviderBootstrap = {
-  providers: readonly CatalogProvider[];
+  providers: readonly GenerationProvider[];
   readinessByProvider: GenerationProviderReadinessMap;
 };
 
@@ -82,7 +83,7 @@ function hasSafeDirectKeyScope(state: CatalogState, vendorKey: string): boolean 
 export function createGenerationProviderBootstrap(
   state: CatalogState = readCatalog(),
   options: GenerationProviderBootstrapOptions = {},
-): GenerationProviderBootstrap {
+): GenerationProviderBootstrap & { providers: readonly CatalogProvider[] } {
   const readinessByProvider: Record<string, GenerationProviderReadiness> = {};
   for (const vendor of state.vendors) readinessByProvider[vendor.key] = readiness(false, noRecovery, ["configured_provider"]);
   const providers: CatalogProvider[] = [];

@@ -7,7 +7,6 @@ import { readAspectRatioGeometry } from '../../../../electron/shared/aspectRatio
 import { NODE_LANDED_META_KEYS } from '../../../../electron/shared/canvas/landedNodeFields'
 import { tiptapDocFromPlainText } from '../../../../electron/shared/canvas/textNodeBody'
 import type { ProjectBinding } from '../../../../electron/shared/projectBinding'
-import { listWorkbenchModelCatalogModels, listWorkbenchModelCatalogVendors } from '../../api/modelCatalogApi'
 import type { CanvasConsentShot, TaskRequestDto } from '../../api/taskApi'
 import { isComfyuiVendorKey } from '../model/comfyuiVendor'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
@@ -18,7 +17,7 @@ import { generationNodeLedger } from '../spend/spendConfirm'
 import { connectedVideoAspectMeta } from '../store/canvasConnectDerivations'
 import { createRunId } from '../store/canvasIds'
 import { prepareCatalogTaskRequest } from './catalogTaskActions'
-import { selectedModelKey, selectedVendor } from './catalogTaskResolve'
+import { catalogReadOnce, selectedModelKey, selectedVendor } from './catalogTaskResolve'
 import { catalogTaskOf, sendPromptSuffix } from './canvasNodeTask'
 import type { RunGraph } from './runProjectDelivery'
 
@@ -54,8 +53,11 @@ export function asAwaited(node: GenerationCanvasNode, size: Size | null = null):
   }
 }
 
+/** 这里只用规划里的先后和用到的连线。 */
+export type BatchOrder = Pick<GenerationScopePlan, 'waves' | 'edgesUsed'>
+
 /** 同一批里排在它前面、这次才出的上一步。 */
-export function upstreamInBatch(plan: Pick<GenerationScopePlan, 'waves' | 'edgesUsed'>, nodeId: string): string[] {
+export function upstreamInBatch(plan: BatchOrder, nodeId: string): string[] {
   const planned = new Set(plan.waves.flat())
   return plan.edgesUsed.filter((edge) => edge.target === nodeId && planned.has(edge.source)).map((edge) => edge.source)
 }
@@ -90,23 +92,12 @@ function possibleSizes(node: GenerationCanvasNode, graph: RunGraph): Size[] {
     })
 }
 
-/** 同一批里问几次目录都是同一份答案：整批只读一次，也免得读到一半换了家。 */
-function readOnce<Input, Output>(read: (input: Input) => Promise<Output>): (input: Input) => Promise<Output> {
-  const seen = new Map<string, Promise<Output>>()
-  return (input) => {
-    const key = JSON.stringify(input ?? null)
-    const known = seen.get(key) ?? read(input)
-    seen.set(key, known)
-    return known
-  }
-}
-
 /**
  * 这一批要花钱的每一镜，点头时要发的那一份。`unsendable` = 这一刻就造不出请求的（没写提示词、模型停用了……）：
  * 不为它开同意，轮到时照这个原因记失败；等着它的那几镜也一样。别的镜照常。
  */
 export async function approveCanvasRequests(input: {
-  plan: GenerationScopePlan
+  plan: BatchOrder
   graph: RunGraph
   projectTarget: ProjectBinding
   production?: (nodeId: string) => CanvasConsentShot['production']
@@ -114,8 +105,7 @@ export async function approveCanvasRequests(input: {
   const { plan, projectTarget } = input
   const byId = new Map(input.graph.nodes.map((node) => [node.id, node]))
   const planned = new Set(plan.waves.flat())
-  const listCatalogVendors = readOnce(() => listWorkbenchModelCatalogVendors())
-  const catalog = { listCatalogVendors: () => listCatalogVendors(null), listCatalogModels: readOnce(listWorkbenchModelCatalogModels) }
+  const catalog = catalogReadOnce()
   const shots: CanvasConsentShot[] = []
   const unsendable = new Map<string, Error>()
   // 按波次造：等着的那一步自己就发不出去的，这一镜也不用造。

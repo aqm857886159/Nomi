@@ -4,8 +4,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { applyBuiltinSeeds } from "../catalog/seedBuiltins";
 import { CURRENT_CATALOG_VERSION, type CatalogState } from "../catalog/types";
 
-const catalog: CatalogState = { version: CURRENT_CATALOG_VERSION, vendors: [], models: [], mappings: [], apiKeysByVendor: {}, deletedVendorKeys: [], deletedModelIds: [] } as unknown as CatalogState;
-applyBuiltinSeeds(catalog);
+const catalog = applyBuiltinSeeds({ version: CURRENT_CATALOG_VERSION, vendors: [], models: [], mappings: [], apiKeysByVendor: {}, deletedVendorKeys: [], deletedModelIds: [] } as unknown as CatalogState,
+  "2026-12-27T00:00:00.000Z").state;
 vi.mock("electron", () => ({ app: { getPath: () => "/nonexistent-nomi-test", getAppPath: () => process.cwd(), isPackaged: false }, safeStorage: { isEncryptionAvailable: () => false }, webContents: { getAllWebContents: () => [] }, BrowserWindow: { getAllWindows: () => [] }, ipcMain: { on: () => undefined, handle: () => undefined } }));
 vi.mock("../catalog/catalogStore", async (importOriginal) => ({ ...await importOriginal<typeof import("../catalog/catalogStore")>(), readCatalog: () => structuredClone(catalog) }));
 

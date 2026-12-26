@@ -20,7 +20,7 @@ import type { StoryboardPlan } from '../generationCanvas/agent/storyboardPlan'
 
 const calls = vi.hoisted(() => ({ preload: vi.fn(), defaults: vi.fn(), confirm: vi.fn(), spend: vi.fn(), single: vi.fn(), current: true }))
 vi.mock('../../config/useModelOptions', () => ({ preloadModelOptions: calls.preload }))
-vi.mock('../project/projectCanvasReadSurface', () => ({ withProjectAction: (action: (value: unknown) => unknown) => action({ binding: { projectId: 'p' }, signal: new AbortController().signal, assertCurrent: () => { if (!calls.current) throw new Error('changed project') } }) }))
+vi.mock('../project/projectCanvasReadSurface', () => ({ isProjectExecutionContextCurrent: () => calls.current, withProjectAction: (action: (value: unknown) => unknown) => action({ binding: { projectId: 'p' }, signal: new AbortController().signal, assertCurrent: () => { if (!calls.current) throw new Error('changed project') } }) }))
 vi.mock('../generationCanvas/components/batchPlanPreview', () => ({ confirmAndRunPlan: calls.confirm }))
 vi.mock('../generationCanvas/runner/generationRunController', () => ({ confirmAndRunNode: calls.single, regenerateNodeInPlace: vi.fn() }))
 vi.mock('../generationCanvas/agent/availableModels', async importOriginal => ({

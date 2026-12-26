@@ -39,7 +39,6 @@ vi.mock("../../src/workbench/generationCanvas/runner/relayFrameResolver", async 
 import { buildWorld } from "../../tests/world";
 import { listModelCatalogModels, listModelCatalogVendors } from "../catalog/catalogStore";
 import { makeApiKeyRecordFromPlain } from "../catalog/secrets";
-import type { GenerationScopePlan } from "../shared/agentCapabilities/generationShotScope";
 import { approvedRequestProblem, awaitedFrameOf, fillApprovedRequest, matchApprovedRequest } from "../shared/canvas/approvedRequest";
 import { tiptapDocFromPlainText } from "../shared/canvas/textNodeBody";
 import { EVERY_VARIANT, resolveModelArchetype, type ArchetypeMode, type ModelArchetype } from "../shared/modelArchetypes";
@@ -51,7 +50,7 @@ import { notifyModelOptionsRefresh, preloadModelOptions } from "../../src/config
 import { createProjectSessionTestHarness, type ProjectSessionTestHarness } from "../../src/workbench/project/projectSessionTestHarness";
 import type { GenerationCanvasEdgeMode, GenerationCanvasNode } from "../../src/workbench/generationCanvas/model/generationCanvasTypes";
 import { createGenerationNode } from "../../src/workbench/generationCanvas/model/graphOps";
-import { approveCanvasRequests } from "../../src/workbench/generationCanvas/runner/approvedCanvasRequest";
+import { approveCanvasRequests, type BatchOrder } from "../../src/workbench/generationCanvas/runner/approvedCanvasRequest";
 import { catalogTaskOf, sendPromptSuffix } from "../../src/workbench/generationCanvas/runner/canvasNodeTask";
 import { prepareCatalogTaskRequest } from "../../src/workbench/generationCanvas/runner/catalogTaskActions";
 import { useGenerationCanvasStore } from "../../src/workbench/generationCanvas/store/generationCanvasStore";
@@ -98,7 +97,7 @@ function upstreamSetsOf(mode: ArchetypeMode): Upstream[][] {
 type Shot = { row: Row; mode: ArchetypeMode; ratio?: string | number | boolean };
 
 /** 上一步都还没出的画布：节点、连线都走真的 store。 */
-async function layOut({ row, mode, ratio }: Shot, upstreams: Upstream[]): Promise<GenerationScopePlan> {
+async function layOut({ row, mode, ratio }: Shot, upstreams: Upstream[]): Promise<BatchOrder> {
   const variant = row.archetype.variants?.find((candidate) => variantAllowsMode(candidate, mode.id));
   const ratioKey = aspectRatioControlKey(aspectRatioControlsOf(mode.params));
   const target: GenerationCanvasNode = {
@@ -113,7 +112,7 @@ async function layOut({ row, mode, ratio }: Shot, upstreams: Upstream[]): Promis
   canvas().restoreSnapshot({ nodes: [...sources, target], edges: [], groups: [] });
   for (const entry of upstreams) canvas().connectNodes(entry.id, "shot", entry.edge);
   const { edges } = canvas();
-  return { waves: [upstreams.map((entry) => entry.id), ["shot"]], edgesUsed: edges } as unknown as GenerationScopePlan;
+  return { waves: [upstreams.map((entry) => entry.id), ["shot"]], edgesUsed: edges };
 }
 
 /** 上一步一个一个真的落进画布。 */

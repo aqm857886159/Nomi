@@ -163,7 +163,7 @@ async function dispatchCanvasOnce(repository: ReturnType<typeof createProduction
   const decision = decideShotClaim(run, shotId, "canvas");
   if (!decision.granted) throw new Error(`canvas dispatch denied: ${decision.reason}`);
   const provider = loopbackProvider(origin, submits);
-  await provider.submit({}, `canvas:${shotId}`);
+  await provider.submit({}, `canvas:${shotId}`, "approved-hash");
 }
 
 describe("B3 production/canvas claim integration matrix", () => {
@@ -634,12 +634,12 @@ describe("P4 slow provider — the batch waits (not spins) and still materialize
       const refused: string[] = [];
       const provider: GenerationProvider = {
         ...slow,
-        submit: async (request, idempotencyKey) => {
+        submit: async (request, idempotencyKey, approvedHash) => {
           if (idempotencyKey.includes("anchor-b")) {
             refused.push(idempotencyKey);
             throw new Error("socket hang up");
           }
-          return slow.submit(request, idempotencyKey);
+          return slow.submit(request, idempotencyKey, approvedHash);
         },
       };
 

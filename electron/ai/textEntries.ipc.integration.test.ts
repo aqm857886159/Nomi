@@ -8,6 +8,9 @@
 // 每次改写都 SpendNotAuthorizedError，矩阵全绿、整机演练才暴露。paidNodeLedger 早已定了「文本不进 Run、不要授权、
 // 走它自己的流式口」，改写只是没对齐。这里从按钮背后那个函数一路走到 HTTP，任何一层把文本送错门都会红。
 // 调用方矩阵的每一行都要在 entry 里写明它的真入口测试（就是这份）或缺口——见 textTaskCallerHarness 的 CALLERS。
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 type Handler = (event: unknown, payload?: unknown) => unknown;
@@ -119,7 +122,10 @@ afterAll(async () => { await upstream.close(); });
 
 let session: ProjectSessionTestHarness;
 let projectTarget: Awaited<ReturnType<ProjectSessionTestHarness["open"]>>;
+// 流式那扇门会记账：账落在这一轮的临时目录里。
+const settingsDir = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-text-entries-"));
 beforeEach(async () => {
+  vi.stubEnv("NOMI_SETTINGS_DIR", settingsDir);
   ipc.invoked.length = 0;
   upstream.requests.length = 0;
   useGenerationCanvasStore.setState({ nodes: [], edges: [], selectedNodeIds: [], groups: [] });
@@ -218,44 +224,32 @@ describe("#2 文本节点改写选区：真 IPC + 真准入", () => {
 });
 
 
-// 独立验收 V-textmigrate F1（10-21）：重试之前那次的 HTTP 事实不许串到这一次的失败上。
+// 点一次只发一次：发出去以后断了、被限流了，对方可能已经收了钱，再发不再发由人点。
 // 走真实运行控制器（runGenerationNode），断言的是**上游被请求了几次**——多一次就是多生成一次、多花一次钱。
-describe("重试事实不串台：真运行控制器 + 真 HTTP 次数", () => {
-  // 原话带「rate limit」：旧版曾因关键词串台再次生成（独立验收复现的就是这条）。
-  const RATE_LIMIT = (status: number) => reply.http(status, { error: { message: `initial rate limit (${status})` } }, { "retry-after-ms": "1" });
+describe("点一次只发一次：真运行控制器 + 真 HTTP 次数", () => {
   const run = (nodeId: string) => runGenerationNode(nodeId, { target: projectTarget, executor: (node, context) => generateText(node, { ...context }) })
     .then((result) => ({ ok: true as const, text: result.text }), (error: unknown) => ({ ok: false as const, error: String(error) }));
+  const busy = (status: number) => () => reply.http(status, { error: { message: `initial rate limit (${status})` } }, { "retry-after-ms": "1" });
 
-  it.each([429, 503])("%i → 重试成功出字后断流：与只有断流时同一个结局（失败、不自动重提），上游一共 2 次", async (status) => {
-    script = (index) => index === 0 ? reply.cutAfterText("已经生成了一半") : reply.text("不该有的第二次生成");
-    const control = await run(rewriteNode().id);
-    expect(control.ok).toBe(false);
+  it.each([
+    ["限流 429", busy(429), "initial rate limit (429)"],
+    ["503", busy(503), "initial rate limit (503)"],
+    ["连接被重置", () => reply.reset(), ""],
+    ["出字中途断了", () => reply.cutAfterText("已经生成了一半"), ""],
+  ] as const)("%s → 停下、说出原因，不自己再发", async (_label, first, said) => {
+    script = (index) => index === 0 ? first() : reply.text("不该有的第二次生成");
+    const outcome = await run(rewriteNode().id);
+    expect(outcome.ok).toBe(false);
+    expect((outcome as { error: string }).error).toContain(said);
     expect(upstream.requests).toHaveLength(1);
-    upstream.requests.length = 0;
-    ipc.invoked.length = 0;
-    script = (index) => index === 0 ? RATE_LIMIT(status) : index === 1 ? reply.cutAfterText("已经生成了一半") : reply.text("不该有的第二次生成");
-    const outcome = await run(rewriteNode().id);
-    expect(outcome).toEqual(control);
-    expect(upstream.requests).toHaveLength(2);
     expect(ipc.invoked.filter((channel) => channel === "nomi:tasks:text:stream")).toHaveLength(1);
   });
 
-  it("429 → 连接被重置：认成「连不上」，与只有连接重置时的结局与请求次数一样（不是额度问题）", async () => {
-    script = (index) => index < 3 ? reply.reset() : reply.text("重提之后的结果");
-    const control = await run(rewriteNode().id);
-    const controlRequests = upstream.requests.length;
-    upstream.requests.length = 0;
-    script = (index) => index === 0 ? RATE_LIMIT(429) : index < 3 ? reply.reset() : reply.text("重提之后的结果");
-    const mixed = await run(rewriteNode().id);
-    expect(mixed).toEqual(control);
-    expect(upstream.requests).toHaveLength(controlRequests);
-  });
-
-  it("429 → 重试成功：拿到结果，上游一共 2 次，只进一次文本流式门", async () => {
-    script = (index) => index === 0 ? RATE_LIMIT(429) : reply.text("他慢慢展开纸条。");
-    const outcome = await run(rewriteNode().id);
-    expect(outcome).toEqual({ ok: true, text: "他慢慢展开纸条。" });
+  it("人再点一次：是新的一单，照常发、拿到结果", async () => {
+    script = (index) => index === 0 ? busy(429)() : reply.text("他慢慢展开纸条。");
+    const node = rewriteNode();
+    expect((await run(node.id)).ok).toBe(false);
+    expect(await run(node.id)).toEqual({ ok: true, text: "他慢慢展开纸条。" });
     expect(upstream.requests).toHaveLength(2);
-    expect(ipc.invoked.filter((channel) => channel === "nomi:tasks:text:stream")).toHaveLength(1);
   });
 });

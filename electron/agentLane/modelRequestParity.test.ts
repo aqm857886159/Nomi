@@ -60,6 +60,7 @@ import { makeApiKeyRecordFromPlain } from "../catalog/secrets";
 import { nomiModelConfigFor } from "../ai/vendorModelConnection";
 import { registerTextStreamIpc } from "../ai/textStreamIpc";
 import { executeTextTask } from "../textTaskRunner";
+import { oneAdmission } from "../tasks/approvedRunTestUtils";
 import { ANTIGRAVITY_VENDOR_KEY } from "../shared/antigravity";
 
 const GOLDEN = fileURLToPath(new URL("../../tests/fixtures/model-request-parity/requests.json", import.meta.url));
@@ -160,8 +161,8 @@ async function runOneShot(row: Row): Promise<Wire[]> {
   return withServer([{ type: "text", text: "A frame." }], async (server) => {
     const vendor = pointAt(row.vendor, server.origin);
     const request = { kind: "image_to_prompt" as const, prompt: "Describe these frames.",
-      extras: { modelKey: row.model.modelKey, temperature: 0.2, maxTokens: 1200, maxRetries: 0, referenceImages: FRAMES } };
-    const result = await executeTextTask({ vendor, model: row.model, apiKey: API_KEY, kind: request.kind, request, taskId: "task-parity" });
+      extras: { modelKey: row.model.modelKey, temperature: 0.2, maxTokens: 1200, referenceImages: FRAMES } };
+    const result = await executeTextTask({ admission: oneAdmission(), vendor, model: row.model, apiKey: API_KEY, kind: request.kind, request, taskId: "task-parity" });
     expect(result.status, row.id).toBe("succeeded");
     expect(server.requests, row.id).toHaveLength(1);
     return wires(server.requests);

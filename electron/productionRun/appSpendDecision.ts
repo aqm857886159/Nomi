@@ -17,6 +17,7 @@ export async function askForAppSpend(
   newAttemptRequiresUserConfirmation: boolean,
 ) {
   const { vendor, model: modelKey, source } = order;
+  if (source?.kind === "text") return true;
   const browser = source?.kind === "browser" ? source : undefined;
   const mustAsk = !!browser || order.priorOutcomeUnknown || (order.explicitNew && newAttemptRequiresUserConfirmation);
   const price = quoteFinalRequest({ vendorKey: vendor, request }, readCatalog());
@@ -35,8 +36,8 @@ export async function askForAppSpend(
 }
 
 /**
- * Browser and certification operations have caller-owned unique IDs. A replay never starts another attempt.
- * Both hand over the shell's own `runTask`, the same one the canvas and the model trial use: every request it makes is on
+ * Browser, text and certification operations have caller-owned unique IDs. A replay never starts another attempt.
+ * All of them send through the shell's own executors, the same ones the canvas and the model trial use: every request they make is on
  * the hand-off ledger, so a request stopped on this machine is recorded as not sent instead of "outcome unknown".
  */
 export function claimAppTask(operationId: string, request: AppSpendRequest & { source: AppSpendSource }) {

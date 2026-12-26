@@ -149,6 +149,21 @@ function projectCatalogExecutionMeta(meta: Record<string, unknown>, catalogMeta:
   return projectParameterReferenceSlots(replaceCustomCapabilityContractMeta(meta, catalogMeta), catalogMeta)
 }
 
+/** 一批节点问几次目录都是同一份答案：整批只读一次，也免得读到一半换了家。 */
+export function catalogReadOnce(): Pick<CatalogTaskActionOptions, 'listCatalogVendors' | 'listCatalogModels'> {
+  let vendors: Promise<ModelCatalogVendorDto[]> | undefined
+  const models = new Map<string, Promise<ModelCatalogModelDto[]>>()
+  return {
+    listCatalogVendors: () => vendors ??= listWorkbenchModelCatalogVendors(),
+    listCatalogModels: (params) => {
+      const key = JSON.stringify(params ?? null)
+      const known = models.get(key) ?? listWorkbenchModelCatalogModels(params)
+      models.set(key, known)
+      return known
+    },
+  }
+}
+
 export async function resolveExecutableNodeFromCatalog(
   node: GenerationCanvasNode,
   options: CatalogTaskActionOptions,

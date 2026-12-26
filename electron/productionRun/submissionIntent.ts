@@ -19,7 +19,9 @@ import { endedBeforeAcceptance, submissionActions, type SubmissionActionProjecti
 import { PRODUCTION_RUN_SCHEMA_VERSION, type ProductionJob, type ProductionRun, type RunCommand } from "./productionRunTypes";
 
 export class SubmissionDeclinedError extends Error {}
-export type AppSpendSource = { kind: "browser"; subject: string; projectId?: string } | { kind: "certification" };
+export type AppSpendSource = { kind: "browser"; subject: string; projectId?: string } | { kind: "certification" }
+  /** 主窗口里他亲手点的写字：画布文本、改写、起草脚本。那一下点击就是同意，不另弹卡。 */
+  | { kind: "text" };
 export type AppSpendRequest = { vendor: string; model: string; kind: string; prompt: string; params: Record<string, unknown>; spendDecidedBy?: string;
   /** The order before this one has an uncertain outcome. Frozen here so the confirmation wording and every retry read one fact. */
   priorOutcomeUnknown?: boolean;

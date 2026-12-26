@@ -293,12 +293,12 @@ export async function driveEngineB(capture: FetchCapture, input: EngineBTaskInpu
     // 合同 → provider 输入用宿主同一个投影（运行时适配器的 prepareAuthorization），不在夹具里手抄字段表：
     // 手抄的那份漏过 variantId（宿主 resolveExecutionContract 一直带着它，线上模型名 owner 靠它选变体，2026-10-24）。
     const { createGenerationRuntimeAdapter } = await import("../capabilityCore/generationRuntimeAdapter");
-    const { providerRequest, providerRequestHash } = createGenerationRuntimeAdapter({ providers: [provider] }).prepareAuthorization({
+    const { providerRequest } = createGenerationRuntimeAdapter({ providers: [provider] }).prepareAuthorization({
       contract,
       providerIdempotencyKey: "parity-idempotency-key",
       ...(input.referenceUrls ? { referenceUrls: input.referenceUrls } : {}),
     });
-    await provider.submit(providerRequest, "parity-idempotency-key", providerRequestHash);
+    await provider.submit(providerRequest, "parity-idempotency-key");
   } catch (error) {
     if (!capture.calls.length) return { failure: { code: failureCode(error), message: String((error as Error)?.message ?? error) }, notes };
   }

@@ -73,7 +73,7 @@ it.each(["unverified", "failed", "verified"])("all entry points send without pre
   expect(image.status).toBe("succeeded");
   expect(requests).toEqual(["POST /v1/images/generations"]);
   requests.length = 0;
-  const text = await runTextTaskStream({ vendor: "relay", request: { kind: "chat", prompt: "local", extras: { modelKey: "text", maxRetries: 0 } } });
+  const text = await runTextTaskStream(`text-availability-${state}`, { vendor: "relay", request: { kind: "chat", prompt: "local", extras: { modelKey: "text" } } });
   expect(text.status).toBe("succeeded");
   expect(requests).toEqual(["POST /v1/chat/completions"]);
 });
