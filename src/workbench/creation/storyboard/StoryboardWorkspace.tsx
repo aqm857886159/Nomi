@@ -1,5 +1,4 @@
 import { AssistantPane } from '../../AssistantPane'
-import { NodePointerReturnDock } from '../../ai/pointer/NodePointerReturnDock'
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconMovie } from '@tabler/icons-react'
@@ -44,9 +43,8 @@ export default function StoryboardWorkspace({ projectId, aiCollapsed = false, ag
         style={{ gridTemplateColumns: agentDockRef && !aiCollapsed ? assistantDockColumns(assistantWidth) : 'minmax(0,1fr)' }}
         aria-label={t('workspace.storyboard')}
       >
-        <div className="relative min-w-0 min-h-0 overflow-hidden">
+        <div className="min-w-0 min-h-0 overflow-hidden">
           <StoryboardPlanEditor key={activeStoryboardId} projectId={projectId} />
-          <NodePointerReturnDock surface="storyboard" />
         </div>
         {agentDockRef ? <AssistantPane dockRef={agentDockRef} collapsed={aiCollapsed} /> : null}
       </section>
