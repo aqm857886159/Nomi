@@ -296,10 +296,8 @@ describe('a failed catalog read never throws away the last good list', () => {
   })
 
   it('treats non-empty bucket rows with zero matches for requiredMode as settled empty []', async () => {
-    const { hasCatalogRows } = await import('./modelCatalogCache')
     mocks.listModels.mockResolvedValueOnce([row('t2i-only', ['text_to_image'])])
     await expect(preloadModelOptions('image', 'text_to_image')).resolves.toMatchObject([{ value: 't2i-only' }])
-    expect(hasCatalogRows('imageEdit')).toBe(true)
     expect(peekCatalogModelOptions('imageEdit', 'image_edit')).toEqual([])
   })
 

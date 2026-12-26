@@ -43,7 +43,7 @@ describe("a catalog that cannot be read is never overwritten", () => {
     expect(kept).toHaveLength(1);
     expect(fs.readFileSync(path.join(root, kept[0]), "utf8")).toBe(original);
 
-    const status = store.modelCatalogReadOnlyStatus();
+    const status = (await import("./catalogFileAccess")).modelCatalogReadOnlyStatus();
     expect(status?.reason).toBe("unreadable_file");
     expect(status && "quarantinedPath" in status ? status.quarantinedPath : null).toBe(path.join(root, kept[0]));
   });
@@ -82,7 +82,7 @@ describe("a catalog written by a newer app stays readable and untouched", () => 
     store.ensureBuiltinModelSeeds();
     expect(fs.readFileSync(catalogFile(), "utf8")).toBe(bytes);
 
-    expect(store.modelCatalogReadOnlyStatus()).toEqual({
+    expect((await import("./catalogFileAccess")).modelCatalogReadOnlyStatus()).toEqual({
       reason: "newer_on_disk",
       diskVersion: CURRENT_CATALOG_VERSION + 4,
       appVersion: CURRENT_CATALOG_VERSION,

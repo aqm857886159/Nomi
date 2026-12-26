@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import type { PlanCandidate } from "../capabilityCore/executionContract";
+import type { ShotPriceInput } from "../shared/contracts/shotPricingRule";
 import { fixedShotPriceResolver } from "../capabilityCore/generationFixedCatalog.testkit";
 import {
   buildMultiShotGateProjection,
   checkSealAffordability,
   deriveShotPrice,
   projectMultiShotPreview,
-  type ShotPriceInput,
 } from "./shotPricing";
 
 // P4 S2: per-shot pricing derive + preview projection + seal precheck.

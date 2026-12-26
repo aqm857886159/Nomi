@@ -63,7 +63,7 @@ vi.mock("../catalog/catalogStore", () => ({
 
 const { buildOpenAiCompatibleDraft } = await import("./builtinOpenAiCompatibleDraft");
 const { verifyAdapterMode } = await import("./verifier");
-const { defaultCatalog } = await import("./service");
+const { defaultCatalog } = await import("./serviceCatalog");
 
 /** 与主台架同源的严格假中转（同四条规则）；这里只需要它对**正确**请求放行。 */
 let server: http.Server;

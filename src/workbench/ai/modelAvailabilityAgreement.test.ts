@@ -93,7 +93,7 @@ function askEverySurface(state: CatalogState): {
     // 创作助手下拉：`chatModelChoices(data.models)`，data.models 来自这道门。
     agentDropdown: filterUsableAssistantTextModels(rows).length > 0,
     // 设置 → 模型：每个连接行上那句「N 个可使用」。
-    settingsReadyCount: chipModels.filter((row) => presentModelStatus(row).state === "ready").length,
+    settingsReadyCount: chipModels.filter((row) => presentModelStatus({ availability: row.availability }).state === "ready").length,
     // 画布 / 分镜选择器：进入渲染层第一处那道闸。
     canvasRows: keepUsableModelRows(rows).length,
   };
@@ -153,7 +153,7 @@ describe("同一份目录 · 三个界面一个答案（P0-10 类级回归）", 
     vi.mocked(readCatalog).mockReturnValue(state);
     const rows = projectRows(state);
     const chipModels = projectModelSettingsCatalog(rows as unknown as Array<Record<string, unknown>>).models;
-    expect(chipModels.map((row) => presentModelStatus(row).state)).toEqual(["disabled"]);
+    expect(chipModels.map((row) => presentModelStatus({ availability: row.availability }).state)).toEqual(["disabled"]);
     expect(askEverySurface(state).agentDropdown).toBe(false);
   });
 

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { z } from 'zod'
-import { createInternalDocumentReadVerifiedInvocationFactory } from '../capabilityCore/verifiedCapabilityInvocationSessionFactories'
+import { createInternalCanvasReadVerifiedInvocationFactory } from '../capabilityCore/verifiedCapabilityInvocation'
 import { createMainCapabilityExecutorRegistry } from '../capabilityCore/capabilityExecutorRegistry'
 import { logWarn } from '../logging/logger'
 import { modelFacingToolSpecs } from '../shared/agentCapabilities/modelFacingToolRegistry'
@@ -45,17 +45,16 @@ afterEach(() => {
 })
 
 it('lets the real capability executor report its deadline before the lane safety guard', async () => {
-  const invocation = await createInternalDocumentReadVerifiedInvocationFactory({
+  const invocation = await createInternalCanvasReadVerifiedInvocationFactory({
     verifyBearer: async () => true,
     resolveProjectIdentity: async () => ({
       projectId: 'project-a', immutableProjectUuid: '00000000-0000-4000-8000-000000000041',
       projectGeneration: 1, canonicalRootPath: '/fixture/project-a', canonicalRootDigest: 'fixture',
     }),
-    randomId: () => 'document-operation',
-  }).mint({ bearer: 'fixture', requestBody: { projectId: 'project-a', documentId: 'doc', scope: 'selection' } })
+    randomId: () => 'canvas-operation',
+  }).mint({ bearer: 'fixture', requestBody: { projectId: 'project-a' } })
   const registry = createMainCapabilityExecutorRegistry({
     resolveCanvasReadPort: () => ({ read: never }),
-    resolveDocumentReadPort: () => ({ read: never }),
   })
   const result = callTool((_params, { signal }) => registry.execute(invocation, { signal }).then(() => ({
     ok: true, text: 'read completed',
