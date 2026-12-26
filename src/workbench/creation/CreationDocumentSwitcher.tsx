@@ -66,6 +66,7 @@ export function CreationDocumentSwitcher(): JSX.Element {
           'bg-transparent text-body-sm font-medium text-nomi-ink hover:bg-nomi-ink-05',
         )}
         aria-label={t('appShell.docSwitcher.aria', { title })}
+        title={title}
         aria-haspopup="menu"
         aria-expanded={open}
         data-creation-document-switcher

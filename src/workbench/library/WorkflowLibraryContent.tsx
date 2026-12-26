@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { IconPencil, IconRoute, IconStar, IconStarFilled, IconX } from '@tabler/icons-react'
 import { cn } from '../../utils/cn'
 import { DecisionBar, DesignEmptyState, DesignModal, DesignSearchInput, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger, WorkbenchButton } from '../../design'
+import { LibraryFilterReset } from './LibraryDiscoveryToolbar'
 import { notify } from '../../ui/notificationPolicy'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { rewriteCanvasWorkflowTemplateAssetUrls, type CanvasWorkflowTemplate } from '../generationCanvas/plugins/canvasWorkflowTemplates'
@@ -91,6 +92,7 @@ function WorkflowCard({
   onDelete: () => void
 }): JSX.Element {
   const { t } = useTranslation()
+  const source = t('libraries.workflow.source', { name: entry.sourceProjectName || t('libraries.workflow.unknownSource') })
   const groupCount = entry.template.groups?.length || 0
   return (
     <article className="rounded-nomi border border-nomi-line-soft bg-nomi-paper p-3 shadow-nomi-sm">
@@ -121,7 +123,7 @@ function WorkflowCard({
       </div>
       {entry.description ? <p className="m-0 mt-2 line-clamp-2 text-caption leading-relaxed text-nomi-ink-60">{entry.description}</p> : null}
       <div className="mt-2 flex items-center gap-1.5 text-micro text-nomi-ink-40">
-        <span className="min-w-0 flex-1 truncate">{t('libraries.workflow.source', { name: entry.sourceProjectName || t('libraries.workflow.unknownSource') })}</span>
+        <span className="min-w-0 flex-1 truncate" title={source}>{source}</span>
         <button
           type="button"
           className="grid size-6 shrink-0 place-items-center rounded-nomi-sm border-0 bg-transparent text-nomi-ink-40 hover:bg-nomi-ink-05 hover:text-nomi-ink"
@@ -309,7 +311,12 @@ export function WorkflowLibraryContent({ projectId, compact = false, showHeader 
         ) : entries.length === 0 ? (
           <DesignEmptyState density="inline" icon={<IconRoute size={28} className="text-nomi-ink-30" />} title={t('libraries.workflow.empty')} description={t('libraries.workflow.emptyHint')} />
         ) : visibleEntries.length === 0 ? (
-          <DesignEmptyState density="inline" icon={<IconRoute size={28} className="text-nomi-ink-30" />} title={t('libraries.workflow.noMatch')} />
+          <DesignEmptyState
+            density="inline"
+            icon={<IconRoute size={28} className="text-nomi-ink-30" />}
+            title={t('libraries.workflow.noMatch')}
+            action={<LibraryFilterReset setQuery={setQuery} resetFilters={() => setFilter('all')} />}
+          />
         ) : (
           <div className="grid gap-2.5">
             {visibleEntries.map((entry) => <WorkflowCard key={entry.id} entry={entry} onCopy={() => { void copyToCanvas(entry) }} copying={copyingId === entry.id} onToggleFavorite={() => toggleFavorite(entry)} onEdit={() => setEditingEntry(entry)} onDelete={() => remove(entry)} />)}
