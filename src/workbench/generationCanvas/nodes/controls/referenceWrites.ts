@@ -28,7 +28,7 @@ type Access = ReturnType<typeof useNodeWriteAccess>
 type ArchMode = Parameters<typeof nodeReferenceCapacity>[0]
 
 /** 参考删除是一个用户手势：画布写口先打一次快照，再用同一个 updateNode 落下全部字段，避免被前一笔导演台写入吞掉 Cmd+Z。面板草稿写口不碰画布历史。 */
-function updateReferenceNode(ctx: ReferenceWriteContext, patch: Partial<GenerationCanvasNode>, barrier: 'new' | 'existing' = 'new'): void {
+function updateReferenceNode(ctx: Pick<ReferenceWriteContext, 'node' | 'updateNode'>, patch: Partial<GenerationCanvasNode>, barrier: 'new' | 'existing' = 'new'): void {
   const canvas = useGenerationCanvasStore.getState()
   // NodeParameterControls is read-only in the panel host, so a deletion can only reach this path from the canvas.
   // Keep the snapshot explicit: the director's preceding attach runs in a suppressed transaction and must not swallow Cmd+Z.
@@ -90,7 +90,7 @@ type ReferencePatch = { meta?: Record<string, unknown>; prompt?: string }
  * 两个删除入口共用：删掉的若是导演台此刻挂着的那份预演 = 用户不要这份预演，同一次写入记退出、抹掉运镜句。
  * 「挂着的是哪份」只问挂接核的读口；用户自己加的同网址参考不算退出。
  */
-function withDirectorPreviewDismissal(ctx: ReferenceWriteContext, nodes: readonly GenerationCanvasNode[], currentNode: GenerationCanvasNode, patch: ReferencePatch, url: string): ReferencePatch {
+function withDirectorPreviewDismissal(ctx: Pick<ReferenceWriteContext, 'getLatestMeta'>, nodes: readonly GenerationCanvasNode[], currentNode: GenerationCanvasNode, patch: ReferencePatch, url: string): ReferencePatch {
   if (!directorPreviewReferenceRemoval(nodes, currentNode, url, lastAttachedCameraMoveUrl(currentNode))) return patch
   const prompt = withoutPreviewLines(withoutVideoDirective(patch.prompt ?? currentNode.prompt ?? ''))
   return {
@@ -100,8 +100,13 @@ function withDirectorPreviewDismissal(ctx: ReferenceWriteContext, nodes: readonl
   }
 }
 
-export function removeFromArray(ctx: ReferenceWriteContext, metaKey: string, index: number): void {
+/** `mentions`：参考行上的 × 连字里的头像一起抹（erase）；头像是他在字里删的，字已经是他要的样子，不再动（keep）。 */
+export function removeFromArray(ctx: Pick<ReferenceWriteContext, 'node' | 'archMode' | 'latestNode' | 'updateNode' | 'getLatestMeta' | 'storeDisconnectEdge'>, metaKey: string, index: number, mentions: 'erase' | 'keep' = 'erase'): void {
   const { node } = ctx
+  const write = ({ prompt, ...patch }: ReferencePatch, barrier?: 'existing') => {
+    const kept = prompt === undefined || mentions === 'keep' ? patch : { ...patch, prompt }
+    if (Object.keys(kept).length > 0) updateReferenceNode(ctx, kept, barrier)
+  }
   // 「×」按这一项的来源分流（单一真相源 decideArrayReferenceRemoval）：
   // 来自连边 → 断边（之前只删 meta 不断边，边来源的图重渲染又被解析回来 = 「叉不掉」根因）；
   // 来自上传 → 按 url 删 meta（显示 index 是「边+上传」合并列表的下标，不能直接拿去 filter meta 数组）。
@@ -121,11 +126,10 @@ export function removeFromArray(ctx: ReferenceWriteContext, metaKey: string, ind
     const metaArr = readArchetypeArrayForWrite(latestMeta, metaKey, ctx.archMode)
     const cleanedMeta = decision.url ? metaArr.filter((u) => u !== decision.url) : metaArr
     const nextPrompt = promptAfterRemovingMention(decision.url)
-    const patch: { meta?: Record<string, unknown>; prompt?: string } = {}
+    const patch: ReferencePatch = {}
     if (cleanedMeta.length !== metaArr.length) patch.meta = archetypeArrayWrite(latestMeta, metaKey, cleanedMeta)
     if (nextPrompt != null && nextPrompt !== (currentNode.prompt || '')) patch.prompt = nextPrompt
-    const finalPatch = decision.url ? withDirectorPreviewDismissal(ctx, state.nodes, currentNode, patch, decision.url) : patch
-    if (Object.keys(finalPatch).length > 0) updateReferenceNode(ctx, finalPatch, 'existing')
+    write(decision.url ? withDirectorPreviewDismissal(ctx, state.nodes, currentNode, patch, decision.url) : patch, 'existing')
     return
   }
   if (decision.kind === 'noop') return
@@ -134,7 +138,7 @@ export function removeFromArray(ctx: ReferenceWriteContext, metaKey: string, ind
   const latestMeta = ctx.getLatestMeta()
   const next = readArchetypeArrayForWrite(latestMeta, metaKey, ctx.archMode).filter((u) => u !== decision.url)
   const nextPrompt = promptAfterRemovingMention(decision.url)
-  updateReferenceNode(ctx, withDirectorPreviewDismissal(ctx, state.nodes, currentNode, {
+  write(withDirectorPreviewDismissal(ctx, state.nodes, currentNode, {
     meta: archetypeArrayWrite(latestMeta, metaKey, next),
     ...(nextPrompt != null && nextPrompt !== (currentNode.prompt || '') ? { prompt: nextPrompt } : {}),
   }, decision.url))

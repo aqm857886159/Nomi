@@ -4,6 +4,7 @@
 import fc from 'fast-check'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { useGenerationCanvasStore, __resetGenerationCanvasHistoryForTests } from '../store/generationCanvasStore'
+import { recordReferenceChange } from '../store/referenceChange'
 import { beginCanvasEventSession, setCanvasEventProjectIdProvider, setCanvasEventSinkForTests, type CanvasShadowEvent } from './canvasEventEmitter'
 import { startWriting } from '../runner/textGenerationDocument'
 import { openEventDisk } from '../store/testSupport/canvasEventDisk'
@@ -125,6 +126,18 @@ const DRIVE: Record<CanvasWriteAction, (d: Dice) => unknown> = {
     store().restoreGraph(removed, edges)
   },
   restoreNodeFields: (d) => store().restoreNodeFields(node(d), { note: d.text }, d.text),
+  // 提示词框里 ⌘Z / 重做：断一条线再放回来，或者再放过去。
+  replayReferenceChange: (d) => {
+    const target = store().edges.find((candidate) => candidate.id === edge(d))?.target ?? 'shot'
+    const change = recordReferenceChange(store, target, () => {
+      if (d.flag) store().disconnectEdge(edge(d))
+      else store().connectNodes('alone', target, 'reference')
+      store().updateNode(target, { meta: { ...store().nodes.find((candidate) => candidate.id === target)?.meta, note: d.text } })
+    })
+    if (!change) return
+    store().replayReferenceChange(change, 'inverse')
+    store().replayReferenceChange(change, 'forward')
+  },
 }
 const ACTIONS = Object.keys(DRIVE) as CanvasWriteAction[]
 /** 只进撤销栈 / 只存模板：不改画布，日志里没有它们是对的。模板跟着项目文件存，断开时最多回到上一次存盘。 */

@@ -16,12 +16,12 @@
 // 结构约束：store 里 layer 为 'document' 的动作只能在这个文件里实现（canvasWriteBoundary 的动作分层表 +
 // CanvasDocumentActions 的键与之相等的类型断言）；它们只构造一份 CanvasDocumentWrite 交给 commit。
 import { backfillShotIndexes } from '../model/shotNumbering'
-import { replayCanvasEvents } from '../events/canvasEventReducer'
+import { applyCanvasEvent, replayCanvasEvents } from '../events/canvasEventReducer'
 import { emitCanvasGesture } from '../events/canvasEventEmitter'
 import { getHistoryFlags, popRedo, popUndo, pushUndoSnapshot, clearHistory, type ProductionCanvasHistoryIntent, type UndoRestore } from '../events/canvasPatchHistory'
 import { mergeExternalCanvasWrite, type CanvasDocLike } from '../../../../electron/shared/canvas/externalCanvasWrite'
-import { applyCanvasDocumentPatches, type PatchDirection } from '../events/canvasDocumentPatches'
-import { replayedMeta, type ReferenceChange } from './referenceChange'
+import type { PatchDirection } from '../events/canvasDocumentPatches'
+import { referenceReplayEvents, type ReferenceChange } from './referenceChange'
 import type { CanvasRecoveryEvent } from '../../../../electron/shared/canvas/canvasRecoveryEvent'
 import { withLiveNodeFacts, withLiveRunState } from '../../../../electron/shared/canvas/landedNodeFields'
 import { convergeDeconstructionNodes } from '../nodes/shotTable/deconstructionLifecycle'
@@ -313,19 +313,12 @@ export const createCanvasDocumentActions: CanvasSliceCreator<CanvasDocumentActio
       }
       case 'reference-change': {
         const live = get()
-        const { nodeId, graph, meta } = write.change
-        if (!live.nodes.some((node) => node.id === nodeId)) return
-        const known = new Set(live.nodes.map((node) => node.id))
-        const { edges, groups } = applyCanvasDocumentPatches(live, [graph], write.direction)
-        const next = {
-          nodes: live.nodes.map((node) => node.id === nodeId ? { ...node, meta: replayedMeta(node.meta, meta, write.direction) } : node),
-          // 来源卡在这期间被删了，它的线没有地方可回。
-          edges: edges.filter((edge) => known.has(edge.source) && known.has(edge.target)),
-          groups,
-        }
+        const events = referenceReplayEvents(live, write.change, write.direction)
+        if (!events.length) return
+        const next = events.reduce(applyCanvasEvent, { nodes: live.nodes, edges: live.edges, groups: live.groups })
         pushUndoSnapshot(live)
         restoring(() => replaceDocument(next, live.heldNodeOutcomes))
-        emitCanvasGesture([{ type: 'canvas.snapshot.restored', payload: { snapshot: next } }])
+        emitCanvasGesture(events)
         return
       }
       default: {
