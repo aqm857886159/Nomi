@@ -43,7 +43,7 @@ msg = (
     f"【R5 · 选型实查最新】你正在{what}。若可能引入新框架/技术栈："
     "① 先 Context7 拉最新文档与版本；② web 扫现役框架；③ 别凭记忆判断；"
     "④ 涉及取舍给用户对比表（R5.1 / R5.4）；"
-    "⑤ 碰框架/SDK/运行时 → 先四列表「它提供/我们用了/我们另写了/我们拆散了」+ 参考实现逐层对照（R5.4）；碰外部格式/协议 → 写规范与偏差理由。"
+    "⑤ 碰框架/SDK/运行时 → 照规则 R5.4「接框架 / SDK」；碰外部格式/协议 → 写规范与偏差理由。"
 )
 print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext": msg}}))
 PY

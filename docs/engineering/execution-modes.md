@@ -21,7 +21,7 @@
 
 1. **任务书**（协调会话写）：引用户原话；写清根因或合同、「别动什么」、交付物；结构改动附必红测试清单。模板见 [codex/templates/](codex/templates/)。
 2. **实现**：同 PR 完成测试与实现；目标测试需能证明在修前基线上失败（`node scripts/goal-red-on-base.mjs --changed`）。
-3. **独立审 / 验收（IA）**：独立审只给四类改动（花钱 / 长跑 / 可打断 / 新界面）与单向门方案，只审一次（模板 `independent-acceptance.md` / `adversarial-review.md`）；低风险改动只要 CI 绿 + `merge-preflight` 干净即合。
+3. **独立审 / 验收（IA）**：哪些要审、审几次照规则 IA「独立验收」（模板 `independent-acceptance.md` / `adversarial-review.md`）；低风险改动只要 CI 绿 + `merge-preflight` 干净即合。
 4. **协调会话审**：共享模块语义变化、界面截图亲眼 Read、规矩解释。
 5. **推送 → CI → `pnpm run merge:pr -- <PR>`**（自动 fetch、校验、扫描、合并）→ 合并 SHA 收据；红即停。仅冲突或同改文件才并 `origin/main`。
 

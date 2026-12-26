@@ -7,13 +7,11 @@
 //  R5 deferred / dropped 必须有 userDecision {quote, date}（用户原话 + 日期）
 //  R6 functionCensus 每项的 after 必须是存在的元素 id（旧功能必须有去处）
 //  R7 states 非空，取值只能来自状态词表
-//  R9 priorArt（2026-10-19 起）：日期目录 ≥ 2026-10-19 的板必须有 ≥3 项 {url, takeaway, decisionImpact}（先查别人：它怎么做 + 对哪个设计决定的影响）；
-//     更早的板不查。日期取板所在的日期目录名（取不到就取清单的 approvedOn）
+//  R9 priorArt（2026-12-27 起）：一行指路 designs/<页>/<日期-名字>@<提交号>。对标资料只有一个家（设计资料库，不公开），合不合格只由那边判；
+//     这里只核指没指过去、那次提交里有没有这一份（本机设了 NOMI_DESIGN_REPO 才核得到）。更早的板不查这一栏
 //  R10 boundarySheet（2026-11-13 起）：日期目录 ≥ 2026-11-13 的板必须有边界表（数组 ≥1 行，每行 where / max / source / layout / board / element 非空，
 //     board 是同目录存在的板名，element 是本清单存在的元素 id；或 { none: 原因 }）；更早的板不查，写了就照样查
-//  R11–R15（2026-11-15 起，设计流程 2026-11-14 用户拍板的几句的执行；日期目录 ≥ 2026-11-15 的板才查，更早的板写了也不查）：
-//  R11 同类产品先例：priorArt 第一项是 { kind: 'same-surface', product, screenshotSha256, seenOn, differences:[{what, why}] }，
-//      或同类产品没有这东西时 { kind: 'same-surface', product, absent: 查了哪里 }；截图不进仓库，只记指纹和日期
+//  R12–R15（2026-11-15 起，设计流程 2026-11-14 用户拍板的几句的执行；日期目录 ≥ 2026-11-15 的板才查，更早的板写了也不查）：
 //  R12 出现在哪几处：components（生产组件文件）+ appearsIn（每处一行 {place, files, board, element}）+ appearsInExcluded（{file, reason}）；
 //      脚本列出直接引用这些组件文件的非测试文件（只取类型的不算；桶文件换成从桶里取了组件的文件；更远的不追），
 //      每个都要在 appearsIn.files 或 appearsInExcluded 里；或 appearsIn: { none: 原因 }
@@ -21,9 +19,6 @@
 //      direct / menu 要 ifRemoved（删掉它创作者会做错什么）
 //  R14 以前定过什么：priorDecisions 数组 ≥1 行 {what, source, stillValid}，或 { notFound: 查了哪里 }
 //  R15 边界表覆盖：states 里有 max-count / long-text 的元素，必须被 boundarySheet 某一行的 element 指到；写 { none } 却有这样的元素 = 红
-//  R16 同类产品登记表（2026-11-22 起，2026-11-21 用户要求修底层）：同类是谁只在 docs/design/peers.json 定一次（用户拍板）；
-//      priorArt 第一项的 product 必须是登记表 peers 里的一家；任何一项命中 notPeers 就红；这一项带 userApproved { quote, date } 才放行。
-//      登记表本身也查：approval 有原话和日期，每家有 why / surfaces / access
 //  R17 元素 component 必填（2026-11-22 建闸）：批过的板里，元素既不是 dropped、也不是 change=remove/removed，必须写 component（非空字符串或 { file, action }）；
 //      存量 49 块历史板冻结在 scripts/board-component-legacy.json（棘轮只减不增），不在此表的任何新板（含付费确认板）或新增元素一律严格拦截
 //  R18 品牌规则（2026-12-27 起）：日期目录 ≥ 2026-12-27 的板必须写 brand: { shows, place 或 why }，报错直接印一题三问；
@@ -33,6 +28,7 @@
 //
 // 用法：node scripts/check-board-parity.mjs            （全部清单规则）
 //       node scripts/check-board-parity.mjs --debt     （打印已批过板的欠账汇总）
+import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import { checkChangedBoardApprovals, parseBoardParityBase } from './lib/boardApprovalSource.mjs'
 import path from 'node:path'
@@ -55,15 +51,15 @@ const BOARD_NAME_PART = '[A-Za-z][A-Za-z0-9]*'
 export const BOARD_NAME = new RegExp(`^${BOARD_NAME_PART}$`)
 const CLAIM_LINE = new RegExp(`^\\s*[-*]\\s*(${BOARD_NAME_PART})\\s*[:：]\\s*(.+)$`)
 
-/** 从这天（含）起，板清单必须带 priorArt。更早的板不追溯。 */
-export const PRIOR_ART_REQUIRED_FROM = '2026-10-19'
-export const PRIOR_ART_MIN_ITEMS = 3
+/** 从这天（含）起，板清单的 priorArt 是一行指路（R9）。更早的板不查这一栏。 */
+export const PRIOR_ART_REQUIRED_FROM = '2026-12-27'
+const PRIOR_ART_POINTER = /^(designs\/[^/\s@]+\/\d{4}-\d{2}-\d{2}-[^/\s@]+)@([0-9a-f]{7,40})$/
 /** 从这天（含）起，板清单必须带 boundarySheet（边界表）。更早的板不追溯，但写了就照样查。 */
 export const BOUNDARY_SHEET_REQUIRED_FROM = '2026-11-13'
 export const BOUNDARY_SHEET_FIELDS = Object.freeze(['where', 'max', 'source', 'layout', 'board', 'element'])
 
 /**
- * 从这天（含）起，板清单要带 2026-11-14 用户拍板的设计流程输入（R11–R15）。更早的板不追溯：写了也不查，
+ * 从这天（含）起，板清单要带 2026-11-14 用户拍板的设计流程输入（R12–R15）。更早的板不追溯：写了也不查，
  * 因为这些栏是出图依据，旧板没有出图记录可补。
  */
 export const DESIGN_INPUTS_REQUIRED_FROM = '2026-11-15'
@@ -80,7 +76,7 @@ export const LEGACY_COMPONENT_BASELINE_FILE = 'scripts/board-component-legacy.js
 export const BOARD_DEBT_OVERDUE_DAYS = 3
 const COMPONENT_EXEMPT_CHANGES = new Set(['remove', 'removed'])
 
-import { ISO_DAY, approvedDateOf, boardDay, checkBrand, checkBrandPlacesRegistry, isNonEmptyString } from './lib/brandRule.mjs'
+import { approvedDateOf, boardDay, checkBrand, checkBrandPlacesRegistry, isNonEmptyString } from './lib/brandRule.mjs'
 export { BRAND_PLACES_FILE, BRAND_REQUIRED_FROM, BRAND_THREE_QUESTIONS, boardDay, checkBrand, checkBrandPlacesRegistry } from './lib/brandRule.mjs'
 import { formatBoardDebtReport } from './lib/boardDebtReport.mjs'
 export { formatBoardDebtReport } from './lib/boardDebtReport.mjs'
@@ -167,30 +163,20 @@ export function compareBoardManifests(base, head) {
   return { known: true, changed, reason: changed ? 'base/head 拍板图清单有差异' : 'base/head 拍板图清单无差异' }
 }
 
+/** 这张板按不按 R9 查对标指路。 */
+const needsPriorArt = (date, manifest) => (boardDay(date, manifest) ?? '') >= PRIOR_ART_REQUIRED_FROM
+
 /**
- * R9：先查别人。日期 ≥ PRIOR_ART_REQUIRED_FROM 的板必须有 ≥3 项 {url, takeaway, decisionImpact}。纯函数、可测。
+ * R9：对标资料的指路。designRepo = 设计资料库在本机的路径（NOMI_DESIGN_REPO）；没给就只核格式。
  */
-export function checkPriorArt({ board, manifest, date }) {
-  const day = /^\d{4}-\d{2}-\d{2}$/.test(String(date ?? '')) ? date : manifest?.approvedOn
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(day ?? '')) || day < PRIOR_ART_REQUIRED_FROM) return []
+export function checkPriorArt({ board, manifest, date, designRepo }) {
+  if (!needsPriorArt(date, manifest)) return []
   const tag = (msg) => `[${board}] ${msg}`
-  const items = manifest?.priorArt
-  if (!Array.isArray(items)) return [tag(`${day} 起的板必须有 priorArt 数组（≥${PRIOR_ART_MIN_ITEMS} 项 {url, takeaway, decisionImpact}：别人怎么做 + 对哪个设计决定的影响）`)]
-  const errors = []
-  if (items.length < PRIOR_ART_MIN_ITEMS) errors.push(tag(`priorArt 至少 ${PRIOR_ART_MIN_ITEMS} 项，现在 ${items.length} 项`))
-  // 2026-11-15 起第一项是「同类产品同一处」，由 R11（checkSameSurfacePriorArt）按它自己的字段查；url 写了照样查格式。
-  const firstIsSameSurface = designInputsRequired(date, manifest)
-  items.forEach((item, index) => {
-    if (firstIsSameSurface && index === 0) {
-      if (isNonEmptyString(item?.url) && !/^https?:\/\/\S+$/.test(item.url.trim())) errors.push(tag(`priorArt[0].url 不是 http(s) 链接：${item.url}`))
-      return
-    }
-    for (const field of ['url', 'takeaway', 'decisionImpact']) {
-      if (!isNonEmptyString(item?.[field])) errors.push(tag(`priorArt[${index}] 缺 ${field}`))
-    }
-    if (isNonEmptyString(item?.url) && !/^https?:\/\/\S+$/.test(item.url.trim())) errors.push(tag(`priorArt[${index}].url 不是 http(s) 链接：${item.url}`))
-  })
-  return errors
+  const [, dir, commit] = PRIOR_ART_POINTER.exec(manifest?.priorArt) ?? []
+  if (!dir) return [tag('priorArt 要写一行指路 designs/<页>/<日期-名字>@<提交号>：对标的真图和说明放设计资料库，这里只写在哪')]
+  if (!designRepo) return []
+  const found = spawnSync('git', ['-C', designRepo, 'cat-file', '-e', `${commit}:${dir}/README.md`], { encoding: 'utf8' })
+  return found.status === 0 ? [] : [tag(`priorArt 指的 ${dir} 在设计资料库的提交 ${commit} 里找不到 README.md（先在那边拉一次最新；还没交就先交）`)]
 }
 
 /**
@@ -225,53 +211,6 @@ export function checkBoundarySheet({ board, manifest, date, boardNames }) {
 export function boardNamesIn(dir) {
   if (!fs.existsSync(dir)) return []
   return fs.readdirSync(dir).filter((name) => name.endsWith('.board.json')).map((name) => name.slice(0, -'.board.json'.length))
-}
-
-const SHA256_HEX = /^[0-9a-f]{64}$/i
-
-/**
- * R11：先例第一项是最接近的成熟同类产品同一处（2026-11-14 用户拍板第 1 句）。日期 ≥ 2026-11-15 的板才查。纯函数、可测。
- * 截图不进仓库：只记 screenshotSha256（截图文件的 sha256）和 seenOn（看的日期）；它没有这个东西时写 absent（查了哪里）。
- */
-export function checkSameSurfacePriorArt({ board, manifest, date }) {
-  if (!designInputsRequired(date, manifest)) return []
-  const tag = (msg) => `[${board}] ${msg}`
-  const first = Array.isArray(manifest?.priorArt) ? manifest.priorArt[0] : undefined
-  const shape = '{ "kind": "same-surface", "product": "产品名", "screenshotSha256": "截图文件的 sha256", "seenOn": "看的日期", "differences": [{ "what": "哪里不一样", "why": "为什么" }] }'
-  if (!first || first.kind !== 'same-surface') {
-    return [tag(`priorArt 第一项必须是最接近的成熟同类产品同一处：写成 ${shape}；同类产品没有这个东西时写 { "kind": "same-surface", "product": "产品名", "absent": "查了哪里" }`)]
-  }
-  const errors = []
-  if (!isNonEmptyString(first.product)) errors.push(tag('priorArt[0] 缺 product（是哪个同类产品）'))
-  if (first.absent !== undefined) {
-    if (!isNonEmptyString(first.absent)) errors.push(tag('priorArt[0].absent 要写查了哪里（同类产品没有这个东西时），不能为空'))
-    return errors
-  }
-  if (!SHA256_HEX.test(String(first.screenshotSha256 ?? ''))) errors.push(tag('priorArt[0] 缺 screenshotSha256：同类产品同一处真截图的 sha256（64 位十六进制；`shasum -a 256 截图.png`），截图本身不进仓库'))
-  if (!ISO_DAY.test(String(first.seenOn ?? ''))) errors.push(tag('priorArt[0] 缺 seenOn：看这张截图的日期（YYYY-MM-DD）'))
-  const diffs = first.differences
-  if (!Array.isArray(diffs) || diffs.length === 0) errors.push(tag('priorArt[0] 缺 differences：和它不一样的地方逐条写 { what: 哪里不一样, why: 为什么 }；完全照它做也写一条说明'))
-  else diffs.forEach((diff, index) => {
-    for (const field of ['what', 'why']) if (!isNonEmptyString(diff?.[field])) errors.push(tag(`priorArt[0].differences[${index}] 缺 ${field}`))
-  })
-  return errors
-}
-
-/**
- * R16 同类产品登记表（2026-11-21 用户：「我觉得不应该看这几个 他和我们的产品定位不一致吧」「为什么你会看这些 修复底层系统」）。
- * 起因：「最接近的成熟同类产品」只靠出图的人自己挑，R11 只查格式；挑的人按「好不好打开」选出了开发者聊天客户端
- * （2026-11-21 设置页调研；更早 2026-11-17 连接状态板第一项写 LibTV「没有这东西」，真正对照的是 Cherry Studio / Open WebUI / LibreChat）。
- * 改成：同类是谁只在 docs/design/peers.json 定一次（用户拍板），门岗对它查——
- *   ① priorArt 第一项（same-surface）的 product 必须是登记表 peers 里的一家；
- *   ② 任何一项命中登记表 notPeers（按 product / url / takeaway 里的名字或别名）就红。
- * 两条都可以由这一项带 userApproved: { quote: 用户原话, date: YYYY-MM-DD } 放行（用户亲口同意的例外）。
- * 日期 ≥ PEER_REGISTRY_REQUIRED_FROM 的板才查，更早的板不追溯。纯函数、可测。
- */
-import { PEER_REGISTRY_FILE, checkPeerRegistry, checkPeerRegistryFile, loadPeerRegistry as loadPeerRegistryFromRoot } from './lib/peerRegistry.mjs'
-export { CROSS_DOMAIN_ALLOWED_LAYERS, PEER_REGISTRY_FILE, PEER_REGISTRY_REQUIRED_FROM, PRIOR_ART_LAYERS, checkPeerRegistry, checkPeerRegistryFile } from './lib/peerRegistry.mjs'
-
-export function loadPeerRegistry(root = REPO_ROOT) {
-  return loadPeerRegistryFromRoot(root)
 }
 
 /**
@@ -570,7 +509,7 @@ export const expectedBoardAnchor = (id) => `[data-board="${id}"]`
  *   referrersOf = R12 用的引用方扫描（runBoardParity 传 makeReferrerScanner 的结果；不传时声明了 components 的新板会报「找不到」）
  * @returns {string[]} 错误列表（空 = 通过）
  */
-export function checkBoardManifest({ board, manifest, date, boardNames, referrersOf, peerRegistry, legacyComponentCounts, brandPlaces }) {
+export function checkBoardManifest({ board, manifest, date, boardNames, referrersOf, designRepo, legacyComponentCounts, brandPlaces }) {
   const errors = []
   const tag = (msg) => `[${board}] ${msg}`
   if (!manifest || typeof manifest !== 'object') return [tag('清单缺失或不是对象')]
@@ -581,10 +520,8 @@ export function checkBoardManifest({ board, manifest, date, boardNames, referrer
   } else if (manifest.manifestOnly === true && manifest.__hasArtboard === true) {
     errors.push(tag('声明了 manifestOnly 却包含源图或预览文件'))
   }
-  errors.push(...checkPriorArt({ board, manifest, date }))
+  errors.push(...checkPriorArt({ board, manifest, date, designRepo }))
   errors.push(...checkBoundarySheet({ board, manifest, date, boardNames }))
-  errors.push(...checkSameSurfacePriorArt({ board, manifest, date }))
-  errors.push(...checkPeerRegistry({ board, manifest, date, registry: peerRegistry }))
   errors.push(...checkAppearsIn({ board, manifest, date, boardNames, referrersOf }))
   errors.push(...checkCensusPlacement({ board, manifest, date }))
   errors.push(...checkPriorDecisions({ board, manifest, date }))
@@ -929,20 +866,10 @@ export function summarizeBoardDebt(records, { now = new Date(), prs = [], branch
   }
 }
 
-export async function runBoardParity({ repoRoot = REPO_ROOT, baseRef = 'origin/main', dir = BOARDS_DIR, root = path.dirname(dir), peerRegistry, legacyComponentCounts, brandPlaces } = {}) {
+export async function runBoardParity({ repoRoot = REPO_ROOT, baseRef = 'origin/main', dir = BOARDS_DIR, root = path.dirname(dir), designRepo = process.env.NOMI_DESIGN_REPO, legacyComponentCounts, brandPlaces } = {}) {
   const errors = []
   if (legacyComponentCounts === undefined) legacyComponentCounts = loadLegacyComponentBaseline()
   errors.push(...checkBrandPlacesRegistry(brandPlaces))
-  // R16：同类产品登记表只有一份（仓库根下 docs/design/peers.json），先查它本身，再交给每张板用。
-  if (peerRegistry === undefined) {
-    try {
-      peerRegistry = loadPeerRegistry()
-    } catch (error) {
-      peerRegistry = null
-      errors.push(`[${PEER_REGISTRY_FILE}] 读不到同类产品登记表：${error.message}`)
-    }
-  }
-  if (peerRegistry) errors.push(...checkPeerRegistryFile(peerRegistry))
   // R12 的引用方扫描要读全部源文件：第一次用到时才建，之后共用。
   let scanner = null
   const referrersOf = (file) => (scanner ??= makeReferrerScanner())(file)
@@ -953,7 +880,7 @@ export async function runBoardParity({ repoRoot = REPO_ROOT, baseRef = 'origin/m
     const { board, manifest, dirName } = row
     if (!places.has(board)) places.set(board, [])
     places.get(board).push(dirName)
-    errors.push(...checkBoardManifest({ board, manifest, date: dirName, boardNames: boardNamesIn(row.dir), referrersOf, peerRegistry, legacyComponentCounts, brandPlaces }))
+    errors.push(...checkBoardManifest({ board, manifest, date: dirName, boardNames: boardNamesIn(row.dir), referrersOf, designRepo, legacyComponentCounts, brandPlaces }))
   }
   for (const [board, dirs] of places) {
     if (dirs.length > 1) errors.push(`[${board}] 同名板出现在多个日期目录（${dirs.join('、')}）：按板名认领有歧义，改名`)
@@ -974,7 +901,10 @@ async function main() {
     for (const e of errors) console.error(`  ✗ ${e}`)
     process.exit(1)
   }
-  console.log(`拍板图对账通过：${listBoardManifests().length} 张板。`)
+  const boards = listBoardManifests()
+  const pointed = boards.filter(({ manifest, dirName }) => needsPriorArt(dirName, manifest)).length
+  const unread = pointed > 0 && !process.env.NOMI_DESIGN_REPO ? `其中 ${pointed} 张的对标指路只核了格式，没核资料在不在（没设 NOMI_DESIGN_REPO）。` : ''
+  console.log(`拍板图对账通过：${boards.length} 张板。${unread}`)
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

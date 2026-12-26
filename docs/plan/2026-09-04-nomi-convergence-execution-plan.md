@@ -92,7 +92,7 @@ git worktree list --porcelain
 | Agent v3.2 结构/状态 | `docs/design/2026-09-01-agent-ui-final-redesign.md`、`docs/design/2026-09-01-agent-ui-redesign-decisions.md`、`docs/design/2026-09-02-agent-ui-v3-walkthrough.md` | 用真实 shell、状态、字段和用户任务冻结 contract；不从抽象“AI 面板”脑补布局 |
 | 异常态 | `docs/design/2026-09-03-agent-ui-p0-exception-states-walkthrough.md`、对应 mockup contracts | 解决 contract 与实现 selector/文案冲突后再实现；异常态必须单独走查 |
 | 机器规范 | `docs/design/agent-ui-spec.generated.json`、`scripts/extract-design-spec.mjs`、`tests/ux/agent-ui-conformance.walk.mjs` | 保留 generated spec 作为可追溯输入，补 source locator、adaptation rule、runtime measurement 和 delta 报告 |
-| 设计流程 | `docs/design/page-design-process.md`、`docs/design/nomi-design-flow-howto.md`、`docs/design/nomi-design-flow-image2-gate.md` | 已有 PR 设计稿优先；只有方向被否定或未冻结时才走新的 Prompt Brief/image2 用户确认 |
+| 设计流程 | `docs/design/page-design-process.md`、`docs/design/nomi-design-flow-howto.md`、`docs/engineering/design-pipeline.md`（原 image2 那份 2026-12-26 已删） | 已有 PR 设计稿优先；只有方向被否定或未冻结时才走新的 Prompt Brief/image2 用户确认 |
 | Beautiful UI | PR #315 设计来源表；Thinking、Loading、Tool Chips、Streaming Text、Task Rows、Approval Card、Prompt Bar | 复用交互 pattern/结构/行为算法，改成 Nomi tokens、Tabler icons 和 Nomi state owner |
 | AI Elements | PR #315 设计来源表；Context、Checkpoint、Message、Artifact、Queue | 只借鉴结构和行为；不引入 AI Elements runtime，不复制第二套视觉系统 |
 | Nomi 独有 | AgentPlanCard、proposal receipt/undo、SpendConfirm、ReconcileDeviation、shot/canvas/timeline | Nomi 自有语义优先，必须绑定真实 owner store、receipt、revision 和恢复状态 |
@@ -546,6 +546,6 @@ decision: merge | rework | blocked
 - M0 红灯：[2026-09-01-agent-m0-red-lights.md](../qa/2026-09-01-agent-m0-red-lights.md)
 - M5 清单：[2026-09-03-m5-graduation-checklist.md](../qa/2026-09-03-m5-graduation-checklist.md)
 - Agent 设计真源：[2026-09-01-agent-ui-final-redesign.md](../design/2026-09-01-agent-ui-final-redesign.md)
-- 设计流程：[nomi-design-flow-howto.md](../design/nomi-design-flow-howto.md)、[nomi-design-flow-image2-gate.md](../design/nomi-design-flow-image2-gate.md)
+- 设计流程：[nomi-design-flow-howto.md](../design/nomi-design-flow-howto.md)、[design-pipeline.md](../engineering/design-pipeline.md)（原 image2 那份 2026-12-26 已删）
 - 旧 open-work-ledger：[2026-09-03-open-work-ledger.md](2026-09-03-open-work-ledger.md)（历史快照，状态以本方案和 current-main 审计为准）
 - 旧后续计划：[2026-09-04-main-convergence-follow-ups.md](2026-09-04-main-convergence-follow-ups.md)（被本方案的 current-main 基线和 M0–M5 主轴取代）
