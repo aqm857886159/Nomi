@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // 派工书检查（省 token 与方向检查在派工那一步的执行点）：协调会话发任务书前跑一遍。
 //   node scripts/check-dispatch-brief.mjs <任务书.md>
+//   node scripts/check-dispatch-brief.mjs --prompt   派工钩子用：从 stdin 的派工词里认出任务书逐份查（认法见 dispatchBriefFiles）
 // 基础七项：① 写了范围；② 写了不碰清单；③ 写了停点（做到哪就停）；④ 若是修补第 3 轮及以上，必须引用方向检查复盘文档；⑤ 讲到模型可见工具改动，必须引用模型可见工具必读清单；
 // ⑥ 实现线任务书要有一行「删掉：选 / 不选，理由」（P5 三条路里的「删掉」，只写在规则里时会被跳过）；⑦ 删东西不许写成「全仓搜到就删」，范围按归属列文件。
 // ⑧ 实现类和设计类要答「调用方：」一行（不改已有函数的行为，或改哪个函数 + 数法 + 文件数 + 后果表）。
@@ -14,6 +15,8 @@
 //    登记自写要提先查别人；照板做界面要写对照表；本机回环要写 NO_PROXY 与改道；Claude 子线要写临时文件去处与独立工作树。
 //    报错文字直接写「补哪一句」；「证据目录」由任务书自己写，检查只认句式不认路径。
 // ⑫ 实现线和设计线派工前用「归谁：」点名一个现成库或唯一主人文件，避免同一判断各写一份。
+// ⑮ 只读线（标题或「声明：」行自称只读：普查、对账、走一遍找毛病、审方案）交的是报告、不改仓库，只要求范围和停点；
+//    「不许做」的几条照查（本机全量、搜到就删、写审分离、方向复盘的「同类产品：」）。实现 / 设计 / 验收 / 落地线、范围写了要改代码的，贴「只读」也不算。
 // 另查范围内存在文件的热点（复用原计数器；文件热点缺方向文档拦，目录 / 概念只提示）。
 // 界面任务还须引用设计系统。声明用关键词判，热点只读 Git，不调模型；退出码 1 = 缺项（派工前补齐）。
 import fs from 'node:fs'
@@ -30,7 +33,7 @@ const capabilityIndexMod = () => (capabilityIndexCache ??= loadModule('./build-c
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
 const CHECKS = [
-  { key: '范围', re: /范围|scope|只(许)?改|仅改/i, hint: '写清改哪些文件 / 概念（范围）' },
+  { key: '范围', re: /范围|scope|只(许)?改|仅改/i, hint: '写清改哪些文件 / 概念（范围）', readOnlyHint: '写清读哪些、报告写到哪（范围）' },
   { key: '不碰清单', re: /不碰|禁触|不许碰|禁止碰|do not touch/i, hint: '写不碰清单（哪些文件、目录、私有资料不许动）' },
   { key: '停点', re: /停点|停下|就停|做到.{0,12}停|stop (at|when|after)/i, hint: '写停点（例如「样张出来就停」「卡住 3 次就停下报告」）' },
 ]
@@ -189,6 +192,18 @@ export function isAcceptanceBrief(text, file = '') {
   return /^V-/.test(path.basename(file)) || /验收线/.test(text.split('\n', 1)[0])
 }
 
+// ⑮ 「只读」要是一个短句的开头（「声明：纯文档，只读不改码」），或写在标题括号里（「（Mac，Codex 只读线）」）；「旧工作树只读」「给只读项目加提示」说的是别的东西，不算。
+const SAYS_READ_ONLY = /[#：:，,、；;。·（(]\s*纯?只读|[（(][^（）()]*\s只读/
+
+/** 只读线：标题或「声明：」行自称只读，且不是要交代码、设计或验收结论的线。 */
+export function isReadOnlyBrief(text, file = '') {
+  if (/^L-/.test(path.basename(file)) || isImplementationBrief(text, file) || isDesignBrief(text, file) || isAcceptanceBrief(text, file)) return false
+  const [title, ...rest] = text.replace(/```[\s\S]*?```/g, '').split(/\r?\n/)
+  if (![title, ...rest.filter((line) => /^\s*(?:[-*]\s*)?\**声明\**\s*[：:]/.test(line))].some((line) => SAYS_READ_ONLY.test(line))) return false
+  const scope = briefSection(text, '范围|scope').replace(/(?:不|别|勿|禁止)(?:许|要|能|得|准)?改/g, '')
+  return !/改[^\n。]{0,20}(?:src|electron|scripts|tests)\//.test(scope)
+}
+
 /** ⑩ 目标合同的缺项说明（空数组 = 通过）。 */
 export function goalContractProblems(text, { implementation = false } = {}) {
   const body = text.replace(/```[\s\S]*?```/g, '')
@@ -221,6 +236,24 @@ export function withoutNegatedMentions(text) {
   return String(text).replace(/(?:不|别|无需|不用|不必|没有|不要)(?:要|去|会)?(?:改|碰|动|起|开|拍|出|做|跑)?(?:真窗|真\s?App|起窗口?|窗口|界面|样张|拍板图?|截图|真点)/g, '')
 }
 
+/** 不许叫子线本机跑全量（只读线也查）。 */
+function localFullRunProblems(text) {
+  if (LOCAL_FULL_LINE.test(text)) return []
+  return text.split(/\r?\n/).flatMap((line, i) => FULL_RUN.test(line) && !NOT_LOCAL.test(line)
+    ? [`第 ${i + 1} 行要子线本机跑全量（CI 会跑，本机跑要排锁）：${line.trim().slice(0, 120)}。改成「定向测试 + eslint + 推送前快检，全量看 CI」；确实 CI 替不了就加一行「本机全量：<理由>」`]
+    : [])
+}
+
+/** 5c 方向复盘线（只读线也查）、以及碰了反复修的地方的任务书：「同类产品：」不许写「不适用」。
+ * 来由：2026-11-22 R-patch-vs-replace-replay——「补」压过「删 / 换」的漏口是复盘把问题问窄了；18/29 份写了「同类产品：」的任务书写「不适用」。 */
+function directionPeerProblems(text, { name = '', ridesHotspot = false } = {}) {
+  if (!ridesHotspot && !/类根因复盘/.test(text) && !/^R-.*direction/.test(name.replace(/\.md$/, ''))) return []
+  const peer = /^同类产品：(.*)$/m.exec(text)?.[1]?.trim() ?? ''
+  const hasSource = /https?:\/\/|[\w./-]+\.[a-z]{1,5}:\d+|\/[\w-]+\/[\w.-]+\/[\w.-]+/.test(peer)
+  if (peer && !/^不适用/.test(peer) && hasSource) return []
+  return ['这份任务书是方向复盘、或碰了反复修的地方：补「同类产品：<这一整块事的名字>；<已经在用的库或标准（或我们自己唯一的主人）>；<文档出处：网址、Context7 库路径或 file:line>」，并让线答「我们哪里绕开了它」；不许写「不适用」']
+}
+
 /**
  * 派工通用规则：返回缺项说明（空数组 = 通过）。
  * name = 任务书文件名（I- / L- 开头算建造线、V- 开头算验收线）；hotspot = 范围内命中了文件热点（要方向检查的地方）。
@@ -240,14 +273,7 @@ export function orchestrationProblems(text, { name = '', hotspot = false } = {})
     problems.push(`范围含产品 / 生产脚本文件（${scopedFiles.slice(0, 3).join('、')}），禁止写「声明：纯配置/文档/测试」绕过走查与快检`)
   }
 
-  // 不许叫子线本机跑全量
-  if (!LOCAL_FULL_LINE.test(text)) {
-    for (const [i, line] of lines.entries()) {
-      if (FULL_RUN.test(line) && !NOT_LOCAL.test(line)) {
-        problems.push(`第 ${i + 1} 行要子线本机跑全量（CI 会跑，本机跑要排锁）：${line.trim().slice(0, 120)}。改成「定向测试 + eslint + 推送前快检，全量看 CI」；确实 CI 替不了就加一行「本机全量：<理由>」`)
-      }
-    }
-  }
+  problems.push(...localFullRunProblems(text))
   // 4b 改产品界面结构的实现线，要先找出「量到它的走查」并在本机跑（走查 CI 不跑）。
   // 来由：2026-11-14 窄窗外壳 PR 把 Skill 钮的文字包进一个 span，线上才跑的一条走查用「子元素 == ['svg']」量这颗钮，推上去才红。
   if (isBuildLine && touchesProduct && !configOnly && !text.includes('量到它的走查')) {
@@ -263,7 +289,7 @@ export function orchestrationProblems(text, { name = '', hotspot = false } = {})
     problems.push('实现线任务书缺一句：提交后、交回前跑一遍推送前快检 `env NOMI_PR_BODY_FILE=.tmp-pr-body.md node scripts/pre-push-contracts.mjs`（约 2 分钟，走锁），红的修完再交')
   }
   // 4f 改代码的实现线，交回前要对自己改过的文件跑代码检查，新增警告为 0（来由：2026-11-14 修补线留了没用到的变量，推送前才红）。
-  if (isBuildLine && touchesCode && !/^声明：纯(配置|文档)/m.test(text) && !/eslint/.test(text)) {
+  if (isBuildLine && touchesCode && !/^声明：纯(配置|文档)/m.test(text) && !/eslint/i.test(text)) {
     problems.push('改代码的实现线，交回前要对自己改过的文件跑代码检查，任务书里补一句：npx eslint $(git diff --name-only origin/main...HEAD -- "*.ts" "*.tsx" "*.mjs")，新增警告为 0')
   }
   // 4g（原编号沿用）给已开 PR 做修补的实现线，交的是并进完整正文之后的正文，并自己跑过正文判据（来由：2026-11-14 参数面板修补线只交增补，被挡）。
@@ -278,17 +304,8 @@ export function orchestrationProblems(text, { name = '', hotspot = false } = {})
   if (isBuildLine && /docs\/design\/boards\/|拍板清单入库|板源入库/.test(text) && !/截图不进仓库/.test(text)) {
     problems.push('这份任务书要把拍板清单 / 板源放进仓库，缺一句「同类产品截图不进仓库」（只记 sha256 和日期，图留在仓库外；入库前在板目录里搜一遍图片）')
   }
-  // 5c 方向复盘线、以及碰了反复修的地方（热点 / 引用方向检查文档）的任务书：「同类产品：」不许写「不适用」。
-  // 来由：2026-11-22 R-patch-vs-replace-replay——「补」压过「删 / 换」的漏口是复盘把问题问窄了；18/29 份写了「同类产品：」的任务书写「不适用」。
-  const isDirectionReview = /类根因复盘/.test(text) || /^R-.*direction/.test(baseName)
-  const ridesHotspot = hotspot || /docs\/engineering\/direction-checks\/[^\s`#)]+\.md/.test(text)
-  if ((isDirectionReview || ridesHotspot) && !isAcceptance) {
-    const peer = /^同类产品：(.*)$/m.exec(text)?.[1]?.trim() ?? ''
-    const hasSource = /https?:\/\/|[\w./-]+\.[a-z]{1,5}:\d+|\/[\w-]+\/[\w.-]+\/[\w.-]+/.test(peer)
-    if (!peer || /^不适用/.test(peer) || !hasSource) {
-      problems.push('这份任务书是方向复盘、或碰了反复修的地方：补「同类产品：<这一整块事的名字>；<已经在用的库或标准（或我们自己唯一的主人）>；<文档出处：网址、Context7 库路径或 file:line>」，并让线答「我们哪里绕开了它」；不许写「不适用」')
-    }
-  }
+  // 5c 碰了反复修的地方（热点 / 引用方向检查文档）和方向复盘线一样，要写出处。
+  if (!isAcceptance) problems.push(...directionPeerProblems(text, { name, ridesHotspot: hotspot || /docs\/engineering\/direction-checks\/[^\s`#)]+\.md/.test(text) }))
   // 6 界面验收任务书，必须要求每个控件真点一次并写下点完之后创作者看见什么。
   if (isAcceptance && /界面|真窗|拍板/.test(withoutNegatedMentions(text)) && !/各点一次|真点一次|每个控件.*点/.test(text)) {
     problems.push('界面验收任务书要写明「每个控件真点一次，并写下点完之后创作者看见什么」')
@@ -355,13 +372,20 @@ export function checkDispatchBrief(text, {
   root = REPO_ROOT, ref = 'origin/main', warnings = [], seamOptions = {},
 } = {}) {
   const problems = []
+  // 「」引号里、代码块里的是举例（讲反面例子、测试样本），不是指令。
+  const instructions = text.replace(/```[\s\S]*?```/g, '').replace(/「[^」\n]*」/g, '')
+  const wide = WHOLE_REPO_DELETE.exec(instructions)
+  if (wide) problems.push(`删除范围写成了「搜到就删」（${wide[0].slice(0, 40)}）：按归属列出只许改的文件，搜索只用来最后核对剩下什么`)
+  problems.push(...modelRoutingProblems(text))
+  if (!implementation && !design && !acceptance && isReadOnlyBrief(text, name)) {
+    for (const c of CHECKS) if (c.key !== '不碰清单' && !c.re.test(text)) problems.push(`缺${c.key}：${c.readOnlyHint ?? c.hint}`)
+    return [...problems, ...localFullRunProblems(text), ...directionPeerProblems(text, { name })]
+  }
   for (const c of CHECKS) if (!c.re.test(text)) problems.push(`缺${c.key}：${c.hint}`)
   const n = roundNumber(text)
   if (n >= 3 && !REVIEW_REF.test(text)) problems.push(`这是第 ${n} 轮修补：同一处第 3 轮就停，改派类根因复盘（docs/engineering/direction-check-template.md），任务书里要引用复盘文档`)
   if (MODEL_FACING_TOOL_CHANGE.test(text) && !MODEL_FACING_TOOL_CHECKLIST.test(text)) problems.push('讲到模型可见工具改动：任务书必须引用 docs/engineering/model-facing-tool-checklist.md（先调研再动代码）')
   if (implementation && !DELETE_ANSWER.test(text)) problems.push('缺「删掉：」一行：先答这件事能不能直接删（选 / 不选，加一句理由），再写怎么修或怎么做（CLAUDE.md P5 三条路）')
-  // 「」引号里、代码块里的是举例（讲反面例子、测试样本），不是指令。
-  const instructions = text.replace(/```[\s\S]*?```/g, '').replace(/「[^」\n]*」/g, '')
   if (implementation || design) {
     if (!hasConcreteOwner(instructions)) problems.push(OWNER_HINT)
     problems.push(...callerAnswerProblems(text))
@@ -390,9 +414,6 @@ export function checkDispatchBrief(text, {
   }
   problems.push(...seamProblems(text, { root, ref, ...seamOptions }))
   problems.push(...orchestrationProblems(text, { name, hotspot: fileHits.length > 0 }))
-  problems.push(...modelRoutingProblems(text))
-  const wide = WHOLE_REPO_DELETE.exec(instructions)
-  if (wide) problems.push(`删除范围写成了「搜到就删」（${wide[0].slice(0, 40)}）：按归属列出只许改的文件，搜索只用来最后核对剩下什么`)
   return problems
 }
 
@@ -486,27 +507,67 @@ export function withCallerSites(text, sites) {
   return `${withoutCallerSites(text).trimEnd()}\n\n${SITES_HEADING}\n\n${body}\n`
 }
 
-async function main() {
-  const file = process.argv[2]
-  if (!file || !fs.existsSync(file)) { console.error('用法：node scripts/check-dispatch-brief.mjs <任务书.md>'); return 2 }
+// 派工词里提到的 briefs 目录下的文件，不都是任务书：还有被审的方案、清单、共用规矩、要写出来的产物。
+// 任务书 = 文件名「大写字母-」开头（I- / R- / V- …），或路径前面紧挨着写了「任务书：」「派工书：」。
+// 一份都认不出来就全查（宁可多查）；派工词自己写了范围和停点的，它自己就是任务书，提到的都是材料。
+// 来由：2026-12-26 一次派八个人，审方案的派工词里点到方案本身，方案也被当任务书查，来回拦了三轮。
+const BRIEF_PATH = /(?:[A-Za-z]:)?[\\/](?:[^\s'"`<>「」（）()，。；、：:]*[\\/])?briefs[\\/][^\s'"`<>「」（）()，。；、：:]*?\.md(?![\w-])/g
+export function dispatchBriefFiles(prompt) {
+  const text = String(prompt ?? '')
+  const mentions = [...text.matchAll(BRIEF_PATH)].map((m) => ({
+    file: m[0],
+    brief: /^[A-Z]+-/.test(path.win32.basename(m[0])) || /(?:任务书|派工书)\s*[：:]?\s*[`'"（(]?$/.test(text.slice(0, m.index)),
+  }))
+  const named = mentions.filter((m) => m.brief)
+  const selfContained = CHECKS.every((c) => c.key === '不碰清单' || c.re.test(text))
+  return [...new Set((named.length || selfContained ? named : mentions).map((m) => m.file))]
+}
+
+/** 查一份任务书；通过时顺手把「调用到它的地方」写进末尾。problems 空 = 通过。 */
+async function checkFile(file) {
   const text = withoutCallerSites(fs.readFileSync(file, 'utf8'))
+  const name = path.basename(file)
   const warnings = []
-  const problems = checkDispatchBrief(text, { name: path.basename(file), acceptance: isAcceptanceBrief(text, file), warnings })
-  for (const warning of warnings) console.warn(warning)
-  if (problems.length) {
-    console.error(`派工书检查：${problems.length} 项缺失\n${problems.map((p) => `  · ${p}`).join('\n')}`)
-    return 1
-  }
-  const hints = briefCapabilityHints(text)
-  if (hints) console.log(hints)
+  const problems = checkDispatchBrief(text, { name, acceptance: isAcceptanceBrief(text, file), warnings })
+  if (problems.length) return { warnings, problems, notes: [] }
+  const notes = [briefCapabilityHints(text)].filter(Boolean)
   const names = callerNames(text)
   if (names.length) {
     const { productionSources } = await import('./door-map.mjs')
     const sites = await callerSites(names, productionSources())
     fs.writeFileSync(file, withCallerSites(text, sites))
-    console.log(`调用到 ${names.join('、')} 的地方 ${sites.length} 处，已写进任务书末尾`)
+    notes.push(`调用到 ${names.join('、')} 的地方 ${sites.length} 处，已写进任务书末尾`)
   }
-  console.log('派工书检查：范围、不碰清单、停点、删不删、归谁、调用方、删除范围齐全，第 3 轮复盘、模型可见工具清单、目标合同、热点方向检查与设计系统引用检查通过。')
+  notes.push(isReadOnlyBrief(text, name)
+    ? '派工书检查：按只读线查，范围和停点齐全。'
+    : '派工书检查：范围、不碰清单、停点、删不删、归谁、调用方、删除范围齐全，第 3 轮复盘、模型可见工具清单、目标合同、热点方向检查与设计系统引用检查通过。')
+  return { warnings, problems, notes }
+}
+
+const report = (file, problems) => `派工书检查：${problems.length} 项缺失（${path.basename(file)}）\n${problems.map((p) => `  · ${p}`).join('\n')}`
+
+/** 派工钩子：stdin 是 Claude 给 PreToolUse 钩子的 JSON。缺项写 stderr、返回 2；通过不出声。 */
+async function checkPrompt() {
+  let prompt
+  try { prompt = JSON.parse(fs.readFileSync(0, 'utf8'))?.tool_input?.prompt } catch { return 0 }
+  let blocked = false
+  for (const file of dispatchBriefFiles(prompt).filter((candidate) => fs.existsSync(candidate))) {
+    const { warnings, problems } = await checkFile(file)
+    if (!problems.length) continue
+    blocked = true
+    console.error([...warnings, report(file, problems)].join('\n'))
+  }
+  return blocked ? 2 : 0
+}
+
+async function main() {
+  const file = process.argv[2]
+  if (file === '--prompt') return checkPrompt()
+  if (!file || !fs.existsSync(file)) { console.error('用法：node scripts/check-dispatch-brief.mjs <任务书.md>'); return 2 }
+  const { warnings, problems, notes } = await checkFile(file)
+  for (const warning of warnings) console.warn(warning)
+  if (problems.length) { console.error(report(file, problems)); return 1 }
+  for (const note of notes) console.log(note)
   return 0
 }
 

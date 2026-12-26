@@ -154,6 +154,90 @@ describe('Claude 派线执行点', () => {
     const file = path.join(makeTempDir('dispatch-brief'), 'briefs', 'x', 'I-missing.md')
     assert.equal(runHook(`读任务书 ${file}`).status, 0)
   })
+  test('审方案：只读任务书齐全就放行，被审的方案不当任务书查；任务书自己缺项照拦并点名是哪一份', () => {
+    const brief = writeBrief('# 换人审一次方案\n声明：只读。\n范围：方案本体；结论写到 `reports/a.md`。\n停点：写完就停。', 'R-review.md')
+    const plan = path.join(path.dirname(brief), 'storage-89.md')
+    fs.writeFileSync(plan, '# 存盘重做\n改界面，起窗口截图。')
+    const prompt = `任务书：${brief}，先读完。你审的方案 ${plan}，报告写到 /tmp/89.md。`
+    assert.equal(runHook(prompt).status, 0)
+    fs.writeFileSync(brief, '# 换人审一次方案\n声明：只读。\n范围：方案本体。')
+    const result = runHook(prompt)
+    assert.equal(result.status, 2)
+    assert.match(result.stderr, /1 项缺失（R-review\.md）\n {2}· 缺停点/)
+    assert.doesNotMatch(result.stderr, /storage-89/)
+  })
+})
+
+describe('派工词里哪几份是任务书', () => {
+  const pick = checker.dispatchBriefFiles
+  test('按文件名「大写字母-」或紧挨着的「任务书：」认；方案、清单、共用规矩不算', () => {
+    assert.deepEqual(pick('任务书：/w/briefs/R-a.md，先读。方案 /w/briefs/plan-89.md，规矩 /w/briefs/_common.md'), ['/w/briefs/R-a.md'])
+    assert.deepEqual(pick('验 /w/briefs/V-a.md 和 /w/briefs/x/V-b.md，再看一遍 /w/briefs/V-a.md'), ['/w/briefs/V-a.md', '/w/briefs/x/V-b.md'])
+    assert.deepEqual(pick('任务书：`/w/briefs/media-325.md`，清单 /w/briefs/features.md'), ['/w/briefs/media-325.md'])
+  })
+  test('一份都认不出来就全查；派工词自己写了范围和停点，它自己就是任务书', () => {
+    assert.deepEqual(pick('照它做：/w/briefs/media-325.md'), ['/w/briefs/media-325.md'])
+    assert.deepEqual(pick('# 全过一遍\n范围：只写报告。\n停点：写完就停。\n清单在 /w/briefs/features.md'), [])
+    assert.deepEqual(pick('范围：只写报告。照 /w/briefs/I-a.md 做，做完就停。'), ['/w/briefs/I-a.md'])
+  })
+  test('Windows 反斜线、后面紧跟中文标点都认得出', () => {
+    assert.deepEqual(pick('任务书：C:\\nomi\\briefs\\mac\\I-a.md，先读完。'), ['C:\\nomi\\briefs\\mac\\I-a.md'])
+    assert.deepEqual(pick('读/w/briefs/V-a.md，然后照做。它要求读的公共文件（/w/briefs/_common.md）也读'), ['/w/briefs/V-a.md'])
+  })
+  test('没提任务书、不是文字：空', () => {
+    for (const prompt of ['请分析这个问题', '看 /w/docs/a.md', undefined]) assert.deepEqual(pick(prompt), [])
+  })
+})
+
+// 样本按 2026-12-26 一次派八个人、来回被拦三轮的形状自编（原件在私有仓，不搬进来）。
+describe('只读线：普查、走一遍找毛病、审方案只要范围和停点', () => {
+  const run = (text, name = 'R-x.md', extra = {}) => checkDispatchBrief(text, { name, ...extra })
+  const SAMPLES = {
+    普查: '# 一镜的东西存在几处 · 只读普查\n声明：纯文档，只读不改码。\n## 范围\n先看 `src/a/timelineTypes.ts`、`src/a/panel.tsx`、`electron/agentLane/a.ts`，不改 `electron/`；报告写到 `reports/a.md`。\n## 停点\n四样交齐就停。',
+    走一遍: '# 逐屏找毛病\n声明：只读不改产品代码。\n范围：项目库每一屏，起窗口截图；清单写到 `reports/u1.md`。\n停点：表交齐就停。',
+    审方案: '# 大方案换人审一次（Mac，Codex，只读）\n范围：方案本体，核它新加的模型可见工具；结论写到 `reports/89.md`，不再往返第三轮。\n停点：写好就停。',
+  }
+  test('三种都一次过；同一份去掉「只读」就按普通任务书查', () => {
+    for (const [kind, text] of Object.entries(SAMPLES)) {
+      assert.deepEqual(run(text), [], kind)
+      assert.match(run(text.replaceAll('只读', '')).join(), /缺不碰清单/, kind)
+    }
+    assert.deepEqual(run('# R-x（Mac，Codex 只读线）：对账\n范围：看 `docs/a.md`。\n停点：写好就停。'), [])
+  })
+  test('缺范围、缺停点照拦，提示按只读线说', () => {
+    assert.match(run('# 查一遍\n声明：只读。\n停点：写完就停。').join(), /^缺范围：写清读哪些、报告写到哪/)
+    assert.match(run('# 查一遍\n声明：只读。\n范围：看 `src/a.ts`。').join(), /^缺停点/)
+  })
+  test('要交代码、设计、验收结论的线贴「只读」不算', () => {
+    const text = SAMPLES.走一遍
+    for (const [name, missing] of [['I-a.md', /缺「删掉：」/], ['D-a.md', /缺「归谁：」/], ['V-a.md', /缺目标合同/], ['L-a.md', /缺不碰清单/]]) {
+      const kind = { implementation: checker.isImplementationBrief(text, name), acceptance: checker.isAcceptanceBrief(text, name) }
+      assert.match(run(text, name, kind).join('\n'), missing, name)
+    }
+    assert.match(run(text.replace('# 逐屏找毛病', '# 修一处（Mac，Claude 实现线，只读）')).join('\n'), /缺「删掉：」/)
+  })
+  test('范围写了要改代码、「只读」说的是别的东西、只写在代码块里：都不算', () => {
+    const base = (declare, scope = '看 `docs/a.md`') => run(`# 做一件事\n${declare}\n范围：${scope}。\n停点：做完就停。`).join()
+    assert.equal(base('声明：只读。'), '')
+    assert.match(base('声明：只读。', '只改 `scripts/a.mjs`'), /缺不碰清单/)
+    assert.match(base('声明：旧工作树只读，代码写在自己的树里。'), /缺不碰清单/)
+    assert.match(base('```\n声明：只读。\n```'), /缺不碰清单/)
+    assert.match(run('# 给只读项目加提示\n范围：看 `docs/a.md`。\n停点：做完就停。').join(), /缺不碰清单/)
+  })
+  test('「不许做」的几条对只读线照查', () => {
+    const add = (line, name) => run(`${SAMPLES.走一遍}\n${line}`, name).join()
+    assert.match(add('最后跑 `pnpm test`。'), /本机跑全量/)
+    assert.match(add('全仓 grep 旧名字，搜到就删。'), /搜到就删/)
+    assert.match(add('作者模型：Opus 5.6\n评审模型：Sonnet 5.6'), /写审分离/)
+    assert.match(add('', 'R-a-direction.md'), /补「同类产品：/)
+    assert.match(add('写一份类根因复盘。\n同类产品：不适用'), /不许写「不适用」/)
+    assert.equal(add('写一份类根因复盘。\n同类产品：弹窗外壳；Mantine；https://mantine.dev/core/modal/'), '')
+  })
+  test('命令行说明白是按只读线查的', () => {
+    const result = spawnSync(process.execPath, [fileURLToPath(new URL('./check-dispatch-brief.mjs', import.meta.url)), writeBrief(SAMPLES.走一遍, 'R-a.md')], { encoding: 'utf8' })
+    assert.equal(result.status, 0)
+    assert.match(result.stdout, /按只读线查，范围和停点齐全/)
+  })
 })
 
 describe('调用方作答', () => {
@@ -579,6 +663,7 @@ describe('派工通用规则（原协调本机检查）', () => {
     const noLint = IMPL_OK.replace('npx eslint', '代码检查')
     assert.match(run(noLint), /npx eslint/)
     assert.doesNotMatch(run(IMPL_OK), /npx eslint/)
+    assert.doesNotMatch(run(IMPL_OK.replace('npx eslint 改过的文件', '改过的文件跑一遍 ESLint')), /npx eslint/)
   })
   test('5 出图任务书要写「同类产品：」', () => {
     assert.match(run(`${IMPL_OK}\n出一版探索图。`), /缺「同类产品：」/)
