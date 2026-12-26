@@ -6,13 +6,33 @@
 name: Full Experience Run
 
 on:
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      lab:
+        description: Optional isolated Design Lab comparison
+        type: choice
+        options: ['off', paired, self]
+        default: 'off'
+      compare_head:
+        description: Commit SHA for the lab (defaults to this ref)
+        type: string
+      compare_base:
+        description: Exact merge base SHA for a paired lab run
+        type: string
 
 permissions:
   contents: read
 
 jobs:
+  lab:
+    if: inputs.lab == 'paired' || inputs.lab == 'self'
+    uses: ./.github/workflows/design-lab-pair.yml
+    with:
+      mode: ${{ inputs.lab }}
+      head: ${{ inputs.compare_head || github.sha }}
+      base: ${{ inputs.compare_base }}
   full:
+    if: inputs.lab == 'off' || inputs.lab == ''
     name: Full experience run (zero-cost layers)
     runs-on: ubuntu-24.04
     timeout-minutes: 90

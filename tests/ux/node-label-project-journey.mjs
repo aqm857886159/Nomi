@@ -75,7 +75,7 @@ export async function runNodeLabelProjectJourney(origin, out, { largeCanvas = fa
     }
     for (const id of ['empty', 'image', 'video']) {
       const node = win.locator(`article[data-node-id="label-${id}"]`)
-      await expect(node.locator('[data-shot-number]')).toBeVisible()
+      await expect(node.locator('[data-node-inline-title]')).toBeVisible()
       const bounds = await node.evaluate((n) => ({ node: n.getBoundingClientRect().top, label: n.querySelector('[data-node-label-row]').getBoundingClientRect().bottom }))
       expect(bounds.label).toBeLessThan(bounds.node)
     }

@@ -6,6 +6,12 @@ type Listener = (event: { preventDefault: () => void }) => void;
 type SessionEvent = { preventDefault?: () => void };
 const quitCancellationMatrix = ["agent command", "capability core", "project opening"] as const;
 
+function holdDrain() {
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => { release = resolve; });
+  return { drain: vi.fn(() => pending), release };
+}
+
 function fakeApp() {
   const listeners = new Map<string, (...args: never[]) => void>();
   const app = {
@@ -430,6 +436,160 @@ describe("quit teardown lifecycle", () => {
     expect(app.on.mock.calls.map(([event]) => event)).toEqual(["before-quit", "will-quit"]);
     expect(app.whenReady).not.toHaveBeenCalled();
     expect(powerMonitor).not.toHaveBeenCalled();
+  });
+
+  it.each(["workspace", "renderer"])("upgraded quit joins %s first and still waits for both critical receipts", async (first) => {
+    vi.useFakeTimers();
+    const background = holdDrain(), workspace = holdDrain(), renderer = holdDrain();
+    try {
+      const { app, emit, createWindow } = fakeApp();
+      const window = fakeSessionSource();
+      const receipts = vi.fn(), errors = vi.fn(), ordinary = vi.fn();
+      const deps = recordingDeps([], {
+        disposeBackgroundLifecycle: background.drain,
+        abortAllActiveExports: vi.fn(() => 0),
+        systemSession: { platform: "win32", powerMonitor: vi.fn() },
+        onReceipt: receipts, onError: errors,
+      });
+      installQuitTeardown(app, deps);
+      createWindow(window.source);
+      registerQuitDrain("ordinary", ordinary);
+      const options = { critical: true, timeoutMs: 400 };
+      const stale = registerQuitDrain("workspace-persistence-critical", ordinary, options);
+      registerQuitDrain("workspace-persistence-critical", workspace.drain, options);
+      stale();
+      registerQuitDrain("renderer-project-flush", renderer.drain, options);
+
+      emit("will-quit");
+      await vi.advanceTimersByTimeAsync(0);
+      expect(background.drain).toHaveBeenCalledOnce();
+      window.emit("query-session-end");
+      window.emit("session-end");
+      await vi.advanceTimersByTimeAsync(0);
+      expect([workspace.drain.mock.calls.length, renderer.drain.mock.calls.length]).toEqual([1, 1]);
+
+      background.release();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(deps.abortAllActiveExports).toHaveBeenCalledOnce();
+      expect(deps.disposeDesktopLaneIpc).toHaveBeenCalledOnce();
+      expect(ordinary).not.toHaveBeenCalled();
+      expect(app.exit).not.toHaveBeenCalled();
+      (first === "workspace" ? workspace : renderer).release();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(app.exit).not.toHaveBeenCalled();
+      (first === "workspace" ? renderer : workspace).release();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(app.exit.mock.calls).toEqual([[0]]);
+      expect(errors).not.toHaveBeenCalled();
+      for (const step of ["workspace-persistence-critical", "renderer-project-flush"]) {
+        expect(receipts.mock.calls.filter(([, fields]) => fields.step === step)).toEqual([
+          ["quit-step", expect.objectContaining({ step, outcome: "done" })],
+        ]);
+      }
+      expect(receipts.mock.calls.filter(([event]) => event === "quit-exit")).toEqual([
+        ["quit-exit", expect.objectContaining({ reason: "query-session-end", code: 0 })],
+      ]);
+    } finally {
+      background.release();
+      workspace.release();
+      renderer.release();
+      await vi.advanceTimersByTimeAsync(0);
+      vi.useRealTimers();
+    }
+  });
+
+  it("a prior step timeout cannot skip the 400ms critical wait or extend it on a later signal", async () => {
+    vi.useFakeTimers();
+    const background = holdDrain(), save = holdDrain();
+    try {
+      const { app, emit } = fakeApp();
+      const errors = vi.fn();
+      const deps = recordingDeps([], {
+        disposeBackgroundLifecycle: background.drain, abortAllActiveExports: () => 0, onError: errors,
+      });
+      installQuitTeardown(app, deps);
+      registerQuitDrain("flush", save.drain, { critical: true, timeoutMs: 400 });
+      emit("will-quit");
+      await vi.advanceTimersByTimeAsync(0);
+      exitWithoutConfirmation("query-session-end");
+      await vi.advanceTimersByTimeAsync(399);
+      expect(errors).toHaveBeenCalledWith("background-lifecycle-timeout", expect.anything());
+      expect(deps.disposeDesktopLaneIpc).toHaveBeenCalledOnce();
+      expect(app.exit).not.toHaveBeenCalled();
+      exitWithoutConfirmation("session-end");
+      await vi.advanceTimersByTimeAsync(1);
+      expect(save.drain).toHaveBeenCalledOnce();
+      expect(errors).toHaveBeenCalledWith("flush-timeout", expect.objectContaining({ timeoutMs: 400 }));
+      expect(errors).toHaveBeenCalledWith("critical-exit-timeout", { reason: "query-session-end", timeoutMs: 500 });
+      expect(app.exit.mock.calls).toEqual([[0]]);
+    } finally {
+      background.release();
+      save.release();
+      vi.useRealTimers();
+    }
+  });
+
+  it("observes an in-flight workspace again without extending the last 100ms or relaunching twice", async () => {
+    vi.useFakeTimers();
+    const pending = holdDrain();
+    try {
+      const { app, emit } = fakeApp();
+      const receipts = vi.fn(), errors = vi.fn();
+      const deps = recordingDeps([], { abortAllActiveExports: () => 0, onError: errors, onReceipt: receipts });
+      installQuitTeardown(app, deps);
+      registerQuitDrain("workspace-persistence", pending.drain);
+      registerQuitDrain("workspace-persistence-critical", pending.drain, { critical: true, timeoutMs: 400 });
+      setRelaunchAfterExit(true);
+      requestQuit({ exitCode: 1 });
+      emit("will-quit");
+      await vi.advanceTimersByTimeAsync(2900);
+      expect(pending.drain).toHaveBeenCalledOnce();
+      exitWithoutConfirmation("parent-process-exited");
+      await vi.advanceTimersByTimeAsync(99);
+      expect(pending.drain).toHaveBeenCalledTimes(2);
+      expect(app.exit).not.toHaveBeenCalled();
+      exitWithoutConfirmation("hidden-work-finished");
+      await vi.advanceTimersByTimeAsync(1);
+      expect(errors).toHaveBeenCalledWith("critical-exit-timeout", { reason: "parent-process-exited", timeoutMs: 100 });
+      expect(app.exit.mock.calls).toEqual([[0]]);
+      pending.release();
+      await vi.runAllTimersAsync();
+      expect(deps.disposeDesktopLaneIpc).toHaveBeenCalledOnce();
+      expect(app.exit).toHaveBeenCalledOnce();
+      expect(app.relaunch).toHaveBeenCalledOnce();
+      expect(receipts.mock.calls.filter(([event]) => event === "quit-exit")).toEqual([
+        ["quit-exit", { reason: "parent-process-exited-deadline", code: 0, ms: 3000 }],
+      ]);
+    } finally {
+      pending.release();
+      vi.useRealTimers();
+    }
+  });
+
+  it("a late renderer receipt after fixture disposal cannot finish the next owner's quit", async () => {
+    const old = fakeApp(), next = fakeApp(), pending = holdDrain(), lane = holdDrain();
+    try {
+      installQuitTeardown(old.app, recordingDeps([]));
+      registerQuitDrain("renderer", pending.drain, { critical: true });
+      exitWithoutConfirmation("session-end");
+      old.emit("will-quit");
+      await flushMicrotasks();
+      expect(pending.drain).toHaveBeenCalledOnce();
+      resetQuitTeardownForTests();
+      installQuitTeardown(next.app, recordingDeps([], { disposeDesktopLaneIpc: lane.drain }));
+      next.emit("will-quit");
+      pending.release();
+      await flushMicrotasks();
+      expect(old.app.exit).not.toHaveBeenCalled();
+      expect(next.app.exit).not.toHaveBeenCalled();
+      lane.release();
+      await flushMicrotasks();
+      expect(next.app.exit.mock.calls).toEqual([[0]]);
+    } finally {
+      pending.release();
+      lane.release();
+      resetQuitTeardownForTests();
+    }
   });
 
   it("session end during a running will-quit teardown skips non-critical drains and shortens the deadline", async () => {

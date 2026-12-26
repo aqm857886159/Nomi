@@ -8,7 +8,6 @@ import { CanvasArrivalHint } from '../components/CanvasArrivalHint'
 import { NodeErrorReport } from './NodeErrorReport'
 import { NodeInlineImageTitle } from './NodeImagePreviewActions'
 import { NodeLabelRow } from './NodeLabelRow'
-import { TechnicalReviewBadge } from './TechnicalReviewBadge'
 
 function render(element: React.ReactElement) {
   const host = document.createElement('div')
@@ -34,18 +33,15 @@ it('bounds an English arrival hint and truncates only its label', async () => {
   expect(hint.querySelector('svg')?.classList.contains('shrink-0')).toBe(true)
 })
 
-it('lets the title yield before the review badge within the label row', () => {
+it('bounds the editable title and storyboard number in the label row', () => {
   const title = 'A very long English shot title '.repeat(10)
   const host = render(<NodeLabelRow reserveTimelineHandle>
     <ShotNumberPill attributes={{ 'data-shot-number': 'true' }}>{title} · Shot 01</ShotNumberPill>
     <NodeInlineImageTitle nodeId="n" value={title} readOnly />
-    <TechnicalReviewBadge meta={{ technicalReview: { verdict: 'suspect' } }} />
   </NodeLabelRow>)
   const row = host.querySelector('[data-node-label-row]')!
   expect(row.querySelector('[data-node-inline-title] .truncate')?.textContent).toBe(title)
-  expect(row.querySelector('[data-technical-review]')).toBeTruthy()
   expect(row.classList.contains('[&>[data-node-inline-title]]:truncate')).toBe(true)
   expect(row.classList.contains('[&>[data-shot-number]]:truncate')).toBe(true)
-  expect(row.classList.contains('[&>[data-technical-review]]:shrink-0')).toBe(true)
   expect(row.classList.contains('[&>*]:max-w-full')).toBe(true)
 })

@@ -111,7 +111,7 @@ function statusFace(nodeId) {
     return {
       present: !!badge,
       shown: !!b && getComputedStyle(badge).visibility !== 'hidden',
-      inLabelRow: !!badge?.closest('[data-node-label-row]'),
+      inStatusRow: !!badge?.closest('[data-node-inline-status]'),
       text: badge?.textContent?.trim() ?? '',
       composerOpen: !!c,
       intersectsComposer: !!b && !!c && !(b.right <= c.left || c.right <= b.left || b.bottom <= c.top || c.bottom <= b.top),
@@ -268,21 +268,21 @@ try {
   // 和「已备好 · 未生成」是同一处的前后两态，不同时出现；未选中照样在；缩放 < 40% 随标签行一起隐藏。
   const selectedFace = statusFace(derived.id)
   assert.ok(selectedFace.composerOpen, `the derived node is still selected with its composer open: ${JSON.stringify(selectedFace)}`)
-  assert.ok(selectedFace.shown && selectedFace.inLabelRow, `layer status sits in the label row above the node: ${JSON.stringify(selectedFace)}`)
+  assert.ok(selectedFace.shown && selectedFace.inStatusRow, `layer status sits in the status row above the node: ${JSON.stringify(selectedFace)}`)
   assert.equal(selectedFace.text, L.status, 'layer status reads the dictionary line')
   assert.ok(!selectedFace.intersectsComposer && !selectedFace.centerHitsComposer, `layer status is not covered by the composer when selected: ${JSON.stringify(selectedFace)}`)
   assert.equal(selectedFace.readyBadge, false, 'layer status and the ready badge never show together')
-  console.log(`✓ layer status「${selectedFace.text}」in the label row, clear of the composer`)
+  console.log(`✓ layer status「${selectedFace.text}」in the status row, clear of the composer`)
   ui('click', `xy:${blankCanvasPoint().join(',')}`)
   await until('!document.querySelector("[data-composer-host]")', 'clicking blank canvas deselects the node')
   const unselectedFace = statusFace(derived.id)
-  assert.ok(unselectedFace.shown && unselectedFace.inLabelRow, `layer status stays in the label row when unselected: ${JSON.stringify(unselectedFace)}`)
+  assert.ok(unselectedFace.shown && unselectedFace.inStatusRow, `layer status stays in the status row when unselected: ${JSON.stringify(unselectedFace)}`)
   shot('LS04b-split-unselected')
   let zoomSteps = 0
   for (; zoomSteps < 12 && !(zoomPercent() < 40); zoomSteps += 1) ui('click', zoomOutButton)
   assert.ok(zoomPercent() < 40, `zoomed out below 40%: ${zoomPercent()}%`)
   const farFace = statusFace(derived.id)
-  assert.equal(farFace.shown, false, `layer status hides with the label row below 40% zoom: ${zoomPercent()}% ${JSON.stringify(farFace)}`)
+  assert.equal(farFace.shown, false, `layer status hides with the status row below 40% zoom: ${zoomPercent()}% ${JSON.stringify(farFace)}`)
   console.log(`✓ layer status hidden at ${zoomPercent()}%`)
   shot('LS04c-split-far-zoom')
   for (let i = 0; i < zoomSteps; i += 1) ui('click', zoomInButton)

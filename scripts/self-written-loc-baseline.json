@@ -1,6 +1,6 @@
 {
   "$comment": "src/、electron/ 内登记的非领域生产源码。通用区覆盖领域，重叠路径只计一次。按物理行计，含空行和注释。maxLoc 默认只许下调；确需上调必须同时在 increases 追加台账（id / capability / lines / alternativesChecked / whyNotIntegrated，且 maxLoc 增量 ≤ lines 合计 ≤ 实测增量）并附协调确认记录（self-written-loc-increase）。",
-  "maxLoc": 57975,
+  "maxLoc": 57979,
   "increases": [
     {
       "id": "timeline-copy-paste-and-keys",
@@ -25,7 +25,7 @@
     {
       "id": "shot-media-display",
       "capability": "素材抽屉、画布和剪辑片库共用镜号与生成版本的展示来源",
-      "lines": 36,
+      "lines": 40,
       "alternativesChecked": [
         {
           "name": "SWR 按查询键复用其他项目的读取请求",
@@ -40,7 +40,7 @@
           "source": "https://tanstack.com/query/latest/docs/framework/react/guides/query-keys"
         }
       ],
-      "whyNotIntegrated": "已用 SWR 和 Zustand。查询键与订阅无法判断同名文件在各项目里属于哪一镜、哪一版，也无法判断无表首帧是否只关联一个视频。两个钩子接入现有镜头与版本规则，新增 91 行，时间轴已有登记文件合计净增 3 行。共增 94 行，原有余量 58 行，申请增加 36 行。"
+      "whyNotIntegrated": "已用 SWR 和 Zustand。查询键与订阅无法判断同名文件在各项目里属于哪一镜、哪一版，也无法判断无表首帧是否只关联一个视频。两个钩子接入现有镜头与版本规则，新增 91 行，时间轴已有登记文件合计净增 3 行。共增 94 行，原有余量 54 行，申请增加 40 行。"
     }
   ]
 }
