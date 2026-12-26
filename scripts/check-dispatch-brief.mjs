@@ -5,18 +5,18 @@
 // 基础七项：① 写了范围；② 写了不碰清单；③ 写了停点（做到哪就停）；④ 若是修补第 3 轮及以上，必须引用方向检查复盘文档；⑤ 讲到模型可见工具改动，必须引用模型可见工具必读清单；
 // ⑥ 实现线任务书要有一行「删掉：选 / 不选，理由」（P5 三条路里的「删掉」，只写在规则里时会被跳过）；⑦ 删东西不许写成「全仓搜到就删」，范围按归属列文件。
 // ⑧ 实现类和设计类要答「调用方：」一行（不改已有函数的行为，或改哪个函数 + 数法 + 文件数 + 后果表）。
-// ⑨ 任务书点到的路径命中交接处表（docs/engineering/seams.json）里的某一处、且这一处 14 天内已经修过 ≥1 次（这一刀是第 2 次）：
+// ⑨ 路径落在交接处表（docs/engineering/seams.json）里、近期又修过（规则 RW「反复修先停下看类根因」）：
 //    要有一行「交接处：<名字>，读了 <全图路径>」或「交接处：<名字>，不算同一处：<理由>」；表外路径照旧。
 // ⑩ 实现线和验收线的目标合同：做完只按「目标：」那句判，判据要能失败——写明目标测试在「什么都不做」「全部拦下」两个没做成的版本上都红
 //    （全部拦下确无意义可写「全部拦下不适用：<理由>」，什么都不做不许豁免）；实现线自验另要设计卡 ★9 反例红绿（明确纯测试 / 文档 / 配置任务只免这一项）。
 // ⑪ 11-22 起从协调本机私有脚本搬进来的通用规则（不读计划表 / 决定账本 / 创作者动作图的那些），见 orchestrationProblems：
 //    不许叫子线本机跑全量（放行写「本机全量：<理由>」）；实现线要写量到它的走查、推送前快检、eslint、正文判据；
-//    出图要写「同类产品：」；方向复盘 / 碰热点的「同类产品：」不许写不适用；界面验收要真点；起真窗要提 verify-nomi；
+//    出图、方向复盘、碰热点的要写「难在哪：」（不许写不适用）；界面验收要真点；起真窗要提 verify-nomi；
 //    登记自写要提先查别人；照板做界面要写对照表；本机回环要写 NO_PROXY 与改道；Claude 子线要写临时文件去处与独立工作树。
 //    报错文字直接写「补哪一句」；「证据目录」由任务书自己写，检查只认句式不认路径。
 // ⑫ 实现线和设计线派工前用「归谁：」点名一个现成库或唯一主人文件，避免同一判断各写一份。
 // ⑮ 只读线（标题或「声明：」行自称只读：普查、对账、走一遍找毛病、审方案）交的是报告、不改仓库，只要求范围和停点；
-//    「不许做」的几条照查（本机全量、搜到就删、写审分离、方向复盘的「同类产品：」）。实现 / 设计 / 验收 / 落地线、范围写了要改代码的，贴「只读」也不算。
+//    「不许做」的几条照查（本机全量、搜到就删、写审分离、方向复盘的「难在哪：」）。实现 / 设计 / 验收 / 落地线、范围写了要改代码的，贴「只读」也不算。
 // 另查范围内存在文件的热点（复用原计数器；文件热点缺方向文档拦，目录 / 概念只提示）。
 // 界面任务还须引用设计系统。声明用关键词判，热点只读 Git，不调模型；退出码 1 = 缺项（派工前补齐）。
 import fs from 'node:fs'
@@ -210,7 +210,7 @@ export function goalContractProblems(text, { implementation = false } = {}) {
   const saysRed = (version) => body.split(/[。\n]/).some((sentence) => version.test(sentence) && /红/.test(sentence))
   const blockAllNa = BLOCK_ALL_NA.exec(body)?.[1].trim()
   const missing = []
-  if (!GOAL_LINE.test(body)) missing.push('以「目标：」开头的一行（依赖结果的一方要做成什么、做成时看见什么）')
+  if (!GOAL_LINE.test(body)) missing.push('以「目标：」开头的一行（用这个结果的人要做成什么、做成时看见什么）')
   if (!saysRed(DO_NOTHING)) missing.push('「什么都不做」时目标测试必须红（这半句不能豁免）')
   if (!saysRed(BLOCK_ALL) && !(blockAllNa && !PLACEHOLDER.test(blockAllNa))) missing.push('「全部拦下」时目标测试必须红（确实没有意义就写一行「全部拦下不适用：<理由>」）')
   const realCheckOnly = CHECK_ONLY.test(text) && scopedProdOrScriptFiles(text).length === 0
@@ -244,14 +244,13 @@ function localFullRunProblems(text) {
     : [])
 }
 
-/** 5c 方向复盘线（只读线也查）、以及碰了反复修的地方的任务书：「同类产品：」不许写「不适用」。
- * 来由：2026-11-22 R-patch-vs-replace-replay——「补」压过「删 / 换」的漏口是复盘把问题问窄了；18/29 份写了「同类产品：」的任务书写「不适用」。 */
-function directionPeerProblems(text, { name = '', ridesHotspot = false } = {}) {
-  if (!ridesHotspot && !/类根因复盘/.test(text) && !/^R-.*direction/.test(name.replace(/\.md$/, ''))) return []
-  const peer = /^同类产品：(.*)$/m.exec(text)?.[1]?.trim() ?? ''
-  const hasSource = /https?:\/\/|[\w./-]+\.[a-z]{1,5}:\d+|\/[\w-]+\/[\w.-]+\/[\w.-]+/.test(peer)
-  if (peer && !/^不适用/.test(peer) && hasSource) return []
-  return ['这份任务书是方向复盘、或碰了反复修的地方：补「同类产品：<这一整块事的名字>；<已经在用的库或标准（或我们自己唯一的主人）>；<文档出处：网址、Context7 库路径或 file:line>」，并让线答「我们哪里绕开了它」；不许写「不适用」']
+/** 5 难在哪（方向复盘线只读也查）：要去看别人怎么做的活，任务书点明难在哪，跟谁学由做的人去找（规则 P5「动手前想清楚怎么做到最好」）。
+ * 12-26 从「同类产品：」换来：那一行让派工的人先替做的人锁死看哪家。整块归谁由「归谁：」和复盘模板第 5 节管，这里不再要一遍。 */
+function hardPartProblems(text, { name = '', needed = false } = {}) {
+  if (!needed && !/类根因复盘/.test(text) && !/^R-.*direction/.test(name.replace(/\.md$/, ''))) return []
+  const hard = /^难在哪：(.*)$/m.exec(text)?.[1].trim() ?? ''
+  if (hard && !/^不适用/.test(hard)) return []
+  return ['缺「难在哪：」一行（出图、方向复盘、碰了反复修的地方都要）：用外行也懂的一句话写，不许写「不适用」；跟谁学由做的人去找']
 }
 
 /**
@@ -296,16 +295,16 @@ export function orchestrationProblems(text, { name = '', hotspot = false } = {})
   if (isBuildLine && /正文增补|body-addendum/.test(text) && !text.includes('check-pr-judgement')) {
     problems.push('这份任务书让线交 PR 正文增补，要改成：把增补并进现有完整正文（gh pr view <号> --json body 取）存成 .tmp-pr-body.md，自己跑 NOMI_PR_BODY="$(cat .tmp-pr-body.md)" NOMI_PR_JUDGEMENT_STAGE=merge node scripts/check-pr-judgement.mjs --pr，除「独立验收」几条外清零')
   }
-  // 5 出图 / 调研界面的任务书，必须写明同类产品由谁打开（来由：2026-11-14 设计流程数据分析，线打不开登录后的同类产品，只有协调能开）。
-  if (/(出|画|交)(一版|几张)?(探索图|样张|探索稿|板稿)/.test(text) && !/^[VL]-/.test(baseName) && !configOnly && !/^同类产品：.+/m.test(text)) {
-    problems.push('这份任务书要出图或调研界面，缺「同类产品：」一行：写清最接近的同类产品同一处的真截图在哪（协调先打开存好）、或「它没有这个东西，查了哪里」')
-  }
-  // 5b 把拍板清单 / 板源放进仓库的实现线，必须写明同类产品截图不进仓库（来由：2026-11-14 参数面板线把带同类产品真截图的板源整目录入库）。
+  // 5b 把拍板清单 / 板源放进仓库的实现线，必须写明别家产品的截图不进仓库（来由：2026-11-14 参数面板线把带同类产品真截图的板源整目录入库）。
   if (isBuildLine && /docs\/design\/boards\/|拍板清单入库|板源入库/.test(text) && !/截图不进仓库/.test(text)) {
-    problems.push('这份任务书要把拍板清单 / 板源放进仓库，缺一句「同类产品截图不进仓库」（只记 sha256 和日期，图留在仓库外；入库前在板目录里搜一遍图片）')
+    problems.push('这份任务书要把拍板清单 / 板源放进仓库，缺一句「别家产品的截图不进仓库」（图放设计资料库，板上只写指路；入库前在板目录里搜一遍图片）')
   }
-  // 5c 碰了反复修的地方（热点 / 引用方向检查文档）和方向复盘线一样，要写出处。
-  if (!isAcceptance) problems.push(...directionPeerProblems(text, { name, ridesHotspot: hotspot || /docs\/engineering\/direction-checks\/[^\s`#)]+\.md/.test(text) }))
+  // 5 出图、方向复盘、碰了反复修的地方（热点 / 引用方向检查文档），都要点明难在哪。
+  if (!isAcceptance) {
+    const draws = /(出|画|交)(一版|几张)?(探索图|样张|探索稿|板稿)/.test(text) && !/^L-/.test(baseName) && !configOnly
+    const ridesHotspot = hotspot || /docs\/engineering\/direction-checks\/[^\s`#)]+\.md/.test(text)
+    problems.push(...hardPartProblems(text, { name, needed: draws || ridesHotspot }))
+  }
   // 6 界面验收任务书，必须要求每个控件真点一次并写下点完之后创作者看见什么。
   if (isAcceptance && /界面|真窗|拍板/.test(withoutNegatedMentions(text)) && !/各点一次|真点一次|每个控件.*点/.test(text)) {
     problems.push('界面验收任务书要写明「每个控件真点一次，并写下点完之后创作者看见什么」')
@@ -322,7 +321,7 @@ export function orchestrationProblems(text, { name = '', hotspot = false } = {})
   if (isBuildLine && /登记[^\n]{0,12}自写|自写[^\n]{0,12}登记|self-written\.json|新增功能|新增通用/.test(text) && !/^声明：不登记自写/m.test(text)) {
     for (const need of ['先查别人', 'check-pr-judgement']) {
       if (!text.includes(need)) {
-        problems.push(`这份任务书涉及自写 / 新增能力，却没提 ${need}：要求线在设计卡里写「## 先查别人」一节（≥3 条带 URL 或 file:line 的出处，只写真打开看过的），交回前跑 NOMI_PR_BODY="$(cat .tmp-pr-body.md)" node scripts/check-pr-judgement.mjs --pr；不登记自写就写一行「声明：不登记自写」`)
+        problems.push(`这份任务书涉及自写 / 新增能力，却没提 ${need}：要求线在设计卡里写「## 先查别人」一节（每条带 URL 或 file:line 出处，只写真打开看过的），交回前跑 NOMI_PR_BODY="$(cat .tmp-pr-body.md)" node scripts/check-pr-judgement.mjs --pr；不登记自写就写一行「声明：不登记自写」`)
       }
     }
   }
@@ -379,7 +378,7 @@ export function checkDispatchBrief(text, {
   problems.push(...modelRoutingProblems(text))
   if (!implementation && !design && !acceptance && isReadOnlyBrief(text, name)) {
     for (const c of CHECKS) if (c.key !== '不碰清单' && !c.re.test(text)) problems.push(`缺${c.key}：${c.readOnlyHint ?? c.hint}`)
-    return [...problems, ...localFullRunProblems(text), ...directionPeerProblems(text, { name })]
+    return [...problems, ...localFullRunProblems(text), ...hardPartProblems(text, { name })]
   }
   for (const c of CHECKS) if (!c.re.test(text)) problems.push(`缺${c.key}：${c.hint}`)
   const n = roundNumber(text)

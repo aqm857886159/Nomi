@@ -35,7 +35,7 @@ describe('派工书检查', () => {
   })
   test('第 3 轮及以上必须引用方向检查复盘；第 2 轮不要求', () => {
     assert.match(checkDispatchBrief(`${GOOD} 第三轮修补`).join(), /第 3 轮/)
-    assert.deepEqual(checkDispatchBrief(`${GOOD} 第三轮修补，见类根因复盘 docs/x.md\n同类产品：复盘；本仓库唯一主人；docs/x.md:1`), [])
+    assert.deepEqual(checkDispatchBrief(`${GOOD} 第三轮修补，见类根因复盘 docs/x.md\n难在哪：弹窗开着时背后的东西还点得到`), [])
     assert.match(checkDispatchBrief(`${GOOD} 第五轮修补`).join(), /第 5 轮/)
     assert.deepEqual(checkDispatchBrief(`${GOOD} 第五轮修补，依据 Direction-Check 复盘 docs/x.md`), [])
     assert.deepEqual(checkDispatchBrief(`${GOOD} 第二轮`), [])
@@ -237,9 +237,9 @@ describe('只读线：普查、走一遍找毛病、审方案只要范围和停�
     assert.match(add('最后跑 `pnpm test`。'), /本机跑全量/)
     assert.match(add('全仓 grep 旧名字，搜到就删。'), /搜到就删/)
     assert.match(add('作者模型：Opus 5.6\n评审模型：Sonnet 5.6'), /写审分离/)
-    assert.match(add('', 'R-a-direction.md'), /补「同类产品：/)
-    assert.match(add('写一份类根因复盘。\n同类产品：不适用'), /不许写「不适用」/)
-    assert.equal(add('写一份类根因复盘。\n同类产品：弹窗外壳；Mantine；https://mantine.dev/core/modal/'), '')
+    assert.match(add('', 'R-a-direction.md'), /缺「难在哪：」/)
+    assert.match(add('写一份类根因复盘。\n难在哪：不适用'), /不许写「不适用」/)
+    assert.equal(add('写一份类根因复盘。\n难在哪：弹窗开着时背后的东西还点得到'), '')
   })
   test('命令行说明白是按只读线查的', () => {
     const result = spawnSync(process.execPath, [fileURLToPath(new URL('./check-dispatch-brief.mjs', import.meta.url)), writeBrief(SAMPLES.走一遍, 'R-a.md')], { encoding: 'utf8' })
@@ -485,7 +485,7 @@ function churnRepo() {
 
 const CHURN = churnRepo()
 const scopeBrief = (files) => `${IMPLEMENTATION_GOOD}${SELF_CHECK}\n## 范围\n${files.map((f) => `- \`${f}\``).join('\n')}\n## 不碰清单\n其它文件。`
-const DIRECTION_REF = '\n先读 docs/engineering/direction-checks/approved.md。\n同类产品：热点那一块；本仓库唯一主人；docs/x.md:1'
+const DIRECTION_REF = '\n先读 docs/engineering/direction-checks/approved.md。\n难在哪：弹窗开着时背后的东西还点得到'
 
 describe('碰热点先方向检查', () => {
   test('真实 Git 热点缺方向文档时拦截，补引用通过', () => {
@@ -673,21 +673,19 @@ describe('派工通用规则（原协调本机检查）', () => {
     assert.doesNotMatch(run(IMPL_OK), /npx eslint/)
     assert.doesNotMatch(run(IMPL_OK.replace('npx eslint 改过的文件', '改过的文件跑一遍 ESLint')), /npx eslint/)
   })
-  test('5 出图任务书要写「同类产品：」', () => {
-    assert.match(run(`${IMPL_OK}\n出一版探索图。`), /缺「同类产品：」/)
-    assert.doesNotMatch(run(`${IMPL_OK}\n出一版探索图。\n同类产品：LibTV 同一处，截图在 x。`), /缺「同类产品：」/)
+  test('5 出图、方向复盘、引用方向检查文档，都要写「难在哪：」，不许写不适用；验收线不要', () => {
+    for (const task of ['出一版探索图。', '类根因复盘。', '先读 docs/engineering/direction-checks/approved.md。']) {
+      assert.match(run(`${IMPL_OK}\n${task}`), /缺「难在哪：」/, task)
+      assert.match(run(`${IMPL_OK}\n${task}\n难在哪：不适用`), /缺「难在哪：」/, task)
+      assert.doesNotMatch(run(`${IMPL_OK}\n${task}\n难在哪：弹窗开着时背后的东西还点得到`), /缺「难在哪：」/, task)
+    }
+    assert.match(run(`${IMPL_OK}\n出一版探索图。\n同类产品：某家同一处，截图在 x。`), /缺「难在哪：」/, '只点名看哪家不算说清难在哪')
+    assert.doesNotMatch(run(`${IMPL_OK}\n类根因复盘。`, 'V-x.md'), /缺「难在哪：」/)
   })
-  test('5b 板源入库要写「同类产品截图不进仓库」', () => {
+  test('5b 板源入库要写「别家产品的截图不进仓库」', () => {
     const board = `${IMPL_OK}\n对照表：不照板实现：只入库清单。\n拍板清单入库 docs/design/boards/。`
     assert.match(run(board), /截图不进仓库/)
-    assert.doesNotMatch(run(`${board}\n同类产品截图不进仓库。`), /缺一句「同类产品截图不进仓库」/)
-  })
-  test('5c 方向复盘 / 引用方向检查文档：「同类产品：」不许写不适用，要有出处', () => {
-    const review = `${IMPL_OK}\n类根因复盘。`
-    assert.match(run(`${review}\n同类产品：不适用`), /不许写「不适用」/)
-    assert.match(run(review), /补「同类产品：/)
-    assert.doesNotMatch(run(`${review}\n同类产品：弹窗外壳；Mantine；https://mantine.dev/core/modal/`), /补「同类产品：/)
-    assert.doesNotMatch(run(`${review}\n同类产品：不适用`, 'V-x.md'), /补「同类产品：/)
+    assert.doesNotMatch(run(`${board}\n别家产品的截图不进仓库。`), /缺一句「别家产品的截图不进仓库」/)
   })
   test('6 界面验收要写每个控件真点一次', () => {
     const ui = '# V-x（Claude 验收线）\n界面验收。\n声明：不起窗口\n不写草稿目录。'

@@ -98,12 +98,12 @@ if hit_block research '产品方向|做不做|值不值得做|要不要做|立�
 fi
 # 报完成 / 交付（R13 第二、三档）
 if hit_block completion '做完|修好|验收|走查|交付|给你看|可以合了|完成了'; then
-  echo "【报完成前 · R13】Agent/工具/契约改动 → 真实模型跑 2–3 个真任务，写做成没有、哪一步不顺｜功能交付 → 设计卡 ★1 的真实任务跑通闭环、冒出的问题全修掉｜画布/性能/导入/导出测试 → 素材必须是 NOMI_REAL_MEDIA_DIR 登记过的真素材｜判据 docs/engineering-rules.md R13"
+  echo "【报完成前 · R13】Agent/工具/契约改动 → 规则 R13.1「走查与 Agent 真任务」｜功能交付 → 设计卡 ★1 的真实任务跑通闭环、冒出的问题全修掉｜画布/性能/导入/导出测试 → 素材必须是 NOMI_REAL_MEDIA_DIR 登记过的真素材｜判据 docs/engineering-rules.md R13"
   echo ""
 fi
 # 派工 / 子 agent（省 token，编排手册 §20）
 if hit_block dispatch-token '派工|派活|子 ?agent|任务书|并行|开 ?lane|token|额度'; then
-  echo "【派工 · 省 token】先数轮次：同一处第 3 轮就停，改派复盘｜任务书写清范围 / 不碰清单 / 停点，发前跑 node scripts/check-dispatch-brief.mjs <任务书>｜开写码线前跑 node scripts/line-capacity.mjs，先派 Mac2，默认 Sonnet，不再派子 agent｜读结论不读过程，长输出落文件，卡住 3 次就停下报告（R27，编排手册 §20）"
+  echo "【派工 · 省 token】先数轮次：同一处第 3 轮就停，改派复盘｜照规则 R27「派工」：发前跑 node scripts/check-dispatch-brief.mjs <任务书>，开写码线前跑 node scripts/line-capacity.mjs｜细节在编排手册 §20"
   echo ""
 fi
 echo '动手查 P0/P5/RW，交付核真图和闭环；推前并 main，CI 绿才合。'

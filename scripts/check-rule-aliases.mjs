@@ -13,7 +13,9 @@
 //      kind:debt 的项数比 merge-base 多、或 merge-base 登记过的文件还在条目却没了 → 红；登记的文件已不存在 → 红；
 //   ⑨ 家规面里反引号 / 链接写的仓库文件、`pnpm run` 命令不存在 → 红（失效的指路）；
 //   ⑩ 旧案重放（scripts/fixtures/rule-replay.json）：真出过的事现在由哪条规则、哪个执行点拦；规则没了、关键句没了、档位降了、执行点没了 → 红。
-//      上限（⑥）逼着删，重放拦着别删过头，两把尺子一起用。
+//      上限（⑥）逼着删，重放拦着别删过头，两把尺子一起用；
+//   ⑪ 一条规则只有一个家：正本之外照抄规则 10 个字以上、或用了某条规则独有的词（正本里加粗的那几个）→ 红，说出正本在哪；
+//      提到规则只写编号加题目（gen-rules-view 的 POINTER）。做法取自 Bikeshed：一个词只在一处定义，别处只能指过去。
 // `--health [--since <git ref>]` 打印发版规则体检要的数：过了复查日的条数、相对 ref 增删了哪几条。
 // 不扫 docs/plan、docs/research、docs/audit、docs/lessons、docs/fixes 这些带日期的历史记录：它们写的是当时的编号。
 import fs from 'node:fs'
@@ -21,7 +23,7 @@ import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { trackedFiles } from './lib/gitPaths.mjs'
-import { injectAlways, renderView, RULE_EVIDENCE, RULES_HOST, RULES_JSON, RULES_VIEW } from './gen-rules-view.mjs'
+import { ALWAYS_END, ALWAYS_START, injectAlways, liveRuleFiles, POINTER, pointerTo, renderView, RULE_EVIDENCE, RULES_HOST, RULES_JSON, RULES_VIEW } from './gen-rules-view.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -207,11 +209,95 @@ export function checkReplay({ data, replay, exists }) {
     if (!rule) { errors.push(`旧案 ${name}：该拦它的规则 ${entry.rule} 没了`); continue }
     if (LEVELS.indexOf(rule.level) < LEVELS.indexOf(entry.level)) errors.push(`旧案 ${name}：规则 ${entry.rule} 从 ${entry.level} 降到了 ${rule.level}`)
     if (!entry.says?.length) errors.push(`旧案 ${name} 没写规则里靠哪句话拦（says）`)
-    for (const phrase of entry.says ?? []) if (!rule.rule.includes(phrase)) errors.push(`旧案 ${name}：规则 ${entry.rule} 里拦它的那句「${phrase}」没了`)
+    for (const phrase of entry.says ?? []) if (!unbold(rule.rule).includes(phrase)) errors.push(`旧案 ${name}：规则 ${entry.rule} 里拦它的那句「${phrase}」没了`)
     const points = (rule.enforcement ?? []).map((e) => e.replace(/[(（].*$/, '').trim())
     if (entry.case && !entry.caughtBy) errors.push(`旧案 ${name} 没写由哪个执行点拦（caughtBy）`)
     if (entry.caughtBy && !points.includes(entry.caughtBy)) errors.push(`旧案 ${name}：规则 ${entry.rule} 不再登记执行点 ${entry.caughtBy}`)
   }
+  return errors
+}
+
+/** 照抄多少个字算第二份。2026-12-26 实测：1894 份旧文档里连着 10 个字相同的 86 处全是真引用，没有碰巧撞上的。 */
+export const COPY_RUN = 10
+const unbold = (text) => text.replaceAll('**', '')
+
+/** 只留汉字和数字（标点、换行、代码都不算），带行号；BREAK 是断点，不和前后的字连上。 */
+const BREAK = '\ue000'
+function hanStream(text) {
+  let chars = ''
+  const lines = []
+  let line = 1
+  for (const c of text) {
+    if (c === '\n') line++
+    else if (c === BREAK || /[\u4e00-\u9fff0-9]/.test(c)) { chars += c; lines.push(line) }
+  }
+  return { chars, lines }
+}
+
+const words = new Intl.Segmenter('zh', { granularity: 'word' })
+/** 按词找，不按字找：两个字碰巧挨着、其实分属前后两个词的，不算。 */
+export function hasWord(text, word) {
+  let at = text.indexOf(word)
+  if (at < 0) return false
+  const cuts = new Set([text.length, ...[...words.segment(text)].map((s) => s.index)])
+  for (; at >= 0; at = text.indexOf(word, at + 1)) if (cuts.has(at) && cuts.has(at + word.length)) return true
+  return false
+}
+
+/** 正本里加粗的词＝这条规则独有的词。每条至少一个，不许长到照抄就会红的程度（那等于没挑），不许两条规则共用。 */
+export function ownWords(data) {
+  const errors = []
+  const owner = new Map()
+  for (const r of data.rules ?? []) {
+    const own = [...String(r.rule ?? '').matchAll(/\*\*([^*]+)\*\*/g)].map((m) => m[1])
+    if (own.length === 0) errors.push(`规则 ${r.id} 正文里没有加粗的词——挑一个只有这条规则才会说的词加粗，别处再写一份才认得出来`)
+    for (const word of own) {
+      if (word.length < 2 || hanStream(word).chars.length >= COPY_RUN || !hasWord(unbold(r.rule), word)) errors.push(`规则 ${r.id} 加粗的「${word}」不能当独有的词：至少 2 个字、少于 ${COPY_RUN} 个字，而且是完整的词`)
+      else if (owner.has(word)) errors.push(`「${word}」同时在规则 ${owner.get(word).id} 和 ${r.id} 里加粗——不许两条规则共用一个词`)
+      else owner.set(word, r)
+    }
+  }
+  for (const [word, r] of owner) for (const other of data.rules) if (other !== r && hasWord(unbold(other.rule), word)) errors.push(`规则 ${other.id} 用了规则 ${r.id} 独有的词「${word}」——正本里也只写一遍，这里指过去`)
+  return { owner, errors }
+}
+
+/** ⑪ 正本之外的第二份。files 是仓库全部文件；mustScan 里的每一份都得真的扫到（什么都没扫也算红）。 */
+export function checkSecondCopies({ data, files, readFile, mustScan = [] }) {
+  const { owner, errors } = ownWords(data)
+  const byId = new Map((data.rules ?? []).map((r) => [r.id, r]))
+  const grams = new Map()
+  const canon = new Map()
+  for (const r of data.rules ?? []) {
+    const { chars } = hanStream(r.rule)
+    canon.set(r.id, chars)
+    for (let i = 0; i + COPY_RUN <= chars.length; i++) grams.set(chars.slice(i, i + COPY_RUN), r)
+  }
+  const scanned = new Set()
+  for (const file of liveRuleFiles(files)) {
+    let text = readFile(file)
+    if (text === null) continue
+    scanned.add(file)
+    if (file === RULES_HOST) text = text.replace(text.slice(text.indexOf(ALWAYS_START), text.indexOf(ALWAYS_END)), (s) => s.replace(/[^\n]/g, ''))
+    const second = (line, r, what) => errors.push(`${file}:${line} 又写了一份规则 ${r.id}：${what}。正本在 ${RULES_JSON} 的 ${r.id}：要改就改正本再跑 node scripts/gen-rules-view.mjs，这里只写「${pointerTo(r)}」`)
+    text = unbold(text).replace(POINTER, (_, id, title) => {
+      if (!byId.has(id)) errors.push(`${file} 指向不存在的规则 ${id}`)
+      else if (byId.get(id).title !== title) errors.push(`${file} 指路「规则 ${id}「${title}」」和正本题目「${byId.get(id).title}」对不上——跑 node scripts/gen-rules-view.mjs`)
+      return BREAK
+    })
+    const { chars, lines } = hanStream(text)
+    for (let i = 0; i + COPY_RUN <= chars.length; i++) {
+      const r = grams.get(chars.slice(i, i + COPY_RUN))
+      if (!r) continue
+      let n = COPY_RUN
+      while (i + n < chars.length && canon.get(r.id).includes(chars.slice(i, i + n + 1))) n++
+      second(lines[i], r, `照抄了 ${n} 个字「${chars.slice(i, i + Math.min(n, 24))}」`)
+      i += n - 1
+    }
+    text.split('\n').forEach((line, i) => {
+      for (const [word, r] of owner) if (hasWord(line, word)) second(i + 1, r, `用了它独有的词「${word}」`)
+    })
+  }
+  for (const file of mustScan) if (!scanned.has(file)) errors.push(`${file} 是规矩文件却没扫到——「一条规则只有一个家」这一关等于没查`)
   return errors
 }
 
@@ -380,11 +466,14 @@ function main() {
     return text === null ? null : JSON.parse(text)
   }
   const exists = (p) => fs.existsSync(path.join(repoRoot, p))
+  const homes = parse(RULE_HOMES)
+  const mustScan = Object.keys(homes?.files ?? {}).filter((f) => f !== RULES_JSON)
   const errors = [
+    ...checkSecondCopies({ data, files: tracked, readFile: read, mustScan }),
     ...checkPointers({ readFile: read, exists, scripts: pkg.scripts ?? {} }),
     ...checkReplay({ data, replay: parse(RULE_REPLAY), exists }),
     ...evaluate({ data, baseData, viewText: read(RULES_VIEW) ?? '', hostText: read(RULES_HOST) ?? '', evidenceText: read(RULE_EVIDENCE) ?? '', references, checkExists, today: new Date().toISOString().slice(0, 10) }),
-    ...checkRuleHomes({ homes: parse(RULE_HOMES), baseHomes: readBaseJson(repoRoot, mergeBase, RULE_HOMES), sizeOf }),
+    ...checkRuleHomes({ homes, baseHomes: readBaseJson(repoRoot, mergeBase, RULE_HOMES), sizeOf }),
     ...checkDebtLists({ debt: parse(DEBT_LISTS), baseDebt: readBaseJson(repoRoot, mergeBase, DEBT_LISTS), files: tracked.filter((f) => fs.existsSync(path.join(repoRoot, f))) }),
   ]
   if (errors.length > 0) {

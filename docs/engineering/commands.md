@@ -37,7 +37,7 @@
 | `pnpm run release:real-media-checklist` | [真素材演练发版门](../release-process.md#真素材演练发版门)的清单（默认 Markdown；`-- --json` 导出，`-- --check` 核对移交、入口和引用），不执行演练。与[全功能走查](full-walk.md)配合核对当次证据 |
 | `pnpm run check:real-media-fixture` | 画布性能、导入、导出、走查各至少一条真素材测试，合成夹具只减不增；缺素材硬红，不许 skip；同时校验发版清单 |
 | `pnpm run check:rule-aliases` | 规矩自检：编号解析得到、执行点和写到的文件命令真的在、`rules.md` 和 CLAUDE.md 常驻段与正本一致、拿旧案重放每条都还有规则拦、字节只减不增 |
-| `node scripts/fix-churn.mjs <路径>` / `--staged` / `--range <base>..HEAD --warn` | 方向检查计数器：文件 / 目录 / concept-owners 概念 14 天内、单文件 60 天内（第 10 个 fix 命中）、自写登记条目 30 天内（第 2 个就命中）的 fix 与 revert-fix 数，命中就改派类根因复盘（RW，编排手册 §20） |
+| `node scripts/fix-churn.mjs <路径>` / `--staged` / `--range <base>..HEAD --warn` | 方向检查计数器：文件 / 目录 / concept-owners 概念 的 fix 与 revert-fix 数，命中就改派类根因复盘（几天几次算命中见规则 RW「反复修先停下看类根因」） |
 | `node scripts/check-dispatch-brief.mjs <任务书.md>` | 派工书检查：范围、不碰清单、停点（只读线只要范围和停点）；第 3 轮修补要引用复盘文档；改模型可见工具要引用 [`model-facing-tool-checklist.md`](model-facing-tool-checklist.md)；命中 [`seams.json`](seams.json) 14 天内修过的交接处，要有一行「交接处：」 |
 | `pnpm run check:self-written` | 自写登记门岗（P0）：`src/`、`electron/` 里新增、在领域目录之外又没登记的代码文件就红（测试 / 类型声明 / 纯接线豁免）；`under-review` 过了 `reviewBy` 且这次改动碰它的文件就红，新登记 ≤30 天、最多续一次（`renewed` 记录），`to-replace` 的文件都没了就红「请删登记」|
 | `node scripts/self-written-review.mjs`（`pnpm run audit:self-written`） | 排版本计划时跑一遍，把到期清单（待替换 / 评估到期 / 复查日已到）给用户看，结论改回 `self-written.json` |

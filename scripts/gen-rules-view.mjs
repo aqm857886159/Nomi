@@ -2,12 +2,14 @@
 // 规则正本 → 三处抄本。正本是 docs/engineering/rules.json，本脚本一次写齐：
 //   · 视图 docs/engineering/rules.md（全部规则）；
 //   · CLAUDE.md 起止标记之间的常驻段（level: always 的正文 + 「触发才查」目录）；
-//   · AGENTS.md（由 gen-agents-md.mjs 从 CLAUDE.md 生成，Codex 读它）。
+//   · AGENTS.md（由 gen-agents-md.mjs 从 CLAUDE.md 生成，Codex 读它）；
+//   · 别处指路里的规则题目（改了题目，指路跟着变）。
 // 常驻段以前手抄，和正本各写各的，两边说法不一；现在抄本造不出第二种说法，check:rule-aliases 拦手改。
 // 用法：`node scripts/gen-rules-view.mjs`（写盘）。
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { trackedFiles } from './lib/gitPaths.mjs'
 import { runCli as writeAgentsMirror } from './gen-agents-md.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -17,6 +19,23 @@ export const RULE_EVIDENCE = 'docs/engineering/rule-evidence.md'
 export const RULES_HOST = 'CLAUDE.md'
 export const ALWAYS_START = '<!-- rules:always:start 由 gen-rules-view.mjs 从 rules.json 生成，勿手改 -->'
 export const ALWAYS_END = '<!-- rules:always:end -->'
+
+/** 别处提到一条规则只有这一种写法（POINTER）。题目由本脚本从正本同步，check:rule-aliases 核对。 */
+export const POINTER = /规则 ([A-Z][A-Z0-9.]*)「([^」\n]*)」/g
+export const pointerTo = (rule) => `规则 ${rule.id}「${rule.title}」`
+
+/**
+ * 「现在照着做」的文件：md 全仓，脚本只看 scripts/、.agents/、.claude/。默认就扫，换个地方新建也躲不掉。
+ * 不扫的四类：文件名带日期或版本号的、证据目录（当时的记录）、生成的抄本、旧案例、测试和发给创作者的内容。
+ */
+const NOT_LIVE = /\d{4}-\d{2}-\d{2}|\d+\.\d+[^/]*$|evidence\/|\.(?:node-)?test\.|^(?:evals|tests|skills|marketing)\/|^(?:AGENTS|docs\/engineering\/(?:rules|rule-evidence))\.md$/
+export const liveRuleFiles = (files) => files.filter((f) => /\.md$|^(?:scripts|\.agents|\.claude)\/.*\.(?:sh|mjs|py)$/.test(f) && !NOT_LIVE.test(f))
+
+/** 把指路里的题目换成正本现在的题目；号不认识就不动（check:rule-aliases 会红）。 */
+export function syncPointers(text, data) {
+  const byId = new Map(data.rules.map((r) => [r.id, r]))
+  return text.replace(POINTER, (whole, id) => (byId.has(id) ? pointerTo(byId.get(id)) : whole))
+}
 
 const LEVEL_TITLE = {
   always: '常驻（CLAUDE.md 里就有）',
@@ -80,7 +99,15 @@ function main() {
   const host = injectAlways(fs.readFileSync(hostPath, 'utf8'), data)
   fs.writeFileSync(path.join(repoRoot, RULES_VIEW), renderView(data))
   fs.writeFileSync(hostPath, host)
-  console.log(`✅ 已生成 ${RULES_VIEW}（${data.rules.length} 条规则）与 ${RULES_HOST} 常驻段`)
+  let synced = 0
+  for (const file of liveRuleFiles(trackedFiles({ cwd: repoRoot }))) {
+    const full = path.join(repoRoot, file)
+    if (!fs.existsSync(full)) continue
+    const text = fs.readFileSync(full, 'utf8')
+    const next = syncPointers(text, data)
+    if (next !== text) { fs.writeFileSync(full, next); synced++ }
+  }
+  console.log(`✅ 已生成 ${RULES_VIEW}（${data.rules.length} 条规则）与 ${RULES_HOST} 常驻段，${synced} 份文件的指路换了题目`)
   process.exitCode = writeAgentsMirror([])
 }
 
