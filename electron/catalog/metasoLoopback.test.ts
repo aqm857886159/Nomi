@@ -34,6 +34,7 @@ function productionKey(shotId?: string) {
 }
 /** 独立于产品实现的线上期望值：内部键的 sha256 十六进制（定长 64）。 */
 const wireOf = (key: string) => createHash("sha256").update(key).digest("hex");
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 /** 秘塔文档：Idempotency-Key 不得超过 128 个字符，超长回 400 信封（2026-12-16 真跑取证原话）。 */
 function metasoDocValidated(respond: (response: ServerResponse, attempt: number) => void) {
   return (response: ServerResponse, attempt: number) => {
@@ -41,6 +42,13 @@ function metasoDocValidated(respond: (response: ServerResponse, attempt: number)
     if (typeof key === "string" && key.length > 128) {
       response.writeHead(400, { "content-type": "application/json" }).end(JSON.stringify({
         type: "error", error: { type: "bad_request_error", message: "Idempotency-Key 不能超过 128 个字符 (2013)", http_code: "400" }, request_id: "loopback",
+      }));
+      return;
+    }
+    // 出图口另有一条：不是标准 UUID 就退（2026-12-25 真跑取证原话）。
+    if (response.req.url?.endsWith("/image_generation") && typeof key === "string" && !UUID.test(key)) {
+      response.writeHead(400, { "content-type": "application/json" }).end(JSON.stringify({
+        type: "error", error: { type: "bad_request_error", message: "请求编号无效", http_code: "400" }, request_id: "loopback",
       }));
       return;
     }
@@ -149,7 +157,7 @@ it.each(examples)("delivers $title through the seeded provider", async ({ make, 
     } else expect(await provider.cancel!("job")).toMatchObject({ disposition: "confirmed" });
     expect(calls).toHaveLength(image ? 2 : 3);
     for (const call of calls) expect(call.headers.authorization).toBe(`Bearer ${apiKey}`);
-    expect(calls[0]).toMatchObject({ method: "POST", url: root + path, headers: { "idempotency-key": wireOf(req.idempotencyKey) } });
+    expect(calls[0]).toMatchObject({ method: "POST", url: root + path, headers: { "idempotency-key": image ? expect.stringMatching(UUID) : wireOf(req.idempotencyKey) } });
     expect(JSON.parse(calls[0].body)).toStrictEqual(expected);
     expect(calls[1].method).toBe("GET");
     expect(calls[1].url?.split("?")[0]).toBe(root + "query/" + (image ? "image_generation" : "video_generation") + "/job");

@@ -2,7 +2,6 @@
   "$comment": "MCP 生产源码中原始 jsonrpc: '2.0' 字面量的容量上限（Mac1 #7886998414，严格只减不增）。由 check:framework-boundary 强制执行：任何未登记文件 > 0、任何登记文件超过上限、比 merge-base 新增文件或调大上限、或实际命中低于上限均报红。",
   "files": {
     "electron/capabilityCore/mcpAppWidget.ts": 3,
-    "electron/capabilityCore/mcpHttpBridge.ts": 3,
     "electron/capabilityCore/mcpProtocol.ts": 1
   }
 }
