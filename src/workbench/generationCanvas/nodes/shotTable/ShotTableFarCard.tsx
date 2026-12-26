@@ -1,6 +1,10 @@
-import { type JSX } from 'react'
+import { type JSX, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { PointerFaceArt } from '../../../ai/pointer/NodePointer'
+import { frameTone, usePointerModel } from '../../../ai/pointer/nodePointerModel'
+import { cn } from '../../../../utils/cn'
 import type { ShotTableRowView } from './selectShotTableRows'
+import type { RemadeShot } from './remadeShots'
 
 /** 关键帧条最多放几张（拍板稿图 4 远档：一行小图，够认出是哪条片子就行）。 */
 const STRIP_FRAMES = 6
@@ -12,8 +16,16 @@ const STRIP_FRAMES = 6
 const FAR_CARD_ZOOM = 0.3
 const FAR_CARD_WIDTH = 260
 
-/** 拆解表远档卡片（拍板稿图 4）：标题 · 镜数 · 时长 · 没读出几镜 · 关键帧条。 */
-export function ShotTableFarCard({ title, rows, totalSeconds }: { title: string; rows: ShotTableRowView[]; totalSeconds?: number }): JSX.Element {
+const Strip = ({ children }: { children: ReactNode }): JSX.Element => <div className="flex gap-1">{children}</div>
+const FRAME = 'relative h-5 w-9 overflow-hidden rounded-nomi-sm'
+
+function RemadeFrame({ nodeId }: { nodeId: string }): JSX.Element {
+  const model = usePointerModel({ nodeId })
+  return <span className={cn(FRAME, 'ring-1 ring-inset ring-nomi-line', frameTone(model.face))}><PointerFaceArt model={model} size="thumb" located={false} /></span>
+}
+
+/** 拆解表远档卡片（拍板稿图 4）：标题 · 镜数 · 时长 · 没读出几镜 · 关键帧条；有照它拍的新片就再来一条。 */
+export function ShotTableFarCard({ title, rows, totalSeconds, remade, remadeSeconds }: { title: string; rows: readonly ShotTableRowView[]; totalSeconds?: number; remade: readonly RemadeShot[]; remadeSeconds: number }): JSX.Element {
   const { t } = useTranslation()
   const unread = rows.filter(row => row.visionFailed).length
   const meta = [
@@ -25,9 +37,13 @@ export function ShotTableFarCard({ title, rows, totalSeconds }: { title: string;
     <div className="flex flex-col gap-2.5" style={{ width: FAR_CARD_WIDTH, transform: `scale(${1 / FAR_CARD_ZOOM})` }}>
       <span className="truncate text-body font-medium">{title}</span>
       <span className={unread ? 'text-caption text-nomi-danger' : 'text-caption text-nomi-ink-60'}>{meta}</span>
-      {rows.length > 0 && <div className="flex gap-1">{rows.slice(0, STRIP_FRAMES).map(row => row.thumbnail
+      {rows.length > 0 && <Strip>{rows.slice(0, STRIP_FRAMES).map(row => row.thumbnail
         ? <img key={row.id} src={row.thumbnail} alt="" className="h-5 w-9 rounded-nomi-sm object-cover" />
-        : <div key={row.id} className="h-5 w-9 rounded-nomi-sm bg-nomi-ink-05" />)}</div>}
+        : <div key={row.id} className="h-5 w-9 rounded-nomi-sm bg-nomi-ink-05" />)}</Strip>}
+      {remade.length > 0 && <>
+        <span className="text-caption text-nomi-ink">{t('shotTable.remade.total', { count: remade.length, duration: remadeSeconds })}</span>
+        <Strip>{remade.slice(0, STRIP_FRAMES).map(shot => <RemadeFrame key={shot.node.id} nodeId={shot.node.id} />)}</Strip>
+      </>}
     </div>
   </div>
 }

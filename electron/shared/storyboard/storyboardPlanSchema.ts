@@ -49,10 +49,8 @@ const storyboardProfileSchema = z.object({
   })),
 })
 
-export const shotLearnedFromSchema = z.object({
-  tableNodeId: z.string().min(1).describe('Canvas node id of the taken-apart film this shot follows.'),
-  rowIds: z.array(z.string().min(1)).describe('Rows of that film this shot follows, in film order; empty when the shot has no counterpart there.'),
-}).strict().describe('Only for a shot that follows a film the user took apart: which of its shots this one was learned from.')
+export const shotLearnedFromSchema = z.object({ tableNodeId: z.string().min(1), rowIds: z.array(z.string().min(1)) }).strict()
+  .describe('Shots of a taken-apart film this one follows: its table node id, row ids in film order (none = newly added).')
 
 export const planShotSchema = z.object({
   index: z.number().int(),

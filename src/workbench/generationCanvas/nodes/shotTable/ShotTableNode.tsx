@@ -18,10 +18,11 @@ import { deconstructionNoticeKey } from './deconstructionLifecycle'
 import { withProjectAction } from '../../../project/projectCanvasReadSurface'
 import { ShotTableGrid } from './ShotTableGrid'
 import { ShotTableToolbar } from './ShotTableToolbar'
-import { SHOT_TABLE_ROW_METRICS } from './shotTableRowMetrics'
+import { selectRemadeShots } from './remadeShots'
+import { readDurationSeconds } from '../../../generation/list/generationListMediaFacts'
 import { ShotTableComposer } from './ShotTableComposer'
 import { ShotTableFarCard } from './ShotTableFarCard'
-import { resolveNodeVisualSize } from '../nodeSizing'
+import { readNodeMediaAspectRatio, resolveNodeVisualSize } from '../nodeSizing'
 import { knownDurationOf } from '../extractVideoFrameToNode'
 
 type NodeProps = { node: unknown; selected: boolean; readOnly?: boolean }
@@ -39,12 +40,15 @@ function ShotTableContent({ node: rawNode, selected, readOnly = false, flowDensi
   const { t } = useTranslation()
   const table = React.useMemo(() => readShotTable(node.meta), [node.meta])
   const nodes = useGenerationCanvasStore(selectStableCanvasNodes)
+  const edges = useGenerationCanvasStore(state => state.edges)
   // 画布外的宿主（设计实验室样张）没有视口，也就没有缩放——按 1 档算。
   // 画布内的档位由 FlowShotTable 从 React Flow 的 transform 订阅（唯一真相）。
   const zoomDensity = shotTableDensityForZoom(1)
   const rows = React.useMemo(() => table ? selectShotTableRows(table) : [], [table])
+  const remade = React.useMemo(() => selectRemadeShots(node.id, rows, nodes, edges), [node.id, rows, nodes, edges])
   const source = table?.source
   const totalSeconds = React.useMemo(() => shotTableTotalSeconds(rows), [rows])
+  const remadeSeconds = React.useMemo(() => shotTableTotalSeconds(remade.map(shot => ({ duration: readDurationSeconds(shot.node) }))) ?? 0, [remade])
   const visionFailureSummary = React.useMemo(() => {
     const failed = rows.filter(row => row.visionFailed && row.failureReason)
     return failed.length ? { count: failed.length, reason: failed[0].failureReason ?? '' } : undefined
@@ -81,6 +85,7 @@ function ShotTableContent({ node: rawNode, selected, readOnly = false, flowDensi
       <span className="min-w-0 truncate text-body-sm font-medium">{node.title ?? t('shotTable.title')}</span>
       <span className="shrink-0 text-micro text-nomi-ink-40">{t('shotTable.count', { count: rows.length })}</span>
       {totalSeconds !== undefined && <span className="shrink-0 font-mono text-micro text-nomi-ink-40">{t('shotTable.duration', { duration: totalSeconds })}</span>}
+      {remade.length > 0 && <span className="shrink-0 text-micro text-nomi-ink-80" data-testid="shot-table-remade-total">{t('shotTable.remade.total', { count: remade.length, duration: remadeSeconds })}</span>}
     </header>}
     {/* 拆解失败/半成的原因**只在顶上说一次**（B10：不要每格一句「没读出」）。
         rows 为空时下面的空状态也会显示它，这里保证「表里已有行」时同样看得到。 */}
@@ -97,7 +102,7 @@ function ShotTableContent({ node: rawNode, selected, readOnly = false, flowDensi
         本地第一次用要先下 575MB、之后按段跑几分钟，没有这行的几分钟等待和「卡死了」长得一样。 */}
     {density !== 'card' && facts?.source.status === 'running' && facts.source.progressDetail && rows.length > 0
       && <div data-testid="shot-table-progress-detail" className="shrink-0 border-b border-nomi-line-soft px-3 py-1 text-micro text-nomi-ink-60">{facts.source.progressDetail}</div>}
-    {density === 'card' ? <ShotTableFarCard title={node.title ?? t('shotTable.title')} rows={rows} totalSeconds={totalSeconds} /> : rows.length ? <ShotTableGrid rows={rows} compact={density === 'compact'} rowMetrics={SHOT_TABLE_ROW_METRICS[facts?.view.rowHeight ?? 'standard']} selectedIds={selectedIds} onSelect={readOnly ? undefined : selectRow} onRetry={readOnly || busy || !sourceAvailable ? undefined : rowId => { withProjectAction(project => { setBusy(true); void retryShot(node.id, rowId, project).catch(cause => setError(cause instanceof Error ? cause.message : String(cause))).finally(() => setBusy(false)) }) }} factColumns={facts?.columns ?? []} onColumnMenu={readOnly ? undefined : (column, point) => { if (column.kind === 'custom') setColumnMenu({ column, point }) }} onEditCell={readOnly ? undefined : (rowId, columnId, value) => { void editCell(rowId, columnId, value) }} /> : <div className="flex min-h-0 flex-1 items-center justify-center p-4 text-body-sm text-nomi-ink-60">{facts?.source.status === 'running' ? (facts.source.progressDetail || t(facts.source.phase === 0 ? 'generationCommon.node.deconstruct.phaseCuts' : facts.source.phase === 1 ? 'generationCommon.node.deconstruct.phaseVision' : facts.source.phase === 2 ? 'generationCommon.node.deconstruct.phaseDialogue' : 'shotTable.running')) : facts?.source.errorMessage ? <SurfaceFailure surface="shotTable" raw={facts.source.errorMessage} /> : t(!facts ? 'shotTable.sourceMissing' : facts.source.status === 'idle' ? 'shotTable.node.idleHint' : 'shotTable.factsEmpty')}</div>}
+    {density === 'card' ? <ShotTableFarCard title={node.title ?? t('shotTable.title')} rows={rows} totalSeconds={totalSeconds} remade={remade} remadeSeconds={remadeSeconds} /> : rows.length ? <ShotTableGrid rows={rows} compact={density === 'compact'} rowHeight={facts?.view.rowHeight} remade={remade} film={sourceNode?.result?.url ? { url: sourceNode.result.url, aspect: readNodeMediaAspectRatio(sourceNode) ?? 16 / 9 } : undefined} onDropRemade={readOnly ? undefined : nodeId => useGenerationCanvasStore.getState().deleteNode(nodeId)} selectedIds={selectedIds} onSelect={readOnly ? undefined : selectRow} onRetry={readOnly || busy || !sourceAvailable ? undefined : rowId => { withProjectAction(project => { setBusy(true); void retryShot(node.id, rowId, project).catch(cause => setError(cause instanceof Error ? cause.message : String(cause))).finally(() => setBusy(false)) }) }} factColumns={facts?.columns ?? []} onColumnMenu={readOnly ? undefined : (column, point) => { if (column.kind === 'custom') setColumnMenu({ column, point }) }} onEditCell={readOnly ? undefined : (rowId, columnId, value) => { void editCell(rowId, columnId, value) }} /> : <div className="flex min-h-0 flex-1 items-center justify-center p-4 text-body-sm text-nomi-ink-60">{facts?.source.status === 'running' ? (facts.source.progressDetail || t(facts.source.phase === 0 ? 'generationCommon.node.deconstruct.phaseCuts' : facts.source.phase === 1 ? 'generationCommon.node.deconstruct.phaseVision' : facts.source.phase === 2 ? 'generationCommon.node.deconstruct.phaseDialogue' : 'shotTable.running')) : facts?.source.errorMessage ? <SurfaceFailure surface="shotTable" raw={facts.source.errorMessage} /> : t(!facts ? 'shotTable.sourceMissing' : facts.source.status === 'idle' ? 'shotTable.node.idleHint' : 'shotTable.factsEmpty')}</div>}
     {columnMenu && <WorkbenchMenu open point={columnMenu.point} onOpenChange={open => { if (!open) setColumnMenu(null) }} items={[
       { id: 'rename-column', label: t('shotTable.renameColumn'), onSelect: () => { const column = columnMenu.column; void promptDialog({ title: t('shotTable.renameColumn'), initialValue: column.labelKey }).then(name => { if (name?.trim()) editShotTableFacts(node.id, current => ({ ...current, columns: current.columns.map(item => item.columnId === column.columnId ? { ...item, labelKey: name.trim() } : item) })) }) } },
       { id: 'remove-column', label: t('shotTable.removeColumn'), danger: true, onSelect: () => { const id = columnMenu.column.columnId; editShotTableFacts(node.id, current => ({ ...current, columns: current.columns.filter(item => item.columnId !== id), rows: current.rows.map(row => ({ ...row, cells: Object.fromEntries(Object.entries(row.cells).filter(([key]) => key !== id)) })) })) } },

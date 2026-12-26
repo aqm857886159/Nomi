@@ -35,6 +35,7 @@ import { useNodeModelOption } from '../../generation/list/generationListModelLab
 import { resolveStoryboardShotLabel } from '../../../../electron/shared/canvas/storyboardShotLabel'
 import { nodePointerSummaryFacts } from '../pointer/nodePointerFace'
 import { revealNodeFromChat } from '../pointer/revealNodeFromChat'
+import { carriedReferences, shotsLeftWithoutReferences } from '../../generationCanvas/model/referenceInputSlots'
 import { projectSpendCard, spendCardStoppedMessage, type SpendCardModel, type SpendCardShotFacts } from './agentPanelSpendCard'
 import { spendActionFailureCopy, type SpendActionOutcome } from './spendCardFailure'
 import { missingCardReasonOfUnreadable, missingInterventionCard } from './missingInterventionCard'
@@ -72,19 +73,32 @@ const cardIdentity = (card: PendingSpendConfirm): PendingSpendActionIdentity => 
   planVersion: card.planVersion,
 })
 
-type PrecheckMemo = { nodes: unknown; edges: unknown; ids: string; value: string }
+type CanvasTables = Pick<GenerationCanvasState, 'nodes' | 'edges'>
+type SignatureMemo = { nodes: unknown; edges: unknown; ids: string; value: string }
 
-/**
- * 还没决定的那几镜此刻本机判得出发不出去的那些（`handOverPrecheck`，和交接那一步同一个判据），压成一个字符串给订阅比对：
- * 结论不变就不重渲。画布两张表没换（只改了选区之类）就不重算。
- */
-function precheckSignature(state: Pick<GenerationCanvasState, 'nodes' | 'edges'>, ids: string, memo: { current: PrecheckMemo | null }): string {
+/** 只跟着画布两张表和这几个 id 变的一个字符串：表没换（只改了选区之类）就不重算，结论不变就不重渲。 */
+function memoSignature(state: CanvasTables, ids: string, memo: { current: SignatureMemo | null }, read: () => string): string {
   const cached = memo.current
   if (cached && cached.nodes === state.nodes && cached.edges === state.edges && cached.ids === ids) return cached.value
-  const failures = handOverPrecheck(ids.split('\n'), state)
-  const value = failures.size ? JSON.stringify([...failures]) : ''
+  const value = read()
   memo.current = { nodes: state.nodes, edges: state.edges, ids, value }
   return value
+}
+
+/** 还没决定的那几镜此刻本机判得出发不出去的那些（`handOverPrecheck`，和交接那一步同一个判据），压成一个字符串给订阅比对。 */
+function precheckSignature(state: CanvasTables, ids: string, memo: { current: SignatureMemo | null }): string {
+  return memoSignature(state, ids, memo, () => {
+    const failures = handOverPrecheck(ids.split('\n'), state)
+    return failures.size ? JSON.stringify([...failures]) : ''
+  })
+}
+
+/** 还没决定的那几镜里，别的都带着参考、就它没带的那几个节点（读的是节点此刻真会带的参考）。 */
+function bareSignature(state: CanvasTables, ids: string, memo: { current: SignatureMemo | null }): string {
+  return memoSignature(state, ids, memo, () => [...shotsLeftWithoutReferences(new Map(ids.split('\n').flatMap((id) => {
+    const node = state.nodes.find((candidate) => candidate.id === id)
+    return node ? [[id, carriedReferences(node, state.nodes, state.edges)] as const] : []
+  })))].join('\n'))
 }
 
 /**
@@ -103,9 +117,11 @@ export function useAgentPanelSpendCard(read: PendingSpendRead | undefined): Agen
   const projectId = pending?.projectId
   const canvasReady = useGenerationCanvasStore((state) => Boolean(projectId) && state.isReady && state.projectId === projectId)
   const undecidedIds = React.useMemo(() => (shots ?? []).filter((shot) => shot.offer === 'undecided' && shot.nodeId).map((shot) => shot.nodeId!).join('\n'), [shots])
-  const precheckMemo = React.useRef<PrecheckMemo | null>(null)
+  const precheckMemo = React.useRef<SignatureMemo | null>(null)
   const precheckKey = useGenerationCanvasStore((state) => (canvasReady && undecidedIds ? precheckSignature(state, undecidedIds, precheckMemo) : ''))
   const blocked = React.useMemo(() => new Map<string, GenerationHandOverFailure>(precheckKey ? JSON.parse(precheckKey) as Array<[string, GenerationHandOverFailure]> : []), [precheckKey])
+  const bareMemo = React.useRef<SignatureMemo | null>(null)
+  const bareKey = useGenerationCanvasStore((state) => (canvasReady && undecidedIds ? bareSignature(state, undecidedIds, bareMemo) : ''))
   const designs = useWorkbenchStore((state) => state.storyboardDesignsByDocumentId)
   const optionOf = useNodeModelOption()
   // 逐镜价：每一镜问的就是它发送键问的那一份请求（同一条 IPC、同一个价目主人），印法也跟着键上选的单位走。
@@ -120,6 +136,7 @@ export function useAgentPanelSpendCard(read: PendingSpendRead | undefined): Agen
     const address = node ? nodeSelectedModelAddress(node.meta || {}) : null
     const precheck = shot.offer === 'undecided' && shot.nodeId ? blocked.get(shot.nodeId) : undefined
     const pricedItem = node ? priced?.[index] : undefined
+    const bare = Boolean(shot.nodeId) && bareKey.split('\n').includes(shot.nodeId!)
     return {
       // 画布还没载入完 / 不是这个项目的画布：不知道就不说已删除（按「在」算，交接那一步会再判一遍）。
       present: canvasReady ? Boolean(node) : true,
@@ -132,8 +149,9 @@ export function useAgentPanelSpendCard(read: PendingSpendRead | undefined): Agen
       ...(pricedItem?.vendorKey ? { vendorKey: pricedItem.vendorKey } : {}),
       price: pricedItem?.price ?? null,
       ...(precheck ? { blocked: precheck } : {}),
+      ...(bare ? { bare } : {}),
     }
-  }), [shots, nodes, canvasReady, designs, optionOf, blocked, priced, t])
+  }), [shots, nodes, canvasReady, designs, optionOf, blocked, bareKey, priced, t])
 
   // ── 卡上这一下的状态（只有「在路上」与「正在停」两样，其余全读宿主与节点）──
   const [busy, setBusy] = React.useState(false)

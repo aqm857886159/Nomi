@@ -35,6 +35,8 @@ export type SpendCardShotFacts = Readonly<{
   aspect: string | null
   durationSec: number | null
   resolution: string | null
+  /** 这一批别的镜都带着参考、就它一件没带（`shotsLeftWithoutReferences`）：那一行要写出来。 */
+  bare?: boolean
   /** 节点此刻选的模型身份（「Nomi 选的」判据：它就是 Agent 起草时选的那个）。 */
   selected: Readonly<{ providerId: string; modelId: string }> | null
   /** 发起约价询问的供应商连接键（与 `sumPricesByUnit` 分桶同一来源）。 */
@@ -188,13 +190,14 @@ export function spendCardCommonParams(facts: readonly SpendCardShotFacts[], t: T
   return line || undefined
 }
 
-/** 这一镜那一行第二行：和这一批共同值不一样的那几项（只写这一镜自己的值）；都一样就没有。 */
+/** 这一镜那一行第二行：和这一批共同值不一样的那几项（只写这一镜自己的值），别的镜都带着参考、就它没带也算；都一样就没有。 */
 function spendCardShotNote(fact: SpendCardShotFacts, differing: ReadonlySet<Dimension>, t: Translate, pickedByNomi = false): string | undefined {
   const line = joinParams([
     differing.has('model') ? modelText(fact.model, pickedByNomi, t) : null,
     differing.has('aspect') ? (fact.aspect ?? t('agentPanelV4.spendCard.summaryAuto')) : null,
     differing.has('resolution') ? fact.resolution : null,
     differing.has('duration') && fact.durationSec ? formatSeconds(fact.durationSec) : null,
+    fact.bare ? t('shotTable.remade.bare') : null,
   ])
   return line || undefined
 }
@@ -270,7 +273,7 @@ export function projectSpendCard(
 
   const pointers: SpendCardPointer[] = entries.map((entry) => {
     const outcome = outcomeOf(entry)
-    const note = differing.size && entry.role === 'sendable' ? spendCardShotNote(entry.facts, differing, t, pickedByNomi) : undefined
+    const note = entry.role === 'sendable' ? spendCardShotNote(entry.facts, differing, t, pickedByNomi) : undefined
     return {
       shotId: entry.shot.shotId,
       nodeId: entry.shot.nodeId ?? '',

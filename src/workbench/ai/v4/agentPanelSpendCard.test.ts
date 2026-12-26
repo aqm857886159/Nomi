@@ -65,6 +65,11 @@ describe('付费卡投影 · 等人决定', () => {
     expect(noModel.summary).not.toContain('agentPanelV4.spendParamsModelPicked')
   })
 
+  it('别的镜都带着产品图、就它没带：那一行写「没带参考图」；参数都一样也要写', () => {
+    const card = project([shot(1), shot(2)], [facts(1), facts(2, { bare: true })])
+    expect(card.pointers.map((pointer) => pointer.note)).toEqual([undefined, 'shotTable.remade.bare'])
+  })
+
   it('三段同价：「全部生成（3）」+ 不印合计金额、不出逐镜折叠；逐镜不同的时长不进共同参数、回到各自那一行', () => {
     const card = project([shot(1), shot(2), shot(3)], [facts(1), facts(2), facts(3, { durationSec: 5 })])
     expect(card.slot.confirmLabel).toBe('agentPanelV4.spendCard.generateAll(count=3)')
