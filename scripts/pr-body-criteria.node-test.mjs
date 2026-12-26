@@ -102,6 +102,21 @@ test('阻断 1（碰底线四样）：扣钱 / 权限放行 / 存盘格式 / 动
     assert.equal(legacyOk.blocked, false, `${cat} legacy approval should pass\n${legacyOk.lines.join('\n')}`)
   }
 
+  // 回归 #216：## 独立验收 内附带 AI 工具页脚链接（如 Claude Code 署名）不误认成报告链接，不触发 readReport 假红；真报告链接仍正常提取
+  const withClaudeFooter = `${FIVE_LINE}\n## 独立验收\n通过：已核对边界 ${HEAD40}\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n`
+  let readReportCalls = 0
+  const footerRes = evaluatePrBody({
+    body: withClaudeFooter,
+    files: [{ path: 'electron/generation/spendLedger.ts', status: 'M' }],
+    stage: 'merge',
+    evidence: {
+      headSha: HEAD40,
+      readReport: () => { readReportCalls += 1; return null },
+    },
+  })
+  assert.equal(footerRes.blocked, false, `AI footer URL must not be treated as broken report link\n${footerRes.lines.join('\n')}`)
+  assert.equal(readReportCalls, 0)
+
   // 反例：不通过、有条件通过、缺提交号、提交号错、同作者自验均必拦
   const spendFiles = [{ path: 'electron/generation/spendLedger.ts', status: 'M' }]
   for (const [badReview, why] of [

@@ -311,6 +311,21 @@ shardTest(1, '必红：新增未加固的 ipcMain.on → 推送前红', () => {
   assert.match(result.stderr, /✖ check:ipc-sender-binding/)
 })
 
+shardTest(3, '必红：PR 正文含本机路径泄露 → 推送前就红（不再强求设计卡标题或 ★ 格）', () => {
+  commitChange(() => fs.writeFileSync(path.join(work, 'docs/engineering/prepush-note.md'), '# note\n'))
+  const result = prePush({ body: '## 改动\n调试日志 /Users/alice/project/tmp.log\n' })
+  assert.equal(result.status, 1, result.stderr)
+  assert.match(result.stderr, /check:pr-judgement/)
+  assert.match(result.stderr, /本机路径|路径泄露|\/Users\//)
+})
+
+shardTest(3, '纯文档改动且正文干净（无路径泄露/未碰底线）→ 推送前直接通过', () => {
+  commitChange(() => fs.writeFileSync(path.join(work, 'docs/engineering/prepush-note.md'), '# note\n'))
+  const clean = prePush({ body: '## 改动\n更新说明文档。\n' })
+  assert.equal(clean.status, 0, clean.stderr)
+  assert.match(clean.stderr, /✅ check:pr-judgement/, clean.stderr)
+})
+
 shardTest(3, '钩子入口不接受缩小门岗集合的参数：--only 被拒、空值被拒、未知值被拒（只认 --list）', () => {
   for (const arg of ['--only=check:filesize', '--only=', '--only', '', 'check:filesize']) {
     const result = prePush({ args: [arg] })

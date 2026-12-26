@@ -135,6 +135,9 @@ export function classifyVerdictLine(text) {
 const HEX_SHA_RE = /\b([0-9a-fA-F]{7,40})\b/g
 const EXPLICIT_HEAD_RE = /(?:合车)?(?:验收\s*HEAD|验收头|提交号|commit)\s*[:：=]\s*([^\r\n]+)/gi
 const REPORT_LINK_RE = /https?:\/\/[^\s)>\]"'，,；;）]+|(?:^|[\s:：（(「`])((?:docs|tests|reports?|artifacts)\/[^\s)>\]"'，,；;）`]+\.md)\b/i
+const REPORT_LINK_GLOBAL_RE = /https?:\/\/[^\s)>\]"'，,；;）]+|(?:^|[\s:：（(「`])((?:docs|tests|reports?|artifacts)\/[^\s)>\]"'，,；;）`]+\.md)\b/gi
+// AI 工具自动追加的署名链接（如 Claude Code 页脚）不是独立验收报告链接，隐式扫描必须跳过（#216）
+const SIGNATURE_LINK_RE = /^https?:\/\/(?:www\.)?(?:claude\.com\/claude-code|anthropic\.com|openai\.com|chatgpt\.com|cursor\.com|github\.com\/features\/copilot)(?:[/?#]|$)/i
 const KEY_ONLY_LINE = /^\s*(?:[-*]\s*)?(?:验收\s*HEAD|合车验收\s*HEAD|提交号|验收线|实现线|线\/负责人|作者|报告链接|报告地址|报告)\s*[:：]/i
 const LINE_ID_KEY = (text) => String(text ?? '').replace(/[（(·].*$|^[\s`'"@【]+|[`'"】]/g, '').trim().normalize('NFKC').toLowerCase().replace(/[\s\p{Cf}]/gu, '').replace(/^\p{P}+|\p{P}+$/gu, '')
 
@@ -222,8 +225,13 @@ function parseReviewBlock(body) {
     }
   }
   if (!link && section !== null) {
-    const m = REPORT_LINK_RE.exec(searchText)
-    if (m) link = (m[1] ?? m[0]).trim()
+    for (const m of searchText.matchAll(REPORT_LINK_GLOBAL_RE)) {
+      const candidate = (m[1] ?? m[0]).trim()
+      if (!SIGNATURE_LINK_RE.test(candidate)) {
+        link = candidate
+        break
+      }
+    }
   }
 
   // 4. 非作者校验（不要求模型名、机器名或编号格式；仅当正文显式标了作者与审核人且相同时拦截自验）
