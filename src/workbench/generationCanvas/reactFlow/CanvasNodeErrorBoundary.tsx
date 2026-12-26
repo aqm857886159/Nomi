@@ -5,7 +5,6 @@ import { BoundedCache } from '../../../../electron/shared/boundedCache'
 import { WorkbenchButton } from '../../../design'
 import { logRendererCrash } from '../../../desktop/rendererLog'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
-import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import {
   FLOW_SOURCE_LEFT,
   FLOW_SOURCE_RIGHT,
@@ -168,27 +167,18 @@ class CanvasNodeBoundaryBase extends React.Component<BoundaryProps, BoundaryStat
   }
 }
 
-function deleteCanvasNodeSafely(nodeId: string): void {
-  if (!nodeId) return
-  useGenerationCanvasStore.getState().deleteNode(nodeId)
-}
-
 export type CanvasNodeErrorCardProps = {
   nodeId: string
   title?: string
-  readOnly: boolean
   layer: 'outer' | 'body'
   onRetry: () => void
-  onDelete?: () => void
 }
 
 export function CanvasNodeErrorCard({
   nodeId,
   title,
-  readOnly,
   layer,
   onRetry,
-  onDelete,
 }: CanvasNodeErrorCardProps): JSX.Element {
   const { t } = useTranslation()
   return (
@@ -224,21 +214,6 @@ export function CanvasNodeErrorCard({
         >
           {t('generationCommon.node.renderError.retry')}
         </WorkbenchButton>
-        {!readOnly && onDelete ? (
-          <WorkbenchButton
-            size="xs"
-            variant="default"
-            className="nodrag focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nomi-ink"
-            data-node-error-delete={nodeId}
-            onPointerDown={(event) => event.stopPropagation()}
-            onClick={(event) => {
-              event.stopPropagation()
-              onDelete()
-            }}
-          >
-            {t('generationCommon.node.renderError.delete')}
-          </WorkbenchButton>
-        ) : null}
       </div>
     </div>
   )
@@ -267,10 +242,8 @@ export function CanvasNodeBodyBoundary({
         <CanvasNodeErrorCard
           nodeId={nodeId}
           title={title}
-          readOnly={readOnly}
           layer="body"
           onRetry={reset}
-          onDelete={readOnly ? undefined : () => deleteCanvasNodeSafely(nodeId)}
         />
       )}
     >
@@ -317,10 +290,8 @@ export function CanvasNodeOuterBoundary({
           <CanvasNodeErrorCard
             nodeId={nodeId}
             title={title}
-            readOnly={readOnly}
             layer="outer"
             onRetry={reset}
-            onDelete={readOnly ? undefined : () => deleteCanvasNodeSafely(nodeId)}
           />
           <ReadOnlyEdgeAnchorHandle id={FLOW_SOURCE_LEFT} type="source" position={Position.Left} />
           <ReadOnlyEdgeAnchorHandle id={FLOW_SOURCE_RIGHT} type="source" position={Position.Right} />

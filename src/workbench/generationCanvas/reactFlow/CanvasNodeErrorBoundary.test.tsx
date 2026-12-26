@@ -352,7 +352,8 @@ describe('CanvasNodeErrorBoundary (dual-layer single-node isolation)', () => {
     const badShell = host.querySelector<HTMLElement>('.react-flow__node[data-id="retry-focus"]')!
     const healthyShell = host.querySelector<HTMLElement>('.react-flow__node[data-id="healthy-tab"]')!
     const retryBtn = host.querySelector<HTMLButtonElement>('[data-node-error-retry="retry-focus"]')!
-    const deleteBtn = host.querySelector<HTMLButtonElement>('[data-node-error-delete="retry-focus"]')!
+    expect(host.querySelector('[data-node-error-delete="retry-focus"]')).toBeNull()
+    expect(host.querySelectorAll('[data-node-error-card="retry-focus"] button')).toHaveLength(1)
 
     const pressForwardTab = (target: HTMLElement): KeyboardEvent => {
       const event = new KeyboardEvent('keydown', { key: 'Tab', code: 'Tab', bubbles: true, cancelable: true })
@@ -380,10 +381,10 @@ describe('CanvasNodeErrorBoundary (dual-layer single-node isolation)', () => {
     expect(document.activeElement).toBe(retryBtn)
     expect(tabBelongsToCanvas(document.activeElement)).toBe(false)
 
-    // Another forward Tab moves from Retry to Delete.
+    // Another forward Tab from the sole Retry button is also not swallowed and moves past the broken card.
     const secondTab = pressForwardTab(retryBtn)
     expect(secondTab.defaultPrevented).toBe(false)
-    expect(document.activeElement).toBe(deleteBtn)
+    expect(document.activeElement).toBe(healthyShell)
 
     // Healthy RF node shell still hands Tab to canvas shortcut (unchanged behavior).
     act(() => {
@@ -404,11 +405,15 @@ describe('CanvasNodeErrorBoundary (dual-layer single-node isolation)', () => {
     expect(host.querySelector('[data-healthy-node="retry-focus"]')).not.toBeNull()
   })
 
-  it('hides delete action on read-only canvas while keeping retry and edge anchors, in both zh and en', async () => {
-    const bad = makeNode('ro-bad', 0, { meta: { previewHeight: 150, userResized: true, throwInBody: true } })
+  it('renders plain zh/en reassurance copy with only a single Retry button (no Delete button, no render jargon) and never mutates node data', async () => {
+    const bad = makeNode('ro-bad', 0, {
+      prompt: 'rainy alley neon reflection',
+      meta: { previewHeight: 150, userResized: true, throwInBody: true },
+    })
+    useGenerationCanvasStore.setState({ nodes: [bad], edges: [], selectedNodeIds: [] })
     const initialRevision = useGenerationCanvasStore.getState().persistRevision
-    const renderReadOnly = () => {
-      const flowNodes = toGenerationFlowNodes([bad], new Set(), true)
+    const renderCard = (readOnly: boolean) => {
+      const flowNodes = toGenerationFlowNodes([bad], new Set(), readOnly)
       return (
         <ReactFlowProvider initialNodes={flowNodes} initialEdges={[]}>
           <GuardedNode {...toNodeProps(flowNodes[0])} />
@@ -416,23 +421,35 @@ describe('CanvasNodeErrorBoundary (dual-layer single-node isolation)', () => {
       )
     }
 
-    const host = mount(renderReadOnly())
-    expect(host.querySelector('[data-node-error-delete="ro-bad"]')).toBeNull()
-    expect(host.querySelector('[data-node-error-retry="ro-bad"]')?.textContent).toBe(
-      i18n.t('generationCommon.node.renderError.retry', { lng: 'zh-CN' }),
-    )
-    expect(host.textContent).toContain(i18n.t('generationCommon.node.renderError.title', { lng: 'zh-CN' }))
+    // Editable mode & read-only mode both expose only the single Retry button and exact zh-CN copy.
+    for (const readOnly of [false, true]) {
+      const host = mount(renderCard(readOnly))
+      const card = host.querySelector('[data-node-error-card="ro-bad"]')!
+      expect(card.querySelectorAll('button')).toHaveLength(1)
+      expect(card.querySelector('[data-node-error-delete="ro-bad"]')).toBeNull()
+      expect(card.querySelector('[data-node-error-retry="ro-bad"]')?.textContent).toBe('再试一次')
+      expect(card.textContent).toContain('这张卡暂时显示不出来')
+      expect(card.textContent).toContain('图和字都还在。')
+      expect(card.textContent).not.toContain('渲染')
+      expect(card.textContent).not.toContain('删除')
+    }
 
+    // English copy: exact strings, single button, no "render" jargon.
     await act(async () => {
       await i18n.changeLanguage('en')
     })
-    mount(renderReadOnly())
-    expect(host.querySelector('[data-node-error-retry="ro-bad"]')?.textContent).toBe(
-      i18n.t('generationCommon.node.renderError.retry', { lng: 'en' }),
-    )
-    expect(host.textContent).toContain(i18n.t('generationCommon.node.renderError.title', { lng: 'en' }))
-    expect(host.querySelector('[data-node-error-delete="ro-bad"]')).toBeNull()
+    const host = mount(renderCard(false))
+    const enCard = host.querySelector('[data-node-error-card="ro-bad"]')!
+    expect(enCard.querySelectorAll('button')).toHaveLength(1)
+    expect(enCard.querySelector('[data-node-error-delete="ro-bad"]')).toBeNull()
+    expect(enCard.querySelector('[data-node-error-retry="ro-bad"]')?.textContent).toBe('Try again')
+    expect(enCard.textContent).toContain("This card can't be shown right now")
+    expect(enCard.textContent).toContain('Your image and text are safe.')
+    expect(enCard.textContent?.toLowerCase()).not.toContain('render')
+    expect(enCard.textContent?.toLowerCase()).not.toContain('delete')
     expect(useGenerationCanvasStore.getState().persistRevision).toBe(initialRevision)
+    expect(useGenerationCanvasStore.getState().nodes[0]).toBe(bad)
+    expect(useGenerationCanvasStore.getState().nodes[0]?.prompt).toBe('rainy alley neon reflection')
   })
 
   it('completes full bad-card click-select -> Delete -> Cmd+Z -> restored edges -> data-fixed normal render chain', () => {
