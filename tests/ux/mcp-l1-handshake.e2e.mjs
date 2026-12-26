@@ -97,7 +97,9 @@ async function main() {
     check(tools.every((tool) => typeof tool.title === 'string' && tool.title.length > 0), 'C2 every MCP tool carries a human title')
     // 对外的 `plan` 就是契约上的 `timelineEditPlanModelSchema`（经 `transportSchemaFromZod` 机械派生扁平传输视角）。
     const { timelineEditPlanModelSchema } = tsxRequire('../../electron/shared/agentCapabilities/timelineRead.ts', import.meta.url)
-    const planSchema = transportSchemaFromZod(timelineEditPlanModelSchema, { label: 'timelinePlan' })
+    // 对外省掉哪些「只是念一遍字段名」的备注，只在投影处声明一次（与 mcpParity.test.ts 同一份）。
+    const { TIMELINE_EDIT_NAME_ONLY_NOTES } = tsxRequire('../../electron/capabilityCore/mcpCapabilityProjection.ts', import.meta.url)
+    const planSchema = transportSchemaFromZod(timelineEditPlanModelSchema, { label: 'timelinePlan', omitNotes: TIMELINE_EDIT_NAME_ONLY_NOTES })
     assert.deepEqual(tools.find(tool => tool.name === 'nomi_timeline_edit').inputSchema.properties.plan,
       { ...planSchema, description: '[for preview, apply] Required.' },
       'C51 external timeline plan is the mechanically derived lane schema, including action and bounds')

@@ -26,7 +26,7 @@ test('admitted canvas input survives two compactions and an unrelated unsent dra
       description: 'Counter-only authority probe', promptSnippet: 'Counter-only probe', nextAction: 'none',
       describe: FIXTURE_DESCRIBE, schema: z.object({}), examples: [], effect: 'irreversible',
       execution: { timeoutMs: 30000 }, execute: async () => { executions++; return { ok: true, text: 'applied' }; } }],
-    model: { ...f.options.model, contextWindow: 1000000 },
+    model: { ...f.options.model, contextWindow: 96_000 },
   });
   await host.execute({ kind: 'prompt', text: 'ORIGINAL_CANVAS_TASK' }, { onAccepted: () => {
     captured = { approvalPolicy: { mode: 'request' },
