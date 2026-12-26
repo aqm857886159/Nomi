@@ -19,6 +19,11 @@ vi.mock("../localSpeech/localSpeechInstall", () => ({
   isLocalSpeechModelCached: () => state.modelCached,
   pendingLocalSpeechBytes: () => 575_000_000,
 }));
+// 引擎是假的，机器也定成有引擎的那一种：CI 是 Linux，那里本来就没有本机引擎。
+vi.mock("../shared/localSpeech/localSpeechAssets", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../shared/localSpeech/localSpeechAssets")>();
+  return { ...actual, localSpeechEngineForPlatform: () => actual.localSpeechEngineForPlatform("darwin", "arm64") };
+});
 vi.mock("../localSpeech/localSpeechProgressBus", () => ({ registerLocalSpeechProgressSink: () => () => {} }));
 vi.mock("./extractAudioTrack", () => ({
   extractAudioTrack: async () => ({ url: "nomi-local://cache/audio.mp3", hasAudio: true, durationSeconds: 8 }),

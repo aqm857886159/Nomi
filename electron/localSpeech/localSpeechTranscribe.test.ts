@@ -8,6 +8,11 @@ import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
 // 一碰到某种长度的块整个进程就没了，之后谁再找它都连不上；同一段声音重来一次还是一样。
 const engine = vi.hoisted(() => ({ crashesOn: (_seconds: number): boolean => false, started: 0, stopped: 0, heard: [] as number[] }));
 vi.mock("electron", () => ({ app: { getPath: () => process.env.TMPDIR || "/tmp", isPackaged: false } }));
+// 引擎是假的，机器也定成有引擎的那一种：CI 是 Linux，那里本来就没有本机引擎。
+vi.mock("../shared/localSpeech/localSpeechAssets", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../shared/localSpeech/localSpeechAssets")>();
+  return { ...actual, localSpeechEngineForPlatform: () => actual.localSpeechEngineForPlatform("darwin", "arm64") };
+});
 vi.mock("./localSpeechInstall", () => ({ ensureLocalSpeechReady: async () => ({ executablePath: "engine", modelPath: "model" }) }));
 vi.mock("./localSpeechServer", () => ({
   LocalSpeechServer: {
