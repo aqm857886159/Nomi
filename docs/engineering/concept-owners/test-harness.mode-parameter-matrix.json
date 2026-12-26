@@ -3,7 +3,7 @@
   "subject": "test-harness.mode-parameter-matrix",
   "lifecycle": "delivery",
   "authority_kind": "gateway",
-  "trust_domain": "test",
+  "trust_domain": "main",
   "fact_kind": "rule",
   "migration_status": "converged",
   "owner": {
