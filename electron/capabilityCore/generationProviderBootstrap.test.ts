@@ -382,7 +382,7 @@ describe("generation provider bootstrap", () => {
     expect(boot.readinessByProvider.apimart).toMatchObject({ providerReady: true });
     const provider = boot.providers.find((candidate) => candidate.providerId === "apimart");
     const request = generationInput();
-    await expect(provider?.submit(provider.buildRequest(request), request.idempotencyKey))
+    await expect(provider?.submit(provider.buildRequest(request), request.idempotencyKey, "approved-hash"))
       .resolves.toMatchObject({ providerTaskId: "job-a10b" });
     expect(fetchImpl).toHaveBeenCalledWith("https://api.apimart.ai/v1/images/generations", expect.anything());
   });

@@ -53,6 +53,7 @@ import { createGenerationNode } from "../../src/workbench/generationCanvas/model
 import { approveCanvasRequests, type BatchOrder } from "../../src/workbench/generationCanvas/runner/approvedCanvasRequest";
 import { catalogTaskOf, sendPromptSuffix } from "../../src/workbench/generationCanvas/runner/canvasNodeTask";
 import { prepareCatalogTaskRequest } from "../../src/workbench/generationCanvas/runner/catalogTaskActions";
+import { scopeFactsOf } from "../../src/workbench/generationCanvas/runner/generationScopeFacts";
 import { useGenerationCanvasStore } from "../../src/workbench/generationCanvas/store/generationCanvasStore";
 
 const VENDOR = "apimart";
@@ -111,8 +112,7 @@ async function layOut({ row, mode, ratio }: Shot, upstreams: Upstream[]): Promis
   const sources = upstreams.map((entry) => ({ ...createGenerationNode({ id: entry.id, kind: entry.kind, prompt: entry.id }), meta: { modelKey: SOURCE_MODEL[entry.kind], modelVendor: VENDOR, vendor: VENDOR } }));
   canvas().restoreSnapshot({ nodes: [...sources, target], edges: [], groups: [] });
   for (const entry of upstreams) canvas().connectNodes(entry.id, "shot", entry.edge);
-  const { edges } = canvas();
-  return { waves: [upstreams.map((entry) => entry.id), ["shot"]], edgesUsed: edges };
+  return { waves: [upstreams.map((entry) => entry.id), ["shot"]], edgesUsed: [...scopeFactsOf(canvas()).edges] };
 }
 
 /** 上一步一个一个真的落进画布。 */
