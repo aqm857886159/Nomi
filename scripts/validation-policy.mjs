@@ -188,7 +188,7 @@ const JOURNEY_PATTERNS = [
   /^electron\/(?:agentLane\/laneModel|shared\/(?:agentLane\/laneModel|catalog\/|modelFacts\.|contracts\/modelAccessCapabilities\.))/,
   /^scripts\/gen-model-facts\./,
   /^tests\/fixtures\/model-request-parity\//,
-  /^tests\/ux\/(?:apimart-text-brains\.rehearsal\.walk|agent-runtime-fixture)\.mjs$/,
+  /^tests\/ux\/(?:apimart-text-brains-real\.rehearsal\.walk|agent-runtime-fixture)\.mjs$/,
   /^electron\/runtime(?:\.|\/)/,
   /^src\/.*(?:agent|bridge|credential|model|provider|catalog|comfyui|network|security|generationCanvas\/runner).*\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs)$/i,
   /^electron\/capabilityCore\/mcp.*\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs)$/i,

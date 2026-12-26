@@ -88,7 +88,7 @@
 3. 拍板后才实现；拍板后的生产代码就是那张实验室屏，不再另起一套复刻实现。
 4. 实现后做**整张对账表**：样张每个区域各占一行，状态只能是「一致」「差异 + 原因」或「推迟到某阶段」，不许只挑几条；实验室屏的 `data-mockup-region` 每个都必须有对应行。截图并排比，每处差异当场补齐或说明暂缓原因。样张是验收合同，不是参考图。
 5. 任何新功能 / 新对象，讲它在用户旅程哪一步出现、在界面哪几处露出、怎么被用到时，出一张可视路径图，别让用户靠文字拼。
-6. 设计落地 = 规范驱动 + computed style 核对：改完跑 `tests/ux/design-fidelity.e2e.mjs`；加自定义 Tailwind token 同步进 `cn()` 的 `extendTailwindMerge`。新验收合同必须登记 `labScreen`（屏、状态、宿主、生产组件、`data-mockup-region` 对账表），并跑 `pnpm run check:mockup-contracts`。
+6. 设计落地 = 规范驱动 + computed style 核对：改完跑设计实验室里这一屏的 `design-lab-*.walk.mjs`；加自定义 Tailwind token 同步进 `cn()` 的 `extendTailwindMerge`。新验收合同必须登记 `labScreen`（屏、状态、宿主、生产组件、`data-mockup-region` 对账表），并跑 `pnpm run check:mockup-contracts`。
 
 ## R9 模块化 + 防巨壳（含旧 R12）
 
@@ -150,7 +150,7 @@ P3「全绿不等于完成」的量化门，按触发做：
 
 **旅程是创作目标不是功能探索**，格式「我有 [输入]，我想得到 [输出]，成功标准是 [可验证结果]」。标准旅程 J1 产品宣传视频、J2 故事到漫画短片、J3 新用户 30 秒上手、J4 参考图驱动生成、J5 修改旧节点并导出；发布前全过一遍。
 
-**工具栈**：`tests/ux/ui.mjs`（常驻交互式驱动，验证首选，用法全在 `.agents/skills/verify-nomi/SKILL.md`）；`tests/ux/walkthrough.mjs`（一次性走查）；`tests/ux/smoke.e2e.mjs`（`pnpm run test:e2e`）。一次性走查的 finally 必须 `app.close()` 竞速 8s 后 SIGKILL，迭代结束 `pnpm run kill:zombies`。
+**工具栈**：`tests/ux/ui.mjs`（常驻交互式驱动，验证首选，用法全在 `.agents/skills/verify-nomi/SKILL.md`）；`tests/ux/smoke.e2e.mjs`（`pnpm run test:e2e`）。一次性走查的 finally 必须 `app.close()` 竞速 8s 后 SIGKILL，迭代结束 `pnpm run kill:zombies`。
 
 **Agent 真任务**：任务用创作者真会说的话，PR 正文写：任务做成没有、哪一步要人接手、读完原始记录后哪里还不顺。手上有现成考题就顺手跑，没有考题不耽误开工和合入。采集方法见 doctrine §二.2、§二.6。
 

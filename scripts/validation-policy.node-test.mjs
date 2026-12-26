@@ -752,7 +752,7 @@ test('telemetry and update PRs require the same blocking walks that Linux runs',
 function selectsTextBrainRehearsal(files) {
   return classifyValidationPolicy(files).journeys && selectJourneys(REAL_USER_TEST_MANIFEST).some(
     ({ command, provider }) => provider.loopback.state === 'loopback' && command.command === 'node'
-      && command.args[0] === 'tests/ux/apimart-text-brains.rehearsal.walk.mjs',
+      && command.args[0] === 'tests/ux/apimart-text-brains-real.rehearsal.walk.mjs',
   )
 }
 
@@ -766,7 +766,7 @@ test('#2060 protocol, catalog and request mapping changes select the text-brain 
   for (const file of [
     ...changes, 'electron/ai/vendorModelConnection.ts', 'electron/agentLane/laneModelProvider.mts',
     'electron/shared/agentLane/laneModelConfig.ts', 'electron/providerAdapter/validator.ts',
-    'tests/ux/apimart-text-brains.rehearsal.walk.mjs', 'tests/ux/agent-runtime-fixture.mjs', 'tests/ux/_apimartTextChecks.mjs',
+    'tests/ux/apimart-text-brains-real.rehearsal.walk.mjs', 'tests/ux/agent-runtime-fixture.mjs', 'tests/ux/_apimartTextChecks.mjs',
   ]) assert.ok(selectsTextBrainRehearsal([file]), file)
 })
 
