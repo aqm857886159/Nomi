@@ -119,6 +119,13 @@ export type PlanReferenceBinding = {
 /** 旧草稿里没写 shotKind 的镜头，落画布与算时长时按这个种类处理（既有行为；改它会改按镜头的花钱语义）。发给规划 LLM 的 schema 说明与落画布共用这一个常量。 */
 export const LEGACY_OMITTED_SHOT_KIND = 'video' as const
 
+/**
+ * 这一镜照着参考片的哪几镜写的（画布上那张拆解表 + 表里的行）。只给人对照和让助手回头读，**从不发给出片模型**
+ * （发什么只由 `compileShotOutbound` 从节点的提示词与参考算，它不读这里）。
+ * `rowIds` 按参考片次序；几镜并成一镜就写几个；空 = 参考片里没有这一镜、是新片自己加的。
+ */
+export type ShotLearnedFrom = { tableNodeId: string; rowIds: string[] }
+
 export type PlanShot = PlanModelChoice & {
   index: number
   /** Stable story-order identifier. Legacy plans may omit it; the converter derives `shot-${index}`. */
@@ -129,6 +136,8 @@ export type PlanShot = PlanModelChoice & {
    * 引用了 scenes 里不存在的 id 时表层按出现顺序补隐式组头，不丢镜头。
    */
   sceneId?: string
+  /** 照着参考片写的那一镜才有；拆解表据它把「原片这一镜」和「新的这一镜」摆在一行。 */
+  learnedFrom?: ShotLearnedFrom
   /**
    * 该镜种类：'image'=图片分镜（落 image 节点、无时长、绑图片模型）；'video'=视频分镜（落 video 节点、带时长）。
    * 缺省（旧草稿无此字段）按 'video' 兜底以保持既有行为；新计划由拆镜头开关/planner 显式标注

@@ -49,10 +49,16 @@ const storyboardProfileSchema = z.object({
   })),
 })
 
+export const shotLearnedFromSchema = z.object({
+  tableNodeId: z.string().min(1).describe('Canvas node id of the taken-apart film this shot follows.'),
+  rowIds: z.array(z.string().min(1)).describe('Rows of that film this shot follows, in film order; empty when the shot has no counterpart there.'),
+}).strict().describe('Only for a shot that follows a film the user took apart: which of its shots this one was learned from.')
+
 export const planShotSchema = z.object({
   index: z.number().int(),
   shotId: z.string().min(1).optional().describe('Stable shot id; the host assigns one when omitted.'),
   sceneId: z.string().min(1).optional().describe('Scene id; omit when the story has no scene grouping.'),
+  learnedFrom: shotLearnedFromSchema.optional(),
   shotKind: z.enum(['image', 'video']).optional().describe(`Shot media kind: image or video; omitted means ${LEGACY_OMITTED_SHOT_KIND} (legacy drafts); state it explicitly.`),
   durationSec: z.number().finite(),
   anchorIds: z.array(z.string()),

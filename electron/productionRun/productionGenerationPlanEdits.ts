@@ -21,7 +21,7 @@ import { planShotSchema } from "../shared/storyboard/storyboardPlanSchema";
 import { generationShotEnvelopeOf, type GenerationShotEnvelope, withShotAuthorFields } from "../shared/generationShotEnvelope";
 import { spendAuthorizationGates, waitingAuthorizationGates } from "../shared/productionSpendAuthority";
 
-const authorPatch = planShotSchema.pick({ sceneId: true, keyframe: true, anchorIds: true }).partial()
+const authorPatch = planShotSchema.pick({ sceneId: true, keyframe: true, learnedFrom: true, anchorIds: true }).partial()
   .extend({ title: z.string().trim().min(1).max(120).optional() }).strict();
 
 /** Update one shot inside a plan by id; throws if the plan has no such shot. */

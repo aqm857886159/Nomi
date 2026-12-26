@@ -226,33 +226,42 @@ function shotRanges(shots: readonly number[]): string {
   return parts.join(", ");
 }
 
-/** 预算紧时的一行：只留镜号、勾选和最要紧的几格，每格截到这么长。勾选的镜留 imagePrompt（没有就 visual）；没勾选的留「画面上发生什么、说了什么」。 */
+/** 勾选的镜放不下时，留下的那一格最多这么长。 */
 const LEAN_FIELD_CHARACTERS = 200;
-const LEAN_UNSELECTED_FIELD_CHARACTERS = 60;
+/** full = 有什么给什么；cells = 不带两段提示词；数字 = 只剩画面和对白，每格最多这么多字。没勾选的镜从左往右试，全表同一档。 */
+type RowDetail = "full" | "cells" | 60 | 40 | 24;
+const ROW_DETAILS: readonly RowDetail[] = ["full", "cells", 60, 40, 24];
 
-/** full = 有什么给什么；cells = 不带两段提示词；lean = 只剩最要紧的一两格。 */
-type RowDetail = "full" | "cells" | "lean";
+function clippedFields(fields: ReadonlyArray<readonly [string, string | undefined]>, max: number): string[] {
+  return fields.flatMap(([key, text]) => {
+    const value = oneLine(text ?? "");
+    return value ? [`${key}: ${value.length > max ? `${value.slice(0, max - 1)}…` : value}`] : [];
+  });
+}
+
+/** 每一行都有的开头：镜号、起止秒、勾没勾、读没读出来。 */
+function rowHead(row: ReadRow): string[] {
+  return [
+    `镜 ${row.shot} (${row.rowId}) ${row.startSeconds}–${row.endSeconds}s`,
+    ...(row.selected ? ["已勾选"] : []),
+    ...(row.unread ? [`没读出${row.failureReason ? `（${oneLine(row.failureReason)}）` : ""}`] : []),
+  ];
+}
+
+/** 勾选的镜整行放不下时留的那一行：照着这一镜拍最要紧的一段。 */
+function leanSelectedLine(row: ReadRow): string {
+  const picked = row.imagePrompt ? ["imagePrompt", row.imagePrompt] as const : ["visual", row.cells.visual] as const;
+  return [...rowHead(row), ...clippedFields([picked], LEAN_FIELD_CHARACTERS), "其余格子略"].join(" · ");
+}
 
 function rowLine(row: ReadRow, labels: ReadonlyMap<string, string>, detail: RowDetail): string {
-  const flags = [row.selected ? "已勾选" : "", row.unread ? `没读出${row.failureReason ? `（${oneLine(row.failureReason)}）` : ""}` : ""].filter(Boolean);
-  const head = `镜 ${row.shot} (${row.rowId}) ${row.startSeconds}–${row.endSeconds}s`;
-  if (detail === "lean") {
-    const max = row.selected ? LEAN_FIELD_CHARACTERS : LEAN_UNSELECTED_FIELD_CHARACTERS;
-    const picked: Array<[string, string | undefined]> = row.selected
-      ? [row.imagePrompt ? ["imagePrompt", row.imagePrompt] : ["visual", row.cells.visual]]
-      : [["visual", row.cells.visual], ["dialogue", row.cells.dialogue]];
-    const parts = picked.flatMap(([key, text]) => {
-      const value = oneLine(text ?? "");
-      return value ? [`${key}: ${value.length > max ? `${value.slice(0, max - 1)}…` : value}`] : [];
-    });
-    return [head, ...flags, ...parts, "其余格子略"].join(" · ");
-  }
-  const fields = [
+  if (typeof detail === "number") return [...rowHead(row), ...clippedFields([["visual", row.cells.visual], ["dialogue", row.cells.dialogue]], detail)].join(" · ");
+  return [
+    ...rowHead(row),
     ...Object.entries(row.cells).map(([columnId, value]) => `${labels.get(columnId) ?? columnId}: ${oneLine(value)}`),
     ...(detail === "full" && row.imagePrompt ? [`imagePrompt: ${oneLine(row.imagePrompt)}`] : []),
     ...(detail === "full" && row.motionPrompt ? [`motionPrompt: ${oneLine(row.motionPrompt)}`] : []),
-  ];
-  return [head, ...flags, ...fields].join(" · ");
+  ].join(" · ");
 }
 
 function rhythmLine(rhythm: NonNullable<CanvasReadShotTable["rhythm"]>, table: CanvasReadShotTable): string {
@@ -305,13 +314,13 @@ export function formatShotTableForAgent(input: { id: string; title: string; tabl
   };
   // 勾选的镜一行一行给到最全，放不下才精简；宁可每镜少说几格，也别让勾选的镜整行消失。
   for (const row of table.rows.filter((row) => row.selected)) {
-    if (!keep(row, rowLine(row, labels, "full")) && !keep(row, rowLine(row, labels, "lean"))) break;
+    if (!keep(row, rowLine(row, labels, "full")) && !keep(row, leanSelectedLine(row))) break;
   }
   // 没勾选的镜同一个详略：整张放得下就全给，放不下先一起去掉提示词，再一起精简。各行各退的话，开头写得细、后半截只剩镜号，
   // 照着拍时最要紧的转折和产品出场恰好在后半截。
   const others = table.rows.filter((row) => !row.selected);
-  const detail = (["full", "cells"] as const).find((level) =>
-    others.reduce((sum, row) => sum + rowLine(row, labels, level).length + 1, 0) <= budget) ?? "lean";
+  const detail = ROW_DETAILS.find((level) =>
+    others.reduce((sum, row) => sum + rowLine(row, labels, level).length + 1, 0) <= budget) ?? 24;
   for (const row of others) if (!keep(row, rowLine(row, labels, detail))) break;
   const out = [fixed, ...table.rows.flatMap((row) => kept.get(row.rowId) ?? [])];
   const omitted = table.rows.filter((row) => !kept.has(row.rowId)).map((row) => row.shot);

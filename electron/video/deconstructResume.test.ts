@@ -14,7 +14,7 @@ const h = vi.hoisted(() => ({
 }))
 
 // 4 镜（切点 2/4/6 秒，片长 8 秒），有声音。
-vi.mock('../export/mediaProbe', () => ({ probeMediaMetadata: async () => ({ durationSeconds: 8, hasAudio: true }) }))
+vi.mock('../export/mediaProbe', async (importOriginal) => ({ ...await importOriginal<typeof import('../export/mediaProbe')>(), probeMediaMetadata: async () => ({ durationSeconds: 8, hasAudio: true }) }))
 vi.mock('./detectShotCuts', () => ({
   detectShotCuts: async () => ({
     cuts: [2, 4, 6].map((seconds) => ({ seconds, score: 0.9 })),
@@ -26,24 +26,22 @@ vi.mock('./extractVideoFrame', () => ({
   extractVideoFrameToAsset: async ({ which }: { which: number }) => ({ url: `nomi-local://isolated/frame-${Math.floor(which / 2) + 1}.png` }),
 }))
 vi.mock('./extractAudioTrack', () => ({ extractAudioTrack: async () => ({ url: 'nomi-local://isolated/audio.mp3', hasAudio: true, durationSeconds: 8 }) }))
-vi.mock('../runtime', () => ({
-  runTask: async ({ request }: { request: { kind: string; extras: { referenceImages?: string[] } } }) => {
-    if (request.kind === 'transcribe') {
-      h.sent.push('transcribe')
-      return { raw: { text: 'hello', segments: [{ start: 0, end: 1, text: 'hello' }] } }
-    }
-    const shot = Number(/frame-(\d+)/.exec(String(request.extras.referenceImages?.[0]))?.[1])
+// 任务、报价、记账、存盘都走真的；只有供应商那一头是假的。
+vi.mock('../textTaskRunner', () => ({
+  executeTextTask: async (input: { extras?: { referenceImages?: string[] } }) => {
+    const shot = Number(/frame-(\d+)/.exec(JSON.stringify(input))?.[1])
     if (shot >= h.stopsAt) return new Promise(() => undefined)
     h.sent.push(`shot-${shot}`)
-    return { raw: { choices: [{ message: { content: JSON.stringify({ shotSize: '中景', visual: `第 ${shot} 镜的画面` }) } }] } }
+    return { taskId: `t-${shot}`, vendor: 'eyes', raw: { choices: [{ message: { content: JSON.stringify({ shotSize: '中景', visual: `第 ${shot} 镜的画面` }) } }] } }
   },
 }))
-vi.mock('./deconstructVisionLeg', () => ({ resolveVisionLeg: () => ({ ok: true, vendor: 'vision-vendor', modelKey: 'vision-model' }) }))
-vi.mock('../catalog/executableModel', () => ({
-  findExecutableModel: () => ({ vendor: { key: 'vision-vendor' }, model: { modelKey: 'vision-model' } }),
-  findExecutableModelForMode: () => ({ vendor: { key: 'stt-vendor' }, model: { modelKey: 'stt-model' } }),
-  findExecutableModelInMode: () => ({ vendor: { key: 'stt-vendor' }, model: { modelKey: 'stt-model' } }),
+vi.mock('../audioTaskRunner', () => ({
+  runAudioTask: async () => {
+    h.sent.push('transcribe')
+    return { taskId: 't-audio', vendor: 'ears', raw: { text: 'hello', segments: [{ start: 0, end: 1, text: 'hello' }] } }
+  },
 }))
+vi.mock('../spendGrant', async (importOriginal) => ({ ...await importOriginal<typeof import('../spendGrant')>(), assertAndConsumeQuotedSpend: () => undefined }))
 
 let world: World
 let restore: () => void
@@ -51,7 +49,17 @@ let projectId = ''
 let videoFile = ''
 beforeEach(() => {
   vi.resetModules()
-  world = buildWorld({ builtinSeeds: false, projects: [{ name: 'resume', payload: {} }] })
+  world = buildWorld({
+    builtinSeeds: false, projects: [{ name: 'resume', payload: {} }],
+    catalog: {
+      vendors: [{ key: 'eyes', name: 'Eyes', enabled: true, authType: 'none' }, { key: 'ears', name: 'Ears', enabled: true, authType: 'none' }],
+      models: [
+        { vendorKey: 'eyes', modelKey: 'see', labelZh: 'See', kind: 'text', enabled: true, selectable: true, meta: { imageInput: true } },
+        { vendorKey: 'ears', modelKey: 'hear', labelZh: 'Hear', kind: 'audio', enabled: true },
+      ],
+      mappings: [{ id: 'hear', vendorKey: 'ears', modelKey: 'hear', taskKind: 'transcribe', name: 'hear', enabled: true, create: { method: 'POST', path: '/hear', body: {} } }],
+    },
+  })
   restore = world.activate()
   projectId = (world.projects[0] as { id: string }).id
   videoFile = path.join(world.projectsDir, fs.readdirSync(world.projectsDir)[0], 'assets', 'clip.mp4')
@@ -66,10 +74,11 @@ async function openAndDeconstruct(extra: { shotIndexes?: number[] } = {}) {
   vi.resetModules()
   h.sent.length = 0
   const { deconstructVideo } = await import('./deconstructVideo')
+  const { mintSpendGrant } = await import('../spendGrant')
   const plans: DeconstructSpendPlan[] = []
   const done = deconstructVideo(
     { videoUrl: `nomi-local://asset/${projectId}/assets/clip.mp4`, projectId, nodeId: 'table-1', framesPerShot: 1, concurrency: 1, ...extra },
-    { authorizeSpend: async (plan) => { plans.push(plan); return 'grant' }, signal: new AbortController().signal },
+    { authorizeSpend: async (plan) => { plans.push(plan); return mintSpendGrant({ nodeIds: ['table-1'] }) }, signal: new AbortController().signal },
   )
   return { done, plans }
 }

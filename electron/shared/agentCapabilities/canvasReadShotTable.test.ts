@@ -197,7 +197,10 @@ describe("canvas.read · 分镜表的上限（200 镜不撑爆上下文）", () 
     expect(text.length).toBeLessThanOrEqual(MAX_CANVAS_PROMPT_CHARACTERS);
     expect(text).toMatch(/镜 150 \(fact-150\) [^\n]*已勾选/);
     expect(text).toMatch(/镜 199 \(fact-199\) [^\n]*已勾选 · imagePrompt: image 199 [^\n]*其余格子略/);
-    expect(text).toMatch(/…未列出 \d+ 镜: 镜 \d/);
+    // 没在文本里的镜一镜不漏地交代：列出来的 + 明说没列的 = 200。
+    const said = [...text.matchAll(/…(?:未列出|另有) (\d+) 镜/g)].reduce((sum, match) => sum + Number(match[1]), 0);
+    expect(text.match(/^镜 \d+ \(fact-/gm)!.length + said).toBe(200);
+    expect(said).toBeGreaterThan(0);
   });
 });
 
