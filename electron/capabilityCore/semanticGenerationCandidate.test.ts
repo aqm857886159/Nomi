@@ -6,6 +6,7 @@ import {
   admitShotIdentity,
   declaredModeForModel,
   isLongFormGenerationRequest,
+  pinAssetReference,
   requestedVideoDurationSeconds,
   semanticCandidateFromParams,
   shotTaskKind,
@@ -315,5 +316,28 @@ describe("semantic generation candidate", () => {
       params: { prompt: "生成一张图", providerId: "fixture", modelId: "not-in-catalog" },
       candidateFrom: parse, registry,
     })).toThrow(/not-in-catalog is not in the model catalog/);
+  });
+
+  describe("canvas version/result ID hints in pinAssetReference", () => {
+    it.each([
+      "asset-gen-v2-image-abc-asset-1234",
+      "staging-shot-node-1-1700000000",
+      "video-trim-1700000000",
+      "panorama-asset-1700000000",
+    ])("gives an actionable canvas-version hint when %s has no library asset", (canvasId) => {
+      expect(() => pinAssetReference({ assetId: canvasId }, () => undefined)).toThrow(/版本\/结果 id/);
+      expect(() => pinAssetReference({ assetId: canvasId }, () => undefined)).toThrow(/look_at_media/);
+    });
+
+    it("keeps the shot/node hint for bare canvas node ids and the plain hint for nonexistent ids", () => {
+      expect(() => pinAssetReference({ assetId: "gen-v2-image-abc" }, () => undefined)).toThrow(/镜头\/节点 id/);
+      expect(() => pinAssetReference({ assetId: "asset-does-not-exist" }, () => undefined)).toThrow(/不在这个项目的素材库里/);
+    });
+
+    it("pins when the canvas id resolves directly to a library identity", () => {
+      const identity = { contentHash: "e".repeat(64), version: 1, kind: "image" as const };
+      expect(pinAssetReference({ assetId: "asset-gen-v2-image-abc-asset-1234" }, (id) => (id === "asset-gen-v2-image-abc-asset-1234" ? identity : undefined)))
+        .toEqual({ assetId: "asset-gen-v2-image-abc-asset-1234", ...identity });
+    });
   });
 });

@@ -152,6 +152,12 @@ function record(value: unknown, label: string): Record<string, unknown> {
  * 回归测试当场报出另一份还在（这正是「同一个语义有几份定义」那一族缺陷的长相）。现在 patch 那条
  * 调的就是这个函数，改措辞只有一个地方。
  */
+const CANVAS_VERSION_ID_PREFIX = /^(asset-gen-v2-|staging-shot-|video-trim-|panorama-asset-)/;
+
+export function unhostedCanvasVersionMessage(assetId: string): string {
+  return `${assetId} 看起来是画布上的一个版本/结果 id，但在这个项目的素材库里找不到对应文件（可能尚未落库，或当前项目窗口未打开）。请先用 look_at_media 确认它的库内 assetId，或保存到素材库后再引用。`;
+}
+
 export function pinAssetReference(item: unknown, resolve?: ResolveAssetReferenceIdentity): unknown {
   if (!item || typeof item !== "object") return item;
   const reference = { ...(item as Record<string, unknown>) };
@@ -165,11 +171,14 @@ export function pinAssetReference(item: unknown, resolve?: ResolveAssetReference
   if (!assetId) refuseArgument("参考素材需要 assetId（来自 look_at_media）", { field: "references" });
   const identity = resolve?.(assetId);
   if (!identity) {
-    // 模型最常见的两种错法，分开说：给了一个**镜头 id**（说明书曾经说这里收镜头 id，见 writeVerbs 的
-    // `references`），和给了一个**根本不在库里的 assetId**。两种的下一步不一样，合成一句话等于两种都没说清。
-    refuseArgument(/^(gen-v2-|shot-)/.test(assetId)
-      ? `${assetId} 看起来是画布上的一个镜头/节点 id，不是素材库里的文件。references 只收 look_at_media 给出的 assetId；要复用另一镜的形象，把它写进 storyboard.anchorIds。`
-      : `参考素材 ${assetId} 不在这个项目的素材库里，请先用 look_at_media 找到它的 assetId`, { field: "references" });
+    // 模型最常见的错法分开说：镜头/节点 id、没有对应库文件的画布版本/结果 id、以及根本不在库里的 assetId。
+    if (/^(gen-v2-|shot-)/.test(assetId)) {
+      refuseArgument(`${assetId} 看起来是画布上的一个镜头/节点 id，不是素材库里的文件。references 只收 look_at_media 给出的 assetId；要复用另一镜的形象，把它写进 storyboard.anchorIds。`, { field: "references" });
+    }
+    if (CANVAS_VERSION_ID_PREFIX.test(assetId)) {
+      refuseArgument(unhostedCanvasVersionMessage(assetId), { field: "references" });
+    }
+    refuseArgument(`参考素材 ${assetId} 不在这个项目的素材库里，请先用 look_at_media 找到它的 assetId`, { field: "references" });
   }
   return { ...reference, contentHash: identity.contentHash, version: identity.version, ...(identity.kind ? { kind: identity.kind } : {}) };
 }

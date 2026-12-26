@@ -5,7 +5,7 @@ import { NOT_YET_DECLARED, PROVENANCE_UNVERIFIABLE, VERB_FIELD_PROVENANCE } from
 import { VERB_DECLARATIONS } from "../verbDeclarations";
 import { toPublishedJsonSchema } from "../modelVisibleJsonSchema";
 import { SHOT_WRITES } from "../isShotWrite";
-import { addShotsSchema, updateShotsSchema } from "./writeVerbs";
+import { addAnchorsSchema, addShotsSchema, updateShotsSchema } from "./writeVerbs";
 
 const models = [{ vendor: "apimart", modelId: "image-1", modelAlias: null }, { vendor: "apimart", modelId: "video-1", modelAlias: null }];
 const send = (toolName: string, args: unknown) => verbToTransportCall({ toolCallId: "call-1", toolName, args }, models)!.call.args;
@@ -63,8 +63,40 @@ describe("写镜头的三个动作在进入同一份计划前只做词汇转换"
       expect(addShotsSchema.safeParse({ media: "image", shots: [{ prompt: "p", ...extra }] }).success).toBe(false);
     }
     expect(addShotsSchema.safeParse({ media: "image", aspectRatio: "16:9", shots: [{ prompt: "p" }] }).success).toBe(true);
+    expect(addAnchorsSchema.safeParse({ durationSec: 5, anchors: [{ kind: "character", title: "甲", prompt: "p" }] }).success).toBe(false);
+    expect(updateShotsSchema.safeParse({ durationSec: 5, items: [{ shotId: "shot-1", prompt: "p" }] }).success).toBe(false);
     expect(updateShotsSchema.safeParse({ items: [{ title: "缺地址" }] }).success).toBe(false);
     expect(() => wrongVerbFailure({ attempted: "add_shots", useInstead: "add_shots", because: "self" })).toThrow(/cannot redirect "add_shots" to itself/);
+  });
+  it("add_shots 外层 durationSec 被未填写时长的新镜继承，逐镜可覆盖，与 options.duration 冲突拒绝", () => {
+    const batched = send("add_shots", {
+      media: "video",
+      durationSec: 5,
+      shots: [{ prompt: "a" }, { prompt: "b", durationSec: 8 }],
+    });
+    expect(batched).toMatchObject({
+      shots: [
+        { parameters: { duration: 5 } },
+        { parameters: { duration: 8 } },
+      ],
+    });
+    expect(() => send("add_shots", {
+      media: "video",
+      durationSec: 5,
+      options: setting("duration", "4"),
+      shots: [{ prompt: "a" }],
+    })).toThrow(expect.objectContaining({
+      failure: expect.objectContaining({
+        code: "tool_arguments_invalid",
+        issues: [expect.objectContaining({ path: "shots[0].durationSec", note: expect.stringContaining("Conflicting lengths") })],
+      }),
+    }));
+    expect(send("add_shots", {
+      media: "video",
+      durationSec: 5,
+      options: setting("duration", "5"),
+      shots: [{ prompt: "a" }],
+    })).toMatchObject({ shots: [{ parameters: { duration: 5 } }] });
   });
   it.each(SHOT_WRITES)("%s 给模型的每一层只有完整模型名，不出现供应商或候选格", name => {
     const schema = toPublishedJsonSchema(VERB_DECLARATIONS.find(verb => verb.name === name)!.schema);

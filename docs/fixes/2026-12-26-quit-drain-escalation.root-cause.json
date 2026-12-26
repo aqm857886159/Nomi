@@ -1,0 +1,301 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-26-quit-drain-escalation",
+  "problem_type": "退出途中改为无人值守时，已经启动的串行清理可能越过仍需等待的关键工作。",
+  "symptom": "普通关闭时再收到系统会话结束通知，应用可能在工作区仍有写入时结束，重开时看到较早的编辑。",
+  "direct_cause": "普通退出排除了 critical 登记。升级时 teardownStarted 已为真，缩短截止后直接返回，原普通链独立宣布完成。",
+  "class_root": "串行任务开始与关键回执登记共用一个标志，两个入口却分开裁决何时可以退出。",
+  "affected_population": [
+    "同时收到关闭请求和会话结束通知的 Windows 或 Linux 桌面进程。",
+    "普通退出途中又因启动器退出或隐窗任务结束而进入无人值守路径的进程。"
+  ],
+  "scope_paths": [
+    "electron/quitTeardown.ts"
+  ],
+  "entry_points": [
+    "before-quit 记录可撤销意图，will-quit 才启动普通清理。",
+    "窗口 query-session-end、session-end 及 powerMonitor shutdown 进入无人值守出口。",
+    "启动器退出和隐藏窗口结束同样走 exitWithoutConfirmation。"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "收到事件以后，哪些任务必须先完成、保留哪个截止和由谁结束进程均为应用的内部约定。无需更换外部事件源或依赖。",
+  "invariants": [
+    "每次退出只启动一组内建串行清理，保留导出先于 Agent 通道的顺序。",
+    "首次无人值守请求立即并行启动当下各个有效关键登记。已运行的工作不重启，后续信号不续钟。",
+    "未到更早总截止时，必须等串行任务和已启动的关键项。普通退出不请求渲染关机保存。",
+    "关键项分项超时和总截止都按原预算记录，超时停止等待，不能据此认为写盘成功。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/quitTeardown.ts",
+    "tests": [
+      "electron/quitTeardown.test.ts",
+      "electron/shutdownProjectFlush.test.ts"
+    ]
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2027-01-09",
+  "context": {
+    "kind": "not-context-related",
+    "evidence": "同一组纯本地退出事件足以复现，未改变任何模型的输入或生成请求。"
+  },
+  "doors": [
+    {
+      "kind": "read",
+      "path": "electron/quitOwnerMain.ts",
+      "symbol": "QuitLifecycleApp"
+    },
+    {
+      "kind": "read",
+      "path": "electron/quitOwnerMain.ts",
+      "symbol": "QuitTeardownDependencies"
+    },
+    {
+      "kind": "read",
+      "path": "electron/quitTeardown.ts",
+      "symbol": "QuitLifecycleEvent"
+    },
+    {
+      "kind": "read",
+      "path": "electron/quitTeardown.ts",
+      "symbol": "QuitLifecycleApp"
+    },
+    {
+      "kind": "read",
+      "path": "electron/quitTeardown.ts",
+      "symbol": "QuitDrainOptions"
+    },
+    {
+      "kind": "read",
+      "path": "electron/quitTeardown.ts",
+      "symbol": "QuitTeardownDependencies"
+    },
+    {
+      "kind": "read",
+      "path": "electron/quitTeardownLog.ts",
+      "symbol": "QuitTeardownDependencies"
+    },
+    {
+      "kind": "read",
+      "path": "electron/update/autoUpdater.ts",
+      "symbol": "registerQuitDrain"
+    },
+    {
+      "kind": "read",
+      "path": "electron/update/installOnQuit.ts",
+      "symbol": "QuitDrainOptions"
+    },
+    {
+      "kind": "write",
+      "path": "electron/ai/antigravityIpc.ts",
+      "symbol": "registerQuitDrain"
+    },
+    {
+      "kind": "write",
+      "path": "electron/ai/antigravityIpc.ts",
+      "symbol": "isQuitRequested"
+    },
+    {
+      "kind": "write",
+      "path": "electron/assets/assetsIpc.ts",
+      "symbol": "registerQuitDrain"
+    },
+    {
+      "kind": "write",
+      "path": "electron/assets/generatedAssetStaging.ts",
+      "symbol": "registerQuitDrain"
+    },
+    {
+      "kind": "write",
+      "path": "electron/main.ts",
+      "symbol": "registerQuitDrain"
+    },
+    {
+      "kind": "write",
+      "path": "electron/mainProcessLifecycle.ts",
+      "symbol": "exitWithoutConfirmation"
+    },
+    {
+      "kind": "write",
+      "path": "electron/mainProcessLifecycle.ts",
+      "symbol": "registerQuitDrain"
+    },
+    {
+      "kind": "write",
+      "path": "electron/mainWindowPresence.ts",
+      "symbol": "setRelaunchAfterExit"
+    },
+    {
+      "kind": "write",
+      "path": "electron/mainWindowPresence.ts",
+      "symbol": "exitWithoutConfirmation"
+    },
+    {
+      "kind": "write",
+      "path": "electron/mainWindowPresence.ts",
+      "symbol": "isQuitRequested"
+    },
+    {
+      "kind": "write",
+      "path": "electron/mainWindowPresence.ts",
+      "symbol": "requestQuit"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/productionRunDesktopLifecycle.ts",
+      "symbol": "requestQuit"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/productionRunDesktopLifecycle.ts",
+      "symbol": "exitBeforeBoot"
+    },
+    {
+      "kind": "write",
+      "path": "electron/quitOwnerMain.ts",
+      "symbol": "installQuitTeardown"
+    },
+    {
+      "kind": "write",
+      "path": "electron/quitTeardown.ts",
+      "symbol": "exitWithoutConfirmation"
+    },
+    {
+      "kind": "write",
+      "path": "electron/screenshot/screenshotHotkey.ts",
+      "symbol": "registerQuitDrain"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shutdownProjectFlush.ts",
+      "symbol": "registerQuitDrain"
+    },
+    {
+      "kind": "write",
+      "path": "electron/tasks/taskIpcHandlers.ts",
+      "symbol": "registerQuitDrain"
+    },
+    {
+      "kind": "write",
+      "path": "electron/telemetry/sessionExit.ts",
+      "symbol": "registerQuitDrain"
+    },
+    {
+      "kind": "write",
+      "path": "electron/update/autoUpdater.ts",
+      "symbol": "quitStartProbeResult"
+    },
+    {
+      "kind": "write",
+      "path": "electron/update/autoUpdater.ts",
+      "symbol": "registerQuitStartProbe"
+    },
+    {
+      "kind": "write",
+      "path": "electron/video/depthVideoIpc.ts",
+      "symbol": "registerQuitDrain"
+    },
+    {
+      "kind": "write",
+      "path": "electron/video/videoIpc.ts",
+      "symbol": "registerQuitDrain"
+    },
+    {
+      "kind": "write",
+      "path": "electron/windowCloseConfirmation.ts",
+      "symbol": "resetQuitRequest"
+    }
+  ],
+  "door_reduction": {
+    "before": 33,
+    "after": 33,
+    "why_not": "事件入口、任务登记、退出意图查询、取消、重启与启动前终止各有现有调用者。修复删除主人内部的重复完成路径，保持这些调用和类型不变。"
+  },
+  "generality_proof": "所有无人值守请求都经 exitWithoutConfirmation。首次请求持有当时的关键登记结果，唯一串行执行者在收尾前检查这份结果。后续请求和新注册项均不能启动第二轮，条目按登记身份处理。",
+  "shared_boundaries": [
+    {
+      "path": "electron/quitTeardown.ts",
+      "symbol": "installQuitTeardown",
+      "responsibility": "安装唯一事件入口、启动或升级退出清理、汇总全部必须等待的回执、在更早截止或收齐时结束一次。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/mainProcessLifecycle.ts",
+      "entry_point": "parent-process-exited",
+      "disposition": "enforced",
+      "evidence": "启动器断开直接进入 exitWithoutConfirmation，与窗口会话结束共用登记和截止。"
+    },
+    {
+      "path": "electron/mainWindowPresence.ts",
+      "entry_point": "hidden-work-finished",
+      "disposition": "enforced",
+      "evidence": "隐窗任务收尾及未显示时的空闲退出都由同一主人接手，不自建计时器或退出调用。"
+    },
+    {
+      "path": "electron/main.ts",
+      "entry_point": "workspace-persistence-critical",
+      "disposition": "enforced",
+      "evidence": "同一写队列的普通及关键登记是两个有效等待者。升级立即启动关键观察，不再提交一次写入。"
+    },
+    {
+      "path": "electron/shutdownProjectFlush.ts",
+      "entry_point": "installShutdownProjectFlush",
+      "disposition": "enforced",
+      "evidence": "窗口保存在独立的 400 毫秒上限内等待全部请求，和工作区并行。纯普通退出不会启动该登记。"
+    },
+    {
+      "path": "electron/productionRun/productionRunDesktopLifecycle.ts",
+      "entry_point": "exitBeforeBoot",
+      "disposition": "not-affected",
+      "evidence": "启动前快速退出发生在主人安装之前，不属于普通清理途中升级。"
+    }
+  ],
+  "recurrence_of": "2026-10-08-quit-drains-single-owner",
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "任一新增的关键登记和任何无人值守信号都会受到同一时序影响。原有用例分别覆盖升级和关键登记，没有验证二者交错。",
+    "same_class_scan": [
+      "node scripts/door-map.mjs electron/quitTeardown.ts 找到 24 个写入口和 9 个读入口。",
+      "git grep 指向 quitOwnerMain、mainProcessLifecycle、mainWindowPresence 和 telemetry/sessionExit，核对了直接调用、同函数多登记、退出码和重启。",
+      "检查 tests/ux/quit-teardown-real.e2e.mjs 对普通退出顺序及单次 completed 的要求。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "route-deletion",
+    "enforcement_path": "electron/quitTeardown.ts",
+    "invariant": "一条串行链只在已接手的关键工作也结束后才能提前完成。升级和重复通知都没有第二处提前完成的入口。",
+    "failure_mode": "关键项失败或过期保留原有分项记录。总截止独立兜底，后续回执不得产生第二次退出。",
+    "exception_policy": "none",
+    "strategy": "删去普通退出和直接系统退出各自结算的分支。用首次升级持有的并行结果与原串行链收口，保留既有退出和截止计时语义。",
+    "artifacts": [
+      "electron/quitTeardown.ts"
+    ]
+  },
+  "regression_tests": [
+    "electron/quitTeardown.test.ts",
+    "electron/shutdownProjectFlush.test.ts"
+  ],
+  "class_regression_tests": [
+    "electron/quitTeardown.test.ts",
+    "electron/shutdownProjectFlush.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "electron/quitTeardown.ts"
+    ],
+    "rationale": "删除普通与无人值守两处各自等待并完成的路径，保留同一个宿主和工作登记。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "缺口在宿主收到通知后的任务调度。Electron 事件、Promise、保存协议以及已有写盘依赖均不需要替换。",
+    "exit_criteria": []
+  },
+  "migration": "沿用原有项目和退出登记。没有格式、设置、预算或用户操作变化。",
+  "residual_risks": [
+    "系统强制结束、磁盘极慢和长时间同步阻塞依然可能让最后一笔来不及落盘。",
+    "模拟系统信号和冷开样本无法证明所有真机关机会话时序。"
+  ]
+}
