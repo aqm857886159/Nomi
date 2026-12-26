@@ -1,8 +1,8 @@
 import type { TimelineState, TimelineTextClip } from '../timeline/timelineTypes'
-import { resolveTextBox, type ResolvedTextBox } from '../timeline/textLayout'
+import { resolveTextBox } from '../timeline/textLayout'
 import { drawTextBox } from '../timeline/textOverlayCanvas'
 
-type TextOverlayLayout = { clip: TimelineTextClip; box: ResolvedTextBox }
+type TextOverlayLayout = { clip: TimelineTextClip; box: ReturnType<typeof resolveTextBox> }
 
 type RenderedTextOverlay = {
   id: string

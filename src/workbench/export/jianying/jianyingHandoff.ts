@@ -16,6 +16,7 @@ import { useWorkbenchStore } from '../../workbenchStore'
 import { isExportCancelledError, prepareTimelineRenderPlan, readExportFailure } from '../exportApi'
 import { TimelineMediaError } from '../timelineMedia'
 import { layoutTextOverlays } from '../textOverlayPng'
+import { captionPaint } from '../../timeline/textLayout'
 
 type JianyingHandoffState = {
   /** 做完或失败后留着给回执；取消不留。 */
@@ -77,7 +78,8 @@ export async function startJianyingHandoff(projectName: string): Promise<void> {
           endFrame: clip.endFrame,
           text: clip.text.trim(),
           fontFamily: clip.fontFamily,
-          box: { fontSizePx: box.fontSizePx, centerX: box.centerX, centerY: box.centerY, rotation: box.rotation, hasBackdrop: box.hasBackdrop },
+          box: { fontSizePx: box.fontSizePx, centerX: box.centerX, centerY: box.centerY, rotation: box.rotation },
+          ...captionPaint(clip),
       }))
     const result = await send({ projectId, title: projectName, manifest, textLayers })
     publishPreviewExportState(PREVIEW_EXPORT_IDLE)

@@ -10,7 +10,7 @@ vi.mock('../../../desktop/rendererLog', () => ({ logRendererWarn: vi.fn() }))
 
 import { loadTimeline } from '../../timeline/kernel/timelineSavedForm'
 import { resetRemoteMediaSavesForTests } from '../../generationCanvas/runner/resultAssetLocalization'
-import type { TimelineClip } from '../../timeline/timelineTypes'
+import type { TimelineClip, TimelineTextClip } from '../../timeline/timelineTypes'
 import { useWorkbenchStore } from '../../workbenchStore'
 import i18n from '../../../i18n'
 import { getPreviewExportState, isPreviewExportBusy, publishPreviewExportState, resetPreviewExportState } from '../../preview/previewExportRequest'
@@ -53,6 +53,22 @@ describe('startJianyingHandoff', () => {
     expect(useJianyingHandoff.getState().result).toMatchObject({ ok: true })
     expect(sentUrls().sort()).toEqual(['nomi-local://asset/p1/a.mp4', 'nomi-local://asset/p1/b.mp4'])
     expect(send.mock.calls[0][0].manifest.timeline.tracks.flatMap((track: { clips: unknown[] }) => track.clips)).toHaveLength(2)
+  })
+
+  it('sends each caption in the colors its preset draws with', async () => {
+    const caption = (id: string, look?: TimelineTextClip['look']): TimelineTextClip => ({ id, text: id, style: 'caption', startFrame: 0, endFrame: 30, ...(look ? { look } : {}) })
+    useWorkbenchStore.setState({ timeline: { ...useWorkbenchStore.getState().timeline, textClips: [
+      caption('white', { preset: 'classic-white-stroke' }), caption('red', { preset: 'punch-yellow-stroke', color: '#ff0000' }),
+      caption('box', { preset: 'variety-dark-box' }), caption('old'),
+    ] } as ReturnType<typeof useWorkbenchStore.getState>['timeline'] })
+    importRemoteUrl.mockResolvedValue({ ok: true, asset: { id: 'saved', data: { url: 'nomi-local://asset/p1/b.mp4' } } })
+    await startJianyingHandoff('片子')
+    expect(send.mock.calls[0][0].textLayers.map(({ color, outline, backdrop }: Record<string, unknown>) => ({ color, outline, backdrop }))).toEqual([
+      { color: '#ffffff', outline: { color: '#000000', width: 0.09 } },
+      { color: '#ff0000', outline: { color: '#0a0a0c', width: 0.09 } },
+      { color: '#ffffff', backdrop: 'rgba(14,14,17,0.78)' },
+      { color: 'rgb(29, 29, 31)', backdrop: 'rgba(248, 247, 243, 0.86)' },
+    ])
   })
 
   it('is the one export running while it sends: the MP4 entry sees busy, and it does not start during an MP4 export', async () => {

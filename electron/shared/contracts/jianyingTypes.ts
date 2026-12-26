@@ -10,7 +10,11 @@ export type JianyingTextLayer = {
   endFrame: number;
   text: string;
   fontFamily?: string;
-  box: { fontSizePx: number; centerX: number; centerY: number; rotation: number; hasBackdrop: boolean };
+  box: { fontSizePx: number; centerX: number; centerY: number; rotation: number };
+  /** 颜色是 `#RRGGBB` 或 `rgb()/rgba()`；描边宽是字号的几成。 */
+  color: string;
+  outline?: { color: string; width: number };
+  backdrop?: string;
 };
 
 export type JianyingSendRequest = {

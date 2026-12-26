@@ -83,7 +83,7 @@ function request(overrides: { video?: unknown[]; image?: unknown[]; transitions?
     projectId: "p1",
     title: "雨夜/追车: 终版",
     textLayers: [
-      { id: "t1", startFrame: 0, endFrame: 60, text: "第一句", box: { fontSizePx: 56, centerX: 960, centerY: 950, rotation: 0, hasBackdrop: true } },
+      { id: "t1", startFrame: 0, endFrame: 60, text: "第一句", box: { fontSizePx: 56, centerX: 960, centerY: 950, rotation: 0 }, color: "rgb(29, 29, 31)", backdrop: "rgba(248, 247, 243, 0.86)" },
     ],
     manifest: {
       version: 1,
@@ -476,6 +476,15 @@ describe("caption colors", () => {
     await sendToJianying(request(), { compile, now: NOW });
     const info = fs.readFileSync(path.join(draftsDir, newDrafts()[0], "draft_info.json"), "utf8");
     for (const value of ["#1D1D1F", "#F8F7F3"]) expect(info.toUpperCase()).toContain(value);
+  }, 60_000);
+
+  it("writes white text with a black outline and no bar for an outlined caption", async () => {
+    const input = request();
+    input.textLayers[0] = { ...input.textLayers[0], color: "#ffffff", outline: { color: "#000000", width: 0.09 }, backdrop: undefined };
+    await sendToJianying(input, { compile, now: NOW });
+    const [text] = JSON.parse(fs.readFileSync(path.join(draftsDir, newDrafts()[0], "draft_info.json"), "utf8")).materials.texts;
+    expect(text).toMatchObject({ text_color: "#FFFFFF", has_border: true, border_color: "#000000", border_width: 0.09 });
+    expect(text.background_color || "").toBe("");
   }, 60_000);
 });
 
