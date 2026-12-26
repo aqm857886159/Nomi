@@ -24,6 +24,8 @@ export type PromptReferenceHost = Readonly<{
   gesture: (run: () => void) => void
   /** 跑一遍，交回这次参考变了什么；没变是 null。 */
   record: (run: () => void) => HostReferenceChange | null
+  /** 他在框外拿掉一张参考（删线、叉格子），现在这版字是跟着那一下改的：参考变了什么。不是这么来的是 null。 */
+  removedOutside: () => HostReferenceChange | null
   /** 字里最后一枚头像被他删了：这几张不再是参考，名字还在也不再提。 */
   remove: (urls: readonly string[]) => void
   /** 换成同名的另一张：原来那张不再是参考。 */
@@ -102,10 +104,14 @@ export const createPromptReferenceHistory = (host: () => PromptReferenceHost | u
         next(transaction)
       })
     }
-    if (isWholeReplacement(transaction)) return next(transaction)
     const kept = mentionUrls(transaction.doc)
     const dropped = [...mentionUrls(transaction.before)].filter((url) => !kept.has(url))
     if (!dropped.length) return next(transaction)
+    if (isWholeReplacement(transaction)) {
+      const removed = transaction.getMeta('preventUpdate') ? owner.removedOutside() : null
+      if (removed) transaction.step(new ReferenceStep(removed, 'redo'))
+      return next(transaction)
+    }
     owner.gesture(() => {
       const done = owner.record(() => owner.remove(dropped))
       if (done) closeHistory(transaction.step(new ReferenceStep(done, 'redo')))

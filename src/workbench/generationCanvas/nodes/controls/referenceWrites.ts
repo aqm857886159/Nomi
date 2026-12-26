@@ -16,7 +16,7 @@ import { decideArrayReferenceRemoval, resolveReferencePlacement } from '../../ru
 import { resolveGenericFrames } from '../../runner/generationReferenceResolver'
 import { firstFrameLeftEmpty, putInReferenceSlot, readReferenceList, removeFromReferenceList, swapInReferenceList, withReferenceList } from './referenceList'
 import { removeMention } from '../../../assets/promptMentions'
-import { withDismissedReferences } from '../../store/canvasAutoReference'
+import { removeByHand, withDismissedReferences } from '../../store/canvasAutoReference'
 import { moveArrayItem } from '../../../assets/assetTypes'
 import { resultPreviewUrl as resultPreviewUrlOf } from './parameterControlModel'
 import { nodeReferenceCapacity } from './nodeCrossFieldConstraints'
@@ -108,8 +108,13 @@ function withReferenceDismissed(ctx: Pick<ReferenceWriteContext, 'getLatestMeta'
   return next && next !== meta ? { ...patch, meta: next } : patch
 }
 
+/** 参考行上的 ×。 */
+export const removeFromArray = (ctx: ArrayRemovalContext, metaKey: string, index: number) => removeByHand(() => takeFromArray(ctx, metaKey, index, 'erase'))
+
+type ArrayRemovalContext = Pick<ReferenceWriteContext, 'node' | 'archMode' | 'latestNode' | 'updateNode' | 'getLatestMeta' | 'storeDisconnectEdge'>
+
 /** `mentions`：参考行上的 × 连字里的头像一起抹（erase）；头像是他在字里删的，字已经是他要的样子，不再动（keep）。 */
-export function removeFromArray(ctx: Pick<ReferenceWriteContext, 'node' | 'archMode' | 'latestNode' | 'updateNode' | 'getLatestMeta' | 'storeDisconnectEdge'>, metaKey: string, index: number, mentions: 'erase' | 'keep' = 'erase'): void {
+export function takeFromArray(ctx: ArrayRemovalContext, metaKey: string, index: number, mentions: 'erase' | 'keep'): void {
   const { node } = ctx
   const write = ({ prompt, ...patch }: ReferencePatch, url: string | null, barrier?: 'existing') => {
     const kept = mentions === 'keep' ? patch : url ? withReferenceDismissed(ctx, state.nodes, currentNode, { ...patch, ...(prompt === undefined ? {} : { prompt }) }, url) : patch
@@ -156,7 +161,9 @@ export function removeFromArray(ctx: Pick<ReferenceWriteContext, 'node' | 'archM
  * 删一张「未用到」的图（参考行淡显那张上的 ×，用户 10-22 拍板 ⑫）。上传的：从节点参考列表里删；连线来的（首尾帧已满、
  * 多出来的那条）：断开那条线。提示词里指向它的 @ 一起删，和删在用的那张同一个规矩。
  */
-export function removeUnusedReference(ctx: ReferenceWriteContext, url: string): void {
+export const removeUnusedReference = (ctx: ReferenceWriteContext, url: string) => removeByHand(() => takeUnusedReference(ctx, url))
+
+function takeUnusedReference(ctx: ReferenceWriteContext, url: string): void {
   const { node } = ctx
   const state = useGenerationCanvasStore.getState()
   const currentNode = ctx.latestNode(node.id) ?? node

@@ -1,16 +1,19 @@
-import type { PromptReferenceHost } from '../../assets/promptReferenceHistory'
+import type { HostReferenceChange, PromptReferenceHost } from '../../assets/promptReferenceHistory'
 import { MENTION_SLOT_BY_MEDIA } from '../model/canvasReferenceConnection'
 import { nodeReferenceArm } from '../runner/nodeReferenceLayout'
 import { useGenerationQueueStore } from '../runner/generationQueueStore'
-import { applyCanvasAutoReference, asOneCanvasStep, canvasCallSheet, isReferenceTargetBusy, withDismissedReferences } from '../store/canvasAutoReference'
+import { applyCanvasAutoReference, asOneCanvasStep, canvasCallSheet, isReferenceTargetBusy, removalWrittenWith, withDismissedReferences } from '../store/canvasAutoReference'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
-import { recordReferenceChange } from '../store/referenceChange'
+import { referenceChangeBetween, type ReferenceChange } from '../store/referenceChange'
 import { effectiveArchetypeMode, referenceSlotStorage } from './controls/archetypeMeta'
-import { removeFromArray } from './controls/referenceWrites'
+import { takeFromArray } from './controls/referenceWrites'
 import { currentReferenceMedia } from './mentionCandidates'
 import type { NodeWriteAccess } from './nodeWriteAccess'
 
 const read = () => useGenerationCanvasStore.getState()
+const replayable = (change: ReferenceChange | null): HostReferenceChange | null => change && {
+  replay: (direction) => read().replayReferenceChange(change, direction === 'undo' ? 'inverse' : 'forward'),
+}
 
 /** 画布卡的提示词框怎么管参考：线、上传的参考、跟着变的设置和字一起进同一步。 */
 export function nodePromptReferences(nodeId: string, access: NodeWriteAccess, called: PromptReferenceHost['called']): PromptReferenceHost {
@@ -23,7 +26,7 @@ export function nodePromptReferences(nodeId: string, access: NodeWriteAccess, ca
     const storage = reference && referenceSlotStorage({ kind: MENTION_SLOT_BY_MEDIA[reference.kind] })
     if (!node || !reference || !storage) return
     const arm = nodeReferenceArm(node.meta)
-    removeFromArray({
+    takeFromArray({
       node,
       archMode: arm.kind === 'archetype' ? effectiveArchetypeMode(arm.archetype, node, { nodes, edges }).mode : null,
       latestNode: access.latestNode,
@@ -43,8 +46,13 @@ export function nodePromptReferences(nodeId: string, access: NodeWriteAccess, ca
     connect,
     gesture: asOneCanvasStep,
     record(run) {
-      const change = recordReferenceChange(read, nodeId, run)
-      return change && { replay: (direction) => read().replayReferenceChange(change, direction === 'undo' ? 'inverse' : 'forward') }
+      const before = read()
+      run()
+      return replayable(referenceChangeBetween(nodeId, before, read()))
+    },
+    removedOutside() {
+      const node = access.latestNode(nodeId)
+      return node ? replayable(removalWrittenWith(node)) : null
     },
     remove(urls) {
       urls.forEach(release)

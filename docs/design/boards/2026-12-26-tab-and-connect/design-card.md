@@ -28,6 +28,9 @@
 | 收满了还连上，或按 Tab 跳走 | 同上 |
 | 他删过的那张又提出来 | `canvasAutoReference.test.ts`、`nodePromptReferences.browser.test.ts` |
 | ⌘Z 只退字不退线，或要按两次 | `nodePromptReferences.browser.test.ts` |
+| 叉掉参考、删了线，回框里 ⌘Z 只回来头像，线没回来 | 同上 |
+| 一次全连，参考那一排的先后和字里的不一样 | 同上 |
+| 没起名的卡，列表和确认卡上露出一串内部地址 | `nodeFallbackName.test.ts` |
 | 同名两张一起连上，或悄悄挑了不是上一镜的那张 | `canvasAutoReference.test.ts` |
 | 老项目一打开就被写了东西 | `nodePromptReferences.browser.test.ts` |
 | 报的价和发出去的不是同一份 | `canvasAutoReference.test.ts` |

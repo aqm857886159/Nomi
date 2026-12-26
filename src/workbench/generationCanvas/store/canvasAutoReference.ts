@@ -8,6 +8,7 @@ import { currentReferenceMedia, type MentionCandidate } from '../nodes/mentionCa
 import { isVisualAnchorNode } from '../model/anchorBibleKeys'
 import { connectNodes } from '../model/graphOps'
 import { useGenerationCanvasStore } from './generationCanvasStore'
+import { referenceChangeBetween, type ReferenceChange } from './referenceChange'
 import { resultUrl } from '../runner/referenceUrl'
 import { generationNodeDefaultTitles } from '../model/generationNodeKinds'
 import type { GenerationCanvasEdge, GenerationCanvasNode } from '../model/generationCanvasTypes'
@@ -195,12 +196,30 @@ export function asOneCanvasStep(run: () => void): void {
   withCanvasGestureContext({ source: 'user', txnId: crypto.randomUUID(), suppressUndoBarriers: true }, run)
 }
 
+/** 参考和字里的头像一起被拿掉以后的那一版卡 → 参考变了什么。开着的提示词框收到这一版字时记进自己的撤销：⌘Z 头像回来，线也回来。 */
+const removals = new WeakMap<Node, ReferenceChange>()
+export const removalWrittenWith = (node: Node): ReferenceChange | null => removals.get(node) ?? null
+
+/** 他亲手拿掉参考（删线、叉格子）都走这里：画布算一步，开着的提示词框也算一步。 */
+export function removeByHand(run: () => void): void {
+  asOneCanvasStep(() => {
+    const before = useGenerationCanvasStore.getState()
+    run()
+    const after = useGenerationCanvasStore.getState()
+    const untouched = new Set(before.nodes)
+    for (const node of after.nodes) {
+      const change = untouched.has(node) ? null : referenceChangeBetween(node.id, before, after)
+      if (change) removals.set(node, change)
+    }
+  })
+}
+
 /** 他在画布上亲手断开的线（选中按 Delete、线上的 ×、参考那一排的 ×）：断了就不再是参考的那几张，字里的头像一起没，字留着。 */
 export function disconnectByHand(edgeIds: readonly string[]): void {
   const read = useGenerationCanvasStore.getState
   const before = read()
   if (!before.edges.some(edge => edgeIds.includes(edge.id))) return
-  asOneCanvasStep(() => {
+  removeByHand(() => {
     edgeIds.forEach(id => read().disconnectEdge(id))
     const { nodes, edges, updateNode } = read()
     const left = new Set(edges.map(edge => edge.id))

@@ -25,7 +25,8 @@ import { currentReferenceMedia } from './src/workbench/generationCanvas/nodes/me
 import { createMentionSearch, createMentionSelect } from './src/workbench/generationCanvas/nodes/useNodeMentionSource'
 import { insertSuggestionTrigger } from './src/workbench/assets/promptSuggestionMenu'
 import { insertAssetMentionWhenReady } from './src/workbench/assets/insertAssetMentionWhenReady'
-import { promptPatch } from './src/workbench/generationCanvas/store/canvasAutoReference'
+import { disconnectByHand, promptPatch } from './src/workbench/generationCanvas/store/canvasAutoReference'
+import { removeFromArray } from './src/workbench/generationCanvas/nodes/controls/referenceWrites'
 import { nodePromptReferences } from './src/workbench/generationCanvas/nodes/nodePromptReferences'
 import { findCanvasChange } from './src/workbench/generationCanvas/events/canvasPatchHistory'
 import { emitCanvasGesture } from './src/workbench/generationCanvas/events/canvasEventEmitter'
@@ -84,6 +85,12 @@ async function mount(prompt, { edges = [], cast = ['chen', 'lin', 'shop'], focus
   for (const id of edges) store.getState().connectNodes(id, 'film', 'reference')
   return openCard({ focus, host })
 }
+
+/** 参考那一排第几格的 ×。 */
+const removeTile = (index) => removeFromArray({
+  node: film(), archMode: null, latestNode: access.latestNode, updateNode: access.updateNode,
+  getLatestMeta: () => film().meta, storeDisconnectEdge: store.getState().disconnectEdge,
+}, 'referenceImageUrls', index)
 
 /** 打开 cardId 这张卡的提示词框，画布上有什么就是什么。 */
 async function openCard({ focus = true, host = {} } = {}) {
@@ -361,6 +368,31 @@ const scenarios = {
     const rig = await mount('陈默' + chip('chen') + '转身，' + '陈默' + chip('chen'), { edges: ['chen'] })
     await press('Backspace')
     return { once: read(rig) }
+  },
+  /** 在画布上删线、叉参考那一排的格子（连线来的、上传来的），再回框里 ⌘Z / 重做。 */
+  async removeOutside() {
+    const removals = {
+      line: () => disconnectByHand([store.getState().edges.find((edge) => edge.source === 'chen').id]),
+      tile: () => removeTile(0),
+      upload: () => removeTile(2),
+    }
+    const seen = {}
+    for (const [name, remove] of Object.entries(removals)) {
+      const rig = await mount('陈默' + chip('chen') + '乙' + chip('lin') + '丙' + chip('up'), { edges: ['chen', 'lin'] })
+      store.getState().updateNode('film', { meta: { ...film().meta, referenceImageUrls: [urlOf('up')] } }); await settle()
+      const before = read(rig)
+      const media = () => currentReferenceMedia(film(), store.getState().nodes, store.getState().edges).map((item) => item.url)
+      const all = media()
+      remove(); await settle()
+      const removed = { ...read(rig), media: media() }
+      await undo(rig)
+      const undone = { ...read(rig), media: media() }
+      await redo(rig)
+      const redone = { ...read(rig), media: media() }
+      await undo(rig)
+      seen[name] = { before: { ...before, media: all }, removed, undone, redone, again: { ...read(rig), media: media() } }
+    }
+    return seen
   },
   async outsideRewrite() {
     const rig = await mount('陈默' + chip('chen') + '回头', { edges: ['chen'] })
@@ -648,6 +680,20 @@ describe('提示词框里的一步，带着画布上的参考', () => {
     const { once } = await run('deleteOneOfTwo')
     expect(once.chips).toBe(1)
     expect(sources(once)).toEqual(['chen'])
+  })
+  it('在框外删线、叉格子：框里 ⌘Z 头像和参考一起回来，先后不变；重做一起再没', async () => {
+    const seen = await run('removeOutside') as unknown as Record<string, Record<string, Snapshot & { media: string[] }>>
+    const url = (id: string) => `nomi-local://asset/${id}.png`
+    for (const [name, gone, left] of [['line', 'chen', ['lin', 'up']], ['tile', 'chen', ['lin', 'up']], ['upload', 'up', ['chen', 'lin']]] as const) {
+      const { before, removed, undone, redone, again } = seen[name]!
+      expect(before!.media, name).toEqual(['chen', 'lin', 'up'].map(url))
+      expect(removed!.media, name).toEqual(left.map(url))
+      expect(removed!.prompt, name).toBe(before!.prompt.replace(chip(gone), ''))
+      expect(removed!.undo, name).toBe(before!.undo + 1)
+      expect(truth(undone!), name).toEqual(truth(before!))
+      expect(truth(redone!), name).toEqual(truth(removed!))
+      expect(truth(again!), name).toEqual(truth(before!))
+    }
   })
   it('助手整段换字：线不动，框里退回这一笔线也不动', async () => {
     const { before, rewritten, undone } = await run('outsideRewrite')

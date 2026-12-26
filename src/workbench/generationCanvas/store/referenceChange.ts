@@ -24,11 +24,8 @@ export type ReferenceChange = Readonly<{
   meta: readonly MetaChange[]
 }>
 
-/** 跑一遍 `run`，记下它把这张卡的参考改成了什么样；什么都没改是 null。字归提示词框记，不在这里。 */
-export function recordReferenceChange(read: () => CanvasProjection, nodeId: string, run: () => void): ReferenceChange | null {
-  const before = read()
-  run()
-  const after = read()
+/** 从 `before` 到 `after`，这张卡的参考变成了什么样；什么都没改是 null。字归提示词框记，不在这里。 */
+export function referenceChangeBetween(nodeId: string, before: CanvasProjection, after: CanvasProjection): ReferenceChange | null {
   const graph = diffCanvasDocument(before, { nodes: before.nodes, edges: after.edges, groups: after.groups })
   const metaOf = ({ nodes }: CanvasProjection) => nodes.find((node) => node.id === nodeId)?.meta ?? {}
   const [old, now] = [metaOf(before), metaOf(after)]
