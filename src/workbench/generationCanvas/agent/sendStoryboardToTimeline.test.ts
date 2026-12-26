@@ -28,6 +28,42 @@ it('uses the target aspect even when another board was edited last', async () =>
   expect(store().timeline.aspects).toEqual(['9:16'])
 })
 
+describe('片子跟着分镜换画幅', () => {
+  const plan = (title: string, aspectRatio: string) => ({ title, aspectRatio, anchors: [],
+    shots: [{ index: 1, durationSec: 3, anchorIds: [], prompt: 'First' }] })
+  const twoBoards = () => {
+    workbenchStoreLifetime.releaseProject?.()
+    const store = useWorkbenchStore.getState
+    const wide = store().addStoryboardDesign({ initiator: 'user', source: plan('横的', '16:9') })!
+    store().addStoryboardDesign({ initiator: 'user', source: plan('竖的', '9:16') })
+    expect(store().timeline.aspects).toEqual(['9:16'])
+    return { store, wide }
+  }
+
+  it('在横的那份里改标题、加一镜，竖的片子不动，也不多一步撤销', () => {
+    const { store, wide } = twoBoards()
+    const before = store().timeline
+    const renamed = { ...wide.plan, title: '横的，改了名' }
+    store().setStoryboardPlan(renamed, undefined, wide.id)
+    store().setStoryboardPlan({ ...renamed, shots: [...renamed.shots, { index: 2, durationSec: 3, anchorIds: [], prompt: 'Second' }] }, undefined, wide.id)
+    expect(store().timeline).toBe(before)
+    // 没多一步：退一次就退到竖的那份建起来之前。
+    store().undoTimeline()
+    expect(store().timeline.aspects).toEqual(['16:9'])
+  })
+
+  it('这份分镜自己换了画幅，片子跟着换；撤回以后回来改字，不会又被换过去', () => {
+    const { store, wide } = twoBoards()
+    const square = { ...wide.plan, aspectRatio: '1:1' }
+    store().setStoryboardPlan(square, undefined, wide.id)
+    expect(store().timeline.aspects).toEqual(['1:1'])
+    store().undoTimeline()
+    expect(store().timeline.aspects).toEqual(['9:16'])
+    store().setStoryboardPlan({ ...square, title: '再改个字' }, undefined, wide.id)
+    expect(store().timeline.aspects).toEqual(['9:16'])
+  })
+})
+
 it('reports ok:false and leaves composition aspect untouched when batch adoption does not apply', async () => {
   workbenchStoreLifetime.releaseProject?.()
   resetAdoptionRegistry()

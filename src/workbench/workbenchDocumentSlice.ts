@@ -113,10 +113,13 @@ type WorkbenchState = {
   activeDocumentId: string
 } & TimelineHost & WorkbenchDocumentSlice
 
-/** 分镜定了画幅，片子跟着换，⌘Z 能退。没变就什么都不写。 */
-function filmFollowsPlan(state: TimelineHost, plan: StoryboardPlan) {
-  const aspectRatio = isEmptyStoryboardPlan(plan) ? undefined : planDefaultAspect(plan)
-  return isPreviewAspectRatio(aspectRatio) ? commitTimelineEdit(state, [{ kind: 'aspect', aspectRatio, authority: 'storyboard' }]) : null
+const planAspect = (plan?: StoryboardPlan) => (plan && !isEmptyStoryboardPlan(plan) ? planDefaultAspect(plan) : undefined)
+
+/** 这份分镜自己的画幅变了，片子才跟着换，⌘Z 能退。改别的（标题、台词、加一镜）不碰片子的画幅。 */
+function filmFollowsPlan(state: TimelineHost, plan: StoryboardPlan, before?: StoryboardPlan) {
+  const aspectRatio = planAspect(plan)
+  if (aspectRatio === planAspect(before) || !isPreviewAspectRatio(aspectRatio)) return null
+  return commitTimelineEdit(state, [{ kind: 'aspect', aspectRatio, authority: 'storyboard' }])
 }
 
 type WorkbenchSliceCreator<T> = StateCreator<
@@ -409,7 +412,7 @@ export const createWorkbenchDocumentSlice = (
       const reveal = created && state.activeDocumentId === target && state.activeStoryboardId === null
       return {
         storyboardDesignsByDocumentId: { ...state.storyboardDesignsByDocumentId, [target]: nextDesigns },
-        ...filmFollowsPlan(state, storyboardPlan),
+        ...filmFollowsPlan(state, storyboardPlan, active?.plan),
         ...(reveal ? activationAfterCreate(createNew || 'user', target, nextDesign.id) : {}),
         persistRevision: state.persistRevision + 1,
       }
