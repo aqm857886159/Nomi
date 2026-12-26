@@ -37,9 +37,6 @@ importers:
       '@anthropic-ai/sandbox-runtime':
         specifier: 0.0.83
         version: 0.0.83
-      '@earendil-works/pi-agent-core':
-        specifier: 1.10.0
-        version: 1.10.0(@modelcontextprotocol/sdk@1.29.0(zod@3.25.76))(@smithy/signature-v4@5.7.3)(google-auth-library@10.9.1)(undici@6.19.8)(ws@8.23.3)(zod@3.25.76)
       '@earendil-works/pi-ai':
         specifier: 1.10.0
         version: 1.10.0(@modelcontextprotocol/sdk@1.29.0(zod@3.25.76))(@smithy/signature-v4@5.7.3)(google-auth-library@10.9.1)(undici@6.19.8)(ws@8.23.3)(zod@3.25.76)
@@ -137,6 +134,9 @@ importers:
       '@axe-core/playwright':
         specifier: 4.14.1
         version: 4.14.1(playwright-core@1.66.0(patch_hash=c20238b57a2f65e3bffa48d21ccade604d4689be17d178355c8fe509c17963a2))
+      '@earendil-works/pi-agent-core':
+        specifier: 1.10.0
+        version: 1.10.0(@modelcontextprotocol/sdk@1.29.0(zod@3.25.76))(@smithy/signature-v4@5.7.3)(google-auth-library@10.9.1)(undici@6.19.8)(ws@8.23.3)(zod@3.25.76)
       '@electron/asar':
         specifier: 3.4.1
         version: 3.4.1
