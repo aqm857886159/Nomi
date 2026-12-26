@@ -12,7 +12,7 @@
   "ironLaws": [],
   "useCases": [],
   "fullWalkJourneys": [],
-  "status": "reviewed",
+  "status": "fixed",
   "manualReview": "reviewed",
   "rootCauseContract": "docs/fixes/2026-12-26-canvas-card-geometry.root-cause.json",
   "classCheck": {
@@ -26,6 +26,9 @@
     "src/workbench/taskCenter/taskCenterFailureLead.test.tsx"
   ],
   "completionCommits": [
-    "d8ddb3d4623d6b308b50a9f9769b9e0449769468"
-  ]
+    "d8ddb3d4623d6b308b50a9f9769b9e0449769468",
+    "b07998ea3fb11b2563f36dbc621aeb6d123d6131",
+    "3f83ef4ba511fa6d3738ef2cf03c8b9c099e7eaa"
+  ],
+  "fixedInPr": 2384
 }
