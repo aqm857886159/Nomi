@@ -3,15 +3,16 @@ import { refusalText } from '../../../../electron/shared/timeline/timelineOperat
 import type { Composition } from '../composition'
 import { savedTrackType, type TimelineState } from '../timelineTypes'
 import { itemsOf } from './timelineFollow'
-import { clampInteger, clampTimelineScale } from './timelineGeometry'
+import { clampInteger, clampTimelineScale, normalizeKernelTimeline } from './timelineGeometry'
 import { inspectTimeline, validateTimeline, type Notes, type TimelineDiagnostic } from './timelineInspect'
 import { TimelineRefusal } from './timelineClips'
-import { applyOperationRule, type TimelineOperation } from './timelineOperationRules'
+import { applyOperationRule, cutSideOperation, gapAt, type TimelineOperation } from './timelineOperationRules'
+import { copyOf, cutOf, type TimelineClipboard } from './timelinePaste'
 import type { PlaceInOrder } from './timelineOrder'
 import { looksSame } from './timelineShown'
 
-export { validateTimeline }
-export type { PlaceInOrder, TimelineOperation }
+export { copyOf, cutOf, cutSideOperation, gapAt, itemsOf, validateTimeline }
+export type { PlaceInOrder, TimelineClipboard, TimelineOperation }
 
 type TimelineDiffEntry = { path: string; before: unknown; after: unknown }
 export type TimelineDiff = { changed: boolean; entries: TimelineDiffEntry[] }
@@ -30,26 +31,7 @@ export type TimelineEditResult<T extends TimelineState = TimelineState> = {
 } & Pick<Notes, 'yielded'>
 export type TimelineApplyResult<T extends TimelineState = TimelineState> = TimelineEditResult<T> & { diff: TimelineDiff; revision: string }
 
-const compareByStartAndId = (left: { startFrame: number; id: string }, right: { startFrame: number; id: string }): number =>
-  left.startFrame - right.startFrame || left.id.localeCompare(right.id)
-const compareTransitions = (left: { fromClipId: string; toClipId: string }, right: { fromClipId: string; toClipId: string }): number =>
-  left.fromClipId.localeCompare(right.fromClipId) || left.toClipId.localeCompare(right.toClipId)
-
-const inOrder = <T>(items: T[], compare: (left: T, right: T) => number): T[] =>
-  items.every((item, index) => index === 0 || compare(items[index - 1], item) <= 0) ? items : [...items].sort(compare)
-
-/** Canonical ordering used by previews, diffs, and persisted edit plans. 本来就排好的部分保持原引用：没动到的轨道不用重画。 */
-export function normalizeKernelTimeline<T extends TimelineState>(timeline: T): T {
-  return {
-    ...timeline,
-    tracks: timeline.tracks.map((track) => {
-      const clips = inOrder(track.clips, compareByStartAndId)
-      return clips === track.clips ? track : { ...track, clips }
-    }),
-    textClips: inOrder(timeline.textClips, compareByStartAndId),
-    ...(timeline.transitions ? { transitions: inOrder(timeline.transitions, compareTransitions) } : {}),
-  }
-}
+export { normalizeKernelTimeline }
 
 /** unseen 是文件里认不出的内容：创作者和 Agent 都看不到，不进版本号，也不进改动清单。 */
 const seenKeys = (value: object) => Object.keys(value).filter((key) => key !== 'unseen')

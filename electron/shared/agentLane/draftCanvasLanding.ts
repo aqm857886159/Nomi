@@ -1,4 +1,4 @@
-// `draft_shots` 的回执里「这份草稿到底有没有落到画布上」这一格——宿主写、回执读，形状只有这一份。
+// 写镜头 的回执里「这份草稿到底有没有落到画布上」这一格——宿主写、回执读，形状只有这一份。
 //
 // 为什么存在：草稿落画布是宿主的另一条旁路（`productionGenerationOperationStore` 的 `onPlanChanged` →
 // `canvasLandingHost.landDraftOnCanvas`）：画布 Agent 的草稿每次改动都当场落成节点，文稿来源的草稿不落
@@ -6,7 +6,7 @@
 // （节点明明建好了，却说「画布上还没有节点」）。现在回执只渲染这一格——落没落、落成哪几个节点，
 // 都来自落地之后读到的那份 Run 账本，不是回执自己猜。
 //
-// 本文件放 `draft_shots` 回执的两块共享纯投影：
+// 本文件放 写镜头 回执的两块共享纯投影：
 //   · `draftCanvasLandingOf` / `describeDraftCanvasLanding`：宿主写、回执读的画布落地状态；
 //   · `summarizeDraftedShotsForModel`：回执第 1 行置顶的「实际落成摘要」，直接问方式主人（`modeForInputs`）
 //     与参数主人（`effectiveModeParams`），暴露显式值、档案默认补上的值（如 `generate_audio: true`）与未填缺口。
@@ -15,9 +15,28 @@ import { modeForInputs, slotCountsForMode } from "../modelArchetypes/modeForInpu
 import { effectiveModeParams } from "../modelArchetypes/modeParams";
 import { referenceDemandForRole, referenceDemandsForCandidate, type ReferenceDemand } from "../canvas/edgeAdmission";
 import { validateModeConstraints } from "../videoCapabilities/crossFieldConstraints";
+import type { SavedStoryboardRows } from "../storyboard/storyboardSubjectAdapter";
 import { modelHandleOf } from "../agentCapabilities/modelHandle";
 
 export const DRAFT_CANVAS_LANDING_KEY = "canvasLanding";
+
+// 内置 Agent 与规划器在同一进程。跨出主进程的 MCP JSON 保持原有形状。
+export const SAVED_STORYBOARD_ROWS = Symbol("savedStoryboardRows");
+export const WRITTEN_SHOT_IDS = Symbol("writtenShotIds");
+export type DocumentRowReceipt = { [SAVED_STORYBOARD_ROWS]?: SavedStoryboardRows; editEffects?: readonly GenerationEditEffect[] };
+
+export type GenerationEditEffect = {
+  shotId: string; nodeId: string; effect: "withheld" | "restored" | "running"; revision?: number;
+};
+export function readEditEffects(value: unknown, ids?: ReadonlySet<unknown>): GenerationEditEffect[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((item): GenerationEditEffect[] => {
+    const { shotId, nodeId, effect, revision } = item ?? {};
+    if (ids && !ids.has(shotId)) return [];
+    if (typeof shotId !== "string" || typeof nodeId !== "string" || !["withheld", "restored", "running"].includes(effect)) return [];
+    return [{ shotId, nodeId, effect, ...(typeof revision === "number" ? { revision } : {}) }];
+  });
+}
 
 export type DraftCanvasLanding =
   /** 草稿的镜头已有节点在画布上（`nodes` = 已绑定的；`shotCount` = 草稿一共几镜，可能多于已落的）。 */
@@ -25,6 +44,7 @@ export type DraftCanvasLanding =
     state: "placed";
     nodes: ReadonlyArray<Readonly<{ shotId: string; nodeId: string }>>;
     shotCount: number;
+    editEffects?: readonly GenerationEditEffect[];
     /** 画布上此刻真有的「锚 → 视频」边（渲染层落地后报回的事实）。回执里「参考件数 / 接没接上」只读它，不读计划里的意图。 */
     edges?: ReadonlyArray<Readonly<{ anchorNodeId: string; shotNodeId: string }>>;
   }>
@@ -56,7 +76,8 @@ export function draftCanvasLandingOf(result: unknown): DraftCanvasLanding | unde
         return typeof edge.anchorNodeId === "string" && typeof edge.shotNodeId === "string" ? [{ anchorNodeId: edge.anchorNodeId, shotNodeId: edge.shotNodeId }] : [];
       })
     : undefined;
-  return { state: "placed", nodes, shotCount: record.shotCount, ...(edges ? { edges } : {}) };
+  const editEffects = readEditEffects(record.editEffects);
+  return { state: "placed", nodes, shotCount: record.shotCount, ...(edges ? { edges } : {}), ...(editEffects.length ? { editEffects } : {}) };
 }
 
 /** 给模型转述的一句话（英文，对模型说、带下一步）。`undefined` = 宿主没报落地结果，回执就不提画布。 */
@@ -71,15 +92,15 @@ export function describeDraftCanvasLanding(landing: DraftCanvasLanding | undefin
     const linked = edgeCount > 0
       ? ` ${edgeCount} anchor-to-video connection${edgeCount === 1 ? " is" : "s are"} on the canvas; do not draw those connections again.`
       : "";
-    return `The draft is saved AND is already on the canvas: ${landing.nodes.length} node${landing.nodes.length === 1 ? "" : "s"} exist for it now (${ids}) and the user can see them. Nothing was generated and nothing was spent. Do not tell the user the canvas has no nodes, and do not create the same nodes again with canvas tools; edit the draft with draft_shots and the nodes follow.${linked}${partial}`;
+    return `The draft is saved AND is already on the canvas: ${landing.nodes.length} node${landing.nodes.length === 1 ? "" : "s"} exist for it now (${ids}) and the user can see them. This edit did not start generation or incur a charge. Do not tell the user the canvas has no nodes, and do not create the same nodes again with canvas tools; edit the draft with update_shots and the nodes follow.${linked}${partial}`;
   }
   if (landing.reason === "document_plan") {
-    return "The draft is saved as a plan on the user's document and is NOT on the canvas: the user places it with \"Place on canvas\" on that plan. Nothing was generated and nothing was spent. Do not say canvas nodes exist for it.";
+    return "The draft is saved as a plan on the user's document and is NOT on the canvas: the user places it with \"Place on canvas\" on that plan. This edit did not start generation or incur a charge. Do not say canvas nodes exist for it.";
   }
   if (landing.reason === "project_closed") {
-    return "The draft is saved in the project but the project is not open right now, so it is NOT on the canvas yet; it appears when the user opens the project. Nothing was generated and nothing was spent. Do not say canvas nodes exist for it.";
+    return "The draft is saved in the project but the project is not open right now, so it is NOT on the canvas yet; it appears when the user opens the project. This edit did not start generation or incur a charge. Do not say canvas nodes exist for it.";
   }
-  return "The draft is saved in the project, but placing it on the canvas did not complete, so you cannot say the nodes exist. Nothing was generated and nothing was spent. Check with look_at_canvas before telling the user what is on the canvas.";
+  return "The draft is saved in the project, but placing it on the canvas did not complete, so you cannot say the nodes exist. This edit did not start generation or incur a charge. Check with look_at_canvas before telling the user what is on the canvas.";
 }
 
 type DraftCandidateLike = Readonly<{
@@ -204,28 +225,55 @@ function draftParameterAdjustmentsOf(result: unknown): Array<{ shotId?: string; 
 }
 
 /**
- * 给模型看的 `draft_shots` 回执置顶第 1 段：按保存的草稿逐镜写出有效值（方式、参考件数/槽位、
+ * 给模型看的 写镜头 回执置顶第 1 段：按保存的草稿逐镜写出有效值（方式、参考件数/槽位、
  * 显式传的值、档案补上的默认值、参数确定性吸附记录 `adjustments`、以及纯图生空卡的 `NEEDS_INPUT` 缺口）。
  * 标题依宿主确认的逐镜节点映射，只有每镜均有节点时才称已落地。
  * 严格复用 `modeForInputs` + `slotCountsForMode` + `effectiveModeParams` + `validateModeConstraints`，不另算一份。
  */
-export function summarizeDraftedShotsForModel(result: unknown): string | undefined {
-  const shots = draftShotsFromResult(result);
-  if (shots.length === 0) return undefined;
+export function summarizeDraftedShotsForModel(result: unknown, operationId?: string): string | undefined {
+  const root = isRecord(result) && isRecord(result.drafted) ? result.drafted : result;
+  const record = isRecord(root) ? root : {};
+  if (Array.isArray(record.revised)) {
+    const lines = record.revised.map(row => summarizeDraftedShotsForModel(row));
+    if (Array.isArray(record.unchanged) && record.unchanged.length) lines.push("unchanged: " + record.unchanged.join(", "));
+    return lines.filter(Boolean).join("\n");
+  }
+  const operation = isRecord(record.operation) ? record.operation : record;
+  const document = [record, record.storyboardExtended, record.storyboardSaved].find(
+    (entry): entry is DocumentRowReceipt => isRecord(entry) && SAVED_STORYBOARD_ROWS in entry,
+  );
+  const rows = document?.[SAVED_STORYBOARD_ROWS];
+  const allShots = rows ? [] : draftShotsFromResult(result);
+  const written = (record as { [WRITTEN_SHOT_IDS]?: readonly string[] })[WRITTEN_SHOT_IDS];
+  const ids = written?.length && allShots.length > 1 ? new Set(written) : undefined;
+  // 只报告实际写到的镜头。引用仍向完整的计划查，保留原来的镜号。
+  const shots = allShots.flatMap((shot, index) => !ids || ids.has(shot.shotId) ? [{ shot, index }] : []);
+  const id = operationId ?? operation.operationId;
+  if (!rows?.length && shots.length === 0 && !id) return undefined;
   const landing = draftCanvasLandingOf(result);
   const adjustments = draftParameterAdjustmentsOf(result);
   const nodeByShot = new Map(landing?.state === "placed" ? landing.nodes.map((node) => [node.shotId, node.nodeId] as const) : []);
   // 已经落在画布上的草稿：锚算不算参考，看画布上有没有那条边（创作者删了边 = 不再参考）；没落的草稿、以及宿主没报边的（老 Run / 重启后，edges 缺省）按计划里的意图数——「不知道」与「报了零条」不是一回事。
   const connected = landing?.state === "placed" && landing.edges ? new Set(landing.edges.map((edge) => `${edge.anchorNodeId}\u0000${edge.shotNodeId}`)) : undefined;
-  const lines = shots.map((shot, index) => {
+  const lines = rows ? rows.map(row => {
+    const model = row.modelId && row.providerId ? modelHandleOf({ vendor: row.providerId, modelId: row.modelId }) : row.modelId ?? "not selected";
+    const facts = [
+      `model=${model}`, row.modeId && `mode=${row.modeId}`, row.aspect && `aspect=${row.aspect}`,
+      row.durationSec && `durationSec: ${row.durationSec}`, `references=${row.references}`, row.anchors && `linkedCards=${row.anchors}`,
+      `savedParams={${formatParamPairs(Object.entries(row.parameters))}}`,
+    ];
+    const label = row.role === "anchor" ? "Anchor" : `Shot ${row.index}`;
+    return `- ${label} ${JSON.stringify(row.title)} (shotId=${row.shotId}): ${facts.filter(Boolean).join(", ")}`;
+  }) : shots.map(({ shot, index }) => {
     const { candidate } = shot;
     const label = shot.role === "anchor" ? `Anchor ${index + 1}` : `Shot ${index + 1}`;
-    const targetId = nodeByShot.get(shot.shotId) ?? shot.shotId;
+    const nodeId = nodeByShot.get(shot.shotId);
+    const targetId = nodeId ? `shotId=${shot.shotId}, nodeId=${nodeId}` : `shotId=${shot.shotId}`;
     const handle = modelHandleOf({ vendor: candidate.providerId, modelId: candidate.modelId });
     const modelHandle = candidate.variantId ? `${handle} (variant=${candidate.variantId})` : handle;
     const stored = candidate.parameters ?? {};
     const refs = candidate.references ?? [];
-    const anchorDemands = anchorDemandsForDraftShot(shot, shots, connected ? (anchorId) => connected.has(`${nodeByShot.get(anchorId) ?? ""}\u0000${nodeByShot.get(shot.shotId) ?? ""}`) : undefined);
+    const anchorDemands = anchorDemandsForDraftShot(shot, allShots, connected ? (anchorId) => connected.has(`${nodeByShot.get(anchorId) ?? ""}\u0000${nodeByShot.get(shot.shotId) ?? ""}`) : undefined);
     const demands = [...referenceDemandsForCandidate(refs), ...anchorDemands];
     const archetype = resolveModelArchetype(
       { modelKey: candidate.modelId, vendorKey: candidate.providerId },
@@ -270,15 +318,31 @@ export function summarizeDraftedShotsForModel(result: unknown): string | undefin
       : "";
     return `- ${label}${shortQuote(shot)} (${targetId}): model=${modelHandle}, effectiveMode=${effectiveMode.id} (${effectiveMode.vendorTerm}), ${refText}, explicitParams={${formatParamPairs(explicitEntries)}}, defaultedParams={${formatParamPairs(defaultedEntries)}}${needsInput}`;
   });
-  const heading = shots.every((shot) => nodeByShot.has(shot.shotId))
-    ? "Landed draft summary (effective values from the saved draft):"
-    : "Saved draft summary (effective values from the saved draft):";
-  const adjustmentLines = adjustments.length
-    ? [
-        "Parameter adjustments applied (snapped to nearest valid model option — tell the user honestly):",
-        ...adjustments.map((adj) =>
-          `- ${adj.shotId ? `${adj.shotId} ` : ""}${adj.field}: requested ${JSON.stringify(adj.requested)} -> applied ${JSON.stringify(adj.applied)}${adj.reason ? ` (${adj.reason})` : ""}`),
-      ]
-    : [];
-  return [heading, ...lines, ...adjustmentLines].join("\n");
+  const placed = shots.length > 0 && shots.every(({ shot }) => nodeByShot.has(shot.shotId));
+  const heading = `${placed ? "Landed" : "Saved"} draft summary${id ? ` operationId=${id}` : ""}`;
+  const changed = adjustments.map(adj =>
+    `Changed to fit: ${adj.shotId ? adj.shotId + " " : ""}${adj.field} ${JSON.stringify(adj.requested)} -> ${JSON.stringify(adj.applied)}${adj.reason ? ` (${adj.reason})` : ""}`);
+  const unused = Array.isArray(record.clearedParameters) ? record.clearedParameters.flatMap(key => typeof key === "string"
+    ? [`Not used: ${key} (${key === "keyframe" ? "an image has no first frame" : "not available for this shot or model"})`] : []) : [];
+  const effects = document ? readEditEffects(document.editEffects) : readEditEffects(
+    landing?.state === "placed" ? landing.editEffects : record.editEffects, ids);
+  const outcomes = effects.map(({ shotId, nodeId, effect }) => `${shotId} (${nodeId}): ` + (effect === "withheld"
+    ? "The queued request no longer matches and will not be sent. It was not charged. Choose Generate again for this edit."
+    : effect === "restored" ? "The original settings are back. The previously approved request is queued again and will be charged when sent."
+    : "Generation is already in progress. The edit applies to the next run."));
+  const saved = record.storyboardSaved;
+  if (isRecord(saved)) {
+    const { designId, title, opened, openFrom } = saved;
+    lines.push("Storyboard: " + JSON.stringify({ designId, title, opened }));
+    if (typeof openFrom === "string") lines.push(openFrom);
+  }
+  if (Array.isArray(record.modelDeviatesFromUserDefault)) {
+    for (const item of record.modelDeviatesFromUserDefault) if (isRecord(item)) {
+      const { shotId, used, userDefaultName, usedName } = item;
+      lines.push("Model change: " + JSON.stringify({ shotId, used, userDefaultName, usedName }));
+    }
+    if (typeof record.defaultDeviationNote === "string") lines.push(record.defaultDeviationNote);
+  }
+  for (const note of [record.note, record.notice]) if (typeof note === "string") lines.push(note);
+  return [heading, ...lines, ...changed, ...unused, ...(changed.length || unused.length ? ["Tell the user in one sentence."] : []), ...outcomes].join("\n");
 }

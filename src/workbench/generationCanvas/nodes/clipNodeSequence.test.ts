@@ -95,8 +95,9 @@ describe('clip node sequence editing', () => {
 
   it('duplicates a clip as a new editable instance', () => {
     const result = duplicateClipNode(seedMeta(), 'clip-image-a')
-    expect(result.clips.map((clip) => clip.id)).toEqual(['image-a', 'video-b', 'image-a-copy'])
-    expect(clipNodeTimelineFromMeta(result).tracks[0]?.clips[2]).toMatchObject({ sourceNodeId: 'image-a' })
+    // 副本接在原来那一段后面，后面的顺移。
+    expect(result.clips.map((clip) => clip.id)).toEqual(['image-a', 'image-a-copy', 'video-b'])
+    expect(clipNodeTimelineFromMeta(result).tracks[0]?.clips[1]).toMatchObject({ sourceNodeId: 'image-a' })
   })
 })
 

@@ -1,6 +1,6 @@
 {
   "$comment": "「用户照着文稿让 Agent 出分镜」这件事的 23 句真实说法（R13 第二/三档）。2026-09-18 交接文档里那张「调工具 18/23、落画布 14/23」的表就是这 23 轮量出来的，但当时的剧本没进仓库——这份文件与 agent-storyboard-real-model.walk.mjs 一起把它补上。句子按真实用户的说法写（不是按界面面排 case）：新手/老手、中文/英文、明确/含糊、带参考图/不带各占一些。",
-  "expectedFirstTools": ["draft_shots", "read_script", "look_at_canvas", "list_models", "look_at_media"],
+  "expectedFirstTools": ["add_shots", "add_anchors", "read_script", "look_at_canvas", "list_models", "look_at_media"],
   "cases": [
     { "id": "S01", "who": "novice-zh", "text": "帮我把文稿拆成镜头放到画布上，先别生成。" },
     { "id": "S02", "who": "novice-zh", "text": "照我写的这段，做一组分镜。" },

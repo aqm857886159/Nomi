@@ -536,8 +536,11 @@ export const zhAgentPanelV4 = {
   // 付费确认（2026-11-15 拆开）：镜头在对话里一行一个，输入框上方只留一条确认（共同参数 + 「取消」/「生成 N 段」），等人决定时不画标题问话。
   /** 模型后面那几个字：这几段的模型是 Nomi 替你挑的（节点里换过模型就不再这么说）。 */
   spendParamsModelPicked: 'Nomi 选的',
-  /** 逐镜折叠口（只在各镜价格不同时出现，D5）。 */
+  /** 逐镜折叠口（只在各镜价格不同或混有价未知项时出现，D5）。 */
   spendParamsPerItem: '逐镜',
+  /** 部分有价小计后的说明（接在 `generationCommon.batchPlan.estCost` + `priceTotalsText` 后，不标成总价）。 */
+  spendPriceUnknownMore_one: '，另有 {{count}} 项没有价格',
+  spendPriceUnknownMore_other: '，另有 {{count}} 项没有价格',
   /** 节点上已点 ↑ 之后，确认条上剩下的那几段（有视频就说段，否则说张）。 */
   spendConfirmRemainingImage_one: '生成 {{count}} 张',
   spendConfirmRemainingImage_other: '生成 {{count}} 张',
@@ -1183,6 +1186,8 @@ export const enAgentPanelV4 = {
   slotDeviationSkip: 'Skip',
   spendParamsModelPicked: "Nomi's pick",
   spendParamsPerItem: 'Per shot',
+  spendPriceUnknownMore_one: ', {{count}} more without price',
+  spendPriceUnknownMore_other: ', {{count}} more without price',
   // 确认条主按钮英文不带名词（SpendAskSplit 板 source/Split.dc.html：「Generate 12」）：图还是视频由那几行镜头说，按钮只说几段。中文照旧「生成 N 段 / 张」。
   spendConfirmRemainingImage_one: 'Generate {{count}}',
   spendConfirmRemainingImage_other: 'Generate {{count}}',

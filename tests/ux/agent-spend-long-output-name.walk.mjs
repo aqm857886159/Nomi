@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { operationIdOf } from './full-walk/brain.mjs'
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
 // 真实用户任务（R13）：**Agent 付费卡生成一段视频 → 片子落进项目 → 在画布上点「下载」存到本地 → 双击能打开吗？**
 //
@@ -135,8 +136,8 @@ try {
   const planner = walk.fixture.expectText({
     label: 'the agent drafts one video shot',
     match: (body) => flattenRequestText(body).includes('S_LONG_NAME'),
-    reply: { type: 'tool', id: PLAN_CALL, name: 'draft_shots', args: {
-      shots: [{ title: '镜头 1', prompt: '夜雨里的霓虹街角，积水倒影', taskKind: 'text_to_video', model: `${VIDEO_MODEL}@${FIXTURE_APIMART_VENDOR}` }],
+    reply: { type: 'tool', id: PLAN_CALL, name: 'add_shots', args: {
+      media: 'video', model: `${VIDEO_MODEL}@${FIXTURE_APIMART_VENDOR}`, shots: [{ title: '镜头 1', prompt: '夜雨里的霓虹街角，积水倒影' }],
     } },
   })
   let operationId
@@ -145,7 +146,7 @@ try {
     match: (body) => {
       const result = (body.messages ?? []).find((message) => message.role === 'tool' && message.tool_call_id === PLAN_CALL)
       if (!result) return false
-      operationId = /"operationId":"([^"]+)"/.exec(String(result.content))?.[1]
+      operationId = operationIdOf(result.content)
       return true
     },
     reply: { type: 'hold' },

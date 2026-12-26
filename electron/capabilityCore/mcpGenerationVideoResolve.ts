@@ -5,6 +5,8 @@
 // 槽 / candidate 带不带角色参考 / 时长估计。全是纯函数（吃 candidate + 候选快照，零副作用、零 provider 调用），
 // preview/gate/多镜密封都靠它当单一真相源。mcpGenerationTools.ts 与 mcpGenerationMultiShot.ts 单向 import。
 
+import { resolveGenerationPlan } from "../shared/videoCapabilities/planResolver";
+import { generationResolveInputSchema } from "../shared/agentCapabilities/generation";
 import { refuseArgument, refuseGeneration } from "./transportFailure";
 import { ContractCompilationError, type ExecutionContractCompileOptions, type PlanCandidate } from "./executionContract";
 import type { ParameterField } from "./moduleManifest";
@@ -28,7 +30,7 @@ import { modeInputRefusal } from "../catalog/modeInputRefusal";
 import { aspectRatioControlsOf, aspectRatioParameter, deriveVideoAspectDefault, imageDimensionRatio, parseAspectRatioValue } from "../shared/aspectRatioValue";
 import type { ResolveAssetReferenceIdentity } from "./semanticGenerationCandidate";
 import { projectSemanticAspectRatio } from "./semanticAspectRatio";
-import { admitAuthoredDuration, admitAuthoredDurationWithAdjustment, type DraftParameterAdjustment } from "./generationAuthoredDuration";
+import { admitAuthoredSettings, authorInputs, type AuthorInput, type AuthoredCandidate } from "./generationAuthoredSettings";
 import { admitNumber, paramSeconds } from "../shared/videoCapabilities/paramValue";
 
 const CAMERA_INTENTS = new Set<NonNullable<VideoGenerationRecommendationInput["cameraIntent"]>>([
@@ -270,7 +272,7 @@ function acceptedParameterSchema(
   }
 }
 
-type AuthoredCandidateAdmissionOptions = {
+type AuthoredCandidateAdmissionOptions = AuthorInput & {
   resolveAsset?: ResolveAssetReferenceIdentity;
   /** A patch translates only the named fields. Seed after the merge. */
   partial?: boolean;
@@ -278,8 +280,6 @@ type AuthoredCandidateAdmissionOptions = {
   extraReferenceDemands?: readonly ReferenceDemand[];
   /** 是否在本次归一中校验显式 `modeId` 的必填参考槽；默认按入参候选是否显式写了 `modeId` 判定。 */
   enforceExplicitModeInputs?: boolean;
-  /** 时长等参数在合法边界上发生确定性吸附时回调，装进工具回执 `adjustments` 供 Agent 诚实告知用户。 */
-  noteAdjustment?: (adjustment: DraftParameterAdjustment) => void;
 };
 
 /** 认出候选此刻的档案与方式（视频走视频候选特化，其余图像/音频/3D 走通用档案入口）。 */
@@ -376,7 +376,7 @@ export function seedVideoCandidateAspect(
   const resolved = archetypeAndModeFor(candidate, candidates);
   const mode = resolved?.mode;
   if (!mode || resolved.archetype.kind !== "video" || mode.intent === "edit" || mode.intent === "text") return candidate;
-  // draft_shots supplies asset ids without roles. Let the mode's slot allocation identify a first frame.
+  // add_shots supplies asset ids without roles. Let the mode's slot allocation identify a first frame.
   const first = images.find(ref => ref.role === "first_frame")
     ?? (mode.intent === "single" || slotCountsForMode(mode, referenceDemandsForCandidate(images)).first_frame
       ? images.find(ref => ref.role !== "last_frame") : undefined);
@@ -393,16 +393,7 @@ export function seedVideoCandidateAspect(
   return { ...candidate, parameters: { ...candidate.parameters, [choice.key]: choice.value }, derivedVideoAspectKey: choice.key };
 }
 
-/**
- * **调用方写下的候选**落盘前的那一道归一（多镜 create / 单镜 create / 改草稿三扇写入口共用）：
- * 先按目录定模式（`normalizeVideoCandidate`），再按这个模式的参数表把语义比例翻成真实键
- * （`projectSemanticAspectRatio`，翻不了当场拒）。翻译必须在模式定下之后——同一个模型的不同模式，
- * 比例键与选项可以不一样（Nano Banana 2 的 kie 变体叫 `aspect_ratio`、apimart 变体叫 `size`）。
- * 落盘的候选里只剩真实键，付费卡、画布落地、派发读到的就是同一个值。
- * 时长同一处核（`admitAuthoredDuration`）：这个模式不收时长、或不在它的档里，当场拒并说出合法值——
- * 不留到封印那一刻，也不让画布节点自己回落到档案默认（铁律 ⑩ 首跑的两类静默）。
- * 显式 `modeId` 的必填参考槽也在同一处经 `validateModeConstraints` 核（`admitExplicitModeInputs`）。
- */
+/** Draft authoring reports every change before the unchanged pricing and execution boundary. */
 export function normalizeAuthoredCandidate(
   candidate: PlanCandidate,
   registry: ParameterSchemaRegistry,
@@ -410,27 +401,25 @@ export function normalizeAuthoredCandidate(
   /** 改草稿时这一镜原有的参数（只用来判像素档的「同一档」，见 `projectSemanticAspectRatio`）。 */
   tierReference?: Readonly<Record<string, unknown>>,
   options?: AuthoredCandidateAdmissionOptions,
-): PlanCandidate {
+): AuthoredCandidate {
   const explicitModeId = typeof candidate.modeId === "string" && candidate.modeId.trim() !== "";
-  const normalized = normalizeVideoCandidate(candidate, candidates);
+  const authored = authorInputs(candidate, options);
+  const normalized = normalizeVideoCandidate(authored.candidate, candidates);
   const accepted = acceptedParameterSchema(normalized, registry, candidates);
   // 目录里认不出这个模型 / 模式：这里不替它编一句「没有比例」——紧接着的身份准入（`admitShotIdentity` /
   // `admitPlanCandidate`）会说出真正的原因；语义键原样留着，到不了线缆（编合同时是未知参数，当场拒）。
-  let authored = normalized;
-  if (accepted) {
-    const ratioProjected = projectSemanticAspectRatio(normalized, accepted, tierReference);
-    if (options?.noteAdjustment) {
-      const durationResult = admitAuthoredDurationWithAdjustment(ratioProjected, accepted);
-      authored = durationResult.candidate;
-      if (durationResult.adjustment) options.noteAdjustment(durationResult.adjustment);
-    } else {
-      authored = admitAuthoredDuration(ratioProjected, accepted);
-    }
-  }
+  const result = accepted
+    ? admitAuthoredSettings(projectSemanticAspectRatio(normalized, accepted, tierReference), accepted)
+    : { candidate: normalized, adjustments: [], clearedParameters: [] };
   if (options?.enforceExplicitModeInputs ?? explicitModeId) {
-    admitExplicitModeInputs(authored, candidates, options?.extraReferenceDemands);
+    admitExplicitModeInputs(result.candidate, candidates, options?.extraReferenceDemands);
   }
-  return options?.partial ? authored : seedVideoCandidateAspect(authored, candidates, options?.resolveAsset);
+  return {
+    ...result,
+    ...(authored.storyboard ? { storyboard: authored.storyboard } : {}),
+    clearedParameters: [...result.clearedParameters, ...authored.clearedParameters],
+    candidate: options?.partial ? result.candidate : seedVideoCandidateAspect(result.candidate, candidates, options?.resolveAsset),
+  };
 }
 
 /**
@@ -458,5 +447,36 @@ export function stripParametersNotAccepted(
       parameters: Object.fromEntries(Object.entries(candidate.parameters).filter(([key]) => !cleared.includes(key))),
     },
     cleared,
+  };
+}
+
+/** 只按本轮真实目录给出拆并建议。文稿和 Agent 均由同一份输入契约校验，不创建草稿、报价或派发。 */
+export function resolvePlanAdvisory(candidates: readonly VideoModelCandidate[] | undefined, params: Record<string, unknown>): unknown {
+  const parsed = generationResolveInputSchema.safeParse(params);
+  if (!parsed.success) {
+    const first = parsed.error.issues[0];
+    const where = first?.path?.length ? ` at ${first.path.join(".")}` : "";
+    throw Object.assign(new Error(`resolve input is invalid${where}: ${first?.message ?? "unknown"}`), { code: "generation_input_invalid" });
+  }
+  const planResolution = resolveGenerationPlan({
+    shots: parsed.data.shots,
+    candidates: candidates ?? [],
+    ...(parsed.data.goals ? { goals: parsed.data.goals } : {}),
+  });
+  return {
+    resolvedShots: planResolution.shots.map((shot) => ({
+      id: shot.id,
+      modelKey: shot.candidate?.modelKey ?? null,
+      modeId: shot.modeId,
+      modeLabel: shot.modeLabel,
+      durationMin: shot.durationMin,
+      durationMax: shot.durationMax,
+      params: shot.params,
+      issues: shot.issues,
+    })),
+    mergeProposals: planResolution.mergeProposals,
+    splitProposals: planResolution.splitProposals,
+    planIssues: planResolution.issues,
+    nextAction: "create",
   };
 }

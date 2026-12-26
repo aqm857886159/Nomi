@@ -44,7 +44,7 @@ const editValueModel = z.union([
 export const directorStageShotModelSchema = z.object({
   target: z.object({
     shotId: z.string().trim().min(1).max(160).optional()
-      .describe("Attach preview to this look_at_canvas or draft_shots shot."),
+      .describe("Attach preview to this look_at_canvas or add_shots shot."),
     directorNodeId: z.string().trim().min(1).max(160).optional()
       .describe("3D-BOX node to edit."),
   }).strict().optional()

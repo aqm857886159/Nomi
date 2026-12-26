@@ -1,6 +1,6 @@
 // 铁律 ⑩「说的 = 摆的」宿主那一半：Agent 用语义字段说的意图，经宿主落到草稿、画布节点、付费卡上，必须逐项一致。
 //
-// 走的是真宿主链（零额度）：模型面 `draft_shots` 参数 → `verbToTransportCall`（全链唯一的有损投影）→ 宿主计划处理器
+// 走的是真宿主链（零额度）：模型面 `add_shots` 参数 → `verbToTransportCall`（全链唯一的有损投影）→ 宿主计划处理器
 // （真内置目录种子建的模块目录 `createCatalogModuleRegistry`）→ durable Run 草稿 → 画布落地线缆 →
 // 渲染层落节点那几步（`plannedInputFromCandidate` → `buildPlannedNodeMeta`，节点 meta 的唯一构造器；起草钉住的参考经
 // `planReferenceProjection` 摆进节点）→ 付费卡：`listPendingSpend` 出的那一次出价，加卡读节点的那几个读口
@@ -26,7 +26,7 @@ import { readAspectRatioGeometry } from '../../electron/shared/aspectRatioValue'
 
 const SEED_NOW = '2026-10-05T00:00:00.000Z'
 
-/** 矩阵的列：Agent 能用语义字段表达的意图（比例随 #1023 上了 draft_shots）。 */
+/** 矩阵的列：Agent 能用语义字段表达的意图（比例随 #1023 上了 add_shots）。 */
 export const INTENT_FIELDS = Object.freeze(['model', 'count', 'durationSec', 'references', 'aspectRatio'])
 
 /**
@@ -87,7 +87,7 @@ function landedNode(shot, entryIndex) {
 }
 
 /**
- * 跑一个用例：Agent 发一次 `draft_shots`，再 `generate` 把草稿摆上卡，逐站读下摆出来的东西。
+ * 跑一个用例：Agent 发一次 `add_shots`，再 `generate` 把草稿摆上卡，逐站读下摆出来的东西。
  * 返回 { refused, said, draft, node, card } —— 每站都是同一形状：{ model, count, durationSec, references, aspectRatio }。
  */
 export async function observeIntent(world, intent) {
@@ -97,17 +97,17 @@ export async function observeIntent(world, intent) {
     const shots = Array.from({ length: intent.count }, (_, index) => ({
       title: `镜 ${index + 1}`,
       prompt: `${intent.prompt} · ${index + 1}`,
-      // 模型面只有一个名字（2026-11-15）：完整名字 `modelId@vendor`，按 Agent 这条消息看到的同一份清单查。
-      model: `${intent.modelId}@${intent.providerId}`,
       ...(intent.durationSec !== undefined ? { durationSec: intent.durationSec } : {}),
       ...(intent.references ? { references: intent.references } : {}),
-      ...(intent.aspectRatio !== undefined ? { aspectRatio: intent.aspectRatio } : {}),
     }))
     const saidRatio = aspectOf({ aspectRatio: intent.aspectRatio })?.ratio
     const said = { model: `${intent.providerId}/${intent.modelId}`, count: intent.count, durationSec: intent.durationSec, references: intent.references?.length ?? 0, aspectRatio: saidRatio }
     let draftCall
     try {
-      draftCall = verbToTransportCall({ toolCallId: 'law10-draft', toolName: 'draft_shots', args: { shots } }, world.entries)
+      const model = `${intent.modelId}@${intent.providerId}`
+      const media = world.entries.find(entry => entry.modelId === intent.modelId && entry.vendor === intent.providerId)?.kind ?? 'image'
+      const args = { shots, model, media, ...(intent.aspectRatio !== undefined && { aspectRatio: intent.aspectRatio }) }
+      draftCall = verbToTransportCall({ toolCallId: 'law10-draft', toolName: 'add_shots', args }, world.entries)
     } catch (error) {
       // 名字在 lane 这一侧就查不到（目录里没有）：什么都没跑，拒收原样交回。
       if (error?.failure) return { refused: true, refusal: JSON.stringify(error.failure), said }
@@ -161,10 +161,17 @@ export async function observeIntent(world, intent) {
       aspectRatio: aspectOf({ aspectRatio: facts?.aspect })?.ratio,
     }
     const adjustedDurationSec = durationAdjustment !== undefined ? Number(durationAdjustment.applied) : undefined
+    const ratioAdjustment = created.result.adjustments?.find(item => item.field === 'aspectRatio')
+    const cleared = created.result.clearedParameters ?? []
+    const snapped = {
+      ...(adjustedDurationSec !== undefined && { durationSec: adjustedDurationSec }),
+      ...(cleared.includes('durationSec') && { durationSec: undefined }),
+      ...(ratioAdjustment && { aspectRatio: aspectOf({ aspectRatio: ratioAdjustment.applied })?.ratio }),
+    }
     return {
       refused: false,
       said,
-      ...(adjustedDurationSec !== undefined ? { adjustedDurationSec, snapped: { durationSec: adjustedDurationSec } } : {}),
+      adjustedDurationSec, ratioAdjustment, snapped, cleared,
       draft,
       node,
       card: cardView,

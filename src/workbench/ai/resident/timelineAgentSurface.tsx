@@ -43,24 +43,22 @@ const NO_CANVAS = Object.freeze({ persistRevision: '', nodes: Object.freeze([]),
 function useResidentTimelineMembers(surface: ResidentSurface): readonly ResidentSelectionMember[] {
   const timeline = useWorkbenchStore((state) => state.timeline)
   const selectedTimelineClipIds = useWorkbenchStore((state) => state.selectedTimelineClipIds)
-  const selectedTextClipId = useWorkbenchStore((state) => state.selectedTextClipId)
   return React.useMemo(
     () => resolveResidentSelectionMembers(residentSelectionInput(surface, {
-      workbench: { timeline, selectedTimelineClipIds, selectedTextClipId },
+      workbench: { timeline, selectedTimelineClipIds },
       canvas: NO_CANVAS,
       readTimelineRevision: () => '',
     })).timelineMembers,
-    [surface, timeline, selectedTimelineClipIds, selectedTextClipId],
+    [surface, timeline, selectedTimelineClipIds],
   )
 }
 
 /** 选区身份、名字与取消动作在主人旁绑定，样式 kind 不参与写口路由。 */
 export function useResidentTimelineReferences(surface: ResidentSurface, isCurrent: () => boolean): readonly V4ComposerReference[] {
   const members = useResidentTimelineMembers(surface)
-  const selectedTextClipId = useWorkbenchStore(state => state.selectedTextClipId)
   const deselect = useWorkbenchStore(state => state.deselectTimelineItem)
   return members.map(member => ({
     id: member.id, kind: 'clip', label: member.title,
-    onRemove: () => deselect(member.id, member.id === selectedTextClipId ? 'text' : 'media', isCurrent),
+    onRemove: () => deselect(member.id, isCurrent),
   }))
 }

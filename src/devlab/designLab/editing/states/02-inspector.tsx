@@ -4,7 +4,7 @@
 // 同目录的 `index.tsx` 按同样顺序拼接，走查再拿活页面的 `window.__designLabStates`
 // 与解析结果逐项比对——三者对不上当场红。加状态时别打乱文件名的数字前缀。
 //
-// 对象态**不是** props，是选中态：`selectedTimelineClipIds` / `selectedTextClipId`
+// 对象态**不是** props，是选中态：`selectedTimelineClipIds`（字幕也在这一份里）
 // 决定面板显示整片、片段、字幕还是配乐（PreviewInspector.tsx:56-58）。
 // 所以夹具灌的是 store，而不是给组件喂四套假 props——喂假 props 只能证明组件会渲染，
 // 证明不了「选中这段之后面板真的会长成这样」。

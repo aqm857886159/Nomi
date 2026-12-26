@@ -7,6 +7,8 @@
 //   · 派发之后的投影（草稿投影 / Run 跟随 / 打开项目对账，`landCanvasForRun`）：只让画布跟上账本，失败只记 warn。
 //
 // 幂等（§3.4）：materializationOperationId = `canvas-landing:{runId}`（每 Run 一个稳定 op），跑两次不重复建节点/组。
+import { readEditEffects, type GenerationEditEffect } from "../shared/agentLane/draftCanvasLanding";
+import { shotAuthorFields, type ShotAuthorFields } from "../shared/generationShotEnvelope";
 import { generationShotKind, type GenerationShotKind } from "../shared/generationShotKind";
 import { resolveOwnedArtifactFile, safeProjectRelativePath } from "./artifactProjection";
 import { localAssetUrl } from "../assets/assetPaths";
@@ -39,7 +41,7 @@ type MaterializeShotGenerationWire =
 type MaterializeShotResultWire = { id: string; type: "image" | "video"; url: string; createdAt: number; thumbnailUrl?: string; previewState?: CanvasPreviewState; durationSeconds?: number; providerUrl?: string; model?: string };
 
 /** 渲染层 materialize-shots 载荷里的一镜（与渲染层 MaterializeShotInput 对齐，跨 RPC 序列化形状）。 */
-type MaterializeShotWire = {
+type MaterializeShotWire = ShotAuthorFields & {
   shotId: string;
   role?: "anchor" | "shot";
   kind?: "image" | "video";
@@ -142,7 +144,7 @@ export function canvasLandingOperationId(runId: string): string {
 /**
  * 这一镜落到画布上的标签。
  *
- * 优先用**模型自己拟的标题**（`draft_shots` 的 `title`，如「日落前的一分钟」）。以前这里读不到它：
+ * 优先用**模型自己拟的标题**（`add_shots` 的 `title`，如「日落前的一分钟」）。以前这里读不到它：
  * 动词收下了，翻译层扔了，草稿信封没有装它的口袋，于是主进程只能自己编一个「镜头 N」。
  *
  * 编不出来时**返回空**，让渲染层用它那份带 zh/en 的 i18n 兜底
@@ -323,6 +325,7 @@ export function buildMaterializeShotsPayload(
       ...(shot.role ? { role: shot.role } : {}),
       kind: shotKind(shot),
       ...(shot.role === "anchor" && shot.anchorKind ? { anchorKind: shot.anchorKind } : {}),
+      ...(shot.role !== "anchor" ? shotAuthorFields(shot) : {}),
       ...(shot.role !== "anchor" && shot.anchorIds?.length ? { anchorIds: [...shot.anchorIds] } : {}),
       // 空标题**不发**：发空串会盖掉渲染层的 i18n 兜底，和发硬编码中文是同一个 bug。
       ...(shotLabel(shot) ? { title: shotLabel(shot) } : {}),
@@ -351,7 +354,7 @@ export function buildMaterializeShotsPayload(
 export type CanvasLandingDeps = {
   requestRenderer: (op: string, payload: unknown, timeoutMs: number) => Promise<unknown>;
   /** 渲染层报回的、此刻画布上真有的「锚 → 视频」边（节点 id 对）：草稿回执读它（见 draftCanvasLanding）。 */
-  anchorEdgesReported?: (edges: ReadonlyArray<{ source: string; target: string }>) => void;
+  anchorEdgesReported?: (edges: ReadonlyArray<{ source: string; target: string }>, effects: GenerationEditEffect[]) => void;
   /** 执行一条 Run 命令（bind-shot-nodes 写回 nodeId）。 */
   bindShotNodes: (projectId: string, runId: string, expectedRevision: number, bindings: Array<{ shotId: string; nodeId: string }>) => Promise<void>;
   projectRoot: string | null;
@@ -397,12 +400,12 @@ export async function landCanvasForRunOrThrow(run: ProductionRun, deps: CanvasLa
   });
   if (!payload) return false;
   if (deps.isCurrent && !deps.isCurrent()) return false;
-  const rendered = (await deps.requestRenderer("production.materialize-shots", payload, 60_000)) as { bindings?: unknown; anchorEdges?: unknown } | null;
+  const rendered = (await deps.requestRenderer("production.materialize-shots", payload, 60_000)) as { bindings?: unknown; anchorEdges?: unknown; editEffects?: unknown } | null;
   if (deps.anchorEdgesReported && Array.isArray(rendered?.anchorEdges)) {
     deps.anchorEdgesReported(rendered!.anchorEdges.flatMap((raw) => {
       const edge = raw && typeof raw === "object" && !Array.isArray(raw) ? raw as Record<string, unknown> : {};
       return typeof edge.source === "string" && typeof edge.target === "string" ? [{ source: edge.source, target: edge.target }] : [];
-    }));
+    }), readEditEffects(rendered?.editEffects));
   }
   const rawBindings = Array.isArray(rendered?.bindings) ? rendered!.bindings : [];
   const bindings = rawBindings

@@ -282,7 +282,6 @@ const lease: ProjectLeaseV2 = {
 };
 
 function createHarness() {
-  const draftShotsVerb = INTERNAL_VERBS.find((v) => v.name === "draft_shots")!;
   const operations = createInMemoryGenerationOperationStore();
   const knownAssets = new Set(["asset-1", "asset-2"]);
   const handler = createGenerationPlanningHandler(withFixedCatalog({
@@ -305,66 +304,71 @@ function createHarness() {
   const adapter = createPiGenerationTransportAdapter(binding, { planning: handler, leaseFor: () => lease });
   let seq = 0;
   const callDraftShots = async (rawArgs: Record<string, unknown>) => {
-    const prepared = draftShotsVerb.prepareArguments ? draftShotsVerb.prepareArguments(rawArgs) : rawArgs;
-    const parsed = draftShotsVerb.schema.parse(prepared);
-    const translated = verbToTransportCall({ toolCallId: `call-${++seq}`, toolName: "draft_shots", args: parsed }, LANE_MODELS)!;
+    const toolName = "items" in rawArgs ? "update_shots" : "anchors" in rawArgs ? "add_anchors" : "add_shots";
+    const verb = INTERNAL_VERBS.find((v) => v.name === toolName)!;
+    const args = verb.schema.parse(verb.prepareArguments ? verb.prepareArguments(rawArgs) : rawArgs);
+    const translated = verbToTransportCall({ toolCallId: `call-${++seq}`, toolName, args }, LANE_MODELS)!;
     return adapter.tryExecute(translated.call, new AbortController().signal);
   };
   return { operations, callDraftShots };
 }
 
 describe("Slice 1 · UI 与 Agent 同核参数解析 + 批量改多镜 + 全镜一次报全", () => {
-  it("传了明确 modeId 时自动推导 taskKind（不因缺失或同义冗余 taskKind 硬拒；锚点省掉 carrier 也一次落成）", async () => {
+  it("only includes the saved plan location and model change facts needed to explain the result", () => {
+    const plan = { designId: "doc-2", title: "风中的“船”", opened: false };
+    const change = { shotId: "shot-3", used: "m@v", userDefaultName: "Photo", usedName: "Film" };
+    const summary = summarizeDraftedShotsForModel({
+      operation: { operationId: "doc-2", raw: "not-for-model" },
+      storyboardSaved: { ...plan, openFrom: "Left column", raw: "not-for-model" },
+      modelDeviatesFromUserDefault: [{ ...change, raw: "not-for-model" }], defaultDeviationNote: "Explain the switch.",
+      notice: "Already generating.",
+    });
+    expect(summary).toContain("Storyboard: " + JSON.stringify(plan) + "\nLeft column");
+    expect(summary).toContain("Model change: " + JSON.stringify(change) + "\nExplain the switch.");
+    expect(summary).toContain("Already generating.");
+    expect(summary).not.toContain("not-for-model");
+  });
+
+  it("图片、视频由 media 和参考推导任务种类，锚点省掉 carrier 也能追加镜头", async () => {
     const { callDraftShots } = createHarness();
-    // 1) 图像改图模式 modeId='edit'，未传 taskKind -> 自动推为 image_edit
     const editRes = await callDraftShots({
-      shots: [{ prompt: "把背景改成极光雪山", model: "seedream-5-5@apimart", modeId: "edit", references: ["asset-1"] }],
+      media: "image", model: "seedream-5-5@apimart", modeId: "edit", shots: [{ prompt: "把背景改成极光雪山", references: ["asset-1"] }],
     });
     expect(editRes).toMatchObject({ ok: true });
 
-    // 2) 纯 i2v 模型传了明确 modeId='i2v'，即使冗余/惯性写了 taskKind='text_to_video'，也按 modeId 定为 image_to_video 落成
     const i2vRes = await callDraftShots({
-      shots: [{ prompt: "镜头缓缓推进", model: "gen4_turbo@runway", modeId: "i2v", taskKind: "text_to_video", references: ["asset-1"] }],
+      media: "video", model: "gen4_turbo@runway", modeId: "i2v", shots: [{ prompt: "镜头缓缓推进", references: ["asset-1"] }],
     });
     expect(i2vRes).toMatchObject({ ok: true });
 
-    // 3) 顶层 taskKind='text_to_video' 混排 anchor（不写 taskKind 且不写 storyboard.carrier）+ firstlast 镜头
+    const cards = await callDraftShots({ model: "seedream-5-5@apimart",
+      anchors: [{ kind: "character", title: "主角小林", prompt: "短发女孩，白色风衣" }] });
+    expect(cards).toMatchObject({ ok: true });
+    const operationId = (cards as { result: { operation: { operationId: string } } }).result.operation.operationId;
     const mixedRes = await callDraftShots({
-      taskKind: "text_to_video",
-      shots: [
-        { role: "anchor", title: "主角小林", prompt: "短发女孩，白色风衣", model: "seedream-5-5@apimart", storyboard: { kind: "character" } },
-        { role: "shot", title: "推门入场", prompt: "小林推门走进咖啡馆", model: "doubao-seedance-2.5@apimart", modeId: "firstlast", references: ["asset-1", "asset-2"] },
-      ],
+      operationId, media: "video", model: "doubao-seedance-2.5@apimart", modeId: "firstlast",
+      shots: [{ title: "推门入场", prompt: "小林推门走进咖啡馆", references: ["asset-1", "asset-2"] }],
     });
     expect(mixedRes).toMatchObject({ ok: true });
 
-    // 4) 跨模态重名 modeId='edit'（未指定 model、靠顶层 taskKind='image_edit' 走默认模型）：绝不被视频子表截胡到高价视频模型
+    // 图片和视频都有 edit 时不能把改图路由到视频模型。
     expect(taskKindForModeId("edit")).toBeUndefined();
     expect(taskKindForModeId("omni")).toBeUndefined();
     expect(statedShotTaskKind({ taskKind: "image_edit", modeId: "edit" })).toBe("image_edit");
     expect(statedShotTaskKind({ taskKind: "image_to_video", modeId: "omni" })).toBe("image_to_video");
 
     const topLevelImageEdit = await callDraftShots({
-      taskKind: "image_edit",
-      shots: [{ prompt: "把天空换成晚霞", modeId: "edit", references: ["asset-1"] }],
+      media: "image", modeId: "edit", shots: [{ prompt: "把天空换成晚霞", references: ["asset-1"] }],
     });
     expect(topLevelImageEdit).toMatchObject({
       ok: true,
       result: { operation: { candidate: { providerId: "apimart", modelId: "seedream-5-5", mode: "image_edit", modeId: "edit" } } },
     });
 
-    // 5) 跨供应商歧义 modeId='omni' + 顶层 taskKind='image_to_video'：保留顶层 taskKind 并成功起草，不再因剥离顶层 taskKind 而误拒
-    const draftShotsVerb = INTERNAL_VERBS.find((v) => v.name === "draft_shots")!;
-    const omniParsed = draftShotsVerb.schema.parse({
-      taskKind: "image_to_video",
-      shots: [{ prompt: "主体环绕运镜", modeId: "omni", references: ["asset-1"] }],
-    });
-    const omniTranslated = verbToTransportCall({ toolCallId: "call-omni", toolName: "draft_shots", args: omniParsed }, LANE_MODELS)!;
-    expect((omniTranslated.call.args as Record<string, unknown>).taskKind).toBe("image_to_video");
-    const omniDrafted = await callDraftShots({
-      taskKind: "image_to_video",
-      shots: [{ prompt: "主体环绕运镜", modeId: "omni", references: ["asset-1"] }],
-    });
+    const omni = { media: "video", modeId: "omni", shots: [{ prompt: "主体环绕运镜", references: ["asset-1"] }] };
+    const translated = verbToTransportCall({ toolCallId: "call-omni", toolName: "add_shots", args: omni }, LANE_MODELS)!;
+    expect(translated.call.args).toMatchObject({ shots: [{ taskKind: "image_to_video" }] });
+    const omniDrafted = await callDraftShots(omni);
     expect(omniDrafted).toMatchObject({
       ok: true,
       result: { operation: { candidate: { providerId: "apimart", modelId: "doubao-seedance-2.5", modeId: "omni" } } },
@@ -403,11 +407,11 @@ describe("Slice 1 · UI 与 Agent 同核参数解析 + 批量改多镜 + 全镜�
     expect((ipcCalls[0]!.payload as { patches: unknown[] }).patches).toHaveLength(3);
   });
 
-  it("创作者语义比例遇像素枚举模型（Seedream 等）在 aspectRatio 或 parameters.size 下均自动映射到对应比例的合法像素档", async () => {
+  it("创作者语义比例遇像素枚举模型（Seedream 等）在 aspectRatio 或 options.size 下均自动映射到对应比例的合法像素档", async () => {
     const { callDraftShots } = createHarness();
     // 顶层 aspectRatio + 分辨率档位提示 4K -> 2160x3840
     const tier4k = await callDraftShots({
-      shots: [{ prompt: "竖屏赛博街景", model: "doubao-seedream-4-5-251128@volcengine", aspectRatio: "9:16" }],
+      media: "image", model: "doubao-seedream-4-5-251128@volcengine", aspectRatio: "9:16", shots: [{ prompt: "竖屏赛博街景" }],
     });
     expect(tier4k).toMatchObject({ ok: true });
     const cand1 = ((tier4k as { result: { operation: { candidate: { parameters: Record<string, unknown> } } } }).result).operation.candidate;
@@ -415,7 +419,7 @@ describe("Slice 1 · UI 与 Agent 同核参数解析 + 批量改多镜 + 全镜�
 
     // Agent 直接写在 parameters.size = "9:16" 也能经同核几何解析映射成 "1440x2560"，不再被 enum 硬拒
     const inParams = await callDraftShots({
-      shots: [{ prompt: "竖屏赛博街景", model: "doubao-seedream-4-5-251128@volcengine", parameters: { size: "9:16" } }],
+      media: "image", model: "doubao-seedream-4-5-251128@volcengine", options: [{ name: "size", value: "9:16" }], shots: [{ prompt: "竖屏赛博街景" }],
     });
     expect(inParams).toMatchObject({ ok: true });
     const cand2 = ((inParams as { result: { operation: { candidate: { parameters: Record<string, unknown> } } } }).result).operation.candidate;
@@ -426,7 +430,7 @@ describe("Slice 1 · UI 与 Agent 同核参数解析 + 批量改多镜 + 全镜�
     const { callDraftShots } = createHarness();
     // 请求 3s，Seedance 2.5 支持 4-15s -> 吸附为 4s 并返回 adjustments
     const rangeSnap = await callDraftShots({
-      shots: [{ title: "快切开场", prompt: "海浪拍岸", model: "doubao-seedance-2.5@apimart", durationSec: 3 }],
+      media: "video", model: "doubao-seedance-2.5@apimart", shots: [{ title: "快切开场", prompt: "海浪拍岸", durationSec: 3 }],
     });
     expect(rangeSnap).toMatchObject({ ok: true });
     const res1 = (rangeSnap as { result: Record<string, unknown> }).result;
@@ -440,7 +444,7 @@ describe("Slice 1 · UI 与 Agent 同核参数解析 + 批量改多镜 + 全镜�
 
     // 请求 8s，海螺 2.3 只支持 [6, 10] -> 等距取更短省钱档 6s 并返回 adjustments
     const enumSnap = await callDraftShots({
-      shots: [{ title: "街角回眸", prompt: "霓虹雨夜回眸", model: "MiniMax-Hailuo-2.3@apimart", durationSec: 8 }],
+      media: "video", model: "MiniMax-Hailuo-2.3@apimart", shots: [{ title: "街角回眸", prompt: "霓虹雨夜回眸", durationSec: 8 }],
     });
     expect(enumSnap).toMatchObject({ ok: true });
     const res2 = (enumSnap as { result: Record<string, unknown> }).result;
@@ -449,15 +453,15 @@ describe("Slice 1 · UI 与 Agent 同核参数解析 + 批量改多镜 + 全镜�
     ]);
   });
 
-  it("解除 revise one shot per call 死锁：支持在一次 draft_shots 调用中原子批量修改多个已有镜头", async () => {
+  it("解除 revise one shot per call 死锁：支持在一次 update_shots 调用中原子批量修改多个已有镜头", async () => {
     const { callDraftShots } = createHarness();
     const created = await callDraftShots({
-      taskKind: "text_to_video",
+      media: "video", model: "doubao-seedance-2.5@apimart",
       shots: [
-        { title: "镜 1", prompt: "晨雾森林", model: "doubao-seedance-2.5@apimart", durationSec: 8 },
-        { title: "镜 2", prompt: "溪流石桥", model: "doubao-seedance-2.5@apimart", durationSec: 8 },
-        { title: "镜 3", prompt: "林间小鹿", model: "doubao-seedance-2.5@apimart", durationSec: 8 },
-        { title: "镜 4", prompt: "阳光穿透树冠", model: "doubao-seedance-2.5@apimart", durationSec: 8 },
+        { title: "镜 1", prompt: "晨雾森林", durationSec: 8 },
+        { title: "镜 2", prompt: "溪流石桥", durationSec: 8 },
+        { title: "镜 3", prompt: "林间小鹿", durationSec: 8 },
+        { title: "镜 4", prompt: "阳光穿透树冠", durationSec: 8 },
       ],
     });
     expect(created).toMatchObject({ ok: true });
@@ -466,10 +470,10 @@ describe("Slice 1 · UI 与 Agent 同核参数解析 + 批量改多镜 + 全镜�
     // 一次调用把 4 个镜头都改成 5 秒、关掉声音
     const patched = await callDraftShots({
       operationId,
-      shots: ["shot-1", "shot-2", "shot-3", "shot-4"].map((shotId) => ({
+      items: ["shot-1", "shot-2", "shot-3", "shot-4"].map((shotId) => ({
         shotId,
         durationSec: 5,
-        parameters: { generate_audio: false },
+        options: [{ name: "generate_audio", value: "false" }],
       })),
     });
     expect(patched).toMatchObject({ ok: true });
@@ -486,10 +490,10 @@ describe("Slice 1 · UI 与 Agent 同核参数解析 + 批量改多镜 + 全镜�
     const { callDraftShots } = createHarness();
     // 1) 新建多镜：第 1 镜与第 3 镜分别引用不存在的素材，一次返回两条错误
     const badCreate = await callDraftShots({
-      shots: [
-        { title: "镜 1", prompt: "改图 1", model: "seedream-5-5@apimart", modeId: "edit", references: ["missing-asset-A"] },
-        { title: "镜 2", prompt: "正常文生图", model: "seedream-5-5@apimart" },
-        { title: "镜 3", prompt: "改图 3", model: "seedream-5-5@apimart", modeId: "edit", references: ["missing-asset-C"] },
+      media: "image", model: "seedream-5-5@apimart", shots: [
+        { title: "镜 1", prompt: "改图 1", references: ["missing-asset-A"] },
+        { title: "镜 2", prompt: "正常文生图" },
+        { title: "镜 3", prompt: "改图 3", references: ["missing-asset-C"] },
       ],
     });
     expect(badCreate).toMatchObject({ ok: false });
@@ -499,16 +503,16 @@ describe("Slice 1 · UI 与 Agent 同核参数解析 + 批量改多镜 + 全镜�
 
     // 2) 批量改多镜：第 1 镜和第 3 镜 shotId 不存在，一次报全且第 2 镜不被半截修改
     const created = await callDraftShots({
-      shots: [
-        { title: "镜 1", prompt: "原提示 1", model: "seedream-5-5@apimart" },
-        { title: "镜 2", prompt: "原提示 2", model: "seedream-5-5@apimart" },
+      media: "image", model: "seedream-5-5@apimart", shots: [
+        { title: "镜 1", prompt: "原提示 1" },
+        { title: "镜 2", prompt: "原提示 2" },
       ],
     });
     const opId = ((created as { result: { operation: { operationId: string } } }).result).operation.operationId;
 
     const badPatch = await callDraftShots({
       operationId: opId,
-      shots: [
+      items: [
         { shotId: "shot-ghost-1", prompt: "改坏 1" },
         { shotId: "shot-2", prompt: "不该被写进去的半截修改" },
         { shotId: "shot-ghost-3", prompt: "改坏 3" },
@@ -615,12 +619,12 @@ describe("Slice 2 · 首轮 Ambient Context 补齐（默认模型规格 ≤350 t
 });
 
 describe("Slice 3 · Schema 防呆瘦身 + 工具说明与 Schema 一致性锁 + 原生 constrainedSampling", () => {
-  it("draft_shots 模型面移除编辑器内部膨胀字段，同时保留可选 storyboard.carrier（缺省自动补 visual，显式 text 风格锚原样保留）", () => {
-    const draftShotsVerb = INTERNAL_VERBS.find((v) => v.name === "draft_shots")!;
+  it("add_anchors 不暴露编辑器内部字段，carrier 缺省为 visual，显式 text 原样保留", () => {
+    const draftShotsVerb = INTERNAL_VERBS.find((v) => v.name === "add_anchors")!;
     const published = toPublishedJsonSchema(draftShotsVerb.schema) as {
-      properties: { shots: { items: { properties: { storyboard: { properties: Record<string, unknown>; required?: string[] } } } } };
+      properties: { anchors: { items: { properties: Record<string, unknown>; required?: string[] } } };
     };
-    const storyboardSchema = published.properties.shots.items.properties.storyboard;
+    const storyboardSchema = published.properties.anchors.items;
     const storyboardProps = storyboardSchema.properties;
     expect(storyboardProps).toHaveProperty("carrier");
     expect(storyboardSchema.required ?? []).not.toContain("carrier");
@@ -654,18 +658,11 @@ describe("Slice 3 · Schema 防呆瘦身 + 工具说明与 Schema 一致性锁 +
     expect(adaptedVisual).toMatchObject({ id: "anchor-1", kind: "character", carrier: "visual" });
 
     // 2) 显式传入合法 carrier='text'（如 C0 分镜规划纯文本风格锚）经 prepareArguments + schema 后原样保留直达分镜适配器
-    const textAnchorRaw = {
-      shots: [{
-        role: "anchor",
-        title: "统一色调",
-        prompt: "暖色低对比",
-        taskKind: "text_to_image",
-        storyboard: { kind: "style", carrier: "text", scope: "all" },
-      }],
-    };
-    const prepared = draftShotsVerb.prepareArguments ? draftShotsVerb.prepareArguments(structuredClone(textAnchorRaw)) : textAnchorRaw;
-    const parsed = draftShotsVerb.schema.parse(prepared);
-    expect(parsed.shots[0]!.storyboard).toEqual({ kind: "style", carrier: "text", scope: "all" });
+    const parsed = draftShotsVerb.schema.parse({
+      anchors: [{ title: "统一色调", prompt: "暖色低对比", kind: "style", carrier: "text", scope: "all" }],
+    });
+    const { kind, carrier, scope } = parsed.anchors[0]!;
+    expect({ kind, carrier, scope }).toEqual({ kind: "style", carrier: "text", scope: "all" });
     const adaptedText = storyboardSubjectFromCandidate(
       {
         shotId: "anchor-style",
@@ -683,7 +680,7 @@ describe("Slice 3 · Schema 防呆瘦身 + 工具说明与 Schema 一致性锁 +
           references: [],
         },
       },
-      parsed.shots[0]!.storyboard,
+      { kind, carrier, scope },
     );
     expect(adaptedText).toMatchObject({ id: "anchor-style", kind: "style", carrier: "text", scope: "all" });
   });
@@ -749,9 +746,9 @@ describe("Slice 3 · Schema 防呆瘦身 + 工具说明与 Schema 一致性锁 +
           (published.properties as Record<string, Record<string, unknown>>).plan!,
           segments,
         );
-        const okUnderShot = verb.name === "draft_shots" && hasSchemaPropertyPath(
-          ((published.properties as Record<string, { items: Record<string, unknown> }>).shots.items),
-          segments,
+        const list = ({ add_shots: "shots", add_anchors: "anchors", update_shots: "items" } as Record<string, string>)[verb.name];
+        const okUnderShot = list && hasSchemaPropertyPath(
+          (published.properties as Record<string, { items: Record<string, unknown> }>)[list]!.items, segments,
         );
         expect(okDirect || okUnderPlan || okUnderShot, `${verb.name} prose mentions "${rawPath}" which does not exist in its schema`).toBe(true);
       }
@@ -772,7 +769,7 @@ describe("Slice 3 · Schema 防呆瘦身 + 工具说明与 Schema 一致性锁 +
         }
       }
 
-      if (verb.name === "draft_shots") {
+      if (verb.name === "add_shots") {
         expect(prose).not.toContain("carrier");
         expect(prose).not.toContain("referenceBindings");
         expect(prose).not.toContain("revise one shot per call");

@@ -1,5 +1,5 @@
 {
-  "verbCount": 43,
+  "verbCount": 45,
   "tools": [
     {
       "aliasBoundInput": null,
@@ -306,7 +306,7 @@
       "aliasBoundInput": null,
       "alsoCovers": null,
       "contractId": "generation.context.read",
-      "description": "Read the models the user has connected: each model's modes, parameters with allowed values, and reference slots. Before choosing a model or any parameter in draft_shots, and when the user asks which models can do something. It cannot connect a model or take an API key (start_model_setup). Never invent a model name — copy the exact full name returned here. kind (image, video or audio) narrows the catalog; model (a full name from the list) returns that one model in full. Nothing changes; it only reads.",
+      "description": "Read the models the user has connected: each model's modes, parameters with allowed values, and reference slots. Before choosing a model or any parameter in add_shots, add_anchors or update_shots, and when the user asks which models can do something. It cannot connect a model or take an API key (start_model_setup). Never invent a model name — copy the exact full name returned here. kind (image, video or audio) narrows the catalog; model (a full name from the list) returns that one model in full. Nothing changes; it only reads.",
       "effect": "read",
       "effectGroups": null,
       "examples": [
@@ -345,7 +345,7 @@
             "type": "string"
           },
           "model": {
-            "description": "Full name of one model to read in full — the same name this verb returns and draft_shots takes.",
+            "description": "Full name of one model to read in full — the same name this verb returns and add_shots, add_anchors or update_shots takes.",
             "pattern": "\\S",
             "type": "string"
           }
@@ -597,7 +597,7 @@
       "aliasBoundInput": null,
       "alsoCovers": null,
       "contractId": "document.write",
-      "description": "Write prose at the cursor, over the selection or at document end. The user asks you to write, rewrite, tighten or extend script text. Never write a diff, a summary of the change, or a plan to write later. Not for shot prompts (draft_shots). Read the selection first (read_script) unless the user told you exactly what to replace. content is the exact text; where is cursor, selection or end.",
+      "description": "Write prose at the cursor, over the selection or at document end. The user asks you to write, rewrite, tighten or extend script text. Never write a diff, a summary of the change, or a plan to write later. Not for shot prompts (add_shots, add_anchors, update_shots). Read the selection first (read_script) unless the user told you exactly what to replace. content is the exact text; where is cursor, selection or end.",
       "effect": "reversible_local",
       "effectGroups": null,
       "examples": [
@@ -657,7 +657,7 @@
       "aliasBoundInput": null,
       "alsoCovers": null,
       "contractId": "generation.plan",
-      "description": "Create or update image, video, audio or 3D shot drafts in the project; document plans are saved without automatic canvas placement. Whenever the user asks to make, draw, render, regenerate, restyle or re-time any media — including a single image — or to split text into shots, add shots, or change a shot's prompt, model, parameters or references. Drafts and draft edits are saved locally. Call generate only if the user explicitly asks to generate this turn. Not for links, groups or layout (arrange_canvas), not for hand-made artifacts (make_artifact), not for staging or camera references (stage_shot). For anchor role, include storyboard with kind (character/scene/prop/style); title names the anchor and prompt describes it. Shot continuity details (anchorIds, keyframe, ffDesc, lfDesc, motionDesc) also go in storyboard. A top-level taskKind is the default for shots that omit their own; model is a full name copied from list_models. No operationId: new plan (same-request calls add to it unless newPlan). operationId + shots without shotId: append. operationId + shots with shotId: revise one or more existing shots in one call, sending only changed fields per shot (title/role are fixed). This local change cannot be undone in Nomi. This local edit grants no new spending permission; use the tool result for any generation status.",
+      "description": "Write new shots, stills or clips, as drafts in a plan. The user asks to make, draw or film something new, to split text into shots, or to add shots to a plan. Written shots and cards change with update_shots. Someone or somewhere that recurs needs add_anchors first. Not for links or layout (arrange_canvas), hand-made artifacts (make_artifact) or staging and camera references (stage_shot). Call generate only if the user asks to generate this turn. One item per shot in story order. Settings beside shots apply to all of them. A length, ratio or value the model lacks becomes its nearest one, and a setting it lacks is left out; the answer lists both, so tell the user. This local change cannot be undone in Nomi. This local edit grants no new spending permission; use the tool result for any generation status.",
       "effect": "reversible_local",
       "effectGroups": [
         "canvas-node-creation"
@@ -665,28 +665,28 @@
       "examples": [
         {
           "arguments": {
+            "aspectRatio": "16:9",
+            "media": "video",
+            "options": [
+              {
+                "name": "resolution",
+                "value": "720p"
+              }
+            ],
             "shots": [
               {
-                "model": "image-1@apimart",
-                "prompt": "sunrise over the sea, wide shot, warm light",
-                "taskKind": "text_to_image",
-                "title": "Opening"
+                "durationSec": 5,
+                "prompt": "远景，雨夜街口，镜头缓慢推近一盏路灯",
+                "title": "雨夜街口"
+              },
+              {
+                "durationSec": 4,
+                "prompt": "近景，手推开店门，暖光涌出",
+                "title": "推门"
               }
             ]
           },
-          "when": "One opening still:"
-        },
-        {
-          "arguments": {
-            "operationId": "op-1",
-            "shots": [
-              {
-                "prompt": "夜景，霓虹灯下的街道",
-                "shotId": "shot-3"
-              }
-            ]
-          },
-          "when": "Change one existing shot's prompt:"
+          "when": "Write two new shots."
         }
       ],
       "execution": {
@@ -694,9 +694,9 @@
       },
       "internalGroup": "generation",
       "mcpTransportFields": null,
-      "name": "draft_shots",
+      "name": "add_shots",
       "nextAction": "none",
-      "profileReason": "mcpHandwrittenTransport",
+      "profileReason": "headlessHost",
       "profiles": [
         "internal"
       ],
@@ -704,63 +704,95 @@
         "Read before you write: use only IDs read in this conversation.",
         "When YOU compose a node prompt (the user asked you to write or polish it, or only described an idea): high-quality generation prompt, in the SAME language as the user (Chinese user → Chinese prompt). Write it as a STRUCTURED skeleton, not a run-on sentence. When the user supplied the exact prompt text, copy it verbatim instead and add nothing (no extra atmosphere, light or style words). The skeleton:\n- character/scene reference card: stable appearance/environment description + unified style keywords (neutral full-body pose for a character, empty wide establishing shot for a scene; no plot action).\n- image / keyframe shot: scene·time·light → subject·action·expression → shot language (wide / close-up / low-angle…) → style keywords.\n- video shot: camera move (push / pull / pan / track…) → on-screen action progression → rhythm & duration feel; do NOT restate the static keyframe description.\nKeep the same subject's appearance description consistent across shots. agent-artifact nodes carry no prompt: send an empty string."
       ],
-      "promptSnippet": "Create or update image, video, audio or 3D shot drafts in the project; document plans are saved without automatic canvas placement.",
+      "promptSnippet": "Write new shots, stills or clips, as drafts in a plan.",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
-          "newPlan": {
-            "description": "Only if the user asks for a separate plan.",
-            "type": "boolean"
-          },
-          "operationId": {
-            "description": "Plan id from a draft_shots result.\nmaxLength=160.",
+          "aspectRatio": {
+            "description": "Such as 16:9, or auto",
             "pattern": "\\S",
             "type": "string"
           },
-          "shots": {
-            "description": "The shots to create or update.",
+          "firstFrameModel": {
+            "description": "Image model for firstFramePrompt",
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "media": {
+            "description": "Stills or clips",
+            "enum": [
+              "image",
+              "video"
+            ],
+            "type": "string"
+          },
+          "modeId": {
+            "description": "From list_models; default fits the references",
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "model": {
+            "description": "Full model name; default the user's own",
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "operationId": {
+            "description": "Plan to add to, or \"new\" for a separate one; default this request's plan\nmaxLength=160.",
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "options": {
+            "description": "Other settings of the model, such as resolution",
             "items": {
               "additionalProperties": false,
               "properties": {
-                "aspectRatio": {
-                  "description": "e.g. 16:9 or auto.",
+                "name": {
+                  "description": "As list_models prints it",
+                  "pattern": "\\S",
                   "type": "string"
+                },
+                "value": {
+                  "description": "As text",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name",
+                "value"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "shots": {
+            "description": "In story order",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "anchorIds": {
+                  "description": "Cards from add_anchors this shot shows",
+                  "items": {
+                    "pattern": "\\S",
+                    "type": "string"
+                  },
+                  "type": "array"
                 },
                 "durationSec": {
-                  "description": "Clip length in seconds; omit for stills. The only place for length, never parameters.",
-                  "exclusiveMinimum": 0,
-                  "maximum": 600,
+                  "description": "Seconds",
                   "type": "number"
                 },
-                "modeId": {
-                  "description": "Mode id from list_models; it decides taskKind.",
-                  "pattern": "\\S",
+                "firstFramePrompt": {
+                  "description": "Make this still first, then animate it\nmaxLength=8000.",
+                  "pattern": "[\\s\\S]",
                   "type": "string"
-                },
-                "model": {
-                  "description": "Model full name from list_models; omit for the user's default.",
-                  "pattern": "\\S",
-                  "type": "string"
-                },
-                "parameters": {
-                  "additionalProperties": {
-                    "type": [
-                      "string",
-                      "number",
-                      "boolean",
-                      "null"
-                    ]
-                  },
-                  "description": "Profile values but length/ratio; revisions change named keys only, null deletes.",
-                  "type": "object"
                 },
                 "prompt": {
-                  "description": "Prompt in the user's language; required for a new shot.\nmaxLength=8000.",
-                  "pattern": "\\S",
+                  "description": "What is seen, how it moves and is shot, in the user's language\nmaxLength=8000.",
+                  "pattern": "[\\s\\S]",
                   "type": "string"
                 },
                 "references": {
-                  "description": "Asset ids from look_at_media. To reuse another shot's look use storyboard.anchorIds, not a shot id.",
+                  "description": "Asset ids from look_at_media",
                   "items": {
                     "pattern": "\\S",
                     "type": "string"
@@ -768,164 +800,35 @@
                   "maxItems": 30,
                   "type": "array"
                 },
-                "role": {
-                  "description": "anchor = a character/scene/style reference card reused by other shots; shot (default) = a numbered shot.",
-                  "enum": [
-                    "anchor",
-                    "shot"
-                  ],
-                  "type": "string"
-                },
-                "shotId": {
-                  "description": "Shot id to revise; omit for a new shot.\nmaxLength=160.",
+                "sceneId": {
+                  "description": "Same for shots of one scene",
                   "pattern": "\\S",
-                  "type": "string"
-                },
-                "storyboard": {
-                  "additionalProperties": false,
-                  "description": "Original storyboard fields; anchors require kind (character/scene/prop/style); shots may set anchorIds or keyframe.",
-                  "properties": {
-                    "anchorIds": {
-                      "description": "Reused anchor ids",
-                      "items": {
-                        "type": "string"
-                      },
-                      "type": "array"
-                    },
-                    "carrier": {
-                      "description": "Visual or text guidance",
-                      "enum": [
-                        "visual",
-                        "text"
-                      ],
-                      "type": "string"
-                    },
-                    "dynamicFeatures": {
-                      "description": "Clothing, accessories and temporary state; may vary between shots and do not define identity.",
-                      "type": "string"
-                    },
-                    "ffDesc": {
-                      "description": "First-frame description",
-                      "type": "string"
-                    },
-                    "keyframe": {
-                      "additionalProperties": false,
-                      "description": "Independent keyframe",
-                      "properties": {
-                        "enabled": {
-                          "description": "Enable",
-                          "type": "boolean"
-                        },
-                        "modeId": {
-                          "description": "Mode",
-                          "type": "string"
-                        },
-                        "model": {
-                          "description": "Model full name from list_models",
-                          "pattern": "\\S",
-                          "type": "string"
-                        },
-                        "prompt": {
-                          "description": "Prompt",
-                          "type": "string"
-                        }
-                      },
-                      "type": "object"
-                    },
-                    "kind": {
-                      "description": "Anchor category",
-                      "enum": [
-                        "character",
-                        "scene",
-                        "prop",
-                        "style"
-                      ],
-                      "type": "string"
-                    },
-                    "lfDesc": {
-                      "description": "Last-frame description",
-                      "type": "string"
-                    },
-                    "motionDesc": {
-                      "description": "Frame-to-frame motion",
-                      "type": "string"
-                    },
-                    "sceneId": {
-                      "description": "Scene id; omit when the story has no scene grouping.",
-                      "pattern": "[\\s\\S]",
-                      "type": "string"
-                    },
-                    "scope": {
-                      "description": "All or selected",
-                      "enum": [
-                        "all",
-                        "selective"
-                      ],
-                      "type": "string"
-                    },
-                    "staticFeatures": {
-                      "description": "Identity features that must remain consistent across shots, such as face shape, hair, bone structure and distinguishing marks.",
-                      "type": "string"
-                    },
-                    "variants": {
-                      "description": "Variants or states of the same anchor; omit when none are needed.",
-                      "items": {
-                        "type": "string"
-                      },
-                      "type": "array"
-                    },
-                    "variationType": {
-                      "description": "Variation strength",
-                      "enum": [
-                        "large",
-                        "medium",
-                        "small"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "type": "object"
-                },
-                "taskKind": {
-                  "description": "What to make. Omit when model or modeId decides it; otherwise required.",
-                  "enum": [
-                    "text_to_image",
-                    "image_edit",
-                    "text_to_video",
-                    "image_to_video"
-                  ],
                   "type": "string"
                 },
                 "title": {
-                  "description": "Short human title in the user's language, shown on the canvas node and spend card.\nmaxLength=120.",
-                  "pattern": "\\S",
-                  "type": "string"
-                },
-                "variantId": {
-                  "description": "From list_models variants.",
+                  "description": "Short, in the user's language\nmaxLength=120.",
                   "pattern": "\\S",
                   "type": "string"
                 }
               },
+              "required": [
+                "prompt"
+              ],
               "type": "object"
             },
             "maxItems": 40,
             "minItems": 1,
             "type": "array"
           },
-          "taskKind": {
-            "description": "Default taskKind for shots that set none.",
-            "enum": [
-              "text_to_image",
-              "image_edit",
-              "text_to_video",
-              "image_to_video"
-            ],
+          "variantId": {
+            "description": "From list_models",
+            "pattern": "\\S",
             "type": "string"
           }
         },
         "required": [
-          "shots"
+          "shots",
+          "media"
         ],
         "type": "object"
       }
@@ -934,7 +837,403 @@
       "aliasBoundInput": null,
       "alsoCovers": null,
       "contractId": "generation.plan",
-      "description": "Request generation of a draft under the user's approval policy and report whether generation started. Right after draft_shots, when the user asked to generate; or when they ask to generate existing drafts (\"run all six\": name them in shotIds). Never to get a price — look_at_canvas already carries unit prices. Never when the user said \"don't generate yet\". It does not grant new spending permission; the existing approval policy controls execution. To change a shot first use draft_shots. operationId is the id returned by draft_shots; shotIds names the shots for the card. Direct mode auto-approves generation unless a safety check requires a spend confirmation card. Submitted charges are not undoable. Request mode always requires confirmation. When the user sees a priced confirmation card, this call waits for him. The result reports approval, dismissal, or a new message that withdraws the quote. Say generation started only when the result says so. This request does not itself prove canvas placement.",
+      "description": "Write reference cards for a character, place, prop or style that several shots share. Before the shots that show them; then name the returned ids in anchorIds of add_shots. For a one-off, describe it in the shot with add_shots. Written cards change with update_shots. Not for links or layout (arrange_canvas), hand-made artifacts (make_artifact) or staging (stage_shot). Each card is one picture; carrier text keeps it as words. Settings beside anchors apply to all of them. This local change cannot be undone in Nomi. This local edit grants no new spending permission; use the tool result for any generation status.",
+      "effect": "reversible_local",
+      "effectGroups": [
+        "canvas-node-creation"
+      ],
+      "examples": [
+        {
+          "arguments": {
+            "anchors": [
+              {
+                "kind": "character",
+                "prompt": "二十多岁女生，齐肩黑发，米色风衣，正面半身，纯色背景",
+                "staticFeatures": "齐肩黑发，左眉有一颗痣",
+                "title": "小林"
+              }
+            ]
+          },
+          "when": "Create a recurring character."
+        }
+      ],
+      "execution": {
+        "timeoutMs": 60000
+      },
+      "internalGroup": "generation",
+      "mcpTransportFields": null,
+      "name": "add_anchors",
+      "nextAction": "none",
+      "profileReason": "headlessHost",
+      "profiles": [
+        "internal"
+      ],
+      "promptGuidelines": [
+        "Read before you write: use only IDs read in this conversation.",
+        "When YOU compose a node prompt (the user asked you to write or polish it, or only described an idea): high-quality generation prompt, in the SAME language as the user (Chinese user → Chinese prompt). Write it as a STRUCTURED skeleton, not a run-on sentence. When the user supplied the exact prompt text, copy it verbatim instead and add nothing (no extra atmosphere, light or style words). The skeleton:\n- character/scene reference card: stable appearance/environment description + unified style keywords (neutral full-body pose for a character, empty wide establishing shot for a scene; no plot action).\n- image / keyframe shot: scene·time·light → subject·action·expression → shot language (wide / close-up / low-angle…) → style keywords.\n- video shot: camera move (push / pull / pan / track…) → on-screen action progression → rhythm & duration feel; do NOT restate the static keyframe description.\nKeep the same subject's appearance description consistent across shots. agent-artifact nodes carry no prompt: send an empty string."
+      ],
+      "promptSnippet": "Write reference cards for a character, place, prop or style that several shots share.",
+      "publishedJsonSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "anchors": {
+            "description": "Cards",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "carrier": {
+                  "description": "A picture, or words only",
+                  "enum": [
+                    "visual",
+                    "text"
+                  ],
+                  "type": "string"
+                },
+                "dynamicFeatures": {
+                  "description": "Clothes and state",
+                  "type": "string"
+                },
+                "kind": {
+                  "description": "What it is",
+                  "enum": [
+                    "character",
+                    "scene",
+                    "prop",
+                    "style"
+                  ],
+                  "type": "string"
+                },
+                "prompt": {
+                  "description": "Plain look, no action\nmaxLength=8000.",
+                  "pattern": "[\\s\\S]",
+                  "type": "string"
+                },
+                "references": {
+                  "description": "Asset ids from look_at_media",
+                  "items": {
+                    "pattern": "\\S",
+                    "type": "string"
+                  },
+                  "maxItems": 30,
+                  "type": "array"
+                },
+                "scope": {
+                  "description": "Every shot, or only shots naming it",
+                  "enum": [
+                    "all",
+                    "selective"
+                  ],
+                  "type": "string"
+                },
+                "staticFeatures": {
+                  "description": "Looks that never change",
+                  "type": "string"
+                },
+                "title": {
+                  "description": "Name in the story\nmaxLength=120.",
+                  "pattern": "\\S",
+                  "type": "string"
+                },
+                "variants": {
+                  "description": "Other looks",
+                  "items": {
+                    "pattern": "\\S",
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "kind",
+                "title",
+                "prompt"
+              ],
+              "type": "object"
+            },
+            "maxItems": 40,
+            "minItems": 1,
+            "type": "array"
+          },
+          "aspectRatio": {
+            "description": "Such as 16:9, or auto",
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "modeId": {
+            "description": "From list_models; default fits the references",
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "model": {
+            "description": "Full model name; default the user's own",
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "operationId": {
+            "description": "Plan to add to, or \"new\" for a separate one; default this request's plan\nmaxLength=160.",
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "options": {
+            "description": "Other settings of the model, such as resolution",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "name": {
+                  "description": "As list_models prints it",
+                  "pattern": "\\S",
+                  "type": "string"
+                },
+                "value": {
+                  "description": "As text",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name",
+                "value"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "variantId": {
+            "description": "From list_models",
+            "pattern": "\\S",
+            "type": "string"
+          }
+        },
+        "required": [
+          "anchors"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "aliasBoundInput": null,
+      "alsoCovers": null,
+      "contractId": "generation.plan",
+      "description": "Change written shots or cards. The user asks to change the prompt, title, length, ratio, model, settings or references of one shot or many. New shots go through add_shots. Links and layout go through arrange_canvas, words in a text node through write_node_text. Only the fields you write change. Each item has its own values, so different shots can change differently in one call. shotId comes from look_at_canvas or the last answer. reset puts a field or setting back to default. A prompt or list replaces the old one; options change by name. This local change cannot be undone in Nomi. This local edit grants no new spending permission; use the tool result for any generation status.",
+      "effect": "reversible_local",
+      "effectGroups": null,
+      "examples": [
+        {
+          "arguments": {
+            "items": [
+              {
+                "durationSec": 5,
+                "prompt": "近景，她抬头看向窗外，手停在杯沿",
+                "shotId": "shot-3"
+              },
+              {
+                "aspectRatio": "9:16",
+                "shotId": "shot-5"
+              }
+            ]
+          },
+          "when": "Change two existing shots."
+        }
+      ],
+      "execution": {
+        "timeoutMs": 60000
+      },
+      "internalGroup": "generation",
+      "mcpTransportFields": null,
+      "name": "update_shots",
+      "nextAction": "none",
+      "profileReason": "headlessHost",
+      "profiles": [
+        "internal"
+      ],
+      "promptGuidelines": [
+        "Read before you write: use only IDs read in this conversation.",
+        "When YOU compose a node prompt (the user asked you to write or polish it, or only described an idea): high-quality generation prompt, in the SAME language as the user (Chinese user → Chinese prompt). Write it as a STRUCTURED skeleton, not a run-on sentence. When the user supplied the exact prompt text, copy it verbatim instead and add nothing (no extra atmosphere, light or style words). The skeleton:\n- character/scene reference card: stable appearance/environment description + unified style keywords (neutral full-body pose for a character, empty wide establishing shot for a scene; no plot action).\n- image / keyframe shot: scene·time·light → subject·action·expression → shot language (wide / close-up / low-angle…) → style keywords.\n- video shot: camera move (push / pull / pan / track…) → on-screen action progression → rhythm & duration feel; do NOT restate the static keyframe description.\nKeep the same subject's appearance description consistent across shots. agent-artifact nodes carry no prompt: send an empty string."
+      ],
+      "promptSnippet": "Change written shots or cards.",
+      "publishedJsonSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "description": "One per shot",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "anchorIds": {
+                  "description": "Whole new list",
+                  "items": {
+                    "pattern": "\\S",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "aspectRatio": {
+                  "description": "Such as 16:9, or auto",
+                  "pattern": "\\S",
+                  "type": "string"
+                },
+                "card": {
+                  "additionalProperties": false,
+                  "description": "Only for cards",
+                  "properties": {
+                    "carrier": {
+                      "description": "A picture, or words only",
+                      "enum": [
+                        "visual",
+                        "text"
+                      ],
+                      "type": "string"
+                    },
+                    "dynamicFeatures": {
+                      "description": "Clothes and state",
+                      "type": "string"
+                    },
+                    "scope": {
+                      "description": "Every shot, or only shots naming it",
+                      "enum": [
+                        "all",
+                        "selective"
+                      ],
+                      "type": "string"
+                    },
+                    "staticFeatures": {
+                      "description": "Looks that never change",
+                      "type": "string"
+                    },
+                    "variants": {
+                      "description": "Other looks",
+                      "items": {
+                        "pattern": "\\S",
+                        "type": "string"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                },
+                "durationSec": {
+                  "description": "Seconds",
+                  "type": "number"
+                },
+                "firstFrameModel": {
+                  "description": "Image model for that still",
+                  "pattern": "\\S",
+                  "type": "string"
+                },
+                "firstFramePrompt": {
+                  "description": "Make this still first\nmaxLength=8000.",
+                  "pattern": "[\\s\\S]",
+                  "type": "string"
+                },
+                "media": {
+                  "description": "Turn into a still or a clip",
+                  "enum": [
+                    "image",
+                    "video"
+                  ],
+                  "type": "string"
+                },
+                "modeId": {
+                  "description": "From list_models; default fits the references",
+                  "pattern": "\\S",
+                  "type": "string"
+                },
+                "model": {
+                  "description": "Full model name; default the user's own",
+                  "pattern": "\\S",
+                  "type": "string"
+                },
+                "options": {
+                  "description": "Other settings of the model, such as resolution",
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "name": {
+                        "description": "As list_models prints it",
+                        "pattern": "\\S",
+                        "type": "string"
+                      },
+                      "value": {
+                        "description": "As text",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "value"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "prompt": {
+                  "description": "Whole new prompt\nmaxLength=8000.",
+                  "pattern": "[\\s\\S]",
+                  "type": "string"
+                },
+                "references": {
+                  "description": "Whole new list",
+                  "items": {
+                    "pattern": "\\S",
+                    "type": "string"
+                  },
+                  "maxItems": 30,
+                  "type": "array"
+                },
+                "reset": {
+                  "description": "Fields or settings",
+                  "items": {
+                    "pattern": "\\S",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "sceneId": {
+                  "description": "Scene",
+                  "pattern": "\\S",
+                  "type": "string"
+                },
+                "shotId": {
+                  "description": "Shot, card or canvas node id",
+                  "pattern": "\\S",
+                  "type": "string"
+                },
+                "title": {
+                  "description": "New title\nmaxLength=120.",
+                  "pattern": "\\S",
+                  "type": "string"
+                },
+                "variantId": {
+                  "description": "From list_models",
+                  "pattern": "\\S",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "shotId"
+              ],
+              "type": "object"
+            },
+            "maxItems": 40,
+            "minItems": 1,
+            "type": "array"
+          },
+          "operationId": {
+            "description": "Plan the ids belong to; not needed for node ids\nmaxLength=160.",
+            "pattern": "\\S",
+            "type": "string"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "aliasBoundInput": null,
+      "alsoCovers": null,
+      "contractId": "generation.plan",
+      "description": "Request generation of a draft under the user's approval policy and report whether generation started. After add_shots, add_anchors or update_shots, when the user asked to generate; or when they ask to generate existing drafts (\"run all six\": name them in shotIds). Never to get a price — look_at_canvas already carries unit prices. Never when the user said \"don't generate yet\". It does not grant new spending permission; the existing approval policy controls execution. To change a shot first use update_shots. operationId is the plan id from add_shots, add_anchors or update_shots; shotIds names the shots for the card. Direct mode auto-approves generation unless a safety check requires a spend confirmation card. Submitted charges are not undoable. Request mode always requires confirmation. When the user sees a priced confirmation card, this call waits for him. The result reports approval, dismissal, or a new message that withdraws the quote. Say generation started only when the result says so. This request does not itself prove canvas placement.",
       "effect": "reversible_local",
       "effectGroups": null,
       "examples": [
@@ -962,7 +1261,7 @@
         "additionalProperties": false,
         "properties": {
           "operationId": {
-            "description": "The operationId returned by draft_shots.\nmaxLength=160.",
+            "description": "The operationId returned by add_shots, add_anchors or update_shots.\nmaxLength=160.",
             "pattern": "\\S",
             "type": "string"
           },
@@ -987,7 +1286,7 @@
       "aliasBoundInput": null,
       "alsoCovers": null,
       "contractId": "canvas.write",
-      "description": "Link existing nodes as references or tidy layout. The user asks to connect, link or tidy. It cannot create shots or any generating node — such a request is rejected and draft_shots is named instead. Not for hand-authored artifacts (make_artifact) or staging and camera references (stage_shot). links[] (fromId, toId, role) connect existing nodes; tidy true re-lays out the canvas (optionally one categoryId). All ids from look_at_canvas.",
+      "description": "Link existing nodes as references or tidy layout. The user asks to connect, link or tidy. It cannot create shots or any generating node — such a request is rejected and points to add_shots or add_anchors. Not for hand-authored artifacts (make_artifact) or staging and camera references (stage_shot). links[] (fromId, toId, role) connect existing nodes; tidy true re-lays out the canvas (optionally one categoryId). All ids from look_at_canvas.",
       "effect": "reversible_local",
       "effectGroups": [
         "canvas-node-creation"
@@ -1079,7 +1378,7 @@
       "aliasBoundInput": null,
       "alsoCovers": null,
       "contractId": "canvas.write",
-      "description": "Add your own SVG, HTML, Markdown, table or text to the canvas. The user wants a chart, table, mood board, comparison sheet or diagram that you can author directly without a generation model. Not for images or video that need a model (draft_shots), not for links or layout (arrange_canvas), not for staging references (stage_shot). fileType, title and content; the content is the whole file.",
+      "description": "Add your own SVG, HTML, Markdown, table or text to the canvas. The user wants a chart, table, mood board, comparison sheet or diagram that you can author directly without a generation model. Not for images or video that need a model (add_shots or add_anchors), not for links or layout (arrange_canvas), not for staging references (stage_shot). fileType, title and content; the content is the whole file.",
       "effect": "reversible_local",
       "effectGroups": [
         "canvas-node-creation"
@@ -1146,7 +1445,7 @@
       "aliasBoundInput": null,
       "alsoCovers": null,
       "contractId": "canvas.write",
-      "description": "Replace or append node text for free without generation. The user asks you to write or revise the words inside a text node. Not for shot prompts (draft_shots), the script (write_script) or new nodes (make_artifact); never to start generation. nodeId of a text node from look_at_canvas; text is the exact body; mode replace (default) or append.",
+      "description": "Replace or append node text for free without generation. The user asks you to write or revise the words inside a text node. Not for shot prompts (add_shots, add_anchors, update_shots), the script (write_script) or new nodes (make_artifact); never to start generation. nodeId of a text node from look_at_canvas; text is the exact body; mode replace (default) or append.",
       "effect": "reversible_local",
       "effectGroups": null,
       "examples": [
@@ -1206,7 +1505,7 @@
       "aliasBoundInput": null,
       "alsoCovers": null,
       "contractId": "director.write",
-      "description": "Build or change a 3D-BOX director plan; Nomi compiles a gray 3D preview with blocking and cameras and attaches it to the shot as reference video. The user describes a scene, blocking or camera coverage, or asks to change part of an existing preview. Not for producing the final shot: once the user approves the preview, that is generate. Not for prompt edits or new shots (draft_shots), links or layout (arrange_canvas), or hand-made artifacts (make_artifact). Create: plan (+ target.shotId). Change: target.directorNodeId, baseRevision and edits from look_at_canvas or the last stage_shot result.",
+      "description": "Build or change a 3D-BOX director plan; Nomi compiles a gray 3D preview with blocking and cameras and attaches it to the shot as reference video. The user describes a scene, blocking or camera coverage, or asks to change part of an existing preview. Not for producing the final shot: once the user approves the preview, that is generate. Not for prompt edits (update_shots) or creating shots and cards (add_shots, add_anchors), links or layout (arrange_canvas), or hand-made artifacts (make_artifact). Create: plan (+ target.shotId). Change: target.directorNodeId, baseRevision and edits from look_at_canvas or the last stage_shot result.",
       "effect": "reversible_local",
       "effectGroups": [
         "canvas-node-creation"
@@ -2052,7 +2351,7 @@
                 "type": "string"
               },
               "shotId": {
-                "description": "Attach preview to this look_at_canvas or draft_shots shot.\nmaxLength=160.",
+                "description": "Attach preview to this look_at_canvas or add_shots shot.\nmaxLength=160.",
                 "pattern": "\\S",
                 "type": "string"
               }

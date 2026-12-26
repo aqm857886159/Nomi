@@ -7,7 +7,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { BOARD_NAME, BOARD_NAMES, BOARD_STATES, PEER_REGISTRY_REQUIRED_FROM, checkBoardManifest, checkBoundarySheet, checkElementComponents, checkPeerRegistry, checkPeerRegistryFile, checkPriorArt, checkPrBoardClaims, compareBoardManifests, findDatedBoards, formatBoardDebtReport, listBoardManifests, loadLegacyComponentBaseline, loadManifests, loadPeerRegistry, makeReferrerScanner, matchBoardActiveWork, parsePrBoardClaims, runBoardParity, summarizeBoardDebt } from './check-board-parity.mjs'
+import { BRAND_REQUIRED_FROM, BOARD_NAME, BOARD_NAMES, BOARD_STATES, PEER_REGISTRY_REQUIRED_FROM, checkBoardManifest, checkBoundarySheet, checkBrand, checkBrandPlacesRegistry, checkElementComponents, checkPeerRegistry, checkPeerRegistryFile, checkPriorArt, checkPrBoardClaims, compareBoardManifests, findDatedBoards, formatBoardDebtReport, listBoardManifests, loadLegacyComponentBaseline, loadManifests, loadPeerRegistry, makeReferrerScanner, matchBoardActiveWork, parsePrBoardClaims, runBoardParity, summarizeBoardDebt } from './check-board-parity.mjs'
+import { BRAND_PLACES } from '../src/design/brandPlaces.mts'
 import { makeTempDir } from './_test-temp.mjs'
 const base = () => ({
   board: 'Main',
@@ -916,6 +917,110 @@ describe('用户拍板来源只查相对共同祖先新增或修改的板', () =
     for (const source of ['https://github.com/aqm857886159/Nomi/issues/2108#issuecomment-7963225323', '见 D-1127-new-card-default']) {
       write('PromptSlashMenu', { approver: '用户', source })
       assert.deepEqual(await check(), [])
+    }
+  })
+})
+
+describe('R18 品牌规则（一题三问，2026-12-27 起的板必填 brand）', () => {
+  it('登记表本身：src/design/brandPlaces.mts 合法（shows / as / why）且能拦截非法条目', () => {
+    assert.deepEqual(checkBrandPlacesRegistry(BRAND_PLACES), [])
+    const bad = {
+      a: { shows: 'badge', why: '错类型' },
+      b: { shows: 'figure', why: '缺 as' },
+      c: { shows: 'logo', as: 'head', why: 'logo 不能写 as' },
+      d: { shows: 'none', why: '   ' },
+    }
+    const out = checkBrandPlacesRegistry(bad).join('\n')
+    assert.match(out, /a\.shows 非法/)
+    assert.match(out, /b 是 figure，as 必须是/)
+    assert.match(out, /c 不是 figure，不能写 as/)
+    assert.match(out, /d 缺 why/)
+  })
+
+  it('例 1（红）：「存提示词」按钮挂着 N → 未登记，红', () => {
+    assert.equal(Object.hasOwn(BRAND_PLACES, 'savePrompt'), false)
+    const errors = checkBrand({ board: 'PromptSave', manifest: { brand: { shows: 'logo', place: 'savePrompt' } }, date: BRAND_REQUIRED_FROM })
+    assert.match(errors.join('\n'), /savePrompt.*未在 src\/design\/brandPlaces\.mts 登记/)
+  })
+
+  it('例 2（红）：新加一个 /showcase/ 页面族，没登记 → 红', () => {
+    assert.equal(Object.hasOwn(BRAND_PLACES, 'siteShowcase'), false)
+    const errors = checkBrand({ board: 'SiteShowcase', manifest: { brand: { shows: 'figure', place: 'siteShowcase' } }, date: BRAND_REQUIRED_FROM })
+    assert.match(errors.join('\n'), /siteShowcase.*未在 src\/design\/brandPlaces\.mts 登记/)
+  })
+
+  it('例 3（红）：新样张清单不写 brand → 红，且报错里直接印一题三问', () => {
+    const out = checkBrand({ board: 'FreshBoard', manifest: {}, date: BRAND_REQUIRED_FROM }).join('\n')
+    assert.match(out, /必须写 brand: \{ shows, place 或 why \}/)
+    assert.match(out, /1\. 创作者这一刻在担心吗/)
+    assert.match(out, /2\. 这一屏已经有一个纸人了吗/)
+    assert.match(out, /3\. 这里是谁在说话/)
+    assert.match(out, /纸人旁边一定有 Nomi 这个名字/)
+  })
+
+  it('例 4（红）：花钱确认卡里放纸人 → 未登记，红（编译期拦截随 #125 第二步落地）', () => {
+    assert.equal(Object.hasOwn(BRAND_PLACES, 'spendConfirm'), false)
+    const errors = checkBrand({ board: 'SpendConfirm', manifest: { brand: { shows: 'figure', place: 'spendConfirm' } }, date: BRAND_REQUIRED_FROM })
+    assert.match(errors.join('\n'), /spendConfirm.*未在 src\/design\/brandPlaces\.mts 登记/)
+  })
+
+  it('例 5（登记表结构）：聊天面板里全身和头分别登记为两档（同一状态互斥推导随 #125 第二步落地）', () => {
+    assert.deepEqual(BRAND_PLACES.panelGreeting, { shows: 'figure', as: 'full', why: '新开一段聊天，还没说话' })
+    assert.deepEqual(BRAND_PLACES.panelHeader, { shows: 'figure', as: 'head', why: '聊起来以后，说明它在做什么' })
+  })
+
+  it('例 6（绿）：价格页写 none「只讲价钱」→ 绿', () => {
+    assert.deepEqual(BRAND_PLACES.sitePricing, { shows: 'none', why: '只讲价钱' })
+    assert.deepEqual(checkBrand({ board: 'SitePricing', manifest: { brand: { shows: 'none', why: '只讲价钱' } }, date: BRAND_REQUIRED_FROM }), [])
+    assert.deepEqual(checkBrand({ board: 'SitePricing', manifest: { brand: { shows: 'none', place: 'sitePricing', why: '只讲价钱' } }, date: BRAND_REQUIRED_FROM }), [])
+    assert.deepEqual(checkBrand({ board: 'SitePricing', manifest: { brand: { shows: 'none', place: 'sitePricing' } }, date: BRAND_REQUIRED_FROM }), [])
+  })
+
+  it('例 7（绿）：设置页一个小改动写 none「设置里不放」→ 绿，一行就过', () => {
+    assert.deepEqual(checkBrand({ board: 'SettingsTweak', manifest: { brand: { shows: 'none', why: '设置里不放' } }, date: BRAND_REQUIRED_FROM }), [])
+  })
+
+  it('例 8（绿）：旧样张（12-27 以前）不追溯 → 绿；写了错的照样红', () => {
+    assert.deepEqual(checkBrand({ board: 'OldBoard', manifest: {}, date: '2026-12-26' }), [])
+    assert.deepEqual(checkBrand({ board: 'OldBoard', manifest: {}, date: '2026-12-26-brand-figure' }), [])
+    assert.deepEqual(checkBrand({ board: 'OldBoard', manifest: { approvedOn: '2026-12-26' } }), [])
+    assert.match(checkBrand({ board: 'OldBoard', manifest: { brand: { shows: 'logo', place: 'corner' } }, date: '2026-12-26' }).join('\n'), /登记的是 figure/)
+  })
+
+  it('日期边界与字段校验：目录名带后缀、approvedOn 兜底、shows 与登记表不一致、空 none / 空 brand → 红', () => {
+    assert.match(checkBrand({ board: 'Suffixed', manifest: {}, date: '2026-12-27-showcase' }).join('\n'), /必须写 brand/)
+    assert.match(checkBrand({ board: 'ByApproved', manifest: { approvedOn: '2026-12-28' } }).join('\n'), /必须写 brand/)
+    assert.match(checkBrand({ board: 'Mismatch', manifest: { brand: { shows: 'figure', place: 'topBar' } }, date: BRAND_REQUIRED_FROM }).join('\n'), /登记的是 logo/)
+    assert.match(checkBrand({ board: 'NoWhy', manifest: { brand: { shows: 'none' } }, date: BRAND_REQUIRED_FROM }).join('\n'), /必须写 why/)
+    assert.match(checkBrand({ board: 'BlankWhy', manifest: { brand: { shows: 'none', why: '  ' } }, date: BRAND_REQUIRED_FROM }).join('\n'), /必须写 why/)
+    assert.match(checkBrand({ board: 'NoPlace', manifest: { brand: { shows: 'figure' } }, date: BRAND_REQUIRED_FROM }).join('\n'), /必须写已登记的 place/)
+    assert.match(checkBrand({ board: 'BadShows', manifest: { brand: { shows: 'mascot', place: 'corner' } }, date: BRAND_REQUIRED_FROM }).join('\n'), /brand\.shows 非法/)
+    assert.deepEqual(checkBrand({ board: 'Corner', manifest: { brand: { shows: 'figure', place: 'corner' } }, date: BRAND_REQUIRED_FROM }), [])
+    assert.deepEqual(checkBrand({ board: 'TopBar', manifest: { brand: { shows: 'logo', place: 'topBar' } }, date: BRAND_REQUIRED_FROM }), [])
+    assert.deepEqual(checkBrand({ board: 'Handbook', manifest: { brand: { shows: 'wordmark', place: 'handbook' } }, date: BRAND_REQUIRED_FROM }), [])
+  })
+
+  it('真跑 runBoardParity：2026-12-27 新板缺 brand 必红（含一题三问），2026-12-26 旧板不红', async () => {
+    const root = makeTempDir('bp-r18-')
+    try {
+      const main = path.join(root, 'main-day'); fs.mkdirSync(main)
+      const priorArt = [
+        { kind: 'same-surface', product: 'LibTV', absent: '查了公开页面' },
+        { url: 'https://brand.github.com/graphic-elements/mascots', takeaway: 'a', decisionImpact: 'b' },
+        { url: 'https://buck.co/work/notion-ai', takeaway: 'c', decisionImpact: 'd' },
+      ]
+      for (const [day, name] of [['2026-12-26', 'Old'], ['2026-12-27', 'Fresh']]) {
+        fs.mkdirSync(path.join(root, day))
+        fs.writeFileSync(path.join(root, day, `${name}.board.json`), JSON.stringify({
+          board: name, stage: 'built', priorArt, boundarySheet: { none: '固定按钮' }, appearsIn: { none: '一处' }, priorDecisions: { notFound: '首次' }, elements: [], functionCensus: [],
+        }))
+      }
+      const errors = await runBoardParity({ dir: main, root })
+      assert.ok(errors.some((e) => /^\[Fresh\].*必须写 brand/.test(e)), errors.join('\n'))
+      assert.ok(errors.some((e) => /^\[Fresh\][\s\S]*1\. 创作者这一刻在担心吗/.test(e)), errors.join('\n'))
+      assert.ok(!errors.some((e) => e.startsWith('[Old]')), errors.join('\n'))
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true })
     }
   })
 })

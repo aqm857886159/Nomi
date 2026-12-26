@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { installModelNameSourceLookup } from "../modelArchetypes";
+import { settingReceipt } from "../../capabilityCore/generationAuthoredSettings";
 import { setCatalogRowLookup } from "../../capabilityCore/modelAdmissionSchema";
 import { describeDraftCanvasLanding, draftCanvasLandingOf, summarizeDraftedShotsForModel } from "./draftCanvasLanding";
 
@@ -23,6 +24,18 @@ const summaryOf = (landing: unknown) => summarizeDraftedShotsForModel(drafted(la
 const videoLine = (summary: string) => summary.split("\n").find((line) => line.includes("Shot 2")) ?? "";
 
 describe("回执读画布上真实的边（#29）", () => {
+  it("只改视频镜头，保留实际镜号和未改的锚点引用，不重报旁镜与旧扣费状态", () => {
+    const result = { ...drafted({ state: "placed", shotCount: 2, nodes,
+      edges: [{ anchorNodeId: "n-a1", shotNodeId: "n-v1" }],
+      editEffects: [{ ...nodes[0], effect: "withheld" }, { ...nodes[1], effect: "running" }],
+    }), ...settingReceipt([{ shotId: "v1" }]) };
+    const text = summarizeDraftedShotsForModel(result)!;
+    expect(videoLine(text)).toContain("references=1");
+    expect(text).toContain("next run");
+    expect(text).not.toMatch(/n-a1|not charged|Anchor 1/);
+    expect(JSON.stringify(result)).toBe(JSON.stringify(drafted(result.canvasLanding)));
+  });
+
   it("edges 解析：报了边就读边；没报就是 undefined（不是空数组）", () => {
     expect((draftCanvasLandingOf({ canvasLanding: { state: "placed", shotCount: 2, nodes } }) as { edges?: unknown } | undefined)?.edges).toBeUndefined();
     expect((draftCanvasLandingOf({ canvasLanding: { state: "placed", shotCount: 2, nodes, edges: [] } }) as { edges?: unknown } | undefined)?.edges).toEqual([]);

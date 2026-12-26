@@ -156,3 +156,12 @@ export function TimelineClipHead({ clip, name, duration, left, width, height, se
     </div>
   )
 }
+
+/** 拖着的时候「落到哪」那句话，全时间轴一个样子：从素材面板拖进来和在时间轴里挪动 / 复制都用它。 */
+export function TimelineDragHint({ offset = 0, children }: { offset?: number; children: React.ReactNode }): JSX.Element {
+  return (
+    <span className="pointer-events-none absolute left-1.5 top-1/2 z-30 -translate-y-1/2 whitespace-nowrap rounded-nomi-sm bg-nomi-ink px-2 py-[3px] text-caption leading-[18px] tabular-nums text-nomi-paper" style={{ marginLeft: offset }} data-timeline-track-feedback>
+      {children}
+    </span>
+  )
+}

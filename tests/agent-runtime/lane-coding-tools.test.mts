@@ -24,7 +24,7 @@ import {
   type LaneCodingToolName,
 } from '../../electron/agentLane/laneCodingTools.mjs';
 import {
-  evaluateLaneToolBudget, laneToolMenu, LANE_TOOL_REQUEST_TOOL_NAME, LANE_CODING_TOOL_GROUP,
+  evaluateLaneToolBudget, LANE_TOOL_SCHEMA_TOKEN_CEILING, laneToolMenu, LANE_TOOL_REQUEST_TOOL_NAME, LANE_CODING_TOOL_GROUP,
 } from '../../electron/agentLane/laneToolGroups.mjs';
 import { laneSandboxVendorPaths, openLaneSandbox, sandboxPolicyFor,
   type LaneBashOperations, type SandboxManagerLike }
@@ -466,7 +466,7 @@ test('预算判定两条各挡各的（先证会红：R17）', () => {
 
 test('B1c the full resident catalog has no report-only budget exemption', () => {
   assert.equal(evaluateLaneToolBudget({ alwaysOnCount: 12,
-    combinations: [{ label: 'all resident', toolNames: [], estimatedTokens: 10001 }],
+    combinations: [{ label: 'all resident', toolNames: [], estimatedTokens: LANE_TOOL_SCHEMA_TOKEN_CEILING + 1 }],
   }).length, 1);
 });
 

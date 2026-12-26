@@ -3,7 +3,7 @@
 // 说明书那一半是 `verbs/readVerbs.ts` 的 `look_at_canvas` 与 `verbs/writeVerbs.ts` 的
 // `arrange_canvas` / `make_artifact` / `stage_shot`。动词参数 → 契约 `CanvasWriteInput` 的翻译住在声明上
 // （`verbs/verbSemanticInput.ts` 的 `canvasWriteInputOf`，两个 profile 共用），这里只执行。
-// 造生成类节点的入口**不在这里**——那只归 `draft_shots`；三个画布写动词的 `prepareArguments` 已在 ajv 之前
+// 造生成类节点的入口**不在这里**——那只归 `add_shots`；三个画布写动词的 `prepareArguments` 已在 ajv 之前
 // 把这种意图按 `wrong_verb` 拒掉。
 import { canvasReadResultSchema, type CanvasReadResult } from "../shared/agentCapabilities/canvasRead";
 import { type CanvasWriteInput, type CanvasWriteResult } from "../shared/agentCapabilities/canvasWrite";

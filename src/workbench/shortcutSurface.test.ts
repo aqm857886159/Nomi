@@ -28,7 +28,7 @@ function modZ(): KeyboardEvent {
   return event as KeyboardEvent
 }
 
-const CONTEXT = { hasSelection: false, hasPrimaryClip: false, hasSelectedTextClip: false, splitMode: false }
+const CONTEXT = { hasSelection: false, hasPrimaryClip: false, splitMode: false, hasPlayer: true }
 
 afterEach(() => resetShortcutSurfaceForTest())
 

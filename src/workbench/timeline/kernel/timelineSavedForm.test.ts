@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-import type { TimelineClip } from '../timelineTypes'
+import { trackAccepts, type TimelineClip } from '../timelineTypes'
 import { editTimeline, validateTimeline } from './timelineKernel'
 import type { TimelineOperation } from './timelineOperationRules'
 import { useWorkbenchStore } from '../../workbenchStore'
@@ -378,7 +378,21 @@ describe('改过之后存盘再载入', () => {
         movesChecked += 1
       }
       expect(load(saveTimeline(timeline, null))).toEqual(timeline)
-      expect(timeline.tracks.map((track) => [...new Set(track.clips.map((item) => item.type))])).toEqual([['image'], ['video'], ['audio']])
+      expect(timeline.tracks.slice(0, 3).map((track) => [track.id, track.type])).toEqual([
+        ['imageTrack', 'visual'],
+        ['videoTrack', 'visual'],
+        ['audioTrack', 'audio'],
+      ])
+      const [imageTrack, videoTrack, ...audioTracks] = timeline.tracks
+      const clipTypes = (clips: TimelineClip[]) => [...new Set(clips.map((item) => item.type))]
+      expect([['image'], []]).toContainEqual(clipTypes(imageTrack.clips))
+      expect([['video'], []]).toContainEqual(clipTypes(videoTrack.clips))
+      for (const track of audioTracks) {
+        expect(track.type).toBe('audio')
+        expect([['audio'], []]).toContainEqual(clipTypes(track.clips))
+      }
+      for (const track of audioTracks.slice(1)) expect(track.id).toMatch(/^audioTrack-\d+$/)
+      expect(timeline.tracks.every((track) => track.clips.every((item) => trackAccepts(track, item.type)))).toBe(true)
     }
     // 每种操作都真的做成过几次，不是一路被拒绝
     expect([...accepted.keys()].sort()).toEqual(['duplicate', 'move', 'place', 'remove', 'shift', 'split', 'text add', 'text edit', 'trim'])

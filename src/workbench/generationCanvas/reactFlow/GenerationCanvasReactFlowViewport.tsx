@@ -27,6 +27,7 @@ import type { CanvasFrameInteraction } from '../components/GroupFrame'
 import type { CanvasFrameRect } from '../model/canvasFrameBounds'
 import type { ConnectionAnchorSide } from '../store/canvasStoreTypes'
 import { getSelectedBounds } from '../components/generationCanvasGeometry'
+import { useGenerationPageLayerActive } from '../../generation/pageLayerContext'
 import type { CanvasGroupToolbarModel } from '../components/CanvasGroupToolbar'
 import type { GenerationFlowEdge, GenerationFlowNode } from './generationCanvasReactFlowAdapter'
 import type { GraphViewport } from '../../workbenchStore'
@@ -45,6 +46,10 @@ import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { selectSelectedContactSheetCount } from '../components/useCanvasGroupActions'
 import { useGenerationCanvasReactFlowProjection, type CanvasFlowProjectionInput } from './useGenerationCanvasReactFlowProjection'
+
+// 内核自己接的键只在画布在台前时开着：它挂在 document 上、藏起来照样拦默认动作（剪辑页按空格曾因此放不了）。
+// 在台前时空格平移、⌘ 缩放用内核默认值；删除键恒关（deleteKeyCode），归画布自己那套。
+const OFF_STAGE_KERNEL_KEYS = { selectionKeyCode: null, multiSelectionKeyCode: null, panActivationKeyCode: null, zoomActivationKeyCode: null }
 
 type GenerationCanvasReactFlowViewportProps = {
   /** 投影的结构输入（不含选区）：选区在这一层自己订阅，画布壳不因选中重渲。 */
@@ -253,6 +258,7 @@ export function GenerationCanvasReactFlowViewport({
   const wheelGestures = canvasWheelGestureProps(useCanvasGestureScheme())
   const occlusion = useCanvasChromeOcclusionController()
   const kernelAriaLabels = useCanvasKernelAriaLabels()
+  const onStage = useGenerationPageLayerActive()
   return (
     <ReactFlow
           style={CANVAS_LAYER_CSS_VARS}
@@ -280,6 +286,7 @@ export function GenerationCanvasReactFlowViewport({
       connectOnClick={false}
       selectionKeyCode="Shift"
       multiSelectionKeyCode="Shift"
+      {...(onStage ? null : OFF_STAGE_KERNEL_KEYS)}
       // 扫到就算选中（2026-06-14 §B2 拍板的 AABB 相交语义）。内核默认是 Full＝必须整张卡
       // 落进框里，用户得把框拉得比卡还大——迁移时漏传这颗，走查还被改写去迁就它。
       selectionMode={SelectionMode.Partial}

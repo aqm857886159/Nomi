@@ -737,9 +737,29 @@
       "symbol": "DRAFT_SHOT_FIELD_MAP",
       "anchor": {
         "path": "electron/shared/agentCapabilities/verbs/draftShotsProjection.ts",
-        "symbol": "draftShotToPlanShot"
+        "symbol": "projectShotWrite"
       },
-      "reason": "2026-09-18 晚投影铺开：一镜的字段对应表（DRAFT_SHOT_FIELD_MAP）被取代成一个有类型的显式变换。那条不变量一个字没变——三处形状变化（嵌套层级 / 拍平 / 参考素材身份由宿主补）与「信封字段落不进候选 patch」都在新锚里，而且 #813 开通的「shotId 提到 plan patch 信封上」也跟着搬了（draftShotsPatchEnvelope，同文件）。原表连同 verbFieldMap.ts 的 DSL 一起删掉。"
+      "reason": "2026-09-18 晚投影铺开时 DRAFT_SHOT_FIELD_MAP 改锚为 draftShotToPlanShot；2026-12-25 拆分为 add_shots / add_anchors / update_shots 三动词后，同文件将 draftShotToPlanShot 收口为共享的 projectShotWrite（仍全量解构并通过 unhandled satisfies Record<string, never> 编译期防漏，durationSec / aspectRatio / references / model 与 patch 寻址 shotId 映射不变量不变）。"
+    },
+    {
+      "contract": "docs/fixes/2026-09-18-draft-shots-drops-declared-model-identity.root-cause.json",
+      "path": "electron/agentLane/laneVerbTransport.ts",
+      "symbol": "draftShotToPlanShot",
+      "anchor": {
+        "path": "electron/shared/agentCapabilities/verbs/draftShotsProjection.ts",
+        "symbol": "projectShotWrite"
+      },
+      "reason": "2026-12-25 draft_shots 拆分为 add_shots / add_anchors / update_shots，原 laneVerbTransport.ts 的 draftShotToPlanShot 已收口到 draftShotsProjection.ts 的 projectShotWrite；模型名仍经 resolveModelForTask 查表换回 providerId/modelId（缺失/歧义当场拒收），全部模型字段解构后落入 Record<string, never> 编译期防静默丢字段。"
+    },
+    {
+      "contract": "docs/fixes/2026-09-18-verb-transport-translation-derived.root-cause.json",
+      "path": "electron/shared/agentCapabilities/verbs/draftShotsProjection.ts",
+      "symbol": "draftShotToPlanShot",
+      "anchor": {
+        "path": "electron/shared/agentCapabilities/verbs/draftShotsProjection.ts",
+        "symbol": "projectShotWrite"
+      },
+      "reason": "2026-12-25 draft_shots 拆分为 add_shots / add_anchors / update_shots 后，同文件内的结构有损投影 draftShotToPlanShot 改名并收口为共享的 projectShotWrite；全字段解构 + unhandled satisfies Record<string, never> 与目标类型取自宿主 schema 的不变量原样保留。"
     },
     {
       "contract": "docs/fixes/2026-09-18-agent-storyboard-single-ledger.root-cause.json",

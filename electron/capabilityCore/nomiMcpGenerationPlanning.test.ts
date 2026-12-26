@@ -629,9 +629,7 @@ describe("MCP semantic generation planning journey", () => {
     const firstPayload = previewOutcome(firstPreview) as { recommendation: { recommendations: Array<{ modeId: string }> }; contract: { contractHash: string } };
     expect(firstPayload.recommendation.recommendations[0]?.modeId).toBe("omni");
 
-    // 调用方**点名**了一个这个模型不接受的参数（`trajectory`）。旧行为是静默丢掉它、计划照样成功
-    // ——于是模型以为自己控制了运镜，实际发出去的请求里根本没有这一项。
-    // 2026-09-22 起这一档在**点名那一刻**就拒（存量残留才走清理+上报，见 preview）。
+    // 调用方传了这个模型不接受的参数（`trajectory`）：不再整单拒绝，而是丢掉该未知键并在回执 `clearedParameters` 中明示。
     const named = await harness.call(24, "tools/call", {
       name: "nomi_operation_plan",
       arguments: {
@@ -647,19 +645,17 @@ describe("MCP semantic generation planning journey", () => {
         },
       },
     });
-    const rejectionText = JSON.stringify(named);
-    expect(rejectionText).toContain("trajectory");
-    expect(rejectionText).toContain("unknown_parameter");
-    // 合法键清单要跟着一起到模型眼前，否则它下一轮还得猜。
-    expect(rejectionText).toContain("allowedKeys");
+    const namedResult = named.result as { isError?: boolean; structuredContent?: { nomiOutcome?: Record<string, unknown> } };
+    expect(namedResult.isError).not.toBe(true);
+    expect(namedResult.structuredContent?.nomiOutcome).toMatchObject({ clearedParameters: ["trajectory"] });
     expect(runTask).not.toHaveBeenCalled();
 
-    // **拒了就不许落盘**：被拒的那一次 patch 不能留下半张脸（模式换了、参数没换那种）。
-    // 草稿原样停在上一次成功的样子，模型改对之后重发即可。
+    // 不接受的参数不能落盘：被清掉的键不会出现在草稿里，其余合法修改正常保存。
     const stored = repository.read("project-1", operationId!)!.generationPlan;
-    expect(stored).toMatchObject({ state: "draft", candidate: { revision: 1, mode: "image-to-video", parameters: { duration: 5 } } });
+    expect(stored).toMatchObject({ state: "draft", candidate: { revision: 2, mode: "firstlast", parameters: { duration: 8 } } });
+    expect((stored as { candidate?: { parameters?: Record<string, unknown> } }).candidate?.parameters).not.toHaveProperty("trajectory");
 
-    // 改对之后同一条路照常放行——拒绝不是把这条草稿判死。
+    // 后续再次 patch 同一条路照常放行，revision 接着递增。
     const fixed = await harness.call(26, "tools/call", {
       name: "nomi_operation_plan",
       arguments: {
@@ -682,7 +678,7 @@ describe("MCP semantic generation planning journey", () => {
     expect(firstPayload.contract.contractHash).toBe(firstHash);
     expect(secondPayload.contract.contractHash).toBe(await harness.lastPreviewHash());
     expect(await harness.lastPreviewHash()).not.toBe(firstHash);
-    expect(repository.read("project-1", operationId!)!.generationPlan).toMatchObject({ state: "draft", candidate: { revision: 2, mode: "firstlast" } });
+    expect(repository.read("project-1", operationId!)!.generationPlan).toMatchObject({ state: "draft", candidate: { revision: 3, mode: "firstlast" } });
   });
 
   it("walks the real GUI catalog profiles through model, mode, reference and parameter switches", async () => {
@@ -784,13 +780,14 @@ describe("MCP semantic generation planning journey", () => {
 
     await expect(handler({ capability: "plan", params: { operationId, patch: { variantId: "ghost" } }, lease: verifiedLease }))
       .rejects.toThrow("变体 ghost 不属于");
-    // `fast` 变体不支持 1080p。调用方**点名**了它，所以拒在点名那一刻（plan），
-    // 不再等到 preview —— 存量残留才走 preview 的清理+上报那一档。
+    // `fast` 变体不支持 1080p：不再在 plan 时整单拒绝，而是自动落到该变体可用的 720p 并在回执 `adjustments` 中明示。
     await expect(handler({
       capability: "plan",
       params: { operationId, patch: { variantId: "fast", parameters: { duration: 6, resolution: "1080p" } } },
       lease: verifiedLease,
-    })).rejects.toThrow("parameters.resolution");
+    })).resolves.toMatchObject({
+      adjustments: [expect.objectContaining({ field: "resolution", requested: "1080p", applied: "720p" })],
+    });
 
     await harness.call(338, "tools/call", {
       name: "nomi_operation_plan",

@@ -25,9 +25,9 @@ process.env.NOMI_WALK_UNPRICED_MODEL = '1'
 /** 未知价写成 0 的几种样子：三种可能（免费 / 算不出 / 真的零元）里，只有印 0 会被读成「这次免费」。 */
 const ZERO = /[¥￥$]\s?0(?!\d)|0\.00/
 const present = createPresenter('S_UNPRICED')
+const IMAGE = `${FIXTURE_APIMART_TOKEN_MODEL}@${FIXTURE_APIMART_VENDOR}`
 const prism = (line) => (tag) => [{
-  title: `${tag} 六棱柱`, prompt: `${tag} ${line}`, taskKind: 'text_to_image',
-  model: `${FIXTURE_APIMART_TOKEN_MODEL}@${FIXTURE_APIMART_VENDOR}`, parameters: {},
+  title: `${tag} 六棱柱`, prompt: `${tag} ${line}`,
 }]
 
 /** ① 卡上一句价格的话都没有，主按钮「生成」可点，没有任何 0。 */
@@ -52,7 +52,7 @@ try {
   await openCanvas(win)
 
   // ── ① 卡上说的是「什么都不说」，不是「免费」──
-  const { card, operationId, turnDone } = await present(walk, win, { locale: 'zh-CN', kind: 'image', shots: prism('一个悬浮的六棱柱，柔和的演播室灯光') })
+  const { card, operationId, turnDone } = await present(walk, win, { locale: 'zh-CN', kind: 'image', model: IMAGE, shots: prism('一个悬浮的六棱柱，柔和的演播室灯光') })
   const cardProbe = await proveProbe(card, '算不出价的付费卡照样摆在介入槽里')
   await assertNoPriceWords(card, 'zh-CN')
   expect(walk.fixture.images, '卡还没按之前，一次供应商生成都没发生').toHaveLength(0)
@@ -89,7 +89,7 @@ try {
   // ── ③ 英文：再摆一张新卡（上面那张已经按过、收起来了，要看的是「未知价待决」那一档的英文长相）──
   await win.evaluate(() => localStorage.setItem('nomi:locale:v1', 'en'))
   await win.reload()
-  const en = await present(walk, win, { locale: 'en', kind: 'image', shots: prism('A floating hexagonal prism, soft studio lighting') })
+  const en = await present(walk, win, { locale: 'en', kind: 'image', model: IMAGE, shots: prism('A floating hexagonal prism, soft studio lighting') })
   await assertNoPriceWords(en.card, 'en')
   await walk.snap('unknown-price-card-en')
   // EN 这张只是来看长相的；看完就答（「取消」），让等它的那个回合收尾。
