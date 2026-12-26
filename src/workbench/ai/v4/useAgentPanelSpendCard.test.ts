@@ -47,7 +47,7 @@ vi.mock('../../generation/list/generationListModelLabels', () => {
   const optionOf = (node: { meta?: Record<string, unknown> } | undefined) => (node?.meta?.modelKey === 'img-model'
     ? { value: 'img-model', label: 'Img Model', vendor: 'acme', modelKey: 'img-model' }
     : undefined)
-  return { useNodeModelOption: () => optionOf, useModelLabels: () => (node: never) => optionOf(node)?.label ?? '' }
+  return { useModelLabels: () => (node: never) => optionOf(node)?.label ?? '' }
 })
 
 import i18n from '../../../i18n'

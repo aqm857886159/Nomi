@@ -40,11 +40,8 @@ import type { AgentModelEntry } from '../../../../../electron/shared/agentCapabi
 import { getVendorPreference } from '../../../api/vendorPreferenceApi'
 import i18n from '../../../../i18n'
 import { findModelOptionByIdentifier } from '../../../../config/modelOptionResolvers'
-import { modelOptionDisplayLabel } from '../../../common/useDedupedModelSelect'
-import { archetypeChoiceInMeta } from '../../../../../electron/shared/modelArchetypes'
-import { currentArchetypeVariant } from '../../../generationCanvas/nodes/controls/archetypeMeta'
+import { chosenModelLabel } from '../../../generation/list/generationListModelLabels'
 import { controlDisplayValue } from '../../../generationCanvas/nodes/composerHeadlineSummary'
-import { resolveArchetypeForOption } from '../../../generationCanvas/nodes/nodeModelArchetype'
 import { savedModelName } from '../../../generationCanvas/nodes/retiredModelChip'
 import { storyboardComposerControls } from '../shotRow/storyboardComposerModel'
 
@@ -358,8 +355,7 @@ export async function draftModelLine(draft: RowDraft | undefined): Promise<strin
   const options = await preloadModelOptions(kind, 'any-published').catch(() => [])
   const option = findModelOptionByIdentifier(options, modelKey, modelVendor)
   if (!option) return savedModelName(modelVendor, modelKey)
-  const archetype = resolveArchetypeForOption(option, { variantId: archetypeChoiceInMeta(meta).variantId, modelId: option.modelKey })
-  const name = modelOptionDisplayLabel(options, option, archetype ? currentArchetypeVariant(archetype, meta)?.id : undefined)
+  const name = chosenModelLabel(options, option, meta)
   const resolution = storyboardComposerControls(option, meta, kind).find((control) => control.key === 'resolution')
   return [name, resolution && controlDisplayValue(resolution, meta, i18n.t('generationCommon.parameters.auto'))].filter(Boolean).join(' · ')
 }

@@ -31,7 +31,7 @@ import { useSendCostUnit } from '../../generationCanvas/spend/sendCostUnitStore'
 import { nodeSelectedModelAddress } from '../../generationCanvas/nodes/controls/parameterControlModel'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { formatStoryboardShotLabel, storyboardLabelSource } from '../../generation/list/storyboardLabels'
-import { useNodeModelOption } from '../../generation/list/generationListModelLabels'
+import { useModelLabels } from '../../generation/list/generationListModelLabels'
 import { resolveStoryboardShotLabel } from '../../../../electron/shared/canvas/storyboardShotLabel'
 import { nodePointerSummaryFacts } from '../pointer/nodePointerFace'
 import { revealNodeFromChat } from '../pointer/revealNodeFromChat'
@@ -123,7 +123,7 @@ export function useAgentPanelSpendCard(read: PendingSpendRead | undefined): Agen
   const bareMemo = React.useRef<SignatureMemo | null>(null)
   const bareKey = useGenerationCanvasStore((state) => (canvasReady && undecidedIds ? bareSignature(state, undecidedIds, bareMemo) : ''))
   const designs = useWorkbenchStore((state) => state.storyboardDesignsByDocumentId)
-  const optionOf = useNodeModelOption()
+  const modelLabel = useModelLabels()
   // 逐镜价：每一镜问的就是它发送键问的那一份请求（同一条 IPC、同一个价目主人），印法也跟着键上选的单位走。
   const priced = useNodesPricePreview(nodeIds)
   const [priceUnit] = useSendCostUnit()
@@ -131,8 +131,7 @@ export function useAgentPanelSpendCard(read: PendingSpendRead | undefined): Agen
   const facts = React.useMemo<readonly SpendCardShotFacts[]>(() => (shots ?? []).map((shot, index) => {
     const node = nodes[index]
     const label = node ? resolveStoryboardShotLabel(node, storyboardLabelSource(designs)) : null
-    const option = optionOf(node)
-    const summary = nodePointerSummaryFacts(node, option?.label ?? '')
+    const summary = nodePointerSummaryFacts(node, modelLabel(node))
     const address = node ? nodeSelectedModelAddress(node.meta || {}) : null
     const precheck = shot.offer === 'undecided' && shot.nodeId ? blocked.get(shot.nodeId) : undefined
     const pricedItem = node ? priced?.[index] : undefined
@@ -151,7 +150,7 @@ export function useAgentPanelSpendCard(read: PendingSpendRead | undefined): Agen
       ...(precheck ? { blocked: precheck } : {}),
       ...(bare ? { bare } : {}),
     }
-  }), [shots, nodes, canvasReady, designs, optionOf, blocked, bareKey, priced, t])
+  }), [shots, nodes, canvasReady, designs, modelLabel, blocked, bareKey, priced, t])
 
   // ── 卡上这一下的状态（只有「在路上」与「正在停」两样，其余全读宿主与节点）──
   const [busy, setBusy] = React.useState(false)
