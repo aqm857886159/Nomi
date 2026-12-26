@@ -177,10 +177,8 @@ try {
 
   // 6) 解绑：09-30 出站合同起 @ 绑定落在 shot.referenceBindings；删掉提示词里的 @ 胶囊，
   //    dropBindingsForUrls 同步从 referenceBindings 与参考缩略条撤掉它，而磁盘上的 assets/upload.png 仍在。
-  await expect.poll(() => {
-    const bindings = readSavedPlan().shots[0]?.referenceBindings?.image_ref ?? []
-    return bindings.some((b) => b.url.includes('upload.png'))
-  }, { timeout: stationTimeout(), message: '插入上传 @ 胶囊后 referenceBindings 未持久化 upload.png' }).toBe(true)
+  const savedReferences = () => JSON.stringify(readSavedPlan().shots[0]?.referenceBindings ?? {})
+  await expect.poll(savedReferences, { timeout: stationTimeout(), message: '插入上传 @ 胶囊后，存盘的参考里没有 upload.png' }).toContain('upload.png')
   const mentionChips = row.locator('[data-storyboard-mention-chip="true"]')
   const chipsBefore = await mentionChips.count()
   if (chipsBefore < 3) failures.push(`解绑前提示词里应有 3 枚 @ 胶囊（某镜结果 / 素材库 / 上传），实为 ${chipsBefore}`)
@@ -190,10 +188,7 @@ try {
   await win.keyboard.press('Backspace')
   await expect(mentionChips, '删胶囊后提示词里的 @ 胶囊没有少一枚').toHaveCount(chipsBefore - 1)
   await expect(row.locator('[data-storyboard-ref-thumb]'), '删 @ 胶囊后参考缩略条没有同步减少').toHaveCount(thumbsBefore - 1)
-  await expect.poll(() => {
-    const bindings = readSavedPlan().shots[0]?.referenceBindings?.image_ref ?? []
-    return bindings.some((b) => b.url.includes('upload.png'))
-  }, { timeout: stationTimeout(), message: '删 @ 后 referenceBindings 仍保留 upload.png（解绑未生效）' }).toBe(false)
+  await expect.poll(savedReferences, { timeout: stationTimeout(), message: '删 @ 后存盘的参考里还留着 upload.png（解绑没生效）' }).not.toContain('upload.png')
   if (!fs.existsSync(path.join(projectRoot, 'assets', 'upload.png'))) failures.push('解绑应只移除绑定，却把素材源 upload.png 删了')
   await snap('06-unbound-reference.png')
 

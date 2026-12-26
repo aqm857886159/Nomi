@@ -342,7 +342,7 @@ test('读 docs/ 下的资料、点名 --out 刷新留档、付费脚本和手动
   for (const code of green) assert.deepEqual(await evidenceDirHits(code), [], code)
   const docsWrite = "const EVIDENCE_DIR = path.join(REPO_ROOT, 'docs/evidence/x/paid')\nfs.writeFileSync(path.join(EVIDENCE_DIR, 'report.json'), text)"
   // 付费脚本、走查没用到的手动出图脚本：留档进仓库是它们的本职，不归这条管。
-  for (const file of ['tests/ux/agent-image-input-real.paid.mjs', 'tests/ux/b5-density-component-evidence.mjs']) assert.deepEqual(await evidenceDirHits(docsWrite, file), [], file)
+  for (const file of ['tests/ux/agent-image-input-real.paid.mjs', 'tests/ux/marketing-home.visual.mjs']) assert.deepEqual(await evidenceDirHits(docsWrite, file), [], file)
 })
 
 /** 源码里把 tests/ux/shots/<dir> 当落点的地方：字符串里含 shots/<dir>，或参数里 'shots' 后面紧跟 '<dir>'（注释不算）。 */
