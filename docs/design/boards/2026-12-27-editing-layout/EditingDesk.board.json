@@ -581,7 +581,7 @@
         "loading",
         "error"
       ],
-      "component": "src/workbench/ai/v4/AgentPanelV4Panel.tsx",
+      "component": "src/workbench/ai/v4/AgentPanelV4ReceiptExchange.tsx",
       "status": "in-progress",
       "owner": "I-edit-layout-329（本 PR）",
       "anchor": "未定",
@@ -852,7 +852,7 @@
         "selected",
         "disabled"
       ],
-      "component": "src/workbench/ai/v4/AgentPanelV4Receipt.tsx",
+      "component": "src/workbench/ai/v4/AgentPanelV4ReceiptExchange.tsx",
       "status": "in-progress",
       "owner": "I-edit-layout-329（本 PR）",
       "anchor": "未定",
