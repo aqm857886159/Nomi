@@ -2138,6 +2138,30 @@
       "path": "electron/shared/agentCapabilities/modelFacingToolRegistry.ts",
       "symbol": "modelToolShowsReviewCard",
       "reason": "时间轴改动不再先问（设计卡 docs/plan/2026-12-23-agent-timeline-no-ask.md）：「这个工具应用前先给审阅卡」这一类工具整类没有了，回答它的函数随最后一个使用者删掉。面板认计划卡改为只看调用里有没有分镜行。"
+    },
+    {
+      "contract": "docs/fixes/2026-09-02-gates-stamp-contract-drift.root-cause.json",
+      "path": "scripts/check-hook-behavior.mjs",
+      "symbol": "checkHookBehavior",
+      "reason": "四桶预推送减负退役冗余脚本 check-hook-behavior.mjs，其钩子结构与底线校验由 check:claude-hooks 与 pre-push-structure 唯一承接。"
+    },
+    {
+      "contract": "docs/fixes/2026-09-02-push-gate-command-parsing.root-cause.json",
+      "path": "scripts/check-hook-behavior.mjs",
+      "symbol": "checkCommandDetection / checkSecretGuard",
+      "reason": "四桶预推送减负退役冗余脚本 check-hook-behavior.mjs，其钩子结构与密钥守卫由 check:claude-hooks 与 check:secrets 唯一承接。"
+    },
+    {
+      "contract": "docs/fixes/2026-09-24-windows-main-guard-silent-green.root-cause.json",
+      "path": "scripts/check-main-guard.mjs",
+      "symbol": "scanSource",
+      "reason": "四桶预推送减负将主进程可移植性检查折叠进 ESLint 规则 w2-main-guard/portable（scripts/eslint-rules/w2-folded-guards.mjs），同提交删除独立脚本 check-main-guard.mjs。"
+    },
+    {
+      "contract": "docs/fixes/2026-11-24-ci-contracts-worktree-immutability.root-cause.json",
+      "path": "scripts/check-hook-behavior.mjs",
+      "symbol": "checkSettingsGuards",
+      "reason": "四桶预推送减负退役冗余脚本 check-hook-behavior.mjs，工作树不可变检查由 run-gates-contracts 门岗链与 check:claude-hooks 唯一承接。"
     }
   ],
   "unverified": [

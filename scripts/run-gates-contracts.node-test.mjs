@@ -125,11 +125,11 @@ test('a successful step changing tracked or non-ignored untracked entries blocks
 
 test('advisory 门岗失败：只出 warning 注解，job 不失败', async () => {
   const h = harness({
-    'check:docs-index': { code: 1, output: '✖ 文档索引回归：1 篇新增未收录方案\n  docs/plan/2026-09-05-x.md\n' },
+    'check:ledger': { code: 1, output: '✖ 交付账本过期\n  docs/ledger.md\n' },
   })
   const result = await runGateSuite({
-    gates: ['check:docs-index', 'check:filesize'],
-    advisory: new Set(['check:docs-index']),
+    gates: ['check:ledger', 'check:filesize'],
+    advisory: new Set(['check:ledger']),
     runGate: h.runGate,
     write: h.write,
     env: ACTIONS_ENV,
@@ -137,16 +137,16 @@ test('advisory 门岗失败：只出 warning 注解，job 不失败', async () =
 
   assert.equal(result.exitCode, 0, 'advisory 失败不得阻断 job')
   assert.equal(result.failures.length, 0)
-  assert.deepEqual(result.advisoryFailures.map((failure) => failure.name), ['check:docs-index'])
+  assert.deepEqual(result.advisoryFailures.map((failure) => failure.name), ['check:ledger'])
   const output = h.output()
-  assert.match(output, /::warning title=docs-autosync::check:docs-index 未通过/)
+  assert.match(output, /::warning title=docs-autosync::check:ledger 未通过/)
   assert.match(output, /docs-autosync 工作流自动补齐/)
   // 注解正文必须是单行：workflow command 是按行解析的，混进裸换行会把注解截断。
   const annotationLine = output.split('\n').find((line) => line.startsWith('::warning'))
   assert.ok(annotationLine.length > 40)
   assert.doesNotMatch(output, /阻断失败：\n/)
   // 门岗照样跑了、输出照样在——advisory 不是「关掉」。
-  assert.match(output, /✖ 文档索引回归/)
+  assert.match(output, /✖ 交付账本过期/)
 })
 
 test('advisory 之外的门岗失败照样阻断，即使同一轮里有 advisory 失败', async () => {
@@ -328,11 +328,11 @@ test('体检：每个 advisory 门岗的提示文案和它真实的补齐机制�
 })
 
 test('advisory 失败的汇总按门岗各自的补齐机制出文案：没声明补齐机制的按人工，不被说成 docs-autosync 自动补齐', async () => {
-  const run = harness({ 'check:needs-human': { code: 1, output: '登记缺了\n' }, 'check:docs-index': { code: 1, output: '索引缺了\n' } })
-  await runGateSuite({ gates: ['check:needs-human', 'check:docs-index'], advisory: new Set(['check:needs-human', 'check:docs-index']), runGate: run.runGate, write: run.write, env: {} })
+  const run = harness({ 'check:needs-human': { code: 1, output: '登记缺了\n' }, 'check:ledger': { code: 1, output: '账本过期\n' } })
+  await runGateSuite({ gates: ['check:needs-human', 'check:ledger'], advisory: new Set(['check:needs-human', 'check:ledger']), runGate: run.runGate, write: run.write, env: {} })
   const lines = run.output().split('\n')
   const owners = lines.find((line) => line.includes('· check:needs-human'))
-  const docs = lines.find((line) => line.includes('· check:docs-index'))
+  const docs = lines.find((line) => line.includes('· check:ledger'))
   assert.doesNotMatch(owners, /自动补齐/)
   assert.match(owners, /按人工处理/)
   assert.match(docs, /自动补齐/)

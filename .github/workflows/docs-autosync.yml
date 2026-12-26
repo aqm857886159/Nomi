@@ -55,8 +55,6 @@ jobs:
       # gates:contracts 汇总层），所以这里红 = 补齐没做到，需要人来看，不是记账噪音。
       - name: Verify the three gates are green on the repaired tree
         run: |
-          pnpm run check:docs-index
-          pnpm run check:doc-status
           pnpm run check:ledger
 
       # GITHUB_TOKEN 的 push 不递归启动 workflow；不靠提交标记跳过 CI。

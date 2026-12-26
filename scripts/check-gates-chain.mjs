@@ -42,29 +42,15 @@ const TIER_RUNNER = 'scripts/run-gates-tests.mjs'
  */
 const INTENTIONALLY_OUT_OF_CHAIN = new Map([
   [
-    'check:community-qr',
-    // 2026-12-14 群码到期提醒：只读、永远退出 0，由协调的巡检和每日定时任务跑。进 PR 的链会让到期日一到所有无关 PR 一起红（任务书 L-site-qr）。
-    '群码到期提醒（只读，永远退出 0）：由巡检 / 定时任务跑，不进 PR 的 gates 链，否则日期一到所有无关 PR 都红',
-  ],
-  [
     'check:test-types',
     // 2026-10-01 用户按门岗账本拍板「test-types 与 typecheck 合成一次」：typecheck 编排器（scripts/typecheck.mjs）并发拉起它，
     // scripts/typecheck.node-test.mjs 钉死名单里有它。单独跑 `pnpm run check:test-types` 仍然可用。
     '由 typecheck 编排器并发驱动（scripts/typecheck.mjs 的 TYPECHECK_JOBS），不再在 gates:contracts 里单列、重复跑一遍',
   ],
   [
-    'check:docs-index',
-    // 2026-10-01 用户按门岗账本拍板移出 PR 的 Contracts：49/49 次都红、永远不阻断。补齐与验收在 docs-autosync 工作流里。
-    '文档索引记账：由 docs-autosync 在 main 上补齐并验收，不进 PR 的 Contracts（门岗账本：advisory 49/49 次红、无读者）',
-  ],
-  [
-    'check:doc-status',
-    '文档状态记账：同 check:docs-index，由 docs-autosync 在 main 上补齐并验收',
-  ],
-  [
     'check:ledger',
     // 2026-10-02 用户按「能自动修的改成自动修」拍板移出 PR 的 Contracts：交付账本由 docs-autosync 在 main 上重生成并验收。
-    '交付账本记账：同 check:docs-index，由 docs-autosync 在 main 上重生成并验收，不进 PR 的 Contracts',
+    '交付账本记账：由 docs-autosync 在 main 上重生成并验收，不进 PR 的 Contracts',
   ],
 ])
 

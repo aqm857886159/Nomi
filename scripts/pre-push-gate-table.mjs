@@ -44,13 +44,11 @@ export const CI_ONLY = Object.freeze([
     gates: [
       'check:claude-hooks', // > 90 秒
       'check:claude-hooks-real-entry', // 约 8 分钟：钩子真入口测试整份（从 check:claude-hooks 拆出，CI 里单独一个并行作业）
-      'check:hook-behavior', // > 90 秒
       'check:generation-entrances', // 约 85 秒
       'check:packaged-deps', // 约 47 秒
       'check:git-delivery', // 约 43 秒
       'check:framework-surface', // 约 41 秒
       'check:secrets', // 约 32 秒（提交时 pre-commit 已扫暂存区）
-      'check:main-guard', // 约 27 秒
       'check:boundaries', // 约 24 秒
       'check:i18n', // 22–29 秒（完整版）；推送前只跑其中的抄文案一项，见 PARTIAL_LOCAL
       'check:deadcode-knip', // Knip 全库扫描约 15 秒，含 node-test 约 18 秒；只在 CI 的 gates:contracts 跑

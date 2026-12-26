@@ -39,6 +39,12 @@ export const CHANGED_PATHS_ENV = 'NOMI_TYPECHECK_PATHS'
 
 /** 改了它们就是改了「怎么查」本身：编排器、两份测试类型检查、tsc 入口、份数清单。 */
 const TYPECHECK_IMPLEMENTATION = Object.freeze(['scripts/typecheck.mjs', 'scripts/check-test-types.mjs', 'scripts/lib/tsc-run.mjs', 'scripts/lib/typecheckProjects.mjs', 'scripts/lib/typecheckCoverage.mjs'])
+const TEST_TYPES_TRIGGER_FILES = Object.freeze([
+  TYPECHECK_PROJECTS.test,
+  TYPECHECK_PROJECTS.nativeTest,
+  'scripts/check-test-types.mjs',
+  'scripts/test-types-baseline.json',
+])
 const COMPILED = /\.(?:[cm]?[jt]sx?|json)$/
 
 /**
@@ -46,19 +52,32 @@ const COMPILED = /\.(?:[cm]?[jt]sx?|json)$/
  * 一份被选中 = 改动里有文件在它的 program 里（programFiles：根文件 + import 拉进来的，和 tsc 同一个解析器）。
  * 下面几种一律全跑，宁可多跑：算不出改动（null）；改了依赖 / 基线 / 任何 tsconfig / 查法本身；删了会被编译的文件
  * （删掉的文件已不在任何 program 里，可它的 import 方会编不过——从现在的树上看不出来）。
+ * localPush = true（pre-push --local-push）：113s 整库 check:test-types 留给 Cloud CI Contracts，本地仅在改到测试类型配置/基线/脚本时才跑。
  * 返回 { jobs, skipped, reason }：skipped 里每份都写明为什么没跑。programFilesOf 可注入（测试）。
  */
-export function typecheckJobsFor(changedFiles, { root = repoRoot, programFilesOf = (config) => programFiles(config, root), exists = (file) => fs.existsSync(path.join(root, file)) } = {}) {
-  const all = (reason) => ({ jobs: [...TYPECHECK_JOBS], skipped: [], reason })
+export function typecheckJobsFor(changedFiles, { root = repoRoot, localPush = false, programFilesOf = (config) => programFiles(config, root), exists = (file) => fs.existsSync(path.join(root, file)) } = {}) {
+  const touchesTestTypesHarness = Array.isArray(changedFiles) && changedFiles.some((file) => TEST_TYPES_TRIGGER_FILES.includes(file))
+  const deferTestTypes = localPush && Array.isArray(changedFiles) && !touchesTestTypesHarness
+  const all = (reason) => (deferTestTypes
+    ? {
+      jobs: TYPECHECK_JOBS.filter((job) => job.name !== 'check:test-types'),
+      skipped: [{ name: 'check:test-types', why: '推送前跳过 113s 整库测试类型，由 Cloud CI Contracts 完整运行' }],
+      reason,
+    }
+    : { jobs: [...TYPECHECK_JOBS], skipped: [], reason })
   if (!Array.isArray(changedFiles)) return all('算不出改动，五份全跑')
   const wholesale = changedFiles.find((file) => TYPECHECK_SIDE_INPUTS.includes(file) || TYPECHECK_SHARED_CONFIGS.includes(file)
     || /(?:^|\/)tsconfig[^/]*\.json$/.test(file) || TYPECHECK_IMPLEMENTATION.includes(file))
-  if (wholesale) return all(`改了 ${wholesale}（依赖 / 编译选项 / 查法本身），五份全跑`)
+  if (wholesale) return all(`改了 ${wholesale}（依赖 / 编译选项 / 查法本身），全量生产类型检查`)
   const deleted = changedFiles.find((file) => COMPILED.test(file) && !exists(file))
-  if (deleted) return all(`删了 ${deleted}（它的 import 方从现在的树上看不出来），五份全跑`)
+  if (deleted) return all(`删了 ${deleted}（它的 import 方从现在的树上看不出来），全量生产类型检查`)
   const jobs = []
   const skipped = []
   for (const job of TYPECHECK_JOBS) {
+    if (deferTestTypes && job.name === 'check:test-types') {
+      skipped.push({ name: job.name, why: '推送前跳过 113s 整库测试类型，由 Cloud CI Contracts 完整运行' })
+      continue
+    }
     const covered = job.projects.map((config) => programFilesOf(config))
     const hit = changedFiles.find((file) => covered.some((files) => files.has(file)))
     if (hit) jobs.push(job)
@@ -126,7 +145,8 @@ export function selectFromInvocation(argv = process.argv.slice(2), env = process
   if (env[CHANGED_PATHS_ENV] === undefined) return { jobs: [...TYPECHECK_JOBS], skipped: [], reason: '五份全跑' }
   let changed
   try { changed = JSON.parse(env[CHANGED_PATHS_ENV]) } catch { changed = null }
-  return typecheckJobsFor(Array.isArray(changed) ? changed : null)
+  const localPush = argv.includes('--local-push') || (argv.includes('--incremental') && env[CHANGED_PATHS_ENV] !== undefined)
+  return typecheckJobsFor(Array.isArray(changed) ? changed : null, { localPush })
 }
 
 async function main() {

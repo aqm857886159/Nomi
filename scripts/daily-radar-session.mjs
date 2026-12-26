@@ -315,10 +315,10 @@ export function competitiveRadarLine({ hasSkill, privateRepo, dirExists = fs.exi
  */
 export async function communityQrLinesOrWhy(nowMs) {
   try {
-    const { communityQrLines } = await import('./check-community-qr.mjs')
+    const { communityQrLines } = await import('./marketing/community-qr.mjs')
     return communityQrLines(nowMs)
   } catch (error) {
-    return [`今天没查成：${safeReason(error)}。这不等于群码没到期——手动跑 pnpm run check:community-qr。`]
+    return [`今天没查成：${safeReason(error)}。这不等于群码没到期——请核对 scripts/marketing/content.mjs 的 groupQr.expires。`]
   }
 }
 
