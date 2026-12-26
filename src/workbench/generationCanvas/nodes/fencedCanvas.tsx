@@ -13,10 +13,11 @@ type FencedCanvasProps = React.ComponentProps<typeof Canvas> & {
   fence?: React.ReactNode
 }
 
-export function FencedCanvas({ fence = null, ...props }: FencedCanvasProps): JSX.Element {
+export function FencedCanvas({ fence = null, resize, ...props }: FencedCanvasProps): JSX.Element {
   return (
     <React.Suspense fallback={fence}>
-      <Canvas {...props} />
+      {/* 入场动画缩放的是视觉矩形，画布从首帧就要按布局尺寸绘制。 */}
+      <Canvas {...props} resize={{ ...resize, offsetSize: true }} />
     </React.Suspense>
   )
 }
