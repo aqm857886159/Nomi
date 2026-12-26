@@ -389,7 +389,7 @@ const featuresCss = `
   font-size: 11px; color: var(--accent); letter-spacing: 0.04em;
 }
 .flow a:hover { border-color: var(--accent); color: var(--ink); background: var(--bg-soft, #1A1A1D); }
-.feature-row { padding-block: 56px; border-bottom: 1px solid var(--line-soft); scroll-margin-top: 72px; }
+.feature-row { padding-block: 56px; border-bottom: 1px solid var(--line-soft); }
 @media (max-width: 768px) { .feature-row { padding-block: 36px; } }
 .feature-kicker {
   margin: 0; font-family: var(--font-mono, ui-monospace, monospace);

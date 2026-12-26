@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { writeFileAtomicSync } from './lib/atomicFile.mjs'
+import { changelogMediaFiles } from './marketing/changelog-page.mjs'
 import { expiryInstant, groupQrExpiredForBuild } from './marketing/community-qr.mjs'
 import { assertLocaleParity, shared } from './marketing/content.mjs'
 import { assertFeaturesParity } from './marketing/features.mjs'
@@ -23,6 +24,19 @@ const MEDIA_EXTENSIONS = new Set(['.mp4', '.m4v', '.mov', '.webm', '.ogv', '.mp3
 const checkOnly = process.argv.includes('--check')
 // 群码到期：写盘时按当天（北京时间）直接输出过期态；--check 沿用已提交的状态，日期不会让无关 PR 变红。
 const runtimeFacts = Object.freeze({ ...shared, groupQrExpired: groupQrExpiredForBuild(shared.groupQr.expires, { check: checkOnly }) })
+
+// 更新日志的发版素材：照页面要用的清单从 docs/release-notes/ 拷一份同源副本。要在算音视频字节表之前落盘。
+const releaseMedia = changelogMediaFiles().map(({ relativePath, source }) => ({ relativePath, bytes: fs.readFileSync(path.join(root, source)) }))
+const staleReleaseMedia = releaseMedia.filter(({ relativePath, bytes }) => {
+  const target = path.join(root, relativePath)
+  return !fs.existsSync(target) || !fs.readFileSync(target).equals(bytes)
+})
+if (!checkOnly) {
+  for (const { relativePath, bytes } of staleReleaseMedia) {
+    fs.mkdirSync(path.dirname(path.join(root, relativePath)), { recursive: true })
+    fs.writeFileSync(path.join(root, relativePath), bytes)
+  }
+}
 
 function collectMediaSizes(dir = siteDir) {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -149,6 +163,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
         return !fs.existsSync(target) || fs.readFileSync(target, 'utf8') !== contents
       })
       .map(({ relativePath }) => relativePath)
+      .concat(staleReleaseMedia.map(({ relativePath }) => relativePath))
     if (stale.length) console.error(`Marketing site output is stale:\n${stale.map((item) => `- ${item}`).join('\n')}`)
     if (orphans.length) console.error(`Marketing site has pages the generator no longer produces (run pnpm run build:site to remove them):\n${orphans.map((item) => `- ${item}`).join('\n')}`)
     if (redirectProblems.length) console.error(`Marketing site retired-page 301 check failed:\n${redirectProblems.map((item) => `- ${item}`).join('\n')}`)
