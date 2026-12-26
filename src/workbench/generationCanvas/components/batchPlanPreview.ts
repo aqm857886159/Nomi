@@ -151,12 +151,16 @@ export async function confirmAndRunPlan(
   const supersetPlan = itemized && !deferred
     ? narrowGenerationScope(executionPlan, selectableIds, scopeFactsOf(draftGraph(), { occupied }))
     : executionPlan
-  let ids = deferred ? deferred.draftNodes.map((node) => node.id) : itemized ? selectableIds : executionPlan.waves.flat()
-  if (ids.length === 0 || (!deferred && supersetPlan.waves.flat().length === 0)) {
+  // 报价、逐项勾选和授权只认能跑的波次；分镜草稿确认后才落地。
+  let ids = deferred ? deferred.draftNodes.map((node) => node.id) : supersetPlan.waves.flat()
+  const quotedIds = new Set(ids)
+  // 即使只有部分镜头被拦，也在报价前说清原因。候选为空时保留原计划的拦截提示。
+  const blockedPlan = !ids.length && !supersetPlan.blocked.length ? executionPlan : supersetPlan
+  const reportedBlockedIds = new Set(blockedPlan.blocked.map(item => item.nodeId))
+  if (reportedBlockedIds.size) reportBlockedPlan(blockedPlan, project.binding.projectId)
+  if (ids.length === 0) {
     if (skippedBeforeStart) reportOpenRunSkips(project.binding.projectId, skippedBeforeStart)
     // 无可跑 → 报价前就用人话 toast 报「为什么不能跑」（#277）。零节点也就没有素材要上传。
-    const blockedPlan = supersetPlan.blocked.length ? supersetPlan : executionPlan
-    if (blockedPlan.blocked.length) reportBlockedPlan(blockedPlan, project.binding.projectId)
     return 'nothing-to-run'
   }
   let assertApprovedInputs = deferred ? undefined : captureApprovedGenerationInputs(ids)
@@ -180,7 +184,7 @@ export async function confirmAndRunPlan(
       price,
       ...(itemized ? {
         message: '',
-        planRows: itemized.rows,
+        planRows: itemized.rows.filter(row => !row.id || row.disabled || quotedIds.has(row.id)),
         onPlanToggle: (row: PlanRow, checked: boolean) => { if (!row.id || row.disabled) return; toggled = true; if (checked) checkedIds.add(row.id); else checkedIds.delete(row.id) },
       } : {}),
     })
@@ -193,7 +197,7 @@ export async function confirmAndRunPlan(
   if (itemized) {
     // 按用户在卡上勾的重建执行计划：取消的那一项不进计划、不开出价、不派发。派发前再读一次节点现状，打开卡之后在别处开始生成的不再派。
     // 再问共用主人（按此刻的事实：卡开着时在别处开始生成 / 变成可找回的不进；依赖重算）。
-    const chosen = selectableIds.filter((id) => checkedIds.has(id))
+    const chosen = ids.filter((id) => checkedIds.has(id))
     executionPlan = narrowGenerationScope(plan, chosen, scopeFactsOf(draftGraph(), { occupied }))
     if (executionPlan.members.length === 0) {
       // 用户在卡上亲手去掉了全部 = 他的决定，不吵；没弹卡（不要确认的批）而默认一个都没勾 = 要说一句为什么没动静。
@@ -237,6 +241,7 @@ export async function confirmAndRunPlan(
   options.onConsented?.(consented.runIds.filter((_, index) => ids.includes(consentNodeIds[index])))
   await runPlanWithToasts(executionPlan, {
     project, placement: options.placement, skippedOpenRuns: skippedBeforeStart,
+    reportedBlockedIds,
     assertAuthorCurrent: options.assertAuthorCurrent,
     assertApprovedInputs,
     canvasRunRecordIds,
@@ -261,14 +266,26 @@ function reportBlockedPlan(plan: GenerationScopePlan, projectId: string) {
  * canvasRunRecordIds：卡上点了确认后主进程为要花钱的节点开好的出价（节点 → 运行记录号），每个节点交的时候认它。 */
 export async function runPlanWithToasts(
   plan: GenerationScopePlan,
-  options: { placement: BatchPlacement; skippedOpenRuns?: number; assertAuthorCurrent?: (graph: RunGraph, executingNodeId: string) => Promise<void>; assertApprovedInputs?: (graph: RunGraph, executingNodeId: string) => void; canvasRunRecordIds?: ReadonlyMap<string, string>; concurrency?: number; project: ProjectExecutionContext },
+  options: {
+    placement: BatchPlacement
+    reportedBlockedIds?: ReadonlySet<string>
+    skippedOpenRuns?: number
+    assertAuthorCurrent?: (graph: RunGraph, executingNodeId: string) => Promise<void>
+    assertApprovedInputs?: (graph: RunGraph, executingNodeId: string) => void
+    canvasRunRecordIds?: ReadonlyMap<string, string>
+    concurrency?: number
+    project: ProjectExecutionContext
+  },
 ): Promise<void> {
   // 运行属于发起它的项目：身份（target）在这里定死，之后用户切项目也照样落回原项目。
   const target: RunProjectTarget = options.project.binding
   const projectId = target.projectId
   const waves = plan.waves
   if (!waves.some(wave => wave.length)) return
-  const notice = describeBlockedNotice(plan)
+  // 勾选或入队前重算依赖可能产生新的拦截，只补报这些节点。
+  const notice = describeBlockedNotice({
+    blocked: plan.blocked.filter(item => !options.reportedBlockedIds?.has(item.nodeId)),
+  })
   // Progress is already projected by nodes and the task center. Each paid run owns
   // its recovery action; unrelated batches must not overwrite one global slot.
   const consentKey = options.canvasRunRecordIds?.size ? [...options.canvasRunRecordIds.values()].sort()[0] : undefined
