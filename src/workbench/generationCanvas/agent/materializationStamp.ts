@@ -40,17 +40,25 @@ export function materializationKey(stamp: MaterializationStamp): string {
   return `${stamp.operationId} ${stamp.clientId}`
 }
 
+export function storyboardShotStampId(shotId: string, kind: 'image' | 'video'): string {
+  return `${kind}:${shotId}`
+}
+
 /** 画布上已带章的节点：复合键 → 节点 id。纯函数（喂快照即可单测）。 */
 export function indexMaterializedNodes(
-  nodes: readonly Pick<GenerationCanvasNode, 'id' | 'meta'>[],
+  nodes: readonly (Pick<GenerationCanvasNode, 'id' | 'meta'> & Partial<Pick<GenerationCanvasNode, 'kind'>>)[],
 ): Map<string, string> {
   const index = new Map<string, string>()
   for (const node of nodes) {
     const meta = node.meta as Record<string, unknown> | undefined
     if (!meta) continue
     const operationId = trimmed(meta[MATERIALIZATION_OPERATION_META_KEY])
-    const clientId = trimmed(meta[MATERIALIZATION_CLIENT_META_KEY])
-    if (!operationId || !clientId) continue
+    const storedId = trimmed(meta[MATERIALIZATION_CLIENT_META_KEY])
+    if (!operationId || !storedId) continue
+    // 旧分镜本体的章只有 shotId。按原节点镜种索引，不改存档，也不让新种类认领旧产物。
+    const clientId = storedId === meta.shotId && (node.kind === 'image' || node.kind === 'video')
+      ? storyboardShotStampId(storedId, node.kind)
+      : storedId
     // 先到先得：同章重复（历史脏数据）时保留最早那个，绑定才稳定。
     const key = materializationKey({ operationId, clientId })
     if (!index.has(key)) index.set(key, node.id)

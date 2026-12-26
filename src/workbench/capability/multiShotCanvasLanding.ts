@@ -38,7 +38,7 @@ import { isProductionRunRecord } from '../../../electron/shared/productionShotPh
 import type { MediaDimensions } from '../generationCanvas/nodes/nodeSizing'
 import type { HeldNodeOutcome } from '../generationCanvas/store/nodeRunOutcome'
 import { findAnchorNode, findShotNode } from '../creation/storyboard/exec/storyboardNodeBinding'
-import { stableShotId, type PlanAnchor, type PlanShot } from '../generationCanvas/agent/storyboardPlan'
+import { stableShotId, type PlanAnchor } from '../generationCanvas/agent/storyboardPlan'
 import { modelText } from '../ai/systemPrompt/modelText'
 
 /**
@@ -139,9 +139,12 @@ function adoptStoryboardNodes(shots: readonly MaterializeShotInput[], runId: str
   const nodes = useGenerationCanvasStore.getState().nodes
   for (const shot of shots) {
     if (stamped.has(shot.shotId)) continue
+    const identity = { shotId: shot.shotId, index: -1 }
     const node = shot.role === 'anchor'
       ? findAnchorNode(nodes, runId, { id: shot.shotId, name: '' } as PlanAnchor)
-      : stableShotId({ shotId: shot.shotId, index: -1 }) === shot.shotId ? findShotNode(nodes, runId, { shotId: shot.shotId, index: -1 } as PlanShot) : null
+      : stableShotId(identity) === shot.shotId && (shot.kind === undefined || shot.kind === 'image' || shot.kind === 'video')
+        ? findShotNode(nodes, runId, { ...identity, shotKind: shot.kind })
+        : null
     if (node) adopted.set(shot.shotId, node.id)
   }
   return adopted

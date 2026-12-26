@@ -12,6 +12,7 @@ vi.mock('./availableModels', async (importOriginal) => ({
 import { applyCanvasToolCall, resetClientIdRegistry, resolveCanvasToolNodeId } from './applyCanvasToolCall'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { indexMaterializedNodes, materializationKey, readNodeInputStamp } from './materializationStamp'
+import { storyboardShotToCreateNodesArgs, type PlanShot } from './storyboardPlan'
 import { listAvailableModelsForAgent } from './availableModels'
 
 describe('materialization stamp (pure)', () => {
@@ -44,6 +45,28 @@ describe('create_canvas_nodes idempotency lives in the write boundary', () => {
   beforeEach(() => {
     resetClientIdRegistry()
     useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [], edges: [], groups: [] })
+  })
+
+  it.each(['legacy', 'current'])('keeps the %s image and materializes the same shot as video exactly once', async (version) => {
+    const options = { storyboardDesignId: 'd', materializationOperationId: 'storyboard:d' }
+    function row(shotKind: 'image' | 'video') {
+      const shot: PlanShot = { index: 1, shotId: 's1', shotKind, durationSec: 5, anchorIds: [], prompt: '街口' }
+      return storyboardShotToCreateNodesArgs({ title: '雨夜', anchors: [], shots: [shot] }, shot, options)
+    }
+    const image = row('image')
+    if (version === 'legacy') {
+      image.nodes[0].metadata = { ...image.nodes[0].metadata, materializationClientId: 's1' }
+    }
+    await applyCanvasToolCall('create_canvas_nodes', image)
+    const original = structuredClone(useGenerationCanvasStore.getState().nodes[0])
+    await applyCanvasToolCall('create_canvas_nodes', row('video'))
+    await applyCanvasToolCall('create_canvas_nodes', row('video'))
+    await applyCanvasToolCall('create_canvas_nodes', row('image'))
+    const nodes = useGenerationCanvasStore.getState().nodes
+    expect(nodes).toHaveLength(2)
+    expect(nodes.find(node => node.kind === 'image')).toEqual(original)
+    expect(nodes.find(node => node.kind === 'video')?.meta).toMatchObject({ shotId: 's1', storyboardDesignId: 'd' })
+    expect(resolveCanvasToolNodeId('s1')).toBe(original.id)
   })
 
   const args = () => ({
