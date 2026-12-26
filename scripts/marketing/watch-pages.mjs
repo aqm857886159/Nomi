@@ -162,6 +162,10 @@ export function lessonEntry(locale) {
   return first[locale] ? { path: lessonPath(first), label: locale === 'en' ? 'Storyboarding lessons' : '分镜课' } : null
 }
 
+// 模型对比总表的固定入口（上手页、没有分数区的模型页共用）。放这里而不是 library/data.mjs：
+// 快速上手页的依赖链不能带第三方包（发版刷新在没有 node_modules 的目录里渲染它）。
+export const compareEntry = (locale) => ({ path: '/models/compare', label: locale === 'en' ? 'Model comparison' : '模型对比总表' })
+
 export function lessonIndex(base, detailed = false) {
   return lessons.map((item) => {
     const path = lessonPath(item)

@@ -10,11 +10,11 @@ import {
 } from '../prices.mjs'
 import { DESCRIPTION_LENGTH, descriptionLength } from '../seo-limits.mjs'
 import { escapeAttr, escapeText, externalAttrs, localizedPath, otherLocale, renderDocument } from '../shell.mjs'
-import { lessonEntry } from '../watch-pages.mjs'
+import { compareEntry, lessonEntry } from '../watch-pages.mjs'
 import { resolveModelEvaluations } from './benchmarks.mjs'
 import { apiVendors, copyFor, formatDurationRangeText, renderBreadcrumbs, renderDownloadBand, renderLibraryHero, renderNodeCard } from './common.mjs'
 import { renderModelComparePage } from './compare-page.mjs'
-import { compareEntry, libraryPaths, modelEditorial, publicModels } from './data.mjs'
+import { libraryPaths, modelEditorial, publicModels } from './data.mjs'
 import { renderMarkdown } from './markdown.mjs'
 import { renderScoresSection } from './model-charts.mjs'
 import {
