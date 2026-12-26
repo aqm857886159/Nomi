@@ -10,6 +10,10 @@ import { createProductionGenerationSubmission } from "./productionGenerationSubm
 import { sealAndApproveProductionGeneration } from "./productionGenerationAuthorizationTestUtils";
 import { createProductionRunRepository } from "./productionRunRepository";
 import { createMultiShotBatchScheduler } from "./multiShotBatchScheduler";
+import { prepareProductionGenerationReauthorization } from "./prepareProductionGenerationAuthorization";
+import { applyRunControl } from "./productionRunControl";
+import { retryLiftsStop } from "./productionRunLifecycle";
+import { runStopReason } from "../shared/productionRunStop";
 import type { ProductionGenerationShot } from "./productionRunTypes";
 import { landingThatBinds } from "./landFirstTestUtils";
 import { ModeInputMissingError } from "../catalog/modeInputRefusal";
@@ -121,7 +125,7 @@ function mockProvider(submit: ReturnType<typeof vi.fn>): GenerationProvider {
   };
 }
 
-function scheduler(root: string, repository: ReturnType<typeof createProductionRunRepository>, submit: ReturnType<typeof vi.fn>, options: Parameters<typeof createMultiShotBatchScheduler>[0]["options"] = {}) {
+function scheduler(root: string, repository: ReturnType<typeof createProductionRunRepository>, submit: ReturnType<typeof vi.fn>, options: Parameters<typeof createMultiShotBatchScheduler>[0]["options"] = {}, provider = mockProvider(submit)) {
   const submission = createProductionGenerationSubmission({
     repository,
     beforeDispatch: () => undefined,
@@ -129,7 +133,7 @@ function scheduler(root: string, repository: ReturnType<typeof createProductionR
     immutableProjectUuid: "project-uuid-1",
     projectGeneration: 1,
     intentMacKey: "test-intent-key",
-    provider: mockProvider(submit),
+    provider,
     materializeOutput: async ({ providerTaskId }) => ({ artifactId: `artifact-${providerTaskId}`, kind: "video", contentHash: `hash-${providerTaskId}`, projectRelativePath: `.nomi/out/${providerTaskId}.png` }),
     now: () => NOW,
   });
@@ -334,6 +338,190 @@ describe("P4 S4 batch scheduler — crash recovery", () => {
 });
 
 describe("P4 S4 batch scheduler — anchor checkpoint", () => {
+  function anchorBatch() {
+    const { root, repository } = setupBatch([
+      shotEntry("anchor-1", "hero look", { role: "anchor", modelId: "image-model", mode: "text-to-image" }),
+      shotEntry("shot-a", "a"),
+    ]);
+    const submit = vi.fn(async () => ({ providerTaskId: "anchor-task" }));
+    const detach = () => repository.execute("project-1", "op-batch", {
+      commandId: "delete-anchor", expectedRevision: repository.read("project-1", "op-batch")!.revision,
+      type: "plan.detach-shot-nodes", payload: { nodeIds: ["node-anchor-1"] }, issuedAt: NOW,
+    }).run;
+    return { root, repository, submit, detach };
+  }
+
+  it("stops on first rest after deleting an authorized anchor and stays stopped on reload", async () => {
+    const { root, repository, submit, detach } = anchorBatch();
+    await landingThatBinds(repository)("project-1", "op-batch");
+    expect(repository.read("project-1", "op-batch")!.jobs).toContainEqual(expect.objectContaining({
+      nodeId: "node-anchor-1", status: "authorized",
+    }));
+    expect(detach().jobs).toContainEqual(expect.objectContaining({ status: "detached", errorCode: "canvas_detached" }));
+    const first = await scheduler(root, repository, submit).runToQuiescence();
+    expect(first).toMatchObject({ quiescent: true, checkpoint: { status: "pending_anchors", detachedAnchorIds: ["anchor-1"] } });
+    const stopped = repository.read("project-1", "op-batch")!;
+    expect(stopped).toMatchObject({ status: "needs_attention", stop: { reason: "anchor_detached" } });
+    const reopened = createProductionRunRepository({ projectDirResolver: () => root, now: () => NOW });
+    expect(reopened.read("project-1", "op-batch")!.stop).toEqual(stopped.stop);
+    await scheduler(root, reopened, submit).runToQuiescence();
+    const after = reopened.read("project-1", "op-batch")!;
+    expect(after).toMatchObject({ status: "needs_attention", stop: stopped.stop, revision: stopped.revision });
+    expect(after.generationPlan!.shots![0].canvasDetached).toBe(true);
+    expect(after.generationPlan!.shots![0].nodeId).toBeUndefined();
+    expect(submit).not.toHaveBeenCalled();
+  });
+
+  it("observes a deleted in-flight anchor through completion without stopping or resubmitting", async () => {
+    const { root, repository, submit, detach } = anchorBatch();
+    const slow = { ...mockProvider(submit), query: async () => ({ status: "processing" }) };
+    const pending = await scheduler(root, repository, submit, { pollHorizonMs: 0 }, slow).runToQuiescence();
+    expect(pending.quiescent).toBe(false);
+    expect(detach().generationPlan!.shots![0].canvasDetached).toBe(true);
+    const observing = await scheduler(root, repository, submit, { pollHorizonMs: 0 }, slow).runToQuiescence();
+    expect(observing.quiescent).toBe(false);
+    expect(repository.read("project-1", "op-batch")!.status).toBe("running");
+    const done = await scheduler(root, repository, submit).runToQuiescence();
+    expect(done.checkpoint.status).toBe("waiting");
+    expect(repository.read("project-1", "op-batch")!.status).toBe("running");
+    expect(submit).toHaveBeenCalledTimes(1);
+  });
+
+  it("stops cleanly when a queued sibling anchor is deleted while an earlier anchor is polling", async () => {
+    const { root, repository } = setupBatch([
+      shotEntry("anchor-a", "hero look a", { role: "anchor", modelId: "image-model", mode: "text-to-image" }),
+      shotEntry("anchor-b", "hero look b", { role: "anchor", modelId: "image-model", mode: "text-to-image" }),
+      shotEntry("shot-v", "video shot"),
+    ]);
+    await landingThatBinds(repository)("project-1", "op-batch");
+    const submittedPrompts: string[] = [];
+    const submit = vi.fn(async (input: { prompt: string }) => {
+      submittedPrompts.push(input.prompt);
+      return { providerTaskId: `task-${submittedPrompts.length}` };
+    });
+    let pollCalls = 0;
+    const provider: GenerationProvider = {
+      ...mockProvider(submit),
+      query: async (providerTaskId) => {
+        pollCalls += 1;
+        if (pollCalls === 1) {
+          // While anchor-a is polling inside the first dispatch loop, the user deletes anchor-b.
+          const current = repository.read("project-1", "op-batch")!;
+          repository.execute("project-1", "op-batch", {
+            commandId: "delete-anchor-b-mid-dispatch",
+            expectedRevision: current.revision,
+            type: "plan.detach-shot-nodes",
+            payload: { nodeIds: ["node-anchor-b"] },
+            issuedAt: NOW,
+          });
+          return { status: "processing", raw: { id: providerTaskId, status: "processing" } };
+        }
+        return { status: "succeeded", raw: { id: providerTaskId, status: "succeeded" } };
+      },
+    };
+
+    const sched = createMultiShotBatchScheduler({
+      repository,
+      landShots: landingThatBinds(repository),
+      submission: createProductionGenerationSubmission({
+        repository,
+        beforeDispatch: () => undefined,
+        projectRoot: root,
+        immutableProjectUuid: "project-uuid-1",
+        projectGeneration: 1,
+        intentMacKey: "test-intent-key",
+        provider,
+        materializeOutput: async ({ providerTaskId }) => ({
+          artifactId: `artifact-${providerTaskId}`,
+          kind: "image",
+          contentHash: `hash-${providerTaskId}`,
+          projectRelativePath: `.nomi/out/${providerTaskId}.png`,
+        }),
+        now: () => NOW,
+      }),
+      projectId: "project-1",
+      runId: "op-batch",
+      now: () => NOW,
+      sleep: async () => undefined,
+    });
+
+    const outcome = await sched.runToQuiescence();
+    expect(outcome).toMatchObject({
+      quiescent: true,
+      checkpoint: { status: "pending_anchors", detachedAnchorIds: ["anchor-b"] },
+    });
+    expect(submittedPrompts).toEqual(["hero look a"]);
+    expect(submit).toHaveBeenCalledTimes(1);
+    expect(pollCalls).toBe(2);
+    const stopped = repository.read("project-1", "op-batch")!;
+    expect(stopped).toMatchObject({ status: "needs_attention", stop: { reason: "anchor_detached" } });
+    expect(stopped.jobs.find((job) => job.metadata?.shotId === "anchor-a")).toMatchObject({ status: "ready" });
+    expect(stopped.jobs.find((job) => job.metadata?.shotId === "anchor-b")).toMatchObject({ status: "detached", errorCode: "canvas_detached" });
+    expect(stopped.jobs.find((job) => job.metadata?.shotId === "shot-v")).toMatchObject({ status: "authorized" });
+    expect(stopped.jobs.find((job) => job.metadata?.shotId === "shot-v")?.providerTaskId).toBeUndefined();
+  });
+
+  it("clears canvasDetached on approved anchor rework, lifts anchor_detached stop, and dispatches attempt 2 without deadlock", async () => {
+    const { root, repository, submit, detach } = anchorBatch();
+    await landingThatBinds(repository)("project-1", "op-batch");
+    detach();
+    await scheduler(root, repository, submit).runToQuiescence();
+    const stopped = repository.read("project-1", "op-batch")!;
+    expect(stopped).toMatchObject({ status: "needs_attention", stop: { reason: "anchor_detached" } });
+    expect(stopped.generationPlan!.shots![0].canvasDetached).toBe(true);
+    expect(submit).not.toHaveBeenCalled();
+
+    const rework = prepareProductionGenerationReauthorization({
+      lease: { projectId: "project-1", immutableProjectUuid: "project-uuid-1", projectGeneration: 1, revocationEpoch: 0 },
+      projectRevision: 0,
+      run: stopped,
+      shotId: "anchor-1",
+      providers: [mockProvider(submit)],
+      resolveShotPrice: () => ({ known: true, amount: 6 }),
+      now: NOW,
+    });
+    const requested = repository.execute("project-1", "op-batch", {
+      commandId: `reauthorize:${rework.envelope.gateId}`,
+      expectedRevision: stopped.revision,
+      type: "generation.reauthorize",
+      payload: { shotId: "anchor-1", authorization: rework },
+      issuedAt: NOW,
+    }).run;
+    // Before approval, canvasDetached stays true.
+    expect(requested.generationPlan!.shots![0].canvasDetached).toBe(true);
+
+    const approved = repository.execute("project-1", "op-batch", {
+      commandId: `approve:${rework.envelope.gateId}`,
+      expectedRevision: requested.revision,
+      type: "gate.decide",
+      payload: { gateId: rework.envelope.gateId, status: "approved", receiptId: "receipt-rework" },
+      issuedAt: NOW,
+    }).run;
+    expect(approved.generationPlan!.shots![0].canvasDetached).toBeUndefined();
+    expect(approved.generationPlan!.shots![0].attemptCount).toBe(2);
+
+    const reason = runStopReason(approved);
+    expect(reason).toBe("anchor_detached");
+    expect(retryLiftsStop(reason!)).toBe(true);
+    const resumed = applyRunControl(repository, "project-1", "op-batch", approved, {
+      commandId: `resume:${rework.envelope.gateId}`,
+      expectedRevision: approved.revision,
+      type: "run.control",
+      payload: { action: "resume" },
+      issuedAt: NOW,
+    }).run;
+    expect(resumed.status).toBe("running");
+
+    const outcome = await scheduler(root, repository, submit).runToQuiescence();
+    expect(outcome).toMatchObject({ quiescent: true, checkpoint: { status: "waiting" } });
+    expect(submit).toHaveBeenCalledTimes(1);
+    const after = repository.read("project-1", "op-batch")!;
+    expect(after.status).toBe("running");
+    expect(after.generationPlan!.shots![0].nodeId).toBe("node-anchor-1");
+    expect(after.jobs.find((job) => job.metadata?.shotId === "anchor-1" && job.attempt === 2)).toMatchObject({ status: "ready" });
+    expect(after.jobs.find((job) => job.metadata?.shotId === "shot-a")).toMatchObject({ status: "authorized" });
+  });
+
   it("opens the checkpoint gate after anchors are ready and blocks shots until it is decided", async () => {
     const shots = [
       shotEntry("anchor-1", "hero look", { role: "anchor", modelId: "image-model", mode: "text-to-image" }),

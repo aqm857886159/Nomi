@@ -1,0 +1,206 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-26-detached-anchor-rest",
+  "context": {
+    "kind": "runtime-stale",
+    "evidence": "An admitted anchor batch held a pre-dispatch landing token while a sibling anchor polled; deleting the queued anchor mid-dispatch threw shot_not_landed and exited without stopping the run, and rework approval left canvasDetached set on the shot."
+  },
+  "problem_type": "Permanent checkpoint blockers mistaken for work in progress",
+  "symptom": "Deleting a queued reference before or mid-dispatch leaves video shots waiting forever or aborts the scheduler without stopping, reworking a deleted anchor deadlocks with canvasDetached still set, and the task card hides the promised cancel control.",
+  "direct_cause": "The checkpoint returned on the first unfinished job, mid-dispatch anchor admission errors were rethrown instead of re-derived, rework approval left canvasDetached set, and needs_attention hid cancel for anchor_detached stops.",
+  "class_root": "Checkpoint derivation, mid-dispatch admission handling, rework approval, and task view did not share one end-to-end lifecycle invariant for deleted unsubmitted anchors.",
+  "affected_population": [
+    "Batches with an included sealed reference removed before or during anchor dispatch"
+  ],
+  "scope_paths": [
+    "electron/productionRun/batchScheduleDerivation.ts",
+    "electron/productionRun/multiShotBatchScheduler.ts",
+    "electron/productionRun/productionGenerationAuthorizationState.ts",
+    "electron/productionRun/productionRunLifecycle.ts",
+    "electron/shared/contracts/productionRunTypes.ts",
+    "electron/shared/productionRunStop.ts",
+    "electron/capabilityCore/mcpToolResultsRunHints.ts",
+    "electron/desktopStrings.ts",
+    "src/i18n/locales/generationCommon.ts",
+    "src/workbench/generationCanvas/nodes/productionShotCorner.ts",
+    "src/workbench/production/productionRunView.ts"
+  ],
+  "entry_points": [
+    "Initial batch drive, mid-dispatch anchor loop, rework gate approval, task card view, and re-drive from persisted jobs"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "Nomi owns canvas deletion semantics, durable rework authorization, task card controls, and batch checkpoint settlement.",
+  "invariants": [
+    "At first rest a deleted effective anchor stops the run without releasing video or spending again. Mid-dispatch deletion lets already-submitted anchors finish observation before stopping. Explicit rework approval clears canvasDetached so attempt 2 lands and dispatches, and anchor_detached task cards expose cancel."
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/productionRun/batchScheduleDerivation.ts",
+    "tests": [
+      "electron/productionRun/batchScheduleDerivation.test.ts",
+      "electron/productionRun/multiShotBatchScheduler.test.ts",
+      "src/workbench/production/productionRunView.test.ts"
+    ]
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2027-01-09",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "electron/productionRun/batchScheduleDerivation.ts",
+      "symbol": "deriveBatchPlan"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/multiShotBatchScheduler.ts",
+      "symbol": "deriveBatchPlan"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/multiShotBatchScheduler.ts",
+      "symbol": "settleAtRest"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/productionGenerationAuthorizationState.ts",
+      "symbol": "applyGenerationAuthorizationGateDecision"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/productionRunLifecycle.ts",
+      "symbol": "retryLiftsStop"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/contracts/productionRunTypes.ts",
+      "symbol": "ProductionRunStopReason"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/productionRunStop.ts",
+      "symbol": "runStopReason"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpToolResultsRunHints.ts",
+      "symbol": "STOP_REASON_HINT"
+    },
+    {
+      "kind": "read",
+      "path": "electron/desktopStrings.ts",
+      "symbol": "desktopTranslations"
+    },
+    {
+      "kind": "read",
+      "path": "src/i18n/locales/generationCommon.ts",
+      "symbol": "zhGenerationCommon"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/productionShotCorner.ts",
+      "symbol": "stoppedCopyOf"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/production/productionRunView.ts",
+      "symbol": "buildProductionRunView"
+    }
+  ],
+  "door_reduction": {
+    "before": 12,
+    "after": 12,
+    "why_not": "Pure checkpoint derivation, scheduler settlement, rework gate approval, stop-reason contracts, and task/canvas projections each own a single distinct layer with no duplicate policy."
+  },
+  "generality_proof": "Every drive recomputes pending anchors from effective jobs and unsubmitted detached state, handles mid-dispatch shot_not_landed and claim denials by re-deriving against the durable Run, clears canvasDetached only on explicit rework approval, and exposes cancel for anchor_detached stops.",
+  "shared_boundaries": [
+    {
+      "path": "electron/productionRun/batchScheduleDerivation.ts",
+      "symbol": "deriveCheckpoint",
+      "responsibility": "Identify all deleted effective or unsubmitted detached anchors without granting approval."
+    },
+    {
+      "path": "electron/productionRun/multiShotBatchScheduler.ts",
+      "symbol": "settleAtRest",
+      "responsibility": "Persist an actionable stop after dispatch and polling drain."
+    },
+    {
+      "path": "electron/productionRun/productionGenerationAuthorizationState.ts",
+      "symbol": "applyGenerationAuthorizationGateDecision",
+      "responsibility": "Clear canvasDetached when explicit paid rework is approved so pre-dispatch admission can land a replacement node."
+    },
+    {
+      "path": "src/workbench/production/productionRunView.ts",
+      "symbol": "buildProductionRunView",
+      "responsibility": "Expose the cancel control on anchor_detached task cards matching stop copy."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/productionRun/productionRunCanvasLandingReducer.ts",
+      "entry_point": "detachShotNodes",
+      "disposition": "enforced",
+      "evidence": "Unsubmitted bound jobs become detached with canvas_detached while paid jobs keep their status."
+    },
+    {
+      "path": "electron/shared/productionShotJobs.ts",
+      "entry_point": "effectiveAnchorJobForContract",
+      "disposition": "enforced",
+      "evidence": "Rejected attempts resolve to the previous effective job before checking removal."
+    },
+    {
+      "path": "electron/productionRun/multiShotBatchScheduler.ts",
+      "entry_point": "driveOnce",
+      "disposition": "enforced",
+      "evidence": "Both anchor and video dispatch loops catch shot_not_landed and claim denials instead of aborting the batch."
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Any new, running, or reopened batch can lose a queued reference before or during dispatch, and users can recover via rework or cancel.",
+    "same_class_scan": [
+      "Checked canvas_detached writes in detachShotNodes and detached phase in productionJobPhase.",
+      "Checked anchor and video dispatch loops for stale admission (shot_not_landed) and claim denials.",
+      "Checked rework approval in applyGenerationAuthorizationGateDecision, retryLiftsStop, and task card controls in buildProductionRunView."
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "electron/productionRun/batchScheduleDerivation.ts",
+    "invariant": "Every pending checkpoint carries its deleted or unsubmitted-detached anchor IDs from the durable Run, mid-dispatch deletion re-derives cleanly, and rework approval clears canvasDetached atomically.",
+    "failure_mode": "The checkpoint keeps videos blocked and settlement writes needs_attention with cancel exposed on the first idle drive.",
+    "exception_policy": "none",
+    "strategy": "Project all detached/unsubmitted-detached anchors in deriveCheckpoint, handle mid-dispatch admission/claim refusals via re-derivation, clear canvasDetached on approved rework gates, and surface cancel in buildProductionRunView.",
+    "artifacts": [
+      "electron/productionRun/batchScheduleDerivation.ts",
+      "electron/productionRun/multiShotBatchScheduler.ts",
+      "electron/productionRun/productionGenerationAuthorizationState.ts",
+      "src/workbench/production/productionRunView.ts"
+    ]
+  },
+  "regression_tests": [
+    "electron/productionRun/batchScheduleDerivation.test.ts",
+    "electron/productionRun/multiShotBatchScheduler.test.ts",
+    "src/workbench/production/productionRunView.test.ts"
+  ],
+  "class_regression_tests": [
+    "electron/productionRun/batchScheduleDerivation.test.ts",
+    "electron/productionRun/multiShotBatchScheduler.test.ts",
+    "src/workbench/production/productionRunView.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "not-applicable",
+    "removed_paths": [],
+    "rationale": "The existing checkpoint, rework gate decision, run status command, and task view remain the only owners."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "No external library decides whether an anchor was submitted, deleted, or reworked.",
+    "exit_criteria": []
+  },
+  "migration": "Existing running batches derive the blocker on their next drive. The stop reason uses the existing persisted stop record.",
+  "residual_risks": [
+    "Interactive desktop UI click-through of anchor rework and task-card cancel remains to be verified in the live Electron window."
+  ]
+}

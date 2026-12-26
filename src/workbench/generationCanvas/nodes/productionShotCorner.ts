@@ -40,6 +40,8 @@ export function stoppedCopyOf(reason: Extract<ProductionShotState, { phase: 'sto
       return { message: 'generationCommon.production.canvasLanding.stoppedLandingFailed', action: { label: 'generationCommon.production.canvasLanding.resume', kind: 'resume-manual' } }
     case 'user_paused':
       return { message: 'generationCommon.production.canvasLanding.stoppedManual', action: { label: 'generationCommon.production.canvasLanding.continueRemaining', kind: 'resume-manual' } }
+    case 'anchor_detached':
+      return { message: 'generationCommon.production.canvasLanding.stoppedAnchorDetached', action: null }
     case 'failed':
       return { message: 'generationCommon.production.canvasLanding.stoppedAfterFailure', action: null }
     case 'restart_recovery':

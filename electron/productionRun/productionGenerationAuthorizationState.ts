@@ -404,29 +404,38 @@ export function applyGenerationAuthorizationGateDecision(input: Readonly<{
   for (const job of envelope.jobs) {
     approvedAttemptByShot.set(job.shotId, Math.max(approvedAttemptByShot.get(job.shotId) ?? 1, job.attempt));
   }
+  const isReworkGate = Boolean(input.gate.costScope?.startsWith("generation.rework:"));
+  const nextPlan: ProductionGenerationPlan = {
+    ...plan,
+    ...(plan.shots
+      ? {
+          shots: plan.shots.map((shot) => {
+            const approvedAttempt = approvedAttemptByShot.get(shot.shotId);
+            if (approvedAttempt === undefined) return shot;
+            const currentAttempt = Number.isInteger(shot.attemptCount) && (shot.attemptCount as number) >= 1
+              ? (shot.attemptCount as number)
+              : 1;
+            const nextShot = {
+              ...shot,
+              attemptCount: Math.max(currentAttempt, approvedAttempt),
+              approvedReceiptId: receiptId,
+              approvedAt: input.now,
+              updatedAt: input.now,
+            };
+            // Explicit rework approval supersedes prior canvas node deletion on that shot so
+            // pre-dispatch admission can land a replacement card instead of deadlocking.
+            if (isReworkGate) delete (nextShot as { canvasDetached?: boolean }).canvasDetached;
+            return nextShot;
+          }),
+        }
+      : {}),
+    updatedAt: input.now,
+  };
+  if (isReworkGate && !plan.shots?.length && approvedAttemptByShot.has(plan.candidate.candidateId)) {
+    delete (nextPlan as { canvasDetached?: boolean }).canvasDetached;
+  }
   return {
     receiptId,
-    generationPlan: {
-      ...plan,
-      ...(plan.shots
-        ? {
-            shots: plan.shots.map((shot) => {
-              const approvedAttempt = approvedAttemptByShot.get(shot.shotId);
-              if (approvedAttempt === undefined) return shot;
-              const currentAttempt = Number.isInteger(shot.attemptCount) && (shot.attemptCount as number) >= 1
-                ? (shot.attemptCount as number)
-                : 1;
-              return {
-                ...shot,
-                attemptCount: Math.max(currentAttempt, approvedAttempt),
-                approvedReceiptId: receiptId,
-                approvedAt: input.now,
-                updatedAt: input.now,
-              };
-            }),
-          }
-        : {}),
-      updatedAt: input.now,
-    },
+    generationPlan: nextPlan,
   };
 }

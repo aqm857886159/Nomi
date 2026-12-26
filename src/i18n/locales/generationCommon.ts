@@ -2000,6 +2000,7 @@ export const zhGenerationCommon = {
       queuedNth: '排队中 · 第 {{index}}/{{total}}',
       stoppedManual: '已停止剩余镜头。想继续可从这里接着拍。',
       // 已停的另外几种真实原因（2026-09-29：以前一律说成「预算已用完」）。没有能按的「继续」时，文案里说清能做什么。
+      stoppedAnchorDetached: '参考卡在提交前已删除。请重新生成参考图并确认形象，或在任务面板取消这次制作。',
       stoppedAfterFailure: '前面有镜头没生成成功，这一镜还没开拍。选中它可以单独生成，或在任务面板取消这次制作。',
       stoppedForRecovery: 'Nomi 重启后要先核对之前在跑的镜头，这一镜还没开拍。打开任务面板核对。',
       stoppedCancelled: '这次制作已取消，这一镜没有开拍。选中它可以单独生成。',
@@ -4090,6 +4091,7 @@ export const enGenerationCommon = {
       stoppedManual: 'Remaining shots stopped. Continue filming from here.',
       // The other real reasons a run stops (2026-09-29: all of them used to read as "budget ran out"). Without a working
       // "continue", the sentence itself says what the user can do.
+      stoppedAnchorDetached: 'A reference card was deleted before submission. Regenerate the reference image and approve the look, or cancel the run in Tasks.',
       stoppedAfterFailure: 'An earlier shot failed, so this one hasn\'t started. Select it to generate it on its own, or cancel the run in Tasks.',
       stoppedForRecovery: 'After restarting, Nomi has to check the shots that were running, so this one hasn\'t started. Open Tasks to check them.',
       stoppedCancelled: 'This run was cancelled before this shot started. Select it to generate it on its own.',
