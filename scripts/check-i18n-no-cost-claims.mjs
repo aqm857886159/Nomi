@@ -182,6 +182,10 @@ export const CHARGE_RISK_DISCLOSURE_EXACT = Object.freeze({
     'zh-CN': '上一次没等到结果，可能已经扣费。\n再发一次可能会再扣一次钱。',
     en: 'The last request got no result and may have been charged.\nSending it again may charge you again.',
   }),
+  'generationCommon.spend.resend.unretrieved': Object.freeze({
+    'zh-CN': '上一次已提交但没取回结果，仍可直接查旧单取回。\n再发一次可能会再扣一次钱。',
+    en: 'The last order was submitted and can still be retrieved directly.\nSending it again may charge you again.',
+  }),
   'generationCommon.spend.resend.waiting': Object.freeze({
     'zh-CN': '上一次还没结束。\n再发一次可能会再扣一次钱。',
     en: 'The last request has not finished.\nSending it again may charge you again.',
