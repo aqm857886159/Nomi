@@ -189,7 +189,7 @@ it('waits for deferred composer mount and pans a tall card clear of open timelin
   const tick = () => { for (const [id, callback] of [...callbacks]) { callbacks.delete(id); callback() } }
   vi.spyOn(React, 'useRef').mockImplementation(current => ({ current }))
   vi.spyOn(React, 'useCallback').mockImplementation(cb => cb)
-  let dispose: void | (() => void)
+  let dispose: void | (() => void) = undefined
   vi.spyOn(React, 'useEffect').mockImplementation(effect => { dispose = effect() })
 
   // 1440×900 with open timeline shrinking stage height to 590 and floating assistant at x >= 880.
@@ -246,7 +246,7 @@ it('does not wait or pan when repeat-clicking a selected card whose version grid
   const tick = () => { for (const [id, callback] of [...callbacks]) { callbacks.delete(id); callback() } }
   vi.spyOn(React, 'useRef').mockImplementation(current => ({ current }))
   vi.spyOn(React, 'useCallback').mockImplementation(cb => cb)
-  let dispose: void | (() => void)
+  let dispose: void | (() => void) = undefined
   vi.spyOn(React, 'useEffect').mockImplementation(effect => { dispose = effect() })
 
   const shrunkStage = { left: 0, top: 0, width: 1200, height: 590, right: 1200, bottom: 590 }
@@ -260,8 +260,8 @@ it('does not wait or pan when repeat-clicking a selected card whose version grid
     querySelector: (selector: string) => (selector === '.react-flow__node[data-id="grid-1"]' ? cardEl : null),
   }) as unknown as HTMLDivElement
 
-  const v1 = { id: 'v1', type: 'image' as const, url: 'file:///v1.png', versionNo: 1 }
-  const v2 = { id: 'v2', type: 'image' as const, url: 'file:///v2.png', versionNo: 2 }
+  const v1 = { id: 'v1', type: 'image' as const, url: 'file:///v1.png', versionNo: 1, createdAt: 1 }
+  const v2 = { id: 'v2', type: 'image' as const, url: 'file:///v2.png', versionNo: 2, createdAt: 2 }
   const versionedCard = {
     id: 'grid-1',
     kind: 'image' as const,
