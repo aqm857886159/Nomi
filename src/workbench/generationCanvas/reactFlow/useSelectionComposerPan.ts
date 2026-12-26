@@ -9,6 +9,7 @@ import { useGenerationViewStore } from '../../generation/list/generationViewStor
 import { useWorkbenchStore } from '../../workbenchStore'
 import { getActiveCanvasGestureContext } from '../events/canvasGestureContext'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
+import { shouldMountGenerationComposer } from '../nodes/generationComposerVisibility'
 import { nodeSelectedModelAddress } from '../nodes/controls/parameterControlModel'
 import { CANVAS_FOCUS_MAX_ZOOM } from './focusViewportRecovery'
 import { composerMounted, editingBoundsFitInView, editingView, fitEditingBounds, overviewBounds, revealEditor, selectedEditor, selectionRevealMode } from './selectionComposerViewport'
@@ -65,6 +66,8 @@ export function useSelectionComposerPan(
     win?.addEventListener('pointerup', clearPanePointer, true)
     win?.addEventListener('pointercancel', clearPanePointer, true)
     const scheduleReveal = (id: string) => {
+      const initial = useGenerationCanvasStore.getState().nodes.find(candidate => candidate.id === id)
+      if (!initial || !shouldMountGenerationComposer(initial)) return
       const previousNodes = renderedNodesRef.current
       const deadline = performance.now() + 500
       const reveal = (derived: boolean) => {
@@ -73,7 +76,7 @@ export function useSelectionComposerPan(
         if (!host || dragging.current || pointerDownOnPane || hasMarqueeSelection(host) || host.dataset.dragging === 'true' ||
           latest.selectedNodeIds.length !== 1 || latest.selectedNodeIds[0] !== id) return
         const node = latest.nodes.find(candidate => candidate.id === id)
-        if (!node || (node.categoryId || 'shots') !== useWorkbenchStore.getState().activeCategoryId) return
+        if (!node || (node.categoryId || 'shots') !== useWorkbenchStore.getState().activeCategoryId || !shouldMountGenerationComposer(node)) return
         const viewport = getViewport()
         const editor = selectedEditor(host, node, viewport.zoom)
         if (!editor) return

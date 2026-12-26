@@ -234,6 +234,69 @@ it('waits for deferred composer mount and pans a tall card clear of open timelin
   } finally { dispose?.() }
 })
 
+it('does not wait or pan when repeat-clicking a selected card whose version grid is expanded', () => {
+  viewportMockState.useRealHelpers = true
+  vi.stubGlobal('CSS', { escape: (value: string) => value })
+  let now = 1000
+  vi.spyOn(performance, 'now').mockImplementation(() => now)
+  const callbacks = new Map<number, () => void>()
+  let sequence = 0
+  vi.stubGlobal('requestAnimationFrame', (cb: () => void) => { callbacks.set(++sequence, cb); return sequence })
+  vi.stubGlobal('cancelAnimationFrame', (id: number) => callbacks.delete(id))
+  const tick = () => { for (const [id, callback] of [...callbacks]) { callbacks.delete(id); callback() } }
+  vi.spyOn(React, 'useRef').mockImplementation(current => ({ current }))
+  vi.spyOn(React, 'useCallback').mockImplementation(cb => cb)
+  let dispose: void | (() => void)
+  vi.spyOn(React, 'useEffect').mockImplementation(effect => { dispose = effect() })
+
+  const shrunkStage = { left: 0, top: 0, width: 1200, height: 590, right: 1200, bottom: 590 }
+  const bottomDock = { getBoundingClientRect: () => ({ left: 12, top: 534, right: 360, bottom: 578, width: 348, height: 44 }) }
+  const scope = { querySelectorAll: (selector: string) => (selector === '[data-canvas-bottom-dock]' ? [bottomDock] : []) }
+  const cardEl = { dataset: { id: 'grid-1' }, querySelector: () => null }
+  const host = Object.assign(new EventTarget(), {
+    dataset: {},
+    closest: (selector: string) => (selector === '.workbench-generation' ? scope : null),
+    getBoundingClientRect: () => shrunkStage,
+    querySelector: (selector: string) => (selector === '.react-flow__node[data-id="grid-1"]' ? cardEl : null),
+  }) as unknown as HTMLDivElement
+
+  const v1 = { id: 'v1', type: 'image' as const, url: 'file:///v1.png', versionNo: 1 }
+  const v2 = { id: 'v2', type: 'image' as const, url: 'file:///v2.png', versionNo: 2 }
+  const versionedCard = {
+    id: 'grid-1',
+    kind: 'image' as const,
+    title: '',
+    position: { x: 120, y: 260 },
+    size: { width: 340, height: 340 },
+    result: v2,
+    history: [v2, v1],
+    resultStackOpen: true,
+  }
+  useGenerationCanvasStore.setState({ nodes: [versionedCard], edges: [], selectedNodeIds: [versionedCard.id] })
+  const animate = vi.fn()
+  mount({ current: host }, { current: [versionedCard] }, { current: false }, () => ({ x: 0, y: 0, zoom: 1 }), animate, vi.fn(), false)
+  const cardTarget = {
+    matches: () => false,
+    closest: (selector: string) => (selector === '.react-flow__node' ? cardEl : null),
+  }
+  const dispatch = (type: string) => {
+    const event = new Event(type)
+    Object.defineProperty(event, 'target', { value: cardTarget })
+    Object.assign(event, { clientX: 240, clientY: 420 })
+    host.dispatchEvent(event)
+  }
+  try {
+    dispatch('pointerdown')
+    dispatch('click')
+    expect(callbacks.size).toBe(0)
+    now += 600
+    tick()
+    tick()
+    expect(animate).not.toHaveBeenCalled()
+    expect(callbacks.size).toBe(0)
+  } finally { dispose?.() }
+})
+
 const imageNode = {
   id: 'img-1', kind: 'image' as const, title: '',
   position: { x: 100, y: 100 }, size: { width: 340, height: 340 },
