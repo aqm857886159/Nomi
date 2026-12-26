@@ -51,7 +51,7 @@ function ShotTableContent({ node: rawNode, selected, readOnly = false, flowDensi
   const remade = React.useMemo(() => selectRemadeShots(node.id, rows, nodes, edges), [node.id, rows, nodes, edges])
   const source = table?.source
   const totalSeconds = React.useMemo(() => shotTableTotalSeconds(rows), [rows])
-  const remadeSeconds = React.useMemo(() => shotTableTotalSeconds(remade.map(shot => ({ duration: readDurationSeconds(shot.node) }))) ?? 0, [remade])
+  const remadeSeconds = React.useMemo(() => shotTableTotalSeconds(remade.map(shot => ({ duration: readDurationSeconds(shot.node) ?? undefined }))) ?? 0, [remade])
   const visionFailureSummary = React.useMemo(() => {
     const failed = rows.filter(row => row.visionFailed && row.failureReason)
     return failed.length ? { count: failed.length, reason: failed[0].failureReason ?? '' } : undefined

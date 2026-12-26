@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { CapabilityContract } from "./capabilityContract";
 
 /**
- * `video.take-apart`——助手替人按「拆成镜头表」那一下（nomi-collab 单子：照着一条片子拍自己的）。
+ * `video.take-apart`——助手替人按「拆成镜头表」那一下（照着一条片子拍自己的）。
  *
  * 走的就是界面上那条路（渲染端 `deconstructToShotTable`）：同一张表、同一道钱闸。短片直接拆，
  * 超过 `DECONSTRUCT_ASK_ABOVE_CALLS` 次调用先弹报价卡、等他点头；这里不另判一次。
