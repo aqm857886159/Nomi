@@ -8,7 +8,7 @@ import type { GenerationCanvasNode } from '../generationCanvas/model/generationC
 import { sampleByTaskId, sampleFinalExecutionNode, type SampleFinalRequest } from '../generationCanvas/model/sampleFacts'
 import { confirmAndRunNode } from '../generationCanvas/runner/generationRunController'
 import { planCanvasGenerationScope } from '../generationCanvas/runner/generationScopeFacts'
-import { confirmGenerationSpend, describeGenerationCost, generationCostContextForNodes, spendCostKind, withGenerationEtaStats } from '../generationCanvas/spend/spendConfirm'
+import { confirmGenerationSpend, generationBatchCopy, generationCostContextForNodes, spendCostKind, withGenerationEtaStats } from '../generationCanvas/spend/spendConfirm'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { priceCandidateOf } from '../generationCanvas/spend/useNodePricePreview'
 import { isProjectExecutionContextCurrent, withProjectAction } from '../project/projectCanvasReadSurface'
@@ -77,8 +77,11 @@ export async function retryFailedGenerationRows(rows: readonly TaskCenterProject
     initiator: 'user',
     price,
     title: i18n.t('generationCommon.batchPlan.startTitle'),
-    message: describeGenerationCost(spendNodes.length, kinds.size === 1 ? [...kinds][0] : 'mixed', await withGenerationEtaStats(generationCostContextForNodes(spendNodes, project.binding.projectId)), price),
-    confirmLabel: i18n.t('generationCommon.batchPlan.confirmGenerate'),
+    ...generationBatchCopy(
+      price,
+      kinds.size === 1 ? [...kinds][0] : 'mixed',
+      await withGenerationEtaStats(generationCostContextForNodes(spendNodes, project.binding.projectId)),
+    ),
   })
   if (!ok || !isProjectExecutionContextCurrent(project)) return []
   const sends = [

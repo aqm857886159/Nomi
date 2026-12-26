@@ -7,7 +7,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it, vi } from 'vitest'
 import { confirmGenerationGateForAgent } from '../../capability/generationGateConfirm'
 import { SpendConfirmDialog } from './SpendConfirmDialog'
-import { confirmGenerationResend, useSpendConfirmStore } from './spendConfirm'
+import { confirmGenerationResend, generationBatchCopy, useSpendConfirmStore } from './spendConfirm'
 
 it.each([
   ['zh-CN', '取消', 'single'],
@@ -100,4 +100,79 @@ it('G2: Agent 发起的卡，对话框的名字只是标题（副标不并进名
   expect(html).not.toContain('aria-hidden="true" class="block text-micro')
   expect(html).not.toContain('sr-only')
  } finally { server.pending=saved;useSpendConfirmStore.getState().resolvePending(false);await decision }
+})
+
+it.each(['zh-CN', 'en'])('keeps the selected rows, total and action together in %s', async locale => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+  const quote = vi.fn(async () => ({ kind: 'estimate', unit: 'usd', usd: 2, origin: 'catalog', source: 'fixture' }))
+  vi.stubGlobal('nomiDesktop', { onboarding: { vendorPricePreview: quote } })
+  const previous = i18n.language
+  const container = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(container)
+  const store = useSpendConfirmStore.getState()
+  try {
+    await i18n.changeLanguage(locale)
+    const ids = ['1', '2', '4', '5']
+    const plain = generationBatchCopy([
+      { rowId: 'first', request: null, outputCount: 3 },
+      { rowId: 'last', request: null },
+    ], 'image', { etaStats: [] })
+    expect(plain.message).toContain('4')
+    expect(plain.confirmLabel).toBe(i18n.t('generationCommon.batchPlan.generateCount', { count: 4 }))
+    const excluded = i18n.t('generationCommon.batchPlan.excluded', { count: 2 })
+    const skipped = i18n.t('generationCommon.production.batch.skipped', { count: 2 })
+    const original = i18n.t('generationCommon.parameters.originalModel')
+    const small = store.requestConfirm({
+      title: i18n.t('generationCommon.spend.startGeneration'), message: '', skippedCount: 2,
+      planRows: ids.map(id => ({ id, label: id, checked: true, groupKey: 'storyboardEditor.batch.groupShots' as const })),
+      price: ids.map(rowId => ({ rowId, request: { vendorKey: 'live', request: { kind: 'text_to_image' as const, prompt: '' } } })),
+    })
+    await act(() => root.render(<MantineProvider env="test"><SpendConfirmDialog /></MantineProvider>))
+    const content = () => container.querySelector('[role="dialog"]')!.textContent!
+    const checkSmall = (count: number) => {
+      expect(content()).toContain(excluded)
+      expect(content()).toContain(i18n.t('storyboardEditor.batch.groupShots', { count }))
+      expect(content()).not.toContain(skipped)
+      expect(content()).toContain(i18n.t('storyboardEditor.batch.confirm', { count }))
+      expect(container.querySelector('[data-batch-plan-cost-amount]')?.textContent).toContain((2 * count).toFixed(2))
+    }
+    checkSmall(4)
+    await act(() => container.querySelector('input')!.click())
+    checkSmall(3)
+    expect(quote).toHaveBeenCalledTimes(4)
+    await act(() => store.resolvePending(false))
+    await expect(small).resolves.toBe(false)
+
+    const shots = ids.map((shotId, index) => ({
+      shotId, index: index + 1, sceneOneLiner: 'Scene', providerModelText: 'zz-shared',
+      modelDisplay: index < 2 ? { label: 'Shared', vendor: `Vendor ${index}` } : undefined,
+      durationSeconds: 2, price: { known: true as const, amount: 2 }, degradations: [],
+    }))
+    await act(() => {
+      void confirmGenerationGateForAgent({ shots: { shots, skippedCount: 2, specs: { shotCount: 6 } } })
+    })
+    expect(content()).not.toContain('zz-shared')
+    expect(content()).toContain(original)
+    expect(content()).toContain('Shared Vendor 0')
+    expect(content()).toContain('Shared Vendor 1')
+    expect(content()).not.toContain(excluded)
+    expect(content().split(skipped)).toHaveLength(2)
+    expect(container.querySelector('[data-production-shots-summary]')?.textContent)
+      .toBe(i18n.t('generationCommon.production.batch.shotsSummary', { total: 4 }))
+    const total = container.querySelector('[data-production-estimate-total]')?.textContent
+    expect(total).toContain(i18n.t('generationCommon.production.batch.estimateTotal', { amount: 8 }))
+    expect(total).toContain(skipped)
+    expect(container.querySelector('[data-production-action="confirm"]')?.textContent)
+      .toBe(i18n.t('generationCommon.production.batch.confirm', { count: 4 }))
+    expect(content()).toContain(i18n.t('generationCommon.production.batch.retryPromise'))
+    expect(content()).toContain(i18n.t('generationCommon.production.batch.frozen.price'))
+  } finally {
+    await act(() => root.unmount())
+    container.remove()
+    while (useSpendConfirmStore.getState().pending) store.resolvePending(false)
+    await i18n.changeLanguage(previous)
+    vi.unstubAllGlobals()
+  }
 })

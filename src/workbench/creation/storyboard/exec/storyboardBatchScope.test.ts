@@ -1,6 +1,7 @@
 // 分镜批量「这一批生成谁」：真实 runStoryboardBatch → confirmStoryboardPlanBatch（读卡上的行）→ confirmAndRunPlan → 咽喉；
 // 只假执行器、主进程 IPC 与付费卡的点击。成员由共用主人（generationShotScope）定，这里钉入口读到的结论。
 import { beforeEach, afterEach, expect, it, vi } from 'vitest'
+import i18n from '../../../../i18n'
 import { runStoryboardBatch } from './storyboardRowActions'
 import { deriveStoryboardRowRuntimes } from './storyboardRowStatus'
 import { useGenerationCanvasStore } from '../../../generationCanvas/store/generationCanvasStore'
@@ -44,7 +45,7 @@ vi.mock('../../../generationCanvas/agent/applyCanvasToolCall', () => ({
 const result = (id: string): GenerationNodeResult => ({ id: `result-${id}`, type: 'image', url: `https://fixture.invalid/${id}.png`, createdAt: 1 })
 
 let session: ProjectSessionTestHarness
-const cards: Array<{ planRows?: readonly PlanRow[]; price?: readonly PriceCandidate[] }> = []
+const cards: Array<{ skippedCount?: number; planRows?: readonly PlanRow[]; price?: readonly PriceCandidate[] }> = []
 beforeEach(async () => {
   vi.clearAllMocks()
   cards.length = 0
@@ -151,4 +152,57 @@ it('分镜批量卡：有默认模型时每一行都问得出价（问价单是�
   for (const candidate of price) {
     expect(candidate.request, candidate.rowId).toMatchObject({ vendorKey: 'apimart', request: { extras: expect.objectContaining({ modelKey: 'gpt-image-2' }) } })
   }
+})
+
+it('quotes only four of six shots when two saved providers have disappeared', async () => {
+  const current: StoryboardPlan = {
+    title: 'Scope',
+    anchors: [],
+    shots: [1, 2, 3, 4, 5, 6].map(index => ({
+      index, shotId: String(index), shotKind: 'image' as const, durationSec: 2, anchorIds: [],
+      prompt: 'Scene', modelKey: 'zz-shared', modelVendor: index % 3 ? 'live' : 'deleted',
+    })),
+  }
+  seed(current)
+  const rows = deriveStoryboardRowRuntimes({
+    plan: current, nodes: [], designId: 'design', videoModelOptions: [],
+    imageModelOptions: [{ value: 'zz-shared', label: 'Shared', vendor: 'live' }],
+  })
+  await runStoryboardBatch(context(current), rows)
+  const expected = ['shot:1', 'shot:2', 'shot:4', 'shot:5']
+  expect(cards).toHaveLength(1)
+  expect(cards[0].skippedCount).toBe(2)
+  expect(cards[0].planRows?.map(row => row.id)).toEqual(expected)
+  expect(cards[0].price?.map(candidate => candidate.rowId)).toEqual(expected)
+  expect(cards[0].planRows?.map(row => row.aside)).toEqual(Array(4).fill('Shared'))
+})
+
+it('does not quote or dispatch when every saved provider is gone', async () => {
+  const current = twoAnchors('Scene')
+  current.shots[0].modelKey = 'zz-shared'
+  current.shots[0].modelVendor = 'deleted'
+  seed(current)
+  const rows = deriveStoryboardRowRuntimes({
+    plan: current, nodes: [], designId: 'design', videoModelOptions: [],
+    imageModelOptions: [{ value: 'zz-shared', label: 'Shared', vendor: 'live' }],
+  })
+  await expect(runStoryboardBatch(context(current), rows)).resolves.toBe('nothing-to-run')
+  expect(cards).toHaveLength(0)
+  expect(calls.consent).not.toHaveBeenCalled()
+  expect(calls.execute).not.toHaveBeenCalled()
+})
+
+it('uses the original-model label when a sendable catalog row only repeats its internal key', async () => {
+  const current = twoAnchors('Scene')
+  current.shots[0].anchorIds = []
+  current.shots[0].modelKey = 'zz-shared'
+  current.shots[0].modelVendor = 'live'
+  seed(current)
+  const rows = deriveStoryboardRowRuntimes({
+    plan: current, nodes: [], designId: 'design', videoModelOptions: [],
+    imageModelOptions: [{ value: 'zz-shared', label: 'zz-shared', vendor: 'live' }],
+  })
+  await runStoryboardBatch(context(current), rows)
+  expect(cards[0].planRows?.map(row => row.aside)).toEqual([i18n.t('generationCommon.parameters.originalModel')])
+  expect(JSON.stringify(cards[0].planRows)).not.toContain('zz-shared')
 })

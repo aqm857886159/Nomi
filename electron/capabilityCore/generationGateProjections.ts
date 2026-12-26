@@ -68,16 +68,6 @@ export function gateRowsFor<T extends { role?: "anchor" | "shot"; included?: boo
     : { rows: included, anchorChipShots: [] };
 }
 
-/** Human "provider · model（mode）" string for the card — the renderer never re-joins provider/model. */
-function formatProviderModelText(
-  candidate: PlanCandidate,
-  videoModelCandidates: GenerationPlanningCallDependencies["videoModelCandidates"],
-): string {
-  const label = videoModelCandidates ? videoCandidateForPlan(candidate, videoModelCandidates)?.videoCandidate.label : undefined;
-  const model = label || candidate.modelId;
-  return candidate.mode ? `${candidate.providerId} · ${model}（${candidate.mode}）` : `${candidate.providerId} · ${model}`;
-}
-
 /**
  * P4 S4 — build the real multi-shot display.shots (the ASSEMBLY the S3a card was waiting on).
  * Projects the operation's INCLUDED video shots (anchors ride separately as chips) into the
@@ -99,15 +89,25 @@ export function buildMultiShotGateProjectionFor(
   const totalDurationSeconds = durationValues.every((value): value is number => typeof value === "number" && Number.isFinite(value) && value >= 0)
     ? durationValues.reduce((sum, value) => sum + value, 0)
     : undefined;
-  return buildMultiShotGateProjection({
+  // resolveGateScope 已排除 included=false。只计草稿中明确排除的镜，不把另批确认的镜算成跳过。
+  const skippedCount = operation.shots.filter(shot => shot.role !== "anchor" && shot.included === false).length;
+  const projection = buildMultiShotGateProjection({
     shots: includedVideo.map((shot) => {
       const candidate = normalized(shot.candidate);
+      const video = deps.videoModelCandidates && videoCandidateForPlan(candidate, deps.videoModelCandidates)?.videoCandidate;
+      const label = video?.label.trim();
+      const mode = video && effectiveVideoModes(video).find(item => item.id === candidate.mode)?.vendorTerm;
+      // Human model · mode text only. The renderer localizes an absent name and the vendor separately.
+      const displayName = label && label !== candidate.modelId && label !== video?.modelKey
+        ? mode ? `${label}（${mode}）` : label
+        : "";
       return {
         shotId: shot.shotId,
         // 用户在这一刻要决定花不花钱，每行读到的应该是「日落前的一分钟」，不是被砍断的提示词。
         // 模型没拟标题时才退回提示词前缀（120 与动词 `title` 的上限同源）。
         sceneOneLiner: shot.title?.trim() || candidate.prompt.slice(0, 120),
-        providerModelText: formatProviderModelText(candidate, deps.videoModelCandidates),
+        providerModelText: displayName,
+        ...(displayName ? { modelDisplay: { label: displayName, vendor: candidate.providerId } } : {}),
         candidate,
         durationSeconds: shotDurationSeconds(candidate),
         hasCharacter: candidateHasCharacterReference(candidate),
@@ -124,6 +124,7 @@ export function buildMultiShotGateProjectionFor(
     },
     anchorChips: anchors.map((anchor) => ({ label: normalized(anchor.candidate).prompt.slice(0, 40), price: deps.resolveShotPrice(normalized(anchor.candidate)) })),
   });
+  return skippedCount ? { ...projection, skippedCount } : projection;
 }
 
 function projectVideoModes(videoCandidate: VideoModelCandidate) {

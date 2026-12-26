@@ -1,0 +1,256 @@
+{
+  "schema_version": 3,
+  "context": {
+    "kind": "multi-source-drift",
+    "evidence": "卡片标题、合计和确认动作分别读取规格、勾选清单和原始镜数。"
+  },
+  "id": "2026-12-26-batch-spend-selection",
+  "problem_type": "Batch spend selection drift",
+  "symptom": "六镜中两镜的服务商已删除，仍被计入报价，模型栏暴露内部键。",
+  "direct_cause": "分镜行直接展示 modelKey，按钮在勾选前固定，外部卡还独立读取规格镜数。",
+  "class_root": "报价与确认文案没有共用同一份可发送清单。",
+  "affected_population": [
+    "用户和外部助手发起的批量生成"
+  ],
+  "scope_paths": [
+    "src/workbench/generationCanvas/spend/productionContractView.ts",
+    "src/workbench/generationCanvas/spend/SpendConfirmDialog.tsx",
+    "src/workbench/generationCanvas/spend/MultiShotContractSummary.tsx",
+    "src/workbench/generationCanvas/spend/spendConfirm.ts",
+    "src/workbench/creation/storyboard/exec/storyboardRowActions.ts",
+    "src/workbench/creation/storyboard/exec/storyboardRowStatus.ts",
+    "src/workbench/capability/generationGateConfirm.ts",
+    "src/i18n/locales/generationCommon.ts",
+    "electron/productionRun/shotPricing.ts",
+    "electron/capabilityCore/generationGateProjections.ts",
+    "src/workbench/generationCanvas/components/batchPlanPreview.ts",
+    "src/workbench/generationCanvas/spend/ProductionContractSummary.tsx",
+    "src/workbench/shared/PlanRows.tsx",
+    "src/workbench/taskCenter/retryFailedRows.ts"
+  ],
+  "entry_points": [
+    "buildMultiShotContractView",
+    "confirmStoryboardPlanBatch"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "确认卡计数、目录身份与报价选择均由本仓产品协议决定。",
+  "invariants": [
+    "创作者确认的镜头、报价和实际派发共用可发送选择，删除的服务商不能借同名模型换家。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "src/workbench/generationCanvas/spend/productionContractView.ts",
+    "tests": [
+      "src/workbench/generationCanvas/spend/productionContractView.test.ts",
+      "src/workbench/creation/storyboard/exec/storyboardBatchScope.test.ts",
+      "src/workbench/generationCanvas/spend/SpendConfirmDialog.test.tsx"
+    ]
+  },
+  "detected_by": "user",
+  "recurrence_check_on": "2027-01-09",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/generationGateProjections.ts",
+      "symbol": "buildMultiShotGateProjection"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/shotPricing.ts",
+      "symbol": "shotDegradations"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/capability/generationGateConfirm.ts",
+      "symbol": "buildMultiShotContractView"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/capability/generationGateConfirm.ts",
+      "symbol": "spendModelLabel"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/creation/storyboard/exec/storyboardRowActions.ts",
+      "symbol": "PlanRow"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/creation/storyboard/exec/storyboardRowActions.ts",
+      "symbol": "spendBatch"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/creation/storyboard/exec/storyboardRowActions.ts",
+      "symbol": "planRowTicked"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/creation/storyboard/exec/storyboardRowStatus.ts",
+      "symbol": "findModelOptionByIdentifier"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/components/batchPlanPreview.ts",
+      "symbol": "PlanRow"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/components/batchPlanPreview.ts",
+      "symbol": "planRowTicked"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/components/batchPlanPreview.ts",
+      "symbol": "generationBatchCopy"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/components/groupGenerate.ts",
+      "symbol": "PlanRow"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/spend/MultiShotContractSummary.tsx",
+      "symbol": "MultiShotContractProjection"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/spend/ProductionContractSummary.tsx",
+      "symbol": "spendModelLabel"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/spend/productionContractView.ts",
+      "symbol": "MultiShotContractProjection"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/spend/productionContractView.ts",
+      "symbol": "spendBatch"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/spend/spendConfirm.ts",
+      "symbol": "PlanRow"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/spend/spendConfirm.ts",
+      "symbol": "generationBatchCopy"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/spend/SpendConfirmDialog.tsx",
+      "symbol": "PlanRow"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/spend/SpendConfirmDialog.tsx",
+      "symbol": "planRowTicked"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/spend/SpendConfirmDialog.tsx",
+      "symbol": "spendBatch"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/spend/SpendConfirmDialog.tsx",
+      "symbol": "MultiShotContractProjection"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/shared/PlanRows.tsx",
+      "symbol": "PlanRow"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/taskCenter/retryFailedRows.ts",
+      "symbol": "generationBatchCopy"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/creation/storyboard/exec/storyboardRowActions.ts",
+      "symbol": "confirmStoryboardPlanBatch"
+    }
+  ],
+  "door_reduction": {
+    "before": 25,
+    "after": 25,
+    "why_not": "分镜和画布需要可改选清单，任务中心按失败项重试，外部合同只读已封存的报价。生成定义、报价与渲染读者需要分别保留，共用选择和展示名判据。"
+  },
+  "generality_proof": "先按模型和服务商身份选行再问价，清单变化重算同一选择，外部卡只消费已经过筛的报价行。",
+  "shared_boundaries": [
+    {
+      "path": "src/workbench/generationCanvas/spend/productionContractView.ts",
+      "symbol": "spendBatch",
+      "responsibility": "创作者确认的镜头、报价和实际派发共用可发送选择，删除的服务商不能借同名模型换家。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/workbench/capability/generationGateConfirm.ts",
+      "entry_point": "buildMultiShotContractView",
+      "disposition": "enforced",
+      "evidence": "外部卡从已签署的清单投影镜数和合计。"
+    },
+    {
+      "path": "src/workbench/creation/storyboard/exec/storyboardRowActions.ts",
+      "entry_point": "confirmStoryboardPlanBatch",
+      "disposition": "enforced",
+      "evidence": "分镜卡先筛除不可发送行，再创建参考卡和逐行报价。"
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "供应商删除、同名模型、改选及旧的规格数都能再次导致偏差。",
+    "same_class_scan": [
+      "搜索 confirmStoryboardPlanBatch 和 storyboardBatchPrice 的调用方",
+      "搜索 buildMultiShotContractView 和 shotsSummaryReminder 的渲染与走查"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "src/workbench/generationCanvas/spend/productionContractView.ts",
+    "invariant": "创作者确认的镜头、报价和实际派发共用可发送选择，删除的服务商不能借同名模型换家。",
+    "failure_mode": "不可发送行不能进入报价和派发，空选择不允许确认，缺少展示名使用本地化原模型文案。",
+    "exception_policy": "none",
+    "strategy": "移除独立按钮计数和旧规格读取，按选择集合投影价格与确认动作。",
+    "artifacts": [
+      "src/workbench/generationCanvas/spend/productionContractView.ts",
+      "src/workbench/generationCanvas/spend/SpendConfirmDialog.tsx",
+      "src/workbench/generationCanvas/spend/MultiShotContractSummary.tsx",
+      "src/workbench/generationCanvas/spend/spendConfirm.ts"
+    ]
+  },
+  "regression_tests": [
+    "src/workbench/generationCanvas/spend/productionContractView.test.ts",
+    "src/workbench/creation/storyboard/exec/storyboardBatchScope.test.ts",
+    "src/workbench/generationCanvas/spend/SpendConfirmDialog.test.tsx"
+  ],
+  "class_regression_tests": [
+    "src/workbench/generationCanvas/spend/productionContractView.test.ts",
+    "src/workbench/creation/storyboard/exec/storyboardBatchScope.test.ts",
+    "src/workbench/generationCanvas/spend/SpendConfirmDialog.test.tsx"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "src/workbench/generationCanvas/spend/SpendConfirmDialog.tsx",
+      "src/workbench/creation/storyboard/exec/storyboardRowActions.ts"
+    ],
+    "rationale": "删除按原清单生成固定按钮和直接输出模型键的路径。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "选择范围由本地业务语义决定，不涉及第三方依赖行为。",
+    "exit_criteria": []
+  },
+  "migration": "仅在打开确认卡时生成投影，旧计划不改写，缺失展示名走词典。",
+  "residual_risks": [
+    "本轮未运行桌面端付费派发，复查时核对两入口错计数与模型键泄漏均为零。"
+  ]
+}

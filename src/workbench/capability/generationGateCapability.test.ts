@@ -31,12 +31,12 @@ describe('renderer generation gate confirmation', () => {
     expect(result).toEqual({ confirmed: true, challengeId: 'challenge-1' })
     expect(requestConfirm).toHaveBeenCalledWith(expect.objectContaining({
       title: expect.any(String),
-      message: expect.stringContaining('model-x'),
+      message: expect.stringContaining(i18n.t('generationCommon.parameters.originalModel')),
       source: 'agent',
       kind: 'generation',
       details: expect.arrayContaining([
         { label: expect.any(String), value: '短片 A' },
-        { label: expect.any(String), value: 'model-x' },
+        { label: expect.any(String), value: i18n.t('generationCommon.parameters.originalModel') },
         { label: expect.any(String), value: '2' },
         { label: expect.any(String), value: '¥5' },
       ]),

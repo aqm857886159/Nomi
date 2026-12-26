@@ -11,6 +11,7 @@ export type PlanRow = Readonly<{
   /** 锁住：不能勾也不能去掉（比如这一项正在生成，再派一次就是重复扣费）。 */
   disabled?: boolean
   group?: string
+  groupKey?: 'storyboardEditor.batch.groupAnchors' | 'storyboardEditor.batch.groupShots'
   aside?: string
 }>
 

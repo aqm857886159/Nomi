@@ -137,7 +137,7 @@ function multiShotPayload(overrides: Partial<MultiShotGatePayload> = {}): MultiS
 }
 
 describe('multi-shot contract view (P4 S3a)', () => {
-  it('projects per-shot rows, honest subtotal, unknown-price count, and reminder count', () => {
+  it('projects per-shot rows, honest subtotal, unknown-price count, and skipped count', () => {
     const view = buildMultiShotContractView(multiShotPayload())
     expect(view.shotList).toBeDefined()
     const list = view.shotList!
@@ -146,8 +146,8 @@ describe('multi-shot contract view (P4 S3a)', () => {
     // subtotal counts ONLY known prices (4 + 6), never fabricating 0 for the unpriced shot.
     expect(list.knownSubtotal).toBe(10)
     expect(list.unknownShotCount).toBe(1)
-    // the one shot with a degradation is the only reminder.
-    expect(list.reminderShotCount).toBe(1)
+    // A degradation is a reminder on a sendable row, not a skipped shot.
+    expect(list.skippedCount).toBe(0)
     expect(list.hardLimit).toBe(30)
     expect(list.currency).toBe('CNY')
     expect(list.frozenItems).toEqual(['shots', 'models', 'references', 'price'])
@@ -197,4 +197,14 @@ describe('multi-shot contract view (P4 S3a)', () => {
     const view = buildMultiShotContractView(multiShotPayload({ specs: { durationSeconds: 40, aspectRatio: '9:16' } }))
     expect(view.specs.shotCount).toBe(3)
   })
+})
+
+it('uses the priced selection even when the original specification counts excluded shots', () => {
+  const payload = multiShotPayload()
+  const shots = Array.from({ length: 4 }, (_, index) => ({
+    ...payload.shots[0], shotId: String(index), providerModelText: 'zz-shared',
+  }))
+  const view = buildMultiShotContractView({ shots, specs: { shotCount: 6 }, skippedCount: 2 })
+  expect(view.specs.shotCount).toBe(4)
+  expect(view.shotList).toMatchObject({ count: 4, skippedCount: 2, knownSubtotal: 16 })
 })

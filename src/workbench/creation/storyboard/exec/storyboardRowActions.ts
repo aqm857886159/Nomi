@@ -1,5 +1,6 @@
 import { canvasOpenRuns } from '../../../api/taskApi'
 import { withProjectAction } from '../../../project/projectCanvasReadSurface'
+import { reportCanvasFeedback } from '../../../generationCanvas/components/canvasFeedback'
 import { groupGenerateRows } from '../../../generationCanvas/components/groupGenerate'
 import { preloadModelOptions } from '../../../../config/useModelOptions'
 import type { StoryboardActionGuard } from './storyboardActionGuard'
@@ -43,7 +44,8 @@ import {
 } from './storyboardRowDrafts'
 import { deriveAnchorCardRuntimes, deriveStoryboardRowRuntimes, type StoryboardRowRuntime } from './storyboardRowStatus'
 import { storyboardComposerMeta } from '../shotRow/storyboardComposerModel'
-import { missingRequiredSlots } from '../shotRow/shotRowModel'
+import { effectiveShotValue, missingRequiredSlots } from '../shotRow/shotRowModel'
+import { spendBatch } from '../../../generationCanvas/spend/productionContractView'
 import { confirmStoryboardPlanBatch, planRowTicked } from '../../../generationCanvas/spend/spendConfirm'
 import type { PlanRow } from '../../../shared/PlanRows'
 
@@ -343,15 +345,31 @@ function storyboardBatchRows(ctx: RowActionContext, rows: readonly StoryboardRow
     id: `anchor:${anchor.id}`,
     label: anchor.name.trim() || anchor.id,
     checked: true,
-    group: i18n.t('storyboardEditor.batch.groupAnchors', { count: anchors.length }),
+    groupKey: 'storyboardEditor.batch.groupAnchors',
     aside: anchor.kind,
   }))
-  const shotRows: PlanRow[] = rows.map((row) => ({
+  const displayName = ({ shot, exec, modelOption }: StoryboardRowRuntime) => {
+    const key = effectiveShotValue(shot, exec.node, 'modelKey')
+    if (!key) return i18n.t('storyboardEditor.aspectScope.modelDefault')
+    const label = modelOption?.label.trim()
+    return label && label !== key && label !== modelOption?.modelKey
+      ? label : i18n.t('generationCommon.parameters.originalModel')
+  }
+  const names = rows.map(displayName)
+  const vendors = new Map<string, Set<string | undefined>>()
+  names.forEach((name, index) => {
+    const sources = vendors.get(name) ?? new Set()
+    sources.add(rows[index].modelOption?.vendor)
+    vendors.set(name, sources)
+  })
+  const shotRows: PlanRow[] = rows.map((row, index) => ({
     id: `shot:${stableShotId(row.shot)}`,
     label: i18n.t('storyboardEditor.batch.shotLabel', { index: row.shot.index, text: row.shot.prompt.trim() || row.shot.shotKind }),
     checked: true,
-    group: i18n.t('storyboardEditor.batch.groupShots', { count: rows.length }),
-    aside: row.shot.modelKey || i18n.t('storyboardEditor.aspectScope.modelDefault'),
+    groupKey: 'storyboardEditor.batch.groupShots',
+    aside: (vendors.get(names[index])?.size ?? 0) > 1 && row.modelOption?.vendor
+      ? `${names[index]} · ${row.modelOption.vendorName || row.modelOption.vendor}`
+      : names[index],
   }))
   return { planRows: [...anchorRows, ...shotRows], selection: { rows: [...rows], anchors } }
 }
@@ -366,13 +384,25 @@ async function confirmStoryboardBatch(ctx: RowActionContext, rows: readonly Stor
     skipped = [...occupied].filter(id => targets.has(id)).length
   }
   // 出卡前按主进程此刻占着的再问一次主人：首帧或镜头任一个不能勾（在生成 / 被占 / 可找回 / 定了妆），整镜不上卡。
-  rows = rows.filter(row => [row.exec.node, row.exec.keyframeNode].every(node => !node || hasSelectableCanvasScope('shot-row', [node.id], [node], { occupied })))
-  const { planRows, selection } = storyboardBatchRows(ctx, rows, occupied)
-  if (planRows.length === 0) return { rows: [], anchors: [], skipped }
+  const batch = spendBatch(rows, {
+    sendable: row => !row.unavailableModel && !row.exec.missingSlots.length
+      && [row.exec.node, row.exec.keyframeNode].every(node =>
+        !node || hasSelectableCanvasScope('shot-row', [node.id], [node], { occupied })),
+  }, selected => storyboardBatchRows(ctx, selected, occupied))
+  const { planRows, selection } = batch
+  if (planRows.length === 0) {
+    if (projectId && !skipped && batch.skippedCount) {
+      reportCanvasFeedback(i18n.t('generationCommon.batchPlan.excluded', { count: batch.skippedCount }), 'warning', {
+        projectId,
+        identity: 'storyboard-batch-unavailable',
+        reason: 'generation-skipped',
+      })
+    }
+    return { rows: [], anchors: [], skipped }
+  }
   const checked = new Set(planRows.filter(planRowTicked).map((row) => row.id))
   const ok = await confirmStoryboardPlanBatch({
-    title: i18n.t('storyboardEditor.batch.title', { count: planRows.length }),
-    confirmLabel: i18n.t('storyboardEditor.batch.confirm', { count: planRows.length }),
+    skippedCount: batch.skippedCount,
     cancelLabel: i18n.t('storyboardEditor.batch.cancel'),
     planRows,
     onPlanToggle: (row, isChecked) => {

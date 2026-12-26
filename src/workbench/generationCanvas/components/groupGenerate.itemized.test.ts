@@ -32,7 +32,7 @@ vi.mock('../spend/spendConfirm', async (importOriginal) => ({
   generationNodeLedger: vi.fn(() => 'run'),
 
   confirmGenerationSpend: mocks.confirmGenerationSpend,
-  describeGenerationCost: vi.fn(() => ''),
+  generationBatchCopy: vi.fn(() => ({ message: '', confirmLabel: 'Generate' })),
   generationCostContextForNodes: vi.fn(() => ({})),
   withGenerationEtaStats: vi.fn(async (context: object) => context),
 }))

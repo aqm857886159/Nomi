@@ -2,6 +2,7 @@ import { ignoredShotAnchors, type IgnoredAnchor } from '../../../generationCanva
 import { progressViewOf } from '../../../generationCanvas/model/progressView'
 import type { GenerationCanvasNode } from '../../../generationCanvas/model/generationCanvasTypes'
 import type { ArchetypeMode, ArchetypeReferenceSlot } from '../../../../../electron/shared/modelArchetypes/types'
+import { peekCatalogModelOptions } from '../../../../config/modelCatalogCache'
 import type { ModelOption } from '../../../../config/models'
 import { type PlanAnchor, type PlanShot, type StoryboardPlan } from '../../../generationCanvas/agent/storyboardPlan'
 import { isVisualAnchor } from '../../../generationCanvas/agent/storyboardPromptCompiler'
@@ -242,6 +243,9 @@ export function deriveNodeRowExec(
 // ── 表级 derive：每行 runtime（行渲染/批量/计数全吃这一份，F2 禁静态快照）──
 
 export type StoryboardRowRuntime = {
+  /** 目录尚未载入时保留未知，不能把读失败当作供应商已删除。 */
+  unavailableModel?: boolean
+  modelOption?: ModelOption
   shot: PlanShot
   /** 该行解析出的档案模式（画面格红态/参考区/画幅胶囊与执行判定同源）。 */
   mode: ArchetypeMode | null
@@ -257,6 +261,8 @@ export function deriveStoryboardRowRuntimes(input: {
   nodes: readonly GenerationCanvasNode[]
 }): StoryboardRowRuntime[] {
   const { plan, designId, imageModelOptions, videoModelOptions, nodes } = input
+  const imageCatalogKnown = imageModelOptions.length > 0 || peekCatalogModelOptions('image', 'any-published') !== null
+  const videoCatalogKnown = videoModelOptions.length > 0 || peekCatalogModelOptions('video', 'any-published') !== null
   return plan.shots.map((shot) => {
     const options = shot.shotKind === 'image' ? imageModelOptions : videoModelOptions
     const node = findShotNode(nodes, designId, shot)
@@ -265,7 +271,16 @@ export function deriveStoryboardRowRuntimes(input: {
     // 与模型框回显、执行落地同一个判定口：记了 vendor 按 (key, vendor)；没记按 pickImplicitVendorMatch。
     const modelOption = findModelOptionByIdentifier(options, modelKey as string | undefined, vendor as string | undefined, peekVendorPreferenceOrder())
     const mode = resolveShotArchetypeMode(modelOption, effectiveShotValue(shot, node, 'modeId') as string | undefined)?.mode ?? null
-    return { shot, mode, exec: deriveShotRowExec({ plan, shot, designId, nodes, mode }) }
+    const exec = deriveShotRowExec({ plan, shot, designId, nodes, mode })
+    const kind = shot.shotKind === 'image' ? 'image' : 'video'
+    const missingModel = modelKey && vendor && !modelOption
+      && (kind === 'image' ? imageCatalogKnown : videoCatalogKnown)
+    const frame = shot.keyframe
+    const missingFrame = kind === 'video' && frame?.enabled && frame.modelKey && frame.modelVendor
+      && !hasUsableResult(exec.keyframeNode)
+      && imageCatalogKnown
+      && !findModelOptionByIdentifier(imageModelOptions, frame.modelKey, frame.modelVendor)
+    return { shot, mode, exec, modelOption: modelOption ?? undefined, unavailableModel: Boolean(missingModel || missingFrame) }
   })
 }
 

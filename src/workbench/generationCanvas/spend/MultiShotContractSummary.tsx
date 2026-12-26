@@ -2,6 +2,7 @@ import { IconAlertTriangle } from '@tabler/icons-react'
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { peekVendorDisplayName } from '../../../config/modelCatalogCache'
 import { cn } from '../../../utils/cn'
 import type { ShotDegradation, ShotPrice } from '../../../../electron/productionRun/shotPricing'
 import type { MultiShotContractProjection, ProductionContractView } from './productionContractView'
@@ -52,7 +53,7 @@ function SpecStrip({ view, list }: { view: ProductionContractView; list: MultiSh
     {
       key: 'shots',
       label: t('generationCommon.production.batch.specShots'),
-      value: String(view.specs.shotCount ?? list.shots.length),
+      value: String(list.count),
     },
     {
       key: 'wait',
@@ -116,14 +117,9 @@ export function MultiShotContractSummary({ view }: { view: ProductionContractVie
         </div>
       ) : null}
 
-      {/* 汇总行（共 N 镜 · M 镜有提醒）——清单上方。 */}
+      {/* 清单上方只报镜数，跳过数只在合计旁显示。 */}
       <span className={cn('text-caption font-semibold text-nomi-ink')} data-production-shots-summary>
-        {list.reminderShotCount > 0
-          ? t('generationCommon.production.batch.shotsSummaryReminder', {
-              total: list.shots.length,
-              reminder: list.reminderShotCount,
-            })
-          : t('generationCommon.production.batch.shotsSummary', { total: list.shots.length })}
+        {t('generationCommon.production.batch.shotsSummary', { total: list.count })}
       </span>
 
       {/* 逐镜清单：随弹窗中间区滚动。只读行（镜号/画面一句/模型·模式/时长/单价）。 */}
@@ -132,6 +128,8 @@ export function MultiShotContractSummary({ view }: { view: ProductionContractVie
         className={cn('rounded-nomi-sm border border-nomi-line-soft divide-y divide-nomi-line-soft')}
       >
         {list.shots.map((shot) => {
+          const model = shot.modelDisplay
+          const vendor = model && (peekVendorDisplayName(model.vendor) ?? model.vendor)
           const degraded = shot.degradations.length > 0
           return (
             <div
@@ -149,7 +147,10 @@ export function MultiShotContractSummary({ view }: { view: ProductionContractVie
               </span>
               <div className={cn('min-w-0 grid gap-0.5')}>
                 <span className={cn('text-body-sm text-nomi-ink-80 leading-snug')}>{shot.sceneOneLiner}</span>
-                <span className={cn('text-micro text-nomi-ink-60 truncate')}>{shot.providerModelText}</span>
+                <span className={cn('text-micro text-nomi-ink-60 truncate')}>
+                  {model?.label || t('generationCommon.parameters.originalModel')}
+                  {vendor ? <span className="ml-1.5 text-nomi-ink-40"> {vendor}</span> : null}
+                </span>
                 {degraded ? (
                   <span
                     data-production-shot-degrade-badge

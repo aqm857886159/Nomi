@@ -2,7 +2,7 @@
 // 从 capabilityApplyHandler.ts 按职责拆出（该文件已到 800 行上限）；付费确认仍复用全仓唯一的 useSpendConfirmStore，不另造并行 UI（P1）。
 import i18n from '../../i18n'
 import { useSpendConfirmStore } from '../generationCanvas/spend/spendConfirm'
-import { buildMultiShotContractView, type MultiShotGatePayload } from '../generationCanvas/spend/productionContractView'
+import { buildMultiShotContractView, spendModelLabel, type MultiShotGatePayload } from '../generationCanvas/spend/productionContractView'
 
 export type GenerationGateConfirmPayload = {
   challengeId?: string
@@ -57,7 +57,6 @@ export async function confirmGenerationGateForAgent(
       message: i18n.t('generationCommon.production.batch.body', {
         project: projectName || i18n.t('runtime.capability.generationGateProject'),
       }),
-      confirmLabel: i18n.t('generationCommon.production.batch.confirm', { count: payload.shots.length }),
       source: 'agent',
       contract,
       onTrialFirst: () => {
@@ -73,8 +72,12 @@ export async function confirmGenerationGateForAgent(
   }
 
   // ── 单镜路径（今日形态，字节不动；单镜 E2E 是回归门）──
-  const model =
-    typeof info.model === 'string' && info.model.trim() ? info.model.trim() : i18n.t('runtime.capability.defaultModel')
+  const identity = typeof info.model === 'string' ? info.model.trim() : ''
+  const separator = identity.indexOf('/')
+  const name = separator < 0
+    ? spendModelLabel(identity)
+    : spendModelLabel(identity.slice(separator + 1), identity.slice(0, separator))
+  const model = name ?? i18n.t(identity ? 'generationCommon.parameters.originalModel' : 'runtime.capability.defaultModel')
   // 镜头摘要是调用方给的内容，不拼进句子（英文界面会混进中文）；正文的动作半句永远走词典，摘要单独放一行。
   const shotSummary = typeof info.shotSummary === 'string' ? info.shotSummary.trim() : ''
   // 「算不出价」和「0 元」是两件事：只有后者才该印出一个数。缺席/非数 → 走未知那一档的文案，
