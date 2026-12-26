@@ -890,6 +890,84 @@ describe('CanvasNodeErrorBoundary (dual-layer single-node isolation)', () => {
     expect(anyNodeVisibleInViewport([nullPosNode, throwingPosNode, throwingCoverSizeNode], 1, { x: -5000, y: -5000 }, 1200, 800)).toBe(false)
   })
 
+  it('does not collapse dangling edges sharing a collapsed-group relation and rejects raw edges targeting group proxy IDs', () => {
+    const memberA = makeNode('cg-a', 0)
+    const memberB = makeNode('cg-b', 300)
+    const outside = makeNode('cg-outside', 700)
+    const collapsedGroup = {
+      id: 'cg-group',
+      name: 'Collapsed Group',
+      categoryId: 'shots',
+      nodeIds: ['cg-a', 'cg-b'],
+      collapsed: true,
+      outputLinks: [{ targetNodeId: 'cg-missing' }, { targetNodeId: 'cg-outside' }],
+      inputLinks: [{ sourceNodeId: 'cg-gone' }],
+      createdAt: 1,
+      updatedAt: 1,
+    }
+
+    const danglingOut1: GenerationCanvasEdge = { id: 'cg-out-1', source: 'cg-a', target: 'cg-missing', mode: 'reference', viaGroupId: 'cg-group' }
+    const danglingOut2: GenerationCanvasEdge = { id: 'cg-out-2', source: 'cg-b', target: 'cg-missing', mode: 'reference', viaGroupId: 'cg-group' }
+    const danglingIn1: GenerationCanvasEdge = { id: 'cg-in-1', source: 'cg-gone', target: 'cg-a', mode: 'reference', viaGroupId: 'cg-group' }
+    const danglingIn2: GenerationCanvasEdge = { id: 'cg-in-2', source: 'cg-gone', target: 'cg-b', mode: 'reference', viaGroupId: 'cg-group' }
+    const rawToGroup: GenerationCanvasEdge = { id: 'cg-raw-to-group', source: 'cg-outside', target: 'cg-group', mode: 'reference' }
+    const rawFromGroup: GenerationCanvasEdge = { id: 'cg-raw-from-group', source: 'cg-group', target: 'cg-outside', mode: 'reference' }
+    const validAgg1: GenerationCanvasEdge = { id: 'cg-valid-out-1', source: 'cg-a', target: 'cg-outside', mode: 'reference', viaGroupId: 'cg-group' }
+    const validAgg2: GenerationCanvasEdge = { id: 'cg-valid-out-2', source: 'cg-b', target: 'cg-outside', mode: 'reference', viaGroupId: 'cg-group' }
+
+    const allNodes = [memberA, memberB, outside]
+    const allEdges = [danglingOut1, danglingOut2, danglingIn1, danglingIn2, rawToGroup, rawFromGroup, validAgg1, validAgg2]
+    const allNodeIds = new Set(allNodes.map((n) => n.id))
+    const categoryEdges = selectCategoryFlowEdges(allEdges, allNodeIds, allNodeIds)
+
+    const collapsed = projectCollapsedGroups(allNodes, categoryEdges, [collapsedGroup])
+    // All 4 dangling edges + 2 raw group-ID edges pass through unaggregated; only the 2 valid group edges collapse to 1.
+    expect(collapsed.visibleEdges.map((e) => e.id)).toEqual([
+      'cg-out-1',
+      'cg-out-2',
+      'cg-in-1',
+      'cg-in-2',
+      'cg-raw-to-group',
+      'cg-raw-from-group',
+      'cg-valid-out-1',
+    ])
+    expect(collapsed.aggregateEdges.get('cg-valid-out-1')).toEqual({
+      groupId: 'cg-group',
+      direction: 'output',
+      memberEdgeIds: ['cg-valid-out-1', 'cg-valid-out-2'],
+    })
+
+    // Rewrite only genuine aggregate edges (matching useCollapsedGroupEdges).
+    const rewrittenEdges = collapsed.visibleEdges.map((edge) => {
+      const aggregate = collapsed.aggregateEdges.get(edge.id)
+      if (!aggregate) return edge
+      return aggregate.direction === 'output'
+        ? { ...edge, source: aggregate.groupId }
+        : { ...edge, target: aggregate.groupId }
+    })
+
+    const projected = projectGenerationFlowEdges(null, {
+      edges: rewrittenEdges,
+      nodeById: collapsed.edgeNodeById,
+      aggregateByEdgeId: collapsed.aggregateEdges,
+      readOnly: false,
+      selectedEdgeId: null,
+      incidentNodeId: null,
+    })
+
+    // Only the 1 genuine aggregated edge renders; all 6 dangling edges (4 missing-node + 2 raw group-id) are skipped with 6 distinct warnings.
+    expect(projected.output.map((e) => e.id)).toEqual(['cg-valid-out-1'])
+    expect(projected.output[0]).toMatchObject({ source: 'cg-group', target: 'cg-outside' })
+    expect(logRendererWarnMock).toHaveBeenCalledTimes(6)
+    for (const expectedEdge of [danglingOut1, danglingOut2, danglingIn1, danglingIn2, rawToGroup, rawFromGroup]) {
+      expect(logRendererWarnMock).toHaveBeenCalledWith(
+        'canvas-edge-dangling-skipped',
+        { edgeId: expectedEdge.id, sourceId: expectedEdge.source, targetId: expectedEdge.target },
+        undefined,
+      )
+    }
+  })
+
   it('deduplicates 201 repeating dangling edges across renders without spamming and evicts LRU entries one-by-one', () => {
     const anchor = makeNode('dedup-anchor', 0)
     const dangling201: GenerationCanvasEdge[] = Array.from({ length: 201 }, (_, index) => ({

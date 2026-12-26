@@ -1,4 +1,5 @@
 import type { GenerationCanvasEdge, GenerationCanvasNode, NodeGroup } from './generationCanvasTypes'
+import { withGroupPort } from './groupPort'
 import { resolveNodeVisualSize, safeNodePosition } from '../nodes/nodeSizing'
 
 export type CollapsedGroupCardProjection = {
@@ -133,15 +134,17 @@ export function projectCollapsedGroups(
       position,
       ...(coverNode ? { coverNode } : {}),
     })
-    projectedNodeById.set(group.id, {
-      id: group.id,
-      kind: 'image',
-      title: group.name,
-      categoryId: group.categoryId,
-      position,
-      size: { width: COLLAPSED_GROUP_CARD_SIZE, height: COLLAPSED_GROUP_CARD_SIZE },
-      status: 'idle',
-    })
+    if (!baseNodeById.has(group.id)) {
+      projectedNodeById.set(group.id, withGroupPort({
+        id: group.id,
+        kind: 'image',
+        title: group.name,
+        categoryId: group.categoryId,
+        position,
+        size: { width: COLLAPSED_GROUP_CARD_SIZE, height: COLLAPSED_GROUP_CARD_SIZE },
+        status: 'idle',
+      }, { groupId: group.id, selected: false }))
+    }
     for (const member of members) {
       groupByMemberId.set(member.id, group.id)
       projectedNodeById.set(member.id, projectCollapsedMemberNode(member, position, coverSize))
@@ -155,6 +158,12 @@ export function projectCollapsedGroups(
   const aggregateRepresentativeByRelation = new Map<string, string>()
   const collapsedGroupById = new Map(collapsedGroups.map((group) => [group.id, group]))
   for (const edge of edges) {
+    // 悬空边（任一端点不在真实节点集里，含直接指向编组代理 ID 的原始边）绝不参与折叠组聚合或改写，
+    // 原样交到适配器投影逐条跳过并告警。
+    if (!baseNodeById.has(edge.source) || !baseNodeById.has(edge.target)) {
+      visibleEdges.push(edge)
+      continue
+    }
     const sourceGroupId = groupByMemberId.get(edge.source)
     const targetGroupId = groupByMemberId.get(edge.target)
     if (sourceGroupId && targetGroupId && sourceGroupId === targetGroupId) continue

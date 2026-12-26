@@ -254,6 +254,26 @@ export function toGenerationFlowNodes(
     : nextNodes
 }
 
+/**
+ * 合成的编组端口代理节点（带 `groupPort` 标记）只允许承接经过折叠组聚合改写的合法聚合边；
+ * 原始边直接写着 `group.id`（不在真实节点集里）绝不能借代理节点蒙混过关，必须判作悬空边。
+ */
+function resolveFlowEdgeEndpoint(
+  nodeId: string,
+  side: 'source' | 'target',
+  nodeById: ReadonlyMap<string, GenerationCanvasNode>,
+  aggregate: { groupId: string; direction: 'input' | 'output' } | undefined,
+): GenerationCanvasNode | undefined {
+  const candidate = nodeById.get(nodeId)
+  if (!candidate) return undefined
+  const port = readGroupPort(candidate)
+  if (!port) return candidate
+  const allowedProxy =
+    (side === 'source' && aggregate?.direction === 'output' && aggregate.groupId === port.groupId) ||
+    (side === 'target' && aggregate?.direction === 'input' && aggregate.groupId === port.groupId)
+  return allowedProxy ? candidate : undefined
+}
+
 function toGenerationFlowEdge(
   edge: GenerationCanvasEdge,
   nodeById: ReadonlyMap<string, GenerationCanvasNode>,
@@ -265,8 +285,11 @@ function toGenerationFlowEdge(
     aggregateDirection?: 'input' | 'output'
   } = {},
 ): GenerationFlowEdge | null {
-  const source = nodeById.get(edge.source)
-  const target = nodeById.get(edge.target)
+  const aggregate = options.aggregateGroupId && options.aggregateDirection
+    ? { groupId: options.aggregateGroupId, direction: options.aggregateDirection }
+    : undefined
+  const source = resolveFlowEdgeEndpoint(edge.source, 'source', nodeById, aggregate)
+  const target = resolveFlowEdgeEndpoint(edge.target, 'target', nodeById, aggregate)
   if (!source || !target) {
     // 悬空边只在内存投影跳过并记一次日志，绝不抛错拖垮整张画布，也不改写存盘文档。
     logProjectionWarnOnce(`dangling-edge:${edge.id}`, 'canvas-edge-dangling-skipped', {
@@ -318,8 +341,9 @@ function projectOneFlowEdge(
   options: FlowEdgeOptions,
   previous: GenerationFlowEdge | undefined,
 ): GenerationFlowEdge | null {
-  const sourceNode = nodeById.get(edge.source)
-  const targetNode = nodeById.get(edge.target)
+  const aggregate = options.aggregateByEdgeId?.get(edge.id)
+  const sourceNode = resolveFlowEdgeEndpoint(edge.source, 'source', nodeById, aggregate)
+  const targetNode = resolveFlowEdgeEndpoint(edge.target, 'target', nodeById, aggregate)
   if (!sourceNode || !targetNode) {
     logProjectionWarnOnce(`dangling-edge:${edge.id}`, 'canvas-edge-dangling-skipped', {
       edgeId: edge.id,
@@ -329,7 +353,6 @@ function projectOneFlowEdge(
     return null
   }
   const selected = !options.readOnly && edge.id === options.selectedEdgeId
-  const aggregate = options.aggregateByEdgeId?.get(edge.id)
   const incident = Boolean(options.incidentNodeId && (edge.source === options.incidentNodeId || edge.target === options.incidentNodeId))
   if (
     previous?.data?.generationEdge === edge &&
