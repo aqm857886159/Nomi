@@ -1,0 +1,34 @@
+{
+  "id": "USER-20261226-timeline-drag-swap-order",
+  "since": "2026-12-26",
+  "source": "#22、#55、#56：勾几个素材拖上时间轴只落第一个；对调两条字幕落错位置；裁短过的镜头换新版本后自己变长",
+  "category": "interaction-semantics",
+  "problem": "在素材面板勾选几个素材一起拖上时间轴，只落下第一个，其余没有提示。让助手对调两条字幕，两条都滑到别的空位。裁成 3 秒的镜头换上新版本后变长到 9 秒，撤销一次回不到换之前。",
+  "context": {
+    "kind": "not-context-related",
+    "evidence": "拖入顺序、素材时长、字幕换位和换镜头的撤销都是本机剪辑操作，与模型上下文无关。"
+  },
+  "existingInvariants": [],
+  "ironLaws": [],
+  "useCases": [],
+  "fullWalkJourneys": [],
+  "status": "reviewed",
+  "manualReview": "reviewed",
+  "evidence": [
+    "src/workbench/timeline/addAssetToTimeline.test.ts",
+    "src/workbench/timeline/kernel/timelineTextClips.test.ts",
+    "src/workbench/timeline/kernel/timelineReplace.test.ts",
+    "src/workbench/generationCanvas/runner/multiResultOwnership.test.ts"
+  ],
+  "completionCommits": [
+    "4b23a0394b",
+    "83e9ebc59e",
+    "c1af67d795"
+  ],
+  "rootCauseContract": "docs/fixes/2026-12-26-timeline-drag-swap-order.root-cause.json",
+  "classCheck": {
+    "kind": "matrix",
+    "file": "src/workbench/timeline/addAssetToTimeline.test.ts"
+  },
+  "notes": "类级检查管素材的两个入口乘各种片子；字幕换位和换镜头由另外三份测试管。没有在真窗口里拖过，也没有真花钱重新生成过。"
+}
