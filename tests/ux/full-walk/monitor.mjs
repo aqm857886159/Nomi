@@ -1281,12 +1281,13 @@ export function createInvariantMonitor(options) {
     for (const { session, message } of assistants.slice(tokenMessagesSeen)) {
       const input = Number(message.usage.input) || 0
       tokenRows.push({ session, input, output: Number(message.usage.output) || 0, cacheRead: Number(message.usage.cacheRead) || 0, at: message.timestamp ?? null, model: `${message.provider}/${message.model}` })
-      if (input > limits.agentInputTokensPerRequest.value) {
+      const limit = limits.agentInputTokensPerRequest.value(message.model)
+      if (input > limit) {
         await violate({
           invariant: 8, rule: 'input-tokens-over-budget', key: `${session}|${message.timestamp}|${input}`,
           module: 'electron/agentLane/laneContextBudget.mts（压缩没守住）/ laneTools.mts（工具结果没截断）',
-          message: `一次模型请求的输入 ${input} token，超过上限 ${limits.agentInputTokensPerRequest.value}（${limits.agentInputTokensPerRequest.source}）`,
-          snapshot: { session, usage: message.usage, limit: limits.agentInputTokensPerRequest },
+          message: `一次模型请求的输入 ${input} token，超过上限 ${limit}（${limits.agentInputTokensPerRequest.source}）`,
+          snapshot: { session, usage: message.usage, limit, source: limits.agentInputTokensPerRequest.source },
         })
       }
     }

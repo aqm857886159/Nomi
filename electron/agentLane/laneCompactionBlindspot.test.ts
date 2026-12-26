@@ -234,3 +234,28 @@ describe('Compaction nomi.input + system-prompt blindspot, cut-point, stale inde
     expect(smaller.keepRecentTokens).toBe(Math.floor(30_000 / 8));
   });
 });
+
+describe('when to tidy up older conversation', () => {
+  const cachedPrice = { inputPerMTokUsd: 2.4, outputPerMTokUsd: 12, cacheReadPerMTokUsd: 0.12 };
+  const line = (window: number, settings: { reserveTokens: number }) => window - settings.reserveTokens;
+
+  it('follows the window when the window is registered and cached reads are cheaper', () => {
+    for (const [window, threshold, keep] of [[1_048_576, 360_000, 20_000], [200_000, 160_000, 20_000], [128_000, 102_400, 20_000], [32_000, 24_000, 6_000]] as const) {
+      const settings = laneCompactionSettings(window, undefined, { contextWindow: window, tokenPricing: cachedPrice });
+      expect([line(window, settings), settings.keepRecentTokens]).toEqual([threshold, keep]);
+    }
+  });
+
+  it('keeps the 60k line when every request is billed at full price', () => {
+    const { cacheReadPerMTokUsd: _cache, ...uncached } = cachedPrice;
+    for (const tokenPricing of [uncached, { ...cachedPrice, cacheReadPerMTokUsd: 2.4 }, undefined]) {
+      const settings = laneCompactionSettings(1_048_576, undefined, { contextWindow: 1_048_576, tokenPricing });
+      expect([line(1_048_576, settings), settings.keepRecentTokens]).toEqual([60_000, 5_000]);
+    }
+  });
+
+  it('does not guess a window that is not registered', () => {
+    const settings = laneCompactionSettings(128_000, undefined, { tokenPricing: cachedPrice });
+    expect([line(128_000, settings), settings.keepRecentTokens]).toEqual([60_000, 5_000]);
+  });
+});

@@ -242,7 +242,7 @@ export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<Lane
     };
     const systemPrompt = promptForRun;
 
-    const compactionSettings = laneCompactionSettings(model.contextWindow, options.limits?.contextTokenBudget);
+    const compactionSettings = laneCompactionSettings(model.contextWindow, options.limits?.contextTokenBudget, options.model);
 
     const pendingSteer: QueuedMessageRecord[] = [];
     const pendingFollowUp: QueuedMessageRecord[] = [];

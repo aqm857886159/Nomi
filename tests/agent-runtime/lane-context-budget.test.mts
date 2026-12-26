@@ -6,7 +6,7 @@ import { estimateTokens } from '@earendil-works/pi-coding-agent';
 import { formatAvailableModelsForPrompt } from '../../electron/shared/agentCapabilities/availableModels.js';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { createLaneFixture } from './laneFixture.mjs';
+import { createLaneFixture, readFixtureNativeEntries } from './laneFixture.mjs';
 import { createLaneNativeAssembly } from '../../electron/agentLane/laneNativeAssembly.mjs';
 import type { LaneComposerContext } from '../../electron/shared/agentLane/laneDesktopContracts.js';
 const require = createRequire(import.meta.url);
@@ -265,3 +265,17 @@ test('NF-0928-0003 one user turn that keeps re-reading a long script carries onl
     assert.deepEqual(notes[i]!.slice(0, -1), notes[i - 1]);
   }
 });
+
+test('a registered window with cheaper cached reads reaches the running lane, so 81k does not tidy up', async (t) => {
+  const fixture = await createLaneFixture(t, [
+    { type: 'text', text: 'history '.repeat(18000), usage: { input: 81000, output: 100 } },
+    { type: 'text', text: 'continued' },
+  ]);
+  const lane = await fixture.openLane({ ...fixture.options, model: { ...fixture.options.model,
+    contextWindow: 1000000, tokenPricing: { inputPerMTokUsd: 2.4, outputPerMTokUsd: 12, cacheReadPerMTokUsd: 0.12 } } });
+  await lane.execute({ kind: 'prompt', text: 'Read it' });
+  await lane.execute({ kind: 'prompt', text: 'Continue' });
+  const entries = await readFixtureNativeEntries(fixture.projectDir);
+  assert.equal(entries.filter(entry => entry.type === 'compaction').length, 0);
+});
+

@@ -9,6 +9,7 @@ import type { Api, JsonValue, Model, RetryPolicy, Usage } from '@earendil-works/
 import type { SessionEntry, SessionProjection } from '@earendil-works/pi-coding-agent';
 import { isLaneInputMessage } from '../shared/agentLane/laneInputMessage.js';
 import type { LaneInputMessage } from '../shared/agentLane/laneDesktopContracts.js';
+import type { NomiModelConfig } from '../shared/agentLane/laneModelConfig.js';
 import { previewMetadataSchema } from '../shared/agentCapabilities/timelineRead.js';
 import { mentionAsFileName, projectPromptForSend } from '../shared/storyboard/promptMentions.js';
 import { toSemanticInput, type ModelFacingToolSpec } from '../shared/agentCapabilities/modelFacingTools.js';
@@ -177,6 +178,14 @@ export const LANE_CONTEXT_TOKEN_BUDGET = 80_000;
 const LANE_SUMMARY_MAX_OUTPUT_TOKENS = 5_120;
 const KEEP_RECENT_TOKENS = 5_000;
 const TRIGGER_FRACTION_OF_BUDGET = 0.75;
+// 模型登记了窗口、缓存读又比原价便宜时，旧内容重发几乎不花钱，而整理要停一分钟、断缓存、丢画面，所以按窗口定线：
+// 窗口的八成；封顶 36 万（Claude Code 一百万窗口的模型约 36.7 万整理，code.claude.com/docs/en/model-config）；
+// 最近原样留 2 万（pi 1.10.0 `DEFAULT_COMPACTION_SETTINGS.keepRecentTokens`）。
+const CACHED_WINDOW_TRIGGER_FRACTION = 0.8;
+const CACHED_WINDOW_TRIGGER_CEILING = 360_000;
+const CACHED_WINDOW_KEEP_RECENT_TOKENS = 20_000;
+// 小窗口装不下 2 万原文：留下的不超过整理线的四分之一，否则整理完还是快到线。
+const CACHED_WINDOW_KEEP_RECENT_SHARE = 0.25;
 
 function clampOutputTokenField(target: Record<string, unknown>, key: string, cap: number): void {
   const existing = target[key];
@@ -220,14 +229,31 @@ export function capCompactionStreamFn(
   };
 }
 
-/** Translate a cost limit to pi's public threshold setting without changing model window facts. */
-export function laneCompactionSettings(window: number, budget = LANE_CONTEXT_TOKEN_BUDGET): CompactionSettings {
-  if (!Number.isSafeInteger(budget) || budget <= 0) throw new Error('Lane context token budget must be a positive integer.');
-  const threshold = Math.min(Math.floor(budget * TRIGGER_FRACTION_OF_BUDGET), Math.max(1, window - Math.min(16_384, Math.floor(window / 4))));
+/**
+ * 什么时候整理旧对话，换算成 pi 的公开设置，不改模型的窗口事实。
+ * 窗口与缓存价都读模型配置（窗口来自 `shared/modelContextWindow.ts`，价目来自模型行）；
+ * 缺任何一样，或显式给了 `budget`，仍按预算封顶（默认 6 万处整理、最近留 5 千），因为每一趟都按原价重发。
+ */
+export function laneCompactionSettings(
+  window: number,
+  budget?: number,
+  model?: Pick<NomiModelConfig, 'contextWindow' | 'tokenPricing'>,
+): CompactionSettings {
+  if (budget !== undefined && (!Number.isSafeInteger(budget) || budget <= 0)) throw new Error('Lane context token budget must be a positive integer.');
+  const price = model?.tokenPricing;
+  const cached = price?.cacheReadPerMTokUsd !== undefined && price.cacheReadPerMTokUsd < price.inputPerMTokUsd;
+  const byWindow = budget === undefined && cached && model?.contextWindow !== undefined;
+  const line = byWindow
+    ? Math.min(Math.floor(window * CACHED_WINDOW_TRIGGER_FRACTION), CACHED_WINDOW_TRIGGER_CEILING)
+    : Math.floor((budget ?? LANE_CONTEXT_TOKEN_BUDGET) * TRIGGER_FRACTION_OF_BUDGET);
+  // 小窗口照旧给回复留出空。
+  const threshold = Math.min(line, Math.max(1, window - Math.min(16_384, Math.floor(window / 4))));
   const settings: CompactionSettings = {
     enabled: true,
     reserveTokens: window - threshold,
-    keepRecentTokens: Math.min(KEEP_RECENT_TOKENS, Math.floor(threshold / 8)),
+    keepRecentTokens: byWindow
+      ? Math.min(CACHED_WINDOW_KEEP_RECENT_TOKENS, Math.floor(threshold * CACHED_WINDOW_KEEP_RECENT_SHARE))
+      : Math.min(KEEP_RECENT_TOKENS, Math.floor(threshold / 8)),
   };
   return settings;
 }
@@ -348,7 +374,12 @@ export function collectSupersededReadEdits(
   return edits;
 }
 
-/** 读结果落进分支时，用原生 `appendContextEdit` 换掉更早的同资源结果：原始转录一字不改，只有模型投影和压缩预估生效。 */
+/**
+ * 当一条读动词的成功 `toolResult` 落入 `SessionManager` 分支时，将同一语义资源的更早成功读取结果
+ * 通过原生 `SessionManager.appendContextEdit` 标记为简短引用说明：
+ *   - 原始转录（`getEntries` / `getBranch`）一字不改，UI 历史与轨迹仍见完整原文；
+ *   - 模型投影（`buildSessionProjection` / `buildSessionContext`）与压缩预估（`estimateProjectedContextTokens`）原生生效。
+ */
 export async function recordSupersededReadEdits(
   session: LaneSession,
   specs: readonly ModelFacingToolSpec[],
