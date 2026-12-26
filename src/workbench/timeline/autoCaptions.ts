@@ -11,13 +11,15 @@ export type AutoCaptions =
   | { kind: 'idle' }
   /** 第一次用：识别文件还没下载，先问。 */
   | { kind: 'ask'; megabytes: number; minutes: number }
-  | { kind: 'listening'; at: number; of: number; /** 照这台机器刚才的速度还要多久；没听完过一份就是 0，不报。 */ secondsLeft: number; /** 正在下载识别文件：下到哪了。 */ download: string | null }
+  | { kind: 'listening'; at: number; of: number; /** 照这台机器刚才的速度还要多久；还量不出速度就是 0，不报。 */ secondsLeft: number; /** 正在下载识别文件：下到哪了。 */ download: string | null }
   | { kind: 'done'; added: number; /** 一句没加：是有人说话的地方本来就有字幕，还是没人说话。 */ spoke: boolean; missed: readonly string[] }
 
 const IDLE: AutoCaptions = { kind: 'idle' }
 const DONE_STAYS_MS = 8_000
 /** 不到一秒就回来的是以前听过的，不能拿来算速度。 */
 const REAL_LISTENING_MS = 1_000
+/** 一份要多少工夫：引擎每 30 秒听一格，开一次引擎也差不多是一格。只按长短算，两秒的短镜头会估少，长的会估多。 */
+const workOf = (seconds: number) => 1 + Math.ceil(seconds / 30)
 
 export const useAutoCaptions = create<AutoCaptions>(() => IDLE)
 const show = (next: AutoCaptions) => useAutoCaptions.setState(next, true)
@@ -44,16 +46,16 @@ export function stopAutoCaptions(): void {
 async function listenThrough(project: ProjectExecutionContext, video: NonNullable<DesktopBridge['video']>, allowDownload: boolean): Promise<void> {
   const run = running = { requestId: '' }
   const heard = new Map<string, readonly HeardSegment[]>(), missed = new Map<string, string>()
-  let spentMs = 0, spentOn = 0
+  let warm = false, spentMs = 0, spentOn = 0
   for (;;) {
     // 每次都看现在的时间轴：听的时候创作者还在剪。
-    const { timeline } = useWorkbenchStore.getState()
+    const { timeline } = useWorkbenchStore.getState(), work = (clip: { frameCount: number }) => workOf(clip.frameCount / timeline.fps)
     const films = new Map(speakingClips(timeline).map((clip) => [clip.url, clip]))
     const left = [...films.values()].filter(({ url }) => !heard.has(url) && !missed.has(url)), [clip] = left
     if (!clip) break
     let startedAt = Date.now(), download: string | null = null
     const tick = () => {
-      const [now, ...later] = left.map(({ frameCount }) => spentOn > 0 ? frameCount * spentMs / spentOn : 0)
+      const [now, ...later] = left.map((each) => spentOn > 0 ? work(each) * spentMs / spentOn : 0)
       const ms = Math.max(0, now - (Date.now() - startedAt)) + later.reduce((sum, each) => sum + each, 0)
       show({ kind: 'listening', at: films.size - left.length + 1, of: films.size, secondsLeft: Math.round(ms / 1000), download })
     }
@@ -73,7 +75,10 @@ async function listenThrough(project: ProjectExecutionContext, video: NonNullabl
     if (result.state !== 'heard') { missed.set(clip.url, clip.label); continue }
     heard.set(clip.url, result.segments)
     const took = Date.now() - startedAt
-    if (took >= REAL_LISTENING_MS) { spentMs += took; spentOn += clip.frameCount }
+    if (took < REAL_LISTENING_MS) continue
+    // 头一份带着把引擎搬进内存的工夫，比后面慢三四倍，拿它估会吓人一跳：不算。
+    if (warm) { spentMs += took; spentOn += work(clip) }
+    warm = true
   }
   running = null
   const spoke = spokenLines({ ...useWorkbenchStore.getState().timeline, textClips: [] }, heard).length > 0
