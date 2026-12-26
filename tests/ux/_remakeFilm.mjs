@@ -75,7 +75,7 @@ export function readFilmFrames(fixture, { gate } = {}) {
   let asked = 0
   return fixture.respond({
     label: 'reads one shot of the film',
-    match: (body) => JSON.stringify(body).includes('shotSize'),
+    match: (body) => !body?.tools?.length && JSON.stringify(body).includes('shotSize'),
     reply: async () => {
       asked += 1
       const nth = asked

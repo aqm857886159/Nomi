@@ -31,8 +31,12 @@ export function toolResultText(body, callId) {
 }
 
 /** 最后一条消息是不是某次工具调用的结果（「轮到大脑读这个结果了」）。 */
+// 工具结果里带图（`preview_timeline`）时，pi 在它后面跟一条装图的用户消息，那条不是用户说的话：跳过它再看。
+const carriesToolImages = (message) => message?.role === 'user' && Array.isArray(message.content)
+  && message.content.some((part) => part?.type === 'text' && part.text === 'Attached image(s) from tool result:')
+
 function answersCall(body, callId) {
-  const last = (body?.messages ?? []).at(-1)
+  const last = (body?.messages ?? []).findLast((message) => !carriesToolImages(message))
   return last?.role === 'tool' && last.tool_call_id === callId
 }
 

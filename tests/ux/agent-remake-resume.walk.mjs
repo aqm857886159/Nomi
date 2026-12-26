@@ -77,11 +77,10 @@ try {
   await again.done
 
   expect(reads.hits - READ_BEFORE_CLOSING - ON_THE_WAY, '① 只读还没读回来的五镜').toBe(FILM_SHOTS - READ_BEFORE_CLOSING)
-  const tables = await tableOf(win, projectId)
-  expect(tables.map((node) => node.id), '② 还是那张表，没有多出一张').toEqual([half.id])
   expect(receipt.rowIds, '② 八镜齐了').toHaveLength(FILM_SHOTS)
-  const { rows, source } = tables[0].meta.shotTable
-  expect(source.status).toBe('ready')
+  // 项目隔一小会儿才自动存一次，这里读的是盘上那份。
+  await expect.poll(async () => (await tableOf(win, projectId)).map((node) => [node.id, node.meta.shotTable.source.status]), { message: '② 还是那张表，没有多出一张，存下来是拆完了', timeout: DEFAULT_TIMEOUT_MS }).toEqual([[half.id, 'ready']])
+  const { rows } = (await tableOf(win, projectId))[0].meta.shotTable
   expect(rows.filter((row) => row.visionFailed), '没有一镜空着').toEqual([])
   await waitForVisualQuiescence(win)
   await canvasFitView(win, '拆完的那张表')
