@@ -71,6 +71,10 @@ function fsyncDirectory(filePath: string): void {
   fsyncDirectoryIfDurable(path.dirname(filePath));
 }
 
+function removeTemporaryLockFile(filePath: string): void {
+  fs.rmSync(filePath, { force: true });
+}
+
 function parseEpoch(filePath: string): number {
   if (!fs.existsSync(filePath)) return 0;
   try {
@@ -206,7 +210,7 @@ export function createProductionRunLock(deps: ProductionRunLockDeps) {
     try {
       // One atomic attempt per stale-owner check. A later attempt must read the lease again.
       renameSyncOnce(deps.filePath, quarantinePath);
-      fs.rmSync(quarantinePath, { force: true });
+      removeTemporaryLockFile(quarantinePath);
       fsyncDirectory(deps.filePath);
     } catch (error) {
       const code = (error as NodeJS.ErrnoException)?.code;
@@ -282,8 +286,9 @@ export function createProductionRunLock(deps: ProductionRunLockDeps) {
       writeJsonFileAtomic(staged, renewed);
       assertOwned(lease);
       renameSyncOnce(staged, deps.filePath);
-    } finally {
-      fs.rmSync(staged, { force: true });
+    } catch (error) {
+      removeTemporaryLockFile(staged);
+      throw error;
     }
     if (durable) fsyncDirectory(deps.filePath);
     return renewed;

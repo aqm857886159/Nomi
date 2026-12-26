@@ -22,7 +22,7 @@ import { LOCAL_REPLAY_FAILURE, type PaidSubmissionReceipt } from "./paidSubmissi
 import { createProductionRunRuntimeEnvelope, type ProductionRunRuntimeEnvelope } from "./productionRunRuntimeEnvelope";
 import { createProductionRunIntentLog } from "./productionRunIntentLog";
 import { productionRunPaths } from "./productionRunPaths";
-import { ProductionRunLockBusyError, ProductionRunLockLostError, createProductionRunLock, type ProductionRunLockLease } from "./productionRunLock";
+import { createProductionRunLock, type ProductionRunLockLease } from "./productionRunLock";
 import type { ProductionRunRepository } from "./productionRunRepository";
 import { observeSubmissionHandoffs } from "../outboundDispatchEvidence";
 import {
@@ -31,6 +31,7 @@ import {
   SubmissionReconciliationRequiredError,
   createSubmissionOutbox,
   markSubmissionUnconfirmed,
+  recoverFencedSubmission,
   submissionFailureOutcome,
 } from "./submissionOutbox";
 import { ensureBinding, envelopeRefFor, sealedBindingFor } from "./productionGenerationBinding";
@@ -128,7 +129,7 @@ function requiredRun(repository: ProductionRunRepository, projectId: string, run
 }
 
 
-export function createProductionGenerationSubmission(deps: ProductionGenerationSubmissionDependencies) {
+export function createProductionGenerationSubmission(deps: ProductionGenerationSubmissionDependencies): ProductionGenerationSubmission {
   const now = deps.now ?? (() => new Date().toISOString());
   const providers = deps.providers ?? (deps.provider ? [deps.provider] : []);
   if (providers.length === 0) throw new Error("At least one generation provider is required");
@@ -319,7 +320,7 @@ export function createProductionGenerationSubmission(deps: ProductionGenerationS
    * **只给新派发**（花钱那一下）。每一次都先过准入（#1139 N1）：这一镜此刻在画布上没有节点、或准入是伪造 / 过期的，
    * 什么都不写、不交。已经受理过的那一次不再从这里回「观察」——那是 observeAccepted 的事，它不收准入。
    */
-  async function start(input: GenerationSubmissionDispatchInput): Promise<GenerationSubmissionResult> {
+  async function startGenerationSubmission(input: GenerationSubmissionDispatchInput): Promise<GenerationSubmissionResult> {
     const shotId = input.shotId;
     let run = requiredRun(deps.repository, input.projectId, input.operationId);
     assertShotAdmission(run, shotId, input.admission);
@@ -433,25 +434,16 @@ export function createProductionGenerationSubmission(deps: ProductionGenerationS
         run = command(run, "generation.submit", {}, `plan-submit:v${run.planVersion}`);
       }
       return { operationId: run.runId, runId: run.runId, jobId, providerTaskId: result.providerTaskId, attempt: lockedAttempt, rawReceipt, nextAction: "observe" };
-    }).catch(async (error: unknown) => {
-      if (!sentUnder || !(error instanceof ProductionRunLockLostError || error instanceof ProductionRunLockBusyError)) throw error;
-      // A PID cannot distinguish two writers in this host. Only recover our own
-      // expired attempt, under a fresh fence, without dispatching again.
-      try {
-        const accepted = await runLock.recoverExpired(sentUnder, () => {
-          const job = requiredRun(deps.repository, input.projectId, input.operationId).jobs.find(value => value.jobId === jobId);
-          if (pending && job?.status === "submitting" && !job.providerTaskId) {
-            envelope(input.operationId, jobId).markProviderAccepted(pending);
-          }
-          markInterruptedSingleShotUnknown(deps.repository, input.projectId, input.operationId, now, deps.projectRoot);
-          return observeAccepted(input);
-        });
-        if (accepted) return accepted;
-      } catch (recoveryError) {
-        if (!(recoveryError instanceof ProductionRunLockLostError || recoveryError instanceof ProductionRunLockBusyError)) throw recoveryError;
-      }
-      throw new SubmissionReceiptUnknownError();
-    });
+    }).catch((error: unknown) =>
+      recoverFencedSubmission(error, runLock, sentUnder, () => {
+        const job = requiredRun(deps.repository, input.projectId, input.operationId).jobs.find(value => value.jobId === jobId);
+        if (pending && job?.status === "submitting" && !job.providerTaskId) {
+          envelope(input.operationId, jobId).markProviderAccepted(pending);
+        }
+        markInterruptedSingleShotUnknown(deps.repository, input.projectId, input.operationId, now, deps.projectRoot);
+        return observeAccepted(input);
+      }),
+    );
   }
 
   async function poll(input: GenerationSubmissionPollInput): Promise<GenerationSubmissionPollResult> {
@@ -616,7 +608,12 @@ export function createProductionGenerationSubmission(deps: ProductionGenerationS
     }
   }
 
-  return { start, observeAccepted, poll, materialize };
+  return { start: startGenerationSubmission, observeAccepted, poll, materialize };
 }
 
-export type ProductionGenerationSubmission = ReturnType<typeof createProductionGenerationSubmission>;
+export type ProductionGenerationSubmission = {
+  start: (input: GenerationSubmissionDispatchInput) => Promise<GenerationSubmissionResult>;
+  observeAccepted: (input: GenerationSubmissionStartInput) => GenerationSubmissionResult | null;
+  poll: (input: GenerationSubmissionPollInput) => Promise<GenerationSubmissionPollResult>;
+  materialize: (input: GenerationSubmissionStartInput) => Promise<GenerationSubmissionMaterializeResult>;
+};

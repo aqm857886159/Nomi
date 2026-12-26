@@ -8,7 +8,7 @@ import { authorizeSubmission } from "./approvalPolicy";
 import { explainedRefusalOf } from "../shared/generationDefiniteSendRefusal";
 import { ProductionRunRevisionConflictError, type ProductionRunRepository } from "./productionRunRepository";
 import type { ProductionRunIntentLog } from "./productionRunIntentLog";
-import type { ProductionRunLock, ProductionRunLockLease } from "./productionRunLock";
+import { ProductionRunLockBusyError, ProductionRunLockLostError, type ProductionRunLock, type ProductionRunLockLease } from "./productionRunLock";
 import { OUTPUT_RETRIEVAL_FAILED, type ProductionJob, type ProductionRun, type RunCommand } from "./productionRunTypes";
 
 /**
@@ -35,6 +35,28 @@ export class SubmissionReceiptUnknownError extends Error {
     super(matchNomiErrorCode(message) === "submission-unknown" ? message : tagNomiError("submission-unknown", message));
     this.name = "SubmissionReceiptUnknownError";
   }
+}
+
+function isLockConflict(error: unknown): boolean {
+  return error instanceof ProductionRunLockLostError || error instanceof ProductionRunLockBusyError;
+}
+
+export async function recoverFencedSubmission<T>(
+  error: unknown,
+  runLock: ProductionRunLock,
+  sentUnder: ProductionRunLockLease | undefined,
+  finish: () => T | null,
+): Promise<T> {
+  if (!sentUnder || !isLockConflict(error)) throw error;
+  // A PID cannot distinguish two writers in this host. Only recover our own
+  // expired attempt, under a fresh fence, without dispatching again.
+  try {
+    const accepted = await runLock.recoverExpired(sentUnder, finish);
+    if (accepted) return accepted;
+  } catch (recoveryError) {
+    if (!isLockConflict(recoveryError)) throw recoveryError;
+  }
+  throw new SubmissionReceiptUnknownError();
 }
 
 export class SubmissionReconciliationRequiredError extends Error {
