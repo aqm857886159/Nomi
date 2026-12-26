@@ -1,0 +1,45 @@
+name: Dependency Security
+
+# 改依赖的 PR 当场扫；新公告是外面随时冒出来的，所以另外每天扫一次主干。
+on:
+  pull_request:
+    paths:
+      - package.json
+      - pnpm-lock.yaml
+      - marketing-docs/package.json
+      - marketing-docs/pnpm-lock.yaml
+      - osv-scanner.toml
+      - scripts/dependency-audit.mjs
+      - scripts/fixtures/dependency-canary/**
+      - .github/workflows/dependency-security.yml
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dependency-security-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  audit:
+    name: Known vulnerabilities
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-env
+        with:
+          pnpm: 'false'
+      - run: node scripts/dependency-audit.mjs --report osv-report.json
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: osv-report
+          path: osv-report.json
+          if-no-files-found: ignore
+          retention-days: 14

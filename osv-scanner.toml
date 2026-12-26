@@ -1,0 +1,154 @@
+# 依赖漏洞扫描的例外。只有两种写法：随产品发布的按漏洞号（IgnoredVulns），只在构建时用的按包版本（PackageOverrides）。
+# 每条必须有 reason 和 effectiveUntil（最远 90 天）；到期就红。由 scripts/dependency-audit.mjs 检查。
+
+[[PackageOverrides]]
+name = "domutils"
+version = "3.2.2"
+ecosystem = "npm"
+vulnerability.ignore = true
+effectiveUntil = 2027-01-25
+reason = "帮助文档站构建时用，不进安装包；补丁版或大版本另开单升"
+
+[[PackageOverrides]]
+name = "undici"
+version = "8.11.2"
+ecosystem = "npm"
+vulnerability.ignore = true
+effectiveUntil = 2027-01-25
+reason = "帮助文档站构建时用，不进安装包；补丁版或大版本另开单升"
+
+[[PackageOverrides]]
+name = "vite"
+version = "8.3.4"
+ecosystem = "npm"
+vulnerability.ignore = true
+effectiveUntil = 2027-01-25
+reason = "帮助文档站构建时用，不进安装包；补丁版或大版本另开单升"
+
+[[PackageOverrides]]
+name = "zod"
+version = "4.6.5"
+ecosystem = "npm"
+vulnerability.ignore = true
+effectiveUntil = 2027-01-25
+reason = "帮助文档站构建时用，不进安装包；补丁版或大版本另开单升"
+
+[[IgnoredVulns]]
+id = "GHSA-22jm-h49p-29qw"
+effectiveUntil = 2027-01-25
+reason = "@modelcontextprotocol/sdk@1.29.0：随产品发布；Pi/Google GenAI 传递带进来，1.x 内有修复版，重锁即可升（本单范围外，单开）"
+
+[[IgnoredVulns]]
+id = "GHSA-46jr-4wx8-v453"
+effectiveUntil = 2027-01-25
+reason = "@modelcontextprotocol/sdk@1.29.0：随产品发布；Pi/Google GenAI 传递带进来，1.x 内有修复版，重锁即可升（本单范围外，单开）"
+
+[[IgnoredVulns]]
+id = "GHSA-6qxp-vccf-f47h"
+effectiveUntil = 2027-01-25
+reason = "@modelcontextprotocol/sdk@1.29.0：随产品发布；Pi/Google GenAI 传递带进来，1.x 内有修复版，重锁即可升（本单范围外，单开）"
+
+[[IgnoredVulns]]
+id = "GHSA-f897-62hf-6gxq"
+effectiveUntil = 2027-01-25
+reason = "@modelcontextprotocol/sdk@1.29.0：随产品发布；Pi/Google GenAI 传递带进来，1.x 内有修复版，重锁即可升（本单范围外，单开）"
+
+[[PackageOverrides]]
+name = "brace-expansion"
+version = "1.1.14"
+ecosystem = "npm"
+vulnerability.ignore = true
+effectiveUntil = 2027-01-25
+reason = "构建和测试时用，不进安装包；补丁版另开单升"
+
+[[IgnoredVulns]]
+id = "GHSA-4c8g-83qw-93j6"
+effectiveUntil = 2027-01-25
+reason = "fast-uri@3.1.2：随产品发布；传递依赖，3.x 内有修复版（本单范围外，单开）"
+
+[[IgnoredVulns]]
+id = "GHSA-7p8r-x3mc-p8w7"
+effectiveUntil = 2027-01-25
+reason = "fast-uri@3.1.2：随产品发布；传递依赖，3.x 内有修复版（本单范围外，单开）"
+
+[[IgnoredVulns]]
+id = "GHSA-f65p-4m7j-42xc"
+effectiveUntil = 2027-01-25
+reason = "fast-uri@3.1.2：随产品发布；传递依赖，3.x 内有修复版（本单范围外，单开）"
+
+[[IgnoredVulns]]
+id = "GHSA-fph4-wmhf-6fwf"
+effectiveUntil = 2027-01-25
+reason = "fast-uri@3.1.2：随产品发布；传递依赖，3.x 内有修复版（本单范围外，单开）"
+
+[[IgnoredVulns]]
+id = "GHSA-jqff-g426-hqxp"
+effectiveUntil = 2027-01-25
+reason = "fast-uri@3.1.2：随产品发布；传递依赖，3.x 内有修复版（本单范围外，单开）"
+
+[[IgnoredVulns]]
+id = "GHSA-qw65-cvwx-89v3"
+effectiveUntil = 2027-01-25
+reason = "fast-uri@3.1.2：随产品发布；传递依赖，3.x 内有修复版（本单范围外，单开）"
+
+[[IgnoredVulns]]
+id = "GHSA-v2hh-gcrm-f6hx"
+effectiveUntil = 2027-01-25
+reason = "fast-uri@3.1.2：随产品发布；传递依赖，3.x 内有修复版（本单范围外，单开）"
+
+[[IgnoredVulns]]
+id = "GHSA-2883-xcg3-v3hh"
+effectiveUntil = 2027-01-25
+reason = "js-yaml@4.1.1：随产品发布；直依赖钉在 4.1.1，4.3.x 有修复版（本单范围外，单开）"
+
+[[IgnoredVulns]]
+id = "GHSA-52cp-r559-cp3m"
+effectiveUntil = 2027-01-25
+reason = "js-yaml@4.1.1：随产品发布；直依赖钉在 4.1.1，4.3.x 有修复版（本单范围外，单开）"
+
+[[IgnoredVulns]]
+id = "GHSA-5p4m-2wfm-xmqj"
+effectiveUntil = 2027-01-25
+reason = "js-yaml@4.1.1：随产品发布；直依赖钉在 4.1.1，4.3.x 有修复版（本单范围外，单开）"
+
+[[IgnoredVulns]]
+id = "GHSA-wp8c-jm64-5g84"
+effectiveUntil = 2027-03-25
+reason = "parse5@7.3.0：随产品发布；修复只在 8.x 大版本，归大版本那一批"
+
+[[PackageOverrides]]
+name = "tar"
+version = "7.5.24"
+ecosystem = "npm"
+vulnerability.ignore = true
+effectiveUntil = 2027-03-25
+reason = "打包工具链里用，不进安装包；修复要跨大版本"
+
+[[PackageOverrides]]
+name = "undici"
+version = "7.29.0"
+ecosystem = "npm"
+vulnerability.ignore = true
+effectiveUntil = 2027-01-25
+reason = "构建和测试时用，不进安装包；补丁版另开单升"
+
+[[PackageOverrides]]
+name = "vite"
+version = "7.3.5"
+ecosystem = "npm"
+vulnerability.ignore = true
+effectiveUntil = 2027-01-25
+reason = "构建和测试时用，不进安装包；补丁版另开单升"
+
+[[PackageOverrides]]
+name = "xlsx"
+version = "0.20.3"
+ecosystem = "npm"
+vulnerability.ignore = true
+effectiveUntil = 2027-03-25
+reason = "装的是 SheetJS 官方 0.20.3（两个漏洞已修）；OSV 的 npm 记录没有「修复版本」，任何版本号都会报"
+
+[[IgnoredVulns]]
+id = "GHSA-mrhx-c7xc-m3w5"
+effectiveUntil = 2027-03-25
+reason = "zod@3.25.76：随产品发布；修复只在 4.6.6，归 Zod v4 迁移（#93 S6）"

@@ -27,6 +27,7 @@
     "site:refresh-releases": "node scripts/site/refresh-releases.mjs",
     "build:docs": "node scripts/build-marketing-docs.mjs",
     "build:sitemap": "node scripts/build-marketing-sitemap.mjs",
+    "deps:audit": "node scripts/dependency-audit.mjs",
     "seo:audit": "node scripts/seo/seo-audit.mjs",
     "test:seo": "node --test tests/seo/*.node.mjs scripts/seo/seo-audit.node.mjs",
     "check:site": "node ./scripts/check-site.mjs && pnpm run check:retired-ui-terms",

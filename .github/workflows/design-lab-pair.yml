@@ -51,14 +51,10 @@ jobs:
       - &containerGit
         name: Trust the checked-out workspace inside the browser container
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
-      - uses: pnpm/action-setup@v6
-        with:
-          version: 10.8.1
       - &node
-        uses: actions/setup-node@v7
+        uses: ./.github/actions/setup-env
         with:
-          node-version: 24
-          package-manager-cache: false
+          package-manager-cache: 'false'
       - uses: ./.github/actions/cache-external-downloads
       - name: Install the lockfile
         run: pnpm install --frozen-lockfile

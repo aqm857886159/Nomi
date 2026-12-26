@@ -75,6 +75,18 @@
       "lastReviewed": "2026-12-26",
       "upstreamSeen": "官方安装页给出的版本是 0.20.3。结论：用它。",
       "reviewBy": "2027-03-26"
+    },
+    {
+      "id": "osv-scanner",
+      "what": "依赖漏洞扫描器 google/osv-scanner 的官方发布二进制（云端和本机扫描时下载，不进安装包）；六个平台的 sha256 和版本写在同一个文件",
+      "sourceFile": "scripts/dependency-audit.mjs",
+      "pinnedVersion": "OSV_SCANNER_VERSION = '2.8.1'",
+      "upstreamReleasesUrl": "https://github.com/google/osv-scanner/releases",
+      "whyNotLatest": "钉版本和校验和才能保证跑的是官方那一份二进制；升版要换六个平台的 sha256，并确认阳性对照仍报出 xlsx 0.18.5 的两个高危。",
+      "pinnedAt": "2026-12-26",
+      "lastReviewed": "2026-12-26",
+      "upstreamSeen": "最新发布版 v2.8.1（2026-12-22）。结论：用它。",
+      "reviewBy": "2027-03-26"
     }
   ]
 }

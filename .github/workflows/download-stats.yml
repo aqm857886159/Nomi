@@ -40,9 +40,9 @@ jobs:
           ref: stats-data
           path: .stats-data
 
-      - uses: actions/setup-node@v4
+      - uses: ./.github/actions/setup-env
         with:
-          node-version: 24
+          pnpm: 'false'
 
       - name: Record today's download snapshot
         env:
