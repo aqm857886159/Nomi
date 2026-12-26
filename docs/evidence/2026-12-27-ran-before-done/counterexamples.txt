@@ -1,0 +1,118 @@
+反例日志：scripts/run-counterexamples.mjs 跑出来的，手改一个字，末行的校验就对不上
+HEAD 803bd854bb
+
+== 什么都不查
+改坏 scripts/pr-judgement-evidence-lib.mjs
+  - if (!CLAIMS_RED.test(ninth.replace(NO_CLAIM, ''))) return
+  + if (ninth !== null) return
+命令 node --test scripts/pr-judgement-counterexamples.node-test.mjs
+改坏后 exit 1
+    ✖ #1561 第一版：说了五条改坏必红，没有日志 → 红；附上当天别人的真日志照样红 (1.255959ms)
+    ✖ #1561 逐条点名、交当天真跑的结果：只揪出从没红过的「词条回来」，另外四条不误伤 (0.67675ms)
+    ✖ 点了名、每条都有改坏红还原绿的日志 → 绿；短档和标准档一样 (0.587583ms)
+    ✖ 日志里少一条、改坏照样绿、还原没回绿、手改过、没提交、只给运行号 → 各自红 (0.272625ms)
+    ✖ 最近合入的 10 份正文：只误伤两份，都是写了会红、没留日志 (0.304ms)
+    ✖ 生效前开的不追溯；生效后开的、创建时间未知的都判 (1.30975ms)
+    ✖ 跑反例的脚本：改坏、跑、还原、再跑，记成判据认的日志；名单写错先说清 (84.368708ms)
+    ℹ pass 1
+    ℹ fail 7
+    ✖ failing tests:
+还原后 exit 0
+    ℹ pass 8
+    ℹ fail 0
+
+== 全部拦下
+改坏 scripts/pr-judgement-evidence-lib.mjs
+  - if (!CLAIMS_RED.test(ninth.replace(NO_CLAIM, ''))) return { claimed: [], problems: [] }
+  + if (ninth !== null) return { claimed: [], problems: ['拦'] }
+命令 node --test scripts/pr-judgement-counterexamples.node-test.mjs
+改坏后 exit 1
+    ✖ #1561 第一版：说了五条改坏必红，没有日志 → 红；附上当天别人的真日志照样红 (1.341666ms)
+    ✖ #1561 逐条点名、交当天真跑的结果：只揪出从没红过的「词条回来」，另外四条不误伤 (0.739708ms)
+    ✖ 点了名、每条都有改坏红还原绿的日志 → 绿；短档和标准档一样 (0.229334ms)
+    ✖ 日志里少一条、改坏照样绿、还原没回绿、手改过、没提交、只给运行号 → 各自红 (0.209834ms)
+    ✖ 没说会红的 ★9 不管：只写回滚、写明没有反例、别的格提到反例 (0.140875ms)
+    ✖ 最近合入的 10 份正文：只误伤两份，都是写了会红、没留日志 (0.286625ms)
+    ✖ 跑反例的脚本：改坏、跑、还原、再跑，记成判据认的日志；名单写错先说清 (80.950708ms)
+    ℹ pass 1
+    ℹ fail 7
+    ✖ failing tests:
+还原后 exit 0
+    ℹ pass 8
+    ℹ fail 0
+
+== 只查有没有日志，不逐条对名
+改坏 scripts/pr-judgement-evidence-lib.mjs
+  -   for (const name of claimed) {
+  +   for (const name of []) {
+命令 node --test scripts/pr-judgement-counterexamples.node-test.mjs
+改坏后 exit 1
+    ✖ #1561 第一版：说了五条改坏必红，没有日志 → 红；附上当天别人的真日志照样红 (1.628792ms)
+    ✖ #1561 逐条点名、交当天真跑的结果：只揪出从没红过的「词条回来」，另外四条不误伤 (0.201333ms)
+    ✖ 日志里少一条、改坏照样绿、还原没回绿、手改过、没提交、只给运行号 → 各自红 (0.275417ms)
+    ✖ 跑反例的脚本：改坏、跑、还原、再跑，记成判据认的日志；名单写错先说清 (82.081292ms)
+    ℹ pass 4
+    ℹ fail 4
+    ✖ failing tests:
+还原后 exit 0
+    ℹ pass 8
+    ℹ fail 0
+
+== 改坏了照样绿也算过
+改坏 scripts/pr-judgement-evidence-lib.mjs
+  - else if (!mine.every(({ broken }) => broken > 0))
+  + else if (false)
+命令 node --test scripts/pr-judgement-counterexamples.node-test.mjs
+改坏后 exit 1
+    ✖ #1561 逐条点名、交当天真跑的结果：只揪出从没红过的「词条回来」，另外四条不误伤 (0.715958ms)
+    ✖ 日志里少一条、改坏照样绿、还原没回绿、手改过、没提交、只给运行号 → 各自红 (0.269291ms)
+    ✖ 跑反例的脚本：改坏、跑、还原、再跑，记成判据认的日志；名单写错先说清 (86.853958ms)
+    ℹ pass 5
+    ℹ fail 3
+    ✖ failing tests:
+还原后 exit 0
+    ℹ pass 8
+    ℹ fail 0
+
+== 手改过的日志也认
+改坏 scripts/pr-judgement-evidence-lib.mjs
+  - else if (!seal || sealOf(text.slice(0, seal.index)) !== seal[1])
+  + else if (!seal)
+命令 node --test scripts/pr-judgement-counterexamples.node-test.mjs
+改坏后 exit 1
+    ✖ 日志里少一条、改坏照样绿、还原没回绿、手改过、没提交、只给运行号 → 各自红 (0.551ms)
+    ℹ pass 7
+    ℹ fail 1
+    ✖ failing tests:
+还原后 exit 0
+    ℹ pass 8
+    ℹ fail 0
+
+== 短档放过去
+改坏 scripts/pr-body-criteria.mjs
+  - blocking: !judgement.counterexamples.ok, lines
+  + blocking: false, lines
+命令 node --test scripts/pr-judgement-counterexamples.node-test.mjs
+改坏后 exit 1
+    ✖ 点了名、每条都有改坏红还原绿的日志 → 绿；短档和标准档一样 (5.219167ms)
+    ℹ pass 7
+    ℹ fail 1
+    ✖ failing tests:
+还原后 exit 0
+    ℹ pass 8
+    ℹ fail 0
+
+== 追溯老请求
+改坏 scripts/pr-judgement-lib.mjs
+  - createdAt && new Date(createdAt) < new Date(COUNTEREXAMPLE_EFFECTIVE_FROM)
+  + createdAt === 0
+命令 node --test scripts/pr-judgement-counterexamples.node-test.mjs
+改坏后 exit 1
+    ✖ 生效前开的不追溯；生效后开的、创建时间未知的都判 (0.727333ms)
+    ℹ pass 7
+    ℹ fail 1
+    ✖ failing tests:
+还原后 exit 0
+    ℹ pass 8
+    ℹ fail 0
+校验 eea2345e9b004274
