@@ -2,13 +2,13 @@
   "$comment": "写给 agent 的规矩文件的字节上限（用户 2026-12-20）。只许往下调：check:rule-aliases 判任一文件超自己的 maxBytes → 红、maxBytes 比 merge-base 大 → 红、merge-base 登记过的文件被删条目 → 红。要加字就在同一改动里删掉等量旧话（docs/engineering-rules.md「规则的增、理、删」）。AGENTS.md 与 rules.md 由正本生成，不单列。",
   "files": {
     "CLAUDE.md": {
-      "maxBytes": 9815
+      "maxBytes": 8000
     },
     "docs/engineering/rules.json": {
-      "maxBytes": 43646
+      "maxBytes": 26200
     },
     "docs/engineering-rules.md": {
-      "maxBytes": 39398
+      "maxBytes": 34000
     },
     "docs/engineering/agent-orchestration-playbook.md": {
       "maxBytes": 74768
@@ -17,7 +17,10 @@
       "maxBytes": 20434
     },
     "docs/engineering/design-card.md": {
-      "maxBytes": 24299
+      "maxBytes": 17900
+    },
+    "docs/engineering/design-pipeline.md": {
+      "maxBytes": 15500
     },
     "docs/engineering/execution-modes.md": {
       "maxBytes": 11877
@@ -26,19 +29,22 @@
       "maxBytes": 10047
     },
     "scripts/claude-hooks/self-check.sh": {
-      "maxBytes": 16851
+      "maxBytes": 12700
     },
     "scripts/claude-hooks/completion-check.sh": {
       "maxBytes": 5606
     },
     "scripts/claude-hooks/model-doc-check.sh": {
-      "maxBytes": 4289
+      "maxBytes": 2700
     },
     ".agents/skills/root-cause-remediation/SKILL.md": {
-      "maxBytes": 13542
+      "maxBytes": 11800
     },
     ".agents/skills/verify-nomi/SKILL.md": {
       "maxBytes": 7821
+    },
+    "docs/engineering/commands.md": {
+      "maxBytes": 12400
     }
   }
 }
