@@ -22,6 +22,10 @@
     {
       "path": "electron/shared/agentCapabilities/timelineWrite.ts",
       "symbol": "undoTimelineEditInputBaseSchema"
+    },
+    {
+      "path": "electron/shared/timeline/transitionTypes.ts",
+      "symbol": "TRANSITION_TYPES"
     }
   ],
   "forbidden_derivations": [],

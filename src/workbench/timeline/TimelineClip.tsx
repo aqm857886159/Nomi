@@ -142,6 +142,11 @@ function ClipBody({ clip, played, enterFrames, enterFrom, fps, name, duration, s
       const startX = event.clientX
       const pressed = useWorkbenchStore.getState().timeline
       const trim = { edge, from: clip[EDGE_FIELD[edge]] }
+      const excludeClipIds = new Set([clip.id])
+      let cachedPlayhead = Number.NaN
+      let cachedSnapPoints: ReturnType<typeof buildSnapPoints> = []
+      let lastDeltaFrame: number | null = null
+      let lastSnapEnabled: boolean | null = null
       lastSnapLabelRef.current = null
       const snaps = createDragSnapSwitch(event)
 
@@ -151,9 +156,19 @@ function ClipBody({ clip, played, enterFrames, enterFrom, fps, name, duration, s
           const store = useWorkbenchStore.getState()
           const { scale: scaleNow } = store.timeline
           let deltaFrame = Math.round((moveEvent.clientX - startX) / scaleNow)
-          const targets = { excludeClipIds: new Set([clip.id]), playheadFrame: store.timelinePlayheadFrame }
-          const snap = snaps(moveEvent) ? resolveSnap(trim.from + deltaFrame, buildSnapPoints(pressed, targets), pixelThresholdToFrames(scaleNow)) : null
+          const playheadFrame = store.timelinePlayheadFrame
+          const playheadChanged = playheadFrame !== cachedPlayhead
+          if (playheadChanged) {
+            cachedPlayhead = playheadFrame
+            cachedSnapPoints = buildSnapPoints(pressed, { excludeClipIds, playheadFrame })
+          }
+          const targets = { excludeClipIds, playheadFrame }
+          const snapEnabled = snaps(moveEvent)
+          const snap = snapEnabled ? resolveSnap(trim.from + deltaFrame, cachedSnapPoints, pixelThresholdToFrames(scaleNow)) : null
           if (snap) deltaFrame = snap.frame - trim.from
+          if (!playheadChanged && deltaFrame === lastDeltaFrame && snapEnabled === lastSnapEnabled) return
+          lastDeltaFrame = deltaFrame
+          lastSnapEnabled = snapEnabled
           store.resizeTimelineClip(clip.id, edge, deltaFrame)
           applySnapGuide(heldSnap(snap, [clipNow(clip)[EDGE_FIELD[edge]]], useWorkbenchStore.getState().timeline, targets))
           if (deltaFrame !== 0) setTrimming(trim)

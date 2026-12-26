@@ -75,7 +75,7 @@ test('包脚本断线或工作流改到 focused，均不再计入 runner 覆盖'
   for (const opts of [
     { scripts: { ...scripts, 'test:node-suites': 'pnpm run test:agent-runtime' } },
     { scripts: { ...scripts, 'test:node-suites': 'node ./scripts/run-node-test-suites.mjs --list' } },
-    { workflowYml: workflowYml.replace('run: pnpm run test:node-suites', 'run: echo missing # pnpm run test:node-suites') },
+    { workflowYml: workflowYml.replace('run: node ./scripts/run-node-test-suites.mjs', 'run: echo missing # node ./scripts/run-node-test-suites.mjs') },
     { workflowYml: workflowYml.replaceAll("unit == 'full'", "unit == 'focused'") },
   ]) {
     const covered = collectFullLaneCoveredNodeTests(root, opts)

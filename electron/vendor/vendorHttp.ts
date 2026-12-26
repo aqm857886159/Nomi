@@ -12,7 +12,7 @@ import {
 import { illegalHeaderRequestError, isJsonRecord, pickUpstreamCode, pickUpstreamMessage, pickUpstreamType } from "../jsonUtils";
 import { fetchVendorWithBaseFallback } from "./vendorBaseFallback";
 import { appFetch } from "../appFetch";
-import type { Vendor } from "../catalog/types";
+import type { HttpOperation, Vendor } from "../catalog/types";
 import { vendorAuthSpec } from "../catalog/vendorAuthSpec";
 import { isRedirectRefusal, networkFailureDetails, redactNetworkMessage, safeNetworkUrl } from "../networkErrorDetails";
 import { deriveWireIdempotencyKey, requireBoundIdempotencyKey, type BoundIdempotencyKey, type WireIdempotencyKey } from "../shared/generationIdempotencyKey";
@@ -127,7 +127,7 @@ type VendorRequestBaseOptions = {
   retryOnNotWritten?: boolean;
   /** 这一发是付费提交（供应商收下就开始画、开始扣钱），不是查询、取消或下载。由组装请求的那一方点名。 */
   paidSubmit?: boolean;
-  idempotencyHeader?: string;
+  idempotencyDeclaration?: HttpOperation["idempotency"];
   logicalSuccessCodes?: readonly (number | string)[];
 };
 
@@ -168,10 +168,10 @@ async function requestVendor(
   const diagnosticUrl = safeNetworkUrl(url);
   const upperMethod = method.toUpperCase();
   const requestHeaders = { ...headers };
-  const keyHeader = options.idempotencyHeader?.trim() || "Idempotency-Key";
+  const keyHeader = options.idempotencyDeclaration?.header?.trim() || "Idempotency-Key";
   const keyed = options.retryOnIdempotentFailure || (options.retryOnNotWritten && options.idempotencyKey);
   const wireKey: WireIdempotencyKey | undefined = keyed
-    ? deriveWireIdempotencyKey(requireBoundIdempotencyKey(options.idempotencyKey, `${vendor.key} ${upperMethod} ${diagnosticUrl}`))
+    ? deriveWireIdempotencyKey(requireBoundIdempotencyKey(options.idempotencyKey, `${vendor.key} ${upperMethod} ${diagnosticUrl}`), options.idempotencyDeclaration?.shape)
     : undefined;
   if (wireKey) setWireIdempotencyHeader(requestHeaders, keyHeader, wireKey);
   const requestAuthQuery = vendorAuthQueryParams(vendor, apiKey);

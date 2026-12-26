@@ -32,7 +32,8 @@ import {
 import { ToolbarActionMenu, ToolbarActionPanel } from '../nodes/ToolbarActionMenu'
 import { GridSplitPanel, type GridSplitSpec } from '../nodes/GridSplitPicker'
 import type { ImageTransformOp } from '../nodes/useNodeImageEditing'
-import type { CropGridSize } from '../nodes/render/ImageCropGridOverlay'
+import { CropGridDecisionControls } from '../nodes/render/ImageCropGridActionBar'
+import type { CropGridResult, CropGridSize } from '../nodes/render/ImageCropGridOverlay'
 import { useNodeStageHost } from '../nodes/nodeStageHostContext'
 import { useResultDownload } from '../nodes/useResultDownload'
 import { openWhiteboard } from '../nodes/whiteboard/whiteboardSession'
@@ -60,9 +61,12 @@ export type ImageQuickActionsToolbarProps = {
   reportFeedback: (message: string) => void
   node: GenerationCanvasNode
   editGrid: CropGridSize | null
+  editDraft?: CropGridResult | null
   imageOpBusy: boolean
   onGridSplit: (spec: GridSplitSpec) => void
   onCrop: () => void
+  onCancelEdit?: () => void
+  onConfirmEdit?: (draft: CropGridResult) => void
   onTransform: (op: ImageTransformOp) => void
   onRemoveBackground?: () => void
   removeBackgroundBusy?: boolean
@@ -119,7 +123,7 @@ const menuIcon = (component: unknown): WorkbenchMenuIcon => component as Workben
 
 export default function ImageQuickActionsToolbar(props: ImageQuickActionsToolbarProps): JSX.Element {
   const {
-    reportFeedback, node, editGrid, imageOpBusy, onGridSplit, onCrop, onTransform, onRemoveBackground,
+    reportFeedback, node, editGrid, editDraft = null, imageOpBusy, onGridSplit, onCrop, onCancelEdit, onConfirmEdit, onTransform, onRemoveBackground,
     removeBackgroundBusy = false, onPreview, onOpenProvenance, canFreezeShot = false, frozen = false, onToggleFreeze,
     quickActionBlocked, quickActionGuides, onQuickAction,
   } = props
@@ -203,6 +207,27 @@ export default function ImageQuickActionsToolbar(props: ImageQuickActionsToolbar
         onGridSplit={onGridSplit}
         onQuickAction={onQuickAction}
       />
+    )
+  }
+
+  if (editGrid !== null) {
+    return (
+      <FloatingToolbarShell
+        ariaLabel={t('generationCommon.imageToolbar.aria')}
+        nodeId={null}
+        dataBoard="u2.image-toolbar.shell"
+        avoidBottomDocks
+      >
+        <div data-crop-grid-action-bar="canvas" className="inline-flex items-center">
+          <CropGridDecisionControls
+            editGrid={editGrid}
+            draft={editDraft}
+            busy={imageOpBusy}
+            onCancel={() => onCancelEdit?.()}
+            onConfirm={(confirmed) => onConfirmEdit?.(confirmed)}
+          />
+        </div>
+      </FloatingToolbarShell>
     )
   }
 

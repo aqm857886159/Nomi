@@ -16,7 +16,7 @@
       "symbol": "createDocumentPlanAuthoring"
     },
     {
-      "path": "electron/capabilityCore/mcpGenerationTools.ts",
+      "path": "electron/capabilityCore/mcpGenerationPlanning.ts",
       "symbol": "dispatchOperationCapability"
     }
   ],

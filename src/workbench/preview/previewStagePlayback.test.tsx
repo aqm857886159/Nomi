@@ -10,7 +10,64 @@ import { buildClipPlaybackSyncKey } from '../player/timelinePlayback'
 import * as mediaSync from './previewMediaSync'
 import { createMediaPlayheadSyncTracker, syncMediaElementPlayhead } from './previewMediaSync'
 
-describe('PreviewVideoStage and TimelineTransitionLayer playback', () => {
+describe('PreviewVideoStage and backdrop playback', () => {
+  it('uses each portrait clip’s fit on the outgoing freeze and incoming player', () => {
+    const sourceAspectRatio = 480 / 832
+    const from = makeVideoClip({ id: 'from', sourceAspectRatio, endFrame: 30 })
+    const to = makeVideoClip({ id: 'to', sourceAspectRatio, url: 'to.mp4', startFrame: 30, endFrame: 90,
+      framing: { fit: 'contain', scale: 1.25, offsetX: 0, offsetY: 0 } })
+    const timeline = makeTimeline({ video: [from, to] })
+    timeline.aspect = '9:16'
+    timeline.transitions = [{ type: 'dissolve', fromClipId: from.id, toClipId: to.id, durationFrames: 10 }]
+    vi.spyOn(window, 'requestAnimationFrame').mockReturnValue(1)
+    useWorkbenchStore.setState({ timeline, timelinePlayheadFrame: 29, timelinePlaying: true })
+    mountStage(<PreviewStagePlayer timeline={timeline} aspectRatio="9:16" />)
+    expect(host.querySelector('.workbench-preview-player__video')?.classList.contains('object-cover')).toBe(true)
+    tick(35)
+    expect(host.querySelector('[data-transition-type="dissolve"] canvas')?.classList.contains('object-cover')).toBe(true)
+    const incoming = host.querySelector<HTMLVideoElement>('.workbench-preview-player__video')
+    expect(incoming?.classList.contains('object-contain')).toBe(true)
+    expect(incoming?.style.transform).toContain('scale(1.25)')
+  })
+
+  it('主行从视频叠化到图片，过黑再回视频：只交一次时钟，入片不换元素', () => {
+    const from = makeVideoClip({ id: 'from', endFrame: 30 })
+    const still = makeVideoClip({ type: 'image', id: 'still', startFrame: 30, endFrame: 60, url: 'still.png' })
+    const next = makeVideoClip({ id: 'next', startFrame: 60, endFrame: 100, url: 'next.mp4' })
+    const timeline = makeTimeline({ video: [from, next] })
+    // 这里直接摆在主行；读盘和插入仍按当前版本的轨道规则。
+    timeline.tracks.find(track => track.id === 'videoTrack')!.clips.splice(1, 0, still)
+    timeline.transitions = [
+      { type: 'dissolve', fromClipId: from.id, toClipId: still.id, durationFrames: 10 },
+      { type: 'fade', fromClipId: still.id, toClipId: next.id, durationFrames: 10 },
+    ]
+    const read = vi.spyOn(mediaSync, 'resolvePreviewMediaClockStatus')
+    vi.spyOn(performance, 'now').mockReturnValue(1000)
+    mountPlaying(timeline, 29)
+    const image = host.querySelector('img[src="still.png"]')
+    expect(image).toBeTruthy()
+    tick(35)
+    const layer = () => host.querySelector<HTMLElement>('[data-transition-type]')
+    expect(layer()?.dataset.transitionType).toBe('dissolve')
+    expect(layer()?.dataset.transitionProgress).toBe('0.500')
+    expect(host.querySelector('.workbench-preview-player__video')).toBeNull()
+    const [callback] = vi.mocked(window.requestAnimationFrame).mock.calls.at(-1)!
+    act(() => callback(1034))
+    expect(read.mock.results.at(-1)!.value).toEqual({ kind: 'wall-clock' })
+    tick(40)
+    expect(host.querySelector('img[src="still.png"]')).toBe(image)
+    expect(layer()).toBeNull()
+    const standby = host.querySelector('video')
+    expect(standby?.dataset.previewStageRole).toBe('standby')
+    tick(65)
+    expect(layer()?.dataset.transitionType).toBe('fade')
+    expect(layer()?.lastElementChild).toHaveProperty('style.opacity', '1')
+    expect(host.querySelector('.workbench-preview-player__video')).toBe(standby)
+    tick(70)
+    expect(host.querySelector('img[src="still.png"]')).toBeNull()
+    expect(host.querySelector('.workbench-preview-player__video')).toBe(standby)
+  })
+
   it('keeps a single decoder across continuous splits without seeks or extra play calls', () => {
     const video = [0, 30, 60].map(startFrame => makeVideoClip({
       id: String(startFrame), startFrame, endFrame: startFrame + 30, offsetStartFrame: startFrame,

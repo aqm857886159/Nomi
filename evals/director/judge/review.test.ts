@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import os from 'node:os'
@@ -62,14 +62,29 @@ describe('blind pairwise display mapping', () => {
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'director-review-timeout-test-'))
     const image = path.join(dir, 'frame.png')
     await fs.writeFile(image, 'fixture')
-    const result = await reviewOnce(card, preregistration, [image], dir, {
-      timeoutMs: 5,
-      runCodex: async () => new Promise(() => undefined),
-    })
-    expect(result.blocked).toBe(true)
-    expect(result.error).toMatch(/timed out after 5ms/)
-    expect(result.durationMs).toBeGreaterThanOrEqual(5)
-    await fs.rm(dir, { recursive: true, force: true })
+    vi.useFakeTimers()
+    try {
+      let markStarted!: () => void
+      const started = new Promise<void>((resolve) => {
+        markStarted = resolve
+      })
+      const pending = reviewOnce(card, preregistration, [image], dir, {
+        timeoutMs: 5,
+        runCodex: async () => {
+          markStarted()
+          return new Promise(() => undefined)
+        },
+      })
+      await started
+      await vi.advanceTimersByTimeAsync(5)
+      const result = await pending
+      expect(result.blocked).toBe(true)
+      expect(result.error).toMatch(/timed out after 5ms/)
+      expect(result.durationMs).toBe(5)
+    } finally {
+      vi.useRealTimers()
+      await fs.rm(dir, { recursive: true, force: true })
+    }
   })
 
   it('exposes display position and maps reversed pairwise order to the right scheme', async () => {

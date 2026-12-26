@@ -154,9 +154,9 @@ type PagedItem = {
   item: JsonRecord
 }
 
-function compactClip(clip: TimelineClip): JsonRecord {
+function compactClip(clip: TimelineClip, aspect: TimelineState['aspect']): JsonRecord {
   const durationFrames = clip.endFrame - clip.startFrame
-  const framing = isFramableClip(clip) ? resolveClipFraming(clip) : undefined
+  const framing = isFramableClip(clip) ? resolveClipFraming(clip, aspect) : undefined
   const audio = clip.audio ? resolveClipAudio(clip.audio, durationFrames) : undefined
   return {
     id: clip.id,
@@ -193,14 +193,14 @@ function compactTextClip(clip: TimelineTextClip): JsonRecord {
   }
 }
 
-function projectedItemsOf({ tracks, textClips }: TimelineState, shown: (item: Span) => boolean = () => true): PagedItem[] {
+function projectedItemsOf({ tracks, textClips, aspect }: TimelineState, shown: (item: Span) => boolean = () => true): PagedItem[] {
   const clips = tracks.flatMap((track) => track.clips).filter(shown).sort(byStart)
   const items: PagedItem[] = [
     ...clips.map((clip): PagedItem => ({
       kind: clip.type === 'audio' ? 'sounds' : 'pictures',
       startFrame: clip.startFrame,
       id: clip.id,
-      item: compactClip(clip),
+      item: compactClip(clip, aspect),
     })),
     ...textClips.filter(shown).map((clip): PagedItem => ({
       kind: 'textClips',
@@ -489,8 +489,9 @@ async function applyPlan(request: TimelineWriteTargetExecution & { input: Extrac
   const revision = timelineRevision(next)
 
   const { nodes, edges } = useGenerationCanvasStore.getState()
+  const { activeCategoryId } = useWorkbenchStore.getState()
   const { operations } = resolved
-  const receipt = timelineReceipt(base, next, operations, result, planStoryboardTimeline(nodes, edges).units.map((unit) => unit.nodeId))
+  const receipt = timelineReceipt(base, next, operations, result, planStoryboardTimeline(nodes, edges, { categoryId: activeCategoryId }).units.map((unit) => unit.nodeId))
   const remember = () => { if (request.turnId) rememberTimelineAgentEdit(request.receiptProposalId, { turnId: request.turnId, operations, states: [base, ...result.steps.slice(0, -1), next] }) }
   const done = {
     operation: input.operation, planId: input.planId, summary: input.summary, ok: true as const,

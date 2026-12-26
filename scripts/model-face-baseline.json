@@ -713,6 +713,10 @@
             "pattern": "\\S",
             "type": "string"
           },
+          "durationSec": {
+            "description": "Seconds",
+            "type": "number"
+          },
           "firstFrameModel": {
             "description": "Image model for firstFramePrompt",
             "pattern": "\\S",
@@ -2919,9 +2923,7 @@
                   "enum": [
                     "cut",
                     "dissolve",
-                    "fade",
-                    "match_cut",
-                    "whip_pan"
+                    "fade"
                   ],
                   "type": "string"
                 }
