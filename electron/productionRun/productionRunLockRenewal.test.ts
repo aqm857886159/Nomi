@@ -4,21 +4,6 @@ import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const jsonFileMock = vi.hoisted(() => ({
-  realWriteJsonFileAtomic: undefined as undefined | typeof import("../jsonFile").writeJsonFileAtomic,
-  writeJsonFileAtomic: vi.fn<typeof import("../jsonFile").writeJsonFileAtomic>(),
-}));
-
-vi.mock("../jsonFile", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../jsonFile")>();
-  jsonFileMock.realWriteJsonFileAtomic = actual.writeJsonFileAtomic;
-  jsonFileMock.writeJsonFileAtomic.mockImplementation(actual.writeJsonFileAtomic);
-  return {
-    ...actual,
-    writeJsonFileAtomic: jsonFileMock.writeJsonFileAtomic,
-  };
-});
-
 import { ProductionRunLockBusyError, ProductionRunLockLostError, createProductionRunLock } from "./productionRunLock";
 
 /** 拿着锁干活的人干多久续多久；进程没了（不再续）别人仍在一个租期左右接得走。 */
@@ -26,9 +11,7 @@ const dirs: string[] = [];
 beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date("2026-12-23T00:00:00.000Z")); });
 afterEach(() => {
   vi.useRealTimers();
-  if (jsonFileMock.realWriteJsonFileAtomic) {
-    jsonFileMock.writeJsonFileAtomic.mockReset().mockImplementation(jsonFileMock.realWriteJsonFileAtomic);
-  }
+  vi.restoreAllMocks();
   for (const dir of dirs.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
 });
 
@@ -47,14 +30,18 @@ describe("run lock renewal while the holder is working", () => {
   it("does not publish a heartbeat delayed past takeover", () => {
     const { holder, other } = locks();
     const lease = holder.acquire();
-    // A slow staging write can straddle expiry. Switch owners before publication.
-    jsonFileMock.writeJsonFileAtomic.mockImplementationOnce((file, value, options) => {
+    // The atomic writer creates the staging directory before writing the heartbeat.
+    // Consume the hook once so the successor's acquire uses the real filesystem.
+    const mkdir = fs.mkdirSync;
+    let successor!: ReturnType<typeof other.acquire>;
+    vi.spyOn(fs, "mkdirSync").mockImplementationOnce((dir, options) => {
+      const result = mkdir(dir, options);
       vi.setSystemTime(Date.now() + 31_000);
-      other.acquire();
-      if (!jsonFileMock.realWriteJsonFileAtomic) throw new Error("writeJsonFileAtomic mock not initialized");
-      jsonFileMock.realWriteJsonFileAtomic(file, value, options);
+      successor = other.acquire();
+      return result;
     });
     expect(() => holder.renew(lease)).toThrow(ProductionRunLockLostError);
+    other.assertOwned(successor);
     expect(() => holder.assertOwned(lease)).toThrow(ProductionRunLockLostError);
     expect(() => holder.acquire()).toThrow(ProductionRunLockBusyError);
   });
@@ -62,10 +49,12 @@ describe("run lock renewal while the holder is working", () => {
   it("keeps working through one failed heartbeat and renews on the next tick", async () => {
     const { holder, other } = locks();
     await holder.withLock(async (lease) => {
-      jsonFileMock.writeJsonFileAtomic.mockImplementationOnce(() => {
+      const mkdir = vi.spyOn(fs, "mkdirSync").mockImplementationOnce(() => {
         throw new Error("transient write failure");
       });
-      await vi.advanceTimersByTimeAsync(35_000);
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(mkdir.mock.results[0]?.type).toBe("throw");
+      await vi.advanceTimersByTimeAsync(25_000);
       holder.assertOwned(lease);
       expect(() => other.acquire()).toThrow(ProductionRunLockBusyError);
     });
