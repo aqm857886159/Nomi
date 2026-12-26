@@ -45,7 +45,7 @@ import {
 import { deriveAnchorCardRuntimes, deriveStoryboardRowRuntimes, type StoryboardRowRuntime } from './storyboardRowStatus'
 import { storyboardComposerMeta } from '../shotRow/storyboardComposerModel'
 import { effectiveShotValue, missingRequiredSlots } from '../shotRow/shotRowModel'
-import { spendBatch } from '../../../generationCanvas/spend/productionContractView'
+import { ambiguousModelLabels, spendBatch } from '../../../generationCanvas/spend/productionContractView'
 import { confirmStoryboardPlanBatch, planRowTicked } from '../../../generationCanvas/spend/spendConfirm'
 import type { PlanRow } from '../../../shared/PlanRows'
 
@@ -356,19 +356,17 @@ function storyboardBatchRows(ctx: RowActionContext, rows: readonly StoryboardRow
       ? label : i18n.t('generationCommon.parameters.originalModel')
   }
   const names = rows.map(displayName)
-  const vendors = new Map<string, Set<string | undefined>>()
-  names.forEach((name, index) => {
-    const sources = vendors.get(name) ?? new Set()
-    sources.add(rows[index].modelOption?.vendor)
-    vendors.set(name, sources)
-  })
+  const ambiguous = ambiguousModelLabels(rows.map((row, index) => ({
+    label: names[index],
+    vendor: row.modelOption?.vendor,
+  })))
   const shotRows: PlanRow[] = rows.map((row, index) => ({
     id: `shot:${stableShotId(row.shot)}`,
     label: i18n.t('storyboardEditor.batch.shotLabel', { index: row.shot.index, text: row.shot.prompt.trim() || row.shot.shotKind }),
     checked: true,
     groupKey: 'storyboardEditor.batch.groupShots',
-    aside: (vendors.get(names[index])?.size ?? 0) > 1 && row.modelOption?.vendor
-      ? `${names[index]} · ${row.modelOption.vendorName || row.modelOption.vendor}`
+    aside: ambiguous.has(names[index]) && row.modelOption?.vendorName
+      ? `${names[index]} · ${row.modelOption.vendorName}`
       : names[index],
   }))
   return { planRows: [...anchorRows, ...shotRows], selection: { rows: [...rows], anchors } }
@@ -384,14 +382,18 @@ async function confirmStoryboardBatch(ctx: RowActionContext, rows: readonly Stor
     skipped = [...occupied].filter(id => targets.has(id)).length
   }
   // 出卡前按主进程此刻占着的再问一次主人：首帧或镜头任一个不能勾（在生成 / 被占 / 可找回 / 定了妆），整镜不上卡。
-  const batch = spendBatch(rows, {
+  // 占用按节点另报，一镜可能同时占用首帧和镜头，不能从镜数里减节点数。
+  const unoccupied = rows.filter(({ exec }) =>
+    ![exec.node, exec.keyframeNode].some(node => node && occupied.has(node.id)),
+  )
+  const batch = spendBatch(unoccupied, {
     sendable: row => !row.unavailableModel && !row.exec.missingSlots.length
       && [row.exec.node, row.exec.keyframeNode].every(node =>
-        !node || hasSelectableCanvasScope('shot-row', [node.id], [node], { occupied })),
+        !node || hasSelectableCanvasScope('shot-row', [node.id], [node])),
   }, selected => storyboardBatchRows(ctx, selected, occupied))
   const { planRows, selection } = batch
   if (planRows.length === 0) {
-    if (projectId && !skipped && batch.skippedCount) {
+    if (projectId && batch.skippedCount > 0) {
       reportCanvasFeedback(i18n.t('generationCommon.batchPlan.excluded', { count: batch.skippedCount }), 'warning', {
         projectId,
         identity: 'storyboard-batch-unavailable',

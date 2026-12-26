@@ -2,6 +2,7 @@
 // 只假执行器、主进程 IPC 与付费卡的点击。成员由共用主人（generationShotScope）定，这里钉入口读到的结论。
 import { beforeEach, afterEach, expect, it, vi } from 'vitest'
 import i18n from '../../../../i18n'
+import * as canvasFeedback from '../../../generationCanvas/components/canvasFeedback'
 import { runStoryboardBatch } from './storyboardRowActions'
 import { deriveStoryboardRowRuntimes } from './storyboardRowStatus'
 import { useGenerationCanvasStore } from '../../../generationCanvas/store/generationCanvasStore'
@@ -205,4 +206,51 @@ it('uses the original-model label when a sendable catalog row only repeats its i
   await runStoryboardBatch(context(current), rows)
   expect(cards[0].planRows?.map(row => row.aside)).toEqual([i18n.t('generationCommon.parameters.originalModel')])
   expect(JSON.stringify(cards[0].planRows)).not.toContain('zz-shared')
+})
+
+it('reports a deleted provider separately from an occupied shot when neither can run', async () => {
+  const current: StoryboardPlan = {
+    title: 'Mixed skips',
+    anchors: [],
+    shots: ['deleted', 'live'].map((modelVendor, index) => ({
+      index: index + 1,
+      shotId: modelVendor,
+      shotKind: 'image' as const,
+      durationSec: 2,
+      anchorIds: [],
+      prompt: 'Scene',
+      modelKey: 'zz-shared',
+      modelVendor,
+    })),
+  }
+  seed(current)
+  const node = useGenerationCanvasStore.getState().addNode({
+    kind: 'image',
+    prompt: 'Scene',
+    meta: { storyboardDesignId: 'design', shotId: 'live' },
+  })
+  calls.open.mockResolvedValue([{ nodeId: node.id }])
+  const rows = deriveStoryboardRowRuntimes({
+    plan: current,
+    nodes: useGenerationCanvasStore.getState().nodes,
+    designId: 'design',
+    videoModelOptions: [],
+    imageModelOptions: [{ value: 'zz-shared', label: 'Shared', vendor: 'live' }],
+  })
+  const feedback = vi.spyOn(canvasFeedback, 'reportCanvasFeedback').mockImplementation(() => {})
+  await expect(runStoryboardBatch(context(current), rows)).resolves.toBe('nothing-to-run')
+  expect(feedback).toHaveBeenCalledTimes(2)
+  expect(feedback).toHaveBeenCalledWith(
+    i18n.t('generationCommon.batchPlan.excluded', { count: 1 }),
+    'warning',
+    expect.objectContaining({ identity: 'storyboard-batch-unavailable' }),
+  )
+  expect(feedback).toHaveBeenCalledWith(
+    i18n.t('generationCommon.batchPlan.openRunsSkipped', { count: 1 }),
+    'info',
+    expect.objectContaining({ identity: 'canvas-open-skipped' }),
+  )
+  expect(cards).toHaveLength(0)
+  expect(calls.consent).not.toHaveBeenCalled()
+  expect(calls.execute).not.toHaveBeenCalled()
 })

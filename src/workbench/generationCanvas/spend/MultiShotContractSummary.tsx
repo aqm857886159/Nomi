@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { peekVendorDisplayName } from '../../../config/modelCatalogCache'
 import { cn } from '../../../utils/cn'
 import type { ShotDegradation, ShotPrice } from '../../../../electron/productionRun/shotPricing'
-import type { MultiShotContractProjection, ProductionContractView } from './productionContractView'
+import { ambiguousModelLabels, type MultiShotContractProjection, type ProductionContractView } from './productionContractView'
 
 // P4 S3a — 多镜确认卡的「可滚动内容区」：规格条 4 格 + 主角形象 chips + 汇总行 + 逐镜清单（随弹窗中间区滚动）。
 // 固定 footer（费用块 / 冻结项 / 按钮）不在这里——由 SpendConfirmDialog 的 contract 分支渲染，
@@ -83,6 +83,7 @@ export function MultiShotContractSummary({ view }: { view: ProductionContractVie
   const { t } = useTranslation()
   const list = view.shotList
   if (!list) return <></>
+  const ambiguous = ambiguousModelLabels(list.shots.map(shot => shot.modelDisplay))
 
   return (
     <div className={cn('grid gap-4')} data-production-multishot-summary>
@@ -129,7 +130,9 @@ export function MultiShotContractSummary({ view }: { view: ProductionContractVie
       >
         {list.shots.map((shot) => {
           const model = shot.modelDisplay
-          const vendor = model && (peekVendorDisplayName(model.vendor) ?? model.vendor)
+          const vendor = model && ambiguous.has(model.label)
+            ? peekVendorDisplayName(model.vendor)
+            : undefined
           const degraded = shot.degradations.length > 0
           return (
             <div
@@ -149,7 +152,7 @@ export function MultiShotContractSummary({ view }: { view: ProductionContractVie
                 <span className={cn('text-body-sm text-nomi-ink-80 leading-snug')}>{shot.sceneOneLiner}</span>
                 <span className={cn('text-micro text-nomi-ink-60 truncate')}>
                   {model?.label || t('generationCommon.parameters.originalModel')}
-                  {vendor ? <span className="ml-1.5 text-nomi-ink-40"> {vendor}</span> : null}
+                  {vendor ? <span className="ml-1.5 text-nomi-ink-40">{vendor}</span> : null}
                 </span>
                 {degraded ? (
                   <span

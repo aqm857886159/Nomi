@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import * as catalog from '../../../config/modelCatalogCache'
 import i18n from '../../../i18n'
 import React, { act } from 'react'
 import { MantineProvider } from '@mantine/core'
@@ -106,6 +107,8 @@ it.each(['zh-CN', 'en'])('keeps the selected rows, total and action together in 
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+  const vendorNames = new Map([['vendor-a', 'Studio A'], ['vendor-b', 'Studio B']])
+  const lookup = vi.spyOn(catalog, 'peekVendorDisplayName').mockImplementation(key => vendorNames.get(key))
   const quote = vi.fn(async () => ({ kind: 'estimate', unit: 'usd', usd: 2, origin: 'catalog', source: 'fixture' }))
   vi.stubGlobal('nomiDesktop', { onboarding: { vendorPricePreview: quote } })
   const previous = i18n.language
@@ -145,9 +148,15 @@ it.each(['zh-CN', 'en'])('keeps the selected rows, total and action together in 
     await act(() => store.resolvePending(false))
     await expect(small).resolves.toBe(false)
 
+    const models = [
+      { label: 'Shared', vendor: 'vendor-a' },
+      { label: 'Shared', vendor: 'deleted-vendor' },
+      { label: 'Unique', vendor: 'vendor-b' },
+      undefined,
+    ]
     const shots = ids.map((shotId, index) => ({
       shotId, index: index + 1, sceneOneLiner: 'Scene', providerModelText: 'zz-shared',
-      modelDisplay: index < 2 ? { label: 'Shared', vendor: `Vendor ${index}` } : undefined,
+      modelDisplay: models[index],
       durationSeconds: 2, price: { known: true as const, amount: 2 }, degradations: [],
     }))
     await act(() => {
@@ -155,8 +164,15 @@ it.each(['zh-CN', 'en'])('keeps the selected rows, total and action together in 
     })
     expect(content()).not.toContain('zz-shared')
     expect(content()).toContain(original)
-    expect(content()).toContain('Shared Vendor 0')
-    expect(content()).toContain('Shared Vendor 1')
+    const row = (id: string) => container.querySelector(`[data-production-shot-row="${id}"]`)!
+    expect(row('1').textContent).toContain('Shared')
+    expect(row('1').querySelector('span > span')?.textContent).toBe('Studio A')
+    expect(row('2').textContent).toContain('Shared')
+    expect(row('2').querySelector('span > span')).toBeNull()
+    expect(content()).not.toContain('deleted-vendor')
+    expect(row('4').textContent).toContain('Unique')
+    expect(row('4').querySelector('span > span')).toBeNull()
+    expect(content()).not.toContain('Studio B')
     expect(content()).not.toContain(excluded)
     expect(content().split(skipped)).toHaveLength(2)
     expect(container.querySelector('[data-production-shots-summary]')?.textContent)
@@ -171,6 +187,7 @@ it.each(['zh-CN', 'en'])('keeps the selected rows, total and action together in 
   } finally {
     await act(() => root.unmount())
     container.remove()
+    lookup.mockRestore()
     while (useSpendConfirmStore.getState().pending) store.resolvePending(false)
     await i18n.changeLanguage(previous)
     vi.unstubAllGlobals()

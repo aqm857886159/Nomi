@@ -38,6 +38,21 @@ export function spendBatch<Row, Projection extends object>(
   }
 }
 
+// 同一服务商的同名模型重复使用时，无需逐镜标注服务商。
+export function ambiguousModelLabels(models: readonly ({ label: string; vendor?: string } | undefined)[]) {
+  const firstVendor = new Map<string, string | undefined>()
+  const ambiguous = new Set<string>()
+  for (const model of models) {
+    if (!model?.label) continue
+    if (!firstVendor.has(model.label)) {
+      firstVendor.set(model.label, model.vendor)
+    } else if (firstVendor.get(model.label) !== model.vendor) {
+      ambiguous.add(model.label)
+    }
+  }
+  return ambiguous
+}
+
 // 旧合同只有标识，显示时只取目录名称，找不到由卡片翻译「原来的模型」。
 export function spendModelLabel(key: string, vendor?: string) {
   const name = vendor ? peekExactCatalogRowLabel(vendor, key) : peekCatalogLabelByModelOnly(undefined, key)

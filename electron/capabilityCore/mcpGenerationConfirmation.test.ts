@@ -396,11 +396,13 @@ describe('生产装配面：没有验证器时，客户端的同意换不来收�
       shots: {
         currency: '¥',
         shots: [
-          { shotId: 'shot-1', index: 1, sceneOneLiner: '开场', providerModelText: 'apimart · kling-v2', durationSeconds: null, price: { known: true, amount: 9 }, degradations: [] },
+          { shotId: 'shot-1', index: 1, sceneOneLiner: '开场', providerModelText: '', durationSeconds: null, price: { known: true, amount: 9 }, degradations: [] },
           { shotId: 'shot-2', index: 2, sceneOneLiner: '收尾', providerModelText: 'apimart · kling-v2', durationSeconds: null, price: { known: false }, degradations: [] },
         ],
       },
     })
+    expect(message.split('\n')).toContain('#1 开场 · ¥9')
+    expect(message).toContain('#2 收尾 · apimart · kling-v2 · ')
     expect(message).toContain('已知的部分合计最多 ¥9')
     expect(message).toContain('另有 1 镜目录未标价')
   })

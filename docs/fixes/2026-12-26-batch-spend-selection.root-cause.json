@@ -26,7 +26,8 @@
     "src/workbench/generationCanvas/components/batchPlanPreview.ts",
     "src/workbench/generationCanvas/spend/ProductionContractSummary.tsx",
     "src/workbench/shared/PlanRows.tsx",
-    "src/workbench/taskCenter/retryFailedRows.ts"
+    "src/workbench/taskCenter/retryFailedRows.ts",
+    "electron/capabilityCore/mcpGateConfirmation.ts"
   ],
   "entry_points": [
     "buildMultiShotContractView",
@@ -35,7 +36,8 @@
   "external_sources": [],
   "internal_only_reason": "确认卡计数、目录身份与报价选择均由本仓产品协议决定。",
   "invariants": [
-    "创作者确认的镜头、报价和实际派发共用可发送选择，删除的服务商不能借同名模型换家。"
+    "创作者确认的镜头、报价和实际派发共用可发送选择，删除的服务商不能借同名模型换家。",
+    "同名跨服务商才显示服务商名称，协议省略空模型段。占用节点单独提示，不计入不可发送镜数。"
   ],
   "invariant_owner_layer": {
     "layer": "src/workbench/generationCanvas/spend/productionContractView.ts",
@@ -172,12 +174,32 @@
       "kind": "write",
       "path": "src/workbench/creation/storyboard/exec/storyboardRowActions.ts",
       "symbol": "confirmStoryboardPlanBatch"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpGateConfirmation.ts",
+      "symbol": "shotPriceLines"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpGateConfirmation.ts",
+      "symbol": "spendConfirmationMessage"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/creation/storyboard/exec/storyboardRowActions.ts",
+      "symbol": "confirmStoryboardBatch"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/spend/SpendConfirmDialog.tsx",
+      "symbol": "MultiShotContractSummary"
     }
   ],
   "door_reduction": {
-    "before": 25,
-    "after": 25,
-    "why_not": "分镜和画布需要可改选清单，任务中心按失败项重试，外部合同只读已封存的报价。生成定义、报价与渲染读者需要分别保留，共用选择和展示名判据。"
+    "before": 29,
+    "after": 29,
+    "why_not": "分镜和画布需要可改选清单，任务中心按失败项重试，外部合同只读已封存的报价。生成定义、报价与渲染读者需要分别保留，共用选择和展示名判据。MCP 文本需保留逐镜价格和整批摘要。"
   },
   "generality_proof": "先按模型和服务商身份选行再问价，清单变化重算同一选择，外部卡只消费已经过筛的报价行。",
   "shared_boundaries": [
@@ -229,12 +251,16 @@
   "regression_tests": [
     "src/workbench/generationCanvas/spend/productionContractView.test.ts",
     "src/workbench/creation/storyboard/exec/storyboardBatchScope.test.ts",
-    "src/workbench/generationCanvas/spend/SpendConfirmDialog.test.tsx"
+    "src/workbench/generationCanvas/spend/SpendConfirmDialog.test.tsx",
+    "electron/capabilityCore/mcpGenerationConfirmation.test.ts",
+    "src/workbench/shared/PlanRows.structure.test.ts"
   ],
   "class_regression_tests": [
     "src/workbench/generationCanvas/spend/productionContractView.test.ts",
     "src/workbench/creation/storyboard/exec/storyboardBatchScope.test.ts",
-    "src/workbench/generationCanvas/spend/SpendConfirmDialog.test.tsx"
+    "src/workbench/generationCanvas/spend/SpendConfirmDialog.test.tsx",
+    "electron/capabilityCore/mcpGenerationConfirmation.test.ts",
+    "src/workbench/shared/PlanRows.structure.test.ts"
   ],
   "legacy_paths": {
     "status": "removed",
