@@ -9,10 +9,10 @@
 // 不许再长一份」做成了门岗；本门岗补的是它的上游：**决定要不要写之前的那次检索本身**。
 //
 // 判据形状（刻意可机读、不判内容质量）：
-//   ① 计划文档：docs/plan/<日期>-*.md 里**如果写了**「## 先查别人」一节，节内至少 3 条**带出处**
+//   ① 计划文档：docs/plan/<日期>-*.md 里**如果写了**「## 先查别人」一节，节内至少两条**带出处**
 //      （URL 或 file:line）的条目。没有出处的条目 = 没查，只是写了句「查过了」。
 //   ② PR：登记变更，或登记路径 / 通用区的生产代码合计净增（含 fix），要求正文或所引方案给出开源实现。
-//      登记变更和所引方案仍需三条出处。只改已有实现，正文可直接给一条开源代码链接。
+//      登记变更和所引方案仍需够数的出处（PRIOR_ART_MIN_SOURCED_ENTRIES）。只改已有实现，正文可直接给一条开源代码链接。
 // 老文档按**日期阈值**豁免：阈值之前的计划不追溯（追溯只会让门岗一上线就是一片红，然后被无视）。
 //
 // 判据住在 lib 里是为了能被 node-test 喂假仓库：门岗自己的测试如果只能跑真实文档，
@@ -69,17 +69,8 @@ const PLAN_REFERENCE = /docs\/plan\/[\w./+-]+\.md/g
 
 /** 门岗上线日：这天（含）之后新建的计划文档才受本门岗管。 */
 export const PRIOR_ART_THRESHOLD_DATE = '2026-09-07'
-/** 一节里至少要有几条带出处的条目。模板四问（依赖 / 仓库 / 生态 / 自媒体）答满是 4，留 1 条余量。 */
-export const PRIOR_ART_MIN_SOURCED_ENTRIES = 3
-/** 报告模板的四层跨界提示，写进报错文案，省得每个人再去翻文档。 */
-export const PRIOR_ART_TEMPLATE_QUESTIONS = [
-  '分流判定（A 外调 / B 仓内单源演进）',
-  'L1 底层机制与协议（跨界高用户量开源/SDK，带 file:line 或 blob URL）',
-  'L2 同类画布/视频业务取舍（带出处）',
-  'L3 交互编排、组件库与 Icon 语义 + 踩坑（论坛/issue/TikHub，带 URL）',
-  'L4 收敛结论：直接引库 / 借心智 / 砍包袱 / 守护城河',
-]
-
+/** 一节里至少要有几条带出处的条目：正本 P5 说挑两三家，这里取下限；够不够格不在这里判。 */
+export const PRIOR_ART_MIN_SOURCED_ENTRIES = 2
 /** 从路径里取计划文档的日期前缀；没有日期前缀的一律当老文档（返回 null）。 */
 export function planDate(file) {
   const match = PLAN_DATE.exec(String(file).replaceAll('\\', '/'))
@@ -144,7 +135,7 @@ export function evaluatePlan(file, markdown, { fileExists, required = true, requ
   if (!section.found) {
     if (!required) return []
     return [`${file}: 缺少「## 先查别人」一节 —— 实施之前必须先有一份可复核的检索报告。`
-      + `\n      模板四问：${PRIOR_ART_TEMPLATE_QUESTIONS.join(' / ')}`]
+      + '\n      找法照规则 P5「动手前想清楚怎么做到最好」，写法见 docs/engineering/design-card.md 的 ★0。']
   }
   if (section.sourced.length < PRIOR_ART_MIN_SOURCED_ENTRIES) {
     return [`${file}: 「先查别人」节只有 ${section.sourced.length} 条带出处的条目`

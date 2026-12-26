@@ -8,7 +8,7 @@
 //   · 标题（判 feat / fix）和创建时间与正文一次取回。草稿可用 NOMI_PR_TITLE 指定拟用标题，取不到创建时间按已生效处理。
 //
 // 用法：
-//   node scripts/check-pr-judgement.mjs --stage=push    Quality Gate 的 Contracts（package.json 的 check:pr-judgement）：推送档
+//   node scripts/check-pr-judgement.mjs --stage=push    推送档（推送前钩子用环境变量指定同一档）；Quality Gate 不判正文
 //   node scripts/check-pr-judgement.mjs --stage=merge   「PR Body」检查（.github/workflows/pr-body.yml）：合并档，正文一改就重判
 //   node scripts/check-pr-judgement.mjs                 没写档位：CI 里按合并档；本机看 NOMI_PR_JUDGEMENT_STAGE（推送前钩子写 push）；本地无 PR 正文时跳过
 //   node scripts/check-pr-judgement.mjs --stage=merge --pr-number-pending
@@ -182,11 +182,11 @@ function main() {
     for (const error of priorArtErrors) console.log(`✖ 先查别人：${error}`)
   }
   if (result.blocked || priorArtErrors.length > 0) {
-    // 合并档跑在「PR Body」检查里，正文一改（edited）它自动重判；推送档跑在 Contracts 里，Quality Gate 只在推送时触发。
+    // 合并档跑在「PR Body」检查里，正文一改（edited）它自动重判；推送档只在推送前的钩子里跑。
     if (!result.weight.ok) console.error('✖ 请修正上述文件或登记表后重新提交。')
     else console.error(stage === 'merge'
       ? '✖ PR 正文判据（合并档）没过：在 GitHub 上把 PR 正文改好即可，「PR Body」检查会自动重判，不必重推、不必点重跑。'
-      : '✖ PR 正文判据（推送档）没过：这几项推送时就该写好。改好 PR 正文后重跑这个 job 即可，不必重推。')
+      : '✖ PR 正文判据（推送档）没过：这几项推送时就该写好。改好 PR 正文再推；已经推了的，「PR Body」检查会自动重判。')
     return 1
   }
   console.log(`✅ PR 正文判据通过（${stage === 'merge' ? '合并档' : '推送档：独立验收报告、账本 fixed 这类推送后才有的项只提醒，由「PR Body」检查判合并档'}）`)

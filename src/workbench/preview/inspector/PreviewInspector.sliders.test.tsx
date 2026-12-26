@@ -207,3 +207,49 @@ it('非 0 dB 相对拖到一半按 Esc，回到按下前的各段原值且不留
   expect(volumes()).toEqual([-6, -12])
   expect(undoSteps()).toBe(0)
 })
+
+it('defaults to all captions, switches to one on selection and batches changes in one undo step', () => {
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
+  const textClips = ['caption', 'caption', 'title'].map((style, i) => ({
+    style, id: 'line' + i, text: 'hello', startFrame: i * 30, endFrame: i * 30 + 30,
+  }))
+  act(() => useWorkbenchStore.setState({ timeline: loadTimeline({ textClips }).timeline }))
+  const toggle = () => document.querySelector<HTMLInputElement>('input[type="checkbox"]')!
+  const tiles = () => document.querySelectorAll<HTMLButtonElement>('button[aria-pressed]:has(canvas)')
+  const presets = () => store().timeline.textClips.map(c => c.look?.preset)
+  expect(tiles()).toHaveLength(5)
+  expect(toggle().checked).toBe(true)
+  act(() => tiles()[1].click())
+  expect(presets()).toEqual(['punch-yellow-stroke', 'punch-yellow-stroke', undefined])
+  expect(undoSteps()).toBe(1)
+  act(() => useWorkbenchStore.setState({ selectedTimelineClipIds: ['line1'] }))
+  expect(toggle().checked).toBe(false)
+  act(() => tiles()[2].click())
+  expect(presets()).toEqual(['punch-yellow-stroke', 'variety-dark-box', undefined])
+  act(() => toggle().click())
+  act(() => tiles()[3].click())
+  expect(presets()).toEqual(['soft-glow-nobg', 'soft-glow-nobg', undefined])
+  expect(undoSteps()).toBe(3)
+})
+
+it('字幕能换字体：换字体不动样子，没换过样子的老字幕也不会因此换画法', () => {
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
+  Element.prototype.scrollIntoView = () => {}
+  const textClips = [
+    { id: 'old', style: 'caption', text: 'hello', startFrame: 0, endFrame: 30 },
+    { id: 'styled', style: 'caption', text: 'hello', startFrame: 30, endFrame: 60, look: { preset: 'punch-yellow-stroke' } },
+  ]
+  act(() => useWorkbenchStore.setState({ timeline: loadTimeline({ textClips }).timeline }))
+  const pickFont = (clipId: string, at: number) => {
+    act(() => useWorkbenchStore.setState({ selectedTimelineClipIds: [clipId] }))
+    act(() => document.querySelector<HTMLElement>('[aria-label="字体"], [aria-label="Font"]')!.click())
+    act(() => document.querySelectorAll<HTMLElement>('[role="option"]')[at].click())
+    return store().timeline.textClips.find((clip) => clip.id === clipId)!
+  }
+  const styled = pickFont('styled', 1)
+  expect(styled.fontFamily).toBeTruthy()
+  expect(styled.look).toEqual({ preset: 'punch-yellow-stroke' })
+  const old = pickFont('old', 1)
+  expect(old.fontFamily).toBe(styled.fontFamily)
+  expect(old).not.toHaveProperty('look')
+})

@@ -16,18 +16,19 @@ function roundRectPath(ctx: CanvasRenderingContext2D, x: number, y: number, w: n
 /** 画出来的那一块（带底的连底一起算），单位是画布像素。 */
 type DrawnTextBox = { left: number; top: number; width: number; height: number }
 
-/**
- * 把一条字幕/标题卡画到 ctx，返回画在哪；没有字就不画。与预览 DOM 叠加层共用 textLayout 的几何 → 两端一致。
- * 颜色取自 filmFrame，预览也用这一份。
- */
+/** 预览、样式缩略图和导出共用，返回文字或底框的画布像素范围。 */
 export function drawTextBox(ctx: CanvasRenderingContext2D, clip: TimelineTextClip, width: number, height: number): DrawnTextBox | null {
   const content = (clip.text || '').trim()
   if (!content) return null
   const box = resolveTextBox(clip, width, height)
-  const innerMaxWidth = box.maxWidthPx - (box.hasBackdrop ? box.fontSizePx * 1.4 : 0)
+  const { preset, legacy, fontSizePx: em } = box
+  const padX = box.hasBackdrop ? em * (legacy ? 0.7 : 0.62) : 0
+  const padY = box.hasBackdrop ? em * (legacy ? 0.32 : 0.26) : 0
+  const innerMaxWidth = box.maxWidthPx - padX * 2
 
   ctx.save()
   ctx.font = `${box.fontWeight} ${box.fontSizePx}px ${box.fontFamily}`
+  if (!legacy) ctx.letterSpacing = `${em * preset.spacing}px`
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
 
@@ -37,8 +38,6 @@ export function drawTextBox(ctx: CanvasRenderingContext2D, clip: TimelineTextCli
   const textBlockHeight = lines.length * lineHeightPx
   const widestLine = lines.reduce((max, line) => Math.max(max, ctx.measureText(line).width), 0)
 
-  const padX = box.hasBackdrop ? box.fontSizePx * 0.7 : 0
-  const padY = box.hasBackdrop ? box.fontSizePx * 0.32 : 0
   const boxWidth = Math.min(box.maxWidthPx, widestLine + padX * 2)
   const boxHeight = textBlockHeight + padY * 2
 
@@ -47,19 +46,35 @@ export function drawTextBox(ctx: CanvasRenderingContext2D, clip: TimelineTextCli
   const boxTop = box.centerY - boxHeight / 2
 
   if (box.hasBackdrop) {
-    roundRectPath(ctx, boxLeft, boxTop, boxWidth, boxHeight, box.fontSizePx * 0.32)
-    ctx.fillStyle = filmFrame.pill
+    roundRectPath(ctx, boxLeft, boxTop, boxWidth, boxHeight, em * (legacy ? 0.32 : 0.24))
+    ctx.fillStyle = legacy ? filmFrame.pill : filmFrame.caption.box
     ctx.fill()
-    ctx.lineWidth = 1
-    ctx.strokeStyle = filmFrame.stroke
-    ctx.stroke()
+    if (legacy) {
+      ctx.lineWidth = 1
+      ctx.strokeStyle = filmFrame.stroke
+      ctx.stroke()
+    }
   }
 
-  ctx.fillStyle = filmFrame.text
+  ctx.fillStyle = (clip.style === 'caption' && clip.look?.color) || (legacy ? filmFrame.text : preset.color)
   const firstLineY = box.centerY - textBlockHeight / 2 + lineHeightPx / 2
-  lines.forEach((line, index) => {
-    ctx.fillText(line, box.centerX, firstLineY + index * lineHeightPx)
-  })
+  const paint = (method: 'strokeText' | 'fillText') =>
+    lines.forEach((line, i) => ctx[method](line, box.centerX, firstLineY + i * lineHeightPx))
+  if (preset.outline) {
+    const glow = preset.preset === 'soft-glow-nobg'
+    ctx.lineJoin = 'round'
+    ctx.lineWidth = em * preset.outline * 2
+    ctx.strokeStyle = preset.preset === 'punch-yellow-stroke' ? filmFrame.caption.punchOutline : filmFrame.caption.outline
+    ctx.save()
+    ctx.shadowBlur = em * (glow ? 0.34 : 0.12)
+    ctx.shadowOffsetY = em * (glow ? 0.03 : 0.04)
+    ctx.shadowColor = glow ? filmFrame.caption.glow : filmFrame.caption.subtle
+    paint('strokeText')
+    paint('fillText')
+    ctx.restore()
+    paint('strokeText')
+  }
+  paint('fillText')
   ctx.restore()
   return { left: boxLeft, top: boxTop, width: boxWidth, height: boxHeight }
 }
