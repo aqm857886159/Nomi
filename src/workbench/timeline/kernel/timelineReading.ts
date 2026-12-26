@@ -12,11 +12,17 @@ const RESOLUTION_SIZE: Record<CompositionResolution, { width: number; height: nu
   '1080p': { width: 1920, height: 1080 },
 }
 
+export const isPortrait = (aspect?: PreviewAspectRatio) => {
+  if (!aspect) return false
+  const { width, height } = previewRatioOf(aspect)
+  return width < height
+}
+
 function even(value: number): number {
   return Math.max(2, Math.round(value / 2) * 2)
 }
 
-function frameSize(resolution: CompositionResolution, aspectRatio: PreviewAspectRatio): { width: number; height: number } {
+export function frameSize(resolution: CompositionResolution, aspectRatio: PreviewAspectRatio): { width: number; height: number } {
   if (aspectRatio === '16:9') return RESOLUTION_SIZE[resolution]
   const base = RESOLUTION_SIZE[resolution].height
   const { width, height } = previewRatioOf(aspectRatio)

@@ -13,6 +13,7 @@
 // （exit 2 = 拒绝 / exit 0 = 放行），不是实现细节：怎么分列、用什么正则都可以改。
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
+import { readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, test } from 'node:test'
@@ -21,10 +22,10 @@ const hookDir = path.dirname(fileURLToPath(import.meta.url))
 const HOOK = path.join(hookDir, 'commit-bypass-check.sh')
 
 /** 跑一次真实 hook，喂真实的 PreToolUse 载荷。返回退出码（2 = 拒绝）。 */
-function verdict(command, cwd = '/tmp/nomi-commit-guard-probe') {
+function verdict(command, cwd = '/tmp/nomi-commit-guard-probe', env = {}) {
   const result = spawnSync('bash', [HOOK], {
     input: Buffer.from(JSON.stringify({ cwd, tool_name: 'Bash', tool_input: { command } }), 'utf8'),
-    env: { ...process.env, CLAUDE_PROJECT_DIR: '' },
+    env: { ...process.env, CLAUDE_PROJECT_DIR: '', ...env },
   })
   return { status: result.status, stderr: (result.stderr || Buffer.alloc(0)).toString('utf8') }
 }
@@ -88,6 +89,27 @@ describe('提交闸：五种绕过写法一律拒绝（不是留痕）', () => {
 
   test('git commit-tree 天生不跑 hook —— 不需要任何标志就是绕口', () => {
     denied('git commit-tree abc123 -p HEAD')
+  })
+})
+
+describe('提交闸：拦下时看得清拦的是哪条命令', () => {
+  // macOS 自带的 bash 3.2 在 UTF-8 环境里会把紧跟变量名的全角标点吞进变量名，提示就成了乱码。
+  test('UTF-8 环境里提示写得出子命令和环境变量', () => {
+    const utf8 = (command) => verdict(command, undefined, { LC_ALL: 'en_US.UTF-8' }).stderr
+    assert.match(utf8('git -c core.hooksPath=/dev/null revert HEAD'), /（子命令：revert）/)
+    assert.match(utf8('HUSKY=0 git commit -m "wip"'), /（HUSKY=0，子命令：commit）/)
+  })
+
+  test('钩子脚本里变量后面紧跟中文或全角标点的，一律写成 ${变量}', () => {
+    // Linux 的新版 bash 不出乱码，所以 CI 上靠这条字面检查守住全部钩子。
+    const bad = readdirSync(hookDir)
+      .filter((name) => name.endsWith('.sh'))
+      .flatMap((name) =>
+        readFileSync(path.join(hookDir, name), 'utf8')
+          .split('\n')
+          .flatMap((line, i) => (/\$[A-Za-z_]\w*[^\t -~]/.test(line) ? [`${name}:${i + 1}`] : [])),
+      )
+    assert.deepEqual(bad, [])
   })
 })
 

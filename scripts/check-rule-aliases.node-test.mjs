@@ -1,22 +1,22 @@
-// check:rule-aliases 的红证（R17：只验过绿的门岗不算门岗）。五件事各有一条阳性对照。
+// check:rule-aliases 的红证（R17：只验过绿的门岗不算门岗）。每件事各有一条阳性对照。
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { trackedFiles } from './lib/gitPaths.mjs'
 import { fileURLToPath } from 'node:url'
-import { evaluate, collectReferences, makeEnforcementChecker, ruleHealth, checkReviews, checkRuleHomes, checkDebtLists } from './check-rule-aliases.mjs'
-import { renderView } from './gen-rules-view.mjs'
+import { evaluate, collectReferences, makeEnforcementChecker, ruleHealth, checkReviews, checkRuleHomes, checkDebtLists, checkPointers, checkReplay, checkSecondCopies, hasWord, ownWords } from './check-rule-aliases.mjs'
+import { ALWAYS_END, ALWAYS_START, injectAlways, liveRuleFiles, pointerTo, renderView, syncPointers } from './gen-rules-view.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
 const rule = (over = {}) => ({
   id: 'X1',
+  title: '名字',
   aliases: [],
   rule: '一句话',
   disease: '病',
   enforcement: ['gate:check:x'],
-  evidence: '证据',
   owner: '谁',
   review_on: '2026-12-01',
   delete_when: '不适用',
@@ -47,6 +47,61 @@ test('执行点只有 manual 却不是建议档 → 红；建议档放行；用�
   assert.match(errs(data([rule({ kind: 'other' })])), /kind 只能是 principle/)
   assert.match(errs(data([rule({ enforcement: ['manual'], level: 'always' })])), /必须是 suggestion/)
   assert.equal(errs(data([rule({ enforcement: ['manual'], level: 'suggestion' })])), '')
+})
+
+test('有 gate 在拦的规则标成建议档 → 红（会红的不是建议）；提醒和模板可以是建议档', () => {
+  assert.match(errs(data([rule({ level: 'suggestion' })])), /有 gate 在拦，level 却标 suggestion/)
+  assert.equal(errs(data([rule({ level: 'suggestion', enforcement: ['template:docs/x.md', 'hook:self-check'] })])), '')
+})
+
+test('CLAUDE.md 常驻段手改过、或标记没了 → 红；照正本生成的 → 绿', () => {
+  const d = data([rule({ level: 'always' })])
+  const host = injectAlways(`# 头\n${ALWAYS_START}\n${ALWAYS_END}\n尾\n`, d)
+  assert.equal(errs(d, { hostText: host }), '')
+  assert.match(errs(d, { hostText: host.replace('一句话', '另一句话') }), /常驻段和 .* 不一致/)
+  assert.match(errs(d, { hostText: '# 头\n' }), /标记/)
+})
+
+test('旧案例：规则没有同名节、节是空的、节没有对应规则、或又写回正本 → 红', () => {
+  const d = data([rule()])
+  assert.equal(errs(d, { evidenceText: '# 头\n\n## X1\n出过一次事\n' }), '')
+  assert.match(errs(d, { evidenceText: '# 头\n' }), /缺「## X1」/)
+  assert.match(errs(d, { evidenceText: '# 头\n\n## X1\n\n' }), /缺「## X1」一节或是空的/)
+  assert.match(errs(d, { evidenceText: '## X1\n事\n\n## X2\n事\n' }), /「## X2」没有对应的规则/)
+  assert.match(errs(data([rule({ evidence: '某案例' })])), /带了 evidence/)
+})
+
+test('失效的指路：文件或命令不在 → 红；在的、带通配或占位符的 → 绿', () => {
+  const run = (text) => checkPointers({ readFile: () => text, files: ['x.md'], exists: (p) => p === 'docs/real.md', scripts: { 'check:real': 'x' } }).join('\n')
+  assert.equal(run('看 `docs/real.md`，跑 `check:real` 和 pnpm run check:real；`docs/<名字>.md`、`tests/*.mjs` 不算'), '')
+  assert.match(run('看 `docs/gone.md`'), /x\.md:1 指向不存在的文件 docs\/gone\.md/)
+  assert.match(run('第一行\n跑 `check:gone`'), /x\.md:2 写了不存在的命令 check:gone/)
+  assert.match(run('pnpm run gone'), /写了不存在的命令 gone/)
+})
+
+const readJson = (f) => JSON.parse(fs.readFileSync(path.join(repoRoot, f), 'utf8'))
+const inRepo = (p) => fs.existsSync(path.join(repoRoot, p))
+
+test('旧案重放：真仓库的规矩拦得住登记的旧案；规则删光、删一句、降一档、摘掉执行点，各自都红', () => {
+  const real = readJson('docs/engineering/rules.json')
+  const replay = readJson('scripts/fixtures/rule-replay.json')
+  const run = (change) => {
+    const d = structuredClone(real)
+    change(d.rules)
+    return checkReplay({ data: d, replay, exists: inRepo })
+  }
+  assert.deepEqual(run(() => {}), [])
+  const wiped = run((rules) => rules.splice(0))
+  assert.equal(wiped.length, replay.cases.length + replay.locked.length)
+  assert.match(wiped.join('\n'), /该拦它的规则 P3 没了/)
+  for (const entry of [...replay.cases, ...replay.locked]) {
+    const of = (rules) => rules.find((r) => r.id === entry.rule)
+    for (const phrase of entry.says) assert.match(run((rules) => { of(rules).rule = of(rules).rule.replaceAll('**', '').replace(phrase, '') }).join('\n'), /那句.*没了/, phrase)
+    assert.match(run((rules) => { of(rules).level = 'suggestion' }).join('\n'), /降到了 suggestion/)
+    if (entry.caughtBy) assert.match(run((rules) => { of(rules).enforcement = ['manual'] }).join('\n'), /不再登记执行点/)
+  }
+  assert.match(checkReplay({ data: real, replay: { cases: replay.cases.slice(0, 9), locked: replay.locked }, exists: inRepo }).join('\n'), /至少 10 个旧案/)
+  assert.match(checkReplay({ data: real, replay: null, exists: inRepo }).join('\n'), /至少 10 个旧案/)
 })
 
 test('加一删二：新增规则不带 replaces → 红；带 2 个已删旧号 → 绿', () => {
@@ -187,4 +242,107 @@ test('体检三个数：过了复查日的条数、相对 base 增删的号', ()
   assert.deepEqual(h.overdue, ['C'])
   assert.deepEqual(h.added, ['C'])
   assert.deepEqual(h.removed, ['B'])
+})
+
+// ⑪ 一条规则只有一个家。都用真正本；文件内容在内存里改，不碰磁盘。
+const canon = JSON.parse(fs.readFileSync(path.join(repoRoot, 'docs/engineering/rules.json'), 'utf8'))
+const onDisk = (file) => fs.readFileSync(path.join(repoRoot, file), 'utf8')
+const byId = (id) => canon.rules.find((r) => r.id === id)
+const copies = (text, { d = canon, file = 'docs/engineering/design-pipeline.md', ...rest } = {}) => checkSecondCopies({ data: d, files: [file], readFile: () => text, ...rest }).join('\n')
+
+test('第二份：照抄正本 10 个字以上 → 红，说出正本在哪、照抄了几个字；23 条规则条条如此', () => {
+  assert.match(copies('只许 git 状态词只有四档：已实现未推送 / 已推送待合入。'), /design-pipeline\.md:1 又写了一份规则 R11：照抄了 \d+ 个字.*正本在 docs\/engineering\/rules\.json 的 R11/)
+  for (const r of canon.rules) assert.match(copies(r.rule.replaceAll('**', '')), new RegExp(`又写了一份规则 ${r.id.replace('.', '\\.')}：`), r.id)
+  assert.equal(copies('同一件事要指过去，不抄。'), '')
+})
+
+test('第二份：换了说法、但用了那条规则独有的词 → 红；同样两个字分属前后两个词 → 不红', () => {
+  assert.match(copies('先过分流，再到别的行业找标杆，看它的协议。'), /用了它独有的词「标杆」/)
+  assert.match(copies('第一层找跨界的产品。'), /用了它独有的词「跨界」/)
+  assert.equal(hasWord('这套按钮跨界面复用', '跨界'), false)
+  assert.equal(copies('这套按钮跨界面复用。'), '')
+})
+
+test('第二份：换一条规则也成立——状态词在别处改成五档 → 红；在正本里改 → 绿，别处的指路跟着变', () => {
+  const file = 'docs/engineering/delivery-and-review.md'
+  assert.equal(copies(onDisk(file), { file }), '')
+  assert.match(copies(`${onDisk(file)}\n状态词有五档：已实现未推送 / 已推送待合入 / 已合入待验证 / 已验证待发版 / 已解决。\n`, { file }), /又写了一份规则 R11：/)
+  const changed = structuredClone(canon)
+  Object.assign(changed.rules.find((r) => r.id === 'R11'), { title: '交付（新题目）', rule: byId('R11').rule.replace('已推送待合入', '已推送、待合并') })
+  const text = syncPointers(`照${pointerTo(byId('R11'))}办。`, changed)
+  assert.equal(text, '照规则 R11「交付（新题目）」办。')
+  assert.equal(copies(text, { d: changed }), '')
+})
+
+test('旧案重放：d0942530b7（2026-12-24）把找对标的做法写进八处，原句照抄在这里 → 每句都红，都说正本在 P5', () => {
+  const old = {
+    'docs/engineering-rules.md': '| 做方案（R5.2，建议） | 四层跨界矩阵：L1 机制协议（跨界标杆，核 LICENSE/`package.json`/源码 `file:line`）+ L2 同类取舍 + L3 交互/组件/Icon → L4 收敛（引库/借心智/砍配置包袱/守护城河） |',
+    'docs/engineering/agent-orchestration-playbook.md': '- [ ] **四层跨界标杆与源码（R5.2）**：L1 机制协议（跨界标杆，核 LICENSE/`package.json`/源码 `file:line`）+ L2 同类取舍',
+    'docs/engineering/design-pipeline.md': '按四层解剖——**L1 底层机制协议**（跨界大用户量标杆）/ **L2 同类业务**（画布/视频同类取舍）',
+    'scripts/claude-hooks/self-check.sh': 'PRIOR_TAIL="A/B分流→A走L1机制跨界/L2同类/L3交互组件Icon→L4落点，查 ≥3 个先例记「出处·做法·改了/确认了」入 ★0"',
+  }
+  for (const [file, line] of Object.entries(old)) assert.match(copies(line, { file }), /又写了一份规则 P5.*正本在 docs\/engineering\/rules\.json 的 P5/, file)
+  // 认得出来靠的是 P5 登记的独有词；同一次提交里没用到这些词的句子认不出来，数目写在 PR 正文里。
+  assert.equal(copies('**B 单源演进**（根因明确逻辑小修、成熟唯一 owner 扩标准项、死代码清理）免凑外链。'), '')
+})
+
+test('第二份：「一张图怎么算过」归出图流程那一份——别处再抄哪一行都红，说出正本在哪；它自己改 → 绿；现在这几处指路不红', () => {
+  const home = 'docs/engineering/design-pipeline.md'
+  const lines = onDisk(home).split('\n')
+  const from = lines.findIndex((l) => l.includes('**④ '))
+  const passage = lines.slice(from, lines.indexOf('', from))
+  assert.equal(passage.length, 4, '④ 那一段的行数变了，这条测试要重看')
+  for (const line of passage) {
+    assert.match(copies(line, { file: 'docs/design/new-guide.md' }), /new-guide\.md:1 又写了一份 docs\/engineering\/design-pipeline\.md 里的做法：用了它独有的词.*正本就是那一份/, line)
+    assert.equal(copies(line.replace('三个', '五个'), { file: home }), '')
+  }
+  for (const file of ['docs/README.md', 'docs/design/nomi-design-system.md', 'docs/design/page-design-process.md', 'docs/engineering/codex/templates/ui-mockup.md']) {
+    assert.ok(onDisk(file).includes('design-pipeline.md'), `${file} 不再指路，这条就什么都没证明`)
+    assert.equal(copies(onDisk(file), { file }), '', file)
+  }
+  assert.equal(copies('陌生人关系图；色盲评估。', { file: 'docs/design/new-guide.md' }), '')
+  // 登记对不上：文件里没有那个词、整份没扫到、正本自己又写、两处共用，都红
+  const homes = { files: [home], mustScan: [home] }
+  assert.equal(checkSecondCopies({ data: canon, readFile: onDisk, ...homes }).join('\n'), '')
+  assert.match(checkSecondCopies({ data: canon, readFile: () => '只剩生人关和盲评。', ...homes }).join('\n'), /里没有「生人试走」，规则 P5 的 details 却说这个词归它/)
+  assert.match(checkSecondCopies({ data: canon, readFile: () => null, ...homes }).join('\n'), /里没有「盲评」/)
+  const given = (over) => ({ rules: [rule({ id: 'A1', rule: '先看**甲乙**再动手', details: { 'a.md': ['丙丁'] } }), rule({ id: 'B1', rule: '先问**戊己**再动手', ...over })] })
+  assert.deepEqual(ownWords(given()).errors, [])
+  assert.match(ownWords(given({ rule: '**戊己**里又说丙丁' })).errors.join(), /规则 B1 用了 a\.md 独有的词「丙丁」/)
+  assert.match(ownWords(given({ details: { 'b.md': ['丙丁'] } })).errors.join(), /不许两条规则共用一个词/)
+})
+
+test('正本改了题目，指路还是旧的 → 红；指到不存在的号 → 红；对得上 → 绿', () => {
+  assert.match(copies('照规则 P5「旧题目」办。'), /指路「规则 P5「旧题目」」和正本题目/)
+  assert.match(copies('照规则 P99「没有这条」办。'), /指向不存在的规则 P99/)
+  assert.equal(copies(`怎么找对标照${pointerTo(byId('P5'))}，这里不另定。`), '')
+})
+
+test('正常说话不红：登记表里的「同类问题」、复盘模板里的「先例」（原文从磁盘读）', () => {
+  const template = onDisk('docs/engineering/direction-check-template.md').split('\n').filter((l) => l.includes('先例'))
+  const disease = canon.rules.map((r) => r.disease).filter((d) => d.includes('同类问题'))
+  assert.ok(template.length > 0 && disease.length > 0, '原句不在了，这条测试就什么都没证明')
+  for (const line of [...template, ...disease]) assert.equal(copies(line), '', line)
+})
+
+test('什么都不查、全部拦下，都红', () => {
+  assert.match(checkSecondCopies({ data: canon, files: [], readFile: () => '', mustScan: ['docs/engineering-rules.md'] }).join('\n'), /docs\/engineering-rules\.md 是规矩文件却没扫到/)
+  const plain = (over) => ({ rules: [rule({ id: 'A1', rule: '先看**甲乙**再动手' }), rule({ id: 'B1', rule: '先问**丙丁**再动手', ...over })] })
+  assert.deepEqual(ownWords(plain()).errors, [])
+  assert.match(ownWords(plain({ rule: '没有加粗的词' })).errors.join(), /B1 正文里没有加粗的词/)
+  assert.match(ownWords(plain({ rule: '**这一整句话都拿来当独有的词用**' })).errors.join(), /B1 加粗的.*不能当独有的词/)
+  assert.match(ownWords(plain({ rule: '也写**甲乙**' })).errors.join(), /不许两条规则共用一个词/)
+  assert.match(ownWords(plain({ rule: '**丙丁**里又说甲乙' })).errors.join(), /规则 B1 用了规则 A1 独有的词「甲乙」/)
+})
+
+test('扫描范围：换个地方新建规矩文件也扫得到；带日期的记录、证据、测试、生成的抄本不扫', () => {
+  const live = ['docs/engineering/new-guide.md', 'docs/research/TEMPLATE.md', '.agents/skills/x/SKILL.md', 'scripts/claude-hooks/new.sh', 'README.md']
+  const record = ['docs/plan/2026-12-24-x.md', 'docs/release/0.25.1.md', 'docs/plan/a-evidence/x.md', 'scripts/a.node-test.mjs', 'AGENTS.md', 'docs/engineering/rules.md', 'src/a.ts']
+  assert.deepEqual(liveRuleFiles([...live, ...record]), live)
+})
+
+test('真仓库：正本之外没有第二份', () => {
+  const homes = Object.keys(JSON.parse(onDisk('docs/engineering/rule-homes.json')).files).filter((f) => f !== 'docs/engineering/rules.json')
+  const readFile = (f) => (fs.existsSync(path.join(repoRoot, f)) ? onDisk(f) : null)
+  assert.deepEqual(checkSecondCopies({ data: canon, files: trackedFiles({ cwd: repoRoot }), readFile, mustScan: homes }), [])
 })

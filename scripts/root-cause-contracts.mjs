@@ -41,7 +41,7 @@ export {
 export const ROOT_CAUSE_CONTRACT_SCHEMA_VERSION = 3
 
 /**
- * 源头无错（Poka-Yoke / Impossible by Construction）判据起点（2026-11-29 起新合同强制必填；
+ * Poka-Yoke（Impossible by Construction，规则 P0「只写我们独有的，源头无错优先」）判据起点（2026-11-29 起新合同强制必填；
  * 任何显式携带 poka_yoke_tier / source_mechanism / why_not_impossible_by_construction 的合同即刻校验）。
  * 彻底区分「源头结构不可发生（删分叉路径 / TS 类型或 Schema 物理不可表达 / 共用唯一解析核）」与「事后扫描拦截」，
  * 并对「只写文字/规则文档充当防线」或「事后门岗未说明为何不能在源头消灭错误路径」直接硬红阻断。
