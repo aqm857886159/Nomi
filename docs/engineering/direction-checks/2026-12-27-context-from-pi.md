@@ -44,7 +44,7 @@
 - L2：[Claude Code 更新记录](https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md)：超过一次请求的上限才去旧图，并告诉模型这张看过了，免得反复重看。
 - L3：不涉及界面。
 
-能直接接的都接了：整理线、留多少、摘要、落盘都是 pi 的。看片的结果不进「同一份东西的旧读数」那一步：改片前后各看一次是对比。这一条认工具名 `preview_timeline`，因为工具目录里没有现成字段能写这件事，也不为它新加一套。只剩「按体积挑哪几张旧图去掉」约 15 行自写，因为 pi 没有这一步；pi 自己按 `maxRequestBytes` 去旧图时删掉。
+能直接接的都接了：整理线、留多少、摘要、落盘都是 pi 的。看片的结果不进「同一份东西的旧读数」那一步：改片前后各看一次是对比。这一条认工具名 `preview_timeline`，因为工具目录里没有现成字段能写这件事，也不为它新加一套。按画面版本去图那条删掉以后，只为它服务的 `previewMetadataSchema`、`filmPictureSchema` 也一起删。只剩「按体积挑哪几张旧图去掉」约 15 行自写，因为 pi 没有这一步；pi 自己按 `maxRequestBytes` 去旧图时删掉。
 
 ## 6. 三条路
 

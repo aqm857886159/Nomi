@@ -28,9 +28,7 @@ const pictureFields = {
   cells: z.array(drawnCellSchema).min(1),
 };
 const noPictureSchema = z.object({ given: z.literal(false), why: z.string().min(1) }).strict();
-/** 模型读到的那一份：图另外给，这里只说图上有哪几格；没给图就只有一句为什么，写不出格子。 */
-export const filmPictureSchema = z.discriminatedUnion("given", [z.object(pictureFields).strict(), noPictureSchema]);
-/** 带着图的那一份，在渲染层和主进程之间走。 */
+/** 带着图的那一份，在渲染层和主进程之间走；没给图就只有一句为什么，写不出格子。 */
 export const drawnPictureSchema = z.discriminatedUnion("given", [
   z.object({
     ...pictureFields,

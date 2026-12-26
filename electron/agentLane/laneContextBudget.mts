@@ -225,7 +225,8 @@ export function laneCompactionSettings(window: number): CompactionSettings {
   const reserveTokens = Math.max(Math.min(16_384, Math.floor(window / 4)), window - 360_000);
   const line = window - reserveTokens;
   // 系统提示加工具表约 3 万、摘要约 8 千：窗口小就少留，否则整理完马上又到线。
-  return { enabled: true, reserveTokens, keepRecentTokens: line >= 100_000 ? 20_000 : Math.floor(line / 8) };
+  const settings: CompactionSettings = { enabled: true, reserveTokens, keepRecentTokens: line >= 100_000 ? 20_000 : Math.floor(line / 8) };
+  return settings;
 }
 
 function stableJson(value: unknown): string {
