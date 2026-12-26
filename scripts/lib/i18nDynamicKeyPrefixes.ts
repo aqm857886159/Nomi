@@ -195,4 +195,7 @@ export const DYNAMIC_KEY_PREFIXES: DynamicPrefix[] = [
   // ── assetLibrary.findReference ──
   { prefix: 'assetLibrary.findReference.platform', why: '动态: 参考平台名;枚举来源: electron/shared/contracts/referenceSearch.ts 的 REFERENCE_PLATFORMS(douyin/xhs/tiktok),UI 按平台 id 取名而不是让主进程回传中文文案(主进程不产出用户可见文字)' },
   { prefix: 'assetLibrary.findReference.reason', why: "动态: 关键词转译原因;枚举来源: ReferenceSearchResult.translationReason 的语义 token('english-index'),同上——主进程只回 token,文案归 UI" },
+  // ── timelinePreview.jianying(去剪映接着改的回执)──
+  { prefix: 'timelinePreview.jianying.difference', why: '动态: 和成片不一样的地方;枚举来源: electron/shared/contracts/jianyingTypes.ts 的 JianyingDifferenceCode 联合' },
+  { prefix: 'timelinePreview.jianying.failure', why: '动态: 没做成的原因;枚举来源: errorTaxonomyDomains.ts 的 jianying 域(JianyingFailureCode;cancelled 不出回执,busy 由按钮挡住)' },
 ]

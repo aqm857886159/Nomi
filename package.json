@@ -293,6 +293,7 @@
     "@modelcontextprotocol/server": "2.5.0",
     "@xmldom/xmldom": "0.9.12",
     "atomically": "2.1.1",
+    "capcut-cli": "0.39.2",
     "electron-updater": "^6.8.11",
     "fflate": "0.8.4",
     "ffmpeg-static": "5.3.0",
@@ -445,6 +446,8 @@
       "node_modules/.pnpm/ffmpeg-static@*/**",
       "node_modules/@ffprobe-installer/**",
       "node_modules/.pnpm/@ffprobe-installer+*/**",
+      "node_modules/capcut-cli/**",
+      "node_modules/.pnpm/capcut-cli@*/**",
       "node_modules/@anthropic-ai/sandbox-runtime/vendor/**",
       "node_modules/.pnpm/@anthropic-ai+sandbox-runtime@*/node_modules/@anthropic-ai/sandbox-runtime/vendor/**"
     ],
@@ -573,7 +576,8 @@
     "patchedDependencies": {
       "ffmpeg-static@5.3.0": "patches/ffmpeg-static@5.3.0.patch",
       "playwright-core@1.66.0": "patches/playwright-core@1.66.0.patch",
-      "prosemirror-view@1.44.4": "patches/prosemirror-view@1.44.4.patch"
+      "prosemirror-view@1.44.4": "patches/prosemirror-view@1.44.4.patch",
+      "capcut-cli@0.39.2": "patches/capcut-cli@0.39.2.patch"
     }
   }
 }
