@@ -480,7 +480,7 @@ export function validateRoundSample(summary) {
   if (!Number.isFinite(summary.frames) || summary.frames < 2) {
     return { ok: false, reason: `有效帧数不足（frames=${summary.frames ?? 0}，至少需要 2 帧）` }
   }
-  if (!Number.isFinite(summary.frameP95Ms)) {
+  if (!Number.isFinite(summary.frameP95Ms) || summary.frameP95Ms < 0) {
     return { ok: false, reason: `缺少有效帧间隔 p95（frameP95Ms=${summary.frameP95Ms ?? 'null'}，frames=${summary.frames}）` }
   }
   return { ok: true }
@@ -502,15 +502,8 @@ export function validateRoundCompleteness({
   if (!Number.isInteger(requestedRuns) || requestedRuns < 1) {
     return { ok: false, validRuns: 0, reason: `${scale} ${scenario}：无效的采样轮数 ${requestedRuns}` }
   }
-  if (launchError) {
-    return {
-      ok: false,
-      validRuns: Number.isInteger(completedRuns) ? completedRuns : 0,
-      reason: `${scale} ${scenario}：采样中断（已完成 ${completedRuns}/${requestedRuns} 轮）：${launchError}`,
-    }
-  }
   const effectiveFailures = [...roundFailures]
-  let validRuns = completedRuns
+  let validRuns = Number.isInteger(completedRuns) ? completedRuns : 0
   if (Array.isArray(samples)) {
     validRuns = 0
     samples.forEach((sample, index) => {
@@ -521,6 +514,13 @@ export function validateRoundCompleteness({
         effectiveFailures.push({ runIndex: index, reason: check.reason })
       }
     })
+  }
+  if (launchError) {
+    return {
+      ok: false,
+      validRuns,
+      reason: `${scale} ${scenario}：采样中断（已完成 ${validRuns}/${requestedRuns} 轮）：${launchError}`,
+    }
   }
   if (validRuns !== requestedRuns) {
     const detail = effectiveFailures.length
