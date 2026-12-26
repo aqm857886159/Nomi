@@ -21,13 +21,13 @@
 
 | 铁律 | 类根因要回答的问题 | 最小证据 |
 |---|---|---|
-| ⑫ 点了=以为的 | 点「裁剪 / 切宫格」后，创作者预期在原地直接操作取景框，并在视野内找到「取消 / 确认裁剪」或按 `Escape` 退出 | `threeSurfacesParity.goal.test.tsx` 4a 断言画布宿主 `ImageCropGridActionBar` 不再输出 `top-[calc(100%+8px)]`，且 `ImageQuickActionsToolbar` 在 `FloatingToolbarShell` 内渲染 `Cancel` / `Confirm Crop` / `Confirm Split`；`NodeStageSurface` 登记 `useModalEscapeHandler(editGrid !== null, ...)` |
+| ⑫ 点了=以为的 | 点「裁剪 / 切宫格」后，创作者预期在原地直接操作取景框，并在视野内找到「取消 / 确认裁剪」或按 `Escape` 退出 | `threeSurfacesParity.goal.test.tsx` 4a 断言画布宿主 `ImageCropGridActionBar` 返回空且 `ImageQuickActionsToolbar` 在 `FloatingToolbarShell` 内渲染 `Cancel` / `Confirm Crop` / `Confirm Split`；挂载 `NodeStageSurface`（`host="canvas"`）验证 `Escape` 仅在工作区活跃且未被模态遮盖时退出裁剪 |
 
 ### 3. 不改结构的话，接下来会冒出什么
 
 | 预测 | 怎么验证 |
 |---|---|
-| 任何高度接近或超过视口的竖图、或在画布底边附近触发的编辑态，只要把控制条挂在 `top-[calc(100%+8px)]` 都会掉出视口 | `threeSurfacesParity.goal.test.tsx` 4a 断言 `ImageCropGridActionBar` 在 `canvas` 宿主返回空且源码不含画布侧调用 |
+| 任何高度接近或超过视口的竖图、或在画布底边附近触发的编辑态，只要把控制条挂在 `top-[calc(100%+8px)]` 都会掉出视口 | `threeSurfacesParity.goal.test.tsx` 4a 断言 `ImageCropGridActionBar` 在 `canvas` 宿主返回空，且挂载 `NodeStageSurface`（`host="canvas"`）进入裁剪态时不存在 `top-[calc(100%+8px)]` 底条 |
 | 新增同族编辑态若未接入 `useModalEscapeHandler`，就会与窗口级快捷键或上层弹层争抢 `Escape` | `node ./scripts/check-control-contract.mjs` 与 `NodeStageSurface.tsx` 唯一 `useModalEscapeHandler` 注册 |
 
 ### 4. 靶子独立性检查
@@ -59,4 +59,4 @@
 
 ## 特征测试清单（动结构前先锁住）
 
-- `src/workbench/generation/list/threeSurfacesParity.goal.test.tsx`（4a：`list-detail` 内联条、`canvas` 宿主 `ImageCropGridActionBar` 为空且 `ImageQuickActionsToolbar` 在 `FloatingToolbarShell` 内渲染 `Cancel` / `Confirm Crop` / `Confirm Split`、`NodeStageSurface` 接入 `useModalEscapeHandler`）
+- `src/workbench/generation/list/threeSurfacesParity.goal.test.tsx`（4a：`list-detail` 内联条、`canvas` 宿主 `ImageCropGridActionBar` 为空且 `ImageQuickActionsToolbar` 在 `FloatingToolbarShell` 内渲染 `Cancel` / `Confirm Crop` / `Confirm Split`、挂载 `NodeStageSurface`（`host="canvas"`）验证 `Escape` 退出及活跃/模态遮盖守卫）

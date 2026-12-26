@@ -16,10 +16,12 @@ import type { GenerationCanvasNode } from '../../generationCanvas/model/generati
 import { GENERATION_NODE_KINDS } from '../../generationCanvas/model/generationNodeKinds'
 import { createGenerationNode } from '../../generationCanvas/model/graphOps'
 import { NodeStageHostContext } from '../../generationCanvas/nodes/nodeStageHostContext'
+import { NodeStageSurface } from '../../generationCanvas/nodes/NodeStageSurface'
 import AudioStripNode from '../../generationCanvas/nodes/render/AudioStripNode'
 import { extractAudioBufferPeaks } from '../../generationCanvas/nodes/render/audioPeaks'
 import ImageCropGridActionBar from '../../generationCanvas/nodes/render/ImageCropGridActionBar'
 import ImageQuickActionsToolbar from '../../generationCanvas/quickActions/ImageQuickActionsToolbar'
+import { openModalInputLayer, type ModalInputLayerHandle } from '../../../design/modalInputLayer'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
 import {
   cancelCanvasPickMode,
@@ -569,11 +571,12 @@ describe('Three Generation Surfaces Parity — Goal Contract', () => {
       expect(shell).not.toBeNull()
       expect(shell?.querySelector('[data-crop-grid-action-bar="canvas"]')).not.toBeNull()
       expect(cropContainer.innerHTML).not.toContain('top-[calc(100%+8px)]')
-      // Normal toolbar buttons and timeline button are NOT rendered greyed-out alongside crop controls
+      // Normal toolbar buttons, menu triggers, and timeline button are NOT rendered alongside crop controls
       expect(shell?.querySelector('[data-toolbar-action="add-to-timeline"]')).toBeNull()
-      expect(shell?.querySelector('[data-toolbar-action="refine"]')).toBeNull()
+      expect(shell?.querySelector('[data-toolbar-action-menu]')).toBeNull()
 
       const buttons = Array.from(cropContainer.querySelectorAll('button'))
+      expect(buttons).toHaveLength(2)
       const cancelBtn = buttons.find((btn) => btn.textContent === i18n.t('generationCommon.cropGrid.cancel'))
       const confirmBtn = buttons.find((btn) => btn.textContent === i18n.t('generationCommon.cropGrid.confirmCrop'))
       expect(cancelBtn).toBeDefined()
@@ -625,14 +628,93 @@ describe('Three Generation Surfaces Parity — Goal Contract', () => {
       cropContainer.remove()
     }
 
-    // NodeStageSurface wires Escape -> cancelEdit via centralized useModalEscapeHandler and removes canvas bottom bar
-    const stageSurfaceSource = fs.readFileSync(
-      path.join(__dirname, '../../generationCanvas/nodes/NodeStageSurface.tsx'),
-      'utf8',
-    )
-    expect(stageSurfaceSource).toContain('useModalEscapeHandler(editGrid !== null')
-    expect(stageSurfaceSource).toContain('workspaceInputSurfaceIsActive(previewRef.current)')
-    expect(stageSurfaceSource).toContain('onEscape: cancelEdit')
+    // Mounted NodeStageSurface (host="canvas") behavior:
+    // 1) Never mounts ImageCropGridActionBar's top-[calc(100%+8px)] bottom bar in canvas
+    // 2) Entering crop mode mounts overlay + Cancel/Confirm inside FloatingToolbarShell
+    // 3) Escape cancels crop mode ONLY when host is active and not covered by a modal layer
+    useGenerationCanvasStore.getState().restoreSnapshot({
+      nodes: [imageNode],
+      edges: [],
+      groups: [],
+      selectedNodeIds: [imageNode.id],
+    })
+    const stageHost = document.createElement('div')
+    stageHost.setAttribute('data-workspace-input-active', 'true')
+    stageHost.setAttribute('data-shortcut-surface', 'canvas')
+    document.body.appendChild(stageHost)
+    const stageRoot = createRoot(stageHost)
+    let modalHandle: ModalInputLayerHandle | null = null
+    try {
+      await act(async () => {
+        stageRoot.render(
+          React.createElement(
+            MantineProvider,
+            { env: 'test' },
+            React.createElement(
+              ReactFlowProvider,
+              null,
+              React.createElement(NodeStageSurface, {
+                host: 'canvas',
+                node: imageNode,
+                selected: true,
+                onFeedback: () => {},
+              }),
+            ),
+          ),
+        )
+      })
+      const refineTrigger = stageHost.querySelector<HTMLButtonElement>('[data-toolbar-action-menu="refine"]')
+      expect(refineTrigger).not.toBeNull()
+      await act(async () => {
+        refineTrigger!.click()
+      })
+      const cropMenuItem = document.querySelector<HTMLElement>('[data-menu-item="crop"]')
+      expect(cropMenuItem).not.toBeNull()
+      await act(async () => {
+        cropMenuItem!.click()
+      })
+
+      expect(stageHost.querySelector('[data-crop-stage="true"]')).not.toBeNull()
+      expect(stageHost.querySelector('[data-node-floating-toolbar="true"] [data-crop-grid-action-bar="canvas"]')).not.toBeNull()
+      expect(stageHost.querySelector('[data-toolbar-action-menu]')).toBeNull()
+      expect(stageHost.innerHTML).not.toContain('top-[calc(100%+8px)]')
+
+      // Inactive workspace surface must NOT cancel on Escape
+      stageHost.setAttribute('data-workspace-input-active', 'false')
+      await act(async () => {
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+      })
+      expect(stageHost.querySelector('[data-crop-stage="true"]')).not.toBeNull()
+
+      // Modal-covered surface must route Escape to the modal layer, NOT cancel crop
+      stageHost.setAttribute('data-workspace-input-active', 'true')
+      let modalEscapes = 0
+      modalHandle = openModalInputLayer(stageHost, {
+        onEscape: () => { modalEscapes += 1 },
+        priority: 100,
+      })
+      await act(async () => {
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+      })
+      expect(modalEscapes).toBe(1)
+      expect(stageHost.querySelector('[data-crop-stage="true"]')).not.toBeNull()
+      modalHandle.close()
+      modalHandle = null
+
+      // Active uncovered canvas surface cancels crop on Escape and restores normal toolbar
+      await act(async () => {
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+      })
+      expect(stageHost.querySelector('[data-crop-stage="true"]')).toBeNull()
+      expect(stageHost.querySelector('[data-crop-grid-action-bar="canvas"]')).toBeNull()
+      expect(stageHost.querySelector('[data-toolbar-action-menu="refine"]')).not.toBeNull()
+    } finally {
+      modalHandle?.close()
+      await act(async () => {
+        stageRoot.unmount()
+      })
+      stageHost.remove()
+    }
 
     // B2 structural guard: TextDocumentNode embeds formatting actions into card header in list-detail (zero external floating layer)
     const textDocSource = fs.readFileSync(
