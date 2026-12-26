@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { assignClonedShotIndexes, backfillShotIndexes, isShotNumberedNode, nextShotIndex, resolveShotIdentities } from './shotNumbering'
+import { assignClonedShotIndexes, backfillShotIndexes, isShotCategoryId, isShotNumberedNode, nextShotIndex, resolveShotIdentities } from './shotNumbering'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import type { GenerationCanvasNode, GenerationNodeKind } from './generationCanvasTypes'
 
@@ -192,4 +192,73 @@ it('event recovery repairs conflicting numbered writes and never changes numbers
   expect(projection.nodes.map(n => n.shotIndex)).toEqual([1, 2])
   projection = applyCanvasEvent(projection, { type: 'canvas.node.moved', payload: { nodeId: 'a', position: { x: 500, y: 1000 } } })
   expect(projection.nodes.map(n => n.shotIndex)).toEqual([1, 2])
+})
+
+it('custom shot-frame pages (e.g. cat-6) participate in numbering while non-shot builtin pages do not', () => {
+  for (const kind of ['image', 'video', 'shot', 'keyframe'] as const) {
+    expect(isShotNumberedNode(makeNode({ id: `ep2-${kind}`, kind, categoryId: 'cat-6' }))).toBe(true)
+  }
+  for (const nonShotCategory of ['cast', 'scene', 'prop', 'audio'] as const) {
+    expect(isShotNumberedNode(makeNode({ id: `ns-${nonShotCategory}`, kind: 'image', categoryId: nonShotCategory }))).toBe(false)
+  }
+  expect(isShotNumberedNode(makeNode({ id: 'ep2-char', kind: 'character', categoryId: 'cat-6' }))).toBe(false)
+  expect(isShotNumberedNode({ ...makeNode({ id: 'ep2-ref', kind: 'image', categoryId: 'cat-6' }), meta: { referenceSheet: true } })).toBe(false)
+  expect(isShotNumberedNode({ ...makeNode({ id: 'ep2-kf', kind: 'image', categoryId: 'cat-6' }), meta: { storyboardKeyframe: true } })).toBe(false)
+})
+
+it('backfillShotIndexes numbers Ep 1 (shots) and Ep 2 (cat-6) continuously and stays idempotent', () => {
+  const input = [
+    makeNode({ id: 'ep1-1', kind: 'video', categoryId: 'shots', shotIndex: 1, y: 0 }),
+    makeNode({ id: 'ep2-1', kind: 'video', categoryId: 'cat-6', x: 0, y: 100 }),
+    makeNode({ id: 'ep2-2', kind: 'image', categoryId: 'cat-6', x: 200, y: 100 }),
+    makeNode({ id: 'cast-1', kind: 'image', categoryId: 'cast', x: 0, y: 0 }),
+  ]
+  const first = backfillShotIndexes(input)
+  expect(first.changed).toBe(true)
+  const byId = new Map(first.nodes.map((node) => [node.id, node.shotIndex]))
+  expect(byId.get('ep1-1')).toBe(1)
+  expect(byId.get('ep2-1')).toBe(2)
+  expect(byId.get('ep2-2')).toBe(3)
+  expect(byId.get('cast-1')).toBeUndefined()
+
+  const second = backfillShotIndexes(first.nodes)
+  expect(second.changed).toBe(false)
+})
+
+it('resolveShotIdentities resolves paired first_frame and video on custom page cat-6', () => {
+  const frame = { ...makeNode({ id: 'ep2-frame', kind: 'image', categoryId: 'cat-6' }), meta: { storyboardKeyframe: true } }
+  const video = makeNode({ id: 'ep2-video', kind: 'video', categoryId: 'cat-6', shotIndex: 5 })
+  const identities = resolveShotIdentities(
+    [frame, video],
+    [{ source: 'ep2-frame', target: 'ep2-video', mode: 'first_frame' }],
+  )
+  expect(identities.get('ep2-video')).toEqual({ shotIndex: 5, shotRole: 'video' })
+  expect(identities.get('ep2-frame')).toEqual({ shotIndex: 5, shotRole: 'first_frame', shotOwnerNodeIds: ['ep2-video'] })
+})
+
+it('copyNodeToCategory from shots to cat-6 assigns a unique shotIndex', () => {
+  const store = useGenerationCanvasStore.getState()
+  store.restoreSnapshot({
+    nodes: [makeNode({ id: 'ep1-src', kind: 'video', categoryId: 'shots', shotIndex: 1 })],
+    edges: [],
+    selectedNodeIds: [],
+    groups: [],
+  })
+  const copied = store.copyNodeToCategory('ep1-src', 'cat-6')
+  expect(copied).not.toBeNull()
+  expect(copied?.categoryId).toBe('cat-6')
+  expect(copied?.shotIndex).toBe(2)
+  const allShotIndexes = useGenerationCanvasStore.getState().nodes.map((node) => node.shotIndex)
+  expect(new Set(allShotIndexes).size).toBe(2)
+})
+
+it('isShotCategoryId enforces exact categoryId without trimming or accepting empty strings', () => {
+  expect(isShotCategoryId(undefined)).toBe(true)
+  expect(isShotCategoryId('shots')).toBe(true)
+  expect(isShotCategoryId('cat-6')).toBe(true)
+  expect(isShotCategoryId('cast')).toBe(false)
+  expect(isShotCategoryId(' shots ')).toBe(false)
+  expect(isShotCategoryId(' cast ')).toBe(false)
+  expect(isShotCategoryId('')).toBe(false)
+  expect(isShotCategoryId('   ')).toBe(false)
 })

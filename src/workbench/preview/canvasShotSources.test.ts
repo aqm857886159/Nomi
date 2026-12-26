@@ -65,8 +65,8 @@ describe('selectCanvasShotSources', () => {
 
   it('无号的按画布位置（y 后 x）稳定排在有号之后', () => {
     const nodes = [
-      withResult('low', { categoryId: 'assets', position: { x: 10, y: 500 } }),
-      withResult('high', { categoryId: 'assets', position: { x: 10, y: 100 } }),
+      withResult('low', { categoryId: 'cast', position: { x: 10, y: 500 } }),
+      withResult('high', { categoryId: 'cast', position: { x: 10, y: 100 } }),
       withResult('numbered', { shotIndex: 7 }),
     ]
     expect(selectCanvasShotSources(nodes).map((s) => s.nodeId)).toEqual(['numbered', 'high', 'low'])
@@ -98,7 +98,7 @@ describe('F1 · 剪辑页镜头栏顺序必须反映拖动后的真实位置', (
     kind: 'image',
     title: id,
     position: { x: 0, y },
-    categoryId: 'assets', // 非分镜分类 → 不领镜号 → 走 position 排序分支（F1 命中面）
+    categoryId: 'cast', // 非分镜分类 → 不领镜号 → 走 position 排序分支（F1 命中面）
     result: { id: `r-${id}`, type: 'image', url: `nomi-local://asset/p/${id}.png`, createdAt: 0 },
   })
 

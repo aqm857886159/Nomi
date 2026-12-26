@@ -148,6 +148,55 @@ describe('applyCanvasToolCall clientId 翻译', () => {
     expect(cat(created.clientIdToNodeId.g3)).toBe('shots')
   })
 
+  it('带 groupCategoryId=cat-6（项目内已存在的自定义页）：去空白后整批落 cat-6', async () => {
+    const previousCategories = useWorkbenchStore.getState().categories
+    useWorkbenchStore.setState({
+      categories: [
+        ...previousCategories,
+        {
+          id: 'cat-6',
+          name: '第二集',
+          icon: '',
+          iconName: 'IconTag',
+          defaultNodeRenderKind: 'shot-frame',
+          order: 6,
+          isBuiltin: false,
+        },
+      ],
+    })
+    try {
+      const created = (await applyCanvasToolCall('create_canvas_nodes', {
+        groupCategoryId: '  cat-6  ',
+        nodes: [
+          { clientId: 'ep2-1', kind: 'character', title: '男主', prompt: 'p' },
+          { clientId: 'ep2-2', kind: 'video', title: '镜头 1', prompt: 'p' },
+        ],
+      })) as { clientIdToNodeId: Record<string, string> }
+      const state = useGenerationCanvasStore.getState()
+      const cat = (id: string) => state.nodes.find((n) => n.id === id)?.categoryId
+      expect(cat(created.clientIdToNodeId['ep2-1'])).toBe('cat-6')
+      expect(cat(created.clientIdToNodeId['ep2-2'])).toBe('cat-6')
+    } finally {
+      useWorkbenchStore.setState({ categories: previousCategories })
+    }
+  })
+
+  it('带不存在的 groupCategoryId（does-not-exist）：回退到各 kind 默认分类', async () => {
+    const created = (await applyCanvasToolCall('create_canvas_nodes', {
+      groupCategoryId: 'does-not-exist',
+      nodes: [
+        { clientId: 'fb-1', kind: 'character', title: '男主', prompt: 'p' },
+        { clientId: 'fb-2', kind: 'scene', title: '天台', prompt: 'p' },
+        { clientId: 'fb-3', kind: 'video', title: '镜头 1', prompt: 'p' },
+      ],
+    })) as { clientIdToNodeId: Record<string, string> }
+    const state = useGenerationCanvasStore.getState()
+    const cat = (id: string) => state.nodes.find((n) => n.id === id)?.categoryId
+    expect(cat(created.clientIdToNodeId['fb-1'])).toBe('cast')
+    expect(cat(created.clientIdToNodeId['fb-2'])).toBe('scene')
+    expect(cat(created.clientIdToNodeId['fb-3'])).toBe('shots')
+  })
+
   it('非法 mode 按通用参考处理（不抛、不静默改语义）', async () => {
     const created = (await applyCanvasToolCall('create_canvas_nodes', {
       nodes: [

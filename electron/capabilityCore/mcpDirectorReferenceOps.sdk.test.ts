@@ -44,7 +44,7 @@ vi.mock('./rendererBridge', () => ({
         { id: 'node-v1', kind: 'video', categoryId: 'shots' }, { id: 'node-k1', kind: 'image', categoryId: 'shots' },
         { id: 'frame-v1', kind: 'image', categoryId: 'shots', meta: { storyboardKeyframe: true } },
         { id: 'frame-gone', kind: 'image', categoryId: 'shots', meta: { storyboardKeyframe: true } },
-        { id: 'character', kind: 'image', categoryId: 'characters' },
+        { id: 'character', kind: 'image', categoryId: 'cast' },
       ],
       edges: [{ id: 'e-1', source: 'frame-v1', target: 'node-v1', mode: 'first_frame' }],
     }
