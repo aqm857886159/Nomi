@@ -568,7 +568,7 @@ describe("bound create retries", () => {
   it("sends only the bound identity when a custom header already exists with different casing", async () => {
     await withHttpLoopback(response => response.end("{}"), async (url, calls) => {
       await requestJson(local, "", "POST", url, { "x-identity": "stale" }, {}, {}, undefined, {
-        ...bound, idempotencyHeader: "X-Identity", idempotencyKey: bindIdempotencyKey("  paid  "),
+        ...bound, idempotencyDeclaration: { header: "X-Identity" }, idempotencyKey: bindIdempotencyKey("  paid  "),
       });
       expect(calls).toMatchObject([{ headers: { "x-identity": wire("paid") } }]);
     });

@@ -1,0 +1,232 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-25-metaso-documented-input-rules",
+  "change_kind": "corrective",
+  "detected_by": "walkthrough",
+  "recurrence_check_on": "2027-01-08",
+  "recurrence_of": "2026-12-16-metaso-idempotency-wire-key",
+  "context": {
+    "kind": "not-context-related",
+    "evidence": "秘塔出图口要求 Idempotency-Key 为严格 UUID，且秘塔机房安全规则拒绝抓取自己返回的文件域名；属供应商输入契约未写入声明，与模型上下文无关。"
+  },
+  "problem_type": "供应商文档写明的输入规则只停留在人工阅读，未写入接口声明、服务商事实表与回环校验",
+  "symptom": "秘塔出图口每次提交都报「请求编号无效」；用秘塔刚出的图再当参考出视频时，报「media URL cannot access a private address」并必失败。",
+  "direct_cause": "HttpOperation.idempotency 只有 header 字段没有 shape，传输层对所有端点统一发 64 位十六进制摘要；referenceLinkPolicy 只从本机探测链接是否可达，不知道秘塔取不回 metaso.cn 自家文件链接。",
+  "class_root": "同 docs/engineering/direction-checks/2026-12-25-metaso-documented-input-rules.md：假服务器按实现写而非按文档与真跑原话写，且供应商输入契约没有唯一声明位置，导致 12-16 修完长度后同一类缺口在 UUID 写法和自家文件回传上连续复发。",
+  "affected_population": [
+    "所有使用秘塔 MiniMax-H3-Image（文生图、改图）发起付费提交的创作者",
+    "所有把秘塔生成产物地址再作为参考提交给秘塔视频或改图接口的创作者",
+    "后续任何限定 Idempotency-Key 格式或不能回抓自家文件域名的供应商接入"
+  ],
+  "scope_paths": [
+    "electron/shared/generationIdempotencyKey.ts",
+    "electron/catalog/types.ts",
+    "electron/catalog/metasoVendor.ts",
+    "electron/catalog/metasoImages.ts",
+    "electron/vendor/vendorHttp.ts",
+    "electron/runtime.ts",
+    "electron/capabilityCore/apimartGenerationProvider.ts",
+    "electron/catalog/assetIngestionRegistry.ts",
+    "electron/catalog/assetTransportRuntime.ts"
+  ],
+  "entry_points": [
+    "electron/runtime.ts#executeProfileOperation",
+    "electron/capabilityCore/apimartGenerationProvider.ts#createCatalogGenerationProvider",
+    "electron/catalog/assetTransportRuntime.ts#referenceLinkPolicy"
+  ],
+  "external_sources": [
+    {
+      "kind": "official-doc",
+      "url": "https://metaso.cn/minimax-h3/api-docs/llms.txt",
+      "checked_at": "2026-12-25",
+      "purpose": "核对秘塔出图口 Idempotency-Key 严格 UUID 要求及自家文件回传建议"
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://www.rfc-editor.org/rfc/rfc9562#section-5.5",
+      "checked_at": "2026-12-25",
+      "purpose": "核对确定性 UUID v5（SHA-1、URL 命名空间、版本位与变体位）标准写法"
+    },
+    {
+      "kind": "source-code",
+      "url": "https://github.com/uuidjs/uuid/blob/main/src/v35.ts",
+      "checked_at": "2026-12-25",
+      "purpose": "确认 UUID v5 派生与仓库内 4 行 node:crypto 实现一致，无需新增 uuid 依赖"
+    },
+    {
+      "kind": "source-code",
+      "url": "https://github.com/stripe/stripe-node/blob/master/src/RequestSender.ts",
+      "checked_at": "2026-12-25",
+      "purpose": "对照写请求 Idempotency-Key 默认使用 UUID 的成熟做法"
+    },
+    {
+      "kind": "source-code",
+      "url": "https://github.com/fal-ai/fal-js/blob/main/libs/client/src/storage.ts",
+      "checked_at": "2026-12-25",
+      "purpose": "对照手里有文件本体时优先上传/内联而非盲传地址的成熟做法"
+    }
+  ],
+  "invariants": [
+    "线上幂等值仍只由 deriveWireIdempotencyKey 从内部身份键确定性派生；shape 由 HttpOperation[\"idempotency\"].shape 声明（缺省 hex 保持旧在途单对账不变，uuid 走 RFC 9562 §5.5 UUID v5）。",
+    "OWN_FILES_UNREACHABLE 登记的服务商收到自家域名的文件链接时，referenceLinkPolicy 直接判定为 dead，不再发起探测也不原样递回链接，改走现有图片本体或上传通道。",
+    "UUID v5 直接用 node:crypto 实现，不往 package.json 新增 uuid 依赖。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/shared/generationIdempotencyKey.ts",
+    "tests": [
+      "electron/shared/generationIdempotencyKey.test.ts",
+      "electron/vendor/vendorHttp.test.ts",
+      "electron/catalog/metasoLoopback.test.ts",
+      "electron/catalog/assetTransportRuntime.test.ts"
+    ]
+  },
+  "doors": [
+    {
+      "kind": "read",
+      "path": "electron/shared/generationIdempotencyKey.ts",
+      "symbol": "deriveWireIdempotencyKey"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/types.ts",
+      "symbol": "HttpOperation"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/metasoVendor.ts",
+      "symbol": "metasoMappings"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/metasoImages.ts",
+      "symbol": "METASO_IMAGE_MODELS"
+    },
+    {
+      "kind": "write",
+      "path": "electron/vendor/vendorHttp.ts",
+      "symbol": "setWireIdempotencyHeader"
+    },
+    {
+      "kind": "read",
+      "path": "electron/runtime.ts",
+      "symbol": "executeProfileOperation"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/apimartGenerationProvider.ts",
+      "symbol": "createCatalogGenerationProvider"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/assetIngestionRegistry.ts",
+      "symbol": "isUnreachableOwnFile"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/assetTransportRuntime.ts",
+      "symbol": "referenceLinkPolicy"
+    }
+  ],
+  "door_reduction": {
+    "before": 9,
+    "after": 9,
+    "why_not": "这 9 处分别是类型定义（HttpOperation）、派生与唯一头写入（generationIdempotencyKey / vendorHttp）、秘塔模型与映射声明（metasoVendor / metasoImages）、两条生产调用口（runtime / apimartGenerationProvider）以及自家文件不可达事实表与探测策略（assetIngestionRegistry / assetTransportRuntime）；本次只是把散传的 idempotencyHeader 收拢为传递声明对象并补齐事实表，各层职责独立不能合并。"
+  },
+  "generality_proof": "后续任何要求特定幂等值写法的供应商只需在 HttpOperation[\"idempotency\"].shape 填一格；任何无法回抓自家文件域名的供应商只需在 OWN_FILES_UNREACHABLE 登记域名。发送、重试、文生图、改图与视频参考全部自动复用同一套派生与回退机制。",
+  "shared_boundaries": [
+    {
+      "path": "electron/shared/generationIdempotencyKey.ts",
+      "symbol": "deriveWireIdempotencyKey",
+      "responsibility": "唯一线上幂等值派生口，按 HttpOperation[\"idempotency\"].shape 确定性产出 hex 或 RFC 9562 §5.5 UUID v5。"
+    },
+    {
+      "path": "electron/catalog/types.ts",
+      "symbol": "HttpOperation",
+      "responsibility": "将幂等值格式要求（shape）固化为接口声明类型，防止传输层和各供应商各自拼字符串。"
+    },
+    {
+      "path": "electron/catalog/assetIngestionRegistry.ts",
+      "symbol": "isUnreachableOwnFile",
+      "responsibility": "登记并严格按域名判断哪些服务商取不回自己的文件链接。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/runtime.ts",
+      "entry_point": "executeProfileOperation",
+      "disposition": "enforced",
+      "evidence": "改为透传完整 idempotencyDeclaration（含 header 与 shape）给 vendorHttp。"
+    },
+    {
+      "path": "electron/capabilityCore/apimartGenerationProvider.ts",
+      "entry_point": "createCatalogGenerationProvider",
+      "disposition": "enforced",
+      "evidence": "改为透传完整 idempotencyDeclaration（含 header 与 shape）给 vendorHttp。"
+    },
+    {
+      "path": "electron/catalog/assetTransportRuntime.ts",
+      "entry_point": "referenceLinkPolicy",
+      "disposition": "enforced",
+      "evidence": "探测前先查 isUnreachableOwnFile，命中直接判 dead，不向用户电脑探测也不把自家链接原样递回。"
+    }
+  ],
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "这是 2026-12-16 秘塔请求头长度超限后的同类复发：供应商文档里的输入约束（格式、自家域名回传）未写进类型声明和事实表，只靠人读与顺着实现写的回环测试拦不住。",
+    "same_class_scan": [
+      "核对 HttpOperation.idempotency 的全部传递点：只有 electron/runtime.ts 与 electron/capabilityCore/apimartGenerationProvider.ts 两处，均已改为透传 idempotencyDeclaration。",
+      "核对 metasoImages.ts 与 metasoVideos.ts：仅秘塔出图口要求严格 UUID，已声明 idempotencyShape: \"uuid\"；视频口保留缺省 hex 以兼容在途单。",
+      "核对 assetTransportRuntime.ts：所有发送入口共用 referenceLinkPolicy，命中 OWN_FILES_UNREACHABLE 时直接走图片本体/上传通道。",
+      "核对 package.json：未引入 uuid 依赖，避免为 4 行标准 UUID v5 新增外部包。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "type-or-schema",
+    "enforcement_path": "electron/shared/generationIdempotencyKey.ts",
+    "invariant": "请求头幂等值只能由 deriveWireIdempotencyKey(boundKey, HttpOperation[\"idempotency\"].shape) 产出；写入口 vendorHttp 只收声明对象与 WireIdempotencyKey，不允许调用方绕开声明手拼头值。",
+    "failure_mode": "把内部键或普通字符串写进请求头在 TypeScript 编译阶段失败；未声明 shape 的调用默认 hex，声明 uuid 的端点（如秘塔出图口）若退回 hex 会在按真跑原话改造的 metasoLoopback.test.ts 直接变红；自家文件域名若误放行会在 assetTransportRuntime.test.ts 变红。",
+    "exception_policy": "none",
+    "strategy": "按方向检查 docs/engineering/direction-checks/2026-12-25-metaso-documented-input-rules.md 落三处结构防线：① HttpOperation[\"idempotency\"].shape 类型声明 + vendorHttp 唯一收口；② deriveWireIdempotencyKey 集中支持缺省 hex 与 RFC 9562 §5.5 UUID v5；③ OWN_FILES_UNREACHABLE 事实表 + referenceLinkPolicy 唯一判定。回环测试改为按文档与真跑退回原话拦非 UUID，并用 Python uuid.uuid5 公开对照值独立验证。",
+    "artifacts": [
+      "electron/shared/generationIdempotencyKey.ts",
+      "electron/catalog/types.ts",
+      "electron/catalog/metasoVendor.ts",
+      "electron/catalog/metasoImages.ts",
+      "electron/vendor/vendorHttp.ts",
+      "electron/runtime.ts",
+      "electron/capabilityCore/apimartGenerationProvider.ts",
+      "electron/catalog/assetIngestionRegistry.ts",
+      "electron/catalog/assetTransportRuntime.ts"
+    ]
+  },
+  "regression_tests": [
+    "electron/shared/generationIdempotencyKey.test.ts",
+    "electron/vendor/vendorHttp.test.ts",
+    "electron/catalog/metasoLoopback.test.ts",
+    "electron/catalog/assetTransportRuntime.test.ts"
+  ],
+  "class_regression_tests": [
+    "electron/shared/generationIdempotencyKey.test.ts",
+    "electron/vendor/vendorHttp.test.ts",
+    "electron/catalog/metasoLoopback.test.ts",
+    "electron/catalog/assetTransportRuntime.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "not-applicable",
+    "removed_paths": [],
+    "rationale": "在同一条调用链上将散传的 idempotencyHeader 替换为 idempotencyDeclaration 对象，未保留旧字段或并行实现，也未删除文件。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "UUID v5 派生仅使用 node:crypto SHA-1 实现 RFC 9562 §5.5（4 行逻辑），经公开对照值验证，不往 package.json 新增 uuid 依赖。",
+    "exit_criteria": []
+  },
+  "migration": "无需数据迁移。缺省 shape 仍为 hex，保持升级前在途付费提交的幂等值与对账语义不变；只有秘塔出图口改为确定性 UUID v5。",
+  "residual_risks": [
+    "MiniMax-H3-Regeneration（768P 重生成端点）尚未真跑，认证账本维持 blocked/simulated。",
+    "离线付费读回已覆盖新进程无凭据读回、画布 15/15 与时间轴 57.03s，但完整工作台交互与真实在途断线重连仍属未验证范围。",
+    "2027-01-08 按方向检查复查：认证账本其余「另行安排」条目需逐条真跑或明确负责人与日期，秘塔「请求编号无效」「private address」失败计数预期为 0。"
+  ]
+}
