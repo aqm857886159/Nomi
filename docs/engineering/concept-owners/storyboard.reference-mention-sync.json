@@ -16,14 +16,20 @@
       "symbol": "removeReferenceWithMention"
     },
     {
-      "path": "src/workbench/creation/storyboard/shotRow/shotReferenceSlots.ts",
+      "path": "src/workbench/creation/storyboard/shotRow/shotReferencePlacement.ts",
       "symbol": "followMentions"
+    },
+    {
+      "path": "src/workbench/creation/storyboard/shotRow/shotReferencePlacement.ts",
+      "symbol": "placeReference"
     }
   ],
   "forbidden_derivations": [],
   "allowed_consumers": [
-    "src/workbench/creation/storyboard/shotRow/StoryboardShotRow.tsx"
+    "src/workbench/creation/storyboard/shotRow/StoryboardShotRow.tsx",
+    "src/workbench/creation/storyboard/shotRow/ShotReferenceStrip.tsx",
+    "src/workbench/creation/storyboard/shotRow/useShotReferences.ts"
   ],
   "since": "2026-10-06",
-  "notes": "反馈 #7：删掉参考时提示词里的 @ 一起删（同一张图别的槽还绑着就留 @），删掉一枚 @ 这张图的绑定一起删；从没被 @ 过的参考不受影响。12-27（nomi-collab #461）：字里多一枚图（@、粘贴、撤销回来）参考里也多一张，都走 followMentions；放不下的由 PromptEditor 的 refusedMentions 当场从字里去掉。"
+  "notes": "反馈 #7：删掉参考时提示词里的 @ 一起删（同一张图别的槽还绑着就留 @），删掉一枚 @ 这张图的绑定一起删；从没被 @ 过的参考不受影响。12-27（nomi-collab #461）：字里多一枚图（@、粘贴、撤销回来）参考里也多一张，都走 followMentions；放哪一格、要不要换方式、放不下是因为什么，和参考条的「+」同问 placeReference；放不下的由 PromptEditor 的 refusedMentions 当场从字里去掉，并在参考条底下说一句。"
 }

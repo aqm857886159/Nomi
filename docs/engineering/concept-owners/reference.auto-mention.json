@@ -28,7 +28,7 @@
   "allowed_consumers": [
     "src/workbench/creation/storyboard/exec/storyboardAutoReference.ts",
     "src/workbench/generationCanvas/store/canvasAutoReference.ts",
-    "src/workbench/creation/storyboard/shotRow/ShotReferenceStrip.tsx",
+    "src/workbench/creation/storyboard/shotRow/shotReferencePlacement.ts",
     "src/workbench/creation/storyboard/StoryboardPlanEditor.tsx",
     "src/workbench/generationCanvas/nodes/NodeGenerationComposer.tsx",
     "src/workbench/generationCanvas/nodes/useNodeMentionSource.ts"
