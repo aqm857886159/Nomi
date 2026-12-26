@@ -5,9 +5,9 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { AgentMessage } from '@earendil-works/pi-agent-core'
 import type { ModelFacingToolSpec } from '../shared/agentCapabilities/modelFacingTools'
-import { FILM_IMAGE_MAX_BASE64, noPicture } from '../shared/agentCapabilities/filmSheet'
+import { noPicture } from '../shared/agentCapabilities/filmSheet'
 import { LANE_MODEL_TOOL_CATALOG } from './laneToolCatalog'
-import { recordSupersededReadEdits, supersededReadNote } from './laneContextBudget.mjs'
+import { FILM_PICTURE_DROPPED_NOTE, FILM_PICTURES_HIGH_WATER, FILM_PICTURES_LOW_WATER, recordSupersededReadEdits, supersededReadNote } from './laneContextBudget.mjs'
 import { openLaneSession, type LaneSession } from './laneSession.mjs'
 
 const call = (id: string, name: string, args: unknown) => ({
@@ -159,29 +159,67 @@ describe('recordSupersededReadEdits via SessionManager.appendContextEdit', () =>
   })
 })
 
-it('bounds projected preview count and bytes while keeping revision and range comparisons', async () => {
-  const preview = (id: string, revision: string, startFrame = 0, size = 8): AgentMessage => ({
+describe('looks at the film stay in view', () => {
+  const preview = (id: string, startFrame: number, size = 8, revision = 'a'): AgentMessage => ({
     role: 'toolResult', toolName: 'preview_timeline', toolCallId: id, timestamp: 0, isError: false,
     details: { operation: 'preview_timeline', projectId: 'p', revision, aspectRatio: '16:9', fps: 30,
-      startFrame, endFrame: 90, captionsChecked: 0, findings: [], findingsOmitted: 0,
+      startFrame, endFrame: startFrame + 90, captionsChecked: 0, findings: [], findingsOmitted: 0,
       picture: size ? { given: true, width: 768, height: 432, cells: [{ frame: startFrame }] } : noPicture('No image input.') },
-    content: size ? [{ type: 'image', mimeType: 'image/jpeg', data: '/9j/' + 'A'.repeat(size - 4) }] : [{ type: 'text', text: id }],
+    content: [{ type: 'text', text: `findings ${id}` },
+      ...(size ? [{ type: 'image' as const, mimeType: 'image/jpeg', data: '/9j/' + 'A'.repeat(size - 4) }] : [])],
   })
+  const said = (text: string) => ({ role: 'user', content: text, timestamp: 0 }) as AgentMessage
+  const answered = { ...call('done', 'x', {}), content: [{ type: 'text', text: 'ok' }], stopReason: 'stop' } as AgentMessage
   const visible = (messages: readonly AgentMessage[]) => messages.flatMap(msg =>
     msg.role === 'toolResult' && msg.content.some(part => part.type === 'image') ? [msg.toolCallId] : [])
-  const { projected, rawBranch, targets } = await projectAfterRecording([
-    preview('old', 'a', 3), preview('other', 'a', 2), preview('duplicate', 'a'),
-    preview('before', 'a'), preview('after', 'b'), preview('next', 'b', 1),
-  ], [])
-  expect(visible(projected)).toEqual(['other', 'before', 'after', 'next'])
-  expect(targets).toHaveLength(2)
-  expect(visible(rawBranch)).toHaveLength(6)
-  const full = await projectAfterRecording([
-    preview('old', 'a'), preview('before', 'b', 0, FILM_IMAGE_MAX_BASE64), preview('after', 'c', 0, FILM_IMAGE_MAX_BASE64),
-  ], [])
-  expect(visible(full.projected)).toEqual(['before', 'after'])
-  // 没给图的那次也是一次有效的看片：逐段结果留着，同一截再看一次才让位。
-  const blind = await projectAfterRecording([preview('stale', 'a', 0, 0), preview('kept', 'a', 0, 0), preview('later', 'b', 0, 0)], [])
-  expect(blind.targets).toHaveLength(1)
-  expect(texts(blind.projected).slice(1)).toEqual(['kept', 'later'])
+  const ids = (from: number, to: number) => Array.from({ length: to - from }, (_, i) => String(from + i))
+  // 500_000 一张：24 张 12 MB，过了高水位。
+  const BIG = 500_000
+  const big = (from: number, to: number) => ids(from, to).map(id => preview(id, Number(id), BIG))
+
+  it('keeps all five ranges of one scan', async () => {
+    const { projected, targets } = await projectAfterRecording(
+      [said('cut 30s'), ...ids(0, 5).map(id => preview(id, Number(id)))], [])
+    expect(visible(projected)).toEqual(ids(0, 5))
+    expect(targets).toEqual([])
+  })
+
+  it('keeps only the newest picture of the same range and revision, and the older words', async () => {
+    const { projected, rawBranch } = await projectAfterRecording(
+      [said('look'), preview('old', 0), preview('other', 90), preview('after', 0, 8, 'b'), preview('again', 0), preview('blind', 90, 0)], [])
+    expect(visible(projected)).toEqual(['other', 'after', 'again'])
+    expect(texts(projected)[0]).toBe('findings old')
+    expect((projected[1] as { content: unknown }).content).toEqual(
+      [{ type: 'text', text: 'findings old' }, { type: 'text', text: FILM_PICTURE_DROPPED_NOTE }])
+    expect(visible(rawBranch)).toHaveLength(4)
+  })
+
+  it('does not drop anything from earlier turns below the high water mark', async () => {
+    const { targets } = await projectAfterRecording([
+      said('look'), ...ids(0, 6).map(id => preview(id, Number(id))), answered, said('again'), preview('new', 900),
+    ], [])
+    expect(targets).toEqual([])
+  })
+
+  it('over the high water mark drops the oldest earlier-turn pictures once, down to the low water mark', async () => {
+    const count = 24
+    expect(count * BIG).toBeGreaterThan(FILM_PICTURES_HIGH_WATER)
+    const keptOld = FILM_PICTURES_LOW_WATER / BIG - 1
+    const history = [said('look'), ...big(0, count), answered, said('again'), preview('n1', 900, BIG)]
+    const { projected, targets } = await projectAfterRecording([...history, preview('n2', 990, BIG)], [])
+    expect(visible(projected)).toEqual([...ids(count - keptOld, count), 'n1', 'n2'])
+    expect(targets).toHaveLength(count - keptOld)
+    expect(texts(projected).slice(0, count)).toEqual(ids(0, count).map(id => `findings ${id}`))
+  })
+
+  it('never drops a picture looked at in this turn, however large', async () => {
+    const { targets } = await projectAfterRecording([said('look'), ...big(0, 24)], [])
+    expect(targets).toEqual([])
+  })
+
+  it('a word added while the reply is still running does not start a new turn', async () => {
+    const { targets } = await projectAfterRecording(
+      [said('look'), ...big(0, 24), said('faster please'), preview('n', 900, BIG)], [])
+    expect(targets).toEqual([])
+  })
 })
