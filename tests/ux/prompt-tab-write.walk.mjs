@@ -115,11 +115,7 @@ async function journey(win, locale) {
   await expect(lines(win), `${locale}：线也一起退`).toHaveCount(0)
   await expectVisible(words, `${locale}：灰字还在，可以再按`)
   await walk.snap(`${locale}-4-undone`)
-  const dbg = () => box.evaluate((pm) => { const e = pm.editor; const p = e.state.plugins.find((x) => String(x.key).startsWith('promptReferenceTag')); return JSON.stringify({ focus: document.activeElement?.className?.slice?.(0, 60), focused: e.isFocused, text: e.getText(), sel: e.state.selection.toJSON(), tag: p.getState(e.state), composing: e.view.composing }) }) // 临时
-  console.log('DBG before', await dbg()) // 临时
   await win.keyboard.press('Tab')
-  console.log('DBG t0', await dbg()); await win.waitForTimeout(400); console.log('DBG t400', await dbg()) // 临时
-  if (!(await written(win))) { await win.keyboard.press('Tab'); await win.waitForTimeout(400); console.log('DBG second', await dbg()) } // 临时
   await expect.poll(() => written(win), { message: `${locale}：再按一次又填上` }).toBe(story.shot)
   expect(walk.fixture.requests.length, `${locale}：到这里一次文本模型都没调`).toBe(asked)
 

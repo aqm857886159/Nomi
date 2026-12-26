@@ -555,6 +555,8 @@ const scenarios = {
     const idle = { ...read(rig), placeholder: Boolean(rig.editor.view.dom.querySelector('[data-placeholder="' + PLACEHOLDER + '"]')), asked: asked.length }
     rig.editor.commands.focus('end'); await settle()
     const focused = read(rig)
+    // 图刚存进项目，小头像换了个文件画：还是那张图，这一下照样收下。
+    store.setState((state) => ({ nodes: state.nodes.map((node) => node.kind === 'image' ? { ...node, result: { ...node.result, thumbnailUrl: undefined } } : node) }))
     await press('Tab')
     const filled = read(rig)
     await undo(rig); await settle()
@@ -988,7 +990,8 @@ describe('写到一半按 Tab，接上这一镜写好的字', () => {
     expect(focused.words).toBe(`${SHOT}tab`)
     expect(filled).toMatchObject({ prompt: FILLED, words: '', at: '框里' })
     expect(sources(filled!)).toEqual(['shop', 'chen', 'lin'])
-    expect(truth(undone!)).toEqual(truth(focused!))
+    // 这一镜的字改由他自己写：和打一个字再删掉一样，这个记号留着。
+    expect(truth(undone!)).toEqual({ ...truth(focused!), meta: { ...focused!.meta, overriddenFields: ['prompt'] } })
     expect(undone!.words).toBe(`${SHOT}tab`)
     expect(truth(redone!)).toEqual(truth(filled!))
     expect(truth(again!)).toEqual(truth(redone!))

@@ -47,6 +47,9 @@ export const referenceTagState = (state: EditorState): TagState => key.getState(
 /** 宿主那边变了（别处删了一张、开始生成了）：停手以后重看一眼。 */
 export const refreshReferenceTag = (transaction: Transaction) => transaction.setMeta(key, {})
 
+/** 收下会落什么：哪些字、哪几张图、在哪儿。小头像拿哪个文件画不算，图存一次盘它就可能换。 */
+const whatLands = (offer: PromptOffer | null) => JSON.stringify(offer, (field, value) => (field === 'thumbnailUrl' ? undefined : value))
+
 /** 他写的字变了没有；只重编了头像的号不算。 */
 const edited = (transaction: Transaction) => transaction.docChanged && transaction.getMeta('addToHistory') !== false
 
@@ -184,7 +187,7 @@ export const createPromptReferenceTag = (host: () => PromptReferenceHost | undef
       // 手比标签快：这一下只把它叫出来，不连也不跳走。没有可给的，Tab 照旧去下一个控件。
       if (!shown) return timer !== undefined && show() !== null
       // 说的和落的是同一颗：他看着的那颗已经不对了，先换成对的。
-      if (JSON.stringify(show()) === JSON.stringify(shown)) take(editor, host(), shown, all)
+      if (whatLands(show()) === whatLands(shown)) take(editor, host(), shown, all)
       return true
     }
 
