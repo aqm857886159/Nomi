@@ -332,31 +332,27 @@ test('contracts run for all non-draft profiles and unit alone chooses focused or
   assert.equal(contracts.env.GH_REPO, '${{ github.repository }}')
   assert.equal(contracts.env.NOMI_PR_NUMBER, '${{ github.event.pull_request.number }}')
   assert.equal(contracts.env.GITHUB_EVENT_NAME, '${{ github.event_name }}')
-  // 2026-12-25（#307）：Contracts 里四项互不依赖的检查一律 continue-on-error + 末尾汇总，
-  // 前置（FFmpeg、缓存契约、装 Chromium）仍 fail-fast。
+  // 2026-12-25（#307）：Contracts 里四项互不依赖的检查只靠 !cancelled() + 前置成功条件让后步照跑，
+  // 不许出现 continue-on-error，也不用汇总步补判——任一步红直接让 job 红。
   const chromium = contracts.steps.find((step) => step.name === 'Install Chromium for site orphan-line gate')
   assert.equal(chromium?.id, 'chromium')
   const contractsCheckIf = "${{ !cancelled() && steps.chromium.outcome == 'success' }}"
   const contractChecks = [
-    ['Static contracts, lint, and types', 'static-contracts'],
-    ['Autosync publication regression', 'docs-autosync'],
-    ['Simulated shallow deploy rebuild', 'shallow-site-build'],
-    ['Retired page 301 baseline check', 'retired-page-redirects'],
+    'Static contracts, lint, and types',
+    'Autosync publication regression',
+    'Simulated shallow deploy rebuild',
+    'Retired page 301 baseline check',
   ]
-  for (const [name, id] of contractChecks) {
+  for (const name of contractChecks) {
     const step = contracts.steps.find((candidate) => candidate.name === name)
-    assert.equal(step?.id, id, `${name} 必须有 id，汇总步靠它读 outcome`)
-    assert.equal(step['continue-on-error'], true, `${name} 必须 continue-on-error，否则后面的独立检查会被吞掉`)
+    assert.ok(step, `${name} 必须存在`)
     assert.equal(step.if, contractsCheckIf)
   }
-  const contractsSummary = contracts.steps.find((step) => step.name === 'Contracts summary')
-  assert.equal(contractsSummary?.if, contractsCheckIf)
-  assert.equal(contractsSummary['continue-on-error'], undefined, '汇总步本身不许 continue-on-error——它就是 job 的结论')
-  assert.equal(contractsSummary.env.CHAIN_LABEL, 'Contracts')
-  assert.equal(contractsSummary.run, 'node scripts/summarize-e2e-chain.mjs')
-  for (const [, id] of contractChecks) {
-    assert.match(contractsSummary.env.CHAIN, new RegExp(`${id}:\\$\\{\\{ steps\\.${id}\\.outcome \\}\\}`))
+  assert.equal(Object.hasOwn(contracts, 'continue-on-error'), false, 'Contracts job 不许出现 continue-on-error')
+  for (const step of contracts.steps) {
+    assert.equal(Object.hasOwn(step, 'continue-on-error'), false, `Contracts 步 ${step.name ?? step.uses} 不许出现 continue-on-error`)
   }
+  assert.equal(contracts.steps.find((step) => step.name === 'Contracts summary'), undefined)
 
   const unit = workflow.jobs.unit
   assert.equal(unit.needs, 'scope')
@@ -370,26 +366,19 @@ test('contracts run for all non-draft profiles and unit alone chooses focused or
   assert.equal(unit.strategy['fail-fast'], false)
   assert.match(unit.strategy.matrix.shard, /unit == 'full' && '\[1,2,3\]' \|\| '\[1\]'/)
   // vitest 之外的 agent-runtime 与 node:test 套件不归 vitest 分片管，必须恰好跑一次：固定在第 3 片，
-  // 且与 vitest 拆成三步一律 continue-on-error + 末尾汇总（#307），前一步红了后一步照跑（只有装依赖失败才不跑）。
+  // 拆成三步只靠 !cancelled() + install 成功条件让后步照跑（#307）；不许出现 continue-on-error，也不用汇总步补判。
   const install = unit.steps.find((step) => step.id === 'install')
   assert.equal(install?.run, 'pnpm install --frozen-lockfile')
-  assert.equal(full.id, 'vitest')
-  assert.equal(full['continue-on-error'], '${{ matrix.shard == 3 }}')
   const shard3If = "${{ !cancelled() && steps.install.outcome == 'success' && needs.scope.outputs.unit == 'full' && matrix.shard == 3 }}"
   const agentRuntime = unit.steps.find((step) => step.run === 'pnpm run test:agent-runtime')
   const nodeSuites = unit.steps.find((step) => step.run === 'node ./scripts/run-node-test-suites.mjs')
-  for (const [step, id] of [[agentRuntime, 'agent-runtime'], [nodeSuites, 'node-suites']]) {
-    assert.equal(step?.id, id)
-    assert.equal(step['continue-on-error'], true)
-    assert.equal(step.if, shard3If)
+  assert.equal(agentRuntime?.if, shard3If)
+  assert.equal(nodeSuites?.if, shard3If)
+  assert.equal(Object.hasOwn(unit, 'continue-on-error'), false, 'Unit job 不许出现 continue-on-error')
+  for (const step of unit.steps) {
+    assert.equal(Object.hasOwn(step, 'continue-on-error'), false, `Unit 步 ${step.name ?? step.uses} 不许出现 continue-on-error`)
   }
-  const unitSummary = unit.steps.find((step) => step.name === 'Unit shard 3 summary')
-  assert.equal(unitSummary?.if, shard3If)
-  assert.equal(unitSummary['continue-on-error'], undefined, '汇总步本身不许 continue-on-error——它就是第 3 片的结论')
-  assert.equal(unitSummary.run, 'node scripts/summarize-e2e-chain.mjs')
-  for (const id of ['vitest', 'agent-runtime', 'node-suites']) {
-    assert.match(unitSummary.env.CHAIN, new RegExp(`${id}:\\$\\{\\{ steps\\.${id}\\.outcome \\}\\}`))
-  }
+  assert.equal(unit.steps.find((step) => step.name === 'Unit shard 3 summary'), undefined)
   assert.match(unit.strategy.matrix.shard, /'\[1,2,3\]'/, '第 3 片必须存在，否则这套测试一次都不跑')
   assert.match(packageJson.scripts.test, /vitest-fair-share\.mjs && pnpm run test:node-suites/)
   assert.match(packageJson.scripts['test:node-suites'], /test:agent-runtime/)
@@ -616,31 +605,21 @@ test('core flow smoke follows the shared policy and runs as a two-fixture matrix
   assert.ok(CORE_SMOKE_SCENARIOS.some((scenario) => scenario.script === 'tests/ux/node-params-and-version-pill.walk.mjs'))
   assert.ok(CORE_SMOKE_SCENARIOS.some((scenario) => scenario.script === 'tests/ux/canvas-drag-pan-gestures.walk.mjs'))
 
-  // 2026-12-25（#307）：core-smoke 与 follow-hand 互不依赖，一律 continue-on-error + 末尾汇总，只有构建失败才不跑。
+  // 2026-12-25（#307）：core-smoke 与 follow-hand 互不依赖，只靠 !cancelled() + build 成功条件让后步照跑，
+  // 步骤级不许出现 continue-on-error，也不用汇总步补判（job 级非阻断档 used 的 continue-on-error 仍由上方断言守住）。
   const buildStep = smoke.steps.find((step) => step.name === 'Build selected desktop surfaces once')
   assert.equal(buildStep?.id, 'build')
   const buildOkIf = "${{ !cancelled() && steps.build.outcome == 'success' }}"
   const coreSmokeStep = smoke.steps.find((step) => step.name === 'Core flow smoke')
   const followHandStep = smoke.steps.find((step) => step.name === 'Canvas follow-hand structural')
-  assert.equal(coreSmokeStep?.id, 'core-smoke')
-  assert.equal(coreSmokeStep['continue-on-error'], true)
-  assert.equal(coreSmokeStep.if, buildOkIf)
-  assert.equal(followHandStep?.id, 'follow-hand')
-  assert.equal(followHandStep['continue-on-error'], true)
-  assert.equal(followHandStep.if, "${{ !cancelled() && steps.build.outcome == 'success' && matrix.fixture == 'empty' }}")
-  const smokeSummaryIndex = smoke.steps.findIndex((step) => step.name === 'Core smoke summary')
-  const evidenceIndex = smoke.steps.findIndex((step) => step.uses === 'actions/upload-artifact@v7')
-  assert.ok(smokeSummaryIndex >= 0 && smokeSummaryIndex < evidenceIndex, 'Core smoke summary 必须排在上传证据之前')
-  const smokeSummary = smoke.steps[smokeSummaryIndex]
-  assert.equal(smokeSummary.if, buildOkIf)
-  assert.equal(smokeSummary['continue-on-error'], undefined, '汇总步本身不许 continue-on-error——它就是 job 的结论')
-  assert.equal(smokeSummary.env.CHAIN_LABEL, 'Core smoke')
-  assert.equal(smokeSummary.run, 'node scripts/summarize-e2e-chain.mjs')
-  for (const id of ['core-smoke', 'follow-hand']) {
-    assert.match(smokeSummary.env.CHAIN, new RegExp(`${id}:\\$\\{\\{ steps\\.${id}\\.outcome \\}\\}`))
+  assert.equal(coreSmokeStep?.if, buildOkIf)
+  assert.equal(followHandStep?.if, "${{ !cancelled() && steps.build.outcome == 'success' && matrix.fixture == 'empty' }}")
+  for (const step of smoke.steps) {
+    assert.equal(Object.hasOwn(step, 'continue-on-error'), false, `Core smoke 步 ${step.name ?? step.uses} 不许出现 continue-on-error`)
   }
+  assert.equal(smoke.steps.find((step) => step.name === 'Core smoke summary'), undefined)
 
-  const evidence = smoke.steps[evidenceIndex]
+  const evidence = smoke.steps.find((step) => step.uses === 'actions/upload-artifact@v7')
   assert.equal(evidence.if, 'always()')
   assert.equal(evidence.with.name, 'core-smoke-evidence-${{ matrix.fixture }}')
   assert.match(evidence.with.path, /outputs\/core-smoke\/\*\*/)
