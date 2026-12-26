@@ -1,3 +1,4 @@
+import { useMediaViewport } from './timelineViewport'
 import { pulseSnap } from './pulseSnap'
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -93,6 +94,8 @@ type ClipBodyProps = TimelineClipProps & {
   endLabel: string
 }
 
+/** 真实时长有多宽就多宽，段和段之间露 1 像素缝。 */
+const clipBounds = (clip: TimelineClipData, scale: number) => ({ left: frameToPixel(clip.startFrame, scale), width: Math.max(1, frameToPixel(clipVisibleFrames(clip), scale) - 1) })
 /** 跟着比例走的都在这里：缩放时每一段只重画这一层。 */
 function ClipBody({ clip, played, enterFrames, enterFrom, fps, name, duration, sound, state, startLabel, endLabel, ...hint }: ClipBodyProps & ClipHintTarget): JSX.Element {
   const scale = useWorkbenchStore((state) => state.timeline.scale)
@@ -275,9 +278,7 @@ function ClipBody({ clip, played, enterFrames, enterFrom, fps, name, duration, s
     [applySnapGuide, clip, startEditSession],
   )
 
-  const left = frameToPixel(clip.startFrame, scale)
-  // 真实时长有多宽就多宽，段和段之间露 1 像素缝。
-  const width = Math.max(1, frameToPixel(clipVisibleFrames(clip), scale) - 1)
+  const { left, width } = clipBounds(clip, scale)
   const layers = TIMELINE_CLIP_LAYERS[clip.type]
   const height = TIMELINE_ROW_HEIGHT[clip.type]
   // 文件丢了的视频问不出有没有声音，也不用问：画面补满，只说素材找不到。
@@ -361,13 +362,9 @@ function ClipBody({ clip, played, enterFrames, enterFrom, fps, name, duration, s
         beginDrag(event)
       }}
     >
-      <div
-        ref={clipRef}
-        className={cn('absolute inset-0 overflow-clip rounded-nomi-sm', clip.type === 'audio' ? 'bg-workbench-audio-wave-bg' : 'bg-workbench-video-wave-bg')}
-        style={corner}
-      >
+      <div ref={clipRef} className={cn('absolute inset-0 overflow-clip rounded-nomi-sm', clip.type === 'audio' ? 'bg-workbench-audio-wave-bg' : 'bg-workbench-video-wave-bg')} style={corner}>
         {layers.picture ? <TimelineClipPicture key={state.kind === 'lost' ? 'lost' : 'here'} {...layer} {...picture} /> : null}
-        {enterFrames ? <TimelineClipDissolve from={enterFrom} width={Math.min(width, Math.max(6, frameToPixel(enterFrames, scale)))} {...picture} /> : null}
+        {enterFrames ? <TimelineClipDissolve left={left} from={enterFrom} width={Math.min(width, Math.max(6, frameToPixel(enterFrames, scale)))} {...picture} /> : null}
         {layers.picture && state.kind === 'generating' ? <TimelineGenerationFeedback text={state.detail} percent={state.percent} left={left} width={width} {...picture} /> : null}
         {waveHeight > 0 ? <TimelineClipWave {...layer} height={waveHeight} sound={sound} /> : null}
         <TimelineClipHead {...layer} height={layers.head} name={name} duration={duration} selected={isSelected} state={state} />
@@ -417,6 +414,7 @@ function TimelineClip({ clip, enterFrames, enterFrom }: TimelineClipProps): JSX.
   const duration = timelineTimecodePrecise(clipVisibleFrames(clip), fps)
   const played = usePlayableClip(clip)
   const playedFrom = usePlayableClip(enterFrom)
+  useMediaViewport(played.url, React.useCallback(() => clipBounds(clip, useWorkbenchStore.getState().timeline.scale), [clip]))
   const sound = useClipSound(played, fps)
   const state = useClipState(clip)
   // 停上去：哪一镜、多长；全名；这一段怎么了；波形没读出来时说一声。

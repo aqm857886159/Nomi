@@ -147,7 +147,7 @@ export default function TimelinePanel({ density = 'compact', regionLabel, showTe
   const [contentViewportWidth, setContentViewportWidth] = React.useState(0)
   const rulerWidth = Math.max(frameToPixel(rulerEndFrame, timeline.scale), contentViewportWidth)
   const [viewport] = React.useState(createTimelineViewport)
-  React.useEffect(() => {
+  React.useLayoutEffect(() => { // 首批媒体请求在微任务里取名额，先把实际视口交给它们。
     const element = tracksRef.current
     if (!element) return
     const update = () => {

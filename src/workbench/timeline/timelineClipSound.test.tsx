@@ -16,9 +16,9 @@ const SILENCE = Array.from({ length: 100 }, () => 0.12)
 let nth = 0
 
 /** 画出一段声音，读回那一层：没有、只有底、还是有线（线是平的还是有起伏）。 */
-async function drawn(kind: 'video' | 'audio', seconds = 5): Promise<string> {
+async function drawn(kind: 'video' | 'audio', seconds = 5, hasAudio?: boolean): Promise<string> {
   const frames = seconds * 30
-  const clip = { id: 'clip', type: kind, url: `nomi-local://asset/p/${nth += 1}`, startFrame: 0, endFrame: frames, frameCount: frames, offsetStartFrame: 0, offsetEndFrame: 0 } as Clip
+  const clip = { id: 'clip', type: kind, hasAudio, url: `nomi-local://asset/p/${nth += 1}`, startFrame: 0, endFrame: frames, frameCount: frames, offsetStartFrame: 0, offsetEndFrame: 0 } as Clip
   const host = document.createElement('div')
   const root = createRoot(host)
   function Probe() {
@@ -55,6 +55,25 @@ describe('平线只给真静音', () => {
     expect(decode).not.toHaveBeenCalled()
   })
 
+  it('确认没有音轨就不解码；文件头还没回来也不抢跑', async () => {
+    expect(await drawn('video', 5, false)).toBe('none')
+    expect(hasSound).not.toHaveBeenCalled()
+    hasSound.mockResolvedValueOnce(false)
+    expect(await drawn('video')).toBe('none')
+    expect(hasSound).toHaveBeenCalledTimes(1)
+    expect(decode).not.toHaveBeenCalled()
+  })
+
+  const audioTrackMatrix = [
+    { state: '已知存在', hasAudio: true, probes: 0 },
+    { state: '探测结果未知', hasAudio: undefined, probes: 1 },
+  ]
+  it.each(audioTrackMatrix)('音轨$state 时尝试解码', async ({ hasAudio, probes }) => {
+    decode.mockReturnValue(SILENCE)
+    expect(await drawn('video', 5, hasAudio)).toBe('drawn 平线')
+    expect(hasSound).toHaveBeenCalledTimes(probes)
+  })
+
   it('视频解不出来：没有声轨就不占那一层；有声音、问不出来都留底，两种分开', async () => {
     hasSound.mockResolvedValue(true)
     expect(await drawn('video')).toBe('unreadable 没画线')
@@ -63,6 +82,18 @@ describe('平线只给真静音', () => {
     expect(await drawn('video')).toBe('none')
     hasSound.mockResolvedValue(null)
     expect(await drawn('video')).toBe('unknown 没画线')
+  })
+
+  it('探测音轨报错时退回未知，仍尝试解波形', async () => {
+    hasSound.mockRejectedValueOnce(new Error('probe failed'))
+    decode.mockReturnValue(SILENCE)
+    expect(await drawn('video')).toBe('drawn 平线')
+    expect(decode).toHaveBeenCalledTimes(1)
+
+    hasSound.mockRejectedValueOnce(new Error('probe failed'))
+    decode.mockReturnValue(null)
+    expect(await drawn('video')).toBe('unknown 没画线')
+    expect(decode).toHaveBeenCalledTimes(2)
   })
 })
 

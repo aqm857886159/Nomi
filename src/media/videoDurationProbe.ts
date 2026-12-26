@@ -1,4 +1,9 @@
+import { parseNomiLocalAssetUrl } from './nomiLocalAssetUrl'
+import { visibleMediaQueue } from './useFilmstrip'
 import { buildVideoPlaybackUrl } from './videoPlaybackUrl'
+
+// 本机只预读少量文件头；远程链接仍独立等待，不能堵住后面的素材。
+const probeLocal = visibleMediaQueue(3)
 
 /**
  * 离屏测一个视频地址的真实时长（秒）。仿 assetImportAdapter.readBrowserImageDimensions：
@@ -16,9 +21,12 @@ export const readVideoMetadata = (url: string): Promise<VideoMetadata | null> =>
 }))
 
 /** 这个视频播起来有没有声音。波形读不出来时用它分清「没有声轨」和「有声音但画不出来」；问不出来是 null。 */
-export const readVideoHasSound = (url: string): Promise<boolean | null> => probeVideo(url, (video) => (
-  (video as HTMLVideoElement & { captureStream(): MediaStream }).captureStream().getAudioTracks().length > 0
-), 'anonymous')
+export const readVideoHasSound = (url: string): Promise<boolean | null> => {
+  const read = () => probeVideo(url, (video) => (
+    (video as HTMLVideoElement & { captureStream(): MediaStream }).captureStream().getAudioTracks().length > 0
+  ), 'anonymous')
+  return parseNomiLocalAssetUrl(url) ? probeLocal(url, read) : read()
+}
 
 /**
  * 离屏打开一个视频，头信息一到就读；失败、超时、读的时候出错都是 null。
