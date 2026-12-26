@@ -9,14 +9,18 @@ import { createProject, readProject, saveProject } from './repository'
 import { openWorkspaceFolder } from '../workspace/workspaceIpc'
 import { createWorkbenchProjectPersistenceService } from '../../src/workbench/project/projectPersistenceService'
 import { useWorkbenchStore } from '../../src/workbench/workbenchStore'
-const fixture = fileURLToPath(new URL('../../tests/fixtures/old-user-data/projects/v0.24.1-storyboard', import.meta.url))
+import { changeAnchorKind, removeAnchor, updateAnchor } from '../../src/workbench/generationCanvas/agent/storyboardPlanEdits'
+import type { StoryboardPlan } from '../../src/workbench/generationCanvas/agent/storyboardPlan'
+const fixtureOf = (name: string) => fileURLToPath(new URL(`../../tests/fixtures/old-user-data/projects/${name}`, import.meta.url))
+const WORDS_ONLY = 'v0.25.1-storyboard-words-only-cards'
 function snapshot(folder: string): Record<string, { bytes: string; mtime: string }> {
   return Object.fromEntries(fs.readdirSync(folder, { recursive: true }).flatMap(name => {
     const relative = String(name), file = path.join(folder, relative)
     return fs.statSync(file).isFile() ? [[relative, { bytes: fs.readFileSync(file).toString('base64'), mtime: fs.statSync(file, { bigint: true }).mtimeNs.toString() }]] : []
   }))
 }
-it('opens a real v0.24.1 storyboard with every authored field and no project writes', async () => {
+it.each(['v0.24.1-storyboard', WORDS_ONLY])('opens a real %s with every authored field and no project writes', async (name) => {
+  const fixture = fixtureOf(name)
   dirs.root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-storyboard-upgrade-')))
   vi.stubEnv('NOMI_SETTINGS_DIR', path.join(dirs.root, 'settings'))
   vi.stubEnv('NOMI_PROJECTS_DIR', path.join(dirs.root, 'projects'))
@@ -50,4 +54,13 @@ it('opens a real v0.24.1 storyboard with every authored field and no project wri
     vi.unstubAllEnvs()
     fs.rmSync(dirs.root, { recursive: true, force: true })
   }
+})
+
+it('keeps cards that hold only words: readable, renamable, removable, and a real card once given a kind', () => {
+  const plan = JSON.parse(fs.readFileSync(path.join(fixtureOf(WORDS_ONLY), 'manifest.json'), 'utf8')).expectedPlan as StoryboardPlan
+  const [, style, words] = plan.anchors
+  expect([style, words].map(card => [card.kind, card.carrier])).toEqual([['style', 'text'], ['character', 'text']])
+  expect(updateAnchor(plan, style.id, { name: 'Look' }).anchors[1]).toEqual({ ...style, name: 'Look' })
+  expect(removeAnchor(plan, style.id).anchors.map(card => card.id)).toEqual([plan.anchors[0].id, words.id])
+  expect(changeAnchorKind(plan, style.id, 'scene').anchors[1]).toMatchObject({ kind: 'scene', carrier: 'visual', description: style.description })
 })
