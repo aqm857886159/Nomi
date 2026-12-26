@@ -44,8 +44,9 @@ describe('派工书检查', () => {
     assert.match(checkDispatchBrief(`${GOOD} 新增一个模型可见工具`).join(), /model-facing-tool-checklist\.md/)
   })
   test('模型可见工具改动引用清单则过', () => {
-    assert.deepEqual(checkDispatchBrief(`${GOOD} 新增一个模型可见工具，先读 docs/engineering/model-facing-tool-checklist.md`), [])
-    assert.deepEqual(checkDispatchBrief(`${GOOD} 改 verbDeclarations 的 tool schema，见 model-facing-tool-checklist.md`), [])
+    const why = '\n难在哪：一次就要写对参数\n凭什么是它：没定，由做的人去找'
+    assert.deepEqual(checkDispatchBrief(`${GOOD} 新增一个模型可见工具，先读 docs/engineering/model-facing-tool-checklist.md${why}`), [])
+    assert.deepEqual(checkDispatchBrief(`${GOOD} 改 verbDeclarations 的 tool schema，见 model-facing-tool-checklist.md${why}`), [])
   })
   test('非工具类任务不要求清单', () => {
     assert.deepEqual(checkDispatchBrief(`${GOOD} 修改项目库文案`), [])
@@ -681,6 +682,21 @@ describe('派工通用规则（原协调本机检查）', () => {
     }
     assert.match(run(`${IMPL_OK}\n出一版探索图。\n同类产品：某家同一处，截图在 x。`), /缺「难在哪：」/, '只点名看哪家不算说清难在哪')
     assert.doesNotMatch(run(`${IMPL_OK}\n类根因复盘。`, 'V-x.md'), /缺「难在哪：」/)
+  })
+  // 两件真事（2026-12-23，用户当天各纠正一次）：剪辑工具照旧写法往下设计；两个月前拍的默认模型没再问就派出去。
+  const TOOL_RESEARCH = '# 调研线 R-agent-tool-design：工具是怎么写给模型用的\n目标：创作者说一句话，Agent 挑对工具、第一次就写对参数。\n声明：只读。\n范围：只看工具的声明、参数、回执（`electron/shared/agentCapabilities/`），只写报告。\n同类产品：剪辑类两家，出处自己找。\n停点：报告写完就停。'
+  const DEFAULT_MODEL = `${IMPL_OK}\n目标：默认对话模型换成便宜、快、能看图的那个`
+  test('5 改模型看得见的工具、改默认值，还要写「凭什么是它：」；拿旧决定当理由不算，没定可以照实说', () => {
+    for (const [text, name] of [[TOOL_RESEARCH, 'R-agent-tool-design.md'], [DEFAULT_MODEL, 'I-default-model.md']]) {
+      const at = (why) => run(`${text}\n难在哪：没用过的人一上来就要用对\n${why}`, name)
+      assert.match(run(text, name), /缺「难在哪：」[\s\S]*缺「凭什么是它：」/, name)
+      for (const why of ['', '凭什么是它：', '凭什么是它：不适用', '凭什么是它：用户 10-26 已拍板', '凭什么是它：剪辑工具已经定了的，沿用现在的写法。']) assert.match(at(why), /缺「凭什么是它：」/, `${name} ${why}`)
+      for (const why of ['凭什么是它：没定，由做的人去找', '凭什么是它：能看图，同一组任务里挑对工具的次数最多', '凭什么是它：一直是同类里写参数最稳定的']) assert.doesNotMatch(at(why), /难在哪|凭什么是它/, `${name} ${why}`)
+    }
+  })
+  test('5 正常小修不多要：只在背景、不碰清单里提到工具和默认，或写明不改它们；验收线也不要', () => {
+    for (const text of [`${IMPL_OK}\n默认项目和另存的项目都要还在。\n不碰：模型可见工具，见 docs/engineering/model-facing-tool-checklist.md。`, `${IMPL_OK}\n目标：标题改完当场变，默认比例不变，模型可见工具不改。\ndocs/engineering/model-facing-tool-checklist.md`]) assert.doesNotMatch(run(text), /难在哪|凭什么是它/, text.slice(-60))
+    assert.doesNotMatch(run(DEFAULT_MODEL, 'V-default-model.md'), /凭什么是它/)
   })
   test('5b 板源入库要写「别家产品的截图不进仓库」', () => {
     const board = `${IMPL_OK}\n对照表：不照板实现：只入库清单。\n拍板清单入库 docs/design/boards/。`
